@@ -1411,7 +1411,8 @@ app.get('/api/agent/task', function taskShowRoute(req, res) {
 // lost in silence.
 function answerOnDisk(res, body) {
   if (typeof tasks.persisted !== 'function') return void res.json(body);
-  tasks.persisted((saved) => { try { require('./store-writer.js').identityAtExit(res); res.json(saved ? body : { ...body, notOnDisk: true }); } catch { } });
+  // r3691: a held store at the answer (its first landing found the file there: «appeared») — this change was not kept, by the held code
+  tasks.persisted((saved) => { try { require('./store-writer.js').identityAtExit(res); const a = require('./task-groups.js').landingAnswerOf(tasks, saved, body); if (a.status !== 200) res.status(a.status); res.json(a.body); } catch { } });
 }
 app.post('/api/agent/task-progress', function taskProgressRoute(req, res) {
   const hit = agentSession(req, res);

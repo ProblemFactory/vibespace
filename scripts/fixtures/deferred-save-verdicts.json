@@ -420,7 +420,7 @@
   "verdict": "waits",
   "why": "the agent's answer waits for the store (answerOnDisk; the panel's onDisk)",
   "at": "src/agent-routes.js:return answerOnDisk(res, { success: true, group: brief(tasks.view(t.id)) });",
-  "branch": "src/agent-routes.js:res.json(saved ? body : { ...body, notOnDisk: true });",
+  "branch": "src/task-groups.js:  if (saved) return { status: 200, body };",
   "stops": "the agent's «done»: it says not on disk"
  },
  {
@@ -428,7 +428,7 @@
   "verdict": "waits",
   "why": "every writing backlog verb, a claim, the group-admin update and unbind answer once on disk",
   "at": "src/agent-routes.js:    answerOnDisk(res, {\n      success: true,\n      backlog: sortBacklog(",
-  "branch": "src/agent-routes.js:res.json(saved ? body : { ...body, notOnDisk: true });",
+  "branch": "src/task-groups.js:  if (saved) return { status: 200, body };",
   "stops": "the agent's «done»: it says not on disk"
  },
  {
@@ -441,7 +441,7 @@
   "verdict": "waits",
   "why": "the group-admin bind and the automation verb answer once the store holds it",
   "at": "src/agent-routes.js:return answerOnDisk(res, { success: true, group: brief(tasks.view(bind.id)) });",
-  "branch": "src/agent-routes.js:res.json(saved ? body : { ...body, notOnDisk: true });",
+  "branch": "src/task-groups.js:  if (saved) return { status: 200, body };",
   "stops": "the agent's «done»: it says not on disk"
  },
  {
@@ -449,7 +449,7 @@
   "verdict": "waits",
   "why": "both unbind routes answer once on disk; noteArchived keeps an unlanded unbind out of its baseline",
   "at": "src/server/task-groups-wiring.js:try { onDisk(res, { success: true, task: tasks.unbind(req.params.id, req.body?.sessionKey) }); }",
-  "branch": "src/server/task-groups-wiring.js:res.json(saved ? body : { ...body, notOnDisk: true, ...(notYet || {}) });",
+  "branch": "src/task-groups.js:  if (saved) return { status: 200, body };",
   "stops": "the «done», and noteArchived's baseline"
  },
  {
@@ -457,7 +457,7 @@
   "verdict": "waits",
   "why": "the progress note's answer waits for the store (answerOnDisk)",
   "at": "src/agent-routes.js:    answerOnDisk(res, { success: true, progress: t.progress.slice(-3).map(taskEntryAnswer)",
-  "branch": "src/agent-routes.js:res.json(saved ? body : { ...body, notOnDisk: true });",
+  "branch": "src/task-groups.js:  if (saved) return { status: 200, body };",
   "stops": "the agent's «done»: it says not on disk"
  },
  {
@@ -478,7 +478,7 @@
   "verdict": "waits",
   "why": "POST /api/tasks/import answers through onDisk (bounded landing, notOnDisk said).",
   "at": "src/server/task-groups-wiring.js:try { onDisk(res, { success: true, task: tasks.importFromFile(req.body?.path) }); }",
-  "branch": "src/server/task-groups-wiring.js:res.json(saved ? body : { ...body, notOnDisk: true, ...(notYet || {}) });",
+  "branch": "src/task-groups.js:  if (saved) return { status: 200, body };",
   "stops": "the person's «done»: it says not on disk"
  },
  {

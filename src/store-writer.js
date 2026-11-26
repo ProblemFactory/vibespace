@@ -546,9 +546,11 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
   function appearedHere(s, err) {
     s.appeared = { at: now() }; s.dirty = false; s.dirtySince = null; s.urgent = false; s.later = false;
     s.notDurable = { why: 'failed', code: 'EEXIST' };
-    if (s.waiters.length) { const ws = s.waiters; s.waiters = []; for (const w of ws) { try { w.resolve(false); } catch { } } }
     say(`[store-write] ${s.name} not written: its file appeared since its store read it missing — kept as it is, nothing written over it`);
+    // THE STORE HEARS IT FIRST (the first landing, r3691): its onWritten holds it «appeared» BEFORE the waiting answers resolve — an
+    // answer made on durable()'s synchronous road (a route's landing answer) then sees the hold and says «not kept», never «kept»
     if (s.onWritten) { try { s.onWritten(false, err); } catch { } }
+    if (s.waiters.length) { const ws = s.waiters; s.waiters = []; for (const w of ws) { try { w.resolve(false); } catch { } } }
   }
   /** the bytes written on THIS thread — the SAME writeJob as the thread's (every byte, the close's error, then the rename;
    *  an append fsynced) — the exit flush, a store's own close, a process without a writer thread */

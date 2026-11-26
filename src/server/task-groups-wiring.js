@@ -73,7 +73,9 @@ function mountRoutes({ app, tasks, taskFanout, activeSessions, sameToken, server
   // lane lg-store-writes U5 (B-0248): an act's answer follows the STORE write (task-groups.json through the store writer — the
   // loop never waits); a write not landed is SAID in the answer (notOnDisk: the act stays applied in memory, the writer retries)
   // (the U4/U5 cure: on the writer's SYNCHRONOUS road — an answer still waiting when the hub stops goes out inside its exit flush)
-  const onDisk = (res, body, notYet = null) => { if (typeof tasks.persisted !== 'function') { res.json(body); return; } tasks.persisted((saved) => { try { require('../store-writer.js').identityAtExit(res); res.json(saved ? body : { ...body, notOnDisk: true, ...(notYet || {}) }); } catch { } }); };
+  // r3691 — THE ACT WHOSE WRITE MET THE FILE: the store started with no task-groups.json and its first landing found one (HELD «appeared»,
+  // adopted at the lift): this change did NOT land and is not kept — said by the held code, never «kept, the writer retries»
+  const onDisk = (res, body, notYet = null) => { if (typeof tasks.persisted !== 'function') { res.json(body); return; } tasks.persisted((saved) => { try { require('../store-writer.js').identityAtExit(res); const a = require('../task-groups.js').landingAnswerOf(tasks, saved, body, notYet); if (a.status !== 200) res.status(a.status); res.json(a.body); } catch { } }); };
   app.post('/api/tasks', (req, res) => {
     try { onDisk(res, { success: true, task: tasks.create(req.body || {}, { bearer: !!require('../write-origin.js').pressBearer(req.headers) }) }); }
     catch (e) { res.status(e.code === 'parents_owner_only' ? 403 : 400).json({ error: e.message, ...(require('../task-groups.js').PARENT_REFUSALS.includes(e.code) ? { code: e.code } : {}) }); }

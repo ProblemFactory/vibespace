@@ -83,11 +83,16 @@ const CHANGE = new Set();
 const changed = () => { for (const fn of [...CHANGE]) { try { fn(); } catch { /* a listener's own */ } } };
 function onHoldsChange(fn) { if (typeof fn !== 'function') return () => {}; CHANGE.add(fn); return () => CHANGE.delete(fn); }
 
+/** the words of an APPEARED hold (r3691), the same for every store: what happened, that nothing was written over it, what comes next */
+const APPEARED_WORDS = (name) => `${name} was found after VibeSpace started and has not been read yet — nothing was written over it; VibeSpace reads it again by itself`;
 function create({ file, parse = JSON.parse, valid = () => true, aside, words, code, log = () => { }, onLift = null, now = Date.now, readMs = READ_MS, copy = null } = {}) {   // readMs: a number, or a function asked at each read (a store's own knob); parse: B-f276 (r4721) a store of ONE plain value names its own (JSON the default)
   if (!file || typeof aside !== 'function' || typeof words !== 'function' || !code) throw new Error('store-read-hold: file, aside, words and code are required');
   if (copy && (typeof copy.bytes !== 'function' || typeof copy.opens !== 'function')) throw new Error('store-read-hold: a copy road is { bytes, opens }');
   const name = path.basename(file);
   let held = null, tries = 0, timer = null, busy = false, missingAt = 0, stopped = false, saveSaid = false, tornLift = null, nextAt = 0, waitingSince = 0, waitSaid = false, unlikeSaid = false, keepFailSaid = false, emptySaid = false;   // r3986: said once a hold each (r4039 (b): the empty file's)   // waitingSince: a read past its bound (2b)   // nextAt: B-f276 unit B — the armed read again's due time (the family's notice says the next try)
+  // THE FIRST LANDING (主开发 r3616 / r3691): a start that read «not there» owes its FIRST write as an exclusive create — a file that
+  // appeared since (a network folder that answered «not there» once, a file put back during the boot) is never written over
+  let firstOwed = false, clearAppeared = false, secondName = null;
   const prefix = path.basename(aside(''));   // the copies' common head (`<file>.corrupt-`)
   const onErr = (e) => { log(`${name}: a read again failed: ${(e && e.message) || e}`); arm(); };
   function arm() {
@@ -135,7 +140,7 @@ function create({ file, parse = JSON.parse, valid = () => true, aside, words, co
   }
   /** THE START: store-read's answer of the caller's one read → 'data' | 'missing' | 'held' */
   function start(a) {
-    if (a && (a.state === 'data' || a.state === 'missing')) return a.state;
+    if (a && (a.state === 'data' || a.state === 'missing')) { if (a.state === 'missing') firstOwed = true; return a.state; }
     const torn = !!a && a.state === 'corrupt';
     held = { code: torn ? 'torn bytes' : codeOf(a), why: (a && a.why) || null, since: now(), torn };
     log(torn ? `${name} did not parse (${held.why}) — held while its bytes are copied aside; then it starts empty`
@@ -217,6 +222,10 @@ function create({ file, parse = JSON.parse, valid = () => true, aside, words, co
       }
     } finally { busy = false; active--; }
     const was = held; held = null; tries = 0; missingAt = 0; saveSaid = false; waitSaid = false; unlikeSaid = false; keepFailSaid = false; emptySaid = false;
+    // the first landing after the lift: a file that APPEARED is the store's own once read (the writer's mark of it cleared at the next
+    // write, exclusive false); a file gone again owes its first write as an exclusive create once more
+    if (was.code === 'appeared') { clearAppeared = true; firstOwed = false; }
+    if (a.state === 'missing' && was.code !== 'appeared') firstOwed = true;
     if (timer) { clearTimeout(timer); timer = null; }
     if (a.setAside) tornLift = { copy: a.setAside, since: was.since, at: now() };
     log(`${name} read again (held since ${new Date(was.since).toISOString()}, ${was.code}): ${a.state === 'data' ? 'its records are back' : a.setAside ? `torn bytes, kept aside as ${a.setAside} — it starts empty` : 'the file is gone — it starts empty'}`);
@@ -226,7 +235,7 @@ function create({ file, parse = JSON.parse, valid = () => true, aside, words, co
   }
   const facts = () => (held ? { file: name, code: held.code, since: held.since, ...(waitingSince ? { waiting: waitingSince } : {}) } : null);   // waiting: a read past its bound (2b)
   /** the refusal BY NAME (503, the caller's code) — `what` the change refused */
-  const refusal = (what) => Object.assign(new Error(`${what}: ${words(facts())}`), { code, status: 503 });
+  const refusal = (what) => Object.assign(new Error(`${what}: ${held && held.code === 'appeared' ? APPEARED_WORDS(name) : words(facts())}`), { code, status: 503 });
   const key = 'h' + (++keys);
   const H = {
     start, again, refusal, held: facts,
@@ -235,9 +244,42 @@ function create({ file, parse = JSON.parse, valid = () => true, aside, words, co
     /** a door's guard: throws the refusal while held */
     refuse(what) { if (held) throw refusal(what); },
     /** the words a person reads while held (null: not held) */
-    words: () => (held ? words(facts()) : null),
+    words: () => (held ? (held.code === 'appeared' ? APPEARED_WORDS(name) : words(facts())) : null),
     /** the caller's save asks it: false while held — nothing is written over the file (said ONCE a hold in the journal) */
-    writable(what = 'a write') { if (!held) return true; if (!saveSaid) { saveSaid = true; log(`${what} to ${name} was refused: the file could not be read, and nothing is written over it until it reads`); } return false; },
+    writable(what = 'a write') { if (!held && !secondName) return true; if (!saveSaid) { saveSaid = true; log(`${what} to ${name} was refused: ${secondName ? `its first write left a second name of it (${path.basename(secondName)}) that could not be removed — nothing more is written until a restart` : 'the file could not be read, and nothing is written over it until it reads'}`); } return false; },
+    /** THE FIRST LANDING's options for the store writer's dirty() (r3616): {exclusive: true} ONCE after a «not there» start (the writer
+     *  links its temp to the name: a file that appeared is refused, EEXIST, nothing written), {exclusive: false} once after the lift of
+     *  an appeared hold (the writer's mark of it cleared), else {} */
+    firstLanding() { if (held) return {}; if (firstOwed) { firstOwed = false; return { exclusive: true }; } if (clearAppeared) { clearAppeared = false; return { exclusive: false }; } return {}; },
+    /** the store writer (or landFirst) met a file that APPEARED since this start read it missing: HELD by the code «appeared» — its file
+     *  is there and was never read, nothing is written over it, it is read again off the loop and the lift ADOPTS it (onLift) */
+    appeared() {
+      if (stopped || (held && held.code === 'appeared')) return;
+      firstOwed = false;
+      held = { code: 'appeared', why: 'its file appeared after this start read it «not there»', since: now(), torn: false };
+      log(`${name} appeared after this start read it «not there» — held: nothing is written over it, changes to it are refused, and it is read again off the main loop`);
+      arm(); changed();
+    },
+    /** THE SYNCHRONOUS WRITERS' first landing (r3616 line 3): the temp written and synced by the caller, put in place by
+     *  rename — the FIRST time after a «not there» start by a hard link instead (EEXIST: the file appeared — the temp removed, the
+     *  store HELD «appeared», false). A filesystem that refuses links: ONE existence check, then the rename (THE WINDOW OF ONE CHECK:
+     *  a file that appears between the two is written over). → true (landed) | false (held, nothing written) */
+    landFirst(tmp, to = file) {
+      if (clearAppeared) clearAppeared = false;
+      if (!firstOwed) { fs.renameSync(tmp, to); return true; }
+      try { fs.linkSync(tmp, to); }
+      catch (e) {
+        if (e && e.code === 'EEXIST') { try { fs.unlinkSync(tmp); } catch { } H.appeared(); return false; }
+        if (!e || !NO_LINK.has(e.code)) throw e;
+        if (fs.existsSync(to)) { try { fs.unlinkSync(tmp); } catch { } H.appeared(); return false; }   // the window of one check
+        fs.renameSync(tmp, to); firstOwed = false; return true;
+      }
+      firstOwed = false;
+      // the temp is now a SECOND NAME of the store file: a later write that opens it would truncate the live file — removed, else set
+      // aside, else nothing more is written in this life (said once)
+      try { fs.unlinkSync(tmp); } catch { try { fs.renameSync(tmp, `${tmp}.linked-${now()}`); } catch { secondName = tmp; log(`${name}: the temp of its first write could not be removed — nothing more is written over it in this life`); } }
+      return true;
+    },
     stop() { const listed = !!held || !!tornLift; stopped = true; LIVE.delete(H); if (timer) { clearTimeout(timer); timer = null; } if (listed) changed(); },
     file,
     /** (the list's row — holds() below) */
@@ -365,4 +407,4 @@ async function readAgainOf(which) {
   return named.length === 1 ? named[0].again() : false;
 }
 
-module.exports = { create, holds, readAgainOf, onHoldsChange, copiesOf, CEILING, _idsOfText: idsOfText, _turnsOf: turnsOf };   // _idsOfText, _turnsOf: a suite's measure of the scan
+module.exports = { create, holds, readAgainOf, onHoldsChange, copiesOf, CEILING, APPEARED_WORDS, _idsOfText: idsOfText, _turnsOf: turnsOf };   // _idsOfText, _turnsOf: a suite's measure of the scan

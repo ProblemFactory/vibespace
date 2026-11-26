@@ -503,7 +503,7 @@ const DELETION_CALLS = Object.freeze({
   'src/server/usage-pool-engine.js': 2, 'src/server/vault-engine.js': 7, 'src/server/vault-files.js': 4, /* lane lg-vault-file U1c (主开发 r5308): + the temp's removal when its close throws */ 'src/server/vault-run-door.js': 6, 'src/server/vault-totp.js': 1,
   'src/server/window-targets-engine.js': 1, 'src/server/wrapper-files.js': 6, 'src/server/writes-lost.js': 2,   /* B-574d (lane nl-journals): + the off-loop write's temp removed on a failed write; + the exit's removal of a write's temp still in flight */ 'src/signin-witness-worker.js': 2,
   'src/signin-witness.js': 2, 'src/spawn/ssh.js': 1, 'src/ssh-key.js': 1, 'src/store-hold.js': 6,
-  'src/store-read-hold.js': 6, 'src/store-writer-worker.js': 6, 'src/store-writer.js': 2, 'src/task-groups.js': 2,
+  'src/store-read-hold.js': 9, /* lane lg-store-writes, the first landing r3691: +3 — landFirst's removals of its temp (a link that failed, a second name, the set-aside) */ 'src/store-writer-worker.js': 6, 'src/store-writer.js': 2, 'src/task-groups.js': 2,
   'src/transcript-service.js': 3, 'src/usage-cache-write.js': 1, 'src/usage-hold-road.js': 1, 'src/usage-ledger-dedup.js': 4,
   'src/user-todos.js': 1, 'src/vnc.js': 1, 'src/webdav.js': 6, 'src/ws-create.js': 2,
   'src/ws-handler.js': 4,
