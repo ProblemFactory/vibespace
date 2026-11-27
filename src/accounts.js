@@ -3512,6 +3512,9 @@ class AccountManager {
       if (opts.sessionKey) {
         let member = null;
         try { member = opts.chooseMember?.(id); } catch { } // the pool THIS spawn bills — the caller never re-derives it (verify r2)
+        // B-87fd (1), THE OWNER's SETTING (r5472): the pool's chooser REFUSES the start (the pool waits by its own setting and no member that
+        // bills nothing can take it) — refused by name, never the default that bills
+        if (member && typeof member === 'object' && member.refuse) throw Object.assign(new Error(member.refuse.message), { code: member.refuse.code || 'pool_waits' });
         // The chooser ranks by QUOTA (it reads the usage caches); credentials
         // are this store's authority. A member that is signed out is not a
         // candidate no matter how much quota it shows — same outage, second

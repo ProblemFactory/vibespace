@@ -323,6 +323,13 @@ function armNoticeFor(armReason, resetsAtMs, nowMs, cause) {
     const park = c.holdTo && c.holdTo.name ? `（暂停在 ${c.holdTo.name}，${fmt(resetsAtMs)} 重置）` : '';
     return `${who} 已被移出账号池，没有其他成员能接手：这个对话已在本回合结束后停下${park}，有成员可用时自动继续（状态栏可取消）。`;
   }
+  // B-87fd (1), THE OWNER's SETTING (主开发 r5472 (c)): the wall is the POOL's OWN SETTING — it waits rather than bill; the card says so and
+  // names the door that changes it, never «usage limit reached»
+  if (c && c.kind === 'pool-waits') {
+    const who = (c.member && c.member.name) || '该账号';
+    const park = c.holdTo && c.holdTo.name ? `（暂停在 ${c.holdTo.name}，${fmt(resetsAtMs)} 重置）` : '';
+    return `${who} 在计费，能接手的其他成员也都在计费：这个账号池按它自己的设置等待、不计费——这个对话已在本回合结束后停下${park}，重置后自动继续（状态栏可取消）。要让它计费继续：在「管理 agent」的「成员与分配方式…」里改「没有剩余额度的账号可接手时」。`;
+  }
   if (c && c.scope === 'pool' && c.soonest && c.soonest.name) {
     const s = c.soonest, r = c.rejector;
     const sb = s.bucket && s.bucket.label ? s.bucket : null;
@@ -1179,6 +1186,7 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
     // completed normally is the one it let finish, never evidence that the wall lifted (the member it ran on left
     // the pool). Only the user's own prompt, a delivered continue, the toggle or a pool move disarm it.
     if (a.cause && a.cause.kind === 'removed-member' && why === 'turn completed normally') return;
+    if (a.cause && a.cause.kind === 'pool-waits' && why === 'turn completed normally') return;   // B-87fd (1): the pool's own wait, armed at the same turn end (its own line: the removed member's stays as it was)
     armed.delete(id); save();
     _cancelArmNotify(id);
     log(`[auto-resume] ${id}: disarmed (${why})`);
@@ -1522,7 +1530,7 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
    *  (undefined: a session the engine never judged) is not judged here; a removed member's hold arms at a cut turn's END with no
    *  stop fact and keeps its own rule (the Workflow read's «a wall's arm only» is the same test) */
   const outlived = (session, a) => {
-    if (!session || (a && a.cause && a.cause.kind === 'removed-member')) return false;
+    if (!session || (a && a.cause && (a.cause.kind === 'removed-member' || a.cause.kind === 'pool-waits'))) return false;
     const sb = session._stoppedBy;
     if (sb === undefined) return false;
     const f = sb ? normalizeStoppedBy(sb) : null;

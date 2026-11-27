@@ -80,7 +80,7 @@ function create({ app, rootDir, USAGE_CACHE_DIR, activeSessions, wss, WS_OPEN, g
 // conversations (headless instances degrade to hot behavior until a client
 // appears — the switch itself never waits on a browser).
 const { orderProviderFields } = require('../sealed-orders.js'); // (lane pool-provider-latents, q-055 M1) the sealed order's provider fields — the device obeys the same file
-const { evalGateOpen, EVAL_GATE_MS, decidePoolSwitch, decidePinnedPlacement, soonestUsableMember, rankPoolMembers, poolBlockedNotice, poolCheckingNotice, poolBlockedDetail, poolNoticeCut, poolCreditsNotice, conversationDisplayName, bucketRemaining, warmCache, cacheTtlSecFor, recordCacheFact, nowSecOf, crossProviderMode, providerLabel, providerKey, sameProvider, conversationInTurn, projectCacheAhead, projectionCrossing, PROJECTION_LEAD_SEC, SWITCH_THRESHOLD_PCT: POOL_HARD_PCT } = require('../account-pool-auto.js');
+const { evalGateOpen, EVAL_GATE_MS, decidePoolSwitch, decidePinnedPlacement, soonestUsableMember, memberBills, rankPoolMembers, poolBlockedNotice, poolCheckingNotice, poolBlockedDetail, poolNoticeCut, poolCreditsNotice, conversationDisplayName, bucketRemaining, warmCache, cacheTtlSecFor, recordCacheFact, nowSecOf, crossProviderMode, providerLabel, providerKey, sameProvider, conversationInTurn, projectCacheAhead, projectionCrossing, PROJECTION_LEAD_SEC, SWITCH_THRESHOLD_PCT: POOL_HARD_PCT } = require('../account-pool-auto.js');
 const { requestInFlight } = require('../turn-state.js'); // PURE: is a request in flight (never a turn paused on the owner) — the prompt cache's in-flight fact (lane cache-warmth-tiles r3)
 const arSignal = require('../auto-resume-signal.js'); // PURE: the limit LANE a snapshot is about + the fresh-window edge
 const resetCredit = require('../reset-credit.js'); // PURE: is a stored reset credit worth spending at THIS wall, at THIS rung (design-reset-credits §4)
@@ -497,6 +497,7 @@ async function pushSealedOrders(poolId) {
     // login deadline never enter the snapshot.
     readLogin: poolReadLogin(),
     ...walkTierSets(members), // usage-credits members walk LAST (B-ad05); the setting's set as the decision reads it (B-d74f), one raw read
+    billing: poolBillingOf(a), // the owner's setting (B-87fd (1), r5472): under «never» the sealed list holds no member that bills
     priority: poolPriorityOf(a), // the owner's manual order walks first (2026-09-28)
     providerOf: pv, fromProvider: pv(defMember), // (q-053 P0b) a reflex is a HOT re-point: never another provider
   }).map((m) => ({ id: m.id, dir: accounts.subDir(m.id), creds: accounts.subCredsPath(m.id) }));
@@ -1035,6 +1036,9 @@ function poolChooserForModel(poolId, { model, pin = null, hinted = false, forDef
       if (!(dp && dp.cross)) {
         if (dp && dp.reason === 'pin') return pin;
         if (dp && dp.to) return dp.to;
+        // THE OWNER's SETTING (B-87fd (1), r5472): a pin that cannot serve, and the automatic rules say the pool WAITS — the free member
+        // usable soonest, else refused by name (never the default that bills)
+        if (dp && (dp.reason === 'pool-waits' || dp.autoReason === 'pool-waits')) return dp.holdTo || (verdictOnly ? null : poolWaitsRefusal(a));
         return memberServeLapsed(cur) ? fallbackDefaultTarget(poolId, cur) : cur; // never a LAPSED default (verify r2 ①)
       }
     }
@@ -1065,6 +1069,9 @@ function poolChooserForModel(poolId, { model, pin = null, hinted = false, forDef
     const mem = healthyPoolMembers(poolId);
     const chooseNow = () => decideStart({ family: fam, hinted, defaultStale: staleDefault, baseReadCache: base, currentId: cur, members: mem, readCache, nowSec: nowSecOf(), proving: forDefault ? null : provingInFlight(), readReading: poolReadReading(), ...providerIn(a, null, model), hot: true, readLogin: poolReadLogin(), membership, priority: poolPriorityOf(a), reserveFloorPct: reserveFloorPct(), overageIds: overageMemberIds(mem), creditsIds: creditsMemberIds(mem), payingIds: overageInUseIds(mem) });
     const d = chooseNow();
+    // THE OWNER's SETTING (B-87fd (1), r5472): the pool WAITS by its own setting — the start goes to the free member usable soonest (it meets
+    // that member's wall and is continued at the reset); with none it is REFUSED by name: never placed on, never left on, a member that bills
+    if (d && d.reason === 'pool-waits') return d.holdTo || (verdictOnly ? null : poolWaitsRefusal(a));
     // B-6a92 (r2855): a start with no model family that STAYS on a default held on another account's instant — said once. Asked AFTER
     // the decision (B-87fd (1), r4986): on a PAYING default such a start is placed too, and a start that moved is never told it stays
     if (!(d && d.to) && !fam && !staleDefault && heldForPool(cur) && !_heldPlacedSaid.has(`nofam|${poolId}|${cur}`)) { _heldPlacedSaid.add(`nofam|${poolId}|${cur}`); if (_heldPlacedSaid.size > 256) _heldPlacedSaid.delete(_heldPlacedSaid.values().next().value); console.log(`[pool] spawn on "${a.name || poolId}": stays on the pool's default ${personNameOf(cur)}, held on another account's weekly instant (its numbers unknown until its own read) — the start names no model family to choose another member by`); }
@@ -8097,8 +8104,23 @@ function notePoolAuthFailure(session, sid, info = {}) {
         `Pool "${a.name}": account ${memberName} ${loginDead ? why : `is failing authentication (${why})`} and no other member can take over — re-login or replace it in Manage Agents.`, { level: 'warn' });
       return;
     }
-    const ranked = rankPoolMembers({ members: alive, readCache: poolReadCache(poolId), nowSec: nowSecOf(now), readLogin: poolReadLogin(), ...walkTierSets(alive), priority: poolPriorityOf(a), providerOf: poolProviderOf(a), fromProvider: poolProviderOf(a)(memberId) });
-    const to = (ranked[0] && ranked[0].id) || alive[0].id;
+    const sets = walkTierSets(alive), rc = poolReadCache(poolId), rl = poolReadLogin(), nowS = nowSecOf(now);
+    const rankAs = (billing) => rankPoolMembers({ members: alive, readCache: rc, nowSec: nowS, readLogin: rl, ...sets, billing, priority: poolPriorityOf(a), providerOf: poolProviderOf(a), fromProvider: poolProviderOf(a)(memberId) });
+    const ranked = rankAs('allow');
+    const relTo = (ranked[0] && ranked[0].id) || alive[0].id;
+    // THE OWNER's SETTING (B-87fd (1), r5472), BY ITS LAW (r5491 (A)): «never» acts here ONLY where the release would move the conversation
+    // onto a member that bills (memberBills, the walks' one cost predicate). Then it goes to a member that bills nothing and ranks, else it
+    // stays and waits, said once, naming the member that bills. Everywhere else it is the release's move, byte for byte; a store that
+    // cannot be read answers «never» (r5491 (B)) and so changes this one step too, nothing else
+    const waits = poolBillingOf(a) === 'never' && memberBills(relTo, { readCache: rc, nowSec: nowS, readLogin: rl, ...sets });
+    const freeRanked = waits ? rankAs('never') : null;
+    const to = waits ? ((freeRanked[0] && freeRanked[0].id) || null) : relTo;
+    if (!to) {
+      const billsName = accounts.get(relTo)?.name || relTo;
+      if (now - (_authNoticeAt.get(memberId) || 0) > 60000) { _authNoticeAt.set(memberId, now); serverNotice(`pool-authfail-waits-${memberId}-${Math.floor(now / 3600000)}`, poolWaitsWords(a, `account ${memberName} ${loginDead ? why : `is failing authentication (${why})`}; the member it would move onto, ${billsName}, bills`), { level: 'warn' }); }
+      console.log(`[pool] auth-failure ${poolId}/${sid}: ${memberId} — ${relTo}, the member it would move onto, bills, and this pool waits by its own setting`);
+      return;
+    }
     const toName = accounts.get(to)?.name || to;
     const hasOwnLink = (() => { try { return RR.entryExists(accounts.sessionPoolLinkPath(poolId, sid)); } catch { return false; } })();
     if (hasOwnLink) accounts.ensureSessionPoolLink(poolId, sid, to, { why: 'auth-failure' });
@@ -8220,7 +8242,23 @@ function poolCrossProvider(a) { return crossProviderMode(a && a.crossProvider); 
  *  conversation under a new model — the owner's card and setting are per conversation), so 'never'; `model` = the
  *  spawn's requested model (the chooser), else the conversation's own (sessionModelFor). */
 function providerIn(a, session = null, model = null) {
-  return { providerOf: poolProviderOf(a), conversationModel: session ? (sessionModelFor(session) || null) : (model || null), crossProvider: session ? poolCrossProvider(a) : 'never' };
+  return { providerOf: poolProviderOf(a), conversationModel: session ? (sessionModelFor(session) || null) : (model || null), crossProvider: session ? poolCrossProvider(a) : 'never', billing: poolBillingOf(a) };
+}
+/** B-87fd item (1), THE OWNER's SETTING (主开发 r5465 / r5472, «甲，但是这个行为应该是可以调整的»): the pool's own choice — «never» lands on a
+ *  member that bills by itself (the pool record's `billedLastResort`; absent in a record that WAS read = «allow», the built behaviour).
+ *  A record that could NOT be read (the accounts store held) answers «never»: the money side of a doubt, as the hub's other money rows
+ *  do. The ONE reader every road asks (providerIn, the three walks). → 'allow' | 'never' */
+/** the waits' words (r5472 (c)): THIS POOL WAITS BY ITS OWN SETTING, and the door that changes it. `head` = what happened first */
+function poolWaitsWords(a, head) {
+  return `Pool "${(a && a.name) || 'the pool'}": ${head} — every member that could take it bills, and this pool waits by its own setting rather than bill; it goes on at the reset. To let it go on billed, change «When no account with quota left can take the work» in Manage Agents → «Members & placement…».`;
+}
+/** a START the pool refuses under «never» with nowhere free (the store throws it by name: resolveForSpawn) */
+function poolWaitsRefusal(a) {
+  return { refuse: { code: 'pool_waits', message: `Pool "${(a && a.name) || 'the pool'}" waits by its own setting: every member that could take a new conversation bills, so none is started on one by itself. Pin it to an account to start it now (the account says what it costs), or change «When no account with quota left can take the work» in Manage Agents → «Members & placement…».` } };
+}
+function poolBillingOf(a) {
+  try { if (typeof accounts.held === 'function' && accounts.held()) return 'never'; } catch { return 'never'; }
+  return a && a.billedLastResort === 'never' ? 'never' : 'allow';
 }
 /** Does the pool hold members of more than one provider? Its notices then name each member's provider. */
 function poolMixesProviders(poolId) {
@@ -9392,6 +9430,10 @@ const HOLD_KEYS = {
   armed: i18nKey('Pool "{pool}": {member} was removed from the pool and no other member can take over — conversation "{title}" stopped after its turn and continues automatically when a member can serve it.'),
   idle: i18nKey('Pool "{pool}": {member} was removed from the pool and no other member can take over — conversation "{title}" waits: its next turn goes out when a member can serve it.'),
   nowhere: i18nKey('Pool "{pool}": {member} was removed from the pool and no member of the pool is signed in — conversation "{title}" cannot be parked anywhere; sign a member in.'),
+  // B-87fd (1), THE OWNER's SETTING (r5472 (c)): the pool waits BY ITS OWN SETTING — the door that changes it named
+  'waits-armed': i18nKey('Pool "{pool}": {member} bills, and every member that could take conversation "{title}" over bills too — this pool waits by its own setting rather than bill: the conversation stopped after its turn and goes on by itself at the reset. To let it go on billed, change «When no account with quota left can take the work» in Manage Agents → «Members & placement…».'),
+  'waits-idle': i18nKey('Pool "{pool}": {member} bills, and every member that could take conversation "{title}" over bills too — this pool waits by its own setting rather than bill: its next turn goes out at the reset. To let it go on billed, change «When no account with quota left can take the work» in Manage Agents → «Members & placement…».'),
+  'waits-nowhere': i18nKey('Pool "{pool}": {member} bills, and every other member bills too — this pool waits by its own setting rather than bill, and conversation "{title}" has no member to wait on. Pin it to an account, or change «When no account with quota left can take the work» in Manage Agents → «Members & placement…».'),
 };
 const HOLD_TODO_KEY = i18nKey('{member} was removed from pool "{pool}" and no other member can take over — its conversations stop after their current turn and wait until a member can serve them.');
 const _removedHoldOwed = new Set(); // `${poolId}:${sid}` — was RUNNING when the removal found it ⇒ armed at its stop
@@ -9420,9 +9462,12 @@ function holdTodo(poolId, s, fromId, now) {
     _removedHoldTodo.set(k, item && item.id ? item.id : null);
   } catch (e) { console.warn('[pool] removed-member hold: could not file the For-you item:', e.message); }
 }
-/** THE ONE ACT of the hold: `d` = the verdict that said `removed-hold` (to null, `holdTo` the parking member).
- *  → {held, deferred, armed, restarted, to} */
-function holdRemoved(poolId, sid, s, fromId, d, now = Date.now()) {
+/** THE ONE ACT of the hold: `d` = the verdict that said `removed-hold` (to null, `holdTo` the parking member) — or, `why` 'waits' (B-87fd (1),
+ *  the owner's setting r5472), `pool-waits`: a conversation on a member that bills, nowhere that bills nothing, under «never»: the same
+ *  act (finish the turn, park, arm), its own words and its own cause. → {held, deferred, armed, restarted, to} */
+function holdRemoved(poolId, sid, s, fromId, d, now = Date.now(), why = 'removed') {
+  const waits = why === 'waits';
+  const what = waits ? 'the pool waits by its own setting' : 'removed-member hold';
   const key = poolId + ':' + sid;
   const out = { held: false, deferred: false, armed: false, restarted: false, to: null };
   try {
@@ -9431,7 +9476,7 @@ function holdRemoved(poolId, sid, s, fromId, d, now = Date.now()) {
       _removedHoldOwed.add(key);
       out.deferred = true;
       const k = key + ':defer:' + fromId;
-      if (now - (_removedSaidAt.get(k) || 0) > 10 * 60e3) { _removedSaidAt.set(k, now); console.log(`[pool] removed-member hold ${poolId}/${sid}: ${fromId} — mid-turn, stops at its turn end (never cut)`); }
+      if (now - (_removedSaidAt.get(k) || 0) > 10 * 60e3) { _removedSaidAt.set(k, now); console.log(`[pool] ${what} ${poolId}/${sid}: ${fromId} — mid-turn, stops at its turn end (never cut)`); }
       return out;
     }
     const owed = _removedHoldOwed.delete(key);
@@ -9439,6 +9484,7 @@ function holdRemoved(poolId, sid, s, fromId, d, now = Date.now()) {
     out.to = to;
     if (!to) {
       const k = key + ':nowhere:' + fromId;
+      if (waits) { if (now - (_removedSaidAt.get(k) || 0) > 60 * 60e3) { _removedSaidAt.set(k, now); console.log(`[pool] ${what} ${poolId}/${sid}: ${fromId} — every member that could take it bills; nowhere to park it`); holdNotice(poolId, sid, s, fromId, 'waits-nowhere'); } return out; }
       if (now - (_removedSaidAt.get(k) || 0) > 60 * 60e3) { _removedSaidAt.set(k, now); console.log(`[pool] removed-member hold ${poolId}/${sid}: ${fromId} — no member of the pool is signed in; nowhere to park it`); holdNotice(poolId, sid, s, fromId, 'nowhere'); }
       return out;
     }
@@ -9446,18 +9492,18 @@ function holdRemoved(poolId, sid, s, fromId, d, now = Date.now()) {
     if (held) {
       // a process that HOLDS its member (a pool that cannot hot-switch): the only way off is a restart onto the
       // pool DEFAULT — parked on the hold target first; the restart is a resume, never a turn
-      try { if (accounts.poolCurrent(poolId) !== to) accounts.setPoolTarget(poolId, to, { why: 'removed-from-pool' }); } catch (e) { console.warn('[pool] removed-member hold: default park failed:', e.message); return out; }
+      try { if (accounts.poolCurrent(poolId) !== to) accounts.setPoolTarget(poolId, to, { why: waits ? 'pool-waits' : 'removed-from-pool' }); } catch (e) { console.warn(`[pool] ${what}: default park failed:`, e.message); return out; }
       if (!restartInFlight(s, now)) {
         sendColdRestart(poolId, [{ serverId: sid, backend: s.backend || 'claude', backendSessionId: s.claudeSessionId || s.backendSessionId || null, cwd: s.cwd || null, name: s.name || null, host: s.host || null }], now);
         out.restarted = true;
-        holdNotice(poolId, sid, s, fromId, 'idle', to, true);
-        holdTodo(poolId, s, fromId, now);
-        console.log(`[pool] removed-member hold ${poolId}/${sid}: ${fromId} held by the process — restarting it onto ${to} (parked; no continue)`);
+        holdNotice(poolId, sid, s, fromId, waits ? 'waits-idle' : 'idle', to, true);
+        if (!waits) holdTodo(poolId, s, fromId, now);
+        console.log(`[pool] ${what} ${poolId}/${sid}: ${fromId} held by the process — restarting it onto ${to} (parked; no continue)`);
       }
       out.held = true;
       return out;
     }
-    accounts.ensureSessionPoolLink(poolId, sid, to, { why: 'removed-from-pool' });
+    accounts.ensureSessionPoolLink(poolId, sid, to, { why: waits ? 'pool-waits' : 'removed-from-pool' });
     _poolSwitchAt.set(key, now);
     try { recordUsageAttribution({ claudeSessionId: s.claudeSessionId || s.backendSessionId, accountId: poolId }); } catch { }
     out.held = true;
@@ -9469,12 +9515,12 @@ function holdRemoved(poolId, sid, s, fromId, d, now = Date.now()) {
         let resets = 0;
         try { resets = Number(quotaVerdictFor(_wallScope(s), { model: sessionModelFor(s), session: s }).blockedUntil) || 0; } catch { resets = 0; }
         if (!(resets > now)) { let maxWait = 24 * 3600e3; try { maxWait = require('./auto-resume.js').MAX_WAIT_MS || maxWait; } catch { } resets = now + maxWait + 60e3; } // no stated reset: a WATCH (the wake still continues it)
-        try { out.armed = !!ar.armIfEnabled(sid, s, resets, `removed from the pool (${nameOf(fromId)})`, { cause: { kind: 'removed-member', member: { id: fromId, name: nameOf(fromId) }, holdTo: { id: to, name: nameOf(to) } } }); } catch (e) { console.warn('[pool] removed-member hold: arm failed:', e.message); }
+        try { out.armed = !!ar.armIfEnabled(sid, s, resets, waits ? `the pool waits by its own setting (${nameOf(fromId)} bills)` : `removed from the pool (${nameOf(fromId)})`, { cause: { kind: waits ? 'pool-waits' : 'removed-member', member: { id: fromId, name: nameOf(fromId) }, holdTo: { id: to, name: nameOf(to) } } }); } catch (e) { console.warn('[pool] removed-member hold: arm failed:', e.message); }
       }
     }
-    holdNotice(poolId, sid, s, fromId, out.armed ? 'armed' : 'idle', to);
-    holdTodo(poolId, s, fromId, now);
-    console.log(`[pool] removed-member hold ${poolId}/${sid}: ${fromId} → ${to} (parked on the member usable soonest; ${out.armed ? 'armed — continues when a member can serve it' : owed ? 'auto-resume is off — waits' : 'was idle — not armed'})`);
+    holdNotice(poolId, sid, s, fromId, waits ? (out.armed ? 'waits-armed' : 'waits-idle') : (out.armed ? 'armed' : 'idle'), to);
+    if (!waits) holdTodo(poolId, s, fromId, now);
+    console.log(`[pool] ${what} ${poolId}/${sid}: ${fromId} → ${to} (parked on the member usable soonest; ${out.armed ? 'armed — continues when a member can serve it' : owed ? 'auto-resume is off — waits' : 'was idle — not armed'})`);
     return out;
   } catch (e) { console.warn('[pool] removed-member hold failed:', e.message); return out; }
 }
@@ -9530,7 +9576,7 @@ function fallbackDefaultTarget(poolId, fromId = null) {
     const members = switchCandidates(poolId).filter((m) => m && m.id !== fromId && membership.includes(m.id));
     // (q-053 P0b) parking never lands on another provider: the default's own (a deleted member's = the pool's own)
     const pv = poolProviderOf(a), fromProv = pv(fromId || accounts.poolCurrent(poolId));
-    return soonestUsableMember({ members, readCache: poolReadCache(poolId), nowSec: nowSecOf(), priority: poolPriorityOf(a), ...walkTierSets(members), providerOf: pv, fromProvider: fromProv, readLogin: poolReadLogin() }); // a lapsed member last (verify r1 ④)
+    return soonestUsableMember({ members, readCache: poolReadCache(poolId), nowSec: nowSecOf(), priority: poolPriorityOf(a), ...walkTierSets(members), billing: poolBillingOf(a), providerOf: pv, fromProvider: fromProv, readLogin: poolReadLogin() }); // a lapsed member last (verify r1 ④)
   } catch (e) { console.warn('[pool] default fallback failed:', e.message); return null; }
 }
 /** THE ONE ENTRY POINT: members `removedIds` no longer belong to `poolId` — move
@@ -9957,6 +10003,9 @@ function maybePoolAutoSwitchForPool(poolId, { force = false, now: nowIn = null, 
         // 全B (2026-09-28): the member it runs on left the pool and nobody can take it over ⇒ it stops after this turn
         // and waits (parked on the member usable soonest; armed if it was running) — the ONE act, holdRemoved
         if (ds && ds.reason === 'removed-hold') { holdRemoved(poolId, sid, s2, curFor, ds, now); continue; }
+        // THE OWNER's SETTING (B-87fd (1), r5472): a conversation on a member that bills, nowhere that bills nothing ⇒ it stops after this
+        // turn and waits (parked on the free member usable soonest; armed if it was running) — the hold's ONE act, with its own words
+        if (ds && ds.reason === 'pool-waits') { holdRemoved(poolId, sid, s2, curFor, ds, now, 'waits'); continue; }
         if (ds && ds.reason === 'warm-cache') { noteWarmHold(poolId, sid, ds, now); continue; }
         if (ds && ds.reason === 'warm-soft-defer') { noteWarmHold(poolId, sid, ds, now, '', poolId + ':' + sid + ':soft'); continue; }
         // MANUAL PRIORITY: a higher-priority member is usable again but this one is
@@ -10097,6 +10146,12 @@ function maybePoolAutoSwitchForPool(poolId, { force = false, now: nowIn = null, 
         return;
       }
       if (d.reason === 'warm-cache') { noteWarmHold(poolId, defaultWarmSid, d, now, ' (pool default)', poolId + ':default'); return; }
+      // THE OWNER's SETTING (B-87fd (1), r5472): the DEFAULT on a member that bills, nowhere that bills nothing — parked on the free member
+      // usable soonest (its followers then meet that member's wall, never the bill); with none it stays, said by the blocked notice
+      if (d.reason === 'pool-waits') {
+        if (d.holdTo && d.holdTo !== currentId) { try { accounts.setPoolTarget(poolId, d.holdTo, { why: 'pool-waits' }); console.log(`[pool] the pool waits by its own setting ${poolId}/default: ${currentId} → ${d.holdTo} (every member that can serve bills — parked)`); } catch (e) { console.warn('[pool] pool-waits default park failed:', e.message); } }
+        return;
+      }
       // PARKED ON CREDITS (B-ad05): not "stuck" — the current member serves,
       // billed pay-per-use past its quota. ONE notice per (pool, member) per 6 h.
       if (d.reason === 'on-credits') { noteCreditsParking(poolId, currentId, poolCreditsNotice(d, { poolName: a.name, memberName: nameOf(currentId) }), now); return; }
@@ -10256,6 +10311,7 @@ function maybeStopOnFallback(session, id, from, to) {
 
   return {
     _vsuPending, usageAnchors, usageEstimator,
+    poolBillingOf, // B-87fd (1), the owner's setting (r5472): the ONE reader every road asks
     armWorkflowUsageWatcher, darkSources, darkTaintedAccounts, kickPoolEval,
     markLimitBanner, maybePoolAutoSwitch, maybePoolAutoSwitchForPool, notePoolAuthFailure, noteTurnStopped,
     requestSlotFor, // law 1's ONE answer to «which account» (lane readings-attribution-2): {key, slotOk, reqAt, movedAt?} or null = unknown
