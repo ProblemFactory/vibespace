@@ -20,7 +20,9 @@
 // PURE: imports nothing. Words go through the caller's `t` (the client's dictionaries hold zh/ja; test-stopped-by pins
 // every key below in src/lib/i18n-zh.js and src/lib/i18n-ja.js).
 
-const STOP_KINDS = Object.freeze(['quota', 'overload']);
+// 'pool-waits' (B-87fd (1), the owner's setting r5472 (ii)): the POOL stopped it — under «never», a conversation whose member left the pool
+// (or bills) and whose every other member bills stops after its turn, parked nowhere; nothing continues it by itself
+const STOP_KINDS = Object.freeze(['quota', 'overload', 'pool-waits']);
 const SAID_MAX = 200;
 const canon = (x) => String(x || '').toLowerCase().replace(/[_-]/g, '');
 const num = (x) => (Number.isFinite(Number(x)) && Number(x) > 0 ? Number(x) : 0);
@@ -64,6 +66,7 @@ function normalizeStoppedBy(x) {
   if (!x || typeof x !== 'object' || !STOP_KINDS.includes(x.kind) || !num(x.at)) return null;
   const out = { kind: x.kind, at: num(x.at), said: boundSaid(x.said) };
   if (x.kind === 'quota') { out.resetsAt = num(x.resetsAt) || null; out.memberId = x.memberId ? String(x.memberId) : null; out.lane = wallWord(x.lane); out.bucket = wallWord(x.bucket); out.scopedName = wallWord(x.scopedName); if (num(x.refusedAt)) out.refusedAt = num(x.refusedAt); }
+  if (x.kind === 'pool-waits') out.memberId = x.memberId ? String(x.memberId) : null;
   return out;
 }
 
@@ -147,14 +150,17 @@ function chipWords(sb, tIn, { now = Date.now(), autoResumeOn = null, waiting = n
     text = !f.resetsAt ? t('Stopped by a usage limit')
       : f.resetsAt > now ? t('Stopped by a usage limit · resets {time}', { time: clock(f.resetsAt, now) })
         : t('Stopped by a usage limit · the limit has reset');
+  } else if (f.kind === 'pool-waits') {
+    text = t('Stopped — this pool waits by its own setting');
   } else {
     text = t('Model overloaded · stopped {time}', { time: clock(f.at, now) });
   }
   const toggle = autoResumeOn === null ? null : (autoResumeOn ? (waiting === false ? t('Auto-continue: on · not waiting for this limit') : waiting === 'early' ? t('Auto-continue: on · continues only if the limit clears early') : t('Auto-continue: on')) : t('Auto-continue: off'));
   const lines = [text];
+  if (f.kind === 'pool-waits') lines.push(t('Every member that could take it bills, and the pool does not bill by itself. Pin it to an account, or change «When no account with quota left can take the work» in «Members & placement…» — a message of yours sends it on.'));
   if (f.said) lines.push(t('The harness said: {said}', { said: f.said }));
   lines.push(t('This mark stays until the session runs again.'));
-  return { text, tip: lines.join(' · '), toggle, cls: f.kind === 'quota' ? 'quota' : 'overload' };
+  return { text, tip: lines.join(' · '), toggle: f.kind === 'pool-waits' ? null : toggle, cls: f.kind === 'quota' ? 'quota' : f.kind === 'pool-waits' ? 'pool-waits' : 'overload' };
 }
 
 /** The filter row's entry. */

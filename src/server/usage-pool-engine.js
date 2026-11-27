@@ -9433,6 +9433,7 @@ const HOLD_KEYS = {
   // B-87fd (1), THE OWNER's SETTING (r5472 (c)): the pool waits BY ITS OWN SETTING — the door that changes it named
   'waits-armed': i18nKey('Pool "{pool}": {member} bills, and every member that could take conversation "{title}" over bills too — this pool waits by its own setting rather than bill: the conversation stopped after its turn and goes on by itself at the reset. To let it go on billed, change «When no account with quota left can take the work» in Manage Agents → «Members & placement…».'),
   'waits-idle': i18nKey('Pool "{pool}": {member} bills, and every member that could take conversation "{title}" over bills too — this pool waits by its own setting rather than bill: its next turn goes out at the reset. To let it go on billed, change «When no account with quota left can take the work» in Manage Agents → «Members & placement…».'),
+  'removed-waits': i18nKey('Pool "{pool}": {member} was removed from the pool, and every member that could take conversation "{title}" over bills — this pool waits by its own setting rather than bill: the conversation stopped after its turn and waits. Pin it to an account, or change «When no account with quota left can take the work» in Manage Agents → «Members & placement…».'),
   'waits-nowhere': i18nKey('Pool "{pool}": {member} bills, and every other member bills too — this pool waits by its own setting rather than bill, and conversation "{title}" has no member to wait on. Pin it to an account, or change «When no account with quota left can take the work» in Manage Agents → «Members & placement…».'),
 };
 const HOLD_TODO_KEY = i18nKey('{member} was removed from pool "{pool}" and no other member can take over — its conversations stop after their current turn and wait until a member can serve them.');
@@ -9484,7 +9485,15 @@ function holdRemoved(poolId, sid, s, fromId, d, now = Date.now(), why = 'removed
     out.to = to;
     if (!to) {
       const k = key + ':nowhere:' + fromId;
-      if (waits) { if (now - (_removedSaidAt.get(k) || 0) > 60 * 60e3) { _removedSaidAt.set(k, now); console.log(`[pool] ${what} ${poolId}/${sid}: ${fromId} — every member that could take it bills; nowhere to park it`); holdNotice(poolId, sid, s, fromId, 'waits-nowhere'); } return out; }
+      // B-87fd (1), THE OWNER's SETTING (r5472 (ii)): under «never», nowhere that bills nothing — the conversation STOPS after its turn, parked
+      // nowhere: the stop fact the card reads (kind 'pool-waits': why, and the way on — a pin, «Members & placement…»), no continue armed (an
+      // armed one is outlived: its stop is no usage limit), the link left as it is; a person's press — a pin, a message of theirs — moves it on
+      if (waits || (d && d.waitsBySetting)) {
+        try { noteStoppedBy(s, { kind: 'pool-waits', at: now, memberId: fromId, said: null }); } catch { }
+        out.stopped = true;
+        if (now - (_removedSaidAt.get(k) || 0) > 60 * 60e3) { _removedSaidAt.set(k, now); console.log(`[pool] ${what} ${poolId}/${sid}: ${fromId} — every member that could take it bills; STOPPED after its turn, parked nowhere (the pool's own setting)`); holdNotice(poolId, sid, s, fromId, waits ? 'waits-nowhere' : 'removed-waits'); }
+        return out;
+      }
       if (now - (_removedSaidAt.get(k) || 0) > 60 * 60e3) { _removedSaidAt.set(k, now); console.log(`[pool] removed-member hold ${poolId}/${sid}: ${fromId} — no member of the pool is signed in; nowhere to park it`); holdNotice(poolId, sid, s, fromId, 'nowhere'); }
       return out;
     }

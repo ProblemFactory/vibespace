@@ -7708,6 +7708,9 @@ export default {
   "Move & restart": "移動して再起動",
   "Every conversation of “{name}” now uses {target}": "“{name}”のすべての会話が {target} を使うようになりました",
   "Members & placement…": "メンバーと割り当て…",
+  "Pool \"{pool}\": {member} was removed from the pool, and every member that could take conversation \"{title}\" over bills — this pool waits by its own setting rather than bill: the conversation stopped after its turn and waits. Pin it to an account, or change «When no account with quota left can take the work» in Manage Agents → «Members & placement…».": "プール“{pool}”: {member} はプールから外され、会話“{title}”を引き継げるメンバーはすべて課金中です — このプールは自身の設定により課金せず待機します: 会話はこのターンの後で止まり、待機しています。会話をアカウントに固定するか、エージェント管理 →「メンバーと割り当て…」の「残りクォータのあるアカウントが引き継げないとき」を変更してください。", // lane bl-accounts B-87fd (1), the owner's setting (r5472 (ii)): the pool's own stop
+  "Stopped — this pool waits by its own setting": "停止 — このプールは自身の設定で待機中", // lane bl-accounts B-87fd (1), the owner's setting (r5472 (ii)): the pool's own stop
+  "Every member that could take it bills, and the pool does not bill by itself. Pin it to an account, or change «When no account with quota left can take the work» in «Members & placement…» — a message of yours sends it on.": "引き継げるメンバーはすべて課金中で、プールは自分からは課金しません。会話をアカウントに固定するか、「メンバーと割り当て…」の「残りクォータのあるアカウントが引き継げないとき」を変更してください — 自分でメッセージを送っても続きます。", // lane bl-accounts B-87fd (1), the owner's setting (r5472 (ii)): the pool's own stop
   "When no account with quota left can take the work": "残りクォータのあるアカウントが引き継げないとき", // lane bl-accounts B-87fd (1), the owner's setting (r5472)
   "Go on, billed (paid overage, or usage credits past their quota)": "課金して続ける（有料超過、またはクォータを超えた利用クレジット）", // lane bl-accounts B-87fd (1), the owner's setting (r5472)
   "Wait for a reset — only my own press spends": "リセットを待つ——自分の操作だけが課金する", // lane bl-accounts B-87fd (1), the owner's setting (r5472)

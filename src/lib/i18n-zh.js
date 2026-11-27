@@ -7709,6 +7709,9 @@ export default {
   "Move & restart": "切换并重启",
   "Every conversation of “{name}” now uses {target}": "“{name}”的所有对话现在都用 {target}",
   "Members & placement…": "成员与分配方式…",
+  "Pool \"{pool}\": {member} was removed from the pool, and every member that could take conversation \"{title}\" over bills — this pool waits by its own setting rather than bill: the conversation stopped after its turn and waits. Pin it to an account, or change «When no account with quota left can take the work» in Manage Agents → «Members & placement…».": "池“{pool}”：{member} 已被移出账号池，能接手对话“{title}”的成员都在计费 — 这个池按它自己的设置等待、不计费：对话已在本回合结束后停下并等待。请把它固定到一个账号，或在 管理 agent →「成员与分配方式…」里修改「没有剩余额度的账号可接手时」。", // lane bl-accounts B-87fd (1), the owner's setting (r5472 (ii)): the pool's own stop
+  "Stopped — this pool waits by its own setting": "已停下 — 这个池按它自己的设置等待", // lane bl-accounts B-87fd (1), the owner's setting (r5472 (ii)): the pool's own stop
+  "Every member that could take it bills, and the pool does not bill by itself. Pin it to an account, or change «When no account with quota left can take the work» in «Members & placement…» — a message of yours sends it on.": "能接手它的成员都在计费，而这个池不会自己计费。请把它固定到一个账号，或在「成员与分配方式…」里修改「没有剩余额度的账号可接手时」—— 你发一条消息也会让它继续。", // lane bl-accounts B-87fd (1), the owner's setting (r5472 (ii)): the pool's own stop
   "When no account with quota left can take the work": "没有剩余额度的账号可接手时", // lane bl-accounts B-87fd (1), the owner's setting (r5472)
   "Go on, billed (paid overage, or usage credits past their quota)": "继续，按量计费（付费超额，或超出额度的用量积分）", // lane bl-accounts B-87fd (1), the owner's setting (r5472)
   "Wait for a reset — only my own press spends": "等待额度重置——只有我自己的操作才会花钱", // lane bl-accounts B-87fd (1), the owner's setting (r5472)

@@ -14,7 +14,8 @@
 //     a held store move as the release moves; with a member that bills next, neither moves onto it, and the words name it;
 //   ⑥ the sealed orders and the auth-failure walk hand the setting (their source, pinned);
 //   ⑦ the place a person meets it: the pool record's field, the PATCH route, the «Members & placement…» row and its save;
-//   ⑦b the roster's row carries it (the dialog opens on it), and the row's two sentences of r5491 (C) and (D), in three languages.
+//   ⑦b the roster's row carries it (the dialog opens on it), and the row's two sentences of r5491 (C) and (D), in three languages;
+//   ⑧ THE STOP (r5472 (ii)): nowhere that bills nothing — the conversation stops after its turn, parked nowhere, and the card says why.
 // Every account and token is made up; the world is a temp folder; nothing is spawned.
 import { scratchDir } from './scratch.mjs';   // FIRST of the lib imports (B-ba47): the suite runs on a temp home of its own
 import fs from 'node:fs';
@@ -220,6 +221,27 @@ const OPUS = 'claude-opus-4-1';
   ck('⑦b under the two values, in both states, one plain line: an account is used for its quota like every other, and the choice is only about every quota used up', both.every((h) => h.includes(WHY) && h.indexOf(WHY) > h.indexOf('value="never"')));
   ck('⑦b …and in the help words, in both states, what «bills» rests on: the account\'s usage reading alone', both.every((h) => h.indexOf(LIMIT) > h.indexOf('pool-bill-note')));
   ck('⑦b …both sentences in Chinese and in Japanese', [WHY, LIMIT].every((k) => typeof ZH[k] === 'string' && ZH[k].length > 0 && typeof JA[k] === 'string' && JA[k].length > 0)); }
+
+// ⑧ THE STOP (r5472 (ii)): under «never», nowhere that bills nothing — the conversation STOPS after its turn, parked nowhere: the stop fact
+// the card reads (why, and the way on), no park; a removed member's conversation the same, in its own true words
+{ const SB = require(path.join(REPO, 'src/stopped-by.js'));
+  const wn = world({ D: PAYING, Q: PAYING }, 'never');
+  const mk = (sid) => ({ _webuiId: sid, name: 'work', backend: 'claude', claudeSessionId: 'c-' + sid, _isStreaming: false, _turnState: 'idle' });
+  const s1 = mk('sess-stop-1');
+  const o1 = await quiet(() => wn.eng.holdRemoved(wn.P, 'sess-stop-1', s1, wn.id.D, { to: null, reason: 'pool-waits', holdTo: null, waitsBySetting: true }, Date.now(), 'waits'));
+  ck(`⑧ a conversation that waits with nowhere free STOPS after its turn, parked nowhere (stopped ${o1.stopped}, held ${o1.held}; its stop fact: ${s1._stoppedBy && s1._stoppedBy.kind})`, o1.stopped === true && o1.held === false && !!s1._stoppedBy && s1._stoppedBy.kind === 'pool-waits' && s1._stoppedBy.memberId === wn.id.D, o1);
+  const n1 = wn.notices.find((x) => /waits-nowhere/.test(x.key));
+  ck('⑧ …its words say the pool waits by its own setting and give the way on (a pin, «Members & placement…»)', !!n1 && /waits by its own setting/.test(n1.text) && /Pin it to an account/.test(n1.text) && /Members & placement/.test(n1.text), n1);
+  const s2 = mk('sess-stop-2');
+  const o2 = await quiet(() => wn.eng.holdRemoved(wn.P, 'sess-stop-2', s2, wn.id.D, { to: null, reason: 'removed-hold', holdTo: null, waitsBySetting: true, billingBlocked: [{ id: wn.id.Q, why: 'paying' }] }, Date.now()));
+  const n2 = wn.notices.find((x) => /removed-waits/.test(x.key));
+  ck('⑧ a REMOVED member\'s conversation whose remaining members all bill stops the same way, in its own true words (never «no member is signed in»)', o2.stopped === true && !!s2._stoppedBy && s2._stoppedBy.kind === 'pool-waits' && !!n2 && /was removed from the pool/.test(n2.text) && /waits by its own setting/.test(n2.text) && !/signed in/.test(n2.text), { o2, n2 });
+  const wa = world({ D: PAYING, Q: PAYING });
+  const s3 = mk('sess-stop-3');
+  const o3 = await quiet(() => wa.eng.holdRemoved(wa.P, 'sess-stop-3', s3, wa.id.D, { to: null, reason: 'removed-hold', holdTo: null }, Date.now()));
+  ck('⑧ RED: the release\'s own nowhere (nobody signed in, no setting in it) keeps the release\'s act — no stop fact, its own words', !o3.stopped && !s3._stoppedBy && !!wa.notices.find((x) => /-nowhere$/.test(x.key) && !/waits/.test(x.key)), o3);
+  const chip = SB.chipWords({ kind: 'pool-waits', at: Date.now(), memberId: wn.id.D }, null, { autoResumeOn: true });
+  ck(`⑧ the card reads the stop: «${chip && chip.text}», the way on in its tip, and no auto-continue switch (nothing continues it by itself)`, !!chip && /waits by its own setting/.test(chip.text) && /Pin it to an account/.test(chip.tip) && /Members & placement/.test(chip.tip) && chip.toggle === null && chip.cls === 'pool-waits', chip); }
 
 console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);
 process.exit(fail ? 1 : 0);
