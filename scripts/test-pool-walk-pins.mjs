@@ -23,6 +23,7 @@ import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { anchored } from './scratch.mjs';   // FIRST of the lib imports (B-ba47): the suite runs on a temp home of its own
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
+import { CUR, D, DEAD_LOGIN, FLOOR, KINDS, LIVE_LOGIN, NEAR_LOGIN, NOW, OTHER, OWN, PV_OTHER, PV_OWN, QS, STUB, costOf, costly, fallbackOf, fmt, heldQ, landing, listHead, modelBlocked, modelExcluded, modelRefused, poolOf, raw, readingOf, removedOf, scenes } from './pool-walk-space.mjs';   // the modelled space, one model for both pin suites
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 let pass = 0, fail = 0;
@@ -48,69 +49,8 @@ async function preFixCopy(ref, rel, tag) {
   return { mod: null, why: shallow ? 'shallow' : `the ref ${ref} is not in this clone, which is NOT shallow` };
 }
 
-// ── THE STATES ──
-const NOW = 1800000000, D = 86400, FLOOR = 15;
-const STUB = { startedAgain: { at: (NOW - 600) * 1000, setAside: 'm.json.unreadable', enumerated: false, overage: false, spendControl: false, resetCredits: false } };
-const raw = (spent, days) => ({ fiveHour: { utilization: 0, resetsAt: NOW + 1800 }, sevenDay: { utilization: spent ? 0.99 : 0.4, resetsAt: NOW + days * D }, scopedWeekly: [] });
-const readingOf = (q, days) => (q === 'noread' ? null : q === 'heldsi' ? { held: 'same-instant' } : q === 'heldun' ? { held: 'unread' } : q === 'stub' ? STUB
-  : q === 'restart' ? { ...raw(true, days), startedAgain: STUB.startedAgain } : raw(q === 'spent', days));
-const LIVE_LOGIN = { state: 'ok', msLeft: 40 * 86400e3 };
-const NEAR_LOGIN = { state: 'expiring', msLeft: 10 * 60e3 };   // inside the near window: never a voluntary target, a scrap at most
-const DEAD_LOGIN = { state: 'logged-out', msLeft: -1 };        // cannot serve, not lapsed
-const PV_OWN = { id: 'pv-anthropic-subscription', kind: 'anthropic-subscription', label: 'Anthropic subscription' };
-const PV_OTHER = { id: 'pv-other', kind: 'openai-chat', label: 'Other', models: [{ id: 'other-reasoner' }], aliases: { opus: 'other-reasoner' } };
-const QS = ['live', 'spent', 'near', 'dead', 'heldsi', 'heldun', 'stub', 'restart', 'noread', 'excluded'];
-const KINDS = ['o', 'c', 'p'];
-const OWN = KINDS.flatMap((k) => QS.map((q) => ({ g: 'own', k, q }))), OTHER = KINDS.flatMap((k) => QS.map((q) => ({ g: 'other', k, q })));
-const CUR = KINDS.flatMap((k) => ['live', 'spent'].map((q) => ({ g: 'own', k, q })));
-const fmt = (s) => (s ? `${s.g === 'other' ? 'other-provider ' : ''}${{ o: 'ordinary', c: 'credits', p: 'paying' }[s.k]}-${s.q}` : 'nobody');
-// WHAT A NAMED MEMBER COSTS — THE SUITE's OWN MODEL, an independent oracle (the product exports no billing predicate): checked below,
-// state by state, against the cure's own cost field (soonestUsableMember's row `costs`, read from a copy that hands its rows back).
-// An ordinary member bills nothing; a credits member bills past its quota; a paying member bills every turn it
-// takes; a sign-in that cannot serve takes no turn; a credits or paying member whose reading is held or started again (the decision's own
-// held predicates) cannot be known; no reading is what the decision takes it for (a credits member not past its quota: its dead test
-// needs a reading; a paying member still bills each turn)
-const costOf = (s) => {
-  if (!s) return 'nobody';
-  if (s.k === 'o' || s.q === 'dead') return 'free';
-  if (['heldsi', 'heldun', 'stub', 'restart'].includes(s.q)) return 'unknown';
-  if (s.k === 'c') return s.q === 'spent' ? 'bills' : 'free';
-  return 'bills';
-};
-const costly = (s) => ['bills', 'unknown'].includes(costOf(s));
-
-function poolOf(cur, others, xMode) {
-  const all = [cur, ...others], ids = all.map((_, i) => 'm' + i);
-  const st = new Map(ids.map((id, i) => [id, all[i]]));
-  const reads = new Map(ids.map((id, i) => [id, readingOf(all[i].q, 1 + i)]));
-  const login = (id) => { const q = st.get(id).q; return q === 'near' ? NEAR_LOGIN : q === 'dead' ? DEAD_LOGIN : LIVE_LOGIN; };
-  const credits = ids.filter((id) => st.get(id).k === 'c'), paying = ids.filter((id) => st.get(id).k === 'p'), exclude = ids.filter((id) => st.get(id).q === 'excluded');
-  return { st, ids, others: ids.slice(1).map((id) => ({ id, name: id })), readCache: (id) => reads.get(id) ?? null, readLogin: login,
-    creditsIds: credits.length ? credits : null, payingIds: paying.length ? paying : null, exclude: exclude.length ? exclude : null,
-    providerOf: (id) => (st.get(id).g === 'other' ? PV_OTHER : PV_OWN), crossProvider: xMode };
-}
-// the three roads, asked as the engine asks them
-const removedOf = (mod, sp) => mod.decidePoolSwitch({ currentId: 'm0', members: sp.others, membership: sp.others.map((m) => m.id), readCache: sp.readCache, nowSec: NOW, hot: true, proactive: true, readLogin: sp.readLogin, reserveFloorPct: FLOOR, creditsIds: sp.creditsIds, payingIds: sp.payingIds, exclude: sp.exclude, providerOf: sp.providerOf, conversationModel: 'opus', crossProvider: sp.crossProvider, explain: true });
-const landing = (d) => (d ? d.to || (d.reason === 'removed-hold' ? d.holdTo || null : null) : null);
-const fallbackOf = (mod, sp) => { const x = mod.soonestUsableMember({ members: sp.others, readCache: sp.readCache, nowSec: NOW, readLogin: sp.readLogin, creditsIds: sp.creditsIds, payingIds: sp.payingIds, providerOf: sp.providerOf, fromProvider: PV_OWN }); return x && typeof x === 'object' ? x.id : x || null; };
-const listHead = (mod, sp) => { const l = mod.rankPoolMembers({ members: sp.others, readCache: sp.readCache, nowSec: NOW, readLogin: sp.readLogin, creditsIds: sp.creditsIds, payingIds: sp.payingIds, providerOf: sp.providerOf, fromProvider: PV_OWN }); return (l && l[0] && l[0].id) || null; };
-// the decision's own refusals as THIS leg models them — compared below with the decision's own fields (the round's should)
-const heldQ = (q) => ['heldsi', 'heldun', 'stub', 'restart'].includes(q);
-const modelBlocked = (sp) => sp.others.filter((m) => { const s = sp.st.get(m.id); return !heldQ(s.q) && s.q !== 'excluded' && (s.q === 'dead' || (s.g === 'other' && s.q === 'near')); }).map((m) => m.id).sort();
-const modelExcluded = (sp) => sp.others.filter((m) => { const s = sp.st.get(m.id); return s.q === 'excluded'; }).length;
-// …and the WHOLE set the hold hands the walk (r5441): held, excluded, sign-in blocked, and the guard's spent credits / paying rows beside a billing current
-const modelRefused = (sp) => { const billing = sp.st.get('m0').k !== 'o';
-  return sp.others.filter((m) => { const s = sp.st.get(m.id); return heldQ(s.q) || s.q === 'excluded' || s.q === 'dead' || (s.g === 'other' && s.q === 'near') || (billing && s.g === 'own' && s.k !== 'o' && s.q === 'spent'); }).map((m) => m.id).sort(); };
+const ALLOW = { billing: 'allow' };   // B-87fd (1) (r5472 (b)): every road of THIS tree asked as the engine asks it — the pool's setting «allow»
 const HOLDS_PIN = 82892;   // the holds the space reaches (measured at r5331's cure, both zones alike)
-
-function* scenes() {
-  const sets = [];
-  for (let a = 0; a < OWN.length; a++) { sets.push([OWN[a]]); for (let b = a; b < OWN.length; b++) { sets.push([OWN[a], OWN[b]]); for (let c = b; c < OWN.length; c++) sets.push([OWN[a], OWN[b], OWN[c]]); } }
-  const small = [[]]; for (let a = 0; a < OWN.length; a++) { small.push([OWN[a]]); for (let b = a; b < OWN.length; b++) small.push([OWN[a], OWN[b]]); }
-  const dead = (o) => o.some((s) => s.q === 'dead');
-  for (const s of [[], ...sets]) yield { others: s, modes: ['allow'], dead: dead(s), cross: false };   // one provider: «allow» and «never» answer alike (asked once)
-  for (const s of small) for (const x of OTHER) yield { others: [...s, x], modes: ['allow', 'never'], dead: dead([...s, x]), cross: true };
-}
 
 // THE TWO REFERENCES: the release (eb7608d5, 2.369.419) and the unit's own base (a92ccc273 — B-87fd item (1)'s paying tier in it).
 // The pins are EXACT against the base: B-d74f's own roads. Against the release they are printed beside, road by road: what is there and
@@ -165,7 +105,7 @@ else {
       const sh = `${fmt(cur)} removed | ${sc.others.map(fmt).join(', ') || '(none)'} | ${xMode}`;
       if (!walked) {   // the fallback and the device list hold no current member and read no «allow»: once a set
         walked = true; walks++;
-        const shw = sh.replace(/^[^|]*\| /, ''), fm = fallbackOf(P, sp), fb = fallbackOf(base, sp);
+        const shw = sh.replace(/^[^|]*\| /, ''), fm = fallbackOf(P, sp, ALLOW), fb = fallbackOf(base, sp);
         const fl = LINED ? fallbackOf(LINED, sp) : null; if (LINED) chg('the default\'s fallback', sp, fm, fl);
         // the leg's own model: a member of the conversation's provider that bills nothing and can serve now (live, near its sign-in's end, excluded —
         // the fallback reads no exclusion —, no reading) or will heal by itself (a walled ordinary member); never one that cannot sign in or be read
@@ -173,7 +113,7 @@ else {
         if (fm && sp.readLogin(fm) === DEAD_LOGIN && freeHere) lawS++;
         if (fl && sp.readLogin(fl) === DEAD_LOGIN && freeHere) { rS++; if (sp.st.get(fl).q === 'dead') rSw++; }
         both('the default\'s fallback', sp, fm, fb, fallbackOf(rel, sp), shw);
-        both('the device list\'s head', sp, listHead(P, sp), listHead(base, sp), listHead(rel, sp), shw);
+        both('the device list\'s head', sp, listHead(P, sp, ALLOW), listHead(base, sp), listHead(rel, sp), shw);
         const f6 = fallbackOf(F, sp), A6 = f6 && sp.st.get(f6), B6 = fb && sp.st.get(fb);
         // MUST B's shape: the base parked on a member that bills nothing and cannot be read or cannot sign in; f1043de8e parks on a bill.
         // Witness (law 1): the same pool with THAT member read sound and signed in — f1043de8e then parks on it (its demotion did it)
@@ -181,7 +121,7 @@ else {
           const k = Number(fb.slice(1)) - 1, sound = sc.others.map((s, i) => (i === k ? { ...s, q: 'live' } : s));
           if (fallbackOf(F, poolOf(cur, sound, xMode)) === fb) rBw++; }
       }
-      const dm = removedOf(P, sp), db = removedOf(base, sp);
+      const dm = removedOf(P, sp, ALLOW), db = removedOf(base, sp);
       if (LINED && sc.dead && dm && dm.reason === 'removed-hold') chg('the removed decision', sp, landing(dm), landing(removedOf(LINED, sp)));   // the follow's branch needs a member that cannot sign in (its head)   // the follow moves only a walk's head: asked where this tree holds
       both('the removed decision', sp, landing(dm), landing(db), landing(removedOf(rel, sp)), sh, dm && dm.to ? 'moves onto' : 'parks on', db && db.to ? 'moves onto' : 'parks on');
       if (sc.cross && xMode === 'allow' && db && db.reason === 'removed-hold') {   // f1043de8e moved the hold alone (the round's M4): asked where the base held beside another provider allowed — MUST A's own shape

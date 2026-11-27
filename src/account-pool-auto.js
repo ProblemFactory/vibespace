@@ -552,6 +552,28 @@ function poolTiers({ creditsIds = null, payingIds = null, overageIds = null } = 
   return { tierOf, orderOf, credits, paying };
 }
 
+/** r5491 (A): does a member BILL if a conversation goes on, or stays on, it now. The walks' one cost predicate, soonestUsableMember's
+ *  row `costs`: a paying member, or a credits member past its quota or whose caps cannot be told. Never an ordinary member, and never
+ *  a member whose sign-in cannot serve (it takes no turn). «Bills» rests on the vendor's reading alone: the engine's walkTierSets names
+ *  a credits member where the reading's overage record says allowed, a paying one where it says in use (src/spend-authorizer.js
+ *  overageState); a member whose reading says neither is an ordinary member here, as in the release. → boolean */
+function memberBills(id, { readCache, nowSec, readLogin = null, creditsIds = null, payingIds = null, overageIds = null } = {}) {
+  if (typeof id !== 'string' || !id || typeof readCache !== 'function') return false;
+  const tier = poolTiers({ creditsIds, payingIds, overageIds }).tierOf(id);
+  if (tier === TIER_QUOTA) return false;
+  const li = readLogin ? (readLogin(id) || { state: 'unknown' }) : null;
+  if (li && (!loginUsable(li) || memberLapsed(li))) return false;
+  if (tier === TIER_PAYING) return true;
+  const rd = readCache(id);
+  return markedHeld(rd) || quotaVerdict(rd, nowSec, { tier: 'hard' }).usable === false;   // a held reading: its bill cannot be known
+}
+/** r5491 (A): does an answer leave the conversation (or the start) on a member that bills: where it lands (`to`), where a hold parks it
+ *  (`holdTo`), else where it is (`currentId`: no switch, or a hold that names nobody) → boolean */
+function answerBills(d, args = {}) {
+  const at = (d && d.to) || (d && (d.reason === 'removed-hold' || d.reason === 'pool-waits') && d.holdTo) || args.currentId;
+  return memberBills(at, args);
+}
+
 /**
  * decideStart({family, hinted, defaultStale, baseReadCache, pin, ...decidePoolSwitch's own args}) — THE START's ONE ENTRY (B-87fd item (1),
  * 主开发 r4986: A RESUME IS A START). The engine's chooser (src/server/usage-pool-engine.js poolChooserForModel) asks it for EVERY start it
@@ -568,14 +590,22 @@ function poolTiers({ creditsIds = null, payingIds = null, overageIds = null } = 
  * they are the release's own. → the decision, or null (the default).
  */
 function decideStart({ family = null, hinted = false, defaultStale = false, baseReadCache = null, pin = null, ...args } = {}) {
-  const pays = poolTiers({ creditsIds: args.creditsIds, payingIds: args.payingIds, overageIds: args.overageIds }).tierOf(args.currentId) === TIER_PAYING;
+  // r5491 (A): the release's start stands wherever it leaves the start on no member that bills
+  if (args.billing === 'never') { const rel = decideStart({ ...arguments[0], billing: 'allow' }); if (!answerBills(rel, args)) return rel; }
+  const tiers0 = poolTiers({ creditsIds: args.creditsIds, payingIds: args.payingIds, overageIds: args.overageIds });
+  const pays = tiers0.tierOf(args.currentId) === TIER_PAYING;
   if (pin) return decidePinnedPlacement({ ...args, pin, explicit: true, ...(pays ? { starting: true, ...(!family || hinted ? { autoReadCache: baseReadCache || args.readCache } : {}) } : {}) });
-  if (!family && !defaultStale && !pays) return null;
-  if (pays && (!family || hinted)) return decidePoolSwitch({ ...args, readCache: baseReadCache || args.readCache, proving: null, placing: false, starting: true });
-  return decidePoolSwitch({ ...args, placing: !hinted, starting: pays });
+  // THE OWNER's SETTING (B-87fd (1), r5472): under «never» a start never stays on a default that bills by itself — a credits default past
+  // its quota (or whose caps cannot be told) is asked as a paying one is: placed on a member that bills nothing, else the pool waits
+  const rd0 = args.billing === 'never' && tiers0.tierOf(args.currentId) === TIER_CREDITS && typeof args.readCache === 'function' ? args.readCache(args.currentId) : null;
+  const bills = pays || (!!rd0 && (restartedUnknown(rd0) || quotaVerdict(rd0, args.nowSec, { tier: 'hard' }).usable === false));
+  if (!family && !defaultStale && !bills) return null;
+  const asked = args.billing === 'never' ? { releaseAsked: true } : null;   // r5491 (A): the release's start was asked above, and it bills
+  if (bills && (!family || hinted)) return decidePoolSwitch({ ...args, ...asked, readCache: baseReadCache || args.readCache, proving: null, placing: false, starting: true });
+  return decidePoolSwitch({ ...args, ...asked, placing: !hinted, starting: bills });
 }
 
-function rankPoolMembers({ members, readCache, nowSec, readLogin = null, creditsIds = null, payingIds = null, overageIds = null, priority = null, providerOf = null, fromProvider = null }) {
+function rankPoolMembers({ members, readCache, nowSec, readLogin = null, creditsIds = null, payingIds = null, overageIds = null, priority = null, providerOf = null, fromProvider = null, billing = 'allow' }) {
   const out = [];
   // THE PROVIDER (q-053 P0b): the snapshot is a list of HOT re-points the device makes by itself — a member of another
   // provider is a COLD move (hotSwitchFor) the owner must allow, and a fallback-only member is never a reflex target, so
@@ -606,6 +636,9 @@ function rankPoolMembers({ members, readCache, nowSec, readLogin = null, credits
     // a credits member serves past its quota, so the hard floor does not gate
     // it — it is simply the last resort
     const tier = tiers.tierOf(m.id);
+    // THE OWNER's SETTING (B-87fd (1), r5472): under «never» the device's list holds no member that bills — no paying member, no credits
+    // member past its quota (the device's reflex walks only members that bill nothing; with none it stops at the wall)
+    if (billing === 'never' && (tier === TIER_PAYING || (tier === TIER_CREDITS && !servesNow(br)))) continue;
     if (tier !== TIER_QUOTA) { const x = tier === TIER_CREDITS ? { ...row, credits: true } : { ...row, paying: true }; lastTier.set(x, { tier, live: servesNow(br) }); last.push(x); continue; }   // B-87fd (1): a paying member serves past its quota too, billed — its own tier
     if (r.known && br.some((b) => b.remaining < THRESH[b.kind].hard)) continue;
     out.push(row);
@@ -697,8 +730,14 @@ function evalGateOpen({ now, last = 0, force = false } = {}) {
 // a usable default is left for a settleable member with less SPARE lane (`reason:
 // 'spare-lane'`, see THE SPARE LANE). Omit it ⇒ byte-identical. A HOT pool's proactive pass
 // moves an idle running conversation the same way, past SPARE_MOVE_MARGIN_PCT (S5).
-function decidePoolSwitch({ currentId, members, readCache, nowSec, proactive = false, hot = proactive, pessimism = {}, exclude = null, readLogin = null, reserveFloorPct = 0, overageIds = null, creditsIds = null, payingIds = null, warm = null, membership = null, priority = null, placing = false, pinned = false, providerOf = null, conversationModel = null, crossProvider = 'never', offer = true, proving = null, readReading = null, roster = null, held = null, starting = false, explain = false }) {
+function decidePoolSwitch({ currentId, members, readCache, nowSec, proactive = false, hot = proactive, pessimism = {}, exclude = null, readLogin = null, reserveFloorPct = 0, overageIds = null, creditsIds = null, payingIds = null, warm = null, membership = null, priority = null, placing = false, pinned = false, providerOf = null, conversationModel = null, crossProvider = 'never', offer = true, proving = null, readReading = null, roster = null, held = null, starting = false, billing = 'allow', explain = false }) {
+  // r5491 (A), THE SETTING's LAW: «never» acts ONLY WHERE A BILL WOULD OTHERWISE BE MADE. The release's own answer is asked first and
+  // stands, byte for byte, wherever it lands, parks or leaves the conversation on no member that bills (answerBills); only where it
+  // bills does «never» answer. A pool with no member that can bill is the release on every road
+  // (`releaseAsked`: decideStart has asked the release's START already and it bills — the decision under it answers by «never» at once)
+  if (billing === 'never' && !arguments[0].releaseAsked) { const ask = arguments[0], rel = decidePoolSwitch({ ...ask, billing: 'allow' }); if (!answerBills(rel, ask)) return rel; }
   const prioRank = priorityRankOf(priority);
+  const never = billing === 'never';   // B-87fd (1), the owner's setting (主开发 r5472): the pool never lands on a member that bills by itself
   const order = priorityOrder(priority);
   const excluded = exclude && exclude.length ? new Set(exclude) : null;
   // r3136 (主开发 r3146) — A MEMBER HELD: its reading is a mark with no numbers ({ held: 'unread' }: the usage reading file could
@@ -929,6 +968,18 @@ function decidePoolSwitch({ currentId, members, readCache, nowSec, proactive = f
     if (floor > 0 && wk != null && wk < floor && !curPayingTakes) { reserveBlocked.push({ id: m.id, name: m.name, remaining: wk }); nearRanked.push({ ...row, barredWhy: 'reserve-floor' }); continue; }
     ranked.push(row);
   }
+  // B-87fd item (1), THE OWNER's SETTING (主开发 r5465 / r5472, «甲，但是这个行为应该是可以调整的»): a pool set to NEVER bill by itself — no
+  // automatic road lands on a member that bills. The paying tier is never asked (a paying member bills every turn it takes), a credits
+  // member past its quota never, another provider's paying member never; a credits member INSIDE its quota bills nothing there and
+  // stays a candidate. What it passed over is NAMED (`billingBlocked`), so the words say the pool waits by its own setting
+  const billingBlocked = [];
+  if (never) {
+    for (const r of payingRanked) billingBlocked.push({ id: r.id, name: r.name, why: 'paying' });
+    payingRanked.length = 0;
+    for (let k = creditsRanked.length - 1; k >= 0; k--) if (creditsRanked[k].dead) { billingBlocked.push({ id: creditsRanked[k].id, name: creditsRanked[k].name, why: 'credits-past-quota' }); creditsRanked.splice(k, 1); }
+    for (let k = crossRows.length - 1; k >= 0; k--) if (tiers.tierOf(crossRows[k].id) === TIER_PAYING) { billingBlocked.push({ id: crossRows[k].id, name: crossRows[k].name, why: 'paying' }); crossRows.splice(k, 1); }
+  }
+  const billingDetail = () => (billingBlocked.length ? { billingBlocked, waitsBySetting: true } : {});
   // THE ROSTER (R2): a member the pool LISTS that the candidate list lacks — no credential the pooled CLI can read (a
   // wiped login, a token file a CLI it was never measured with cannot be handed) — is NAMED with the store's reason
   // (accounts.poolRoster's `why`), never absent from a verdict: 8 of 14 never reached this loop on 10-28
@@ -1056,6 +1107,18 @@ function decidePoolSwitch({ currentId, members, readCache, nowSec, proactive = f
   }
   if (!pool.length) {
     if (prepaid) return toPrepaid(prepaid);
+    // THE OWNER's SETTING: a conversation already ON a member that bills (a paying member that takes turns, a credits member past its
+    // quota), with no member that bills nothing able to take it, is never sent on there by itself: it STOPS after its turn and WAITS
+    // (`pool-waits`) — parked on `holdTo`, the free member usable soonest (a walled ordinary member: its own wall, armed for the reset),
+    // exactly as a removed member's hold; with none the engine stops it unparked. A person's own press is not bound by any of this
+    if (never && !notMember && (curPayingTakes || (curCredits && cur.known && curBr.some(dead)))) {
+      const cands = (members || []).filter((m) => m && m.id !== currentId);
+      const refused = new Set([...(excluded || []), ...loginBlocked.map((x) => x.id), ...lapsedBlocked.map((x) => x.id), ...cands.filter((m) => isHeld(m.id)).map((m) => m.id)]);
+      const holdTo = soonestUsableMember({ members: cands, readCache, nowSec, priority, creditsIds: credits, payingIds: tiers.paying, readLogin, providerOf: provOf, fromProvider: curProv, conversationModel, crossProvider: xMode, refused, billing: 'never' });
+      // (the answer is whole even without `explain`: the chooser asks without it, and a start must never fall back on the member that bills)
+      if (!explain) return { to: null, reason: 'pool-waits', holdTo, waitsBySetting: true };
+      return none('pool-waits', { holdTo, refusedIds: refused.size ? [...refused].sort() : undefined, billingBlocked, waitsBySetting: true, fromRemaining: cur.known ? cur.remaining : null, excluded: excludedN || undefined, loginBlocked: loginBlocked.length ? loginBlocked : undefined, ...barDetail(), ...bucketDetail(curBr) });
+    }
     // B-87fd (1): a member billing paid overage with NOWHERE to go stays — the release's own answer for it (it read healthy there):
     // 'healthy' to an ordinary decision, 'no-better' to a proactive scan — never a «no member can serve it»
     if (curPayingTakes && !proactive && !prioRank && !placing) return none('healthy', { fromRemaining: cur.known ? cur.remaining : null });
@@ -1118,10 +1181,10 @@ function decidePoolSwitch({ currentId, members, readCache, nowSec, proactive = f
       // conversation never keeps running on the removed member (全B) and never moves onto a bill the release did not make
       const cands = (members || []).filter((m) => m && m.id !== currentId && (!listed || listed.has(m.id)));
       const refused = new Set([...(excluded || []), ...loginBlocked.map((x) => x.id), ...lapsedBlocked.map((x) => x.id), ...(!creditsOk ? creditsRanked.filter((r) => r.dead).map((r) => r.id) : []), ...(!payingOk ? payingRanked.filter((r) => r.dead).map((r) => r.id) : []), ...cands.filter((m) => isHeld(m.id)).map((m) => m.id)]);
-      const holdTo = soonestUsableMember({ members: cands, readCache, nowSec, priority, creditsIds: credits, payingIds: tiers.paying, readLogin, providerOf: provOf, fromProvider: curProv, conversationModel, crossProvider: xMode, refused });
-      return none('removed-hold', { holdTo, refusedIds: refused.size ? [...refused].sort() : undefined, blockedWhy: why, fromRemaining: cur.known ? cur.remaining : null, excluded: excludedN || undefined, loginBlocked: loginBlocked.length ? loginBlocked : undefined, ...barDetail(), ...rosterDetail(), ...bucketDetail(curBr), ...crossDetail() });
+      const holdTo = soonestUsableMember({ members: cands, readCache, nowSec, priority, creditsIds: credits, payingIds: tiers.paying, readLogin, providerOf: provOf, fromProvider: curProv, conversationModel, crossProvider: xMode, refused, billing });
+      return none('removed-hold', { holdTo, refusedIds: refused.size ? [...refused].sort() : undefined, ...billingDetail(), blockedWhy: why, fromRemaining: cur.known ? cur.remaining : null, excluded: excludedN || undefined, loginBlocked: loginBlocked.length ? loginBlocked : undefined, ...barDetail(), ...rosterDetail(), ...bucketDetail(curBr), ...crossDetail() });
     }
-    return none(why, { fromRemaining: cur.known ? cur.remaining : null, excluded: excludedN || undefined, loginBlocked: loginBlocked.length ? loginBlocked : undefined, ...(why === 'on-credits' ? { onCredits: { id: currentId }, billing: hardDead } : {}), ...barDetail(), ...rosterDetail(), ...bucketDetail(curBr), ...crossDetail() });
+    return none(why, { fromRemaining: cur.known ? cur.remaining : null, excluded: excludedN || undefined, loginBlocked: loginBlocked.length ? loginBlocked : undefined, ...billingDetail(), ...(why === 'on-credits' ? { onCredits: { id: currentId }, billing: hardDead } : {}), ...barDetail(), ...rosterDetail(), ...bucketDetail(curBr), ...crossDetail() });
   }
 
   // What we are moving ONTO, when the only thing left was a dying login — the
@@ -1149,6 +1212,15 @@ function decidePoolSwitch({ currentId, members, readCache, nowSec, proactive = f
   // which rule ORDERED the target (reporting — the notices say "(priority #2)"):
   // present only under a manual priority, so automatic verdicts are byte-identical
   const placed = (pick) => (prioRank ? { placedBy: 'priority', priorityRank: prioRank(pick.id) < priority.length ? prioRank(pick.id) + 1 : null } : {});
+  // THE OWNER's SETTING (B-87fd (1), r5472): a conversation ON a member that bills (a paying member that takes turns, a credits member past
+  // its quota), beside a member that bills nothing and can serve now, LEAVES — whatever the voluntary-move bars say (a bar keeps a cache
+  // warm; under «never» staying is the bill). Never cut mid-turn: the move is owed to its stop
+  if (never && !notMember && pool === ranked && ranked.length && (curPayingTakes || (curCredits && cur.known && curBr.some(dead)))) {
+    const knownR = ranked.filter((r) => r.known);
+    const to = bestSettle || (knownR.length ? knownR.reduce((x, y) => (y.eff > x.eff ? y : x)) : ranked[0]);
+    if (warm && warm.inTurn) return none('warm-soft-defer', { agoSec: warm.agoSec, ttlSec: warm.ttlSec, wouldTo: to.id, wouldToName: to.name, band: 'soft', fromRemaining: cur.known ? cur.remaining : null, softBucket: null, paying: true, waitsBySetting: true, ...bucketDetail(curBr) });
+    return { to: to.id, toName: to.name, fromRemaining: cur.known ? cur.remaining : null, toRemaining: to.remaining, reason: 'overage', band: 'soft', waitsBySetting: true, ...placed(to) };
+  }
   if (exhausted) {
     if (hardDead) {
       // genuinely unusable — any meaningfully-better member beats staying,
@@ -1388,7 +1460,7 @@ function decidePinnedPlacement(opts = {}) {
  * (logged-in members the pool lists, the member being left excluded); `refused` (r5279 MUST 2, the removed-member hold) = the ones
  * the caller's decision refused: they come after every other candidate, the release's park among themselves. → id | null
  */
-function soonestUsableMember({ members, readCache, nowSec, priority = null, creditsIds = null, payingIds = null, overageIds = null, readLogin = null, providerOf = null, fromProvider = null, conversationModel = null, crossProvider = 'never', refused = null } = {}) {
+function soonestUsableMember({ members, readCache, nowSec, priority = null, creditsIds = null, payingIds = null, overageIds = null, readLogin = null, providerOf = null, fromProvider = null, conversationModel = null, crossProvider = 'never', refused = null, billing = 'allow' } = {}) {
   const rank = priorityRankOf(priority);
   const refusedSet = refused && (typeof refused.has === 'function' ? refused : new Set(refused));
   // THE PROVIDER (q-053 P0b): parking is a placement too — under 'never' never on another provider or a fallback-only
@@ -1432,6 +1504,11 @@ function soonestUsableMember({ members, readCache, nowSec, priority = null, cred
     const costs = !signDead && (tier === TIER_PAYING || (tier === TIER_CREDITS && (costUnknown || at !== 0)));
     rows.push({ id: m.id, at, tier, rank: rank ? rank(m.id) : 0, i, ap, costUnknown, freeUnknown, costs, signDead, unread: restartedUnknown(rd), ref: !!(refusedSet && refusedSet.has(m.id)) });
   });
+  // THE OWNER's SETTING (B-87fd (1), r5472): under «never» no park lands on a member that bills (a paying member, a credits member past its
+  // quota or whose bill cannot be known) — the release's park, the walled ordinary member that resets soonest; with none, nobody
+  // r5491 (A): the release's own park stands wherever it is a member that bills nothing (the rows below it never move its pick)
+  if (billing === 'never') { const relId = soonestUsableMember({ ...arguments[0], billing: 'allow' }); const rr = rows.find((r) => r.id === relId); if (!rr || !rr.costs) return relId; }
+  if (billing === 'never') for (let k = rows.length - 1; k >= 0; k--) if (rows[k].costs) rows.splice(k, 1);
   for (const r of rows) r.live = r.at === 0 && !r.costUnknown && !r.freeUnknown && !r.ref;   // r5279: what the decision holds or refuses is never «can serve now» — the kept park then stands
   // READING B (主开发 r5252, row B-d74f): where nobody pays and NO candidate can serve now — no ordinary member, no usage-credits member
   // with quota left — the fallback keeps the RELEASE's park, byte for byte: a walled ordinary member before a credits member billing past
@@ -1623,6 +1700,10 @@ function poolBlockedNotice(d, { poolName = '', currentName = 'the current member
   const heldNote = held ? ` Held back by the ${d.reserveFloorPct}% reserve floor: ${held}.` : '';
   const paying = namesOf(d?.overageBlocked);
   const payNote = paying ? ` Skipped because they are billing paid overage: ${paying}.` : '';
+  // B-87fd (1), THE OWNER's SETTING (r5472 (c)): the members the pool's own «never» passed over — the pool WAITS by its own setting, and
+  // the door that changes it is named
+  const waitsNames = d?.waitsBySetting ? namesOf(d?.billingBlocked) : '';
+  const waitsNote = waitsNames ? ` This pool waits by its own setting rather than bill: ${waitsNames} would bill. To let it go on billed, change «When no account with quota left can take the work» in Manage Agents → «Members & placement…».` : '';
   // USAGE CREDITS (B-ad05): held back while the current member still has
   // quota — it is the last resort, and it bills pay-per-use once used.
   const creditsNames = namesOf(d?.creditsHeld);
@@ -1693,7 +1774,7 @@ function poolBlockedNotice(d, { poolName = '', currentName = 'the current member
       : `every other member is out of quota${loginNames ? ` or needs a re-login (${loginNames})` : ''}`;
     // (the owner's 全B, 2026-09-28: nothing keeps serving on the removed member — its conversations stop after
     // their current turn and wait; the sentence says so instead of "keeps running")
-    return `Pool "${poolName}": ${currentName} is no longer a member of the pool and no member can take over its conversations — ${others}.${named}${heldNote}${payNote}${creditsNote}${modelNote}${crossNote} Its conversations stop after their current turn and wait until a member can serve them — add a member to continue sooner.`;
+    return `Pool "${poolName}": ${currentName} is no longer a member of the pool and no member can take over its conversations — ${others}.${named}${heldNote}${payNote}${creditsNote}${waitsNote}${modelNote}${crossNote} Its conversations stop after their current turn and wait until a member can serve them — add a member to continue sooner.`;
   }
   const loginWall = d?.reason === 'all-logins-expired'; // the OTHER members
   const curLapsedWall = !d?.fromLogin && !!d?.fromLapsed; // the CURRENT member's subscription is inactive
@@ -1738,7 +1819,7 @@ function poolBlockedNotice(d, { poolName = '', currentName = 'the current member
     : barsOnly
     ? ' Adjust them in Settings → Spending, or add a member.'
     : ' Conversations on it will hit a limit until a window resets, you add a member, or you move them off the pool.';
-  return `Pool "${poolName}": ${why}.${alt}${also}${named}${heldNote}${payNote}${lapsedNote}${creditsNote}${modelNote}${crossNote}${fix}`;
+  return `Pool "${poolName}": ${why}.${alt}${also}${named}${heldNote}${payNote}${lapsedNote}${creditsNote}${waitsNote}${modelNote}${crossNote}${fix}`;
 }
 
 /** THE FULL ROSTER behind a blocked notice (acceptance r2): ONE LINE PER MEMBER — the current one first, then every other
@@ -2096,6 +2177,6 @@ function conversationDisplayName(session, customNames, fallbackId = '') {
 
 module.exports = {
   wallDoor, evalGateOpen, EVAL_GATE_MS,
-  quotaVerdict, nowSecOf, resetLanded, resetAtText, unplaceableText, poolCheckingNotice, namedMembersOf, conversationDisplayName, priorityOrder, priorityRankOf, decidePinnedPlacement, soonestUsableMember, poolTiers, decideStart,
+  quotaVerdict, nowSecOf, resetLanded, resetAtText, unplaceableText, poolCheckingNotice, namedMembersOf, conversationDisplayName, priorityOrder, priorityRankOf, decidePinnedPlacement, memberBills, soonestUsableMember, poolTiers, decideStart,
   CROSS_PROVIDER_MODES, crossProviderMode, providerKey, providerLabel, sameProvider, fallbackOnlyOf, resolveModel, servesModel, hotSwitchFor,
   classifyAuthFailure, memberLapsed, lapseCleared, readingFingerprint, serveAfterFailure, SERVE_LAPSED, decideCliRefresh, cliRefreshWhy, nextScheduledReadMs, projectionBucketBought, projectionReadsAfter, PROJECTION_LEAD_SEC, PROJECTION_MOVE_MS, PROJECTION_WINDOW_MS, PROJECTION_MEMORY_MS, PROJECTION_RECORD_MAX_MS, projectCacheAhead, projectionCrossing, SWITCH_THRESHOLD_PCT, THRESH, RESET_GRACE_SEC, rankPoolMembers, UNKNOWN_REMAINING_PCT, PROACTIVE_MARGIN_SEC, MIN_GAIN_PCT, SPARE_MOVE_MARGIN_PCT, cacheTtlSecFor, recordCacheFact, warmCache, conversationInTurn, bucketRemaining, bucketRems, accountRemaining, weeklyDeadline, spareLaneRemaining, decidePoolSwitch, poolBlockedNotice, poolBlockedDetail, poolNoticeCut, NOTICE_NAMES_MAX, poolCreditsNotice, PROVING_HOLD_MS, provingText, provingWindowOf };
