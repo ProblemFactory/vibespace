@@ -12,7 +12,9 @@
 //   ⑤ THE DEFAULT's FALLBACK (fallbackDefaultTarget): never a member that bills;
 //   ⑤b THE SIGN-IN FAILURE WALK (notePoolAuthFailure) by the setting's law (r5491 (A) and (B)): with no member that bills next, «never» and
 //     a held store move as the release moves; with a member that bills next, neither moves onto it, and the words name it;
-//   ⑥ the sealed orders and the auth-failure walk hand the setting (their source, pinned).
+//   ⑥ the sealed orders and the auth-failure walk hand the setting (their source, pinned);
+//   ⑦ the place a person meets it: the pool record's field, the PATCH route, the «Members & placement…» row and its save;
+//   ⑦b the roster's row carries it (the dialog opens on it), and the row's two sentences of r5491 (C) and (D), in three languages.
 // Every account and token is made up; the world is a temp folder; nothing is spawned.
 import { scratchDir } from './scratch.mjs';   // FIRST of the lib imports (B-ba47): the suite runs on a temp home of its own
 import fs from 'node:fs';
@@ -175,6 +177,49 @@ const OPUS = 'claude-opus-4-1';
   ck('⑥ the device\'s sealed orders rank with the setting (pushSealedOrders)', /billing: poolBillingOf\(a\)/.test(body('pushSealedOrders')));
   ck('⑥ the auth-failure walk reads the setting only where the release\'s move bills (r5491 (A)), and ranks free members only then', /const waits = poolBillingOf\(a\) === 'never' && memberBills\(relTo, /.test(body('notePoolAuthFailure')) && /const freeRanked = waits \? rankAs\('never'\) : null;/.test(body('notePoolAuthFailure')) && /const to = waits \? /.test(body('notePoolAuthFailure')));
   ck('⑥ the default\'s fallback walks with it (fallbackDefaultTarget)', /billing: poolBillingOf\(a\)/.test(body('fallbackDefaultTarget'))); }
+
+// ⑦ THE PLACE A PERSON MEETS IT (r5472 (i)): the pool record's field, the PATCH route, the «Members & placement…» row
+{ const w = world({ D: PAYING, O: WALLED });
+  const rec = () => w.am._state.accounts.find((x) => x.id === w.P);
+  w.am.updatePool(w.P, { billedLastResort: 'never' });
+  ck('⑦ the store keeps what the person chose: «never»', rec().billedLastResort === 'never' && w.eng.poolBillingOf(w.am.get(w.P)) === 'never');
+  w.am.updatePool(w.P, { billedLastResort: 'allow' });
+  ck('⑦ …and «allow»', rec().billedLastResort === 'allow' && w.eng.poolBillingOf(w.am.get(w.P)) === 'allow');
+  let bad = null; try { w.am.updatePool(w.P, { billedLastResort: 'sometimes' }); } catch (e) { bad = e; }
+  ck('⑦ any other value is refused by name, the record untouched', !!bad && /billedLastResort must be 'allow' or 'never'/.test(bad.message) && rec().billedLastResort === 'allow', bad && bad.message);
+  w.am.updatePool(w.P, { members: Object.values(w.id) });
+  ck('⑦ a save that does not carry it leaves it as it is', rec().billedLastResort === 'allow');
+  let stale = null; try { w.am.updatePool(w.P, { billedLastResort: 'never', billedLastResortOpened: 'never' }); } catch (e) { stale = e; }
+  ck('⑦ a stale dialog\'s choice is refused by name (it opened on «never», the record now says «allow»)', !!stale && stale.code === 'pool_changed_elsewhere' && /When no account with quota left can take the work/.test(stale.message) && rec().billedLastResort === 'allow', stale && stale.message);
+  const R = fs.readFileSync(path.join(REPO, 'src/server/account-usage-routes.js'), 'utf8');
+  ck('⑦ the PATCH route hands it to the store and judges it a person\'s field (the same verdict as the pool\'s other money fields)', /billedLastResort: req\.body\?\.billedLastResort, billedLastResortOpened: req\.body\?\.billedLastResortOpened/.test(R) && /req\.body\.billedLastResort !== undefined\)\) \{ const who = require\('\.\.\/routes\/vault\.js'\)\.personVerdict\(req\)/.test(R));
+  const MA = await import(path.join(REPO, 'src/lib/manage-agents.js'));
+  const T = (s) => s, ESC = (s) => String(s);
+  const allow = MA.billingRowHtml({ billing: 'allow' }, T, ESC), never = MA.billingRowHtml({ billing: 'never' }, T, ESC);
+  ck('⑦ the dialog\'s row: the heading and both values in a person\'s words, «Go on, billed» checked by default', /When no account with quota left can take the work/.test(allow) && /value="allow" checked/.test(allow) && /value="never" >/.test(allow) && /Go on, billed/.test(allow) && /Wait for a reset — only my own press spends/.test(allow));
+  ck('⑦ …«never» checked when the record says so, its note saying a pin or a press of the person\'s still spends', /value="never" checked/.test(never) && /A pin, or a press of yours, still spends/.test(never));
+  ck('⑦ …a ChatGPT pool has no such row (no member there bills this way)', MA.billingRowHtml({ codex: true, billing: 'never' }, T, ESC) === '');
+  const base = { members: ['m1'], priority: [], cross: 'never', cross0: 'never', fb: [], fb0: [] };
+  const untouched = MA.poolSaveBody({ ...base, billing: 'allow', billing0: 'allow' }), changed = MA.poolSaveBody({ ...base, billing: 'never', billing0: 'allow' }), back = MA.poolSaveBody({ ...base, billing: 'allow', billing0: 'allow', billingTouched: true });
+  ck('⑦ the save sends it only when the person touched it, with its value at the dialog\'s opening', !('billedLastResort' in untouched) && changed.billedLastResort === 'never' && changed.billedLastResortOpened === 'allow' && back.billedLastResort === 'allow' && back.billedLastResortOpened === 'allow'); }
+
+// ⑦b (r5489's pictures, r5491 (C) and (D)): the dialog opens on what the record says, because the roster's row of the pool carries the
+// setting; under the two values one plain line (the choice is only about the moment every quota is used up), and in the help words the
+// one sentence of what «bills» rests on (the account's usage reading alone) — both in Chinese and Japanese
+{ const w = world({ D: PAYING, O: WALLED });
+  const row = () => ((w.am.list() || {}).accounts || []).find((x) => x.id === w.P) || {};
+  const r0 = row().billedLastResort;
+  w.am.updatePool(w.P, { billedLastResort: 'never' }); const rn = row().billedLastResort;
+  w.am.updatePool(w.P, { billedLastResort: 'allow' }); const ra = row().billedLastResort;
+  ck(`⑦b the roster's row of the pool carries the setting, so «Members & placement…» opens on it (absent → ${r0}, «never» → ${rn}, «allow» → ${ra})`, r0 === 'allow' && rn === 'never' && ra === 'allow');
+  const MA = await import(path.join(REPO, 'src/lib/manage-agents.js'));
+  const ZH = (await import(path.join(REPO, 'src/lib/i18n-zh.js'))).default, JA = (await import(path.join(REPO, 'src/lib/i18n-ja.js'))).default;
+  const WHY = "An account is used for its plan's quota like every other; this choice is only about what happens when every account's quota is used up.";
+  const LIMIT = 'An account counts as billing only when its usage reading says so (extra usage turned on, or in use); an account whose reading does not say is treated as an ordinary account, as it is today.';
+  const both = ['allow', 'never'].map((b) => MA.billingRowHtml({ billing: b }, (x) => x, (x) => String(x)));
+  ck('⑦b under the two values, in both states, one plain line: an account is used for its quota like every other, and the choice is only about every quota used up', both.every((h) => h.includes(WHY) && h.indexOf(WHY) > h.indexOf('value="never"')));
+  ck('⑦b …and in the help words, in both states, what «bills» rests on: the account\'s usage reading alone', both.every((h) => h.indexOf(LIMIT) > h.indexOf('pool-bill-note')));
+  ck('⑦b …both sentences in Chinese and in Japanese', [WHY, LIMIT].every((k) => typeof ZH[k] === 'string' && ZH[k].length > 0 && typeof JA[k] === 'string' && JA[k].length > 0)); }
 
 console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);
 process.exit(fail ? 1 : 0);

@@ -7709,6 +7709,13 @@ export default {
   "Move & restart": "切换并重启",
   "Every conversation of “{name}” now uses {target}": "“{name}”的所有对话现在都用 {target}",
   "Members & placement…": "成员与分配方式…",
+  "When no account with quota left can take the work": "没有剩余额度的账号可接手时", // lane bl-accounts B-87fd (1), the owner's setting (r5472)
+  "Go on, billed (paid overage, or usage credits past their quota)": "继续，按量计费（付费超额，或超出额度的用量积分）", // lane bl-accounts B-87fd (1), the owner's setting (r5472)
+  "Wait for a reset — only my own press spends": "等待额度重置——只有我自己的操作才会花钱", // lane bl-accounts B-87fd (1), the owner's setting (r5472)
+  "The pool never moves a conversation, or starts one, on an account that bills by itself: it waits at the wall and goes on at the reset. A pin, or a press of yours, still spends.": "这个池不会自己把对话移到、或在一个会计费的账号上开始对话：它在额度墙前等待，重置后继续。固定账号或你自己的操作仍会花钱。", // lane bl-accounts B-87fd (1), the owner's setting (r5472)
+  "When every account with quota left is out, the pool goes on with an account that bills — paid overage, or usage credits past their quota — and says so.": "当所有还有额度的账号都用完时，这个池会改用一个会计费的账号继续——付费超额，或超出额度的用量积分——并会说明。", // lane bl-accounts B-87fd (1), the owner's setting (r5472)
+  "An account is used for its plan's quota like every other; this choice is only about what happens when every account's quota is used up.": "每个账号都和其他账号一样，先用它套餐里的额度；这个选项只决定所有账号的额度都用完之后怎么办。", // lane bl-accounts B-87fd (1), the owner's setting (r5491 (C)/(D))
+  "An account counts as billing only when its usage reading says so (extra usage turned on, or in use); an account whose reading does not say is treated as an ordinary account, as it is today.": "只有当账号的用量读数表明它会计费（已开启或正在使用额外用量）时，才算作计费账号；读数没有说明的账号，仍按普通账号对待，和现在一样。", // lane bl-accounts B-87fd (1), the owner's setting (r5491 (C)/(D))
   "Placement": "分配方式",
   "Automatic": "自动",
   "the pool picks: the member whose weekly quota resets soonest": "由池来选：每周额度最早重置的成员",

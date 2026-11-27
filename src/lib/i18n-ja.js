@@ -7708,6 +7708,13 @@ export default {
   "Move & restart": "移動して再起動",
   "Every conversation of “{name}” now uses {target}": "“{name}”のすべての会話が {target} を使うようになりました",
   "Members & placement…": "メンバーと割り当て…",
+  "When no account with quota left can take the work": "残りクォータのあるアカウントが引き継げないとき", // lane bl-accounts B-87fd (1), the owner's setting (r5472)
+  "Go on, billed (paid overage, or usage credits past their quota)": "課金して続ける（有料超過、またはクォータを超えた利用クレジット）", // lane bl-accounts B-87fd (1), the owner's setting (r5472)
+  "Wait for a reset — only my own press spends": "リセットを待つ——自分の操作だけが課金する", // lane bl-accounts B-87fd (1), the owner's setting (r5472)
+  "The pool never moves a conversation, or starts one, on an account that bills by itself: it waits at the wall and goes on at the reset. A pin, or a press of yours, still spends.": "このプールは、課金するアカウントへ会話を自分から移したり、そこで会話を始めたりしません: 上限で待機し、リセット時に続けます。固定したアカウントや自分の操作では引き続き課金されます。", // lane bl-accounts B-87fd (1), the owner's setting (r5472)
+  "When every account with quota left is out, the pool goes on with an account that bills — paid overage, or usage credits past their quota — and says so.": "クォータの残るアカウントがすべて使い切られると、このプールは課金するアカウント（有料超過、またはクォータを超えた利用クレジット）で続け、その旨を伝えます。", // lane bl-accounts B-87fd (1), the owner's setting (r5472)
+  "An account is used for its plan's quota like every other; this choice is only about what happens when every account's quota is used up.": "どのアカウントもほかと同じく、まずプランのクォータの範囲で使われます。この設定は、すべてのアカウントのクォータを使い切ったときにどうするかだけを決めます。", // lane bl-accounts B-87fd (1), the owner's setting (r5491 (C)/(D))
+  "An account counts as billing only when its usage reading says so (extra usage turned on, or in use); an account whose reading does not say is treated as an ordinary account, as it is today.": "アカウントが課金するとみなされるのは、使用量の読み取りがそう示すとき（追加使用量がオン、または使用中）だけです。読み取りが何も示さないアカウントは、今と同じく通常のアカウントとして扱われます。", // lane bl-accounts B-87fd (1), the owner's setting (r5491 (C)/(D))
   "Placement": "割り当て",
   "Automatic": "自動",
   "the pool picks: the member whose weekly quota resets soonest": "プールが選ぶ：週次の上限が最も早くリセットされるメンバー",

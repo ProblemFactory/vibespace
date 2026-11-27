@@ -306,13 +306,15 @@ const sameIds = (a, b) => (Array.isArray(a) ? a : []).join('\n') === (Array.isAr
 /** (r3886 (A)) THE DIALOG's SAVE SENDS WHAT THE PERSON CHANGED: the members and their order always (as at the base); the switch only
  *  when it differs from its value at the dialog's opening, the list only when it differs from the opening list — a members-only save
  *  carries neither (the pool's setting and its queued moves are left alone). → the PATCH body */
-export function poolSaveBody({ members, priority, codex = false, cross, fb, cross0, fb0, crossTouched = false, fbTouched = false } = {}) {
+export function poolSaveBody({ members, priority, codex = false, cross, fb, cross0, fb0, crossTouched = false, fbTouched = false, billing, billing0, billingTouched = false } = {}) {
   const body = { members, priority };
   if (codex) return body;
   // (r3908 (1)) a field the person TOUCHED is sent (even changed and changed back) WITH the value the dialog opened with: the hub refuses
   // by name when its stored value is no longer that one (changed on another page) — never a stale value written over a newer one
   if (crossTouched || cross !== cross0) { body.crossProvider = cross; body.crossProviderOpened = cross0; }
   if (fbTouched || !sameIds(fb, fb0)) { body.fallbackProviders = (Array.isArray(fb) ? fb : []).slice(); body.fallbackProvidersOpened = (Array.isArray(fb0) ? fb0 : []).slice(); }
+  // B-87fd (1), the owner's setting: sent only when the person touched it, with its value at the dialog's opening
+  if (billing !== undefined && (billingTouched || billing !== billing0)) { body.billedLastResort = billing === 'never' ? 'never' : 'allow'; body.billedLastResortOpened = billing0 === 'never' ? 'never' : 'allow'; }
   return body;
 }
 /** the word a provider that cannot start wears beside its row (never a greyed control: its press says it too) */
@@ -328,6 +330,23 @@ export function fallbackLockWords({ unread = null, damaged = null } = {}, t) {
   if (unread) return String(unread);
   if (damaged) return t('The list of model providers was damaged, so it starts empty — VibeSpace kept the damaged bytes aside (their name is below). Add the providers again: each gets a new key; their old keys stay in the Vault window until you remove them there.') + ' ' + t('The pool\'s fallback providers stay as they are until VibeSpace restarts with the list it reads now.');
   return null;
+}
+/** B-87fd item (1), THE OWNER's SETTING (主开发 r5465 / r5472): its ONE radio row in «Members & placement…», beside «When every member is
+ *  out» — the heading and both values are a person's words; «Go on, billed» stays the default (the built behaviour). A ChatGPT pool holds
+ *  no member that bills this way: no row there. Under the values one plain line (r5491 (D): the choice is only about the moment every
+ *  account's quota is used up), and in the help words the one sentence of what «bills» rests on (r5491 (C): the vendor's reading alone) */
+export function billingRowHtml({ codex = false, billing = 'allow' } = {}, t, esc) {
+  if (codex) return '';
+  const never = billing === 'never';
+  const head = t('When no account with quota left can take the work');
+  return `<div class="pool-fb-section pool-bill-section"><div class="pool-fb-head">${esc(head)}</div>
+    <div class="pool-place-row pool-bill-switch" role="radiogroup" aria-label="${esc(head)}">
+      <label><input type="radio" name="pool-bill-mode" value="allow" ${never ? '' : 'checked'}> ${esc(t('Go on, billed (paid overage, or usage credits past their quota)'))}</label>
+      <label><input type="radio" name="pool-bill-mode" value="never" ${never ? 'checked' : ''}> ${esc(t('Wait for a reset — only my own press spends'))}</label>
+    </div>
+    <div class="usage-note pool-bill-why">${esc(t("An account is used for its plan's quota like every other; this choice is only about what happens when every account's quota is used up."))}</div>
+    <div class="usage-note pool-bill-note">${esc(never ? t('The pool never moves a conversation, or starts one, on an account that bills by itself: it waits at the wall and goes on at the reset. A pin, or a press of yours, still spends.') : t('When every account with quota left is out, the pool goes on with an account that bills — paid overage, or usage credits past their quota — and says so.'))} ${esc(t('An account counts as billing only when its usage reading says so (extra usage turned on, or in use); an account whose reading does not say is treated as an ordinary account, as it is today.'))}</div>
+  </div>`;
 }
 /** the section's HTML — the switch (its words say the BILL, r3316 (4)) and the list (r3316 (5)) */
 export function fallbackSectionHtml({ codex = false, cross = 'never', picked = [], choices = [], unread = null, damaged = null } = {}, t, esc) {
@@ -1908,6 +1927,7 @@ export function installManageAgents(App, ctx = {}) {
       mode: Array.isArray(fresh.priority) && fresh.priority.length ? 'priority' : 'automatic',
       order: Array.isArray(fresh.priority) ? fresh.priority.slice() : [],
       cross: fresh.crossProvider === 'allow' ? 'allow' : 'never',   // (B-d578 F3b) «Ask me first» stays the default (r3316 (4))
+      billing: fresh.billedLastResort === 'never' ? 'never' : 'allow',   // (B-87fd (1)) «Go on, billed» stays the default (r5472)
       fb: Array.isArray(fresh.fallbackProviders) ? fresh.fallbackProviders.map((x) => x.id) : [],
     };
     const fbChoices = codex ? [] : fallbackChoicesWithListed(list?.providerRows, be, fresh.fallbackProviders);   // (r3886 (C)) every listed provider shown, a gone one with its word
@@ -1916,7 +1936,8 @@ export function installManageAgents(App, ctx = {}) {
     const fbDamaged = codex ? null : (list?.providersDamaged || null);   // (r3908 (2)) lifted EMPTY over torn bytes: the SAME fact the hub's refusal reads
     const fbLock = fbUnread || fbDamaged ? fallbackLockWords({ unread: fbUnread, damaged: fbDamaged }, t) : null;
     const cross0 = st.cross, fb0 = st.fb.slice();   // (r3886 (A)) the switch and the list as the dialog OPENED: a save sends only what changed
-    let crossTouched = false, fbTouched = false;   // (r3908 (1)) what the person touched is sent with its opening value
+    const billing0 = st.billing;   // (B-87fd (1)) the owner's setting as the dialog OPENED
+    let crossTouched = false, fbTouched = false, billingTouched = false;   // (r3908 (1)) what the person touched is sent with its opening value
     const st0 = JSON.stringify(st);
     const nowSec = () => Date.now() / 1000;
     const stateOf = (id) => { const x = subs.find((y) => y.id === id) || {}; return memberState({ serve: x.serve || null, loggedIn: signinUnread(x) ? true : !!x.loggedIn, loginState: x.loginState || null, usage: this._accountUsage?.[id] || null, nowSec: nowSec() }); };
@@ -1944,12 +1965,14 @@ export function installManageAgents(App, ctx = {}) {
         </div>`; }).join('')}
         ${subs.length ? '' : `<div class="empty-hint">${escHtml(t('No subscription accounts yet'))}</div>`}</div>
       ${fallbackSectionHtml({ codex, cross: st.cross, picked: st.fb, choices: fbChoices, unread: fbUnread, damaged: fbDamaged }, t, escHtml)}
+      ${billingRowHtml({ codex, billing: st.billing }, t, escHtml)}
       <div class="dialog-buttons"><button class="btn-create" id="pool-mem-save">${escHtml(t('Save'))}</button></div>`;
       wire(rows);
     };
     const wire = (rows) => {
       // (B-d578 F3b) the section: the switch, the list (≤ FALLBACK_MAX; the ninth refused in words; a provider that cannot start says why)
       for (const r of body.querySelectorAll('input[name="pool-fb-mode"]')) r.onchange = () => { st.cross = r.value === 'allow' ? 'allow' : 'never'; crossTouched = true; draw(); };
+      for (const r of body.querySelectorAll('input[name="pool-bill-mode"]')) r.onchange = () => { st.billing = r.value === 'never' ? 'never' : 'allow'; billingTouched = true; draw(); };
       for (const cb of body.querySelectorAll('.pool-fb-cb')) cb.onchange = () => {
         const id = cb.dataset.id, c = fbChoices.find((x) => x.id === id);
         if (fbLock) { cb.checked = st.fb.includes(id); showToast(fbLock, { type: 'error' }); return; }   // (r3886 (B), r3908 (2)) no change of the list while the store cannot be read — the hub's own fact, its words
@@ -2022,7 +2045,7 @@ export function installManageAgents(App, ctx = {}) {
       if (st.mode === 'priority' && !priority.length) { showToast(t('Put at least one member in the order (or choose Automatic)'), { type: 'error' }); return; }
       let r;
       try {
-        r = await fetchJson('/api/accounts/pool/' + encodeURIComponent(poolId), { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(poolSaveBody({ members, priority, codex, cross: st.cross, fb: st.fb, cross0, fb0, crossTouched, fbTouched })) });   // (B-d578 F3b) the switch and the list ride the same save
+        r = await fetchJson('/api/accounts/pool/' + encodeURIComponent(poolId), { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(poolSaveBody({ members, priority, codex, cross: st.cross, fb: st.fb, cross0, fb0, crossTouched, fbTouched, billing: st.billing, billing0, billingTouched })) });   // (B-d578 F3b) the switch and the list ride the same save
         if (r?.code === 'pool_changed_elsewhere') { showToast(t('This pool\'s fallback setting was changed on another page — nothing was saved; the dialog opens again with the pool as it is now'), { type: 'error', duration: 8000 }); close(); this._poolMembersDialog(poolId, a, refresh); return; }   // (r3908 (1)) the person chooses again on what is true
         if (r?.error) { showToast(r.error, { type: 'error' }); return; }
       } catch (e) { showToast(e?.message || t('Update failed'), { type: 'error' }); return; }

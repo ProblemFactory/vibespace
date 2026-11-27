@@ -88,6 +88,9 @@ const { isLedgerHeld } = require('./slot-transitions.js');   // B-f276 slot-ledg
 // — accountProviderId + the rows filled from the harness's catalog); its presets then answer every account and this
 // fallback only covers a harness with no preset.
 const CROSS_PROVIDER_VALUES = Object.freeze(['never', 'allow']); // a pool's crossProvider (absent = 'never', the owner's default)
+// B-87fd item (1), THE OWNER's SETTING (主开发 r5465 / r5472, «甲，但是这个行为应该是可以调整的»): a pool's billedLastResort — 'allow' (absent: the
+// built behaviour, a member that bills is the last resort) or 'never' (the pool never lands on a member that bills by itself; it waits)
+const BILLED_LAST_RESORT_VALUES = Object.freeze(['allow', 'never']);
 const FALLBACK_PROVIDERS_MAX = 8; // a pool's fallbackProviders (B-d578, the fallback member): at most 8 third-party providers
 // The long-lived-token lifetime has ONE definition (2026-09-07 r2): the panel
 // and the readings repair must date an oat's death exactly the way the spawn
@@ -621,7 +624,7 @@ class AccountManager {
           // loginState on a pool = its MEMBERS' worst (a pool has no login of
           // its own); the row names the member that earned it so the user can
           // act without opening the pool's Members dialog.
-          return { ...base, pooled: true, facts: this._factsOf(d), loggedIn: d.state === 'read' ? !!info.loggedIn : null, email: info.email || null, subscriptionType: info.subscriptionType || null, current: cur, currentName: curAcct?.name || null, members: a.members || null, memberOptions: this.poolMembersShown(a.id), auto: true, priority: Array.isArray(a.priority) ? a.priority.slice() : [], placement: Array.isArray(a.priority) && a.priority.length ? 'priority' : 'automatic', hot: !!a.hot, crossProvider: a.crossProvider === 'allow' ? 'allow' : 'never', fallbackProviders: this.fallbackListRowsOf(a.id), fallbackStatus: (() => { try { const r = this._fallbackStatusOf ? this._fallbackStatusOf(a.id) : null; return Array.isArray(r) && r.length ? r : null; } catch { return null; } })(), currentProvider: cur ? this._providerBrief(this.memberProviderOf(cur)) : null, hotSupported: capsOf(backend).hotSwitch === 'verified', supported: !this._credsOf(backend).keychainSensitive || this.poolSupported(), loginState: this.poolLoginStateShown(a.id) };
+          return { ...base, pooled: true, facts: this._factsOf(d), loggedIn: d.state === 'read' ? !!info.loggedIn : null, email: info.email || null, subscriptionType: info.subscriptionType || null, current: cur, currentName: curAcct?.name || null, members: a.members || null, memberOptions: this.poolMembersShown(a.id), auto: true, priority: Array.isArray(a.priority) ? a.priority.slice() : [], placement: Array.isArray(a.priority) && a.priority.length ? 'priority' : 'automatic', hot: !!a.hot, crossProvider: a.crossProvider === 'allow' ? 'allow' : 'never', billedLastResort: a.billedLastResort === 'never' ? 'never' : 'allow', fallbackProviders: this.fallbackListRowsOf(a.id), fallbackStatus: (() => { try { const r = this._fallbackStatusOf ? this._fallbackStatusOf(a.id) : null; return Array.isArray(r) && r.length ? r : null; } catch { return null; } })(), currentProvider: cur ? this._providerBrief(this.memberProviderOf(cur)) : null, hotSupported: capsOf(backend).hotSwitch === 'verified', supported: !this._credsOf(backend).keychainSensitive || this.poolSupported(), loginState: this.poolLoginStateShown(a.id) };
         }
         if (type === 'subscription') {
           // ONE branch for every harness (S2): the descriptor's parseAuth reads
@@ -3289,7 +3292,7 @@ class AccountManager {
   // membership narrows. `auto` is ALWAYS true now: a pool is placed automatically
   // or by its priority, never pinned by hand as a whole — `auto:false` is ignored
   // (said once in the journal; the record keeps `auto` for old clients).
-  updatePool(id, { members, auto, hot, priority, crossProvider, fallbackProviders, crossProviderOpened, fallbackProvidersOpened } = {}, { chooseMember = null } = {}) {
+  updatePool(id, { members, auto, hot, priority, crossProvider, fallbackProviders, crossProviderOpened, fallbackProvidersOpened, billedLastResort, billedLastResortOpened } = {}, { chooseMember = null } = {}) {
     const a = this.get(id);
     if (!a || this._acctType(a) !== 'pooled') throw new Error('not a pooled account');
     // (B-d578) a third-party provider is never a MEMBER — it is a fallback (below); judged before anything is written
@@ -3304,6 +3307,10 @@ class AccountManager {
     const idsOf = (x) => (Array.isArray(x) ? x.map(String) : []).join('\n');
     if (crossProvider !== undefined && crossProviderOpened !== undefined && (a.crossProvider === 'allow' ? 'allow' : 'never') !== (crossProviderOpened === 'allow' ? 'allow' : 'never')) {
       const e = new Error(`«When every member is out» was changed on another page (it is now ${a.crossProvider === 'allow' ? '«Move without asking»' : '«Ask me first»'}) — nothing was saved; the dialog shows it as it is now`); e.code = 'pool_changed_elsewhere'; throw e;
+    }
+    // B-87fd (1), the owner's setting: a stale dialog's choice is refused by name the same way (its value at the dialog's opening, not the record's now)
+    if (billedLastResort !== undefined && billedLastResortOpened !== undefined && (a.billedLastResort === 'never' ? 'never' : 'allow') !== (billedLastResortOpened === 'never' ? 'never' : 'allow')) {
+      const e = new Error(`«When no account with quota left can take the work» was changed on another page (it is now ${a.billedLastResort === 'never' ? '«Wait for a reset»' : '«Go on, billed»'}) — nothing was saved; the dialog shows it as it is now`); e.code = 'pool_changed_elsewhere'; throw e;
     }
     if (fallbackProviders !== undefined && fallbackProvidersOpened !== undefined && idsOf(a.fallbackProviders) !== idsOf(fallbackProvidersOpened)) {
       const e = new Error('the pool\'s fallback providers were changed on another page — nothing was saved; the dialog shows them as they are now'); e.code = 'pool_changed_elsewhere'; throw e;
@@ -3326,6 +3333,11 @@ class AccountManager {
     if (crossProvider !== undefined) {
       if (!CROSS_PROVIDER_VALUES.includes(crossProvider)) throw new Error("crossProvider must be 'never' or 'allow'");
       a.crossProvider = crossProvider;
+    }
+    // B-87fd (1), THE OWNER's SETTING: what the person chose is stored as chosen; anything else is refused by name (a record without it reads 'allow')
+    if (billedLastResort !== undefined) {
+      if (!BILLED_LAST_RESORT_VALUES.includes(billedLastResort)) throw new Error("billedLastResort must be 'allow' or 'never'");
+      a.billedLastResort = billedLastResort;
     }
     // (B-d578) the pool's FALLBACK PROVIDERS — used only when every member is out (poolFallbacksOf); absent = none
     if (fallbackList !== undefined) { if (fallbackList) a.fallbackProviders = fallbackList; else delete a.fallbackProviders; }

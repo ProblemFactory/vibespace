@@ -499,7 +499,8 @@ app.patch('/api/accounts/pool/:id', (req, res) => {
     if (isAgentBearer(req)) return res.status(403).json({ error: 'human-triggered only', code: 'agent_forbidden' });
     // (r3886 (D)) THE TWO SPEND FIELDS ARE A PERSON's: a request that carries the switch or the fallback list asks the tree's ONE verdict,
     // as the press does (no bearer of any kind, this instance's own page); a request with neither is judged as before
-    if (req.body && (req.body.crossProvider !== undefined || req.body.fallbackProviders !== undefined)) { const who = require('../routes/vault.js').personVerdict(req); if (!who.ok) return res.status(403).json({ ok: false, code: who.code || 'human_only', error: 'the pool\'s fallback switch and list are set by a person on this page only' }); }
+    // (B-87fd (1)) the owner's never-bill setting is a person's field too, judged by the same verdict
+    if (req.body && (req.body.crossProvider !== undefined || req.body.fallbackProviders !== undefined || req.body.billedLastResort !== undefined)) { const who = require('../routes/vault.js').personVerdict(req); if (!who.ok) return res.status(403).json({ ok: false, code: who.code || 'human_only', error: 'the pool\'s fallback switch and list are set by a person on this page only' }); }
     // Narrowing the member list away from the CURRENT target makes updatePool
     // re-point IMMEDIATELY (symlink swap) — a running claude re-reads the
     // credential file mid-session, so this must mirror /target's contract
@@ -521,7 +522,7 @@ app.patch('/api/accounts/pool/:id', (req, res) => {
     // validated by the store (members only, deduped, ≤ 40); `auto:false` is ignored —
     // the whole-pool manual switch is retired, so the device reflex stays armed
     // (B-d578) `fallbackProviders` = the third-party providers the pool uses only when every member is out — judged by the store, by name
-    accounts.updatePool(id, { members: req.body?.members, auto: req.body?.auto, hot: req.body?.hot, priority: req.body?.priority, crossProvider: req.body?.crossProvider, fallbackProviders: req.body?.fallbackProviders, crossProviderOpened: req.body?.crossProviderOpened, fallbackProvidersOpened: req.body?.fallbackProvidersOpened }, { chooseMember: decide });   // (r3908 (1)) the values the dialog OPENED with: a stale edit is refused by name
+    accounts.updatePool(id, { members: req.body?.members, auto: req.body?.auto, hot: req.body?.hot, priority: req.body?.priority, crossProvider: req.body?.crossProvider, billedLastResort: req.body?.billedLastResort, billedLastResortOpened: req.body?.billedLastResortOpened, fallbackProviders: req.body?.fallbackProviders, crossProviderOpened: req.body?.crossProviderOpened, fallbackProvidersOpened: req.body?.fallbackProvidersOpened }, { chooseMember: decide });   // (r3908 (1)) the values the dialog OPENED with: a stale edit is refused by name
     // (B-d578 F2 cure, r2939 MUST) a change of the pool's setting empties its POOL-MADE fallback moves at once (a person's press stays)
     if (req.body?.crossProvider !== undefined && typeof engine.purgePoolMadeMoves === 'function') { try { engine.purgePoolMadeMoves(id); } catch { } }
     let membersAfter = [];
