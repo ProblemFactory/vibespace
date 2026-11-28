@@ -1067,6 +1067,7 @@ export class ChatStatusBar {
     // Shown for any harness that can BOTH classify a limit and restart a turn
     // — `caps.autoResume.supported`, the derived row, never a backend id — and
     // it turns loud (amber, with the time) once a wait is actually armed.
+    this._autoResumePoolStop = false;   // r5656 (1): true only while the chip below says the pool's own stop (its press: the tip, no act)
     if (autoResumeCapsFor(this._backend).supported && this._autoResume) {
       const a = this._autoResume;
       // the reset in the page's one format — a reset tomorrow carries its date (lane ui-language; the local is named apart
@@ -1117,14 +1118,18 @@ export class ChatStatusBar {
       // «continues at»); damaged at its read: a continue THIS stopped conversation was promised may be lost (where its damaged bytes
       // are kept, by their base name, and what the person can do)
       const heldAr = typeof a.held === 'string' && !!a.held;
+      const titleBeforeRecord = title;   // r5656 (2): what the record's sentence (unread or damaged, not armed) is put BEFORE, just below
       if (heldAr) title = a.armed ? t('Usage limit hit — the record of waiting continues could not be read, so this session does not continue by itself until it reads; VibeSpace reads it again every few minutes.')
         : t('The record of waiting continues could not be read — nothing continues by itself until it reads; VibeSpace reads it again every few minutes.') + ' ' + title;
       else if (typeof a.lost === 'string' && a.lost) title = t('The record of waiting continues was damaged; its damaged bytes are kept beside it as {copy}. If this session was waiting to continue, it does not continue by itself: continue it yourself, or mend its file by hand and restart VibeSpace.', { copy: a.lost }) + ' ' + title;
       // B-87fd (1), 主开发 r5637 (2): THE POOL's OWN STOP is said HERE, where the open conversation says it waits — the card's own words
       // (stopped-by chipWords over the MARK the server hands: statusFor's `stopped`), on row 1; nothing is armed and no control is new
       const poolStop = !a.armed && a.stopped && a.stopped.kind === 'pool-waits' ? stoppedChipWords(a.stopped, t) : null;
-      if (poolStop) title = poolStop.tip;
-      const arState = a.armed || poolStop ? ' chat-status-autoresume-armed' : (a.enabled ? ' chat-status-autoresume-on' : ' chat-status-dim');
+      // r5656 (1): the pool's stop is NOT drawn armed (nothing continues it by itself: the arm serves a usage limit only), and its press
+      // says its tip with no act (below); (2) a record unread or damaged keeps its sentence first
+      if (poolStop) title = title.slice(0, title.length - titleBeforeRecord.length) + poolStop.tip;   // (not armed) the record's sentence, if any, then the pool's
+      this._autoResumePoolStop = !!poolStop;
+      const arState = a.armed ? ' chat-status-autoresume-armed' : poolStop ? '' : (a.enabled ? ' chat-status-autoresume-on' : ' chat-status-dim');
       // lane ui-controls-and-bugs (the walk's MAJOR: a bare «09:22 PM», one press turned it off): the chip SAYS what it means —
       // «21:22 自动继续» / «自动继续：关» — and a press opens it (below), never acts at once
       // THE STRIP'S ARRANGEMENT (lane mask-value-shape — the owner's angle on the strip, 2026-11-14): an auto-continue that is
@@ -2152,6 +2157,9 @@ export class ChatStatusBar {
       const note = document.createElement('div');
       note.className = 'chat-status-dropdown-note chat-status-autoresume-note';
       note.textContent = this._autoResumeTitle || '';
+      // r5656 (1): under the pool's own stop the panel says its tip and offers NO act — turning auto-continue on would answer «this session
+      // will resume itself when the limit resets», untrue for a pool's stop (the card draws no switch for it either: stopped-by chipWords)
+      if (this._autoResumePoolStop) { dropdown.append(note); return; }
       const act = document.createElement('div');
       act.className = 'chat-status-dropdown-item chat-status-autoresume-act';
       act.textContent = on ? t('Turn auto-continue on') : t('Turn auto-continue off');

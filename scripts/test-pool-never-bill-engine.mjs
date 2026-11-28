@@ -22,7 +22,7 @@ import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 let pass = 0, fail = 0;
@@ -582,7 +582,7 @@ const asksOf = async (root, fn) => { await macrotask(); counting = { root, n: 0,
   const ARold = M.load('src/server/auto-resume.js', anchored(AR_SRC, "      // B-87fd (1), 主开发 r5637 (2): THE POOL's OWN STOP is said where the open conversation says it waits — the MARK (what a person\n      // reads, r5570 N2), handed only when it is the pool's own; the client says the card's words (src/stopped-by.js chipWords)\n      ...(session && (normalizeStoppedBy(session._stoppedBy) || {}).kind === 'pool-waits' ? { stopped: normalizeStoppedBy(session._stoppedBy) } : {}),\n", '', "the status's mark (before r5637)"), 'ar-no-mark');
   ck('㉓ RED: the status before r5637 hands no mark — the open conversation could not say the pool\'s stop', !statusOf(POOL, ARold).stopped);
   const SB_SRC = fs.readFileSync(path.join(REPO, 'src/lib/chat-status-bar.js'), 'utf8');
-  const chipSays = (src) => src.includes("      const poolStop = !a.armed && a.stopped && a.stopped.kind === 'pool-waits' ? stoppedChipWords(a.stopped, t) : null;\n") && src.includes("(a.armed || poolStop ? chip : inDoor)('autoresume'") && src.includes("${poolStop ? ' ' + escHtml(poolStop.text) : arLabel}") && src.includes('if (poolStop) title = poolStop.tip;');
+  const chipSays = (src) => src.includes("      const poolStop = !a.armed && a.stopped && a.stopped.kind === 'pool-waits' ? stoppedChipWords(a.stopped, t) : null;\n") && src.includes("(a.armed || poolStop ? chip : inDoor)('autoresume'") && src.includes("${poolStop ? ' ' + escHtml(poolStop.text) : arLabel}") && src.includes('      if (poolStop) title = title.slice(0, title.length - titleBeforeRecord.length) + poolStop.tip;');
   ck('㉓ the chat status bar\'s auto-continue chip says the card\'s own words on row 1 when the mark is the pool\'s (its tip the card\'s tip): no new control', chipSays(SB_SRC));
   ck('㉓ RED: the chip before r5637 says nothing of the pool\'s stop', !chipSays(anchored(SB_SRC, "      const poolStop = !a.armed && a.stopped && a.stopped.kind === 'pool-waits' ? stoppedChipWords(a.stopped, t) : null;\n", '', 'the chip\'s pool stop (before r5637)')));
   // the engine re-sends the status: through the REAL engine's noteStoppedBy / clearStoppedBy, the auto-resume's refreshStatus counted
@@ -600,7 +600,91 @@ const asksOf = async (root, fn) => { await macrotask(); counting = { root, n: 0,
   const oldJournal = M.load(ENG_REL, anchored(engText, "  console.log(`[stopped-by] ${session._webuiId || '?'}: stopped by ${STOP_JOURNAL_WORDS[f.kind] || `a stop of kind «${f.kind}»`}${f.resetsAt ? ` (resets ${new Date(f.resetsAt).toISOString()})` : ''}`);\n", "  console.log(`[stopped-by] ${session._webuiId || '?'}: stopped by ${f.kind === 'quota' ? 'a usage limit' : 'an overloaded model'}${f.resetsAt ? ` (resets ${new Date(f.resetsAt).toISOString()})` : ''}`);\n", "the journal's two words (before r5637)"), 'journal-two-words');   // stale-pins: kept — the red plants the older form into its copy
   const rn = await resent(noResend), rj = await resent(oldJournal);
   ck(`㉓ RED: an engine that does not re-send leaves the open conversation's chip on its old words (${rn.seen} re-sends)`, rn.seen === 0, rn);
-  ck(`㉓ RED: the journal before r5637 named the pool's own stop «an overloaded model» («${(rj.said[0] || '').replace(/^.*stopped by /, '')}»)`, /stopped by an overloaded model$/.test(rj.said[0] || ''), rj.said); }
+  ck(`㉓ RED: the journal before r5637 named the pool's own stop «an overloaded model» («${(rj.said[0] || '').replace(/^.*stopped by /, '')}»)`, /stopped by an overloaded model$/.test(rj.said[0] || ''), rj.said);
+  // r5656 (3): the pool's mark REPLACED by a usage limit's, no clear between — the status is re-sent at the replace too (the `was` clause)
+  const replaced = async (E) => { const w = world({ D: CREDITS_SPENT }, 'never', E), s = onBill(w, 'sess-chip-2'), seen = []; w.autoResume.refreshStatus = (id) => seen.push(id);
+    const o = console.log; console.log = () => {}; try { w.eng.noteStoppedBy(s, POOL); w.eng.noteStoppedBy(s, QUOTA); } finally { console.log = o; } return seen.length; };
+  const rr = await replaced(engMod);
+  ck(`㉓ a pool mark replaced by a usage limit's (no clear between) re-sends the status at the write AND at the replace (${rr} re-sends)`, rr === 2, rr);
+  const noWas = M.load(ENG_REL, anchored(engText, "  if (f.kind === 'pool-waits' || was === 'pool-waits') { try { getAutoResume()?.refreshStatus?.(session._webuiId); } catch { } }", "  if (f.kind === 'pool-waits') { try { getAutoResume()?.refreshStatus?.(session._webuiId); } catch { } }", 'the re-send at a replaced pool mark'), 'no-was-resend');
+  const rw = await replaced(noWas);
+  ck(`㉓ RED: an engine without the replace's clause leaves the chip on the pool's words once a usage limit's mark replaces it (${rw} re-send)`, rw === 1, rw); }
+
+// ㉓b (主开发 r5656) THE CHIP PROMISES NOTHING A POOL's STOP DOES NOT DO — the REAL bar (src/lib/chat-status-bar.js) under a fake DOM, rendered
+// through the statuses the server hands as the mark moves: the pool's own stop is NOT drawn armed (nothing continues it by itself) and its
+// press says its tip with NO act (turning auto-continue on would answer «resumes itself when the limit resets»); a record of waiting
+// continues unread or damaged keeps its sentence FIRST; a cleared mark takes the words away; a usage limit's mark replacing it draws the
+// armed chip with its act as ever. RED: the chip before r5656 (armed look, the act offered, the record's sentence replaced)
+{ class El {
+    constructor(tag) { this.tagName = String(tag).toUpperCase(); this.attrs = new Map(); this.childNodes = []; this.parentNode = null; this._html = ''; this.style = {}; this.dataset = {}; }
+    get children() { return this.childNodes.filter((n) => n instanceof El); }
+    setAttribute(k, v) { this.attrs.set(k, String(v)); } getAttribute(k) { return this.attrs.has(k) ? this.attrs.get(k) : null; }
+    hasAttribute(k) { return this.attrs.has(k); } removeAttribute(k) { this.attrs.delete(k); }
+    get className() { return this.getAttribute('class') || ''; } set className(v) { this.setAttribute('class', v); }
+    get title() { return this.getAttribute('title') || ''; }
+    get innerHTML() { return this._html; } set innerHTML(h) { this._html = String(h); }
+    get textContent() { return this._html.replace(/<[^>]*>/g, ''); } set textContent(v) { this._html = String(v); }
+    appendChild(n) { return this.insertBefore(n, null); }
+    append(...ns) { for (const n of ns) this.appendChild(n); }
+    insertBefore(n, ref) { if (n.parentNode) n.parentNode.removeChild(n); const i = ref ? this.childNodes.indexOf(ref) : -1; if (i < 0) this.childNodes.push(n); else this.childNodes.splice(i, 0, n); n.parentNode = this; return n; }
+    removeChild(n) { const i = this.childNodes.indexOf(n); if (i >= 0) this.childNodes.splice(i, 1); n.parentNode = null; return n; }
+    remove() { if (this.parentNode) this.parentNode.removeChild(this); }
+    addEventListener() {} get isConnected() { return true; }
+  }
+  const saved = { document: globalThis.document, gcs: globalThis.getComputedStyle };
+  globalThis.document = { createElement: (tag) => new El(tag), addEventListener() {}, removeEventListener() {} };
+  globalThis.getComputedStyle = () => ({ position: 'relative', minWidth: '0' });
+  const SB_REL = 'src/lib/chat-status-bar.js', SB_NOW = fs.readFileSync(path.join(REPO, SB_REL), 'utf8');
+  const { t: tI } = await import(pathToFileURL(path.join(REPO, 'src/lib/i18n.js')).href);
+  const SBW = require(path.join(REPO, 'src/stopped-by.js'));
+  const POOLM = { kind: 'pool-waits', at: NOW, memberId: 'm1', said: null }, words = SBW.chipWords(POOLM, tI);
+  const HELD = 'The record of waiting continues could not be read — nothing continues by itself until it reads; VibeSpace reads it again every few minutes.';
+  const DAMAGED = 'The record of waiting continues was damaged; its damaged bytes are kept beside it as ar.json.bad-1.';
+  /** one bar over a sequence of statuses → after each: the row-1 chip (its class, words, tip) or null, and its press's panel rows */
+  const drive = (mod, statuses) => {
+    const bar = new mod.ChatStatusBar({ send() {} }, 'sid-pool-chip', { backend: 'claude', getToolMsg: () => null, openSubagentViewer() {}, openInTempEditor() {} });
+    const box = new El('div'); box.getBoundingClientRect = () => ({ left: 0, top: 0, right: 800, bottom: 40, width: 800, height: 40 });
+    box.querySelector = (sel) => box.children.find((c) => ('.' + c.className.split(' ').join('.')).includes(sel)) || null;
+    bar._popupContainer = box;
+    return statuses.map((st) => {
+      bar.setAutoResume(st);
+      const el = bar.element.children.find((c) => c.getAttribute('data-chip') === 'autoresume') || null;
+      if (!el) return null;
+      el.getBoundingClientRect = () => ({ left: 100, top: 0, right: 220, bottom: 30, width: 120, height: 30 });
+      for (const d of box.children.filter((c) => c.className === 'chat-status-dropdown')) d.remove();
+      bar._onClick({ target: { closest: (sel) => (sel === '.chat-status-autoresume' ? el : null) }, stopPropagation() {} });
+      const dd = box.children.find((c) => c.className === 'chat-status-dropdown');
+      return { cls: el.className, text: el.textContent.trim(), tip: el.title, panel: dd ? dd.children.map((c) => c.className.split(' ').pop() + ': ' + c.textContent) : null };
+    });
+  };
+  const SEQ = [
+    { enabled: false, armed: false, stopped: POOLM },                                   // the pool's own stop
+    { enabled: false, armed: false },                                                   // its mark cleared
+    { enabled: false, armed: false, stopped: POOLM },                                   // the pool's stop again…
+    { enabled: true, armed: true, watch: false, resetsAt: NOW + 3600e3 },               // …replaced by a usage limit's mark: armed, as ever
+    { enabled: false, armed: false, held: 'unreadable', stopped: POOLM },               // the record unread, the pool's stop
+    { enabled: false, armed: false, lost: 'ar.json.bad-1', stopped: POOLM },            // the record damaged, the pool's stop
+  ];
+  const sbNow = await import(pathToFileURL(path.join(REPO, SB_REL)).href);   // the REAL bar
+  const [pool, cleared, , quota, held, lost] = drive(sbNow, SEQ);
+  const onlyTip = (x) => !!x && Array.isArray(x.panel) && x.panel.length === 1 && /^chat-status-autoresume-note: /.test(x.panel[0]);
+  ck(`㉓b the pool's own stop: row 1 says the card's words («${pool && pool.text}»), its tip the card's tip, and it is NOT drawn armed (${pool && pool.cls})`, !!pool && pool.text === words.text && pool.tip === words.tip && !/chat-status-autoresume-armed|chat-status-autoresume-on/.test(pool.cls), pool);
+  ck('㉓b …its press says the pool\'s tip and offers NO act (no «Turn auto-continue on», whose answer promises a resume at the reset)', onlyTip(pool) && pool.panel[0] === 'chat-status-autoresume-note: ' + words.tip, pool && pool.panel);
+  ck('㉓b a cleared mark takes the pool\'s words away: the chip leaves row 1 (not armed: a row of the conversation settings)', cleared === null, cleared);
+  ck(`㉓b a usage limit's mark replacing the pool's: the armed chip with its time and its act, as ever (${quota && quota.text})`, !!quota && /chat-status-autoresume-armed/.test(quota.cls) && /continues at/.test(quota.text) && !quota.text.includes(words.text) && Array.isArray(quota.panel) && quota.panel.some((r) => /^chat-status-autoresume-act: Turn auto-continue off$/.test(r)), quota);
+  ck('㉓b the record of waiting continues UNREAD under the pool\'s stop: its sentence first, the pool\'s tip after it', !!held && held.tip === HELD + ' ' + words.tip && onlyTip(held), held && held.tip);
+  ck('㉓b the record DAMAGED under the pool\'s stop: its sentence (naming its kept copy) first, the pool\'s tip after it', !!lost && lost.tip.startsWith(DAMAGED) && lost.tip.endsWith(' ' + words.tip) && onlyTip(lost), lost && lost.tip);
+  // RED: the chip before r5656 — the armed look, the act behind its press, the pool's tip in place of the record's sentence
+  const before = anchored(anchored(anchored(SB_NOW,
+    "      const arState = a.armed ? ' chat-status-autoresume-armed' : poolStop ? '' : (a.enabled ? ' chat-status-autoresume-on' : ' chat-status-dim');\n",
+    "      const arState = a.armed || poolStop ? ' chat-status-autoresume-armed' : (a.enabled ? ' chat-status-autoresume-on' : ' chat-status-dim');\n", 'the chip\'s look (before r5656)'),   // stale-pins: kept — the red plants the chip before r5656
+    "      if (this._autoResumePoolStop) { dropdown.append(note); return; }\n", '', 'the press under the pool\'s stop (before r5656)'),
+    "      if (poolStop) title = title.slice(0, title.length - titleBeforeRecord.length) + poolStop.tip;   // (not armed) the record's sentence, if any, then the pool's\n", "      if (poolStop) title = poolStop.tip;\n", 'the record\'s sentence first (before r5656)');   // stale-pins: kept — the red plants the chip before r5656
+  const sbOld = await import(pathToFileURL(M.write(SB_REL, before, 'chip-before-r5656', { esm: true })).href);
+  const [opool, , , , oheld] = drive(sbOld, SEQ);
+  ck('㉓b RED: the chip before r5656 draws the pool\'s stop ARMED and its press offers «Turn auto-continue on»', !!opool && /chat-status-autoresume-armed/.test(opool.cls) && Array.isArray(opool.panel) && opool.panel.some((r) => /^chat-status-autoresume-act: Turn auto-continue on$/.test(r)), opool);
+  ck('㉓b RED: …and under an unread record its tip is the pool\'s alone (the record\'s sentence replaced)', !!oheld && oheld.tip === words.tip, oheld && oheld.tip);
+  globalThis.document = saved.document; globalThis.getComputedStyle = saved.gcs; }
 
 for (const r of copiesCensus(M.files, M.dir, REPO, { minCopies: 1, label: 'never-bill-engine: ' })) ck(r.name, r.pass);
 
