@@ -33,6 +33,7 @@ import { Plugin, NodeSelection } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import M from '../doc-model.js';
 import { fsErrorText, ATTENDED_HEADERS, stillSavingWords } from './file-explorer-ops.js';   // B-23e5: a refused save in the reader's language; a person's save marked
+import { mdImageTarget, mdImageUrl } from './md-images.js'; // r5721: THE one resolver of a Markdown picture's path
 import { schema, extensions, loadDoc, saveDoc, sourceLine, docFidelity, safeHref, safeImageSrc } from './doc-markdown.js';
 import { WIDTH_KEY, widthChoice, nextWidth, columnRule, TABLE_CSS, downloadHref, exportName, localImagePath, exportDocument, readingHtml, rawReading, colsBand, rawCommentAnchor, rawCommentTarget, RAW_KIND_WORD, linkBarModel, linkPlan, sendAllLabel, sendWords } from './doc-window-model.js';
 import { attachDictation, voiceField } from './voice-input.js'; // lane voice-everywhere: the microphone on every message box
@@ -195,10 +196,8 @@ ${TABLE_CSS}
 const glyph = (svg) => document.importNode(new DOMParser().parseFromString(svg, 'text/html').body.firstElementChild, true); // the HTML parser: an xmlns-less <svg> lands in the SVG namespace (XML parsing would not draw it)
 const mk = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 const q = (host, path) => { const u = new URLSearchParams(); if (host) u.set('host', host); u.set('path', path); return u.toString(); };
-const dirOf = (p) => p.slice(0, p.lastIndexOf('/')) || '/';
 /** A reading fragment's tables in their wrapper (they scroll on screen; in print a wide one steps its type down by its columns). */
 const wrapTables = (d) => { for (const tb of d.querySelectorAll('table')) { const w = d.createElement('div'); w.className = 'tableWrapper'; const band = colsBand(tb.rows[0] ? tb.rows[0].cells.length : 0); if (band) w.dataset.cols = band; tb.replaceWith(w); w.appendChild(tb); } };
-const joinRel = (dir, rel) => { const out = []; for (const seg of (dir + '/' + rel).split('/')) { if (!seg || seg === '.') continue; if (seg === '..') out.pop(); else out.push(seg); } return '/' + out.join('/'); };
 
 /** THE SELECTION AFFORDANCE (userW inc-muxrol54-uv2d, lane doc-comment-dismiss — the Add-comment button outlived its
  *  selection: offerComment returned early on an empty selection and the house closer had the pane as its exclusion, so a
@@ -389,7 +388,12 @@ export function mountDocWindow({ root, winInfo, host, path, name, from, signal, 
   const imgView = (node) => { // a figure: the image (rounded) + its alt as the caption; a failed load keeps a dashed box
     const fig = mk('figure', 'doc-fig'), img = document.createElement('img');
     const src = safeImageSrc(node.attrs.src);
-    if (src) img.src = /^[a-z][a-z0-9+.-]*:/i.test(src) ? src : '/api/file/raw?' + q(host, src.startsWith('/') ? src : joinRel(dirOf(path), src));
+    // r5721: THE one resolver (src/lib/md-images.js) — relative, parent folders, absolute, the tilde (its machine expands it), a
+    // paired machine's drive; a remote / data: picture as before; nothing to read ⇒ the dashed box at once. A protocol-relative
+    // source (//host/x.png) stays the dashed box: the release read it here as a local path and showed the box, and a picture on
+    // another origin is never newly fetched by this unit
+    const tg = src ? mdImageTarget(src, { filePath: path }) : { kind: 'none' };
+    if (tg.kind === 'local') img.src = mdImageUrl(tg.path, host); else if (tg.kind === 'keep' && !src.startsWith('//')) img.src = src; else fig.classList.add('doc-img-broken');
     img.addEventListener('error', () => fig.classList.add('doc-img-broken'), { signal });
     img.alt = node.attrs.alt || ''; if (node.attrs.title) img.title = node.attrs.title;
     fig.appendChild(img); if (node.attrs.alt) fig.appendChild(mk('figcaption', null, node.attrs.alt));
@@ -414,7 +418,7 @@ export function mountDocWindow({ root, winInfo, host, path, name, from, signal, 
       if (!r.rendered) { body.className = 'doc-raw-src'; body.textContent = cur.attrs.source || ''; return; }
       const d = new DOMParser().parseFromString('<!doctype html><body>' + r.html + '</body>', 'text/html'); // an inert document: nothing in it runs
       wrapTables(d);
-      for (const img of d.querySelectorAll('img[src]')) { const p = localImagePath(img.getAttribute('src'), path); if (p) img.setAttribute('src', '/api/file/raw?' + q(host, p)); }
+      for (const img of d.querySelectorAll('img[src]')) { const p = localImagePath(img.getAttribute('src'), path); if (p) img.setAttribute('src', mdImageUrl(p, host)); }
       body.className = 'doc-raw-read'; body.replaceChildren(...[...d.body.childNodes].map((n) => document.adoptNode(n)));
     };
     const commit = () => {
@@ -800,7 +804,7 @@ export function mountDocWindow({ root, winInfo, host, path, name, from, signal, 
     for (const img of d.querySelectorAll('img[src]')) {
       const p = localImagePath(img.getAttribute('src'), path); if (!p) continue;
       try {
-        const r = await fetch('/api/file/raw?' + q(host, p)); if (!r.ok) continue;
+        const r = await fetch(mdImageUrl(p, host)); if (!r.ok) continue;
         const bl = await r.blob(); if (!/^image\//.test(bl.type)) continue;
         img.setAttribute('src', await new Promise((ok, no) => { const fr = new FileReader(); fr.onload = () => ok(String(fr.result)); fr.onerror = no; fr.readAsDataURL(bl); }));
       } catch { /* kept as written */ }

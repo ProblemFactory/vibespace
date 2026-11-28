@@ -902,7 +902,7 @@ const SH = await import(pathToFileURL(path.join(REPO, SAFE)).href);
   const PINS = [
     ['src/lib/chat-renderers.js', "let html = sanitizeHtml(this._fileHrefs(marked.parse(text || '')));"], // lane agy-links-file-url: a file: href → its path, still inside the sanitize
     ['src/lib/jobs-panel.js', "el.innerHTML = sanitizeHtml(marked.parse(String(b.text || '')));"],
-    ['src/lib/code-editor.js', 'this._previewBody.innerHTML = sanitizeHtml(marked.parse(src));'],
+    ['src/lib/code-editor.js', 'mountMdImages(this._previewBody, sanitizeHtml(marked.parse(src)), { filePath: this.filePath, host: this._host, app: this.app, t });'], // r5721: the preview's local pictures (src/lib/md-images.js), still inside the sanitize
   ];
   const off = PINS.filter(([f, l]) => !readRepo(f).includes(l) || !/import \{ sanitizeHtml \} from '\.\/safe-html\.js';/.test(readRepo(f))).map(([f]) => f);
   // lane foryou-honest (2.369.358): the fourth site — a For-you item in the For-you window — parses no markdown any more: its words

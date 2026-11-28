@@ -7,6 +7,7 @@ import { startPointerDrag } from './drag-feed.js'; // THE feed for every drag do
 import { hasDedicatedViewer, getViewerType, getFileIcon, urlViewerKind, parseDelimited } from './file-types.js';
 import { FILE_ICONS, UI_ICONS } from './icons.js';
 import { sanitizeHtml } from './safe-html.js';
+import { mountMdImages } from './md-images.js'; // r5721: a Markdown file's pictures (here: by URL, none drawn from a disk)
 import { mountDiagrams, diagramPicture } from './mermaid-render.js'; // lane chat-mermaid
 import { renderDocxViewer, showDocxRefusal } from './docx-viewer.js';
 import { viewerVerdict, refusalText } from './docx-viewer-model.js';
@@ -343,7 +344,9 @@ class FileViewer {
       const text = new TextDecoder().decode(bytes.byteLength > URL_TEXT_MAX ? bytes.slice(0, URL_TEXT_MAX) : bytes);
       if (kind === 'markdown') {
         const body = document.createElement('div'); body.className = 'markdown-preview file-viewer-md';
-        body.innerHTML = sanitizeHtml(marked.parse(text)); // an attachment's markdown is PEER text: THE one sanitizer
+        // an attachment's markdown is PEER text: THE one sanitizer; served by URL, it has no machine and no folder, so no picture
+        // on a disk is drawn — each says so in place (r5721); a remote / data: picture keeps the release's road
+        mountMdImages(body, sanitizeHtml(marked.parse(text)), { local: false, t });
         for (const a of body.querySelectorAll('a[href]')) { a.target = '_blank'; a.rel = 'noopener noreferrer'; }
         mountDiagrams(body); // lane chat-mermaid: a ```mermaid fence draws (THE one diagram door)
         container.appendChild(body);

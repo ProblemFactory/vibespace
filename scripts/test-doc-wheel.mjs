@@ -245,7 +245,7 @@ const mutant = async (label, file, from, to, want, { baseline = false } = {}) =>
       fs.mkdirSync(path.join(nm, e));
       for (const x of fs.readdirSync(path.join(NM, e))) { const k = e + '/' + x; if (OWN.has(k)) fs.cpSync(path.join(NM, k), path.join(nm, k), { recursive: true, dereference: true }); else fs.symlinkSync(path.join(NM, k), path.join(nm, k)); }
     }
-    for (const f of ['src/doc-model.js', 'src/lib/doc-markdown.js', 'src/lib/doc-window-model.js']) { let t = fs.readFileSync(path.join(ROOT, f), 'utf8'); if (f === file) { ok(t.includes(from), `control "${label}": the needle is in ${f}`); t = t.replace(from, to); } fs.writeFileSync(path.join(dir, f), t); }
+    for (const f of ['src/doc-model.js', 'src/lib/doc-markdown.js', 'src/lib/doc-window-model.js', 'src/lib/md-images.js']) { /* (r5721: the model imports ./md-images.js) */ let t = fs.readFileSync(path.join(ROOT, f), 'utf8'); if (f === file) { ok(t.includes(from), `control "${label}": the needle is in ${f}`); t = t.replace(from, to); } fs.writeFileSync(path.join(dir, f), t); }
     const d = await import(pathToFileURL(path.join(dir, 'src/lib/doc-markdown.js')).href + '?m=' + label.length);
     const m = (await import(pathToFileURL(path.join(dir, 'src/doc-model.js')).href)).default;
     // B-1747 (r3254): EVERY CONTROL IS JUDGED AND SAID — a throw inside one is that control's failure by name, never the suite's end;

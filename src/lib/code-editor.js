@@ -17,6 +17,7 @@ import { t, tc } from './i18n.js';
 import { needLine } from './need-line.js'; // lane ui-needs-a-button (desktop-apps-30): a state + both ways on one line
 import { sanitizeHtml } from './safe-html.js';
 import { mountDiagrams } from './mermaid-render.js'; // lane chat-mermaid: the preview's diagrams
+import { mountMdImages } from './md-images.js'; // r5721: the preview's local pictures, through the files route
 import * as prettier from 'prettier/standalone';
 import prettierBabel from 'prettier/plugins/babel';
 import prettierEstree from 'prettier/plugins/estree';
@@ -585,7 +586,9 @@ class CodeEditor {
         this._previewRO.observe(this._previewBody);
       }
     } else {
-      this._previewBody.innerHTML = sanitizeHtml(marked.parse(src)); // previewed files may be untrusted (cloned repos)
+      // previewed files may be untrusted (cloned repos): THE one sanitizer, then (r5721, the owner) its local pictures drawn through
+      // the files route that opens them, on the file's own machine — each source set as a property after the sanitizer
+      mountMdImages(this._previewBody, sanitizeHtml(marked.parse(src)), { filePath: this.filePath, host: this._host, app: this.app, t });
       // lane chat-mermaid: a ```mermaid fence draws through THE one diagram door (public/mermaid.js from this origin,
       // sanitized) — it replaced a CDN <script> (a third-party origin; the app page's CSP is script-src 'self')
       mountDiagrams(this._previewBody, { app: this.app });

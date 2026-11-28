@@ -16159,4 +16159,12 @@ export default {
   "A relay file of this hub: {name}": "このハブの中継ファイル：{name}",   // B-73c4 (lane nl-mounts, r5561): an owed Ports row
   "Its address:": "そのアドレス：",   // B-73c4 (lane nl-mounts, r5561): an owed Ports row
   "Its address is written in that relay file.": "そのアドレスはその中継ファイルに書かれています。",   // B-73c4 (lane nl-mounts, r5561): an owed Ports row
+  "Picture not shown: {path} — {why}": "画像を表示していません：{path} — {why}",   // r5721 (lane card-door-in-chat): a Markdown preview's picture
+  "this file was opened from an address, not from a folder, so a picture beside it is not looked for": "このファイルはフォルダーではなくアドレスから開かれたので、隣にある画像は探しません",   // r5721 (lane card-door-in-chat): a Markdown preview's picture
+  "this file was opened from an address, not from a machine, so no picture on a disk is looked for": "このファイルはマシンではなくアドレスから開かれたので、ディスク上の画像は探しません",   // r5721 (lane card-door-in-chat): a Markdown preview's picture
+  "its address holds characters a path cannot": "そのアドレスにはパスに使えない文字が含まれています",   // r5721 (lane card-door-in-chat): a Markdown preview's picture
+  "it names no picture": "画像を指していません",   // r5721 (lane card-door-in-chat): a Markdown preview's picture
+  "no such file": "そのファイルはありません",   // r5721 (lane card-door-in-chat): a Markdown preview's picture
+  "that file is not a picture": "そのファイルは画像ではありません",   // r5721 (lane card-door-in-chat): a Markdown preview's picture
+  "it could not be read: {why}": "読み込めませんでした：{why}",   // r5721 (lane card-door-in-chat): a Markdown preview's picture
 };

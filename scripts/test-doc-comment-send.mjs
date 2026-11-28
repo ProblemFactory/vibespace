@@ -65,6 +65,7 @@ ok(say({ ok: false, code: 'send_failed', error: 'the comments were not sent' }, 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-dcsend-'));
 const src = fs.readFileSync(MODEL, 'utf8'), from = "const stashed = r.delivered === 'stashed';";
 const pf = path.join(tmp, 'model.mjs'); fs.writeFileSync(pf, src.replace(from, 'const stashed = false;'));
+for (const m of src.matchAll(/from '\.\/([\w.-]+\.js)'/g)) fs.copyFileSync(path.join(path.dirname(MODEL), m[1]), path.join(tmp, m[1])); // the model's own sibling imports beside its copy (r5721: ./md-images.js)
 const bad = (await import(pathToFileURL(pf).href)).sendWords(t, stash18, 18);
 ok(src.includes(from) && /^Sent /.test(bad.words), 'RED CONTROL: a patched model that ignores `delivered` says "Sent 18 …" for the stash — the stash leg would be red', bad.words);
 fs.rmSync(tmp, { recursive: true, force: true });

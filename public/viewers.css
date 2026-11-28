@@ -465,6 +465,9 @@
 .markdown-preview pre code { background: none; padding: 0; }
 .markdown-preview blockquote { border-left: 3px solid var(--accent); padding-left: 12px; color: var(--text-secondary); }
 .markdown-preview a { color: var(--accent-hover); }
+.markdown-preview img { max-width: 100%; height: auto; } /* r5721: a picture is sized to the pane, never wider */
+.markdown-preview img.md-local-img { cursor: zoom-in; }
+.markdown-preview .md-image-note { display: inline-block; padding: 4px 8px; border: 1px dashed var(--border); border-radius: var(--radius-sm); color: var(--text-secondary); font-size: 12px; }
 .markdown-preview table { border-collapse: collapse; margin: 8px 0; }
 .markdown-preview th, .markdown-preview td { padding: 4px 8px; border: 1px solid var(--border); }
 .markdown-preview ul, .markdown-preview ol { padding-left: 2em; } /* hotfix .377: the list indents by its container (style.css:1 zeroes it) */

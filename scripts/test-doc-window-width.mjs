@@ -56,6 +56,7 @@ let pass = 0, fail = 0;
 const ok = (c, n, e) => { if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.log('  ✗ ' + n + (e !== undefined ? ' — ' + JSON.stringify(e).slice(0, 400) : '')); } };
 const section = (t) => console.log('\n' + t);
 const MODEL = path.join(REPO, 'src/lib/doc-window-model.js');
+const besideCopy = (dir) => { for (const m of fs.readFileSync(MODEL, 'utf8').matchAll(/from '\.\/([\w.-]+\.js)'/g)) fs.copyFileSync(path.join(path.dirname(MODEL), m[1]), path.join(dir, m[1])); }; // the model's own sibling imports beside each patched copy (r5721: ./md-images.js)
 const M = await import(pathToFileURL(MODEL).href);
 
 /** The width rules as one verdict list (empty = the rules hold) — run on the model and on a patched copy. */
@@ -86,7 +87,7 @@ const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-docwidth-'));
 try {
   const src = fs.readFileSync(MODEL, 'utf8');
   const mut = src.replace("maxWidth: c === 'fit' ? 'none' : MEASURE", 'maxWidth: MEASURE');
-  fs.writeFileSync(path.join(TMP, 'm.mjs'), mut);
+  fs.writeFileSync(path.join(TMP, 'm.mjs'), mut); besideCopy(TMP);
   const bad = widthVerdicts(await import(pathToFileURL(path.join(TMP, 'm.mjs')).href));
   ok(mut !== src && bad.length >= 2, 'RED CONTROL: a copy whose Fit keeps the fixed 76ch measure (the shot\'s 1080 device px) fails the width rules', bad);
 } finally { fs.rmSync(TMP, { recursive: true, force: true }); }
@@ -175,7 +176,7 @@ ok(sheetVerdicts(M.PRINT_CSS).length === 0, 'the print sheet: pre / code / cells
 ok(/\.doc-page \.ProseMirror\.doc-read\{white-space:normal\}/.test(read), 'the read article has normal white-space (the editor\'s pre-wrap would print marked\'s newlines as blank lines)');
 const TMP5 = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-docprint-'));
 try {
-  fs.writeFileSync(path.join(TMP5, 'p.mjs'), fs.readFileSync(MODEL, 'utf8').replace('white-space:pre-wrap!important;overflow-wrap:anywhere;', ''));
+  fs.writeFileSync(path.join(TMP5, 'p.mjs'), fs.readFileSync(MODEL, 'utf8').replace('white-space:pre-wrap!important;overflow-wrap:anywhere;', '')); besideCopy(TMP5);
   const badSheet = sheetVerdicts((await import(pathToFileURL(path.join(TMP5, 'p.mjs')).href)).PRINT_CSS);
   ok(badSheet.includes('pre / code do not wrap'), 'RED CONTROL: a patched sheet without the pre wrap ⇒ red', badSheet);
 } finally { fs.rmSync(TMP5, { recursive: true, force: true }); }
@@ -236,7 +237,7 @@ for (const [lang, want, cannot] of [['zh', '"{kind} · shown as its content · e
 const TMP6 = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-docraw-'));
 try {
   const src6 = fs.readFileSync(MODEL, 'utf8'), mut6 = src6.replace("html = String(readingHtml(s, { Marked, sanitize }) || '');", "html = String(readingHtml(s, { Marked, sanitize: (h) => h }) || '');");
-  fs.writeFileSync(path.join(TMP6, 'r.mjs'), mut6);
+  fs.writeFileSync(path.join(TMP6, 'r.mjs'), mut6); besideCopy(TMP6);
   const m6 = await import(pathToFileURL(path.join(TMP6, 'r.mjs')).href), d6 = RR('<details>\n<summary>Why a bag</summary>', m6);
   ok(mut6 !== src6 && !d6.html.startsWith('<!--sanitized-->'), 'RED CONTROL: a rawReading that skips the sanitizer ⇒ red (its HTML is not the sanitizer\'s output)', d6.html.slice(0, 60));
   // RED CONTROL (r2): the reader without its unpaired-tag rule — marked opens a <code> at the placeholder, the cell's tail reads in code type

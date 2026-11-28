@@ -11,6 +11,7 @@
 //     carries as a raw block printed as a clipped monospace box); the editor's own rules and the theme's tokens inlined; no
 //     script ever. The print sheet wraps everything (pre / code / cells / long words), no scroll container, real pages.
 //     No .docx (a reader exists, no writer).
+import { mdImageTarget } from './md-images.js'; // r5721: THE one resolver of a Markdown picture's path
 export const WIDTH_KEY = 'vs-doc-width';
 export const WIDTHS = Object.freeze(['fit', 'comfortable']);
 export const GUTTER = 32;
@@ -44,15 +45,12 @@ export function exportName(name) {
   const base = String(name || 'document').replace(/[\\/]/g, '_');
   return (base.replace(/\.(md|markdown)$/i, '') || 'document') + '.html';
 }
-/** An <img src> the export may inline: a path beside the document (relative or absolute), never a scheme URL. → the
- *  /api/file/raw path it reads from, or '' (kept as written). */
+/** An <img src> the export may inline: a path beside the document (relative or absolute, or under the tilde), never a scheme
+ *  URL. → the path /api/file/raw reads it from, or '' (kept as written). THE one resolver of a Markdown picture (r5721:
+ *  src/lib/md-images.js mdImageTarget — the preview, the file viewer and the Doc window read a picture's path the same way). */
 export function localImagePath(src, docPath) {
-  const s = String(src || '').trim();
-  if (!s || /^[a-z][a-z0-9+.-]*:/i.test(s) || s.startsWith('//')) return '';
-  const dir = String(docPath || '/').slice(0, String(docPath || '/').lastIndexOf('/')) || '/';
-  const out = [];
-  for (const seg of ((s.startsWith('/') ? '' : dir + '/') + s.split(/[?#]/)[0]).split('/')) { if (!seg || seg === '.') continue; if (seg === '..') out.pop(); else out.push(seg); }
-  return '/' + out.join('/');
+  const tg = mdImageTarget(src, { filePath: docPath });
+  return tg.kind === 'local' ? tg.path : '';
 }
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 /** The element names an author's inline HTML may mean; any other bare `<word>` is a PLACEHOLDER written as text. */

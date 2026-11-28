@@ -16160,4 +16160,12 @@ export default {
   "A relay file of this hub: {name}": "此中枢的中继文件：{name}",   // B-73c4 (lane nl-mounts, r5561): an owed Ports row
   "Its address:": "它的地址：",   // B-73c4 (lane nl-mounts, r5561): an owed Ports row
   "Its address is written in that relay file.": "它的地址写在那个中继文件里。",   // B-73c4 (lane nl-mounts, r5561): an owed Ports row
+  "Picture not shown: {path} — {why}": "未显示图片：{path} — {why}",   // r5721 (lane card-door-in-chat): a Markdown preview's picture
+  "this file was opened from an address, not from a folder, so a picture beside it is not looked for": "这个文件是从一个地址打开的，不在某个文件夹里，所以不会去找它旁边的图片",   // r5721 (lane card-door-in-chat): a Markdown preview's picture
+  "this file was opened from an address, not from a machine, so no picture on a disk is looked for": "这个文件是从一个地址打开的，不在某台机器上，所以不会去找磁盘上的图片",   // r5721 (lane card-door-in-chat): a Markdown preview's picture
+  "its address holds characters a path cannot": "它的地址含有路径里不能出现的字符",   // r5721 (lane card-door-in-chat): a Markdown preview's picture
+  "it names no picture": "它没有指向任何图片",   // r5721 (lane card-door-in-chat): a Markdown preview's picture
+  "no such file": "没有这个文件",   // r5721 (lane card-door-in-chat): a Markdown preview's picture
+  "that file is not a picture": "那个文件不是图片",   // r5721 (lane card-door-in-chat): a Markdown preview's picture
+  "it could not be read: {why}": "无法读取：{why}",   // r5721 (lane card-door-in-chat): a Markdown preview's picture
 };
