@@ -7,8 +7,10 @@
 //   press    a person's press or an agent's verb (a route, a ws message, a CLI verb)
 //   start    the hub's boot, a conversation's create / attach, a first use, once per X
 //   long     a LONG-LIVED child (a session, a daemon, a mount, a browser, a display) — lane bl-machines-b's kind
-//   timer    a timer or a sweep fires it (a page's poll included) — A DEBT: its count is a ceiling, the sum of every timer row
-//            is TIMER_DEBT_SUM and only shrinks (a new direct start on a timer is red BY NAME)
+//   timer    a timer or a sweep fires it (a page's poll included) — A KEPT START (B-323e CLOSED ON WORDS, 主开发 r5690): its row
+//            says WHY it stays on the hub's own road («KEPT: …», judged); its count is a ceiling, and the sum of every timer row is
+//            TIMER_DEBT_SUM — a kept sum with its reasons, not a debt to move: never more (a new direct start on a timer is red BY
+//            NAME) and never less (a row whose start went is lowered, and the sum with it)
 //   not-hub  the site's file runs only in another process (the device agent, the starter itself, a child the hub forked)
 // THE LAWS (judge): a hub file's (file, cmd) key with no row is RED by name; a row whose sites are gone is DEAD (RED); a key's sites
 // number exactly its rows' counts — a timer row with fewer live sites is RED too («lower the row»: the debt only shrinks, and
@@ -31,7 +33,7 @@ import { createRequire } from 'node:module';
 export const KINDS = Object.freeze(['press', 'start', 'long', 'timer', 'not-hub']);
 /** a hub file: what the hub's process loads — never the device agent's own, the wrappers / CLIs, the page's code */
 export const hubFile = (f) => !/^(src\/agentd\/|data\/bin\/|src\/lib\/)/.test(f);
-const LINK = 'only while a machine\'s device link is down: an ssh road on the shared master — a NAMED DEBT, not moved (主开发 r1351 (b))';
+const LINK = 'only while a machine\'s device link is down — KEPT: an ssh road on the shared master, not moved (主开发 r1351 (b))';
 /** [file, cmd (the first argument as the scan writes it), kind, count, what fires it] — the hub's ASYNC direct starts */
 export const ROWS = Object.freeze([
   ['src/agy-discover.js', 'bin', 'not-hub', 1, 'runIndexChild, the device agent\'s road — the hub hands its starter at its load (src/routes/sessions.js, B-323e\'s remainder, lane bl-chat-b): the sessions list\'s agy poll never starts from the hub'],
@@ -61,7 +63,7 @@ export const ROWS = Object.freeze([
   ['src/jobs.js', 'argv[0]', 'long', 1, 'a job\'s wrapper (a run; a cron\'s 30 s tick)'],
   ['src/machine-mounts.js', "'ssh'", 'press', 1, 'a push mount added / remounted / removed'],
   ['src/machine-mounts.js', "'sh'", 'press', 1, 'a push mount added'],
-  ['src/machine-probes.js', 'cmd', 'timer', 1, 'the machine facts\' probes (the credentials\' read with GET /api/backend-status, polled 3 s while a setup dialog is open); its --version asks ride the starter since B-323e — read again by lane nl-starts (B-323e\'s remainder): on a LINUX hub nothing reaches this site (the hub calls neither startHelperFact nor a login look; credsFacts\' Keychain read is macOS only), so the debt is a Mac\'s, left by r1363 (B); the file is a device-bundle input (src/agentd/agentd.js)'],
+  ['src/machine-probes.js', 'cmd', 'timer', 1, 'the machine facts\' probes (the credentials\' read with GET /api/backend-status, polled 3 s while a setup dialog is open); its --version asks ride the starter since B-323e — read again by lane nl-starts (B-323e\'s remainder): on a LINUX hub nothing reaches this site (the hub calls neither startHelperFact nor a login look; credsFacts\' Keychain read is macOS only), so the debt is a Mac\'s, left by r1363 (B); the file is a device-bundle input (src/agentd/agentd.js) — KEPT: a Mac\'s start, which a Linux hub never reaches (r1363 (B): a change measurable only on a Mac is not built)'],
   ['src/machine-window.js', 'how.argv[0]', 'not-hub', 2, 'the device agent'], ['src/machine-window.js', 'argv[0]', 'not-hub', 1, 'the device agent'],
   ['src/mounts.js', "'sh'", 'start', 1, 'the rclone binary\'s local copy, once per binary (a failed one is remembered since B-323e)'],
   ['src/mounts.js', "'curl'", 'start', 1, 'the pinned rclone\'s download at a restore'], ['src/mounts.js', "'curl'", 'press', 2, 'the Drive sign-in'],
@@ -96,7 +98,7 @@ export const ROWS = Object.freeze([
   ['src/server/browser-installs.js', 'cmd', 'press', 1, 'a Chrome build\'s unpack'],
   ['src/server/child-starter-proc.js', 'cmd', 'not-hub', 2, 'the starter\'s own small process (its ask and its detached ask)'],
   ['src/server/child-starter.js', 'process.execPath', 'long', 1, 'the starter itself (once per boot; one replacement after a fault)'],
-  ['src/server/child-starter.js', 'cmd', 'timer', 1, 'the OLD ROAD after two faults (≤ an hour a re-arm): every starter request'],
+  ['src/server/child-starter.js', 'cmd', 'timer', 1, 'the OLD ROAD after two faults (≤ an hour a re-arm): every starter request — KEPT: the starter\'s own fallback, where its requests go when it cannot answer; it cannot ride itself'],
   ['src/server/child-starter.js', 'cmd', 'long', 1, 'the OLD ROAD\'s detached start after two faults: the rclone mount daemon (the start src/mounts.js\'s long row named before lane bl-machines-b\'s 3b9625657)'],
   ['src/server/claude-signin.js', 'file', 'press', 1, 'an account\'s sign-in (a PTY)'],
   ['src/server/cli-env.js', 'CODEX_CMD', 'start', 1, 'the boot\'s codex sandbox probe'],
@@ -116,10 +118,10 @@ export const ROWS = Object.freeze([
   ['src/server/stdout/claude-stream-json.js', "'git'", 'start', 1, 'a local claude chat\'s init with the worktree flag'],
   ['src/server/tls.js', 'bin', 'start', 1, 'runChild: the boot\'s liveness probes before the listen (and the boot\'s duplicate retire) — their re-probe ladder (a timer, ≤5 passes) rides the starter since B-323e\'s remainder (lane nl-starts), the hourly pass since B-323e'],
   ['src/server/window-targets-engine.js', 'bin', 'press', 1, 'an agent\'s screenshot of a desktop window'],
-  ['src/session-store.js', 'cmd', 'timer', 1, '`ps` per lock on a hub WITHOUT /proc (the sweep); tmux list-panes rides the starter since B-323e'],
+  ['src/session-store.js', 'cmd', 'timer', 1, '`ps` per lock on a hub WITHOUT /proc (the sweep); tmux list-panes rides the starter since B-323e — KEPT: only on a hub without /proc, inside the sweep\'s worker where no starter lives; the file is a device-bundle input (r1363 (B))'],
   ['src/ssh-key.js', 'cmd', 'press', 1, 'a machine added with a passphrase key'],
   ['src/sysinfo.js', 'bin', 'not-hub', 1, 'runProgram\'s own road, the device agent\'s — the hub hands its starter at boot (src/server/sysinfo-wiring.js, line 70): the System panel\'s and the memory watch\'s programs never start from the hub'],
-  ['src/usage-routes.js', 'bin', 'timer', 1, 'auto-cli\'s 60 s tick (opt-in)'],
+  ['src/usage-routes.js', 'bin', 'timer', 1, 'auto-cli\'s 60 s tick (opt-in) — KEPT by 主开发 r5690 (the vendor law): the automatic usage read\'s identity (three CLAUDE_ names, one a sign-in value) stays on the road it has, straight from the hub to its child; the starter\'s belt refuses every CLAUDE_ name, with no marks set for anyone; no move touches when, how or as whom the vendor\'s program is asked (r5516); whether its cost harms anyone is measured first, on row B-91aa'],
   ['src/vnc.js', 'xvnc', 'long', 1, 'the Desktop\'s Xvnc'], ['src/vnc.js', 'c', 'long', 1, 'the Desktop\'s session'],
   ['src/window-targets.js', 'python', 'press', 2, 'an agent\'s window verbs'], ['src/window-targets.js', 'bin', 'press', 2, 'an agent\'s window verbs'],
   ['src/ws-create.js', "'test'", 'start', 1, 'a local create with an explicit folder'], ['src/ws-create.js', "'mkdir'", 'press', 1, 'a create that remakes a missing folder'],
@@ -131,12 +133,12 @@ export const ROWS = Object.freeze([
 export const SYNC_ROWS = Object.freeze([
   ['src/claude-oat-probe.js', 'strace', 'not-hub', 2, 'the self-measure\'s child preflight'], ['src/claude-oat-probe.js', 'setpriv', 'not-hub', 1, 'the same'],
   ['src/claude-oat-probe.js', "'ip'", 'not-hub', 2, 'the release script\'s netns rung'],
-  ['src/discovery-facts.js', "'lsof'", 'timer', 1, 'the codex open-threads walk off Linux, while the sessions list polls', "process.platform === 'linux'",
+  ['src/discovery-facts.js', "'lsof'", 'timer', 1, 'the codex open-threads walk off Linux, while the sessions list polls — KEPT: a start a Linux hub never makes (r1363 (B))', "process.platform === 'linux'",
     'macOS / BSD only: ≤1 per 10 s while a page lists the sessions (codex-session-store\'s 10 s cache), up to 45 s (LSOF_BUDGET_MS) — in the transcript WORKER thread: the main loop runs on, the fork still copies the hub\'s page tables'],
   ['src/hosts.js', "'tar'", 'press', 1, 'an agent tools install'],
   ['src/job-logs-sweep-worker.js', "'ps'", 'not-hub', 1, 'the job-log remover\'s own one-batch child (lane bl-jobs, line 140: started through the starter, it throws without --once): its parent check on a machine with no /proc — it holds that child, never the hub'],
   ['src/node-runtime.js', 'n', 'start', 1, 'the boot, a newer verified node only'],
-  ['src/proc-identity.js', "'ps'", 'timer', 2, 'a recorded pid\'s identity on a hub WITHOUT /proc, read by the sweeps', 'hasProc(opts)|_procfs',
+  ['src/proc-identity.js', "'ps'", 'timer', 2, 'a recorded pid\'s identity on a hub WITHOUT /proc, read by the sweeps — KEPT: only on a hub without /proc; the file is a device-bundle input (r1363 (B))', 'hasProc(opts)|_procfs',
     'a hub without /proc only: one `ps` (≤3 s) per recorded pid checked, ON THE MAIN LOOP, from four sweeps (the writer sweep, jobs, mounts, the browser keeper) and the start tokens of a spawn'],
   // the paste's osascript / xclip: through the starter since line 74 (B-323e's family) — rows struck; the fonts list's fc-list and
   // the version's git (src/server/ops-routes.js) too since B-360d part 1 (主开发 r2303) — rows struck
@@ -145,11 +147,12 @@ export const SYNC_ROWS = Object.freeze([
   ['src/server/cli-env.js', 'xsetCmd', 'start', 1, 'the boot\'s display probe (and a paste\'s retry)'], ['src/server/cli-env.js', "resolveCmd('xauth')", 'start', 1, 'the same'],
   ['src/server/cli-env.js', "resolveCmd('xset')", 'start', 1, 'the same'], ['src/server/cli-env.js', 'CLAUDE_CMD', 'start', 1, 'the boot\'s claude --help'],
   ['src/transcript-service.js', "'fuser'", 'press', 1, 'a session rescue'],
-  ['src/usage-routes.js', "'security'", 'timer', 1, 'the macOS Keychain read in the opt-in 90 s usage poll', "process.platform === 'darwin'",
+  ['src/usage-routes.js', "'security'", 'timer', 1, 'the macOS Keychain read in the opt-in 90 s usage poll — KEPT: a Mac\'s start only (r1363 (B))', "process.platform === 'darwin'",
     'macOS only, with active usage polling on (opt-in): ≤1 per 5 min (the 90 s timer under the global login floor) + a ⟳ press, ≤3 s, ON THE MAIN LOOP'],
 ]);
-/** THE DEBT: the sum of every timer row's count — it only shrinks (lower it when a row is lowered) */
-export const TIMER_DEBT_SUM = 11;   // B-323e's remainder (lane nl-starts): the boot restore's re-probe ladder and the mount-health canary's scan of who presses a wedged mount ride the starter — 14 → 12; the agent bundle's tar (its archive written into its stage folder, read back) — 12 → 11. B-323e's part 3 remainder (lane mask-value-shape, 主开发 r4379): the mount auto-reconnect's six (a CephFS connect's shim, mount and unmount, the rc socket's ask, the cache's witness, its old dir's removal) ride the starter — 20 → 14. B-323e's remainder (lane bl-chat-b, the coordinator's r2681 / r2689): the tailnet lookup, the copy's du, the agy poll and the CLI which ride the starter — 25 → 21; the person's login-shell look through the starter's session option — 21 → 20. 47 at the census; lines 70 (the System panel), 140 (the job-log sweep) and 141 (the mounts' probes and auto-reconnect) paid 18; lane bl-machines-b's Disconnect line (the pull mount's four) 4
+/** THE KEPT SUM (B-323e CLOSED ON WORDS, 主开发 r5690): the sum of every timer row's count, each row KEPT with its reason — not a debt to
+ *  move; a new timer start makes it more (red by name), a start that went makes it less (lower the row and the sum) */
+export const TIMER_DEBT_SUM = 11;   // B-323e CLOSED ON WORDS (主开发 r5690, lane nl-starts): every one of the eleven KEPT with its reason in its row — the sum stays 11. Before: B-323e's remainder (lane nl-starts): the boot restore's re-probe ladder and the mount-health canary's scan of who presses a wedged mount ride the starter — 14 → 12; the agent bundle's tar (its archive written into its stage folder, read back) — 12 → 11. B-323e's part 3 remainder (lane mask-value-shape, 主开发 r4379): the mount auto-reconnect's six (a CephFS connect's shim, mount and unmount, the rc socket's ask, the cache's witness, its old dir's removal) ride the starter — 20 → 14. B-323e's remainder (lane bl-chat-b, the coordinator's r2681 / r2689): the tailnet lookup, the copy's du, the agy poll and the CLI which ride the starter — 25 → 21; the person's login-shell look through the starter's session option — 21 → 20. 47 at the census; lines 70 (the System panel), 140 (the job-log sweep) and 141 (the mounts' probes and auto-reconnect) paid 18; lane bl-machines-b's Disconnect line (the pull mount's four) 4
 /** a guard is a PLATFORM FACT — the OS, or /proc — never a setting, a flag, an env word */
 export const PLATFORM_GUARD = /^(?:[^|]*(?:process\.platform\s*===?\s*'[a-z0-9]+'|\/proc\b|hasProc\(|_procfs)[^|]*)(?:\|[^|]*(?:process\.platform\s*===?\s*'[a-z0-9]+'|\/proc\b|hasProc\(|_procfs)[^|]*)*$/;
 const NOT_PLATFORM = /setting|serverSetting|process\.env|\bflag\b|VS_[A-Z_]+|VIBESPACE_[A-Z_]+/i;
@@ -226,6 +229,7 @@ export function judge({ sites = [], syncSites = [], read = () => '' }, { rows = 
     const byKey = new Map();
     for (const r of rowsOf) {
       if (!KINDS.includes(r[2])) red.push(`${sync ? 'sync ' : ''}row ${r[0]} ${r[1]}: «${r[2]}» is no kind (${KINDS.join(' / ')})`);
+      if (r[2] === 'timer' && !/KEPT(?: by [^:]{1,60})?: .{30,}/.test(String(r[4] || ''))) red.push(`${sync ? 'sync ' : ''}row ${r[0]} ${r[1]}: a timer row says WHY its start stays on the hub's own road («KEPT: …» — B-323e closed on words, 主开发 r5690)`);
       if (sync && r[2] === 'timer' && !r[5]) red.push(`A SYNCHRONOUS START ON A TIMER: ${r[0]} ${r[1]} — red with no row possible (make it asynchronous, through the starter)`);
       else if (sync && r[2] === 'timer' && (!PLATFORM_GUARD.test(String(r[5])) || NOT_PLATFORM.test(String(r[5])))) red.push(`A SYNCHRONOUS START ON A TIMER: ${r[0]} ${r[1]} — its guard «${r[5]}» is no platform fact (a setting, a flag, an env word is no guard): red with no row possible`);
       else if (sync && r[2] === 'timer' && !(r[6] && String(r[6]).length >= 40)) red.push(`${r[0]} ${r[1]}: a platform-guarded synchronous timer row says WHAT IT COSTS THERE (how often, on which caller, loop or worker)`);
@@ -239,7 +243,7 @@ export function judge({ sites = [], syncSites = [], read = () => '' }, { rows = 
       const fixed = rs.filter((r) => r[2] !== 'timer').reduce((n, r) => n + r[3], 0), ceil = rs.filter((r) => r[2] === 'timer').reduce((n, r) => n + r[3], 0);
       if (ss.length < fixed) red.push(`${ss[0].file} ${ss[0].cmd}: ${ss.length} site(s) (${at}) for rows naming ${fixed} that are no timer — a row\'s sites are gone (DEAD): lower or strike it`);
       else if (ss.length > fixed + ceil) red.push(`${ss[0].file} ${ss[0].cmd}: ${ss.length} site(s) (${at}) — more than its rows name (${fixed}${ceil ? ` + a timer ceiling of ${ceil}` : ''}): a new direct start, name what fires it`);
-      else if (ceil && ss.length < fixed + ceil) red.push(`${ss[0].file} ${ss[0].cmd}: ${fixed + ceil - ss.length} of its timer debt paid (${ss.length} live of ${fixed + ceil}) — lower the row (the debt only shrinks; slack would let a new start in unseen)`);
+      else if (ceil && ss.length < fixed + ceil) red.push(`${ss[0].file} ${ss[0].cmd}: ${fixed + ceil - ss.length} of its timer debt paid (${ss.length} live of ${fixed + ceil}) — lower the row (the kept sum says where it stands; slack would let a new start in unseen)`);
       if (sync) for (const r of rs.filter((x) => x[2] === 'timer' && x[5])) {
         const guards = String(r[5]).split('|'), has = (texts) => guards.some((g) => (texts || []).some((t) => t.includes(g)));
         for (const s of ss) { if (!has(s.guards) && !(s.callerGuards && s.callerGuards.length && s.callerGuards.every(has))) red.push(`${s.file}:${s.line} ${s.cmd}: a synchronous start on a timer whose row names the guard «${r[5]}» — not in the site's own branch (nor at every call of its function): red`); }
@@ -249,14 +253,14 @@ export function judge({ sites = [], syncSites = [], read = () => '' }, { rows = 
       if (groups.has(k)) continue;
       const fixed = rs.filter((r) => r[2] !== 'timer');
       if (fixed.length) red.push(`${sync ? 'sync ' : ''}row ${rs[0][0]} ${rs[0][1]}: its sites are gone (DEAD) — strike the row`);
-      else red.push(`${rs[0][0]} ${rs[0][1]}: its whole timer debt paid — strike the row (and lower TIMER_DEBT_SUM)`);
+      else red.push(`${rs[0][0]} ${rs[0][1]}: its whole timer count gone — strike the row (and lower TIMER_DEBT_SUM)`);
     }
   };
   check(sites, rows, false);
   check(syncSites, syncRows, true);
   const debt = [...rows, ...syncRows].filter((r) => r[2] === 'timer').reduce((n, r) => n + r[3], 0);
-  if (debt > debtSum) red.push(`the timer rows sum ${debt} — past TIMER_DEBT_SUM ${debtSum}: A NEW DIRECT START ON A TIMER (the debt only shrinks)`);
-  else if (debt < debtSum) red.push(`the timer rows sum ${debt} < TIMER_DEBT_SUM ${debtSum} — lower it (the debt only shrinks, and the sum says where it stands)`);
+  if (debt > debtSum) red.push(`the timer rows sum ${debt} — past TIMER_DEBT_SUM ${debtSum}: A NEW DIRECT START ON A TIMER (the kept sum never grows)`);
+  else if (debt < debtSum) red.push(`the timer rows sum ${debt} < TIMER_DEBT_SUM ${debtSum} — lower it (the kept sum says where it stands)`);
   for (const x of syncSites) if (hubFile(x.file) && x.renamed) red.push(`a RENAMED synchronous start: ${x.file}:${x.line} ${x.cmd} — call it by its name (the census reads names; a rename hides it)`);
   return { red, paid, table, debt };
 }
