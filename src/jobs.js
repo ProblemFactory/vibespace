@@ -161,6 +161,10 @@ const WAKE_GRANT_BUSY = 'a change of this grant is still waiting for the storage
 const WAKE_GRANT_BEHIND = 'the storage has not taken the last change of the jobs yet — nothing was changed; ask again once it answers';
 const WAKE_GRANT_NOT_LANDED = 'the storage did not take it in time — nothing was changed (it was put back; if the storage takes it late, the panel shows what holds); ask again once it answers';
 const now = () => Date.now();
+/** B-8228: a slot's time of day in the hub's own zone (the zone a cron schedule is read in) — «18:00» */
+const clockOf = (ms) => { if (!Number.isFinite(ms)) return 'its time'; const d = new Date(ms); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
+/** B-8228: why a slot was skipped, as its catch-up says it */
+const SKIP_WHY = Object.freeze({ alive: 'its previous run was still running', failed: 'its fire failed', budget: 'the memory budget refused its run', unread: 'its run\'s process record could not be read' });
 const rid = () => 'jb-' + crypto.randomBytes(4).toString('hex');
 // triage archive (design §13): newest ARCHIVE_CAP records kept; the sweep
 // runs at boot and every ARCHIVE_SWEEP_MS on the engine's existing 5 s tick
@@ -327,6 +331,9 @@ class JobManager {
       this._load();
       this._loadNotifs();
       this.announceOwedWakes();   // B-6721: what a stopped hub left owed a wake — the stash view arms each one's chain
+      // B-8228 (lane bl-jobs): a slot a schedule SKIPPED while the last hub ran (its previous run alive, a failed fire, the memory
+      // budget, an unread record) counts as MISSED for THIS start: owed one catch-up (the cron tick), unless its regular slot is due too
+      this._catchUpOwed = new Set([...this.jobs.values()].filter((j) => j.kind === 'cron' && j.missedSlot).map((j) => j.id));
       // B-ef97: the recovered skeletons, on disk before anything else runs — not landed at the bound, _onDisk SAYS it once and the
       // jobs start as the release starts them (主开发 2026-11-19 09:18Z: a failing disk must not also stop a person's jobs)
       if (this._skeletonsOwed) { this._skeletonsOwed = false; this._save({ storeOnly: true }); this._onDisk(this.file, 'the recovered skeletons'); }   // B-ef97: the recovered skeletons, on disk before anything else runs — jobs.json ALONE (a notifications file that did not load is not written over here)
@@ -2550,6 +2557,7 @@ class JobManager {
   /** the stamp unit (c): a cron's fire SKIPPED because its run's process record could not be read — said ONCE a run, with the way out */
   _fireSkipUnread(job, child, sa) {
     const run = child.runs && child.runs[child.runs.length - 1];
+    this._slotMissed(job, job.nextFireAt, 'unread');   // B-8228: a slot skipped while the hub runs — owed the next start's catch-up
     if (!run || run._fireSkipSaid) return;
     run._fireSkipSaid = true;
     const what = `a fire skipped: its run ${child.id}'s process record could not be read (${sa.code}) — it may still run; VibeSpace reads it again by itself and the next fire tries again (a Stop of ${child.id} ends that run on purpose)`;
@@ -4867,11 +4875,18 @@ class JobManager {
     if (this.readOnly) return;
     // the census cure ((b)): a fired slot not on disk HOLDS the next fires (a slot fired twice is money): this tick lands it first,
     // and fires nothing while the disk does not hold it (a kill would re-fire every slot fired over a store that never landed)
-    if (this._cronHeld) { const L0 = this._onDisk(this.file, 'a held schedule\'s slot'); if (!L0.ok) return; this._cronHeld = null; }
+    if (this._cronHeld) { const L0 = this._onDisk(this.file, 'a held schedule\'s slot'); if (!L0.ok) { this._heldDue(L0.why); return; } this._cronHeld = null; }   // B-8228: a due fire's wait is SAID
     for (const job of this.jobs.values()) {
       if (job.kind !== 'cron' || !job.desiredUp) continue;
       try {
         if (job.nextFireAt == null) { job.nextFireAt = M.nextFire(job.schedule, now()); this._dirty = true; continue; }
+        // B-8228: A SLOT SKIPPED WHILE THE LAST HUB RAN is caught up ONCE at this start (_catchUpSkipped); its fire lands as a
+        // fired slot does (the census cure (b) below: a slot fired twice is money), and a regular slot due now is this start's one fire
+        if (job.missedSlot && this._catchUpOwed && this._catchUpOwed.delete(job.id) && this._catchUpSkipped(job) === 'fired') {
+          this._save(); const L = this._onDisk(this.file, 'a skipped slot\'s catch-up');
+          if (!L.ok) { this._cronHeld = L.why || 'not on disk'; return; }   // the next fires wait for this one
+          continue;
+        }
         if (now() < job.nextFireAt) continue;
         const missedByMs = now() - job.nextFireAt;
         const isCatchUp = missedByMs > 120_000;
@@ -4908,7 +4923,59 @@ class JobManager {
         // the fire cannot ride (a spawn waits on its own intent), so the release's window after a fire stays this short, never paced
         this._save(); const L = this._onDisk(this.file, 'a schedule\'s next time');
         if (!L.ok) { this._cronHeld = L.why || 'not on disk'; return; }   // the census cure ((b)): the next fires wait for this slot
-      } catch (e) { this.d.log(`[jobs] cron fire failed for ${job.id}:`, e.message); }
+      } catch (e) {
+        this.d.log(`[jobs] cron fire failed for ${job.id}:`, e.message);
+        try { this._cronNotDelivered(job, 'failed', `its fire due at ${clockOf(job.nextFireAt)} failed — ${e.message}`, { catchUp: true, journal: false }); } catch { }   // B-8228: its owner hears it too
+      }
+    }
+  }
+  /** B-8228 (lane bl-jobs, agent feedback fb-08aa56bc8c: a daily reminder lost on a running hub, no line at its minute, no catch-up
+   *  at the next start): A DUE FIRE THAT IS NOT DELIVERED IS SAID — never silent. ONCE A STRETCH per job and cause (the first; the
+   *  rest are counted; a delivered fire or a new cause begins a new stretch): in the journal, as the job's event (its owner reads
+   *  its jobs' lines; `alarm` for a fire LOST, as a missed time is) and, `tell`, to its owner — with NO wake: a skipped fire is no
+   *  result, and resuming an ended conversation for it is a billed turn nobody asked for (it reads the line at its next turn).
+   *  `catchUp`: the slot counts as missed for the next start's catch-up (_slotMissed) */
+  _cronNotDelivered(job, cause, what, { slotAt = job.nextFireAt, catchUp = false, tell = true, alarm = true, journal = true } = {}) {
+    const marked = catchUp && this._slotMissed(job, slotAt, cause);
+    const st = job._undelivered && job._undelivered.cause === cause ? job._undelivered : (job._undelivered = { cause, n: 0 });
+    if (++st.n > 1) { if (marked) this._touch(job); return; }
+    if (journal) this.d.log(`[jobs] ${job.id} ${what}`);
+    if (alarm) this._touch(job, { what, alarm: true });   // a fire lost (its previous run alive, a failed fire): the alarm, as a missed time
+    else this._touch(job, { what });   // a fire that waits (the held slot) or was folded into the same reminder: an event
+    if (tell) this._notifyOwner(job, { what });
+  }
+  /** B-8228: A SLOT SKIPPED WHILE THE HUB RUNS counts as MISSED for the next start's catch-up (catchUp once; none: not kept; a
+   *  one-time schedule's skip is said by its own road) — ONE slot kept, the last; a delivered fire drops it (it covers the stretch,
+   *  as the release's catch-up of a down stretch is one fire). The catch-up's own fire never marks again (once a start). → changed */
+  _slotMissed(job, at, cause) {
+    if (job._catchingUp || (job.catchUp || 'once') === 'none' || (job.schedule && job.schedule.at) || !Number.isFinite(at)) return false;
+    if (job.missedSlot && job.missedSlot.at === at && job.missedSlot.cause === cause) return false;
+    job.missedSlot = { at, cause }; return true;
+  }
+  /** B-8228: a fire DELIVERED ends its stretch of undelivered ones, and covers a skipped slot owed its catch-up */
+  _cronDelivered(job) { delete job._undelivered; delete job.missedSlot; }
+  /** B-8228: THE CATCH-UP OF A SKIPPED SLOT, once at a start → 'fired' (its slot lands as a fired slot does) | 'said' | 'due' (the
+   *  regular slot is due now: its own catch-up is this start's one fire) */
+  _catchUpSkipped(job) {
+    const ms = job.missedSlot; delete job.missedSlot;
+    if (now() >= job.nextFireAt) { this._touch(job); return 'due'; }
+    const why = SKIP_WHY[ms.cause] || ms.cause;
+    if ((job.catchUp || 'once') === 'none') { this._touch(job, { what: `its fire skipped at ${clockOf(ms.at)} (${why}) is not caught up — its catch-up is none` }); return 'said'; }
+    this._touch(job, { what: `catching up its fire skipped at ${clockOf(ms.at)} (${why}) — once, at this start` });
+    job._catchingUp = ms;
+    try { this._fireCron(job, 'boot'); }
+    catch (e) {
+      if (!e || e.code !== 'EVSNOTONDISK') this._cronNotDelivered(job, 'failed', `its catch-up of the fire skipped at ${clockOf(ms.at)} failed — ${e && e.message}`, { slotAt: ms.at });   // a refused run said its own
+      return 'said';
+    } finally { delete job._catchingUp; }
+    return 'fired';
+  }
+  /** B-8228: THE HELD SLOT — a fired slot not on disk holds every schedule's next fire (the census cure (b)); each fire DUE meanwhile
+   *  is said once a stretch: it waits, and fires once the record lands (the release's own catch-up, at the lift's tick) */
+  _heldDue(why) {
+    for (const job of this.jobs.values()) {
+      if (job.kind !== 'cron' || !job.desiredUp || job.nextFireAt == null || now() < job.nextFireAt) continue;
+      try { this._cronNotDelivered(job, 'held', `its fire due at ${clockOf(job.nextFireAt)} waits — the jobs record is not on disk yet (${why || 'not on disk'}); it fires once the record lands`, { alarm: false }); } catch { }
     }
   }
   _fireCron(job, trigger) {
@@ -4916,7 +4983,12 @@ class JobManager {
     if (a.type === 'notify') {
       const key = (a.text || '').slice(0, 200);
       job._lastNotify = job._lastNotify || {};
-      if (job._lastNotify.key === key && now() - job._lastNotify.ts < 6 * 3600e3) { job._lastNotify.count = (job._lastNotify.count || 1) + 1; return; } // dedupe window
+      if (job._lastNotify.key === key && now() - job._lastNotify.ts < 6 * 3600e3) {   // dedupe window
+        job._lastNotify.count = (job._lastNotify.count || 1) + 1;
+        // B-8228: SAID once a stretch, in the journal and as its event — its owner already holds the same reminder (no second notice)
+        this._cronNotDelivered(job, 'dedupe', `its fire due at ${clockOf((job._catchingUp || {}).at || job.nextFireAt)} was folded into the same reminder sent ${this._hum(now() - job._lastNotify.ts)} ago (a repeat within 6 h is not sent again)`, { tell: false, alarm: false });
+        return;
+      }
       job._lastNotify = { key, ts: now(), count: 1 };
       // USER-INBOX copy is OPT-IN (--notify-user; owner decision 2.363.1,
       // option A): a notify fire's text is usually the AGENT's own reminder
@@ -4936,6 +5008,7 @@ class JobManager {
       // belted name the header and the card carry (r4, claim r3-2 minor 6: the raw name rode the body beside a masked header)
       this._notifyOwner(job, a.text ? { what: a.text, agentWhat: true, wake: 'reminder' } : { what: this.labelOf(job), wake: 'reminder' });
       this._event(job, 'cron fired: notify');
+      this._cronDelivered(job);   // B-8228
     } else if (a.type === 'spawn-task') {
       // ONE persistent child per cron (2.343.3, owner report: every fire used
       // to mint a fresh 14-day task record — a 10min cron flooded the panel
@@ -4946,7 +5019,12 @@ class JobManager {
       if (child && job.singleRun !== false && ['up', 'starting', 'awaiting-user'].includes(child.state)) {
         const sa = this._stampAnswer(child);   // B-f276, the stamp unit (c): an UNKNOWN record is «may still run» — never a second run beside it
         if (sa.state === 'unknown') { this._fireSkipUnread(job, child, sa); return; }
-        if (this._verifyAlive(sa.stamp)) return; // maxConcurrent:1 — previous run still alive; silent skip (visible in the cron's nextFireAt drift)
+        if (this._verifyAlive(sa.stamp)) {   // maxConcurrent:1 — its previous run still alive: B-8228, the skip is SAID (the release's was silent)
+          const c = job._catchingUp, at = c ? c.at : job.nextFireAt;
+          const after = c ? 'the next fire tries again' : job.schedule && job.schedule.at ? 'a one-time schedule does not come back by itself: schedule it again if it still matters' : (job.catchUp || 'once') === 'none' ? 'the next fire tries again' : 'the next fire tries again; a VibeSpace restart before it catches this one up once';
+          this._cronNotDelivered(job, 'alive', `its ${c ? 'catch-up of the fire skipped' : 'fire due'} at ${clockOf(at)} was not delivered — its previous run (${child.id}) is still running (one run at a time); ${after}`, { slotAt: at, catchUp: true });
+          return;
+        }
       }
       if (!child) {
         child = { ...a.task, id: rid(), kind: 'task', name: this._nameWords(`${job.name} run`), owner: job.owner, access: job.access, state: 'starting', runs: [], createdAt: now(), cronParent: job.id };   // r8: a NEW record is belted (a cron an older engine wrote keeps its raw name — its run's record does not); r9: the cron's name is a stored slug — no run row
@@ -4958,12 +5036,13 @@ class JobManager {
       // B-3992: the run's token reads what its CRON was given at create (the parent's grant, handed at every fire like notifyUser)
       if (M.mayReadOf(job)) child.mayRead = M.mayReadOf(job); else delete child.mayRead;
       delete child._untilCursor; delete child._untilHit; // fresh run, fresh scan
-      try { this._spawn(child, trigger); delete job._budgetSkips; }
+      try { this._spawn(child, trigger); delete job._budgetSkips; this._cronDelivered(job); }   // B-8228: delivered
       catch (e) {
         if (!(e && e.code === 'memory-budget')) throw e;
         // B-b14a: the next fire as scheduled (a one-time schedule has none: said). Round wh9e7xe8i: ONE alarm a STRETCH of skips —
         // the first; the rest are events with their count (a fire that starts ends the stretch)
         const once = job.schedule && job.schedule.at ? ' — a one-time schedule does not come back by itself: schedule it again if it still matters' : '';
+        this._slotMissed(job, job.nextFireAt, 'budget');   // B-8228: a slot skipped while the hub runs — owed the next start's catch-up
         if (!job._budgetSkips) { job._budgetSkips = 1; this._touch(job, { what: `fire skipped — ${e.message}${once}`, alarm: true }); }
         else { job._budgetSkips += 1; this._touch(job, { what: `fire skipped again (${job._budgetSkips} in a row) — ${e.message}${once}` }); }
         this._save();
@@ -5502,6 +5581,7 @@ class JobManager {
       const vet = M.vetSpec(job); // B-f8c7: a cron spawns only at its next fire — reviving one the vet refuses answers NOW
       if (!vet.ok) { this._refuseRun(job, vet, 'manual'); return { error: vet.error }; }
       delete job._budgetSkips;   // B-b14a: a schedule the owner started again begins a new stretch of skipped fires (its first raises the alarm)
+      delete job.missedSlot; delete job._undelivered;   // B-8228: …and owes no skipped slot (from now, no fire to remember)
       job.state = 'scheduled'; job.nextFireAt = M.nextFire(job.schedule, now(), undefined, null); this._touch(job); this._save(); // lane int361: from now, no fire to remember
       const vaultWait = this._cronVaultWait(job); // round 2: its fires would wait — said, never a bare «ok»
       return { ok: true, ...(vaultWait ? { vaultWait } : {}) }; }

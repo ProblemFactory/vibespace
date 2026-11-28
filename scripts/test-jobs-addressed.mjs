@@ -421,6 +421,10 @@ const CLASS = {
   // failures raise the alarm — a service parked by its ladder, a schedule's fire skipped; a ladder's retry is an event
   '_budgetRefusal#1': 'event', '_budgetLadder#1': 'alarm', '_budgetLadder#2': 'event', '_fireCron#2': 'alarm',
   '_fireCron#3': 'event',   // round wh9e7xe8i: ONE alarm a stretch of skipped fires — the first; the later ones are events
+  // B-8228 (lane bl-jobs): a due fire NOT delivered is said — a fire LOST (its previous run alive, a fire that threw) raises the alarm, as
+  // a missed time does; a fire that waits (the held slot) or was folded into the same reminder is an event; a skipped slot's catch-up at
+  // a start is an event (its fire, or «not caught up» under catch-up none)
+  '_cronNotDelivered#1': 'alarm', '_cronNotDelivered#2': 'event', '_catchUpSkipped#1': 'event', '_catchUpSkipped#2': 'event',
   'vaultRevoked#1': 'alarm',   // B-a08e (lane vault-job-approval, decision ④): the person took back a job's use of a vault entry — the job STOPPED, said once
   // B-f276 (lane bl-proposals s1126): a gone wrapper's exit record that could not be read (or is torn) — HELD, said on the row (the run not
   // ended: never a failure); a run the boot met with its record held, judged at the lift by the boot's judge — its stamp of no boot unverified
@@ -536,6 +540,11 @@ const DRIVERS = {
     for (const k of [...jm.jobs.values()]) if (k.cronParent === j.id) jm.jobs.delete(k.id);
     return j;
   },
+  // B-8228: the said road of a fire not delivered (its enclosing helper, as the fire's sites call it) and a skipped slot's catch-up at a start
+  '_cronNotDelivered#1': async () => { const j = mkJob(jm, { kind: 'cron', name: 'drv-fire-lost', schedule: { everyMs: 3600e3 }, action: { type: 'notify', text: 'drv' } }); jm._cronNotDelivered(j, 'failed', 'its fire due at 18:00 failed — a stand-in fault', { catchUp: true }); return j; },
+  '_cronNotDelivered#2': async () => { const j = mkJob(jm, { kind: 'cron', name: 'drv-fire-waits', schedule: { everyMs: 3600e3 }, action: { type: 'notify', text: 'drv' } }); jm._cronNotDelivered(j, 'held', 'its fire due at 18:00 waits — the jobs record is not on disk yet (a stand-in); it fires once the record lands', { alarm: false }); return j; },
+  '_catchUpSkipped#1': async () => { const j = mkJob(jm, { kind: 'cron', name: 'drv-catch-up-none', schedule: { everyMs: 3600e3 }, catchUp: 'none', action: { type: 'notify', text: 'drv' } }); j.missedSlot = { at: Date.now() - 600000, cause: 'alive' }; jm._catchUpSkipped(j); return j; },
+  '_catchUpSkipped#2': async () => { const j = mkJob(jm, { kind: 'cron', name: 'drv-catch-up', schedule: { everyMs: 3600e3 }, action: { type: 'notify', text: 'drv catch-up' } }); j.missedSlot = { at: Date.now() - 600000, cause: 'alive' }; jm._catchUpSkipped(j); return j; },
   '_startAskedAtStop#1': async () => { const j = task('drv-start-asked'); const un = stub(jm, { start: () => ({ error: 'refused for the driver' }) }); jm._startAskedAtStop(j, true); await new Promise((r) => setImmediate(r)); un(); return j; },   // B-cac2 cure r1
 };
 const driven = [];   // {key, site, job, t0, alarm}
