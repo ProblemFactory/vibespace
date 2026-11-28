@@ -5168,8 +5168,8 @@ class ChatView {
     }, 250);
   }
   /** B-360d (the window-open fan-out, lane bl-loop-b): a HIDDEN view's chip reads are OWED, not asked. A page that
-   *  restores many windows over its desktops asked about four reads a window at once (the artifacts list, the pages,
-   *  the designs, the touches' ring), for views nobody sees, on the hub's six sockets. An owed read is kept by its name
+   *  restores many windows over its desktops asked about five reads a window at once (the artifacts list, the pages,
+   *  the designs, the touches' ring, the published files' pages), for views nobody sees, on the hub's six sockets. An owed read is kept by its name
    *  (a view that owes one read three times asks it once) and asked when the view is SHOWN (_applySuspend → _askOwedChips);
    *  a shown view asks at once, as before. → true when asked now */
   _chipRead(name, fn) {
@@ -5179,12 +5179,13 @@ class ChatView {
     fn();
     return true;
   }
-  /** The reads owed while hidden, asked once each (the resume). */
+  /** The reads owed while hidden, asked once each (the resume). An owed read that throws is SAID on the console, by its name
+   *  (a chip that never filled can be traced to the read that never came); the others are still asked. */
   _askOwedChips() {
     const owed = this._chipsOwed;
     if (!owed || !owed.size || this._disposed) return;
     this._chipsOwed = null;
-    for (const fn of owed.values()) { try { fn(); } catch { } }
+    for (const [name, fn] of owed) { try { fn(); } catch (e) { console.warn(`[chat-view] the owed chip read «${name}» could not be asked:`, (e && e.message) || e); } }
   }
   /** A card's LIVE birth: the chip re-reads; a doc the agent just WROTE opens beside the chat when the setting is on
    *  and this chat is on screen (artifacts.autoOpenDocs; the server marks only a doc's write-birth — an edit never re-opens).

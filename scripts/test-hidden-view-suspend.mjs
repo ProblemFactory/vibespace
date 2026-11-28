@@ -668,7 +668,9 @@ console.log('— a failed op poisons the resume watermark; the next attach heals
 // SHOWN; a shown view asks as before; a live artifacts re-read (an open Artifacts window follows it) is asked hidden or not.
 // COUNTED, never timed: the real prototype over a fake fetch. The first paint's line, the meta's published-files line and
 // the registry broadcast's line are read from chat-view.js and RUN as they stand (never re-spelled here). Every wait is on a fact (a read asked, a read owed)
-// under a counted ceiling, red by name. RED: _chipRead's owing line cut (a mutant copy): the release's count.
+// under a counted ceiling, red by name. RED: _chipRead's owing line cut (a mutant copy): the release's count. The follow (主开发
+// r5752): a SECOND show with nothing owed asks nothing; a view HIDDEN AGAIN while its asks are in flight owes nothing again and its
+// answers land; the close runs the REAL dispose; an owed read that throws is said on the console.
 console.log('— B-360d: a hidden view owes its chip reads until it is shown (counted)');
 {
   const CV6 = read('src/lib/chat-view.js');
@@ -678,16 +680,20 @@ console.log('— B-360d: a hidden view owes its chip reads until it is shown (co
   const META_FILES = lineOf(/\n    (try \{ this\._chipRead\('published-files', \(\) => this\._loadPublishedUserFiles\(\)\); \} catch \{ \})/);
   const DESIGNS_BCAST = lineOf(/\n        (if \(this\._chatInput\) \{ clearTimeout\(this\._designsReloadTimer\); this\._designsReloadTimer = setTimeout\(\(\) => this\._chipRead\('designs', \(\) => this\._loadDesigns\(\)\), 300\); \})/);
   ok('⑥ fixture: the first paint\'s line, the meta\'s published-files line and the registry broadcast\'s line are where the legs read them (each found once)', !!FIRST_PAINT && !!META_FILES && !!DESIGNS_BCAST, JSON.stringify({ FIRST_PAINT: !!FIRST_PAINT, META_FILES: !!META_FILES, DESIGNS_BCAST: !!DESIGNS_BCAST }));
-  const asked = [];
+  const asked = [], answered = {}, held = new Set();
+  let heldGate = null, releaseHeld = null;
+  const sidOf = (u) => { const m = /(?:sessionId=|conversationId=conv-)([^&]+)/.exec(String(u)); return m ? decodeURIComponent(m[1]) : ''; };
   const realFetch = globalThis.fetch;
-  globalThis.fetch = async (u) => { asked.push(String(u)); return { ok: true, status: 200, json: async () => ({ ok: true, items: [], code: [], count: 0, pages: [], designs: [], touches: [], turnAt: 0 }) }; };
+  // a held session's answers wait for releaseHeld() (the in-flight leg); every answer read is counted per session (json())
+  globalThis.fetch = async (u) => { asked.push(String(u)); const sid = sidOf(u); if (held.has(sid)) await heldGate; return { ok: true, status: 200, json: async () => { answered[sid] = (answered[sid] || 0) + 1; return { ok: true, items: [], code: [], count: 0, pages: [], designs: [], touches: [], turnAt: 0 }; } }; };
   const readsOf = (sid) => asked.filter((u) => u.includes('sessionId=' + sid + '&') || u.endsWith('sessionId=' + sid) || u.endsWith('?conversationId=conv-' + sid));
-  const kinds = (sid) => readsOf(sid).map((u) => u.slice(5, u.indexOf('?'))).sort().join(',');
-  const ALL5 = 'artifacts,channel-touches,designs,pages,pages';
+  const kindOf = (u) => (u.startsWith('/api/pages?conversationId=') ? 'published-files' : u.slice(5, u.indexOf('?')));   // the published files' read is told by its own URL
+  const kinds = (sid) => readsOf(sid).map(kindOf).sort().join(',');
+  const ALL5 = 'artifacts,channel-touches,designs,pages,published-files';
   const until = async (f, polls = 400) => { for (let i = 0; i < polls; i++) { if (f()) return true; await new Promise((r) => setTimeout(r, 5)); } return !!f(); };
   const chipView = (proto, sid, hidden) => {
     const v = mkView({ proto });
-    Object.assign(v, { sessionId: sid, _readOnly: false, _chatInput: {}, _statusBar: { setArtifacts() { }, setPages() { }, setDesigns() { } }, _getSessionIds: () => ({ claudeId: 'conv-' + sid, backendSessionId: 'conv-' + sid }) });
+    Object.assign(v, { sessionId: sid, _readOnly: false, _chatInput: { dispose() { } }, ws: { offGlobal() { }, offStateChange() { }, send() { } }, _statusBar: { setArtifacts() { }, setPages() { }, setDesigns() { } }, _getSessionIds: () => ({ claudeId: 'conv-' + sid, backendSessionId: 'conv-' + sid }) });
     if (hidden) v.setHidden('desktop', true);
     v._channelTouches = createChannelTouchView(v);
     return v;
@@ -701,23 +707,49 @@ console.log('— B-360d: a hidden view owes its chip reads until it is shown (co
     const rtag = 'b360dred-' + process.pid;
     const [RA, RB, RC] = RCV ? ['A', 'B', 'C'].map((k) => chipView(RCV.prototype, `${rtag}${k}`, k !== 'A')) : [];
     const tag = 'b360d-' + process.pid;
-    const [A, B, C, D, E] = ['A', 'B', 'C', 'D', 'E'].map((k) => chipView(ChatView.prototype, `${tag}${k}`, k !== 'A'));
-    for (const v of [A, B, C, D, ...(RCV ? [RA, RB, RC] : [])]) opened(v);
+    const [A, B, C, D, E, F] = ['A', 'B', 'C', 'D', 'E', 'F'].map((k) => chipView(ChatView.prototype, `${tag}${k}`, k !== 'A'));
+    for (const v of [A, B, C, D, F, ...(RCV ? [RA, RB, RC] : [])]) opened(v);
     new Function(DESIGNS_BCAST).call(E); new Function(DESIGNS_BCAST).call(E);   // E: only the registry broadcast reached it, twice
-    const formed = await until(() => kinds(A.sessionId) === ALL5 && [B, C, D].every((v) => owes(v) === OWED5) && owes(E) === 'designs');
-    ok(`⑥ a page of five chat views, one shown and four hidden: the shown one asks its five reads once each (${kinds(A.sessionId)}); the three hidden ones that opened ask NONE and owe the five (${owes(B)}); the one the registry broadcast reached twice owes ONE designs read`,
-      formed && readsOf(A.sessionId).length === 5 && [B, C, D, E].every((v) => readsOf(v.sessionId).length === 0), JSON.stringify({ A: kinds(A.sessionId), owedB: owes(B), owedE: owes(E), asked: asked.length }));
+    const formed = await until(() => kinds(A.sessionId) === ALL5 && [B, C, D, F].every((v) => owes(v) === OWED5) && owes(E) === 'designs');
+    ok(`⑥ a page of six chat views, one shown and five hidden: the shown one asks its five reads once each (${kinds(A.sessionId)}); the four hidden ones that opened ask NONE and owe the five (${owes(B)}); the one the registry broadcast reached twice owes ONE designs read`,
+      formed && readsOf(A.sessionId).length === 5 && [B, C, D, E, F].every((v) => readsOf(v.sessionId).length === 0), JSON.stringify({ A: kinds(A.sessionId), owedB: owes(B), owedE: owes(E), asked: asked.length }));
     C._refreshArtifacts();   // a born artifact while hidden: the live road (an open Artifacts window follows it)
     const live = await until(() => readsOf(C.sessionId).length === 1);
     ok('⑥ a LIVE artifacts re-read of a hidden view is asked at once (an open Artifacts window of the conversation follows it), and the owed open read of the same name is dropped', live && kinds(C.sessionId) === 'artifacts' && owes(C) === 'designs,pages,published-files,touches', JSON.stringify({ C: kinds(C.sessionId), owedC: owes(C) }));
     B.setHidden('desktop', false); C.setHidden('desktop', false); E.setHidden('desktop', false);
     const shown = await until(() => readsOf(B.sessionId).length === 5 && readsOf(C.sessionId).length === 5 && readsOf(E.sessionId).length === 1);
-    await new Promise((r) => setTimeout(r, 30));   // a read asked twice would land here: the counts below are read after it
+    // every owed read calls its fetch INSIDE the show (synchronously: the artifacts ask, fetchJson's first line, the touches' load), so
+    // a read asked twice is already counted when the show returns: the counts below need no wait
     for (const v of [B, C, E]) v._clearResumeRetail();   // the resume's re-tail series: nothing of this leg
     ok(`⑥ SHOWN, a view asks what it owed once each: B ${kinds(B.sessionId)}; C the four it still owed beside its live read (${kinds(C.sessionId)}); E one designs read for two broadcasts (${kinds(E.sessionId)}); nothing is owed after`,
       shown && kinds(B.sessionId) === ALL5 && kinds(C.sessionId) === ALL5 && kinds(E.sessionId) === 'designs' && !B._chipsOwed && !C._chipsOwed && !E._chipsOwed, JSON.stringify({ B: kinds(B.sessionId), C: kinds(C.sessionId), E: kinds(E.sessionId) }));
-    D._disposed = true; D._askOwedChips();
-    ok('⑥ a view closed while hidden asks nothing it owed (the dispose drops them; a disposed view never asks)', readsOf(D.sessionId).length === 0 && /this\._chipsOwed = null; \/\/ B-360d: a view closed while hidden asks nothing it owed/.test(CV6));
+    B.setHidden('desktop', true); B.setHidden('desktop', false); B._clearResumeRetail();   // a SECOND show (each owed read would ask inside it)
+    ok('⑥ a SECOND show with nothing owed asks nothing: B hidden and shown again still counts its five reads and owes nothing', readsOf(B.sessionId).length === 5 && !B._chipsOwed, JSON.stringify({ B: readsOf(B.sessionId).length, owedB: owes(B) }));
+    // HIDDEN AGAIN WHILE ITS ASKS ARE IN FLIGHT: F's answers are held by the fake fetch until released
+    heldGate = new Promise((r) => { releaseHeld = r; }); held.add(F.sessionId);
+    F.setHidden('desktop', false); F._clearResumeRetail();   // the show asks the five F owed, each fetch called inside it
+    const askedAtShow = readsOf(F.sessionId).length;
+    F.setHidden('desktop', true);                            // hidden again, the five in flight
+    const owedInFlight = owes(F);
+    releaseHeld(); held.delete(F.sessionId);
+    const landedF = await until(() => (answered[F.sessionId] || 0) >= 5);
+    F.setHidden('desktop', false); F._clearResumeRetail();
+    ok(`⑥ HIDDEN AGAIN while its five asks were in flight: the show asked them once (${askedAtShow}), nothing became owed again (${owedInFlight || 'none'}), the five answers landed (${answered[F.sessionId] || 0}), and the next show asks nothing (${readsOf(F.sessionId).length} reads)`,
+      askedAtShow === 5 && owedInFlight === '' && landedF && readsOf(F.sessionId).length === 5 && !F._chipsOwed, JSON.stringify({ askedAtShow, owedInFlight, answered: answered[F.sessionId], reads: readsOf(F.sessionId).length }));
+    // CLOSED WHILE HIDDEN: the REAL dispose
+    let disposeErr = null;
+    try { D.dispose(); } catch (e) { disposeErr = String((e && e.message) || e); }
+    D.setHidden('desktop', false); D._clearResumeRetail();
+    ok('⑥ a view CLOSED while hidden (the real dispose) drops what it owed and asks nothing, even when its window is shown after', !disposeErr && D._disposed === true && D._chipsOwed === null && readsOf(D.sessionId).length === 0, JSON.stringify({ disposeErr, owed: owes(D), reads: readsOf(D.sessionId).length }));
+    // AN OWED READ THAT THROWS is said on the console (a read that never came can be seen); the other owed reads are still asked
+    const G = chipView(ChatView.prototype, `${tag}G`, true);
+    G._chipRead('planted-throw', () => { throw new Error('planted: the read could not be asked'); });
+    G._chipRead('pages', () => G._loadPages());
+    const warned = []; const realWarn = console.warn;
+    console.warn = (...a) => { warned.push(a.map(String).join(' ')); };
+    try { G.setHidden('desktop', false); } finally { console.warn = realWarn; }
+    G._clearResumeRetail();
+    ok('⑥ an OWED read that throws at the show is said on the console by its name and its error, and the other owed read is still asked', warned.some((w) => /planted-throw/.test(w) && /planted: the read could not be asked/.test(w)) && kinds(G.sessionId) === 'pages', JSON.stringify({ warned, G: kinds(G.sessionId) }));
     ok('⑥ wiring: the build\'s and the attach\'s artifacts reads are OPEN ones, the resume asks what is owed, the touches\' ring read goes through the same door',
       (CV6.match(/this\._refreshArtifacts\(\{ open: true \}\);/g) || []).length === 2 && /this\._scheduleAxSync\('resume'\);[^\n]*\n\s*this\._askOwedChips\(\);/.test(CV6)
       && /if \(typeof view\._chipRead === 'function'\) view\._chipRead\('touches', read\); else read\(\);/.test(read('src/lib/channel-touch-view.js')));
