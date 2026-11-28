@@ -9556,6 +9556,8 @@ export default {
   "{count} asks alone — open it to decide": "{count}需单独询问——打开它来决定",
   "{n} more arrived after you pressed — still waiting": "你按下后又来了 {n} 个——仍在等待",
   "changed after you saw it — still waiting": "在你看过之后有变化——仍在等待",
+  "The request's body could not be read from storage right now — nothing ran; the card still waits: approve it again once the storage answers": "现在无法从存储读取这个请求的正文——什么也没有执行；卡片仍在等待：存储恢复后请再批准一次",
+  "The body could not be kept on disk (the storage did not write it) — nothing was filed; press it again": "正文无法保存到磁盘（存储没有写入）——什么也没有提交；请再按一次",
   "Ran under your hour: {what} ({left} min left). Revoke it in {account}'s API access.": "已在你的 1 小时许可内执行：{what}（还剩 {left} 分钟）。可在 {account} 的 API 访问中撤销。",
   "Ran {n} more under your hour through {account} ({left} min left). Revoke it in {account}'s API access.": "已在你的 1 小时许可内通过 {account} 再执行 {n} 个（还剩 {left} 分钟）。可在 {account} 的 API 访问中撤销。",
   "Allowed for an hour": "允许 1 小时",

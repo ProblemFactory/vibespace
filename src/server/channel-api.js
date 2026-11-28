@@ -336,6 +336,7 @@ function create({ dataDir, engine, getMounts = () => null, fetchFn = (typeof fet
       body: bf ? bf.shown : null, bodyBytes: bf ? bf.bytes : 0, ...(bf && bf.kind ? { bodyKind: bf.kind } : {}),
       decidedAt: p.decidedAt || null, decidedBy: agent ? undefined : p.decidedBy || null, reason: p.reason || null, result: p.result || null, note: p.note || null,
       resubmitOf: p.resubmitOf || null, resubmittedAs: p.resubmittedAs || null,
+      ...(p.words ? { words: p.words } : {}),   // r5730 / r5731: the describer's words the hub filed (the card draws them)
     };
   }
   const newId = () => `api-${crypto.randomBytes(6).toString('hex')}`;
@@ -365,7 +366,11 @@ function create({ dataDir, engine, getMounts = () => null, fetchFn = (typeof fet
   function fileProposal(ctx, cred, c, req, { cls, sensitive, note = null, why, extra = {}, id = newId(), bodyFile = null }) {
     const fz = F.freeze(req);
     const frozen = bodyFile && req.body ? { ...fz, body: null, bodyFile, bodyFacts: rawFacts(req.headers, req.body) } : fz;   // r5729: the body is its own file
-    state.proposals[id] = { id, status: 'pending', cred, credLabel: c.label, kind: c.kind, at: now(), conv: ctx.id, principal: { kind: ctx.kind, id: ctx.id, name: ctx.name || null, groups: ctx.groups || [], ...(ctx.inheritedGroups === null ? { inheritedGroups: null } : Array.isArray(ctx.inheritedGroups) && ctx.inheritedGroups.length ? { inheritedGroups: ctx.inheritedGroups } : {}), ...(ctx.groupsUnreadable === true ? { groupsUnreadable: true } : {}) }, frozen, sensitive, offersAlways: F.offersAlways({ cls, sensitive }), note, why, ...extra };
+    // r5730 / r5731 (lane bl-proposals): the line's words through the registry's contract — the KIND's own describer (its api row's
+    // `describe`), asked HERE by the hub alone (never copied from the agent), handed at most 64 KiB of the body; kept only when it is the
+    // describer's own answer (the table's words are the view's, at every draw). A view of the frozen request, outside its digest.
+    const said = c && c.api && typeof c.api.describe === 'function' ? W.describeCall(c.api, { ...req, body: req.body && req.body.length <= 64 * 1024 ? req.body : null, bodyBytes: req.body ? req.body.length : 0, credLabel: c.label }) : null;
+    state.proposals[id] = { ...(said && said.row === W.DESCRIBED_ROW ? { words: said } : {}), id, status: 'pending', cred, credLabel: c.label, kind: c.kind, at: now(), conv: ctx.id, principal: { kind: ctx.kind, id: ctx.id, name: ctx.name || null, groups: ctx.groups || [], ...(ctx.inheritedGroups === null ? { inheritedGroups: null } : Array.isArray(ctx.inheritedGroups) && ctx.inheritedGroups.length ? { inheritedGroups: ctx.inheritedGroups } : {}), ...(ctx.groupsUnreadable === true ? { groupsUnreadable: true } : {}) }, frozen, sensitive, offersAlways: F.offersAlways({ cls, sensitive }), note, why, ...extra };
     const keep = Object.values(state.proposals).sort((a, b) => b.at - a.at).slice(PROPOSALS_KEEP).filter((p) => p.status !== 'pending');
     for (const p of keep) delete state.proposals[p.id];
     dropBodies(keep.map((p) => p.frozen && p.frozen.bodyFile));   // r5729: removed with its proposal

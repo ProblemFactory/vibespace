@@ -9555,6 +9555,8 @@ export default {
   "{count} asks alone — open it to decide": "{count}は個別に確認します — 開いて決めてください",
   "{n} more arrived after you pressed — still waiting": "押した後にさらに {n} 件届きました — まだ待機中",
   "changed after you saw it — still waiting": "表示後に変わりました — まだ待機中",
+  "The request's body could not be read from storage right now — nothing ran; the card still waits: approve it again once the storage answers": "いまストレージからこのリクエストの本文を読めません — 何も実行されていません。カードは待機中です：ストレージが応答したらもう一度承認してください",
+  "The body could not be kept on disk (the storage did not write it) — nothing was filed; press it again": "本文をディスクに保存できませんでした（ストレージが書き込みませんでした） — 何も登録されていません。もう一度押してください",
   "Ran under your hour: {what} ({left} min left). Revoke it in {account}'s API access.": "1 時間の許可で実行しました：{what}（残り {left} 分）。{account} の API アクセスで取り消せます。",
   "Ran {n} more under your hour through {account} ({left} min left). Revoke it in {account}'s API access.": "1 時間の許可で {account} 経由でさらに {n} 件実行しました（残り {left} 分）。{account} の API アクセスで取り消せます。",
   "Allowed for an hour": "1 時間許可中",

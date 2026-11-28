@@ -159,6 +159,13 @@ if (V) {
     '② the chat: the card of many in the row of its newest line, the other rows say «In the card below», a decided call keeps its own card beside, a card of one is the call\'s own card in its own row', kinds);
 }
 
+if (V) {
+  ok(V.heldRefusalText('api_body_unread') === "The request's body could not be read from storage right now — nothing ran; the card still waits: approve it again once the storage answers"
+    && V.heldRefusalText('api_body_not_kept') === 'The body could not be kept on disk (the storage did not write it) — nothing was filed; press it again'
+    && typeof zh["The request's body could not be read from storage right now — nothing ran; the card still waits: approve it again once the storage answers"] === 'string',
+    '② r5789 (2): the body\'s two refusals reach a person in the page\'s words by their codes (zh and ja beside), never the server\'s English');
+}
+
 console.log('③ red control (a patched copy)');
 {
   const SRC = fs.readFileSync(path.join(ROOT, 'src/lib/channel-api-card-view.js'), 'utf8');

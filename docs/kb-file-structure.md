@@ -11663,6 +11663,11 @@ answer this press …») and gives the buttons back. The hour's end is the one t
 earlier of it and now + 1 h, a shown end in the past refused. The model bounds a window: `at` required, until − at ≤ 1 h, and `live` admits
 nothing for a window longer than an hour from its own start.
 
+**The describer's words filed (server piece 4, r5735 / r5789).** At the filing the hub ALONE asks the kind's describer (`c.api.describe`,
+a body ≤ 64 KiB) and keeps its answer on the record only when it is the describer's own (row «described»); `proposalView` carries `words`;
+never copied from the agent; outside the digest (a view of the frozen request). The body's two refusals (`api_body_unread`,
+`api_body_not_kept`) reach a person in the page's words by their codes (heldRefusalText; zh / ja).
+
 ### src/channel-api-window.js (PURE) — «Allow <class> for 1 hour» (主开发 r5730 / r5731; the owner's yes r5735 — lane bl-proposals)
 A window is a scope of ONE conversation's channel-api row in the one grant model (src/grant-model.js ENTRY_FIELDS channel-api `windows` →
 `apiWindowsOf`: [{kind: 'window', cls, until, at, by?}], `cls` one of HOUR — an upload or a large body; a window with no end, or longer than

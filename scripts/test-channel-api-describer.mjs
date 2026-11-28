@@ -71,6 +71,32 @@ console.log('④ the card');
   ok(C.rowModel({ ...base, words: { ...said, row: 'lark-im-send' } }).what.key !== said.key, '④ only a describer\'s own answer is taken from the record (a table answer is never filed as one)');
 }
 
+console.log('⑥ the hub files a describer\'s words with the proposal (never the agent\'s)');
+{
+  const { landingWriter, scratchDir } = await import('./scratch.mjs');
+  const ORCH = require(path.join(ROOT, 'src/server/channel-api.js')), ACL = require(path.join(ROOT, 'src/channel-acl.js'));
+  const A = { kind: 'agent', id: 'conv-A', name: 'Agent A', groups: [] };
+  const hub = async (api) => {
+    const e = { rows: [] };
+    e.apiAccounts = () => [{ id: 'lark-1', kind: 'lark', label: 'Lark · ops' }];
+    e.apiGrants = () => e.rows;
+    e.apiTierFor = (ctx, cred) => ACL.effectiveApi(ctx, cred, e.rows);
+    e.setApiGrants = async (cred, rows) => { e.rows = [...e.rows.filter((g) => g.scope.id !== cred), ...rows]; return { ok: true, rows }; };
+    e.apiCredential = (id) => (id === 'lark-1' ? { id, kind: 'lark', api, label: 'Lark · ops', source: 'channels', bearer: async () => 'u-TOKEN-D', gate: () => null, charge: () => {}, rateLimited: () => {} } : null);
+    const o = ORCH.create({ dataDir: scratchDir('api-describer-hub'), engine: e, fetchFn: async () => new Response('{"code":0}', { status: 200, headers: { 'content-type': 'application/json' } }), broadcast: () => {}, writer: landingWriter(), log: { log() {}, info() {}, warn() {}, error() {} } });
+    await o.setTiers('lark-1', [{ principal: A, tier: 'write-ask' }], { by: 'user' });
+    return o;
+  };
+  const filed = await hub({ ...Lark.api, describe: (call) => (call.method === 'POST' ? said : null) });
+  const r = await filed.call(A, { cred: 'lark-1', method: 'POST', path: '/open-apis/im/v1/messages', headers: { 'content-type': 'application/json' }, body: Buffer.from('{"receive_id":"oc_1","msg_type":"text"}'), words: { row: 'described', key: 'the agent\'s own words', params: {} } });
+  const v = filed.ownerView().proposals.find((p) => p.id === r.proposal.id);
+  ok(!!(v && v.words && v.words.row === W.DESCRIBED_ROW && v.words.key === said.key), '⑥ the hub files the kind\'s describer\'s words with the proposal, and the record view carries them — never the agent\'s own «words»', v && v.words);
+  const none = await hub(Lark.api);
+  const r2 = await none.call(A, { cred: 'lark-1', method: 'POST', path: '/open-apis/im/v1/messages', headers: { 'content-type': 'application/json' }, body: Buffer.from('{"receive_id":"oc_1","msg_type":"text"}') });
+  const v2 = none.ownerView().proposals.find((p) => p.id === r2.proposal.id);
+  ok(!!(v2 && v2.words === undefined), '⑥ a kind with no describer files no words (the card reads the table at its draw)', v2 && v2.words);
+}
+
 console.log('⑤ red controls (patched copies)');
 {
   const WSRC = fs.readFileSync(path.join(ROOT, 'src/api-call-words.js'), 'utf8'), CSRC = fs.readFileSync(path.join(ROOT, 'src/channel-api-card.js'), 'utf8'), M = mutantCopies('channel-api-describer', ROOT);
