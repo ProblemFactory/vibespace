@@ -674,7 +674,7 @@ function create({ dataDir, engine, getMounts = () => null, fetchFn = (typeof fet
    *  of a class a press may cover, its digest the one drawn), each through the ONE approve door (its own digest check, the body re-read
    *  and checked, its audit line, its receipt), one after another; every other line said by its name (changed, came after the press,
    *  asks alone, another pair's, gone, past the bound), nothing of it decided. `press` = {conv, cred, items: [{id, shown}]}. */
-  const coverList = () => Object.values(state.proposals).map((p) => ({ id: p.id, status: p.status, decidedBy: p.decidedBy || null, cred: p.cred, conv: p.conv, sensitive: p.sensitive || null, digest: (p.frozen && p.frozen.digest) || null }));
+  const coverList = () => Object.values(state.proposals).map((p) => ({ id: p.id, status: p.status, decidedBy: p.decidedBy || null, cred: p.cred, conv: p.conv, sensitive: p.sensitive || null, method: (p.frozen && p.frozen.method) || null, headers: (p.frozen && p.frozen.headers) || null, digest: (p.frozen && p.frozen.digest) || null }));
   const coverFacts = (j) => ({ changed: j.changed, after: j.after, alone: j.alone, gone: j.gone, foreign: j.foreign, over: j.over });
   async function approveMany(press, { by = 'user' } = {}) {
     if (hold.held()) return heldRefusal();

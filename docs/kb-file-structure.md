@@ -11653,6 +11653,14 @@ variables only; the class glyphs are SVG.
 calls as they are NOW and run each covered line through the ONE approve (or reject) door — one vendor call, one audit line, one receipt each;
 the routes are a person's (personVerdict). PENDING_MAX is 25 (the owner's word): the card's length and one press's most.
 
+**The round's cures (主开发 r5809 must 3 + the page's shoulds).** `classOf` by what the call DOES: a method DELETE, or a method-override header
+(X-HTTP-Method-Override / X-HTTP-Method / X-Method-Override) naming DELETE ⇒ delete; an override the table does not know, or a sensitive
+judgement not of the five ⇒ `other` — asks alone, never a write. The press carries `seen` (every line drawn): a line drawn past the bound is
+«over», one never drawn «after». A press with no answer, or an answer that is not a verdict, says so (a typed error toast, «VibeSpace did not
+answer this press …») and gives the buttons back. The hour's end is the one the card SHOWED (`viewOf` hours `until`): the window opens to the
+earlier of it and now + 1 h, a shown end in the past refused. The model bounds a window: `at` required, until − at ≤ 1 h, and `live` admits
+nothing for a window longer than an hour from its own start.
+
 ### src/channel-api-window.js (PURE) — «Allow <class> for 1 hour» (主开发 r5730 / r5731; the owner's yes r5735 — lane bl-proposals)
 A window is a scope of ONE conversation's channel-api row in the one grant model (src/grant-model.js ENTRY_FIELDS channel-api `windows` →
 `apiWindowsOf`: [{kind: 'window', cls, until, at, by?}], `cls` one of HOUR — an upload or a large body; a window with no end, or longer than

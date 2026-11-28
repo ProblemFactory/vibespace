@@ -10,7 +10,7 @@ import { stampAt as when } from './page-time.js'; // lane ui-language: the ONE f
 import { techFold } from './plain-words.js';
 import { principalPicker, rosterFromApp } from './principal-picker.js';
 import { rowToPick, principalOfRow, exceptRemoved } from './principal-picker-model.js';   // lane grants-unify: «除了» — a stored row drawn, a pick written
-import { placeApiGroups } from './channel-api-card-view.js';   // B-2198 part 2: the ONE card (chat · Outbox · For you · here)
+import { placeApiGroups, onApiCards } from './channel-api-card-view.js';   // B-2198 part 2: the ONE card (chat · Outbox · For you · here)
 
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
 const button = (label, onClick, cls = 'mounts-btn') => { const b = el('button', cls, label); b.type = 'button'; b.addEventListener('click', onClick); return b; };
@@ -179,7 +179,10 @@ export async function showApiAccessDialog(app, cred) {
     body.appendChild(el('div', 'dialog-label', t('Waiting for you')));
     const mine = (view.cards || []).filter((p) => p.cred === cur.id && p.status === 'pending');
     if (!mine.length) body.appendChild(el('div', 'chat-status-dim', apiHeld ? t('VibeSpace cannot read its API proposals right now, so none is shown here. Nothing is lost: they come back when they read (it tries again every few minutes); decisions wait until then.') : t('Nothing waits for you')));
-    if (mine.length) { const groups = el('div', 'chat-api-cards chan-api-groups'); placeApiGroups(groups, mine); body.appendChild(groups); }   // r5730 / r5731: ONE card a conversation (its calls its lines)
+    if (mine.length) {   // r5730 / r5731: ONE card a conversation (its calls its lines) — following the records, so a press's answer shows here too
+      const groups = el('div', 'chat-api-cards chan-api-groups'); placeApiGroups(groups, mine); body.appendChild(groups);
+      const off = onApiCards(null, (all) => { if (!groups.isConnected && groups._seen) { off(); return; } groups._seen = true; placeApiGroups(groups, all.filter((p) => p.cred === cur.id && p.status === 'pending')); });
+    }
     // THE API LOG — the dialog's one box (above), re-read on every draw
     body.append(el('div', 'dialog-label', t('API log')), logEl);
     loadLog();

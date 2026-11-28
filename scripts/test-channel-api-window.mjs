@@ -68,14 +68,25 @@ console.log('③ the reader');
   ok(!('windows' in D.pruned(e, NOW + H)), '③ pruned at its end');
 }
 
+console.log('⑤ r5809: a window\'s START is required and it is never longer than an hour from it; the end the person was SHOWN');
+{
+  const noAt = GM.normEntry(conv({ windows: [win({ at: undefined })] }), 'channel-api'), long = GM.normEntry(conv({ windows: [win({ at: NOW, until: NOW + 2 * H })] }), 'channel-api');
+  ok(noAt === null && long === null, '⑤ the model refuses a window with no start, or longer than an hour from it — whoever wrote it');
+  ok(D.live(conv({ windows: [win({ at: NOW - 30 * 60e3, until: NOW + 2 * H })] }), 'upload', NOW) === null && D.check(win({ at: undefined }), NOW) === 'window_start_required',
+    '⑤ the reader admits nothing for a window longer than an hour from its own start; the writer\'s law names a missing start');
+  const early = D.open(conv(), 'upload', { now: NOW, shown: NOW + 20 * 60e3 }), late = D.open(conv(), 'upload', { now: NOW, shown: NOW + 5 * H }), past = D.open(conv(), 'upload', { now: NOW, shown: NOW - 1 });
+  ok(!!(early.ok && early.window.until === NOW + 20 * 60e3 && late.ok && late.window.until === NOW + H && !past.ok && past.code === 'window_end_required'),
+    '⑤ the window ends at the earlier of the end the card SHOWED and one hour from the press; an end already past opens nothing, said', { early: early.window, late: late.window, past: past.code });
+}
+
 console.log('④ red controls (patched copies)');
 {
   const GMSRC = fs.readFileSync(path.join(ROOT, 'src/grant-model.js'), 'utf8'), DSRC = fs.readFileSync(path.join(ROOT, 'src/channel-api-window.js'), 'utf8'), M = mutantCopies('channel-api-window', ROOT);
   const NoEnd = M.load('src/grant-model.js', anchored(GMSRC, "    if (w.until == null || !(until > 0) || until > 8.64e15) return null;   // its END is required: a window with none is never written\n", '    if (w.until != null && !(until > 0)) return null;\n', 'the model\'s end check cut'), 'no-end');
   ok(!!NoEnd.normEntry(conv({ windows: [win({ until: undefined })] }), 'channel-api'), 'RED ① the model\'s end check cut: a window with NO END is kept');
-  const NoHour = M.load('src/channel-api-window.js', anchored(DSRC, "  if (until > now + WINDOW_MS) return 'window_too_long';\n", '', 'the door\'s hour check cut'), 'no-hour');
+  const NoHour = M.load('src/channel-api-window.js', anchored(DSRC, "  if (until > now + WINDOW_MS || until - at > WINDOW_MS) return 'window_too_long';\n", '', 'the door\'s hour check cut'), 'no-hour');
   ok(NoHour.check(win({ until: NOW + 5 * H }), NOW) === null, 'RED ② the door\'s hour check cut: a five-hour window may be written');
-  const NoLiveEnd = M.load('src/channel-api-window.js', anchored(DSRC, 'if (w && w.cls === cls && w.until != null && Math.floor(Number(w.until)) > now && Math.floor(Number(w.until)) <= now + WINDOW_MS) return w;', 'if (w && w.cls === cls) return w;', 'the reader\'s end check cut'), 'no-live-end');
+  const NoLiveEnd = M.load('src/channel-api-window.js', anchored(DSRC, 'if (w && w.cls === cls && w.until != null && w.at != null && u > now && a <= now && u - a <= WINDOW_MS && u <= now + WINDOW_MS) return w;', 'if (w && w.cls === cls) return w;', 'the reader\'s end check cut'), 'no-live-end');
   ok(!!NoLiveEnd.live(conv({ windows: [win({ until: NOW - 1 })] }), 'upload', NOW), 'RED ③ the reader\'s end check cut: an ENDED window admits');
   const AnyEntry = M.load('src/grant-model.js', anchored(GMSRC, "if (allowed === 'apiwindows') { if (b.kind !== 'conversation') return null; ", "if (allowed === 'apiwindows') { ", 'the conversation-only rule cut'), 'any-entry');
   ok(!!AnyEntry.normEntry({ kind: 'group', id: 'g1', tier: 'read', windows: [win()] }, 'channel-api'), 'RED ① the conversation-only rule cut: a GROUP\'s entry carries an hour');

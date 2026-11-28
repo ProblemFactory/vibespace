@@ -99,6 +99,22 @@ const judgeScene = (J) => {
   ok(o.run.length === 25 && o.over.length === 5, '⑤ a press of more than 25 runs 25, the rest said', { run: o.run.length, over: o.over.length });
 }
 
+console.log('⑦ r5809: a call is classed by what it DOES; a missing digest; past the bound is not «after»');
+{
+  const ov = (v, o = {}) => call({ sensitive: null, headers: { 'X-HTTP-Method-Override': v }, ...o });
+  ok(G.classOf(ov('DELETE')) === 'delete' && G.classOf(call({ method: 'DELETE', sensitive: null })) === 'delete' && G.classOf(ov('GET')) === 'other' && G.classOf(ov('PATCH')) === 'write' && G.classOf(call({ sensitive: 'frobnicate' })) === 'other',
+    '⑦ a POST overriding to DELETE is a delete; a DELETE the judge left unflagged is a delete; an override the table does not know, or a class this grouping does not know, asks alone — never a write');
+  const [m] = G.cardsOf([call(), ov('DELETE'), ov('GET')]);
+  ok(m.cover.length === 1 && m.alone.length === 2, '⑦ …so neither rides the bulk press (the cover holds the one upload)', { cover: m.cover.length, alone: m.alone.length });
+  const nd = call({ digest: null }), nd2 = call({ digest: undefined });
+  const shownOf = (s) => G.judgeCover({ conv: 'conv-1', cred: 'docs-1', items: [{ id: nd.id, shown: s }, { id: nd2.id, shown: s }] }, [nd, nd2]);
+  ok([null, '', 'undefined'].every((s) => shownOf(s).changed.length === 2 && shownOf(s).run.length === 0), '⑦ a record with no digest, pressed with no / an empty / the word «undefined» as its shown digest: changed, never run');
+  const drawn = uploads(30), late = call();
+  const [d] = G.cardsOf(drawn);
+  const j = G.judgeCover({ conv: 'conv-1', cred: 'docs-1', items: d.cover, seen: d.seen }, [...drawn, late]);
+  ok(j.run.length === 25 && j.over.length === 5 && j.after.length === 1 && j.after[0] === late.id, '⑦ 30 drawn, 25 pressed: the 5 drawn past the bound are «past the most one press covers», only the one that came after is «after»', { over: j.over.length, after: j.after.length });
+}
+
 console.log('⑥ red controls (patched copies)');
 {
   const SRC = fs.readFileSync(path.join(ROOT, 'src/channel-api-group.js'), 'utf8'), M = mutantCopies('channel-api-group', ROOT);
@@ -110,6 +126,11 @@ console.log('⑥ red controls (patched copies)');
   const NoAlone = M.load('src/channel-api-group.js', anchored(SRC, 'const asksAlone = (cls) => ALONE.includes(cls);', 'const asksAlone = (cls) => false;', 'the asks-alone rule cut'), 'no-alone');
   ok(judgeScene(NoAlone).run.length === 3 && G.cardsOf([call({ sensitive: 'delete' })])[0].cover.length === 0 && NoAlone.cardsOf([call({ sensitive: 'delete' })])[0].cover.length === 1,
     'RED ② ⑤ the asks-alone rule cut: a delete rides the bulk press and RUNS');
+  const NoEmpty = M.load('src/channel-api-group.js', anchored(SRC, "if (!it.shown || !p.digest || String(it.shown) !== String(p.digest))", "if (String(it.shown) !== String(p.digest))", 'only the missing-digest guard cut'), 'no-empty');
+  const nd = call({ digest: undefined });
+  ok(NoEmpty.judgeCover({ conv: 'conv-1', cred: 'docs-1', items: [{ id: nd.id, shown: 'undefined' }] }, [nd]).run.length === 1, 'RED ⑦ only the missing-digest guard cut: a record with NO digest RUNS on the word «undefined»');
+  const NoOverride = M.load('src/channel-api-group.js', anchored(SRC, "  for (const [k, v] of Object.entries(h)) if (OVERRIDE_HEADERS.includes(String(k).toLowerCase())) return String(v == null ? '' : v).trim().toUpperCase();\n", '', 'the override reading cut'), 'no-override');   // the header never read: the call is its method alone
+  ok(NoOverride.classOf(call({ sensitive: null, headers: { 'X-HTTP-Method-Override': 'DELETE' } })) === 'write', 'RED ⑦ the override reading cut: a POST overriding to DELETE is a plain write (the bulk press would cover it)');
   const TakeAll = M.load('src/channel-api-group.js', anchored(SRC, 'for (const it of Array.isArray(press && press.items) ? press.items : []) {', 'for (const it of (list || []).filter(Boolean).map((q) => ({ id: q.id, shown: q.digest }))) {', 'a press that takes every waiting line'), 'take-all');
   const tr = judgeScene(TakeAll);
   ok(tr.after.length === 0 && tr.run.length >= 3, 'RED ⑤ a press that takes every waiting line: the line that came AFTER the card was drawn runs', tr);

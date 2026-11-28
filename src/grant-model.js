@@ -280,7 +280,9 @@ function apiWindowsOf(v) {
     const until = Math.floor(Number(w.until));
     if (w.until == null || !(until > 0) || until > 8.64e15) return null;   // its END is required: a window with none is never written
     const o = { kind: 'window', cls: w.cls, until };
-    if (w.at != null) { const n = Math.floor(Number(w.at)); if (!(n > 0) || n > 8.64e15) return null; o.at = n; }
+    const at = Math.floor(Number(w.at));
+    if (w.at == null || !(at > 0) || at > 8.64e15 || until <= at || until - at > 3600e3) return null;   // r5809: its START required too, and never longer than one hour (whoever wrote it)
+    o.at = at;
     if (w.by != null) { if (typeof w.by !== 'string' || !w.by) return null; o.by = w.by.replace(/[\u0000-\u001f\u007f]/g, ' ').slice(0, 64); }
     out.push(o);
   }

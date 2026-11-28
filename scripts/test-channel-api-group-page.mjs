@@ -80,6 +80,9 @@ class N {
   setAttribute(k, v) { this.attrs[k] = String(v); }
   getAttribute(k) { return k in this.attrs ? this.attrs[k] : null; }
   addEventListener(k, fn) { (this._on || (this._on = {}))[k] = fn; } removeEventListener() {} focus() {}
+  getBoundingClientRect() { return { top: 0, bottom: 0, left: 0, right: 0, width: 0, height: 0 }; }
+  get offsetWidth() { return 0; }
+  get id() { return this.attrs.id || ''; } set id(v) { this.attrs.id = String(v); }
   fire(k) { const f = this._on && this._on[k]; return f ? f({ preventDefault() {}, stopPropagation() {}, target: this }) : undefined; }
   _all() { const out = []; const walk = (n) => { for (const c of n.children) { out.push(c); walk(c); } }; walk(this); return out; }
   querySelectorAll(sel) { return this._all().filter((e) => String(sel).split(',').some((s) => match(e, s.trim(), this))); }
@@ -93,12 +96,13 @@ class NoopObserver { observe() {} unobserve() {} disconnect() {} takeRecords() {
 for (const k of ['MutationObserver', 'ResizeObserver', 'IntersectionObserver']) def(k, NoopObserver);
 def('window', globalThis);
 for (const [k, v] of Object.entries({ addEventListener: noop, removeEventListener: noop, matchMedia: () => ({ matches: false, addEventListener: noop, addListener: noop }), requestAnimationFrame: (f) => setTimeout(f, 0), cancelAnimationFrame: noop, getComputedStyle: () => ({ getPropertyValue: () => '' }), innerWidth: 1280, innerHeight: 800, location: { href: 'http://localhost/', origin: 'http://localhost', pathname: '/', search: '', hash: '', host: 'localhost' } })) def(k, v);
-def('document', { createElement: (t) => new N(t), createElementNS: (ns, t) => new N(t), createTextNode: (s) => Object.assign(new N('#text'), { _text: String(s) }), getElementById: () => null, body, documentElement: new N('html'), head: new N('head'), addEventListener: noop, removeEventListener: noop, querySelector: () => null, querySelectorAll: () => [] });
+def('document', { createElement: (t) => new N(t), createElementNS: (ns, t) => new N(t), createTextNode: (s) => Object.assign(new N('#text'), { _text: String(s) }), getElementById: (id) => body._all().find((e) => e.id === id) || null, body, documentElement: new N('html'), head: new N('head'), addEventListener: noop, removeEventListener: noop, querySelector: () => null, querySelectorAll: () => [] });
 def('navigator', { language: 'en', userAgent: 'node' });
 const kept = new Map();
 def('localStorage', { getItem: (k) => (kept.has(k) ? kept.get(k) : null), setItem: (k, v) => kept.set(k, String(v)), removeItem: (k) => kept.delete(k) });
 const posts = [];
-def('fetch', async (url, opts = {}) => { posts.push({ url: String(url), body: opts.body ? JSON.parse(opts.body) : null }); return { ok: true, status: 200, headers: { get: () => 'application/json' }, json: async () => ({ ok: true, run: [], after: [] }), text: async () => '{"ok":true}' }; });
+const net = { records: [], press: () => ({ ok: true, ran: [], after: [] }) };   // the hub as the page meets it: its records, and a press's answer (null = not JSON)
+def('fetch', async (url, opts = {}) => { posts.push({ url: String(url), body: opts.body ? JSON.parse(opts.body) : null }); const a = /\/api\/channels\/api$/.test(String(url)) ? { ok: true, cards: net.records } : net.press(); return { ok: true, status: a ? 200 : 404, headers: { get: () => 'application/json' }, json: async () => { if (a === null) throw new SyntaxError('Unexpected token < in JSON'); return a; }, text: async () => (a ? JSON.stringify(a) : '<html>') }; });
 let V = null, loadErr = null;
 try { V = await bundle('page'); } catch (e) { loadErr = e; }
 ok(!!V && typeof V.placeApiGroups === 'function', '② the page module bundles and loads over the minimal DOM', loadErr && String(loadErr.stack || loadErr).slice(0, 500));
@@ -128,6 +132,31 @@ if (V) {
   const box = new N('div'); body.appendChild(box); V.placeApiGroups(box, one);
   ok(box.querySelectorAll('.chan-api-group').length === 0 && box.children.length === 1 && box.children[0].dataset.key === one[0].id && box.querySelectorAll('.chan-api-approve').length === 1 && G.drawsAlone(G.cardsOf(one)[0]),
     '② a card of ONE is the call\'s own card (keyed by the call, its own Approve) — never «Approve these 1»', { keys: box.children.map((c) => c.dataset.key) });
+}
+
+if (V) {
+  // r5809 MUST 1: a press that gets NO answer (a route that is not there: not JSON), or an answer that is not a verdict, SAYS SO and
+  // gives the buttons back — never a silent press
+  for (const [tag, ans] of [['not JSON', null], ['no verdict', { cards: [] }]]) {
+    net.press = () => ans;
+    const box = drawScene3(V), card = box.querySelectorAll('.chan-api-group')[0], b = card.querySelectorAll('.chan-api-bulk')[0];
+    await b.fire('click');
+    const live = card.querySelectorAll('.chan-api-group-actions')[0].children.filter((c) => c.tagName === 'BUTTON');
+    const toasts = body.textContent.includes('VibeSpace did not answer this press — nothing was decided; press it again');
+    ok(!!(live.length === 3 && live.every((x) => !x.disabled) && toasts), `② a press with ${tag} SAYS SO («VibeSpace did not answer this press…») and gives the three buttons back`, { enabled: live.map((x) => !x.disabled), toasts });
+  }
+  net.press = () => ({ ok: true, ran: [], after: [] });
+  // the chat: a pair's waiting calls in the row of its newest line, the other rows pointing to it; a card of one in its own row; a
+  // decided call beside them keeps its own card
+  const u = Array.from({ length: 3 }, () => call()), decided = call({ status: 'ran', result: { status: 200, bytes: 10 } }), solo = call({ cred: 'solo-1', credLabel: 'Solo account', sensitive: null, bodyBytes: 100 });
+  net.records = [...u, decided, solo];
+  const rows = [[u[0].id, decided.id], [u[1].id], [u[2].id], [solo.id]].map(() => { const c = new N('div'); body.appendChild(c); return c; });
+  const idsOf = [[u[0].id, decided.id], [u[1].id], [u[2].id], [solo.id]];
+  rows.forEach((c, i) => V.chatApiCards(null, c, idsOf[i]));
+  await new Promise((r) => setTimeout(r, 30));
+  const kinds = rows.map((c) => { const b = c.querySelectorAll('.chat-api-cards')[0]; return b ? b.children.map((x) => (x._cls.has('chan-api-group') ? 'many' : x._cls.has('chan-api-in-card') ? 'points' : 'own')) : []; });
+  ok(JSON.stringify(kinds) === JSON.stringify([['points', 'own'], ['points'], ['many'], ['own']]),
+    '② the chat: the card of many in the row of its newest line, the other rows say «In the card below», a decided call keeps its own card beside, a card of one is the call\'s own card in its own row', kinds);
 }
 
 console.log('③ red control (a patched copy)');

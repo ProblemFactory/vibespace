@@ -16,13 +16,14 @@
 const GM = require('./grant-model.js');
 
 const WINDOW_MS = 3600e3;   // the press's hour (the owner: «1个小时»), as the vault's (src/vault-use-grant.js WINDOW_MS)
-const REFUSALS = Object.freeze(['window_class_not_allowed', 'window_not_conversation', 'window_end_required', 'window_too_long']);
+const REFUSALS = Object.freeze(['window_class_not_allowed', 'window_not_conversation', 'window_end_required', 'window_start_required', 'window_too_long']);
 
 const windowsOf = (entry) => (entry && Array.isArray(entry.windows) ? entry.windows : []);
 function check(w, now) {
-  const until = Math.floor(Number(w && w.until));
+  const until = Math.floor(Number(w && w.until)), at = Math.floor(Number(w && w.at));
   if (!w || w.until == null || !(until > 0) || !(until > now)) return 'window_end_required';
-  if (until > now + WINDOW_MS) return 'window_too_long';
+  if (w.at == null || !(at > 0) || at > now) return 'window_start_required';
+  if (until > now + WINDOW_MS || until - at > WINDOW_MS) return 'window_too_long';
   return null;
 }
 function withWindows(entry, list) {
@@ -34,10 +35,12 @@ function pruned(entry, now) {
   if (!entry) return entry;
   return withWindows(entry, windowsOf(entry).filter((w) => Math.floor(Number(w.until)) > now));
 }
-function open(entry, cls, { now, by = null } = {}) {
+function open(entry, cls, { now, by = null, shown = null } = {}) {   // shown: the end the card SHOWED — the window ends at the earlier of it and one hour from the press (r5809)
   if (!GM.API_WINDOW_CLASSES.includes(cls)) return { ok: false, code: 'window_class_not_allowed' };
   if (!entry || entry.kind !== 'conversation') return { ok: false, code: 'window_not_conversation' };
-  const w = { kind: 'window', cls, until: now + WINDOW_MS, at: now, ...(by ? { by: String(by) } : {}) };
+  const asked = shown == null ? now + WINDOW_MS : Math.floor(Number(shown));
+  if (!(asked > now)) return { ok: false, code: 'window_end_required' };   // a card drawn long ago promised an end now past: nothing opens, said
+  const w = { kind: 'window', cls, until: Math.min(asked, now + WINDOW_MS), at: now, ...(by ? { by: String(by) } : {}) };
   const keep = windowsOf(pruned(entry, now)).filter((x) => x.cls !== cls);
   for (const x of [...keep, w]) { const bad = check(x, now); if (bad) return { ok: false, code: bad }; }
   const next = withWindows(entry, [...keep, w]);
@@ -46,7 +49,8 @@ function open(entry, cls, { now, by = null } = {}) {
 }
 function live(entry, cls, now) {
   for (const w of windowsOf(entry)) {
-    if (w && w.cls === cls && w.until != null && Math.floor(Number(w.until)) > now && Math.floor(Number(w.until)) <= now + WINDOW_MS) return w;
+    const u = Math.floor(Number(w && w.until)), a = Math.floor(Number(w && w.at));
+    if (w && w.cls === cls && w.until != null && w.at != null && u > now && a <= now && u - a <= WINDOW_MS && u <= now + WINDOW_MS) return w;   // never longer than an hour from its own start
   }
   return null;
 }

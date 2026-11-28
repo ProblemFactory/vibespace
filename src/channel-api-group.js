@@ -18,8 +18,8 @@
 const C = require('./channel-api-card.js');
 
 const i18nKey = (s) => s;   // the extraction marker (scripts/i18n-extract.mjs): the client words these through t()
-const CLASSES = Object.freeze(['write', 'upload', 'large-body', 'delete', 'path']);
-const ALONE = Object.freeze(['delete', 'path']);
+const CLASSES = Object.freeze(['write', 'upload', 'large-body', 'delete', 'path', 'other']);
+const ALONE = Object.freeze(['delete', 'path', 'other']);   // 'other': a call this grouping cannot class (r5809 must 3: the safe side)
 const HOUR = Object.freeze(['upload', 'large-body']);
 const PRESS_MAX = 25;   // the owner's word (r5735): the most calls one conversation and one account may have waiting, and the most one bulk press covers
 /** a class's count words, one and many (en); zh and ja have one form each */
@@ -29,6 +29,7 @@ const COUNT_WORDS = Object.freeze({
   'large-body': [i18nKey('{n} large request'), i18nKey('{n} large requests')],
   delete: [i18nKey('{n} delete'), i18nKey('{n} deletes')],
   path: [i18nKey('{n} sensitive path'), i18nKey('{n} sensitive paths')],
+  other: [i18nKey('{n} other call'), i18nKey('{n} other calls')],
 });
 /** the hour's class word («Allow {class} for 1 hour») — only the classes an hour may cover */
 const HOUR_WORDS = Object.freeze({ upload: i18nKey('uploads'), 'large-body': i18nKey('large requests') });
@@ -42,12 +43,32 @@ const WORDS = Object.freeze({
   aloneFoot: i18nKey('{count} asks alone — open it to decide'),
   after: i18nKey('{n} more arrived after you pressed — still waiting'),
   changed: i18nKey('changed after you saw it — still waiting'),
+  over: i18nKey('{n} more past the most one press covers — still waiting'),
+  noAnswer: i18nKey('VibeSpace did not answer this press — nothing was decided; press it again'),
   elsewhere: i18nKey('In the card below: {n} waiting through {account}'),
 });
 const JOIN = Object.freeze({ en: ', ', zh: '、', ja: '、' });
 
 const fill = (s, params = {}) => String(s).replace(/\{(\w+)\}/g, (m, k) => (params[k] !== undefined ? String(params[k]) : m));
-const classOf = (p) => (p && typeof p.sensitive === 'string' && CLASSES.includes(p.sensitive) ? p.sensitive : 'write');
+/** r5809 MUST 3 — A CALL IS CLASSED BY WHAT IT DOES: its method, or a method-override header's (X-HTTP-Method-Override / X-HTTP-Method /
+ *  X-Method-Override), naming DELETE is a delete; an override the table does not know asks alone; a judge's class this grouping does
+ *  not know asks alone — never a write (the safe side). The hub's own judge (sensitive) classes the rest. */
+const OVERRIDE_HEADERS = Object.freeze(['x-http-method-override', 'x-http-method', 'x-method-override']);
+const WRITE_OVERRIDES = Object.freeze(['POST', 'PUT', 'PATCH']);
+function overrideOf(p) {
+  const h = p && p.headers && typeof p.headers === 'object' ? p.headers : null;
+  if (!h) return null;
+  for (const [k, v] of Object.entries(h)) if (OVERRIDE_HEADERS.includes(String(k).toLowerCase())) return String(v == null ? '' : v).trim().toUpperCase();
+  return null;
+}
+function classOf(p) {
+  if (!p) return 'other';
+  const method = String(p.method || '').toUpperCase(), over = overrideOf(p);
+  if (method === 'DELETE' || over === 'DELETE') return 'delete';
+  if (over !== null && !WRITE_OVERRIDES.includes(over)) return 'other';
+  if (p.sensitive == null || p.sensitive === '') return 'write';
+  return typeof p.sensitive === 'string' && CLASSES.includes(p.sensitive) ? p.sensitive : 'other';
+}
 const asksAlone = (cls) => ALONE.includes(cls);
 const keyOf = (p) => JSON.stringify([String((p && p.conv) || ''), String((p && p.cred) || '')]);
 const waiting = (p) => !!p && C.fateOf(p) === 'pending';
@@ -74,7 +95,7 @@ function cardOf(key, ps, { now }) {
   const m = {
     key, conv: first.conv || null, cred: first.cred || null, credLabel: first.credLabel || first.cred || null, who: lines[0] ? lines[0].row.who : '',
     at: lines[0] ? lines[0].at : 0, lines, counts,
-    cover: cover.map((l) => ({ id: l.id, shown: l.shown })), coverCounts: tally(cover),
+    cover: cover.map((l) => ({ id: l.id, shown: l.shown })), coverCounts: tally(cover), seen: lines.map((l) => l.id),
     alone: lines.filter((l) => l.alone).map((l) => l.id), aloneCounts: tally(lines.filter((l) => l.alone)),
     hour: HOUR.filter((c) => counts[c]),
   };
@@ -109,9 +130,9 @@ function viewOf(m, { t = fill, lang = 'en', now = Date.now(), time = (ms) => new
     heading: T(WORDS.heading, { agent: m.who, n: m.lines.length, account: m.credLabel }),
     chips: CLASSES.filter((c) => m.counts[c]).map((c) => ({ cls: c, text: T(COUNT_WORDS[c][m.counts[c] === 1 ? 0 : 1], { n: m.counts[c] }), warn: asksAlone(c) })),
     lines: m.lines.map((l) => ({ id: l.id, cls: l.cls, alone: l.alone, words: C.rowWords({ ...l.row, who: '' }, { t, lang }), size: l.bytes ? l.size : '', chip: l.alone ? T(WORDS.alone) : null })),
-    bulk: m.cover.length ? { text: bulkWords(m, { t, lang }), items: m.cover } : null,
-    deny: m.cover.length ? { text: T(WORDS.deny, { n: m.cover.length }), items: m.cover } : null,
-    hours: m.hour.map((c) => ({ cls: c, text: T(WORDS.hour, { class: T(HOUR_WORDS[c]) }), items: pick(m.lines.filter((l) => l.cls === c && !l.alone).slice(0, PRESS_MAX)) })),
+    bulk: m.cover.length ? { text: bulkWords(m, { t, lang }), items: m.cover, seen: m.seen } : null,
+    deny: m.cover.length ? { text: T(WORDS.deny, { n: m.cover.length }), items: m.cover, seen: m.seen } : null,
+    hours: m.hour.map((c) => ({ cls: c, text: T(WORDS.hour, { class: T(HOUR_WORDS[c]) }), items: pick(m.lines.filter((l) => l.cls === c && !l.alone).slice(0, PRESS_MAX)), seen: m.seen, until: now + HOUR_MS })),   // the end the hint says is the end the press asks
     hint: m.hour.length ? T(WORDS.hourHint, { account: m.credLabel, time: time(now + HOUR_MS) }) : null,
     aloneFoot: m.alone.length ? T(WORDS.aloneFoot, { count: countsText(m.aloneCounts, { t, lang }) }) : null,
   };
@@ -120,6 +141,7 @@ function viewOf(m, { t = fill, lang = 'en', now = Date.now(), time = (ms) => new
 function answerWords(r, { t = fill } = {}) {
   const out = [];
   if (r && Array.isArray(r.after) && r.after.length) out.push(String(t(WORDS.after, { n: r.after.length })));
+  if (r && Array.isArray(r.over) && r.over.length) out.push(String(t(WORDS.over, { n: r.over.length })));
   return { lines: out, changed: r && Array.isArray(r.changed) ? r.changed.map(String) : [], changedText: String(t(WORDS.changed)) };
 }
 
@@ -130,7 +152,7 @@ function judgeCover(press, list) {
   const only = press && press.cls ? String(press.cls) : null;
   const byId = new Map((list || []).filter(Boolean).map((p) => [String(p.id), p]));
   const out = { run: [], changed: [], gone: [], alone: [], foreign: [], other: [], over: [], after: [] };
-  const seen = new Set();
+  const seen = new Set(), drawn = new Set((Array.isArray(press && press.seen) ? press.seen : []).map(String));   // drawn: every line the card showed
   for (const it of Array.isArray(press && press.items) ? press.items : []) {
     const id = String((it && it.id) || '');
     if (!id || seen.has(id)) continue;
@@ -146,9 +168,9 @@ function judgeCover(press, list) {
     out.run.push(id);
   }
   for (const p of list || []) {
-    if (waiting(p) && !seen.has(String(p.id)) && String(p.conv || '') === conv && String(p.cred || '') === cred && !asksAlone(classOf(p)) && (!only || classOf(p) === only)) out.after.push(String(p.id));
+    if (waiting(p) && !seen.has(String(p.id)) && String(p.conv || '') === conv && String(p.cred || '') === cred && !asksAlone(classOf(p)) && (!only || classOf(p) === only)) (drawn.has(String(p.id)) ? out.over : out.after).push(String(p.id));   // drawn but past the bound ⇒ over; never drawn ⇒ after
   }
   return out;
 }
 
-module.exports = { CLASSES, ALONE, HOUR, PRESS_MAX, HOUR_MS, COUNT_WORDS, HOUR_WORDS, WORDS, JOIN, classOf, asksAlone, keyOf, cardsOf, drawsAlone, countsText, bulkWords, viewOf, answerWords, judgeCover };
+module.exports = { CLASSES, ALONE, HOUR, PRESS_MAX, HOUR_MS, COUNT_WORDS, HOUR_WORDS, WORDS, JOIN, classOf, overrideOf, asksAlone, keyOf, cardsOf, drawsAlone, countsText, bulkWords, viewOf, answerWords, judgeCover };

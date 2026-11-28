@@ -236,8 +236,8 @@ function classIcon(cls) {
 /** A press on the card of many: the covered lines, each with the digest drawn. → the hub's answer (its judge's facts). */
 async function answerApiGroup(view, card, action, { cls = null } = {}) {
   const src = action === 'hour' ? view.hours.find((h) => h.cls === cls) : action === 'deny' ? view.deny : view.bulk;
-  const body = { conv: card.conv, cred: card.cred, items: src ? src.items : [], ...(action === 'hour' ? { cls } : {}) };
-  return fetchJson(GROUP_ROUTES[action], { method: 'POST', headers: JSON_HDR, body: JSON.stringify(body) }).catch((e) => ({ ok: false, error: String((e && e.message) || e) }));
+  const body = { conv: card.conv, cred: card.cred, items: src ? src.items : [], seen: src ? src.seen : [], ...(action === 'hour' ? { cls, until: src ? src.until : null } : {}) };
+  return fetchJson(GROUP_ROUTES[action], { method: 'POST', headers: JSON_HDR, body: JSON.stringify(body) }).catch(() => null);   // no answer: said by the press, never silent
 }
 function toggleAlone(lines, row, rec, app) {
   const was = row.classList.contains('chan-api-line-open');
@@ -281,8 +281,11 @@ function renderApiGroupCard(card, prev = null, { app = null, records: recs = [],
         ev.stopPropagation();
         for (const b of act.querySelectorAll('button')) b.disabled = true;
         const r = await fn();
-        if (r && r.ok === false && r.error) showToast(heldRefusalText(r.code) || r.error, { type: 'error' });
-        groupAnswers.set(card.key, r || null);
+        const verdict = !!r && typeof r === 'object' && (r.ok === true || r.ok === false);
+        // r5809 MUST 1: a press that got no answer, or an answer that is not a verdict, SAYS SO and gives the buttons back — never a silent press
+        if (!verdict) { showToast(t(G.WORDS.noAnswer), { type: 'error' }); for (const b of act.querySelectorAll('button')) b.disabled = false; return; }
+        if (r.ok === false) { showToast(heldRefusalText(r.code) || r.error || t(G.WORDS.noAnswer), { type: 'error' }); for (const b of act.querySelectorAll('button')) b.disabled = false; }
+        groupAnswers.set(card.key, r);
         refreshApiCards({ changed: true });
       });
       act.appendChild(x);
