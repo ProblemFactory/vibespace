@@ -9,6 +9,7 @@ const fs = require('fs');
 const os = require('os');
 const { execFileSync, spawn } = require('child_process');
 const { serviceEnv } = require('../agent-env.js');
+const { SYNC_FILE, SYNC_TREE } = require('../install-slot.js');   // B-bcb8 slice 1 (主开发 r5680): a copy's bytes synced on the machine it lands on — THAT file's data (a tree: its file system), never the machine
 const { childStarter } = require('../server/child-starter');   // the paste's clipboard reads start in the small process, never the hub (r1066)
 const multer = require('multer');
 
@@ -1481,8 +1482,12 @@ async function crossHostTransfer(req, res, { move }) {
           // merge-overwrite into the existing tree — also the heal path for an
           // earlier interrupted attempt (each file rewritten whole).
           // extract lands as <base>; rename remotely if the target name differs
-          const post = destBase === base ? '' : ` && mv ${shq(destParent + '/' + base)} ${shq(destPath)}`;
-          destChild = spawn('ssh', [...inst.hosts.sshArgs(h), '--', `mkdir -p ${shq(destParent)} && tar -xf - -C ${shq(destParent)}${post}`], { env: inst.hosts.sshEnv() });
+          // B-bcb8 slice 1 (主开发 r5680): the file system the tree landed in synced on THAT machine (sync_tree on the parent the
+          // extract made — never the copied folder's own path, which may be a link or unreadable) before the copy is said done, and
+          // before its rename where the names differ; a failed sync is a failed copy (the extract's error, its words). A merge writes
+          // in place: a power cut DURING it can still leave a file half-written (no rename to wait for)
+          const post = destBase === base ? ` && sync_tree ${shq(destParent)}` : ` && sync_tree ${shq(destParent)} && mv ${shq(destParent + '/' + base)} ${shq(destPath)}`;
+          destChild = spawn('ssh', [...inst.hosts.sshArgs(h), '--', `${SYNC_TREE}\nmkdir -p ${shq(destParent)} && tar -xf - -C ${shq(destParent)}${post}`], { env: inst.hosts.sshEnv() });
         } else {
           // Staged extract (#22): untar into a marked temp sibling and mv into
           // place only when tar exits clean — a truncated stream (server death
@@ -1491,7 +1496,7 @@ async function crossHostTransfer(req, res, { move }) {
           // guarantees destPath is free, so the mv never collides.
           const stage = destParent + '/' + PARTIAL_SUFFIX + '-' + Date.now().toString(36);
           destChild = spawn('ssh', [...inst.hosts.sshArgs(h), '--',
-            `mkdir -p ${shq(stage)} && { tar -xf - -C ${shq(stage)} && mv ${shq(stage + '/' + base)} ${shq(destPath)} && rm -rf ${shq(stage)}; } || { rm -rf ${shq(stage)}; exit 1; }`], { env: inst.hosts.sshEnv() });
+            `${SYNC_TREE}\nmkdir -p ${shq(stage)} && { tar -xf - -C ${shq(stage)} && sync_tree ${shq(stage)} && mv ${shq(stage + '/' + base)} ${shq(destPath)} && rm -rf ${shq(stage)}; } || { rm -rf ${shq(stage)}; exit 1; }`], { env: inst.hosts.sshEnv() });   // B-bcb8 slice 1: the staged tree synced before its name
         }
       } else {
         const dp = safePath(destPath), dParent = path.dirname(dp);
@@ -1565,14 +1570,16 @@ async function crossHostTransfer(req, res, { move }) {
       const part = destPath + PARTIAL_SUFFIX;
       const sizeGuard = srcSize != null ? ` && [ "$(wc -c < ${shq(part)})" -eq ${srcSize} ]` : '';
       const w = spawn('ssh', [...inst.hosts.sshArgs(h), '--',
-        `mkdir -p "$(dirname ${shq(destPath)})" && { cat > ${shq(part)}${sizeGuard} && mv -f ${shq(part)} ${shq(destPath)}; } || { rm -f ${shq(part)}; exit 1; }`], { env: inst.hosts.sshEnv() });
+        `${SYNC_FILE}\nmkdir -p "$(dirname ${shq(destPath)})" && { cat > ${shq(part)}${sizeGuard} && sync_file ${shq(part)} && mv -f ${shq(part)} ${shq(destPath)}; } || { rm -f ${shq(part)}; exit 1; }`], { env: inst.hosts.sshEnv() });   // B-bcb8 slice 1: the partial's DATA synced on THAT machine before its name; a failed sync is a failed copy
       // ckpt61 cure 3: the writer's error listener FIRST — with none, any failed start (a full file table, no ssh) ended the hub;
       // a start that failed at once has no stdin (the reader then ended, the copy refused in its own words)
       let wErr = null;
       w.on('error', (e) => { wErr = e; });
+      let wSaid = '';   // B-bcb8 slice 1: the remote side's words (a failed sync's own line) ride the failed write, as the folder copies' do
+      w.stderr?.on('data', (d) => { if (wSaid.length < 4096) wSaid += d; });
       if (!w.stdin) { try { reader.destroy(); } catch {} throw new Error('the remote write could not be started'); }
       reader.pipe(w.stdin);
-      await new Promise((resolve, reject) => { w.on('close', c => c === 0 ? resolve() : reject(new Error(wErr ? `the remote write could not be started (${wErr.code || wErr.message})` : 'remote write failed'))); reader.on('error', reject); });
+      await new Promise((resolve, reject) => { w.on('close', c => c === 0 ? resolve() : reject(new Error(wErr ? `the remote write could not be started (${wErr.code || wErr.message})` : `remote write failed${wSaid.trim() ? ': ' + wSaid.trim().split('\n').pop().slice(0, 200) : ''}`))); reader.on('error', reject); });
     } else {
       const dPath = safePath(destPath);
       fs.mkdirSync(path.dirname(dPath), { recursive: true });

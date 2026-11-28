@@ -141,9 +141,29 @@ const INSTALL_LOCK_PREFIX = 'vibespace-xpra-install-';
  *  there, once. A caller whose sync_file runs in a subshell primes the form in its own shell first (SYS_SCRIPT's put()), so a subshell
  *  inherits it and never reads or says it again. A failed sync answers 1 with its words said; one its file system does not do (EINVAL,
  *  ENOTSUP, ENOSYS) lands, said. Its words are held in vs_e, a name no caller uses. A said line never ends a run (r5458: «|| true»
- *  behind the «no data form» printf, which can be the last command of a list under -e: a closed stderr must not stop a put). ONE line, used by every root string of the app
- *  family: APP_SCRIPT, SYS_SCRIPT, INSTALL_SCRIPT, INSTALL_RUNNER and the xpra key step. */
-const SYNC_FILE = 'sync_form() { case $(LC_ALL=C sync --help 2>&1) in *--data*|*\'[-df]\'*) VS_SD=data ;; *) VS_SD=none; printf \'this machine has no data-only sync (sync -d): new bytes take their names unsynced\\n\' >&2 || true ;; esac; }; sync_file() { [ -n "${VS_SD-}" ] || sync_form; if [ "$VS_SD" = none ]; then return 0; fi; vs_e=$(LC_ALL=C sync -d -- "$1" 2>&1) && return 0; case $vs_e in *\'Invalid argument\'*|*\'not supported\'*|*\'Function not implemented\'*) printf \'%s - its file system does not do a sync: its new bytes take their name unsynced\\n\' "$vs_e" >&2; return 0 ;; esac; printf \'%s\\n\' "$vs_e" >&2; return 1; }';
+ *  behind the «no data form» printf, which can be the last command of a list under -e: a closed stderr must not stop a put).
+ *  THE PROBE IS LINUX's ONLY (B-bcb8 slice 1, 主开发 r5680 / r5695): a BSD sync ignores every argument — FreeBSD release/14.1.0
+ *  bin/sync/sync.c and Apple system_cmds-1042.120.1 sync/sync.c (macOS's /bin/sync) are both `main(int argc __unused, char *argv[]
+ *  __unused) { sync(); exit(0); }` — so `sync --help` there IS sync(), the whole machine; the form is read only where `uname -s` says
+ *  Linux, elsewhere NO sync, said (the law, r5309 / r5364: by file argument or not at all). A SYNC NOT DONE is known by its errno
+ *  words only — `${vs_e##*: }`, the text after the last «: » of the sync's line — never by a path that holds them (the lane's fresh
+ *  read, M1: a person's folder named «… not supported» made a failed sync land). Each sync ends its line «: <errno words>»: GNU
+ *  coreutils v9.4 src/sync.c `error (0, errno, _("error syncing %s"), quoteaf (file))` (error(3): «a second colon and a space
+ *  followed by the string given by strerror(errnum)»); uutils 0.10.0 uucore UIoError `write!(f, "{ctx}: {message}")`; BusyBox
+ *  1_36_1 `bb_simple_perror_msg(*argv)`, its bb_verror_msg writing ':' and ' ' before strerr. Every root and remote string that lands a file uses this one line: the app family's five
+ *  (APP_SCRIPT, SYS_SCRIPT, INSTALL_SCRIPT, INSTALL_RUNNER, the xpra key step), a person's copy to another machine
+ *  (src/routes/files.js) and a design's user.json written there (src/server/design-engine.js). Not yet through it, each named:
+ *  the device agent's install over ssh (src/hosts.js installAgentdScript, owed in the rename census) and a remote file the editor
+ *  saves (src/remote-fs.js _sshWrite: `cat >` in place, outside the rename census — a find of B-bcb8 slice 1). */
+const SYNC_FILE = 'sync_form() { case $(uname -s 2>/dev/null) in Linux) case $(LC_ALL=C sync --help 2>&1) in *--data*|*\'[-df]\'*) VS_SD=data ;; *) VS_SD=none ;; esac ;; *) VS_SD=none ;; esac; [ "$VS_SD" = data ] || printf \'this machine has no data-only sync (sync -d): new bytes take their names unsynced\\n\' >&2 || true; }; sync_file() { [ -n "${VS_SD-}" ] || sync_form; if [ "$VS_SD" = none ]; then return 0; fi; vs_e=$(LC_ALL=C sync -d -- "$1" 2>&1) && return 0; case ${vs_e##*: } in *\'Invalid argument\'*|*\'not supported\'*|*\'Function not implemented\'*) printf \'%s - its file system does not do a sync: its new bytes take their name unsynced\\n\' "$vs_e" >&2; return 0 ;; esac; printf \'%s\\n\' "$vs_e" >&2; return 1; }';
+/** A TREE's file system synced before the tree takes its name (`sync -f -- <tree>`: syncfs — GNU coreutils src/sync.c
+ *  MODE_FILE_SYSTEM, uutils sync.rs --file-system with a file, BusyBox's SYNC_FANCY -f), never the machine; the same Linux-only
+ *  probe as sync_file (VS_SF; a form named — `--file-system`, or BusyBox's `[-df]`); none: NO sync, said with the tree's name; a
+ *  failed one answers 1, said; one its file system does not do lands, said. Used by SYS_SCRIPT's create and rebase (moved here from
+ *  src/app-system.js, B-bcb8 slice 1) and by a person's folder copied to another machine (src/routes/files.js). ITS WAIT is that of
+ *  the file system the tree was just written to. ITS ASSUMPTION: a build whose --help names the form has the call (GNU's main takes
+ *  MODE_SYNC — the whole machine — where it was built without syncfs; uutils and BusyBox call syncfs where the form exists). */
+const SYNC_TREE = 'sync_tree() { [ -n "${VS_SF-}" ] || case $(uname -s 2>/dev/null) in Linux) case $(LC_ALL=C sync --help 2>&1) in *--file-system*|*\'[-df]\'*) VS_SF=fs ;; *) VS_SF=none ;; esac ;; *) VS_SF=none ;; esac; if [ "$VS_SF" = none ]; then printf \'%s - this machine has no file-system sync (sync -f): the tree takes its name unsynced\\n\' "$1" >&2 || true; return 0; fi; vs_e=$(LC_ALL=C sync -f -- "$1" 2>&1) && return 0; case ${vs_e##*: } in *\'Invalid argument\'*|*\'not supported\'*|*\'Function not implemented\'*) printf \'%s - its file system does not do a sync: its new bytes take their name unsynced\\n\' "$vs_e" >&2; return 0 ;; esac; printf \'%s\\n\' "$vs_e" >&2; return 1; }';
 const INSTALL_RUNNER = [
   'P=$1; L=$2; X=$3; K=$4; shift 4',
   'st() { sed \'s/^.*) //\' "/proc/$1/stat" 2>/dev/null | cut -d\' \' -f20; }',
@@ -242,5 +262,5 @@ function installLauncherArgv(argv, { stateDir = '', mode = 'start' } = {}) {
 
 module.exports = {
   planLines, PKG_RE, APT_LOCK_WAIT_S, packageInstallPlan, installArgv, // §7.9: the generalised install plan + the argv that runs it
-  INSTALL_FILES, INSTALL_UNRECORDED_EXIT, INSTALL_LOCK_PREFIX, INSTALL_RUNNER, INSTALL_LAUNCHER, installLauncherArgv, SYNC_FILE, // lane C verify r2 (F3 + F4), r4 (the kernel-held lock)
+  INSTALL_FILES, INSTALL_UNRECORDED_EXIT, INSTALL_LOCK_PREFIX, INSTALL_RUNNER, INSTALL_LAUNCHER, installLauncherArgv, SYNC_FILE, SYNC_TREE, // lane C verify r2 (F3 + F4), r4 (the kernel-held lock)
 };

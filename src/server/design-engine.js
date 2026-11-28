@@ -72,6 +72,7 @@ const path = require('path');
 const DOOR = require('../mount-door'); // B-afc4: the blocked-path door — asked BEFORE a user-path read
 const crypto = require('crypto');
 const M = require('../design-model.js');
+const { SYNC_FILE } = require('../install-slot.js');   // B-bcb8 slice 1 (主开发 r5680): the remote user.json's data synced on THAT machine before its name
 const UL = require('../design-user-layer.js');   // lane design-tweaks: THE USER'S LAYER (user.json)
 const DFS = require('../design-fs.js'); // dc-twins M1: THE folder reads + the user.json write, run where the folder lives
 const DT = require('../design-tokens.js'); // lane design-systems-home: the design system's token check (PURE)
@@ -181,14 +182,16 @@ function remoteMetaScript(dir) {
   ].join('\n');
 }
 /** The one remote command that writes user.json: a link or a non-file is refused by name, then mktemp beside it, the
- *  bytes base64'd in the command, mv (a rename replaces the name — never a file a link points at). */
+ *  bytes base64'd in the command, its DATA synced there (sync_file, the ONE helper: by file argument on Linux, else no sync,
+ *  said — B-bcb8 slice 1), mv (a rename replaces the name — never a file a link points at); a failed sync is @@FAIL. */
 function remoteUserWriteScript(dir, text) {
   const b64 = Buffer.from(String(text), 'utf8').toString('base64');
   return [
+    SYNC_FILE,
     `cd -- ${shq(dir)} 2>/dev/null || { printf '@@NODIR\\n'; exit 0; }`,
     `if [ -L ${M.USER_FILE} ] || { [ -e ${M.USER_FILE} ] && [ ! -f ${M.USER_FILE} ]; }; then printf '@@NOTFILE\\n'; exit 0; fi`,
     `t=$(mktemp ./.user.json.XXXXXX 2>/dev/null) || { printf '@@FAIL\\n'; exit 0; }`,
-    `if printf '%s' ${shq(b64)} | base64 -d > "$t" 2>/dev/null && mv -f -- "$t" ${M.USER_FILE}; then printf '@@OK\\n'; else rm -f -- "$t"; printf '@@FAIL\\n'; fi`,
+    `if printf '%s' ${shq(b64)} | base64 -d > "$t" 2>/dev/null && sync_file "$t" && mv -f -- "$t" ${M.USER_FILE}; then printf '@@OK\\n'; else rm -f -- "$t"; printf '@@FAIL\\n'; fi`,
   ].join('\n');
 }
 /** A read's user.json record → {set: the user's values that fit, values: every declared knob's, warnings}. A link, an

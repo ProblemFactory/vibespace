@@ -61,7 +61,7 @@ const SYS_RUN_ID = 'sysroot';
 const SAFE_PATH_RE = /^\/[A-Za-z0-9._+\/-]{1,255}$/;
 const NONCE_RE = /^[a-z0-9]{8,32}$/;
 const ENTRY_ID_RE = /^[a-z0-9][a-z0-9-]{0,39}$/;
-const { PKG_RE, APT_LOCK_WAIT_S, SYNC_FILE } = require('./install-slot'); // PURE — Debian's name rule + apt's lock wait: ONE home (lane dc-apps-rows, F-I3)
+const { PKG_RE, APT_LOCK_WAIT_S, SYNC_FILE, SYNC_TREE } = require('./install-slot'); // PURE — Debian's name rule + apt's lock wait: ONE home (lane dc-apps-rows, F-I3)
 
 const SUDOERS_TEXT = '# VibeSpace app system (docs/design-app-persistence.zh.md §3.2) — installed by the server after listen.\n'
   + '# Grants nothing new (the user is already NOPASSWD: ALL): sudo EXECs the helper on the caller\'s pid and keeps the X environment.\n'
@@ -255,7 +255,7 @@ const SYS_SCRIPT = [
   // home): a longer «installing» there, never a new way to hang on another mount. ITS ASSUMPTION: a build whose --help names the
   // file-system form has the call (GNU's main takes MODE_SYNC — the whole machine — where it was built without syncfs; uutils and
   // BusyBox call syncfs where the form exists)
-  "sync_tree() { [ -n \"${VS_SF-}\" ] || case $(LC_ALL=C sync --help 2>&1) in *--file-system*|*'[-df]'*) VS_SF=fs ;; *) VS_SF=none ;; esac; if [ \"$VS_SF\" = none ]; then printf '%s - this machine has no file-system sync (sync -f): the tree takes its name unsynced\\n' \"$1\" >&2 || true; return 0; fi; vs_e=$(LC_ALL=C sync -f -- \"$1\" 2>&1) && return 0; case $vs_e in *'Invalid argument'*|*'not supported'*|*'Function not implemented'*) printf '%s - its file system does not do a sync: its new bytes take their name unsynced\\n' \"$vs_e\" >&2; return 0 ;; esac; printf '%s\\n' \"$vs_e\" >&2; return 1; }",
+  SYNC_TREE,   // B-bcb8 slice 1 (主开发 r5680): the tree's ONE helper, moved to src/install-slot.js beside sync_file (its Linux-only probe)
   SYNC_FILE,   // B-bcb8 unit D (主开发 r5364): put()'s file through the ONE helper (src/install-slot.js): its data, never the machine; put() primes its form (sync_form) in this shell, its ( cd … ) subshell inherits it
   "pkgok() { case $1 in [a-z0-9]?*) ;; *) return 1 ;; esac; case $1 in *[!a-z0-9+.-]*) return 1 ;; esac; [ ${#1} -le 64 ]; }",
   "case $ID in \"\"|-*|*[!a-z0-9-]*) refuse bad-id ;; esac",

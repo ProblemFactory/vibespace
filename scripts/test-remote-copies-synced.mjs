@@ -1,0 +1,179 @@
+#!/usr/bin/env node
+// test-remote-copies-synced — B-bcb8 slice 1 (lane bl-scratch, 主开发 r5680; unit C of 主开发 r1366): A PERSON'S COPY ON ANOTHER
+// MACHINE IS ON THAT MACHINE'S DISK BEFORE IT TAKES ITS NAME. FAST: the files route's copy to another machine
+// (src/routes/files.js crossHostTransfer: a file, a staged folder, a folder over one that stands) and a design's user.json written
+// there (src/server/design-engine.js remoteUserWriteScript) — each REAL remote command run under sh through a stand-in `ssh` on a
+// sandbox PATH, with stand-in sync / mv / uname that log every call. Each witness is the logged order: the bytes synced on THAT
+// machine (sync_file: `sync -d -- <file>`; a tree: sync_tree, `sync -f -- <tree>`), then the name. A failed sync is a failed copy
+// (the old file kept, no partial left). THE PROBE IS LINUX's ONLY: a BSD sync ignores every argument (`sync --help` there IS a sync of
+// the whole machine), so where uname is not Linux no sync is asked at all, said. REDS: the release's commands in copies (moved with no
+// sync), and the shipped helper without its guard (a whole-machine sync on a BSD stand-in).
+// Run: node scripts/test-remote-copies-synced.mjs
+import './scratch.mjs';
+import fs from 'node:fs';
+import path from 'node:path';
+import cp from 'node:child_process';
+import { Readable } from 'node:stream';
+import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
+import { checker } from './lib/check.mjs';
+import { scratch, anchored } from './scratch.mjs';
+import { mutantCopies } from './mutant-copy.mjs';
+
+const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const require = createRequire(import.meta.url);
+const { ok, report } = checker();
+const IS = require(path.join(REPO, 'src/install-slot.js')), DE = require(path.join(REPO, 'src/server/design-engine.js'));
+const AS = require(path.join(REPO, 'src/app-system.js'));
+const MC = mutantCopies('remote-copies-synced', REPO);
+const ROOT = scratch('remote-copies-synced');
+const real = (c) => cp.spawnSync('sh', ['-c', `command -v ${c}`], { encoding: 'utf8' }).stdout.trim();
+
+// the sandbox PATH: stand-ins first, the machine's own tools after
+const BIN = path.join(ROOT, 'bin'); fs.mkdirSync(BIN, { recursive: true });
+const stub = (name, body) => { fs.writeFileSync(path.join(BIN, name), `#!/bin/sh\n${body}\n`); fs.chmodSync(path.join(BIN, name), 0o755); };
+// a BSD stand-in (SYNC_BSD): every call, --help too, is a sync of the whole machine — logged as such. A failed sync's line names its
+// operands and ends «: <errno words>», the shape of each real sync's line (quoted at src/install-slot.js SYNC_FILE): a path that holds
+// an errno's words is a real case (the lane's fresh read, M1)
+stub('sync', 'if [ -n "$SYNC_BSD" ]; then echo "WHOLE-MACHINE sync $*" >> "$LOG"; exit 0; fi; if [ "$1" = --help ]; then echo "  -d, --data             sync only file data, no unneeded metadata"; echo "  -f, --file-system      sync the file systems that contain the files"; exit 0; fi; echo "sync $*" >> "$LOG"; if [ -n "$SYNC_FAIL_ON" ]; then case "$*" in *"$SYNC_FAIL_ON"*) echo "sync: error syncing \'$*\': Input/output error" >&2; exit 1 ;; esac; fi; exit 0');
+stub('uname', `if [ -n "$UNAME" ]; then echo "$UNAME"; else exec ${real('uname')} "$@"; fi`);
+stub('mv', `echo "mv $*" >> "$LOG"; exec ${real('mv')} "$@"`);
+// the other machine: ssh's options up to «--», then the remote command run by a POSIX shell here (its text logged)
+stub('ssh', 'while [ $# -gt 0 ] && [ "$1" != -- ]; do shift; done; shift; printf \'%s\\n\' "$1" >> "$CMDS"; exec /bin/sh -c "$1"');
+let seq = 0;
+const scene = (env = {}) => {
+  const d = path.join(ROOT, `s-${++seq}`); fs.mkdirSync(d, { recursive: true });
+  const log = path.join(d, 'log'), cmds = path.join(d, 'cmds'); fs.writeFileSync(log, ''); fs.writeFileSync(cmds, '');
+  const e = { ...process.env, PATH: `${BIN}:${process.env.PATH}`, LOG: log, CMDS: cmds, UNAME: 'Linux', ...env };   // the scene's machine named: never the test machine's own uname
+  const read = () => fs.readFileSync(log, 'utf8').trim().split('\n').filter(Boolean).map((l) => l.split(d).join('D'));
+  return { d, e, log: read, cmds: () => fs.readFileSync(cmds, 'utf8') };
+};
+const sh = (script, s, shell = 'sh') => { const r = cp.spawnSync(shell, ['-c', script], { encoding: 'utf8', env: s.e }); return { rc: r.status, out: r.stdout, err: r.stderr }; };
+
+try {
+  // ① THE ONE HELPER's PROBE: Linux only — elsewhere no sync is asked at all, said
+  console.log('① the helpers ask the sync only where uname says Linux (a BSD sync ignores its arguments: any call syncs the machine)');
+  {
+    const SF = IS.SYNC_FILE, ST = IS.SYNC_TREE;
+    ok(typeof SF === 'string' && typeof ST === 'string' && /^sync_form\(\) \{ case \$\(uname -s 2>\/dev\/null\) in Linux\)/.test(SF) && /\|\| case \$\(uname -s 2>\/dev\/null\) in Linux\)/.test(ST), 'the two helpers are exported, and each reads uname before it asks the sync anything', { SF: SF.slice(0, 80), ST: ST.slice(0, 80) });
+    const run = (sf, st, env) => { const s = scene(env), f = path.join(s.d, 'f.tmp'); fs.writeFileSync(f, 'x'); const r = sh(`set -eu\n${sf}\n${st}\nsync_file ${JSON.stringify(f)}; sync_tree ${JSON.stringify(s.d)}; echo done`, s); return { ...r, log: s.log() }; };
+    const lin = run(SF, ST, { UNAME: 'Linux' }), bsd = run(SF, ST, { UNAME: 'Darwin', SYNC_BSD: '1' });
+    ok(lin.rc === 0 && lin.log.join(' · ') === 'sync -d -- D/f.tmp · sync -f -- D', `on Linux: the file's data, then the tree's file system (${lin.log.join(' · ')})`, lin);
+    ok(bsd.rc === 0 && /done/.test(bsd.out) && bsd.log.length === 0 && /no data-only sync/.test(bsd.err) && /no file-system sync/.test(bsd.err), `where uname says Darwin: NOT ONE call to sync (${bsd.log.length}), each said on stderr, the run goes on`, bsd);   // stale-pins: kept (the words of src/install-slot.js SYNC_TREE / SYNC_FILE, read from a run of the helpers there)
+    const UNGUARDED = (l, v) => l.replace(`case $(uname -s 2>/dev/null) in Linux) case $(LC_ALL=C sync --help 2>&1) in`, 'case $(LC_ALL=C sync --help 2>&1) in').replace(` ;; esac ;; *) ${v}=none ;; esac;`, ' ;; esac;');
+    const r0 = run(UNGUARDED(SF, 'VS_SD'), UNGUARDED(ST, 'VS_SF'), { UNAME: 'Darwin', SYNC_BSD: '1' });
+    ok(UNGUARDED(SF, 'VS_SD') !== SF && UNGUARDED(ST, 'VS_SF') !== ST && r0.log.filter((l) => /^WHOLE-MACHINE/.test(l)).length === 2, `RED (the shipped helpers, the probe unguarded, in copies): their «sync --help» on a BSD sync is ${r0.log.filter((l) => /^WHOLE-MACHINE/.test(l)).length} syncs of the whole machine`, r0.log);
+    ok(String(AS.SYS_SCRIPT).split('\n').includes(ST), 'ONE SPELLING: the app system\'s script holds the tree\'s helper as it is (src/install-slot.js SYNC_TREE)');
+    // the lane's fresh read, M1: a sync NOT DONE is known by its errno words only — a person's folder named «… not supported» or
+    // «… Invalid argument» never turns a FAILED sync (EIO) into a landing; RED: 8519f196a's helpers (the whole line matched), in copies
+    const named = (sf, st) => {
+      const s = scene({ SYNC_FAIL_ON: 'not supported' }), d = path.join(s.d, 'Formats not supported'), f = path.join(d, 'f.tmp'); fs.mkdirSync(d); fs.writeFileSync(f, 'x');
+      const r = sh(`${sf}\n${st}\nif sync_file ${JSON.stringify(f)}; then echo file-landed; else echo file-refused; fi; if sync_tree ${JSON.stringify(d)}; then echo tree-landed; else echo tree-refused; fi`, s);
+      return { ...r, log: s.log() };
+    };
+    const WHOLE = (l) => l.split('case ${vs_e##*: } in').join('case $vs_e in');
+    const m1 = named(SF, ST), m0 = named(WHOLE(SF), WHOLE(ST));
+    ok(/file-refused/.test(m1.out) && /tree-refused/.test(m1.out) && /Input\/output error/.test(m1.err) && WHOLE(SF) !== SF && /file-landed/.test(m0.out) && /tree-landed/.test(m0.out),
+      `a FAILED sync (EIO) in a folder named «Formats not supported»: refused, its words said (${m1.out.trim().split('\n').join(', ')}); RED (the whole line matched, in copies): it LANDED (${m0.out.trim().split('\n').join(', ')})`, { m1, m0 });
+    // the lane's fresh read, S7: the guard parses and holds in the shells a remote login can be (zsh is a Mac's own), where present
+    for (const shell of ['bash', 'zsh']) {
+      if (!real(shell)) { console.log(`  ⊘ SKIP the helpers under ${shell}: no ${shell} on this machine`); continue; }
+      const s1 = scene({ UNAME: 'Darwin', SYNC_BSD: '1' }), s2 = scene(), f1 = path.join(s1.d, 'f.tmp'), f2 = path.join(s2.d, 'f.tmp'); fs.writeFileSync(f1, 'x'); fs.writeFileSync(f2, 'x');
+      const a = sh(`${SF}\n${ST}\nsync_file ${JSON.stringify(f1)}; sync_tree ${JSON.stringify(s1.d)}; echo done`, s1, shell), b = sh(`${SF}\n${ST}\nsync_file ${JSON.stringify(f2)}; sync_tree ${JSON.stringify(s2.d)}; echo done`, s2, shell);
+      ok(a.rc === 0 && /done/.test(a.out) && s1.log().length === 0 && b.rc === 0 && s2.log().join(' · ') === 'sync -d -- D/f.tmp · sync -f -- D', `under ${shell}: on a Mac not one call to sync (${s1.log().length}); on Linux the file's data, then the tree's file system (${s2.log().join(' · ')})`, { a, b, la: s1.log(), lb: s2.log() });
+    }
+  }
+
+  // ② – ④ THE FILES ROUTE's COPY TO ANOTHER MACHINE (the real crossHostTransfer, through a handle on a copy of the module)
+  const FILES_REL = 'src/routes/files.js', FILES = fs.readFileSync(path.join(REPO, FILES_REL), 'utf8');
+  ok(!FILES.includes('sync_form() {') && !FILES.includes('sync_tree() {') && FILES.includes("const { SYNC_FILE, SYNC_TREE } = require('../install-slot.js');"), 'the route holds no helper of its own: it takes the ONE pair from src/install-slot.js');
+  const withCht = (text) => text + '\nmodule.exports.__crossHostTransfer = crossHostTransfer;   // the suite\'s own handle (this copy only)\n';
+  const load = (text, tag) => require(MC.write(FILES_REL, withCht(text), tag)).__crossHostTransfer;
+  const LIVE = load(FILES, 'live');
+  const transfer = async (cht, s, { src, dest, overwrite = false }) => {
+    const run = (h, cmd) => new Promise((resolve, reject) => cp.execFile('sh', ['-c', cmd], { env: s.e, encoding: 'utf8' }, (e, out) => (e ? reject(e) : resolve(out))));
+    const inst = {
+      info: async (h, p) => ({ isDirectory: fs.statSync(p).isDirectory() }), _run: run,
+      _spawn: (h, cmd) => cp.spawn('sh', ['-c', cmd], { env: s.e }),
+      _host: (id) => ({ id }), hosts: { sshArgs: () => ['-o', 'BatchMode=yes', 'made-up-host'], sshEnv: () => s.e },
+    };
+    const res = { code: 200, body: null, status(c) { this.code = c; return this; }, json(o) { this.body = o; return this; } };
+    await cht({ body: { src, dest, srcHost: 'h-from', destHost: 'h-to', overwrite }, app: { locals: { getRemoteFs: () => inst } } }, res, { move: false });
+    return res;
+  };
+  const left = (dir, re) => (fs.existsSync(dir) ? fs.readdirSync(dir).filter((x) => re.test(x)) : []);
+  console.log('② a file copied to another machine: its DATA synced there, then its name');
+  {
+    const BYTES = 'a made-up file of the person\'s\n'.repeat(512), OLD = 'the file that stood there\n';
+    const one = async (cht, env = {}, stand = null) => {
+      const s = scene(env), src = path.join(s.d, 'from', 'a.txt'), dest = path.join(s.d, 'to', 'b.txt'); fs.mkdirSync(path.dirname(src)); fs.writeFileSync(src, BYTES);
+      if (stand !== null) { fs.mkdirSync(path.dirname(dest)); fs.writeFileSync(dest, stand); }
+      const res = await transfer(cht, s, { src, dest, overwrite: stand !== null });
+      return { res, log: s.log(), cmds: s.cmds(), now: fs.existsSync(dest) ? fs.readFileSync(dest, 'utf8') : null, parts: left(path.dirname(dest), /\.vs-partial/) };
+    };
+    const f1 = await one(LIVE), f2 = await one(LIVE, { SYNC_FAIL_ON: '.vs-partial' }), f3 = await one(LIVE, { SYNC_FAIL_ON: '.vs-partial' }, OLD), f4 = await one(LIVE, { UNAME: 'Darwin', SYNC_BSD: '1' });
+    ok(f1.res.code === 200 && f1.now === BYTES && f1.log.join(' · ') === 'sync -d -- D/to/b.txt.vs-partial · mv -f D/to/b.txt.vs-partial D/to/b.txt', `the copy: its partial's data synced on THAT machine, then renamed (${f1.log.join(' · ')})`, f1);
+    ok(f1.cmds.startsWith(`${IS.SYNC_FILE}\n`), 'the remote command opens with the ONE helper, byte for byte', f1.cmds.slice(0, 120));
+    ok(f2.res.code === 400 && /remote write failed: .*Input\/output error/.test(String(f2.res.body && f2.res.body.error)) && f2.now === null && f2.parts.length === 0 && !f2.log.some((l) => /^mv /.test(l)), `its sync FAILED (EIO): a failed copy, said WITH the other machine's words (${JSON.stringify(f2.res.body)}); nothing renamed, no partial left`, f2);
+    ok(f3.res.code === 400 && f3.now === OLD && f3.parts.length === 0, '…over a file that stands (the copy with overwrite): it is byte for byte as it was', f3);
+    ok(f4.res.code === 200 && f4.now === BYTES && !f4.log.some((l) => /sync/.test(l)), `a machine whose uname is not Linux: no sync asked at all — never the machine's — and the copy lands (${f4.log.join(' · ')})`, f4);
+    const REL = anchored(FILES, ' && sync_file ${shq(part)}', '', 'the release\'s remote write');
+    const f0 = await one(load(REL, 'release-file'));
+    ok(f0.res.code === 200 && f0.log.join(' · ') === 'mv -f D/to/b.txt.vs-partial D/to/b.txt', `RED (the release's remote write, in a copy): renamed with NO sync on that machine (${f0.log.join(' · ')})`, f0.log);
+  }
+  console.log('③ a folder copied to another machine (staged): the tree\'s file system synced there, then its name');
+  {
+    const tree = (base) => { fs.mkdirSync(path.join(base, 'sub'), { recursive: true }); fs.writeFileSync(path.join(base, 'x.txt'), 'x\n'); fs.writeFileSync(path.join(base, 'sub', 'y.txt'), 'y\n'); };
+    const fold = async (cht, env = {}) => {
+      const s = scene(env), src = path.join(s.d, 'from', 'tree'), dest = path.join(s.d, 'to', 'copied'); tree(src); fs.mkdirSync(path.dirname(dest));
+      const res = await transfer(cht, s, { src, dest });
+      const log = s.log().map((l) => l.replace(/\.vs-partial-[a-z0-9]+/g, '.vs-partial-N'));
+      return { res, log, got: fs.existsSync(path.join(dest, 'sub', 'y.txt')), stages: left(path.dirname(dest), /\.vs-partial/) };
+    };
+    const t1 = await fold(LIVE), t2 = await fold(LIVE, { SYNC_FAIL_ON: '.vs-partial' });
+    ok(t1.res.code === 200 && t1.got && t1.stages.length === 0 && t1.log.join(' · ') === 'sync -f -- D/to/.vs-partial-N · mv D/to/.vs-partial-N/tree D/to/copied', `the staged tree: its file system synced on THAT machine, then moved to its name (${t1.log.join(' · ')})`, t1);
+    ok(t2.res.code === 400 && /(extract|source read) failed/.test(String(t2.res.body && t2.res.body.error)) && !t2.got && t2.stages.length === 0 && !t2.log.some((l) => /^mv /.test(l)), `its sync FAILED: a failed copy, said (${JSON.stringify(t2.res.body)}); no tree at the name, no stage left`, t2);
+    const REL = anchored(FILES, ' && sync_tree ${shq(stage)}', '', 'the release\'s staged extract');
+    const t0 = await fold(load(REL, 'release-stage'));
+    ok(t0.res.code === 200 && t0.log.join(' · ') === 'mv D/to/.vs-partial-N/tree D/to/copied', `RED (the release's staged extract, in a copy): moved with NO sync (${t0.log.join(' · ')})`, t0.log);
+  }
+  console.log('④ a folder copied with overwrite: the file system it lands in synced before the copy is said done (and before its rename)');
+  {
+    const over = async (cht, env = {}, { name = 'tree', stand = true } = {}) => {
+      const s = scene(env), src = path.join(s.d, 'from', 'tree'), parent = path.join(s.d, 'into-here'), dest = path.join(parent, name);
+      fs.mkdirSync(src, { recursive: true }); fs.writeFileSync(path.join(src, 'x.txt'), 'new\n');
+      if (stand) { fs.mkdirSync(dest, { recursive: true }); fs.writeFileSync(path.join(dest, 'x.txt'), 'old\n'); }
+      const res = await transfer(cht, s, { src, dest, overwrite: true });
+      return { res, log: s.log(), now: fs.existsSync(path.join(dest, 'x.txt')) ? fs.readFileSync(path.join(dest, 'x.txt'), 'utf8') : null };
+    };
+    const o1 = await over(LIVE), o2 = await over(LIVE, { SYNC_FAIL_ON: 'into-here' }), o3 = await over(LIVE, {}, { name: 'renamed', stand: false });
+    ok(o1.res.code === 200 && o1.now === 'new\n' && o1.log.join(' · ') === 'sync -f -- D/into-here', `the same name, merged in place: the file system it landed in synced (its parent, never the copied folder's own path) before the copy is said done (${o1.log.join(' · ')})`, o1);
+    ok(o2.res.code === 400 && /extract failed: .*Input\/output error/.test(String(o2.res.body && o2.res.body.error)), `its sync FAILED: the copy is not said done, the other machine's words carried (${JSON.stringify(o2.res.body)})`, o2);
+    ok(o3.res.code === 200 && o3.now === 'new\n' && o3.log.join(' · ') === 'sync -f -- D/into-here · mv D/into-here/tree D/into-here/renamed', `another name: synced, THEN renamed (${o3.log.join(' · ')})`, o3);
+    const REL = anchored(FILES, "const post = destBase === base ? ` && sync_tree ${shq(destParent)}` : ` && sync_tree ${shq(destParent)} && mv ${shq(destParent + '/' + base)} ${shq(destPath)}`;",
+      "const post = destBase === base ? '' : ` && mv ${shq(destParent + '/' + base)} ${shq(destPath)}`;", 'the release\'s overwrite');   // stale-pins: kept (the release's line, the RED)
+    const RO = load(REL, 'release-over'), r1 = await over(RO), r3 = await over(RO, {}, { name: 'renamed', stand: false });
+    ok(r1.res.code === 200 && r1.log.length === 0 && r3.res.code === 200 && r3.log.join(' · ') === 'mv D/into-here/tree D/into-here/renamed', `RED (the release's overwrite, in a copy): the merge said done with NO sync (${r1.log.length} calls); the other name renamed with none (${r3.log.join(' · ')})`, { r1: r1.log, r3: r3.log });
+  }
+
+  // ⑤ A DESIGN's user.json WRITTEN ON ANOTHER MACHINE (the real remoteUserWriteScript, run under sh in the design's folder)
+  console.log('⑤ a design\'s user.json on another machine: its data synced there, then its name');
+  {
+    const write = (script, env = {}) => {
+      const s = scene(env), dir = path.join(s.d, 'design'); fs.mkdirSync(dir); fs.writeFileSync(path.join(dir, 'user.json'), '{"old":true}');
+      const r = sh(script(dir), s);
+      return { ...r, log: s.log().map((l) => l.replace(/\.user\.json\.[A-Za-z0-9]+/g, '.user.json.T')), now: fs.readFileSync(path.join(dir, 'user.json'), 'utf8'), temps: left(dir, /^\.user\.json\./) };
+    };
+    const TEXT = '{"tweaks":{"a":1}}';
+    const live = (dir) => DE.remoteUserWriteScript(dir, TEXT);
+    const u1 = write(live), u2 = write(live, { SYNC_FAIL_ON: '.user.json.' }), u3 = write(live, { UNAME: 'Darwin', SYNC_BSD: '1' });
+    ok(String(live('/x')).split('\n')[0] === IS.SYNC_FILE, 'the remote script opens with the ONE helper, byte for byte');
+    ok(/@@OK/.test(u1.out) && u1.now === TEXT && u1.log.join(' · ') === 'sync -d -- ./.user.json.T · mv -f -- ./.user.json.T user.json', `the write: its data synced on THAT machine, then renamed (${u1.log.join(' · ')})`, u1);
+    ok(/@@FAIL/.test(u2.out) && u2.now === '{"old":true}' && u2.temps.length === 0 && !u2.log.some((l) => /^mv /.test(l)), 'its sync FAILED: @@FAIL (the engine\'s failed write), the user.json from before stands, no temp left', u2);
+    ok(/@@OK/.test(u3.out) && u3.now === TEXT && !u3.log.some((l) => /sync/.test(l)), 'a machine whose uname is not Linux: no sync asked at all, and the write lands', u3);
+    const rel = (dir) => anchored(live(dir), ' && sync_file "$t"', '', 'the release\'s remote write');
+    const u0 = write(rel);
+    ok(/@@OK/.test(u0.out) && u0.log.join(' · ') === 'mv -f -- ./.user.json.T user.json', `RED (the release's script, in a copy): renamed with NO sync (${u0.log.join(' · ')})`, u0.log);
+  }
+} finally { fs.rmSync(ROOT, { recursive: true, force: true }); }
+report();

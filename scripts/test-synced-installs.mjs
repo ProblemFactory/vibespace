@@ -139,7 +139,7 @@ try {
     const r = sh(`${HEAD_S}; say() { printf '= %s\\n' "$*"; }; refuse() { say refused "$@"; exit 125; }\n${sf}\n${PUT}\nexec 2>&-\nput ${shq(src)} ${shq(fs.realpathSync(dir))} a.conf; put ${shq(src)} ${shq(fs.realpathSync(dir))} b.conf; say put-done`, env);
     return { ...r, files: fs.readdirSync(dir).sort().join() };
   };
-  const NO_TRUE = anchored(SF_S, " >&2 || true ;; esac", " >&2 ;; esac", 'sync_form\'s «|| true»');
+  const NO_TRUE = anchored(SF_S, " >&2 || true; }; sync_file() {", " >&2; }; sync_file() {", 'sync_form\'s «|| true»');   // B-bcb8 slice 1: the said line stands behind the Linux-only probe now
   const z1 = closed(SF_S, { SYNC_OLD: '1' }), z0 = closed(NO_TRUE, { SYNC_OLD: '1' });
   ok(z1.rc === 0 && /= put-done/.test(z1.out) && z1.files === 'a.conf,b.conf' && z0.rc !== 0 && !/= put-done/.test(z0.out) && z0.files === '',
     `② a closed stderr where no data form is named: both puts land and the run goes on (rc ${z1.rc}, ${z1.files}); RED (the printf without «|| true», in a copy): the run ENDS at the first put (rc ${z0.rc}, files «${z0.files}»)`, { z1, z0 });
@@ -216,8 +216,8 @@ try {
   const SF = (script) => lineOf(script, /^sync_form\(\) \{/);   // the ONE helper's line: sync_form, then sync_file
   const SFs = [SF(AM.APP_SCRIPT), SF(IS.INSTALL_RUNNER), SF(AS.SYS_SCRIPT), SF(AS.INSTALL_SCRIPT)], ST = lineOf(AS.SYS_SCRIPT, /^sync_tree\(\) \{/);
   const KEY_STEP = DA.xpraRepoSteps('bookworm').find((l) => /sync_file "\$K"/.test(l)) || '';
-  ok(!!IS.SYNC_FILE && SFs.every((x) => x === IS.SYNC_FILE) && KEY_STEP.includes(`; ${IS.SYNC_FILE}; sync_file "$K"`) && /sync -d -- "\$1"/.test(IS.SYNC_FILE) && /sync -f -- "\$1"/.test(ST),
-    `⑤ ONE SPELLING (主开发 r5364): sync_file is install-slot's ONE line (SYNC_FILE) in the app script, the install runner, the system script, the install script and the xpra key step, and it syncs a file's DATA (sync -d); sync_tree syncs a tree's file system (sync -f)`, { SFs: SFs.map((x) => x === IS.SYNC_FILE), KEY_STEP: !!KEY_STEP, ST });
+  ok(!!IS.SYNC_FILE && SFs.every((x) => x === IS.SYNC_FILE) && KEY_STEP.includes(`; ${IS.SYNC_FILE}; sync_file "$K"`) && /sync -d -- "\$1"/.test(IS.SYNC_FILE) && /sync -f -- "\$1"/.test(ST) && ST === IS.SYNC_TREE,
+    `⑤ ONE SPELLING (主开发 r5364): sync_file is install-slot's ONE line (SYNC_FILE) in the app script, the install runner, the system script, the install script and the xpra key step, and it syncs a file's DATA (sync -d); sync_tree (install-slot's SYNC_TREE since B-bcb8 slice 1, byte for byte) syncs a tree's file system (sync -f)`, { SFs: SFs.map((x) => x === IS.SYNC_FILE), KEY_STEP: !!KEY_STEP, ST });
   {   // the fresh read's S2: the helpers hold their words in vs_e — a caller's e (the entry loops' name) is never touched
     const d = fs.mkdtempSync(path.join(T0, 'e-')), f = path.join(d, 'f.tmp'); fs.writeFileSync(f, 'x');
     const keep = (sf, st, env) => sh(`${HEAD_S}\n${sf}\n${st}\ne=entry1; sync_file ${shq(f)} || :; sync_tree ${shq(d)} || :; echo "e=$e"`, env);
