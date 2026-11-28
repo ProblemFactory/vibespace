@@ -4,13 +4,17 @@
 // late. The release had four silent places on the cron road — a fire beside its previous run still alive (a bare return), the held
 // slot (a fired slot not on disk holds the next fires: a bare return each tick), the notify dedupe (a bare return), a fire that
 // threw (a journal line only, nobody told) — and a skipped slot was never caught up: the skip had already moved its next time.
-// THE LAW: a due fire is delivered, or its skip is SAID once a stretch in the journal and to the job's owner (an event, and the
-// owner's notice with NO wake: a skipped fire is no result, and resuming an ended conversation for it is a billed turn nobody asked
-// for); a slot skipped while the hub runs counts as missed for the next start's catch-up (catchUp once): ONE fire at that start.
+// THE LAW: a due fire is delivered, or its skip is SAID in the journal and to the job's owner (an event, and the owner's notice) —
+// ONCE A DAY per job and cause (round r5814, MUST 1: a person is told of a loss once, not at its every return; the rest counted on
+// the job's own record; a Stop or a start again begins it anew), by a notice that NEVER STARTS A TURN (MUST 2: `noWake` — it joins a
+// running turn or waits in the stash for the next one; driven here through the REAL notifier over a stand-in delivery); a slot
+// skipped while the hub runs counts as missed for the next start's catch-up (catchUp once): ONE fire at that start, none when the
+// regular slot is due or minutes away.
 // Fast, in-process: the REAL JobManager over a scratch data folder, the suite's own clock (a slot's time has come when the leg sets
 // it), stand-ins at the engine's own seams (a start that records itself, a previous run that answers alive, a storage that holds,
-// a fire that throws), a second engine over the same folder for the next start. Each silent place has its RED: an anchored copy
-// of src/jobs.js that puts the release's line back — the rows each copy turns red are judged exactly.
+// a fire that throws), a second engine over the same folder for the next start. Each guarded line has its RED: an anchored copy of
+// src/jobs.js that takes it out (or puts the release's line back), run over the scenes that line governs — the rows it turns red
+// there judged exactly.
 import './scratch.mjs';
 import { createRequire } from 'node:module';
 import fs from 'node:fs';
@@ -32,30 +36,38 @@ process.on('exit', () => { try { fs.rmSync(TMP, { recursive: true, force: true }
 
 const G = 'T-cron-said-g';
 const CID = 'c0ffee00-0000-4000-8000-0000000082a8';
+const SUBCID = 'c0ffee00-0000-4000-8000-0000000082b9';
+const ENDED = 'c0ffee00-0000-4000-8000-0000000082ca';
 const OWNER = { conversationId: CID, sessionId: 's-own', sessionCreatedAt: 1, groups: new Set([G]) };
 const OWN = { conversation: { id: CID }, sessionId: 's-own', sessionCreatedAt: 1, groupsSnapshot: [G] };
+const OWN_ENDED = { conversation: { id: ENDED }, sessionId: 's-end', sessionCreatedAt: 1, groupsSnapshot: [G] };
 // a slot's time of day as the hub says it (its own zone: the suite runs in both)
 const hhmm = (ms) => { const d = new Date(ms); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
 const HOLD = 'held by the storage (a stand-in)';
 const FAULT = 'a stand-in fault';
+const DAY_MS = 24 * 3600e3;
 const TASK = { type: 'spawn-task', task: { cmd: { argv: ['sh', '-c', 'true'] } } };
+const NOTE = { type: 'notify', text: 'post the digest' };
 let runN = 0;
+const tick = (ms = 5) => new Promise((r) => setTimeout(r, ms));
 
 // THE ENGINE: the real JobManager; its stand-ins are set BEFORE init (init's own first tick fires): a start records itself and
-// leaves its run open (no process), and every notice to the owner is recorded (its road is test-jobs-addressed's)
-function engine(name, JM, before = null) {
+// leaves its run open (no process); every notice to the owner is recorded — or, `real`, goes through the REAL notifier to a
+// stand-in delivery (`deliver`) and a stand-in wake park (`park`)
+function engine(name, JM, before = null, { real = false, deliver = null, park = null } = {}) {
   const dir = path.join(TMP, name); fs.mkdirSync(dir, { recursive: true });
   const E = { dir, journal: [], told: [], starts: [] };
   const jm = new JM({ dataDir: dir, broadcast() { }, log: (...a) => E.journal.push(a.join(' ')), notifyUser: () => ({ ok: true }),
-    deliverToConversation: async () => ({ ok: true, lane: 'message', peerName: 'x' }), groupNotifyFor: () => null, notifyGlobal: () => true, peerReachable: () => true });
+    deliverToConversation: deliver || (async () => ({ ok: true, lane: 'message', peerName: 'x' })), groupNotifyFor: () => null, notifyGlobal: () => true, peerReachable: () => true,
+    ...(park ? { parkEndedWake: park } : {}) });
   jm._spawn = (job, trigger) => { E.starts.push({ id: job.id, trigger }); job.runs = job.runs || []; job.runs.push({ startedAt: Date.now(), trigger }); job.state = 'up'; };
-  jm._notifyOwner = (job, ev) => { E.told.push({ id: job.id, what: ev && ev.what, wake: ev && ev.wake }); };
+  if (!real) jm._notifyOwner = (job, ev) => { E.told.push({ id: job.id, what: ev && ev.what, wake: ev && ev.wake, noWake: !!(ev && ev.noWake), belted: !!(ev && ev.agentWhat) }); };
   if (before) before(jm);
   jm.init(); for (const t of jm._timers || []) clearInterval(t); jm._timers = [];
   E.jm = jm;
   return E;
 }
-const mkCron = (jm, spec) => { const r = jm.create({ kind: 'cron', cmd: { argv: ['sh', '-c', 'true'] }, owner: OWN, access: { view: 'group', control: 'session' }, schedule: { cron: '0 18 * * *' }, ...spec }, OWNER); if (!r.job) throw new Error('create: ' + JSON.stringify(r)); return jm.jobs.get(r.job.id); };
+const mkCron = (jm, spec, owner = OWN) => { const r = jm.create({ kind: 'cron', cmd: { argv: ['sh', '-c', 'true'] }, owner, access: { view: 'group', control: 'session' }, schedule: { everyMs: 6 * 3600e3 }, ...spec }, OWNER); if (!r.job) throw new Error('create: ' + JSON.stringify(r)); return jm.jobs.get(r.job.id); };
 const diskRow = (dir, id) => { try { const a = JSON.parse(fs.readFileSync(path.join(dir, 'jobs.json'), 'utf8')); return (Array.isArray(a) ? a : []).find((j) => j.id === id) || {}; } catch { return {}; } };
 // what one stretch of ticks added for one job: its journal lines, ring events, owner notices, starts
 const mark = (E) => ({ j: E.journal.length, e: E.jm.events.length, t: E.told.length, s: E.starts.length });
@@ -65,88 +77,222 @@ const since = (E, m, id) => ({
   told: E.told.slice(m.t).filter((t) => t.id === id),
   starts: E.starts.slice(m.s),
 });
-const due = (job) => { job.nextFireAt = Date.now() - 1000; return job.nextFireAt; };   // THE SUITE'S CLOCK: this slot's time has come
-
-// ── THE SCENES (each runs on the real engine and on every red copy) ──
-// ALIVE: slot 1 delivered (its run starts and stays open); slot 2 and 3 while that run is still alive; then THE NEXT START
-async function aliveScene(JM, { none = false } = {}) {
-  const name = `alive-${++runN}`;
+// THE SUITE'S CLOCK: this slot's time has come — each slot a distinct instant, later than the last (a skip is counted once a slot);
+// the schedule is every six hours, so the next regular slot is never within the catch-up's 15-minute margin by the time of day
+let lastDue = 0;
+const due = (job) => { lastDue = Math.max(Date.now() - 1000, lastDue + 1); job.nextFireAt = lastDue; return lastDue; };
+const alive = (E, yes) => { E.jm._verifyAlive = () => yes; };   // THE STAND-IN: the previous run answers alive (its identity verified) — or not
+const aliveWords = (at, child, after) => `its fire due at ${hhmm(at)} was not delivered — its previous run (${child}) is still running (one run at a time); ${after}`;
+const AFTER_ONCE = 'the next fire tries again; a VibeSpace restart before it catches this one up once';
+const failWords = (at) => `its fire due at ${hhmm(at)} failed — ${FAULT} (the next tick tries it again; a VibeSpace restart before it is delivered catches it up once)`;
+// one skip of the alive scene's kind on a fresh engine: slot 1 delivered (its run open), slot 2 beside it alive — the kept slot
+function skipOnce(name, JM, spec = {}) {
   const E1 = engine(name, JM);
-  const cron = mkCron(E1.jm, { name: 'evening digest', ...(none ? { catchUp: 'none' } : {}), action: TASK });
-  due(cron); await E1.jm._cronTick();
+  const cron = mkCron(E1.jm, { name: 'evening digest', action: TASK, ...spec });
+  due(cron); E1.jm._cronTick();
   const child = [...E1.jm.jobs.values()].find((j) => j.cronParent === cron.id);
-  E1.jm._verifyAlive = () => true;   // THE STAND-IN: the previous run answers alive (its identity verified)
-  const r = { id: cron.id, child: child ? child.id : null, plantStarts: E1.starts.length };
-  let m = mark(E1); r.due = due(cron); await E1.jm._cronTick();
-  Object.assign(r, since(E1, m, cron.id));
-  r.slot = cron.missedSlot ? { ...cron.missedSlot } : null;
-  r.disk = diskRow(E1.dir, cron.id).missedSlot || null;
-  m = mark(E1); r.due3 = due(cron); await E1.jm._cronTick();
-  const s3 = since(E1, m, cron.id);
-  r.again = { journal: s3.journal.length, events: s3.events.length, told: s3.told.length, starts: s3.starts.length, n: cron._undelivered ? cron._undelivered.n : 0 };
-  r.slot3 = cron.missedSlot ? { ...cron.missedSlot } : null;
-  r.next = cron.nextFireAt;
-  E1.jm.shutdown();
-  if (none) return r;
-  // THE NEXT START: a second engine over the same folder; the previous run is gone now (its stamp read for real: no record)
-  const E2 = engine(name, JM);
-  const c2 = E2.jm.jobs.get(cron.id);
-  r.boot = { starts: E2.starts.map((s) => s.trigger), caught: E2.jm.events.filter((e) => e.jobId === cron.id && /^catching up/.test(e.what)).map((e) => e.what), slot: c2 && c2.missedSlot ? c2.missedSlot : null, disk: diskRow(E2.dir, cron.id).missedSlot || null, next: c2 ? c2.nextFireAt : null };
-  await E2.jm._cronTick();
-  r.boot.after = E2.starts.length;
-  E2.jm.shutdown();
-  return r;
+  alive(E1, true);
+  const at = due(cron); E1.jm._cronTick();
+  return { E1, cron, child, at, plant: E1.starts.length === 1 && !!child };
 }
-// DUE: one skip while the hub runs, then a start whose regular slot is ALSO due (the hub was down over it): ONE fire
-async function dueScene(JM) {
-  const name = `due-${++runN}`;
-  const E1 = engine(name, JM);
-  const cron = mkCron(E1.jm, { name: 'evening digest', action: TASK });
-  due(cron); await E1.jm._cronTick();
-  E1.jm._verifyAlive = () => true;
-  due(cron); await E1.jm._cronTick();
-  const kept = !!diskRow(E1.dir, cron.id).missedSlot;
-  E1.jm.shutdown();
-  // the suite's clock at the load: the next slot passed while the hub was down
-  const E2 = engine(name, JM, (jm) => { const l0 = jm._load; jm._load = function (...a) { const out = l0.apply(this, a); const c = this.jobs.get(cron.id); if (c) c.nextFireAt = Date.now() - 1000; return out; }; });
-  await E2.jm._cronTick();
-  const c2 = E2.jm.jobs.get(cron.id);
-  const r = { kept, starts: E2.starts.map((s) => s.trigger), caught: E2.jm.events.filter((e) => e.jobId === cron.id && /^catching up/.test(e.what)).length, slot: c2 && c2.missedSlot ? c2.missedSlot : null };
-  E2.jm.shutdown();
-  return r;
-}
-// HELD: slot 1 delivered but not on disk (the stand-in storage holds) ⇒ the next fires are held; slot 2 due over two held ticks; the lift
-async function heldScene(JM) {
-  const E = engine(`held-${++runN}`, JM);
-  const cron = mkCron(E.jm, { name: 'evening digest', action: TASK });
-  E.jm._onDisk = () => ({ ok: false, why: HOLD });   // THE STAND-IN: the storage does not take the jobs record in time
-  due(cron); await E.jm._cronTick();
-  const r = { id: cron.id, held: E.jm._cronHeld, plantStarts: E.starts.length };
-  const m = mark(E); r.due = due(cron);
-  await E.jm._cronTick(); await E.jm._cronTick();
-  Object.assign(r, since(E, m, cron.id));
-  delete E.jm._onDisk;   // the storage answers again
-  const m2 = mark(E); await E.jm._cronTick();
-  r.lift = { starts: since(E, m2, cron.id).starts.length, undelivered: cron._undelivered || null };
-  E.jm.shutdown();
-  return r;
-}
-// DEDUPE: a notify schedule whose next fire repeats the same reminder within 6 h
-async function dedupeScene(JM) {
-  const E = engine(`dedupe-${++runN}`, JM);
-  const cron = mkCron(E.jm, { name: 'evening note', action: { type: 'notify', text: 'post the digest' } });
-  const m0 = mark(E); due(cron); await E.jm._cronTick();
-  const r = { id: cron.id, first: since(E, m0, cron.id).told.map((t) => t.wake) };
-  const m = mark(E); r.due = due(cron); await E.jm._cronTick();
-  Object.assign(r, since(E, m, cron.id));
-  r.count = cron._lastNotify ? cron._lastNotify.count : 0;
-  E.jm.shutdown();
-  return r;
-}
-// FAILED: a fire that throws (the stand-in), its slot retried by two ticks; then a fire that is delivered
-async function failedScene(JM) {
+const bootWith = (name, JM, before = null) => engine(name, JM, before);
+const catchUps = (E, id) => E.jm.events.filter((e) => e.jobId === id && /^catching up/.test(e.what)).map((e) => e.what);
+
+// ── THE SCENES (the real engine runs them all; each red copy the ones its line governs) ──
+const SCENES = {
+  // ALIVE: slot 1 delivered; slots 2 and 3 while that run is still alive; then THE NEXT START (that run gone: its stamp read for real)
+  async alive(JM) {
+    const name = `alive-${++runN}`, { E1, cron, child, at, plant } = skipOnce(name, JM);
+    const m0 = { j: 0, e: 0, t: 0, s: 1 };
+    const r = { id: cron.id, child: child ? child.id : null, plant, due: at };
+    Object.assign(r, since(E1, m0, cron.id));
+    r.journal = r.journal.filter((l) => /was not delivered/.test(l)); r.events = r.events.filter((e) => /was not delivered/.test(e.what)); r.told = r.told.filter((x) => /was not delivered/.test(x.what));
+    r.slot = cron.missedSlot ? { ...cron.missedSlot } : null;
+    r.disk = diskRow(E1.dir, cron.id).missedSlot || null;
+    const m = mark(E1); r.due3 = due(cron); await E1.jm._cronTick();
+    const s3 = since(E1, m, cron.id);
+    r.again = { journal: s3.journal.length, events: s3.events.length, told: s3.told.length, starts: s3.starts.length, n: cron.skipSaid && cron.skipSaid.alive ? cron.skipSaid.alive.n : 0 };
+    r.slot3 = cron.missedSlot ? { ...cron.missedSlot } : null;
+    r.next = cron.nextFireAt;
+    E1.jm.shutdown();
+    const E2 = bootWith(name, JM);
+    const c2 = E2.jm.jobs.get(cron.id);
+    r.boot = { starts: E2.starts.map((s) => s.trigger), caught: catchUps(E2, cron.id), slot: c2 && c2.missedSlot ? c2.missedSlot : null, disk: diskRow(E2.dir, cron.id).missedSlot || null, next: c2 ? c2.nextFireAt : null };
+    await E2.jm._cronTick();
+    r.boot.after = E2.starts.length;
+    E2.jm.shutdown();
+    return r;
+  },
+  // catch-up «none»: the skip said all the same, no slot kept
+  async none(JM) {
+    const { E1, cron, child, at, plant } = skipOnce(`none-${++runN}`, JM, { catchUp: 'none' });
+    const r = { plant, journal: E1.journal.filter((l) => l.includes(cron.id) && /was not delivered/.test(l)), want: `[jobs] ${cron.id} ${aliveWords(at, child && child.id, 'the next fire tries again')}`, slot: cron.missedSlot || null, disk: diskRow(E1.dir, cron.id).missedSlot || null };
+    E1.jm.shutdown();
+    return r;
+  },
+  // DUE: one skip kept, then a start whose regular slot is ALSO due (the hub was down over it): ONE fire, the regular one
+  async due(JM) {
+    const name = `due-${++runN}`, { E1, cron } = skipOnce(name, JM);
+    const kept = !!diskRow(E1.dir, cron.id).missedSlot;
+    E1.jm.shutdown();
+    const E2 = bootWith(name, JM, (jm) => { const l0 = jm._load; jm._load = function (...a) { const out = l0.apply(this, a); const c = this.jobs.get(cron.id); if (c) c.nextFireAt = Date.now() - 1000; return out; }; });
+    await E2.jm._cronTick();
+    const c2 = E2.jm.jobs.get(cron.id);
+    const r = { kept, starts: E2.starts.map((s) => s.trigger), caught: catchUps(E2, cron.id).length, slot: c2 && c2.missedSlot ? c2.missedSlot : null };
+    E2.jm.shutdown();
+    return r;
+  },
+  // NEAR: one skip kept, then a start five minutes before the regular slot: NO catch-up now (its regular fire is the one)
+  async near(JM) {
+    const name = `near-${++runN}`, { E1, cron } = skipOnce(name, JM);
+    const kept = !!diskRow(E1.dir, cron.id).missedSlot;
+    E1.jm.shutdown();
+    let set = false;
+    const E2 = bootWith(name, JM, (jm) => { const l0 = jm._load; jm._load = function (...a) { const out = l0.apply(this, a); const c = this.jobs.get(cron.id); if (c) { c.nextFireAt = Date.now() + 5 * 60e3; set = true; } return out; }; });
+    const c2 = E2.jm.jobs.get(cron.id);
+    const r = { kept, set, starts: E2.starts.map((s) => s.trigger), caught: catchUps(E2, cron.id).length, slot: c2 && c2.missedSlot ? c2.missedSlot : null };
+    E2.jm.shutdown();
+    return r;
+  },
+  // HELD: slot 1 delivered but not on disk (the stand-in storage holds) ⇒ the next fires are held; slot 2 due over two held ticks; the lift
+  async held(JM) {
+    const E = engine(`held-${++runN}`, JM);
+    const cron = mkCron(E.jm, { name: 'evening digest', action: TASK });
+    E.jm._onDisk = () => ({ ok: false, why: HOLD });   // THE STAND-IN: the storage does not take the jobs record in time
+    due(cron); await E.jm._cronTick();
+    const r = { id: cron.id, held: E.jm._cronHeld, plantStarts: E.starts.length };
+    const m = mark(E); r.due = due(cron);
+    await E.jm._cronTick(); await E.jm._cronTick();
+    Object.assign(r, since(E, m, cron.id));
+    delete E.jm._onDisk;   // the storage answers again
+    const m2 = mark(E); await E.jm._cronTick();
+    r.lift = { starts: since(E, m2, cron.id).starts.length };
+    E.jm.shutdown();
+    return r;
+  },
+  // DEDUPE: a notify schedule whose next fire repeats the same reminder within 6 h (the two ticks run within a minute: «0m ago»)
+  async dedupe(JM) {
+    const E = engine(`dedupe-${++runN}`, JM);
+    const cron = mkCron(E.jm, { name: 'evening note', action: NOTE });
+    const m0 = mark(E); due(cron); await E.jm._cronTick();
+    const r = { id: cron.id, first: since(E, m0, cron.id).told.map((x) => x.wake) };
+    const m = mark(E); r.due = due(cron); await E.jm._cronTick();
+    Object.assign(r, since(E, m, cron.id));
+    r.count = cron._lastNotify ? cron._lastNotify.count : 0;
+    E.jm.shutdown();
+    return r;
+  },
+  // FAILED (a run schedule, and a notify one): a fire that throws (the stand-in), its slot retried by two ticks; then delivered
+  async failed(JM) { return failedOf(JM, TASK); },
+  async failedNotify(JM) { return failedOf(JM, NOTE); },
+  // CYCLES (MUST 1): delivered and skipped by turns, three times — ONE notice; a day later one more, with the count; a Stop + start again
+  async cycles(JM) {
+    const E = engine(`cycles-${++runN}`, JM);
+    const cron = mkCron(E.jm, { name: 'evening digest', action: TASK });
+    due(cron); await E.jm._cronTick();
+    const child = [...E.jm.jobs.values()].find((j) => j.cronParent === cron.id);
+    const sayOf = (s) => ({ journal: s.journal.filter((l) => /was not delivered/.test(l)), events: s.events.filter((e) => /was not delivered/.test(e.what)), told: s.told.filter((x) => /was not delivered/.test(x.what)), starts: s.starts.length });
+    const m = mark(E);
+    for (let i = 0; i < 3; i++) { alive(E, true); due(cron); await E.jm._cronTick(); alive(E, false); due(cron); await E.jm._cronTick(); }
+    const r = { id: cron.id, child: child ? child.id : null, plant: !!child, cyc: sayOf(since(E, m, cron.id)), n: cron.skipSaid && cron.skipSaid.alive ? cron.skipSaid.alive.n : 0 };
+    if (cron.skipSaid && cron.skipSaid.alive) cron.skipSaid.alive.at -= DAY_MS + 1000;   // THE SUITE'S CLOCK: a day has passed since that notice
+    const m2 = mark(E); alive(E, true); r.dueDay = due(cron); await E.jm._cronTick();
+    r.day = sayOf(since(E, m2, cron.id));
+    alive(E, false);   // the stand-in off for the act (a Stop reads the schedule's own record: it has none, and must not be read alive)
+    E.jm.stop(cron); const stopSaid = cron.skipSaid || null; const st = E.jm.start(cron);   // a person's act on the job (a Stop, then a start again)
+    r.act0 = { started: !(st && st.error), stopSaid, said: cron.skipSaid || null };
+    alive(E, true);
+    const m3 = mark(E); r.dueAct = due(cron); await E.jm._cronTick();
+    r.act = sayOf(since(E, m3, cron.id)); r.actN = cron.skipSaid && cron.skipSaid.alive ? cron.skipSaid.alive.n : 0;
+    E.jm.shutdown();
+    return r;
+  },
+  // THE REAL NOTIFIER (MUST 2): a skip's notice to a live owner, its subscriber and an ENDED owner, through _notifyOwner → _deliverTo →
+  // the stand-in delivery (a call with noWake is refused `no-wake` as the ladder does when no turn runs; one without would open a turn)
+  async notifier(JM) {
+    const calls = [], wakes = []; let turns = 0;
+    const deliver = async (cid, text, opts) => {
+      calls.push({ cid, noWake: !!(opts && opts.noWake === true) });
+      if (cid === ENDED) return { ok: false, notRunning: true, reason: 'not running (a stand-in)' };
+      if (opts && opts.noWake === true) return { ok: false, lane: 'rpc-queue', refused: 'no-wake', reason: 'no turn is running to join — a delivery now would open a billed turn' };
+      turns++; return { ok: true, lane: 'message', peerName: 'x' };
+    };
+    const E = engine(`notifier-${++runN}`, JM, null, { real: true, deliver, park: (cid) => { wakes.push(cid); return { ok: true }; } });
+    const a = mkCron(E.jm, { name: 'evening digest', action: TASK }), b = mkCron(E.jm, { name: 'night digest', action: TASK }, OWN_ENDED);
+    a.subscribers = [{ conversationId: SUBCID }];   // a subscriber the pull admits (no view source wired: the push delivers as before)
+    for (const c of [a, b]) due(c);
+    await E.jm._cronTick();
+    alive(E, true); for (const c of [a, b]) due(c);
+    const c0 = calls.length;
+    await E.jm._cronTick(); await tick(20);
+    const mine = calls.slice(c0);
+    const held = [...((E.jm.pendingNotifs && E.jm.pendingNotifs.get(CID)) || [])].filter((n) => /was not delivered/.test(String(n.text || '')));
+    const r = { calls: mine, turns, wakes: wakes.length, held: held.length, roads: new Set(mine.map((x) => x.cid)).size };
+    E.jm.shutdown();
+    return r;
+  },
+  // BUDGET: the memory budget refuses the fire's run (the stand-in) — the slot is kept as missed, on disk
+  async budget(JM) {
+    const E = engine(`budget-${++runN}`, JM);
+    const cron = mkCron(E.jm, { name: 'evening digest', action: TASK });
+    let thrown = 0;
+    E.jm._spawn = () => { thrown++; throw Object.assign(new Error('not started: the instance\'s memory budget (a stand-in)'), { code: 'memory-budget' }); };
+    const at = due(cron); await E.jm._cronTick();
+    const r = { thrown, at, disk: diskRow(E.dir, cron.id).missedSlot || null };
+    E.jm.shutdown();
+    return r;
+  },
+  // UNREAD: slot 1 delivered; its run's process record then unreadable (the stand-in) — the release's skip, the slot kept, on disk
+  async unread(JM) {
+    const E = engine(`unread-${++runN}`, JM);
+    const cron = mkCron(E.jm, { name: 'evening digest', action: TASK });
+    due(cron); await E.jm._cronTick();
+    E.jm._stampAnswer = () => ({ state: 'unknown', code: 'EIO' });
+    const at = due(cron); await E.jm._cronTick();
+    const r = { at, said: E.journal.filter((l) => l.includes(cron.id) && /a fire skipped: its run .* process record could not be read \(EIO\)/.test(l)).length, disk: diskRow(E.dir, cron.id).missedSlot || null };
+    E.jm.shutdown();
+    return r;
+  },
+  // AGAIN: a skip kept, then a person's Stop and start again — no slot owed, and the next start fires nothing for it
+  async again(JM) {
+    const name = `again-${++runN}`, { E1, cron, plant } = skipOnce(name, JM);
+    const kept = !!cron.missedSlot;
+    alive(E1, false);   // the stand-in off for the act (a Stop reads the schedule's own record: it has none)
+    E1.jm.stop(cron); const st = E1.jm.start(cron);
+    const r = { plant: plant && kept, started: !(st && st.error), slot: cron.missedSlot || null, said: cron.skipSaid || null };
+    E1.jm._save(); E1.jm._onDisk(E1.jm.file, 'the suite\'s landing');
+    E1.jm.shutdown();
+    const E2 = bootWith(name, JM);
+    r.boot = E2.starts.map((s) => s.trigger);
+    E2.jm.shutdown();
+    return r;
+  },
+  // GUARD: a skip kept, then the next start's catch-up meets its previous run STILL ALIVE (job runs survive a hub restart) — said, and
+  // the slot is not kept again (once a start)
+  async guard(JM) {
+    const name = `guard-${++runN}`, { E1, cron } = skipOnce(name, JM);
+    E1.jm.shutdown();
+    const E2 = bootWith(name, JM, (jm) => { jm._stampAnswer = () => ({ state: 'data', stamp: { pid: 999999, starttime: 1, bootId: 'stand-in' } }); jm._verifyAlive = () => true; jm._hubIsMain = () => false; });
+    const c2 = E2.jm.jobs.get(cron.id);
+    // (its alive skip is the same cause the first engine said today: counted on the record, not said again — the law of MUST 1)
+    const r = { caught: catchUps(E2, cron.id).length, starts: E2.starts.length, n: c2 && c2.skipSaid && c2.skipSaid.alive ? c2.skipSaid.alive.n : 0, slot: c2 && c2.missedSlot ? c2.missedSlot : null };
+    E2.jm.shutdown();
+    return r;
+  },
+  // LANDING: a skip kept, then the next start's catch-up fires while the storage holds (the stand-in) — the next fires are held
+  async landing(JM) {
+    const name = `landing-${++runN}`, { E1, cron } = skipOnce(name, JM);
+    E1.jm.shutdown();
+    const asked = [];
+    const E2 = bootWith(name, JM, (jm) => { jm._onDisk = (f, what) => { asked.push(String(what)); return { ok: false, why: HOLD }; }; });
+    const r = { starts: E2.starts.map((s) => s.trigger), asked: asked.filter((w) => /catch-ups/.test(w)).length, held: E2.jm._cronHeld || null };
+    delete E2.jm._onDisk; E2.jm.shutdown();
+    return r;
+  },
+};
+async function failedOf(JM, action) {
   const E = engine(`failed-${++runN}`, JM);
-  const cron = mkCron(E.jm, { name: 'evening digest', action: TASK });
+  const cron = mkCron(E.jm, { name: 'evening digest', action });
   E.jm._fireCron = () => { throw new Error(FAULT); };   // THE STAND-IN: the fire throws
   const m = mark(E); const at = due(cron);
   await E.jm._cronTick(); await E.jm._cronTick();
@@ -154,78 +300,104 @@ async function failedScene(JM) {
   r.faultLines = E.journal.slice(m.j).filter((l) => l === `[jobs] cron fire failed for ${cron.id}: ${FAULT}`).length;
   delete E.jm._fireCron;
   const m2 = mark(E); await E.jm._cronTick();
-  r.after = { starts: since(E, m2, cron.id).starts.length, undelivered: cron._undelivered || null, slot: cron.missedSlot || null };
+  const s2 = since(E, m2, cron.id);
+  r.after = { starts: s2.starts.length, fired: s2.events.some((e) => e.what === 'cron fired: notify'), slot: cron.missedSlot || null };
   E.jm.shutdown();
   return r;
 }
-async function scenes(JM) {
-  return { alive: await aliveScene(JM), none: await aliveScene(JM, { none: true }), due: await dueScene(JM), held: await heldScene(JM), dedupe: await dedupeScene(JM), failed: await failedScene(JM) };
-}
+async function scenes(JM, names = Object.keys(SCENES)) { const R = {}; for (const n of names) R[n] = await SCENES[n](JM); return R; }
 
-// ── THE ROWS ──
-const aliveWords = (r, after) => `its fire due at ${hhmm(r.due)} was not delivered — its previous run (${r.child}) is still running (one run at a time); ${after}`;
-const AFTER_ONCE = 'the next fire tries again; a VibeSpace restart before it catches this one up once';
-// the plants' witnesses (law: a control's plant is witnessed, on every engine — else its red would be the plant's)
+// ── THE ROWS: [key, scene, words, check] ──
 const PLANTS = [
-  ['PLANT the alive scene: slot 1 started its run (the one a stand-in then answers alive for)', (R) => R.alive.plantStarts === 1 && !!R.alive.child && R.none.plantStarts === 1],
-  ['PLANT the held scene: slot 1 left the jobs record not on disk — the engine holds the next fires by its own road', (R) => R.held.held === HOLD && R.held.plantStarts === 1],
-  ['PLANT the dedupe scene: slot 1 was delivered as the reminder', (R) => same(R.dedupe.first, ['reminder'])],
-  ['PLANT the failed scene: the fire threw — the release\'s own journal line, once a tick', (R) => R.failed.faultLines === 2],
+  ['alive', 'PLANT the alive scene: slot 1 started its run (the one a stand-in then answers alive for)', (r) => r.plant === true],
+  ['held', 'PLANT the held scene: slot 1 left the jobs record not on disk — the engine holds the next fires by its own road', (r) => r.held === HOLD && r.plantStarts === 1],
+  ['dedupe', 'PLANT the dedupe scene: slot 1 was delivered as the reminder', (r) => same(r.first, ['reminder'])],
+  ['failed', 'PLANT the failed scene: the fire threw — the release\'s own journal line, once a tick', (r) => r.faultLines === 2],
+  ['failedNotify', 'PLANT the failed notify scene: the fire threw — the release\'s own journal line, once a tick', (r) => r.faultLines === 2],
+  ['cycles', 'PLANT the cycles scene: slot 1 started its run, and a person\'s start again was taken', (r) => r.plant === true && r.act0.started === true],
+  ['notifier', 'PLANT the notifier scene: the real notifier asked the stand-in delivery on all three roads (the owner, its subscriber, an ended owner)', (r) => r.roads === 3],
+  ['budget', 'PLANT the budget scene: the stand-in budget refused the fire\'s run', (r) => r.thrown === 1],
+  ['unread', 'PLANT the unread scene: the release\'s own skip line for an unreadable record', (r) => r.said === 1],
+  ['again', 'PLANT the again scene: a slot was kept, then a person\'s start again was taken', (r) => r.plant === true && r.started === true],
+  ['guard', 'PLANT the guard scene: the next start tried the catch-up, and it met its previous run alive (no start; the same slot, counted once)', (r) => r.caught === 1 && r.starts === 0 && r.n === 1],
+  ['landing', 'PLANT the landing scene: the next start\'s catch-up fired', (r) => same(r.starts, ['boot'])],
+  ['near', 'PLANT the near scene: the first engine kept the slot; the second loaded the regular slot five minutes ahead', (r) => r.kept === true && r.set === true],
 ];
 const ROWS = [
-  ['alive-said', 'a fire beside its previous run still alive: ONE journal line at its minute, naming the slot and the run', (R) => same(R.alive.journal, [`[jobs] ${R.alive.id} ${aliveWords(R.alive, AFTER_ONCE)}`])],
-  ['alive-event', '…the schedule\'s event, an ALARM (a fire lost, as a missed time is), the same words', (R) => same(R.alive.events, [{ what: aliveWords(R.alive, AFTER_ONCE), alarm: true }])],
-  ['alive-told', '…its owner told the same words, with NO wake', (R) => R.alive.told.length === 1 && R.alive.told[0].what === aliveWords(R.alive, AFTER_ONCE) && R.alive.told[0].wake === undefined],
-  ['alive-slot', '…no start, and the slot kept as MISSED for the next start — on disk', (R) => R.alive.starts.length === 0 && same(R.alive.slot, { at: R.alive.due, cause: 'alive' }) && same(R.alive.disk, R.alive.slot)],
-  ['alive-stretch', '…a second skip of the same stretch says NOTHING more (counted: 2), and keeps its own, later slot', (R) => R.alive.journal.length === 1 && R.alive.again.journal === 0 && R.alive.again.events === 0 && R.alive.again.told === 0 && R.alive.again.starts === 0 && R.alive.again.n === 2 && same(R.alive.slot3, { at: R.alive.due3, cause: 'alive' })],
-  ['none-said', 'catch-up «none»: the skip said all the same — and no slot kept', (R) => R.none.journal.length === 1 && R.none.journal[0].endsWith('(one run at a time); the next fire tries again') && R.none.slot === null && R.none.slot3 === null],
-  ['restart-caught', 'THE NEXT START: the skipped slot caught up ONCE (a boot fire), said, its slot dropped on disk, the regular next slot as it was', (R) => !!R.alive.boot && same(R.alive.boot.starts, ['boot']) && same(R.alive.boot.caught, [`catching up its fire skipped at ${hhmm(R.alive.due3)} (its previous run was still running) — once, at this start`]) && R.alive.boot.slot === null && R.alive.boot.disk === null && R.alive.boot.next === R.alive.next],
-  ['restart-once', '…and the next tick fires nothing more (once a start)', (R) => !!R.alive.boot && R.alive.boot.after === 1],
-  ['due-one', 'a skipped slot kept on disk, then a start whose regular slot is due too: ONE fire (the regular one) — no catch-up beside it, the slot dropped', (R) => R.due.kept === true && same(R.due.starts, ['cron']) && R.due.caught === 0 && R.due.slot === null],
-  ['held-said', 'a fire due while the slot is HELD: said once over two held ticks — the journal, an event (no alarm: it waits), its owner told with no wake; nothing started', (R) => {
-    const w = `its fire due at ${hhmm(R.held.due)} waits — the jobs record is not on disk yet (${HOLD}); it fires once the record lands`;
-    return same(R.held.journal, [`[jobs] ${R.held.id} ${w}`]) && same(R.held.events, [{ what: w, alarm: false }]) && R.held.told.length === 1 && R.held.told[0].what === w && R.held.told[0].wake === undefined && R.held.starts.length === 0;
+  ['alive-said', 'alive', 'a fire beside its previous run still alive: ONE journal line at its minute, naming the slot and the run', (r) => same(r.journal, [`[jobs] ${r.id} ${aliveWords(r.due, r.child, AFTER_ONCE)}`])],
+  ['alive-event', 'alive', '…the schedule\'s event, a PLAIN FACT (the job\'s own setting asks for one run at a time: no alarm), the same words', (r) => same(r.events, [{ what: aliveWords(r.due, r.child, AFTER_ONCE), alarm: false }])],
+  ['alive-told', 'alive', '…its owner told the same words by a notice that starts NO turn (noWake), no wake', (r) => r.told.length === 1 && r.told[0].what === aliveWords(r.due, r.child, AFTER_ONCE) && r.told[0].wake === undefined && r.told[0].noWake === true],
+  ['alive-slot', 'alive', '…no start, and the slot kept as MISSED for the next start — on disk', (r) => same(r.slot, { at: r.due, cause: 'alive' }) && same(r.disk, r.slot)],
+  ['alive-stretch', 'alive', '…a second skip the same day says NOTHING more (counted on the record: 2), and keeps its own, later slot', (r) => r.journal.length === 1 && r.again.journal === 0 && r.again.events === 0 && r.again.told === 0 && r.again.starts === 0 && r.again.n === 2 && same(r.slot3, { at: r.due3, cause: 'alive' })],
+  ['restart-caught', 'alive', 'THE NEXT START: the skipped slot caught up ONCE (a boot fire), said, its slot dropped on disk, the regular next slot as it was', (r) => !!r.boot && same(r.boot.starts, ['boot']) && same(r.boot.caught, [`catching up its fire skipped at ${hhmm(r.due3)} (its previous run was still running) — once, at this start`]) && r.boot.slot === null && r.boot.disk === null && r.boot.next === r.next],
+  ['restart-once', 'alive', '…and the next tick fires nothing more (once a start)', (r) => !!r.boot && r.boot.after === 1],
+  ['none-said', 'none', 'catch-up «none»: the skip said all the same — and no slot kept', (r) => same(r.journal, [r.want]) && r.slot === null && r.disk === null],
+  ['due-one', 'due', 'a skipped slot kept on disk, then a start whose regular slot is due too: ONE fire (the regular one) — no catch-up beside it, the slot dropped', (r) => r.kept === true && same(r.starts, ['cron']) && r.caught === 0 && r.slot === null],
+  ['near-one', 'near', 'a start five minutes before the regular slot: NO catch-up now (the regular fire is the one) — the slot dropped', (r) => same(r.starts, []) && r.caught === 0 && r.slot === null],
+  ['held-said', 'held', 'a fire due while the slot is HELD: said once over two held ticks — the journal, an event (no alarm: it waits), its owner told by a notice that starts no turn; nothing started', (r) => {
+    const w = `its fire due at ${hhmm(r.due)} waits — the jobs record is not on disk yet (${HOLD}); it fires once the record lands`;
+    return same(r.journal, [`[jobs] ${r.id} ${w}`]) && same(r.events, [{ what: w, alarm: false }]) && r.told.length === 1 && r.told[0].what === w && r.told[0].wake === undefined && r.told[0].noWake === true && r.starts.length === 0;
   }],
-  ['held-lift', '…at the lift its fire is delivered, and the stretch ends', (R) => R.held.lift.starts === 1 && R.held.lift.undelivered === null],
-  ['dedupe-said', 'a notify fire folded into the same reminder within 6 h: said in the journal and as an event (no alarm), NO second notice', (R) => {
-    const w = `its fire due at ${hhmm(R.dedupe.due)} was folded into the same reminder sent 0m ago (a repeat within 6 h is not sent again)`;
-    return same(R.dedupe.journal, [`[jobs] ${R.dedupe.id} ${w}`]) && same(R.dedupe.events, [{ what: w, alarm: false }]) && R.dedupe.told.length === 0 && R.dedupe.count === 2;
+  ['held-lift', 'held', '…at the lift its fire is delivered', (r) => r.lift.starts === 1],
+  ['dedupe-said', 'dedupe', 'a notify fire folded into the same reminder within 6 h: said in the journal and as an event (no alarm), NO second notice', (r) => {
+    const w = `its fire due at ${hhmm(r.due)} was folded into the same reminder sent 0m ago (a repeat within 6 h is not sent again)`;
+    return same(r.journal, [`[jobs] ${r.id} ${w}`]) && same(r.events, [{ what: w, alarm: false }]) && r.told.length === 0 && r.count === 2;
   }],
-  ['failed-told', 'a fire that THREW, retried by two ticks: its owner told once (an alarm event + the notice, no wake), the slot kept as missed', (R) => {
-    const w = `its fire due at ${hhmm(R.failed.due)} failed — ${FAULT}`;
-    return same(R.failed.events, [{ what: w, alarm: true }]) && R.failed.told.length === 1 && R.failed.told[0].what === w && R.failed.told[0].wake === undefined && same(R.failed.slot, { at: R.failed.due, cause: 'failed' });
-  }],
-  ['failed-ends', '…a delivered fire then ends the stretch and drops the slot', (R) => R.failed.after.starts === 1 && R.failed.after.undelivered === null && R.failed.after.slot === null],
+  ['failed-told', 'failed', 'a fire that THREW, retried by two ticks: told once (an alarm event + a notice that starts no turn, its words BELTED for a subscriber), the slot kept as missed', (r) => same(r.events, [{ what: failWords(r.due), alarm: true }]) && r.told.length === 1 && r.told[0].what === failWords(r.due) && r.told[0].noWake === true && r.told[0].belted === true && same(r.slot, { at: r.due, cause: 'failed' })],
+  ['failed-ends', 'failed', '…a delivered run fire then drops the kept slot', (r) => r.after.starts === 1 && r.after.slot === null],
+  ['failed-notify-ends', 'failedNotify', 'a NOTIFY fire that threw, then delivered: the kept slot dropped by the notify fire too', (r) => r.after.fired === true && r.after.slot === null],
+  ['cycles-once', 'cycles', 'MUST 1 — delivered and skipped by turns, three times: ONE journal line, ONE event (no alarm), ONE notice; the skips counted on the record (3)', (r) => r.cyc.journal.length === 1 && r.cyc.events.length === 1 && r.cyc.events[0].alarm === false && r.cyc.told.length === 1 && r.cyc.starts === 3 && r.n === 3],
+  ['cycles-day', 'cycles', '…a day later the next skip is said again, with the count since its last notice', (r) => same(r.day.journal, [`[jobs] ${r.id} ${aliveWords(r.dueDay, r.child, AFTER_ONCE)} — 2 more since its last notice 1d ago, counted on the job`]) && r.day.told.length === 1],
+  ['cycles-act', 'cycles', '…a person\'s Stop begins it anew (its start again too): the next skip is said at once (no count carried)', (r) => r.act0.stopSaid === null && r.act0.said === null && same(r.act.journal, [`[jobs] ${r.id} ${aliveWords(r.dueAct, r.child, AFTER_ONCE)}`]) && r.actN === 1],
+  ['notifier-no-turn', 'notifier', 'MUST 2 — through the REAL notifier: every road (the live owner, its subscriber, an ended owner) asked with noWake — NO turn opened', (r) => r.calls.length === 3 && r.calls.every((c) => c.noWake === true) && r.turns === 0],
+  ['notifier-waits', 'notifier', '…the live owner\'s words wait in the stash for its next turn, and no ended conversation is parked for a wake', (r) => r.held === 1 && r.wakes === 0],
+  ['budget-kept', 'budget', 'a fire the memory budget refused: the slot kept as missed — on disk', (r) => same(r.disk, { at: r.at, cause: 'budget' })],
+  ['unread-kept', 'unread', 'a fire skipped beside an unreadable run record: the slot kept as missed — on disk', (r) => same(r.disk, { at: r.at, cause: 'unread' })],
+  ['again-drop', 'again', 'a person\'s Stop and start again: no slot owed, nothing said kept', (r) => r.slot === null && r.said === null],
+  ['again-noboot', 'again', '…and the next start fires nothing for the old slot', (r) => same(r.boot, [])],
+  ['guard-once', 'guard', 'a catch-up that met its previous run alive keeps NO slot again (once a start)', (r) => r.slot === null],
+  ['landing-held', 'landing', 'a catch-up fired while the storage holds: the start\'s ONE landing asked, the next fires held', (r) => r.asked === 1 && r.held === HOLD],
 ];
-const judge = (R) => ({ plants: PLANTS.filter(([, f]) => !f(R)).map(([n]) => n), red: ROWS.filter(([, , f]) => !f(R)).map(([k]) => k) });
+const judge = (R) => ({ plants: PLANTS.filter(([s, , f]) => R[s] && !f(R[s])).map(([, n]) => n), red: ROWS.filter(([, s, , f]) => R[s] && !f(R[s])).map(([k]) => k) });
 
 // ════════ §1 THE REAL ENGINE ════════
-console.log('§1 the real engine — every road of a due fire: delivered, or said');
+console.log('§1 the real engine — every road of a due fire: delivered, or said once a day by a notice that starts no turn');
 const REAL = await scenes(JobManager);
-for (const [n, f] of PLANTS) ok(f(REAL), n, REAL);
-for (const [, n, f] of ROWS) ok(f(REAL), n, REAL);
+for (const [s, n, f] of PLANTS) ok(f(REAL[s]), n, REAL[s]);
+for (const [, s, n, f] of ROWS) ok(f(REAL[s]), n, REAL[s]);
 
-// ════════ §2 THE RED COPIES — each puts one release line back ════════
-console.log('§2 the red copies: each silent place of the release, put back in a copy of src/jobs.js');
+// ════════ §2 THE RED COPIES — each takes one guarded line out (or puts the release's back), over the scenes it governs ════════
+console.log('§2 the red copies: each guarded line taken out of a copy of src/jobs.js');
 const MJ = mutantCopies('cron-fire-said', REPO);
 const JSRC = read('src/jobs.js');
 const COPIES = [
-  ['the alive skip silent (the release\'s bare return)', 'alive-silent', /^ {10}this\._cronNotDelivered\(job, 'alive', .*\n/m, '', ['alive-said', 'alive-event', 'alive-told', 'alive-slot', 'alive-stretch', 'none-said', 'restart-caught', 'restart-once', 'due-one']],
-  ['no catch-up of a skipped slot at a start', 'no-catch-up', "if (job.missedSlot && this._catchUpOwed && this._catchUpOwed.delete(job.id) && this._catchUpSkipped(job) === 'fired') {", 'if (false) {', ['restart-caught', 'restart-once']],
-  ['a catch-up beside the regular slot due', 'catch-up-beside', "    if (now() >= job.nextFireAt) { this._touch(job); return 'due'; }\n", '', ['due-one']],
-  ['the held slot silent (the release\'s bare return)', 'held-silent', 'if (!L0.ok) { this._heldDue(L0.why); return; }', 'if (!L0.ok) return;', ['held-said']],
-  ['the dedupe silent (the release\'s bare return)', 'dedupe-silent', /^ {8}this\._cronNotDelivered\(job, 'dedupe', .*\n/m, '', ['dedupe-said']],
-  ['a thrown fire told to nobody (the release\'s journal line only)', 'failed-untold', /^ {8}try \{ this\._cronNotDelivered\(job, 'failed', .*\n/m, '', ['failed-told']],
-  ['every skip said again (no stretch)', 'no-stretch', 'if (++st.n > 1) { if (marked) this._touch(job); return; }', '++st.n;', ['alive-stretch', 'held-said', 'failed-told']],
-  ['the owner woken for a skip (a billed turn)', 'wakes', 'if (tell) this._notifyOwner(job, { what });', "if (tell) this._notifyOwner(job, { what, wake: 'missed' });", ['alive-told', 'held-said', 'failed-told']],
+  ['the alive skip silent (the release\'s bare return)', 'alive-silent', /^ {10}this\._cronNotDelivered\(job, 'alive', .*\n/m, '', ['alive', 'none'], ['alive-said', 'alive-event', 'alive-told', 'alive-slot', 'alive-stretch', 'none-said', 'restart-caught', 'restart-once']],
+  ['no catch-up of a skipped slot at a start', 'no-catch-up', '        if (job.missedSlot && this._catchUpOwed && this._catchUpOwed.delete(job.id)) {\n', '        if (false) {\n', ['alive'], ['restart-caught', 'restart-once']],
+  ['a catch-up beside the regular slot due', 'catch-up-beside', "    if (now() >= job.nextFireAt - CATCH_UP_NEAR_MS) { this._touch(job); return 'due'; }\n", '', ['due', 'near'], ['due-one', 'near-one']],
+  ['no margin before the regular slot', 'no-margin', 'if (now() >= job.nextFireAt - CATCH_UP_NEAR_MS) {', 'if (now() >= job.nextFireAt) {', ['due', 'near'], ['near-one']],
+  ['the held slot silent (the release\'s bare return)', 'held-silent', 'if (!L0.ok) { this._heldDue(L0.why); return; }', 'if (!L0.ok) return;', ['held'], ['held-said']],
+  ['the dedupe silent (the release\'s bare return)', 'dedupe-silent', /^ {8}this\._cronNotDelivered\(job, 'dedupe', .*\n/m, '', ['dedupe'], ['dedupe-said']],
+  ['a thrown fire told to nobody (the release\'s journal line only)', 'failed-untold', /^ {8}try \{ this\._cronNotDelivered\(job, 'failed', .*\n/m, '', ['failed'], ['failed-told']],
+  ['every skip said again (no day)', 'no-day', 'if (st && Number.isFinite(st.at) && now() >= st.at && now() - st.at < LOSS_SAY_MS) {', 'if (false) {', ['alive', 'held', 'failed', 'cycles'], ['alive-stretch', 'held-said', 'failed-told', 'cycles-once', 'cycles-day']],
+  ['a delivered fire ends what was said (the first form)', 'delivered-resets', '_cronDelivered(job) { delete job.missedSlot; ', '_cronDelivered(job) { delete job.skipSaid; delete job.missedSlot; ', ['cycles'], ['cycles-once', 'cycles-day']],
+  ['a Stop keeps what was said', 'stop-keeps', /^ {4}if \(job\.kind === 'cron'\) delete job\.skipSaid;.*\n/m, '', ['cycles'], ['cycles-act']],
+  ['the notice asks a turn (no noWake on the event)', 'notice-turns', 'this._notifyOwner(job, { what: words, noWake: true, ', 'this._notifyOwner(job, { what: words, ', ['alive', 'held', 'failed', 'notifier'], ['alive-told', 'held-said', 'failed-told', 'notifier-no-turn', 'notifier-waits']],
+  ['the delivery drops noWake', 'deliver-turns', 'noWake: (ev && ev.noWake === true) || undefined, ', '', ['notifier'], ['notifier-no-turn', 'notifier-waits']],
+  ['the thrown words unbelted', 'unbelted', "{ slotAt: slot0, catchUp: true, journal: false, alarm: true, belt: true }", '{ slotAt: slot0, catchUp: true, journal: false, alarm: true }', ['failed'], ['failed-told']],
+  ['the budget skip keeps no slot', 'budget-unkept', /^ {8}this\._slotMissed\(job, job\.nextFireAt, 'budget'\);.*\n/m, '', ['budget'], ['budget-kept']],
+  ['the unread skip keeps no slot', 'unread-unkept', /^ {4}this\._slotMissed\(job, job\.nextFireAt, 'unread'\);.*\n/m, '', ['unread'], ['unread-kept']],
+  ['a start again keeps the slot', 'start-keeps', /^ {6}delete job\.missedSlot; delete job\.skipSaid;.*\n/m, '', ['again'], ['again-drop', 'again-noboot']],
+  ['a catch-up keeps its slot again', 'remarks', 'if (job._catchingUp || (job.catchUp', 'if ((job.catchUp', ['guard'], ['guard-once']],
+  ['the start\'s catch-ups not landed', 'unlanded', /^ {4}if \(owedLanding\) \{.*\n/m, '', ['landing'], ['landing-held']],
+  ['the notify fire drops no slot', 'notify-keeps', '      this._cronDelivered(job);   // B-8228\n', '', ['failedNotify'], ['failed-notify-ends']],
 ];
-for (const [what, tag, from, to, want] of COPIES) {
+for (const [what, tag, from, to, run, want] of COPIES) {
   let X = null;
   try { X = MJ.load('src/jobs.js', anchored(JSRC, from, to, what), tag); } catch (e) { ok(false, `CONTROL «${what}»: its copy was built`, e.message); continue; }
-  const R = await scenes(X.JobManager);
+  const R = await scenes(X.JobManager, run);
   const j = judge(R);
-  ok(j.plants.length === 0, `CONTROL «${what}»: every plant witnessed in the copy`, j.plants);
-  ok(same([...j.red].sort(), [...want].sort()), `CONTROL «${what}»: exactly ${want.join(', ')} go red`, j.red);
+  ok(j.plants.length === 0, `CONTROL «${what}»: every plant of its scenes witnessed in the copy`, j.plants);
+  ok(same([...j.red].sort(), [...want].sort()), `CONTROL «${what}» (scenes ${run.join(', ')}): exactly ${want.join(', ')} go red`, j.red);
 }
 for (const r of copiesCensus(MJ.files, MJ.dir, REPO, { minCopies: COPIES.length, label: 'B-8228 ' })) ok(r.pass === true, r.name + (r.pass ? '' : ' — ' + r.detail));
 report();

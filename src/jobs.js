@@ -165,6 +165,13 @@ const now = () => Date.now();
 const clockOf = (ms) => { if (!Number.isFinite(ms)) return 'its time'; const d = new Date(ms); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
 /** B-8228: why a slot was skipped, as its catch-up says it */
 const SKIP_WHY = Object.freeze({ alive: 'its previous run was still running', failed: 'its fire failed', budget: 'the memory budget refused its run', unread: 'its run\'s process record could not be read' });
+/** B-8228 round r5814 (MUST 1): A PERSON IS TOLD OF A LOSS ONCE, NOT AT ITS EVERY RETURN — a schedule's skip is said once a DAY per
+ *  cause (the rest counted on the job's own record, `skipSaid`; a delivered fire does not end it), or again once a person or an agent
+ *  acts on the job (a Stop, a start again) */
+const LOSS_SAY_MS = 24 * 3600e3;
+/** B-8228 (the round's should): a skipped slot is folded into its regular one when that one is this near — a restart just before
+ *  it gives ONE fire, never a catch-up and then the regular fire beside its run */
+const CATCH_UP_NEAR_MS = 15 * 60e3;
 const rid = () => 'jb-' + crypto.randomBytes(4).toString('hex');
 // triage archive (design §13): newest ARCHIVE_CAP records kept; the sweep
 // runs at boot and every ARCHIVE_SWEEP_MS on the engine's existing 5 s tick
@@ -1618,7 +1625,7 @@ class JobManager {
     // the floor), with or without the job record still in the registry
     const retry = { producer: 'jobs', meta: { jobId: job.id, jobName: this.labelOf(job), ev: { what: (ev && ev.what) || job.state, at: (ev && ev.at) || now(), ...(!subscriber && ev && ev.wake === 'result' && ev.personTold !== true && job.state === 'failed' ? { away: M.awayFactsOf(job) } : {}) }, subscriber: !!subscriber, ...(mark ? { sub: true } : {}) } };   // the NAME belted (lane job-notify-user r3)
     const deliver = this.d.deliverToConversation
-      ? this.d.deliverToConversation(cid, text, { fromName: 'Background Work · ' + this.labelOf(job), kind: 'notification', spendReason: 'job-notification', retry })
+      ? this.d.deliverToConversation(cid, text, { fromName: 'Background Work · ' + this.labelOf(job), noWake: (ev && ev.noWake === true) || undefined, kind: 'notification', spendReason: 'job-notification', retry })   // B-8228 (r5814 MUST 2): a notice of a lost fire NEVER starts a turn — it joins a running one, else the stash keeps it for the next
       : Promise.resolve({ ok: false, reason: 'no delivery lane wired' });
     Promise.resolve(deliver).then((r) => {
       if (r && r.ok) {
@@ -4876,16 +4883,19 @@ class JobManager {
     // the census cure ((b)): a fired slot not on disk HOLDS the next fires (a slot fired twice is money): this tick lands it first,
     // and fires nothing while the disk does not hold it (a kill would re-fire every slot fired over a store that never landed)
     if (this._cronHeld) { const L0 = this._onDisk(this.file, 'a held schedule\'s slot'); if (!L0.ok) { this._heldDue(L0.why); return; } this._cronHeld = null; }   // B-8228: a due fire's wait is SAID
+    let owedLanding = false;   // B-8228: a catch-up fired this tick, its slot not yet landed (one flush after the loop)
     for (const job of this.jobs.values()) {
       if (job.kind !== 'cron' || !job.desiredUp) continue;
+      const slot0 = job.nextFireAt;   // B-8228: the slot this tick is about (a throw after it moved still names this one)
       try {
         if (job.nextFireAt == null) { job.nextFireAt = M.nextFire(job.schedule, now()); this._dirty = true; continue; }
-        // B-8228: A SLOT SKIPPED WHILE THE LAST HUB RAN is caught up ONCE at this start (_catchUpSkipped); its fire lands as a
-        // fired slot does (the census cure (b) below: a slot fired twice is money), and a regular slot due now is this start's one fire
-        if (job.missedSlot && this._catchUpOwed && this._catchUpOwed.delete(job.id) && this._catchUpSkipped(job) === 'fired') {
-          this._save(); const L = this._onDisk(this.file, 'a skipped slot\'s catch-up');
-          if (!L.ok) { this._cronHeld = L.why || 'not on disk'; return; }   // the next fires wait for this one
-          continue;
+        // B-8228: A SLOT SKIPPED WHILE THE LAST HUB RAN is caught up ONCE at this start (_catchUpSkipped); a fired catch-up's slot
+        // lands with the start's ONE flush after the loop (the census cure (b): a slot fired twice is money; a spawn lands its own
+        // intent first, with the slot's drop in the same file), and a regular slot due now or within minutes is this start's one fire
+        if (job.missedSlot && this._catchUpOwed && this._catchUpOwed.delete(job.id)) {
+          const c = this._catchUpSkipped(job);
+          if (c === 'fired') owedLanding = true;
+          if (c !== 'due') continue;
         }
         if (now() < job.nextFireAt) continue;
         const missedByMs = now() - job.nextFireAt;
@@ -4923,26 +4933,38 @@ class JobManager {
         // the fire cannot ride (a spawn waits on its own intent), so the release's window after a fire stays this short, never paced
         this._save(); const L = this._onDisk(this.file, 'a schedule\'s next time');
         if (!L.ok) { this._cronHeld = L.why || 'not on disk'; return; }   // the census cure ((b)): the next fires wait for this slot
+        owedLanding = false;   // B-8228: this landing carried the start's catch-ups too (one file)
       } catch (e) {
         this.d.log(`[jobs] cron fire failed for ${job.id}:`, e.message);
-        try { this._cronNotDelivered(job, 'failed', `its fire due at ${clockOf(job.nextFireAt)} failed — ${e.message}`, { catchUp: true, journal: false }); } catch { }   // B-8228: its owner hears it too
+        try { this._cronNotDelivered(job, 'failed', `its fire due at ${clockOf(slot0)} failed — ${e.message} (the next tick tries it again; a VibeSpace restart before it is delivered catches it up once)`, { slotAt: slot0, catchUp: true, journal: false, alarm: true, belt: true }); } catch { }   // B-8228: its owner hears it too
       }
     }
+    // B-8228 (the round's should): the start's catch-ups land by ONE flush — never one synchronous flush each
+    if (owedLanding) { this._save(); const L = this._onDisk(this.file, 'the start\'s catch-ups'); if (!L.ok) this._cronHeld = L.why || 'not on disk'; }
   }
   /** B-8228 (lane bl-jobs, agent feedback fb-08aa56bc8c: a daily reminder lost on a running hub, no line at its minute, no catch-up
-   *  at the next start): A DUE FIRE THAT IS NOT DELIVERED IS SAID — never silent. ONCE A STRETCH per job and cause (the first; the
-   *  rest are counted; a delivered fire or a new cause begins a new stretch): in the journal, as the job's event (its owner reads
-   *  its jobs' lines; `alarm` for a fire LOST, as a missed time is) and, `tell`, to its owner — with NO wake: a skipped fire is no
-   *  result, and resuming an ended conversation for it is a billed turn nobody asked for (it reads the line at its next turn).
-   *  `catchUp`: the slot counts as missed for the next start's catch-up (_slotMissed) */
-  _cronNotDelivered(job, cause, what, { slotAt = job.nextFireAt, catchUp = false, tell = true, alarm = true, journal = true } = {}) {
+   *  at the next start): A DUE FIRE THAT IS NOT DELIVERED IS SAID — never silent. ONCE A DAY per job and cause (round r5814, MUST 1: a
+   *  person is told of a loss once, not at its every return — a delivered fire does not end it; the rest are COUNTED on the job's own
+   *  record, `skipSaid`, and the next notice names how many; a Stop or a start again of the job begins it anew): in the journal, as
+   *  the job's event (`alarm` only for a fire that FAILED; a skip the job's own setting asks for — one run at a time — is a plain fact)
+   *  and, `tell`, to its owner — a notice that NEVER STARTS A TURN (MUST 2: `noWake` — it joins a turn already running, else it waits in
+   *  the stash and is read at the conversation's next turn; no ended conversation is resumed for it). `belt`: the words carry text the
+   *  hub did not write (an error's), belted for a subscriber. `catchUp`: the slot counts as missed for the next start (_slotMissed) */
+  _cronNotDelivered(job, cause, what, { slotAt = job.nextFireAt, catchUp = false, tell = true, alarm = false, journal = true, belt = false } = {}) {
     const marked = catchUp && this._slotMissed(job, slotAt, cause);
-    const st = job._undelivered && job._undelivered.cause === cause ? job._undelivered : (job._undelivered = { cause, n: 0 });
-    if (++st.n > 1) { if (marked) this._touch(job); return; }
-    if (journal) this.d.log(`[jobs] ${job.id} ${what}`);
-    if (alarm) this._touch(job, { what, alarm: true });   // a fire lost (its previous run alive, a failed fire): the alarm, as a missed time
-    else this._touch(job, { what });   // a fire that waits (the held slot) or was folded into the same reminder: an event
-    if (tell) this._notifyOwner(job, { what });
+    const said = job.skipSaid || (job.skipSaid = {}), st = said[cause];
+    if (st && Number.isFinite(st.at) && now() >= st.at && now() - st.at < LOSS_SAY_MS) {   // said within the day: counted, once a slot
+      if (st.slot !== slotAt) { st.n = (Number(st.n) || 1) + 1; st.slot = slotAt; }
+      if (marked) this._touch(job);
+      return;
+    }
+    const more = st && Number(st.n) > 1 ? ` — ${Number(st.n) - 1} more since its last notice ${this._hum(now() - st.at)} ago, counted on the job` : '';
+    said[cause] = { at: now(), n: 1, slot: slotAt };
+    const words = what + more;
+    if (journal) this.d.log(`[jobs] ${job.id} ${words}`);
+    if (alarm) this._touch(job, { what: words, alarm: true });   // a fire that FAILED: the alarm, as a missed time
+    else this._touch(job, { what: words });   // a skip by the job's own setting, a fire that waits (held) or was folded: a plain fact
+    if (tell) this._notifyOwner(job, { what: words, noWake: true, ...(belt ? { agentWhat: true } : {}) });
   }
   /** B-8228: A SLOT SKIPPED WHILE THE HUB RUNS counts as MISSED for the next start's catch-up (catchUp once; none: not kept; a
    *  one-time schedule's skip is said by its own road) — ONE slot kept, the last; a delivered fire drops it (it covers the stretch,
@@ -4952,30 +4974,31 @@ class JobManager {
     if (job.missedSlot && job.missedSlot.at === at && job.missedSlot.cause === cause) return false;
     job.missedSlot = { at, cause }; return true;
   }
-  /** B-8228: a fire DELIVERED ends its stretch of undelivered ones, and covers a skipped slot owed its catch-up */
-  _cronDelivered(job) { delete job._undelivered; delete job.missedSlot; }
-  /** B-8228: THE CATCH-UP OF A SKIPPED SLOT, once at a start → 'fired' (its slot lands as a fired slot does) | 'said' | 'due' (the
-   *  regular slot is due now: its own catch-up is this start's one fire) */
+  /** B-8228: a fire DELIVERED covers a skipped slot owed its catch-up (what its skips said stays: once a day, MUST 1) */
+  _cronDelivered(job) { delete job.missedSlot; if (job._catchingUp) job._caughtUp = true; }
+  /** B-8228: THE CATCH-UP OF A SKIPPED SLOT, once at a start → 'fired' (delivered: its slot lands with the start's one flush) | 'said'
+   *  (not caught up, or not delivered — said by its own road) | 'due' (the regular slot is due now or within CATCH_UP_NEAR_MS: ITS
+   *  fire is this start's one) */
   _catchUpSkipped(job) {
     const ms = job.missedSlot; delete job.missedSlot;
-    if (now() >= job.nextFireAt) { this._touch(job); return 'due'; }
+    if (now() >= job.nextFireAt - CATCH_UP_NEAR_MS) { this._touch(job); return 'due'; }
     const why = SKIP_WHY[ms.cause] || ms.cause;
     if ((job.catchUp || 'once') === 'none') { this._touch(job, { what: `its fire skipped at ${clockOf(ms.at)} (${why}) is not caught up — its catch-up is none` }); return 'said'; }
     this._touch(job, { what: `catching up its fire skipped at ${clockOf(ms.at)} (${why}) — once, at this start` });
     job._catchingUp = ms;
-    try { this._fireCron(job, 'boot'); }
+    let fired = false;
+    try { this._fireCron(job, 'boot'); fired = job._caughtUp === true; }
     catch (e) {
-      if (!e || e.code !== 'EVSNOTONDISK') this._cronNotDelivered(job, 'failed', `its catch-up of the fire skipped at ${clockOf(ms.at)} failed — ${e && e.message}`, { slotAt: ms.at });   // a refused run said its own
-      return 'said';
-    } finally { delete job._catchingUp; }
-    return 'fired';
+      if (!e || e.code !== 'EVSNOTONDISK') this._cronNotDelivered(job, 'failed', `its catch-up of the fire skipped at ${clockOf(ms.at)} failed — ${e && e.message}`, { slotAt: ms.at, alarm: true, belt: true });   // a refused run said its own
+    } finally { delete job._catchingUp; delete job._caughtUp; }
+    return fired ? 'fired' : 'said';
   }
   /** B-8228: THE HELD SLOT — a fired slot not on disk holds every schedule's next fire (the census cure (b)); each fire DUE meanwhile
    *  is said once a stretch: it waits, and fires once the record lands (the release's own catch-up, at the lift's tick) */
   _heldDue(why) {
     for (const job of this.jobs.values()) {
       if (job.kind !== 'cron' || !job.desiredUp || job.nextFireAt == null || now() < job.nextFireAt) continue;
-      try { this._cronNotDelivered(job, 'held', `its fire due at ${clockOf(job.nextFireAt)} waits — the jobs record is not on disk yet (${why || 'not on disk'}); it fires once the record lands`, { alarm: false }); } catch { }
+      try { this._cronNotDelivered(job, 'held', `its fire due at ${clockOf(job.nextFireAt)} waits — the jobs record is not on disk yet (${why || 'not on disk'}); it fires once the record lands`); } catch { }
     }
   }
   _fireCron(job, trigger) {
@@ -4986,7 +5009,7 @@ class JobManager {
       if (job._lastNotify.key === key && now() - job._lastNotify.ts < 6 * 3600e3) {   // dedupe window
         job._lastNotify.count = (job._lastNotify.count || 1) + 1;
         // B-8228: SAID once a stretch, in the journal and as its event — its owner already holds the same reminder (no second notice)
-        this._cronNotDelivered(job, 'dedupe', `its fire due at ${clockOf((job._catchingUp || {}).at || job.nextFireAt)} was folded into the same reminder sent ${this._hum(now() - job._lastNotify.ts)} ago (a repeat within 6 h is not sent again)`, { tell: false, alarm: false });
+        this._cronNotDelivered(job, 'dedupe', `its fire due at ${clockOf((job._catchingUp || {}).at || job.nextFireAt)} was folded into the same reminder sent ${this._hum(now() - job._lastNotify.ts)} ago (a repeat within 6 h is not sent again)`, { tell: false });
         return;
       }
       job._lastNotify = { key, ts: now(), count: 1 };
@@ -5519,6 +5542,7 @@ class JobManager {
     delete job._startAfterStop;   // B-cac2: a stop pressed after a remembered start (or a restart) means stopped — it starts no more
     delete job._press;   // B-b14a r931: a Stop ends the presses waiting on a start — the next press retakes the snapshot (its undo never restores over this Stop)
     if (job.kind === 'cron') delete job._budgetSkips;   // …and a schedule's stretch of skipped fires
+    if (job.kind === 'cron') delete job.skipSaid;   // B-8228: an act on the job — its next skip is said again (not counted under the old notice)
     if (job.kind === 'service' || job.kind === 'cron') { job.desiredUp = false; }
     job._stopRequested = true;
     if (job.kind === 'service') this._teardownPublish(job);
@@ -5581,7 +5605,7 @@ class JobManager {
       const vet = M.vetSpec(job); // B-f8c7: a cron spawns only at its next fire — reviving one the vet refuses answers NOW
       if (!vet.ok) { this._refuseRun(job, vet, 'manual'); return { error: vet.error }; }
       delete job._budgetSkips;   // B-b14a: a schedule the owner started again begins a new stretch of skipped fires (its first raises the alarm)
-      delete job.missedSlot; delete job._undelivered;   // B-8228: …and owes no skipped slot (from now, no fire to remember)
+      delete job.missedSlot; delete job.skipSaid;   // B-8228: …and owes no skipped slot (from now, no fire to remember); its next skip is said again
       job.state = 'scheduled'; job.nextFireAt = M.nextFire(job.schedule, now(), undefined, null); this._touch(job); this._save(); // lane int361: from now, no fire to remember
       const vaultWait = this._cronVaultWait(job); // round 2: its fires would wait — said, never a bare «ok»
       return { ok: true, ...(vaultWait ? { vaultWait } : {}) }; }

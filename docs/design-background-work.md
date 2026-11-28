@@ -233,8 +233,9 @@ no silent skip exists anywhere.
 B-8228 (2026-11-28) made the last line true: four places of the cron road skipped in
 silence until then — a fire beside its previous run still alive, the held slot (a fired
 slot not on disk holds the next fires), the notify dedupe, a fire that threw. Each is
-now said once a stretch (the journal, the job's event, its owner told with no wake), and
-a slot skipped while the hub runs is caught up once at the next start (`missedSlot`).
+now said once a day per job and cause (the journal, the job's event, its owner told by a
+notice that starts no turn: `noWake`), the rest counted on the job's record; a slot
+skipped while the hub runs is caught up once at the next start (`missedSlot`).
 
 ### 6.3b Passive context injection (replaces wake; owner decision)
 
