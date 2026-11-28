@@ -211,11 +211,18 @@ function setupSessionPty(session, id, ptyProcess, { cleanupOnExit = true, catchU
   if (caught || gate) { if (onDataOwn) Object.defineProperty(ptyProcess, 'onData', onDataOwn); else delete ptyProcess.onData; }
   if (gate) {
     const feedAll = (text) => { for (const cb of gate.cbs.slice()) { try { cb(text); } catch (e) { console.warn(`[${id}] the restore's fence: a consumer threw (${e && e.message})`); } } };
-    const openGate = (why) => {
+    const openGate = (why, { exit = false } = {}) => {
       if (gate.open) return;
       gate.open = true; if (gate.timer) { clearTimeout(gate.timer); gate.timer = null; }
-      const held = gate.held.join(''); gate.held = []; gate.size = 0; gate.tail = '';
+      let held = gate.held.join(''); gate.held = []; gate.size = 0; gate.tail = '';
+      // B-5a4d (r5852 (2)): an EXIT before the fence (a conversation that ended INSIDE the window) — its last lines are in its file: read
+      // ONCE more from the fence's own mark; what the stream did not bring is fed first, whole lines (said-journal exitGap: fenceGap's match)
+      if (exit) {
+        let gx = null; try { gx = SJ.exitGap(fence.read(fence.rb), held, gate.fed); } catch (e) { gx = { skipped: (e && e.message) || String(e) }; }
+        if (gx && gx.lost) { if (gx.drop && session.buffer.endsWith(gx.drop)) session.buffer = session.buffer.slice(0, session.buffer.length - gx.drop.length); feedAll(gx.lost); }
+      }
       if (why) console.warn(`[${id}] the restore's fence: ${why} — what the survivor said between its catch-up and its connect was not read`);
+      if (held && ptyProcess._pipe) held = SJ.dropTornHead(held, session.buffer);   // r5852 (1): a pipe's leading fragment of the read's last whole line never reaches the ring
       if (held) feedAll(held);
     };
     const askFence = () => {   // ONCE: dtach's at its first byte (its client is connected and raw — the ask is never echoed); a daemon pipe's at once (below)
@@ -243,7 +250,10 @@ function setupSessionPty(session, id, ptyProcess, { cleanupOnExit = true, catchU
         feedAll(gap.lost);
         session._lastPtyDataAt = lastAt;   // the file's, not a byte of this bridge
       }
-      if (before) feedAll(before);
+      // r5852 (1): A TORN FRAGMENT NEVER REACHES THE RING — when the gap is skipped on a pipe, a leading partial line is the tail of the
+      // read's last whole line (its write to the stream still running at the attach): dropped (said-journal dropTornHead)
+      const lead = gap.skipped && ptyProcess._pipe ? SJ.dropTornHead(before, session.buffer) : before;
+      if (lead) feedAll(lead);
       if (after) feedAll(after);
     });
     // B-5a4d (lane bl-keys-misc, 主开发 r5757 (1)): a daemon PIPE has no preamble — attached at its file's END it sends nothing until the
@@ -255,7 +265,7 @@ function setupSessionPty(session, id, ptyProcess, { cleanupOnExit = true, catchU
     if (ptyProcess._pipe && !gate.id) askFence();
     gate.timer = setTimeout(() => openGate(`no fence came back in ${FENCE_WAIT_MS} ms`), FENCE_WAIT_MS);
     if (gate.timer.unref) gate.timer.unref();
-    try { ptyProcess.onExit(() => openGate(null)); } catch { }
+    try { ptyProcess.onExit(() => openGate(null, { exit: true })); } catch { }   // r5852 (2): an exit before the fence reads the file once more
   }
   if (caught) {
     if (session.mode === 'chat') {

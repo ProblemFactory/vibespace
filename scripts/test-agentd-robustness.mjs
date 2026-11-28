@@ -10,6 +10,9 @@
 //      not deadlock, offsets stay exact, large transfers complete.
 //   5. CONCURRENCY: two pipe sessions on one daemon; a fat transfer on one
 //      must not starve the other (per-channel credit fairness).
+//   6. ATTACH AT ITS FILE'S END (B-5a4d, r5757): an attach at 'end' gets only what is said after it (its control: an attach at 0
+//      replays all); an ended session answers its exit in the open, no byte after; an end that cannot be read is refused by name
+//      BEFORE any open (a placed ELOOP on its output's path).
 // Uses a controllable in-process bridge (a duplex pair with a togglable
 // "cut" + latency) so drops/latency are precise. Throwaway root only.
 // Run: node scripts/test-agentd-robustness.mjs
@@ -212,6 +215,47 @@ console.log('— 5. CONCURRENCY: fat transfer on one session must not starve ano
   const bContig = bPings.every((v, i) => v === i);
   check('session B kept flowing while A flooded 2MB (no starvation)', bPings.length === 10 && bContig, `B got ${bPings.length} pings, A got ${a.buf.length} bytes`);
   check('session A also delivered its fat payload', a.buf.length > 1000000, `${a.buf.length} bytes`);
+  conn.mux.destroy();
+}
+
+console.log('— 6. ATTACH AT ITS FILE\'S END (B-5a4d, 主开发 r5757): only what is said from the attach; an ended session answers its exit in the open; an end that cannot be read is refused BEFORE any open —');
+{
+  const ECHO = 'let b="";process.stdin.setEncoding("utf8");process.stdin.on("data",d=>{b+=d;let i;while((i=b.indexOf("\\n"))!==-1){const l=b.slice(0,i);b=b.slice(i+1);console.log("SAID:"+l)}});setInterval(()=>{},1e3);';
+  const waitFor = async (f, ms = 5000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (f()) return true; await sleep(20); } return !!f(); };
+  const conn = await connectVia(makeBridge());
+  const a = openPipe(conn, { sid: 'end-1', cmd: process.execPath, args: ['-e', ECHO] });
+  await a.ready;
+  a.write('one\ntwo\n');
+  await waitFor(() => a.buf.toString().includes('SAID:two'));
+  const late = openPipe(conn, { sid: 'end-1', offset: 'end' });
+  const lr = await late.ready;
+  a.write('three\n');
+  await waitFor(() => late.buf.toString().includes('SAID:three'));
+  await sleep(150);
+  check(`an attach at 'end' on the REAL daemon gets ONLY what is said after it (${JSON.stringify(late.buf.toString())}); the first attach has all three`, late.buf.toString() === 'SAID:three\n' && /SAID:one\nSAID:two\nSAID:three\n/.test(a.buf.toString()) && lr.existing === true, JSON.stringify({ late: late.buf.toString(), first: a.buf.toString() }));
+  const zero = openPipe(conn, { sid: 'end-1', offset: 0 });
+  await zero.ready; await waitFor(() => zero.buf.toString().includes('SAID:three'));
+  check('…its control: an attach at 0 (what an older agent made of «end») replays all three', /SAID:one\nSAID:two\nSAID:three\n/.test(zero.buf.toString()), JSON.stringify(zero.buf.toString()));
+  // an ENDED session: its child said its line and exited; an attach at its end answers its exit in the open — and nothing more comes
+  const e = openPipe(conn, { sid: 'end-2', cmd: process.execPath, args: ['-e', 'console.log("BYE")'] });
+  await e.ready;
+  const meta2 = path.join(stateDir, 'sessions', 'end-2.json');
+  await waitFor(() => { try { return JSON.parse(fs.readFileSync(meta2, 'utf8')).exited !== undefined; } catch { return false; } });
+  const ea = openPipe(conn, { sid: 'end-2', offset: 'end' });
+  const er = await ea.ready;
+  await sleep(300);
+  check(`an attach at 'end' to a session that had ENDED: the open answers its exit (exited ${er.exited}) and nothing more comes (${ea.buf.length} bytes — not even its exit line)`, er.exited === 0 && ea.buf.length === 0, JSON.stringify({ er, bytes: ea.buf.toString() }));
+  // an END that cannot be read (a placed fault: its output's path a link to itself — ELOOP; the child writes on through its own descriptor)
+  const out1 = path.join(stateDir, 'sessions', 'end-1.out'), kept = out1 + '.kept';
+  fs.renameSync(out1, kept); fs.symlinkSync(path.basename(out1), out1);
+  let opened = false, refused = null;
+  const bad = openPipe(conn, { sid: 'end-1', offset: 'end' });
+  bad.ready.then(() => { opened = true; }, (err) => { refused = String(err && err.message); });
+  await waitFor(() => opened || refused !== null, 3000);
+  fs.unlinkSync(out1); fs.renameSync(kept, out1);
+  check(`an END that cannot be read: refused BY NAME before any open (${refused}) — never an open handle with no tail and no word`, !opened && /the end of its output could not be read \(ELOOP\)/.test(refused || ''), JSON.stringify({ opened, refused }));
+  for (const sid of ['end-1', 'end-2']) { try { conn.mux.control({ op: 'kill-pipe-session', sid }); } catch { } }
+  await sleep(200);
   conn.mux.destroy();
 }
 

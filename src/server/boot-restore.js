@@ -1474,17 +1474,23 @@ function restoreAgentdPipeSessions() {
       // r5757 (1): only a wrapper that answers a FENCE closes the window between this read and the daemon's attach at its end (every
       // line it says is in its file before it is said) — a wrapper that answers none keeps the release's road, said
       const R = atEnd ? wrapperReadAtRestore(id, meta, null) : null;
-      const fenced = !!(R && R.restoreBuf && R.restoreBuf.fence);
+      // r5852 (3): THE OFFSET IS CHOSEN AFTER THE CATCH-UP IS KNOWN — the attach at the END only where the read, its catch-up (the SAME turn
+      // as the attach below, as on the dtach road) and a FENCE join it; a catch-up skipped, or a wrapper with no fence, keeps the release's
+      // numeric offset (never «end» with nothing to join it), said
+      const caught0 = R && R.restoreBuf && R.restoreBuf.fence ? restoreCatchUp(R.restoreBuf) : null;
+      const fence0 = R ? restoreFenceOf(R.restoreBuf, caught0) : null;
+      const fenced = !!fence0;
       let offset = 0, caught = null, fence = null;
       if (fenced) {
         Object.assign(session, { buffer: R.savedBuffer, ...restoredStreaming(R.savedBuffer, R.wrapperStreaming), _goal: R.wrapperGoal, _goalStatus: R.wrapperGoalStatus, _goalElapsed: R.wrapperGoalElapsed, _goalTokensUsed: R.wrapperGoalTokens, _todos: R.wrapperTodos || null, _restoreAgentTasks: R.wrapperAgentTasks });
         applyWrapperRead(session, id, meta, R);
-        caught = restoreCatchUp(session._restoreBuf);   // the SAME turn as the attach below, as on the dtach road
-        if (caught && caught.skipped) console.warn(`[restore] daemon pipe session ${id}: what it wrote since the restore's read is not caught up — ${caught.skipped}`);
-        fence = restoreFenceOf(session._restoreBuf, caught);
+        caught = caught0; fence = fence0;
       } else {
         try { offset = fs.statSync(path.join(BUFFERS_DIR, id + '.buf')).size; } catch { }
-        console.warn(`[restore] daemon pipe session ${id}: ${atEnd ? 'its wrapper answers no fence (an older wrapper, or its sidecar unread) — the window between the read and the attach cannot be closed' : 'its device agent does not attach at its file\'s end (an older agent)'} — re-opened as before; what it held is drawn once both are updated`);
+        const why = !atEnd ? 'its device agent does not attach at its file\'s end (an older agent)'
+          : !(R && R.restoreBuf && R.restoreBuf.fence) ? 'its wrapper answers no fence (an older wrapper, or its sidecar unread) — the window between the read and the attach cannot be closed'
+          : `what it wrote since the restore's read is not caught up (${(caught0 && caught0.skipped) || 'its read did not end'}) — nothing would join an attach at its end`;
+        console.warn(`[restore] daemon pipe session ${id}: ${why} — re-opened as before (the release's road)`);
       }
       const h = await dm.openPipeSession({ sid: id, offset: fenced ? 'end' : offset });
       // the SAME duck as ws-create's R6 create path (it was a verbatim one-slot
@@ -1501,7 +1507,14 @@ function restoreAgentdPipeSessions() {
       // r5757 (3): an attach at its END to a conversation that has already ENDED brings nothing more — not even its exit line (it is
       // before the end). The hub learns it from the open's own answer (`exited`, the daemon's record of the child's exit) and ends the
       // session on the shim's OWN exit road, as the child's exit would (a handle with no `ready`: nothing to read)
-      if (h.ready && typeof h.ready.then === 'function') h.ready.then((r) => { if (r && r.exited !== undefined && r.exited !== null) { console.log(`[restore] daemon pipe session ${id}: it had ENDED (code ${r.exited}) — ended from the open's answer`); try { h.onExit(Number(r.exited) || 0); } catch { } } }, () => { });
+      if (h.ready && typeof h.ready.then === 'function') h.ready.then((r) => { if (r && r.exited !== undefined && r.exited !== null) { console.log(`[restore] daemon pipe session ${id}: it had ENDED (code ${r.exited}) — ended from the open's answer`); try { h.onExit(Number(r.exited) || 0); } catch { } } }, (e) => {
+        // B-5a4d follow (主开发 r5757): an attach the daemon REFUSED (its end could not be read) is said, and the session is the dtach road's
+        // failed attach: no pty, the reason kept — a send says it in these words (src/server/user-input.js), never «sent» into a dead channel
+        const why = String((e && e.message) || e).slice(0, 200);
+        console.warn(`[restore] daemon pipe session ${id}: its attach was refused (${why}) — not reconnected; a send says it`);
+        if (session.pty === shim) session.pty = null;
+        session._attachFailed = why;
+      });
     }).catch((e) => console.warn(`[restore] daemon pipe session ${id} not re-opened (view-only rescue covers it): ${e.message}`));
   }
 }

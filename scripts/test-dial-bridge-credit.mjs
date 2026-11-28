@@ -40,7 +40,9 @@
 //      the file held, then exactly what is written after (RED: the release's tail reads 'end' as 0 — the whole file); the client
 //      asks 'end' only of a daemon that says pipe-attach-end — an older one is refused by name, nothing sent, and an open that
 //      names a command never takes it (RED: a client without the gate sends it to the older daemon); agentd.js hands 'end' to
-//      its tail as it is and names the capability in its hello.
+//      its tail as it is and names the capability in its hello. Its follow (r5757): the END is read BEFORE the open is said (attach-roads
+//      endOf: a missing file 0, any other failure thrown by name ⇒ the attach refused, never an open handle with no tail) — the order
+//      pinned in the handler (its control: slice 1's handler fails it); endOf's three answers
 import fs from 'node:fs';
 import path from 'node:path';
 import net from 'node:net';
@@ -527,9 +529,23 @@ console.log('§10 attach at the END (B-5a4d): the daemon\'s tail sends only what
     R.end();
   }
   const AGD = fs.readFileSync(path.join(REPO, 'src/agentd/agentd.js'), 'utf8');
-  ok('agentd.js: attach-pipe-session hands \'end\' to its tail as it is (every other offset a number, as before), and its hello names pipe-attach-end — the tail itself is fileTail (§9), read above',
-    /if \(msg\.op === 'attach-pipe-session'\) \{[\s\S]{0,400}pipeSessions\.attach\(msg\.sid, msg\.chan, mux, msg\.offset === 'end' \? 'end' : \(Number\(msg\.offset\) \|\| 0\)\);/.test(AGD)
+  // B-5a4d follow (主开发 r5757): the END is read BEFORE the open is said — a read that fails refuses the attach by name (session-error),
+  // never an open handle with no tail and no word. The order pinned in the handler's own text; its control: slice 1's handler (the end
+  // read by the tail AFTER the open) fails the same pin
+  const handlerOrder = (src) => { const i0 = src.indexOf("if (msg.op === 'attach-pipe-session') {"), i1 = src.indexOf("if (msg.op === 'kill-pipe-session')", i0); if (i0 < 0 || i1 < 0) return false; const h = src.slice(i0, i1);
+    const iEnd = h.indexOf("const at = msg.offset === 'end' ? AR.endOf({ file: pipeSessions._paths(msg.sid).out, fs }) : (Number(msg.offset) || 0);"), iOpen = h.indexOf("mux.control({ op: 'pipe-session-open'"), iAtt = h.indexOf('pipeSessions.attach(msg.sid, msg.chan, mux, at);');
+    return iEnd > 0 && iOpen > iEnd && iAtt > iOpen; };
+  const SLICE1 = "      if (msg.op === 'attach-pipe-session') {\n        try {\n          const st = pipeSessions.stat(msg.sid);\n          mux.control({ op: 'pipe-session-open', chan: msg.chan, sid: msg.sid, pid: st.pid, existing: true, exited: st.exited });\n          pipeSessions.attach(msg.sid, msg.chan, mux, msg.offset === 'end' ? 'end' : (Number(msg.offset) || 0));\n        } catch (e) { }\n      }\n      if (msg.op === 'kill-pipe-session') { }";
+  ok('agentd.js: attach-pipe-session reads the END (attach-roads endOf) BEFORE it says the open, then attaches at that number (every other offset a number, as before), and its hello names pipe-attach-end',
+    handlerOrder(AGD)
     && /'pipe-detach' \/\*[^*]*\*\/, 'pipe-attach-end' \/\*[^*]*\*\/, 'device-key'/.test(AGD) && /const tail = AR\.fileTail\(\{ file: P2\.out, offset, fs, send: \(b\) => mux\.data\(chan, b\) \}\);/.test(AGD));
+  ok('CONTROL (the pin\'s own): slice 1\'s handler — the end read by the tail AFTER the open is said — fails the order pin', !handlerOrder(SLICE1));
+  // endOf, PURE over the fs it is given: a real file → its size; a file not there yet → 0 (its start); any other failure → THROWS, named
+  const ef2 = path.join(tmp, 'end-of.out'); fs.writeFileSync(ef2, 'x'.repeat(77));
+  const refusing = { statSync: () => { throw Object.assign(new Error('EACCES: a placed refusal'), { code: 'EACCES' }); } };
+  let thrown = null; try { AR.endOf({ file: ef2, fs: refusing }); } catch (e) { thrown = e; }
+  ok(`endOf: a real file's size (${AR.endOf({ file: ef2, fs })}); a file not there yet: 0 (${AR.endOf({ file: ef2 + '.none', fs })}); a refused read THROWS by name (${thrown && thrown.code}: «${thrown && thrown.message}»)`,
+    AR.endOf({ file: ef2, fs }) === 77 && AR.endOf({ file: ef2 + '.none', fs }) === 0 && !!thrown && thrown.code === 'pipe_end_unread' && /could not be read \(EACCES\)/.test(thrown.message), { thrown: thrown && thrown.message });
 }
 
 console.log(`\n${fail ? fail + ' FAILED' : 'ALL PASS'} (${pass} passed${fail ? `, ${fail} failed` : ''})`);

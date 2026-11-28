@@ -119,4 +119,24 @@ function fenceGap(cu, line, live, fed = '') {
   return { lost: m.lost, drop: cu.drop || '', twice };
 }
 
-module.exports = { create, APPEND_BUDGET, FENCE_TYPE, FENCE_VERSION, fenceLine, fenceAsk, fenceGap };
+// B-5a4d (lane bl-keys-misc, 主开发 r5852 (1)): A TORN FRAGMENT NEVER REACHES THE RING (PURE). A daemon pipe attached at its file's END can
+// start INSIDE a line the restore's read already holds WHOLE (its write to the stream still running at the attach). The live text's first
+// line is then a TAIL of the ring's last whole line: it is dropped. A first line that IS that whole line (said twice), or anything else, is
+// kept. → the live text to feed
+function dropTornHead(live, ring) {
+  const s = String(live || ''), nl = s.indexOf('\n');
+  if (nl <= 0) return s;
+  const first = s.slice(0, nl).replace(/\r$/, ''), r = String(ring || '').replace(/\n$/, ''), last = r.slice(r.lastIndexOf('\n') + 1);
+  return first !== last && last.length > first.length && last.endsWith(first) ? s.slice(nl + 1) : s;
+}
+// r5852 (2): THE GAP AT AN EXIT BEFORE THE FENCE (PURE). The survivor said its last lines and exited inside the window, so its fence is never
+// answered. `cu` = its file past the catch-up's end, read ONCE more after the exit. Its WHOLE lines are what it said since the catch-up, and
+// the live stream's own lines are their END: fenceGap's own match, with a mark in the fence's place. → as fenceGap
+const EXIT_MARK = '\u0000vs-exit-mark';
+function exitGap(cu, live, fed = '') {
+  if (!cu || cu.skipped) return { skipped: (cu && cu.skipped) || 'nothing was written past the catch-up' };
+  const text = String(cu.text || ''), whole = text.slice(0, text.lastIndexOf('\n') + 1);
+  return fenceGap({ ...cu, text: whole + EXIT_MARK + '\n' }, EXIT_MARK, live, fed);
+}
+
+module.exports = { create, APPEND_BUDGET, FENCE_TYPE, FENCE_VERSION, fenceLine, fenceAsk, fenceGap, dropTornHead, exitGap };

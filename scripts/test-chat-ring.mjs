@@ -29,6 +29,9 @@
 //      said; a conversation that had ENDED is ended from the open's own answer (r5757 (3): a tail at its end brings nothing more).
 //      RED: the release's re-open (nothing drawn; the daemon asked from the history file's size, an offset into its .out); the
 //      open's answer unread (the ended conversation stays «running»)
+//      The follow (r5852): a wrapper with NO fence and a SKIPPED catch-up keep the release's numeric offset, said (RED: the offset chosen
+//      before the catch-up — «end» with no fence); a refused attach is said; and THROUGH THE REAL GATE (the real setupSessionPty, a device
+//      that emits the wrapper's stdout from its attach on) a message typed INSIDE THE WINDOW is drawn once by the real wrapper's fence
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -280,6 +283,7 @@ const WRITES = [
   ['src/server/session-stdout.js', 'session.buffer = session.buffer.slice(-800000)', 1, 'other', 'the raw passthrough\'s own bound'],
   ['src/server/session-stdout.js', 'session.buffer = session.buffer.slice(0, session.buffer.length - catchUp.drop.length)', 2, 'other', 'a re-attach catch-up removes the read\'s partial last line from the END (no trim, no bound — lane bl-loop-a, B-cd4b)'],
   ['src/server/session-stdout.js', 'session.buffer = session.buffer.slice(0, session.buffer.length - gap.drop.length)', 1, 'other', 'the restore\'s fence: the partial last line the catch-up fed is removed from the END before the lost lines go through the parser (no trim, no bound — lane bl-loop-a, B-cd4b r1266, on the root 7b23daa71)'],
+  ['src/server/session-stdout.js', 'session.buffer = session.buffer.slice(0, session.buffer.length - gx.drop.length)', 1, 'other', 'the restore\'s EXIT before the fence (B-5a4d r5852 (2)): the catch-up\'s partial last line removed from the END before the file\'s lines go through (no trim, no bound)'],
   ['src/server/session-stdout.js', 'session.buffer += catchUp.text;', 1, 'other', 'a terminal\'s catch-up'],
   ['src/server/session-stdout.js', 'session.buffer = session.buffer.slice(-50000)', 2, 'other', 'a terminal\'s ring (75 000 → 50 000)'],
   ['src/server/session-stdout.js', 'session.buffer = tail.toString(\'utf-8\').slice(-50000);', 1, 'other', 'a terminal\'s repaint from its buffer file'],
@@ -339,28 +343,37 @@ WD.section('⑧');
   // under the SAME names as a dtach one — ws-create's R6 line): a turn whose tool runs until the run ends, and a message the person
   // typed behind it — held by the wrapper: its copy goes into its own history file, never to stdout
   const w = spawn(process.execPath, [path.join(ROOT, 'data/bin/chat-wrapper.js'), path.join(BUF, id + '.buf'), path.join(BUF, id + '.json'), process.execPath, STAND_IN], { stdio: ['pipe', 'pipe', 'pipe'], env: { ...process.env, STAND_IN_DELIVERED: path.join(dir, 'delivered.jsonl'), STAND_IN_LONG_MS: '5000', STAND_IN_RELEASE_FILE: path.join(dir, 'tool-never-released') } });
-  const recs = []; let lb = '';
+  const recs = []; let lb = '', relay = null;   // relay: a stand-in device that EMITS — the wrapper's stdout from its attach on (r5852 (5))
   w.stdout.setEncoding('utf8'); w.stderr.on('data', () => { });
+  w.stdout.on('data', (d) => { if (relay) relay(Buffer.from(d)); });
   w.stdout.on('data', (d) => { lb += d; let i; while ((i = lb.indexOf('\n')) >= 0) { const l = lb.slice(0, i); lb = lb.slice(i + 1); try { recs.push(JSON.parse(l)); } catch { } } });
   const histNow = () => { try { return fs.readFileSync(path.join(BUF, id + '.buf'), 'utf8'); } catch { return ''; } };
   let missed = null;
   const step = async (name, f, ms = 15000) => { if (missed) return false; const got = await until(f, ms); if (!got) missed = name; return got; };
   /** a hub RESTART over those files: the REAL boot-restore create() (a fresh instance each time), a stub device (as test-fork-groups' pipe re-open leg) */
-  const reopen = async (BRmod, { says = true, exited } = {}) => {
+  const reopen = async (BRmod, { says = true, exited, refuse = null, gate = null, windowLine = null } = {}) => {
     const opened = [], setups = [], warned = [], exits = [], activeSessions = new Map();
     const warn0 = console.warn, log0 = console.log; console.warn = (...a) => warned.push(a.join(' ')); console.log = () => { };
     try {
       BRmod.create({
         rootDir: dir, PORT: 0, BUFFERS_DIR: BUF, META_DIR: META, SOCKETS_DIR: SOCK, DTACH_CMD: 'dtach', NODE_CMD: process.execPath, CHAT_WRAPPER: 'none',
-        activeSessions, sessionCounterRef: { value: 0 }, attachToDtach() { }, setupSessionPty(sess, sid, pty, opts) { setups.push({ sid, opts: opts || null }); pty.onExit((e) => exits.push(e)); },
+        activeSessions, sessionCounterRef: { value: 0 }, attachToDtach() { }, setupSessionPty(sess, sid, pty, opts) { setups.push({ sid, opts: opts || null }); if (gate) { gate.setupSessionPty(sess, sid, pty, opts); return; } sess.pty = pty; pty.onExit((e) => exits.push(e)); },   // the stub sets the session's pty as the real one does; `gate`: the REAL one
         readSessionMeta: (f) => { try { return JSON.parse(fs.readFileSync(path.join(META, f + '.json'), 'utf8')); } catch { return {}; } },
         writeSessionMeta() { }, deleteSessionMeta() { }, broadcastToSession() { }, broadcastActiveSessions() { }, refreshWebuiPids() { }, sbNoteServerOp() { },
         // the daemon's open answers as agentd's attach does: `pipe-session-open` with the child's exit when its record says one (r5757 (3))
-        getHosts: () => ({ device: async () => ({ ...(says ? { pipeAttachEnd: async () => true } : {}), openPipeSession: async (o) => { opened.push(o); return { pid: 1, sid: o.sid, ready: Promise.resolve({ pid: 1, existing: true, ...(exited !== undefined ? { exited } : {}) }), write() { }, kill() { } }; } }) }),
+        getHosts: () => ({ device: async () => ({ ...(says ? { pipeAttachEnd: async () => true } : {}), openPipeSession: async (o) => {
+          opened.push(o);
+          // r5852 (5): a line said INSIDE THE WINDOW (after the restore's read and catch-up, before the attach), through the wrapper's own road
+          if (windowLine) { w.stdin.write(ad.formatChatInput(windowLine.words, windowLine.id).stdinPayload + '\n'); await until(() => histNow().includes(windowLine.id) && recs.some((r) => r.type === 'queue_changed' && (r.items || []).some((it) => it.msgId === windowLine.id)), 5000); }
+          const handle = { pid: 1, sid: o.sid, ready: refuse ? Promise.reject(new Error(refuse)) : Promise.resolve({ pid: 1, existing: true, ...(exited !== undefined ? { exited } : {}) }), write: (x) => { if (gate) w.stdin.write(x); }, kill() { } };
+          if (gate) relay = (b) => { try { if (handle.onData) handle.onData(b); } catch { } };   // the attach at its END: what is said from now
+          return handle;
+        } }) }),
         getDialBridge: () => null,
       });
       await until(() => activeSessions.has(id) && setups.length > 0);
       await until(() => exited === undefined || exits.length > 0, 1000);   // the open's answer is read after its attach
+      if (refuse) await until(() => { const ss = activeSessions.get(id); return !!(ss && ss._attachFailed); }, 1000);
     } finally { console.warn = warn0; console.log = log0; }
     const sess = activeSessions.get(id) || {};
     return { sess, opened, setups, warned, exits, draw: countOf(typeof sess.buffer === 'string' ? sess.buffer : '', HELD) };
@@ -378,7 +391,7 @@ WD.section('⑧');
     ok(NOW.opened.length === 1 && NOW.opened[0].offset === 'end' && NOW.sess.buffer === hist, `a hub restart, its daemon saying pipe-attach-end: the session is re-attached at its file's END (offset ${JSON.stringify(NOW.opened[0] && NOW.opened[0].offset)}) and its ring is the wrapper's own history file (${hist.length} chars)`, { opened: NOW.opened });
     ok(NOW.draw.bubbles === 1 && NOW.draw.rows === 1, `…the page draws the held message ONCE: ${NOW.draw.bubbles} bubble, ${NOW.draw.rows} strip row (its copy lives only in that file: it never went to stdout)`, NOW.draw);
     const o = NOW.setups[0] && NOW.setups[0].opts;
-    ok(NOW.setups.length === 1 && !!o && 'catchUp' in o && !!o.fence && NOW.sess._restoreBuf === null && !!NOW.sess._normalizer, '…attached as a dtach survivor is: its catch-up and its FENCE (this wrapper answers one) handed to the attach, the read\'s end cleared, the normalizer made', { opts: o && { catchUp: !!o.catchUp, fence: !!o.fence } });
+    ok(NOW.setups.length === 1 && !!o && o.catchUp === null && !!o.fence && NOW.sess._restoreBuf === null && !!NOW.sess._normalizer, '…attached as a dtach survivor is: its FENCE handed to the attach (this wrapper answers one), its catch-up NONE (read in the same turn as the read: nothing between them — the window is the fence\'s), the read\'s end cleared, the normalizer made', { opts: o && { catchUp: o.catchUp, fence: !!o.fence } });
     const OLD = await reopen(require(path.join(ROOT, BR_REL)), { says: false });
     ok(OLD.opened.length === 1 && typeof OLD.opened[0].offset === 'number' && OLD.sess.buffer === '' && OLD.warned.some((x) => x.includes('does not attach at its file\'s end (an older agent)')), `an OLDER daemon (no pipe-attach-end): the release's road kept — its offset the history file's size (${OLD.opened[0] && OLD.opened[0].offset}), nothing read beside its replay — and SAID`, { opened: OLD.opened, warned: OLD.warned });
     // r5757 (3): A CONVERSATION THAT HAD ENDED before the restart — attached at its END it brings nothing more, not even its exit line
@@ -388,6 +401,45 @@ WD.section('⑧');
     const NOEND = require(M.write(BR_REL, anchored(BR_SRC, "      if (h.ready && typeof h.ready.then === 'function') h.ready.then(", "      if (false) h.ready.then(", 'pipe-ended-unread'), 'pipe-ended-unread'));
     const NE = await reopen(NOEND, { exited: 0 });
     ok(NE.exits.length === 0 && NE.opened[0].offset === 'end', 'RED: the open\'s answer unread — the ended conversation stays «running» after the restart (nothing more ever comes on a tail attached at its end)', { exits: NE.exits });
+    // the follow (r5757): an attach the daemon REFUSED (its end could not be read) is SAID, and the session is the dtach road's failed attach
+    const RF = await reopen(require(path.join(ROOT, BR_REL)), { refuse: 'the end of its output could not be read (ELOOP)' });
+    ok(RF.sess.pty === null && RF.sess._attachFailed === 'the end of its output could not be read (ELOOP)' && RF.warned.some((x) => x.includes('its attach was refused (the end of its output could not be read (ELOOP))')), 'an attach the daemon REFUSED is SAID, and the session is the dtach road\'s failed attach: no pty, its reason kept (a send says it in those words), never an open handle with no word', { pty: RF.sess.pty, why: RF.sess._attachFailed, warned: RF.warned });
+    const SILENT = require(M.write(BR_REL, anchored(BR_SRC, "        console.warn(`[restore] daemon pipe session ${id}: its attach was refused (${why}) — not reconnected; a send says it`);\n        if (session.pty === shim) session.pty = null;\n        session._attachFailed = why;\n", "        void why;   /* MUTANT: slice 2's handler — the refusal unread */\n", 'pipe-refusal-silent'), 'pipe-refusal-silent'));
+    const SR = await reopen(SILENT, { refuse: 'the end of its output could not be read (ELOOP)' });
+    ok(!!SR.sess.pty && !SR.sess._attachFailed, 'RED: the refusal unread (slice 2\'s handler) — an open handle with no tail and no word: the session looks attached', { pty: !!SR.sess.pty, why: SR.sess._attachFailed });
+    // r5852 (3): THE OFFSET IS CHOSEN AFTER THE CATCH-UP IS KNOWN — (a) a NEWER agent with a wrapper that answers NO fence (its sidecar
+    // as an older wrapper writes it: no caps.fence) keeps the release's numeric offset, said
+    const SIDE = path.join(BUF, id + '.json'), side0 = fs.readFileSync(SIDE, 'utf8');
+    { const o2 = JSON.parse(side0); if (o2.caps) delete o2.caps.fence; fs.writeFileSync(SIDE, JSON.stringify(o2)); }
+    let NF; try { NF = await reopen(require(path.join(ROOT, BR_REL))); } finally { fs.writeFileSync(SIDE, side0); }
+    ok(NF.opened.length === 1 && typeof NF.opened[0].offset === 'number' && NF.sess.buffer === '' && NF.warned.some((x) => x.includes('its wrapper answers no fence')), `a NEWER agent with a wrapper that answers NO fence: the release's numeric offset (${NF.opened[0] && NF.opened[0].offset}), never «end» with nothing to join it — SAID`, { opened: NF.opened, warned: NF.warned });
+    // (b) a catch-up SKIPPED (a whole rewrite of the history file between the read and the catch-up — the wrapper's own whole rewrite,
+    // placed): the release's numeric offset, said. RED: the offset chosen before the catch-up (d4e56fb4a's form) — «end» with no fence
+    const HIST = path.join(BUF, id + '.buf');
+    const skipped = async (BRmod) => {
+      const rf0 = fs.readFileSync, h0 = rf0.call(fs, HIST); let done = false;
+      fs.readFileSync = function (p, ...a) { const r = rf0.call(this, p, ...a); if (!done && String(p) === HIST) { done = true; fs.writeFileSync(HIST, h0.subarray(0, h0.indexOf(10) + 1)); } return r; };   // a whole rewrite that no longer holds the read's end (its guard): the catch-up skips
+      try { return await reopen(BRmod); } finally { fs.readFileSync = rf0; fs.writeFileSync(HIST, h0); }
+    };
+    const SK = await skipped(require(path.join(ROOT, BR_REL)));
+    ok(SK.opened.length === 1 && typeof SK.opened[0].offset === 'number' && SK.warned.some((x) => x.includes('is not caught up') && x.includes('nothing would join an attach at its end')), `a catch-up NOT CAUGHT UP (the history file rewritten between the read and the catch-up): the release's numeric offset (${SK.opened[0] && SK.opened[0].offset}) — SAID`, { opened: SK.opened, warned: SK.warned });
+    const EARLY = require(M.write(BR_REL, anchored(BR_SRC, '      const fenced = !!fence0;\n', '      const fenced = !!(R && R.restoreBuf && R.restoreBuf.fence);   /* MUTANT: the offset chosen before the catch-up is known */\n', 'pipe-offset-early'), 'pipe-offset-early'));
+    const SKR = await skipped(EARLY);
+    ok(SKR.opened.length === 1 && SKR.opened[0].offset === 'end' && !(SKR.setups[0] && SKR.setups[0].opts && SKR.setups[0].opts.fence), 'RED: the offset chosen before the catch-up — attached at «end» with NO fence: what is said in the window would be lost, and green', { opened: SKR.opened, opts: SKR.setups[0] && SKR.setups[0].opts });
+    // r5852 (5): THROUGH THE REAL GATE — the real create(), the REAL setupSessionPty (src/server/session-stdout.js), a stand-in device that
+    // EMITS (the wrapper's stdout from its attach on, its input to the wrapper): a message the person typed INSIDE THE WINDOW (after the
+    // read, before the attach) is in the file only; the fence is asked at once, answered by the real wrapper, and the line drawn ONCE
+    const anyFn = () => new Proxy(function () { }, { get: (t, k) => (k === 'then' || typeof k === 'symbol' ? undefined : anyFn()), apply: () => undefined });
+    const engine = new Proxy({ _vsuPending: new Map() }, { get: (t, k) => (k in t ? t[k] : anyFn()), has: () => true });
+    const SO = require(path.join(ROOT, 'src/server/session-stdout.js')).create({ rootDir: dir, BUFFERS_DIR: BUF, META_DIR: META, DTACH_CMD: 'dtach', USAGE_SCANNER_PATH: path.join(dir, 'none'), CLAUDE_STREAM_TYPES: new Set(), _seenStreamTypes: new Set(), activeSessions: new Map(), engine,
+      checkClaudeGoalStatus() { }, broadcastToSession() { }, broadcastActiveSessions() { }, noteModelSeen() { }, noteHarnessModels() { }, recordUsageAttribution() { }, daemonPtyShim: (h) => h, sbSeenFirst: () => true, getDeviceMgr: () => null, getHosts: () => null,
+      getUsageHistory: () => ({ _cost: () => 0, ingestRemoteEvents() { } }), getTelemetry: () => null, getNoConvoRef: () => ({ map: new Map() }), getDeliver: () => ({ stashFor: () => ({}) }), getBrain: () => anyFn(), getPages: () => null, getPermissionRules: () => null, agentEnv: () => ({}) });
+    const W2ID = 'msg-pipe-window-9', W2_WORDS = 'and one typed inside the window';
+    const LIVE = await reopen(require(path.join(ROOT, BR_REL)), { gate: SO, windowLine: { id: W2ID, words: W2_WORDS } });
+    await until(() => typeof LIVE.sess.buffer === 'string' && LIVE.sess.buffer.includes(W2ID), 6000);
+    relay = null;
+    const lw = countOf(LIVE.sess.buffer, W2ID), lh = countOf(LIVE.sess.buffer, HELD);
+    ok(LIVE.opened[0] && LIVE.opened[0].offset === 'end' && lw.bubbles === 1 && lw.rows >= 1 && lh.bubbles === 1 && !LIVE.warned.some((x) => /no fence came back/.test(x)), `THROUGH THE REAL GATE with a device that emits: the message typed INSIDE THE WINDOW (in the file only) is drawn ONCE (${lw.bubbles} bubble) through the real wrapper's fence, the held one still once (${lh.bubbles}) — no bound reached`, { lw, lh, warned: LIVE.warned });
     const REL = await reopen(RELROAD);
     ok(REL.draw.bubbles === 0 && REL.draw.rows === 0 && REL.opened.length === 1 && typeof REL.opened[0].offset === 'number', `RED: the release's re-open — nothing of the held message drawn (${REL.draw.bubbles} bubble, ${REL.draw.rows} strip row) and the daemon asked from the history file's size (${REL.opened[0] && REL.opened[0].offset}), an offset into another file`, REL.draw);
   } finally { await stopWrapper(w); }

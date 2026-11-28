@@ -100,4 +100,14 @@ function fileTail({ file, offset = 0, send, fs, chunk = 65536 }) {
   };
 }
 
-module.exports = { heldSender, attachRoads, pumpPass, heldPump, fileTail };
+/** B-5a4d follow (主开发 r5757): a file's END for an attach at 'end' — its size; a file not there yet: 0 (its start). Any other failure
+ *  THROWS, named (`pipe_end_unread`): the daemon refuses the attach BEFORE it says the open — never an open handle with no tail and no
+ *  word. PURE over the fs it is given. */
+function endOf({ file, fs }) {
+  try { return fs.statSync(file).size; } catch (e) {
+    if (e && e.code === 'ENOENT') return 0;
+    throw Object.assign(new Error(`the end of its output could not be read (${(e && e.code) || e})`), { code: 'pipe_end_unread' });
+  }
+}
+
+module.exports = { heldSender, attachRoads, pumpPass, heldPump, fileTail, endOf };

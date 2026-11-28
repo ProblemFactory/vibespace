@@ -2362,8 +2362,11 @@ function serveConnection(sock, { dialed = false, onAuthed = null } = {}) {
       if (msg.op === 'attach-pipe-session') {
         try {
           const st = pipeSessions.stat(msg.sid);
+          // B-5a4d follow (主开发 r5757): an attach at 'end' reads its file's END HERE, BEFORE the open is said (attach-roads endOf) — a read
+          // that fails refuses the attach by name (session-error), never an open handle with no tail and no word
+          const at = msg.offset === 'end' ? AR.endOf({ file: pipeSessions._paths(msg.sid).out, fs }) : (Number(msg.offset) || 0);
           mux.control({ op: 'pipe-session-open', chan: msg.chan, sid: msg.sid, pid: st.pid, existing: true, exited: st.exited });
-          pipeSessions.attach(msg.sid, msg.chan, mux, msg.offset === 'end' ? 'end' : (Number(msg.offset) || 0));   // B-5a4d: 'end' = its file's end at this attach (fileTail)
+          pipeSessions.attach(msg.sid, msg.chan, mux, at);
         } catch (e) { mux.control({ op: 'session-error', chan: msg.chan, error: e.message }); }
         return;
       }
