@@ -2730,6 +2730,25 @@ let _stateSync = null;
 export const UI_SCALE_MIN = 60, UI_SCALE_MAX = 200, UI_FONT_MIN = 75, UI_FONT_MAX = 175; // widened per user request (was 80-130 / 85-140)
 let _uiScaleVal = 1;
 export function uiScale() { return _uiScaleVal; } // drag-delta compensation factor (viewport px → layout px = /uiScale())
+/** THE ZOOM UNITS' ONE DOOR (主开发 r5808). A rect (getBoundingClientRect) is in ZOOMED px; an element's scrollTop,
+ *  scrollLeft, offset*, client* and its style px are in its own LAYOUT px. `zoomOf(el)` = the CSS zoom that scales el's px:
+ *  the product of the inline `style.zoom` of el and of every ancestor (the body's UI scale, the chat list's chat size; a
+ *  counter-zoom shell's calc() read from its computed style) — the page sets every zoom a window holds inline (the toolbar's
+ *  stylesheet zoom holds no window). `toLayoutPx(el, d)` turns a length in rect px into el's layout px: at zoom 1 it returns
+ *  `d` itself, the release's number exactly. Every write of a rect difference into a scroll position or a style length of
+ *  the chat goes through it (test-conversation-needs-pins THE ZOOM UNITS' DOOR CENSUS). */
+export function zoomOf(el) {
+  let z = 1;
+  for (let n = el; n && n.nodeType === 1; n = n.parentElement) {
+    const s = n.style && n.style.zoom;
+    if (!s) continue;
+    const v = Number(s);
+    const f = Number.isFinite(v) && v > 0 ? v : parseFloat(getComputedStyle(n).zoom);
+    if (Number.isFinite(f) && f > 0) z *= f;
+  }
+  return z;
+}
+export function toLayoutPx(el, d, z = zoomOf(el)) { return z === 1 ? d : d / z; }
 /** inc-mtdrm922's counter-zoom rule: a container that must sit at NET zoom 1 under
  *  the body's DPI zoom (`zoom: calc(1 / var(--ui-scale, 1))`, var-reactive). The VNC
  *  canvas and — since 2.369.118 — every xterm container use it: both map the mouse

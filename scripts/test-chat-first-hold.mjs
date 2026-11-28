@@ -777,18 +777,63 @@ const ZOOM_SCENE = `(async () => {
   await painted();
   const mid = () => { const lr = list.getBoundingClientRect(); return lr.top + lr.height / 2; };
   const rowBelow = (px) => { const st = list.scrollTop; for (const c of list.children) { const cl = c.classList; if (cl && cl.contains('chat-msg') && !cl.contains('chat-run-header') && c.offsetParent !== null && c.offsetHeight >= 20 && c.offsetTop > st + px) return c; } return null; };
+  // the reveal's row ABOVE the view when none stands 1800 px below it (the red-first 58d2f3522 at chat font 16 and UI 125 %: after the
+  // jump's 1900 px the window held no row that far below — the scene did not form); the last row ending above (view top − px)
+  const rowAbove = (px) => { const st = list.scrollTop; let pick = null; for (const c of list.children) { const cl = c.classList; if (cl && cl.contains('chat-msg') && !cl.contains('chat-run-header') && c.offsetParent !== null && c.offsetHeight >= 20 && c.offsetTop + c.offsetHeight < st - px) pick = c; } return pick; };
   const out = { zoom };
-  // (a) A JUMP: a row about 1200 layout px below the view's top, landed by the product's own stable jump (its top at the middle)
-  { const el = rowBelow(1200); if (!el) out.jumpWhy = 'no row 1200 px below the view';
+  // (a) A JUMP: a row about 1800 layout px below the view's top, landed by the product's own stable jump (its top at the middle;
+  //     1800, not 1200 — the round's should on 97b232165: at chat font 16 the release's first frame missed by 25 px, a thin margin)
+  { const el = rowBelow(1800); if (!el) out.jumpWhy = 'no row 1800 px below the view';
     else { out.jumpD = Math.round(el.getBoundingClientRect().top - mid()); v._scrollElStable(el); await painted(); out.jump1 = Math.round(el.getBoundingClientRect().top - mid());
       await new Promise((r) => setTimeout(r, 900)); await painted(); out.jumpEnd = Math.round(el.getBoundingClientRect().top - mid()); } }
-  // (b) A SEARCH REVEAL: a text range in a row about 1200 px below, revealed by the product's own reveal (its top at the middle)
-  { await painted(); const el = rowBelow(1200), s = v._search;
+  // (b) A SEARCH REVEAL: a text range in a row about 1800 px below (or 1200 px above), revealed by the product's own reveal (its top at the middle);
+  //     and THE FLASH (主开发 r5808 D): on that first painted frame the overlay the reveal draws stands on its hit (its centre on
+  //     the hit's, the hit inside it) — its style px are its own layout px, at a UI scale not 100 % the release drew it off
+  { await painted(); const el = rowBelow(1800) || rowAbove(1200), s = v._search;
     let node = null; if (el) { const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT); for (let n = w.nextNode(); n; n = w.nextNode()) if (n.textContent.trim().length >= 4 && n.parentElement && n.parentElement.getClientRects().length) { node = n; break; } }
-    if (!el || !node || !s || typeof s._scrollToRange !== 'function') out.revealWhy = !el ? 'no row 1200 px below the view' : !node ? 'no text in that row' : 'no search reveal';
+    if (!el || !node || !s || typeof s._scrollToRange !== 'function') out.revealWhy = !el ? 'no row 1800 px below the view, nor 1200 px above it' : !node ? 'no text in that row' : 'no search reveal';
     else { const rg = document.createRange(); rg.setStart(node, 0); rg.setEnd(node, Math.min(4, node.textContent.length));
       out.revealD = Math.round(rg.getBoundingClientRect().top - mid()); s._scrollToRange(rg); await painted(); out.reveal1 = Math.round(rg.getBoundingClientRect().top - mid());
+      { const fl = s._flashEl; if (!fl || !fl.isConnected || fl.style.display === 'none') out.flashWhy = !fl || !fl.isConnected ? 'no flash drawn' : 'the flash hidden';
+        else { const f = fl.getBoundingClientRect(), h = rg.getBoundingClientRect(); out.flashD = Math.round(Math.max(Math.abs((f.left + f.width / 2) - (h.left + h.width / 2)), Math.abs((f.top + f.height / 2) - (h.top + h.height / 2))));
+          out.flashFit = f.left <= h.left + 1 && f.right >= h.right - 1 && f.top <= h.top + 1 && f.bottom >= h.bottom - 1; } }
       await new Promise((r) => setTimeout(r, 900)); await painted(); out.revealEnd = Math.round(rg.getBoundingClientRect().top - mid()); } }
+  // (e) A REVEAL ACROSS A NESTED BOX (主开发 r5808 A, the search's horizontal axis): a code line in a row in the view — the
+  //     product's own tool-card box (.chat-tool-use pre: one line, no wrap, overflow auto) planted at the row's end — and the hit
+  //     the first four characters past the box's PAINTED right edge (at a zoom under 1 that is inside its LAYOUT width: the release's
+  //     guard set a rect edge against clientWidth, judged it in view and never scrolled). The product's own reveal; on its first
+  //     painted frame and at its end the hit stands inside the box's painted width, at the box's middle
+  { await painted(); const s = v._search, lr = list.getBoundingClientRect(); let row = null;
+    for (const c of list.children) { const cl = c.classList; if (!cl || !cl.contains('chat-msg') || cl.contains('chat-run-header') || c.offsetParent === null || c.offsetHeight < 20) continue; const r = c.getBoundingClientRect(); if (r.top >= lr.top + 40 && r.top < lr.top + lr.height / 2) { row = c; break; } }
+    if (!row || !s || typeof s._scrollToRange !== 'function') out.acrossWhy = !row ? 'no row in the upper half of the view' : 'no search reveal';
+    else {
+      const card = document.createElement('div'); card.className = 'chat-tool-use'; const pre = document.createElement('pre');
+      pre.textContent = Array.from({ length: 80 }, (_, i) => 'segment' + String(i).padStart(2, '0')).join(' '); card.appendChild(pre); row.appendChild(card); await painted();
+      const zb = zoom, er = pre.getBoundingClientRect(), node = pre.firstChild, visRight = er.left + (pre.clientLeft + pre.clientWidth) * zb;
+      let rg = null, rc = null;
+      if (node && pre.scrollWidth > pre.clientWidth + 4 && getComputedStyle(pre).overflowX === 'auto') for (let i = 0; i + 4 <= node.textContent.length; i++) { const r = document.createRange(); r.setStart(node, i); r.setEnd(node, i + 4); const b = r.getBoundingClientRect(); if (b.width && b.left >= visRight + 1) { rg = r; rc = b; break; } }
+      if (!rg) out.acrossWhy = !node ? 'no code line' : pre.scrollWidth <= pre.clientWidth + 4 ? 'the code line does not overflow its box' : 'no characters past the painted edge';
+      else {
+        out.acrossD = Math.round(rc.left - visRight); out.acrossInLayout = rc.right <= er.left + pre.clientWidth - 4;
+        const at = () => { const a = rg.getBoundingClientRect(), e = pre.getBoundingClientRect(), right = e.left + (pre.clientLeft + pre.clientWidth) * zb; return [a.left >= e.left + pre.clientLeft * zb - 1 && a.right <= right + 1, Math.round((a.left + a.width / 2) - (e.left + pre.clientWidth * zb / 2))]; };
+        s._scrollToRange(rg); await painted(); [out.across1In, out.across1] = at();
+        await new Promise((r) => setTimeout(r, 900)); await painted(); [out.acrossEndIn, out.acrossEnd] = at();
+      }
+      card.remove(); await painted();
+    } }
+  // (g) THE MINIMAP's STRIP (主开发 r5808 D): beside the list, its top at the list's top and its height the list's — as it stands
+  //     (the product wrote it at its boot and on every resize); its style px are its own layout px, at a UI scale not 100 % the
+  //     release scaled its top and height twice
+  { const mm = v._chatMinimap, m = mm && mm._minimap;
+    if (!m || m.classList.contains('hidden') || !m.getClientRects().length) out.stripWhy = !m ? 'no minimap' : 'the minimap is hidden';
+    else { const a = m.getBoundingClientRect(), b = list.getBoundingClientRect(); out.stripTop = Math.round(a.top - b.top); out.stripH = Math.round(a.height - b.height); out.listH = Math.round(b.height); } }
+  // (d) THE DOOR (主开发 r5808 B): the view's door divides by the zoom the page paints — the product of the two inline zooms, and
+  //     the browser's own currentCSSZoom where it offers one; and a counter-zoom calc() reads as the element's OWN zoom in its
+  //     computed style (the branch utils zoomOf takes for a zoom not a plain number — measured here, not assumed)
+  { out.doorZ = typeof v._toListPx === 'function' ? Math.round(100000 / v._toListPx(100)) / 1000 : null;
+    out.cssZ = typeof list.currentCSSZoom === 'number' ? Math.round(list.currentCSSZoom * 1000) / 1000 : null;
+    const d = document.createElement('div'); d.style.zoom = 'calc(1 / var(--ui-scale, 1))'; document.body.appendChild(d);
+    out.calcOwn = Math.round(parseFloat(getComputedStyle(d).zoom) * 1000) / 1000; out.calcWant = Math.round(1000 / Number(document.body.style.zoom || 1)) / 1000; d.remove(); }
   // (c) THE NEEDS CARDS' READER KEPT (one write): the reader line read, 200 px added above it, the product's own keep
   { await painted(); const nc = v._needsCards, keep = nc && nc._readerLine ? nc._readerLine() : null;
     let up = keep && keep.el ? keep.el.previousElementSibling : null; while (up && !(up.classList && up.classList.contains('chat-msg') && up.getClientRects().length)) up = up.previousElementSibling;
@@ -1203,16 +1248,33 @@ const searchScene = async (tail) => {
     gr.every(grew) && gr.every((h) => h.law.ok), JSON.stringify(gr.map((h) => ({ law: h.law, after: h.after }))));
   check(`§4h CONTROL: the watch started with no reader card (its line the viewport top before any scroll) ⇒ the card misses by the row's growth (carried ${grc.law.carried} px; more than ${NOTCH_TOL_PX}) — the leg can go red`,
     grew(grc) && Math.abs(grc.law.carried ?? 0) > NOTCH_TOL_PX, JSON.stringify({ law: grc.law, after: grc.after }));
-  // THE ZOOM UNITS (主开发 r5703): at a chat font size of 16 and at a UI scale of 125 %, three corrections land where they say on their
-  // FIRST painted frame: a jump, a search reveal (both repeated each frame: their end is printed), the needs cards' kept reader (one write)
-  for (const [label, store] of [['at chat font 16', { termFontSize: '16' }], ['at UI scale 125 %', { 'vibespace.uiScale': '125' }]]) {
+  // THE ZOOM UNITS (主开发 r5703 / r5808): at a chat font size of 16 and at a UI scale of 125 % and of 80 %, the corrections land
+  // where they say on their FIRST painted frame — a jump, a search reveal (both repeated each frame: their end is printed), a reveal
+  // across a nested box (its horizontal axis), the needs cards' kept reader (one write) — and two things drawn from a rect stand on
+  // what they show: the search's flash on its hit, the minimap's strip beside the list; the view's door divides by the zoom the page
+  // paints. A scene that did not form is a COUNTED named skip (the round's should on 97b232165: «PRECONDITION NOT MET» read red)
+  for (const [label, store] of [['at chat font 16', { termFontSize: '16' }], ['at UI scale 125 %', { 'vibespace.uiScale': '125' }], ['at UI scale 80 %', { 'vibespace.uiScale': '80' }]]) {
     const z = await firstHold(`the zoom units ${label}`, null, { store, after: ZOOM_SCENE, cadence: 'shortHold' }), a = z.after || {};
     console.log(`  [the zoom units ${label}] ${JSON.stringify(a)}`);
-    const zoomed = Number.isFinite(a.zoom) && Math.abs(a.zoom - 1) > 0.05;
-    const pre = (why) => (zoomed && !why ? '' : `PRECONDITION NOT MET (${why || 'the zoom read ' + a.zoom}) — `);
-    check(`§4h THE ZOOM UNITS ${label.toUpperCase()} (zoom ${a.zoom}), A JUMP: ${pre(a.jumpWhy || (a.jumpD < 600 ? 'the target only ' + a.jumpD + ' px away' : ''))}its target ${a.jumpD} px from the middle lands there on its first painted frame (${a.jump1} px; its end ${a.jumpEnd} px; ± ${NOTCH_TOL_PX})`, zoomed && !a.jumpWhy && a.jumpD >= 600 && Math.abs(a.jump1) <= NOTCH_TOL_PX && Math.abs(a.jumpEnd) <= NOTCH_TOL_PX, JSON.stringify(a));
-    check(`§4h THE ZOOM UNITS ${label.toUpperCase()}, A SEARCH REVEAL: ${pre(a.revealWhy || (a.revealD < 600 ? 'the range only ' + a.revealD + ' px away' : ''))}the range ${a.revealD} px from the middle lands there on its first painted frame (${a.reveal1} px; its end ${a.revealEnd} px; ± ${NOTCH_TOL_PX})`, zoomed && !a.revealWhy && a.revealD >= 600 && Math.abs(a.reveal1) <= NOTCH_TOL_PX && Math.abs(a.revealEnd) <= NOTCH_TOL_PX, JSON.stringify(a));
-    check(`§4h THE ZOOM UNITS ${label.toUpperCase()}, THE NEEDS CARDS' KEPT READER (one write): ${pre(a.keepWhy || (a.keepD < 100 ? 'the change above moved the reader line only ' + a.keepD + ' px' : ''))}moved ${a.keepD} px by a change above it, the reader line stands where it was read (${a.keep1} px; ± ${NOTCH_TOL_PX})`, zoomed && !a.keepWhy && a.keepD >= 100 && Math.abs(a.keep1) <= NOTCH_TOL_PX, JSON.stringify(a));
+    const L = label.toUpperCase(), zoomed = Number.isFinite(a.zoom) && Math.abs(a.zoom - 1) > 0.05;
+    const leg = (name, why, text, cond) => {
+      if (!zoomed || why) { console.log(`  ⊘ SKIP §4h THE ZOOM UNITS ${L}, ${name}: the scene did not form (${!zoomed ? 'the zoom read ' + a.zoom : why}) — the leg is PARTIAL in this run`); return; }
+      check(`§4h THE ZOOM UNITS ${L} (zoom ${a.zoom}), ${name}: ${text}`, !!cond, JSON.stringify(a));
+    };
+    leg('A JUMP', a.jumpWhy || (Math.abs(a.jumpD) < 900 ? `the target only ${a.jumpD} px away` : ''), `its target ${a.jumpD} px from the middle lands there on its first painted frame (${a.jump1} px; its end ${a.jumpEnd} px; ± ${NOTCH_TOL_PX})`,
+      Math.abs(a.jump1) <= NOTCH_TOL_PX && Math.abs(a.jumpEnd) <= NOTCH_TOL_PX);
+    leg('A SEARCH REVEAL', a.revealWhy || (Math.abs(a.revealD) < 900 ? `the range only ${a.revealD} px away` : ''), `the range ${a.revealD} px from the middle lands there on its first painted frame (${a.reveal1} px; its end ${a.revealEnd} px; ± ${NOTCH_TOL_PX})`,
+      Math.abs(a.reveal1) <= NOTCH_TOL_PX && Math.abs(a.revealEnd) <= NOTCH_TOL_PX);
+    leg('THE SEARCH FLASH (r5808 D)', a.revealWhy || a.flashWhy || '', `on the reveal's first painted frame the overlay stands on its hit (its centre ${a.flashD} px from the hit's, ± 2; the hit inside it: ${a.flashFit})`,
+      a.flashD <= 2 && a.flashFit === true);
+    leg('A REVEAL ACROSS A NESTED BOX (r5808 A)', a.acrossWhy || '', `a hit ${a.acrossD} px past the box's painted right edge${a.acrossInLayout ? ' (inside its layout width: the release judged it in view)' : ''} stands inside the box on the first painted frame (${a.across1In}; ${a.across1} px from its middle) and at the end (${a.acrossEndIn}; ${a.acrossEnd} px; ± ${NOTCH_TOL_PX})`,
+      a.across1In === true && a.acrossEndIn === true && Math.abs(a.across1) <= NOTCH_TOL_PX && Math.abs(a.acrossEnd) <= NOTCH_TOL_PX);
+    leg('THE MINIMAP STRIP (r5808 D)', a.stripWhy || '', `the strip stands beside the list (its top ${a.stripTop} px from the list's, its height ${a.stripH} px from the list's ${a.listH} px; ± 1)`,
+      Math.abs(a.stripTop) <= 1 && Math.abs(a.stripH) <= 1);
+    leg('THE DOOR (r5808 B)', a.doorZ == null ? 'no door on this tree (the view has no _toListPx)' : '', `the view's door divides by the zoom the page paints (${a.doorZ}; the two inline zooms ${a.zoom}; the browser's own currentCSSZoom ${a.cssZ ?? 'not offered'}), and a counter-zoom calc() reads as the element's own zoom in its computed style (${a.calcOwn}, want ${a.calcWant})`,
+      Math.abs(a.doorZ - a.zoom) <= 0.002 && (a.cssZ == null || Math.abs(a.cssZ - a.zoom) <= 0.002) && Math.abs(a.calcOwn - a.calcWant) <= 0.002);
+    leg("THE NEEDS CARDS' KEPT READER (one write)", a.keepWhy || (a.keepD < 100 ? `the change above moved the reader line only ${a.keepD} px` : ''), `moved ${a.keepD} px by a change above it, the reader line stands where it was read (${a.keep1} px; ± ${NOTCH_TOL_PX})`,
+      Math.abs(a.keep1) <= NOTCH_TOL_PX);
   }
   const sw = await firstHold('a card above replaced', null, { after: SWAP_ABOVE });
   check(`§4h ONE AUTHORITY, A CARD REPLACED ABOVE THE READING LINE: the scene held (the watch alive ${sw.after?.alive}, the card ${sw.after?.grew} px taller) and the card at the reading line stayed (${sw.after?.moved} px; ± ${NOTCH_TOL_PX})`, !!sw.after?.ok && sw.after.alive && sw.after.grew >= 150 && Math.abs(sw.after.moved) <= NOTCH_TOL_PX, JSON.stringify(sw.after));

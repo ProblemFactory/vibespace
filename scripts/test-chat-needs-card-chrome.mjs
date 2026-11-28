@@ -1014,6 +1014,53 @@ try {
   } catch (e) { fail++; console.log('  ✗ ⑫ threw: ' + (e?.message || e)); }
   lap('⑫ done');
 
+  // ⑫z THE ROOM AT A ZOOM NOT 1 (主开发 r5808 A, lane bl-chat-a — the zoom units' missed site): _roomGeom measured the card's end
+  // and its height as RECTS (zoomed px) and set them against layout values (the scroll, the padding, the room). At a chat font of
+  // 16 (the list's own zoom) or a UI scale not 100 % (the body's) the card's own size change read as a change of the room: at
+  // 125 % a person opens the card that borrowed at the live tail, opens its «detail» and closes it, and the held line dropped by
+  // about 94 painted px (at 80 % on the growth). Round 6's scene (a0) at each zoom — the person's own setting, read at the page's
+  // boot (localStorage, removed after) — its line read every frame; a zoom that did not take, or a hold that borrowed no room, is
+  // a named skip. Two painted px of play (a layout px at 125 % is 1.25 painted; the fault is tens of px)
+  console.log('⑫z THE ROOM AT A ZOOM NOT 1 (r5808 A): the card that borrowed opens and closes its «detail» at chat font 16, UI scale 125 % and 80 % — its line holds');
+  for (const [label, store, q] of [['chat font 16', { termFontSize: '16' }, 81], ['UI scale 125 %', { 'vibespace.uiScale': '125' }, 83], ['UI scale 80 %', { 'vibespace.uiScale': '80' }, 85]]) {
+    const setStore = (on) => A.evalJs(`(() => { ${Object.keys(store).map((k) => on ? `localStorage.setItem(${J(k)}, ${J(store[k])});` : `localStorage.removeItem(${J(k)});`).join(' ')} return true; })()`);
+    try {
+      await setStore(true);
+      const sid = await newConv('roomz' + q); await sleep(600);
+      for (const k of ['one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight']) { sayTo(sid, 'a padding turn ' + k); await sleep(250); }
+      sayTo(sid, `two at once do:q${q} do:q${q + 1}`);
+      const two = await byText(new RegExp(`^Stress question (${q}|${q + 1}):`), 2);
+      const [Z1, Z2] = [two[0] && two[0].id, two[1] && two[1].id];
+      await toConv(A, sid, [Z1, Z2], 1280, 800, false);
+      await A.waitFor(`(() => { const l = ${VIEW}?._messageList; return !!l && l.scrollHeight > l.clientHeight + 200 && ${VIEW}._pinned; })()`, 8000); await sleep(600);
+      const zoom = await A.evalJs(`(() => { const l = ${VIEW}._messageList; return Math.round(Number(l.style.zoom || 1) * Number(document.body.style.zoom || 1) * 1000) / 1000; })()`);
+      const ROOMZ = `(() => { const v = ${VIEW}, l = v._messageList, n = v._needsCards; return { lent: Math.round(n._lent || 0), pad: l.style.paddingBottom || '', pinned: v._pinned, below: Math.round(l.scrollHeight - l.scrollTop - l.clientHeight) }; })()`;
+      const SUMZ = `(() => { const c = document.querySelector('.cn-card[data-item="${Z1}"]'), s = c && c.querySelector('.cn-rows .ut-detail-exp > summary'), tx = ${LINE(Z1)}; if (!s || !tx) return null; const r = s.getBoundingClientRect(); return { x: r.left + Math.min(r.width / 2, 30), y: r.top + r.height / 2, top: tx.getBoundingClientRect().top, h: Math.round(c.getBoundingClientRect().height), open: !!c.querySelector('.cn-rows .ut-detail-exp[open]') }; })()`;
+      const s1 = await spot(A, Z1);
+      if (s1) await A.clickAt(s1.x, s1.y);
+      await sleep(900);
+      const r0 = await A.evalJs(ROOMZ), own0 = await A.evalJs(SUMZ);
+      if (zoom === 1 || !s1 || !s1.fold || !(r0.lent > 0) || !own0 || own0.open) {
+        skip(`⑫z ${label}: the room at a zoom not 1`, `the scene did not form (zoom ${zoom}; ${!s1 || !s1.fold ? 'no folded row above the newest' : !(r0.lent > 0) ? 'the hold borrowed no room' : 'no closed «detail» on the card'})`);
+        continue;
+      }
+      await A.evalJs(`(() => { window.__cnOwnZ = []; const t0 = performance.now(); const f = () => { const tx = ${LINE(Z1)}; if (tx) window.__cnOwnZ.push(tx.getBoundingClientRect().top); if (performance.now() - t0 < 2600) requestAnimationFrame(f); }; requestAnimationFrame(f); return true; })()`);
+      await A.clickAt(own0.x, own0.y);
+      await sleep(900);
+      const own1 = await A.evalJs(SUMZ), room1 = await A.evalJs(ROOMZ);
+      if (own1) await A.clickAt(own1.x, own1.y);
+      await sleep(1100);
+      const own2 = await A.evalJs(SUMZ), room2 = await A.evalJs(ROOMZ);
+      await sleep(700);
+      const ownTr = await A.evalJs(`window.__cnOwnZ || []`);
+      const ownDev = ownTr.length ? Math.round(Math.max(...ownTr.map((y) => Math.abs(y - own0.top))) * 10) / 10 : null;
+      check(`RED-able (r5808 A, ${label}, zoom ${zoom}): the card that borrowed opens its «detail» (${own0.h} → ${own1 && own1.h} px) and closes it (→ ${own2 && own2.h} px) at the live tail — its line moved at most ${ownDev} painted px over ${ownTr.length} frames (the room ${r0.lent} → ${room1 && room1.lent} → ${room2 && room2.lent} layout px: the card's own size neither returns nor needs it at a zoom not 1)`,
+        !!own1 && own1.open && own1.h > own0.h + 4 && !!own2 && !own2.open && Math.abs(own2.h - own0.h) <= 1 && ownTr.length > 20 && ownDev != null && ownDev <= 2 && !!room2 && Math.abs(room2.lent - r0.lent) <= 1, { zoom, own0, own1, own2, r0, room1, room2, ownDev, frames: ownTr.length });
+    } catch (e) { fail++; console.log(`  ✗ ⑫z ${label} threw: ` + (e?.message || e)); }
+    finally { await setStore(false).catch(() => 0); }
+  }
+  lap('⑫z done');
+
   check('the shots are written (desktop 1280 + phone 375)', ['desktop-1280-watch-request.png', 'desktop-1280-ask-chips.png', 'desktop-1280-resolved.png', 'phone-375-watch-request.png', 'phone-375-ask-chips.png', 'phone-375-resolved.png', 'phone-375-accordion.png', 'phone-375-accordion-opened.png', 'desktop-1280-accordion.png'].every((f) => fs.existsSync(path.join(SHOTS, f)))); // (+ lane needs-card-tail r10: the strip's and the announce's shots — the UI verdict is visual)
   check('no page error', pageErrors.length === 0, pageErrors.slice(0, 5));
 } catch (e) { fail++; console.log('  ✗ threw: ' + (e?.stack || e)); }

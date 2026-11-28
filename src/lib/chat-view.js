@@ -1,6 +1,6 @@
 import { workflowNameFromAck, shortWorkflowName } from '../workflow-name.js';
 import { quietOpenVerdict, teachVerdict, TAUGHT_KEY } from './artifact-auto-open.js'; // lane artifacts-auto-open-quiet: the doc's automatic open is quiet
-import { copyText, escHtml, showToast, showConfirmDialog, collectDroppedFiles, showImageOverlay, fetchJson, showContextMenu, onOutsidePress, hostsHeldWords, pagesListHeldWords, uiScale } from './utils.js';
+import { copyText, escHtml, showToast, showConfirmDialog, collectDroppedFiles, showImageOverlay, fetchJson, showContextMenu, onOutsidePress, hostsHeldWords, pagesListHeldWords, uiScale, toLayoutPx } from './utils.js';
 import { installChatSeek } from './chat-view-seek.js';
 import { turnWaitStep, turnSeq } from '../desktop-switch.js'; // lane phone-take-photo r2/r3 (主开发 ①): the finished turn's mark, the same on every client, ended by the turn sequence (PURE)
 import { metric, track } from './telemetry-client.js';
@@ -3624,6 +3624,9 @@ class ChatView {
   /** The list's zoom over the viewport (the chat font size over 14 × the desktop UI scale): viewport px ÷ it = the list's layout
    *  px, the unit of scrollTop (B-3e8b — a wheel notch is read in it). */
   _listZoom() { return (this._chatScale || 1) * uiScale(); }
+  /** THE ZOOM UNITS' DOOR for the list (主开发 r5808): a length in rect px → the list's layout px, through utils toLayoutPx (at
+   *  zoom 1 the length itself). A method of the view, so a copy of a seek method compiled against a view finds it on `this`. */
+  _toListPx(d) { return toLayoutPx(this._messageList, d); }
   /** Apply the carried px at a LANDING — both extends AND both gap slabs read
    *  it (the seek path used to eat a carried notch silently): bounded by the
    *  room the landing produced, never in the up direction while pinned (a

@@ -189,7 +189,7 @@ export function installChatSeek(ChatView) {
     const hold = () => {
       if (!el.isConnected || (stop && stop())) return false;
       const d = el.getBoundingClientRect().top - top;
-      if (Math.abs(d) >= 1) { this._traceExpect?.('needsPutBack'); list.scrollTop += d / (this._listZoom?.() || 1); }   // THE ZOOM UNITS (主开发 r5703): a rect is in zoomed px, scrollTop in the list's layout px — the difference ÷ the list's zoom
+      if (Math.abs(d) >= 1) { this._traceExpect?.('needsPutBack'); list.scrollTop += this._toListPx(d); }   // THE ZOOM UNITS (主开发 r5703/r5808): a rect difference reaches scrollTop through the list's door
       return true;
     };
     let n = 0;
@@ -721,7 +721,7 @@ export function installChatSeek(ChatView) {
       // `fit` (verify-r6 K1: an approval card is landed WHOLE — its request above its Allow): the element centred when it
       // fits the viewport, its top at the viewport's top when it does not; the default keeps the element's top at the
       // middle (every other jump — a search hit, a minimap turn — is unchanged)
-      list.scrollTop += (rc.top - lr.top - (fit ? Math.max(0, (lr.height - rc.height) / 2) : lr.height / 2)) / (this._listZoom?.() || 1);   // THE ZOOM UNITS (主开发 r5703): a rect is in zoomed px, scrollTop in the list's layout px — the difference ÷ the list's zoom
+      list.scrollTop += this._toListPx(rc.top - lr.top - (fit ? Math.max(0, (lr.height - rc.height) / 2) : lr.height / 2));   // THE ZOOM UNITS (主开发 r5703/r5808): all of it in rect px, then the list's door
     };
     let n = 0;
     const step = () => { if (n && letGo()) return; center(); if (++n < 12) requestAnimationFrame(step); };
@@ -802,7 +802,7 @@ export function installChatSeek(ChatView) {
       const lr = this._messageList.getBoundingClientRect();
       const rc = target.getBoundingClientRect();
       this._traceExpect?.('teleport');
-      this._messageList.scrollTop += (rc.top - lr.top - lr.height / 2) / (this._listZoom?.() || 1);   // THE ZOOM UNITS (主开发 r5703): a rect is in zoomed px, scrollTop in the list's layout px — the difference ÷ the list's zoom
+      this._messageList.scrollTop += this._toListPx(rc.top - lr.top - lr.height / 2);   // THE ZOOM UNITS (主开发 r5703/r5808): through the list's door
     }
     this._trace?.('teleport:done', { n: msgs.length, from: data.fromLine, to: data.toLine, st: Math.round(this._messageList.scrollTop), sh: this._messageList.scrollHeight, target: target ? 1 : 0 });
     this._scheduleAxSync?.('teleport'); // the reader's band lands with the slab (chat-view.js _syncAxExposure)

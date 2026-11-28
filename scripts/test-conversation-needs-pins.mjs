@@ -267,7 +267,7 @@ ok(/if \(!document\.hidden\) raf = requestAnimationFrame\(run\);\n\s+const tm = 
   const w = oc.indexOf('if (Math.abs(move) > 1) list.scrollTop += move;'), l = oc.indexOf('const landed = line.getBoundingClientRect().top;');
   ok(w > 0 && l > w && /if \(keys \|\| before == null \|\| Math\.abs\(landed - before\) > 1 \|\| under\) el\._openedAt = performance\.now\(\);/.test(oc) && !/Math\.abs\(reveal\) > 1 \|\| keys\) el\._openedAt/.test(oc), 'R5 #1 the moved-verb refusal is keyed on the MEASURED landing — the line read again AFTER the scroll write, against where the pointer pressed (never the planned reveal: a hold the list could not honour moved the chips under the pointer unstamped)');
   ok(/const under = row && \[\.\.\.el\.querySelectorAll\('button'\)\]\.some\(\(b\) => \{ const r = b\.getBoundingClientRect\(\); return r\.width && r\.bottom > row\.top && r\.top < row\.bottom && r\.right > row\.left && r\.left < row\.right; \}\);/.test(oc), 'R5 #1 …and what now stands inside the folded row that was pressed counts too (at a desk Mark done / Dismiss share the question\'s line: the line held, and they came under the row\'s right end)');
-  ok(/const end = tail \? \(tail\.getBoundingClientRect\(\)\.bottom - lr\.top\) \/ zoom - list\.clientTop \+ list\.scrollTop \+ pad : list\.scrollHeight;/.test(oc) && /const zoom = view\._listZoom\?\.\(\) \|\| 1, move = \(shift \+ reveal\) \/ zoom;/.test(oc) && /const tail = list\.lastElementChild, pad = parseFloat\(getComputedStyle\(list\)\.paddingBottom\) \|\| 0;/.test(oc), 'R5 #1 how far the list can still scroll is measured to its CONTENT\'s end (a list its content does not fill has a scrollHeight of its own height: the room borrowed there fell short and the line dropped by the head), its rect part and the move in layout px (÷ the list\'s zoom: the zoom units)');
+  ok(/const end = tail \? view\._toListPx\(tail\.getBoundingClientRect\(\)\.bottom - lr\.top\) - list\.clientTop \+ list\.scrollTop \+ pad : list\.scrollHeight;/.test(oc) && /const move = view\._toListPx\(shift \+ reveal\);/.test(oc) && /const tail = list\.lastElementChild, pad = parseFloat\(getComputedStyle\(list\)\.paddingBottom\) \|\| 0;/.test(oc), 'R5 #1 how far the list can still scroll is measured to its CONTENT\'s end (a list its content does not fill has a scrollHeight of its own height: the room borrowed there fell short and the line dropped by the head), its rect part and the move in layout px (through the list\'s door: the zoom units, r5808)');
   ok(/if \(low > lr\.bottom\) reveal = Math\.min\(Math\.ceil\(low - lr\.bottom\), Math\.max\(0, Math\.floor\(lineTop - lr\.top\)\)\);/.test(oc) && /const lineTop = line\.getBoundingClientRect\(\)\.top - shift;/.test(oc) && /if \(bottom > lr\.bottom\) reveal = Math\.min\(bottom - lr\.bottom, Math\.max\(0, top - lr\.top\)\);/.test(oc), 'R5 #2 the pointer reveal is capped as the keyboard\'s — never past the held line\'s own top (a card taller than the list shows its question first; the person scrolls to its verbs)'); }
 { const lend = CARD.slice(CARD.indexOf('  _lend(list, px, card)'), CARD.indexOf('  /** The pass\'s DOM work'));
   const gb = lend.slice(lend.indexOf('  _giveBack(px = Infinity)'));
@@ -282,7 +282,7 @@ ok(/if \(!document\.hidden\) raf = requestAnimationFrame\(run\);\n\s+const tm = 
 // acceptance round 6 — the room is lent for what lies BELOW the card: the card's OWN size neither returns it nor needs it
 { const lend = CARD.slice(CARD.indexOf('  _lend(list, px, card)'), CARD.indexOf('  /** The pass\'s DOM work'));
   const geom = lend.slice(lend.indexOf('  _roomGeom() {'), lend.indexOf('  _roomCheck() {'));
-  ok(/const list = this\.view\._messageList, box = this\._lentBy\.getBoundingClientRect\(\);\n\s+const end = box\.bottom - list\.getBoundingClientRect\(\)\.top \+ list\.scrollTop;\n\s+return \{ fill: list\.scrollHeight - this\._lent - end, below: list\.scrollHeight - list\.scrollTop - list\.clientHeight, h: box\.height \};/.test(geom) && !/lineOf\(/.test(geom), 'R6 #1 what the content grew is measured below the CARD that borrowed (its bottom), never below its held line — the card\'s own box is not what the room was lent for');
+  ok(/const view = this\.view, list = view\._messageList, box = this\._lentBy\.getBoundingClientRect\(\);\n(?:\s*\/\/[^\n]*\n)*\s+const end = view\._toListPx\(box\.bottom - list\.getBoundingClientRect\(\)\.top\) \+ list\.scrollTop;\n\s+return \{ fill: list\.scrollHeight - this\._lent - end, below: list\.scrollHeight - list\.scrollTop - list\.clientHeight, h: view\._toListPx\(box\.height\) \};/.test(geom) && !/lineOf\(/.test(geom), 'R6 #1 what the content grew is measured below the CARD that borrowed (its bottom), never below its held line — the card\'s own box is not what the room was lent for; its end and its height reach the list\'s layout px through the list\'s door (the zoom units, r5808: at a zoom not 1 the card\'s own size change read as the room\'s)');
   ok(/const grew = Math\.max\(0, h - this\._lentH\);\n\s+const give = Math\.floor\(Math\.max\(fill - this\._lentFill, below - grew\)\);\n\s+this\._lentFill = fill; this\._lentH = Math\.min\(this\._lentH, h\);/.test(lend) && /const g = this\._roomGeom\(\);\n\s+this\._lentFill = g\.fill; this\._lentH = g\.h;/.test(lend) && /this\._lentFill = 0; this\._lentH = 0;/.test(lend), 'R6 #1 …and what the card\'s OWN growth put below the bottom edge stays lent (the shrink back needs it again): the card\'s height when the room was lent (`_lentH`), a shrink below it its new size, reset with the room');
   const KFS = read('docs/kb-file-structure.md'), KDL = read('docs/kb-design-lessons.md');
   const ess = KFS.split('\n').find((x) => x.startsWith('- **src/lib/chat-needs-card.js** — ')) || '';
@@ -372,6 +372,81 @@ console.log('⑩b THE TAIL r2 — its wiring (source pins)');
   ok(/if \(host && !host\.getClientRects\(\)\.length\) view\.revealRecord\?\.\(host\);\n\s+if \(!el\.getClientRects\(\)\.length\) return false;/.test(CARD) && /revealRecord\(el\) \{\n\s+if \(!el \|\| !el\.isConnected\) return false;\n\s+const run = this\._runs\?\.find\(\(r\) => !r\.open && r\.members\?\.includes\(el\)\);\n\s+if \(run\) this\._setRunOpen\(run, true\);/.test(CV), 'r2 #4 a landing unfolds the run that holds its record (chat-view revealRecord — a deliberate open); a target with no box is never landed on');
   ok(/const keep = sig !== this\._placeSig && !hold && !view\._pinned \? this\._readerLine\(\) : null;/.test(CARD) && (CARD.match(/this\._keepReader\(keep\);/g) || []).length === 2, 'r2 minor the reader-position law for a swap: a pass that moves a card while the reader is scrolled away keeps the reader\'s top record where it stood (read only when the placement changed)');
   for (const f of ['src/lib/i18n-zh.js', 'src/lib/i18n-ja.js']) ok(read(f).includes(JSON.stringify('The record that filed it is not drawn in this chat') + ':'), `r2 ${f}: «the record is not drawn» is worded`);
+}
+
+// ── THE ZOOM UNITS' DOOR CENSUS (主开发 r5808 B) ───────────────────────────────────────────────────────────────────────────
+// Nine sites were found by reading and two were missed by reading: the tenth would be written wrong again. EVERY write of
+// scrollTop / scrollLeft (an assignment, += or -=, scrollBy / scrollTo) in the chat's client files (src/lib/chat-*.js — the
+// folder's own list, read here) is a ROW: its value is ONE call of the door (utils toLayoutPx, or the view's _toListPx, its
+// one-line binding) and nothing else, or it is a NAMED LAYOUT-ONLY write (its file, a fixed piece of its line, why no rect
+// reaches it). A write that is neither is red BY NAME (file:line, its text); a named row that matches no write, or more writes
+// than it names, is red too. Then the door: exact at zoom 1 (the length itself), the view's binding one line, no conversion by
+// hand left in the files the cure moved.
+console.log("THE ZOOM UNITS' DOOR CENSUS — every scrollTop / scrollLeft write of src/lib/chat-*.js through the door, or a named layout-only row");
+{ const LIB = path.join(ROOT, 'src/lib'), FILES = fs.readdirSync(LIB).filter((f) => /^chat-.*\.js$/.test(f)).sort();
+  const LAYOUT = [   // [file, a fixed piece of the line, why no rect reaches the value, how many writes]
+    ['chat-view-seek.js', 'list.scrollTop -= (before - list.scrollHeight);', 'a scrollHeight difference (the trimmed gap)', 1],
+    ['chat-view-seek.js', 'list.scrollTop = st + d;', 'the settle watch: d sums offsetHeight changes', 1],
+    ['chat-view-seek.js', 'this._messageList.scrollTop = scrollTopBefore + (this._messageList.scrollHeight - scrollHeightBefore);', 'a scrollHeight difference', 1],
+    ['chat-view-seek.js', "this._traceExpect?.('gapUp:reader'); list.scrollTop += d;", "the reader's card: d is its offsetTop less scrollTop, less its saved offset (both layout)", 1],
+    ['chat-needs-card.js', 'dock.scrollTop = 0;', 'a constant', 1],
+    ['chat-needs-card.js', 'if (Math.abs(move) > 1) list.scrollTop += move;', 'the lend: move took the door where it is defined (const move = view._toListPx(shift + reveal))', 1],
+    ['chat-view.js', 'box.scrollTop = scrolled;', "the kept-lines strip: its own scrollTop, read before the redraw", 1],
+    ['chat-view.js', 'this._messageList.scrollTop += (this._messageList.scrollHeight - scrollHeightBefore);', 'a scrollHeight difference', 1],
+    ['chat-view.js', "list.scrollTop += dir === 'up' ? -carry : carry;", "the wheel's carry: layout px (the wheel's delta takes the list's zoom where it is read)", 1],
+    ['chat-view.js', 'list.scrollTop -= (shBefore - list.scrollHeight);', 'a scrollHeight difference', 1],
+    ['chat-view.js', 'list.scrollTop = sh;', 'the scrollHeight', 1],
+    ['chat-view.js', "this._traceExpect?.('anchor:neighbor'); list.scrollTop = a.offsetTop;", 'an offsetTop', 1],
+    ['chat-view.js', 'list.scrollTop = a.offsetTop - delta;', 'an offsetTop less an offsetTop-based delta', 1],
+    ['chat-view.js', 'list.scrollTop = keep ? a.offsetTop - keep[1] : a === anchorEl ? a.offsetTop - anchor.delta : a.offsetTop;', 'offsetTops less offsetTop-based deltas', 1],
+    ['chat-view.js', 'list.scrollTop = run.header.offsetTop;', 'an offsetTop', 1],
+    ['chat-view.js', 'this._messageList.scrollBy({ top: dir * Math.max(40, Math.round(this._messageList.clientHeight * 0.9)) });', 'a page: the clientHeight', 1],
+    ['chat-minimap.js', 'list.scrollTop = list.scrollHeight;', 'the scrollHeight', 2],
+  ];
+  const WRITE = /\.scroll(?:Top|Left)\s*[-+]?=(?!=)|\.scroll(?:By|To)\(/g;
+  // the value is ONE call of the door and nothing after it (balanced parentheses, to the statement's end)
+  const viaDoor = (rest) => {
+    const m = /^\s*(?:(?:this\.view|this|view)\._toListPx|toLayoutPx)\(/.exec(rest);
+    if (!m) return false;
+    let i = m[0].length, depth = 1;
+    for (; i < rest.length && depth; i++) { if (rest[i] === '(') depth++; else if (rest[i] === ')') depth--; }
+    return depth === 0 && /^\s*(?:;|\)?\s*;)/.test(rest.slice(i));
+  };
+  const seen = new Map(LAYOUT.map((r) => [r, 0])), stray = [], door = [];
+  for (const f of FILES) {
+    const lines = read('src/lib/' + f).split('\n');
+    lines.forEach((ln, i) => {
+      const tr = ln.trim();
+      if (tr.startsWith('//') || tr.startsWith('*') || tr.startsWith('/*')) return;
+      for (const m of ln.matchAll(WRITE)) {
+        if (ln.slice(0, m.index).includes('//')) continue;   // inside a line's comment
+        const at = `${f}:${i + 1}`, rest = (ln.slice(m.index + m[0].length) + '\n' + lines.slice(i + 1, i + 4).join('\n'));
+        if (!m[0].endsWith('(') && viaDoor(rest)) { door.push(at); continue; }   // (a scrollBy / scrollTo CALL ends its match with «(»: «.scrollTop» holds «scrollTo», so never test the name)
+        const row = LAYOUT.find(([rf, piece]) => rf === f && ln.includes(piece));
+        if (row) seen.set(row, seen.get(row) + 1); else stray.push(`${at}: ${tr.slice(0, 160)}`);
+      }
+    });
+  }
+  ok(stray.length === 0, `every scrollTop / scrollLeft write of the chat's client files (${FILES.length} files) goes through the door or is a named layout-only row — ${door.length} through the door (${door.join(', ')})`, stray);
+  const off = LAYOUT.filter((r) => seen.get(r) !== r[3]).map((r) => `${r[0]} «${r[1]}»: ${seen.get(r)} writes, the row names ${r[3]}`);
+  ok(off.length === 0, `…and every named layout-only row (${LAYOUT.length}) matches exactly the writes it names — no stale row`, off);
+  ok(door.length === 8, '…eight writes take the door: the seek code three (the reader hold, the jump, the teleport), the needs cards two (the kept reader, the put-back), the search three (the reveal, a nested box on both axes); the lend\'s move and end and the room\'s end and height take it inside their values (pinned at the lend\'s rounds above)', door);
+  // the door itself (src/lib/utils.js) and the view's binding (src/lib/chat-view.js): exact at zoom 1, one line each
+  const U = read('src/lib/utils.js'), CVD = read('src/lib/chat-view.js');
+  ok(U.includes('export function toLayoutPx(el, d, z = zoomOf(el)) { return z === 1 ? d : d / z; }') && /export function zoomOf\(el\) \{\n  let z = 1;\n  for \(let n = el; n && n\.nodeType === 1; n = n\.parentElement\) \{\n    const s = n\.style && n\.style\.zoom;\n    if \(!s\) continue;\n    const v = Number\(s\);\n    const f = Number\.isFinite\(v\) && v > 0 \? v : parseFloat\(getComputedStyle\(n\)\.zoom\);\n    if \(Number\.isFinite\(f\) && f > 0\) z \*= f;\n  \}\n  return z;\n\}\n/.test(U)
+    && CVD.includes('\n  _toListPx(d) { return toLayoutPx(this._messageList, d); }\n'), 'THE DOOR: utils toLayoutPx gives the length itself at zoom 1 (the release\'s number exactly) and ÷ zoomOf (the inline zooms of the element and its ancestors, a calc read from the computed style) elsewhere; the view\'s _toListPx is its one-line binding to the list');
+  const SRCH = read('src/lib/chat-search.js'), MINI = read('src/lib/chat-minimap.js'), CARDS = read('src/lib/chat-needs-card.js'), SEEKZ = read('src/lib/chat-view-seek.js');
+  const byHand = [['chat-search.js', SRCH], ['chat-minimap.js', MINI], ['chat-needs-card.js', CARDS], ['chat-view-seek.js', SEEKZ]].filter(([, x]) => /uiScale\(\)|_listZoom|style\.zoom\)/.test(x)).map(([f]) => f);
+  ok(byHand.length === 0, '…and no file the cure moved converts by hand any more (no uiScale(), _listZoom or style.zoom product in the search, the minimap, the needs cards, the seek code)', byHand);
+  // THE SAME CLASS, NOT SCROLL (r5808 D): a style length written from a rect, through the door — the search's flash, the minimap's strip
+  ok(/const hr = host\.getBoundingClientRect\(\), z = zoomOf\(flash\);\n\s+flash\.style\.left = \(toLayoutPx\(flash, rc\.left - hr\.left, z\) \+ host\.scrollLeft - 5\) \+ 'px';\n\s+flash\.style\.top = \(toLayoutPx\(flash, rc\.top - hr\.top, z\) \+ host\.scrollTop - 3\) \+ 'px';\n\s+flash\.style\.width = \(toLayoutPx\(flash, rc\.width, z\) \+ 10\) \+ 'px';\n\s+flash\.style\.height = \(toLayoutPx\(flash, rc\.height, z\) \+ 6\) \+ 'px';/.test(SRCH)
+    && /const z = zoomOf\(this\._minimap\);\n\s+this\._minimap\.style\.top = toLayoutPx\(this\._minimap, listRect\.top - containerRect\.top, z\) \+ 'px';\n\s+this\._minimap\.style\.height = toLayoutPx\(this\._minimap, listRect\.height, z\) \+ 'px';\n\s+if \(this\._tocBtn\) this\._tocBtn\.style\.top = \(toLayoutPx\(this\._tocBtn, listRect\.top - containerRect\.top\) \+ 4\) \+ 'px';/.test(MINI)
+    && MINI.includes("this._label.style.top = toLayoutPx(this._label, e.clientY - containerRect.top) + 'px';"),
+    'r5808 D: the search\'s flash overlay (its left, top, width, height) and the minimap\'s strip (its top, height, the contents button\'s top, the time label) write a rect length into a style length through the door');
+  // r5808 C: the nested box's centring in rect px (its client size × its zoom) — at zoom 1 the release's expression exactly
+  ok(/const er = el\.getBoundingClientRect\(\), z = zoomOf\(el\);/.test(SRCH) && SRCH.includes('el.scrollTop += toLayoutPx(el, (rc.top - er.top) - (el.clientHeight * z - rc.height) / 2, z);')
+    && SRCH.includes('if (rc.left < er.left + 4 || rc.right > er.left + el.clientWidth * z - 4) {') && SRCH.includes('el.scrollLeft += toLayoutPx(el, (rc.left - er.left) - (el.clientWidth * z - rc.width) / 2, z);'),
+    'r5808 A/C: a nested box\'s centring, both axes, in rect px (the box\'s client size × its zoom, × 1 at zoom 1: the release\'s number) and one pass through the door; the horizontal guard compares a rect edge with the box\'s PAINTED width');
 }
 
 console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);

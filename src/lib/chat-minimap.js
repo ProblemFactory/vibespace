@@ -4,7 +4,7 @@
  * TOC button (top of the track) opens a filterable outline of the person's own messages
  * (the rows nobody typed folded behind one chip — lane minimap-person-rows).
  */
-import { createPopover, uiScale } from './utils.js';
+import { createPopover, toLayoutPx, zoomOf } from './utils.js';   // THE ZOOM UNITS' ONE DOOR (主开发 r5808)
 import { startPointerDrag } from './drag-feed.js'; // THE feed for every drag door (lane-drag-release verify r2 census)
 import { t } from './i18n.js';
 import { stampAt as when } from './page-time.js'; // lane ui-language: the ONE formatter of a time a person reads
@@ -280,9 +280,12 @@ export class ChatMinimap {
     if (!this._minimap || !this._messageList) return;
     const listRect = this._messageList.getBoundingClientRect();
     const containerRect = this._container.getBoundingClientRect();
-    this._minimap.style.top = (listRect.top - containerRect.top) + 'px';
-    this._minimap.style.height = listRect.height + 'px';
-    if (this._tocBtn) this._tocBtn.style.top = (listRect.top - containerRect.top + 4) + 'px';
+    // THE ZOOM UNITS (主开发 r5808): a rect length reaches a style length through the door — at a UI scale not 100 % the strip's
+    // top and height were scaled twice (the rect is zoomed, and the style px are zoomed again when painted)
+    const z = zoomOf(this._minimap);
+    this._minimap.style.top = toLayoutPx(this._minimap, listRect.top - containerRect.top, z) + 'px';
+    this._minimap.style.height = toLayoutPx(this._minimap, listRect.height, z) + 'px';
+    if (this._tocBtn) this._tocBtn.style.top = (toLayoutPx(this._tocBtn, listRect.top - containerRect.top) + 4) + 'px';
   }
 
   updateThumb() {
@@ -358,7 +361,7 @@ export class ChatMinimap {
       this._label.appendChild(tEl);
       if (preview) { const pEl = document.createElement('div'); pEl.className = 'chat-minimap-label-preview'; pEl.textContent = preview; this._label.appendChild(pEl); }
       this._label.classList.remove('hidden');
-      this._label.style.top = ((e.clientY - containerRect.top) / uiScale()) + 'px'; // viewport→layout px
+      this._label.style.top = toLayoutPx(this._label, e.clientY - containerRect.top) + 'px'; // viewport→layout px, through the door (r5808)
       // Emphasize the hovered turn's marker so the eye can track it
       const marker = this._markerByTurn.get(turn) || null;
       if (this._hoverMarker && this._hoverMarker !== marker) this._hoverMarker.classList.remove('chat-minimap-marker-hover');

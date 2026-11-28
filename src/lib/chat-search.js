@@ -1,5 +1,5 @@
 import { t } from './i18n.js';
-import { uiScale } from './utils.js';   // the zoom units: a rect difference ÷ the list's zoom (its own zoom × the UI scale)
+import { toLayoutPx, zoomOf } from './utils.js';   // THE ZOOM UNITS' ONE DOOR (主开发 r5808): a rect length → an element's layout px
 import { clockOf } from './page-time.js';   // row B-422c: the page's own clock (its language, its zone)
 import { retryAtOf } from './history-reask.js';
 import { readerAskWords } from './reader-words.js';   // row B-422c (r3077): the refusal in the words of the cause it has   // row B-422c: the hub's next try counted on this page's clock
@@ -344,7 +344,7 @@ class ChatSearch {
       this._scrollNestedIntoView(cur);
       const lr = list.getBoundingClientRect();
       const rc = cur.getBoundingClientRect();
-      if (rc.width || rc.height) list.scrollTop += (rc.top - lr.top - lr.height / 2) / ((Number(list.style.zoom) || 1) * uiScale());   // THE ZOOM UNITS (主开发 r5703): a rect is in zoomed px, scrollTop in the list's layout px — the difference ÷ the list's zoom
+      if (rc.width || rc.height) list.scrollTop += toLayoutPx(list, rc.top - lr.top - lr.height / 2);   // THE ZOOM UNITS (主开发 r5703/r5808): a rect difference reaches scrollTop through the door
     };
     let n = 0;
     const step = () => { settle(); if (++n < 12) requestAnimationFrame(step); };
@@ -379,16 +379,18 @@ class ChatSearch {
       const canV = el.scrollHeight > el.clientHeight + 4 && (cs.overflowY === 'auto' || cs.overflowY === 'scroll');
       const canH = el.scrollWidth > el.clientWidth + 4 && (cs.overflowX === 'auto' || cs.overflowX === 'scroll');
       if (!canV && !canH) continue;
-      const er = el.getBoundingClientRect();
+      // THE ZOOM UNITS (主开发 r5808): every length in RECT px — the box's client size too, × its zoom — then one pass through the
+      // door; at zoom 1 each is the release's number exactly (× 1, and the door gives the length itself)
+      const er = el.getBoundingClientRect(), z = zoomOf(el);
       if (canV) {
         const rc = range.getBoundingClientRect();
-        el.scrollTop += ((rc.top - er.top) - (er.height - rc.height) / 2) / ((Number(this._messageList.style.zoom) || 1) * uiScale());   // all of it in rect px (the nested box's own height too), then ÷ the zoom
+        el.scrollTop += toLayoutPx(el, (rc.top - er.top) - (el.clientHeight * z - rc.height) / 2, z);
       }
       if (canH) {
         const rc = range.getBoundingClientRect();
         // only when actually outside the horizontal viewport (don't jiggle wrapped text)
-        if (rc.left < er.left + 4 || rc.right > er.left + el.clientWidth - 4) {
-          el.scrollLeft += (rc.left - er.left) - (el.clientWidth - rc.width) / 2;
+        if (rc.left < er.left + 4 || rc.right > er.left + el.clientWidth * z - 4) {
+          el.scrollLeft += toLayoutPx(el, (rc.left - er.left) - (el.clientWidth * z - rc.width) / 2, z);
         }
       }
     }
@@ -434,11 +436,13 @@ class ChatSearch {
       }
       flash.style.display = visible ? 'block' : 'none';
       if (visible) {
-        const hr = host.getBoundingClientRect();
-        flash.style.left = (rc.left - hr.left + host.scrollLeft - 5) + 'px';
-        flash.style.top = (rc.top - hr.top + host.scrollTop - 3) + 'px';
-        flash.style.width = (rc.width + 10) + 'px';
-        flash.style.height = (rc.height + 6) + 'px';
+        // THE ZOOM UNITS (主开发 r5808): the overlay's style px are its own layout px — each rect length through the door (at a UI
+        // scale not 100 % the overlay was drawn off its hit, by the scale less one times its distance from the host's corner)
+        const hr = host.getBoundingClientRect(), z = zoomOf(flash);
+        flash.style.left = (toLayoutPx(flash, rc.left - hr.left, z) + host.scrollLeft - 5) + 'px';
+        flash.style.top = (toLayoutPx(flash, rc.top - hr.top, z) + host.scrollTop - 3) + 'px';
+        flash.style.width = (toLayoutPx(flash, rc.width, z) + 10) + 'px';
+        flash.style.height = (toLayoutPx(flash, rc.height, z) + 6) + 'px';
       }
       const elapsed = (typeof performance !== 'undefined' ? performance.now() : Date.now()) - t0;
       if (elapsed < 1200) requestAnimationFrame(tick);

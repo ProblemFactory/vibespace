@@ -280,9 +280,11 @@ export class NeedsCards {
   /** → { fill: the content below the CARD that borrowed (the room aside; the card's own box never counts), below: px of the
    *  list out of sight below its bottom edge, h: the card's own height } */
   _roomGeom() {
-    const list = this.view._messageList, box = this._lentBy.getBoundingClientRect();
-    const end = box.bottom - list.getBoundingClientRect().top + list.scrollTop;
-    return { fill: list.scrollHeight - this._lent - end, below: list.scrollHeight - list.scrollTop - list.clientHeight, h: box.height };
+    const view = this.view, list = view._messageList, box = this._lentBy.getBoundingClientRect();
+    // THE ZOOM UNITS (主开发 r5808): the card's end and its height are rects — each reaches the list's layout px (the room, the
+    // scroll, the padding are in) through the list's door, or at a zoom not 1 the card's own size change reads as the room's
+    const end = view._toListPx(box.bottom - list.getBoundingClientRect().top) + list.scrollTop;
+    return { fill: list.scrollHeight - this._lent - end, below: list.scrollHeight - list.scrollTop - list.clientHeight, h: view._toListPx(box.height) };
   }
 
   /** Every road's one question: how much of the room is no longer needed? → given back through `_giveBack`. */
@@ -415,7 +417,7 @@ export class NeedsCards {
   _keepReader(keep) {
     if (!keep || !keep.el.isConnected || !keep.el.getClientRects().length) return;
     const d = keep.el.getBoundingClientRect().top - keep.top;
-    if (Math.abs(d) >= 1) { this.view._traceExpect?.('needsKeep'); this.view._messageList.scrollTop += d / (this.view._listZoom?.() || 1); }   // THE ZOOM UNITS (主开发 r5703): a rect is in zoomed px, scrollTop in the list's layout px — the difference ÷ the list's zoom
+    if (Math.abs(d) >= 1) { this.view._traceExpect?.('needsKeep'); this.view._messageList.scrollTop += this.view._toListPx(d); }   // THE ZOOM UNITS (主开发 r5703/r5808): through the list's door
   }
 
   /** The reader's top record — the first record whose bottom is below the list's top edge — and where it stands. */
@@ -891,12 +893,12 @@ export class NeedsCards {
       const lineTop = line.getBoundingClientRect().top - shift; // where the held line lands — the reveal never takes it past the list's top
       if (low > lr.bottom) reveal = Math.min(Math.ceil(low - lr.bottom), Math.max(0, Math.floor(lineTop - lr.top)));
     }
-    const zoom = view._listZoom?.() || 1, move = (shift + reveal) / zoom;   // THE ZOOM UNITS (主开发 r5703): a rect is in zoomed px, scrollTop in the list's layout px — the difference ÷ the list's zoom
+    const move = view._toListPx(shift + reveal);   // THE ZOOM UNITS (主开发 r5703/r5808): a rect difference reaches the list's layout px through its door
     // how far the list can still go down, measured to its CONTENT's end (round 5: a list its content does not fill has a
     // scrollHeight of its own height — the room borrowed there fell short and the line dropped by the head). A hold that
     // misses ABOVE (scrollTop clamped at 0) stays missed — and is measured just below
     const tail = list.lastElementChild, pad = parseFloat(getComputedStyle(list).paddingBottom) || 0;
-    const end = tail ? (tail.getBoundingClientRect().bottom - lr.top) / zoom - list.clientTop + list.scrollTop + pad : list.scrollHeight;   // the rect's part in layout px, as the rest
+    const end = tail ? view._toListPx(tail.getBoundingClientRect().bottom - lr.top) - list.clientTop + list.scrollTop + pad : list.scrollHeight;   // the rect's part in layout px, as the rest
     const room = Math.min(list.scrollHeight, end) - list.clientHeight - list.scrollTop;
     if (move > room + 1) this._lend(list, Math.ceil(move - room), el);
     if (Math.abs(move) > 1) list.scrollTop += move;
@@ -1017,7 +1019,7 @@ export class NeedsCards {
         }
         if (!el) return;
         const d = el.getBoundingClientRect().top - b.top;
-        if (Math.abs(d) >= 1) { view._traceExpect?.('needsPutBack'); view._messageList.scrollTop += d / (view._listZoom?.() || 1); }   // THE ZOOM UNITS (主开发 r5703): a rect is in zoomed px, scrollTop in the list's layout px — the difference ÷ the list's zoom
+        if (Math.abs(d) >= 1) { view._traceExpect?.('needsPutBack'); view._messageList.scrollTop += view._toListPx(d); }   // THE ZOOM UNITS (主开发 r5703/r5808): through the list's door
         // B-43f3: …and HELD there while the rebuilt window's heights resolve (a row above the reading place measured late moved the
         // reader off the record after this one shot: «at 121 where they read it at 63»); the person's own act lets go at once
         view._holdReaderTop?.(el, b.top, { stop: gone });

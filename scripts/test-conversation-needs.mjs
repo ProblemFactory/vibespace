@@ -40,6 +40,22 @@ let pass = 0, fail = 0;
 const ok = (c, m, e) => { if (c) { pass++; console.log('  ✓ ' + m); } else { fail++; console.log('  ✗ ' + m + (e !== undefined ? '\n    ' + (typeof e === 'string' ? e : JSON.stringify(e)).slice(0, 600) : '')); } };
 const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), m, { got: a, want: b });
 const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+// THE ZOOM UNITS' ONE DOOR (主开发 r5808): the REAL utils.js zoomOf / toLayoutPx and the REAL view door (chat-view.js _toListPx), read
+// out of the sources — in the scope of every method this suite compiles out of a source, and on every fake view (a fake list holds no
+// zoom: the door gives the length itself, as the product does at zoom 1). Before it, a compiled copy had only `t` in its scope (the
+// round's should on 97b232165: the search's reveal named uiScale, never defined there)
+const DOOR = (() => {
+  const U = read('src/lib/utils.js'), CVD = read('src/lib/chat-view.js');
+  const a = U.indexOf('export function zoomOf(el) {'), e = a < 0 ? -1 : U.indexOf('\n}\n', a);
+  const to = U.split('\n').find((x) => x.startsWith('export function toLayoutPx(el, d, z = zoomOf(el)) {')), lp = CVD.split('\n').find((x) => x.startsWith('  _toListPx(d) {'));
+  if (a < 0 || e < 0 || !to || !lp) return { ok: false };
+  try {
+    const { zoomOf, toLayoutPx } = new Function('getComputedStyle', `${U.slice(a, e + 2).replace(/^export /, '')}\n${to.replace(/^export /, '')}\nreturn { zoomOf, toLayoutPx };`)((el) => ({ zoom: '1' }));
+    const _toListPx = new Function('toLayoutPx', `return (function ${lp.trim()});`)(toLayoutPx);
+    return { ok: true, zoomOf, toLayoutPx, _toListPx };
+  } catch (err) { return { ok: false, err: String(err) }; }
+})();
+ok(DOOR.ok && DOOR.toLayoutPx({}, 7.5) === 7.5 && DOOR._toListPx.call({ _messageList: {} }, -3.25) === -3.25, 'THE ZOOM UNITS\' DOOR (主开发 r5808): the REAL zoomOf / toLayoutPx (utils.js) and _toListPx (chat-view.js) are read out of the sources — a fake list holds no zoom, the door gives the length itself', DOOR.err || null);
 
 // (① THE CENSUS — every add() site a producer row, with its RED copies — MOVED to the fast scripts/test-conversation-needs-pins.mjs — lane text-legs, B-94d3: a leg that reads only source text runs in every lane's gate)
 // ── ② EVERY ORIGIN A ROW WITH A FIXTURE ITEM ──────────────────────────────────────────────────────────────────────────
@@ -396,7 +412,7 @@ console.log('⑩b THE TAIL r2 — the end is the display order\'s; the landing r
   ok(typeof READER_ACTED === 'function', 'B-43f3 / r2579: the view\'s ONE hold question (_readerActedSince) is read out of chat-view.js');
   function fakeView(C, items, s, e, { hidden = new Set(), resolved = [] } = {}) {
     const list = new El(); DOC.children.push(list); list.parentNode = DOC;
-    const v = { _messageList: list, _elements: new Map(), _messages: [], _total: C.length, _teleported: false, _pinned: true, log: [], chip: null, gate: null, _lastNavAt: 0, _lastPositionAt: 0 };
+    const v = { _messageList: list, _elements: new Map(), _messages: [], _total: C.length, _teleported: false, _pinned: true, log: [], chip: null, gate: null, _lastNavAt: 0, _lastPositionAt: 0, _toListPx: DOOR._toListPx };
     v._chooseAim = () => { };   // B-ef04 cure 2: the REAL _notePositioning arms the press re-aim (its legs: test-chat-trim-guard); this suite judges no aim
     v.app = { __model: { loaded: true, todos: { open: items, resolved }, wordsOf: (i) => i.text, byId: (id) => items.find((i) => i.id === id) }, foryouRows: null };
     v._statusBar = {}; // (lane needs-card-tail r10: no chip — the pass's dock list is read off `dock`, below)
@@ -525,7 +541,7 @@ console.log('⑩b THE TAIL r2 — the end is the display order\'s; the landing r
       const a = CVS.indexOf(head), b = a < 0 ? -1 : CVS.indexOf(next, a);
       if (a < 0 || b < 0) return null;
       const src = CVS.slice(a, b).trim().replace(/^async (\w+)\(/, 'async function $1(').replace(/^(\w+)\(/, 'function $1(');
-      try { return new Function('t', `return (${src});`)((s) => String(s)); } catch { return null; }
+      try { return new Function('t', 'toLayoutPx', 'zoomOf', `return (${src});`)((s) => String(s), DOOR.toLayoutPx, DOOR.zoomOf); } catch { return null; }
     };
     const REAL = { jumpToBottom: method('  async jumpToBottom(', '  /** Replay the live ops a tail fetch held'), _releaseTailHold: method('  _releaseTailHold(hold) {', '  /** A FULL-WINDOW REBUILD LANDED'), jumpToIndex: method('  async jumpToIndex(', '  // Jump to the bottom of the conversation.'), revealRecord: method('  revealRecord(el) {', '  /** THE WAITING CHIP') };
     const ACTS = method('  _readerActs(', '  /** Is an atBottom→false transition'); // (r5; absent before it — its jumpToBottom read the stamps inline)
@@ -784,7 +800,7 @@ console.log('⑩b THE TAIL r2 — the end is the display order\'s; the landing r
       const a = SRC.indexOf(head), b = a < 0 ? -1 : SRC.indexOf(next, a);
       if (a < 0 || b < 0) return null;
       const src = SRC.slice(a, b).trim().replace(/,$/, '').replace(/^async (\w+)\(/, 'async function $1(').replace(/^(\w+)\(/, 'function $1(');
-      try { return new Function('t', `return (${src});`)((s) => String(s)); } catch { return null; }
+      try { return new Function('t', 'toLayoutPx', 'zoomOf', `return (${src});`)((s) => String(s), DOOR.toLayoutPx, DOOR.zoomOf); } catch { return null; }
     };
     // a method read to its OWN close (the first `  }` at the class's indent after its head): a method the product later puts after
     // it never joins the slice (B-ef04 cure 2 put _chooseAim right after _notePositioning, and the slice to the next doc comment held
@@ -793,7 +809,7 @@ console.log('⑩b THE TAIL r2 — the end is the display order\'s; the landing r
       const a = SRC.indexOf(head), e = a < 0 ? -1 : SRC.indexOf('\n  }\n', a);
       if (a < 0 || e < 0) return null;
       const src = SRC.slice(a, e + 4).trim().replace(/^(\w+)\(/, 'function $1(');
-      try { return new Function('t', `return (${src});`)((s) => String(s)); } catch { return null; }
+      try { return new Function('t', 'toLayoutPx', 'zoomOf', `return (${src});`)((s) => String(s), DOOR.toLayoutPx, DOOR.zoomOf); } catch { return null; }
     };
     const REAL5 = { _setStableHeights: methodOf(SEEKS, '    _setStableHeights(stable, ', '    _maybeSeekLater() {'), _scrollElStable: methodOf(SEEKS, '    _scrollElStable(el, ', '    async _seekTeleport(line) {'),
       _scrollToRange: methodOf(SRCH, '  _scrollToRange(range', '  /** Open every collapsed'), _noteUserNav: method('  _noteUserNav(via) {', '  /** Did the READER position'),
@@ -804,7 +820,7 @@ console.log('⑩b THE TAIL r2 — the end is the display order\'s; the landing r
     const replayView = (C) => {
       const log = [], cls = new Set(['chat-no-content-visibility']), rect = () => ({ top: 0, bottom: 0, left: 0, right: 0, width: 0, height: 0 });
       const list = { scrollTop: 0, scrollHeight: 9000, clientHeight: 600, querySelectorAll: () => [], getBoundingClientRect: rect };
-      const v = { log, _readOnly: false, _teleported: true, _pinned: false, _total: C.length, _windowStart: 0, _windowEnd: 0, _messageList: list, _elements: new Map(), _renderedMsgIds: new Set(), _messages: [],
+      const v = { _toListPx: DOOR._toListPx, log, _readOnly: false, _teleported: true, _pinned: false, _total: C.length, _windowStart: 0, _windowEnd: 0, _messageList: list, _elements: new Map(), _renderedMsgIds: new Set(), _messages: [],
         _container: { classList: { contains: (c) => cls.has(c), add: (c) => cls.add(c), remove: (c) => cls.delete(c) } }, _tailHold: null, _tailCall: 0, _windowGen: 0, _lastNavAt: 0, _lastPositionAt: 0, _lastUserScrollAt: 0, tailGate: null,
         _trace(k, d) { log.push(`trace:${k}${d && d.replay ? ':' + d.replay : ''}`); }, _traceExpect() { }, _cancelForcedScroll() { }, _clearWheelCarry() { }, _endResumeSettle() { },
         _beginHistoryLoad: () => () => { }, _showHistoryStatus(m) { log.push(`status:${m}`); }, _onCreateMessage(m) { v._messages.push(m); }, _onOp() { }, _resetGapAfterJump() { v._teleported = false; },
@@ -1099,7 +1115,7 @@ console.log('⑩b THE TAIL r2 — the end is the display order\'s; the landing r
         const arm = () => { const at = Date.now(); return { _resumeAt: at - 300, _resumeSettleUntil: at + 940, _pinnedAtSuspend: true, _resumeRetailTimers: ['rung', 'rung', 'horizon'] }; };
         const bottom = (v) => { const l = v._messageList; l.scrollTop = l.scrollHeight - l.clientHeight; };
         const view = (o = {}) => {
-          const v = { log: [], _lastNavAt: 0, _lastPositionAt: 0, _lastTailPressAt: 0, _lastUserScrollAt: 0, _lastJumpAt: 0, _total: 310, _windowStart: 100, _windowEnd: 150, _teleported: false, _pinned: false, _canPaginate: true,
+          const v = { _toListPx: DOOR._toListPx, log: [], _lastNavAt: 0, _lastPositionAt: 0, _lastTailPressAt: 0, _lastUserScrollAt: 0, _lastJumpAt: 0, _total: 310, _windowStart: 100, _windowEnd: 150, _teleported: false, _pinned: false, _canPaginate: true,
             _elements: new Map(), _messages: [], _renderedMsgIds: new Set(), _runs: [], _tailCall: 0, _tailHold: null, _windowGen: 0, _search: null, _pendingAsks: [], _askElement: () => null,
             _messageList: { scrollTop: 0, scrollHeight: 9000, clientHeight: 600, querySelector: () => null, querySelectorAll: () => [], getBoundingClientRect: () => ({ top: 0, bottom: 600, left: 0, right: 0, width: 10, height: 600 }) },
             _container: { classList: { contains: () => false, add() { }, remove() { } } }, _scrollBtn: { classList: { add() { }, remove() { }, toggle() { } } },
