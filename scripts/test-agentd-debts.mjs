@@ -17,9 +17,11 @@
 //     up — its RED: the no-pid closes cut, read with the green's wait): every start holds its tail's .out (a tail never opened is
 //     named) and nothing else of its start. RED: the fifo's close cut ⇒ its .in left a start;
 //     RED: the no-pid road's closes cut ⇒ its three handles left a start
-//  ③ THE PID-0 KILL LAW IN THE STREAM MODULES (r569): every process.kill there is guarded by a real pid, and the five sites the
-//     B-147f fold guarded keep `pid > 0` beside their kill (a census by line; CONTROL a guard removed in a copy is named). Their
-//     Windows and Mac roads ran on no machine here: those machines are the integrator's
+//  ③ THE PID-0 KILL LAW IN THE STREAM MODULES (r569): every process.kill there is guarded by a real pid, and the eight sites (the
+//     B-147f fold's five + B-27e8's three in stream-mac: stop, the start's bound, the sound's relaunch) keep `pid > 0` beside their
+//     kill (a census by line; CONTROL a guard removed in a copy is named). Their ENDS are driven, not read, by
+//     scripts/test-agentd-stream-ends.mjs (the OS's own failed start, a held start with no pid, a live child; a red per guard) —
+//     on a hosted Mac and Windows machine too: .github/workflows/agentd-stream-ends.yml
 // Every wait is bounded on what happened.
 // Run: node scripts/test-agentd-debts.mjs
 import fs from 'node:fs';
@@ -211,13 +213,16 @@ try {
   console.log('— ③ THE PID-0 KILL LAW IN THE STREAM MODULES (by line)');
   {
     const FILES = ['src/agentd/stream-screen.js', 'src/agentd/stream-window-source.js', 'src/agentd/stream-mac.js', 'src/desktop-sound.js'];
-    // THE FOLD'S FIVE (B-147f): each kill of a start that may have failed carries a real pid beside it (or on the line above)
+    // THE FOLD (B-147f's five, B-27e8's three): each kill of a start that may have failed carries a real pid beside it (or on the line above)
     const FOLD = [
       ['src/agentd/stream-screen.js', 'const finish = (r) =>', 'ffmpeg()\'s finish: a start with no pid'],
       ['src/agentd/stream-screen.js', 'const end = (c) =>', 'the stream\'s ends'],
       ['src/agentd/stream-window-source.js', 'const kill = (c) =>', 'the window source\'s kill'],
       ['src/agentd/stream-mac.js', 'if (child && child.exitCode == null && child.pid > 0)', 'the mac stream\'s finish'],
       ['src/desktop-sound.js', 'for (const c of [r.helper, r.enc])', 'desktop-sound endRun (its guard opens the loop)'],
+      ['src/agentd/stream-mac.js', 'if (c) setTimeout(() => { if (c.exitCode == null && c.pid > 0)', 'the mac stream\'s stop (B-27e8)'],
+      ['src/agentd/stream-mac.js', 'if (c.pid > 0) { try { c.kill(); }', 'the mac stream\'s start bound (B-27e8)'],
+      ['src/agentd/stream-mac.js', 'if (old.exitCode == null && old.pid > 0)', 'the mac sound\'s relaunch (B-27e8)'],
     ];
     const strip = (t) => t.replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, '')).replace(/(^|[^:'"`\\])\/\/[^\n]*/g, '$1');
     const census = (files) => {

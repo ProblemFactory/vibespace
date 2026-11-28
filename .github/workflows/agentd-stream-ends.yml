@@ -1,0 +1,25 @@
+# lane bl-loop-a, row B-27e8: THE STREAM MODULES' ENDS ON THE MACHINES THEY GUARD. The device agent's four stream modules
+# (src/desktop-sound.js, src/agentd/stream-screen.js, src/agentd/stream-window-source.js, src/agentd/stream-mac.js) ask a kill of
+# a child by a real pid only; scripts/agentd-stream-ends-hosted.mjs drives their ends through their own spawn (the OS's own failed
+# start, a held start with no pid, a live child) on a hosted Mac and a hosted Windows machine: the legs the fast tier runs on
+# Linux with the reds (scripts/test-agentd-stream-ends.mjs). By hand only; node's own modules and the tree, nothing installed.
+name: agentd-stream-ends
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  ends:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, windows-2022]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: The stream modules' ends on this machine
+        run: node scripts/agentd-stream-ends-hosted.mjs

@@ -397,7 +397,7 @@ function createMacScreen({ spawn, execFile, env = process.env, fs = require('fs'
       c.on('exit', (code, sig) => { if (stopped || c !== child) return; let once = false; const go = () => { if (!once) { once = true; died(c, code, sig); } }; if (c.stderr.readableEnded) go(); else { c.stderr.once('close', go); setTimeout(go, 200).unref?.(); } });
       if (c.stdin) c.stdin.on('error', () => { /* its exit says it */ });
       // THE LOCK's belt: a helper silent past startMs is ended BY NAME — one without the bounds waits in ScreenCaptureKit for good
-      const bound = setTimeout(() => { if (stopped || c !== child || startedBy === c || c.exitCode != null || ended) return; ended = { code: 'start_timeout', error: `the screen helper said nothing for ${lockRule.startMs / 1000} s (ScreenCaptureKit did not answer)` }; try { c.kill(); } catch { /* its exit says it */ } }, lockRule.startMs);
+      const bound = setTimeout(() => { if (stopped || c !== child || startedBy === c || c.exitCode != null || ended) return; ended = { code: 'start_timeout', error: `the screen helper said nothing for ${lockRule.startMs / 1000} s (ScreenCaptureKit did not answer)` }; if (c.pid > 0) { try { c.kill(); } catch { /* its exit says it */ } } }, lockRule.startMs);   // B-27e8: a real pid only (a start that failed has none)
       bound.unref?.();
       c.on('exit', () => clearTimeout(bound));
       let buf = '';
@@ -505,7 +505,7 @@ function createMacScreen({ spawn, execFile, env = process.env, fs = require('fs'
       if (keyAskedAt == null) keyAskedAt = now(); // its first picture is a key frame
       try { startHelper(); } catch (e) { return false; }
       if (rate.kbps !== plan.kbps) say(`bps ${rate.kbps * 1000}`);
-      if (old) { try { old.stdin.write('quit\n'); } catch { /* gone */ } setTimeout(() => { if (old.exitCode == null) { try { old.kill(); } catch { /* gone */ } } }, 1000).unref?.(); }
+      if (old) { try { old.stdin.write('quit\n'); } catch { /* gone */ } setTimeout(() => { if (old.exitCode == null && old.pid > 0) { try { old.kill(); } catch { /* gone */ } } }, 1000).unref?.(); }   // B-27e8: a real pid only
       return true;
     }
     function audioCapture(onPacket, { onEnd: onAudioEnd = () => { } } = {}) {
@@ -558,7 +558,7 @@ function createMacScreen({ spawn, execFile, env = process.env, fs = require('fs'
         log(`[stream] mac screen source: ${plan.kind} ${plan.kind === 'window' ? plan.window.id : plan.display.id} ${plan.w}×${plan.h} @ ${plan.fps} fps (${plan.rung}), VideoToolbox ${rate.kbps} kbps (floor ${rate.floor})`);
       },
       paused, // THE LOCK: { why: 'locked', since, checks } | null — read into every stream-stats push
-      stop() { if (stopped) return; stopped = true; if (lock) { clearTimeout(lock.timer); lock = null; } say('quit'); const c = child; if (c) setTimeout(() => { if (c.exitCode == null) { try { c.kill(); } catch { /* gone */ } } }, 1000).unref?.(); },
+      stop() { if (stopped) return; stopped = true; if (lock) { clearTimeout(lock.timer); lock = null; } say('quit'); const c = child; if (c) setTimeout(() => { if (c.exitCode == null && c.pid > 0) { try { c.kill(); } catch { /* gone */ } } }, 1000).unref?.(); },   // B-27e8: a real pid only
       requestKeyframe() { if (keyAskedAt == null) keyAskedAt = now(); say('key'); },
       setTargetKbps(want) {
         if (!onAu || stopped || lock) return; // THE LOCK: nothing is sent — no estimate judges it
