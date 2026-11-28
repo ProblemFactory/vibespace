@@ -615,6 +615,7 @@ scripts/test-codex-sandbox-net-pins.mjs + test-acp-harness-pins.mjs + test-stdou
 scripts/test-opencode-plugin-pins.mjs + test-opencode-remote-pins.mjs + test-opencode-s9-pins.mjs — their heavies' source-text legs (fast, B-94d3): ①b + ⑥ the plugin's wiring; the script's unknown-op refusal + the three-touch pins; the S9 wiring + ROUNDS 3–11's docs pins
 src/harness-efforts.js — THE EFFORT ROWS OF ONE HARNESS (PURE, lane effort-menu-per-harness): sessionOptionsAnswer(?backend=) → that harness's ui.effortLevels (array / 'cli-help' / 'model-catalog' / null) + its OWN effortExtras (gated); never claude's for another backend ⇒
 src/adapters/agy.js — AGY_EFFORTS = THE ONE list (the descriptor's ui.effortLevels); agyEffortRefusal: a level agy lacks THROWS effort_not_supported with the five (agyFlags, the chat spawn, formatSetEffort, effortRefusal for ws-create) — never dropped ⇒ src/harness-efforts.js
+src/effort-verdict.js — THE MODEL / EFFORT VERDICT (PURE, lane lg-providers r5749): a model's own effort as its harness's CLI states it (ui.modelEffort 'slug-suffix': a slug's level is FIXED), the levels offered, what a door may send, the sentence said once ⇒
 scripts/test-chat-status-bar-effort.mjs — fast: the rows per harness, the route's answer per backend, the client builder, the real bar's chip (fake DOM), the refusal through the real ws-create, two base mutants ⇒ src/harness-efforts.js
 scripts/test-effort-menu-chrome.mjs — heavy: the REAL bar in Chrome (zh) opens the effort menu per backend against the route's own answer (antigravity 默认+five, claude +ultracode, opencode no chip) + a mutant; base RED ⇒ src/harness-efforts.js
 src/channel-filter.js — the turns BETWEEN (lane reply-infer-owner-between): inferCandidate + between {own, ownLast {kind, minBefore}, others, capped} from ctx.turnsBetween (≤ INFER.between 5); turnKindOf; inferBetweenLine (fixed words), INFER_WHY_BETWEEN; the hand-over says it ⇒ kb-file-structure.md
@@ -4127,6 +4128,25 @@ PURE, shared by the route and the suites.
 - test-effort-extras (claude's dialog block, asked `?backend=claude`);
 - test-agy-harness (the refusal);
 - test-harness-contract (the ui row mirror; 'effort' left CLIENT_ONLY_OK).
+
+### src/effort-verdict.js — THE MODEL / EFFORT VERDICT (lane lg-providers, 主开发 r5749, 2026-11-28)
+
+PURE; imports nothing; the server's doors and the client bundle read the same function. THE LAW: NO DOOR OFFERS OR SENDS A PAIR THE HARNESS WILL REFUSE.
+- The case: the owner met it in New Session with Antigravity. The model rows («Gemini 4 Carbon (High)», agy's own) stood beside a free effort choice; any effort but automatic started a conversation the CLI ended at once (that model has no «max»; available low, medium, high), and its resume sent the same pair again.
+- `modelEffortOf(ui, model, levels)`: where the harness declares `ui.modelEffort: 'slug-suffix'` (antigravity — agy's slugs are `<code>-<level>`, the level one of its own --effort words), a model's slug FIXES its effort. Nothing branches on a vendor's name.
+- `effortVerdict({ ui, levels, extras, model, row, effort })` → `{ kind, fixed, offer, effort, changed, was, why }`:
+  - `fixed`: the level is a fact — no second control, no --effort sent;
+  - `none`: the model takes no separate effort (a harness with no effort menu, or a slug-suffix model with no level: agy's own default, a typed slug);
+  - `choose`: the model's own catalogue levels (`row.efforts`, codex), else the harness's levels.
+  - `levels` undefined = not known to this door (claude's --help parse and codex's catalogue are the menus' facts): only the model's own effort is judged, never «not offered».
+- `effortSaid` = the sentence a door says once when it changed a pair (the conversation named); `effortRefusal` = the words of a door that refuses one (code `effort_not_for_model`); `declaredLevelsOf(ui)` = the levels a server door judges with; `resetsOnModelChange(v)` = a model change sets the effort back (one the model does not take, or any beside a model that fixes its own); `effortDoorView` = a client door's view (the options offered, the value held, the fact, the note — the local --help parse is never judged «not offered»).
+- THE DOORS:
+  - src/ws-create.js: the start, on the COMMANDED model and after the word fence — a stored pair the CLI would refuse starts at the model's own level, said once a conversation (`serverNotice` key `effort-verdict-<backend>:<conversation>:<value>`), the reply's `effort: ''` + `effortDropped` (src/lib/session-lifecycle.js mends the saved pair): starting beats refusing;
+  - src/ws-handler.js set-model: the effort is judged again; one the new model does not take is set back (set-effort '') BEFORE the model reaches the CLI, so agy's wrapper restarts once, on a lawful pair;
+  - src/ws-handler.js set-effort and src/conversation-spec.js (the automation road): refused by name;
+  - the client, through src/lib/agent-meta.js `effortVerdictFor` / `effortDoorViewFor` (a catalogue row noted by any fetcher rides): New Session's effort row (src/lib/app.js `_judgeSessionEffort`), the status bar's effort part and menu (src/lib/chat-status-bar.js), the stopped card's parameters popover (src/lib/session-card.js: Custom… no longer types an effort where the models carry their own).
+  - `antigravity.defaultEffort` is retired (src/retired-settings.js): a harness whose models carry their effort has no default effort (src/lib/app.js `_getBackendSessionDefaults`).
+- Gated by test-chat-status-bar-effort ⑦ (a stand-in catalogue, the real ws-create, the real bar, the open spec over the real tables; reds of the release) and the heavy test-effort-menu-chrome ①.
 
 ### src/server/cli-registration.js + src/lib/cli-registration-words.js + `scripts/claude-cli-dump.mjs --auto` — lane cli-2-1-308-records (THE TREADMILL, built)
 - **Why:** the hub's claude auto-updates (2.1.296 on 10-12, 2.1.307 on 10-21, 2.1.308 the same night) faster than a release registers each build. Until one is registered its chats may grow red cards and the first signal was a card in a chat. The cli-2-1-307-records report proposed this road; this lane built its small form.
