@@ -176,6 +176,8 @@ function objectView(obj, { name = null, conv = null } = {}) {
  *  segment>)». A describer's answer is taken only in its shape (any other: the table); one that throws is the table. The card
  *  draws what this answers and branches on no kind, never on an adapter's id. */
 const DESCRIBED_ROW = 'described';
+/** a phrase's English with its params filled (the server's own text beside a notice's i18n key) */
+const fillWords = (s, params = {}) => String(s).replace(/\{(\w+)\}/g, (m, k) => (params && params[k] !== undefined ? String(params[k]) : m));
 const plainStr = (v, max) => (typeof v === 'string' && v.length > 0 && v.length <= max && !/[\u0000-\u001f\u007f]/.test(v) ? v : null);
 function describedOk(w) {
   if (!w || typeof w !== 'object' || Array.isArray(w)) return null;
@@ -210,4 +212,4 @@ function describeCall(api, call) {
   return wordsOf(call);
 }
 
-module.exports = { VENDORS, ROWS, GENERATED, OBJECT_NAME_MAX, SHORT_ID, BARE, DESCRIBED_ROW, vendorOf, fieldsOf, lastSegment, shortId, wordsOf, bareWords, objectView, describedOk, describeCall };
+module.exports = { VENDORS, ROWS, GENERATED, OBJECT_NAME_MAX, SHORT_ID, BARE, DESCRIBED_ROW, fillWords, vendorOf, fieldsOf, lastSegment, shortId, wordsOf, bareWords, objectView, describedOk, describeCall };

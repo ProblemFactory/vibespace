@@ -969,6 +969,7 @@ scripts/test-channel-api-describer.mjs — fast, PURE + the registry: a kind's o
 scripts/test-channel-api-group-page.mjs — fast, the real page module (esbuild) over a minimal DOM: the mock's three scenes, one card, no button on a line, the presses, a line opened alone, the chat's rows
 scripts/test-channel-api-group-press.mjs — fast, the real orchestrator: what runs is what was shown (a changed line, a later one, a delete, another conversation's: none), «Deny these n», the bound of 25
 scripts/test-channel-api-window-door.mjs — fast, the real grants store + engine: the window's ONE door; every other writer refuses a row whose windows change; the press, the shown end, the revoke
+scripts/test-channel-api-hour-admit.mjs — fast, the real orchestrator: a call under a live window runs and is shown (folded, never dropped); an ended or another conversation's window admits nothing
 scripts/test-channel-revisions.mjs — fast, in-process (lanes channel-record-revisions, -recall-engine-leg, -recall-ledger): ①–⑥ PURE; ⑦ ENGINE legs per road (wake, refused, free stash, digest, two roads, fair cap) ⇒ ONE note; ⑧ the ledger door census; ⑨ key + cap
 scripts/test-channel-send-files.mjs — fast, in-process (lanes channel-send-files, slack-file-send-key, lark-send-hold, channel-upload-retry): Lark / Slack files over stub HTTP — request tables, the receipt per part, the send hold, ⑫ a failed upload retried (R⑧–R⑮), ⑫b ⑫c its vendor wait + budget
 scripts/test-feed-miss-ui.mjs — lane lark-search-miss (heavy): real server on the fake feed, the owner's state seeded (feed row + miss memo), zh chrome: one quiet feed line, its facts the tooltip, the view's classified misses; FEED_MISS_BASE=<sha> draws before.png
@@ -11675,6 +11676,11 @@ refuses an agent's `by`) writes a channel-api row whose windows change — the g
 writer (setApiRows, the grants editor, a standing request, an agent) is refused `window_one_door`, and setApiRows keeps the stored windows as
 they are (a row carrying windows of its own is refused). The orchestrator's `openWindow` / `closeWindow` write an audit line (verdict
 `window`); `ownerView().windows` lists the open ones; the API access dialog shows «Allowed for an hour», one row a window, with Revoke.
+
+**The hour's admission (server piece 3, r5809).** `call()`: a call that would wait, of an hour class, with a LIVE window for (account, this
+conversation, class) RUNS — the vendor's meter and the call budget as ever, its audit line `by: window:<cls>`; nothing is filed in For you.
+Each admitted call is shown on every client by a server notice (channels-wiring hands `serverNotice` as `notice`): calls within
+`hourFoldMs` (5 s) fold into ONE counting notice, each fold its own key — never dropped.
 
 ### src/channel-acl.js (PURE)
 

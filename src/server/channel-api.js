@@ -20,7 +20,8 @@ const path = require('path');
 const crypto = require('crypto');
 const F = require('../channel-api.js');
 const G = require('../channel-api-group.js');
-const WIN = require('../channel-api-window.js');   // r5809: the hour window's one writer and reader   // r5730 / r5731 (lane bl-proposals): one press for many — the cover's ONE judge
+const WIN = require('../channel-api-window.js');
+const W = require('../api-call-words.js');   // r5809: the hour's notice says the call in its own words   // r5809: the hour window's one writer and reader   // r5730 / r5731 (lane bl-proposals): one press for many — the cover's ONE judge
 const { toAgentText } = require('../peer-text.js');
 const { redactSecrets, REDACTED } = require('../secret-shapes.js');
 
@@ -30,7 +31,7 @@ const TAIL_BYTES = 4 * 1024 * 1024;      // …read backwards from its end, neve
 const PROPOSALS_KEEP = 200;
 const TOKEN_KEYS = /^(access_token|refresh_token|id_token|tenant_access_token|app_access_token|user_access_token|client_secret|authorization|password|secret)$/i;
 
-function create({ dataDir, engine, getMounts = () => null, fetchFn = (typeof fetch === 'function' ? fetch : null), now = () => Date.now(), broadcast = () => {}, log = console, writer = null } = {}) {
+function create({ dataDir, engine, getMounts = () => null, fetchFn = (typeof fetch === 'function' ? fetch : null), now = () => Date.now(), broadcast = () => {}, log = console, writer = null, notice = null, hourFoldMs = 5000 } = {}) {   // notice: the server's notice to every client (r5809: a call under the hour is SHOWN)
   if (!dataDir) throw new Error('channel-api: dataDir is required');
   const eng = () => (typeof engine === 'function' ? engine() : engine);
   const dir = path.join(dataDir, 'channels');
@@ -378,6 +379,25 @@ function create({ dataDir, engine, getMounts = () => null, fetchFn = (typeof fet
   // press works after the lift) — the sweep's road was cured in commit 2
   const mountsHeldOf = () => { try { const m = getMounts(); return m && typeof m.unreadWords === 'function' ? m.unreadWords() || null : null; } catch { return null; } };
   const pausedOf = (cred) => { if (String(cred || '').startsWith('mount:')) { const w = mountsHeldOf(); return w ? { error: w, code: 'storage_unread' } : null; } const e = eng(); return e && typeof e.pausedState === 'function' ? e.pausedState() : null; };
+  /** r5809 (lane bl-proposals): A CALL UNDER THE HOUR IS SHOWN to the person where they are — a notice on every client, NOTHING in For you.
+   *  FOLDED, NEVER DROPPED: the first call after a quiet spell is said at once; the calls within `hourFoldMs` after it are counted into ONE
+   *  more notice at its end; every notice its own key (the server's notice says a key once). */
+  const hourFolds = new Map();
+  let hourSeq = 0;
+  const HOUR_ONE = 'Ran under your hour: {what} ({left} min left). Revoke it in {account}\'s API access.';
+  const HOUR_MANY = 'Ran {n} more under your hour through {account} ({left} min left). Revoke it in {account}\'s API access.';
+  function hourSaid(ctx, cred, c, req, h) {
+    if (typeof notice !== 'function') return;
+    const k = `${cred}|${ctx.id}|${h.cls}`, account = (c && c.label) || cred, left = () => Math.max(1, Math.round((h.until - now()) / 60e3));
+    const say = (key, params) => { try { notice(`api-hour:${k}:${now()}:${++hourSeq}`, W.fillWords(key, params), { level: 1, i18n: { key, params } }); } catch (e) { log.warn?.('[channel-api] the hour\'s notice failed:', e && e.message); } };
+    const f = hourFolds.get(k);
+    if (f) { f.n++; return; }
+    const w = W.describeCall(c && c.api, { ...req, credLabel: account });
+    say(HOUR_ONE, { what: W.fillWords(w.text ? w.text.en : w.key, w.params || {}), left: left(), account });
+    const fold = { n: 0, timer: setTimeout(() => { hourFolds.delete(k); if (fold.n) say(HOUR_MANY, { n: fold.n, account, left: left() }); }, hourFoldMs) };
+    if (fold.timer.unref) fold.timer.unref();
+    hourFolds.set(k, fold);
+  }
   async function call(ctx, input = {}) {
     const cred = String(input.cred || '');
     { const pz = pausedOf(cred); if (pz) return { ok: false, code: 'store-blocked', error: pz.error }; }
@@ -399,8 +419,18 @@ function create({ dataDir, engine, getMounts = () => null, fetchFn = (typeof fet
     if (!vd.ok) { line(req, { verdict: 'refused', code: vd.code }); return { ...vd, touch }; }
     const bs = F.budgetCheck(stamps.get(`${cred}|${ctx.id}`) || [], now(), { perDay: tr.perDay });
     if (!bs.ok) { line(req, { verdict: 'refused', code: bs.code }); return { ...bs, touch }; }
-    if (vd.action === 'propose' && hold.held()) { line(req, { verdict: 'refused', code: 'api_unread' }); return { ...heldRefusal(), touch }; }   // r3005: held — no proposal filed into an unread list
+    // r5809 (lane bl-proposals): «ALLOW <CLASS> FOR 1 HOUR» — a call the judge would propose, of an hour class by what it DOES (the card's own
+    // classOf: an override or a delete never is one), RUNS under a LIVE window of THIS conversation on THIS account (its own entry, its one
+    // reader): no card, nothing in For you, a notice on every client, its line «by window:<class>»; the budget and the vendor's meter as ever
+    let underHour = null;
     if (vd.action === 'propose') {
+      const hcls = G.classOf({ method: req.method, headers: req.headers, sensitive: sensitive || null });
+      const ent = G.HOUR.includes(hcls) && eng() && typeof eng().apiEntryOf === 'function' ? eng().apiEntryOf(cred, ctx) : null;
+      const lw = ent ? WIN.live(ent, hcls, now()) : null;
+      if (lw) underHour = { cls: hcls, until: lw.until };
+    }
+    if (vd.action === 'propose' && !underHour && hold.held()) { line(req, { verdict: 'refused', code: 'api_unread' }); return { ...heldRefusal(), touch }; }   // r3005: held — no proposal filed into an unread list
+    if (vd.action === 'propose' && !underHour) {
       // a proposal is a call of the budget, and one conversation keeps at most PENDING_MAX waiting (verify r1 M2)
       const waiting = pending().filter((p) => p.cred === cred && p.conv === ctx.id).length;
       if (waiting >= F.PENDING_MAX) { line(req, { verdict: 'refused', code: 'api_budget' }); return { ok: false, code: 'api_budget', error: `${waiting} of your API proposals on this credential wait for the user already — \`vibespace-channels api wait <id>\` until one is decided`, touch }; }
@@ -427,7 +457,8 @@ function create({ dataDir, engine, getMounts = () => null, fetchFn = (typeof fet
     stamps.set(`${cred}|${ctx.id}`, [...bs.stamps, now()]);
     const r = await run(ctx, cred, c, req);
     const trusted = vd.why === 'write-all' && sensitive ? { trust: 'write-all', sensitive } : {};   // 完全信任 · 敏感 on the log line and the chat row
-    line(req, { verdict: r.ok ? 'ok' : r.withheld ? 'withheld' : 'refused', code: r.ok ? null : r.code, status: r.status || null, bytes: r.bytes || 0, ms: r.ms || 0, bodySha: req.body ? crypto.createHash('sha256').update(req.body).digest('hex') : null, ...trusted, redirect: r.ok ? null : r.to ? { to: r.to, why: r.why } : null });
+    if (underHour && r.ok) hourSaid(ctx, cred, c, req, underHour);
+    line(req, { verdict: r.ok ? 'ok' : r.withheld ? 'withheld' : 'refused', code: r.ok ? null : r.code, status: r.status || null, bytes: r.bytes || 0, ms: r.ms || 0, bodySha: req.body ? crypto.createHash('sha256').update(req.body).digest('hex') : null, ...trusted, redirect: r.ok ? null : r.to ? { to: r.to, why: r.why } : null, ...(underHour ? { by: `window:${underHour.cls}` } : {}) });   // r5809: a call the hour admitted says so
     if (tierNow(ctx, cred).tier === 'none') return NOT_GRANTED();
     return { ...r, touch: { ...touch, count: r.status || 0, ...(trusted.trust ? { trust: 'write-all' } : {}) } };
   }

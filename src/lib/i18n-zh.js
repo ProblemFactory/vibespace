@@ -9556,6 +9556,8 @@ export default {
   "{count} asks alone — open it to decide": "{count}需单独询问——打开它来决定",
   "{n} more arrived after you pressed — still waiting": "你按下后又来了 {n} 个——仍在等待",
   "changed after you saw it — still waiting": "在你看过之后有变化——仍在等待",
+  "Ran under your hour: {what} ({left} min left). Revoke it in {account}'s API access.": "已在你的 1 小时许可内执行：{what}（还剩 {left} 分钟）。可在 {account} 的 API 访问中撤销。",
+  "Ran {n} more under your hour through {account} ({left} min left). Revoke it in {account}'s API access.": "已在你的 1 小时许可内通过 {account} 再执行 {n} 个（还剩 {left} 分钟）。可在 {account} 的 API 访问中撤销。",
   "Allowed for an hour": "允许 1 小时",
   "{class} from {conversation} — until {time}": "{conversation} 的{class}——到 {time} 为止",
   "{n} other call": "{n} 个其他请求",

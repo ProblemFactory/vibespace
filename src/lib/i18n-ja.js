@@ -9555,6 +9555,8 @@ export default {
   "{count} asks alone — open it to decide": "{count}は個別に確認します — 開いて決めてください",
   "{n} more arrived after you pressed — still waiting": "押した後にさらに {n} 件届きました — まだ待機中",
   "changed after you saw it — still waiting": "表示後に変わりました — まだ待機中",
+  "Ran under your hour: {what} ({left} min left). Revoke it in {account}'s API access.": "1 時間の許可で実行しました：{what}（残り {left} 分）。{account} の API アクセスで取り消せます。",
+  "Ran {n} more under your hour through {account} ({left} min left). Revoke it in {account}'s API access.": "1 時間の許可で {account} 経由でさらに {n} 件実行しました（残り {left} 分）。{account} の API アクセスで取り消せます。",
   "Allowed for an hour": "1 時間許可中",
   "{class} from {conversation} — until {time}": "{conversation} からの{class} — {time} まで",
   "{n} other call": "その他のリクエスト {n} 件",
