@@ -961,6 +961,8 @@ src/channel-revisions.js — PURE a stored message keeps learning (lane channel-
 src/channel-api.js — PURE the raw API fence (B-2198): the declared row, validateRequest, class / sensitive / verdict, freeze / thaw, judgeRedirect, budgetCheck, auditLine, logTail (the last n lines OF ONE credential, never another's — lane channel-api-log-blank) ⇒ kb-file-structure.md
 src/server/channel-api.js — ORCH the raw API: the tier re-asked after every await, the ONE fetch, proposals; ONE log line at each run / refuse / decide point (data/channels/<cred>/api.ndjson); auditTail = a bounded backwards tail (≤ 2000 lines / 4 MiB, + the rolled .1) ⇒ kb-file-structure.md
 src/lib/channel-api-dialog.js — CLIENT «API access…»: credential picker, tiers, sensitive list, always-allowed shapes, waiting cards, the API log — never blank (Loading… / keyed rows patched in place / No calls yet / ONE error line), the box `flex: none` ⇒ kb-file-structure.md
+src/channel-api-group.js — PURE ONE card for many (r5730 / r5731 / r5735, lane bl-proposals): the keys (conversation + account + class), cardsOf / viewOf / judgeCover; a card of one = the call's own card ⇒ «### src/channel-api-group.js»
+scripts/test-channel-api-group.mjs — fast, PURE: the keys, the classes, the cover by id + digest, the judge's reasons by name, the words in en / zh / ja
 scripts/test-channel-revisions.mjs — fast, in-process (lanes channel-record-revisions, -recall-engine-leg, -recall-ledger): ①–⑥ PURE; ⑦ ENGINE legs per road (wake, refused, free stash, digest, two roads, fair cap) ⇒ ONE note; ⑧ the ledger door census; ⑨ key + cap
 scripts/test-channel-send-files.mjs — fast, in-process (lanes channel-send-files, slack-file-send-key, lark-send-hold, channel-upload-retry): Lark / Slack files over stub HTTP — request tables, the receipt per part, the send hold, ⑫ a failed upload retried (R⑧–R⑮), ⑫b ⑫c its vendor wait + budget
 scripts/test-feed-miss-ui.mjs — lane lark-search-miss (heavy): real server on the fake feed, the owner's state seeded (feed row + miss memo), zh chrome: one quiet feed line, its facts the tooltip, the view's classified misses; FEED_MISS_BASE=<sha> draws before.png
@@ -11620,6 +11622,17 @@ route refuses a stale `shown` digest. Gate: scripts/test-channel-api-cards.mjs (
 
 
 **The Outbox row (lane outbox-window-scroll-filter, .343).** `rowModel(p)` → {who, what (the object only by NAME — an id-only object is `objectId`, the opened card's 技术细节 line «Object id: …»; an unknown call = 'call the {vendor} API'), status (`statusOf`: one word for a decided call, the expiry for a waiting one), chip, runKey (what the row SAYS; `pending:<id>` never groups)}; `rowWords` = «actor · action» (two CJK words lose the generator's space); `answerOf` = «Answer: HTTP n · size» (a fold line of the Outbox's card); `outcomeMore` = the reason the one word drops (the card's meta). src/api-call-words.js `BARE` / `bareWords` = every hand phrase's object-less twin (test-channel-outbox §OW ⑥ pins the coverage, zh + ja). `apiOutboxSection(app, {onRecords, onAll})` hands its records to the window, which draws it through `draw(section)` INSIDE its one list in src/outbox-census.js's order; `outboxSecHead` / `paintSecHead` = the section head both sections draw. Without `onRecords` (a suite's mount) the section draws all its records itself.
+### src/channel-api-group.js (PURE) — ONE CARD FOR MANY (主开发 r5730 / r5731; the owner's yes r5735 — lane bl-proposals)
+The raw-API calls that WAIT are drawn as ONE card a CONVERSATION and CONNECTED ACCOUNT — `keyOf` (r5731's law: only what every call on the API
+road has; no folder, recipient or adapter id, nothing branches on a kind), every waiting call a LINE (`cardsOf` / `cardOf`: the row model's
+words, its class `classOf`, its size); `drawsAlone` — a card of ONE is that call's own card, never «Approve these 1». The classes: write /
+upload / large-body / delete / path; a DELETE and a SENSITIVE PATH ask ALONE (never in a bulk press, never under an hour); HOUR = upload,
+large-body (the classes that never offer «Always»). THE BULK PRESS covers the lines DRAWN, each by its id AND the digest shown (`cover`),
+at most PRESS_MAX = 25, counted by class («Approve these 11: 10 uploads, 1 write call» — `countsText` / `bulkWords`, the zh / ja joiners);
+`viewOf` = every word and press a surface draws, in its language. `judgeCover` = the SERVER's judge: it runs only a line still waiting, of
+the press's conversation and account, of a class a press covers, whose digest is the one shown; every other line by its reason (changed /
+gone / alone / foreign / after). Gate: scripts/test-channel-api-group.mjs (fast).
+
 ### src/channel-acl.js (PURE)
 
 **2026-09-26:** `accountGrant` (the ONE `scope:{kind:'adapter'}` row an account assignment writes, origin `assignment`), `patternGrant` (DERIVED at read time from the current rule — never stored, so an edited or removed rule takes effect with nothing to clean up) and `grantsForConversation` (stored conversation + account grants ∪ derived pattern grants) feed the unchanged MAX-over-grants reach law. Gate: test-channel-acl (65).

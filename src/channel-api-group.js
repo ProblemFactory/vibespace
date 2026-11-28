@@ -1,0 +1,125 @@
+'use strict';
+/**
+ * ONE CARD FOR MANY (主开发 r5730 / r5731; the owner's yes, r5735 — lane bl-proposals): the raw-API calls that WAIT are drawn as ONE
+ * card a CONVERSATION and CONNECTED ACCOUNT, every waiting call a LINE of it.
+ *   • THE KEYS (r5731's law): only the notions EVERY call on the API road has — which conversation asks, which connected account it
+ *     goes through, and which CLASS the hub's own judge gives it (src/channel-api.js sensitiveOf: a write, an upload, a large body,
+ *     a delete, a sensitive path). No key names anything only one vendor has (a folder, a recipient, an adapter's id).
+ *   • THE BULK PRESS covers the lines DRAWN, each by its id AND the digest shown, counted by class («Approve these 11: 10 uploads,
+ *     1 write»), at most PRESS_MAX. A DELETE and a SENSITIVE PATH ask alone: never in a bulk press, never under an hour (a delete is
+ *     not taken back; a sensitive path is sensitive by its one path).
+ *   • THE COVER's JUDGE (judgeCover, the server's): runs only a line still waiting, of the press's conversation and account, of a
+ *     class a press may cover, whose digest is the one shown — never a line the person was not shown: one that came after the
+ *     card was drawn is not in the press (said, «{n} more arrived after you pressed»), one that changed stays («changed after
+ *     you saw it»).
+ *   • THE HOUR's classes: those that never offer «Always» (an upload, a large body).
+ * PURE (no DOM, no I/O). Census and legs: scripts/test-channel-api-group.mjs.
+ */
+const C = require('./channel-api-card.js');
+
+const i18nKey = (s) => s;   // the extraction marker (scripts/i18n-extract.mjs): the client words these through t()
+const CLASSES = Object.freeze(['write', 'upload', 'large-body', 'delete', 'path']);
+const ALONE = Object.freeze(['delete', 'path']);
+const HOUR = Object.freeze(['upload', 'large-body']);
+const PRESS_MAX = 25;   // the owner's word (r5735): the most calls one conversation and one account may have waiting, and the most one bulk press covers
+/** a class's count words, one and many (en); zh and ja have one form each */
+const COUNT_WORDS = Object.freeze({
+  write: [i18nKey('{n} write call'), i18nKey('{n} write calls')],   // «{n} writes» is another sentence's key (a count of disk writes)
+  upload: [i18nKey('{n} upload'), i18nKey('{n} uploads')],
+  'large-body': [i18nKey('{n} large request'), i18nKey('{n} large requests')],
+  delete: [i18nKey('{n} delete'), i18nKey('{n} deletes')],
+  path: [i18nKey('{n} sensitive path'), i18nKey('{n} sensitive paths')],
+});
+/** the hour's class word («Allow {class} for 1 hour») — only the classes an hour may cover */
+const HOUR_WORDS = Object.freeze({ upload: i18nKey('uploads'), 'large-body': i18nKey('large requests') });
+const WORDS = Object.freeze({
+  heading: i18nKey('{agent} is waiting on you: {n} calls through {account}'),
+  bulk: i18nKey('Approve these {n}: {counts}'),
+  deny: i18nKey('Deny these {n}'),
+  hour: i18nKey('Allow {class} for 1 hour'),
+  hourHint: i18nKey('This conversation and {account} only, until {time}. Each one shows a notice.'),
+  alone: i18nKey('asks alone'),
+  aloneFoot: i18nKey('{count} asks alone — open it to decide'),
+  after: i18nKey('{n} more arrived after you pressed — still waiting'),
+  changed: i18nKey('changed after you saw it — still waiting'),
+});
+const JOIN = Object.freeze({ en: ', ', zh: '、', ja: '、' });
+
+const fill = (s, params = {}) => String(s).replace(/\{(\w+)\}/g, (m, k) => (params[k] !== undefined ? String(params[k]) : m));
+const classOf = (p) => (p && typeof p.sensitive === 'string' && CLASSES.includes(p.sensitive) ? p.sensitive : 'write');
+const asksAlone = (cls) => ALONE.includes(cls);
+const keyOf = (p) => JSON.stringify([String((p && p.conv) || ''), String((p && p.cred) || '')]);
+const waiting = (p) => !!p && C.fateOf(p) === 'pending';
+
+/** The cards of the waiting calls: ONE a conversation and account, its lines in the order they came. PURE. */
+function cardsOf(list, { now = Date.now() } = {}) {
+  const by = new Map();
+  for (const p of list || []) {
+    if (!waiting(p)) continue;
+    const k = keyOf(p);
+    if (!by.has(k)) by.set(k, []);
+    by.get(k).push(p);
+  }
+  return [...by.entries()].map(([k, ps]) => cardOf(k, ps, { now })).sort((a, b) => a.at - b.at || a.key.localeCompare(b.key));
+}
+function cardOf(key, ps, { now }) {
+  const lines = ps.slice().sort((a, b) => (a.at || 0) - (b.at || 0) || String(a.id).localeCompare(String(b.id))).map((p) => {
+    const cls = classOf(p);
+    return { id: String(p.id), shown: p.digest || null, cls, alone: asksAlone(cls), bytes: Number(p.bodyBytes) || 0, size: C.sizeText(p.bodyBytes), at: p.at || 0, row: C.rowModel(p, { now }) };
+  });
+  const counts = tally(lines);
+  const cover = lines.filter((l) => !l.alone).slice(0, PRESS_MAX);
+  const first = ps[0] || {};
+  const m = {
+    key, conv: first.conv || null, cred: first.cred || null, credLabel: first.credLabel || first.cred || null, who: lines[0] ? lines[0].row.who : '',
+    at: lines[0] ? lines[0].at : 0, lines, counts,
+    cover: cover.map((l) => ({ id: l.id, shown: l.shown })), coverCounts: tally(cover),
+    alone: lines.filter((l) => l.alone).map((l) => l.id), aloneCounts: tally(lines.filter((l) => l.alone)),
+    hour: HOUR.filter((c) => counts[c]),
+  };
+  m.sig = JSON.stringify([m.key, lines.map((l) => [l.id, l.shown, l.row.runKey, l.row.status]), m.cover, m.hour]);
+  return m;
+}
+function tally(lines) { const o = {}; for (const l of lines) o[l.cls] = (o[l.cls] || 0) + 1; return o; }
+
+/** «10 uploads, 1 write» in the surface's language — `t` its translator, `lang` its joiner. PURE. */
+function countsText(counts, { t = fill, lang = 'en' } = {}) {
+  const parts = CLASSES.filter((c) => counts && counts[c]).sort((a, b) => counts[b] - counts[a] || CLASSES.indexOf(a) - CLASSES.indexOf(b))   // the most first
+    .map((c) => String(t(COUNT_WORDS[c][counts[c] === 1 ? 0 : 1], { n: counts[c] })));
+  return parts.join(JOIN[lang] || JOIN.en);
+}
+/** The bulk press's own words: «Approve these {n}: {counts}» — what it covers, said; null when it covers nothing. PURE. */
+function bulkWords(m, { t = fill, lang = 'en' } = {}) {
+  const n = m && m.cover ? m.cover.length : 0;
+  return n ? String(t(WORDS.bulk, { n, counts: countsText(m.coverCounts, { t, lang }) })) : null;
+}
+
+/** THE SERVER's JUDGE of a bulk press. `press` = { conv, cred, items: [{ id, shown }], cls? } (cls: the hour's one class); `list` =
+ *  the calls as the store holds them now. Returns what runs, and why each other one does not. PURE. */
+function judgeCover(press, list) {
+  const conv = String((press && press.conv) || ''), cred = String((press && press.cred) || '');
+  const only = press && press.cls ? String(press.cls) : null;
+  const byId = new Map((list || []).filter(Boolean).map((p) => [String(p.id), p]));
+  const out = { run: [], changed: [], gone: [], alone: [], foreign: [], other: [], over: [], after: [] };
+  const seen = new Set();
+  for (const it of Array.isArray(press && press.items) ? press.items : []) {
+    const id = String((it && it.id) || '');
+    if (!id || seen.has(id)) continue;
+    seen.add(id);
+    const p = byId.get(id);
+    if (!waiting(p)) { out.gone.push(id); continue; }
+    if (String(p.conv || '') !== conv || String(p.cred || '') !== cred) { out.foreign.push(id); continue; }
+    const cls = classOf(p);
+    if (asksAlone(cls)) { out.alone.push(id); continue; }
+    if (only && cls !== only) { out.other.push(id); continue; }
+    if (!it.shown || !p.digest || String(it.shown) !== String(p.digest)) { out.changed.push(id); continue; }
+    if (out.run.length >= PRESS_MAX) { out.over.push(id); continue; }
+    out.run.push(id);
+  }
+  for (const p of list || []) {
+    if (waiting(p) && !seen.has(String(p.id)) && String(p.conv || '') === conv && String(p.cred || '') === cred && !asksAlone(classOf(p)) && (!only || classOf(p) === only)) out.after.push(String(p.id));
+  }
+  return out;
+}
+
+module.exports = { CLASSES, ALONE, HOUR, PRESS_MAX, COUNT_WORDS, HOUR_WORDS, WORDS, JOIN, classOf, asksAlone, keyOf, cardsOf, countsText, bulkWords, judgeCover };

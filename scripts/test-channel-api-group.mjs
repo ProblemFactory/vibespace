@@ -1,0 +1,119 @@
+#!/usr/bin/env node
+// test-channel-api-group — ONE CARD FOR MANY (主开发 r5730 / r5731, the owner's yes r5735; lane bl-proposals; PURE
+// src/channel-api-group.js): the raw-API calls that wait, drawn as ONE card a conversation and connected account.
+//   ① THE KEYS (r5731's law): the conversation and the account make the card — nothing only one vendor has (two folders,
+//      two recipients, two vendors' calls of one pair: ONE card); a decided call is no line
+//   ② THE LINES: in the order they came, each with its class (the hub's judge); a delete and a sensitive path ASK ALONE (on
+//      the card, never in the cover); the hour's classes (an upload, a large body) — a write gets none
+//   ③ THE WORDS: the bulk press says what it covers, counted by class, in en / zh / ja (the real dictionaries)
+//   ④ THE BOUND: at most PRESS_MAX (25, the owner's word) lines in one press
+//   ⑤ THE JUDGE: what runs is what was shown — a changed line, one that came after the draw, an asks-alone line, another
+//      pair's, a gone one, another class under an hour: none runs, each said by its name
+//   ⑥ RED CONTROLS (patched copies): a destination in the key, the digest check cut, the asks-alone rule cut, a press that
+//      takes every waiting line — each turns its leg red
+import { anchored } from './scratch.mjs';   // §113: the first import after node's own
+import { mutantCopies } from './mutant-copy.mjs';
+import fs from 'fs';
+import path from 'path';
+import { createRequire } from 'module';
+import { fileURLToPath, pathToFileURL } from 'url';
+const require = createRequire(import.meta.url);
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const G = require(path.join(ROOT, 'src/channel-api-group.js'));
+let pass = 0, fail = 0;
+const ok = (c, name, info) => { if (c) { pass++; console.log(`  ✓ ${name}`); } else { fail++; console.log(`  ✗ ${name}`); if (info !== undefined) console.log('    ', JSON.stringify(info).slice(0, 600)); } };
+
+const T0 = Date.UTC(2026, 10, 28, 9);
+let seq = 0;
+const call = (o = {}) => ({ id: `api-${String(++seq).padStart(12, '0')}`, status: 'pending', cred: 'docs-1', credLabel: 'Team chat & docs', conv: 'conv-1', at: T0 + seq,
+  principal: { kind: 'agent', id: 'conv-1', name: 'Report helper' }, method: 'POST', host: 'open.feishu.cn', path: '/open-apis/drive/v1/files/upload_all',
+  query: [], headers: {}, body: null, bodyBytes: 2400000, digest: `d${seq}`.padEnd(64, '0'), sensitive: 'upload', ...o });
+const uploads = (n, o = {}) => Array.from({ length: n }, () => call(o));
+
+console.log('① the keys: a conversation and an account');
+{
+  const a = call({ body: '--b\r\nContent-Disposition: form-data; name="parent_node"\r\n\r\nfolderA\r\n--b--' });
+  const b = call({ body: '--b\r\nContent-Disposition: form-data; name="parent_node"\r\n\r\nfolderB\r\n--b--' });
+  const mail = call({ host: 'gmail.googleapis.com', path: '/gmail/v1/users/me/messages/send', sensitive: null, bodyBytes: 3000 });
+  const cards = G.cardsOf([a, b, mail]);
+  ok(cards.length === 1 && cards[0].lines.length === 3, '① two uploads to two folders and a mail of ONE conversation and account are ONE card — no folder, no vendor in the key', cards.map((c) => c.lines.length));
+  const other = G.cardsOf([call(), call({ cred: 'mail-1', credLabel: 'Shared mailbox' }), call({ conv: 'conv-2' })]);
+  ok(other.length === 3 && new Set(other.map((c) => c.key)).size === 3, '① another account, another conversation: another card each', other.map((c) => c.key));
+  const decided = G.cardsOf([call({ status: 'ran' }), call({ status: 'rejected', decidedBy: 'user' }), call()]);
+  ok(decided.length === 1 && decided[0].lines.length === 1, '① a decided call is no line of the card (only the waiting ones)', decided.map((c) => c.lines.length));
+}
+
+console.log('② the lines: their classes, the asks-alone ones, the hour');
+{
+  const list = [...uploads(10), call({ sensitive: 'delete', method: 'DELETE', bodyBytes: 0 }), call({ sensitive: null, bodyBytes: 900 }), call({ sensitive: 'path', bodyBytes: 0 })];
+  const [m] = G.cardsOf(list);
+  ok(m.lines.map((l) => l.id).join() === list.map((p) => p.id).join(), '② the lines in the order the calls came', m.lines.map((l) => l.id));
+  ok(m.counts.upload === 10 && m.counts.delete === 1 && m.counts.write === 1 && m.counts.path === 1, '② each line has its class — the hub\'s judge (an unflagged call is a write)', m.counts);
+  ok(m.alone.length === 2 && m.cover.length === 11 && !m.cover.some((c) => m.alone.includes(c.id)) && m.coverCounts.upload === 10 && m.coverCounts.write === 1 && !m.coverCounts.delete,
+    '② a delete and a sensitive path ASK ALONE: lines of the card, never in the cover', { alone: m.alone, cover: m.cover.length, coverCounts: m.coverCounts });
+  ok(m.cover.every((c, i) => c.shown === list.filter((p) => !['delete', 'path'].includes(p.sensitive))[i].digest), '② the cover carries each line\'s digest as drawn (the press sends what was shown)');
+  ok(JSON.stringify(m.hour) === '["upload"]' && G.cardsOf([call({ sensitive: null })])[0].hour.length === 0 && JSON.stringify(G.cardsOf([call({ sensitive: 'large-body' })])[0].hour) === '["large-body"]',
+    '② the hour is offered for the classes that never offer «Always» (an upload, a large body) — a write gets none', m.hour);
+  ok(m.lines[0].size === '2.3 MB' && m.lines[0].row && m.lines[0].row.what && typeof m.sig === 'string', '② a line carries its size and its row\'s words (the card model\'s own)', m.lines[0].size);
+}
+
+console.log('③ the words: what the bulk press covers, by class');
+{
+  const [m] = G.cardsOf([...uploads(10), call({ sensitive: null, bodyBytes: 900 })]);
+  ok(G.bulkWords(m) === 'Approve these 11: 10 uploads, 1 write call', '③ en: «Approve these 11: 10 uploads, 1 write call»', G.bulkWords(m));
+  const zh = (await import(pathToFileURL(path.join(ROOT, 'src/lib/i18n-zh.js')).href)).default, ja = (await import(pathToFileURL(path.join(ROOT, 'src/lib/i18n-ja.js')).href)).default;
+  const tOf = (d) => (k, p) => String(d[k] !== undefined ? d[k] : k).replace(/\{(\w+)\}/g, (x, n) => (p && p[n] !== undefined ? String(p[n]) : x));
+  ok(G.bulkWords(m, { t: tOf(zh), lang: 'zh' }) === '批准这 11 个：10 个上传、1 个写入请求', '③ zh, from the dictionary', G.bulkWords(m, { t: tOf(zh), lang: 'zh' }));
+  ok(G.bulkWords(m, { t: tOf(ja), lang: 'ja' }) === 'この 11 件を承認：アップロード 10 件、書き込みリクエスト 1 件', '③ ja, from the dictionary', G.bulkWords(m, { t: tOf(ja), lang: 'ja' }));
+  const keys = [...Object.values(G.WORDS), ...Object.values(G.HOUR_WORDS), ...Object.values(G.COUNT_WORDS).flat()];
+  const missing = keys.filter((k) => zh[k] === undefined || ja[k] === undefined);
+  ok(missing.length === 0, `③ every word of the card (${keys.length}) has its zh and ja row`, missing);
+  ok(G.bulkWords(G.cardsOf([call({ sensitive: 'delete' })])[0]) === null, '③ a card whose every line asks alone has no bulk press');
+}
+
+console.log('④ the bound');
+{
+  const [m] = G.cardsOf(uploads(30));
+  ok(G.PRESS_MAX === 25 && m.cover.length === 25 && m.lines.length === 30, '④ one press covers at most 25 lines (the owner\'s word); the card still lists every line', { cover: m.cover.length, lines: m.lines.length });
+}
+
+console.log('⑤ the judge: what runs is what was shown');
+const judgeScene = (J) => {
+  const shown = uploads(4);
+  const [m] = G.cardsOf(shown);
+  const changed = { ...shown[1], digest: 'e'.repeat(64) };
+  const later = call(), del = call({ sensitive: 'delete' }), foreign = call({ cred: 'mail-1' }), gone = { ...shown[3], status: 'ran' };
+  const items = [...m.cover, { id: del.id, shown: del.digest }, { id: foreign.id, shown: foreign.digest }, { id: m.cover[0].id, shown: m.cover[0].shown }];
+  return J.judgeCover({ conv: 'conv-1', cred: 'docs-1', items }, [shown[0], changed, shown[2], gone, later, del, foreign]);
+};
+{
+  const r = judgeScene(G), ids = (xs) => xs.length;
+  ok(r.run.length === 2 && r.changed.length === 1 && r.gone.length === 1 && r.alone.length === 1 && r.foreign.length === 1 && r.after.length === 1,
+    '⑤ runs ONLY the lines shown and unchanged — a changed one, a gone one, a delete, another account\'s: each by its name; the line that came after the draw is not in the press', { run: ids(r.run), changed: ids(r.changed), gone: ids(r.gone), alone: ids(r.alone), foreign: ids(r.foreign), after: ids(r.after) });
+  ok(new Set(r.run).size === r.run.length, '⑤ an id pressed twice runs once');
+  const mix = [call(), call({ sensitive: 'large-body' })];
+  const h = G.judgeCover({ conv: 'conv-1', cred: 'docs-1', cls: 'upload', items: mix.map((p) => ({ id: p.id, shown: p.digest })) }, mix);
+  ok(h.run.length === 1 && h.other.length === 1, '⑤ under an hour for ONE class, a line of another class does not run', h);
+  const many = uploads(30);
+  const o = G.judgeCover({ conv: 'conv-1', cred: 'docs-1', items: many.map((p) => ({ id: p.id, shown: p.digest })) }, many);
+  ok(o.run.length === 25 && o.over.length === 5, '⑤ a press of more than 25 runs 25, the rest said', { run: o.run.length, over: o.over.length });
+}
+
+console.log('⑥ red controls (patched copies)');
+{
+  const SRC = fs.readFileSync(path.join(ROOT, 'src/channel-api-group.js'), 'utf8'), M = mutantCopies('channel-api-group', ROOT);
+  const KeyDest = M.load('src/channel-api-group.js', anchored(SRC, "String((p && p.cred) || '')]);", "String((p && p.cred) || ''), String((p && p.body) || '')]);", 'a destination in the key'), 'key-dest');
+  const a = call({ body: 'parent_node=folderA' }), b = call({ body: 'parent_node=folderB' });
+  ok(KeyDest.cardsOf([a, b]).length === 2, 'RED ① a vendor\'s notion in the key (the body\'s folder): two cards for one conversation and account');
+  const NoDigest = M.load('src/channel-api-group.js', anchored(SRC, "if (!it.shown || !p.digest || String(it.shown) !== String(p.digest)) { out.changed.push(id); continue; }", '', 'the digest check cut'), 'no-digest');
+  ok(judgeScene(NoDigest).run.length === 3, 'RED ⑤ the digest check cut: a line that changed after it was shown RUNS');
+  const NoAlone = M.load('src/channel-api-group.js', anchored(SRC, 'const asksAlone = (cls) => ALONE.includes(cls);', 'const asksAlone = (cls) => false;', 'the asks-alone rule cut'), 'no-alone');
+  ok(judgeScene(NoAlone).run.length === 3 && G.cardsOf([call({ sensitive: 'delete' })])[0].cover.length === 0 && NoAlone.cardsOf([call({ sensitive: 'delete' })])[0].cover.length === 1,
+    'RED ② ⑤ the asks-alone rule cut: a delete rides the bulk press and RUNS');
+  const TakeAll = M.load('src/channel-api-group.js', anchored(SRC, 'for (const it of Array.isArray(press && press.items) ? press.items : []) {', 'for (const it of (list || []).filter(Boolean).map((q) => ({ id: q.id, shown: q.digest }))) {', 'a press that takes every waiting line'), 'take-all');
+  const tr = judgeScene(TakeAll);
+  ok(tr.after.length === 0 && tr.run.length >= 3, 'RED ⑤ a press that takes every waiting line: the line that came AFTER the card was drawn runs', tr);
+}
+
+console.log(fail ? `FAILED: ${fail} of ${pass + fail}` : `ALL PASS (${pass})`);
+process.exit(fail ? 1 : 0);
