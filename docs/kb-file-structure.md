@@ -963,6 +963,8 @@ src/server/channel-api.js — ORCH the raw API: the tier re-asked after every aw
 src/lib/channel-api-dialog.js — CLIENT «API access…»: credential picker, tiers, sensitive list, always-allowed shapes, waiting cards, the API log — never blank (Loading… / keyed rows patched in place / No calls yet / ONE error line), the box `flex: none` ⇒ kb-file-structure.md
 src/channel-api-group.js — PURE ONE card for many (r5730 / r5731 / r5735, lane bl-proposals): the keys (conversation + account + class), cardsOf / viewOf / judgeCover; a card of one = the call's own card ⇒ «### src/channel-api-group.js»
 scripts/test-channel-api-group.mjs — fast, PURE: the keys, the classes, the cover by id + digest, the judge's reasons by name, the words in en / zh / ja
+src/channel-api-window.js — PURE «Allow <class> for 1 hour» (r5735): open / check / live / close / pruned over the grant model's channel-api `windows` ⇒ «### src/channel-api-window.js»
+scripts/test-channel-api-window.mjs — fast, PURE: a window's end, its class, its conversation; an ended one admits nothing; the grant model's door refuses a window with no end or longer than an hour
 scripts/test-channel-revisions.mjs — fast, in-process (lanes channel-record-revisions, -recall-engine-leg, -recall-ledger): ①–⑥ PURE; ⑦ ENGINE legs per road (wake, refused, free stash, digest, two roads, fair cap) ⇒ ONE note; ⑧ the ledger door census; ⑨ key + cap
 scripts/test-channel-send-files.mjs — fast, in-process (lanes channel-send-files, slack-file-send-key, lark-send-hold, channel-upload-retry): Lark / Slack files over stub HTTP — request tables, the receipt per part, the send hold, ⑫ a failed upload retried (R⑧–R⑮), ⑫b ⑫c its vendor wait + budget
 scripts/test-feed-miss-ui.mjs — lane lark-search-miss (heavy): real server on the fake feed, the owner's state seeded (feed row + miss memo), zh chrome: one quiet feed line, its facts the tooltip, the view's classified misses; FEED_MISS_BASE=<sha> draws before.png
@@ -11632,6 +11634,14 @@ at most PRESS_MAX = 25, counted by class («Approve these 11: 10 uploads, 1 writ
 `viewOf` = every word and press a surface draws, in its language. `judgeCover` = the SERVER's judge: it runs only a line still waiting, of
 the press's conversation and account, of a class a press covers, whose digest is the one shown; every other line by its reason (changed /
 gone / alone / foreign / after). Gate: scripts/test-channel-api-group.mjs (fast).
+
+### src/channel-api-window.js (PURE) — «Allow <class> for 1 hour» (主开发 r5730 / r5731; the owner's yes r5735 — lane bl-proposals)
+A window is a scope of ONE conversation's channel-api row in the one grant model (src/grant-model.js ENTRY_FIELDS channel-api `windows` →
+`apiWindowsOf`: [{kind: 'window', cls, until, at, by?}], `cls` one of HOUR — an upload or a large body; a window with no end, or longer than
+an hour, is refused at the model's door, as vault-use's hour is). `open(entry, cls, {now, by})` → a window to now + 1 h (WINDOW_MS);
+`check` / `live` — a window admits a call of its class only while now < until; `close` (a revoke); `pruned` (an ended one leaves at the row's
+next write). No second password: the window is bounded by conversation, account, class and the clock, and every use is shown. Gate:
+scripts/test-channel-api-window.mjs (fast).
 
 ### src/channel-acl.js (PURE)
 

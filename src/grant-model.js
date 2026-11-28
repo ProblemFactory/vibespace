@@ -119,7 +119,7 @@ const str = (v) => (v === undefined || v === null ? '' : String(v));
  *  over admits' hits: vault-use's hosts and expiry, src/vault-use-grant.js). */
 const ENTRY_FIELDS = Object.freeze({
   'channel-reach': Object.freeze({ authority: Object.freeze(['draft', 'send']), level: Object.freeze(['visible', 'requestable']) }),
-  'channel-api': Object.freeze({ tier: Object.freeze(['none', 'read', 'write-ask', 'write-auto', 'write-all']), perDay: 'count' }),
+  'channel-api': Object.freeze({ tier: Object.freeze(['none', 'read', 'write-ask', 'write-auto', 'write-all']), perDay: 'count', windows: 'apiwindows' }),   // r5730 / r5731: a conversation's «Allow <class> for 1 hour» windows (src/channel-api-window.js, their one door)
   window: Object.freeze({ origin: Object.freeze(['user', 'request', 'self-open']) }),
   'group-visibility': Object.freeze({ level: Object.freeze(['visible', 'messageable']) }),
   'vault-use': Object.freeze({ hosts: 'hosts', until: 'time', tool: 'tool', toolFor: 'toolmap', mac: 'mac', commands: 'commands', source: Object.freeze(['owner', 'request', 'card']), scopes: 'scopes' }),   // lane vault-standing-request r4 (THE ROOT MODEL): `scopes` = the member's SCOPES, each with ITS OWN end / tool / writer (scopeListOf) — a member is ONE shape: `scopes`, or the one-end fields before it (read as each scope with the member's end)   // lane vault-standing-request: `commands` = the COMMAND SHAPES a member may run (a program whose destination the hub cannot read — the owner trusts the command itself), `source` = who wrote the member last (the owner's row, an agent's standing request he allowed, a card's «Always»)   // lane vault-use-grants (round 3: `tool` scopes a wildcard default to its CLI; round 4 item 3: `toolFor` scopes PER HOST — a wildcard row carries the tool that minted it, never rewritten by a later «Always» from another CLI; `mac` is the vault's HMAC so a forged row is dropped)
@@ -265,6 +265,27 @@ function commandListOf(v) {
  *  «this conversation may use this entry in ANY run until `until`» — at most ONE per member; its shape only here (the ONE reader
  *  src/vault-use-grant.js scopesOf drops one with no end: it admits nothing, ever). */
 const SCOPE_SOURCES = Object.freeze(['owner', 'request', 'card']);
+/** r5730 / r5731 (the owner's yes, r5735 — lane bl-proposals): a channel-api entry's WINDOWS — «this conversation may run calls of
+ *  THIS class through THIS account, with no card, until `until`»: `{kind: 'window', cls, until, at?, by?}`, at most ONE a class, for
+ *  the classes that never offer «Always» only (an upload, a large body), on a CONVERSATION's own entry only (never a group's or
+ *  everyone's), its END REQUIRED. The shape only here; its one writer and reader (the hour's length, the clock): src/channel-api-window.js. */
+const API_WINDOW_CLASSES = Object.freeze(['upload', 'large-body']);
+function apiWindowsOf(v) {
+  if (!Array.isArray(v) || !v.length || v.length > API_WINDOW_CLASSES.length) return null;
+  const out = [], seen = new Set();
+  for (const w of v) {
+    if (!w || typeof w !== 'object' || Array.isArray(w) || w.kind !== 'window' || Object.keys(w).some((k) => !['kind', 'cls', 'until', 'at', 'by'].includes(k))) return null;
+    if (!API_WINDOW_CLASSES.includes(w.cls) || seen.has(w.cls)) return null;
+    seen.add(w.cls);
+    const until = Math.floor(Number(w.until));
+    if (w.until == null || !(until > 0) || until > 8.64e15) return null;   // its END is required: a window with none is never written
+    const o = { kind: 'window', cls: w.cls, until };
+    if (w.at != null) { const n = Math.floor(Number(w.at)); if (!(n > 0) || n > 8.64e15) return null; o.at = n; }
+    if (w.by != null) { if (typeof w.by !== 'string' || !w.by) return null; o.by = w.by.replace(/[\u0000-\u001f\u007f]/g, ' ').slice(0, 64); }
+    out.push(o);
+  }
+  return out;
+}
 const TOOL_RE = /^[a-z0-9][a-z0-9.+-]{0,39}$/;
 function scopeListOf(v) {
   if (!Array.isArray(v) || !v.length || v.length > HOSTS_MAX + COMMANDS_MAX + 1) return null;
@@ -363,6 +384,7 @@ function normEntry(e, door) {
     if (allowed === 'hosts') { const h = hostListOf(e[f]); if (!h) return null; out[f] = h; continue; }   // lane vault-use-grants
     if (allowed === 'commands') { const c = commandListOf(e[f]); if (!c) return null; out[f] = c; continue; }   // lane vault-standing-request
     if (allowed === 'scopes') { const s = scopeListOf(e[f]); if (!s) return null; out[f] = s; continue; }   // lane vault-standing-request r4: per-scope ends
+    if (allowed === 'apiwindows') { if (b.kind !== 'conversation') return null; const w = apiWindowsOf(e[f]); if (!w) return null; out[f] = w; continue; }   // r5730 / r5731: a conversation's own hour windows
     if (allowed === 'tool') { const t = String(e[f]).toLowerCase(); if (!/^[a-z0-9][a-z0-9.+-]{0,39}$/.test(t)) return null; out[f] = t; continue; }   // lane vault-use-grants round 3: the CLI a wildcard default is granted to
     if (allowed === 'toolmap') { const v = e[f]; if (!v || typeof v !== 'object' || Array.isArray(v)) return null; const keys = Object.keys(v); if (keys.length > HOSTS_MAX) return null; const m = {}; for (const k of keys) { const hk = hostTokenOk(String(k).trim().toLowerCase()); const tv = String(v[k]).toLowerCase(); if (hk === null || hk === '@entry' || !/^[a-z0-9][a-z0-9.+-]{0,39}$/.test(tv)) return null; m[hk] = tv; } if (Object.keys(m).length) out[f] = m; continue; }   // lane vault-use-grants round 4 item 3: host → the CLI that minted its wildcard grant
     if (allowed === 'mac') { if (!/^[0-9a-f]{64}$/.test(String(e[f]))) return null; out[f] = String(e[f]); continue; }   // lane vault-use-grants round 3: the vault's HMAC over the canonical member
@@ -999,6 +1021,7 @@ module.exports = {
   LINEAGE_WORDS, lineageWords,   // the chain's cure (B)
   DOORS, PRINCIPAL_KINDS, REFUSALS, WRITE_REFUSALS, LIST_MAX, ENTRY_FIELDS, GROUP_ID_RE, CONVERSATION_KEY_RE, RESOURCE_SHAPES, resourceShapeOk, HOST_TOKEN_RE, HOSTS_MAX, hostListOf, PUBLIC_SUFFIXES, COMMANDS_MAX, commandListOf, commandKeyOf, scopeListOf,
   rowFieldsOf, blobOf, BLOB_MAX,   // lane lg-group-parents B-526c: what a channel row carries
+  API_WINDOW_CLASSES, apiWindowsOf,   // r5730 / r5731: a conversation's hour windows on a channel-api entry
   principalKey, bareOf, normEntry, normExcept, normRow, validateWrite, exceptUnnamed, EXCEPT_UNNAMED_WORDS, onlyCarried, ONLY_UNNAMED_WORDS, factsOf, admits, prepareRow, prepareFacts, hitsOf, sharesGroup, names, namesNow, specificityOf,
   publicRow, rowKey, conversationKeyOf, conversationKeysOf, keyFromSessionKey, keyFromSubject,
   fromSessionPrincipal, fromExitGrant, fromHostExit, browserKeyResolver, fromBrowserOwner, fromWindowRecord, fromSubject, fromAutomationGrant,
