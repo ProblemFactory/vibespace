@@ -519,7 +519,12 @@ class DeviceManager {
             let judged = true; try { judged = !this._deviceJudged || !!this._deviceJudged(); } catch { judged = true; }
             let pinnedKey = null; if (judged) { try { pinnedKey = this._devicePin ? this._devicePin() : null; } catch { pinnedKey = null; } }
             let required = false; if (judged) { try { required = !!(this._deviceProofRequired && this._deviceProofRequired()); } catch { required = false; } }
-            const kv = judged ? MA.hubVerdict({ nonceH, ack: msg, pinned: pinnedKey == null ? null : pinnedKey, required }, { crypto }) : { ok: true, judged: false }; // a malformed pin refuses
+            let kv = judged ? MA.hubVerdict({ nonceH, ack: msg, pinned: pinnedKey == null ? null : pinnedKey, required }, { crypto }) : { ok: true, judged: false }; // a malformed pin refuses
+            // B-7f0b (主开发 r5687 / r5704): THE PAIRING WORD IS A ONE-TIME BOOTSTRAP — on the DIAL road a pinned key means the word
+            // that opened this stream is SPENT: an agent holding it that does not prove that key is refused by its own name, never as
+            // «its key changed» (the machine the command paired is not the agent refused). The verdict itself (src/mutual-auth.js, a
+            // device-bundle input) is unchanged; a malformed pin ('') and every other road keep their codes
+            if (!kv.ok && pinnedKey && this._transport && this._transport.kind === 'stream' && (kv.code === 'device-key-mismatch' || kv.code === 'device-key-missing')) kv = { ok: false, code: 'pairing-word-spent', why: `it holds this machine's pairing command, which already paired it, but not the key that pairing pinned (${kv.why})` };
             if (!kv.ok) {
               this._log(`[agentd] the device's key was refused — ${kv.why}`);
               try { this._onDeviceKey?.('refused', { code: kv.code, fp: MA.fingerprintOf(msg.devPub, { crypto }) }); } catch { }
@@ -1979,7 +1984,7 @@ class DeviceManager {
 // → {ok} | {ok:false, why}. The link is refused by name (hello-ack-shape). A platform WORD Node.js does not name yet (a future
 // port) passes as it is — a lock-out that only a by-hand reinstall cures is no defence against a mistake (unit 4's cure).
 /** the handshake refusals a retry cannot cure (the connect loop throws them at once, on every road) */
-const TERMINAL_REFUSALS = new Set(['hello-ack-shape', 'device-key-mismatch', 'device-signature-bad', 'device-key-missing', 'device-key-shape', 'device-key-unusable', 'hub-key-mismatch', 'hub-key-missing', 'hub-key-shape', 'hub-signature-bad', 'hub_identity_lost', 'hub_identity_unavailable', 'vault_locked']); // + lane lg-remote-hardening D3's device-key refusals
+const TERMINAL_REFUSALS = new Set(['hello-ack-shape', 'device-key-mismatch', 'pairing-word-spent', 'device-signature-bad', 'device-key-missing', 'device-key-shape', 'device-key-unusable', 'hub-key-mismatch', 'hub-key-missing', 'hub-key-shape', 'hub-signature-bad', 'hub_identity_lost', 'hub_identity_unavailable', 'vault_locked']); // + lane lg-remote-hardening D3's device-key refusals
 /** a dialed stream → the Mux its last refused handshake kept there (auth-fail or a terminal refusal): it answers the device's
  *  heartbeat, so the kept link stays alive, and the next handshake on that stream detaches it first (unit 4's cure r2) */
 const keptMuxOf = new WeakMap();

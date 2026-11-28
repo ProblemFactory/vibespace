@@ -85,11 +85,11 @@ const connectThrough = async (DM, dev, { pin = null, kind = 'stream', judged = n
   ok(c2.out === 'connected' && c2.heard.length === 1 && c2.heard[0].ev === 'proved' && dev.hellos.length === 2 && MA.isNonce(dev.hellos[0].nonceH) && dev.hellos[0].nonceH !== dev.hellos[1].nonceH, 'pinned, the same key proved: the link opens (the record hears «proved»); every hello carried a FRESH nonce', dev.hellos.map((h) => h.nonceH));
   who = B;
   const c3 = await connectThrough(DeviceManager, dev, { pin: A.publicKey });
-  ok(c3.out instanceof Error && c3.out.code === 'device-key-mismatch' && c3.heard[0] && c3.heard[0].ev === 'refused' && c3.heard[0].code === 'device-key-mismatch' && c3.heard[0].fp === MA.fingerprintOf(B.publicKey, C) && c3.kept,
-    'ANOTHER key: refused BY NAME (device-key-mismatch), the record hears it with the key shown, and the dialed stream is KEPT (no re-dial every second)', [c3.out && c3.out.message, c3.kept]);
+  ok(c3.out instanceof Error && c3.out.code === 'pairing-word-spent' && c3.heard[0] && c3.heard[0].ev === 'refused' && c3.heard[0].code === 'pairing-word-spent' && c3.heard[0].fp === MA.fingerprintOf(B.publicKey, C) && c3.kept,
+    'ANOTHER key over the dial road: refused BY NAME — pairing-word-spent since r5704 (the word is spent once a key is pinned; it was device-key-mismatch) — the record hears it with the key shown, and the dialed stream is KEPT (no re-dial every second)', [c3.out && c3.out.message, c3.kept]);
   who = A; proof = false;
   const c4 = await connectThrough(DeviceManager, dev, { pin: A.publicKey });
-  ok(c4.out instanceof Error && c4.out.code === 'device-key-missing', 'pinned, an answer with no proof (the old greeting): refused BY NAME (device-key-missing)', c4.out && c4.out.message);
+  ok(c4.out instanceof Error && c4.out.code === 'pairing-word-spent', 'pinned, an answer with no proof (the old greeting) over the dial road: refused BY NAME — pairing-word-spent since r5704 (it was device-key-missing)', c4.out && c4.out.message);
   const c5 = await connectThrough(DeviceManager, dev, { pin: null });
   ok(c5.out === 'connected' && !c5.heard.length, 'nothing pinned and no proof (an agent older than the key): works as today, nothing learned');
   // RED: a hub copy without the verdict opens the link on the swapped key
@@ -266,7 +266,7 @@ console.log('— ③b the DIALED road: deviceForDial hands the record\'s pin and
   ok(r1 === 'connected' && H.get(id).deviceKey && H.get(id).deviceKey.pub === A.publicKey, 'the dialed road pins the key the device proves, on its record', r1 instanceof Error ? r1.message : r1);
   who = B;
   const r2 = await road(DP);
-  ok(r2 instanceof Error && r2.code === 'device-key-mismatch' && H.get(id).deviceKeyRefused, 'ANOTHER key over the dialed road: refused BY NAME, said on the record', r2 instanceof Error ? r2.message : r2);
+  ok(r2 instanceof Error && r2.code === 'pairing-word-spent' && H.get(id).deviceKeyRefused && H.get(id).deviceKeyRefused.code === 'pairing-word-spent', 'ANOTHER key over the dialed road: refused BY NAME, said on the record — pairing-word-spent since r5704 (it was device-key-mismatch)', r2 instanceof Error ? r2.message : r2);
   H.forgetDeviceKey(id); prove = false;
   const r3 = await road(DP);
   ok(r3 instanceof Error && r3.code === 'device-key-missing', 'after Forget, an answer that proves nothing is refused over the dialed road (the record asks for a proof)', r3 instanceof Error ? r3.message : r3);
@@ -339,7 +339,7 @@ console.log('— ③c a machine reached BOTH ways (ssh, then upgraded to dial-ou
   const MC = mutantCopies('device-key-road-rule', REPO);
   const AllRoads = MC.load('src/agentd/client.js', CSRC.replace(JUDGE, '            let judged = true;\n'), 'judges-every-road');
   const cR = await connectThrough(AllRoads.DeviceManager, devS, { pin: B.publicKey, judged });
-  ok(cR.out instanceof Error && cR.out.code === 'device-key-mismatch', 'RED CONTROL: a client copy that judges every road refuses the ssh agent against the dial road\'s pin — «device key changed», the false alarm', cR.out instanceof Error ? cR.out.code : cR.out);
+  ok(cR.out instanceof Error && cR.out.code === 'pairing-word-spent', 'RED CONTROL (its code since r5704: the copy judges this stream as the dial road, where a pin spends the word): a client copy that judges every road refuses the ssh agent against the dial road\'s pin — «device key changed», the false alarm', cR.out instanceof Error ? cR.out.code : cR.out);
   for (const x of copiesCensus(MC.files, MC.dir, REPO, { minCopies: 1, label: 'mutant-copy (road rule): ' })) ok(x.pass, x.name, x.detail);
   devS.srv.close();
   ok(read('src/hosts.js').includes("deviceJudged: () => { try { return require('./dial-facts.js').pairingDoorOf(this.get(id)) !== 'dial-out'; } catch { return true; } }"), 'WIRING: the ssh road (hosts._deviceConnect) asks the road rule');
@@ -358,7 +358,7 @@ console.log('— ③c a machine reached BOTH ways (ssh, then upgraded to dial-ou
   ok(HSRC.includes(DROP), 'control: the upgrade to dial-out starts the dial road with no pin (the anchor)');
   const MH = mutantCopies('device-key-both', REPO);
   const R2 = await both(MH.load('src/hosts.js', HSRC.replace(DROP, ''), 'keeps-ssh-pin').HostManager, 'red');
-  ok(R2.r instanceof Error && R2.r.code === 'device-key-mismatch' && R2.said.includes('device-key-mismatch'), 'RED CONTROL: a hosts copy that keeps the ssh road\'s pin at the upgrade refuses the dial-out agent as «device key changed», with an urgent item — the false alarm of one machine, two keys', R2.r instanceof Error ? R2.r.code : R2.r);
+  ok(R2.r instanceof Error && R2.r.code === 'pairing-word-spent' && R2.said.includes('pairing-word-spent'), 'RED CONTROL (its code since r5704: a kept pin spends the dial road\'s word): a hosts copy that keeps the ssh road\'s pin at the upgrade refuses the dial-out agent as «device key changed», with an urgent item — the false alarm of one machine, two keys', R2.r instanceof Error ? R2.r.code : R2.r);
   for (const x of copiesCensus(MH.files, MH.dir, REPO, { minCopies: 1, label: 'mutant-copy (both roads): ' })) ok(x.pass, x.name, x.detail);
   R.H.graduateDial(R.id); R.H.noteDeviceKey(R.id, 'learned', { pub: B.publicKey, fp: 'fpB' });
   ok(R.H.get(R.id).sshDeviceKey && R.H.get(R.id).sshDeviceKey.pub === A.publicKey, '(again upgraded: the ssh pin set aside)');
@@ -584,6 +584,97 @@ console.log('— §T the REAL agent\'s legs live in the heavy twin test-device-k
   const ES = 'require(' + "'esbuild')", IL = '.install' + 'Local()';   // joined at run time: this pin's own text holds neither
   ok(!ME.includes(ES) && !ME.includes(IL) && TW.includes(ES) && TW.includes(IL), '§T this file builds no agent bundle and starts no agent; the twin does both', [ME.includes(ES), ME.includes(IL), TW.includes(ES), TW.includes(IL)]);
   ok(/\{ name: 'test-device-key-pin-real', tier: 'heavy',/.test(read('scripts/ci.mjs')), '§T the twin is a heavy row (scripts/ci.mjs)');
+}
+
+console.log('— ⑧ B-7f0b (主开发 r5704): THE PAIRING WORD IS A ONE-TIME BOOTSTRAP — a second machine run with an old command is told what happened; the paired machine\'s row never says its own key changed —');
+{
+  const { HostManager } = require('../src/hosts.js');
+  const { UserTodoManager } = require('../src/user-todos.js');
+  const DF8 = require('../src/dial-facts.js');
+  const PK8 = await import(pathToFileURL(path.join(REPO, 'src/lib/dial-address-picker.js')).href);   // the row's own words (the Machines card, the sidebar)
+  const CSRC8 = read('src/agentd/client.js');
+  const SPEND = "            if (!kv.ok && pinnedKey && this._transport && this._transport.kind === 'stream' && (kv.code === 'device-key-mismatch' || kv.code === 'device-key-missing')) kv = { ok: false, code: 'pairing-word-spent', why: `it holds this machine's pairing command, which already paired it, but not the key that pairing pinned (${kv.why})` };\n";
+  ok(CSRC8.includes(SPEND), 'control: the hub\'s caller names a spent word (the anchor the release\'s copy removes)');
+  const M8 = mutantCopies('pairing-word-spent', REPO);
+  const RELEASE8 = M8.load('src/agentd/client.js', anchored(CSRC8, SPEND, '', 'pw8-release'), 'release-names-no-spent-word');
+  // a dial over the DIAL road, the record's hooks wired as deviceForDial wires them (③b proves that wiring on dial-pairing itself)
+  const dial8 = async (DM, dev, H, id) => {
+    const s = await new Promise((res, rej) => { const c = net.connect(dev.port, '127.0.0.1'); c.on('connect', () => res(c)); c.on('error', rej); });
+    const dm = new DM({ dataDir: tmp, bundlePath: path.join(tmp, 'no-bundle-here.js'), version: '1.1.1', log: () => { }, transport: { kind: 'stream', hostToken: 'vsht_x', getStream: () => s },
+      devicePin: () => { const k = H.get(id).deviceKey; return k == null ? null : (k && typeof k.pub === 'string' ? k.pub : ''); },
+      deviceProofRequired: () => !!H.get(id).deviceKeyForgotAt, onDeviceKey: (ev, f) => H.noteDeviceKey(id, ev, { ...(f || {}), road: 'dial' }) });
+    const out = await Promise.race([dm.connect().then(() => 'connected', (e) => e), sleep(2500).then(() => 'pending')]);
+    try { dm.stop(); } catch { } try { s.destroy(); } catch { }
+    return out;
+  };
+  const K1 = MA.generateKeyPair(C), K2 = MA.generateKeyPair(C), K3 = MA.generateKeyPair(C);
+  const world8 = async (DM, tag) => {
+    const dir = path.join(tmp, 'spent-' + tag); fs.mkdirSync(dir, { recursive: true });
+    const H = new HostManager({ dataDir: dir }), todos = new UserTodoManager({ dataDir: dir });
+    require('../src/server/host-key-watch.js').create({ userTodos: todos, hosts: H });
+    const id = H.setDialToken('lab-mac', 'e'.repeat(64), { name: 'lab mac' });
+    const st = { who: K1, prove: true };
+    const dev = await fakeDevice((m) => (st.prove && MA.isNonce(m.nonceH) ? MA.proofOf(st.who, m.nonceH, C) : {}));
+    const open = () => todos._state.items.filter((it) => it.status === 'open' && it.sessionKey === 'machines');
+    const row = () => { const rs = DF8.dialRowState({ ...H.get(id), online: true, dialLive: true }, { now: Date.now() + 1000 }); return { rs, words: PK8.dialStateText(rs) }; };
+    return { H, id, st, dev, open, row, dial: () => dial8(DM, dev, H, id) };
+  };
+  // (1) THE SCENE (r5704 must 1): the command's machine pairs; the SAME command run on a second machine (its own key) dials
+  const scene = async (DM, tag) => {
+    const w = await world8(DM, tag);
+    const first = await w.dial();
+    w.st.who = K2;
+    const second = await w.dial(), again = await w.dial();   // the second machine, and its ladder's next dial (the same source)
+    const r = w.row();
+    const o = { first, pinned: (w.H.get(w.id).deviceKey || {}).pub === K1.publicKey, second, again, rs: r.rs, words: r.words, items: w.open().map((it) => ({ text: it.text, detail: it.detail, urgency: it.urgency })) };
+    w.dev.srv.close(); return o;
+  };
+  const s = await scene(DeviceManager, 'scene');
+  const FP2 = MA.fingerprintOf(K2.publicKey, C);
+  ok(s.first === 'connected' && s.pinned && s.second instanceof Error && s.second.code === 'pairing-word-spent' && s.again instanceof Error && s.again.code === 'pairing-word-spent',
+    'THE SCENE: the command\'s first machine pairs (its key pinned, the word spent); the same command run on a second machine is refused BY NAME, pairing-word-spent — and again on its next dial', { second: s.second && s.second.code, again: s.again && s.again.code });
+  ok(s.rs.state === 'key-refused' && s.rs.code === 'pairing-word-spent' && /An agent holding this machine's pairing command, but not its key, tried to pair as it and was refused/.test(s.words) && !/did not prove the device key/.test(s.words),
+    'THE PAIRED MACHINE\'s ROW says what happened — «An agent holding this machine\'s pairing command, but not its key, tried to pair as it and was refused» — never that its own agent did not prove its key', s.words);
+  ok(s.items.length === 1 && s.items[0].text === 'lab mac: an agent holding its pairing command, but not its key, tried to pair as it — VibeSpace refused it' && s.items[0].urgency === 'urgent'
+    && s.items[0].detail.includes(FP2) && /someone may have a copy of the command/.test(s.items[0].detail) && /make a new pairing command for that machine/.test(s.items[0].detail) && !s.items.some((it) => /did not prove the device key/.test(it.text)),
+    'For you: ONE urgent item from its own producer (pairing-word-watch) — one mistaken command, its two dials, ONE item — naming the key shown and saying a copy as a POSSIBILITY; no «did not prove the device key» item', s.items);
+  const sr = await scene(RELEASE8.DeviceManager, 'release');
+  ok(sr.second instanceof Error && sr.second.code === 'device-key-mismatch' && /did not prove the device key VibeSpace pinned — its link is refused/.test(sr.words) && sr.items.some((it) => /did not prove the device key/.test(it.text)) && !sr.items.some((it) => /pairing command, but not its key/.test(it.text)),
+    'RED (the release\'s road, in a copy): the same second machine reads device-key-mismatch — the paired machine\'s row says its own agent did not prove its key, and For you files the «did not prove the device key» item', { code: sr.second && sr.second.code, words: sr.words, items: sr.items.map((it) => it.text) });
+  // (2) «FORGET THE KEY» RE-OPENS THE OLD WORD FOR ONE MORE FIRST PAIRING (r5704 (B)), spent again at that pin; the item is decided
+  {
+    const w = await world8(DeviceManager, 'forget');
+    await w.dial(); w.st.who = K2; await w.dial();
+    const before = w.open().length;
+    w.H.forgetDeviceKey(w.id);
+    const afterForget = w.open().filter((it) => /pairing command, but not its key/.test(it.text)).length;
+    const repinned = await w.dial();   // the old word, K2's agent: the ONE re-opened first pairing
+    w.st.who = K3; const third = await w.dial();   // the old word again, another key: spent again
+    const items = w.open().filter((it) => /pairing command, but not its key/.test(it.text));
+    ok(before === 1 && afterForget === 0 && repinned === 'connected' && (w.H.get(w.id).deviceKey || {}).pub === K2.publicKey && third instanceof Error && third.code === 'pairing-word-spent' && items.length === 1 && items[0].detail.includes(MA.fingerprintOf(K3.publicKey, C)),
+      'FORGET (r5704 (B)): the item is decided; the old command pairs ONCE more (the key it proves is pinned) and is spent again at that pin — the next agent with it is refused, ONE new item', { before, afterForget, repinned: repinned instanceof Error ? repinned.code : repinned, third: third && third.code, items: items.length });
+    w.dev.srv.close();
+  }
+  // (3) A NEW PAIRING COMMAND is a new word: the item is decided, and the new word's first agent pins its key
+  {
+    const w = await world8(DeviceManager, 'newcmd');
+    await w.dial(); w.st.who = K2; await w.dial();
+    const before = w.open().length;
+    w.H.setDialToken('lab-mac', 'f'.repeat(64));
+    const after = w.open().filter((it) => /pairing command, but not its key/.test(it.text)).length;
+    const fresh = await w.dial();
+    ok(before === 1 && after === 0 && fresh === 'connected' && (w.H.get(w.id).deviceKey || {}).pub === K2.publicKey, 'A NEW PAIRING COMMAND: the item is decided, and the new word\'s first agent pins its own key', { before, after, fresh: fresh instanceof Error ? fresh.code : fresh });
+    w.dev.srv.close();
+  }
+  // (4) AN AGENT OLDER THAN THE DEVICE KEY never proves one: its word is never spent (nothing refused, nothing filed)
+  {
+    const w = await world8(DeviceManager, 'older');
+    w.st.prove = false;
+    const a = await w.dial(), b = await w.dial();
+    ok(a === 'connected' && b === 'connected' && !w.H.get(w.id).deviceKey && !w.H.get(w.id).deviceKeyRefused && w.open().length === 0, 'AN AGENT OLDER THAN THE KEY: it proves none, so its word is never spent — it dials in on it as today, nothing refused, nothing filed', { a, b });
+    w.dev.srv.close();
+  }
+  for (const x of copiesCensus(M8.files, M8.dir, REPO, { minCopies: 1, label: 'mutant-copy (spent word): ' })) ok(x.pass, x.name, x.detail);
 }
 
 console.log('— ⑦ D3 half b: THE HUB PROVES ITS KEY (主开发\'s ruling 2026-11-18, four laws) —');

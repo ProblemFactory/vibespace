@@ -101,6 +101,7 @@ function create({ userTodos = null, hosts = null, log = () => {}, bcast = () => 
   function refused(h, err) {
     if (!h || !h.id || !userTodos) return false;
     if (err && err.code === 'host-key-name') return false; // a pin that cannot be used is said on its row (by name), never as a changed key
+    if (err && err.kind === 'device' && err.code === 'pairing-word-spent') return pairingWord ? pairingWord.spent(h, err) : false; // B-7f0b (r5704): a spent pairing word is its own producer's (src/server/pairing-word-watch.js), never a «key not proved» item
     const fp = (err && err.fp) || null;
     const kind = err && err.kind === 'device' ? 'device' : 'ssh';
     const machine = nameOf(h.name);
@@ -149,7 +150,9 @@ function create({ userTodos = null, hosts = null, log = () => {}, bcast = () => 
     hosts.onDeviceKeyLearned = (h, f) => learned(h, f); // unit 3's cure
     // the reader's note 11: a machine removed takes its item with it — hosts.remove() says it (onHostKeyPinned) while it still has the name
   }
-  return { refused, decided, learned, itemOf };
+  // B-7f0b (主开发 r5704): the spent pairing word's own producer — made here (server.js takes no line), its decide hook chained after ours
+  const pairingWord = hosts ? require('./pairing-word-watch.js').create({ userTodos, hosts, log, bcast }) : null;
+  return { refused, decided, learned, itemOf, pairingWord };
 }
 
 /** unit 3's cure: the notice that the open pin took a key (after the person forgot the old one) — its words name the key */

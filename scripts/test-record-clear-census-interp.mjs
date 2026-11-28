@@ -721,6 +721,7 @@ const I_RECV = {
   'src/lib/vault-window.js|r': ['run switch', 'the «Usable by agent runs» answer\'s `open` — a boolean choosing one of two fixed sentences, never a record\'s words'],
   'src/server/dial-health-watch.js|w': ['host', 'the second-dialer item\'s words — a machine name, an address, a time (itemOf), the machine\'s own record'],
   'src/server/host-key-watch.js|w': ['host', 'the host-key item\'s words — a machine name and the fingerprint it showed (itemOf), the machine\'s own record (lane lg-remote-hardening)'],
+  'src/server/pairing-word-watch.js|w': ['host', 'the spent pairing word\'s item words — a machine name and the key the refused agent showed (itemOf), the machine\'s own record (lane lg-remote-hardening, B-7f0b)'],
   'src/hosts.js|h0': ['host', 'the machine\'s own name in the pin\'s refusal (pinHostKeys: host-key-none-chosen / host-key-name / host-key-not-seen) — lane lg-remote-hardening'],
   'src/host-keys.js|h': ['host', 'the machine\'s own name in the pin\'s refusal by name (pinRefusal: host-key-name — an address no pin line can name; its door) — lane lg-remote-hardening'],
   'src/server/dial-health-watch.js|v': ['host', 'the verdict\'s refusing address (secondDialerVerdict) in the journal line — the machine\'s own dial record'],

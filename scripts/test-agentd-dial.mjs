@@ -540,7 +540,7 @@ async function twoDaemons({ tag, bundleA, bundleB, run, DPmod = require('../src/
     // refuses at the hello by design — the row reads key-refused with its door, never connected, the duplicate note kept
     const kr = await waitFor(() => { const rs = facts().rs; return rs && rs.state === 'key-refused' ? rs : null; }, 15000);
     const g2 = facts();
-    check('B9: …and its hello is REFUSED by its device identity (another device holding a copied pairing): the row reads key-refused — side device, device-key-mismatch, pinned, the pairing door — never connected, the duplicate note kept', !!kr && g2.rs.state === 'key-refused' && g2.rs.side === 'device' && g2.rs.code === 'device-key-mismatch' && g2.rs.pinned === true && g2.rs.door === 'pairing' && !!g2.rs.dup, JSON.stringify(g2.rs));
+    check('B9: …and its hello is REFUSED by its device identity (another device holding a copied pairing): the row reads key-refused — side device, pairing-word-spent (B-7f0b, r5704: the word is spent once its key is pinned; it was device-key-mismatch), pinned, the pairing door — never connected, the duplicate note kept', !!kr && g2.rs.state === 'key-refused' && g2.rs.side === 'device' && g2.rs.code === 'pairing-word-spent' && g2.rs.pinned === true && g2.rs.door === 'pairing' && !!g2.rs.dup, JSON.stringify(g2.rs));
   } });
   // (ii) A TRUE COPY — what a migrated home folder is: the copy starts with A's OWN identity file and nothing else of A's. While A
   // answers it is refused like any duplicate; once A is gone it proves the pinned key and is ADMITTED (the old leg's meaning, kept:

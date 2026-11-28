@@ -39,6 +39,7 @@ const PRODUCERS = {
   'src/server/device-upgrade-watch.js': { origin: 'machines', scope: 'group', types: [] },
   'src/server/device-alerts.js': { origin: 'machines', scope: 'group', types: [] },
   'src/server/host-key-watch.js': { origin: 'machines', scope: 'group', types: ['host-key'] },   // lane lg-remote-hardening (B-7f0b): a machine whose ssh host key changed — its item opens that machine's Host key… (`opens`)
+  'src/server/pairing-word-watch.js': { origin: 'machines', scope: 'group', types: [] },   // lane lg-remote-hardening (B-7f0b, 主开发 r5704): an agent holding a machine's spent pairing command — no door of its own (its words name the machine's doors)
   'src/server/hub-act-ask.js': { origin: 'machines', scope: 'group', types: ['hub-act-ask', 'hub-act-standing'], why: 'the asker is named only in the act\'s `by` — OPEN: no `about` yet; lane ledger-dedup-law F3: + a background subject\'s ONE standing notice (no conversation asks it)' },
   'src/server/automation-engine.js': { origin: 'vault', scope: 'conversation', types: ['automation-ask'] },
   'src/server/vault-run-door.js': { origin: 'vault', scope: 'mixed', types: ['vault-run-ask', 'vault-grant-ask', 'vault-store-refused', 'vault-grant-stale', 'vault-policy-approved'] },
