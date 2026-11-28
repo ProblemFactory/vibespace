@@ -22,7 +22,7 @@ const GM = require(path.join(ROOT, 'src/grant-model.js'));
 const D = require(path.join(ROOT, 'src/channel-api-window.js'));
 const G = require(path.join(ROOT, 'src/channel-api-group.js'));
 let pass = 0, fail = 0;
-const ok = (c, name, info) => { if (c) { pass++; console.log(`  ✓ ${name}`); } else { fail++; console.log(`  ✗ ${name}`); if (info !== undefined) console.log('    ', JSON.stringify(info).slice(0, 600)); } };
+const ok = (c, name, info) => { if (typeof name !== 'string' || !name) throw new TypeError('ok(condition, name): the name is a string — a swapped call'); if (c) { pass++; console.log(`  ✓ ${name}`); } else { fail++; console.log(`  ✗ ${name}`); if (info !== undefined) console.log('    ', JSON.stringify(info).slice(0, 600)); } };
 
 const NOW = Date.UTC(2026, 10, 28, 9, 42), H = 3600e3;
 const conv = (o = {}) => ({ kind: 'conversation', key: 'conv-1', tier: 'read', ...o });

@@ -81,6 +81,9 @@ function cardOf(key, ps, { now }) {
   m.sig = JSON.stringify([m.key, lines.map((l) => [l.id, l.shown, l.row.runKey, l.row.status]), m.cover, m.hour]);
   return m;
 }
+/** A CARD OF ONE is that call's own card (its Approve, Deny and «Run and never ask again»): the card of many is drawn for two or
+ *  more waiting calls of one conversation and account — one call never gets a bulk press («Approve these 1»). PURE. */
+const drawsAlone = (m) => !!m && Array.isArray(m.lines) && m.lines.length === 1;
 function tally(lines) { const o = {}; for (const l of lines) o[l.cls] = (o[l.cls] || 0) + 1; return o; }
 
 /** «10 uploads, 1 write» in the surface's language — `t` its translator, `lang` its joiner. PURE. */
@@ -148,4 +151,4 @@ function judgeCover(press, list) {
   return out;
 }
 
-module.exports = { CLASSES, ALONE, HOUR, PRESS_MAX, HOUR_MS, COUNT_WORDS, HOUR_WORDS, WORDS, JOIN, classOf, asksAlone, keyOf, cardsOf, countsText, bulkWords, viewOf, answerWords, judgeCover };
+module.exports = { CLASSES, ALONE, HOUR, PRESS_MAX, HOUR_MS, COUNT_WORDS, HOUR_WORDS, WORDS, JOIN, classOf, asksAlone, keyOf, cardsOf, drawsAlone, countsText, bulkWords, viewOf, answerWords, judgeCover };

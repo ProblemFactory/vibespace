@@ -281,7 +281,7 @@ function renderApiGroupCard(card, prev = null, { app = null, records: recs = [],
         ev.stopPropagation();
         for (const b of act.querySelectorAll('button')) b.disabled = true;
         const r = await fn();
-        if (r && r.ok === false && r.error) showToast(heldRefusalText(r.code) || r.error);
+        if (r && r.ok === false && r.error) showToast(heldRefusalText(r.code) || r.error, { type: 'error' });
         groupAnswers.set(card.key, r || null);
         refreshApiCards({ changed: true });
       });
@@ -302,8 +302,9 @@ function renderApiGroupCard(card, prev = null, { app = null, records: recs = [],
 export function placeApiGroups(box, recs, opts = {}) {
   const have = new Map([...box.children].map((c) => [c.dataset.key, c]));
   G.cardsOf(recs).forEach((card, i) => {
-    const c = renderApiGroupCard(card, have.get(card.key) || null, { ...opts, records: recs });
-    have.delete(card.key);
+    const one = G.drawsAlone(card) ? recs.find((r) => r.id === card.lines[0].id) : null, key = one ? one.id : card.key;   // a card of one: the call's own card
+    const c = one ? renderApiCard(one, have.get(key) || null, opts) : renderApiGroupCard(card, have.get(key) || null, { ...opts, records: recs });
+    have.delete(key);
     if (box.children[i] !== c) box.insertBefore(c, box.children[i] || null);
   });
   for (const c of have.values()) c.remove();
@@ -316,6 +317,7 @@ function placeChatCards(box, ids, all, opts = {}) {
   for (const card of G.cardsOf(all)) {
     if (!card.lines.some((l) => waiting.has(l.id))) continue;
     const newest = card.lines[card.lines.length - 1].id;
+    if (G.drawsAlone(card)) { const one = all.find((r) => r.id === newest); if (one && ids.includes(newest)) items.push({ key: one.id, make: (prev) => renderApiCard(one, prev, opts) }); continue; }   // a card of one: the call's own card, in its own row
     if (ids.includes(newest)) items.push({ key: card.key, make: (prev) => renderApiGroupCard(card, prev, { ...opts, records: all }) });
     else items.push({ key: `in-card:${card.key}`, make: (prev) => { const w = t(G.WORDS.elsewhere, { n: card.lines.length, account: card.credLabel }); if (prev && prev.textContent === w) return prev; const e = el('div', 'chat-status-dim chan-api-in-card', w); e.dataset.key = `in-card:${card.key}`; if (prev && prev.parentNode) prev.replaceWith(e); return e; } });
   }

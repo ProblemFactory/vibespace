@@ -2310,7 +2310,7 @@ async function chatReadLegs(ENGmod, name) {
   //    concatenated verb is unclassified. An outbox approve must send `shown: P.shownDigest(` on its line and be THE ONE
   //    (the card's door `approveProposal`, called by every road). Unclassified and planted sites are red by name. ──
   {
-    const OTHER_APPROVES = ['/api/channels/api/proposals/', '/api/browser/proposals/', '/api/browser/logins/cards/', '/api/browser/surfaces/', '/api/apps/proposals/', '/api/channels/reach-requests/'];
+    const OTHER_APPROVES = ['/api/channels/api/proposals/', '/api/channels/api/cards/', '/api/browser/proposals/', '/api/browser/logins/cards/', '/api/browser/surfaces/', '/api/apps/proposals/', '/api/channels/reach-requests/'];
     const OUTBOX = '/api/channels/outbox';
     const clientFiles = () => {
       const out = [['src/client.js', fs.readFileSync(path.join(REPO, 'src/client.js'), 'utf-8')]];

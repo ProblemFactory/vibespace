@@ -23,7 +23,7 @@ const C = require(path.join(ROOT, 'src/channel-api-card.js'));
 const CH = require(path.join(ROOT, 'src/channels/index.js'));
 const Lark = require(path.join(ROOT, 'src/channels/lark.js'));
 let pass = 0, fail = 0;
-const ok = (c, name, info) => { if (c) { pass++; console.log(`  ✓ ${name}`); } else { fail++; console.log(`  ✗ ${name}`); if (info !== undefined) console.log('    ', JSON.stringify(info).slice(0, 600)); } };
+const ok = (c, name, info) => { if (typeof name !== 'string' || !name) throw new TypeError('ok(condition, name): the name is a string — a swapped call'); if (c) { pass++; console.log(`  ✓ ${name}`); } else { fail++; console.log(`  ✗ ${name}`); if (info !== undefined) console.log('    ', JSON.stringify(info).slice(0, 600)); } };
 
 const FALLBACK = 'call the {vendor} API ({call})';
 const said = { key: 'send the report {name} to {to}', params: { name: 'Q3', to: 'the team' }, text: { en: 'send the report {name} to {to}', zh: '把报告 {name} 发给 {to}', ja: 'レポート {name} を {to} に送信' }, object: { kind: 'doc', id: 'doc-1' } };

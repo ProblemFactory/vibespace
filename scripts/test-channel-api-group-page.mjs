@@ -18,7 +18,7 @@ const require = createRequire(import.meta.url);
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const G = require(path.join(ROOT, 'src/channel-api-group.js'));
 let pass = 0, fail = 0;
-const ok = (c, name, info) => { if (c) { pass++; console.log(`  ✓ ${name}`); } else { fail++; console.log(`  ✗ ${name}`); if (info !== undefined) console.log('    ', JSON.stringify(info).slice(0, 600)); } };
+const ok = (c, name, info) => { if (typeof name !== 'string' || !name) throw new TypeError('ok(condition, name): the name is a string — a swapped call'); if (c) { pass++; console.log(`  ✓ ${name}`); } else { fail++; console.log(`  ✗ ${name}`); if (info !== undefined) console.log('    ', JSON.stringify(info).slice(0, 600)); } };
 
 const T0 = Date.UTC(2026, 10, 28, 9, 42);
 let seq = 0;
@@ -121,6 +121,13 @@ if (V) {
   const want = scene3.slice(0, 10).map((r) => `${r.id}:${r.digest}`).join();
   ok(!!p && p.body.conv === 'conv-1' && p.body.cred === 'docs-1' && p.body.items.map((i) => `${i.id}:${i.shown}`).join() === want,
     '② the bulk press sends exactly the covered lines — each id with the digest drawn, the delete not among them', p && p.body);
+}
+
+if (V) {
+  const one = [call({ cred: 'solo-1', credLabel: 'Solo account', sensitive: null, bodyBytes: 100 })];
+  const box = new N('div'); body.appendChild(box); V.placeApiGroups(box, one);
+  ok(box.querySelectorAll('.chan-api-group').length === 0 && box.children.length === 1 && box.children[0].dataset.key === one[0].id && box.querySelectorAll('.chan-api-approve').length === 1 && G.drawsAlone(G.cardsOf(one)[0]),
+    '② a card of ONE is the call\'s own card (keyed by the call, its own Approve) — never «Approve these 1»', { keys: box.children.map((c) => c.dataset.key) });
 }
 
 console.log('③ red control (a patched copy)');
