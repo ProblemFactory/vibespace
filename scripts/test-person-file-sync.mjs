@@ -48,7 +48,7 @@ let seq = 0;   // each run's own folder
 // sync); a function = a placed HOLD (run and awaited inside the call, then the call goes on). Kinds: sync and close (a handle of
 // fs.promises.open), fsyncSync and closeSync (a number fs.openSync gave), rename (fs.promises.rename: a HOLD only)
 async function recorded(fn, fail = () => false) {
-  const log = [], P = fs.promises, keep = { open: P.open, rename: P.rename, renameSync: fs.renameSync, fsyncSync: fs.fsyncSync, closeSync: fs.closeSync, linkSync: fs.linkSync, openSync: fs.openSync, writeFileSync: fs.writeFileSync };
+  const log = [], P = fs.promises, keep = { open: P.open, rename: P.rename, unlink: P.unlink, renameSync: fs.renameSync, fsyncSync: fs.fsyncSync, closeSync: fs.closeSync, linkSync: fs.linkSync, openSync: fs.openSync, writeFileSync: fs.writeFileSync, copyFileSync: fs.copyFileSync };
   const fdPath = new Map(), base = (p) => path.basename(String(p));
   const refused = (kind, p, f) => { const code = typeof f === 'string' ? f : 'EIO'; log.push(`FAILED ${kind} ${base(p)}`); return Object.assign(new Error(`${code}: a planted failed ${kind}`), { code }); };
   P.open = async (p, ...a) => {
@@ -62,9 +62,11 @@ async function recorded(fn, fail = () => false) {
   fs.closeSync = (fd) => { if (!fdPath.has(fd)) return keep.closeSync(fd); const p = fdPath.get(fd), f = fail('closeSync', p); fdPath.delete(fd); if (f && typeof f !== 'function') { keep.closeSync(fd); throw refused('closeSync', p, f); } return keep.closeSync(fd); };
   fs.renameSync = (a, b) => { log.push(`rename ${base(a)}`); return keep.renameSync(a, b); };
   P.rename = async (a, b) => { const f = fail('rename', a); if (typeof f === 'function') await f(); log.push(`rename ${base(a)}`); return keep.rename.call(P, a, b); };
+  P.unlink = async (a) => { const f = fail('unlink', a); if (typeof f === 'function') await f(); log.push(`unlink ${base(a)}`); return keep.unlink.call(P, a); };   // B-ddf3 (r5680): a HOLD only (a take-down placed during a twin's removal)
   fs.writeFileSync = (p, ...a) => { log.push(`writeFileSync ${base(p)}`); return keep.writeFileSync(p, ...a); };
   fs.linkSync = (a, b) => { log.push(`link ${base(a)}`); return keep.linkSync(a, b); };
-  try { const r = await fn(); return { log, r }; } catch (e) { return { log, err: e }; } finally { Object.assign(P, { open: keep.open, rename: keep.rename }); Object.assign(fs, { renameSync: keep.renameSync, fsyncSync: keep.fsyncSync, closeSync: keep.closeSync, linkSync: keep.linkSync, openSync: keep.openSync, writeFileSync: keep.writeFileSync }); }
+  fs.copyFileSync = (a, b, ...m) => { const f = fail('copyFileSync', b); if (f && typeof f !== 'function') { const src = fs.readFileSync(a); keep.writeFileSync(b, src.subarray(0, src.length >> 1)); throw refused('copyFileSync', b, f); } log.push(`copyFileSync ${base(b)}`); return keep.copyFileSync(a, b, ...m); };   // B-ddf3 (r5680): the release's in-place snapshot, on the loop; a PLACED failure tears it mid-copy (half the new bytes over the file, as a full disk leaves it)
+  try { const r = await fn(); return { log, r }; } catch (e) { return { log, err: e }; } finally { Object.assign(P, { open: keep.open, rename: keep.rename, unlink: keep.unlink }); Object.assign(fs, { renameSync: keep.renameSync, fsyncSync: keep.fsyncSync, closeSync: keep.closeSync, linkSync: keep.linkSync, openSync: keep.openSync, writeFileSync: keep.writeFileSync, copyFileSync: keep.copyFileSync }); }
 }
 const before = (log, a, b) => log.indexOf(a) >= 0 && log.indexOf(b) >= 0 && log.indexOf(a) < log.indexOf(b);
 
@@ -678,38 +680,50 @@ const pageText = (r) => { const p = r.list[0]; try { return fs.readFileSync(path
     const s = await ppRun(path.join(REPO, PP_REL), at(kind), { first: true, html: AGENT2 });
     ok(!!s.r && !!s.r.error && s.list.length === 1 && pageText(s) === AGENT && s.list[0].size === Buffer.byteLength(AGENT) && tmpLeft(path.join(s.dir, 'published-pages'), /\.tmp$/).length === 0, `…a RE-publish over the page that STANDS: after the placed failure at the ${kind} its content is byte for byte as it was, its row unchanged`, `${JSON.stringify(s.r)} · ${pageText(s)}`);
   }
-  // r4634 MUST 1: ONE SOURCE, ONE PAGE, WHOEVER PUBLISHES — the person's own Publish (the synchronous road of the Pages page) PLACED inside
-  // the content's write (at its sync, a hold): one row, the agent's answer naming THAT page, its content the agent's, no second file
+  // r4634 MUST 1 → r5680: ONE SOURCE, ONE PAGE, WHOEVER PUBLISHES — the person's own Publish asked INSIDE an agent's content write (at its
+  // sync, a hold) now WAITS in its source's order (both roads in one order since r5680): one row, the agent's page first, the person's
+  // Publish then replacing it (the same id, its content the person's), one file. Both defences judged alone, and the release's road red
   const personRun = async (modPath) => {
     const dir = path.join(ROOT, `pages-person-${++seq}`); fs.mkdirSync(dir, { recursive: true });
-    const file = path.join(dir, 'report.html'); fs.writeFileSync(file, '<!doctype html><title>the person\'s own</title>');
+    const file = path.join(dir, 'report.html'), MINE = '<!doctype html><title>the person\'s own</title>'; fs.writeFileSync(file, MINE);
     const pages = require(modPath).create({ dataDir: dir });
-    let person = null;
-    const out = await recorded(() => pages.publishContent({ html: AGENT, name: 'made-up', srcKey: 'local:' + file, sessionId: 's-made-up' }),
-      (k, p) => k === 'sync' && /\.html\.tmp$/.test(String(p)) && !person ? async () => { person = pages.publish({ srcPath: file, name: 'the person\'s' }); } : false);
+    let personAsk = null;
+    const out = await recorded(async () => { const a = await pages.publishContent({ html: AGENT, name: 'made-up', srcKey: 'local:' + file, sessionId: 's-made-up' }); return { a, person: personAsk ? await personAsk : null }; },
+      (k, p) => k === 'sync' && /\.html\.tmp$/.test(String(p)) && !personAsk ? async () => { personAsk = pages.publish({ srcPath: file, name: 'the person\'s' }); } : false);
     const rows = pages.list({}).filter((p) => p.srcKey === 'local:' + file);
-    return { ...out, dir, person, rows, files: snaps(dir), list: rows };
+    return { ...out, a: out.r && out.r.a, person: out.r && out.r.person, dir, rows, files: snaps(dir), list: rows, MINE };
   };
   const one = await personRun(path.join(REPO, PP_REL));
-  ok(!!one.person && !!one.person.page && !!one.r && !!one.r.page && one.rows.length === 1 && one.r.page.id === one.person.page.id && one.r.page.replaced === true && pageText(one) === AGENT && one.files.length === 1,
-    'the person\'s Publish INSIDE the write window: ONE row of the source; the agent\'s publish ADOPTS it (its answer names that page, as a replace), its content the agent\'s, one file', `${one.rows.length} row(s) · ${one.files.join(', ')} · ${JSON.stringify(one.r && (one.r.page ? { id: one.r.page.id, replaced: one.r.page.replaced } : one.r.error))}`);
-  const noRead = anchored(PP, / else \{\n {6}\/\/ r4634 MUST 1[\s\S]*?\n {6}\}\n {4}\}/, '', 'the 31dca7dd2 form: no second read of the list by the source');
-  const two = await personRun(MC.write(PP_REL, noRead, 'pages-noread'));
-  ok(two.rows.length === 2 && two.files.length === 2, 'RED (the 31dca7dd2 form, no read again by the source): TWO pages for one source, served from two files', `${two.rows.length} row(s) · ${two.files.join(', ')}`);
-  // …and that row TAKEN DOWN during the adoption's own rename (r4675's should; a HOLD at the rename): said, no row, no file left
+  ok(!!one.person && !!one.person.page && !!one.a && !!one.a.page && one.rows.length === 1 && one.person.page.id === one.a.page.id && one.a.page.replaced === false && one.person.page.replaced === true && pageText(one) === one.MINE && one.files.length === 1,
+    'the person\'s Publish asked INSIDE an agent\'s write WAITS in its source\'s order: ONE row; the agent\'s page first, the person\'s Publish then replaces it (the same id), its content the person\'s, one file', `${one.rows.length} row(s) · ${one.files.join(', ')} · ${JSON.stringify({ a: one.a && (one.a.page ? one.a.page.replaced : one.a.error), person: one.person && (one.person.page ? one.person.page.replaced : one.person.error) })}`);
+  const ORDER_LINE = "    return inOrder('local:' + abs, () => publishNow({ ...args, abs }));\n", NO_ORDER_LINE = "    return publishNow({ ...args, abs });\n";
+  const READ_RE = / else \{\n {6}\/\/ r4634 MUST 1[\s\S]*?\n {6}\}\n {4}\}/;
+  const noOrderP = anchored(PP, ORDER_LINE, NO_ORDER_LINE, 'the person\'s Publish outside its source\'s order');
+  const o1 = await personRun(MC.write(PP_REL, noOrderP, 'pages-noorder-person'));
+  ok(o1.rows.length === 1 && o1.files.length === 1, 'DEFENCE alone: the Publish outside the order still makes ONE page — the read again by the source ADOPTS the row that appeared', `${o1.rows.length} row(s) · ${o1.files.join(', ')}`);
+  const r1x = await personRun(MC.write(PP_REL, anchored(PP, READ_RE, '', 'no read again by the source'), 'pages-noread'));
+  ok(r1x.rows.length === 1 && r1x.files.length === 1, 'DEFENCE alone: with no read again by the source, the ORDER still makes ONE page', `${r1x.rows.length} row(s) · ${r1x.files.join(', ')}`);
+  const both = anchored(anchored(PP, ORDER_LINE, NO_ORDER_LINE, 'the person\'s Publish outside its source\'s order'), READ_RE, '', 'no read again by the source');
+  const two = await personRun(MC.write(PP_REL, both, 'pages-noorder-noread'));
+  ok(two.rows.length === 2 && two.files.length === 2, 'RED (the release\'s interleave: the Publish outside the order AND no read again by the source): TWO pages for one source, served from two files', `${two.rows.length} row(s) · ${two.files.join(', ')}`);
+  // …a row TAKEN DOWN during the adoption's own rename (r4675's should; a HOLD at the rename). An adoption forms only where a row of the
+  // source appeared during a write — a lift, or (here) a copy whose Publish skips the order: the person's Publish adopts the agent's row
   const adoptDown = async (modPath) => {
     const dir = path.join(ROOT, `pages-adopt-${++seq}`); fs.mkdirSync(dir, { recursive: true });
     const file = path.join(dir, 'report.html'); fs.writeFileSync(file, '<!doctype html><title>the person\'s own</title>');
     const pages = require(modPath).create({ dataDir: dir });
-    let person = null, removed = null;
-    const out = await recorded(() => pages.publishContent({ html: AGENT, name: 'made-up', srcKey: 'local:' + file, sessionId: 's-made-up' }),
-      (k, p) => k === 'sync' && /\.html\.tmp$/.test(String(p)) && !person ? async () => { person = pages.publish({ srcPath: file, name: 'the person\'s' }); }
-        : k === 'rename' && person && person.page && !removed && /\.html$/.test(String(p)) && !String(p).includes(person.page.id) ? async () => { removed = pages.remove(person.page.id); } : false);
-    return { ...out, dir, person, removed, list: pages.list({}), files: snaps(dir) };
+    let personAsk = null, agentP = null, agentDone = null, removed = null;
+    // placed, no clock: the person's Publish (outside the order) is held at ITS sync until the agent's publish has answered, so the agent's
+    // row stands first and the person's Publish is the one that adopts it
+    const out = await recorded(async () => { agentP = pages.publishContent({ html: AGENT, name: 'made-up', srcKey: 'local:' + file, sessionId: 's-made-up' }); agentDone = await agentP; return personAsk ? await personAsk : null; },
+      (k, p) => k === 'sync' && /\.html\.tmp$/.test(String(p)) && !personAsk ? async () => { personAsk = pages.publish({ srcPath: file, name: 'the person\'s' }); }
+        : k === 'sync' && /\.html\.tmp$/.test(String(p)) && personAsk ? async () => { await agentP; }
+        : k === 'rename' && agentDone && agentDone.page && !removed && /\.html$/.test(String(p)) && !String(p).includes(agentDone.page.id) ? async () => { removed = pages.remove(agentDone.page.id); } : false);
+    return { ...out, dir, removed, list: pages.list({}), files: snaps(dir) };
   };
-  const ad = await adoptDown(path.join(REPO, PP_REL));
+  const ad = await adoptDown(MC.write(PP_REL, noOrderP, 'pages-noorder-adopt'));
   ok(!!ad.removed && !!ad.r && /taken down while it was being published — not published/.test(String(ad.r.error)) && ad.list.length === 0 && ad.files.length === 0, 'the adopted row TAKEN DOWN during the adoption\'s rename: said by name, no row, no file of it left', `${JSON.stringify(ad.r)} · ${ad.files.join(', ')}`);
-  const noAdoptDown = anchored(PP, "        if (!store.pages.some((p) => p.id === appeared.id)) { await fs.promises.unlink(into).catch(() => { }); return { error: 'the page was taken down while it was being published — not published' }; }   // taken down during the rename (r4675's should)\n", '', 'no read after the adoption\'s rename');
+  const noAdoptDown = anchored(noOrderP, "        if (!store.pages.some((p) => p.id === appeared.id)) { await fs.promises.unlink(into).catch(() => { }); return { ok: false, answer: { error: 'the page was taken down while it was being published — not published' } }; }   // taken down during the rename or its twin's removal (r4675 / w7e5c5694's shoulds): read AFTER the last await\n", '', 'no read after the adoption\'s rename');
   const ad2 = await adoptDown(MC.write(PP_REL, noAdoptDown, 'pages-noadoptdown'));
   ok(!!ad2.r && !!ad2.r.page && ad2.list.length === 0 && ad2.files.length === 1, 'RED (no read after the adoption\'s rename): answered WITH a page whose row is gone, its file left behind', `${JSON.stringify(ad2.r && (ad2.r.page ? 'a page' : ad2.r.error))} · ${ad2.files.join(', ')}`);
   // ONE ORDER A SOURCE: a second re-publish arriving while the first is held at its sync waits for it (the publishing map)
@@ -719,16 +733,59 @@ const pageText = (r) => { const p = r.list[0]; try { return fs.readFileSync(path
     return (k, p) => k === 'sync' && /\.html\.tmp$/.test(String(p)) && !ctx.later ? async () => { const r0 = reads; ctx.later = ctx.pages.publishContent({ html: AGENT, name: 'made-up', srcKey: 'local:/made-up/page.html' }); if (reads > r0) await ctx.later.catch(() => { }); } : false; };
   const q = await ppRun(path.join(REPO, PP_REL), undefined, { first: true, html: AGENT2, hand: queued });
   ok(!!q.r && !!q.r.page && !!q.laterAns && !!q.laterAns.page && q.list.length === 1 && pageText(q) === AGENT && tmpLeft(path.join(q.dir, 'published-pages'), /\.tmp$/).length === 0, 'TWO RE-PUBLISHES OF ONE PAGE AT ONCE: the second waits for the first, both answered, one row, the later content stands', `${JSON.stringify(q.r && (q.r.error || 'ok'))} · ${JSON.stringify(q.laterAns && (q.laterAns.error || 'ok'))}`);
-  const noOrder = anchored(PP, 'const run = prev.then(() => publishContentNow(args), () => publishContentNow(args));', 'const run = publishContentNow(args);', 'no order a source');
+  const noOrder = anchored(PP, 'const run = prev.then(fn, fn);', 'const run = fn();', 'no order a source');
   const q2 = await ppRun(MC.write(PP_REL, noOrder, 'pages-noorder'), undefined, { first: true, html: AGENT2, hand: queued });
   ok(!!q2.r && !!q2.r.error, 'RED (no order a source): the first re-publish is answered WRONGLY — the second took its temp', JSON.stringify(q2.r));
   // A PAGE TAKEN DOWN WHILE ITS RE-PUBLISH IS WRITTEN (placed at the sync): it stays down, said; its content just written removed
   const takeDown = (ctx) => (k, p) => k === 'sync' && /\.html\.tmp$/.test(String(p)) && !ctx.removed ? async () => { ctx.removed = ctx.pages.remove(ctx.firstAns.page.id); } : false;
   const d = await ppRun(path.join(REPO, PP_REL), undefined, { first: true, html: AGENT2, hand: takeDown });
   ok(!!d.r && /taken down while it was being published — not published/.test(String(d.r.error)) && d.list.length === 0 && snaps(d.dir).length === 0, 'a page TAKEN DOWN while its re-publish is written: it stays down, said by name, no file of it left', `${JSON.stringify(d.r)} · ${snaps(d.dir).join(', ')}`);
-  const noDown = anchored(PP, "      if (!cur) { await fs.promises.unlink(fp).catch(() => { }); return { error: 'the page was taken down while it was being published — not published' }; }\n", '', 'no read of a take-down');
+  const noDown = anchored(PP, "      if (!cur) { await fs.promises.unlink(fp).catch(() => { }); return { ok: false, answer: { error: 'the page was taken down while it was being published — not published' } }; }\n", '', 'no read of a take-down');
   const d2 = await ppRun(MC.write(PP_REL, noDown, 'pages-nodown'), undefined, { first: true, html: AGENT2, hand: takeDown });
   ok(d2.list.length === 1, 'RED (no read of the take-down): the page taken down is PUBLISHED BACK', `${d2.list.length} row(s)`);
+  // THE KIND FLIP's TWIN (round w7e5c5694's should, closed at r5680): a page re-published as ANOTHER KIND (html → binary) has its old
+  // twin removed BEFORE its row is read again — a take-down placed DURING that removal (a HOLD at the twin's unlink) stays down: no answer
+  // with a page whose row is gone, no file of it left
+  const BIN = Buffer.from('made-up binary bytes of a page'), MT = 'application/pdf';
+  const flipRun = async (modPath) => {
+    const dir = path.join(ROOT, `pages-flip-${++seq}`); fs.mkdirSync(dir, { recursive: true });
+    const pages = require(modPath).create({ dataDir: dir }), srcKey = 'local:/made-up/flip.html';
+    const first = await pages.publishContent({ html: AGENT, name: 'made-up', srcKey, sessionId: 's-made-up' });
+    let removed = null;
+    const out = await recorded(() => pages.publishContent({ html: BIN, name: 'made-up', srcKey, sessionId: 's-made-up', mediaType: MT }),
+      (k, p) => k === 'unlink' && first.page && path.basename(String(p)) === first.page.id + '.html' && !removed ? async () => { removed = pages.remove(first.page.id); } : false);
+    return { ...out, dir, first, removed, list: pages.list({}), files: snaps(dir) };
+  };
+  const fl = await flipRun(path.join(REPO, PP_REL));
+  ok(!!fl.removed && !!fl.r && /taken down while it was being published — not published/.test(String(fl.r.error)) && fl.list.length === 0 && fl.files.length === 0, 'a page re-published as ANOTHER KIND, taken down DURING its old twin\'s removal: said by name, no row, no file of it left', `${JSON.stringify(fl.r)} · ${fl.files.join(', ')}`);
+  const TWIN_NOW = "      if (prevExt !== ext) await fs.promises.unlink(path.join(pagesDir, draft.id + prevExt)).catch(() => { });\n", RET = "    return { ok: true, rec, replaced, adopted };\n";
+  const twinLate = anchored(anchored(PP, TWIN_NOW, '', 'the twin removed before the read'), RET, "    if (rec && !adopted && prevExt !== ext) await fs.promises.unlink(path.join(pagesDir, draft.id + prevExt)).catch(() => { });\n" + RET, 'the twin removed after the read (cfadc7e04\'s order)');
+  const fl2 = await flipRun(MC.write(PP_REL, twinLate, 'pages-twinlate'));
+  ok(!!fl2.removed && !!fl2.r && !!fl2.r.page && fl2.list.length === 0 && fl2.files.length === 1, 'RED (the twin removed AFTER the read, the release\'s order): answered WITH a page whose row is gone, its new file left behind', `${JSON.stringify(fl2.r && (fl2.r.page ? 'a page' : fl2.r.error))} · ${fl2.files.join(', ')}`);
+  // …and the ADOPTION's twin (the same should, its adoption branch): the person's Publish (an .html page) adopting an agent's row of
+  // another kind (binary) removes that row's twin, then reads the row — a take-down placed during that removal stays down. Driven through
+  // the copy whose Publish skips the order (an adoption forms only so, or by a lift), the person's Publish held at ITS sync until the
+  // agent's publish answered (placed, no clock)
+  const flipAdopt = async (modPath) => {
+    const dir = path.join(ROOT, `pages-flipadopt-${++seq}`); fs.mkdirSync(dir, { recursive: true });
+    const file = path.join(dir, 'report.html'); fs.writeFileSync(file, '<!doctype html><title>the person\'s own</title>');
+    const pages = require(modPath).create({ dataDir: dir });
+    let personAsk = null, agentP = null, agentDone = null, removed = null;
+    const out = await recorded(async () => { agentP = pages.publishContent({ html: BIN, name: 'made-up', srcKey: 'local:' + file, sessionId: 's-made-up', mediaType: MT }); agentDone = await agentP; return personAsk ? await personAsk : null; },
+      (k, p) => k === 'sync' && /\.bin\.tmp$/.test(String(p)) && !personAsk ? async () => { personAsk = pages.publish({ srcPath: file, name: 'the person\'s' }); }
+        : k === 'sync' && /\.html\.tmp$/.test(String(p)) && personAsk ? async () => { await agentP; }
+        : k === 'unlink' && agentDone && agentDone.page && !removed && path.basename(String(p)) === agentDone.page.id + '.bin' ? async () => { removed = pages.remove(agentDone.page.id); } : false);
+    return { ...out, dir, removed, list: pages.list({}), files: snaps(dir) };
+  };
+  const fa = await flipAdopt(MC.write(PP_REL, noOrderP, 'pages-noorder-flipadopt'));
+  ok(!!fa.removed && !!fa.r && /taken down while it was being published — not published/.test(String(fa.r.error)) && fa.list.length === 0 && fa.files.length === 0, 'the adopted row of ANOTHER KIND taken down DURING its twin\'s removal: said by name, no row, no file of it left', `${JSON.stringify(fa.r)} · ${fa.files.join(', ')}`);
+  const CHECK_LINE = "        if (!store.pages.some((p) => p.id === appeared.id)) { await fs.promises.unlink(into).catch(() => { }); return { ok: false, answer: { error: 'the page was taken down while it was being published — not published' } }; }   // taken down during the rename or its twin's removal (r4675 / w7e5c5694's shoulds): read AFTER the last await\n";
+  const TWIN_ADOPT = "        if (snapExt(appeared) !== ext) await fs.promises.unlink(path.join(pagesDir, appeared.id + snapExt(appeared))).catch(() => { });\n";
+  const adoptLate = anchored(noOrderP, TWIN_ADOPT + CHECK_LINE, CHECK_LINE + TWIN_ADOPT, 'the adoption\'s twin removed after the read (cfadc7e04\'s order)');
+  const fa2 = await flipAdopt(MC.write(PP_REL, adoptLate, 'pages-noorder-adoptlate'));
+  ok(!!fa2.removed && !!fa2.r && !!fa2.r.page && fa2.list.length === 0 && fa2.files.length === 1, 'RED (the adoption\'s twin removed AFTER the read, the release\'s order): answered WITH a page whose row is gone, its file left behind', `${JSON.stringify(fa2.r && (fa2.r.page ? 'a page' : fa2.r.error))} · ${fa2.files.join(', ')}`);
+  // a hold begun during the adoption's rename: read again after it (the should's guard) — not driven: a hold begins only at the store's
+  // first read (src/store-read-hold.js start), never during a write, and no fixture plants one by a road the product lacks (law 9) — said
   // a hold of the list begins only at the store's first read (src/store-read-hold.js start): it cannot begin during a write — the check
   // after the write stays as a guard, not driven here (said)
   const n0 = saidOf(S.where).length, ns = await ppRun(path.join(REPO, PP_REL), at('sync', 'EINVAL'));
@@ -739,6 +796,39 @@ const pageText = (r) => { const p = r.list[0]; try { return fs.readFileSync(path
   const today = without(PP, /\n {6}if \(h && !fault\) \{ try \{ await h\.sync\(\); \}[^\n]*/, 'today: the page renamed with nothing synced');
   const t = await ppRun(MC.write(PP_REL, today, 'pages-today'), at('sync'));
   ok(!!t.r && !!t.r.page && !t.log.some((x) => x.startsWith('sync')), 'RED (today\'s publish, the sync taken out): renamed with nothing synced, a failing disk never asked', t.log.join(' → '));
+  // ⑧b THE PERSON'S OWN PUBLISH (publish: the Pages page's Publish, POST /api/pages/publish; B-ddf3 slice 2, r5680). The release copied the
+  // snapshot IN PLACE over the page's own file ON THE HUB's LOOP (copyFileSync: no temp, no sync — a failure or a power loss mid-copy left a
+  // torn page under its share link); it now lands through the SAME door as an agent's publish: a temp through the thread pool, synced, renamed
+  const MINE = '<!doctype html><title>the person\'s own</title>', MINE2 = '<!doctype html><title>the person\'s own, again (' + 'x'.repeat(4096) + ')</title>';
+  const pubRun = async (modPath, fail, { stand = false } = {}) => {
+    const dir = path.join(ROOT, `pages-pub-${++seq}`); fs.mkdirSync(dir, { recursive: true });
+    const file = path.join(dir, 'report.html'); fs.writeFileSync(file, MINE);
+    const pages = require(modPath).create({ dataDir: dir });
+    const firstAns = stand ? await pages.publish({ srcPath: file, name: 'the person\'s' }) : null;
+    if (stand) fs.writeFileSync(file, MINE2);
+    const out = await recorded(() => pages.publish({ srcPath: file, name: 'the person\'s' }), fail);
+    return { ...out, dir, firstAns, list: pages.list({}) };
+  };
+  const pl = await pubRun(path.join(REPO, PP_REL));
+  const pS = pl.log.findIndex((x) => /^sync .*\.html\.tmp$/.test(x)), pR = pl.log.findIndex((x) => /^rename .*\.html\.tmp$/.test(x));
+  ok(!pl.err && !!pl.r && !!pl.r.page && pl.r.page.replaced === false && pl.list.length === 1 && pageText(pl) === MINE, 'the person\'s Publish: the page is published and recorded, its content the person\'s file', pl.err ? pl.err.message : JSON.stringify(pl.r && (pl.r.error || pl.r.page.id)));
+  ok(pS >= 0 && pS < pR && !pl.log.some((x) => /^(copyFileSync|writeFileSync|fsyncSync) .*\.html/.test(x)), '…its snapshot is written into a temp and SYNCED BEFORE the rename, through the thread pool (no copyFileSync / writeFileSync / fsyncSync of it on the loop)', pl.log.join(' → '));
+  for (const kind of ['sync', 'close']) {
+    const f = await pubRun(path.join(REPO, PP_REL), at(kind));
+    ok(!!f.r && /the page could not be put on disk \(EIO\) — not published, nothing was replaced/.test(String(f.r.error)) && f.list.length === 0 && tmpLeft(path.join(f.dir, 'published-pages'), /\.tmp$/).length === 0 && !f.log.some((x) => x.startsWith('rename')), `the person's Publish, a PLACED failure at the ${kind}: a failed publish said by name — nothing renamed, nothing recorded, no temp left`, `${JSON.stringify(f.r)} · ${f.log.join(' → ')}`);
+    const s = await pubRun(path.join(REPO, PP_REL), at(kind), { stand: true });
+    ok(!!s.firstAns && !!s.firstAns.page && !!s.r && !!s.r.error && s.list.length === 1 && s.list[0].id === s.firstAns.page.id && pageText(s) === MINE && s.list[0].size === Buffer.byteLength(MINE) && tmpLeft(path.join(s.dir, 'published-pages'), /\.tmp$/).length === 0, `…a RE-Publish over the page that STANDS: after the placed failure at the ${kind} the page under its share link is byte for byte as it was, its row unchanged`, `${JSON.stringify(s.r)} · ${(pageText(s) || '').length} bytes`);
+  }
+  const pn = await pubRun(path.join(REPO, PP_REL), at('sync', 'EINVAL'));
+  ok(!!pn.r && !!pn.r.page && pn.list.length === 1 && pageText(pn) === MINE, 'the person\'s Publish on a file system that does NOT DO A SYNC (a placed EINVAL): the page is PUBLISHED, its content whole', JSON.stringify(pn.r && (pn.r.error || 'ok')));
+  ok(saidOf(S.where).length === 1, '…said by the SAME site as the agent\'s publish («a published page», already said once above): nothing more — ONE door for both roads', saidOf(S.where));
+  // RED: the release's Publish — the copy IN PLACE over the standing page's file, a failure placed mid-copy (half the new bytes written)
+  const LAND_CALL = /\n {4}const landed = await landPage\(\{ key: srcKey, rec: rec0,[\s\S]*?\n {4}let \{ rec \} = landed; const \{ replaced \} = landed;\n/;
+  const RELEASE = "\n    let rec = rec0; const replaced = !!rec;\n    try {\n      fs.mkdirSync(pagesDir, { recursive: true });\n      fs.copyFileSync(abs, path.join(pagesDir, draft.id + '.html'));\n    } catch (e) { return { error: 'copy failed: ' + e.message }; }\n";
+  const relPub = anchored(PP, LAND_CALL, RELEASE, 'the release\'s Publish: copyFileSync in place on the loop');
+  const rp = await pubRun(MC.write(PP_REL, relPub, 'pages-release-publish'), (k, p) => k === 'copyFileSync' && /\.html$/.test(String(p)), { stand: true });
+  const torn = pageText(rp);
+  ok(!!rp.r && /copy failed/.test(String(rp.r.error)) && rp.list.length === 1 && torn !== MINE && torn !== MINE2 && !!torn && MINE2.startsWith(torn) && !rp.log.some((x) => /^sync /.test(x)), 'RED (the release\'s Publish, copied in place): a failure placed mid-copy leaves the standing page TORN under its share link — half the new bytes, nothing synced', `${JSON.stringify(rp.r)} · ${(torn || '').length} of ${MINE2.length} bytes · ${rp.log.join(' → ')}`);
 }
 // browser-serve's planLaunch file is NOT a person's file (a planned copy, made again at every start): read «derived» by the census
 

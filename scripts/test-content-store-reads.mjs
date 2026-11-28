@@ -123,20 +123,20 @@ console.log('PP [published-pages.json] the share links a person gave out');
   const idOf = (r) => (r && r.page && r.page.id) || null;
   const mk = (d) => P.create({ dataDir: d, log: () => { } });
   /** a world with two published pages (one public): → { d, F, ids } */
-  const twoPages = (name) => {
+  const twoPages = async (name) => {   // B-ddf3 (r5680): the person's Publish lands off the loop: a promise
     const d = world(name), p = mk(d);
-    const ids = [idOf(p.publish({ srcPath: html(`${name}-first`), name: 'First page', makePublic: true })), idOf(p.publish({ srcPath: html(`${name}-second`), name: 'Second page' }))];
+    const ids = [idOf(await p.publish({ srcPath: html(`${name}-first`), name: 'First page', makePublic: true })), idOf(await p.publish({ srcPath: html(`${name}-second`), name: 'Second page' }))];
     return { d, F: path.join(d, 'published-pages.json'), ids };
   };
   const visit = (p, id) => { const res = resStub(); p.serve({ params: { id }, headers: { accept: 'text/html' }, method: 'GET' }, res); return res; };
 
   // ① KEPT
   {
-    const { d, F, ids } = twoPages('pp1');
+    const { d, F, ids } = await twoPages('pp1');
     ok(ids.every(Boolean) && (json(F) || {}).pages.length === 2, 'PP1 setup: two pages published, both on disk', { ids });
     const before = disk(F), pr = placeReads(F, 1);
     let next = null, startBytes = null;
-    try { await quietly(() => { const p2 = mk(d); startBytes = disk(F); next = p2.publish({ srcPath: html('pp1-third'), name: 'Third page' }); }); } finally { pr.restore(); }
+    try { await quietly(async () => { const p2 = mk(d); startBytes = disk(F); next = await p2.publish({ srcPath: html('pp1-third'), name: 'Third page' }); }); } finally { pr.restore(); }
     const onDisk = ((json(F) || {}).pages || []).map((p) => p.id);
     ok(pr.seen.n === 1, 'PP1 setup: the placed refusal met the store\'s read once', pr.seen);
     ok(onDisk.length === 2 && ids.every((id) => onDisk.includes(id)) && startBytes === before && disk(F) === before, 'PP1 KEPT — a read that failed once is never written over by the next publish: the two pages (their share links) stay on disk, the file byte for byte', { onDisk, next: next && (next.code || next.error || 'published') });
@@ -144,7 +144,7 @@ console.log('PP [published-pages.json] the share links a person gave out');
   }
   // ② HELD: the doors, the link, the lists
   {
-    const { d, F, ids } = twoPages('pp2');
+    const { d, F, ids } = await twoPages('pp2');
     const before = disk(F), pr = placeReads(F, 1);
     let p2 = null;
     try { await quietly(() => { p2 = mk(d); }); } finally { pr.restore(); }
@@ -169,7 +169,7 @@ console.log('PP [published-pages.json] the share links a person gave out');
     const routes = {}; p2.registerRoutes({ get: (u, f) => { routes['GET ' + u] = f; }, post: (u, f) => { routes['POST ' + u] = f; }, delete: (u, f) => { routes['DELETE ' + u] = f; } });
     const lr = resStub(); routes['GET /api/pages']({ query: {}, headers: {} }, lr);
     const br = resStub(); routes['GET /api/pages/by-path']({ query: { path: html('pp2-first') }, headers: {} }, br);
-    const pubR = resStub(); routes['POST /api/pages/publish']({ body: { path: html('pp2-new') }, headers: {} }, pubR);
+    const pubR = resStub(); await routes['POST /api/pages/publish']({ body: { path: html('pp2-new') }, headers: {} }, pubR);   // B-ddf3 (r5680): the route awaits the person's Publish
     ok(!!lr.body && lr.body.code === 'pages_unread' && /cannot read its list of published pages/.test(lr.body.unread || '') && !!br.body && br.body.code === 'pages_unread' && br.body.page === null, 'PP2 the lists say it (the chips\' list and the Publish dialog\'s by-path read carry unread + pages_unread — the dialog words it, zh / ja)', { list: lr.body, byPath: br.body });
     ok(pubR.code === 503 && !!pubR.body && pubR.body.code === 'pages_unread', 'PP2 the Publish dialog\'s POST answers 503 pages_unread (the toast words it by its code)', { code: pubR.code, body: pubR.body });
     const flR = resStub(); routes['POST /api/pages/:id']({ params: { id: ids[0] }, body: { public: false }, headers: {} }, flR);
@@ -182,22 +182,22 @@ console.log('PP [published-pages.json] the share links a person gave out');
   }
   // ③ a RESTART while held
   {
-    const { d, F } = twoPages('pp3');
+    const { d, F } = await twoPages('pp3');
     const before = disk(F), pr = placeReads(F, 2);
     let a = null, b = null;
     try { await quietly(() => { a = mk(d); a._hold.stop(); b = mk(d); }); } finally { pr.restore(); }
-    ok(pr.seen.n === 2 && !!b._hold.held() && b.publish({ srcPath: html('pp3-x') }).code === 'pages_unread' && disk(F) === before, 'PP3 a restart while held reads the same file again and is held again: refused, nothing written', { placed: pr.seen.n, held: b._hold.held() });
+    ok(pr.seen.n === 2 && !!b._hold.held() && (await b.publish({ srcPath: html('pp3-x') })).code === 'pages_unread' && disk(F) === before, 'PP3 a restart while held reads the same file again and is held again: refused, nothing written', { placed: pr.seen.n, held: b._hold.held() });
     b._hold.stop();
   }
   // ④ THE LIFT
   {
-    const { d, F, ids } = twoPages('pp4');
+    const { d, F, ids } = await twoPages('pp4');
     const pr = placeReads(F, 1);
     let p2 = null;
     try { await quietly(() => { p2 = mk(d); }); } finally { pr.restore(); }
     const lifted = await quietly(() => p2._hold.again());
     const listed = p2.list({}).map((p) => p.id);
-    const third = p2.publish({ srcPath: html('pp4-third'), name: 'Third page' });
+    const third = await p2.publish({ srcPath: html('pp4-third'), name: 'Third page' });
     const onDisk = ((json(F) || {}).pages || []).map((p) => p.id);
     ok(lifted === true && !p2._hold.held() && ids.every((id) => listed.includes(id)), 'PP4 the file reads again (the helper\'s read off the loop) ⇒ the hold lifts and both pages are listed again', { lifted, listed });
     ok(!!idOf(third) && onDisk.length === 3 && ids.every((id) => onDisk.includes(id)) && visit(p2, ids[0]).code === 200, 'PP4 after the lift a publish goes through and keeps both earlier pages; a share link serves again', { onDisk });
@@ -288,7 +288,7 @@ console.log('PP [published-pages.json] the share links a person gave out');
   }
   // ⑤ TORN BYTES, kept aside once; the remover question
   {
-    const { d, F } = twoPages('pp5');
+    const { d, F } = await twoPages('pp5');
     const snaps = () => fs.readdirSync(path.join(d, 'published-pages')).sort();
     const s0 = snaps(), torn = '{"pages": [{"id": "pgmadeup0001", "name": "First';
     fs.writeFileSync(F, torn);
@@ -298,7 +298,7 @@ console.log('PP [published-pages.json] the share links a person gave out');
     fs.writeFileSync(F, torn);
     await quietly(async () => { const p = mk(d); await p._hold.again(); });
     ok(copiesOf(F).length === 1, 'PP5 a second start on the SAME torn bytes makes no second copy (kept aside once per content)', copiesOf(F));
-    const after = p2.publish({ srcPath: html('pp5-new'), name: 'New' });
+    const after = await p2.publish({ srcPath: html('pp5-new'), name: 'New' });
     ok(!!idOf(after) && s0.every((n) => snaps().includes(n)) && snaps().length === s0.length + 1, 'PP5 NO REMOVER reads its silence: the snapshots of the pages the empty list no longer names stay on disk after the start and the next publish (removed only by an unpublish of its record)', { before: s0, after: snaps() });
   }
 }

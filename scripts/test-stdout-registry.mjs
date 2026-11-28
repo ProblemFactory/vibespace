@@ -1348,7 +1348,7 @@ console.log('— agent→user channel (SendUserMessage / SendUserFile)');
   {
     const userSrc = path.join(filesDir, 'shared.html');
     fs.writeFileSync(userSrc, '<h1>the user OWN page</h1>');
-    const mine = pages.publish({ srcPath: userSrc, name: 'my shared page', makePublic: true });
+    const mine = await pages.publish({ srcPath: userSrc, name: 'my shared page', makePublic: true });   // B-ddf3 (r5680): a promise now
     const s4b = mkSession('claude', 'w-userfile-key'); s4b.cwd = filesDir; s4b.backendSessionId = 'conv-A';
     const p4b = fakePty(); so2.setupSessionPty(s4b, 'w-userfile-key', p4b);
     p4b.data(J({ type: 'assistant', session_id: 'sid-uf-key', uuid: 'u-uf-key', message: { id: 'msg_uf_key', model: 'claude-fable-5', role: 'assistant', content: [
@@ -1396,7 +1396,7 @@ console.log('— agent→user channel (SendUserMessage / SendUserFile)');
     // it must reproduce BOTH halves of the damage on the user's own page.
     const negSrc = path.join(filesDir, 'neg.html');
     fs.writeFileSync(negSrc, '<h1>mine</h1>');
-    const negMine = pages.publish({ srcPath: negSrc, name: 'neg', makePublic: true });
+    const negMine = await pages.publish({ srcPath: negSrc, name: 'neg', makePublic: true });
     const negChan = await pages.publishContent({ html: Buffer.from('<h1>agent</h1>'), name: 'neg.html', srcKey: 'local:' + negSrc, makePublic: false, sessionId: 'w-neg', conversationId: 'conv-N', mediaType: '' });
     const negAfter = pages.list({}).find((x) => x.id === negMine.page.id);
     ok("NEGATIVE CONTROL: the pre-fix `srcKey: local:<abs>` + `makePublic:false` DOES take over the user's page and flip it private -- the asserts above measure the fix",

@@ -37,7 +37,7 @@ await new Promise((r) => srv.on('listening', r));
 const base = `http://127.0.0.1:${srv.address().port}`;
 
 // 1. publish → record + stable URL
-const r1 = pages.publish({ srcPath: srcFile, name: 'Canvas' });
+const r1 = await pages.publish({ srcPath: srcFile, name: 'Canvas' });   // B-ddf3 (r5680): the person's Publish lands off the loop: a promise
 ok('publish returns a page with /p/ URL', r1.page && /^https:\/\/inst\.example\/p\/pg[a-z0-9]{10}$/.test(r1.page.url), JSON.stringify(r1));
 const id = r1.page.id;
 
@@ -126,14 +126,14 @@ ok('public page serves without login', res.status === 200);
 
 // 4. upsert: republishing the same source keeps the id + serves new content
 fs.writeFileSync(srcFile, '<!doctype html><title>v2</title>');
-const r2 = pages.publish({ srcPath: srcFile });
+const r2 = await pages.publish({ srcPath: srcFile });
 ok('re-publish upserts the SAME id (stable share URL)', r2.page.id === id, `${r2.page?.id} vs ${id}`);
 res = await fetch(`${base}/p/${id}/raw`);
 ok('re-publish serves the NEW snapshot', (await res.text()).includes('v2'));
 
 // 5. refusals: non-html, missing file, malformed id (traversal shape)
-ok('non-html refused', !!pages.publish({ srcPath: path.join(REPO, 'package.json') }).error);
-ok('missing file refused', !!pages.publish({ srcPath: '/nonexistent/x.html' }).error);
+ok('non-html refused', !!(await pages.publish({ srcPath: path.join(REPO, 'package.json') })).error);
+ok('missing file refused', !!(await pages.publish({ srcPath: '/nonexistent/x.html' })).error);
 res = await fetch(`${base}/p/..%2F..%2Fetc%2Fpasswd`);
 ok('malformed id 404s (ID regex, no traversal)', res.status === 404);
 
@@ -147,7 +147,7 @@ ok('deleted page answers 410 on /raw too', (await fetch(`${base}/p/${id}/raw`)).
 ok('store empty after delete', pages.list().length === 0);
 
 // 7. store round-trips across instances (restart survival)
-pages.publish({ srcPath: srcFile, name: 'again' });
+await pages.publish({ srcPath: srcFile, name: 'again' });
 const pages2 = require(path.join(REPO, 'src/server/published-pages.js')).create({ dataDir: dir, requestAuthed: () => true, publicUrl: () => null });
 ok('a fresh instance reloads the persisted store', pages2.list().length === 1 && pages2.list()[0].name === 'again');
 
@@ -173,9 +173,9 @@ ok('a fresh instance reloads the persisted store', pages2.list().length === 1 &&
   pg.setFlags(r1.page.id, { makePublic: true });
   okc(notes.length === n0 + 1 && notes[n0].x.changed === 'flags' && notes[n0].p.public === true, 'setFlags notifies with the new visibility');
   okc(pg.bySrcPath('/home/u/canvas.html') === null, 'bySrcPath matches LOCAL pages only — a remote host\'s page for the same absolute path is not it (review-caught)');
-  const rl = pg.publish({ srcPath: srcFile, name: 'local twin' });
+  const rl = await pg.publish({ srcPath: srcFile, name: 'local twin' });
   okc(pg.bySrcPath(srcFile)?.id === rl.page.id && rl.page.replaced === false, 'a hub-local file publish is found by path and is NOT a replace on first publish');
-  okc(pg.publish({ srcPath: srcFile }).page.replaced === true, 'second file publish of the same path reports replaced=true (was always false — review-caught)');
+  okc((await pg.publish({ srcPath: srcFile })).page.replaced === true, 'second file publish of the same path reports replaced=true (was always false — review-caught)');
   const n1 = notes.length;
   pg.remove(r3.page.id);
   okc(notes.length === n1 + 1 && notes[n1].x.removed === true && notes[n1].p.removed === true && notes[n1].p.id === r3.page.id, 'remove notifies with removed:true so every client drops the row');
