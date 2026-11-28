@@ -449,7 +449,7 @@ console.log('AP [channels/api-proposals.json] the pending API proposals, the dec
     onDisk: (doc) => Object.keys((doc && doc.proposals) || {}),
     listed: (a) => (a.ownerView().proposals || []).map((p) => p.id),
     held2: async (a, { d, ids, codeOf }) => {
-      const r = [await a.approve(ids[0], { digest: 'x' }), a.reject(ids[1]), a.resubmit(ids[0], { digest: 'x' }), a.revokeShape('shape-madeup'), a.proposalFor(AGENT, ids[0])];
+      const r = [await a.approve(ids[0], { digest: 'x' }), a.reject(ids[1]), await a.resubmit(ids[0], { digest: 'x' }), a.revokeShape('shape-madeup'), a.proposalFor(AGENT, ids[0])];
       ok(r.every((x) => codeOf(x) === 'api_unread'), 'AP2 an Approve, a Reject, a Resubmit, a shape\'s revoke and the agent\'s `api wait` are refused by name (api_unread) — never «no such API proposal»', r.map(codeOf));
       const v = a.ownerView();
       ok(v.code === 'api_unread' && /cannot read /.test(v.held || ''), 'AP2 the owner\'s view says it (the API access dialog and the Outbox read it)', { code: v.code });

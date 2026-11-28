@@ -4,7 +4,8 @@
 // `<ctl>/hold-<basename>` (if that file exists); `<ctl>/fail-<basename>` = that file's write fails (EIO, the storage
 // refusing); `<ctl>/die-<basename>` = the thread EXITS as that file's write reaches it (once: the switch is removed — the writer's
 // thread lost in flight; the writer restarts it); `<ctl>/dieafter-<basename>` = the thread exits right AFTER that file's write, before
-// its answer (once: the file renamed, the reply lost); every hold or refusal it applies is appended to `<ctl>/applied-<basename>`
+// its answer (once: the file renamed, the reply lost); `<ctl>/rate-<basename>` = a SLOW STORAGE placed: that file's write takes that many ms
+// per MiB it wrote, after its bytes (r5729: a record's cost on slow storage grows with its size); every hold or refusal it applies is appended to `<ctl>/applied-<basename>`
 // (`applied(base)`, a control's witness — 主开发 r5135 law 1). `make(ctl)` writes the worker script into `ctl` and returns its path with the switches:
 //   const S = make(dir); SW.create({ workerPath: S.path, ... }); S.hold('adapters.json', 600); S.unhold(...); S.failOn(..., true)
 const fs = require('fs');
@@ -27,6 +28,7 @@ parentPort.on('message', (m) => {
   if (fs.existsSync(path.join(CTL, 'fail-' + b))) { try { fs.appendFileSync(path.join(CTL, 'applied-' + b), 'fail '); } catch { } err = { code: 'EIO', message: 'the storage failed' }; }
   else if (m.ev === 'unlink') { try { fs.unlinkSync(m.file); } catch { } }
   else { try { writeJob(m); } catch (e) { err = { code: e.code || null, message: e.message }; try { fs.unlinkSync(m.tmp); } catch { } } }
+  if (m.ev === 'write' && !err) { let rate = 0; try { rate = Number(fs.readFileSync(path.join(CTL, 'rate-' + b), 'utf8')) || 0; } catch { } if (rate > 0) { let n = 0; try { n = fs.statSync(m.file).size; } catch { } const w = Math.round(rate * n / 1048576); if (w > 0) Atomics.wait(Z, 0, 0, w); try { fs.appendFileSync(path.join(CTL, 'applied-' + b), 'rate:' + w + ' '); } catch { } } }
   if (m.ev === 'write' && fs.existsSync(dieAfter)) { try { fs.unlinkSync(dieAfter); } catch { } process.exit(8); }
   const ms = Number(process.hrtime.bigint() - t0) / 1e6;
   if (err && S.byteLength >= 48) { const c = Buffer.from(String(err.code || 'EWRITE').slice(0, 32), 'latin1'); new Uint8Array(S.buffer, 16, 32).set(c); Atomics.store(S, 3, c.length); } else Atomics.store(S, 3, 0);
@@ -40,6 +42,8 @@ parentPort.on('message', (m) => {
     // a SEQUENCE of holds (r5209's leg): each write of the file takes the next number, the last one stays — holdSeq(base, [0, 400])
     holdSeq: (base, list) => fs.writeFileSync(path.join(ctl, 'hold-' + base), list.map((x) => String(Number(x) || 0)).join(' ')),
     unhold: (base) => { try { fs.unlinkSync(path.join(ctl, 'hold-' + base)); } catch { } },
+    // r5729: a SLOW STORAGE placed for one file — its write takes `msPerMiB` per MiB written (0 or null = off); witnessed as 'rate:<ms>'
+    rate: (base, msPerMiB) => { const f = path.join(ctl, 'rate-' + base); if (msPerMiB > 0) fs.writeFileSync(f, String(msPerMiB)); else try { fs.unlinkSync(f); } catch { } },
     die: (base) => fs.writeFileSync(path.join(ctl, 'die-' + base), '1'),
     dieAfter: (base) => fs.writeFileSync(path.join(ctl, 'dieafter-' + base), '1'),
     failOn: (base, on) => { const f = path.join(ctl, 'fail-' + base); if (on) fs.writeFileSync(f, '1'); else try { fs.unlinkSync(f); } catch { } },

@@ -188,9 +188,13 @@ function digestOf(f) {
   const canon = JSON.stringify([f.method, f.host, f.path, f.query, Object.keys(f.headers).sort().map((k) => [k, f.headers[k]]), f.body]);
   return crypto.createHash('sha256').update(canon).digest('hex');
 }
-function thaw(f) {
-  if (!f || digestOf(f) !== f.digest) return null;   // a record edited after the card was drawn runs NOTHING
-  return { method: f.method, host: f.host, path: f.path, query: f.query, headers: { ...f.headers }, body: f.body ? Buffer.from(f.body, 'base64') : null };
+function thaw(f, kept = null) {
+  if (!f) return null;
+  // r5729: a body kept in ITS OWN FILE (`bodyFile`, the record holding none) is re-read at the send and checked against the digest
+  // the person approved, byte for byte: without its bytes, or with any other, nothing runs
+  const g = f.bodyFile ? (Buffer.isBuffer(kept) ? { ...f, body: kept.toString('base64') } : null) : f;
+  if (!g || digestOf(g) !== f.digest) return null;   // a record edited after the card was drawn runs NOTHING
+  return { method: f.method, host: f.host, path: f.path, query: f.query, headers: { ...f.headers }, body: f.bodyFile ? kept : f.body ? Buffer.from(f.body, 'base64') : null };
 }
 // r5729 (lane hub-loop-stalls, the owner's incident: a dozen pending upload cards, every Approve lagging): A PROPOSAL's BODY IS NEVER
 // DECODED, COPIED OR BELTED BEYOND WHAT A PERSON IS SHOWN. The facts a card draws of it come from these PURE helpers, made once a

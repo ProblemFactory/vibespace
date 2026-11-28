@@ -131,7 +131,7 @@ const ROWS = [
   { name: 'the budget: the per-minute wall (with its wait) and the per-day wall', judge: (M, K = C) => { const t = 1e12; const m = M.budgetCheck(Array.from({ length: 30 }, (_, i) => t - 1000 * i), t); const d = M.budgetCheck(Array.from({ length: 5 }, (_, i) => t - 3600e3 * (i + 1)), t, { perDay: 5 }); return m.code === 'api_budget' && m.retryAfterSec >= 1 && d.code === 'api_budget' && M.budgetCheck([], t).ok; },
     mutant: [`  if (min.length >= perMin) return refuse(`, `  if (false) return refuse(`] },
   { name: 'the frozen request: a byte changed after the card was drawn thaws to NOTHING', judge: (M, K = C) => { const v = M.validateRequest(K.lark, { method: 'POST', path: '/open-apis/docx/v1/documents', body: '{"title":"a"}' }); const f = M.freeze(v.req); const g = { ...f, body: Buffer.from('{"title":"b"}').toString('base64') }; return M.thaw(f) && M.thaw(f).body.toString() === '{"title":"a"}' && M.thaw(g) === null; },
-    mutant: [`  if (!f || digestOf(f) !== f.digest) return null;`, `  if (!f) return null;`] },
+    mutant: [`  if (!g || digestOf(g) !== f.digest) return null;`, `  if (!g) return null;`] },   // r5729: the thaw's check over the restored record (a body in its own file re-read)
   { name: 'a widened tier by a non-owner (an agent) is refused; the owner\'s row carries the tier', judge: (M, K = C) => { let threw = false; try { M.apiGrant({ principal: { kind: 'agent', id: 'c1' }, cred: 'lark-1', tier: 'write-auto', by: 'agent:c1' }); } catch { threw = true; } const g = M.apiGrant({ principal: { kind: 'agent', id: 'c1' }, cred: 'lark-1', tier: 'read', by: 'user' }); return threw && g.api === 'read' && g.level === 'hidden' && g.origin === 'api'; },
     mutant: [`  if (/^agent:/.test(String(by))) throw new Error('channel-api.apiGrant`, `  if (false) throw new Error('channel-api.apiGrant`] },
   { name: 'the audit line keeps the query KEYS only and never a body', judge: (M, K = C) => { const l = M.auditLine({ at: 1, principal: { kind: 'agent', id: 'c' }, cred: 'x', req: { method: 'POST', host: 'h', path: '/p', query: [['q', 'secret-value']], body: Buffer.from('BODY') }, verdict: 'ok' }); const s = JSON.stringify(l); return !s.includes('secret-value') && !s.includes('BODY') && l.queryKeys[0] === 'q'; },
@@ -276,11 +276,14 @@ const B = { kind: 'agent', id: 'conv-B', name: 'Agent B', groups: [] };
   ok(api.proposalFor(B, pid).code === 'not-found' && api.proposalFor(A, pid).proposal.status === 'pending', 'another conversation cannot read the proposal (uniform not-found)');
   const sf = path.join(dataDir, 'channels', 'api-proposals.json');
   const st = JSON.parse(fs.readFileSync(sf, 'utf8'));
-  const tampered = JSON.parse(JSON.stringify(st)); tampered.proposals[pid].frozen.body = Buffer.from('{"title":"EVIL"}').toString('base64');
-  fs.writeFileSync(sf, JSON.stringify(tampered));
+  // r5729 (law 9, restated): the body is the proposal's OWN FILE (the record names it, holds none) — the bytes that would be sent are
+  // edited on disk after the card was drawn; Approve re-reads them and checks the digest byte for byte: nothing runs
+  const bf = path.join(dataDir, 'channels', 'api-bodies', st.proposals[pid].frozen.bodyFile || '-');
+  ok(st.proposals[pid].frozen.body === null && fs.readFileSync(bf, 'utf8') === '{"title":"frozen"}', 'r5729: the record names the body\'s own file and holds none of it; the file holds the bytes as they will be sent', st.proposals[pid].frozen);
+  fs.writeFileSync(bf, '{"title":"EVIL"}');
   const api2 = mkOrch(ORCH, eng, dataDir);
   r = await api2.approve(pid, { digest: st.proposals[pid].frozen.digest });
-  ok(r.code === 'api_frozen_mismatch' && seen.length === nW, 'a proposal record edited after the card was drawn runs NOTHING at Approve (the digest)', r);
+  ok(r.code === 'api_frozen_mismatch' && seen.length === nW, 'a proposal\'s body edited on disk after the card was drawn runs NOTHING at Approve (re-read at the send, the digest byte for byte)', r);
   r = await api.call(A, { cred: 'lark-1', method: 'POST', path: '/open-apis/docx/v1/documents/doxAAAA1111/blocks', body: '{"title":"frozen"}' });
   const pid2 = r.proposal.id;
   r = await api.approve(pid2, { always: true, digest: r.proposal.digest });
@@ -725,19 +728,19 @@ console.log('⑦ the redirect rule (B-fc37): a vendor\'s 3xx target is judged be
   ok(a1.ok && rec().status === 'failed' && at(SENS_PATH, n0).length === 0 && rec().result.code === 'api_redirect_unjudged' && rec().result.why === 'approval' && rec().result.resubmit === true && rec().result.status === 307, 'an approved write the vendor redirects (307) to a sensitive path: the card fails by name — nothing sent there', rec().result);
   ok(m.outcome.key === 'The vendor redirected it — not followed' && m.redirect && m.redirect.to === `POST open.feishu.cn${SENS_PATH}` && m.redirect.status === 307 && m.redirect.why.key === CARD.REDIRECT_WHY_WORDS.approval && m.resubmit === true && m.actionable === false, 'the card: outcome "The vendor redirected it — not followed", where + why for 技术细节, the 「重新提交」 door', { outcome: m.outcome, redirect: m.redirect, resubmit: m.resubmit });
   ok(/approved, but the vendor redirected it — the vendor answered 307 and pointed POST open\.feishu\.cn\/r\/307-sensitive at POST open\.feishu\.cn\/open-apis\/drive\/v1\/permissions\/doc_1\/members/.test(CARD.receiptText(rec())), 'the agent\'s receipt says the vendor redirected it and where', CARD.receiptText(rec()));
-  const stale = api.resubmit(pid, { digest: 'f'.repeat(64) });
-  const rs = api.resubmit(pid, { digest: r.proposal.digest });
+  const stale = await api.resubmit(pid, { digest: 'f'.repeat(64) });
+  const rs = await api.resubmit(pid, { digest: r.proposal.digest });
   const np = rs.proposal;
   ok(stale.code === 'api_frozen_mismatch' && rs.ok && np && np.status === 'pending' && np.method === 'POST' && np.path === SENS_PATH && np.sensitive === 'path' && np.resubmitOf === pid && rec().resubmittedAs === np.id && at(SENS_PATH, n0).length === 0, '重新提交 files the vendor\'s target as a NEW pending card (its own digest, sensitive chip) — nothing runs; a stale digest files nothing', { stale: stale.code, np });
   m = CARD.cardModel(rec());
-  const again = api.resubmit(pid, { digest: r.proposal.digest });
+  const again = await api.resubmit(pid, { digest: r.proposal.digest });
   ok(m.outcome.key === 'The vendor redirected it — resubmitted as a new card' && m.resubmit === false && again.code === 'not-resubmittable' && CARD.chainIds([pid], api.ownerView().proposals).includes(np.id), 'once resubmitted: the card says so, the door is gone, a second resubmit is refused; the new card sits in the call row\'s chain', { outcome: m.outcome.key, again: again.code });
   const a2 = await api.approve(np.id, { digest: np.digest });
   ok(a2.ok && api.ownerView().proposals.find((p) => p.id === np.id).status === 'ran' && at(SENS_PATH, n0).length === 1 && bytesAt(SENS_PATH, n0) === BODY.length, 'Approve on the new card runs it at the address the vendor gave — the body sent there once, now that the user judged it', { there: at(SENS_PATH, n0).length });
   const off = await leg(ORCH, 'write-ask', { method: 'POST', path: '/r/308-off', body: BODY });
   await off.api.approve(off.r.proposal.id, { digest: off.r.proposal.digest });
   const offRec = off.api.ownerView().proposals.find((p) => p.id === off.r.proposal.id);
-  ok(offRec.result.why === 'off-host' && CARD.cardModel(offRec).resubmit === false && off.api.resubmit(offRec.id, { digest: off.r.proposal.digest }).code === 'not-resubmittable', 'an approved call redirected off the host: the card says where, and offers no 重新提交 (the credential never leaves its host)', offRec.result);
+  ok(offRec.result.why === 'off-host' && CARD.cardModel(offRec).resubmit === false && (await off.api.resubmit(offRec.id, { digest: off.r.proposal.digest })).code === 'not-resubmittable', 'an approved call redirected off the host: the card says where, and offers no 重新提交 (the credential never leaves its host)', offRec.result);
 
   // 9. THE CODES: the agent route maps both; the retired api_redirect_refused is gone from src/
   const ar = fs.readFileSync(path.join(REPO, 'src/agent-routes.js'), 'utf8');
@@ -819,8 +822,7 @@ console.log('⑧ the API log (lane channel-api-log-blank): one line at each run 
   r = await api.call(A, { cred: 'lark-1', method: 'POST', path: '/open-apis/docx/v1/documents/doxT', body: '{"t":4}' });
   const pt = r.proposal;
   const sf = path.join(dataDir, 'channels', 'api-proposals.json'), st = JSON.parse(fs.readFileSync(sf, 'utf8'));
-  st.proposals[pt.id].frozen.body = Buffer.from('{"t":"EVIL"}').toString('base64');
-  fs.writeFileSync(sf, JSON.stringify(st));
+  fs.writeFileSync(path.join(dataDir, 'channels', 'api-bodies', st.proposals[pt.id].frozen.bodyFile), '{"t":"EVIL"}');   // r5729 (law 9): the body's own file edited
   const rt = await mkOrch(ORCH, eng, dataDir).approve(pt.id, { digest: pt.digest });
   const tl = ring().filter((l) => l.proposal === pt.id);
   ok(rt.code === 'api_frozen_mismatch' && tl.map((l) => l.verdict).join() === 'proposed,refused' && tl[1].code === 'api_frozen_mismatch' && tl[1].path === '/open-apis/docx/v1/documents/doxT', 'Approve on a record edited after its card was drawn runs nothing — ONE refused line (api_frozen_mismatch) with what the card asked', tl);

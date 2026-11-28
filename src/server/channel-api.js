@@ -49,10 +49,12 @@ function create({ dataDir, engine, getMounts = () => null, fetchFn = (typeof fet
     log: (s) => log.warn('[channel-api] ' + s),
     onLift: (v) => lifted(v),
   });
+  let startRead = false;   // r5729: the start READ the record (a body file it does not name is an orphan only then)
   const state = (() => {
     let read; try { read = { text: fs.readFileSync(stateFile, 'utf8') }; } catch (error) { read = { error }; }
     const a0 = SR.storeAnswer(read, { valid: PROPOSALS_SHAPE });
     const j = hold.start(a0) === 'data' ? a0.value : {};
+    startRead = a0.state === 'data' && !hold.held();   // r5729: a record READ (its bodies' orphans judged only then)
     return { proposals: j.proposals || {}, shapes: Array.isArray(j.shapes) ? j.shapes : [] };
   })();
   const heldRefusal = () => ({ ok: false, code: 'api_unread', error: hold.words() });
@@ -72,6 +74,38 @@ function create({ dataDir, engine, getMounts = () => null, fetchFn = (typeof fet
     const r = SW().flushSync([stateFile]);
     return !!r && !r.deferred && !(r.left || []).some((x) => x && x.file === stateFile);   // a flush deferred to the exit's own is no landing
   }
+  // r5729 (lane hub-loop-stalls, the owner's incident — measured by the coordinator on real data): A PERSON's PRESS WRITES A RECORD WHOSE
+  // SIZE DOES NOT GROW WITH THE BODIES WAITING. The release kept every frozen body (an upload: up to 1 MiB, base64) INSIDE this file, so
+  // every save rewrote megabytes — a press's by the writer's synchronous flush (r5041), on storage that may be slow. A body is now the
+  // proposal's OWN FILE (channels/api-bodies/<id>.body, mode 0600): written ONCE, off the loop (its temp, the bytes, the sync, the
+  // rename), before the record names it; re-read at the send and checked against the approved digest byte for byte (F.thaw); removed
+  // with its proposal. An older record with a body inside still reads, and its body moves to its file once, off the loop (the digest
+  // unchanged: a card already drawn stays the card). The press stays durable before it answers (r5041), its record now small
+  const bodyDir = path.join(dir, 'api-bodies');
+  const bodyPath = (name) => path.join(bodyDir, path.basename(String(name || '')));
+  const filing = new Set();   // ids whose body is being written (never an orphan)
+  async function keepBody(id, buf) {
+    const name = `${id}.body`, file = bodyPath(name), tmp = `${file}.${process.pid}.tmp`;
+    try {
+      await fs.promises.mkdir(bodyDir, { recursive: true, mode: 0o700 });
+      await fs.promises.unlink(tmp).catch(() => {});
+      const fh = await fs.promises.open(tmp, 'wx', 0o600);
+      let failed = null;
+      try { await fh.writeFile(buf); await fh.sync(); } catch (e) { failed = e; }
+      try { await fh.close(); } catch (e) { if (!failed) failed = e; }
+      if (failed) throw failed;
+      await fs.promises.rename(tmp, file);
+      return name;
+    } catch (e) { await fs.promises.unlink(tmp).catch(() => {}); log.warn(`[channel-api] a proposal's body could not be kept (${(e && e.code) || (e && e.message) || e})`); return null; }
+  }
+  /** r5733: A PROPOSAL's BODY, BY ITS PROPOSAL — the absolute path of its own file (byte for byte what is sent), or null (an older record
+   *  whose body is still inside it, not moved yet; no body). Kept until its proposal leaves the record (PROPOSALS_KEEP: the oldest decided
+   *  beyond the 200 newest go, their files with them). A later reader (lane bl-proposals: the picture, a form's parts) reads it here */
+  const bodyFileOf = (id) => { const p = state.proposals[String(id || '')]; return p && p.frozen && p.frozen.bodyFile ? bodyPath(p.frozen.bodyFile) : null; };
+  const readBody = async (name) => { try { return await fs.promises.readFile(bodyPath(name)); } catch { return null; } };
+  const dropBodies = (names) => { for (const n of names) if (n) fs.promises.unlink(bodyPath(n)).catch(() => {}); };
+  /** the facts a card draws of a body, made ONCE from its bytes at its filing (or its move): size, kind, the shown text, the sha256 */
+  const rawFacts = (headers, buf) => { const kind = F.bodyKindOf(headers); return { bytes: buf.length, kind, shown: kind ? null : toAgentText(buf.subarray(0, F.SHOWN_PREFIX_BYTES).toString('utf8').slice(0, F.SHOWN_BODY_MAX), { max: F.SHOWN_BODY_MAX }), sha256: crypto.createHash('sha256').update(buf).digest('hex') }; };
   const notOnDisk = (what) => ({ ok: false, code: 'not-durable', status: 503, notOnDisk: true, error: `${what}, but data/channels/api-proposals.json is not on disk yet (the storage did not write it) — it is kept and written again` });
   const credDir = (cred) => path.join(dir, String(cred).replace(/[^A-Za-z0-9._-]/g, '_'), 'api.ndjson');
   const pkOf = (ctx) => `${ctx.kind}:${ctx.id}`;
@@ -274,6 +308,7 @@ function create({ dataDir, engine, getMounts = () => null, fetchFn = (typeof fet
   // (the card's tech line) once
   const factsMemo = new WeakMap();
   function bodyFactsOf(f) {
+    if (f && f.bodyFile && f.bodyFacts && typeof f.bodyFacts === 'object') return f.bodyFacts;   // made at its filing (or its move)
     if (!f || !f.body) return null;
     let v = factsMemo.get(f);
     if (v) return v;
@@ -283,7 +318,7 @@ function create({ dataDir, engine, getMounts = () => null, fetchFn = (typeof fet
     return v;
   }
   /** the body's sha256 — made once, when a card first asks (the cards' tech line) */
-  function bodyShaOf(f) { const v = bodyFactsOf(f); if (!v) return null; if (!v.sha256) v.sha256 = crypto.createHash('sha256').update(Buffer.from(f.body, 'base64')).digest('hex'); return v.sha256; }
+  function bodyShaOf(f) { const v = bodyFactsOf(f); if (!v) return null; if (!v.sha256 && f.body) v.sha256 = crypto.createHash('sha256').update(Buffer.from(f.body, 'base64')).digest('hex'); return v.sha256; }
   /** THE CARDS' FROZEN FACTS of one proposal, from this module's memory (r5729: the cards read the whole record file per sync before) */
   function frozenFactsOf(id) { const p = state.proposals[String(id || '')]; const f = p && p.frozen; if (!f) return null; const v = bodyFactsOf(f); return { headers: f.headers || {}, bodySha: v ? bodyShaOf(f) : null, bodyBytes: v ? v.bytes : 0, bodyKind: v ? v.kind : null }; }
   function proposalView(p, { agent = false } = {}) {
@@ -297,6 +332,7 @@ function create({ dataDir, engine, getMounts = () => null, fetchFn = (typeof fet
       resubmitOf: p.resubmitOf || null, resubmittedAs: p.resubmittedAs || null,
     };
   }
+  const newId = () => `api-${crypto.randomBytes(6).toString('hex')}`;
   const pending = () => Object.values(state.proposals).filter((p) => p.status === 'pending');
   const notifyOwner = (changed) => { try { broadcast({ type: 'channel-api-updated', changed, pending: pending().length }); } catch {} };
 
@@ -320,11 +356,13 @@ function create({ dataDir, engine, getMounts = () => null, fetchFn = (typeof fet
   }
   /** ONE PROPOSAL: the FROZEN request (what the user's Approve runs), the policy, the agent's note; the oldest decided
    *  ones beyond PROPOSALS_KEEP are dropped. The caller saves + tells the owner. */
-  function fileProposal(ctx, cred, c, req, { cls, sensitive, note = null, why, extra = {} }) {
-    const id = `api-${crypto.randomBytes(6).toString('hex')}`;
-    state.proposals[id] = { id, status: 'pending', cred, credLabel: c.label, kind: c.kind, at: now(), conv: ctx.id, principal: { kind: ctx.kind, id: ctx.id, name: ctx.name || null, groups: ctx.groups || [], ...(ctx.inheritedGroups === null ? { inheritedGroups: null } : Array.isArray(ctx.inheritedGroups) && ctx.inheritedGroups.length ? { inheritedGroups: ctx.inheritedGroups } : {}), ...(ctx.groupsUnreadable === true ? { groupsUnreadable: true } : {}) }, frozen: F.freeze(req), sensitive, offersAlways: F.offersAlways({ cls, sensitive }), note, why, ...extra };
+  function fileProposal(ctx, cred, c, req, { cls, sensitive, note = null, why, extra = {}, id = newId(), bodyFile = null }) {
+    const fz = F.freeze(req);
+    const frozen = bodyFile && req.body ? { ...fz, body: null, bodyFile, bodyFacts: rawFacts(req.headers, req.body) } : fz;   // r5729: the body is its own file
+    state.proposals[id] = { id, status: 'pending', cred, credLabel: c.label, kind: c.kind, at: now(), conv: ctx.id, principal: { kind: ctx.kind, id: ctx.id, name: ctx.name || null, groups: ctx.groups || [], ...(ctx.inheritedGroups === null ? { inheritedGroups: null } : Array.isArray(ctx.inheritedGroups) && ctx.inheritedGroups.length ? { inheritedGroups: ctx.inheritedGroups } : {}), ...(ctx.groupsUnreadable === true ? { groupsUnreadable: true } : {}) }, frozen, sensitive, offersAlways: F.offersAlways({ cls, sensitive }), note, why, ...extra };
     const keep = Object.values(state.proposals).sort((a, b) => b.at - a.at).slice(PROPOSALS_KEEP).filter((p) => p.status !== 'pending');
     for (const p of keep) delete state.proposals[p.id];
+    dropBodies(keep.map((p) => p.frozen && p.frozen.bodyFile));   // r5729: removed with its proposal
     return state.proposals[id];
   }
   /** THE CALL. → the answer, `api_pending` (a proposal filed), or a refusal by name. `touch` = the chat's call row. */
@@ -361,8 +399,19 @@ function create({ dataDir, engine, getMounts = () => null, fetchFn = (typeof fet
       // a proposal is a call of the budget, and one conversation keeps at most PENDING_MAX waiting (verify r1 M2)
       const waiting = pending().filter((p) => p.cred === cred && p.conv === ctx.id).length;
       if (waiting >= F.PENDING_MAX) { line(req, { verdict: 'refused', code: 'api_budget' }); return { ok: false, code: 'api_budget', error: `${waiting} of your API proposals on this credential wait for the user already — \`vibespace-channels api wait <id>\` until one is decided`, touch }; }
-      stamps.set(`${cred}|${ctx.id}`, [...bs.stamps, now()]);
-      const id = fileProposal(ctx, cred, c, req, { cls, sensitive, note: typeof input.why === 'string' && input.why.trim() ? input.why.trim().slice(0, 200) : null, why: vd.why }).id;
+      // r5729: the body is KEPT in its own file before the record names it (off the loop); after that await the tier, the hold and the
+      // waiting count are asked again (a revoke, a hold, a second call may have landed meanwhile)
+      let bodyFile = null;
+      const nid = newId();
+      if (req.body && req.body.length) {
+        filing.add(nid);
+        try { bodyFile = await keepBody(nid, req.body); } finally { filing.delete(nid); }
+        if (!bodyFile) { line(req, { verdict: 'refused', code: 'api_body_not_kept' }); return { ok: false, code: 'api_body_not_kept', error: 'the call\'s body could not be kept on disk for the user\'s decision (the storage did not write it) — nothing was filed; call again', touch }; }
+        const gone = tierNow(ctx, cred).tier === 'none' ? NOT_GRANTED() : hold.held() ? heldRefusal() : pending().filter((p) => p.cred === cred && p.conv === ctx.id).length >= F.PENDING_MAX ? { ok: false, code: 'api_budget', error: `${F.PENDING_MAX} of your API proposals on this credential wait for the user already — \`vibespace-channels api wait <id>\` until one is decided` } : null;
+        if (gone) { dropBodies([bodyFile]); line(req, { verdict: 'refused', code: gone.code }); return { ...gone, touch }; }
+      }
+      stamps.set(`${cred}|${ctx.id}`, [...(stamps.get(`${cred}|${ctx.id}`) || bs.stamps), now()]);
+      const id = fileProposal(ctx, cred, c, req, { cls, sensitive, note: typeof input.why === 'string' && input.why.trim() ? input.why.trim().slice(0, 200) : null, why: vd.why, id: nid, bodyFile }).id;
       save(); notifyOwner([id]);
       line(req, { verdict: 'proposed', proposal: id, bodySha: req.body ? crypto.createHash('sha256').update(req.body).digest('hex') : null });
       return { ok: false, code: 'api_pending', error: `this call waits for the user's approval (${sensitive ? `sensitive: ${sensitive}; your tier is ${F.TIER_SAYS[tr.tier] || tr.tier} — only Full trust (write-all) runs a sensitive call without asking` : 'a write under "ask each"'}) — proposal ${id}; \`vibespace-channels api wait ${id}\` prints the outcome`, proposal: proposalView(state.proposals[id], { agent: true }), touch: { ...touch, proposalId: id } };
@@ -455,8 +504,38 @@ function create({ dataDir, engine, getMounts = () => null, fetchFn = (typeof fet
     return false;
   }
   /** r3005: the hold lifted — the proposals back (or, torn bytes kept aside, none), every shape judged against the tiers NOW */
+  // r5729: AN OLDER RECORD's BODIES MOVE TO THEIR FILES once, off the loop — one at a time (each decoded ONCE), the digest unchanged (a
+  // card already drawn stays the card); a record that changed meanwhile is left as it is (moved at the next start). Then the record is
+  // handed small. A body file no proposal names (a crash between the body and its record) is removed — only after a record that READ
+  let moving = null;
+  function moveBodies({ sweep = false } = {}) {
+    if (moving) return moving;
+    moving = (async () => {
+      if (hold.held()) return;
+      let moved = 0;
+      for (const p of Object.values(state.proposals)) {
+        const f = p && p.frozen;
+        if (!f || !f.body || f.bodyFile) continue;
+        let buf; try { buf = Buffer.from(f.body, 'base64'); } catch { continue; }
+        const name = await keepBody(p.id, buf);
+        if (!name) continue;
+        if (state.proposals[p.id] !== p || p.frozen !== f || hold.held()) { dropBodies([name]); continue; }
+        const { body, ...rest } = f;
+        p.frozen = { ...rest, body: null, bodyFile: name, bodyFacts: rawFacts(f.headers, buf) };
+        moved++;
+      }
+      if (moved) save();
+      if (!sweep || hold.held()) return;
+      const named = new Set(Object.values(state.proposals).map((p) => p && p.frozen && p.frozen.bodyFile).filter(Boolean));
+      let list = []; try { list = await fs.promises.readdir(bodyDir); } catch { return; }
+      for (const n of list) { const id = n.split('.')[0]; if (!named.has(n) && !filing.has(id) && (/\.body$/.test(n) || /\.tmp$/.test(n))) await fs.promises.unlink(bodyPath(n)).catch(() => {}); }
+    })().catch((e) => log.warn(`[channel-api] the proposals' bodies were not moved to their files: ${(e && e.message) || e}`)).finally(() => { moving = null; });
+    return moving;
+  }
+  { const t = setTimeout(() => { if (startRead) moveBodies({ sweep: true }); }, 0); if (t.unref) t.unref(); }
   function lifted(v) {
     state.proposals = (v && v.proposals) || {}; state.shapes = v && Array.isArray(v.shapes) ? v.shapes : [];
+    { const t = setTimeout(() => moveBodies(), 0); if (t.unref) t.unref(); }
     const heldNow = require('./groups-hold.js').held(), mark = { stamped: false }, n = state.shapes.length;
     for (const cred of new Set(state.shapes.map((s) => s && s.cred))) state.shapes = state.shapes.filter((s) => shapeStays(s, cred, heldNow, mark));
     if (state.shapes.length !== n || mark.stamped) save();
@@ -475,12 +554,23 @@ function create({ dataDir, engine, getMounts = () => null, fetchFn = (typeof fet
     { const pz = pausedOf(p.cred); if (pz) return { ok: false, code: 'store-blocked', error: pz.error }; }   // B-f276: the card stays pending
     if (p.status !== 'pending') return { ok: false, code: 'not-pending', error: `this proposal is ${p.status} already` };
     if (!digest || digest !== (p.frozen && p.frozen.digest)) return { ok: false, code: 'api_frozen_mismatch', error: 'the card you approved is not the request on record — reopen API access… and decide the card again' };
-    const req = F.thaw(p.frozen);
+    // r5729: a body kept in its own file is RE-READ (off the loop) and checked against the digest at the send; after that await the
+    // hold, the record, its status and the card's digest are asked again (a second press, a lift, an edit may have landed meanwhile)
+    let bodyKept = null;
+    if (p.frozen && p.frozen.bodyFile) {
+      bodyKept = await readBody(p.frozen.bodyFile);
+      if (hold.held()) return heldRefusal();
+      if (state.proposals[p.id] !== p) return { ok: false, code: 'not-found', error: 'no such API proposal' };
+      { const pz = pausedOf(p.cred); if (pz) return { ok: false, code: 'store-blocked', error: pz.error }; }
+      if (p.status !== 'pending') return { ok: false, code: 'not-pending', error: `this proposal is ${p.status} already` };
+      if (digest !== (p.frozen && p.frozen.digest)) return { ok: false, code: 'api_frozen_mismatch', error: 'the card you approved is not the request on record — reopen API access… and decide the card again' };
+    }
+    const req = F.thaw(p.frozen, bodyKept);
     const ctx = judgedCtx(p.principal);   // the recorded list: its own mark + the hold now (主开发 05:42Z (3))
     const c = credentialOf(p.cred);
     // a decided card that runs nothing is a refused call on its log line, like any other (lane channel-api-log-blank)
     const refused = (code) => audit(p.cred, F.auditLine({ at: now(), principal: ctx, conv: p.conv, cred: p.cred, req: req || p.frozen, verdict: 'refused', code, proposal: p.id, by }));
-    if (!req || !c) { p.status = 'failed'; p.reason = !req ? 'the frozen request no longer matches its digest — nothing ran' : 'the credential is gone'; refused('api_frozen_mismatch'); save({ act: true }); notifyOwner([p.id]); return { ok: false, code: 'api_frozen_mismatch', error: p.reason }; }
+    if (!req || !c) { p.status = 'failed'; p.reason = !req ? (p.frozen && p.frozen.bodyFile && !bodyKept ? 'the request\'s body is not on disk any more — nothing ran' : 'the frozen request no longer matches its digest — nothing ran') : 'the credential is gone'; refused('api_frozen_mismatch'); save({ act: true }); notifyOwner([p.id]); return { ok: false, code: 'api_frozen_mismatch', error: p.reason }; }
     // the follow-owed read: Task Groups HELD and the card's access comes through a group — its tier is UNKNOWN: refused BY NAME, the card
     // stays pending (never used up on «no longer holds API access», a false end)
     if (tierNow(ctx, p.cred).tier === 'none' && heldTierUnknown(ctx, p.cred)) return unknownRefusal(p.principal);
@@ -509,15 +599,20 @@ function create({ dataDir, engine, getMounts = () => null, fetchFn = (typeof fet
    *  clear (it would need the user, or is heavier than the call): that target becomes a NEW proposal — its own card,
    *  words, chip and digest, judged like any call of the agent's — so what the user approves next is exactly what runs.
    *  Nothing runs here; once per card; `digest` = the failed card's own (the card the user pressed). */
-  function resubmit(id, { by = 'user', digest = null } = {}) {
+  async function resubmit(id, { by = 'user', digest = null } = {}) {
+    if (hold.held()) return heldRefusal();
+    const p0 = state.proposals[String(id || '')];
+    // r5729: a body in its own file is re-read first (off the loop); every check below runs after that await
+    const kept0 = p0 && p0.frozen && p0.frozen.bodyFile ? await readBody(p0.frozen.bodyFile) : null;
     if (hold.held()) return heldRefusal();
     const p = state.proposals[String(id || '')];
+    if (p !== p0) return { ok: false, code: 'not-found', error: 'no such API proposal' };
     if (!p) return { ok: false, code: 'not-found', error: 'no such API proposal' };
     { const pz = pausedOf(p.cred); if (pz) return { ok: false, code: 'store-blocked', error: pz.error }; }   // (MS1's second road: the resubmit beside the approve)
     if (p.status !== 'failed' || !p.redirect || p.resubmittedAs) return { ok: false, code: 'not-resubmittable', error: p.resubmittedAs ? `this card was resubmitted already (${p.resubmittedAs})` : 'only a card whose run the vendor redirected can be resubmitted' };
     if (!digest || digest !== (p.frozen && p.frozen.digest)) return { ok: false, code: 'api_frozen_mismatch', error: 'the card you pressed is not the request on record — reopen API access… and look again' };
-    const orig = F.thaw(p.frozen), c = credentialOf(p.cred);
-    if (!orig || !c) return { ok: false, code: 'api_frozen_mismatch', error: !orig ? 'the frozen request no longer matches its digest — nothing filed' : 'the credential is gone' };
+    const orig = F.thaw(p.frozen, kept0), c = credentialOf(p.cred);
+    if (!orig || !c) return { ok: false, code: 'api_frozen_mismatch', error: !orig ? (p.frozen.bodyFile && !kept0 ? 'the request\'s body is not on disk any more — nothing filed' : 'the frozen request no longer matches its digest — nothing filed') : 'the credential is gone' };
     const ctx = judgedCtx(p.principal);   // the recorded list: its own mark + the hold now (主开发 05:42Z (3))
     const tr = tierNow(ctx, p.cred);
     if (tr.tier === 'none' && heldTierUnknown(ctx, p.cred)) return unknownRefusal(p.principal);   // the follow-owed read: unknown, never «no longer holds»
@@ -528,7 +623,16 @@ function create({ dataDir, engine, getMounts = () => null, fetchFn = (typeof fet
     const vd = F.verdict({ tier: tr.tier, cls, sensitive, shape: F.shapeOf(v.req), shapes: shapesOf(ctx, p.cred) });
     if (!vd.ok) return vd;
     if (pending().filter((x) => x.cred === p.cred && x.conv === p.conv).length >= F.PENDING_MAX) return { ok: false, code: 'api_budget', error: `${F.PENDING_MAX} of this agent's API proposals on the credential wait already — decide one first` };
-    const np = fileProposal({ ...ctx, groupsUnreadable: p.principal.groupsUnreadable === true }, p.cred, c, v.req, { cls, sensitive, note: p.note || null, why: 'resubmit', extra: { resubmitOf: p.id } });   // the new record keeps the OLD list's mark (its groups were recorded then)
+    // r5729: the new card's body is kept in ITS OWN file first (off the loop); the card was not resubmitted meanwhile (asked again)
+    const nid = newId();
+    let nbf = null;
+    if (v.req.body && v.req.body.length) {
+      filing.add(nid);
+      try { nbf = await keepBody(nid, v.req.body); } finally { filing.delete(nid); }
+      if (!nbf) return { ok: false, code: 'api_body_not_kept', error: 'the new card\'s body could not be kept on disk (the storage did not write it) — nothing filed; press it again' };
+      if (hold.held() || p.resubmittedAs || state.proposals[p.id] !== p) { dropBodies([nbf]); return hold.held() ? heldRefusal() : { ok: false, code: 'not-resubmittable', error: p.resubmittedAs ? `this card was resubmitted already (${p.resubmittedAs})` : 'no such API proposal' }; }
+    }
+    const np = fileProposal({ ...ctx, groupsUnreadable: p.principal.groupsUnreadable === true }, p.cred, c, v.req, { cls, sensitive, note: p.note || null, why: 'resubmit', extra: { resubmitOf: p.id }, id: nid, bodyFile: nbf });   // the new record keeps the OLD list's mark (its groups were recorded then)
     p.resubmittedAs = np.id;
     audit(p.cred, F.auditLine({ at: now(), principal: ctx, conv: p.conv, cred: p.cred, req: v.req, verdict: 'resubmitted', proposal: np.id, by }));
     const landed = save({ act: true }); notifyOwner([p.id, np.id]);
@@ -567,7 +671,7 @@ function create({ dataDir, engine, getMounts = () => null, fetchFn = (typeof fet
     save(); notifyOwner([]);
   });
   const close = () => { try { offShapeLift(); } catch { } hold.stop(); };
-  return { creds, docs, call, proposalFor, logFor, ownerView, frozenFactsOf, setTiers, approve, resubmit, reject, revokeShape, auditTail, pending, close, isHeldUnread: () => !!hold.held(), heldWords: () => hold.words(), _hold: hold };
+  return { creds, docs, call, proposalFor, logFor, ownerView, frozenFactsOf, moveBodies, bodyFileOf, setTiers, approve, resubmit, reject, revokeShape, auditTail, pending, close, isHeldUnread: () => !!hold.held(), heldWords: () => hold.words(), _hold: hold };
 }
 
 module.exports = { create, AUDIT_RING_BYTES, TAIL_LINES, TAIL_BYTES };
