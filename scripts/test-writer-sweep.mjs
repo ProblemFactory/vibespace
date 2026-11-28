@@ -464,14 +464,26 @@ if (fs.existsSync('/proc/self')) {
   // the copy's own FIRST import (B-ba47 pick C: every suite file takes `import './scratch.mjs';` first) resolves beside it: the
   // tree's scratch.mjs, linked (node resolves the link to the real file, so its own imports are the tree's) — a lone copy dies at
   // its load, and the legs below read no argv and no ready file (主开发 r2068, the block's hosted run)
-  fs.symlinkSync(fileURLToPath(new URL('./scratch.mjs', import.meta.url)), path.join(wtScripts, 'scratch.mjs'));
+  // B-1747's hosted proof (主开发 r5707, run 46124113295 heavy 5/7): the guard's commit added `./lib/check.mjs` to this file's imports
+  // and only scratch.mjs was linked, so the copy died at its load. ESM loads EVERY static import before the holder's first line
+  // runs, so the copy links what this suite imports: every relative specifier of its own import lines, READ FROM THIS FILE, never
+  // a typed list. It holds with the guard, without it, and for the next import
+  const ownImports = (src) => [...String(src).matchAll(/^import\s+(?:[^'";]*?\s+from\s+)?['"](\.{1,2}\/[^'"]+)['"]/gm)].map((m) => m[1]);
+  const SELF_SRC = fs.readFileSync(new URL(import.meta.url), 'utf8');
+  const linkImports = (destDir, { leave = null } = {}) => ownImports(SELF_SRC).filter((spec) => spec !== leave).map((spec) => {
+    const to = path.join(destDir, spec); fs.mkdirSync(path.dirname(to), { recursive: true });
+    fs.symlinkSync(fileURLToPath(new URL(spec, import.meta.url)), to); return spec;
+  });
+  const linked = linkImports(wtScripts);
   const suiteHolder = (name, args, cwd) => {
     const ready = path.join(dir, 'ready-' + name);
     const p = spawn(process.execPath, args, {
-      cwd, stdio: 'ignore',
+      cwd, stdio: ['ignore', 'ignore', 'pipe'],
       env: { ...process.env, VS_SWEEP_HOLDER: jsonl, VS_SWEEP_READY: ready },
     });
-    holders.push({ name, p, ready });
+    const h = { name, p, ready, err: '', exit: null };
+    p.stderr.on('data', (b) => { h.err += b; }); p.on('exit', (c) => { h.exit = c; });
+    holders.push(h);
     return p;
   };
   const selfAbs = suiteHolder('self-abs', [suiteCopy], os.tmpdir());
@@ -498,6 +510,23 @@ if (fs.existsSync('/proc/self')) {
   const t0 = Date.now();
   const allHolding = () => !holders.some((h) => !fs.existsSync(h.ready)) && holdsIt(rTail.pid) && [...versFixtures, ...delFixtures].every(([, p]) => holdsIt(p.pid));
   while (!allHolding() && Date.now() - t0 < 15000) await new Promise((r) => setTimeout(r, 20));
+  // (2) A COPY THAT CANNOT LOAD is ONE red that says so by name, with its error: never three legs that read an argv of nothing
+  const copyHolders = holders.filter((h) => h.name === 'self-abs' || h.name === 'self-rel');
+  const deadCopy = copyHolders.find((h) => !fs.existsSync(h.ready));
+  const copyError = (h) => ({ copy: h.name, exit: h.exit, error: String(h.err).trim().split('\n').slice(0, 6) });
+  ok(!deadCopy, `the suite's COPY in the .claude/worktrees checkout LOADS and holds the transcript (its ${linked.length} import(s) linked beside it, read from its own import lines: ${linked.join(', ')})`, deadCopy ? copyError(deadCopy) : undefined);
+  // (3) ITS RED CONTROL: the same copy with ONE import left unlinked dies at its load, and the check above reads it by name
+  {
+    const ctlScripts = path.join(dir, '.claude', 'worktrees', 'wf_ctl', 'scripts'); fs.mkdirSync(ctlScripts, { recursive: true });
+    const ctlCopy = path.join(ctlScripts, 'test-writer-sweep.mjs'); fs.copyFileSync(new URL(import.meta.url), ctlCopy);
+    const left = ownImports(SELF_SRC)[0], ctlLinked = linkImports(ctlScripts, { leave: left });
+    const ctl = { err: '', exit: null }, cp = spawn(process.execPath, [ctlCopy], { cwd: os.tmpdir(), stdio: ['ignore', 'ignore', 'pipe'], env: { ...process.env, VS_SWEEP_HOLDER: jsonl, VS_SWEEP_READY: path.join(dir, 'ready-ctl') } });
+    cp.stderr.on('data', (b) => { ctl.err += b; });
+    const ended = await new Promise((r) => { const t = setTimeout(() => r(false), 30000); cp.on('exit', (c) => { ctl.exit = c; clearTimeout(t); r(true); }); });
+    if (!ended) { try { cp.kill('SIGKILL'); } catch { } }
+    ok(ended && ctl.exit !== 0 && !fs.existsSync(path.join(dir, 'ready-ctl')) && String(ctl.err).includes(left.replace(/^\.\//, '')) && !ctlLinked.includes(left),
+      `RED control: the copy with ONE import left unlinked (${left}) dies at its load and says which (the check above would read it red, by name)`, { ended, exit: ctl.exit, error: String(ctl.err).trim().split('\n').slice(0, 4) });
+  }
   ok(holdsIt(rTail.pid), '`tail -f` fixture really has the transcript open (the negative control is not vacuous)');
   // Rung 3's three fixtures must be REACHABLE before the verdicts mean anything:
   // if the helper never had the fd, "it survived" says nothing at all.
@@ -724,11 +753,14 @@ if (fs.existsSync('/proc/self')) {
   ok(wasSweptPid(wDelVersions) && wasSweptPid(wDelBasename),
     'AUTO-UPDATE WRITERS swept: both `(deleted)`-image holders (exe under `<name>/versions/`, and exe basename `claude`) — the CLI whose binary was replaced mid-session is still a writer', { swept });
   // THE SUITE'S OWN SHAPE, run rather than described (r2, defect 5).
-  ok(absArgv.includes('.claude') && !relArgv.includes('.claude'),
-    'the two suite-copy legs really are the two argv shapes: absolute carries `.claude`, relative (what `npm run ci` types) carries none',
-    { absArgv, relArgv });
-  ok(survived('self-abs', selfAbs), 'READER survives: a COPY of this suite run BY ABSOLUTE PATH out of a `.claude/worktrees/` checkout — the exact argv that SIGTERMed the suite pre-B-3185', { swept });
-  ok(survived('self-rel', selfRel), 'READER survives: the same copy run RELATIVELY from that checkout (`node scripts/test-writer-sweep.mjs`, the shape the gate types)', { swept });
+  if (deadCopy) console.log(`  · the three copy legs are NOT judged: the copy did not load (its one red above names why: ${deadCopy.name})`);
+  else {
+    ok(absArgv.includes('.claude') && !relArgv.includes('.claude'),
+      'the two suite-copy legs really are the two argv shapes: absolute carries `.claude`, relative (what `npm run ci` types) carries none',
+      { absArgv, relArgv });
+    ok(survived('self-abs', selfAbs), 'READER survives: a COPY of this suite run BY ABSOLUTE PATH out of a `.claude/worktrees/` checkout — the exact argv that SIGTERMed the suite pre-B-3185', { swept });
+    ok(survived('self-rel', selfRel), 'READER survives: the same copy run RELATIVELY from that checkout (`node scripts/test-writer-sweep.mjs`, the shape the gate types)', { swept });
+  }
   ok(swept.includes(lockWriter.pid) && !alive(lockWriter.pid), 'LOCK-FILE leg: a claude named by its own ~/.claude/sessions/<pid>.json is swept even though it holds no fd (the leg that reaches a REAL live claude)', { swept });
   ok(!swept.includes(lockStale.pid) && alive(lockStale.pid), 'LOCK-FILE leg: a STALE lock file whose pid was reused by something that is not claude kills nothing', { swept });
   console.log(`  · fd scan + sweep wall time: ${scanMs}ms over ${execFileSync('sh', ['-c', 'ls -d /proc/[0-9]* 2>/dev/null | wc -l'], { encoding: 'utf8' }).trim()} processes`);
