@@ -2511,6 +2511,52 @@ await section(async () => {
     if (fell.length) console.log(`  · §47h ${fell.length} listed file(s) fell (through the door, or gone) — not red; their rows drop at the move: ${fell.map((x) => `${x.file} ${x.listed}→${x.n}`).join(', ')}`);
     ok(!E.per['scripts/cdp-page-target.mjs'] && !!CS.ROWS['scripts/cdp-page-target.mjs'], '§47h the door module is no launch site of its own: its spawn runs the CALLER\'s program and argv (its store census row says so)');
   }
+  // §47i THE MOVE THROUGH THE DOOR (主开发 r5701 (2), lane bl-tests-chrome): scripts/browser-door-move.mjs, the re-runnable tool beside
+  //   the census, applied by the integrator's word alone (the first pick of the train after .424). Its forms over FIXTURES — each
+  //   launch → launchChrome, each wait handed its launch's child (the door's waiter as it is, `child:` added, the canonical own page
+  //   loop, an until(fn, T, M), the own browser-endpoint loop), the import joined or riding the last import line, NO LINE MOVED; a
+  //   form it does not read LEFT with its reason (a spawnSync, a wrapped launch, an unnamed child, another wait, another port); a
+  //   second plan over a moved text plans nothing — then its DRY RUN over the tree, said in one line (the tool's CLI prints each file).
+  {
+    const D = await import('./browser-door-census.mjs'), M = await import('./browser-door-move.mjs');
+    const P = D.PORT_SWITCH, U = (port) => `http://127.0.0.1:\${${port}}/json`;
+    const head = "import { spawn } from 'node:child_process';\n";
+    const launch = (v = 'chrome', port = 'CDP_PORT') => `const ${v} = spawn(CHROME, ['--x', \`${P}=\${${port}}\`, 'about:blank'], { stdio: 'ignore' });\n`;
+    const pl = (src) => { const p = M.planFile(src, { acorn }); return p.moved ? { ...p, text: M.applyEdits(src, p.edits) } : p; };
+    const F1 = head + "import { waitPageTarget } from './cdp-page-target.mjs';\n" + launch() + 'let target = null;\ntarget = await waitPageTarget(CDP_PORT, { polls: 40, everyMs: 250, child: chrome });\n';
+    const r1 = pl(F1);
+    const loop1 = `let target = null; for (let i = 0; i < 120 && !target; i++) { try { target = (await (await fetch(\`${U('CDP_PORT')}\`)).json()).find((t) => t.type === 'page'); } catch { } if (!target) await sleep(250); }\n`;
+    const r2 = pl(head + launch() + loop1 + 'console.log(target.id);\n');
+    const loopML = `let target = null;\nfor (let i = 0; i < 80 && !target; i++) {\n  try { target = (await (await fetch(\`${U('CDP_PORT')}\`)).json()).find((x) => x.type === 'page'); } catch {}\n  if (!target) await sleep(250);\n}\nconsole.log(target.id);\n`;
+    const src3 = head + launch() + loopML, r3 = pl(src3), at = (t) => t.split('\n').findIndex((l) => l.startsWith('console.log(target.id)'));
+    ok(!!r1.moved && /const chrome = launchChrome\(CHROME, \[/.test(r1.text) && /import \{ waitPageTarget, launchChrome \} from '\.\/cdp-page-target\.mjs';/.test(r1.text) && r1.text.split('\n').length === F1.split('\n').length
+      && !!r2.moved && /let target = null; target = await waitPageTarget\(CDP_PORT, \{ polls: 120, everyMs: 250, child: chrome \}\);/.test(r2.text) && /^import \{ spawn \} from 'node:child_process'; import \{ launchChrome, waitPageTarget \} from '\.\/cdp-page-target\.mjs';$/m.test(r2.text)
+      && !!r3.moved && r3.text.split('\n').length === src3.split('\n').length && at(r3.text) === at(src3) && /polls: 80, everyMs: 250/.test(r3.text),
+      '§47i THE MOVE: a launch → launchChrome (its name joins the door import); the canonical own page loop → waitPageTarget with its polls, its wait and the child (the import riding the last import line); a multi-line loop replaced on its first line — NO LINE MOVED', [r1.text || r1.why, r2.text || r2.why, r3.text || r3.why]);
+    const r4 = pl(head + launch() + `const target = await until(async () => (await (await fetch(\`${U('CDP_PORT')}\`)).json()).find((t) => t.type === 'page'), 20000, 250);\n`);
+    const r5 = pl(head + launch() + `for (let i = 0; i < 120; i++) { try { await (await fetch(\`${U('CDP_PORT')}\`)).json(); break; } catch { await sleep(250); } }\nconst tgt = await (await fetch(\`http://127.0.0.1:\${CDP_PORT}/json/new?about:blank\`, { method: 'PUT' })).json();\n`);
+    const r6 = pl(head + "import { waitPageTarget } from './cdp-page-target.mjs';\n" + launch() + 'const t = await waitPageTarget(CDP_PORT, { polls: 40 });\nconst u = await waitPageTarget(CDP_PORT);\n');
+    const r7 = pl(head + `const chrome = spawn(CHROME, ['--headless=new', '${P}=' + CDP_PORT], { stdio: 'ignore' });\n` + loop1);
+    ok(!!r4.moved && /const target = await waitPageTarget\(CDP_PORT, \{ polls: 80, everyMs: 250, child: chrome \}\);/.test(r4.text) && !!r5.moved && /^await waitBrowserTarget\(CDP_PORT, \{ polls: 120, everyMs: 250, child: chrome \}\);$/m.test(r5.text) && /json\/new/.test(r5.text)
+      && !!r6.moved && /waitPageTarget\(CDP_PORT, \{ polls: 40, child: chrome \}\)/.test(r6.text) && /waitPageTarget\(CDP_PORT, \{ child: chrome \}\)/.test(r6.text)
+      && !!r7.moved && /const chrome = launchChrome\(CHROME, \['--headless=new', /.test(r7.text) && /target = await waitPageTarget\(CDP_PORT, \{ polls: 120, everyMs: 250, child: chrome \}\);/.test(r7.text),
+      '§47i THE MOVE: until(fn, 20000, 250) → waitPageTarget with 80 polls; the own endpoint loop → waitBrowserTarget (its /json/new tab untouched); the door\'s waiter without the child → `child: <its launch>` (in its options, or new ones); a switch joined with + pairs its launch and its wait by the same port expression', [r4.text || r4.why, r5.text || r5.why, r6.text || r6.why, r7.text || r7.why]);
+    const left = {
+      spawnSync: head + `const r = spawnSync(CHROME, ['${P}=9', '--dump-dom', 'x']);\n`,
+      wrapped: head + `const c = spawn('/bin/sh', ['-c', 'exec "$0" "$@"', CHROME, \`${P}=\${CDP_PORT}\`]);\n`,
+      unnamed: head + `procs.push(spawn(CHROME, [\`${P}=\${CDP_PORT}\`]));\n`,
+      otherWait: head + launch() + `let target = null; while (!target) { target = (await (await fetch(\`${U('CDP_PORT')}\`)).json()).find((t) => t.type === 'page' && t.url === 'x'); await sleep(100); }\n`,
+      otherPort: head + launch() + `const t = await until(async () => (await (await fetch(\`${U('OTHER')}\`)).json()).find((t) => t.type === 'page'), 20000, 250);\n`,
+    };
+    const why = Object.entries(left).map(([k, s2]) => [k, pl(s2)]);
+    ok(why.every(([, x]) => !x.moved && typeof x.why === 'string' && x.why.length > 0) && M.planFile(r2.text, { acorn }).moved === false,
+      `§47i LEFT, each with its reason — ${why.map(([k, x]) => `${k}: ${x.why}`).join(' · ')}; a second plan over a moved text plans nothing`);
+    const DRY = M.plan(process.cwd(), { acorn, door: D.doorCensus(process.cwd(), { store: c, acorn }) });
+    const by = {}; for (const x of DRY.rows) { const k = `${x.wait} ${x.moved ? 'moved' : 'left'}`; by[k] = (by[k] || 0) + 1; }
+    const threw = DRY.rows.filter((x) => !x.moved && /the tool threw/.test(x.why));
+    console.log(`  · §47i THE DRY RUN over the tree (nothing written; node scripts/browser-door-move.mjs --dry-run names each file): ${DRY.moved} moved, ${DRY.left} left of ${DRY.rows.length} outside the door — ${Object.entries(by).sort().map(([k, n]) => `${k} ${n}`).join(' · ')}`);
+    ok(DRY.rows.length === D.doorCensus(process.cwd(), { store: c, acorn }).outside.length && threw.length === 0, `§47i the dry run plans every file outside the door (${DRY.rows.length}), and throws on none`, threw.map((x) => `${x.file}: ${x.why}`));
+  }
 }
 
 // 49. THE WAKE-DOOR CENSUS (r3 of agent groups, 2026-09-23). With auth OFF the
