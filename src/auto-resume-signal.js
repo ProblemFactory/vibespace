@@ -160,4 +160,32 @@ function windowOpened({ snapshot = null, armedLane = null, armedBucket = null, a
   return { open: true, why: 'window-open' };
 }
 
-module.exports = { laneOf, sameLane, statedBuckets, bucketSpent, spentBuckets, isArmedBucket, windowOpened, BUCKET_KEYS };
+/** B-9a24 U2 (主开发 r4778 shape 6; r5330 (6)–(8)): A READING OFFERED TO A WAITING CONVERSATION → the snapshot its reading edge judges
+ *  (windowOpened), or why not. `rows` = the lanes ONE write measured (usage-cache-write's lanes-read event: quota-model lanesOfReading
+ *  rows { lane, at, usedPct, resetsAt, mark }). The wait's OWN lane `armLane` ('plan:5h' | 'plan:7d' | its cap's lane key, spelled by the
+ *  CALLER's one spelling — this module imports nothing) must be among them: measured AFTER the wait was armed (`armedAt`), not a refusal
+ *  (`mark`), and under the pool's hot line (`hotPct[lane]`: the % that must be LEFT). A cap whose two names spell different keys is not
+ *  found here, so an offer never opens it (it keeps its own reset or watch): never a sibling cap. → { snapshot } carrying the plan windows
+ *  this write measured (a refused one as it reads: spent) and the ARMED cap only, named `armScopedName` so the edge matches it — no other
+ *  stored cap rides it (another model's spent cap must not hold this wait) and no limit id is copied in (r5330 (7)) | { why }. */
+function offerSnapshot({ rows = [], armBucket = null, armLane = null, armScopedName = null, armedAt = 0, hotPct = null } = {}) {
+  const list = Array.isArray(rows) ? rows.filter((r) => r && typeof r === 'object' && typeof r.lane === 'string') : [];
+  if (!armBucket || !armLane) return { why: 'no-lane' };   // a wait that names no wall never opens by a reading (windowOpened's rule)
+  const own = list.find((r) => r.lane === armLane);
+  if (!own) return { why: 'lane-not-measured' };
+  if (!(Number(own.at) > (Number(armedAt) || 0))) return { why: 'measured-before-the-wait' };
+  if (own.mark) return { why: 'refused' };
+  const used = Number(own.usedPct);
+  if (own.usedPct == null || !Number.isFinite(used)) return { why: 'no-number' };
+  const hot = Number(hotPct && typeof hotPct === 'object' ? (hotPct[armLane] ?? (armLane.startsWith('model:') ? hotPct.model : undefined)) : NaN);   // a cap: the weekly kind's line
+  if (Number.isFinite(hot) && 100 - used < hot) return { why: 'over-the-hot-line' };
+  const win = (r) => ({ utilization: Number(r.usedPct) / 100, resetsAt: r.resetsAt == null ? null : Number(r.resetsAt) });
+  const snapshot = {};
+  const p5 = list.find((r) => r.lane === 'plan:5h' && r.usedPct != null), p7 = list.find((r) => r.lane === 'plan:7d' && r.usedPct != null);
+  if (p5) snapshot.fiveHour = win(p5);
+  if (p7) snapshot.sevenDay = win(p7);
+  if (armBucket === 'scoped') snapshot.scopedWeekly = [{ name: String(armScopedName || ''), ...win(own) }];
+  return { snapshot };
+}
+
+module.exports = { laneOf, sameLane, statedBuckets, bucketSpent, spentBuckets, isArmedBucket, windowOpened, offerSnapshot, BUCKET_KEYS };

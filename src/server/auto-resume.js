@@ -45,7 +45,11 @@ const SR = require('../store-read.js');
 const HOLD = require('../store-read-hold.js');   // r3004 (lane bl-loop-b): data/auto-resume.json under the store-read law
 const AR_OBJ = (o) => o === undefined || (!!o && typeof o === 'object' && !Array.isArray(o));
 const AR_SHAPE = (v) => !!v && typeof v === 'object' && !Array.isArray(v) && AR_OBJ(v.armed) && AR_OBJ(v.fires);
-const { windowOpened } = require('../auto-resume-signal.js'); // PURE: does this reading say the wall is gone?
+const { windowOpened, offerSnapshot } = require('../auto-resume-signal.js'); // PURE: does this reading say the wall is gone? (and, B-9a24 U2, the snapshot an OFFERED reading hands the edge)
+const { scopedLimitId } = require('../quota-model.js');   // PURE: a cap's lane key from its name — THE one spelling (B-9a24 U2: an offer opens a cap only where it spells the row's own lane)
+/** B-9a24 U2 (主开发 r5330 (5)): THE READING EDGE's ORIGIN — a token only noteQuotaReading makes (never a string a caller may hand in):
+ *  it alone lifts the model cap's hold, spends the edge's shot and holds a vetoed wall. */
+const READING_EDGE = Symbol('the reading edge');
 const harnesses = require('../harnesses');                    // the descriptor registry: THE resume verb lives there
 const { toAgentText } = require('../peer-text.js');          // PURE: the one belt on a name an agent reads (the account label)
 const { isPress } = require('../write-origin.js');           // the bulk press is ATTENDED only on a press its door minted (the owner's ruling 2026-11-18)
@@ -1294,7 +1298,7 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
     // property of THIS module, provable without reading five call sites — the
     // arm seam is now generic and the next harness's arm site cannot know it
     // owes us an outcome report.
-    if (origin && origin.via === 'reading' && origin.wall) r.edgeSpent = origin.wall;
+    if (origin && origin.via === READING_EDGE && origin.wall) r.edgeSpent = origin.wall;
     r.last = { key: key || null, at: now, kind };
     r.lastFireAt = now;
     if (kind === 'now') r.n = (r.n || 0) + 1;
@@ -1400,7 +1404,7 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
    *  Harness-neutral by construction: the caller hands over the harness's OWN
    *  normalized snapshot and PURE `windowOpened` reads it.
    *  Returns the verdict's `why` so the caller can journal it. */
-  function noteQuotaReading(id, snapshot, why = 'quota reading') {
+  function noteQuotaReading(id, snapshot, why = 'quota reading', { member = null } = {}) {
     const a = armed.get(id);
     if (!a || a.fired) return { open: false, why: 'not-armed', fired: false };
     const v = windowOpened({ snapshot, armedLane: a.lane || null, armedBucket: a.bucket || null, armedScopedName: a.scopedName || null });
@@ -1479,11 +1483,27 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
     // `deliver()` prints it, once, immediately after `noteFired` stamps the
     // shot. One continue, one line, and they are the same event.
     const head = `${a.watch ? 'watched' : 'armed'} window reopened (${why})`;
-    const fired = fireNow(id, head, { via: 'reading', wall });
+    const fired = fireNow(id, head, { via: READING_EDGE, wall, member: member ? String(member) : null });   // `member` (U2): an OFFERED reading lifts the cap's hold only on the account it is a reading of
     // `fired` is `attemptFire`'s contract — delivered OR a gate in flight — and
     // nothing may journal a spend from it; it is returned for the caller's
     // control flow only.
     return { ...v, fired };
+  }
+  /** B-9a24 U2 (主开发 r4778 shape 5–6; r5330 (5)–(8)): A READING FILED ON AN ACCOUNT, OFFERED to a conversation waiting on it. `rows` =
+   *  the lanes that write measured (the lanes-read event's rows), `member` = the account it is a reading of. The wait's own lane is
+   *  spelled ONCE (a plan window by its kind; a cap by quota-model scopedLimitId of the arm's cap name), and only a row of THAT lane,
+   *  measured after the wait was armed, not a refusal and under the pool's hot line (`hotPct`, the engine's), builds the snapshot
+   *  (PURE offerSnapshot: the plan windows and the armed cap only). Then the reading edge judges it as every reading: the edge's shot,
+   *  its gate hold, the breaker, the gate and the spend authorizer all as for the conversation's own reading. A harness whose wait
+   *  names a limit lane (codex) is not offered: its writes measure no lane (r5330 (7)). → the edge's verdict { open, why, fired }. */
+  function noteLanesOffered(id, rows, { member = null, hotPct = null } = {}) {
+    const a = armed.get(id);
+    if (!a || a.fired) return { open: false, why: 'not-armed', fired: false };
+    if (a.lane) return { open: false, why: 'other-harness', fired: false };
+    const lane = a.bucket === 'fiveHour' ? 'plan:5h' : a.bucket === 'sevenDay' ? 'plan:7d' : a.bucket === 'scoped' && a.scopedName ? scopedLimitId(a.scopedName) : null;
+    const o = offerSnapshot({ rows, armBucket: a.bucket || null, armLane: lane, armScopedName: a.scopedName || null, armedAt: Number(a.at) || 0, hotPct });
+    if (!o.snapshot) return { open: false, why: o.why, fired: false };
+    return noteQuotaReading(id, o.snapshot, 'a reading of its account, offered', { member });
   }
 
   /** THE SPEND CEILING, asked. Returns true when the turn may be paid for.
@@ -1659,7 +1679,7 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
       // ARMED RECORD (one source, one wording) — see continueNoticeFor
       const note = continueNoticeFor({ kind, armReason: a2.reason, label: label2, moved, cause });
       if (claim) Object.assign(note, claimContinueNotice({ label: label2 }));   // a continue on a reset claim says so (fireNowOnClaim)
-      if (!(origin && origin.via === 'reading') && capHeld(id, session, key2)) return false;   // THE MODEL'S CAP STILL STANDS (modelCapHold): every door but the armed lane's own reading edge — nothing reserved yet
+      if (!(origin && origin.via === READING_EDGE && (!origin.member || origin.member === key2)) && capHeld(id, session, key2)) return false;   // THE MODEL'S CAP STILL STANDS (modelCapHold): every door but the armed lane's own reading edge — nothing reserved yet
       // THE CEILING, on the identity the continue actually lands on. The gate
       // can have moved us onto a member whose budget is spent — charging the
       // one we resolved before it is the round-2 defect in a second currency.
@@ -1810,7 +1830,7 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
     { const s0 = activeSessions.get(id), g = s0 && s0._gateDeferred; if (g && g.why === 'tick-bound') { s0._gateDeferred = null; tickLeft(id, g.tick || null, 'stamp'); return; } }   // r6279 (3): its own tick
     const r = fireRec(id, now);
     let changed = false;
-    if (origin && origin.via === 'reading' && origin.wall) { r.edgeHeld = { wall: origin.wall, until: now + EDGE_HOLD_MS }; changed = true; }
+    if (origin && origin.via === READING_EDGE && origin.wall) { r.edgeHeld = { wall: origin.wall, until: now + EDGE_HOLD_MS }; changed = true; }
     if (!r.gateSaidAt || now - r.gateSaidAt > REFUSE_LOG_MS) {
       r.gateSaidAt = now; changed = true;
       log(`[auto-resume] ${id}: the pre-fire gate refused ${kind === 'now' ? 'an immediate' : 'a timed'} continue — quota still reads blocked`);
@@ -1914,13 +1934,13 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
    *  Since 2026-09-07 this runs the breaker AND the same pre-fire gate as the
    *  tick: the incident's 130 continues all came down this path, each one
    *  bypassing the gate that would have re-verdicted the target. */
-  function fireNow(id, why, { cause = null, via = null, wall = null } = {}) {
+  function fireNow(id, why, { cause = null, via = null, wall = null, member = null } = {}) {
     try {
       const a = armed.get(id);
       if (!a || a.fired) return false;
       const session = activeSessions.get(id);
       if (!session || !enabledFor(session) || session._isStreaming) return false;
-      return attemptFire(id, session, a, 'now', why, cause, via ? { via, wall } : null);
+      return attemptFire(id, session, a, 'now', why, cause, via ? { via, wall, member } : null);   // `member` (B-9a24 U2): the account an offered reading is a reading of
     } catch (e) { log('[auto-resume] fireNow failed: ' + e.message); return false; }
   }
 
@@ -1980,6 +2000,7 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
     restoreSettledNow: () => { try { return restoreSettled() !== false; } catch { return true; } },
     ladderState: (key) => { const v = ladders.get(String(key)); return v ? JSON.parse(JSON.stringify(v)) : null; },
     noteLadder: (key, st) => { const k = String(key || ''); if (!k || hold.held()) return; if (st == null) { if (ladders.delete(k)) save(); return; } ladders.set(k, { ...st, at: Date.now() }); save(); }, // r5806: the one on-disk floor of a usage read nobody pressed (the engine's gate, ladder and entry check ask it)
+    noteLanesOffered, // B-9a24 U2: a reading filed on the account a conversation waits on, offered to its edge (the engine's one listener and pacer)
     noteFireOutcome, recentFireFailures, canFire, noteNoPoolTarget, // the loop breaker's seams (engine: walled turn ⇒ ok:false; per-session switch ⇒ exclude + its own no-target verdict)
     _armed: armed, _fires: fires, _wfOf: wfOf, _wfPending: wfPending, _wfOut: wfOut, _hold: hold,
   };

@@ -109,6 +109,7 @@ export const ROWS = Object.freeze([
   ['fireIdentityFor', 'src/server/usage-pool-engine.js', 'onMemberReadingFresh', 'spend', 2],
   ['fireIdentityFor', 'src/server/usage-pool-engine.js', 'lands', 'spend', 2],   // B-9a24 U1: the press's gate and its one test ask where a conversation's continue lands
   ['fireIdentityFor', 'src/server/usage-pool-engine.js', 'noteTurnEnd', 'pool', 1],   // B-87fd (1) r5584 (s5): a standing pool-waits stop is kept while the gate's fact of now holds — asked of the gate's own member
+  ['fireIdentityFor', 'src/server/usage-pool-engine.js', 'offerWalk', 'spend', 1],   // B-9a24 U2: an offered reading goes only to the conversations whose continue lands on its account
   ['sessionBillingMember', 'src/server/usage-pool-engine.js', 'beforeAutoResumeFire', 'spend', 2],
   // ── the census cure (主开发 2026-11-19 04:09Z): the nine names the list lacked, every call a row (derived by this suite's scan) ──
   ['accountOfSession', 'src/routes/provider-models.js', 'cliTarget', 'routes', 1],
@@ -592,6 +593,7 @@ export const CONSUMERS = Object.freeze({
   "attemptRetry": {"file": "src/server/conversation-deliver.js", "fields": [], "why": "retries a held delivery through the spend authorizer; returns nothing — the identity stays inside the retry"},
   "beforeClaimFire": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "B-9a24 U1: the press's own gate: _wallScope names the scope of the marked account's own verdict; it returns only a boolean go/no-go."},
   "lands": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "B-9a24 U1: the press's gate and its one test ask fireIdentityFor where a conversation's continue lands, only to compare it with the marked account; nothing is returned as an account."},
+  "offerWalk": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "B-9a24 U2: the offer's walk asks fireIdentityFor where each armed conversation's continue lands, only to compare it with the account the reading is of; it queues ids, never returns an account."},
   "pressSpend": {"file": "src/server/auto-resume.js", "fields": [], "why": "B-9a24 U1: the press's one test asks the bulk resume's attended door (authorizeSpendBatch) for one conversation; it returns only a boolean and the door's refusal code for the reply."},
   "beforeAutoResumeFire": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "Pre-fire gate: sessionBillingMember and _wallScope pick the probe target and the verdict scope; it returns only a boolean go/no-go."},
   "cacheFactsOf": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "Returns prompt-cache facts (TTL, lost, inFlight); usageCacheKeyFor only reads overage state and linkMemberOf only yields the lost boolean."},

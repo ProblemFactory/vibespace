@@ -150,7 +150,7 @@ const capOf = (q, v) => (v && Array.isArray(v.scopedWeekly) ? v.scopedWeekly.fin
 const capState = (q, v) => { const b = capOf(q, v); return b ? q.windowDisplay(b, Date.now()).state : 'none'; };
 
 // ── the REAL pool engine (the storm harness shape): two members, Fable 100 % on both, the pool default on B ──────────────
-function engineWorld(T, { def = 'B', fableA = 1.0, fableB = 1.0, ar = null, probe = null } = {}) {
+function engineWorld(T, { def = 'B', fableA = 1.0, fableB = 1.0, ar = null, probe = null, offerTiming = null } = {}) {
   const r = reqOf(T);
   const engMod = r('./src/server/usage-pool-engine.js'), { AccountManager } = r('./src/accounts.js'), { ClaudeCodeAdapter } = r('./src/adapters/claude-code.js');
   let claimMod = null; try { claimMod = r('./src/usage-reset-claim.js'); } catch { }
@@ -173,6 +173,7 @@ function engineWorld(T, { def = 'B', fableA = 1.0, fableB = 1.0, ar = null, prob
     getHosts: () => ({ device: async () => ({ poolOrders: async () => { }, ackPoolOrdersLog() { } }) }),
     getUsageHistory: () => ({ _cost: () => 0, ingestRemoteEvents() { } }), recordUsageAttribution() { }, adapterRegistry: { get: () => ClaudeCodeAdapter },
     getAutoResume: () => autoResume, getQuotaProbe: () => probe, getSessionMetaStore: () => null,
+    ...(offerTiming ? { offerTiming } : {}),   // B-9a24 U2: the offer pacer's timing, short in a suite
   });
   const mkSession = (sid, member) => { const s = { backend: 'claude', mode: 'chat', host: null, _webuiId: sid, claudeSessionId: 'cid-' + sid, _accountId: P, name: sid, cwd: root, sockName: 'cw-' + sid, buffer: '', createdAt: Date.now(), pty: { write() { } }, _isStreaming: false, _turnState: 'idle', _spawnModel: 'claude-fable-5-1' }; sessions.set(sid, s); am.ensureSessionPoolLink(P, sid, id[member], { why: 'drill' }); return s; };
   const tagOf = (x) => Object.keys(id).find((k) => id[k] === x) || x;
@@ -891,6 +892,99 @@ const LEGS = {
     if (!b || b.refusedClaim || !b.outAtSecond) { skip(`press-flight RED CONTROL (no in-flight count): ${!b ? 'the plant was not in force' : 'the first gate was not out at the second press'} — not judged`); return { ok: okA, detail: said(a) }; }
     const redOk = b.t2 && b.t2.code === 'tried' && b.gates.length === 2;
     return { ok: okA && redOk, detail: `${said(a)} || RED CONTROL, no in-flight count: ${said(b)} (${redOk ? 'a second test on the same account, as the plant allows' : 'NOT a second test'})` };
+  },
+  // ── B-9a24 U2 (主开发 r4778 shape 5–7; r5330 (5)–(9)): THE OFFER ──────────────────────────────────────────────────────────────
+  // THE ROW's OWN LEG: N conversations armed on one account, the hub restarted, then ONE reading of that account filed by another road
+  // (a refresh's write, not any of their turns): each is asked its continue EXACTLY ONCE, one at a time, through its own reading edge.
+  // RED: the release had no offer — only a conversation's own turn's reading reached its wait — so nobody continued
+  async 'offer-n'(T) {
+    const r = reqOf(T), AR = r('./src/server/auto-resume.js'), W = r('./src/usage-cache-write.js'), SW = r('./src/store-writer.js');
+    const scene = async (tree, { waitMs = 2000 } = {}) => {
+      let real = null;
+      const x = engineWorld(tree, { offerTiming: { paceMs: 5, gateWaitMs: 2000, floorMs: 0, pollMs: 2 },
+        ar: { armedIds: () => real.armedIds(), statusFor: (id) => real.statusFor(id), noteQuotaReading: (...a) => real.noteQuotaReading(...a), noteLanesOffered: (...a) => (typeof real.noteLanesOffered === 'function' ? real.noteLanesOffered(...a) : undefined) } });
+      const raw = JSON.parse(fs.readFileSync(path.join(x.cacheDir, x.id.A + '.json'), 'utf8'));
+      fs.writeFileSync(path.join(x.cacheDir, x.id.A + '.json'), JSON.stringify({ ...raw, fiveHour: { ...raw.fiveHour, utilization: 1.0 }, scopedWeekly: [{ ...raw.scopedWeekly[0], utilization: 0.1 }] }));
+      const ids = ['s1', 's2', 's3'], ss = ids.map((sid) => x.mkSession(sid, 'A'));
+      const sB = x.mkSession('s4', 'B');   // armed on the OTHER account: A's reading is not its reading
+      for (const s0 of [...ss, sB]) s0._autoResume = true;
+      const dataDir = fs.mkdtempSync(path.join(ROOT, 'arn-')), sent = [], at = [];
+      const mkAR = () => AR.create({ dataDir, activeSessions: x.sessions, serverSetting: () => true, log: () => { },
+        sendToSession: (id) => { sent.push(id); at.push(Date.now()); return true; }, fireIdentity: (id, s0) => { try { return x.eng.fireIdentityFor(s0); } catch { return null; } },
+        beforeFire: () => true, authorizeSpend: () => ({ ok: true }), noteSpend() { } });
+      real = mkAR();
+      for (const [i, sid] of [...ids, 's4'].entries()) real.armIfEnabled(sid, [...ss, sB][i], Date.now() + 3600e3, '5h limit', { bucket: 'fiveHour' });
+      try { SW.storeWriter().flushSync([path.join(dataDir, 'auto-resume.json')]); } catch { }
+      real = mkAR();   // THE RESTART: a new auto-resume over the same data folder — its waits are the ones on disk
+      const armedAfter = real.armedIds().length;
+      const spelling = ss.every((s0) => { try { return String(x.eng.fireIdentityFor(s0).key) === String(x.id.A); } catch { return false; } });
+      await new Promise((res) => setTimeout(res, 5));
+      const now = Date.now();
+      muted(() => W.writeCacheObject({ cacheDir: x.cacheDir, key: x.id.A, obj: { ...raw, fetchedAt: now, source: 'on-demand', fiveHour: { utilization: 0.03, resetsAt: S + 5 * 3600 }, scopedWeekly: [{ ...raw.scopedWeekly[0], utilization: 0.1 }] }, measuredAt: now, source: 'on-demand', backend: 'claude' }));
+      const until = Date.now() + waitMs;   // the waits answer within a few paces; the red waits a bounded 30 paces for none
+      while (sent.length < 3 && Date.now() < until) await new Promise((res) => setTimeout(res, 5));
+      await new Promise((res) => setTimeout(res, 40));
+      const first = sent.slice();
+      // a SECOND reading of A: every wait it opened is spent — nothing is asked twice
+      muted(() => W.writeCacheObject({ cacheDir: x.cacheDir, key: x.id.A, obj: { ...raw, fetchedAt: now + 50, source: 'on-demand', fiveHour: { utilization: 0.04, resetsAt: S + 5 * 3600 }, scopedWeekly: [{ ...raw.scopedWeekly[0], utilization: 0.1 }] }, measuredAt: now + 50, source: 'on-demand', backend: 'claude' }));
+      await new Promise((res) => setTimeout(res, 60));
+      const gaps = at.slice(1).map((t, i) => t - at[i]);
+      return { first, all: sent.slice(), armedAfter, spelling, gaps };
+    };
+    const a = await quiet(() => scene(T)).then((q) => q.r);
+    const okA = a.armedAfter === 4 && a.spelling && a.first.slice().sort().join(',') === 's1,s2,s3' && a.all.length === 3 && a.gaps.every((g) => g >= 4);
+    const said = (z) => `after the restart ${z.armedAfter} waits on disk · the event's account and the fire's identity one spelling: ${z.spelling} · one reading of A filed by a refresh ⇒ continued ${z.first.join(',') || 'nobody'} (gaps ${z.gaps.join('/') || '-'} ms) · a second reading ⇒ ${z.all.length - z.first.length} more`;
+    if (path.resolve(T) !== REPO) return { ok: okA, detail: said(a) };
+    const cp = engineCopyOf(T, '\nusageWrite.onLanesRead(offerFiled);\n', '\n/* the plant: no offer (the release) */\n', 'offer');
+    const b = cp.planted ? await quiet(() => scene(cp.M, { waitMs: 150 })).then((q) => q.r) : null;
+    if (!b) { skip('offer-n RED CONTROL (no offer): its plant was not in force — not judged'); return { ok: okA, detail: said(a) }; }
+    const redOk = b.all.length === 0 && b.armedAfter === 4;
+    return { ok: okA && redOk, detail: `${said(a)} || RED CONTROL, the release's road (no offer): ${said(b)} (${redOk ? 'nobody continued, as at the release' : 'NOT the release\'s answer'})` };
+  },
+  // THE LANE TEST (PURE offerSnapshot): an offer opens only the wait's OWN lane, measured after the wait was armed, not a refusal, under the
+  // pool's hot line; a cap only where the ONE spelling gives the row's own lane (a family name that differs from the display name opens
+  // nothing); the snapshot carries the plan windows and the ARMED cap only (another model's spent cap never rides it)
+  async 'offer-lanes'(T) {
+    let SIG; try { SIG = reqOf(T)('./src/auto-resume-signal.js'); } catch { return { ok: false, detail: 'no auto-resume-signal' }; }
+    if (typeof SIG.offerSnapshot !== 'function') return { ok: false, detail: 'no offerSnapshot (the offer\'s lane test)' };
+    const Q = reqOf(T)('./src/quota-model.js'), O = SIG.offerSnapshot, HOT = { 'plan:5h': 10, 'plan:7d': 5, model: 5 }, t0 = 1000;
+    const row = (lane, usedPct, o = {}) => ({ lane, at: 2000, usedPct, resetsAt: 9999, mark: false, ...o });
+    const fable = Q.scopedLimitId('Fable'), opus = Q.scopedLimitId('Claude Opus');
+    const cases = {
+      own5h: O({ rows: [row('plan:5h', 3), row('plan:7d', 40)], armBucket: 'fiveHour', armLane: 'plan:5h', armedAt: t0, hotPct: HOT }),
+      other7d: O({ rows: [row('plan:7d', 3)], armBucket: 'fiveHour', armLane: 'plan:5h', armedAt: t0, hotPct: HOT }),
+      early: O({ rows: [row('plan:5h', 3, { at: 900 })], armBucket: 'fiveHour', armLane: 'plan:5h', armedAt: t0, hotPct: HOT }),
+      refused: O({ rows: [row('plan:5h', 100, { mark: true })], armBucket: 'fiveHour', armLane: 'plan:5h', armedAt: t0, hotPct: HOT }),
+      hot: O({ rows: [row('plan:5h', 95)], armBucket: 'fiveHour', armLane: 'plan:5h', armedAt: t0, hotPct: HOT }),
+      cap: O({ rows: [row('plan:5h', 3), row(fable, 2), row('model:other', 100)], armBucket: 'scoped', armLane: Q.scopedLimitId('fable'), armScopedName: 'fable', armedAt: t0, hotPct: HOT }),
+      capNames: O({ rows: [row(opus, 2)], armBucket: 'scoped', armLane: Q.scopedLimitId('opus'), armScopedName: 'opus', armedAt: t0, hotPct: HOT }),
+      noBucket: O({ rows: [row('plan:5h', 3)], armBucket: null, armLane: 'plan:5h', armedAt: t0, hotPct: HOT }),
+    };
+    const w = (x) => (x.snapshot ? JSON.stringify(x.snapshot) : x.why);
+    const ok = !!cases.own5h.snapshot && cases.own5h.snapshot.fiveHour.utilization === 0.03 && cases.own5h.snapshot.sevenDay.utilization === 0.4 && !cases.own5h.snapshot.scopedWeekly
+      && cases.other7d.why === 'lane-not-measured' && cases.early.why === 'measured-before-the-wait' && cases.refused.why === 'refused' && cases.hot.why === 'over-the-hot-line'
+      && !!cases.cap.snapshot && cases.cap.snapshot.scopedWeekly.length === 1 && cases.cap.snapshot.scopedWeekly[0].name === 'fable' && cases.cap.snapshot.scopedWeekly[0].utilization === 0.02
+      && cases.capNames.why === 'lane-not-measured' && cases.noBucket.why === 'no-lane';
+    return { ok, detail: Object.entries(cases).map(([k, v]) => `${k} ⇒ ${w(v)}`).join(' · ') };
+  },
+  // THE OFFER's WIRING (r5330 (5), (9)): the statusline's direct write says so on its event and is offered to no wait (a pin: the leg
+  // cannot stage a direct write's own rows without planting a stamp no writer makes — r5653 law 9); ONE listener; the offers asked
+  // only through the conversation's own edge; the shape's own pace by default; the edge's origin is auto-resume's private token
+  async 'offer-wiring'(T) {
+    const rd = (f) => { try { return fs.readFileSync(path.join(T, f), 'utf8'); } catch { return ''; } };
+    const W = rd('src/usage-cache-write.js'), E = rd('src/server/usage-pool-engine.js'), A = rd('src/server/auto-resume.js');
+    const n = (t, re) => (t.match(re) || []).length;
+    const pins = {
+      directSaid: /fn\(\{ key, cacheDir, lanes: statedNow, direct: true \}\)/.test(W) && n(W, /direct: true/g) === 1,
+      directSkipped: /function offerFiled\(e\) \{\n  if \(!e \|\| e\.direct \|\|/.test(E),
+      oneListener: n(E, /usageWrite\.onLanesRead\(/g) === 1 && /\nusageWrite\.onLanesRead\(offerFiled\);\n/.test(E),
+      throughTheEdge: n(E, /noteLanesOffered/g) === 3 && /getAutoResume\(\)\?\.noteLanesOffered\?\.\(q\.id, q\.rows, \{ member: q\.member, hotPct: OFFER_HOT \}\)/.test(E),   // noteLanesOffered three times: the comment, the walk's guard, the one ask
+      shapePace: /Number\(OT\.paceMs \?\? 2500\), OFFER_GATE_WAIT_MS = Number\(OT\.gateWaitMs \?\? 90e3\), OFFER_WALK_FLOOR_MS = Number\(OT\.floorMs \?\? 20e3\)/.test(E),
+      token: /const READING_EDGE = Symbol\(/.test(A) && !/via === 'reading'|via: 'reading'/.test(A) && n(A, /via: READING_EDGE/g) === 1,   // stale-pins: kept (an absence check: the release's string origin)
+      capOnItsMember: /origin\.via === READING_EDGE && \(!origin\.member \|\| origin\.member === key2\)\) && capHeld\(id, session, key2\)/.test(A),
+    };
+    const bad = Object.entries(pins).filter(([, v]) => !v).map(([k]) => k);
+    return { ok: !bad.length, detail: bad.length ? `pins gone: ${bad.join(', ')}` : `${Object.keys(pins).length} pins: ${Object.keys(pins).join(', ')}` };
   },
   // B-9a24 U1 (主开发 r5330 (4)): THE PRESS IS MINTED IN THE ROUTE by the tree's press verdict (no bearer AND the strict page verdict) and the
   // test is asked inside that request's own chain (isPress holds in the call); a request the page verdict refuses asks no test (`not-pressed`)

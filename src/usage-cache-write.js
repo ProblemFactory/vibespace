@@ -421,7 +421,7 @@ function noteDirectWrite(key, prev, next, { nowMs = Date.now(), cacheDir = null 
   try { was = quotaModel.lanesOfReading(prev); now = quotaModel.lanesOfReading(next); } catch { return []; }
   const before = new Map(was.map((x) => [x.lane, x]));
   const statedNow = now.filter((x) => x.own && Number(x.at) > 0 && !(before.get(x.lane) && Number(before.get(x.lane).at) >= Number(x.at)));
-  if (statedNow.length) { noteLanesReadAt(key, statedNow); for (const fn of _onLanesRead) { try { fn({ key, cacheDir, lanes: statedNow }); } catch { } } }
+  if (statedNow.length) { noteLanesReadAt(key, statedNow); for (const fn of _onLanesRead) { try { fn({ key, cacheDir, lanes: statedNow, direct: true }); } catch { } } }   // `direct` (B-9a24 U2, r5330 (9)): the statusline's own write — settles a claim, offered to no wait
   let seen = [];
   try { seen = quotaModel.resetsSeenLanes(was, statedNow, nowMs); } catch { seen = []; }
   return sayVendorResets(key, seen, cacheDir);

@@ -49,6 +49,8 @@ function create({ app, rootDir, USAGE_CACHE_DIR, activeSessions, wss, WS_OPEN, g
   resetCreditHelper = null,
   // lane auto-resume-bulk: the session list's ONE notify point (server.js broadcastActiveSessions) — a stop fact that
   // appears or clears moves the sidebar card's chip and the filter's count; debounced here, one broadcast per burst
+  // B-9a24 U2: the offer pacer's timing — null = the shape's own (2500 ms after a gate, a 90 s gate bound, one walk per account per 20 s); a suite hands short ones
+  offerTiming = null,
   onSessionListChange = () => { }}) {
   // B-360d part 3 U3: THE FOLDER'S ONE READER OFF THE LOOP — its first fill is the boot's one synchronous pass; then the
   // refreshes (fs.promises: usage-routes' 30-s pass, a request's, this engine's sweep) whose reply the groups read; the hub's own
@@ -818,6 +820,75 @@ usageWrite.onVendorReset(({ key, resets }) => liftLaneWalls(key, (Array.isArray(
 // …and A CLAIM LIFTS THEM TOO (r3, small 2): the person says that lane is usable — the readers no longer disagree for the
 // wall's ten minutes (the verdict excluding the member while the switch pass keeps the conversation on it)
 try { resetClaimsStore().onClaim(({ key, lanes }) => liftLaneWalls(key, lanes, (ls) => `a person marked ${[...ls].map((l) => quotaModel.laneText(l)).join(', ')} as reset (unconfirmed)`)); } catch { }
+// B-9a24 U2 (主开发 r4778 shape 5–7; r5330 (5)–(10)): EVERY READING THE WRITE PATH FILES ON AN ACCOUNT IS OFFERED to every armed
+// conversation whose continue lands on that account, through the conversation's own reading edge (auto-resume noteLanesOffered →
+// noteQuotaReading: its shot per wall, its gate hold, the breaker, the gate and the spend authorizer, as for its own turn's reading).
+// Before this, only a conversation's OWN turn's reading reached its wait (the rate_limit_event road above): a reading of the same
+// account filed by any other road (a refresh, the panel, another conversation's turn) continued nobody — the row's missing link.
+// ONE PACER in memory carries the offers: one ask at a time, the next OFFER_PACE_MS after the previous conversation LEFT its gate
+// (OFFER_GATE_WAIT_MS its bound: the bulk resume's order); at most one walk of an account's waits per OFFER_WALK_FLOOR_MS, the newest
+// reading kept for it. Nothing is stored: a restart drops the queue, and the account's next reading offers again. Only THIS hub's
+// cache (the event's cacheDir); never the statusline's direct write (`direct`, r5330 (9)); the event's account and the fire's
+// identity are ONE spelling (the usage cache key fireIdentityFor answers).
+const OT = offerTiming && typeof offerTiming === 'object' ? offerTiming : {};
+const OFFER_PACE_MS = Number(OT.paceMs ?? 2500), OFFER_GATE_WAIT_MS = Number(OT.gateWaitMs ?? 90e3), OFFER_WALK_FLOOR_MS = Number(OT.floorMs ?? 20e3), OFFER_POLL_MS = Number(OT.pollMs ?? 250);
+const POOL_THRESH = require('../account-pool-auto.js').THRESH;
+const OFFER_HOT = Object.freeze({ 'plan:5h': POOL_THRESH.fiveHour.hot, 'plan:7d': POOL_THRESH.weekly.hot, model: POOL_THRESH.weekly.hot });   // the pool's hot line, % left
+const _offerRows = new Map(), _offerWalkAt = new Map(), _offerWalkTimer = new Map(), _offerQueue = [];
+let _offerBusy = false;
+function offerFiled(e) {
+  if (!e || e.direct || !e.key || !Array.isArray(e.lanes) || !e.lanes.length) return;
+  if (!e.cacheDir || path.resolve(String(e.cacheDir)) !== path.resolve(USAGE_CACHE_DIR)) return;
+  const member = String(e.key);
+  _offerRows.set(member, e.lanes);
+  const wait = OFFER_WALK_FLOOR_MS - (Date.now() - (_offerWalkAt.get(member) || 0));
+  if (wait > 0 && _offerWalkAt.has(member)) {
+    if (!_offerWalkTimer.has(member)) { const t = setTimeout(() => { _offerWalkTimer.delete(member); offerWalk(member); }, wait); if (t.unref) t.unref(); _offerWalkTimer.set(member, t); }
+    return;
+  }
+  offerWalk(member);
+}
+function offerWalk(member) {
+  const rows = _offerRows.get(member);
+  _offerRows.delete(member);
+  if (!rows) return;
+  const ar = getAutoResume();
+  if (!ar || typeof ar.noteLanesOffered !== 'function') return;
+  _offerWalkAt.set(member, Date.now());
+  const ids = (() => { try { return ar.armedIds?.() || []; } catch { return []; } })();
+  let n = 0;
+  for (const id of ids) {
+    const s = activeSessions.get(id);
+    if (!s || s._isStreaming) continue;
+    let on = null;
+    try { const f = fireIdentityFor(s); on = f && f.key ? String(f.key) : null; } catch { on = null; }
+    if (on !== member) continue;
+    const q = _offerQueue.find((x) => x.id === id);
+    if (q) { q.rows = rows; q.member = member; continue; }   // still queued: it takes the newest reading
+    _offerQueue.push({ id, member, rows });
+    n++;
+  }
+  if (n) console.log(`[auto-resume] a reading of an account was filed: ${n} conversation(s) waiting on it are offered it, one at a time`);
+  offerNext();
+}
+function offerNext() {
+  if (_offerBusy) return;
+  const q = _offerQueue.shift();
+  if (!q) return;
+  _offerBusy = true;
+  const s = activeSessions.get(q.id);
+  let r = null;
+  try { r = s ? getAutoResume()?.noteLanesOffered?.(q.id, q.rows, { member: q.member, hotPct: OFFER_HOT }) : null; } catch { r = null; }
+  const done = () => { _offerBusy = false; offerNext(); };
+  if (!r || !r.fired) { done(); return; }   // nothing was asked: the next at once
+  const started = Date.now();
+  const left = () => {
+    if (s && s._arFiring && Date.now() - started < OFFER_GATE_WAIT_MS) { const t = setTimeout(left, OFFER_POLL_MS); if (t.unref) t.unref(); return; }
+    const t = setTimeout(done, OFFER_PACE_MS); if (t.unref) t.unref();
+  };
+  left();
+}
+usageWrite.onLanesRead(offerFiled);
 // THE engine's login reader (2026-09-07). ONE memoized read per tick per
 // member: loginStateOf hits the credential file, and a single pool decision
 // asks about the same member several times. §ban-safety: file reads only —

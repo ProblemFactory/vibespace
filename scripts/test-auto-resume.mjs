@@ -690,10 +690,10 @@ const EDIT_NO_EDGE_GUARD = [
   "    if (r0 && r0.edgeSpent && r0.edgeSpent === wall) return { ...v, open: false, why: 'already-refuted', wallOpen: true, fired: false };",
   '    // PRE-FIX: no edge-spent guard — every healthy reading re-enters fireNow'];
 // THE FIRE CALL, verbatim, as the anchor both journal controls rewrite around.
-const EDGE_FIRE_CALL = "    const head = `${a.watch ? 'watched' : 'armed'} window reopened (${why})`;\n    const fired = fireNow(id, head, { via: 'reading', wall });";
+const EDGE_FIRE_CALL = "    const head = `${a.watch ? 'watched' : 'armed'} window reopened (${why})`;\n    const fired = fireNow(id, head, { via: READING_EDGE, wall, member: member ? String(member) : null });   // `member` (U2): an OFFERED reading lifts the cap's hold only on the account it is a reading of";   // B-9a24 U2: the origin is the module's private token
 const EDIT_OPTIMISTIC_LOG = [
   EDGE_FIRE_CALL,
-  "    const head = `${a.watch ? 'watched' : 'armed'} window reopened (${why})`;\n    log(`[auto-resume] ${id}: ${head} — continuing now`); // PRE-FIX (round 1): said before the attempt, once per reading\n    const fired = fireNow(id, head, { via: 'reading', wall });"];
+  "    const head = `${a.watch ? 'watched' : 'armed'} window reopened (${why})`;\n    log(`[auto-resume] ${id}: ${head} — continuing now`); // PRE-FIX (round 1): said before the attempt, once per reading\n    const fired = fireNow(id, head, { via: READING_EDGE, wall });"];
 // ── THE ROUND-3 SHAPES ─────────────────────────────────────────────────────
 // EDIT_R2_JOURNAL is round 2 as SHIPPED: the success line is written by the
 // CALLER from `attemptFire`'s return value — which is `true` for a gate that
@@ -702,7 +702,7 @@ const EDIT_OPTIMISTIC_LOG = [
 // the other half: a veto stamped nothing, so the next push re-entered the gate.
 const EDIT_R2_JOURNAL = [
   EDGE_FIRE_CALL,
-  "    const head = `[auto-resume] ${id}: ${a.watch ? 'watched' : 'armed'} window reopened (${why})`;\n    const fired = fireNow(id, 'the usage window reopened', { via: 'reading', wall });\n    if (fired) log(`${head} — continued now`); // ROUND 2: read from a return value that does not know yet"];
+  "    const head = `[auto-resume] ${id}: ${a.watch ? 'watched' : 'armed'} window reopened (${why})`;\n    const fired = fireNow(id, 'the usage window reopened', { via: READING_EDGE, wall });\n    if (fired) log(`${head} — continued now`); // ROUND 2: read from a return value that does not know yet"];
 const EDIT_NO_EDGE_HOLD = [
   "    if (r0 && r0.edgeHeld && r0.edgeHeld.wall === wall && Date.now() < r0.edgeHeld.until) {\n      return { ...v, open: false, why: 'gate-held', wallOpen: true, fired: false };\n    }",
   '    // PRE-FIX (r2): a gate veto stamps nothing, so the next push re-enters the gate'];
@@ -711,10 +711,10 @@ const EDIT_NO_EDGE_HOLD = [
 // DELIVERED. It is indistinguishable from the shipped rule while the caller
 // reports every outcome — and it is the whole loop again when one does not.
 const EDIT_SPEND_ON_REJECTION = [
-  ["    if (origin && origin.via === 'reading' && origin.wall) r.edgeSpent = origin.wall;\n    r.last = { key: key || null, at: now, kind };",
+  ["    if (origin && origin.via === READING_EDGE && origin.wall) r.edgeSpent = origin.wall;\n    r.last = { key: key || null, at: now, kind };",
     "    r.last = { key: key || null, at: now, kind, via: (origin && origin.via) || null, wall: (origin && origin.wall) || null };"],
   ['    if (!r.last) return false;         // the rejection did not answer a fire of ours\n    const key = r.last.key || null;',
-    "    if (!r.last) return false;\n    const key = r.last.key || null;\n    if (r.last.via === 'reading' && r.last.wall) r.edgeSpent = r.last.wall; // DRAFT: stamped on the report, not the spend"]];
+    "    if (!r.last) return false;\n    const key = r.last.key || null;\n    if (r.last.via === READING_EDGE && r.last.wall) r.edgeSpent = r.last.wall; // DRAFT: stamped on the report, not the spend"]];
 /** A patched copy of auto-resume.js. Every replacement is counted and the count
  *  is asserted by the caller — an unpatched "control" is not a control. */
 function mutantAr(edits) {
@@ -2386,7 +2386,7 @@ await (async () => {
   ];
   for (const [n, c] of tbl) ok('18b. PURE: ' + n, c);
   // THE MODULE: an arm at the plan's reset, the stop fact a model's cap three hours on; the gate may move the conversation
-  const scene = (mod, { member = 'A', model = 'claude-opus-5-5', gateMovesTo = null, capAt = T + 3 * 3600e3, doors = false } = {}) => {
+  const scene = (mod, { member = 'A', model = 'claude-opus-5-5', gateMovesTo = null, capAt = T + 3 * 3600e3, doors = false, offers = false } = {}) => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-ar-mcap-')), sent = [], logs = [], lists = [], sessions = new Map();
     let on = member;
     const ar = mod.create({ dataDir: dir, activeSessions: sessions, serverSetting: () => true, log: (l) => logs.push(String(l)), onListChange: () => lists.push(1),
@@ -2402,6 +2402,14 @@ await (async () => {
       out.wake = ar.fireNow('m', 'a member read usable'); out.claim = ar.fireNowOnClaim('m', 'a reset claim');
       out.sentDoors = sent.length; out.saidDoors = logs.filter((l) => /m: the wall was the opus cap/.test(l)).length; out.stillAt = (ar._armed.get('m') || {}).resetsAt;
     }
+    if (offers && a && !sent.length) {   // B-9a24 U2 (r5330 (5)): the cap's hold is lifted only by the READING EDGE's own origin, and only on its account
+      const capRow = { lane: QM.scopedLimitId('opus'), at: Date.now() + 1, usedPct: 2, resetsAt: Math.floor(Date.now() / 1000) + 86400, mark: false };
+      ar.fireNow('m', 'a plain origin handed in', { via: 'reading', wall: 'x' }); out.plain = sent.length;
+      if (typeof ar.noteLanesOffered === 'function') {
+        ar.noteLanesOffered('m', [capRow], { member: 'B' }); out.otherMember = sent.length;   // a reading of ANOTHER account: the hold stands
+        ar.noteLanesOffered('m', [capRow], { member: 'A' }); out.ownMember = sent.length;     // a reading of ITS account stating the cap open: continued
+      }
+    }
     if (a && !sent.length) {   // the cap's reset comes and LANDS (the fact's own reset now a minute behind the clock): the wait ends
       sessions.get('m')._stoppedBy = { ...sessions.get('m')._stoppedBy, resetsAt: Date.now() - CAP_LAND_MS - 1 };
       ar.tick(a.resetsAt + GRACE_MS + 1); out.after = sent.length; out.armedAfter = ar._armed.has('m');
@@ -2410,6 +2418,11 @@ await (async () => {
     return out;
   };
   const r = scene(real, { doors: true });
+  const rO = scene(real, { offers: true });
+  ok('18b. B-9a24 U2: a plain { via: \'reading\' } handed to fireNow lifts nothing (the edge\'s origin is the module\'s own token); an OFFERED reading of another account leaves the cap\'s hold; one of ITS account stating the cap open continues it', rO.plain === 0 && rO.otherMember === 0 && rO.ownMember === 1, JSON.stringify(rO));
+  const mP = mutantAr([["      if (!(origin && origin.via === READING_EDGE && (!origin.member || origin.member === key2)) && capHeld(id, session, key2)) return false;", "      if (!(origin && origin.via === 'reading') && capHeld(id, session, key2)) return false;   /* the release's string */"]]);
+  const rP = mP.mod ? scene(mP.mod, { offers: true }) : null;
+  ok('18b. RED: the release\'s string origin — a plain { via: \'reading\' } any caller hands in lifts the cap\'s hold', mP.hits === 1 && !!rP && rP.plain === 1, mP.err || JSON.stringify(rP));
   ok('18b. THE MODULE: the plan\'s window reset, the opus cap still stands on the same member ⇒ NOT continued, re-armed a minute after the cap\'s reset, said once, the list told; at that time it continues once', r.sent === 0 && r.resetsAt === T + 3 * 3600e3 + CAP_LAND_MS && r.watch === false && r.said === 1 && r.lists >= 1 && r.after === 1, JSON.stringify(r));
   ok('18b. THE MODULE: the other doors onto the SAME member (a member read «usable», a reset claim) are held too — nothing sent, the wait unchanged, nothing said again', r.sentDoors === 0 && r.saidDoors === 1 && r.stillAt === r.resetsAt, JSON.stringify(r));
   const rFar = scene(real, { capAt: T + 5 * 24 * 3600e3 });
@@ -2420,7 +2433,7 @@ await (async () => {
   ok('18b. THE MODULE: the pre-fire gate moves it onto another member ⇒ continued (the hold is asked AFTER the gate, of the identity it lands on)', rG.sent === 1, JSON.stringify(rG));
   const rS = scene(real, { model: 'claude-sonnet-5-5' });
   ok('18b. THE MODULE: the conversation asks a model the opus cap does not draw ⇒ continued', rS.sent === 1, JSON.stringify(rS));
-  const NEEDLE = "      if (!(origin && origin.via === 'reading') && capHeld(id, session, key2)) return false;";
+  const NEEDLE = "      if (!(origin && origin.via === READING_EDGE && (!origin.member || origin.member === key2)) && capHeld(id, session, key2)) return false;";
   const mC = mutantAr([[NEEDLE, '      /* the hold removed */']]);
   const rRed = mC.mod ? scene(mC.mod) : null;
   ok('18b. RED: without the hold the timed continue goes at the plan\'s reset into the cap that still stands', mC.hits === 1 && !!rRed && rRed.sent === 1, mC.err || JSON.stringify(rRed));
