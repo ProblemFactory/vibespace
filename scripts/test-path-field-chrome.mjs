@@ -602,6 +602,12 @@ console.log('\n── ⑨b setDerived + the live 由名字 chips (lane new-sessi
   await until(async () => { const c = await nameChips(); return c.length === 2 && c[0].path === IR + '/测试' && c[0].isNew; }, 4000);
   {
     await ev(`window.__log.length = 0; window.pf.setDerived(${JSON.stringify(IR)}, { note: 'n' }); true`);
+    // r5713 (placed, lane mask-value-shape): THE FIELD LEFT for the name field commits its own text by a timer of its own (150 ms after its
+    // focusout — path-field.js «LEAVING the field commits it»). This leg reached `before` within a few ms of that commit in every run read,
+    // and a commit landing between that read and the press was counted as the press's (red once in three; formed at will by holding that
+    // timer past the read). The press is made on what a person has: the leaving commit LANDED — its fact in the page's timeline, kept
+    // since the focus move — before the field's answer, the chip's place and `before` are read
+    const left = await until(`window.__tl.some((x) => x.ev === 'commit' && x.how === 'blur')`, 4000);
     // (B-d833, the box pre-run r156: the press is on what a PERSON sees — the field's ask landed and the chips row still for two reads; what
     // lies under the click point is printed and must be the chip: a press read from a row still being redrawn landed on another chip)
     await until(async () => !(await ev(`!!document.querySelector('.path-field')?.dataset.pending`)), 8000);
@@ -617,7 +623,7 @@ console.log('\n── ⑨b setDerived + the live 由名字 chips (lane new-sessi
     console.log(`  · ⑨b commits before the press: ${JSON.stringify(before)}`);
     const commits = (await log()).filter((x) => x.ev === 'commit').slice(before.length), tickOn = await ev(`!!document.querySelector('.pf-under input[data-act="tick"]')?.checked`);
     ok('a press on the 新建 chip fills the field and commits it as a pick with the tick (made at use — create: true)', !!got && got.how === 'pick' && got.create === true && got.path === IR + '/测试' && (await cwd()) === '~/work/investor-relations/测试', { got, cwd: await cwd(), log: await log(), verdict: await ev('window.pf.verdict()'), line: await under() });
-    ok('…the PRESS makes ONE commit, the chip\'s own pick (no blur-commit of the box\'s old text at the press), and the line\'s create tick CHECKED (made at use)', commits.length === 1 && commits[0].how === 'pick' && tickOn, { commits, tickOn, line: await under() });
+    ok('…the PRESS makes ONE commit, the chip\'s own pick (no blur-commit of the box\'s old text at the press), and the line\'s create tick CHECKED (made at use)', !!left && commits.length === 1 && commits[0].how === 'pick' && tickOn, { left: !!left, commits, tickOn, line: await under() });
     ok('…it made nothing yet', !fs.existsSync(IR + '/测试'));
   }
   await shot('09b-derived-and-name-chips');
