@@ -250,19 +250,36 @@ async function heldLeg(mod) {
 }
 // ⑤ (r1976's legs) THE MEMO DROPPED AT A REPLY · THE ROUTE ANSWERS A HELD FOLDER WITH ITS AGE · ONE UNREADABLE FILE · THE LATER READING
 {
-  // the groups' memo never outlives the reply it was built on: an identity another process filed reaches resolveIdentity's groups at the next reply
-  const memoScene = async (engMod) => {
+  // the groups' memo never outlives the reply it was built on: an identity another process filed reaches resolveIdentity's groups at the next reply.
+  // B-3dbd (lane bl-tests-e, 主开发 r5680 / r5696): A LANDING DROPS THE MEMO BY ITSELF (accounts.landedEpoch, 主开发 r3680) — the release's
+  // scene built its memo before the store's first folder reads had landed, and under load they landed inside the reply's window: the memo
+  // was rebuilt with no reply, and the CONTROL (the memo kept across a reply) read red (4 one-zone reds in the 72 h tally, UTC zone; placed
+  // at will: a landing between the reply and the ask, the landed epoch 0 → 4, red in both zones). Now every row's folder LANDS FIRST, the
+  // memo is built after it, and the control is judged only with its WITNESS — no landing between the memo and its ask (else a named skip)
+  const memoScene = async (engMod, { placeLanding = false } = {}) => {
     const w = world(3); const eng = await quiet(() => engineOf(engMod, w));
-    eng.usageIdentityGroupsCached();   // the memo built on the boot's reply
     const id = w.am.createSubscription({ name: 'acct-new' }).id;   // the engine's own account manager knows it
     fs.writeFileSync(path.join(w.am.subDir(id), '.credentials.json'), CREDS(id), { mode: 0o600 });
+    w.am.list(); await w.am.displaySettled();   // every row's folder landed: no landing is still to come
+    const e0 = w.am.landedEpoch();
+    eng.usageIdentityGroupsCached();   // the memo built now, on the boot's reply, after every landing
     fs.writeFileSync(path.join(w.cacheDir, id + '.json'), reading(NOW, 'org-new-' + (++seq)));
     await F.forDir(w.cacheDir).refresh();
-    return [...eng.usageIdentityGroupsCached().values()].some((g) => g.accountIds.includes(id));
+    if (placeLanding) {   // the race, PLACED: a row's sign-in file changed and its folder read again — it lands between the reply and the ask
+      fs.writeFileSync(path.join(w.am.subDir(w.ids[0]), '.credentials.json'), JSON.stringify({ claudeAiOauth: { accessToken: 'tok-moved', refreshToken: 'r-moved', expiresAt: NOW + 72e5, refreshTokenExpiresAt: NOW + 30 * 86400e3, subscriptionType: 'pro' } }), { mode: 0o600 });   // a fact a row shows changes (its plan, its expiry)
+      w.am.displayRefresh(w.ids[0]); await w.am.displaySettled();
+    }
+    const e1 = w.am.landedEpoch();
+    return { inGroups: [...eng.usageIdentityGroupsCached().values()].some((g) => g.accountIds.includes(id)), e0, e1 };
   };
-  ok(!!(await memoScene(ENG)), '⑤ the groups\' memo is dropped at a folder reply: an identity filed by another process is in resolveIdentity\'s groups at the next reply');
+  ok(!!(await memoScene(ENG)).inGroups, '⑤ the groups\' memo is dropped at a folder reply: an identity filed by another process is in resolveIdentity\'s groups at the next reply');
   const NoDrop = M.load('src/server/usage-pool-engine.js', anchored(E_SRC, "usageFolder.onReply(() => { _identGroupsMemo.groups = null; });", '', 'the memo kept across a reply'), 'memo-kept');
-  ok(!!(!(await memoScene(NoDrop))), 'CONTROL (the memo kept across a reply): the new identity stays out of the groups for the memo\'s life — red');
+  const k = await memoScene(NoDrop);
+  if (k.e1 !== k.e0) console.log(`  ⊘ SKIP CONTROL (the memo kept across a reply) — the scene did not form: a row's folder landed between the memo and its ask (landed ${k.e0} → ${k.e1}), which drops the memo by itself — not judged`);
+  else ok(!!(!k.inGroups), `CONTROL (the memo kept across a reply; witnessed: no landing between the memo and its ask, landed ${k.e0} both times): the new identity stays out of the groups for the memo's life — red`);
+  const kp = await memoScene(NoDrop, { placeLanding: true });
+  if (!(kp.e1 > kp.e0)) console.log(`  ⊘ SKIP the race at will — the placed landing did not land a change (landed ${kp.e0} → ${kp.e1}) — not judged`);
+  else ok(!!kp.inGroups, `the race at will (witnessed: landed ${kp.e0} → ${kp.e1}): a landing PLACED between the memo and its ask drops the memo by itself — the release's control read red there`);
 }
 {
   // a held folder: the route answers with the kept readings and SAYS how old they are
