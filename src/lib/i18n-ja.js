@@ -9555,6 +9555,8 @@ export default {
   "{count} asks alone — open it to decide": "{count}は個別に確認します — 開いて決めてください",
   "{n} more arrived after you pressed — still waiting": "押した後にさらに {n} 件届きました — まだ待機中",
   "changed after you saw it — still waiting": "表示後に変わりました — まだ待機中",
+  "Allowed for an hour": "1 時間許可中",
+  "{class} from {conversation} — until {time}": "{conversation} からの{class} — {time} まで",
   "{n} other call": "その他のリクエスト {n} 件",
   "{n} other calls": "その他のリクエスト {n} 件",
   "{n} more past the most one press covers — still waiting": "一度に承認できる上限を超えた {n} 件 — まだ待機中",

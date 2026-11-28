@@ -220,10 +220,16 @@ router.post('/api/channels/api/proposals/:id/reject', (req, res) => {
 });
 // r5730 / r5731 (the owner's yes r5735 — lane bl-proposals): ONE PRESS FOR MANY — a card of many's bulk press and its deny are a
 // PERSON's (THE person verdict: no bearer anywhere, the instance's own page); what runs is what was shown (the orchestrator's judge)
-const coverPressOf = (req) => { const b = req.body || {}; return { conv: String(b.conv || ''), cred: String(b.cred || ''), items: (Array.isArray(b.items) ? b.items : []).slice(0, 64).map((x) => ({ id: String((x && x.id) || ''), shown: String((x && x.shown) || '') })) }; };
+const coverPressOf = (req) => { const b = req.body || {}; return { conv: String(b.conv || ''), cred: String(b.cred || ''), items: (Array.isArray(b.items) ? b.items : []).slice(0, 64).map((x) => ({ id: String((x && x.id) || ''), shown: String((x && x.shown) || '') })), seen: (Array.isArray(b.seen) ? b.seen : []).slice(0, 64).map((x) => String(x || '')) }; };
 const coverAnswer = (res, r) => res.status(r.ok ? 200 : (r.code === 'api_unread' || r.status === 503) ? 503 : 400).json(r);
 router.post('/api/channels/api/cards/approve', async (req, res) => {
   try { if (refuseAgentBearer(req, res, API_IS_OWNERS)) return; const who = personVerdict(req); if (!who.ok) return bad(res, 403, DECIDE_REFUSED[who.code] || DECIDE_REFUSED.cross_site, { code: who.code }); coverAnswer(res, await rawApi().approveMany(coverPressOf(req), { by: 'user' })); } catch (e) { fail(res, e); }
+});
+router.post('/api/channels/api/cards/window', async (req, res) => {   // «Allow <class> for 1 hour»: a person's; the end the card showed
+  try { if (refuseAgentBearer(req, res, API_IS_OWNERS)) return; const who = personVerdict(req); if (!who.ok) return bad(res, 403, DECIDE_REFUSED[who.code] || DECIDE_REFUSED.cross_site, { code: who.code }); const b = req.body || {}; coverAnswer(res, await rawApi().openWindow({ ...coverPressOf(req), cls: String(b.cls || ''), until: Number(b.until) || null }, { by: 'user' })); } catch (e) { fail(res, e); }
+});
+router.delete('/api/channels/api/:cred/windows', async (req, res) => {   // the hour's revoke (the API access dialog): a person's
+  try { if (refuseAgentBearer(req, res, API_IS_OWNERS)) return; const who = personVerdict(req); if (!who.ok) return bad(res, 403, DECIDE_REFUSED[who.code] || DECIDE_REFUSED.cross_site, { code: who.code }); const b = req.body || {}; coverAnswer(res, await rawApi().closeWindow(String(req.params.cred), String(b.conv || ''), String(b.cls || ''), { by: 'user' })); } catch (e) { fail(res, e); }
 });
 router.post('/api/channels/api/cards/deny', (req, res) => {
   try { if (refuseAgentBearer(req, res, API_IS_OWNERS)) return; const who = personVerdict(req); if (!who.ok) return bad(res, 403, DECIDE_REFUSED[who.code] || DECIDE_REFUSED.cross_site, { code: who.code }); coverAnswer(res, rawApi().denyMany(coverPressOf(req), { by: 'user', reason: (req.body || {}).reason || null })); } catch (e) { fail(res, e); }

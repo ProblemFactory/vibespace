@@ -968,6 +968,7 @@ scripts/test-channel-api-window.mjs — fast, PURE: a window's end, its class, i
 scripts/test-channel-api-describer.mjs — fast, PURE + the registry: a kind's own describer's words, checked; a kind with none says its method, path and size
 scripts/test-channel-api-group-page.mjs — fast, the real page module (esbuild) over a minimal DOM: the mock's three scenes, one card, no button on a line, the presses, a line opened alone, the chat's rows
 scripts/test-channel-api-group-press.mjs — fast, the real orchestrator: what runs is what was shown (a changed line, a later one, a delete, another conversation's: none), «Deny these n», the bound of 25
+scripts/test-channel-api-window-door.mjs — fast, the real grants store + engine: the window's ONE door; every other writer refuses a row whose windows change; the press, the shown end, the revoke
 scripts/test-channel-revisions.mjs — fast, in-process (lanes channel-record-revisions, -recall-engine-leg, -recall-ledger): ①–⑥ PURE; ⑦ ENGINE legs per road (wake, refused, free stash, digest, two roads, fair cap) ⇒ ONE note; ⑧ the ledger door census; ⑨ key + cap
 scripts/test-channel-send-files.mjs — fast, in-process (lanes channel-send-files, slack-file-send-key, lark-send-hold, channel-upload-retry): Lark / Slack files over stub HTTP — request tables, the receipt per part, the send hold, ⑫ a failed upload retried (R⑧–R⑮), ⑫b ⑫c its vendor wait + budget
 scripts/test-feed-miss-ui.mjs — lane lark-search-miss (heavy): real server on the fake feed, the owner's state seeded (feed row + miss memo), zh chrome: one quiet feed line, its facts the tooltip, the view's classified misses; FEED_MISS_BASE=<sha> draws before.png
@@ -11668,6 +11669,12 @@ an hour, is refused at the model's door, as vault-use's hour is). `open(entry, c
 `check` / `live` — a window admits a call of its class only while now < until; `close` (a revoke); `pruned` (an ended one leaves at the row's
 next write). No second password: the window is bounded by conversation, account, class and the clock, and every use is shown. Gate:
 scripts/test-channel-api-window.mjs (fast).
+
+**The window's ONE door (server piece 2, r5809).** Only src/server/channels-grants.js `setApiWindow` (through the engine's wrapper, which
+refuses an agent's `by`) writes a channel-api row whose windows change — the grants store's `set(…, by, {windowDoor: true})`; every other
+writer (setApiRows, the grants editor, a standing request, an agent) is refused `window_one_door`, and setApiRows keeps the stored windows as
+they are (a row carrying windows of its own is refused). The orchestrator's `openWindow` / `closeWindow` write an audit line (verdict
+`window`); `ownerView().windows` lists the open ones; the API access dialog shows «Allowed for an hour», one row a window, with Revoke.
 
 ### src/channel-acl.js (PURE)
 

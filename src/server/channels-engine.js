@@ -10668,6 +10668,10 @@ function create(deps = {}) {
   // B-4852: an ENDED one re-reads its recorded OWN groups' ancestors NOW (a parent removed since no longer counts); a read that throws
   // is UNKNOWN (a parent's grant undecided, refused by name; the own groups still judged) — never the wider lineage recorded at filing
   const lineageNowOf = (ctx) => { if (typeof lineageOf !== 'function') return ctx; let inh = []; try { inh = (lineageOf(Array.isArray(ctx.groups) ? ctx.groups.map(String) : []) || []).map(String); } catch { inh = null; } return { ...ctx, inheritedGroups: inh }; };   // a read that throws is UNKNOWN (null ⇒ unreadable), never «no parents» (主开发 07:59Z, the seventh site)
+  /** r5809 (lane bl-proposals): the hour window's one door, its list, a conversation's own entry (src/server/channels-grants.js). */
+  async function setApiWindow(cred, principal, fn, { by = 'user' } = {}) { if (/^agent:/.test(String(by))) return { ok: false, code: 'not-yours', error: 'an hour window is the user\'s to allow' }; return CG.setApiWindow(cred, principal, fn, { by }); }
+  function apiWindows() { return CG.apiWindows(); }
+  function apiEntryOf(cred, principal) { return CG.apiEntryOf(cred, principal); }
   function apiTierFor(ctx, cred) { const live = ctx && ctx.kind === 'agent' ? liveGroupsOf(ctx.id) : null; return ACL.effectiveApi(live ? { ...ctx, groups: live.groups, inheritedGroups: live.inherited, ...(live.groupsUnreadable === true ? { groupsUnreadable: true } : {}) } : ctx && ctx.kind === 'agent' ? lineageNowOf(ctx) : ctx, String(cred || ''), apiGrants()); }
   /** A Channels account as a raw-API credential: its kind, its adapter's DECLARED raw-API row (`api`), its label, its
    *  bearer, the account's meter. `null` = no such account. */
@@ -10856,6 +10860,9 @@ function create(deps = {}) {
     apiGrants: ['refused', 'sync', 'refused while paused (no allow row): the credential-level rows of the raw-API grants'],
     apiExceptOf: ['refused', 'sync', 'refused while paused (no allow row): one CG rows except list channels-engine.js:9497'],
     setApiGrants: ['refused', 'async', 'refused while paused (no allow row): the raw-API grants, their own store — reads no conversation'],
+    setApiWindow: ['refused', 'async', 'refused while paused (no allow row): a conversation’s hour window on the raw-API grants, their own store — reads no conversation'],
+    apiWindows: ['refused', 'sync', 'refused while paused (no allow row): the hour windows of the raw-API grants'],
+    apiEntryOf: ['refused', 'sync', 'refused while paused (no allow row): one conversation’s raw-API entry (its windows)'],
     apiTierFor: ['refused', 'sync', 'refused while paused (no allow row): ACL.effectiveApi over apiGrants channels-engine.js:9510'],
     apiCredential: ['refused', 'sync', 'refused while paused (no allow row): the raw API src/server/channel-api.js reads no conversation — see the line: its vendor call is the agent’s own act under its grant'],
     apiAccounts: ['refused', 'sync', 'refused while paused (no allow row): adapters.json records declaring a raw-API row channels-engine.js:9554'],
@@ -11073,7 +11080,7 @@ function create(deps = {}) {
     setAssignment, setFilter, estimateFilter, settleWakes, coalesceSeconds,
     previewRule,   // lane notify-rules-r2: the Notify… dialog's local preview of ONE keyword / regex rule
     // B-2198: the raw API's engine side (src/server/channel-api.js is its orchestrator)
-    apiGrants, apiExceptOf, setApiGrants, apiTierFor, apiCredential, apiAccounts,
+    apiGrants, apiExceptOf, setApiGrants, setApiWindow, apiWindows, apiEntryOf, apiTierFor, apiCredential, apiAccounts,
     // P3: outbox / policy / reach + the agent-facing reads (§9, §8, §11)
     composeEach,   // lane webhook-l1-server: compose --caller ⇒ one proposal per caller (its own line: test-channel-outbox anchors the next)
     propose, approve: (id, o) => onProposal(id, () => approve(id, o)), reject: (id, o) => onProposal(id, () => reject(id, o)), outboxView, expireSweep, pointerSync, receipt,

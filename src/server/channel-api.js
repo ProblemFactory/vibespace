@@ -19,7 +19,8 @@ const HOLD = require('../store-read-hold.js');   // 主开发 r3005 (the content
 const path = require('path');
 const crypto = require('crypto');
 const F = require('../channel-api.js');
-const G = require('../channel-api-group.js');   // r5730 / r5731 (lane bl-proposals): one press for many — the cover's ONE judge
+const G = require('../channel-api-group.js');
+const WIN = require('../channel-api-window.js');   // r5809: the hour window's one writer and reader   // r5730 / r5731 (lane bl-proposals): one press for many — the cover's ONE judge
 const { toAgentText } = require('../peer-text.js');
 const { redactSecrets, REDACTED } = require('../secret-shapes.js');
 
@@ -450,7 +451,8 @@ function create({ dataDir, engine, getMounts = () => null, fetchFn = (typeof fet
     // B-f276 family unit 2 (the census's MS1): mounts.json HELD lends no client because it is UNREAD — the view says so (a remover
     // never reads a held store's silence as «the account was removed»)
     const mountsHeld = (() => { try { const m = getMounts(); return !!(m && typeof m.unreadWords === 'function' && m.unreadWords()); } catch { return false; } })();
-    return { ...(hold.held() ? { held: hold.words(), code: 'api_unread' } : {}), ok: true, ...(mountsHeld ? { mountsHeld: true } : {}), creds: allCreds().map((c) => ({ ...c, grants: rows.filter((g) => g.scope && g.scope.id === c.id).map((g) => ({ principal: g.principal, tier: g.api, perDay: g.perDay || null })), except: e && typeof e.apiExceptOf === 'function' ? e.apiExceptOf(c.id) : [], shapes: state.shapes.filter((s) => s.cred === c.id), sensitive: (F.vendorRowOf(credentialOf(c.id)) || { sensitive: [] }).sensitive.map((re) => re.source) })), proposals: Object.values(state.proposals).sort((a, b) => b.at - a.at).slice(0, 50).map((p) => proposalView(p)) };
+    const windows = (() => { try { const t = now(); return (e && typeof e.apiWindows === 'function' ? e.apiWindows() : []).filter((w) => w.until > t); } catch { return []; } })();   // r5809: the hour windows still open
+    return { ...(hold.held() ? { held: hold.words(), code: 'api_unread' } : {}), ok: true, ...(mountsHeld ? { mountsHeld: true } : {}), creds: allCreds().map((c) => ({ ...c, grants: rows.filter((g) => g.scope && g.scope.id === c.id).map((g) => ({ principal: g.principal, tier: g.api, perDay: g.perDay || null })), except: e && typeof e.apiExceptOf === 'function' ? e.apiExceptOf(c.id) : [], shapes: state.shapes.filter((s) => s.cred === c.id), sensitive: (F.vendorRowOf(credentialOf(c.id)) || { sensitive: [] }).sensitive.map((re) => re.source) })), proposals: Object.values(state.proposals).sort((a, b) => b.at - a.at).slice(0, 50).map((p) => proposalView(p)), windows };
   }
   async function setTiers(cred, list, { by = 'user', except = undefined, removeExcept = [] } = {}) {
     const e = eng();
@@ -691,6 +693,29 @@ function create({ dataDir, engine, getMounts = () => null, fetchFn = (typeof fet
     const denied = j.run.map((id) => { const r = reject(id, { reason, by }); return { id, ok: !!(r && r.ok) }; });
     return { ok: true, denied, ...coverFacts(j) };
   }
+  /** r5730 / r5731 / r5809: «ALLOW <CLASS> FOR 1 HOUR» — the window opened through its ONE door (the engine's setApiWindow over the
+   *  conversation's own entry; src/channel-api-window.js open: its end the earlier of the end the card SHOWED and one hour from the
+   *  press), then the class's lines the card drew run as a bulk press does. The window refused ⇒ nothing runs, said. A person's. */
+  async function openWindow(press, { by = 'user' } = {}) {
+    if (hold.held()) return heldRefusal();
+    const e = eng(), cls = String((press && press.cls) || ''), conv = String((press && press.conv) || ''), cred = String((press && press.cred) || '');
+    if (!e || typeof e.setApiWindow !== 'function') return { ok: false, code: 'unavailable', error: 'Channels are not available' };
+    if (!G.HOUR.includes(cls)) return { ok: false, code: 'window_class_not_allowed', error: 'an hour is offered for an upload or a large body only' };
+    if (!conv || !allCreds().some((c) => c.id === cred)) return { ok: false, code: 'not-found', error: 'no such account or conversation' };
+    const t0 = now();
+    const w = await e.setApiWindow(cred, { kind: 'agent', id: conv }, (entry) => WIN.open(entry, cls, { now: t0, by, shown: press.until }), { by });
+    if (!w || !w.ok) return { ok: false, code: (w && w.code) || 'window_refused', error: (w && w.error) || 'the hour was not opened — nothing ran' };
+    audit(cred, F.auditLine({ at: t0, principal: { kind: 'agent', id: conv }, conv, cred, req: { method: '', host: null, path: '', query: [] }, verdict: 'window', code: cls }));   // the hour opened: its class on the line (the window's end is in the grants audit)
+    const r = await approveMany({ ...press, cls }, { by });
+    return { ...r, window: { cls, until: w.window.until } };
+  }
+  /** …and its REVOKE (the API access dialog): the window taken away through the same door, at once. */
+  async function closeWindow(cred, conv, cls, { by = 'user' } = {}) {
+    const e = eng();
+    if (!e || typeof e.setApiWindow !== 'function') return { ok: false, code: 'unavailable', error: 'Channels are not available' };
+    const w = await e.setApiWindow(String(cred), { kind: 'agent', id: String(conv) }, (entry) => ({ ok: true, entry: WIN.close(entry, String(cls)) }), { by });
+    return w && w.ok ? { ok: true } : { ok: false, code: (w && w.code) || 'window_refused', error: (w && w.error) || 'the window could not be taken away' };
+  }
   function revokeShape(id) {
     if (hold.held()) return heldRefusal();
     const n = state.shapes.length;
@@ -709,7 +734,7 @@ function create({ dataDir, engine, getMounts = () => null, fetchFn = (typeof fet
     save(); notifyOwner([]);
   });
   const close = () => { try { offShapeLift(); } catch { } hold.stop(); };
-  return { creds, docs, call, proposalFor, logFor, ownerView, frozenFactsOf, moveBodies, bodyFileOf, setTiers, approve, approveMany, denyMany, resubmit, reject, revokeShape, auditTail, pending, close, isHeldUnread: () => !!hold.held(), heldWords: () => hold.words(), _hold: hold };
+  return { creds, docs, call, proposalFor, logFor, ownerView, frozenFactsOf, moveBodies, bodyFileOf, setTiers, approve, approveMany, denyMany, openWindow, closeWindow, resubmit, reject, revokeShape, auditTail, pending, close, isHeldUnread: () => !!hold.held(), heldWords: () => hold.words(), _hold: hold };
 }
 
 module.exports = { create, AUDIT_RING_BYTES, TAIL_LINES, TAIL_BYTES };

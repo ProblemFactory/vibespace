@@ -175,6 +175,17 @@ export async function showApiAccessDialog(app, cred) {
       r.append(el('code', '', s.shape), el('span', 'chat-status-dim', ` · ${s.principalName || s.principal}`), button(t('Revoke'), async () => { await fetchJson(`/api/channels/api/shapes/${encodeURIComponent(s.id)}`, { method: 'DELETE' }); await refresh(); }));
       body.appendChild(r);
     }
+    // r5809 (lane bl-proposals): ALLOWED FOR AN HOUR — each open hour window of this credential, with its Revoke (the window's own door)
+    const wins = (view.windows || []).filter((w) => w.cred === cur.id);
+    if (wins.length) {
+      body.appendChild(el('div', 'dialog-label', t('Allowed for an hour')));
+      const HOURW = { upload: t('uploads'), 'large-body': t('large requests') };
+      for (const w of wins) {
+        const r = el('div', 'chan-api-shape chan-api-window'); r.dataset.key = `${w.conv}|${w.cls}`;
+        r.append(el('span', '', t('{class} from {conversation} — until {time}', { class: HOURW[w.cls] || w.cls, conversation: w.conv, time: when(w.until, { words: true }) })), button(t('Revoke'), async () => { const a = await fetchJson(`/api/channels/api/${encodeURIComponent(cur.id)}/windows`, { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ conv: w.conv, cls: w.cls }) }); if (a && a.ok) r.remove(); else showToast((a && a.error) || t('VibeSpace did not answer this press — nothing was decided; press it again'), { type: 'error' }); }));
+        body.appendChild(r);
+      }
+    }
     // WAITING FOR YOU — the proposal cards of this credential
     body.appendChild(el('div', 'dialog-label', t('Waiting for you')));
     const mine = (view.cards || []).filter((p) => p.cred === cur.id && p.status === 'pending');

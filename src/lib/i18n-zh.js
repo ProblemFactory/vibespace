@@ -9556,6 +9556,8 @@ export default {
   "{count} asks alone — open it to decide": "{count}需单独询问——打开它来决定",
   "{n} more arrived after you pressed — still waiting": "你按下后又来了 {n} 个——仍在等待",
   "changed after you saw it — still waiting": "在你看过之后有变化——仍在等待",
+  "Allowed for an hour": "允许 1 小时",
+  "{class} from {conversation} — until {time}": "{conversation} 的{class}——到 {time} 为止",
   "{n} other call": "{n} 个其他请求",
   "{n} other calls": "{n} 个其他请求",
   "{n} more past the most one press covers — still waiting": "还有 {n} 个超出一次按下的上限——仍在等待",

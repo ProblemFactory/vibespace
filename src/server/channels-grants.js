@@ -470,9 +470,48 @@ function create({ grants = null, dataDir = null } = {}) {
   function setApiRows(cred, rows, { except = undefined, removeExcept = [], by = 'user' } = {}) {
     const s = S();
     if (!s) return { ok: false, code: 'store_unreadable', error: 'the grants store is not available — nothing was written' };
-    const to = (Array.isArray(rows) ? rows : []).map(entryOfApi).filter(Boolean);
+    if ((Array.isArray(rows) ? rows : []).some((g) => g && g.windows !== undefined)) return { ok: false, code: 'window_one_door', error: 'a tier save carries no hour window — it is written by its own door only' };   // r5809
+    // r5809: a tier save KEEPS each stored hour window as it is (its own door alone writes one); an entry that is a window only (its
+    // tier comes another way) stays
+    const kept = new Map(rowOf(DOORS.api, cred).to.filter((e) => e && Array.isArray(e.windows) && e.windows.length).map((e) => [GM.principalKey(e), e]));
+    const to = (Array.isArray(rows) ? rows : []).map(entryOfApi).filter(Boolean).map((e) => { const k = GM.principalKey(e), w = kept.get(k); if (!w) return e; kept.delete(k); return { ...e, windows: w.windows }; });
+    for (const w of kept.values()) to.push({ ...GM.bareOf(w), windows: w.windows });
     const ex = except === undefined ? [...rowOf(DOORS.api, cred).except] : exceptEntries(except);
     return s.set(DOORS.api, String(cred), { to, except: ex, removeExcept: Array.isArray(removeExcept) ? removeExcept : [] }, by);
+  }
+  /** r5809 (lane bl-proposals): THE HOUR WINDOW's ONE DOOR — `fn(entry)` (src/channel-api-window.js open / close, over the
+   *  conversation's OWN channel-api entry as stored, a bare one when it has none) answers {ok, entry, window?}; the entry is written back,
+   *  every other entry and the row's exceptions as stored, through the grants store's window door. An entry left with no tier and no
+   *  window leaves the row. → {ok, window} | a refusal by name. */
+  function setApiWindow(cred, principal, fn, { by = 'user' } = {}) {
+    const s = S();
+    if (!s) return { ok: false, code: 'store_unreadable', error: 'the grants store is not available — nothing was written' };
+    const pe = GM.fromChannelPrincipal(principal);
+    if (!pe || pe.kind !== 'conversation') return { ok: false, code: 'window_not_conversation', error: 'an hour window is a conversation\'s own' };
+    const [stored] = s.rowsFor(DOORS.api, String(cred));
+    const to = stored && Array.isArray(stored.to) ? stored.to.map((e) => ({ ...e })) : [];
+    const k = GM.principalKey(pe), i = to.findIndex((e) => GM.principalKey(e) === k);
+    const r = fn(i >= 0 ? to[i] : { ...pe });
+    if (!r || !r.ok) return r || { ok: false, code: 'window_refused', error: 'the window could not be written' };
+    const next = r.entry, empty = !next.tier && !(Array.isArray(next.windows) && next.windows.length);
+    if (i >= 0) { if (empty) to.splice(i, 1); else to[i] = next; } else if (!empty) to.push(next);
+    const w = s.set(DOORS.api, String(cred), { to, except: stored && Array.isArray(stored.except) ? stored.except : [] }, by, { windowDoor: true });
+    return w.ok ? { ok: true, window: r.window || null } : w;
+  }
+  /** r5809: every hour window of the raw-API rows (the owner's view, the API access dialog's «Allowed for an hour»): {cred, conv, cls, until, at}. */
+  function apiWindows() {
+    const ix = doorIndex(DOORS.api);
+    if (ix.unreadable) return [];
+    const out = [];
+    for (const [cred, r] of ix.rows) for (const e of r.to) if (e && e.kind === 'conversation' && Array.isArray(e.windows)) for (const w of e.windows) out.push({ cred, conv: e.key, cls: w.cls, until: w.until, at: w.at });
+    return out;
+  }
+  /** r5809: the conversation's own entry of a credential's raw-API row (its windows the call road asks live), or null. */
+  function apiEntryOf(cred, principal) {
+    const pe = GM.fromChannelPrincipal(principal);
+    if (!pe || pe.kind !== 'conversation') return null;
+    const k = GM.principalKey(pe);
+    return rowOf(DOORS.api, String(cred)).to.find((e) => GM.principalKey(e) === k) || null;
   }
   /** lane held-except-doors r2: the exceptions as STORED (the store's own row — one this release cannot read included, which
    *  the normalized index reads as none) — what a removal names. */
@@ -498,7 +537,7 @@ function create({ grants = null, dataDir = null } = {}) {
 
   return {
     DOORS, RES, grainResource, rowOf, resourcesOf, refusalOf, watchAdmitsFor, exceptBare, generation, plainGeneration, hasConversationRows, ruleIdsWithRows, ownConversationKeys, accessOf, exceptOf, conversationGrants, accountGrants, ruleGrants, apiGrants, watchOf,
-    watchLists, wakeAdmits, anyReachExcept, hasAnyExcept, grainChanges, setGrainRows, setLevel, setApiRows, removeAccount, removeRule, store: S,
+    watchLists, wakeAdmits, anyReachExcept, hasAnyExcept, grainChanges, setGrainRows, setLevel, setApiRows, setApiWindow, apiWindows, apiEntryOf, removeAccount, removeRule, store: S,
     entryOfWatch, watcherOfEntry, rowsCarrying, CARRY_BODIES_MAX,   // lane lg-group-parents B-526c
     rowsShort, healRows, carriedOf,   // r2541 (a) / r2933 / r3020: the heal at a start, by the save's own bounds, in one write
     unread,   // r3059: the grants unread — the wall every remover asks

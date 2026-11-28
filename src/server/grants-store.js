@@ -148,11 +148,18 @@ function create({ dataDir, wss = { clients: new Set() }, now = () => Date.now(),
   }
   /** The change one `{door, resource, to, except, removeExcept?}` asks for → `{ok:true, change|null (nothing to do), row, was}` |
    *  a refusal (lane held-except-doors: an exception `was` holds that `except` leaves out unnamed ⇒ `except_unnamed`). */
-  function plan(door, resource, { to = [], except = [], removeExcept = [], rule = undefined, blocks = undefined, cleared = undefined } = {}, by, at, { named = true } = {}) {   // lane lg-group-parents B-526c: + what a channel row carries (GM.rowFieldsOf)
+  /** r5809: a channel-api row's hour windows as one comparable text — each entry that carries any, by its principal (a write that
+   *  leaves them as stored compares equal) */
+  const windowsOfRow = (r) => JSON.stringify(((r && Array.isArray(r.to)) ? r.to : []).filter((e) => e && Array.isArray(e.windows) && e.windows.length).map((e) => [GM.principalKey(e), e.windows]).sort((x, y) => String(x[0]).localeCompare(String(y[0]))));
+  function plan(door, resource, { to = [], except = [], removeExcept = [], rule = undefined, blocks = undefined, cleared = undefined } = {}, by, at, { named = true, windowDoor = false } = {}) {   // lane lg-group-parents B-526c: + what a channel row carries (GM.rowFieldsOf)
     let v = GM.validateWrite(door, resource, { to, except, rule, blocks, cleared }, { at, by });
     if (!v.ok) return v;
     const k = keyOf(door, v.row.resource);
     const was = rows.get(k) || null;
+    // r5809 (lane bl-proposals): A WINDOW IS WRITTEN THROUGH ONE DOOR ONLY — a channel-api row whose hour windows differ from the stored
+    // ones is refused unless its writer is the window door (src/server/channels-grants.js setApiWindow): the grants editor, a tier save,
+    // a standing request, an agent's ask never write, stretch or move one
+    if (door === 'channel-api' && !windowDoor && windowsOfRow(was) !== windowsOfRow(v.row)) return { ok: false, code: 'window_one_door', error: 'an hour window is written by its own door only (a card\'s «Allow for 1 hour», its revoke) — nothing was written' };
     // lane lg-group-parents: «仅本组» leaves by name only (GM.onlyCarried) — a write silent on the flag keeps it; a marked entry ⇒ only_unnamed
     const co = GM.onlyCarried(was, to);
     if (co.refused) return { ok: false, code: 'only_unnamed', error: GM.ONLY_UNNAMED_WORDS, principal: co.refused };
@@ -213,9 +220,9 @@ function create({ dataDir, wss = { clients: new Set() }, now = () => Date.now(),
    * 'migration', or an agent's conversation key for a door an agent may write, e.g. a window it opened itself).
    * → `{ok:true, row, changed, was}` | `{ok:false, code, error}`.
    */
-  api.set = (door, resource, lists = {}, by = 'user') => {
+  api.set = (door, resource, lists = {}, by = 'user', { windowDoor = false } = {}) => {   // windowDoor: the hour window's own door alone (r5809)
     if (unreadable) return { ok: false, code: 'store_unreadable', error: `${unreadable} — repair or move it aside first; nothing was written` };
-    const p = plan(door, resource, lists, String(by || 'user'), now());
+    const p = plan(door, resource, lists, String(by || 'user'), now(), { windowDoor: windowDoor === true });
     if (!p.ok) return p;
     if (!p.change) return { ok: true, row: p.row ? copy(p.row) : null, changed: false, was: p.was ? copy(p.was) : null };
     const r = land([p.change]);
