@@ -491,30 +491,60 @@ process.stdin.on('data', (d) => { buf += d; if (!/[\\r\\n]/.test(buf)) return;
     ok(c && c.phase === 'connected', '⑰ …and the code pasted under the raw screen completes the login', o.get('acc-r2'));
   }
   // ONE run per account + the TTL's scope (主开发's hypothesis for the naive41 dead terminal): a run's TTL kills its OWN
-  // helper tree only — a second PTY on the SAME account dir (the tour's terminal road) and another account's run live on
+  // helper tree only — a second PTY on the SAME account dir (the tour's terminal road) and another account's run live on.
+  // B-3dbd (lane bl-tests-e, 主开发 r5680): THE ORDER IS THE SCENE'S FACTS, NOT A RACE WITH THE TTL. The release started acc-t1's
+  // 700 ms TTL first, then spawned the real twin and waited up to 5 s for its prompt: under load the TTL ended the run before the
+  // twin printed — the leg read its pty after that (null: «Cannot read properties of null (reading 'pid')», 4 one-zone reds in
+  // 72 h on the second machine) and, worse, a TTL that fired before the twin existed could not have killed it anyway. Now the
+  // other account's run and the twin are UP and SETTLED first (their prompts printed, their trees settled), THEN acc-t1 starts with
+  // its TTL; its run's pid is read at its start (start() spawns it synchronously) and its tree collected until the run fails —
+  // the TTL fires while the twin and the other run are alive, by construction. The twin's print is held 1 s (PLACED: a stand-in
+  // that sleeps before printing), longer than the TTL, every run: the order holds whatever the machine's load.
+  const HANG_SLOW = path.join(dir, 'claude-hang-slow'); fs.writeFileSync(HANG_SLOW, `#!/bin/sh\nsleep 1\ncat ${JSON.stringify(capFile)}\nexec sleep 1000\n`, { mode: 0o755 });
+  const pty = require('node-pty');
+  const twinOf = (id, cmd) => { const t = pty.spawn(process.execPath, [HELPER, '--config-dir', acc.subDir(id), '--claude', cmd], { name: 'xterm-256color', cols: 120, rows: 30, cwd: dir, env: { PATH: process.env.PATH, HOME: dir, LANG: 'C.UTF-8', TERM: 'xterm-256color' } }); const w = { t, out: '' }; t.onData((d) => { w.out += d; }); return w; };
   {
     const { o } = mk(HANG, { ttlMs: 700 });
     const { o: other } = mk(HANG);
-    o.start({ accountId: 'acc-t1' });
-    const j = o.start({ accountId: 'acc-t1' });
     other.start({ accountId: 'acc-t2' });
-    await until(() => o.get('acc-t1').phase === 'waiting-code' && other.get('acc-t2').phase === 'waiting-code');
-    ok(j.ok && j.joined === true, '⑰ a second start on the live account JOINS (one helper, one PTY)');
-    const pty = require('node-pty');
-    const twin = pty.spawn(process.execPath, [HELPER, '--config-dir', acc.subDir('acc-t1'), '--claude', HANG], { name: 'xterm-256color', cols: 120, rows: 30, cwd: dir, env: { PATH: process.env.PATH, HOME: dir, LANG: 'C.UTF-8', TERM: 'xterm-256color' } });
-    let twinOut = ''; twin.onData((d) => { twinOut += d; });
-    await until(() => /Paste code here/.test(twinOut), 5000);
-    const mine = o._runs.get('acc-t1').pty.pid, mineKids = descendants(mine);
+    const tw = twinOf('acc-t1', HANG_SLOW), twin = tw.t;
+    const up = await until(() => other.get('acc-t2').phase === 'waiting-code' && /Paste code here/.test(tw.out), 10000);
+    if (!up) ok(false, '⑰ the scene did not come up: the other account\'s run and the twin never both showed their prompt (the ceiling of 10 s)');
     const theirs = other._runs.get('acc-t2').pty.pid, theirKids = await settled(theirs);
     const twinKids = await settled(twin.pid);
     const seen = new Map([twin.pid, ...twinKids, theirs, ...theirKids].map((q) => [q, comm(q)])); // the names as settled — a red names what went
-    await until(() => o.get('acc-t1').phase === 'failed', 3000);
-    await sleep(400);
-    ok(o.get('acc-t1').phase === 'failed' && [mine, ...mineKids].every((p) => alive(p) !== 'alive'), '⑰ the TTL ends its own run: its helper + grandchild gone', [mine, ...mineKids].map(alive));
+    o.start({ accountId: 'acc-t1' });
+    const j = o.start({ accountId: 'acc-t1' });
+    ok(j.ok && j.joined === true, '⑰ a second start on the live account JOINS (one helper, one PTY)');
+    const mine = o._runs.get('acc-t1').pty.pid, mineSeen = new Set([mine]);   // its own tree, read from its start until it fails
+    const watch = setInterval(() => { for (const k of descendants(mine)) mineSeen.add(k); }, 5);
+    await until(() => o.get('acc-t1').phase === 'failed', 5000);
+    clearInterval(watch);
+    const mineAll = [...mineSeen];
+    await until(() => mineAll.every((p) => alive(p) !== 'alive'), 3000);   // its tree's end: the fact, not a fixed 400 ms
+    ok(o.get('acc-t1').phase === 'failed' && mineAll.every((p) => alive(p) !== 'alive'), '⑰ the TTL ends its own run: its helper + grandchild gone', mineAll.map(alive));
     ok([twin.pid, ...twinKids].every((p) => alive(p) === 'alive') && twinKids.length >= 1, '⑰ a TTL never kills another PTY on the SAME account dir (the same helper script, the same config dir)', [twin.pid, ...twinKids].map((p) => `${seen.get(p)}:${alive(p)}`));
     ok([theirs, ...theirKids].every((p) => alive(p) === 'alive') && other.get('acc-t2').phase === 'waiting-code', '⑰ …nor another account\'s run', [theirs, ...theirKids].map((p) => `${seen.get(p)}:${alive(p)}`));
     try { twin.kill('SIGKILL'); } catch { }
     other.cancel('acc-t2');
+  }
+  // RED CONTROL — the release's order (the TTL first, then the twin), its twin's print held the same 1 s (PLACED, never load):
+  // the leg reads acc-x1's pty after the TTL ended the run — it throws, as on the loaded machine. WITNESS: the run had already
+  // failed when the twin printed (else the scene did not form: a named skip)
+  {
+    const { o } = mk(HANG, { ttlMs: 700 });
+    const { o: other } = mk(HANG);
+    o.start({ accountId: 'acc-x1' });
+    other.start({ accountId: 'acc-x2' });
+    await until(() => o.get('acc-x1').phase === 'waiting-code' && other.get('acc-x2').phase === 'waiting-code');
+    const tw = twinOf('acc-x1', HANG_SLOW);
+    await until(() => /Paste code here/.test(tw.out), 5000);
+    const formed = o.get('acc-x1').phase === 'failed';   // the witness: the TTL ended the run before the twin printed
+    let threw = null; try { void o._runs.get('acc-x1').pty.pid; } catch (e) { threw = (e && e.message) || String(e); }
+    try { tw.t.kill('SIGKILL'); } catch { }
+    other.cancel('acc-x2');
+    if (!formed) console.log(`  ⊘ SKIP ⑰ RED CONTROL — the scene did not form: acc-x1's run was ${o.get('acc-x1').phase} (not failed) when the held twin printed — not judged`);
+    else ok(!!threw && /reading 'pid'/.test(threw), `⑰ RED CONTROL (witnessed: the TTL had ended the run when the held twin printed): the release's order reads the run's pty after its TTL — it throws «${threw}»`, threw);
   }
 });
 
