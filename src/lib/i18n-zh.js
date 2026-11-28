@@ -16460,6 +16460,8 @@ export default {
   "VibeSpace keeps its own records in {folder}, which is on a network drive ({type}): if that drive stops answering, VibeSpace stops answering with it": "VibeSpace 把自己的记录保存在 {folder}，它位于网络驱动器（{type}）上：一旦该驱动器停止响应，VibeSpace 也会随之停止响应",   // B-8797 (lane hub-loop-stalls, r5195): the data folder on a network or user-space drive
   "VibeSpace keeps its own records in {folder}, which is on a drive served by a program in user space ({type}): if that program or its connection stops answering, VibeSpace stops answering with it": "VibeSpace 把自己的记录保存在 {folder}，它位于由用户态程序提供的驱动器（{type}）上：一旦该程序或其连接停止响应，VibeSpace 也会随之停止响应",
   "VibeSpace reads and writes these records all the time, so a slow or lost connection to that drive holds the whole hub.": "VibeSpace 一直在读写这些记录，因此与该驱动器的连接一旦变慢或中断，整个 hub 都会被卡住。",
+  "{folder} is not the folder VibeSpace read when it started — another drive or share is mounted there, or the one it read was taken off": "{folder} 已不是 VibeSpace 启动时读取的那个文件夹——那里挂载了另一个驱动器或共享，或者原先读取的那个已被卸下",
+  "Nothing is written there, so no file in it is replaced by what VibeSpace holds from before. The changes are kept in memory and written by themselves once that folder is back; to use the files that are there now instead, restart VibeSpace.": "不会向那里写入任何内容，因此其中的文件不会被 VibeSpace 先前持有的内容替换。这些更改保存在内存中，待那个文件夹恢复后会自动写入；若要改用现在在那里的文件，请重启 VibeSpace。",
   "The records are the data folder of VibeSpace's own folder, {install}.": "这些记录是 VibeSpace 自身文件夹 {install} 中的 data 文件夹。",
   "The folder reaches that drive through a {view} view.": "该文件夹通过一个 {view} 视图访问那个驱动器。",
   "VibeSpace keeps its own records in {folder}, on this computer's own disk": "VibeSpace 把自己的记录保存在 {folder}，位于这台电脑自己的磁盘上",

@@ -43,6 +43,7 @@
  *    keeps its time under the store's name.
  */
 const P = require('./store-pace.js');
+const SF = require('./store-folder.js');   // B-574d: PURE — the folder's identity by the kernel's mount table, the judgment
 const LC = require('./server/loop-counts.js');   // loop-day-report M5: the hour's counts (a property add)
 const { syncUnsupportedWords } = require('./fd-close.js');   // r5010: the hub door's one spelling of a sync the file system does not do (Node builtins only)
 
@@ -112,7 +113,7 @@ function partsOf(bytes, { allowEmpty = false, verify = false } = {}) {
   return { parts: [ab], transfer: [ab], size, append };
 }
 
-function create({ log = console, now = mono, record = null, graceMs: graceIn = null, exitBudgetMs = null, slowMs = SLOW_MS, pace = {}, fs = require('fs'), path = require('path'), workerPath = null, verifyByRef = false, restartsMax = RESTARTS_MAX, durableMs = 60000, keeper: keeperOn = false, keeperPath = null } = {}) {
+function create({ log = console, now = mono, record = null, graceMs: graceIn = null, exitBudgetMs = null, slowMs = SLOW_MS, pace = {}, fs = require('fs'), path = require('path'), workerPath = null, verifyByRef = false, restartsMax = RESTARTS_MAX, durableMs = 60000, keeper: keeperOn = false, keeperPath = null, folderLookMs = 10000 } = {}) {
   // the stop grace (round 6): stated, or rounds 3–5's `exitBudgetMs` (a third of it), or the process's own
   const graceMs = Number.isFinite(graceIn) && graceIn > 0 ? graceIn : Number.isFinite(exitBudgetMs) && exitBudgetMs > 0 ? exitBudgetMs * 3 : GRACE.graceMs;
   const syncBound = P.syncBoundMs(graceMs);
@@ -199,8 +200,63 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
         writes: 0, bytesWritten: 0, lastMs: 0, maxMs: 0, slow: 0, slowSaidAt: -Infinity, onWritten: null, rank: 1, keepRank: 1, urgent: false, version: 0, writtenVersion: 0, writingVersion: 0, waiters: [],
         allowEmpty: false, forgotten: false, badSaid: '' };
       stores.set(file, s);
+      s.dir = path.dirname(file); readFolder(folderOf(file));   // B-574d: a store never noted at its read — its folder read at its first change
     }
     return s;
+  }
+  // ── B-574d, THE FOLDER A STORE WRITES INTO IS THE FOLDER IT READ (主开发 r5793 / r5826 — PURE src/store-folder.js; the thread's
+  // check, src/store-writer-worker.js folderCheck). Each store's FOLDER is read when that store first reads its file (`noteRead`)
+  // or, never noted, at its first change: its device and its identity by the kernel's mount table — OFF the loop (one stat of the
+  // folder, one read of /proc/self/mountinfo), once a folder. A job carries it; the thread refuses a write into ANOTHER folder at
+  // the path (EFOLDER). The whole folder is then REFUSED: every store in it HELD BY NAME — nothing of it written, every durable()
+  // answered false at once (whyNotDurable {why: 'failed', code: 'EFOLDER'}), its changes kept in memory, owed — said ONCE (and to
+  // `onFolder`'s listeners: the person's notice). A look off the loop every FOLDER_LOOK_MS LIFTS IT BY ITSELF when the folder at the
+  // path is again the folder read (the same four): the owed writes go on, said. The same folder mounted again (another device, the
+  // same four) is NEVER refused: the thread notes its new device (`folderDev`). Named limits: a bind mount from the same disk keeps
+  // the device (no trigger); a platform without the mount table holds until the device is the start's again (or a restart)
+  const FOLDER_LOOK_MS = Math.max(10, Number(folderLookMs) || 10000);   // the refused folder's look (a suite states a short one)
+  const folders = new Map();   // dir → {dir, dev, id, reading, refused: null | {why, at}, lookT}
+  const folderHooks = new Set();
+  function folderOf(file) { const dir = path.dirname(file); let f = folders.get(dir); if (!f) { f = { dir, dev: null, id: null, reading: null, refused: null, lookT: null }; folders.set(dir, f); } return f; }
+  const fsp = () => (fs && fs.promises && typeof fs.promises.stat === 'function' ? fs.promises : null);
+  const lookAt = (f) => { const P2 = fsp(); if (!P2) return Promise.resolve([null, null]); return Promise.all([P2.stat(f.dir, { bigint: true }).then((st) => String(st.dev), () => null), P2.readFile('/proc/self/mountinfo', 'utf8').then((t) => t, () => null)]); };
+  function readFolder(f) {
+    if (f.reading || f.dev != null) return f.reading;
+    f.reading = lookAt(f).then(([dev, text]) => { if (dev != null && f.dev == null) { f.dev = dev; f.id = text == null ? null : SF.identityOf(text, f.dir); } }).catch(() => { }).finally(() => { f.reading = null; });
+    return f.reading;
+  }
+  /** a store READ its file now (its first read at the start): its folder's device and identity are read at once, off the loop */
+  function noteRead(file) { if (file) return readFolder(folderOf(file)) || Promise.resolve(); return Promise.resolve(); }
+  const folderHeld = (s) => { const f = s && s.dir ? folders.get(s.dir) : null; return !!(f && f.refused); };
+  const folderMsg = (s) => { const f = s && s.dir ? folders.get(s.dir) : null; return f && f.dev != null && !f.refused ? { dir: f.dir, dev: f.dev, id: f.id } : null; };
+  const folderHook = (kind, f, extra = {}) => { for (const fn of folderHooks) { try { fn({ kind, dir: f.dir, why: f.refused ? f.refused.why : null, ...extra }); } catch { } } };
+  function onFolder(fn) { if (typeof fn === 'function') folderHooks.add(fn); return () => folderHooks.delete(fn); }
+  function folderRefused(s, since, err) {
+    const f = folderOf(s.file);
+    if (!s.dirty) { s.dirty = true; s.dirtySince = since != null ? since : now(); } else if (since != null && since < s.dirtySince) s.dirtySince = since;   // OWED: its change stays in memory
+    const first = !f.refused;
+    if (first) { const m = String((err && err.message) || err); f.refused = { why: m.slice(f.dir.length + 2).split(' — ')[0] || m, at: now() }; folderLookSoon(f); }
+    let held = 0;
+    for (const x of stores.values()) if (x.dir === f.dir) {
+      x.notDurable = { why: 'failed', code: 'EFOLDER' }; held++;
+      if (x.waiters.length) { const ws = x.waiters; x.waiters = []; for (const w of ws) { try { w.resolve(false); } catch { } } }   // every act waiting there: «not kept», at once
+    }
+    if (s.onWritten) { try { s.onWritten(false, err); } catch { } }
+    if (first) { say(`[store-write] ${f.dir} is not the folder the hub read at its start (${f.refused.why}) — nothing is written there; ${held} store${held === 1 ? '' : 's'} keep their changes in memory and write them once that folder is back (a restart reads the files that are there now)`); folderHook('refused', f, { stores: held }); }
+  }
+  function folderLookSoon(f) { if (f.lookT || stopped) return; f.lookT = setTimeout(() => { f.lookT = null; folderLook(f); }, FOLDER_LOOK_MS); f.lookT.unref?.(); }
+  function folderLook(f) {
+    if (!f.refused || stopped) return;
+    lookAt(f).then(([dev, text]) => {
+      if (!f.refused) return;
+      const v = dev == null ? { same: false } : !f.id ? { same: dev === String(f.dev) } : SF.sameFolder(f.id, text == null ? null : SF.identityOf(text, f.dir));
+      if (!v.same) { folderLookSoon(f); return; }
+      f.refused = null; f.dev = dev;
+      let n = 0; for (const x of stores.values()) if (x.dir === f.dir && x.notDurable && x.notDurable.code === 'EFOLDER') { x.notDurable = null; if (x.dirty) n++; }
+      say(`[store-write] ${f.dir} is again the folder the hub read at its start — the writes owed there go on (${n} store${n === 1 ? '' : 's'})`);
+      folderHook('lifted', f, { stores: n });
+      schedule();
+    }).catch(() => folderLookSoon(f));
   }
   /** a store's change: its FILE, its name (store-timing's row: «channels-index.write»), its producer (called on the main
    *  thread when the write is due — a string, a Buffer, an array of them, `{append: bytes}`, or null for «nothing to
@@ -246,7 +302,7 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
   // as an append store; A every store that ever appended (the acts journal — its whole compaction then goes to W by its
   // bytes) AND every store not known yet (a first append never waits behind another file's whole write; a first WHOLE write
   // made there waits for W, made — one at a time: never a pile of whole writes made early behind a busy W)
-  const dueRows = (l) => [...stores.values()].filter((s) => s.dirty && !s.later && s.produce && s.file && !holder(s.file) && (l === LA ? (!!s.appends || (!s.lane && !LW.parked.length)) : s.lane !== 'A')).map(rowOf);
+  const dueRows = (l) => [...stores.values()].filter((s) => s.dirty && !s.later && s.produce && s.file && !holder(s.file) && !folderHeld(s) && (l === LA ? (!!s.appends || (!s.lane && !LW.parked.length)) : s.lane !== 'A')).map(rowOf);
   function schedule() {
     if (stopped || exiting) return;
     const free = LANES.filter((l) => !l.inflight);
@@ -305,7 +361,7 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
     l.inflight = { id, name: s.file, since, startedAt: now(), size: p.size, append: p.append || !!p.rewrite, rewrite: !!p.rewrite, as: p.as || null };   // line 42: a rewrite keeps the store an append store (its pace, never unlinked as a forgotten whole file)
     l.posted++;
     LC.inc('writes');   // loop-day-report M5: a write handed to the writer thread
-    const msg = { ev: 'write', id, file: s.file, tmp: `${s.file}.tmp-${process.pid}-w`, mode: s.mode, makeDir: !!s.makeDir, rotateAt: s.rotateAt || 0, append: p.append, exclusive: !!s.exclusive, ownOnly: !!s.ownOnly, own: s.own || null, rewrite: p.rewrite || null };   // B-f276 1b's exclusive create, 1c's own-only fields and line 42's rewrite ride every job of a lane (a piece's too; a rewrite is never in pieces)
+    const msg = { ev: 'write', id, file: s.file, tmp: `${s.file}.tmp-${process.pid}-w`, mode: s.mode, makeDir: !!s.makeDir, rotateAt: s.rotateAt || 0, append: p.append, exclusive: !!s.exclusive, ownOnly: !!s.ownOnly, own: s.own || null, rewrite: p.rewrite || null, folder: folderMsg(s) };   // B-f276 1b's exclusive create, 1c's own-only fields and line 42's rewrite ride every job of a lane (a piece's too; a rewrite is never in pieces)
     if (p.pieces) { feedPieces(l, s, msg, p, since); return; }
     try { l.worker.postMessage({ ...msg, parts: p.parts }, p.transfer); }
     catch (e) { l.inflight = null; l.posted--; fail(s, since, e); }
@@ -365,7 +421,8 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
   function onMessage(l, m) {
     if (m && m.ev === 'memory') return;   // the census's answer (src/worker-memory.js)
     if (m && m.ev === 'written' && m.own && m.file) { const s0 = stores.get(m.file); if (s0) s0.own = m.own; }   // B-f276 1c: also a write the shared cells settled
-    if (m && m.ev === 'written' && m.noSync && !m.err) noSyncSeen(m.file ? stores.get(m.file) : null, m.noSync);   // r5010: also a write the shared cells settled
+    if (m && m.ev === 'written' && m.noSync && !m.err) noSyncSeen(m.file ? stores.get(m.file) : null, m.noSync);
+    if (m && m.ev === 'folder' && m.dev && m.file) { const f0 = folders.get(path.dirname(m.file)); if (f0 && !f0.refused) f0.dev = String(m.dev); return; }   // B-574d: the same folder mounted again — its new device noted (the thread's own line before its answer)   // r5010: also a write the shared cells settled
     if (!m || !l.inflight || m.id !== l.inflight.id) return;
     if (m.ev === 'unlinked') { const f = l.inflight; l.inflight = null; const s0 = stores.get(f.name); if (s0 && s0.forgotten) stores.delete(f.name); schedule(); return; }
     if (m.ev !== 'written') return;
@@ -436,6 +493,7 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
     const s = stores.get(file);
     const now1 = (ok) => { if (answer) { try { answer(ok); } catch (e) { answerThrew(s ? s.name : path.basename(file), e); } } return Promise.resolve(ok); };
     if (s && s.appeared) { s.notDurable = { why: 'failed', code: 'EEXIST' }; return now1(false); }   // B-f276 1b: its file appeared — nothing of it is written
+    if (s && folderHeld(s) && (s.dirty || holder(file))) { s.notDurable = { why: 'failed', code: 'EFOLDER' }; return now1(false); }   // B-574d: its folder is not the one read — «not kept», at once
     if (!s || (!s.dirty && !holder(file) && s.writtenVersion >= s.version)) return now1(true);
     if (exitAnswered) return now1(false);   // the exit's last pass is over: owed now = not on disk, and nothing writes it
     const want = s.version;
@@ -526,6 +584,7 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
   /** why a durable act of this store is not on disk yet — {why: 'queued' | 'failed', ahead?, lastMs?} — for its caller's line */
   function whyNotDurable(file) { const s = stores.get(file); return s && s.notDurable ? { ...s.notDurable } : null; }
   function fail(s, since, err) {
+    if (err && err.code === 'EFOLDER') { folderRefused(s, since, err); return; }   // B-574d: ANOTHER folder at the path — the folder refused, never retried by the clock (its look lifts it)
     if (err && err.code === 'EEXIST' && (s.exclusive || s.ownOnly || err.familyHeld)) { appearedHere(s, err); return; }   // B-f276 1c: or not its own file; its round wp3niroz5 (1): or a producer refusing for its family held «appeared» — FINAL, never retried
     s.failures++; s.failedAt = now(); s.notDurable = { why: 'failed', code: (err && (err.code || err.message)) || null };
     if (!s.dirty) { s.dirty = true; s.dirtySince = since != null ? since : now(); } else if (since != null && since < s.dirtySince) s.dirtySince = since;
@@ -558,7 +617,7 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
     if (p.rewrite) { fail(s, since, Object.assign(new Error('a rewrite is never written on the main thread (it copies the file)'), { code: 'EREWRITEMAIN' })); return false; }   // its store keeps the file whole and goes on
     const t0 = now(), tmp = `${s.file}.tmp-${process.pid}`;
     try {
-      const r = W().writeJob({ file: s.file, tmp, parts: p.parts, mode: s.mode, makeDir: !!s.makeDir, rotateAt: s.rotateAt || 0, append: p.append, exclusive: !!s.exclusive, ownOnly: !!s.ownOnly, own: s.own || null }, fs);
+      const r = W().writeJob({ file: s.file, tmp, parts: p.parts, mode: s.mode, makeDir: !!s.makeDir, rotateAt: s.rotateAt || 0, append: p.append, exclusive: !!s.exclusive, ownOnly: !!s.ownOnly, own: s.own || null, folder: folderMsg(s) }, fs);
       if (r && r.own) s.own = r.own;   // B-f276 1c: the numbers of the file this own-only store made
       if (r && r.noSync) noSyncSeen(s, r.noSync);   // r5010: its sync the file system does not do — landed, said once
       finish(s, null, now() - t0, p.size, since, true, p.append);
@@ -830,7 +889,7 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
    *  on at its bound: a caller that would wait on it again asks first and refuses at once (its next try after the job settles) */
   // laneHeld is LANE-WIDE (r5209, a should): another store's job held on the same lane refuses this file's landing at once too
   const laneHeld = (file) => { const s = stores.get(file); const l = s && s.lane === 'A' ? LA : LW; return !!(l && l.inflight && l.heldBy && l.heldBy === l.inflight); };   // round 6's amend: waits that ended by their poll, not the write's end
-  return { LATER, dirty, durable, whenDurable, afterLanding, owed, whyNotDurable, flushSync, flushDeadline, laneHeld, noteSignal, beginExit, exitFlush, exitStartedAt, startKeeper, forget, pending, stats, waits, mode, modes, verifyByRef: verifyByRefOn, stop, graceMs, durableMs, _now: now };   // durableMs: the bound a durable() waits by default (B-0248: the desktops' doors and points read it)
+  return { LATER, noteRead, onFolder, dirty, durable, whenDurable, afterLanding, owed, whyNotDurable, flushSync, flushDeadline, laneHeld, noteSignal, beginExit, exitFlush, exitStartedAt, startKeeper, forget, pending, stats, waits, mode, modes, verifyByRef: verifyByRefOn, stop, graceMs, durableMs, _now: now };   // durableMs: the bound a durable() waits by default (B-0248: the desktops' doors and points read it)
 }
 
 /** THE process's writer (one thread, one queue for every store) */
@@ -839,6 +898,7 @@ function storeWriter() {
   if (!shared) {
     let record = null; try { const TS = require('./timed-sync.js'); record = (name, ms) => (TS.enabled() ? TS.record(name, ms) : false); } catch { }   // store-timing's own switch
     shared = create({ record });   // round 6 (E3 c): no keeper here — a script or a suite that writes the stores has none
+    try { require('./store-reads.js').listen((file) => shared.noteRead(file)); } catch { }   // B-574d: every store's first read, its folder read then
   }
   return shared;
 }

@@ -44,6 +44,8 @@ const DOOR = require('./mount-door'); // B-afc4: the blocked-path door — asked
 // journal, 21:44: 1209 ms). Its stat / walk / text come from SafeFs facts (src/storage-facts.js: the last off-thread
 // answer, re-read in the background past 4 s — the same TTL as the caches below); a local row keeps its sync road.
 const SP = require('./storage-path.js');
+const SRH = require('./store-read-hold.js');   // r5778 should 3: the first landing's mark, ONE owner (landingMark)
+const SRD = require('./store-reads.js');   // B-574d (r5826): its first read noted — the writer reads the folder it may write into then
 const GM = require('./grant-model.js'); // lane grants-unify: the group's outside visibility is a row of the ONE grants store
 const { timedSync } = require('./timed-sync.js'); // PURE: the store-write clock (design 011 lane 1, store-timing)
 const SR = require('./store-read.js'); // B-f276's law for THIS store (lane bl-windows): a store that could not be read is never written over
@@ -68,6 +70,9 @@ const UNREAD_REFUSAL_DAMAGED = "Task Groups: {act} was refused — {file} in Vib
 const UNREAD_TEXT_APPEARED = "Task Groups were found after VibeSpace started — {file} appeared in VibeSpace's data folder after this start found none"; // ui-words: an English KEY (zh / ja rows)
 const UNREAD_DETAIL_APPEARED = "Nothing was written over it, and the change that met it was not kept (its answer said so). VibeSpace reads the file again by itself and shows its Task Groups then."; // ui-words: an English KEY (zh / ja rows)
 const appearedOf = (u) => !!u && u.code === 'appeared';
+// r5778 should 1: the «appeared» hold's OWN words on the agents' doors and the hook line (the release read it as a read error with an
+// internal code: «could not be read (appeared) … read again every few minutes»)
+const UNREAD_REFUSAL_APPEARED = "Task Groups: {act} was refused — {file} appeared in VibeSpace's data folder after this start found none; nothing was written over it, and VibeSpace reads it again by itself. Until it reads, nothing is recorded.";
 /** r3691 — A ROUTE's ANSWER AT ITS ACT's LANDING (the person's /api/tasks doors and the agents' task doors, ONE implementation):
  *  landed ⇒ the body; not landed and the store HELD (its first landing found the file there: «appeared», adopted at the lift) ⇒ the
  *  act was NOT kept: 503 TASK_GROUPS_UNREAD by the held words, never «kept, the writer retries»; not landed otherwise ⇒ notOnDisk
@@ -447,6 +452,7 @@ class TaskGroupManager {
     this._unread = null; this._unreadSaid = null; this._unreadTries = 0; this._unreadT = null; this._unreadP = null;
     this._unreadNotice = unreadNotice && typeof unreadNotice.say === 'function' ? unreadNotice : null;
     this._unreadRetryCfg = unreadRetry && typeof unreadRetry === 'object' ? unreadRetry : {};
+    this._mark = SRH.landingMark();   // THE FIRST LANDING's MARK, its one owner (r5778 MUST 2 / should 3): its own facts, never the hold's code
     this._afterLoad(this._load());
     if (!this._unread) this._closeStaleNotice(0); // S1: a held boot's notice does not outlive a start that reads
   }
@@ -545,6 +551,7 @@ class TaskGroupManager {
   }
 
   _load() {
+    SRD.note(this._file);   // B-574d: the folder task-groups.json is read in is the folder its writes may go into
     // Prefer the current file; fall back to the legacy tasks.json ONCE and migrate it forward (write the new file) — ONLY when
     // the current file is truly ABSENT (THE STORE READ, src/store-read.js). The legacy file is left in place (harmless) so an
     // older server build could still read it if rolled back. → true (read) · false (absent: empty) · null (HELD unread)
@@ -557,9 +564,9 @@ class TaskGroupManager {
     this._state = { version: 1, tasks: {} };
     if (a.state !== 'missing') { this._holdUnread(a, this._file); return null; } // NEVER written over: held
     const l = SR.storeAnswer(read(this._legacyFile), { valid: STORE_SHAPE });
-    if (l.state === 'data') { this._state = l.value; this._firstOwed = true; this._save({ boot: true }); return true; } // migrate tasks.json → task-groups.json (r3616: its first write exclusive — task-groups.json was not there) (lane lg-store-writes U5: a boot save, landed before the boot's migrations read the file)
+    if (l.state === 'data') { this._state = l.value; this._mark.missingRead(); this._save({ boot: true }); return true; } // migrate tasks.json → task-groups.json (r3616: its first write exclusive — task-groups.json was not there) (lane lg-store-writes U5: a boot save, landed before the boot's migrations read the file)
     if (l.state === 'unreadable') { this._holdUnread(l, this._legacyFile); return null; } // the old file EXISTS and could not be read: held, never started over
-    this._firstOwed = true;   // THE FIRST LANDING (r3616): absent at this start — its first write is an exclusive create
+    this._mark.missingRead();   // THE FIRST LANDING (r3616): absent at this start — its first write is an exclusive create
     return false; // absent (an unparsable legacy file is an old build's, left in place as before)
   }
 
@@ -569,6 +576,10 @@ class TaskGroupManager {
     const was = this._unread;
     this._unread = { file: path.basename(file), code: String(a.code || a.why || 'unreadable'), why: String(a.why || 'unreadable'), at: (was && was.at) || Date.now() };
     if (!was) console.warn(`[tasks] ${this._unread.file} could not be read (${this._unread.code}: ${this._unread.why}) — HELD: kept exactly as it is, nothing writes it, nothing is recorded until it reads; read again soon`);
+    // r5778 should 2: a hold that CHANGES its kind (appeared → damaged, appeared → a read error …) says its new words: the notice said
+    // for the old kind is lifted and the new one said once (an «appeared … reads it again by itself» never stands over a damaged file)
+    const kindOf = (u) => (appearedOf(u) ? 'appeared' : damagedOf(u) ? 'damaged' : 'unread');
+    if (was && this._unreadSaid && kindOf(was) !== kindOf(this._unread)) { try { this._unreadNotice && typeof this._unreadNotice.lift === 'function' && this._unreadNotice.lift(this._unreadSaid.handle); } catch { /* its own words */ } this._unreadSaid = null; }
     this._sayUnread();
     if (!this._unreadSaid && typeof setImmediate === 'function') setImmediate(() => this._sayUnread()); // the boot builds the For-you door after this store: said once it stands
     this._unreadRetrySoon();
@@ -589,7 +600,7 @@ class TaskGroupManager {
     return (this.groupsForSession(args) || []).map((g) => g.id);
   }
   /** the ONE line an agent's hook injection carries while the store is held (主开发 00:41Z (b)) — else null: never «in no group» in silence */
-  unreadHookLine() { const u = this._unread; return u ? `VibeSpace: Task Groups cannot be read right now — ${u.file} in VibeSpace's data folder ${damagedOf(u) ? 'is damaged' : 'could not be read'} (${u.code}). This conversation's Task Groups are UNKNOWN, not empty: their context is not shown and vibespace-task is refused until the store reads again.` : null; }
+  unreadHookLine() { const u = this._unread; return u ? `VibeSpace: Task Groups cannot be read right now — ${u.file} in VibeSpace's data folder ${appearedOf(u) ? 'appeared after this start found none and has not been read yet' : `${damagedOf(u) ? 'is damaged' : 'could not be read'} (${u.code})`}. This conversation's Task Groups are UNKNOWN, not empty: their context is not shown and vibespace-task is refused until the store reads again.` : null; }
   /** an act that would record something, while the store is held: REFUSED BY NAME (code TASK_GROUPS_UNREAD) — the route answers it */
   _refuseUnread(act) {
     if (!this._unread) return;
@@ -598,7 +609,7 @@ class TaskGroupManager {
     throw e;
   }
   /** → the refusal's words while held (else null) — for a caller that answers instead of throwing (the agent routes) */
-  unreadRefusal(act) { return this._unread ? fillWords(damagedOf(this._unread) ? UNREAD_REFUSAL_DAMAGED : UNREAD_REFUSAL, { act, file: this._unread.file, code: this._unread.code }) : null; }
+  unreadRefusal(act) { return this._unread ? fillWords(appearedOf(this._unread) ? UNREAD_REFUSAL_APPEARED : damagedOf(this._unread) ? UNREAD_REFUSAL_DAMAGED : UNREAD_REFUSAL, { act, file: this._unread.file, code: this._unread.code }) : null; }
   /** the person is told ONCE (a For-you notice); a door not up yet (the boot builds it later) is tried again at the next read */
   _sayUnread() {
     if (!this._unread || this._unreadSaid || !this._unreadNotice) return;
@@ -639,7 +650,7 @@ class TaskGroupManager {
       const was = this._unread, said = this._unreadSaid, tries = this._unreadTries;
       // THE HOLD LIFTS ONLY AFTER A WHOLE LOAD: the load (its migrations, their saves) runs with the hold down; a throw restores it
       this._unread = null; this._state = state;
-      if (appearedOf(was)) this._clearAppeared = true;   // the adopted file is this store's own now: the next write clears the writer's mark
+      this._mark.lifted();   // r5778 MUST 2: the adopted file is this store's own now — the next write clears the writer's mark, by the mark's OWN fact (a hold whose code a read again changed never strands it)
       try { if (existed === 'legacy') this._save(); this._afterLoad(true); } // the legacy file migrated forward, as the boot does
       // the HOLD FIRST, then the empty state (must 1): from the hold on, every write this load queued is refused at its write
       catch (e) { this._unread = was; this._state = { version: 1, tasks: {} }; this._unreadSaid = said; console.warn(`[tasks] ${was.file} read again but its load failed (${e && e.message}) — STILL HELD`); this._unreadRetrySoon(); return false; }
@@ -704,14 +715,15 @@ class TaskGroupManager {
 
   /** THE FIRST LANDING's options (r3616): {exclusive: true} once after a start that found no file; {exclusive: false} once after the
    *  lift of an appeared hold (the writer's mark of it cleared); else {} */
-  _firstLanding() { if (this._firstOwed) { this._firstOwed = false; return { exclusive: true }; } if (this._clearAppeared) { this._clearAppeared = false; return { exclusive: false }; } return {}; }
+  _firstLanding() { return this._mark.options(); }   // the mark's ONE owner: src/store-read-hold.js landingMark (r5778 should 3)
   /** the first landing met a file that APPEARED since the start found none (EEXIST): HELD «appeared» — never written over, said once
    *  (its own notice words), read again off the loop; the lift adopts it. The act whose write met it is told by the held code (the
    *  routes' landing answers: answerOnDisk, task-groups-wiring's onDisk) */
-  _appeared() { this._firstOwed = false; this._holdUnread({ code: 'appeared', why: 'found after this start found none' }, this._file); }
+  _appeared() { this._mark.appeared(); this._holdUnread({ code: 'appeared', why: 'found after this start found none' }, this._file); }
   /** a store write's outcome (the writer's onWritten): a failure said once until one lands */
   _storeWritten(ok, e) {
     if (!ok && e && e.code === 'EEXIST') { this._appeared(); return; }
+    if (!ok && e && e.code === 'EFOLDER') { if (!this._storeOwedSaid) { this._storeOwedSaid = true; console.warn('[tasks] task-groups.json not written: its folder is not the folder this start read (another drive or share is mounted there?) — kept in memory, written once that folder is back'); } return; }   // B-574d: the writer holds the folder; every act is answered «not kept» by its landing
     if (!ok) { if (!this._storeOwedSaid) { this._storeOwedSaid = true; console.warn(`[tasks] task-groups.json not written: ${(e && (e.code || e.message)) || 'an error'} — kept in memory, the store writer retries`); } return; }
     if (this._storeOwedSaid) { this._storeOwedSaid = false; console.warn('[tasks] task-groups.json is on disk again'); }
   }

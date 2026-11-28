@@ -162,5 +162,38 @@ const tgFalseAbsent = async (TG) => {
   else console.log(`  ⊘ SKIP: RED CONTROL (the release's form, no first landing) — NOT JUDGED: its plant was not read in the window (the placed read ${w ? w.placed : 'none'}, the copy's save ${PLANTS.get('T') || 0} time(s); 主开发 r5135 law 1)`);
 }
 
+{
+  // T3 — 主开发 r5778 MUST 2 (A WRITE THAT WILL NOT HAPPEN IS NEVER ANSWERED «KEPT»): «appeared», then a read again that answers ENOENT
+  // (the folder flapped: the hold's code becomes ENOENT), then the read again that lifts it, then a PERSON's act — ON DISK. The mark
+  // «the writer holds an appeared mark of the file» is the store's OWN fact (src/store-read-hold.js landingMark), never the hold's
+  // last code. Should 2 rides it: the notice said for «appeared» gives way to the new kind's words
+  const t3 = async (TG) => {
+    const w = await tgFalseAbsent(TG);
+    const rp = fs.promises.readFile; let placedR = 0;
+    fs.promises.readFile = function (p, ...a) { if (typeof p === 'string' && path.resolve(p) === path.resolve(w.F) && placedR < 1) { placedR++; return Promise.reject(Object.assign(new Error('ENOENT: no such file (placed)'), { code: 'ENOENT' })); } return rp.call(this, p, ...a); };
+    let r1; try { r1 = await w.tm.readAgain(); } finally { fs.promises.readFile = rp; }
+    const code1 = (w.tm.unreadState() || {}).code, n1 = w.notices.length, text1 = String((w.notices[n1 - 1] || {}).text || '');
+    const r2 = await w.tm.readAgain();
+    hush(() => w.tm.create({ title: 'After the lift' }));
+    const saved = await new Promise((r) => w.tm.persisted((v) => r(v)));
+    const answer = TG.landingAnswerOf(w.tm, saved, { success: true });
+    let onDisk = null; try { onDisk = Object.values((JSON.parse(fs.readFileSync(w.F, 'utf8')).tasks) || {}).map((t) => t.title).sort(); } catch { }
+    return { placedR, r1, code1, n1, text1, r2, saved, answer, onDisk };
+  };
+  const r = await t3(TGM);
+  ok(r.placedR === 1 && r.r1 === false && r.code1 === 'ENOENT' && r.r2 === true && r.saved === true && r.answer.status === 200 && !r.answer.body.notOnDisk && Array.isArray(r.onDisk) && r.onDisk.join() === 'After the lift,Seed group',
+    'T3 MUST 2: «appeared», a read again answering ENOENT (the hold\'s code changed), the lift — then a person\'s new group is ON DISK, answered 200 with no «kept, the writer retries»: the writer\'s mark cleared by the store\'s own fact', r);
+  ok(r.n1 === 2 && /could not be read \(ENOENT\)/.test(r.text1) && !/found after VibeSpace started/.test(r.text1), 'T3 should 2: the hold that changed its kind says its new words (the «appeared … reads it again by itself» notice given way)', { n1: r.n1, text1: r.text1 });
+  // RED: the release's lift (it tested the hold's LAST code: «appeared» ⇒ clear the mark) planted back — its site marking itself
+  const M = mutantCopies('first-landing-must2', REPO);
+  const src = fs.readFileSync(path.join(REPO, 'src/task-groups.js'), 'utf8');
+  const cut = "      this._mark.lifted();   // r5778 MUST 2:";
+  let TGx = null; try { TGx = M.load('src/task-groups.js', anchored(src, cut, "      globalThis.__flPlant && globalThis.__flPlant('M'); if (appearedOf(was)) this._mark.lifted();   // the release's form:", 'the release lift'), 'release-lift'); } catch (e) { console.log('    the red copy was not built: ' + ((e && e.message) || e)); }
+  PLANTS.clear();
+  const x = TGx ? await t3(TGx) : null;
+  const inForce = !!x && x.placedR === 1 && (PLANTS.get('M') || 0) > 0;
+  if (inForce) ok(x.saved === false && x.answer.status === 200 && x.answer.body.notOnDisk === true && Array.isArray(x.onDisk) && !x.onDisk.includes('After the lift'), 'T3 RED CONTROL (the release\'s lift: the mark cleared only when the hold\'s last code is «appeared»): the person\'s act answered 200 «kept, the writer retries» and never written', { saved: x.saved, answer: x.answer, onDisk: x.onDisk });
+  else console.log(`  ⊘ SKIP: T3 RED CONTROL (the release's lift) — NOT JUDGED: its plant was not read in the window (the placed read ${x ? x.placedR : 'none'}, the copy's lift ${PLANTS.get('M') || 0} time(s); 主开发 r5135 law 1)`);
+}
 for (const W of lives) { try { W.stop(); } catch { } }
 report();

@@ -40,6 +40,7 @@
 const fs = require('fs');
 const path = require('path');
 const SR = require('./store-read.js');
+const SRD = require('./store-reads.js');   // B-574d (r5826): a store's first read noted — the hub's writer reads its folder then (PURE, no writer loaded here)
 const NO_LINK = new Set(['EPERM', 'ENOTSUP', 'EOPNOTSUPP', 'ENOSYS', 'EXDEV']);   // a hard link the FILESYSTEM refuses (not a name there)
 /** THE COPY WRITTEN WHOLE (主开发 r3144): under a PART name (hidden — `.<name>.part`, never a copy's prefix: no reader lists it),
  *  0600 from its first byte, synced, then put in place by an exclusive hard link only when whole (a filesystem with no links: an
@@ -84,15 +85,35 @@ const changed = () => { for (const fn of [...CHANGE]) { try { fn(); } catch { /*
 function onHoldsChange(fn) { if (typeof fn !== 'function') return () => {}; CHANGE.add(fn); return () => CHANGE.delete(fn); }
 
 /** the words of an APPEARED hold (r3691), the same for every store: what happened, that nothing was written over it, what comes next */
+/** THE FIRST LANDING's MARK — ONE OWNER (主开发 r5778: MUST 2 and should 3; this helper's create() and src/task-groups.js both hold
+ *  one). Its OWN facts, never the hold's code: «the writer holds an appeared mark of the file» is set when the writer met a file
+ *  that appeared and cleared ONLY when {exclusive: false} is actually handed — a hold whose code changes meanwhile (a read again
+ *  that answers ENOENT, EIO, a torn file) never strands the mark (the release then dropped every later change at the writer and
+ *  answered acts «kept»). `missingRead()` a read answered «not there» (the next write an exclusive create); `appeared()` the writer
+ *  (or landFirst) met the file; `lifted({missing})` the store took the file in, or found it gone again; `landed()` a write of its
+ *  own landed by itself (landFirst's road); `options()` the next whole write's {exclusive} — once each */
+function landingMark() {
+  let firstOwed = false, marked = false, clearOwed = false;
+  return {
+    get firstOwed() { return firstOwed; },
+    get marked() { return marked; },
+    missingRead() { if (!marked) firstOwed = true; },
+    appeared() { firstOwed = false; marked = true; },
+    lifted({ missing = false } = {}) { if (marked) { clearOwed = true; firstOwed = false; } else if (missing) firstOwed = true; },
+    landed() { firstOwed = false; clearOwed = false; marked = false; },
+    options() { if (firstOwed) { firstOwed = false; return { exclusive: true }; } if (clearOwed) { clearOwed = false; marked = false; return { exclusive: false }; } return {}; },
+  };
+}
 const APPEARED_WORDS = (name) => `${name} was found after VibeSpace started and has not been read yet — nothing was written over it; VibeSpace reads it again by itself`;
 function create({ file, parse = JSON.parse, valid = () => true, aside, words, code, log = () => { }, onLift = null, now = Date.now, readMs = READ_MS, copy = null } = {}) {   // readMs: a number, or a function asked at each read (a store's own knob); parse: B-f276 (r4721) a store of ONE plain value names its own (JSON the default)
   if (!file || typeof aside !== 'function' || typeof words !== 'function' || !code) throw new Error('store-read-hold: file, aside, words and code are required');
   if (copy && (typeof copy.bytes !== 'function' || typeof copy.opens !== 'function')) throw new Error('store-read-hold: a copy road is { bytes, opens }');
   const name = path.basename(file);
+  SRD.note(file);   // B-574d: the store reads its file now — the folder it may write into later is the folder it reads now
   let held = null, tries = 0, timer = null, busy = false, missingAt = 0, stopped = false, saveSaid = false, tornLift = null, nextAt = 0, waitingSince = 0, waitSaid = false, unlikeSaid = false, keepFailSaid = false, emptySaid = false;   // r3986: said once a hold each (r4039 (b): the empty file's)   // waitingSince: a read past its bound (2b)   // nextAt: B-f276 unit B — the armed read again's due time (the family's notice says the next try)
   // THE FIRST LANDING (主开发 r3616 / r3691): a start that read «not there» owes its FIRST write as an exclusive create — a file that
   // appeared since (a network folder that answered «not there» once, a file put back during the boot) is never written over
-  let firstOwed = false, clearAppeared = false, secondName = null;
+  const mark = landingMark(); let secondName = null;   // r5778 MUST 2: the mark's one owner
   const prefix = path.basename(aside(''));   // the copies' common head (`<file>.corrupt-`)
   const onErr = (e) => { log(`${name}: a read again failed: ${(e && e.message) || e}`); arm(); };
   function arm() {
@@ -140,7 +161,7 @@ function create({ file, parse = JSON.parse, valid = () => true, aside, words, co
   }
   /** THE START: store-read's answer of the caller's one read → 'data' | 'missing' | 'held' */
   function start(a) {
-    if (a && (a.state === 'data' || a.state === 'missing')) { if (a.state === 'missing') firstOwed = true; return a.state; }
+    if (a && (a.state === 'data' || a.state === 'missing')) { if (a.state === 'missing') mark.missingRead(); return a.state; }
     const torn = !!a && a.state === 'corrupt';
     held = { code: torn ? 'torn bytes' : codeOf(a), why: (a && a.why) || null, since: now(), torn };
     log(torn ? `${name} did not parse (${held.why}) — held while its bytes are copied aside; then it starts empty`
@@ -224,8 +245,7 @@ function create({ file, parse = JSON.parse, valid = () => true, aside, words, co
     const was = held; held = null; tries = 0; missingAt = 0; saveSaid = false; waitSaid = false; unlikeSaid = false; keepFailSaid = false; emptySaid = false;
     // the first landing after the lift: a file that APPEARED is the store's own once read (the writer's mark of it cleared at the next
     // write, exclusive false); a file gone again owes its first write as an exclusive create once more
-    if (was.code === 'appeared') { clearAppeared = true; firstOwed = false; }
-    if (a.state === 'missing' && was.code !== 'appeared') firstOwed = true;
+    mark.lifted({ missing: a.state === 'missing' });   // r5778 MUST 2: by the mark's own fact, never by the hold's last code
     if (timer) { clearTimeout(timer); timer = null; }
     if (a.setAside) tornLift = { copy: a.setAside, since: was.since, at: now() };
     log(`${name} read again (held since ${new Date(was.since).toISOString()}, ${was.code}): ${a.state === 'data' ? 'its records are back' : a.setAside ? `torn bytes, kept aside as ${a.setAside} — it starts empty` : 'the file is gone — it starts empty'}`);
@@ -250,12 +270,12 @@ function create({ file, parse = JSON.parse, valid = () => true, aside, words, co
     /** THE FIRST LANDING's options for the store writer's dirty() (r3616): {exclusive: true} ONCE after a «not there» start (the writer
      *  links its temp to the name: a file that appeared is refused, EEXIST, nothing written), {exclusive: false} once after the lift of
      *  an appeared hold (the writer's mark of it cleared), else {} */
-    firstLanding() { if (held) return {}; if (firstOwed) { firstOwed = false; return { exclusive: true }; } if (clearAppeared) { clearAppeared = false; return { exclusive: false }; } return {}; },
+    firstLanding() { if (held) return {}; return mark.options(); },
     /** the store writer (or landFirst) met a file that APPEARED since this start read it missing: HELD by the code «appeared» — its file
      *  is there and was never read, nothing is written over it, it is read again off the loop and the lift ADOPTS it (onLift) */
     appeared() {
       if (stopped || (held && held.code === 'appeared')) return;
-      firstOwed = false;
+      mark.appeared();
       held = { code: 'appeared', why: 'its file appeared after this start read it «not there»', since: now(), torn: false };
       log(`${name} appeared after this start read it «not there» — held: nothing is written over it, changes to it are refused, and it is read again off the main loop`);
       arm(); changed();
@@ -265,16 +285,15 @@ function create({ file, parse = JSON.parse, valid = () => true, aside, words, co
      *  store HELD «appeared», false). A filesystem that refuses links: ONE existence check, then the rename (THE WINDOW OF ONE CHECK:
      *  a file that appears between the two is written over). → true (landed) | false (held, nothing written) */
     landFirst(tmp, to = file) {
-      if (clearAppeared) clearAppeared = false;
-      if (!firstOwed) { fs.renameSync(tmp, to); return true; }
+      if (!mark.firstOwed) { fs.renameSync(tmp, to); mark.landed(); return true; }
       try { fs.linkSync(tmp, to); }
       catch (e) {
         if (e && e.code === 'EEXIST') { try { fs.unlinkSync(tmp); } catch { } H.appeared(); return false; }
         if (!e || !NO_LINK.has(e.code)) throw e;
         if (fs.existsSync(to)) { try { fs.unlinkSync(tmp); } catch { } H.appeared(); return false; }   // the window of one check
-        fs.renameSync(tmp, to); firstOwed = false; return true;
+        fs.renameSync(tmp, to); mark.landed(); return true;
       }
-      firstOwed = false;
+      mark.landed();
       // the temp is now a SECOND NAME of the store file: a later write that opens it would truncate the live file — removed, else set
       // aside, else nothing more is written in this life (said once)
       try { fs.unlinkSync(tmp); } catch { try { fs.renameSync(tmp, `${tmp}.linked-${now()}`); } catch { secondName = tmp; log(`${name}: the temp of its first write could not be removed — nothing more is written over it in this life`); } }
@@ -407,4 +426,4 @@ async function readAgainOf(which) {
   return named.length === 1 ? named[0].again() : false;
 }
 
-module.exports = { create, holds, readAgainOf, onHoldsChange, copiesOf, CEILING, APPEARED_WORDS, _idsOfText: idsOfText, _turnsOf: turnsOf };   // _idsOfText, _turnsOf: a suite's measure of the scan
+module.exports = { create, holds, readAgainOf, onHoldsChange, copiesOf, CEILING, APPEARED_WORDS, landingMark, _idsOfText: idsOfText, _turnsOf: turnsOf };   // _idsOfText, _turnsOf: a suite's measure of the scan

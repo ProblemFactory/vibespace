@@ -22,6 +22,24 @@ const path = require('path');
 // writer says it ONCE for its whole life (src/store-writer.js noSyncSeen). Every other failed sync, write, close or rename is a
 // failed write, as before. Before this, such a data folder failed EVERY store write of the writer, retried for ever: nothing landed
 const { SYNC_UNSUPPORTED } = require('./fd-close.js');
+// THE FOLDER'S CHECK (B-574d, the first landing's cure — 主开发 r5793 / r5826; PURE src/store-folder.js): a job carries its store's
+// FOLDER as read when that store first read its file (`m.folder` = {dir, dev, id}). The device of the fd this job wrote (the temp,
+// the appended file) is only the TRIGGER: the noted one ⇒ nothing more (no lookup); another ⇒ the kernel's mount table is read HERE
+// (off the loop) and the folder judged: the same folder mounted again goes on (its new device told to the main thread, ev 'folder');
+// another folder at the path is REFUSED (EFOLDER) — nothing renamed over, nothing appended, the temp removed by the caller
+const SF = require('./store-folder.js');
+function folderCheck(fs, m, fd) {
+  const f = m && m.folder;
+  if (!f || f.dev == null || fd == null) return;
+  let dev;
+  try { dev = String(fs.fstatSync(fd, { bigint: true }).dev); } catch { return; }   // no device read: the write's own error decides it
+  if (dev === String(f.dev)) return;
+  let text = null;
+  try { text = typeof fs.readMountinfo === 'function' ? fs.readMountinfo() : FS.readFileSync('/proc/self/mountinfo', 'utf8'); } catch { text = null; }
+  const v = SF.sameFolder(f.id || null, text == null ? null : SF.identityOf(text, f.dir));
+  if (v.same) { m.folderDev = dev; return; }
+  throw Object.assign(new Error(`${f.dir}: ${v.why} — nothing is written there; its stores keep their changes in memory`), { code: 'EFOLDER' });
+}
 /** a refused sync of a temp, judged ALONE (a write's own error never reaches it): a code of the set → that code; any other → thrown */
 const unsynced = (e) => { if (!e || !SYNC_UNSUPPORTED.has(e.code)) throw e; return e.code; };
 const withNoSync = (res, code) => (code ? Object.assign(res || {}, { noSync: code }) : res);
@@ -138,6 +156,7 @@ function rewriteJob(m, fs) {
     flush();
     writeAll(fs, out, m.parts);
     try { fs.fsyncSync(out); } catch (e) { noSync = unsynced(e); }   // r5010: judged alone — a sync the file system does not do lands, said once
+    folderCheck(fs, m, out);   // B-574d: the folder it writes into is the folder its store read (else EFOLDER: nothing renamed)
   } catch (e) { err = e; }
   if (out != null) { try { fs.closeSync(out); } catch (e) { if (!err) err = e; } }
   if (src != null) { try { fs.closeSync(src); } catch (e) { if (!err) err = e; } }   // a close that fails is the job's (every byte or nothing)
@@ -191,6 +210,7 @@ function writeJob(m, fs = FS) {
     let err = null, size0 = null, noSync = null;
     try {
       size0 = fs.fstatSync(fd).size;
+      folderCheck(fs, m, fd);   // B-574d: before a ring's rotation and before its bytes (EFOLDER: nothing appended)
       // B-48a4: A RING (the hub's two audits): past `rotateAt` the live file moves to `.1` HERE — on the writer's thread, in
       // order with every append of the file, before these bytes — never on the main loop or the fs threadpool; the old `.1` goes
       if (m.rotateAt > 0 && size0 > 0 && size0 + (m.parts || []).reduce((n, b) => n + (typeof b === 'string' ? Buffer.byteLength(b) : (b && b.byteLength) || 0), 0) > m.rotateAt) {
@@ -226,6 +246,7 @@ function writeJob(m, fs = FS) {
   // whole version gone). A sync that fails is a failed write, as a short write or a close's error is: nothing is renamed — except a
   // sync the file system does not do at all (r5010: judged alone, never a write's error): the write goes on and lands, said once.
   try { writeAll(fs, fd, m.parts); try { fs.fsyncSync(fd); } catch (e) { noSync = unsynced(e); } } catch (e) { err = e; }
+  if (!err) { try { folderCheck(fs, m, fd); } catch (e) { err = e; } }   // B-574d: the folder it renames into is the folder its store read (EFOLDER: nothing renamed)
   try { fs.closeSync(fd); } catch (e) { if (!err) err = e; }   // an error at close (an NFS server's ENOSPC) is the write's
   if (err) throw err;   // the caller removes the temp: the store keeps its previous whole version
   // `mode` applies when the temp file is CREATED; a leftover temp from a killed write keeps its old bits
@@ -275,6 +296,7 @@ function pieceJob(m, cur, fs = FS) {
   if (!cur || cur.id !== m.id) return { cur, done: m.last ? { err: Object.assign(new Error('a piece of a write whose first piece never came'), { code: 'EPIECE' }), ms: 0 } : null };
   if (m.abort && !cur.err) cur.err = Object.assign(new Error(m.why || 'the write was given up by the main thread'), { code: m.code || 'EABORT' });
   if (!cur.err) { try { writeAll(fs, cur.fd, m.parts); if (m.last) { try { fs.fsyncSync(cur.fd); } catch (e) { cur.noSync = unsynced(e); } } } catch (e) { cur.err = e; } }   // THE BYTES ON DISK BEFORE THE NAME (B-9275); r5010: a sync the file system does not do lands, said once
+  if (!cur.err && m.last) { try { folderCheck(fs, m, cur.fd); } catch (e) { cur.err = e; } }   // B-574d: before the last piece's rename (EFOLDER)
   cur.ms += Number(process.hrtime.bigint() - t0) / 1e6;
   if (!m.last) return { cur, done: null };
   if (cur.fd != null) { try { fs.closeSync(cur.fd); } catch (e) { if (!cur.err) cur.err = e; } cur.fd = null; }
@@ -334,6 +356,7 @@ function serve(parentPort, S, fs = FS) {   // its port named as the thread's own
       const own = r.done.own || null;   // the piece road: the job's own result alone (r2593 (1))
       const noSync = err ? null : r.done.noSync || null;   // r5010
       settleCells(err, own, noSync);
+      if (m.folderDev && !err) parentPort.postMessage({ ev: 'folder', file: m.file, dev: m.folderDev });   // B-574d: the same folder mounted again — its new device
       parentPort.postMessage({ ev: 'written', id: m.id, ms: r.done.ms, err, file: m.file, own, ...(r.done.dropped ? { dropped: r.done.dropped } : {}), ...(noSync ? { noSync } : {}) });   // own: as the plain road's (B-f276 1c)
       return;
     }
@@ -348,10 +371,12 @@ function serve(parentPort, S, fs = FS) {   // its port named as the thread's own
     const own = m.ev === 'unlink' ? null : ownNow(m, res && res.own, was);
     const noSync = !err && res && res.noSync ? res.noSync : null;   // r5010: the code of a sync its file system does not do — the writer says it once
     settleCells(err, own, noSync);
+    if (m.folderDev && !err) parentPort.postMessage({ ev: 'folder', file: m.file, dev: m.folderDev });   // B-574d: the same folder mounted again — its new device
     parentPort.postMessage({ ev: m.ev === 'unlink' ? 'unlinked' : 'written', id: m.id, ms, err, file: m.file, own, ...(noSync ? { noSync } : {}) });   // own: the numbers of the file an own-only store made
   });
 }
 if (parentPort && require.main === module) serve(parentPort, S);   // the thread's own script, over the real fs
 
 module.exports = { writeJob, pieceJob, writeAll, sweepTemps, linkedHere, rewriteJob };
-module.exports.serve = serve;   // r5010: a suite's stand-in thread runs THIS answer over a placed fs
+module.exports.serve = serve;
+module.exports.folderCheck = folderCheck;   // B-574d: a suite's own judge of the thread's check   // r5010: a suite's stand-in thread runs THIS answer over a placed fs

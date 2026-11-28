@@ -41,6 +41,12 @@ const TEXT_USER_SPACE = i18nKey('VibeSpace keeps its own records in {folder}, wh
 const WHY = i18nKey('VibeSpace reads and writes these records all the time, so a slow or lost connection to that drive holds the whole hub.');
 const INSTALL = i18nKey('The records are the data folder of VibeSpace\'s own folder, {install}.');
 const VIEW = i18nKey('The folder reaches that drive through a {view} view.');
+// B-574d (主开发 r5793 / r5826): THE STORE WRITER REFUSED A FOLDER — the folder at a store's path is not the one read at the start
+// (src/store-writer.js onFolder): ONE For-you item a refusal, resolved by itself when that folder is back (the writer's look). The
+// words name the folder only — never the mount's source
+const TEXT_FOLDER = i18nKey('{folder} is not the folder VibeSpace read when it started — another drive or share is mounted there, or the one it read was taken off');
+const DETAIL_FOLDER = i18nKey('Nothing is written there, so no file in it is replaced by what VibeSpace holds from before. The changes are kept in memory and written by themselves once that folder is back; to use the files that are there now instead, restart VibeSpace.');
+const FOLDER_KEY = 'data-folder-changed';   // its own For-you key
 // r5244 (the coordinator's word): a VIEW over a file system that is not a network one — the user-space program IS the view
 // ({type} = fuse.bindfs, never the shown «ext4», which would read as the drive a program serves); the shown file system is said here
 const VIEW_LOCAL = i18nKey('The folder is a {view} view of a {shows} file system: the program that serves the view is what can stop answering.');
@@ -152,7 +158,27 @@ function create({ dataDir, rootDir = null, getUserTodos = () => null, readMounti
     return v;
   }
   /** the start's look, LOOK_MS after the listen (an unref'd timer: it never holds the start, nor the exit) */
+  /** the store writer's folder refusal → ONE item a refusal (its own key); its lift → that item resolved (done) */
+  const folderItems = new Map();   // dir → the item's key
+  function folderTold(e) {
+    try {
+      const t = todos(); if (!e || !e.dir || !t || typeof t.add !== 'function') return;
+      if (typeof t.isHeldUnread === 'function' && t.isHeldUnread()) { if (typeof t.whenRead === 'function') t.whenRead(() => folderTold(e), 'the folder notice'); return; }   // a held list reads empty: the telling waits for its read
+      if (e.kind === 'refused') {
+        if (folderItems.has(e.dir)) return;
+        const key = `${e.dir}@${Date.now()}`, p = { folder: e.dir };
+        folderItems.set(e.dir, key);
+        t.add(FOLDER_KEY, { origin: 'server', kind: 'notice', urgency: 'urgent', by: 'agent', sessionName: 'Storage', text: TEXT_FOLDER.replace('{folder}', e.dir), detail: DETAIL_FOLDER, i18n: { text: { key: TEXT_FOLDER, params: p }, detail: [{ key: DETAIL_FOLDER, params: {} }] }, facts: { folder: e.dir }, itemKey: key });
+      } else if (e.kind === 'lifted') {
+        const key = folderItems.get(e.dir); folderItems.delete(e.dir); if (!key) return;
+        for (const i of (typeof t.forSession === 'function' ? t.forSession([FOLDER_KEY]) : []) || []) if (i && i.itemKey === key && i.status === 'open') t.setStatus(i.id, 'done', 'agent');
+        log(`[data-folder] ${e.dir} is again the folder VibeSpace read at its start — the writes owed there went on; its notice is resolved`);
+      }
+    } catch (err) { log(`[data-folder] the folder notice could not be told: ${(err && err.message) || err}`); }
+  }
+  let folderOff = null;
   function arm() {
+    if (!folderOff) { try { folderOff = require('../store-writer.js').storeWriter().onFolder(folderTold); } catch { folderOff = null; } }   // B-574d: the writer's refusal told the person
     if (timer) return;
     timer = setTimeout(() => { timer = null; look().catch((e) => log(`[data-folder] the look failed: ${(e && e.message) || e}`)); }, lookMs);
     timer.unref?.();
@@ -165,7 +191,7 @@ function create({ dataDir, rootDir = null, getUserTodos = () => null, readMounti
       catch (e) { res.status(500).json({ error: (e && e.message) || String(e) }); }
     });
   }
-  return { arm, look, judge, status, stop: () => { if (timer) clearTimeout(timer); timer = null; } };
+  return { arm, look, judge, status, folderTold, stop: () => { if (timer) clearTimeout(timer); timer = null; if (folderOff) { try { folderOff(); } catch { } folderOff = null; } } };
 }
 
-module.exports = { create, verdictOf, wordsOf, viewLinesOf, itemKeyOf, ITEM_KEY, LOOK_MS, NETWORK_FSTYPE, TEXT_NETWORK, TEXT_USER_SPACE, WHY, INSTALL, VIEW, VIEW_LOCAL };
+module.exports = { create, verdictOf, wordsOf, viewLinesOf, itemKeyOf, ITEM_KEY, FOLDER_KEY, TEXT_FOLDER, DETAIL_FOLDER, LOOK_MS, NETWORK_FSTYPE, TEXT_NETWORK, TEXT_USER_SPACE, WHY, INSTALL, VIEW, VIEW_LOCAL };
