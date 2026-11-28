@@ -1067,6 +1067,7 @@ const STORE_READS = [
   // r3004 (lane bl-loop-b): the setting holds through src/store-read-hold.js — a failed read HOLDS (no timed raise, nothing written)
   { file: 'src/server/setting-holds.js', store: 'setting-holds.json', state: 'answer', mark: /const a0 = SR\.storeAnswer\(read, \{ valid: HOLDS_SHAPE \}\);\n    if \(hold\.start\(a0\) === 'held'\)/ },
   // r3004 (lane bl-loop-b): the auto-continue waits and the loop-breaker through src/store-read-hold.js — held: no automatic continue
+  { file: 'src/server/automation-engine.js', store: 'automation-keys.json', state: 'answer', mark: /const a0 = SR\.storeAnswer\(r0, \{ valid: KEYS_SHAPE \}\);/ },   // B-f276 (r5680 / r5716 (1), lane login-request-card): read once at the start through the law, held off the loop (torn bytes kept aside once, another shape held in place)
   { file: 'src/server/auto-resume.js', store: 'auto-resume.json', state: 'answer', mark: /const a0 = SR\.storeAnswer\(read, \{ valid: AR_SHAPE \}\); if \(hold\.start\(a0\) === 'data'\) loadInto\(a0\.value\);/ },
   { file: 'src/routes/files.js', store: 'extract-journal.json', state: 'answer', mark: /const a = SR\.storeAnswer\(read, \{ valid: journalValid \}\);\n  const st = journalHold\.start\(a\);/ },   // r3333 unit 2
   { file: 'src/server/agent-listener.js', store: 'agent-door.json', state: 'answer', mark: /const a = stateFile \? await readRecord\(stateFile\) : \{ state: 'missing' \};[\s\S]{0,900}?held = run\.hold\.start\(a\) === 'held';/ },   // r3333 unit 1 (readRecord answers through SR.storeAnswer)
@@ -1112,6 +1113,7 @@ const SITES = { 'src/server/cli-env.js': 1, 'src/server/decision-engine.js': 2, 
 SITES['src/server/otel-ingest.js'] = 1;   // B-f276 family unit 2: the sign-in value's torn bytes, kept aside once
 SITES['src/telemetry.js'] = 1;   // B-f276 (r4721): the instance id's torn bytes, kept aside once (the helper's copy, named here)
 SITES['src/server/host-tokens.js'] = 2;   // B-f276 (r4721): a link token's torn bytes, kept aside once (the helper's copy, named here); + r4721's round: that copy's name read back to SHRED it (an unpair, the vault's open sweep)
+SITES['src/server/automation-engine.js'] = 1;   // B-f276 r5716 (1) (lane login-request-card): automation-keys.json's TORN bytes kept aside once by the helper (another shape is held in place, never set aside)
 SITES['src/server/plugin-loader.js'] = 1;   // bl-browser-a (主开发 r3305): plugin-registry.json's torn bytes, kept aside by the helper
 SITES['src/usage-history.js'] = 1;   // bl-ci (r3145 unit 2): pricing.json's torn bytes, kept aside by the helper
 SITES['src/sysinfo.js'] = 1;   // nl-paired (B-f276, r4991): the CPU and memory history's torn bytes, kept aside once by the hold handed in

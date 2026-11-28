@@ -10297,6 +10297,7 @@ export default {
   "found again": "見つけ直しました",
   "Found again from its folder after the list of kept browsers was damaged — its tabs are not known": "保持中のブラウザの一覧が壊れたあと、フォルダから見つけ直しました。タブは不明です",
   "the list of kept browsers": "保持中のブラウザの一覧",
+  "your automation keys": "自動化キー",
   "VibeSpace cannot read its list of designs right now, so none is shown here. Nothing is lost: the design folders stay as they are, and the list comes back by itself (it tries again every few minutes).": "VibeSpace はデザインの一覧をいま読めないため、ここには何も表示されません。失われたものはありません：デザインのフォルダーはそのままで、一覧は自動で戻ります（数分ごとに再試行します）。",
   "VibeSpace cannot read its list of designs right now, so it is not known whether this design was published. Nothing is lost: the design folders stay as they are; a publish pressed now is not taken — press it again once the list reads (it tries again every few minutes).": "VibeSpace はデザインの一覧をいま読めないため、このデザインが公開済みかどうかわかりません。失われたものはありません：デザインのフォルダーはそのままです。今押した公開は受け付けられません — 一覧が読めたらもう一度押してください（数分ごとに再試行します）。",
   "VibeSpace cannot read its feedback reports right now, so none is shown here. Nothing is lost: they come back when they read (it tries again every few minutes); marks wait until then.": "VibeSpace はフィードバックの報告をいま読めないため、ここには何も表示されません。失われたものはありません：読めれば戻ります（数分ごとに再試行します）。マークはそれまで待ちます。",

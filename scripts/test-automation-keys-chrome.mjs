@@ -104,7 +104,8 @@ process.stdout.write(JSON.stringify({ type: 'system', subtype: 'init', session_i
 process.stdin.on('data', () => {});
 process.stdin.on('end', () => process.exit(0));
 `, { mode: 0o755 });
-const hub = startHub({ root, tree: wt, port: PORT, env: { ...strippedEnv(), ...VNC_ENV, HOME: fakeHome, CLAUDE_CMD: stubPath, VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '' } });
+const HUB_ENV = { ...strippedEnv(), ...VNC_ENV, HOME: fakeHome, CLAUDE_CMD: stubPath, VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '' };
+const hub = startHub({ root, tree: wt, port: PORT, env: HUB_ENV });
 const chrome = spawn(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu', '--no-sandbox', '--disable-dev-shm-usage', '--disable-background-timer-throttling', `--user-data-dir=${wt}-chrome`, 'about:blank'], { stdio: 'ignore', env: { ...process.env, ...(fontDir ? (fs.mkdirSync(fontDir, { recursive: true }), runnerFontEnv(fontDir)) : {}), HOME: chromeHome } });
 let cleaned = false;
 const cleanup = () => {
@@ -401,26 +402,6 @@ try {
   await clickWait('.vw-ak-edit-save');
   const edited = await (async () => { for (let i = 0; i < 40; i++) { const k = (await keysNow()).find((x) => x.name === 'Opener'); if (k && k.limits && k.limits.cwdRoots[0] === SUB) return k.limits; await sleep(250); } return null; })();
   check('保存 ⇒ the hub holds the edit (the other folder, chat + terminal)', edited && edited.cwdRoots.join() === SUB && edited.modes.join() === 'chat,terminal', edited);
-  // q-049 M1: a key minted BEFORE limits (record has no `limits` field) reads as folderless ⇒ 「未设边界」 (refuses every open); its first 编辑… sets them
-  const legacy = await api('POST', '/api/automation/keys', { name: 'Legacy', scopes: ['conversations.open'], limits: { cwdRoots: [CWD], accounts: 'any' } });
-  const store = path.join(wt, 'data', 'automation-keys.json');
-  const st = JSON.parse(fs.readFileSync(store, 'utf8'));
-  delete st.keys.find((k) => k.id === legacy.json.key.id).limits;   // the shape 2.369.323 wrote
-  fs.writeFileSync(store, JSON.stringify(st), { mode: 0o600 });
-  await closeWindows(); await openWindow();
-  const chip = await until(`(() => { const r = [...document.querySelectorAll(${JSON.stringify(ROW)})].find((x) => x.querySelector('.vw-label').textContent === 'Legacy'); const c = r && r.querySelector('.vw-ak-unbounded'); return c ? { text: c.textContent, title: c.title, line: !!r.querySelector('.vw-ak-limits-line .vw-ak-lim') } : null; })()`, 10000);
-  check('a key minted before limits shows 「未设边界」 (its title says every open is refused) and no limits line', chip && chip.text === '未设边界' && /会被拒/.test(chip.title) && !chip.line, chip);
-  // the window re-renders on store broadcasts — re-find the ROW each poll and act only once it exists (wait for the EFFECT, never a sleep; the pre-fix bare .find().scrollIntoView() was RED under 4-lane load, int325 heavy)
-  await until(`(() => { const r = [...document.querySelectorAll(${JSON.stringify(ROW)})].find((x) => (x.querySelector('.vw-label') || {}).textContent === 'Legacy'); if (!r) return false; r.scrollIntoView({ block: 'center' }); return true; })()`);
-  await shot('ak-8-unbounded.png');
-  await until(`(() => { const r = [...document.querySelectorAll(${JSON.stringify(ROW)})].find((x) => (x.querySelector('.vw-label') || {}).textContent === 'Legacy'); const b = r && r.querySelector('.vw-ak-edit'); if (!b) return false; b.click(); return true; })()`);
-  const legacyLim = ((await keysNow()).find((k) => k.name === 'Legacy') || {}).limits;
-  check('its 编辑… says these will be its FIRST limits (nothing changes until 保存)', !!(await until(visible('#vault-ak-edit .vw-ak-first'), 5000)) && legacyLim && legacyLim.cwdRoots.length === 0);
-  await addFolder('#vault-ak-edit', CWD, 'a key minted before limits, its first 编辑…');
-  await clickWait('#vault-ak-edit .vw-ak-acct-any input');
-  await clickWait('.vw-ak-edit-save');
-  const firstSet = await until(`(() => { const r = [...document.querySelectorAll(${JSON.stringify(ROW)})].find((x) => x.querySelector('.vw-label').textContent === 'Legacy'); return r && !r.querySelector('.vw-ak-unbounded') && r.querySelector('.vw-ak-limits-line') ? [...r.querySelectorAll('.vw-ak-limits-line .vw-ak-lim')].map((e) => e.textContent).join(' · ') : null; })()`, 10000);
-  check('…its first 保存 sets them: the chip gives way to the limits line', firstSet === `文件夹: ${CWD} 及子文件夹 · 账号: 任何 · 权限模式: CLI 自己的设置 · 模型: 任何 · 模式: 聊天`, firstSet);
   // the CLI's open outside the limits ⇒ refused naming them; 审计… lists it with its code
   await api('POST', `/api/automation/keys/${opener.id}/grants`, { subjects: [`session:${LIVE_SID}`] });
   const outside = await cli(['conversations', 'open', '--key', 'Opener', '--cwd', '/etc', '--name', 'nope'], { token });
@@ -829,6 +810,39 @@ try {
     !!s3 && /已保存/.test(s3) && !s3.includes(UNUSED) && !!kg3 && kg3.grants.length === 1 && kg3.grants[0].subject === 'everyone:*' && kg3.grants[0].reach === 'instance', { s3, grants: kg3 && kg3.grants });
   await shot('ak-6e-save-shapes.png');
   if (THROTTLE > 1) await cdp('Emulation.setCPUThrottlingRate', { rate: 1 });
+
+  console.log('⑨d 「未设边界」 — a key minted BEFORE limits (q-049 M1), its store read at a START (r5716 (1))');
+  {
+    // q-049 M1: a key minted BEFORE limits (record has no `limits` field) reads as folderless ⇒ 「未设边界」 (refuses every open); its first 编辑… sets them
+    const legacy = await api('POST', '/api/automation/keys', { name: 'Legacy', scopes: ['conversations.open'], limits: { cwdRoots: [CWD], accounts: 'any' } });
+    // r5716 (1): the store is read at the hub's START (the record in memory is the store) — the form 2.369.323 wrote is planted the way
+    // production meets it: the hub stopped, its store holding that form, the hub started again over it
+    hub.stop({ hubOnly: true });   // the hub alone (Chrome's profile sits under the same root); its stub children end with their stdin
+    for (let n = 0; n < 200; n++) { try { process.kill(hub.pid, 0); } catch { break; } await sleep(25); }   // its port free before the next start
+    const store = path.join(wt, 'data', 'automation-keys.json');
+    const st = JSON.parse(fs.readFileSync(store, 'utf8'));
+    delete st.keys.find((k) => k.id === legacy.json.key.id).limits;   // the shape 2.369.323 wrote
+    fs.writeFileSync(store, JSON.stringify(st), { mode: 0o600 });
+    const hubB = startHub({ root, tree: wt, port: PORT, env: HUB_ENV, log: 'hub-restart' });
+    check('r5716 (1): the hub starts again over the store a 2.369.323 hub wrote', !!(await hubB.ready()));
+    await load();
+    const un2 = await api('POST', '/api/vault/unlock', { password: SECOND });
+    check('…and the vault unlocks after the start', un2 && un2.status === 200, un2 && un2.status);
+    await closeWindows(); await openWindow();
+    const chip = await until(`(() => { const r = [...document.querySelectorAll(${JSON.stringify(ROW)})].find((x) => x.querySelector('.vw-label').textContent === 'Legacy'); const c = r && r.querySelector('.vw-ak-unbounded'); return c ? { text: c.textContent, title: c.title, line: !!r.querySelector('.vw-ak-limits-line .vw-ak-lim') } : null; })()`, 10000);
+    check('a key minted before limits shows 「未设边界」 (its title says every open is refused) and no limits line', chip && chip.text === '未设边界' && /会被拒/.test(chip.title) && !chip.line, chip);
+    // the window re-renders on store broadcasts — re-find the ROW each poll and act only once it exists (wait for the EFFECT, never a sleep; the pre-fix bare .find().scrollIntoView() was RED under 4-lane load, int325 heavy)
+    await until(`(() => { const r = [...document.querySelectorAll(${JSON.stringify(ROW)})].find((x) => (x.querySelector('.vw-label') || {}).textContent === 'Legacy'); if (!r) return false; r.scrollIntoView({ block: 'center' }); return true; })()`);
+    await shot('ak-8-unbounded.png');
+    await until(`(() => { const r = [...document.querySelectorAll(${JSON.stringify(ROW)})].find((x) => (x.querySelector('.vw-label') || {}).textContent === 'Legacy'); const b = r && r.querySelector('.vw-ak-edit'); if (!b) return false; b.click(); return true; })()`);
+    const legacyLim = ((await keysNow()).find((k) => k.name === 'Legacy') || {}).limits;
+    check('its 编辑… says these will be its FIRST limits (nothing changes until 保存)', !!(await until(visible('#vault-ak-edit .vw-ak-first'), 5000)) && legacyLim && legacyLim.cwdRoots.length === 0);
+    await addFolder('#vault-ak-edit', CWD, 'a key minted before limits, its first 编辑…');
+    await clickWait('#vault-ak-edit .vw-ak-acct-any input');
+    await clickWait('.vw-ak-edit-save');
+    const firstSet = await until(`(() => { const r = [...document.querySelectorAll(${JSON.stringify(ROW)})].find((x) => x.querySelector('.vw-label').textContent === 'Legacy'); return r && !r.querySelector('.vw-ak-unbounded') && r.querySelector('.vw-ak-limits-line') ? [...r.querySelectorAll('.vw-ak-limits-line .vw-ak-lim')].map((e) => e.textContent).join(' · ') : null; })()`, 10000);
+    check('…its first 保存 sets them: the chip gives way to the limits line', firstSet === `文件夹: ${CWD} 及子文件夹 · 账号: 任何 · 权限模式: CLI 自己的设置 · 模型: 任何 · 模式: 聊天`, firstSet);
+  }
 
   console.log('⑩ the words in Japanese');
   await evalJs(`(() => { localStorage.setItem('vibespace.lang', 'ja'); return true; })()`);

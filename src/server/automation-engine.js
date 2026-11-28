@@ -56,7 +56,8 @@ const GM = require('../grant-model.js');   // lane grants-unify: THE grant model
 // lane lg-group-parents U3d (its read, 3): a caller's lineage as the model reads it — none (undefined / null: no lineage handed), a
 // list, or anything else as handed: the model reads that as unreadable, never as «no parents»
 const lineageIn = (x) => (x == null ? [] : Array.isArray(x) ? x.map(String) : x);
-const SR = require('../store-read.js');   // B-f276 (主开发 r5680): the store-read law's answer — missing, unreadable, corrupt (torn or another shape), data
+const SR = require('../store-read.js');
+const HOLD = require('../store-read-hold.js');   // r5716 (1): the store's read again OFF the loop, on its ladder, one read out at a time   // B-f276 (主开发 r5680): the store-read law's answer — missing, unreadable, corrupt (torn or another shape), data
 const GS = require('./grants-store.js');   // lane grants-unify: a grant's WHO and REACH are rows of the ONE grants store
 const VB = require('../vault-blocked.js');   // PURE: a refusal's actor name (lane vault-locked-refusal-notice)
 
@@ -124,21 +125,95 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
   // when present (the first form had no opened rows)
   const KEYS_SHAPE = (v) => !!v && typeof v === 'object' && !Array.isArray(v) && Array.isArray(v.keys) && (v.grants === undefined || Array.isArray(v.grants)) && (v.opened === undefined || Array.isArray(v.opened));
   let grantsHeldSaid = false;   // r3074 (1): the grants file's hold said ONCE (a use reads at every call)
-  function read() {
-    // B-f276 (主开发 r5680, the store census's last WRITTEN OVER store): THE READ UNDER THE STORE-READ LAW. Only «not there» is no keys;
-    // a read that FAILED, bytes that do not parse and a file of ANOTHER SHAPE (no list of keys: a later release's form, a hand edit)
-    // HOLD the record (bad): nothing is written over the file (the one writer refuses), every door refuses by name, and the next
-    // use reads it again (lifted with no restart). The release read another shape as «no keys» and the next mint or grant wrote
-    // over the file: every key, grant and opened row gone. The words carry the error's own code, never its message (a path)
+  // r5716 (1) THE LOOP: NOTHING SYNCHRONOUS ON THE HUB's LOOP AGAINST THE DATA FOLDER. The release (and 2.369.423) read the file at
+  // every call — a use and its re-reads, the keys' list, keysFor, mayUseFor, a key's audit, an edit — on the hub's loop, and while
+  // the record was held each call read again with no pace and said one journal line a call. The file is read ONCE, at the start
+  // (the family's one start read); from then on the record in MEMORY is the store (this engine is its one writer: every write sets
+  // it), and a hold reads the file again OFF the loop on store-read's ladder (30 s doubling to 5 min), ONE read out at a time, its
+  // journal line said once a hold. THE FORMS a read meets (B-f276, 主开发 r5680):
+  //   not there                   → no keys (the only «empty»)
+  //   the store's shape           → its records
+  //   ANOTHER SHAPE (bytes that PARSE to something that is not the store: most likely a LATER release's form, met by a hub moved
+  //                                 back one release — 主开发 r5722) → HELD IN PLACE: never kept aside, never started empty, never
+  //                                 written over; every door refuses by name; read again off the loop on store-read's ladder (one
+  //                                 read out), lifted when the file holds the store's shape again — the later release back, its
+  //                                 rows untouched. Its journal line once a hold
+  //   TORN (bytes that do NOT parse) → the family's law (src/store-read.js): HELD while its bytes are copied aside ONCE, off the
+  //                                 loop and byte for byte (a copy of the same bytes already beside it is their copy), then the
+  //                                 store starts empty — the person told where the copy is (the family's one notice); no copy ⇒
+  //                                 it stays held
+  //   a read that FAILED          → HELD; read again on the ladder
+  // A held record answers bad: the one writer refuses, every door refuses by name, the list carries the hold
+  const CAUSE = Object.freeze({ 'torn bytes': 'its bytes do not parse — they are kept aside, then it starts empty', 'torn bytes, not copied': 'its bytes do not parse and could not be kept aside' });
+  const causeOf = (f) => (f && (CAUSE[f.code] || f.code)) || 'unreadable';
+  const FORM_WORDS = 'data/automation-keys.json could not be read (not the expected shape)';
+  let rec = null;   // the store as last read or written (null: none — no keys)
+  // the family hold (a failed read, torn bytes): it takes anything that PARSES as an answer — the store's shape is judged at its lift,
+  // so a read again that meets another shape is handed to the form hold below, never kept aside (`parsedNull`: the JSON value null
+  // parses too — a lift with no value is told from «not there» by it)
+  let parsedNull = false;
+  const keysHold = HOLD.create({
+    file: FILE, valid: (v) => { if (v === null) parsedNull = true; return true; }, code: 'automation_unread', aside: (mark) => `${FILE}.corrupt-${mark}`,
+    words: (f) => `data/automation-keys.json could not be read (${causeOf(f)})`,
+    log: (line) => log(line),
+    onLift: (v, facts) => {   // lifted: the records back (v), none (the file gone, or its torn bytes kept aside) — or another shape: held in place
+      const wasNull = parsedNull; parsedNull = false;
+      if ((v !== null && !KEYS_SHAPE(v)) || (v === null && wasNull && !(facts && facts.setAside))) { formHold(); db = heldRecord(); return; }
+      rec = v || null; db = read();
+    },
+  });
+  // THE FORM HOLD (another shape, held in place): its own small ladder on store-read's delays, one read out at a time, said once
+  let formHeld = null, formTries = 0, formTimer = null, formBusy = false, formSaid = false;
+  function formHold() {
+    if (!formHeld) formHeld = { since: now() };
+    if (!formSaid) { formSaid = true; log('automation-keys.json is another shape than this release reads (a later release\'s form?) — held as it is: nothing is written over it, changes to it are refused, and it is read again off the main loop'); }
+    armForm();
+  }
+  function armForm() {
+    if (!formHeld || formTimer) return;
+    formTimer = setTimeout(() => { formTimer = null; formAgain().catch((e) => { log(`automation-keys.json: a read again failed: ${(e && e.message) || e}`); armForm(); }); }, SR.retryDelay(++formTries));
+    if (formTimer.unref) formTimer.unref();
+  }
+  /** ONE read again of a file held for its shape, off the loop (the ladder's, or a suite's) → true when lifted */
+  async function formAgain() {
+    if (!formHeld) return false;
+    armForm();   // the next try armed first: a try that meets one in flight, or a read that fails, never ends the tries
+    if (formBusy) return false;
+    formBusy = true;
+    let a;
+    try { a = SR.storeAnswer(await fs.promises.readFile(FILE, 'utf8').then((text) => ({ text }), (error) => ({ error })), { valid: KEYS_SHAPE }); }
+    finally { formBusy = false; }
+    if (!formHeld) return false;
+    if (a.state === 'corrupt' && a.why === 'not the expected shape') return false;   // another shape still: it stays held in place
+    const was = formHeld;
+    formHeld = null; formTries = 0; formSaid = false; if (formTimer) { clearTimeout(formTimer); formTimer = null; }
+    if (a.state === 'data' || a.state === 'missing') {
+      rec = a.state === 'data' ? a.value : null; db = read();
+      log(`automation-keys.json read again (held since ${new Date(was.since).toISOString()}, another shape): ${a.state === 'data' ? 'its records are back' : 'the file is gone — it starts empty'}`);
+      return true;
+    }
+    keysHold.start(a);   // torn now (the family's law) or a read that failed (the family's ladder)
+    db = heldRecord();
+    return false;
+  }
+  const heldRecord = () => ({ keys: [], grants: [], opened: [], bad: true, badWhy: formHeld ? FORM_WORDS : (keysHold.words() || 'data/automation-keys.json could not be read') });
+  /** THE START's ONE READ (sync, at the engine's creation — the family's form) through the store-read law */
+  function readDisk() {
+    // B-f276 (主开发 r5680, the store census's last WRITTEN OVER store): THE READ UNDER THE STORE-READ LAW. Only «not there» is no keys.
+    // The words carry the error's own code, never its message (a path)
     let r0; try { r0 = { text: fs.readFileSync(FILE, 'utf8') }; } catch (error) { r0 = { error }; }
     const a0 = SR.storeAnswer(r0, { valid: KEYS_SHAPE });
-    if (a0.state === 'missing') return { keys: [], grants: [], opened: [], bad: false };
-    if (a0.state !== 'data') {
-      const why = a0.state === 'corrupt' ? a0.why : String((a0.error && (a0.error.code || a0.error.name)) || 'unreadable').slice(0, 40);
-      log(`automation-keys.json could not be read (${why}) — no key is usable until it reads; nothing is written over it`);
-      return { keys: [], grants: [], opened: [], bad: true, badWhy: `data/automation-keys.json could not be read (${why})` };
-    }
-    const raw = a0.value;
+    if (a0.state === 'data') { rec = a0.value; return read(); }
+    if (a0.state === 'missing') { rec = null; return read(); }
+    if (a0.state === 'corrupt' && a0.why === 'not the expected shape') { formHeld = { since: now() }; formHold(); return heldRecord(); }   // r5722: held in place
+    keysHold.start(a0);   // held: unreadable ⇒ read again on the ladder; torn ⇒ its bytes kept aside once, then empty
+    return heldRecord();
+  }
+  /** THE RECORD, from memory: the store as last read or written, its grants hydrated from the grants store (no disk read) */
+  function read() {
+    if (keysHold.held() || formHeld) return heldRecord();
+    const raw = rec;
+    if (raw === null) return { keys: [], grants: [], opened: [], bad: false };
     // r3074 (1): ANOTHER STORE's UNREAD FILE — while the grants store cannot read its file, every grant row answers «unreadable»
     // and the mapping below would DROP every grant; the next write would put this file back without them. Marked bad instead:
     // its keys and grants unknown, nothing written, every use and door refused by name, until both files read
@@ -171,7 +246,7 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
     const opened = (raw && Array.isArray(raw.opened) ? raw.opened : []).map(A.openedOf).filter((o) => o && keys.some((k) => k.id === o.keyId));
     return { keys, grants, opened, bad: false };
   }
-  let db = read();
+  let db = readDisk();
   /** A grant as the file keeps it (lane grants-unify): never its who / reach — the store's rows are — except an outside
    *  caller's `external` mark; a pre-unify record's own old fields are kept as they were (unread). */
   const recordOf = (g) => ({ ...(frozen.get(g.id) || {}), id: g.id, keyId: g.keyId, mode: g.mode, at: g.at, by: g.by, spentAt: g.spentAt, ...(g.subject === 'external' ? { subject: 'external' } : {}) });
@@ -185,7 +260,9 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
   function write(next) {
     if (db && db.bad) throw Object.assign(new Error(STORE_UNREAD), { code: 'store_unread' });
     const opened = Array.isArray(next.opened) ? next.opened : db.opened || [];
-    writeJsonAtomic(FILE, { v: 1, keys: next.keys, grants: next.grants.map(recordOf), opened });
+    const doc = { v: 1, keys: next.keys, grants: next.grants.map(recordOf), opened };
+    writeJsonAtomic(FILE, doc);
+    rec = doc;   // r5716 (1): the record in memory IS the store from here (the one writer)
     db = { keys: next.keys, grants: next.grants, opened, bad: false };
   }
   /** THE ONE WRITER for a grant's rows (lane grants-unify): `use` / `reach` = {to, except} (an empty one removes the row). */
@@ -834,7 +911,7 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
   /** the store's hold (r3104 (a)): { code, why, file } while the record is marked bad, else null — for a road that reads the
    *  list without asking it (the agent's keys route) */
   const held = () => (db && db.bad ? { code: 'automation_unread', why: unreadWords(), file: db.badFile || 'data/automation-keys.json' } : null);
-  return { held, list, keyNameOf, mint, revoke, grant, ungrant, pruneEnded, setReach, setExcept, setOnly, edit, setLimits, use, useMaintainer, answer, reconcile, keysFor, mayUseFor, auditFor, auditOfKey, vaultRows, vaultReveal, listAsks, ACTION_TYPE, _asks: asks };
+  return { _keysHold: keysHold, _formAgain: formAgain, _formHeld: () => !!formHeld, held, list, keyNameOf, mint, revoke, grant, ungrant, pruneEnded, setReach, setExcept, setOnly, edit, setLimits, use, useMaintainer, answer, reconcile, keysFor, mayUseFor, auditFor, auditOfKey, vaultRows, vaultReveal, listAsks, ACTION_TYPE, _asks: asks };
 }
 
 module.exports = { create, ACTION_TYPE };

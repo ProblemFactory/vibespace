@@ -10298,6 +10298,7 @@ export default {
   "found again": "已找回",
   "Found again from its folder after the list of kept browsers was damaged — its tabs are not known": "保留的浏览器列表损坏后，从其文件夹中重新找到——它的标签页未知",
   "the list of kept browsers": "保留的浏览器列表",
+  "your automation keys": "你的自动化密钥",
   "VibeSpace cannot read its list of designs right now, so none is shown here. Nothing is lost: the design folders stay as they are, and the list comes back by itself (it tries again every few minutes).": "VibeSpace 暂时读不到设计列表，所以这里一个也没显示。没有丢失：设计文件夹保持原样，列表会自己回来（每隔几分钟会再试一次）。",
   "VibeSpace cannot read its list of designs right now, so it is not known whether this design was published. Nothing is lost: the design folders stay as they are; a publish pressed now is not taken — press it again once the list reads (it tries again every few minutes).": "VibeSpace 暂时读不到设计列表，所以不知道这个设计是否发布过。没有丢失：设计文件夹保持原样；现在按发布不会被接受 — 列表读到后请再按一次（每隔几分钟会再试一次）。",
   "VibeSpace cannot read its feedback reports right now, so none is shown here. Nothing is lost: they come back when they read (it tries again every few minutes); marks wait until then.": "VibeSpace 暂时读不到反馈报告，所以这里一个也没显示。没有丢失：读到后它们会回来（每隔几分钟会再试一次）；标记要等到那时。",

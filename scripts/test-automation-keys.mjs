@@ -816,15 +816,21 @@ const refusedByName = (x) => !!x.r2 && x.r2.ok === false && x.r2.code === 'faile
 const shown = (x) => ({ inAwait: x.inAwait, placed: x.placed, r1: x.r1 && { ok: x.r1.ok, code: x.r1.code }, r2: x.r2 && { ok: x.r2.ok, code: x.r2.code, why: x.r2.why }, keys: [x.before.keys.length, x.after.keys.length], grants: [x.before.grants.length, x.after.grants.length], opened: x.after.opened && x.after.opened.length });
 {
   const S = await storeRace(ENG, 'stamp');
-  ok(S.inAwait && S.placed === 1 && survived(S) && refusedByName(S) && S.r1.ok === true && S.after.keys.find((k) => k.id === S.keyId).lastUsedAt != null,
-    'r3001 THE KEY\'S STAMP: a use waiting at its limits\' permission read while another use\'s re-read FAILS — the stamp is written from a GOOD read (the key, its grant survive), the use that met the failed read refused by name (no part of the key\'s entry in its words)', shown(S));
+  // r5716 (1), law 9: NO USE READS THE FILE any more (the record in memory is the store) — the refusal placed on the file's next read
+  // is never met, so the release's race has no road: both uses run, the stamp and the opened row written from the record in memory
+  ok(S.inAwait && S.placed === 0 && survived(S) && S.r2 && S.r2.ok === true && S.r1.ok === true && S.after.keys.find((k) => k.id === S.keyId).lastUsedAt != null,
+    'r3001 → r5716 (1) THE KEY\'S STAMP: a use waiting at its limits\' permission read while another use runs — NEITHER reads the file (the refusal placed on its next read never met): both run, the stamp written from the record in memory (the key, its grant survive)', shown(S));
   const O = await storeRace(ENG, 'opened');
-  ok(O.inAwait && O.placed === 1 && survived(O) && refusedByName(O) && O.r1.ok === true && Array.isArray(O.after.opened) && O.after.opened.some((o) => o.keyId === O.keyId && o.webuiId === 'w-race'),
-    'r3001 THE OPENED ROW: a use waiting inside its open while another use\'s re-read FAILS — the opened row is written from a GOOD read (the key, its grant and the row all on file), the failed read\'s use refused by name', shown(O));
-  // RED CONTROL (in a copy, the release's writers): the writer's guard, the stamp's read and the opened note's read taken out — the
-  // stamp and the opened note write the failed read's EMPTY list over the file (the census's race, made by a held promise)
+  ok(O.inAwait && O.placed === 0 && survived(O) && O.r2 && O.r2.ok === true && O.r1.ok === true && Array.isArray(O.after.opened) && O.after.opened.some((o) => o.keyId === O.keyId && o.webuiId === 'w-race'),
+    'r3001 → r5716 (1) THE OPENED ROW: a use waiting inside its open while another use runs — NEITHER reads the file: the opened row written from the record in memory (the key, its grant and the row all on file)', shown(O));
+  // RED CONTROL (in a copy, the release's writers AND its per-use read — r5716 (1): the read at every call put back, the race's road):
+  // the writer's guard, the stamp's read and the opened note's read taken out — the stamp and the opened note write the failed read's
+  // EMPTY list over the file (the census's race, made by a held promise)
   const ESRC = fs.readFileSync(path.join(ROOT, 'src/server/automation-engine.js'), 'utf8');
-  let src = editAnchor(ESRC, "    if (db && db.bad) throw Object.assign(new Error(STORE_UNREAD), { code: 'store_unread' });\n", '', 'src/server/automation-engine.js');
+  const MEM_READ = "    const raw = rec;\n";
+  const PER_USE_READ = "    let r9; try { r9 = { text: fs.readFileSync(FILE, 'utf8') }; } catch (error) { r9 = { error }; }\n    const a9 = SR.storeAnswer(r9, { valid: KEYS_SHAPE });\n    if (a9.state !== 'data' && a9.state !== 'missing') return { keys: [], grants: [], opened: [], bad: true };\n    const raw = a9.state === 'data' ? a9.value : null;\n";
+  const ESRC_PER_USE = editAnchor(ESRC, MEM_READ, PER_USE_READ, 'src/server/automation-engine.js');
+  let src = editAnchor(ESRC_PER_USE, "    if (db && db.bad) throw Object.assign(new Error(STORE_UNREAD), { code: 'store_unread' });\n", '', 'src/server/automation-engine.js');
   src = editAnchor(src, "    if (db.bad) db = read();   // r3001: another use's re-read failed meanwhile — the row is written from a GOOD read, never from that one\n    if (db.bad) { log(`the opened row of ${keyId} is not recorded: ${unreadWords()}`); return; }\n", '', 'src/server/automation-engine.js');
   const STAMP_READ = "    if (db.bad) db = read();\n    if (db.bad) return done({ ...named('failed', `${unreadWords()} — nothing ran${held ? '; the once-grant this call reserved stays spent — grant it again' : ''}`), args: v0.args }, key.id, { ...(asked ? { ask: asked } : {}), ...(held ? { once: release() } : {}) });\n";
   src = editAnchor(src, STAMP_READ, '', 'src/server/automation-engine.js');
@@ -834,7 +840,7 @@ const shown = (x) => ({ inAwait: x.inAwait, placed: x.placed, r1: x.r1 && { ok: 
     'RED CONTROL (r3001, the release\'s writers in a copy): the stamp and the opened note write the failed read\'s empty list over the file — the legs above can fail', { stamp: shown(SX), opened: shown(OX) });
   // r3074 (4) THE ONE WRITER's GUARD ALONE: a copy with the stamp's and the opened note's reads taken out, the guard kept — the
   // stamp from the failed read's empty record THROWS at the writer (a named failure, nothing ran) and the file's entries survive
-  let srcB = editAnchor(ESRC, STAMP_READ, '', 'src/server/automation-engine.js');
+  let srcB = editAnchor(ESRC_PER_USE, STAMP_READ, '', 'src/server/automation-engine.js');
   srcB = editAnchor(srcB, "    if (db.bad) db = read();   // r3001: another use's re-read failed meanwhile — the row is written from a GOOD read, never from that one\n    if (db.bad) { log(`the opened row of ${keyId} is not recorded: ${unreadWords()}`); return; }\n", '', 'src/server/automation-engine.js');
   const MXB = M.load('src/server/automation-engine.js', srcB, 'r3074-belt-alone');
   const SB = await storeRace(MXB, 'stamp'), OB = await storeRace(MXB, 'opened');
@@ -851,7 +857,7 @@ const shown = (x) => ({ inAwait: x.inAwait, placed: x.placed, r1: x.r1 && { ok: 
     fs.readFileSync = function (p0, ...a) { if (typeof p0 === 'string' && path.resolve(p0) === path.resolve(STORE_OF(w0))) n0++; return realR.call(this, p0, ...a); };
     let ra = null, ro = null, na = 0, no = 0;
     try { ra = await e0.use({ caller: caller(), verb: 'conversations.rename', args: { name: 'x' } }); na = n0; n0 = 0; ro = await e0.use({ caller: caller(), verb: 'conversations.open', args: { cwd: IN } }); no = n0; } finally { fs.readFileSync = realR; }
-    ok(ra && ra.ok && ro && ro.ok && na === 1 && no === 1, `r3074 NO READ IS ADDED ON THE LOOP: a granted rename and a granted open each read automation-keys.json ONCE (the release's count; measured ${na} and ${no})`, { ra: ra && ra.ok, ro: ro && ro.ok, na, no });
+    ok(ra && ra.ok && ro && ro.ok && na === 0 && no === 0, `r3074 (0) → r5716 (1) NO READ ON THE LOOP: a granted rename and a granted open read automation-keys.json ZERO times (the record in memory is the store; the release read it once each, on the loop; measured ${na} and ${no})`, { ra: ra && ra.ok, ro: ro && ro.ok, na, no });
   }
   // r3074 (1) ANOTHER STORE's UNREAD FILE: a key and its grant on file; a hub start whose grants file read meets a PLACED refusal
   // — the automation record is held (never «no grants»), a mint is refused by name, and automation-keys.json stays BYTE FOR BYTE
@@ -895,13 +901,17 @@ const shown = (x) => ({ inAwait: x.inAwait, placed: x.placed, r1: x.r1 && { ok: 
   const GHX = await grantsHeldWorld(MXG);
   ok(GHX.placed === 1 && !GHX.same && GHX.m2.ok === true,
     'RED CONTROL (r3074 (1), the release\'s read in a copy): the grants file unread drops every grant from the record and the mint writes automation-keys.json WITHOUT the kept key\'s grant record — the leg above can fail', { m2ok: GHX.m2.ok, same: GHX.same });
-  // B-f276 (主开发 r5680, the store census's last WRITTEN OVER store): A FILE OF ANOTHER SHAPE, OR TORN, IS NO «EMPTY». A key and its
-  // grant on file; then the file holds bytes the read cannot take as the store (a later form with no list of keys, a list, null, a
-  // grants field that is no list, torn bytes): a start HOLDS the record — the list carries the mark (could not be read, its cause
-  // named), a mint and a grant are refused by name, and the file stays BYTE FOR BYTE; then a person mends the file (its good bytes
-  // back): the next list reads it, with no restart — the key is back. RED: the shape not judged (in a copy) — the later form reads as
-  // «no keys» and the mint writes over the file (the release's road)
-  const shapeWorld = async (mod, bad) => {
+  // B-f276 (主开发 r5680) → r5716 (1) / r5722 (1): A FILE OF ANOTHER SHAPE, OR TORN, IS NO «EMPTY». A key and its grant on file; then
+  // the file holds bytes the read cannot take as the store. ANOTHER SHAPE (it PARSES: a later form with no list of keys, a list, null,
+  // a grants or an opened field that is no list) — a start HOLDS the record IN PLACE: the list says could not be read (not the expected
+  // shape), a mint and a grant are refused by name, the file stays BYTE FOR BYTE and NO copy is made; a read again (the ladder's) of the
+  // same bytes keeps it held, still no copy; the file mended (the later release back: the good bytes) ⇒ the next read again LIFTS it,
+  // the key back, with no restart. TORN BYTES (they do not parse) — the family's law: held at once, kept aside ONCE (a copy beside the
+  // store, byte for byte), then the store starts empty; a second start over the same bytes makes no second copy; a mint writes a fresh
+  // store and the copy stays. RED: the shape not judged (in a copy) — the later form reads as «no keys», and the mint writes over it
+  const pollUntil = async (fn, ms = 5000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { try { if (fn()) return true; } catch { } await new Promise((r) => setTimeout(r, 10)); } return false; };
+  const copiesOf = (dir) => fs.readdirSync(dir).filter((n) => n.startsWith(A.STORE_FILE + '.corrupt-'));
+  const shapeStart = async (mod, bad) => {
     const w3 = await mkWorld('store-shape-' + Math.random().toString(36).slice(2, 8));
     const mk = () => mod.create({ dataDir: w3.dir, vault: w3.vault, userTodos: w3.userTodos, now: w3.now, verbs: { 'conversations.rename': () => ({ ok: true }) } });
     const e3 = mk();
@@ -912,29 +922,105 @@ const shown = (x) => ({ inAwait: x.inAwait, placed: x.placed, r1: x.r1 && { ok: 
     const e4 = mk();
     const l4 = e4.list(), m4 = e4.mint({ name: 'second', scopes: ['conversations.rename'] }), g4 = e4.grant(k3.key.id, ['session:conv-2']);
     const same = fs.readFileSync(STORE_OF(w3)).equals(Buffer.from(bad, 'utf8'));
-    fs.writeFileSync(STORE_OF(w3), good);   // a person mends the file
-    const l5 = e4.list();
-    return { l4, m4, g4, same, l5, keyId: k3.key.id };
+    return { w3, mk, e4, good, l4, m4, g4, same, keyId: k3.key.id };
   };
-  const SHAPES = [
-    ['a later form (no list of keys)', JSON.stringify({ v: 2, entries: [{ id: 'k-later' }] }), /could not be read \(not the expected shape\)/],
-    ['a list', '[]', /could not be read \(not the expected shape\)/],
-    ['null', 'null', /could not be read \(not the expected shape\)/],
-    ['its grants no list', JSON.stringify({ v: 1, keys: [], grants: {} }), /could not be read \(not the expected shape\)/],
-    ['torn bytes', '{"v":1,"keys":[', /could not be read \(did not parse\)/],
+  const heldNamed = (X) => X.l4 && X.l4.ok === true && X.l4.keys.length === 0 && X.l4.held && X.l4.held.code === 'automation_unread' && /could not be read/.test(String(X.l4.held.why))
+    && X.m4.ok === false && X.m4.code === 'failed' && /could not be read/.test(String(X.m4.why)) && X.g4.ok === false && X.g4.code === 'failed' && X.same;
+  const FORMS = [
+    ['a later form (no list of keys)', JSON.stringify({ v: 2, entries: [{ id: 'k-later' }] })],
+    ['a list', '[]'],
+    ['null', 'null'],
+    ['its grants no list', JSON.stringify({ v: 1, keys: [], grants: {} })],
+    ['its opened rows no list', JSON.stringify({ v: 1, keys: [], grants: [], opened: {} })],
   ];
-  for (const [what, bad, re] of SHAPES) {
-    const X = await shapeWorld(ENG, bad);
-    ok(X.l4 && X.l4.ok === true && X.l4.keys.length === 0 && X.l4.held && X.l4.held.code === 'automation_unread' && re.test(String(X.l4.held.why))
-      && X.m4.ok === false && X.m4.code === 'failed' && re.test(String(X.m4.why)) && X.g4.ok === false && X.g4.code === 'failed' && re.test(String(X.g4.why)) && X.same
-      && X.l5 && X.l5.ok === true && !X.l5.held && X.l5.keys.some((k) => k.id === X.keyId),
-      `B-f276 (r5680) ${what.toUpperCase()} IS NO «EMPTY»: the record HELD (the list says could not be read, its cause named), a mint and a grant refused by name, the file byte for byte; mended, the next list reads it with no restart (the key back)`, { l4: X.l4 && X.l4.held, m4: X.m4, g4: X.g4, same: X.same, l5: X.l5 && { held: X.l5.held, keys: X.l5.keys && X.l5.keys.length } });
+  for (const [what, bad] of FORMS) {
+    const X = await shapeStart(ENG, bad);
+    const again1 = X.e4._formAgain ? await X.e4._formAgain() : null;
+    const stillHeld = !!(X.e4._formHeld && X.e4._formHeld()), sameAfter = fs.readFileSync(STORE_OF(X.w3)).equals(Buffer.from(bad, 'utf8')), copies = copiesOf(X.w3.dir).length;
+    fs.writeFileSync(STORE_OF(X.w3), X.good);   // the later release back (its good bytes)
+    const lifted = X.e4._formAgain ? await X.e4._formAgain() : false;
+    const l5 = X.e4.list();
+    ok(heldNamed(X) && /\(not the expected shape\)/.test(String(X.l4.held.why)) && again1 === false && stillHeld && sameAfter && copies === 0,
+      `B-f276 (r5680) / r5722 (1) ${what.toUpperCase()} IS HELD IN PLACE: the list says could not be read (not the expected shape), a mint and a grant refused by name, the file byte for byte and NO copy — a read again of the same bytes keeps it held`, { l4: X.l4 && X.l4.held, m4: X.m4, g4: X.g4, same: X.same, again1, stillHeld, sameAfter, copies });
+    ok(lifted === true && l5.ok === true && !l5.held && l5.keys.some((k) => k.id === X.keyId),
+      `r5722 (1) ${what.toUpperCase()}: the file mended (the later release back) ⇒ the next read again LIFTS it with no restart — the key back`, { lifted, held: l5.held, keys: l5.keys && l5.keys.length });
+  }
+  {
+    const torn = '{"v":1,"keys":[';
+    const X = await shapeStart(ENG, torn);
+    const lifted = await pollUntil(() => !X.e4._keysHold.held());
+    const copies = copiesOf(X.w3.dir), copyKept = copies.length === 1 && fs.readFileSync(path.join(X.w3.dir, copies[0])).equals(Buffer.from(torn, 'utf8'));
+    const e6 = X.mk(); const e6lifted = await pollUntil(() => !e6._keysHold.held());
+    const copiesSecond = copiesOf(X.w3.dir).length, e6keys = e6.list().keys.length;
+    const l5 = X.e4.list(), m5 = X.e4.mint({ name: 'fresh', scopes: ['conversations.rename'] });
+    const after = (() => { try { return JSON.parse(fs.readFileSync(STORE_OF(X.w3), 'utf8')); } catch { return null; } })();
+    ok(heldNamed(X), 'B-f276 (r5680) TORN BYTES ARE NO «EMPTY»: a start HOLDS the record at once (the list says could not be read), a mint and a grant refused by name, the file byte for byte', { l4: X.l4 && X.l4.held, m4: X.m4, same: X.same });
+    ok(lifted && copyKept && e6lifted && copiesSecond === 1 && e6keys === 0 && l5.ok === true && !l5.held && l5.keys.length === 0 && m5.ok === true && after && after.keys.length === 1 && copiesOf(X.w3.dir).length === 1,
+      'r5716 (1) TORN BYTES (they do not parse) follow the family\'s law: kept aside ONCE off the loop (one copy, byte for byte), then the store starts EMPTY; a second start makes no second copy; a mint writes a fresh store, the copy stays', { lifted, copies, copyKept, e6lifted, copiesSecond, e6keys, l5: l5 && { held: l5.held, keys: l5.keys && l5.keys.length }, m5: m5 && m5.ok, after: after && after.keys && after.keys.length });
+  }
+  {
+    // r5722 (1): a read that FAILED at the start (the family hold) whose read again meets ANOTHER SHAPE — handed to the form hold, held in
+    // place, never kept aside
+    const w8 = await mkWorld('store-eio-form-' + Math.random().toString(36).slice(2, 8));
+    const mk8 = () => ENG.create({ dataDir: w8.dir, vault: w8.vault, userTodos: w8.userTodos, now: w8.now, verbs: { 'conversations.rename': () => ({ ok: true }) } });
+    const e8a = mk8(); e8a.mint({ name: 'kept', scopes: ['conversations.rename'] });
+    const later = JSON.stringify({ v: 2, entries: [] });
+    const pl = placeOnce(STORE_OF(w8));
+    let e8 = null; try { e8 = mk8(); } finally { pl.undo(); }
+    fs.writeFileSync(STORE_OF(w8), later);
+    const a8 = await e8._keysHold.again();
+    const held8 = !!e8._formHeld() && !e8._keysHold.held(), copies8 = copiesOf(w8.dir).length, same8 = fs.readFileSync(STORE_OF(w8), 'utf8') === later, l8 = e8.list();
+    ok(pl.used() === 1 && a8 === true && held8 && copies8 === 0 && same8 && l8.held && /\(not the expected shape\)/.test(String(l8.held.why)),
+      'r5722 (1) A FAILED READ whose read again meets ANOTHER SHAPE: handed to the form hold — held in place (the list says not the expected shape), NO copy, the file byte for byte', { used: pl.used(), a8, held8, copies8, same8, held: l8.held });
   }
   {
     const MXS = M.load('src/server/automation-engine.js', editAnchor(ESRC, 'const a0 = SR.storeAnswer(r0, { valid: KEYS_SHAPE });', 'const a0 = SR.storeAnswer(r0, { valid: () => true });', 'src/server/automation-engine.js'), 'f276-shape-unjudged');
-    const XS = await shapeWorld(MXS, SHAPES[0][1]);
-    ok(!XS.same && XS.m4.ok === true && !(XS.l4 && XS.l4.held),
+    const XS = await shapeStart(MXS, FORMS[0][1]);
+    ok(!XS.same && XS.m4.ok === true && !(XS.l4 && XS.l4.held) && copiesOf(XS.w3.dir).length === 0,
       'RED CONTROL (B-f276 r5680, the shape not judged, in a copy): the later form reads as «no keys» and the mint WRITES OVER the file (the release\'s road) — the legs above can fail', { m4: XS.m4 && XS.m4.ok, same: XS.same, held: XS.l4 && XS.l4.held });
+  }
+  // r5716 (1) THE LOOP: A READ THAT NEVER RETURNS. A key and its grant on file; a start whose read FAILS (EIO, placed) holds the record;
+  // the hold's read again is PLACED to never return (a folder that hangs). Meanwhile the ladder's tries and twenty calls of every kind
+  // (the list, keysFor, mayUseFor, a key's audit, a use, a mint): the loop keeps turning (an immediate-callback counter runs on), each
+  // call answers at once refused by name, ONE read is out (the tries meet it in flight), no call reads the file synchronously, and the
+  // journal says the hold ONCE. Then the hung read answers the file's bytes: lifted with no restart — the key is back
+  {
+    const w7 = await mkWorld('store-hang-' + Math.random().toString(36).slice(2, 8));
+    const mk7 = (o = {}) => ENG.create({ dataDir: w7.dir, vault: w7.vault, userTodos: w7.userTodos, now: w7.now, verbs: { 'conversations.rename': () => ({ ok: true }) }, ...o });
+    const e7a = mk7();
+    const k7 = e7a.mint({ name: 'kept', scopes: ['conversations.rename'] });
+    e7a.grant(k7.key.id, ['session:conv-1']);
+    const good = fs.readFileSync(STORE_OF(w7));
+    const lines = [];
+    const pl = placeOnce(STORE_OF(w7));
+    let e7 = null; try { e7 = mk7({ log: (l) => lines.push(String(l)) }); } finally { pl.undo(); }
+    const realRFS = fs.readFileSync, realRF = fs.promises.readFile;
+    let syncReads = 0, readsOut = 0, answer = null;
+    fs.readFileSync = function (p0, ...a) { if (typeof p0 === 'string' && path.resolve(p0) === path.resolve(STORE_OF(w7))) syncReads++; return realRFS.call(this, p0, ...a); };
+    fs.promises.readFile = function (p0, ...a) { if (typeof p0 === 'string' && path.resolve(p0) === path.resolve(STORE_OF(w7))) { readsOut++; return new Promise((res) => { answer = res; }); } return realRF.call(this, p0, ...a); };
+    let ticks = 0, stop = false; const spin = () => { ticks++; if (!stop) setImmediate(spin); }; setImmediate(spin);
+    const calls = [];
+    try {
+      for (let n = 0; n < 3; n++) { e7._keysHold.again().catch(() => { }); await new Promise((r) => setImmediate(r)); }
+      for (let n = 0; n < 4; n++) {
+        calls.push(['list', e7.list()], ['keysFor', e7.keysFor(caller())], ['audit', e7.auditOfKey(k7.key.id)], ['mint', e7.mint({ name: 'n' + n, scopes: ['conversations.rename'] })]);
+        calls.push(['mayUse', e7.mayUseFor({ conversationKeys: ['conv-1'] })], ['use', await e7.use({ caller: caller(), verb: 'conversations.rename', args: { name: 'x' } })]);
+      }
+      const t0 = ticks; await new Promise((r) => setTimeout(r, 40)); var turned = ticks - t0;
+    } finally { stop = true; fs.readFileSync = realRFS; }
+    const heldNow = e7.held();
+    const byKind = { list: (c) => c.ok === true && c.keys.length === 0 && !!c.held && c.held.code === 'automation_unread', keysFor: (c) => Array.isArray(c) && c.length === 0 && !!heldNow && heldNow.code === 'automation_unread',
+      mayUse: (c) => Array.isArray(c) && c.length === 1 && c[0].ok === false && c[0].code === 'automation_unread' };
+    const refusedAll = calls.length === 24 && calls.every(([k, c]) => !!c && (byKind[k] ? byKind[k](c) : c.ok === false && c.code === 'failed' && /could not be read/.test(String(c.why || ''))));
+    const said = lines.filter((l) => /automation-keys\.json could not be read/.test(l)).length;
+    ok(turned > 5 && readsOut === 1 && syncReads === 0 && refusedAll && said === 1 && e7._keysHold.held(),
+      'r5716 (1) THE LOOP: a read again that NEVER RETURNS — the loop keeps turning, ONE read out (the ladder\'s tries meet it in flight), no call reads the file synchronously, every call (list, keysFor, a key\'s audit, mayUseFor, a use, a mint) refused by name at once, the hold said ONCE in the journal', { turned, readsOut, syncReads, said, refusedAll, calls: calls.slice(0, 6), lines });
+    if (answer) answer(Buffer.from(good));
+    fs.promises.readFile = realRF;
+    const back = await pollUntil(() => !e7._keysHold.held());
+    const l8 = e7.list();
+    ok(back && l8.ok === true && !l8.held && l8.keys.some((k) => k.id === k7.key.id),
+      'r5716 (1) …and the hung read answers the file\'s bytes: LIFTED with no restart — the key is back in the list', { back, held: l8.held, keys: l8.keys && l8.keys.length });
   }
   // r3285 (9, from bl-phone-ui's round): THE ROUTES answer the list's hold BY ITS CODE — automation_unread with the family's 503,
   // never 500 and the generic «failed» (the For-you row's words can then show): an owner door, a revoke, the agent's keys list
@@ -965,7 +1051,9 @@ const shown = (x) => ({ inAwait: x.inAwait, placed: x.placed, r1: x.r1 && { ok: 
       'r3285 (9) THE ROUTES answer the list\'s hold BY ITS CODE: a mint, a revoke and the agent\'s keys list each answer automation_unread with 503 and the hold\'s words — never 500 and the generic «failed»', { mint, revoke, agentKeys });
   }
   // r3074 (3) REACH INSIDE AN ACT reads its OWN snapshot: the key opened a worker; a rename of it waits inside its act while
-  // another use's re-read FAILS — the reach to the worker the key opened is still judged on the stamp's good record
+  // another reader runs — r5716 (1), law 9: no reader reads the file (the record in memory is the store), so the refusal placed on its
+  // next read is never met, and the reach to the worker the key opened is judged by opener; its red puts the release's per-use read
+  // back in the copy (with the shared record), where the placed refusal empties the record and the reach is refused
   const reachWorld = async (mod) => {
     const w3 = await mkWorld('reach-snap-' + Math.random().toString(36).slice(2, 8));
     let gate = null; const held3 = new Promise((r) => { gate = r; }); let inAct = false, reached = null;
@@ -985,9 +1073,9 @@ const shown = (x) => ({ inAwait: x.inAwait, placed: x.placed, r1: x.r1 && { ok: 
     return { opened: o3 && o3.ok, inAct, placed: pl.used(), reached };
   };
   const RS = await reachWorld(ENG);
-  ok(RS.opened && RS.inAct && RS.placed === 1 && !!RS.reached && RS.reached.ok === true && RS.reached.by === 'opener',
-    'r3074 REACH INSIDE AN ACT: another reader\'s failed read while a rename waits — its reach to the worker the key OPENED is judged on the stamp\'s good record (by opener), never refused as out of reach', RS);
-  const MXS = M.load('src/server/automation-engine.js', editAnchor(ESRC, 'opened: openedAtStamp, reach: verdict.reach', 'opened: db.opened, reach: verdict.reach', 'src/server/automation-engine.js'), 'r3074-reach-shared');   // stale-pins: kept (the red control puts the shared record back)
+  ok(RS.opened && RS.inAct && RS.placed === 0 && !!RS.reached && RS.reached.ok === true && RS.reached.by === 'opener',
+    'r3074 → r5716 (1) REACH INSIDE AN ACT: another reader while a rename waits reads NO file (the placed refusal never met) — the reach to the worker the key OPENED judged by opener, never refused as out of reach', RS);
+  const MXS = M.load('src/server/automation-engine.js', editAnchor(ESRC_PER_USE, 'opened: openedAtStamp, reach: verdict.reach', 'opened: db.opened, reach: verdict.reach', 'src/server/automation-engine.js'), 'r3074-reach-shared');   // stale-pins: kept (the red control puts the shared record back)
   const RSX = await reachWorld(MXS);
   ok(RSX.placed === 1 && !!RSX.reached && RSX.reached.ok === false,
     'RED CONTROL (r3074 (3), the shared record in a copy): the reach to the opened worker is refused once another read emptied the record — the leg above can fail', RSX);
