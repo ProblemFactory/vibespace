@@ -3967,7 +3967,13 @@ export function installManageAgents(App, ctx = {}) {
       // visible BEFORE a turn dies on it. Pools show their members' worst.
       // (+ a LAPSED subscription's chip, 2026-10-08 — the same hard slot: a member the pool skips is said beside its login)
       const loginTag = ((isSub || a.pooled) ? loginExpiryChipHtml(a, { local: !selectedHost }) : '') + (isSub && !selectedHost ? serveLapsedChipHtml(a, { mode: this.settings?.get?.('accounts.onDemandQuotaRefresh') || 'manual', pooled: a.inPools !== false }) : '');
-      const extrasTag = acctExtrasHtml({ login: loginTag, oat: oatTag, oatWarn: !!oatTag && (a.oatDaysLeft <= 30 || oatForeign(a) || oatIdentityAsk(a)), prov: provTag, note: noteTag });
+      // B-87fd identity item (d): a row the one comparison puts in another row's group says so, naming the other row(s) — the list's
+      // `sameAccount` (the engine's own groups, src/routes/account-tails.js sameAccountRowsOf), never a comparison of the page's
+      const sameIds = (accts.sameAccount && accts.sameAccount[a.id]) || [];
+      const sameNames = sameIds.map((id) => ((accts.accounts || []).find((x) => x.id === id) || {}).name || id);
+      const sameTag = sameNames.length
+        ? ` <span class="acct-linked-hint acct-same-account" title="${escHtml(t('VibeSpace reads these rows as ONE account: their sign-ins say so, so they share one usage reading.'))}">${escHtml(t('· the same account as {names}', { names: sameNames.join(', ') }))}</span>` : '';
+      const extrasTag = acctExtrasHtml({ login: loginTag, oat: oatTag, oatWarn: !!oatTag && (a.oatDaysLeft <= 30 || oatForeign(a) || oatIdentityAsk(a)), prov: sameTag + provTag, note: noteTag });
       const isPool = !!a.pooled;
       // ONE usage snapshot per row (the cell below and the credits tag read the
       // same one). Usage source follows the VERDICT's how (2.245.0): a linked

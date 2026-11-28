@@ -16411,4 +16411,6 @@ export default {
   "The usage command showed a turn — nothing was written.": "使用量コマンドがターンを開始しました — 何も書き込んでいません。",   // lane lg-providers (主开发 r5868): why a usage row's number is old
   "Its automatic usage reads stay stopped until the hub restarts.": "ハブが再起動するまで、自動の使用量読み取りは停止したままです。",   // lane lg-providers (主开发 r5868): why a usage row's number is old
   "Tried at the reset; the account is still limited. Next try at {t}, the time its limit states.": "リセット時に試しました。アカウントはまだ制限中です。次の試行は {t}（上限が示す時刻）です。",   // r5879 (bl-windows): the refused try of an account that cannot bill — its chip
+  "VibeSpace reads these rows as ONE account: their sign-ins say so, so they share one usage reading.": "VibeSpace はこれらの行を一つのアカウントとして扱います。サインインがそれを示しているので、使用量の読み取りを共有します。",   // lane bl-accounts B-87fd identity (d): the rows one account holds
+  "· the same account as {names}": "· {names} と同じアカウント",   // lane bl-accounts B-87fd identity (d)
 };

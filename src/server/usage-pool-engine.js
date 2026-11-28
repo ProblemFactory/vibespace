@@ -10433,7 +10433,7 @@ function maybeStopOnFallback(session, id, from, to) {
     _wallRing, _sessionWalls, _sessionWallLanes, noteSessionWall, WALL_RING_MS, SESSION_WALL_MS, // wall-ground-truth + token-slot + session-wall seams (test-auto-resume §11, test-auto-resume-loop)
     _poolAutoLast, _poolSwitchAt, _poolEvalAt, _poolGateHeld, _poolKickTrail, poolKickRerun, _poolDecisions, _basisOf, // the gates (10s) + dwell belt (180s) are WALL-CLOCK: a suite winds them back instead of sleeping through them; the held count and the trailing re-run (B-37f9) are what a leg reads
     sessionModelFor, sweepUsageAnchors, usageAnchors, usageCacheKeyFor,
-    usageIdentityAccountIds, usageIdentityGroups, usageIdentityGroupsCached, usageFolder,
+    usageIdentityAccountIds, usageIdentityGroups, usageIdentityGroupsCached, usageIdentityGroupsMemo, usageFolder,
     writeUsageCacheForKey, clearSealedOrders, pushSealedOrders,
     estOverlayCache, predictCalib,
   };

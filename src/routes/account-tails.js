@@ -96,7 +96,22 @@ function forgetHostCliTail(hostId) { hostCliTails.delete(String(hostId)); }
 
 /** GET /api/accounts' answer — every account row (no key tail), the subscription and CLI-key facts (no tail), the machines'
  *  names, the local verdicts */
-function accountsAnswer({ accounts, hosts = null }) {
+/** B-87fd identity item (d): THE ROWS ONE ACCOUNT HOLDS — read from the engine's OWN identity groups (`groups`: the memo the hub last
+ *  built, usage-pool-engine usageIdentityGroupsMemo — each group's `accountIds`, made by the one comparison, account-identity
+ *  sameAccount), never from a second comparison. (`identityGroups`: the accounts' identity groups — not Task Groups) Each listed row that shares its group with another listed row → the other rows' ids,
+ *  in the group's order; a row alone, a machine login's own row (not a listed account) and no memo ⇒ nothing. PURE */
+function sameAccountRowsOf(groups, rowIds) {
+  const rows = new Set(rowIds || []), out = {};
+  if (!groups || typeof groups[Symbol.iterator] !== 'function') return out;
+  for (const [, g] of groups) {
+    const ids = [...new Set(((g && g.accountIds) || []).filter((id) => rows.has(id)))];
+    if (ids.length < 2) continue;
+    for (const id of ids) out[id] = ids.filter((x) => x !== id);
+  }
+  return out;
+}
+
+function accountsAnswer({ accounts, hosts = null, identityGroups = null }) {
   const out = {
     ...accounts.list(),
     subscription: accounts.subscriptionStatus(),
@@ -114,6 +129,8 @@ function accountsAnswer({ accounts, hosts = null }) {
       try { out.verdicts[a.id] = accounts.evaluateOnHost(accounts.get(a.id), null, {}); } catch { }
     }
   } catch { }
+  // B-87fd identity item (d): a row the one comparison puts in another row's group says so on its row (the engine's groups, above)
+  try { const same = sameAccountRowsOf(identityGroups, (out.accounts || []).map((a) => a.id)); if (Object.keys(same).length) out.sameAccount = same; } catch { }
   return out;
 }
 
@@ -135,4 +152,4 @@ function registerAccountTailRoutes(app, { accounts, providers = null }) {
   });
 }
 
-module.exports = { accountsAnswer, registerAccountTailRoutes, personOnlyDoor, CREDENTIAL_DOOR_WORDS, keptFolderDoor, keptRetryAsked, KEPT_DOOR_WORDS, keepHostCliTail, forgetHostCliTail, revealKeyDoorOf };
+module.exports = { accountsAnswer, sameAccountRowsOf, registerAccountTailRoutes, personOnlyDoor, CREDENTIAL_DOOR_WORDS, keptFolderDoor, keptRetryAsked, KEPT_DOOR_WORDS, keepHostCliTail, forgetHostCliTail, revealKeyDoorOf };

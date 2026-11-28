@@ -29,6 +29,8 @@
 // retire that reads no kept line again; «landed» as «confirmed in the last 60 s»; an engine with no pacing memory; a loop whose pick
 // does not rotate; a memo that outlives a landing; a store whose
 // seed asks no tie / no mark / no drop; an estimator that refuses a rates file that does not parse.
+// 10. THE PAGE SAYS IT (identity item (d)): the accounts list names, on each row the one comparison puts in another row's group, the
+//     other row — from the engine's own groups memo; the other account names nobody; RED the list before (d).
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -483,5 +485,26 @@ for (const [mod, red] of [[null, false], ...(RByAccount.err ? [] : [[RByAccount,
   ok(G.size === 2 && [...G.keys()].every((k) => k.startsWith('email:x/')), 'a row with NO record stands alone even beside one of its today\'s key (both take the split name)', JSON.stringify([...G.keys()]));
   const U = engMod.identityGroupsOf([{ id: 'a', accountId: 'a', today: 'org:o', rec: {} }, { id: 'b', accountId: 'b', today: 'org:o', rec: {} }], { same: () => 'unproven' });
   ok(U.size === 2, '«unproven» is APART (r3011 Q4)', U.size); }
+
+// ── 10. THE PAGE SAYS IT (identity item (d), 主开发 r5700 / r5791): a row the one comparison puts in another row's group says so on its
+// row, naming the other row — the accounts list's `sameAccount`, read from the engine's OWN groups memo (never a second comparison);
+// the other account names nobody; no memo says nothing. RED: the list before (d) names nobody, the same memo handed ──
+{ const O = org(), acct = { address: 'one-d@example.invalid', orgId: O }, O2 = org();
+  const W = await world([{ as: acct, cache: { ago: 60, u5: 0.3, orgId: O } }, { as: acct, cache: { ago: 30, u5: 0.3 } }, { as: { address: 'other-d@example.invalid', orgId: O2 }, cache: { ago: 20, u5: 0.2, orgId: O2 } }]);
+  const [X, Y, Z] = W.ids;
+  W.eng.usageIdentityGroupsCached();   // the hub builds its memo as it decides; the list only READS it
+  const memo = W.eng.usageIdentityGroupsMemo();
+  const AT = require(path.join(REPO, 'src/routes/account-tails.js'));
+  const same = AT.accountsAnswer({ accounts: W.am, identityGroups: memo }).sameAccount || {};
+  ok(!!memo && JSON.stringify(same[X]) === JSON.stringify([Y]) && JSON.stringify(same[Y]) === JSON.stringify([X]) && !(Z in same), '10. the accounts list says the rows one account holds: each of the two rows names the other, the other account names nobody', JSON.stringify(same));
+  ok(!('sameAccount' in AT.accountsAnswer({ accounts: W.am, identityGroups: null })), '10. …with no memo built yet the list says nothing — never a guess');
+  const atSrc = fs.readFileSync(path.join(REPO, 'src/routes/account-tails.js'), 'utf8');
+  const before = redCopy('src/routes/account-tails.js', atSrc, [["  try { const same = sameAccountRowsOf(identityGroups, (out.accounts || []).map((a) => a.id)); if (Object.keys(same).length) out.sameAccount = same; } catch { }\n", '']], "the list's same-account rows (before (d))");
+  ok(typeof before.accountsAnswer === 'function' && !('sameAccount' in before.accountsAnswer({ accounts: W.am, identityGroups: memo })), 'RED: the list before (d) names nobody, the same memo handed', before.err || '');
+  const AUR = fs.readFileSync(path.join(REPO, 'src/server/account-usage-routes.js'), 'utf8'), MAG = fs.readFileSync(path.join(REPO, 'src/lib/manage-agents.js'), 'utf8');
+  ok(AUR.includes('accountsAnswer({ accounts, hosts, identityGroups: engine.usageIdentityGroupsMemo ? engine.usageIdentityGroupsMemo() : null })') && !/accountsAnswer\([^\n]*usageIdentityGroupsCached/.test(AUR)
+    && /const sameIds = \(accts\.sameAccount && accts\.sameAccount\[a\.id\]\) \|\| \[\];/.test(MAG) && MAG.includes('prov: sameTag + provTag'),
+    "10. the route hands the hub's memo (never a build on a request) and the roster's row draws the list's own field (never a comparison of the page's)");
+  await W.close(); }
 
 report();

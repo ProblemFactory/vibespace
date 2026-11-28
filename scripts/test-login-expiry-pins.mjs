@@ -138,7 +138,7 @@ console.log('— §5 wiring');
   const extrasOrder = (src) => {
     const i = src.indexOf('export function acctExtrasHtml('); if (i < 0) return { ok: false, why: 'no acctExtrasHtml' };
     const body = src.slice(i, src.indexOf('\n}\n', i) + 2).replace(/^export /, '');
-    const call = /const extrasTag = acctExtrasHtml\(\{ login: loginTag, oat: oatTag, oatWarn: [^}]*prov: provTag, note: noteTag \}\);/.test(src);
+    const call = /const extrasTag = acctExtrasHtml\(\{ login: loginTag, oat: oatTag, oatWarn: [^}]*prov: sameTag \+ provTag, note: noteTag \}\);/.test(src);   // B-87fd (d): the same-account words ride the provenance slot
     const fn = new Function(body + '\nreturn acctExtrasHtml;')();
     const chip = ' <span class="acct-blocked-hint acct-login-chip" role="button" data-relogin="s1">login expires in 13 h</span>';
     const note = ' <span class="acct-blocked-hint" title="0248 08">· 0248 08</span>', prov = ' <span class="acct-linked-hint">· from box</span>';

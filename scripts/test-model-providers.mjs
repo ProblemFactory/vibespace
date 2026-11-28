@@ -1056,7 +1056,7 @@ console.log('⑳ the key tails: the person\'s read only');
     ok(m3.get('acct-old-3').name === OLD, 'CONTROL: a store whose rename does nothing keeps «API key …<tail>» as the NAME after the migration ⇒ the migration leg goes RED', m3.get('acct-old-3').name);
   } finally { process.env.HOME = HOME0; }
   const aur = read('src/server/account-usage-routes.js');
-  ok(aur.includes("require('../routes/account-tails.js').registerAccountTailRoutes(app, { accounts, providers });") && aur.includes("app.get('/api/accounts', (req, res) => res.json(require('../routes/account-tails.js').accountsAnswer({ accounts, hosts })));")
+  ok(aur.includes("require('../routes/account-tails.js').registerAccountTailRoutes(app, { accounts, providers });") && aur.includes("app.get('/api/accounts', (req, res) => res.json(require('../routes/account-tails.js').accountsAnswer({ accounts, hosts, identityGroups: engine.usageIdentityGroupsMemo ? engine.usageIdentityGroupsMemo() : null })));")
     && aur.indexOf("registerAccountTailRoutes(app, { accounts, providers })") < aur.indexOf("app.post('/api/accounts', (req, res) => {"),
     'the hub serves exactly these two: the accounts list through accountsAnswer, the tails through the person\'s door');
 }
