@@ -1004,6 +1004,22 @@
 - (2026-11-26) A SLOT LEDGER THAT COULD NOT BE READ WAS «NO MOVE RECORDED», AND WALLS WENT ON A GUESSED ACCOUNT (B-f276). 不变量 = a held ledger puts nothing on an account; the held turn is its own verdict, its mark cleared in the parse's order (kb-bugfix-invariants)
 - (2026-11-25) A SLOW HUB TURNED LIVING CONVERSATIONS' WINDOWS READ-ONLY (B-a26e, .420): the re-attach ladder ended in read-only or the view-only rescue. 不变量 = only the server's explicit word ends a re-attach; a timeout holds and asks again (kb-bugfix-invariants)
 - (2026-11-26) A ROW THE SCROLL BROUGHT IN TOOK ITS REAL HEIGHT PAST THE 150 MS CLOCK; THE CARD BEING READ DROPPED (B-bc22): a late picture or a skipped row. 不变量 = a row the latest scroll up brought in that still owes its first real measure holds the line until paid or the watch ends
+- **A door of New Session's right column threw the half-filled form away (the owner, 2026-11-28, r5746)** — a road that is not Create, Cancel, ✕ or Escape now KEEPS every entry; the next open shows them with «Start empty» (kb-bugfix-invariants)
+
+## A DOOR OF THE NEW SESSION FORM THREW THE HALF-FILLED FORM AWAY (the owner, 2026-11-28; 主开发 r5746, lane bl-phone-ui)
+
+**What the owner met.** In the New Session dialog, with the folder, the harness, the model, the effort, the permission and three Task
+Groups chosen, the owner pressed «Automation keys ›» in the right column to give the new conversation a value BEFORE it starts. The
+dialog closed and everything entered was gone. The door (`_nsDoor`) hid the dialogs and opened the store's window, and the next open
+(`showNewSessionDialog`) reset every control — the form's own reset, right after a Cancel, wrong after a door.
+
+**The law (r5746): A ROAD NEVER COSTS A PERSON WHAT THEY ENTERED.** Whatever closes the form other than its own Create, its Cancel
+button, its ✕ or Escape (the keyboard's Cancel, the dialog-keys lane's) — a door of the right column, the backdrop, the phone's Back,
+another dialog over it — KEEPS every entry: the controls and `this._ns` stay as they are while hidden (`hideDialogs({ keepNs: true })`,
+`_showDialog` over it), and the next open shows the form AS IT WAS with one line («What you entered was kept.») and «Start empty»
+(the open's own values through the normal road). Nothing is kept past a Create or a Cancel; a plain programmatic `hideDialogs()`
+keeps nothing. The dialog does not stay open beside the store's window: it is a modal over the workspace, which the window lies under.
+The kept open reads the account rows again (a store changed meanwhile shows), its ticks kept. Gate: test-new-session-dialog ⓚ.
 
 ## THE FORCED END WALKED EVERY PROCESS'S ENVIRONMENT ON THE HUB'S THREAD (B-d8f4 (9), lane bl-jobs, 主开发 r1745 / r1993 / r2228, 2026-11-22)
 

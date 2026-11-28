@@ -1669,7 +1669,7 @@ class App {
     // mid-form; createModalShell keys on mousedown and is immune).
     let _downOnOverlay = false;
     overlay.addEventListener('mousedown', (e) => { _downOnOverlay = e.target === overlay; });
-    overlay.addEventListener('click', (e) => { if (e.target === overlay && _downOnOverlay) this.hideDialogs(); });
+    overlay.addEventListener('click', (e) => { if (e.target === overlay && _downOnOverlay) this.hideDialogs({ keepNs: true }); });   // r5746: the backdrop keeps the New Session form
 
     // Global Escape: close the transient chrome layer-by-layer — context menus
     // and popovers first, then the modal dialog. Skipped while focus is inside
@@ -2152,6 +2152,8 @@ class App {
     // patched this per-site before; central now).
     if (this.isMobile && this.sidebar?.isOpen) this.sidebar.toggle(false);
     const overlay = document.getElementById('dialog-overlay'); overlay.classList.remove('hidden');
+    const ns = document.getElementById('dialog-new-session');   // r5746: another dialog over the New Session form keeps it
+    if (id !== 'dialog-new-session' && ns && !ns.classList.contains('hidden')) this._nsKept = { at: Date.now() };
     overlay.querySelectorAll('.dialog').forEach(d => d.classList.add('hidden'));
     document.getElementById(id).classList.remove('hidden');
     announceModal(overlay); // lane dialog-keys: the static overlay says it opened too (a live view you drive judges who opened it)
@@ -2159,6 +2161,9 @@ class App {
 
   showNewSessionDialog({ cwd, backend, hostId, taskId, taskIds } = {}) {
     if (this.isMobile) this.sidebar.toggle(false); // close sidebar so dialog is visible
+    // r5746: a form a road KEPT comes back as it was — nothing reset; one line says so and offers «Start empty» (this open's own values)
+    if (this._nsKept) { this._nsKept.args = { cwd, backend, hostId, taskId, taskIds }; this._showDialog('dialog-new-session'); this._nsKeptShow?.(this._nsKept); return; }
+    this._nsKeptShow?.(null);
     this._showDialog('dialog-new-session');
     // THE CHOICES FIRST (lane new-session-account-follows-backend): every select still holds the PREVIOUS open's value
     // until this open sets it, so the backend and the machine are decided and set before any row derived from them is
@@ -2378,7 +2383,15 @@ class App {
     // the name comes first now (lane new-session-form: 会话名称 above 工作目录 — it feeds the folder's 由名字 rows)
     (this.isMobile ? null : document.getElementById('input-session-name'))?.focus();
   }
-  hideDialogs() { document.getElementById('dialog-overlay').classList.add('hidden'); document.getElementById('dialog-overlay').querySelectorAll('.dialog').forEach(d => d.classList.add('hidden')); }
+  // r5746 (the owner's incident): A ROAD NEVER COSTS A PERSON WHAT THEY ENTERED — the New Session form closed by a road that is not its
+  // own Create, its Cancel / ✕ or Escape (a door of its right column, the backdrop, the phone's Back, another dialog over it) is KEPT:
+  // its controls and its state stay as they are while hidden, and the next open shows them as they were with one line saying so and
+  // «Start empty» (new-session-form.js _nsKeptShow); a Create, a Cancel or a plain programmatic close keeps nothing
+  hideDialogs({ keepNs = false } = {}) {
+    const ns = document.getElementById('dialog-new-session');
+    if (ns && !ns.classList.contains('hidden')) this._nsKept = keepNs ? { at: Date.now() } : null;
+    document.getElementById('dialog-overlay').classList.add('hidden'); document.getElementById('dialog-overlay').querySelectorAll('.dialog').forEach(d => d.classList.add('hidden'));
+  }
 
   _buildTitleMeta(source = {}) {
     const identity = pickAgentIdentity(source);

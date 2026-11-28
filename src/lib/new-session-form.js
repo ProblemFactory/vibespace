@@ -513,9 +513,22 @@ export function installNewSessionForm(App) {
     const door = e.target.closest('[data-door]');
     if (door) { e.preventDefault(); this._nsDoor(door.dataset.door, door.dataset); }
   };
-  /** A door: the store's own window (the dialog closes — the person goes there to change it). */
+  /** THE KEPT LINE (r5746): a form a road kept is shown as it was — one line says so, «Start empty» opens it afresh with this open's
+   *  own values (app.showNewSessionDialog's normal road); the rows are read again (a store changed meanwhile shows), the ticks stay. */
+  App.prototype._nsKeptShow = function (kept) {
+    const dlg = $('dialog-new-session'); if (!dlg) return;
+    let line = dlg.querySelector('.ns-kept');
+    if (!kept) { line?.remove(); return; }
+    if (!line) { line = document.createElement('div'); line.className = 'ns-kept'; line.setAttribute('role', 'status'); dlg.querySelector('.ns-head')?.after(line); }
+    line.innerHTML = `<span>${escHtml(t('What you entered was kept.'))}</span><button type="button" class="ns-kept-empty">${escHtml(t('Start empty'))}</button>`;
+    line.querySelector('.ns-kept-empty').addEventListener('click', () => { const args = kept.args || {}; this._nsKept = null; this.showNewSessionDialog(args); });
+    this._nsLoadAccounts?.(); this._nsRender?.();
+  };
+
+  /** A door: the store's own window. The dialog closes (it is a modal over the workspace: the store's window cannot be used beside it),
+   *  and EVERYTHING ENTERED IS KEPT (r5746, the owner's incident): the next open shows the form as it was, with its kept line. */
   App.prototype._nsDoor = function (door, ds = {}) {
-    this.hideDialogs();
+    this.hideDialogs({ keepNs: true });
     if (door === 'vault' || door === 'keys') openVaultWindow(this);
     else if (door === 'chan') this.openChannel?.(ds.acc || undefined);
     else if (door === 'integrations') this.openIntegration?.();

@@ -12678,6 +12678,7 @@ export default {
   "Written into the channel assignment at create: this conversation · draft only": "作成時にチャンネルの割り当てに書き込みます：この会話 · 下書きのみ",
   "Not assigned to the picked Task Groups": "選んだタスクグループには割り当てられていません",
   "No account connected yet": "まだアカウントが接続されていません",
+  "What you entered was kept.": "入力した内容はそのまま残っています。",
   "Reading the accounts…": "アカウントを読み込み中…",
   "A new conversation gets only what its Task Groups already grant; what you tick here is written into the same permission record": "新しい会話が得るのは選んだタスクグループが既に与えている権限だけです。ここでのチェックは同じ権限記録に書き込まれます",
   "Could not open “{name}” to this conversation: {why}": "「{name}」をこの会話に開けませんでした：{why}",

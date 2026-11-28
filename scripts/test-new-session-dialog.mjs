@@ -1260,6 +1260,78 @@ try {
     check('K no page error during the v3 legs', pageErrors.length === 0, pageErrors);
   }
 
+  // ═══ ⓚ A ROAD NEVER COSTS A PERSON WHAT THEY ENTERED (主开发 r5746, the owner's incident 2026-11-28) ════════════════════
+  // The owner pressed «Automation keys ›» in a half-filled form: the dialog closed and every entry was gone. Now every road but the
+  // form's own Create / Cancel / ✕ / Escape KEEPS the form: reopened the way a person does (New Session), every field reads as
+  // entered, with the kept line and «Start empty»; Cancel, Escape and Create keep nothing. RED: the release's door put back.
+  console.log('ⓚ a door of the right column keeps what was entered (r5746)');
+  {
+    const SNAP = `(() => { const v = (id) => { const e = document.getElementById(id); return e ? (e.type === 'checkbox' ? e.checked : e.value) : null; };
+      return { cwd: v('input-cwd'), name: v('input-session-name'), permission: v('input-permission'), effort: v('input-effort'), extra: v('input-extra-args'), backend: v('input-backend'), groups: (app._nsTaskIds?.() || []).join(',') }; })()`;
+    const keptLine = `(() => { const l = document.querySelector('#dialog-new-session .ns-kept'); return l ? { text: l.innerText, empty: !!l.querySelector('.ns-kept-empty') } : null; })()`;
+    const fill = async (name) => {
+      await openNs({});
+      await evalJs(`(() => { const c = document.getElementById('input-cwd'); c.value = ${JSON.stringify(CWD)}; c.dispatchEvent(new Event('input')); return true; })()`);
+      await evalJs(`document.getElementById('input-session-name').focus(); document.getElementById('input-session-name').value = ''; true`);
+      await cdp('Input.insertText', { text: name });
+      await evalJs(`(() => { for (const id of ['input-permission', 'input-effort']) { const s = document.getElementById(id); if (s && s.options.length > 1) { s.value = s.options[s.options.length - 1].value; s.dispatchEvent(new Event('change')); } }
+        const x = document.getElementById('input-extra-args'); if (x) { x.value = '--lane-kept'; x.dispatchEvent(new Event('input')); }
+        const ids = (app.sidebar?._tasks || []).slice(0, 3).map((g) => g.id); if (ids.length) app._nsSetGroups?.(ids); return true; })()`);
+      await sleep(300);
+      return evalJs(SNAP);
+    };
+    const newWindows = async (before) => evalJs(`(() => { const b = new Set(${JSON.stringify(before)}); for (const w of [...app.wm.windows.values()]) if (!b.has(w.id)) app.wm.closeWindow(w.id); return true; })()`);
+    const winIds = () => evalJs(`[...app.wm.windows.values()].map((w) => w.id)`);
+    // a door kind may be drawn twice (its row's end, its folded body): the press goes to the first one SHOWN, marked just before it
+    const pressDoor = async (kind) => { await evalJs(`(() => { document.querySelectorAll('[data-kpress]').forEach((e) => e.removeAttribute('data-kpress')); const d = [...document.querySelectorAll('#ns-right [data-door="${kind}"]')].find((x) => x.getClientRects().length); if (d) d.setAttribute('data-kpress', '1'); return !!d; })()`); return realClick('#ns-right [data-kpress="1"]'); };
+    // every door kind the right column draws (the first one SHOWN of each), each pressed for real
+    const kinds = await (async () => { await openNs({}); await sleep(400); return evalJs(`[...new Set([...document.querySelectorAll('#ns-right [data-door]')].filter((d) => d.getClientRects().length).map((d) => d.dataset.door))]`); })();
+    check('ⓚ the right column draws its doors (keys, vault, channels…)', Array.isArray(kinds) && kinds.includes('keys') && kinds.length >= 2, kinds);
+    const roads = [];
+    for (const kind of kinds || []) {
+      const want = await fill(`ⓚ kept ${kind}`), before = await winIds();
+      await pressDoor(kind);
+      const closed = await waitFor(`!(${dialogVisible})`, 4000);
+      await newWindows(before);
+      await evalJs(`app.showNewSessionDialog(); true`); await waitFor(dialogVisible, 5000); await sleep(300);
+      const got = await evalJs(SNAP), line = await evalJs(keptLine);
+      roads.push({ kind, closed, same: JSON.stringify(got) === JSON.stringify(want), line: !!line && line.empty, want, got });
+    }
+    check(`ⓚ EVERY DOOR of the right column (${(kinds || []).join(', ')}): the dialog closed, and reopened the form is AS ENTERED — folder, name, permission, effort, arguments, groups — with its kept line and «Start empty»`,
+      roads.length > 0 && roads.every((r) => r.closed && r.same && r.line), roads.map((r) => ({ kind: r.kind, closed: r.closed, same: r.same, line: r.line, ...(r.same ? {} : { want: r.want, got: r.got }) })));
+    // the backdrop (a press that starts on it) keeps it too
+    { const want = await fill('ⓚ kept backdrop');
+      await evalJs(`(() => { const o = document.getElementById('dialog-overlay'); o.dispatchEvent(new MouseEvent('mousedown', { bubbles: true })); o.dispatchEvent(new MouseEvent('click', { bubbles: true })); return true; })()`);
+      const closed = await waitFor(`!(${dialogVisible})`, 3000);
+      await evalJs(`app.showNewSessionDialog(); true`); await waitFor(dialogVisible, 5000); await sleep(200);
+      const got = await evalJs(SNAP), line = await evalJs(keptLine);
+      check('ⓚ the backdrop: closed, reopened AS ENTERED with the kept line', closed && JSON.stringify(got) === JSON.stringify(want) && !!line, { closed, want, got, line });
+      // «Start empty»: the form afresh, the line gone
+      await realClick('#dialog-new-session .ns-kept-empty'); await sleep(300);
+      const after = await evalJs(SNAP), gone = await evalJs(keptLine);
+      check('ⓚ «Start empty»: the name and the folder empty again, the kept line gone', after.name === '' && after.cwd === '' && !gone, { after, gone }); }
+    // nothing is kept past a Cancel, an Escape or a Create
+    for (const [how, close] of [['Cancel', () => realClick('#dialog-new-session .btn-cancel')], ['Escape', async () => { await evalJs(`document.getElementById('input-session-name').focus(); true`); await escape(); }]]) {
+      await fill(`ⓚ dropped ${how}`); await close(); await waitFor(`!(${dialogVisible})`, 3000);
+      await evalJs(`app.showNewSessionDialog(); true`); await waitFor(dialogVisible, 5000); await sleep(200);
+      const got = await evalJs(SNAP), line = await evalJs(keptLine);
+      check(`ⓚ ${how} keeps nothing: reopened, the name and the folder are empty and no kept line`, got.name === '' && got.cwd === '' && !line, { got, line });
+    }
+    { await stubCreate(); await fill('ⓚ dropped create'); const made = await createNow();
+      await evalJs(`app.showNewSessionDialog(); true`); await waitFor(dialogVisible, 5000); await sleep(200);
+      const got = await evalJs(SNAP), line = await evalJs(keptLine);
+      check('ⓚ a Create keeps nothing: it sent the name, and reopened the form is empty with no kept line', !!made && made.name === 'ⓚ dropped create' && got.name === '' && !line, { made: made && made.name, got, line }); }
+    // RED CONTROL: the release's door put back in the page (its first act, hideDialogs() alone) — the plant witnessed by its own count
+    { await evalJs(`(() => { window.__releaseDoor = 0; app._nsDoor = function (door, ds = {}) { window.__releaseDoor++; this.hideDialogs(); }; return true; })()`);
+      const want = await fill('ⓚ release door');
+      await pressDoor('keys'); await waitFor(`!(${dialogVisible})`, 3000);
+      await evalJs(`app.showNewSessionDialog(); true`); await waitFor(dialogVisible, 5000); await sleep(200);
+      const got = await evalJs(SNAP), ran = await evalJs('window.__releaseDoor');
+      await evalJs(`(() => { delete app._nsDoor; return true; })()`);
+      check('ⓚ RED CONTROL — the release\'s door (hideDialogs alone, its press witnessed): reopened, the name and the folder are GONE — the leg above would be red', ran === 1 && want.name === 'ⓚ release door' && got.name === '' && got.cwd === '', { ran, want, got }); }
+    await evalJs('app.hideDialogs(); true');
+  }
+
   // ═══ I a paired machine that cannot be reached: the refusal in the field, the hub lives ══════════════════════════
   console.log('I the host row with a machine that cannot be reached (lane hub-dies-dead-ssh-host)');
   let iHost = null, iWords = null; // I6's machine + words, for the RED CONTROL's run of the same leg

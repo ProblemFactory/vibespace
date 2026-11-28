@@ -12679,6 +12679,7 @@ export default {
   "Written into the channel assignment at create: this conversation · draft only": "创建时写进频道分配：这个对话 · 只起草",
   "Not assigned to the picked Task Groups": "没分配给所选任务组",
   "No account connected yet": "还没有连接账号",
+  "What you entered was kept.": "你填写的内容都还在。",
   "Reading the accounts…": "正在读账号…",
   "A new conversation gets only what its Task Groups already grant; what you tick here is written into the same permission record": "新对话默认只拿到所选任务组已有的权限；这里勾的会写进同一个权限记录",
   "Could not open “{name}” to this conversation: {why}": "没能把「{name}」开放给这个对话：{why}",

@@ -324,7 +324,7 @@ function layersOf(app) {
     popover: () => document.querySelectorAll('[data-popover]').forEach((el) => el.remove()), // Esc's own rule: every float at once
     dialog: () => { // the topmost shell through its ✕ (its onClose / a dialog promise's cancel runs), else the static overlay
       const top = shells[shells.length - 1];
-      if (!top) { app.hideDialogs(); return; }
+      if (!top) { app.hideDialogs({ keepNs: true }); return; }   // r5746: the phone's Back keeps the New Session form (a Create / Cancel do not)
       const x = top.querySelector('.dialog-close');
       if (x) x.click(); else top.remove();
     },
