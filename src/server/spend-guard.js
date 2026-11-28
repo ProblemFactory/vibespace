@@ -112,7 +112,7 @@ function noticeExpiry(about, now = Date.now()) {
  *        inbox is created further down the boot (TDZ otherwise).
  * @param deps.log                console.log
  */
-function create({ dataDir, serverSetting = () => undefined, identityOf = null, listHeld = null, readCacheFor = null, readingItemOpen = null, credentialStateOf = null, getUserTodos = () => null, log = () => { }, schedule = (fn, ms) => { const t = setTimeout(fn, ms); if (t && t.unref) t.unref(); return t; }, unschedule = (t) => clearTimeout(t) , readLedgerSync = null, readLedgerAsync = null, lockSchedule = null, lockUnschedule = null } = {}) {
+function create({ dataDir, serverSetting = () => undefined, identityOf = null, listHeld = null, readCacheFor = null, readingItemOpen = null, credentialStateOf = null, poolWaitsNow = null, getUserTodos = () => null, log = () => { }, schedule = (fn, ms) => { const t = setTimeout(fn, ms); if (t && t.unref) t.unref(); return t; }, unschedule = (t) => clearTimeout(t) , readLedgerSync = null, readLedgerAsync = null, lockSchedule = null, lockUnschedule = null } = {}) {
   // B-ef83: the LOCK's own timers (its heartbeat and its retry), apart from the guard's — a suite that counts the guard's timers
   // never meets them
   const lsched = typeof lockSchedule === 'function' ? lockSchedule : (fn, ms) => { const t = setTimeout(fn, ms); if (t && t.unref) t.unref(); return t; };
@@ -661,9 +661,10 @@ function create({ dataDir, serverSetting = () => undefined, identityOf = null, l
     if (f.accountsHeld) { v.accountsHeld = f.accountsHeld; v.detail = 'the accounts list could not be read, so the account this turn would bill cannot be named — no turn nobody typed is spent until it reads'; }
     return v;
   }
-  /** B-87fd item (1), THE POOL's OWN SETTING (主开发 r5525 (2)): the conversation its pool STOPPED under «never» — the stop fact the hold's act
-   *  writes on the session (kind 'pool-waits'), read from memory: no new file read. → boolean */
-  function poolWaitsOf(s) { try { const f = s && s._stoppedBy; return !!(f && typeof f === 'object' && f.kind === 'pool-waits'); } catch { return false; } }
+  /** B-87fd item (1), THE POOL's OWN SETTING (主开发 r5525 (2), r5570 N1): the gate's fact, A FACT OF NOW computed by the engine at each ask
+   *  (the pool reads «never», the conversation's member of this moment bills, it is not there by a person's pin) — never a mark: no gate
+   *  reads the stop the card shows. A fact that cannot be computed is no fact. → boolean */
+  function poolWaitsOf(s) { try { return typeof poolWaitsNow === 'function' && !!s && poolWaitsNow(s) === true; } catch { return false; } }
   function authorize({ reason, session = null, sessionId = null, sessionName = null, cid = null, identity: identityHint = null, hold: takeHold = true, now = Date.now() } = {}) {
     if (resetNotice && now - lastNoticeTry > 60 * 1000) fileResetNotice(now);   // B-23c3: a reset's notice the store could not take at boot (tried once a minute at most)
     sweepHolds(now);
@@ -797,6 +798,9 @@ function create({ dataDir, serverSetting = () => undefined, identityOf = null, l
       if (list.length) sayRefusal({ reason, sessionId: unnamed && unnamed.sessionId, sessionName: unnamed && unnamed.sessionName, identity: null, key: null, v, now, inbox: false });
       return v;
     }
+    // r5570 N3: THE BATCH HANDS THE FACT PER CONVERSATION — a slot holding one its pool waits for is refused on a gated batch (a person's
+    // press is answered before it, as ever)
+    const waitsByKey = new Set(named.filter((it) => poolWaitsOf(it.session || null)).map((it) => it.identity.key));
     const byKey = new Map();
     for (const it of named) {
       const g = byKey.get(it.identity.key) || { identity: it.identity, n: 0 };
@@ -804,7 +808,7 @@ function create({ dataDir, serverSetting = () => undefined, identityOf = null, l
     }
     const v = A.authorizeUnattendedBatch({
       reason, groups: [...byKey.values()], state, limits: limits(), overagePolicy: overagePolicy(), pending, now, ledger: ledgerFact(),
-      ofKey: (k) => ({ overage: overageFor(k), credential: credentialFor(k), spendControl: spendControlFor(k) }),
+      ofKey: (k) => ({ overage: overageFor(k), credential: credentialFor(k), spendControl: spendControlFor(k), poolWaits: waitsByKey.has(k) }),
     });
     if (!v.ok) {
       const g0 = (v.groups && v.groups[0]) || v;

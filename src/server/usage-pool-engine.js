@@ -882,6 +882,7 @@ const spendGuard = require('./spend-guard.js').create({
   // the ACCOUNT reader, not the slot one — an oat-only subscription serves
   // turns with no credential file at all (see accountCredentialState)
   credentialStateOf: (key) => accountCredentialState(key),
+  poolWaitsNow: (session) => poolWaitsNow(session),   // B-87fd (1), the pool's own setting (r5570 N1): the gate's fact, computed at each ask
   getUserTodos,
   log: (...a) => console.log(...a),
 });
@@ -1039,7 +1040,7 @@ function poolChooserForModel(poolId, { model, pin = null, hinted = false, forDef
         if (dp && dp.to) return dp.to;
         // THE OWNER's SETTING (B-87fd (1), r5472): a pin that cannot serve, and the automatic rules say the pool WAITS — the free member
         // usable soonest, else refused by name (never the default that bills)
-        if (dp && (dp.reason === 'pool-waits' || dp.autoReason === 'pool-waits')) return dp.holdTo || (verdictOnly ? null : poolWaitsRefusal(a));
+        if (dp && (dp.reason === 'pool-waits' || dp.autoReason === 'pool-waits')) return dp.holdTo || (verdictOnly ? null : poolWaitsRefusal(a, { pinned: true }));
         return memberServeLapsed(cur) ? fallbackDefaultTarget(poolId, cur) : cur; // never a LAPSED default (verify r2 ①)
       }
     }
@@ -3348,6 +3349,7 @@ function noteTurnEnd(session, rec = null) {
     return;
   }
   persistRequestStamp(session); // the turn's last request outlives a restart (lane cache-warmth-tiles r1a′)
+  const passAt = Date.now();   // r5570 N2: a stop this turn end's own pass says (below) is never wiped by the same turn end
   const sigs = session._turnWallSigs || [];
   // lane auto-resume-bulk: the turn's last TYPED error and the harness's own closing line, read once and cleared with
   // the rest of the per-turn state (the walled branch below hands the line to onWalledTurn)
@@ -3395,7 +3397,8 @@ function noteTurnEnd(session, rec = null) {
   // any other turn end means the session ran — the mark clears
   try {
     const ov = lastError ? stoppedBy.stopVerdict({ lastError: lastError.error, overloadErrors: harnesses.overloadErrorsOf(session.backend), said: closingLine, at: Date.now() }) : null;
-    if (ov) noteStoppedBy(session, ov); else clearStoppedBy(session, 'turn completed');
+    const ownStop = !ov && !!session._stoppedBy && session._stoppedBy.kind === 'pool-waits' && Number(session._stoppedBy.at) >= passAt;
+    if (ownStop) { /* r5570 N2: the pool's own stop, said by this turn end's pass — kept */ } else if (ov) noteStoppedBy(session, ov); else clearStoppedBy(session, 'turn completed');
   } catch (e) { console.warn('[stopped-by] turn-end verdict failed:', e.message); }
 }
 
@@ -8262,8 +8265,28 @@ function poolWaitsWords(a, head, tail = 'it goes on at the reset. To let it go o
 // r5525 (small): the words where nothing is armed — never «it goes on at the reset»
 const POOL_WAITS_UNARMED = 'nothing goes on by itself. Pin it to an account to go on now, or change «When no account with quota left can take the work» in Manage Agents → «Members & placement…».';
 /** a START the pool refuses under «never» with nowhere free (the store throws it by name: resolveForSpawn) */
-function poolWaitsRefusal(a) {
+function poolWaitsRefusal(a, { pinned = false } = {}) {
+  // (r5570 N5) a start that carries a person's pin is never told to pin it: its pin cannot take it now, and every other member bills
+  if (pinned) return { refuse: { code: 'pool_waits', message: `Pool "${(a && a.name) || 'the pool'}" waits by its own setting: the account this conversation is pinned to cannot take it now, and every other member that could take it bills, so none is started on one by itself. It can start once its account resets, or change «When no account with quota left can take the work» in Manage Agents → «Members & placement…» to let it go on billed.` } };
   return { refuse: { code: 'pool_waits', message: `Pool "${(a && a.name) || 'the pool'}" waits by its own setting: every member that could take a new conversation bills, so none is started on one by itself. Pin it to an account to start it now (the account says what it costs), or change «When no account with quota left can take the work» in Manage Agents → «Members & placement…».` } };
+}
+/** B-87fd item (1), THE GATE's FACT (主开发 r5570 N1): A FACT OF NOW, COMPUTED AT EACH ASK, NEVER A MARK. A turn nobody typed is refused on
+ *  a conversation when its pool reads «never» (or cannot be read), the member it sits on this moment bills by the positive fact (memberBills,
+ *  the walks' one predicate), and it is not there by a person's pin. Nothing else is read: no writer, no clearer, nothing to persist — a
+ *  change to «allow», a move, a pin, a restart are each right at the very next ask. Any read that cannot be made is no positive fact. → boolean */
+function poolWaitsNow(session) {
+  try {
+    const poolId = session && session._accountId;
+    if (!poolId || session.host) return false;
+    const a = accounts.get(poolId);
+    if (!a || a.type !== 'pooled' || poolBillingOf(a) !== 'never') return false;
+    const cur = sessionBillingMember(session, poolId).id;
+    if (!cur) return false;
+    const pin = poolPinOf(session, poolId);
+    if (pin && pin.memberId === cur) return false;   // there by a person's pin: the person's own act spends (N4)
+    const members = accounts.poolMembers(poolId) || [];
+    return memberBills(cur, { readCache: poolReadCache(poolId), nowSec: nowSecOf(), readLogin: poolReadLogin(), ...walkTierSets(members) });
+  } catch { return false; }
 }
 function poolBillingOf(a) {
   try { if (typeof accounts.held === 'function' && accounts.held()) return 'never'; } catch { return 'never'; }
@@ -10012,6 +10035,10 @@ function maybePoolAutoSwitchForPool(poolId, { force = false, now: nowIn = null, 
       return dp ? (dp.reason === 'pin-exhausted' ? { ...dp, reason: dp.autoReason, pinExhausted: true } : dp) : decidePoolSwitch({ currentId: curFor, members, readCache: viewFor, ...providerIn(a, s2), nowSec: nowSecOf(now), proactive: hot, hot, pessimism: darkTaintedAccounts(now), exclude: rejected, readLogin, membership, priority, reserveFloorPct: reserveFloorPct(), overageIds: overageMemberIds(members), creditsIds, payingIds, warm, explain: true, roster }); // R2: every listed member named when blocked (the evaluation's ONE roster)
       };
       const ds = decideSession();
+      // r5570 N2: THE MARK IS ONLY WHAT A PERSON READS — the pass that finds this conversation no longer waiting by the pool's setting (it
+      // moved onto a member that bills nothing, it is pinned, the pool reads «allow») takes the words away; no gate reads them
+      const stillNowhere = !!ds && !ds.to && !ds.holdTo && (ds.reason === 'pool-waits' || (ds.reason === 'removed-hold' && !!ds.waitsBySetting));
+      if (s2._stoppedBy && s2._stoppedBy.kind === 'pool-waits' && !stillNowhere) clearStoppedBy(s2, 'the pool no longer waits');
       { const t = _poolDecisions.get(poolId) || { session: 0, pool: 0 }; t.session++; _poolDecisions.set(poolId, t); }   // B-f4a1: counted
       if (!ds || !ds.to) {
         // (q-053 P0b, decision ①) only ANOTHER provider could take it and the pool's setting is 'never': ONE For-you card asks

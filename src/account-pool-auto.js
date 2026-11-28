@@ -1386,9 +1386,15 @@ function decidePinnedPlacement(opts = {}) {
   if (!pinId) return null;
   const m = (members || []).find((x) => x && x.id === pinId) || null;
   const pinnedName = m ? m.name : pinId;
-  // r5525 (1), A PERSON's PIN IS A PERSON's ACT: under «never», a pin onto a member the pool lists that bills (memberBills) is answered
-  // exactly as at the release — the press said the money first (r5294 / r5333); the pool's own setting binds only what nobody pressed
-  if (opts.billing === 'never' && m && (membership == null || (typeof membership.has === 'function' ? membership.has(pinId) : membership.includes(pinId))) && memberBills(pinId, opts)) return decidePinnedPlacement({ ...opts, billing: 'allow' });
+  // r5525 (1) / r5570 N4, A PERSON's PIN IS A PERSON's ACT — AND NOTHING MORE: under «never», a pin onto a member the pool lists that bills
+  // (memberBills) keeps the release's OWN PIN ANSWER (the conversation stays on, returns to, or starts on its pin: the press said the money
+  // first, r5294 / r5333). Any other answer — the pin cannot serve and the release would move it elsewhere — falls back under the pool's
+  // real field: the pool never moves or starts a conversation on a member that bills which the person did not choose
+  if (opts.billing === 'never' && !opts.pinAsked && m && (membership == null || (typeof membership.has === 'function' ? membership.has(pinId) : membership.includes(pinId))) && memberBills(pinId, opts)) {
+    const rel = decidePinnedPlacement({ ...opts, billing: 'allow' });
+    if (rel && (rel.to === pinId || (!rel.to && currentId === pinId))) return rel;
+    return decidePinnedPlacement({ ...opts, pinAsked: true });
+  }
   // THE PROVIDER (q-053 P0b): a pin of ANOTHER provider than the member the conversation runs on is the owner's own
   // choice (never a silent move) — but a COLD one, and only when that provider serves the conversation's model
   // (re-resolved; none ⇒ 'pin-model-not-served', named, and the automatic rules keep it)

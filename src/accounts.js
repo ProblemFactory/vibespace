@@ -3310,7 +3310,7 @@ class AccountManager {
     }
     // B-87fd (1), the owner's setting: a stale dialog's choice is refused by name the same way (its value at the dialog's opening, not the record's now)
     if (billedLastResort !== undefined && billedLastResortOpened !== undefined && (a.billedLastResort === 'never' ? 'never' : 'allow') !== (billedLastResortOpened === 'never' ? 'never' : 'allow')) {
-      const e = new Error(`«When no account with quota left can take the work» was changed on another page (it is now ${a.billedLastResort === 'never' ? '«Wait for a reset»' : '«Go on, billed»'}) — nothing was saved; the dialog shows it as it is now`); e.code = 'pool_changed_elsewhere'; throw e;
+      const e = new Error(`«When no account with quota left can take the work» was changed on another page (it is now ${a.billedLastResort === 'never' ? '«Wait for a reset»' : '«Go on, billed»'}) — nothing was saved; the dialog shows it as it is now`); e.code = 'pool_changed_elsewhere'; e.field = 'billedLastResort'; throw e;
     }
     if (fallbackProviders !== undefined && fallbackProvidersOpened !== undefined && idsOf(a.fallbackProviders) !== idsOf(fallbackProvidersOpened)) {
       const e = new Error('the pool\'s fallback providers were changed on another page — nothing was saved; the dialog shows them as they are now'); e.code = 'pool_changed_elsewhere'; throw e;
@@ -3486,13 +3486,15 @@ class AccountManager {
           // default it is placing, not one conversation: a conversation's pin must never become the pool default, verify r2)
           let refused = null;   // r5525 (small): the pool waits by its own setting — never re-pointed onto a member that bills (r5239: that is a person's)
           try { const c = opts.chooseMember?.(id, { forDefault: true }); if (c && typeof c === 'object' && c.refuse) refused = c.refuse; else if (healable.includes(c)) pick = c; } catch { }
-          if (refused) throw Object.assign(new Error(refused.message), { code: refused.code || 'pool_waits' });
-          pick = pick || healable[0];
+          // r5570 N5: a spawn that READS the default is refused by name; one that gets its OWN link (a person's pin rides it) leaves the
+          // default as it is and is placed by its own chooser below — never refused by the default's repair
+          if (refused && !opts.sessionKey) throw Object.assign(new Error(refused.message), { code: refused.code || 'pool_waits' });
+          pick = refused ? null : (pick || healable[0]);
           const was = cur;
-          this.setPoolTarget(id, pick);
-          cur = pick;
-          console.warn(`[pool] "${a.name}" target ${was || '(none)'} is signed out — re-pointed to ${this.get(pick)?.name || pick} so the session can start; re-login the dead account in Manage Agents`);
-          try { global.__vsEvent?.('pool-target-signed-out', { detail: `${was || 'none'}→${pick}` }); } catch { }
+          if (pick) this.setPoolTarget(id, pick);
+          if (pick) cur = pick;
+          if (pick) console.warn(`[pool] "${a.name}" target ${was || '(none)'} is signed out — re-pointed to ${this.get(pick)?.name || pick} so the session can start; re-login the dead account in Manage Agents`);
+          if (pick) { try { global.__vsEvent?.('pool-target-signed-out', { detail: `${was || 'none'}→${pick}` }); } catch { } }
         }
       }
       // A LAPSED SUBSCRIPTION (verify r2 ①, the dead-login twin): a member whose `serve` record says lapsed is never
@@ -3505,16 +3507,16 @@ class AccountManager {
         const alive = this.poolMembers(id).map((m) => m.id).filter((x) => !lapsed(x));
         let c = null;
         try { c = opts.chooseMember?.(id, { forDefault: true }); } catch { }
-        if (c && typeof c === 'object' && c.refuse) throw Object.assign(new Error(c.refuse.message), { code: c.refuse.code || 'pool_waits' });   // r5525 (small): as the self-heal above
+        if (c && typeof c === 'object' && c.refuse) { if (!opts.sessionKey) throw Object.assign(new Error(c.refuse.message), { code: c.refuse.code || 'pool_waits' }); return cur; }   // r5525 (small) / r5570 N5: as the self-heal above — a start with its own link keeps the default
         return alive.includes(c) ? c : (alive[0] || null);
       };
       if (lapsed(cur)) {
         const alt = activeAlt();
         if (!alt) throw Object.assign(new Error(`every member of pool "${a.name}" that is signed in has an inactive subscription — renew one and press Re-check on its row in Manage Agents, or add a member`), { code: 'all_lapsed' });
         const was = cur;
-        this.setPoolTarget(id, alt);
+        if (alt !== was) this.setPoolTarget(id, alt);
         cur = alt;
-        console.warn(`[pool] "${a.name}" target ${this.get(was)?.name || was} has an inactive subscription — re-pointed to ${this.get(alt)?.name || alt} so the session can start`);
+        if (alt !== was) console.warn(`[pool] "${a.name}" target ${this.get(was)?.name || was} has an inactive subscription — re-pointed to ${this.get(alt)?.name || alt} so the session can start`);
       }
       // No remoteCreds: shipping would copy the symlink's CONTENTS to a fixed
       // remote dir, freezing the pool at spawn time and (on a macOS host)

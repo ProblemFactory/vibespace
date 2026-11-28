@@ -37,6 +37,7 @@ const reading = ({ u5 = 0.1, u7 = 0.4, paying = false, credits = false } = {}) =
   ...(paying ? { overage: { inUse: true, asOf: NOW - 60e3, status: 'allowed' } } : credits ? { overage: { inUse: false, status: 'allowed' } } : {}),
 });
 const PAYING = { paying: true, u5: 0.1, u7: 0.4 }, WALLED = { u5: 0, u7: 0.99 }, LIVE = { u5: 0.1, u7: 0.4 };
+const CREDITS_SPENT = { credits: true, u5: 0.1, u7: 0.99 }, CREDITS_LIVE = { credits: true, u5: 0.1, u7: 0.4 };   // r5570: a credits member past its quota, and the same after its reset
 const PAYING_OUT = { paying: true, u5: 0.1, u7: 0.99 };   // a paying member past its quota (overage in use, its week spent): a pin on it «cannot serve» by the bars
 const ENG_REL = 'src/server/usage-pool-engine.js';
 const engMod = require(path.join(REPO, ENG_REL));
@@ -44,10 +45,10 @@ const { AccountManager } = require(path.join(REPO, 'src/accounts.js'));
 const { ClaudeCodeAdapter } = require(path.join(REPO, 'src/adapters/claude-code.js'));
 
 // THE WORLD: members D (the pool's default) and others, their readings; `billing` set on the pool record (absent = the field absent)
-function world(scene, billing, E = engMod) {
+function world(scene, billing, E = engMod, AMC = AccountManager) {
   const sessions = new Map();   // r5525 (3): the conversations the REAL pass walks
   const root = scratchDir('pool-never-bill-engine'), dataDir = path.join(root, 'data'), cacheDir = path.join(dataDir, 'usage-cache');
-  const am = new AccountManager({ dataDir });
+  const am = new AMC({ dataDir });
   const id = {};
   for (const tag of Object.keys(scene)) { id[tag] = am.createSubscription({ name: 'acct-' + tag.toLowerCase() }).id; fs.writeFileSync(path.join(am.subDir(id[tag]), '.credentials.json'), CREDS(id[tag]), { mode: 0o600 }); }
   const P = am.createPool({ name: 'pool-never', members: Object.values(id) }).id;
@@ -67,7 +68,7 @@ function world(scene, billing, E = engMod) {
   });
   if (app.locals.usageEstimator) app.locals.usageEstimator.predictVerdict = () => ({ state: 'off', n: 0 });   // the raw readings: no estimate in the way
   const tagOf = (x) => (x && typeof x === 'object' ? x : Object.keys(id).find((k) => id[k] === x) || x);
-  return { am, eng, P, id, tagOf, notices, sessions };
+  return { am, eng, P, id, tagOf, notices, sessions, cacheDir };
 }
 const OPUS = 'claude-opus-4-1';
 
@@ -261,19 +262,26 @@ const onLink = async (scene, billing, { pin = null, E = engMod } = {}) => {
   ck(`④c the REAL pass: a conversation on a paying member beside a walled ordinary one is parked on the walled member under «never» (→ ${n.at}), with the wait's words`, n.at === 'O' && !!n.said, { at: n.at, said: n.said && n.said.slice(0, 160) });
   ck(`④c RED: the field absent, the same pass leaves it on the paying member (→ ${a.at})`, a.at === 'D', { at: a.at }); }
 
-// ⑨ A PERSON's PIN IS A PERSON's ACT (r5525 (1)): under «never», a conversation a person pinned onto a member that bills — past its quota,
-// so the pin «cannot serve» by the bars — STAYS there through the REAL pass, and a start pinned there starts there, as at the release.
-// RED: today's pure rule (a copy without the pin's line, the engine reading it), which parks the pinned conversation on the walled member
-// and places the pinned start there
-{ const PIN_LINE = "  if (opts.billing === 'never' && m && (membership == null || (typeof membership.has === 'function' ? membership.has(pinId) : membership.includes(pinId))) && memberBills(pinId, opts)) return decidePinnedPlacement({ ...opts, billing: 'allow' });\n";
-  const SRC_P = 'src/account-pool-auto.js';
-  const todayP = M.write(SRC_P, anchored(fs.readFileSync(path.join(REPO, SRC_P), 'utf8'), PIN_LINE, '', 'the pin\'s line'), 'pin-today');
-  const engText = fs.readFileSync(path.join(REPO, ENG_REL), 'utf8');
-  const todayEng = M.load(ENG_REL, engText.split("require('../account-pool-auto.js')").join(`require(${JSON.stringify(todayP)})`), 'pin-today');
+// ⑨ A PERSON's PIN IS A PERSON's ACT — AND NOTHING MORE (r5525 (1), r5570 N4). Under «never», a conversation a person pinned onto a member
+// that bills — past its quota, so the pin «cannot serve» by the bars — keeps the release's OWN pin answer: it STAYS there through the REAL pass,
+// and a start pinned there starts there, as at the release. A pin that cannot serve and whose release answer is ANOTHER member falls back under
+// the pool's real field: the pool never moves or starts it on a member that bills which the person did not choose.
+// RED (the first): today's pure rule before the cure (no pin's block), which parks the pinned conversation on the walled member.
+// RED (the second, N4): the cure's first form (the pin's «allow» handed to the whole placement), which lands on the second member that bills.
+const SRC_P = 'src/account-pool-auto.js', srcP = fs.readFileSync(path.join(REPO, SRC_P), 'utf8'), engText = fs.readFileSync(path.join(REPO, ENG_REL), 'utf8');
+const engWith = (pure, tag) => M.load(ENG_REL, engText.split("require('../account-pool-auto.js')").join(`require(${JSON.stringify(M.write(SRC_P, pure, tag))})`), tag);
+const PIN_BLOCK = "  if (opts.billing === 'never' && !opts.pinAsked && m && (membership == null || (typeof membership.has === 'function' ? membership.has(pinId) : membership.includes(pinId))) && memberBills(pinId, opts)) {\n    const rel = decidePinnedPlacement({ ...opts, billing: 'allow' });\n    if (rel && (rel.to === pinId || (!rel.to && currentId === pinId))) return rel;\n    return decidePinnedPlacement({ ...opts, pinAsked: true });\n  }\n";
+{ const preCure = engWith(anchored(srcP, PIN_BLOCK, '', 'the pin\'s block'), 'pin-pre-cure');
   const n = await onLink({ D: PAYING_OUT, O: WALLED }, 'never', { pin: 'D' }), a = await onLink({ D: PAYING_OUT, O: WALLED }, undefined, { pin: 'D' });
-  const t = await onLink({ D: PAYING_OUT, O: WALLED }, 'never', { pin: 'D', E: todayEng });
+  const t = await onLink({ D: PAYING_OUT, O: WALLED }, 'never', { pin: 'D', E: preCure });
   ck(`⑨ under «never» a conversation pinned onto a paying member past its quota STAYS there through the real pass (→ ${n.at}), and a start pinned there starts there (→ ${n.start}) — as at the release (→ ${a.at}, ${a.start})`, n.at === 'D' && n.start === 'D' && a.at === 'D' && a.start === 'D', { n: [n.at, n.start], a: [a.at, a.start] });
-  ck(`⑨ RED: today's pure rule (no pin's line) moves the pinned conversation off its pin (→ ${t.at}) and places the pinned start elsewhere (→ ${t.start})`, t.at !== 'D' && t.start !== 'D', { t: [t.at, t.start] }); }
+  ck(`⑨ RED: today's pure rule before the cure (no pin's block) moves the pinned conversation off its pin (→ ${t.at}) and places the pinned start elsewhere (→ ${t.start})`, t.at !== 'D' && t.start !== 'D', { t: [t.at, t.start] }); }
+{ const leak = engWith(anchored(srcP, PIN_BLOCK, "  if (opts.billing === 'never' && m && (membership == null || (typeof membership.has === 'function' ? membership.has(pinId) : membership.includes(pinId))) && memberBills(pinId, opts)) return decidePinnedPlacement({ ...opts, billing: 'allow' });\n", 'the pin\'s block → the cure\'s first form'), 'pin-leak');   // stale-pins: kept — the red plants the older form into its copy
+  const scene = { D: PAYING_OUT, Q: PAYING, O: WALLED };   // the pin past its quota; a SECOND member that bills, with quota of its own; a walled ordinary one
+  const a = await onLink(scene, undefined, { pin: 'D' }), n = await onLink(scene, 'never', { pin: 'D' }), l = await onLink(scene, 'never', { pin: 'D', E: leak });
+  ck(`⑨b (N4) the plant: with the field absent the release itself moves the pinned conversation onto the second member that bills (→ ${a.at}; its start → ${a.start})`, a.at === 'Q', { a: [a.at, a.start] });
+  ck(`⑨b (N4) under «never» the pin's «allow» is the pin's own answer and nothing more: the fallback never lands on the second member that bills — the conversation (→ ${n.at}), the pinned start (→ ${n.start})`, n.at !== 'Q' && n.start !== 'Q' && n.at !== 'D', { n: [n.at, n.start] });
+  ck(`⑨b RED: the cure's first form (the pin's «allow» handed to the whole placement) lands on it (→ ${l.at}, start → ${l.start})`, l.at === 'Q' || l.start === 'Q', { l: [l.at, l.start] }); }
 
 // ⑩ THE STORE's SELF-HEAL (r5525, small; r5239: a default on a bill is a person's choice): a default whose member's sign-in is gone, with
 // every other member billing — under «never» the store does not re-point it onto a member that bills: the start is refused by name and
@@ -287,6 +295,75 @@ const onLink = async (scene, billing, { pin = null, E = engMod } = {}) => {
   const n = await heal('never'), a = await heal();
   ck(`⑩ under «never» the self-heal of a signed-out default does not re-point it onto a member that bills: refused by name (${n.code}), the default stays (→ ${n.def})`, n.code === 'pool_waits' && n.def === 'D', n);
   ck(`⑩ RED: the field absent, the self-heal re-points the default onto a member that bills (→ ${a.def})`, a.def === 'Q' || a.def === 'R', a); }
+
+// ⑩b (N5) A START THAT CARRIES A PERSON's PIN IS PLACED ON ITS PIN: the default signed out, every signed-in member billing — a pinned resume
+// (its own link) is never refused by the default's repair; it starts on its pin. RED: the cure's first form of the heal (it refused every spawn)
+{ const accSrc = fs.readFileSync(path.join(REPO, 'src/accounts.js'), 'utf8');
+  const TodayAM = M.load('src/accounts.js', anchored(accSrc, "          if (refused && !opts.sessionKey) throw Object.assign(new Error(refused.message), { code: refused.code || 'pool_waits' });\n", "          if (refused) throw Object.assign(new Error(refused.message), { code: refused.code || 'pool_waits' });\n", 'the heal\'s refusal → its first form'), 'heal-first').AccountManager;   // stale-pins: kept — the red plants the older form into its copy
+  const pinnedResume = async (AMC) => {
+    const w = world({ D: LIVE, Q: PAYING, R: PAYING }, 'never', engMod, AMC);
+    fs.rmSync(path.join(w.am.subDir(w.id.D), '.credentials.json'), { force: true });   // the default's sign-in gone
+    let e = null; try { await quiet(() => w.am.resolveForSpawn(w.P, 'claude', { sessionKey: 'sess-pin-heal', chooseMember: (poolId, how = {}) => w.eng.poolChooserForModel(poolId, { model: OPUS, ...(how.forDefault ? { forDefault: true } : { pin: w.id.Q }) }) })); } catch (x) { e = x; }
+    let on = null; try { on = w.am.poolCurrentFor(w.P, 'sess-pin-heal'); } catch { }
+    return { on: w.tagOf(on), code: e ? (e.code || String(e.message).slice(0, 80)) : null };
+  };
+  const n = await pinnedResume(AccountManager), t = await pinnedResume(TodayAM);
+  ck(`⑩b (N5) under «never», the default signed out and every signed-in member billing, a PINNED resume starts on its pin (→ ${n.on}; refused: ${n.code})`, n.on === 'Q' && !n.code, n);
+  ck(`⑩b RED: the heal's first form refuses it by name (${t.code}), telling the person to pin it`, t.code === 'pool_waits', t); }
+
+// (the gate legs below ride credits members past their quota: paid overage IN USE is refused first by the release's own rule, before any of this)
+// ⑪ (N1 / N2) THROUGH THE REAL TURN END: a conversation on a member that bills, every other member billing, under «never» — its turn ends
+// (the engine's own noteTurnEnd: the stop's pass, then the turn end's clear). The stop its own pass said STAYS (the card's words), and a parked
+// delivery asking the REAL gate is refused (the fact of now). RED: today's turn end (it wiped the stop its pass had just said), with today's
+// gate (it read the mark): the delivery goes out, billed
+const TODAYS_MARK = (s) => !!(s && s._stoppedBy && s._stoppedBy.kind === 'pool-waits');
+const SG = require(path.join(REPO, 'src/server/spend-guard.js'));
+const markGate = () => SG.create({ dataDir: scratchDir('pool-never-bill-markgate'), identityOf: (s) => (s ? { key: 'k-' + (s._webuiId || 'x'), name: 'k' } : null), poolWaitsNow: TODAYS_MARK, getUserTodos: () => ({ items: [], add() { return { id: 'ut' }; }, idsWhere: () => [], setStatus() { }, forSession: () => [] }), log: () => { } });
+const onBill = (w, sid) => { const s = { _webuiId: sid, name: 'work', backend: 'claude', _accountId: w.P, claudeSessionId: 'c-' + sid, _isStreaming: false, _turnState: 'idle' }; w.am.ensureSessionPoolLink(w.P, sid, w.id.D, { why: 'test' }); w.sessions.set(sid, s); return s; };
+{ const todayTurn = M.load(ENG_REL, anchored(engText, "    const ownStop = !ov && !!session._stoppedBy && session._stoppedBy.kind === 'pool-waits' && Number(session._stoppedBy.at) >= passAt;\n    if (ownStop) { /* r5570 N2: the pool's own stop, said by this turn end's pass — kept */ } else if (ov) noteStoppedBy(session, ov); else clearStoppedBy(session, 'turn completed');\n", "    if (ov) noteStoppedBy(session, ov); else clearStoppedBy(session, 'turn completed');\n", 'the turn end\'s clear → today\'s'), 'turn-today');   // stale-pins: kept — the red plants the older form into its copy
+  const w = world({ D: CREDITS_SPENT, Q: CREDITS_SPENT }, 'never'), s = onBill(w, 'sess-turn-1');
+  await quiet(() => w.eng.noteTurnEnd(s, null));
+  const v = w.eng.spendGuard.authorize({ reason: 'peer-message', session: s, hold: false });
+  const wt = world({ D: CREDITS_SPENT, Q: CREDITS_SPENT }, 'never', todayTurn), st = onBill(wt, 'sess-turn-2');
+  await quiet(() => wt.eng.noteTurnEnd(st, null));
+  const vt = markGate().authorize({ reason: 'peer-message', session: st, hold: false });
+  ck(`⑪ THROUGH THE REAL TURN END under «never»: the stop its own pass said stays (${s._stoppedBy && s._stoppedBy.kind}), and a parked delivery asking the real gate is refused by name (${v.why})`, !!s._stoppedBy && s._stoppedBy.kind === 'pool-waits' && v.ok === false && v.why === 'pool-waits', { stop: s._stoppedBy, why: v.why });
+  ck(`⑪ RED: today's turn end wipes the stop (${st._stoppedBy ? st._stoppedBy.kind : 'none'}) and today's gate, reading the mark, lets the delivery go out (${vt.ok})`, !st._stoppedBy && vt.ok === true, { stop: st._stoppedBy, ok: vt.ok }); }
+
+// ⑫ (N1 / N2) A CHANGE TO «ALLOW» IS RIGHT AT THE VERY NEXT ASK: the same conversation stopped by the pool — the person changes the row to «Go
+// on, billed»: the next wake goes out at once (no pass needed), and the pass then takes the card's words away. RED: today's gate (the mark)
+// still refuses it; today's pass (no clear) leaves the words
+{ const noClear = M.load(ENG_REL, anchored(engText, "      if (s2._stoppedBy && s2._stoppedBy.kind === 'pool-waits' && !stillNowhere) clearStoppedBy(s2, 'the pool no longer waits');\n", '', 'the pass\'s clear'), 'pass-no-clear');
+  const flip = async (E) => {
+    const w = world({ D: CREDITS_SPENT, Q: CREDITS_SPENT }, 'never', E), s = onBill(w, 'sess-flip-1');
+    await quiet(() => w.eng.maybePoolAutoSwitchForPool(w.P, { force: true }));
+    const before = w.eng.spendGuard.authorize({ reason: 'job-notification', session: s, hold: false });
+    w.am.updatePool(w.P, { billedLastResort: 'allow' });
+    const next = w.eng.spendGuard.authorize({ reason: 'job-notification', session: s, hold: false }), markSays = markGate().authorize({ reason: 'job-notification', session: s, hold: false });
+    await quiet(() => w.eng.maybePoolAutoSwitchForPool(w.P, { force: true }));
+    return { before: before.why, next: next.ok, markSays: markSays.ok, words: s._stoppedBy ? s._stoppedBy.kind : null };
+  };
+  const n = await flip(engMod), t = await flip(noClear);
+  ck(`⑫ a change to «allow»: refused before (${n.before}), the next wake goes out at once (${n.next}), and the pass takes the card's words away (${n.words || 'none'})`, n.before === 'pool-waits' && n.next === true && n.words === null, n);
+  ck(`⑫ RED: today's gate (the mark) still refuses that wake (${n.markSays}); today's pass leaves the words (${t.words})`, n.markSays === false && t.words === 'pool-waits', { mark: n.markSays, words: t.words }); }
+
+// ⑬ (N1 / N2) A RESET MOVES THE CONVERSATION: stopped on a member that bills beside a credits member past its quota; the credits member resets
+// (its reading inside its quota): the pass moves the conversation there, the next wake goes out (its account bills nothing now), and the card's
+// words go. RED: today's gate (the mark) refuses it; today's pass leaves the words
+{ const noClear = M.load(ENG_REL, anchored(engText, "      if (s2._stoppedBy && s2._stoppedBy.kind === 'pool-waits' && !stillNowhere) clearStoppedBy(s2, 'the pool no longer waits');\n", '', 'the pass\'s clear'), 'pass-no-clear-2');
+  const reset = async (E) => {
+    const w = world({ D: CREDITS_SPENT, C: CREDITS_SPENT }, 'never', E), s = onBill(w, 'sess-reset-1');
+    await quiet(() => w.eng.maybePoolAutoSwitchForPool(w.P, { force: true }));
+    const stopped = s._stoppedBy ? s._stoppedBy.kind : null, before = w.eng.spendGuard.authorize({ reason: 'stop-nudge', session: s, hold: false }).why;
+    fs.writeFileSync(path.join(w.cacheDir, w.id.C + '.json'), JSON.stringify(reading(CREDITS_LIVE)));   // the reset
+    await quiet(() => w.eng.maybePoolAutoSwitchForPool(w.P, { force: true }));
+    const at = w.tagOf(w.am.poolCurrentFor(w.P, 'sess-reset-1'));
+    const next = w.eng.spendGuard.authorize({ reason: 'stop-nudge', session: s, hold: false }), markSays = markGate().authorize({ reason: 'stop-nudge', session: s, hold: false });
+    return { stopped, before, at, next: next.ok, why: next.why, markSays: markSays.ok, words: s._stoppedBy ? s._stoppedBy.kind : null };
+  };
+  const n = await reset(engMod), t = await reset(noClear);
+  ck(`⑬ a reset moves it: stopped (${n.stopped}, refused ${n.before}), the pass moves it onto the member that reset (→ ${n.at}), the next wake goes out (${n.next}), the words go (${n.words || 'none'})`, n.stopped === 'pool-waits' && n.before === 'pool-waits' && n.at === 'C' && n.next === true && n.words === null, n);
+  ck(`⑬ RED: today's gate (the mark) refuses that wake (${t.markSays}), today's pass leaves the words (${t.words})`, t.markSays === false && t.words === 'pool-waits', { mark: t.markSays, words: t.words }); }
 
 for (const r of copiesCensus(M.files, M.dir, REPO, { minCopies: 1, label: 'never-bill-engine: ' })) ck(r.name, r.pass);
 

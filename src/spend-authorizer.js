@@ -677,8 +677,8 @@ function authorizeUnattendedSpend({
   // this slot is `need` and whose whole size is `instanceNeed` — so a cap is checked against what the batch WILL spend,
   // never against its first turn. need = 1 is the old rule exactly (`used + 1 > cap` ⇔ `used >= cap`).
   need = 1, instanceNeed = need,
-  // B-87fd item (1), THE POOL's OWN SETTING (主开发 r5525 (2)): this conversation's pool STOPPED it under «never» (the stop fact the hold's act
-  // writes, kind 'pool-waits': every member that could take it bills — the waits with nowhere free, and the removed member's under «never»)
+  // B-87fd item (1), THE POOL's OWN SETTING (主开发 r5525 (2), r5570 N1): the engine's fact OF NOW — the conversation's pool reads «never»,
+  // its member of this moment bills, and it is not there by a person's pin (computed at the ask, never a mark)
   poolWaits = false,
 } = {}) {
   const L = { ...BUDGET_DEFAULTS, ...(limits || {}) };
@@ -730,11 +730,6 @@ function authorizeUnattendedSpend({
   // ATTENDED (lane owner-press-attended): a person's per-occurrence press — the BUDGET neither refuses nor counts it.
   // Answered BEFORE the caps (a full hour of stamps does not refuse it) and with no hold (spend-guard reads `attended`).
   if (isAttended(reason)) return { ok: true, attended: true, why: null, detail: null, retryAfter: 0, counts, inFlight, limits: L, reason, identity: identity || null };
-  // B-87fd item (1), THE POOL's OWN SETTING (主开发 r5525 (2)): A CONVERSATION ITS POOL STOPPED UNDER «NEVER» TAKES NO TURN NOBODY TYPED. A
-  // person's own typed turn is no spend reason (it is that person's act), a person's press is answered above, and the pool's own continue at
-  // a reset goes onto a member that bills nothing (that conversation is parked and armed, never stopped). A tightening only: under «allow»
-  // the stop cannot exist, so every other verdict is the release's
-  if (poolWaits) return no('pool-waits', `this conversation's pool waits by its own setting rather than bill (every member that could take it bills), so no turn nobody typed goes out on ${name} — only a person's own message sends it on`);
   // r3136 (主开发 r3146 (3)) — THE ACCOUNT's USAGE READING CANNOT BE TOLD: its file could not be read, or after torn bytes its overage
   // (claude) or its spend control (codex) is not stated again — whether this turn would bill paid overage is unknown, so an
   // UNATTENDED turn waits (a tightening). A person's attended press is answered above; a person's typed turn is no spend reason.
@@ -755,6 +750,12 @@ function authorizeUnattendedSpend({
   // B-225b R11 (the persistence holds): the SETTINGS could not be read at the start (data/settings.json held — every row on its
   // default) — the limits are not known: NOT NOW, a refusal that uses nothing up, judged again against the real limits at the lift
   if (ledger && ledger.settingsUnread) return no('settings-unread', `the settings (data/settings.json) could not be read (${String(ledger.code || ledger.kind || 'unreadable').slice(0, 60)}) — the spending limits are not known, so none run until they read; nothing is used up`);
+  // B-87fd item (1), THE POOL's OWN SETTING (主开发 r5525 (2), r5570 N1 / N6): A TURN NOBODY TYPED, ON A CONVERSATION WHOSE POOL READS «NEVER»
+  // AND WHOSE MEMBER OF THIS MOMENT BILLS (not there by a person's pin): refused by its own code. The fact is the engine's, computed at
+  // the ask, never a mark. It stands AFTER the instance-wide refusals (the reading, the ledger's, the settings': each keeps its own notice)
+  // and BEFORE the caps; paid overage refuses first, a person's press is answered above, a person's typed turn is no spend reason. A
+  // tightening only: a pool that reads «allow» never holds the fact
+  if (poolWaits) return no('pool-waits', `this conversation's pool waits by its own setting rather than bill (the account it is on bills, and it is not there by a person's pin), so no turn nobody typed goes out on ${name} — only a person's own message sends it on`);
   // THE HOLD IS PART OF THE SUM. `retryAfter` still speaks only of STAMPS: a
   // hold settles when its producer answers, not on a window boundary, so
   // promising an instant for it would be a guess (0 = "no promise about when",
@@ -798,6 +799,7 @@ function authorizeUnattendedBatch({
     const v = authorizeUnattendedSpend({
       reason, identity: g.identity || null, state, limits, overagePolicy, pending, ledger, now,
       overage: facts.overage || null, credential: facts.credential || null, spendControl: facts.spendControl || null,
+      poolWaits: facts.poolWaits === true,   // r5570 N3: the fact per conversation, handed by the guard
       need: Math.floor(Number(g.n)), instanceNeed: total,
     });
     // THE ACCOUNT, NOT THE PRESS (主开发 2026-11-18 16:20Z, the owner's ruling's own words — «an ACCOUNT already in paid

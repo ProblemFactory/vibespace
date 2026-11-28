@@ -144,7 +144,7 @@ let pinTip = null;   // 8a1ade3b7's pin block in a copy (scene 5 builds it; the 
     ['return to;', 'the cold move lands: the member a cross-provider move already chose, while it can serve'],
     ['return pin;', 'the pin road (decideStart): a pin that can serve, honoured'],
     ['return dp.to;', "the pin road (decideStart): the pinned placement's target"],
-    ['return dp.holdTo || (verdictOnly ? null : poolWaitsRefusal(a));', "the pin road: the pool waits by its own setting (B-87fd (1), r5472) — the free member usable soonest, else the start refused by name"],
+    ['return dp.holdTo || (verdictOnly ? null : poolWaitsRefusal(a, { pinned: true }));', "the pin road: the pool waits by its own setting (B-87fd (1), r5472) — the free member usable soonest, else the start refused by name, in words that never tell a pinned start to pin it (r5570 N5)"],
     ['return memberServeLapsed(cur) ? fallbackDefaultTarget(poolId, cur) : cur;', 'the pin road (decideStart) named no target: the default, never a lapsed one'],
     ['return null;', 'the move back fails closed: no family, or a lapsed default'],
     ['return fallbackDefaultTarget(poolId, cur) || poolWaitsRefusal(a);', 'r5525: the store heals a lapsed DEFAULT under «never» — a member that bills nothing, or the refusal by name'],

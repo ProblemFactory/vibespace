@@ -47,7 +47,7 @@ function answerAfterLanding(accounts, res, ctx = null) {
 
 // 主开发 r3977 (1): A FAILED LANDING IS SAID AS WHAT IT IS — 503 not-durable by its code (the page's own «not on disk» words), never a plain refusal
 const notDurable = (res, e, extra = {}) => res.status(503).json({ error: e.message, code: 'not-durable', notOnDisk: true, ...(e.landingOwed ? { kept: true } : { notKept: true }), ...extra });
-const failAcct = (res, e) => (e && (e.code === 'accounts_unread' || e.code === 'providers_unread' || e.code === 'providers_damaged') ? res.status(503).json({ error: e.message, code: e.code }) : e && e.code === 'pool_changed_elsewhere' ? res.status(409).json({ error: e.message, code: e.code }) : e && e.code === 'not-durable' ? notDurable(res, e) : res.status(400).json({ error: e.message }));   // (r3886 (B), r3908) a list change while the provider store cannot be read, and a stale dialog's edit, answer their codes
+const failAcct = (res, e) => (e && (e.code === 'accounts_unread' || e.code === 'providers_unread' || e.code === 'providers_damaged') ? res.status(503).json({ error: e.message, code: e.code }) : e && e.code === 'pool_changed_elsewhere' ? res.status(409).json({ error: e.message, code: e.code, ...(e.field ? { field: e.field } : {}) }) : e && e.code === 'not-durable' ? notDurable(res, e) : res.status(400).json({ error: e.message }));   // (r3886 (B), r3908) a list change while the provider store cannot be read, and a stale dialog's edit, answer their codes
 
 function create({ app, rootDir, HOST, CLAUDE_CMD, cliCmds = null, NODE_CMD,
   CLAUDE_SUBSCRIPTION_LOGIN_HELPER, activeSessions, auth, engine,

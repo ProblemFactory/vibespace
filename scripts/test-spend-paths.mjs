@@ -6442,56 +6442,77 @@ console.log('\n§15 r3285: the item on the REAL For-you store, the press through
   }
 }
 
-// §16 B-87fd item (1), THE POOL's OWN SETTING (主开发 r5525 (2)): A CONVERSATION ITS POOL STOPPED UNDER «NEVER» TAKES NO TURN NOBODY TYPED —
-// through the money gate, the one door of every such turn: the stop fact (kind 'pool-waits', the hold's act with nowhere free) handed to the
-// PURE verdict, ONE new refusal with its own code and words. A tightening only: under «allow» the stop cannot exist
-console.log('— §16 the pool\'s own setting: a conversation its pool stopped takes no turn nobody typed (r5525 (2))');
+// §16 B-87fd item (1), THE POOL's OWN SETTING (主开发 r5525 (2), r5570 N1 / N3 / N6): A TURN NOBODY TYPED ON A CONVERSATION WHOSE POOL READS
+// «NEVER» AND WHOSE ACCOUNT OF THIS MOMENT BILLS (not its pin) IS REFUSED — through the money gate, the one door of every such turn. THE FACT
+// IS THE ENGINE's, COMPUTED AT EACH ASK (src/server/usage-pool-engine.js poolWaitsNow), handed to the PURE verdict as ONE fact, ONE refusal
+// with its own code; no gate reads the stop MARK the card shows (r5570 N2). A tightening only
+let skipped16 = 0;
+console.log('— §16 the pool\'s own setting: a turn nobody typed on a conversation its pool waits for (r5525 (2), r5570)');
 {
   const ID = { key: 'sub-r5525', name: 'Paying Max' }, now = Date.now();
   const gated = Object.keys(A.SPEND_REASONS).filter((r) => !A.SPEND_REASONS[r].attended), pressed = Object.keys(A.SPEND_REASONS).filter((r) => A.SPEND_REASONS[r].attended);
-  // (a) THE PURE RULE: every reason nobody pressed is refused by name on such a conversation; every person's press passes
+  // (a) THE PURE RULE: every reason nobody pressed is refused by name with the fact; every person's press passes
   const vs = gated.map((reason) => A.authorizeUnattendedSpend({ reason, identity: ID, poolWaits: true, now }));
   const ps = pressed.map((reason) => A.authorizeUnattendedSpend({ reason, identity: ID, poolWaits: true, now }));
-  ok(`§16 (a) THE PURE RULE: every reason nobody pressed (${gated.length}) is refused by name on a conversation its pool stopped (pool-waits); every person's press (${pressed.length}) passes`,
+  ok(`§16 (a) THE PURE RULE: every reason nobody pressed (${gated.length}) is refused by name on a conversation whose pool waits (pool-waits); every person's press (${pressed.length}) passes`,
     vs.every((v) => v.ok === false && v.why === 'pool-waits') && ps.every((v) => v.ok === true && v.attended === true), JSON.stringify({ whys: [...new Set(vs.map((v) => v.why))], refusedPresses: ps.filter((v) => !v.ok).map((v) => v.reason) }));
   const wi = A.refusalI18n(vs[0], { sessionName: 'Refactor' }), wl = A.refusalText(vs[0], { sessionName: 'Refactor' });
   ok('§16 (a) …the one words door says it: the pool waits by its own setting and only a person\'s own message sends it on; its door is the pool\'s row, never Settings → Spending',
     !!wi && wi.text.key === A.REFUSAL_WORDS['pool-waits'][0] && wi.door === 'pool' && /waits by its own setting/.test(String(wl)) && /Members & placement/.test(A.DOOR_WORDS.pool) && A.spendRowOf(vs[0]) === null, JSON.stringify({ key: wi && wi.text.key, door: wi && wi.door }));
-  // (b) UNDER «ALLOW» NOTHING MOVES: with the fact absent every verdict is the release's, byte for byte — every reason, and the gate's own
-  // refusals (a cap at 0, paid overage in use, a credential that cannot serve, a ledger that cannot be read)
+  // (b) UNDER «ALLOW» NOTHING MOVES, COMPARED WITH THE RELEASE's OWN FILE (r5570; the release 2.369.419, eb7608d5, holds src/spend-authorizer.js
+  // byte for byte as the unit's base): with the fact absent, every verdict of this tree is the release's — every reason, five scenes of the
+  // gate's own refusals. A clone that does not hold the release (the hosted runner's depth-1 checkout) is a NAMED, COUNTED skip (r5535)
   const scenes = [{}, { limits: { ...A.BUDGET_DEFAULTS, perIdentityHour: 0 } }, { overage: { inUse: 'yes', ageMs: 60000 } }, { credential: { serves: 'no', state: 'expired' } }, { ledger: { unreadable: true, error: 'EIO' } }];
-  let apart = 0;
-  for (const reason of Object.keys(A.SPEND_REASONS)) for (const sc of scenes) { const base = A.authorizeUnattendedSpend({ reason, identity: ID, now, ...sc }), off = A.authorizeUnattendedSpend({ reason, identity: ID, now, ...sc, poolWaits: false }); if (JSON.stringify(base) !== JSON.stringify(off)) apart++; }
-  ok(`§16 (b) UNDER «ALLOW» NOTHING MOVES: with the fact absent every verdict is the release's, byte for byte (${Object.keys(A.SPEND_REASONS).length} reasons × ${scenes.length} scenes, ${apart} apart)`, apart === 0, String(apart));
-  const ov = A.authorizeUnattendedSpend({ reason: 'outbox-wake-now', identity: ID, poolWaits: true, overage: { inUse: 'yes', ageMs: 60000 }, now });
-  ok('§16 (b) …the gate\'s order kept: paid overage in use still refuses first (even a person\'s press), as at the release; the pool\'s stop comes after a person\'s press', ov.ok === false && ov.why === 'overage-in-use', ov.why);
-  // (c) THE GUARD hands the fact from the conversation's own stop mark (memory, no file read): each producer of a turn nobody typed is refused on
-  // such a conversation, its journal line naming the code; a person's press passes; the conversation its pool parked and armed (no stop) takes
-  // the pool's own continue at the reset. RED: today's guard (a copy that does not hand the fact) lets every one of them go out
+  let REL = null, relWhy = '';
+  try { REL = MUT.load('src/spend-authorizer.js', execFileSync('git', ['-C', REPO, 'show', 'eb7608d5:src/spend-authorizer.js'], { env: GIT_ENV, maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'ignore'] }).toString(), 'r5570-release'); } catch (e) { relWhy = String(e && e.message).slice(0, 80); }
+  let shallow = false; try { shallow = execFileSync('git', ['-C', REPO, 'rev-parse', '--is-shallow-repository'], { env: GIT_ENV, encoding: 'utf8' }).trim() === 'true'; } catch { shallow = false; }
+  if (!REL && shallow) { skipped16 += 1; console.log('  · SKIP 1: §16 (b) the verdict against the release\'s own file — the release eb7608d5 is not in this clone (a depth-1 checkout) — COUNTED, not passed'); }
+  else {
+    let apart = 0; const ex = [];
+    if (REL) for (const reason of Object.keys(A.SPEND_REASONS)) for (const sc of scenes) { const mine = A.authorizeUnattendedSpend({ reason, identity: ID, now, ...sc }), theirs = REL.authorizeUnattendedSpend({ reason, identity: ID, now, ...sc }); if (JSON.stringify(mine) !== JSON.stringify(theirs)) { apart++; if (ex.length < 3) ex.push(`${reason} ${JSON.stringify(sc).slice(0, 60)}`); } }
+    ok(`§16 (b) UNDER «ALLOW» NOTHING MOVES: with the fact absent every verdict is the RELEASE's own (eb7608d5's file), byte for byte (${Object.keys(A.SPEND_REASONS).length} reasons × ${scenes.length} scenes, ${apart} apart)`, !!REL && apart === 0, REL ? ex.join(' | ') : `the release's file could not be read: ${relWhy}`);
+  }
+  // (c) THE REAL GUARD, handed the engine's fact: each producer of a turn nobody typed is refused while the fact holds, its journal line naming
+  // the code; a person's press passes. NO GATE READS THE MARK (N2): a conversation whose card still shows a stop while the fact no longer holds
+  // (a move after a reset, a pin, a change to «allow») takes its turns. RED: today's rule (6a40f5617: the gate read the mark) refuses it
   const todos = () => ({ items: [], add(key, it) { this.items.push({ key, ...it }); return { id: 'ut' + this.items.length }; }, idsWhere: () => [], setStatus() { }, forSession: () => [] });
-  const mk = (mod, logs) => mod.create({ dataDir: tmpdir('vs-r5525-guard-'), serverSetting: () => undefined, identityOf: (s) => (s && s.id ? { key: s.id, name: s.id } : null), readCacheFor: () => null, getUserTodos: todos, log: (l) => logs.push(String(l)) });
-  const stopped = { id: 'sub-r5525s', name: 'Stopped by its pool', _stoppedBy: { kind: 'pool-waits', at: now, memberId: 'sub-r5525s' } };
-  const parked = { id: 'sub-r5525p', name: 'Parked on a free member' };
-  const turns = gated.filter((r) => A.SPEND_REASONS[r].turn && r !== 'automation-open');   // automation-open opens a NEW conversation: no stop to read
-  const logs = [], g = mk(guardMod, logs);
-  const gr = turns.map((reason) => g.authorize({ reason, session: stopped, hold: false }));
-  const gp = g.authorize({ reason: 'owner-channel-send', session: stopped, hold: false }), cont = g.authorize({ reason: 'auto-resume', session: parked, hold: false });
-  ok(`§16 (c) THE GUARD: every producer of a turn nobody typed (${turns.length}) is refused by name on a conversation its pool stopped, the journal line naming the code; a person's press passes; the pool's own continue at the reset (a parked conversation, no stop) goes`,
-    gr.every((v) => v.ok === false && v.why === 'pool-waits') && logs.some((l) => /refused .* — pool-waits/.test(l)) && gp.ok === true && cont.ok === true, JSON.stringify({ whys: [...new Set(gr.map((v) => v.why))], press: gp.why, cont: cont.why, logged: logs.filter((l) => /pool-waits/.test(l)).length }));
+  const mk = (mod, logs, poolWaitsNow) => mod.create({ dataDir: tmpdir('vs-r5525-guard-'), serverSetting: () => undefined, identityOf: (s) => (s && s.id ? { key: s.id, name: s.id } : null), readCacheFor: () => null, getUserTodos: todos, log: (l) => logs.push(String(l)), poolWaitsNow });
+  const NOW_FACT = (s) => s.waitsNow === true, TODAYS_MARK = (s) => !!(s && s._stoppedBy && s._stoppedBy.kind === 'pool-waits');
+  const waits = { id: 'sub-r5525s', name: 'Waits by its pool', waitsNow: true, _stoppedBy: { kind: 'pool-waits', at: now } };
+  const stale = { id: 'sub-r5525m', name: 'Moved since', waitsNow: false, _stoppedBy: { kind: 'pool-waits', at: now } };
+  const turns = gated.filter((r) => A.SPEND_REASONS[r].turn && r !== 'automation-open');   // automation-open opens a NEW conversation: no account yet to read
+  const logs = [], g = mk(guardMod, logs, NOW_FACT);
+  const gr = turns.map((reason) => g.authorize({ reason, session: waits, hold: false }));
+  const gp = g.authorize({ reason: 'owner-channel-send', session: waits, hold: false });
+  const gs = turns.map((reason) => g.authorize({ reason, session: stale, hold: false }));
+  ok(`§16 (c) THE GUARD, the engine's fact handed: every producer of a turn nobody typed (${turns.length}) is refused by name while the fact holds, the journal line naming the code; a person's press passes`,
+    gr.every((v) => v.ok === false && v.why === 'pool-waits') && logs.some((l) => /refused .* — pool-waits/.test(l)) && gp.ok === true, JSON.stringify({ whys: [...new Set(gr.map((v) => v.why))], press: gp.why }));
+  ok(`§16 (c) NO GATE READS THE MARK (r5570 N2): a conversation whose card still shows the stop while the fact no longer holds takes its turns (${gs.filter((v) => v.ok).length} of ${gs.length})`, gs.every((v) => v.ok === true), JSON.stringify(gs.map((v) => v.why)));
+  const tg = mk(guardMod, [], TODAYS_MARK), tr = turns.map((reason) => tg.authorize({ reason, session: stale, hold: false }));
+  ok(`§16 (c) RED: today's rule (the gate reads the mark) refuses every one of them on that conversation (${tr.filter((v) => !v.ok).length} of ${tr.length})`, tr.length > 0 && tr.every((v) => v.ok === false && v.why === 'pool-waits'));
   const GSRC = fs.readFileSync(path.join(REPO, 'src/server/spend-guard.js'), 'utf8');
   const GLINE = "      poolWaits: poolWaitsOf(session),   // B-87fd (1), the pool's own setting (r5525 (2)): read from memory, no file read\n";
   if (!GSRC.includes(GLINE)) ok('§16 (c) RED built (the guard\'s line that hands the fact)', false);
   else {
-    const tlogs = [], tg = mk(MUT.load('src/server/spend-guard.js', anchored(GSRC, GLINE, '', 'the guard\'s fact (r5525)'), 'r5525-today'), tlogs);
-    const tr = turns.map((reason) => tg.authorize({ reason, session: stopped, hold: false }));
-    ok(`§16 (c) RED: today's guard (no fact handed) lets every one of them go out on the member that bills (${tr.filter((v) => v.ok).length} of ${tr.length})`, tr.length > 0 && tr.every((v) => v.ok === true), JSON.stringify(tr.map((v) => v.why)));
+    const ng = mk(MUT.load('src/server/spend-guard.js', anchored(GSRC, GLINE, '', 'the guard\'s fact (r5525)'), 'r5525-today'), [], NOW_FACT);
+    const nr = turns.map((reason) => ng.authorize({ reason, session: waits, hold: false }));
+    ok(`§16 (c) RED: a guard that does not hand the fact lets every one of them go out on the account that bills (${nr.filter((v) => v.ok).length} of ${nr.length})`, nr.length > 0 && nr.every((v) => v.ok === true), JSON.stringify(nr.map((v) => v.why)));
   }
-  // (d) THE STOP the gate reads is written in ONE place: the hold's act under «never» with nowhere free (src/server/usage-pool-engine.js) — so
-  // under «allow» it cannot exist
-  const ENGS = fs.readFileSync(path.join(REPO, 'src/server/usage-pool-engine.js'), 'utf8');
-  const writes = ENGS.match(/noteStoppedBy\([^)]*kind: 'pool-waits'/g) || [];
-  ok(`§16 (d) the stop the gate reads is written in ONE place, the hold's act under «never» with nowhere free (${writes.length})`, writes.length === 1 && /if \(waits \|\| \(d && d\.waitsBySetting\)\) \{\n\s*try \{ noteStoppedBy\(s, \{ kind: 'pool-waits'/.test(ENGS), String(writes.length));
+  // (d) THE BATCH, PER CONVERSATION (r5570 N3): the gated bulk continue hands the fact for each conversation — a batch holding one its pool waits
+  // for is refused by name; the person's press (bulk-resume, attended) is answered before it
+  const bg = mk(guardMod, [], NOW_FACT);
+  const vb = bg.authorizeBatch({ reason: 'auto-resume', items: [{ session: waits, sessionId: 'w1', sessionName: 'Waits' }, { session: { id: 'sub-r5525f', name: 'Free', waitsNow: false }, sessionId: 'f1', sessionName: 'Free' }] });
+  const vp = bg.authorizeBatch({ reason: 'bulk-resume', items: [{ session: waits, sessionId: 'w1', sessionName: 'Waits' }] });
+  ok(`§16 (d) THE BATCH hands the fact per conversation: a gated batch holding one its pool waits for is refused by name (${vb.why}); the person's press goes (${vp.ok})`, vb.ok === false && vb.why === 'pool-waits' && vp.ok === true, JSON.stringify({ vb: vb.why, vp: vp.why }));
+  // (e) THE ORDER (r5570 N6): paid overage first; the instance-wide refusals (the reading, the ledger's, the settings') keep their own; the pool's
+  // refusal before the caps
+  const ord = (extra) => A.authorizeUnattendedSpend({ reason: 'peer-message', identity: ID, poolWaits: true, now, ...extra }).why;
+  const order = { overage: ord({ overage: { inUse: 'yes', ageMs: 60000 } }), reading: ord({ overage: { unread: true } }), ledger: ord({ ledger: { unreadable: true, error: 'EIO' } }), settings: ord({ ledger: { settingsUnread: true, code: 'torn' } }), cap: ord({ limits: { ...A.BUDGET_DEFAULTS, perIdentityHour: 0 } }) };
+  ok(`§16 (e) THE ORDER: paid overage first, the reading's, the ledger's and the settings' refusals keep their own, the pool's before the caps (${JSON.stringify(order)})`,
+    order.overage === 'overage-in-use' && order.reading === 'reading-unread' && order.ledger === 'ledger-unreadable' && order.settings === 'settings-unread' && order.cap === 'pool-waits');
+  // (f) the guard reads no mark: src/server/spend-guard.js names no stop fact at all
+  ok('§16 (f) the guard reads no mark: src/server/spend-guard.js names no stop fact (the fact is the engine\'s, of now)', !/_stoppedBy|stoppedBy/.test(GSRC));
 }
 
-console.log(`\n${fail ? fail + ' FAILED' : 'ALL PASS'} (${pass})`);
+console.log(`\n${fail ? fail + ' FAILED' : 'ALL PASS'} (${pass}${skipped16 ? `; ${skipped16} SKIPPED — §16 (b): the release's file is not in this clone` : ''})`);
 process.exit(fail ? 1 : 0);
