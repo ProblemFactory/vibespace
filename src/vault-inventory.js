@@ -531,7 +531,7 @@ function keysRevokedCard({ names = [] } = {}) {
   const list = (Array.isArray(names) ? names : []).map((n) => String(n || '').slice(0, 80)).filter(Boolean);
   const shown = list.slice(0, 8).join(', ') + (list.length > 8 ? ', …' : '');
   return {
-    text: { key: i18nKey('{count} automation key(s) revoked: their stored values were gone from the vault'), params: { count: list.length } },
+    text: { key: i18nKey('{count} automation key(s) revoked — their stored values were gone from the vault: {names}'), params: { count: list.length, names: shown } },   // r5889 (4): the names in the head (the store dedupes by the words)
     detail: [{ key: i18nKey('Revoked: {names}'), params: { names: shown } }, { key: i18nKey('A script that used one of them stops working. Mint a new key in the Vault window and hand it out again.') }],
   };
 }

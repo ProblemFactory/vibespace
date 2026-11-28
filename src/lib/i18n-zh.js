@@ -11698,7 +11698,7 @@ export default {
   "Revoke \"{name}\"?": "撤销「{name}」？", // design q-046 (lane automation-keys-core)
   "Every grant of it stops at once and its value leaves the vault. What it already did stays in the audit.": "它的每项授权立即失效，值也从保险库中删除。它已做过的事仍留在审计记录里。", // design q-046 (lane automation-keys-core)
   "Revoked": "已撤销", // design q-046 (lane automation-keys-core)
-  "{count} automation key(s) revoked: their stored values were gone from the vault": "{count} 个自动化密钥已撤销：它们保存的值已不在保险库中",   // r5832 (3) (lane login-request-card): the keys a load revoked
+  "{count} automation key(s) revoked — their stored values were gone from the vault: {names}": "{count} 个自动化密钥已撤销 — 它们保存的值已不在保险库中：{names}",   // r5832 (3) / r5889 (4) (lane login-request-card)
   "Revoked: {names}": "已撤销：{names}",   // r5832 (3) (lane login-request-card): the keys a load revoked
   "A script that used one of them stops working. Mint a new key in the Vault window and hand it out again.": "用到其中某个密钥的脚本会停止工作。请在保险库窗口中发行新的密钥并重新交出去。",   // r5832 (3) (lane login-request-card): the keys a load revoked
   "Taken — \"{name}\" is revoked the moment your automation keys can be read again; until then no key works": "已记下 — 自动化密钥能再次读取时，「{name}」立即撤销；在那之前没有任何密钥可用",   // r5716 (2) (lane login-request-card): a revoke taken while the list cannot be read

@@ -1127,7 +1127,7 @@ const shown = (x) => ({ inAwait: x.inAwait, placed: x.placed, r1: x.r1 && { ok: 
       'r5716 (2)(d) an id the mended record does not hold: taken, then the journal says so ONCE at the lift — no key revoked, nothing else', { rv: UN.rv, revokedAt: UN.revokedAt, said: UN.lines.filter((l) => /names no key/.test(l)) });
     const ESRC2 = fs.readFileSync(path.join(ROOT, 'src/server/automation-engine.js'), 'utf8');
     // (r5832 (1): with the settle gone, the take's in-memory refusal alone keeps the key out — the copy takes both out)
-    const MXR2 = M.load('src/server/automation-engine.js', editAnchor(editAnchor(ESRC2, "    return !r.bad && settleOwed ? settleGone(r) : r;", "    return r;", 'src/server/automation-engine.js'), "    if (taken.has(key.id)) return done(", "    if (false && taken.has(key.id)) return done(", 'src/server/automation-engine.js'), 'r5716-no-settle');
+    const MXR2 = M.load('src/server/automation-engine.js', editAnchor(editAnchor(editAnchor(ESRC2, "    return !r.bad && settleOwed ? settleGone(r) : r;", "    return r;", 'src/server/automation-engine.js'), "    if (taken.has(key.id)) return done(", "    if (false && taken.has(key.id)) return done(", 'src/server/automation-engine.js'), '  const keysSeen = () => (taken.size ? db.keys.map((k) => (taken.has(k.id) && !k.revokedAt ? { ...k, revokedAt: taken.get(k.id).at } : k)) : db.keys);', "  const keysSeen = () => db.keys;", 'src/server/automation-engine.js'), 'r5716-no-settle');
     const TX = await heldRevokeWorld(MXR2);
     ok(TX.rv.taken === true && TX.u && TX.u.ok === true && TX.revokedAt == null,
       'RED CONTROL (r5716 (2), the settle at a load taken out, in a copy): the revoked key WORKS again at the mend — the legs above can fail', { u: TX.u && TX.u.ok, revokedAt: TX.revokedAt });
@@ -1199,7 +1199,7 @@ const shown = (x) => ({ inAwait: x.inAwait, placed: x.placed, r1: x.r1 && { ok: 
     try {
       lifted = await e._keysHold.again();
       if (!keepFailing) failing = false;   // the settle's write was refused once; the store answers again — the record alone would admit
-      u = await e.use({ caller: caller(), verb: 'conversations.rename', args: { name: 'x' } });
+      u = await e.use({ caller: caller(), verb: 'conversations.rename', args: { name: 'x' }, want: K.key.id });
       for (let n = 0; n < 20; n++) { e.list(); e.keysFor(caller()); await e.use({ caller: caller(), verb: 'conversations.rename', args: { name: 'x' } }); }
       writesAtReads = writes;
       failing = false;
@@ -1214,7 +1214,7 @@ const shown = (x) => ({ inAwait: x.inAwait, placed: x.placed, r1: x.r1 && { ok: 
     ok(WS.writesAtReads === 1 && WS.writes === 2 && WS.after.k.revokedAt != null && WS.after.grants === 0 && WS.keysFor === 0,
       'r5832 (2): the failed settle is NOT tried again at every read — ONE write attempt over sixty reads; the ladder\'s retry writes it (the key revoked on file, its grant gone)', { writesAtReads: WS.writesAtReads, writes: WS.writes, after: WS.after });
     const ESRC6 = fs.readFileSync(path.join(ROOT, 'src/server/automation-engine.js'), 'utf8');
-    const MX1 = M.load('src/server/automation-engine.js', editAnchor(ESRC6, "    if (taken.has(key.id)) return done(", "    if (false && taken.has(key.id)) return done(", 'src/server/automation-engine.js'), 'r5832-no-mem-refusal');
+    const MX1 = M.load('src/server/automation-engine.js', editAnchor(editAnchor(ESRC6, "    if (taken.has(key.id)) return done(", "    if (false && taken.has(key.id)) return done(", 'src/server/automation-engine.js'), '  const keysSeen = () => (taken.size ? db.keys.map((k) => (taken.has(k.id) && !k.revokedAt ? { ...k, revokedAt: taken.get(k.id).at } : k)) : db.keys);', "  const keysSeen = () => db.keys;", 'src/server/automation-engine.js'), 'r5832-no-mem-refusal');   // (r5889 (2): the readers' view too)
     const WX1 = await writeScene(MX1, false);
     ok(WX1.u && WX1.u.ok === true, 'RED CONTROL (r5832 (1), the in-memory refusal taken out, in a copy): with the settle\'s write refused the record alone ADMITS the taken key', { u: WX1.u && WX1.u.ok });
     const MX2 = M.load('src/server/automation-engine.js', editAnchor(ESRC6, "      settleOwed = false;\n      for (const k of gone) if (!taken.has(k.id))", "      settleOwed = true;\n      for (const k of gone) if (!taken.has(k.id))", 'src/server/automation-engine.js'), 'r5832-retry-each-read');
@@ -1227,9 +1227,12 @@ const shown = (x) => ({ inAwait: x.inAwait, placed: x.placed, r1: x.r1 && { ok: 
     const e0 = engOf(ENG, w, w.vault); const K = e0.mint({ name: 'nightly-sync', scopes: ['conversations.rename'] });
     w.vault.secretDrop('apikey:' + K.key.id);   // the value lost another way (an older vault file put back)
     const attention = VH.createVaultAttention({ userTodos: w.userTodos, now: w.now });
+    const said = () => ((w.userTodos.snapshot() || {}).open || []).filter((i) => i.origin === 'vault' && /automation key\(s\) revoked/.test(String(i.text || '')));
     engOf(mod, w, w.vault, { attention });
+    await pollUntil(() => said().length > 0, 2000);   // r5889 (1): said once the audit's takes are read back, off the loop
     engOf(mod, w, w.vault, { attention });   // a second start: nothing left to settle
-    const items = ((w.userTodos.snapshot() || {}).open || []).filter((i) => i.origin === 'vault' && /automation key\(s\) revoked/.test(String(i.text || '')));
+    await new Promise((r) => setTimeout(r, 100));
+    const items = said();
     return { items, after: recOf(w, K.key.id) };
   };
   {
@@ -1252,6 +1255,94 @@ const shown = (x) => ({ inAwait: x.inAwait, placed: x.placed, r1: x.r1 && { ok: 
     const MX4 = M.load('src/server/automation-engine.js', editAnchor(ESRC8, "(v.v === undefined || (typeof v.v === 'number' && v.v <= STORE_FORM)) && ", '', 'src/server/automation-engine.js'), 'r5832-no-version');
     const XX = await shapeStart(MX4, JSON.stringify({ v: 2, keys: [], grants: [] }));
     ok(!(XX.l4 && XX.l4.held) && XX.m4.ok === true && !XX.same, 'RED CONTROL (r5832 (4), the version not judged, in a copy): the later form is read as the store and the mint writes over it', { held: XX.l4 && XX.l4.held, m4: XX.m4 && XX.m4.ok, same: XX.same });
+  }
+  // r5889 (the cure round's required follow): (1) A PERSON's REVOKE IS IN THE AUDIT AT THE TAKE — a take, then a restart before the settle:
+  // the start settles it as the PERSON's revoke (read back from the audit, off the loop), never in the notice of lost values; RED: the
+  // take's audit line taken out (a copy) — the notice tells the person to mint again a key they revoked on purpose. (2) A TAKEN ONE IS
+  // REVOKED EVERYWHERE: two keys for one verb, one taken (its settle's write refused): the owner's list shows it revoked, «what it may
+  // use» and the Vault window's rows leave it out (no reveal), keysFor leaves it out, and a call with no --key is SERVED by the other —
+  // RED: the pick over the record (a copy) answers «ambiguous». (3) THE REFUSAL's TRUE CAUSE: a taken one says the take, a lost value
+  // says the vault. (4) the settle's retry fires through the engine's own timers and writes; two loads that each settle one key are TWO
+  // notices, each with its names
+  {
+    const w = await mkWorld('r5889-take-audit-' + Math.random().toString(36).slice(2, 8));
+    const takeThenRestart = async (mod) => {
+      const w2 = await mkWorld('r5889-restart-' + Math.random().toString(36).slice(2, 8));
+      const e0 = engOf(ENG, w2, w2.vault); const K = e0.mint({ name: 'on-purpose', scopes: ['conversations.rename'] }); e0.grant(K.key.id, ['session:conv-1']);
+      const pl = placeOnce(STORE_OF(w2)); let eh = null; try { eh = engOf(mod, w2, w2.vault); } finally { pl.undo(); }
+      const tk = eh.revoke(K.key.id, { by: 'user' });
+      const attention = VH.createVaultAttention({ userTodos: w2.userTodos, now: w2.now });
+      engOf(mod, w2, w2.vault, { attention });   // the restart before the settle: the start settles it
+      await new Promise((r) => setTimeout(r, 150));
+      const auditText = (() => { try { return fs.readFileSync(path.join(w2.dir, A.AUDIT_FILE), 'utf8'); } catch { return ''; } })();
+      const lines = auditText.split('\n').filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter((j) => j && j.key === K.key.id && j.verb === 'key.revoke');
+      const notices = ((w2.userTodos.snapshot() || {}).open || []).filter((i) => i.origin === 'vault' && /automation key\(s\) revoked/.test(String(i.text || '')));
+      return { tk, lines, notices, after: recOf(w2, K.key.id) };
+    };
+    const T1 = await takeThenRestart(ENG);
+    ok(T1.tk.taken === true && T1.after.k.revokedAt != null && T1.lines.some((j) => /^taken while/.test(j.note || '') && j.by === 'user') && T1.lines.some((j) => /written on file/.test(j.note || '') && j.by === 'user') && !T1.lines.some((j) => /value had left the vault/.test(j.note || '')) && T1.notices.length === 0,
+      'r5889 (1): a person\'s revoke is in the audit AT THE TAKE; a restart before the settle — the start settles it as the PERSON\'s revoke (read back from the audit), never in the notice of lost values', { lines: T1.lines.map((j) => [j.by, j.note]), notices: T1.notices.length });
+    const ESRC9 = fs.readFileSync(path.join(ROOT, 'src/server/automation-engine.js'), 'utf8');
+    const MXA = M.load('src/server/automation-engine.js', editAnchor(ESRC9, "      audit({ keyId, subject: 'owner', verb: 'key.revoke', ok: true, by, note: TAKE_NOTE });", '', 'src/server/automation-engine.js'), 'r5889-no-take-audit');
+    const T1X = await takeThenRestart(MXA);
+    ok(T1X.notices.length === 1 && /on-purpose/.test(String(T1X.notices[0].text || '')), 'RED CONTROL (r5889 (1), the take\'s audit line taken out, in a copy): after the restart the notice tells the person to mint again the key they revoked on purpose', { notices: T1X.notices.map((i) => i.text) });
+    // (2) + (3): two keys for one verb, one taken, its settle's write refused (it stays taken)
+    const twoKeys = async (mod) => {
+      const w3 = await mkWorld('r5889-two-' + Math.random().toString(36).slice(2, 8));
+      const e0 = engOf(ENG, w3, w3.vault);
+      const KA = e0.mint({ name: 'alpha', scopes: ['conversations.rename'] }); e0.grant(KA.key.id, ['session:conv-1']);
+      const KB = e0.mint({ name: 'beta', scopes: ['conversations.rename'] }); e0.grant(KB.key.id, ['session:conv-1']);
+      const pl = placeOnce(STORE_OF(w3)); let e = null; try { e = engOf(mod, w3, w3.vault); } finally { pl.undo(); }
+      e.revoke(KA.key.id, { by: 'user' });
+      const realRename = fs.renameSync; let failing = true;
+      fs.renameSync = function (a, b, ...x) { if (failing && typeof b === 'string' && path.resolve(b) === path.resolve(STORE_OF(w3))) throw Object.assign(new Error('a placed refusal'), { code: 'EIO' }); return realRename.call(this, a, b, ...x); };
+      let out = null;
+      try {
+        await e._keysHold.again();
+        failing = false;
+        const l = e.list(), mu = e.mayUseFor({ conversationKeys: ['conv-1'] }), rows = e.vaultRows(), kf = e.keysFor(caller());
+        let reveal = 'answered'; try { reveal = e.vaultReveal('apikey:' + KA.key.id); } catch (er) { reveal = 'threw ' + (er && er.code); }
+        const served = await e.use({ caller: caller(), verb: 'conversations.rename', args: { name: 'x' } });
+        const named = await e.use({ caller: caller(), verb: 'conversations.rename', args: { name: 'x' }, want: KA.key.id });
+        out = { KA: KA.key.id, KB: KB.key.id, listA: (l.keys || []).find((k) => k.id === KA.key.id), mu, rows: rows.map((r) => r.entry), kf: kf.map((k) => k.id), reveal, served, named };
+      } finally { fs.renameSync = realRename; }
+      return out;
+    };
+    const TW = await twoKeys(ENG);
+    ok(TW.listA && TW.listA.revokedAt != null && !TW.mu.some((r) => r.name === 'alpha' && r.ok) && !TW.rows.includes('apikey:' + TW.KA) && !TW.kf.includes(TW.KA) && TW.reveal == null,
+      'r5889 (2): a TAKEN key is revoked EVERYWHERE while its settle waits — the owner\'s list shows it revoked, «what it may use», the Vault window\'s rows and keysFor leave it out, no reveal', { listA: TW.listA && TW.listA.revokedAt, mu: TW.mu, rows: TW.rows, kf: TW.kf, reveal: TW.reveal });
+    ok(TW.served && TW.served.ok === true && TW.served.keyId === TW.KB && TW.named && TW.named.ok === false && TW.named.code === 'key_revoked' && /its revoke was taken/.test(String(TW.named.why)),
+      'r5889 (2)/(3): a call with no --key is SERVED by the other key (the taken one left out BEFORE the pick, never «ambiguous»); one naming the taken key is refused with its TRUE cause (the take)', { served: TW.served && { ok: TW.served.ok, keyId: TW.served.keyId, code: TW.served.code }, named: TW.named });
+    const MXP = M.load('src/server/automation-engine.js', editAnchor(ESRC9, "    const pick = A.pickKey({ keys: keysSeen(), grants: liveGrants(), want,", "    const pick = A.pickKey({ keys: db.keys, grants: liveGrants(), want,", 'src/server/automation-engine.js'), 'r5889-pick-record');   // stale-pins: kept (the record put back under the pick in the red's copy)
+    const TWX = await twoKeys(MXP);
+    ok(TWX.served && TWX.served.ok === false && (TWX.served.code === 'key_ambiguous' || TWX.served.code === 'key_revoked'), 'RED CONTROL (r5889 (2), the pick over the record, in a copy): the taken key still counts in the pick — the call is NOT served by the other (refused: «ambiguous», or the taken one picked and refused)', { served: TWX.served && TWX.served.code });
+    // (3) a lost value's refusal names the vault; (4) the retry fires through the engine's own timers and writes
+    const w4 = await mkWorld('r5889-lost-timer-' + Math.random().toString(36).slice(2, 8));
+    const e40 = engOf(ENG, w4, w4.vault); const KL = e40.mint({ name: 'lost-one', scopes: ['conversations.rename'] }); e40.grant(KL.key.id, ['session:conv-1']);
+    w4.vault.secretDrop('apikey:' + KL.key.id);
+    const fired = []; const timers4 = { set: (fn, ms) => { fired.push({ fn, ms }); return { unref() { } }; }, clear: () => { } };
+    const realRename4 = fs.renameSync; let failing4 = true;
+    fs.renameSync = function (a, b, ...x) { if (failing4 && typeof b === 'string' && path.resolve(b) === path.resolve(STORE_OF(w4))) throw Object.assign(new Error('a placed refusal'), { code: 'EIO' }); return realRename4.call(this, a, b, ...x); };
+    let e4 = null, u4 = null;
+    try { e4 = engOf(ENG, w4, w4.vault, { timers: timers4 }); u4 = await e4.use({ caller: caller(), verb: 'conversations.rename', args: { name: 'x' }, want: KL.key.id }); } finally { failing4 = false; fs.renameSync = realRename4; }
+    const before4 = recOf(w4, KL.key.id);
+    const settleTimer = fired.length === 1 ? fired[0] : null;   // the one timer this scene arms: the settle's retry (its delay the ladder's)
+    if (settleTimer) settleTimer.fn();
+    const after4 = recOf(w4, KL.key.id);
+    ok(u4 && u4.ok === false && u4.code === 'key_revoked' && /its stored value was gone from the vault/.test(String(u4.why)),
+      'r5889 (3): a key whose value was LOST (its settle\'s write refused) is refused with its true cause — the vault, not a take', { u4 });
+    ok(!!settleTimer && before4.k.revokedAt == null && after4.k.revokedAt != null && after4.grants === 0,
+      'r5889 (4): the settle\'s retry is armed on the engine\'s OWN timers (store-read\'s first delay) — fired, it writes the revoke on file', { armed: !!settleTimer && settleTimer.ms, before: before4.k.revokedAt, after: after4.k.revokedAt });
+    // (4) two loads that each settle one key: TWO notices, each with its names
+    const w5 = await mkWorld('r5889-two-notices-' + Math.random().toString(36).slice(2, 8));
+    const e50 = engOf(ENG, w5, w5.vault); const K1 = e50.mint({ name: 'first-script', scopes: ['conversations.rename'] }); const K2 = e50.mint({ name: 'second-script', scopes: ['conversations.rename'] });
+    const att5 = VH.createVaultAttention({ userTodos: w5.userTodos, now: w5.now });
+    w5.vault.secretDrop('apikey:' + K1.key.id); engOf(ENG, w5, w5.vault, { attention: att5 }); await new Promise((r) => setTimeout(r, 150));
+    w5.vault.secretDrop('apikey:' + K2.key.id); engOf(ENG, w5, w5.vault, { attention: att5 }); await new Promise((r) => setTimeout(r, 150));
+    const n5 = ((w5.userTodos.snapshot() || {}).open || []).filter((i) => i.origin === 'vault' && /automation key\(s\) revoked/.test(String(i.text || '')));
+    ok(n5.length === 2 && n5.some((i) => /first-script/.test(i.text)) && n5.some((i) => /second-script/.test(i.text)),
+      'r5889 (4): two loads that each settle one key are TWO notices, each with its names (the store dedupes by the words — the names ride the head)', { notices: n5.map((i) => i.text) });
+    void w;
   }
   // r3285 (9, from bl-phone-ui's round): THE ROUTES answer the list's hold BY ITS CODE — automation_unread with the family's 503,
   // never 500 and the generic «failed» (the For-you row's words can then show): an owner door, a revoke, the agent's keys list
@@ -2528,7 +2619,7 @@ console.log('㉒ B-3190 — a key reaches what ITS grant says; the most specific
     && /call again in a moment\$\{pick\.works \? `, or call with --key \$\{pick\.works\.id\} \(«\$\{pick\.works\.name\}», granted to this conversation now\)` : ''\}` : null/.test(ENGS)
     && (fs.readFileSync(path.join(ROOT, 'src/server/conversation-ops.js'), 'utf8').match(/code: 'not_granted', reach: 'member', callerMistake: true, why: 'the calling conversation is not in that Task Group'/g) || []).length === 2
     && /const lg = liveGrants\(\);/.test(ENGS) && /const gs = lg\.filter\(\(g\) => g\.keyId === k\.id/.test(ENGS)
-    && /const pick = A\.pickKey\(\{ keys: db\.keys, grants: liveGrants\(\), want,/.test(ENGS)
+    && /const pick = A\.pickKey\(\{ keys: keysSeen\(\), grants: liveGrants\(\), want,/.test(ENGS)   // r5889 (2): the readers' view (a taken key left out before the pick)
     && /pick\.code === 'groups_unreadable' \? `this conversation's Task Groups could not be read just now, so which key it may use for \$\{verb\} could not be judged/.test(ENGS),
     'the engine: reachVerdict without the grant list · a pick refused groups_unreadable says why and «call again in a moment»');
 }

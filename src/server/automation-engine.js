@@ -254,6 +254,10 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
     db = heldRecord();
     return false;
   }
+  /** r5889 (2): the keys as every reader sees them — a key whose revoke is taken (or whose value was found gone) IS revoked from that
+   *  moment, in memory: listed revoked, never usable, never picked, no reveal door — until the settle writes it on file */
+  const keysSeen = () => (taken.size ? db.keys.map((k) => (taken.has(k.id) && !k.revokedAt ? { ...k, revokedAt: taken.get(k.id).at } : k)) : db.keys);
+  const takenWhy = (id) => { const tk = taken.get(id); return tk && tk.lost ? 'this key was revoked — its stored value was gone from the vault' : 'this key was revoked — its revoke was taken while the key list could not be read, and it is written when the list reads'; };
   const heldRecord = () => ({ keys: [], grants: [], opened: [], bad: true, badWhy: formHeld ? FORM_WORDS : (keysHold.words() || 'data/automation-keys.json could not be read') });
   /** THE START's ONE READ (sync, at the engine's creation — the family's form) through the store-read law */
   function readDisk() {
@@ -288,11 +292,31 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
   // road — never a synchronous replace at the pace of calls; meanwhile its keys are refused in memory (`taken`). (3): what a load settles
   // that no person revoked (a value lost another way) is said ONCE to the person (the vault's For-you notice: the count and the names)
   let settleTries = 0, settleTimer = null;
+  const TAKE_NOTE = 'taken while automation-keys.json could not be read';
+  const SETTLED_NOTE = 'the revoke taken while automation-keys.json could not be read, written on file';
+  const TAKES_TAIL = 1 << 20;   // the audit's last MiB: a take is settled at the next load, long before a MiB of lines
+  /** r5889 (1): the takes on file — the audit's tail read OFF the loop (one bounded read) → Map keyId → { by } of the TAKE lines naming `ids` */
+  async function takesOf(ids) {
+    const out = new Map();
+    let fh = null;
+    try {
+      fh = await fs.promises.open(AUDIT, 'r');
+      const st = await fh.stat(), len = Math.min(st.size, TAKES_TAIL), buf = Buffer.alloc(len);
+      await fh.read(buf, 0, len, st.size - len);
+      for (const line of buf.toString('utf8').split('\n')) {
+        if (!line.includes(TAKE_NOTE)) continue;
+        let j = null; try { j = JSON.parse(line); } catch { continue; }
+        if (j && j.verb === 'key.revoke' && j.note === TAKE_NOTE && ids.has(j.key)) out.set(j.key, { by: j.by || 'user' });
+      }
+    } catch (e) { if (!(e && e.code === 'ENOENT')) log(`the audit's takes could not be read back (${(e && e.code) || e}) — the revoked keys are said as lost values`); }
+    finally { if (fh) await fh.close().catch((e) => log(`the audit file did not close after its takes were read (${(e && e.code) || e})`)); }
+    return out;
+  }
   const recordInHand = () => { try { return typeof vault.recordInHand === 'function' ? !!vault.recordInHand() : vault.state() === 'unlocked'; } catch { return false; } };
   function settleLater() {
     if (settleTimer) return;
-    settleTimer = setTimeout(() => { settleTimer = null; settleOwed = true; try { db = read(); } catch (e) { log(`the owed settle of automation-keys.json failed again (${(e && e.message) || e})`); settleLater(); } }, SR.retryDelay(++settleTries));
-    if (settleTimer.unref) settleTimer.unref();
+    settleTimer = timers.set(() => { settleTimer = null; settleOwed = true; try { db = read(); } catch (e) { log(`the owed settle of automation-keys.json failed again (${(e && e.message) || e})`); settleLater(); } }, SR.retryDelay(++settleTries));   // r5889 (4): the engine's own timers
+    if (settleTimer && settleTimer.unref) settleTimer.unref();
   }
   function settleGone(r) {
     if (!recordInHand()) return r;   // the vault's record not in hand: nothing settled, everything owed stays owed
@@ -314,15 +338,27 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
       settleLater();
       return r;
     }
-    settleOwed = false; settleTries = 0; if (settleTimer) { clearTimeout(settleTimer); settleTimer = null; }
+    settleOwed = false; settleTries = 0; if (settleTimer) { timers.clear(settleTimer); settleTimer = null; }
     { const w = dropRows(goneGrants, 'vault'); if (!w.ok) log(`the grants' rows of ${gone.length} revoked key(s) could not be removed (${w.code}) — the keys are revoked all the same`); }
     for (const q of [...asks.values()]) if (ids.has(q.keyId)) settle(q, 'denied', { why: 'revoked' });
-    const lost = [];
-    for (const k of gone) { const tk = taken.get(k.id); const byPerson = !!tk && !tk.lost; if (!byPerson) lost.push(k); audit({ keyId: k.id, subject: 'owner', verb: 'key.revoke', ok: true, by: byPerson ? tk.by : 'vault', note: byPerson ? 'taken while automation-keys.json could not be read' : 'its value had left the vault' }); }
-    log(`automation-keys.json: ${gone.length} key(s) revoked at the read — their values had left the vault${lost.length < gone.length ? ' (a revoke taken while the list could not be read)' : ''}`);
-    // (3): a value lost another way (no person's revoke): said ONCE to the person, the count and the names (scripts stop working)
-    if (lost.length && attention && typeof attention.keysRevoked === 'function') { try { attention.keysRevoked({ names: lost.map((k) => k.name) }); } catch (e2) { log(`the notice of ${lost.length} revoked key(s) was not filed (${(e2 && e2.message) || e2})`); } }
+    // r5889 (1): a key with no take IN MEMORY may still be a person's revoke taken before a restart — its take is in the audit; the takes
+    // are read back OFF the loop (the audit's tail, bounded) before a loss is said, so a revoke made on purpose is never told as a loss
+    const inMem = new Map(taken);
     taken.clear();
+    const sayAll = (takesOnFile) => {
+      const lost = [];
+      for (const k of gone) {
+        const tk = inMem.get(k.id), filed = takesOnFile && takesOnFile.get(k.id);
+        const byPerson = (!!tk && !tk.lost) || !!filed;
+        if (!byPerson) lost.push(k);
+        audit({ keyId: k.id, subject: 'owner', verb: 'key.revoke', ok: true, by: byPerson ? ((tk && !tk.lost && tk.by) || (filed && filed.by) || 'user') : 'vault', note: byPerson ? SETTLED_NOTE : 'its value had left the vault' });
+      }
+      log(`automation-keys.json: ${gone.length} key(s) revoked at the read — ${lost.length} whose values had left the vault${lost.length < gone.length ? `, ${gone.length - lost.length} a revoke taken while the list could not be read` : ''}`);
+      // (3): a value lost another way (no person's revoke): said ONCE to the person, the count and the names (scripts stop working)
+      if (lost.length && attention && typeof attention.keysRevoked === 'function') { try { attention.keysRevoked({ names: lost.map((k) => k.name) }); } catch (e2) { log(`the notice of ${lost.length} revoked key(s) was not filed (${(e2 && e2.message) || e2})`); } }
+    };
+    if (gone.every((k) => inMem.has(k.id))) sayAll(null);
+    else takesOf(new Set(gone.map((k) => k.id))).then(sayAll, () => sayAll(null));
     return db;
   }
   function hydrate() {
@@ -439,7 +475,8 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
       let d = null; try { d = vault.secretDrop(A.entryOf(keyId)); } catch (e) { d = { ok: false, code: (e && e.code) || 'failed' }; }
       if (!d || !d.ok) return named('failed', `${unreadWords()} — the revoke could not be kept: the key's value could not leave the vault (${(d && d.code) || 'failed'})`);
       if (!taken.has(keyId)) log(`the revoke of ${keyId} is taken while automation-keys.json cannot be read — its value left the vault; it is revoked the moment the list reads`);
-      taken.set(keyId, { by, at: now() }); settleOwed = true;   // r5832 (1): refused from this moment, in memory (use / keysFor)
+      taken.set(keyId, { by, at: now() }); settleOwed = true;   // r5832 (1): refused from this moment, in memory
+      audit({ keyId, subject: 'owner', verb: 'key.revoke', ok: true, by, note: TAKE_NOTE });   // r5889 (1): the person's act, in the audit at the moment it is taken
       return { ok: true, taken: true, keyId, why: 'Taken — the key is revoked the moment your automation keys can be read again; until then no key works' };
     }
     const k = keyById(keyId);
@@ -631,18 +668,19 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
     // lane grants-unify: + each grant's exceptions (the members its Task Group grant / its reach leaves out), as the store keeps them
     const exceptOf = (row) => { const n = row ? GM.normRow(row) : null; return n && n.ok ? n.row.except : []; };
     const onlyOf = (row) => { const n = row ? GM.normRow(row) : null; return !!(n && n.ok && n.row.to.some((e) => e.kind === 'group' && e.only === true)); };   // the chain's cure (C)
-    return { ok: true, state: vaultState(), keys: db.keys.map((k) => ({ ...A.publicKey(k), grants: db.grants.filter((g) => g.keyId === k.id).map((g) => ({ id: g.id, subject: g.subject, mode: g.mode, at: g.at, by: g.by, spentAt: g.spentAt, reach: g.reach, except: exceptOf(g.use), reachExcept: exceptOf(g.reachRow), ...(onlyOf(g.use) ? { only: true } : {}) })) })), asks: listAsks() };
+    return { ok: true, state: vaultState(), keys: keysSeen().map((k) => ({ ...A.publicKey(k), grants: db.grants.filter((g) => g.keyId === k.id).map((g) => ({ id: g.id, subject: g.subject, mode: g.mode, at: g.at, by: g.by, spentAt: g.spentAt, reach: g.reach, except: exceptOf(g.use), reachExcept: exceptOf(g.reachRow), ...(onlyOf(g.use) ? { only: true } : {}) })) })), asks: listAsks() };
   }
   /** The Vault window's inventory rows (src/server/vault-contents.js, group «Automation keys»): one row per live key —
    *  names and dates only; `vaultReveal` = its value, ONE per reveal (the contents' door audits it `vault-reveal`). */
   function vaultRows() {
-    return db.keys.filter((k) => !k.revokedAt).map((k) => ({ entry: A.entryOf(k.id), field: 'key', kind: 'api-key', label: k.name, detail: 'Only to hand to an outside party', createdAt: k.createdAt, bytes: 48 }));
+    return keysSeen().filter((k) => !k.revokedAt).map((k) => ({ entry: A.entryOf(k.id), field: 'key', kind: 'api-key', label: k.name, detail: 'Only to hand to an outside party', createdAt: k.createdAt, bytes: 48 }));
   }
+  /** r5889 (2): a key whose value may be revealed — none revoked, none whose revoke is taken (its value is gone) */
+  const revealable = (id) => { const k = id ? keyById(id) : null; return k && !k.revokedAt && !taken.has(k.id) ? k : null; };
   function vaultReveal(entry) {
     if (db.bad) throw heldError();   // r3104 (a): the hold, never «nothing to reveal»
-    const id = A.keyIdOfEntry(entry);
-    const k = id ? keyById(id) : null;
-    if (!k || k.revokedAt) return null;
+    const k = revealable(A.keyIdOfEntry(entry));
+    if (!k) return null;
     const g = vault.secretGet(A.entryOf(k.id));
     if (!g || !g.ok) throw Object.assign(new Error((g && g.code) || 'error'), { code: (g && g.code) || 'error' });
     if (!g.value) return null;
@@ -862,11 +900,11 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
     // lane key-grant-everyone r2: the caller's Task Groups could not be read (the wiring says so) ⇒ a group «除了» is never
     // judged against [] — that admitted the very conversation the owner left out of All agents (groups_unreadable instead)
     const groupsUnreadable = !!caller.groupsUnreadable;
-    const pick = A.pickKey({ keys: db.keys, grants: liveGrants(), want, subject, subjectGroups: groups, subjectGroupsUnreadable: groupsUnreadable, subjectInherited: inherited, verb });   // B-3190 r1: the grants the verdict below judges (a once-grant dead since a lock or a restart ranks nothing)
+    const pick = A.pickKey({ keys: keysSeen(), grants: liveGrants(), want, subject, subjectGroups: groups, subjectGroupsUnreadable: groupsUnreadable, subjectInherited: inherited, verb });   // B-3190 r1: the grants the verdict below judges (a once-grant dead since a lock or a restart ranks nothing)
     // lane key-folder-picker-all: the keys this conversation holds lack the verb (the owner took it off, or never gave it) ⇒ said by name
     if (!pick.ok) return done({ ...named(pick.code, pick.code === 'key_ambiguous' ? `several keys hold ${verb} — name one with --key (${pick.names.join(', ')})` : pick.code === 'verb_not_in_scope' ? `the key${pick.names.length > 1 ? 's' : ''} granted to this conversation (${pick.names.join(', ')}) do${pick.names.length > 1 ? '' : 'es'} not hold ${verb} — the owner adds it with Edit… in the Vault window` : pick.code === 'groups_unreadable' ? `this conversation's Task Groups could not be read just now, so which key it may use for ${verb} could not be judged (${pick.names.join(', ')}) — nothing ran; call again in a moment${pick.works ? `, or call with --key ${pick.works.id} («${pick.works.name}», granted to this conversation now)` : ''}` : null), args: v0.args });
     const key = pick.key;
-    if (taken.has(key.id)) return done({ ...named('key_revoked', 'this key was revoked — its revoke was taken while the key list could not be read, and it is written when the list reads'), args: v0.args }, key.id);   // r5832 (1): no gap in which the record alone admits it
+    if (taken.has(key.id)) return done({ ...named('key_revoked', takenWhy(key.id)), args: v0.args }, key.id);   // r5889 (3): its true cause   // r5832 (1): no gap in which the record alone admits it
     let verdict = A.useVerdict({ key, grants: liveGrants(), subject, subjectGroups: groups, subjectGroupsUnreadable: groupsUnreadable, subjectInherited: inherited, subjectLive: caller.live !== false, verb, vaultState: vaultState() });
     let asked = null;
     if (!verdict.ok && (verdict.code === 'not_granted' || verdict.code === 'once_spent')) {
@@ -980,7 +1018,7 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
     const lg = liveGrants();   // cure 2: once per call (it was once per key: every grant copied for each key on the main loop)
     const rankOf = (g) => { const v = GM.admits([A.useRowOf(g)].filter(Boolean), facts); return A.viaRank(v.via, v.inherited === true); };   // lane lg-group-parents U3d (its read, 1)
     const throughOf = (g) => { const v = GM.admits([A.useRowOf(g)].filter(Boolean), facts); return GM.lineageWords(v, groupNameOf); };   // the chain's cure (B): «through its parent Task Group X»
-    return db.keys.filter((k) => !k.revokedAt && !taken.has(k.id)).map((k) => {   // r5832 (1): a taken revoke is no key of the caller's
+    return keysSeen().filter((k) => !k.revokedAt).map((k) => {   // r5832 (1) / r5889 (2): a taken revoke is no key of the caller's
 
       const gs = lg.filter((g) => g.keyId === k.id && g.subject !== 'external' && GM.admits([A.useRowOf(g)].filter(Boolean), facts).ok && !(g.mode === 'once' && g.spentAt));   // B-3190 follow-up: the LIVE grants (a once-grant dead since a lock or a restart is listed nowhere)
       const always = gs.filter((g) => g.mode === 'always');
@@ -999,7 +1037,7 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
     if (db.bad) return [{ door: 'automation-key-use', resource: '*', name: '', ok: false, code: 'automation_unread' }];   // the round w2y5w89y4 (4): the TRUE reason, its own code (never «a row this release cannot read»)   // r3104 (a): could not be read (the section's own word for a door it cannot read), never «no keys»
     const F = { conversationKeys: (facts.conversationKeys || []).map(String), groupIds: (facts.groupIds || []).map(String), inheritedGroupIds: (facts.inheritedGroupIds || []).map(String), groupsUnreadable: !!facts.groupsUnreadable };
     const out = [];
-    for (const k of db.keys) {
+    for (const k of keysSeen()) {   // r5889 (2): a taken revoke is not «what it may use»
       if (k.revokedAt) continue;
       for (const g of liveGrants()) {
         if (g.keyId !== k.id || g.subject === 'external' || (g.mode === 'once' && g.spentAt)) continue;
@@ -1044,7 +1082,7 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
    *  list without asking it (the agent's keys route) */
   const held = () => (db && db.bad ? { code: 'automation_unread', why: unreadWords(), file: db.badFile || 'data/automation-keys.json' } : null);
   db = read();   // r5716 (2): the start settles every key whose vault value is gone, before any door is handed out
-  return { _keysHold: keysHold, _formAgain: formAgain, _formHeld: () => !!formHeld, _settleAgain: () => { if (settleTimer) { clearTimeout(settleTimer); settleTimer = null; } settleOwed = true; db = read(); return db; }, _taken: () => [...taken.keys()], held, list, keyNameOf, mint, revoke, grant, ungrant, pruneEnded, setReach, setExcept, setOnly, edit, setLimits, use, useMaintainer, answer, reconcile, keysFor, mayUseFor, auditFor, auditOfKey, vaultRows, vaultReveal, listAsks, ACTION_TYPE, _asks: asks };
+  return { _keysHold: keysHold, _formAgain: formAgain, _formHeld: () => !!formHeld, _settleAgain: () => { if (settleTimer) { timers.clear(settleTimer); settleTimer = null; } settleOwed = true; db = read(); return db; }, _taken: () => [...taken.keys()], held, list, keyNameOf, mint, revoke, grant, ungrant, pruneEnded, setReach, setExcept, setOnly, edit, setLimits, use, useMaintainer, answer, reconcile, keysFor, mayUseFor, auditFor, auditOfKey, vaultRows, vaultReveal, listAsks, ACTION_TYPE, _asks: asks };
 }
 
 module.exports = { create, ACTION_TYPE };
