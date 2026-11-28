@@ -960,6 +960,7 @@ export function pathField(input, opts = {}) {
         </div><div class="pf-pv-list">${rows || `<div class="pf-pv-more">${escHtml(y.kids ? t('No files here yet.') : t('Loading…'))}</div>`}${more}</div>`;
     }
     function footHTML() {
+      // ui-words: aria-busy's value is a state token («true»), never words — the button's words are goInner()'s, through t()
       return `<span class="pf-pk-l">${escHtml(t('Chosen:'))} <b>${escHtml(K.sel)}</b></span><span class="pf-pk-r"><button type="button" class="btn-cancel" data-act="cancel">${escHtml(t('Cancel'))}</button><button type="button" class="btn-create" data-act="go"${goBusy() ? ' aria-busy="true"' : ''}>${goInner()}</button></span>`;
     }
     // r5715: a press waiting on a make says the work on the pressed button itself (never disabled, no hint); painted IN PLACE at the
@@ -970,8 +971,10 @@ export function pathField(input, opts = {}) {
     const draw = () => { const sc = treeEl.scrollTop; treeEl.innerHTML = treeHTML(); treeEl.scrollTop = sc; rightEl.innerHTML = rightHTML(); footEl.innerHTML = footHTML(); };
     const select = async (p) => { K.sel = p; K.mk = false; draw(); if (!L().dirs[p] || !L().dirs[p].kids || (kind === 'file' && !L().dirs[p].files) || !L().dirs[p].files) { await listNode(p); if (K.sel === p) draw(); } };
     // r5715 (主开发 — THE LATER ACT WINS): every road by which the PERSON moves the selection counts one act (K.acts); a make remembers
-    // the count it was sent at, and its answer — or a press waiting on it — takes the made folder only while that count stands
-    const choose = (p) => { K.acts++; return select(p); };
+    // the count it was sent at, and its answer — or a press waiting on it — takes the made folder only while that count stands.
+    // r5728: a click on the folder (or the file) ALREADY selected moves nothing and is no act — to unfold it and watch the new folder
+    // come is not «something else»; a DOUBLE click stays an act (the person saying «this one»)
+    const choose = (p) => { if (p !== K.sel) K.acts++; return select(p); };
     const drawTree = () => { const sc = treeEl.scrollTop; treeEl.innerHTML = treeHTML(); treeEl.scrollTop = sc; };   // the tree alone: a pane the person may be typing in is left as it is
     const toggle = async (p) => { if (K.open.has(p)) K.open.delete(p); else { K.open.add(p); if (!L().dirs[p] || !L().dirs[p].kids) await listNode(p); } draw(); };
     treeEl.addEventListener('click', (e) => {
@@ -984,7 +987,7 @@ export function pathField(input, opts = {}) {
       if (a && a.dataset.act === 'mk') { K.mk = true; draw(); rightEl.querySelector('.pf-mk-name')?.focus(); return; }
       if (a && a.dataset.act === 'mk-x') { K.mk = false; draw(); return; }
       if (a && a.dataset.act === 'mk-go') { mkGo(); return; }
-      const f = e.target.closest('[data-file]'); if (f) { K.acts++; K.sel = f.dataset.file; footEl.innerHTML = footHTML(); rightEl.querySelectorAll('.pf-pv-row.sel').forEach((x) => x.classList.remove('sel')); f.classList.add('sel'); return; }
+      const f = e.target.closest('[data-file]'); if (f) { if (f.dataset.file !== K.sel) K.acts++; K.sel = f.dataset.file; footEl.innerHTML = footHTML(); rightEl.querySelectorAll('.pf-pv-row.sel').forEach((x) => x.classList.remove('sel')); f.classList.add('sel'); return; }
       const d = e.target.closest('[data-sel]'); if (d) { K.open.add(K.sel); choose(d.dataset.sel); }
     });
     rightEl.addEventListener('keydown', (e) => { if (e.target.classList.contains('pf-mk-name') && e.key === 'Enter' && !imeOwnsKey(e) && !e.isComposing) { e.preventDefault(); mkGo(); } });
