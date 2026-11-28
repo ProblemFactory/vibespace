@@ -138,6 +138,10 @@ export default {
   "This page holds frames from {origins} (other sites): a page selector and `frame <css>` do not reach into them — use the field's ref from `snapshot -i` (fill and press by ref; the vault fills a login of a frame's own site by its field's ref, and the user presses its sign-in in the live view)": "このページには {origins}（別のサイト）のフレームがあります：ページのセレクターと `frame <css>` はそれらの中に届きません — `snapshot -i` のフィールドの ref を使ってください（ref で入力・押下。保管庫はフィールドの ref で、フレーム自身のサイトのログインを入力し、そのサインインはユーザーがライブビューで押します）",
   "This page holds a frame from {origin} (another site): the vault fills a login of that frame's own site by its field's ref from `snapshot -i`, never by a page selector — and the user presses its sign-in in the live view": "このページには {origin}（別のサイト）のフレームがあります：保管庫は `snapshot -i` のフィールドの ref で、そのフレーム自身のサイトのログインを入力します（ページのセレクターでは入力しません）— そのサインインはユーザーがライブビューで押します",
   "This page holds frames from {origins} (other sites): the vault fills a login of a frame's own site by its field's ref from `snapshot -i`, never by a page selector — and the user presses its sign-in in the live view": "このページには {origins}（別のサイト）のフレームがあります：保管庫は `snapshot -i` のフィールドの ref で、フレーム自身のサイトのログインを入力します（ページのセレクターでは入力しません）— そのサインインはユーザーがライブビューで押します",
+  "Filled your login for {site}{account} in a frame of {top} — press its sign-in yourself; the agent waits until then": "{site}{account} のログインを保管庫から入力しました（{top} のフレームの中）— そのサインインはご自身で押してください。それまでエージェントは待ちます",   // B-5f2e (r5720 line 6)
+  "Clear what was typed": "入力した内容を消す",   // B-5f2e (r5720 line 6)
+  "What was typed in the frame is cleared": "フレームに入力した内容を消しました",   // B-5f2e (r5720 line 6)
+  "this page": "このページ",   // B-5f2e (r5720 line 6)
   "Take over and type the username and password into Chrome’s sheet — the agent never sees them": "引き継いで Chrome のシートにユーザー名とパスワードを入力してください — エージェントには見えません",
   // lane chat-mermaid: the diagram card
   "Diagram": "図",

@@ -738,6 +738,18 @@ router.post('/api/browser/profiles/:id/stop', async (req, res) => {
   if (typeof k.humanOf === 'function' && k.humanOf(req.params.id) && refuseAgentBearer(req, res)) return;
   try { res.json({ browser: await k.stop(req.params.id, { why: 'user' }) }); } catch (e) { fail(res, e); }
 });
+// B-5f2e (r5723 MUST 1 — the person's Stop): the person's Clear on the live view's line of a frame's sign-in — what was typed in the
+// frame wiped, the fill ended. The person's act alone: an agent's token is refused by name
+const FRAME_CLEAR_IS_USERS = 'clearing a sign-in the vault filled in a frame is the user\'s act (the live view\'s line) — an agent token may not do it';
+router.post('/api/browser/profiles/:id/frame-fill/clear', async (req, res) => {
+  if (refuseHost(req, res)) return;
+  if (!ID_RE.test(req.params.id)) return res.status(400).json({ error: 'bad id', code: 'bad-request' });
+  if (refuseAgentBearer(req, res, FRAME_CLEAR_IS_USERS)) return;
+  const D = ctx.dialogs;
+  const tid = typeof (req.body || {}).targetId === 'string' ? req.body.targetId.slice(0, 64) : '';
+  if (!D || typeof D.clearFrameFillByPerson !== 'function' || !/^[0-9A-Fa-f]{8,64}$/.test(tid)) return res.status(400).json({ error: 'which tab', code: 'bad-request' });
+  try { res.json(await D.clearFrameFillByPerson(req.params.id, tid)); } catch (e) { fail(res, e); }
+});
 // ── BROWSE YOURSELF (B-6ae8, the owner 2026-09-28: "我其实也相当于是一个agent而已") — cookie-only, no agent twin ──
 const HUMAN_KEY_RE = /^hu-[0-9a-f]{8}$/;
 // verify r1 (H1): the user's browsing is HIS act — an agent's session / job token (`Bearer vsst_` / `jbt_`) is refused

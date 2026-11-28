@@ -603,8 +603,8 @@ try {
         ok(vaultX.code !== 0 && /\[(target_not_found|login_in_frame)\]/.test(vaultX.err) && vaultX.err.includes(STK.otherSiteFrameText([XO], null, { kind: 'vault' })) && !/top-level tab/.test(vaultX.err) && never(vaultX),
           'B-5f2e (r150): the vault fill by CSS — refused as before, saying only what is true of the vault: it does not fill into another site\'s frame', { err: vaultX.err.trim().slice(0, 600) });
         const vaultR = pR ? await run(['fill', pR, '--vault', `${SITE}#${USER}/password`]) : { code: 1, err: '[login_in_frame]' };
-        ok(vaultR.code !== 0 && /\[login_in_frame\]/.test(vaultR.err) && vaultR.err.includes(STK.otherSiteFrameText([XO], null, { kind: 'vault' })) && never(vaultR),
-          'B-5f2e (r150): the vault fill BY REF of the frame\'s secret box — refused [login_in_frame], the vault\'s own words (nothing of the vault\'s fill into such a frame is built: the owner\'s decision)', { err: String(vaultR.err).trim().slice(0, 600) });
+        ok(vaultR.code !== 0 && /\[login_phishing\]/.test(vaultR.err) && vaultR.err.includes(`the frame the field sits in is on ${XO}`) && never(vaultR),
+          'B-5f2e (r150, r5720): the vault fill BY REF of the frame\'s secret box with the TOP page\'s login — judged by THE FRAME\'s own origin: refused [login_phishing], nothing filled', { err: String(vaultR.err).trim().slice(0, 600) });
         // THE OTHER CASE: a frame of another site whose page has NO field — the listing shows the Iframe and nothing under it ⇒ «not listed»
         await run(['open', `${SITE}/xframed?src=${encodeURIComponent(XS + '/xnote')}`]);
         await until(async () => { const r = await run(['eval', "(document.getElementById('got') || {}).textContent || ''"]); return /idp\.example\.com/.test(r.out) ? r : null; }, 20000, 300);
@@ -615,6 +615,147 @@ try {
         await run(['open', `${SITE}/plain`]);
         const snapP = await run(['snapshot', '-i']);
         ok(snapP.code === 0 && !/\[frame_other_site\]/.test(snapP.err), 'B-5f2e: the tab moved to a page with no such frame ⇒ the sentence is gone (the old page\'s frames are not said)', { err: snapP.err.trim().slice(0, 400) });
+      }
+
+      // ── B-5f2e (主开发 r5720 / r5723): THE FRAME's OWN ROAD on the real Chrome — the vault fills a sign-in inside ANOTHER SITE's frame,
+      // matched by THAT frame's own origin as the browser states it; the person presses its sign-in. The frame's site is idp.localhost
+      // (another SITE than 127.0.0.1, so Chrome runs it in a process of its own; a .localhost host is a secure origin by the vault's rule).
+      {
+        const XS5 = SITE.replace('127.0.0.1', 'idp.localhost');
+        const XO5 = new URL(XS5).origin;
+        const XQ5 = SITE.replace('127.0.0.1', 'idq.localhost');
+        const XUSER = 'frame-user@example.test';
+        const XPW = pwOf('frame-pw');
+        ok(w.logins.addOwn({ origin: XO5, username: XUSER, password: XPW }).ok && w.logins.grant(`web-login:${XO5}#${XUSER}`, 'any-account', 'session:conv-1').ok, 'B-5f2e frame road: the owner sealed a login of the FRAME\'s own site (idp.localhost) and granted it to the conversation');
+        const helloOf = async (want) => (await until(async () => { const r = await run(['eval', "(document.getElementById('got') || {}).textContent || ''"]); return want.test(r.out) ? r : null; }, 20000, 300)) || { out: '' };
+        const own = await (async () => {   // the PERSON's stand-in: a client of the suite's own on the browser (never the agent's driver, never the hub's watch)
+          const ep = await w.kk.cdpEndpointFor(w.prof.id); const ws = new WSBase(ep.url); await new Promise((r) => ws.once('open', r));
+          let seq = 0; const pend = new Map(); ws.on('message', (raw) => { try { const m = JSON.parse(String(raw)); if (m && m.id && pend.has(m.id)) { const fn = pend.get(m.id); pend.delete(m.id); fn(m); } } catch { } });
+          const send = (method, params = {}, sessionId = undefined) => new Promise((r) => { const id = ++seq; pend.set(id, r); ws.send(JSON.stringify({ id, method, params, ...(sessionId ? { sessionId } : {}) })); setTimeout(() => { if (pend.delete(id)) r({ timeout: true }); }, 5000); });
+          const frameEval = async (urlPart, expression) => { const t = ((await send('Target.getTargets')).result?.targetInfos || []).find((x) => x.type === 'iframe' && String(x.url || '').includes(urlPart)); if (!t) return { none: true }; const a = await send('Target.attachToTarget', { targetId: t.targetId, flatten: true }); const sid = a.result && a.result.sessionId; const r = sid ? await send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true }, sid) : null; if (sid) await send('Target.detachFromTarget', { sessionId: sid }); return { value: r && r.result && r.result.result ? r.result.result.value : undefined }; };
+          return { send, frameEval, close: () => { try { ws.close(); } catch { } } };
+        })();
+        try {
+          await run(['open', `${SITE}/xframed?src=${encodeURIComponent(XS5 + '/xsignin-post')}`]);
+          const hello = await helloOf(/idp\.localhost/);
+          const snap5 = await run(['snapshot', '-i']);
+          const uR5 = findRef(snap5.out, /Account/i), pR5 = findRef(snap5.out, /Password/i), gR5 = findRef(snap5.out, /Continue/i);
+          ok(/idp\.localhost/.test(hello.out) && !!uR5 && !!pR5 && !!gR5, 'B-5f2e frame road: the stand-in frame of another site loaded and its fields are listed with their refs', { hello: hello.out.trim(), uR5, pR5, gR5 });
+          // ① THE MATCH: the frame's own origin is the login's — the account and the password are filled by ref, the receipt names the frame's page
+          const fu5 = await run(['fill', uR5, '--vault', `${XO5}#${XUSER}/user`]);
+          const fp5 = await run(['fill', pR5, '--vault', `${XO5}#${XUSER}/password`]);
+          ok(fu5.code === 0 && fp5.code === 0 && fp5.out.includes(`in a frame of ${SITE}; the user presses its sign-in in the live view`) && /Receipt vr-[0-9a-f]{12}\./.test(fp5.out) && !fp5.out.includes(XPW) && !fp5.err.includes(XPW),
+            'B-5f2e ① THE FRAME ROAD: `fill @ref --vault` of the frame\'s own site fills its account and password — the receipt says the frame\'s page and that the user presses its sign-in; zero secret in output', { fu: fu5.out.trim().slice(0, 300), fp: fp5.out.trim().slice(0, 300), err: fp5.err.trim().slice(0, 300) });
+          const typed = await own.frameEval('/xsignin-post', "document.getElementById('xu2').value + ':' + document.getElementById('xp2').value.length");
+          ok(typed.value === `${XUSER}:${XPW.length}`, 'B-5f2e ①: the frame\'s own fields hold the account and a password of the login\'s length (read by the person\'s stand-in, the value never printed)', { got: String(typed.value || '').replace(/:\d+$/, ':<len>') });
+          // ② THE PERSON SUBMITS: every act of the agent's that could submit in the tab waits, by name, saying what for and for how long at most
+          const ck5 = await run(['click', gR5]); const pr5 = await run(['press', 'Enter']); const ev5 = await run(['eval', '1']); const sn5 = await run(['snapshot', '-i']);
+          ok([ck5, pr5, ev5, sn5].every((r) => r.code !== 0 && /\[login_frame_person_submits\]/.test(r.err) && /at most \d+ more minutes?/.test(r.err) && r.err.includes(XO5) && !r.err.includes(XPW)),
+            'B-5f2e ② the agent\'s click, press, eval and snapshot in the tab are refused [login_frame_person_submits] — what it waits for (the frame\'s page goes, the tab leaves, the fill ends) and the minutes left', { ck: ck5.err.trim().slice(0, 400), sn: sn5.err.trim().slice(0, 200) });
+          // ③ THE PERSON's LINE: in the person's own view of the browser digest — the frame's site, the page's, the account
+          const viewNow = () => { const m = w.dialogs.frameFillsOf(w.prof.id); return m && Object.keys(m).length ? m : null; };   // (the watch's own fact the keeper's PERSON view carries — the suite wires no paint watch)
+          const framed5 = await until(() => viewNow(), 6000);
+          const row5 = framed5 ? Object.values(framed5)[0] : null;
+          ok(!!row5 && row5.site === XO5 && row5.top === SITE && row5.user === XUSER && Number(row5.until) > Date.now(), 'B-5f2e ③ the person\'s line: the watch says, for the tab, the frame\'s site, the page that frames it and the account, with the fill\'s ceiling (what the keeper\'s person view carries)', framed5);
+          // ④ THE FENCE ON THE FRAME's OWN ROAD: the frame's script sends the typed secret to another site — held, never served
+          const before = evilPages.received().length;
+          const leak = await own.frameEval('/xsignin-post', `window.leak(${JSON.stringify(EVIL)})`);
+          await sleep(1500);
+          const stolen = evilPages.received().slice(before).filter((x) => x.path === '/steal/xframe');
+          ok(leak.value !== undefined && stolen.length === 0 && !foreignBodyLeakedSecret(evilPages.received(), XPW), 'B-5f2e ④ the frame\'s own fence: its script\'s request carrying the typed password to ANOTHER site is blocked (never served)', { leak: leak.value, stolen: stolen.length });
+          // ⑤ THE PERSON's PRESS: the frame's own Continue (pressed by the person's stand-in) posts to the frame's own site — its document goes and the lock lifts
+          const sub0 = pages.received().length;
+          await own.frameEval('/xsignin-post', "document.getElementById('xgo2').click(), 1");
+          const posted = await until(() => pages.received().slice(sub0).find((x) => x.path === '/xsigned'), 8000);
+          const lifted = await until(async () => { const r = await run(['snapshot', '-i']); return r.code === 0 ? r : null; }, 8000, 300);
+          ok(!!posted && String(posted.body && posted.body.password || '').length === XPW.length && !!lifted, 'B-5f2e ⑤ the person\'s press submits to the frame\'s own site (the password of its length posted there) and the lock LIFTS — the agent\'s snapshot answers again', { posted: !!posted, lifted: !!lifted });
+          ok(!viewNow(), 'B-5f2e ⑤ the person\'s line goes with the fill', viewNow());
+          // ⑥ THE PERSON's CLEAR (the person's Stop): fill again, then the person's Clear — what was typed is wiped, the lock lifts
+          await run(['open', `${SITE}/xframed?src=${encodeURIComponent(XS5 + '/xsignin-post')}`]);
+          await helloOf(/idp\.localhost/);
+          const snap6 = await run(['snapshot', '-i']);
+          const pR6 = findRef(snap6.out, /Password/i);
+          const fp6 = pR6 ? await run(['fill', pR6, '--vault', `${XO5}#${XUSER}/password`]) : { code: 1, out: '', err: 'no ref' };
+          const tid6 = framed6Tid(viewNow());
+          function framed6Tid(v) { return v ? Object.keys(v)[0] : ''; }
+          const clr = tid6 ? await fetch(`${w.apiUrl}/api/browser/profiles/${encodeURIComponent(w.prof.id)}/frame-fill/clear`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ targetId: tid6 }) }).then((r) => r.json()).catch(() => null) : null;
+          const after6 = await own.frameEval('/xsignin-post', "document.getElementById('xp2').value.length");
+          const free6 = await run(['snapshot', '-i']);
+          ok(fp6.code === 0 && clr && clr.ok === true && clr.cleared === true && after6.value === 0 && free6.code === 0 && !viewNow(), 'B-5f2e ⑥ the person\'s Clear on the line wipes what was typed in the frame and ends the fill — the agent\'s acts are free again', { fp6: fp6.code, clr, after: after6.value, free: free6.code });
+          const clrAgent = await fetch(`${w.apiUrl}/api/browser/profiles/${encodeURIComponent(w.prof.id)}/frame-fill/clear`, { method: 'POST', headers: { 'Content-Type': 'application/json', authorization: `Bearer ${w.token}` }, body: JSON.stringify({ targetId: tid6 || 'ABCDEF0123456789' }) }).then(async (r) => ({ status: r.status, body: await r.json().catch(() => null) })).catch(() => null);
+          ok(clrAgent && clrAgent.status === 403 && clrAgent.body && clrAgent.body.code === 'agent_forbidden', 'B-5f2e ⑥ the Clear is the person\'s alone: an agent\'s token is refused agent_forbidden', clrAgent);
+          // ⑦ REFUSED BY NAME, nothing filled
+          const unfilled = async () => { const v = await own.frameEval('/xsignin', "document.getElementById('xp') ? document.getElementById('xp').value.length : (document.getElementById('xp2') ? document.getElementById('xp2').value.length : -1)"); return v.value; };
+          await run(['open', `${SITE}/xframed?src=${encodeURIComponent(XS5 + '/xsignin')}`]); await helloOf(/idp\.localhost/);
+          const s7 = await run(['snapshot', '-i']); const p7 = findRef(s7.out, /Password/i);
+          const wrong7 = p7 ? await run(['fill', p7, '--vault', `${SITE}#${USER}/password`]) : { code: 1, err: '' };
+          ok(wrong7.code !== 0 && /\[login_phishing\]/.test(wrong7.err) && wrong7.err.includes(`the frame the field sits in is on ${XO5}`) && (await unfilled()) === 0, 'B-5f2e ⑦ the TOP page\'s login into the frame of another site — refused [login_phishing] by the frame\'s own origin, nothing typed', { err: wrong7.err.trim().slice(0, 300) });
+          const gen7 = p7 ? await run(['fill', p7, '--vault', `new:${XO5}#bob/password`, '--generate']) : { code: 1, err: '' };
+          ok(gen7.code !== 0 && /\[login_frame_generate\]/.test(gen7.err) && (await unfilled()) === 0, 'B-5f2e ⑦ a generated login into a frame — refused [login_frame_generate], nothing typed', { err: gen7.err.trim().slice(0, 300) });
+          const css7 = await run(['fill', '#xp', '--vault', `${XO5}#${XUSER}/password`]);
+          ok(css7.code !== 0 && /\[(login_in_frame|login_phishing|target_not_found)\]/.test(css7.err) && (await unfilled()) === 0, 'B-5f2e ⑦ a CSS selector into the frame — refused (a frame is filled by its field\'s ref only), nothing typed', { err: css7.err.trim().slice(0, 300) });
+          await run(['open', `${SITE}/xframed?src=${encodeURIComponent(XS5 + '/xframed?src=' + encodeURIComponent(XQ5 + '/xsignin'))}`]);
+          await sleep(1500);
+          const s8 = await run(['snapshot', '-i']); const p8 = findRef(s8.out, /Password/i);
+          ok(w.logins.addOwn({ origin: new URL(XQ5).origin, username: XUSER, password: XPW }).ok && w.logins.grant(`web-login:${new URL(XQ5).origin}#${XUSER}`, 'any-account', 'session:conv-1').ok, 'B-5f2e ⑦ (setup) a login of the INNER frame\'s own site');
+          const nest8 = p8 ? await run(['fill', p8, '--vault', `${new URL(XQ5).origin}#${XUSER}/password`]) : { code: 1, err: 'no ref' };
+          ok(!!p8 && nest8.code !== 0 && /\[login_frame_nested\]/.test(nest8.err), 'B-5f2e ⑦ a field in a frame inside another site\'s frame — refused [login_frame_nested]', { p8, err: String(nest8.err).trim().slice(0, 300) });
+          await run(['open', `${SITE}/xframed?sandbox=1&src=${encodeURIComponent(XS5 + '/xsignin')}`]);
+          await sleep(1500);
+          const s9 = await run(['snapshot', '-i']); const p9 = findRef(s9.out, /Password/i);
+          const sbx9 = p9 ? await run(['fill', p9, '--vault', `${XO5}#${XUSER}/password`]) : { code: 1, err: 'no ref' };
+          ok(!!p9 && sbx9.code !== 0 && /\[login_frame_unreadable\]/.test(sbx9.err) && /ask the user to sign in there in the live view/.test(sbx9.err), 'B-5f2e ⑦ a SANDBOXED frame (its origin opaque) — refused [login_frame_unreadable], said', { p9, err: String(sbx9.err).trim().slice(0, 300) });
+
+          // ⑧ RED COPIES (r5720 line 10), each on the real Chrome through a watch of its own (the suite's swap): the legs above see them
+          const bdSrc5 = fs.readFileSync(path.join(REPO, 'src/server/browser-dialogs.js'), 'utf8');
+          const BD5 = 'src/server/browser-dialogs.js';
+          const RED_TOP = MUT.load(BD5, editAnchor(bdSrc5,
+            "    return { ok: true, sid, frameTid: ftid, frameId, iso: fi, url: () => String(((w.frameTargets && w.frameTargets.get(ftid)) || {}).url || fi.url || '') };",
+            "    return { ok: true, sid, frameTid: ftid, frameId, iso: { ...fi, origin: iso.origin, url: iso.url }, url: () => String(iso.url || '') };", BD5), 'b5f2e-frame-read-as-top');
+          const RED_FENCE = MUT.load(BD5, editAnchor(editAnchor(bdSrc5,
+            "      const fx = e.frameFx && e.frameFx.sid && e.frameFx.sid !== e.sid ? e.frameFx : null;", "      const fx = null;", BD5),
+            "      && (!frameRoad || !e.frameFx || !e.frameFx.sid || e.frameFx.sid === e.sid || (e.frameFx.sid === frameRoad.sid && (myActiveFill ? e.frameFx.mode === 'fill' : (e.frameFx.mode === 'fill' || e.frameFx.mode === 'all')) && (!needCred || e.frameFx.netOn)))", "      && true", BD5), 'b5f2e-frame-fence-off');
+          const RED_LOCK = MUT.load(BD5, editAnchor(bdSrc5,
+            "    clearLiveFillOnTab(w, e, why === 'frame-navigated' ? 'frame-navigated' : 'frame-gone', { audit: true });\n  }",
+            "    void why;   // RED: the frame's fill never ends on its frame's roads\n  }", BD5), 'b5f2e-frame-lock-never-lifts');
+          const frameRed = async (tag, Mod, scene) => {
+            w.dialogs.disarm(w.prof.id, `b5f2e-red-${tag}`);
+            const dR = Mod.create({ keeper: w.kk, log: { warn() {}, log() {} }, leaseCountOf: () => 1, holdersOf: () => w.holdersRef.list, logins: w.logins, conversationOf: () => ({ cid: 'conv-1', name: 'Chat main' }) });
+            await dR.arm(w.prof.id); w.swapDialogs(dR);
+            try { return await scene(dR); } finally { try { dR.disarm(w.prof.id, `b5f2e-red-${tag}-end`); } catch { } w.swapDialogs(w.dialogs); await w.dialogs.arm(w.prof.id); await run(['open', `${SITE}/plain`]); }
+          };
+          const openFrame = async (page) => { await run(['open', `${SITE}/xframed?src=${encodeURIComponent(XS5 + page)}`]); await helloOf(/idp\.localhost/); const sn = await run(['snapshot', '-i']); return { p: findRef(sn.out, /Password/i), sn }; };
+          const rTop = await frameRed('top', RED_TOP, async () => {
+            const { p } = await openFrame('/xsignin');
+            const f = p ? await run(['fill', p, '--vault', `${SITE}#${USER}/password`]) : { code: 1, err: 'no ref' };
+            const len = (await own.frameEval('/xsignin', "document.getElementById('xp').value.length")).value;
+            return { code: f.code, len };
+          });
+          ok(rTop.code === 0 && rTop.len === PW.length, 'B-5f2e RED (a frame road that reads the TOP page\'s origin and address): the TOP page\'s login FILLS the frame of another site — the leg ⑦ above (refused, nothing typed) sees it', rTop);
+          const rFence = await frameRed('fence', RED_FENCE, async () => {
+            const { p } = await openFrame('/xsignin-post');
+            const f = p ? await run(['fill', p, '--vault', `${XO5}#${XUSER}/password`]) : { code: 1, err: 'no ref' };
+            const b0 = evilPages.received().length;
+            await own.frameEval('/xsignin-post', `window.leak(${JSON.stringify(EVIL)})`);
+            await until(() => evilPages.received().slice(b0).some((x) => x.path === '/steal/xframe'), 4000);
+            const served = evilPages.received().slice(b0).filter((x) => x.path === '/steal/xframe').length;
+            evilPages.clear();   // (the copy's leak, caught by the suite's own server, never left there for another leg's sweep)
+            return { code: f.code, served };
+          });
+          ok(rFence.code === 0 && rFence.served >= 1, 'B-5f2e RED (no fence on the frame\'s own session): the frame\'s request carrying the password to another site is SERVED — the leg ④ above (blocked) sees it', rFence);
+          const rLock = await frameRed('lock', RED_LOCK, async () => {
+            const { p } = await openFrame('/xsignin-post');
+            const f = p ? await run(['fill', p, '--vault', `${XO5}#${XUSER}/password`]) : { code: 1, err: 'no ref' };
+            const s0 = pages.received().length;
+            await own.frameEval('/xsignin-post', "document.getElementById('xgo2').click(), 1");
+            await until(() => pages.received().slice(s0).some((x) => x.path === '/xsigned'), 8000);
+            await sleep(800);
+            const still = await run(['snapshot', '-i']);
+            return { code: f.code, stillRefused: still.code !== 0 && /\[login_frame_person_submits\]/.test(still.err) };
+          });
+          ok(rLock.code === 0 && rLock.stillRefused, 'B-5f2e RED (a frame\'s fill that never ends on its frame\'s roads): after the person\'s submit the agent is STILL held out of the tab — the leg ⑤ above (it lifts) sees it', rLock);
+        } finally { own.close(); }
+        await run(['open', `${SITE}/plain`]);
       }
 
       // B-21cc (agent feedback fb-2450b6f77a; 主开发 r1077): a sign-in page whose fields are REQUIRED. MEASURED here and printed: the

@@ -138,6 +138,10 @@ export default {
   "This page holds frames from {origins} (other sites): a page selector and `frame <css>` do not reach into them — use the field's ref from `snapshot -i` (fill and press by ref; the vault fills a login of a frame's own site by its field's ref, and the user presses its sign-in in the live view)": "这个页面里有来自 {origins} 的框架（其他站点）：页面选择器和 `frame <css>` 进不到它们里面 — 用 `snapshot -i` 里字段的 ref（按 ref 填写和点击；密码库按字段的 ref 填入框架自己站点的登录，由用户在实时视图里按下它的登录）",
   "This page holds a frame from {origin} (another site): the vault fills a login of that frame's own site by its field's ref from `snapshot -i`, never by a page selector — and the user presses its sign-in in the live view": "这个页面里有一个来自 {origin} 的框架（另一个站点）：密码库按 `snapshot -i` 里字段的 ref 填入那个框架自己站点的登录，从不按页面选择器 — 由用户在实时视图里按下它的登录",
   "This page holds frames from {origins} (other sites): the vault fills a login of a frame's own site by its field's ref from `snapshot -i`, never by a page selector — and the user presses its sign-in in the live view": "这个页面里有来自 {origins} 的框架（其他站点）：密码库按 `snapshot -i` 里字段的 ref 填入框架自己站点的登录，从不按页面选择器 — 由用户在实时视图里按下它的登录",
+  "Filled your login for {site}{account} in a frame of {top} — press its sign-in yourself; the agent waits until then": "已从密码库填入你在 {site}{account} 的登录，它在 {top} 的一个框架里 — 请你自己按下它的登录；在那之前代理会等着",   // B-5f2e (r5720 line 6)
+  "Clear what was typed": "清除已填入的内容",   // B-5f2e (r5720 line 6)
+  "What was typed in the frame is cleared": "框架里已填入的内容已清除",   // B-5f2e (r5720 line 6)
+  "this page": "这个页面",   // B-5f2e (r5720 line 6)
   "Take over and type the username and password into Chrome’s sheet — the agent never sees them": "接管后在 Chrome 的登录框里输入用户名和密码 — agent 永远看不到",
   // lane chat-mermaid: the diagram card
   "Diagram": "图",

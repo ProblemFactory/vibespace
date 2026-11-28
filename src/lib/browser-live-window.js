@@ -538,6 +538,11 @@ function createLiveView(app, winInfo, { sessionId, profileId, human = null, take
   const blockedBar = document.createElement('div'); blockedBar.className = 'browser-live-blocked'; blockedBar.style.display = 'none';
   // lane headless-fallback: ONE sentence when this browser runs headless because the machine has no desktop session (or the window is back)
   const displayNote = document.createElement('div'); displayNote.className = 'browser-live-display-note'; displayNote.style.display = 'none';
+  // B-5f2e (r5720 line 6): A FRAME's SIGN-IN FILLED — the person's own line for the tab it shows: the two sites, the press owed, a Clear
+  const frameFillBar = document.createElement('div'); frameFillBar.className = 'browser-live-display-note browser-live-frame-fill'; frameFillBar.style.display = 'none';
+  const frameFillText = document.createElement('span'); frameFillText.className = 'browser-live-frame-fill-text';
+  const frameFillClear = textBtn(t('Clear what was typed'), () => clearFrameFill());
+  frameFillBar.append(frameFillText, frameFillClear);
   const body = document.createElement('div'); body.className = 'browser-live-body';
   const canvas = document.createElement('div'); canvas.className = 'browser-live-canvas';
   // COORDINATE SPACES MUST COINCIDE (inc-mtdrm922): counter-zoom so the picture
@@ -622,7 +627,7 @@ function createLiveView(app, winInfo, { sessionId, profileId, human = null, take
   // lane browser-takeover-queue: THE REQUEST — «The agent asks you: …» under the bar while this lease's takeover request is open
   // (the app's ONE copy of the queue); Hand back resolves it (the keeper moves it in the handback's own event)
   const askLine = document.createElement('div'); askLine.className = 'browser-live-ask-line'; askLine.style.display = 'none'; askLine.setAttribute('role', 'status');
-  root.append(strip, tabRow, watchLine, bar, addrRow, shareLine, endLine, blockedBar, displayNote, resetNote, confirms, dialogBar, loopBar, body);
+  root.append(strip, tabRow, watchLine, bar, addrRow, shareLine, endLine, blockedBar, displayNote, frameFillBar, resetNote, confirms, dialogBar, loopBar, body);
   shareLine.after(keptNoteLine);   // r3786: the start's «not kept» line, under the share line
   bar.after(askLine); // lane browser-takeover-queue: right under the bar (the root's order above stays as the census pins it)
   dialogBar.after(deskDoor); // lane desktop-x-seat-browser: the raw fallback's door, under the dialog card (the root's order above stays as the census pins it)
@@ -2109,6 +2114,24 @@ function createLiveView(app, winInfo, { sessionId, profileId, human = null, take
   function shownTabId() { return (st.watch && st.watch.targetId) || ((st.tabs || []).find((x) => x && x.active) || {}).targetId || null; }
   function paintLineNow() { const r = (st.rows || []).find((x) => x && x.ref === curRef()) || null; const pid = (r && r.profileId) || (st.target && st.target.profileId) || null; const d = app._browserProfiles; const sid = shownTabId(); const row = sid ? ((st.tabRow && st.tabRow.rows) || []).find((x) => x && String(x.targetId || '').toUpperCase() === String(sid).toUpperCase()) || null : null; const chipDrawn = !!row && tabRow.style.display !== 'none' && !(st.tabFolded || []).includes(row.targetId); const asDriver = row ? clickOf(row, true).act : 'none'; return paintLineOf(d && d.browsers && pid ? d.browsers[pid] : null, sid, { canFront: !!row && clickOf(row).act === 'front', driving: st.mode === 'takeover' && st.mine, chipDrawn, canTake: takeBtn.style.display !== 'none' && (asDriver === 'front' || asDriver === 'switch') }); } // r4297: the third line asks the shown tab's chip its OWN verdict (clickOf — what makes the chip a button): one source; r4334: and the row's OWN drawing (shown, the chip not folded — what the row's fit writes) and the bar's Take over as drawn — a door the view does not draw is never named
   // (the line said now is st.paintShown — renderTabRow re-renders the display when the shown tab's line moved: a tab switch, a watch)
+  /** B-5f2e (r5720 line 6): the shown tab's frame sign-in, from the person's own digest (`framed`) — said while it stands. */
+  function frameFillOf(pid) { const d = app._browserProfiles; const rec = d && d.browsers && pid ? d.browsers[pid] : null; const tid = shownTabId(); return rec && rec.framed && tid ? rec.framed[String(tid).toUpperCase()] || null : null; }
+  function renderFrameFill(pid) {
+    const f = frameFillOf(pid);
+    const txt = f ? t('Filled your login for {site}{account} in a frame of {top} — press its sign-in yourself; the agent waits until then', { site: f.site, account: f.user ? ` (${f.user})` : '', top: f.top || t('this page') }) : '';
+    if (frameFillText.textContent !== txt) frameFillText.textContent = txt;
+    frameFillBar.style.display = txt ? '' : 'none';
+  }
+  async function clearFrameFill() {
+    const r0 = (st.rows || []).find((x) => x && x.ref === curRef()) || null;
+    const pid = (r0 && r0.profileId) || (st.target && st.target.profileId) || null;
+    const tid = shownTabId();
+    if (!pid || !tid) return;
+    frameFillClear.disabled = true;
+    const r = await fetchJson(`/api/browser/profiles/${encodeURIComponent(String(pid))}/frame-fill/clear`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ targetId: String(tid) }) });
+    frameFillClear.disabled = false;
+    if (r && r.ok) showToast(t('What was typed in the frame is cleared')); else showToast((r && r.error) || t('Something went wrong'));
+  }
   const renderDisplay = () => {
     const r = (st.rows || []).find((x) => x && x.ref === curRef()) || null;
     const pid = (r && r.profileId) || (st.target && st.target.profileId) || null;
@@ -2125,6 +2148,7 @@ function createLiveView(app, winInfo, { sessionId, profileId, human = null, take
     st.paintShown = paintLineNow(); if (st.paintShown) line = st.paintShown; // B-bcf8 (r4256): a still picture is said while it stands
     if (displayNote.textContent !== line) displayNote.textContent = line;
     displayNote.style.display = line ? '' : 'none';
+    renderFrameFill(pid);   // B-5f2e (r5720 line 6)
     const mw = mark ? mark.word : '', mt = mark ? mark.tip : '';
     if (hiddenMark.textContent !== mw) hiddenMark.textContent = mw;
     if (hiddenMark.title !== mt) hiddenMark.title = mt;

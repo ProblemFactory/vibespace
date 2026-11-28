@@ -1296,6 +1296,27 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
    *  'thaw-unread' (a thaw got no reply from it: it stays frozen), 'show-owed' (a front the freeze hid whose show failed: tried again),
    *  'show-left' (its flip tab landed in another window SHOW_TRIES times: left hidden until it comes forward). A read of the watch's
    *  own marks — no call, no decision. → { [targetId]: code } (empty: nothing is still). front_unread is never one: that browser draws. */
+  /** B-5f2e (r5720 line 6): the tabs of this browser whose FRAME's sign-in was filled and waits for the person's press —
+   *  { [tabTargetId]: { site, top, user, until } } for the person's own line (the keeper's person view carries it; never an agent's). */
+  function frameFillsOf(profileId) {
+    const w = watches.get(String(profileId || '')); const out = {};
+    if (!w || w.state !== 'open') return out;
+    for (const e of w.targets.values()) { const lf = e.liveFill; if (lf && lf.frame && lf.frame.origin && !lf.holdReason) out[e.targetId] = { site: lf.frame.origin, top: lf.frame.top || '', user: lf.user || '', until: (Number(lf.at) || 0) + liveFillMaxMs }; }
+    return out;
+  }
+  /** B-5f2e (r5723 MUST 1 — the person's Stop): the person's Clear on the line — what was typed in the frame is wiped (matched values
+   *  only) and the fill ends; the agent's acts in the tab are free again. → { ok, cleared } */
+  async function clearFrameFillByPerson(profileId, targetId) {
+    const w = watches.get(String(profileId || ''));
+    const tid = w && targetId ? resolveKnownTargetId(w, targetId) : null;
+    const e = tid ? w.targets.get(tid) : null;
+    const lf = e && e.liveFill;
+    if (!lf || !lf.frame) return { ok: true, cleared: false };
+    const svs = [...new Set([...scrubValuesForLogin(w.profileId, lf.loginId, lf.also), ...((LF().valuesForTarget?.(secretKeyOf(e, lf), lf.isoContextId || 0)) || [])])].filter((x) => typeof x === 'string' && x);
+    if (svs.length && docSidOf(e, lf)) await LF().wipeTabTypedInputs({ call: (m, p) => call(w, m, p, docSidOf(e, lf), 1500), targetId: secretKeyOf(e, lf), contextId: lf.isoContextId || 0, secretValues: svs, allowTypedHeuristic: false, maxScanPositions: wipeMaxScanPositions }).catch(() => null);
+    if (e.liveFill === lf) clearLiveFillOnTab(w, e, 'person-cleared', { audit: true });
+    return { ok: true, cleared: true };
+  }
   function stillTabs(profileId) {
     const w = watches.get(String(profileId || '')); const out = {};
     if (!w || w.state !== 'open') return out;
@@ -4401,7 +4422,7 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
     endHoldNotice(w, e, lf);   // (its notice ends with it — by id, and by the key a past hub life filed it under)
     e.liveFill = null;
     try { LF().clearFilledSecretsForTarget(secretKeyOf(e, lf), lf.isoContextId || 0); } catch { /* */ }
-    if (lf.frame) releaseFrameSession(w, e, lf.frame.sid);   // B-5f2e (r5720): the filled frame's own session goes with its fill
+    if (lf.frame) { releaseFrameSession(w, e, lf.frame.sid); try { keeper?.pushPaintIfMoved?.(); } catch { /* the sweep's tick */ } }   // B-5f2e (r5720): the filled frame's own session goes with its fill; the person's line goes
     if (Array.isArray(lf.stepOtpValues)) lf.stepOtpValues.length = 0;
     if (e.liveFillTimer) { clearTimeout(e.liveFillTimer); e.liveFillTimer = null; }
     if (lf.ceilingNoticeId) { try { forYou?.resolve?.(lf.ceilingNoticeId); } catch { /* */ } }
@@ -4690,6 +4711,7 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
     };
     e.liveFill = lf;
     bumpFillEpoch(w.profileId, e.targetId);
+    if (lf.frame) { try { keeper?.pushPaintIfMoved?.(); } catch { /* the sweep's tick pushes it */ } }   // B-5f2e: the person's line at once
     if (!noTimer && !lf.unknownTyped && lf.holdReason !== BL().HOLD_UNKNOWN_TYPED) {
       const left = retryMs != null ? Math.max(0, Number(retryMs) || 0) : Math.max(0, liveFillMaxMs - (now() - lf.at));
       const timer = setTimeout(() => { if (e.liveFill === lf) expireLiveFillCeiling(w, e); }, left);
@@ -6148,6 +6170,7 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
     setTabWatch, // 主开发 r4689: the kernel draws a watched tab that is not in front (asked only by the keeper, only where stated AND measured)
     promptIn, answerPrompt, // lane browser-ui-prompts: a file chooser / an HTTP sign-in, named and answerable
     retryOwedShows, // r4176 (b): the idle-paint thaw's failed shows tried again — the keeper's sweep asks it while a viewer watches
+    frameFillsOf, clearFrameFillByPerson, // B-5f2e (r5720): the person's line of a frame's fill, and the person's Clear
     stillTabs, recheckLeft, // B-bcf8 (r4256): the tabs whose picture is still, by code (the keeper's digest carries them) / a left tab come forward
     personWindows, personPromptStateOf, // B-b56d (the owner's ruling B, 2026-11-18): the person's own windows hook a sign-in; what they say beside it
     setPermission, permissionsOf, // lane browser-ui-prompts-r2: every permission decided ahead; the agent's per-origin flip

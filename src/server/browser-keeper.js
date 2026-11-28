@@ -1081,14 +1081,14 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     if (!rec) return null;
     const l = live.get(rec.profileId) || null;
     return { ...rec, cdpUrl: undefined, remoteCdpUrl: undefined, envPairs: undefined, tailnet: require('../tailnet-reach.js').stampView(rec.tailnet), live: l ? { ...l } : null, runningBuild: BB.runningBuildOf(rec.cdpBrowser), // lane browser-admin 2a: the build the browser itself reports; lane tailnet-names r4: the tailnet stamp's {on, mode, why} — never its arg (the PAC token)
-      cli: rec.cli ? { ...rec.cli, ...(cliFactOf(rec) || {}) } : null, paint: paintOf(rec.profileId) /* B-bcf8 (r4256): the still tabs, codes and ids only */ }; // verify r2 (H1): the CLI it runs (+ `gone` words when that version left this machine)
+      cli: rec.cli ? { ...rec.cli, ...(cliFactOf(rec) || {}) } : null, paint: paintOf(rec.profileId) /* B-bcf8 (r4256): the still tabs, codes and ids only */, framed: framedOf(rec.profileId) /* B-5f2e (r5720 line 6): a frame's sign-in filled — the PERSON's line (never the agent's view) */ }; // verify r2 (H1): the CLI it runs (+ `gone` words when that version left this machine)
   }
   /** verify r1 (F5): a browser record for an AGENT — never its launch view (`launchEnv` carries the executable's path) and
    *  a path choice by kind only; the running build (the browser's own answer) stays. */
   function agentBrowserView(rec) {
     const v = browserView(rec);
     if (!v) return null;
-    const { launchEnv, paint, ...rest } = v; // eslint-disable-line no-unused-vars — r4297 (B-bcf8): `paint` is the PAGE's (the live view's still line), never the agent's: a code that comes and goes would tell an agent a person watches
+    const { launchEnv, paint, framed, ...rest } = v; // eslint-disable-line no-unused-vars — B-5f2e (r5723 MUST 2): `framed` (a frame's sign-in: its sites) is the PERSON's line, never an agent's view; — r4297 (B-bcf8): `paint` is the PAGE's (the live view's still line), never the agent's: a code that comes and goes would tell an agent a person watches
     return { ...rest, cli: cliFactOf(rec), ...(v.browserChoice ? { browserChoice: BB.agentChoiceView(v.browserChoice) } : {}) }; // verify r2 (H1): the CLI by VERSION only
   }
   function leaseView(l) {
@@ -6871,12 +6871,23 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
       return Object.keys(out).length ? out : null;
     } catch { return null; }
   }
+  /** B-5f2e (r5720 line 6; r5723 MUST 2): the person's view's `framed` — per tab whose frame's sign-in waits for the person's press:
+   *  the frame's site and the page's (web origins only), the account, the ceiling. null: none. Never throws. */
+  function framedOf(profileId) {
+    try {
+      if (!paintWatch || typeof paintWatch.frameFillsOf !== 'function') return null;
+      const m = paintWatch.frameFillsOf(profileId); const out = {};
+      const web = (o) => (typeof o === 'string' && /^https?:\/\/[A-Za-z0-9.\-\[\]:]+$/.test(o) ? o.slice(0, 300) : '');
+      if (m && typeof m === 'object') for (const [id, f] of Object.entries(m)) if (/^[0-9A-Fa-f]{16,64}$/.test(id) && f && web(f.site)) out[id.toUpperCase()] = { site: web(f.site), top: web(f.top), user: typeof f.user === 'string' ? f.user.slice(0, 200) : '', until: Number(f.until) || 0 };
+      return Object.keys(out).length ? out : null;
+    } catch { return null; }
+  }
   /** B-bcf8 (r4256): the digest is PUSHED when a browser's `paint` moved — compared at the sweep's tick (and when a left tab's mark is
    *  dropped), never on a tick that changed nothing: at most one push a tick (TICK_MS, 5 s) plus one a dropped mark. → moved */
   let paintSaid = new Map(); // profileId → the `paint` last pushed (JSON)
   function pushPaintIfMoved() {
     const nowP = new Map();
-    for (const rec of Object.values(reg.browsers)) { const p = paintOf(rec.profileId); if (p) nowP.set(rec.profileId, JSON.stringify(p)); }
+    for (const rec of Object.values(reg.browsers)) { const p = paintOf(rec.profileId), fr = framedOf(rec.profileId); if (p || fr) nowP.set(rec.profileId, JSON.stringify([p, fr])); }   // (B-5f2e: and the person's frame line)
     const moved = nowP.size !== paintSaid.size || [...nowP].some(([k, v]) => paintSaid.get(k) !== v);
     paintSaid = nowP;
     if (moved) notify();
@@ -9896,7 +9907,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     watchCopiesFor, // lane live-input: the copies the page performs while the user drives (copy out)
     geoRegrant: (profileId) => (geoHoldOwn ? geoHoldOwn.regrant(String(profileId || '')).catch(() => false) : Promise.resolve(false)),   // r2311 (i): the dialog watch's reset or leaving ⇒ the hold grants again
     placeKindFor,   // r2767 (a): the profile's location kind the gates judge by (the running browser's, else the saved)
-    cdpEndpointFor, geoHeldFor: (profileId) => { const r = runningPlaceKind(profileId); if (r !== undefined) return r === 'place' ? ((geoHoldOwn && geoHoldOwn.heldOf(String(profileId || ''))) || { kind: 'place' }) : r === 'blocked' ? { kind: 'blocked' } : null; let gp = null; try { gp = profile(String(profileId || '')); } catch { gp = null; } return geoPlanFor(gp); }, /* r2767 (a): the running browser's plan until its restart */ /* B-9584 U2c: the PERSON's setting (a place or «blocked») — the dialog watch never replaces or clears it, alive hold or not */ viewersFor: (profileId) => { let p = null; try { p = profile(String(profileId || '')); } catch { p = null; } return p ? viewersOf(p).n : 0; }, /* B-346d: the live views watching a browser now — the dialog watch re-arms while one is open */ setStuckSource, setPasskeyDrop, setPasskeyHeld /* r3261 */, passkeyHeldNow /* r3632 */, holdsDialogsFor, setPaintWatch, sweepIdlePaint, // lane browser-swiftshader-cpu
+    cdpEndpointFor, geoHeldFor: (profileId) => { const r = runningPlaceKind(profileId); if (r !== undefined) return r === 'place' ? ((geoHoldOwn && geoHoldOwn.heldOf(String(profileId || ''))) || { kind: 'place' }) : r === 'blocked' ? { kind: 'blocked' } : null; let gp = null; try { gp = profile(String(profileId || '')); } catch { gp = null; } return geoPlanFor(gp); }, /* r2767 (a): the running browser's plan until its restart */ /* B-9584 U2c: the PERSON's setting (a place or «blocked») — the dialog watch never replaces or clears it, alive hold or not */ viewersFor: (profileId) => { let p = null; try { p = profile(String(profileId || '')); } catch { p = null; } return p ? viewersOf(p).n : 0; }, /* B-346d: the live views watching a browser now — the dialog watch re-arms while one is open */ setStuckSource, setPasskeyDrop, setPasskeyHeld /* r3261 */, passkeyHeldNow /* r3632 */, holdsDialogsFor, setPaintWatch, pushPaintIfMoved /* B-5f2e: the watch pushes the person's frame line at once */, sweepIdlePaint, // lane browser-swiftshader-cpu
     // lane browser-stuck: the dialog watch's upstream by profile id; the conversation's stuck fact on factView
     viewportNoteFor, noteViewport, // verify r1: the page-size note on the browser's own record (agent choice / applied / baseline / floor)
     // MULTIVIEW D4 / B-325a: the per-conversation cap, the own count, the release after the turn, the viewers the bridge reports
