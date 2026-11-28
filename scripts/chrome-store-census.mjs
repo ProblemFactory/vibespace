@@ -73,14 +73,17 @@ export function launchesOf(src, { acorn }) {
   const seen = new Set(), launches = [], unread = [];
   // `wrapped` (MUST 1): a launch whose program is not Chrome and whose argv holds Chrome's program — {at: its element, quietAt: where the
   // spread stands (-1: none)}; its `open` is right after Chrome's element (where the switches belong)
-  const take = (arr, chromeProg = true) => {
+  // r5701 (lane bl-tests-chrome, the door census — scripts/browser-door-census.mjs): each launch says its CALLEE's name and whether
+  // its argv (after Chrome's element when wrapped) names the DevTools PORT switch
+  const take = (arr, chromeProg = true, call = null) => {
     if (!arr || seen.has(arr.start)) return; seen.add(arr.start);
     const at = chromeProg ? -1 : chromeAt(arr), next = at >= 0 ? arr.elements[at + 1] : null;
     const quietAt = arr.elements.findIndex((e) => !!e && e.type === 'SpreadElement' && e.argument.type === 'Identifier' && e.argument.name === 'CHROME_QUIET');
     // B-9dd0 (主开发 r3727): `spread` — the launch spreads CHROME_QUIET itself (after Chrome's element when wrapped), so it carries
     // scratch.mjs's names rule (a literal background switch quiets, but brings no rule); `named` — its own list names the switch
     const spread = at >= 0 ? quietAt > at : quietAt >= 0, named = arr.elements.some((e) => !!e && NAMES_SWITCH.test(strOf(e) || ''));
-    launches.push({ line: lineOf(arr.start), carried: carries(arr), quiet: at >= 0 ? quietsAfter(arr, at) : quiets(arr), spread, named, wrapped: at >= 0 ? { at, quietAt } : null, open: at >= 0 && next ? next.start : arr.start + 1 });
+    const port = arr.elements.slice(at + 1).some((e) => !!e && /^--?remote-debugging-port\b/.test(strOf(e) || ''));
+    launches.push({ line: lineOf(arr.start), callee: call ? nameOf(call.callee) : null, port, carried: carries(arr), quiet: at >= 0 ? quietsAfter(arr, at) : quiets(arr), spread, named, wrapped: at >= 0 ? { at, quietAt } : null, open: at >= 0 && next ? next.start : arr.start + 1 });
   };
   walk(ast, (n) => {
     if (n.type !== 'CallExpression') return;
@@ -93,10 +96,10 @@ export function launchesOf(src, { acorn }) {
     const argvs = cand.filter(isArgv);
     if (!chromeProg && isRuntime(p0)) return;   // the runtime itself: a holder, never a Chrome
     if (!chromeProg && argvs.length && NOT_BROWSER.test(`${progName(p0)} ${strOf(p0) || ''}`) && argvs.every(onlyHeadless)) return;   // an office conversion's bare --headless
-    if (argvs.length) { for (const x of argvs) take(x, chromeProg); return; }
+    if (argvs.length) { for (const x of argvs) take(x, chromeProg, n); return; }
     if (!chromeProg) return;   // a spawner whose argv holds no marker: no Chrome
     const arr = a && a.type === 'ArrayExpression' ? a : a && a.type === 'Identifier' ? arrays.get(a.name) : null;
-    if (arr) take(arr);   // a spawner under any name, or a suite's own wrapper, given a Chrome program and an argv array
+    if (arr) take(arr, true, n);   // a spawner under any name, or a suite's own wrapper, given a Chrome program and an argv array
     else if (sp) unread.push({ line: lineOf(n.start), argv: a ? { start: a.start, end: a.end } : null });   // a SPAWNER of a Chrome whose argv cannot be read — the lane's script wraps it [...CHROME_STORE, ...argv]
     // (a non-spawner given a Chrome program and no argv array — fs.existsSync(CHROME), path.join(chromeDir, …) — launches nothing)
   });
@@ -466,14 +469,15 @@ export const ROWS = Object.freeze({
   'scripts/test-desktop-apps.mjs': 'the desktop-app rung\'s FORBIDDEN-switch list and its url verdicts — data the PURE verdicts judge, nothing launched',
   'scripts/ci.mjs': 'the gate runner (a module suites import): the tier rule\'s own text — a `chrome` key whose description and regex name the markers, and the suite rows\' words',
   'scripts/test-architecture.mjs': 'the census\'s own controls: §47b\'s planted sources (strings) naming the markers',
+  'scripts/cdp-page-target.mjs': 'THE DOOR (主开发 r5701): its launcher spawns the program its CALLER names with the CALLER\'s argv, so the caller\'s line — launchChrome(CHROME, [ … ]) or startChrome(CHROME, [ … ]) — is the launch this census reads (a Chrome-named program under any callee); the door names the port switch only to read which port to ask',
 });
 
-/** the census over a tree → { files, launches, rows, bad: [{ file, line }], unread: [{ file, line }], exempt: [{ file, pinned }],
+/** the census over a tree → { files, launches, rows, bad: [{ file, line }], unread: [{ file, line }], exempt: [{ file, pinned }], perFile: { file: { launches, unread } },
  *  unparsed: [file], uncovered: [file] (a marker, no launch, no row), stale: [file] (a row whose file holds no marker, or a launch) }.
  *  `patch` = a file's text replaced, `extra` = more files read as if in the scope (planted controls), `rows` = the named rows */
 export function census(repo, { acorn = null, patch = {}, extra = {}, rows = ROWS, names: names_ = NAMES_ROWS } = {}) {
   const A = acorn || createRequire(path.join(repo, 'package.json'))('acorn');
-  const out = { files: 0, launches: 0, rows: 0, bad: [], loud: [], wrapped: [], exempt: [], unparsed: [], unread: [], uncovered: [], stale: [], unnamed: [], named: [], namesText: [], namesStale: [] };
+  const out = { files: 0, launches: 0, rows: 0, bad: [], loud: [], wrapped: [], exempt: [], unparsed: [], unread: [], uncovered: [], stale: [], unnamed: [], named: [], namesText: [], namesStale: [], perFile: {} };
   for (const f of [...filesOf(repo), ...Object.keys(extra)]) {
     const src = f in extra ? extra[f] : f in patch ? patch[f] : fs.readFileSync(path.join(repo, f), 'utf8');
     const r = launchesOf(src, { acorn: A });
@@ -483,6 +487,7 @@ export function census(repo, { acorn = null, patch = {}, extra = {}, rows = ROWS
     if (rows[f]) { out.rows++; if (!marked || launched) out.stale.push(f); }
     else if (marked && !launched && !EXEMPT[f]) out.uncovered.push(f);
     for (const u of r.unread) if (!EXEMPT[f]) out.unread.push({ file: f, line: u.line });
+    if (r.launches.length || r.unread.length) out.perFile[f] = { launches: r.launches, unread: r.unread };   // r5701: the door census reads THIS pass (scripts/browser-door-census.mjs)
     if (!r.launches.length) continue;
     out.files++; out.launches += r.launches.length;
     // MUST 2 (主开发 r528): the exemption is about the STORE only — an exempt file's launches are still read for the quiet switches

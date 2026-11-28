@@ -9,29 +9,150 @@
 //   waitPageTarget(port, { polls = 80, everyMs = 250, askMs = 2000, deadlineMs, child }) → the page target, or null
 //   (deadlineMs: a wall bound on top of the polls — an endpoint that accepts and never answers costs askMs per poll)
 //   waitPageList(port, { … }) → the whole /json list once it holds a page, or null (a caller that reads other targets too)
+//
+// THE DOOR (主开发 r5701, lane bl-tests-chrome, 2026-11-28 — the word on the r5684 census: 177 suites start their own Chrome and wait
+// for its page target, 53 more wait on a browser target; 51 asked this waiter, 38 of them handing it the child). The ONE place a
+// suite STARTS its browser and waits for it:
+//   launchChrome(bin, args, opts) → the child, spawned with its stderr KEPT (child.lastLines(): its last lines, said when it ends;
+//     a caller's 'inherit' still sees them) and its spawn time stamped (child.spawnedAt); the rest of `opts` is spawn's own (its
+//     stdio default too: every stream a pipe — a suite moved from spawn( to launchChrome( keeps every stream it had)
+//   startChrome(bin, args, { wait = 'page' | 'list' | 'browser', polls, everyMs, askMs, deadlineMs, …spawn's (stdio 'ignore' by default) }) → { child, port,
+//     target | list } — the launch, then this waiter handed the child (the port is the one its argv's port switch names)
+//   waitBrowserTarget(port, { … }) → the /json/version answer once it names the browser's own socket, or null (the 53 that ask
+//     /json/version or open a tab with /json/new)
+// THE LAW (test-toolbar-resize 9a759dff3, 主开发 r5665) is the WAITER's wherever it is handed a child it can read (a pid): every
+// answer prints the time from the browser's spawn to its target (a bound is set from that number, never a guess); a miss while
+// the browser LIVES (its /proc state read and said; D named as the machine's hold) is a NAMED, COUNTED skip (the gate counts its line), the
+// run PARTIAL, exit 0 — exit 1 when the run had already said a ✗ line (the door counts its process's own ✗ lines from its import
+// on: a partial run never hides a red said before it); a browser that ENDED is a RED — the suite's own launch failed — with its
+// exit, signal, /proc state and its last lines (or «not kept»: a suite that spawned it itself). The spawn time is the launcher's
+// stamp, else the child's /proc start time. `verdict: false` keeps the old answer (null) for a caller that judges a miss itself; a
+// stand-in child (no pid) never meets the law. test-browser-door: the law over stand-ins, the launcher over a node stand-in, and
+// THE CENSUS (scripts/browser-door-census.mjs): every Chrome a suite spawns with a DevTools port — read by the store census's own
+// launch reading (a program named any way, a spawner under any name) — is through this door, or its suite is a row of the
+// ONE-WAY list scripts/fixtures/browser-door-list.json (it only falls; a new suite outside the door is red by name).
+import { spawn as spawnProcess } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+
 const realSleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const realList = async (port, askMs) => (await fetch(`http://127.0.0.1:${port}/json`, { signal: AbortSignal.timeout(askMs) })).json();
+const realVersion = async (port, askMs) => (await fetch(`http://127.0.0.1:${port}/json/version`, { signal: AbortSignal.timeout(askMs) })).json();
 const isPage = (x) => !!x && x.type === 'page';
+const isBrowser = (v) => !!v && typeof v === 'object' && typeof v.webSocketDebuggerUrl === 'string' && v.webSocketDebuggerUrl.length > 0;
+const ended = (c) => (c.exitCode !== null && c.exitCode !== undefined) || !!c.signalCode;
 
-async function untilPage(port, { polls = 80, everyMs = 250, askMs = 2000, deadlineMs = 0, child = null, sleep = realSleep, list = realList, now = Date.now, quiet = false, who = 'waitPageTarget' } = {}) {
-  let seen = 'the DevTools endpoint never answered';
+// THE RUN'S OWN ✗ LINES, counted from this module's import on (both streams; a count, the text untouched): a miss while the
+// browser lives ends the run 0 only when none was said before it
+let crossed = 0;
+for (const s of [process.stdout, process.stderr]) {
+  const write = s.write;
+  s.write = function doorTap(chunk, ...rest) { try { if (/(^|\n)\s*✗ /.test(typeof chunk === 'string' ? chunk : String(chunk))) crossed++; } catch { /* never in the way */ } return write.call(this, chunk, ...rest); };
+}
+export const crossedSoFar = () => crossed;
+
+/** The DevTools port a browser's argv names (its port switch with a number) — null when none (port 0, a pipe, no switch). */
+export function portOf(args) { for (const a of args || []) { const m = /^--remote-debugging-port=([1-9]\d*)$/.exec(String(a)); if (m) return Number(m[1]); } return null; }
+
+/** /proc/<pid>/stat → { state, starttime } (field 3, field 22 in clock ticks since boot) — null when gone or unreadable. */
+export function statOf(pid, procRoot = '/proc') {
+  try { const x = fs.readFileSync(`${procRoot}/${pid}/stat`, 'latin1'); const f = x.slice(x.lastIndexOf(')') + 2).split(' '); return { state: f[0], starttime: Number(f[19]) }; } catch { return null; }
+}
+const uptimeTicks = (procRoot) => { try { return Math.round(Number(fs.readFileSync(`${procRoot}/uptime`, 'utf8').split(' ')[0]) * 100); } catch { return null; } };   // USER_HZ = 100
+/** ms from the child's spawn to now: the launcher's stamp, else its /proc start time (10 ms ticks) — null when neither is read. */
+export function sinceSpawn(child, { now = Date.now, procRoot = '/proc', stat = statOf } = {}) {
+  if (typeof child.spawnedAt === 'number') return now() - child.spawnedAt;
+  const st = stat(child.pid, procRoot), up = uptimeTicks(procRoot);
+  return st && up !== null && Number.isFinite(st.starttime) ? Math.max(0, (up - st.starttime) * 10) : null;
+}
+
+/** THE LAUNCHER: `bin` with `args`, its stderr always a pipe the door reads (the last 4000 characters kept), its spawn stamped. */
+export function launchChrome(bin, args, opts = {}) {
+  const { stdio = 'pipe', spawn = spawnProcess, ...rest } = opts;   // spawn's own default; `spawn`: a stand-in's (test-architecture §47h)
+  const io = Array.isArray(stdio) ? [...stdio] : [stdio, stdio, stdio];
+  while (io.length < 3) io.push('ignore');
+  const errWas = io[2];
+  io[2] = 'pipe';
+  const child = spawn(bin, args, { ...rest, stdio: io });
+  child.spawnedAt = Date.now();
+  child.doorPort = portOf(args);
+  let tail = '';
+  child.stderr.on('data', (d) => { tail = (tail + d).slice(-4000); if (errWas === 'inherit') process.stderr.write(d); });
+  child.lastLines = (n = 4) => tail.split('\n').map((l) => l.trim()).filter(Boolean).slice(-n);
+  return child;
+}
+
+/** THE VERDICT on a miss (PURE): the facts → { lives, lines, code }. */
+export function lawOf({ suite, kind = 'page', polls, asks = polls, everyMs, seen, ms, pid, exitCode, signalCode, state, lastLines = [], kept = false, crossed: said = 0 }) {
+  const after = ms === null || ms === undefined ? 'its spawn time unread' : `${ms} ms after its spawn`, made = asks === polls ? `${polls}` : `${asks} of ${polls}`;
+  const lives = (exitCode === null || exitCode === undefined) && !signalCode && state !== null && state !== undefined && state !== 'Z' && state !== 'X';
+  if (lives) {
+    return { lives, code: said ? 1 : 0, lines: [`  ⊘ SKIP ${suite}: PRECONDITION NOT MET (the browser never came up: its DevTools endpoint gave no ${kind} target after ${made} asks ${everyMs} ms apart, ${after} — it last saw: ${seen} — while chrome ${pid} LIVED in state ${state}${state === 'D' ? ', an uninterruptible wait: the machine held it' : ''}) — the run is PARTIAL: no leg after this point ran${said ? ` — and the run had already said ${said} ✗ line(s), so it ends red by them` : ''}`] };
+  }
+  const last = !kept ? 'not kept (the suite spawned it itself, its stderr unread: scripts/fixtures/browser-door-list.json)' : (lastLines.join(' ⏎ ').slice(0, 600) || '(none written)');
+  return { lives, code: 1, lines: [`  ✗ the suite's chrome exposed a ${kind} target on its DevTools port — the waiter gave up after ${made} asks ${everyMs} ms apart (${after}) — it last saw: ${seen} — and the browser ENDED (exit ${exitCode}, signal ${signalCode}, state ${state}): the suite's own launch failed; its last lines: ${last}`] };
+}
+
+const suiteName = () => path.basename(process.argv[1] || 'the-suite').replace(/\.m?js$/, '');
+
+async function untilTarget(port, { kind = 'page', polls = 80, everyMs = 250, askMs = 2000, deadlineMs = 0, child = null, sleep = realSleep, list = realList, version = realVersion, now = Date.now, quiet = false, who = 'waitPageTarget' } = {}) {
+  let seen = 'the DevTools endpoint never answered', asks = 0;
   const t0 = now();
   for (let i = 0; i < polls; i++) {
     if (deadlineMs && now() - t0 >= deadlineMs) { seen += ` (the ${deadlineMs} ms deadline)`; break; }
-    if (child && (child.exitCode !== null && child.exitCode !== undefined || child.signalCode)) { seen = `the browser exited (code ${child.exitCode}, signal ${child.signalCode})`; break; }
+    if (child && ended(child)) { seen = `the browser exited (code ${child.exitCode}, signal ${child.signalCode})`; break; }
+    asks++;
     try {
-      const l = await list(port, askMs);
-      if (Array.isArray(l) && l.some(isPage)) return { list: l, seen: 'a page' };
-      seen = `the endpoint answered ${Array.isArray(l) ? l.length : 0} target(s), none a page`;
+      if (kind === 'browser') {
+        const v = await version(port, askMs);
+        if (isBrowser(v)) return { found: v, seen: 'the browser target', asks };
+        seen = 'the endpoint answered with no browser socket';
+      } else {
+        const l = await list(port, askMs);
+        if (Array.isArray(l) && l.some(isPage)) return { found: l, seen: 'a page', asks };
+        seen = `the endpoint answered ${Array.isArray(l) ? l.length : 0} target(s), none a page`;
+      }
     } catch (e) { seen = `the endpoint did not answer (${String((e && e.cause && e.cause.code) || (e && e.name) || e).slice(0, 60)})`; }
     if (i < polls - 1) await sleep(everyMs);
   }
-  if (!quiet) console.error(`  ${who}: no page target on DevTools port ${port} after ${polls} ask(s) ${everyMs} ms apart — ${seen}`);
-  return { list: null, seen };
+  if (!quiet) console.error(`  ${who}: no ${kind} target on DevTools port ${port} after ${polls} ask(s) ${everyMs} ms apart — ${seen}`);
+  return { found: null, seen, asks };
 }
-export async function waitPageList(port, opts) { const r = await untilPage(port, { who: 'waitPageList', ...opts }); waitPageList.lastSeen = r.seen; return r.list; }
-export async function waitPageTarget(port, opts) { const r = await untilPage(port, opts); waitPageTarget.lastSeen = r.seen; return r.list ? r.list.find(isPage) : null; }
-waitPageTarget.lastSeen = null; waitPageList.lastSeen = null;
+
+/** The law, where the waiter was handed a child it can read (see the head). Answers `r` — on a miss it ENDS THE RUN (its `exit`). */
+async function judged(r, kind, o = {}) {
+  const child = o.child;
+  if (!child || typeof child.pid !== 'number' || o.verdict === false) return r;
+  const polls = o.polls ?? 80, everyMs = o.everyMs ?? 250, log = o.log || ((l) => console.log(l));
+  if (r.found) {
+    const ms = sinceSpawn(child, o);
+    if (!o.quiet) log(`  · chrome's ${kind} target answered ${ms === null ? '(its spawn time unread)' : `${ms} ms after its spawn`} (ask ${r.asks} of ${polls}, ${everyMs} ms apart) — the door's measure (scripts/cdp-page-target.mjs)`);
+    return r;
+  }
+  if (ended(child) && child.stderr && typeof child.stderr.once === 'function' && !child.stderr.destroyed) await new Promise((res) => { const t = setTimeout(res, 500); child.stderr.once('close', () => { clearTimeout(t); res(); }); });   // its last lines, read whole
+  const st = (o.stat || statOf)(child.pid, o.procRoot || '/proc');
+  const v = lawOf({ suite: o.suite || suiteName(), kind, polls, asks: r.asks, everyMs, seen: r.seen, ms: sinceSpawn(child, o), pid: child.pid, exitCode: child.exitCode, signalCode: child.signalCode, state: st ? st.state : null, lastLines: typeof child.lastLines === 'function' ? child.lastLines() : [], kept: typeof child.lastLines === 'function', crossed: o.crossed ?? crossed });
+  for (const l of v.lines) log(l);
+  (o.exit || ((c) => process.exit(c)))(v.code);
+  return { ...r, verdict: v };   // reached only past an injected exit
+}
+
+export async function waitPageList(port, opts) { const r = await untilTarget(port, { who: 'waitPageList', ...opts, kind: 'page' }); waitPageList.lastSeen = r.seen; return (await judged(r, 'page', opts)).found; }
+export async function waitPageTarget(port, opts) { const r = await untilTarget(port, { ...opts, kind: 'page' }); waitPageTarget.lastSeen = r.seen; const l = (await judged(r, 'page', opts)).found; return l ? l.find(isPage) : null; }
+export async function waitBrowserTarget(port, opts) { const r = await untilTarget(port, { who: 'waitBrowserTarget', ...opts, kind: 'browser' }); waitBrowserTarget.lastSeen = r.seen; return (await judged(r, 'browser', opts)).found; }
+waitPageTarget.lastSeen = null; waitPageList.lastSeen = null; waitBrowserTarget.lastSeen = null;
+
+/** THE LAUNCH AND THE WAIT in one: → { child, port, target } (`wait: 'list'` → { …, list }; `wait: 'browser'` → the browser target). */
+export async function startChrome(bin, args, opts = {}) {
+  const { wait = 'page', polls, everyMs, askMs, deadlineMs, quiet, suite, who, verdict, ...spawnOpts } = opts;
+  const port = portOf(args);
+  if (port === null) throw new Error('startChrome: its argv names no fixed DevTools port (the port switch with a number) — the door asks that port');
+  const child = launchChrome(bin, args, { stdio: 'ignore', ...spawnOpts });
+  const w = Object.fromEntries(Object.entries({ polls, everyMs, askMs, deadlineMs, quiet, suite, who, verdict, child }).filter(([, v]) => v !== undefined));
+  if (wait === 'browser') return { child, port, target: await waitBrowserTarget(port, w) };
+  if (wait === 'list') return { child, port, list: await waitPageList(port, w) };
+  return { child, port, target: await waitPageTarget(port, w) };
+}
 
 /** test-ci-gate §2k: every loop in `src` that compares something to 'page' (==/===, any spelling) and whose OWN waits are ALL on its
  *  error road — the old shape, any layout. A «wait» is an awaited call that is not an ask (no fetch / .json() in it), or a

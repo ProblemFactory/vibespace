@@ -2373,6 +2373,114 @@ await section(async () => {
   const one = 'scripts/test-chat-hygiene-ui.mjs', pc = CS.census(process.cwd(), { acorn, patch: { [one]: fs.readFileSync(one, 'utf8').replace('...CHROME_STORE, ', '') } });
   ok(planted.launches.length === 1 && !planted.launches[0].carried && carried.launches[0].carried && viaVar.launches.length === 1 && !viaVar.launches[0].carried && unread.unread.length === 1 && pc.bad.some((b) => b.file === one),
     '§47b CONTROLS: a planted launch without the store is RED, with it green; an argv named by a variable is read; a Chrome program whose argv cannot be read is UNREAD (red); a real suite with its spread removed is red by file');
+  // §47h THE BROWSER DOOR (主开发 r5701, lane bl-tests-chrome, 2026-11-28 — the word on the r5684 census: at 2.369.423, 177 suites
+  //   start their own Chrome and wait for its page target and 53 more wait on a browser target; this census's first reading by the
+  //   parse: 248 files, 253 launches outside — the modules suites import included). The ONE door is
+  //   scripts/cdp-page-target.mjs: its launcher (launchChrome / startChrome) keeps the browser's last lines and stamps its spawn; its
+  //   waiter, wherever it is handed the child, applies the law of 9a759dff3 — a miss while the browser LIVES is a named skip the
+  //   gate counts, the run PARTIAL (exit 0; 1 when the run had already said a ✗ line), a browser that ENDED is a ✗ with its exit,
+  //   signal, /proc state and last lines — and prints the time from the spawn to the target. THE CENSUS
+  //   (scripts/browser-door-census.mjs over THIS block's store pass `c`, no second parse of the tree): every Chrome a suite spawns
+  //   with a DevTools port, every name kind (the store census's own launch reading), is through the door, or its suite is a row of
+  //   the ONE-WAY list scripts/fixtures/browser-door-list.json — a file that ADDS a launch outside is red by name (the row that
+  //   would admit it printed), a fall is only said. Its controls are planted: the law over stand-ins (an injected stat, clock, log
+  //   and exit; a planted /proc root), the launcher over a stand-in spawn, planted files of every name kind read on the same road,
+  //   a real suite patched to the door. The move of the suites is the unit's second commit: a tool beside the census, applied by
+  //   the integrator's word.
+  {
+    const D = await import('./browser-door-census.mjs'), W = await import('./cdp-page-target.mjs'), G = await import('./ci.mjs');
+    const P = D.PORT_SWITCH;
+    const base = { suite: 'test-zz', kind: 'page', polls: 40, everyMs: 250, seen: 'the endpoint did not answer (ECONNREFUSED)', ms: 10250, pid: 4242 };
+    const live = W.lawOf({ ...base, exitCode: null, signalCode: null, state: 'S' }), held = W.lawOf({ ...base, exitCode: null, signalCode: null, state: 'D' });
+    const after = W.lawOf({ ...base, exitCode: null, signalCode: null, state: 'R', crossed: 2 });
+    const died = W.lawOf({ ...base, exitCode: null, signalCode: 'SIGKILL', state: null, kept: true, lastLines: ['[1:ERROR:bus.cc] Failed to connect to the bus', 'bye'] });
+    const zombie = W.lawOf({ ...base, exitCode: null, signalCode: null, state: 'Z' }), reaped = W.lawOf({ ...base, exitCode: null, signalCode: null, state: 'X' }), nostamp = W.lawOf({ ...base, ms: null, exitCode: 0, signalCode: null, state: null });
+    ok(live.lives && live.code === 0 && G.isSkipLine(live.lines[0]) && /PRECONDITION NOT MET/.test(live.lines[0]) && /chrome 4242 LIVED in state S\)/.test(live.lines[0]) && /10250 ms after its spawn/.test(live.lines[0]) && /the run is PARTIAL/.test(live.lines[0])
+      && held.code === 0 && /state D, an uninterruptible wait: the machine held it/.test(held.lines[0]) && after.code === 1 && G.isSkipLine(after.lines[0]) && /already said 2 ✗ line/.test(after.lines[0]),
+      '§47h THE LAW: a miss while the browser LIVES is a skip the gate counts (ci.mjs isSkipLine), the run PARTIAL, code 0 — D named as the machine\'s hold; 1 when the run had already said ✗ lines (a skip never hides a red said before it)', [live.lines[0], held.lines[0], after.lines[0]]);
+    ok(!died.lives && died.code === 1 && G.failLegs(died.lines[0], '').length > 0 && /ENDED \(exit null, signal SIGKILL, state null\)/.test(died.lines[0]) && /Failed to connect to the bus ⏎ bye/.test(died.lines[0])
+      && !zombie.lives && !reaped.lives && zombie.code === 1 && /not kept \(the suite spawned it itself/.test(zombie.lines[0]) && /its spawn time unread/.test(nostamp.lines[0]),
+      '§47h THE LAW: a browser that ENDED (a signal, an exit, a zombie Z, a reaped X) is a ✗ line the gate reads (ci.mjs failLegs) with its exit, signal, state and last lines — «not kept» for a child the suite spawned itself; an unread spawn time is said, never a number', [died.lines[0], zombie.lines[0]]);
+    // (the stand-in program is named nothing like Chrome: the store census reads a Chrome-named program under ANY callee as a launch)
+    const lines = [], codes = []; let clock = 1000;
+    const io = { log: (l) => lines.push(l), exit: (x) => codes.push(x), now: () => clock, sleep: async (ms) => { clock += ms; }, suite: 'test-zz' };
+    const refuse = async () => { clock += 5; throw Object.assign(new Error('refused'), { cause: { code: 'ECONNREFUSED' } }); };
+    const kid = (o = {}) => ({ pid: 777, exitCode: null, signalCode: null, spawnedAt: 400, ...o }), st = (s) => () => (s ? { state: s, starttime: 1 } : null);
+    const say = async (f) => { lines.length = 0; codes.length = 0; const v = await f(); return { v, lines: [...lines], codes: codes.join() }; };
+    const a = await say(() => W.waitPageTarget(9, { ...io, polls: 3, everyMs: 100, child: kid(), list: refuse, stat: st('S'), crossed: 0, quiet: true }));
+    const b = await say(() => W.waitPageList(9, { ...io, polls: 5, everyMs: 100, child: kid({ exitCode: 1 }), list: refuse, stat: st(null), crossed: 0, quiet: true }));
+    let asks = 0; const page = async () => { asks++; clock += 5; return asks < 3 ? [{ type: 'browser' }] : [{ type: 'browser' }, { type: 'page', id: 'p1' }]; };
+    const ans = await say(() => W.waitPageTarget(9, { ...io, polls: 40, everyMs: 250, child: kid(), list: page }));
+    const ver = await say(() => W.waitBrowserTarget(9, { ...io, polls: 4, everyMs: 50, child: kid(), version: async () => ({ Browser: 'HeadlessChrome/158', webSocketDebuggerUrl: 'ws://127.0.0.1:9/devtools/browser/x' }) }));
+    const noSock = await say(() => W.waitBrowserTarget(9, { ...io, polls: 2, everyMs: 50, child: kid(), version: async () => ({}), stat: st('R'), crossed: 0, quiet: true }));
+    const off = await say(() => W.waitPageTarget(9, { ...io, polls: 2, everyMs: 10, child: kid(), list: refuse, stat: st('S'), verdict: false, quiet: true }));
+    const noPid = await say(() => W.waitPageTarget(9, { ...io, polls: 2, everyMs: 10, child: { exitCode: null, signalCode: null }, list: refuse, quiet: true }));
+    ok(a.v === null && a.codes === '0' && a.lines.length === 1 && G.isSkipLine(a.lines[0]) && /after 3 asks 100 ms apart/.test(a.lines[0]) && b.v === null && b.codes === '1' && /^\s*✗ /.test(b.lines[0] || '') && /exited \(code 1/.test(b.lines[0] || '')
+      && noSock.v === null && noSock.codes === '0' && /no browser target after 2 asks/.test(noSock.lines[0] || '') && /no browser socket/.test(noSock.lines[0] || ''),
+      '§47h THE WAITER handed the child applies the law itself: a LIVE child ⇒ the skip, exit 0; an ENDED one ⇒ the ✗, exit 1; the browser target\'s own wait the same, its kind said', [a.lines, b.lines, noSock.lines]);
+    ok(!!ans.v && ans.v.id === 'p1' && ans.codes === '' && /^\s*· chrome's page target answered \d+ ms after its spawn \(ask 3 of 40, 250 ms apart\)/.test(ans.lines[0] || '') && !!ver.v && /devtools\/browser/.test(ver.v.webSocketDebuggerUrl) && /^\s*· chrome's browser target answered/.test(ver.lines[0] || '')
+      && off.v === null && off.codes === '' && off.lines.length === 0 && noPid.v === null && noPid.codes === '' && noPid.lines.length === 0,
+      '§47h THE TIME: an answer prints the time from the spawn to the target and ends nothing; `verdict: false`, and a stand-in with no pid, keep the old answer (null, nothing said or ended)', [ans.lines, ver.lines, off.lines, noPid.lines]);
+    const { EventEmitter } = await import('node:events');
+    let seenOpts = null; const fake = Object.assign(new EventEmitter(), { pid: 31337, exitCode: null, signalCode: null, stderr: new EventEmitter() });
+    const kidL = W.launchChrome('/x/stand-in', ['--a', `${P}=9222`], { env: { A: '1' }, stdio: 'ignore', spawn: (b2, a2, o2) => { seenOpts = { b2, a2, o2 }; return fake; } });
+    let bareOpts = null; W.launchChrome('/x/stand-in', [`${P}=9223`], { spawn: (b2, a2, o2) => { bareOpts = o2; return Object.assign(new EventEmitter(), { pid: 1, stderr: new EventEmitter() }); } });
+    fake.stderr.emit('data', 'one\n'); fake.stderr.emit('data', 'two\nthree\n');
+    const io2 = { log: io.log, exit: io.exit, sleep: async () => {}, suite: 'test-zz' };
+    const procRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'arch47h-'));
+    try {
+      fs.mkdirSync(path.join(procRoot, '31337')); fs.writeFileSync(path.join(procRoot, 'uptime'), '100.50 3.00\n');
+      fs.writeFileSync(path.join(procRoot, '31337', 'stat'), '31337 (chrome (x)) D 1 1 1 0 -1 4194560 0 0 0 0 0 0 0 0 20 0 1 0 9000 0 0\n');
+      const procRead = W.statOf(31337, procRoot), since = W.sinceSpawn({ pid: 31337 }, { procRoot });
+      const held2 = await say(() => W.waitPageTarget(9222, { ...io2, polls: 2, everyMs: 10, child: kidL, list: refuse, procRoot, crossed: 0, quiet: true }));
+      fake.exitCode = 9; fake.stderr.destroyed = true; fs.rmSync(path.join(procRoot, '31337'), { recursive: true });
+      const gone = await say(() => W.waitPageTarget(9222, { ...io2, polls: 2, everyMs: 10, child: kidL, list: refuse, procRoot, crossed: 0, quiet: true }));
+      ok(kidL === fake && !!seenOpts && seenOpts.b2 === '/x/stand-in' && seenOpts.o2.stdio.join() === 'ignore,ignore,pipe' && seenOpts.o2.env.A === '1' && kidL.doorPort === 9222 && typeof kidL.spawnedAt === 'number' && kidL.lastLines().join() === 'one,two,three' && W.portOf([`${P}=0`]) === null && W.portOf(['--x']) === null && !!bareOpts && bareOpts.stdio.join() === 'pipe,pipe,pipe',
+        '§47h THE LAUNCHER: the caller\'s program, argv and spawn options, its stderr ALWAYS a pipe the door reads (the last lines kept), the spawn stamped, the port read from the argv (port 0 or no switch: none); no stdio given ⇒ spawn\'s own default (every stream a pipe)', seenOpts && { b: seenOpts.b2, stdio: seenOpts.o2.stdio, bare: bareOpts && bareOpts.stdio });
+      ok(!!procRead && procRead.state === 'D' && procRead.starttime === 9000 && since === 10500 && held2.codes === '0' && /chrome 31337 LIVED in state D, an uninterruptible wait/.test(held2.lines[0] || '') && gone.codes === '1' && /exited \(code 9/.test(gone.lines[0] || '') && /its last lines: one ⏎ two ⏎ three/.test(gone.lines[0] || ''),
+        '§47h THE /proc ROAD (a planted root): the state and the start time read past a name with a parenthesis; the waiter reads a LIVE child\'s state there (D: the skip); a launched child that ENDED is the ✗ with its OWN last lines', [procRead, since, held2.lines, gone.lines]);
+    } finally { fs.rmSync(procRoot, { recursive: true, force: true }); }
+    const PIPE = '--remote-debugging-pipe';
+    const PLANTS = {
+      'scripts/test-zz-door-spawn.mjs': `import { spawn } from 'node:child_process';\nconst CHROME = '/usr/bin/google-chrome';\nconst c = spawn(CHROME, ['${P}=9', 'about:blank'], { stdio: 'ignore' });\n`,
+      'scripts/test-zz-door-through.mjs': `import { launchChrome, waitPageTarget } from './cdp-page-target.mjs';\nconst CHROME = 'x';\nconst c = launchChrome(CHROME, ['${P}=9']);\nawait waitPageTarget(9, { child: c });\n`,
+      'scripts/test-zz-door-alias.mjs': `import { launchChrome as lc } from './cdp-page-target.mjs';\nimport { spawn as sp } from 'node:child_process';\nconst BROWSER = 'b';\nlc(chromeBin, ['${P}=9']);\nsp(BROWSER, ['${P}=8']);\n`,
+      'scripts/test-zz-door-kinds.mjs': `const { execFile: ef } = require('node:child_process');\nconst run = promisify(execFile);\nconst A = ['${P}=7'];\nef('/usr/bin/chromium', A);\nrun(CHROME, ['${P}=6']);\nspawn(CHROME, makeArgs());\nconst launchChrome = (b, a) => spawn(b, a);\nlaunchChrome(CHROME, ['${P}=5']);\nawait fetch('http://127.0.0.1:7/json/version');\n`,
+      'scripts/test-zz-door-pipe.mjs': `import { spawn } from 'node:child_process';\nspawn(CHROME, ['${PIPE}', 'about:blank'], { stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'] });\n`,
+    };
+    const { anchored } = await import('./scratch.mjs');
+    const real = 'scripts/test-sidebar-scroll.mjs', doorText47h = fs.readFileSync(real, 'utf8');
+    const patched = anchored(anchored(doorText47h, "import { waitPageTarget } from './cdp-page-target.mjs';", "import { waitPageTarget, launchChrome } from './cdp-page-target.mjs';", '§47h the real suite imports the waiter'), 'const chrome = spawn(CHROME, [', 'const chrome = launchChrome(CHROME, [', '§47h the real suite spawns its own Chrome');
+    const E = D.doorCensus(process.cwd(), { store: c, acorn, extra: { ...PLANTS, 'scripts/test-zz-door-patched.mjs': patched } });
+    const r = (f) => E.per[f] || null, k = r('scripts/test-zz-door-kinds.mjs'), al = r('scripts/test-zz-door-alias.mjs'), pa = r('scripts/test-zz-door-patched.mjs');
+    ok(r('scripts/test-zz-door-spawn.mjs')?.outside === 1 && r('scripts/test-zz-door-spawn.mjs').wait === 'other' && r('scripts/test-zz-door-through.mjs')?.door === 1 && r('scripts/test-zz-door-through.mjs').outside === 0 && E.through.includes('scripts/test-zz-door-through.mjs')
+      && !!al && al.door === 1 && al.outside === 1 && !!k && k.outside === 3 && k.unread === 1 && k.wait === 'browser' && !r('scripts/test-zz-door-pipe.mjs')
+      && patched !== doorText47h && !!pa && pa.door === 1 && pa.outside === 0 && r(real)?.outside === 1 && r(real).wait === 'child',
+      '§47h CONTROLS (planted files on the tree\'s road): a spawn of a Chrome-named program with the port switch is OUTSIDE; the door\'s launcher under its own name or an alias is THROUGH; a spawner under an alias (its program named any way), a require rename with an array variable, a promisify, a LOCAL function that only shares the door\'s name — outside; a Chrome spawn whose argv is a call — unread, never skipped; a pipe launch names no port; a real suite (test-sidebar-scroll) patched to the door reads THROUGH',
+      { spawn: r('scripts/test-zz-door-spawn.mjs'), alias: al, kinds: k, patched: pa, real: r(real) });
+    const w = (s2) => D.readingOf(`spawn(CHROME, ['${P}=9']);\n${s2}\n`, { acorn }).wait;
+    ok(D.doorNamesOf("const { launchChrome: go } = await import('./cdp-page-target.mjs');").has('go') && D.doorNamesOf("import * as door from './cdp-page-target.mjs';").has('startChrome') && D.doorNamesOf("import { launchChrome } from './elsewhere.mjs';").size === 0
+      && w('await waitPageTarget(9, { polls: 4, child: chrome });') === 'child' && w('await waitPageTarget(9, { polls: 4 });') === 'door' && w("await fetch('http://127.0.0.1:9/json/new?about:blank', { method: 'PUT' });") === 'browser' && w("if (t.type === 'page') x = t;") === 'page' && w('// nothing') === 'other',
+      '§47h CONTROLS: the door\'s names (an awaited import\'s rename, a namespace import; a launcher of the same name from another module is not the door); each wait class read (child, door, browser, page, other)');
+    const planted = E.judged.added.filter((x) => x.file.startsWith('scripts/test-zz-door-')).map((x) => x.file).sort();
+    const J = D.judge({ 'scripts/test-new.mjs': { outside: 1, unread: 0 }, 'scripts/test-two.mjs': { outside: 2, unread: 0 } }, { 'scripts/test-two.mjs': { n: 1, wait: 'page' }, 'scripts/test-moved.mjs': { n: 1, wait: 'child' } });
+    ok(planted.join() === 'scripts/test-zz-door-alias.mjs,scripts/test-zz-door-kinds.mjs,scripts/test-zz-door-spawn.mjs' && J.added.map((x) => x.file).join() === 'scripts/test-new.mjs,scripts/test-two.mjs' && J.fell.map((x) => x.file).join() === 'scripts/test-moved.mjs',
+      '§47h CONTROLS ONE-WAY: the planted files outside the door, unlisted, are ADDED by name on the tree\'s road; a second launch outside in a listed file is ADDED; a listed file now through is a fall, only said', { planted, J });
+    const mine = (f) => !f.startsWith('scripts/test-zz-door-');
+    const outside = E.outside.filter(mine), through = E.through.filter(mine), byWait = {};
+    for (const f of outside) byWait[E.per[f].wait] = (byWait[E.per[f].wait] || 0) + 1;
+    const unreadIn = outside.filter((f) => E.per[f].unread > 0).length;
+    console.log(`  · §47h ${outside.length + through.length} files spawn a Chrome with a DevTools port: ${through.length} through the door, ${outside.length} outside (${Object.entries(byWait).sort((x, y) => y[1] - x[1]).map(([w2, n]) => `${w2} ${n}`).join(' · ')}${unreadIn ? `; an unread launch in ${unreadIn}` : ''}); launches by callee, the plants included: ${Object.entries(E.callees).sort((x, y) => y[1] - x[1]).map(([n2, v]) => `${n2} ${v}`).join(' · ')}`);
+    const rows = Object.entries(E.list.files), badRows = rows.filter(([f, x]) => !/^scripts\/[\w.-]+\.mjs$/.test(f) || !x || !Number.isInteger(x.n) || x.n < 1 || !(x.wait in D.WAITS)).map(([f]) => f);
+    ok(E.unparsed.length === 0 && outside.length + through.length >= 150 && E.list.read && badRows.length === 0,
+      `§47h the census reads every file of the scope and is non-vacuous (${outside.length + through.length} files); its list ${D.LIST_FILE} is read, each of its ${rows.length} rows a script, a count ≥ 1 and a wait class (${Object.keys(D.WAITS).join(' / ')})`, { unparsed: E.unparsed, badRows });
+    const added = E.judged.added.filter((x) => mine(x.file));
+    if (added.length) { console.error(`  §47h the ${added.length} row(s) that would admit them (on purpose only — a new suite takes launchChrome / startChrome of scripts/cdp-page-target.mjs):`); for (const x of added) console.error(`    ${D.rowOf(x.file, E.per[x.file])},   // ${x.file}:${E.per[x.file].lines.join(',')} — ${D.WAITS[x.wait]}`); }
+    ok(added.length === 0, `§47h EVERY CHROME A SUITE SPAWNS WITH A DEVTOOLS PORT is through the door, or counted in ${D.LIST_FILE}: the list only falls, and a suite that ADDS a launch outside it is red by name${added.length ? ` — ADDED by ${added.length}: ${added.slice(0, 12).map((x) => x.file).join(', ')}${added.length > 12 ? ', …' : ''} (their rows above)` : ''}`);
+    const fell = E.judged.fell.filter((x) => mine(x.file));
+    if (fell.length) console.log(`  · §47h ${fell.length} listed file(s) fell (through the door, or gone) — not red; their rows drop at the move: ${fell.map((x) => `${x.file} ${x.listed}→${x.n}`).join(', ')}`);
+    ok(!E.per['scripts/cdp-page-target.mjs'] && !!CS.ROWS['scripts/cdp-page-target.mjs'], '§47h the door module is no launch site of its own: its spawn runs the CALLER\'s program and argv (its store census row says so)');
+  }
 }
 
 // 49. THE WAKE-DOOR CENSUS (r3 of agent groups, 2026-09-23). With auth OFF the
