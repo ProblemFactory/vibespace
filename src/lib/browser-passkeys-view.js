@@ -16,7 +16,7 @@ import { techFold } from './plain-words.js';   // r3632: where a damaged store's
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 async function act(url, init, what) {
   const r = await fetchJson(url, init);
-  if (!r || r.error) { showToast(t('{what} — {reason}', { what, reason: r && r.code === 'passkeys_unread' ? t("The passkeys could not be read right now \u2014 VibeSpace reads them again by itself. Nothing was changed: adding, removing or changing a passkey waits until they read.") : (r && r.error) || t('server unreachable') }), { type: 'error', duration: 9000 }); return null; }   // r3261: the hold in the page's own words
+  if (!r || r.error) { showToast(t('{what} — {reason}', { what, reason: r && r.code === 'passkeys_unread' ? t("The passkeys could not be read right now \u2014 VibeSpace reads them again by itself. Nothing was changed: adding, removing or changing a passkey waits until they read.") : r && r.code === 'passkeys_not_saved' ? t("The passkeys could not be saved on this computer \u2014 nothing was changed; try again.") : (r && r.error) || t('server unreachable') }), { type: 'error', duration: 9000 }); return null; }   // r3261: the hold in the page's own words
   return r;
 }
 const pkUrl = (pid, id) => `/api/browser/passkeys/${encodeURIComponent(pid)}${id ? '/' + encodeURIComponent(id) : ''}`;

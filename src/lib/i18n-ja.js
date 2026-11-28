@@ -7971,6 +7971,7 @@ export default {
   "Allowed — the page signs in": "許可しました — ページがログインします", // lane passkey-ui
   "Passkeys ({n})…": "パスキー（{n}）…", // lane passkey-ui
   "The passkeys could not be read right now — VibeSpace reads them again by itself. Nothing was changed: adding, removing or changing a passkey waits until they read.": "パスキーを今は読み取れません — VibeSpace が自動で読み直します。何も変更していません。パスキーの追加・削除・変更は読み取れるようになるまで待ちます。",   // r3261
+  "The passkeys could not be saved on this computer — nothing was changed; try again.": "このコンピューターにパスキーを保存できませんでした — 何も変更していません。もう一度お試しください。",   // B-574d r5834: a passkey choice not saved
   "Passkeys…": "パスキー…",   // r3261
   "The passkeys this profile keeps — site, user, who registered it, last use, policy": "このプロファイルが保存しているパスキー — サイト、ユーザー、登録者、最終使用、ポリシー", // lane passkey-ui
   "Ask each time": "毎回確認", // lane passkey-ui

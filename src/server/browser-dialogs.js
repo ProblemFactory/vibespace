@@ -286,6 +286,11 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
   const pkHeld = () => !!(pkStoreHold && pkStoreHold.held());
   /** the hold's refusal BY NAME (503 passkeys_unread) — the answer every writer gives while the store is unread */
   const pkHeldRefusal = (what) => ({ ok: false, code: 'passkeys_unread', status: 503, error: `${what}: ${pkStoreHold.words()}` });
+  // B-574d (lane nl-journals, 主开发 r5834 — the sign-in stores' unit, ALSO CURED): A PERSON's PASSKEY CHOICE THAT WAS NOT SAVED IS
+  // REFUSED BY NAME — the agents' switch, a policy, a removal. The release answered ok while the store's write had failed: the memory
+  // held the choice, the file did not, and a restart undid it (the agents' switch back on). The store's write is synced now, so a
+  // refused sync reaches here too. The memory is put back as it was: nothing changed, the person told so (the panel's own words)
+  const pkNotSaved = (what, before) => { pkCache = before; return { ok: false, code: 'passkeys_not_saved', status: 503, error: `${what}: the passkey store could not be saved on this computer — nothing was changed; try again` }; };
   const pkHeldFacts = () => { const h = pkStoreHold && pkStoreHold.held(); return h ? { file: 'browser-passkeys.json', code: h.code, since: h.since, words: pkStoreHold.words() } : null; };
   const pkIds = new Map(), pkAsks = new Map(), pkGrants = new Map();
   const pkGrantAsk = new WeakMap(); // r10 (acceptance r9 MINOR 1): a grant → the card whose «Allow once» made it — told when a later answer takes it back unused (pkGrantWithdrawn)
@@ -2665,14 +2670,14 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
     if (!rows.length) return { ok: false, code: 'not-found', error: `this profile holds no passkey "${String(ref || '').slice(0, 80)}" — \`vibespace-browser passkey list\`` };
     if (by !== 'user' && rows.some((r) => r.createdBy === 'human')) return { ok: false, code: 'owner_key', error: 'a passkey the owner registered is removed only by the owner (the Agent browser panel)' };
     const ids = new Set(rows.map((r) => r.credentialId));
-    const d = PS.dropRows(pkRead(), pid, (r) => ids.has(r.credentialId)); pkWrite(d.store); emit({ kind: 'passkeys', profileId: pid });
+    const before = pkRead(), d = PS.dropRows(before, pid, (r) => ids.has(r.credentialId)); if (!pkWrite(d.store) && pks) return pkNotSaved('removing a passkey', before); emit({ kind: 'passkeys', profileId: pid });   // r5834: not saved ⇒ refused, nothing removed
     return { ok: true, removed: d.rows.map(PS.publicRow) };
   }
   function passkeyPolicy(profileId, id, policy) {
     pkRead(); if (pkHeld()) return pkHeldRefusal('changing a passkey\'s policy');   // r3261: HELD — never «no passkey»
     const pid = String(profileId || ''); const rows = PS.findRows(PS.profileOf(pkRead(), pid).rows, id);
     if (rows.length !== 1 || !PS.POLICIES.includes(policy)) return { ok: false, code: rows.length ? 'bad-request' : 'not-found', error: rows.length ? `policy is ${PS.POLICIES.join(' | ')}` : `no passkey ${id}` };
-    pkWrite(PS.setPolicy(pkRead(), pid, rows[0].credentialId, policy)); emit({ kind: 'passkeys', profileId: pid });
+    const before = pkRead(); if (!pkWrite(PS.setPolicy(before, pid, rows[0].credentialId, policy)) && pks) return pkNotSaved('changing a passkey\'s policy', before); emit({ kind: 'passkeys', profileId: pid });   // r5834: not saved ⇒ refused, nothing changed
     return { ok: true, key: PS.publicRow(PS.profileOf(pkRead(), pid).rows.find((r) => r.credentialId === rows[0].credentialId)) };
   }
   /** lane passkey-ui: each profile's passkey count (the panel's "Passkeys (n)…") — counts only, never a row. */
@@ -2680,7 +2685,7 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
    *  like the keeper's proposal cards) — in memory, as the asks are: a server stop ends them. */
   function passkeyCards(browserKey) { const k = String(browserKey || ''); return k ? [...pkAsks.values()].filter((a) => String(a.browserKey || '').replace(/\.\d+$/, '') === k).sort((x, y) => x.at - y.at).map((a) => PS.cardBlock(a.card, a.at)) : []; }
   function passkeyCounts() { if (!pks) return {}; pkRead(); if (pkHeld()) return null; /* r3261: HELD — the count is UNKNOWN, never 0 */ const s = pkRead(); const out = {}; for (const pid of Object.keys(s.profiles || {})) out[pid] = PS.profileOf(s, pid).rows.length; return out; }
-  function passkeySwitch(profileId, on) { if (pks) { pkRead(); if (pkHeld()) return pkHeldRefusal('turning passkeys on or off for agents'); } /* r3261: HELD — refused by name, nothing written */ const pid = String(profileId || ''); pkWrite(PS.setAgentsOff(pkRead(), pid, !!on)); emit({ kind: 'passkeys', profileId: pid }); return { ok: true, agentsOff: !!on }; }
+  function passkeySwitch(profileId, on) { if (pks) { pkRead(); if (pkHeld()) return pkHeldRefusal('turning passkeys on or off for agents'); } /* r3261: HELD — refused by name, nothing written */ const pid = String(profileId || ''); const before = pkRead(); if (!pkWrite(PS.setAgentsOff(before, pid, !!on)) && pks) return pkNotSaved('turning passkeys on or off for agents', before); /* r5834: not saved ⇒ refused, nothing changed */ emit({ kind: 'passkeys', profileId: pid }); return { ok: true, agentsOff: !!on }; }
   /** `removeProfile`: the profile's keys go with it (said in the removal answer). */
   function dropPasskeys(profileId) { const pid = String(profileId || ''); if (pid) clearProfileLoginFencesOnStop(pid, watches.get(pid)); if (!pks) return 0; pkRead(); if (pkHeld()) throw Object.assign(new Error(pkStoreHold.words()), { code: 'passkeys_unread' }); /* r3261: HELD — a removed profile's keys are never «dropped» over an unread store (the keeper asks passkeysHeld first) */ const d = PS.dropProfile(pkRead(), pid); if (d.removed || pkRead().profiles[pid]) pkWrite(d.store); return d.removed; }
   function setTabsOf(fn) { tabsFn = typeof fn === 'function' ? fn : null; }

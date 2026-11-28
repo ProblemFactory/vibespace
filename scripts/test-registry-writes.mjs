@@ -16,7 +16,9 @@
 //         (browser-passkeys.json: the dialog watch's agents' switch), the sign-in reminders' ledger (browser-login-reminders.json: a
 //         reminder filed for a made-up unconfirmed sign-in a week old) and the integration credentials (integrations.json: a person's
 //         own key on a card) — rows of S1 and S2 (RED: the release's call of the exported writer); and the integration store's
-//         refused write CHANGES NOTHING: its memory reads the file again (RED: the memory kept — the refused card then lands later)
+//         refused write CHANGES NOTHING: its memory reads the file again (RED: the memory kept — the refused card then lands later);
+//         a person's passkey choice (the agents' switch) that was not saved is REFUSED by name, the memory put back (RED: the release's
+//         switch answers ok and the refused choice lands later)
 //   W  three registries written at a cadence go through THE STORE WRITER (src/store-writer.js) — designs.json (design-engine: every
 //      open, Rename, Remove, ask), doc-owners.json (doc-engine's owner memo: every lookup that sees an owner or a holder move) and
 //      feedback-outbox.json (feedback-forward: every send attempt that backs off — 主开发 r4730):
@@ -72,6 +74,8 @@ const PLUG = (id) => JSON.parse(fs.readFileSync(path.join(REPO, `scripts/fixture
 // S3's integration cards: three rows that take a key alone (scripts/test-browser-backend.mjs sets them so); the keys made up at run time
 const INT_CARDS = ['cloud:browserbase', 'cloud:kernel', 'cloud:browserless'];
 const INT_KEYS = [() => ({ apiKey: ['bb', 'userkey' + '0'.repeat(10)].join('_') }), () => ({ apiKey: 'k'.repeat(20) }), () => ({ apiKey: 'k'.repeat(20), apiUrl: 'https://chrome.example.net' })];
+// S3's passkey world over a given dialog watch (the REAL one, or an anchored copy for a red)
+const pkWorld = (Dm) => (M) => { const d = scratchDir('regw-passkeys-' + (++worldN)), lines = []; const e = Dm.create({ passkeys: M.passkeyFileStore({ dataDir: d }), log: { ...quiet, warn: (...a) => lines.push(a.join(' ')) } }); return { d, file: path.join(d, 'browser-passkeys.json'), e, lines }; };
 const REGS = [
   { rel: 'src/server/apps-engine.js', base: 'app-proposals.json', tag: '[apps]',
     world: (M) => { const d = scratchDir('regw-apps-' + (++worldN)), lines = []; const e = M.create({ access: {}, dataDir: d, log: { ...quiet, warn: (...a) => lines.push(a.join(' ')) } }); return { d, file: path.join(d, 'app-proposals.json'), e, lines }; },
@@ -103,10 +107,11 @@ const REGS = [
     rel0: '  const tmp = `${file}.tmp-${process.pid}`;\n  fs.writeFileSync(tmp, JSON.stringify(obj));\n  fs.renameSync(tmp, file);' },   // stale-pins: kept — the release's text: the red control's replacement, never an anchor
   // S3 — B-574d (lane nl-journals, 主开发 r5834): THE THREE STORES OF A PERSON's SIGN-INS, each through its real act
   { rel: 'src/server/browser-passkey-file.js', base: 'browser-passkeys.json', tag: '[passkeys]',
-    world: (M) => { const d = scratchDir('regw-passkeys-' + (++worldN)), lines = []; const e = require(path.join(REPO, 'src/server/browser-dialogs.js')).create({ passkeys: M.passkeyFileStore({ dataDir: d }), log: { ...quiet, warn: (...a) => lines.push(a.join(' ')) } }); return { d, file: path.join(d, 'browser-passkeys.json'), e, lines }; },
+    world: (M) => pkWorld(require(path.join(REPO, 'src/server/browser-dialogs.js')))(M),
     act: (w, n) => w.e.passkeySwitch(`bp-0000m00${n}`, true),   // a person's switch (agents off for a made-up profile): ONE write of the store
     mark: (w, n) => `bp-0000m00${n}`,
-    failed: (w) => w.lines.some((l) => /the passkey store was not written — .*EIO/.test(l)),   // the dialog watch's pkWrite: false, said by name
+    failed: (w, r) => !!r && r.ok === false && r.code === 'passkeys_not_saved' && w.lines.some((l) => /the passkey store was not written — .*EIO/.test(l)),   // pkWrite's false, said; the switch REFUSED by name (also cured)
+    putBack: true,
     tip: '    write: (o) => writeJsonAtomic(o),',
     rel0: "    write: (o) => require('../channel-store.js').writeJsonAtomic(file, o, { mode: 0o600 })," },   // stale-pins: kept — the release's text: the red control's replacement, never an anchor
   { rel: 'src/server/browser-logins.js', base: 'browser-login-reminders.json', tag: '[browser-login]',
@@ -180,6 +185,18 @@ console.log('S3 the integration store\'s refused write changes nothing: its memo
   let red = null, why = null;
   try { red = scene(R, asModule(REL, anchored(srcOf(REL), ' catch (e) { state = null; throw e; }', ' catch (e) { throw e; }', 's3-integrations-memory-kept')), 'EIO'); } catch (e) { why = e.message; }
   ok(!!red && red.putBack === false, 'S3 RED CONTROL integrations.json: the memory KEPT after a refused write (the release\'s) — the refused card lands with the next act, though the person was told it failed', facts(red) || why);
+}
+
+console.log('S3 a person\'s passkey choice that was not saved is refused by name; the memory put back');
+{
+  const P = REGS.find((x) => x.base === 'browser-passkeys.json'), DREL = 'src/server/browser-dialogs.js';
+  const facts = (x) => x && { answer: x.r && { ok: x.r.ok, code: x.r.code || null }, putBack: x.putBack, refusedInFile: (x.now || '').includes(P.mark(x.w, 2)) };
+  const t = scene(P, require(path.join(REPO, P.rel)), 'EIO');
+  ok(!!t.r && t.r.ok === false && t.r.code === 'passkeys_not_saved' && /nothing was changed/.test(t.r.error || '') && t.putBack === true,
+    'S3 browser-passkeys.json: a person\'s switch (agents off) whose write is refused at the sync is REFUSED by name (passkeys_not_saved, «nothing was changed») and the memory is put back — the next act\'s landing carries no trace of it', facts(t));
+  let red = null, why = null;
+  try { red = scene({ ...P, world: pkWorld(asModule(DREL, anchored(srcOf(DREL), "const before = pkRead(); if (!pkWrite(PS.setAgentsOff(before, pid, !!on)) && pks) return pkNotSaved('turning passkeys on or off for agents', before);", 'pkWrite(PS.setAgentsOff(pkRead(), pid, !!on));', 's3-passkeys-switch-release'))) }, require(path.join(REPO, P.rel)), 'EIO'); } catch (e) { why = e.message; }   // stale-pins: kept — the release's switch: the red control's replacement, never an anchor
+  ok(!!red && !!red.r && red.r.ok === true && red.putBack === false, 'S3 RED CONTROL browser-passkeys.json: the release\'s switch answers ok while its write failed, and the refused choice lands with the next act', facts(red) || why);
 }
 
 console.log('S2 a file system with no sync at all: the write lands, said ONCE a run');

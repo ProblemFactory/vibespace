@@ -7972,6 +7972,7 @@ export default {
   "Allowed — the page signs in": "已允许——网页正在登录", // lane passkey-ui
   "Passkeys ({n})…": "通行密钥（{n}）…", // lane passkey-ui
   "The passkeys could not be read right now — VibeSpace reads them again by itself. Nothing was changed: adding, removing or changing a passkey waits until they read.": "暂时无法读取通行密钥 — VibeSpace 会自动重新读取。没有做任何更改：添加、删除或更改通行密钥要等能读取后才能进行。",   // r3261
+  "The passkeys could not be saved on this computer — nothing was changed; try again.": "无法在这台电脑上保存通行密钥 — 没有做任何更改；请重试。",   // B-574d r5834: a passkey choice not saved
   "Passkeys…": "通行密钥…",   // r3261
   "The passkeys this profile keeps — site, user, who registered it, last use, policy": "这个 profile 存着的通行密钥——站点、用户、谁注册的、最近使用、策略", // lane passkey-ui
   "Ask each time": "每次问", // lane passkey-ui
