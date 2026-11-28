@@ -80,6 +80,7 @@ const secretName = (e, depth = 0) => {
   if (e.type === 'CallExpression') {
     const c = e.callee, cn = c.type === 'Identifier' ? c.name : c.type === 'MemberExpression' && !c.computed && c.property.type === 'Identifier' ? c.property.name : null;
     if (nameIsSecret(cn)) return cn;
+    if (c.type === 'MemberExpression') { const on = secretName(c.object, depth + 1); if (on) return on; }   // ${shareToken.trim()}
     for (const x of e.arguments) { const n = secretName(x, depth + 1); if (n) return n; }
     return null;
   }
@@ -330,7 +331,7 @@ export function scan(repo, { patch = {}, files = filesOf(repo) } = {}) {
         if (live(v) && optionSecret(m[1])) judged.push([vi, vi + v.length + 2]);   // its value's marks are that key's
       }
       // B-1754: a URL's sign-in part holding a run's value; then each secret-named hole outside a judged value — a POSITIONAL word
-      for (const m of text.matchAll(/:\/\/([^\s\/@'"]*)@/g)) if (live(m[1])) { out.push({ key: 'url-sign-in', kind: 'url', live: true, at: a.loc.start.line, wpos: a.start }); judged.push([m.index, m.index + m[0].length]); }
+      for (const m of text.matchAll(/:\/\/([^\s\/@'"]*)@/g)) if (live(m[1]) && (m[1].includes(':') || m[1].includes(SN))) { /* a sign-in's password half: a user name alone is none */ out.push({ key: 'url-sign-in', kind: 'url', live: true, at: a.loc.start.line, wpos: a.start }); judged.push([m.index, m.index + m[0].length]); }
       let k = -1;
       for (let i = text.indexOf(SN); i >= 0; i = text.indexOf(SN, i + 1)) { k++; if (!judged.some(([s, e]) => i >= s && i < e)) out.push({ key: w.names[k] || '(a hole)', kind: 'positional', live: true, at: a.loc.start.line, wpos: a.start }); }
       return out;
@@ -366,6 +367,7 @@ export function scan(repo, { patch = {}, files = filesOf(repo) } = {}) {
     }
     // a hole: its text when the census can read it, else its mark (SN when its expression is named like a secret, else NUL)
     function holeOf(e, at, stack, depth) {
+      if (e.type === 'Identifier' && nameIsSecret(e.name)) return { text: SN, names: [e.name] };   // a secret's name is kept, never read in place
       const w = /^(?:Identifier|TemplateLiteral|BinaryExpression|Literal|CallExpression)$/.test(e.type) ? wordOf(e, at, stack, depth + 1) : null;
       if (w) return w;
       const nm = secretName(e);
@@ -607,8 +609,8 @@ export const ARGV_ROWS = Object.freeze([
  *  count, why — the manual quoted («…») at its version, the card's words (an English key the card says, with a zh and a ja row)].
  *  A place gone or counted otherwise, a why quoting no manual, a card or a dictionary without the words ⇒ RED */
 export const REMOTE_ARGV_ROWS = Object.freeze([
-  ['src/machine-mounts.js', 'net use', "`net use * ${davUrl.replace(/^https?:/, m => m)} /user:vibespace %VS_PASS% /persistent:no`", 1, "B-1754 (3): Windows' net use on the paired machine (the push mount's Windows rung). Its manual (Microsoft Learn «Net use», Windows Server 2012 R2 and 2012, Applies To … Windows 8, 2016-08-31): «Specifies the password needed to access the shared resource. Type an asterisk (*) to produce a prompt for the password.» — the password in the arguments or typed by a person, no file, env or input. So the hub hands the pass in the ENV of cmd (the device road alone carries one) and cmd puts it (%VS_PASS%) into net use's words on the machine for the second it runs", "Windows’ net use takes this mount’s pass only in its command-line arguments (its manual gives no other way): another user of that machine can read it during the second the mount starts."],
-  ['src/machine-mounts.js', 'mount_webdav', '`${READ_PASS} exec mount_webdav -S "$1$VS_PASS$2" "$3"`', 1, "B-1754 (3): macOS's mount_webdav on the paired machine (the push mount's last Mac rung). Its manual (mount_webdav(8), Apple webdavfs, .Dd October 27, 2008): «-i Interactive mode, you are prompted for the username and password.» and «the -a fd option is considered deprecated in Mac OS X 10.4 and may not be supported in future releases» — a person's prompt, a deprecated fd: the sign-in rides the URL. The hub hands the pass on the run's input and the machine's sh puts it into the URL; mount_webdav hands its words on to webdavfs_agent (its source: «execve(PRIVATE_WEBDAVFS_AGENT_COMMAND, argv_child, env);»), which keeps them while the mount is up", "macOS’s mount_webdav takes this mount’s pass only inside its address (its manual gives no other way) and keeps it in its command-line arguments while the mount is up: another user of that Mac can read it. Mounting again once rclone can mount there (macFUSE installed, or rclone 1.66 or later) keeps the pass out of them."],
+  ['src/machine-mounts.js', 'net use', "`net use * ${davUrl.replace(/^https?:/, m => m)} /user:vibespace %VS_PASS% /persistent:no`", 1, "B-1754 (3): Windows' net use on the paired machine (the push mount's Windows rung). Its manual (Microsoft Learn «Net use», Windows Server 2012 R2 and 2012, Applies To … Windows 8, 2016-08-31): «Specifies the password needed to access the shared resource. Type an asterisk (*) to produce a prompt for the password.» — the password in the arguments or typed by a person, no file, env or input. So the hub hands the pass in the ENV of cmd (the device road alone carries one) and cmd puts it (%VS_PASS%) into net use's words on the machine while it runs", "Windows’ net use holds this mount’s pass in its command-line arguments while the mount starts (its manual gives no way but its arguments or a person typing it): a program on that machine allowed to read other programs’ command lines can see it then."],
+  ['src/machine-mounts.js', 'mount_webdav', '`${READ_PASS} exec mount_webdav -S "$1$VS_PASS$2" "$3"`', 1, "B-1754 (3): macOS's mount_webdav on the paired machine (the push mount's last Mac rung). Its manual (mount_webdav(8), Apple webdavfs, .Dd October 27, 2008): «-i Interactive mode, you are prompted for the username and password.» and «the -a fd option is considered deprecated in Mac OS X 10.4 and may not be supported in future releases» — a person's prompt, a deprecated fd: the sign-in rides the URL. The hub hands the pass on the run's input and the machine's sh puts it into the URL; mount_webdav hands its words on to webdavfs_agent (its source: «execve(PRIVATE_WEBDAVFS_AGENT_COMMAND, argv_child, env);»), which keeps them while the mount is up", "macOS’s mount_webdav takes this mount’s pass inside its address (its manual gives no way but the address or a person typing it) and keeps it in its command-line arguments while the mount is up: a program on that Mac allowed to read other programs’ command lines can see it. Mounting again once rclone’s own mount works there (for example with macFUSE installed) keeps the pass out of them."],
 ]);
 /** THE NAMED REMOTE WORDS' JUDGE: (file) → its text (a control hands a patched one) ⇒ the reds, by name */
 export function remoteArgvJudge(read, { rows = REMOTE_ARGV_ROWS, card = 'src/lib/sidebar-mounts.js', dicts = ['src/lib/i18n-zh.js', 'src/lib/i18n-ja.js'] } = {}) {
@@ -616,7 +618,7 @@ export function remoteArgvJudge(read, { rows = REMOTE_ARGV_ROWS, card = 'src/lib
   for (const [file, prog, place, count, why, words] of rows) {
     const n = String(read(file) || '').split(place).length - 1;
     if (n !== count) red.push(`REMOTE ARGV ROW ${file} ${prog}: its place «${place.slice(0, 70)}» ${n}× (the row says ${count}) — the road moved: restate the row, or delete it with its card's words`);
-    if (!/manual/i.test(String(why)) || !/«[^»]{12,}»/.test(String(why))) red.push(`REMOTE ARGV ROW ${file} ${prog}: its why quotes the program's own published manual («…») at a named version`);
+    if (!/manual/i.test(String(why)) || !/«[^»]{12,}»/.test(String(why)) || !/\b(?:19|20)\d\d\b/.test(String(why))) red.push(`REMOTE ARGV ROW ${file} ${prog}: its why quotes the program's own published manual («…») at a named version`);
     if (!String(read(card) || '').includes(`tr('${words}')`)) red.push(`REMOTE ARGV ROW ${file} ${prog}: the mount's card (${card}) does not say its words`);
     for (const d of dicts) if (!String(read(d) || '').includes(JSON.stringify(words) + ':')) red.push(`REMOTE ARGV ROW ${file} ${prog}: ${d} has no row for the card's words`);
   }

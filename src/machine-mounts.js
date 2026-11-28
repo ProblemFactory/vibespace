@@ -509,7 +509,7 @@ class MachineMounts {
     }
     // B-1754: an ENV the run hands its machine (a secret's road to a program that reads it nowhere but its words) rides the
     // device road alone — ssh would drop it (a remote command's env needs the server's AcceptEnv): refused, never run without it
-    if (env) throw Object.assign(new Error(`a run of ${cmd} hands its machine an env, which only the device road carries — refused before it started`), { code: 'env_needs_device' });
+    if (env) throw Object.assign(new Error(`a run of ${cmd} hands its machine an env, which only the device road carries — not run over ssh (ssh would drop it)`), { code: 'env_needs_device' });
     const sshArgs = [...this.hosts.sshArgs(h, { multiplex: true }), '--', [cmd, ...args.map((a) => `'${String(a).replace(/'/g, `'\\''`)}'`)].join(' ')];
     const { feedStdin, sshRefusal } = require('./hosts.js'); // THE ONE STDIN FEED (lane hub-dies-dead-ssh-host): a dead machine's EPIPE is an answer, never the hub's death
     return await new Promise((resolve) => {
@@ -649,6 +649,9 @@ class MachineMounts {
     if (door) door.setTokenId(shareTokenId);   // B-7f0b: the door serves THIS mount's pass and no other
     try {
     const davUrl = base + '/dav';
+    // B-1754 (the fresh read's S3): a program's own words on its failure may echo what it was handed — every failure text
+    // built below is cut free of the pass first (its output never reaches a message, an event or the page with it)
+    const scrub = (s) => String(s || '').split(shareToken).join('…');
     const osKind = await this.detectOS(hostId);
     const home = await this._remoteHome(hostId);
     // '~/x' typed into the dialog must mean the MACHINE's home (inc-mtl78uhs,
@@ -669,9 +672,12 @@ class MachineMounts {
       // in the ENV of cmd, which puts it (%VS_PASS%, its own documented substitution) into net use's words on the machine:
       // never the hub's words, never cmd's. Only the device road carries an env: a machine reached by ssh alone is refused,
       // with its way on (pair it with the device agent)
-      if (!(this.hosts.get(hostId).transport === 'dial' || this.hosts.dataPlaneOn?.())) throw MW.refusal('push_windows_needs_device');
-      const r = await this._run(hostId, 'cmd', ['/c', `net use * ${davUrl.replace(/^https?:/, m => m)} /user:vibespace %VS_PASS% /persistent:no`], { env: { VS_PASS: shareToken }, secret: shareToken });
-      if (r.code !== 0) throw MW.refusal('net_use_failed', { detail: (r.stderr || r.stdout).slice(0, 200) });
+      // (the fresh read's M1: a graduated hub tries the device first for EVERY machine — the refusal is the run's own answer,
+      // whichever road it fell to)
+      let r;
+      try { r = await this._run(hostId, 'cmd', ['/c', `net use * ${davUrl.replace(/^https?:/, m => m)} /user:vibespace %VS_PASS% /persistent:no`], { env: { VS_PASS: shareToken }, secret: shareToken }); }
+      catch (e) { if (e && e.code === 'env_needs_device') throw MW.refusal('push_windows_needs_device'); throw e; }
+      if (r.code !== 0) throw MW.refusal('net_use_failed', { detail: scrub(r.stderr || r.stdout).slice(0, 200) });
       method = 'net-use';
     } else {
       // MOUNT LADDER (2.369.12, inc-mtl78uhs — userW's Mac HAS macFUSE, yet
@@ -716,7 +722,7 @@ class MachineMounts {
           // the daemon child now writes to logf too — pull its tail so the
           // dialog shows the REAL reason, not an empty message
           const tail = await this._run(hostId, 'sh', ['-c', `tail -c 500 '${logf}' 2>/dev/null`]).catch(() => ({ stdout: '' }));
-          const detail = ((r.stderr || r.stdout || '').trim() || (tail.stdout || '').trim() || `no output — see ${logf} on the machine`);
+          const detail = scrub((r.stderr || r.stdout || '').trim() || (tail.stdout || '').trim() || `no output — see ${logf} on the machine`);
           throw new Error(`rclone ${sub} failed: ` + detail.slice(0, 400));
         }
       };
@@ -738,7 +744,7 @@ class MachineMounts {
           // the pass while the mount is up (B-1754 (3): a named row of the spawn census, said on the mount's card)
           const at = davUrl.indexOf('://') + 3;
           const r = await this._run(hostId, 'sh', ['-c', `${READ_PASS} exec mount_webdav -S "$1$VS_PASS$2" "$3"`, 'sh', davUrl.slice(0, at) + 'vibespace:', '@' + davUrl.slice(at), mp], passIn);
-          if (r.code !== 0) throw new Error('mount_webdav failed: ' + (r.stderr || r.stdout).slice(0, 200));
+          if (r.code !== 0) throw new Error('mount_webdav failed: ' + scrub(r.stderr || r.stdout).slice(0, 200));
         } });
       } else {
         rungs.push({ method: 'rclone-webdav', run: () => runRclone('fuse') });

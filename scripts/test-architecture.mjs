@@ -6812,15 +6812,16 @@ await section(async () => {
     const relNet = m93(mm94s, "/user:vibespace %VS_PASS% /persistent:no`], { env: { VS_PASS: shareToken }, secret: shareToken });", "/user:vibespace ${shareToken} /persistent:no`]);");   // stale-pins: kept — the release's word, put back as the control
     const relWeb = m93(mm94s, "const r = await this._run(hostId, 'sh', ['-c', `${READ_PASS} exec mount_webdav -S \"$1$VS_PASS$2\" \"$3\"`, 'sh', davUrl.slice(0, at) + 'vibespace:', '@' + davUrl.slice(at), mp], passIn);", "const url2 = davUrl.replace('://', `://vibespace:${shareToken}@`);\n          const r = await this._run(hostId, 'mount_webdav', ['-S', url2, mp]);");   // stale-pins: kept
     const relRc = m93(mm94s, 'RCLONE_CONFIG_VSDAV_BEARER_TOKEN="$VS_PASS"`;', "RCLONE_CONFIG_VSDAV_BEARER_TOKEN='${shareToken}'`;");   // stale-pins: kept
-    const q94s = "function f(run, tokenId, k, pass, tokenEnv) {\n  run('x', [`--for=${tokenId}`, `https://h.example.test/${k}`, `item ${k}`, `--token-file=${k}`]);\n  run('y', ['--env-name', `${tokenEnv}`, `${pass ? 'on' : 'off'}`]);\n}\n";
+    const q94s = "function f(run, tokenId, k, pass, tokenEnv, user, host) {\n  run('x', [`--for=${tokenId}`, `https://h.example.test/${k}`, `item ${k}`, `--token-file=${k}`, `ssh://${user}@${host}/x`]);\n  run('y', ['--env-name', `${tokenEnv}`, `${pass ? 'on' : 'off'}`]);\n}\n";
     const wq94s = (C.scan(REPO, { files: ['src/zz-q94s.js'], patch: { 'src/zz-q94s.js': q94s } }).opts || []).map((o) => o.key);
     const qr94s = one94s('src/zz-q94s.js', q94s);
     const c94s = [
       ["a POSITIONAL word: the release's net use (/user:vibespace ${shareToken})", !!relNet && one94s('src/machine-mounts.js', relNet).some((x) => x.startsWith('SECRET WORD ON ARGV src/machine-mounts.js') && x.includes('a hole named shareToken'))],
       ["a URL's SIGN-IN part: the release's mount_webdav (vibespace:${shareToken}@, a .replace)", !!relWeb && one94s('src/machine-mounts.js', relWeb).some((x) => x.startsWith('URL SIGN-IN ON ARGV src/machine-mounts.js'))],
+      ['a secret through a method call and a secret named before it is read (the fresh read\'s S2)', one94s('src/zz-s2.js', "function g(run, shareToken, raw) {\n  const authToken = 'Bearer ' + raw;\n  run('a', [`login ${shareToken.trim()}`]);\n  run('b', [`h ${authToken}`]);\n}\n").filter((x) => x.startsWith('SECRET WORD ON ARGV src/zz-s2.js')).length === 2],
       ["a line BUILT BY A CALL: the release's rclone line (rcloneLine()'s line, its env words)", !!relRc && one94s('src/machine-mounts.js', relRc).some((x) => x.startsWith('SECRET ON ARGV src/machine-mounts.js') && x.includes('RCLONE_CONFIG_VSDAV_BEARER_TOKEN'))],
     ];
-    ok(c94s.every(([, v]) => v) && qr94s.length === 0 && wq94s.includes('for') && wq94s.includes('token-file'), `§94 B-1754 CONTROLS: ${c94s.map(([n, v]) => `${n} (${v ? 'RED' : 'WRONG'})`).join(', ')}; QUIET (its words read: ${wq94s.join(' ') || 'NONE'}): an id named like a token, an env NAME, a URL with no sign-in, a plain positional hole${qr94s.length ? ' — WRONG: ' + qr94s.join(' | ') : ''}`);
+    ok(c94s.every(([, v]) => v) && qr94s.length === 0 && wq94s.includes('for') && wq94s.includes('token-file'), `§94 B-1754 CONTROLS: ${c94s.map(([n, v]) => `${n} (${v ? 'RED' : 'WRONG'})`).join(', ')}; QUIET (its words read: ${wq94s.join(' ') || 'NONE'}): an id named like a token, an env NAME, a URL with no sign-in and one with a user name alone, a plain positional hole${qr94s.length ? ' — WRONG: ' + qr94s.join(' | ') : ''}`);
   }
 });
 // §95 A STORAGE SECRET NEVER RIDES `rclone obscure <plain>` ON ARGV (lane mount-password-off-argv, B-d752 —

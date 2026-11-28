@@ -43,8 +43,8 @@ export function pullErrorText(m) { return mountErrorText(m); }
 /** B-1754 (3): a push mount whose program on that machine takes its pass in its own words alone (its manual's one road — the
  *  spawn census's REMOTE_ARGV_ROWS) says so on its card, in a person's words; '' for every other way it was mounted */
 export function pushPassWords(method) {
-  if (method === 'net-use') return tr('Windows’ net use takes this mount’s pass only in its command-line arguments (its manual gives no other way): another user of that machine can read it during the second the mount starts.');
-  if (method === 'mount_webdav') return tr('macOS’s mount_webdav takes this mount’s pass only inside its address (its manual gives no other way) and keeps it in its command-line arguments while the mount is up: another user of that Mac can read it. Mounting again once rclone can mount there (macFUSE installed, or rclone 1.66 or later) keeps the pass out of them.');
+  if (method === 'net-use') return tr('Windows’ net use holds this mount’s pass in its command-line arguments while the mount starts (its manual gives no way but its arguments or a person typing it): a program on that machine allowed to read other programs’ command lines can see it then.');
+  if (method === 'mount_webdav') return tr('macOS’s mount_webdav takes this mount’s pass inside its address (its manual gives no way but the address or a person typing it) and keeps it in its command-line arguments while the mount is up: a program on that Mac allowed to read other programs’ command lines can see it. Mounting again once rclone’s own mount works there (for example with macFUSE installed) keeps the pass out of them.');
   return '';
 }
 /** api() for the mount doors: a refusal comes back WORDED (its message in the reader's language; code, body, door kept) —
