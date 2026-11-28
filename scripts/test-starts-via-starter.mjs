@@ -671,9 +671,26 @@ say('⑩ B-323e\'S REMAINDER, the login-shell look (lane bl-chat-b, 主开发 r2
 WD.section('⑩');
 {
   const prev10 = answer;
-  // a scratch process's life read from /proc (gone, or a zombie: no longer running) — never a signal
-  const gone10 = (pid) => { try { const st = fs.readFileSync(`/proc/${pid}/stat`, 'utf8'); return st.slice(st.lastIndexOf(')') + 2).split(' ')[0] === 'Z'; } catch { return true; } };
-  const waitGone = async (pid) => { for (let i = 0; i < 300 && !gone10(pid); i++) await new Promise((r) => setTimeout(r, 10)); return gone10(pid); };
+  // a scratch process's life read from /proc — never a signal. r5668 (its first-try red on the box after 2.369.423's push): ONE READ
+  // DECIDES EACH LOOK — its stat, then its status, once — and the verdict is that look's: GONE (unreadable, a zombie Z, or dead X: the
+  // instant its reaper releases it), or its SIGKILL PENDING (the group end reached it; the kernel finishing a task in an uninterruptible
+  // wait). Nothing is read again after the wait: the release's wait read the job a SECOND time once its loop had seen it «gone» — a
+  // zombie whose reaper was releasing it reads X for an instant, which it counted alive, so it said «the job gone: false» of a job its
+  // group's SIGKILL had already ended. `rd` is the leg's own read of a /proc file (a placement hands its sequence in)
+  const SIGKILL_BIT = 1n << 8n;   // signal 9 in the pending masks (bit 9 − 1)
+  const look10 = (pid, rd = (f) => fs.readFileSync(f, 'utf8')) => {
+    let st; try { st = rd(`/proc/${pid}/stat`); } catch { return { gone: true, state: 'gone' }; }
+    const state = st.slice(st.lastIndexOf(')') + 2).split(' ')[0];
+    if (state === 'Z' || state === 'X') return { gone: true, state };
+    let sts; try { sts = rd(`/proc/${pid}/status`); } catch { return { gone: true, state: 'gone' }; }
+    const kill = ['SigPnd', 'ShdPnd'].some((k) => { const m = new RegExp('^' + k + ':\\s*([0-9a-fA-F]+)', 'm').exec(sts); return !!m && (BigInt('0x' + m[1]) & SIGKILL_BIT) !== 0n; });
+    return { gone: kill, state: kill ? `${state} KILL-PENDING` : state };
+  };
+  const waitGone = async (pid, { rd, looks = 300 } = {}) => {
+    const t0 = Date.now(); let v = look10(pid, rd), n = 1;
+    for (; !v.gone && n < looks; n++) { await new Promise((r) => setTimeout(r, 10)); v = look10(pid, rd); }
+    return { ...v, looks: n, ms: Date.now() - t0 };   // the LAST look's verdict, its state and the measured time to it — never read again
+  };
   // r2917: the leftover a RED leaves (the shell's job, the holder outside the group) waits on ITS OWN fifo, which the shell made and
   // named; this suite ends it BY THAT HANDLE — the fifo opened for writing and closed ends the wait — never by a number signalled
   const endByFifo = (f) => { if (!f) return; let fd = null; try { fd = fs.openSync(f, fs.constants.O_WRONLY | fs.constants.O_NONBLOCK); fs.writeSync(fd, '\n'); } catch { /* no reader left: it has ended */ } finally { if (fd !== null) try { fs.closeSync(fd); } catch { } } };
@@ -688,9 +705,10 @@ WD.section('⑩');
   const sessionLegs = async (S, road) => {
     const fa = fifoName('job');
     const r = await S.run('/bin/bash', ['-c', LINE], { timeoutMs: 8000, capture: true, maxBuffer: 64 * 1024, envAdd: { PATH: process.env.PATH || '', VS_WAIT_FIFO: fa }, session: { cwd: CWD10 } });
-    const f = read10(r), jobGone = f.job > 1 ? await waitGone(f.job) : false;
+    const f = read10(r), w = f.job > 1 ? await waitGone(f.job) : { gone: false, state: 'no job read', looks: 0, ms: 0 }, jobGone = w.gone;
+    if (!jobGone) endByFifo(fa);   // a job the group end did not reach is ended by its own fifo (r2917: the handle, never its number)
     ok(!!r && r.timedOut !== true && r.code === 0 && f.answered && f.cwd === CWD10 && f.job > 1 && jobGone,
-      `(${road}) a SESSION child answers when the shell ends — its job left holding the pipe, the session's group ended by the starter (the job gone: ${jobGone}), in its own folder (${f.cwd === CWD10})`, { r: r && { timedOut: r.timedOut, code: r.code, unknown: r.unknown }, f, jobGone });
+      `(${road}) a SESSION child answers when the shell ends — its job left holding the pipe, the session's group ended by the starter (the job gone: ${jobGone} — its last look ${w.state}, ${w.looks} look(s), +${w.ms} ms), in its own folder (${f.cwd === CWD10})`, { r: r && { timedOut: r.timedOut, code: r.code, unknown: r.unknown }, f, w });
     const fr = fifoName('job');
     const red = await S.run('/bin/bash', ['-c', LINE], { timeoutMs: 500, capture: true, maxBuffer: 64 * 1024, envAdd: { PATH: process.env.PATH || '', VS_WAIT_FIFO: fr } });
     endByFifo(fr);   // the job left holding the pipe — ended by its fifo (r2917: the handle, never its number)
@@ -721,6 +739,21 @@ WD.section('⑩');
   for (let i = 0; i < 6 && !S2.stats().direct; i++) await S2.run('/bin/bash', ['-c', 'true'], { timeoutMs: 500 });
   ok(S2.stats().direct === true, '(b) the starter that ends at once falls to the old road (the direct start) after its two faults', S2.stats());
   await sessionLegs(S2, 'b, the old road');
+  // r5668 — THE RED PLACED, AND THE CURE: a stat read SEQUENCE handed to the wait (the kernel's own states of a released zombie, in
+  // order — the loop's look meets Z, the next read X); never a load. RED: the release's wait, verbatim but for its read, reads the job a
+  // second time after its loop's «gone» and says «not gone». The cure reads gone at that very look; a SIGKILL pending is gone; a job the
+  // group end never reached (S, nothing pending) stays NOT gone through every look — the leg still reads a starter that does not end it
+  const statOf10 = (state) => `4180021 (bash) ${state} 4179990 4179990 4179990 0 -1 4194560 0 0 0 0 0 0 0 0 20 0 1 0 1 0 0`;
+  const seq10 = (...states) => { let i = 0; return (f) => { if (f.endsWith('/status')) return 'Name:\tbash\nSigPnd:\t0000000000000000\nShdPnd:\t0000000000000000\n'; const st = states[Math.min(i, states.length - 1)]; i++; if (st === 'gone') { const e = new Error('ENOENT'); e.code = 'ENOENT'; throw e; } return statOf10(st); }; };
+  const releaseWait = async (pid, rd) => { const gone10 = (p) => { try { const st = rd(`/proc/${p}/stat`); return st.slice(st.lastIndexOf(')') + 2).split(' ')[0] === 'Z'; } catch { return true; } }; for (let i = 0; i < 300 && !gone10(pid); i++) await new Promise((r) => setTimeout(r, 10)); return gone10(pid); };
+  const placedRelease = await releaseWait(4180021, seq10('Z', 'X'));
+  ok(placedRelease === false, `(b) RED, PLACED: the release's wait over a zombie its reaper releases (Z at its loop's look, X at the read after it) says «the job gone: ${placedRelease}» — the box's first-try red, at will`);
+  const pz = await waitGone(4180021, { rd: seq10('Z', 'X') }), px = await waitGone(4180021, { rd: seq10('X', 'gone') });
+  ok(pz.gone && pz.state === 'Z' && pz.looks === 1 && px.gone && px.state === 'X', `(b) THE CURE: one read decides each look — Z at the first look is gone (${pz.state}, ${pz.looks} look), and X is gone too (${px.state})`, { pz, px });
+  const pk = await waitGone(4180021, { rd: (() => { const r = seq10('D'); return (f) => (f.endsWith('/status') ? 'Name:\tbash\nSigPnd:\t0000000000000100\nShdPnd:\t0000000000000000\n' : r(f)); })() });
+  ok(pk.gone && pk.state === 'D KILL-PENDING', `(b) …a job in an uninterruptible wait with its SIGKILL pending: the group end reached it — gone by that look (${pk.state})`, pk);
+  const ps = await waitGone(4180021, { rd: seq10('S'), looks: 5 });
+  ok(!ps.gone && ps.state === 'S' && ps.looks === 5, `(b) RED for the cure: a job the group end never reached (S, nothing pending) is NOT gone at any look (${ps.looks} looks: ${ps.state}) — the leg still reads a starter that leaves its job`, ps);
   // (d) r2862 — A HOLDER OUTSIDE THE GROUP (the person's rc starts `setsid <tool> &` with no redirect: it keeps the shell's output open
   //     and sits in a session of its own, which the group end cannot reach). THE LAW: the run is answered at the shell's exit, the
   //     entry leaves the held list, and the group is signalled ONCE — nothing to that number after the leader's exit, at the bound or
