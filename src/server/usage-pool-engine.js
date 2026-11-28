@@ -406,6 +406,12 @@ function usageIdentityGroupsCached() {
   }
   return _identGroupsMemo.groups;
 }
+/** THE MEMO AS IT STANDS (B-87fd (1), 主开发 r5584 P2): the identity groups the hub last built — never built here (a build lists the usage
+ *  folder and reads every file in it), and none past a landing (the memo's own law above). null = no memo to read */
+function usageIdentityGroupsMemo() {
+  let landed = null; try { landed = typeof accounts.landedEpoch === 'function' ? accounts.landedEpoch() : null; } catch { landed = null; }
+  return _identGroupsMemo.groups && _identGroupsMemo.landed === landed ? _identGroupsMemo.groups : null;
+}
 const usageEstimator = new UsageEstimator({
   anchorsDir: path.join(rootDir, 'data', 'usage-anchors'),
   usageHistory: () => usageHistory, // declared far below — lazy ref (TDZ)
@@ -726,7 +732,9 @@ function heldWallWhy(id, readCache) {
 }
 const HELD_READING = Object.freeze({ held: 'same-instant' });   // the held row's reading: a mark, no numbers
 const _heldPlacedSaid = new Set();   // `${pool}|${default}` a held default's start move was said for (once, bounded)
-function poolReadReading({ group = true } = {}) {
+// `memoOnly` (r5584 P2): the group's stand-in from the memo as it stands, and inside a press's claim door the claims store as it stands —
+// no ask of the mount beyond the member's own reading file (the bill question's reader, poolBillView)
+function poolReadReading({ group = true, memoOnly = false } = {}) {
   return (id) => {
     if (heldForPool(id)) return HELD_READING;
     let raw = null;
@@ -739,7 +747,7 @@ function poolReadReading({ group = true } = {}) {
     // NOT THERE is «no reading» (the law above; the release kept it only while its memo predated the file's last reading). The owner is
     // compared by its MEMBER id (`cacheOwner`), so the machine's own login rows (their pseudo ids) keep the law too (r3959)
     if (group) try {
-      for (const [, g] of usageIdentityGroupsCached()) {
+      for (const [, g] of (memoOnly ? usageIdentityGroupsMemo() || [] : usageIdentityGroupsCached())) {
         if (g.accountIds.includes(id) && g.cache && g.cacheOwner !== id && (g.cache.fetchedAt || 0) > (raw?.fetchedAt || 0)) { raw = quotaModel.withOwnAbsence(g.cache, raw); break; } // a sibling's 5h never outranks this member's «no 5h limit» (no-5h-window r4)
       }
     } catch { }
@@ -748,6 +756,7 @@ function poolReadReading({ group = true } = {}) {
     // SETTLED view (viewOf settles a stored refusal, the seven-day age and a gone account's claims first — r5330 (1))
     if (!raw || !_claimDoor || id !== _claimDoor) return raw;
     // …and WITHOUT the mark's model-cap lanes (r5474): a cap's lane never decides the test (a reading of that cap opens its waits)
+    if (memoOnly && !_resetClaims) return raw;   // (r5584 P2) the bill reader: the claims store as it stands, never made here
     try { const st = resetClaimsStore(); st.viewOf(id, raw); const c = st.get(id); const plan = c && c.lanes ? Object.fromEntries(Object.entries(c.lanes).filter(([l]) => !String(l).startsWith('model:'))) : {}; return Object.keys(plan).length ? quotaModel.withResetClaim(raw, { ...c, lanes: plan }) : raw; } catch { return raw; }
   };
 }
@@ -882,7 +891,7 @@ const spendGuard = require('./spend-guard.js').create({
   // the ACCOUNT reader, not the slot one — an oat-only subscription serves
   // turns with no credential file at all (see accountCredentialState)
   credentialStateOf: (key) => accountCredentialState(key),
-  poolWaitsNow: (session) => poolWaitsNow(session),   // B-87fd (1), the pool's own setting (r5570 N1): the gate's fact, computed at each ask
+  poolWaitsNow: (session, identity) => poolWaitsNow(session, identity),   // B-87fd (1), the pool's own setting (r5570 N1): the gate's fact, computed at each ask, of the member the guard named (r5584 P2)
   getUserTodos,
   log: (...a) => console.log(...a),
 });
@@ -3397,7 +3406,8 @@ function noteTurnEnd(session, rec = null) {
   // any other turn end means the session ran — the mark clears
   try {
     const ov = lastError ? stoppedBy.stopVerdict({ lastError: lastError.error, overloadErrors: harnesses.overloadErrorsOf(session.backend), said: closingLine, at: Date.now() }) : null;
-    const ownStop = !ov && !!session._stoppedBy && session._stoppedBy.kind === 'pool-waits' && Number(session._stoppedBy.at) >= passAt;
+    // r5584 (s5): …nor a STANDING one while its fact of now holds — this turn end's pass may not have decided it (the ten-second gate)
+    const ownStop = !ov && !!session._stoppedBy && session._stoppedBy.kind === 'pool-waits' && (Number(session._stoppedBy.at) >= passAt || poolWaitsNow(session, fireIdentityFor(session)));
     if (ownStop) { /* r5570 N2: the pool's own stop, said by this turn end's pass — kept */ } else if (ov) noteStoppedBy(session, ov); else clearStoppedBy(session, 'turn completed');
   } catch (e) { console.warn('[stopped-by] turn-end verdict failed:', e.message); }
 }
@@ -8267,25 +8277,40 @@ const POOL_WAITS_UNARMED = 'nothing goes on by itself. Pin it to an account to g
 /** a START the pool refuses under «never» with nowhere free (the store throws it by name: resolveForSpawn) */
 function poolWaitsRefusal(a, { pinned = false } = {}) {
   // (r5570 N5) a start that carries a person's pin is never told to pin it: its pin cannot take it now, and every other member bills
-  if (pinned) return { refuse: { code: 'pool_waits', message: `Pool "${(a && a.name) || 'the pool'}" waits by its own setting: the account this conversation is pinned to cannot take it now, and every other member that could take it bills, so none is started on one by itself. It can start once its account resets, or change «When no account with quota left can take the work» in Manage Agents → «Members & placement…» to let it go on billed.` } };
+  if (pinned) return { refuse: { code: 'pool_waits', message: `Pool "${(a && a.name) || 'the pool'}" waits by its own setting: the account this conversation is pinned to cannot take it now, and every other member that could take it bills, so none is started on one by itself. Start it again once that account resets (nothing starts it by itself), or change «When no account with quota left can take the work» in Manage Agents → «Members & placement…» to let it go on billed.` } };
   return { refuse: { code: 'pool_waits', message: `Pool "${(a && a.name) || 'the pool'}" waits by its own setting: every member that could take a new conversation bills, so none is started on one by itself. Pin it to an account to start it now (the account says what it costs), or change «When no account with quota left can take the work» in Manage Agents → «Members & placement…».` } };
+}
+/** B-87fd item (1), THE BILL QUESTION's ONE READER (主开发 r5584 P1): «does this member bill THIS conversation» — read by the conversation's
+ *  pass (its decisions' `billReadCache`) and by the money gate (poolWaitsNow) alike, so the two cannot answer it apart: the conversation's
+ *  own family view (projectionFamilyFor, asked here: a standing reroute reads every cap, as the pass reads it) of the member's READING — the
+ *  vendor's file and its identity group's freshest from the memo as it stands (a person's reset claim only inside a press's claim door,
+ *  B-9a24 U1, from the store as it stands). Never an
+ *  estimate and never a cold conversation's ahead projection: «bills» rests on the reading alone (r5491 (C)), and each of those would ask
+ *  the mount for files the gate has not read (r5584 P2). Asks the mount for each member's own reading file only (once a run: run-reads). */
+function poolBillView(session) {
+  const fam = projectionFamilyFor(session, sessionModelFor(session));   // the pass's own rule, asked here (test-fable-cap-pool-storm §5b's census)
+  const reading = poolReadReading({ memoOnly: true });
+  return (id) => projectCacheForFamily(reading(id), fam);
 }
 /** B-87fd item (1), THE GATE's FACT (主开发 r5570 N1): A FACT OF NOW, COMPUTED AT EACH ASK, NEVER A MARK. A turn nobody typed is refused on
  *  a conversation when its pool reads «never» (or cannot be read), the member it sits on this moment bills by the positive fact (memberBills,
- *  the walks' one predicate), and it is not there by a person's pin. Nothing else is read: no writer, no clearer, nothing to persist — a
- *  change to «allow», a move, a pin, a restart are each right at the very next ask. Any read that cannot be made is no positive fact. → boolean */
-function poolWaitsNow(session) {
+ *  the walks' one predicate, on the pass's own reader: poolBillView), and it is not there by a person's pin. Nothing else is read: no writer,
+ *  no clearer, nothing to persist — a change to «allow», a move, a pin, a restart are each right at the very next ask. Any read that cannot
+ *  be made is no positive fact. THE ASK READS NOTHING BUT THAT MEMBER (r5584 P2): `identity` is the guard's own answer (the member of this
+ *  moment, fireIdentityFor — never resolved a second time), its reading is the file the guard read for its overage in the same run (no new
+ *  ask), its sign-in the file the guard read for its credential; no member list, no walk of the pool. → boolean */
+function poolWaitsNow(session, identity = null) {
   try {
     const poolId = session && session._accountId;
     if (!poolId || session.host) return false;
     const a = accounts.get(poolId);
     if (!a || a.type !== 'pooled' || poolBillingOf(a) !== 'never') return false;
-    const cur = sessionBillingMember(session, poolId).id;
-    if (!cur) return false;
+    const cur = identity && typeof identity.key === 'string' ? identity.key : null;
+    if (!cur || cur === poolId) return false;   // no member named (the slot unresolved: the guard's key is then the pool's own id)
     const pin = poolPinOf(session, poolId);
     if (pin && pin.memberId === cur) return false;   // there by a person's pin: the person's own act spends (N4)
-    const members = accounts.poolMembers(poolId) || [];
-    return memberBills(cur, { readCache: poolReadCache(poolId), nowSec: nowSecOf(), readLogin: poolReadLogin(), ...walkTierSets(members) });
+    const billView = poolBillView(session);
+    return memberBills(cur, { readCache: billView, nowSec: nowSecOf(), readLogin: poolReadLogin(), ...walkTierSets([{ id: cur }]) });
   } catch { return false; }
 }
 function poolBillingOf(a) {
@@ -10017,6 +10042,7 @@ function maybePoolAutoSwitchForPool(poolId, { force = false, now: nowIn = null, 
       // fetches the reading they judge — projectionRereadFor).
       const lead = warm.warm ? 0 : PROJECTION_LEAD_SEC;
       const viewFor = lead ? (id) => projectCacheAhead(projected(id), burnOf(id), nowSecOf(now), lead) : projected;
+      const billView = poolBillView(s2);   // B-87fd (1), r5584 P1: «does this member bill this conversation» — the gate's own reader (poolWaitsNow)
       const pc = lead ? projectionCrossing(projected(curFor), burnOf(curFor), nowSecOf(now), { hot }) : null;
       const early = pc && pc.inSec <= lead ? `projected: ${pc.label} reaches its ${pc.line}% line in ~${Math.max(1, Math.round(pc.inSec / 60))} min at ${pc.pctPerMin}%/min` : null;
       // THE CONVERSATION'S PIN (2026-09-28) — PRECEDENCE: pin > pool priority order > automatic.
@@ -10031,8 +10057,8 @@ function maybePoolAutoSwitchForPool(poolId, { force = false, now: nowIn = null, 
       const pinRec = poolPinOf(s2, poolId);
       const decideSession = () => {
       const members = decideMembers; // B-d578 F2
-      const dp = pinRec ? decidePinnedPlacement({ pin: pinRec.memberId, currentId: curFor, members, readCache: projected, autoReadCache: viewFor, ...providerIn(a, s2), nowSec: nowSecOf(now), proactive: hot, hot, pessimism: darkTaintedAccounts(now), exclude: rejected, readLogin, membership, priority, reserveFloorPct: reserveFloorPct(), overageIds: overageMemberIds(members), creditsIds, payingIds, warm }) : null;
-      return dp ? (dp.reason === 'pin-exhausted' ? { ...dp, reason: dp.autoReason, pinExhausted: true } : dp) : decidePoolSwitch({ currentId: curFor, members, readCache: viewFor, ...providerIn(a, s2), nowSec: nowSecOf(now), proactive: hot, hot, pessimism: darkTaintedAccounts(now), exclude: rejected, readLogin, membership, priority, reserveFloorPct: reserveFloorPct(), overageIds: overageMemberIds(members), creditsIds, payingIds, warm, explain: true, roster }); // R2: every listed member named when blocked (the evaluation's ONE roster)
+      const dp = pinRec ? decidePinnedPlacement({ pin: pinRec.memberId, currentId: curFor, members, readCache: projected, autoReadCache: viewFor, ...providerIn(a, s2), nowSec: nowSecOf(now), proactive: hot, hot, pessimism: darkTaintedAccounts(now), exclude: rejected, billReadCache: billView, readLogin, membership, priority, reserveFloorPct: reserveFloorPct(), overageIds: overageMemberIds(members), creditsIds, payingIds, warm }) : null;
+      return dp ? (dp.reason === 'pin-exhausted' ? { ...dp, reason: dp.autoReason, pinExhausted: true } : dp) : decidePoolSwitch({ currentId: curFor, members, readCache: viewFor, ...providerIn(a, s2), nowSec: nowSecOf(now), proactive: hot, hot, pessimism: darkTaintedAccounts(now), exclude: rejected, billReadCache: billView, readLogin, membership, priority, reserveFloorPct: reserveFloorPct(), overageIds: overageMemberIds(members), creditsIds, payingIds, warm, explain: true, roster }); // R2: every listed member named when blocked (the evaluation's ONE roster)
       };
       const ds = decideSession();
       // r5570 N2: THE MARK IS ONLY WHAT A PERSON READS — the pass that finds this conversation no longer waiting by the pool's setting (it

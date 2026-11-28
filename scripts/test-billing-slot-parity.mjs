@@ -78,7 +78,6 @@ export const ROWS = Object.freeze([
   ['poolMemberOfSession', 'src/server/usage-pool-engine.js', 'poolMemberOfSessionFor', 'pool', 1],
   ['sessionBillingMember', 'src/server/usage-pool-engine.js', 'crossVerdictNow', 'pool', 1],   // B-d578 F2: crossMoveNow's verdict, shared with the fallback queue's re-judgement
   ['sessionBillingMember', 'src/server/usage-pool-engine.js', 'gatherPlan', 'pool', 1],
-  ['sessionBillingMember', 'src/server/usage-pool-engine.js', 'poolWaitsNow', 'pool', 1],   // B-87fd (1) r5570: the money gate's fact of now — the member a conversation sits on this moment
   ['sessionBillingMember', 'src/server/usage-pool-engine.js', 'maybePoolAutoSwitchForPool', 'pool', 2],
   ['sessionBillingMember', 'src/server/usage-pool-engine.js', 'quotaVerdictFor', 'spend', 1],   // the verdict that authorises a billed continue (its own comment: «authorises money»)
   ['sessionBillingMember', 'src/server/usage-pool-engine.js', 'projectionBillingIndex', 'pool', 1],
@@ -109,6 +108,7 @@ export const ROWS = Object.freeze([
   ['fireIdentityFor', 'src/server/usage-pool-engine.js', 'identityOf', 'spend', 1],
   ['fireIdentityFor', 'src/server/usage-pool-engine.js', 'onMemberReadingFresh', 'spend', 2],
   ['fireIdentityFor', 'src/server/usage-pool-engine.js', 'lands', 'spend', 2],   // B-9a24 U1: the press's gate and its one test ask where a conversation's continue lands
+  ['fireIdentityFor', 'src/server/usage-pool-engine.js', 'noteTurnEnd', 'pool', 1],   // B-87fd (1) r5584 (s5): a standing pool-waits stop is kept while the gate's fact of now holds — asked of the gate's own member
   ['sessionBillingMember', 'src/server/usage-pool-engine.js', 'beforeAutoResumeFire', 'spend', 2],
   // ── the census cure (主开发 2026-11-19 04:09Z): the nine names the list lacked, every call a row (derived by this suite's scan) ──
   ['accountOfSession', 'src/routes/provider-models.js', 'cliTarget', 'routes', 1],
@@ -588,7 +588,7 @@ export const CONSUMERS = Object.freeze({
   "dispatcher": {"file": "src/agent-routes.js", "fields": null, "why": "the agent routes' dispatcher: its sends ask the guard; it returns the dispatcher itself", "gap": "it returns the dispatcher object (its methods close over the authorizer), not a value whose fields can be named"},
   "ensureSessionPoolLink": {"file": "src/accounts.js", "fields": [], "why": "Re-points a session's pool link; poolCurrentFor only feeds the slot ledger's from field, and it returns the link's file path."},
   "evaluateOnHost": {"file": "src/accounts.js", "fields": ["dirEmail"], "why": "Usability verdict for an account on a machine; poolCurrent only checks a pool has a target; dirEmail names a mismatched dir login in a refusal."},
-  "poolWaitsNow": {"file": "src/server/usage-pool-engine.js", "fields": ["id"], "why": "B-87fd (1) r5570: the money gate's fact of now — a pool under «never» whose conversation's member of this moment bills (memberBills) and is not its pin; it reads the billing member's id and answers a boolean to the spend guard."},
+  "noteTurnEnd": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "B-87fd (1) r5584 (s5): the turn end keeps a standing pool-waits stop while the money gate's fact of now holds (poolWaitsNow, handed fireIdentityFor's member — the gate's own); it returns nothing, and the account it asked is not kept"},
   "gatherPlan": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "Plans which conversations may move onto a member; the billing member only gates the provider check; returns sids and skip reasons."},
   "pinAllRoadOf": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "B-2083 unit B: how the member row's one press would treat one conversation; the billing member only gates the provider check; returns a kind, a why and whether it was pinned elsewhere — no account."},
   "pinAll": {"file": "src/server/usage-pool-engine.js", "fields": ["member"], "why": "B-2083 unit B: the member row's one press — setConversationPin once a conversation (the one writer decides and places); returns counts and the member the person pressed, echoed to the page only."},

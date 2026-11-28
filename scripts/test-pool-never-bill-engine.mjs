@@ -31,9 +31,9 @@ const quiet = async (fn) => { const o = console.log, w = console.warn, e = conso
 const NOW = Date.now(), S = Math.floor(NOW / 1000);
 const CREDS = (id) => JSON.stringify({ claudeAiOauth: { accessToken: ['tok', id].join('-'), refreshToken: ['r', id].join('-'), expiresAt: Date.now() + 36e5, refreshTokenExpiresAt: Date.now() + 30 * 86400e3, subscriptionType: 'max' } });
 // a reading: 5h and 7d utilization; `paying` = the producer's stated paid overage IN USE, dated now; `credits` = extra usage allowed, not in use
-const reading = ({ u5 = 0.1, u7 = 0.4, paying = false, credits = false } = {}) => ({
+const reading = ({ u5 = 0.1, u7 = 0.4, paying = false, credits = false, fable = null } = {}) => ({
   fetchedAt: NOW - 60e3, source: 'on-demand',
-  fiveHour: { utilization: u5, resetsAt: S + 2 * 3600 }, sevenDay: { utilization: u7, resetsAt: S + 4 * 86400 }, scopedWeekly: [],
+  fiveHour: { utilization: u5, resetsAt: S + 2 * 3600 }, sevenDay: { utilization: u7, resetsAt: S + 4 * 86400 }, scopedWeekly: fable == null ? [] : [{ name: 'Fable', utilization: fable, resetsAt: S + 3 * 86400 }],
   ...(paying ? { overage: { inUse: true, asOf: NOW - 60e3, status: 'allowed' } } : credits ? { overage: { inUse: false, status: 'allowed' } } : {}),
 });
 const PAYING = { paying: true, u5: 0.1, u7: 0.4 }, WALLED = { u5: 0, u7: 0.99 }, LIVE = { u5: 0.1, u7: 0.4 };
@@ -320,7 +320,8 @@ const TODAYS_MARK = (s) => !!(s && s._stoppedBy && s._stoppedBy.kind === 'pool-w
 const SG = require(path.join(REPO, 'src/server/spend-guard.js'));
 const markGate = () => SG.create({ dataDir: scratchDir('pool-never-bill-markgate'), identityOf: (s) => (s ? { key: 'k-' + (s._webuiId || 'x'), name: 'k' } : null), poolWaitsNow: TODAYS_MARK, getUserTodos: () => ({ items: [], add() { return { id: 'ut' }; }, idsWhere: () => [], setStatus() { }, forSession: () => [] }), log: () => { } });
 const onBill = (w, sid) => { const s = { _webuiId: sid, name: 'work', backend: 'claude', _accountId: w.P, claudeSessionId: 'c-' + sid, _isStreaming: false, _turnState: 'idle' }; w.am.ensureSessionPoolLink(w.P, sid, w.id.D, { why: 'test' }); w.sessions.set(sid, s); return s; };
-{ const todayTurn = M.load(ENG_REL, anchored(engText, "    const ownStop = !ov && !!session._stoppedBy && session._stoppedBy.kind === 'pool-waits' && Number(session._stoppedBy.at) >= passAt;\n    if (ownStop) { /* r5570 N2: the pool's own stop, said by this turn end's pass — kept */ } else if (ov) noteStoppedBy(session, ov); else clearStoppedBy(session, 'turn completed');\n", "    if (ov) noteStoppedBy(session, ov); else clearStoppedBy(session, 'turn completed');\n", 'the turn end\'s clear → today\'s'), 'turn-today');   // stale-pins: kept — the red plants the older form into its copy
+const OWN_STOP = "    // r5584 (s5): …nor a STANDING one while its fact of now holds — this turn end's pass may not have decided it (the ten-second gate)\n    const ownStop = !ov && !!session._stoppedBy && session._stoppedBy.kind === 'pool-waits' && (Number(session._stoppedBy.at) >= passAt || poolWaitsNow(session, fireIdentityFor(session)));\n";   // the turn end's ownStop (r5570 N2, r5584 (s5)) as the tip reads it
+{ const todayTurn = M.load(ENG_REL, anchored(engText, OWN_STOP + "    if (ownStop) { /* r5570 N2: the pool's own stop, said by this turn end's pass — kept */ } else if (ov) noteStoppedBy(session, ov); else clearStoppedBy(session, 'turn completed');\n", "    if (ov) noteStoppedBy(session, ov); else clearStoppedBy(session, 'turn completed');\n", 'the turn end\'s clear → today\'s'), 'turn-today');   // stale-pins: kept — the red plants the older form into its copy
   const w = world({ D: CREDITS_SPENT, Q: CREDITS_SPENT }, 'never'), s = onBill(w, 'sess-turn-1');
   await quiet(() => w.eng.noteTurnEnd(s, null));
   const v = w.eng.spendGuard.authorize({ reason: 'peer-message', session: s, hold: false });
@@ -364,6 +365,142 @@ const onBill = (w, sid) => { const s = { _webuiId: sid, name: 'work', backend: '
   const n = await reset(engMod), t = await reset(noClear);
   ck(`⑬ a reset moves it: stopped (${n.stopped}, refused ${n.before}), the pass moves it onto the member that reset (→ ${n.at}), the next wake goes out (${n.next}), the words go (${n.words || 'none'})`, n.stopped === 'pool-waits' && n.before === 'pool-waits' && n.at === 'C' && n.next === true && n.words === null, n);
   ck(`⑬ RED: today's gate (the mark) refuses that wake (${t.markSays}), today's pass leaves the words (${t.words})`, t.markSays === false && t.words === 'pool-waits', { mark: t.markSays, words: t.words }); }
+
+// ⑭ (r5584 P1) ONE PREDICATE WITH THE PASS: «does this member bill this conversation» is read by the gate exactly as the conversation's pass
+// reads it — the conversation's family view of the member's reading (the engine's poolBillView, handed to the pass's decisions as their
+// billReadCache). A credits member whose OTHER family's weekly cap is spent (Fable) does not bill an Opus conversation inside its quota: the
+// REAL pass does not stop it, and a wake on it goes out. RED: (g)'s gate (the WHOLE reading, poolReadCache) refuses that wake while the pass
+// shows no stop — a conversation nobody wakes, and no card says why
+const FABLE_OUT = { credits: true, u5: 0.1, u7: 0.4, fable: 1 };   // a credits member: its 5h and 7d inside, its Fable cap spent
+const onOpus = (w, sid, extra = {}) => Object.assign(onBill(w, sid), { _modelLocked: true, _lockedModel: OPUS }, extra);   // the conversation's model, held by its lock
+const BILL_LINE = "    const billView = poolBillView(session);\n";
+{ const whole = M.load(ENG_REL, anchored(engText, BILL_LINE, '    const billView = poolReadCache(poolId);\n', "the gate's reader → (g)'s whole reading"), 'gate-whole');
+  const lockOnly = M.load(ENG_REL, anchored(engText, BILL_LINE, '    const billView = (id) => projectCacheForFamily(poolReadReading({ memoOnly: true })(id), familyOfModel(sessionModelFor(session)));\n', "the gate's family → the conversation's model alone (the pass keeps the rule)"), 'gate-model-only');
+  const scene = async (E, extra = {}) => {
+    const w = world({ D: FABLE_OUT, Q: CREDITS_SPENT }, 'never', E), s = onOpus(w, 'sess-fam-1', extra);
+    await quiet(() => w.eng.maybePoolAutoSwitchForPool(w.P, { force: true }));
+    const v = w.eng.spendGuard.authorize({ reason: 'peer-message', session: s, hold: false });
+    return { stop: s._stoppedBy ? s._stoppedBy.kind : null, ok: v.ok, why: v.why, on: w.tagOf(w.am.poolCurrentFor(w.P, 'sess-fam-1')) };
+  };
+  const n = await scene(engMod), r = await scene(whole);
+  ck(`⑭ (P1) ONE PREDICATE WITH THE PASS: a credits member whose Fable cap is spent does not bill an Opus conversation inside its quota — the real pass does not stop it (${n.stop || 'no stop'}, on ${n.on}), and a wake on it goes out (${n.ok})`, n.stop === null && n.on === 'D' && n.ok === true, n);
+  ck(`⑭ RED: (g)'s gate reads the WHOLE reading — it refuses that wake (${r.why}) while the pass shows no stop (${r.stop || 'none'})`, r.stop === null && r.ok === false && r.why === 'pool-waits', r);
+  // ⑭b A STANDING REROUTE AS THE PASS: the same Opus conversation answered by Fable (the classifier's reroute stands) reads every cap — the
+  // pass stops it (nowhere bills nothing) and the gate refuses its wake. RED: a gate that projects on the conversation's model alone lets it go out
+  const fb = { _servedViaFallback: { to: 'claude-fable-5', at: Date.now() } };
+  const b = await scene(engMod, fb), bl = await scene(lockOnly, fb);
+  ck(`⑭b a standing reroute as the pass: the conversation answered by Fable reads every cap — the pass stops it (${b.stop}) and the gate refuses its wake (${b.why})`, b.stop === 'pool-waits' && b.ok === false && b.why === 'pool-waits', b);
+  ck(`⑭b RED: a gate that projects on the conversation's model alone lets that wake go out (${bl.ok}) while the pass stops it (${bl.stop})`, bl.stop === 'pool-waits' && bl.ok === true, bl); }
+
+// ⑮ (r5584 P2) THE GATE's ASK READS NOTHING BUT THE MEMBER THE CONVERSATION IS ON, AND NO FILE THE GUARD HAS NOT ALREADY READ IN THAT RUN. Every
+// path-named ask of the mount under the world's data folder is counted for ONE guard call — a turn nobody typed, a person's press, a gated
+// batch of one — on a conversation whose fact is computed whole (the pool «never», its member a credits member inside its quota: every read
+// made, the answer «does not bill», so each guard takes the same road after it). THE RELEASE's NUMBER is the same guard with the fact absent
+// (the engine's line that hands it removed: the release's guard had none). RED: (g)'s form (the member resolved again, the pool's member list
+// walked, the pool's reader with its identity memo and its estimate, the fact asked at every call) asks more — at a person's press too
+const ASK_FNS = ['readFileSync', 'readlinkSync', 'lstatSync', 'statSync', 'readdirSync', 'openSync', 'existsSync', 'accessSync', 'realpathSync'];
+let counting = null;
+for (const name of ASK_FNS) {
+  const orig = fs[name];
+  if (typeof orig !== 'function') continue;
+  fs[name] = function (...a) { if (counting && typeof a[0] === 'string') { const r = path.resolve(a[0]); if (r === counting.root || r.startsWith(counting.root + path.sep)) { counting.n++; counting.files.add(r); } } return orig.apply(this, a); };
+  for (const k of Reflect.ownKeys(orig)) if (!Object.prototype.hasOwnProperty.call(fs[name], k)) { try { Object.defineProperty(fs[name], k, Object.getOwnPropertyDescriptor(orig, k)); } catch { } }   // realpathSync.native kept
+}
+const hush = (fn) => { const o = console.log, wn = console.warn, e = console.error; console.log = console.warn = console.error = () => { }; try { return fn(); } finally { console.log = o; console.warn = wn; console.error = e; } };
+const macrotask = () => new Promise((r) => setTimeout(r, 0));   // a run of its own: run-reads' memo never carries across one
+const asksOf = async (root, fn) => { await macrotask(); counting = { root, n: 0, files: new Set() }; try { hush(fn); } finally { /* the run's asks are what it asked */ } const c = counting; counting = null; return { n: c.n, files: c.files.size }; };
+{ const GSRC = fs.readFileSync(path.join(REPO, 'src/server/spend-guard.js'), 'utf8');
+  const noFact = M.load(ENG_REL, anchored(engText, "  poolWaitsNow: (session, identity) => poolWaitsNow(session, identity),   // B-87fd (1), the pool's own setting (r5570 N1): the gate's fact, computed at each ask, of the member the guard named (r5584 P2)\n", '', 'the fact handed → absent (the release)'), 'gate-absent');
+  const gGuard = M.write('src/server/spend-guard.js', anchored(GSRC, "      poolWaits: waitsAsked(reason) && poolWaitsOf(session, identity),", "      poolWaits: poolWaitsOf(session),", "the guard's ask → (g)'s, at every call"), 'guard-g');   // stale-pins: kept — the red plants the older form into its copy
+  const gForm = M.load(ENG_REL, anchored(anchored(engText, "    const cur = identity && typeof identity.key === 'string' ? identity.key : null;\n    if (!cur || cur === poolId) return false;   // no member named (the slot unresolved: the guard's key is then the pool's own id)\n    const pin = poolPinOf(session, poolId);\n    if (pin && pin.memberId === cur) return false;   // there by a person's pin: the person's own act spends (N4)\n    const billView = poolBillView(session);\n    return memberBills(cur, { readCache: billView, nowSec: nowSecOf(), readLogin: poolReadLogin(), ...walkTierSets([{ id: cur }]) });\n", "    const cur = sessionBillingMember(session, poolId).id;\n    if (!cur) return false;\n    const pin = poolPinOf(session, poolId);\n    if (pin && pin.memberId === cur) return false;   // there by a person's pin: the person's own act spends (N4)\n    const members = accounts.poolMembers(poolId) || [];\n    return memberBills(cur, { readCache: poolReadCache(poolId), nowSec: nowSecOf(), readLogin: poolReadLogin(), ...walkTierSets(members) });\n", "the gate's reads → (g)'s"), "const spendGuard = require('./spend-guard.js').create({", `const spendGuard = require(${JSON.stringify(gGuard)}).create({`, "the engine's guard → (g)'s"), 'gate-g');   // stale-pins: kept — the red plants the older form into its copy
+  const count = async (E) => {
+    const w = world({ D: CREDITS_LIVE, Q: CREDITS_SPENT, O: LIVE, R: LIVE }, 'never', E), s = onOpus(w, 'sess-count-1'), root = path.dirname(w.cacheDir);
+    hush(() => w.eng.spendGuard.authorize({ reason: 'peer-message', session: s, hold: false }));   // the guard's first call (its own start) — not counted
+    const gated = await asksOf(root, () => w.eng.spendGuard.authorize({ reason: 'peer-message', session: s, hold: false }));
+    const press = await asksOf(root, () => w.eng.spendGuard.authorize({ reason: 'owner-channel-send', session: s, hold: false }));
+    const batch = await asksOf(root, () => w.eng.spendGuard.authorizeBatch({ reason: 'auto-resume', items: [{ session: s, sessionId: 'sess-count-1', sessionName: 'work' }] }));
+    const v = hush(() => w.eng.spendGuard.authorize({ reason: 'peer-message', session: s, hold: false }));
+    return { gated, press, batch, ok: v.ok, why: v.why };
+  };
+  const h = await count(engMod), rel = await count(noFact), g = await count(gForm);
+  ck(`⑮ (P2) ONE GUARD CALL asks the mount the RELEASE's number of times — a turn nobody typed ${h.gated.n} asks over ${h.gated.files} files (the fact absent: ${rel.gated.n} over ${rel.gated.files}), a person's press ${h.press.n} (${rel.press.n}), a gated batch of one ${h.batch.n} (${rel.batch.n}); the fact computed whole, «does not bill» (${h.ok})`,   // stale-pins: kept — a check's words, not a pin
+    h.gated.n === rel.gated.n && h.gated.files === rel.gated.files && h.press.n === rel.press.n && h.batch.n === rel.batch.n && h.gated.n > 0 && h.ok === true && rel.ok === true, { h, rel });
+  ck(`⑮ RED: (g)'s form asks more — a turn nobody typed ${g.gated.n} asks over ${g.gated.files} files, a person's press ${g.press.n} (the fact asked there too)`, g.gated.n > rel.gated.n && g.gated.files > rel.gated.files && g.press.n > rel.press.n, { g, rel }); }
+
+// ⑯ (r5584 s1) THE REFUSAL's WORDS SAY WHAT THE FACT SAYS: the account the conversation is on bills (never «every account that could take it
+// bills» — the gate reads that one member), in three languages
+{ const AZ = require(path.join(REPO, 'src/spend-authorizer.js'));
+  const ZH = (await import(path.join(REPO, 'src/lib/i18n-zh.js'))).default, JA = (await import(path.join(REPO, 'src/lib/i18n-ja.js'))).default;
+  const rows = AZ.REFUSAL_WORDS['pool-waits'];
+  ck('⑯ (s1) the refusal\'s words say the fact: the account it is on bills, and its pool waits by its own setting — never «every account that could take it bills»', rows.length === 2 && rows.every((k) => k.includes('the account it is on bills') && !k.includes('every account that could take it')), rows);   // stale-pins: kept — an absence check: the old words are gone
+  ck('⑯ …in Chinese and in Japanese, each saying the account it is on bills', rows.every((k) => typeof ZH[k] === 'string' && ZH[k].includes('它所在的账号会计费') && typeof JA[k] === 'string' && JA[k].includes('いま使っているアカウントは課金')), rows.map((k) => [ZH[k], JA[k]])); }
+
+// ⑰ (r5584 s2) THE FOR-YOU NOTICE OF THE POOL's REFUSAL NAMES ITS OWN DOOR — the pool's setting, or a message of the person's own — never
+// Settings → Spending; its structured words carry the pool's door and no count of turns. RED: (g)'s notice (the ceilings' text) sends the
+// person to Settings → Spending and counts their turns
+{ const AZ = require(path.join(REPO, 'src/spend-authorizer.js'));
+  const GSRC = fs.readFileSync(path.join(REPO, 'src/server/spend-guard.js'), 'utf8');
+  const gNotice = M.load('src/server/spend-guard.js', anchored(anchored(GSRC, "          : v.why === 'pool-waits' ? \"This conversation's pool waits by its own setting rather than bill: the account it is on bills, and it is not there by a person's pin. This is the pool's own setting, not a limit — change «When no account with quota left can take the work» in Manage Agents → «Members & placement…», or send it a message of your own: your own turns are never held.\\n\\n\"   // r5584 (s2): its own door\n", '', "the pool's notice"), "        + (v.why === 'pool-waits' ? '' : 'These ceilings bound every turn", "        + ('These ceilings bound every turn", "the ceilings' sentence → under every refusal"), 'guard-notice-g');
+  const noticeOf = (mod) => {
+    const adds = [];
+    const g = mod.create({ dataDir: scratchDir('pool-never-bill-notice'), identityOf: (s) => (s ? { key: 'sub-notice-1', name: 'Credits Max' } : null), poolWaitsNow: () => true, getUserTodos: () => ({ items: [], add(key, it) { adds.push(it); return { id: 'ut' + adds.length }; }, idsWhere: () => [], setStatus() { }, forSession: () => [] }), log: () => { } });
+    const v = g.authorize({ reason: 'peer-message', session: { _webuiId: 'sess-notice-1', name: 'Refactor' }, sessionId: 'sess-notice-1', sessionName: 'Refactor', hold: false });
+    return { why: v.why, item: adds[0] || null };
+  };
+  const n = noticeOf(SG), t = noticeOf(gNotice);
+  const nd = n.item ? String(n.item.detail || '') : '', td = t.item ? String(t.item.detail || '') : '';
+  const keys = n.item && n.item.i18n ? (n.item.i18n.detail || []).map((x) => x && x.key) : [];
+  ck(`⑰ (s2) the For-you notice of the pool's refusal (${n.why}) names its own door — the pool's setting in «Members & placement…», or a message of the person's own — never Settings → Spending; its structured words carry the pool's door and no count of turns`,
+    n.why === 'pool-waits' && /Members & placement/.test(nd) && /message of your own/.test(nd) && !/Settings → Spending/.test(nd) && !/Unattended turns used/.test(nd) && !!n.item.i18n && n.item.i18n.door === 'pool' && keys[keys.length - 1] === AZ.DOOR_WORDS.pool && !keys.includes(AZ.LINE_WORDS.counts), { detail: nd.slice(0, 300), keys });
+  ck('⑰ RED: (g)\'s notice sends the person to Settings → Spending and counts their turns', t.why === 'pool-waits' && /Settings → Spending/.test(td) && /Unattended turns used/.test(td), td.slice(0, 300)); }
+
+// ⑱ (r5584 s3) UNDER «NEVER», THE DEFAULT's LOGIN DEAD AND EVERY SIGNED-IN MEMBER BILLING: a start with no pin (its own link) whose chooser gives
+// back the dead default is REFUSED BY NAME — never started on a signed-out login, nor on a lapsed one (the twin). RED: the store before (s3)
+{ const accSrc = fs.readFileSync(path.join(REPO, 'src/accounts.js'), 'utf8');
+  const Before = M.load('src/accounts.js', anchored(accSrc, "        // r5584 (s3): the default's repair was REFUSED by the pool's own setting and left the default on a login that cannot start one (signed\n        // out, or lapsed): a start whose own chooser gives back no member that can is refused by that name — never started on that login\n        if (!member && waitsRefused && !servable(cur)) throw Object.assign(new Error(waitsRefused.message), { code: waitsRefused.code || 'pool_waits' });\n", '', "the start's refusal at a dead default (s3)"), 'store-s3-before').AccountManager;
+  const start = async (AMC, how) => {
+    const w = world({ D: LIVE, Q: PAYING, R: PAYING }, 'never', engMod, AMC);
+    if (how === 'signed-out') fs.rmSync(path.join(w.am.subDir(w.id.D), '.credentials.json'), { force: true });   // the default's sign-in gone
+    else w.am.setServeState(w.id.D, { state: 'lapsed', since: Date.now(), why: 'has disabled Claude subscription access for Claude Code', lastFail: Date.now() });   // the default's subscription lapsed
+    let e = null, r = null; try { r = await quiet(() => w.am.resolveForSpawn(w.P, 'claude', { sessionKey: 'sess-s3-' + how, chooseMember: (poolId, hw = {}) => w.eng.poolChooserForModel(poolId, { model: OPUS, ...hw }) })); } catch (x) { e = x; }
+    return { at: r && r.poolTarget ? w.tagOf(r.poolTarget) : null, code: e ? (e.code || String(e.message).slice(0, 80)) : null };   // `at`: the member the start was placed on
+  };
+  const so = await start(AccountManager, 'signed-out'), la = await start(AccountManager, 'lapsed'), bso = await start(Before, 'signed-out'), bla = await start(Before, 'lapsed');
+  ck(`⑱ (s3) under «never», the default signed out and every signed-in member billing, a start with no pin is refused by the pool's name (${so.code}) — never placed on the signed-out login (placed on: ${so.at || 'none'})`, so.code === 'pool_waits' && so.at === null, so);
+  ck(`⑱ …the lapsed twin the same (${la.code}; placed on: ${la.at || 'none'})`, la.code === 'pool_waits' && la.at === null, la);
+  ck(`⑱ RED: the store before (s3) — the signed-out default's start fails on that login, never by the pool's name (${bso.code || 'no refusal'}); the lapsed one is placed on the lapsed login (${bla.at || 'none'}, ${bla.code || 'no refusal'})`, !!bso.code && bso.code !== 'pool_waits' && bso.at === null && bla.at === 'D' && !bla.code, { bso, bla }); }
+
+// ⑲ (r5584 s4) THE PINNED REFUSAL: a start pinned on a member that cannot take it, every other member billing — the person is told to start it
+// again once that account resets (nothing starts it by itself), never «it can start» as if it would
+{ const w = world({ D: CREDITS_SPENT, Q: CREDITS_SPENT, X: PAYING_OUT }, 'never');
+  const c = await quiet(() => w.eng.poolChooserForModel(w.P, { model: OPUS, pin: w.id.X }));
+  const msg = c && c.refuse ? String(c.refuse.message || '') : '';
+  ck(`⑲ (s4) the pinned refusal (${c && c.refuse ? c.refuse.code : JSON.stringify(c)}) tells the person to start it again once that account resets — nothing starts it by itself`, /pinned to cannot take it now/.test(msg) && /Start it again once that account resets \(nothing starts it by itself\)/.test(msg) && !/It can start once/.test(msg), msg.slice(0, 400)); }   // stale-pins: kept — an absence check: the old words are gone
+
+// ⑳ (r5584 s5) THE TURN END KEEPS A STANDING STOP's WORDS WHEN ITS OWN PASS DID NOT RUN (the ten-second gate). The pool's default moved a
+// moment ago (D → F: an un-forced pass waits 10 s after a default's switch); then F's quota is spent too, and a forced pass stops the
+// conversation on D, parked nowhere (every member bills); its turn ends while it is still in its turn (no forced re-decide): its pass does
+// not run — the stop's words stay while their fact holds; changed to «allow» under the same gate, they go.
+// RED: (g)'s turn end wipes them though the conversation still waits
+{ const gTurn = M.load(ENG_REL, anchored(engText, OWN_STOP, "    const ownStop = !ov && !!session._stoppedBy && session._stoppedBy.kind === 'pool-waits' && Number(session._stoppedBy.at) >= passAt;\n", "the turn end's kept stop → (g)'s"), 'turn-g');   // stale-pins: kept — the red plants the older form into its copy
+  const gated = async (E, allow = false) => {
+    const w = world({ D: CREDITS_SPENT, F: LIVE }, 'never', E), said = [];
+    const pass = async () => { const o = console.log, wn = console.warn, er = console.error; console.log = console.warn = console.error = (...x) => said.push(x.map(String).join(' ').slice(0, 220)); try { await w.eng.maybePoolAutoSwitchForPool(w.P, { force: true }); } finally { console.log = o; console.warn = wn; console.error = er; } };
+    await pass();   // the default moves off D (it bills) onto F: the ten-second gate closes
+    const moved = w.tagOf(w.am.poolCurrent(w.P));
+    fs.writeFileSync(path.join(w.cacheDir, w.id.F + '.json'), JSON.stringify(reading(CREDITS_SPENT)));   // …then F's quota is spent too (a credits member: it bills)
+    const s = onBill(w, 'sess-gate-1');   // the conversation, on D by its own link
+    await pass();   // forced: every member bills — it stops, parked nowhere
+    const stopped = s._stoppedBy ? s._stoppedBy.kind : null, def = w.tagOf(w.am.poolCurrent(w.P)), onAfterPass = w.tagOf(w.am.poolCurrentFor(w.P, 'sess-gate-1'));
+    if (allow) w.am.updatePool(w.P, { billedLastResort: 'allow' });
+    s._isStreaming = true; s._turnState = 'running';   // still in its turn at the turn end (the idle authority comes later): no forced re-decide
+    await quiet(() => w.eng.noteTurnEnd(s, null));
+    return { moved, stopped, def, onAfterPass, on: w.tagOf(w.am.poolCurrentFor(w.P, 'sess-gate-1')), words: s._stoppedBy ? s._stoppedBy.kind : null, said: said.filter((l) => /\[pool\]|sess-gate-1/.test(l)).slice(0, 6) };
+  };
+  const n = await gated(engMod), a = await gated(engMod, true), t = await gated(gTurn);
+  ck(`⑳ (s5) under the ten-second gate (the default moved → ${n.moved}, still ${n.def}), the turn end of a conversation the pool stopped (${n.stopped}, on ${n.on}) keeps the stop's words while their fact holds (${n.words})`, n.moved === 'F' && n.def === 'F' && n.stopped === 'pool-waits' && n.onAfterPass === 'D' && n.on === 'D' && n.words === 'pool-waits', n);
+  ck(`⑳ …changed to «allow» under the same gate, the turn end takes them away (${a.words || 'none'})`, a.moved === 'F' && a.def === 'F' && a.stopped === 'pool-waits' && a.words === null, a);
+  ck(`⑳ RED: (g)'s turn end wipes them though the conversation still waits (${t.words || 'none'})`, t.moved === 'F' && t.def === 'F' && t.stopped === 'pool-waits' && t.on === 'D' && t.words === null, t); }
 
 for (const r of copiesCensus(M.files, M.dir, REPO, { minCopies: 1, label: 'never-bill-engine: ' })) ck(r.name, r.pass);
 

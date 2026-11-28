@@ -3448,6 +3448,7 @@ class AccountManager {
       // poolMembers() is already filtered to still-valid logins.
       const liveTarget = (x) => !!x && this._placeable('claude', x); // a member a NEW placement may land on (F5)
       let startOff = null; // (q-055 M2) a NEW conversation's first member while the pool's default stays UNPLACED
+      let waitsRefused = null;   // r5584 (s3): the default's repair was refused by the pool's own setting (said below, at the start's own member)
       if (!cur || !this.readSubCreds(id).loggedIn || !liveTarget(cur)) {
         const alive = this.poolMembers(id).map((m) => m.id);
         if (!alive.length) {
@@ -3489,6 +3490,7 @@ class AccountManager {
           // r5570 N5: a spawn that READS the default is refused by name; one that gets its OWN link (a person's pin rides it) leaves the
           // default as it is and is placed by its own chooser below — never refused by the default's repair
           if (refused && !opts.sessionKey) throw Object.assign(new Error(refused.message), { code: refused.code || 'pool_waits' });
+          if (refused) waitsRefused = refused;
           pick = refused ? null : (pick || healable[0]);
           const was = cur;
           if (pick) this.setPoolTarget(id, pick);
@@ -3507,7 +3509,7 @@ class AccountManager {
         const alive = this.poolMembers(id).map((m) => m.id).filter((x) => !lapsed(x));
         let c = null;
         try { c = opts.chooseMember?.(id, { forDefault: true }); } catch { }
-        if (c && typeof c === 'object' && c.refuse) { if (!opts.sessionKey) throw Object.assign(new Error(c.refuse.message), { code: c.refuse.code || 'pool_waits' }); return cur; }   // r5525 (small) / r5570 N5: as the self-heal above — a start with its own link keeps the default
+        if (c && typeof c === 'object' && c.refuse) { if (!opts.sessionKey) throw Object.assign(new Error(c.refuse.message), { code: c.refuse.code || 'pool_waits' }); waitsRefused = c.refuse; return cur; }   // r5525 (small) / r5570 N5: as the self-heal above — a start with its own link keeps the default
         return alive.includes(c) ? c : (alive[0] || null);
       };
       if (lapsed(cur)) {
@@ -3540,6 +3542,9 @@ class AccountManager {
           if (member) console.warn(`[pool] chooser picked ${lapsed(member) ? 'lapsed' : 'signed-out'} member ${member} — falling back to the live target`);
           member = null;
         }
+        // r5584 (s3): the default's repair was REFUSED by the pool's own setting and left the default on a login that cannot start one (signed
+        // out, or lapsed): a start whose own chooser gives back no member that can is refused by that name — never started on that login
+        if (!member && waitsRefused && !servable(cur)) throw Object.assign(new Error(waitsRefused.message), { code: waitsRefused.code || 'pool_waits' });
         member = member || cur || startOff;
         // THE OWNER'S 全B (2026-09-28): a conversation never STARTS on a member the pool no longer lists — the
         // default can still name one (a removal the engine has not acted on yet, a boot before its first sweep):

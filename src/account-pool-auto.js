@@ -556,8 +556,11 @@ function poolTiers({ creditsIds = null, payingIds = null, overageIds = null } = 
  *  row `costs`: a paying member, or a credits member past its quota or whose caps cannot be told. Never an ordinary member, and never
  *  a member whose sign-in cannot serve (it takes no turn). «Bills» rests on the vendor's reading alone: the engine's walkTierSets names
  *  a credits member where the reading's overage record says allowed, a paying one where it says in use (src/spend-authorizer.js
- *  overageState); a member whose reading says neither is an ordinary member here, as in the release. → boolean */
-function memberBills(id, { readCache, nowSec, readLogin = null, creditsIds = null, payingIds = null, overageIds = null } = {}) {
+ *  overageState); a member whose reading says neither is an ordinary member here, as in the release. `billReadCache` (r5584 P1): the
+ *  reader the question reads where the caller hands one — a conversation's pass hands the money gate's own (the engine's poolBillView: the
+ *  conversation's family view of the reading, never an estimate), so the pass and the gate answer it alike; absent = `readCache`. → boolean */
+function memberBills(id, { readCache, billReadCache = null, nowSec, readLogin = null, creditsIds = null, payingIds = null, overageIds = null } = {}) {
+  if (typeof billReadCache === 'function') readCache = billReadCache;
   if (typeof id !== 'string' || !id || typeof readCache !== 'function') return false;
   const tier = poolTiers({ creditsIds, payingIds, overageIds }).tierOf(id);
   if (tier === TIER_QUOTA) return false;

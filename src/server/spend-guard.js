@@ -664,7 +664,10 @@ function create({ dataDir, serverSetting = () => undefined, identityOf = null, l
   /** B-87fd item (1), THE POOL's OWN SETTING (主开发 r5525 (2), r5570 N1): the gate's fact, A FACT OF NOW computed by the engine at each ask
    *  (the pool reads «never», the conversation's member of this moment bills, it is not there by a person's pin) — never a mark: no gate
    *  reads the stop the card shows. A fact that cannot be computed is no fact. → boolean */
-  function poolWaitsOf(s) { try { return typeof poolWaitsNow === 'function' && !!s && poolWaitsNow(s) === true; } catch { return false; } }
+  function poolWaitsOf(s, identity) { try { return typeof poolWaitsNow === 'function' && !!s && poolWaitsNow(s, identity || null) === true; } catch { return false; } }
+  /** r5584 P2: the fact is ASKED only where the verdict can read it — a declared turn nobody typed; never at a person's press (answered
+   *  before it), never for a reason the verdict refuses unread */
+  const waitsAsked = (reason) => !!(reason && Object.prototype.hasOwnProperty.call(A.SPEND_REASONS, reason) && A.SPEND_REASONS[reason].attended !== true);
   function authorize({ reason, session = null, sessionId = null, sessionName = null, cid = null, identity: identityHint = null, hold: takeHold = true, now = Date.now() } = {}) {
     if (resetNotice && now - lastNoticeTry > 60 * 1000) fileResetNotice(now);   // B-23c3: a reset's notice the store could not take at boot (tried once a minute at most)
     sweepHolds(now);
@@ -675,7 +678,7 @@ function create({ dataDir, serverSetting = () => undefined, identityOf = null, l
       overage: overageFor(key), overagePolicy: overagePolicy(),
       credential: credentialFor(key), spendControl: spendControlFor(key),
       pending, ledger: ledgerFact(), now,
-      poolWaits: poolWaitsOf(session),   // B-87fd (1), the pool's own setting (r5525 (2)): read from memory, no file read
+      poolWaits: waitsAsked(reason) && poolWaitsOf(session, identity),   // B-87fd (1), the pool's own setting (r5584 P2): of the member named above, after its reading and sign-in were read — no other file
     });
     // r3060 / r3088: THE ACCOUNTS LIST UNREAD — the engine names NO identity (never a pool's own id as a fresh name whose counts
     // start at zero), so the authorizer refuses; the refusal NAMES its cause, and no counter of any real identity is touched
@@ -765,11 +768,12 @@ function create({ dataDir, serverSetting = () => undefined, identityOf = null, l
           : v.why === 'ledger-lock-unwritable' ? `VibeSpace cannot write data/spend-budget.lock (${heldBy && heldBy.lockUnwritable ? heldBy.lockUnwritable : '?'}: the folder refuses it), and no other process keeps the ledger: it starts no turn nobody typed until it can. It asks again every ${LOCK_RETRY_MS / 1000} s, by itself; your own typed turns are not affected.\n\n`   // B-ef83 r1648 (b)/(c)
           : v.why === 'ledger-lock-unreadable' ? `data/spend-budget.lock is there and VibeSpace cannot read it (${heldBy && heldBy.lockUnreadable ? heldBy.lockUnreadable : '?'}), and the folder refuses a new one: it may be a live keeper's, so this process starts no turn nobody typed until the lock reads or can be made. It asks again every ${LOCK_RETRY_MS / 1000} s, by itself; your own typed turns are not affected.\n\n`   // r1801 (1)
           : v.why === 'ledger-held-elsewhere' ? `Another VibeSpace process on this data folder keeps the ledger data/spend-budget.json (pid ${heldBy ? heldBy.pid : '?'}${heldBy && heldBy.host ? ' on ' + heldBy.host : ''}): this one counts none, so none run until that process ends (or data/spend-budget.lock is removed, if none runs).\n\n`   // B-ef83
+          : v.why === 'pool-waits' ? "This conversation's pool waits by its own setting rather than bill: the account it is on bills, and it is not there by a person's pin. This is the pool's own setting, not a limit — change «When no account with quota left can take the work» in Manage Agents → «Members & placement…», or send it a message of your own: your own turns are never held.\n\n"   // r5584 (s2): its own door
           : `Unattended turns used: ${v.counts.hour}/${v.limits.perIdentityHour} this hour, ${v.counts.day}/${v.limits.perIdentityDay} today `
           + `(instance ${v.counts.instanceDay}/${v.limits.perInstanceDay}).\n\n`)
         + (wait ? `${promisedHere} of them are messages waiting behind running turns — in ${behind.slice(0, 3).map((b) => `«${b.name || '?'}»`).join(', ')}${behind.length > 3 ? ` and ${behind.length - 3} more` : ''}. They run when that turn ends, or when you stop it there.\n\n` : '')
-        + 'These ceilings bound every turn VibeSpace starts without you — the auto-continue after a usage limit, the Stop bookkeeping nudge, '
-        + `Background Work notifications and messages from other sessions. ${A.spendRowOf(v) ? `Adjust this one in Settings → Spending — vibespace://settings/${A.spendRowOf(v)} — or act on the account named above.` : 'Adjust them in Settings → Spending, or act on the account named above.'}`,   // lane setting-doors pick 1: the row, as its link
+        + (v.why === 'pool-waits' ? '' : 'These ceilings bound every turn VibeSpace starts without you — the auto-continue after a usage limit, the Stop bookkeeping nudge, '
+        + `Background Work notifications and messages from other sessions. ${A.spendRowOf(v) ? `Adjust this one in Settings → Spending — vibespace://settings/${A.spendRowOf(v)} — or act on the account named above.` : 'Adjust them in Settings → Spending, or act on the account named above.'}`),   // lane setting-doors pick 1: the row, as its link (r5584 (s2): never under the pool's own refusal)
         v.why === 'overage-in-use' || v.why === 'ledger-unreadable' || v.why === 'ledger-held-elsewhere' || v.why === 'ledger-lock-unwritable' || v.why === 'ledger-lock-unreadable' || v.why === 'settings-unread' ? 'high' : 'normal', noticeExpiry('refusal', now), A.refusalI18n(v, { sessionName: convName, behind }), wait && wait.key ? { key: wait.key } : null, v.why === 'ledger-unreadable' ? LEDGER_ITEM : v.why === 'ledger-held-elsewhere' || v.why === 'ledger-lock-unwritable' || v.why === 'ledger-lock-unreadable' ? HELD_ITEM : v.why === 'settings-unread' ? SETTINGS_ITEM : v.why === 'reading-unread' ? READING_ITEM + (key || '?') : null, { sig: inboxSig, at: now });   // B-3b0f: ONE item across restarts, resolved when the file reads again
       if (filed) { state.notices[inboxSig] = now; persist(); }
     }
@@ -799,8 +803,8 @@ function create({ dataDir, serverSetting = () => undefined, identityOf = null, l
       return v;
     }
     // r5570 N3: THE BATCH HANDS THE FACT PER CONVERSATION — a slot holding one its pool waits for is refused on a gated batch (a person's
-    // press is answered before it, as ever)
-    const waitsByKey = new Set(named.filter((it) => poolWaitsOf(it.session || null)).map((it) => it.identity.key));
+    // press is answered before it, as ever: never asked there, r5584 P2); asked per slot after that slot's reading and sign-in were read
+    const waitsOfKey = (k) => waitsAsked(reason) && named.some((it) => it.identity.key === k && poolWaitsOf(it.session || null, it.identity));
     const byKey = new Map();
     for (const it of named) {
       const g = byKey.get(it.identity.key) || { identity: it.identity, n: 0 };
@@ -808,7 +812,7 @@ function create({ dataDir, serverSetting = () => undefined, identityOf = null, l
     }
     const v = A.authorizeUnattendedBatch({
       reason, groups: [...byKey.values()], state, limits: limits(), overagePolicy: overagePolicy(), pending, now, ledger: ledgerFact(),
-      ofKey: (k) => ({ overage: overageFor(k), credential: credentialFor(k), spendControl: spendControlFor(k), poolWaits: waitsByKey.has(k) }),
+      ofKey: (k) => ({ overage: overageFor(k), credential: credentialFor(k), spendControl: spendControlFor(k), poolWaits: waitsOfKey(k) }),
     });
     if (!v.ok) {
       const g0 = (v.groups && v.groups[0]) || v;

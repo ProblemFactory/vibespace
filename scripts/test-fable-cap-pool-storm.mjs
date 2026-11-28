@@ -862,7 +862,9 @@ const MASTER_SERVED_PATCH = [
       //   re-judges the conversation on its family through it before anything moves
       // 9 since q-055 M2 (lane pool-provider-latents): placeUnplaced — a deleted member's UNPLACED conversation is decided
       //   from that member on its family through it
-      sites.length === 9 && unruled.length === 0 && sites.filter((x) => x.spawnChooser).length === 1,
+      // 10 since B-87fd item (1) r5584 P1 (lane bl-accounts): poolBillView — «does this member bill this conversation», the ONE reader
+      //   of the conversation's pass and of the money gate, projects the conversation's family through it
+      sites.length === 10 && unruled.length === 0 && sites.filter((x) => x.spawnChooser).length === 1,
       JSON.stringify(sites));
   }
   ok('§5b …while `laneByEvidence` deliberately still asks the REQUEST-model family',

@@ -6491,7 +6491,7 @@ console.log('— §16 the pool\'s own setting: a turn nobody typed on a conversa
   const tg = mk(guardMod, [], TODAYS_MARK), tr = turns.map((reason) => tg.authorize({ reason, session: stale, hold: false }));
   ok(`§16 (c) RED: today's rule (the gate reads the mark) refuses every one of them on that conversation (${tr.filter((v) => !v.ok).length} of ${tr.length})`, tr.length > 0 && tr.every((v) => v.ok === false && v.why === 'pool-waits'));
   const GSRC = fs.readFileSync(path.join(REPO, 'src/server/spend-guard.js'), 'utf8');
-  const GLINE = "      poolWaits: poolWaitsOf(session),   // B-87fd (1), the pool's own setting (r5525 (2)): read from memory, no file read\n";
+  const GLINE = "      poolWaits: waitsAsked(reason) && poolWaitsOf(session, identity),   // B-87fd (1), the pool's own setting (r5584 P2): of the member named above, after its reading and sign-in were read — no other file\n";
   if (!GSRC.includes(GLINE)) ok('§16 (c) RED built (the guard\'s line that hands the fact)', false);
   else {
     const ng = mk(MUT.load('src/server/spend-guard.js', anchored(GSRC, GLINE, '', 'the guard\'s fact (r5525)'), 'r5525-today'), [], NOW_FACT);
