@@ -29,6 +29,10 @@
 //     Windows (B-1754 (3)): the device road hands the pass in cmd's ENV (net use takes it in its words alone — the census's
 //     named row; cmd's %VS_PASS% substitution is Microsoft's documented one, no cmd.exe here); a machine reached by ssh
 //     alone is refused by name, the pass revoked, no run of net use made
+//   ⑬b B-1754's follow (主开发 r5828): a re-mount the new mount would refuse keeps the row (refused before anything is undone); a
+//     PAIRED machine whose link did not answer is told so (never «pair it»); a link that dropped after net use was asked keeps
+//     the pass and says the state; rclone's and net use's failure words hold no pass; the device's act line never names a
+//     run's env; the run's door itself; the machine kind (a run that did not answer is unknown, never Windows) — each with its red
 import fs from 'node:fs';
 import net from 'node:net';
 import os from 'node:os';
@@ -370,19 +374,19 @@ try {
     // the stand-ins: each records its argv (NUL-separated) and what it was handed. ssh runs the remote line under a REAL sh, as
     // sshd runs a command through the account's shell, the run's input on that line's stdin
     const stand = (n, body) => fs.writeFileSync(path.join(BIN, n), '#!/bin/sh\n' + body, { mode: 0o755 });
-    stand('ssh', 'n=$$; for a in "$@"; do printf \'%s\\0\' "$a"; done > "$REC/ssh-$n.argv"; cat > "$REC/ssh-$n.in"; seen=; line=; for a in "$@"; do if [ -n "$seen" ]; then line="${line:+$line }$a"; elif [ "$a" = "--" ]; then seen=1; fi; done; exec sh -c "$line" < "$REC/ssh-$n.in"\n');   // as sshd: every word after -- joined, run by the account's shell
-    stand('rclone', 'n=$$; for a in "$@"; do printf \'%s\\0\' "$a"; done > "$REC/rclone-$n.argv"; printf \'%s\' "$RCLONE_CONFIG_VSDAV_BEARER_TOKEN" > "$REC/rclone-$n.token"\n[ "$1 $2" = "nfsmount --help" ] && exit 0\n[ "$1" = nfsmount ] && [ -n "$NFS_REFUSED" ] && { echo \'nfs refused (stand-in)\' >&2; exit 1; }\nexit 0\n');
+    stand('ssh', '[ -n "$SSH_DOWN" ] && { echo "ssh: connect to host h13.example.test port 22: Connection timed out" >&2; exit 255; }\nn=$$; for a in "$@"; do printf \'%s\\0\' "$a"; done > "$REC/ssh-$n.argv"; cat > "$REC/ssh-$n.in"; seen=; line=; for a in "$@"; do if [ -n "$seen" ]; then line="${line:+$line }$a"; elif [ "$a" = "--" ]; then seen=1; fi; done; exec sh -c "$line" < "$REC/ssh-$n.in"\n');   // as sshd: every word after -- joined, run by the account's shell
+    stand('rclone', 'n=$$; for a in "$@"; do printf \'%s\\0\' "$a"; done > "$REC/rclone-$n.argv"; printf \'%s\' "$RCLONE_CONFIG_VSDAV_BEARER_TOKEN" > "$REC/rclone-$n.token"\n[ "$1 $2" = "nfsmount --help" ] && exit 0\n[ "$1" = nfsmount ] && [ -n "$NFS_REFUSED" ] && { echo \'nfs refused (stand-in)\' >&2; exit 1; }\n[ -n "$RC_ECHO_FAILS" ] && { echo "rclone: the bearer $RCLONE_CONFIG_VSDAV_BEARER_TOKEN was refused" >&2; exit 1; }\nexit 0\n');
     stand('mount_webdav', 'n=$$; for a in "$@"; do printf \'%s\\0\' "$a"; done > "$REC/mount_webdav-$n.argv"; [ -n "$MW_ECHO_FAILS" ] && { echo "mount_webdav: cannot reach $2" >&2; exit 1; }; exit 0\n');
     const RC13 = path.join(BIN, 'rclone'), ENV13 = { PATH: `${BIN}:/usr/bin:/bin`, HOME: HOME13, REC, NFS_REFUSED: '1' };
-    let echo13 = false;   // the stand-in mount_webdav fails echoing its URL (S3's scene)
-    const envNow = () => ({ ...ENV13, ...(echo13 ? { MW_ECHO_FAILS: '1' } : {}) });
+    let echo13 = false, rcEcho13 = false, netEcho13 = false, sshDown13 = false;   // the stand-ins fail echoing what they were handed (S3's scenes: mount_webdav its URL, rclone its token, net use its password)
+    const envNow = () => ({ ...ENV13, ...(echo13 ? { MW_ECHO_FAILS: '1' } : {}), ...(rcEcho13 ? { RC_ECHO_FAILS: '1' } : {}), ...(sshDown13 ? { SSH_DOWN: '1' } : {}) });
     // the ssh road AS A GRADUATED HUB HAS IT (the fresh read's M1): the device asked first for every machine, none linked here
     const sshHosts = { get: () => ({ id: 'h13', name: 'h13', transport: 'ssh' }), sshArgs: () => ['-o', 'BatchMode=yes', 'h13.example.test'], sshEnv: envNow, dataPlaneOn: () => true, deviceBounded: async () => { throw new Error('no device link (stand-in)'); } };
     const asks = [];
     let revoked13 = 0;
     const device = { runCmd: async (cmd, args, o = {}) => {
       asks.push({ cmd, args: [...args], stdin: o.stdin == null ? null : String(o.stdin), env: o.env || null });
-      if (cmd === 'cmd') return { code: 0, stdout: '', stderr: '' };   // Windows' cmd: none here — the leg reads what the device is handed
+      if (cmd === 'cmd') return netEcho13 ? { code: 2, stdout: '', stderr: `System error 1326 has occurred: the password ${(o.env && o.env.VS_PASS) || ''} is not valid` } : { code: 0, stdout: '', stderr: '' };   // Windows' cmd: none here — the leg reads what the device is handed
       try { return { code: 0, stdout: String(execFileSync(cmd, args, { env: envNow(), input: o.stdin == null ? '' : o.stdin, stdio: 'pipe' })), stderr: '' }; }
       catch (e) { return { code: e.status ?? 1, stdout: String(e.stdout || ''), stderr: String(e.stderr || '') }; }
     } };
@@ -408,7 +412,7 @@ try {
       clear(); fs.mkdirSync(path.join(D, 'share13', folder), { recursive: true });
       const mm = mk(MMx, hosts, osKind), log0 = console.log, warn0 = console.warn; console.log = () => {}; console.warn = () => {};
       let r = null, err = null; try { r = await mm.mountPush('h13', { folder: path.join(D, 'share13', folder), mode: 'ro' }); } catch (e) { err = e; } finally { console.log = log0; console.warn = warn0; }
-      return { r, err, ...judge13(recs()) };
+      return { r, err, mm, ...judge13(recs()) };
     };
     const URL13 = 'https://' + ['vibespace', PASS].join(':') + '@' + 'hub.example.test/dav';   // the sign-in URL mount_webdav must be handed (joined here: no credentialed URL in the tree's text)
     for (const [road, hosts] of [['the ssh road', sshHosts], ['the device road', devHosts]]) {
@@ -444,6 +448,7 @@ try {
       ["const r = await this._run(hostId, 'sh', ['-c', line], passIn);", "const r = await this._run(hostId, 'sh', ['-c', line]);"],   // stale-pins: kept — the release's line, planted back as ⑬'s red
       ["const r = await this._run(hostId, 'sh', ['-c', `${READ_PASS} exec mount_webdav -S \"$1$VS_PASS$2\" \"$3\"`, 'sh', davUrl.slice(0, at) + 'vibespace:', '@' + davUrl.slice(at), mp], passIn);",
         "const r = await this._run(hostId, 'mount_webdav', ['-S', davUrl.replace('://', `://vibespace:${shareToken}@`), mp]);"],
+      ["      { const pre = await this._windowsRoadRefusal(hostId); if (pre) throw pre; }\n", ''],
       ["/user:vibespace %VS_PASS% /persistent:no`], { env: { VS_PASS: shareToken }, secret: shareToken });", "/user:vibespace ${shareToken} /persistent:no`]);"],   // stale-pins: kept — the release's line, planted back as ⑬'s red
       ["throw new Error('mount_webdav failed: ' + scrub(r.stderr || r.stdout).slice(0, 200));", "throw new Error('mount_webdav failed: ' + (r.stderr || r.stdout).slice(0, 200));"],   // stale-pins: kept — the release's failure words
     ].reduce((s, [now, was]) => editAnchor(s, now, was, 'src/machine-mounts.js'), fs.readFileSync(MMR, 'utf8'));
@@ -456,6 +461,126 @@ try {
       ok(!lr.err && lr.holding.includes(at) && !mr.err && mr.holding.includes(atW) && wr.holding.includes(atN) && lr.inputs.length === 0 && wr.envPass.length === 0,
         `⑬ RED ${road}: the release's lines planted back ⇒ the pass rides the hub's own words (${at} for rclone, ${atW} for mount_webdav, ${atN} for net use), no input or env carries it`, JSON.stringify({ lin: lr.holding, mac: mr.holding, win: wr.holding, err: (lr.err || mr.err || {}).message }));
     }
+
+    // ── ⑬b B-1754's follow (主开发 r5828) ──
+    console.log('⑬b B-1754 follow (r5828): the row kept through a refused re-mount, a paired machine told the truth, every road\'s failure words, the act line, the door, the machine kind');
+    const quiet = async (f) => { const l0 = console.log, w0 = console.warn; console.log = () => {}; console.warn = () => {}; try { return await f(); } finally { console.log = l0; console.warn = w0; } };
+    // (2) a PAIRED Windows machine whose link did not answer is told so — never «pair this machine»
+    const pairedSilent = { ...sshHosts, get: () => ({ id: 'h13', name: 'h13', transport: 'ssh', deviceId: 'd13' }) };
+    revoked13 = 0;
+    const ps = await push13(MachineMounts, pairedSilent, 'windows', 'win13p');
+    ok(!!ps.err && ps.err.code === 'push_device_silent' && revoked13 === 1 && !recs().some((r) => r.prog === 'ssh' && r.kind === 'argv' && r.t.includes('net use')),
+      '⑬b a PAIRED Windows machine whose device link did not answer: «did not answer — try again» (push_device_silent), never «pair this machine»; nothing run, the pass revoked (nothing mapped)', JSON.stringify({ err: ps.err && [ps.err.code, ps.err.message], revoked13 }));
+    // (2) the link drops AFTER net use was asked: the drive may be mapped — the row is made, its pass KEPT, its state said
+    const dropDevice = { runCmd: async (cmd, args, o = {}) => { if (cmd === 'cmd') { asks.push({ cmd, args: [...args], stdin: null, env: o.env || null }); throw Object.assign(new Error('device link lost'), { code: 'link_lost' }); }   /* as the device client rejects a request whose link went while it was out */ return device.runCmd(cmd, args, o); } };
+    const dropHosts = { get: () => ({ id: 'h13', name: 'h13', transport: 'dial' }), deviceBounded: async () => dropDevice };
+    revoked13 = 0;
+    const dd = await push13(MachineMounts, dropHosts, 'windows', 'win13d');
+    const ddRow = dd.mm && dd.r ? dd.mm.list().find((x) => x.id === dd.r.id) : null;
+    ok(!dd.err && dd.r.unconfirmed === true && revoked13 === 0 && !!ddRow && ddRow.errorCode === 'push_unconfirmed' && !String(ddRow.error || '').includes(PASS),
+      '⑬b the device link dropped AFTER net use was asked: the row is made, its pass KEPT (no revoke under a drive that may be mapped), the row says the state (push_unconfirmed)', JSON.stringify({ err: dd.err && dd.err.message, r: dd.r, revoked13, row: ddRow && ddRow.errorCode }));
+    // (1) a re-mount the new mount would refuse is refused BEFORE anything is undone
+    const flip = { mode: 'dial' };
+    const flipHosts = { get: () => (flip.mode === 'dial' ? { id: 'h13', name: 'h13', transport: 'dial' } : { id: 'h13', name: 'h13', transport: 'ssh' }), sshArgs: sshHosts.sshArgs, sshEnv: envNow, dataPlaneOn: () => true, deviceBounded: async () => { if (flip.mode !== 'dial') throw new Error('no device link (stand-in)'); return device; } };
+    const remount13 = async (MMx) => {
+      flip.mode = 'dial'; revoked13 = 0;
+      const w = await push13(MMx, flipHosts, 'windows', 'win13m');
+      if (w.err) return { err: w.err };
+      flip.mode = 'ssh'; clear();
+      let e = null; await quiet(async () => { try { await w.mm.remount(w.r.id); } catch (x) { e = x; } });
+      const row = w.mm.list().find((x) => x.id === w.r.id) || null;
+      return { e, row, revoked: revoked13, deleted: asks.some((a) => a.cmd === 'cmd' && a.args.join(' ').includes('/delete')) || recs().some((r) => r.prog === 'ssh' && r.kind === 'argv' && r.t.includes('/delete')) };
+    };
+    const rm = await remount13(MachineMounts);
+    ok(!rm.err && !!rm.e && rm.e.code === 'push_windows_needs_device' && !!rm.row && rm.row.errorCode === 'push_windows_needs_device' && rm.revoked === 0 && !rm.deleted,
+      '⑬b a re-mount the new mount would refuse is refused BEFORE anything is undone: the row stays (folder, mount point), its pass kept, nothing deleted on the machine, the refusal\'s words on the row', JSON.stringify({ err: rm.err && rm.err.message, e: rm.e && rm.e.code, row: rm.row && rm.row.errorCode, revoked: rm.revoked, deleted: rm.deleted }));
+    const MMrm = MC13.load('src/machine-mounts.js', editAnchor(fs.readFileSync(MMR, 'utf8'), "      { const pre = await this._remountRefusal(rec); if (pre) throw said(pre); }\n", '', 'src/machine-mounts.js'), 'b1754-remount').MachineMounts;
+    const rmr = await remount13(MMrm);
+    ok(!rmr.err && !rmr.row && rmr.revoked >= 1, '⑬b RED: the release\'s re-mount (undo first) planted back ⇒ the row is gone and its pass revoked before the refusal', JSON.stringify({ row: !!rmr.row, revoked: rmr.revoked }));
+
+    // the read's M1: a refusal BEFORE the send (the ask's gate) ran nothing — said as itself, the pass revoked, no «unconfirmed» row
+    const gateDevice = { runCmd: async (cmd, args, o = {}) => { if (cmd === 'cmd') throw Object.assign(new Error('the hub automation ask was answered «never» (stand-in)'), { stage: 'gate', code: 'hub_act_denied' }); return device.runCmd(cmd, args, o); } };
+    const gateHosts = { get: () => ({ id: 'h13', name: 'h13', transport: 'dial' }), deviceBounded: async () => gateDevice };
+    const gate13 = async (MMx) => { revoked13 = 0; const g = await push13(MMx, gateHosts, 'windows', 'win13g'); return { code: g.err && g.err.code, unconfirmed: !!(g.r && g.r.unconfirmed), revoked: revoked13 }; };
+    const g13 = await gate13(MachineMounts);
+    ok(g13.code === 'hub_act_denied' && !g13.unconfirmed && g13.revoked === 1, '⑬b a refusal before the send (the ask\'s gate answered «never»): said as itself, nothing kept — the pass revoked, no «may be mapped» row', JSON.stringify(g13));
+    const MMg = MC13.load('src/machine-mounts.js', editAnchor(fs.readFileSync(MMR, 'utf8'), "          if (MachineMounts.mayHaveRun(e)) throw silent(true);\n          throw e;\n", "          throw silent(true);\n", 'src/machine-mounts.js'), 'b1754-asked').MachineMounts;
+    const g13r = await gate13(MMg);
+    ok(g13r.unconfirmed && g13r.revoked === 0, '⑬b RED: «asked» once the link answered (any failure after it) ⇒ the gate\'s refusal leaves a live pass and a false «may be mapped» row', JSON.stringify(g13r));
+    // reds for the paired machine's words and for the kept pass
+    const MMpair = MC13.load('src/machine-mounts.js', editAnchor(fs.readFileSync(MMR, 'utf8'), "    if (!(hw && (hw.transport === 'dial' || hw.deviceId))) return MW.refusal('push_windows_needs_device');\n", "    return MW.refusal('push_windows_needs_device');\n", 'src/machine-mounts.js'), 'b1754-paired').MachineMounts;
+    const psr = await push13(MMpair, pairedSilent, 'windows', 'win13pr');
+    ok(!!psr.err && psr.err.code === 'push_windows_needs_device', '⑬b RED: a road check that does not ask whether the machine is paired ⇒ a paired machine is told «pair this machine»', psr.err && psr.err.code);
+    const MMkeep = MC13.load('src/machine-mounts.js', editAnchor(fs.readFileSync(MMR, 'utf8'), "        if (e && e.code === 'device_silent' && e.asked) pushSaid = { code: 'push_unconfirmed', params: {} };\n", "        if (false) pushSaid = null;\n", 'src/machine-mounts.js'), 'b1754-keep').MachineMounts;
+    revoked13 = 0;
+    const ddr = await push13(MMkeep, dropHosts, 'windows', 'win13dr');
+    ok(!!ddr.err && revoked13 === 1, '⑬b RED: a dropped link after net use was asked taken for a refusal ⇒ the pass revoked under a drive that may be mapped', JSON.stringify({ err: ddr.err && ddr.err.code, revoked13 }));
+    // a DIAL machine whose link is silent, read by the REAL machine kind: «did not answer — try again», never Windows' road
+    const dialSilent = { get: () => ({ id: 'h13', name: 'h13', transport: 'dial' }), deviceBounded: async () => { throw new Error('device link not responding within 10s (stand-in)'); } };
+    revoked13 = 0; clear();
+    const ds = await (async () => { const m0 = new MachineMounts({ dataDir: fs.mkdtempSync(path.join(P13, 'mm-')), hosts: dialSilent, mountTokens: { mint: () => ({ raw: PASS, rec: { id: 'tk13' } }), revoke: () => { revoked13++; } } }); m0._ensureRclone = async () => RC13; m0._davBase = async () => ({ base: 'https://hub.example.test', tunnelPort: null }); fs.mkdirSync(path.join(D, 'share13', 'dial13'), { recursive: true }); let e = null; await quiet(async () => { try { await m0.mountPush('h13', { folder: path.join(D, 'share13', 'dial13'), mode: 'ro' }); } catch (x) { e = x; } }); return e; })();
+    ok(!!ds && ds.code === 'os_unknown' && revoked13 === 1, '⑬b a dial machine whose link is silent, read by the real machine kind: os_unknown («did not answer — try again»), the pass revoked, never the Windows road', ds && [ds.code, ds.message].join(' '));
+    // the read's M2: a re-mount of a LINUX row on an ssh machine that is down keeps the row (the machine kind asked before the undo)
+    const down13 = async (MMx) => {
+      const w = await push13(MMx, sshHosts, 'linux', 'lin13m');
+      if (w.err) return { err: w.err };
+      w.mm.detectOS = MMx.prototype.detectOS;   // the REAL machine kind for the re-mount
+      sshDown13 = true; revoked13 = 0; let e = null;
+      await quiet(async () => { try { await w.mm.remount(w.r.id); } catch (x) { e = x; } });
+      sshDown13 = false;
+      const row = w.mm.list().find((x) => x.id === w.r.id) || null;
+      return { e: e && e.code, row: row && (row.errorCode || 'up'), revoked: revoked13 };
+    };
+    const dn = await down13(MachineMounts);
+    ok(!dn.err && dn.e === 'os_unknown' && dn.row === 'os_unknown' && dn.revoked === 0, '⑬b a re-mount on a machine that does not answer (ssh down): refused before the undo — the row kept with its words (os_unknown), its pass not revoked', JSON.stringify(dn));
+    const dnr = await down13(MMrm);
+    ok(!dnr.err && dnr.e === 'push_remount_lost' && !dnr.row && dnr.revoked >= 1, '⑬b RED: the re-mount without its pre-check ⇒ the row gone and its pass revoked; the failure after the undo says so (push_remount_lost), never «nothing was changed»', JSON.stringify(dnr));
+    // (5) the failure words of EVERY road hold no pass: rclone's log tail, net use's own words
+    const fail13 = async (MMx) => {
+      rcEcho13 = true; const rf = await push13(MMx, devHosts, 'linux', 'lin13f'); rcEcho13 = false;   // the device road: the line's stderr is empty, so the failure words are rclone's log tail (ssh says node's «Command failed: …», which holds no pass)
+      netEcho13 = true; const nf = await push13(MMx, devHosts, 'windows', 'win13f'); netEcho13 = false;
+      return { rf: String((rf.err && rf.err.message) || ''), nf: String((nf.err && nf.err.message) || ''), nfCode: nf.err && nf.err.code };
+    };
+    const f13 = await fail13(MachineMounts);
+    ok(/rclone mount failed: rclone: the bearer … was refused/.test(f13.rf) && !f13.rf.includes(PASS) && f13.nfCode === 'net_use_failed' && /the password … is not valid/.test(f13.nf) && !f13.nf.includes(PASS),
+      '⑬b rclone failing with its token in its log, net use failing with its password in its words: each failure says its words with the pass cut out', JSON.stringify({ rf: f13.rf.slice(0, 160).split(PASS).join('<PASS>'), nf: f13.nf.slice(0, 160).split(PASS).join('<PASS>') }));
+    const MMsc = MC13.load('src/machine-mounts.js', [
+      ["const detail = scrub((r.stderr || r.stdout || '').trim() || (tail.stdout || '').trim() || `no output — see ${logf} on the machine`);", "const detail = ((r.stderr || r.stdout || '').trim() || (tail.stdout || '').trim() || `no output — see ${logf} on the machine`);"],   // stale-pins: kept — the release's failure words
+      ["throw MW.refusal('net_use_failed', { detail: scrub(r.stderr || r.stdout).slice(0, 200) });", "throw MW.refusal('net_use_failed', { detail: (r.stderr || r.stdout).slice(0, 200) });"],   // stale-pins: kept — the release's failure words
+    ].reduce((s, [now, was]) => editAnchor(s, now, was, 'src/machine-mounts.js'), fs.readFileSync(MMR, 'utf8')), 'b1754-scrub').MachineMounts;
+    const f13r = await fail13(MMsc);
+    ok(f13r.rf.includes(PASS) && f13r.nf.includes(PASS), '⑬b RED: the release\'s failure words planted back ⇒ rclone\'s log tail and net use\'s words carry the pass into the push\'s error', JSON.stringify({ rf: f13r.rf.includes(PASS), nf: f13r.nf.includes(PASS) }));
+    // (5) the device's act line for a run names its words and its input's SIZE — never its env (the env road rests on it)
+    const DAR = path.join(REPO, 'src/device-acts.js'), DA13 = require(DAR);
+    const ask13 = { op: 'run-cmd', cmd: 'cmd', args: ['/c', 'net use * https://hub.example.test/dav /user:vibespace %VS_PASS% /persistent:no'], env: { VS_PASS: PASS }, stdin64: Buffer.from(PASS + '\n').toString('base64'), by: 'system:machine-mounts' };
+    const s13 = String(DA13.summaryOf(ask13));
+    const DAX = MC13.load('src/device-acts.js', editAnchor(fs.readFileSync(DAR, 'utf8'), "case 'run-cmd': return clean(x.shell != null ? `shell: ${x.shell}` : argvOf(x.cmd, x.args)) + (x.stdin64 ? ` · stdin ${size(b64len(x.stdin64))}` : '');", "case 'run-cmd': return clean(x.shell != null ? `shell: ${x.shell}` : argvOf(x.cmd, x.args)) + (x.stdin64 ? ` · stdin ${size(b64len(x.stdin64))}` : '') + (x.env ? ' · env ' + Object.values(x.env).join(',') : '');", 'src/device-acts.js'), 'b1754-actenv');
+    const s13x = String(DAX.summaryOf(ask13));
+    ok(!s13.includes(PASS) && s13.includes('net use') && /stdin \d+ B/.test(s13) && s13x.includes(PASS),
+      '⑬b the device\'s act line for a run names its words and its input\'s size, never its env — RED: an act line that prints the env carries the pass', JSON.stringify({ line: s13.slice(0, 160), red: s13x.includes(PASS) }));
+    // (5) the run's door itself: a copy without it starts the process with the secret in its words
+    const MMdoor = MC13.load('src/machine-mounts.js', editAnchor(fs.readFileSync(MMR, 'utf8'), '    if (secret && [cmd, ...(args || [])].some(', '    if (false && [cmd, ...(args || [])].some(', 'src/machine-mounts.js'), 'b1754-door').MachineMounts;
+    clear(); let eDoor = null;
+    try { await mk(MMdoor, sshHosts, 'linux')._run('h13', 'sh', ['-c', 'echo ' + PASS], { input: PASS + '\n', secret: PASS }); } catch (e) { eDoor = e; }
+    ok(!eDoor && recs().some((r) => r.prog === 'ssh' && r.kind === 'argv' && r.t.includes(PASS)), '⑬b RED: the run\'s door taken away ⇒ the ssh client is started with the secret in its words', eDoor ? eDoor.message : 'started');
+    // (6) the machine kind: a run that did not answer is UNKNOWN (asked again, then refused by name) — never «Windows»
+    const os13 = async (MMx, answers) => {
+      const m0 = new MMx({ dataDir: fs.mkdtempSync(path.join(P13, 'mm-')), hosts: sshHosts, mountTokens: { mint: () => ({}), revoke: () => {} } });
+      let i = 0; m0._run = async () => answers[Math.min(i++, answers.length - 1)];
+      try { return await m0.detectOS('h13'); } catch (e) { return 'refused:' + e.code; }
+    };
+    const A255 = { code: 255, stdout: '', stderr: 'ssh: connect to host h13.example.test port 22: Connection timed out' }, ALIN = { code: 0, stdout: 'Linux\n', stderr: '' };
+    const A127 = { code: 127, stdout: '', stderr: 'sh: 1: uname: not found' }, ACMD = { code: 1, stdout: '', stderr: "'uname' is not recognized as an internal or external command,\r\noperable program or batch file." };
+    const ADEV = { code: 1, stdout: '', stderr: 'device unreachable: device link not responding within 10s' };
+    const APS7 = { code: 1, stdout: '', stderr: "uname: The term 'uname' is not recognized as a name of a cmdlet, function, script file, or executable program." };
+    const ALOC = { code: 1, stdout: '', stderr: "'uname' n'est pas reconnu en tant que commande interne ou externe." }, ANOCODE = { code: 1, stdout: '', stderr: '', ended: 'no-code' };
+    const kinds = [await os13(MachineMounts, [A255, ALIN]), await os13(MachineMounts, [A255, A255]), await os13(MachineMounts, [A127]), await os13(MachineMounts, [ACMD]), await os13(MachineMounts, [ADEV, ADEV]),
+      await os13(MachineMounts, [APS7]), await os13(MachineMounts, [ALOC]), await os13(MachineMounts, [ANOCODE, ANOCODE])];
+    ok(JSON.stringify(kinds) === JSON.stringify(['linux', 'refused:os_unknown', 'windows', 'windows', 'refused:os_unknown', 'windows', 'windows', 'refused:os_unknown']),
+      '⑬b the machine kind: ssh failing once then «Linux» ⇒ linux; ssh failing twice ⇒ os_unknown; uname not there, ANSWERED (sh 127, cmd, PowerShell 7, in French) ⇒ windows; an unreachable device, a run with no code of its own ⇒ os_unknown', JSON.stringify(kinds));
+    const MMos = MC13.load('src/machine-mounts.js', editAnchor(fs.readFileSync(MMR, 'utf8'), "      if (MachineMounts.unameAbsent(r)) return 'windows';\n", "      return 'windows';   // the release: any run that named no system\n", 'src/machine-mounts.js'), 'b1754-os').MachineMounts;
+    const kr = await os13(MMos, [A255, A255]);
+    ok(kr === 'windows', '⑬b RED: the release\'s machine kind planted back ⇒ an ssh run that did not answer is taken for Windows (a Linux machine sent to the Windows road)', kr);
   }
 } finally {
   fs.rmSync(D, { recursive: true, force: true });

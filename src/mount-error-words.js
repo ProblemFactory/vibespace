@@ -35,7 +35,11 @@ const WORDS = Object.freeze({
   folder_unreadable: i18nKey('folder is not readable: {path}'),
   net_use_failed: i18nKey('net use failed: {detail}'),
   no_mount_method: i18nKey('no mount method available on this machine'),
-  push_windows_needs_device: i18nKey('push mount not started: this Windows machine is reached over ssh alone — its mount hands the pass to the one command it starts there through that command’s environment, which only the device agent link carries; pair this machine with the device agent (Remote tab), then mount again'),   // B-1754 (3): net use takes the pass through cmd's env, which only the device road carries
+  push_device_silent: i18nKey('push mount not started: this machine’s device agent link did not answer just now — nothing was changed; try again in a moment'),   // B-1754 follow (r5828 (2)): a PAIRED machine whose link did not answer
+  push_unconfirmed: i18nKey('the device agent link dropped after net use was asked on this machine — a drive may be mapped there, so its pass is kept; Unmount takes the pass back (a drive mapped there stays until it is removed on the machine)'),   // B-1754 follow (r5828 (2)): the link dropped after net use was asked
+  push_remount_lost: i18nKey('re-mount stopped after the old mount’s record was removed: the machine stopped answering, so its row is gone — share the folder onto it again when it answers'),   // B-1754 follow (its read's M2): the machine stopped answering AFTER the undo
+  os_unknown: i18nKey('could not tell which system this machine runs — it did not answer (its link may be down); nothing was changed, try again in a moment'),   // B-1754 follow (r5828 (6)): uname did not answer — never «Windows» by default
+  push_windows_needs_device: i18nKey('push mount not started: this Windows machine is reached over ssh alone — its mount hands the pass to the one command it starts there through that command’s environment, which only the device agent link carries; pair this machine with the device agent, then mount again'),   // B-1754 (3): net use takes the pass through cmd's env, which only the device road carries
   home_unresolved: i18nKey('could not resolve ~ on the machine — use an absolute path'),
   remote_path_relative: i18nKey('remotePath must be absolute (a folder ON the machine)'),
   machine_went_offline: i18nKey('the machine went offline while its folder was being mounted'),

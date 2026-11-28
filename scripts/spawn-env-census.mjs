@@ -52,7 +52,8 @@
 // that text; a hole whose value the census can read (a variable naming text, a local call) is read in place; every other hole
 // is a run's value, marked — and when its expression is NAMED like a secret (shareToken, this._dec(m.cephSecretEnc); an id, a
 // name, a path, an env NAME is none) a POSITIONAL word outside any key's value is RED, and a URL's sign-in part (`://u:<v>@`)
-// holding a run's value is RED: both a row's, as an option is. Not read: a list built by push or by a call (`argv.slice(1)`,
+// holding a run's value is RED: both a row's, as an option is. ITS REACH: a hole is a secret's only when NAMED like one (a value
+// under a neutral name — raw, share.raw — passes it; src/machine-mounts.js _run's door holds those by VALUE). Not read: a list built by push or by a call (`argv.slice(1)`,
 // `...f()`), a list handed in as a parameter, a value in the word after its flag (`--password <v>`).
 import fs from 'node:fs';
 import path from 'node:path';

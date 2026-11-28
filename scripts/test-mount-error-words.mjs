@@ -168,7 +168,7 @@ ok((SJ.match(/res\.status\(e && e\.status === 503 \? 503 : 400\)\.json\(\{ \.\.\
   '⑤ server.js: the three machine-mount routes answer errorBody (no line added; a hold keeps its 503 and its name — the stores chain)');
 const mountRoute = PW.slice(PW.indexOf("app.post('/api/mounts/:id/mount'"), PW.indexOf('app.post(', PW.indexOf("app.post('/api/mounts/:id/mount'") + 10));
 ok(mountRoute.includes("require('../mount-error-words.js').errorBody(e)") && MS.includes('error: this._errors.get(m.id) || null, ...this._errorCodeOf(m.id),'), '⑤ the cloud connect route answers errorBody; the cloud row spreads _errorCodeOf');
-ok((SB.match(/mmApi\(`\/api\/(machine-mounts|mounts)\//g) || []).length === 10 && !/[^m]api\(`\/api\/machine-mounts\//.test(SB) && !/[^m]api\(`\/api\/mounts\/\$\{[^}]+\}\/mount`/.test(SB),   // stale-pins: kept — an absence check
+ok((SB.match(/mmApi\(`\/api\/(machine-mounts|mounts)\//g) || []).length === 11 &&   /* B-1754's follow: + a push row's «Re-mount on the machine» door on its line (_pushRemountDoor) */ !/[^m]api\(`\/api\/machine-mounts\//.test(SB) && !/[^m]api\(`\/api\/mounts\/\$\{[^}]+\}\/mount`/.test(SB),   // stale-pins: kept — an absence check
   '⑤ the page: every machine-mount door and every cloud connect goes through mmApi (a refusal comes back worded)', (SB.match(/mmApi\(`\/api\/(machine-mounts|mounts)\//g) || []).length);
 ok(SB.includes("(m.error ? mountErrorText(m) : tr('Not mounted'))") && SB.includes("tr('Couldn’t connect:') + ' ' + mountErrorText(m).slice(0, 300)") && SB.includes('err.title = mountErrorText(m);') && /m\.error \? escHtml\(pullErrorText\(m\)\)/.test(SB),
   '⑤ the page: the cloud row\'s dot and «Couldn\'t connect» line, and the pull row\'s dot, read the words functions');

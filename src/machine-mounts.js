@@ -447,7 +447,7 @@ class MachineMounts {
   list() {
     return this._state.mounts.map((m) => ({ ...(m.dir === 'pull'
       ? this._pullRow(m)
-      : { id: m.id, dir: 'push', hostId: m.hostId, folder: m.folder, mountpoint: m.mountpoint, mode: m.mode, os: m.os, method: m.method, via: m.tunnelPort ? 'tunnel' : 'public', mountedAt: m.mountedAt, remoteMounted: !this._pushDown?.has(m.id) }), ...((v) => (v === true ? { hostInCopy: true } : v === null ? { hostUnknown: true } : {}))(this._hostInCopy(m.hostId)) }));
+      : { id: m.id, dir: 'push', hostId: m.hostId, folder: m.folder, mountpoint: m.mountpoint, mode: m.mode, os: m.os, method: m.method, via: m.tunnelPort ? 'tunnel' : 'public', mountedAt: m.mountedAt, remoteMounted: !this._pushDown?.has(m.id), ...((s) => (s ? { errorCode: s.code, errorParams: s.params || {}, error: MW.wordsFor(s.code, s.params || {}) } : {}))(this._pushSaid && this._pushSaid.get(m.id)) }), ...((v) => (v === true ? { hostInCopy: true } : v === null ? { hostUnknown: true } : {}))(this._hostInCopy(m.hostId)) }));
   }
 
   /** B-af94: a pull row's words said from a coded error keep its code (a code is shown only while ITS words are the row's) */
@@ -499,11 +499,23 @@ class MachineMounts {
     if (secret && [cmd, ...(args || [])].some((a) => String(a).includes(String(secret)))) throw Object.assign(new Error(`a run of ${cmd} carries the secret it was handed in its words — refused before it started (B-1754: a secret rides the run's input)`), { code: 'secret_in_words' });
     const h = this.hosts.get(hostId);
     if (h.transport === 'dial' || this.hosts.dataPlaneOn?.()) {
+      let linked = false;
       try {
         const dm = await this.hosts.deviceBounded(hostId, 10000);
+        linked = true;
         const r = await dm.runCmd(cmd, args, { stdin: input, ...(env ? { env } : {}), timeoutMs: 60000, by: 'system:machine-mounts' }); // lane device-act-audit (B-1754: an env is never in the act line)
         return { code: r.code, stdout: r.stdout, stderr: r.stderr };
       } catch (e) {
+        // B-1754 follow (r5828 (2)): a run handing an env never falls to ssh (ssh would drop it) — its device failure is said as
+        // itself: the link did not answer (nothing ran: device_silent), the request WENT OUT and its answer never came (a lost
+        // link, a timeout — it may have run there: device_silent, asked), or a refusal before the send or the device's own error
+        // reply (the ask's gate, the device's allow flags, an op not sent — nothing ran: that error, as it is)
+        if (env) {
+          const silent = (asked) => Object.assign(new Error(`a run of ${cmd}: its machine's device link ${asked ? 'dropped after the run was asked (it may have run there)' : 'did not answer'} — not run over ssh (ssh would drop its env)`), { code: 'device_silent', asked });
+          if (!linked || (e && e.stage === 'connect')) throw silent(false);
+          if (MachineMounts.mayHaveRun(e)) throw silent(true);
+          throw e;
+        }
         if (h.transport === 'dial') return { code: 1, stdout: '', stderr: 'device unreachable: ' + e.message }; // no ssh to fall to
       }
     }
@@ -522,12 +534,47 @@ class MachineMounts {
     });
   }
 
-  async detectOS(hostId) {
-    const r = await this._run(hostId, 'uname', ['-s']);
-    const u = (r.stdout || '').trim();
-    if (r.code === 0 && u) return u === 'Darwin' ? 'macos' : (u === 'Linux' ? 'linux' : 'unix');
-    return 'windows'; // uname missing → assume Windows
+  /** B-1754 follow (r5828): a Windows push mount's ONE road is the device link (net use takes the pass from cmd's env) → null when
+   *  it answers, else the refusal that says why not: a machine reached by ssh alone (pair it — its door on the page), or a PAIRED
+   *  one whose link did not answer just now (try again: pairing it again would do nothing) */
+  async _windowsRoadRefusal(hostId) {
+    const hw = this.hosts.get(hostId);   // a held list throws hosts-unread by name: the push / its re-mount is refused, nothing undone
+    if (!(hw && (hw.transport === 'dial' || hw.deviceId))) return MW.refusal('push_windows_needs_device');
+    try { await this.hosts.deviceBounded(hostId, 10000); return null; } catch { return MW.refusal('push_device_silent'); }
   }
+  /** B-1754 follow: a push row's own words by code (a refused re-mount, an unconfirmed net use) — memory only, cleared by the next
+   *  re-mount or the unmount */
+  _said() { return this._pushSaid || (this._pushSaid = new Map()); }
+  /** B-1754 follow: the refusals a re-mount's new mount would say before it touches anything (the machine's kind; Windows' road)
+   *  — asked BEFORE the undo → the refusal | null */
+  async _remountRefusal(rec) {
+    let osNow;
+    try { osNow = await this.detectOS(rec.hostId); } catch (e) { return e; }
+    if (osNow === 'windows' || rec.os === 'windows' || rec.method === 'net-use') return this._windowsRoadRefusal(rec.hostId);
+    return null;
+  }
+
+  async detectOS(hostId) {
+    // B-1754 follow (r5828 (6)): «Windows» only when uname ANSWERED that it is not there (a shell's not-found: 127 / cmd's 9009 /
+    // the words; the device's spawn ENOENT); a run that did not answer (ssh's 255, a timeout, an unreachable device) is UNKNOWN —
+    // asked once more, then refused by name (it used to send a Linux machine to the Windows road)
+    for (let i = 0; i < 2; i++) {
+      const r = await this._run(hostId, 'uname', ['-s']);
+      const u = (r.stdout || '').trim();
+      if (r.code === 0 && u) return u === 'Darwin' ? 'macos' : (u === 'Linux' ? 'linux' : 'unix');
+      if (MachineMounts.unameAbsent(r)) return 'windows';
+    }
+    throw MW.refusal('os_unknown');
+  }
+  /** PURE: did the machine ANSWER that `uname` is not there (a Windows machine: cmd, PowerShell, in any language), as opposed
+   *  to not answering at all (ssh's own 255 or its refusal, a run with no exit code of its own, an unreachable device)? */
+  static unameAbsent(r) {
+    if (!r || r.code === 0 || r.code === 255 || r.refusal || r.ended === 'no-code') return false;
+    if (/device unreachable|not responding|Connection (?:refused|reset|closed|timed out)|Could not resolve|No route to host|Host key verification failed/i.test(String(r.stderr || ''))) return false;
+    return true;   // its shell ran and answered — and has no uname
+  }
+  /** PURE: a device request that WENT OUT and whose answer never came (a lost link, a timeout) — it may have run there */
+  static mayHaveRun(e) { return !!e && !e.stage && (e.code === 'link_lost' || (!e.code && / timeout$/.test(String(e.message || '')))); }
   async _remoteHome(hostId) {
     const r = await this._run(hostId, 'sh', ['-c', 'echo "$HOME"']);
     return (r.stdout || '').trim() || '/root';
@@ -664,7 +711,7 @@ class MachineMounts {
       ? String(mountpoint).replace(/^~(?=\/|$)/, home).replace(/^\$HOME(?=\/|$)/, home)
       : `${home}/vibespace-remote/${path.basename(abs) || 'root'}`).replace(/(.)\/+$/, '$1');
     const id = 'mm-' + require('crypto').randomBytes(4).toString('hex');
-    let method;
+    let method, pushSaid = null;   // B-1754 follow: the row's own words when its state is not the mount's plain «up» (push_unconfirmed)
 
     if (osKind === 'windows') {
       // native WebClient redirector — no FUSE. drive letter or UNC-style path. B-1754 (3): net use takes the password in its
@@ -672,12 +719,19 @@ class MachineMounts {
       // in the ENV of cmd, which puts it (%VS_PASS%, its own documented substitution) into net use's words on the machine:
       // never the hub's words, never cmd's. Only the device road carries an env: a machine reached by ssh alone is refused,
       // with its way on (pair it with the device agent)
-      // (the fresh read's M1: a graduated hub tries the device first for EVERY machine — the refusal is the run's own answer,
-      // whichever road it fell to)
-      let r;
+      // (the fresh read's M1, r5828 (2)): a graduated hub tries the device first for EVERY machine — the road is asked FIRST and
+      // its refusal is said as it is: an ssh-only machine (pair it), a paired one whose link did not answer (try again); a link
+      // that dropped AFTER net use was asked may have mapped the drive: the pass is KEPT and the row says so (never a revoke
+      // under a mapped drive)
+      { const pre = await this._windowsRoadRefusal(hostId); if (pre) throw pre; }
+      let r = null;
       try { r = await this._run(hostId, 'cmd', ['/c', `net use * ${davUrl.replace(/^https?:/, m => m)} /user:vibespace %VS_PASS% /persistent:no`], { env: { VS_PASS: shareToken }, secret: shareToken }); }
-      catch (e) { if (e && e.code === 'env_needs_device') throw MW.refusal('push_windows_needs_device'); throw e; }
-      if (r.code !== 0) throw MW.refusal('net_use_failed', { detail: scrub(r.stderr || r.stdout).slice(0, 200) });
+      catch (e) {
+        if (e && e.code === 'device_silent' && e.asked) pushSaid = { code: 'push_unconfirmed', params: {} };
+        else if (e && (e.code === 'device_silent' || e.code === 'env_needs_device')) throw (await this._windowsRoadRefusal(hostId)) || MW.refusal('push_device_silent');
+        else throw e;
+      }
+      if (r && r.code !== 0) throw MW.refusal('net_use_failed', { detail: scrub(r.stderr || r.stdout).slice(0, 200) });
       method = 'net-use';
     } else {
       // MOUNT LADDER (2.369.12, inc-mtl78uhs — userW's Mac HAS macFUSE, yet
@@ -760,8 +814,9 @@ class MachineMounts {
     if (tunnelPort) this._pushTunnelOwned.add(id);
     this._state.mounts.push(rec);
     if (door) (this._doors || (this._doors = new Map())).set(id, Promise.resolve(door));
+    if (pushSaid) this._said().set(id, pushSaid);
     this._save({ now, why: 'a push mount added' }); this._notify();
-    return { id, mountpoint: mp, os: osKind, method, via: tunnelPort ? 'tunnel' : 'public' };
+    return { id, mountpoint: mp, os: osKind, method, via: tunnelPort ? 'tunnel' : 'public', ...(pushSaid ? { unconfirmed: true, errorCode: pushSaid.code, errorParams: pushSaid.params, error: MW.wordsFor(pushSaid.code, pushSaid.params) } : {}) };
     } catch (e) {
       // a FAILED push must not leak its freshly-minted credential — every
       // failed attempt used to leave an indistinguishable orphan token row
@@ -1011,9 +1066,16 @@ class MachineMounts {
       // the raw token is unrecoverable (hashed at rest), so re-creating with
       // the SAME params is the remount — old record/token dropped first
       const { hostId, folder, mode, mountpoint } = rec;
+      // B-1754 follow (r5828 (1); its read's M2): every refusal the new mount says before it touches anything (the machine's kind,
+      // Windows' road) is asked BEFORE anything is undone — the row, its pass and whatever is on the machine stay as they are, the
+      // refusal's words on the row; one that only comes after the undo says so (push_remount_lost), never «nothing was changed»
+      const said = (e) => { this._said().set(id, { code: e.code, params: e.params || {} }); this._notify(); return e; };
+      { const pre = await this._remountRefusal(rec); if (pre) throw said(pre); }
+      this._said().delete(id);
       try { await this.unmount(id, { now }); } catch { }
       this._pushDown?.delete(id);
-      return this.mountPush(hostId, { folder, mode, mountpoint, now });
+      try { return await this.mountPush(hostId, { folder, mode, mountpoint, now }); }
+      catch (e) { if (e && /^(?:os_unknown|push_device_silent|push_windows_needs_device)$/.test(String(e.code))) throw MW.refusal('push_remount_lost'); throw e; }
     }
     const live = this._live.get(id);
     if (live) { try { await live.teardown(); } catch { } this._live.delete(id); }
@@ -1052,7 +1114,7 @@ class MachineMounts {
       this._pushRetryAt.delete(id);
       this._pushDown?.delete(id);
     }
-    this._state.mounts.splice(i, 1);   // (its real path stays known: a chain of it still ending must see a record added again on that folder)
+    this._state.mounts.splice(i, 1); this._pushSaid?.delete(id);   // B-1754 follow: its row's own words go with it (its real path stays known: a chain of it still ending must see a record added again on that folder)
     this._save({ now, why: 'a mount removed' }); this._notify();
     if (rec.dir === 'pull') this._recheckPairs().catch(() => { });   // B-844b / B-6c4f: the record it held back may be free now
     // r3813: a push mount's machine side that could not be reached is SAID (its token is revoked, so the stale mount there opens nothing)
