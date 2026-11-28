@@ -2,6 +2,12 @@
 
 What changed for you, newest first. Engineers' notes: docs/changelog-engineering.md.
 
+## 2.369.424 — 2026-11-28
+
+### Fixed
+- Approving or rejecting an agent's API call, and the page around it, no longer slows down as more calls with large contents wait.
+- In an API call's Technical details, a body whose type is not text, such as an upload, now shows its type and size; its content is not shown.
+
 ## 2.369.423 — 2026-11-27
 
 ### Added
