@@ -68,7 +68,7 @@ function world(scene, billing, E = engMod, AMC = AccountManager) {
   });
   if (app.locals.usageEstimator) app.locals.usageEstimator.predictVerdict = () => ({ state: 'off', n: 0 });   // the raw readings: no estimate in the way
   const tagOf = (x) => (x && typeof x === 'object' ? x : Object.keys(id).find((k) => id[k] === x) || x);
-  return { am, eng, P, id, tagOf, notices, sessions, cacheDir };
+  return { am, eng, P, id, tagOf, notices, sessions, cacheDir, autoResume };
 }
 const OPUS = 'claude-opus-4-1';
 
@@ -568,6 +568,39 @@ const asksOf = async (root, fn) => { await macrotask(); counting = { root, n: 0,
   ck('㉒ the switcher\'s row of an account chosen directly says them after its name, from the reading it already shows', wired(SL));
   const before = anchored(SL, "      const payW = pinRowWords(pinPaysOf(usageFor(a) || null));   // r5632 (g): an account chosen directly says its money too — the pin's one law, the same reading\n      items.push({ labelHtml: rowHtml((cur ? '✓ ' : '') + a.name, suffix + (payW ? ' · ' + t(payW) : ''), usageHint(usageFor(a), estA)), action: () => { if (!cur) doSwitch(a.id, a.name); } });\n", "      items.push({ labelHtml: rowHtml((cur ? '✓ ' : '') + a.name, suffix, usageHint(usageFor(a), estA)), action: () => { if (!cur) doSwitch(a.id, a.name); } });\n", 'the direct row before (g)');   // stale-pins: kept — the red plants the older form into its text
   ck('㉒ RED: the direct row before (g) carries its suffix alone — no money', !wired(before)); }
+
+// ㉓ (r5637 (2), (3)) THE OPEN CONVERSATION SAYS THE POOL's STOP WHERE IT ALREADY SAYS IT WAITS: the chat status bar's auto-continue chip,
+// in the card's own words (stopped-by chipWords), read from the MARK the server hands — auto-resume statusFor's `stopped`, only when the
+// mark is the pool's own; the engine re-sends that status when the pool's mark is written, replaced or cleared; and the journal names
+// every stop kind as itself (the pool's own stop was journaled «an overloaded model»). Each with its red
+{ const AR = require(path.join(REPO, 'src/server/auto-resume.js'));
+  const statusOf = (mark, ARmod = AR) => { const s = { mode: 'chat', backend: 'claude', pty: {}, _isStreaming: false, _stoppedBy: mark }; const ar = ARmod.create({ dataDir: scratchDir('pool-never-bill-ar2'), activeSessions: new Map([['s1', s]]), serverSetting: () => true, sendToSession: () => true }); return ar.statusFor('s1'); };
+  const POOL = { kind: 'pool-waits', at: NOW, memberId: 'm1', said: null }, QUOTA = { kind: 'quota', at: NOW, resetsAt: NOW + 3600e3 }, OVER = { kind: 'overload', at: NOW };
+  const sp = statusOf(POOL), sq = statusOf(QUOTA), sn = statusOf(null);
+  ck(`㉓ the auto-continue status hands the pool's own MARK (${sp.stopped && sp.stopped.kind}) — and none for a usage limit's stop or no stop (${!!sq.stopped}, ${!!sn.stopped})`, !!sp.stopped && sp.stopped.kind === 'pool-waits' && !sq.stopped && !sn.stopped, { sp: sp.stopped, sq: sq.stopped });
+  const AR_SRC = fs.readFileSync(path.join(REPO, 'src/server/auto-resume.js'), 'utf8');
+  const ARold = M.load('src/server/auto-resume.js', anchored(AR_SRC, "      // B-87fd (1), 主开发 r5637 (2): THE POOL's OWN STOP is said where the open conversation says it waits — the MARK (what a person\n      // reads, r5570 N2), handed only when it is the pool's own; the client says the card's words (src/stopped-by.js chipWords)\n      ...(session && (normalizeStoppedBy(session._stoppedBy) || {}).kind === 'pool-waits' ? { stopped: normalizeStoppedBy(session._stoppedBy) } : {}),\n", '', "the status's mark (before r5637)"), 'ar-no-mark');
+  ck('㉓ RED: the status before r5637 hands no mark — the open conversation could not say the pool\'s stop', !statusOf(POOL, ARold).stopped);
+  const SB_SRC = fs.readFileSync(path.join(REPO, 'src/lib/chat-status-bar.js'), 'utf8');
+  const chipSays = (src) => src.includes("      const poolStop = !a.armed && a.stopped && a.stopped.kind === 'pool-waits' ? stoppedChipWords(a.stopped, t) : null;\n") && src.includes("(a.armed || poolStop ? chip : inDoor)('autoresume'") && src.includes("${poolStop ? ' ' + escHtml(poolStop.text) : arLabel}") && src.includes('if (poolStop) title = poolStop.tip;');
+  ck('㉓ the chat status bar\'s auto-continue chip says the card\'s own words on row 1 when the mark is the pool\'s (its tip the card\'s tip): no new control', chipSays(SB_SRC));
+  ck('㉓ RED: the chip before r5637 says nothing of the pool\'s stop', !chipSays(anchored(SB_SRC, "      const poolStop = !a.armed && a.stopped && a.stopped.kind === 'pool-waits' ? stoppedChipWords(a.stopped, t) : null;\n", '', 'the chip\'s pool stop (before r5637)')));
+  // the engine re-sends the status: through the REAL engine's noteStoppedBy / clearStoppedBy, the auto-resume's refreshStatus counted
+  const resent = async (E) => {
+    const w = world({ D: CREDITS_SPENT }, 'never', E), s = onBill(w, 'sess-chip-1'), seen = [];
+    w.autoResume.refreshStatus = (id) => seen.push(id);
+    const said = [];
+    { const o = console.log; console.log = (...x) => said.push(x.map(String).join(' ')); try { w.eng.noteStoppedBy(s, POOL); w.eng.clearStoppedBy(s, 'test'); w.eng.noteStoppedBy(s, QUOTA); w.eng.noteStoppedBy(s, OVER); } finally { console.log = o; } }
+    return { seen: seen.length, said: said.filter((l) => /\[stopped-by\] sess-chip-1: stopped by/.test(l)) };
+  };
+  const r = await resent(engMod);
+  ck(`㉓ the engine re-sends the open conversation's status when the pool's mark is written and when it is cleared — never for another kind (${r.seen} re-sends)`, r.seen === 2, r);
+  ck(`㉓ the journal names every stop kind as itself: «${r.said.map((l) => l.replace(/^.*stopped by /, '')).join('» · «')}»`, r.said.length === 3 && /stopped by the pool's own setting \(it waits rather than bill\)$/.test(r.said[0]) && /stopped by a usage limit/.test(r.said[1]) && /stopped by an overloaded model$/.test(r.said[2]), r.said);
+  const noResend = M.load(ENG_REL, anchored(anchored(engText, "  if (f.kind === 'pool-waits' || was === 'pool-waits') { try { getAutoResume()?.refreshStatus?.(session._webuiId); } catch { } }   // r5637 (2): the open conversation's chip follows the pool's mark\n", '', 'the re-send at a written mark'), "  if (was === 'pool-waits') { try { getAutoResume()?.refreshStatus?.(session._webuiId); } catch { } }   // r5637 (2): the pool's words go from the open conversation too\n", '', 'the re-send at a cleared mark'), 'no-resend');
+  const oldJournal = M.load(ENG_REL, anchored(engText, "  console.log(`[stopped-by] ${session._webuiId || '?'}: stopped by ${STOP_JOURNAL_WORDS[f.kind] || `a stop of kind «${f.kind}»`}${f.resetsAt ? ` (resets ${new Date(f.resetsAt).toISOString()})` : ''}`);\n", "  console.log(`[stopped-by] ${session._webuiId || '?'}: stopped by ${f.kind === 'quota' ? 'a usage limit' : 'an overloaded model'}${f.resetsAt ? ` (resets ${new Date(f.resetsAt).toISOString()})` : ''}`);\n", "the journal's two words (before r5637)"), 'journal-two-words');   // stale-pins: kept — the red plants the older form into its copy
+  const rn = await resent(noResend), rj = await resent(oldJournal);
+  ck(`㉓ RED: an engine that does not re-send leaves the open conversation's chip on its old words (${rn.seen} re-sends)`, rn.seen === 0, rn);
+  ck(`㉓ RED: the journal before r5637 named the pool's own stop «an overloaded model» («${(rj.said[0] || '').replace(/^.*stopped by /, '')}»)`, /stopped by an overloaded model$/.test(rj.said[0] || ''), rj.said); }
 
 for (const r of copiesCensus(M.files, M.dir, REPO, { minCopies: 1, label: 'never-bill-engine: ' })) ck(r.name, r.pass);
 

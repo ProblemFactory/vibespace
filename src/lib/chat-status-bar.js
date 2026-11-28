@@ -36,6 +36,7 @@ import { agoText as agoWords } from './user-todos-row.js'; // the client's relat
 import { VC_PHONE_MEDIA } from '../viewport-class.js'; // lane duo-build-1: the phone paths' ONE media list (compact ∪ regular)
 import { columnShape } from './side-column.js'; // B-78db slice 1b: the bar in the system's side column — the conversation's search and menu come here
 import { contextOf } from '../lock-context.js'; // B-6c55: a pick's 1M ask (PURE)
+import { chipWords as stoppedChipWords } from '../stopped-by.js'; // B-87fd (1), r5637 (2): the pool's own stop, in the card's words (PURE)
 
 /** Alias-tolerant model identity ('fable' vs 'claude-fable-5', a [1m] suffix) — the mismatch and the refusal chip (B-c643) ask the same. */
 const modelCore = (v) => String(v || '').replace(/\[1m\]$/, '').trim().replace(/^claude-/, '');
@@ -1119,7 +1120,11 @@ export class ChatStatusBar {
       if (heldAr) title = a.armed ? t('Usage limit hit — the record of waiting continues could not be read, so this session does not continue by itself until it reads; VibeSpace reads it again every few minutes.')
         : t('The record of waiting continues could not be read — nothing continues by itself until it reads; VibeSpace reads it again every few minutes.') + ' ' + title;
       else if (typeof a.lost === 'string' && a.lost) title = t('The record of waiting continues was damaged; its damaged bytes are kept beside it as {copy}. If this session was waiting to continue, it does not continue by itself: continue it yourself, or mend its file by hand and restart VibeSpace.', { copy: a.lost }) + ' ' + title;
-      const arState = a.armed ? ' chat-status-autoresume-armed' : (a.enabled ? ' chat-status-autoresume-on' : ' chat-status-dim');
+      // B-87fd (1), 主开发 r5637 (2): THE POOL's OWN STOP is said HERE, where the open conversation says it waits — the card's own words
+      // (stopped-by chipWords over the MARK the server hands: statusFor's `stopped`), on row 1; nothing is armed and no control is new
+      const poolStop = !a.armed && a.stopped && a.stopped.kind === 'pool-waits' ? stoppedChipWords(a.stopped, t) : null;
+      if (poolStop) title = poolStop.tip;
+      const arState = a.armed || poolStop ? ' chat-status-autoresume-armed' : (a.enabled ? ' chat-status-autoresume-on' : ' chat-status-dim');
       // lane ui-controls-and-bugs (the walk's MAJOR: a bare «09:22 PM», one press turned it off): the chip SAYS what it means —
       // «21:22 自动继续» / «自动继续：关» — and a press opens it (below), never acts at once
       // THE STRIP'S ARRANGEMENT (lane mask-value-shape — the owner's angle on the strip, 2026-11-14): an auto-continue that is
@@ -1128,7 +1133,7 @@ export class ChatStatusBar {
       const arLabel = a.armed && heldAr ? ' ' + escHtml(t('waiting')) : a.armed ? (ck ? ' ' + escHtml(t('checking…')) : a.watch ? ' ' + escHtml(t('waiting')) : ' ' + escHtml(t('continues at {t}', { t: resetAt }))) : (a.enabled ? ' ' + escHtml(t('auto')) : offWords);
       title = title.replace(CANCEL_TAIL, '');   // a press OPENS the panel now and cancelling is its own row: the old «Click to cancel.» is not said (the acceptance reader)
       this._autoResumeTitle = title;   // the panel's first line (the reset, whose account) — the same words as the tooltip
-      (a.armed ? chip : inDoor)('autoresume', `chat-status-autoresume chat-status-clickable${arState}`, title, `${UI_ICONS.autoContinue}<span class="chat-status-words">${arLabel}</span>`);   // ARMED: its time on row 1; else a row of «对话设置»
+      (a.armed || poolStop ? chip : inDoor)('autoresume', `chat-status-autoresume chat-status-clickable${arState}`, title, `${UI_ICONS.autoContinue}<span class="chat-status-words">${poolStop ? ' ' + escHtml(poolStop.text) : arLabel}</span>`);   // ARMED: its time on row 1; else a row of «对话设置»
       // B-5279 (主开发 r4896 / r4932): the door refused (the reads are off, or the settings could not be read) and the wall named no
       // reset — the ladder asks no more, so THIS conversation continues when a person resumes it: said here, beside the wall's own chip, to the person only, with its TRUE reason; the chip's whole face opens the setting
       if (a.readsOff && !a.armed) { const held = a.readsOff === 'refresh-held'; chip('readsoff', 'chat-status-readsoff chat-status-clickable', held ? t('The settings could not be read, so usage is not read and this conversation continues when you resume it — press to open Settings.') : t('Usage reads are off, so this conversation continues when you resume it — press to open the setting.'), held ? `<span class="chat-status-words" data-reads-off-door="1" title="${escHtml(t('The settings could not be read, so usage is not read and this conversation continues when you resume it — press to open Settings.'))}">${UI_ICONS.autoContinue} ${escHtml(t('Settings could not be read'))}</span>` : `<span class="chat-status-words" data-reads-off-door="1" title="${escHtml(t('Usage reads are off, so this conversation continues when you resume it — press to open the setting.'))}">${UI_ICONS.autoContinue} ${escHtml(t('Usage reads are off'))}</span>`, { attrs: { 'data-reads-off-door': '1' } }); }

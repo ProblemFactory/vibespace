@@ -685,6 +685,9 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
       // B-5279: the wall ladder stopped with no known reset because the door refused (readsOffStop): this stopped conversation continues
       // when a person resumes it — `readsOff` is the door's code (refresh-off, refresh-held), the client says the TRUE reason
       ...(!a && session && session._readsOffWall && (normalizeStoppedBy(session._stoppedBy) || {}).kind === 'quota' ? { readsOff: session._readsOffWall.code || 'refresh-off' } : {}),
+      // B-87fd (1), 主开发 r5637 (2): THE POOL's OWN STOP is said where the open conversation says it waits — the MARK (what a person
+      // reads, r5570 N2), handed only when it is the pool's own; the client says the card's words (src/stopped-by.js chipWords)
+      ...(session && (normalizeStoppedBy(session._stoppedBy) || {}).kind === 'pool-waits' ? { stopped: normalizeStoppedBy(session._stoppedBy) } : {}),
       ...(!a && damagedNow() && session && enabledFor(session) && (normalizeStoppedBy(session._stoppedBy) || {}).kind === 'quota' ? { lost: damagedNow().copy } : {}),   // r3104: stopped by a limit, no wait, the record damaged since — its continue may be lost
       enabled: enabledFor(session),
       explicit: session && session._autoResume !== undefined ? !!session._autoResume : null,

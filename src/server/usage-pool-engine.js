@@ -3286,13 +3286,17 @@ function persistStoppedBy(session) {
   } catch (e) { console.warn('[stopped-by] not persisted:', e.message); }
 }
 /** Write the stop fact (a verdict from stoppedBy.stopVerdict; null = nothing to write). */
+// r5637 (3): the journal names EVERY stop kind as itself; a kind it does not know is named by its code, never as another kind
+const STOP_JOURNAL_WORDS = Object.freeze({ quota: 'a usage limit', overload: 'an overloaded model', 'pool-waits': "the pool's own setting (it waits rather than bill)" });
 function noteStoppedBy(session, verdict) {
   const f = stoppedBy.normalizeStoppedBy(verdict);
   if (!session || !f) return null;
+  const was = session._stoppedBy && session._stoppedBy.kind;
   session._stoppedBy = f;
   persistStoppedBy(session);
-  console.log(`[stopped-by] ${session._webuiId || '?'}: stopped by ${f.kind === 'quota' ? 'a usage limit' : 'an overloaded model'}${f.resetsAt ? ` (resets ${new Date(f.resetsAt).toISOString()})` : ''}`);
+  console.log(`[stopped-by] ${session._webuiId || '?'}: stopped by ${STOP_JOURNAL_WORDS[f.kind] || `a stop of kind «${f.kind}»`}${f.resetsAt ? ` (resets ${new Date(f.resetsAt).toISOString()})` : ''}`);
   stoppedListChanged();
+  if (f.kind === 'pool-waits' || was === 'pool-waits') { try { getAutoResume()?.refreshStatus?.(session._webuiId); } catch { } }   // r5637 (2): the open conversation's chip follows the pool's mark
   return f;
 }
 /** Clear it — the session runs again. Cheap when there is nothing to clear:
@@ -3300,10 +3304,12 @@ function noteStoppedBy(session, verdict) {
 function clearStoppedBy(session, why = 'ran again') {
   if (session && session._readsOffWall) { session._readsOffWall = null; try { getAutoResume()?.refreshStatus?.(session._webuiId); } catch { } }   // B-5279: the wall's word goes with it
   if (!session || !session._stoppedBy) return false;
+  const was = session._stoppedBy.kind;
   session._stoppedBy = null;
   persistStoppedBy(session);
   console.log(`[stopped-by] ${session._webuiId || '?'}: cleared (${why})`);
   stoppedListChanged();
+  if (was === 'pool-waits') { try { getAutoResume()?.refreshStatus?.(session._webuiId); } catch { } }   // r5637 (2): the pool's words go from the open conversation too
   return true;
 }
 /** A turn STARTED running (the harness said so) — the stop is over. */
