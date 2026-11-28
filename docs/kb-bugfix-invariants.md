@@ -1007,6 +1007,7 @@
 - **A door of New Session's right column threw the half-filled form away (the owner, 2026-11-28, r5746)** — a road that is not Create, Cancel, ✕ or Escape now KEEPS every entry; the next open shows them with «Start empty» (kb-bugfix-invariants)
 - **A Doc window picture asked lazily moved the text under a click (.425's candidate, 主开发 r6013 / r6016)** — in the Doc window a picture is asked at the open, as at the release; only the editor's Markdown preview is lazy. test-doc-window ③ / ③b (kb-bugfix-invariants)
 - (2026-11-28) ON A PHONE A MENU's SUBMENU OPENED OFF THE SCREEN (B-87fd (1), 主开发 r5632 (e)): the billing switcher's pool submenu flipped to its row's left at 390 px, a tap too. 不变量 = a submenu sits beside its row, else BELOW it inside the window (utils.js submenuPlace) (kb-bugfix-invariants)
+- (2026-11-28) THE MEMBERS DIALOG's ⋯ WERE CLIPPED AWAY ONCE THE OWNER's SETTING's SECTION MADE ITS BODY TALLER THAN THE DIALOG (B-87fd (1), r5677): the list, a scroll box, shrank to nothing. 不变量 = a scroll box inside a scrolling flex column keeps its height (flex-shrink 0) (kb-bugfix-invariants)
 
 ## A DOOR OF THE NEW SESSION FORM THREW THE HALF-FILLED FORM AWAY (the owner, 2026-11-28; 主开发 r5746, lane bl-phone-ui)
 
@@ -1045,6 +1046,19 @@ drawn in the release's own forms, `left:100%` or `right:100%`, so it keeps the w
 row's width plus its own and it grew back over its row). Not every menu draws its submenus here yet: src/lib/gear-menu.js and
 src/lib/file-explorer-ops.js still place their own with the old flip rule. Gate: test-menu-bounds-pins (a layout model; REDs the
 first form's sequence) and test-menu-bounds-chrome ④b / ④c (the real page).
+
+## THE MEMBERS DIALOG's ⋯ WERE CLIPPED AWAY BY THE OWNER's SETTING's SECTION (B-87fd (1), lane bl-accounts, 主开发 r5677, 2026-11-28)
+test-pool-pin-all-chrome read red on the box at the chain's tip and green at the release: in «Members & placement…» at 1280×860 no member
+row's ⋯ was on top where it is drawn, and a press of one never landed (under its point: the dialog's body). The dialog is a flex column
+capped at 80vh; its body (`.dialog-body`) is a scrolling flex column; the members list (`.pool-mem-list`, max-height 300px, overflow-y
+auto) is a scroll box inside it, and a scroll box's automatic flex minimum is 0. The owner's setting's section («When no account with
+quota left can take the work», after the fallback section) made the body's sections taller than the dialog, and the flex algorithm
+shrank the ONE item allowed to shrink: the list, to nothing, its rows clipped. The other sections keep their content height, so nothing
+else showed it. The same rule bit any pool whose sections outgrow a small window, the release's included (a phone's 80vh).
+**The cure:** `.pool-mem-list { …; flex-shrink: 0; }`: the list keeps its height and the body scrolls instead. **The invariant:** a scroll
+box inside a scrolling flex column says `flex-shrink: 0`, or it is the first thing squeezed away when a sibling grows. **Gates:** the
+heavy test-pool-pin-all-chrome §0 (each ⋯ on top where it is drawn, once scrolled to) is the real page; test-pool-never-bill-engine ⑦c
+reads the rule, with its red.
 
 ## THE FORCED END WALKED EVERY PROCESS'S ENVIRONMENT ON THE HUB'S THREAD (B-d8f4 (9), lane bl-jobs, 主开发 r1745 / r1993 / r2228, 2026-11-22)
 

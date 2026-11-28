@@ -208,6 +208,16 @@ const OPUS = 'claude-opus-4-1';
   const untouched = MA.poolSaveBody({ ...base, billing: 'allow', billing0: 'allow' }), changed = MA.poolSaveBody({ ...base, billing: 'never', billing0: 'allow' }), back = MA.poolSaveBody({ ...base, billing: 'allow', billing0: 'allow', billingTouched: true });
   ck('⑦ the save sends it only when the person touched it, with its value at the dialog\'s opening', !('billedLastResort' in untouched) && changed.billedLastResort === 'never' && changed.billedLastResortOpened === 'allow' && back.billedLastResort === 'allow' && back.billedLastResortOpened === 'allow'); }
 
+// ⑦c (主开发 r5677) THE LIST KEEPS ITS HEIGHT: the dialog's body is a scrolling flex column capped by the dialog (80vh); the members list is
+// a scroll box inside it, whose flex minimum is 0 — when the setting's section made the body taller than the dialog the list was the ONE
+// item that shrank, to nothing, and every ⋯ was clipped away (test-pool-pin-all-chrome §0 red at 1280×860). The real page is that heavy
+// suite; here its rule, read, with its red
+{ const CSS = fs.readFileSync(path.join(REPO, 'public/style.css'), 'utf8'), MAs = fs.readFileSync(path.join(REPO, 'src/lib/manage-agents.js'), 'utf8');
+  const keeps = (css) => /\n\.pool-mem-list \{ max-height: 300px; overflow-y: auto; flex-shrink: 0; \}\n/.test(css) && /\n\.dialog-body \{[^}]*display: flex; flex-direction: column;[^}]*overflow-y: auto; \}/.test(css);
+  const order = MAs.indexOf('<div class="pool-mem-list">'), after = MAs.indexOf('${billingRowHtml({ codex, billing: st.billing }, t, escHtml)}');
+  ck('⑦c the members list keeps its height in the dialog\'s scrolling column (flex-shrink 0): the body scrolls, the list is never squeezed to nothing under the sections after it (the setting\'s among them)', keeps(CSS) && order > 0 && after > order);
+  ck('⑦c RED: the rule before r5677 lets the list shrink (a scroll box\'s flex minimum is 0)', !keeps(anchored(CSS, '.pool-mem-list { max-height: 300px; overflow-y: auto; flex-shrink: 0; }\n', '.pool-mem-list { max-height: 300px; overflow-y: auto; }\n', 'the list\'s rule (before r5677)'))); }   // stale-pins: kept — the red plants the rule before r5677
+
 // ⑦b (r5489's pictures, r5491 (C) and (D)): the dialog opens on what the record says, because the roster's row of the pool carries the
 // setting; under the two values one plain line (the choice is only about the moment every quota is used up), and in the help words the
 // one sentence of what «bills» rests on (the account's usage reading alone) — both in Chinese and Japanese
