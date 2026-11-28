@@ -143,13 +143,14 @@ async function settingsScene(SM, steps) {
     for (;;) { vt.q.sort((x, y) => x.at - y.at || x.id - y.id); const nx = vt.q[0]; if (!nx || nx.at > end) break; vt.q.shift(); vt.now = nx.at; nx.fn(); await settle(); }
     vt.now = end; await settle();
   };
-  const W = { hub: 'held-said', posts: [], gets: 0, server: { 'x.server': 'the server\'s own value' }, heldSaid: [], failed: [] };
+  const W = { hub: 'held-said', posts: [], gets: 0, server: { 'x.server': 'the server\'s own value' }, heldSaid: [], failed: [], stalled: [] };
   globalThis.setTimeout = (fn, ms) => { const id = ++vt.id; vt.q.push({ id, at: vt.now + (Number(ms) || 0), fn }); return id; };
   globalThis.clearTimeout = (id) => { vt.q = vt.q.filter((x) => x.id !== id); };
   globalThis.localStorage = { getItem: (k) => (k === 'webui-settings' ? J({ 'x.pageOnly': 'this page\'s old copy' }) : null), setItem() {} };
   ROUTE = (u, o) => {
     if (u !== '/api/settings') return answer(404, {});
     // B-ee36 (§11): the hub's door threw on a write that failed on disk (express answers 500), or no answer at all — the body is kept
+    if (o.method === 'POST' && W.hub === 'stall') return new Promise((res) => { W.stalled.push({ body: JSON.parse(o.body), res }); });   // B-ee36's follow: the leg answers it
     if (o.method === 'POST' && (W.hub === 'fail-disk' || W.hub === 'no-answer')) { W.failed.push(JSON.parse(o.body)); if (W.hub === 'no-answer') throw new TypeError('Failed to fetch'); return answer(500, { error: 'EIO: a write PLACED to fail (§11)' }); }
     if (o.method === 'POST') { if (W.hub !== 'ok') return answer(503, heldBody(HELD('settings.json', W.hub === 'held-silent' ? 'silent' : 'said'))); const b = JSON.parse(o.body); W.posts.push(b); W.server = b; return answer(200, { success: true }); }
     W.gets++;
@@ -255,14 +256,14 @@ const liftScene = (SM) => settingsScene(SM, async ({ sm, W, advance }) => {
   });
   ok(J(nf.heard) === '[0]' && nf.held === null && !!ride.body && !(P in ride.body) && ride.body[Q] === false && ride.body['x.server'] === 'the server\'s own value',
     'the LIFT with nothing refused tells the window (its foot, the hold\'s, is redrawn); a change a HOLD refused rides no other row\'s save — the next POST carries the stored value of that row, never the refused one', J({ nf, ride }));
-  const CTLy = await esmCopy('src/lib/settings.js', anchored(read('src/lib/settings.js'), "    for (const p of this._failed) { if (p in this._server) data[p] = this._server[p]; else delete data[p]; }\n", '', 'the refused rows kept out'), 'refused-rides');   // B-ee36: the swap covers every failed row (the held ones among them)
+  const CTLy = await esmCopy('src/lib/settings.js', anchored(read('src/lib/settings.js'), "    for (const p of this._failed) { if (p in this._server) data[p] = this._server[p]; else delete data[p]; }\n", '', 'every failed row kept out (the held ones among them)'), 'refused-rides');   // B-ee36: the swap covers every failed row (the held ones among them)
   const ridex = await settingsScene(CTLy.SettingsManager, async ({ sm, W, advance }) => {
     W.hub = 'ok'; await sm.load();
     W.hub = 'held-said'; sm.set(P, false); await advance(600);
     W.hub = 'ok'; sm.set(Q, false); await advance(600);
     return { body: W.posts[0] || null };
   });
-  ok(!!ridex.body && ridex.body[P] === false, 'CONTROL (the refused rows kept out of the save cut, in a copy): the change the hold refused — said «not saved» at its press — is SAVED in silence by another row\'s save (red)', J(ridex));
+  ok(!!ridex.body && ridex.body[P] === false, 'CONTROL (the swap of every failed row — the held ones among them — cut, in a copy): the change the hold refused — said «not saved» at its press — is SAVED in silence by another row\'s save (red)', J(ridex));
   // the page's smaller shoulds (pins — their road needs the page's DOM): «Not now» toasted ONCE a hold (each refused row says it at the
   // row); a bookmarks save a hold refused leaves the list NOT landed (the next change is refused on the page until a read lands); the
   // Settings window lets its landing and lift listeners go at its close
@@ -1555,9 +1556,68 @@ console.log('§11 B-ee36 a settings change whose save FAILED rides no other row\
   ok(law(legs['fail-disk']) && law(legs['no-answer']),
     'B-ee36 a spending cap raised to 5000 whose save FAILED (the hub\'s door threw on disk: a 500; or no answer) rides no other row\'s save: the next change of another row from the same tab POSTs the STORED cap (300), the hub keeps 300, the row still says «Not saved» with the typed 5000 — and the person setting that row again saves it', J(legs));
   const CTLe = await esmCopy('src/lib/settings.js', anchored(read('src/lib/settings.js'), "    for (const p of this._failed) { if (p in this._server) data[p] = this._server[p]; else delete data[p]; }\n", "    for (const p of this._failHeld) { if (p in this._server) data[p] = this._server[p]; else delete data[p]; }   /* MUTANT: the release's swap */\n", 'B-ee36 the failed rows kept out'), 'failed-rides');
-  const rx = await failRide(CTLe.SettingsManager, 'fail-disk');
-  ok(!!rx.second.body && rx.second.body.cap === 5000 && rx.second.stored === 5000 && rx.second.state === 'failed',
-    'CONTROL B-ee36 (the release\'s swap — the held rows only — in a copy): the cap the page said was NOT saved rides the other row\'s save and LANDS IN SILENCE (the hub stores 5000, the row still says «Not saved») — red', J(rx.second));
+  const rx = {}; for (const how of ['fail-disk', 'no-answer']) rx[how] = (await failRide(CTLe.SettingsManager, how)).second;
+  // (the follow, r5709: once the silent landing made the shown 5000 the stored one, the row drops its mark — the red is the LANDING itself)
+  ok(Object.values(rx).every((x) => !!x.body && x.body.cap === 5000 && x.stored === 5000),
+    'CONTROL B-ee36 (the release\'s swap — the held rows only — in a copy): on both roads (a 500, no answer) the cap the page said was NOT saved rides the other row\'s save and LANDS IN SILENCE (the hub stores 5000 the person was told was not saved) — red', J(rx));
+  // ── B-ee36's FOLLOW (主开发 r5709) ── «RESET ALL» IS THE PERSON's OWN SET OF EVERY ROW: after the cap's save failed (5000 typed over
+  // the stored 300), the person confirms Reset all. At 4e7a099ea the save put the failed row's STORED value back (300), the hub kept it
+  // and the row said «Not saved» for ever while the page showed the default. Now no row stays on the failed / held / refused lists by
+  // an older press and every row it resets is carried: what the page shows is what the hub is asked to store. A reset that does not
+  // land marks its rows «Not saved», and so it rides no later save (the stored values go back with the next row's save)
+  const resetRide = (SM, resetFails = false) => settingsScene(SM, async ({ sm, W, advance }) => {
+    W.hub = 'ok'; W.server = { ...W.server, [CAP]: 300 };
+    await sm.load();
+    W.hub = 'fail-disk'; sm.set(CAP, 5000); await advance(600);   // the cap's save fails
+    W.hub = resetFails ? 'fail-disk' : 'ok';
+    const r = sm.resetAll(); await advance(600);   // the person confirms «Reset all»
+    const body = resetFails ? W.failed[W.failed.length - 1] : W.posts[W.posts.length - 1];
+    const out = { r, cap: body ? (CAP in body ? body[CAP] : '(none)') : null, stored: CAP in W.server ? W.server[CAP] : '(none)', state: sm.saveStateOf(CAP), shows: sm.get(CAP) };
+    if (resetFails) { W.hub = 'ok'; sm.set(OTHER, false); await advance(600); const b2 = W.posts[W.posts.length - 1] || {}; out.next = { cap: CAP in b2 ? b2[CAP] : '(none)', kept: b2['x.server'], stored: W.server[CAP], state: sm.saveStateOf(CAP) }; }
+    return out;
+  });
+  const DEF = (await import('../src/lib/settings-schema.js')).SETTINGS_SCHEMA[CAP].default;   // the cap's default (what a reset row shows)
+  const rs = await resetRide(SettingsManager), rf = await resetRide(SettingsManager, true);
+  ok(rs.r !== false && rs.cap === '(none)' && rs.stored === '(none)' && rs.state === 'saved' && rs.shows === DEF
+    && rf.state === 'failed' && rf.next && rf.next.cap === 300 && rf.next.kept === 'the server\'s own value' && rf.next.stored === 300 && rf.next.state === 'failed',
+    `B-ee36's follow: «Reset all» after the cap's failed save is the person's own set of EVERY row — the reset posts no cap (the default, ${DEF}, is what the page shows and what the hub is asked to store), the hub stores none, the row «Saved»; a reset that does NOT land marks its rows «Not saved» and rides no later save (the next row's save carries the stored 300 and the hub's own rows)`, J({ rs, rf }));
+  const RESET_LISTS = "    this._failed.clear(); this._failHeld.clear(); this._refused.clear();\n"
+    + "    for (const p of new Set([...Object.keys(oldValues), ...Object.keys(this._server || {}), ...marked])) { this._dirty.add(p); this._saved.delete(p); }   // every key it resets (a row or not)\n";
+  const CTLr = await esmCopy('src/lib/settings.js', anchored(read('src/lib/settings.js'), RESET_LISTS, '', "B-ee36's follow: 4e7a099ea's reset (the older press's lists kept, nothing carried)"), 'reset-keeps-failed');
+  const rsx = await resetRide(CTLr.SettingsManager);
+  ok(rsx.cap === 300 && rsx.stored === 300 && rsx.state === 'failed' && rsx.shows === DEF,
+    `CONTROL B-ee36's follow (4e7a099ea's reset — the older press's lists kept, nothing it resets carried — in a copy): the reset posts the STORED 300 for the cap, the hub keeps it while the page shows the default, and the row says «Not saved» for ever — red`, J(rsx));
+  // (its readers' should) a FAILED row whose shown value the hub's own state made the stored one (here a broadcast of its whole state)
+  // drops its «Not saved» mark — the row shows what is in force
+  const dropScene = (SM) => settingsScene(SM, async ({ sm, W, advance }) => {
+    W.hub = 'ok'; W.server = { ...W.server, [CAP]: 300 }; await sm.load();
+    W.hub = 'fail-disk'; sm.set(CAP, 5000); await advance(600);
+    const before = sm.saveStateOf(CAP);
+    W.hub = 'ok'; sm.applyRemote({ ...W.server });   // another tab's save: the hub's whole state
+    return { before, shows: sm.get(CAP), state: sm.saveStateOf(CAP) };
+  });
+  const dr = await dropScene(SettingsManager);
+  const DROP = "      if (JSON.stringify(shown) === JSON.stringify(stored)) { this._failed.delete(p); this._saved.delete(p); dropped.push(p); }\n";
+  const CTLd = await esmCopy('src/lib/settings.js', anchored(read('src/lib/settings.js'), DROP, '', "B-ee36's follow: no drop"), 'failed-keeps-mark');
+  const drx = await dropScene(CTLd.SettingsManager);
+  ok(dr.before === 'failed' && dr.shows === 300 && dr.state === 'idle' && drx.shows === 300 && drx.state === 'failed',
+    'B-ee36\'s follow (its readers\' should): a failed row the hub\'s own state brought back to the STORED value (300, a broadcast) drops its «Not saved» mark; CONTROL (no drop, in a copy): the row shows the stored 300 and still says «Not saved» — red', J({ dr, drx }));
+  // (its readers' should) TWO SAVES IN FLIGHT: the cap's POST stalls; another row's save goes out with the cap still in flight and
+  // lands (the cap rode it at 5000); then the first POST fails. The LATEST POST that carries a row decides its mark: «Saved», 5000 stored
+  const twoFlight = (SM) => settingsScene(SM, async ({ sm, W, advance }) => {
+    W.hub = 'ok'; W.server = { ...W.server, [CAP]: 300 }; await sm.load();
+    W.hub = 'stall'; sm.set(CAP, 5000); await advance(600);   // POST 1 carries the cap; the hub stalls
+    W.hub = 'ok'; sm.set(OTHER, false); await advance(600);   // POST 2: another row, the cap still in flight
+    const rode = (W.posts[W.posts.length - 1] || {})[CAP];
+    const st = W.stalled.shift(); if (st) st.res(answer(500, { error: 'EIO: a write PLACED to fail (§11)' })); await advance(10);   // POST 1 fails after POST 2 landed
+    return { stalled: !!st, rode, stored: W.server[CAP], state: sm.saveStateOf(CAP) };
+  });
+  const tf = await twoFlight(SettingsManager);
+  const CARRY = "    const carried = [...new Set([...this._dirty, ...this._inflight.keys()])];\n";
+  const CTLf = await esmCopy('src/lib/settings.js', anchored(read('src/lib/settings.js'), CARRY, "    const carried = [...this._dirty];   /* MUTANT: 4e7a099ea's carried rows */\n", "B-ee36's follow: the dirty rows only"), 'older-post-decides');
+  const tfx = await twoFlight(CTLf.SettingsManager);
+  ok(tf.stalled && tf.rode === 5000 && tf.stored === 5000 && tf.state === 'saved' && tfx.stalled && tfx.stored === 5000 && tfx.state === 'failed',
+    'B-ee36\'s follow (its readers\' should): two saves in flight — the cap\'s POST stalls, another row\'s save carries the cap at 5000 and lands, then the first POST fails: the LATEST POST that carried the row decides — «Saved», 5000 stored; CONTROL (4e7a099ea\'s carried rows, the dirty ones only, in a copy): the hub stores 5000 and the row says «Not saved» — red', J({ tf, tfx }));
 }
 
 report();

@@ -104,7 +104,20 @@ class SettingsManager {
     const first = !this._landed;
     this._landed = true;
     this._liftHeld();
+    this._dropStoredFailed();
     if (first) for (const fn of [...this._landListeners]) { try { fn(); } catch (e) { console.error('Settings land listener error:', e); } }
+  }
+  /** B-ee36's follow (主开发 r5709, its readers' should): a FAILED row (never held: the lift is theirs) whose shown value the hub's own
+   *  state made the STORED one (a landing, a broadcast, a refetch, another save that landed) drops its «Not saved» mark — the row
+   *  shows what is in force. A row still dirty or in flight speaks for itself */
+  _dropStoredFailed() {
+    const dropped = [];
+    for (const p of [...this._failed]) {
+      if (this._failHeld.has(p) || this._dirty.has(p) || this._inflight.has(p)) continue;
+      const shown = p in this._values ? this._values[p] : undefined, stored = p in (this._server || {}) ? this._server[p] : undefined;
+      if (JSON.stringify(shown) === JSON.stringify(stored)) { this._failed.delete(p); this._saved.delete(p); dropped.push(p); }
+    }
+    if (dropped.length) this._emitSave(dropped);
   }
   /** every path whose value moved since `old` (the copy before a landing) is told */
   _notifyMoved(old) {
@@ -175,6 +188,7 @@ class SettingsManager {
           this._notify(path, val, old);
         }
       }
+      this._dropStoredFailed();
     } catch { }
   }
 
@@ -245,7 +259,15 @@ class SettingsManager {
       const schema = SETTINGS_SCHEMA[path];
       if (schema) this._notify(path, schema.default, oldValues[path]);
     }
+    // B-ee36's follow (主开发 r5709): «RESET ALL» IS THE PERSON's OWN SET OF EVERY ROW — no row stays on the failed, held or refused
+    // lists by an older press (else the save would put a failed row's STORED value back, the hub keep it, and the row say «Not saved»
+    // for ever), and every row it resets is CARRIED by its save: what the page shows is what the hub is asked to store, and a reset
+    // that does not land marks its rows «Not saved» (so it rides no later save either)
+    const marked = [...this._failed, ...this._failHeld, ...this._refused.keys()];
+    this._failed.clear(); this._failHeld.clear(); this._refused.clear();
+    for (const p of new Set([...Object.keys(oldValues), ...Object.keys(this._server || {}), ...marked])) { this._dirty.add(p); this._saved.delete(p); }   // every key it resets (a row or not)
     this._scheduleSave();
+    this._emitSave([...this._dirty]);
   }
 
   /** Check if a setting has been modified from its default. */
@@ -296,6 +318,7 @@ class SettingsManager {
         this._notify(path, newVal, oldVal);
       }
     }
+    this._dropStoredFailed();
   }
 
   /** Get all non-default values (for persistence). */
@@ -365,8 +388,10 @@ class SettingsManager {
     for (const p of this._failed) { if (p in this._server) data[p] = this._server[p]; else delete data[p]; }
     // Always write to localStorage as backup
     try { localStorage.setItem('webui-settings', JSON.stringify(data)); } catch {}
-    // lane owner-press-attended: what this POST carries is 'saving' until the server answers
-    const carried = [...this._dirty];
+    // lane owner-press-attended: what this POST carries is 'saving' until the server answers. B-ee36's follow (its readers' should):
+    // a row still IN FLIGHT in an older POST rides this one at its shown value too — the LATEST POST that carries a row decides its
+    // mark (an older POST that fails after this one landed never marks a stored value «Not saved»)
+    const carried = [...new Set([...this._dirty, ...this._inflight.keys()])];
     const mySeq = ++this._saveSeq;
     this._dirty.clear();
     for (const p of carried) this._inflight.set(p, mySeq);
@@ -408,6 +433,7 @@ class SettingsManager {
         if (!landed && heldNow) this._failHeld.add(p); else this._failHeld.delete(p);
       }
       if (heldNow) this._noteHeld(heldNow, silent ? null : carried.filter((p) => this._failHeld.has(p)));
+      if (landed) this._dropStoredFailed();   // B-ee36's follow: an older failed row whose value this landing stored
       if (silent && this._dirty.size && !this._saveTimer) this._saveTimer = setTimeout(() => this._save(), SILENT_RETRY_MS);
       this._emitSave(carried);
     }
