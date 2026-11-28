@@ -520,5 +520,23 @@ console.log('⑩ the gauge law on the account row');
   ok('the wall as the ring draws it: 100 % with its reset', w && w.windows[0].utilization === 1 && w.windows[0].resetsAt === RESET);
 }
 
+console.log('⑪ AN ANSWER NOT UNDERSTOOD (主开发 r5799 law 2): the wall\'s one-shot is not asked again, said once — by the door');
+{
+  usageMode = 'ok';   // the stub's SUCCESS stand-in in no pinned shape: the judge says unparsed
+  const E = mkAcct('Fifth');
+  const road = mkRoad();
+  const s = sess(E);
+  clock.t = T + 50;
+  const n0 = logs.length, r0 = runs().length;
+  const w1 = road.onRecord(s, NOTICE, { modelOf: modelOf(s) });
+  const a1 = await (w1 && w1.oneShot);
+  clock.t = T + 30 * 60e3;
+  const w2 = road.onRecord(s, { ...NOTICE, ts: new Date(clock.t).toISOString(), text: 'Antigravity: RESOURCE_EXHAUSTED (code 429): Individual quota reached. Resets in 3h.' }, { modelOf: modelOf(s) });
+  await (w2 && w2.oneShot);
+  const mine = logs.slice(n0).filter((l) => l.includes(E.id));
+  ok('the wall\'s one-shot answered in a shape not understood ⇒ unparsed; a NEW wall on that account still writes its window but asks NOTHING (agy ran once); the stop said ONCE — the door\'s line, the road adds none', a1 && a1.code === 'unparsed' && w2 && w2.oneShot === null && runs().length === r0 + 1 && mine.filter((l) => /not understood|stopped|read nothing|disarmed/.test(l)).length === 1 && mine.some((l) => /until the hub restarts/.test(l)), mine.join(' | '));
+  usageMode = 'file:' + ENV_FILE;
+}
+
 console.log(`\n${fail ? fail + ' FAILED (' + pass + ' passed)' : 'ALL PASS (' + pass + ')'}`);
 process.exit(fail ? 1 : 0);

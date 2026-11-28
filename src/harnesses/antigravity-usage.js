@@ -25,6 +25,13 @@
 // tab-separated text in `response`. `usage-groups` reads the structured half; ANY field it does not find exactly as
 // captured (another window code, a fraction outside 0..1, a reset that is not a date, a group with no bucket …)
 // leaves the answer 'unparsed' — kept, never guessed.
+// THE SECOND CAPTURE (agy 1.5.19, 主开发 r5799 — the Antigravity row's usage had not refreshed for five days; scripts/fixtures/
+// antigravity-usage-1.5.19.json): the same shape, but one group WHOLLY UNUSED — each of its buckets remaining_fraction exactly 1
+// with reset_time 1970-01-01T00:00:00Z (the epoch: no reset stated) and no description. Before this cure that one bucket made
+// the WHOLE answer unparsed, so every read of the account wrote nothing. THE LAW (r5799 law 1): a window the vendor states as
+// wholly unused with no reset HAS NOT STARTED — it reads as nothing used, its reset unknown (resetsAt null: quota-model's
+// state 'unknown'), and it never costs the account its other windows. Everything else stays unparsed, never guessed: the epoch
+// beside a fraction below one, a reset before the epoch, a fraction outside its bounds, a window code no capture shows.
 const QM = require('../quota-model.js');
 
 /** The reading command (the CLI answers it itself; stdin must be a closed PIPE — a character device makes an
@@ -38,7 +45,7 @@ const isStr = (v) => typeof v === 'string' && v.length > 0;
 
 /** `usage-groups` (agy 1.4.3): the envelope → a typed LimitSet (src/quota-model.js) — one limit per group (scope
  *  'model': the group's models share it), one window per bucket (usedPct = 100 × (1 − remaining_fraction), resetsAt =
- *  reset_time), source 'cli-usage'; agy's own names ride `extra.windowNames` ("<group>/<kind>" → the bucket's name) so
+ *  reset_time; a window not started — wholly unused at the epoch — resetsAt null), source 'cli-usage'; agy's own names ride `extra.windowNames` ("<group>/<kind>" → the bucket's name) so
  *  the card says them as agy does. null = not this shape (the judge then says 'unparsed'). */
 function readingOfUsageGroups(env, { measuredAt = null } = {}) {
   const cmd = env && typeof env.command === 'object' && env.command ? env.command : null;
@@ -54,9 +61,10 @@ function readingOfUsageGroups(env, { measuredAt = null } = {}) {
       const kind = Object.prototype.hasOwnProperty.call(WINDOW_KINDS, b.window) ? WINDOW_KINDS[b.window] : null;
       const rf = b.remaining_fraction;
       const reset = isStr(b.reset_time) ? Date.parse(b.reset_time) : NaN;
-      if (!kind || kinds.has(kind) || typeof rf !== 'number' || !Number.isFinite(rf) || rf < 0 || rf > 1 || !Number.isFinite(reset) || reset <= 0) return null;
+      const notStarted = rf === 1 && reset === 0;   // r5799 law 1: wholly unused, its reset the epoch — a window not started
+      if (!kind || kinds.has(kind) || typeof rf !== 'number' || !Number.isFinite(rf) || rf < 0 || rf > 1 || !Number.isFinite(reset) || (reset <= 0 && !notStarted)) return null;
       kinds.add(kind);
-      windows.push(QM.makeWindow({ kind, usedPct: Math.round((1 - rf) * 10000) / 100, resetsAt: Math.floor(reset / 1000), measuredAt: at }));
+      windows.push(QM.makeWindow({ kind, usedPct: Math.round((1 - rf) * 10000) / 100, resetsAt: notStarted ? null : Math.floor(reset / 1000), measuredAt: at }));
       windowNames[`${g.name}/${kind}`] = b.name;
     }
     limits.push(QM.makeLimit({ limitId: g.name, name: g.name, scope: 'model', windows, source: USAGE_SOURCE, fetchedAt: at }));
@@ -65,6 +73,7 @@ function readingOfUsageGroups(env, { measuredAt = null } = {}) {
   return QM.validateLimitSet(set).ok ? set : null;
 }
 /** Payload shapes a signed-in capture has pinned. Each: { id, version, match(env, opts) → reading | null }. */
+// `version` = the CLI version of the capture that first pinned the shape; agy 1.5.19's capture reads through the same parser (r5799)
 const KNOWN_SHAPES = Object.freeze([Object.freeze({ id: 'usage-groups', version: '1.4.3', match: readingOfUsageGroups })]);
 const AUTH_RE = /authentication (required|failed)|not logged in|please sign in/i;
 

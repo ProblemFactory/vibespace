@@ -67,7 +67,7 @@ function createAfterTurnRead({ harnessOf, door, cacheDir, usageWrite = require('
     if (!l.includes(w.session)) return null;   // the conversation that armed it was killed or archived: the wait is cleared
     if (busy(key)) return null;
     const stop = door && typeof door.stoppedWhy === 'function' ? door.stoppedWhy(key) : null;
-    if (stop) { once('stopped|' + key, `[after-turn-read] ${key}: the automatic reads stopped (${stop}) — no read after this stretch`); return null; }
+    if (stop) { if (!(typeof door.stopSaid === 'function' && door.stopSaid(key))) once('stopped|' + key, `[after-turn-read] ${key}: the automatic reads stopped (${stop}) — no read after this stretch`); return null; }   // r5799: a stop the door said itself is said once, by the door
     const last = doorReads.lastReadAt(cacheDir, key, usageWrite);
     if (last >= endAt) return null;   // read since the stretch ended (a press, a wall): nothing new to read
     if (now() - last < paceMs) { log(`[after-turn-read] ${key}: read ${Math.round((now() - last) / 60000)} min ago — under the ${Math.round(paceMs / 60000)}-minute ceiling, not read now`); return null; }
@@ -76,6 +76,7 @@ function createAfterTurnRead({ harnessOf, door, cacheDir, usageWrite = require('
     return Promise.resolve().then(() => door.read(key, { afterTurn: true })).then((r) => {
       if (r && r.ok) log(`[after-turn-read] ${key}: read ${r.limits} limit(s) after a stretch of work`);
       else if (r && r.code === 'turn-started') log(`[after-turn-read] ${key}: STOP — no automatic read of this account until the hub restarts: ${r.error}`);
+      else if (r && r.code === 'unparsed') { /* r5799 law 2: the door said it, once */ }
       else log(`[after-turn-read] ${key}: read nothing (${(r && r.code) || '?'}: ${(r && r.error) || ''}) — no retry; the next stretch may try`);
       return r;
     }).catch((e) => { log(`[after-turn-read] ${key}: failed: ${e.message}`); return null; });

@@ -82,6 +82,7 @@ const [A, B, Cc, D, E5, F6, G7, H8, I9, J10, M1, M2, M3, M4, M5, M6, M7, M8] = N
 const FIX = JSON.parse(read('scripts/fixtures/antigravity-usage-1.4.3.json'));
 const ANSWERS = {
   reading: { code: 0, out: JSON.stringify(FIX.envelope) + '\n' },
+  unread: { code: 0, out: JSON.stringify({ conversation_id: '', status: 'SUCCESS', response: 'stand-in', duration_seconds: 0, num_turns: 0, usage: { input_tokens: 0 } }) + '\n' },   // r5799: a SUCCESS in no pinned shape
   turn: { code: 0, out: JSON.stringify({ conversation_id: 'c-1', status: 'SUCCESS', response: 'stand-in', duration_seconds: 1.2, num_turns: 1, usage: { input_tokens: 100 } }) + '\n' },
   auth: { code: 1, out: JSON.stringify({ conversation_id: '', status: 'ERROR', response: '', error: 'authentication required' }) + '\n', err: "Error: authentication required. Run 'agy' to log in, then retry.\n" },
 };
@@ -694,6 +695,23 @@ console.log('⑮ THE SPLIT\'S TWO LAWS (主开发\'s bounded check U1 + U2, 2026
   ok('…the row declares both (storeDefault, unsetFollows → Claude\'s row Off ⇒ off), and checkTable refuses an unsetFollows without storeDefault — by name',
     rowU.storeDefault === true && JSON.stringify(rowU.unsetFollows) === JSON.stringify({ setting: CLAUDE, when: 'off', value: 'off' }) && errsOf(AGYT.rows).length === 0
       && errsOf(AGYT.rows.map((r) => (r === rowU ? { ...r, storeDefault: undefined } : r))).some((e) => /needs storeDefault: true/.test(e)), JSON.stringify(errsOf(AGYT.rows.map((r) => (r === rowU ? { ...r, storeDefault: undefined } : r)))));
+}
+
+console.log('⑪ AN ANSWER NOT UNDERSTOOD (主开发 r5799 law 2): the next stretch reads nothing, said once — by the door');
+{
+  usageMode = 'unread';
+  const U11 = mkAcct('Unread stretch');
+  const road = mkRoad(), s = sess(U11);
+  await pass_(PACE + 60e3);
+  const n0 = logs.length;
+  await stretch(road, s);
+  await pass_(PACE + 60e3);
+  await stretch(road, s);
+  await pass_(PACE + 60e3);
+  await stretch(road, s);
+  const mine = logs.slice(n0).filter((l) => l.includes(U11.id));
+  ok('three stretches of an account whose first read was not understood: agy ran ONCE (the release read three times); the stop said ONCE — the door\'s line, the road adds none', runsOf(U11) === 1 && door.stoppedWhy(U11.id) && mine.filter((l) => /not understood|stopped|read nothing/.test(l)).length === 1 && mine.some((l) => /until the hub restarts/.test(l)), mine.join(' | '));
+  usageMode = 'reading';
 }
 
 fs.rmSync(ROOT, { recursive: true, force: true });

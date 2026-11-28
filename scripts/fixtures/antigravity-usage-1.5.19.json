@@ -1,0 +1,81 @@
+{
+  "provenance": "signed-in capture (scripts/agy-usage-capture.mjs), the fractions and the two stated reset times replaced by stand-ins; the two unused buckets exactly as the CLI stated them",
+  "version": "1.5.19",
+  "argv": [
+    "-p",
+    "/usage",
+    "--output-format",
+    "json"
+  ],
+  "login": "named account (HOME root)",
+  "capturedAt": "2030-01-01T00:00:00.000Z",
+  "exit": 0,
+  "verdict": "unparsed",
+  "why": "agy answered without a turn, in a shape no signed-in capture has pinned yet \u2014 kept for the capture, never guessed",
+  "envelope": {
+    "conversation_id": "",
+    "status": "SUCCESS",
+    "response": "(the CLI's text answer: not kept in this copy)",
+    "duration_seconds": 0,
+    "num_turns": 0,
+    "usage": {
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "thinking_tokens": 0,
+      "cache_read_tokens": 0,
+      "total_tokens": 0
+    },
+    "command": {
+      "name": "usage",
+      "data": {
+        "description": "Within each group, models share a weekly limit and a 5-hour limit. Quota is consumed proportionally to the cost of the tokens. Thus, limits will last longer with shorter tasks or using more cost-effective models. The 5-hour limit smooths out aggregate demand to fairly distribute global capacity across all users, while your weekly limit is tied directly to your individual tier.",
+        "groups": [
+          {
+            "name": "Gemini Models",
+            "description": "Models within this group: Gemini 4 Neon, Gemini 4 Carbon, Gemini 4 Argon, Gemini 4 Hydrogen, Orchestrator (Neon), Orchestrator (Carbon), Orchestrator (Argon), Gemini 3.8 Flash",
+            "buckets": [
+              {
+                "id": "gemini-weekly",
+                "name": "Weekly Limit Remaining",
+                "description": "You have used some of your weekly limit, it will fully refresh in 7 days.",
+                "window": "weekly",
+                "remaining_fraction": 0.75,
+                "reset_time": "2030-01-08T00:00:00Z"
+              },
+              {
+                "id": "gemini-5h",
+                "name": "Five Hour Limit Remaining",
+                "description": "You have used some of your 5-hour limit, it will fully refresh in 5 hours.",
+                "window": "5h",
+                "remaining_fraction": 0.5,
+                "reset_time": "2030-01-01T05:00:00Z"
+              }
+            ]
+          },
+          {
+            "name": "Claude and GPT models",
+            "description": "Models within this group: Claude Opus 5.5, Claude Sonnet 5.5, GPT-OSS 120B",
+            "buckets": [
+              {
+                "id": "3p-weekly",
+                "name": "Weekly Limit Remaining",
+                "window": "weekly",
+                "remaining_fraction": 1,
+                "reset_time": "1970-01-01T00:00:00Z"
+              },
+              {
+                "id": "3p-5h",
+                "name": "Five Hour Limit Remaining",
+                "window": "5h",
+                "remaining_fraction": 1,
+                "reset_time": "1970-01-01T00:00:00Z"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "stdoutHead": null,
+  "stderrHead": ""
+}

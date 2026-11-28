@@ -1444,6 +1444,8 @@ body.wm-dragging .window iframe, body.wm-dragging .window canvas, body.wm-draggi
 .acct-donut-eta.acct-donut-reset svg { width: 8px; height: 8px; }
 .acct-mini-unconfirmed { border-bottom: 1px dashed currentColor; }
 .acct-usage-unread { font-size: 9px; line-height: 11px; color: var(--text-secondary); font-style: italic; text-align: right; white-space: normal; max-width: 170px; }
+/* r5799 law 3: «last read not understood» beside the age — its own class (acct-usage-unread is «no reading yet»), two short lines at most */
+.acct-usage-notread { font-size: 9px; line-height: 11px; color: var(--text-secondary); font-style: italic; text-align: right; white-space: normal; max-width: 72px; margin-right: 4px; }
 /* …in a narrower roster the words wrap tighter (three short lines, the row's own height), so the name line keeps its chips whole (test-roster-reset-eta §5: a login chip at 384 px) */
 @container (max-width: 460px) { .acct-key-row .acct-usage-unread { max-width: 120px; } }
 .usage-bar.usage-bar-unconfirmed { outline: 1px dashed var(--text-secondary); outline-offset: -1px; }

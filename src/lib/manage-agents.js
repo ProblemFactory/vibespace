@@ -791,7 +791,10 @@ export function rosterUsageSnapshot(stamp, maps) {
  *  (utilization 0..1, resetsAt in seconds, state); its tooltip is the CLI's own words and number ("Gemini Models ·
  *  Weekly Limit Remaining 100%" — agy prints what REMAINS, the donut fills with what is used). A window that states no
  *  spend is not drawn (lane agy-wall-signal: `Number(null)` is 0 — a spend-less window drew a 0 % donut; the gauge law:
- *  no reading is «no reading», never 0 %). null = nothing to draw. PURE, exported for the gate. */
+ *  no reading is «no reading», never 0 %). null = nothing to draw. PURE, exported for the gate.
+ *  主开发 r5799: a window NOT STARTED (the vendor stated it wholly unused, with no reset) draws at 0 % with no countdown and its
+ *  tooltip says so; `unreadAt` = the account's last answer NOT UNDERSTOOD since this reading (law 3: the cell says why its
+ *  number is old, beside the age). */
 export function onDemandUsageView(r) {
   if (!r || !Array.isArray(r.limits) || !r.limits.length) return null;
   const names = r.windowNames && typeof r.windowNames === 'object' ? r.windowNames : {};
@@ -803,19 +806,21 @@ export function onDemandUsageView(r) {
       windows.push({
         label: String(w.kind || '?').slice(0, 3), kind: w.kind === '5h' ? 'fiveHour' : 'weekly',
         utilization: used / 100, ...(w.resetsAt ? { resetsAt: w.resetsAt } : {}), ...(w.state && w.state !== 'running' ? { state: w.state } : {}),
-        tip: `${l.name || l.limitId} · ${names[`${l.limitId}/${w.kind}`] || w.kind} ${Math.round((100 - used) * 100) / 100}%`,
+        tip: `${l.name || l.limitId} · ${names[`${l.limitId}/${w.kind}`] || w.kind} ${Math.round((100 - used) * 100) / 100}%${!w.resetsAt && !used ? ' · ' + t('not started — no reset yet') : ''}`,
       });
     }
   }
-  return windows.length ? { windows, fetchedAt: r.fetchedAt || null } : null;
+  const unreadAt = Number(r.reads && r.reads.unreadAt) || 0;
+  return windows.length ? { windows, fetchedAt: r.fetchedAt || null, ...(unreadAt > (Number(r.fetchedAt) || 0) ? { unreadAt } : {}) } : null;
 }
 
 /** THE DAY'S READS OF AN ACCOUNT (lane usage-predict, 2026-11-15; law A3): how often its CLI was asked for its usage today —
  *  a figure a person looks up, never one that asks for attention (no badge, no colour): VISIBLE text on the account's
  *  identity line whenever it is above zero (`doorReadsNote`), the split by caller as its title (`doorReadsLine`). */
-export function doorReadsNote(r) {
+export function doorReadsNote(r, { reading = true } = {}) {
   const n = Math.max(0, Math.floor(Number(r && r.total) || 0));
-  return n ? t('usage read {n}× today', { n }) : '';
+  // r5799 law 3: an account with NO reading whose last answer was not understood says so here (its usage cell has nothing to draw)
+  return [n ? t('usage read {n}× today', { n }) : '', !reading && r && Number(r.unreadAt) > 0 ? t('last read not understood') : ''].filter(Boolean).join(' · ');
 }
 /** …its title: the split by caller (a person, a usage wall, the end of a stretch of work); '' when nothing was read today. */
 export function doorReadsLine(r) {
@@ -909,7 +914,7 @@ export function installManageAgents(App, ctx = {}) {
     // an on-demand account's reads today (law A3): the identity line's note, patched from the same poll
     try {
       for (const el of document.querySelectorAll('.acct-reads[data-reads-key]')) {
-        const r = maps.home?.[el.dataset.readsKey]?.reads, note = doorReadsNote(r), text = note ? ' · ' + note : '', tl = doorReadsLine(r);
+        const h = maps.home?.[el.dataset.readsKey], r = h?.reads, note = doorReadsNote(r, { reading: !!(h && Array.isArray(h.limits) && h.limits.length) }), text = note ? ' · ' + note : '', tl = doorReadsLine(r);
         if (el.textContent !== text) { el.textContent = text; n++; }
         if ((el.getAttribute('title') || '') !== tl) el.setAttribute('title', tl);
       }
@@ -2087,6 +2092,9 @@ export function installManageAgents(App, ctx = {}) {
     // the roster) and folded into the narrow pill's tooltip.
     const next = accountResetEta(buckets.map(([label, p, , x, kind, , words]) => ({ bucket: x, pct: p, label: words || label, spentPct: 100 - THRESH[kind].hard })), now);
     const nextTip = next ? nextTipFor(next) : '';
+    // r5799 law 3: THE LAST READ WAS NOT UNDERSTOOD (an on-demand reading's `unreadAt`) — said in words beside the age (the narrow
+    // pill says it too: there the cluster and its age are hidden), never only an old number
+    const unreadLine = u.unreadAt ? t('Its usage answers came in a shape VibeSpace cannot read yet (first {when}) — nothing was guessed, so these numbers are from {age}.', { when: agoText(u.unreadAt), age: u.fetchedAt ? agoText(u.fetchedAt) : '?' }) : '';
     let mini = '', etaTitle = '';
     if (buckets.length) {
       const [wl, wp, wEst, wx, , wUn, wWords] = buckets.reduce((a, b) => (b[1] > a[1] ? b : a));
@@ -2095,13 +2103,14 @@ export function installManageAgents(App, ctx = {}) {
       const wEta = bucketEta(wx, now);
       if (wEta) etaTitle = `${wWords || wl} ${t('resets in {dur}', { dur: fmtEta(resetMs(wx)) })}`;
       // the cap ring's words when the reading has no cap figure (not read) — the narrow pill's tooltip says them too
-      const tip = [cap && cap.state !== 'read' ? cap.tip : '', buckets.map(([l, p, isE, , , un, words]) => `${words ? `${words}:` : l} ${isE ? t('est {pct}%', { pct: p }) : p + '%'}${un ? ` (${t('reset · unconfirmed')})` : ''}`).join(' · '), etaTitle, nextTip].filter(Boolean).join(' · ');
-      mini = `<span class="acct-usage-mini${wEst ? ' acct-mini-est' : ''}${wUn ? ' acct-mini-unconfirmed' : ''}" style="color:${wUn ? 'var(--text-secondary)' : wc}" title="${escHtml(tip)}">${allUn ? escHtml(t('reset · unconfirmed')) : `${escHtml(wl)} ${wp}%`}${wEta ? ' · ' + escHtml(wEta) : ''}</span>`;
+      const tip = [cap && cap.state !== 'read' ? cap.tip : '', buckets.map(([l, p, isE, , , un, words]) => `${words ? `${words}:` : l} ${isE ? t('est {pct}%', { pct: p }) : p + '%'}${un ? ` (${t('reset · unconfirmed')})` : ''}`).join(' · '), etaTitle, nextTip, unreadLine].filter(Boolean).join(' · ');
+      mini = `<span class="acct-usage-mini${wEst ? ' acct-mini-est' : ''}${wUn ? ' acct-mini-unconfirmed' : ''}" style="color:${wUn ? 'var(--text-secondary)' : wc}" title="${escHtml(tip)}">${allUn ? escHtml(t('reset · unconfirmed')) : `${escHtml(wl)} ${wp}%`}${wEta ? ' · ' + escHtml(wEta) : ''}${unreadLine ? ' · ' + escHtml(t('last read not understood')) : ''}</span>`;
     }
     // THE PROBE NOTE (acctProbeNote, lane auto-cli-oat-unprobeable): why this reading ages — never probed / the last probe's
     // failure; a failure older than the reading it would explain is not said
     const probeLine = probeNote && probeNote.text && !(probeNote.at && u.fetchedAt > probeNote.at) ? probeNote.text : '';
-    const ageTitle = [age != null ? t('Last refreshed {n} min ago', { n: age }) : '', etaTitle, probeLine].filter(Boolean).join(' · ');
+    const unreadHtml = unreadLine ? `<span class="acct-usage-notread" title="${escHtml(unreadLine)}">${escHtml(t('last read not understood'))}</span>` : '';
+    const ageTitle = [age != null ? t('Last refreshed {n} min ago', { n: age }) : '', etaTitle, probeLine, unreadLine].filter(Boolean).join(' · ');
     // PAID OVERAGE (design §1.4 + D3): this roster is where the owner picks a
     // switch target, and an overage member's donuts are the friendliest ones on
     // the row while every token it serves is billed pay-per-use.
@@ -2113,7 +2122,7 @@ export function installManageAgents(App, ctx = {}) {
     // a window spent for it, so this row's donuts stay the friendliest ones here.
     const scc = spendControlChip(spendControlState(u), { t });
     const ovHtml = scc ? `<span class="acct-usage-overage" title="${escHtml(scc.tip)}">${escHtml(scc.label)}</span>` : '';
-    return `<span class="acct-usage">${parts.join('')}<span class="acct-usage-age" title="${escHtml(ageTitle)}"><span>${ageLabel}</span></span>${nextLabelHtml(next)}</span>${ovHtml}${mini}`;
+    return `<span class="acct-usage">${parts.join('')}${unreadHtml}<span class="acct-usage-age" title="${escHtml(ageTitle)}"><span>${ageLabel}</span></span>${nextLabelHtml(next)}</span>${ovHtml}${mini}`;
   },
   // Re-spell every per-account countdown under `root` from its stamped instant
   // and re-mark the soon rows — the 30 s tick's body; the clock is a parameter
@@ -2525,7 +2534,7 @@ export function installManageAgents(App, ctx = {}) {
     const { CROWN, GLOBE, STAR_F, STAR_O, DOTS } = ROSTER_ICONS;
     const usageOf = (id) => { const v = onDemandUsageView(this._homeAccountUsage?.[id]); return v ? this._acctUsageHtml(v) : ''; };
     // the day's reads as text on the identity line (law A3) — also for an account that has no reading yet
-    const readsNote = (id) => { const r = this._homeAccountUsage?.[id]?.reads, note = doorReadsNote(r); return `<span class="acct-reads" data-reads-key="${escHtml(id)}" title="${escHtml(doorReadsLine(r))}">${note ? ' · ' + escHtml(note) : ''}</span>`; };
+    const readsNote = (id) => { const h = this._homeAccountUsage?.[id], r = h?.reads, note = doorReadsNote(r, { reading: !!(h && Array.isArray(h.limits) && h.limits.length) }); return `<span class="acct-reads" data-reads-key="${escHtml(id)}" title="${escHtml(doorReadsLine(r))}">${note ? ' · ' + escHtml(note) : ''}</span>`; };
     const row = document.createElement('div'); row.className = 'ob-backend acct-section acct-roster';
     const left = document.createElement('div'); left.style.flex = '1';
     const globalRow = `<div class="acct-key-row${!defId ? ' is-default' : ''}" data-id="__home_global__">
@@ -2578,12 +2587,12 @@ export function installManageAgents(App, ctx = {}) {
         // antigravity-card-fixes); the answer lands in /api/usage's homeAccounts, re-read here so the row paints now
         if (r?.loggedIn) {
           try { u = await fetchJson(`/api/accounts/home-subscription/${encodeURIComponent(id)}/usage`, { method: 'POST' }); } catch { u = null; }
-          if (u?.ok) { try { const d = await fetchJson('/api/usage'); if (d) this._applyUsage?.(d); } catch { } }
+          if (u?.ok || u?.code === 'unparsed') { try { const d = await fetchJson('/api/usage'); if (d) this._applyUsage?.(d); } catch { } }   // r5799: an answer not understood repaints the row's words now
         }
         const name = r?.email || r?.name || '';
         showToast(!r?.loggedIn ? t('Still not signed in — open “Add {login} account…” to finish the login.', { login })
           : u?.ok ? t('✓ Signed in as {name} — usage read', { name })
-          : u && !u.throttled && u.code !== 'no-reading' ? t('✓ Signed in as {name} — usage not read: {reason}', { name, reason: u.error || t('server unreachable') })
+          : u && !u.throttled && u.code !== 'no-reading' ? t('✓ Signed in as {name} — usage not read: {reason}', { name, reason: (u.i18n && u.i18n.key ? t(u.i18n.key, u.i18n.params || {}) : u.error) || t('server unreachable') })
           : t('✓ Signed in as {name}', { name }), { type: !r?.loggedIn ? 'error' : undefined });
         refresh();
       };

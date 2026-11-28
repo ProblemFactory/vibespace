@@ -1,13 +1,17 @@
 'use strict';
 // THE `.door-reads-<key>` SIDECAR'S OWNER (lane usage-predict, 2026-11-15): how often the on-demand usage door
 // (src/server/cli-usage-door.js) ran an account's CLI today, by caller — a person's press (`person`), a usage wall its
-// conversation named (`wall`), the end of a stretch of work (`afterTurn`) — and when it last ran. ONE writer
+// conversation named (`wall`), the end of a stretch of work (`afterTurn`) — and when it last ran. ONE writer of the count
 // (bumpDoorRead: the door, BEFORE its spawn — the count is written first, and a count that could not be written refuses the
 // read), ONE reader (readDoorReads). MEMORY IS AUTHORITATIVE once a key is read (the store writer's law): the file is written
 // on the writer's own thread (src/store-writer.js `dirty` / `durable`), never synchronously on the hub's loop.
 // It is ON DISK so a hub restart can add no read: the after-turn read's 30-minute ceiling and the wall's re-read are counted
 // from `lastReadAt` — the later of the account's last RECORDED reading (its cache file's `fetchedAt`) and the door's last run
 // (a run that wrote nothing counts too: it was a request all the same). The day is the hub's local day (the row says «today»).
+// THE LAST ANSWER NOT UNDERSTOOD (主开发 r5799 law 3 — the Antigravity row's usage stood five days old and said only its age):
+// `unreadAt` = when the account's CLI last answered in a shape the judge could not read, kept until an answer it reads. Its
+// SECOND writer, noteDoorAnswer (the door, after the answer is judged), writes only when the mark moves; bumpDoorRead carries
+// it. On disk, so the row still says why its number is old after a hub restart.
 const fs = require('fs');
 const path = require('path');
 
@@ -37,7 +41,7 @@ function readDoorReads(cacheDir, key) {
 /** Today's count by caller (zeros when the record is another day's) and the last run. PURE. */
 function todayOf(rec, nowMs) {
   const same = !!rec && rec.day === dayOf(nowMs);
-  const out = { day: dayOf(nowMs), total: 0, lastAt: (rec && Number(rec.lastAt)) || null };
+  const out = { day: dayOf(nowMs), total: 0, lastAt: (rec && Number(rec.lastAt)) || null, unreadAt: (rec && Number(rec.unreadAt) > 0 && Number(rec.unreadAt)) || null };
   for (const c of CALLERS) { out[c] = same ? Math.max(0, Math.floor(Number(rec[c]) || 0)) : 0; out.total += out[c]; }
   return out;
 }
@@ -49,7 +53,8 @@ function bumpDoorRead(cacheDir, key, caller, atMs, opts = {}) {
   if (!CALLERS.includes(caller)) throw new Error(`door-reads: unknown caller ${JSON.stringify(caller)}`);
   const f = fileOf(cacheDir, key), prev = readDoorReads(cacheDir, key);
   const t = todayOf(prev, atMs);
-  const next = { day: t.day, person: t.person, wall: t.wall, afterTurn: t.afterTurn, lastAt: Math.max(Number(atMs) || 0, Number(prev && prev.lastAt) || 0), lastBy: caller };
+  const next = { day: t.day, person: t.person, wall: t.wall, afterTurn: t.afterTurn, lastAt: Math.max(Number(atMs) || 0, Number(prev && prev.lastAt) || 0), lastBy: caller,
+    ...(t.unreadAt ? { unreadAt: t.unreadAt } : {}) };   // law 3: the last answer not understood stays until one is
   next[caller] += 1;
   mem.set(f, next);
   // a count that is not on disk is no count: memory goes back to what the file holds (the refused read never ran)
@@ -63,6 +68,27 @@ function bumpDoorRead(cacheDir, key, caller, atMs, opts = {}) {
   return Promise.resolve(w.durable(f)).then((ok) => (ok === true ? true : undo()), undo);
 }
 
+/** LAW 3's writer (主开发 r5799): the door judged an answer of the account's CLI — `understood` false (an answer in a shape no
+ *  capture pins) marks the record `unreadAt` = atMs; true (a reading) clears it. Writes ONLY when the mark moves: a second answer
+ *  not understood keeps the first one's instant (the row says «since»), a reading after a reading writes nothing. Memory at once,
+ *  the file through the store writer, never awaited by the door. → a promise of true (on disk, or nothing to write) / false. */
+function noteDoorAnswer(cacheDir, key, { understood, atMs } = {}, opts = {}) {
+  const writer = opts.writer || STORE_WRITER, log = opts.log || LOG;
+  const f = fileOf(cacheDir, key), prev = readDoorReads(cacheDir, key);
+  const marked = !!(prev && Number(prev.unreadAt) > 0);
+  if (understood ? !marked : marked) return Promise.resolve(true);
+  const next = { ...(prev || {}) };
+  if (understood) delete next.unreadAt; else next.unreadAt = Number(atMs) || Date.now();
+  mem.set(f, next);
+  let w = null;
+  try {
+    w = typeof writer === 'function' ? writer() : writer;
+    w.dirty(f, { name: 'door-reads.write', rank: 0, produce: () => JSON.stringify(mem.get(f)),
+      onWritten: (ok, e) => { if (!ok) log(`[door-reads] ${f}: its write failed (${(e && (e.code || e.message)) || e})`); } });
+  } catch (e) { log(`[door-reads] ${f}: the writer threw (${e.message}) — the answer's mark is in memory only`); return Promise.resolve(false); }
+  return Promise.resolve(w.durable(f)).then((ok) => ok === true, () => false);
+}
+
 /** The account's last read, by any caller: the later of its recorded reading and the door's last run. */
 function lastReadAt(cacheDir, key, usageWrite = require('./usage-cache-write.js')) {
   let rec = 0;
@@ -74,11 +100,11 @@ function lastReadAt(cacheDir, key, usageWrite = require('./usage-cache-write.js'
  *  reads today is served too (law A3: an account whose reads all fail shows its count); neither ⇒ null. */
 function homeAccountEntry(cache, reads) {
   const has = !!(cache && Array.isArray(cache.limits) && cache.limits.length);
-  if (!has && !(reads && reads.total)) return null;
+  if (!has && !(reads && (reads.total || reads.unreadAt))) return null;
   return { limits: has ? cache.limits : [], fetchedAt: (has && cache.fetchedAt) || null, source: (has && cache.source) || null,
     windowNames: has && cache.windowNames && typeof cache.windowNames === 'object' ? cache.windowNames : null, reads };
 }
 /** Suites only: forget what memory holds (a «restart» of the reader). */
 function _forget() { mem.clear(); }
 
-module.exports = { CALLERS, doorReadsSidecarName, dayOf, readDoorReads, todayOf, bumpDoorRead, lastReadAt, homeAccountEntry, _forget };
+module.exports = { CALLERS, doorReadsSidecarName, dayOf, readDoorReads, todayOf, bumpDoorRead, noteDoorAnswer, lastReadAt, homeAccountEntry, _forget };

@@ -18,7 +18,15 @@
 //   ⑥ NEVER A TIMER: no probe rung (the auto-cli loop's gate is 'cli-usage'), no limit signal, one door, one caller;
 //      no vendor host in the door (test-vendor-whitelist counts HTTP calls — a local CLI spawn is not one);
 //   ⑦ NEGATIVE CONTROLS: a parser copy that GUESSES a missing fraction ⇒ ③ RED; a door copy without the STOP ⇒ ④ RED;
-//      a door copy without the minute's pace ⇒ ④ RED.
+//      a door copy without the minute's pace ⇒ ④ RED;
+//   ⑧ agy 1.5.19 (主开发 r5799 — the Antigravity row's usage had not refreshed for five days; scripts/fixtures/
+//      antigravity-usage-1.5.19.json): a group WHOLLY UNUSED (remaining 1, its reset the epoch) reads as a window not started —
+//      nothing used, reset unknown — and never costs the account its other windows (law 1); the epoch beside a used fraction,
+//      a reset before the epoch, a fraction out of bounds or a window code no capture shows stays unparsed; ONE answer not
+//      understood stops the account's automatic reads until the hub restarts, said once, a person's press still reads once and
+//      is told the same (law 2); the account's read record keeps the mark and its row says why its number is old (law 3).
+//      REDS (in ⑦): the release's parser (the capture → null), a parser reading ANY fraction at the epoch, the release's door
+//      (three reads), a door that keeps no mark, a door that never clears it, a door that stops a person's press too.
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
@@ -227,6 +235,130 @@ console.log('⑥ never a timer, one door, no vendor call');
   ok('the ⋯ Re-check reads usage only when the login check says signed in, then re-reads /api/usage', /if \(r\?\.loggedIn\) \{\n\s*try \{ u = await fetchJson\(`\/api\/accounts\/home-subscription\/\$\{encodeURIComponent\(id\)\}\/usage`, \{ method: 'POST' \}\);/.test(read('src/lib/manage-agents.js')));
 }
 
+// ── ⑧ agy 1.5.19: A GROUP WHOLLY UNUSED; AN ANSWER NOT UNDERSTOOD (主开发 r5799) ──────────────
+console.log('⑧ agy 1.5.19: a window not started reads as nothing used, its reset unknown; one answer not understood stops the automatic reads; the row says why');
+const FIX2_REL = 'scripts/fixtures/antigravity-usage-1.5.19.json';
+const FIX2 = JSON.parse(read(FIX2_REL));
+const AT2 = Date.parse(FIX2.capturedAt);
+/** law 1 as rows over a parser module (the real one or a mutant copy). */
+function captureLegs(Mod) {
+  const out = [];
+  const leg = (name, pass, detail) => { if (typeof name !== 'string' || !name) throw new TypeError(`leg(name, pass): the name first (${typeof name})`); out.push({ name, pass: !!pass, detail }); };
+  const j = judge(Mod, FIX2.envelope, AT2);
+  leg('THE 1.5.19 CAPTURE is a READING of the pinned shape (usage-groups) — on the release it was unparsed, so every read wrote nothing', j.verdict === 'reading' && j.shape === 'usage-groups', `${j.verdict} ${j.why || ''}`);
+  const set = j.reading;
+  const w = (l, k) => set && set.limits.find((x) => x.limitId === l)?.windows.find((x) => x.kind === k);
+  const g7 = w('Gemini Models', '7d'), g5 = w('Gemini Models', '5h'), c7 = w('Claude and GPT models', '7d'), c5 = w('Claude and GPT models', '5h');
+  leg('…a valid typed limit set, both groups kept', !!set && QM.validateLimitSet(set).ok && set.limits.length === 2, set && JSON.stringify(QM.validateLimitSet(set).errors));
+  leg('…the used group as the CLI states it: weekly 25 % used (reset 2030-01-08), 5h 50 % used (reset 05:00Z), both running', g7?.usedPct === 25 && g7.resetsAt === Date.parse('2030-01-08T00:00:00Z') / 1000 && g5?.usedPct === 50 && g5.resetsAt === Date.parse('2030-01-01T05:00:00Z') / 1000 && g7.state === 'running' && g5.state === 'running', JSON.stringify({ g7, g5 }));
+  leg('…THE GROUP WHOLLY UNUSED (remaining 1, reset_time the epoch, no description): both windows nothing used, reset UNKNOWN (resetsAt null, state unknown) — never a reset in 1970', [c7, c5].every((x) => x && x.usedPct === 0 && x.resetsAt === null && x.state === 'unknown' && x.measuredAt === AT2), JSON.stringify({ c7, c5 }));
+  const bk = (e, gi, bi) => e.command.data.groups[gi].buckets[bi];
+  const breaks = {
+    'the epoch beside a used fraction (0.6)': (e) => { bk(e, 1, 0).remaining_fraction = 0.6; },
+    'the epoch beside a fraction just below one (0.9999)': (e) => { bk(e, 1, 1).remaining_fraction = 0.9999; },
+    'a reset BEFORE the epoch, wholly unused': (e) => { bk(e, 1, 0).reset_time = '1969-12-31T23:59:59Z'; },
+    'a fraction outside its bounds beside the epoch (1.2)': (e) => { bk(e, 1, 1).remaining_fraction = 1.2; },
+    'a window code no capture shows, beside the epoch (daily)': (e) => { bk(e, 1, 0).window = 'daily'; },
+    'the unused bucket with no reset_time at all': (e) => { delete bk(e, 1, 1).reset_time; },
+  };
+  const verdicts = Object.entries(breaks).map(([k, f]) => { const e = clone(FIX2.envelope); f(e); return [k, judge(Mod, e, AT2).verdict]; });
+  leg(`…EVERYTHING ELSE STAYS UNPARSED: each of ${verdicts.length} variants of the unused group leaves the answer unparsed`, verdicts.every(([, v]) => v === 'unparsed'), verdicts.filter(([, v]) => v !== 'unparsed').map(([k, v]) => `${k} → ${v}`).join('; '));
+  return out;
+}
+for (const r of captureLegs(U)) ok(r.name, r.pass, r.detail);
+{
+  const raw = read(FIX2_REL);
+  ok('the 1.5.19 fixture is the signed-in capture, scrubbed: version, argv, no e-mail, no token-length string, no turn; the unused buckets as the CLI stated them', /signed-in capture/.test(FIX2.provenance) && FIX2.version === '1.5.19' && JSON.stringify(FIX2.argv) === JSON.stringify(U.USAGE_ARGV) && !/@/.test(raw) && !/[A-Za-z0-9_-]{40,}/.test(raw) && U.turnSigns(FIX2.envelope).length === 0 && FIX2.envelope.command.data.groups[1].buckets.every((b) => b.remaining_fraction === 1 && b.reset_time === '1970-01-01T00:00:00Z' && !('description' in b)));
+}
+
+// law 2 + law 3 over a door module: the CLI an in-process stand-in (no spawn), the count's writer the store writer's two verbs
+const UNREAD_ANSWERS = {
+  unread: { code: 0, out: JSON.stringify({ conversation_id: '', status: 'SUCCESS', response: 'stand-in', duration_seconds: 0, num_turns: 0, usage: { input_tokens: 0, output_tokens: 0 } }) + '\n' },
+  capture2: { code: 0, out: JSON.stringify(FIX2.envelope) + '\n' },
+};
+async function unreadLegs(DoorMod, tag) {
+  const out = [];
+  const leg = (name, pass, detail) => { if (typeof name !== 'string' || !name) throw new TypeError(`leg(name, pass): the name first (${typeof name})`); out.push({ name, pass: !!pass, detail }); };
+  const a2 = am.createHomeSubscription('antigravity', { name: `Unused group ${tag}` });
+  fs.writeFileSync(path.join(a2.dir, AGY.TOKEN_REL), 'LOGIN', { mode: 0o600 }); am.finalizeHomeSubscription(a2.id);
+  const clock = { t: AT2, m: 1000 };
+  let mode = 'unread';
+  const spawned = [], logs = [], owed = new Map();
+  const fakeSpawn = (cmd, argv, opts) => {
+    spawned.push({ argv, home: opts.env.HOME });
+    const c = new EventEmitter(); c.stdout = new EventEmitter(); c.stderr = new EventEmitter(); c.stdin = { end() { } }; c.kill = () => { };
+    const a = UNREAD_ANSWERS[mode];
+    setImmediate(() => { c.stdout.emit('data', a.out); c.emit('close', a.code, null); });
+    return c;
+  };
+  const writer = { dirty(f, o) { owed.set(f, o); }, durable(f) { const o = owed.get(f); if (!o) return Promise.resolve(false); fs.writeFileSync(f, o.produce()); return Promise.resolve(true); } };
+  const mk = () => DoorMod.createCliUsageDoor({ accounts: am, harnessOf: (id) => harnesses.get(id), cacheDir: CACHE,
+    cliCmds: { check: async (be, o) => (be === 'antigravity' && o && o.force === true ? STUB : null) },
+    agentEnv: () => ({ PATH: process.env.PATH }), setting: (k) => (k === 'antigravity.autoUsageReads' ? 'on' : 'manual'),
+    spawnImpl: fakeSpawn, now: () => clock.t, mono: () => clock.m, log: (l) => logs.push(l), countWriter: writer });
+  const step = () => { clock.t += 31 * 60e3; clock.m += 31 * 60e3; };
+  const mine = () => spawned.filter((x) => x.home === a2.dir).length;
+  const said = () => logs.filter((l) => l.includes(a2.id) && /not understood/.test(l)).length;
+  const door = mk();
+  const r1 = await door.read(a2.id, { afterTurn: true });
+  const firstAt = clock.t;
+  step(); const r2 = await door.read(a2.id, { afterTurn: true });
+  step(); const r3 = await door.read(a2.id, { wall: true });
+  leg('LAW 2: an automatic read answered in a shape not understood ⇒ unparsed, nothing written; the next after-turn read and the next wall read are REFUSED (stopped) — agy ran ONCE, not three times', r1.code === 'unparsed' && r2.code === 'stopped' && r3.code === 'stopped' && mine() === 1 && !fs.existsSync(path.join(CACHE, a2.id + '.json')), JSON.stringify({ r1: r1.code, r2: r2.code, r3: r3.code, runs: mine() }));
+  leg('…said ONCE in the journal (the stop names the account and «until the hub restarts»), and the door marks it as said (stopSaid: the roads add no line)', said() === 1 && logs.some((l) => l.includes(a2.id) && /until the hub restarts/.test(l)) && door.stopSaid(a2.id) === true, logs.filter((l) => l.includes(a2.id)).join(' | ').slice(0, 300));
+  step(); const p1 = await door.read(a2.id, { person: true });
+  leg('…A PERSON\'S PRESS still reads once and is TOLD THE SAME: unparsed, the words name the harness and the stop (i18n key + params), still said once', p1.code === 'unparsed' && mine() === 2 && (p1.error || '').startsWith(`${harnesses.get('antigravity').label} answered in a shape VibeSpace cannot read yet`) && /automatic usage reads of this account stopped until the hub restarts/.test(p1.i18n?.key || '') && p1.i18n?.params?.name === harnesses.get('antigravity').label && said() === 1, JSON.stringify(p1));
+  const rec = DR.todayOf(DR.readDoorReads(CACHE, a2.id), clock.t);
+  const row = DR.homeAccountEntry(W.readCacheObject(CACHE, a2.id), rec);
+  leg('LAW 3: the account\'s read record keeps the FIRST answer not understood (unreadAt) — and /api/usage serves the row with it', rec.unreadAt === firstAt && row && row.reads.unreadAt === firstAt, JSON.stringify({ rec, row }));
+  DR._forget();
+  leg('…on disk: a hub restart\'s reader says the same (the store writer wrote it)', DR.todayOf(DR.readDoorReads(CACHE, a2.id), clock.t).unreadAt === firstAt);
+  mode = 'capture2'; step();
+  const p2 = await door.read(a2.id, { person: true });
+  const rec2 = DR.todayOf(DR.readDoorReads(CACHE, a2.id), clock.t);
+  step(); const r4 = await door.read(a2.id, { afterTurn: true });
+  leg('…a press answered in the 1.5.19 shape writes the reading and CLEARS the mark; the automatic reads stay stopped until the hub restarts', p2.ok === true && p2.limits === 2 && rec2.unreadAt === null && r4.code === 'stopped' && mine() === 3, JSON.stringify({ p2, rec2, r4: r4.code }));
+  const door2 = mk();   // a new hub life
+  step(); const r5 = await door2.read(a2.id, { afterTurn: true });
+  leg('…after a restart (a new door) the automatic read runs again', r5.ok === true && mine() === 4, JSON.stringify(r5));
+  return out;
+}
+const { EventEmitter } = await import('node:events');
+const DR = require(path.join(REPO, 'src/door-reads.js'));
+const W = require(path.join(REPO, 'src/usage-cache-write.js'));
+for (const r of await unreadLegs(DOOR, 'real')) ok(r.name, r.pass, r.detail);
+{
+  // THE ROW'S WORDS (law 3): the reading the door wrote, a later answer not understood — the cell says so beside the age
+  const c = W.readCacheObject(CACHE, acct.id);
+  const reading = { limits: c.limits, fetchedAt: c.fetchedAt, source: c.source, windowNames: c.windowNames, reads: { total: 1, person: 1, wall: 0, afterTurn: 0, unreadAt: c.fetchedAt + 5 * 86400e3 } };
+  const v = MA.onDemandUsageView(reading);
+  class App2 { }
+  MA.installManageAgents(App2, {});
+  const html = new App2()._acctUsageHtml(v);
+  const words = /<span class="acct-usage-notread" title="([^"]*)">([^<]*)<\/span><span class="acct-usage-age"/.exec(html);
+  ok('LAW 3 — THE ROW: a reading whose later answers were not understood carries the mark (onDemandUsageView unreadAt), and the cell says «last read not understood» BESIDE the age, the sentence as its title (every placeholder filled)', v && v.unreadAt === reading.reads.unreadAt && words && words[2] === 'last read not understood' && /^Its usage answers came in a shape VibeSpace cannot read yet \(first .+\) — nothing was guessed, so these numbers are from .+\.$/.test(words[1].replace(/&#39;|&apos;/g, "'")) && !/[{}]/.test(words[1]) && !/acct-usage-unread/.test(html), html.slice(0, 400));
+  const mini = /<span class="acct-usage-mini[^"]*"[^>]* title="([^"]*)">([^<]*)<\/span>/.exec(html);
+  ok('…THE NARROW PILL (the cluster and its age hidden below 340 px) says it too: visible words and the sentence in its title', mini && / · last read not understood$/.test(mini[2]) && /cannot read yet/.test(mini[1]), mini && mini[0]);
+  const noReading = { limits: [], fetchedAt: null, reads: { total: 1, person: 0, wall: 0, afterTurn: 1, unreadAt: c.fetchedAt } };
+  ok('…an account with NO reading says it on its identity line (its cell has nothing to draw); one with a reading leaves it to the cell', MA.doorReadsNote(noReading.reads, { reading: false }) === 'usage read 1× today · last read not understood' && MA.doorReadsNote(noReading.reads, { reading: true }) === 'usage read 1× today' && MA.doorReadsNote({ total: 0, unreadAt: 5 }, { reading: false }) === 'last read not understood' && MA.doorReadsNote(noReading.reads) === 'usage read 1× today');
+  const MAsrc = read('src/lib/manage-agents.js');
+  ok('…both of the identity line\'s writers (the roster and the 8 s poll) hand whether the account holds a reading', (MAsrc.match(/doorReadsNote\(r, \{ reading: !!\(h && Array\.isArray\(h\.limits\) && h\.limits\.length\) \}\)/g) || []).length === 2);
+  ok('…its class has its own rule (acct-usage-unread stays «no reading yet»)', /\.acct-usage-notread \{[^}]*font-size: 9px/.test(read('public/style.css')));
+  const fresh = MA.onDemandUsageView({ ...reading, reads: { ...reading.reads, unreadAt: c.fetchedAt - 1000 } });
+  ok('…an answer not understood OLDER than the reading says nothing (the reading answered it)', fresh && !('unreadAt' in fresh) && !/acct-usage-unread/.test(new App2()._acctUsageHtml(fresh)));
+  const set2 = judge(U, FIX2.envelope, AT2).reading;
+  const v2 = MA.onDemandUsageView({ limits: set2.limits, fetchedAt: set2.fetchedAt, windowNames: set2.extra.windowNames });
+  const notStarted = v2 && v2.windows.filter((x) => /Claude and GPT models/.test(x.tip));
+  ok('LAW 1 — THE ROW: the unused group draws at 0 % with NO countdown, its tooltip «not started — no reset yet»; the used group keeps its resets', notStarted && notStarted.length === 2 && notStarted.every((x) => x.utilization === 0 && !('resetsAt' in x) && / · not started — no reset yet$/.test(x.tip)) && v2.windows.filter((x) => /Gemini/.test(x.tip)).every((x) => x.resetsAt > 1e9 && !/not started/.test(x.tip)), JSON.stringify(v2 && v2.windows));
+  const doorSrc = read('src/server/cli-usage-door.js');
+  const key = /const UNREAD_WORDS = '([^']+)';/.exec(doorSrc)?.[1];
+  const ZH = read('src/lib/i18n-zh.js'), JA = read('src/lib/i18n-ja.js');
+  const keys = [key, 'not started — no reset yet', 'last read not understood', 'Its usage answers came in a shape VibeSpace cannot read yet (first {when}) — nothing was guessed, so these numbers are from {age}.'];
+  ok('…every new sentence has its zh and ja rows (the press\'s words, the tooltip, the cell, its title)', !!key && keys.every((k) => ZH.includes(JSON.stringify(k) + ':') && JA.includes(JSON.stringify(k) + ':')), keys.filter((k) => !(ZH.includes(JSON.stringify(k) + ':') && JA.includes(JSON.stringify(k) + ':'))).join(' | '));
+  const MAs = read('src/lib/manage-agents.js');
+  ok('…the ⋯ Re-check toast says the door\'s words in the person\'s language (u.i18n), and an answer not understood repaints the row now', MAs.includes("reason: (u.i18n && u.i18n.key ? t(u.i18n.key, u.i18n.params || {}) : u.error) || t('server unreachable')") && MAs.includes("if (u?.ok || u?.code === 'unparsed') { try { const d = await fetchJson('/api/usage');"));
+}
+
 // ── ⑦ NEGATIVE CONTROLS ─────────────────────────────────────────────────────
 console.log('⑦ negative controls (patched copies outside the tree)');
 {
@@ -248,6 +380,26 @@ console.log('⑦ negative controls (patched copies outside the tree)');
   const noPace = M.load('src/server/cli-usage-door.js', editAnchor(DSRC, PACE_FIND, "      if (false && since < paceMs) return", "src/server/cli-usage-door.js"), 'no-pace');
   const redP = (await doorLegs(noPace)).filter((r) => !r.pass).map((r) => r.name);
   ok(`control no-pace (every press runs agy): the "inside the minute" leg is RED (${redP.length} red)`, redP.some((n) => /inside the minute/.test(n)), redP.join(' | ').slice(0, 300));
+  // ⑧'s reds (主开发 r5799): the release's parser; a parser reading ANY fraction at the epoch; the release's door; a door with no mark
+  const NS_FIND = "      const notStarted = rf === 1 && reset === 0;";
+  const relParser = M.load('src/harnesses/antigravity-usage.js', editAnchor(PSRC, "(reset <= 0 && !notStarted)", "reset <= 0", "src/harnesses/antigravity-usage.js"), 'release-parser');
+  const redR = captureLegs(relParser).filter((r) => !r.pass).map((r) => r.name);
+  ok(`control release-parser (a reset at the epoch refused, as on 6b620ab1f): THE 1.5.19 CAPTURE leg is RED — the parser answers null (${redR.length} red)`, redR.some((n) => /^THE 1\.5\.19 CAPTURE/.test(n)) && relParser.readingOfUsageGroups(FIX2.envelope, { measuredAt: AT2 }) === null, redR.join(' | ').slice(0, 300));
+  const loose = M.load('src/harnesses/antigravity-usage.js', editAnchor(PSRC, NS_FIND, "      const notStarted = reset === 0;", "src/harnesses/antigravity-usage.js"), 'epoch-any-fraction');
+  const redL = captureLegs(loose).filter((r) => !r.pass);
+  ok(`control epoch-any-fraction (the epoch read as «not started» beside a used fraction): the STAYS UNPARSED leg is RED (${redL.length} red)`, redL.some((r) => /EVERYTHING ELSE STAYS UNPARSED/.test(r.name) && /0\.6\) → reading/.test(r.detail || '')), redL.map((r) => r.detail).join(' | ').slice(0, 300));
+  const relDoor = M.load('src/server/cli-usage-door.js', editAnchor(DSRC, "    if (j.verdict === 'unparsed') {", "    if (false && j.verdict === 'unparsed') {", "src/server/cli-usage-door.js"), 'release-door');
+  const redD = (await unreadLegs(relDoor, 'release-door')).filter((r) => !r.pass);
+  ok(`control release-door (an answer not understood stops nothing, as on 6b620ab1f): the LAW 2 leg is RED — three reads (${redD.length} red)`, redD.some((r) => /^LAW 2/.test(r.name) && /"runs":3/.test(r.detail || '')), redD.map((r) => r.detail).join(' | ').slice(0, 300));
+  const noMark = M.load('src/server/cli-usage-door.js', editAnchor(DSRC, "      noteAnswer(id, false, at);\n", "", "src/server/cli-usage-door.js"), 'no-mark');
+  const redM = (await unreadLegs(noMark, 'no-mark')).filter((r) => !r.pass).map((r) => r.name);
+  ok(`control no-mark (the door keeps no mark of an answer not understood): the LAW 3 record leg is RED (${redM.length} red)`, redM.some((n) => /^LAW 3/.test(n)), redM.join(' | ').slice(0, 300));
+  const neverClear = M.load('src/server/cli-usage-door.js', editAnchor(DSRC, "    noteAnswer(id, true, at);", "", "src/server/cli-usage-door.js"), 'never-clears');
+  const redC = (await unreadLegs(neverClear, 'never-clears')).filter((r) => !r.pass).map((r) => r.name);
+  ok(`control never-clears (an answer read leaves the mark standing): the CLEARS the mark leg is RED (${redC.length} red)`, redC.some((n) => /CLEARS the mark/.test(n)), redC.join(' | ').slice(0, 300));
+  const stopsPress = M.load('src/server/cli-usage-door.js', editAnchor(DSRC, "      if (caller !== 'person' && stopped.has(id)) return", "      if (stopped.has(id)) return", "src/server/cli-usage-door.js"), 'stops-press');
+  const redP2 = (await unreadLegs(stopsPress, 'stops-press')).filter((r) => !r.pass).map((r) => r.name);
+  ok(`control stops-press (the stop refuses a person's press too): the PERSON'S PRESS leg is RED (${redP2.length} red)`, redP2.some((n) => /A PERSON'S PRESS still reads once/.test(n)), redP2.join(' | ').slice(0, 300));
   for (const r of copiesCensus(M.files, M.dir, REPO, { minCopies: 3 })) ok(r.name, r.pass, r.detail);
 }
 

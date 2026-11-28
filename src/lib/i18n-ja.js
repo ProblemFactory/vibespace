@@ -16170,4 +16170,8 @@ export default {
   "it is not a regular file (a pipe, a device or a folder)": "通常のファイルではありません（パイプ、デバイス、またはフォルダー）",   // r5721 follow (r5841, lane card-door-in-chat): a Markdown preview's picture
   "it names a device, not a file": "ファイルではなくデバイスを指しています",   // r5721 follow (r5841, lane card-door-in-chat): a Markdown preview's picture
   "it could not be read: {why}": "読み込めませんでした：{why}",   // r5721 (lane card-door-in-chat): a Markdown preview's picture
+  "not started — no reset yet": "未開始 — リセット時刻はまだありません",   // lane lg-providers (主开发 r5799): the Antigravity row's usage stood five days old
+  "Its usage answers came in a shape VibeSpace cannot read yet (first {when}) — nothing was guessed, so these numbers are from {age}.": "使用量の回答が VibeSpace にまだ読めない形で届きました（最初は {when}）— 推測はしていないため、この数値は {age} のものです。",   // lane lg-providers (主开发 r5799): the Antigravity row's usage stood five days old
+  "last read not understood": "前回の読み取りを解釈できませんでした",   // lane lg-providers (主开发 r5799): the Antigravity row's usage stood five days old
+  "{name} answered in a shape VibeSpace cannot read yet — nothing was written or guessed. Its automatic usage reads of this account stopped until the hub restarts; ⋯ Re-check still reads once.": "{name} の回答は VibeSpace にまだ読めない形でした — 何も書き込まず、推測もしていません。このアカウントの自動の使用量読み取りはハブの再起動まで止まりました。⋯ 再チェックでは引き続き 1 回読み取ります。",   // lane lg-providers (主开发 r5799): the Antigravity row's usage stood five days old
 };

@@ -83,6 +83,10 @@ function createStreamWallRoad({ harnessOf, cacheDir, usageWrite = require('../us
   /** THE ONE-SHOT: one on-demand read of account `key` for this wall (the door's own gates apply). */
   function readOnce(key, sig, say) {
     if (disarmed.has(key)) { once('disarmed|' + key, `[stream-wall] ${key}: the wall re-check stays disarmed (${disarmed.get(key)}) — the stream's wall stands`); return null; }
+    // r5799 law 2: the door stopped the account's automatic reads (an answer not understood, or a turn another road saw) — no
+    // one-shot is asked; a stop the door said itself is said once, by the door
+    const stop = door && typeof door.stoppedWhy === 'function' ? door.stoppedWhy(key) : null;
+    if (stop) { if (!(typeof door.stopSaid === 'function' && door.stopSaid(key))) once('stopped|' + key, `[stream-wall] ${key}: the automatic reads of this account stopped (${stop}) — the stream's wall stands`); return null; }
     if (fired.some((f) => f.key === key && f.limitId === sig.limitId && Math.abs(f.resetsAt - sig.resetsAt) <= SAME_RESET_S)) return null;
     // the ledger above is the hub's memory; a restart forgets it, and the wall replayed at attach (still live) would read the
     // account AGAIN. The rule on disk (lane usage-predict): a wall measured at or before the account's last read — its
@@ -98,7 +102,8 @@ function createStreamWallRoad({ harnessOf, cacheDir, usageWrite = require('../us
       } else if (r && r.code === 'turn-started') {
         disarmed.set(key, 'the judge saw a turn');
         log(`[stream-wall] ${key}: STOP — the wall re-check is DISARMED until the hub restarts: ${r.error}`);
-      } else log(`[stream-wall] ${key}: the wall re-check read nothing (${(r && r.code) || '?'}: ${(r && r.error) || ''}) — no retry; a later wall may try again`);
+      } else if (r && r.code === 'unparsed') { /* r5799 law 2: the door said it, once; the door's stop holds the next wall */ }
+      else log(`[stream-wall] ${key}: the wall re-check read nothing (${(r && r.code) || '?'}: ${(r && r.error) || ''}) — no retry; a later wall may try again`);
       return r;
     }).catch((e) => { log(`[stream-wall] ${key}: the wall re-check failed: ${e.message}`); return null; });
   }

@@ -16171,4 +16171,8 @@ export default {
   "it is not a regular file (a pipe, a device or a folder)": "它不是普通文件（管道、设备或文件夹）",   // r5721 follow (r5841, lane card-door-in-chat): a Markdown preview's picture
   "it names a device, not a file": "它指向的是设备，不是文件",   // r5721 follow (r5841, lane card-door-in-chat): a Markdown preview's picture
   "it could not be read: {why}": "无法读取：{why}",   // r5721 (lane card-door-in-chat): a Markdown preview's picture
+  "not started — no reset yet": "尚未开始 — 还没有重置时间",   // lane lg-providers (主开发 r5799): the Antigravity row's usage stood five days old
+  "Its usage answers came in a shape VibeSpace cannot read yet (first {when}) — nothing was guessed, so these numbers are from {age}.": "它的用量回答是 VibeSpace 还读不懂的格式（最早 {when}）— 没有猜测，所以这些数字来自 {age}。",   // lane lg-providers (主开发 r5799): the Antigravity row's usage stood five days old
+  "last read not understood": "上次读取未能识别",   // lane lg-providers (主开发 r5799): the Antigravity row's usage stood five days old
+  "{name} answered in a shape VibeSpace cannot read yet — nothing was written or guessed. Its automatic usage reads of this account stopped until the hub restarts; ⋯ Re-check still reads once.": "{name} 的回答是 VibeSpace 还读不懂的格式 — 没有写入，也没有猜测。此账号的自动用量读取已停止，直到中枢重启；⋯ 重新检查仍会读取一次。",   // lane lg-providers (主开发 r5799): the Antigravity row's usage stood five days old
 };

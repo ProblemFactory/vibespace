@@ -30,6 +30,12 @@
 //     (src/usage-cache-write.js writeReading, key = the account id, source = `onDemand.source`); 'turn-started' ⇒ STOP:
 //     nothing written, a loud log line and the refusal said (the vendor's "no turn" claim refuted — the door stays
 //     shut until a person looks); anything else ⇒ said, nothing written.
+//   · AN ANSWER NOT UNDERSTOOD IS NOT ASKED AGAIN (主开发 r5799 law 2 — the Antigravity row's usage stood five days old while its
+//     automatic reads asked, and wrote nothing, after every stretch of work): after ONE 'unparsed' answer for an account (any
+//     caller's), its automatic reads (a wall, a stretch of work) stop until the hub restarts, as they do on a turn; said ONCE in
+//     the journal. A person's press still reads once and is told the same (`i18n`: the words in the person's language). Law 3:
+//     the account's read record keeps the mark (src/door-reads.js noteDoorAnswer — `unreadAt`, cleared by the next reading), so
+//     its row says why its number is old.
 // Answers { ok, status, … } — the route maps it to HTTP. Spawns nothing at require time; no backend-id branch.
 const path = require('path');
 const { spawn } = require('child_process');
@@ -44,6 +50,9 @@ const TIMEOUT_MS = 30000;
 // the key of a vendor's OWN row for its automatic usage reads, in its harness settings table (Antigravity's: antigravity.autoUsageReads)
 const AUTO_READS_KEY = 'autoUsageReads';
 const STDOUT_CAP = 262144;
+// r5799 law 2: the words a press is told (en — the i18n key is the sentence; {name} = the harness's label) and the stop's why
+const UNREAD_WORDS = '{name} answered in a shape VibeSpace cannot read yet — nothing was written or guessed. Its automatic usage reads of this account stopped until the hub restarts; ⋯ Re-check still reads once.';
+const UNREAD_WHY = 'its last usage answer was in a shape no capture pins (not understood) — nothing written, never guessed';
 
 /** Run `cmd argv` once with `env`/`cwd`; resolves { code, stdout, stderr, error }. stdin is a closed pipe. */
 function runOnce(spawnImpl, cmd, argv, { env, cwd, timeoutMs = TIMEOUT_MS }) {
@@ -78,7 +87,10 @@ function createCliUsageDoor({ accounts, harnessOf, cliCmds, cacheDir, usageWrite
   const lastAt = new Map();   // account id → when a person last read it (the once-a-minute pace)
   const inflight = new Map(); // account id → the read in flight (two presses share it)
   const lastRunMono = new Map();   // account id → the steady clock at its last run in THIS life (law A2: a wall-clock step moves nothing)
-  const stopped = new Map();  // account id → why: the judge saw a turn — every AUTOMATIC caller stops for that account (law A)
+  const stopped = new Map();  // account id → why: the judge saw a turn, or an answer it could not read (r5799) — every AUTOMATIC caller stops for that account (law A)
+  const saidStop = new Set();   // r5799 law 2: the stops this door SAID in the journal (an answer not understood) — the wall's and the after-turn road's own lines stay quiet about them
+  // r5799 law 3: the account's last answer understood or not, on its read record (written only when the mark moves; never awaited)
+  const noteAnswer = (id, understood, at) => { try { doorReads.noteDoorAnswer(cacheDir, id, { understood, atMs: at }, { writer: countWriter, log }); } catch (e) { log(`[cli-usage] ${id}: the answer's mark was not kept: ${e.message}`); } };
   async function readOnce(id, a, be, od, caller) {
     const cmd = await cliCmds.check(be, { force: true });
     if (!cmd) return { ok: false, status: 409, code: 'not-installed', error: `${harnessOf(be)?.label || be} is not installed on this machine` };
@@ -104,20 +116,32 @@ function createCliUsageDoor({ accounts, harnessOf, cliCmds, cacheDir, usageWrite
       return { ok: false, status: 502, code: 'turn-started', error: j.why };
     }
     if (j.verdict === 'auth-required') return { ok: false, status: 409, code: 'login-needed', loginNeeded: true, error: j.why };
+    if (j.verdict === 'unparsed') {   // r5799 law 2: not understood ⇒ the automatic reads stop (once, said once); law 3: the mark kept
+      if (!stopped.has(id)) {
+        stopped.set(id, UNREAD_WHY); saidStop.add(id);
+        log(`[cli-usage] ${be} ${id}: its usage answer was not understood (${j.why}) — nothing written; no automatic read of this account until the hub restarts`);
+      }
+      noteAnswer(id, false, at);
+      const params = { name: harnessOf(be)?.label || be };
+      return { ok: false, status: 502, code: 'unparsed', stopped: true, error: UNREAD_WORDS.replace('{name}', params.name), i18n: { key: UNREAD_WORDS, params } };
+    }
     if (j.verdict !== 'reading') return { ok: false, status: 502, code: j.verdict, error: j.why };
     const set = { ...j.reading, identity: id };
     // the file names its harness (`backend`): its projected buckets must never be lifted as claude's (usage-cache-write)
     // r3285 (2): the door's reading is the CLI's whole usage panel — the vendor's whole statement: after torn bytes it ends the unknown
     const w = usageWrite.writeReading({ cacheDir, key: id, set, extras: { backend: be }, source: od.source, backend: be, wholeStatement: true });
     if (!w || !w.ok) return { ok: false, status: 500, code: 'write-refused', error: (w && (w.why || (w.errors || []).join('; '))) || 'the write path refused the reading' };
+    noteAnswer(id, true, at);   // law 3: an answer understood clears the mark
     return { ok: true, status: 200, key: id, shape: j.shape, fetchedAt: set.fetchedAt, limits: set.limits.length };
   }
   return {
     PACE_MS: paceMs,
     /** The steady time since this life's last run of the account's CLI (Infinity when none ran in this life). */
     sinceLastRunMs(id) { return lastRunMono.has(id) ? Math.max(0, mono() - lastRunMono.get(id)) : Infinity; },
-    /** Why the automatic callers stopped for this account (the judge saw a turn), or null. */
+    /** Why the automatic callers stopped for this account (the judge saw a turn, or an answer it could not read), or null. */
     stoppedWhy(id) { return stopped.get(id) || null; },
+    /** r5799 law 2: did this door itself say the account's stop in the journal (an answer not understood)? Then a road says nothing more. */
+    stopSaid(id) { return saidStop.has(id); },
     /** ONE reading of account `id`, on a person's press (`person`), a wall its conversation named (`wall`) or the end of a
      *  stretch of its work (`afterTurn`); else refused. */
     async read(id, { person = false, wall = false, afterTurn = false } = {}) {
