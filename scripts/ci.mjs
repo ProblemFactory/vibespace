@@ -3296,6 +3296,13 @@ const egressFileFor = (name, lane) => {
   if (!EGRESS_DIR) { EGRESS_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-egress-')); process.once('exit', () => { try { fs.rmSync(EGRESS_DIR, { recursive: true, force: true }); } catch { } }); }
   const f = path.join(EGRESS_DIR, `${name}.${lane}.ndjson`); try { fs.rmSync(f, { force: true }); } catch { } return f;
 };
+/** r5710 (主开发, lane bl-ci) A SIGN-IN VALUE REACHES THE ROW THAT TAKES IT AND NO OTHER SUITE — the box rows' own law: a variable is handed
+ *  only to a row that takes it. The workflow hands the CI sign-in to a whole tier's step (the Node 22 jobs); a suite's fail log ships as an
+ *  artifact, which GitHub does not mask as it masks a job log, so a suite that printed its environment on a red try would publish it.
+ *  At the ONE place a suite is started (runSuiteAsync, both tiers) each name below is stripped from every suite's environment but its
+ *  named rows'. The rows: the suites whose code reads the name (test-ci-gate §2i holds the two lists equal). */
+export const SIGNIN_ROWS = Object.freeze({ VIBESPACE_CI_OAT: Object.freeze(['test-chat-e2e']) });
+export const signinStripped = (name, env) => { for (const [k, rows] of Object.entries(SIGNIN_ROWS)) if (!rows.includes(name)) delete env[k]; return env; };
 export function runSuiteAsync(s, { root = repo, absentIsSkip = false, sha = '', lane = 1, inflight = new Set(), hang = null, egress = true, envOf = laneEnv } = {}) {   // envOf: the lane's base env (a seam: test-home-verdict drives the refusal through it)
   return new Promise((resolve) => {
     if (absentIsSkip && !fs.existsSync(path.join(root, 'scripts', s.name + '.mjs'))) {
@@ -3311,7 +3318,7 @@ export function runSuiteAsync(s, { root = repo, absentIsSkip = false, sha = '', 
     try {
       // B-9dd0's remainder (主开发 r1134): every row is read, the heavy tier too (its own process and, through the reader, its node children)
       egressOn = !!egress && egressArgv().length > 0; egressFile = egressOn ? egressFileFor(s.name, lane) : '';
-      const env = { ...envOf(lane), VIBESPACE_SUITE_BUDGET_MS: String(budgetFor(s)) };
+      const env = signinStripped(s.name, { ...envOf(lane), VIBESPACE_SUITE_BUDGET_MS: String(budgetFor(s)) });   // r5710: a sign-in value to its named row alone
       if (hr.armed) env.VIBESPACE_SUITE_HANG_REPORT = hr.file; else delete env.VIBESPACE_SUITE_HANG_REPORT; // never an outer run's file
       // unread ON PURPOSE = an EMPTY value, never an absent one: the reader in a suite that runs this one (test-ci-gate's plants)
       // leaves a child whose env names another file, or none on purpose, to that runner (egress-sampler.cjs carry())

@@ -178,7 +178,7 @@ jobs:
         uses: actions/upload-artifact@v4
         timeout-minutes: 5
         with:
-          name: ci-fast-fail-logs-${{ github.sha }}-${{ matrix.part }}-node${{ matrix.node }}
+          name: ci-fast-fail-logs-${{ github.sha }}-${{ matrix.part }}-node${{ matrix.node }}-attempt${{ github.run_attempt }}
           path: data/ci-fast/fail-logs/*.log
           if-no-files-found: ignore
           retention-days: 7
@@ -189,14 +189,17 @@ jobs:
       # flake's first try, a placed red's) — under its own name, one artifact per job; the skip logs (<sha8>.<suite>.skip.<try>.log)
       # stay on the runner (the exclusion after the inclusion: the patterns apply in order), and a job with no red try ships nothing.
       # A red job ships its fail logs by the step above (the skip logs too): the two never run in one job. The upload never decides a
-      # verdict (continue-on-error, as the look-ahead's dump): a failed upload loses its file, never turns a green job red. test-ci-gate §2i.
+      # verdict (continue-on-error, as the look-ahead's dump): a failed upload loses its file, never turns a green job red; its bound (2 min)
+      # stays well under the job's. Its name carries the run attempt: a re-run never meets an earlier attempt's artifact (r5710). An
+      # artifact is not masked as a job log is: the CI sign-in reaches the one row that takes it and no other suite (ci.mjs SIGNIN_ROWS,
+      # r5710), so no other suite's fail log holds it. test-ci-gate §2i.
       - name: Upload a green fast job's red tries (red, then green on the retry)
         if: success()
         continue-on-error: true
         uses: actions/upload-artifact@v4
-        timeout-minutes: 5
+        timeout-minutes: 2
         with:
-          name: ci-fast-red-tries-${{ github.sha }}-${{ matrix.part }}-node${{ matrix.node }}
+          name: ci-fast-red-tries-${{ github.sha }}-${{ matrix.part }}-node${{ matrix.node }}-attempt${{ github.run_attempt }}
           path: |
             data/ci-fast/fail-logs/*.log
             !data/ci-fast/fail-logs/*.skip.*.log
@@ -376,12 +379,12 @@ jobs:
       # the .315 red uploaded nothing — so the PNGs go to VS_UI_SHOTS_DIR, and
       # with them every failed try's WHOLE output (ci.mjs's fail-logs; the log
       # above keeps a tail).
-      - name: Upload the failed suites' whole logs + chrome-suite screenshots (failure only)
+      - name: Upload the shard's fail and skip logs + chrome-suite screenshots (every run, green or red)
         if: always()
         uses: actions/upload-artifact@v4
         timeout-minutes: 5
         with:
-          name: chrome-suite-shots-${{ github.sha }}-${{ matrix.shard }}${{ matrix.node != 22 && format('-node{0}', matrix.node) || '' }}
+          name: chrome-suite-shots-${{ github.sha }}-${{ matrix.shard }}${{ matrix.node != 22 && format('-node{0}', matrix.node) || '' }}-attempt${{ github.run_attempt }}
           path: |
             data/ci-heavy/fail-logs/*.log
             /tmp/ci-ui-shots/

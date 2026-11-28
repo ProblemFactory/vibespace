@@ -950,6 +950,7 @@ console.log('\n§2i a red names its legs: every ✗ line before the tail; the fa
       if (gr < suite) bad.push('the green job\'s upload runs before its suites');
       if (field(g, 'if') !== 'success()') bad.push(`the green job's upload is not success-only (if: ${field(g, 'if')})`);
       if (!ga || ga === artifact(up) || !ga.includes('${{ matrix.part }}') || !ga.includes('${{ matrix.node }}')) bad.push(`the green job's artifact is not a name of its own per job (${ga}; the red job's: ${artifact(up)})`);
+      else if (!ga.includes('${{ github.run_attempt }}')) bad.push(`the green job's artifact name carries no run attempt (${ga}): a re-run would meet an earlier attempt's artifact`);
       const inc = trimmed(g).findIndex((l) => l === `${CI.FAST_FAIL_LOGS}/*.log` || l === `path: ${CI.FAST_FAIL_LOGS}/*.log`), exc = trimmed(g).indexOf(`!${CI.FAST_FAIL_LOGS}/*.skip.*.log`);
       if (exc < 0) bad.push(`the green job's upload ships the skip logs (no !${CI.FAST_FAIL_LOGS}/*.skip.*.log)`);
       else if (exc < inc) bad.push('the green job\'s upload lists its exclusion before its inclusion (the patterns apply in order: the include adds the skip logs back)');
@@ -979,6 +980,7 @@ console.log('\n§2i a red names its legs: every ✗ line before the tail; the fa
     ['a green job with no red try not silent', (t) => t.replace(GR, (m) => m.replace('if-no-files-found: ignore', 'if-no-files-found: error')), /not silent \(if-no-files-found: error\)/],
     ['the green job\'s red tries kept 1 day', (t) => t.replace(GR, (m) => m.replace('retention-days: 7', 'retention-days: 1')), /keeps its red tries 1 day\(s\), the heavy shards 7/],
     ['the green job\'s artifact without its node major', (t) => t.replace(GR, (m) => m.replace('-node${{ matrix.node }}', '')), /not a name of its own per job/],
+    ['the green job\'s artifact without its run attempt (r5710)', (t) => t.replace(GR, (m) => m.replace('-attempt${{ github.run_attempt }}', '')), /carries no run attempt/],
   ];
   const reds = MUTANTS.map(([label, edit, why]) => { const t = edit(yml), m = uploadOf(t); return { label, applied: t !== yml, red: m.bad.some((b) => why.test(b)), bad: m.bad }; });
   const missed = reds.filter((r) => !r.applied || !r.red);
@@ -1029,6 +1031,39 @@ console.log('\n§2i a red names its legs: every ✗ line before the tail; the fa
     okd(f1 && f2 === null && fk && green.join() === one && red.join() === [one, skipF].sort().join() && Array.isArray(was) && was.length === 0,
       `r5670 (1) THE SCENE: a GREEN job ships its flake's first red try (${base(green)}) and not the skip log nor the hang report; a red job ships its fail logs as before (${base(red)}); RED CONTROL: the release's form — the failure-only step alone — ships ${was ? was.length : '?'} file(s) from a green job`,
       JSON.stringify({ files, green, red, was, unread }));
+  }
+  // r5710 THE SIGN-IN REACHES THE ROW THAT TAKES IT AND NO OTHER SUITE: two stand-ins through the runner's own start, the lane env carrying
+  // a planted value — one reports whether it holds the name, the other is named as the row that takes it (each reds on purpose, so its
+  // whole output is kept); RED CONTROL: a copy of ci.mjs without the strip (the runner before) hands the name to the first
+  {
+    const sroot = mktmp('signin'), NAME = 'VIBESPACE_' + 'CI_OAT';
+    fs.mkdirSync(path.join(sroot, 'scripts'), { recursive: true });
+    // it DUMPS its whole environment: the leg searches the dump for the planted VALUE, under any name (a value handed on under another
+    // name is the same leak)
+    const SAY = `console.log('ENV ' + JSON.stringify(process.env));\nconsole.log('  ✗ planted: a stand-in that prints its environment');\nprocess.exit(1);\n`;
+    for (const n of ['test-planted-prints-env', 'test-chat-e2e']) fs.writeFileSync(path.join(sroot, 'scripts', n + '.mjs'), SAY);
+    const VALUE = ['oat', 'planted', String(process.pid)].join('-'), envOf = () => ({ ...GIT_ENV, [NAME]: VALUE });
+    const holds = async (M, name) => { const r = await M.runSuiteAsync({ name, tier: 'fast', budgetMs: 8000 }, { root: sroot, sha: 'c0ffee0123456789', lane: 1, envOf }); const full = String(r.full || ''); return !/^ENV \{/m.test(full) ? `? (${String(r.lines && r.lines[0] || '').trim().slice(0, 120)})` : full.includes(VALUE) ? 'yes' : 'no'; };
+    const first = await holds(CI, 'test-planted-prints-env'), row = await holds(CI, 'test-chat-e2e');
+    const SRC1 = fs.readFileSync(path.join(REPO, 'scripts', 'ci.mjs'), 'utf-8'), STRIP = '      const env = signinStripped(s.name, { ...envOf(lane), VIBESPACE_SUITE_BUDGET_MS: String(budgetFor(s)) });';
+    const MS = mutantCopies('ci-signin', REPO);
+    const before = SRC1.includes(STRIP) ? await import(pathToFileURL(MS.write('scripts/ci.mjs', SRC1.replace(STRIP, '      const env = { ...envOf(lane), VIBESPACE_SUITE_BUDGET_MS: String(budgetFor(s)) };'), 'no-strip', { esm: true })).href) : null;
+    const ctl = before ? await holds(before, 'test-planted-prints-env') : 'the strip line is gone';
+    okd(first === 'no' && row === 'yes' && ctl === 'yes',
+      `r5710: a sign-in value reaches the row that takes it and no other suite — a stand-in that prints its whole environment holds the planted value under no name (${first}), the row SIGNIN_ROWS names holds it (${row}); RED CONTROL: the runner before (no strip) hands it to the stand-in (${ctl})`, JSON.stringify({ first, row, ctl }));
+    for (const x of copiesCensus(MS.files, MS.dir, REPO, { minCopies: 1, label: 'r5710 ' })) ok(x.pass, x.name, x.pass ? undefined : x.detail);
+    // THE ROWS THAT TAKE IT: the suites whose code reads the name are exactly the rows named (one fixed-string search of the code)
+    // every spelling of a read: process.env.X, process.env['X'] / ["X"], and a destructuring of process.env that names X; a reader that
+    // is NO SUITE (a shared module) is red by name — no row can take it, it would hand the value to every suite that imports it
+    const RX = `process\\.env(\\.${NAME}\\b|\\[['"]${NAME}['"]\\])|\\b${NAME}\\b[^=;]*\\}\\s*=\\s*process\\.env\\b`;
+    const gg = spawnSync('git', ['-C', REPO, 'grep', '-l', '-E', RX, '--', 'scripts', 'src', 'data/bin', 'server.js'], { env: GIT_ENV, encoding: 'utf8' });
+    const found = String(gg.stdout || '').split('\n').filter(Boolean), readers = found.map((f) => path.basename(f).replace(/\.m?js$/, '')).sort(), named = [...CI.SIGNIN_ROWS[NAME]].sort();
+    const notSuites = found.filter((f) => !/^scripts\/test-[\w.-]+\.mjs$/.test(f));
+    ok((gg.status === 0 || gg.status === 1) && readers.join() === named.join() && !notSuites.length,
+      `the rows that take the CI sign-in are the suites whose code reads it, in any spelling: ${readers.join(', ') || 'none'} (SIGNIN_ROWS: ${named.join(', ')})${notSuites.length ? ` — RED: read by ${notSuites.join(', ')}, no suite` : ''} — a new reader is red until it is named, a named row that stopped reading it is red too`);
+    const spell = (s) => new RegExp(RX).test(s);
+    ok(spell(`const t = process.env.${NAME} || '';`) && spell(`const t = process.env['${NAME}'];`) && spell(`const { ${NAME} } = process.env;`) && spell(`const { A, ${NAME}: t } = process.env;`) && !spell(`// ${NAME} is the sign-in`) && !spell(`const n = '${NAME}';`),
+      'the search reads every spelling of a read (a member, a bracket, a destructuring of process.env) and not a mere mention of the name');
   }
 }
 
@@ -2009,7 +2044,7 @@ console.log('\n§2r no real agent CLI on the hosted runner but the legs sanction
     // the heavy step's sign-in line is named by ITS OWN comment line above it (r2070): the line after it is the train's to move — B-ba47's
     // two VS_UI_SHOTS_DIR comment lines came in between and the old anchor («…\n          VS_UI_SHOTS_DIR») went, crashing the suite
     ['the heavy sign-in handed plainly on the axis job', () => judge(anchored(yml, "heavy 7 (test-ci-gate §2r).\n          VIBESPACE_CI_OAT: ${{ matrix.node == 22 && secrets.VIBESPACE_CI_OAT || '' }}\n", 'heavy 7 (test-ci-gate §2r).\n          VIBESPACE_CI_OAT: ${{ secrets.VIBESPACE_CI_OAT }}\n', 'heavy-oat-plain'), readers), /heavy step at line \d+ hands the CI sign-in as «\$\{\{ secrets\.VIBESPACE_CI_OAT \}\}» on an axis job/],
-    ['a second heavy step in a run: | block, no flag', () => judge(anchored(yml, '      - name: Upload the failed suites\' whole logs + chrome-suite screenshots (failure only)\n', '      - run: |\n          node scripts/ci.mjs --heavy --dirty-ok --host=hosted --shard ${{ matrix.shard }}/7\n      - name: Upload the failed suites\' whole logs + chrome-suite screenshots (failure only)\n', 'heavy-block-step'), readers), /3 lines run ci\.mjs --heavy \/ --fast, the judge reads 2 suite steps/],
+    ['a second heavy step in a run: | block, no flag', () => judge(anchored(yml, '      - name: Upload the shard\'s fail and skip logs + chrome-suite screenshots (every run, green or red)\n', '      - run: |\n          node scripts/ci.mjs --heavy --dirty-ok --host=hosted --shard ${{ matrix.shard }}/7\n      - name: Upload the shard\'s fail and skip logs + chrome-suite screenshots (every run, green or red)\n', 'heavy-block-step'), readers), /3 lines run ci\.mjs --heavy \/ --fast, the judge reads 2 suite steps/],
     ['a second reader (a product file)', () => judge(yml, { ...readers, 'src/server/cli-env.js': "if (process.env.VS_REAL_CLI_SANCTIONED) run();" }), /read by src\/server\/cli-env\.js/],
     ['the fence dropped from the steer suite', () => judge(yml, { ...readers, 'scripts/test-claude-steer-chrome.mjs': anchored(steerSrc, FENCE['scripts/test-claude-steer-chrome.mjs'], 'const NO_REAL_CLI = false;', 'steer-fence') }), /test-claude-steer-chrome\.mjs's fence is not/],
     ['the sanction honoured off the runner', () => judge(yml, { ...readers, 'scripts/test-claude-wrapper-queue.mjs': anchored(wqSrc, " && process.env.GITHUB_ACTIONS === 'true';", ';', 'wq-actions-only') }), /test-claude-wrapper-queue\.mjs's fence is not/],
