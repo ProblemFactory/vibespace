@@ -256,15 +256,21 @@ async function heldLeg(mod) {
   // was rebuilt with no reply, and the CONTROL (the memo kept across a reply) read red (4 one-zone reds in the 72 h tally, UTC zone; placed
   // at will: a landing between the reply and the ask, the landed epoch 0 → 4, red in both zones). Now every row's folder LANDS FIRST, the
   // memo is built after it, and the control is judged only with its WITNESS — no landing between the memo and its ask (else a named skip)
-  const memoScene = async (engMod, { placeLanding = false } = {}) => {
+  // r5846 (THE SUITE's PREMISE, placed): the new row's own sign-in LANDING moves the accounts' landing count, and a memo never outlives
+  // a landing (r3680) — so when that landing met the folder's reply the memo was rebuilt by the LANDING, and the control below read red
+  // once on a slow box. The scene now fixes its order: the row lands first (settled) and the memo is built for it before its reading
+  // is filed, so the control judges the reply's drop alone; `landingAfterReply` forms the meeting at will (PLACED, below)
+  const memoScene = async (engMod, { placeLanding = false, landingAfterReply = false } = {}) => {
     const w = world(3); const eng = await quiet(() => engineOf(engMod, w));
     const id = w.am.createSubscription({ name: 'acct-new' }).id;   // the engine's own account manager knows it
     fs.writeFileSync(path.join(w.am.subDir(id), '.credentials.json'), CREDS(id), { mode: 0o600 });
-    w.am.list(); await w.am.displaySettled();   // every row's folder landed: no landing is still to come
+    w.am.list(); if (!landingAfterReply) await w.am.displaySettled();   // every row's folder landed: no landing is still to come (PICK FORM, r6151: not on f078b0fe1's placed road, whose landing must come AFTER the memo — a settle here would land it first and the meeting could never form)
+    if (!landingAfterReply) { await w.am.signinFactsSettled(null, { withinMs: 0 }); eng.usageIdentityGroupsCached(); }   // landed, and the memo rebuilt for it, before its reading exists
     const e0 = w.am.landedEpoch();
     eng.usageIdentityGroupsCached();   // the memo built now, on the boot's reply, after every landing
     fs.writeFileSync(path.join(w.cacheDir, id + '.json'), reading(NOW, 'org-new-' + (++seq)));
     await F.forDir(w.cacheDir).refresh();
+    if (landingAfterReply) await w.am.signinFactsSettled(null, { withinMs: 0 });   // the landing MEETS the reply
     if (placeLanding) {   // the race, PLACED: a row's sign-in file changed and its folder read again — it lands between the reply and the ask
       fs.writeFileSync(path.join(w.am.subDir(w.ids[0]), '.credentials.json'), JSON.stringify({ claudeAiOauth: { accessToken: 'tok-moved', refreshToken: 'r-moved', expiresAt: NOW + 72e5, refreshTokenExpiresAt: NOW + 30 * 86400e3, subscriptionType: 'pro' } }), { mode: 0o600 });   // a fact a row shows changes (its plan, its expiry)
       w.am.displayRefresh(w.ids[0]); await w.am.displaySettled();
@@ -280,6 +286,9 @@ async function heldLeg(mod) {
   const kp = await memoScene(NoDrop, { placeLanding: true });
   if (!(kp.e1 > kp.e0)) console.log(`  ⊘ SKIP the race at will — the placed landing did not land a change (landed ${kp.e0} → ${kp.e1}) — not judged`);
   else ok(!!kp.inGroups, `the race at will (witnessed: landed ${kp.e0} → ${kp.e1}): a landing PLACED between the memo and its ask drops the memo by itself — the release's control read red there`);
+  const kl = await memoScene(NoDrop, { landingAfterReply: true });   // PICK FORM (B-7e49 lane bl-tests-a, 主开发 r6151): f078b0fe1's PLACED leg on 0b3172e0c's scene, judged on its witness
+  if (!(kl.e1 > kl.e0)) console.log(`  ⊘ SKIP PLACED (r5846) — the new row's sign-in did not land after the memo (landed ${kl.e0} → ${kl.e1}) — not judged`);
+  else ok(!!kl.inGroups, `PLACED (r5846, witnessed: landed ${kl.e0} → ${kl.e1}): with the new row's landing MEETING the reply, even the copy that keeps the memo across a reply rebuilds it by the landing's law (r3680) — the old control's once-red, formed at will; the product is right in either order`);
 }
 {
   // a held folder: the route answers with the kept readings and SAYS how old they are

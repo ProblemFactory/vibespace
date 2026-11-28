@@ -298,10 +298,20 @@ if (typeof process.getuid === 'function' && process.getuid() !== 0) {
   ok(s.bare && s.archived === 0 && said.length === 0, '7. a row whose snapshot could not be read: the retire has not happened and the pass ends without a word', JSON.stringify({ ...s, said: said.length }));
   try { fs.chmodSync(refused, 0o600); } catch { }
   await W.close(); }
+// r5846 (THE SUITE's PREMISE, placed): «the sweep BEFORE the landing» assumed the rows' own sign-in landing (it starts with the account
+// list, by itself) had not finished when the first sweep ran — on a slow box it had (6.3 s against the usual 4 s), the first sweep saw
+// both rows landed and retired at once: read red once. The scene now HOLDS the landing for the first sweep (the facts say «not read
+// yet», as before a landing) and releases it for the second; PLACED: with the landing settled first, the first sweep retires — at will
 { const { O, rows } = twoSeats('early'), W = await world(rows, { update: true, land: false }), key = `org:${O.toLowerCase()}`;
+  const facts = W.am.signinFacts.bind(W.am); W.am.signinFacts = () => ({ state: 'unread', why: 'not-read-yet' });   // the landing HELD
   plant(W, key); said.length = 0; await sweep(W.eng); const s0 = stateOf(W, key);
+  W.am.signinFacts = facts;   // released
   await W.am.signinFactsSettled(null, { withinMs: 0 }); await sweep(W.eng); const s1 = stateOf(W, key);
   ok(s0.bare && s0.archived === 0 && !s1.bare && s1.archived === 1 && said.length === 1, '7. THE SWEEP BEFORE THE LANDING retires nothing; once both rows landed (seeded, different) the next pass retires the name once', JSON.stringify({ before: s0, after: s1, said: said.length }));
+  await W.close(); }
+{ const { O, rows } = twoSeats('early'), W = await world(rows, { update: true, land: false }), key = `org:${O.toLowerCase()}`;
+  plant(W, key); await W.am.signinFactsSettled(null, { withinMs: 0 }); said.length = 0; await sweep(W.eng); const p0 = stateOf(W, key);
+  ok(!p0.bare && p0.archived === 1, 'PLACED (r5846): with the rows\' landing settled BEFORE the first sweep, that sweep already retires the name — the old leg\'s once-red, formed at will; the product is right in either order', JSON.stringify(p0));
   await W.close(); }
 const ROrder = (() => { try { return require(MUT.write('src/server/usage-pool-engine.js', anchored(engSrc, "      await usageEstimator.retireRates(s.key);\n      await fs.promises.rename(fp, fp + '.retired-' + new Date().toISOString().replace(/[-:]/g, ''));\n", "      await fs.promises.rename(fp, fp + '.retired-' + new Date().toISOString().replace(/[-:]/g, ''));\n      await usageEstimator.retireRates(s.key);\n", 'the archive before the rates entry (RED)'))); } catch (e) { return { err: e.message }; } })();
 { const { O, rows } = twoSeats('crash'), W = await world(rows, { update: true }), key = `org:${O.toLowerCase()}`;
