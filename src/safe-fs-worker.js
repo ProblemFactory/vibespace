@@ -86,7 +86,7 @@ function readCapped(p, capBytes) {
 // THE STAGED COPY (#22; B-ddf3 unit 3, lane bl-vault, r4361): a copy into `<dest>.vs-partial`, EVERY file of it synced, then renamed
 // over `dest` — the one road of copy() and of move()'s cross-device fallback (a crash mid-copy never leaves a truncated dest at the final
 // name, and a power loss never leaves a name over bytes not on disk); a failed copy or sync removes the partial and throws by name
-function stageCopy(src, dest) {
+function stagePart(src, dest) {   // the copy into `<dest>.vs-partial`, every file of it synced; → the partial's path (renamed by the caller)
   const part = dest + '.vs-partial';
   try {
     fs.rmSync(part, { recursive: true, force: true });
@@ -103,8 +103,42 @@ function stageCopy(src, dest) {
       if (fd != null) { try { fs.closeSync(fd); } catch (ce) { if (!fault) fault = ce; } }
       if (fault) throw Object.assign(new Error(`${path.basename(dest)} could not be put on disk (${(fault && fault.code) || 'failed'}) — not saved, nothing was replaced`), { code: (fault && fault.code) || 'EIO' });
     }
-    fs.renameSync(part, dest);
+    return part;
   } catch (e) { try { fs.rmSync(part, { recursive: true, force: true }); } catch {} throw e; }
+}
+function stageCopy(src, dest) {
+  const part = stagePart(src, dest);
+  try { fs.renameSync(part, dest); } catch (e) { try { fs.rmSync(part, { recursive: true, force: true }); } catch {} throw e; }
+}
+// B-ddf3, the overwrite road (lane bl-vault, 主开发 r5680): copy({overwrite}) keeps the release's MERGE — what only the destination holds
+// stays — but EACH FILE lands whole through its own synced partial (stageCopy), so a crash or a power loss mid-copy leaves every file
+// either the old one or the new one, never torn or empty, and a failed sync is a failed copy said by name (the old file standing). It
+// walks the source on the pool's worker thread (never the hub's loop); a link or a special file is copied as the release copied it
+function mergeOver(src, dest) {
+  for (const stack = [[src, dest]]; stack.length;) {
+    const [s, d] = stack.pop(), lst = fs.lstatSync(s);
+    if (lst.isDirectory()) { fs.mkdirSync(d, { recursive: true }); for (const n of fs.readdirSync(s)) stack.push([path.join(s, n), path.join(d, n)]); continue; }
+    if (!lst.isFile()) { fs.cpSync(s, d, { force: true }); continue; }
+    stageCopy(s, d);
+  }
+}
+// move({overwrite}) onto a destination that STANDS keeps the release's REPLACE, but the destination is never removed FIRST (the release's
+// rmSync before the move lost it to a crash or a failed copy mid-way): a file over a file is ONE rename (it replaces at once); a folder
+// that stands is kept aside (a rename in its own folder) until its replacement has landed, removed after, put back on a failure; across
+// devices the copy is staged and SYNCED beside the destination first (it stands meanwhile), and the source goes only after the rename
+function moveOver(src, dest) {
+  const dir = fs.lstatSync(dest).isDirectory() || fs.lstatSync(src).isDirectory();
+  const swap = (from) => {
+    if (!dir) { fs.renameSync(from, dest); return; }
+    const aside = `${dest}.vs-old-${process.pid}-${Date.now()}`;
+    fs.renameSync(dest, aside);
+    try { fs.renameSync(from, dest); } catch (e) { try { fs.renameSync(aside, dest); } catch {} throw e; }
+    fs.rmSync(aside, { recursive: true, force: true });
+  };
+  try { swap(src); return; } catch (e) { if (e.code !== 'EXDEV') throw e; }
+  const part = stagePart(src, dest);
+  try { swap(part); } catch (e) { try { fs.rmSync(part, { recursive: true, force: true }); } catch {} throw e; }
+  fs.rmSync(src, { recursive: true, force: true });
 }
 
 const OPS = {
@@ -347,18 +381,17 @@ const OPS = {
   // Copy into a `.vs-partial` sibling and rename on success — a crash leaves
   // only the clearly-marked partial. Suffix mirrors PARTIAL_SUFFIX in
   // src/routes/files.js (the du progress poll watches both names). The
-  // overwrite path keeps direct cpSync merge semantics — dest already exists
-  // there, and the full force re-copy IS the heal for an earlier interrupted
-  // attempt (each file rewritten whole).
+  // overwrite path keeps the merge semantics — dest already exists there, and the full re-copy IS the heal for an earlier interrupted
+  // attempt (each file rewritten whole) — each file now landed through its own synced partial (mergeOver, B-ddf3's overwrite road)
   copy({ src, dest, overwrite }) {
-    if (overwrite) { fs.cpSync(src, dest, { recursive: true, force: true }); return { result: { success: true } }; }
+    if (overwrite) { mergeOver(src, dest); return { result: { success: true } }; }
     if (fs.existsSync(dest)) { const e = new Error(`EEXIST: dest exists: ${dest}`); e.code = 'EEXIST'; throw e; }
     stageCopy(src, dest);   // staged through `.vs-partial`, synced, renamed (above)
     return { result: { success: true } };
   },
 
   move({ src, dest, overwrite }) {
-    if (overwrite) { try { if (fs.existsSync(dest)) fs.rmSync(dest, { recursive: true, force: true }); } catch {} }
+    if (overwrite && fs.existsSync(dest)) { moveOver(src, dest); return { result: { success: true } }; }   // B-ddf3: the destination kept until its replacement landed
     try { fs.renameSync(src, dest); }
     catch (e) {
       if (e.code !== 'EXDEV') throw e;

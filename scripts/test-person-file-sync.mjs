@@ -335,10 +335,71 @@ const SFW_LIVE = MC.write(SFW_REL, withOps(SFW), 'sfw-live');   // the worker wi
   ok(!nm.err && !!nm.files && nm.files.every(Boolean) && !nm.srcLeft && saidOf(S.where).length === 1, '…a cross-device move on it (ENOSYS) lands, its source goes after the rename, and nothing more is said', nm.err ? nm.err.message : saidOf(S.where));
   const nd = await sfwRun(MC.write(SFW_REL, withOps(noDoor(SFW, S)), 'sfw-nodoor'), 'copy', (k) => k === 'fsyncSync' ? 'EINVAL' : false);
   ok(!!nd.err && !nd.files, 'RED (the 31dca7dd2 form, the door\'s reading taken out): a folder with no sync REFUSED the copy', nd.err ? nd.err.message : 'NO ERROR');
-  const today = without(SFW, /\n {4}\/\/ B-ddf3 \(lane bl-vault, r4361\): every file of the partial[\s\S]*?\n {4}\}(?=\n {4}fs\.renameSync\(part, dest\);)/, 'today: the staged copy renamed with nothing synced');
+  const today = without(SFW, /\n {4}\/\/ B-ddf3 \(lane bl-vault, r4361\): every file of the partial[\s\S]*?\n {4}\}(?=\n {4}return part;)/, 'today: the staged copy renamed with nothing synced');
   ok(today !== SFW && (today.match(/fsyncSync/g) || []).length < (SFW.match(/fsyncSync/g) || []).length, 'RED setup: today\'s worker (its sync walk taken out)', today === SFW ? 'nothing removed' : 'removed');
   const t = await sfwRun(MC.write(SFW_REL, withOps(today), 'sfw-today'), 'copy', (k) => k === 'fsyncSync');
   ok(!t.err && !t.log.some((x) => x.startsWith('fsyncSync')) && t.log.includes('rename dest-tree.vs-partial'), 'RED (today\'s copy): renamed with nothing synced, and a failing disk is never asked', t.log.join(' → '));
+}
+
+// ④b THE OVERWRITE ROAD (B-ddf3, lane bl-vault, 主开发 r5680): copy({overwrite}) keeps its MERGE, each file through its own synced
+// partial; move({overwrite}) keeps its REPLACE, but never removes the destination before its replacement has landed — over a FILE and a
+// TREE that stand, on one device and across devices (placed EXDEV); a PLACED sync failure leaves the destination byte for byte; REDs: the
+// release's copy written over in place (no sync asked) and the release's move (its destination removed FIRST: gone after a failed copy)
+console.log('④b the overwrite road (src/safe-fs-worker.js copy / move with overwrite, over a destination that STANDS)');
+const NEW = Buffer.from('the new bytes of the person\'s file\n'.repeat(32));
+async function owRun(modPath, op, fail, { exdev = false, kind = 'file' } = {}) {
+  const dir = path.join(ROOT, `ow-${++seq}`); fs.mkdirSync(dir, { recursive: true });
+  let src, dest;
+  if (kind === 'file') { src = path.join(dir, 'new.txt'); dest = path.join(dir, 'there.txt'); fs.writeFileSync(src, NEW); fs.writeFileSync(dest, OLD); }
+  else {
+    src = path.join(dir, 'src-tree'); dest = path.join(dir, 'dest-tree');
+    fs.mkdirSync(path.join(src, 'inner'), { recursive: true }); fs.writeFileSync(path.join(src, 'a.txt'), NEW); fs.writeFileSync(path.join(src, 'inner', 'b.txt'), NEW);
+    fs.mkdirSync(dest); fs.writeFileSync(path.join(dest, 'a.txt'), OLD); fs.writeFileSync(path.join(dest, 'only-there.txt'), OLD);   // the person's tree that stands
+  }
+  const OPS = require(modPath).__OPS, keepRename = fs.renameSync;
+  if (exdev) fs.renameSync = function placedCrossDevice(a, b) { if (path.resolve(String(a)) === src) throw Object.assign(new Error('EXDEV: a placed cross-device rename'), { code: 'EXDEV' }); return keepRename.call(fs, a, b); };   // the cross-device road, placed
+  try {
+    const out = await recorded(() => OPS[op]({ src, dest, overwrite: true }), fail);
+    const read = (p) => (fs.existsSync(p) ? fs.readFileSync(p) : null);
+    return { ...out, dir, src, dest, srcLeft: fs.existsSync(src), at: read(kind === 'file' ? dest : path.join(dest, 'a.txt')), onlyThere: kind === 'tree' ? read(path.join(dest, 'only-there.txt')) : null, inner: kind === 'tree' ? read(path.join(dest, 'inner', 'b.txt')) : null,
+      left: fs.readdirSync(dir).filter((n) => /\.vs-(partial|old-)/.test(n)).concat(kind === 'tree' && fs.existsSync(dest) ? fs.readdirSync(dest).filter((n) => /\.vs-partial/.test(n)) : []) };
+  } finally { fs.renameSync = keepRename; }
+}
+{
+  const same = (b, w) => !!b && Buffer.compare(b, w) === 0;
+  const atPartial = (k, p) => k === 'fsyncSync' && /\.vs-partial/.test(String(p));
+  // copy, over a FILE that stands
+  const c1 = await owRun(SFW_LIVE, 'copy');
+  ok(!c1.err && same(c1.at, NEW) && before(c1.log, 'fsyncSync there.txt.vs-partial', 'rename there.txt.vs-partial') && !c1.left.length, 'copy with overwrite over a FILE: the new bytes land through its own partial, synced BEFORE the rename that replaces the old one (nothing left beside it)', `${c1.err ? c1.err.message : ''} ${c1.log.join(' → ')}`);
+  const c2 = await owRun(SFW_LIVE, 'copy', atPartial);
+  ok(!!c2.err && /there\.txt could not be put on disk \(EIO\) — not saved/.test(c2.err.message) && same(c2.at, OLD) && !c2.left.length, '…a PLACED sync failure is a failed copy said by name: the file that stood is byte for byte as it was, no partial left', c2.err ? c2.err.message : 'NO ERROR');
+  // copy, over a TREE that stands: the MERGE kept (what only the destination holds stays)
+  const c3 = await owRun(SFW_LIVE, 'copy', undefined, { kind: 'tree' });
+  ok(!c3.err && same(c3.at, NEW) && same(c3.inner, NEW) && same(c3.onlyThere, OLD) && before(c3.log, 'fsyncSync a.txt.vs-partial', 'rename a.txt.vs-partial') && before(c3.log, 'fsyncSync b.txt.vs-partial', 'rename b.txt.vs-partial') && !c3.left.length,
+    'copy with overwrite over a TREE: the MERGE kept (the file only the destination holds stays), EACH file landed through its own synced partial', `${c3.err ? c3.err.message : ''} ${c3.log.join(' → ')}`);
+  const c4 = await owRun(SFW_LIVE, 'copy', (k, p) => k === 'fsyncSync' && /a\.txt\.vs-partial$/.test(String(p)), { kind: 'tree' });
+  ok(!!c4.err && /a\.txt could not be put on disk \(EIO\)/.test(c4.err.message) && same(c4.at, OLD) && same(c4.onlyThere, OLD) && !c4.left.length, '…a PLACED sync failure on one file: that file is byte for byte as it was, the rest of the tree untouched by it, no partial left', c4.err ? c4.err.message : 'NO ERROR');
+  // move, over a FILE that stands: one device (one rename) and across devices (staged and synced first)
+  const m1 = await owRun(SFW_LIVE, 'move');
+  ok(!m1.err && same(m1.at, NEW) && !m1.srcLeft && !m1.left.length, 'move with overwrite over a FILE on one device: one rename replaces it, the source gone', m1.err ? m1.err.message : m1.log.join(' → '));
+  const m2 = await owRun(SFW_LIVE, 'move', undefined, { exdev: true });
+  ok(!m2.err && same(m2.at, NEW) && !m2.srcLeft && before(m2.log, 'fsyncSync there.txt.vs-partial', 'rename there.txt.vs-partial') && !m2.left.length, '…across devices: the copy staged and SYNCED beside it first, renamed over it, the source removed only after', `${m2.err ? m2.err.message : ''} ${m2.log.join(' → ')}`);
+  const m3 = await owRun(SFW_LIVE, 'move', atPartial, { exdev: true });
+  ok(!!m3.err && /could not be put on disk \(EIO\)/.test(m3.err.message) && same(m3.at, OLD) && m3.srcLeft && !m3.left.length, '…a PLACED sync failure across devices: the file that stood byte for byte as it was, the SOURCE kept, nothing left', m3.err ? m3.err.message : 'NO ERROR');
+  // move, over a TREE that stands: the REPLACE kept, the old tree kept aside until the new one landed
+  const m4 = await owRun(SFW_LIVE, 'move', undefined, { kind: 'tree' });
+  ok(!m4.err && same(m4.at, NEW) && same(m4.inner, NEW) && m4.onlyThere === null && !m4.srcLeft && !m4.left.length, 'move with overwrite over a TREE on one device: the tree REPLACED (as the release did), the old one kept aside until then and removed after, the source gone', m4.err ? m4.err.message : m4.log.join(' → '));
+  const m5 = await owRun(SFW_LIVE, 'move', (k, p) => k === 'fsyncSync' && /b\.txt$/.test(String(p)), { kind: 'tree', exdev: true });
+  ok(!!m5.err && /dest-tree could not be put on disk \(EIO\)/.test(m5.err.message) && same(m5.at, OLD) && same(m5.onlyThere, OLD) && m5.srcLeft && !m5.left.length, '…across devices with a PLACED sync failure: the tree that stood byte for byte (every file of it), the SOURCE kept, nothing left beside it', m5.err ? m5.err.message : 'NO ERROR');
+  const m6 = await owRun(SFW_LIVE, 'move', undefined, { kind: 'tree', exdev: true });
+  ok(!m6.err && same(m6.at, NEW) && m6.onlyThere === null && !m6.srcLeft && !m6.left.length, '…across devices: the new tree staged and synced first, then it replaced the old one, the source removed only after', m6.err ? m6.err.message : m6.log.join(' → '));
+  // REDs: the release's overwrite road, in copies (anchored: a moved line fails by name)
+  const relCopy = anchored(SFW, "    if (overwrite) { mergeOver(src, dest); return { result: { success: true } }; }\n", "    if (overwrite) { fs.cpSync(src, dest, { recursive: true, force: true }); return { result: { success: true } }; }\n", 'the release: a copy with overwrite written over the old one in place');
+  const r1 = await owRun(MC.write(SFW_REL, withOps(relCopy), 'sfw-ow-copy-release'), 'copy', atPartial);
+  ok(!r1.err && same(r1.at, NEW) && !r1.log.some((x) => x.startsWith('fsyncSync')) && !r1.log.some((x) => x.startsWith('rename')), 'RED (the release\'s copy with overwrite): written over the person\'s file IN PLACE, no partial, nothing synced, a failing disk never asked', r1.log.join(' → '));
+  const relMove = anchored(SFW, "    if (overwrite && fs.existsSync(dest)) { moveOver(src, dest); return { result: { success: true } }; }   // B-ddf3: the destination kept until its replacement landed\n", "    if (overwrite) { try { if (fs.existsSync(dest)) fs.rmSync(dest, { recursive: true, force: true }); } catch {} }\n", 'the release: a move with overwrite removes the destination first');
+  const r2 = await owRun(MC.write(SFW_REL, withOps(relMove), 'sfw-ow-move-release'), 'move', atPartial, { exdev: true });
+  ok(!!r2.err && r2.at === null, 'RED (the release\'s move with overwrite): the destination REMOVED FIRST — after the failed copy across devices the person\'s file is GONE', r2.err ? r2.err.message : 'NO ERROR');
 }
 
 // ⑤ a DAV upload (src/webdav.js, the PUT)
