@@ -985,6 +985,22 @@ await leg('㉔ never behind a git clone', async () => {
 
 console.log('— ㉕ (r5 m4) every step-aside has a leg: the measure, the boot, a download asked beside a half-landed place');
 const SECOND = 'vibespace.second-engine';
+// B-7e49 (主开发 r5662): THE SECOND ENGINE PUT BACK BY THE BOOT — one judge for every scene of this class. The boot takes each engine
+// with its OWN ask; the second one's put-back is a real rename (and its record), waited for within that ask's bound — handed small
+// here (100 ms; 30 s in the product). Past it the product SAYS «… the boot waits no longer (the put-back runs on)», steps aside for
+// that engine and the put-back lands by itself. A judgment of «restored» read at once raced the machine's load (the hosted run
+// 46112560133's first try, red; green on its retry). secondLanding reads the product's words and the old judgment's moment, lets a
+// HELD put-back go (a placement), then waits for the landing — only while one is in flight — under a ceiling.
+const SECOND_RUNS_ON = /— the boot waits no longer \(the put-back runs on\)/;
+async function secondLanding(L, p2, { asked, out, release = null }) {
+  const saidRunsOn = L.journal.some((l) => SECOND_RUNS_ON.test(l));
+  const backNow = fs.existsSync(p2.exe) && !fs.existsSync(p2.removingDir);
+  if (release) release();
+  const inFlight = asked() || saidRunsOn || (Array.isArray(out) && out.some((o) => o && o.id === SECOND && o.restored));
+  const second = backNow || (inFlight && !!(await until(() => fs.existsSync(p2.exe) && !fs.existsSync(p2.removingDir), 10000)));
+  return { saidRunsOn, backNow, second };
+}
+const secondBack = (x) => Array.isArray(x.b.out) && x.secondAsked && (x.b.out.includes(`${SECOND}:restored`) || x.saidRunsOn) && x.second;
 /** snapC + a SECOND engine whose previous kernel an earlier landing left aside (its place empty). The waiting K3 lands; its second
  *  rename HANGS (the place EMPTY — torn). Meanwhile (bound 0.1 s): a forced measure, the boot's restore, a download by the fleet
  *  (`only`: one of them — a control's). Each step is given LAND_WAIT_MS / 30 at most (ten bounds): a tree whose step does not
@@ -993,7 +1009,8 @@ async function stepsAside(EDM, only = null) {
   const asks = (k) => !only || only === k;
   const bounded = (p) => Promise.race([p, sleep(LAND_WAIT_MS / 30).then(() => ({ hung: true }))]);
   const BOUND = 100; let hang = null, held = false; const gate = new Promise((r) => { hang = r; });
-  const io = { rename: async (a, b) => { if (!held && a.endsWith('/.next-linux-x64') && b.endsWith('/linux-x64')) { held = true; await gate; } return fs.promises.rename(a, b); } };
+  let secondAsked = false; // B-7e49 (r5662): the boot asked the second engine's put-back (its rename)
+  const io = { rename: async (a, b) => { if (a.endsWith(`/${SECOND}/kernel/.removing-linux-x64`) && b.endsWith(`/${SECOND}/kernel/linux-x64`)) secondAsked = true; if (!held && a.endsWith('/.next-linux-x64') && b.endsWith('/linux-x64')) { held = true; await gate; } return fs.promises.rename(a, b); } };
   const L = light(snapC, { EDM, io, opts: { landWaitMs: BOUND }, prep: ({ R, plan }) => {
     const p2 = require('../src/engine-kernel.js').kernelPlan({ kernelPath: path.join(R, 'plugins-state', SECOND, 'kernel', 'linux-x64', 'chrome') });
     fs.mkdirSync(path.dirname(p2.removingDir), { recursive: true }); fs.cpSync(plan.targetDir, p2.removingDir, { recursive: true });
@@ -1007,18 +1024,18 @@ async function stepsAside(EDM, only = null) {
   const ran = L.journal.filter((l) => /kernel says/.test(l)).length, measured = JSON.stringify(L.rec().measured) === m0 ? 'untouched' : 'changed';
   const b = !asks('boot') ? {} : await bounded(L.ED.bootRestore().then((out) => ({ out }), (e) => ({ threw: e && e.code })));
   const p2 = require('../src/engine-kernel.js').kernelPlan({ kernelPath: path.join(L.R, 'plugins-state', SECOND, 'kernel', 'linux-x64', 'chrome') });
-  const second = fs.existsSync(p2.exe) && !fs.existsSync(p2.removingDir);
+  const { saidRunsOn, second } = await secondLanding(L, p2, { asked: () => secondAsked, out: b.out });
   const i = !asks('install') ? null : await bounded(L.ED.installKernel(EID, { by: 'fleet' }).then(() => ({ started: true }), (e) => ({ threw: e && e.code })));
   const failure = L.rec().failure ? L.rec().failure.code : null, todos = L.todos.length, failedLine = L.journal.filter((l) => /kernel download failed/.test(l)).length;
   const stillTorn = !fs.existsSync(L.plan.targetDir);
   hang(); const a = await bounded(A);
-  return { torn, stillTorn, m, ran, measured, b: { threw: b.threw, hung: b.hung, out: b.out ? b.out.map((x) => x.id + (x.restored ? ':restored' : '')) : null }, second, i, failure, todos, failedLine, a, place: L.receipt() === KSHA.k3 ? 'K3' : L.receipt() };
+  return { torn, stillTorn, m, ran, measured, b: { threw: b.threw, hung: b.hung, out: b.out ? b.out.map((x) => x.id + (x.restored ? ':restored' : '')) : null }, second, secondAsked, saidRunsOn, i, failure, todos, failedLine, a, place: L.receipt() === KSHA.k3 ? 'K3' : L.receipt() };
 }
 await leg('㉕ every step-aside', async () => {
   const x = await stepsAside(undefined);
   ok(x.torn && x.stillTorn && x.m.ok === false && x.m.code === 'engine_kernel_landing' && !x.m.threw && x.ran === 0 && x.measured === 'untouched',
     'a forced MEASURE past its bound beside the half-landed place is ANSWERED (engine_kernel_landing, ok false) — never thrown, nothing run, the record untouched', x);
-  ok(x.torn && !x.b.threw && !x.b.hung && Array.isArray(x.b.out) && x.b.out.includes(`${SECOND}:restored`) && !x.b.out.some((o) => o.startsWith(EID)) && x.second,
+  ok(x.torn && !x.b.threw && !x.b.hung && secondBack(x) && !x.b.out.some((o) => o.startsWith(EID)),
     `the BOOT's restore past its bound beside it SKIPS that engine (asked again at the next run) and GOES ON — the next engine's aside kernel is put back (${JSON.stringify(x.b.out)})`, x.b);
   ok(x.torn && x.i.threw === 'engine_kernel_landing' && !x.failure && !x.todos && !x.failedLine && x.a === true && x.place === 'K3',
     'a DOWNLOAD asked beside it (the fleet\'s) is refused by name and records NO failure — no failure on the card, no For-you notice, no «download failed» line; the landing then ends with K3 in its place', { i: x.i, failure: x.failure, todos: x.todos, failedLine: x.failedLine, a: x.a, place: x.place });
@@ -1073,12 +1090,14 @@ console.log('— ㉗ (r6 n2) an EMPTY place with its kernel aside is not whole �
  *  (its kernel aside too): the waiting K3 lands — its landing puts K2 BACK first, and that rename (.removing → place) HANGS.
  *  Meanwhile (bound 0.1 s), all at once: a start, a forced measure, the boot, a download by the fleet (`only`: one of them — a
  *  control's); each step given LAND_WAIT_MS / 30 at most (`{hung: true}` by name). */
-async function putBackScene(EDM, only = null, { hold = 'rename' } = {}) {
+async function putBackScene(EDM, only = null, { hold = 'rename', holdSecond = false } = {}) {
   const asks = (k) => !only || only === k;
   const bounded = (p) => Promise.race([p, sleep(LAND_WAIT_MS / 30).then(() => ({ hung: true }))]);
   const BOUND = 100; let hang = null, held = false, armed = false; const gate = new Promise((r) => { hang = r; });
+  let secondAsked = false, letSecond = null; const secondGate = holdSecond ? new Promise((r) => { letSecond = r; }) : null; // B-7e49 (r5662): the witness, and a placed hold of the second engine's put-back
   const statAt = hold === 'removing' ? `/${EID}/kernel/.removing-linux-x64` : `/${EID}/kernel/linux-x64`; // r7 (p2): the put-back's first stat · its second (the place)
-  const io = { rename: async (a, b) => { if (hold === 'rename' && !held && a.endsWith(`/${EID}/kernel/.removing-linux-x64`) && b.endsWith(`/${EID}/kernel/linux-x64`)) { held = true; await gate; } return fs.promises.rename(a, b); },
+  const io = { rename: async (a, b) => { if (a.endsWith(`/${SECOND}/kernel/.removing-linux-x64`) && b.endsWith(`/${SECOND}/kernel/linux-x64`)) { secondAsked = true; if (secondGate) await secondGate; }
+      if (hold === 'rename' && !held && a.endsWith(`/${EID}/kernel/.removing-linux-x64`) && b.endsWith(`/${EID}/kernel/linux-x64`)) { held = true; await gate; } return fs.promises.rename(a, b); },
     stat: async (p) => { if (hold !== 'rename' && armed && !held && String(p).endsWith(statAt)) { held = true; await gate; } return fs.promises.stat(p); } };
   const L = light(snapC, { EDM, io, opts: { landWaitMs: BOUND }, prep: ({ R, plan }) => {
     const p2 = require('../src/engine-kernel.js').kernelPlan({ kernelPath: path.join(R, 'plugins-state', SECOND, 'kernel', 'linux-x64', 'chrome') });
@@ -1101,11 +1120,11 @@ async function putBackScene(EDM, only = null, { hold = 'rename' } = {}) {
   ]);
   const ran = L.journal.filter((l) => /kernel says/.test(l)).length, measured = JSON.stringify(L.rec().measured) === m0 ? 'untouched' : 'changed';
   const p2 = require('../src/engine-kernel.js').kernelPlan({ kernelPath: path.join(L.R, 'plugins-state', SECOND, 'kernel', 'linux-x64', 'chrome') });
-  const second = fs.existsSync(p2.exe) && !fs.existsSync(p2.removingDir);
+  const { saidRunsOn, backNow, second } = await secondLanding(L, p2, { asked: () => secondAsked, out: b.out, release: letSecond }); // still before EID's hang ends
   const failure = L.rec().failure ? L.rec().failure.code : null, todos = L.todos.length, failedLine = L.journal.filter((l) => /kernel download failed/.test(l)).length;
   const stillEmpty = !fs.existsSync(L.plan.targetDir);
   hang(); const a = await bounded(A);
-  return { hold, inPutBack, stillEmpty, s: s0, m, ran, measured, b: { threw: b.threw, hung: b.hung, out: b.out ? b.out.map((x) => x.id + (x.restored ? ':restored' : '')) : null }, second, i, failure, todos, failedLine, a, place: L.receipt() === KSHA.k3 ? 'K3' : L.receipt() === KSHA.k2 ? 'K2' : L.receipt() };
+  return { hold, inPutBack, stillEmpty, s: s0, m, ran, measured, b: { threw: b.threw, hung: b.hung, out: b.out ? b.out.map((x) => x.id + (x.restored ? ':restored' : '')) : null }, second, secondAsked, saidRunsOn, backNow, i, failure, todos, failedLine, a, place: L.receipt() === KSHA.k3 ? 'K3' : L.receipt() === KSHA.k2 ? 'K2' : L.receipt() };
 }
 await leg('㉗ the put-back is a rename of the place', async () => {
   const x = await putBackScene(undefined);
@@ -1113,7 +1132,7 @@ await leg('㉗ the put-back is a rename of the place', async () => {
     `a START past its bound (0.1 s) while the landing puts K2 back into the EMPTY place is refused by name (${x.s && x.s.ms} ms) — never beside the empty place`, x.s);
   ok(x.inPutBack && x.m && x.m.ok === false && x.m.code === 'engine_kernel_landing' && !x.m.hung && x.ran === 0 && x.measured === 'untouched',
     'a forced MEASURE beside the put-back is ANSWERED (engine_kernel_landing) — never left waiting on the put-back, nothing run', x.m);
-  ok(x.inPutBack && !x.b.threw && !x.b.hung && Array.isArray(x.b.out) && x.b.out.includes(`${SECOND}:restored`) && !x.b.out.some((o) => o.startsWith(EID)) && x.second,
+  ok(x.inPutBack && !x.b.threw && !x.b.hung && secondBack(x) && !x.b.out.some((o) => o.startsWith(EID)),
     `the BOOT skips that engine and GOES ON — the next engine's aside kernel is put back (${JSON.stringify(x.b.out)})`, x.b);
   ok(x.inPutBack && x.i && x.i.threw === 'engine_kernel_landing' && !x.failure && !x.todos && !x.failedLine && x.a === true && x.place === 'K3',
     'a DOWNLOAD by the fleet beside it is refused by name and records NO failure; once the put-back ends the landing lands K3', { i: x.i, failure: x.failure, todos: x.todos, a: x.a, place: x.place });
@@ -1225,10 +1244,18 @@ await leg('㉛ the put-back\'s stats are inside the window', async () => {
   for (const x of xs) {
     ok(x.inPutBack && x.stillEmpty && x.s && x.s.threw === 'engine_kernel_landing' && x.s.msg.startsWith('the kernel is being replaced')
       && x.m && x.m.ok === false && x.m.code === 'engine_kernel_landing' && x.ran === 0 && x.measured === 'untouched'
-      && !x.b.threw && !x.b.hung && Array.isArray(x.b.out) && x.b.out.includes(`${SECOND}:restored`) && !x.b.out.some((o) => o.startsWith(EID)) && x.second
+      && !x.b.threw && !x.b.hung && secondBack(x) && !x.b.out.some((o) => o.startsWith(EID))
       && x.i && x.i.threw === 'engine_kernel_landing' && !x.failure && !x.todos && !x.failedLine && x.a === true && x.place === 'K3',
-      `the landing's put-back HANGS at its ${x.hold === 'removing' ? 'first stat (.removing-<tag>)' : 'second stat (the EMPTY place)'} ⇒ a start past its bound is refused by name (${x.s && x.s.ms} ms), the measure answers engine_kernel_landing (nothing run), the boot skips the id and puts the second engine back (${JSON.stringify(x.b.out)}), the fleet's download is refused with no failure recorded; once it answers K3 lands`, x);
+      `the landing's put-back HANGS at its ${x.hold === 'removing' ? 'first stat (.removing-<tag>)' : 'second stat (the EMPTY place)'} ⇒ a start past its bound is refused by name (${x.s && x.s.ms} ms), the measure answers engine_kernel_landing (nothing run), the boot skips the id and puts the second engine back (${JSON.stringify(x.b.out)}${x.saidRunsOn ? ' — past its own bound: said «the put-back runs on», and it landed' : ''}), the fleet's download is refused with no failure recorded; once it answers K3 lands`, x);
   }
+});
+
+await leg('㉛b the second engine\'s put-back held past the boot\'s bound', async () => { // B-7e49 (主开发 r5662): the hosted run 46112560133's first-try red, PLACED
+  const x = await putBackScene(undefined, null, { hold: 'removing', holdSecond: true });
+  const oldJudge = Array.isArray(x.b.out) && x.b.out.includes(`${SECOND}:restored`) && x.backNow; // the judgment before this commit, at its moment
+  ok(x.inPutBack && secondBack(x) && !x.b.out.includes(`${SECOND}:restored`) && x.saidRunsOn && !x.b.out.some((o) => o.startsWith(EID)) && x.a === true && x.place === 'K3',
+    'the second engine\'s put-back HELD past the boot\'s bound (a placed hold, let go once the boot answered — never load): the boot says by name «the put-back runs on», records nothing for it, and it lands by itself; K3 lands', x);
+  ok(!oldJudge, 'RED AT WILL: on this placed scene the judgment before this commit (a «restored» entry, read at once) reads RED — the first-try red of the hosted run 46112560133, placed; the one judge above reads green', { oldJudge, out: x.b.out, backNow: x.backNow });
 });
 
 console.log('— ㉜ (r8 s1) the put-back gives three answers too — a landing that cannot read the place moves nothing and deletes nothing');
