@@ -388,6 +388,28 @@ try {
   await waitApp(); await sleep(1000);
   await evalJs(`window.__sid = ${JSON.stringify(sid)}; if (!${VIEW}) app.attachSession(${JSON.stringify(sid)}, 'artifacts', ${JSON.stringify(CWD)}, { mode: 'chat', backend: 'claude' }); true`);
   await waitFor(`!!(${VIEW}) && ${SVC}.length === 1`, 20000);
+  // r5865 (2.369.424's first try, both legs below red: the sheet read 0 × 0 with its 45 rows and its count, the service card
+  // w 0, seconds apart): on a phone ONLY THE WINDOW ON SHOW IS DISPLAYED (style.css: `.window` display:none unless
+  // `.window-active`), and this reload's boot restore rebuilt the record this page's own recipe saves wrote (the windows ③ and
+  // ⑤ opened from cards, ⑥'s Artifacts windows), each new window taking the screen. A forced layout reads 0 only under a
+  // hidden ancestor: the legs had read a chat NOT on show. They read the conversation ON SHOW now: the restore's span over (its
+  // own mark, layout.js loadAutoSave), the other windows closed (⑧'s step), the chat shown (⑨'s step), and they wait for THAT
+  // fact, never for its view alone.
+  const CHAT_SHOWN = `(() => { const w = (${VIEW})?.winInfo; return !!w && app.wm.activeWindowId === w.id && w.element.getClientRects().length > 0; })()`;
+  const ON_SHOW = `(() => { const w = app.wm.windows.get(app.wm.activeWindowId); return w ? w.type : null; })()`;
+  const showChat = async () => { await evalJs(`(() => { const w = (${VIEW})?.winInfo; if (w && app.wm.activeWindowId !== w.id) app.wm.focusWindow(w.id); return true; })()`); return waitFor(CHAT_SHOWN, 20000); };
+  const booted6 = await waitFor(`!app.layoutManager._booting`, 15000);
+  await evalJs(`for (const w of [...app.wm.windows.values()]) if (w !== (${VIEW}).winInfo) app.wm.closeWindow(w.id); true`);
+  // RED AT WILL (the placement): another window on show over the chat. The old judgment (the chip pressed, the box read at
+  // once) reads the hosted signature: the sheet 0 × 0 with its rows and its count, the card w 0.
+  await evalJs(`(() => { const w = app.openFileExplorer(${JSON.stringify(CWD)}); if (w && app.wm.activeWindowId !== w.id) app.wm.focusWindow(w.id); return true; })()`);
+  const plantOn = await waitFor(`${ON_SHOW} === 'files'`, 10000);
+  await afOpen();
+  const pr = await afRect(), cr = await evalJs(CARD6), prShown = await evalJs(CHAT_SHOWN);
+  check('RED AT WILL (r5865): a file explorer on show over the chat ⇒ the old judgment reads the hosted signature (the sheet 0 × 0 with its rows and its count, the service card w 0), so it is red there; the fact the cure waits on reads false there', plantOn === true && prShown === false && !!pr && pr.top === 0 && pr.bottom === 0 && pr.left === 0 && pr.width === 0 && pr.scrolls === false && pr.rows > 0 && /43 项产出/.test(pr.count) && !!cr && cr.w === 0 && cr.kind === '服务', { plantOn, prShown, pr, cr });
+  await evalJs(`document.body.click(); ${AF_PANEL}?.remove(); for (const w of [...app.wm.windows.values()]) if (w.type === 'files') app.wm.closeWindow(w.id); true`);
+  const shown6 = await showChat();
+  check('the conversation is the window on show before the phone legs read: the restore\'s span over, the other windows closed, the chat shown (r5865)', booted6 === true && shown6 === true, { booted6, shown6, onShow: await evalJs(ON_SHOW), n: await evalJs('app.wm.windows.size') });
 
   // lane artifacts-list-scale: the phone (390, zh) — the popover is a bottom sheet over the 217 rows; the window's rail folds into chips
   await evalJs(`document.documentElement.setAttribute('data-theme', 'light'); true`);
@@ -403,6 +425,8 @@ try {
   await afShot('B-390-dark-zh');
   await evalJs(`for (const w of [...app.wm.windows.values()]) if (w.type === 'artifacts') app.wm.closeWindow(w.id); document.documentElement.setAttribute('data-theme', 'dark'); (${VIEW})._refreshArtifacts(); true`);
   await sleep(600);
+  const shownB = await showChat(); // r5865: the ⤢ window closed, the chat shown again if the close left another window on show (window.js _focusMostRecent: the highest z); the card is read ON SHOW
+  check('the ⤢ window closed: the conversation is the window on show (shown again if the close left another) before its card is read (r5865)', shownB === true, { shownB, onShow: await evalJs(ON_SHOW) });
   const z6 = await evalJs(CARD6);
   check('zh at 390 px: the service card says 服务 · 运行中 · 经本实例代理, its url LTR, inside the viewport', z6 && z6.kind === '服务' && /运行中/.test(z6.meta) && z6.via === '经本实例代理' && z6.dir === 'ltr' && z6.firstLeft === true && z6.w > 0 && z6.w <= z6.vw, z6);
   await evalJs(`${SVC}[0].scrollIntoView(); ${SVC}[0].click(); true`);
