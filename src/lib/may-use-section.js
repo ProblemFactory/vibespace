@@ -15,8 +15,8 @@ import { escHtml, fetchJson, showToast, getStateSync } from './utils.js';
 import { t, resolveLang } from './i18n.js';
 import { UI_ICONS } from './icons.js';
 import { sessionDisplayName } from '../session-name.js';
-import { provRow, accLine, doorBtn, grantedAccountHtml, tickAccountHtml, authWords } from './may-use-rows.js';
-import { groupReach } from './new-session-model.js';
+import { provRow, accLine, doorBtn, grantedAccountHtml, tickAccountHtml, authWords, keyRowHtml } from './may-use-rows.js';
+import { groupReach, keyRowsOfView } from './new-session-model.js';
 import { openVaultWindow } from './vault-window.js';
 import { openWhoDialog } from './browser-who-dialog.js';
 import { openExitAccessDialog } from './exit-access-dialog.js';
@@ -40,15 +40,18 @@ export function mountMayUse(app, getRef, { onPainted = null } = {}) {   // onPai
   const el = document.createElement('div');
   el.className = 'mu-section';
   el.innerHTML = `<div class="ns-pv-via dim">${escHtml(t('Reading what it may use…'))}</div>`;
-  const st = { data: null, error: null, open: {}, seq: 0, narrow: null, timer: null, alive: true };
+  const st = { data: null, error: null, open: {}, seq: 0, narrow: null, timer: null, alive: true, keys: null, keyRows: [], keyBusy: new Set() };
 
   async function refresh() {
     const ref = getRef(); if (!ref || !ref.sessionKey) return;
     const seq = ++st.seq;
     const q = new URLSearchParams({ key: ref.sessionKey, ...(ref.webuiId ? { webuiId: ref.webuiId } : {}) });
-    const r = await fetchJson(`/api/may-use?${q}`);
+    // r5746 unit two: the store's own list beside the hub's verdict — the keys row draws EVERY key as the form's tick
+    const [r, kl] = await Promise.all([fetchJson(`/api/may-use?${q}`), fetchJson('/api/automation/keys')]);
     if (!st.alive || seq !== st.seq) return;
     if (r && r.ok && r.view) { st.data = r.view; st.error = null; } else st.error = (r && (r.error || r.code)) || t('server unreachable');
+    st.keys = kl && kl.ok && !kl.held ? { ok: true, state: String(kl.state || ''), list: Array.isArray(kl.keys) ? kl.keys : [] }
+      : { ok: false, why: (kl && kl.held && kl.held.why) || (kl && (kl.error || kl.code)) || t('server unreachable') };
     paint();
     try { if (typeof onPainted === 'function') onPainted(); } catch { }
     try { window.__vsOp?.('may-use-painted', { key: ref.sessionKey }); } catch { }
@@ -154,8 +157,24 @@ export function mountMayUse(app, getRef, { onPainted = null } = {}) {   // onPai
       const lines = [...k.rows.map((r) => line(r, doorOf(r), r.extra || '')), k.uncut ? '' : moreOf(k, door)].join('') || none(emptyWords);
       res.push({ key, data: `data-row="${key}"`, icon, name, what, end: door, sub: lines, sum: t('{n} granted', { n: granted(k.rows) + (k.more || 0) }) });
     };
-    simple('keys', 'keys', ic('link'), t('Automation keys'), t('Keys an outside party uses on its behalf — names only'), doorBtn('keys', t('Automation keys')), t('No automation key is granted to it'),
-      (r) => doorBtn('keys', t('Automation keys'), r.detail && r.detail.keyId ? `data-focus="${escHtml('apikey:' + r.detail.keyId)}"` : ''));
+    // 自动化密钥 — r5746 unit two: THE FORM's TICKS, every key of the store; its standing for THIS conversation is the hub's verdict
+    // (the view's keys rows, uncut): its own grant ticked (an untick = the engine's ungrant, by the person's press), one a Task Group
+    // or All agents gives ticked and locked with its source, one left out by a 「除了」 said, one not judged no tick; the rest a tick
+    // (the form's writer). The store unreadable is said by name, and what the hub judged is still listed.
+    const kk = kinds.keys;
+    if (kk) {
+      const ks = st.keys, keyDoor = doorBtn('keys', t('Automation keys'));
+      const unread = !ks || !ks.ok || kk.rows.some((r) => r.code === 'automation_unread');
+      st.keyRows = !unread ? keyRowsOfView(ks.list, kk.rows) : [];
+      const say = unread ? `<div class="ns-pv-via ns-key-say err" data-key-say="unread">${escHtml(t('The automation keys could not be read ({why}) — nothing is lost', { why: (ks && !ks.ok && ks.why) || t('the keys file could not be read') }))}</div>`
+        : ks.state === 'locked' && st.keyRows.length ? `<div class="ns-pv-via ns-key-say" data-key-say="locked">${escHtml(t('The vault is locked: a key ticked here is granted now and works once you unlock the vault'))}</div>` : '';
+      const lines = unread ? kk.rows.filter((r) => r.code !== 'automation_unread').map((r) => line(r, '')).join('')
+        : st.keyRows.map((r) => keyRowHtml(r, { ticked: r.own.length > 0, busy: st.keyBusy.has(r.id), groupNameOf: (id) => groupNameOf(app, id, st.data), exceptName, quoted,
+          words: [t('Given to this conversation itself — untick to take it back'), t('Not given — tick to give it to this conversation')] })).join('') || none(t('No automation key yet'));
+      const n = st.keyRows.filter((r) => r.own.length || r.reached).length;
+      res.push({ key: 'keys', data: 'data-row="keys"', icon: ic('link'), name: t('Automation keys'), what: t('An outside party uses a key on its behalf — one tick per key; its value is never shown'), end: keyDoor,
+        sub: say + lines, sum: unread ? t('could not be read') : t('{n} of {m} ticked', { n, m: st.keyRows.length }) });
+    }
     for (const r of (kinds.exits && kinds.exits.rows) || []) r.extra = r.detail && r.detail.grant === 'run' ? t('run commands on it') : t('use its network');
     simple('exits', 'exits', ic('connect'), t('Machines’ exits'), t('Machines that lend it their network, or run commands for it'), '', t('No machine lends it its exit'),
       (r) => doorBtn('exit', t('Who may use it'), `data-host="${escHtml(r.resource.replace(/:(use|run)$/, ''))}" data-label="${escHtml(r.name)}"`));
@@ -180,6 +199,20 @@ export function mountMayUse(app, getRef, { onPainted = null } = {}) {   // onPai
     else if (ds.door === 'window') openShareDialog(app, ds.id, { label: ds.label || '' });
   });
   el.addEventListener('change', async (e) => {
+    // r5746 unit two: a key's tick — the form's writer (the store's own grant, the narrowest reach); an untick takes this
+    // conversation's own grants of that key back (the engine's ungrant); both by the person's press only
+    const kb = e.target.closest('input[data-key-tick]');
+    if (kb) {
+      if (!st.data) return;
+      const id = kb.dataset.keyTick, cid = st.data.facts && st.data.facts.cid, row = st.keyRows.find((x) => x.id === id);
+      if (!row || !cid) { kb.checked = !kb.checked; showToast(t('This conversation has no id of its own yet — try again in a moment'), { type: 'error' }); return; }
+      st.keyBusy.add(id); kb.disabled = true;
+      if (kb.checked) await app._nsWriteKeyGrant({ id, name: row.name }, cid);
+      else await ungrantKey(row);
+      st.keyBusy.delete(id);
+      refresh();
+      return;
+    }
     const box = e.target.closest('input[data-acc]'); if (!box || !st.data) return;
     const cid = st.data.facts && st.data.facts.cid;   // the HUB's id for it (addressableId — never a sidebar row's early webui id)
     const a = ((st.data.kinds.find((k) => k.kind === 'channels') || {}).accounts || []).map((x) => x.account).find((x) => x.id === box.dataset.acc);
@@ -189,6 +222,16 @@ export function mountMayUse(app, getRef, { onPainted = null } = {}) {   // onPai
     else await removeAccess(a, cid);
     refresh();
   });
+  /** r5746 unit two — a key's tick taken back: each grant of this conversation's own (the hub's verdict names them: via self)
+   *  through the engine's ungrant (DELETE /api/automation/grants/:id); a refusal said ONCE by name. */
+  async function ungrantKey(row) {
+    for (const gid of row.own) {
+      const r = await fetchJson(`/api/automation/grants/${encodeURIComponent(gid)}`, { method: 'DELETE' });
+      if (r && r.ok) continue;
+      showToast(t('Could not take the automation key “{name}” back from this conversation: {why}', { name: row.name, why: (r && (r.error || r.code)) || t('server unreachable') }), { type: 'error', duration: 9000 });
+      return;
+    }
+  }
   /** The tick taken back: the account's access list without this conversation's own row, through the same PUT (the list's
    *  stamp; read again once when it moved). */
   async function removeAccess(a, cid, again = true) {

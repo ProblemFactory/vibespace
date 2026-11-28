@@ -12,7 +12,8 @@
 //       「账号 · 以你的身份」 card is merged into the 频道 row): the channel accounts, ONE list, with what the picked Task
 //       Groups already grant (a group or everyone row ⇒ granted, locked, its 「除了」 drawn); the rest are the ticks a
 //       create writes (one tick per account — the 无 | 已选 | 全部 switch is gone: one or two tickable accounts)
-//   lineageOf(taskIds, tasks) / keyRows(keys, taskIds, inherited, admits) / keyTicksToWrite(rows, ticks) — 「自动化密钥」's ticks
+//   lineageOf(taskIds, tasks) / keyRows(keys, taskIds, inherited, admits) / keyTicksToWrite(rows, ticks) / keyRowsOfView(keys,
+//       rows) (Session Properties: the hub's verdict joined to the list) — 「自动化密钥」's ticks
 //       (r5746 unit two): one tick per key; a key the picked groups (their parents too) or All agents already grant is
 //       reached — ticked, locked, its source and its 「除了」 — never a second grant; the rest are the ticks a create writes
 //   toggleGroup(list, id) — the 任务组 chips' selection, kept in the order picked
@@ -188,6 +189,32 @@ export function keyRows(keys = [], taskIds = [], inherited = [], admits = null) 
       } else if (v && v.code === 'excepted' && !left) left = v.entry && v.entry.kind ? { ...v.entry } : { kind: 'conversation' };
     }
     out.push({ id: String(k.id), name: String(k.name || k.id), scopes: Array.isArray(k.scopes) ? k.scopes.map(String) : [], reached: !!via, via, except, left: via ? null : left });
+  }
+  return out;
+}
+/** Session Properties' «What it may use» keys AS THE FORM's TICKS (r5746 unit two): `keys` = the store's list, `rows` = THE hub's
+ *  verdict for this conversation (GET /api/may-use kinds.keys — one row per grant that admits it, `via` self / group / everyone,
+ *  or leaves it out; uncut) → keyRows' shape + `own` (this conversation's own grants, by id: an untick takes them back) and
+ *  `unknown` (its standing could not be judged — its Task Groups unreadable: no tick offered, fail closed). The hub judged; this
+ *  only joins its verdict to the list (a reached key's 「除了」 is its grant's own, as the list keeps it). */
+export function keyRowsOfView(keys = [], rows = []) {
+  const rs = (Array.isArray(rows) ? rows : []).filter((r) => r && r.detail && r.detail.keyId);
+  const out = [];
+  for (const k of Array.isArray(keys) ? keys : []) {
+    if (!k || !k.id || k.revokedAt) continue;
+    const ofKey = rs.filter((r) => String(r.detail.keyId) === String(k.id));
+    const ok = ofKey.filter((r) => r.state === 'ok');
+    const own = ok.filter((r) => r.via === 'self').map((r) => String(r.resource));
+    const g = own.length ? null : ok.find((r) => r.via === 'group') || ok.find((r) => r.via === 'everyone') || null;
+    const lg = g ? (Array.isArray(k.grants) ? k.grants : []).find((x) => x && String(x.id) === String(g.resource)) : null;
+    const ex = own.length || g ? null : ofKey.find((r) => r.state === 'excepted') || null;
+    const unknown = own.length || g || ex ? null : ofKey.find((r) => r.state === 'unknown') || null;
+    out.push({
+      id: String(k.id), name: String(k.name || k.id), scopes: Array.isArray(k.scopes) ? k.scopes.map(String) : [],
+      reached: !!g, via: g ? (g.via === 'group' ? { kind: 'group', id: String(g.groupId || '') } : { kind: 'everyone' }) : null,
+      except: lg && Array.isArray(lg.except) ? lg.except.filter((p) => p && p.kind && (p.key || p.id)) : [],
+      left: ex ? (ex.except && ex.except.kind ? { ...ex.except } : { kind: 'conversation' }) : null, own, unknown: unknown ? String(unknown.code || 'unknown_shape') : null,
+    });
   }
   return out;
 }

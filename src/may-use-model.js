@@ -30,7 +30,9 @@
  * 「除了」 takes out or cannot be judged (cure r1, SHOULD e: a row left out is SAID even when three granted rows come
  * first) — and the COUNT of the rest of each (`more` / `moreRequest` / `moreOut`), the door to the resource's own window
  * being the page's; there is no «show more». A kind with no window that lists it whole is never cut (UNCUT — cure r1,
- * MUST 3: exits and windows — no window lists every machine's exit or every shared window).
+ * MUST 3: exits and windows — no window lists every machine's exit or every shared window). The keys too (r5746 unit two):
+ * Session Properties draws EVERY key of the store as a tick, its standing this verdict — a granted key past the third would
+ * draw unticked, and its tick would write a second grant.
  * Gate: scripts/test-may-use.mjs (fast; its red control: a row the door admits and the view omits).
  */
 const KINDS = Object.freeze(['sessions', 'channels', 'browser', 'vault', 'keys', 'exits', 'windows', 'builtins']);
@@ -47,7 +49,7 @@ const NOT_SHOWN = Object.freeze({
 /** How many rows of one list are named before the rest is a count (single channel conversations, vault entries, windows…). */
 const NAMED_MAX = 3;
 /** The kinds no window lists whole — never cut (a count with no door opens nothing). */
-const UNCUT = Object.freeze(['exits', 'windows']);
+const UNCUT = Object.freeze(['keys', 'exits', 'windows']);
 /** The doors' own words for HOW a row admits → one spelling (browser-profiles says own / conversation / task / all,
  *  exit-reach session / group / everyone, window-reach session / self-open / group / everyone, the model conversation /
  *  group / everyone). */

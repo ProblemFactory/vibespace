@@ -78,7 +78,8 @@ console.log('— ① THE MODEL: the owner\'s order, by what, the two target door
   const keys = v.kinds.find((k) => k.kind === 'keys').rows;
   ok(keys.length === 1 && keys[0].state === 'excepted' && keys[0].except.kind === 'group', '① a 「除了」 is listed (and names the exception); a plain «not granted» is not', keys);
   ok(v.kinds.find((k) => k.kind === 'vault').use[0].state === 'unknown', '① its Task Groups unreadable ⇒ the row says UNKNOWN, never «none»');
-  const many = M.viewOf({ answers: Array.from({ length: 40 }, (_, i) => A('automation-key-use', 'k' + String(i).padStart(2, '0'), { ok: true, via: 'everyone' })) }).kinds.find((k) => k.kind === 'keys');   // (windows and exits are never cut — ⑪)
+  // (windows, exits and — since r5746 unit two — the keys are never cut: ⑪; the bound every cut kind takes is bounded() itself)
+  const many = M.bounded(Array.from({ length: 40 }, (_, i) => A('automation-key-use', 'k' + String(i).padStart(2, '0'), { ok: true, via: 'everyone' })).map(M.rowOf).filter(Boolean));
   ok(many.rows.length === M.NAMED_MAX && many.more === 40 - M.NAMED_MAX, `① a list that can run to hundreds: ${M.NAMED_MAX} by name and the COUNT of the rest (no «show more»)`, { n: many.rows.length, more: many.more });
   const sh = M.viewOf({ facts: { noAgent: true }, answers: [A('exit', 'h1:use', { ok: true, via: 'everyone' })] });
   ok(JSON.stringify(sh.kinds.map((k) => k.kind)) === '["sessions","builtins"]' && sh.facts.noAgent, '① a Terminal with no agent: no resource lists (the form\'s one sentence is the page\'s)', sh.kinds.map((k) => k.kind));
@@ -322,15 +323,18 @@ console.log('— ⑪ CURE r1 MUST 3 + SHOULD e — no count without a door; a �
   const exits = Array.from({ length: 12 }, (_, i) => A('exit', `h${i}:use`, { ok: true, via: 'everyone' }));
   const v = M.viewOf({ answers: [...wins, ...exits] });
   const W = v.kinds.find((k) => k.kind === 'windows'), X = v.kinds.find((k) => k.kind === 'exits');
-  ok(W.rows.length === 40 && W.more === 0 && W.uncut && X.rows.length === 12 && X.more === 0 && JSON.stringify(M.UNCUT) === '["exits","windows"]',
-    '⑪ exits and windows have no window that lists them whole: they are NEVER cut (every row drawn, no «N more» that opens nothing)', { w: W.rows.length, x: X.rows.length });
+  ok(W.rows.length === 40 && W.more === 0 && W.uncut && X.rows.length === 12 && X.more === 0 && JSON.stringify(M.UNCUT) === '["keys","exits","windows"]',
+    '⑪ exits and windows have no window that lists them whole: they are NEVER cut (every row drawn, no «N more» that opens nothing); nor the keys (r5746 unit two: Properties draws EVERY key as a tick, its standing this verdict)', { w: W.rows.length, x: X.rows.length });
   const keys = [...Array.from({ length: 5 }, (_, i) => A('automation-key-use', 'k' + i, { ok: true, via: 'everyone' })), A('automation-key-use', 'kx1', { ok: false, code: 'excepted', except: { kind: 'group', id: 'g1' } }), A('automation-key-use', 'kx2', { ok: false, code: 'groups_unreadable' })];
-  const K = M.viewOf({ answers: keys }).kinds.find((k) => k.kind === 'keys');
+  // (the keys kind is uncut since r5746 unit two — the bound every cut kind takes, bounded(), is judged on the same seven rows)
+  const K = M.bounded(keys.map(M.rowOf).filter(Boolean));
   ok(K.rows.length === 5 && K.rows.filter((r) => r.state === 'ok').length === 3 && K.rows.some((r) => r.resource === 'kx1' && r.state === 'excepted') && K.rows.some((r) => r.resource === 'kx2') && K.more === 2 && K.moreOut === 0,
-    '⑪ five granted keys and two left out: three granted by name + BOTH left-out rows said (each standing bounded on its own), the rest of the granted counted', K);
+    '⑪ five granted rows and two left out, bounded: three granted by name + BOTH left-out rows said (each standing bounded on its own), the rest of the granted counted', K);
+  const KV = M.viewOf({ answers: keys }).kinds.find((k) => k.kind === 'keys');
+  ok(KV.uncut === true && KV.rows.length === 7 && KV.more === 0, '⑪ the keys kind in the view: every row (7 of 7), no count — the ticks judge each key by the hub\'s verdict', { n: KV.rows.length, more: KV.more });
   const sec = fs.readFileSync(path.join(REPO, 'src/lib/may-use-section.js'), 'utf8');
   ok(/granted\(br\.profiles\) \+ br\.profilesMore/.test(sec) && /granted\(va\.use\) \+ va\.useMore/.test(sec) && /n: granted\(k\.rows\) \+ \(k\.more \|\| 0\)/.test(sec) && /k\.uncut \? '' : moreOf\(k, door\)/.test(sec),
-    '⑪ the sums count the GRANTED rows only (the browser, the vault, the keys — never a left-out or unknown one); an uncut kind draws no count');
+    '⑪ the sums count the GRANTED rows only (the browser, the vault, the exits, the windows — never a left-out or unknown one); an uncut kind draws no count');
   // a deleted account's rows (its grains left): five left out ⇒ three named + «2 more left out or unknown» — the same three-way count
   const orph = M.viewOf({ answers: Array.from({ length: 5 }, (_, i) => A('channel-reach', `conversation:gone/c${i}`, { ok: false, code: 'excepted', parent: 'account:gone' })), accounts: [] }).kinds.find((k) => k.kind === 'channels').orphans;
   ok(orph.rows.length === 3 && orph.moreOut === 2 && orph.more === 0 && /ch\.orphans\.rows\.map\(\(r\) => line\(r\)\)\.join\(''\) \+ moreOf\(ch\.orphans, /.test(sec),
@@ -586,8 +590,8 @@ console.log('— ⑳ a Task Group is named from the HUB\'s answer first (facts.g
 {
   const SEC = fs.readFileSync(path.join(REPO, 'src/lib/may-use-section.js'), 'utf8');
   const NAME = "const own = view && view.facts && Array.isArray(view.facts.groups) ? view.facts.groups.find((g) => g && String(g.id) === String(id)) : null; if (own && own.name) return String(own.name);";
-  const fromAnswer = (s) => s.split(NAME).length === 2 && s.split('groupNameOf(app, r.groupId, st.data)').length === 2 && s.split('groupNameOf(app, p.id, st.data)').length === 2 && s.split('groupNameOf: (id) => groupNameOf(app, id, st.data)').length === 2;
-  ok(fromAnswer(SEC), '⑳ groupNameOf reads the answer\'s own groups before the sidebar, and every row\'s call hands it the answer (how a row admits, an exception\'s name, a granted account)');
+  const fromAnswer = (s) => s.split(NAME).length === 2 && s.split('groupNameOf(app, r.groupId, st.data)').length === 2 && s.split('groupNameOf(app, p.id, st.data)').length === 2 && s.split('groupNameOf: (id) => groupNameOf(app, id, st.data)').length === 3;   // a granted account and (r5746 unit two) a granted key
+  ok(fromAnswer(SEC), '⑳ groupNameOf reads the answer\'s own groups before the sidebar, and every row\'s call hands it the answer (how a row admits, an exception\'s name, a granted account, a granted key)');
   const planted = anchored(SEC, NAME, '', 'sidebar-alone');
   ok(!!planted && !planted.includes(NAME), '⑳ CONTROL plant: the answer-first lookup stands once, and the copy asks the sidebar alone');
   ok(!!planted && fromAnswer(planted) === false, '⑳ RED CONTROL: a section that names a group from the sidebar alone (the box run: a just-made group drawn by its id) is caught');

@@ -167,6 +167,33 @@ for (const W of [280, 360, 440, 900, 1440]) {
   await shot(`may-use-${W}.png`);
 }
 
+console.log('— ⑧ r5746 unit two: the keys are the New Session form\'s ticks — its own grant ticked, an untick the engine\'s ungrant; a group\'s ticked and locked');
+{
+  // the fixtures by their product roads, from the page itself (a person's doors): the vault set up, two keys minted, one granted to the Task Group
+  const papi = (method, p, body) => evalJs(`fetch(${JSON.stringify(p)}, { method: ${JSON.stringify(method)}, headers: { 'Content-Type': 'application/json' }${body ? `, body: ${JSON.stringify(JSON.stringify(body))}` : ''} }).then(async (r) => ({ status: r.status, json: await r.json().catch(() => null) }))`);
+  const keysNow = async () => (((await papi('GET', '/api/automation/keys')).json || {}).keys || []);
+  const su = await papi('POST', '/api/vault/setup', { password: 'may-use lane second password' });
+  const mint = async (name) => ((await papi('POST', '/api/automation/keys', { name, scopes: ['conversations.rename'] })).json || {}).key || null;
+  const kOwn = await mint('Ledger dispatch'), kGrp = await mint('Group notices');
+  const gg = await papi('POST', `/api/automation/keys/${kGrp && kGrp.id}/grants`, { subjects: [`group:${TID}`] });
+  check('the vault set up, two keys minted, «Group notices» granted to the Task Group — each by its product door', su.status === 200 && !!kOwn && !!kGrp && gg.status === 200, { su: su.status, gg: gg.status });
+  await sizeTo(900);
+  const krow = (id) => `(() => { const r = document.querySelector(${JSON.stringify(`${SEC} [data-key-row="${id}"]`)}); if (!r) return null; const i = r.querySelector('input'); return { ticked: !!(i && i.checked), locked: !!(i && i.disabled), tickable: !!r.querySelector('input[data-key-tick]'), text: r.textContent }; })()`;
+  const g0 = await until(krow(kGrp.id), 15000), o0 = await until(krow(kOwn.id), 15000);   // the grant landed ⇒ the grants mirror re-reads the section
+  check('the keys row is ticks: «Group notices» ticked and LOCKED, «through Task Group …» naming the group; «Ledger dispatch» not given, a tick', !!g0 && g0.ticked && g0.locked && g0.text.includes('Through Task Group') && g0.text.includes(TITLE) && !!o0 && !o0.ticked && o0.tickable && !o0.locked, { g0, o0 });
+  const ownOf = async () => ((await keysNow()).find((k) => k.id === kOwn.id) || { grants: [] }).grants.filter((g) => g.subject === `session:${LIVE_SID}`);
+  await evalJs(`(() => { const i = document.querySelector(${JSON.stringify(`${SEC} input[data-key-tick="${kOwn.id}"]`)}); i.click(); return true; })()`);
+  let own = []; for (let i = 0; i < 40 && !own.length; i++) { own = await ownOf(); if (!own.length) await sleep(250); }
+  const on = await until(`(() => { const r = ${krow(kOwn.id)}; return r && r.ticked && !r.locked ? r : null; })()`, 10000);
+  check('ticking writes THIS conversation\'s own grant of the key (ONE, read back from the hub: session:<its id>) and the row redraws ticked', own.length === 1 && !!on, { own, on });
+  await evalJs(`(() => { const i = document.querySelector(${JSON.stringify(`${SEC} input[data-key-tick="${kOwn.id}"]`)}); i.click(); return true; })()`);
+  let gone = false; for (let i = 0; i < 40 && !gone; i++) { gone = (await ownOf()).length === 0; if (!gone) await sleep(250); }
+  const off = await until(`(() => { const r = ${krow(kOwn.id)}; return r && !r.ticked ? r : null; })()`, 10000);
+  const grp = ((await keysNow()).find((k) => k.id === kGrp.id) || { grants: [] }).grants;
+  check('unticking takes exactly that grant back (the engine\'s ungrant) — the group\'s grant of the other key untouched', gone && !!off && grp.length === 1 && grp[0].subject === `group:${TID}`, { gone, off, grp });
+  await sizeTo(440);
+}
+
 console.log('— ⑦ the route refuses an agent\'s own token');
 const agent = await j('GET', `/api/may-use?key=${encodeURIComponent(KEY)}`, null, { Authorization: `Bearer ${token}` });
 check('GET /api/may-use with the conversation\'s own vsst_: 403 human_only, the token never echoed', agent.status === 403 && agent.json && agent.json.code === 'human_only' && !JSON.stringify(agent.json).includes(token), agent);

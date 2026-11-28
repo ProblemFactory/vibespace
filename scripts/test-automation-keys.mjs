@@ -2472,6 +2472,16 @@ console.log('⑬ r5746 unit two — THE NEW SESSION FORM\'s KEY TICKS: the LISTE
   const mine = w.engine.list().keys.find((k) => k.id === kPlain.id).grants.filter((g) => g.subject === 'session:conv-new');
   ok(g1.ok && g1.added.length === 1 && g2.ok && g2.already === true && mine.length === 1 && A.reachKind(mine[0].reach) === 'opened',
     'the form\'s write: ONE grant to the new conversation at the narrowest reach (opened); the same press again writes no second', { g1: g1.ok, g2, mine });
+  // SESSION PROPERTIES: the hub's verdict (uncut) joined to the list — its own grant ticked (its id for the untick), the rest as the form
+  const kv = MU.viewOf({ answers: w.engine.mayUseFor(facts) }).kinds.find((k) => k.kind === 'keys');
+  const pr = Object.fromEntries(NSM.keyRowsOfView(w.engine.list().keys, kv.rows).map((r) => [r.name, r]));
+  ok(kv.uncut === true && pr.plain.own.length === 1 && pr.plain.own[0] === mine[0].id && !pr.plain.reached && pr.deploy.reached && pr.deploy.via.id === 'g-ops' && pr.fleet.reached && !!pr.nightly.left && pr.nightly.own.length === 0,
+    'Properties: the keys kind is UNCUT; its own grant ticked by its id (an untick takes exactly that back), the group\'s and the parent\'s reached, All agents\' left out — the form\'s rows', { kv: kv.rows.length, pr });
+  { const full = NSM.keyRowsOfView(w.engine.list().keys, kv.rows), cutRows = MU.bounded(kv.rows, MU.NAMED_MAX).rows, cut = NSM.keyRowsOfView(w.engine.list().keys, cutRows);
+    const lost = cut.filter((r) => { const u = full.find((x) => x.id === r.id); return (u.own.length > 0) !== (r.own.length > 0) || u.reached !== r.reached; }).map((r) => r.name);
+    ok(cutRows.length < kv.rows.length && lost.length > 0, `RED CONTROL (the keys kind CUT as the release's view cut it, ${MU.NAMED_MAX} by name): ${lost.join(', ')} would draw with the wrong tick — an own grant unticked (its tick a second grant) or a group's unlocked`, { rows: kv.rows.length, cut: cutRows.length, lost }); }
+  const un = w.engine.ungrant(mine[0].id, { by: 'user' });
+  ok(un.ok && !w.engine.list().keys.find((k) => k.id === kPlain.id).grants.some((g) => g.subject === 'session:conv-new'), 'the untick: the engine\'s own ungrant of that grant id — gone from the list', un);
   // THE VAULT LOCKED: the list still answers (its state says locked) and a tick's grant is written — it works once the vault opens
   w.vault.lock('test');
   const Lk = w.engine.list(), gk = w.engine.grant(kPlain.id, ['session:conv-locked'], { by: 'user', reach: 'opened' });
