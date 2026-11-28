@@ -293,6 +293,9 @@ export function pinClearWords(r, t, { poolName = '', memberName = '' } = {}) {
  *  words — the one-press pin's own words where they fit (pinPaysWords below) — and nothing for 'unknown' or for the refused null: a row is
  *  not a dialog, and the pool itself treats an unknown member as an ordinary one */
 const PIN_ROW_PAYS = Object.freeze({ overage: i18nKey('billing paid overage now'), credits: i18nKey('can bill usage credits past its quota') });
+/** a row's few words of a pin's money (its key), from the pin's one law's answer: the two positive ones; nothing for 'unknown' or the
+ *  refused null — the pool's submenu rows and (r5632 (g)) the switcher's own rows of an account chosen directly → key | null */
+export function pinRowWords(pays) { return PIN_ROW_PAYS[pays] || null; }
 export function poolSubmenuModel({ pool = {}, auth = null, pinId = null, live = true, applies = 'now', stateOf = () => null, paysOf = () => null } = {}) {
   const convMemberId = (auth && auth.poolTargetId) || null;
   const convMember = (auth && auth.poolTarget) || null;

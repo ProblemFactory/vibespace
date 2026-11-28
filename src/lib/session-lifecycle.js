@@ -26,7 +26,7 @@ import { lateFocus, openStart, PAGE_START, unattendedOpen } from './late-focus.j
 import { forkGroupPlan } from './fork-groups.js'; // a fork lands in its source's Task Groups (2026-09-25)
 import { carriedGeometry } from './stage-rules.js'; // the geometry a replaced window carries: a borrowed hero's HOME, never the Stage's slot (verify r1 of inc-munl8jkl-gaih)
 import { attachSlab } from './view-visibility.js'; // perf r1: the slab an attach asks for (floor | text)
-import { memberState, poolSubmenuModel, submenuNoteWords } from './pool-priority-model.js';
+import { memberState, poolSubmenuModel, submenuNoteWords, pinRowWords } from './pool-priority-model.js';
 import { pinPaysOf } from '../spend-authorizer.js'; // r5623: THE MONEY OF A PIN — the one law of both pins (PURE) // THE CONVERSATION'S POOL PIN (2026-09-28): the pool row's submenu, as a PURE model
 import { deviceLocale } from './i18n.js';
 import { SIGN_IN } from '../day-one.js'; // lane door-day-one-landing: a sign-in terminal is not a session row
@@ -2071,7 +2071,8 @@ export function installSessionLifecycle(App, ctx = {}) {
       // host-held rows read a host-side cache no local estimator covers
       const estA = rHostId ? null
         : (this._usageEstimates?.[a.id] || (this._usageGlobal?.accountId === a.id ? this._usageEstimates?.__global__ : null));
-      items.push({ labelHtml: rowHtml((cur ? '✓ ' : '') + a.name, suffix, usageHint(usageFor(a), estA)), action: () => { if (!cur) doSwitch(a.id, a.name); } });
+      const payW = pinRowWords(pinPaysOf(usageFor(a) || null));   // r5632 (g): an account chosen directly says its money too — the pin's one law, the same reading
+      items.push({ labelHtml: rowHtml((cur ? '✓ ' : '') + a.name, suffix + (payW ? ' · ' + t(payW) : ''), usageHint(usageFor(a), estA)), action: () => { if (!cur) doSwitch(a.id, a.name); } });
     }
     if (shipBlocked) { const d = settingsDoor(this, 'accounts.shipSubscriptionToRemote', { label: t('Ship subscription logins to remote hosts…') }); if (d) items.push({ label: d.label, action: () => d.run() }); } // door: 'ship-setting'
     let menuEl;

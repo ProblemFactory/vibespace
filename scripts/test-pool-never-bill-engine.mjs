@@ -555,6 +555,20 @@ const asksOf = async (root, fn) => { await macrotask(); counting = { root, n: 0,
   const KEYS = [ROW.overage, ROW.credits, '{member} ' + OV, '{member} ' + CR, 'It is not known yet whether {member} bills past its quota — this conversation may be billed there.'];
   ck('㉑ …its words in Chinese and in Japanese', KEYS.every((k) => typeof ZH[k] === 'string' && ZH[k].length > 0 && typeof JA[k] === 'string' && JA[k].length > 0), KEYS.filter((k) => !ZH[k] || !JA[k])); }
 
+// ㉒ (r5632 (g)) THE SWITCHER's OWN ROWS — an account chosen directly, outside the pool — say the money too: the same law over the same
+// reading (pool-priority-model pinRowWords over spend-authorizer pinPaysOf of the row's reading). RED: the direct row before (g)
+{ const SA = require(path.join(REPO, 'src/spend-authorizer.js'));
+  const PM = await import(path.join(REPO, 'src/lib/pool-priority-model.js'));
+  const R = { P: reading(PAYING), C: reading(CREDITS_SPENT), K: reading(CREDITS_LIVE), X: reading({ ...LIVE, refused: true }), N: reading(LIVE), U: null };
+  const said = Object.fromEntries(Object.entries(R).map(([k, u]) => [k, PM.pinRowWords(SA.pinPaysOf(u))]));
+  ck(`㉒ a row's words of the money, by the one law: paying «${said.P}», credits past its quota and credits with quota «${said.C}» / «${said.K}»; refused, no statement, no reading say none`,
+    said.P === 'billing paid overage now' && said.C === 'can bill usage credits past its quota' && said.K === said.C && [said.X, said.N, said.U].every((x) => x === null), said);
+  const SL = fs.readFileSync(path.join(REPO, 'src/lib/session-lifecycle.js'), 'utf8');
+  const wired = (src) => src.includes("      const payW = pinRowWords(pinPaysOf(usageFor(a) || null));") && src.includes("rowHtml((cur ? '✓ ' : '') + a.name, suffix + (payW ? ' · ' + t(payW) : ''), usageHint(usageFor(a), estA))");
+  ck('㉒ the switcher\'s row of an account chosen directly says them after its name, from the reading it already shows', wired(SL));
+  const before = anchored(SL, "      const payW = pinRowWords(pinPaysOf(usageFor(a) || null));   // r5632 (g): an account chosen directly says its money too — the pin's one law, the same reading\n      items.push({ labelHtml: rowHtml((cur ? '✓ ' : '') + a.name, suffix + (payW ? ' · ' + t(payW) : ''), usageHint(usageFor(a), estA)), action: () => { if (!cur) doSwitch(a.id, a.name); } });\n", "      items.push({ labelHtml: rowHtml((cur ? '✓ ' : '') + a.name, suffix, usageHint(usageFor(a), estA)), action: () => { if (!cur) doSwitch(a.id, a.name); } });\n", 'the direct row before (g)');   // stale-pins: kept — the red plants the older form into its text
+  ck('㉒ RED: the direct row before (g) carries its suffix alone — no money', !wired(before)); }
+
 for (const r of copiesCensus(M.files, M.dir, REPO, { minCopies: 1, label: 'never-bill-engine: ' })) ck(r.name, r.pass);
 
 console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);
