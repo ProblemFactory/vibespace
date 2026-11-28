@@ -153,7 +153,14 @@ const FAILED_PREFIX = 'Failed to rewind';
 // put back»
 const NONE_RESTORED = Object.freeze({ [READ_CLI]: 'No files were restored' });
 // this door's own reasons, each with its class (one of the conversation door's ANSWER_CLASSES)
-const FILES_REFUSALS = Object.freeze({ 'files-off': 'cannot', 'not-a-choice': 'cannot', 'checkpoints-off': 'cannot', 'no-checkpoint': 'cannot', failed: 'failed', 'cli-other': 'other', 'no-answer': 'failed', 'changed-since': 'moved' });
+const FILES_REFUSALS = Object.freeze({ 'files-off': 'cannot', 'not-a-choice': 'cannot', 'checkpoints-off': 'cannot', 'no-checkpoint': 'cannot', failed: 'failed', 'cli-other': 'other', 'no-answer': 'failed', 'changed-since': 'moved', 'before-switch': 'cannot' });
+/** B-437e U1 (主开发 r5725): a person's message sent BEFORE the CLI started with file checkpoints has none — judged by the HUB before
+ *  anything is asked of the CLI: the message's own time against the start's (`facts.at`, src/file-checkpoints.js). A message with no
+ *  time is left to the CLI's own dry run (its `no-checkpoint`, the backstop either way). */
+function beforeSwitch(msg, facts) {
+  const t = Number(msg && msg.ts), at = Number(facts && facts.at);
+  return Number.isFinite(t) && t > 0 && Number.isFinite(at) && at > 0 && t < at;
+}
 // why a file reads «could not be checked» (the confirm words each)
 const UNKNOWN_WHY = Object.freeze(['version-unread', 'helper-worked', 'unknown-tool', 'relative-path', 'case-twins', 'records-cut', 'target-not-found', 'no-edit-known', 'refused-edit', 'edited-before', 'several-edits', 'several-turns', 'unreadable', 'older-time', 'over-bound']);
 // the files ONE confirm judges (the door reads their times); a list past it: the rest «could not be checked: over-bound»
@@ -363,4 +370,4 @@ function outcomeOf(steps, results, { cli = null } = {}) {
   return { done, failed, notTried, maybePartial };
 }
 
-module.exports = { CHOICES, STEPS, READ_CLI, TABLE_READ_FOR, TOOL_WHY, TOOL_TABLE, TOOL_PREFIXES, EDIT_TOOLS, HELPER_TOOLS, BUILT_IN_COMMANDS, commandOf, commandsOf, normPath, CLI_WORDS, FAILED_PREFIX, NONE_RESTORED, FILES_REFUSALS, HIGH_SLACK_MS, LOW_SLACK_MS, UNKNOWN_WHY, MAX_FILES, NO_CHANGE, choicesOf, stepsOf, filesVerdict, filesRequestOf, filesAnswerOf, editsFromMessages, changedAfterOf, defaultChoiceOf, sameDrawOf, outcomeOf };
+module.exports = { CHOICES, STEPS, READ_CLI, TABLE_READ_FOR, TOOL_WHY, TOOL_TABLE, TOOL_PREFIXES, EDIT_TOOLS, HELPER_TOOLS, BUILT_IN_COMMANDS, commandOf, commandsOf, normPath, CLI_WORDS, FAILED_PREFIX, NONE_RESTORED, FILES_REFUSALS, beforeSwitch, HIGH_SLACK_MS, LOW_SLACK_MS, UNKNOWN_WHY, MAX_FILES, NO_CHANGE, choicesOf, stepsOf, filesVerdict, filesRequestOf, filesAnswerOf, editsFromMessages, changedAfterOf, defaultChoiceOf, sameDrawOf, outcomeOf };

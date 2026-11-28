@@ -1,0 +1,46 @@
+{
+ "versions": {
+  "2.1.322": {
+   "cliVersion": "2.1.322",
+   "measuredAt": "2026-11-21",
+   "script": "scripts/measure-claude-cred-read.mjs",
+   "netns": false,
+   "rung": "loopback-real",
+   "proxy": "loopback-mock",
+   "verdict": "SAME",
+   "stop": false,
+   "findings": [],
+   "files": {
+    "off": 0,
+    "on": 1
+   },
+   "requests": {
+    "off": 3,
+    "on": 3
+   },
+   "calls": [
+    "/v1/messages stream claude-opus-5-5 O bearer 200",
+    "/v1/messages stream claude-opus-5-5 O bearer 200",
+    "/v1/messages stream claude-opus-5-5 O bearer 200",
+    "escape CONNECT api.anthropic.com:443",
+    "escape CONNECT api.anthropic.com:443",
+    "escape CONNECT api.anthropic.com:443",
+    "escape CONNECT api.anthropic.com:443",
+    "otel api_request org=eeeeeeee-0000-4000-8000-00000000000e acct=acct-HOME email=home@example.invalid",
+    "otel api_request org=eeeeeeee-0000-4000-8000-00000000000e acct=acct-HOME email=home@example.invalid",
+    "otel api_request org=eeeeeeee-0000-4000-8000-00000000000e acct=acct-HOME email=home@example.invalid",
+    "otel assistant_response org=eeeeeeee-0000-4000-8000-00000000000e acct=acct-HOME email=home@example.invalid",
+    "otel managed_settings_resolved org=eeeeeeee-0000-4000-8000-00000000000e acct=acct-HOME email=home@example.invalid",
+    "otel plugin_loaded org=eeeeeeee-0000-4000-8000-00000000000e acct=acct-HOME email=home@example.invalid",
+    "otel plugin_loaded org=eeeeeeee-0000-4000-8000-00000000000e acct=acct-HOME email=home@example.invalid",
+    "otel plugin_loaded org=eeeeeeee-0000-4000-8000-00000000000e acct=acct-HOME email=home@example.invalid",
+    "otel tool_decision org=eeeeeeee-0000-4000-8000-00000000000e acct=acct-HOME email=home@example.invalid",
+    "otel tool_decision org=eeeeeeee-0000-4000-8000-00000000000e acct=acct-HOME email=home@example.invalid",
+    "otel tool_result org=eeeeeeee-0000-4000-8000-00000000000e acct=acct-HOME email=home@example.invalid",
+    "otel tool_result org=eeeeeeee-0000-4000-8000-00000000000e acct=acct-HOME email=home@example.invalid",
+    "otel user_prompt org=eeeeeeee-0000-4000-8000-00000000000e acct=acct-HOME email=home@example.invalid"
+   ],
+   "note": "SAME: nothing the CLI sent differs with the switch · checkpoint files 0 without / 1 with it"
+  }
+ }
+}

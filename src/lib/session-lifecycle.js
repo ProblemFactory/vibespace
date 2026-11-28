@@ -76,7 +76,7 @@ export function installSessionLifecycle(App, ctx = {}) {
    *  the open, before its own awaits, and hands it on as `openAt` (layout.js: a desktop switch's replay, a preset the person loads) */
   _openStartNow() { return openStart(this); },   // B-c87d r673: the ONE fact { at, by } — the person's act now, else unhanded
 
-  createSession({ cwd, name, model, permission, extraArgs, resumeId, mode, syncId, effort, outputStyle, autoResume, worktree, fork, hostId, keeperSid, backend = 'claude', backendSessionId, agentKind, agentRole, agentNickname, sourceKind, parentThreadId, initialMessage, initialCommand, forkAtUuid, forkTitle, taskId, taskIds, tools, extraTaskBinds, accountId, modelLock, lockModel, lockContext, poolPin, ephemeral = false, purpose = null, winBounds, recreateCwd = false, ignoreNoConvo = false, opencodePty = false, onCreateResult, onCreateEnd, browserProfileId, browserProfileOrigin, quiet = false, bulk = false, openAt: pressAt = null }) {
+  createSession({ cwd, name, model, permission, extraArgs, resumeId, mode, syncId, effort, outputStyle, fileCheckpoints, autoResume, worktree, fork, hostId, keeperSid, backend = 'claude', backendSessionId, agentKind, agentRole, agentNickname, sourceKind, parentThreadId, initialMessage, initialCommand, forkAtUuid, forkTitle, taskId, taskIds, tools, extraTaskBinds, accountId, modelLock, lockModel, lockContext, poolPin, ephemeral = false, purpose = null, winBounds, recreateCwd = false, ignoreNoConvo = false, opencodePty = false, onCreateResult, onCreateEnd, browserProfileId, browserProfileOrigin, quiet = false, bulk = false, openAt: pressAt = null }) {
     const openAt = openStart(this, { quiet, given: pressAt });   // B-c87d: the open began at the person's act — the press a road hands on (r558), else NOW; nobody on this page started it: the page's start
     const createArgs = arguments[0] || {}; // B-864f: the create as it was asked — a window that waits for the vault replays it whole
     try { track('event', `session-create:${backend || 'claude'}:${mode || 'default'}`); } catch {}
@@ -190,7 +190,7 @@ export function installSessionLifecycle(App, ctx = {}) {
     const wireKnob = (v) => (continuesConversation ? (v || undefined) : v);
     const createMsg = {
       type:'create', backend, hostId: hostId||undefined, keeperSid: keeperSid||undefined, mode: sessionMode, cwd: cwd||undefined, sessionName: name||undefined, model: wireKnob(sessionModel),
-      permissionMode: sessionPermission||undefined, effort: wireKnob(sessionEffort), outputStyle: outputStyle||undefined, autoResume, extraArgs: sessionExtraArgs||undefined,
+      permissionMode: sessionPermission||undefined, effort: wireKnob(sessionEffort), outputStyle: outputStyle||undefined, fileCheckpoints: (!fork && fileCheckpoints === true) || undefined, autoResume, extraArgs: sessionExtraArgs||undefined,   // B-437e U1: the files switch (the CLI reads it at its start; never a fork's: a fork is a new conversation)
       // per-session git worktree (owner ruling 9): the server refuses with a
       // reason when the cwd is not a repo, and only EMITS the flag on a new
       // session or a fork (a resume re-enters the CLI's own recorded worktree)
@@ -1503,6 +1503,7 @@ export function installSessionLifecycle(App, ctx = {}) {
       permission: permission !== undefined ? permission : savedCfg.permission,
       effort: effort !== undefined ? effort : savedCfg.effort,
       outputStyle: savedCfg.outputStyle,   // 2.368.0: spawn-only settings key, so a resume is where a change lands
+      fileCheckpoints: savedCfg.fileCheckpoints,   // B-437e U1: the files switch — the CLI reads it at its start, so a resume (or a restart in place) is where it lands
       worktree: worktree !== undefined ? worktree : savedCfg.worktree, // owner ruling 9: the choice rides resume/restart (and a fork, which the CLI strips)
       tools: savedCfg.tools, // lane new-session-form: the conversation's 「可用工具」 pick — the CLI records none of it, so a resume re-passes it
       autoResume: savedCfg.autoResume,     // tri-state: undefined = follow the instance default

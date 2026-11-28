@@ -2026,6 +2026,7 @@ function registerWsHandler(wss, ctx) {
                 goal: session._goal || null, goalElapsed: session._goalElapsed || 0, goalStatus: session._goalStatus || null,
                 leftBehind: (() => { try { return require('./server/left-behind-door.js').linesOf(session); } catch { return []; } })(),   // B-69a7 (d): a reload draws them again
                 fileCheckpoints: session._fileCheckpoints === true,   // B-437e U3: the conversation's own files fact (U1 sets it) — the page asks the files confirm only then
+                fileCheckpointsFact: require('./file-checkpoints.js').liveFactOf(session),   // B-437e U1: since when (its start's time), or why not — the confirm's sentence names it
               };
               // + `opSeq` on both rungs (the capability advert: the last seq this
               // socket is current to), then the replay OR the slab. Written to

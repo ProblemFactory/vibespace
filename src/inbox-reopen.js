@@ -28,7 +28,7 @@ const { resumeSpawnPick } = require('./resume-continuity.js');
 const NO_TRANSCRIPT_HERE = 'no transcript of this conversation was found on this machine — it cannot be reopened here';
 
 /** The fields of a conversation's config a resume carries (session-lifecycle resumeSession's `savedCfg.*` reads). */
-const REOPEN_CFG_KEYS = Object.freeze(['model', 'permission', 'effort', 'outputStyle', 'worktree', 'autoResume', 'account', 'modelLock', 'lockModel', 'lockContext', 'poolPin', 'tools']);
+const REOPEN_CFG_KEYS = Object.freeze(['model', 'permission', 'effort', 'outputStyle', 'worktree', 'autoResume', 'account', 'modelLock', 'lockModel', 'lockContext', 'poolPin', 'tools', 'fileCheckpoints']);   // B-437e U1: the files switch rides a resume (its next start applies it)
 
 const str = (v) => (typeof v === 'string' ? v : '');
 /** "host: /path" (a merged record's display cwd) → the real path — the client's stripCwdHostLabel (src/lib/utils.js). */

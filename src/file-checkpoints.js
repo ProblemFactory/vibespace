@@ -1,0 +1,61 @@
+'use strict';
+// file-checkpoints.js — row B-437e U1, THE FILES SWITCH (the owner's decision A, 2026-11-28 — 主开发 r5719; lane lg-rewind). PURE.
+// A switch OF EACH CONVERSATION, OFF BY DEFAULT, that lets a person rewind the FILES together with the conversation. The CLI keeps
+// file checkpoints only when it STARTS with its harness's switch (claude: CLAUDE_CODE_ENABLE_SDK_FILE_CHECKPOINTING=true —
+// src/ckpt-switch.js; the harness names it as rewind.filesSwitch), so the switch is read at a CLI's start, never mid-life:
+//   · the conversation's own setting is its session config `fileCheckpoints` (true = on; ABSENT = off: a conversation that never
+//     touched it behaves exactly as at 2.369.423 — no stored value changes its meaning), carried to the create like outputStyle;
+//   · it applies only where the harness has a files road AND names its switch, in a chat conversation, AND the CLI build that will
+//     start has been MEASURED: the switch changes nothing the CLI sends (src/ckpt-switch.js ckptVerdict — 'SAME' only; law 8: a
+//     vendor fact is measured before a unit rests on it). Any other answer starts the CLI WITHOUT it and says why;
+//   · checkpoints exist only from the moment the CLI started with it (`at`): no promise is made about an earlier message.
+// Its readers: src/ws-create.js (the spawn: the env pair + the session's facts), src/server/boot-restore.js (the facts back from
+// the session meta at a hub restart), server.js (the live row's fact for Session Properties), src/server/rewind-files-door.js
+// (the files tier's gate, `session._fileCheckpoints`). Gate: scripts/test-file-checkpoints.mjs.
+
+const { CKPT_SWITCH } = require('./ckpt-switch.js');
+
+// why a conversation whose switch is on runs WITHOUT file checkpoints (the page says each in words)
+const WHY = Object.freeze(['off', 'not-offered', 'not-chat', 'unmeasured', 'not-same']);
+// THE SWITCH's VARIABLE per harness — the vendor's own name, ONE row. It lives HERE, not in the harness row: src/harnesses/*.js and
+// src/backend-caps.js are inputs of the signed device agent's bundle, and nothing on a device sets this switch; a harness gets it only
+// where it ALSO has a files road (src/harnesses/index.js rewindFilesRoad)
+const FILES_SWITCHES = Object.freeze({ claude: CKPT_SWITCH });
+/** the switch's variable for a harness → its name | null (no files road, or no switch named for it) */
+const filesSwitchOf = (backend, { filesRoad = false } = {}) => (filesRoad === true && Object.prototype.hasOwnProperty.call(FILES_SWITCHES, backend) ? FILES_SWITCHES[backend] : null);
+
+/**
+ * THE PLAN at a CLI's start → {on, why, verdict, env}. `want` = the conversation's own switch (only `true` is on); `filesSwitch` =
+ * the harness's switch name (null: no files road there); `mode` = the conversation's mode; `verdict` = the measured answer for the
+ * build that will start ('SAME' | 'DIFFERENT' | 'ALREADY-ON' | 'NO-EFFECT' | null = not measured).
+ */
+function checkpointsPlan({ want = undefined, filesSwitch = null, mode = 'chat', verdict = null } = {}) {
+  const off = (why, extra = {}) => ({ on: false, why, verdict: null, env: null, ...extra });
+  if (want !== true) return off('off');
+  if (typeof filesSwitch !== 'string' || !filesSwitch) return off('not-offered');
+  if (mode !== 'chat') return off('not-chat');
+  if (verdict !== 'SAME') return off(verdict ? 'not-same' : 'unmeasured', { verdict: verdict || null });
+  return { on: true, why: null, verdict: 'SAME', env: { [filesSwitch]: 'true' } };
+}
+
+/** The session's facts from a plan at its start (`now` = the start's time) — what the session object and its meta keep. */
+function factsOf(plan, { now = Date.now(), version = null } = {}) {
+  if (!plan || plan.why === 'off') return null;   // never touched (or off): nothing kept, as at 2.369.423
+  return { on: plan.on === true, at: plan.on === true ? Number(now) || null : null, why: plan.on === true ? null : plan.why, verdict: plan.verdict || null, version: typeof version === 'string' && version ? version.slice(0, 40) : null };
+}
+
+/** The facts kept in a session meta → the same shape (a malformed value is no fact: off) */
+function factsFromMeta(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const on = raw.on === true, why = WHY.includes(raw.why) ? raw.why : null;
+  if (!on && !why) return null;
+  return { on, at: on && Number.isFinite(Number(raw.at)) && Number(raw.at) > 0 ? Number(raw.at) : null, why: on ? null : why, verdict: typeof raw.verdict === 'string' ? raw.verdict.slice(0, 20) : null, version: typeof raw.version === 'string' ? raw.version.slice(0, 40) : null };
+}
+
+/** A live session → its fact for the page ({on, at, why, verdict, version}) | null (never touched, or not running with it) */
+function liveFactOf(s) {
+  const f = factsFromMeta(s && s._fileCheckpointsFacts);   // a fact read back by boot-restore as stored: a malformed one is no fact
+  return f ? { on: s._fileCheckpoints === true && f.on === true, at: f.at, why: f.why, verdict: f.verdict, version: f.version } : null;
+}
+
+module.exports = { WHY, FILES_SWITCHES, filesSwitchOf, checkpointsPlan, factsOf, factsFromMeta, liveFactOf };

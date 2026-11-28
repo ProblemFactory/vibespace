@@ -47,6 +47,7 @@ const { loginRank, loginUsable, withOat, oatFileOf, oatFileOurs, usageBearerOk, 
 const { identityRowState } = require('./oat-identity-model.js'); // PURE: what the roster says of a row's token identity (lane oat-identity-fix)
 const { probeEligibility, probeRecordOf } = require('./auto-cli-model.js'); // PURE: may the quota panel probe PROVE this row; its last failed probe, bounded (lane auto-cli-oat-unprobeable)
 const cliCaps = require('./cli-caps.js'); // PURE: oatInFile(version, fixture) — a measured CLI version gates the materialized token
+const { ckptSwitchOf } = require('./ckpt-switch.js'); // PURE (row B-437e U1): the checkpoint switch's measured answer for ONE build
 const { lawfulKey } = require('./secret-box.js'); // THE KEY-FILE LAW (src/key-file.js, lane key-file-law-stores): mint only when ABSENT with no ciphertext (tmp + link(2)); else a named refusal
 // why a row's long-lived token is NOT in its folder — the row's door names each (pool-oat-materialize + verify r1)
 const OAT_FILE_REFUSALS = Object.freeze(['cli-unmeasured', 'no-scopes', 'write-failed', 'read-failed', 'dir-symlink', 'oat-unreadable', 'key-missing', 'key-unreadable']);
@@ -117,7 +118,7 @@ const SAVES = new (require('async_hooks').AsyncLocalStorage)();
 /** run `fn` with `ctx` ({ saves: 0 }) as the saves' context — the count of the saves made in fn's async chain lands in ctx.saves */
 function countingSaves(ctx, fn) { return SAVES.run(ctx, fn); }
 class AccountManager {
-  constructor({ dataDir, onChange, onSessionLinks, platform = process.platform, oatFixture = null, mintFixture = null, safeFs = null, displayMaxAgeMs = 60000, storeWriter = null }) {
+  constructor({ dataDir, onChange, onSessionLinks, platform = process.platform, oatFixture = null, mintFixture = null, ckptFixture = null, safeFs = null, displayMaxAgeMs = 60000, storeWriter = null }) {
     this.dataDir = dataDir;
     this._storeWriter = storeWriter;   // B-574d unit 1: the store writer accounts.json is written through (a suite hands its own; else the hub's one)
     this._file = path.join(dataDir, 'accounts.json');
@@ -156,6 +157,8 @@ class AccountManager {
     this._oatFixturePath = oatFixture || path.join(__dirname, '..', 'scripts', 'fixtures', 'oat-in-file.json');
     // the scopes each measured CLI version's mint asks for (lane oat-add-door: way ② of the guided door — cli-caps mintScopesOf)
     this._mintFixturePath = mintFixture || path.join(__dirname, '..', 'scripts', 'fixtures', 'oat-mint-scopes.json');
+    // the checkpoint switch's measured answer per CLI version (row B-437e U1: the release road's record, src/ckpt-switch.js ckptSwitchOf)
+    this._ckptFixturePath = ckptFixture || path.join(__dirname, '..', 'scripts', 'fixtures', 'claude-checkpoint-switch.json');
     this._oatFileFacts = new Map(); // id → the last verdict (the row's door)
     this._oatChain = Promise.resolve(); // THE ONE QUEUE of the oat's acts on member credential files (verify r1 F13 / F7)
     this._oatSweeps = new Set();       // sweeps in flight (oatFileSettled waits for them too)
@@ -2370,11 +2373,23 @@ class AccountManager {
   /** the binary the version clock last read: {path, cmd, sha256, identity} or null */
   cliBinary() { return this._oatCliBin ? { ...this._oatCliBin } : null; }
   _oatFixture(which = 'oat') {
-    const memo = which === 'mint' ? '_mintFixtureMemo' : '_oatFixtureMemo';
+    const memo = which === 'mint' ? '_mintFixtureMemo' : which === 'ckpt' ? '_ckptFixtureMemo' : '_oatFixtureMemo';
     if (this[memo] === undefined) {
-      try { this[memo] = JSON.parse(fs.readFileSync(which === 'mint' ? this._mintFixturePath : this._oatFixturePath, 'utf-8')); } catch { this[memo] = null; }
+      try { this[memo] = JSON.parse(fs.readFileSync(which === 'mint' ? this._mintFixturePath : which === 'ckpt' ? this._ckptFixturePath : this._oatFixturePath, 'utf-8')); } catch { this[memo] = null; }
     }
     return this[memo];
+  }
+  /** THE CHECKPOINT SWITCH's MEASURED ANSWER for the hub's CLI (row B-437e U1 — 主开发 r5719 / r5725) → {cli, verdict, from}: the
+   *  release road's record of exactly this version (scripts/fixtures/claude-checkpoint-switch.json), else the hub's OWN check of
+   *  exactly these bytes (cli-self-measure's view: `ckpt` — measured only when a person's own switch asks it); verdict null = not
+   *  measured. Only 'SAME' ever lets the switch's variable be set (src/file-checkpoints.js checkpointsPlan). */
+  ckptCaps() {
+    const cli = cliCaps.cliVersionOf(this._oatCli);
+    const fx = cli ? ckptSwitchOf(cli, this._oatFixture('ckpt')) : null;
+    const bin = this._oatCliBin, lm = this._cliMeasured;
+    const own = !fx && lm && cli && lm.cli === cli && bin && lm.sha256 === bin.sha256 && lm.ckpt && typeof lm.ckpt.verdict === 'string' ? lm.ckpt.verdict : null;
+    const verdict = fx || own || null;
+    return { cli: cli || null, verdict, from: fx ? 'fixture' : own ? 'hub' : null };
   }
   /** THE MINT'S OWN SCOPES for the hub's CLI (lane oat-add-door) → {ok, cli, scopes, from: 'fixture'|'hub'} — the release road's
    *  record of exactly this version (scripts/fixtures/oat-mint-scopes.json), else the hub's own check of exactly these bytes

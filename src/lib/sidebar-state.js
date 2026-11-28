@@ -596,6 +596,9 @@ export function installSidebarState(SidebarClass) {
     // re-checked itself on the next render while the run was isolated, and a
     // fork kept inheriting a preference the user had just revoked.
     if (config?.worktree === true || config?.worktree === false) clean.worktree = config.worktree;
+    // fileCheckpoints (B-437e U1, the files switch): ON or ABSENT — never a stored false, so a conversation that never touched it
+    // and one switched off read the same, as at 2.369.423 (no stored value changes its meaning)
+    if (config?.fileCheckpoints === true) clean.fileCheckpoints = true;
     // tools is OBJECT-valued (lane new-session-form): the conversation's 「可用工具」 pick — claude {allow, deny} lists or
     // codex {sandbox, approval} words — kept by SHAPE (the spawn re-judges it against the harness row on every resume)
     if (config?.tools && typeof config.tools === 'object' && !Array.isArray(config.tools)) {

@@ -131,6 +131,7 @@ const OWNERS = Object.freeze([
       name('utf8-stream'),   // B-b968: ONE UTF-8 decoder per terminal / conversation output stream (PURE; pty-duck, the re-attach shim, the agent's chat tail)
       name('helper-fact'),   // B-bc9f: a Claude settings file's key-helper fact — ONE rule for the create and a paired machine's probe (PURE)
       name('ckpt-switch'),   // row B-437e U0: the checkpoint switch's PURE verdict (the probe, the release road, their suites)
+      name('file-checkpoints'),   // row B-437e U1: the files switch's PURE plan at a start and its facts (the create, the attach frame, the list row)
       name('claude-entry-label'),   // 主开发 r4483: the entry label's PURE rule (the Claude adapter's chat env, the Settings words, the probe)
       name('entry-measure'),   // 主开发 r4483: the entry pair's PURE verdict (the probe, the release road, their suites)
       name('claude-route-names'),   // B-e7c0 cure: the CLI's route / credential names (PURE) the managed rule and the merge both read

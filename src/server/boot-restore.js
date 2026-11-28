@@ -203,6 +203,9 @@ function sessionFromMeta(meta, transportFacts) {
     _effort: meta.effort || null,
     _modelOrigin: meta.modelOrigin || null, _effortOrigin: meta.effortOrigin || null, // B-6b6d: the spawn's model/effort ORIGIN survives a restart (else the panel's honest row degrades to a guess)
     _outputStyle: meta.outputStyle || null, // 2.369.58: the chip must not report "default" for a session really running a style
+    // B-437e U1: the files switch AS THE RUNNING CLI STARTED WITH IT (its start's facts, kept in the meta) — kept as stored and read
+    // through factsFromMeta wherever they are said (liveFactOf); no free name here: a dozen suites lift this function on its own
+    ...(meta.fileCheckpoints && typeof meta.fileCheckpoints === 'object' ? { _fileCheckpointsFacts: meta.fileCheckpoints, _fileCheckpoints: meta.fileCheckpoints.on === true && Number(meta.fileCheckpoints.at) > 0 } : {}),
     _worktree: !!meta.worktree, _worktreePath: meta.worktreePath || null,
     _toolPick: meta.toolPick && typeof meta.toolPick === 'object' && !Array.isArray(meta.toolPick) ? meta.toolPick : null, // lane new-session-form: the 「可用工具」 pick the process was spawned with
     _vcs: meta.vcs && typeof meta.vcs === 'object' ? meta.vcs : null, _prLinks: Array.isArray(meta.prLinks) ? meta.prLinks : null, // design-unknown-records: the git chip + PR chips survive a restart

@@ -17,7 +17,8 @@ const { ensureGitIdentity } = require('./server/git-identity.js');   // lane doo
 const { MessageManager } = require('./message-manager');
 const { capsOf, worktreeRefusal, worktreeSpawnArgs, toolAllowlistArgs } = require('./backend-caps');
 const { spawnGroupIds } = require('./new-session-spec'); // PURE (lane new-session-form): the Task Groups a new session joins, in selection order
-const { get: harnessOf } = require('./harnesses'); // S9: store-side fork (opencode serve) before the spawn
+const { get: harnessOf, rewindFilesRoad } = require('./harnesses'); // S9: store-side fork (opencode serve) before the spawn · B-437e U1: the files road
+const FC = require('./file-checkpoints.js'); // PURE (row B-437e U1): the files switch's plan at a CLI's start
 const { createMessageManager } = require('./normalizers');
 const { cwdToProjectDir, findSessionJsonlPath, warmSessionJsonlAsync } = require('./session-store');
 const crypto = require('crypto');
@@ -1376,6 +1377,17 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           // descriptor's PURE plan, NON-secret by construction (the key rides localEnv / the 0600 file), ahead of the subcommand
           if (spawnAccount && Array.isArray(spawnAccount.argv) && spawnAccount.argv.length) spawnArgs = [...spawnAccount.argv, ...spawnArgs];
           let spawnEnvPairs = Object.entries(sessionSpec.env || {}).map(([k, v]) => `${k}=${v == null ? '' : String(v)}`);
+          // ── B-437e U1, THE FILES SWITCH (主开发 r5719 / r5725): the conversation's OWN switch (its session config `fileCheckpoints`, carried
+          // here like outputStyle; absent = off, as at 2.369.423). The harness's variable is set in THIS one env list — the spawn's own, on
+          // both transports, reaching no other child — and ONLY when the build that starts was measured SAME (src/file-checkpoints.js
+          // checkpointsPlan over accounts.ckptCaps: the release road's record, else the hub's own check). A paired machine's CLI is not
+          // this hub's build: unmeasured there. An unmeasured local build is asked of the hub's own check — only because this switch is on
+          const ckptWant = data.fileCheckpoints === true;
+          const ckptCaps = ckptWant && !data.hostId && accounts && typeof accounts.ckptCaps === 'function' ? (() => { try { return accounts.ckptCaps(); } catch { return null; } })() : null;
+          const ckptPlan = FC.checkpointsPlan({ want: ckptWant, filesSwitch: FC.filesSwitchOf(backend, { filesRoad: !!rewindFilesRoad(backend) }), mode: sessionMode, verdict: ckptCaps ? ckptCaps.verdict : null });
+          if (ckptPlan.env) for (const [k, v] of Object.entries(ckptPlan.env)) spawnEnvPairs.push(`${k}=${v}`);
+          if (ckptPlan.why === 'unmeasured' && !data.hostId && accounts && typeof accounts.askCkptMeasure === 'function') { try { accounts.askCkptMeasure(); } catch { } }
+          data._ckptFacts = FC.factsOf(ckptPlan, { version: ckptCaps ? ckptCaps.cli : null });
           // B-0f13: REMOTE claude terminal sessions get the SAME passive
           // statusline capture local ones have had since 2.60.0 — the script
           // ships with the agent tools (per-spawn tar), the cache lands in
@@ -1946,6 +1958,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           // must report what the session actually runs with, not just what the
           // client asked for (a default-sourced Concise showed as "默认")
           if (data._effOutputStyle) session._outputStyle = data._effOutputStyle;
+          if (data._ckptFacts) { session._fileCheckpointsFacts = data._ckptFacts; session._fileCheckpoints = data._ckptFacts.on === true; }   // B-437e U1: the files switch as this start set it
           if (data.worktree) session._worktree = true;   // owner ruling 9: the tick is a per-session fact (badge + Session Properties + resume carry)
           { const tp = toolAllowlistArgs({ backend, pick: data.tools }); if (tp.dirty) session._toolPick = tp.pick; }   // lane new-session-form: the 「可用工具」 pick as the spawn judged it (meta + resume carry)
           if (data.autoResume !== undefined && data.autoResume !== null) session._autoResume = !!data.autoResume;
@@ -2059,6 +2072,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             modelOrigin: session._modelOrigin || null, // B-6b6d: which fact the spawn's model/effort came from — a restart must not turn an honest
             effortOrigin: session._effortOrigin || null, // "this conversation's own value" row into a guess
             outputStyle: session._outputStyle || null, // 2.369.58: the EFFECTIVE response style survives a server restart (the chip otherwise reported "default" for a session really running one)
+            fileCheckpoints: session._fileCheckpointsFacts || null, // B-437e U1: the files switch as this start set it (a hub restart restores it: boot-restore)
             // AGENT BROWSER (P0, §3.2.1): the browser key is how a CONVERSATION
             // keeps one browser across resume/restart. This write is ALSO where
             // the conversation → key binding is recorded (r5): writeSessionMeta
@@ -2210,6 +2224,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
                   modelOrigin: session._modelOrigin || null,
                   effortOrigin: session._effortOrigin || null,
                   outputStyle: session._outputStyle || null,
+                  fileCheckpoints: session._fileCheckpointsFacts || null,
                   createdAt: session.createdAt,
                   webuiSessionId: id,
                   mode: sessionMode,

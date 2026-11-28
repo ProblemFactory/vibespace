@@ -376,12 +376,12 @@ console.log('— red controls');
   const drawn = { files: ['/w/a.js'], judged: [{ path: '/w/a.js', state: 'same', why: null }], plus: 2, minus: 1 };
   const r = await noReask.pressFiles({ session: c.session, msgId: c.pid, by: HUMAN, ...KA, choice: 'files', drawn, stat: stat(MT) });
   ok(r.ok === true && r.results.files.ok === true, 'RED CONTROL (the press without its re-check): files that moved under the confirm are put back');
-  const noDark = M.load('src/server/rewind-files-door.js', anchored(SRC, "  if (session._fileCheckpoints !== true) return plain;   // DARK until U1: no files choice is ever drawn\n", '', 'no dark check'), 'no-dark');
+  const noDark = M.load('src/server/rewind-files-door.js', anchored(SRC, "  if (session._fileCheckpoints !== true) return plain;   // the switch off, or the CLI started without it (B-437e U1): no files choice is ever drawn\n", '', 'no dark check'), 'no-dark');
   const d = conv({ fact: false, answers: [DRY()] });
   const rd = await noDark.filesConfirmOf({ session: d.session, msgId: d.pid, by: HUMAN, ...KA, stat: stat(MT) });
   ok(d.written.length === 1 && JSON.stringify(rd.choices) === '["conversation","files","both"]', 'RED CONTROL (no dark check): a conversation without the checkpoint fact is asked and offered the files');
   const PRESS = { canRewind: true, skippedLinks: 0 };
-  const noDarkPress = M.load('src/server/rewind-files-door.js', anchored(anchored(SRC, "  if (session._fileCheckpoints !== true) return { ok: false, reason: 'files-off', cls: F.FILES_REFUSALS['files-off'] };   // DARK until U1\n", '', 'press dark gate'),
+  const noDarkPress = M.load('src/server/rewind-files-door.js', anchored(anchored(SRC, "  if (session._fileCheckpoints !== true) return { ok: false, reason: 'files-off', cls: F.FILES_REFUSALS['files-off'] };   // the switch off (or the CLI started without it)\n", '', 'press dark gate'),
     "fileCheckpoints: session._fileCheckpoints === true }, choice, j.dry);", 'fileCheckpoints: true }, choice, j.dry);', 'press verdict fact'), 'no-dark-press');
   const dp = conv({ fact: false, answers: [DRY(), PRESS] });
   await noDarkPress.pressFiles({ session: dp.session, msgId: dp.pid, by: HUMAN, ...KA, choice: 'files', drawn, stat: stat(MT) });

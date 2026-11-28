@@ -511,7 +511,7 @@
    "file": "src/ckpt-switch.js",
    "keyedOn": "version",
    "needsReleaseOnOrdinaryUpdate": false,
-   "road": "the checkpoint switch's record is read only for the build it names (ckptSwitchOf: cliVersionOf(rec.cliVersion) === v, row B-437e U0); today only the release road prints it — U1 sets the switch per build behind ONE server setting (off as shipped), and a new build's pair rides the hub's own check of a new CLI (src/server/cli-self-measure.js, as the oat gate does), never a release (asked of 主开发 with U0)",
+   "road": "the checkpoint switch's record is read only for the build it names (ckptSwitchOf: cliVersionOf(rec.cliVersion) === v, row B-437e U0); U1 (主开发 r5719 / r5725) sets it at a chat start only for a build whose pair reads SAME, behind each conversation's OWN switch (off by default): the shipped fixture names the builds the release road measured, and a new build's pair rides the hub's own check (src/server/cli-self-measure.js askCkpt — once a build, only when a person's switch asks), never a release",
    "suite": "test-cli-self-measure",
    "match": "version-compare",
    "sites": 1
@@ -541,10 +541,10 @@
    "file": "src/accounts.js",
    "keyedOn": "version",
    "needsReleaseOnOrdinaryUpdate": false,
-   "road": "reads scripts/fixtures/oat-in-file.json (a table keyed by build): the release road's SEED; the hub's own ledger (data/cli-self-measure.json) answers every build it does not name — and scripts/fixtures/oat-mint-scopes.json (the mint's scopes per build, lane oat-add-door: the same SEED; the hub's own check answers a build it does not name)",
+   "road": "reads scripts/fixtures/oat-in-file.json (a table keyed by build): the release road's SEED; the hub's own ledger (data/cli-self-measure.json) answers every build it does not name — and scripts/fixtures/oat-mint-scopes.json (the mint's scopes per build, lane oat-add-door: the same SEED; the hub's own check answers a build it does not name) — and scripts/fixtures/claude-checkpoint-switch.json (the checkpoint pair per build, row B-437e U1: the same SEED; the hub's own check of the pair answers a build it does not name, only on a person's switch)",
    "suite": "test-cli-self-measure",
    "match": "json-table",
-   "sites": 2
+   "sites": 3
   },
   {
    "id": "record-oracle",
