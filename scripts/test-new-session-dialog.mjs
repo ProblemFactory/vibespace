@@ -1332,6 +1332,116 @@ try {
     await evalJs('app.hideDialogs(); true');
   }
 
+  // ═══ ⓛ THE KEYS AT CREATE (主开发 r5756 — the owner's «可以» to the mock: r5746 unit two) ═════════════════════════════════
+  // The right column's «Automation keys» row is ticks: one a key, none ticked by a default; a key the picked Task Group grants is
+  // ticked and LOCKED with its source and gets no second grant; a ticked key becomes the store's own grant for the new conversation
+  // on the person's Create press only (the real Create, the real spawn: ONE grant, subject session:<its id>, reach opened); a kept
+  // reopen reads the store again and keeps the ticks; the vault locked and the store unreadable are said by name, the conversation
+  // created either way; a grant refused after the create is said once by name. The fixtures: the vault set up, the keys minted and
+  // granted, the Task Group made — each by its product road (the page's own doors); the damaged store is a disk fault (no product
+  // road makes one) planted as the bytes a fault leaves, and put back.
+  console.log('ⓛ the automation keys ticked at Create (r5756 — r5746 unit two)');
+  {
+    const papi = (method, p, body) => evalJs(`fetch(${JSON.stringify(p)}, { method: ${JSON.stringify(method)}, headers: { 'Content-Type': 'application/json' }${body ? `, body: ${JSON.stringify(JSON.stringify(body))}` : ''} }).then(async (r) => ({ status: r.status, json: await r.json().catch(() => null) }))`);
+    const keysNow = async () => (((await papi('GET', '/api/automation/keys')).json || {}).keys || []);
+    const KEYROWS = `[...document.querySelectorAll('#ns-right [data-key-row]')].filter((r) => r.getClientRects().length).map((r) => { const i = r.querySelector('input'); return { id: r.dataset.keyRow, name: (r.querySelector('.ns-acc-n') || {}).textContent || '', ticked: !!(i && i.checked), locked: !!(i && i.disabled), text: r.textContent }; })`;
+    const SAY = `(() => { const s = document.querySelector('#ns-right [data-key-say]'); return s ? { kind: s.dataset.keySay, text: s.textContent } : null; })()`;
+    const su = await papi('POST', '/api/vault/setup', { password: 'ⓛ lane second password' });
+    const gOps = (await (await fetch(`http://127.0.0.1:${PORT}/api/tasks`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ title: 'Ops lane', folders: [] }) })).json())?.task?.id;
+    const mint = async (name) => ((await papi('POST', '/api/automation/keys', { name, scopes: ['conversations.rename'] })).json || {}).key || null;
+    const kDeploy = await mint('Deploy bot'), kNightly = await mint('Nightly report'), kFleet = await mint('Fleet notices');
+    const gF = await papi('POST', `/api/automation/keys/${kFleet && kFleet.id}/grants`, { subjects: [`group:${gOps}`] });
+    check('ⓛ the fixtures by their product roads: the vault set up, a Task Group, three keys minted, «Fleet notices» granted to the group', su.status === 200 && !!gOps && !!kDeploy && !!kNightly && !!kFleet && gF.status === 200, { su: su.status, gOps, keys: [kDeploy, kNightly, kFleet].map((k) => k && k.id), gF: gF.status });
+    await waitFor(`!!app.sidebar._taskById(${JSON.stringify(gOps)})`, 10000);
+    await openNs({ taskIds: [gOps] });
+    await waitFor(`${KEYROWS}.length === 3`, 8000);
+    const r0 = await evalJs(KEYROWS), by0 = Object.fromEntries(r0.map((r) => [r.id, r]));
+    check('ⓛ the row is TICKS — one a key, none ticked by a default; «Fleet notices», which the picked group grants, ticked and LOCKED with its source', r0.length === 3
+      && by0[kFleet.id] && by0[kFleet.id].ticked && by0[kFleet.id].locked && /Through Task Group/.test(by0[kFleet.id].text) && by0[kFleet.id].text.includes('Ops lane')
+      && [kDeploy.id, kNightly.id].every((id) => by0[id] && !by0[id].ticked && !by0[id].locked), r0);
+    check('ⓛ no value is drawn: the row shows names and verbs only (no vsak_ anywhere in the dialog)', !(await evalJs(`document.getElementById('dialog-new-session').innerHTML.includes('vsak_')`)));
+    // the person ticks «Deploy bot»; a door keeps the form; the kept reopen reads the store again (a key minted meanwhile shows) and keeps the tick
+    await realClick(`#ns-right input[data-key-tick="${kDeploy.id}"]`);
+    await waitFor(`!!document.querySelector('#ns-right input[data-key-tick="${kDeploy.id}"]:checked')`, 3000);
+    await evalJs(`(() => { const d = [...document.querySelectorAll('#ns-right [data-door="keys"]')].find((x) => x.getClientRects().length); d && d.click(); return !!d; })()`);
+    await waitFor(`!(${dialogVisible})`, 4000);
+    for (const w of await evalJs(`[...app.wm.windows.values()].filter((w) => w.type === 'vault').map((w) => w.id)`)) await evalJs(`app.wm.closeWindow(${JSON.stringify(w)}); true`);
+    const kLate = await mint('Late key');
+    await evalJs(`app.showNewSessionDialog(); true`); await waitFor(dialogVisible, 5000);
+    await waitFor(`${KEYROWS}.length === 4`, 8000);
+    const r1 = await evalJs(KEYROWS), by1 = Object.fromEntries(r1.map((r) => [r.id, r]));
+    check('ⓛ the kept reopen read the store AGAIN (the key minted meanwhile is a row) and KEPT the tick («Deploy bot» still ticked)', !!kLate && r1.length === 4 && !!by1[kLate.id] && by1[kDeploy.id] && by1[kDeploy.id].ticked && !by1[kLate.id].ticked, r1);
+    // THE CREATE — the real one (the stub of the earlier rows taken away): the spawn, its own id, then the grant
+    await evalJs('delete app.createSession; true');
+    await evalJs(`document.getElementById('input-cwd').value = ${JSON.stringify(CWD)}; document.getElementById('input-session-name').value = 'ⓛ keys at create'; true`);
+    await realClick('#dialog-new-session .btn-create');
+    const t0 = Date.now(); let ks = [];
+    while (Date.now() - t0 < 30000) { ks = await keysNow(); if ((ks.find((k) => k.id === kDeploy.id) || { grants: [] }).grants.some((g) => /^session:/.test(g.subject))) break; await sleep(250); }
+    const gOfNow = (list, id) => (list.find((k) => k.id === id) || { grants: [] }).grants;
+    const gOf = (id) => gOfNow(ks, id);
+    const dep = gOf(kDeploy.id).filter((g) => /^session:/.test(g.subject));
+    check(`ⓛ Create: «Deploy bot» became the store's OWN grant for the new conversation — ONE grant (${dep.map((g) => g.subject).join(', ')}), the narrowest reach`, dep.length === 1 && (dep[0].reach === undefined || dep[0].reach === 'opened' || (dep[0].reach && dep[0].reach.kind === 'opened') || JSON.stringify(dep[0].reach) === '"opened"'), dep);
+    check('ⓛ nothing else was written: the unticked keys have no grant; «Fleet notices» (reached through its group) got NO second grant', gOf(kNightly.id).length === 0 && gOf(kLate.id).length === 0 && gOf(kFleet.id).length === 1 && gOf(kFleet.id)[0].subject === `group:${gOps}`, { nightly: gOf(kNightly.id), late: gOf(kLate.id), fleet: gOf(kFleet.id) });
+    const cid = dep.length ? dep[0].subject.slice(8) : null;
+    check('ⓛ the grant names the conversation the Create made (its own id, which the hub knows)', !!cid && await waitFor(`(app.sidebar?._webuiSessions || []).some((s) => (s.backendSessionId || s.claudeSessionId) === ${JSON.stringify(cid)})`, 8000), { cid });
+    // RED CONTROL: the release's Create (it sent no keys — its call witnessed by its own count): the ticked key gets NO grant
+    { await evalJs(`(() => { window.__releaseKeys = 0; app._nsKeyTicks = function () { window.__releaseKeys++; return []; }; return true; })()`);
+      await openNs({ taskIds: [gOps] }); await waitFor(`${KEYROWS}.length === 4`, 8000);
+      await realClick(`#ns-right input[data-key-tick="${kLate.id}"]`);
+      await waitFor(`!!document.querySelector('#ns-right input[data-key-tick="${kLate.id}"]:checked')`, 3000);
+      await evalJs(`document.getElementById('input-cwd').value = ${JSON.stringify(CWD)}; document.getElementById('input-session-name').value = 'ⓛ release create'; true`);
+      const ids0 = await evalJs(`(app.sidebar?._webuiSessions || []).map((s) => s.id)`);
+      await realClick('#dialog-new-session .btn-create');
+      // its OWN id announced — the moment the form's grants are written (syncSessionIdentity): the red is read after it
+      const made = await waitFor(`(app.sidebar?._webuiSessions || []).some((s) => !${JSON.stringify(ids0)}.includes(s.id) && (s.backendSessionId || s.claudeSessionId))`, 20000);
+      await sleep(1500);
+      const ran = await evalJs('window.__releaseKeys'), late = gOfNow(await keysNow(), kLate.id);
+      await evalJs('(() => { delete app._nsKeyTicks; return true; })()');
+      check('ⓛ RED CONTROL — the release\'s Create (no keys sent, its call witnessed): the conversation is made and the ticked key has NO grant — the leg above would be red', ran === 1 && made && late.length === 0, { ran, made, late }); }
+    // THE VAULT LOCKED: said by name, the ticks still offered (a ticked key is granted now, works after the unlock)
+    await papi('POST', '/api/vault/lock');
+    await openNs({ taskIds: [gOps] });
+    await waitFor(`(${SAY} || {}).kind === 'locked'`, 8000);
+    const locked = await evalJs(SAY), r2 = await evalJs(KEYROWS);
+    check('ⓛ the vault locked: the row says so BY NAME — a key ticked here is granted now and works once the vault is unlocked; the ticks are still offered', !!locked && /vault is locked/.test(locked.text) && r2.some((r) => !r.locked), { locked, n: r2.length });
+    // THE STORE UNREADABLE (a disk fault's bytes, put back after): said by name, no tick offered, the conversation created anyway
+    const STORE = path.join(wt, 'data', 'automation-keys.json');
+    const good = fs.existsSync(STORE) ? fs.readFileSync(STORE) : null;
+    if (!good) console.log('  ⊘ SKIP ⓛ the store unreadable: the keys file was not found where the hub keeps it — the plant could not be made');
+    else {
+      fs.writeFileSync(STORE, '{"keys": [ — a torn write', { mode: 0o600 });
+      await openNs({ taskIds: [gOps] });
+      await waitFor(`(${SAY} || {}).kind === 'unread'`, 8000);
+      const un = await evalJs(SAY), r3 = await evalJs(KEYROWS);
+      check('ⓛ the store unreadable: the row says so BY NAME with its why — this conversation is created without them; no tick is offered', !!un && /could not be read/.test(un.text) && /created without them/.test(un.text) && r3.length === 0, { un, r3 });
+      fs.writeFileSync(STORE, good, { mode: 0o600 });
+    }
+    // A GRANT REFUSED AFTER THE CREATE: the key revoked (its product door) between the person's tick and the Create — said ONCE,
+    // by the key's name; the conversation stays. (A key with no grant: its revoke moves no grant row, so the open form still draws
+    // it ticked — the scene's witness, read right before the press; a scene that did not form is a named skip.)
+    await papi('POST', '/api/vault/unlock', { password: 'ⓛ lane second password' });
+    await openNs({ taskIds: [gOps] });
+    await waitFor(`${KEYROWS}.length === 4`, 8000);
+    await realClick(`#ns-right input[data-key-tick="${kNightly.id}"]`);
+    await waitFor(`!!document.querySelector('#ns-right input[data-key-tick="${kNightly.id}"]:checked')`, 3000);
+    const rv = await papi('POST', `/api/automation/keys/${kNightly.id}/revoke`);
+    await sleep(400);
+    const formed = rv.status === 200 && await evalJs(`!!document.querySelector('#ns-right input[data-key-tick="${kNightly.id}"]:checked')`);
+    if (!formed) console.log(`  ⊘ SKIP ⓛ a grant refused after the create: the scene did not form (revoke ${rv.status}; the form no longer drew the key ticked at the press)`);
+    else {
+      await evalJs(`document.getElementById('input-cwd').value = ${JSON.stringify(CWD)}; document.getElementById('input-session-name').value = 'ⓛ refused grant'; true`);
+      const live0 = await evalJs(`(app.sidebar?._webuiSessions || []).length`);
+      await realClick('#dialog-new-session .btn-create');
+      const said = await waitFor(`[...document.querySelectorAll('#global-toasts .global-toast')].some((t) => t.textContent.includes('Nightly report') && /Could not give the automation key/.test(t.textContent) && /revoked/.test(t.textContent))`, 30000);
+      await sleep(1500);
+      const n = await evalJs(`[...document.querySelectorAll('#global-toasts .global-toast')].filter((t) => t.textContent.includes('Nightly report')).length`);
+      const made = await waitFor(`(app.sidebar?._webuiSessions || []).length > ${live0}`, 5000);
+      const none = gOfNow(await keysNow(), kNightly.id).length === 0;
+      check('ⓛ a grant refused after the create (the key revoked between the tick and the press): said ONCE, by the key\'s name and why; the conversation stays; nothing written', said && n === 1 && made && none, { said, n, made, none });
+    }
+    await evalJs('app.hideDialogs(); true');
+  }
+
   // ═══ I a paired machine that cannot be reached: the refusal in the field, the hub lives ══════════════════════════
   console.log('I the host row with a machine that cannot be reached (lane hub-dies-dead-ssh-host)');
   let iHost = null, iWords = null; // I6's machine + words, for the RED CONTROL's run of the same leg

@@ -3569,6 +3569,11 @@ html[data-vc="regular"] #all-sessions-list { overflow: visible !important; flex:
 #ns-right .ns-acc.granted, .mu-section .ns-acc.granted { cursor: default; }
 #ns-right .ns-acc input, .mu-section .ns-acc input { accent-color: var(--accent); width: 14px; height: 14px; margin: 0; }
 #ns-right .ns-acc .ns-acc-n, .mu-section .ns-acc .ns-acc-n { font-weight: 500; white-space: nowrap; display: inline-flex; gap: 5px; align-items: center; }
+/* r5746 unit two — an automation key's tick: its verbs and a 「除了」 that leaves it out stand under its name; the vault locked and
+   the store unreadable are said in the row (theme variables only) */
+#ns-right .ns-key .ns-key-verbs, #ns-right .ns-key .ns-key-left, .mu-section .ns-key .ns-key-verbs, .mu-section .ns-key .ns-key-left { grid-column: 2 / -1; }
+#ns-right .ns-key-say, .mu-section .ns-key-say { color: var(--yellow, #e5c07b); }
+#ns-right .ns-key-say.err, .mu-section .ns-key-say.err { color: var(--red, #e55); }
 .ns-exc { display: inline-flex; align-items: center; gap: 3px; font-size: 10.5px; color: var(--text-secondary); border: 1px dashed var(--border-active); border-radius: 8px; padding: 0 6px; line-height: 16px; }
 .ns-exc b { font-weight: 500; color: var(--text); }
 .ns-plain { font-size: 11.5px; color: var(--text-secondary); line-height: 1.5; padding: 8px 10px; }

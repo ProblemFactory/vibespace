@@ -38,11 +38,13 @@ import { UI_ICONS } from './icons.js';
 import { terminalOnly, toolAllowlistFor, toolAllowlistArgs, worktreeCapsFor } from './agent-meta.js';
 import { grainState } from './channel-filter-editor.js';
 import * as CF from '../channel-filter.js';   // THE channel door's verdict (rowNames) — the account model asks it (unit what-it-may-use)
-import { provRow, accLine, doorBtn, grantedAccountHtml, tickAccountHtml } from './may-use-rows.js';
+import { provRow, accLine, doorBtn, grantedAccountHtml, tickAccountHtml, keyRowHtml } from './may-use-rows.js';
+import { listedUseRow } from '../automation-keys.js'; // r5746 unit two: a listed grant's row, for THE model's verdict
+import * as GM from '../grant-model.js'; // THE grant model (admits) — the key ticks never judge membership by themselves
 import { openVaultWindow } from './vault-window.js';
 import { withCreateAccess } from '../new-session-spec.js';
 import { pendingBindVerdict } from './fork-groups.js'; // PURE: the task binds' rule — the session's OWN id, once announced
-import { FOLD_ROWS, unfoldReasons, foldPlan, footerChips, createRefusal, toolCycle, toolPickOf, codexPreset, toolChipText, accountRows, toggleGroup, groupReach, resourceSummary, nameHint, folderOnOpen, folderOnGroups, folderOnEdit, folderOnCommit, folderOnLeave, folderShows } from './new-session-model.js';
+import { FOLD_ROWS, unfoldReasons, foldPlan, footerChips, createRefusal, toolCycle, toolPickOf, codexPreset, toolChipText, accountRows, keyRows, keyTicksToWrite, lineageOf, toggleGroup, groupReach, resourceSummary, nameHint, folderOnOpen, folderOnGroups, folderOnEdit, folderOnCommit, folderOnLeave, folderShows } from './new-session-model.js';
 import { VC_PHONE_MEDIA } from '../viewport-class.js'; // lane duo-build-1: the phone paths' ONE media list (compact ∪ regular)
 
 const FOLD_KEY = 'vs.newSession.moreOpen';   // a per-device UI pref: '1' = the fold is open
@@ -74,7 +76,7 @@ export function installNewSessionForm(App) {
       const reread = () => { if (!shown()) return; clearTimeout(this._nsLiveT); this._nsLiveT = setTimeout(() => {
         if (!shown()) return; if (busy()) { this._nsLiveOwed = true; return; } this._nsLiveOwed = false;
         const adm = this._nsAdmits; if (adm && typeof this._loadNsAdmits === 'function') { this._nsAdmitsAsk = null; this._loadNsAdmits(adm.key ? String(adm.key).split(',') : [], adm.sig); }
-        this._nsLoadAccounts(); }, 150); };
+        this._nsLoadAccounts(); this._nsLoadKeys(); }, 150); };
       this._nsLiveReread = reread;
       const sync = getStateSync(); if (sync) { try { sync.init('grants'); sync.on('grants', '*', reread); } catch { /* no mirror: the open and the interactions still paint */ } }
       // a channel signal re-reads only at an ACCOUNT-level change (it names no conversation: auth, enable, grains) — never at a message
@@ -88,7 +90,7 @@ export function installNewSessionForm(App) {
       document.addEventListener('pointerup', settle, true); document.addEventListener('pointercancel', settle, true); right?.addEventListener('focusout', settle);
     }
 
-    this._ns = { taskIds: [], ticks: {}, tools: {}, adapters: null, grains: {}, excepts: {}, open: {}, harness: null, isGit: false, gitFor: '', cwd: null, folder: null };
+    this._ns = { taskIds: [], ticks: {}, keyTicks: {}, keys: null, tools: {}, adapters: null, grains: {}, excepts: {}, open: {}, harness: null, isGit: false, gitFor: '', cwd: null, folder: null };
     for (const k of FOLD_ROWS) { const row = $(FOLD_IDS[k]); if (row && !row.__nsHome) { const a = document.createComment('ns-home:' + k); row.before(a); row.__nsHome = a; } }
     $('ns-more-toggle')?.addEventListener('click', () => {
       const b = $('ns-more-toggle'); const open = b.getAttribute('aria-expanded') !== 'true';
@@ -133,6 +135,9 @@ export function installNewSessionForm(App) {
     $('ns-right')?.addEventListener('change', (e) => {
       const x = e.target.closest('input[data-acc]');
       if (x) { this._ns.ticks[x.dataset.acc] = !!x.checked; if (!x.checked) delete this._ns.ticks[x.dataset.acc]; this._nsPaintRight(); }
+      // r5746 unit two: a key's tick — the person's own (none ticked by a default); Create writes it, nothing before
+      const k = e.target.closest('input[data-key-tick]');
+      if (k) { if (k.checked) this._ns.keyTicks[k.dataset.keyTick] = true; else delete this._ns.keyTicks[k.dataset.keyTick]; this._nsPaintRight(); }
     });
   };
 
@@ -140,13 +145,14 @@ export function installNewSessionForm(App) {
   App.prototype._nsOpen = function ({ taskIds = [] } = {}) {
     this._nsSetup();
     const known = new Set((this.sidebar?._tasks || []).map((g) => g.id));
-    this._ns = { ...this._ns, taskIds: (Array.isArray(taskIds) ? taskIds : []).filter((id) => known.has(id)), ticks: {}, tools: {}, adapters: null, grains: {}, excepts: {}, open: {}, harness: null, isGit: false, gitFor: '', cwd: null, folder: null };
+    this._ns = { ...this._ns, taskIds: (Array.isArray(taskIds) ? taskIds : []).filter((id) => known.has(id)), ticks: {}, keyTicks: {}, keys: null, tools: {}, adapters: null, grains: {}, excepts: {}, open: {}, harness: null, isGit: false, gitFor: '', cwd: null, folder: null };
     this._nsAdmits = null; this._nsAdmitsAsk = null; // the profiles' admission is asked again on every open (their lists may have changed since)
     this._nsLiveOwed = false; this._nsPressing = false; // B-a858: nothing owed or held from an earlier open
     const more = $('ns-more-toggle');
     let open = false; try { open = localStorage.getItem(FOLD_KEY) === '1'; } catch { }
     more?.setAttribute('aria-expanded', String(open));
     this._nsLoadAccounts();
+    this._nsLoadKeys();
     this._nsRender();
   };
 
@@ -218,6 +224,16 @@ export function installNewSessionForm(App) {
     const rows = this._nsAccountRows();
     return rows.filter((r) => !r.granted && this._ns.ticks[r.id]).map((r) => ({ id: r.id, label: r.label }));
   };
+  /** r5746 unit two: the keys as ticks — THE grant model's verdict over each listed grant (its 「除了」 riding it), the asker a
+   *  conversation not created yet in the picked groups and their parents (PURE keyRows / lineageOf). */
+  App.prototype._nsKeyRows = function () {
+    const k = this._ns && this._ns.keys;
+    if (!k || !k.ok) return [];
+    const ids = this._nsTaskIds?.() || [];
+    return keyRows(k.list, ids, lineageOf(ids, this.sidebar?._tasks || []), (g, F) => { const row = listedUseRow(g); return row ? GM.admits([row], F) : null; });
+  };
+  /** What Create writes: the ticked keys not reached already (a reached key gets no second grant). */
+  App.prototype._nsKeyTicks = function () { return this._ns && this._ns.keys && this._ns.keys.ok ? keyTicksToWrite(this._nsKeyRows(), this._ns.keyTicks) : []; };
 
   /** The path field told us (contract onState) — the footer's refusal, the name's placeholder, the git probe. */
   App.prototype._nsCwdState = function (v) {
@@ -442,6 +458,16 @@ export function installNewSessionForm(App) {
     this._ns.adapters = adapters; this._ns.grains = grains; this._ns.excepts = excepts;
     this._nsPaintRight();
   };
+  /** r5746 unit two — 「自动化密钥」 READ: the store's own list (GET /api/automation/keys — the records and their grants, never a
+   *  value; the vault's state rides it). A list HELD unread (its `held`) or refused is said by name — never an empty list. */
+  App.prototype._nsLoadKeys = async function () {
+    const seq = (this._nsKeySeq = (this._nsKeySeq || 0) + 1);
+    const r = await fetchJson('/api/automation/keys');
+    if (seq !== this._nsKeySeq || !this._ns) return;
+    this._ns.keys = r && r.ok && !r.held ? { ok: true, state: String(r.state || ''), list: Array.isArray(r.keys) ? r.keys : [] }
+      : { ok: false, why: (r && r.held && r.held.why) || (r && (r.error || r.code)) || t('server unreachable') };
+    this._nsPaintRight();
+  };
   /** The header's Agent | Terminal — THE one mode door (one choice, one place). Terminal = a login shell with no harness:
    *  the backing select takes its shell option through applyBackend (the ONE road); the harness picked so far is kept for
    *  the way back. The harness's own terminal UI is NOT this switch — it is the fold's tick (#input-tui). */
@@ -522,7 +548,7 @@ export function installNewSessionForm(App) {
     if (!line) { line = document.createElement('div'); line.className = 'ns-kept'; line.setAttribute('role', 'status'); dlg.querySelector('.ns-head')?.after(line); }
     line.innerHTML = `<span>${escHtml(t('What you entered was kept.'))}</span><button type="button" class="ns-kept-empty">${escHtml(t('Start empty'))}</button>`;
     line.querySelector('.ns-kept-empty').addEventListener('click', () => { const args = kept.args || {}; this._nsKept = null; this.showNewSessionDialog(args); });
-    this._nsLoadAccounts?.(); this._nsRender?.();
+    this._nsLoadAccounts?.(); this._nsLoadKeys?.(); this._nsRender?.();   // a kept reopen reads the stores again, its ticks kept
   };
 
   /** A door: the store's own window. The dialog closes (it is a modal over the workspace: the store's window cannot be used beside it),
@@ -644,8 +670,21 @@ export function installNewSessionForm(App) {
     }
     const vault = { key: 'vault', cls: 'fact', data: 'data-fact="vault"', icon: ic('lock'), name: t('Vault'), what: t('2FA codes and security keys (passkeys) — by purpose: the agent gets the purpose, never the value'), end: doorBtn('vault', t('Vault')) };
     vault.sum = t('By purpose — the agent gets the purpose, never the value'); vault.body = `<div class="ns-pv-via dim">${escHtml(vault.what)}</div><div class="ns-res-door">${vault.end}</div>`;
-    const keys = { key: 'keys', cls: 'fact', data: 'data-fact="keys"', icon: ic('info'), name: t('Automation keys'), what: t('Who may use which key is set in the Automation keys window'), end: doorBtn('keys', t('Automation keys')) };
-    keys.sum = keys.what; keys.body = `<div class="ns-res-door">${keys.end}</div>`;
+    // 自动化密钥 (r5746 unit two — the owner's «可以» to the mock): one tick per key, none ticked by a default; a key the picked
+    // groups (their parents too) or All agents already grant is ticked and locked with its source and its 「除了」; the vault
+    // locked and the store unreadable are said by name — the conversation is created either way
+    const ks = this._ns.keys, kRows = this._nsKeyRows();
+    const keyDoor = doorBtn('keys', t('Automation keys window'));
+    const keySay = !ks ? `<div class="ns-pv-via dim" data-key-say="reading">${escHtml(t('Reading the automation keys…'))}</div>`
+      : !ks.ok ? `<div class="ns-pv-via ns-key-say err" data-key-say="unread">${escHtml(t('The automation keys could not be read ({why}): this conversation is created without them', { why: ks.why }))}</div>`
+        : ks.state === 'locked' && kRows.length ? `<div class="ns-pv-via ns-key-say" data-key-say="locked">${escHtml(t('The vault is locked: a key ticked here is granted now and works once you unlock the vault'))}</div>` : '';
+    const keyLines = ks && ks.ok ? (kRows.map((r) => keyRowHtml(r, { ticked: !!this._ns.keyTicks[r.id], groupNameOf: (id) => groupName(this.sidebar?._taskById?.(id) || { id }), exceptName: (p) => this._nsExceptName(p), quoted,
+      words: [t('Given to this conversation at create'), t('Not given — tick to give it to this conversation')] })).join('')
+      || `<div class="ns-pv-via dim" data-key-say="none">${escHtml(t('No automation key yet'))}</div>`) : '';
+    const kReached = kRows.filter((r) => r.reached).length, kTicked = kRows.filter((r) => !r.reached && this._ns.keyTicks[r.id]).length;
+    const keys = { key: 'keys', data: 'data-row="keys"', icon: ic('link'), name: t('Automation keys'), what: t('An outside party uses a key on its behalf — one tick per key; its value is never shown'), end: keyDoor,
+      sub: keySay + keyLines, body: keySay + keyLines + `<div class="ns-res-door">${keyDoor}</div>`,
+      sum: !ks ? t('Reading the automation keys…') : !ks.ok ? t('could not be read') : t('{n} of {m} ticked', { n: kReached + kTicked, m: kRows.length }) };
     const foot = `<div class="ns-reach-foot">${ic('info')} <span>${escHtml(t('A new conversation gets only what its Task Groups already grant; what you tick here is written into the same permission record'))}</span></div>`;
     const res = [sessions, chan, browser, vault, keys].filter(Boolean);
     if (phone) {
@@ -660,10 +699,10 @@ export function installNewSessionForm(App) {
   };
 
   /** Create answered (createSession's onCreateResult): the grants that wait for the conversation's own id. */
-  App.prototype._nsCreated = function (msg, { channels = [] } = {}) {
+  App.prototype._nsCreated = function (msg, { channels = [], keys = [] } = {}) {
     if (!msg || !msg.sessionId) return;
-    if (!channels.length && !msg.toolPick) return;
-    (this._nsPendingGrants ??= new Map()).set(msg.sessionId, { channels, toolPick: msg.toolPick || null, at: Date.now() });
+    if (!channels.length && !keys.length && !msg.toolPick) return;
+    (this._nsPendingGrants ??= new Map()).set(msg.sessionId, { channels, keys, toolPick: msg.toolPick || null, at: Date.now() });
   };
   /** The id exists now — THE TASK BINDS' OWN RULE (src/lib/fork-groups.js pendingBindVerdict over the live list: the
    *  session's OWN id, once the harness announced it; listed-then-gone drops it): the 「可用工具」 pick becomes the
@@ -682,6 +721,19 @@ export function installNewSessionForm(App) {
     const key = { backend: live.backend || 'claude', backendSessionId: cid };
     if (p.toolPick) { try { this.sidebar?.setSessionConfig?.(key, { ...(this.sidebar?.getSessionConfig?.(key) || {}), tools: p.toolPick }); } catch { } }
     for (const acc of p.channels) this._nsWriteAccess(acc, cid);
+    for (const k of p.keys || []) this._nsWriteKeyGrant(k, cid);   // r5746 unit two: each ticked key, the store's own grant
+  };
+  /** r5746 unit two — A TICKED KEY BECOMES THAT STORE's OWN GRANT for the conversation: POST /api/automation/keys/:id/grants
+   *  {subjects: ['session:<its id>'], reach: 'opened'} → the engine's grant() and the tree's one grant model (its use row in the
+   *  grants store) — the narrowest reach (the key's openings only); a person's door (the page's sign-in: an agent's token is
+   *  refused human_only). Written once the conversation's id exists, from the person's Create press (the form) or their tick
+   *  (Properties). A refusal is said ONCE by name (a key revoked meanwhile, the store unreadable) — the conversation stays.
+   *  → true when the grant landed. */
+  App.prototype._nsWriteKeyGrant = async function (key, cid) {
+    const r = await fetchJson(`/api/automation/keys/${encodeURIComponent(key.id)}/grants`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ subjects: [`session:${cid}`], reach: 'opened' }) });
+    if (r && r.ok) { try { window.__vsOp?.('ns-key-grant', { key: key.id }); } catch { } return true; }
+    showToast(t('Could not give the automation key “{name}” to this conversation: {why}', { name: key.name || key.id, why: (r && (r.error || r.code)) || t('server unreachable') }), { type: 'error', duration: 9000 });
+    return false;
   };
   App.prototype._nsWriteAccess = async function (acc, cid, again = true) {
     const st = await grainState({ kind: 'account', adapter: { id: acc.id } });

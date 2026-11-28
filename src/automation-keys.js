@@ -367,6 +367,17 @@ function reachRowOf(g) {
   return !m ? null : m.unknown ? { door: 'automation-key-reach', resource: g.id || '-', to: 'unreadable' } : { door: 'automation-key-reach', resource: g.id || '-', to: m.to, except: [] };
 }
 /** The use row a NEW grant writes (the ONE writer's input): its subject as the grant model's principal. */
+/** r5746 unit two (the New Session form's key ticks): the use row of a grant AS THE LIST SHOWS IT (engine.list(): its subject,
+ *  its 「除了」 and «仅本组» — never the stored row) — the row grant() wrote (useRowForSubject + its except + only), so a page that
+ *  holds only the list asks THE model's verdict (grant-model admits) over the same row. null: an outside caller, a subject this
+ *  release cannot read. */
+function listedUseRow(g) {
+  if (!g || g.subject === 'external') return null;
+  const m = GM.fromAutomationGrant({ subject: g.subject });
+  if (!m) return null;
+  const to = m.to.map((e) => (e.kind === 'group' && g.only === true ? { ...e, only: true } : e));
+  return { door: 'automation-key-use', resource: String(g.id || '-'), to, except: Array.isArray(g.except) ? g.except : [] };
+}
 function useRowForSubject(subject) { const m = GM.fromAutomationGrant({ subject }); return m ? { to: m.to, except: [] } : null; }
 /** The reach row a grant writes for a reach summary (null = 'opened' — no row). */
 function reachRowFor(reach) { const m = GM.fromAutomationReach(reach); return !m || m.unknown ? null : { to: m.to, except: [] }; }
@@ -847,6 +858,7 @@ module.exports = {
   KEY_ID_RE, VALUE_PREFIX, VALUE_RE, ENTRY_PREFIX, NAME_MAX, SUBJECT_RE, EVERYONE_SUBJECT, MODES, REACHES, ASK_TTL_MS, ASK_QUIET_MS, AUDIT_FILE, STORE_FILE, FEEDBACK_ID_RE, RELEASE_RE, NOTE_MAX,
   SCOPES, VERBS, scopeOf, CODES, pinMoneyVerdict, keyOf, publicKey, grantOf, reachOf, reachKind, widestReach, viaRank, isSubject, callerSubjects, openedOf, reachVerdict,
   subjectOfRow, reachOfRow, useRowOf, reachRowOf, useRowForSubject, reachRowFor,   // lane grants-unify
+  listedUseRow,   // r5746 unit two: the form's key ticks
   useVerdict, pickKey, mintPlan, scopesPlan, editPlan, scopesChangeWords, entryOf, keyIdOfEntry, identityOf, argsSummary, auditLine,
   LIMIT_FIELDS, LIMIT_CODES, OPEN_MODES, HARNESS_DEFAULT, SUBSCRIPTION, DEFAULT_LIMITS, ALL_PATHS, allPaths, normPath, limitsOf, limitsPlan, limitsWords, openLimitsVerdict, permissionResolvedVerdict,
   NAMED_MAX, limitSetView, FAMILIES, familyOf, verbFamilies, grantEnded, grantOrder, pruneWords,   // lane vault-key-row-compact

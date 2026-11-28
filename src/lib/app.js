@@ -1769,7 +1769,8 @@ class App {
       // q-053 §3: the account's provider serves no model — the row says so with its door; Create says it too, never spawns
       if (document.querySelector('#row-model .ns-models-none:not(.hidden)')) { showToast(t('This account’s provider has no models — set them up first'), { type: 'error' }); return; }
       const channels = this._nsChannelTicks?.() || [];
-      this.createSession({ ...plan.payload, onCreateResult: (ok, msg) => { if (ok) this._nsCreated?.(msg, { channels }); }, openAt });
+      const keys = this._nsKeyTicks?.() || [];   // r5746 unit two: the ticked automation keys — granted once its id exists
+      this.createSession({ ...plan.payload, onCreateResult: (ok, msg) => { if (ok) this._nsCreated?.(msg, { channels, keys }); }, openAt });
       this.hideDialogs();
     });
 

@@ -8,8 +8,11 @@
 //   grantedAccountHtml(r, {groupNameOf, exceptName, quoted}) — a channel account a Task Group (or everyone) grants: ticked and
 //                                  locked, «through …», its 「除了」, the door to the Channels window
 //   tickAccountHtml(r, {ticked, words: [on, off]}) — a channel account the person ticks (the form: at create; Properties: now)
+//   keyRowHtml(r, {ticked, words, groupNameOf, exceptName, quoted, busy}) — an automation key (r5746 unit two): reached ⇒ ticked
+//                                  and locked with its source and its 「除了」; else the person's tick (the form: at create; Properties: now)
 import { escHtml } from './utils.js';
 import { t } from './i18n.js';
+import { SCOPES } from '../automation-keys.js'; // PURE: the closed table of verbs — a key's verbs in their own words
 
 export const doorBtn = (door, label, extra = '') => `<button type="button" class="ns-link" data-door="${door}" ${extra}>${escHtml(label)} ›</button>`;
 // one resource = { key, cls, icon, name, what, end (the desktop's door / mark), sub (its rows), sum + badge (the phone's line), body (the phone's rows) }
@@ -24,4 +27,23 @@ export function grantedAccountHtml(r, { groupNameOf, exceptName, quoted }) {
 }
 export function tickAccountHtml(r, { ticked, words }) {
   return `<label class="ns-acc${ticked ? ' on' : ''}" data-acc-row="${escHtml(r.id)}"><input type="checkbox" data-acc="${escHtml(r.id)}" ${ticked ? 'checked' : ''} aria-label="${escHtml(t('Let this conversation see “{name}”', { name: r.label }))}"><span class="ns-acc-n">${kindChip(r)}${escHtml(r.label)}</span><span class="ns-pv-via${ticked ? ' ok' : ' dim'}">${escHtml(ticked ? words[0] : words[1])}</span></label>`;
+}
+// r5746 unit two — AN AUTOMATION KEY AS A TICK: its name and its verbs (the key's own scope words); never a value. `r` = keyRows'
+// row (src/lib/new-session-model.js) — reached (a picked Task Group, its parent, or All agents grants it): ticked and locked with its
+// source and that grant's 「除了」, no second grant; `left`: a grant's 「除了」 leaves this conversation out — said, the tick still
+// offered. `busy`: a write is out (Properties).
+const verbWord = (verb) => { const s = SCOPES.find((x) => x.verb === verb); return s ? t(s.label) : verb; };
+export function keyRowHtml(r, { ticked = false, words = ['', ''], groupNameOf = (id) => id, exceptName = () => '', quoted = (n) => n.join(', '), busy = false } = {}) {
+  const id = escHtml(r.id);
+  const verbs = (r.scopes || []).map(verbWord).join(' · ');
+  const what = verbs ? `<span class="ns-pv-via dim ns-key-verbs">${escHtml(verbs)}</span>` : '';
+  const name = `<span class="ns-acc-n">${escHtml(r.name)}</span>`;
+  if (r.unknown) return `<div class="ns-acc ns-key" data-key-row="${id}"><span></span>${name}<span class="ns-pv-via dim">${escHtml(t('unknown — its Task Groups could not be read'))}</span>${what}</div>`;   // fail closed: no tick
+  if (r.reached && r.via) {
+    const src = r.via.kind === 'everyone' ? t('All agents') : r.via.inherited ? t('Through its parent group {names}', { names: quoted([groupNameOf(r.via.id)]) }) : t('Through Task Group {names}', { names: quoted([groupNameOf(r.via.id)]) });
+    const exc = (r.except || []).map((p) => `<span class="ns-exc">${escHtml(t('Except: '))}<b>${escHtml(exceptName(p))}</b></span>`).join('');
+    return `<div class="ns-acc granted ns-key" data-key-row="${id}"><input type="checkbox" checked disabled aria-label="${escHtml(t('“{name}” comes through {source}', { name: r.name, source: src }))}">${name}<span class="ns-pv-via">${escHtml(src)}${exc}</span>${what}</div>`;
+  }
+  const left = r.left ? `<span class="ns-pv-via dim ns-key-left">${escHtml(t('left out — Except: {name}', { name: exceptName(r.left) }))}</span>` : '';
+  return `<label class="ns-acc ns-key${ticked ? ' on' : ''}" data-key-row="${id}"><input type="checkbox" data-key-tick="${id}" ${ticked ? 'checked' : ''}${busy ? ' disabled' : ''} aria-label="${escHtml(t('Give this conversation the automation key “{name}”', { name: r.name }))}">${name}<span class="ns-pv-via${ticked ? ' ok' : ' dim'}">${escHtml(ticked ? words[0] : words[1])}</span>${what}${left}</label>`;
 }

@@ -12,6 +12,9 @@
 //       「账号 · 以你的身份」 card is merged into the 频道 row): the channel accounts, ONE list, with what the picked Task
 //       Groups already grant (a group or everyone row ⇒ granted, locked, its 「除了」 drawn); the rest are the ticks a
 //       create writes (one tick per account — the 无 | 已选 | 全部 switch is gone: one or two tickable accounts)
+//   lineageOf(taskIds, tasks) / keyRows(keys, taskIds, inherited, admits) / keyTicksToWrite(rows, ticks) — 「自动化密钥」's ticks
+//       (r5746 unit two): one tick per key; a key the picked groups (their parents too) or All agents already grant is
+//       reached — ticked, locked, its source and its 「除了」 — never a second grant; the rest are the ticks a create writes
 //   toggleGroup(list, id) — the 任务组 chips' selection, kept in the order picked
 //   groupReach(groups) — the right column's 「会话」 sentence READS the left column's 任务组 row: how many groups, how many
 //       sessions they hold (counted once)
@@ -140,6 +143,57 @@ export function accountRows(adapters = [], grains = {}, taskIds = [], excepts = 
     });
   }
   return out;
+}
+
+// ── 自动化密钥 (r5746 unit two — the owner said yes to the mock, 2026-11-28 «可以») ──────────────────────────
+/** The ancestors of the picked groups — THE LINEAGE the grant model is fed (src/task-groups.js ancestorsOf's walk, over the
+ *  page's own records): `tasks` = [{ id, parents, archived }] → every group above the picked ones (the picked never among them);
+ *  the road runs through an archived group, which itself gives nothing. */
+export function lineageOf(taskIds = [], tasks = []) {
+  const byId = new Map((Array.isArray(tasks) ? tasks : []).filter((x) => x && x.id).map((x) => [String(x.id), x]));
+  const start = (Array.isArray(taskIds) ? taskIds : []).map(String);
+  const seen = new Set(start), out = [], queue = start.filter((x) => byId.has(x) && !byId.get(x).archived);
+  while (queue.length) {
+    const g = byId.get(queue.shift());
+    for (const p of (g && Array.isArray(g.parents) ? g.parents : []).map(String)) {
+      if (seen.has(p) || !byId.has(p)) continue;
+      seen.add(p);
+      queue.push(p);
+      if (!byId.get(p).archived) out.push(p);
+    }
+  }
+  return out;
+}
+/** 「自动化密钥」's ticks: `keys` = the store's own list (GET /api/automation/keys — the records and their grants, never a value)
+ *  → one row per key not revoked: its id, name and verbs, and whether what the new conversation is made of — the picked Task
+ *  Groups (`taskIds`), their parents (`inherited`, lineageOf), All agents — already lets it use the key. REACHED = ticked and
+ *  locked with its source (`via`: { kind: 'group', id, inherited? } | { kind: 'everyone' }, a group before All agents) and that
+ *  grant's 「除了」 (`except`) — never a second grant. A grant whose 「除了」 leaves the new conversation out is SAID (`left`: the
+ *  exception) and the key stays a tick. Only an ALWAYS grant reaches it (a card's once is one use, not a standing grant); a
+ *  conversation's grant names one that exists, never this one. `admits(grant, facts)` = THE grant model's verdict over the
+ *  grant's listed row (handed in — this file imports nothing); none given ⇒ nothing is reached (fail closed: a tick, never a lock). */
+export function keyRows(keys = [], taskIds = [], inherited = [], admits = null) {
+  const F = { conversationKeys: [NEW_CONVERSATION], groupIds: (Array.isArray(taskIds) ? taskIds : []).map(String), inheritedGroupIds: (Array.isArray(inherited) ? inherited : []).map(String) };
+  const out = [];
+  for (const k of Array.isArray(keys) ? keys : []) {
+    if (!k || !k.id || k.revokedAt) continue;
+    let via = null, except = [], left = null;
+    for (const g of Array.isArray(k.grants) ? k.grants : []) {
+      if (!g || g.mode !== 'always' || !/^(group:|everyone:)/.test(String(g.subject || ''))) continue;
+      const v = typeof admits === 'function' ? admits(g, F) : null;
+      if (v && v.ok) {
+        const e = v.entry || {};
+        const here = e.kind === 'group' ? { kind: 'group', id: String(e.id), ...(v.inherited ? { inherited: true } : {}) } : { kind: 'everyone' };
+        if (!via || (via.kind === 'everyone' && here.kind === 'group')) { via = here; except = Array.isArray(g.except) ? g.except.filter((p) => p && p.kind && (p.key || p.id)) : []; }
+      } else if (v && v.code === 'excepted' && !left) left = v.entry && v.entry.kind ? { ...v.entry } : { kind: 'conversation' };
+    }
+    out.push({ id: String(k.id), name: String(k.name || k.id), scopes: Array.isArray(k.scopes) ? k.scopes.map(String) : [], reached: !!via, via, except, left: via ? null : left });
+  }
+  return out;
+}
+/** What Create writes for the keys: the ticked keys the new conversation is not already reached by → [{ id, name }]. */
+export function keyTicksToWrite(rows = [], ticks = {}) {
+  return (Array.isArray(rows) ? rows : []).filter((r) => r && !r.reached && ticks && ticks[r.id]).map((r) => ({ id: r.id, name: r.name }));
 }
 
 // ── 任务组 ───────────────────────────────────────────────────────────────────

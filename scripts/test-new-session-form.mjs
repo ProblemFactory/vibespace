@@ -149,7 +149,7 @@ console.log('④ the wiring');
   ok(/taskId: taskIds\[0\] \|\| undefined,\s*\n\s*taskIds,\s*\n\s*tools: v\.tools \|\| undefined,/.test(rd('src/lib/new-session-model.js')) && /taskIds: this\._nsTaskIds\?\.\(\) \|\| \[\], tools: this\._nsToolPick\?\.\(\) \|\| undefined,/.test(app) && /this\.createSession\(\{ \.\.\.plan\.payload, onCreateResult/.test(app), 'Create sends the groups in order + the tools pick (through the PURE createPlan — lane new-session-layout-v3-build)');
   const form = rd('src/lib/new-session-form.js');
   const writes = [...form.matchAll(/method: '(PUT|POST|PATCH|DELETE)'/g)].map((m) => m[1]);
-  ok(eq(writes, ['PUT']) && /\/api\/channels\/adapters\/\$\{encodeURIComponent\(acc\.id\)\}\/access`, \{ method: 'PUT'/.test(form) && /withCreateAccess\(st\.access, cid\)/.test(form), 'the right column writes ONE store, through its existing route: the account grain\'s access list (the stamp it read rides as `base`)');
+  ok(eq([...writes].sort(), ['POST', 'PUT']) && /\/api\/channels\/adapters\/\$\{encodeURIComponent\(acc\.id\)\}\/access`, \{ method: 'PUT'/.test(form) && /withCreateAccess\(st\.access, cid\)/.test(form) && /\/api\/automation\/keys\/\$\{encodeURIComponent\(key\.id\)\}\/grants`, \{ method: 'POST'[^\n]*subjects: \[`session:\$\{cid\}`\], reach: 'opened' \}/.test(form), 'the right column writes TWO stores, each through its existing route: the account grain\'s access list (the stamp it read rides as `base`) and — r5746 unit two — the automation keys\' grants (POST …/grants: the new conversation, the narrowest reach)');
   ok(/pendingBindVerdict\(p, live\)/.test(form), 'the access row waits for the conversation\'s OWN id (the task binds\' own rule)');
 }
 
@@ -275,13 +275,13 @@ console.log('⑥ what Create sends — the v3 choices give the v2 form\'s bytes 
   const blk = at > 0 && end > at ? src.slice(at, end + 6) : '';
   const TD = require(path.join(REPO, 'src/task-delta.js'));
   const run = (code) => {
-    const h = {}, doc = {}, ws = [], loads = [], asks = []; let hidden = false; const timers = [];
+    const h = {}, doc = {}, ws = [], loads = [], asks = [], keyLoads = []; let hidden = false; const timers = [];
     const mkEl = (tag, type) => ({ tagName: tag, type });
     const TEXT = mkEl('INPUT', 'text'), SEL = mkEl('SELECT'), OUT = mkEl('BUTTON');
     const right = { contains: (x) => x === TEXT || x === SEL, addEventListener: (k, fn) => { h['right:' + k] = fn; } };
     const els = { 'dialog-new-session': { classList: { contains: () => hidden } }, 'ns-right': right };
     const document = { activeElement: OUT, addEventListener: (k, fn) => { doc[k] = fn; } };
-    const self = { _ns: {}, ws: { onGlobal: (fn) => ws.push(fn) }, _nsLoadAccounts() { loads.push(1); }, _nsAdmits: { key: 'tg-1,tg-2', sig: 'p1:"only"', profiles: [{ id: 'p1', ok: true }] }, _nsAdmitsAsk: 'tg-1,tg-2\u0000p1:"only"', _loadNsAdmits(ids, sig) { asks.push([ids.join(','), sig, this._nsAdmitsAsk]); } };
+    const self = { _ns: {}, ws: { onGlobal: (fn) => ws.push(fn) }, _nsLoadAccounts() { loads.push(1); }, _nsLoadKeys() { keyLoads.push(1); }, _nsAdmits: { key: 'tg-1,tg-2', sig: 'p1:"only"', profiles: [{ id: 'p1', ok: true }] }, _nsAdmitsAsk: 'tg-1,tg-2\u0000p1:"only"', _loadNsAdmits(ids, sig) { asks.push([ids.join(','), sig, this._nsAdmitsAsk]); } };
     const sync = { init() {}, on: (n, k, fn) => { if (n === 'grants') h.sync = fn; } };
     try { new Function('$', 'document', 'getStateSync', 'metaChanged', 'setTimeout', 'clearTimeout', code).call(self, (id) => els[id], document, () => sync, TD.metaChanged, (fn) => { timers.push(fn); return timers.length; }, (id) => { if (id) timers[id - 1] = null; }); } catch (e) { return { err: String(e && e.message) }; }
     const flush = () => { while (timers.some(Boolean)) { const i = timers.findIndex(Boolean); const fn = timers[i]; timers[i] = null; fn(); } };
@@ -299,14 +299,15 @@ console.log('⑥ what Create sends — the v3 choices give the v2 form\'s bytes 
     fire('right:pointerdown'); fire('sync'); flush(); out.whilePressed = loads.length;
     if (doc.pointerup) doc.pointerup(); flush(); out.afterRelease = loads.length;
     hidden = true; fire('sync'); flush(); out.closed = loads.length;
+    out.keysAlong = keyLoads.length === loads.length;   // r5746 unit two: the automation keys are read again with the accounts, every time
     return out;
   };
   const R = run(blk);
   const metaMoves = TD.metaChanged({ type: 'tasks-updated', changed: [{ id: 'tg-1', patch: { name: 'renamed' } }] }) && !TD.metaChanged({ type: 'tasks-updated', changed: [{ id: 'tg-1', patch: { progress: [] } }] });
   ok(!!blk && R.coalesced === 1 && R.keptAnswer && R.asked && R.asked[0] === 'tg-1,tg-2' && R.asked[1] === 'p1:"only"' && R.asked[2] === null
     && metaMoves && R.logOnly === 1 && R.meta === 2 && R.messagePass === R.meta && R.channels === R.meta + 1 && R.afterSelect === R.channels + 1 && R.whileTyping === R.afterSelect && R.afterBlur === R.whileTyping + 1
-    && R.whilePressed === R.afterBlur && R.afterRelease === R.whilePressed + 1 && R.closed === R.afterRelease,
-    'B-a858: three grant landings ⇒ ONE re-read; the admission asked again with its own key (the old answer kept); a log-only Task Group delta re-reads nothing, a meta one does; a channel MESSAGE pass (named conversations — partial or past the bound) re-reads nothing, an ACCOUNT-level channel change does; a picked select does not hold it, typing does until the blur, a press does until its release anywhere; a closed form re-reads nothing', { R, metaMoves });
+    && R.whilePressed === R.afterBlur && R.afterRelease === R.whilePressed + 1 && R.closed === R.afterRelease && R.keysAlong,
+    'B-a858: three grant landings ⇒ ONE re-read; the admission asked again with its own key (the old answer kept); a log-only Task Group delta re-reads nothing, a meta one does; a channel MESSAGE pass (named conversations — partial or past the bound) re-reads nothing, an ACCOUNT-level channel change does; a picked select does not hold it, typing does until the blur, a press does until its release anywhere; a closed form re-reads nothing — and every re-read reads the automation keys with the accounts (r5746 unit two)', { R, metaMoves });
   const noSync = blk.replace("sync.on('grants', '*', reread);", '');
   ok(blk.includes("sync.on('grants', '*', reread);") && run(noSync).coalesced === 0, 'CONTROL (B-a858): without the grants subscription a landed grant re-reads nothing — the base\'s stale words (RED)', run(noSync));
   const noMeta = blk.replace("(msg.type === 'tasks-updated' && metaChanged(msg))", "msg.type === 'tasks-updated'");
