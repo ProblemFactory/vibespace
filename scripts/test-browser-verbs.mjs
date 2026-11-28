@@ -723,6 +723,7 @@ const shimLeg = async (file, label) => {
 // ═══ ③ the CLI over a fake server ═══
 console.log('③ the CLI over a fake server');
 const ROOT = scratch('browser-verbs'); fs.rmSync(ROOT, { recursive: true, force: true });
+function cliTmpOf(root) { const d = path.join(root, 'cli-tmp'); fs.mkdirSync(d, { recursive: true, mode: 0o700 }); return d; } // B-2241 (主开发 r5680): the shipped CLI's TMPDIR is this suite's own, so its run directory <TMPDIR>/vibespace-browser-cwd-<uid> is never the machine-shared /tmp one
 const SHIMDIR = path.join(ROOT, 'shimdir'); const REALDIR = path.join(ROOT, 'real'); const HOME = path.join(ROOT, 'home');
 for (const d of [SHIMDIR, REALDIR, HOME]) fs.mkdirSync(d, { recursive: true });
 const LOG = path.join(ROOT, 'real.log');
@@ -785,7 +786,7 @@ await new Promise((r) => server.listen(0, '127.0.0.1', r));
 const API = `http://127.0.0.1:${server.address().port}`;
 const CLI = path.join(REPO, 'data/bin/vibespace-browser');
 const NODE_DIR = path.dirname(process.execPath);
-const baseEnv = { HOME, PATH: `${SHIMDIR}:${REALDIR}:${NODE_DIR}:/usr/bin:/bin`, VIBESPACE_API: API, VIBESPACE_SESSION_TOKEN: 'vsst_fake', AGENT_BROWSER_SESSION: 'vs-bk-0000000a' };
+const baseEnv = { TMPDIR: cliTmpOf(ROOT), HOME, PATH: `${SHIMDIR}:${REALDIR}:${NODE_DIR}:/usr/bin:/bin`, VIBESPACE_API: API, VIBESPACE_SESSION_TOKEN: 'vsst_fake', AGENT_BROWSER_SESSION: 'vs-bk-0000000a' };
 // r4 (takeover finding 2): the CLI reads the ACCOUNT's home off its passwd entry (os.userInfo), never $HOME —
 // so a suite that must not touch the real home INJECTS the passwd answer: every CLI run below is started with
 // `--require` of a preload that makes os.userInfo().homedir this scratch HOME (baked into the file, read from
@@ -1198,8 +1199,10 @@ try {
     // CONTROL: the project cwd, /tmp and ~/Downloads all WRITE (the fake binary ran)
     r7 = await nodeCli(CLI, ['pdf', 'report.pdf'], { env: wenv, cwd: WD });
     ok(r7.status === 0 && JSON.stringify(realCalls().pop().argv) === JSON.stringify(['pdf', path.join(WD, 'report.pdf')]), 'lane L r4 CONTROL: a path in the session\'s project writes (the fake binary ran it) — r5: handed ABSOLUTE', r7.stderr);
-    // the CLI runs with an env carrying no TMPDIR, so its OS temp dir is /tmp (the scratch ROOT is under it)
-    r7 = await nodeCli(CLI, ['download', '#k', '/tmp/vs-r4-dl.bin'], { env: wenv, cwd: WD });
+    // B-2241 path control (主开发 r5680: this leg keeps its point): the CLI runs with an env carrying NO TMPDIR — every other env
+    // here hands it the suite's own — so its OS temp dir is /tmp (the scratch ROOT is under it); its run directory is the fixed one
+    const tmpless = Object.fromEntries(Object.entries(wenv).filter(([k]) => k !== 'TMPDIR'));
+    r7 = await nodeCli(CLI, ['download', '#k', '/tmp/vs-r4-dl.bin'], { env: tmpless, cwd: WD });
     ok(r7.status === 0 && realCalls().pop().argv[2] === '/tmp/vs-r4-dl.bin', 'lane L r4 CONTROL: a path in the OS temp dir (/tmp) writes', r7.stderr);
     r7 = await nodeCli(CLI, ['screenshot', '~/Downloads/x.png'], { env: wenv, cwd: WD });
     ok(r7.status === 0 && JSON.stringify(realCalls().pop().argv) === JSON.stringify(['screenshot', path.join(HOME, 'Downloads', 'x.png')]), 'lane L r5 F4: a path in ~/Downloads is ALLOWED and the binary is handed the EXPANDED absolute word (the binary never expands `~` — measured: `pdf \'~/x.pdf\'` looked for a directory named ~; r4 pinned the word as given)', r7.stderr);
@@ -1550,7 +1553,7 @@ try {
     resolveAnswer = { ok: true, kind: 'none', handle: null, env: [], handles: [], pinTab: false };
   }
   // not in a session
-  c = await cli(['snapshot'], { HOME, PATH: baseEnv.PATH });
+  c = await cli(['snapshot'], { HOME, PATH: baseEnv.PATH, TMPDIR: baseEnv.TMPDIR });   // B-2241: the run directory is made before the session check
   ok(c.status === 2 && /not inside a VibeSpace session/.test(c.stderr), 'outside a session ⇒ exit 2');
   c = await cli(['help'], { HOME, PATH: baseEnv.PATH });
   ok(c.status === 0 && /vibespace-browser/.test(c.stdout) && !new RegExp('(?<![.\\w/-])' + V.REAL_BINARY + '(?!\\.json|[\\w-])').test(c.stdout), '`help` works anywhere and never names the hidden binary');

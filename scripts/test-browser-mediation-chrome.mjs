@@ -136,6 +136,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 }
 const BASE_ENV = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('AGENT_BROWSER_')));
 const ROOT = scratch('browser-mediation-chrome');
+function cliTmpOf(root) { const d = path.join(root, 'cli-tmp'); fs.mkdirSync(d, { recursive: true, mode: 0o700 }); return d; } // B-2241 (主开发 r5680): the shipped CLI's TMPDIR is this suite's own, so its run directory <TMPDIR>/vibespace-browser-cwd-<uid> is never the machine-shared /tmp one
 fs.rmSync(ROOT, { recursive: true, force: true }); fs.mkdirSync(ROOT, { recursive: true });
 const HOME = path.join(ROOT, 'home'); fs.mkdirSync(HOME, { recursive: true });
 // r4 (takeover finding 2): vibespace-browser reads the ACCOUNT's home off its passwd entry, never $HOME — a
@@ -627,7 +628,7 @@ else if (AB) {
       const answer = { ok: true, kind: 'attachment', handle: 'work', env: envPairsOf('c', g1), spawnEnv: [], socketDir: rootC, runtimeDir: process.env.XDG_RUNTIME_DIR || null, profile: { id: 'bp-0000000c', label: 'Work' }, lease: { since: Date.now() }, others: 0, handles: [], isDefault: true, pinTab: false };
       const stub = http.createServer((req, res) => { let b = ''; req.on('data', (d) => b += d); req.on('end', () => { calls.push(req.url); res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(req.url === '/api/agent/browser/resolve' ? answer : { ok: true })); }); });
       await new Promise((r) => stub.listen(0, '127.0.0.1', r));
-      const shell = { PATH: process.env.PATH, HOME, XDG_RUNTIME_DIR: DECOY_XDG, VIBESPACE_API: `http://127.0.0.1:${stub.address().port}`, VIBESPACE_SESSION_TOKEN: 'vsst_stub', AGENT_BROWSER_CDP: 'http://127.0.0.1:1', AGENT_BROWSER_PROXY: 'http://127.0.0.1:1', AGENT_BROWSER_ARGS: '--remote-debugging-port=1', AGENT_BROWSER_SESSION: 'vfy-e', AGENT_BROWSER_NAMESPACE: NS_PREFIX + 'e', AGENT_BROWSER_SOCKET_DIR: DECOY, AGENT_BROWSER_JSON: '1' };
+      const shell = { TMPDIR: cliTmpOf(ROOT), PATH: process.env.PATH, HOME, XDG_RUNTIME_DIR: DECOY_XDG, VIBESPACE_API: `http://127.0.0.1:${stub.address().port}`, VIBESPACE_SESSION_TOKEN: 'vsst_stub', AGENT_BROWSER_CDP: 'http://127.0.0.1:1', AGENT_BROWSER_PROXY: 'http://127.0.0.1:1', AGENT_BROWSER_ARGS: '--remote-debugging-port=1', AGENT_BROWSER_SESSION: 'vfy-e', AGENT_BROWSER_NAMESPACE: NS_PREFIX + 'e', AGENT_BROWSER_SOCKET_DIR: DECOY, AGENT_BROWSER_JSON: '1' };
       const viaCli = (args) => new Promise((res) => execFile(process.execPath, [...cliUnder(HOME), ...args], { env: shell, encoding: 'utf8', timeout: 45000 }, (e, so, se) => res({ ok: !e, so: String(so), se: String(se || '') })));
       const via = await viaCli(['get', 'title']);
       const attr = await viaCli(['get', 'attr', '#e', 'cdp-url']);
