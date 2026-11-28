@@ -27,6 +27,9 @@
 //      ③ (r2) a message C typed δ = 0 / 20 / 45 ms after Stop is HELD and runs as the next turn once the stop settles: the
 //        frame the CLI held is never answered on its own (eeece327 answered one billed request at δ = 20)
 //      ④ (r2) Stop after the frame rode a tool result: the record says `landed`, never kept
+//      ⑧ (B-fcd6) THE UNRECORDED SHAPE, RECORDED — only in its fenced row (VS_STEER_RECORD_DIR names its kept folder;
+//        VS_STEER_ONLY=A8 runs it alone): a Stop while the CLI still holds a rider, a background task's notification let go
+//        after it — the wrapper's buffer, the CLI's transcript, the mock's requests and the scene's facts, written whole
 //   §B THE CHAT WINDOW in a REAL browser (the runner's shape: DejaVu fontconfig, the page's CPU throttled ×$VS_CPU_THROTTLE
 //      (default 4), trusted input, realClicker): a worktree server (the working tree overlaid), claude chat sessions on the
 //      stand-in CLI (scripts/fixtures/claude-stand-in-cli.cjs — the R0 turn shape):
@@ -72,6 +75,16 @@ const ad = new ClaudeCodeAdapter({ buffersDir: os.tmpdir() });
 const { createMessageManager } = require(path.join(REPO, 'src/normalizers.js')); // r5 ⑲: the person's view of the wrapper's records
 const SHOTS = process.env.VS_STEER_SHOTS || '';
 if (SHOTS) fs.mkdirSync(SHOTS, { recursive: true });
+// B-fcd6 (主开发 r5688 / r5705): §A ⑧ records the one unrecorded Stop shape, in its fenced row only. The row hands VS_STEER_RECORD_DIR
+// (its kept folder: the scene runs only then, and writes its four files there) and may hand VS_STEER_ONLY=A8 (§A ⑧ alone: the other
+// §A scenes and §B are named skips; §0, the stand-in CLI only, runs as ever). A filter this suite does not have, or a folder that is
+// not absolute or lies inside this tree, is red by name, and then nothing is written — never a silent run of everything, or of nothing.
+const RECORD_DIR = process.env.VS_STEER_RECORD_DIR || '';
+const STEER_ONLY = process.env.VS_STEER_ONLY || '';
+const recordRel = RECORD_DIR && path.isAbsolute(RECORD_DIR) ? path.relative(REPO, RECORD_DIR) : null;
+const RECORD_OK = recordRel !== null && (recordRel === '..' || recordRel.startsWith('..' + path.sep));
+if (STEER_ONLY && STEER_ONLY !== 'A8') ok(false, `VS_STEER_ONLY names no scene this suite runs alone (${STEER_ONLY}): A8 is the one — the recording scene, §A ⑧`);
+if (RECORD_DIR && !RECORD_OK) ok(false, `VS_STEER_RECORD_DIR is not an absolute folder outside this tree (${RECORD_DIR}): the recording is never written into the tree`);
 // THIS SUITE'S TEARDOWN RUNS FIRST AT EXIT (r2 hygiene): registered before any scratch dir is minted — scratch.mjs removes
 // those at exit too, in registration order, and a browser still alive then wrote its profile back (an 8 KB
 // /tmp/vs-cst-chrome-<pid> left by every run that ended early). Each section pushes what ends its processes.
@@ -721,7 +734,7 @@ const fenced = fencedVerdict({ off: NO_REAL_CLI, named: claudeNamed, found: clau
 /** The mock (R0's): a main-loop request (its tools name Bash) whose last user message holds `TOOL-<n>S` answers ONE Bash
  *  `sleep <n>`; one that carries a tool_result answers text; anything else answers text at once. Every main request is
  *  logged with the FLAT text of its last user message (tool_result content included) and every mark in the request. */
-async function startMock({ postMs = 0 } = {}) {
+async function startMock({ postMs = 0, holds = null } = {}) {
   const reqs = [];
   let seqN = 0;   // one order for every request's facts on this mock
   const flat = (c) => (typeof c === 'string' ? c : Array.isArray(c) ? c.map((b) => (b.type === 'text' ? b.text : b.type === 'tool_result' ? flat(b.content) : '')).join(' | ') : '');
@@ -736,6 +749,8 @@ async function startMock({ postMs = 0 } = {}) {
       const hasTool = !!last && Array.isArray(last.content) && last.content.some((b) => b.type === 'tool_result');
       const entry = main ? { t: Date.now(), lastText, hasTool, all: S(msgs).match(/\bMARK-[A-Z0-9]+\b/g) || [], hungUpBeforeFirst: false, log: [] } : null;
       if (entry) reqs.push(entry);
+      // §A ⑧ (B-fcd6): which words reached the model — the notification, the rider — read off the request's LAST user message
+      if (entry && holds) Object.assign(entry, { notifInLast: /task-notification/i.test(lastText), rInLast: /\bMARK-R\b/.test(lastText) });
       // THE ORDER OF FACTS (the coordinator's rulings 2026-11-20 06:19Z / 06:25Z): each write and the response's close are RECORDED
       // with their order — never sampled from how fast this loop turned. A response emits `close` after EVERY finished reply, kept
       // connection or not, so only `close-before-finish` (the connection went while the reply was not all written) is a WITNESS of a
@@ -761,7 +776,21 @@ async function startMock({ postMs = 0 } = {}) {
       const ev = (type, data) => { try { res.write(`event: ${type}\ndata: ${S({ type, ...data })}\n\n`); } catch { } };
       ev('message_start', { message: { id: 'msg_mock_' + reqs.length, type: 'message', role: 'assistant', model: body.model || 'mock', content: [], stop_reason: null, stop_sequence: null, usage: { input_tokens: 10, output_tokens: 1 } } });
       const tool = main && !hasTool && lastText.match(/\bTOOL-(\d+)S\b/);
-      if (tool) {
+      // §A ⑧ (B-fcd6), the scene's two answers: A's first request gets a BACKGROUND Bash held by its file, the request after that
+      // tool's result a FOREGROUND Bash held by another — each command first writes its own «on» file (the leg's placed witness);
+      // the background one prints BG-DONE-MARK-N only when it ends (its quotes keep the mark out of the command's own text)
+      const holdAs = !holds || !entry ? null : !hasTool && !holds.bgSent && /\bBGHOLD\b/.test(lastText) ? 'bg' : hasTool && holds.bgSent && !holds.fgSent ? 'fg' : null;
+      if (holdAs) {
+        holds[holdAs + 'Sent'] = true; entry.answer = holdAs + '-tool';
+        const q = (p) => `'${p}'`;
+        const input = holdAs === 'bg'
+          ? { command: `: > ${q(holds.bgOn)}; while [ ! -e ${q(holds.bg)} ]; do sleep 0.05; done; echo BG-DONE-MARK-''N`, description: 'A background wait', run_in_background: true }
+          : { command: `: > ${q(holds.fgOn)}; while [ ! -e ${q(holds.fg)} ]; do sleep 0.05; done`, description: 'A foreground wait' };
+        ev('content_block_start', { index: 0, content_block: { type: 'tool_use', id: `toolu_rec_${holdAs}_${reqs.length}`, name: 'Bash', input: {} } });
+        ev('content_block_delta', { index: 0, delta: { type: 'input_json_delta', partial_json: S(input) } });
+        ev('content_block_stop', { index: 0 });
+        ev('message_delta', { delta: { stop_reason: 'tool_use', stop_sequence: null }, usage: { output_tokens: 5 } });
+      } else if (tool) {
         ev('content_block_start', { index: 0, content_block: { type: 'tool_use', id: 'toolu_steer_' + reqs.length, name: 'Bash', input: {} } });
         ev('content_block_delta', { index: 0, delta: { type: 'input_json_delta', partial_json: S({ command: `sleep ${tool[1]}`, description: `Sleep ${tool[1]} seconds` }) } });
         ev('content_block_stop', { index: 0 });
@@ -804,8 +833,8 @@ async function hubStandIn(ctxMs) {
   await new Promise((r) => srv.listen(0, '127.0.0.1', r));
   return { port: srv.address().port, calls, close: () => srv.close() };
 }
-async function realWrapper(label, { postMs = 0, hookCtxMs = null } = {}) {
-  const mock = await startMock({ postMs });
+async function realWrapper(label, { postMs = 0, hookCtxMs = null, holds = null } = {}) {
+  const mock = await startMock({ postMs, holds });
   const dir = scratchDir('cst-real-' + label);
   const home = path.join(dir, 'home'), work = path.join(dir, 'work');
   fs.mkdirSync(home, { recursive: true }); fs.mkdirSync(work, { recursive: true });
@@ -983,10 +1012,119 @@ async function realLateC(at) {
   };
   await r.end(); return out;
 }
+/** §A ⑧ THE UNRECORDED SHAPE, RECORDED (row B-fcd6 — 主开发 r5688 / r5705, the lane's form row-form-B-fcd6.md). The wrapper's
+ *  comment above initNames names it: a Stop while the CLI still HOLDS a rider (handed, in no request yet) and a background task's
+ *  notification due in the same window — does the CLI merge them into ONE follow-up whose init names nothing? Only the real CLI can
+ *  say. Every step waits on a FACT (a hold is a file this leg writes), each with a named HARNESS expiry; the leg judges nothing of
+ *  the CLI: the form's witnesses say whether the scene formed (else a named skip), and what the CLI and the wrapper did is WRITTEN,
+ *  whole, into VS_STEER_RECORD_DIR — frames.jsonl (the wrapper's buffer), transcript.jsonl (the CLI's own, under the scene's
+ *  scratch HOME), mock-requests.json, meta.json. R never rides a tool result here (the foreground hold outlives the Stop), so the
+ *  wrapper settles it kept whatever a follow-up says: the CLI's own shape is the measurement. */
+async function recordStopRiderNotification() {
+  const t0 = Date.now(), at = {}, harness = [], w = {}, holds = {};
+  const r = await realWrapper('record', { holds });
+  Object.assign(holds, { bg: path.join(r.dir, 'hold-bg'), fg: path.join(r.dir, 'hold-fg'), bgOn: path.join(r.dir, 'on-bg'), fgOn: path.join(r.dir, 'on-fg') });
+  const wait = async (name, fn, ms, step = 20) => { if (await until(fn, ms, step)) { at[name] = Date.now(); return true; } harness.push(`HARNESS: ${name} — not seen in ${ms / 1000} s`); return false; };
+  const stampOf = (id) => (r.recs.find((x) => x.type === 'frame_stamp' && x.msg_id === id) || {}).cli_uuid || null;
+  const initsFrom = (t) => r.recs.filter((x) => x.type === 'system' && x.subtype === 'init' && x.__at >= t);
+  const sid = () => (r.recs.find((x) => x.type === 'system' && x.subtype === 'init' && x.session_id) || {}).session_id || null;
+  const transcriptFile = () => {
+    const root = path.join(r.home, '.claude', 'projects'), want = sid();
+    if (!want) return null;
+    try { for (const d of fs.readdirSync(root)) { const f = path.join(root, d, want + '.jsonl'); if (fs.existsSync(f)) return f; } } catch { }
+    return null;
+  };
+  const transcriptText = () => { const f = transcriptFile(); try { return f ? fs.readFileSync(f, 'utf8') : ''; } catch { return ''; } };
+  const recordsOf = (txt) => txt.split('\n').filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return { unparsed: l.slice(0, 200) }; } });
+  const NOTIF = /task-notification|BG-DONE-MARK-N/;
+  const notifFrom = (t) => recordsOf(transcriptText()).find((x) => NOTIF.test(S(x)) && Date.parse(x.timestamp) >= t) || null;
+  scene: {
+    r.say('BGHOLD FGHOLD MARK-A start the work', 'm-a');
+    if (!await wait('bgOn', () => fs.existsSync(holds.bgOn), 60000)) break scene;   // the background task runs (its own file)
+    if (!await wait('fgOn', () => fs.existsSync(holds.fgOn), 30000)) break scene;   // the turn runs, on its placed foreground hold
+    const aUuid = stampOf('m-a');
+    w.aNamed = !!aUuid && r.recs.some((x) => x.type === 'system' && x.subtype === 'init' && Array.isArray(x.user_message_uuids) && x.user_message_uuids.includes(aUuid));
+    w.bgWord = { taskStarted: r.recs.some((x) => x.type === 'system' && x.subtype === 'task_started'), toolResult: r.recs.some((x) => x.type === 'user' && S(x.message?.content || []).includes('toolu_rec_bg_')) };
+    r.say('MARK-R a rider while it runs', 'm-r', { steer: true });
+    if (!await wait('rHanded', () => r.hand('handed').includes('m-r'), 10000)) break scene;
+    w.rHanded = true;
+    w.rInNoRequest = !r.mock.reqs.some((q) => (q.all || []).includes('MARK-R'));
+    at.stop = Date.now();
+    r.stop();
+    // the wrapper's own word that its Stop went out: the drop record it writes in the same tick as the interrupt (dropHeldForStop)
+    if (!await wait('stopOut', () => r.recs.some((x) => x.type === 'queue_dropped' && x.__at >= at.stop), 10000)) break scene;
+    w.stopOut = true;
+    fs.writeFileSync(holds.bg, ''); at.bgHold = Date.now();   // the background task let go AFTER the Stop: its notification is due now
+    await wait('settled', () => /stop settled/.test(r.log()), 30000);
+    w.notifAfterStop = await wait('notifInTranscript', () => !!notifFrom(at.stop), 30000, 100);
+    if (!w.notifAfterStop) break scene;
+    // every turn the CLI began after the Stop has its result, and its last state word is idle after the notification's record
+    const nAt = Date.parse(notifFrom(at.stop).timestamp);
+    await wait('quiet', () => {
+      const st = r.recs.filter((x) => x.type === 'system' && x.subtype === 'session_state_changed'), last = st[st.length - 1];
+      return !!last && last.state === 'idle' && last.__at >= nAt && r.recs.filter((x) => x.type === 'result' && x.__at >= at.stop).length >= initsFrom(at.stop).length;
+    }, 30000, 50);
+  }
+  // the foreground hold let go only now (the session is ended as §A's scenes end it); a hold the scene never reached is let go too
+  for (const [k, f] of [['fgHold', holds.fg], ['bgHoldAtEnd', holds.bg]]) { try { if (!fs.existsSync(f)) { fs.writeFileSync(f, ''); at[k] = Date.now(); } } catch { } }
+  await r.end();
+  let version = '?'; try { version = execFileSync(claudeBin, ['--version'], { encoding: 'utf8', timeout: 20000, env: cliEnv(r.home, 9) }).trim(); } catch { }
+  const rel = (t) => (typeof t === 'number' && Number.isFinite(t) ? t - (at.stop || t0) : null);
+  const rUuid = stampOf('m-r'), aUuid = stampOf('m-a');
+  const tText = transcriptText(), T = recordsOf(tText);
+  const follows = at.stop ? initsFrom(at.stop).map((x) => ({ at: rel(x.__at), names: Array.isArray(x.user_message_uuids) ? x.user_message_uuids : 'absent', namesR: !!rUuid && Array.isArray(x.user_message_uuids) && x.user_message_uuids.includes(rUuid) })) : [];
+  const tIndex = T.map((x, i) => ({ i, type: x.type || null, kind: (x.attachment && x.attachment.type) || x.subtype || x.operation || null, at: x.timestamp ? rel(Date.parse(x.timestamp)) : null,
+    uuidIsR: !!rUuid && x.uuid === rUuid, sourceIsR: !!rUuid && !!x.attachment && x.attachment.source_uuid === rUuid, markR: /\bMARK-R\b/.test(S(x)), notif: NOTIF.test(S(x)) }))
+    .filter((x) => x.uuidIsR || x.sourceIsR || x.markR || x.notif);
+  const afterStop = (x) => x.at !== null && x.at >= 0;
+  const rInT = tIndex.some((x) => (x.uuidIsR || x.sourceIsR) && afterStop(x)), nInT = tIndex.some((x) => x.notif && afterStop(x));
+  const shape = !at.stop ? 'no Stop: the scene broke before it'
+    : !follows.length ? 'no follow-up turn after the Stop'
+      : follows.length === 1 ? (rInT && nInT ? 'merged: ONE follow-up after the Stop, and the transcript holds R and the notification after it' : `one follow-up after the Stop (the transcript after it: R ${rInT ? 'in' : 'absent'}, the notification ${nInT ? 'in' : 'absent'})`)
+        : `not merged: ${follows.length} follow-ups after the Stop`;
+  const drop = at.stop ? r.recs.find((x) => x.type === 'queue_dropped' && x.__at >= at.stop) || null : null;
+  const rKept = !!drop && (drop.keptIds || []).includes('m-r');
+  const rLanded = !!at.stop && r.recs.some((x) => x.type === 'input_handover' && x.state === 'landed' && (x.msg_ids || []).includes('m-r') && x.__at >= at.stop);
+  const lg = r.log();
+  const riding = /handed: \d+ kept \((\d+) of them riding a tool result\)/.exec(lg);
+  const verdict = { shape, follows, rByWrapper: rLanded ? 'landed' : rKept ? 'kept' : 'neither: no record of R at the Stop', ridingAtStop: riding ? Number(riding[1]) : null, settled: (/stop settled \([^\n]*/.exec(lg) || [null])[0] };
+  const missing = [['A named by its own init', w.aNamed], ['R handed', w.rHanded], ['R in no request before the Stop', w.rInNoRequest], ['the Stop went out', w.stopOut], ['the notification in the transcript after the Stop', w.notifAfterStop]]
+    .filter(([, v]) => !v).map(([n]) => n);
+  const formed = !missing.length;
+  const meta = {
+    row: 'B-fcd6', scene: 'test-claude-steer-chrome §A ⑧: a Stop while the CLI still holds a rider, a background notification due in the same window',
+    cli: { version, program: path.basename(claudeBin) },
+    environment: { platform: process.platform, arch: process.arch, kernel: os.release(), node: process.version, cpus: os.cpus().length, load: os.loadavg().map((x) => Math.round(x * 100) / 100), hosted: process.env.GITHUB_ACTIONS === 'true' },
+    startedAt: new Date(t0).toISOString(),
+    times: { note: 'ms from the moment the leg wrote the Stop (negative: before it)', ...Object.fromEntries(Object.entries(at).map(([k, v]) => [k, rel(v)])) },
+    holds, frames: { a: { msgId: 'm-a', cliUuid: aUuid }, r: { msgId: 'm-r', cliUuid: rUuid } },
+    witnesses: w, formed, missing, verdict,
+    transcript: { found: !!tText, records: T.length, index: tIndex },
+    stdout: r.recs.map((x) => [rel(x.__at), x.type || null, x.subtype || x.state || null]),
+    wrapperLog: lg.split('\n').filter(Boolean),
+    harness,
+  };
+  const reqs = r.mock.reqs.map((q, i) => ({ i, at: rel(q.t), hasTool: q.hasTool, answer: q.answer || 'text', marksInRequest: q.all, notifInLast: !!q.notifInLast, rInLast: !!q.rInLast,
+    hungUpBeforeFirst: !!q.hungUpBeforeFirst, order: (q.log || []).map(([, x]) => x), lastText: String(q.lastText || '').slice(0, 4000) }));
+  let frames = ''; try { frames = fs.readFileSync(path.join(r.dir, 's.buf'), 'utf8'); } catch { }
+  const files = { 'frames.jsonl': frames, 'transcript.jsonl': tText, 'mock-requests.json': JSON.stringify(reqs, null, 2) + '\n', 'meta.json': JSON.stringify(meta, null, 2) + '\n' };
+  const writeFacts = { dir: RECORD_DIR, wrote: [], there: [], bytes: {} };
+  try {
+    fs.mkdirSync(RECORD_DIR, { recursive: true });
+    writeFacts.there = Object.keys(files).filter((f) => fs.existsSync(path.join(RECORD_DIR, f)));   // an earlier recording is never written over
+    if (!writeFacts.there.length) for (const [f, body] of Object.entries(files)) { fs.writeFileSync(path.join(RECORD_DIR, f), body); writeFacts.wrote.push(f); writeFacts.bytes[f] = Buffer.byteLength(body); }
+  } catch (e) { writeFacts.threw = String((e && e.message) || e).slice(0, 200); }
+  const whole = writeFacts.wrote.length === 4 && frames.length > 0 && Object.entries(files).every(([f, body]) => { try { return fs.readFileSync(path.join(RECORD_DIR, f), 'utf8') === body; } catch { return false; } });
+  return { formed, missing, witnesses: w, verdict, harness, whole, writeFacts, version };
+}
 if (fenced.act === 'red') ok(false, `§A ${fenced.why} — a fenced leg is RED, never a skip (主开发 r1139)`);
 else if (fenced.act === 'skip') { const n = legsOf("else if (fenced.act === 'skip') { const n = legsOf"); skip(`§A (${n} checks)`, `${fenced.why} — the stand-in legs below still run`); skips.push(`§A: ${n} checks`); }
 else {
   console.log(`  (claude ${(() => { try { return execFileSync(claudeBin, ['--version'], { encoding: 'utf8', timeout: 20000, env: { HOME: os.tmpdir(), PATH: '/usr/bin:/bin' } }).trim(); } catch { return '?'; } })()})`);
+  // VS_STEER_ONLY=A8 (row B-fcd6): §A ⑧ alone — the scenes below are a named skip with their count, never a silent pass (the
+  // count's marker is this comment's own words: a marker holding a brace would unbalance §A's own count around it)
+  if (STEER_ONLY === 'A8') { const n = legsOf('VS_STEER_ONLY=A8 (row B-fcd6): §A ⑧ alone —'); skip(`§A ①–⑦ (${n} checks)`, 'VS_STEER_ONLY=A8: the row runs §A ⑧ alone'); }
+  else {
   const [lands, stops, rl0, rlRes, rlSet, rl20, rl45, rride] = await Promise.all([
     (async () => {
       const r = await realWrapper('lands');
@@ -1127,6 +1265,19 @@ else {
   ok(img.length === 1 && img[0].images === 1 && img[0].msgId === 'm-i', '§A ⑥ a 400 KB screenshot held mid-turn, after THE RESTART (the buffer merged with the CLI\'s JSONL, rebuilt): ONE bubble, WITH the image (7df30f96: one bubble, 0 images — its text-only copy hid the record)', copyReal);
   const ed = Array.isArray(editReal.bubbles) ? editReal.bubbles.filter((b) => /MARK-E/.test(b.text)) : [];
   ok(ed.length === 1 && /locally, NOT on staging/.test(ed[0].text), '§A ⑦ a held frame EDITED then run, after THE RESTART: ONE bubble with the latest words (7df30f96: the never-sent original beside it)', editReal);
+  }
+  // ── §A ⑧ THE UNRECORDED SHAPE, RECORDED (row B-fcd6): only in its fenced row, which names its kept folder ──
+  if (!RECORD_OK) skip('§A ⑧ (B-fcd6, a Stop with a held rider and a background notification)', RECORD_DIR ? 'VS_STEER_RECORD_DIR is no folder the scene may write (red above): nothing runs, nothing is written' : 'no VS_STEER_RECORD_DIR: the recording scene runs only in its fenced row, which names its kept folder');
+  else {
+    const rec = await recordStopRiderNotification();
+    const yn = (v) => (v ? 'yes' : 'NO');
+    console.log(`    §A ⑧ (claude ${rec.version}) witnesses — A named by its own init: ${yn(rec.witnesses.aNamed)} · the CLI's word of the background task: ${S(rec.witnesses.bgWord || null)} · R handed: ${yn(rec.witnesses.rHanded)} · R in no request before the Stop: ${yn(rec.witnesses.rInNoRequest)} · the Stop went out: ${yn(rec.witnesses.stopOut)} · the notification in the transcript after the Stop: ${yn(rec.witnesses.notifAfterStop)}`);
+    console.log(`    §A ⑧ what it did — ${rec.verdict.shape} · each follow-up's init: ${S(rec.verdict.follows)} · the wrapper read R: ${rec.verdict.rByWrapper} (riding a tool result at the Stop: ${rec.verdict.ridingAtStop}) · ${rec.verdict.settled || 'no settle line'}`);
+    for (const h of rec.harness) console.log(`    ${h}`);
+    if (!rec.formed) skip('§A ⑧ (B-fcd6) the scene', `it did not form (${rec.missing.join('; ')}) — recorded as it is, in ${RECORD_DIR}`);
+    else console.log('    §A ⑧ the scene formed: every witness of the form was read');
+    ok(rec.whole, '§A ⑧ (B-fcd6) the recording is written whole into VS_STEER_RECORD_DIR: frames.jsonl, transcript.jsonl, mock-requests.json, meta.json, each read back byte for byte (an earlier recording is never written over)', rec.writeFacts);
+  }
 }
 
 // ── §B THE CHAT WINDOW IN A REAL BROWSER ──
@@ -1134,7 +1285,8 @@ console.log('§B the chat window: a worktree server, claude sessions on the stan
 const CHROME = ['/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium', '/usr/bin/chromium-browser'].find((p) => fs.existsSync(p));
 let baseWrapperSrc = null;
 try { baseWrapperSrc = execFileSync('git', ['-C', REPO, 'show', `${BASE}:data/bin/chat-wrapper.js`], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }); } catch { }
-if (!CHROME) skip('§B', 'no chrome/chromium');
+if (STEER_ONLY === 'A8') skip('§B', 'VS_STEER_ONLY=A8: the row runs §A ⑧ alone');
+else if (!CHROME) skip('§B', 'no chrome/chromium');
 else {
   const VNC_ENV = await vncEnv();
   const procs = new Set();
