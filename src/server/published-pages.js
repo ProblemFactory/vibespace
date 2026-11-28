@@ -35,6 +35,11 @@ const isAgentBearer = (req) => /^Bearer\s+(vsst_|jbt_)/i.test(String((req.header
 const PAGE_LIST_IS_USERS = 'changing or taking down a page from the Pages list is the user\'s act — an agent token cannot; for a page your conversation published use `vibespace-page visibility <page> public|private` or `vibespace-page unpublish <page>`';
 const GONE_MAX = 5000; // B-f694: unpublished ids remembered for the 410 (≈ 50 B each)
 const MAX_BYTES = 25 * 1024 * 1024;
+// B-ddf3 (主开发 r5760, round w6b1837ef): a LANDING THAT NEVER ENDS (the source's storage stopped answering after the liveness
+// check, or the data folder's) is refused BY NAME after this bound — the SafeFs copy's own deadline (src/safe-fs.js, 120 s a copy) — so
+// the source's order goes on to the next asked write; the late landing renames nothing (it reads its own `live` mark after every step)
+const LAND_MS = 120000;
+const COPY_CHUNK = 256 * 1024;   // the person's file copied by the thread pool in reads of this size into the page's OWN temp
 const CSP = "sandbox allow-scripts allow-popups allow-downloads allow-modals allow-forms";
 
 // NON-HTML SNAPSHOTS (owner ruling 8(c), the SendUserFile channel). The store
@@ -111,7 +116,7 @@ function writeJsonAtomic(file, obj) {
   fs.renameSync(file + '.tmp', file);
 }
 
-function create({ dataDir, requestAuthed = () => true, publicUrl = () => null, log = () => { }, onPublished = null }) {
+function create({ dataDir, requestAuthed = () => true, publicUrl = () => null, log = () => { }, onPublished = null, landMs = LAND_MS }) {
   const storeFile = path.join(dataDir, 'published-pages.json');
   const pagesDir = path.join(dataDir, 'published-pages');
   let store = { pages: [] };
@@ -203,33 +208,60 @@ function create({ dataDir, requestAuthed = () => true, publicUrl = () => null, l
     delete rec.mediaType;   // the person's Publish is an .html page (a page that was binary content keeps no stale kind: landPage removed its twin)
     rec.name = String(name || rec.name || path.basename(abs, path.extname(abs))).slice(0, 120);
     if (makePublic !== undefined) rec.public = !!makePublic;
-    rec.size = st.size;
+    rec.size = landed.size;   // r5760 (c): the LANDED file's bytes, never a size read before the copy
     rec.updatedAt = Date.now();
     save();
     notify(pub(rec), { replaced });
     return { page: { ...pub(rec, req), replaced } };
   }
 
-  // THE PAGE's LANDING AND ITS SETTLE — ONE door for both publish roads (B-ddf3, lane bl-vault: r4361 / r4634 / r5680). The bytes go
-  // into `<fp>.tmp` through the thread pool — an agent's `buf` written, or the person's own `file` copied (fs.promises.copyFile, never
-  // copyFileSync on the loop) — and the temp is synced ONCE (a file system with no sync lands,
+  // THE PAGE's LANDING AND ITS SETTLE — ONE door for both publish roads (B-ddf3, lane bl-vault: r4361 / r4634 / r5680 / r5760). The bytes
+  // go into the page's OWN temp `<id>.<n><ext>.tmp` — made by this door, its mode the one every page gets, never the source's (r5760: a
+  // copy kept a 0444 source's mode and its sync's open was refused) — through the thread pool: an agent's `buf` written, or the person's
+  // own `file` read in COPY_CHUNK reads (never copyFileSync on the loop; MAX_BYTES held as it lands); the temp is synced ONCE (a file system with no sync lands,
   // said once) and renamed over `fp` — never on the hub's loop; a failed write or sync is a failed publish said by name, nothing renamed.
   // Then the list as it stands NOW (the write left the loop): a hold that began meanwhile records nothing; a page TAKEN DOWN meanwhile
   // stays down (its content just written removed again); a row of this source that appeared meanwhile (a lift's new read of the list) IS
   // the page: ADOPTED, never a second row of one source. → { ok: false, answer } | { ok: true, rec (null: a new page), replaced, adopted }
-  async function landPage({ key, rec, draft, ext, buf = null, file = null }) {
-    const prevExt = snapExt(rec), fp = path.join(pagesDir, draft.id + ext), tmp = fp + '.tmp';
-    let replaced = !!rec, adopted = false;
+  // THE BOUND (r5760 (a)): landPage races its landing against `landMs`; past it the press is answered by name and the order goes on,
+  // and the landing, whenever its storage answers again, reads `live` after each step: off, it removes its own temp and renames nothing
+  let landSeq = 0;
+  async function landPage(args) {
+    const live = { on: true };
+    let timer = null;
+    const late = new Promise((resolve) => {
+      timer = setTimeout(() => { live.on = false; resolve({ ok: false, answer: { error: `the page was not published: writing it did not finish within ${landMs >= 1000 ? `${Math.round(landMs / 1000)} s` : `${landMs} ms`} (the storage its file is on may not be answering) — nothing was replaced`, code: 'page_landing_slow' } }); }, landMs);
+      if (timer.unref) timer.unref();
+    });
+    try { return await Promise.race([landNow(args, live), late]); } finally { clearTimeout(timer); }
+  }
+  async function landNow({ key, rec, draft, ext, buf = null, file = null }, live) {
+    const prevExt = snapExt(rec), fp = path.join(pagesDir, draft.id + ext), tmp = path.join(pagesDir, `${draft.id}.${++landSeq}${ext}.tmp`);
+    let replaced = !!rec, adopted = false, size = 0;
+    const gone = { ok: false, answer: null };   // a landing past its bound: its answer was given (landPage), nothing more is done
     try {
       await fs.promises.mkdir(pagesDir, { recursive: true });
       let h = null, fault = null, words = '';
-      if (file) { try { await fs.promises.copyFile(file, tmp); } catch (e) { fault = e; words = 'copy failed: ' + e.message; } }   // the person's Publish: a failed copy says so, as it did
-      if (!fault) { try { if (file) h = await fs.promises.open(tmp, 'r+'); else { h = await fs.promises.open(tmp, 'w'); await h.writeFile(buf); } } catch (e) { fault = e; } }
-      if (h && !fault) { try { await h.sync(); } catch (se) { if (!FC.syncUnsupportedLands(se, 'a published page', (l) => console.warn(`[pages] ${l}`))) fault = se; } }   // r4634: no sync at all lands, said once
+      try { h = await fs.promises.open(tmp, 'w'); } catch (e) { fault = e; }   // the page's own temp, its own mode — for both roads
+      if (h && !fault && file) {   // the person's Publish: its file read by the pool into the temp (a failed read says «copy failed», as it did)
+        let src = null;
+        try { src = await fs.promises.open(file, 'r'); } catch (e) { fault = e; words = 'copy failed: ' + e.message; }
+        for (const chunk = Buffer.allocUnsafe(COPY_CHUNK); src && !fault && live.on;) {
+          let n = 0;
+          try { ({ bytesRead: n } = await src.read(chunk, 0, COPY_CHUNK, null)); } catch (e) { fault = e; words = 'copy failed: ' + e.message; break; }
+          if (!n || !live.on) break;
+          if ((size += n) > MAX_BYTES) { fault = Object.assign(new Error('EFBIG'), { code: 'EFBIG' }); words = `file too large (more than ${MAX_BYTES / 1024 / 1024}MB as it was copied)`; break; }
+          try { for (let o = 0; o < n;) o += (await h.write(chunk, o, n - o)).bytesWritten; } catch (e) { fault = e; break; }
+        }
+        if (src) { const sc = await src.close().then(() => null, (x) => x); if (sc) console.warn(`[pages] a published file's read could not be closed (${sc.code || 'failed'})`); }   // read only: the page is not judged by it
+      } else if (h && !fault) { try { await h.writeFile(buf); size = buf.length; } catch (e) { fault = e; } }
+      if (h && !fault && live.on) { try { await h.sync(); } catch (se) { if (!FC.syncUnsupportedLands(se, 'a published page', (l) => console.warn(`[pages] ${l}`))) fault = se; } }   // r4634: no sync at all lands, said once
       if (h) { const c = await h.close().then(() => null, (x) => x); if (!fault && c) fault = c; }
+      if (!live.on) { await fs.promises.unlink(tmp).catch(() => { }); return gone; }   // past its bound: its temp removed, nothing renamed
       if (fault) { await fs.promises.unlink(tmp).catch(() => { }); return { ok: false, answer: { error: words || `the page could not be put on disk (${(fault && fault.code) || 'failed'}) — not published, nothing was replaced` } }; }
       await fs.promises.rename(tmp, fp);
     } catch (e) { return { ok: false, answer: { error: 'store failed: ' + e.message } }; }
+    if (!live.on) return gone;   // answered by the bound meanwhile: the list is not touched by a landing nobody waits for
     if (hold.held()) { if (!rec) await fs.promises.unlink(fp).catch(() => { }); return { ok: false, answer: heldAnswer() }; }
     if (rec) {   // by its id (a lift may have read the list again into new rows)
       // A re-publish that CHANGES kind (html ⇄ binary) must not leave the old snapshot behind under the other extension — serveRaw picks
@@ -246,6 +278,7 @@ function create({ dataDir, requestAuthed = () => true, publicUrl = () => null, l
       const appeared = store.pages.find((p) => p.srcKey === key);
       if (appeared) {
         const into = path.join(pagesDir, appeared.id + ext);
+        if (!live.on) { await fs.promises.unlink(fp).catch(() => { }); return gone; }   // past its bound: no adoption for a landing nobody waits for
         try { await fs.promises.rename(fp, into); } catch (e) { await fs.promises.unlink(fp).catch(() => { }); return { ok: false, answer: { error: 'store failed: ' + e.message } }; }
         if (snapExt(appeared) !== ext) await fs.promises.unlink(path.join(pagesDir, appeared.id + snapExt(appeared))).catch(() => { });
         if (!store.pages.some((p) => p.id === appeared.id)) { await fs.promises.unlink(into).catch(() => { }); return { ok: false, answer: { error: 'the page was taken down while it was being published — not published' } }; }   // taken down during the rename or its twin's removal (r4675 / w7e5c5694's shoulds): read AFTER the last await
@@ -253,7 +286,7 @@ function create({ dataDir, requestAuthed = () => true, publicUrl = () => null, l
         rec = appeared; replaced = true; adopted = true;
       }
     }
-    return { ok: true, rec, replaced, adopted };
+    return { ok: true, rec, replaced, adopted, size };
   }
 
   /** Content upload publish (agent CLI / remote hosts, 2.366.0): the HTML
@@ -544,7 +577,8 @@ self.addEventListener('fetch', (e) => {
     app.post('/api/pages/publish', async (req, res) => {   // B-ddf3 (r5680): the Publish lands off the hub's loop, in its source's order
       if (isAgentBearer(req)) return res.status(403).json({ error: 'publishing a file from the Pages dialog is the user\'s act — an agent token cannot; publish with `vibespace-page publish <file>` (it asks the user)', code: 'agent_forbidden' });
       const b = req.body || {};
-      const r = await publish({ srcPath: b.path, name: b.name, makePublic: b.public, req });
+      let r;
+      try { r = await publish({ srcPath: b.path, name: b.name, makePublic: b.public, req }); } catch (e) { return res.status(500).json({ error: `the page was not published: ${(e && e.message) || 'an error'} — nothing was replaced`, code: 'publish_failed' }); }   // r5760 (the round's should): an async route answers by name, never hangs
       if (r.error) return res.status(r.status === 503 ? 503 : 400).json(r);
       res.json(r);
     });

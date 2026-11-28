@@ -698,14 +698,23 @@ export function installExplorerOps(FileExplorer) {
       close(); this._publishPageDialog(fullPath, name);
       return true;
     };
-    body.querySelector('#pp-go').onclick = async () => {
-      if (await changed()) return;
-      const payload = { path: fullPath, name: body.querySelector('#pp-name').value.trim(), public: body.querySelector('#pp-public').checked };
-      let r = await fetch('/api/pages/publish', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) }).then((x) => x.json()).catch(() => null);
-      // source file gone but the page exists → apply the flags without a re-snapshot
-      if (!r?.page && existing && /file not found/.test(r?.error || '')) {
-        r = await fetch(`/api/pages/${existing.id}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ public: payload.public, name: payload.name }) }).then((x) => x.json()).catch(() => null);
-      }
+    // B-ddf3 (主开发 r5760 (b)): the press is ATTENDED until its reply — the button itself says «Publishing…» (aria-busy, no disabled
+    // look, no hint) and a second press meanwhile is the same press, never a second publish; its own words come back at the reply
+    const go = body.querySelector('#pp-go'), goWords = go.textContent;
+    let publishing = false;
+    go.onclick = async () => {
+      if (publishing) return;
+      publishing = true; go.textContent = t('Publishing…'); go.setAttribute('aria-busy', 'true');
+      let r = null, payload = null;
+      try {
+        if (await changed()) return;
+        payload = { path: fullPath, name: body.querySelector('#pp-name').value.trim(), public: body.querySelector('#pp-public').checked };
+        r = await fetch('/api/pages/publish', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) }).then((x) => x.json()).catch(() => null);
+        // source file gone but the page exists → apply the flags without a re-snapshot
+        if (!r?.page && existing && /file not found/.test(r?.error || '')) {
+          r = await fetch(`/api/pages/${existing.id}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ public: payload.public, name: payload.name }) }).then((x) => x.json()).catch(() => null);
+        }
+      } finally { publishing = false; go.textContent = goWords; go.removeAttribute('aria-busy'); }
       if (!r?.page) { showToast(t('Publish failed: {err}', { err: heldWordsOf(r) || r?.error || t('server unreachable') }), { type: 'error' }); return; }
       close();
       const { body: b2, close: c2, raised } = createModalShell({ id: 'page-published-dialog', key: freshKey('published'), beside: true, title: t('Page published'), escapeToClose: true, minWidth: '420px', kind: 'form' });

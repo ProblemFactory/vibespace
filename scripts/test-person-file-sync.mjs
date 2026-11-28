@@ -52,7 +52,8 @@ async function recorded(fn, fail = () => false) {
   const fdPath = new Map(), base = (p) => path.basename(String(p));
   const refused = (kind, p, f) => { const code = typeof f === 'string' ? f : 'EIO'; log.push(`FAILED ${kind} ${base(p)}`); return Object.assign(new Error(`${code}: a planted failed ${kind}`), { code }); };
   P.open = async (p, ...a) => {
-    const h = await keep.open.call(P, p, ...a), sync0 = h.sync.bind(h), close0 = h.close.bind(h);
+    const h = await keep.open.call(P, p, ...a), sync0 = h.sync.bind(h), close0 = h.close.bind(h), read0 = h.read.bind(h);
+    h.read = async (...r) => { const f = fail('read', p); if (typeof f === 'function') await f(); else if (f) throw refused('read', p, f); return read0(...r); };   // B-ddf3 (r5760): a read placed (a failure, or a HOLD)
     h.sync = async () => { const f = fail('sync', p); if (typeof f === 'function') await f(); else if (f) throw refused('sync', p, f); log.push(`sync ${base(p)}`); return sync0(); };
     h.close = async () => { const f = fail('close', p); if (typeof f === 'function') await f(); else if (f) { await close0().catch(() => { }); throw refused('close', p, f); } log.push(`close ${base(p)}`); return close0(); };
     return h;
@@ -735,7 +736,7 @@ const pageText = (r) => { const p = r.list[0]; try { return fs.readFileSync(path
   ok(!!q.r && !!q.r.page && !!q.laterAns && !!q.laterAns.page && q.list.length === 1 && pageText(q) === AGENT && tmpLeft(path.join(q.dir, 'published-pages'), /\.tmp$/).length === 0, 'TWO RE-PUBLISHES OF ONE PAGE AT ONCE: the second waits for the first, both answered, one row, the later content stands', `${JSON.stringify(q.r && (q.r.error || 'ok'))} · ${JSON.stringify(q.laterAns && (q.laterAns.error || 'ok'))}`);
   const noOrder = anchored(PP, 'const run = prev.then(fn, fn);', 'const run = fn();', 'no order a source');
   const q2 = await ppRun(MC.write(PP_REL, noOrder, 'pages-noorder'), undefined, { first: true, html: AGENT2, hand: queued });
-  ok(!!q2.r && !!q2.r.error, 'RED (no order a source): the first re-publish is answered WRONGLY — the second took its temp', JSON.stringify(q2.r));
+  ok(!!q2.r && !!q2.r.page && !!q2.laterAns && !!q2.laterAns.page && pageText(q2) === AGENT2, 'RED (no order a source): the LATER asked content is written over by the earlier one, whose rename landed last (each its own temp since r5760)', `${JSON.stringify(q2.r && (q2.r.error || 'ok'))} · ${pageText(q2) === AGENT2 ? 'the earlier content stands' : 'the later stands'}`);
   // A PAGE TAKEN DOWN WHILE ITS RE-PUBLISH IS WRITTEN (placed at the sync): it stays down, said; its content just written removed
   const takeDown = (ctx) => (k, p) => k === 'sync' && /\.html\.tmp$/.test(String(p)) && !ctx.removed ? async () => { ctx.removed = ctx.pages.remove(ctx.firstAns.page.id); } : false;
   const d = await ppRun(path.join(REPO, PP_REL), undefined, { first: true, html: AGENT2, hand: takeDown });
@@ -758,7 +759,7 @@ const pageText = (r) => { const p = r.list[0]; try { return fs.readFileSync(path
   };
   const fl = await flipRun(path.join(REPO, PP_REL));
   ok(!!fl.removed && !!fl.r && /taken down while it was being published — not published/.test(String(fl.r.error)) && fl.list.length === 0 && fl.files.length === 0, 'a page re-published as ANOTHER KIND, taken down DURING its old twin\'s removal: said by name, no row, no file of it left', `${JSON.stringify(fl.r)} · ${fl.files.join(', ')}`);
-  const TWIN_NOW = "      if (prevExt !== ext) await fs.promises.unlink(path.join(pagesDir, draft.id + prevExt)).catch(() => { });\n", RET = "    return { ok: true, rec, replaced, adopted };\n";
+  const TWIN_NOW = "      if (prevExt !== ext) await fs.promises.unlink(path.join(pagesDir, draft.id + prevExt)).catch(() => { });\n", RET = "    return { ok: true, rec, replaced, adopted, size };\n";
   const twinLate = anchored(anchored(PP, TWIN_NOW, '', 'the twin removed before the read'), RET, "    if (rec && !adopted && prevExt !== ext) await fs.promises.unlink(path.join(pagesDir, draft.id + prevExt)).catch(() => { });\n" + RET, 'the twin removed after the read (cfadc7e04\'s order)');
   const fl2 = await flipRun(MC.write(PP_REL, twinLate, 'pages-twinlate'));
   ok(!!fl2.removed && !!fl2.r && !!fl2.r.page && fl2.list.length === 0 && fl2.files.length === 1, 'RED (the twin removed AFTER the read, the release\'s order): answered WITH a page whose row is gone, its new file left behind', `${JSON.stringify(fl2.r && (fl2.r.page ? 'a page' : fl2.r.error))} · ${fl2.files.join(', ')}`);
@@ -793,21 +794,23 @@ const pageText = (r) => { const p = r.list[0]; try { return fs.readFileSync(path
   saidOnce(S, 'EINVAL', n0, 'its no-sync answer');
   const nd = await ppRun(MC.write(PP_REL, noDoor(PP, S), 'pages-nodoor'), at('sync', 'EINVAL'));
   ok(!!nd.r && !!nd.r.error && nd.list.length === 0, 'RED (the 31dca7dd2 form, the door\'s reading taken out): a folder with no sync REFUSED the publish', JSON.stringify(nd.r));
-  const today = without(PP, /\n {6}if \(h && !fault\) \{ try \{ await h\.sync\(\); \}[^\n]*/, 'today: the page renamed with nothing synced');
+  const today = without(PP, /\n {6}if \(h && !fault && live\.on\) \{ try \{ await h\.sync\(\); \}[^\n]*/, 'today: the page renamed with nothing synced');
   const t = await ppRun(MC.write(PP_REL, today, 'pages-today'), at('sync'));
   ok(!!t.r && !!t.r.page && !t.log.some((x) => x.startsWith('sync')), 'RED (today\'s publish, the sync taken out): renamed with nothing synced, a failing disk never asked', t.log.join(' → '));
   // ⑧b THE PERSON'S OWN PUBLISH (publish: the Pages page's Publish, POST /api/pages/publish; B-ddf3 slice 2, r5680). The release copied the
   // snapshot IN PLACE over the page's own file ON THE HUB's LOOP (copyFileSync: no temp, no sync — a failure or a power loss mid-copy left a
   // torn page under its share link); it now lands through the SAME door as an agent's publish: a temp through the thread pool, synced, renamed
   const MINE = '<!doctype html><title>the person\'s own</title>', MINE2 = '<!doctype html><title>the person\'s own, again (' + 'x'.repeat(4096) + ')</title>';
-  const pubRun = async (modPath, fail, { stand = false } = {}) => {
+  const pubRun = async (modPath, fail, { stand = false, ro = false, big = null } = {}) => {
     const dir = path.join(ROOT, `pages-pub-${++seq}`); fs.mkdirSync(dir, { recursive: true });
-    const file = path.join(dir, 'report.html'); fs.writeFileSync(file, MINE);
+    const file = path.join(dir, 'report.html'); fs.writeFileSync(file, big || MINE);
     const pages = require(modPath).create({ dataDir: dir });
     const firstAns = stand ? await pages.publish({ srcPath: file, name: 'the person\'s' }) : null;
     if (stand) fs.writeFileSync(file, MINE2);
+    if (ro) fs.chmodSync(file, 0o444);   // r5760: a file a tool made read-only
     const out = await recorded(() => pages.publish({ srcPath: file, name: 'the person\'s' }), fail);
-    return { ...out, dir, firstAns, list: pages.list({}) };
+    const row = pages.list({})[0], at = row ? path.join(dir, 'published-pages', row.id + '.html') : null;
+    return { ...out, dir, file, firstAns, list: pages.list({}), pageMode: at && fs.existsSync(at) ? fs.statSync(at).mode & 0o777 : null, pageBytes: at && fs.existsSync(at) ? fs.statSync(at).size : null };
   };
   const pl = await pubRun(path.join(REPO, PP_REL));
   const pS = pl.log.findIndex((x) => /^sync .*\.html\.tmp$/.test(x)), pR = pl.log.findIndex((x) => /^rename .*\.html\.tmp$/.test(x));
@@ -824,11 +827,94 @@ const pageText = (r) => { const p = r.list[0]; try { return fs.readFileSync(path
   ok(saidOf(S.where).length === 1, '…said by the SAME site as the agent\'s publish («a published page», already said once above): nothing more — ONE door for both roads', saidOf(S.where));
   // RED: the release's Publish — the copy IN PLACE over the standing page's file, a failure placed mid-copy (half the new bytes written)
   const LAND_CALL = /\n {4}const landed = await landPage\(\{ key: srcKey, rec: rec0,[\s\S]*?\n {4}let \{ rec \} = landed; const \{ replaced \} = landed;\n/;
-  const RELEASE = "\n    let rec = rec0; const replaced = !!rec;\n    try {\n      fs.mkdirSync(pagesDir, { recursive: true });\n      fs.copyFileSync(abs, path.join(pagesDir, draft.id + '.html'));\n    } catch (e) { return { error: 'copy failed: ' + e.message }; }\n";
+  const RELEASE = "\n    let rec = rec0; const replaced = !!rec, landed = { size: st.size };\n    try {\n      fs.mkdirSync(pagesDir, { recursive: true });\n      fs.copyFileSync(abs, path.join(pagesDir, draft.id + '.html'));\n    } catch (e) { return { error: 'copy failed: ' + e.message }; }\n";
   const relPub = anchored(PP, LAND_CALL, RELEASE, 'the release\'s Publish: copyFileSync in place on the loop');
   const rp = await pubRun(MC.write(PP_REL, relPub, 'pages-release-publish'), (k, p) => k === 'copyFileSync' && /\.html$/.test(String(p)), { stand: true });
   const torn = pageText(rp);
   ok(!!rp.r && /copy failed/.test(String(rp.r.error)) && rp.list.length === 1 && torn !== MINE && torn !== MINE2 && !!torn && MINE2.startsWith(torn) && !rp.log.some((x) => /^sync /.test(x)), 'RED (the release\'s Publish, copied in place): a failure placed mid-copy leaves the standing page TORN under its share link — half the new bytes, nothing synced', `${JSON.stringify(rp.r)} · ${(torn || '').length} of ${MINE2.length} bytes · ${rp.log.join(' → ')}`);
+  // ⑧c THE ROUND w6b1837ef (主开发 r5760). ITS MUST: A READ-ONLY FILE IS PUBLISHED — the published copy's mode is the PAGE's own, never the
+  // source's (f0fe1f06f's copy kept a 0444 source's mode; the sync's read-write open of that temp was refused: «could not be put on disk»)
+  const roProbe = path.join(ROOT, `ro-probe-${++seq}`); fs.writeFileSync(roProbe, 'x'); fs.chmodSync(roProbe, 0o444);
+  let roHolds = false; try { fs.openSync(roProbe, 'r+'); } catch (e) { roHolds = e.code === 'EACCES' || e.code === 'EPERM'; }   // the plant's witness: this user cannot write a 0444 file
+  if (!roHolds) console.log('  ⊘ SKIP the read-only legs: this user opens a 0444 file for writing anyway (root) — the plant cannot hold here');
+  else {
+    const ro1 = await pubRun(path.join(REPO, PP_REL), undefined, { ro: true });
+    ok(!ro1.err && !!ro1.r && !!ro1.r.page && ro1.list.length === 1 && pageText(ro1) === MINE && ro1.pageMode !== null && (ro1.pageMode & 0o600) === 0o600, 'a READ-ONLY file (0444) is PUBLISHED: the page served from its own copy, the person\'s bytes, the copy\'s mode the page\'s own (read-write for its owner, never the source\'s 0444)', `${JSON.stringify(ro1.r && (ro1.r.error || 'ok'))} · mode ${ro1.pageMode !== null ? ro1.pageMode.toString(8) : '—'}`);
+    const ro2 = await pubRun(path.join(REPO, PP_REL), undefined, { ro: true, stand: true });
+    ok(!ro2.err && !!ro2.r && !!ro2.r.page && ro2.r.page.replaced === true && ro2.list.length === 1 && pageText(ro2) === MINE2, '…and published AGAIN over its page, the source still read-only: replaced, the new bytes', JSON.stringify(ro2.r && (ro2.r.error || 'ok')));
+    const COPY_NOW = PP.slice(PP.indexOf("      try { h = await fs.promises.open(tmp, 'w'); } catch (e) { fault = e; }"), PP.indexOf("      } else if (h && !fault) { try { await h.writeFile(buf); size = buf.length; } catch (e) { fault = e; } }\n") + "      } else if (h && !fault) { try { await h.writeFile(buf); size = buf.length; } catch (e) { fault = e; } }\n".length);
+    const COPY_F0F = "      if (file) { try { await fs.promises.copyFile(file, tmp); size = fs.statSync(file).size; } catch (e) { fault = e; words = 'copy failed: ' + e.message; } }   // the person's Publish: a failed copy says so, as it did\n      if (!fault) { try { if (file) h = await fs.promises.open(tmp, 'r+'); else { h = await fs.promises.open(tmp, 'w'); await h.writeFile(buf); size = buf.length; } } catch (e) { fault = e; } }\n";   // f0fe1f06f's copy, carried (a depth-1 clone may lack that commit)
+    const f0f = anchored(PP, COPY_NOW, COPY_F0F, 'f0fe1f06f\'s copy: the source\'s mode kept');
+    const ro3 = await pubRun(MC.write(PP_REL, f0f, 'pages-f0f-copy'), undefined, { ro: true });
+    ok(COPY_NOW.length > 200 && !!ro3.r && /could not be put on disk \((EACCES|EPERM)\)/.test(String(ro3.r.error)) && ro3.list.length === 0, 'RED (f0fe1f06f\'s copy): the read-only file\'s Publish FAILS — «could not be put on disk (EACCES)», nothing published', JSON.stringify(ro3.r));
+  }
+  // (c) THE RECORDED SIZE IS THE LANDED FILE's: the file grows between the stat and the copy (placed at the copy's first read)
+  let grown = false;
+  const grow = (k, p) => k === 'read' && /report\.html$/.test(String(p)) && !grown ? () => { grown = true; fs.appendFileSync(p, '<!-- grown after the stat -->'); } : false;
+  const sz = await pubRun(path.join(REPO, PP_REL), grow);
+  ok(!!sz.r && !!sz.r.page && sz.list.length === 1 && sz.list[0].size === sz.pageBytes && sz.pageBytes === Buffer.byteLength(MINE) + Buffer.byteLength('<!-- grown after the stat -->'), 'the RECORDED SIZE is the landed file\'s (the file grew after the stat): the row and the page file agree', `row ${sz.list[0] && sz.list[0].size} · file ${sz.pageBytes}`);
+  grown = false;
+  const statSize = anchored(PP, "    rec.size = landed.size;   // r5760 (c): the LANDED file's bytes, never a size read before the copy\n", "    rec.size = st.size;\n", 'the size read before the copy');
+  const sz2 = await pubRun(MC.write(PP_REL, statSize, 'pages-stat-size'), grow);
+  ok(!!sz2.r && !!sz2.r.page && sz2.list[0].size !== sz2.pageBytes, 'RED (the size read before the copy): the row\'s size is NOT the page file\'s', `row ${sz2.list[0] && sz2.list[0].size} · file ${sz2.pageBytes}`);
+  // THE COPY's OWN FAILURE (the round's should): a read failing after one chunk landed in the temp — «copy failed», the temp removed, the
+  // page that stood byte for byte
+  const BIG = Buffer.from('<!doctype html><title>a large page of the person\'s</title>' + 'y'.repeat(300 * 1024));
+  let reads = 0;
+  const second = (k, p) => (k === 'read' && /report\.html$/.test(String(p)) && ++reads === 2 ? true : false);
+  const cf = await pubRun(path.join(REPO, PP_REL), second, { big: BIG });
+  ok(!!cf.r && /^copy failed: EIO/.test(String(cf.r.error)) && cf.list.length === 0 && tmpLeft(path.join(cf.dir, 'published-pages'), /\.tmp$/).length === 0, 'a read FAILING MID-COPY (one chunk already in the temp): «copy failed», nothing published, no temp left', `${JSON.stringify(cf.r)} · reads ${reads}`);
+  reads = 0;
+  const cfs = await pubRun(path.join(REPO, PP_REL), second, { big: BIG, stand: true });
+  ok(!!cfs.r && /^copy failed/.test(String(cfs.r.error)) && cfs.list.length === 1 && pageText(cfs) === BIG.toString() && tmpLeft(path.join(cfs.dir, 'published-pages'), /\.tmp$/).length === 0, '…over a page that STANDS: the page byte for byte as it was, no temp left', JSON.stringify(cfs.r));
+  // (a) A LANDING THAT NEVER ENDS HAS A BOUND (the store's own `landMs`, here 40 ms): the first Publish's copy HELD at its read (placed, never
+  // answered until released) is refused BY NAME at the bound; the next asked Publish of the same file goes on and lands; when the held read
+  // is answered at last, the late landing renames nothing (its temp removed); RED: f0fe1f06f's landing (no bound) holds the order
+  const MINE3 = '<!doctype html><title>the person\'s file, a third time</title>';
+  const until = async (fact, what, turns = 400) => { for (let i = 0; i < turns; i++) { if (fact()) return true; await new Promise((r) => setTimeout(r, 5)); } console.log(`  harness: «${what}» not seen within ${turns} turns of 5 ms`); return false; };
+  const boundRun = async (modPath, turns = 400) => {   // the wait for the answers: a GREEN leaves it at its fact; a RED copy pays its ceiling
+    const dir = path.join(ROOT, `pages-bound-${++seq}`); fs.mkdirSync(dir, { recursive: true });
+    const file = path.join(dir, 'report.html'), other = path.join(dir, 'other.html'); fs.writeFileSync(file, MINE); fs.writeFileSync(other, MINE);
+    const pages = require(modPath).create({ dataDir: dir, landMs: 40 });
+    let release = null, heldOnce = false, firstDone = false, secondDone = false, firstAns = null;
+    const held = new Promise((r) => { release = r; });
+    const out = await recorded(async () => {
+      const first = pages.publish({ srcPath: file, name: 'the person\'s' }).then((x) => { firstDone = true; firstAns = x; return x; });
+      fs.writeFileSync(file, MINE2);   // the file as the NEXT asked Publish reads it (the held one has not read it yet)
+      const secondP = pages.publish({ srcPath: file, name: 'the person\'s' }).then((x) => { secondDone = true; return x; });
+      const otherAns = await pages.publish({ srcPath: other, name: 'another file' });   // ANOTHER file's order: it lands meanwhile
+      await until(() => firstDone && secondDone, 'both Publishes of the held file answered (a RED copy expects this not to be seen)', turns);
+      const s1 = { firstDone, secondDone };
+      fs.writeFileSync(file, MINE3);   // what the late landing reads once its read is answered
+      release();
+      const a2 = await secondP; await first;
+      return { a1: firstAns, a2, otherAns, s1 };
+    }, (k, p) => k === 'read' && path.resolve(String(p)) === file && !heldOnce ? (heldOnce = true, () => held) : false);
+    const tmpGone = await until(() => tmpLeft(path.join(dir, 'published-pages'), /\.tmp$/).length === 0, 'the late landing\'s temp removed');
+    const rows = pages.list({}).filter((x) => x.srcKey === 'local:' + file);
+    return { ...out, ...(out.r || {}), dir, tmpGone, rows, text: rows[0] ? fs.readFileSync(path.join(dir, 'published-pages', rows[0].id + '.html'), 'utf8') : null };
+  };
+  const b1 = await boundRun(path.join(REPO, PP_REL));
+  ok(!!b1.a1 && b1.a1.code === 'page_landing_slow' && /did not finish within 40 ms .* — nothing was replaced$/.test(String(b1.a1.error)), 'a Publish whose copy NEVER ENDS (its read held): refused BY NAME at the bound («did not finish within …», page_landing_slow)', JSON.stringify(b1.a1));
+  ok(!!b1.a2 && !!b1.a2.page && b1.rows.length === 1 && b1.text === MINE2 && b1.tmpGone, '…the NEXT asked Publish of the same file goes on and lands (one row, its bytes), and the late landing, answered at last (the file changed again meanwhile), renames nothing — its temp removed', `${JSON.stringify(b1.a2 && (b1.a2.error || 'ok'))} · ${b1.rows.length} row(s) · temp gone ${b1.tmpGone}`);
+  const noBound = anchored(PP, "    try { return await Promise.race([landNow(args, live), late]); } finally { clearTimeout(timer); }\n", "    clearTimeout(timer); return landNow(args, live);\n", 'f0fe1f06f\'s landing: no bound');
+  const b2 = await boundRun(MC.write(PP_REL, noBound, 'pages-nobound'), 40);   // 40 turns of 5 ms: five times the bound, past which the cured landing answers
+  ok(!!b2.otherAns && !!b2.otherAns.page && !b2.s1.firstDone && !b2.s1.secondDone, 'RED (f0fe1f06f, no bound): another file\'s Publish lands meanwhile, yet the held file\'s Publish and the next one of it get NO answer within five times the bound — the order held for as long as the read', JSON.stringify({ other: !!(b2.otherAns && b2.otherAns.page), first: b2.s1.firstDone, second: b2.s1.secondDone }));
+  // THE ORDER IS WHAT MAKES THE LAST ASKED WRITE STAND (the round's should): without it, an agent's write held at its rename until the
+  // person's Publish (asked after it) answered lands LAST and adopts the person's row — the agent's content stands, the person's lost
+  const lastAsked = async (modPath) => {
+    const dir = path.join(ROOT, `pages-last-${++seq}`); fs.mkdirSync(dir, { recursive: true });
+    const file = path.join(dir, 'report.html'); fs.writeFileSync(file, MINE);
+    const pages = require(modPath).create({ dataDir: dir });
+    let personAsk = null;
+    const out = await recorded(async () => { const a = await pages.publishContent({ html: AGENT, name: 'made-up', srcKey: 'local:' + file, sessionId: 's-made-up' }); return { a, person: personAsk ? await personAsk : null }; },
+      (k, p) => k === 'sync' && /\.1\.html\.tmp$/.test(String(p)) && !personAsk ? async () => { personAsk = pages.publish({ srcPath: file, name: 'the person\'s' }); }
+        : k === 'rename' && /\.1\.html\.tmp$/.test(String(p)) && personAsk ? async () => { await personAsk; } : false);
+    const rows = pages.list({});
+    return { ...out, rows, text: rows[0] ? fs.readFileSync(path.join(dir, 'published-pages', rows[0].id + '.html'), 'utf8') : null };
+  };
+  const la = await lastAsked(MC.write(PP_REL, noOrderP, 'pages-noorder-last'));
+  ok(la.rows.length === 1 && la.text === AGENT, 'RED (the Publish outside the order): the agent\'s write, held at its rename, lands after the person\'s Publish asked later — ONE row, but the AGENT\'s content stands: the last asked write is lost', `${la.rows.length} row(s) · ${la.text === AGENT ? 'the agent\'s' : la.text === MINE ? 'the person\'s' : String(la.text).slice(0, 40)}`);
 }
 // browser-serve's planLaunch file is NOT a person's file (a planned copy, made again at every start): read «derived» by the census
 

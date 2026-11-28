@@ -266,6 +266,17 @@ ok('server.js wires create + registerRoutes', read('server.js').includes("publis
 const fe = read('src/lib/file-explorer-ops.js');
 ok('explorer offers Publish page… for local html', /Publish page(…|\\u2026)/.test(fe) && fe.includes('_publishPageDialog'));
 ok('explorer dialog hits the pages API', fe.includes("'/api/pages/publish'") && fe.includes('/api/pages/by-path'));
+// B-ddf3 (主开发 r5760 (b)): the pressed Publish is ATTENDED until its reply — «Publishing…» on the button itself (aria-busy, never a
+// disabled look), a second press meanwhile is the same press (no second publish), the button's own words back at the reply
+const attended = (src) => {
+  const i = src.indexOf('go.onclick = async () => {'), body = i < 0 ? '' : src.slice(i, i + 1800);
+  return /\n\s+if \(publishing\) return;\n\s+publishing = true; go\.textContent = t\('Publishing…'\); go\.setAttribute\('aria-busy', 'true'\);\n/.test(body)
+    && /\} finally \{ publishing = false; go\.textContent = goWords; go\.removeAttribute\('aria-busy'\); \}/.test(body)
+    && body.indexOf("fetch('/api/pages/publish'") > body.indexOf('publishing = true') && !/\.disabled\b/.test(body);
+};
+ok('the pressed Publish is ATTENDED until its reply: «Publishing…» on the button (aria-busy, never disabled), a second press meanwhile no second publish, its words back at the reply', attended(fe));
+const feRelease = fe.replace("      if (publishing) return;\n      publishing = true; go.textContent = t('Publishing…'); go.setAttribute('aria-busy', 'true');\n", '');
+ok('RED (the release\'s press: no sign, a second press a second publish): the census reads it', feRelease !== fe && !attended(feRelease));
 // 2.367.3: the dialog no longer joins location.origin ITSELF — utils.absUrl
 // does, preferring the instance's mapped public address (test-public-links
 // owns that behaviour; here we only pin that the dialog delegates).
