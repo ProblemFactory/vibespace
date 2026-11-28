@@ -1022,6 +1022,65 @@ const shown = (x) => ({ inAwait: x.inAwait, placed: x.placed, r1: x.r1 && { ok: 
     ok(back && l8.ok === true && !l8.held && l8.keys.some((k) => k.id === k7.key.id),
       'r5716 (1) …and the hung read answers the file\'s bytes: LIFTED with no restart — the key is back in the list', { back, held: l8.held, keys: l8.keys && l8.keys.length });
   }
+  // r5716 (3) A RECORD THE READ CANNOT TAKE IS KEPT IN ITS PLACE (the logs' law). A store a later release (or a hand) wrote: a key K
+  // this release takes, carrying a verb it does not know, a field it does not know and a limit it does not know; a key record with a
+  // DAMAGED id; a grant that does not parse (a later mode) and a grant of the damaged key; an opened row that does not parse and one
+  // of K with a field this release does not know; a field of the document's own. A start admits only what it can take (K with its
+  // known verbs: fail closed; nothing of the rest), and EVERY write — a mint, a use's stamp, an edit of K's verbs, its limits, a
+  // grant — puts each kept part back in its place as it was read (the edited verbs keep the later verb after the person's picks).
+  // RED: the release's writer (the document from the admitted records only, in a copy) — the kept parts are gone after one mint
+  const keepWorld = async (mod) => {
+    const w9 = await mkWorld('store-keep-' + Math.random().toString(36).slice(2, 8));
+    const mk9 = () => mod.create({ dataDir: w9.dir, vault: w9.vault, userTodos: w9.userTodos, now: w9.now, verbs: { 'conversations.rename': () => ({ ok: true, name: 'x' }) }, openFacts: {} });
+    const e0 = mk9();
+    const K = e0.mint({ name: 'kept', scopes: ['conversations.rename', 'conversations.open'], limits: LIM_OPEN });
+    e0.grant(K.key.id, ['session:conv-1']);
+    const st = JSON.parse(fs.readFileSync(STORE_OF(w9), 'utf8'));
+    const kRec = st.keys.find((k) => k.id === K.key.id);
+    kRec.scopes.push('later.verb'); kRec.laterField = { a: 1 }; kRec.limits.laterLimit = ['x'];
+    const badKey = { id: 'ak-DAMAGED!', name: 'damaged', scopes: ['conversations.rename'], digest: 'f'.repeat(64), createdAt: NOW };
+    const badGrant = { id: 'ag-0000000000bb', keyId: K.key.id, mode: 'later-mode', at: NOW, by: 'user', spentAt: null, subject: 'session:conv-2' };
+    const badKeysGrant = { id: 'ag-0000000000cc', keyId: 'ak-DAMAGED!', mode: 'always', at: NOW, by: 'user', spentAt: null, subject: 'session:conv-3' };
+    const badOpened = { keyId: K.key.id, webuiId: 'not an id!', at: NOW };
+    const laterOpened = { keyId: K.key.id, webuiId: 'w-later', conversationId: null, at: NOW, laterNote: 'kept' };
+    st.keys.splice(0, 0, badKey);
+    st.grants.push(badGrant, badKeysGrant);
+    st.opened = [badOpened, laterOpened];
+    st.later = { form: 2 };
+    fs.writeFileSync(STORE_OF(w9), JSON.stringify(st), { mode: 0o600 });
+    seedAutomationGrants(w9.dir, [badGrant, badKeysGrant]);   // their who rows, as the later release's grants store holds them (a grant with no row is no grant)
+    const planted = { badKey: JSON.stringify(badKey), badGrant: JSON.stringify(badGrant), badKeysGrant: JSON.stringify(badKeysGrant), badOpened: JSON.stringify(badOpened), laterOpened: JSON.stringify(laterOpened) };
+    const lines = [];
+    const e = mod.create({ dataDir: w9.dir, vault: w9.vault, userTodos: w9.userTodos, now: w9.now, verbs: { 'conversations.rename': () => ({ ok: true, name: 'x' }) }, openFacts: {}, log: (l) => lines.push(String(l)) });
+    const l0 = e.list();
+    const admitted = { keys: l0.keys.map((k) => k.id), kScopes: (l0.keys.find((k) => k.id === K.key.id) || {}).scopes };
+    const steps = [];
+    const look = (what) => { const d = JSON.parse(fs.readFileSync(STORE_OF(w9), 'utf8')); steps.push({ what, d }); return d; };
+    e.mint({ name: 'second', scopes: ['conversations.rename'] }); look('mint');
+    const u = await e.use({ caller: caller(), verb: 'conversations.rename', args: { name: 'x' }, want: K.key.id }); look('use');
+    const ed = e.edit(K.key.id, { scopes: ['conversations.rename'] }); look('edit');
+    const sl = e.setLimits(K.key.id, LIM_OPEN); look('limits');
+    e.grant(K.key.id, ['session:conv-2']); look('grant');
+    const keptEvery = steps.every(({ d }) => JSON.stringify(d.keys[0]) === planted.badKey && d.grants.some((g) => JSON.stringify(g) === planted.badGrant) && d.grants.some((g) => JSON.stringify(g) === planted.badKeysGrant)
+      && JSON.stringify(d.opened[0]) === planted.badOpened && d.opened.some((o) => o.webuiId === 'w-later' && o.laterNote === 'kept') && d.later && d.later.form === 2
+      && (() => { const k = d.keys.find((x) => x.id === K.key.id); return !!k && k.laterField && k.laterField.a === 1 && Array.isArray(k.scopes) && k.scopes.includes('later.verb') && k.limits && Array.isArray(k.limits.laterLimit); })());
+    const last = steps[steps.length - 1].d, kLast = last.keys.find((x) => x.id === K.key.id);
+    return { admitted, u, ed, sl, keptEvery, kLast, lines, steps: steps.map(({ what, d }) => ({ what, keys: d.keys.length, grants: d.grants.length, opened: d.opened.length, later: !!d.later })), keyId: K.key.id };
+  };
+  {
+    const KP = await keepWorld(ENG);
+    ok(KP.admitted.keys.length === 1 && KP.admitted.keys[0] === KP.keyId && Array.isArray(KP.admitted.kScopes) && !KP.admitted.kScopes.includes('later.verb') && KP.admitted.kScopes.includes('conversations.rename'),
+      'r5716 (3) NEVER ADMITTED: a start lists only the key this release can take (the damaged id\'s record not listed), with only the verbs it knows (the later verb not admitted: fail closed)', KP.admitted);
+    ok(KP.u && KP.u.ok === true && KP.ed && KP.ed.ok === true && KP.sl && KP.sl.ok === true && KP.keptEvery,
+      'r5716 (3) KEPT IN ITS PLACE by every write — a mint, a use\'s stamp, an edit of the key\'s verbs, its limits, a grant: the damaged key\'s record first as read, the two grants that cannot be taken and the opened row that cannot be as read, the later opened row\'s field, the key\'s own later verb, field and limit, the document\'s own field', { steps: KP.steps, u: KP.u && KP.u.ok, ed: KP.ed, sl: KP.sl });
+    ok(KP.kLast && JSON.stringify(KP.kLast.scopes) === JSON.stringify(['conversations.rename', 'later.verb']) && KP.lines.filter((l) => /cannot take/.test(l)).length === 1,
+      'r5716 (3) the person\'s edit of the verbs keeps the later verb AFTER the picks (never admitted), and the journal says the kept records ONCE', { scopes: KP.kLast && KP.kLast.scopes, said: KP.lines.filter((l) => /cannot take/.test(l)) });
+    const ESRC3 = fs.readFileSync(path.join(ROOT, 'src/server/automation-engine.js'), 'utf8');
+    const MXK = M.load('src/server/automation-engine.js', editAnchor(ESRC3, "    const doc = docOf(next, opened);   // r5716 (3): what the read could not take kept in its place\n", "    const doc = { v: 1, keys: next.keys, grants: next.grants.map(recordOf), opened };\n", 'src/server/automation-engine.js'), 'r5716-keep-trimmed');   // stale-pins: kept (the release's writer put back in the red's copy)
+    const KX = await keepWorld(MXK);
+    ok(!KX.keptEvery && KX.steps[0].keys === 2 && !KX.steps[0].later,
+      'RED CONTROL (r5716 (3), the release\'s writer in a copy): one mint puts back only what the read took — the damaged key, the grants and the opened row it cannot take, the later verb, field and limit and the document\'s own field are gone', { steps: KX.steps });
+  }
   // r3285 (9, from bl-phone-ui's round): THE ROUTES answer the list's hold BY ITS CODE — automation_unread with the family's 503,
   // never 500 and the generic «failed» (the For-you row's words can then show): an owner door, a revoke, the agent's keys list
   {

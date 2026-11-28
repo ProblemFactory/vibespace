@@ -152,6 +152,59 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
   // so a read again that meets another shape is handed to the form hold below, never kept aside (`parsedNull`: the JSON value null
   // parses too — a lift with no value is told from «not there» by it)
   let parsedNull = false;
+  // r5716 (3) THE LOGS' LAW FOR ONE RECORD: what the read cannot take is KEPT IN ITS PLACE by every write, as it was read, and never
+  // admitted — a key whose record does not parse (its id damaged); a grant or an opened row that does not parse, or that names a key
+  // this release does not admit; and inside an admitted key, a verb, a field or a limit this release does not know (the key is
+  // admitted with what it knows — fail closed). The release's normalizer trimmed them and the next write put the trimmed record back
+  const KEPT = new WeakSet();       // the raw records the last read could not take (an object; a raw non-object is kept by its type)
+  const OPENED_NORM = new WeakMap(); // an admitted opened row as read → its normalized row (the write puts the raw back when unchanged)
+  let keptSaid = false;
+  const sameJ = (x, y) => JSON.stringify(x) === JSON.stringify(y);
+  const isObj = (r) => !!r && typeof r === 'object' && !Array.isArray(r);
+  /** an admitted key as the write puts it: the record as read, each field this release changed set (a field it left alone stays as
+   *  read — a later release's verb in its scopes, a limit it does not know, a field it never names) */
+  function keptKey(raw, base, k) {
+    const out = { ...raw };
+    for (const f of Object.keys(k)) {
+      if (sameJ(k[f], base[f])) continue;
+      if (f === 'scopes') { const extra = (Array.isArray(raw.scopes) ? raw.scopes : []).filter((v, i, a) => !A.VERBS.includes(v) && a.indexOf(v) === i); out.scopes = [...k.scopes, ...extra]; continue; }
+      if (f === 'limits' && isObj(raw.limits)) { out.limits = { ...Object.fromEntries(Object.entries(raw.limits).filter(([n]) => !A.LIMIT_FIELDS.includes(n))), ...k.limits }; continue; }
+      out[f] = k[f];
+    }
+    return out;
+  }
+  /** THE DOCUMENT a write puts down: walks the store as read (`rec`) in its order — a record it could not take stays in its place as
+   *  read; an admitted one is written as it stands now (or left out: an act removed it, or it had ended); what is new comes after */
+  function docOf(next, opened) {
+    const take = (list, pick) => { const q = new Map(); for (const x of list) { const id = pick(x); if (!q.has(id)) q.set(id, []); q.get(id).push(x); } return (id) => { const a = q.get(id); return a && a.length ? a.shift() : null; }; };
+    const R0 = isObj(rec) ? rec : null;
+    const keys = [], usedK = new Set(), nextK = take(next.keys, (k) => k.id);
+    for (const r of R0 && Array.isArray(R0.keys) ? R0.keys : []) {
+      const b = A.keyOf(r);
+      if (!b) { keys.push(r); continue; }   // cannot be taken: kept in its place, never admitted
+      const k = nextK(b.id);
+      if (k) { keys.push(keptKey(r, b, k)); usedK.add(k); }
+    }
+    for (const k of next.keys) if (!usedK.has(k)) keys.push(k);
+    const grants = [], usedG = new Set(), nextG = take(next.grants, (g) => g.id);
+    for (const r of R0 && Array.isArray(R0.grants) ? R0.grants : []) {
+      if (!isObj(r) || KEPT.has(r)) { grants.push(r); continue; }
+      const g = nextG(r.id);
+      if (g) { grants.push(recordOf(g)); usedG.add(g); }
+    }
+    for (const g of next.grants) if (!usedG.has(g)) grants.push(recordOf(g));
+    const outO = [], usedO = new Set();
+    for (const r of R0 && Array.isArray(R0.opened) ? R0.opened : []) {
+      if (!isObj(r) || KEPT.has(r)) { outO.push(r); continue; }
+      const n0 = OPENED_NORM.get(r) || A.openedOf(r);
+      const e = opened.find((x) => !usedO.has(x) && (x === n0 || (n0 && x.keyId === n0.keyId && ((x.webuiId && x.webuiId === n0.webuiId) || (!x.webuiId && x.conversationId && x.conversationId === n0.conversationId)))));
+      if (!e) continue;   // left out by the bound (OPENED_MAX), as the release did
+      usedO.add(e);
+      if (sameJ(e, n0)) outO.push(r); else { const o = { ...r }; for (const f of Object.keys(e)) if (!sameJ(e[f], n0 && n0[f])) o[f] = e[f]; outO.push(o); }
+    }
+    for (const x of opened) if (!usedO.has(x)) outO.push(x);
+    return { ...(R0 || { v: 1 }), keys, grants, opened: outO };   // the document's own fields kept as read (its form's version too)
+  }
   const keysHold = HOLD.create({
     file: FILE, valid: (v) => { if (v === null) parsedNull = true; return true; }, code: 'automation_unread', aside: (mark) => `${FILE}.corrupt-${mark}`,
     words: (f) => `data/automation-keys.json could not be read (${causeOf(f)})`,
@@ -229,8 +282,9 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
     const st = grantsOf();
     frozen = new Map();
     const grants = [];
+    let keptN = (raw && Array.isArray(raw.keys) ? raw.keys : []).length - keys.length;   // r5716 (3): the records this release cannot take
     for (const r of raw && Array.isArray(raw.grants) ? raw.grants : []) {
-      if (!r || typeof r !== 'object' || typeof r.id !== 'string') continue;
+      if (!r || typeof r !== 'object' || typeof r.id !== 'string') { if (r && typeof r === 'object') KEPT.add(r); keptN++; continue; }
       frozen.set(r.id, r);
       const reachRows = st ? st.rowsFor('automation-key-reach', r.id) : [];
       const reachRow = reachRows.length ? reachRows[0] : null;
@@ -240,10 +294,17 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
       else { const useRows = st ? st.rowsFor('automation-key-use', r.id) : []; if (!useRows.length) continue; h = { ...rest, use: useRows[0], reachRow }; }
       const g = A.grantOf(h);
       if (g && g.id && keys.some((k) => k.id === g.keyId)) grants.push(g);
+      else { KEPT.add(r); keptN++; }   // r5716 (3): damaged, or of a key this release does not admit — kept in its place, never admitted
     }
     // lane conversations-archive-verb: the conversations each key OPENED (PURE reachVerdict's (a)) — persisted here, so the
     // opener still ends / archives its workers after a hub restart (a Map in memory lost them: the owner's hub, .331)
-    const opened = (raw && Array.isArray(raw.opened) ? raw.opened : []).map(A.openedOf).filter((o) => o && keys.some((k) => k.id === o.keyId));
+    const opened = [];
+    for (const r of raw && Array.isArray(raw.opened) ? raw.opened : []) {
+      const o = A.openedOf(r);
+      if (o && keys.some((k) => k.id === o.keyId)) { opened.push(o); OPENED_NORM.set(r, o); } else { if (r && typeof r === 'object') KEPT.add(r); keptN++; }
+    }
+    if (keptN > 0 && !keptSaid) { keptSaid = true; log(`automation-keys.json holds ${keptN} record(s) this release cannot take — kept in their place by every write, never used`); }
+    if (keptN === 0) keptSaid = false;
     return { keys, grants, opened, bad: false };
   }
   let db = readDisk();
@@ -260,7 +321,7 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
   function write(next) {
     if (db && db.bad) throw Object.assign(new Error(STORE_UNREAD), { code: 'store_unread' });
     const opened = Array.isArray(next.opened) ? next.opened : db.opened || [];
-    const doc = { v: 1, keys: next.keys, grants: next.grants.map(recordOf), opened };
+    const doc = docOf(next, opened);   // r5716 (3): what the read could not take kept in its place
     writeJsonAtomic(FILE, doc);
     rec = doc;   // r5716 (1): the record in memory IS the store from here (the one writer)
     db = { keys: next.keys, grants: next.grants, opened, bad: false };
