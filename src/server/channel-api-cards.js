@@ -16,7 +16,6 @@
  */
 const fs = require('fs');
 const path = require('path');
-const crypto = require('crypto');
 const C = require('../channel-api-card.js');
 const F = require('../channel-api.js');
 const W = require('../api-call-words.js');
@@ -30,7 +29,6 @@ function create({ dataDir, api, userTodos = null, deliver = null, names = null, 
   const A = () => (typeof api === 'function' ? api() : api);
   const dir = path.join(dataDir, 'channels');
   const stateFile = path.join(dir, 'api-cards.json');
-  const frozenFile = path.join(dir, 'api-proposals.json');   // the orchestrator's own file — READ only, for the frozen headers + body
   const state = (() => { try { const j = JSON.parse(fs.readFileSync(stateFile, 'utf8')); return { items: j.items || {} }; } catch { return { items: {} }; } })();
   // B-574d slice «channels-small-stores» (lane nl-journals, 主开发 r4939): THE STORE WRITER (src/store-writer.js — its own thread does
   // the temp, the write, the SYNC and the rename, off the hub's loop). Every save here is a SWEEP's (the minute timer, an API change), the
@@ -39,8 +37,11 @@ function create({ dataDir, api, userTodos = null, deliver = null, names = null, 
   // callers' own `dirty` / `n`). A suite may hand its own writer (`writer`).
   const SW = () => writer || require('../store-writer.js').storeWriter();
   function save() { try { SW().dirty(stateFile, { name: 'channel-api-cards.write', makeDir: true, produce: () => JSON.stringify(state) }); } catch (e) { log.warn('[channel-api-cards] the state write was not handed to the store writer:', e && e.message); } }
-  // B-574d (r4939): the orchestrator's file through THE STORE WRITER — its newest bytes may still be owed: the writer's owed bytes first, then the file
-  const frozenOf = () => { try { const w = SW(), owed = w && typeof w.owed === 'function' ? w.owed(frozenFile) : null; return JSON.parse(owed != null ? owed : fs.readFileSync(frozenFile, 'utf8')).proposals || {}; } catch { return {}; } };
+  // r5729 (lane hub-loop-stalls, the owner's incident — measured by the coordinator on real data): THE FROZEN FACTS FROM THE ORCHESTRATOR's
+  // MEMORY (its frozenFactsOf: the headers, the body's sha256, size and kind, each made once a frozen request). The release READ AND PARSED
+  // the orchestrator's whole file (its writer's owed bytes first, r4939) at every records() — every sync, every listing — and hashed every
+  // body again: the bodies inside it are megabytes. The memory is the newest state too (what r4939's owed bytes were for)
+  const frozenFacts = (a) => (a && typeof a.frozenFactsOf === 'function' ? (id) => { try { return a.frozenFactsOf(id); } catch { return null; } } : () => null);
   const ctxOf = (p) => ({ kind: p.principal.kind, id: p.principal.id, name: p.principal.name, groups: p.principal.groups || [], inheritedGroups: p.principal.inheritedGroups === null ? null : (p.principal.inheritedGroups || []), ...(p.principal.groupsUnreadable === true ? { groupsUnreadable: true } : {}), ...require('./groups-hold.js').fact() });   // a RECORDED principal carries the hold too (主开发 05:42Z (3)); today's one reader (liveness) returns before it while held, so the spread is inert there — kept so every principal built here hands the fact (the census reads it per site)
   /** The call's chat NAMED from what the channel store knows (card grammar ②) — and the conversation it opens; else nothing (the card shows the id chip). */
   const objectOf = (p) => {
@@ -55,13 +56,13 @@ function create({ dataDir, api, userTodos = null, deliver = null, names = null, 
   function records() {
     const a = A();
     if (!a || typeof a.ownerView !== 'function') return [];
-    const v = a.ownerView(), fz = frozenOf();
+    const v = a.ownerView(), fz = frozenFacts(a);
     return (v.proposals || []).map((p) => {
-      const f = fz[p.id] && fz[p.id].frozen;
+      const f = fz(p.id);
       const cred = (v.creds || []).find((c) => c.id === p.cred);
       const g = cred && p.principal ? (cred.grants || []).find((x) => x.principal && x.principal.id === p.principal.id) : null;
       return {
-        ...p, headers: f ? f.headers || {} : {}, bodySha: f && f.body ? crypto.createHash('sha256').update(Buffer.from(f.body, 'base64')).digest('hex') : null,
+        ...p, headers: f ? f.headers || {} : {}, bodySha: f ? f.bodySha || null : null,
         tier: g ? g.tier : null, shape: p.offersAlways ? F.shapeOf({ method: p.method, host: p.host, path: p.path }) : null,
         todoId: (state.items[p.id] || {}).todoId || null, receipt: (state.items[p.id] || {}).receipt || null, ...objectOf(p),
       };

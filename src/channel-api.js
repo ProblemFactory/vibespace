@@ -192,6 +192,21 @@ function thaw(f) {
   if (!f || digestOf(f) !== f.digest) return null;   // a record edited after the card was drawn runs NOTHING
   return { method: f.method, host: f.host, path: f.path, query: f.query, headers: { ...f.headers }, body: f.body ? Buffer.from(f.body, 'base64') : null };
 }
+// r5729 (lane hub-loop-stalls, the owner's incident: a dozen pending upload cards, every Approve lagging): A PROPOSAL's BODY IS NEVER
+// DECODED, COPIED OR BELTED BEYOND WHAT A PERSON IS SHOWN. The facts a card draws of it come from these PURE helpers, made once a
+// frozen request: its SIZE from the base64's own length (no decode), its KIND (null = text, by the answer belt's own rule — json,
+// text, xml, javascript, a form, or no type; else its media type: an upload's multipart, an image … shown as its kind and size,
+// never run through a text belt), and the PREFIX that holds the shown text (SHOWN_BODY_MAX UTF-16 units come from at most 3 bytes
+// each, + 4 for a character the cut splits: the release's whole-body text, cut to the same length, is the same text)
+function bodyKindOf(headers) {
+  const ct = String((headers && headers['content-type']) || '');
+  if (!ct || /json|text|xml|javascript|x-www-form-urlencoded/i.test(ct)) return null;
+  return ct.split(';')[0].trim().slice(0, 100) || 'binary';
+}
+function base64Bytes(b64) { const s = String(b64 || ''); if (!s) return 0; const pad = s.endsWith('==') ? 2 : s.endsWith('=') ? 1 : 0; return Math.floor(s.length / 4) * 3 - pad; }
+const SHOWN_PREFIX_BYTES = SHOWN_BODY_MAX * 3 + 4;
+/** the base64 PREFIX (whole 4-character groups) that decodes to a body's first SHOWN_PREFIX_BYTES bytes. PURE */
+const shownPrefixOf = (b64) => String(b64 || '').slice(0, 4 * Math.ceil(SHOWN_PREFIX_BYTES / 3));
 /** The URL the ONE fetch site builds — https, the vetted host, the path, the query. */
 function urlOf(req) {
   const qs = new URLSearchParams(req.query).toString();
@@ -336,5 +351,6 @@ module.exports = {
   METHODS, READ_METHODS, BODY_MAX, RESPONSE_MAX, SENSITIVE_BODY, PATH_MAX, TIMEOUT_MS, REDIRECTS_MAX, REDIRECT_STATUSES, BUDGET_DEFAULT, SHOWN_BODY_MAX, PENDING_MAX,
   HEADER_ALLOW, HEADER_REFUSED, RESPONSE_HEADER_ALLOW, TIERS, EVERYONE_TIER, TIER_SAYS, REDIRECT_WHY,
   vendorRowOf, reachOf, insufficientScopeOf, validateRequest, classOf, sensitiveOf, shapeOf, verdict, offersAlways, freeze, thaw, digestOf, urlOf,
+  bodyKindOf, base64Bytes, SHOWN_PREFIX_BYTES, shownPrefixOf,
   callText, addressOf, redirectRequest, judgeRedirect, retarget, boundResponse, responseHeaders, budgetCheck, auditLine, logTail, LOG_TAIL_MAX, apiGrant,
 };

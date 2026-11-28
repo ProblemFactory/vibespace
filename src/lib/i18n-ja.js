@@ -9502,6 +9502,7 @@ export default {
   "Technical details": "技術的な詳細",
   "{cred} · expires 24 h after it was asked": "{cred} · 依頼から 24 時間で期限切れ",
   "Body · {size} · sha256 {sha}": "本文 · {size} · sha256 {sha}",
+  "Body · {kind} · {size} · sha256 {sha} — not text, so not shown": "本文 · {kind} · {size} · sha256 {sha} — テキストではないため表示しません",
   "Under the tier: {tier}": "適用レベル：{tier}",
   "Full trust — writes and deletes never ask you": "完全信頼 — 書き込みも削除などの機密操作も確認しない",
   "Full trust goes to one agent or conversation only; groups, rules and All agents go up to \"Read + write, auto\"": "完全信頼は1つのエージェントまたは会話だけに付与できます。グループ・ルール・すべてのエージェントは「読み書き・自動」まで",

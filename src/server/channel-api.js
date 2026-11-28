@@ -267,13 +267,32 @@ function create({ dataDir, engine, getMounts = () => null, fetchFn = (typeof fet
     return Buffer.concat(out);
   }
 
+  // r5729 (lane hub-loop-stalls, the owner's incident — measured by the coordinator on real data): THE BODY's FACTS ARE MADE ONCE A
+  // FROZEN REQUEST (it never changes): the release decoded the WHOLE frozen body and turned it whole into a string before it cut it to the
+  // shown length, for every proposal of every listing, every answer and every cards' sync. Now its size comes from the base64's length,
+  // the shown text from a PREFIX decoded and belted once (a body that is not text is its kind and size: nothing belted), and its sha256
+  // (the card's tech line) once
+  const factsMemo = new WeakMap();
+  function bodyFactsOf(f) {
+    if (!f || !f.body) return null;
+    let v = factsMemo.get(f);
+    if (v) return v;
+    const kind = F.bodyKindOf(f.headers);
+    v = { bytes: F.base64Bytes(f.body), kind, shown: kind ? null : toAgentText(Buffer.from(F.shownPrefixOf(f.body), 'base64').toString('utf8').slice(0, F.SHOWN_BODY_MAX), { max: F.SHOWN_BODY_MAX }), sha256: null };
+    factsMemo.set(f, v);
+    return v;
+  }
+  /** the body's sha256 — made once, when a card first asks (the cards' tech line) */
+  function bodyShaOf(f) { const v = bodyFactsOf(f); if (!v) return null; if (!v.sha256) v.sha256 = crypto.createHash('sha256').update(Buffer.from(f.body, 'base64')).digest('hex'); return v.sha256; }
+  /** THE CARDS' FROZEN FACTS of one proposal, from this module's memory (r5729: the cards read the whole record file per sync before) */
+  function frozenFactsOf(id) { const p = state.proposals[String(id || '')]; const f = p && p.frozen; if (!f) return null; const v = bodyFactsOf(f); return { headers: f.headers || {}, bodySha: v ? bodyShaOf(f) : null, bodyBytes: v ? v.bytes : 0, bodyKind: v ? v.kind : null }; }
   function proposalView(p, { agent = false } = {}) {
     const f = p.frozen;
-    const body = f.body ? Buffer.from(f.body, 'base64') : null;
+    const bf = bodyFactsOf(f);
     return {
       id: p.id, status: p.status, cred: p.cred, credLabel: p.credLabel, at: p.at, conv: p.conv, principal: agent ? undefined : p.principal,
       method: f.method, host: f.host, path: f.path, query: f.query, digest: f.digest, sensitive: p.sensitive, offersAlways: p.offersAlways,
-      body: body ? toAgentText(body.toString('utf8').slice(0, F.SHOWN_BODY_MAX), { max: F.SHOWN_BODY_MAX }) : null, bodyBytes: body ? body.length : 0,
+      body: bf ? bf.shown : null, bodyBytes: bf ? bf.bytes : 0, ...(bf && bf.kind ? { bodyKind: bf.kind } : {}),
       decidedAt: p.decidedAt || null, decidedBy: agent ? undefined : p.decidedBy || null, reason: p.reason || null, result: p.result || null, note: p.note || null,
       resubmitOf: p.resubmitOf || null, resubmittedAs: p.resubmittedAs || null,
     };
@@ -522,7 +541,7 @@ function create({ dataDir, engine, getMounts = () => null, fetchFn = (typeof fet
     if (!p) return { ok: false, code: 'not-found', error: 'no such API proposal' };
     if (p.status !== 'pending') return { ok: false, code: 'not-pending', error: `this proposal is ${p.status} already` };
     p.status = 'rejected'; p.decidedAt = now(); p.decidedBy = by; p.reason = reason ? String(reason).slice(0, 500) : null;
-    audit(p.cred, F.auditLine({ at: now(), principal: p.principal, conv: p.conv, cred: p.cred, req: F.thaw(p.frozen) || p.frozen, verdict: 'rejected', proposal: p.id, by }));
+    audit(p.cred, F.auditLine({ at: now(), principal: p.principal, conv: p.conv, cred: p.cred, req: p.frozen, verdict: 'rejected', proposal: p.id, by }));   // r5729: the line names method, host, path, query keys — never a thaw (a whole body decoded) for it
     // r5041 (主开发, MUST 2): ONLY A PERSON's Reject lands by the synchronous flush — the cards' sweep ends a card (expired by the clock,
     // withdrawn when the agent's conversation or access is gone) on a timer or an agent's broadcast: HANDED, like every machine-made write.
     // A restart before that ending lands reads the card pending again, and the next sweep ends it again (the release's rule)
@@ -548,7 +567,7 @@ function create({ dataDir, engine, getMounts = () => null, fetchFn = (typeof fet
     save(); notifyOwner([]);
   });
   const close = () => { try { offShapeLift(); } catch { } hold.stop(); };
-  return { creds, docs, call, proposalFor, logFor, ownerView, setTiers, approve, resubmit, reject, revokeShape, auditTail, pending, close, isHeldUnread: () => !!hold.held(), heldWords: () => hold.words(), _hold: hold };
+  return { creds, docs, call, proposalFor, logFor, ownerView, frozenFactsOf, setTiers, approve, resubmit, reject, revokeShape, auditTail, pending, close, isHeldUnread: () => !!hold.held(), heldWords: () => hold.words(), _hold: hold };
 }
 
 module.exports = { create, AUDIT_RING_BYTES, TAIL_LINES, TAIL_BYTES };

@@ -160,6 +160,7 @@ function cardModel(p, { now = Date.now() } = {}) {
     request: { method: p.method, host: p.host, path: p.path, query: q },
     headers: Object.entries(p.headers || {}).map(([k, v]) => `${k}: ${v}`),
     body, bodyMore: p.body != null && String(prettyBody(p.body)).length > BODY_SHOWN, bodyBytes: Number(p.bodyBytes) || 0, bodySha: p.bodySha || null,
+    bodyKind: p.bodyKind ? String(p.bodyKind).slice(0, 100) : null,   // r5729: a body that is not text — drawn as its kind and size, never as text
     tier: p.tier || null,
     sensitive: p.sensitive ? { key: SENSITIVE_CHIP[p.sensitive] || 'Sensitive · always asks', params: {} } : null,
     // D2: "always allow" only for a non-sensitive write. Its BUTTON says the plain phrase (the words table's, or "call the
@@ -172,7 +173,7 @@ function cardModel(p, { now = Date.now() } = {}) {
     redirect: redirectOf(p) ? { status: Number(p.result.status) || null, to: String(p.result.to), why: { key: REDIRECT_WHY_WORDS[p.result.why] || REDIRECT_WHY_WORDS['bad-path'], params: {} } } : null,
     resubmit: fate === 'failed' && !!redirectOf(p) && p.result.resubmit === true && !p.resubmittedAs,
   };
-  m.sig = JSON.stringify([m.fate, m.head, m.note, m.request, m.headers, m.body, m.bodyBytes, m.bodySha, m.tier, m.sensitive, m.always, m.outcome, m.redirect, m.resubmit]);
+  m.sig = JSON.stringify([m.fate, m.head, m.note, m.request, m.headers, m.body, m.bodyBytes, m.bodySha, m.bodyKind, m.tier, m.sensitive, m.always, m.outcome, m.redirect, m.resubmit]);
   return m;
 }
 

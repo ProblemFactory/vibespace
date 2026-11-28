@@ -55,8 +55,11 @@ function harness(cardsPath = path.join(ROOT, 'src/server/channel-api-cards.js'),
   let clock = T0;
   const props = {}, creds = [{ id: 'lark-1', kind: 'lark', label: 'Lark · ops', grants: [{ principal: { kind: 'agent', id: 'agent-1' }, tier: 'write-ask' }] }];
   const granted = new Set(['agent-1|lark-1']);
-  const writeFrozen = () => fs.writeFileSync(path.join(dir, 'channels/api-proposals.json'), JSON.stringify({ proposals: Object.fromEntries(Object.values(props).map((p) => [p.id, { frozen: { headers: { 'Content-Type': 'application/json' }, body: Buffer.from('{"x":1}').toString('base64') } }])) }));
+  // r5729 (law 9: a fixture plants a state only through a road the product has): the cards take a proposal's frozen facts from the
+  // orchestrator's MEMORY (frozenFactsOf) — the release's harness wrote the proposals' file for the cards to read
+  const SHA_X1 = require('crypto').createHash('sha256').update('{"x":1}').digest('hex');
   const api = {
+    frozenFactsOf: (id) => (props[id] ? { headers: { 'Content-Type': 'application/json' }, bodySha: SHA_X1, bodyBytes: 7, bodyKind: null } : null),
     ownerView: () => ({ ok: true, creds: creds.slice(), proposals: Object.values(props).sort((a, b) => b.at - a.at).map((p) => ({ ...p })) }),
     creds: (ctx) => ({ ok: true, creds: creds.filter((c) => granted.has(`${ctx.id}|${c.id}`)) }),
     reject: (id, { by = 'user', reason = null } = {}) => { const p = props[id]; if (!p || p.status !== 'pending') return { ok: false }; p.status = 'rejected'; p.decidedBy = by; p.reason = reason; p.decidedAt = clock; return { ok: true }; },
@@ -73,7 +76,7 @@ function harness(cardsPath = path.join(ROOT, 'src/server/channel-api-cards.js'),
   const { create } = require(cardsPath);
   const names = (adapterId, convId) => (adapterId === 'lark-1' && convId === 'oc_known' ? 'Product room' : null);   // the channel store's name ladder
   const cards = create({ dataDir: dir, api, userTodos, deliver, names, now: () => clock, timer: false, log: { warn() {}, log() {} }, writer: opts.writer || landingWriter(), ...(opts.collectWindowMs ? { collectWindowMs: opts.collectWindowMs } : {}) });
-  const add = (o) => { const p = base({ bodySha: undefined, headers: undefined, tier: undefined, shape: undefined, ...o }); props[p.id] = p; writeFrozen(); return p; };
+  const add = (o) => { const p = base({ bodySha: undefined, headers: undefined, tier: undefined, shape: undefined, ...o }); props[p.id] = p; return p; };
   return { dir, api, cards, add, todos, answered, delivered, stash, creds, granted, setClock: (t) => { clock = t; }, refuse: (v) => { refuse = v; }, taken: (v) => { taken = v; }, lift: ({ wrote = true } = {}) => { landed = wrote; for (const fn of lifts) fn(); }, land: () => { landed = true; for (const fn of lands) fn(); } };
 }
 async function orchRows(h) {
@@ -292,24 +295,101 @@ console.log('⑥ B-574d the cards\' state through the store writer');
   const f = mutant6("  function save() { try { SW().dirty(stateFile, { name: 'channel-api-cards.write', makeDir: true, produce: () => JSON.stringify(state) }); } catch (e) { log.warn('[channel-api-cards] the state write was not handed to the store writer:', e && e.message); } }\n",
     "  function save() { try { fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(stateFile + '.tmp', JSON.stringify(state)); fs.renameSync(stateFile + '.tmp', stateFile); } catch (e) { log.warn('[channel-api-cards] state write failed:', e && e.message); } }\n");   // stale-pins: kept (the release's save — this red control's own text)
   const r = await cardsOf(f);
-  // the cards' SECOND READER of the proposals' file (the frozen headers and body) takes the WRITER's owed bytes first — the orchestrator's
-  // newest write may not have landed yet (B-574d: its file is the store writer's too). RED: the release's reader (the file alone)
-  const owedOf = async (cardsPath) => {
-    let owedText = null;
-    const w = { calls: [], dirty() { }, durable: () => Promise.resolve(true), pending: () => false, flushSync: () => ({ written: [], left: [] }), forget() { }, owed: (f) => (String(f).endsWith(path.join('channels', 'api-proposals.json')) ? owedText : null) };
-    const ho = harness(cardsPath, { writer: w });
+  // r5729 (restated): the cards' frozen facts (the headers, the body's sha256) come from the ORCHESTRATOR's MEMORY — never a read of its
+  // file (r4939 read the writer's owed bytes first, then the file: the newest state — the memory is the newest too, and no megabytes are
+  // read and parsed at every sweep). RED: the release's reader (the proposals' file) in a copy: with no file on disk, no headers
+  const memOf = async (cardsPath) => {
+    const ho = harness(cardsPath, { writer: recWriter() });
     ho.add({ id: 'api-o1', at: T0 });
     const pf = path.join(ho.dir, 'channels', 'api-proposals.json');
-    owedText = fs.readFileSync(pf, 'utf8'); fs.writeFileSync(pf, JSON.stringify({ proposals: {} }));   // the newest bytes owed, the disk not holding them yet
     await ho.cards.sync();
     const rec = ho.cards.records().find((r) => r.id === 'api-o1');
-    return { rec: !!rec, headers: rec ? rec.headers : null };
+    return { rec: !!rec, file: fs.existsSync(pf), headers: rec ? rec.headers : null, sha: rec ? rec.bodySha : null };
   };
-  const ow = await owedOf(undefined);
-  ok(ow.rec && !!ow.headers && ow.headers['Content-Type'] === 'application/json', '⑥ the cards\' second reader of the proposals\' file takes the WRITER\'s owed bytes first: a card whose frozen request is not on disk yet still shows its headers', ow);
-  const owr = await owedOf(mutant6("  const frozenOf = () => { try { const w = SW(), owed = w && typeof w.owed === 'function' ? w.owed(frozenFile) : null; return JSON.parse(owed != null ? owed : fs.readFileSync(frozenFile, 'utf8')).proposals || {}; } catch { return {}; } };", "  const frozenOf = () => { try { return JSON.parse(fs.readFileSync(frozenFile, 'utf8')).proposals || {}; } catch { return {}; } };"));   // stale-pins: kept (the release's reader — this red control's own text)
-  ok(owr.rec && (!owr.headers || owr.headers['Content-Type'] !== 'application/json'), 'RED ⑥ the release\'s reader (the file alone): the card is there, and its frozen request — owed — shows no headers', owr);
+  const ow = await memOf(undefined);
+  ok(ow.rec && ow.file === false && !!ow.headers && ow.headers['Content-Type'] === 'application/json' && /^[0-9a-f]{64}$/.test(ow.sha || ''), '⑥ the cards\' frozen facts come from the orchestrator\'s MEMORY: no proposals\' file on disk at all, the card shows its headers and its sha256', ow);
+  const owr = await memOf(mutant6("      const f = fz(p.id);\n", "      const f0 = (() => { try { return JSON.parse(fs.readFileSync(path.join(dir, 'api-proposals.json'), 'utf8')).proposals || {}; } catch { return {}; } })()[p.id], f = f0 && f0.frozen ? { headers: f0.frozen.headers || {}, bodySha: null } : null;   /* MUTANT: the release's reader */\n"));
+  ok(owr.rec && (!owr.headers || owr.headers['Content-Type'] !== 'application/json'), 'RED ⑥ the release\'s reader (the proposals\' file) in a copy: the card is there, and with no file on disk it shows no headers', owr);
   ok(/write/.test(r.loop) && /rename/.test(r.loop) && r.handed === 0, 'RED ⑥ the release\'s save: the cards\' file written and renamed ON the hub\'s loop at every sweep that changed it, nothing handed to the writer', r);
+}
+
+// ── ⑦ r5729 (lane hub-loop-stalls — the owner's incident: a dozen pending upload cards, every Approve lagging, the hub stuttering; measured
+//     by the coordinator on real data) ── A PROPOSAL's BODY IS NEVER DECODED, COPIED OR BELTED BEYOND WHAT A PERSON IS SHOWN, and a frozen
+//     proposal's view is made ONCE. Over the REAL orchestrator (src/server/channel-api.js) and the REAL cards, a dozen proposals filed
+//     through the agent's own call road with bodies of 1 MiB each (the fence's BODY_MAX; made-up bytes): the owner's list (GET
+//     /api/channels/api's own work, its JSON included) and a card's draw (records) decode NOTHING once their views are made, and each holds
+//     the loop under its bound — the bounds MEASURED at the release first (the probe zz-probe-capi-hold, never lined: the release read
+//     151–223 ms for the list and 104–122 ms for a draw, a dozen 1 MiB bodies in a 16.8 MB record, machine 2 at load 50); a body that is not text (an upload) is its KIND and SIZE, its
+//     shown text never made; a text body shows the release's very text. RED (in a copy): the release's view and the cards' file reader
+console.log('⑦ r5729 a dozen pending 1 MiB bodies: the list and a card\'s draw decode only what is shown, once — each under its bound');
+const LIST_MS = 40, DRAW_MS = 30;
+{
+  const { mutantCopies } = await import('./mutant-copy.mjs');
+  const { anchored, scratchDir } = await import('./scratch.mjs');
+  const MUT7 = mutantCopies('apicards-r5729', ROOT);
+  const root7 = scratchDir('apicards-r5729'); let n7 = 0;   // ONE scratch root (removed at the exit), a subfolder a world
+  // the views are judged — no file is written: a writer that takes the hand-off and writes nothing (a dozen filings each rewriting a
+  // record of megabytes would be the release's own cost, and ⑧'s to judge)
+  const nullW = () => ({ dirty() { }, flushSync: () => ({ written: [], left: [] }), durable: () => Promise.resolve(true), pending: () => false, forget() { }, whyNotDurable: () => null });
+  const ORCHP = path.join(ROOT, 'src/server/channel-api.js'), CARDSP = path.join(ROOT, 'src/server/channel-api-cards.js');
+  const ORCH = require(ORCHP), CARDS7 = require(CARDSP), ACL = require(path.join(ROOT, 'src/channel-acl.js')), LARK = require(path.join(ROOT, 'src/channels/lark.js')), F = require(path.join(ROOT, 'src/channel-api.js'));
+  const { toAgentText } = require(path.join(ROOT, 'src/peer-text.js'));
+  const quiet = { log() {}, info() {}, warn() {}, error() {} };
+  const MB = 1024 * 1024;
+  const bodyOf = (i, text = false) => { if (text) return Buffer.from('{"title":"' + 'é'.repeat(3) + 'x'.repeat(MB - 32) + '"}'); const b = Buffer.alloc(MB); for (let j = 0; j < MB; j++) b[j] = (j * 131 + i * 7) & 0xff; return b; };
+  const world7 = async (Orch = ORCH, Cards = CARDS7, { n = 12 } = {}) => {
+    const dataDir = path.join(root7, String(++n7)); fs.mkdirSync(dataDir, { recursive: true });
+    const e = { rows: [] };
+    e.apiAccounts = () => [{ id: 'lark-1', kind: 'lark', label: 'Lark · ops' }];
+    e.apiGrants = () => e.rows;
+    e.apiTierFor = (ctx, cred) => ACL.effectiveApi(ctx, cred, e.rows);
+    e.setApiGrants = async (cred, rows) => { e.rows = [...e.rows.filter((g) => g.scope.id !== cred), ...rows]; return { ok: true, rows }; };
+    e.apiCredential = (id) => (id === 'lark-1' ? { id, kind: 'lark', api: LARK.API_ROW, label: 'Lark · ops', source: 'channels', bearer: async () => 'u-TOKEN-7', gate: () => null, charge: () => {}, rateLimited: () => {} } : null);
+    let cards = null;
+    const api = Orch.create({ dataDir, engine: e, fetchFn: async () => new Response('{"code":0}', { status: 200, headers: { 'content-type': 'application/json' } }), broadcast: (m) => { if (cards) cards.onUpdate(m); }, writer: nullW(), log: quiet });
+    const todos = []; cards = Cards.create({ dataDir, api, userTodos: { add: (k, it) => { const x = { id: 't' + todos.length, ...it }; todos.push(x); return x; }, resolveAnswered() {} }, deliver: null, writer: nullW(), timer: false, log: quiet });
+    const A = { kind: 'agent', id: 'conv-A', name: 'Agent A', groups: [] }, B = { kind: 'agent', id: 'conv-B', name: 'Agent B', groups: [] };
+    await api.setTiers('lark-1', [{ principal: A, tier: 'write-ask' }, { principal: B, tier: 'write-ask' }], { by: 'user' });
+    const ids = [], text = [];
+    for (let i = 0; i < n; i++) {
+      const isText = i === 0;   // ONE text body (a JSON of 1 MiB), the rest uploads (multipart)
+      const r = await api.call(i % 2 ? B : A, { cred: 'lark-1', method: 'POST', path: isText ? '/open-apis/docx/v1/documents/dox7/blocks' : '/open-apis/drive/v1/files/upload_all', headers: { 'content-type': isText ? 'application/json' : 'multipart/form-data; boundary=zz7' }, body: bodyOf(i, isText) });
+      if (r.proposal) { ids.push(r.proposal.id); if (isText) text.push(r.proposal.id); }
+    }
+    await cards.sync();
+    return { dataDir, api, cards, ids, text };
+  };
+  // the base64 a view decodes, counted at Buffer.from (the only decoder of a frozen body)
+  const counted = (fn) => { const BF = Buffer.from; let n = 0; Buffer.from = function (v, enc, ...r) { if (enc === 'base64' && typeof v === 'string') n += v.length; return BF.call(this, v, enc, ...r); }; try { const t = performance.now(); const out = fn(); return { out, ms: performance.now() - t, decoded: n }; } finally { Buffer.from = BF; } };
+  const reads = (dataDir, fn) => { const o = fs.readFileSync, f = path.join(dataDir, 'channels', 'api-proposals.json'); let n = 0; fs.readFileSync = function (p0, ...a) { if (String(p0) === f) n++; return o.call(this, p0, ...a); }; try { return { out: fn(), n }; } finally { fs.readFileSync = o; } };
+  const list = (W) => JSON.stringify({ ...W.api.ownerView(), cards: W.cards.records() });
+  const judge = async (Orch, Cards) => {
+    const W = await world7(Orch, Cards);
+    counted(() => list(W));   // the first listing makes the views (once)
+    const L = [], D = []; let decoded = 0, fileReads = 0;
+    for (let k = 0; k < 3; k++) { const a = counted(() => reads(W.dataDir, () => list(W))); L.push(a.ms); decoded += a.decoded; fileReads += a.out.n; const b = counted(() => W.cards.records()); D.push(b.ms); decoded += b.decoded; }
+    const v = W.api.ownerView().proposals, up = v.find((p) => p.id === W.ids[1]), tx = v.find((p) => p.id === W.text[0]);
+    const rec = W.cards.records().find((r) => r.id === W.ids[1]);
+    return { W, n: W.ids.length, listMs: Math.max(...L), drawMs: Math.max(...D), decoded, fileReads, up: up && { body: up.body, kind: up.bodyKind, bytes: up.bodyBytes }, tx: tx && { shown: tx.body, kind: tx.bodyKind || null, bytes: tx.bodyBytes }, rec: rec && { sha: rec.bodySha, ct: rec.headers['content-type'] } };
+  };
+  const cur = await judge(ORCH, CARDS7);
+  const relShown = toAgentText(bodyOf(0, true).toString('utf8').slice(0, F.SHOWN_BODY_MAX), { max: F.SHOWN_BODY_MAX });   // the release's own text: the whole body as a string, then cut
+  const sha1 = require('crypto').createHash('sha256').update(bodyOf(1)).digest('hex');
+  ok(cur.n === 12 && cur.up && cur.up.body === null && cur.up.kind === 'multipart/form-data' && cur.up.bytes === MB && cur.tx && cur.tx.shown === relShown && cur.tx.kind === null && cur.tx.bytes === bodyOf(0, true).length && cur.rec && cur.rec.sha === sha1 && cur.rec.ct === 'multipart/form-data; boundary=zz7',
+    '⑦ a body that is not text (an upload, multipart) is its KIND and SIZE — no shown text made; a text body shows the release\'s very text (a prefix decoded, cut to the same length); the card\'s sha256 and headers are the frozen request\'s', { up: cur.up, tx: cur.tx && { ...cur.tx, shown: String(cur.tx.shown).slice(0, 40) }, rec: cur.rec });
+  ok(cur.decoded === 0 && cur.fileReads === 0, `⑦ once made, a dozen proposals' views decode NOTHING at the owner's list or a card's draw (decoded ${cur.decoded} base64 characters), and the cards read the proposals' file ${cur.fileReads} times — the frozen facts come from the orchestrator's memory`, { decoded: cur.decoded, fileReads: cur.fileReads });
+  ok(cur.listMs < LIST_MS && cur.drawMs < DRAW_MS, `⑦ the owner's list holds the loop ${cur.listMs.toFixed(1)} ms (bound ${LIST_MS} ms) and a card's draw ${cur.drawMs.toFixed(1)} ms (bound ${DRAW_MS} ms), a dozen 1 MiB bodies pending`, { listMs: cur.listMs, drawMs: cur.drawMs });
+  // RED: the release's view (the WHOLE body decoded and made a string before the cut, every view) and the cards' release reader (the
+  // proposals' whole file read and parsed, every body hashed again, every records())
+  const OSRC = fs.readFileSync(ORCHP, 'utf8'), CSRC = fs.readFileSync(CARDSP, 'utf8');
+  const RelOrch = MUT7.load('src/server/channel-api.js', anchored(OSRC, "      body: bf ? bf.shown : null, bodyBytes: bf ? bf.bytes : 0, ...(bf && bf.kind ? { bodyKind: bf.kind } : {}),\n",
+    "      body: f.body ? toAgentText(Buffer.from(f.body, 'base64').toString('utf8').slice(0, F.SHOWN_BODY_MAX), { max: F.SHOWN_BODY_MAX }) : null, bodyBytes: f.body ? Buffer.from(f.body, 'base64').length : 0,   /* MUTANT: the release's view */\n", 'r5729 the release\'s view'), 'orch-release-view');
+  const RelCards = MUT7.load('src/server/channel-api-cards.js', anchored(CSRC, "      const f = fz(p.id);\n",
+    "      const f0 = (() => { try { return JSON.parse(fs.readFileSync(path.join(dir, 'api-proposals.json'), 'utf8')).proposals || {}; } catch { return {}; } })()[p.id], ff = f0 && f0.frozen, f = ff ? { headers: ff.headers || {}, bodySha: ff.body ? require('crypto').createHash('sha256').update(Buffer.from(ff.body, 'base64')).digest('hex') : null } : null;   /* MUTANT: the release's reader */\n", 'r5729 the cards\' release reader'), 'cards-release-reader');
+  const rel = await judge(RelOrch, RelCards);
+  ok(rel.decoded > 12 * MB && rel.fileReads >= 3 && (rel.listMs >= LIST_MS || rel.drawMs >= DRAW_MS),
+    `CONTROL ⑦ (the release's view and the cards' release reader, in a copy): every listing decodes the bodies again (${(rel.decoded / MB).toFixed(1)} MB of base64 in 3 listings and 3 draws), the cards read the proposals' file ${rel.fileReads} times, and the list holds ${rel.listMs.toFixed(1)} ms / a draw ${rel.drawMs.toFixed(1)} ms — over a bound — red`, { listMs: rel.listMs, drawMs: rel.drawMs, decoded: rel.decoded, fileReads: rel.fileReads });
+  for (const x of [cur, rel]) { try { x.W.api.close(); x.W.cards.stop(); } catch { } }
 }
 
 console.log(fail ? `FAILED: ${fail} of ${pass + fail}` : `ALL PASS (${pass})`);

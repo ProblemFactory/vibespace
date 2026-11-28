@@ -9503,6 +9503,7 @@ export default {
   "Technical details": "技术细节",
   "{cred} · expires 24 h after it was asked": "{cred} · 提出 24 小时后过期",
   "Body · {size} · sha256 {sha}": "请求体 · {size} · sha256 {sha}",
+  "Body · {kind} · {size} · sha256 {sha} — not text, so not shown": "请求体 · {kind} · {size} · sha256 {sha} —— 不是文本，不显示",
   "Under the tier: {tier}": "所在档位：{tier}",
   "Full trust — writes and deletes never ask you": "完全信任 — 写和删除等敏感操作都不再问你",
   "Full trust goes to one agent or conversation only; groups, rules and All agents go up to \"Read + write, auto\"": "完全信任只能给单个 agent 或对话；岗位、规则和“所有 agent”最高到“读 + 写，自动”",

@@ -97,6 +97,8 @@ export function renderApiCard(rec, prev = null, { app = null, head = true } = {}
   if (m.body != null) {
     tech.appendChild(el('div', 'chat-status-dim chan-api-bodyline', t('Body · {size} · sha256 {sha}', { size: C.sizeText(m.bodyBytes), sha: String(m.bodySha || '').slice(0, 16) })));
     tech.appendChild(el('pre', 'chan-api-body', m.body + (m.bodyMore ? '…' : '')));
+  } else if (m.bodyKind) {   // r5729: a body that is not text (an upload) — its kind and size, never its bytes as text
+    tech.appendChild(el('div', 'chat-status-dim chan-api-bodyline', t('Body · {kind} · {size} · sha256 {sha} — not text, so not shown', { kind: m.bodyKind, size: C.sizeText(m.bodyBytes), sha: String(m.bodySha || '').slice(0, 16) })));
   }
   card.appendChild(tech);
   if (m.resubmit) {
