@@ -516,6 +516,7 @@ const chipOf = (bar) => { const el = byKey(bar).model; return { amber: /chat-sta
 const { createRequire: createRequire8 } = await import('node:module');
 const MA8 = createRequire8(path.join(repo, 'src/server/model-ask.js'))('./model-ask.js');
 const MP8 = await import(pathToFileURL(path.join(repo, 'src/model-providers.js')).href);
+const AM8 = await import(pathToFileURL(path.join(repo, 'src/lib/agent-meta.js')).href);   // lane lg-providers (主开发 r5749): the pick judges the effort again (effortVerdictFor)
 // a live claude session's model fields (the server's) — the owner's scene: locked fable[1m], 5.2 served AFTER the ask
 const sess8 = (o) => ({ backend: 'claude', _modelLocked: true, _lockedModel: 'fable[1m]', _pickedModel: null, _spawnModel: 'fable[1m]', _askSeq: 3, _servedModel: 'claude-fable-5-2', _servedSeq: 5, _cliModel: null, _transcriptModel: 'claude-fable-5-2', _askRefused: null, ...o });   // (the live attach always notes the record's last: _transcriptModel)
 const facts = (o, model = 'claude-fable-5-2') => { const se = sess8(o); return { model, modelLocked: !!se._modelLocked, lockedModel: se._lockedModel || null, ...MA8.modelFacts(se) }; };   // an attach status: master's lock lines + the facts
@@ -606,7 +607,7 @@ const same = (x, y) => JSON.stringify(x) === JSON.stringify(y);
   const arrowOf = (head) => { const at = sb.indexOf(head); if (at < 0) return ''; let i = sb.indexOf('=>', at) + 2; while (sb[i] === ' ') i++; const open = sb.indexOf('(', at + head.indexOf('(')); let d = 0, j = i; for (; j < sb.length; j++) { if (sb[j] === '{') d++; else if (sb[j] === '}') { d--; if (!d) break; } } return sb.slice(open, j + 1); };
   const pickSrc = arrowOf('const pick = (model) =>'), lockSrc = arrowOf('lockItem.onclick = (ev) =>');
   const mk = (o) => { const sent = [], cfg = []; const bar = mkBar(ChatStatusBar, { onConfigChange: (c) => cfg.push(c) }); bar._ws = { send: (f) => sent.push(JSON.parse(JSON.stringify(f))) }; bar.applyStatus(o === undefined ? facts({ _modelLocked: false, _lockedModel: null }) : o); return { bar, sent, cfg }; };
-  const bindP = (src, bar) => new Function('showToast', 't', 'dropdown', 'namedModel', 'contextOf', `return (${src});`).call(bar, () => { bar.__toasts = (bar.__toasts || 0) + 1; }, (x) => x, { remove() { } }, MP8.namedModel, LOCKCTX_T.contextOf);   // B-6c55: the bar imports contextOf
+  const bindP = (src, bar) => new Function('showToast', 't', 'dropdown', 'namedModel', 'contextOf', 'effortVerdictFor', `return (${src});`).call(bar, () => { bar.__toasts = (bar.__toasts || 0) + 1; }, (x) => x, { remove() { } }, MP8.namedModel, LOCKCTX_T.contextOf, AM8.effortVerdictFor);   // B-6c55: the bar imports contextOf · r5749: and effortVerdictFor
   const { namedModel: _nm } = MP8;
   const press = { pick: (x, m) => bindP(pickSrc, x.bar)(m), lock: (x) => bindP(lockSrc, x.bar)({ stopPropagation() { } }) };
   ok(pickSrc.length > 300 && lockSrc.length > 300 && typeof _nm === 'function', `⑧ the pick closure (${pickSrc.length} chars) and the Lock row (${lockSrc.length} chars) are read and run as they are`);
@@ -892,7 +893,7 @@ const same = (x, y) => JSON.stringify(x) === JSON.stringify(y);
     'src/lib/chat-view.js _onMeta .applyStatus': 2,   // model-facts, and model-lock (the .390 slice): frames, never a drawn record
     'src/lib/chat-view.js _onMeta .answerModel': 1, 'src/lib/chat-view.js _startReadOnlyPolling .applyStatus': 1,
     'src/lib/chat-view.js applyStatus .applyStatus': 1, 'src/lib/chat-view.js _reattach .applyStatus': 1, 'src/lib/chat-view.js _applyHeldResume .applyStatus': 1,
-    'src/lib/chat-view.js _onSessionError .answerModel': 1, 'src/lib/session-lifecycle.js createSession .applyStatus': 2,
+    'src/lib/chat-view.js _onSessionError .answerModel': 1, 'src/lib/session-lifecycle.js createSession .applyStatus': 3,   // r5749: + the created reply's effortSent '' (the chip's effort cleared — a status, never a record)
   };
   const count = (sites) => sites.reduce((m, s) => (m[s] = (m[s] || 0) + 1, m), {});
   const judge = (counts) => Object.entries(counts).filter(([s, n]) => (ALLOWED[s] || 0) < n).map(([s, n]) => `${s} ×${n}`);
@@ -937,7 +938,7 @@ console.log('— ⑩ round 9: what a resume reads is saved AT THE PRESS as on ma
   const arrow9 = (head) => { const at = sb9.indexOf(head); if (at < 0) return null; let i = sb9.indexOf('=>', at) + 2; while (sb9[i] === ' ') i++; const open = sb9.indexOf('(', at + head.indexOf('(')); if (sb9[i] !== '{') return sb9.slice(open, sb9.indexOf(';\n', i)); let d = 0, j = i; for (; j < sb9.length; j++) { if (sb9[j] === '{') d++; else if (sb9[j] === '}') { d--; if (!d) break; } } return sb9.slice(open, j + 1); };
   const { createRequire: cr9 } = await import('node:module'); const MP9 = cr9(path.join(repo, 'src/model-providers.js'))('./model-providers.js');
   const pick9 = arrow9('const pick = (model) =>'), lock9 = arrow9('lockItem.onclick = (ev) =>');
-  const bind9 = (src, bar) => new Function('showToast', 't', 'dropdown', 'namedModel', 'contextOf', `return (${src});`).call(bar, () => { bar.__toasts = (bar.__toasts || 0) + 1; }, (x) => x, { remove() { } }, MP9.namedModel, LOCKCTX_T.contextOf);   // B-6c55: the bar imports contextOf
+  const bind9 = (src, bar) => new Function('showToast', 't', 'dropdown', 'namedModel', 'contextOf', 'effortVerdictFor', `return (${src});`).call(bar, () => { bar.__toasts = (bar.__toasts || 0) + 1; }, (x) => x, { remove() { } }, MP9.namedModel, LOCKCTX_T.contextOf, AM8.effortVerdictFor);   // B-6c55: the bar imports contextOf
   const EV = { stopPropagation() { } };
   const f9 = (o = {}) => { const v = { askedModel: 'fable[1m]', askSeq: 0, modelLocked: false, lockedModel: null, servedModel: 'claude-fable-5-2', servedSeq: 1, cliModel: 'claude-fable-5-2', model: firstStatus.model, ...o };
     return { ...firstStatus, model: v.model, modelLocked: !!v.modelLocked, lockedModel: v.lockedModel || null, ...MA8.modelFacts({ backend: 'claude', _modelLocked: v.modelLocked, _lockedModel: v.lockedModel, _pickedModel: v.askedModel, _spawnModel: null, _askSeq: v.askSeq, _servedModel: v.servedModel, _servedSeq: v.servedSeq, _cliModel: v.cliModel, _transcriptModel: v.model || null, _askRefused: null }) }; };   // round 13: the REAL facts over a session's fields
@@ -1147,6 +1148,7 @@ console.log('— ⑪ the model chip MATRIX: every harness row × every door — 
     [CV, "if (msg.code === 'model-refused') this._statusBar?.answerModel?.({ ok: false, answer: msg.reqId ?? null });", 1, 'locked-refused-pick (the model-refused error frame — an OPTIONAL call)'],
     [SL, 'else if (data.chatStatus) chatView.applyStatus(data.chatStatus);', 1, 'withstatus-fetch / resume first-paint'],   // row B-422c unit 1: `else` — never the status of a history the reader refused
     [SL, 'if (spawnedEffort) chatView.applyStatus({ effort: spawnedEffort });', 1, 'names no model (the spawn\'s effort)'],
+    [SL, "if (msg.effortSent === '') chatView.applyStatus({ effort: '' });", 1, 'names no model (r5749: the hub sent no effort — the model carries its own, or takes none)'],
   ];
   const ACCEPT11 = Object.fromEntries(SITES11.map(([f, st, n]) => [`${f} :: ${st}`, n]));
   const judge11 = (c) => [...new Set([...Object.keys(c), ...Object.keys(ACCEPT11)])].filter((k) => (c[k] || 0) !== (ACCEPT11[k] || 0)).map((k) => `${k}  (found ${c[k] || 0}, held ${ACCEPT11[k] || 0})`);
@@ -1213,7 +1215,7 @@ console.log('— ⑨ the seeded walk: Stop, ✕, a sticky fallback, d7, old / re
   const sbW = read('src/lib/chat-status-bar.js');
   const arrowOf = (head) => { const at = sbW.indexOf(head); if (at < 0) return null; let i = sbW.indexOf('=>', at) + 2; while (sbW[i] === ' ') i++; const open = sbW.indexOf('(', at + head.indexOf('(')); if (sbW[i] !== '{') return sbW.slice(open, sbW.indexOf(';\n', i)); let d = 0, j = i; for (; j < sbW.length; j++) { if (sbW[j] === '{') d++; else if (sbW[j] === '}') { d--; if (!d) break; } } return sbW.slice(open, j + 1); };
   const pickSrcW = arrowOf('const pick = (model) =>'), lockSrcW = arrowOf('lockItem.onclick = (ev) =>');
-  const bindW = (src, bar) => new Function('showToast', 't', 'dropdown', 'namedModel', 'contextOf', `return (${src});`).call(bar, () => { bar.__toasts = (bar.__toasts || 0) + 1; }, (x) => x, { remove() { } }, MP.namedModel, LOCKCTX_T.contextOf);   // B-6c55: the bar imports contextOf
+  const bindW = (src, bar) => new Function('showToast', 't', 'dropdown', 'namedModel', 'contextOf', 'effortVerdictFor', `return (${src});`).call(bar, () => { bar.__toasts = (bar.__toasts || 0) + 1; }, (x) => x, { remove() { } }, MP.namedModel, LOCKCTX_T.contextOf, AM8.effortVerdictFor);   // B-6c55: the bar imports contextOf
   const cvSrc = read('src/lib/chat-view.js'), lockLine = /if \(op\.subtype === 'model-lock'\) \{\n\s*(this\._statusBar\.applyStatus\([^\n]*\);)\n/.exec(cvSrc);
   const applyLockOp = new Function('op', (lockLine ? lockLine[1] : '').replace('this._statusBar', 'this'));
   ok(!!pickSrcW && !!lockSrcW && /_onConfigChange/.test(pickSrcW) && /_onConfigChange/.test(lockSrcW) && !!lockLine && cAt > 0, '⑨ the walk runs the real code: the set-model case, the bar\'s own pick and Lock closures (the saved config), chat-view\'s model-lock line, sbSeenFirst, the repin');

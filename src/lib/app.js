@@ -99,7 +99,7 @@ import { installBrowserSwitcher } from './browser-switcher.js'; // agent browser
 import { installBrowserTrace } from './browser-trace-view.js'; // agent browser P5 (§4.5/§8 step 3): the profiles panel (the trace surfaces install themselves)
 import { installBrowserReplay } from './browser-replay-window.js'; // 2026-09-27: a browser session's replay (window type browser-replay)
 import { permissionModeOptions } from './permission-mode-labels.js'; // lane L: permission modes in plain words, the raw value as a hint
-import { BACKEND_META, createBackendIconHtml, getSessionKey, pickAgentIdentity, settingsPrefixFor, effortLabel, effortOptions, hasEffortMenu, uiRow, noteModelCatalog, worktreeCapsFor, backendFeatureCaps, billingRow, terminalOnly, accountDefaultsOf, accountRowsOf } from './agent-meta.js';
+import { BACKEND_META, createBackendIconHtml, getSessionKey, pickAgentIdentity, settingsPrefixFor, effortLabel, effortOptions, hasEffortMenu, effortDoorViewFor, uiRow, noteModelCatalog, worktreeCapsFor, backendFeatureCaps, billingRow, terminalOnly, accountDefaultsOf, accountRowsOf } from './agent-meta.js';
 import { sessionGivenName } from '../session-name.js'; // lane session-title-record: THE name ladder's given rungs (the window title)
 import { noteVoicePlugins, followFocus } from './voice-input.js'; // lane voice-everywhere: every microphone follows the voice plugin (absent when off); lane voice-follows-focus: dictation follows the focus
 import { enterSubmits } from './chat-enter-keys.js';
@@ -1810,8 +1810,9 @@ class App {
     const prefix = settingsPrefixFor(backend);
     const cfg = BACKEND_SESSION_OPTIONS[backend] || BACKEND_SESSION_OPTIONS.claude;
     const legacyEffort = this.settings.get('session.defaultEffort') ?? '';
-    let effort = this.settings.get(`${prefix}.defaultEffort`) ?? '';
-    if (!effort && !this.settings.isModified(`${prefix}.defaultEffort`) && cfg.efforts.some((opt) => opt.value === legacyEffort)) {
+    // a harness whose models CARRY their own effort (ui.modelEffort — lane lg-providers, r5749) has no default effort: nothing carried
+    let effort = uiRow(backend).modelEffort ? '' : (this.settings.get(`${prefix}.defaultEffort`) ?? '');
+    if (!uiRow(backend).modelEffort && !effort && !this.settings.isModified(`${prefix}.defaultEffort`) && cfg.efforts.some((opt) => opt.value === legacyEffort)) {
       effort = legacyEffort;
     }
     return {
@@ -1912,7 +1913,9 @@ class App {
       const isCustom = modelSel.value === '__custom__';
       customModelRow.classList.toggle('hidden', !isCustom);
       if (isCustom && customModelInput) customModelInput.focus();
+      this._effortNote = null; this._judgeSessionEffort(backend, { person: true });   // CHANGING THE MODEL JUDGES THE EFFORT AGAIN (r5749 (3))
     };
+    if (customModelInput) customModelInput.oninput = () => this._judgeSessionEffort(backend);   // a typed slug carries its level too
     customModelRow.classList.add('hidden');
 
     permissionSel.innerHTML = '';
@@ -1939,6 +1942,7 @@ class App {
       ? defaults.effort
       : (cfg.efforts.some((opt) => opt.value === currentEffort) ? currentEffort : defaults.effort);
     effortSel.value = cfg.efforts.some((opt) => opt.value === effortValue) ? effortValue : '';
+    this._judgeSessionEffort(backend);   // the effort row follows the model (lane lg-providers, r5749)
 
     if (extraArgsInput && applyDefaults) extraArgsInput.value = defaults.extraArgs || '';
     this._refreshModelMenu(); // the harness's list above is the seed; the chosen account's provider answers the menu
@@ -2071,7 +2075,46 @@ class App {
     if (sel.value !== '__custom__') customRow?.classList.add('hidden');
     this._modelMenuSig = rowsSig(ans);
     this._paintModelReport(be, ans);
+    this._judgeSessionEffort(be);   // the drawn rows are the model's facts (a catalogue's own efforts)
   }
+
+  /** THE MODEL / EFFORT VERDICT at New Session (lane lg-providers, 主开发 r5749 — the owner: a «Gemini 4 Carbon (High)» row beside a
+   *  free effort choice started conversations its CLI ended at once). THE EFFORT ROW FOLLOWS THE MODEL: a model whose own slug fixes
+   *  its effort shows that level as a FACT (no second control); a model that takes none says so; otherwise the model's OWN levels
+   *  are offered; an effort the chosen model does not take falls to automatic and SAYS so beside the row (src/effort-verdict.js, the
+   *  verdict every door reads — the hub's start judges the same pair again). */
+  _judgeSessionEffort(be, { person = false } = {}) {
+    const row = document.getElementById('row-effort'), effortSel = document.getElementById('input-effort');
+    if (!row || !effortSel || terminalOnly(be) || !hasEffortMenu(be)) return;
+    const modelSel = document.getElementById('input-model'), custom = document.getElementById('input-model-custom');
+    const model = modelSel?.value === '__custom__' ? String(custom?.value || '').trim() : String(modelSel?.value || '');
+    const cfg = BACKEND_SESSION_OPTIONS[be] || BACKEND_SESSION_OPTIONS.claude;
+    const catRow = this._modelMenuAns && this._modelMenuAns.backend === be && Array.isArray(this._modelMenuAns.models) ? (this._modelMenuAns.models.find((m) => m && m.id === model) || null) : null;
+    const was = effortSel.value || '';
+    const dv = effortDoorViewFor(be, { options: cfg.efforts, model, row: catRow, effort: was });
+    let fact = row.querySelector('.ns-effort-fact'), note = row.querySelector('.ns-effort-note');
+    if (!fact) { fact = document.createElement('span'); fact.className = 'ns-effort-fact'; effortSel.after(fact); }
+    if (!note) { note = document.createElement('small'); note.className = 'ns-effort-note'; row.appendChild(note); }
+    if (!effortSel.dataset.judged) { effortSel.dataset.judged = '1'; effortSel.addEventListener('change', () => { if (!this._effortJudging) { this._effortNote = null; this._judgeSessionEffort(be, { person: true }); } }); }
+    // the choices: Auto + the model's own levels (a level it does not take is never offered)
+    if (effortSel.options.length !== dv.offered.length || dv.offered.some((o, i) => effortSel.options[i]?.value !== o.value)) {
+      effortSel.innerHTML = '';
+      for (const o of dv.offered) { const opt = document.createElement('option'); opt.value = o.value; opt.textContent = o.label; effortSel.appendChild(opt); }
+    }
+    effortSel.value = dv.value;
+    effortSel.classList.toggle('hidden', !!dv.fact);
+    fact.classList.toggle('hidden', !dv.fact);
+    fact.textContent = dv.fact === 'fixed' ? t('{level} — set by the model', { level: effortLabel(be, dv.v.fixed, { capitalize: true }) }) : dv.fact === 'none' ? t('Set by the model') : '';
+    // the note says what fell back, and STAYS until the person changes the model or the effort (a menu's redraw never hides it)
+    if (dv.note) this._effortNote = { why: dv.note, was: dv.v.was, level: dv.v.fixed };
+    else if (person) this._effortNote = null;
+    const n = this._effortNote;
+    note.classList.toggle('hidden', !n);
+    note.textContent = !n ? '' : n.why === 'fixed' ? t('Effort back to automatic: this model sets its own ({level}).', { level: n.level })
+      : n.why === 'not-offered' ? t('Effort back to automatic: «{was}» is not one of this model\'s levels.', { was: n.was }) : t('Effort back to automatic: this model takes no separate effort.');
+    if (dv.value !== was) { this._effortJudging = true; try { effortSel.dispatchEvent(new Event('change')); } finally { this._effortJudging = false; } }   // the footer's chip follows the value set
+  }
+
 
   // lane new-session-form: THE New Session door of the ONE path field (lane path-field's contract §4): the picked groups in
   // the order picked, the machine, the name typed so far (由名字), the chips row; its verdict is the footer's refusal and

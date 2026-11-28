@@ -12,7 +12,7 @@ import { browserFactWords } from '../browser-fact.js'; // lane S2: THE browser f
 import { chipWords as stoppedChipWords } from '../stopped-by.js'; // lane auto-resume-bulk: WHY it stopped — the card's mark («因用量停止 · 重置 14:00»)
 import { stashHintChip } from './stash-strip.js'; // 2026-09-27: "N waiting" — what waits for this agent's next turn (the stash fact)
 import { stoppedWhyOf } from './stopped-why.js'; // lane dead-socket-keeps-chat-meta: a stopped row says WHY (its process ended while the server was down)
-import { createBackendIcon, createAgentKindIcon, createModeBackendIcon, getBackendMeta, getAgentKindMeta, getAgentRoleLabel, getAgentRoleShortLabel, getSessionKey, backendFeatureCaps, settingsPrefixFor, billingRow } from './agent-meta.js';
+import { createBackendIcon, createAgentKindIcon, createModeBackendIcon, getBackendMeta, getAgentKindMeta, getAgentRoleLabel, getAgentRoleShortLabel, getSessionKey, backendFeatureCaps, settingsPrefixFor, billingRow, effortDoorViewFor, effortLabel, uiRow } from './agent-meta.js';
 import { badgeTail } from './account-tails.js'; // B-ba7d: the badge carries no key tail — the person's read does (by account id)
 const stopClock = (ms, now) => whenAt(ms, { now });   // the stop mark's time through the ONE formatter (page-time)
 import { wakeGrantDoor, waitingWords } from './wake-grant-rows.js'; // the manager design's piece 7: the person's grant rows in the Terminate confirm; an ended row's «n notices are waiting»
@@ -972,16 +972,19 @@ export function renderSessionCard(s, { state, app, settings, expandedCardId, onE
           if (String(o.value) === String(isDefault ? defaultVal : curVal)) o.selected = true;
           sel.appendChild(o);
         }
-        // All rows support Custom... for free-form input (model IDs, effort levels like xhigh, etc.)
+        // Custom… for free-form input — NOT for the effort of a harness whose models carry their own (lane lg-providers, 主开发 r5749:
+        // agy's slugs fix their level, a typed effort was a pair no verdict saw); claude's and codex's keep it (a paired machine's CLI
+        // may know a level this page's list lacks)
         const customOpt = document.createElement('option'); customOpt.value = '__custom__'; customOpt.textContent = tr('Custom…');
-        sel.appendChild(customOpt);
+        const noCustom = key === 'effort' && !!uiRow(backend).modelEffort;
+        if (!noCustom) sel.appendChild(customOpt);
         const input = document.createElement('input'); input.type = 'text'; input.className = 'session-config-input';
         input.placeholder = isModel ? 'e.g. claude-opus-4-6' : 'e.g. xhigh';
         const known = options.map(o => o.value || o.id || '');
         const cv = isDefault ? defaultVal : curVal;
-        if (cv && !known.includes(cv)) {
+        if (!noCustom && cv && !known.includes(cv)) {
           sel.value = '__custom__'; input.value = cv; input.style.display = '';
-        } else { input.style.display = 'none'; }
+        } else { input.style.display = 'none'; }   // an effort outside the list: the verdict below sets it back to the default
         sel.onchange = () => {
           if (sel.value === '__custom__') { input.style.display = ''; input.focus(); overrides[key] = input.value; }
           else { input.style.display = 'none'; overrides[key] = sel.value; }
@@ -1007,8 +1010,36 @@ export function renderSessionCard(s, { state, app, settings, expandedCardId, onE
         return row;
       };
 
-      pop.appendChild(makeRow(tr('Model'), opts.models, 'model', true));
-      pop.appendChild(makeRow(tr('Effort'), opts.efforts, 'effort'));
+      const modelRow = makeRow(tr('Model'), opts.models, 'model', true), effortRow = makeRow(tr('Effort'), opts.efforts, 'effort');
+      // THE MODEL / EFFORT VERDICT (lane lg-providers, 主开发 r5749): the effort row FOLLOWS THE MODEL chosen here — a model whose own
+      // slug fixes its effort shows that level as a fact (no second control); one that takes none says so; otherwise only the model's
+      // own levels are offered, and an effort the model does not take falls to the default (src/effort-verdict.js)
+      const judgeEffort = () => {
+        const effSel = effortRow.querySelector('select.session-config-select');
+        if (!effSel) return;
+        const was = String(overrides.effort || '');
+        const dv = effortDoorViewFor(backend, { options: (opts.efforts || []).map((o) => ({ value: o.value || o.id || '', label: o.label || o.value || '' })), model: String(overrides.model || defaults.model || ''), effort: was });
+        let fact = effortRow.querySelector('.session-config-fact'), note = effortRow.querySelector('.session-config-note');
+        if (!fact) { fact = document.createElement('span'); fact.className = 'session-config-fact'; effSel.after(fact); }
+        if (!note) { note = document.createElement('small'); note.className = 'session-config-note'; effortRow.appendChild(note); }
+        effSel.style.display = dv.fact ? 'none' : '';
+        fact.style.display = dv.fact ? '' : 'none';
+        fact.textContent = dv.fact === 'fixed' ? tr('{level} — set by the model', { level: effortLabel(backend, dv.v.fixed, { capitalize: true }) }) : dv.fact === 'none' ? tr('Set by the model') : '';
+        // the choices drawn = the view's (a level the model does not take is not drawn — never a disabled choice); rebuilt each judge,
+        // so a model changed back draws its own levels again
+        { const cust = [...effSel.options].find((o) => o.value === '__custom__') || null;
+          for (const o of [...effSel.options]) if (o.value && o.value !== '__custom__') o.remove();
+          for (const x of dv.offered) if (x.value) { const o = document.createElement('option'); o.value = x.value; o.textContent = x.label || x.value; effSel.insertBefore(o, cust); } }
+        // SAID, never silent (r5749 (3)): the saved effort the model does not take falls back to the default — the popover says so
+        note.style.display = dv.note ? '' : 'none';
+        note.textContent = !dv.note ? '' : dv.note === 'fixed' ? tr('Effort back to automatic: this model sets its own ({level}).', { level: dv.v.fixed })
+          : dv.note === 'not-offered' ? tr('Effort back to automatic: «{was}» is not one of this model\'s levels.', { was }) : tr('Effort back to automatic: this model takes no separate effort.');
+        if (dv.value !== was) { overrides.effort = dv.value; effSel.value = dv.value; persistOverrides(); }
+      };
+      for (const el of modelRow.querySelectorAll('select, input')) el.addEventListener('change', judgeEffort);
+      judgeEffort();
+      pop.appendChild(modelRow);
+      pop.appendChild(effortRow);
       pop.appendChild(makeRow(tr('Permission'), opts.permissions, 'permission'));
       // Account (billing identity) — local Claude sessions only. Resume with a
       // different account = the quota-escape hatch: subscription limit hit →

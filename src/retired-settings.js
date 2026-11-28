@@ -23,6 +23,10 @@ const RETIRED_SETTING_KEYS = Object.freeze([
   'agents.opencodeServeAutostart',     // removed 2026-09-07 (docs/settings.md «Removed»): the OpenCode service is the plugin's
   'browser.fenceScriptsWhileDriven',   // the owner's ruling 2026-09-27: a takeover interrupts every script — the keeper reads a
                                        // stored value ONCE to say it is retired (test-architecture 44d's one exception by name)
+  // lane lg-providers (主开发 r5749, the owner's report 2026-11-28): agy's models carry their own effort in their slugs — a default
+  // effort beside them was a second control the CLI refused (a «max» beside «gemini-4-carbon-high» ended the conversation). No
+  // migration: a stored value is ignored (the start's verdict never sends a second effort), and the list refuses the row's return
+  'antigravity.defaultEffort',
 ]);
 /** The keys 2026-10-settings-rows-retired shipped with — that migration strips exactly these, ever (a ledger lost on an
  *  instance re-runs it, and it must not strip a key a LATER retirement's own migration still has to carry). */

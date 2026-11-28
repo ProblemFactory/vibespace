@@ -139,7 +139,9 @@ console.log('— ① the descriptor, re-derived from what agy 1.4.3 measured');
       && AR.every((r) => r[1] === 'docs' || r[1] === 'measured') && new Set(AR.map((r) => r[0])).size === AR.length && /sign in/i.test(FX.unauthenticated.models));
   }
   const tbl = HARNESS_SETTINGS.antigravity;
-  ok('settings: the table IS the descriptor\'s; its effort / mode options are agy\'s own values', g.settings === tbl && tbl.rows.find((r) => r.key === 'defaultEffort').options.filter((o) => o.value).every((o) => AGY_EFFORTS.includes(o.value))
+  // RESTATED (lane lg-providers, 主开发 r5749, law 9 — the old case: «the default effort's options are agy's own levels»): agy's models carry
+  // their own effort in their slugs, so the table has NO defaultEffort row (retired: src/retired-settings.js) — a second control no model takes
+  ok('settings: the table IS the descriptor\'s; NO default effort (agy\'s models carry their own — retired, r5749); its mode options are agy\'s own values', g.settings === tbl && !tbl.rows.some((r) => r.key === 'defaultEffort') && require(path.join(REPO, 'src/retired-settings.js')).RETIRED_SETTING_KEYS.includes('antigravity.defaultEffort')
     && tbl.rows.find((r) => r.key === 'defaultPermissionMode').options.filter((o) => o.value).every((o) => AGY_MODES.includes(o.value)));
   ok('auto-resume: a limit signal (the wall, lane agy-wall-signal) and NO resume verb ⇒ derived never offered', JSON.stringify(capsOf('antigravity').autoResume) === JSON.stringify({ signal: true, resume: null, supported: false }));
   ok('commit 2 = named Google accounts, each its own HOME root (localOnly, nothing shipped); still no pool', !!g.creds && g.creds.spawnForm === 'isolated-home' && g.creds.localOnly === true && g.creds.files.length === 0 && capsOf('antigravity').pool === false);

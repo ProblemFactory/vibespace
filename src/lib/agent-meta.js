@@ -7,6 +7,7 @@ import { t } from './i18n.js';
 // against the server row) and never a hand-copied boolean that disagrees with
 // the list next to it.
 import { statusBarOf } from '../status-bar-facts.js'; // PURE (lane agy-status-bar-facts): the status-bar facts row
+import { effortVerdict, effortDoorView } from '../effort-verdict.js'; // PURE (lane lg-providers, 主开发 r5749): THE model / effort verdict every door reads
 import { SEND_DOOR_TABLE as SHARED_SEND_DOOR_TABLE, sendDoors, deriveInputModes, notificationDelivery, worktreeCaps as serverWorktreeCaps, NO_WORKTREE, NO_CHECKPOINTS, worktreePick, worktreeLatchWrite, capsOf as serverCapsOf, subagentView as serverSubagentView, toolAllowlistArgs } from '../backend-caps.js';
 
 export const BACKEND_META = {
@@ -201,7 +202,7 @@ export const BACKEND_META = {
     // bar for THIS harness (its own meaning of a value; no file branches on the harness)
     permissionModeFaces: { 'accept-edits': 'Accept edits', auto: 'Auto', plan: 'Plan only', bypassPermissions: 'Allow all' },
     // THE DECLARED UI ROW — mirrors src/harnesses/antigravity.js key for key (test-harness-contract deep-compares).
-    ui: { billing: { globalLogin: 'Google login', cliLogin: 'Google login', pickLogin: 'Google login (Antigravity CLI)', pickLoginHost: 'Google login (on the host)', planSuffix: '', switchLogin: 'Google login', accountLogin: 'Google', defaultIdField: 'defaultAntigravityAccountId', apiKeys: false, longLivedToken: false, hostLogin: false, machineUsage: false, usage: null, globalUsageKey: null, estimates: false }, effortReport: null, effortLevels: ['low', 'medium', 'high', 'xhigh', 'max'], modelLock: true, legacyIds: false, resumeResend: false, subagents: 'cards', statusBar: { context: 'table', cache: true, odometer: true, model: true, duration: true, windows: [{ prefix: 'gemini-4-carbon', tokens: 1048576 }, { prefix: 'gemini-4-argon', tokens: 1048576 }, { prefix: 'gemini-3.8-flash', tokens: 1048576 }, { prefix: 'gemini-3.7-flash', tokens: 1048576 }, { prefix: 'gemini-3.6-flash', tokens: 1048576 }, { prefix: 'gemini-3.1-pro', tokens: 1048576 }] } },
+    ui: { billing: { globalLogin: 'Google login', cliLogin: 'Google login', pickLogin: 'Google login (Antigravity CLI)', pickLoginHost: 'Google login (on the host)', planSuffix: '', switchLogin: 'Google login', accountLogin: 'Google', defaultIdField: 'defaultAntigravityAccountId', apiKeys: false, longLivedToken: false, hostLogin: false, machineUsage: false, usage: null, globalUsageKey: null, estimates: false }, effortReport: null, effortLevels: ['low', 'medium', 'high', 'xhigh', 'max'], modelEffort: 'slug-suffix', modelLock: true, legacyIds: false, resumeResend: false, subagents: 'cards', statusBar: { context: 'table', cache: true, odometer: true, model: true, duration: true, windows: [{ prefix: 'gemini-4-carbon', tokens: 1048576 }, { prefix: 'gemini-4-argon', tokens: 1048576 }, { prefix: 'gemini-3.8-flash', tokens: 1048576 }, { prefix: 'gemini-3.7-flash', tokens: 1048576 }, { prefix: 'gemini-3.6-flash', tokens: 1048576 }, { prefix: 'gemini-3.1-pro', tokens: 1048576 }] } },
   },
 };
 
@@ -251,7 +252,7 @@ export function noteModelCatalog(backend, models) {
   if (!backend || !Array.isArray(models)) return;
   for (const m of models) {
     if (!m || !m.id) continue;
-    MODEL_CATALOG.set(`${backend}:${m.id}`, { multiAgentEffort: m.multiAgentEffort || '', label: m.label || '' });
+    MODEL_CATALOG.set(`${backend}:${m.id}`, { multiAgentEffort: m.multiAgentEffort || '', label: m.label || '', efforts: Array.isArray(m.efforts) ? m.efforts.map(String) : null });   // + the model's own efforts (r5749: the verdict's row)
   }
 }
 
@@ -501,6 +502,26 @@ export function statusBarRow(backend) {
  *  the CLI takes no effort: no chip, no dialog row, no Properties row — never a «?» that opens another harness's list. */
 export function hasEffortMenu(backend) {
   return uiRow(backend).effortLevels != null;
+}
+/** THE MODEL / EFFORT VERDICT at a client door (lane lg-providers, 主开发 r5749 — the owner: a «Gemini 4 Carbon (High)» row beside a
+ *  free effort choice started conversations the CLI ended at once). `levels` = the levels this door holds (its menu's answer; the
+ *  declared list when omitted), `row` = the model's catalogue row (codex's own efforts). → src/effort-verdict.js's verdict:
+ *  kind 'fixed' (the model's slug carries its level: shown as a fact, no second control) · 'none' · 'choose' (offer) — and
+ *  `changed` when the asked effort falls to automatic. ONE function for New Session, the status bar and the parameters popover. */
+export function effortVerdictFor(backend, { model = '', effort = '', levels, row = null, extras = [] } = {}) {
+  const ui = uiRow(backend);
+  const lv = levels !== undefined ? levels : (Array.isArray(ui.effortLevels) ? ui.effortLevels : ui.effortLevels === null ? null : undefined);
+  return effortVerdict({ ui, levels: lv, model, effort, row: row || catalogRowFor(backend, model), extras });
+}
+/** The catalogue's row for a model (its own efforts, when a fetcher of /api/available-models noted them), else null. */
+export function catalogRowFor(backend, model) {
+  const r = backend && model ? MODEL_CATALOG.get(`${backend}:${model}`) : null;
+  return r && r.efforts ? { id: model, efforts: r.efforts } : null;
+}
+/** A client door's VIEW (New Session's effort row, the parameters popover): src/effort-verdict.js effortDoorView over this
+ *  harness's declared row — the options offered, the value held, the fact shown, the note said. */
+export function effortDoorViewFor(backend, { options = [], model = '', row = null, effort = '' } = {}) {
+  return effortDoorView({ ui: uiRow(backend), options, model, row: row || catalogRowFor(backend, model), effort });
 }
 /** The levels a menu shows BEFORE / WITHOUT the server's per-backend answer: a declared list is itself (antigravity),
  *  the CLI's --help parse seeds the classic five (claude); the model catalog (codex) has its own fetch; none ⇒ []. */

@@ -423,19 +423,9 @@ const HARNESS_SETTINGS = {
       ],
       apply: { kind: 'server' },   // the note a person reads under the row: plain words, through the dictionary
     },
-    {
-      key: "defaultEffort",
-      type: "enum", default: "",
-      options: [
-        { value: "" },
-        { value: "low" },
-        { value: "medium" },
-        { value: "high" },
-        { value: "xhigh" },
-        { value: "max" },
-      ],
-      apply: { kind: 'spawn', via: 'effort' },
-    },
+    // (lane lg-providers, 主开发 r5749) NO defaultEffort row: agy's models carry their own effort in their slugs
+    // (ui.modelEffort 'slug-suffix'), so a default effort beside them is a second control no model takes —
+    // retired (src/retired-settings.js), never offered again
     {
       key: "defaultPermissionMode",
       type: "enum", default: "",

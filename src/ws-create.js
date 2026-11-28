@@ -1109,6 +1109,19 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           // (the shipped helper's run through the starter). A person is never refused their conversation for it: past the bound,
           // or after a failed landing, it STARTS and says once, by name, what may be missing (below, after the start)
           const cliLate = !data.hostId && !data.keeperSid && typeof cliConfigGate === 'function' ? await Promise.resolve(cliConfigGate()).catch(() => null) : null;
+          // THE MODEL / EFFORT VERDICT (lane lg-providers, 主开发 r5749): NO DOOR SENDS A PAIR THE HARNESS WILL REFUSE. Judged HERE, on the
+          // model the CLI is COMMANDED with (after a provider's re-resolve and a pool's re-command — the pair judged is the pair spawned)
+          // and AFTER the word fence (a value the CLI has no such word for is refused by name, never dropped). A model whose own slug
+          // fixes its effort (agy «gemini-4-carbon-high») starts with NO --effort; a stored pair the CLI would refuse (a resume, a
+          // restart, a default carried over) starts at the model's own level — never a conversation that ends at once — and the start
+          // SAYS once a conversation what it changed (below) and tells its creator the value it did not send (the saved pair is mended)
+          {
+            const EV = require('./effort-verdict.js'), ui = harness && harness.ui;
+            const judgedModel = commandModel || data.model || '';
+            const ev = EV.effortVerdict({ ui, levels: EV.declaredLevelsOf(ui), model: judgedModel, effort: data.effort || '' });
+            if (ev.kind !== 'choose' || ev.changed) { data.effort = ev.effort || undefined; data._effortJudged = true; }   // a model that fixes its effort (or takes none) is sent no --effort at all
+            if (ev.changed) data._effortSaid = { v: ev, model: String(judgedModel), key: `${backend}:${data.resumeId || id}:${ev.was}` };
+          }
           const sessionSpec = adapter.buildSessionArgs({
             cwd,
             model: commandModel,
@@ -1900,6 +1913,11 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             const said = LOCKCTX.NO_LONG_CONTEXT, model = data._contextRefused, name = String(data.name || data.sessionName || '').slice(0, 80) || 'This conversation';
             try { serverNotice?.(`lock-context-${id}`, said.replace(/\{(model|name)\}/g, (m, k) => (k === 'model' ? model : name)), { level: 2, i18n: { key: said, params: { model, name } } }); } catch { }
           }
+          // THE MODEL / EFFORT VERDICT's word (主开发 r5749 (5)): the pair this start did NOT send, said once a conversation, by name
+          if (data._effortSaid && !data.keeperSid) {
+            const said = require('./effort-verdict.js').effortSaid(data._effortSaid.v, { model: data._effortSaid.model, name: String(session.name || data.name || '').slice(0, 80) || 'This conversation' });
+            if (said) { try { serverNotice?.(`effort-verdict-${data._effortSaid.key}`, said.words, { level: 1, i18n: { key: said.key, params: said.params } }); } catch { } }   // keyed by the CONVERSATION (its resumed id) and the value: once, never at every start
+          }
           // unit «billing pick alive»: the rule SAID where the person looks — once per picked account and machine (src/billing-pick.js
           // noticeKey), only at a start that spawned with it (an adopted process keeps the argv it started with) and only when the
           // Claude settings of the machine the CLI runs on name a helper it set aside — the ONE fact of this start (helperFact: read
@@ -2228,6 +2246,9 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             effort: session._effort || null,
             spawnModel: session._spawnModel || null,
             spawnOrigin: { model: session._modelOrigin || null, effort: session._effortOrigin || null },
+            // (lane lg-providers, r5749) the verdict SENT no effort: the creator's chip never falls back to the value it asked, and the
+            // value not sent is named — the creator mends the conversation's saved pair
+            ...(data._effortJudged && !session._effort ? { effortSent: '', ...(data._effortSaid ? { effortDropped: data._effortSaid.v.was } : {}) } : {}),
             // Same reason (2.368.4): the CREATOR is the window that has to
             // draw the worktree badge, and it never receives an 'attached'.
             // Always present so the client's carries-the-key guard fires.
@@ -2280,7 +2301,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
   return Object.assign(async function handleCreate(ws, data, attachedSessions) {
     try { require('./server/loop-counts.js').inc(data && (data.resumeId || data.resume) ? 'resumes' : 'creates'); } catch { }   // loop-day-report M5
     const held = { release: null };
-    if (data && typeof data === 'object') data._contextRefused = null;   // the hub's own field (B-6c55's block writes it): a client's create frame never sets it
+    if (data && typeof data === 'object') { data._contextRefused = null; data._effortSaid = null; data._effortJudged = null; }   // the hub's own fields (B-6c55's block, the effort verdict write them): a client's create frame never sets them
     try { return await createBody(ws, data, attachedSessions, held); } finally { try { held.release?.(); } catch { } }
   }, { onClientConnected });
 }

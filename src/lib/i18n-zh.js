@@ -1295,6 +1295,20 @@ export default {
   "{effort} is still in effect until the next turn starts": "下一轮开始前仍以 {effort} 生效",
   "Reasoning effort not set/reported — click to change": "推理强度未设置/未报告 — 点击修改",
   "Reasoning effort as asked at start (the CLI reports no per-turn effort) — click to change": "推理强度（启动时指定的值 — 该 CLI 不报告每轮的强度）— 点击修改",
+  "This model takes no separate effort — its own level applies": "此模型不接受单独的推理强度 — 按模型自身的档位",   // lane lg-providers (主开发 r5749): the model / effort verdict (src/effort-verdict.js)
+  "effort: set by the model": "推理强度：由模型决定",   // lane lg-providers (主开发 r5749): the model / effort verdict (src/effort-verdict.js)
+  "{level} — set by the model": "{level} — 由模型决定",   // lane lg-providers (主开发 r5749): the model / effort verdict (src/effort-verdict.js)
+  "Set by the model": "由模型决定",   // lane lg-providers (主开发 r5749): the model / effort verdict (src/effort-verdict.js)
+  "Effort back to automatic: this model sets its own ({level}).": "推理强度已恢复为自动：此模型自带强度（{level}）。",   // lane lg-providers (主开发 r5749): the model / effort verdict (src/effort-verdict.js)
+  "Effort back to automatic: «{was}» is not one of this model's levels.": "推理强度已恢复为自动：「{was}」不是此模型支持的档位。",   // lane lg-providers (主开发 r5749): the model / effort verdict (src/effort-verdict.js)
+  "Effort back to automatic: this model takes no separate effort.": "推理强度已恢复为自动：此模型不接受单独的推理强度。",   // lane lg-providers (主开发 r5749): the model / effort verdict (src/effort-verdict.js)
+  "Set by the model: {model} carries its own effort ({level}) — there is no second choice": "由模型决定：{model} 自带推理强度（{level}），无需另选",   // lane lg-providers (主开发 r5749): the model / effort verdict (src/effort-verdict.js)
+  "In {name}, {model} sets its own effort ({level}), so «{was}» was not sent: it runs at the model's own level.": "{name}：{model} 自带推理强度（{level}），因此没有发送「{was}」：按模型自身的档位运行。",   // lane lg-providers (主开发 r5749): the model / effort verdict (src/effort-verdict.js)
+  "In {name}, {model} takes no separate effort, so «{was}» was not sent: it runs at the model's own level.": "{name}：{model} 不接受单独的推理强度，因此没有发送「{was}」：按模型自身的档位运行。",   // lane lg-providers (主开发 r5749): the model / effort verdict (src/effort-verdict.js)
+  "In {name}, «{was}» is not one of {model}'s efforts ({levels}), so it was not sent: the model's own default is used.": "{name}：「{was}」不是 {model} 支持的推理强度（{levels}），因此没有发送：使用模型自身的默认值。",   // lane lg-providers (主开发 r5749): the model / effort verdict (src/effort-verdict.js)
+  "Effort not changed: {model} sets its own effort ({level}). Pick another model for another level.": "推理强度未更改：{model} 自带推理强度（{level}）。如需其他档位，请选择另一个模型。",   // lane lg-providers (主开发 r5749): the model / effort verdict (src/effort-verdict.js)
+  "Effort not changed: {model} takes no separate effort.": "推理强度未更改：{model} 不接受单独的推理强度。",   // lane lg-providers (主开发 r5749): the model / effort verdict (src/effort-verdict.js)
+  "Effort not changed: «{was}» is not one of {model}'s efforts ({levels}).": "推理强度未更改：「{was}」不是 {model} 支持的推理强度（{levels}）。",   // lane lg-providers (主开发 r5749): the model / effort verdict (src/effort-verdict.js)
   "No effort was asked at start and the CLI reports none — its own default applies. Click to change": "启动时未指定推理强度，CLI 也不报告 — 使用它自己的默认值。点击修改",
   "Recent": "最近",
   "Reinstall": "重新安装",
@@ -12042,7 +12056,6 @@ export default {
   "Antigravity CLI": "Antigravity CLI",
   "The model slug new Antigravity sessions start on (empty keeps Antigravity's own choice). “agy models” lists what your login may use; an unknown slug is refused by name.": "新的 Antigravity 会话起步用的模型 slug（留空 = 沿用 Antigravity 自己的选择）。「agy models」 会列出你的登录可用的模型；未知的 slug 会被点名拒绝。",
   "Default effort": "默认推理强度",
-  "Reasoning effort for new Antigravity sessions (--effort).": "新 Antigravity 会话的推理强度（--effort）。",
   "How a new Antigravity session handles tools that need approval. In a chat, Antigravity cannot ask — a tool it would ask about is skipped and said in the chat; “Never ask” runs everything.": "新的 Antigravity 会话如何处理需要批准的工具。聊天里 Antigravity 无法询问——它本要询问的工具会被跳过，并在聊天里说明；“从不询问”则全部执行。",
   "Extra Antigravity CLI args appended when starting an Antigravity session.": "启动 Antigravity 会话时追加的 Antigravity CLI 参数。",
   "Default (Antigravity’s own setting)": "默认（Antigravity 自己的设置）",

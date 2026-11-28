@@ -1042,6 +1042,21 @@ function registerWsHandler(wss, ctx) {
           if (session?.pty && session.mode === 'chat' && (model || 'lock' in data)) {
             const adapter = adapterRegistry.get(session.backend);
             try {
+              // THE MODEL / EFFORT VERDICT (lane lg-providers, 主开发 r5749 (3)): CHANGING THE MODEL JUDGES THE EFFORT AGAIN — an effort the
+              // new model does not take falls to automatic BEFORE the model reaches the CLI (agy's wrapper restarts once, reading both
+              // flags: never a process on a pair its CLI refuses), remembered, and SAID to the conversation (src/effort-verdict.js)
+              if (model && session._effort && adapter?.formatSetEffort) {
+                const EV = require('./effort-verdict.js'), hz = (() => { try { return require('./harnesses').get(session.backend); } catch { return null; } })(), ui = hz && hz.ui;
+                const ev = EV.effortVerdict({ ui, levels: EV.declaredLevelsOf(ui), model, effort: session._effort });
+                if (EV.resetsOnModelChange(ev)) {   // one the model does not take, and ANY effort beside a model that fixes its own
+                  session.pty.write(adapter.formatSetEffort('') + '\n');
+                  session._effort = null; session._effortOrigin = 'chosen';
+                  if (session.sockName) { try { writeSessionMeta(session.sockName, { ...readSessionMeta(session.sockName), effort: null, effortOrigin: 'chosen' }, { durable: true }); } catch { } }
+                  const said = EV.effortSaid(ev, { model, name: String(session.name || '').slice(0, 80) || 'This conversation' });
+                  if (said) { try { ctx.serverNotice?.(`effort-verdict:${data.sessionId}:${model}:${ev.was}`, said.words, { level: 1, i18n: { key: said.key, params: said.params } }); } catch { } }   // the wrapper's own meta moves every chip to automatic
+                  try { broadcastActiveSessions(); } catch { }
+                }
+              }
               if (model && adapter?.formatSetModel) session.pty.write(adapter.formatSetModel(model) + '\n');
               // Model LOCK v2 (#6, user-corrected semantics): fallback stays
               // ALLOWED — the lock records the TARGET model, and the server
@@ -1089,6 +1104,16 @@ function registerWsHandler(wss, ctx) {
             if (adapter?.formatSetEffort) {
               // A level the harness's CLI does not have is REFUSED BY NAME (lane effort-menu-per-harness): the adapter
               // throws effort_not_supported with its levels — never written, never remembered as this session's effort.
+              // THE MODEL / EFFORT VERDICT (主开发 r5749): a pick the conversation's model does not take is REFUSED BY NAME — never written
+              // (agy would restart on a pair its CLI refuses and end the conversation); the words name the model's own effort or levels
+              {
+                const EV = require('./effort-verdict.js'), hz = (() => { try { return require('./harnesses').get(session.backend); } catch { return null; } })(), ui = hz && hz.ui;
+                const own = (() => { try { return require('./server/stream-wall.js').ownModelOf(session); } catch { return null; } })() || session._pickedModel || session._spawnModel || '';
+                const pv = EV.effortVerdict({ ui, levels: EV.declaredLevelsOf(ui), model: own, effort: data.effort });
+                if (pv.kind === 'fixed' && !pv.changed) break;   // the model's own level asked: nothing to send (never a second --effort beside it)
+                const no = EV.effortRefusal(pv, { model: own });
+                if (no) { try { ws.send(JSON.stringify({ type: 'error', code: no.code, scope: 'action', sessionId: data.sessionId, effort: data.effort, kind: no.kind, fixed: no.fixed, levels: no.levels, error: no.message, message: no.message, i18n: no.i18n })); } catch { } break; }
+              }
               let effortLine;
               try { effortLine = adapter.formatSetEffort(data.effort); }
               catch (e) {

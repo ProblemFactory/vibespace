@@ -8,7 +8,7 @@ import { UI_ICONS } from './icons.js';
 import { panelPlace } from './menu-place.js'; // PURE (lane ui-controls-and-bugs): a panel keeps its natural width and slides — the width sweep's rule 4
 import { systemSelect } from './design-home.js'; // lane design-systems-home: the design chip's "Design system" select
 import { pagesChipGroups, pageOfDesign } from './pages-chip-model.js'; // PURE (lane pages-chip-groups): the Pages chip's two groups
-import { BACKEND_META, getBackendMeta, backendFeatureCaps, autoResumeCapsFor, effortDisplay, effortLabel, effortOptions, effortSeedLevels, hasEffortMenu, noteModelCatalog, modelLabelFor, responseStyleLabel, responseStyleCaps, styleAppliesLive, initHealthLabel, uiRow, declaresModelFacts, billingRow, statusBarRow } from './agent-meta.js';
+import { BACKEND_META, getBackendMeta, backendFeatureCaps, autoResumeCapsFor, effortDisplay, effortLabel, effortOptions, effortSeedLevels, hasEffortMenu, effortVerdictFor, noteModelCatalog, modelLabelFor, responseStyleLabel, responseStyleCaps, styleAppliesLive, initHealthLabel, uiRow, declaresModelFacts, billingRow, statusBarRow } from './agent-meta.js';
 import { windowOf, unreportedRows } from '../status-bar-facts.js'; // PURE (lane agy-status-bar-facts): the facts row's window table + what it lacks
 import { t, tc } from './i18n.js';
 import { modelFace, effortFace, permissionModeFace } from './strip-faces.js'; // PURE (lane mask-value-shape): a value's FACE on the strip — the value stays the protocol's
@@ -963,7 +963,14 @@ export class ChatStatusBar {
         // THE MODEL DOOR (lane mask-value-shape, the strip's step two — the owner: «切换模型/思考…需要时刻看到»): the thinking level is
         // drawn INSIDE the model chip, its own part with its own class (a press on it opens its own menu; the rest of the chip
         // opens the models) — one door on the strip, both values read on its face. The table: effort = in:model.
-        const effortPart = `<span class="chat-status-effort chat-status-clickable${eKnown ? '' : ' chat-status-dim'}" data-door-part="effort" data-raw="${eKnown ? escHtml(this._statusEffort) : ''}" title="${escHtml((eKnown ? this._statusEffort + ' — ' : '') + eFull)}">${eKnown ? escHtml(effortFace(this._statusEffort, tc)) : escHtml(t('effort: not reported'))}</span>`;   // its FACE (page §4: «超强推理»), the raw value first in its title and in data-raw
+        // THE MODEL / EFFORT VERDICT (lane lg-providers, 主开发 r5749): a model whose own slug FIXES its effort shows that level as a
+        // fact — its face, the model named in the title; its menu offers no second choice (src/effort-verdict.js)
+        const eModelId = this._servedModel || this._statusModel || '', eModel = effortVerdictFor(this._backend, { model: eModelId });
+        const effortPart = eModel.kind === 'fixed'
+          ? `<span class="chat-status-effort chat-status-clickable" data-door-part="effort" data-raw="${escHtml(eModel.fixed)}" title="${escHtml(t('Set by the model: {model} carries its own effort ({level}) — there is no second choice', { model: eModelId, level: eModel.fixed }))}">${escHtml(effortFace(eModel.fixed, tc))}</span>`
+          : eModel.kind === 'none'
+            ? `<span class="chat-status-effort chat-status-clickable chat-status-dim" data-door-part="effort" data-raw="" title="${escHtml(t('This model takes no separate effort — its own level applies'))}">${escHtml(t('effort: set by the model'))}</span>`
+          : `<span class="chat-status-effort chat-status-clickable${eKnown ? '' : ' chat-status-dim'}" data-door-part="effort" data-raw="${eKnown ? escHtml(this._statusEffort) : ''}" title="${escHtml((eKnown ? this._statusEffort + ' — ' : '') + eFull)}">${eKnown ? escHtml(effortFace(this._statusEffort, tc)) : escHtml(t('effort: not reported'))}</span>`;   // its FACE (page §4: «超强推理»), the raw value first in its title and in data-raw
         const mc = chips.find((c) => c.key === 'model');
         if (mc) mc.html += ` <span class="chat-status-door-sep" aria-hidden="true">\u00b7</span> ${effortPart}`;
       }
@@ -2221,6 +2228,18 @@ export class ChatStatusBar {
       e.stopPropagation();
       const dropdown = showDropdown(effortEl);
       if (!dropdown) return;
+      // THE MODEL / EFFORT VERDICT (lane lg-providers, 主开发 r5749): a model whose own slug fixes its effort has NO second control —
+      // the menu says the level as a fact (no pick); a model that takes none says so (src/effort-verdict.js)
+      {
+        const fx = effortVerdictFor(this._backend, { model: this._servedModel || this._statusModel || '' });
+        if (fx.kind !== 'choose') {
+          const item = document.createElement('div');
+          item.className = 'chat-status-dropdown-item chat-status-fact';   // a fact, not a pick (never the menus' «loading» dim)
+          item.textContent = fx.kind === 'fixed' ? t('{level} — set by the model', { level: effortFace(fx.fixed, tc) }) : t('Set by the model');
+          dropdown.appendChild(item);
+          return;
+        }
+      }
       const pickE = (effort, label) => {
         this._ws.send({ type: 'set-effort', sessionId: this._sessionId, effort });
         // Mid-session picks persist as this session's per-session config, so
@@ -2324,6 +2343,11 @@ export class ChatStatusBar {
         // the tooltip kept naming the old target while the server retried the
         // new one) — the server's retarget branch does the same with data.model
         if (this._modelLocked) this._lockedModel = model;
+        // CHANGING THE MODEL JUDGES THE EFFORT AGAIN (lane lg-providers, 主开发 r5749 (3)): an effort the new model does not take falls
+        // to automatic here too (the hub drops it before the model reaches the CLI and says why) — the saved pair never carries it
+        // into the next resume
+        const reEffort = this._statusEffort ? effortVerdictFor(this._backend, { model, effort: this._statusEffort }) : null;
+        if (reEffort && reEffort.changed) { this._statusEffort = ''; this._onConfigChange?.({ effort: null }); }
         this._onConfigChange?.({ model, ...(this._modelLocked ? { lockModel: model, lockContext: contextOf(model) || undefined } : {}) });   // B-6c55: the pick IS the ask — its [1m] (or none) beside the lock, also where no server answers
         // optimistic; the CLI's own confirmation (set_model echo / codex
         // turn_context) overwrites this with the RESOLVED id

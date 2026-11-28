@@ -1294,6 +1294,20 @@ export default {
   "{effort} is still in effect until the next turn starts": "次のターンが始まるまでは {effort} が有効です",
   "Reasoning effort not set/reported — click to change": "推論強度は未設定/未報告 — クリックで変更",
   "Reasoning effort as asked at start (the CLI reports no per-turn effort) — click to change": "推論強度（起動時に指定した値 — この CLI はターンごとの強度を報告しません）— クリックで変更",
+  "This model takes no separate effort — its own level applies": "このモデルは個別の推論強度を受け付けません — モデル自身の段階が適用されます",   // lane lg-providers (主开发 r5749): the model / effort verdict (src/effort-verdict.js)
+  "effort: set by the model": "推論強度：モデルが決定",   // lane lg-providers (主开发 r5749): the model / effort verdict (src/effort-verdict.js)
+  "{level} — set by the model": "{level} — モデルが決定",   // lane lg-providers (主开发 r5749): the model / effort verdict (src/effort-verdict.js)
+  "Set by the model": "モデルが決定",   // lane lg-providers (主开发 r5749): the model / effort verdict (src/effort-verdict.js)
+  "Effort back to automatic: this model sets its own ({level}).": "推論強度を自動に戻しました：このモデルは強度を内蔵しています（{level}）。",   // lane lg-providers (主开发 r5749): the model / effort verdict (src/effort-verdict.js)
+  "Effort back to automatic: «{was}» is not one of this model's levels.": "推論強度を自動に戻しました：「{was}」はこのモデルの段階ではありません。",   // lane lg-providers (主开发 r5749): the model / effort verdict (src/effort-verdict.js)
+  "Effort back to automatic: this model takes no separate effort.": "推論強度を自動に戻しました：このモデルは個別の推論強度を受け付けません。",   // lane lg-providers (主开发 r5749): the model / effort verdict (src/effort-verdict.js)
+  "Set by the model: {model} carries its own effort ({level}) — there is no second choice": "モデルが決定：{model} は推論強度を内蔵しています（{level}）— 別の選択はありません",   // lane lg-providers (主开发 r5749): the model / effort verdict (src/effort-verdict.js)
+  "In {name}, {model} sets its own effort ({level}), so «{was}» was not sent: it runs at the model's own level.": "{name}：{model} は推論強度を内蔵しています（{level}）。そのため「{was}」は送信されませんでした：モデル自身の段階で動作します。",   // lane lg-providers (主开发 r5749): the model / effort verdict (src/effort-verdict.js)
+  "In {name}, {model} takes no separate effort, so «{was}» was not sent: it runs at the model's own level.": "{name}：{model} は個別の推論強度を受け付けません。そのため「{was}」は送信されませんでした：モデル自身の段階で動作します。",   // lane lg-providers (主开发 r5749): the model / effort verdict (src/effort-verdict.js)
+  "In {name}, «{was}» is not one of {model}'s efforts ({levels}), so it was not sent: the model's own default is used.": "{name}：「{was}」は {model} の推論強度（{levels}）にありません。そのため送信されませんでした：モデル自身の既定値を使います。",   // lane lg-providers (主开发 r5749): the model / effort verdict (src/effort-verdict.js)
+  "Effort not changed: {model} sets its own effort ({level}). Pick another model for another level.": "推論強度は変更されていません：{model} は推論強度を内蔵しています（{level}）。別の段階にするには別のモデルを選んでください。",   // lane lg-providers (主开发 r5749): the model / effort verdict (src/effort-verdict.js)
+  "Effort not changed: {model} takes no separate effort.": "推論強度は変更されていません：{model} は個別の推論強度を受け付けません。",   // lane lg-providers (主开发 r5749): the model / effort verdict (src/effort-verdict.js)
+  "Effort not changed: «{was}» is not one of {model}'s efforts ({levels}).": "推論強度は変更されていません：「{was}」は {model} の推論強度（{levels}）にありません。",   // lane lg-providers (主开发 r5749): the model / effort verdict (src/effort-verdict.js)
   "No effort was asked at start and the CLI reports none — its own default applies. Click to change": "起動時に推論強度の指定はなく、CLI も報告しません — CLI 自身の既定値が使われます。クリックで変更",
   "Recent": "最近",
   "Reinstall": "再インストール",
@@ -12041,7 +12055,6 @@ export default {
   "Antigravity CLI": "Antigravity CLI",
   "The model slug new Antigravity sessions start on (empty keeps Antigravity's own choice). “agy models” lists what your login may use; an unknown slug is refused by name.": "新しい Antigravity セッションが最初に使うモデルの slug（空欄 = Antigravity 自身の選択）。「agy models」 でログインが使えるモデルを一覧できます。不明な slug は名前を挙げて拒否されます。",
   "Default effort": "既定の推論レベル",
-  "Reasoning effort for new Antigravity sessions (--effort).": "新しい Antigravity セッションの推論レベル（--effort）。",
   "How a new Antigravity session handles tools that need approval. In a chat, Antigravity cannot ask — a tool it would ask about is skipped and said in the chat; “Never ask” runs everything.": "新しい Antigravity セッションが承認の必要なツールをどう扱うか。チャットでは Antigravity は確認できないため、確認が必要なツールはスキップされ、チャットにその旨が表示されます。「確認しない」はすべて実行します。",
   "Extra Antigravity CLI args appended when starting an Antigravity session.": "Antigravity セッションの起動時に追加する Antigravity CLI 引数。",
   "Default (Antigravity’s own setting)": "既定（Antigravity 自身の設定）",

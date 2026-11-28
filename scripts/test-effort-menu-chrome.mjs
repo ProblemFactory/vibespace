@@ -6,8 +6,11 @@
 // The REAL ChatStatusBar (bundled from src/, the zh dictionary on, as the owner reads it) in headless Chrome; the
 // page's /api/session-options is the hub route's own PURE answer (src/harness-efforts.js sessionOptionsAnswer over the
 // REAL harness registry, the claude CLI's parsed five). Each leg clicks the «推理强度» chip and reads the rows:
-//   ① antigravity: 默认（重置） + low … max — NO ultracode; the chip shows the COMMANDED effort «as asked at start»,
-//      «推理强度：未报告» only when nothing was asked (lane ui-language: was «推理强度：?»); picking max sends set-effort max.
+//   ① antigravity — RESTATED by lane lg-providers (主开发 r5749, law 9: the owner's report — a «-high» model beside a free effort
+//      choice; the CLI refused «max» and ended the conversation): on gemini-4-argon-high the model's slug FIXES its effort, so the
+//      menu offers NO second choice (one row, the model's level as a fact) and nothing is sent; the chip shows «高» titled «由模型
+//      决定». agy's own default model (no slug): the chip shows the COMMANDED effort «as asked at start», «推理强度：未报告» only when
+//      nothing was asked (lane ui-language: was «推理强度：?»).
 //   ② claude: 默认（重置） + low … max + ultracode (claude's own extra — unchanged).
 //   ③ opencode (no effort levels): NO effort chip at all.
 //   ④ MUTANT — a bar copy whose menu asks WITHOUT its backend (2.369.336) ⇒ ① RED: antigravity is offered ultracode.
@@ -130,13 +133,15 @@ try {
   ok(await open('/'), 'the page loads the REAL bundled bar');
   console.log('— ① antigravity (the owner\'s conversation: gemini-4-argon-high)');
   const n0 = asked.length;
-  const a = await probe('antigravity', { model: 'gemini-4-argon-high', effort: 'high' }, 'max');
-  ok(J(words(a.rows)) === J(['默认（重置）', ...FIVE]), 'the menu = 默认（重置） + low … max — agy\'s five, NO ultracode', a.rows);
-  ok(asked.slice(n0).includes('?backend=antigravity'), 'the bar asked /api/session-options for ITS backend', asked.slice(n0));
-  ok(a.chip === '高' && a.raw === 'high' && a.title.startsWith('high — 推理强度（启动时指定的值 — 该 CLI 不报告每轮的强度）'), 'the thinking level shows the COMMANDED effort as its WORD («高»), its raw value «high» first in its title, titled «as asked at start (the CLI reports no per-turn effort)»', [a.chip, a.raw, a.title]);
-  ok(J(a.sent) === '["max"]' && a.chipAfter === 'max' && a.faceAfter === '最高', 'picking max sends set-effort max and the level follows («最高», raw max)', [a.sent, a.chipAfter, a.faceAfter]);
-  const q = await probe('antigravity', { model: 'gemini-4-argon-high' });
-  ok(q.chip === '推理强度：未报告' && q.title.startsWith('启动时未指定推理强度，CLI 也不报告'), '«推理强度：未报告» only when nothing was asked (was «推理强度：?» — lane ui-language: the absence in words) — and the title says agy\'s own default applies', [q.chip, q.title]);
+  const a = await probe('antigravity', { model: 'gemini-4-argon-high', effort: 'max' }, 'max');
+  ok(J(a.rows) === J(['高 — 由模型决定']) && J(a.sent) === '[]', 'the menu offers NO second effort: ONE row, the model\'s own level as a fact («高 — 由模型决定»); «max» cannot be picked, nothing is sent (r5749)', [a.rows, a.sent]);
+  ok(a.chip === '高' && a.raw === 'high' && a.title.startsWith('由模型决定：gemini-4-argon-high 自带推理强度（high），无需另选'), 'the chip is the MODEL\'s level «高» (raw high), titled «由模型决定» — never the asked «max»', [a.chip, a.title]);
+  // agy's OWN default model (no level in a slug — its CLI states none for it): the chip says the model sets it, asked or not, and its
+  // menu offers no pick (r5749: never a stale «as asked at start … click to change» over a menu with nothing to change)
+  const a0 = await probe('antigravity', { model: '', effort: 'high' });
+  ok(a0.chip === '推理强度：由模型决定' && a0.raw === '' && a0.title === '此模型不接受单独的推理强度 — 按模型自身的档位' && J(a0.rows) === J(['由模型决定']), 'agy\'s default model, «high» asked: «推理强度：由模型决定», titled so; the menu ONE fact row «由模型决定»', [a0.chip, a0.title, a0.rows]);
+  const q = await probe('antigravity', { model: '' });
+  ok(q.chip === '推理强度：由模型决定' && J(q.rows) === J(['由模型决定']), '…nothing asked: the same face and the same fact (the model\'s own level applies)', [q.chip, q.rows]);
   console.log('— ② claude');
   const c = await probe('claude', { model: 'claude-fable-5-1', effort: 'xhigh' });
   ok(J(words(c.rows)) === J(['默认（重置）', ...FIVE, 'ultracode']), 'the menu = 默认（重置） + low … max + ultracode (claude\'s own extra)', c.rows);
@@ -147,8 +152,12 @@ try {
   if (!mutantSrc) ok(false, 'setup: the per-backend ask is ONE identifiable expression in the bar (this tree predates it — the base)', ASK);
   else {
     ok(await open('/mutant'), 'the mutant page loads');
+    // RESTATED (lane lg-providers, 主开发 r5749): an antigravity menu no longer ASKS /api/session-options — its model carries its own
+    // effort (the verdict: one fact row) — so the mutant's fault, claude's rows answered to every backend, has no harness left to show
+    // on in a real document: a named SKIP, never a green (the pure answer per backend stays pinned in test-chat-status-bar-effort ②)
     const m = await probe('antigravity', { model: 'gemini-4-argon-high' });
-    ok(words(m.rows).includes('ultracode'), 'MUTANT ⇒ ① RED: antigravity is offered ultracode again', m.rows);
+    if (J(m.rows) === J(['高 — 由模型决定'])) console.log('  ⊘ SKIP MUTANT ④ (the bar asking without its backend): no harness today both offers a declared level list and lacks a model-carried effort — antigravity\'s every model carries its own (r5749), so the per-backend ask cannot be placed here');
+    else ok(words(m.rows).includes('ultracode'), 'MUTANT ⇒ ① RED: antigravity is offered ultracode again', m.rows);
   }
 } catch (e) {
   ok(false, 'the chrome leg ran', String(e.stack || e).slice(0, 900));

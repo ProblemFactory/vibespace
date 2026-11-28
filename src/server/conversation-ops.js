@@ -133,9 +133,12 @@ function specTables() {
     const via = (v) => rows.find((r) => r && r.apply && r.apply.via === v) || null;
     const vals = (r) => (r && Array.isArray(r.options) ? r.options.map((o) => o && o.value).filter((x) => typeof x === 'string' && x) : []);
     const m = via('model'), e = via('effort'), p = via('permissionMode');
-    byBackend[id] = { models: vals(m), modelFree: !m || !!m.combobox, efforts: vals(e), effortFree: !!(e && e.combobox), permissionModes: vals(p) };
+    const ui = (() => { try { const u = require('../harnesses').get(id)?.ui; return u ? { effortLevels: u.effortLevels === undefined ? undefined : u.effortLevels, modelEffort: u.modelEffort || null } : null; } catch { return null; } })();   // the model / effort verdict's facts (lane lg-providers, r5749)
+    byBackend[id] = { models: vals(m), modelFree: !m || !!m.combobox, efforts: vals(e), effortFree: !!(e && e.combobox), permissionModes: vals(p), ui };
   }
-  return { backends: ids, chatBackends: Array.isArray(chat) ? chat : null, byBackend };
+  // the model / effort verdict (lane lg-providers, r5749) for the PURE open spec: a pair the harness's CLI refuses is refused by name
+  const effortPair = (backend, model, effort) => { try { const EV = require('../effort-verdict.js'), ui = byBackend[backend] && byBackend[backend].ui; return EV.effortRefusal(EV.effortVerdict({ ui, levels: EV.declaredLevelsOf(ui), model, effort }), { model: model || `${backend}'s default model` }); } catch { return null; } };
+  return { backends: ids, chatBackends: Array.isArray(chat) ? chat : null, byBackend, effortPair };
 }
 
 /** LANE AUTOMATION-OPEN-LIMITS (the q-048 verify's M2) — what an open that names NONE would use, so a key's limits judge

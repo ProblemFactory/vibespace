@@ -117,6 +117,12 @@ function openSpecVerdict(spec, tables) {
     const known = list(row.efforts);
     if (!isStr(s.effort) || !(known.includes(s.effort) || (row.effortFree === true && EFFORT_RE.test(s.effort)))) return no('bad_effort', 'effort', known.length || row.effortFree ? `the effort is one of ${known.join(', ')}${row.effortFree ? ' or a level word (xhigh)' : ''}` : `${backend} takes no effort`);
     out.effort = s.effort;
+    // THE MODEL / EFFORT VERDICT (lane lg-providers, 主开发 r5749): an effort the asked model does not take is REFUSED BY NAME —
+    // never a conversation the harness's CLI ends at once (src/effort-verdict.js: a model whose own slug fixes its effort, a model
+    // with none, a level not among the model's own); the words name the model's own effort or levels
+    // (PURE: the verdict rides IN the tables — src/server/conversation-ops.js specTables hands `effortPair`, this file imports nothing)
+    const pair = typeof T.effortPair === 'function' ? T.effortPair(backend, out.model || '', out.effort) : null;
+    if (pair) return no('effort_not_for_model', 'effort', pair.message.replace(/^Effort not changed: /, ''));   // agent-facing: the fact, no «not changed» (nothing was yet)
   }
   if (has(s, 'permissionMode') && s.permissionMode !== undefined) {
     const known = list(row.permissionModes);

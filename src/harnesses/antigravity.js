@@ -327,7 +327,10 @@ module.exports = {
   // account rides /api/usage's homeAccounts map (the Re-check reading), not a billing-row store. effortLevels = agy's own
   // --effort list (the adapter's AGY_EFFORTS, the one place) and NO effortExtras: the menu offers exactly these (lane
   // effort-menu-per-harness — it used to offer claude's ultracode); effortReport null = no turn reports its effort.
-  ui: { billing: { globalLogin: 'Google login', cliLogin: 'Google login', pickLogin: 'Google login (Antigravity CLI)', pickLoginHost: 'Google login (on the host)', planSuffix: '', switchLogin: 'Google login', accountLogin: 'Google', defaultIdField: 'defaultAntigravityAccountId', apiKeys: false, longLivedToken: false, hostLogin: false, machineUsage: false, usage: null, globalUsageKey: null, estimates: false }, effortReport: null, effortLevels: AGY_EFFORTS, modelLock: true, legacyIds: false, resumeResend: false, subagents: 'cards', statusBar: { context: 'table', cache: true, odometer: true, model: true, duration: true, windows: AGY_CONTEXT_WINDOWS } },
+  // modelEffort 'slug-suffix' (lane lg-providers, 主开发 r5749): agy's own model slugs end in their thinking level (`agy models`:
+  // «gemini-4-carbon-high» = «Gemini 4 Carbon (High)»), so a model FIXES its effort — no second control, no --effort sent
+  // (src/effort-verdict.js, the ONE verdict every door reads: the CLI refused «max» beside a «-high» slug and ended the conversation).
+  ui: { billing: { globalLogin: 'Google login', cliLogin: 'Google login', pickLogin: 'Google login (Antigravity CLI)', pickLoginHost: 'Google login (on the host)', planSuffix: '', switchLogin: 'Google login', accountLogin: 'Google', defaultIdField: 'defaultAntigravityAccountId', apiKeys: false, longLivedToken: false, hostLogin: false, machineUsage: false, usage: null, globalUsageKey: null, estimates: false }, effortReport: null, effortLevels: AGY_EFFORTS, modelEffort: 'slug-suffix', modelLock: true, legacyIds: false, resumeResend: false, subagents: 'cards', statusBar: { context: 'table', cache: true, odometer: true, model: true, duration: true, windows: AGY_CONTEXT_WINDOWS } },
   creds,
   billingIdentity: agyBillingIdentity,
   settingsPrefix: 'antigravity',

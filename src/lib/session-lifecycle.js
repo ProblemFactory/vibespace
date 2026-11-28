@@ -554,6 +554,13 @@ export function installSessionLifecycle(App, ctx = {}) {
           // resumed window said "style: default" while the session verifiably
           // ran the picked style (2.368.4, owner-caught).
           chatView._applyLiveMeta?.(msg);
+          // THE MODEL / EFFORT VERDICT (lane lg-providers, 主开发 r5749): the hub SENT no effort (the model carries its own, or takes none —
+          // the start said why): the chip says so, never the value asked; a dropped saved value is MENDED, so no resume carries it again
+          if (msg.effortSent === '') chatView.applyStatus({ effort: '' });
+          if (msg.effortDropped) {
+            const bid = msg.backendSessionId || resumeId;
+            if (bid) { try { const key = `${backend}:${bid}`; if ((this.sidebar?.getSessionConfig?.(key) || {}).effort === msg.effortDropped) this.sidebar?.setSessionConfig?.(key, { ...(this.sidebar?.getSessionConfig?.(key) || {}), effort: null }); } catch { } }
+          }
           winInfo.onClose = () => {
             const shouldKill = (this.settings.get('window.closeBehavior') ?? 'terminate') === 'terminate';
             if (shouldKill) this.endConversation(msg.sessionId, undefined, { endTree: this._personClose() });   // B-70f9 ②: a person's end — its running jobs are named · B-c134: a close IS their Terminate, never a resume's or a record's close
