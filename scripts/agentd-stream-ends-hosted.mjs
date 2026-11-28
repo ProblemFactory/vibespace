@@ -3,7 +3,7 @@
 // workflow_dispatch). The legs of scripts/test-agentd-stream-ends.mjs (scripts/lib/stream-ends-legs.mjs) run where a paired
 // machine's agent runs, WITHOUT the reds' copies: a copy is made by scripts/mutant-copy.mjs, which takes scripts/scratch.mjs, whose
 // re-home takes a POSIX home only (a Windows one is refused as it loads) — and a red is judged on a held stand-in that no OS
-// touches, so the fast tier runs all nine. NOT a test-*.mjs on purpose: every suite takes scratch.mjs first (§113); this is the
+// touches (or a gone helper's), so the fast tier runs all eleven. NOT a test-*.mjs on purpose: every suite takes scratch.mjs first (§113); this is the
 // workflow's entry, run by it alone. Its folder is the runner's own temp (removed at the end).
 // Run: node scripts/agentd-stream-ends-hosted.mjs
 import fs from 'node:fs';

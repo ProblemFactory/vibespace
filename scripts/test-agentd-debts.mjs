@@ -220,9 +220,9 @@ try {
       ['src/agentd/stream-window-source.js', 'const kill = (c) =>', 'the window source\'s kill'],
       ['src/agentd/stream-mac.js', 'if (child && child.exitCode == null && child.pid > 0)', 'the mac stream\'s finish'],
       ['src/desktop-sound.js', 'for (const c of [r.helper, r.enc])', 'desktop-sound endRun (its guard opens the loop)'],
-      ['src/agentd/stream-mac.js', 'if (c) setTimeout(() => { if (c.exitCode == null && c.pid > 0)', 'the mac stream\'s stop (B-27e8)'],
-      ['src/agentd/stream-mac.js', 'if (c.pid > 0) { try { c.kill(); }', 'the mac stream\'s start bound (B-27e8)'],
-      ['src/agentd/stream-mac.js', 'if (old.exitCode == null && old.pid > 0)', 'the mac sound\'s relaunch (B-27e8)'],
+      ['src/agentd/stream-mac.js', 'if (c) setTimeout(() => { if (c.exitCode == null && c.signalCode == null && c.pid > 0)', 'the mac stream\'s stop (B-27e8)'],
+      ['src/agentd/stream-mac.js', 'if (c.signalCode == null && c.pid > 0) { try { c.kill(); }', 'the mac stream\'s start bound (B-27e8)'],
+      ['src/agentd/stream-mac.js', 'if (old.exitCode == null && old.signalCode == null && old.pid > 0)', 'the mac sound\'s relaunch (B-27e8)'],
     ];
     const strip = (t) => t.replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, '')).replace(/(^|[^:'"`\\])\/\/[^\n]*/g, '$1');
     const census = (files) => {
@@ -242,7 +242,7 @@ try {
     const cg = census(tree);
     const cut = tree.map(([f, t]) => [f, f === 'src/agentd/stream-window-source.js' ? t.replace('if (c && c.exitCode == null && !c.killed && c.pid > 0) {', 'if (c && c.exitCode == null && !c.killed) {') : t]);
     const cr = census([...cut, ['src/planted-kill.js', 'function end(c) {\n  process.kill(c.pid, 0);\n}\n']]);
-    ok(!cg.unguarded.length && !cg.foldOff.length, `every process.kill in the four stream modules is guarded by a real pid, and the fold's ${FOLD.length} sites keep \`pid > 0\` beside their kill (${cg.unguarded.join(', ') || 'none unguarded'}; ${cg.foldOff.join(', ') || 'none off'}) — their Windows and Mac roads ran on no machine here`, cg);
+    ok(!cg.unguarded.length && !cg.foldOff.length, `every process.kill in the four stream modules is guarded by a real pid, and the fold's ${FOLD.length} sites keep \`pid > 0\` beside their kill (${cg.unguarded.join(', ') || 'none unguarded'}; ${cg.foldOff.join(', ') || 'none off'}) — their ends are DRIVEN by test-agentd-stream-ends here, and on a hosted Mac and Windows machine by .github/workflows/agentd-stream-ends.yml`, cg);
     ok(cr.foldOff.length === 1 && /stream-window-source/.test(cr.foldOff[0]) && cr.unguarded.join() === 'src/planted-kill.js:2', `CONTROL: a guard removed in a copy, and a planted unguarded kill, are named (${[...cr.foldOff, ...cr.unguarded].join(', ')})`, cr);
   }
 } catch (e) { fail++; console.error('  ✗ threw: ' + ((e && e.stack) || e)); }

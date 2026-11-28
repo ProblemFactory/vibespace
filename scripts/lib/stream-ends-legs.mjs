@@ -10,15 +10,18 @@
 //     is RECORDED and never passed on (a real child in that moment sends a kill to whatever its pid slot holds: 0 = this
 //     process's own group);
 //   A LIVE CHILD: this node running a waiter (a real pid) that ignores its stdin's end, so a kill is what ends it.
-// JUDGED at every end: a start with no pid ends with NO kill asked of it; a live child is killed by its OWN pid and is gone; a
-// bystander child of this run (handed to no module) outlives every end; no process.kill names 0, a negative pid or no number.
+// JUDGED at every end: a start with no pid ends with NO kill asked of it; no late timer asks a kill of a child already gone (one a
+// signal ended has no exit code); a live child is killed by its OWN pid and is gone; a bystander child of this run (handed to no
+// module) outlives every end; no DIRECT process.kill names 0, a negative pid or no number (each child's own kill() is judged by its
+// wrapper in world(): see WHO JUDGES WHAT below).
 //   ① desktop-sound endRun (a failed start; stop)   ② stream-screen (a failed start; the still's finish; end() at an encoder
 //   restart; stop)   ③ stream-window-source kill (a failed start; stop's grace)   ④ stream-mac (a failed start; finish; stop;
-//   the start's bound; the sound's relaunch)
-// REDS (law 1: each with its witness, the road was reached), when the caller hands `reds` ({ anchored, load }): a copy with each
-// guard cut ⇒ a kill asked of the held start. ALSO CURED with these legs: stream-mac's stop, its start bound and its sound relaunch
-// asked a kill with no pid guard (only the exit code stood between them and a start with no pid). Every wait is a count of looks;
-// no clock is read.
+//   the start's bound; the sound's relaunch; the relaunch's and stop's late timers on a helper a quit ends BY A SIGNAL)
+// REDS (law 1: each with its witness, the road was reached), when the caller hands `reds` ({ anchored, load }): eleven copies, one
+// guard cut in each ⇒ a kill asked of the held start (nine), or of the helper a signal ended (two). ALSO CURED with these legs:
+// stream-mac's stop, its start bound and its sound relaunch asked a kill with no pid guard (only the exit code stood between them and
+// a start with no pid); each now asks a real pid of a child not ended, its signal's code too. Every wait is a count of looks; no
+// clock is read.
 import fs from 'node:fs';
 import path from 'node:path';
 import cp from 'node:child_process';
@@ -50,7 +53,9 @@ function placeIn(root) {
     "// a stand-in program of scripts/lib/stream-ends-legs.mjs: its role's first line, then it waits; its stdin's end does NOT end it",
     "const role = process.argv[2] || 'hold';",
     "if (role === 'sound') process.stderr.write(JSON.stringify({ ev: 'started', endpoint: 'stand-in speaker' }) + '\\n');",
-    "if (role === 'mac') process.stderr.write(JSON.stringify({ t: 'started', w: 1280, h: 720, frame: { x: 0, y: 0, w: 1280, h: 720 } }) + '\\n');",
+    "if (role === 'mac' || role === 'mac-signal') process.stderr.write(JSON.stringify({ t: 'started', w: 1280, h: 720, frame: { x: 0, y: 0, w: 1280, h: 720 } }) + '\\n');",
+    "// mac-signal: a sound asked live is refused (unless started with --audio); a quit ends it BY A SIGNAL (it signals itself)",
+    "if (role === 'mac-signal') { const audio = process.argv.includes('--audio'); let buf = ''; process.stdin.on('data', (d) => { buf += d; let i; while ((i = buf.indexOf('\\n')) >= 0) { const l = buf.slice(0, i); buf = buf.slice(i + 1); if (l === 'audio on' && !audio) process.stderr.write(JSON.stringify({ t: 'audio', on: false, error: 'the live switch was refused' }) + '\\n'); if (l === 'quit') process.kill(process.pid, 'SIGKILL'); } }); }",
     "process.stdin.on('data', () => { }); process.stdin.on('end', () => { }); process.stdin.on('error', () => { });",
     'setTimeout(() => process.exit(0), 30000);   // never an orphan for long: a run that died leaves this 30 s at most',
     '',
@@ -58,11 +63,14 @@ function placeIn(root) {
 }
 const ENDS_MS = 1000;   // the four modules' end graces (sound-model stopGraceMs; the window's STOP_GRACE_MS; the Mac's 1000): the timers waited on
 const enoent = () => Object.assign(new Error('spawn ENOENT'), { code: 'ENOENT', syscall: 'spawn' });
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const sleep = (ms) => new Promise((r) => realSetTimeout(r, ms));   // the original timer: a wait of ours is never counted as an end's
 /** Waits for a FACT: a count of looks 20 ms apart at most (no clock is read). */
 async function until(fact, looks = 150) { for (let n = 0; n < looks; n++) { if (fact()) return true; await sleep(20); } return !!fact(); }
 
-// ── every process.kill while the legs run, recorded; one that names no single process is REFUSED (never sent) ──
+// ── WHO JUDGES WHAT. A module ends its children through each child's OWN kill() (node's handle — never process.kill), so EACH
+//    CHILD's kill wrapper (world() below) is what judges the modules' ends: a kill asked of a start with no pid, of a child already
+//    gone, or of a live child by its own pid. The recorder here is a belt for a DIRECT process.kill only (in the four modules: the
+//    screen's fetch probe, signal 0, which no leg reaches): every call recorded, one that names no single process REFUSED ──
 const KILLS = [];
 let passKill = null;
 function killOfThisRun(pid, sig) {
@@ -101,9 +109,9 @@ function world(name) {
     if (how === 'held') c = heldChild(rec, opts);
     else {
       const live = how.startsWith('live:');
-      c = live ? cp.spawn(process.execPath, [WAITER, how.slice(5)], { stdio: opts.stdio || 'pipe', windowsHide: true }) : cp.spawn(MISSING, args, { stdio: opts.stdio || 'pipe', windowsHide: true });
+      c = live ? cp.spawn(process.execPath, [WAITER, how.slice(5), ...args], { stdio: opts.stdio || 'pipe', windowsHide: true }) : cp.spawn(MISSING, args, { stdio: opts.stdio || 'pipe', windowsHide: true });
       const pass = c.kill.bind(c);
-      c.kill = (sig) => { rec.kills.push({ pid: c.pid, sig: sig === undefined ? 'SIGTERM' : sig }); return c.pid > 0 ? pass(sig) : false; };   // a no-pid kill RECORDED, never sent
+      c.kill = (sig) => { rec.kills.push({ pid: c.pid, sig: sig === undefined ? 'SIGTERM' : sig, gone: rec.exit !== null }); return c.pid > 0 ? pass(sig) : false; };   // a no-pid kill RECORDED, never sent; `gone`: asked after its exit
       c.on('error', (e) => { rec.error = { code: e && e.code, exitCode: c.exitCode, pid: c.pid }; });
       c.on('exit', (code, sig) => { rec.exit = { code, sig }; LIVE.delete(c); });
       if (live) LIVE.add(c);
@@ -112,7 +120,8 @@ function world(name) {
     return c;
   };
   const noPid = () => kids.filter((k) => !(k.pid > 0));
-  return { name, kids, spawnWith, noPid, askedOfNoPid: () => noPid().reduce((n, k) => n + k.kills.length, 0), live: () => kids.filter((k) => k.pid > 0) };
+  return { name, kids, spawnWith, noPid, askedOfNoPid: () => noPid().reduce((n, k) => n + k.kills.length, 0), live: () => kids.filter((k) => k.pid > 0),
+    goneKills: (k) => (k ? k.kills.filter((x) => x.gone).length : -1) };
 }
 /** A live child's end: killed by its OWN pid (every kill asked names it), then gone (its exit heard). */
 async function ownPidEnd(rec) {
@@ -245,7 +254,8 @@ async function macStop(mod, name, how) {   // stop() in the start's own tick (an
   src.start(() => { }, () => { });
   return { w, ran: await endsRan(timersOf(() => src.stop())) };
 }
-async function macFinish(mod, name) {   // a HELD start's output is no FLV: finish('encoder_failed') runs while it has no pid
+async function macFinish(mod, name) {   // a HELD start's output is no FLV: finish('encoder_failed') runs while it has no pid (a real failed
+  // start writes nothing: this drives the guard, it is no scene a machine reaches)
   const { w, ends, src } = await macWorld(mod, name, 'held');
   if (!src.ok) return { w, refused: src };
   src.start(() => { }, (code) => ends.push(code));
@@ -266,6 +276,18 @@ async function macRelaunch(mod, name) {   // the sound asked live and refused: t
   const said = JSON.stringify({ t: 'audio', on: false, error: 'the live switch was refused' }) + '\n';
   const ran = await endsRan(timersOf(() => { w.kids[0].child.stderr.emit('data', said); src.stop(); }));
   return { w, ran, relaunched: w.kids.length === 2 && w.kids[1].args.includes('--audio') };
+}
+
+async function macSignalEnds(mod, name) {   // a LIVE helper that a quit ends BY A SIGNAL: the relaunch's and stop's late timers find it gone
+  const { w, src } = await macWorld(mod, name, 'live:mac-signal');   // with no exit code (POSIX: its signal's code; Windows: an exit code)
+  if (!src.ok) return { w, refused: src };
+  src.start(() => { }, () => { });
+  src.audio(() => { }, { onEnd: () => { } }).start();   // «audio on» refused live ⇒ the capture again with --audio, the old helper told quit
+  const relaunched = await until(() => w.kids.length === 2 && w.kids[1].args.includes('--audio'));
+  const oldGone = await until(() => w.kids[0].exit !== null);
+  const set = timersOf(() => src.stop());   // the new helper told quit; this grace is set after the relaunch's (both 1000 ms: they run in that order)
+  const newGone = await until(() => !!w.kids[1] && w.kids[1].exit !== null);
+  return { w, relaunched, oldGone, newGone, ran: await endsRan(set) };
 }
 
 /** Runs every leg; `ok` = the caller's checker (scripts/lib/check.mjs), `root` = a folder of the caller's own (the waiter and the
@@ -304,24 +326,28 @@ export async function runStreamEnds({ ok, root, reds = null }) {
       procs: ['if (!Number.isInteger(c.pid)) return c;', '/* RED: a start with no pid joins procs */'],
       window: ['const kill = (c) => { if (c && c.exitCode == null && !c.killed && c.pid > 0)', 'const kill = (c) => { if (c && c.exitCode == null && !c.killed)'],
       macFinish: ['if (child && child.exitCode == null && child.pid > 0)', 'if (child && child.exitCode == null)'],
-      macStop: ['if (c) setTimeout(() => { if (c.exitCode == null && c.pid > 0)', 'if (c) setTimeout(() => { if (c.exitCode == null)'],
-      macBound: ['if (c.pid > 0) { try { c.kill(); } catch { /* its exit says it */ } } }, lockRule.startMs);', '{ try { c.kill(); } catch { /* its exit says it */ } } }, lockRule.startMs);'],
-      macRelaunch: ['if (old.exitCode == null && old.pid > 0)', 'if (old.exitCode == null)'],
+      macStop: ['if (c) setTimeout(() => { if (c.exitCode == null && c.signalCode == null && c.pid > 0)', 'if (c) setTimeout(() => { if (c.exitCode == null)'],
+      macStopSignal: ['if (c) setTimeout(() => { if (c.exitCode == null && c.signalCode == null && c.pid > 0)', 'if (c) setTimeout(() => { if (c.exitCode == null && c.pid > 0)'],
+      macBound: ['if (c.signalCode == null && c.pid > 0) { try { c.kill(); } catch { /* its exit says it */ } } }, lockRule.startMs);', '{ try { c.kill(); } catch { /* its exit says it */ } } }, lockRule.startMs);'],
+      macRelaunch: ['if (old.exitCode == null && old.signalCode == null && old.pid > 0)', 'if (old.exitCode == null)'],
+      macRelaunchSignal: ['if (old.exitCode == null && old.signalCode == null && old.pid > 0)', 'if (old.exitCode == null && old.pid > 0)'],
     };
     const cut = (mod, ...keys) => reds.load(REL[mod], keys.reduce((s, k) => reds.anchored(s, CUT[k][0], CUT[k][1], `${REL[mod]} ${k}`), SRC[mod]), keys.join('-'));
-    const [[sH, xS, xR, xH, xL, wH, wL, mO, mF, mS, mB, mA, mL], R] = await Promise.all([Promise.all([
+    const [[sH, xS, xR, xH, xL, wH, wL, mO, mF, mS, mB, mA, mL, mG], R] = await Promise.all([Promise.all([
       soundStop(REAL.sound, 'sound-held'), screenStill(REAL.screen, 'still-held'), screenRestart(REAL.screen, 'restart-held'),
       screenStop(REAL.screen, 'screen-held', 'held'), screenStop(REAL.screen, 'screen-live', 'live:hold'),
       windowStop(REAL.window, 'window-held', 'held'), windowStop(REAL.window, 'window-live', 'live:hold'),
       macStop(REAL.mac, 'mac-failed-stop', 'missing'), macFinish(REAL.mac, 'mac-finish-held'), macStop(REAL.mac, 'mac-stop-held', 'held'),
       macBound(REAL.mac, 'mac-bound-held'), macRelaunch(REAL.mac, 'mac-relaunch-held'), macStop(REAL.mac, 'mac-live', 'live:mac'),
+      macSignalEnds(REAL.mac, 'mac-signal-ends'),
     ]), reds ? Promise.all([
       soundStop(cut('sound', 'sound'), 'sound-red'), screenStill(cut('screen', 'still'), 'still-red'), screenRestart(cut('screen', 'end'), 'restart-red'),
       screenStop(cut('screen', 'procs', 'end'), 'screen-belts-red', 'held'), windowStop(cut('window', 'window'), 'window-red', 'held'),
       macFinish(cut('mac', 'macFinish'), 'mac-finish-red'), macStop(cut('mac', 'macStop'), 'mac-stop-red', 'held'),
       macBound(cut('mac', 'macBound'), 'mac-bound-red'), macRelaunch(cut('mac', 'macRelaunch'), 'mac-relaunch-red'),
+      macSignalEnds(cut('mac', 'macStopSignal'), 'mac-stop-signal-red'), macSignalEnds(cut('mac', 'macRelaunchSignal'), 'mac-relaunch-signal-red'),
     ]) : null]);
-    const [sR, xSR, xRR, xHR, wR, mFR, mSR, mBR, mAR] = R || [];
+    const [sR, xSR, xRR, xHR, wR, mFR, mSR, mBR, mAR, mGS, mGR] = R || [];
     const redIf = (inForce, witness, cond, words, detail) => { if (inForce) return ok(cond, words, detail); console.log(`  ⊘ SKIP: ${words} — NOT JUDGED: its plant was not read in the window (${witness}; 主开发 r5135 law 1)`); return true; };
     const asked = (x) => (!x || x.refused ? -1 : x.w.askedOfNoPid());
     const heldOf = (x) => (!x || x.refused ? 0 : x.w.noPid().filter((k) => k.how === 'held').length);
@@ -348,6 +374,9 @@ export async function runStreamEnds({ ok, root, reds = null }) {
       ok(!mA.refused && mA.relaunched && heldOf(mA) === 2 && mA.ran.ran && asked(mA) === 0, `④ stream-mac sound relaunch: refused live ⇒ the capture again with --audio (${mA.relaunched}), the old held helper's quit grace and stop's grace run — NO kill asked (B-27e8's cure)`, { kids: says(mA.w) });
       const ml = await ownPidEnd(mL.w && mL.w.kids[0]);
       ok(!mL.refused && mL.ran.ran && ml.pass, '④ stream-mac stop with a LIVE helper (it ignores quit): the grace killed it by its own pid, and gone', { refused: mL.refused, live: ml.rec });
+      const sigOf = (k) => (k && k.exit ? (k.exit.sig ? `signal ${k.exit.sig}` : `exit code ${k.exit.code}`) : 'not gone');
+      ok(!mG.refused && mG.relaunched && mG.oldGone && mG.newGone && mG.ran.ran && mG.w.goneKills(mG.w.kids[0]) === 0 && mG.w.goneKills(mG.w.kids[1]) === 0,
+        `④ stream-mac's late timers on a LIVE helper that a quit ends by a signal: the relaunch's old one (${sigOf(mG.w.kids[0])}) and stop's (${sigOf(mG.w.kids[1])}) were gone when their timers ran — NO kill asked of a child already gone (a signal leaves no exit code: the guard asks the signal's)`, { refused: mG.refused, kids: mG.w && says(mG.w) });
     }
     if (R) {
       const sw = !!(sR.v && sR.v.ok) && heldOf(sR) === 1 && sR.ran.ran;
@@ -360,7 +389,10 @@ export async function runStreamEnds({ ok, root, reds = null }) {
       redIf(!mSR.refused && heldOf(mSR) === 1 && mSR.ran.ran && mSR.ran.n === 1, `grace run ${mSR.ran && mSR.ran.ran}`, asked(mSR) >= 1, `RED (stop as the release has it: no pid guard, in a copy): the grace asked a kill of the held helper (${asked(mSR)})`, says(mSR.w));
       redIf(!mBR.refused && heldOf(mBR) === 1 && mBR.bound && mBR.ran.ran, `bound set ${mBR.bound}, run ${mBR.ran && mBR.ran.ran}`, asked(mBR) >= 1, `RED (the bound as the release has it, in a copy): a kill asked of the held helper (${asked(mBR)})`, says(mBR.w));
       redIf(!mAR.refused && mAR.relaunched && heldOf(mAR) === 2 && mAR.ran.ran, `relaunched ${mAR.relaunched}`, asked(mAR) >= 1, `RED (the relaunch as the release has it, in a copy): a kill asked of the old held helper (${asked(mAR)})`, says(mAR.w));
-    } else console.log('  ⊘ SKIP: the nine REDS (a copy of each module with its guard cut, judged on the held start no OS touches) — NOT RUN by this caller: it hands no copies (scripts/mutant-copy.mjs takes scripts/scratch.mjs, whose re-home takes a POSIX home only); the fast tier runs all nine');
+      const bySignal = (x, i) => !x.refused && !!x.w.kids[i] && !!x.w.kids[i].exit && !!x.w.kids[i].exit.sig && x.ran.ran;
+      redIf(bySignal(mGS, 1), `stop's helper ended by a signal: ${bySignal(mGS, 1)}`, mGS.w.goneKills(mGS.w.kids[1]) >= 1, `RED (stop's guard without \`c.signalCode == null\`, in a copy): its grace asked a kill of the helper a signal had ended (${mGS.w.goneKills(mGS.w.kids[1])})`, says(mGS.w));
+      redIf(bySignal(mGR, 0), `the old helper ended by a signal: ${bySignal(mGR, 0)}`, mGR.w.goneKills(mGR.w.kids[0]) >= 1, `RED (the relaunch's guard without \`old.signalCode == null\`, in a copy): its timer asked a kill of the old helper a signal had ended (${mGR.w.goneKills(mGR.w.kids[0])})`, says(mGR.w));
+    } else console.log('  ⊘ SKIP: the eleven REDS (a copy of a module with one guard cut, judged on the held start or the gone helper) — NOT RUN by this caller: it hands no copies (scripts/mutant-copy.mjs takes scripts/scratch.mjs, whose re-home takes a POSIX home only); the fast tier runs all eleven');
 
     console.log('§3 NOTHING ELSE WAS SIGNALLED');
     ok(BY.exitCode === null && BY.signalCode === null, `the bystander (pid ${BY.pid}, a child of this run handed to no module) outlived every end above`, { exitCode: BY.exitCode, signal: BY.signalCode });
