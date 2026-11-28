@@ -165,7 +165,7 @@ function engineWorld(T, { def = 'B', fableA = 1.0, fableB = 1.0, ar = null, prob
   fs.writeFileSync(path.join(cacheDir, id.A + '.json'), JSON.stringify(rd(fableA, 4)));
   fs.writeFileSync(path.join(cacheDir, id.B + '.json'), JSON.stringify(rd(fableB, 3)));
   const sessions = new Map(), arms = [];
-  const autoResume = { armIfEnabled: (sid, s, until, why) => arms.push({ sid, why: String(why || '').slice(0, 80) }), noteFireOutcome() { }, noteRecovered() { }, noteNoPoolTarget(sid, n, reason) { arms.push({ noPoolTarget: reason, sid }); }, statusFor: () => null, enabledFor: () => false, fireNow() { }, ...(ar || {}) };   // B-9a24 U1: a leg's own auto-resume seams
+  const autoResume = { armIfEnabled: (sid, s, until, why) => arms.push({ sid, why: String(why || '').slice(0, 80) }), noteFireOutcome() { }, noteRecovered() { }, noteNoPoolTarget(sid, n, reason) { arms.push({ noPoolTarget: reason, sid }); }, statusFor: () => null, enabledFor: () => false, fireNow() { }, askUnpressedRead: () => ({ ok: true }), ...(ar || {}) };   // r5863 (3): + a stand-in door (no floor)   // B-9a24 U1: a leg's own auto-resume seams
   const app = { get() { }, post() { }, put() { }, delete() { }, use() { }, locals: {} };
   const eng = engMod.create({
     app, rootDir: root, USAGE_CACHE_DIR: cacheDir, activeSessions: sessions, wss: { clients: new Set() }, WS_OPEN: 1, broadcastToSession() { },
@@ -201,7 +201,7 @@ function basisWorld(T, { learning = 'C', pool2 = false, onProbe = null, tags = [
   const R = { A: 0.88, B: 0.5, C: 0.3, D: 0.4, ...rd };
   for (const t of tags) fs.writeFileSync(path.join(cacheDir, id[t] + '.json'), JSON.stringify(rd5(R[t])));
   const sessions = new Map(), arms = [];
-  const autoResume = { armIfEnabled: (sid, s, until, why) => arms.push({ sid, why: String(why || '').slice(0, 100) }), noteFireOutcome() { }, noteRecovered() { }, noteNoPoolTarget(sid, n, reason) { arms.push({ noPoolTarget: reason, sid }); }, statusFor: () => null, enabledFor: () => false, fireNow(sid, why) { if (onFire) onFire(sid, why); }, armedIds: () => [], refreshStatus() { } };
+  const autoResume = { armIfEnabled: (sid, s, until, why) => arms.push({ sid, why: String(why || '').slice(0, 100) }), noteFireOutcome() { }, noteRecovered() { }, noteNoPoolTarget(sid, n, reason) { arms.push({ noPoolTarget: reason, sid }); }, statusFor: () => null, enabledFor: () => false, fireNow(sid, why) { if (onFire) onFire(sid, why); }, armedIds: () => [], refreshStatus() { }, askUnpressedRead: () => ({ ok: true }) };   // r5863 (3): + a stand-in door (no floor)
   const app = { get() { }, post() { }, put() { }, delete() { }, use() { }, locals: {} };
   const eng = engMod.create({
     app, rootDir: root, USAGE_CACHE_DIR: cacheDir, activeSessions: sessions, wss: { clients: new Set() }, WS_OPEN: 1, broadcastToSession() { },

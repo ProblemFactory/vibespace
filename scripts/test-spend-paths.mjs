@@ -5329,7 +5329,7 @@ console.log('\n§9 fail closed: an authorizer that throws spends nothing (P8)');
   ok('§9 the pre-fire gate fails CLOSED in the engine (was `catch { return true; }`)',
     /refusing the continue \(fail closed\)[\s\S]{0,200}return false;/.test(read('src/server/usage-pool-engine.js')));
   ok('§9 …and at the wiring site in server.js (one alone stayed green: a throw was answered with a billed turn at BOTH layers)',
-    /beforeFire: \(id, s\) => \{ try \{ return beforeAutoResumeFire\(id, s\); \} catch \(e\) \{[^}]*return false; \} \}/.test(read('server.js')));
+    /beforeFire: \(id, s, o\) => \{ try \{ return beforeAutoResumeFire\(id, s, o\); \} catch \(e\) \{[^}]*return false; \} \}/.test(read('server.js')));
   const engSrc = read('src/server/usage-pool-engine.js');
   const gateAt = engSrc.indexOf('async function beforeAutoResumeFire');
   const gateEnd = engSrc.indexOf('\nfunction ', gateAt);   // the next top-level declaration

@@ -321,7 +321,8 @@ const engOpts = {
   wss: { clients: new Set() }, WS_OPEN: 1, broadcastToSession() { }, serverNotice() { },
   serverSetting() { return undefined; }, getAccounts() { return accounts; }, getHosts() { return null; },
   getUsageHistory() { return null; }, recordUsageAttribution() { }, adapterRegistry: { get() { return null; } },
-  getAutoResume: () => null,   getQuotaProbe: () => (key) => { cliSpy.push(key); return true; }, // the cli-usage rung's refresher (server.js: usage.refreshViaCliPanel)
+  getAutoResume: () => ({ askUnpressedRead: () => ({ ok: true }) }),   // r5863 (3): a stand-in door (no floor) — the engine reads nothing where no door is wired
+  getQuotaProbe: () => (key) => { cliSpy.push(key); return true; }, // the cli-usage rung's refresher (server.js: usage.refreshViaCliPanel)
 };
 const eng = engMod.create(engOpts);
 ok('engine exports the dispatcher + the registry lookups (functional seam, never a source grep)', ['probeQuotaForKey', 'quotaSourceFor', 'quotaBackendFor'].every((k) => typeof eng[k] === 'function'));
@@ -400,7 +401,7 @@ const cxSess = mkCodex('w-cx', 'cxs-1', (m, s) => {
 // window widened to 2 000; the codex feed hands the whole record as a third argument)
 {
   const eng = read('src/server/usage-pool-engine.js');
-  ok('WIRING: scheduleWallProbe and beforeAutoResumeFire both call probeQuotaForKey(target, { session })', (eng.match(/probeQuotaForKey\(target, \{ session \}\)/g) || []).length === 2);
+  ok('WIRING: the wall ladder (r5806: its rung, ladderRung — one an account) and beforeAutoResumeFire both call probeQuotaForKey(target, { session })', (eng.match(/probeQuotaForKey\(target, \{ session \}\)/g) || []).length === 2);
   ok('WIRING: getQuotaProbe is consumed ONLY inside the dispatcher\'s cli-usage rung', (eng.match(/getQuotaProbe\?\.\(\)/g) || []).length === 1 && /if \(rung === 'cli-usage'\) \{\s*\n\s*const probe = getQuotaProbe\?\.\(\);/.test(eng));
   ok('WIRING: recordRateLimitEvent classifies through the session harness (no direct parseRateLimitEvent in the engine)', /quotaSourceFor\(session\.backend\)\.signalFromStream\(msg\)/.test(eng) && !/parseRateLimitEvent\(/.test(eng));
   ok('WIRING: recordCodexQuotaSignal consumes the harness signal (snapshot / tripped / resetsAtSec), NAMES the reading channel at the write (2026-09-07 r3: writeSnap takes `source` as a parameter — the task_failed branch is a refusal, not this push) and settles probe waiters AFTER the cache write', /const snap0 = sig\?\.snapshot \|\| null;[\s\S]{0,200}const w = writeSnap\(snap0, 'codex-rate-limits'\);\s*\n[\s\S]{0,2000}settleLive\(session, w && w\.key \?/.test(eng) && /const tripped = sig\.tripped;/.test(eng) && /const resets = sig\.resetsAtSec;/.test(eng) && !/require\('\.\.\/usage-routes\.js'\)/.test(eng));

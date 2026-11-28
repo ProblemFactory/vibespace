@@ -123,6 +123,10 @@ function bulkPromptFor(kind, switchedTo = null) {
 }
 const TICK_MS = 30000;      // the CLI polls at 30s; match it
 const GRACE_MS = 15000;     // let the reset actually land before asking
+/** r5806 (THE VENDOR LAW, law C): the floor of a usage read NOBODY PRESSED, per account, ON DISK — one floor for the engine's three roads
+ *  that read by themselves (the pre-fire gate, the wall ladder, the blocked-entry check). The release's own gate floor, so the one read
+ *  before a continue still runs as today; its stamp lands BEFORE the read starts, so a restart inside it adds no read. */
+const UNPRESSED_READ_FLOOR_MS = 60 * 1000;
 const MAX_WAIT_MS = 26 * 60 * 60 * 1000; // a weekly bucket can be far out; refuse to sit forever
 
 // ── THE LOOP BREAKER (2026-09-07, the 130-fire incident) ───────────────────
@@ -473,7 +477,9 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
   const wfOut = new Set();       // every read still OUT — the cap's count (U3 cure 3: a read that has not returned stays counted until it returns, its arm gone or not)
   const wfNotReadSaid = new Set();   // arms held «not read: the folder's storage does not answer» (said once)
   const WF_HUNG_MS = 5 * 60 * 1000, wfHungSaid = new Set();
+  const reads = new Map();   // r5806: account → the instant its last usage read nobody pressed was allowed (the door's stamp, on disk)
   const loadInto = (raw) => {
+    for (const [k, v] of Object.entries(raw && raw.reads && typeof raw.reads === 'object' ? raw.reads : {})) { const t = Number(v); if (Number.isFinite(t) && t > (reads.get(k) || 0)) reads.set(k, t); }
     for (const [k, v] of Object.entries(raw && raw.armed ? raw.armed : {})) armed.set(k, v);
     for (const [k, v] of Object.entries(raw && raw.fires ? raw.fires : {})) if (v && typeof v === 'object') fires.set(k, v);
     const d = raw && raw.damaged;   // r3104: a torn lift's fact, kept for the waiting bound
@@ -614,6 +620,7 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
       // prune breaker records that can no longer refuse anything (their
       // window rolled over and nothing is pending) so the file stays bounded
       const now = Date.now();
+      for (const [k, t] of reads) if (now - t > 24 * 3600e3) reads.delete(k);   // r5806: a stamp a day old floors nothing
       for (const [k, r] of fires) {
         const live = (r.fails || []).some((f) => now - (f.at || 0) < FIRE_QUARANTINE_MS)
           || (r.last && now - (r.last.at || 0) < FIRE_PENDING_MS)
@@ -645,7 +652,7 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
       // a hold never lands (the producer refuses, EHELD). A fire's record is urgent (`landFire`, after its delivery, as before)
       writer().dirty(file, { name: 'auto-resume.write', rank: 0 /* the exit writes it first: a lost fire record could fire again after the start */, produce: () => {
         if (hold.held()) throw Object.assign(new Error('auto-resume.json is held (it could not be read) — nothing is written over it until it reads'), { code: 'EHELD' });
-        return JSON.stringify({ armed: Object.fromEntries(armed), fires: Object.fromEntries(fires), ...(damagedNow() ? { damaged } : {}) }, null, 2);   // r3104: + a torn lift's fact for the waiting bound
+        return JSON.stringify({ armed: Object.fromEntries(armed), fires: Object.fromEntries(fires), ...(damagedNow() ? { damaged } : {}), ...(reads.size ? { reads: Object.fromEntries(reads) } : {}) }, null, 2);   // r3104: + a torn lift's fact for the waiting bound
       } });
     }
     catch (e) { log('[auto-resume] persist failed: ' + e.message); }
@@ -943,7 +950,7 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
           if (beforeFire) {
             let timer = null;
             const late = new Promise((r) => { timer = setTimeout(() => r('no-answer'), bulkGateWaitMs); if (timer.unref) timer.unref(); });
-            try { gateP = Promise.resolve(beforeFire(e.id, session)); gate = await Promise.race([gateP, late, stopped]); }
+            try { gateP = Promise.resolve(beforeFire(e.id, session, v && v.attended ? { personAsked: true } : undefined)); gate = await Promise.race([gateP, late, stopped]); }   // r5863 (1): a person's press is counted against no unpressed floor
             catch (err) { log(`[auto-resume] ${e.id}: pre-fire gate threw in the bulk resume — skipping (fail closed): ${(err && err.message) || err}`); gate = false; }
             finally { clearTimeout(timer); }
           }
@@ -1735,6 +1742,21 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
    *     breaker's reasons, and this rung is not the breaker.
    *   · a READING-driven attempt HOLDS its wall (see noteQuotaReading). Not
    *     spends: the reading may well be right and the gate merely early. */
+  /** r5806 (law C): THE DOOR OF A USAGE READ NOBODY PRESSED — asked by the engine's pre-fire gate, its wall ladder and its blocked-entry
+   *  check BEFORE each starts the account's usage read. → { ok: true } with the account's stamp LANDED on disk (the store writer's durable
+   *  road, as a continue's record lands before its delivery) | { ok: false, why: 'floor' (a read of this account was allowed inside the
+   *  last UNPRESSED_READ_FLOOR_MS — on disk, so a restart does not reopen it) | 'held' | 'not-on-disk' (the stamp did not land: no read) }.
+   *  A person's ⟳, the login check, the reset claim's test and the auto-cli loop's own door are not asked here. */
+  function askUnpressedRead(key, { now = Date.now() } = {}) {
+    const k = key == null ? '' : String(key);
+    if (!k) return { ok: false, why: 'no-account' };
+    if (hold.held()) return { ok: false, why: 'held' };
+    const at = reads.get(k) || 0;
+    if (now - at < UNPRESSED_READ_FLOOR_MS) return { ok: false, why: 'floor', until: at + UNPRESSED_READ_FLOOR_MS };
+    reads.set(k, now);
+    if (!landRecord(`the usage-read stamp of ${k}`)) { if (at) reads.set(k, at); else reads.delete(k); save(); return { ok: false, why: 'not-on-disk' }; }
+    return { ok: true };
+  }
   function noteGateRefusal(id, kind, origin) {
     const now = Date.now();
     const r = fireRec(id, now);
@@ -1896,6 +1918,7 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
     refreshStatus: (id) => emit(id), // lane cli-self-measure: a check that ended re-says every armed conversation's status (its chip drops «checking»)
     bulkCounts, setEnabledAll, stoppedPlan, resumeBatch, batchStatus, stopBatch, // lane auto-resume-bulk: the two bulk acts + the plan the dialog shows first
     noteQuotaReading, // the fresh-window edge: a reading that says the wall is gone continues the session NOW
+    askUnpressedRead, UNPRESSED_READ_FLOOR_MS, // r5806: the one on-disk floor of a usage read nobody pressed (the engine's gate, ladder and entry check ask it)
     noteFireOutcome, recentFireFailures, canFire, noteNoPoolTarget, // the loop breaker's seams (engine: walled turn ⇒ ok:false; per-session switch ⇒ exclude + its own no-target verdict)
     _armed: armed, _fires: fires, _wfOf: wfOf, _wfPending: wfPending, _wfOut: wfOut, _hold: hold,
   };

@@ -96,7 +96,7 @@ export const ROWS = Object.freeze([
   ['resolveUsageKey', 'src/server/usage-pool-engine.js', 'usageCacheKeyFor', 'readings', 1],
   ['sessionBillingMember', 'src/server/usage-pool-engine.js', 'demoteWalledAccount', 'readings', 1],
   ['sessionBillingMember', 'src/server/usage-pool-engine.js', 'linkHold', 'readings', 1],
-  ['sessionBillingMember', 'src/server/usage-pool-engine.js', 'scheduleWallProbe', 'readings', 1],
+  ['sessionBillingMember', 'src/server/usage-pool-engine.js', 'ladderTargetOf', 'readings', 1],   // r5806: the ladder's target, one ladder an account
   ['wallSlotFor', 'src/server/usage-pool-engine.js', 'noteOatFileGen', 'readings', 1],
   ['wallSlotFor', 'src/server/usage-pool-engine.js', 'wallKeyFor', 'readings', 1],
   ['poolMemberOfSession', 'server.js', 'poolAuth', 'routes', 1],
@@ -636,7 +636,7 @@ export const CONSUMERS = Object.freeze({
   "resetCreditRung": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "Returns an outcome word (consumed, asked, skipped, switch-first); creditIdentityFor only names the credit for the act."},
   "resumeBatch": {"file": "src/server/auto-resume.js", "fields": ["refused", "skipped"], "why": "Bulk resume: charges each continue on identityFor's slot inside; returns the batch status, whose refused/skipped rows name accounts in words."},
   "runOracle": {"file": "src/server/permission-rules.js", "fields": [], "why": "Runs a local oracle CLI in resolveForSpawn's spawn env; its result (exit code, streams, json) names the oracle, not an account."},
-  "scheduleWallProbe": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "Arms the wall probe timer; sessionBillingMember picks the member to probe inside the timer; returns nothing."},
+  "ladderTargetOf": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "Names the account a wall ladder reads and is keyed by: for a pool the member sessionBillingMember bills the conversation on (its id only), else the conversation's own account; it arms nothing."},
   "sessionWallVerdict": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "Returns {usable, blockedUntil, reason} trimmed from quotaVerdictFor on _wallScope; the verdict's account fields are dropped."},
   "setPoolTarget": {"file": "src/accounts.js", "fields": ["id", "current", "name"], "why": "Re-points the pool default; poolCurrent/poolCurrentFor only feed the ledger's from rows; it returns its input target echoed as current."},
   "setup": {"file": "src/routes/sessions.js", "fields": [], "why": "Registers the session routes; /api/active puts sessionAuth's billing chip in each row (display); setup itself returns nothing."},

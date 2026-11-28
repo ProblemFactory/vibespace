@@ -508,7 +508,7 @@ for (const [tag, row, what] of [
   const ARS = read('src/server/auto-resume.js');
   ok(/const ck = liveCause\(cause\) && liveCause\(cause\)\.checking;\s*\n\s*if \(ck\) \{ try \{ notify\(id, session, armNoticeFor\(reason, resets, at, cause\)\); \} catch \{ \} \} else/.test(ARS) && /cause: a \? liveCause\(a\.cause \|\| null\) : null,/.test(ARS), 'LAW G4: the watch notice (a reset beyond the wait) says the check, and the status the chip reads carries the LIVE cause');
   ok(/const memberServable = \(id, poolId = null\) => \{ try \{ return quotaVerdict\(poolReadCache\(poolId\)\(id\), Date\.now\(\) \/ 1000, \{ tier: 'hot' \}\)\.usable === true; \} catch \{ return false; \} \};/.test(ENG_SRC) && /if \(!held\.some\(\(r\) => memberServable\(r\.id, sessionPoolOf\(session\)\)\)\) return null;/.test(ENG_SRC), 'ITEM 6: the conversation\'s own card / chip / watch notice carry the check only when a member it holds could SERVE on its last reading (the same verdict the PASS edge reads) — else the wall\'s own words, with its date');
-  ok((ENG_SRC.match(/cause: withChecking\(armCauseFor\(/g) || []).length === 4, 'LAW G4: every arm the pool makes carries the check (withChecking at the four armCauseFor sites)');
+  ok((ENG_SRC.match(/cause: withChecking\(armCauseFor\(/g) || []).length === 5, 'LAW G4: every arm the pool makes carries the check (withChecking at the five armCauseFor sites — r5806: + the give-up\'s end, ladderHearsFiled; holdToLadder is handed its callers\' checked cause)');
 }
 
 // ── §5 the engine's wiring ──
