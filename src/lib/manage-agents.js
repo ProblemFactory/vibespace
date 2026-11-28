@@ -2046,7 +2046,7 @@ export function installManageAgents(App, ctx = {}) {
       let r;
       try {
         r = await fetchJson('/api/accounts/pool/' + encodeURIComponent(poolId), { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(poolSaveBody({ members, priority, codex, cross: st.cross, fb: st.fb, cross0, fb0, crossTouched, fbTouched, billing: st.billing, billing0, billingTouched })) });   // (B-d578 F3b) the switch and the list ride the same save
-        if (r?.code === 'pool_changed_elsewhere') { showToast(t('This pool\'s fallback setting was changed on another page — nothing was saved; the dialog opens again with the pool as it is now'), { type: 'error', duration: 8000 }); close(); this._poolMembersDialog(poolId, a, refresh); return; }   // (r3908 (1)) the person chooses again on what is true
+        if (r?.code === 'pool_changed_elsewhere') { showToast(/When no account with quota left can take the work/.test(String(r?.error || '')) ? t('«When no account with quota left can take the work» was changed on another page — nothing was saved; the dialog opens again with the pool as it is now') : t('This pool\'s fallback setting was changed on another page — nothing was saved; the dialog opens again with the pool as it is now'), { type: 'error', duration: 8000 }); close(); this._poolMembersDialog(poolId, a, refresh); return; }   // (r3908 (1)) the person chooses again on what is true
         if (r?.error) { showToast(r.error, { type: 'error' }); return; }
       } catch (e) { showToast(e?.message || t('Update failed'), { type: 'error' }); return; }
       close(); refresh?.();

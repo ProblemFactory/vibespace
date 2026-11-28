@@ -207,7 +207,7 @@ export const ROWS = Object.freeze([
   ['fallbackDefaultTarget', 'src/server/account-usage-routes.js', '(module)', 'routes', 1],
   ['fallbackDefaultTarget', 'src/server/account-usage-routes.js', 'chooseDefault', 'pile', 2],   // B-e381 (r4680): + the kept folder's wipe door — the DELETE route's own chooser, for the same heal
   ['fallbackDefaultTarget', 'src/server/usage-pool-engine.js', 'memberRemoved', 'pool', 1],
-  ['fallbackDefaultTarget', 'src/server/usage-pool-engine.js', 'poolChooserForModel', 'pile', 3],
+  ['fallbackDefaultTarget', 'src/server/usage-pool-engine.js', 'poolChooserForModel', 'pile', 5],   // B-87fd (1) r5525: + the two answers for the DEFAULT under «never» (a lapsed one, a signed-out one) — the fallback's park or the refusal
   ['poolChooserForModel', 'src/server/usage-pool-engine.js', 'fallbackBackVerdict', 'pool', 1],   // B-d578 F3a: the new-conversation verdict of the first model (verdictOnly)
   ['poolCurrent', 'src/server/usage-pool-engine.js', 'fallbackBackVerdict', 'pool', 1],   // B-d578 F3a small (r3338 (2)): the pool's default — a lapsed one is said, never a silent stay
   ['fallbackBackVerdict', 'src/server/usage-pool-engine.js', 'fallbackBackTarget', 'pool', 1],   // the target is the verdict's `to`

@@ -127,6 +127,7 @@ const SPARE_DWELL_MS = 60 * 60 * 1000;
 const _memberAuthFail = new Map();
 const _authNoteAt = new Map(); // member:sid → last evict attempt (throttle)
 const _authNoticeAt = new Map(); // memberId → last user notice (anti-spam)
+const _defaultWaitsSaidAt = new Map(); // poolId → the last «the default waits by the pool's own setting» notice (r5525, once an hour)
 const AUTH_FAIL_TTL_MS = 10 * 60e3;
 // ── WALL = GROUND TRUTH (B-2c9b, owner-approved plan A+B 2026-09-05) ─────────
 // Three production occurrences in one day: a walled turn's verdict read the
@@ -1050,6 +1051,8 @@ function poolChooserForModel(poolId, { model, pin = null, hinted = false, forDef
     // a LAPSED default is never where a conversation starts (verify r2 ①): the member usable soonest that is not lapsed,
     // or null — the store then re-points the default off it, or refuses the placement by name ('all_lapsed')
     if (verdictOnly && (!fam || (!staleDefault && memberServeLapsed(cur)))) return null;   // (r3319 MUST) the move back's verdict FAILS CLOSED: no family (a guess) or a lapsed default (its stand-in) is no verdict — the two returns below would pass by the exclusions
+    // r5525 (small): asked for the DEFAULT under «never» (the store's heal of a lapsed default), nowhere that bills nothing ⇒ refused by name
+    if (forDefault && !staleDefault && memberServeLapsed(cur) && poolBillingOf(a) === 'never') return fallbackDefaultTarget(poolId, cur) || poolWaitsRefusal(a);
     if (!staleDefault && memberServeLapsed(cur)) return fallbackDefaultTarget(poolId, cur);
     // (no identity, a default the pool still lists → the pool's default target: decideStart answers null for it below, unless the default
     // PAYS — r4986: a resume is a start, judged fail closed)
@@ -1089,6 +1092,10 @@ function poolChooserForModel(poolId, { model, pin = null, hinted = false, forDef
     // first sweep: the engine's fallback, a member the pool lists, verify r2)
     // …and 全B: the verdict's own parking member when nobody can serve (`holdTo`) — a new conversation meets that
     // member's wall; with nobody signed in at all the store refuses the placement by name
+    // r5525 (small): THE STORE's SELF-HEAL under «never» re-points a signed-out default onto the answer below, else onto its first signed-in
+    // member, which may bill — so, asked for the default, a «never» pool answers a member that can take it (the fallback's park: one that
+    // bills nothing) or the refusal by name; never the signed-out default the heal would pass over (r5239: a default on a bill is a person's)
+    if (forDefault && poolBillingOf(a) === 'never') { const placed = (d && d.to) || (staleDefault ? (d && d.holdTo) : cur); if (!placed || !mem.some((m) => m.id === placed)) return fallbackDefaultTarget(poolId, cur) || poolWaitsRefusal(a); }
     return (d && d.to) || (staleDefault ? ((d && d.holdTo) || fallbackDefaultTarget(poolId, cur) || null) : cur);
   } catch (e) { console.warn('[pool] chooser failed (falling back to default target):', e.message); return null; }
 }
@@ -8117,7 +8124,7 @@ function notePoolAuthFailure(session, sid, info = {}) {
     const to = waits ? ((freeRanked[0] && freeRanked[0].id) || null) : relTo;
     if (!to) {
       const billsName = accounts.get(relTo)?.name || relTo;
-      if (now - (_authNoticeAt.get(memberId) || 0) > 60000) { _authNoticeAt.set(memberId, now); serverNotice(`pool-authfail-waits-${memberId}-${Math.floor(now / 3600000)}`, poolWaitsWords(a, `account ${memberName} ${loginDead ? why : `is failing authentication (${why})`}; the member it would move onto, ${billsName}, bills`), { level: 'warn' }); }
+      if (now - (_authNoticeAt.get(memberId) || 0) > 60000) { _authNoticeAt.set(memberId, now); serverNotice(`pool-authfail-waits-${memberId}-${Math.floor(now / 3600000)}`, poolWaitsWords(a, `account ${memberName} ${loginDead ? why : `is failing authentication (${why})`}; the member it would move onto, ${billsName}, bills`, `it stays where it is and ${POOL_WAITS_UNARMED.replace('Pin it', 're-login it, pin it')}`), { level: 'warn' }); }
       console.log(`[pool] auth-failure ${poolId}/${sid}: ${memberId} — ${relTo}, the member it would move onto, bills, and this pool waits by its own setting`);
       return;
     }
@@ -8249,9 +8256,11 @@ function providerIn(a, session = null, model = null) {
  *  A record that could NOT be read (the accounts store held) answers «never»: the money side of a doubt, as the hub's other money rows
  *  do. The ONE reader every road asks (providerIn, the three walks). → 'allow' | 'never' */
 /** the waits' words (r5472 (c)): THIS POOL WAITS BY ITS OWN SETTING, and the door that changes it. `head` = what happened first */
-function poolWaitsWords(a, head) {
-  return `Pool "${(a && a.name) || 'the pool'}": ${head} — every member that could take it bills, and this pool waits by its own setting rather than bill; it goes on at the reset. To let it go on billed, change «When no account with quota left can take the work» in Manage Agents → «Members & placement…».`;
+function poolWaitsWords(a, head, tail = 'it goes on at the reset. To let it go on billed, change «When no account with quota left can take the work» in Manage Agents → «Members & placement…».') {
+  return `Pool "${(a && a.name) || 'the pool'}": ${head} — every member that could take it bills, and this pool waits by its own setting rather than bill; ${tail}`;
 }
+// r5525 (small): the words where nothing is armed — never «it goes on at the reset»
+const POOL_WAITS_UNARMED = 'nothing goes on by itself. Pin it to an account to go on now, or change «When no account with quota left can take the work» in Manage Agents → «Members & placement…».';
 /** a START the pool refuses under «never» with nowhere free (the store throws it by name: resolveForSpawn) */
 function poolWaitsRefusal(a) {
   return { refuse: { code: 'pool_waits', message: `Pool "${(a && a.name) || 'the pool'}" waits by its own setting: every member that could take a new conversation bills, so none is started on one by itself. Pin it to an account to start it now (the account says what it costs), or change «When no account with quota left can take the work» in Manage Agents → «Members & placement…».` } };
@@ -10158,6 +10167,8 @@ function maybePoolAutoSwitchForPool(poolId, { force = false, now: nowIn = null, 
       // THE OWNER's SETTING (B-87fd (1), r5472): the DEFAULT on a member that bills, nowhere that bills nothing — parked on the free member
       // usable soonest (its followers then meet that member's wall, never the bill); with none it stays, said by the blocked notice
       if (d.reason === 'pool-waits') {
+        // r5525 (small): with NOWHERE that bills nothing, the default stays and the pool SAYS so, once an hour (its new conversations are refused by name)
+        if (!d.holdTo && now - (_defaultWaitsSaidAt.get(poolId) || 0) > 3600e3) { _defaultWaitsSaidAt.set(poolId, now); serverNotice(`pool-default-waits-${poolId}-${Math.floor(now / 3600000)}`, poolWaitsWords(a, `its default account ${nameOf(currentId)} bills, and no member that bills nothing can take its new conversations`, `a new conversation is refused by name until one can, and ${POOL_WAITS_UNARMED}`), { level: 'warn' }); }
         if (d.holdTo && d.holdTo !== currentId) { try { accounts.setPoolTarget(poolId, d.holdTo, { why: 'pool-waits' }); console.log(`[pool] the pool waits by its own setting ${poolId}/default: ${currentId} → ${d.holdTo} (every member that can serve bills — parked)`); } catch (e) { console.warn('[pool] pool-waits default park failed:', e.message); } }
         return;
       }

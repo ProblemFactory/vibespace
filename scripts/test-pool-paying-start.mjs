@@ -147,11 +147,13 @@ let pinTip = null;   // 8a1ade3b7's pin block in a copy (scene 5 builds it; the 
     ['return dp.holdTo || (verdictOnly ? null : poolWaitsRefusal(a));', "the pin road: the pool waits by its own setting (B-87fd (1), r5472) — the free member usable soonest, else the start refused by name"],
     ['return memberServeLapsed(cur) ? fallbackDefaultTarget(poolId, cur) : cur;', 'the pin road (decideStart) named no target: the default, never a lapsed one'],
     ['return null;', 'the move back fails closed: no family, or a lapsed default'],
+    ['return fallbackDefaultTarget(poolId, cur) || poolWaitsRefusal(a);', 'r5525: the store heals a lapsed DEFAULT under «never» — a member that bills nothing, or the refusal by name'],
     ['return fallbackDefaultTarget(poolId, cur);', 'the lapsed-default guard, before the entry'],
     ['return d.holdTo || (verdictOnly ? null : poolWaitsRefusal(a));', "the entry: the pool waits by its own setting (B-87fd (1), r5472) — the free member usable soonest, else the start refused by name"],
     ['return cur;', "the entry's null: no family on a default that does not pay (the release)"],
     ['return null;', 'the move back: a proving pick is no place to come back to'],
     ['return placed || null;', "the move back: decideStart's target (B-9a24 U1, 主开发 r4778: the pool never reads a mark, so no claim decides it and there is no counterfactual)"],
+    ['return fallbackDefaultTarget(poolId, cur) || poolWaitsRefusal(a);', "r5525: the store's self-heal asks for the DEFAULT under «never» — a member that bills nothing, or the refusal by name"],
     ['return (d && d.to) || (staleDefault ? ((d && d.holdTo) || fallbackDefaultTarget(poolId, cur) || null) : cur);', "the entry's decision (decideStart)"],
     ['return null;', 'the chooser failed: the default target'],
   ];

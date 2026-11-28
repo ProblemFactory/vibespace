@@ -597,8 +597,9 @@ function decideStart({ family = null, hinted = false, defaultStale = false, base
   if (pin) return decidePinnedPlacement({ ...args, pin, explicit: true, ...(pays ? { starting: true, ...(!family || hinted ? { autoReadCache: baseReadCache || args.readCache } : {}) } : {}) });
   // THE OWNER's SETTING (B-87fd (1), r5472): under «never» a start never stays on a default that bills by itself — a credits default past
   // its quota (or whose caps cannot be told) is asked as a paying one is: placed on a member that bills nothing, else the pool waits
-  const rd0 = args.billing === 'never' && tiers0.tierOf(args.currentId) === TIER_CREDITS && typeof args.readCache === 'function' ? args.readCache(args.currentId) : null;
-  const bills = pays || (!!rd0 && (restartedUnknown(rd0) || quotaVerdict(rd0, args.nowSec, { tier: 'hard' }).usable === false));
+  // (r5525, small: the SAME predicate as every other road — memberBills; a credits default whose reading cannot be read is a bill that
+  // cannot be known: no start there under «never»)
+  const bills = pays || (args.billing === 'never' && tiers0.tierOf(args.currentId) === TIER_CREDITS && memberBills(args.currentId, args));
   if (!family && !defaultStale && !bills) return null;
   const asked = args.billing === 'never' ? { releaseAsked: true } : null;   // r5491 (A): the release's start was asked above, and it bills
   if (bills && (!family || hinted)) return decidePoolSwitch({ ...args, ...asked, readCache: baseReadCache || args.readCache, proving: null, placing: false, starting: true });
@@ -1385,6 +1386,9 @@ function decidePinnedPlacement(opts = {}) {
   if (!pinId) return null;
   const m = (members || []).find((x) => x && x.id === pinId) || null;
   const pinnedName = m ? m.name : pinId;
+  // r5525 (1), A PERSON's PIN IS A PERSON's ACT: under «never», a pin onto a member the pool lists that bills (memberBills) is answered
+  // exactly as at the release — the press said the money first (r5294 / r5333); the pool's own setting binds only what nobody pressed
+  if (opts.billing === 'never' && m && (membership == null || (typeof membership.has === 'function' ? membership.has(pinId) : membership.includes(pinId))) && memberBills(pinId, opts)) return decidePinnedPlacement({ ...opts, billing: 'allow' });
   // THE PROVIDER (q-053 P0b): a pin of ANOTHER provider than the member the conversation runs on is the owner's own
   // choice (never a silent move) — but a COLD one, and only when that provider serves the conversation's model
   // (re-resolved; none ⇒ 'pin-model-not-served', named, and the automatic rules keep it)

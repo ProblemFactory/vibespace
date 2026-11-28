@@ -3484,7 +3484,9 @@ class AccountManager {
           let pick = null;
           // (the chooser is TOLD which pool it decides for — the one this spawn resolved — and that this is the POOL's
           // default it is placing, not one conversation: a conversation's pin must never become the pool default, verify r2)
-          try { const c = opts.chooseMember?.(id, { forDefault: true }); if (healable.includes(c)) pick = c; } catch { }
+          let refused = null;   // r5525 (small): the pool waits by its own setting — never re-pointed onto a member that bills (r5239: that is a person's)
+          try { const c = opts.chooseMember?.(id, { forDefault: true }); if (c && typeof c === 'object' && c.refuse) refused = c.refuse; else if (healable.includes(c)) pick = c; } catch { }
+          if (refused) throw Object.assign(new Error(refused.message), { code: refused.code || 'pool_waits' });
           pick = pick || healable[0];
           const was = cur;
           this.setPoolTarget(id, pick);
@@ -3503,6 +3505,7 @@ class AccountManager {
         const alive = this.poolMembers(id).map((m) => m.id).filter((x) => !lapsed(x));
         let c = null;
         try { c = opts.chooseMember?.(id, { forDefault: true }); } catch { }
+        if (c && typeof c === 'object' && c.refuse) throw Object.assign(new Error(c.refuse.message), { code: c.refuse.code || 'pool_waits' });   // r5525 (small): as the self-heal above
         return alive.includes(c) ? c : (alive[0] || null);
       };
       if (lapsed(cur)) {

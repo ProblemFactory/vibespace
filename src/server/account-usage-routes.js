@@ -534,7 +534,8 @@ app.patch('/api/accounts/pool/:id', (req, res) => {
     const evicted = removedIds.length && typeof engine.memberRemoved === 'function' ? engine.memberRemoved(id, removedIds, { why: 'removed-from-pool' }) : null;
     // a new ORDER takes effect now: the default returns to the top usable member at
     // once, each linked conversation at its next stop (the engine's pass, forced)
-    if (req.body?.priority !== undefined && typeof engine.maybePoolAutoSwitchForPool === 'function') { try { engine.maybePoolAutoSwitchForPool(id, { force: true }); } catch { } }
+    // …and so does the pool's own «When no account with quota left can take the work» (r5525): the pass, forced, and with it the device's sealed list
+    if ((req.body?.priority !== undefined || req.body?.billedLastResort !== undefined) && typeof engine.maybePoolAutoSwitchForPool === 'function') { try { engine.maybePoolAutoSwitchForPool(id, { force: true }); } catch { } }
     const after = accounts.poolCurrent(id);
     const affected = [];
     // WHO THIS ANSWER HANDS TO THE CLIENT FOR A RESTART (verify r1, money): the FOLLOWERS of the

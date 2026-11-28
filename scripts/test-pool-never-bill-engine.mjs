@@ -17,7 +17,8 @@
 //   ⑦b the roster's row carries it (the dialog opens on it), and the row's two sentences of r5491 (C) and (D), in three languages;
 //   ⑧ THE STOP (r5472 (ii)): nowhere that bills nothing — the conversation stops after its turn, parked nowhere, and the card says why.
 // Every account and token is made up; the world is a temp folder; nothing is spawned.
-import { scratchDir } from './scratch.mjs';   // FIRST of the lib imports (B-ba47): the suite runs on a temp home of its own
+import { scratchDir, anchored } from './scratch.mjs';   // FIRST of the lib imports (B-ba47): the suite runs on a temp home of its own
+import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
@@ -36,13 +37,15 @@ const reading = ({ u5 = 0.1, u7 = 0.4, paying = false, credits = false } = {}) =
   ...(paying ? { overage: { inUse: true, asOf: NOW - 60e3, status: 'allowed' } } : credits ? { overage: { inUse: false, status: 'allowed' } } : {}),
 });
 const PAYING = { paying: true, u5: 0.1, u7: 0.4 }, WALLED = { u5: 0, u7: 0.99 }, LIVE = { u5: 0.1, u7: 0.4 };
+const PAYING_OUT = { paying: true, u5: 0.1, u7: 0.99 };   // a paying member past its quota (overage in use, its week spent): a pin on it «cannot serve» by the bars
 const ENG_REL = 'src/server/usage-pool-engine.js';
 const engMod = require(path.join(REPO, ENG_REL));
 const { AccountManager } = require(path.join(REPO, 'src/accounts.js'));
 const { ClaudeCodeAdapter } = require(path.join(REPO, 'src/adapters/claude-code.js'));
 
 // THE WORLD: members D (the pool's default) and others, their readings; `billing` set on the pool record (absent = the field absent)
-function world(scene, billing) {
+function world(scene, billing, E = engMod) {
+  const sessions = new Map();   // r5525 (3): the conversations the REAL pass walks
   const root = scratchDir('pool-never-bill-engine'), dataDir = path.join(root, 'data'), cacheDir = path.join(dataDir, 'usage-cache');
   const am = new AccountManager({ dataDir });
   const id = {};
@@ -55,8 +58,8 @@ function world(scene, billing) {
   const notices = [];
   const app = { get() { }, post() { }, put() { }, delete() { }, use() { }, locals: {} };
   const autoResume = { armIfEnabled() { return true; }, noteFireOutcome() { }, noteRecovered() { }, noteNoPoolTarget() { }, statusFor: () => null };
-  const eng = engMod.create({
-    app, rootDir: root, USAGE_CACHE_DIR: cacheDir, activeSessions: new Map(), wss: { clients: new Set() }, WS_OPEN: 1, broadcastToSession() { },
+  const eng = E.create({
+    app, rootDir: root, USAGE_CACHE_DIR: cacheDir, activeSessions: sessions, wss: { clients: new Set() }, WS_OPEN: 1, broadcastToSession() { },
     serverNotice: (key, text) => notices.push({ key, text }), serverSetting: () => undefined, getAccounts: () => am,
     getHosts: () => ({ device: async () => ({ poolOrders: async () => { }, ackPoolOrdersLog() { } }) }),
     getUsageHistory: () => ({ _cost: () => 0, ingestRemoteEvents() { } }), recordUsageAttribution() { }, adapterRegistry: { get: () => ClaudeCodeAdapter },
@@ -64,7 +67,7 @@ function world(scene, billing) {
   });
   if (app.locals.usageEstimator) app.locals.usageEstimator.predictVerdict = () => ({ state: 'off', n: 0 });   // the raw readings: no estimate in the way
   const tagOf = (x) => (x && typeof x === 'object' ? x : Object.keys(id).find((k) => id[k] === x) || x);
-  return { am, eng, P, id, tagOf, notices };
+  return { am, eng, P, id, tagOf, notices, sessions };
 }
 const OPUS = 'claude-opus-4-1';
 
@@ -242,6 +245,50 @@ const OPUS = 'claude-opus-4-1';
   ck('⑧ RED: the release\'s own nowhere (nobody signed in, no setting in it) keeps the release\'s act — no stop fact, its own words', !o3.stopped && !s3._stoppedBy && !!wa.notices.find((x) => /-nowhere$/.test(x.key) && !/waits/.test(x.key)), o3);
   const chip = SB.chipWords({ kind: 'pool-waits', at: Date.now(), memberId: wn.id.D }, null, { autoResumeOn: true });
   ck(`⑧ the card reads the stop: «${chip && chip.text}», the way on in its tip, and no auto-continue switch (nothing continues it by itself)`, !!chip && /waits by its own setting/.test(chip.text) && /Pin it to an account/.test(chip.tip) && /Members & placement/.test(chip.tip) && chip.toggle === null && chip.cls === 'pool-waits', chip); }
+
+// ④c THE CONVERSATION's PASS ITSELF (r5525 (3)): one conversation through the REAL maybePoolAutoSwitchForPool — on a paying member beside
+// a walled ordinary one, under «never» the hold's act parks it on the walled member, with the wait's words; RED: the field absent, it stays
+const M = mutantCopies('pool-never-bill-engine', REPO);
+const onLink = async (scene, billing, { pin = null, E = engMod } = {}) => {
+  const w = world(scene, billing, E), sid = 'sess-pass-1';
+  const s = { _webuiId: sid, name: 'work', backend: 'claude', _accountId: w.P, claudeSessionId: 'c-pass-1', _isStreaming: false, _turnState: 'idle', ...(pin ? { _poolPin: { memberId: w.id[pin], at: Date.now() } } : {}) };
+  w.am.ensureSessionPoolLink(w.P, sid, w.id.D, { why: 'test' }); w.sessions.set(sid, s);
+  const start = await quiet(() => w.eng.poolChooserForModel(w.P, { model: OPUS, ...(pin ? { pin: w.id[pin] } : {}) }));   // asked first: the pass may park the default
+  await quiet(() => w.eng.maybePoolAutoSwitchForPool(w.P, { force: true }));
+  return { w, at: w.tagOf(w.am.poolCurrentFor(w.P, sid)), start: start && typeof start === 'object' ? (start.refuse ? 'refused' : 'object') : w.tagOf(start), said: (w.notices.find((x) => /waits by its own setting/.test(x.text)) || {}).text || null };
+};
+{ const n = await onLink({ D: PAYING, O: WALLED }, 'never'), a = await onLink({ D: PAYING, O: WALLED });
+  ck(`④c the REAL pass: a conversation on a paying member beside a walled ordinary one is parked on the walled member under «never» (→ ${n.at}), with the wait's words`, n.at === 'O' && !!n.said, { at: n.at, said: n.said && n.said.slice(0, 160) });
+  ck(`④c RED: the field absent, the same pass leaves it on the paying member (→ ${a.at})`, a.at === 'D', { at: a.at }); }
+
+// ⑨ A PERSON's PIN IS A PERSON's ACT (r5525 (1)): under «never», a conversation a person pinned onto a member that bills — past its quota,
+// so the pin «cannot serve» by the bars — STAYS there through the REAL pass, and a start pinned there starts there, as at the release.
+// RED: today's pure rule (a copy without the pin's line, the engine reading it), which parks the pinned conversation on the walled member
+// and places the pinned start there
+{ const PIN_LINE = "  if (opts.billing === 'never' && m && (membership == null || (typeof membership.has === 'function' ? membership.has(pinId) : membership.includes(pinId))) && memberBills(pinId, opts)) return decidePinnedPlacement({ ...opts, billing: 'allow' });\n";
+  const SRC_P = 'src/account-pool-auto.js';
+  const todayP = M.write(SRC_P, anchored(fs.readFileSync(path.join(REPO, SRC_P), 'utf8'), PIN_LINE, '', 'the pin\'s line'), 'pin-today');
+  const engText = fs.readFileSync(path.join(REPO, ENG_REL), 'utf8');
+  const todayEng = M.load(ENG_REL, engText.split("require('../account-pool-auto.js')").join(`require(${JSON.stringify(todayP)})`), 'pin-today');
+  const n = await onLink({ D: PAYING_OUT, O: WALLED }, 'never', { pin: 'D' }), a = await onLink({ D: PAYING_OUT, O: WALLED }, undefined, { pin: 'D' });
+  const t = await onLink({ D: PAYING_OUT, O: WALLED }, 'never', { pin: 'D', E: todayEng });
+  ck(`⑨ under «never» a conversation pinned onto a paying member past its quota STAYS there through the real pass (→ ${n.at}), and a start pinned there starts there (→ ${n.start}) — as at the release (→ ${a.at}, ${a.start})`, n.at === 'D' && n.start === 'D' && a.at === 'D' && a.start === 'D', { n: [n.at, n.start], a: [a.at, a.start] });
+  ck(`⑨ RED: today's pure rule (no pin's line) moves the pinned conversation off its pin (→ ${t.at}) and places the pinned start elsewhere (→ ${t.start})`, t.at !== 'D' && t.start !== 'D', { t: [t.at, t.start] }); }
+
+// ⑩ THE STORE's SELF-HEAL (r5525, small; r5239: a default on a bill is a person's choice): a default whose member's sign-in is gone, with
+// every other member billing — under «never» the store does not re-point it onto a member that bills: the start is refused by name and
+// the default stays; RED: the field absent, the self-heal re-points it onto a member that bills
+{ const heal = async (billing) => {
+    const w = world({ D: LIVE, Q: PAYING, R: PAYING }, billing);
+    fs.rmSync(path.join(w.am.subDir(w.id.D), '.credentials.json'), { force: true });   // the default's sign-in gone
+    let e = null; try { await quiet(() => w.am.resolveForSpawn(w.P, 'claude', { chooseMember: (poolId, how = {}) => w.eng.poolChooserForModel(poolId, { model: OPUS, ...how }) })); } catch (x) { e = x; }
+    return { def: w.tagOf(w.am.poolCurrent(w.P)), code: e ? (e.code || String(e.message).slice(0, 80)) : null };
+  };
+  const n = await heal('never'), a = await heal();
+  ck(`⑩ under «never» the self-heal of a signed-out default does not re-point it onto a member that bills: refused by name (${n.code}), the default stays (→ ${n.def})`, n.code === 'pool_waits' && n.def === 'D', n);
+  ck(`⑩ RED: the field absent, the self-heal re-points the default onto a member that bills (→ ${a.def})`, a.def === 'Q' || a.def === 'R', a); }
+
+for (const r of copiesCensus(M.files, M.dir, REPO, { minCopies: 1, label: 'never-bill-engine: ' })) ck(r.name, r.pass);
 
 console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);
 process.exit(fail ? 1 : 0);
