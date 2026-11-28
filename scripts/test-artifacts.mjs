@@ -534,7 +534,7 @@ console.log('⑪ a page ANOTHER conversation published, shown here by its /p/<id
     ok(g.bd[3] === 'touched' && g.bd[5] === 'foryou' && g.tl[3] === 1 && g.tl[5] === 1, 'a code row: born by an Edit ⇒ told +1; an ask attaching it ⇒ told +1, «touched» → «for you»', g);
     ok(g.tl[2] === 0 && g.tl[4] === 0 && g.tl[6] === 0 && g.tl[7] === 0, 'an op that moves nothing tells nothing — a second ask on a row already «for you», a second Edit, the same op twice, an Edit after the ask (no storm)', g.tl);
     const csrc = (await import('node:fs')).readFileSync(path.join(REPO, 'src/lib/chat-view.js'), 'utf8');
-    ok(/msg\.type === 'artifacts-changed' && msg\.sessionId === sessionId\) \{\s*this\._refreshArtifacts\(\);/.test(csrc) && /_refreshArtifacts\(\) \{[\s\S]{0,400}fetch\(`\/api\/artifacts\?sessionId=[\s\S]{0,200}setArtifacts\(v\); publishArtifacts\(this\.sessionId, v\)/.test(csrc),
+    ok(/msg\.type === 'artifacts-changed' && msg\.sessionId === sessionId\) \{\s*this\._refreshArtifacts\(\);/.test(csrc) && /_refreshArtifacts\(\{ open = false \} = \{\}\) \{[\s\S]{0,400}fetch\(`\/api\/artifacts\?sessionId=[\s\S]{0,200}setArtifacts\(v\); publishArtifacts\(this\.sessionId, v\)/.test(csrc),
       'census: the client hears it — chat-view re-reads GET /api/artifacts on artifacts-changed; the chip and an open Artifacts window (publishArtifacts) draw the answer');
     const rsrcV = (await import('node:fs')).readFileSync(path.join(REPO, 'src/server/artifact-registry.js'), 'utf8');
     const oneRule = "  if (r.born || AF.intentOf(before[r.row.key]) !== AF.intentOf(r.row)) tellChanged(session);";

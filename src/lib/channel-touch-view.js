@@ -171,7 +171,10 @@ export function createChannelTouchView(view) {
   }
   function ensureLoaded() {
     if (st.loaded || st.loading) return;
-    st.loading = load().finally(() => { st.loading = null; });
+    // B-360d (the window-open fan-out): the ring's read is one of the view's chip reads — a hidden view owes it until it is
+    // shown (ChatView._chipRead); a view without that door reads at once, as before
+    const read = () => { if (st.loaded || st.loading || st.disposed) return; st.loading = load().finally(() => { st.loading = null; }); };
+    if (typeof view._chipRead === 'function') view._chipRead('touches', read); else read();
   }
   function schedule() {
     if (st.disposed || st.timer) return;

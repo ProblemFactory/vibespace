@@ -491,7 +491,7 @@ class ChatView {
       onOpenArtifactsWindow: () => this.app.openArtifacts?.({ sessionId: this.sessionId, name: String((this.winInfo && (this.winInfo.name || this.winInfo.title)) || '').split(' — ')[0] }), // lane artifacts-list-scale: the popover's ⤢ → the Artifacts window
       onOpenOutbox: () => this.app.openChannelOutbox?.({ filter: this._outboxFilter() }), // lane outbox-session-chip: the Outbox chip → the Outbox, «drafted by <this conversation>»
     });
-    this._refreshArtifacts(); // lane artifacts-e2e: the chip reads the registry when the view is BUILT (a reload / a re-opened chat) — the attach reply never reached it on that path
+    this._refreshArtifacts({ open: true }); // lane artifacts-e2e: the chip reads the registry when the view is BUILT (a reload / a re-opened chat) — the attach reply never reached it on that path
     this._wireOutboxChip(); // lane outbox-session-chip: the Outbox chip follows the client's outbox state (no poll of its own)
     // The chip's facts ride the `active-sessions` payload; a window opened
     // between two broadcasts reads the sidebar's last copy at once.
@@ -1373,7 +1373,7 @@ class ChatView {
       } else if (msg.type === 'designs-updated') {
         // the hub's registry changed (a design registered / opened / retitled — lane design-window): a live window
         // re-reads its own list (coalesced: one broadcast per write, many windows)
-        if (this._chatInput) { clearTimeout(this._designsReloadTimer); this._designsReloadTimer = setTimeout(() => this._loadDesigns(), 300); }
+        if (this._chatInput) { clearTimeout(this._designsReloadTimer); this._designsReloadTimer = setTimeout(() => this._chipRead('designs', () => this._loadDesigns()), 300); }   // B-360d: a hidden view owes it (one broadcast reached every window)
       } else if (msg.type === 'goal-updated' && msg.sessionId === sessionId) {
         // The server ALWAYS answers a set-goal with this broadcast (status /
         // resume / set / clear alike), so it is the one honest confirmation
@@ -1451,7 +1451,7 @@ class ChatView {
         // server restart (ID-space reset).
         this._lastAttachedAt = Date.now(); // clears the _reattach no-reply fallback
         this._channelTouches?.onAttached(); // §26: the witness's ring is the server's (it survived a restart) — read it again
-        this._refreshArtifacts(); // lane artifacts-model: the Artifacts chip reads the server's registry (the whole conversation, not the loaded slab)
+        this._refreshArtifacts({ open: true }); // lane artifacts-model: the Artifacts chip reads the server's registry (the whole conversation, not the loaded slab)
         this._paintOutboxChip(); // lane outbox-session-chip: the session's ids are known now — the chip re-asks the held Outbox rows
         if (msg.normEpoch) this._normEpoch = msg.normEpoch;
         if (msg.remoteState) this._statusBar?.setRemoteState(msg.remoteState);
@@ -1652,7 +1652,7 @@ class ChatView {
     // it off the view (test-chat-paging prints it; the metric ring is sampled)
     this._lastHistoryRenderMs = performance.now() - _t0;
     metric('history-render-ms', this._lastHistoryRenderMs);
-    if (this._chatInput) { this._loadPages(); this._loadDesigns(); } // design chip count/list (live windows only)
+    if (this._chatInput) { this._chipRead('pages', () => this._loadPages()); this._chipRead('designs', () => this._loadDesigns()); } // design chip count/list (live windows only) — B-360d: a hidden view owes them until it is shown
     // ── Blank-window telemetry (user-reported "session窗口空白" class) ──
     // The server said this session has messages but NOTHING rendered — the exact
     // symptom that's un-debuggable from a bug report alone. Emit names/ids only.
@@ -2192,7 +2192,7 @@ class ChatView {
     // One read of this conversation's published files, so a RELOADED history
     // shows the same SendUserFile links a live session does (the broadcast
     // only reaches clients that were connected at publish time).
-    try { this._loadPublishedUserFiles(); } catch { }
+    try { this._chipRead('published-files', () => this._loadPublishedUserFiles()); } catch { }   // B-360d: a hidden view owes it until it is shown
   }
 
   // «REWIND TO HERE» (B-437e — docs/design-harness-features.md §3.2, tier one: the conversation). The person's own message
@@ -3166,6 +3166,7 @@ class ChatView {
       this._scheduleRunBar();
       this._tickCollab(); // the ages went stale while hidden — repaint on the first frame back
       this._scheduleAxSync('resume'); // the band is re-derived once the geometry is real again (a suspended view skips the pass)
+      this._askOwedChips(); // B-360d: the chip reads owed while it was hidden are asked now, one per name
       // The settle carries the re-tail timer's slack (see reTail below): the
       // scroll handler must not be free to decide in the gap BETWEEN the
       // window expiring and the re-tail running.
@@ -5152,13 +5153,38 @@ class ChatView {
     this._outboxWears = true;   // before onOutbox: it tells the rows it already holds at once
     this._outboxOff = onOutbox(this.app, () => this._paintOutboxChip());
   }
-  /** The Artifacts chip: the server's list for the WHOLE conversation (debounced; a burst of edits = one read). */
-  _refreshArtifacts() {
+  /** The Artifacts chip: the server's list for the WHOLE conversation (debounced; a burst of edits = one read).
+   *  B-360d: `open` = the view's own open (its build, its attach): a hidden view OWES that read (_chipRead). A live
+   *  re-read (a born or re-resolved artifact) is asked hidden or not: an open Artifacts window of this conversation
+   *  follows it (publishArtifacts). One live call inside the debounce window makes the read a live one. */
+  _refreshArtifacts({ open = false } = {}) {
     if (this._readOnly || !this.sessionId) return;
     clearTimeout(this._artifactsTimer);
+    if (!open) this._artifactsLive = true;
     this._artifactsTimer = setTimeout(() => {
-      fetch(`/api/artifacts?sessionId=${encodeURIComponent(this.sessionId)}`).then((r) => r.json()).then((v) => { this._statusBar?.setArtifacts(v); publishArtifacts(this.sessionId, v); }).catch(() => { }); // lane artifacts-list-scale: an open Artifacts window of this conversation follows
+      const live = !!this._artifactsLive; this._artifactsLive = false;
+      const ask = () => fetch(`/api/artifacts?sessionId=${encodeURIComponent(this.sessionId)}`).then((r) => r.json()).then((v) => { this._statusBar?.setArtifacts(v); publishArtifacts(this.sessionId, v); }).catch(() => { }); // lane artifacts-list-scale: an open Artifacts window of this conversation follows
+      if (live) { this._chipsOwed?.delete('artifacts'); ask(); } else this._chipRead('artifacts', ask);
     }, 250);
+  }
+  /** B-360d (the window-open fan-out, lane bl-loop-b): a HIDDEN view's chip reads are OWED, not asked. A page that
+   *  restores many windows over its desktops asked about four reads a window at once (the artifacts list, the pages,
+   *  the designs, the touches' ring), for views nobody sees, on the hub's six sockets. An owed read is kept by its name
+   *  (a view that owes one read three times asks it once) and asked when the view is SHOWN (_applySuspend → _askOwedChips);
+   *  a shown view asks at once, as before. → true when asked now */
+  _chipRead(name, fn) {
+    if (this._disposed) return false;
+    if (this._suspended) { (this._chipsOwed || (this._chipsOwed = new Map())).set(name, fn); return false; }
+    this._chipsOwed?.delete(name);
+    fn();
+    return true;
+  }
+  /** The reads owed while hidden, asked once each (the resume). */
+  _askOwedChips() {
+    const owed = this._chipsOwed;
+    if (!owed || !owed.size || this._disposed) return;
+    this._chipsOwed = null;
+    for (const fn of owed.values()) { try { fn(); } catch { } }
   }
   /** A card's LIVE birth: the chip re-reads; a doc the agent just WROTE opens beside the chat when the setting is on
    *  and this chat is on screen (artifacts.autoOpenDocs; the server marks only a doc's write-birth — an edit never re-opens).
@@ -9036,6 +9062,7 @@ class ChatView {
     if (this._readOnlyPollTimer) clearTimeout(this._readOnlyPollTimer);
     this._browserTrace?.dispose(); this._browserTrace = null;
     this._channelTouches?.dispose(); this._channelTouches = null;
+    this._chipsOwed = null; // B-360d: a view closed while hidden asks nothing it owed
     this.ws.offGlobal(this._handler);
     this.ws.offStateChange(this._stateHandler);
     for (const [key, fn] of this._settingsListeners || []) this.app.settings?.off(key, fn);
