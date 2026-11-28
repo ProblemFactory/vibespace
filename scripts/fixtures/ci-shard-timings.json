@@ -13,7 +13,8 @@
   "3716e64af-20261125225852h-box (test-attach-hold-chrome only: the FIRST test machine's heavy read, one at a time, lane bl-release, B-a26e, 主开发 r4415 (a) — not a runner time; the next refresh replaces it)",
   "8a664e614-20261129011341h-box (test-cli-env-background only: the FIRST test machine's heavy read, lane bl-tests-a, B-7e49, 主开发 r4415 (a) — not a runner time; the next refresh replaces it)",
   "cf5c57728-20261129174030h-box (test-browser-tabs-thaw only: the FIRST test machine's heavy read, lane bl-tests-a, B-7e49, 主开发 r4415 (a) — not a runner time; the next refresh replaces it)",
-  "a4136f1cb-20261129184131h-box (test-cli-config-status-late only: the FIRST test machine's heavy read, lane bl-tests-a, B-7e49, 主开发 r4415 (a) — not a runner time; the next refresh replaces it)"
+  "a4136f1cb-20261129184131h-box (test-cli-config-status-late only: the FIRST test machine's heavy read, lane bl-tests-a, B-7e49, 主开发 r4415 (a) — not a runner time; the next refresh replaces it)",
+  "c899a2641-20261128091351h-box (test-notify-retry-stalls only: the FIRST test machine's heavy read, lane bl-chat-b, B-7e49, 主开发 r4415 (a) — not a runner time; the next refresh replaces it)"
  ],
  "ms": {
   "test-account-reset-door-controls": 11601,
@@ -289,6 +290,7 @@
   "test-mounts-dialog-extract": 25837,
   "test-mux": 461,
   "test-new-session-dialog": 115005,
+  "test-notify-retry-stalls": 3677,
   "test-oat-add-door-chrome": 3131,
   "test-oat-materialize-sweep": 4073,
   "test-oat-mint-ui": 15503,

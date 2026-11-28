@@ -11,6 +11,8 @@
 //      the timer fired "timeout" on a live, idle CLI), a socket that swallows (never closes), one that reads
 //      then closes, one nobody listens on, one whose backlog is full (EAGAIN = a CLI not accepting), one that
 //      never reads (the write phase), the `late` measurement, the frames intact; controls = the pre-fix copy.
+//      B-7e49 (lane bl-chat-b, 主开发 r5680): (c), its CONTROL and (f) — this loop's placed stalls and the never-reading peer — run in the
+//      HEAVY twin scripts/test-notify-retry-stalls.mjs, moved verbatim; §T below pins that the twin holds them.
 //   §2 THE LADDER (src/server/conversation-deliver.js) with a stub registry + stub socket: a transient miss on a
 //      live pid is PARKED (never stashed), delivered at the conversation's turn end with ONE wake billed; a dead
 //      pid stashes `not-running`; the backoff bounds; a restart keeps the parked entry ONCE; the hold's TTL
@@ -47,8 +49,9 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // and a notify (_notifyOwner → _deliverTo → the same ladder) — the post is asked within microtasks, so the settle only yields turns.
 // The waits (e3)'s verdicts read are on their facts (factWithin; a whole turn into the hold), each expiry a named line
 const factWithin = async (fn, what, ms = 20000) => { const t0 = Date.now(); while (!fn() && Date.now() - t0 < ms) await sleep(5); const v = fn(); if (!v) ok(false, `the leg waited ${ms} ms for ${what} — it never came (a harness line, never the leg's verdict)`); return v; };
-/** block THIS loop synchronously — the shape of a busy server (load 100+ on the owner's box) */
-const stall = (ms) => { const sab = new SharedArrayBuffer(4); Atomics.wait(new Int32Array(sab), 0, 0, ms); };
+// round wf_49d3acaa's should (lane bl-chat-b): a wait on a HELD scene is BOUNDED — a promise that never settles (a product hang) is a named
+// red at its expiry instead of a runner timeout with the loop kept up; a rejection still throws, as the await did
+const settledWithin = async (p, what, ms = 20000) => { let t = null, settled = false; try { settled = await Promise.race([Promise.resolve(p).then(() => true), new Promise((res) => { t = setTimeout(() => res(false), ms); })]); } finally { clearTimeout(t); } if (!settled) ok(false, `the leg waited ${ms} ms for ${what} — it never settled (a harness line, never the leg's verdict)`); return settled; };
 
 const dir = scratchDir('ntr');
 process.on('exit', () => { try { fs.rmSync(dir, { recursive: true, force: true }); } catch { } });
@@ -102,18 +105,6 @@ const serveSock = (p) => { if (fs.existsSync(p)) return; const s = net.createSer
   s.close();
 }
 {
-  // (c) THE INCIDENT'S MECHANISM: our loop stalls longer than the timer right after net.connect(); the connect
-  // was already complete at the syscall — the verdict must hear it (one loop turn) instead of calling it a timeout
-  const frames = []; const s = await stub('swallow', (c) => readLines(c, frames));
-  const p = PM.postToPeer(peerOf(s), 'stalled', { timeoutMs: 40 });
-  stall(160);
-  const r = await p;
-  ok(r.ok === true, '(c) a 160 ms stall of OUR loop over a 40 ms timer is NOT a timeout — the queued connect is heard first', JSON.stringify(r));
-  await sleep(20);
-  ok(frames.length === 2 && frames[1].message.content === 'stalled', '(c) …and the frame reached the inbox');
-  s.close();
-}
-{
   // (d) nobody listens on the path the registry names: refused at once, NOT transient (the CLI is gone or re-bound)
   const dead = path.join(dir, 'dead.sock'); fs.writeFileSync(dead, ''); // a plain file where a socket should be
   const r = await PM.postToPeer({ socketPath: dead, key: null }, 'x', { timeoutMs: 500 });
@@ -132,87 +123,29 @@ const serveSock = (p) => { if (fs.existsSync(p)) return; const s = net.createSer
   }
 }
 {
-  // (f) a socket that accepts but never READS: a frame larger than the socket buffer never flushes — a timeout
-  // in the WRITE phase, transient, and `late` measures how far past the timer our loop was when it judged.
-  // B-7f97 (lane bl-tests-e): the buffer is the MACHINE's — a fixed 4 MB frame flushed whole on the second test machine. What
-  // a never-reading peer takes before a write stalls is MEASURED through such a peer (never read off /proc/sys/net/core: a
-  // container may not show it, and a unix stream's limit is the sender's own send buffer): 64 KB writes, each awaited inside
-  // its own bound (STALL_MS, judged after the loop's pending phase — a write that completed is never read as a stall). The
-  // frame is twice that + 1 MB; a peer that takes CAP without a stall says so and the two legs SKIP by name.
-  const CHUNK = 64 * 1024, CAP = 16 * 1024 * 1024, STALL_MS = 150;
-  const takesBeforeStall = async (st, cap = CAP) => {
-    const c = net.connect(st.sockPath); let err = null; c.on('error', (e) => { err = e; });
-    await new Promise((res) => { const t = setTimeout(res, 2000); t.unref(); c.once('connect', () => { clearTimeout(t); res(); }); });
-    const buf = Buffer.alloc(CHUNK, 0x79); let took = 0, stalled = false;
-    while (!err && !stalled && took < cap) {
-      // a stall = no answer within STALL_MS, CONFIRMED by a second STALL_MS (each judged after the loop's pending phase): one slow
-      // write on a loaded box is not a stall, so the measure never comes out short of the peer's real take
-      const done = await new Promise((res) => {
-        let answered = false, t = null;
-        const judge = (second) => setImmediate(() => { if (answered) res(true); else if (second) res(false); else t = setTimeout(() => judge(true), STALL_MS); });
-        t = setTimeout(() => judge(false), STALL_MS);
-        c.write(buf, (e) => { if (e) err = err || e; else { answered = true; clearTimeout(t); res(true); } });
-      });
-      if (done) took += CHUNK; else stalled = !err;
-    }
-    c.destroy();
-    return { took, stalled, err: err ? err.code || err.message : null };
-  };
-  const MB = (n) => (n / 1048576).toFixed(1);
-  const sm = await stub('noread', (c) => { c.pause(); });
-  const m = await takesBeforeStall(sm); sm.close();
-  const s = await stub('noread', (c) => { c.pause(); });
-  if (m.err) ok(false, `(f) the measuring socket failed (${m.err}) — nothing measured`);
-  else if (!m.stalled) {
-    skip(`(f) a never-reading peer here took ${MB(CAP)} MB without a stall: no frame this leg builds can stall the write on this machine`);
-    skip('(f) …and so no `late` to measure');
-  } else {
-    const frameBytes = 2 * m.took + (1 << 20);
-    const big = 'y'.repeat(frameBytes);
-    const p = PM.postToPeer(peerOf(s), big, { timeoutMs: 100 });
-    stall(400);
-    const r = await p;
-    ok(r.ok === false && r.reason === 'timeout' && r.phase === 'write' && r.transient === true, `(f) a never-reading socket: timeout in the write phase, transient (a ${MB(frameBytes)} MB frame over the ${MB(m.took)} MB such a peer takes here)`, JSON.stringify({ ...r, reason: r.reason }));
-    ok(Number(r.late) >= 250, '(f) …`late` says our loop was ~300 ms late judging it (the measurement the journal will carry)', String(r.late));
-  }
-  s.close();
-  // B-7f97 CONTROL — a machine with LARGER buffers, imitated here: a peer that reads its first 6 MB, then never again. The fixed
-  // 4 MB frame (the leg as it was) is DELIVERED there (red); the frame sized by the same measurement still stalls the write
-  const BIG = 6 * 1024 * 1024;
-  const lateStub = () => stub('late-pause', (c) => { let got = 0; c.on('data', (d) => { got += d.length; if (got >= BIG) c.pause(); }); });
-  const sb = await lateStub();
-  const mb = await takesBeforeStall(sb, CAP + BIG); sb.close();   // its OWN bound: that peer takes BIG more than a never-reading one
-  const [sf, ss] = [await lateStub(), await lateStub()];
-  const [fixed, sized] = await Promise.all([
-    PM.postToPeer(peerOf(sf), 'y'.repeat(4 * 1024 * 1024), { timeoutMs: 3000 }),
-    mb.stalled ? PM.postToPeer(peerOf(ss), 'y'.repeat(2 * mb.took + (1 << 20)), { timeoutMs: 100 }) : Promise.resolve(null),
-  ]);
-  sf.close(); ss.close();
-  ok(fixed.ok === true, `(f) CONTROL: the fixed 4 MB frame over a peer that takes 6 MB is delivered (${fixed.phase}) — the leg as it was is red where the buffers are larger (red)`, JSON.stringify(fixed));
-  // B-7f97 cure (主开发 09:15Z, three readers): the machine the skip exists for skips HERE too — never a red on its buffers
-  if (!mb.err && !mb.stalled) skip(`(f) CONTROL — a peer that reads 6 MB here took ${MB(CAP + BIG)} MB without a stall: no sized frame can stall the write on this machine`);
-  else ok(mb.stalled && mb.took >= BIG && !!sized && sized.ok === false && sized.reason === 'timeout' && sized.phase === 'write', `(f) CONTROL: …and the frame sized by the measurement there (${MB(2 * mb.took + (1 << 20))} MB over the ${MB(mb.took)} MB that peer takes) still times out in the write phase`, JSON.stringify({ mb, sized }));
-}
-{
   // (g) the frame flushed, then the peer RESETS: the frame is in the kernel — never a failure, the reset NAMED
   const s = await stub('reset', (c) => { c.on('data', () => { c.destroy(); }); });
   const r = await PM.postToPeer(peerOf(s), 'x', { timeoutMs: 1000 });
   ok(r.ok === true, '(g) a reset after the flush is not a failure (the ambiguity is named in the kb)', JSON.stringify(r));
   s.close();
 }
+
+// ── §T THE TWIN HOLDS (c), ITS CONTROL AND (f) (B-7e49, lane bl-chat-b, 主开发 r5680: a leg cannot fall between the two files) ──────
+// (c) the incident's mechanism, its CONTROL (the pre-fix primitive) and (f) the never-reading peer moved VERBATIM to the heavy twin
+// scripts/test-notify-retry-stalls.mjs: their seconds are this loop's placed stalls (160, 160 and 400 ms) and the kernel's own clock (each
+// 64 KB write's stall confirmed by a second 150 ms). This file runs none of them (each line below is here once: in this list).
+console.log('\n§T the heavy twin holds (c), its CONTROL and (f)');
 {
-  // CONTROL: the pre-fix primitive (timer alone, 150 ms after the write) calls (c) a timeout
-  const src = fs.readFileSync(path.join(REPO, 'src/peer-messaging.js'), 'utf-8');
-  const pre = fs.readFileSync(path.join(REPO, 'scripts/fixtures/peer-messaging-prefix.js'), 'utf-8');
-  const M = mutantCopies('ntr', REPO);
-  const Old = M.load('src/peer-messaging.js', pre, 'prefix');
-  const s = await stub('swallow', (c) => readLines(c, []));
-  const p = Old.postToPeer(peerOf(s), 'stalled', { timeoutMs: 40 });
-  stall(160);
-  const r = await p;
-  ok(r.ok === false && r.reason === 'timeout', 'CONTROL: the pre-fix primitive reports the stalled-loop post as a timeout (the incident)', JSON.stringify(r));
-  ok(!/transient/.test(pre) && /transient/.test(src), 'CONTROL: the pre-fix copy classifies nothing as transient');
-  s.close();
+  const twinRel = 'scripts/test-notify-retry-stalls.mjs';
+  const twin = fs.existsSync(path.join(REPO, twinRel)) ? fs.readFileSync(path.join(REPO, twinRel), 'utf-8') : '';
+  const here = fs.readFileSync(fileURLToPath(import.meta.url), 'utf-8');
+  const MOVED = ["  // (c) THE INCIDENT'S MECHANISM: our loop stalls longer than the timer right after net.connect(); the connect", "  // (f) a socket that accepts but never READS: a frame larger than the socket buffer never flushes — a timeout", "  // CONTROL: the pre-fix primitive (timer alone, 150 ms after the write) calls (c) a timeout", "  const CHUNK = 64 * 1024, CAP = 16 * 1024 * 1024, STALL_MS = 150;", "    stall(400);", "  const mb = await takesBeforeStall(sb, CAP + BIG); sb.close();"];
+  const holds = (t) => MOVED.every((h) => t.split(h).length === 2);
+  ok(holds(twin) && MOVED.every((h) => here.split(h).length === 2), '§T the heavy twin holds (c), its CONTROL and (f) — their headings, the measure\'s 150 ms confirmation, the 400 ms stall, B-7f97\'s 6 MB control — and this file runs none of them');
+  ok(/\{ name: 'test-notify-retry-stalls', tier: 'heavy',/.test(fs.readFileSync(path.join(REPO, 'scripts/ci.mjs'), 'utf-8')), '§T the twin is a HEAVY row of the tier');
+  const planted = twin.replace(MOVED[4], '');   // RED CONTROL, judged on its witness (r5135 law 1): the plant is in force only if it took the line out
+  if (planted === twin) skip('§T RED CONTROL: the plant was not in force (the twin holds no 400 ms stall line to take out) — nothing judged');
+  else ok(!holds(planted), 'RED CONTROL — a twin whose 400 ms stall is gone is no longer the moved (f): §T goes red');
 }
 
 
@@ -383,27 +316,46 @@ const NOTIFY = (R, extra = {}) => R.deliver.deliverToConversation(R.cid, 'Backgr
   // by the static leg above, unchanged.
   let releasePost = null;
   // the deliver's own deadline timers are unref'd (a hub's loop keeps them): while the post is held nothing else keeps this loop up, so the
-  // scene keeps it with an interval of its own (cleared once the post landed) — the old 1.2 s timer did it by the way
+  // scene keeps it with an interval of its own, cleared on every road (the finally) — the old 1.2 s timer did it by the way
   const keepUp = setInterval(() => { }, 1000);
-  R4.setAnswer(() => new Promise((res) => { releasePost = () => res({ ok: true, phase: 'written' }); }));
-  R4.session._isStreaming = false;
-  const p4 = R4.deliver.noteTurnEnd(R4.session);
-  const stampOf = () => { try { const e = JSON.parse(fs.readFileSync(path.join(R4.dir, 'msg-retry.json'), 'utf-8'))[R4.cid]; return !!(e && e[0] && e[0].inflight); } catch { return false; } };
-  await factWithin(() => !!releasePost && stampOf(), 'the held post asked for and its in-flight stamp on disk');   // (was a 5 ms settle)
-  R4.deliver.closeRetries();
-  const short = await R4.deliver.settleRetries(50);
-  ok(short === -1 && JSON.parse(fs.readFileSync(path.join(R4.dir, 'msg-retry.json'), 'utf-8'))[R4.cid][0].inflight, '(e3) a deadline shorter than the post reads unsettled while the stamp is still on disk (the pre-fix exit)');
-  const warned = [];
-  let exitDone = false;
-  const exitSettle = ES.settleInFlight({ stashView: null, deliver: R4.deliver, n: 0, m: 1, log: { log: () => { }, warn: (l) => warned.push(l) } }).then(() => { exitDone = true; });
-  await new Promise((r) => setImmediate(r));   // a whole turn into the hold: every microtask has run — an exit that does not wait is done by now
-  const waitedHeld = !exitDone;                // read BEFORE the release (after it, the turn end's own promise waits for the post anyway)
-  if (releasePost) releasePost();
-  await exitSettle;
-  const atExit = { posts: R4.posts.length, stamp: !!JSON.parse(fs.readFileSync(path.join(R4.dir, 'msg-retry.json'), 'utf-8'))[R4.cid] };   // the exit's wait alone
-  await p4;
-  clearInterval(keepUp);
-  ok(waitedHeld && atExit.posts === 1 && !atExit.stamp && !warned.length && R4.deliver.retryCount(R4.cid) === 0, '(e3) …the exit\'s own wait outlasts the post: still waiting a turn into the hold, and once it ends the post landed, no warning, the stamp gone from disk', JSON.stringify({ waitedHeld, atExit, warned }));
+  try {
+    R4.setAnswer(() => new Promise((res) => { releasePost = () => res({ ok: true, phase: 'written' }); }));
+    R4.session._isStreaming = false;
+    const p4 = R4.deliver.noteTurnEnd(R4.session);
+    const stampOf = () => { try { const e = JSON.parse(fs.readFileSync(path.join(R4.dir, 'msg-retry.json'), 'utf-8'))[R4.cid]; return !!(e && e[0] && e[0].inflight); } catch { return false; } };
+    await factWithin(() => !!releasePost && stampOf(), 'the held post asked for and its in-flight stamp on disk');   // (was a 5 ms settle)
+    R4.deliver.closeRetries();
+    const short = await R4.deliver.settleRetries(50);
+    ok(short === -1 && JSON.parse(fs.readFileSync(path.join(R4.dir, 'msg-retry.json'), 'utf-8'))[R4.cid][0].inflight, '(e3) a deadline shorter than the post reads unsettled while the stamp is still on disk (the pre-fix exit)');
+    const warned = [];
+    // the deadline the exit HANDS the retry park (round wf_49d3acaa's should): recorded on the deliver it is handed — the bound the static
+    // leg above judges (SETTLE_MS) must be the one forwarded; a default lowered in the exit, or a deadline hard-coded there, is red here
+    const forwarded = [];
+    const settle4 = R4.deliver.settleRetries;
+    R4.deliver.settleRetries = (...a) => { forwarded.push(a[0]); return settle4(...a); };
+    let exitDone = false;
+    const exitSettle = ES.settleInFlight({ stashView: null, deliver: R4.deliver, n: 0, m: 1, log: { log: () => { }, warn: (l) => warned.push(l) } }).then(() => { exitDone = true; });
+    await new Promise((r) => setImmediate(r));   // a whole turn into the hold: every microtask has run — an exit that does not wait is done by now
+    const waitedHeld = !exitDone;                // read BEFORE the release (after it, the turn end's own promise waits for the post anyway)
+    if (releasePost) releasePost();
+    await settledWithin(exitSettle, 'the exit\'s settle after the release');
+    const atExit = { posts: R4.posts.length, stamp: !!JSON.parse(fs.readFileSync(path.join(R4.dir, 'msg-retry.json'), 'utf-8'))[R4.cid] };   // the exit's wait alone
+    await settledWithin(p4, 'the turn end after the release');
+    R4.deliver.settleRetries = settle4;
+    ok(waitedHeld && atExit.posts === 1 && !atExit.stamp && !warned.length && R4.deliver.retryCount(R4.cid) === 0, '(e3) …the exit\'s own wait outlasts the post: still waiting a turn into the hold, and once it ends the post landed, no warning, the stamp gone from disk', JSON.stringify({ waitedHeld, atExit, warned }));
+    ok(forwarded.length === 1 && forwarded[0] === ES.SETTLE_MS, '(e3) …and the deadline the exit hands the retry park is its own default, SETTLE_MS — the bound the static leg above judges', JSON.stringify({ forwarded, settle: ES.SETTLE_MS }));
+  } finally { clearInterval(keepUp); }
+  // its deadline's RED control (round wf_49d3acaa's should): a copy of the exit settle whose default deadline is lowered (anchored) hands the
+  // park that lowered deadline — the leg above reads it; judged on its witness (the copy's mark in force, the park asked once), else a named skip
+  {
+    const LOW_A = 'maxMs = SETTLE_MS, log = console';
+    const ESL = mutantCopies('ntr-exit-low', REPO).load('src/server/exit-settle.js', anchored(fs.readFileSync(path.join(REPO, 'src/server/exit-settle.js'), 'utf-8'), LOW_A, 'maxMs = 500 /* MUTANT: a lowered default */, log = console', 'the exit\'s default deadline'), 'exit-low');
+    const got = [];
+    await ESL.settleInFlight({ stashView: null, deliver: { settleRetries: (ms) => { got.push(ms); return Promise.resolve(0); } }, n: 0, m: 0, log: { log: () => { }, warn: () => { } } });
+    const marked = /MUTANT: a lowered default/.test(String(ESL.settleInFlight));
+    if (!(marked && got.length === 1)) skip(`CONTROL (e3) deadline: the plant was not in force (the copy's mark ${marked ? 'present' : 'absent'}, the park asked ${got.length} time(s)) — nothing judged`);
+    else ok(got[0] !== ES.SETTLE_MS, 'CONTROL (e3) deadline: an exit settle whose default is lowered (its mark in force) hands the park a deadline other than SETTLE_MS — the leg above reads it (red)', JSON.stringify({ got, settle: ES.SETTLE_MS }));
+  }
   // (e3)'s RED control (B-3dbd, lane bl-chat-b): a copy of the exit settle that leaves the retry posts out of its wait (anchored); the
   // same held scene finds it done a turn into the hold with the post still unanswered — the verdict above reads it. Judged on its
   // WITNESS (r5135 law 1): the copy's exit ran inside the hold with the plant in force — its own text carries the mark, and it never
@@ -415,25 +367,25 @@ const NOTIFY = (R, extra = {}) => R.deliver.deliverToConversation(R.cid, 'Backgr
     const R5 = rig('settle-bound-red');
     await NOTIFY(R5);
     let release5 = null;
-    const keep5 = setInterval(() => { }, 1000);   // the held post leaves no ref'd timer (as above)
-    R5.setAnswer(() => new Promise((res) => { release5 = () => res({ ok: true, phase: 'written' }); }));
-    R5.session._isStreaming = false;
-    const p5 = R5.deliver.noteTurnEnd(R5.session);
-    await factWithin(() => !!release5, 'the control\'s held post asked for');
-    R5.deliver.closeRetries();
-    let asked5 = 0;
+    const keep5 = setInterval(() => { }, 1000);   // the held post leaves no ref'd timer (as above); cleared on every road (the finally)
     const settle5 = R5.deliver.settleRetries;
-    R5.deliver.settleRetries = (...a) => { asked5++; return settle5(...a); };   // the witness: does the exit under test ask it?
-    let done5 = false;
-    const exit5 = ESX.settleInFlight({ stashView: null, deliver: R5.deliver, n: 0, m: 1, log: { log: () => { }, warn: () => { } } }).then(() => { done5 = true; });
-    await new Promise((r) => setImmediate(r));
-    const red = { doneHeld: done5, posts: R5.posts.length, asked: asked5, marked: /MUTANT: the retry posts left out of the exit's wait/.test(String(ESX.settleInFlight)) };
-    if (release5) release5();
-    await exit5; await p5;
-    clearInterval(keep5);
-    R5.deliver.settleRetries = settle5;
-    if (!(red.marked && red.asked === 0)) skip(`CONTROL (e3): the plant was not in force inside the hold (the copy's mark ${red.marked ? 'present' : 'absent'}, settleRetries asked ${red.asked} time(s)) — nothing judged`);
-    else ok(red.doneHeld === true && red.posts === 0, 'CONTROL (e3): an exit settle that leaves the retry posts out of its wait (its mark in force, settleRetries never asked) is done a turn into the hold, the post still unanswered — the leg above reads it (red)', JSON.stringify(red));
+    try {
+      R5.setAnswer(() => new Promise((res) => { release5 = () => res({ ok: true, phase: 'written' }); }));
+      R5.session._isStreaming = false;
+      const p5 = R5.deliver.noteTurnEnd(R5.session);
+      await factWithin(() => !!release5, 'the control\'s held post asked for');
+      R5.deliver.closeRetries();
+      let asked5 = 0;
+      R5.deliver.settleRetries = (...a) => { asked5++; return settle5(...a); };   // the witness: does the exit under test ask it?
+      let done5 = false;
+      const exit5 = ESX.settleInFlight({ stashView: null, deliver: R5.deliver, n: 0, m: 1, log: { log: () => { }, warn: () => { } } }).then(() => { done5 = true; });
+      await new Promise((r) => setImmediate(r));
+      const red = { doneHeld: done5, posts: R5.posts.length, asked: asked5, marked: /MUTANT: the retry posts left out of the exit's wait/.test(String(ESX.settleInFlight)) };
+      if (release5) release5();
+      await settledWithin(exit5, 'the control\'s exit after the release'); await settledWithin(p5, 'the control\'s turn end after the release');
+      if (!(red.marked && red.asked === 0)) skip(`CONTROL (e3): the plant was not in force inside the hold (the copy's mark ${red.marked ? 'present' : 'absent'}, settleRetries asked ${red.asked} time(s)) — nothing judged`);
+      else ok(red.doneHeld === true && red.posts === 0, 'CONTROL (e3): an exit settle that leaves the retry posts out of its wait (its mark in force, settleRetries never asked) is done a turn into the hold, the post still unanswered — the leg above reads it (red)', JSON.stringify(red));
+    } finally { clearInterval(keep5); R5.deliver.settleRetries = settle5; }
   }
   R3.setAnswer(async () => ({ ok: false, reason: 'timeout', phase: 'connect', transient: true }));
   const rAfter = await R3.deliver.deliverToConversation(R3.cid, 'after close', { kind: 'notification', spendReason: 'job-notification', retry: { producer: 'test', meta: { jobId: 'jb-3' } } });
