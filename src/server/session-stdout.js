@@ -218,13 +218,15 @@ function setupSessionPty(session, id, ptyProcess, { cleanupOnExit = true, catchU
       if (why) console.warn(`[${id}] the restore's fence: ${why} — what the survivor said between its catch-up and its connect was not read`);
       if (held) feedAll(held);
     };
+    const askFence = () => {   // ONCE: dtach's at its first byte (its client is connected and raw — the ask is never echoed); a daemon pipe's at once (below)
+      gate.id = `${process.pid.toString(36)}${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
+      try { ptyProcess.write(SJ.fenceAsk(gate.id) + '\n'); } catch (e) { openGate(`its fence could not be asked (${(e && e.message) || e})`); return false; }
+      return true;
+    };
     realOn.call(ptyProcess, (data) => {
       if (gate.open) { feedAll(data); return; }
       gate.held.push(data); gate.size += data.length;
-      if (!gate.id) {   // the first byte: dtach's client is connected and raw — the ask is never echoed
-        gate.id = `${process.pid.toString(36)}${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
-        try { ptyProcess.write(SJ.fenceAsk(gate.id) + '\n'); } catch (e) { openGate(`its fence could not be asked (${(e && e.message) || e})`); return; }
-      }
+      if (!gate.id && !askFence()) return;   // the first byte: dtach's client is connected and raw — the ask is never echoed
       const fl = SJ.fenceLine(gate.id), win = gate.tail + data, kw = win.indexOf(fl);   // r1236/r1266: the previous tail + the NEW bytes only
       if (kw < 0) { gate.tail = win.slice(Math.max(0, win.length - fl.length + 1)); if (gate.size > FENCE_HELD_MAX) openGate(`${gate.size} bytes came before its fence`); return; }
       const all = gate.held.join(''), k = gate.size - win.length + kw;   // ONE join, when the fence is found
@@ -244,6 +246,13 @@ function setupSessionPty(session, id, ptyProcess, { cleanupOnExit = true, catchU
       if (before) feedAll(before);
       if (after) feedAll(after);
     });
+    // B-5a4d (lane bl-keys-misc, 主开发 r5757 (1)): a daemon PIPE has no preamble — attached at its file's END it sends nothing until the
+    // wrapper speaks — so its fence is asked AT ONCE. The daemon reads the ask after the attach (one link, in its order), so the answer
+    // comes on the tail; what was said between the restore's read and the attach is in the file before the fence and in neither the
+    // catch-up nor the stream — fed from the file (fenceGap's `lost`); what was said after the attach is on the stream and in the file —
+    // matched from the end, fed once. A first live line that the attach tore (a CLI mid-write, r5757 (2)) is the END of its file line:
+    // fenceGap completes it with the file's head, never a torn line
+    if (ptyProcess._pipe && !gate.id) askFence();
     gate.timer = setTimeout(() => openGate(`no fence came back in ${FENCE_WAIT_MS} ms`), FENCE_WAIT_MS);
     if (gate.timer.unref) gate.timer.unref();
     try { ptyProcess.onExit(() => openGate(null)); } catch { }

@@ -934,7 +934,7 @@ function drainSurvivorAttaches(queue, { tRestore, tBuilt, regTurns = null }) {
     if (cu && cu.skipped) console.warn(`[boot-restore] ${session.name || id}: what it wrote since the restore's read is not caught up — ${cu.skipped}`);
     // B-cd4b (the wrapper's hold): its fence reads on from where THIS catch-up's read ended (or the registration's, nothing written since)
     // (r1236: a catch-up that fed text reads on from ITS end, never the registration's — the lines it fed are never fed again)
-    const rb0 = session._restoreBuf, fence = rb0 && rb0.fence && !(cu && cu.skipped) && !(cu && cu.text && !cu.rb) ? { rb: cu && cu.text ? cu.rb : rb0, read: restoreCatchUp } : null;
+    const rb0 = session._restoreBuf, fence = restoreFenceOf(rb0, cu);
     try {
       attachToDtach(id, socketPath, session, { restore: true, catchUp: cu && cu.text ? cu : null, fence });
       release(entry);
@@ -965,6 +965,106 @@ function drainSurvivorAttaches(queue, { tRestore, tBuilt, regTurns = null }) {
   };
   if (total <= ATTACH_BATCH) one(); else loopTurn(one);   // the round's follow: a big restore's first batch leaves the registration's turn
 }
+
+/** B-5a4d (lane bl-keys-misc, the row's pipe-session item): THE WRAPPER's READ AT A RESTORE — ONE implementation for both local
+ *  roads (a dtach survivor; a daemon pipe session re-opened by a daemon that attaches at its file's end): the sidecar's facts and
+ *  the history file, read ONCE, with where the read ENDS (the attach catches up from it, behind the fence a journaled wrapper
+ *  answers). The transport is a parameter: a dtach survivor names its socket (its master's argv finds files moved elsewhere), a
+ *  pipe session none. A fresh call a survivor: nothing of one survivor's read reaches the next. → the facts, by the restore's names */
+function wrapperReadAtRestore(id, meta, sockPath) {
+  // Detect mode and streaming state from wrapper metadata
+  let sessionMode = meta.mode || 'terminal';
+  let wrapperStreaming = false;
+  let wrapperGoal = null, wrapperGoalStatus = null, wrapperGoalElapsed = 0, wrapperGoalTokens = 0;
+  let bareRemote = false;
+  let restoredRemote = null;
+  let wrapperAgentTasks = null;
+  let wrapperObs = null; // lane conversation-facts: the wrapper's sidecar as read (its observations + its pid), judged at adoption
+  let wrapperHeld = null;
+  let wrapperTodos = null;   // unit 3's follow (r1050): block-scoped — a sidecar with no todos shows none, never the PREVIOUS survivor's (a `var` carried it)
+  const wrapperFiles = require('./wrapper-files.js').resolveWrapperFiles(BUFFERS_DIR, id, sockPath);
+  restoredSidecars.set(id, wrapperFiles.sidecar); // the lock capture's pid witness (the wrapper's own pid)
+  try {
+    const wrapperMeta = JSON.parse(fs.readFileSync(wrapperFiles.sidecar, 'utf-8'));
+    if (wrapperMeta.mode === 'chat') sessionMode = 'chat';
+    if (wrapperMeta.streaming != null) wrapperStreaming = !!wrapperMeta.streaming;
+    wrapperObs = wrapperMeta;
+    wrapperHeld = Array.isArray(wrapperMeta.queue) ? wrapperMeta.queue.length : null; // the prompts its queue holds, as its sidecar last said
+    if (wrapperMeta.goal) { wrapperGoal = wrapperMeta.goal; wrapperGoalStatus = wrapperMeta.goalStatus || null; wrapperGoalElapsed = wrapperMeta.goalElapsed || 0; wrapperGoalTokens = wrapperMeta.goalTokensUsed || 0; }
+    // Agent's live todo list survives the restart (2.219.0 audit — the
+    // card's progress pill/Steps went blank until the next TodoWrite)
+    if (Array.isArray(wrapperMeta.todos) && wrapperMeta.todos.length) {
+      const done = wrapperMeta.todos.filter((t) => t?.status === 'completed').length;
+      const cur = wrapperMeta.todos.find((t) => t?.status === 'in_progress');
+      wrapperTodos = { done, total: wrapperMeta.todos.length, current: cur ? String(cur.content || cur.activeForm || cur.step || '').slice(0, 140) : null };
+    }
+    // Agents still RUNNING per the wrapper's task map (chat-wrapper keeps
+    // them until task_notification) need their JSONL watchers re-armed —
+    // startSubagentWatcher's only other call site is the live task_started
+    // parse, so an agent spanning the restart went monitoring-dark (frozen
+    // tool card, empty live View Log) until it completed.
+    if (sessionMode === 'chat' && wrapperMeta.tasks) {
+      const running = Object.entries(wrapperMeta.tasks)
+        .filter(([, t]) => t && t.type === 'agent' && t.status === 'running' && t.id)
+        .map(([tuid, t]) => ({ tuid, agentId: t.id }));
+      if (running.length) wrapperAgentTasks = running;
+    }
+    // B-0845: a REMOTE chat session restored WITHOUT the wrapper's remote
+    // field predates the keeper (2.124.0) — claude hangs bare off the ssh
+    // pipe and one network wobble kills the conversation. Surface it.
+    if (meta.host && sessionMode === 'chat' && !wrapperMeta.remote) bareRemote = true;
+    if (wrapperMeta.remote && wrapperMeta.remote.state && wrapperMeta.remote.state !== 'connected') {
+      restoredRemote = { state: wrapperMeta.remote.state, attempts: wrapperMeta.remote.attempts || 0, at: wrapperMeta.remote.at || Date.now() };
+    }
+  } catch {}
+
+  let savedBuffer = '', restoreBuf = null;
+  // B-cd4b (round wzvgb5033): where this read ENDS — the attach that follows in a later batch catches up from it (restoreCatchUp)
+  try { const raw = fs.readFileSync(wrapperFiles.buf); savedBuffer = raw.toString('utf-8'); restoreBuf = restoreBufOf(wrapperFiles.buf, raw); } catch {}
+  // B-cd4b (the wrapper's hold): a wrapper that writes every said line before saying it answers a FENCE — its attach then reads what
+  // it said between the catch-up and the connect (session-stdout setupSessionPty `fence`); an older wrapper is attached as before
+  if (restoreBuf && wrapperObs && wrapperObs.caps && wrapperObs.caps.fence === SJ.FENCE_VERSION) restoreBuf.fence = true;
+  // r1418 (2): a CHAT record whose sidecar could not be read (or parsed) may be a journaled wrapper, whose file is APPENDED — a read
+  // can land in the middle of a line. Its catch-up takes the SAFE SHAPE, whole lines: a torn tail is never fed, so a line said after
+  // the connect never lands glued to its head. No fence follows (a wrapper we could not read is never asked one)
+  else if (restoreBuf && !wrapperObs && sessionMode === 'chat') restoreBuf.wholeLines = true;
+  return { sessionMode, wrapperStreaming, wrapperGoal, wrapperGoalStatus, wrapperGoalElapsed, wrapperGoalTokens, bareRemote, restoredRemote, wrapperAgentTasks, wrapperObs, wrapperHeld, wrapperTodos, wrapperFiles, savedBuffer, restoreBuf };
+}
+/** …and what that read gives the restored session, the same on both roads: the kept pictures' preload, the normalizer (the
+ *  wrapper's facts at its adoption, the cost fold over its history), the read's end for its attach's catch-up */
+function applyWrapperRead(session, id, meta, { sessionMode, savedBuffer, wrapperObs, wrapperHeld, restoreBuf }) {
+  // the copies' kept pictures (lane claude-steer-inject r6): read OFF the loop, bounded; the first history read awaits it
+  if (savedBuffer.includes('"webui_copy"')) session._keptLoad = require('../kept-copies.js').preload(BUFFERS_DIR, id, savedBuffer).then((m) => { session._keptFiles = m; }, () => { session._keptFiles = new Map(); });
+  // Create normalizer for chat sessions (populated on first attach from JSONL + buffer)
+  if (sessionMode === 'chat') {
+    session._normalizer = createMessageManager(session.backend || 'claude', id);
+    session._normEpoch = Date.now();
+    // lane conversation-facts (majordomo piece 2): the facts a restart cannot read back come from the wrapper that kept them
+    // (src/conversation-facts.js); a sidecar without them = an older wrapper — unknown with its reason, never guessed
+    {
+      const CF = require('../conversation-facts.js');
+      // the observations are accepted only from the wrapper this boot adopts, PROVEN FROM THAT PROCESS'S STAT ALONE (proc-identity
+      // birthReading): the pid and the birth its sidecar names against that process's state and start ticks, in ONE clock (B-03af:
+      // never this hub's time origin, which a slow start stamps late) — never its command line (a wrapper stuck in the
+      // uninterruptible state can hold that read for ever). Not proven ⇒ not from its start — unknown, said.
+      const PI = require('../proc-identity.js');
+      const p = wrapperObs && Number.isInteger(wrapperObs.pid) ? wrapperObs.pid : 0;
+      const proof = CF.adoptionProof(wrapperObs, p > 1 ? PI.birthReading(p, { start: wrapperObs.pidStart, boot: wrapperObs.pidBoot }) : null);
+      session._convFacts = CF.factsAtAdoption(wrapperObs, proof.pid, proof.why);
+      if (Number.isInteger(wrapperHeld)) session._convFacts.heldAtBoot = wrapperHeld;
+    }
+    // 2.369.402: the conversation's cost fold — the kept fact (meta.costKept) resumed over the results the buffer still holds
+    // (a trimmed head lost the earlier processes; the kept fact did not) — src/cost-segments.js
+    if (typeof session._normalizer.seedCost === 'function') { try { session._normalizer.seedCost(costSeedOf(meta.costKept, savedBuffer)); } catch { } }
+    session._normalizer.onOp((op) => {
+      broadcastToSession(session, id, { type: 'msg', sessionId: id, ...op });
+    });
+  }
+  session._restoreBuf = restoreBuf;   // B-cd4b: the read's end, for its attach's catch-up (cleared once attached)
+}
+/** B-cd4b's fence for a restore's attach, the same on both roads: it reads on from where ITS catch-up's read ended (or the
+ *  registration's, nothing written since) — r1236: a catch-up that fed text reads on from ITS end, never the registration's */
+const restoreFenceOf = (rb0, cu) => (rb0 && rb0.fence && !(cu && cu.skipped) && !(cu && cu.text && !cu.rb) ? { rb: cu && cu.text ? cu.rb : rb0, read: restoreCatchUp } : null);
 
 function restoreSessions() {
   ensureDir(SOCKETS_DIR);
@@ -1092,62 +1192,9 @@ function restoreSessions() {
     if (dk && (((undecided.has(dk) || deferred.has(dk)) && !retireSockets.has(sockFile)) || (open.size && retireSockets.has(sockFile)))) { if (deferred.has(dk)) deferredSocks.add(sockFile); open.add('dedup'); pendingGroups.set(dk, (groupOf.get(dk) || [sockFile]).filter((sf) => !retireSockets.has(sf) || P.unanswered.has(sf))); }   // one list for every member (its reader's find: each member wrote its own)
     else if (retireSockets.has(sockFile)) { retireDuplicate(sockFile, socketPath, id, meta.claudeSessionId, undefined, null, !meta.host); yield; continue; }   // B-b2d3 step 2: its own ordered road (L1, L2), not awaited by the restore   // counted, as a dead socket's retire
 
-    // Detect mode and streaming state from wrapper metadata
-    let sessionMode = meta.mode || 'terminal';
-    let wrapperStreaming = false;
-    let wrapperGoal = null, wrapperGoalStatus = null, wrapperGoalElapsed = 0, wrapperGoalTokens = 0;
-    let bareRemote = false;
-    let restoredRemote = null;
-    let wrapperAgentTasks = null;
-    let wrapperObs = null; // lane conversation-facts: the wrapper's sidecar as read (its observations + its pid), judged at adoption
-    let wrapperHeld = null;
-    let wrapperTodos = null;   // unit 3's follow (r1050): block-scoped — a sidecar with no todos shows none, never the PREVIOUS survivor's (a `var` carried it)
-    const wrapperFiles = require('./wrapper-files.js').resolveWrapperFiles(BUFFERS_DIR, id, path.join(SOCKETS_DIR, sockFile));
-    restoredSidecars.set(id, wrapperFiles.sidecar); // the lock capture's pid witness (the wrapper's own pid)
-    try {
-      const wrapperMeta = JSON.parse(fs.readFileSync(wrapperFiles.sidecar, 'utf-8'));
-      if (wrapperMeta.mode === 'chat') sessionMode = 'chat';
-      if (wrapperMeta.streaming != null) wrapperStreaming = !!wrapperMeta.streaming;
-      wrapperObs = wrapperMeta;
-      wrapperHeld = Array.isArray(wrapperMeta.queue) ? wrapperMeta.queue.length : null; // the prompts its queue holds, as its sidecar last said
-      if (wrapperMeta.goal) { wrapperGoal = wrapperMeta.goal; wrapperGoalStatus = wrapperMeta.goalStatus || null; wrapperGoalElapsed = wrapperMeta.goalElapsed || 0; wrapperGoalTokens = wrapperMeta.goalTokensUsed || 0; }
-      // Agent's live todo list survives the restart (2.219.0 audit — the
-      // card's progress pill/Steps went blank until the next TodoWrite)
-      if (Array.isArray(wrapperMeta.todos) && wrapperMeta.todos.length) {
-        const done = wrapperMeta.todos.filter((t) => t?.status === 'completed').length;
-        const cur = wrapperMeta.todos.find((t) => t?.status === 'in_progress');
-        wrapperTodos = { done, total: wrapperMeta.todos.length, current: cur ? String(cur.content || cur.activeForm || cur.step || '').slice(0, 140) : null };
-      }
-      // Agents still RUNNING per the wrapper's task map (chat-wrapper keeps
-      // them until task_notification) need their JSONL watchers re-armed —
-      // startSubagentWatcher's only other call site is the live task_started
-      // parse, so an agent spanning the restart went monitoring-dark (frozen
-      // tool card, empty live View Log) until it completed.
-      if (sessionMode === 'chat' && wrapperMeta.tasks) {
-        const running = Object.entries(wrapperMeta.tasks)
-          .filter(([, t]) => t && t.type === 'agent' && t.status === 'running' && t.id)
-          .map(([tuid, t]) => ({ tuid, agentId: t.id }));
-        if (running.length) wrapperAgentTasks = running;
-      }
-      // B-0845: a REMOTE chat session restored WITHOUT the wrapper's remote
-      // field predates the keeper (2.124.0) — claude hangs bare off the ssh
-      // pipe and one network wobble kills the conversation. Surface it.
-      if (meta.host && sessionMode === 'chat' && !wrapperMeta.remote) bareRemote = true;
-      if (wrapperMeta.remote && wrapperMeta.remote.state && wrapperMeta.remote.state !== 'connected') {
-        restoredRemote = { state: wrapperMeta.remote.state, attempts: wrapperMeta.remote.attempts || 0, at: wrapperMeta.remote.at || Date.now() };
-      }
-    } catch {}
-
-    let savedBuffer = '', restoreBuf = null;
-    // B-cd4b (round wzvgb5033): where this read ENDS — the attach that follows in a later batch catches up from it (restoreCatchUp)
-    try { const raw = fs.readFileSync(wrapperFiles.buf); savedBuffer = raw.toString('utf-8'); restoreBuf = restoreBufOf(wrapperFiles.buf, raw); } catch {}
-    // B-cd4b (the wrapper's hold): a wrapper that writes every said line before saying it answers a FENCE — its attach then reads what
-    // it said between the catch-up and the connect (session-stdout setupSessionPty `fence`); an older wrapper is attached as before
-    if (restoreBuf && wrapperObs && wrapperObs.caps && wrapperObs.caps.fence === SJ.FENCE_VERSION) restoreBuf.fence = true;
-    // r1418 (2): a CHAT record whose sidecar could not be read (or parsed) may be a journaled wrapper, whose file is APPENDED — a read
-    // can land in the middle of a line. Its catch-up takes the SAFE SHAPE, whole lines: a torn tail is never fed, so a line said after
-    // the connect never lands glued to its head. No fence follows (a wrapper we could not read is never asked one)
-    else if (restoreBuf && !wrapperObs && sessionMode === 'chat') restoreBuf.wholeLines = true;
+    // B-5a4d (lane bl-keys-misc): the wrapper's ONE read at a restore (wrapperReadAtRestore, below) — the daemon pipe re-open takes the same
+    const R = wrapperReadAtRestore(id, meta, path.join(SOCKETS_DIR, sockFile));
+    const { sessionMode, wrapperStreaming, wrapperGoal, wrapperGoalStatus, wrapperGoalElapsed, wrapperGoalTokens, bareRemote, restoredRemote, wrapperAgentTasks, wrapperTodos, savedBuffer } = R;
 
     PinRecord.restorePin(path.dirname(META_DIR), meta, sockFile, pinAtBoot(sockFile));   // B-526c unit 2 (r1070): the record decides, written back into the meta
     const session = sessionFromMeta(meta, { // transport-only + per-path facts (win over the shared ones)
@@ -1210,34 +1257,7 @@ function restoreSessions() {
       _goalElapsed: wrapperGoalElapsed,
       _goalTokensUsed: wrapperGoalTokens,
     });
-    // the copies' kept pictures (lane claude-steer-inject r6): read OFF the loop, bounded; the first history read awaits it
-    if (savedBuffer.includes('"webui_copy"')) session._keptLoad = require('../kept-copies.js').preload(BUFFERS_DIR, id, savedBuffer).then((m) => { session._keptFiles = m; }, () => { session._keptFiles = new Map(); });
-    // Create normalizer for chat sessions (populated on first attach from JSONL + buffer)
-    if (sessionMode === 'chat') {
-      session._normalizer = createMessageManager(session.backend || 'claude', id);
-      session._normEpoch = Date.now();
-      // lane conversation-facts (majordomo piece 2): the facts a restart cannot read back come from the wrapper that kept them
-      // (src/conversation-facts.js); a sidecar without them = an older wrapper — unknown with its reason, never guessed
-      {
-        const CF = require('../conversation-facts.js');
-        // the observations are accepted only from the wrapper this boot adopts, PROVEN FROM THAT PROCESS'S STAT ALONE (proc-identity
-        // birthReading): the pid and the birth its sidecar names against that process's state and start ticks, in ONE clock (B-03af:
-        // never this hub's time origin, which a slow start stamps late) — never its command line (a wrapper stuck in the
-        // uninterruptible state can hold that read for ever). Not proven ⇒ not from its start — unknown, said.
-        const PI = require('../proc-identity.js');
-        const p = wrapperObs && Number.isInteger(wrapperObs.pid) ? wrapperObs.pid : 0;
-        const proof = CF.adoptionProof(wrapperObs, p > 1 ? PI.birthReading(p, { start: wrapperObs.pidStart, boot: wrapperObs.pidBoot }) : null);
-        session._convFacts = CF.factsAtAdoption(wrapperObs, proof.pid, proof.why);
-        if (Number.isInteger(wrapperHeld)) session._convFacts.heldAtBoot = wrapperHeld;
-      }
-      // 2.369.402: the conversation's cost fold — the kept fact (meta.costKept) resumed over the results the buffer still holds
-      // (a trimmed head lost the earlier processes; the kept fact did not) — src/cost-segments.js
-      if (typeof session._normalizer.seedCost === 'function') { try { session._normalizer.seedCost(costSeedOf(meta.costKept, savedBuffer)); } catch { } }
-      session._normalizer.onOp((op) => {
-        broadcastToSession(session, id, { type: 'msg', sessionId: id, ...op });
-      });
-    }
-    session._restoreBuf = restoreBuf;   // B-cd4b: the read's end, for its attach's catch-up (cleared once attached)
+    applyWrapperRead(session, id, meta, R);   // B-5a4d: the kept pictures, the normalizer, the read's end — the same on the pipe re-open
     if (!session._apiKeySource && savedBuffer) { const src = lastApiKeySource(savedBuffer); if (src) billingRead.set(session, src); }   // r1487: read here, written by the backfill
     activeSessions.set(id, session);
     require('./sent-record.js').restoredFor(session);   // B-9a2e part 2: its id was reported before the restart (unless it may still change)
@@ -1446,19 +1466,42 @@ function restoreAgentdPipeSessions() {
       _msgReachability: meta.msgReachability || null,
     });
     hosts.device(null).then(async (dm) => {
-      let offset = 0;
-      try { offset = fs.statSync(path.join(BUFFERS_DIR, id + '.buf')).size; } catch { }
-      const h = await dm.openPipeSession({ sid: id, offset });
+      // B-5a4d (lane bl-keys-misc): A DAEMON THAT ATTACHES AT ITS FILE's END re-opens the session through the dtach road's OWN read —
+      // the wrapper's history file (its held copies: they never go to stdout), the turn's state, the normalizer — and its catch-up and
+      // fence; the daemon then sends only what is said from the attach. AN OLDER DAEMON keeps the release's road (no read; the history
+      // file's size as its offset), said: a read beside its replay of the session's whole stdout would draw the history twice
+      const atEnd = typeof dm.pipeAttachEnd === 'function' && await dm.pipeAttachEnd().catch(() => false);
+      // r5757 (1): only a wrapper that answers a FENCE closes the window between this read and the daemon's attach at its end (every
+      // line it says is in its file before it is said) — a wrapper that answers none keeps the release's road, said
+      const R = atEnd ? wrapperReadAtRestore(id, meta, null) : null;
+      const fenced = !!(R && R.restoreBuf && R.restoreBuf.fence);
+      let offset = 0, caught = null, fence = null;
+      if (fenced) {
+        Object.assign(session, { buffer: R.savedBuffer, ...restoredStreaming(R.savedBuffer, R.wrapperStreaming), _goal: R.wrapperGoal, _goalStatus: R.wrapperGoalStatus, _goalElapsed: R.wrapperGoalElapsed, _goalTokensUsed: R.wrapperGoalTokens, _todos: R.wrapperTodos || null, _restoreAgentTasks: R.wrapperAgentTasks });
+        applyWrapperRead(session, id, meta, R);
+        caught = restoreCatchUp(session._restoreBuf);   // the SAME turn as the attach below, as on the dtach road
+        if (caught && caught.skipped) console.warn(`[restore] daemon pipe session ${id}: what it wrote since the restore's read is not caught up — ${caught.skipped}`);
+        fence = restoreFenceOf(session._restoreBuf, caught);
+      } else {
+        try { offset = fs.statSync(path.join(BUFFERS_DIR, id + '.buf')).size; } catch { }
+        console.warn(`[restore] daemon pipe session ${id}: ${atEnd ? 'its wrapper answers no fence (an older wrapper, or its sidecar unread) — the window between the read and the attach cannot be closed' : 'its device agent does not attach at its file\'s end (an older agent)'} — re-opened as before; what it held is drawn once both are updated`);
+      }
+      const h = await dm.openPipeSession({ sid: id, offset: fenced ? 'end' : offset });
       // the SAME duck as ws-create's R6 create path (it was a verbatim one-slot
       // twin that dropped the liveness stamp — B-ae4b)
       const shim = pipePtyShim(h);
       activeSessions.set(id, session); oweRestoredPin(session);
       require('./sent-record.js').restoredFor(session);   // B-9a2e part 2: its id was reported before the restart (unless it may still change)
       session._webuiId = id;
-      setupSessionPty(session, id, shim);
+      setupSessionPty(session, id, shim, fenced ? { catchUp: caught && caught.text ? caught : null, fence } : undefined);
+      if (fenced) session._restoreBuf = null;   // B-cd4b: attached
       broadcastActiveSessions();   // lane human-cli (test-architecture §104): a re-opened pipe session reaches the list's ONE notify point — the web and the person's index learn it now, not at the next unrelated broadcast
       console.log(`[restore] re-opened daemon pipe session ${id} "${session.name}"`);
       armRestoredCapture(id, session); // a pipe session's capture arms from its own re-open (the sweep above may run before it)
+      // r5757 (3): an attach at its END to a conversation that has already ENDED brings nothing more — not even its exit line (it is
+      // before the end). The hub learns it from the open's own answer (`exited`, the daemon's record of the child's exit) and ends the
+      // session on the shim's OWN exit road, as the child's exit would (a handle with no `ready`: nothing to read)
+      if (h.ready && typeof h.ready.then === 'function') h.ready.then((r) => { if (r && r.exited !== undefined && r.exited !== null) { console.log(`[restore] daemon pipe session ${id}: it had ENDED (code ${r.exited}) — ended from the open's answer`); try { h.onExit(Number(r.exited) || 0); } catch { } } }, () => { });
     }).catch((e) => console.warn(`[restore] daemon pipe session ${id} not re-opened (view-only rescue covers it): ${e.message}`));
   }
 }

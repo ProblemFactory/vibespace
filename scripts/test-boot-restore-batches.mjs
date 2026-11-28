@@ -109,11 +109,13 @@ try {
       return ids.map((id, i) => ({ i, todos: (X.activeSessions.get(id) || {})._todos || null }));
     };
     const g5 = await todosRun(BR, 'todo-g');
-    const carry = anchored(anchored(brSrc, "    let wrapperTodos = null;   // unit 3's follow (r1050): block-scoped — a sidecar with no todos shows none, never the PREVIOUS survivor's (a `var` carried it)\n", '', 'b-cd4b-todos-let'), '        wrapperTodos = { done, total: wrapperMeta.todos.length,', '        var wrapperTodos = { done, total: wrapperMeta.todos.length,', 'b-cd4b-todos-var');   // stale-pins: kept (the red plants the old shape)
-    const fixedRead = anchored(carry, '      _todos: wrapperTodos || null,', "      _todos: (typeof wrapperTodos !== 'undefined' && wrapperTodos) || null,", 'b-cd4b-todos-read');   // stale-pins: kept (the red plants the old shape)
-    const r5 = await todosRun(require(M.write('src/server/boot-restore.js', fixedRead, 'cd4b-todos-var')), 'todo-r');
+    // B-5a4d (lane bl-keys-misc): the read is ONE function a survivor now (wrapperReadAtRestore — the pipe re-open shares it), so a
+    // function-wide `var` cannot carry any more; the same fault in that shape is the todos' variable at MODULE scope, set only when a
+    // sidecar holds todos — planted here
+    const carry = anchored(anchored(brSrc, "  let wrapperTodos = null;   // unit 3's follow (r1050): block-scoped — a sidecar with no todos shows none, never the PREVIOUS survivor's (a `var` carried it)\n", '', 'b-cd4b-todos-let'), 'function wrapperReadAtRestore(id, meta, sockPath) {\n', 'let wrapperTodos = null;   /* MUTANT: the read\'s todos at MODULE scope — set only when a sidecar holds some */\nfunction wrapperReadAtRestore(id, meta, sockPath) {\n', 'b-cd4b-todos-module');   // stale-pins: kept (the red plants the old shape)
+    const r5 = await todosRun(require(M.write('src/server/boot-restore.js', carry, 'cd4b-todos-module')), 'todo-r');
     ok(g5.every((x) => (x.i % 2 === 0) === !!x.todos) && g5.filter((x) => x.todos).every((x) => x.todos.current === `step ${x.i}`), 'every survivor shows its OWN todos — none where its sidecar holds none', g5);
-    ok(r5.some((x) => x.i % 2 === 1 && !!x.todos), `RED: the function-wide \`var\` back ⇒ a survivor without todos shows another's (${r5.filter((x) => x.i % 2 === 1 && x.todos).length} of 10)`, r5);
+    ok(r5.some((x) => x.i % 2 === 1 && !!x.todos), `RED: the todos' variable at MODULE scope (the shape of the function-wide \`var\` once the read is one function) ⇒ a survivor without todos shows another's (${r5.filter((x) => x.i % 2 === 1 && x.todos).length} of 10)`, r5);
   }
 
   console.log('⑥ A RETIRE IS COUNTED (its follow, r1050): 40 dead sockets (a machine restart) — 32 retired in the restore\'s turn, the rest after');

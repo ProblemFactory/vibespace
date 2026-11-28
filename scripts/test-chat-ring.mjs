@@ -22,12 +22,19 @@
 //      write goes through trimRing with its session; RED: the release's fifth writer in a copy; a new write site planted
 //   ⑦ A HAND-OVER NEVER SETTLED (a wrapper that died mid-turn), the copy carried past the CLI's own record: ONE bubble, in its
 //      transcript place with no chip (round w5ibyr58u); 300 of the person's records between them change nothing (no cap)
+//   ⑧ A DAEMON PIPE SESSION AFTER A HUB RESTART (the row's last item, r5680): the REAL chat-wrapper over the stand-in writes the
+//      conversation's files (a turn running, a message held behind it); then a hub restart over them — the REAL boot-restore
+//      create() with a stub device that attaches at its file's END — the session's ring is the wrapper's own history file and the page draws the held message
+//      ONCE (bubble + strip row), attached with the dtach road's catch-up and fence; an OLDER daemon keeps the release's road,
+//      said; a conversation that had ENDED is ended from the open's own answer (r5757 (3): a tail at its end brings nothing more).
+//      RED: the release's re-open (nothing drawn; the daemon asked from the history file's size, an offset into its .out); the
+//      open's answer unread (the ended conversation stays «running»)
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
-import { anchored } from './scratch.mjs';
+import { anchored, stopWrapper } from './scratch.mjs';
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import { armWatchdog } from './suite-watchdog.mjs';
 
@@ -309,6 +316,81 @@ function census(read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8'), rows 
   ok(r5.some((x) => x.includes('server.js') && x.includes('UNROWED')), 'RED: the release\'s fifth writer (the automatic resume\'s .slice(-500000)) in a copy of server.js is named', r5.slice(0, 2));
   const planted = census((f) => (f === 'src/server/permission-answer.js' ? fs.readFileSync(path.join(ROOT, f), 'utf8') + '\nfunction x(sess) { sess.buffer = sess.buffer.slice(-1000); }\n' : fs.readFileSync(path.join(ROOT, f), 'utf8')));
   ok(planted.some((x) => x.includes('src/server/permission-answer.js') && x.includes('UNROWED')), 'RED: a new write planted under another spelling (sess.buffer) is named', planted.slice(0, 2));
+}
+say('⑧ A DAEMON PIPE SESSION AFTER A HUB RESTART (the row\'s last item, r5680): its held message is drawn ONCE — bubble and strip row — from the wrapper\'s own file, the daemon re-attached at its END');
+WD.section('⑧');
+{
+  const { spawn } = await import('node:child_process');
+  const { ClaudeCodeAdapter } = require(path.join(ROOT, 'src/adapters/claude-code.js'));
+  const ad = new ClaudeCodeAdapter({ buffersDir: os.tmpdir() });
+  const STAND_IN = path.join(ROOT, 'scripts/fixtures/claude-stand-in-cli.cjs');
+  const BR_REL = 'src/server/boot-restore.js', BR_SRC = fs.readFileSync(path.join(ROOT, BR_REL), 'utf8');
+  const AT_END = "      const atEnd = typeof dm.pipeAttachEnd === 'function' && await dm.pipeAttachEnd().catch(() => false);\n";
+  const RELROAD = require(M.write(BR_REL, anchored(BR_SRC, AT_END, "      const atEnd = false;   /* MUTANT: the release's re-open — no read, the history file's size as its offset */\n", 'pipe-release-road'), 'pipe-release-road'));
+  const until = async (f, ms = 3000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (f()) return true; await new Promise((r) => setTimeout(r, 5)); } return !!f(); };
+  /** the page's history after an attach, COUNTED: the held message's bubbles and strip rows (drawOf's road) */
+  const countOf = (buffer, id) => { const sm = new SS.SessionMessages({ cwd: HOME, backend: 'claude', buffer }, 'chat-ring-suite'); const mm = new MessageManager('chat-ring-suite'); mm.convertHistory(sm.raw()); return { bubbles: mm.messages.filter((m) => m.role === 'user' && m.webuiMsgId === id).length, rows: (mm._queue || []).filter((it) => it.msgId === id).length }; };
+  const dir = path.join(HOME, 'pipe-hub'), META = path.join(dir, 'meta'), BUF = path.join(dir, 'buffers'), SOCK = path.join(dir, 'sockets');
+  for (const d of [META, BUF, SOCK]) fs.mkdirSync(d, { recursive: true });
+  const sock = 'cw-77-1', id = 'sess-77-1', HELD = 'msg-pipe-held-8', HELD_WORDS = 'please also look at the pipe session';
+  // the hub's own record of a daemon pipe session: the fields ws-create writes for one (agentdPipe, its chat mode, backend, cwd, name)
+  fs.writeFileSync(path.join(META, sock + '.json'), JSON.stringify({ agentdPipe: true, backend: 'claude', mode: 'chat', cwd: HOME, name: 'a pipe session', createdAt: Date.now() - 1000 }));
+  // THE CONVERSATION's FILES, written by the REAL chat-wrapper over the stand-in CLI (a pipe session's wrapper writes the SAME files
+  // under the SAME names as a dtach one — ws-create's R6 line): a turn whose tool runs until the run ends, and a message the person
+  // typed behind it — held by the wrapper: its copy goes into its own history file, never to stdout
+  const w = spawn(process.execPath, [path.join(ROOT, 'data/bin/chat-wrapper.js'), path.join(BUF, id + '.buf'), path.join(BUF, id + '.json'), process.execPath, STAND_IN], { stdio: ['pipe', 'pipe', 'pipe'], env: { ...process.env, STAND_IN_DELIVERED: path.join(dir, 'delivered.jsonl'), STAND_IN_LONG_MS: '5000', STAND_IN_RELEASE_FILE: path.join(dir, 'tool-never-released') } });
+  const recs = []; let lb = '';
+  w.stdout.setEncoding('utf8'); w.stderr.on('data', () => { });
+  w.stdout.on('data', (d) => { lb += d; let i; while ((i = lb.indexOf('\n')) >= 0) { const l = lb.slice(0, i); lb = lb.slice(i + 1); try { recs.push(JSON.parse(l)); } catch { } } });
+  const histNow = () => { try { return fs.readFileSync(path.join(BUF, id + '.buf'), 'utf8'); } catch { return ''; } };
+  let missed = null;
+  const step = async (name, f, ms = 15000) => { if (missed) return false; const got = await until(f, ms); if (!got) missed = name; return got; };
+  /** a hub RESTART over those files: the REAL boot-restore create() (a fresh instance each time), a stub device (as test-fork-groups' pipe re-open leg) */
+  const reopen = async (BRmod, { says = true, exited } = {}) => {
+    const opened = [], setups = [], warned = [], exits = [], activeSessions = new Map();
+    const warn0 = console.warn, log0 = console.log; console.warn = (...a) => warned.push(a.join(' ')); console.log = () => { };
+    try {
+      BRmod.create({
+        rootDir: dir, PORT: 0, BUFFERS_DIR: BUF, META_DIR: META, SOCKETS_DIR: SOCK, DTACH_CMD: 'dtach', NODE_CMD: process.execPath, CHAT_WRAPPER: 'none',
+        activeSessions, sessionCounterRef: { value: 0 }, attachToDtach() { }, setupSessionPty(sess, sid, pty, opts) { setups.push({ sid, opts: opts || null }); pty.onExit((e) => exits.push(e)); },
+        readSessionMeta: (f) => { try { return JSON.parse(fs.readFileSync(path.join(META, f + '.json'), 'utf8')); } catch { return {}; } },
+        writeSessionMeta() { }, deleteSessionMeta() { }, broadcastToSession() { }, broadcastActiveSessions() { }, refreshWebuiPids() { }, sbNoteServerOp() { },
+        // the daemon's open answers as agentd's attach does: `pipe-session-open` with the child's exit when its record says one (r5757 (3))
+        getHosts: () => ({ device: async () => ({ ...(says ? { pipeAttachEnd: async () => true } : {}), openPipeSession: async (o) => { opened.push(o); return { pid: 1, sid: o.sid, ready: Promise.resolve({ pid: 1, existing: true, ...(exited !== undefined ? { exited } : {}) }), write() { }, kill() { } }; } }) }),
+        getDialBridge: () => null,
+      });
+      await until(() => activeSessions.has(id) && setups.length > 0);
+      await until(() => exited === undefined || exits.length > 0, 1000);   // the open's answer is read after its attach
+    } finally { console.warn = warn0; console.log = log0; }
+    const sess = activeSessions.get(id) || {};
+    return { sess, opened, setups, warned, exits, draw: countOf(typeof sess.buffer === 'string' ? sess.buffer : '', HELD) };
+  };
+  try {
+    await step('the wrapper wrote its session file', () => fs.existsSync(path.join(BUF, id + '.json')));
+    w.stdin.write(ad.formatChatInput('TOOL-A LONGER- run a slow command', 'msg-pipe-a').stdinPayload + '\n');
+    await step('the tool_use record', () => recs.some((r) => r.type === 'assistant' && JSON.stringify(r.message?.content || []).includes('"tool_use"')));
+    w.stdin.write(ad.formatChatInput(HELD_WORDS, HELD).stdinPayload + '\n');
+    await step('the hold said (its queue record names it)', () => recs.some((r) => r.type === 'queue_changed' && (r.items || []).some((it) => it.msgId === HELD)));
+    await step('the held copy in the wrapper\'s own history file', () => histNow().includes('"webui_copy"') && histNow().includes(HELD));
+    ok(!missed, `the scene (the real wrapper over the stand-in): a turn running, a message held behind it, its copy in the wrapper's history file — ${missed ? 'MISSED: ' + missed : 'every step on its fact'}`, { missed });
+    const hist = histNow();
+    const NOW = await reopen(require(path.join(ROOT, BR_REL)));
+    ok(NOW.opened.length === 1 && NOW.opened[0].offset === 'end' && NOW.sess.buffer === hist, `a hub restart, its daemon saying pipe-attach-end: the session is re-attached at its file's END (offset ${JSON.stringify(NOW.opened[0] && NOW.opened[0].offset)}) and its ring is the wrapper's own history file (${hist.length} chars)`, { opened: NOW.opened });
+    ok(NOW.draw.bubbles === 1 && NOW.draw.rows === 1, `…the page draws the held message ONCE: ${NOW.draw.bubbles} bubble, ${NOW.draw.rows} strip row (its copy lives only in that file: it never went to stdout)`, NOW.draw);
+    const o = NOW.setups[0] && NOW.setups[0].opts;
+    ok(NOW.setups.length === 1 && !!o && 'catchUp' in o && !!o.fence && NOW.sess._restoreBuf === null && !!NOW.sess._normalizer, '…attached as a dtach survivor is: its catch-up and its FENCE (this wrapper answers one) handed to the attach, the read\'s end cleared, the normalizer made', { opts: o && { catchUp: !!o.catchUp, fence: !!o.fence } });
+    const OLD = await reopen(require(path.join(ROOT, BR_REL)), { says: false });
+    ok(OLD.opened.length === 1 && typeof OLD.opened[0].offset === 'number' && OLD.sess.buffer === '' && OLD.warned.some((x) => x.includes('does not attach at its file\'s end (an older agent)')), `an OLDER daemon (no pipe-attach-end): the release's road kept — its offset the history file's size (${OLD.opened[0] && OLD.opened[0].offset}), nothing read beside its replay — and SAID`, { opened: OLD.opened, warned: OLD.warned });
+    // r5757 (3): A CONVERSATION THAT HAD ENDED before the restart — attached at its END it brings nothing more, not even its exit line
+    const END = await reopen(require(path.join(ROOT, BR_REL)), { exited: 0 });
+    ok(END.exits.length === 1 && END.exits[0].exitCode === 0 && END.opened[0].offset === 'end', `a conversation that had ENDED before the restart: attached at its END nothing more comes (not even its exit line) — the hub ends it from the open's OWN answer (exited 0), on the shim's exit road, ONCE (${END.exits.length})`, { exits: END.exits });
+    ok(NOW.exits.length === 0, '…and a running one is never ended by its open (its answer names no exit)', { exits: NOW.exits });
+    const NOEND = require(M.write(BR_REL, anchored(BR_SRC, "      if (h.ready && typeof h.ready.then === 'function') h.ready.then(", "      if (false) h.ready.then(", 'pipe-ended-unread'), 'pipe-ended-unread'));
+    const NE = await reopen(NOEND, { exited: 0 });
+    ok(NE.exits.length === 0 && NE.opened[0].offset === 'end', 'RED: the open\'s answer unread — the ended conversation stays «running» after the restart (nothing more ever comes on a tail attached at its end)', { exits: NE.exits });
+    const REL = await reopen(RELROAD);
+    ok(REL.draw.bubbles === 0 && REL.draw.rows === 0 && REL.opened.length === 1 && typeof REL.opened[0].offset === 'number', `RED: the release's re-open — nothing of the held message drawn (${REL.draw.bubbles} bubble, ${REL.draw.rows} strip row) and the daemon asked from the history file's size (${REL.opened[0] && REL.opened[0].offset}), an offset into another file`, REL.draw);
+  } finally { await stopWrapper(w); }
 }
 for (const r of copiesCensus(M.files, M.dir, ROOT, { minCopies: 3, label: 'B-5a4d ring ' })) ok(r.pass, r.name + (r.pass ? '' : ' — ' + r.detail));
 
