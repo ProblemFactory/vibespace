@@ -63,7 +63,7 @@ export async function runReadersScenes({ w, ok, D, L, VE, LF, WSBase, until }) {
     }
     // 主开发's must-holds (2026-11-15 09:16Z) — ordinary logins that must FINISH: a form posting to a sibling host of the same site, a
     // single-page login, a two-step login in one document, a user-name-first login
-    if (u.pathname === '/sib/login') return page(`<form method="POST" action="https://auth.example.com:${sibPort}/sib/session"><input id="spw" name="pw" type="password"><button id="go" type="submit">Sign in</button></form>`, 'Sign in');
+    if (u.pathname === '/sib/login') { const hold = Math.min(5000, Number(u.searchParams.get('hold')) || 0); const send = () => page(`<form method="POST" action="https://auth.example.com:${sibPort}/sib/session"><input id="spw" name="pw" type="password"><button id="go" type="submit">Sign in</button></form>`, 'Sign in'); if (hold) { setTimeout(send, hold); return undefined; } return send(); }   // (r5790: `hold` = its first answer held, the race placed at will)
     if (u.pathname === '/sib/welcome' || u.pathname === '/usr/welcome') return page('<h1 id="done">Signed in</h1>', 'Signed in');
     if (u.pathname === '/spa/login') return page('<div id="app"><input id="spw" type="password"><button id="go" onclick="go()">Sign in</button></div><script>async function go(){const v=document.getElementById("spw").value;await fetch("/spa/session",{method:"POST",body:"pw="+encodeURIComponent(v)});document.getElementById("app").innerHTML="<h1 id=done>Welcome to the app</h1>";history.pushState({},"","/spa/home");}</script>', 'App');
     if (u.pathname === '/two/login') return page('<div id="app"><input id="spw" type="password"><button id="go" onclick="go()">Sign in</button></div><script>async function go(){const v=document.getElementById("spw").value;await fetch("/two/session",{method:"POST",body:"pw="+encodeURIComponent(v)});document.getElementById("app").innerHTML="<label>Code <input id=code type=text></label><button id=verify onclick=ver()>Verify</button>";}async function ver(){await fetch("/two/verify",{method:"POST",body:"code="+encodeURIComponent(document.getElementById("code").value)});document.getElementById("app").innerHTML="<h1 id=done>Signed in</h1>";}</script>', 'Two steps');
@@ -114,7 +114,10 @@ export async function runReadersScenes({ w, ok, D, L, VE, LF, WSBase, until }) {
     const sid = (await raw.call('Target.attachToTarget', { targetId: tid, flatten: true })).result.sessionId;
     await raw.call('Page.enable', {}, sid);
     await raw.call('Runtime.enable', {}, sid);
-    await until(async () => { const r = await raw.call('Runtime.evaluate', { expression: 'document.readyState', returnByValue: true }, sid); return r.result && r.result.result && r.result.result.value === 'complete'; }, 8000, 50);
+    // 主开发 r5790 (the release's L1 red, placed by reading): wait for the tab AT the address it asked — a new tab's initial about:blank
+    // answers readyState «complete» before the asked page commits, and a scene that read its frame tree or filled then judged that blank
+    const want = /^https?:/.test(p) ? p : SO + p;
+    await until(async () => { const r = await raw.call('Runtime.evaluate', { expression: 'document.readyState + " " + location.href', returnByValue: true }, sid); const v = r.result && r.result.result ? String(r.result.result.value || '') : ''; return v.startsWith('complete ') && v.slice('complete '.length).startsWith(want); }, 8000, 50);
     await watched(tid);
     return { tid, sid };
   };
@@ -390,6 +393,23 @@ export async function runReadersScenes({ w, ok, D, L, VE, LF, WSBase, until }) {
     });
     // ── 主开发's MUST-HOLDS (2026-11-15 09:16Z): ORDINARY LOGINS FINISH ─────────────────────────────────────────────────────
     await scene('must-hold: a form posting to a sibling host of the same site', async () => {
+      // r5790 RED AT WILL (the race placed by the page's own server, never load): the sibling page's first answer held 1.5 s — the release's
+      // wait (the new tab's readyState, its initial blank answers it) reads the frame tree before the commit (no site); the wait on the
+      // asked address reads Chrome's own registrable domain
+      {
+        const urlH = `${SIBO}/sib/login?hold=1500`;
+        const tH = await raw.call('Target.createTarget', { url: urlH }); const tidH = tH.result && tH.result.targetId;
+        const sidH = (await raw.call('Target.attachToTarget', { targetId: tidH, flatten: true })).result.sessionId;
+        await raw.call('Runtime.enable', {}, sidH);
+        const siteNow = async () => { const r = await raw.call('Page.getFrameTree', {}, sidH); return r.result && r.result.frameTree ? String(r.result.frameTree.frame.domainAndRegistry || '') : ''; };
+        await until(async () => { const r = await raw.call('Runtime.evaluate', { expression: 'document.readyState', returnByValue: true }, sidH); return r.result && r.result.result && r.result.result.value === 'complete'; }, 8000, 50);   // the release's wait
+        const regOld = await siteNow();
+        await until(async () => { const r = await raw.call('Runtime.evaluate', { expression: 'document.readyState + " " + location.href', returnByValue: true }, sidH); const v = r.result && r.result.result ? String(r.result.result.value || '') : ''; return v.startsWith('complete ') && v.slice('complete '.length).startsWith(urlH); }, 8000, 50);   // the cure's wait
+        const regNew = await siteNow();
+        say('must-hold sibling host, its race placed', { regOld, regNew });
+        ok(regOld === '' && regNew === 'example.com', 'RED AT WILL (r5790): the sibling page held 1.5 s by its own server — the release\'s wait (the blank tab\'s readyState) reads the frame tree before the commit, with no site; the wait on the asked address reads Chrome\'s own site', { regOld, regNew });
+        await raw.call('Target.closeTarget', { targetId: tidH });
+      }
       const { tid, sid } = await newTab(`${SIBO}/sib/login`);
       const ft = await raw.call('Page.getFrameTree', {}, sid);
       const reg = ft.result && ft.result.frameTree ? String(ft.result.frameTree.frame.domainAndRegistry || '') : '';
@@ -398,7 +418,8 @@ export async function runReadersScenes({ w, ok, D, L, VE, LF, WSBase, until }) {
       await evalOn(sid, "document.getElementById('go').click()");
       await until(() => evs(sid, 'Page.frameNavigated', t0).some((x) => /\/sib\/welcome/.test(String(x.m.params.frame.url || ''))), 8000); await sleep(200);
       const lv = door1(tid);
-      facts.mustSibling = { chromeSite: reg, fill: Boolean(f && f.ok), posted: posted('/sib/session'), onWelcome: /\/sib\/welcome/.test(String(((await raw.call('Target.getTargetInfo', { targetId: tid })).result || {}).targetInfo?.url || '')), readable: lv.ok === true };
+      facts.mustSibling = { chromeSite: reg, fill: Boolean(f && f.ok), ...(f && !f.ok ? { fillCode: String(f.code || ''), fillError: String(f.error || '').slice(0, 200) } : {}),   // (r5790: a fill that did not happen says why)
+        posted: posted('/sib/session'), onWelcome: /\/sib\/welcome/.test(String(((await raw.call('Target.getTargetInfo', { targetId: tid })).result || {}).targetInfo?.url || '')), readable: lv.ok === true };
       say('must-hold sibling host', facts.mustSibling);
       ok(reg === 'example.com' && facts.mustSibling.fill && facts.mustSibling.posted && facts.mustSibling.onWelcome && facts.mustSibling.readable,
         'MUST-HOLD on real Chrome (L1): a login form on www.example.com posting to auth.example.com — the same site by Chrome\'s own registrable domain — FINISHES: the credential reaches the sibling host, the tab lands on the signed-in page, and the agent reads it', facts.mustSibling);
