@@ -836,6 +836,21 @@ const POOL_THRESH = require('../account-pool-auto.js').THRESH;
 const OFFER_HOT = Object.freeze({ 'plan:5h': POOL_THRESH.fiveHour.hot, 'plan:7d': POOL_THRESH.weekly.hot, model: POOL_THRESH.weekly.hot });   // the pool's hot line, % left
 const _offerRows = new Map(), _offerWalkAt = new Map(), _offerWalkTimer = new Map(), _offerQueue = [];
 let _offerBusy = false;
+// r5798 (THE VENDOR LAW): AN OFFERED READING MAY CAUSE A CONTINUE; IT NEVER CAUSES A USAGE READ AND NEVER SCHEDULES ONE. The ids whose
+// pre-fire gate is being asked by an offer right now (set around the one synchronous ask): beforeAutoResumeFire reads it before its first
+// await and then judges on what is filed — no pool pass, no probe, no re-arm, no wall ladder — so the release's schedule of reads is untouched
+const _offerGates = new Set();
+/** r5798's companion: THE GATE's OWN JUDGEMENT ON WHAT IS FILED (no read, no schedule, no move) — the one rule the offer asks before it
+ *  asks anyone and the offered gate answers with: the conversation's account's verdict (quotaVerdictFor: every bucket under its hot line,
+ *  the model's own cap, the pool's member refusals; a verdict «held» and not usable refuses) and, in a pool, the member its link names. */
+function gateOnFiled(session) {
+  const now = Date.now(), model = sessionModelFor(session), scope = _wallScope(session), a = accounts.get(scope), pooled = !!a && a.type === 'pooled';
+  const v = quotaVerdictFor(scope, { model, session, now });
+  if (!v || v.usable === false || (v.held && v.usable !== true)) return { ok: false, why: String((v && v.reason) || 'not usable on the filed reading').slice(0, 200) };
+  const lv = pooled && !v.held ? linkHold(session, scope, model, v, now) : null;
+  if (lv) return { ok: false, why: String(lv.reason || 'the member its link names cannot serve').slice(0, 200) };
+  return { ok: true, why: null };
+}
 function offerFiled(e) {
   if (!e || e.direct || !e.key || !Array.isArray(e.lanes) || !e.lanes.length) return;
   if (!e.cacheDir || path.resolve(String(e.cacheDir)) !== path.resolve(USAGE_CACHE_DIR)) return;
@@ -878,7 +893,12 @@ function offerNext() {
   _offerBusy = true;
   const s = activeSessions.get(q.id);
   let r = null;
-  try { r = s ? getAutoResume()?.noteLanesOffered?.(q.id, q.rows, { member: q.member, hotPct: OFFER_HOT }) : null; } catch { r = null; }
+  let filed = null;
+  try { filed = s ? gateOnFiled(s) : null; } catch { filed = null; }   // r5798: never walked to a gate that would refuse it on this reading
+  if (filed && filed.ok) {
+    _offerGates.add(q.id);
+    try { r = getAutoResume()?.noteLanesOffered?.(q.id, q.rows, { member: q.member, hotPct: OFFER_HOT }); } catch { r = null; } finally { _offerGates.delete(q.id); }
+  }
   const done = () => { _offerBusy = false; offerNext(); };
   if (!r || !r.fired) { done(); return; }   // nothing was asked: the next at once
   const started = Date.now();
@@ -4853,7 +4873,9 @@ async function beforeClaimFire(id, session, { claimOn = null } = {}) {
 }
 async function beforeAutoResumeFire(id, session, { personAsked = false } = {}) {
   const gateTick = arguments[2] && arguments[2].tick ? arguments[2].tick : null;   // r6226: the TICK's context, handed by a timed fire only (never a press's)
+  const offered = _offerGates.has(id);   // r5798: read before the first await — the offer road's mark is set only around its synchronous ask
   try {
+    if (offered) { await gateTurn(); return !accountsHeld() && gateOnFiled(session).ok; }   // no pool pass, no probe, no re-arm, no wall ladder
     // ONE GATE PER TURN (acceptance r4, the burst — repro/accept-r3/skeptic-r3a-gate-burst-fs.mjs): a tick fires every due
     // conversation's gate in ONE macrotask (60 conversations × 14 members: 500–600 ms of decisions in the tick, base and r3
     // alike), and every gate awaiting one probe resumed in ONE microtask drain — each gate now decides in its own turn

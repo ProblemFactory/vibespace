@@ -52,15 +52,17 @@ function ok(c, name, detail) { if (c) { passed++; say(`  ✓ ${name}`); } else {
 // B-9a24 U1 follow (r5505): a copy of tree T where ONLY src/server/usage-pool-engine.js carries a plant (`from` → `to`, `from` once);
 // every other file is the tree's own by symlink; the edit is editAnchor's (an anchor not there once is RED by name). → { M, planted }
 function engineCopyOf(T, from, to, tag) {
+  const pairs = Array.isArray(from) ? from : [[from, to]];   // r5798: several plants at once (the tip as it stood: two lines)
   const ENG = fs.readFileSync(path.join(T, 'src/server/usage-pool-engine.js'), 'utf8');
   const M = fs.mkdtempSync(path.join(ROOT, tag + '-')), lnk = (rel) => fs.symlinkSync(path.join(T, rel), path.join(M, rel));
   for (const e of fs.readdirSync(T)) if (e !== 'src') { try { lnk(e); } catch { } }
   fs.mkdirSync(path.join(M, 'src', 'server'), { recursive: true });
   for (const e of fs.readdirSync(path.join(T, 'src'))) if (e !== 'server') lnk(path.join('src', e));
   for (const e of fs.readdirSync(path.join(T, 'src', 'server'))) if (e !== 'usage-pool-engine.js') lnk(path.join('src', 'server', e));
-  const mut = editAnchor(ENG, from, to, 'src/server/usage-pool-engine.js');
+  let mut = ENG;
+  for (const [f, t] of pairs) mut = editAnchor(mut, f, t, 'src/server/usage-pool-engine.js');
   fs.writeFileSync(path.join(M, 'src/server/usage-pool-engine.js'), mut);
-  return { M, planted: mut.includes(to) && !mut.includes(from) };
+  return { M, planted: pairs.every(([f, t]) => mut.includes(t) && !mut.includes(f)) };
 }
 function editAnchor(text, from, to, file, mode = 'one') {
   const t = String(text), re = from instanceof RegExp, many = mode !== 'one' || (re && from.global);
@@ -150,6 +152,53 @@ const capOf = (q, v) => (v && Array.isArray(v.scopedWeekly) ? v.scopedWeekly.fin
 const capState = (q, v) => { const b = capOf(q, v); return b ? q.windowDisplay(b, Date.now()).state : 'none'; };
 
 // ── the REAL pool engine (the storm harness shape): two members, Fable 100 % on both, the pool default on B ──────────────
+// B-9a24 U2 (r5798): THE OFFER's SCENE — N conversations armed on A (and one on B), the hub restarted (a new auto-resume over the same
+// data folder), then ONE reading of A filed by a refresh's write. Options: the gate ('real' = the engine's own beforeAutoResumeFire with a
+// usage probe that COUNTS its starts; 'veto' = a gate that refuses), the spend authorizer's answer, a continue already pending on one
+// conversation (the breaker's fire-pending), the week's use on A, and an account that walls again after the k-th continue
+async function offerScene(tree, { n = 3, gate = 'real', spend = true, pending = null, weekly = 0.08, rewallAfter = 0, second = true, waitMs = 2000 } = {}) {
+  const r = reqOf(tree), AR = r('./src/server/auto-resume.js'), W = r('./src/usage-cache-write.js'), SW = r('./src/store-writer.js');
+  let real = null, probes = 0, gates = 0, spendAsked = 0;
+  const probe = Object.assign(async () => { probes++; return false; }, { refusal: () => null });
+  const x = engineWorld(tree, { probe, offerTiming: { paceMs: 5, gateWaitMs: 2000, floorMs: 0, pollMs: 2 },
+    ar: { armedIds: () => real.armedIds(), statusFor: (id) => real.statusFor(id), noteQuotaReading: (...a) => real.noteQuotaReading(...a), noteLanesOffered: (...a) => (typeof real.noteLanesOffered === 'function' ? real.noteLanesOffered(...a) : undefined) } });
+  const raw = JSON.parse(fs.readFileSync(path.join(x.cacheDir, x.id.A + '.json'), 'utf8'));
+  fs.writeFileSync(path.join(x.cacheDir, x.id.A + '.json'), JSON.stringify({ ...raw, fiveHour: { ...raw.fiveHour, utilization: 1.0 }, scopedWeekly: [{ ...raw.scopedWeekly[0], utilization: 0.1 }] }));
+  const ids = Array.from({ length: n }, (_, i) => 's' + (i + 1)), ss = ids.map((sid) => x.mkSession(sid, 'A'));
+  const sB = x.mkSession('sB', 'B');
+  for (const s0 of [...ss, sB]) s0._autoResume = true;
+  const dataDir = fs.mkdtempSync(path.join(ROOT, 'arn-')), sent = [], at = [];
+  const rewall = () => { const t = Date.now(); muted(() => W.writeCacheObject({ cacheDir: x.cacheDir, key: x.id.A, obj: { ...raw, fetchedAt: t, source: 'on-demand', fiveHour: { utilization: 1.0, resetsAt: S + 5 * 3600 }, sevenDay: { ...raw.sevenDay, utilization: weekly }, scopedWeekly: [{ ...raw.scopedWeekly[0], utilization: 0.1 }] }, measuredAt: t, source: 'on-demand', backend: 'claude' })); };
+  const mkAR = () => AR.create({ dataDir, activeSessions: x.sessions, serverSetting: () => true, log: () => { },
+    sendToSession: (id) => { sent.push(id); at.push(Date.now()); if (rewallAfter && sent.length === rewallAfter) rewall(); return true; },
+    fireIdentity: (id, s0) => { try { return x.eng.fireIdentityFor(s0); } catch { return null; } },
+    beforeFire: gate === 'real' ? (id, s0) => { gates++; return x.eng.beforeAutoResumeFire(id, s0); } : () => { gates++; return gate !== 'veto'; },
+    authorizeSpend: () => { spendAsked++; return spend ? { ok: true } : { ok: false, why: 'day-cap' }; }, noteSpend() { } });
+  real = mkAR();
+  for (const [i, sid] of [...ids, 'sB'].entries()) real.armIfEnabled(sid, [...ss, sB][i], Date.now() + 3600e3, '5h limit', { bucket: 'fiveHour' });
+  if (pending) {   // a continue delivered and not answered yet (the breaker's «fire-pending»), then the conversation armed again
+    const g0 = gates; real.fireNow(pending, 'a continue still out', {}); gates = g0;
+    for (let i = 0; i < 50 && !sent.includes(pending); i++) await new Promise((res) => setTimeout(res, 2));
+    sent.length = 0; at.length = 0;
+    real.armIfEnabled(pending, ss[ids.indexOf(pending)], Date.now() + 3600e3, '5h limit', { bucket: 'fiveHour' });
+  }
+  try { SW.storeWriter().flushSync([path.join(dataDir, 'auto-resume.json')]); } catch { }
+  real = mkAR();   // THE RESTART: a new auto-resume over the same data folder — its waits are the ones on disk
+  const armedAfter = real.armedIds().length;
+  const spelling = ss.every((s0) => { try { return String(x.eng.fireIdentityFor(s0).key) === String(x.id.A); } catch { return false; } });
+  await new Promise((res) => setTimeout(res, 5));
+  const now = Date.now();
+  muted(() => W.writeCacheObject({ cacheDir: x.cacheDir, key: x.id.A, obj: { ...raw, fetchedAt: now, source: 'on-demand', fiveHour: { utilization: 0.03, resetsAt: S + 5 * 3600 }, sevenDay: { ...raw.sevenDay, utilization: weekly }, scopedWeekly: [{ ...raw.scopedWeekly[0], utilization: 0.1 }] }, measuredAt: now, source: 'on-demand', backend: 'claude' }));
+  const until = Date.now() + waitMs;
+  while (sent.length < Math.min(n, rewallAfter || n) && Date.now() < until) await new Promise((res) => setTimeout(res, 5));
+  await new Promise((res) => setTimeout(res, 60));
+  const first = sent.slice();
+  if (second) muted(() => W.writeCacheObject({ cacheDir: x.cacheDir, key: x.id.A, obj: { ...raw, fetchedAt: now + 50, source: 'on-demand', fiveHour: { utilization: 0.04, resetsAt: S + 5 * 3600 }, sevenDay: { ...raw.sevenDay, utilization: weekly }, scopedWeekly: [{ ...raw.scopedWeekly[0], utilization: 0.1 }] }, measuredAt: now + 50, source: 'on-demand', backend: 'claude' }));
+  await new Promise((res) => setTimeout(res, 80));
+  const gaps = at.slice(1).map((t, i) => t - at[i]);
+  return { first, all: sent.slice(), armedAfter, spelling, gaps, probes, gates, spendAsked };
+}
+const offerSaid = (z) => `after the restart ${z.armedAfter} waits on disk · the event's account and the fire's identity one spelling: ${z.spelling} · one reading of A filed by a refresh ⇒ continued ${z.first.join(',') || 'nobody'} (gaps ${z.gaps.join('/') || '-'} ms; usage door starts ${z.probes}) · a second reading ⇒ ${z.all.length - z.first.length} more`;
 function engineWorld(T, { def = 'B', fableA = 1.0, fableB = 1.0, ar = null, probe = null, offerTiming = null } = {}) {
   const r = reqOf(T);
   const engMod = r('./src/server/usage-pool-engine.js'), { AccountManager } = r('./src/accounts.js'), { ClaudeCodeAdapter } = r('./src/adapters/claude-code.js');
@@ -898,48 +947,40 @@ const LEGS = {
   // (a refresh's write, not any of their turns): each is asked its continue EXACTLY ONCE, one at a time, through its own reading edge.
   // RED: the release had no offer — only a conversation's own turn's reading reached its wait — so nobody continued
   async 'offer-n'(T) {
-    const r = reqOf(T), AR = r('./src/server/auto-resume.js'), W = r('./src/usage-cache-write.js'), SW = r('./src/store-writer.js');
-    const scene = async (tree, { waitMs = 2000 } = {}) => {
-      let real = null;
-      const x = engineWorld(tree, { offerTiming: { paceMs: 5, gateWaitMs: 2000, floorMs: 0, pollMs: 2 },
-        ar: { armedIds: () => real.armedIds(), statusFor: (id) => real.statusFor(id), noteQuotaReading: (...a) => real.noteQuotaReading(...a), noteLanesOffered: (...a) => (typeof real.noteLanesOffered === 'function' ? real.noteLanesOffered(...a) : undefined) } });
-      const raw = JSON.parse(fs.readFileSync(path.join(x.cacheDir, x.id.A + '.json'), 'utf8'));
-      fs.writeFileSync(path.join(x.cacheDir, x.id.A + '.json'), JSON.stringify({ ...raw, fiveHour: { ...raw.fiveHour, utilization: 1.0 }, scopedWeekly: [{ ...raw.scopedWeekly[0], utilization: 0.1 }] }));
-      const ids = ['s1', 's2', 's3'], ss = ids.map((sid) => x.mkSession(sid, 'A'));
-      const sB = x.mkSession('s4', 'B');   // armed on the OTHER account: A's reading is not its reading
-      for (const s0 of [...ss, sB]) s0._autoResume = true;
-      const dataDir = fs.mkdtempSync(path.join(ROOT, 'arn-')), sent = [], at = [];
-      const mkAR = () => AR.create({ dataDir, activeSessions: x.sessions, serverSetting: () => true, log: () => { },
-        sendToSession: (id) => { sent.push(id); at.push(Date.now()); return true; }, fireIdentity: (id, s0) => { try { return x.eng.fireIdentityFor(s0); } catch { return null; } },
-        beforeFire: () => true, authorizeSpend: () => ({ ok: true }), noteSpend() { } });
-      real = mkAR();
-      for (const [i, sid] of [...ids, 's4'].entries()) real.armIfEnabled(sid, [...ss, sB][i], Date.now() + 3600e3, '5h limit', { bucket: 'fiveHour' });
-      try { SW.storeWriter().flushSync([path.join(dataDir, 'auto-resume.json')]); } catch { }
-      real = mkAR();   // THE RESTART: a new auto-resume over the same data folder — its waits are the ones on disk
-      const armedAfter = real.armedIds().length;
-      const spelling = ss.every((s0) => { try { return String(x.eng.fireIdentityFor(s0).key) === String(x.id.A); } catch { return false; } });
-      await new Promise((res) => setTimeout(res, 5));
-      const now = Date.now();
-      muted(() => W.writeCacheObject({ cacheDir: x.cacheDir, key: x.id.A, obj: { ...raw, fetchedAt: now, source: 'on-demand', fiveHour: { utilization: 0.03, resetsAt: S + 5 * 3600 }, scopedWeekly: [{ ...raw.scopedWeekly[0], utilization: 0.1 }] }, measuredAt: now, source: 'on-demand', backend: 'claude' }));
-      const until = Date.now() + waitMs;   // the waits answer within a few paces; the red waits a bounded 30 paces for none
-      while (sent.length < 3 && Date.now() < until) await new Promise((res) => setTimeout(res, 5));
-      await new Promise((res) => setTimeout(res, 40));
-      const first = sent.slice();
-      // a SECOND reading of A: every wait it opened is spent — nothing is asked twice
-      muted(() => W.writeCacheObject({ cacheDir: x.cacheDir, key: x.id.A, obj: { ...raw, fetchedAt: now + 50, source: 'on-demand', fiveHour: { utilization: 0.04, resetsAt: S + 5 * 3600 }, scopedWeekly: [{ ...raw.scopedWeekly[0], utilization: 0.1 }] }, measuredAt: now + 50, source: 'on-demand', backend: 'claude' }));
-      await new Promise((res) => setTimeout(res, 60));
-      const gaps = at.slice(1).map((t, i) => t - at[i]);
-      return { first, all: sent.slice(), armedAfter, spelling, gaps };
-    };
-    const a = await quiet(() => scene(T)).then((q) => q.r);
-    const okA = a.armedAfter === 4 && a.spelling && a.first.slice().sort().join(',') === 's1,s2,s3' && a.all.length === 3 && a.gaps.every((g) => g >= 4);
-    const said = (z) => `after the restart ${z.armedAfter} waits on disk · the event's account and the fire's identity one spelling: ${z.spelling} · one reading of A filed by a refresh ⇒ continued ${z.first.join(',') || 'nobody'} (gaps ${z.gaps.join('/') || '-'} ms) · a second reading ⇒ ${z.all.length - z.first.length} more`;
-    if (path.resolve(T) !== REPO) return { ok: okA, detail: said(a) };
+    const a = await offerScene(T);
+    const okA = a.armedAfter === 4 && a.spelling && a.first.slice().sort().join(',') === 's1,s2,s3' && a.all.length === 3 && a.gaps.every((g) => g >= 4) && a.probes === 0;
+    if (path.resolve(T) !== REPO) return { ok: okA, detail: offerSaid(a) };
     const cp = engineCopyOf(T, '\nusageWrite.onLanesRead(offerFiled);\n', '\n/* the plant: no offer (the release) */\n', 'offer');
-    const b = cp.planted ? await quiet(() => scene(cp.M, { waitMs: 150 })).then((q) => q.r) : null;
-    if (!b) { skip('offer-n RED CONTROL (no offer): its plant was not in force — not judged'); return { ok: okA, detail: said(a) }; }
+    const b = cp.planted ? await offerScene(cp.M, { waitMs: 150 }) : null;
+    if (!b) { skip('offer-n RED CONTROL (no offer): its plant was not in force — not judged'); return { ok: okA, detail: offerSaid(a) }; }
     const redOk = b.all.length === 0 && b.armedAfter === 4;
-    return { ok: okA && redOk, detail: `${said(a)} || RED CONTROL, the release's road (no offer): ${said(b)} (${redOk ? 'nobody continued, as at the release' : 'NOT the release\'s answer'})` };
+    return { ok: okA && redOk, detail: `${offerSaid(a)} || RED CONTROL, the release's road (no offer): ${offerSaid(b)} (${redOk ? 'nobody continued, as at the release' : 'NOT the release\'s answer'})` };
+  },
+  // r5798 THE VENDOR LAW: AN OFFERED READING NEVER CAUSES A USAGE READ AND NEVER SCHEDULES ONE. The usage door's starts are counted over the
+  // offer's WHOLE road, through the REAL pre-fire gate: none when the offers continue, none when the gate would refuse (the weekly window at
+  // 97 %, under its hot line: the offer asks nobody). RED: the tip as it stood (5280555dc: the offer asked without the gate's rule, and the
+  // gate probed on the offer's road) starts the door
+  async 'offer-reads'(T) {
+    const a = await offerScene(T), k = await offerScene(T, { weekly: 0.97, waitMs: 400 });
+    const okA = a.probes === 0 && a.all.length === 3 && k.probes === 0 && k.all.length === 0 && k.gates === 0;
+    const said = `continued ${a.all.length}, usage door starts ${a.probes} · the week at 97 %: continued ${k.all.length}, gates ${k.gates}, usage door starts ${k.probes}`;
+    if (path.resolve(T) !== REPO) return { ok: okA, detail: said };
+    const cp = engineCopyOf(T, [
+      ['  if (filed && filed.ok) {\n', '  if (true) {   // the plant: no gate rule before the ask (5280555dc)\n'],
+      ['    if (offered) { await gateTurn(); return !accountsHeld() && gateOnFiled(session).ok; }', '    if (false) { }   // the plant: the gate probes on the offer road (5280555dc)'],
+    ], 'reads');
+    const b = cp.planted ? await offerScene(cp.M, { weekly: 0.97, waitMs: 400 }) : null;
+    if (!b) { skip('offer-reads RED CONTROL (the tip as it stood): its plant was not in force — not judged'); return { ok: okA, detail: said }; }
+    const redOk = b.probes >= 1;
+    return { ok: okA && redOk, detail: `${said} || RED CONTROL, the tip as it stood: the week at 97 % ⇒ gates ${b.gates}, usage door starts ${b.probes} (${redOk ? 'the offer started the vendor read' : 'NOT the tip\'s answer'})` };
+  },
+  // r5798: AN OFFERED CONTINUE IS STOPPED BY EACH DOOR ALONE — the pre-fire gate, the spend authorizer, the breaker (a continue still
+  // pending on the conversation) — and AN ACCOUNT THAT WALLS AGAIN AFTER THE THIRD CONTINUE stops the rest (five armed, three sent)
+  async 'offer-stops'(T) {
+    const g = await offerScene(T, { gate: 'veto', waitMs: 300 }), sp = await offerScene(T, { spend: false, waitMs: 300 }), br = await offerScene(T, { pending: 's1', gate: 'pass', waitMs: 400 });
+    const rw = await offerScene(T, { n: 5, rewallAfter: 3, second: false, waitMs: 800 });
+    const ok = g.all.length === 0 && g.gates >= 1 && sp.all.length === 0 && sp.spendAsked >= 1 && !br.all.includes('s1') && br.all.length === 2 && rw.all.length === 3;
+    return { ok, detail: `the gate alone vetoes ⇒ continued ${g.all.length} (gates ${g.gates}) · the spend authorizer alone refuses ⇒ ${sp.all.length} (asked ${sp.spendAsked}) · s1's continue still pending (the breaker) ⇒ s1 not sent again: ${!br.all.includes('s1')}, the others ${br.all.join(',') || 'none'} · five armed, the account walls again after the third ⇒ ${rw.all.length} sent` };
   },
   // THE LANE TEST (PURE offerSnapshot): an offer opens only the wait's OWN lane, measured after the wait was armed, not a refusal, under the
   // pool's hot line; a cap only where the ONE spelling gives the row's own lane (a family name that differs from the display name opens
@@ -959,12 +1000,13 @@ const LEGS = {
       cap: O({ rows: [row('plan:5h', 3), row(fable, 2), row('model:other', 100)], armBucket: 'scoped', armLane: Q.scopedLimitId('fable'), armScopedName: 'fable', armedAt: t0, hotPct: HOT }),
       capNames: O({ rows: [row(opus, 2)], armBucket: 'scoped', armLane: Q.scopedLimitId('opus'), armScopedName: 'opus', armedAt: t0, hotPct: HOT }),
       noBucket: O({ rows: [row('plan:5h', 3)], armBucket: null, armLane: 'plan:5h', armedAt: t0, hotPct: HOT }),
+      noHot: O({ rows: [row('plan:5h', 3)], armBucket: 'fiveHour', armLane: 'plan:5h', armedAt: t0, hotPct: null }),   // r5798: no line to judge by refuses (the safe side)
     };
     const w = (x) => (x.snapshot ? JSON.stringify(x.snapshot) : x.why);
     const ok = !!cases.own5h.snapshot && cases.own5h.snapshot.fiveHour.utilization === 0.03 && cases.own5h.snapshot.sevenDay.utilization === 0.4 && !cases.own5h.snapshot.scopedWeekly
       && cases.other7d.why === 'lane-not-measured' && cases.early.why === 'measured-before-the-wait' && cases.refused.why === 'refused' && cases.hot.why === 'over-the-hot-line'
       && !!cases.cap.snapshot && cases.cap.snapshot.scopedWeekly.length === 1 && cases.cap.snapshot.scopedWeekly[0].name === 'fable' && cases.cap.snapshot.scopedWeekly[0].utilization === 0.02
-      && cases.capNames.why === 'lane-not-measured' && cases.noBucket.why === 'no-lane';
+      && cases.capNames.why === 'lane-not-measured' && cases.noBucket.why === 'no-lane' && cases.noHot.why === 'no-hot-line';
     return { ok, detail: Object.entries(cases).map(([k, v]) => `${k} ⇒ ${w(v)}`).join(' · ') };
   },
   // THE OFFER's WIRING (r5330 (5), (9)): the statusline's direct write says so on its event and is offered to no wait (a pin: the leg
@@ -977,11 +1019,14 @@ const LEGS = {
     const pins = {
       directSaid: /fn\(\{ key, cacheDir, lanes: statedNow, direct: true \}\)/.test(W) && n(W, /direct: true/g) === 1,
       directSkipped: /function offerFiled\(e\) \{\n  if \(!e \|\| e\.direct \|\|/.test(E),
-      oneListener: n(E, /usageWrite\.onLanesRead\(/g) === 1 && /\nusageWrite\.onLanesRead\(offerFiled\);\n/.test(E),
+      oneListener: n(E, /usageWrite\.onLanesRead\(offerFiled\)/g) === 1 && /\nusageWrite\.onLanesRead\(offerFiled\);\n/.test(E),   // the offer's ONE listener (the release's ladder hears the same event: ladderHearsFiled)
       throughTheEdge: n(E, /noteLanesOffered/g) === 3 && /getAutoResume\(\)\?\.noteLanesOffered\?\.\(q\.id, q\.rows, \{ member: q\.member, hotPct: OFFER_HOT \}\)/.test(E),   // noteLanesOffered three times: the comment, the walk's guard, the one ask
       shapePace: /Number\(OT\.paceMs \?\? 2500\), OFFER_GATE_WAIT_MS = Number\(OT\.gateWaitMs \?\? 90e3\), OFFER_WALK_FLOOR_MS = Number\(OT\.floorMs \?\? 20e3\)/.test(E),
       token: /const READING_EDGE = Symbol\(/.test(A) && !/via === 'reading'|via: 'reading'/.test(A) && n(A, /via: READING_EDGE/g) === 1,   // stale-pins: kept (an absence check: the release's string origin)
-      capOnItsMember: /origin\.via === READING_EDGE && \(!origin\.member \|\| origin\.member === key2\)\) && capHeld\(id, session, key2\)/.test(A),
+      capOnItsMember: /origin\.via === READING_EDGE && \(!origin\.member \|\| \(origin\.member === key2 && a2 && a2\.bucket === 'scoped'\)\)\) && capHeld\(id, session, key2\)/.test(A),
+      // r5798: the offer road's gate judges on what is filed — no pool pass, no probe, no re-arm, no ladder — and the offer asks it first
+      offerRoadReadsNothing: /const offered = _offerGates\.has\(id\);/.test(E) && /if \(offered\) \{ await gateTurn\(\); return !accountsHeld\(\) && gateOnFiled\(session\)\.ok; \}/.test(E)
+        && /filed = s \? gateOnFiled\(s\) : null;/.test(E) && /_offerGates\.add\(q\.id\);/.test(E) && n(E, /_offerGates\.add\(/g) === 1,
     };
     const bad = Object.entries(pins).filter(([, v]) => !v).map(([k]) => k);
     return { ok: !bad.length, detail: bad.length ? `pins gone: ${bad.join(', ')}` : `${Object.keys(pins).length} pins: ${Object.keys(pins).join(', ')}` };

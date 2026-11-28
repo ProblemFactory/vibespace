@@ -2386,7 +2386,7 @@ await (async () => {
   ];
   for (const [n, c] of tbl) ok('18b. PURE: ' + n, c);
   // THE MODULE: an arm at the plan's reset, the stop fact a model's cap three hours on; the gate may move the conversation
-  const scene = (mod, { member = 'A', model = 'claude-opus-5-5', gateMovesTo = null, capAt = T + 3 * 3600e3, doors = false, offers = false } = {}) => {
+  const scene = (mod, { member = 'A', model = 'claude-opus-5-5', gateMovesTo = null, capAt = T + 3 * 3600e3, doors = false, offers = false, armBucket = 'scoped', offerOwnFirst = false } = {}) => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-ar-mcap-')), sent = [], logs = [], lists = [], sessions = new Map();
     let on = member;
     const ar = mod.create({ dataDir: dir, activeSessions: sessions, serverSetting: () => true, log: (l) => logs.push(String(l)), onListChange: () => lists.push(1),
@@ -2394,20 +2394,28 @@ await (async () => {
       beforeFire: () => { if (gateMovesTo) on = gateMovesTo; return true; } });
     sessions.set('m', sess({ _stoppedBy: { ...cap, resetsAt: capAt } }));
     const plan = T + 3600e3;
-    ar.armIfEnabled('m', sessions.get('m'), plan, 'usage limit', { bucket: 'scoped', scopedName: 'opus' });
+    ar.armIfEnabled('m', sessions.get('m'), plan, 'usage limit', armBucket === 'scoped' ? { bucket: 'scoped', scopedName: 'opus' } : { bucket: armBucket });
+    const pre = {};
+    if (offerOwnFirst && typeof ar.noteLanesOffered === 'function') {   // r5798: ITS account's 5h reading offered while the wait is still the plan's (before its reset)
+      ar.noteLanesOffered('m', [{ lane: 'plan:5h', at: Date.now() + 1, usedPct: 2, resetsAt: Math.floor(Date.now() / 1000) + 3600, mark: false }], { member: 'A', hotPct: { 'plan:5h': 10, 'plan:7d': 5, model: 5 } });
+      const a0 = ar._armed.get('m');
+      Object.assign(pre, { ownFirst: sent.length, bucketAfter: a0 ? a0.bucket : null, saidFirst: logs.filter((l) => /m: the wall was the opus cap/.test(l)).length });
+    }
     ar.tick(plan + GRACE_MS + 1);
     const a = ar._armed.get('m');
-    const out = { sent: sent.length, resetsAt: a ? a.resetsAt : null, watch: a ? !!a.watch : null, said: logs.filter((l) => /m: the wall was the opus cap, which resets at .* not continued/.test(l)).length, lists: lists.length };
+    const out = { ...pre, sent: sent.length, resetsAt: a ? a.resetsAt : null, watch: a ? !!a.watch : null, said: logs.filter((l) => /m: the wall was the opus cap, which resets at .* not continued/.test(l)).length, lists: lists.length };
     if (doors && a && !sent.length) {   // the other doors onto the SAME member: a member read «usable», a reset claim — held, said no more
       out.wake = ar.fireNow('m', 'a member read usable'); out.claim = ar.fireNowOnClaim('m', 'a reset claim');
       out.sentDoors = sent.length; out.saidDoors = logs.filter((l) => /m: the wall was the opus cap/.test(l)).length; out.stillAt = (ar._armed.get('m') || {}).resetsAt;
     }
     if (offers && a && !sent.length) {   // B-9a24 U2 (r5330 (5)): the cap's hold is lifted only by the READING EDGE's own origin, and only on its account
-      const capRow = { lane: QM.scopedLimitId('opus'), at: Date.now() + 1, usedPct: 2, resetsAt: Math.floor(Date.now() / 1000) + 86400, mark: false };
+      const capRow = armBucket === 'scoped' ? { lane: QM.scopedLimitId('opus'), at: Date.now() + 1, usedPct: 2, resetsAt: Math.floor(Date.now() / 1000) + 86400, mark: false }
+        : { lane: 'plan:5h', at: Date.now() + 1, usedPct: 2, resetsAt: Math.floor(Date.now() / 1000) + 3600, mark: false };   // r5798: a wait on the PLAN window, stopped by the cap
       ar.fireNow('m', 'a plain origin handed in', { via: 'reading', wall: 'x' }); out.plain = sent.length;
       if (typeof ar.noteLanesOffered === 'function') {
-        ar.noteLanesOffered('m', [capRow], { member: 'B' }); out.otherMember = sent.length;   // a reading of ANOTHER account: the hold stands
-        ar.noteLanesOffered('m', [capRow], { member: 'A' }); out.ownMember = sent.length;     // a reading of ITS account stating the cap open: continued
+        const HOT = { 'plan:5h': 10, 'plan:7d': 5, model: 5 };   // the engine hands the pool's hot line (none = a refusal, r5798)
+        ar.noteLanesOffered('m', [capRow], { member: 'B', hotPct: HOT }); out.otherMember = sent.length;   // a reading of ANOTHER account: the hold stands
+        ar.noteLanesOffered('m', [capRow], { member: 'A', hotPct: HOT }); out.ownMember = sent.length;     // a reading of ITS account stating the cap open: continued
       }
     }
     if (a && !sent.length) {   // the cap's reset comes and LANDS (the fact's own reset now a minute behind the clock): the wait ends
@@ -2418,11 +2426,7 @@ await (async () => {
     return out;
   };
   const r = scene(real, { doors: true });
-  const rO = scene(real, { offers: true });
-  ok('18b. B-9a24 U2: a plain { via: \'reading\' } handed to fireNow lifts nothing (the edge\'s origin is the module\'s own token); an OFFERED reading of another account leaves the cap\'s hold; one of ITS account stating the cap open continues it', rO.plain === 0 && rO.otherMember === 0 && rO.ownMember === 1, JSON.stringify(rO));
-  const mP = mutantAr([["      if (!(origin && origin.via === READING_EDGE && (!origin.member || origin.member === key2)) && capHeld(id, session, key2)) return false;", "      if (!(origin && origin.via === 'reading') && capHeld(id, session, key2)) return false;   /* the release's string */"]]);
-  const rP = mP.mod ? scene(mP.mod, { offers: true }) : null;
-  ok('18b. RED: the release\'s string origin — a plain { via: \'reading\' } any caller hands in lifts the cap\'s hold', mP.hits === 1 && !!rP && rP.plain === 1, mP.err || JSON.stringify(rP));
+
   ok('18b. THE MODULE: the plan\'s window reset, the opus cap still stands on the same member ⇒ NOT continued, re-armed a minute after the cap\'s reset, said once, the list told; at that time it continues once', r.sent === 0 && r.resetsAt === T + 3 * 3600e3 + CAP_LAND_MS && r.watch === false && r.said === 1 && r.lists >= 1 && r.after === 1, JSON.stringify(r));
   ok('18b. THE MODULE: the other doors onto the SAME member (a member read «usable», a reset claim) are held too — nothing sent, the wait unchanged, nothing said again', r.sentDoors === 0 && r.saidDoors === 1 && r.stillAt === r.resetsAt, JSON.stringify(r));
   const rFar = scene(real, { capAt: T + 5 * 24 * 3600e3 });
@@ -2433,13 +2437,26 @@ await (async () => {
   ok('18b. THE MODULE: the pre-fire gate moves it onto another member ⇒ continued (the hold is asked AFTER the gate, of the identity it lands on)', rG.sent === 1, JSON.stringify(rG));
   const rS = scene(real, { model: 'claude-sonnet-5-5' });
   ok('18b. THE MODULE: the conversation asks a model the opus cap does not draw ⇒ continued', rS.sent === 1, JSON.stringify(rS));
-  const NEEDLE = "      if (!(origin && origin.via === READING_EDGE && (!origin.member || origin.member === key2)) && capHeld(id, session, key2)) return false;";
+  const NEEDLE = "      if (!(origin && origin.via === READING_EDGE && (!origin.member || (origin.member === key2 && a2 && a2.bucket === 'scoped'))) && capHeld(id, session, key2)) return false;";
   const mC = mutantAr([[NEEDLE, '      /* the hold removed */']]);
   const rRed = mC.mod ? scene(mC.mod) : null;
   ok('18b. RED: without the hold the timed continue goes at the plan\'s reset into the cap that still stands', mC.hits === 1 && !!rRed && rRed.sent === 1, mC.err || JSON.stringify(rRed));
   const mT = mutantAr([[NEEDLE, "      if (kind === 'timed' && capHeld(id, session, key2)) return false;   /* the first form: the timed fire only */"]]);
   const rT = mT.mod ? scene(mT.mod, { doors: true }) : null;
   ok('18b. RED: the timed-only form (the chain\'s first) lets a member that read «usable» continue it into the cap', mT.hits === 1 && !!rT && rT.sent === 0 && rT.sentDoors >= 1, mT.err || JSON.stringify(rT));
+  const rO = scene(real, { offers: true });
+  ok('18b. B-9a24 U2: a plain { via: \'reading\' } handed to fireNow lifts nothing (the edge\'s origin is the module\'s own token); an OFFERED reading of another account leaves the cap\'s hold; one of ITS account stating the cap open continues it', rO.plain === 0 && rO.otherMember === 0 && rO.ownMember === 1, JSON.stringify(rO));
+  const mP = mutantAr([[NEEDLE, "      if (!(origin && origin.via === 'reading') && capHeld(id, session, key2)) return false;   /* the release's string */"]]);
+  const rP = mP.mod ? scene(mP.mod, { offers: true }) : null;
+  ok('18b. RED: the release\'s string origin — a plain { via: \'reading\' } any caller hands in lifts the cap\'s hold', mP.hits === 1 && !!rP && rP.plain === 1, mP.err || JSON.stringify(rP));
+  // r5798: an OFFERED reading lifts the cap's hold only for a wait whose own wall IS the cap — a wait on the plan's 5-hour window whose
+  // conversation the cap stopped stays held, whatever the offered 5h row says (at the release only the armed lane's own turn reading lifted it)
+  // (the offer comes BEFORE the plan's reset, while the wait is still the plan's: at its tick the hold re-arms it onto the cap itself)
+  const rF = scene(real, { offerOwnFirst: true, armBucket: 'fiveHour' });
+  ok('18b. r5798: a 5-hour wait the opus cap stopped is NOT lifted by an offered 5h reading of its own account — the offer reached the hold (it said so and re-armed the wait onto the cap), nothing sent', rF.ownFirst === 0 && rF.saidFirst === 1 && rF.bucketAfter === 'scoped', JSON.stringify(rF));
+  const mF = mutantAr([[NEEDLE, "      if (!(origin && origin.via === READING_EDGE && (!origin.member || origin.member === key2)) && capHeld(id, session, key2)) return false;   /* the tip before r5798 */"]]);
+  const rFr = mF.mod ? scene(mF.mod, { offerOwnFirst: true, armBucket: 'fiveHour' }) : null;
+  ok('18b. RED: the exemption before r5798 (any offered reading of its own account) lifts the cap\'s hold for a 5-hour wait — sent into the cap', mF.hits === 1 && !!rFr && rFr.ownFirst === 1, mF.err || JSON.stringify(rFr));
 }
 
 // ── 19. r3004 THE STORE-READ LAW (lane bl-loop-b): a failed read of data/auto-resume.json HOLDS the waits and the loop-breaker ──

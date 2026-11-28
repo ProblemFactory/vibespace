@@ -193,6 +193,7 @@ export const ROWS = Object.freeze([
   ['_resolveHomeSpawn', 'src/accounts.js', 'resolveForSpawn', 'pile', 1],
   ['_wallScope', 'src/server/usage-pool-engine.js', 'beforeAutoResumeFire', 'spend', 1],
   ['_wallScope', 'src/server/usage-pool-engine.js', 'beforeClaimFire', 'spend', 1],   // B-9a24 U1: the press's own gate
+  ['_wallScope', 'src/server/usage-pool-engine.js', 'gateOnFiled', 'spend', 1],   // r5798: the offer road's gate on the filed reading (no read)
   ['_wallScope', 'src/server/usage-pool-engine.js', 'holdRemoved', 'pool', 1],
   ['_wallScope', 'src/server/usage-pool-engine.js', 'onWalledTurn', 'readings', 1],
   ['_wallScope', 'src/server/usage-pool-engine.js', 'sessionWallVerdict', 'readings', 1],
@@ -596,6 +597,7 @@ export const CONSUMERS = Object.freeze({
   "offerWalk": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "B-9a24 U2: the offer's walk asks fireIdentityFor where each armed conversation's continue lands, only to compare it with the account the reading is of; it queues ids, never returns an account."},
   "pressSpend": {"file": "src/server/auto-resume.js", "fields": [], "why": "B-9a24 U1: the press's one test asks the bulk resume's attended door (authorizeSpendBatch) for one conversation; it returns only a boolean and the door's refusal code for the reply."},
   "beforeAutoResumeFire": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "Pre-fire gate: sessionBillingMember and _wallScope pick the probe target and the verdict scope; it returns only a boolean go/no-go."},
+  "gateOnFiled": {"file": "src/server/usage-pool-engine.js", "fields": ["why"], "why": "r5798: the pre-fire gate's judgement on the FILED reading for the offer road (no read, no schedule); _wallScope names the verdict scope; it returns ok and the verdict's reason words (`why`), which may name a member as the verdict does."},
   "cacheFactsOf": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "Returns prompt-cache facts (TTL, lost, inFlight); usageCacheKeyFor only reads overage state and linkMemberOf only yields the lost boolean."},
   "claudeSideEffects": {"file": "src/server/session-brain.js", "fields": [], "why": "Device-feed twin of the stream parser: prices each usage record under resolveUsageKey and notes it live; returns nothing."},
   "cliDoor": {"file": "src/routes/provider-models.js", "fields": null, "why": "Builds the CLI-models door handler; cliTarget's account keys the listing request inside it, and the factory hands back only the handler.", "gap": "Returns an Express request handler (a closure); its outcome is an HTTP response, not a value any caller reads."},

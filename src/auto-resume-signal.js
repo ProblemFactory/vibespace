@@ -178,8 +178,9 @@ function offerSnapshot({ rows = [], armBucket = null, armLane = null, armScopedN
   const used = Number(own.usedPct);
   if (own.usedPct == null || !Number.isFinite(used)) return { why: 'no-number' };
   const hot = Number(hotPct && typeof hotPct === 'object' ? (hotPct[armLane] ?? (armLane.startsWith('model:') ? hotPct.model : undefined)) : NaN);   // a cap: the weekly kind's line
-  if (Number.isFinite(hot) && 100 - used < hot) return { why: 'over-the-hot-line' };
-  const win = (r) => ({ utilization: Number(r.usedPct) / 100, resetsAt: r.resetsAt == null ? null : Number(r.resetsAt) });
+  if (!Number.isFinite(hot)) return { why: 'no-hot-line' };   // r5798: no line to judge by is a refusal (the safe side)
+  if (100 - used < hot) return { why: 'over-the-hot-line' };
+  const win = (r) => ({ utilization: r.mark ? 1 : Number(r.usedPct) / 100, resetsAt: r.resetsAt == null ? null : Number(r.resetsAt) });   // a refused window rides as spent (r5798's round)
   const snapshot = {};
   const p5 = list.find((r) => r.lane === 'plan:5h' && r.usedPct != null), p7 = list.find((r) => r.lane === 'plan:7d' && r.usedPct != null);
   if (p5) snapshot.fiveHour = win(p5);
