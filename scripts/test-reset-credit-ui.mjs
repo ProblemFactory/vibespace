@@ -22,7 +22,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import { writeStub } from './codex-app-server-stub.mjs';
-import { runScenarios, SCENARIOS } from './reset-credit-scenarios.mjs';
+import { runScenarios, SCENARIOS, S44_RELEASE } from './reset-credit-scenarios.mjs';
 const require = createRequire(import.meta.url);
 const { waitEverySave } = require('./lib/accounts-landed.cjs');   // B-574d unit 1 (a): accounts.json is the store writer's — a restart world reads what the last life saved
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
@@ -1198,6 +1198,11 @@ console.log('\n§3 the route over the real engine');
       // verify r9 ②: ≥ 69 — two more (a press that straddles a restart: the wrapper's push re-opens the revived record and the
       // consume goes out once; the wrapper's `skipped` beats the boot's guess)
       ok(`r4 T1 + r5 + r6 + r8 + r9: the table holds ${SCENARIOS.length} scenarios (≥ 69) and the engine, the table, the oracle and the truth agree on every one (${agreed}/${rows.length})`, SCENARIOS.length >= 69 && agreed === rows.length && rows.length === SCENARIOS.length);
+      // 2.369.423 (主开发 r5644 / r5647): S44 AS THE RELEASE STATED IT (the codex reading on the process that holds A re-filed on B
+      // by its hour, A's attempt unsettled, A's cache untouched) — RED on the engine as it stands: the guard judges no codex
+      // reading, the reading is A's own and settles A's attempt untold (the table's S44)
+      { const rr = await runScenarios(depsFor(), { list: [S44_RELEASE] });
+        ok('2.369.423 RED CONTROL (S44 as the release stated it: the reading re-filed on B by its hour): red on the engine as it stands — the reading is A\'s own, A\'s attempt settled untold', rr.length === 1 && !rr[0].agree.engine && rr[0].why.some((w) => /engine block null≠unsettled/.test(w)) && rr[0].why.includes('engine extra'), rr[0] && rr[0].why.join('; ') + ' | chain ' + rr[0].chain); }
       // CONTROLS — three patched copies, each turning its scenario red by name (the table's own blind spots found this round)
       const esrc4 = read('src/server/usage-pool-engine.js'), psrc4 = read('src/reset-credit.js');
       const fromE4 = "const resetCredit = require('../reset-credit.js');";
