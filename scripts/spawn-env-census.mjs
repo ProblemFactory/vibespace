@@ -37,6 +37,20 @@
 // VIBESPACE_SESSION_TOKEN=… on every local session's dtach + wrapper argv until 2.369.336; the names ride the spawn's env
 // now (src/spawn/line.js). Every other NAME= word is counted (printed by §94). A `pty` handed in by a context (the ws
 // ctx's node-pty: `const { pty } = ctx`) is node-pty, so ws-create's session spawn is a SITE (it was invisible).
+// THE OPTION WORDS (B-2f01, lane nl-mounts, 2026-11-28): every list a call is handed after its first argument — any callee
+// (a child_process call, the starter's run, a local wrapper: src/mounts.js viaStarter, src/machine-mounts.js _run), an array
+// literal, the variable naming one or a branch between them, its words literals, templates, `+` joins and the variables they name — is read for its
+// `key=value` words: at a word's head (after `-` / `--`), after a comma (mount's `-o name=…,secret=…`), a blank or a quote (a
+// `sh -c` line). A word whose VALUE is the program's own literal carries nothing of the run's (`credential.helper=`,
+// `--password-store=basic`); a word whose value holds a run's value (a template's `${…}`, a joined part) is judged: a
+// SECRET-SHAPED key (OPTION_SECRET: SECRET_ON_ARGV's names in any case, `-` or `_` between the words, + passphrase; a key that
+// names a FILE or a PATH holding the value — mount.ceph's `secretfile=` — is none) is RED unless an ARGV_ROWS row names it: why
+// it rides argv still, and `until:` the condition of its cure. An upper-case NAME= at a word's head (or after a blank) is an env
+// ASSIGNMENT: a secret-shaped one is RED with no row possible — the argv pass's law, on every list now (a site's own word is
+// said once). Not read: a list built by push or by a call (`argv.slice(1)`, `...f()`), a list handed in as a parameter, a word
+// built by a call or destructured from one, a value in the word after its flag (`--password <v>`) or in a positional word, a
+// URL's sign-in part (`//user:<v>@`), a word inside a template's `${…}`. B-1754 (the push mount's share pass) rides three of
+// those (a line built by a call, a positional word, a URL's sign-in part): the census learns them with that row's unit.
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
@@ -47,6 +61,24 @@ import { gitEnvFrom } from './git-env.mjs';
 export const BUILDERS = Object.freeze(['agentEnv', 'daemonEnv', 'serviceEnv', 'relayEnv', 'sshEnv']);
 /** a NAME on argv that is a secret's by its shape (the argv pass) — never allowed, no row */
 export const SECRET_ON_ARGV = /TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIAL|API_?KEY|PRIVATE_KEY/;
+/** B-2f01: an OPTION word's key that is a secret's by its shape — SECRET_ON_ARGV's names in any case (`-` or `_` between the words)
+ *  and a passphrase; never a key naming a FILE or a PATH that holds the value (mount.ceph's `secretfile=`, a `--password-file=`) */
+export const OPTION_SECRET = /TOKEN|SECRET|PASSWORD|PASSWD|PASSPHRASE|CREDENTIAL|API[-_]?KEY|PRIVATE[-_]?KEY/i;
+export const optionSecret = (key) => OPTION_SECRET.test(String(key)) && !/(?:file|path)$/i.test(String(key));
+const OPTION_TEXT = new RegExp(`(?:${OPTION_SECRET.source})[\\w.-]*=`, 'i');   // the cheap text test: a file that may hand one
+const OPTION_WORD = /(?:^|[\s,'"])-{0,2}([A-Za-z_][\w.-]*)=/g;                 // a key: at the head, after a comma, a blank, a quote
+// a word's text: a literal, a template (each `${…}` a NUL), a `+` join (each part not a string a NUL); null ⇒ not a word
+const wordText = (a) => (a.type === 'Literal' && typeof a.value === 'string' ? a.value
+  : a.type === 'TemplateLiteral' ? a.quasis.map((q) => (q.value.cooked == null ? q.value.raw : q.value.cooked)).join('\0')
+  : a.type === 'BinaryExpression' && a.operator === '+' ? [a.left, a.right].map((x) => { const s = wordText(x); return s == null ? '\0' : s; }).join('')
+  : null);
+// the value after a key's `=`: up to the next blank, comma or quote (a quoted value: up to its closing quote)
+const valueAfter = (s, i) => {
+  const q = s[i] === "'" || s[i] === '"' ? s[i] : null;
+  if (q) { const j = s.indexOf(q, i + 1); return s.slice(i + 1, j < 0 ? s.length : j); }
+  const m = /[\s,'"]/.exec(s.slice(i));
+  return s.slice(i, m ? i + m.index : s.length);
+};
 /** DERIVED builders: [name, home file, the builder it is built over, what] — a builder BY NAME, so it lives in one file */
 export const DERIVED = Object.freeze([
   ['sshEnv', 'src/hosts.js', 'serviceEnv', "HostManager.sshEnv(), every ssh road's env (beside sshArgs)"],
@@ -81,12 +113,13 @@ export function filesOf(repo) {
 /** scan(repo, { patch: { file: text } }) → { sites, copies, errors } — `patch` swaps a file's text (the mutants) */
 export function scan(repo, { patch = {}, files = filesOf(repo) } = {}) {
   const acorn = createRequire(path.join(repo, 'package.json'))('acorn');
-  const sites = [], copies = [], errors = [], roads = [], defs = [], wholes = [];
+  const sites = [], copies = [], errors = [], roads = [], defs = [], wholes = [], opts = [];
   for (const f of files) {
     const src = Object.prototype.hasOwnProperty.call(patch, f) ? patch[f] : fs.readFileSync(path.join(repo, f), 'utf8');
     // a file with no call of those names and no whole-env copy holds no site (only a cheap text test before the parse)
-    if (!/\b(?:spawn|execFile|fork|exec)\s*\(/.test(src) && !/(?:\.\.\.|Object\.(?:entries|assign|fromEntries)\()[^;\n]{0,40}process\.env\b/.test(src)
-      && !/\(\s*['"](?:ssh|rsync|scp|sftp)['"]\s*,|\bsshEnv\b/.test(src) && !/\bwholeEnv\b/.test(src)) continue;
+    const wantSites = /\b(?:spawn|execFile|fork|exec)\s*\(/.test(src) || /(?:\.\.\.|Object\.(?:entries|assign|fromEntries)\()[^;\n]{0,40}process\.env\b/.test(src)
+      || /\(\s*['"](?:ssh|rsync|scp|sftp)['"]\s*,|\bsshEnv\b/.test(src) || /\bwholeEnv\b/.test(src);
+    if (!wantSites && !OPTION_TEXT.test(src)) continue;   // B-2f01: a file that may hand a secret-shaped word is read for those alone
     let ast = null;
     for (const sourceType of ['script', 'module']) { try { ast = acorn.parse(src, { ecmaVersion: 'latest', sourceType, allowHashBang: true, allowReturnOutsideFunction: true, allowAwaitOutsideFunction: true, locations: true }); break; } catch { } }
     if (!ast) { errors.push(f); continue; }
@@ -193,6 +226,26 @@ export function scan(repo, { patch = {}, files = filesOf(repo) } = {}) {
     // a spread of object literals only (`...(enc ? { encoding: enc } : {})`) with no env key: it hands no env
     const literalOnly = (a) => (a.type === 'ObjectExpression' ? !a.properties.some((q) => q.type === 'SpreadElement' || (q.key && (q.key.name === 'env' || q.key.value === 'env')))
       : a.type === 'ConditionalExpression' ? literalOnly(a.consequent) && literalOnly(a.alternate) : a.type === 'LogicalExpression' ? literalOnly(a.right) : false);
+    // B-2f01 THE OPTION WORDS: every list a call is handed after its first argument (any callee), its words read for `key=value`
+    const lists = new Set(decls.filter((d) => d.init && d.init.type === 'ArrayExpression').map((d) => d.name));
+    // a LIST argument: an array literal, a variable that names one, or a branch with a list on one side
+    const listy = (a, at, stack, depth = 0) => {
+      if (!a || depth > 3) return false;
+      if (a.type === 'ArrayExpression') return true;
+      if (a.type === 'Identifier') { if (!lists.has(a.name)) return false; const d = resolve(a.name, at, stack); return !!(d && d.init && d.init.type === 'ArrayExpression'); }
+      if (a.type === 'ConditionalExpression') return listy(a.consequent, at, stack, depth + 1) || listy(a.alternate, at, stack, depth + 1);
+      if (a.type === 'LogicalExpression') return listy(a.left, at, stack, depth + 1) || listy(a.right, at, stack, depth + 1);
+      return false;
+    };
+    for (const { n, stack } of calls) {
+      for (let i = 1; i < n.arguments.length; i++) {
+        if (!listy(n.arguments[i], n.start, stack)) continue;
+        let j = i - 1; while (j >= 0 && listy(n.arguments[j], n.start, stack)) j--;   // the program: the nearest argument before that is no list
+        const cmd = one(T(j >= 0 ? n.arguments[j] : n.callee)).slice(0, 48);
+        for (const w of optionWords(n.arguments[i], n.start, stack)) opts.push({ file: f, line: n.loc.start.line, pos: n.start, cmd, ...w });
+      }
+    }
+    if (!wantSites) continue;   // a file read for its option words alone: it holds no site, road, copy or whole env
     for (const { n, stack } of calls) {
       const c = n.callee;
       let fn = null;
@@ -234,11 +287,28 @@ export function scan(repo, { patch = {}, files = filesOf(repo) } = {}) {
           if (el.type === 'SpreadElement') { argvWords(el.argument, at, stack, depth + 1, out); continue; }
           const head = el.type === 'Literal' && typeof el.value === 'string' ? el.value : el.type === 'TemplateLiteral' ? el.quasis[0].value.cooked : null;
           const m = head == null ? null : /^([A-Z_][A-Z0-9_]*)=/.exec(head);
-          if (m) out.push({ name: m[1], line: el.loc.start.line });
+          if (m) out.push({ name: m[1], line: el.loc.start.line, pos: el.start });
         }
       } else if (a.type === 'Identifier') { const d = resolve(a.name, at, stack); if (d && d.init) argvWords(d.init, at, stack, depth + 1, out); }
       else if (a.type === 'ConditionalExpression') { argvWords(a.consequent, at, stack, depth + 1, out); argvWords(a.alternate, at, stack, depth + 1, out); }
       else if (a.type === 'LogicalExpression') { argvWords(a.left, at, stack, depth + 1, out); argvWords(a.right, at, stack, depth + 1, out); }
+      return out;
+    }
+    // B-2f01: the `key=value` words of a list — the key, ASSIGNMENT (an upper-case NAME= at a word's head or after a blank) or
+    // OPTION, and whether its value holds a run's value (live)
+    function optionWords(a, at, stack, depth = 0, out = []) {
+      if (!a || depth > 5) return out;
+      if (a.type === 'ArrayExpression') { for (const el of a.elements) if (el) optionWords(el.type === 'SpreadElement' ? el.argument : el, at, stack, depth + 1, out); return out; }
+      if (a.type === 'Identifier') { const d = resolve(a.name, at, stack); if (d && d.init) optionWords(d.init, at, stack, depth + 1, out); return out; }
+      if (a.type === 'ConditionalExpression') { optionWords(a.consequent, at, stack, depth + 1, out); optionWords(a.alternate, at, stack, depth + 1, out); return out; }
+      if (a.type === 'LogicalExpression') { optionWords(a.left, at, stack, depth + 1, out); optionWords(a.right, at, stack, depth + 1, out); return out; }
+      const text = wordText(a);
+      if (text == null) return out;
+      for (const m of text.matchAll(OPTION_WORD)) {
+        const lead = m[0].slice(0, m[0].length - m[1].length - 1);
+        const assign = !lead.includes('-') && !lead.endsWith(',') && /^[A-Z_][A-Z0-9_]*$/.test(m[1]);
+        out.push({ key: m[1], kind: assign ? 'assign' : 'option', live: valueAfter(text, m.index + m[0].length).includes('\0'), at: a.loc.start.line, wpos: a.start });
+      }
       return out;
     }
     function envOfCall(n, stack) {
@@ -271,7 +341,7 @@ export function scan(repo, { patch = {}, files = filesOf(repo) } = {}) {
   }
   // a copy inside a raw spawn site's env (or the declaration it resolved to) belongs to that site's row
   for (const cp of copies) cp.site = sites.find((s) => s.file === cp.file && s.k === 'raw' && s.spans.some(([a, b]) => a <= cp.pos && cp.pos <= b)) || null;
-  return { sites, copies, errors, roads, defs, files, wholes };
+  return { sites, copies, errors, roads, defs, files, wholes, opts };
 }
 
 const PROBE = 'a short-lived helper the hub awaits — bounded by its exit / its timeout';
@@ -445,8 +515,16 @@ export const WHOLE_ROWS = Object.freeze([
   ['src/mounts.js', '_rcloneProbeRun', 1, "the mount sweep's rclone probes (the backend access probe, the OAuth read probe) and a connect's (the root-denied probe, the s3 signing probe — B-323e): their env from _rcloneFor = rcloneEnv = serviceEnv + the egress door + the provider's RCLONE_CONFIG_VS_* (ENV_FUNCS above); the hub's own secret prefixes refused by the starter"],
 ]);
 
+/** B-2f01 THE OPTION WORDS' ROWS: [file, cmd (the argument before the list, as written), key, count (the calls), why — why the
+ *  value rides argv still, and `until:` the condition of its cure]. A live secret-shaped OPTION word with no row, a row with no
+ *  such word left (DEAD), a count that differs, a why with no `until:` ⇒ RED. An ASSIGNMENT word takes no row */
+export const ARGV_ROWS = Object.freeze([
+  ['src/mounts.js', "'sudo'", 'secret', 1, "B-2f01: a CephFS mount's own sign-in value (its client key, kept sealed in the mounts store) rides mount's `-o secret=` while `sudo mount -t ceph` runs (a second or so, at each mount and each reconnect): any process of that machine can read it in /proc/<pid>/cmdline meanwhile — another user's, or an agent's under the hub's own user — and sudo's own log line (syslog or the journal, where the machine keeps one) carries the command with its words; the starter writes no argv anywhere. until: mount.ceph's `secretfile=` (a 0600 file written for the one mount, removed when the mount returns) is PROVEN on a REAL CephFS mount, in a window with the owner on a machine that has one — no lane or test machine makes a mount of any kind"],
+  ['src/opslog.js', "'sudo'", 'secret', 1, "B-2f01's twin: the ops log's CephFS mount at the hub's start (VIBESPACE_OPSLOG_CEPHFS_*, a deployment's env) hands VIBESPACE_OPSLOG_CEPHFS_SECRET to mount's `-o secret=` — the same exposure (/proc/<pid>/cmdline while it runs, sudo's log line), once a start. until: the same `secretfile=` form, proven on the same real mount"],
+]);
+
 /** judge(scan) → { red: [sentences], table: [{ site, class }] } */
-export function judge({ sites, copies, errors, roads = [], defs = [], files = [], wholes = [] }, { rows = ROWS, copyRows = COPIES, fixed = FIXED, sshRows = SSH_ROWS, derived = DERIVED, envFuncs = ENV_FUNCS, wholeRows = WHOLE_ROWS } = {}) {
+export function judge({ sites, copies, errors, roads = [], defs = [], files = [], wholes = [], opts = [] }, { rows = ROWS, copyRows = COPIES, fixed = FIXED, sshRows = SSH_ROWS, derived = DERIVED, envFuncs = ENV_FUNCS, wholeRows = WHOLE_ROWS, argvRows = ARGV_ROWS } = {}) {
   const red = [];
   // B-323e THE WHOLE ENV: every whole env handed to the starter is a row
   for (const w of wholes) if (!wholeRows.some(([file, fn]) => file === w.file && fn === w.fn)) red.push(`WHOLE ENV UNLISTED ${w.file}:${w.line} (${w.fn}) hands the starter a whole env — build it through serviceEnv (or an ENV_FUNCS function) and add a WHOLE_ROWS row naming where`);
@@ -479,6 +557,22 @@ export function judge({ sites, copies, errors, roads = [], defs = [], files = []
   }
   for (const r of copyRows) { const n = used.get(r) || 0; if (!n) red.push(`DEAD copy row ${r[0]} «${r[1]}»`); else if (n !== r[3]) red.push(`copy row ${r[0]} «${r[1]}»: ${n} copies, the row says ${r[3]}`); if (!KINDS.includes(r[2])) red.push(`copy row ${r[0]}: kind '${r[2]}'`); }
   for (const x of sites) for (const w of x.argv || []) if (SECRET_ON_ARGV.test(w.name)) red.push(`SECRET ON ARGV ${x.file}:${w.line} ${w.name}=… (${x.call} ${x.cmd}) — /proc/<pid>/cmdline is world-readable for the child's life: the value rides the spawn's env (src/spawn/line.js) or a file`);
+  // B-2f01 THE OPTION WORDS: a live secret-shaped word on an argv list — an ASSIGNMENT has no row (the argv pass's law; a site's own
+  // word is said once, above); an OPTION is a ROW's: why it rides argv still, and until when
+  const siteWord = new Set(sites.flatMap((x) => (x.argv || []).map((w) => [x.file, w.name, w.pos].join('\0'))));
+  const liveOpts = opts.filter((o) => o.live);
+  for (const o of liveOpts) if (o.kind === 'assign' && optionSecret(o.key) && !siteWord.has([o.file, o.key, o.wpos].join('\0'))) red.push(`SECRET ON ARGV ${o.file}:${o.at} ${o.key}=… (${o.cmd}: a word the site pass does not read) — /proc/<pid>/cmdline is world-readable while the child runs: the value rides the child's env or a file — no row (an env assignment can always move)`);
+  const secretOpts = liveOpts.filter((o) => o.kind === 'option' && optionSecret(o.key)), seenOpt = new Set();
+  for (const [file, cmd, key, count, why] of argvRows) {
+    const k = file + '\0' + cmd + '\0' + key;
+    if (seenOpt.has(k)) red.push(`two argv rows for ${file} ${cmd} ${key}=`); seenOpt.add(k);
+    if (!/until:/.test(String(why || ''))) red.push(`ARGV ROW ${file} ${cmd} ${key}=: the row names the condition of its cure (\`until:\`)`);
+    if (!files.includes(file)) continue;
+    const n = new Set(secretOpts.filter((o) => o.file === file && o.cmd === cmd && o.key === key).map((o) => o.pos)).size;
+    if (!n) red.push(`DEAD argv row ${file} ${cmd} ${key}= — no call there hands it on argv any more (its cure landed? delete the row)`);
+    else if (n !== count) red.push(`ARGV ROW ${file} ${cmd} ${key}=: ${n} call(s), the row says ${count}`);
+  }
+  for (const o of secretOpts) if (!argvRows.some(([file, cmd, key]) => file === o.file && cmd === o.cmd && key === o.key)) red.push(`SECRET OPTION ON ARGV ${o.file}:${o.at} ${o.key}=… (${o.cmd}) — /proc/<pid>/cmdline is world-readable while the child runs: hand the value in a 0600 file the program reads (mount.ceph's secretfile=) or in its env, or an ARGV_ROWS row names why not yet and until when`);
   const cls = (x) => `${x.k}${x.by ? ' ' + x.by : ''}${x.why ? ' — ' + x.why : ''}`;
   for (const [file, cmd, what, { by = 'serviceEnv', count = 1 } = {}] of fixed) {
     const s = sites.filter((x) => x.file === file && x.cmd === cmd);
@@ -509,5 +603,5 @@ export function judge({ sites, copies, errors, roads = [], defs = [], files = []
   const rowOf = (s) => rows.find(([file, cmd]) => file === s.file && cmd === s.cmd);
   const table = sites.map((s) => ({ site: `${s.file}:${s.line}`, call: s.call, cmd: s.cmd, class: s.k === 'raw' ? `raw → ${(rowOf(s) || [, , 'UNLISTED'])[2]}` : s.k === 'builder' ? s.by : s.k === 'literal' ? 'literal (built)' : `named: ${s.by}` }));
   const roadTable = roads.map((r) => ({ site: `${r.file}:${r.line}`, cmd: r.cmd, class: r.k === 'builder' ? r.by : r.k === 'raw' ? 'raw' : `named: ${r.by}` }));
-  return { red, table, roads: roadTable };
+  return { red, table, roads: roadTable, options: { words: opts.length, live: liveOpts.length, secret: secretOpts.map((o) => `${o.file}:${o.line} ${o.cmd} ${o.key}=`) } };
 }

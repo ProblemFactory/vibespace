@@ -6601,6 +6601,46 @@ await section(async () => {
   ];
   const q93 = one93('src/zz-quiet.js', quiet93, { rows: [], copyRows: [], fixed: [] });
   ok(c93.every(([, v]) => v) && q93.length === 0, `§94 CONTROLS: ${c93.map(([n, v]) => `${n} (${v ? 'RED' : 'WRONG'})`).join(', ')}, a comment + a *Sync child + a literal env (${q93.length ? 'WRONG: ' + q93.join(' | ') : 'quiet'})`);
+  // §94 B-2f01 THE OPTION WORDS (lane nl-mounts, 2026-11-28): a secret-shaped `key=value` word whose value holds a run's value, on
+  // ANY list a call is handed (the starter's asks too — src/mounts.js viaStarter), is RED unless an ARGV_ROWS row names why it rides
+  // argv still and `until:` its cure; an env assignment there takes no row. Two today: the CephFS mount's `-o secret=` (src/mounts.js,
+  // each mount and reconnect) and the ops log's (src/opslog.js, once a start). The cure (mount.ceph's secretfile=, a 0600 file
+  // removed when the mount returns) waits for a REAL mount
+  {
+    const o94 = j93.options || { words: 0, live: 0, secret: [] };
+    const rowK94 = C.ARGV_ROWS.map(([file, cmd, key]) => `${file} ${cmd} ${key}=`);
+    ok(o94.secret.length === C.ARGV_ROWS.reduce((a, r) => a + r[3], 0) && rowK94.every((k) => o94.secret.some((s) => s.replace(/:\d+ /, ' ') === k)) && C.ARGV_ROWS.every((r) => /until:/.test(r[4])) && !j93.red.some((x) => /ARGV ROW|argv row|SECRET OPTION/.test(x)),
+      `§94 B-2f01 THE OPTION WORDS: ${o94.words} key=value words on argv lists, ${o94.live} of them carrying a run's value, ${o94.secret.length} secret-shaped — each an ARGV_ROWS row with its reason and \`until:\` (${o94.secret.join(' · ') || 'none'})`);
+    const RX94 = /ARGV ROW|argv row|SECRET OPTION|SECRET ON ARGV/;
+    const one94 = (file, src, argvRows = C.ARGV_ROWS) => C.judge(C.scan(REPO, { files: [file], patch: { [file]: src } }), { rows: C.ROWS.filter((r) => r[0] === file), copyRows: C.COPIES.filter((r) => r[0] === file), fixed: C.FIXED.filter((r) => r[0] === file), argvRows }).red.filter((x) => RX94.test(x));
+    const has94 = (r, needle) => r.some((x) => x.includes(needle));
+    const ops94 = rd93('src/opslog.js');
+    const without94 = (file) => C.ARGV_ROWS.filter((r) => r[0] !== file);
+    const twice94 = m93(mnt93, "viaStarter('sudo', ['-n', 'mount', '-t', 'ceph', src, mp, '-o', opts], {", "viaStarter('sudo', ['-n', 'mount', '-t', 'ceph', src, mp, '-o', opts], {}); viaStarter('sudo', ['-n', 'mount', '-t', 'ceph', src, mp, '-o', opts], {");
+    const beside94 = m93(mnt93, '    const opts = `name=', "    viaStarter('mount.cifs', ['//h/s', mp, '-o', `username=u,password=${m.cephUser}`], {});\n    const opts = `name=");
+    const cured94 = m93(mnt93, 'secret=${this._dec(m.cephSecretEnc)}', 'secretfile=${keyFile}');
+    const new94 = "const { childStarter } = require('./server/child-starter');\nfunction pull(u, p) { return childStarter().run('curl', ['-fsS', `--user=${u}:x`, '-o', 'out', `--password=${p}`, 'https://x.example.test/'], {}); }\n";
+    const join94 = "function go(run, k) {\n  run('sh', ['-c', `mount -t ceph h:/ /m -o secret=${k}`]);\n  run('mount', ['-o', 'name=u,secret=' + k]);\n  run('tool', [`--api-key=${k}`]);\n  run('x', k ? ['-o', `password=${k}`] : []);\n}\n";
+    const env94 = "const { childStarter } = require('./server/child-starter');\nfunction ask(t) { childStarter().run('env', [`GPG_PASSPHRASE=${t}`, 'gpg']); return childStarter().run('env', [`API_TOKEN=${t}`, 'curl', 'https://x.example.test/'], {}); }\n";
+    const quiet94 = "const { childStarter } = require('./server/child-starter');\nconst S = childStarter(), k = '/k', u = 'u';\nS.run('git', ['-c', 'credential.helper=', 'fetch']);\nS.run('chrome', ['--password-store=basic']);\nS.run('x', ['-o', 'PasswordAuthentication=no']);\nS.run('sudo', ['-n', 'mount', '-o', `name=${u},secretfile=${k},mds_namespace=fs`, `--token-file=${k}`]);\n";
+    const c94 = [
+      ["the CephFS mount's row taken away", has94(one94('src/mounts.js', mnt93, without94('src/mounts.js')), 'SECRET OPTION ON ARGV src/mounts.js')],
+      ["the ops log mount's row taken away", has94(one94('src/opslog.js', ops94, without94('src/opslog.js')), 'SECRET OPTION ON ARGV src/opslog.js')],
+      ['a SECOND CephFS mount ask under its one row', !!twice94 && has94(one94('src/mounts.js', twice94), '2 call(s), the row says 1')],
+      ['an UNNAMED argv secret beside the row in its own file (another program, password=)', !!beside94 && ((r) => r.some((x) => x.startsWith('SECRET OPTION ON ARGV src/mounts.js') && x.includes("password=… ('mount.cifs')")) && !has94(r, 'the row says'))(one94('src/mounts.js', beside94))],
+      ['a starter-only file (read for its option words alone): --password=', has94(one94('src/zz-argv.js', new94), 'SECRET OPTION ON ARGV src/zz-argv.js')],
+      ['a joined word, a word after a blank in a sh -c line, an --api-key= word, a list chosen by a branch (four)', one94('src/zz-join94.js', join94, []).filter((x) => x.startsWith('SECRET OPTION ON ARGV src/zz-join94.js')).length === 4],
+      ['two env assignments through the starter (the 2.369.336 shape; a passphrase), a row offered for one', one94('src/zz-env94.js', env94, [['src/zz-env94.js', "'env'", 'API_TOKEN', 1, 'until: never']]).filter((x) => x.startsWith('SECRET ON ARGV src/zz-env94.js')).length === 2],
+      ["the cure's form (secretfile=) with its row still standing", !!cured94 && has94(one94('src/mounts.js', cured94), 'DEAD argv row src/mounts.js')],
+      ['a row with no until:', has94(one94('src/mounts.js', mnt93, C.ARGV_ROWS.map((r) => (r[0] === 'src/mounts.js' ? [r[0], r[1], r[2], r[3], 'a reason, no cure named'] : r))), 'until:')],
+    ];
+    // the quiet plant's WITNESS: its words were read (each key found, the values judged live or literal as written)
+    const w94 = C.scan(REPO, { files: ['src/zz-quiet94.js'], patch: { 'src/zz-quiet94.js': quiet94 } }).opts || [];
+    const wk94 = (key) => w94.find((o) => o.key === key);
+    const wit94 = ['credential.helper', 'password-store', 'PasswordAuthentication', 'secretfile', 'token-file', 'mds_namespace'].every((key) => wk94(key)) && wk94('secretfile').live && wk94('token-file').live && !wk94('credential.helper').live && !wk94('password-store').live && !wk94('PasswordAuthentication').live;
+    const q94 = [one94('src/zz-quiet94.js', quiet94, []), cured94 ? one94('src/mounts.js', cured94, without94('src/mounts.js')) : ['no anchor']];
+    ok(c94.every(([, v]) => v) && wit94 && q94.every((r) => r.length === 0), `§94 B-2f01 CONTROLS: ${c94.map(([n, v]) => `${n} (${v ? 'RED' : 'WRONG'})`).join(', ')}; QUIET (its ${w94.length} words read: ${wit94 ? 'yes' : 'NO — the plant was not read as written'}): a literal value (credential.helper=, --password-store=basic, PasswordAuthentication=no), a secretfile= and a --token-file= word, and the cured mount with no row (${q94.some((r) => r.length) ? 'WRONG: ' + q94.flat().join(' | ') : 'quiet'})`);
+  }
 });
 // §95 A STORAGE SECRET NEVER RIDES `rclone obscure <plain>` ON ARGV (lane mount-password-off-argv, B-d752 —
 // credential class). rclone's obscure is a PUBLIC algorithm, computed in-process (src/rclone-obscure.js, AES-256-CTR
