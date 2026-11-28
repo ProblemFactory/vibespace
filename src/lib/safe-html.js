@@ -15,11 +15,11 @@
 //     task-list <input> survives, always as a DISABLED checkbox;
 //   · id / name are namespaced `user-content-` (SANITIZE_NAMED_PROPS: never one of our ids, never document.<name>);
 //   · no data-* of the author's (our delegated click handlers read data-path / data-href / data-rel on OUR .chat-link spans);
-//     ONE of its own (r5721 follow, 主开发 r5841 / r5883): an <img> whose src has a Windows drive's shape carries that source
-//     as data-md-drive — the src is still removed by the URI rule; the value passed driveShape (below: no character a file
-//     name cannot hold, written or encoded — so no softer rule than any other value, none of DOMPurify's own refusals can
-//     apply to it); every data-* the author wrote is removed first (ALLOW_DATA_ATTR false), so the only copy is ours; only the
-//     Markdown picture doors read it (src/lib/md-images.js imgSource), through the one resolver;
+//     ONE of its own (r5721, 主开发 r5841 / r5883 / r5882): an <img> whose src is LOCAL carries that source as data-md-src —
+//     the src itself is removed (a local source is never asked for by itself, below); the value passed asideShape (no
+//     character DOMPurify's own value checks refuse, a drive's no character a file name cannot hold, written or decoded:
+//     no softer rule than any other value); every data-* the author wrote is removed first (ALLOW_DATA_ATTR false), so the
+//     only copy is ours; only the picture doors read it (src/lib/md-images.js imgSource), through the one resolver;
 //   · a link opens beside the workspace (target=_blank, rel=noopener noreferrer), never in place of the app;
 //   · HTML only (USE_PROFILES html): no inline SVG / MathML — an <svg overflow="visible"> with a transform paints
 //     outside its own box, over the card above it. Markdown never emits either.
@@ -63,29 +63,58 @@ export function keptClass(tag, value) {
   return String(value || '').split(/\s+/).filter((c) => CLASS_TOKEN.test(c)).join(' ');
 }
 
-// A PICTURE ON A WINDOWS DRIVE (r5721 follow, 主开发 r5841 (1)). The URI rule reads «C:\shots\a.png» (marked writes it
-// «C:%5Cshots%5Ca.png») as a scheme it does not know and removes the source, so a file's drive picture never reached the
-// Markdown doors' resolver (src/lib/md-images.js). The source is still removed (no door is handed a «C:» address: the page's
-// img-src would refuse it); an <img> whose src has EXACTLY a drive's shape — one letter, a colon, a separator written or as
-// marked encodes a backslash — keeps it as data-md-drive, which only the picture doors read, through the resolver. No other
-// scheme has that shape, and an author cannot write the attribute: ALLOW_DATA_ATTR is false, so every data-* they write is
-// removed before afterAttributes writes this one. The value passes driveShape — no character a file name cannot hold (r5883).
-export const DRIVE_SRC = /^[A-Za-z]:(?:[\\/]|%5C)/i;
+// A LOCAL SOURCE IN ANY SANITIZED TEXT IS NEVER ASKED FOR BY ITSELF (r5721 unit two, 主开发 r5882 (1) — the law; it
+// replaces the follow's drive-only set-aside: one attribute, one reader door). A source that names THIS page's own address
+// space or a disk path — relative, absolute, under the tilde, a drive (marked writes «C:\» as «C:%5C») — in a src, a srcset
+// or a poster is REMOVED from every element, so no door's text (an agent's, a peer's, a file's) makes a client ask the hub's
+// own address with the person's sign-in. An <img>'s local src is set aside as data-md-src, which only the picture doors read
+// (src/lib/md-images.js imgSource: the preview, the Doc window, the chat — each through the one resolver, its own folder and
+// machine); an author cannot write it (ALLOW_DATA_ATTR is false: every data-* they write is removed before afterAttributes
+// writes this one). A remote (http(s), protocol-relative) or data: source keeps the release's road (the URI rule, the page's
+// img-src). An <img> left with no source and no words takes its file's name as its alternative text, so a door with no
+// reader shows a word in its place, never an empty box (r5882 (6)).
+const SCHEME_RE = /^[a-z][a-z0-9+.-]*:/i, DRIVE_RE = /^[A-Za-z]:(?:[\\/]|%5C)/i;
+export const LOCAL_SRC_MAX = 4096;
+export const DRIVE_SRC = DRIVE_RE;
 const NOT_IN_A_NAME = /[\u0000-\u001f<>:"|?*]/; // the characters no Windows file name can hold (a drive's own colon aside)
-/** r5883 (2): THE NOTED VALUE IS CHECKED AS EVERY OTHER VALUE IS — a drive's shape, at most 4 KB, and after its «C:» no
- *  character a file name cannot hold, as written or as decoded (a «<», «>», «"» or control character never reaches the
- *  attribute: none of DOMPurify's own value refusals — a comment's end, a closing tag, «/>» — can be in it). */
+const NOT_IN_A_VALUE = /[\u0000-\u001f<>"]/;      // what DOMPurify's own value checks could refuse (a comment's end, a closing tag, «/>»)
+/** r5883 (2): a drive source's shape — at most 4 KB, and after its «C:» no character a file name cannot hold, written or decoded. */
 export function driveShape(v) {
   const s = String(v ?? '');
-  if (s.length > 4096 || !DRIVE_SRC.test(s)) return false;
+  if (s.length > LOCAL_SRC_MAX || !DRIVE_RE.test(s)) return false;
   let d; try { d = decodeURI(s); } catch { return false; }
   return !NOT_IN_A_NAME.test(s.slice(2)) && !NOT_IN_A_NAME.test(d.slice(2));
 }
-const driveSrcs = new WeakMap();
+/** THE NOTED VALUE IS CHECKED AS EVERY OTHER VALUE IS (r5883 (2)): a local source set aside is at most 4 KB, decodes, holds no
+ *  control character, «<», «>» or «"» (written or decoded), and a drive's passes driveShape — else it is removed, never noted. */
+export function asideShape(v) {
+  const s = String(v ?? '');
+  if (!s || s.length > LOCAL_SRC_MAX) return false;
+  let d; try { d = decodeURI(s); } catch { return false; }
+  if (NOT_IN_A_VALUE.test(s) || NOT_IN_A_VALUE.test(d)) return false;
+  return DRIVE_RE.test(s) ? driveShape(s) : true;
+}
+/** A URL a browser would ask for by itself that is LOCAL: a path (never a scheme but a drive's), not another origin. */
+export function isLocalSource(v) {
+  const s = String(v ?? '').trim();
+  if (!s || s.startsWith('//')) return false;
+  return !SCHEME_RE.test(s) || DRIVE_RE.test(s);
+}
+/** The attributes a browser asks for by itself. */
+export const LOADING_ATTRS = Object.freeze(['src', 'srcset', 'poster']);
+const setAside = new WeakMap();
+const nameOfSource = (s) => { let p = String(s).split(/[?#]/)[0]; try { p = decodeURI(p); } catch { /* as written */ } return p.split(/[\\/]/).filter(Boolean).pop() || p || String(s); };
 
-/** DOMPurify `uponSanitizeAttribute` hook: class= filtered to keptClass; an <img>'s drive source noted (above). */
+/** DOMPurify `uponSanitizeAttribute` hook: class= filtered to keptClass; a local source removed, an <img>'s set aside (above). */
 export function onAttribute(node, data) {
-  if (data && data.attrName === 'src' && String((node && node.nodeName) || '').toUpperCase() === 'IMG' && driveShape(data.attrValue)) { driveSrcs.set(node, String(data.attrValue)); return; }
+  if (data && LOADING_ATTRS.includes(data.attrName)) {
+    const v = String(data.attrValue ?? '');
+    const local = data.attrName === 'srcset' ? v.split(',').some((c) => isLocalSource(c.trim().split(/\s+/)[0])) : isLocalSource(v);
+    if (!local) return;   // another origin / data: — the URI rule decides, as at the release
+    data.keepAttr = false;
+    if (data.attrName === 'src' && String((node && node.nodeName) || '').toUpperCase() === 'IMG' && asideShape(v)) setAside.set(node, v);
+    return;
+  }
   if (!data || data.attrName !== 'class') return;
   const kept = keptClass(node && node.nodeName, data.attrValue);
   if (kept) data.attrValue = kept;
@@ -93,12 +122,16 @@ export function onAttribute(node, data) {
 }
 
 /** DOMPurify `afterSanitizeAttributes` hook: an <input> that survived is a task-list box — a disabled checkbox; a
- *  link (not an in-page #fragment) opens beside the workspace, never in place of it; an <img> whose drive source was noted
- *  carries it as data-md-drive (its src removed by the URI rule as before). */
+ *  link (not an in-page #fragment) opens beside the workspace, never in place of it; an <img> whose local source was set
+ *  aside carries it as data-md-src, and its file's name as its words when it had none. */
 export function afterAttributes(node) {
   const tag = String((node && node.nodeName) || '').toUpperCase();
   if (tag === 'INPUT') { node.setAttribute('type', 'checkbox'); node.setAttribute('disabled', ''); return; }
-  if (tag === 'IMG') { const d = driveSrcs.get(node); if (d !== undefined) { driveSrcs.delete(node); node.setAttribute('data-md-drive', d); } return; }
+  if (tag === 'IMG') {
+    const s = setAside.get(node);
+    if (s !== undefined) { setAside.delete(node); node.setAttribute('data-md-src', s); if (!String(node.getAttribute('alt') || '').trim()) node.setAttribute('alt', nameOfSource(s)); }
+    return;
+  }
   if ((tag === 'A' || tag === 'AREA') && typeof node.getAttribute === 'function') {
     const href = node.getAttribute('href');
     if (href && !href.startsWith('#')) { node.setAttribute('target', '_blank'); node.setAttribute('rel', 'noopener noreferrer'); }

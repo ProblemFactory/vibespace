@@ -16485,6 +16485,11 @@ export default {
   "its format cannot be shown here": "この形式はここでは表示できません",   // r5721 follow (r5841, lane card-door-in-chat): a Markdown preview's picture
   "it is not a regular file (a pipe, a device or a folder)": "通常のファイルではありません（パイプ、デバイス、またはフォルダー）",   // r5721 follow (r5841, lane card-door-in-chat): a Markdown preview's picture
   "it names a device, not a file": "ファイルではなくデバイスを指しています",   // r5721 follow (r5841, lane card-door-in-chat): a Markdown preview's picture
+  "its name does not end as a picture's does (png, jpg, gif, webp, bmp, avif)": "名前が画像の拡張子で終わっていません（png、jpg、gif、webp、bmp、avif）",   // r5721 unit two (r5882, lane card-door-in-chat): a chat message's picture
+  "more pictures than one message draws (12): press to open it": "1 つのメッセージに表示できる画像は 12 枚までです：押すと開きます",   // r5721 unit two (r5882, lane card-door-in-chat): a chat message's picture
+  "a message from another session: no picture on a disk is looked for": "別のセッションからのメッセージです：ディスク上の画像は探しません",   // r5721 unit two (r5882, lane card-door-in-chat): a chat message's picture
+  "the pictures of this message could not be read on that machine": "このメッセージの画像はそのマシンで読み取れませんでした",   // r5721 unit two (r5882, lane card-door-in-chat): a chat message's picture
+  "Picture not shown: {path}": "画像を表示していません：{path}",   // r5721 unit two (r5882, lane card-door-in-chat): a chat message's picture
   "it could not be read: {why}": "読み込めませんでした：{why}",   // r5721 (lane card-door-in-chat): a Markdown preview's picture
   "not started — no reset yet": "未開始 — リセット時刻はまだありません",   // lane lg-providers (主开发 r5799): the Antigravity row's usage stood five days old
   "The CLI answered in a shape VibeSpace cannot read yet — nothing was written or guessed.": "CLI の回答は VibeSpace にまだ読めない形でした — 何も書き込まず、推測もしていません。",   // lane lg-providers (主开发 r5868): why a usage row's number is old

@@ -43,37 +43,116 @@ ok(at('').why === 'empty' && at('a\u0001b.png').why === 'unsafe' && M.mdImageTar
 ok(M.folderOf('/home/u/flow/doc.md') === '/home/u/flow' && M.folderOf('/doc.md') === '/' && M.folderOf('') === '' && M.folderOf('https://x/doc.md') === '',
   'folderOf: a path\'s own folder; a URL or nothing has none');
 
-console.log('— a Windows drive picture by THE REAL ROAD: the parser, the one sanitizer, the resolver (r5841 (1))');
+console.log('— THE LAW: a local source in any sanitized text is never asked for by itself (r5882 (1)) — the one sanitizer\'s hooks');
 const { marked } = await import('marked');
 const SH = await import(pathToFileURL(path.join(REPO, 'src/lib/safe-html.js')).href);
 const stand = (nodeName, attrs = {}) => ({ nodeName, attrs: { ...attrs }, setAttribute(k, v) { this.attrs[k] = String(v); }, getAttribute(k) { return k in this.attrs ? this.attrs[k] : null; } });
-// marked's own <img src>; then the one sanitizer's two hooks over it as DOMPurify runs them (its URI rule then removes the src —
-// DOMPurify needs a page: the chrome leg ⑬ runs the whole road — so the stand-in carries none); then the door's own read
+// one attribute through the two hooks as DOMPurify runs them (keepAttr false ⇒ DOMPurify removes it; DOMPurify itself needs a
+// page — the chrome legs run the whole road); → { kept, aside, alt }
+const hook = (tag, attrName, value, attrs = {}) => {
+  const n = stand(tag, attrs), ev = { attrName, attrValue: value, keepAttr: true };
+  SH.onAttribute(n, ev); SH.afterAttributes(n);
+  return { kept: ev.keepAttr, aside: n.attrs['data-md-src'] ?? null, alt: n.attrs.alt ?? null };
+};
+const LOCALS = ['pic.png', './a.png', '../b.png', '/srv/c.png', '~/d.png', 'C:\\x.png', 'C:%5Cx.png', '\\\\srv\\share\\x.png', '#top', '?q=1',
+  '/api/sessions', '/api/file/raw?path=%2Fetc%2Fhostname', '/api/channels/outbox/p1/attachment/0'];
+const REMOTES = ['https://x.test/a.png', 'http://x.test/a.png', '//cdn.test/a.png', 'data:image/png;base64,AAAA'];
+const lawRows = LOCALS.map((v) => ({ v, img: hook('IMG', 'src', v), video: hook('VIDEO', 'src', v), poster: hook('VIDEO', 'poster', v), srcset: hook('SOURCE', 'srcset', `https://x.test/a.png 1x, ${v} 2x`) }));
+const lawBad = lawRows.filter((r) => !(r.img.kept === false && r.img.aside === r.v && r.video.kept === false && r.video.aside === null && r.poster.kept === false && r.srcset.kept === false));
+ok(lawBad.length === 0, `every LOCAL source (${LOCALS.length}: relative, absolute, ~, a drive, a fragment, a query, the hub's own routes) is removed from src / poster / srcset on every element; an <img>'s is set aside as data-md-src`, lawBad);
+const remoteBad = REMOTES.filter((v) => { const r = hook('IMG', 'src', v); return r.kept !== true || r.aside !== null; });
+const schemeBad = ['javascript:alert(1)', 'cc:/x.png', 'C:x.png', 'file:///etc/passwd'].filter((v) => hook('IMG', 'src', v).aside !== null);
+ok(remoteBad.length === 0 && schemeBad.length === 0 && SH.SAFE_HTML_CONFIG.ALLOW_DATA_ATTR === false,
+  'a remote / data: source keeps the release\'s road (the URI rule, the page\'s img-src); another scheme is never set aside; an author\'s own data-md-src never survives (ALLOW_DATA_ATTR false)', { remoteBad, schemeBad });
+const named = hook('IMG', 'src', 'shots/a%20b.png'), worded = hook('IMG', 'src', 'shots/a.png', { alt: 'the flow' }), cls = hook('IMG', 'class', 'md-local-img');
+ok(named.alt === 'a b.png' && worded.alt === 'the flow' && cls.kept === false,
+  'a set-aside picture with no words takes its file\'s name (a door with no reader shows a word, never an empty box — r5882 (6)); its own words stay; a product class never survives', { named, worded, cls });
+ok(M.imgSource(stand('IMG', { 'data-md-src': '/x.png' })) === '/x.png' && M.imgSource(stand('IMG', { src: 'https://x.test/a.png', 'data-md-src': '/x.png' })) === 'https://x.test/a.png' && M.imgSource(stand('IMG')) === null,
+  'imgSource: the src, else the set-aside source (only the sanitizer writes it), else none');
+// r5883 (2): THE NOTED VALUE IS CHECKED AS EVERY OTHER VALUE IS — no character DOMPurify's own checks refuse; a drive's, no
+// character a file name cannot hold; written or encoded
+const SHAPE_REFUSED = ['C:\\a<b.png', 'C:\\a>b.png', 'C:\\a"b.png', 'C:\\a|b.png', 'C:\\a*b.png', 'C:\\a?b.png', 'C:\\a:b.png', 'C:%5Ca%3Cb.png', 'C:%5C--%3E.png', 'C:\\x</style>.png', 'C:\\a\u0007.png', 'C:\\' + 'a'.repeat(5000) + '.png', 'C:%5Cbad%E0%A4%A.png',
+  'a<b.png', 'x%3E.png', '--%3E.png', 'a"b.png', 'shots/%22q.png', 'a%0Ab.png', 'bad%E0%A4%A.png'];
+const SHAPE_KEPT = ['C:\\shots\\a b.png', 'C:%5Cmy%20shots%5Cb.png', 'D:/x/y.png', 'e:\\#1\\é.png', 'shots/a b.png', 'a?b.png', '~/x|y.png'];
+const shapeBad = [...SHAPE_REFUSED.filter((v) => { const r = hook('IMG', 'src', v); return r.kept !== false || r.aside !== null || (SH.DRIVE_SRC.test(v) && SH.driveShape(v)); }),
+  ...SHAPE_KEPT.filter((v) => { const r = hook('IMG', 'src', v); return r.kept !== false || r.aside !== v || (SH.DRIVE_SRC.test(v) && !SH.driveShape(v)); })];
+ok(shapeBad.length === 0, `asideShape / driveShape: ${SHAPE_REFUSED.length} local sources holding a character DOMPurify's own checks refuse, or a drive's holding one no file name can (written or decoded, a comment's end, a closing tag, over 4 KB, a broken escape), are removed and never noted; ${SHAPE_KEPT.length} are noted`, shapeBad.map((v) => v.slice(0, 40)));
+// r5883 (3) MUTATION RED: the hook's image branch cut (a bundle of the patched sanitizer: its DOMPurify resolved from src/lib) ⇒
+// the real road's picture loses its noted source — caught by name
+{
+  const esbuild = createRequire(import.meta.url)('esbuild');
+  const shSrc = read('src/lib/safe-html.js');
+  const IMG_BRANCH = "    if (s !== undefined) { setAside.delete(node); node.setAttribute('data-md-src', s); if (!String(node.getAttribute('alt') || '').trim()) node.setAttribute('alt', nameOfSource(s)); }\n";
+  const TMPS = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-mdimg-sh-'));
+  try {
+    const cut = anchored(shSrc, IMG_BRANCH, '', 'the hook\'s image branch cut');
+    const out = path.join(TMPS, 'sh.mjs');
+    await esbuild.build({ stdin: { contents: cut, resolveDir: path.join(REPO, 'src/lib'), sourcefile: 'safe-html.js', loader: 'js' }, bundle: true, format: 'esm', platform: 'node', target: 'es2022', outfile: out, logLevel: 'silent' });
+    const SHM = await import(pathToFileURL(out).href);
+    const notedOf = (MOD, v) => { const n = stand('IMG'); MOD.onAttribute(n, { attrName: 'src', attrValue: v, keepAttr: true }); MOD.afterAttributes(n); return n.attrs['data-md-src'] ?? null; };
+    const real = notedOf(SH, 'C:%5Cshots%5Ca.png'), noted = notedOf(SHM, 'C:%5Cshots%5Ca.png');
+    ok(cut !== shSrc && real === 'C:%5Cshots%5Ca.png' && noted === null, 'MUTATION RED: a sanitizer whose image branch is cut notes no local source — the real road\'s row would be red', { real, noted });
+  } finally { fs.rmSync(TMPS, { recursive: true, force: true }); }
+}
+console.log('— a Windows drive picture by THE REAL ROAD: the parser, the one sanitizer\'s hooks, the resolver (r5841 (1))');
 const road = (md, filePath) => {
   const html = marked.parse(md), m = /<img[^>]*\ssrc="([^"]*)"/.exec(html), src = m ? m[1].replace(/&amp;/g, '&') : null;
   const img = stand('IMG');
   if (src != null) SH.onAttribute(img, { attrName: 'src', attrValue: src, keepAttr: true });
   SH.afterAttributes(img);
   const raw = M.imgSource(img);
-  return { html: html.trim(), src, drive: img.attrs['data-md-drive'] ?? null, tg: raw == null ? null : M.mdImageTarget(raw, { filePath }) };
+  return { html: html.trim(), src, aside: img.attrs['data-md-src'] ?? null, tg: raw == null ? null : M.mdImageTarget(raw, { filePath }) };
 };
 const WF = 'C:\\Users\\u\\flow\\doc.md';
 const r1 = road('![shot](C:\\shots\\a.png)', WF), r2 = road('![shot](C:/shots/a.png)', WF), r3 = road('![shot](<D:\\my shots\\b.png>)', WF);
-ok(r1.src === 'C:%5Cshots%5Ca.png' && r1.drive === r1.src && J(r1.tg) === J({ kind: 'local', path: 'C:\\shots\\a.png' }),
-  'marked writes «C:\\shots\\a.png» as «C:%5Cshots%5Ca.png»; the one sanitizer sets it aside (data-md-drive); the resolver reads the drive (C:\\shots\\a.png) — the release said «it names no picture»', r1);
+ok(r1.src === 'C:%5Cshots%5Ca.png' && r1.aside === r1.src && J(r1.tg) === J({ kind: 'local', path: 'C:\\shots\\a.png' }),
+  'marked writes «C:\\shots\\a.png» as «C:%5Cshots%5Ca.png»; the one sanitizer sets it aside (data-md-src); the resolver reads the drive (C:\\shots\\a.png) — the release said «it names no picture»', r1);
 ok(J(r2.tg) === J({ kind: 'local', path: 'C:\\shots\\a.png' }) && J(r3.tg) === J({ kind: 'local', path: 'D:\\my shots\\b.png' }), 'the forward-slash form and a bracketed one with a space read the same road', [r2, r3]);
-const NOT_DRIVE = ['javascript:alert(1)', 'cc:/x.png', 'C:x.png', 'C:%2Fx.png', 'C:\\a\u0001.png', '/x.png', 'https://x.test/a.png'];
-const setAside = NOT_DRIVE.filter((v) => { const img = stand('IMG'); SH.onAttribute(img, { attrName: 'src', attrValue: v, keepAttr: true }); SH.afterAttributes(img); return img.attrs['data-md-drive'] !== undefined; });
-ok(setAside.length === 0 && SH.SAFE_HTML_CONFIG.ALLOW_DATA_ATTR === false, 'ONLY a drive\'s shape is set aside — one letter, a colon, a separator (no other scheme, no control character); an author\'s own data-md-drive never survives (ALLOW_DATA_ATTR false)', setAside);
-const a1 = stand('A'); SH.onAttribute(a1, { attrName: 'src', attrValue: 'C:\\x.png', keepAttr: true }); SH.afterAttributes(a1);
-ok(a1.attrs['data-md-drive'] === undefined && M.imgSource(stand('IMG', { 'data-md-drive': '/etc/passwd' })) === null && M.imgSource(stand('IMG', { src: 'a.png', 'data-md-drive': 'C:\\x.png' })) === 'a.png',
-  'an <img> only; imgSource reads a set-aside source of a drive\'s shape only, and a src first', a1.attrs);
-// r5883 (2): THE NOTED VALUE IS CHECKED AS EVERY OTHER VALUE IS — no character a file name cannot hold, written or encoded
-const SHAPE_REFUSED = ['C:\\a<b.png', 'C:\\a>b.png', 'C:\\a"b.png', 'C:\\a|b.png', 'C:\\a*b.png', 'C:\\a?b.png', 'C:\\a:b.png', 'C:%5Ca%3Cb.png', 'C:%5C--%3E.png', 'C:\\x</style>.png', 'C:\\a\u0007.png', 'C:\\' + 'a'.repeat(5000) + '.png', 'C:%5Cbad%E0%A4%A.png'];
-const SHAPE_KEPT = ['C:\\shots\\a b.png', 'C:%5Cmy%20shots%5Cb.png', 'D:/x/y.png', 'e:\\#1\\é.png'];
-const notedOf = (MOD, v) => { const img = stand('IMG'); MOD.onAttribute(img, { attrName: 'src', attrValue: v, keepAttr: true }); MOD.afterAttributes(img); return img.attrs['data-md-drive'] ?? null; };
-const shapeBad = [...SHAPE_REFUSED.filter((v) => notedOf(SH, v) !== null || SH.driveShape(v)), ...SHAPE_KEPT.filter((v) => notedOf(SH, v) !== v || !SH.driveShape(v))];
-ok(shapeBad.length === 0, `driveShape: ${SHAPE_REFUSED.length} values with a character no file name can hold (< > " | * ? :, a control, decoded too, a comment's end, a closing tag, over 4 KB, a broken escape) are never noted; ${SHAPE_KEPT.length} drive paths are`, shapeBad.map((v) => v.slice(0, 40)));
+
+console.log('— the chat\'s pictures (r5882): a picture\'s ending only, the conversation\'s folder, 12 a message');
+ok(['a.png', 'A.PNG', 'b.jpeg', 'c.JPG', 'x/y.webp', 'g.gif', 'b.bmp', 'v.avif'].every((n) => M.pictureEnding(n)) && !['a.svg', 'a.png.txt', 'png', 'notes.txt', '/api/sessions', ''].some((n) => M.pictureEnding(n)) && M.pictureEnding(M.mdImageTarget('a.PNG?raw=1#x', { folder: '/p' }).path),
+  'THE ENDING GATE reads the last segment after the decode, case folded; a query or a hash is no part of it; no svg (r5882 (2))');
+ok(M.mdImageTarget('shots/a.png', { folder: '/home/u/proj' }).path === '/home/u/proj/shots/a.png' && M.mdImageTarget('a.png', { folder: '/home/u/proj/' }).path === '/home/u/proj/a.png' && M.mdImageTarget('a.png', { folder: '/' }).path === '/a.png' && M.mdImageTarget('a.png', { folder: 'C:\\Users\\u' }).path === 'C:\\Users\\u\\a.png' && M.CHAT_PICTURES_MAX === 12,
+  'a conversation\'s folder is given whole (its record\'s cwd: POSIX, its root, a drive); N is 12');
+{ // mountChatPictures over a stand-in page: the cap, the peer, the gate, the once-a-message word of a paired machine
+  const realDoc = globalThis.document, opened = [];
+  const el = (tag, attrs = {}) => { const e = { tagName: tag.toUpperCase(), attrs: { ...attrs }, dataset: {}, listeners: {}, isConnected: true, textContent: '', inLink: false, replacedBy: null,
+    classList: { set: new Set(), add(c) { this.set.add(c); }, contains(c) { return this.set.has(c); } },
+    getAttribute(k) { return k in this.attrs ? this.attrs[k] : null; }, setAttribute(k, v) { this.attrs[k] = String(v); }, removeAttribute(k) { delete this.attrs[k]; },
+    addEventListener(ev, fn) { (this.listeners[ev] ||= []).push(fn); }, closest(sel) { return sel === 'a' && this.inLink ? {} : null; }, replaceWith(n) { this.replacedBy = n; this.isConnected = false; } }; return e; };
+  const rootOf = (imgs) => ({ querySelectorAll: () => imgs.filter((i) => 'data-md-src' in i.attrs) });
+  const app = { openFile: (p, name, o) => opened.push([p, name, o]) }, tt = (s, v) => (v ? s.replace(/\{(\w+)\}/g, (_, k) => v[k]) : s);
+  globalThis.document = { createElement: (tag) => el(tag) };
+  try {
+    const many = Array.from({ length: 14 }, (_, i) => el('img', { 'data-md-src': `shots/p${i + 1}.png` }));
+    many.push(el('img', { 'data-md-src': '/api/sessions' }), el('img', { 'data-md-src': 'notes.txt' }));
+    M.mountChatPictures(rootOf(many), { folder: '/home/u/proj', app, t: tt });
+    const drawn = many.filter((i) => i.classList.contains('md-local-img')), capped = many.filter((i) => i.replacedBy && i.replacedBy.classList.contains('md-image-capped'));
+    capped[0]?.replacedBy.listeners.click?.[0]({ preventDefault() {} });
+    const gate = many.slice(14).map((i) => i.replacedBy && i.replacedBy.textContent);
+    ok(drawn.length === 12 && drawn.every((i) => i.loading === 'lazy' && /^\/api\/file\/raw\?path=%2Fhome%2Fu%2Fproj%2Fshots%2Fp\d+\.png$/.test(i.src)) && capped.length === 2 && capped.every((i) => /p1[34]\.png — more pictures than one message draws \(12\)/.test(i.replacedBy.textContent)) && J(opened[0]) === J(['/home/u/proj/shots/p13.png', 'p13.png', {}]),
+      'at most 12 a message, each lazy, from the conversation\'s folder; the rest name themselves and one reason, and a press opens one in the viewer — no control reveals «the rest» as a group (r5882 (3))', { drawn: drawn.length, capped: capped.map((i) => i.replacedBy.textContent), opened });
+    ok(gate.every((x) => /its name does not end as a picture's does/.test(x || '')) && many.slice(14).every((i) => !i.src),
+      'a hub route or a text file named as a picture is not asked for: its name and the reason (the ending gate)', gate);
+    const peer = [el('img', { 'data-md-src': 'pic.png' })];
+    M.mountChatPictures(rootOf(peer), { folder: '/home/u/proj', app, t: tt, peer: true });
+    ok(!peer[0].src && /a message from another session: no picture on a disk is looked for/.test(peer[0].replacedBy?.textContent || ''), 'a peer\'s message draws none and says why (its folder is not the text\'s to name)', peer[0].replacedBy?.textContent);
+    const far = [el('img', { 'data-md-src': 'a.png' }), el('img', { 'data-md-src': 'b.png' })], realFetch2 = globalThis.fetch; let fetched = 0;
+    globalThis.fetch = async () => { fetched++; return { status: 404, ok: false, headers: { get: () => null } }; };
+    try {
+      M.mountChatPictures(rootOf(far), { folder: '/home/u/proj', host: 'h-7', app, t: tt });
+      far.forEach((i) => i.listeners.error[0]());
+    } finally { globalThis.fetch = realFetch2; }
+    const words = far.map((i) => i.replacedBy && i.replacedBy.textContent);
+    ok(far.every((i) => /&host=h-7$/.test(i.src)) && fetched === 0 && /a\.png — the pictures of this message could not be read on that machine/.test(words[0] || '') && words[1] === 'Picture not shown: b.png',
+      'a paired machine\'s conversation: its machine named in the address; a link that is down is said ONCE a message, not once a picture; nothing asked why there (r5882 (4))', words);
+  } finally { globalThis.document = realDoc; }
+}
+const cr = read('src/lib/chat-renderers.js'), cv = read('src/lib/chat-view.js');
+const streamFn = cv.slice(cv.indexOf('  _renderStreamingText(id) {'), cv.indexOf('\n  }\n', cv.indexOf('  _renderStreamingText(id) {')));
+ok(/this\.addDiagrams\(el\);[^\n]*\n\s+this\.addPictures\(el\);/.test(cr) && /if \(el\._rawMsg\?\.status === 'streaming' \|\| el\.closest\?\.\('\.chat-msg'\)\?\._rawMsg\?\.status === 'streaming'\) return;/.test(cr) && /const ctx = this\._sessionCtx\(\);/.test(cr) && streamFn.length > 100 && !/addPictures|addWrapToggles/.test(streamFn),
+  'PIN: the chat draws a message\'s pictures at every site that draws it closed (addWrapToggles), never in a streaming frame nor for a message still streaming, from the session\'s own record (r5882 (5))');
+ok(/chat-peer-message/.test(cr.slice(cr.indexOf('  addPictures(el) {'), cr.indexOf('  addPictures(el) {') + 900)), 'PIN: a peer card is told apart (its pictures say why)');
 
 console.log('— unfriendly sources on a POSIX and a Windows file: nothing begins with two separators (r5841 (4))');
 const UNFRIENDLY = ['\\\\srv\\share\\x.png', '%5C%5Csrv%5Cshare%5Cx.png', '/\\srv\\share\\x.png', '\\/srv/x.png', '\\\\?\\C:\\x.png', '\\\\.\\COM1', 'CON', 'con.png', 'LPT1.txt', '~root/x.png', 'a%00b.png', 'a%0Ab.png', '%2E%2E/%2E%2E/%2E%2E/%2E%2E/x.png', '..\\..\\..\\..\\x.png'];
@@ -89,22 +168,6 @@ ok(['CON', 'con.png', 'LPT1.txt', '\\\\.\\COM1'].every((src) => by('windows', sr
 ok(['a%00b.png', 'a%0Ab.png'].every((src) => by('posix', src).why === 'unsafe' && by('windows', src).why === 'unsafe'), 'an encoded NUL or newline is refused AFTER the decode too — the «unsafe» words, never a path holding a control character');
 ok(by('posix', '~root/x.png').path === '/home/u/flow/~root/x.png' && by('posix', '%2E%2E/%2E%2E/%2E%2E/%2E%2E/x.png').path === '/x.png' && by('windows', '..\\..\\..\\..\\x.png').path === 'C:\\x.png',
   'a tilde with a user name is a folder named so (no other home is read); encoded dots fold, never above the root', [by('posix', '~root/x.png'), by('windows', '..\\..\\..\\..\\x.png')]);
-// r5883 (3) MUTATION RED: the hook's image branch cut (a bundle of the patched sanitizer: its DOMPurify resolved from src/lib) ⇒
-// the drive picture's real-road row loses its noted source — caught by name
-{
-  const esbuild = createRequire(import.meta.url)('esbuild');
-  const shSrc = read('src/lib/safe-html.js');
-  const IMG_BRANCH = "  if (tag === 'IMG') { const d = driveSrcs.get(node); if (d !== undefined) { driveSrcs.delete(node); node.setAttribute('data-md-drive', d); } return; }\n";
-  const TMPS = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-mdimg-sh-'));
-  try {
-    const cut = anchored(shSrc, IMG_BRANCH, '', 'the hook\'s image branch cut');
-    const out = path.join(TMPS, 'sh.mjs');
-    await esbuild.build({ stdin: { contents: cut, resolveDir: path.join(REPO, 'src/lib'), sourcefile: 'safe-html.js', loader: 'js' }, bundle: true, format: 'esm', platform: 'node', target: 'es2022', outfile: out, logLevel: 'silent' });
-    const SHM = await import(pathToFileURL(out).href);
-    const noted = notedOf(SHM, 'C:%5Cshots%5Ca.png'), real = notedOf(SH, 'C:%5Cshots%5Ca.png');
-    ok(cut !== shSrc && real === 'C:%5Cshots%5Ca.png' && noted === null, 'MUTATION RED: a sanitizer whose image branch is cut notes no drive source — the real-road row would be red', { real, noted });
-  } finally { fs.rmSync(TMPS, { recursive: true, force: true }); }
-}
 // RED CONTROL: a copy whose fold splits on «/» only (a backslash kept in a segment) ⇒ a result beginning with two separators, caught
 const miSrc = read('src/lib/md-images.js'), FOLD = 'for (const seg of String(rest).split(/[\\\\/]+/))';
 const TMPM = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-mdimg-'));
@@ -181,8 +244,8 @@ const dwm = read('src/lib/doc-window-model.js'), dwu = read('src/lib/doc-window-
 ok(/import \{ mdImageTarget \} from '\.\/md-images\.js';/.test(dwm) && /const tg = mdImageTarget\(src, \{ filePath: docPath \}\);/.test(dwm), 'PIN: localImagePath delegates to the one resolver');
 ok(/import \{ mdImageTarget, mdImageUrl, imgSource \} from '\.\/md-images\.js';/.test(dwu) && /const raw = node\.attrs\.src, tg = raw \? mdImageTarget\(raw, \{ filePath: path \}\) : \{ kind: 'none' \};\n\s+const kept = tg\.kind === 'keep' \? safeImageSrc\(raw\) : null;/.test(dwu) && !/joinRel|const dirOf/.test(dwu) && !/'\/api\/file\/raw/.test(dwu),
   'PIN: the Doc window\'s figure view resolves by the same resolver FIRST (safeImageSrc only on the remote road: r5841 (1)) and builds every picture\'s address by mdImageUrl (its own joinRel / dirOf copy gone)');
-ok((dwu.match(/querySelectorAll\('img\[src\], img\[data-md-drive\]'\)/g) || []).length === 2 && (dwu.match(/localImagePath\(imgSource\(img\), path\)/g) || []).length === 2 && !/\.loading = 'lazy'|setAttribute\('loading', 'lazy'\)/.test(dwu), // stale-pins: kept (the Doc window's lazy lines are asserted GONE — r6016)
-  'PIN: the Doc window\'s reading view and its export read a drive picture too (the source the one sanitizer set aside); its figure and a raw block\'s picture are asked AT THE OPEN, as at the release (r6016: a late picture moved the text under a click) — the preview alone is lazy');
+ok((dwu.match(/querySelectorAll\('img\[src\], img\[data-md-src\]'\)/g) || []).length === 2 && (dwu.match(/localImagePath\(imgSource\(img\), path\)/g) || []).length === 2 && !/\.loading = 'lazy'|setAttribute\('loading', 'lazy'\)/.test(dwu), // stale-pins: kept (the Doc window's lazy lines are asserted GONE — r6016)
+  'PIN: the Doc window\'s reading view and its export read a local picture too (the source the one sanitizer set aside); its figure and a raw block\'s picture are asked AT THE OPEN, as at the release (r6016: a late picture moved the text under a click) — the preview alone is lazy');
 ok(/else if \(kept && !kept\.startsWith\('\/\/'\)\) img\.src = kept; else fig\.classList\.add\('doc-img-broken'\);/.test(dwu),
   'PIN: the Doc window\'s figure never fetches a protocol-relative picture (//host/x.png: the dashed box, as the release showed it; nothing new from another origin)');
 

@@ -179,6 +179,7 @@ export const CENSUS = [
   ['learn-card.js', 'details', 'control', 'the drafter card\'s technical folds (the run\'s facts, a row\'s evidence) (lane rule-learning; the 2.369.269 integration)'],
   ['manage-agents.js', 'select', 'choice', 'the token mint\'s account pick when the sign-in proved no account (lane oat-verify-fixes: #oat-pick)'],
   ['manage-agents.js', 'tabindex', 'control', 'the re-login chip (role=button)'],
+  ['md-images.js', 'tabindex', 'control', 'a chat message\'s capped picture note (0, role button: a press, Enter or Space opens that picture in the viewer — r5721 unit two, r5882)'],
   ['mounts-dialog.js', 'input', 'text+control', 'a mount\'s fields; a read-only key / link'],
   ['mounts-dialog.js', 'textarea', 'text', 'a multi-line field'],
   ['mounts-dialog.js', 'select', 'choice', 'a choice field'],

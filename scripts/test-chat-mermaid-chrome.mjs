@@ -20,7 +20,10 @@
 //     beside it, in a parent folder, absolute, under the tilde — PAINTS each through /api/file/raw, sized to the pane (a 3000 px
 //     wide one fits), a press opens the image viewer, a missing file and a non-picture each say why in place (no broken icon),
 //     and nothing is asked at the page's own address · ⑭ the file viewer's markdown served by URL draws no picture from a disk
-//     and says why · ⑮ the Doc window draws the tilde's picture (r5724: the one resolver)
+//     and says why · ⑮ the Doc window draws the tilde's picture (r5724: the one resolver) · ⑯ (r5721 unit two, 主开发 r5882)
+//     a chat reply's pictures from the conversation's folder; a hub route or a text file named as a picture asks nothing;
+//     12 a message (the 13th named, a press opens it); a peer's message draws none; a path growing across stream frames:
+//     nothing while streaming, ONE request at the closed frame
 //   ⑩ the light theme re-draws the cards light · ⑪ a diagram naming a picture on another host is NOT drawn and fetches
 //     nothing · ⑫ every request the page made went to the hub (mermaid.js once, stamped ?v=) · zero CSP reports (scratch.mjs) but
 //     ⑦'s own: a browser that reports a dropped inline handler (Chrome ≥ 156) files the probe's — expected by its payload,
@@ -91,6 +94,8 @@ const PICS = { beside: path.join(CWD, 'pic.png'), parent: path.join(fakeHome, 'w
 const PIC_SIZES = { beside: [3000, 24], parent: [120, 80], absolute: [90, 60], tilde: [64, 48], far: [50, 40] };
 for (const [k, f] of Object.entries(PICS)) { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, pngOf(...PIC_SIZES[k], [40, 160, 220])); }
 fs.writeFileSync(path.join(CWD, 'notes.txt'), 'not a picture\n');
+for (let i = 1; i <= 13; i++) { const f = path.join(CWD, 'many', `p${i}.png`); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, pngOf(20, 20, [200, 60 + i * 10, 40])); } // ⑯ the cap
+fs.mkdirSync(path.join(CWD, 'shots'), { recursive: true }); fs.writeFileSync(path.join(CWD, 'shots', 'grow.png'), pngOf(30, 20, [90, 200, 90])); // ⑯ the growing path
 const PICS_MD = ['# A flow with its pictures', '', '![beside](pic.png)', '', '![parent](../shots/b.png)', '', `![absolute](${PICS.absolute})`, '', '![tilde](~/pics/d.png)', '', '![gone](gone.png)', '', '![text](notes.txt)', '',
   '![drive](C:\\shots\\a.png)', '', // r5841 (1): a Windows drive's picture (on this Linux machine: no such file — the words prove the road)
   ...Array.from({ length: 400 }, (_, i) => `Step ${i + 1} of the flow.\n`), '![far](far.png)', ''].join('\n'); // r5841 (2): a picture far below is asked for only once it comes into view
@@ -377,13 +382,14 @@ try {
   check('⑬ a press on a picture opens it in the product\'s own viewer', !!viewer);
   await ev(`(() => { for (const w of [...app.wm.windows.values()]) if (w._openSpec && (w._openSpec.path === ${JSON.stringify(PICS.parent)} || w._filePath === ${JSON.stringify(PMD)})) app.wm.closeWindow(w.id); return true; })()`);
 
-  // r5883 (3): THE REAL SANITIZER — the page's own DOMPurify, through the chat's own renderMarkdown: an author's own copy of
-  // the noted attribute never survives (on an image, on another element, beside a drive source of its own); the only copy is
-  // the sanitizer's, of the image's own drive source; a drive source holding a character no file name can hold is never noted
-  const FORGED = '<img src="pic.png" data-md-drive="C:\\evil1.png" alt="a"> <span data-md-drive="C:\\evil2.png">t</span> <img src="https://x.test/a.png" data-md-drive="C:\\evil3.png" alt="r"> <img src="C:\\real\\b.png" data-md-drive="C:\\evil4.png" alt="b"> <img src="C:\\a<b.png" alt="c">';
+  // r5883 (3) / r5882: THE REAL SANITIZER — the page's own DOMPurify, through the chat's own renderMarkdown: an author's own copy
+  // of the noted attribute never survives (on an image, on another element, beside a local source of its own; the follow's old
+  // name too); the only copies are the sanitizer's, of each image's own LOCAL source (a remote one keeps its src); a local
+  // source holding a character the value checks refuse is removed and never noted
+  const FORGED = '<img src="pic.png" data-md-src="C:\\evil1.png" alt="a"> <span data-md-src="C:\\evil2.png">t</span> <img src="https://x.test/a.png" data-md-src="C:\\evil3.png" alt="r"> <img src="C:\\real\\b.png" data-md-src="C:\\evil4.png" alt="b"> <img src="C:\\a<b.png" alt="c"> <img src="/api/cmm-route-probe" data-md-drive="C:\\evil5.png" alt="d">';
   const forged = await ev(`${VIEW}._renderers.renderMarkdown(${JSON.stringify(FORGED)})`);
-  const noted = [...String(forged || '').matchAll(/data-md-drive="([^"]*)"/g)].map((m) => m[1]);
-  check('⑬ THE REAL SANITIZER: an author\'s own data-md-drive (on an image, on a span) comes out without it; the one copy is the sanitizer\'s, of the image\'s own drive source; a source with «<» is never noted', typeof forged === 'string' && J(noted) === J(['C:\\real\\b.png']) && !/evil/.test(forged) && /<span>t<\/span>|<span[^>]*>t<\/span>/.test(forged), { noted, forged: String(forged || '').slice(0, 600) });
+  const noted = [...String(forged || '').matchAll(/data-md-src="([^"]*)"/g)].map((m) => m[1]);
+  check('⑬ THE REAL SANITIZER: an author\'s own data-md-src (on an image, on a span) and the old data-md-drive come out without it; the only copies are the sanitizer\'s, of each local source; a remote source keeps its src; a source with «<» is never noted', typeof forged === 'string' && J(noted) === J(['pic.png', 'C:\\real\\b.png', '/api/cmm-route-probe']) && !/evil|data-md-drive/.test(forged) && /src="https:\/\/x\.test\/a\.png"/.test(forged) && !/\ssrc="(pic\.png|C:|\/api)/.test(forged) && /<span[^>]*>t<\/span>/.test(forged), { noted, forged: String(forged || '').slice(0, 700) });
 
   // ════ ⑭ the file viewer's markdown by URL draws none from a disk ════
   console.log('── ⑭ a markdown file served by URL draws no picture from a disk ──');
@@ -403,6 +409,45 @@ try {
   const f15d = await ev(`(() => { const w = [...app.wm.windows.values()].find((x) => x.type === 'doc' && x._filePath === ${JSON.stringify(PMD)}); const f = w && [...w.element.querySelectorAll('figure.doc-fig')].find((x) => x.querySelector('img') && x.querySelector('img').alt === 'drive'); return f ? { src: f.querySelector('img').getAttribute('src') || '', loading: f.querySelector('img').loading } : null; })()`);
   check('⑮ the Doc window\'s drive figure is asked of the files route (the one resolver, not the dashed box at once), at the open — never lazily (r6016)', !!f15d && /^\/api\/file\/raw\?path=C%3A%5Cshots%5Ca\.png$/.test(f15d.src) && f15d.loading !== 'lazy', f15d);
   await ev(`(() => { for (const w of [...app.wm.windows.values()]) if (w.type === 'doc') app.wm.closeWindow(w.id); return true; })()`);
+
+  // ════ ⑯ the chat's Markdown shows its pictures (r5721 unit two, 主开发 r5882) ════
+  console.log('── ⑯ a chat reply shows its pictures from the conversation\'s folder ──');
+  const askedB16 = asked.length;
+  const CHAT_PICS = 'The flow:\n\n![beside](pic.png)\n\n![tilde](~/pics/d.png)\n\n![route](/api/cmm-route-probe)\n\n![routepng](/api/cmm-route-probe.png)\n\n![raw](/api/file/raw?path=%2Fetc%2Fhostname)\n\n![text](notes.txt)\n';
+  await ev(liveMsg('cmm-pics', CHAT_PICS));
+  const chatFacts = (id) => ev(`(() => { const w = ${WIN}; const m = w && w.element.querySelector('${msgSel(id)}'); if (!m) return null; return { imgs: [...m.querySelectorAll('img.md-local-img')].map((i) => ({ path: i.dataset.mdPath, nw: i.naturalWidth, complete: i.complete, src: i.getAttribute('src') })), notes: [...m.querySelectorAll('.md-image-note')].map((n) => n.textContent), capped: m.querySelectorAll('.md-image-capped').length, raw: m.querySelectorAll('img[data-md-src]').length }; })()`);
+  const f16 = await until(async () => { const f = await chatFacts('cmm-pics'); return f && f.imgs.filter((i) => i.complete && i.nw > 0).length >= 2 && f.notes.length >= 4 ? f : null; }, 30000);
+  const got16 = f16 || await chatFacts('cmm-pics');
+  check('⑯ a reply\'s pictures are drawn from the CONVERSATION\'s folder (its record) — beside it and under the tilde — through /api/file/raw', !!got16 && got16.imgs.some((i) => i.path === path.join(CWD, 'pic.png') && i.nw === 3000) && got16.imgs.some((i) => i.path === '~/pics/d.png' && i.nw === 64), got16);
+  const NAME_WORDS = ZH["its name does not end as a picture's does (png, jpg, gif, webp, bmp, avif)"];
+  const hubAsked = asked.slice(askedB16).filter((r) => /\/api\/cmm-route-probe/.test(r.url.split('?')[0]) || /path=%2Fetc%2Fhostname/.test(r.url) || /\/api\/file\/raw\?path=[^&]*notes\.txt/.test(r.url));
+  check('⑯ THE LAW: a picture naming one of the hub\'s own routes, or a text file, asks NOTHING by itself — its name and one reason in place', !!got16 && hubAsked.length === 0 && got16.notes.filter((n) => n.includes(NAME_WORDS)).length === 3 && got16.notes.some((n) => n.includes('cmm-route-probe.png') && n.includes(ZH['no such file'])) && got16.raw === 0, { hubAsked, notes: got16 && got16.notes });
+  const MANY = Array.from({ length: 13 }, (_, i) => `![p${i + 1}](many/p${i + 1}.png)`).join('\n\n');
+  await ev(liveMsg('cmm-many', MANY));
+  const f16b = await until(async () => { const f = await chatFacts('cmm-many'); return f && f.capped === 1 && f.imgs.length === 12 ? f : null; }, 20000);
+  check('⑯ at most 12 pictures a message; the 13th names itself and one reason (no control reveals «the rest»)', !!f16b && f16b.notes.some((n) => n.includes('p13.png') && n.includes(ZH['more pictures than one message draws (12): press to open it'])), f16b || await chatFacts('cmm-many'));
+  await press(`(${WIN}).element.querySelector('${msgSel('cmm-many')} .md-image-capped')`);
+  const P13 = path.join(CWD, 'many', 'p13.png');
+  const v16 = await until(() => ev(`[...app.wm.windows.values()].some((w) => w._openSpec && w._openSpec.path === ${JSON.stringify(P13)})`), 15000);
+  check('⑯ a press on the capped picture opens it in the product\'s own viewer', !!v16);
+  await ev(`(() => { for (const w of [...app.wm.windows.values()]) if (w._openSpec && w._openSpec.path === ${JSON.stringify(P13)}) app.wm.closeWindow(w.id); return true; })()`);
+  await ev(`(${VIEW}._onCreateMessage({ id: 'cmm-peer', role: 'user', originKind: 'peer-message', peerFrom: 'lane probe', status: 'complete', content: [{ type: 'text', text: 'A peer wrote:\\n\\n![peerpic](pic.png)' }], ts: Date.now() }), true)`);
+  const f16c = await until(async () => { const f = await chatFacts('cmm-peer'); return f && f.notes.length >= 1 ? f : null; }, 15000);
+  check('⑯ a peer\'s message draws none and says why (its folder is not the text\'s to name)', !!f16c && f16c.imgs.length === 0 && f16c.notes.some((n) => n.includes(ZH['a message from another session: no picture on a disk is looked for'])), f16c || await chatFacts('cmm-peer'));
+  // r5882 (5): a source that may be half written is never asked for — a path that grows across frames: ONE request, the whole path
+  const askedG = asked.length, growP = path.join(CWD, 'shots', 'grow.png');
+  await ev(liveMsg('cmm-grow', 'Look: ![g](sho', 'streaming'));
+  await sleep(400);
+  await ev(`(${VIEW}._onEditMessage('cmm-grow', { content: [{ type: 'text', text: 'Look: ![g](shots/gr' }] }), true)`);
+  await sleep(400);
+  await ev(`(${VIEW}._onEditMessage('cmm-grow', { content: [{ type: 'text', text: 'Look: ![g](shots/grow.png) and' }] }), true)`);
+  await sleep(1200);
+  const growAsked = () => asked.slice(askedG).filter((r) => r.url.includes('/api/file/raw?path=') && /\/shots|\/sho/.test(decodeURIComponent(r.url)));
+  const whileStreaming = growAsked().length;
+  await ev(`(${VIEW}._onEditMessage('cmm-grow', { status: 'complete', content: [{ type: 'text', text: 'Look: ![g](shots/grow.png) and done.' }] }), true)`);
+  const g16 = await until(async () => { const f = await chatFacts('cmm-grow'); return f && f.imgs.some((i) => i.complete && i.nw === 30) ? f : null; }, 15000);
+  const ga = growAsked();
+  check('⑯ while a turn\'s text is still arriving nothing is asked; at the closed frame ONE request, for the whole path', whileStreaming === 0 && !!g16 && ga.length === 1 && decodeURIComponent(ga[0].url).includes(growP), { whileStreaming, asked: ga, g16 });
 
   // ════ ⑩ the light theme ════
   console.log('── ⑩ the light theme ──');

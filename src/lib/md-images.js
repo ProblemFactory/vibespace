@@ -8,11 +8,13 @@
 // INERT first (a <template>: nothing loads there), and a local picture's source is set through the element's own property
 // after it — never written into markup; a picture on another origin (http(s), protocol-relative, data:) keeps the release's
 // road (the sanitizer keeps it, the page's img-src policy decides), and this unit fetches nothing new for it.
-// THE FOLLOW (主开发 r5841): a drive picture reaches the resolver (the one sanitizer sets its source aside as data-md-drive —
-// src/lib/safe-html.js DRIVE_SRC — and imgSource reads it back, a drive's shape only); a picture is asked for when it comes
+// THE FOLLOW (主开发 r5841) + UNIT TWO (r5882): every local source reaches the resolver set aside by the one sanitizer as
+// data-md-src (src/lib/safe-html.js — never asked for by itself) and imgSource reads it back; a picture is asked for when it comes
 // into view (loading=lazy); a picture that failed is asked WHY by the head of its address, never fetched whole again; a
 // Windows device name (CON, COM1 …) is never a picture; a control character is refused after the decode too; a picture by
-// its source set only, and a picture inside a link, keep the release's road.
+// its source set only, and a picture inside a link, keep the release's road. UNIT TWO: the chat's Markdown draws its pictures
+// (mountChatPictures) — the folder and the machine from the conversation's record, a picture's ending only, at most 12 a
+// message, never while the text is still arriving.
 // The rules are PURE (no import, no DOM at load): scripts/test-md-images.mjs reads them in node.
 
 const SCHEME = /^([a-z][a-z0-9+.-]*):/i, DRIVE = /^[A-Za-z]:[\\/]/;
@@ -44,7 +46,7 @@ export function folderOf(filePath) {
  *          | { kind: 'local', path } (a path on the file's machine, dots folded; a tilde path as written, for the machine to expand)
  *          | { kind: 'none', why } ('empty' | 'unsafe' | 'no-folder' | 'device': nothing is requested; the place says why)
  */
-export function mdImageTarget(src, { filePath = '' } = {}) {
+export function mdImageTarget(src, { filePath = '', folder = '' } = {}) {
   let s = String(src == null ? '' : src).trim();
   if (!s) return { kind: 'none', why: 'empty' };
   if (CONTROL.test(s)) return { kind: 'none', why: 'unsafe' };
@@ -53,17 +55,17 @@ export function mdImageTarget(src, { filePath = '' } = {}) {
   try { s = decodeURI(s); } catch { /* a stray % stays as written */ }
   if (!s) return { kind: 'none', why: 'empty' };
   if (CONTROL.test(s)) return { kind: 'none', why: 'unsafe' }; // the decode can make one (%00, %0A)
-  const tg = placeOf(s, filePath);
+  const tg = placeOf(s, filePath, folder);
   const windows = tg.kind === 'local' && (DRIVE.test(tg.path) || DRIVE.test(String(filePath || '')));
   return windows && tg.path.split(/[\\/]/).some((seg) => DEVICE.test(seg)) ? { kind: 'none', why: 'device' } : tg;
 }
 
 /** A decoded local source's place on the file's machine (mdImageTarget's last step). */
-function placeOf(s, filePath) {
+function placeOf(s, filePath, folder = '') {
   if (s === '~' || s.startsWith('~/')) return { kind: 'local', path: s === '~' ? '~' : fold('~/', s.slice(2), '/') };
   if (s.startsWith('/')) return { kind: 'local', path: fold('/', s, '/') };
   if (DRIVE.test(s)) return { kind: 'local', path: fold(s.slice(0, 3).replace('/', '\\'), s.slice(3), '\\') };
-  const dir = folderOf(filePath);
+  const dir = folder ? String(folder).replace(/(.)[\\/]+$/, '$1') : folderOf(filePath); // a conversation's folder is given whole
   if (!dir) return { kind: 'none', why: 'no-folder' };
   if (DRIVE.test(dir)) return { kind: 'local', path: fold(dir.slice(0, 3), dir.slice(3) + '\\' + s, '\\') };
   if (dir.startsWith('~')) return { kind: 'local', path: dir === '~' ? fold('~/', s, '/') : fold('~/', dir.slice(2) + '/' + s, '/') };
@@ -86,17 +88,27 @@ export function mdImageWhy(t, why, detail = '') {
   if (why === 'cannot-show') return t('its format cannot be shown here');
   if (why === 'not-regular') return t('it is not a regular file (a pipe, a device or a folder)');
   if (why === 'device') return t('it names a device, not a file');
+  if (why === 'not-picture-name') return t('its name does not end as a picture\'s does (png, jpg, gif, webp, bmp, avif)');
+  if (why === 'capped') return t('more pictures than one message draws (12): press to open it');
+  if (why === 'peer') return t('a message from another session: no picture on a disk is looked for');
+  if (why === 'machine') return t('the pictures of this message could not be read on that machine');
   return detail ? t('it could not be read: {why}', { why: detail }) : t('it could not be read');
 }
 
-/** An <img>'s source as the doors read it: its src, else the drive source the one sanitizer set aside (data-md-drive — a
- *  drive's shape only; null = none). */
+/** An <img>'s source as the doors read it: its src, else the local source the one sanitizer set aside (data-md-src — only
+ *  the sanitizer writes it; null = none). */
 export function imgSource(img) {
   const s = img.getAttribute('src');
   if (s != null) return s;
-  const d = img.getAttribute('data-md-drive');
-  return d != null && DRIVE_ANY.test(d) ? d : null;
+  const d = img.getAttribute('data-md-src');
+  return d != null ? d : null;
 }
+
+/** A picture's ending (r5882 (2)): the path's last segment after the decode, case folded — a query or a hash is no part of
+ *  it (the resolver dropped them); no svg (a document, not a picture). */
+export const PICTURE_ENDING = /\.(?:png|jpe?g|gif|webp|bmp|avif)$/i;
+export function pictureEnding(p) { return PICTURE_ENDING.test(String(p || '').split(/[\\/]/).pop() || ''); }
+export const CHAT_PICTURES_MAX = 12; // r5882: N is 12
 
 /** Why a local picture the page could not draw failed: the HEAD of its address (the route's stat, then no byte of the file —
  *  r5841 (2): never fetched whole a second time). A paired machine's road streams the whole file even for a head, so it is
@@ -117,7 +129,7 @@ export async function whyFailed(url, host = '') {
 export function mountMdImages(root, html, { filePath = '', host = '', app = null, t = (s) => s, local = true } = {}) {
   const tpl = document.createElement('template'); tpl.innerHTML = String(html || ''); // inert: no picture loads in a template
   for (const img of tpl.content.querySelectorAll('img')) {
-    const raw = imgSource(img); img.removeAttribute('data-md-drive');
+    const raw = imgSource(img); img.removeAttribute('data-md-src');
     if (raw == null && img.hasAttribute('srcset')) continue; // a picture by its source set only: the release's road
     const tg = mdImageTarget(raw, { filePath });
     if (tg.kind === 'keep') continue;
@@ -135,6 +147,44 @@ export function mountMdImages(root, html, { filePath = '', host = '', app = null
     img.src = url; // the element's own property, after the sanitizer — never markup (it loads once adopted into the page)
   }
   root.replaceChildren(tpl.content);
+}
+
+/** UNIT TWO — THE CHAT's MARKDOWN SHOWS ITS PICTURES (主开发 r5882). In place, in a drawn message `root`: each picture the one
+ *  sanitizer set aside is drawn through the files route of the CONVERSATION's folder and machine (`folder`, `host` — from its
+ *  record, never from the text); only a picture's ending is asked for; at most CHAT_PICTURES_MAX a message, the rest named
+ *  (a press opens one); a peer's message draws none. The caller runs it at a CLOSED frame only (never while the text arrives).
+ *  A paired machine's failure is said once a message. */
+export function mountChatPictures(root, { folder = '', host = '', app = null, t = (s) => s, peer = false } = {}) {
+  let drawn = 0, machineSaid = false;
+  for (const img of [...root.querySelectorAll('img[data-md-src]')]) {
+    const raw = img.getAttribute('data-md-src'); img.removeAttribute('data-md-src');
+    const tg = peer || !folder ? { kind: 'none', why: peer ? 'peer' : 'no-folder' } : mdImageTarget(raw, { folder });
+    const shown = tg.kind === 'local' ? tg.path : raw;
+    const name = String(shown || '').split(/[\\/]/).filter(Boolean).pop() || shown || '?';
+    if (tg.kind !== 'local') { img.replaceWith(noteFor(name, mdImageWhy(t, tg.why), t)); continue; }
+    if (!pictureEnding(tg.path)) { img.replaceWith(noteFor(name, mdImageWhy(t, 'not-picture-name'), t)); continue; }
+    const open = (e) => { e.preventDefault(); app?.openFile?.(tg.path, name, host ? { host } : {}); };
+    if (++drawn > CHAT_PICTURES_MAX) { const n = noteFor(name, mdImageWhy(t, 'capped'), t); n.classList.add('md-image-capped'); n.setAttribute('role', 'button'); n.tabIndex = 0; n.addEventListener('click', open); n.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') open(e); }); img.replaceWith(n); continue; }
+    const url = mdImageUrl(tg.path, host);
+    img.classList.add('md-local-img'); img.dataset.mdPath = tg.path;
+    img.loading = 'lazy';
+    img.addEventListener('error', () => {
+      if (host) { // a paired machine: not asked why (its road streams the whole file); said once for the message
+        if (img.isConnected) img.replaceWith(machineSaid ? noteName(name, t) : noteFor(name, mdImageWhy(t, 'machine'), t));
+        machineSaid = true; return;
+      }
+      whyFailed(url, host).then((w) => { if (img.isConnected) img.replaceWith(noteFor(name, mdImageWhy(t, w.why, w.detail), t)); });
+    }, { once: true });
+    if (!img.closest('a')) img.addEventListener('click', open);
+    img.title = img.title || name;
+    img.src = url; // the element's own property, after the sanitizer — never markup
+  }
+}
+
+function noteName(name, t) {
+  const n = document.createElement('span'); n.className = 'md-image-note';
+  n.textContent = t('Picture not shown: {path}', { path: name || '?' });
+  return n;
 }
 
 function noteFor(p, why, t) {

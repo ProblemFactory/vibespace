@@ -1401,6 +1401,11 @@
   box-shadow: 0 2px 8px rgba(0,0,0,0.3); font-weight: 500;
 }
 @keyframes tooltip-fade { 0%,60% { opacity: 1; } 100% { opacity: 0; } }
+/* r5721 unit two (主开发 r5882): a message's own pictures — sized to the bubble, a press opens the viewer; a picture not
+   shown names itself and one reason in place (a capped one opens on a press) */
+.chat-text img.md-local-img { max-width: 100%; height: auto; cursor: zoom-in; border-radius: var(--radius-sm); }
+.chat-text .md-image-note { display: inline-block; padding: 2px 8px; border: 1px dashed var(--border); border-radius: var(--radius-sm); color: var(--text-secondary); font-size: 12px; }
+.chat-text .md-image-note.md-image-capped { cursor: pointer; }
 .chat-img {
   max-width: 100%; max-height: 300px; border-radius: var(--radius); margin: 4px 0;
   border: 1px solid var(--border); object-fit: contain; cursor: pointer;

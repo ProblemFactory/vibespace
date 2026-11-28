@@ -16486,6 +16486,11 @@ export default {
   "its format cannot be shown here": "它的格式无法在此显示",   // r5721 follow (r5841, lane card-door-in-chat): a Markdown preview's picture
   "it is not a regular file (a pipe, a device or a folder)": "它不是普通文件（管道、设备或文件夹）",   // r5721 follow (r5841, lane card-door-in-chat): a Markdown preview's picture
   "it names a device, not a file": "它指向的是设备，不是文件",   // r5721 follow (r5841, lane card-door-in-chat): a Markdown preview's picture
+  "its name does not end as a picture's does (png, jpg, gif, webp, bmp, avif)": "它的名字不是以图片的扩展名结尾（png、jpg、gif、webp、bmp、avif）",   // r5721 unit two (r5882, lane card-door-in-chat): a chat message's picture
+  "more pictures than one message draws (12): press to open it": "一条消息最多显示 12 张图片：按一下打开它",   // r5721 unit two (r5882, lane card-door-in-chat): a chat message's picture
+  "a message from another session: no picture on a disk is looked for": "这是来自另一个会话的消息：不查找磁盘上的图片",   // r5721 unit two (r5882, lane card-door-in-chat): a chat message's picture
+  "the pictures of this message could not be read on that machine": "这条消息的图片无法在那台机器上读取",   // r5721 unit two (r5882, lane card-door-in-chat): a chat message's picture
+  "Picture not shown: {path}": "未显示图片：{path}",   // r5721 unit two (r5882, lane card-door-in-chat): a chat message's picture
   "it could not be read: {why}": "无法读取：{why}",   // r5721 (lane card-door-in-chat): a Markdown preview's picture
   "not started — no reset yet": "尚未开始 — 还没有重置时间",   // lane lg-providers (主开发 r5799): the Antigravity row's usage stood five days old
   "The CLI answered in a shape VibeSpace cannot read yet — nothing was written or guessed.": "CLI 的回答是 VibeSpace 还读不懂的格式 — 没有写入，也没有猜测。",   // lane lg-providers (主开发 r5868): why a usage row's number is old

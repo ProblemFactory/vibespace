@@ -7,6 +7,7 @@
 import { marked } from 'marked';
 import { sanitizeHtml } from './safe-html.js'; // THE one sanitizer for agent / peer / file HTML (no CSS, no product classes, no forms)
 import { mountDiagrams } from './mermaid-render.js'; // lane chat-mermaid: THE one door that draws a ```mermaid fence (self-hosted, sanitized)
+import { mountChatPictures } from './md-images.js'; // r5721 unit two (主开发 r5882): a message's pictures, from the conversation's folder
 import { diagramFences, mayHoldDiagram, isMermaidLang } from './mermaid-model.js';
 import { escHtml, copyText, showContextMenu, showToast, absUrl, onOutsidePress, fetchJson, pressSays } from './utils.js';
 import { track } from './telemetry-client.js';
@@ -2821,6 +2822,17 @@ class ChatRenderers {
 
   /** lane chat-mermaid: every closed ```mermaid fence under `el` → its diagram card (src/lib/mermaid-render.js). */
   addDiagrams(el) { return mountDiagrams(el, { app: this.app }); }
+  /** r5721 unit two (主开发 r5882): THE CHAT's MARKDOWN SHOWS ITS PICTURES — each local picture the one sanitizer set aside
+   *  (data-md-src: it never asks by itself) is drawn through the files route of the CONVERSATION's folder and machine (its
+   *  record: _sessionCtx), never the text's; a peer's message draws none; never while the text is still arriving (a
+   *  streaming frame never runs this — and a message drawn while it streams is skipped: the closed frame's replace draws it). */
+  addPictures(el) {
+    if (!el || typeof el.querySelector !== 'function' || !el.querySelector('img[data-md-src]')) return;
+    if (el._rawMsg?.status === 'streaming' || el.closest?.('.chat-msg')?._rawMsg?.status === 'streaming') return;
+    const peer = !!(el.classList?.contains('chat-peer-message') || el.closest?.('.chat-peer-message') || el._rawMsg?.originKind === 'peer-message');
+    const ctx = this._sessionCtx(); // the session's own identity (the links' resolver: a view-only window keeps its host / cwd)
+    mountChatPictures(el, { folder: ctx.cwd || '', host: ctx.host || '', app: this.app, t, peer });
+  }
 
   /** Wrap each <table> in a horizontally-scrollable container so wide tables
    *  scroll instead of overflowing (critical on mobile — no scroll otherwise). */
@@ -3716,6 +3728,7 @@ class ChatRenderers {
     if (!ChatRenderers._LANGS) ChatRenderers._LANGS = ['plain', ...getHljsLanguages().sort()];
     const LANGS = ChatRenderers._LANGS;
     this.addDiagrams(el); // lane chat-mermaid: every site that adds the code toolbar draws the closed diagram fences first
+    this.addPictures(el); // r5721 unit two: and the message's pictures (a closed frame only)
 
     for (const block of el.querySelectorAll('pre, .chat-diff-body, .chat-code-block')) {
       if (block.parentNode?.classList?.contains('chat-pre-wrap')) continue;

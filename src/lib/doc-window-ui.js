@@ -421,7 +421,7 @@ export function mountDocWindow({ root, winInfo, host, path, name, from, signal, 
       if (!r.rendered) { body.className = 'doc-raw-src'; body.textContent = cur.attrs.source || ''; return; }
       const d = new DOMParser().parseFromString('<!doctype html><body>' + r.html + '</body>', 'text/html'); // an inert document: nothing in it runs
       wrapTables(d);
-      for (const img of d.querySelectorAll('img[src], img[data-md-drive]')) { const p = localImagePath(imgSource(img), path); img.removeAttribute('data-md-drive'); if (p) img.setAttribute('src', mdImageUrl(p, host)); } // r5841: a drive picture too (the one sanitizer set its source aside)
+      for (const img of d.querySelectorAll('img[src], img[data-md-src]')) { const p = localImagePath(imgSource(img), path); img.removeAttribute('data-md-src'); if (p) img.setAttribute('src', mdImageUrl(p, host)); } // r5841 / r5882: a local picture's source the one sanitizer set aside (asked at the open, r6016)
       body.className = 'doc-raw-read'; body.replaceChildren(...[...d.body.childNodes].map((n) => document.adoptNode(n)));
     };
     const commit = () => {
@@ -804,8 +804,8 @@ export function mountDocWindow({ root, winInfo, host, path, name, from, signal, 
   async function exportBody() {
     const d = new DOMParser().parseFromString('<!doctype html><body>' + readingHtml(sourceNow(), { Marked, sanitize: sanitizeHtml }) + '</body>', 'text/html'); // an inert document: nothing in it runs
     wrapTables(d);
-    for (const img of d.querySelectorAll('img[src], img[data-md-drive]')) { // r5841: a drive picture too (the one sanitizer set its source aside)
-      const p = localImagePath(imgSource(img), path); img.removeAttribute('data-md-drive'); if (!p) continue;
+    for (const img of d.querySelectorAll('img[src], img[data-md-src]')) { // r5841 / r5882: a local picture's source the one sanitizer set aside
+      const p = localImagePath(imgSource(img), path); img.removeAttribute('data-md-src'); if (!p) continue;
       try {
         const r = await fetch(mdImageUrl(p, host)); if (!r.ok) continue;
         const bl = await r.blob(); if (!/^image\//.test(bl.type)) continue;
