@@ -129,29 +129,50 @@ if (!haveStrace) {
   const missing = CENSUS.filter((n) => (inScript(n) ? SCRIPT_SRC : src).split(n).length !== 2);
   ok("the census: each error path named once; 15 .on('error') listeners for 1 spawn() (THE ONE LAUNCHER: every variant and the --version read, law D — the version run's own process listener is the 11th; + the mint variant's three on its own launch, lane oat-add-door; + the launcher's own tracer start failure, 0c2513b59 ckpt61 cure 2 — its two child listeners named apart) + 1 createServer() + the canary socket (lane cli-self-measure: the sudo spawn stays in the script) (a new one moves a count)", missing.length === 0 && count(/\.on\('error', /g) === 15 && count(/\bspawn\(/g) === 1 && count(/createServer\(/g) === 1, `missing ${JSON.stringify(missing)}; .on('error') ${count(/\.on\('error', /g)}, spawn( ${count(/\bspawn\(/g)}, createServer( ${count(/createServer\(/g)}`);
 
-  // a PATCHED MODULE beside the real script (lane cli-self-measure: the measurement lives in src/claude-oat-probe.js; the
-  // script requires ../src/cli-caps.js + ../src/ckpt-switch.js + ../src/claude-oat-probe.js, the module ./cli-caps.js + ./ckpt-switch.js); swaps must all land
+  // a PATCHED MODULE beside the real script (lane cli-self-measure: the measurement lives in src/claude-oat-probe.js). WHAT THE COPY
+  // NEEDS BESIDE IT IS READ FROM THE TWO TEXTS, never typed (主开发 r5698: a typed list of three lost src/entry-measure.js when the
+  // entry label's take b76fd59b1 added it to the script, and every stubbed copy died MODULE_NOT_FOUND unread): the script's own loads
+  // from ../src (createRequire(…)(path.join(path.dirname(SELF), '..', 'src', '<file>')), or a plain '../src/<file>' specifier), the
+  // module's own require('./<file>') lines and the files it reads beside itself (path.join(__dirname, '<file>')); a name that is no
+  // file of src/ is a red by name. The patched module itself is written, never linked.
+  const besideOf = (scriptText, moduleText) => {
+    const names = new Set();
+    for (const m of scriptText.matchAll(/path\.join\(path\.dirname\(SELF\), '\.\.', 'src', '([\w.-]+\.js)'\)/g)) names.add(m[1]);
+    for (const m of scriptText.matchAll(/['"]\.\.\/src\/([\w.-]+\.js)['"]/g)) names.add(m[1]);
+    for (const m of moduleText.matchAll(/require\(['"]\.\/([\w.-]+\.js)['"]\)/g)) names.add(m[1]);
+    for (const m of moduleText.matchAll(/path\.join\(__dirname, '([\w.-]+\.js)'\)/g)) names.add(m[1]);
+    names.delete('claude-oat-probe.js');
+    return [...names].sort();
+  };
+  const BESIDE = besideOf(SCRIPT_SRC, src), UNPLACED = BESIDE.filter((n) => !fs.existsSync(path.join(REPO, 'src', n)));
+  ok(`the stubbed copy's modules are READ from the script and the module (${BESIDE.length}: ${BESIDE.join(', ')}), every one a file of src/ — none typed, none missing`,
+    BESIDE.length >= 5 && ['cli-caps.js', 'ckpt-switch.js', 'entry-measure.js', 'claude-entry-label.js', 'claude-oat-trampoline.js'].every((n) => BESIDE.includes(n)) && UNPLACED.length === 0, `not in src/: ${UNPLACED.join(', ') || 'none'} · read: ${BESIDE.join(', ') || 'none'}`);
+  ok('…CONTROL: the reader names a module the script loads and the module requires — a planted load in each text is read, and a name in a comment of neither form is not',
+    besideOf("x = createRequire(import.meta.url)(path.join(path.dirname(SELF), '..', 'src', 'planted-a.js'));", "const y = require('./planted-b.js'); // require-like words: ./planted-c.js").join() === 'planted-a.js,planted-b.js');
   const copy = (tag, swaps) => {
     const d = path.join(tmp, tag), f = path.join(d, 'scripts', 'measure.mjs');
     fs.mkdirSync(path.dirname(f), { recursive: true }); fs.mkdirSync(path.join(d, 'src'));
-    fs.copyFileSync(SCRIPT, f); fs.symlinkSync(path.join(REPO, 'src', 'cli-caps.js'), path.join(d, 'src', 'cli-caps.js'));
-    fs.symlinkSync(path.join(REPO, 'src', 'ckpt-switch.js'), path.join(d, 'src', 'ckpt-switch.js')); // row B-437e U0: the script and the module both require it
-    fs.symlinkSync(path.join(REPO, 'src', 'claude-oat-trampoline.js'), path.join(d, 'src', 'claude-oat-trampoline.js')); // the module's trampoline beside it (r4)
+    fs.copyFileSync(SCRIPT, f);
+    for (const n of BESIDE) if (!UNPLACED.includes(n)) fs.symlinkSync(path.join(REPO, 'src', n), path.join(d, 'src', n));
     let t = src, n = 0;
     for (const [re, to] of swaps) t = t.replace(re, (...m) => { n++; return to.replace('$1', m[1] ?? ''); });
     fs.writeFileSync(path.join(d, 'src', 'claude-oat-probe.js'), t); return { f, n };
   };
   const SOCKET_STUBS = [[/\.on\('error', /g, ".on('error-stubbed', "], [/server\.on\('clientError'/g, "server.on('clientError-stubbed'"]];
   const PROCESS_STUBS = [[/process\.on\('(uncaughtException|unhandledRejection)'/g, "process.on('$1-stubbed'"]];
+  /** the module a run could not load (a copy missing what it needs), or null — read off the child's own stderr */
+  const notLoaded = (r) => { const m = /Cannot find module '([^']+)'|ERR_MODULE_NOT_FOUND[^\n]*?'([^']+)'/.exec(String((r && r.stderr) || '')); return m ? (m[1] || m[2]) : null; };
   const scratchOf = (r) => { try { fs.rmSync(path.join('/tmp', `vs-hotsw-${r.pid}`), { recursive: true, force: true }); } catch { } }; // a run that dies leaves its scratch HOME
   const dead = copy('ctl-dead', [...SOCKET_STUBS, ...PROCESS_STUBS]);
   const rd = measure(['--claude', wrap('connect-reset'), '--variant', 'oat-file', '--out', path.join(tmp, 'ctl-dead.json')], dead.f);
   scratchOf(rd);
-  ok("RED CONTROL: the handlers stubbed out (all 18 — + the mint's three, lane oat-add-door; + the tracer's start failure, 0c2513b59) ⇒ connect-reset kills the run — Unhandled 'error' event, read ECONNRESET, no record", dead.n === 18 && rd.status !== 0 && /Unhandled 'error' event/.test(rd.stderr) && /read ECONNRESET/.test(rd.stderr) && !fs.existsSync(path.join(tmp, 'ctl-dead.json')), `swaps ${dead.n}, exit ${rd.status}: ${String(rd.stderr).slice(-500)}`);
+  if (notLoaded(rd)) ok(`RED CONTROL ctl-dead: the stubbed copy did NOT LOAD (${notLoaded(rd)}) — its control is not judged: a copy that never ran proves nothing`, false, String(rd.stderr).slice(-400));
+  else ok("RED CONTROL: the handlers stubbed out (all 18 — + the mint's three, lane oat-add-door; + the tracer's start failure, 0c2513b59) ⇒ connect-reset kills the run — Unhandled 'error' event, read ECONNRESET, no record", dead.n === 18 && rd.status !== 0 && /Unhandled 'error' event/.test(rd.stderr) && /read ECONNRESET/.test(rd.stderr) && !fs.existsSync(path.join(tmp, 'ctl-dead.json')), `swaps ${dead.n}, exit ${rd.status}: ${String(rd.stderr).slice(-500)}`);
   const belt = copy('ctl-belt', SOCKET_STUBS);
   const rb = measure(['--claude', wrap('connect-reset'), '--variant', 'oat-file', '--out', path.join(tmp, 'ctl-belt.json')], belt.f);
   const B = read(path.join(tmp, 'ctl-belt.json')), bf = B?.results?.[0];
-  ok('the belt: only the process-level handlers kept ⇒ the run survives, the reset recorded as process uncaughtException ECONNRESET', belt.n === 16 && rb.status === 0 && bf?.verdict === 'PASS' && bf.events.some((x) => x.where === 'process uncaughtException' && x.code === 'ECONNRESET'), `swaps ${belt.n}, exit ${rb.status}: ${JSON.stringify(bf && { v: bf.verdict, events: bf.events }).slice(0, 400)} ${String(rb.stderr).slice(-300)}`);
+  if (notLoaded(rb)) ok(`the belt ctl-belt: the stubbed copy did NOT LOAD (${notLoaded(rb)}) — its leg is not judged`, false, String(rb.stderr).slice(-400));
+  else ok('the belt: only the process-level handlers kept ⇒ the run survives, the reset recorded as process uncaughtException ECONNRESET', belt.n === 16 && rb.status === 0 && bf?.verdict === 'PASS' && bf.events.some((x) => x.where === 'process uncaughtException' && x.code === 'ECONNRESET'), `swaps ${belt.n}, exit ${rb.status}: ${bf ? JSON.stringify({ v: bf.verdict, events: bf.events }).slice(0, 400) : 'no record'} ${String(rb.stderr).slice(-300)}`);
   // ── lane cli-self-measure: THE HUB'S ROAD — src/claude-oat-probe.js's child entry, forked exactly as src/server/cli-self-measure.js
   // forks it (a literal env, one job over IPC) — over the same fake ⇒ the same verdicts (ONE implementation), the gate reported
   // before the record; then law 3's fences, each proven to FIRE on the real strace ──
