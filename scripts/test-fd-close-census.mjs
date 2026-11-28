@@ -646,6 +646,12 @@ console.log('⑥ a record takes its name after ONE sync — a failed sync is a F
     { f: 'data/bin/chat-wrapper.js', name: 'handed.json', where: 'the handed records', road: 'returned false, said', code: (t) => linesFrom(t, '  const tmp = `${file}.${process.pid}.tmp`;', 3),
       run: (code, rs, say, d) => F('fs', 'path', 'file', 'text', 'renameSynced', 'log', 'sayOnce', `${code}\nreturn true;`)(fs, path, path.join(d, 'handed.json'), '{"v":1}', rs, say, (k, l) => say(l)),
       tip: "renameSynced(tmp, file, text, { mode: 0o600, where: 'the handed records', say: log });", rel: 'fs.writeFileSync(tmp, text, { mode: 0o600 }); fs.renameSync(tmp, file);' },
+    // B-bcb8 slice 3 (lane bl-scratch, 主开发 r5680): the agy wrapper's conversation mode — the mode the person chose (an empty one starts
+    // the conversation again in the default mode); its road on a failed write: said in the wrapper's log, the mode before stands
+    { f: 'data/bin/agy-wrapper.js', name: 'conv-mode.json', where: "the conversation's mode", road: 'said', code: (t) => fnText(t, 'function recordConversationMode() {'),
+      run: (code, rs, say, d) => F('fs', 'path', 'convModeFile', 'meta', 'state', 'CONV_MODES_DIR', 'renameSynced', 'log', `${code}\nreturn recordConversationMode;`)(fs, path, () => path.join(d, 'conv-mode.json'), { sessionId: 's-1' }, { mode: 'plan' }, d, rs, say)(),
+      tip: `renameSynced(tmp, f, JSON.stringify({ mode: state.mode, at: Date.now() }), { mode: 0o600, where: "the conversation's mode", say: log });`,
+      rel: 'fs.writeFileSync(tmp, JSON.stringify({ mode: state.mode, at: Date.now() }), { mode: 0o600 }); fs.renameSync(tmp, f);' },   // stale-pins: kept (the release's line, the RED)
     ...['codex-chat', 'acp', 'agy'].map((w) => ({ f: `data/bin/${w}-wrapper.js`, name: 'meta.json', where: 'the session meta sidecar', road: 'swallowed', code: (t) => fnText(t, 'function persistMeta() {'),
       run: (code, rs, say, d) => F('fs', 'path', 'metaFile', 'meta', 'renameSynced', 'log', `let metaTimer = null;\n${code}\nreturn persistMeta;`)(fs, path, path.join(d, 'meta.json'), { a: 1 }, rs, say)(),
       tip: "renameSynced(tmp, metaFile, JSON.stringify(meta), { where: 'the session meta sidecar', say: log });", rel: 'fs.writeFileSync(tmp, JSON.stringify(meta)); fs.renameSync(tmp, metaFile);' })),
@@ -674,11 +680,39 @@ console.log('⑥ a record takes its name after ONE sync — a failed sync is a F
     wc6[key] = wc.every((s) => s.old && !s.tmps.length && roadOf(s.r, s.said) === R.road) ? `old stands, ${R.road}` : J(wc.map((s) => ({ old: s.old, tmps: s.tmps, road: roadOf(s.r, s.said), said: s.said })));
     red6[key] = !x.old ? 'the good record replaced' : J({ old: x.old, threw: x.r.threw });
   }
-  ok(Object.keys(rec6).length === 8 && Object.values(rec6).every((v) => /^old stands, /.test(v)), '⑥ EACH RECORD, from its wrapper\'s own code over a GOOD older record: by the helper AND by its fallback: ONE sync asked, of its own temp; FAILED (EIO, placed) — the old record stands byte for byte, the temps gone, the caller\'s own road taken (the job\'s pid throws at its start, its exit and bound swallowed as at the release; chat\'s meta returns its error, its handed records return false and say it; codex\'s, acp\'s and agy\'s swallowed) — the EIGHT durable records (r4563)', rec6);
-  ok(Object.keys(nos6).length === 8 && Object.values(nos6).every((v) => v === 'said, landed'), '⑥ EACH RECORD: a sync the file system does not do (EINVAL, placed) — the record LANDED; said in that wrapper\'s own sink by its fallback at each write, and by the helper ONCE a site (the united cadence)', nos6);
-  ok(Object.keys(red6).length === 8 && Object.values(red6).every((v) => v === 'the good record replaced'), 'RED (bf8355a8a\'s spelling, in a copy): the failed sync said, the temp renamed OVER the good record — for every record', red6);
-  ok(Object.keys(rel6).length === 8 && Object.values(rel6).every((v) => v === 'no sync asked'), 'RED (the release\'s form of each record, in a copy): no sync asked at all — the record took its name over the good one unsynced', rel6);
-  ok(Object.keys(wc6).length === 8 && Object.values(wc6).every((v) => /^old stands, /.test(v)), '⑥ EACH OF THE EIGHT RECORDS (r4594): a refusal placed at the WRITE (ENOSPC) and at the CLOSE (EIO), through the helper and the fallback — the old record byte for byte, the temps gone, the caller\'s own road', wc6);
+  ok(Object.keys(rec6).length === 9 && Object.values(rec6).every((v) => /^old stands, /.test(v)), '⑥ EACH RECORD, from its wrapper\'s own code over a GOOD older record: by the helper AND by its fallback: ONE sync asked, of its own temp; FAILED (EIO, placed) — the old record stands byte for byte, the temps gone, the caller\'s own road taken (the job\'s pid throws at its start, its exit and bound swallowed as at the release; chat\'s meta returns its error, its handed records return false and say it; codex\'s, acp\'s and agy\'s metas swallowed; agy\'s conversation mode said in its log, B-bcb8 slice 3) — the NINE durable records (r4563)', rec6);
+  ok(Object.keys(nos6).length === 9 && Object.values(nos6).every((v) => v === 'said, landed'), '⑥ EACH RECORD: a sync the file system does not do (EINVAL, placed) — the record LANDED; said in that wrapper\'s own sink by its fallback at each write, and by the helper ONCE a site (the united cadence)', nos6);
+  ok(Object.keys(red6).length === 9 && Object.values(red6).every((v) => v === 'the good record replaced'), 'RED (bf8355a8a\'s spelling, in a copy): the failed sync said, the temp renamed OVER the good record — for every record', red6);
+  ok(Object.keys(rel6).length === 9 && Object.values(rel6).every((v) => v === 'no sync asked'), 'RED (the release\'s form of each record, in a copy): no sync asked at all — the record took its name over the good one unsynced', rel6);
+  ok(Object.keys(wc6).length === 9 && Object.values(wc6).every((v) => /^old stands, /.test(v)), '⑥ EACH OF THE NINE RECORDS (r4594): a refusal placed at the WRITE (ENOSPC) and at the CLOSE (EIO), through the helper and the fallback — the old record byte for byte, the temps gone, the caller\'s own road', wc6);
+  // B-bcb8 slice 3: the agy wrapper's PICTURES' LINK (the file beside a conversation's pictures saying whose they are) — written only
+  // where it is absent: through the door, ONE sync of its own temp before its name; a FAILED write (EIO) leaves no link and no temp,
+  // nothing thrown (the next picture writes it again); a sync not done lands, said once. RED: the release's line (no sync asked)
+  {
+    const t = FILES['data/bin/agy-wrapper.js'] || '';
+    const LINK_TIP = `renameSynced(t, link, JSON.stringify({ v: 1, conv: CONV_ID, backend: 'antigravity', tx: null }), { mode: 0o600, where: "the pictures' link", say: log });`;
+    const LINK_REL = "fs.writeFileSync(t, JSON.stringify({ v: 1, conv: CONV_ID, backend: 'antigravity', tx: null }), { mode: 0o600 }); fs.renameSync(t, link);";   // stale-pins: kept (the release's line, the RED)
+    const stmt = linesFrom(t, '    if (!fs.existsSync(link)) {', 1);
+    const linkRun = (code, rs, sync) => { const d = scratchDir(`fdc-agy-link-${++k6}`), s = [], link = path.join(d, 'conversation.json');
+      const r = placed6(() => F('fs', 'path', 'link', 'CONV_ID', 'renameSynced', 'log', 'require', code)(fs, path, link, 'c-1', rs, (l) => s.push(l), require), { sync });
+      const temps = fs.readdirSync(d).filter((x) => x.endsWith('.vs-tmp'));
+      return { asked: r.asked, threw: r.threw, said: s, temps, now: fs.existsSync(link) ? JSON.parse(fs.readFileSync(link, 'utf8')).conv : null };
+    };
+    const own = (x) => x.asked.length === 1 && x.asked[0].startsWith('.conversation.json.') && x.asked[0].endsWith('.vs-tmp');
+    const fbA = fbOf(t);
+    const ok1 = !!stmt && stmt.includes(LINK_TIP) && !!fbA;
+    const g1 = ok1 && linkRun(stmt, FCm.renameSynced, null), g2 = ok1 && linkRun(stmt, fbA, null), e1 = ok1 && linkRun(stmt, FCm.renameSynced, 'EIO'), e2 = ok1 && linkRun(stmt, fbA, 'EIO');
+    const n1 = ok1 && linkRun(stmt, fbA, 'EINVAL'), n2 = ok1 && linkRun(stmt, FCm.renameSynced, 'EINVAL'), r0 = ok1 && linkRun(stmt.split(LINK_TIP).join(LINK_REL), fbA, 'EIO');
+    // a link that already STANDS is never written again (the guard «written where absent»): no sync asked, its bytes as they were;
+    // CONTROL: the guard cut, in a copy, writes over it (one sync asked)
+    const stands = (code) => { const d = scratchDir(`fdc-agy-link-${++k6}`), link = path.join(d, 'conversation.json'); fs.writeFileSync(link, '{"v":1,"conv":"c-0"}');
+      const r = placed6(() => F('fs', 'path', 'link', 'CONV_ID', 'renameSynced', 'log', 'require', code)(fs, path, link, 'c-1', FCm.renameSynced, () => {}, require), {}); return { asked: r.asked, conv: JSON.parse(fs.readFileSync(link, 'utf8')).conv }; };
+    const st1 = ok1 && stands(stmt), st0 = ok1 && stands(stmt.replace('if (!fs.existsSync(link)) {', 'if (true) {'));
+    ok(ok1 && st1.asked.length === 0 && st1.conv === 'c-0' && st0.asked.length === 1 && st0.conv === 'c-1', `⑥ a pictures' link that already STANDS asks nothing and stays as it was (${st1.asked.length} syncs, «${st1.conv}»); CONTROL (the guard cut, in a copy): written over (${st0.asked.length} sync, «${st0.conv}»)`, { st1, st0 });
+    ok(ok1 && [g1, g2].every((x) => own(x) && x.now === 'c-1' && !x.temps.length) && [e1, e2].every((x) => own(x) && x.now === null && !x.temps.length && !x.threw) && own(n1) && n1.now === 'c-1' && n1.said.filter((l) => l === FCm.syncUnsupportedWords("the pictures' link", 'EINVAL')).length === 1 && own(n2) && n2.now === 'c-1' && n2.said.filter((l) => l === FCm.syncUnsupportedWords("the pictures' link", 'EINVAL')).length <= 1,
+      "⑥ B-bcb8 slice 3, the agy wrapper's pictures' link (written where absent): by the helper and its fallback ONE sync of its own temp, then its name; a FAILED sync (EIO) leaves NO link and no temp, nothing thrown; a sync not done (EINVAL) lands, said once (by the fallback; by the helper once a site); its write and close are the door's own, judged by the nine records above (this temp is «.vs-tmp», outside the placed hooks)", { g1, g2, e1, e2, n1, n2 });
+    ok(ok1 && r0.asked.length === 0 && r0.now === 'c-1', "RED (the release's link line, in a copy): no sync asked at all — the link took its name unsynced, a failing disk never asked", r0);
+  }
   // r4594 (3): THE FIVE FALLBACKS ARE ONE LINE, letter for letter (a CONTROL in memory: one letter changed in one of them is red)
   const fbLines = WR6.map((f) => ((FILES[f] || '').split('\n').find((l) => l.startsWith('const renameSynced = FC && FC.renameSynced ? FC.renameSynced : ')) || ''));
   const same5 = (ls) => ls.length === 5 && ls.every((l) => l && l === ls[0]);

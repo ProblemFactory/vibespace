@@ -187,7 +187,9 @@ function recordConversationMode() {
   const f = convModeFile(meta.sessionId);
   if (!f) return;
   const tmp = `${f}.${process.pid}.tmp`;
-  try { fs.mkdirSync(CONV_MODES_DIR, { recursive: true, mode: 0o700 }); fs.writeFileSync(tmp, JSON.stringify({ mode: state.mode, at: Date.now() }), { mode: 0o600 }); fs.renameSync(tmp, f); }
+  // B-bcb8 slice 3 (lane bl-scratch, 主开发 r5680): the mode synced before it takes its name (the wrapper's door, as its meta sidecar); a
+  // failed sync is a failed write — the mode recorded before stands, said in the wrapper's log; one the file system does not do lands, said
+  try { fs.mkdirSync(CONV_MODES_DIR, { recursive: true, mode: 0o700 }); renameSynced(tmp, f, JSON.stringify({ mode: state.mode, at: Date.now() }), { mode: 0o600, where: "the conversation's mode", say: log }); }
   catch (e) { try { fs.unlinkSync(tmp); } catch { } log(`the conversation's mode was not recorded: ${e.message}`); }
 }
 function noteModes() { meta.agentMode = state.mode; meta.modes = modesOf(); scheduleMeta(); recordConversationMode(); }
@@ -947,7 +949,7 @@ function savePicture(b) {
   fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
   if (CONV_ID && dir.endsWith(path.join(CONV_ID, 'files'))) {   // the link beside the files: whose they are (the hub fills the transcript id while it lists the conversation)
     const link = path.join(path.dirname(dir), 'conversation.json');
-    if (!fs.existsSync(link)) { const t = path.join(path.dirname(link), `.conversation.json.${process.pid}-${require('crypto').randomBytes(4).toString('hex')}.vs-tmp`); try { fs.writeFileSync(t, JSON.stringify({ v: 1, conv: CONV_ID, backend: 'antigravity', tx: null }), { mode: 0o600 }); fs.renameSync(t, link); } catch { try { fs.unlinkSync(t); } catch { } } }
+    if (!fs.existsSync(link)) { const t = path.join(path.dirname(link), `.conversation.json.${process.pid}-${require('crypto').randomBytes(4).toString('hex')}.vs-tmp`); try { renameSynced(t, link, JSON.stringify({ v: 1, conv: CONV_ID, backend: 'antigravity', tx: null }), { mode: 0o600, where: "the pictures' link", say: log }); } catch { try { fs.unlinkSync(t); } catch { } } }   // B-bcb8 slice 3: the link synced before its name (the door); a failed write leaves none, the next picture writes it again
   }
   try { fs.writeFileSync(path.join(dir, '.gitignore'), '*\n', { flag: 'wx' }); } catch { }
   const fp = path.join(dir, `pasted-${require('crypto').createHash('sha256').update(bytes).digest('hex').slice(0, 16)}.${ext}`);
