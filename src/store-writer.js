@@ -20,7 +20,7 @@
  *    failure. The main thread's own writes (the exit flush, a store's close) run the same writeJob.
  *  · THE ORDER (round 3, law 1; 主开发 r5776): an act (`durable(file)`, an urgent change) is the next write; a
  *    paced store writes when no act waits, and an OVERDUE one (its oldest change past its max age) takes ONE turn ahead of
- *    the waiting acts, never two paced turns in a row — an act is on disk within 2K + 1 writes (K durable stores owed), an
+ *    the waiting acts, never two paced turns in a row — an act is on disk within 2K + 1 writes (K the stores urgent at its arrival, first-come by the moment each became urgent), an
  *    overdue paced store within 2P + 1 (src/store-pace.js states both); a paced store is due no sooner than max(its gap —
  *    ½ s per MB, 0.5 … 30 s —, its last write's MEASURED time); one write of a store at a time, each a later state.
  *  · THE CRASH STORY: a SIGKILL loses a paced store's changes not yet written (at most its max age + 2P + 1 writes); an
@@ -126,7 +126,7 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
   // FILE: a file has at most ONE job across both (in flight, or made and waiting for its lane) — an append and a whole write or
   // fold of THAT file never interleave; an append never waits behind ANOTHER file's whole write (law 2). Each lane's lastCls:
   // round 3 (law 1) — the class of the lane's write just started; 主开发 r5776: never two paced turns in a row on a
-  // lane while an act waits there.
+  // lane while an act waits there; r5851 (1): the class of the last job HANDED to that lane's thread (post), never of a pick.
   const lane = (name) => ({ name, worker: null, S: null, posted: 0, inflight: null, mainOnly: false, lastCls: null, restarts: [], parked: [], feed: null });
   const LW = lane('W'), LA = lane('A'), LANES = [LW, LA];
   const laneOf = (p) => (p && p.append ? LA : LW);
@@ -332,7 +332,7 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
     if (allowEmpty !== undefined) s.allowEmpty = !!allowEmpty;
     s.version++;
     s.later = false;   // B-dfa4 cut 3: its store asks again — due once more
-    if (s.urgentNext) { s.urgentNext = false; s.urgent = true; s.rank = 0; }   // B-dfa4 cut 3: a write answered LATER while a durable() waited stays urgent
+    if (s.urgentNext) { s.urgentNext = false; if (!s.urgent) s.urgentSince = s.urgentNextSince != null ? s.urgentNextSince : now(); s.urgentNextSince = null; s.urgent = true; s.rank = 0; }   // B-dfa4 cut 3: a write answered LATER while a durable() waited stays urgent
     if (typeof produce === 'function') s.produce = produce;
     if (Number.isFinite(debounceMs)) s.debounceMs = debounceMs;
     if (mode !== undefined) s.mode = mode;
@@ -343,7 +343,7 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
     if (!s.dirty) { s.dirty = true; s.dirtySince = now(); }
     // `urgent`: an act nobody waits on here (its answer waits through durable() elsewhere, or none does) — the writer's next
     // writes, as durable() asks, without a waiter or its timer (lane lg-store-writes, the U4/U5 cure)
-    if (urgent) { s.urgent = true; s.rank = 0; }
+    if (urgent) { if (!s.urgent) s.urgentSince = now(); s.urgent = true; s.rank = 0; }   // r5851 (2): its place among the acts = the moment it became urgent
     schedule();
   }
   const backoffEnd = (s) => (s.failures > 0 && Number.isFinite(s.failedAt) ? s.failedAt + P.retryMs(s.failures) : -Infinity);
@@ -351,7 +351,7 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
   // only then may it take a turn ahead of a waiting act
   const rowOf = (s) => {
     const due = s.urgent ? Math.max(s.dirtySince, backoffEnd(s)) : P.dueAt({ dirtySince: s.dirtySince, lastEndAt: s.lastEndAt, bytes: s.bytes, debounceMs: s.debounceMs, failures: s.failures, failedAt: s.failedAt, lastMs: s.lastMs }, pace);
-    return { name: s.file, dirtySince: s.dirtySince, urgent: s.urgent, failedAt: s.failures > 0 ? s.failedAt : null, due,
+    return { name: s.file, dirtySince: s.dirtySince, urgent: s.urgent, urgentSince: s.urgent && Number.isFinite(s.urgentSince) ? s.urgentSince : null, failedAt: s.failures > 0 ? s.failedAt : null, due,
       overdueAt: s.urgent ? null : P.overdueAt({ dirtySince: s.dirtySince, due, bytes: s.bytes, lastMs: s.lastMs }, pace) };
   };
   // a lane's due stores: none fenced (no job of its file in flight or waiting on either lane). W takes every store not known
@@ -382,27 +382,35 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
   /** ONE job for a FREE lane: a job made earlier and waiting for it, first; else the lane's next due store, its bytes made now.
    *  The BYTES decide the lane (an append → A, any whole write → W): a job for the OTHER lane while that one is busy waits
    *  there, made (its file fenced meanwhile) — never a second job of one file */
+  // r5851 (1) — «NEVER TWO PACED TURNS IN A ROW WHILE AN ACT WAITS» IS A LAW OF WRITES: a lane's last class is the class of the last job
+  // HANDED TO ITS THREAD on THAT lane (post), never of a pick (a pick that writes nothing — equal to the disk, LATER, a throw — is no
+  // turn), and a job parked onto a lane obeys that lane's order: a parked PACED job waits behind a waiting act while the lane's last
+  // write was paced or its store is not overdue (it never stands ahead of an act the order would not let it)
+  const actWaits = (l) => { const t = now(); return dueRows(l).some((r) => r.urgent && r.due <= t); };
   function step(l) {
     while (l.parked.length && folderHeld(l.parked[0].s)) { const j = l.parked.shift(); folderRefused(j.s, j.since, folderErr(j.s)); }   // r5999 M1: a job PARKED before its folder was refused is never posted — its store owed, as any refused job's
-    if (l.parked.length) { const j = l.parked.shift(); post(l, j.s, j.p, j.since); return; }
+    if (l.parked.length) {
+      const j = l.parked[0];
+      if (!(j.cls === 'paced' && actWaits(l) && (l.lastCls === 'paced' || !(j.overdueAt <= now())))) { l.parked.shift(); post(l, j.s, j.p, j.since, j.cls); return; }
+    }
     const next = P.nextOf(dueRows(l), now(), { last: l.lastCls });
     if (!next) return;
-    l.lastCls = next.urgent ? 'urgent' : 'paced';
+    const cls = next.urgent ? 'urgent' : 'paced', overdueAt = next.overdueAt;   // recorded when its job is handed to a thread (post)
     const s = stores.get(next.name);
-    const since = s.dirtySince;
-    s.dirty = false; s.dirtySince = null; s.urgent = false;   // a change from here on dirties it again, with its own time
+    const since = s.dirtySince, us = s.urgentSince;
+    s.dirty = false; s.dirtySince = null; s.urgent = false; s.urgentSince = null;   // a change from here on dirties it again, with its own time
     s.writingVersion = s.version;
     let p;
     try {
       const bytes = s.produce();
-      if (bytes === LATER) { s.dirty = true; s.dirtySince = since; s.later = true; if (s.waiters.length) s.urgentNext = true; schedule(); return; }   // still OWED (an exit's flush writes it; stats say it) but not due until its store dirties it again   // B-dfa4 cut 3: NOT READY — nothing written, nothing settled: its waiters wait for the write its store asks for when ready
+      if (bytes === LATER) { s.dirty = true; s.dirtySince = since; s.later = true; if (s.waiters.length) { s.urgentNext = true; s.urgentNextSince = us; } schedule(); return; }   // still OWED (an exit's flush writes it; stats say it) but not due until its store dirties it again   // B-dfa4 cut 3: NOT READY — nothing written, nothing settled: its waiters wait for the write its store asks for when ready
       if (bytes === null) { settled(s, s.writingVersion); return; }   // equal to the disk: nothing to write — ONLY null says so (round 3, smaller 4: undefined is a failed write, said)
       p = partsOf(bytes, { allowEmpty: s.allowEmpty, verify });
     } catch (e) { fail(s, since, e); return; }
     const to = laneOf(p);
     if (!p.rewrite) s.lane = to.name; if (p.append) s.appends = true;   // round wgxur2rci (4): a rewrite leaves its append store's lane guess
-    if (to !== l && (to.inflight || to.parked.length)) { to.parked.push({ s, p, since }); return; }
-    post(to, s, p, since);
+    if (to !== l && (to.inflight || to.parked.length)) { to.parked.push({ s, p, since, cls, overdueAt }); return; }
+    post(to, s, p, since, cls);
   }
   /** a job's bytes for the main-only road: a list by reference is written whole or NOT AT ALL (a fed list has copied entries let
    *  go: never written short and renamed — the round wyjiekiey) */
@@ -412,7 +420,8 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
     return { ...p, parts: p.pieces };
   }
   /** hand ONE job to a lane's thread — or, its thread gone for good (said), write it here */
-  function post(l, s, p, since) {
+  function post(l, s, p, since, cls = null) {
+    if (cls) l.lastCls = cls;   // r5851 (1): the class of the job handed to THIS lane's thread (a write, not a pick)
     if (l.mainOnly || !startWorker(l)) { const wp = mainParts(s, p, since); if (wp) writeHere(s, wp, since); return; }
     const id = ++seq;
     l.inflight = { id, name: s.file, since, startedAt: now(), size: p.size, append: p.append || !!p.rewrite, rewrite: !!p.rewrite, as: p.as || null };   // line 42: a rewrite keeps the store an append store (its pace, never unlinked as a forgotten whole file)
@@ -554,7 +563,7 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
     if (!s || (!s.dirty && !holder(file) && s.writtenVersion >= s.version)) return now1(true);
     if (exitAnswered) return now1(false);   // the exit's last pass is over: owed now = not on disk, and nothing writes it
     const want = s.version;
-    if (s.dirty) { s.urgent = true; s.rank = 0; }
+    if (s.dirty) { if (!s.urgent) s.urgentSince = now(); s.urgent = true; s.rank = 0; }
     return new Promise((resolve) => {
       let said = false;
       // NOT unref'd: an answer awaiting the disk keeps the process up until the write lands, fails, or the timeout
@@ -608,7 +617,7 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
     if (!s || (!s.dirty && !holder(file) && s.writtenVersion >= s.version)) { go(); return p; }
     if (exitAnswered) { reply(false); return p; }   // the exit's last pass is over: owed now is not on disk and nothing writes it
     (s.afterLanded || (s.afterLanded = [])).push({ version: s.version, go, end: () => reply(false) });
-    if (s.dirty) { s.urgent = true; s.rank = 0; }   // as durable(): the writer's next writes, its pace set aside
+    if (s.dirty) { if (!s.urgent) s.urgentSince = now(); s.urgent = true; s.rank = 0; }   // as durable(): the writer's next writes, its pace set aside
     if (Number.isFinite(timeoutMs) && timeoutMs > 0) {
       // NOT unref'd (as durable()'s): a reply waiting on the disk keeps the process up until the landing or the bound
       t = setTimeout(() => { t = null; if (!replied) s.notDurable = { why: 'queued', ahead: aheadOf(s), lastMs: s.lastMs || null }; reply(false); }, timeoutMs);

@@ -44,11 +44,12 @@ const redIf = (inForce, witness, cond, words, detail) => { if (inForce) return o
 
 // ── the orders ──────────────────────────────────────────────────────────────────────────────────────────────────────────────
 // 2.369.423's nextOf, word for word: round 3's ALTERNATION (after every urgent write ANY due paced store took the next turn)
+const releasePlace = (r) => (Number.isFinite(r.failedAt) && r.failedAt > r.dirtySince ? r.failedAt : r.dirtySince);   // 2.369.423's placeOf
 const releaseOrder = (rows, now, { last = null } = {}) => {
   let u = null, p = null;
   for (const r of rows || []) {
     if (!(r.due <= now)) continue;
-    if (r.urgent) { if (!u || P.placeOf(r) < P.placeOf(u)) u = r; }
+    if (r.urgent) { if (!u || releasePlace(r) < releasePlace(u)) u = r; }
     else if (!p || r.due < p.due || (r.due === p.due && r.dirtySince < p.dirtySince)) p = r;
   }
   if (u && p) return last === 'urgent' ? p : u;
@@ -65,7 +66,10 @@ const round2 = (rows, now, o) => P.nextOf(rows.map((r) => (r.urgent ? r : { ...r
 // arrival to its own write (the one in flight at its arrival included); every paced store counts them from the moment it is
 // OVERDUE (`ep`) and, for the restatement's arithmetic, from the moment it is DUE (`epDue`). `pick` = the verdict or a control.
 const rng = (seed) => { let x = (Math.imul(seed >>> 0 || 1, 2654435761) >>> 0) || 1; const nx = () => { x ^= x << 13; x >>>= 0; x ^= x >>> 17; x ^= x << 5; x >>>= 0; return x / 4294967296; }; for (let i = 0; i < 16; i++) nx(); return nx; };
-function walk(seed, pick, { long = false } = {}) {
+// THE SUITE's OWN «overdue» (r5851 (4): the law restated here, never read from the module under test — a module whose overdueAt
+// degraded to «due» is then caught): max(its due, its oldest change + its gap for its size + its last write's own time)
+const trueOverdue = (s, due) => Math.max(due, s.dirtySince + P.minGapMs(s.bytes) + Math.max(0, s.lastMs || 0));
+function walk(seed, pick, { long = false, pace = P } = {}) {
   const R = rng(seed), RW = rng(seed ^ 0x5bd1e995), Kd = 1 + Math.floor(R() * 4), Pp = 1 + Math.floor(R() * 6);
   // a LONG RUN OF ACTS: a change of every durable store every 6–144 ms, a write 150 ms – 1.8 s — an act waits at every pick
   const baseW = long ? 300 + R() * 900 : 50 + R() * 2450, END = long ? 60000 : 120000;
@@ -73,7 +77,8 @@ function walk(seed, pick, { long = false } = {}) {
   for (let i = 0; i < Kd; i++) stores.push({ name: 'd' + i, durable: true, every: long ? 30 + R() * 50 : 50 + R() * 2950, next: R() * 1000, dirty: false, dirtySince: null, lastEndAt: null, lastMs: 0, bytes: 4096, debounceMs: 0, ep: null, epDue: null });
   for (let i = 0; i < Pp; i++) stores.push({ name: 'p' + i, durable: false, every: 20 + R() * 4980, next: R() * 1000, dirty: false, dirtySince: null, lastEndAt: null, lastMs: 0, bytes: R() < 0.3 ? R() * 22 * MB : 1024 + R() * 1e6, debounceMs: R() * 500, ep: null, epDue: null });
   const dueOf = (s) => (s.durable ? s.dirtySince : P.dueAt({ dirtySince: s.dirtySince, lastEndAt: s.lastEndAt, bytes: s.bytes, debounceMs: s.debounceMs, lastMs: s.lastMs }));
-  const overdueOf = (s) => (s.durable ? s.dirtySince : P.overdueAt({ dirtySince: s.dirtySince, due: dueOf(s), bytes: s.bytes, lastMs: s.lastMs }));   // as the writer's rowOf
+  const overdueOf = (s) => (s.durable ? s.dirtySince : pace.overdueAt({ dirtySince: s.dirtySince, due: dueOf(s), bytes: s.bytes, lastMs: s.lastMs }));   // the module under test, as the writer's rowOf
+  const overdueTrue = (s) => (s.durable ? s.dirtySince : trueOverdue(s, dueOf(s)));   // the law, for every judgment
   const boundP = P.pacedBoundWrites(Pp);
   const w = { seed, Kd, Pp, picks: 0, waitedPicks: 0, ahead: 0, notOverdue: 0, twoInRow: 0, notOldest: 0, differs: 0, answered: 0, actWrites: 0, maxA: 0, maxP: 0, maxPdue: 0, pacedWrites: 0, overdueEpochs: 0, bad: [] };
   const bad = (b) => { if (w.bad.length < 3) w.bad.push({ seed, Kd, Pp, ...b }); };
@@ -89,9 +94,9 @@ function walk(seed, pick, { long = false } = {}) {
         if (!s.durable && waiting) {
           w.ahead++;
           const r = rows.find((x) => x.name === s.name);
-          if (!(r.overdueAt <= t)) { w.notOverdue++; bad({ kind: 'a paced turn ahead of a waiting act, not overdue', store: s.name, at: Math.round(t), dueMsAgo: Math.round(t - r.due), overdueInMs: Math.round(r.overdueAt - t) }); }
+          if (!(overdueTrue(s) <= t)) { w.notOverdue++; bad({ kind: 'a paced turn ahead of a waiting act, not overdue', store: s.name, at: Math.round(t), dueMsAgo: Math.round(t - r.due), overdueInMs: Math.round(r.overdueAt - t) }); }
           if (last === 'paced') { w.twoInRow++; bad({ kind: 'two paced turns in a row while an act waits', store: s.name, at: Math.round(t) }); }
-          else if (r.overdueAt <= t && rows.some((x) => !x.urgent && x.due <= t && x.overdueAt <= t && x.dirtySince < r.dirtySince)) { w.notOldest++; bad({ kind: 'an overdue turn that was not the oldest overdue change', store: s.name, at: Math.round(t) }); }
+          else if (overdueTrue(s) <= t && stores.some((x) => !x.durable && x.dirty && x !== s && dueOf(x) <= t && overdueTrue(x) <= t && x.dirtySince < s.dirtySince)) { w.notOldest++; bad({ kind: 'an overdue turn that was not the oldest overdue change', store: s.name, at: Math.round(t) }); }
         }
         last = s.durable ? 'urgent' : 'paced';
         const dur = baseW * (0.5 + RW());
@@ -105,7 +110,7 @@ function walk(seed, pick, { long = false } = {}) {
     t = Math.max(t, Math.min(nextArr, inflight ? inflight.endAt : Infinity, nextDue));
     for (const s of stores) if (!s.durable && s.dirty && !(inflight && inflight.s === s)) {   // a store in flight is no candidate (the writer's dueRows too)
       if (!s.epDue && dueOf(s) <= t) s.epDue = { w: 0 };
-      if (!s.ep && overdueOf(s) <= t) { s.ep = { w: 0 }; w.overdueEpochs++; }
+      if (!s.ep && overdueTrue(s) <= t) { s.ep = { w: 0, P: stores.filter((x) => !x.durable && x.dirty).length }; w.overdueEpochs++; }   // r5851 (3): P = every paced store with a change at that moment
     }
     if (inflight && inflight.endAt <= t) {
       const f = inflight; inflight = null;
@@ -116,7 +121,7 @@ function walk(seed, pick, { long = false } = {}) {
       f.s.lastEndAt = t; f.s.lastMs = f.dur;
       for (const a of f.mine) { w.answered++; w.actWrites += a.w; w.maxA = Math.max(w.maxA, a.w); if (a.w > P.actBoundWrites(a.k)) bad({ kind: 'act', writes: a.w, bound: P.actBoundWrites(a.k), k: a.k }); }
       if (f.mine.length) acts = acts.filter((a) => a.by !== f);
-      if (!f.s.durable) { w.pacedWrites++; if (f.ep) { w.maxP = Math.max(w.maxP, f.ep.w); if (f.ep.w > boundP) bad({ kind: 'paced', store: f.s.name, writes: f.ep.w, bound: boundP }); } if (f.epDue) w.maxPdue = Math.max(w.maxPdue, f.epDue.w); }
+      if (!f.s.durable) { w.pacedWrites++; if (f.ep) { w.maxP = Math.max(w.maxP, f.ep.w); if (f.ep.w > P.pacedBoundWrites(f.ep.P)) bad({ kind: 'paced', store: f.s.name, writes: f.ep.w, bound: P.pacedBoundWrites(f.ep.P), P: f.ep.P }); } if (f.epDue) w.maxPdue = Math.max(w.maxPdue, f.epDue.w); }
     }
     for (const s of stores) if (s.next <= t) {
       if (!s.dirty) { s.dirty = true; s.dirtySince = t; }
@@ -125,7 +130,7 @@ function walk(seed, pick, { long = false } = {}) {
     }
   }
   for (const a of acts) if (a.w > P.actBoundWrites(a.k)) bad({ kind: 'act still owed', writes: a.w, bound: P.actBoundWrites(a.k), k: a.k });
-  for (const s of stores) if (s.ep && s.ep.w > boundP) bad({ kind: 'paced still owed', store: s.name, writes: s.ep.w, bound: boundP });
+  for (const s of stores) if (s.ep && s.ep.w > P.pacedBoundWrites(s.ep.P)) bad({ kind: 'paced still owed', store: s.name, writes: s.ep.w, bound: P.pacedBoundWrites(s.ep.P), P: s.ep.P });
   return w;
 }
 const SUMS = ['picks', 'waitedPicks', 'ahead', 'notOverdue', 'twoInRow', 'notOldest', 'differs', 'answered', 'actWrites', 'pacedWrites', 'overdueEpochs'];
@@ -240,6 +245,120 @@ console.log('③ the desktop records: a tick\'s commit is PACED, a person\'s act
   const SW = srcOf('src/store-writer.js');
   ok(SW.split('overdueAt: s.urgent ? null : P.overdueAt({ dirtySince: s.dirtySince, due, bytes: s.bytes, lastMs: s.lastMs }, pace)').length === 2 && SW.split('P.nextOf(dueRows(l), now(), { last: l.lastCls })').length === 2,
     '③ the store writer\'s rows (rowOf) say when a paced store is overdue, and its one call of the order hands them with the lane\'s last class');
+}
+
+console.log('④ r5851: a law of WRITES (picks that write nothing, the parked road), acts first-come, the two reds the walk lacked');
+// THE SECOND WALK: one lane as the writer runs it — a pick whose producer writes nothing (equal to the disk) is no turn; a job made
+// on the other lane and PARKED here obeys this lane's order; a durable store that also takes PACED changes (the desktop record) is
+// urgent only while an act on it is owed, placed by the moment it became urgent. `lastAt` = 'write' (the verdict) | 'pick' (the
+// release's writer: its class set at the pick); `parkedFirst` = the release's writer (a parked job always first)
+function walk2(seed, pick, { nothingP = 0, parked = false, mixed = false, lastAt = 'write', parkedFirst = false } = {}) {
+  const R = rng(seed), RW = rng(seed ^ 0x2c1b3c6d), Kd = 1 + Math.floor(R() * 3) + (mixed ? 1 : 0), Pp = 2 + Math.floor(R() * 5);
+  const baseW = 150 + R() * 1200, END = 60000;
+  const stores = [];
+  for (let i = 0; i < Kd; i++) stores.push({ name: 'd' + i, durable: true, mixed: mixed && i === 0, every: (mixed && i === 0 ? 600 : 40) + R() * 400, pEvery: 20 + R() * 300, pNext: R() * 300, next: R() * 500, dirty: false, dirtySince: null, lastEndAt: null, lastMs: 0, bytes: 4096, debounceMs: 0 });
+  for (let i = 0; i < Pp; i++) stores.push({ name: 'p' + i, durable: false, every: 20 + R() * 2000, next: R() * 500, dirty: false, dirtySince: null, lastEndAt: null, lastMs: 0, bytes: 1024 + R() * 4e5, debounceMs: R() * 300 });
+  let t = 0, inflight = null, lastW = null, lastP = null, acts = [], pq = [], guard = 0;
+  const w = { seed, writes: 0, twoInRow: 0, notOverdue: 0, notFirstCome: 0, policy: 0, answered: 0, maxA: 0, nothing: 0, parkedRun: 0, bad: [] };
+  const bad = (b) => { if (w.bad.length < 3) w.bad.push({ seed, ...b }); };
+  const owed = (s) => acts.filter((a) => a.store === s && !a.by);
+  const rowOf = (s) => {
+    const o = s.durable ? owed(s) : [], urgent = s.durable && (!s.mixed || o.length > 0);
+    const due = urgent ? s.dirtySince : P.dueAt({ dirtySince: s.dirtySince, lastEndAt: s.lastEndAt, bytes: s.bytes, debounceMs: s.debounceMs, lastMs: s.lastMs });
+    return { name: s.name, due, dirtySince: s.dirtySince, urgent, urgentSince: urgent ? (o.length ? Math.min(...o.map((a) => a.at)) : s.dirtySince) : null, overdueAt: urgent ? null : P.overdueAt({ dirtySince: s.dirtySince, due, bytes: s.bytes, lastMs: s.lastMs }) };
+  };
+  const startWrite = (s, cls, mine, since, waiting) => {
+    if (cls === 'paced' && waiting && lastW === 'paced') { w.twoInRow++; bad({ kind: 'two paced WRITES in a row while an act waits', store: s.name, at: Math.round(t) }); }
+    lastW = cls; lastP = cls; w.writes++;
+    const dur = baseW * (0.5 + RW());
+    inflight = { s, endAt: t + dur, dur, mine };
+    for (const a of mine) a.by = inflight;
+  };
+  while (t < END && guard++ < 2e6) {
+    if (!inflight) {
+      const rows = stores.filter((x) => x.dirty).map(rowOf), waiting = rows.some((r) => r.urgent && r.due <= t);
+      if (pq.length) {
+        const j = pq[0], hold = !parkedFirst && j.cls === 'paced' && waiting && (lastW === 'paced' || !(j.overdueAt <= t));
+        if (!hold) { pq.shift(); w.parkedRun++; if (j.cls === 'paced' && waiting && !(j.overdueAt <= t)) { w.notOverdue++; bad({ kind: 'a parked paced job ahead of a waiting act, not overdue', store: j.s.name }); } startWrite(j.s, j.cls, [], j.since, waiting); continue; }
+        if (parkedFirst === false && lastW === 'paced' && waiting) w.policy++;   // the verdict held a parked paced job the release would have run
+      }
+      const nx = pick(rows, t, { last: lastAt === 'pick' ? lastP : lastW });
+      if (nx) {
+        const s = stores.find((x) => x.name === nx.name), r = rows.find((x) => x.name === nx.name);
+        if (r.urgent) { const ur = rows.filter((x) => x.urgent && x.due <= t); if (ur.some((x) => x.urgentSince < r.urgentSince)) { w.notFirstCome++; bad({ kind: 'an act went ahead of an earlier act', store: s.name, at: Math.round(t) }); } }
+        if (!r.urgent && waiting && !(trueOverdue(s, r.due) <= t)) { w.notOverdue++; bad({ kind: 'a paced turn ahead of a waiting act, not overdue', store: s.name }); }
+        const mine = owed(s), since = s.dirtySince, cls = r.urgent ? 'urgent' : 'paced';
+        s.dirty = false; s.dirtySince = null;
+        if (nothingP > 0 && r.urgent && R() < nothingP) {   // its producer wrote NOTHING (equal to the disk): its acts answered at once, no turn
+          w.nothing++; if (lastP !== lastW) w.policy++;
+          lastP = cls; for (const a of mine) { w.answered++; w.maxA = Math.max(w.maxA, a.w); } acts = acts.filter((a) => !mine.includes(a));
+          continue;
+        }
+        startWrite(s, cls, mine, since, waiting);
+      }
+    }
+    const nextArr = Math.min(...stores.map((x) => Math.min(x.next, x.mixed ? x.pNext : Infinity)));
+    const nextDue = inflight ? Infinity : Math.min(Infinity, ...stores.filter((x) => x.dirty).map((x) => rowOf(x).due), ...(pq.length ? [t] : []));
+    t = Math.max(t, Math.min(nextArr, inflight ? inflight.endAt : Infinity, nextDue));
+    if (parked) for (const s of stores) if (!s.durable && s.dirty && !(inflight && inflight.s === s) && !pq.some((j) => j.s === s)) {   // the OTHER lane made its job when due, and parked it here
+      const r = rowOf(s); if (r.due <= t) { pq.push({ s, cls: 'paced', overdueAt: trueOverdue(s, r.due), since: s.dirtySince }); s.dirty = false; s.dirtySince = null; }
+    }
+    if (inflight && inflight.endAt <= t) {
+      const f = inflight; inflight = null;
+      for (const a of acts) if (a.by || true) a.w++;
+      f.s.lastEndAt = t; f.s.lastMs = f.dur;
+      for (const a of f.mine) { w.answered++; w.maxA = Math.max(w.maxA, a.w); if (a.w > P.actBoundWrites(a.k)) bad({ kind: 'act', writes: a.w, bound: P.actBoundWrites(a.k) }); }
+      if (f.mine.length) acts = acts.filter((a) => a.by !== f);
+    }
+    for (const s of stores) {
+      if (s.mixed && s.pNext <= t) { if (!s.dirty) { s.dirty = true; s.dirtySince = t; } s.pNext = t + s.pEvery * (0.2 + 1.6 * R()); }   // a PACED change of the durable store (no act)
+      if (s.next <= t) {
+        if (!s.dirty) { s.dirty = true; s.dirtySince = t; }
+        if (s.durable) acts.push({ store: s, w: 0, at: t, by: null, k: stores.filter((x) => x.durable && (x.dirty || (inflight && inflight.s === x))).length });
+        s.next = t + s.every * (0.2 + 1.6 * R());
+      }
+    }
+  }
+  return w;
+}
+const runs2 = (pick, seeds, o) => { const a = { walks: 0, writes: 0, twoInRow: 0, notOverdue: 0, notFirstCome: 0, policy: 0, answered: 0, maxA: 0, nothing: 0, parkedRun: 0, bad: [] }; for (const sd of seeds) { const w = walk2(sd, pick, o); a.walks++; for (const k of ['writes', 'twoInRow', 'notOverdue', 'notFirstCome', 'policy', 'answered', 'nothing', 'parkedRun']) a[k] += w[k]; a.maxA = Math.max(a.maxA, w.maxA); a.bad.push(...w.bad); } return a; };
+const S2 = [...Array(40)].map((_, i) => 9000 + i);
+{
+  // (1) PICKS THAT WRITE NOTHING: the lane's class is its last WRITE's — the release's (set at the pick) gives two paced writes in a row
+  const N = runs2(P.nextOf, S2, { nothingP: 0.4 }), Nx = runs2(P.nextOf, S2, { nothingP: 0.4, lastAt: 'pick' });
+  ok(N.nothing > 50 && N.twoInRow === 0 && N.notOverdue === 0 && !kinds(N, /^act/).length, `④ (1) A LAW OF WRITES — ${N.nothing} urgent picks wrote nothing (equal to the disk, no turn): never two paced WRITES in a row while an act waits; no paced write ahead of one unless overdue; every act within 2K + 1`, N.bad);
+  redIf(Nx.policy > 0, `the release's rule changed the class ${Nx.policy} time(s)`, Nx.twoInRow > 0, `④ (1) RED: the release's writer (the class set at the PICK): two paced writes in a row while an act waited, ${Nx.twoInRow} times`, kinds(Nx, /in a row/).slice(0, 3));
+  // (1) THE PARKED ROAD: a job made on the other lane obeys this lane's order — the release's (a parked job always first) does not
+  const Q = runs2(P.nextOf, S2, { parked: true }), Qx = runs2(P.nextOf, S2, { parked: true, parkedFirst: true });
+  ok(Q.parkedRun > 100 && Q.twoInRow === 0 && Q.notOverdue === 0 && !kinds(Q, /^act/).length, `④ (1) THE PARKED ROAD — ${Q.parkedRun} jobs made on the other lane ran here by this lane's order (${Q.policy} held behind a waiting act): never two paced writes in a row, none ahead of an act unless overdue, every act within 2K + 1`, Q.bad);
+  redIf(Qx.parkedRun > 0 && Q.policy > 0, `the verdict held ${Q.policy} parked job(s) the release would run`, Qx.twoInRow > 0 || Qx.notOverdue > 0, `④ (1) RED: the release's parked road (a parked job always first): ${Qx.twoInRow} paced writes right after a paced one and ${Qx.notOverdue} ahead of an act though not overdue`, Qx.bad.slice(0, 3));
+  // (2) ACTS ARE FIRST-COME: a durable store that also takes paced changes is placed by the moment it became urgent
+  const M = runs2(P.nextOf, S2, { mixed: true }), firstByChange = (rows, now, o) => P.nextOf(rows.map((r) => ({ ...r, urgentSince: null })), now, o);
+  const Mx = runs2(firstByChange, S2, { mixed: true });
+  ok(M.notFirstCome === 0 && M.answered > 1000 && !kinds(M, /^act/).length, `④ (2) ACTS FIRST-COME — a durable store that also takes paced changes (the desktop record's shape): no act ever went ahead of an earlier one (${M.answered} acts, each within 2K + 1, K = the stores urgent at its arrival)`, M.bad);
+  redIf(Mx.answered > 0, 'the order placed by the oldest change ran', Mx.notFirstCome > 0, `④ (2) RED: urgent rows placed by their oldest change (2.369.423's placeOf): a later act on the mixed store went ahead of an earlier act on another, ${Mx.notFirstCome} times`, kinds(Mx, /earlier act/).slice(0, 3));
+}
+{
+  // (4) THE TWO REDS THE WALK LACKED: the overdue formula degraded to «due»; the oldest overdue change not chosen first
+  const PSRC = srcOf('src/store-pace.js');
+  const DEG = asModule('src/store-pace.js', anchored(PSRC, '  return Number.isFinite(due) ? Math.max(due, age) : age;\n', "  globalThis.__swoPlant && globalThis.__swoPlant('O'); return Number.isFinite(due) ? due : age;\n", 'overdue degraded to due'));
+  PLANTS.clear(); const D = runs(DEG.nextOf, SEEDS.slice(0, 60), { pace: DEG });
+  redIf((PLANTS.get('O') || 0) > 0, `the copy's overdueAt ran ${PLANTS.get('O') || 0} time(s)`, D.notOverdue > 0, `④ (4) RED: the overdue formula degraded to «due» (a copy): ${D.notOverdue} paced turns ahead of a waiting act that were not overdue by the law (every other check of the walk passes it)`, kinds(D, /not overdue/).slice(0, 3));
+  const OLD = asModule('src/store-pace.js', anchored(PSRC, 'if (overdueOf(r) <= now && (!o || r.dirtySince < o.dirtySince || (r.dirtySince === o.dirtySince && r.due < o.due))) o = r;', "if (overdueOf(r) <= now && (globalThis.__swoPlant && globalThis.__swoPlant('E'), (!o || r.due < o.due))) o = r;", 'the earliest due overdue first'));
+  PLANTS.clear(); const E = runs(OLD.nextOf, LSEEDS, { long: true, pace: OLD });
+  redIf((PLANTS.get('E') || 0) > 0 && E.differs > 0, `the copy chose otherwise at ${E.differs} picks`, E.notOldest > 0, `④ (4) RED: the oldest overdue change NOT chosen first (a copy choosing the earliest due): ${E.notOldest} overdue turns that were not the oldest`, kinds(E, /oldest/).slice(0, 3));
+  ok([[0, 0, 0, 0], [1000, 2000, 1048576, 300], [5000, 5100, 22 * MB, 1300]].every(([d, due, b, l]) => P.overdueAt({ dirtySince: d, due, bytes: b, lastMs: l }) === trueOverdue({ dirtySince: d, bytes: b, lastMs: l }, due)), '④ (4) the module\'s overdueAt says the law the walk judges by (its oldest change + its gap for its size + its last write\'s time, never before due)');
+}
+{
+  // (1)/(2) THE WRITER's OWN TEXT: the class is set ONLY where a job is handed to a lane's thread; a parked job obeys the lane's order;
+  // an urgent row says the moment it became urgent
+  const SWS = srcOf('src/store-writer.js');
+  const sets = SWS.split('\n').filter((l) => /\.lastCls = /.test(l) && !/^\s*\/\//.test(l));
+  ok(sets.length === 1 && /if \(cls\) l\.lastCls = cls;/.test(sets[0]) && /function post\(l, s, p, since, cls = null\) \{\n    if \(cls\) l\.lastCls = cls;/.test(SWS), '④ the writer sets a lane\'s class in ONE place: post, the job handed to THAT lane\'s thread (never at a pick)', sets);
+  ok(SWS.split("if (!(j.cls === 'paced' && actWaits(l) && (l.lastCls === 'paced' || !(j.overdueAt <= now())))) { l.parked.shift(); post(l, j.s, j.p, j.since, j.cls); return; }").length === 2 && SWS.split('to.parked.push({ s, p, since, cls, overdueAt });').length === 2,
+    '④ a parked job carries its class and its overdue moment, and runs by the lane\'s order (behind a waiting act while the lane\'s last write was paced or it is not overdue)');
+  ok(SWS.split('urgentSince: s.urgent && Number.isFinite(s.urgentSince) ? s.urgentSince : null').length === 2 && /const placeOf = \(r\) => \{ const base = Number\.isFinite\(r\.urgentSince\) \? r\.urgentSince : r\.dirtySince;/.test(srcOf('src/store-pace.js')),
+    '④ an urgent row says the moment it became urgent (rowOf), and the order places it by that moment (placeOf)');
 }
 
 report();

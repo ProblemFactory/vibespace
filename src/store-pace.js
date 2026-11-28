@@ -23,13 +23,17 @@
  * an act on a slow storage waited its whole bound, test-store-slow-storage (h) at 2.369.423): AN ACT IS THE NEXT WRITE and a
  * paced store writes when no act waits, with ONE limit — a paced store OVERDUE (its oldest change past its max age,
  * `overdueAt`) takes ONE turn ahead of the waiting acts, never two paced turns in a row while an act waits, the oldest
- * overdue change first (`nextOf`). So, counted in WRITES (the storage decides how long one takes — at 1.2 s a write: an act
- * 3.6 s with one durable store owed, 6.0 s with two; a paced store, the only one overdue, 3.6 s past its overdue moment):
- *   (a) an act on one of K durable stores owed is on disk within ACT_BOUND(K) = 2K + 1 writes (every act already pending on
- *       its store rides that one write);
+ * overdue change first (`nextOf`). So, counted in WRITES (the storage decides how long one takes; the arithmetic at 1.2 s a
+ * write — an act 3.6 s with one urgent store, 6.0 s with two — is the bound's, never a measured wait of a person: what a person
+ * waits on a slow storage is test-store-slow-storage (h)'s reading, and none is claimed here):
+ *   (a) an act is on disk within ACT_BOUND(K) = 2K + 1 writes, K = the stores URGENT at its arrival (each with an act or a
+ *       durable change owed — its own and the one in flight included); acts are FIRST-COME among themselves (r5851 (2)): an
+ *       urgent store's place is the moment it BECAME urgent, an older paced change of it riding that same write;
  *   (b) SINCE r5776: a paced store's oldest unwritten change is on disk within PACED_BOUND(P) = 2P + 1 writes of the moment it
  *       is OVERDUE (its max age — its gap for its size plus its last write's own time — passed, and never before it is due;
- *       round 3 counted from its due), P = the paced stores overdue — under ANY stream of acts.
+ *       round 3 counted from its due), P = every paced store with an unwritten change on the lane at that moment, itself included
+       (r5851 (3): a store whose change is older but whose max age is longer still goes ahead of it once, and with no act waiting
+       the earliest due goes first) — under ANY stream of acts.
  * The crash story is that: a SIGKILL loses at most a paced store's max age + PACED_BOUND writes, never an answered act. The
  * writer's stats say the MEASURED ages (maxAgeMs), never this design.
  */
@@ -70,11 +74,11 @@ const retryMs = (failures) => Math.min(RETRY_CEIL_MS, RETRY_FLOOR_MS * 2 ** Math
  *  its whole bound, 23.9 s at 2.4 s a write; round 2's «an act is the NEXT write» with no limit starved a paced store for as
  *  long as acts kept coming: 0 writes of the index in 60 s.) Hence, counted in WRITES — the storage decides how long one
  *  takes:
- *    (a) ACT_BOUND(K) = 2K + 1: an act on one of K durable stores owed is on disk within the write in flight, at most one
- *        paced turn after it, the K − 1 urgent stores with an older act (each with a paced turn after it) and its own
+ *    (a) ACT_BOUND(K) = 2K + 1: an act on one of K urgent stores is on disk within the write in flight, at most one
+ *        paced turn after it, the K − 1 urgent stores that BECAME urgent before it (each with a paced turn after it) and its own
  *        write — every act already pending on its store rides that same write;
  *    (b) PACED_BOUND(P) = 2P + 1 (since r5776: from OVERDUE): a paced store, once OVERDUE (`overdueAt`), is on disk within
- *        the write in flight, the P − 1 other paced stores — each at most once: one goes ahead of it only with an older
+ *        the write in flight, the P − 1 other paced stores with a change at that moment — each at most once: one goes ahead of it only with an older
  *        change (an act waiting) or an earlier due (none waiting), and once written its next change and its next due are
  *        both later than its own — each with at most one urgent turn before it (an urgent turn only after a paced one
  *        while it is overdue), one urgent turn and its own. Counted from its DUE (round 3) it no longer holds: a due store
@@ -86,7 +90,10 @@ const retryMs = (failures) => Math.min(RETRY_CEIL_MS, RETRY_FLOOR_MS * 2 ** Math
 // ROUND 4 (true words 1): an urgent row's PLACE is its oldest change — or, for a store whose write FAILED, the time it
 // failed when that is later: its retry queues behind the acts that came before its failure (round 3 put it back at its
 // first change after every backoff, ahead of every newer act: 2.6× the bound, measured)
-const placeOf = (r) => (Number.isFinite(r.failedAt) && r.failedAt > r.dirtySince ? r.failedAt : r.dirtySince);
+// r5851 (2): ACTS ARE FIRST-COME AMONG THEMSELVES — an urgent row's place is the moment it BECAME urgent (`urgentSince`, the
+// writer's rowOf), never the first PACED change of a store that also takes them (the desktop record: a later act on it went ahead
+// of an earlier act on another store); a row that does not say it is placed by its oldest change, as before
+const placeOf = (r) => { const base = Number.isFinite(r.urgentSince) ? r.urgentSince : r.dirtySince; return Number.isFinite(r.failedAt) && r.failedAt > base ? r.failedAt : base; };
 /** PURE (主开发 r5776): WHEN a paced store is OVERDUE — its oldest unwritten change has passed its MAX AGE
  *  (`maxAgeMs`: its gap for its size plus its last write's own time), never before it is due (`due`, from `dueAt`). From
  *  then it may take one turn ahead of the waiting acts (`nextOf`), and its bound (b) runs. */
@@ -107,10 +114,10 @@ function nextOf(rows, now, { last = null } = {}) {
   return p;                                      // no act waits: the paced stores at their pace
 }
 /** PURE (round 3, law 1; round 4 true words 1): the two bounds, in writes — (a) an act: within 2K + 1 writes from its
- *  arrival, K = every DURABLE store with ANY unwritten change then (its own and the one in flight included); when its own
+ *  arrival, K = every store URGENT then (an act or a durable change owed — its own and the one in flight included); when its own
  *  store's last write FAILED, from the end of that store's backoff (retryMs — a failing storage is not retried sooner), K
  *  taken then; a failed store's retry queues by the time it failed (placeOf). The seeded walk pins it, failing writes
- *  included. (b) a paced store once OVERDUE (since r5776 — `overdueAt`), P paced stores overdue */
+ *  included. (b) a paced store once OVERDUE (since r5776 — `overdueAt`), P = the paced stores with a change at that moment (r5851 (3)) */
 const actBoundWrites = (k) => 2 * Math.max(1, k | 0) + 1;
 const pacedBoundWrites = (p) => 2 * Math.max(1, p | 0) + 1;
 /** PURE: the bounds as a person waits them at `writeMs` a write (the report's table) */
