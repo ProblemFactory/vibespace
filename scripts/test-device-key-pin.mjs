@@ -593,7 +593,7 @@ console.log('— ⑧ B-7f0b (主开发 r5704): THE PAIRING WORD IS A ONE-TIME BO
   const DF8 = require('../src/dial-facts.js');
   const PK8 = await import(pathToFileURL(path.join(REPO, 'src/lib/dial-address-picker.js')).href);   // the row's own words (the Machines card, the sidebar)
   const CSRC8 = read('src/agentd/client.js');
-  const SPEND = "            if (!kv.ok && pinnedKey && this._transport && this._transport.kind === 'stream' && (kv.code === 'device-key-mismatch' || kv.code === 'device-key-missing')) kv = { ok: false, code: 'pairing-word-spent', why: `it holds this machine's pairing command, which already paired it, but not the key that pairing pinned (${kv.why})` };\n";
+  const SPEND = "            if (!kv.ok && pinnedKey && MA.isPub(pinnedKey) && this._transport && this._transport.kind === 'stream' && (kv.code === 'device-key-mismatch' || kv.code === 'device-key-missing')) kv = { ok: false, code: 'pairing-word-spent', why: `it holds this machine's pairing command, which already paired it, but not the key that pairing pinned (${kv.why})` };\n";
   ok(CSRC8.includes(SPEND), 'control: the hub\'s caller names a spent word (the anchor the release\'s copy removes)');
   const M8 = mutantCopies('pairing-word-spent', REPO);
   const RELEASE8 = M8.load('src/agentd/client.js', anchored(CSRC8, SPEND, '', 'pw8-release'), 'release-names-no-spent-word');
@@ -672,6 +672,83 @@ console.log('— ⑧ B-7f0b (主开发 r5704): THE PAIRING WORD IS A ONE-TIME BO
     w.st.prove = false;
     const a = await w.dial(), b = await w.dial();
     ok(a === 'connected' && b === 'connected' && !w.H.get(w.id).deviceKey && !w.H.get(w.id).deviceKeyRefused && w.open().length === 0, 'AN AGENT OLDER THAN THE KEY: it proves none, so its word is never spent — it dials in on it as today, nothing refused, nothing filed', { a, b });
+    w.dev.srv.close();
+  }
+  // (5) r5822's MUST — A REFUSAL NAMES A DOOR THAT IS THERE: a machine upgraded from ssh to dial-out never showed a pairing command
+  // (this hub ran its install); its item and its row name ITS doors (Dial-out, Host key…), never «Pairing command…». RED: a watch
+  // copy that words every row as a pairing command's
+  {
+    const PWW = require('../src/server/pairing-word-watch.js');
+    const dirD = path.join(tmp, 'spent-dialout'); fs.mkdirSync(dirD, { recursive: true });
+    const todosD = new UserTodoManager({ dataDir: dirD });
+    const hD = { id: 'host-grad1', name: 'build box', transport: 'ssh', deviceId: 'grad-1', graduated: true };
+    const doorD = DF8.pairingDoorOf(hD);
+    const run = (Mod) => { const w = Mod.create({ userTodos: todosD }); w.spent(hD, { fp: 'SHA256:dialout' }); const it = todosD._state.items.filter((x) => x.status === 'open').slice(-1)[0] || null; if (it) todosD.setStatus(it.id, 'done', 'system'); return it; };
+    const itD = run(PWW);
+    const PSRC = read('src/server/pairing-word-watch.js');
+    const DOOR = "    const w = itemOf({ machine, fp, door: DF.pairingDoorOf(h) });\n";
+    ok(PSRC.includes(DOOR), 'control: the item is worded by the row\'s own door (the anchor)');
+    const itX = run(M8.load('src/server/pairing-word-watch.js', anchored(PSRC, DOOR, "    const w = itemOf({ machine, fp, door: 'pairing' });\n", 'pw8-door'), 'words-every-row-a-pairing'));
+    const rowD = PK8.dialStateText({ state: 'key-refused', side: 'device', code: 'pairing-word-spent', pinned: true, door: 'dial-out', at: Date.now(), n: 0, host: 'x' });
+    const rowP = PK8.dialStateText({ state: 'key-refused', side: 'device', code: 'pairing-word-spent', pinned: true, door: 'pairing', at: Date.now(), n: 0, host: 'x' });
+    ok(doorD === 'dial-out' && !!itD && itD.text === 'build box: an agent holding its dial-out pairing, but not its key, tried to connect as it — VibeSpace refused it'
+      && /Dial-out → Remove dial-out, then Upgrade to dial-out/.test(itD.detail) && /Host key…/.test(itD.detail) && !/Pairing command/.test(itD.detail) && !/pairing command/.test(itD.text)
+      && /dial-out pairing, but not its key, tried to connect as it/.test(rowD) && !/pairing command/.test(rowD) && /pairing command, but not its key, tried to pair as it/.test(rowP),
+      'THE MUST (r5822): a machine upgraded to dial-out — its item and its row name ITS doors (Dial-out → Remove dial-out, then Upgrade; Host key…), never «Pairing command…» it never showed; a paired row keeps its own', { item: itD && itD.text, row: rowD });
+    ok(!!itX && /Pairing command/.test(itX.detail), 'RED (a watch copy that words every row as a pairing command\'s): the dial-out row is sent to «Pairing command…», a door it does not draw', itX && itX.detail);
+    // a row with NO pairing door keeps the release's own item (never a spent-word item)
+    const HWn = require('../src/server/host-key-watch.js').create({ userTodos: todosD, hosts: { } });
+    HWn.refused({ id: 'host-plain1', name: 'plain box', transport: 'ssh' }, { kind: 'device', code: 'pairing-word-spent', fp: 'SHA256:plain', pinned: true });
+    const plain = todosD._state.items.filter((x) => x.status === 'open' && /plain box/.test(x.text));
+    ok(plain.length === 1 && /did not prove the device key/.test(plain[0].text), 'a row whose door is no pairing keeps the release\'s item (the code read back to the release\'s), never a spent-word item', plain.map((x) => x.text));
+    // zh and ja carry every sentence the producer and the row say
+    const ZH = read('src/lib/i18n-zh.js'), JA = read('src/lib/i18n-ja.js');
+    const keys = [PWW.TEXT, PWW.TEXT_D].concat(...['pairing', 'dial-out'].flatMap((d) => [true, false].map((k) => PWW.itemOf({ machine: 'm', fp: k ? 'x' : null, door: d }).i18n.detail.map((x) => x.key))));
+    const rows = ["An agent holding this machine's pairing command, but not its key, tried to pair as it and was refused — this machine has not connected since (For you says what to do)", "An agent holding this machine's dial-out pairing, but not its key, tried to connect as it and was refused — this machine has not connected since (For you says what to do)"];
+    const missing = [...new Set(keys.concat(rows))].filter((k) => !ZH.includes(JSON.stringify(k) + ':') || !JA.includes(JSON.stringify(k) + ':'));
+    ok(missing.length === 0, `every sentence of the spent word (the item's ${new Set(keys).size}, the row's 2) has its zh and ja`, missing);
+  }
+  // (6) r5822 (1): ONE OPEN ITEM A MACHINE — a copied command inside an image that starts many times (a new key each start) is ONE
+  // item, FILED ONCE, never a filing a start. Measured on the store itself: For you merges a re-filing of the same words into the
+  // open item (its detail rewritten), so 2c65f199b's rule (one a key shown) kept ONE item too, but RE-FILED it at every start (a
+  // write and an edit of the urgent item a start). The leg counts the filings; RED: that rule, in a copy
+  {
+    const PWW = require('../src/server/pairing-word-watch.js');
+    const dirO = path.join(tmp, 'spent-once'); fs.mkdirSync(dirO, { recursive: true });
+    const starts = (Mod) => { const todosO = new UserTodoManager({ dataDir: fs.mkdtempSync(path.join(dirO, 'w-')) }); let filings = 0; const add = todosO.add.bind(todosO); todosO.add = (...a) => { filings++; return add(...a); };
+      const w = Mod.create({ userTodos: todosO }); const h = { id: 'host-dial-img', name: 'image box', transport: 'dial', deviceId: 'img' };
+      for (const fp of ['SHA256:s1', 'SHA256:s2', 'SHA256:s3']) w.spent(h, { fp }); return { open: todosO._state.items.filter((x) => x.status === 'open').length, filings }; };
+    const PSRC = read('src/server/pairing-word-watch.js');
+    const ONE = '    if (ours(h.id).length) { log(';
+    ok(PSRC.includes(ONE), 'control: one open item a machine (the anchor)');
+    const n = starts(PWW), nx = starts(M8.load('src/server/pairing-word-watch.js', anchored(PSRC, ONE, "    if (ours(h.id).some((it) => String(it.i18n.text.params.fp || '?') === String(fp || '?'))) { log(", 'pw8-one'), 'one-a-key'));
+    ok(n.open === 1 && n.filings === 1 && nx.open === 1 && nx.filings === 3, 'ONE OPEN ITEM A MACHINE (r5822 (1)): three starts of a copied command, three keys — ONE item, filed ONCE; RED (one a key shown, in a copy): the store keeps one item, but it is re-filed (its urgent item rewritten) at every start', { n, nx });
+  }
+  // (7) r5822 (2): THE BROKEN KEY FILE IS A CAUSE — the paired machine's own agent answering with no proof is told as that, too
+  {
+    const w = await world8(DeviceManager, 'keyfile');
+    await w.dial(); w.st.prove = false; const r = await w.dial();
+    const it = w.open().find((x) => /pairing command, but not its key/.test(x.text));
+    ok(r instanceof Error && r.code === 'pairing-word-spent' && !!it && /answered without proving that key/.test(it.detail) && /its key file \(state\/identity\.pem in its agent's folder\) may be empty or unreadable/.test(it.detail) && /or its key file is empty or unreadable, forget its key/.test(it.detail),
+      'THE BROKEN KEY FILE (r5822 (2)): an answer with no proof names the machine\'s own empty or unreadable key file as a cause, and its door (forget the key)', it && it.detail);
+    w.dev.srv.close();
+  }
+  // (8) the release-era «did not prove» item of the same machine goes when ours files (ONE open key item a machine)
+  {
+    const w = await world8(RELEASE8.DeviceManager, 'era');
+    await w.dial(); w.st.who = K2; await w.dial();   // the release's road: its «did not prove» item
+    const was = w.open().filter((x) => /did not prove the device key/.test(x.text)).length;
+    w.st.who = K3; await dial8(DeviceManager, w.dev, w.H, w.id);   // this unit's road: the spent word
+    const open = w.open();
+    ok(was === 1 && open.length === 1 && /pairing command, but not its key/.test(open[0].text), 'the release-era «did not prove» item is withdrawn when the spent word\'s item is filed — ONE open key item a machine', open.map((x) => x.text));
+    w.dev.srv.close();
+  }
+  // (9) a pin that is no key (an edited or imported record) keeps its code over the dial road — the rename asks for a key (r5822)
+  {
+    const w = await world8(DeviceManager, 'badpin');
+    await w.dial(); w.H.get(w.id).deviceKey = { pub: 'not-a-key', fp: 'SHA256:edited' };
+    const r = await w.dial();
+    ok(r instanceof Error && r.code === 'device-key-mismatch', 'a pin that is no ed25519 key keeps device-key-mismatch over the dial road (the rename asks for a key, r5822) — never «a spent word»', r instanceof Error ? r.code : r);
     w.dev.srv.close();
   }
   for (const x of copiesCensus(M8.files, M8.dir, REPO, { minCopies: 1, label: 'mutant-copy (spent word): ' })) ok(x.pass, x.name, x.detail);

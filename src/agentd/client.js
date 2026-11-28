@@ -523,8 +523,8 @@ class DeviceManager {
             // B-7f0b (主开发 r5687 / r5704): THE PAIRING WORD IS A ONE-TIME BOOTSTRAP — on the DIAL road a pinned key means the word
             // that opened this stream is SPENT: an agent holding it that does not prove that key is refused by its own name, never as
             // «its key changed» (the machine the command paired is not the agent refused). The verdict itself (src/mutual-auth.js, a
-            // device-bundle input) is unchanged; a malformed pin ('') and every other road keep their codes
-            if (!kv.ok && pinnedKey && this._transport && this._transport.kind === 'stream' && (kv.code === 'device-key-mismatch' || kv.code === 'device-key-missing')) kv = { ok: false, code: 'pairing-word-spent', why: `it holds this machine's pairing command, which already paired it, but not the key that pairing pinned (${kv.why})` };
+            // device-bundle input) is unchanged; a malformed pin (no ed25519 key: r5822) and every other road keep their codes
+            if (!kv.ok && pinnedKey && MA.isPub(pinnedKey) && this._transport && this._transport.kind === 'stream' && (kv.code === 'device-key-mismatch' || kv.code === 'device-key-missing')) kv = { ok: false, code: 'pairing-word-spent', why: `it holds this machine's pairing command, which already paired it, but not the key that pairing pinned (${kv.why})` };
             if (!kv.ok) {
               this._log(`[agentd] the device's key was refused — ${kv.why}`);
               try { this._onDeviceKey?.('refused', { code: kv.code, fp: MA.fingerprintOf(msg.devPub, { crypto }) }); } catch { }

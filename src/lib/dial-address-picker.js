@@ -223,7 +223,9 @@ function keyRefusedText(rs) {
     return rs.code === 'hub-key-mismatch' ? t('Connected, but it refuses this hub\'s key — it was set up with another hub; Host key… lets it pin this hub\'s key again') : t('Connected, but it refused this hub\'s proof of its key — make a new pairing: Dial-out → Remove dial-out, then Upgrade to dial-out');
   }
   // B-7f0b (主开发 r5704): a SPENT pairing word — another agent holding this machine's command, never «its own key» (the machine itself may be fine)
-  if (rs.code === 'pairing-word-spent') return t('An agent holding this machine\'s pairing command, but not its key, tried to pair as it and was refused — this machine has not connected since (For you says what to do)');
+  // r5822: worded by the row's OWN door — a machine upgraded to dial-out never showed a pairing command
+  if (rs.code === 'pairing-word-spent' && rs.door === 'dial-out') return t('An agent holding this machine\'s dial-out pairing, but not its key, tried to connect as it and was refused — this machine has not connected since (For you says what to do)');
+  if (rs.code === 'pairing-word-spent' && rs.door === 'pairing') return t('An agent holding this machine\'s pairing command, but not its key, tried to pair as it and was refused — this machine has not connected since (For you says what to do)');
   if (rs.code === 'device-key-missing' && !rs.pinned) return t('Connected, but its agent proved no device key, and this machine\'s record asks for one — its link is refused; Host key… says what to do');
   // the third read: a malformed / unsigned proof while NO key is pinned — its door is a new pairing (the row's own)
   if (!rs.pinned) return rs.door === 'pairing' ? t('Connected, but its agent\'s proof of its device key was refused, and no key is pinned — pair it again (Pairing command…)') : t('Connected, but its agent\'s proof of its device key was refused, and no key is pinned — make a new pairing: Dial-out → Remove dial-out, then Upgrade to dial-out');

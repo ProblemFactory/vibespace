@@ -101,7 +101,18 @@ function create({ userTodos = null, hosts = null, log = () => {}, bcast = () => 
   function refused(h, err) {
     if (!h || !h.id || !userTodos) return false;
     if (err && err.code === 'host-key-name') return false; // a pin that cannot be used is said on its row (by name), never as a changed key
-    if (err && err.kind === 'device' && err.code === 'pairing-word-spent') return pairingWord ? pairingWord.spent(h, err) : false; // B-7f0b (r5704): a spent pairing word is its own producer's (src/server/pairing-word-watch.js), never a «key not proved» item
+    // B-7f0b (r5704): a spent pairing word is its own producer's (src/server/pairing-word-watch.js), never a «key not proved» item —
+    // r5822: only on a row whose door IS a pairing (its command, or dial-out); a row with no such door keeps the release's item. When
+    // ours files, the release-era «did not prove» item of the same machine goes (ONE open key item a machine)
+    if (err && err.kind === 'device' && err.code === 'pairing-word-spent') {
+      const door = DF.pairingDoorOf(h);
+      if (pairingWord && (door === 'pairing' || door === 'dial-out')) {
+        const filed = pairingWord.spent(h, err);
+        if (filed) for (const it of ours(h.id, 'device').filter((x) => /^\{machine\}: its agent did not prove/.test(String(x.i18n.text.key || '')))) retract(it);
+        return filed;
+      }
+      err = { ...err, code: err.fp ? 'device-key-mismatch' : 'device-key-missing' };
+    }
     const fp = (err && err.fp) || null;
     const kind = err && err.kind === 'device' ? 'device' : 'ssh';
     const machine = nameOf(h.name);
