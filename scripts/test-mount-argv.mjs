@@ -25,7 +25,10 @@
 //   ⑬ both roads (ssh through a stand-in ssh that runs the remote line under a real sh; the device road through a stand-in
 //     device), Linux and macOS (nfs refused ⇒ mount_webdav): the made-up pass is in NO argument list of any process
 //     but mount_webdav's own (its manual's one road: the URL — the census's named row), and rclone / mount_webdav
-//     RECEIVE it; the run's door refuses a secret in the words before any process starts; RED: the release's lines
+//     RECEIVE it; the run's door refuses a secret in the words before any process starts; RED: the release's lines.
+//     Windows (B-1754 (3)): the device road hands the pass in cmd's ENV (net use takes it in its words alone — the census's
+//     named row; cmd's %VS_PASS% substitution is Microsoft's documented one, no cmd.exe here); a machine reached by ssh
+//     alone is refused by name, the pass revoked, no run of net use made
 import fs from 'node:fs';
 import net from 'node:net';
 import os from 'node:os';
@@ -373,14 +376,16 @@ try {
     const RC13 = path.join(BIN, 'rclone'), ENV13 = { PATH: `${BIN}:/usr/bin:/bin`, HOME: HOME13, REC, NFS_REFUSED: '1' };
     const sshHosts = { get: () => ({ id: 'h13', name: 'h13', transport: 'ssh' }), sshArgs: () => ['-o', 'BatchMode=yes', 'h13.example.test'], sshEnv: () => ({ ...ENV13 }), dataPlaneOn: () => false };
     const asks = [];
+    let revoked13 = 0;
     const device = { runCmd: async (cmd, args, o = {}) => {
-      asks.push({ cmd, args: [...args], stdin: o.stdin == null ? null : String(o.stdin) });
+      asks.push({ cmd, args: [...args], stdin: o.stdin == null ? null : String(o.stdin), env: o.env || null });
+      if (cmd === 'cmd') return { code: 0, stdout: '', stderr: '' };   // Windows' cmd: none here — the leg reads what the device is handed
       try { return { code: 0, stdout: String(execFileSync(cmd, args, { env: { ...ENV13 }, input: o.stdin == null ? '' : o.stdin, stdio: 'pipe' })), stderr: '' }; }
       catch (e) { return { code: e.status ?? 1, stdout: String(e.stdout || ''), stderr: String(e.stderr || '') }; }
     } };
     const devHosts = { get: () => ({ id: 'h13', name: 'h13', transport: 'dial' }), deviceBounded: async () => device };
     const mk = (MMx, hosts, osKind) => {
-      const mm = new MMx({ dataDir: fs.mkdtempSync(path.join(P13, 'mm-')), hosts, mountTokens: { mint: () => ({ raw: PASS, rec: { id: 'tk13' } }), revoke: () => {} } });
+      const mm = new MMx({ dataDir: fs.mkdtempSync(path.join(P13, 'mm-')), hosts, mountTokens: { mint: () => ({ raw: PASS, rec: { id: 'tk13' } }), revoke: () => { revoked13++; } } });
       mm._ensureRclone = async () => RC13; mm._davBase = async () => ({ base: 'https://hub.example.test', tunnelPort: null });
       if (osKind) mm.detectOS = async () => osKind;   // Linux: the real `uname -s` through the road
       return mm;
@@ -394,6 +399,7 @@ try {
       webdav: rs.filter((r) => r.prog === 'mount_webdav' && r.kind === 'argv').map((r) => r.t.split('\0')[1]),
       inputs: [...rs.filter((r) => r.prog === 'ssh' && r.kind === 'in').map((r) => r.t), ...asks.map((a) => a.stdin)].filter((x) => x && x.includes(PASS)),
       runs: rs.filter((r) => r.prog === 'ssh' && r.kind === 'argv').length + asks.length,
+      envPass: asks.filter((a) => a.env && a.env.VS_PASS === PASS).map((a) => a.cmd + ' ' + a.args.join(' ')),
     });
     const push13 = async (MMx, hosts, osKind, folder) => {
       clear(); fs.mkdirSync(path.join(D, 'share13', folder), { recursive: true });
@@ -410,6 +416,14 @@ try {
       ok(!mx.err && mx.r.method === 'mount_webdav' && JSON.stringify(mx.holding) === '["mount_webdav"]' && mx.webdav.length === 1 && mx.webdav[0] === URL13 && mx.rclone.length === 1 && mx.rclone[0] === PASS && mx.inputs.length === 2,
         `⑬ ${road}, macOS (nfs refused ⇒ mount_webdav): the pass in mount_webdav's own words alone (its URL, put together on the machine — the named row), received there and by the refused rclone; never the hub's words`, JSON.stringify({ err: mx.err && mx.err.message, method: mx.r && mx.r.method, holding: mx.holding, webdav: mx.webdav.length, inputs: mx.inputs.length }));
     }
+    // WINDOWS: the device road hands the pass in cmd's env (net use's own words take it on the machine — the named row)
+    const wx = await push13(MachineMounts, devHosts, 'windows', 'win13');
+    ok(!wx.err && wx.r.method === 'net-use' && wx.holding.length === 0 && wx.envPass.length === 1 && wx.envPass[0].includes(' /user:vibespace %VS_PASS% ') && wx.inputs.length === 0,
+      '⑬ the device road, Windows: the pass in NO word the hub hands — cmd is handed it in its env (VS_PASS) and puts it into net use\'s words (%VS_PASS%)', JSON.stringify({ err: wx.err && wx.err.message, holding: wx.holding, envPass: wx.envPass }));
+    revoked13 = 0;
+    const ws = await push13(MachineMounts, sshHosts, 'windows', 'win13s');
+    ok(!!ws.err && ws.err.code === 'push_windows_needs_device' && ws.holding.length === 0 && revoked13 === 1 && !recs().some((r) => r.prog === 'ssh' && r.kind === 'argv' && r.t.includes('net use')),
+      '⑬ the ssh road, Windows: refused by name (push_windows_needs_device: the env road needs the device link) — the pass revoked, no run of net use made, none of it in any word', JSON.stringify({ err: ws.err && [ws.err.code, ws.err.message], revoked13, holding: ws.holding }));
     // THE RUN'S DOOR: a secret in the words is refused by name before any process starts or any device is asked
     for (const [road, hosts] of [['the ssh road', sshHosts], ['the device road', devHosts]]) {
       clear(); let e13 = null;
@@ -424,13 +438,15 @@ try {
       ["const r = await this._run(hostId, 'sh', ['-c', line], passIn);", "const r = await this._run(hostId, 'sh', ['-c', line]);"],   // stale-pins: kept — the release's line, planted back as ⑬'s red
       ["const r = await this._run(hostId, 'sh', ['-c', `${READ_PASS} exec mount_webdav -S \"$1$VS_PASS$2\" \"$3\"`, 'sh', davUrl.slice(0, at) + 'vibespace:', '@' + davUrl.slice(at), mp], passIn);",
         "const r = await this._run(hostId, 'mount_webdav', ['-S', davUrl.replace('://', `://vibespace:${shareToken}@`), mp]);"],
+      ["      if (!(this.hosts.get(hostId).transport === 'dial' || this.hosts.dataPlaneOn?.())) throw MW.refusal('push_windows_needs_device');\n", ''],
+      ["/user:vibespace %VS_PASS% /persistent:no`], { env: { VS_PASS: shareToken }, secret: shareToken });", "/user:vibespace ${shareToken} /persistent:no`]);"],   // stale-pins: kept — the release's line, planted back as ⑬'s red
     ].reduce((s, [now, was]) => editAnchor(s, now, was, 'src/machine-mounts.js'), fs.readFileSync(MMR, 'utf8'));
     const { MachineMounts: MMrel } = MC13.load('src/machine-mounts.js', rel, 'b1754-release');
     for (const [road, hosts] of [['the ssh road', sshHosts], ['the device road', devHosts]]) {
-      const lr = await push13(MMrel, hosts, null, 'lin13r'), mr = await push13(MMrel, hosts, 'macos', 'mac13r');
-      const at = road === 'the ssh road' ? 'ssh' : 'device:sh', atW = road === 'the ssh road' ? 'ssh' : 'device:mount_webdav';
-      ok(!lr.err && lr.holding.includes(at) && !mr.err && mr.holding.includes(atW) && lr.inputs.length === 0,
-        `⑬ RED ${road}: the release's lines planted back ⇒ the pass rides the hub's own words (${at} for rclone, ${atW} for mount_webdav), no input carries it`, JSON.stringify({ lin: lr.holding, mac: mr.holding, err: (lr.err || mr.err || {}).message }));
+      const lr = await push13(MMrel, hosts, null, 'lin13r'), mr = await push13(MMrel, hosts, 'macos', 'mac13r'), wr = await push13(MMrel, hosts, 'windows', 'win13r');
+      const at = road === 'the ssh road' ? 'ssh' : 'device:sh', atW = road === 'the ssh road' ? 'ssh' : 'device:mount_webdav', atN = road === 'the ssh road' ? 'ssh' : 'device:cmd';
+      ok(!lr.err && lr.holding.includes(at) && !mr.err && mr.holding.includes(atW) && wr.holding.includes(atN) && lr.inputs.length === 0 && wr.envPass.length === 0,
+        `⑬ RED ${road}: the release's lines planted back ⇒ the pass rides the hub's own words (${at} for rclone, ${atW} for mount_webdav, ${atN} for net use), no input or env carries it`, JSON.stringify({ lin: lr.holding, mac: mr.holding, win: wr.holding, err: (lr.err || mr.err || {}).message }));
     }
   }
 } finally {

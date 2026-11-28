@@ -523,6 +523,29 @@ export const ARGV_ROWS = Object.freeze([
   ['src/opslog.js', "'sudo'", 'secret', 1, "B-2f01's twin: the ops log's CephFS mount at the hub's start (VIBESPACE_OPSLOG_CEPHFS_*, a deployment's env) hands VIBESPACE_OPSLOG_CEPHFS_SECRET to mount's `-o secret=` — the same exposure (/proc/<pid>/cmdline while it runs, sudo's log line), once a start. until: the same `secretfile=` form, proven on the same real mount"],
 ]);
 
+/** B-1754 (3) THE NAMED REMOTE WORDS: a program on a PAIRED machine whose own published manual gives a secret no road but its
+ *  arguments (or its URL). The hub hands the secret on the run's input or env, never a word of its own (src/machine-mounts.js
+ *  _run's door; the option pass above); the machine's shell then puts it into that program's words — the one exposure left,
+ *  named here and said on the mount's card. Rows: [file, the program, its place (the fixed words of the file that start it),
+ *  count, why — the manual quoted («…») at its version, the card's words (an English key the card says, with a zh and a ja row)].
+ *  A place gone or counted otherwise, a why quoting no manual, a card or a dictionary without the words ⇒ RED */
+export const REMOTE_ARGV_ROWS = Object.freeze([
+  ['src/machine-mounts.js', 'net use', "`net use * ${davUrl.replace(/^https?:/, m => m)} /user:vibespace %VS_PASS% /persistent:no`", 1, "B-1754 (3): Windows' net use on the paired machine (the push mount's Windows rung). Its manual (Microsoft Learn «Net use», Windows Server 2012 R2 and 2012, Applies To … Windows 8, 2016-08-31): «Specifies the password needed to access the shared resource. Type an asterisk (*) to produce a prompt for the password.» — the password in the arguments or typed by a person, no file, env or input. So the hub hands the pass in the ENV of cmd (the device road alone carries one) and cmd puts it (%VS_PASS%) into net use's words on the machine for the second it runs", "Windows’ net use takes this mount’s pass only in its command-line arguments (its manual gives no other way): another user of that machine can read it during the second the mount starts."],
+  ['src/machine-mounts.js', 'mount_webdav', '`${READ_PASS} exec mount_webdav -S "$1$VS_PASS$2" "$3"`', 1, "B-1754 (3): macOS's mount_webdav on the paired machine (the push mount's last Mac rung). Its manual (mount_webdav(8), Apple webdavfs, .Dd October 27, 2008): «-i Interactive mode, you are prompted for the username and password.» and «the -a fd option is considered deprecated in Mac OS X 10.4 and may not be supported in future releases» — a person's prompt, a deprecated fd: the sign-in rides the URL. The hub hands the pass on the run's input and the machine's sh puts it into the URL; mount_webdav hands its words on to webdavfs_agent (its source: «execve(PRIVATE_WEBDAVFS_AGENT_COMMAND, argv_child, env);»), which keeps them while the mount is up", "macOS’s mount_webdav takes this mount’s pass only inside its address (its manual gives no other way) and keeps it in its command-line arguments while the mount is up: another user of that Mac can read it. Mounting again once rclone can mount there (macFUSE installed, or rclone 1.66 or later) keeps the pass out of them."],
+]);
+/** THE NAMED REMOTE WORDS' JUDGE: (file) → its text (a control hands a patched one) ⇒ the reds, by name */
+export function remoteArgvJudge(read, { rows = REMOTE_ARGV_ROWS, card = 'src/lib/sidebar-mounts.js', dicts = ['src/lib/i18n-zh.js', 'src/lib/i18n-ja.js'] } = {}) {
+  const red = [];
+  for (const [file, prog, place, count, why, words] of rows) {
+    const n = String(read(file) || '').split(place).length - 1;
+    if (n !== count) red.push(`REMOTE ARGV ROW ${file} ${prog}: its place «${place.slice(0, 70)}» ${n}× (the row says ${count}) — the road moved: restate the row, or delete it with its card's words`);
+    if (!/manual/i.test(String(why)) || !/«[^»]{12,}»/.test(String(why))) red.push(`REMOTE ARGV ROW ${file} ${prog}: its why quotes the program's own published manual («…») at a named version`);
+    if (!String(read(card) || '').includes(`tr('${words}')`)) red.push(`REMOTE ARGV ROW ${file} ${prog}: the mount's card (${card}) does not say its words`);
+    for (const d of dicts) if (!String(read(d) || '').includes(JSON.stringify(words) + ':')) red.push(`REMOTE ARGV ROW ${file} ${prog}: ${d} has no row for the card's words`);
+  }
+  return red;
+}
+
 /** judge(scan) → { red: [sentences], table: [{ site, class }] } */
 export function judge({ sites, copies, errors, roads = [], defs = [], files = [], wholes = [], opts = [] }, { rows = ROWS, copyRows = COPIES, fixed = FIXED, sshRows = SSH_ROWS, derived = DERIVED, envFuncs = ENV_FUNCS, wholeRows = WHOLE_ROWS, argvRows = ARGV_ROWS } = {}) {
   const red = [];

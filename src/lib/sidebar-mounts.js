@@ -40,6 +40,13 @@ export function thrownText(e, fallback = '') {
   return MW.wordsFor(e && e.code, (e && e.body && e.body.params) || {}, { t: tr, lang: resolveLang() }) || (e && e.message) || fallback;
 }
 export function pullErrorText(m) { return mountErrorText(m); }
+/** B-1754 (3): a push mount whose program on that machine takes its pass in its own words alone (its manual's one road — the
+ *  spawn census's REMOTE_ARGV_ROWS) says so on its card, in a person's words; '' for every other way it was mounted */
+export function pushPassWords(method) {
+  if (method === 'net-use') return tr('Windows’ net use takes this mount’s pass only in its command-line arguments (its manual gives no other way): another user of that machine can read it during the second the mount starts.');
+  if (method === 'mount_webdav') return tr('macOS’s mount_webdav takes this mount’s pass only inside its address (its manual gives no other way) and keeps it in its command-line arguments while the mount is up: another user of that Mac can read it. Mounting again once rclone can mount there (macFUSE installed, or rclone 1.66 or later) keeps the pass out of them.');
+  return '';
+}
 /** api() for the mount doors: a refusal comes back WORDED (its message in the reader's language; code, body, door kept) —
  *  every toast and dialog line that shows err.message shows the reader's words */
 const mmApi = (url, opts) => api(url, opts).catch((e) => { throw Object.assign(new Error(thrownText(e, tr('Failed'))), { code: e && e.code, body: e && e.body, door: e && e.door }); });
@@ -1535,6 +1542,8 @@ export function installSidebarMounts(Sidebar) {
         ? `${h.name}:${m.remotePath} → ${tr('here')}:${m.mountpoint}`
         : `${tr('here')}:${m.folder} → ${h.name}:${m.mountpoint}`;
       row.append(top, sub);
+      const passW = m.dir === 'push' ? pushPassWords(m.method) : '';   // B-1754 (3): the pass in that machine's program's own words, said
+      if (passW) { const pw = document.createElement('div'); pw.className = 'mounts-path'; pw.textContent = passW; row.append(pw); }
       if (m.dir === 'pull' && !m.live && m.errorParams && m.errorParams.held) {   // B-844b r4: why it waits, as text (a phone has no hover)
         const held = document.createElement('div');
         held.className = 'mounts-errline';

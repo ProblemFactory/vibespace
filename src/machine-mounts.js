@@ -492,7 +492,7 @@ class MachineMounts {
   }
 
   // ── run-on-machine helpers (device link first; ssh fallback for ssh hosts) ──
-  async _run(hostId, cmd, args, { input, secret } = {}) {
+  async _run(hostId, cmd, args, { input, env, secret } = {}) {
     // B-1754 THE RUN'S DOOR: a run handed a SECRET carries it in its INPUT, never in its words — the hub's ssh client would
     // hold it in its own argv, the machine's program in its, the device road's act line in its words. Refused by name
     // before any process starts or any device is asked; the refusal says no part of the secret
@@ -501,12 +501,15 @@ class MachineMounts {
     if (h.transport === 'dial' || this.hosts.dataPlaneOn?.()) {
       try {
         const dm = await this.hosts.deviceBounded(hostId, 10000);
-        const r = await dm.runCmd(cmd, args, { stdin: input, timeoutMs: 60000, by: 'system:machine-mounts' }); // lane device-act-audit
+        const r = await dm.runCmd(cmd, args, { stdin: input, ...(env ? { env } : {}), timeoutMs: 60000, by: 'system:machine-mounts' }); // lane device-act-audit (B-1754: an env is never in the act line)
         return { code: r.code, stdout: r.stdout, stderr: r.stderr };
       } catch (e) {
         if (h.transport === 'dial') return { code: 1, stdout: '', stderr: 'device unreachable: ' + e.message }; // no ssh to fall to
       }
     }
+    // B-1754: an ENV the run hands its machine (a secret's road to a program that reads it nowhere but its words) rides the
+    // device road alone — ssh would drop it (a remote command's env needs the server's AcceptEnv): refused, never run without it
+    if (env) throw Object.assign(new Error(`a run of ${cmd} hands its machine an env, which only the device road carries — refused before it started`), { code: 'env_needs_device' });
     const sshArgs = [...this.hosts.sshArgs(h, { multiplex: true }), '--', [cmd, ...args.map((a) => `'${String(a).replace(/'/g, `'\\''`)}'`)].join(' ')];
     const { feedStdin, sshRefusal } = require('./hosts.js'); // THE ONE STDIN FEED (lane hub-dies-dead-ssh-host): a dead machine's EPIPE is an answer, never the hub's death
     return await new Promise((resolve) => {
@@ -661,8 +664,13 @@ class MachineMounts {
     let method;
 
     if (osKind === 'windows') {
-      // native WebClient redirector — no FUSE. drive letter or UNC-style path.
-      const r = await this._run(hostId, 'cmd', ['/c', `net use * ${davUrl.replace(/^https?:/, m => m)} /user:vibespace ${shareToken} /persistent:no`]);
+      // native WebClient redirector — no FUSE. drive letter or UNC-style path. B-1754 (3): net use takes the password in its
+      // arguments or typed at a prompt (its manual, quoted in the spawn census's REMOTE_ARGV_ROWS) — so the run hands the pass
+      // in the ENV of cmd, which puts it (%VS_PASS%, its own documented substitution) into net use's words on the machine:
+      // never the hub's words, never cmd's. Only the device road carries an env: a machine reached by ssh alone is refused,
+      // with its way on (pair it with the device agent)
+      if (!(this.hosts.get(hostId).transport === 'dial' || this.hosts.dataPlaneOn?.())) throw MW.refusal('push_windows_needs_device');
+      const r = await this._run(hostId, 'cmd', ['/c', `net use * ${davUrl.replace(/^https?:/, m => m)} /user:vibespace %VS_PASS% /persistent:no`], { env: { VS_PASS: shareToken }, secret: shareToken });
       if (r.code !== 0) throw MW.refusal('net_use_failed', { detail: (r.stderr || r.stdout).slice(0, 200) });
       method = 'net-use';
     } else {

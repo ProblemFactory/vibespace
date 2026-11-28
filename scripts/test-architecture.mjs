@@ -6779,6 +6779,24 @@ await section(async () => {
     const q94 = [one94('src/zz-quiet94.js', quiet94, []), cured94 ? one94('src/mounts.js', cured94, without94('src/mounts.js')) : ['no anchor']];
     ok(c94.every(([, v]) => v) && wit94 && q94.every((r) => r.length === 0), `§94 B-2f01 CONTROLS: ${c94.map(([n, v]) => `${n} (${v ? 'RED' : 'WRONG'})`).join(', ')}; QUIET (its ${w94.length} words read: ${wit94 ? 'yes' : 'NO — the plant was not read as written'}): a literal value (credential.helper=, --password-store=basic, PasswordAuthentication=no), a secretfile= and a --token-file= word, and the cured mount with no row (${q94.some((r) => r.length) ? 'WRONG: ' + q94.flat().join(' | ') : 'quiet'})`);
   }
+  // §94 B-1754 (3) THE NAMED REMOTE WORDS (lane nl-mounts, 主开发 r5717): a program on the paired machine whose own manual gives
+  // the push mount's pass no road but its words (Windows' net use, macOS's mount_webdav) — the hub hands the pass on the run's
+  // input or env; the one exposure left is that program's own words, a NAMED row with its manual quoted and its card's words
+  {
+    const rd94r = (f) => { try { return fs.readFileSync(path.join(REPO, f), 'utf8'); } catch { return ''; } };
+    const r94r = C.remoteArgvJudge(rd94r);
+    ok(r94r.length === 0 && C.REMOTE_ARGV_ROWS.length === 2, `§94 B-1754 THE NAMED REMOTE WORDS: ${C.REMOTE_ARGV_ROWS.map((r) => r[1]).join(', ')} — each place counted, its manual quoted, its card's words said in en / zh / ja${r94r.length ? ' — RED: ' + r94r.join(' | ') : ''}`);
+    const mm94r = rd94r('src/machine-mounts.js'), zh94r = rd94r('src/lib/i18n-zh.js');
+    const back94r = m93(mm94r, '/user:vibespace %VS_PASS% /persistent:no`', '/user:vibespace ${shareToken} /persistent:no`');   // stale-pins: kept — the release's word, put back as the control
+    const noZh94r = m93(zh94r, JSON.stringify(C.REMOTE_ARGV_ROWS[1][5]) + ':', '"(a row taken away)":');
+    const with94r = (file, text) => C.remoteArgvJudge((f) => (f === file ? text : rd94r(f)));
+    const c94r = [
+      ["the release's net use (the pass in its words) put back", !!back94r && with94r('src/machine-mounts.js', back94r).some((x) => x.startsWith('REMOTE ARGV ROW src/machine-mounts.js net use: its place'))],
+      ["the mount_webdav card's zh row taken away", !!noZh94r && with94r('src/lib/i18n-zh.js', noZh94r).some((x) => x.includes('mount_webdav: src/lib/i18n-zh.js has no row'))],
+      ['a row whose why quotes no manual', C.remoteArgvJudge(rd94r, { rows: C.REMOTE_ARGV_ROWS.map((r, i) => (i === 0 ? [r[0], r[1], r[2], r[3], 'it takes no other road', r[5]] : r)) }).some((x) => x.includes('net use: its why quotes'))],
+    ];
+    ok(c94r.every(([, v]) => v), `§94 B-1754 CONTROLS: ${c94r.map(([n, v]) => `${n} (${v ? 'RED' : 'WRONG'})`).join(', ')}`);
+  }
 });
 // §95 A STORAGE SECRET NEVER RIDES `rclone obscure <plain>` ON ARGV (lane mount-password-off-argv, B-d752 —
 // credential class). rclone's obscure is a PUBLIC algorithm, computed in-process (src/rclone-obscure.js, AES-256-CTR
