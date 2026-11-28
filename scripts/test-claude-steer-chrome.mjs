@@ -731,6 +731,11 @@ const claudeBin = fencedProgram({ off: NO_REAL_CLI, named: claudeNamed, candidat
 const legsOf = (marker) => { const t = fs.readFileSync(new URL(import.meta.url), 'utf8'), i = t.indexOf(marker), j = t.indexOf('else {', i) + 6; let d = 1, k = j; while (d && k < t.length) { const c = t[k++]; if (c === '{') d++; else if (c === '}') d--; } return (t.slice(j, k).match(/(?<![\w.])ok\(/g) || []).length; };
 const skips = [];
 const fenced = fencedVerdict({ off: NO_REAL_CLI, named: claudeNamed, found: claudeBin });   // ONE verdict for both fenced suites (scripts/scratch.mjs)
+// §A ⑧'s placed waits END BY THEMSELVES (主开发 r5765): they are loops the vendor's program runs, not this leg — when the leg throws
+// inside the scene, or the suite is ended from outside, nobody writes their file, the scratch folder goes at exit, and no one else
+// may end a shell that program started. So a count beside the file test bounds each: HOLD_TICKS × 0.05 s ≈ 300 s, longer than the
+// scene's own expiries summed (60 + 30 + 10 + 10 + 30 + 30 + 30 = 200 s). The background one still prints its mark at its end.
+const HOLD_TICKS = 6000;
 /** The mock (R0's): a main-loop request (its tools name Bash) whose last user message holds `TOOL-<n>S` answers ONE Bash
  *  `sleep <n>`; one that carries a tool_result answers text; anything else answers text at once. Every main request is
  *  logged with the FLAT text of its last user message (tool_result content included) and every mark in the request. */
@@ -782,10 +787,10 @@ async function startMock({ postMs = 0, holds = null } = {}) {
       const holdAs = !holds || !entry ? null : !hasTool && !holds.bgSent && /\bBGHOLD\b/.test(lastText) ? 'bg' : hasTool && holds.bgSent && !holds.fgSent ? 'fg' : null;
       if (holdAs) {
         holds[holdAs + 'Sent'] = true; entry.answer = holdAs + '-tool';
-        const q = (p) => `'${p}'`;
+        const q = (p) => `'${p}'`, heldOn = (f) => `n=0; while [ ! -e ${q(f)} ] && [ "$n" -lt ${HOLD_TICKS} ]; do sleep 0.05; n=$((n+1)); done`;   // bounded: HOLD_TICKS above
         const input = holdAs === 'bg'
-          ? { command: `: > ${q(holds.bgOn)}; while [ ! -e ${q(holds.bg)} ]; do sleep 0.05; done; echo BG-DONE-MARK-''N`, description: 'A background wait', run_in_background: true }
-          : { command: `: > ${q(holds.fgOn)}; while [ ! -e ${q(holds.fg)} ]; do sleep 0.05; done`, description: 'A foreground wait' };
+          ? { command: `: > ${q(holds.bgOn)}; ${heldOn(holds.bg)}; echo BG-DONE-MARK-''N`, description: 'A background wait', run_in_background: true }
+          : { command: `: > ${q(holds.fgOn)}; ${heldOn(holds.fg)}`, description: 'A foreground wait' };
         ev('content_block_start', { index: 0, content_block: { type: 'tool_use', id: `toolu_rec_${holdAs}_${reqs.length}`, name: 'Bash', input: {} } });
         ev('content_block_delta', { index: 0, delta: { type: 'input_json_delta', partial_json: S(input) } });
         ev('content_block_stop', { index: 0 });
