@@ -102,7 +102,10 @@ function create({ dataDir, engine, getMounts = () => null, fetchFn = (typeof fet
    *  whose body is still inside it, not moved yet; no body). Kept until its proposal leaves the record (PROPOSALS_KEEP: the oldest decided
    *  beyond the 200 newest go, their files with them). A later reader (lane bl-proposals: the picture, a form's parts) reads it here */
   const bodyFileOf = (id) => { const p = state.proposals[String(id || '')]; return p && p.frozen && p.frozen.bodyFile ? bodyPath(p.frozen.bodyFile) : null; };
-  const readBody = async (name) => { try { return await fs.promises.readFile(bodyPath(name)); } catch { return null; } };
+  // r5729 (its readers' should): only a MISSING file is «not on disk» (the card ends); any other error of the read (EIO, EMFILE, a slow
+  // mount) refuses the press BY NAME and leaves the card pending — a passing error never uses up a person's card
+  const readBody = async (name) => { try { return { buf: await fs.promises.readFile(bodyPath(name)) }; } catch (e) { return e && e.code === 'ENOENT' ? { buf: null } : { buf: null, error: (e && e.code) || 'unreadable' }; } };
+  const bodyUnread = (code, what) => ({ ok: false, code: 'api_body_unread', status: 503, error: `the request's body could not be read right now (${code}) — nothing ran; ${what}` });
   const dropBodies = (names) => { for (const n of names) if (n) fs.promises.unlink(bodyPath(n)).catch(() => {}); };
   /** the facts a card draws of a body, made ONCE from its bytes at its filing (or its move): size, kind, the shown text, the sha256 */
   const rawFacts = (headers, buf) => { const kind = F.bodyKindOf(headers); return { bytes: buf.length, kind, shown: kind ? null : toAgentText(buf.subarray(0, F.SHOWN_PREFIX_BYTES).toString('utf8').slice(0, F.SHOWN_BODY_MAX), { max: F.SHOWN_BODY_MAX }), sha256: crypto.createHash('sha256').update(buf).digest('hex') }; };
@@ -407,7 +410,8 @@ function create({ dataDir, engine, getMounts = () => null, fetchFn = (typeof fet
         filing.add(nid);
         try { bodyFile = await keepBody(nid, req.body); } finally { filing.delete(nid); }
         if (!bodyFile) { line(req, { verdict: 'refused', code: 'api_body_not_kept' }); return { ok: false, code: 'api_body_not_kept', error: 'the call\'s body could not be kept on disk for the user\'s decision (the storage did not write it) — nothing was filed; call again', touch }; }
-        const gone = tierNow(ctx, cred).tier === 'none' ? NOT_GRANTED() : hold.held() ? heldRefusal() : pending().filter((p) => p.cred === cred && p.conv === ctx.id).length >= F.PENDING_MAX ? { ok: false, code: 'api_budget', error: `${F.PENDING_MAX} of your API proposals on this credential wait for the user already — \`vibespace-channels api wait <id>\` until one is decided` } : null;
+        const b2 = F.budgetCheck(stamps.get(`${cred}|${ctx.id}`) || [], now(), { perDay: tierNow(ctx, cred).perDay });   // r5729 (b): the budget asked AGAIN (calls in parallel)
+        const gone = tierNow(ctx, cred).tier === 'none' ? NOT_GRANTED() : hold.held() ? heldRefusal() : !b2.ok ? b2 : pending().filter((p) => p.cred === cred && p.conv === ctx.id).length >= F.PENDING_MAX ? { ok: false, code: 'api_budget', error: `${F.PENDING_MAX} of your API proposals on this credential wait for the user already — \`vibespace-channels api wait <id>\` until one is decided` } : null;
         if (gone) { dropBodies([bodyFile]); line(req, { verdict: 'refused', code: gone.code }); return { ...gone, touch }; }
       }
       stamps.set(`${cred}|${ctx.id}`, [...(stamps.get(`${cred}|${ctx.id}`) || bs.stamps), now()]);
@@ -526,9 +530,16 @@ function create({ dataDir, engine, getMounts = () => null, fetchFn = (typeof fet
       }
       if (moved) save();
       if (!sweep || hold.held()) return;
-      const named = new Set(Object.values(state.proposals).map((p) => p && p.frozen && p.frozen.bodyFile).filter(Boolean));
       let list = []; try { list = await fs.promises.readdir(bodyDir); } catch { return; }
-      for (const n of list) { const id = n.split('.')[0]; if (!named.has(n) && !filing.has(id) && (/\.body$/.test(n) || /\.tmp$/.test(n))) await fs.promises.unlink(bodyPath(n)).catch(() => {}); }
+      // r5729 (a): each file is judged against the LIVE record at the moment it is removed — a call (or a resubmit) may land its body
+      // while this sweep waits on an earlier removal; a hold that began meanwhile stops it
+      const namedNow = (n) => Object.values(state.proposals).some((p) => p && p.frozen && p.frozen.bodyFile === n);
+      for (const n of list) {
+        if (hold.held()) return;
+        const id = n.split('.')[0], body = n.replace(/\.\d+\.tmp$/, '');
+        if (!(/\.body$/.test(n) || /\.tmp$/.test(n)) || filing.has(id) || namedNow(body)) continue;
+        await fs.promises.unlink(bodyPath(n)).catch(() => {});
+      }
     })().catch((e) => log.warn(`[channel-api] the proposals' bodies were not moved to their files: ${(e && e.message) || e}`)).finally(() => { moving = null; });
     return moving;
   }
@@ -558,7 +569,9 @@ function create({ dataDir, engine, getMounts = () => null, fetchFn = (typeof fet
     // hold, the record, its status and the card's digest are asked again (a second press, a lift, an edit may have landed meanwhile)
     let bodyKept = null;
     if (p.frozen && p.frozen.bodyFile) {
-      bodyKept = await readBody(p.frozen.bodyFile);
+      const rb = await readBody(p.frozen.bodyFile);
+      if (rb.error) return bodyUnread(rb.error, 'the card is still pending: approve it again once the storage answers');
+      bodyKept = rb.buf;
       if (hold.held()) return heldRefusal();
       if (state.proposals[p.id] !== p) return { ok: false, code: 'not-found', error: 'no such API proposal' };
       { const pz = pausedOf(p.cred); if (pz) return { ok: false, code: 'store-blocked', error: pz.error }; }
@@ -603,7 +616,9 @@ function create({ dataDir, engine, getMounts = () => null, fetchFn = (typeof fet
     if (hold.held()) return heldRefusal();
     const p0 = state.proposals[String(id || '')];
     // r5729: a body in its own file is re-read first (off the loop); every check below runs after that await
-    const kept0 = p0 && p0.frozen && p0.frozen.bodyFile ? await readBody(p0.frozen.bodyFile) : null;
+    const rb0 = p0 && p0.frozen && p0.frozen.bodyFile ? await readBody(p0.frozen.bodyFile) : { buf: null };
+    if (rb0.error) return bodyUnread(rb0.error, 'nothing filed: press it again once the storage answers');
+    const kept0 = rb0.buf;
     if (hold.held()) return heldRefusal();
     const p = state.proposals[String(id || '')];
     if (p !== p0) return { ok: false, code: 'not-found', error: 'no such API proposal' };

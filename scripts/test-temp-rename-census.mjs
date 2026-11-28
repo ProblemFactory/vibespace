@@ -242,6 +242,7 @@ const ROWS = [
   ["src/server/browser-trace.js", "unsynced", "store", "", "writeJsonAtomic", "create > rewriteIndexAsync"],   // row B-360d (r4522): the sweep's index rewrite, async now (a temp file, then the rename) — still unsynced, the same family
   ["src/server/browser-trace.js", "move", "move", "", "create > forgetProfile > moveAside", "create > forgetOrphan"],
   ["src/server/channel-api.js", "move", "move", "", "create > audit"],
+  ["src/server/channel-api.js", "synced", "self-synced", "a raw-API proposal's body file (data/channels/api-bodies/<id>.body, 'wx' 0600): its handle written, SYNCED and closed before the rename, off the loop — a close or a sync that fails fails the keep, the temp removed (r5729, lane hub-loop-stalls)", "create > keepBody"],
   ["src/server/conversation-deliver.js", "unsynced", "anchor", "msg-stash.json — the delivery's anchor: its synchronous write is the order between these files; a move needs the laws of round wf_3bae4803", "create", "create > writeStashNow"],
   ["src/server/conversation-deliver.js", "unsynced", "anchor", "msg-retry.json — the delivery's anchor: its synchronous write is the order between these files; a move needs the laws of round wf_3bae4803", "create > writeRetryNow"],
   ["src/server/conversation-deliver.js", "move", "move", "", "create", "create > applyRetryRead"],

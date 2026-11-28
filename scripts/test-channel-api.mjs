@@ -420,7 +420,8 @@ console.log('⑤ verify r1: shapes vs a downgrade, the pending wall, the card di
       return codes.filter((c) => c === 'api_pending').length === F.PENDING_MAX && codes.at(-1) === 'api_budget' && api.pending().length === F.PENDING_MAX; },
     async digest(Mod) { const eng = fakeEngine(); const dir = fs.mkdtempSync(path.join(tmpRoot, 'd-')); const api = mkOrch(Mod, eng, dir); await grantA(api, 'lark-1', 'write-ask');
       const card = (await api.call(A, SEND)).proposal; const sf = path.join(dir, 'channels', 'api-proposals.json'); const st = JSON.parse(fs.readFileSync(sf, 'utf8'));
-      const fr = st.proposals[card.id].frozen; fr.method = 'PATCH'; fr.path = '/open-apis/im/v1/chats/oc_9/announcement'; fr.digest = F.digestOf(fr); fs.writeFileSync(sf, JSON.stringify(st));
+      // r5729 (law 9, restated): a forger recomputes the digest over the bytes that are SENT — the body file's, the record holding none
+      const fr = st.proposals[card.id].frozen; fr.method = 'PATCH'; fr.path = '/open-apis/im/v1/chats/oc_9/announcement'; const fb = fr.bodyFile ? fs.readFileSync(path.join(dir, 'channels', 'api-bodies', fr.bodyFile)).toString('base64') : fr.body; fr.digest = F.digestOf({ ...fr, body: fb }); fs.writeFileSync(sf, JSON.stringify(st));
       const n0 = seen.length; const r = await mkOrch(Mod, eng, dir).approve(card.id, { digest: card.digest });
       return r.code === 'api_frozen_mismatch' && seen.length === n0; },
     async refresh(Mod) { const eng = fakeEngine(); const mk = () => Mod.create({ dataDir: fs.mkdtempSync(path.join(tmpRoot, 'd-')), engine: eng, getMounts: () => mounts, fetchFn, broadcast: () => {}, writer: LW() });
@@ -490,8 +491,9 @@ console.log('⑤ verify r1: shapes vs a downgrade, the pending wall, the card di
   };
   const R1 = [
     ['shapes', 'an always-allowed shape ends when the tier drops below "Read + write" — a re-widen asks again (M1)', ['state.shapes = state.shapes.filter((s) => shapeStays(s, cred, heldNow, mark, KEEP));', 'state.shapes = state.shapes.filter((s) => true || shapeStays(s, cred, heldNow, mark, KEEP));']],
-    ['pending', `one conversation keeps at most ${F.PENDING_MAX} proposals waiting on a credential; the next is api_budget (M2)`, ['if (waiting >= F.PENDING_MAX)', 'if (false)']],
-    ['digest', 'Approve carries the card\'s digest: a record rewritten on disk (digest recomputed) + a restart runs NOTHING (M3)', ["if (!digest || digest !== (p.frozen && p.frozen.digest)) return { ok: false, code: 'api_frozen_mismatch', error: 'the card you approved", "if (false) return { ok: false, code: 'api_frozen_mismatch', error: 'the card you approved"]],   // the Approve road's check (a second road holds the same test)
+    // r5729 (law 9, restated): the rule holds on TWO roads now — before the body's write and again after it; the control cuts both
+    ['pending', `one conversation keeps at most ${F.PENDING_MAX} proposals waiting on a credential; the next is api_budget (M2)`, [['if (waiting >= F.PENDING_MAX)', 'if (false)'], [': pending().filter((p) => p.cred === cred && p.conv === ctx.id).length >= F.PENDING_MAX ? ', ': false ? ']]],
+    ['digest', 'Approve carries the card\'s digest: a record rewritten on disk (digest recomputed) + a restart runs NOTHING (M3)', [["if (!digest || digest !== (p.frozen && p.frozen.digest)) return { ok: false, code: 'api_frozen_mismatch', error: 'the card you approved", "if (false) return { ok: false, code: 'api_frozen_mismatch', error: 'the card you approved"], ["      if (digest !== (p.frozen && p.frozen.digest)) return { ok: false, code: 'api_frozen_mismatch', error: 'the card you approved", "      if (false) return { ok: false, code: 'api_frozen_mismatch', error: 'the card you approved"]]],   // r5729 (law 9): asked again after the body's re-read — the control cuts both   // the Approve road's check (a second road holds the same test)
     ['refresh', 'a Google mount\'s refresh is single-flight (5 concurrent calls ⇒ 1) and paced after a refusal (4 calls ⇒ 1) (M4)', ['if (fl && fl.then) return fl;\n    if (fl && fl.failedUntil > now())', 'if (false) return fl;\n    if (false)']],
     ['mountWords', 'mounts.json HELD: the agent\'s creds say the hold — never «no API credentials are granted» (the reader table, r3230)', ["    const mh = mountsHeldOf();   // B-f276 (r3230's table): mounts.json held — a mount's credentials are UNKNOWN, never «none granted»", '    const mh = null;']],
     ['mountDocs', 'mounts.json HELD: a mount credential\'s docs answer store-blocked by name — never api_not_granted (the reader table)', ["    { const mh = String(cred || '').startsWith('mount:') ? mountsHeldOf() : null; if (mh) return { ok: false, code: 'store-blocked', error: mh }; }   // B-f276 (r3230's table)", '']],
@@ -507,7 +509,7 @@ console.log('⑤ verify r1: shapes vs a downgrade, the pending wall, the card di
   ];
   for (const [leg, name, mut] of R1) {
     ok(await legs[leg](ORCH), name);
-    let red; try { red = !(await legs[leg](MUT.load('src/server/channel-api.js', mutate(OSRC, mut[0], mut[1]), `r1-${leg}`))); } catch (e) { red = `threw: ${e.message}`; }
+    let red; try { const pairs = Array.isArray(mut[0]) ? mut : [mut]; let msrc = OSRC; for (const [a, b] of pairs) msrc = mutate(msrc, a, b); red = !(await legs[leg](MUT.load('src/server/channel-api.js', msrc, `r1-${leg}`))); } catch (e) { red = `threw: ${e.message}`; }   // r5729: a row may cut a rule on each of its roads
     ok(red === true, `CONTROL: ${name} — without its rule the row goes red`, red);
   }
 }

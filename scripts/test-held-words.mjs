@@ -77,6 +77,7 @@ function tableOf(src) {
 
 // NOT A HOLD: a 503 of the tree that is no store held unread — each with its why (a held list's words would be untrue there)
 const NOT_HELD = {
+  api_body_unread: 'r5729 (lane hub-loop-stalls): a raw-API proposal\'s body file whose read failed for a moment (EIO, EMFILE, a slow mount) — not a list VibeSpace keeps: the press is refused in its own sentence and the card stays pending',
   exit_answer_unreadable: 'a browser\'s exit check whose answer could not be read (src/server/browser-keeper.js, the profile\'s own proxy road) — not a list VibeSpace keeps; it is caught since that file holds the takeover requests through the store-read hold (r3261\'s second unit: the hold-create scan reads a nearby `.create({ allow … })` with this code) — its own sentence',
   unavailable: 'a door whose engine is not on this server (a feature off / not wired) — its own sentence',
   scrub_refused: 'row B-360d (lane mask-value-shape, 主开发 r4523): a browser command\'s output the hub\'s scrub worker could not answer (lost, silent past its bound, past its ceiling or its work bound) — refused whole, never a held list; the CLI words it itself (data/bin/vibespace-browser: what happened, run it again, read less at once)',
@@ -167,6 +168,7 @@ ok(TABLE.rows.every((c) => LIVE_CODES.has(c)), 'every row of the table names a c
 
 // ①b THE ENDING (r3123): every code of the tree ending in unread / unreadable, whatever its status — classed by groups, each with its why
 const LEFT_ALONE = [
+  ['not', 'r5729: a raw-API proposal\'s body file whose read failed for a moment — the press refused in its own sentence (the card stays pending); no list is held', ['api_body_unread']],
   ['own', 'a job or For-you record of its own (its For-you item or its door words the hold)', ['archive-unread', 'archive_unread', 'groups-unread', 'notifs-unread', 'sweep-record-unread', 'todos_unread', 'task-groups-unread', 'queued-file-unread', 'usage-reading-unread', 'machines_unread' /* r3349: the reading file's set-aside door refused while the machines' list is held — the door's own words (its toast reads `error`) */]],
   ['own', 'a money store (the spend guard, the pool, the ledger, a reset credit): its refusal names the guard\'s own state — never a generic list sentence', ['settings-unread', 'spend-unread', 'memo-unread', 'spend-settings-unread', 'plans-unread', 'ledger-unreadable', 'ledger-lock-unreadable', 'lock-unreadable', 'spend-ledger-unreadable', 'slot-unreadable', 'attempts-unreadable', 'attempts_unread', 'limit_unread']],
   ['own', 'a store whose own door words its refusal BY ITS MESSAGE (bulk-resume.js codeOf / answerWords) — a reworded message would lose that door\'s words', ['auto_resume_unread']],

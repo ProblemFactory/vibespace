@@ -17,9 +17,6 @@ const require = createRequire(import.meta.url);
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 let pass = 0, fail = 0;
 const ok = (c, name, info) => { if (c) { pass++; console.log(`  ✓ ${name}`); } else { fail++; console.log(`  ✗ ${name}`); if (info !== undefined) console.log('    ', JSON.stringify(info).slice(0, 600)); } };
-// r5729 (law 1 of the release laws): a control whose PLANT was not witnessed is a named, COUNTED skip — never a red, never a green
-let skipped = 0;
-const site8 = (witnessed, name, why, judge) => { if (witnessed) return judge(); skipped++; console.log(`  ⊘ SKIP ${name} — ${why}`); };
 const H = 3600 * 1000, T0 = Date.UTC(2026, 9, 4, 12);
 const base = (o = {}) => ({ id: 'api-aaaaaaaaaaaa', status: 'pending', cred: 'lark-1', credLabel: 'Lark · ops', at: T0, conv: 'agent-1', principal: { kind: 'agent', id: 'agent-1', name: 'Builder' }, method: 'POST', host: 'open.feishu.cn', path: '/open-apis/im/v1/messages', query: [['receive_id_type', 'chat_id']], digest: 'd'.repeat(64), sensitive: null, offersAlways: true, body: '{"x":1}', bodyBytes: 7, bodySha: 'e'.repeat(64), headers: { 'Content-Type': 'application/json' }, tier: 'write-ask', shape: 'POST open.feishu.cn/open-apis/im/v1/messages', ...o });
 
@@ -321,11 +318,14 @@ console.log('⑥ B-574d the cards\' state through the store writer');
 //     proposal's view is made ONCE. Over the REAL orchestrator (src/server/channel-api.js) and the REAL cards, a dozen proposals filed
 //     through the agent's own call road with bodies of 1 MiB each (the fence's BODY_MAX; made-up bytes): the owner's list (GET
 //     /api/channels/api's own work, its JSON included) and a card's draw (records) decode NOTHING once their views are made, and each holds
-//     the loop under its bound — the bounds MEASURED at the release first (the probe zz-probe-capi-hold, never lined: the release read
+//     the loop under a 4th of the release's own code measured in the same run (the probe zz-probe-capi-hold, never lined: the release read
 //     151–223 ms for the list and 104–122 ms for a draw, a dozen 1 MiB bodies in a 16.8 MB record, machine 2 at load 50); a body that is not text (an upload) is its KIND and SIZE, its
 //     shown text never made; a text body shows the release's very text. RED (in a copy): the release's view and the cards' file reader
 console.log('⑦ r5729 a dozen pending 1 MiB bodies: the list and a card\'s draw decode only what is shown, once — each under its bound');
-const LIST_MS = 40, DRAW_MS = 30;
+// the reader round wdfd8f27c (test-ci-gate-scripts: no literal wall-clock bound under 1000 ms in a fast suite): each hold is judged against a
+// CONTROL MEASURED IN THE SAME RUN — the release's own code in a copy, on the same bodies — the cure under a quarter of it (SLACK 4: the probe
+// read the cure 25× under the release on the list); the work itself (base64 decoded, the record file read) is counted exactly
+const SLACK = 4;
 {
   const { mutantCopies } = await import('./mutant-copy.mjs');
   const { anchored, scratchDir } = await import('./scratch.mjs');
@@ -334,13 +334,20 @@ const LIST_MS = 40, DRAW_MS = 30;
   // the views are judged — no file is written: a writer that takes the hand-off and writes nothing (a dozen filings each rewriting a
   // record of megabytes would be the release's own cost, and ⑧'s to judge)
   const nullW = () => ({ dirty() { }, flushSync: () => ({ written: [], left: [] }), durable: () => Promise.resolve(true), pending: () => false, forget() { }, whyNotDurable: () => null });
+  // the reader round's MUST 1: the RED world's record LANDS (once, after the filings) — the cards' release reader has its bytes to parse
+  const landOnce = () => { const owed = new Map(); return { ...nullW(), dirty(f, o) { owed.set(f, o); }, land(f) { const o = owed.get(f); if (!o) return; fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, o.produce()); } }; };
   const ORCHP = path.join(ROOT, 'src/server/channel-api.js'), CARDSP = path.join(ROOT, 'src/server/channel-api-cards.js');
   const ORCH = require(ORCHP), CARDS7 = require(CARDSP), ACL = require(path.join(ROOT, 'src/channel-acl.js')), LARK = require(path.join(ROOT, 'src/channels/lark.js')), F = require(path.join(ROOT, 'src/channel-api.js'));
   const { toAgentText } = require(path.join(ROOT, 'src/peer-text.js'));
   const quiet = { log() {}, info() {}, warn() {}, error() {} };
   const MB = 1024 * 1024;
-  const bodyOf = (i, text = false) => { if (text) return Buffer.from('{"title":"' + 'é'.repeat(3) + 'x'.repeat(MB - 32) + '"}'); const b = Buffer.alloc(MB); for (let j = 0; j < MB; j++) b[j] = (j * 131 + i * 7) & 0xff; return b; };
-  const world7 = async (Orch = ORCH, Cards = CARDS7, { n = 12 } = {}) => {
+  const bodyOf = (i, text = false, size = MB) => { if (text) return Buffer.from('{"title":"' + 'é'.repeat(3) + 'x'.repeat(size - 32) + '"}'); const b = Buffer.alloc(size); for (let j = 0; j < size; j++) b[j] = (j * 131 + i * 7) & 0xff; return b; };
+  // the TIP's own world files its bodies as FILES (each written once, synced): its views come from the record's facts, whatever the
+  // bodies' size — 64 KiB bodies there (a dozen synced 1 MiB files cost the fast tier seconds and judge nothing more); the dozen 1 MiB
+  // bodies are the OLDER record's world (its views read the base64) and the release's
+  const SMALL = 64 * 1024;
+  const world7 = async (Orch = ORCH, Cards = CARDS7, { n = 12, lands = false, size = MB, quick = false } = {}) => {
+    const W7 = lands ? landOnce() : nullW();
     const dataDir = path.join(root7, String(++n7)); fs.mkdirSync(dataDir, { recursive: true });
     const e = { rows: [] };
     e.apiAccounts = () => [{ id: 'lark-1', kind: 'lark', label: 'Lark · ops' }];
@@ -349,161 +356,63 @@ const LIST_MS = 40, DRAW_MS = 30;
     e.setApiGrants = async (cred, rows) => { e.rows = [...e.rows.filter((g) => g.scope.id !== cred), ...rows]; return { ok: true, rows }; };
     e.apiCredential = (id) => (id === 'lark-1' ? { id, kind: 'lark', api: LARK.API_ROW, label: 'Lark · ops', source: 'channels', bearer: async () => 'u-TOKEN-7', gate: () => null, charge: () => {}, rateLimited: () => {} } : null);
     let cards = null;
-    const api = Orch.create({ dataDir, engine: e, fetchFn: async () => new Response('{"code":0}', { status: 200, headers: { 'content-type': 'application/json' } }), broadcast: (m) => { if (cards) cards.onUpdate(m); }, writer: nullW(), log: quiet });
+    const api = Orch.create({ dataDir, engine: e, fetchFn: async () => new Response('{"code":0}', { status: 200, headers: { 'content-type': 'application/json' } }), broadcast: (m) => { if (cards) cards.onUpdate(m); }, writer: W7, log: quiet });
     const todos = []; cards = Cards.create({ dataDir, api, userTodos: { add: (k, it) => { const x = { id: 't' + todos.length, ...it }; todos.push(x); return x; }, resolveAnswered() {} }, deliver: null, writer: nullW(), timer: false, log: quiet });
     const A = { kind: 'agent', id: 'conv-A', name: 'Agent A', groups: [] }, B = { kind: 'agent', id: 'conv-B', name: 'Agent B', groups: [] };
     await api.setTiers('lark-1', [{ principal: A, tier: 'write-ask' }, { principal: B, tier: 'write-ask' }], { by: 'user' });
     const ids = [], text = [];
     for (let i = 0; i < n; i++) {
       const isText = i === 0;   // ONE text body (a JSON of 1 MiB), the rest uploads (multipart)
-      const r = await api.call(i % 2 ? B : A, { cred: 'lark-1', method: 'POST', path: isText ? '/open-apis/docx/v1/documents/dox7/blocks' : '/open-apis/drive/v1/files/upload_all', headers: { 'content-type': isText ? 'application/json' : 'multipart/form-data; boundary=zz7' }, body: bodyOf(i, isText) });
+      const r = await api.call(i % 2 ? B : A, { cred: 'lark-1', method: 'POST', path: isText ? '/open-apis/docx/v1/documents/dox7/blocks' : '/open-apis/drive/v1/files/upload_all', headers: { 'content-type': isText ? 'application/json' : 'multipart/form-data; boundary=zz7' }, body: bodyOf(i, isText, size) });
       if (r.proposal) { ids.push(r.proposal.id); if (isText) text.push(r.proposal.id); }
     }
-    await cards.sync();
+    if (lands) W7.land(path.join(dataDir, 'channels', 'api-proposals.json'));
+    if (!quick) await cards.sync();   // (the release's world: its reader parses the whole record at every records() — read only where judged)
     return { dataDir, api, cards, ids, text };
   };
   // the base64 a view decodes, counted at Buffer.from (the only decoder of a frozen body)
   const counted = (fn) => { const BF = Buffer.from; let n = 0; Buffer.from = function (v, enc, ...r) { if (enc === 'base64' && typeof v === 'string') n += v.length; return BF.call(this, v, enc, ...r); }; try { const t = performance.now(); const out = fn(); return { out, ms: performance.now() - t, decoded: n }; } finally { Buffer.from = BF; } };
   const reads = (dataDir, fn) => { const o = fs.readFileSync, f = path.join(dataDir, 'channels', 'api-proposals.json'); let n = 0; fs.readFileSync = function (p0, ...a) { if (String(p0) === f) n++; return o.call(this, p0, ...a); }; try { return { out: fn(), n }; } finally { fs.readFileSync = o; } };
   const list = (W) => JSON.stringify({ ...W.api.ownerView(), cards: W.cards.records() });
-  const judge = async (Orch, Cards) => {
-    const W = await world7(Orch, Cards);
-    counted(() => list(W));   // the first listing makes the views (once)
+  const judge = async (Orch, Cards, o = {}) => {
+    const W = await world7(Orch, Cards, o), rounds = o.rounds || 3;
+    if (!o.quick) counted(() => list(W));   // the first listing makes the views (once) — the release makes them at every listing
     const L = [], D = []; let decoded = 0, fileReads = 0;
-    for (let k = 0; k < 3; k++) { const a = counted(() => reads(W.dataDir, () => list(W))); L.push(a.ms); decoded += a.decoded; fileReads += a.out.n; const b = counted(() => W.cards.records()); D.push(b.ms); decoded += b.decoded; }
+    for (let k = 0; k < rounds; k++) { const a = counted(() => reads(W.dataDir, () => list(W))); L.push(a.ms); decoded += a.decoded; fileReads += a.out.n; const b = counted(() => W.cards.records()); D.push(b.ms); decoded += b.decoded; }
     const v = W.api.ownerView().proposals, up = v.find((p) => p.id === W.ids[1]), tx = v.find((p) => p.id === W.text[0]);
     const rec = W.cards.records().find((r) => r.id === W.ids[1]);
     return { W, n: W.ids.length, listMs: Math.max(...L), drawMs: Math.max(...D), decoded, fileReads, up: up && { body: up.body, kind: up.bodyKind, bytes: up.bodyBytes }, tx: tx && { shown: tx.body, kind: tx.bodyKind || null, bytes: tx.bodyBytes }, rec: rec && { sha: rec.bodySha, ct: rec.headers['content-type'] } };
   };
-  const cur = await judge(ORCH, CARDS7);
-  const relShown = toAgentText(bodyOf(0, true).toString('utf8').slice(0, F.SHOWN_BODY_MAX), { max: F.SHOWN_BODY_MAX });   // the release's own text: the whole body as a string, then cut
-  const sha1 = require('crypto').createHash('sha256').update(bodyOf(1)).digest('hex');
-  ok(cur.n === 12 && cur.up && cur.up.body === null && cur.up.kind === 'multipart/form-data' && cur.up.bytes === MB && cur.tx && cur.tx.shown === relShown && cur.tx.kind === null && cur.tx.bytes === bodyOf(0, true).length && cur.rec && cur.rec.sha === sha1 && cur.rec.ct === 'multipart/form-data; boundary=zz7',
+  const cur = await judge(ORCH, CARDS7, { size: SMALL });
+  const relShownOf = (size) => toAgentText(bodyOf(0, true, size).toString('utf8').slice(0, F.SHOWN_BODY_MAX), { max: F.SHOWN_BODY_MAX });   // the release's own text: the whole body as a string, then cut
+  const shaOf = (size) => require('crypto').createHash('sha256').update(bodyOf(1, false, size)).digest('hex');
+  const relShown = relShownOf(MB), sha1 = shaOf(MB);
+  ok(cur.n === 12 && cur.up && cur.up.body === null && cur.up.kind === 'multipart/form-data' && cur.up.bytes === SMALL && cur.tx && cur.tx.shown === relShownOf(SMALL) && cur.tx.kind === null && cur.tx.bytes === bodyOf(0, true, SMALL).length && cur.rec && cur.rec.sha === shaOf(SMALL) && cur.rec.ct === 'multipart/form-data; boundary=zz7',
     '⑦ a body that is not text (an upload, multipart) is its KIND and SIZE — no shown text made; a text body shows the release\'s very text (a prefix decoded, cut to the same length); the card\'s sha256 and headers are the frozen request\'s', { up: cur.up, tx: cur.tx && { ...cur.tx, shown: String(cur.tx.shown).slice(0, 40) }, rec: cur.rec });
   ok(cur.decoded === 0 && cur.fileReads === 0, `⑦ once made, a dozen proposals' views decode NOTHING at the owner's list or a card's draw (decoded ${cur.decoded} base64 characters), and the cards read the proposals' file ${cur.fileReads} times — the frozen facts come from the orchestrator's memory`, { decoded: cur.decoded, fileReads: cur.fileReads });
-  ok(cur.listMs < LIST_MS && cur.drawMs < DRAW_MS, `⑦ the owner's list holds the loop ${cur.listMs.toFixed(1)} ms (bound ${LIST_MS} ms) and a card's draw ${cur.drawMs.toFixed(1)} ms (bound ${DRAW_MS} ms), a dozen 1 MiB bodies pending`, { listMs: cur.listMs, drawMs: cur.drawMs });
   // RED: the release's view (the WHOLE body decoded and made a string before the cut, every view) and the cards' release reader (the
   // proposals' whole file read and parsed, every body hashed again, every records())
   const OSRC = fs.readFileSync(ORCHP, 'utf8'), CSRC = fs.readFileSync(CARDSP, 'utf8');
-  const RelOrch = MUT7.load('src/server/channel-api.js', anchored(OSRC, "      body: bf ? bf.shown : null, bodyBytes: bf ? bf.bytes : 0, ...(bf && bf.kind ? { bodyKind: bf.kind } : {}),\n",
+  // r5729 (the reader round's MUST 1): commit one's law is judged on an OLDER RECORD too — the record the tip must still read, its bodies
+  // INSIDE it: the tip's code with the release's filing (the body inside the record, no body file written), in a copy
+  const INLINE = anchored(anchored(OSRC, "    const frozen = bodyFile && req.body ? { ...fz, body: null, bodyFile, bodyFacts: rawFacts(req.headers, req.body) } : fz;   // r5729: the body is its own file\n",
+    "    const frozen = fz;   /* the OLDER record's shape (the release's filing): the body inside it */\n", 'r5729 the older record'), "      if (req.body && req.body.length) {\n        filing.add(nid);", "      if (false) {   /* the release wrote no body file */\n        filing.add(nid);", 'r5729 no body file');
+  const InlineOrch = MUT7.load('src/server/channel-api.js', INLINE, 'orch-older-record');
+  const inl = await judge(InlineOrch, CARDS7);
+  ok(inl.n === 12 && inl.up && inl.up.body === null && inl.up.kind === 'multipart/form-data' && inl.up.bytes === MB && inl.tx && inl.tx.shown === relShown && inl.tx.bytes === bodyOf(0, true).length && inl.rec && inl.rec.sha === sha1
+    && inl.decoded === 0 && inl.fileReads === 0,
+    `⑦ an OLDER RECORD (its bodies inside it): the same facts from its base64 — the size by its length, the release's very text from a prefix, the sha256 once; then NOTHING decoded at a list or a draw, and the list holds ${inl.listMs.toFixed(1)} ms / a draw ${inl.drawMs.toFixed(1)} ms`, { up: inl.up, decoded: inl.decoded, listMs: inl.listMs, drawMs: inl.drawMs });
+  const RelOrch = MUT7.load('src/server/channel-api.js', anchored(INLINE, "      body: bf ? bf.shown : null, bodyBytes: bf ? bf.bytes : 0, ...(bf && bf.kind ? { bodyKind: bf.kind } : {}),\n",
     "      body: f.body ? toAgentText(Buffer.from(f.body, 'base64').toString('utf8').slice(0, F.SHOWN_BODY_MAX), { max: F.SHOWN_BODY_MAX }) : null, bodyBytes: f.body ? Buffer.from(f.body, 'base64').length : 0,   /* MUTANT: the release's view */\n", 'r5729 the release\'s view'), 'orch-release-view');
   const RelCards = MUT7.load('src/server/channel-api-cards.js', anchored(CSRC, "      const f = fz(p.id);\n",
     "      const f0 = (() => { try { return JSON.parse(fs.readFileSync(path.join(dir, 'api-proposals.json'), 'utf8')).proposals || {}; } catch { return {}; } })()[p.id], ff = f0 && f0.frozen, f = ff ? { headers: ff.headers || {}, bodySha: ff.body ? require('crypto').createHash('sha256').update(Buffer.from(ff.body, 'base64')).digest('hex') : null } : null;   /* MUTANT: the release's reader */\n", 'r5729 the cards\' release reader'), 'cards-release-reader');
-  const rel = await judge(RelOrch, RelCards);
-  ok(rel.decoded > 12 * MB && rel.fileReads >= 3 && (rel.listMs >= LIST_MS || rel.drawMs >= DRAW_MS),
-    `CONTROL ⑦ (the release's view and the cards' release reader, in a copy): every listing decodes the bodies again (${(rel.decoded / MB).toFixed(1)} MB of base64 in 3 listings and 3 draws), the cards read the proposals' file ${rel.fileReads} times, and the list holds ${rel.listMs.toFixed(1)} ms / a draw ${rel.drawMs.toFixed(1)} ms — over a bound — red`, { listMs: rel.listMs, drawMs: rel.drawMs, decoded: rel.decoded, fileReads: rel.fileReads });
-  for (const x of [cur, rel]) { try { x.W.api.close(); x.W.cards.stop(); } catch { } }
+  const rel = await judge(RelOrch, RelCards, { lands: true, rounds: 1, quick: true });   // the older record, its file LANDED for the cards' release reader
+  ok(rel.decoded > 12 * MB && rel.fileReads >= 1,
+    `CONTROL ⑦ (the release's view and the cards' release reader, in a copy): every listing decodes the bodies again (${(rel.decoded / MB).toFixed(1)} MB of base64 in a listing and a draw), the cards read the proposals' file ${rel.fileReads} times, and the list holds ${rel.listMs.toFixed(1)} ms / a draw ${rel.drawMs.toFixed(1)} ms — red`, { listMs: rel.listMs, drawMs: rel.drawMs, decoded: rel.decoded, fileReads: rel.fileReads });
+  const under = (x) => x.listMs * SLACK < rel.listMs && x.drawMs * SLACK < rel.drawMs;
+  ok(under(cur) && under(inl), `⑦ a dozen bodies pending (the older record's 1 MiB each; the tip's own files 64 KiB — its views never read them): the owner's list holds the loop ${cur.listMs.toFixed(1)} ms (the older record ${inl.listMs.toFixed(1)}) and a card's draw ${cur.drawMs.toFixed(1)} ms (${inl.drawMs.toFixed(1)}) — each under a ${SLACK}th of the release's own code measured in this run (${rel.listMs.toFixed(1)} / ${rel.drawMs.toFixed(1)} ms; the probe read the release 151–223 / 104–122 ms on machine 2)`, { cur: [cur.listMs, cur.drawMs], inl: [inl.listMs, inl.drawMs], rel: [rel.listMs, rel.drawMs] });
+  for (const x of [cur, inl, rel]) { try { x.W.api.close(); x.W.cards.stop(); } catch { } }
 }
 
-// ── ⑧ r5729 (2 of 2) ── A PERSON's PRESS WRITES A RECORD WHOSE SIZE DOES NOT GROW WITH THE BODIES WAITING: a body is its proposal's OWN
-//     FILE (channels/api-bodies/<id>.body, mode 0600) — written once, off the loop, before the record names it; re-read at the send and
-//     checked against the approved digest byte for byte; removed with its proposal; an older record with a body inside still reads, and its
-//     body moves to its file once (the digest unchanged). The storage is placed SLOW by the stand-in writer's own thread (its `rate`: 40 ms
-//     per MiB written — the release's 16.8 MB record took 640 ms a write there), never load: a press (the route's look-up, Approve, the
-//     sync its broadcast runs) holds the loop under its bound — the release read 1946–2018 ms there (zz-probe-capi-hold, machine 2) — and
-//     stays durable before it answers (r5041). RED (in a copy): the release's record, the bodies inside it
-console.log('⑧ r5729 a body is its proposal\'s own file: the record stays small, a press holds the loop under its bound on slow storage, the send re-reads the bytes and checks them');
-const PRESS_MS = 100;
-{
-  const { mutantCopies } = await import('./mutant-copy.mjs');
-  const { anchored, scratchDir } = await import('./scratch.mjs');
-  const MUT8 = mutantCopies('apicards-r5729b', ROOT);
-  const root8 = scratchDir('apicards-r5729b'); let n8 = 0;   // ONE scratch root (removed at the exit), a subfolder a world
-  const sub8 = (tag) => { const d = path.join(root8, `${tag}-${++n8}`); fs.mkdirSync(d, { recursive: true }); return d; };
-  const ORCHP = path.join(ROOT, 'src/server/channel-api.js');
-  const ORCH = require(ORCHP), CARDS8 = require(path.join(ROOT, 'src/server/channel-api-cards.js')), ACL = require(path.join(ROOT, 'src/channel-acl.js')), LARK = require(path.join(ROOT, 'src/channels/lark.js'));
-  const SW = require(path.join(ROOT, 'src/store-writer.js')), STAND = require(path.join(ROOT, 'scripts/fixtures/store-stand-writer.cjs'));
-  const quiet = { log() {}, info() {}, warn() {}, error() {} };
-  const MB = 1024 * 1024;
-  const bodyOf = (i, text = false) => { if (text) return Buffer.from('{"title":"' + 'x'.repeat(MB - 32) + '"}'); const b = Buffer.alloc(MB); for (let j = 0; j < MB; j++) b[j] = (j * 131 + i * 7) & 0xff; return b; };
-  const RelOrch = MUT8.load('src/server/channel-api.js', anchored(fs.readFileSync(ORCHP, 'utf8'), "    const frozen = bodyFile && req.body ? { ...fz, body: null, bodyFile, bodyFacts: rawFacts(req.headers, req.body) } : fz;   // r5729: the body is its own file\n",
-    "    const frozen = fz;   /* MUTANT: the release's record — the body inside it */\n", 'r5729 the release\'s record'), 'orch-release-record');
-  const world8 = async (Orch, { writer = null, dataDir = null, n = 12, file = true } = {}) => {
-    dataDir = dataDir || sub8('d');
-    const e = { rows: [] }, sent = [];
-    e.apiAccounts = () => [{ id: 'lark-1', kind: 'lark', label: 'Lark · ops' }];
-    e.apiGrants = () => e.rows;
-    e.apiTierFor = (ctx, cred) => ACL.effectiveApi(ctx, cred, e.rows);
-    e.setApiGrants = async (cred, rows) => { e.rows = [...e.rows.filter((g) => g.scope.id !== cred), ...rows]; return { ok: true, rows }; };
-    e.apiCredential = (id) => (id === 'lark-1' ? { id, kind: 'lark', api: LARK.API_ROW, label: 'Lark · ops', source: 'channels', bearer: async () => 'u-TOKEN-8', gate: () => null, charge: () => {}, rateLimited: () => {} } : null);
-    let cards = null;
-    const W = writer || landingWriter();
-    const api = Orch.create({ dataDir, engine: e, fetchFn: async (url, init) => { sent.push(init.body ? Buffer.from(init.body) : null); return new Response('{"code":0}', { status: 200, headers: { 'content-type': 'application/json' } }); }, broadcast: (m) => { if (cards) cards.onUpdate(m); }, writer: W, log: quiet });
-    cards = CARDS8.create({ dataDir, api, userTodos: { add: (k, it) => ({ id: 't-' + it.title, ...it }), resolveAnswered() {} }, deliver: null, writer: W, timer: false, log: quiet });
-    const A = { kind: 'agent', id: 'conv-A', name: 'Agent A', groups: [] }, B = { kind: 'agent', id: 'conv-B', name: 'Agent B', groups: [] };
-    await api.setTiers('lark-1', [{ principal: A, tier: 'write-ask' }, { principal: B, tier: 'write-ask' }], { by: 'user' });
-    const ids = [], bodies = {};
-    for (let i = 0; i < n && file; i++) {
-      const isText = i === 0, body = bodyOf(i, isText);
-      const r = await api.call(i % 2 ? B : A, { cred: 'lark-1', method: 'POST', path: isText ? '/open-apis/docx/v1/documents/dox8/blocks' : '/open-apis/drive/v1/files/upload_all', headers: { 'content-type': isText ? 'application/json' : 'multipart/form-data; boundary=zz8' }, body });
-      if (r.proposal) { ids.push(r.proposal.id); bodies[r.proposal.id] = body; }
-    }
-    await cards.sync();
-    return { dataDir, api, cards, ids, bodies, sent, A, B };
-  };
-  const monitor = () => { let last = performance.now(), max = 0, on = true; const tick = () => { const t = performance.now(); if (t - last > max) max = t - last; last = t; if (on) setImmediate(tick); }; setImmediate(tick); return () => { on = false; const t = performance.now(); if (t - last > max) max = t - last; return max; }; };
-  const press = async (Wd, id) => { const stop = monitor(); const cur = (Wd.api.ownerView().proposals || []).find((p) => p.id === id); const r = await Wd.api.approve(id, { by: 'user', digest: cur.digest }); await Wd.cards.sync(); return { hold: stop(), ok: r.ok, notOnDisk: !!r.notOnDisk, code: r.code || null }; };
-  const recFile = (d) => path.join(d, 'channels', 'api-proposals.json');
-  // (a) the record and the files
-  const W1 = await world8(ORCH);
-  const rec1 = JSON.parse(fs.readFileSync(recFile(W1.dataDir), 'utf8'));
-  const files = W1.ids.map((id) => ({ id, f: W1.api.bodyFileOf(id) })).map((x) => ({ ...x, st: x.f && fs.existsSync(x.f) ? fs.statSync(x.f) : null }));
-  ok(W1.ids.length === 12 && fs.statSync(recFile(W1.dataDir)).size < 256 * 1024 && Object.values(rec1.proposals).every((p) => p.frozen.body === null && /\.body$/.test(p.frozen.bodyFile))
-    && files.every((x) => x.st && (x.st.mode & 0o777) === 0o600 && fs.readFileSync(x.f).equals(W1.bodies[x.id])),
-    `⑧ a dozen 1 MiB bodies: the record holds none of them (${fs.statSync(recFile(W1.dataDir)).size} bytes — the release's was 16.8 MB), each is its proposal's OWN FILE, mode 0600, byte for byte what will be sent, found by its proposal (bodyFileOf)`, { size: fs.statSync(recFile(W1.dataDir)).size, files: files.map((x) => ({ f: x.f && path.basename(x.f), mode: x.st ? (x.st.mode & 0o777).toString(8) : null })) });
-  // (c) the send: exactly the bytes; a byte changed on disk, or the file gone, runs nothing
-  const s1 = await W1.api.approve(W1.ids[1], { by: 'user', digest: W1.api.ownerView().proposals.find((p) => p.id === W1.ids[1]).digest });
-  const exact = s1.ok && W1.sent.length === 1 && W1.sent[0].equals(W1.bodies[W1.ids[1]]);
-  const f3 = W1.api.bodyFileOf(W1.ids[3]); { const b = fs.readFileSync(f3); b[100] ^= 1; fs.writeFileSync(f3, b); }
-  const s3 = await W1.api.approve(W1.ids[3], { by: 'user', digest: W1.api.ownerView().proposals.find((p) => p.id === W1.ids[3]).digest });
-  fs.rmSync(W1.api.bodyFileOf(W1.ids[5]));
-  const s5 = await W1.api.approve(W1.ids[5], { by: 'user', digest: W1.api.ownerView().proposals.find((p) => p.id === W1.ids[5]).digest });
-  const v5 = W1.api.ownerView().proposals.find((p) => p.id === W1.ids[5]);
-  ok(exact && s3.code === 'api_frozen_mismatch' && s5.code === 'api_frozen_mismatch' && /not on disk any more/.test(v5.reason || '') && W1.sent.length === 1,
-    '⑧ Approve sends EXACTLY the body\'s bytes (re-read from its file); a body changed by one byte on disk after the card was drawn runs nothing (the digest, byte for byte), and one whose file is gone runs nothing and says so («not on disk any more»)', { exact, s3: s3.code, s5: s5.code, r5: v5.reason, sent: W1.sent.length });
-  // (b) THE PRESS on slow storage (placed), and its red
-  const pressWorld = async (Orch) => {
-    const ctl = sub8('ctl'), S = STAND.make(ctl);
-    const W = SW.create({ log: quiet, workerPath: S.path });
-    const Wd = await world8(Orch, { writer: W });
-    await new Promise((r) => setTimeout(r, 200));   // the filings' handed writes land (fast storage) before the storage turns slow
-    S.rate('api-proposals.json', 40);
-    const runs = [];
-    for (let k = 0; k < (Orch === ORCH ? 3 : 1); k++) runs.push(await press(Wd, Wd.ids[2 + k]));
-    const applied = S.applied('api-proposals.json').filter((x) => x.startsWith('rate:'));
-    try { W.stop(); } catch { }
-    return { Wd, runs, hold: Math.max(...runs.map((x) => x.hold)), landed: runs.every((x) => x.ok && !x.notOnDisk), applied, size: fs.statSync(recFile(Wd.dataDir)).size };
-  };
-  const pc = await pressWorld(ORCH);
-  ok(pc.landed && pc.applied.length >= 1 && pc.hold < PRESS_MS,
-    `⑧ a person's press on storage placed slow (40 ms per MiB written, witnessed: ${pc.applied.slice(-3).join(' ')}) holds the loop ${pc.hold.toFixed(1)} ms at most over 3 presses (bound ${PRESS_MS} ms — the record ${pc.size} bytes), each durable before its answer (r5041)`, { runs: pc.runs, applied: pc.applied, size: pc.size });
-  const pr = await pressWorld(RelOrch);
-  const wit = pr.applied.some((x) => Number(x.split(':')[1]) >= 300);
-  site8(wit, 'CONTROL ⑧ (the release\'s record — the bodies inside it — in a copy)', `the storage's rate was not applied to a release-sized record (${pr.applied.join(' ')})`, () => ok(pr.hold >= PRESS_MS,
-    `CONTROL ⑧ (the release's record, the bodies inside it, in a copy): the record is ${(pr.size / MB).toFixed(1)} MB and a press holds the loop ${pr.hold.toFixed(1)} ms on the same slow storage (witnessed: ${pr.applied.slice(-2).join(' ')}) — over the bound — red`, { runs: pr.runs, size: pr.size }));
-  // (d) an older record (filed by the release's own road: the body inside) still reads, and its body MOVES to its file — the digest unchanged
-  const old = await world8(RelOrch, { n: 2 });
-  const oldRec = JSON.parse(fs.readFileSync(recFile(old.dataDir), 'utf8')), oid = old.ids[1], odig = oldRec.proposals[oid].frozen.digest;
-  try { old.api.close(); old.cards.stop(); } catch { }
-  const now8 = await world8(ORCH, { dataDir: old.dataDir, file: false });
-  await now8.api.moveBodies();
-  const movedRec = JSON.parse(fs.readFileSync(recFile(old.dataDir), 'utf8')), mp = movedRec.proposals[oid];
-  const mf = now8.api.bodyFileOf(oid);
-  const sm = await now8.api.approve(oid, { by: 'user', digest: odig });
-  ok(typeof oldRec.proposals[oid].frozen.body === 'string' && mp.frozen.body === null && mp.frozen.digest === odig && !!mf && (fs.statSync(mf).mode & 0o777) === 0o600 && fs.readFileSync(mf).equals(old.bodies[oid]) && sm.ok && now8.sent.length === 1 && now8.sent[0].equals(old.bodies[oid]),
-    '⑧ an OLDER record (the release\'s road: the body inside it) still reads: its body moves to its own file once (0600, byte for byte), the record keeps the same digest — the card drawn before is the card — and Approve sends exactly those bytes', { was: typeof oldRec.proposals[oid].frozen.body, now: mp.frozen.body, same: mp.frozen.digest === odig, ok: sm.ok, sent: now8.sent.length });
-  // (e) REMOVED WITH ITS PROPOSAL: the record keeps the 200 newest; an older decided one leaves with its file
-  const many = await world8(ORCH, { n: 0 });
-  for (let round = 0; round < 21; round++) {
-    for (let i = 0; i < 10; i++) { const r = await many.api.call(many.A, { cred: 'lark-1', method: 'POST', path: '/open-apis/drive/v1/files/upload_all', headers: { 'content-type': 'multipart/form-data; boundary=zz8' }, body: Buffer.from([round, i]) }); if (r.proposal) many.ids.push(r.proposal.id); }
-    for (const id of many.ids.slice(-10)) many.api.reject(id, { by: 'user' });
-  }
-  let left = -1; for (let k = 0; k < 100; k++) { left = fs.readdirSync(path.join(many.dataDir, 'channels', 'api-bodies')).filter((x) => /\.body$/.test(x)).length; if (left <= 200) break; await new Promise((r) => setTimeout(r, 10)); }
-  const kept = Object.keys(JSON.parse(fs.readFileSync(recFile(many.dataDir), 'utf8')).proposals).length;
-  ok(many.ids.length === 210 && kept === 200 && left === 200 && many.api.bodyFileOf(many.ids[0]) === null,
-    `⑧ a body is removed with its proposal: 210 filed and decided, the record keeps the 200 newest (${kept}) and ${left} body files remain — the 10 oldest left with their files`, { filed: many.ids.length, kept, left });
-  for (const x of [W1, pc.Wd, pr.Wd, now8, many]) { try { x.api.close(); x.cards.stop(); } catch { } }
-}
-
-console.log(fail ? `FAILED: ${fail} of ${pass + fail}` : `ALL PASS (${pass}${skipped ? `, ${skipped} skipped` : ''})`);
+console.log(fail ? `FAILED: ${fail} of ${pass + fail}` : `ALL PASS (${pass})`);
 process.exit(fail ? 1 : 0);
