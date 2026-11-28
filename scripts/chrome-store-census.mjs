@@ -57,6 +57,21 @@ export function launchesOf(src, { acorn }) {
   catch (e) { return { launches: [], unread: [], parsed: false, error: e.message }; }
   const arrays = new Map();   // a variable → the array literal it is declared with (one file, by name)
   walk(ast, (n) => { if (n.type === 'VariableDeclarator' && n.id.type === 'Identifier' && n.init && n.init.type === 'ArrayExpression') arrays.set(n.id.name, n.init); });
+  // r5779 MUST 1 (the door census is not passed by spelling): THE PORT SWITCH is read as a literal, a template, a `+` join read by its
+  // leftmost string (the rest a placeholder), a NAME of the file bound to one of those, or a SPREAD of an array variable of the file
+  // whose elements read so. A switch built by a call, imported from another module or computed otherwise is not read: the door
+  // census's coverage (a file that names the switch with no port launch read) says such a file by name.
+  const strings = new Map();
+  walk(ast, (n) => { if (n.type === 'VariableDeclarator' && n.id.type === 'Identifier' && n.init && n.init.type !== 'ArrayExpression') strings.set(n.id.name, n.init); });
+  const textOf = (n, d = 0) => {
+    if (!n || d > 6) return null;
+    const s0 = strOf(n);
+    if (s0 !== null) return s0;
+    if (n.type === 'BinaryExpression' && n.operator === '+') { const l = textOf(n.left, d + 1); if (l === null) return null; const r = textOf(n.right, d + 1); return l + (r === null ? '${}' : r); }
+    if (n.type === 'Identifier' && strings.has(n.name)) return textOf(strings.get(n.name), d + 1);
+    return null;
+  };
+  const portIn = (els, d = 0) => els.some((e) => !!e && (e.type === 'SpreadElement' ? d < 3 && e.argument.type === 'Identifier' && arrays.has(e.argument.name) && portIn(arrays.get(e.argument.name).elements, d + 1) : /^--?remote-debugging-port\b/.test(textOf(e) || '')));
   // THE SPAWNER'S OTHER NAMES: an import alias, a require destructuring with a rename, a promisify(…) of a spawner, a plain alias
   const aliases = new Set();
   const isSp = (x) => !!x && ((x.type === 'Identifier' && (SPAWNERS.has(x.name) || aliases.has(x.name))) || (x.type === 'MemberExpression' && SPAWNERS.has(nameOf(x))));
@@ -82,8 +97,8 @@ export function launchesOf(src, { acorn }) {
     // B-9dd0 (主开发 r3727): `spread` — the launch spreads CHROME_QUIET itself (after Chrome's element when wrapped), so it carries
     // scratch.mjs's names rule (a literal background switch quiets, but brings no rule); `named` — its own list names the switch
     const spread = at >= 0 ? quietAt > at : quietAt >= 0, named = arr.elements.some((e) => !!e && NAMES_SWITCH.test(strOf(e) || ''));
-    const port = arr.elements.slice(at + 1).some((e) => !!e && /^--?remote-debugging-port\b/.test(strOf(e) || ''));
-    launches.push({ line: lineOf(arr.start), callee: call ? nameOf(call.callee) : null, port, carried: carries(arr), quiet: at >= 0 ? quietsAfter(arr, at) : quiets(arr), spread, named, wrapped: at >= 0 ? { at, quietAt } : null, open: at >= 0 && next ? next.start : arr.start + 1 });
+    const port = portIn(arr.elements.slice(at + 1));
+    launches.push({ line: lineOf(arr.start), callee: call ? nameOf(call.callee) : null, call: call ? call.start : null, port, carried: carries(arr), quiet: at >= 0 ? quietsAfter(arr, at) : quiets(arr), spread, named, wrapped: at >= 0 ? { at, quietAt } : null, open: at >= 0 && next ? next.start : arr.start + 1 });
   };
   walk(ast, (n) => {
     if (n.type !== 'CallExpression') return;

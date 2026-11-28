@@ -20,20 +20,29 @@
 //     target | list } — the launch, then this waiter handed the child (the port is the one its argv's port switch names)
 //   waitBrowserTarget(port, { … }) → the /json/version answer once it names the browser's own socket, or null (the 53 that ask
 //     /json/version or open a tab with /json/new)
-// THE LAW (test-toolbar-resize 9a759dff3, 主开发 r5665) is the WAITER's wherever it is handed a child it can read (a pid): every
-// answer prints the time from the browser's spawn to its target (a bound is set from that number, never a guess); a miss while
-// the browser LIVES (its /proc state read and said; D named as the machine's hold) is a NAMED, COUNTED skip (the gate counts its line), the
-// run PARTIAL, exit 0 — exit 1 when the run had already said a ✗ line (the door counts its process's own ✗ lines from its import
-// on: a partial run never hides a red said before it); a browser that ENDED is a RED — the suite's own launch failed — with its
-// exit, signal, /proc state and its last lines (or «not kept»: a suite that spawned it itself). The spawn time is the launcher's
-// stamp, else the child's /proc start time. `verdict: false` keeps the old answer (null) for a caller that judges a miss itself; a
-// stand-in child (no pid) never meets the law. test-browser-door: the law over stand-ins, the launcher over a node stand-in, and
+// THE LAW (test-toolbar-resize 9a759dff3, 主开发 r5665; its reach r5779) is the WAITER's wherever it is handed a child it can read (a
+// pid): every answer prints the time from the browser's spawn to its target (a bound is set from that number, never a guess). On a
+// miss, FOR A RUN THAT HAS JUDGED NOTHING YET (no ✓ and no ✗ line said by this process since the door's import — the door counts
+// them, the text untouched): a browser that LIVES (its /proc state read and said; D named as the machine's hold) is the run's
+// whole skip — its closing line opens with the skip word and says the suite ran nothing, the ran-nothing class of ci.mjs
+// wholeSkipOf (the heavy closing's self-skipped names, the marker's skipped field, the hosted ci-heavy-self-skipped notice) — the
+// door ends that browser by its handle and the run 0; a browser that ENDED is a RED — the suite's own launch failed — with its exit, signal, /proc
+// state and its last lines («not kept»: a suite that spawned it itself), exit 1. A run that HAS judged a leg (a browser started in
+// the middle, test-throwaway-home's banner) keeps its OWN verdict: the door says what it saw in one «·» line and answers null. The
+// spawn time is the launcher's stamp, else the child's /proc start time. `verdict: false` keeps the old answer for a caller that
+// judges a miss itself; a stand-in child (no pid) never meets the law. test-architecture §47h: the law over stand-ins, the launcher over a stand-in spawn, and
 // THE CENSUS (scripts/browser-door-census.mjs): every Chrome a suite spawns with a DevTools port — read by the store census's own
 // launch reading (a program named any way, a spawner under any name) — is through this door, or its suite is a row of the
 // ONE-WAY list scripts/fixtures/browser-door-list.json (it only falls; a new suite outside the door is red by name).
 import { spawn as spawnProcess } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import { createRequire } from 'node:module';
+// the kept lines drop anything shaped like a secret: the product's ONE redaction (src/secret-shapes.js, PURE) where the tree has it,
+// and our own sign-in words always (a scratch tree that copies scripts/ without src/ still drops those)
+const productRedact = (() => { try { return createRequire(import.meta.url)('../src/secret-shapes.js').redactSecrets; } catch { return null; } })();
+const OUR_WORDS = /(?<![A-Za-z0-9])(?:vsst|vsmt|vsrt|vswh|vswp|jbt)_[A-Za-z0-9_-]+/g;
+export const scrubLines = (t) => (productRedact ? productRedact(String(t)).text : String(t)).replace(OUR_WORDS, '«redacted»');
 
 const realSleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const realList = async (port, askMs) => (await fetch(`http://127.0.0.1:${port}/json`, { signal: AbortSignal.timeout(askMs) })).json();
@@ -42,14 +51,17 @@ const isPage = (x) => !!x && x.type === 'page';
 const isBrowser = (v) => !!v && typeof v === 'object' && typeof v.webSocketDebuggerUrl === 'string' && v.webSocketDebuggerUrl.length > 0;
 const ended = (c) => (c.exitCode !== null && c.exitCode !== undefined) || !!c.signalCode;
 
-// THE RUN'S OWN ✗ LINES, counted from this module's import on (both streams; a count, the text untouched): a miss while the
-// browser lives ends the run 0 only when none was said before it
-let crossed = 0;
+// THE RUN'S OWN LEG LINES, counted from this module's import on (both streams; a count, the text untouched): the law ends a run
+// only when it has judged nothing — no ✓ and no ✗ line said before the miss
+/** PURE: the leg lines a chunk of output holds → { ticks, crosses } (a line that starts, after spaces, with ✓ or ✗ and a space) */
+export function countMarks(text) { let ticks = 0, crosses = 0; for (const l of String(text).split('\n')) { if (/^\s*✓ /.test(l)) ticks++; else if (/^\s*✗ /.test(l)) crosses++; } return { ticks, crosses }; }
+let ticks = 0, crossed = 0;
 for (const s of [process.stdout, process.stderr]) {
   const write = s.write;
-  s.write = function doorTap(chunk, ...rest) { try { if (/(^|\n)\s*✗ /.test(typeof chunk === 'string' ? chunk : String(chunk))) crossed++; } catch { /* never in the way */ } return write.call(this, chunk, ...rest); };
+  s.write = function doorTap(chunk, ...rest) { try { const m = countMarks(typeof chunk === 'string' ? chunk : String(chunk)); ticks += m.ticks; crossed += m.crosses; } catch { /* never in the way */ } return write.call(this, chunk, ...rest); };
 }
 export const crossedSoFar = () => crossed;
+export const judgedSoFar = () => ticks + crossed;
 
 /** The DevTools port a browser's argv names (its port switch with a number) — null when none (port 0, a pipe, no switch). */
 export function portOf(args) { for (const a of args || []) { const m = /^--remote-debugging-port=([1-9]\d*)$/.exec(String(a)); if (m) return Number(m[1]); } return null; }
@@ -77,20 +89,24 @@ export function launchChrome(bin, args, opts = {}) {
   child.spawnedAt = Date.now();
   child.doorPort = portOf(args);
   let tail = '';
-  child.stderr.on('data', (d) => { tail = (tail + d).slice(-4000); if (errWas === 'inherit') process.stderr.write(d); });
-  child.lastLines = (n = 4) => tail.split('\n').map((l) => l.trim()).filter(Boolean).slice(-n);
+  // the caller's own sink for the browser's errors is KEPT (r5779): 'inherit' → this process's stderr, a number → that fd, a stream
+  // → its write; the door reads the same bytes
+  const sink = errWas === 'inherit' ? (d) => process.stderr.write(d) : Number.isInteger(errWas) && errWas >= 0 ? (d) => { try { fs.writeSync(errWas, d); } catch { /* the sink closed */ } } : errWas && typeof errWas === 'object' && typeof errWas.write === 'function' ? (d) => { try { errWas.write(d); } catch { /* the sink closed */ } } : null;
+  child.stderr.on('data', (d) => { tail = (tail + d).slice(-4000); if (sink) sink(d); });
+  child.lastLines = (n = 4) => scrubLines(tail).split('\n').map((l) => l.trim()).filter(Boolean).slice(-n);
   return child;
 }
 
-/** THE VERDICT on a miss (PURE): the facts → { lives, lines, code }. */
-export function lawOf({ suite, kind = 'page', polls, asks = polls, everyMs, seen, ms, pid, exitCode, signalCode, state, lastLines = [], kept = false, crossed: said = 0 }) {
+/** THE VERDICT on a miss (PURE): the facts → { act: 'skip' | 'red' | 'note', lives, code, lines } — `judged` = the ✓ / ✗ lines
+ *  the run had said before the miss (a run that judged a leg keeps its own verdict: 'note', no code) */
+export function lawOf({ suite, kind = 'page', polls, asks = polls, everyMs, seen, ms, pid, exitCode, signalCode, state, lastLines = [], kept = false, judged = 0 }) {
   const after = ms === null || ms === undefined ? 'its spawn time unread' : `${ms} ms after its spawn`, made = asks === polls ? `${polls}` : `${asks} of ${polls}`;
   const lives = (exitCode === null || exitCode === undefined) && !signalCode && state !== null && state !== undefined && state !== 'Z' && state !== 'X';
-  if (lives) {
-    return { lives, code: said ? 1 : 0, lines: [`  ⊘ SKIP ${suite}: PRECONDITION NOT MET (the browser never came up: its DevTools endpoint gave no ${kind} target after ${made} asks ${everyMs} ms apart, ${after} — it last saw: ${seen} — while chrome ${pid} LIVED in state ${state}${state === 'D' ? ', an uninterruptible wait: the machine held it' : ''}) — the run is PARTIAL: no leg after this point ran${said ? ` — and the run had already said ${said} ✗ line(s), so it ends red by them` : ''}`] };
-  }
   const last = !kept ? 'not kept (the suite spawned it itself, its stderr unread: scripts/fixtures/browser-door-list.json)' : (lastLines.join(' ⏎ ').slice(0, 600) || '(none written)');
-  return { lives, code: 1, lines: [`  ✗ the suite's chrome exposed a ${kind} target on its DevTools port — the waiter gave up after ${made} asks ${everyMs} ms apart (${after}) — it last saw: ${seen} — and the browser ENDED (exit ${exitCode}, signal ${signalCode}, state ${state}): the suite's own launch failed; its last lines: ${last}`] };
+  const how = lives ? `chrome ${pid} LIVED in state ${state}${state === 'D' ? ', an uninterruptible wait: the machine held it' : ''}` : `the browser ENDED (exit ${exitCode}, signal ${signalCode}, state ${state}); its last lines: ${last}`;
+  if (judged > 0) return { act: 'note', lives, code: null, lines: [`  · the door (scripts/cdp-page-target.mjs): no ${kind} target on its DevTools port after ${made} asks ${everyMs} ms apart (${after}) — it last saw: ${seen} — ${how} — the run had already judged ${judged} leg(s), so the suite keeps its own verdict (the door ends nothing)`] };
+  if (lives) return { act: 'skip', lives, code: 0, lines: [`SKIP: ${suite} ran nothing — PRECONDITION NOT MET (the browser never came up: its DevTools endpoint gave no ${kind} target after ${made} asks ${everyMs} ms apart, ${after} — it last saw: ${seen} — while ${how}) — the door ended that browser; no leg judged the product`] };
+  return { act: 'red', lives, code: 1, lines: [`  ✗ the suite's chrome exposed a ${kind} target on its DevTools port — the waiter gave up after ${made} asks ${everyMs} ms apart (${after}) — it last saw: ${seen} — and ${how}: the suite's own launch failed`] };
 }
 
 const suiteName = () => path.basename(process.argv[1] || 'the-suite').replace(/\.m?js$/, '');
@@ -131,8 +147,12 @@ async function judged(r, kind, o = {}) {
   }
   if (ended(child) && child.stderr && typeof child.stderr.once === 'function' && !child.stderr.destroyed) await new Promise((res) => { const t = setTimeout(res, 500); child.stderr.once('close', () => { clearTimeout(t); res(); }); });   // its last lines, read whole
   const st = (o.stat || statOf)(child.pid, o.procRoot || '/proc');
-  const v = lawOf({ suite: o.suite || suiteName(), kind, polls, asks: r.asks, everyMs, seen: r.seen, ms: sinceSpawn(child, o), pid: child.pid, exitCode: child.exitCode, signalCode: child.signalCode, state: st ? st.state : null, lastLines: typeof child.lastLines === 'function' ? child.lastLines() : [], kept: typeof child.lastLines === 'function', crossed: o.crossed ?? crossed });
+  const v = lawOf({ suite: o.suite || suiteName(), kind, polls, asks: r.asks, everyMs, seen: r.seen, ms: sinceSpawn(child, o), pid: child.pid, exitCode: child.exitCode, signalCode: child.signalCode, state: st ? st.state : null, lastLines: typeof child.lastLines === 'function' ? child.lastLines() : [], kept: typeof child.lastLines === 'function', judged: o.judged ?? judgedSoFar() });
   for (const l of v.lines) log(l);
+  if (v.act === 'note') return { ...r, verdict: v };   // the suite's own road: nothing ended
+  // on the skip the door ENDS THE BROWSER IT WAS HANDED, through its own handle (the ChildProcess's kill: the pid that handle holds)
+  // — a caller with no exit handler leaves none behind. A stand-in without a kill() is never signalled (no bare pid is ever killed)
+  if (v.act === 'skip') (o.kill || ((c) => { if (typeof c.kill === 'function') { try { c.kill('SIGKILL'); } catch { /* gone */ } } }))(child);
   (o.exit || ((c) => process.exit(c)))(v.code);
   return { ...r, verdict: v };   // reached only past an injected exit
 }

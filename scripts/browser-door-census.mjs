@@ -1,7 +1,11 @@
-// THE DOOR CENSUS (主开发 r5701, lane bl-tests-chrome, 2026-11-28). Read by test-browser-door, and by the move tool of the unit's
+// THE DOOR CENSUS (主开发 r5701, lane bl-tests-chrome, 2026-11-28). Read by test-architecture §47h, and by the move tool of the unit's
 // second commit. Every Chrome a suite spawns with a DevTools port goes through the door (scripts/cdp-page-target.mjs: its
 // launcher keeps the browser's last lines and stamps its spawn, and its waiter applies the law of 9a759dff3 and prints the time to
 // the target) — or its suite is a row of the ONE-WAY list scripts/fixtures/browser-door-list.json.
+//   · THE SPELLING (r5779 MUST 1): the port switch is read as a literal, a template, a `+` join by its leftmost string, a name of the
+//     file bound to one of those, or a spread of an array variable of the file (chrome-store-census.mjs launchesOf's portIn). A switch
+//     built by a call, imported from another module or computed otherwise is NOT read — so a file of the scope whose TEXT names the
+//     switch while no launch carrying it is read (through, outside or unread) is UNSEEN: red by name, never skipped.
 //   · A LAUNCH is read by the store census's own reading (scripts/chrome-store-census.mjs launchesOf — EVERY NAME KIND: a program
 //     named like Chrome under any callee, or a child-process spawner under any of its names — an import alias, a require rename,
 //     a promisify, a plain alias — whose argv holds a Chrome marker inline or as an array variable of the file). It counts here
@@ -34,6 +38,18 @@ export const WAITS = Object.freeze({
   other: 'its own wait of another kind (read by hand)',
 });
 const DOOR_FROM = /['"]\.\/cdp-page-target\.mjs['"]/;
+/** COUNTED BY HAND (r5779): a file whose Chrome carries a DevTools port by a road the reading cannot follow — each READ, its launches
+ *  counted here as OUTSIDE (then judged by the one-way list like any other), its `pin` the road's own text; a row whose pin no longer
+ *  holds, whose file no longer names the switch or now reads a port launch, or that is gone, is STALE (red) */
+export const HAND_ROWS = Object.freeze({
+  'scripts/test-tailnet-reach-chrome.mjs': { n: 1, wait: 'other', why: 'its own wrapper chrome(argv, tag) spawns Chrome with the switch its CALLER hands as a parameter (port 0, the port read back from DevToolsActivePort)', pin: /async function chrome\(argv, tag\)/ },
+});
+/** NAMED BY TEXT, NO PORT LAUNCH (r5779): a file whose text names the switch while every Chrome it starts carries none — each READ,
+ *  its `pin` the text that names it; stale the same way */
+export const TEXT_ROWS = Object.freeze({
+  'scripts/test-browser-tier3-chrome.mjs': { why: 'the FORBIDDEN-flag list it asserts (AUTOMATION_FLAGS): its desktop Chrome starts with NO DevTools port, and a comment says so', pin: /const AUTOMATION_FLAGS = \[/ },
+});
+export const PORT_TEXT = new RegExp(PORT_SWITCH.slice(2).replace(/-/g, '[-]'));   // the switch's own words anywhere in a file's text
 
 /** the local names a file binds the door's launchers to → Set (a namespace import binds the launchers' own names: x.launchChrome) */
 export function doorNamesOf(src) {
@@ -48,7 +64,7 @@ export function doorNamesOf(src) {
 /** a file's wait, read from its text (the reason its row carries) */
 export function waitOf(src) {
   const s = String(src);
-  if (/\bwaitPage(?:Target|List)\(\s*[^,()]+,\s*\{[^}]*\bchild\s*:/.test(s)) return 'child';
+  if (/\bwait(?:PageTarget|PageList|BrowserTarget)\(\s*[^,()]+,\s*\{[^}]*\bchild\s*[:,}]/.test(s)) return 'child';   // `child: x` or the shorthand `{ child }`
   if (/\bwait(?:PageTarget|PageList|BrowserTarget)\(/.test(s)) return 'door';
   if (/\/json\/(?:version|new)\b/.test(s)) return 'browser';
   if (/['"`]page['"`]/.test(s)) return 'page';
@@ -61,8 +77,11 @@ export function readingFrom(src, r) {
   const names = doorNamesOf(src), callees = {};
   let door = 0, outside = 0;
   const lines = [];
-  for (const l of r.launches) {
-    if (!l.port) continue;
+  // ONE CALL, ONE LAUNCH: the store census reads a call's argv AND an array variable it spreads when both hold a marker (two records
+  // of one call) — the door counts the call once, when any of its records names the port switch
+  const calls = new Map();
+  for (const l of r.launches) if (l.port && !calls.has(l.call ?? `line ${l.line}`)) calls.set(l.call ?? `line ${l.line}`, l);
+  for (const l of calls.values()) {
     const c = l.callee || '(no name)';
     callees[c] = (callees[c] || 0) + 1;
     if (names.has(l.callee)) door++; else { outside++; lines.push(l.line); }
@@ -91,22 +110,30 @@ export function judge(per, listed) {
 
 /** THE DOOR CENSUS over the store census's own pass (`store` = scripts/chrome-store-census.mjs census(repo) — its perFile: no second
  *  parse of the tree) → { per: { file: reading }, through: [file], outside: [file], launches, door, callees, unparsed, judged:
- *  { added, fell }, list } — `extra` = files read on their own as if in the scope (planted controls), `list` = the rows judged
+ *  { added, fell }, unseen: [file] (its text names the port switch, no launch carrying it read), hand / text: [file] (the named rows met),
+ *  stale: [why], list } — `extra` = files read on their own as if in the scope (planted controls), `list` = the rows judged
  *  against (default: the tree's list file) */
-export function doorCensus(repo, { store, acorn = null, extra = {}, list = null } = {}) {
+export function doorCensus(repo, { store, acorn = null, extra = {}, list = null, hands = HAND_ROWS, texts = TEXT_ROWS } = {}) {
   const A = acorn || createRequire(path.join(repo, 'package.json'))('acorn');
   const L = list ? { read: true, files: list } : readList(repo);
-  const out = { per: {}, through: [], outside: [], launches: 0, door: 0, callees: {}, unparsed: [...store.unparsed], list: L };
-  const take = (f, x) => {
-    if (!x.parsed) { out.unparsed.push(`${f}: ${x.error}`); return; }
-    if (!x.door && !x.outside && !x.unread) return;
+  const out = { per: {}, through: [], outside: [], unseen: [], stale: [], hand: [], text: [], launches: 0, door: 0, callees: {}, unparsed: [...store.unparsed], list: L };
+  const seenRows = new Set();
+  const take = (f, x0, src) => {
+    if (!x0.parsed) { out.unparsed.push(`${f}: ${x0.error}`); return; }
+    let x = x0;
+    const none = !x.door && !x.outside && !x.unread, hand = hands[f], text = texts[f];
+    if (hand || text) { seenRows.add(f); const row = hand || text; if (!none || !PORT_TEXT.test(src) || !row.pin.test(src)) out.stale.push(`${f} (${!none ? 'it now reads a port launch' : !PORT_TEXT.test(src) ? 'it no longer names the switch' : 'its pin no longer holds'})`); }
+    if (none && hand) { x = { ...x, outside: hand.n, lines: ['(counted by hand: browser-door-census.mjs HAND_ROWS)'], wait: hand.wait, hand: true }; out.hand.push(f); }
+    else if (none && text) { out.text.push(f); return; }
+    else if (none) { if (PORT_TEXT.test(src)) out.unseen.push(f); return; }
     out.per[f] = x;
     out.launches += x.door + x.outside + x.unread; out.door += x.door;
     for (const [c, n] of Object.entries(x.callees)) out.callees[c] = (out.callees[c] || 0) + n;
     (x.outside || x.unread ? out.outside : out.through).push(f);
   };
-  for (const [f, r] of Object.entries(store.perFile)) take(f, readingFrom(fs.readFileSync(path.join(repo, f), 'utf8'), r));
-  for (const [f, src] of Object.entries(extra)) take(f, readingOf(src, { acorn: A }));
+  for (const [f, r] of Object.entries(store.perFile)) { const src = fs.readFileSync(path.join(repo, f), 'utf8'); take(f, readingFrom(src, r), src); }
+  for (const [f, src] of Object.entries(extra)) take(f, readingOf(src, { acorn: A }), src);
+  for (const f of [...Object.keys(hands), ...Object.keys(texts)]) if (!seenRows.has(f)) out.stale.push(`${f} (${fs.existsSync(path.join(repo, f)) ? 'it holds no Chrome launch the store census reads' : 'gone'})`);
   out.judged = judge(Object.fromEntries(out.outside.map((f) => [f, out.per[f]])), L.files);
   return out;
 }

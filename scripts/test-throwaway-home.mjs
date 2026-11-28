@@ -163,7 +163,7 @@ if (!CHROME) skip("the first screen's banner in a browser", 'no Chrome on this m
 else {
   const chrome = spawn(CHROME, [...CHROME_QUIET, '--headless=new', `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu', '--password-store=basic', '--no-sandbox', '--disable-dev-shm-usage', '--hide-scrollbars', `--user-data-dir=${chromeDir}`, 'about:blank'], { stdio: 'ignore', env: { ...process.env, HOME: chromeHome } });
   try {
-    const target = await waitPageTarget(CDP_PORT, { child: chrome, who: 'test-throwaway-home' });   // scripts/cdp-page-target.mjs: a miss always waits, each ask bounded
+    const target = await waitPageTarget(CDP_PORT, { child: chrome, who: 'test-throwaway-home', verdict: false });   // scripts/cdp-page-target.mjs: a miss always waits, each ask bounded; `verdict: false` (主开发 r5779): a browser started MID-RUN — a miss is this suite's own ✗ leg and the home's laws below still run
     if (!target) throw new Error(`no page target on DevTools port ${CDP_PORT} (${waitPageTarget.lastSeen})`);
     const sock = new WebSocket(target.webSocketDebuggerUrl, { maxPayload: 64 * 1024 * 1024 }); await new Promise((r) => sock.on('open', r));
     let seq = 0; const pend = new Map(); sock.on('message', (d) => { const m = JSON.parse(d); if (m.id && pend.has(m.id)) { pend.get(m.id)(m); pend.delete(m.id); } });
