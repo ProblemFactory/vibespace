@@ -511,8 +511,6 @@ await leg('⑫', async () => {
   ok(red.state === 'ready' && !!red.app && !red.app.LC_CTYPE && !red.app.LC_ALL && !red.app.LANG && !!red.server && !red.server.LC_CTYPE && !!red.helpers && !red.helpers.LC_CTYPE,
     '⑫ RED CONTROL: bringUp without its start environment (a copy of desktop-serve) ⇒ the app, its display server and the helper start with NO locale at all — the C locale', red);
 });
-} catch (e) {
-  ok(false, 'the suite ran to its end', e && e.stack);
   console.log('⑬ B-93e7\'s last site (lane bl-machines-b, 主开发 r5680) — on a paired machine (no writer handed) the desktop apps\' store takes its name only after ONE sync of its temp, through the device\'s one door');
   {
     const DF = require(path.join(repo, 'src/agentd/durable-file.js'));
@@ -567,6 +565,8 @@ await leg('⑫', async () => {
     } finally { Object.assign(fs, real); }
   }
 
+} catch (e) {
+  ok(false, 'the suite ran to its end', e && e.stack);
 } finally {
   try { keeper.shutdown(); } catch {}
   for (const id of keeper.listApps().filter((r) => M.isLiveState(r.state)).map((r) => r.id)) { try { await keeper.stop(id, { why: 'user' }); } catch {} }
