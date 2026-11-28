@@ -11685,6 +11685,7 @@ export default {
   "Revoke \"{name}\"?": "「{name}」を取り消しますか？", // design q-046 (lane automation-keys-core)
   "Every grant of it stops at once and its value leaves the vault. What it already did stays in the audit.": "すべての付与が直ちに止まり、値は保管庫から消えます。これまでの操作は監査記録に残ります。", // design q-046 (lane automation-keys-core)
   "Revoked": "取り消しました", // design q-046 (lane automation-keys-core)
+  "Taken — \"{name}\" is revoked the moment your automation keys can be read again; until then no key works": "受け付けました — 自動化キーが再び読めるようになった時点で「{name}」は取り消されます。それまでどのキーも使えません",   // r5716 (2) (lane login-request-card): a revoke taken while the list cannot be read
   "Not granted to anything yet": "まだどこにも付与していません", // design q-046 (lane automation-keys-core)
   "once": "1 回", // design q-046 (lane automation-keys-core)
   "used": "使用済み", // design q-046 (lane automation-keys-core)

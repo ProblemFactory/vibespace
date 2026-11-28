@@ -875,13 +875,14 @@ const shown = (x) => ({ inAwait: x.inAwait, placed: x.placed, r1: x.r1 && { ok: 
     const l2 = e2.list();
     const grantId = (JSON.parse(bytes0.toString('utf8')).grants[0] || {}).id;
     const rv = e2.revoke(k1.key.id), ug = e2.ungrant(grantId);
+    const rvGone = !(w1.vault.secretNames() || []).some((x) => x && x.name === 'apikey:' + k1.key.id);   // r5716 (2): its value left the vault at the take
     const au = e2.auditOfKey(k1.key.id), mu = e2.mayUseFor({ conversationKeys: ['conv-1'] });
     e2.keysFor(caller()); const kf = typeof e2.held === 'function' ? e2.held() : null;
     let rvl = null; try { e2.vaultReveal('apikey:' + k1.key.id); rvl = 'answered'; } catch (e) { rvl = e && e.code; }
     // the automation store's next touch (the round w2y5w89y4 (7)): the doors with no held leg, one line each, and the lock's early return
     const doors = { grant: e2.grant(k1.key.id, ['session:conv-2']), setReach: e2.setReach(grantId, 'workers'), setOnly: e2.setOnly(grantId, ['group:g1']), setExcept: e2.setExcept(grantId, { except: [] }), prune: e2.pruneEnded(k1.key.id, new Set()) };
     let lockSame = null; try { await w1.vault.unlock(PW, {}); const b0 = fs.readFileSync(STORE_OF(w1)); w1.vault.lock('door'); lockSame = fs.readFileSync(STORE_OF(w1)).equals(b0); } catch (e) { lockSame = 'threw: ' + (e && e.message); }
-    return { placed: pl.used(), readable: gsBad && gsBad.health().readable, m2, l2, rv, ug, au, mu, kf, rvl, doors, lockSame, same: fs.readFileSync(STORE_OF(w1)).equals(bytes0), digest: JSON.parse(bytes0.toString('utf8')).keys[0].digest };
+    return { placed: pl.used(), readable: gsBad && gsBad.health().readable, m2, l2, rv, rvGone, ug, au, mu, kf, rvl, doors, lockSame, same: fs.readFileSync(STORE_OF(w1)).equals(bytes0), digest: JSON.parse(bytes0.toString('utf8')).keys[0].digest };
   };
   const GH = await grantsHeldWorld(ENG);
   const noDigest = (x) => !JSON.stringify([x.m2, x.l2, x.rv, x.ug]).includes(String(x.digest));
@@ -891,10 +892,10 @@ const shown = (x) => ({ inAwait: x.inAwait, placed: x.placed, r1: x.r1 && { ok: 
     'r3074 THE LIST SAYS «COULD NOT BE READ»: the keys\' list carries the mark (automation_unread, the file named) — never an empty list as a fact', GH.l2);
   ok(Object.values(GH.doors).every((r) => r && r.ok === false && r.code === 'failed' && /grants\.json could not be read/.test(String(r.why))) && GH.lockSame === true,
     'the automation store\'s next touch (7): EVERY held door refuses by name — a grant, a reach, «only», «except» and a prune each name the unread file; a vault lock while held writes NOTHING (its early return)', { doors: GH.doors, lockSame: GH.lockSame });
-  ok(/no key works until it reads again; revoke it then/.test(String(GH.rv.why)),
-    'the automation store\'s next touch (5): a revoke refused while held says no key works until the file reads — revoke it then', GH.rv);
-  ok(GH.rv.code === 'failed' && /could not be read/.test(String(GH.rv.why)) && GH.ug.code === 'failed' && /could not be read/.test(String(GH.ug.why)),
-    'r3074 TRUE REASONS: a revoke and a take-back while the record is held name the unread file — never «not found»', { rv: GH.rv, ug: GH.ug });
+  ok(GH.rv.ok === true && GH.rv.taken === true && /revoked the moment your automation keys can be read again/.test(String(GH.rv.why)) && GH.rvGone === true,
+    'the automation store\'s next touch (5) → r5716 (2): a revoke while held (the vault open) is TAKEN — said «taken», its value left the vault at once', { rv: GH.rv, rvGone: GH.rvGone });
+  ok(GH.ug.code === 'failed' && /could not be read/.test(String(GH.ug.why)),
+    'r3074 TRUE REASONS: a take-back while the record is held names the unread file — never «not found»', { ug: GH.ug });
   ok(GH.l2.held.file === 'data/grants.json' && GH.au && GH.au.code === 'failed' && /grants\.json could not be read/.test(String(GH.au.why)) && Array.isArray(GH.mu) && GH.mu.length === 1 && GH.mu[0].ok === false && GH.mu[0].code === 'automation_unread' && GH.kf && GH.kf.code === 'automation_unread' && GH.rvl === 'automation_unread',
     'r3104 (a) THE SECOND ROADS SAY THE HOLD: the list names the file to mend; a key\'s audit, the «may use» section (could not be read), the agent\'s key list (the hold, not an empty list) and a reveal answer the hold — never «not found», «no keys» or «nothing to reveal»', { file: GH.l2.held.file, au: GH.au, mu: GH.mu, kf: GH.kf, rvl: GH.rvl });
   const MXG = M.load('src/server/automation-engine.js', editAnchor(ESRC, '    if (gh && gh.readable === false) {', '    if (false) {', 'src/server/automation-engine.js'), 'r3074-grants-unread');
@@ -1081,6 +1082,55 @@ const shown = (x) => ({ inAwait: x.inAwait, placed: x.placed, r1: x.r1 && { ok: 
     ok(!KX.keptEvery && KX.steps[0].keys === 2 && !KX.steps[0].later,
       'RED CONTROL (r5716 (3), the release\'s writer in a copy): one mint puts back only what the read took — the damaged key, the grants and the opened row it cannot take, the later verb, field and limit and the document\'s own field are gone', { steps: KX.steps });
   }
+  // r5716 (2) / r5722 (2) A REVOKE DURING A HOLD IS REMEMBERED — durable through the vault. A key K and its grant on file; a start whose
+  // read FAILS (placed) holds the record. (a) The vault open: K's revoke is TAKEN — said «taken», K's value leaves the vault at once,
+  // the file byte for byte; the read again lifts the hold and K is REVOKED before any use is admitted (the use right after the lift is
+  // refused), its grant gone, one audit line naming the take. (b) A RESTART before the mend: a new start over the mended file settles
+  // K as revoked before its first use. (c) The vault LOCKED: the revoke is refused by name, saying why — nothing «taken». (d) An id the
+  // mended record does not hold: the journal says so once, nothing else. RED: the settle at a load taken out (a copy) — K works again
+  const heldRevokeWorld = async (mod, { lock = false, restart = false, unknown = false } = {}) => {
+    const w5 = await mkWorld('held-revoke-' + Math.random().toString(36).slice(2, 8));
+    const lines = [];
+    const mk5 = (o = {}) => mod.create({ dataDir: w5.dir, vault: w5.vault, userTodos: w5.userTodos, now: w5.now, verbs: { 'conversations.rename': () => ({ ok: true, name: 'x' }) }, log: (l) => lines.push(String(l)), ...o });
+    const e0 = mk5();
+    const K = e0.mint({ name: 'kept', scopes: ['conversations.rename'] });
+    e0.grant(K.key.id, ['session:conv-1']);
+    const bytes0 = fs.readFileSync(STORE_OF(w5));
+    const pl = placeOnce(STORE_OF(w5));
+    let e = null; try { e = mk5(); } finally { pl.undo(); }
+    if (lock) w5.vault.lock('door');
+    const target = unknown ? 'ak-0000000000ff' : K.key.id;
+    const rv = e.revoke(target, { by: 'user' });
+    const valueGone = !(w5.vault.secretNames() || []).some((x) => x && x.name === 'apikey:' + K.key.id);
+    const same = fs.readFileSync(STORE_OF(w5)).equals(bytes0);
+    let lifted = null, u = null, after = null;
+    if (restart) { const e2 = mk5(); u = await e2.use({ caller: caller(), verb: 'conversations.rename', args: { name: 'x' } }); after = e2.list(); }
+    else { lifted = await e._keysHold.again(); u = await e.use({ caller: caller(), verb: 'conversations.rename', args: { name: 'x' } }); after = e.list(); }
+    const st = JSON.parse(fs.readFileSync(STORE_OF(w5), 'utf8')), kRec = st.keys.find((k) => k.id === K.key.id);
+    const auditText = (() => { try { return fs.readFileSync(path.join(w5.dir, A.AUDIT_FILE), 'utf8'); } catch { return ''; } })();
+    return { placed: pl.used(), rv, valueGone, same, lifted, u, after, revokedAt: kRec && kRec.revokedAt, grantsLeft: st.grants.filter((g) => g.keyId === K.key.id).length, auditTaken: /taken while automation-keys\.json could not be read/.test(auditText), lines };
+  };
+  {
+    const T = await heldRevokeWorld(ENG);
+    ok(T.placed === 1 && T.rv.ok === true && T.rv.taken === true && /revoked the moment your automation keys can be read again/.test(T.rv.why) && T.valueGone && T.same,
+      'r5716 (2)(a) A REVOKE WHILE HELD (the vault open) IS TAKEN: said «taken», the key\'s value leaves the vault at once, the held file byte for byte', { placed: T.placed, rv: T.rv, valueGone: T.valueGone, same: T.same });
+    ok(T.lifted === true && T.u && T.u.ok === false && T.revokedAt != null && T.grantsLeft === 0 && T.auditTaken && T.after.keys.some((k) => k.revokedAt != null),
+      'r5716 (2)(a) …the read again lifts the hold and the key is REVOKED before any use is admitted: the use right after the lift refused, its grant gone, one audit line naming the take', { lifted: T.lifted, u: T.u, revokedAt: T.revokedAt, grantsLeft: T.grantsLeft, auditTaken: T.auditTaken });
+    const RS = await heldRevokeWorld(ENG, { restart: true });
+    ok(RS.rv.taken === true && RS.u && RS.u.ok === false && RS.revokedAt != null && RS.grantsLeft === 0,
+      'r5716 (2)(b) A RESTART before the mend: the next start over the mended file settles the key as revoked before its first use (the use refused)', { rv: RS.rv && RS.rv.taken, u: RS.u, revokedAt: RS.revokedAt });
+    const LK = await heldRevokeWorld(ENG, { lock: true });
+    ok(LK.rv.ok === false && LK.rv.code === 'vault_locked' && /kept through the vault, so it needs the vault open/.test(String(LK.rv.why)) && !LK.valueGone && LK.same,
+      'r5716 (2)(c) THE VAULT LOCKED: the revoke is refused by name, saying why — nothing «taken», the value kept, the file byte for byte', { rv: LK.rv, valueGone: LK.valueGone });
+    const UN = await heldRevokeWorld(ENG, { unknown: true });
+    ok(UN.rv.taken === true && UN.revokedAt == null && UN.lines.filter((l) => /names no key automation-keys\.json holds/.test(l)).length === 1,
+      'r5716 (2)(d) an id the mended record does not hold: taken, then the journal says so ONCE at the lift — no key revoked, nothing else', { rv: UN.rv, revokedAt: UN.revokedAt, said: UN.lines.filter((l) => /names no key/.test(l)) });
+    const ESRC2 = fs.readFileSync(path.join(ROOT, 'src/server/automation-engine.js'), 'utf8');
+    const MXR2 = M.load('src/server/automation-engine.js', editAnchor(ESRC2, "    return !r.bad && settleOwed ? settleGone(r) : r;", "    return r;", 'src/server/automation-engine.js'), 'r5716-no-settle');
+    const TX = await heldRevokeWorld(MXR2);
+    ok(TX.rv.taken === true && TX.u && TX.u.ok === true && TX.revokedAt == null,
+      'RED CONTROL (r5716 (2), the settle at a load taken out, in a copy): the revoked key WORKS again at the mend — the legs above can fail', { u: TX.u && TX.u.ok, revokedAt: TX.revokedAt });
+  }
   // r3285 (9, from bl-phone-ui's round): THE ROUTES answer the list's hold BY ITS CODE — automation_unread with the family's 503,
   // never 500 and the generic «failed» (the For-you row's words can then show): an owner door, a revoke, the agent's keys list
   {
@@ -1106,7 +1156,8 @@ const shown = (x) => ({ inAwait: x.inAwait, placed: x.placed, r1: x.r1 && { ok: 
       agentKeys = await go('GET', '/api/agent/automation/keys', { headers: { Authorization: 'Bearer vsst_good' } });
     } finally { srv.close(); }
     const byCode = (x) => !!x && x.status === 503 && !!x.body && x.body.code === 'automation_unread' && /could not be read/.test(String(x.body.error || ''));
-    ok(byCode(mint) && byCode(revoke) && byCode(agentKeys),
+    const takenBy202 = !!revoke && revoke.status === 202 && !!revoke.body && revoke.body.ok === true && revoke.body.taken === true;   // r5716 (2): the revoke TAKEN
+    ok(byCode(mint) && takenBy202 && byCode(agentKeys),
       'r3285 (9) THE ROUTES answer the list\'s hold BY ITS CODE: a mint, a revoke and the agent\'s keys list each answer automation_unread with 503 and the hold\'s words — never 500 and the generic «failed»', { mint, revoke, agentKeys });
   }
   // r3074 (3) REACH INSIDE AN ACT reads its OWN snapshot: the key opened a worker; a rename of it waits inside its act while

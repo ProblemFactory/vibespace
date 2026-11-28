@@ -85,7 +85,7 @@ function registerAutomationRoutes(app, { engine, callerOf, subjects = () => ({ s
   const heldNow = () => { try { return typeof engine.held === 'function' ? engine.held() : null; } catch { return null; } };
   const answer = (res, r0) => {
     let r = r0;
-    if (r && r.ok) return res.json(r);
+    if (r && r.ok) return res.status(r.taken ? 202 : 200).json(r);   // r5716 (2): a revoke TAKEN while the list is held answers 202
     if ((!r || !r.code || r.code === 'failed') && heldNow()) r = { ...(r || {}), code: 'automation_unread', why: heldNow().why };
     const code = (r && r.code) || 'failed';
     res.status(STATUS[code] || 400).json({ ...r, ok: false, code, error: r && r.why ? `${WORDS[code] || code}: ${r.why}` : WORDS[code] || code });

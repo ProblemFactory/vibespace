@@ -508,6 +508,7 @@ export function automationExtras(row, data, { refresh } = {}) {
     if (!(await showConfirmDialog({ title: t('Revoke "{name}"?', { name: key.name }), message: t('Every grant of it stops at once and its value leaves the vault. What it already did stays in the audit.'), confirmText: t('Revoke'), danger: true }))) return;
     const r = await post(`/api/automation/keys/${encodeURIComponent(key.id)}/revoke`);
     if (!r || !r.ok) { showToast(failWords(r), { type: 'error' }); return; }
+    if (r.taken) { showToast(t('Taken — "{name}" is revoked the moment your automation keys can be read again; until then no key works', { name: key.name })); refresh?.(); return; }   // r5716 (2)
     showToast(t('Revoked'));
     refresh?.();
   };

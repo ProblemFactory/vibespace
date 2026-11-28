@@ -11686,6 +11686,7 @@ export default {
   "Revoke \"{name}\"?": "撤销「{name}」？", // design q-046 (lane automation-keys-core)
   "Every grant of it stops at once and its value leaves the vault. What it already did stays in the audit.": "它的每项授权立即失效，值也从保险库中删除。它已做过的事仍留在审计记录里。", // design q-046 (lane automation-keys-core)
   "Revoked": "已撤销", // design q-046 (lane automation-keys-core)
+  "Taken — \"{name}\" is revoked the moment your automation keys can be read again; until then no key works": "已记下 — 自动化密钥能再次读取时，「{name}」立即撤销；在那之前没有任何密钥可用",   // r5716 (2) (lane login-request-card): a revoke taken while the list cannot be read
   "Not granted to anything yet": "还没有授权给任何会话或任务组", // design q-046 (lane automation-keys-core)
   "once": "一次", // design q-046 (lane automation-keys-core)
   "used": "已用", // design q-046 (lane automation-keys-core)

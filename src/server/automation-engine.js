@@ -212,7 +212,7 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
     onLift: (v, facts) => {   // lifted: the records back (v), none (the file gone, or its torn bytes kept aside) — or another shape: held in place
       const wasNull = parsedNull; parsedNull = false;
       if ((v !== null && !KEYS_SHAPE(v)) || (v === null && wasNull && !(facts && facts.setAside))) { formHold(); db = heldRecord(); return; }
-      rec = v || null; db = read();
+      rec = v || null; settleOwed = true; db = read();   // r5716 (2): the lift settles every key whose vault value is gone
     },
   });
   // THE FORM HOLD (another shape, held in place): its own small ladder on store-read's delays, one read out at a time, said once
@@ -241,7 +241,7 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
     const was = formHeld;
     formHeld = null; formTries = 0; formSaid = false; if (formTimer) { clearTimeout(formTimer); formTimer = null; }
     if (a.state === 'data' || a.state === 'missing') {
-      rec = a.state === 'data' ? a.value : null; db = read();
+      rec = a.state === 'data' ? a.value : null; settleOwed = true; db = read();
       log(`automation-keys.json read again (held since ${new Date(was.since).toISOString()}, another shape): ${a.state === 'data' ? 'its records are back' : 'the file is gone — it starts empty'}`);
       return true;
     }
@@ -256,8 +256,8 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
     // The words carry the error's own code, never its message (a path)
     let r0; try { r0 = { text: fs.readFileSync(FILE, 'utf8') }; } catch (error) { r0 = { error }; }
     const a0 = SR.storeAnswer(r0, { valid: KEYS_SHAPE });
-    if (a0.state === 'data') { rec = a0.value; return read(); }
-    if (a0.state === 'missing') { rec = null; return read(); }
+    if (a0.state === 'data') { rec = a0.value; return hydrate(); }   // (the settle below runs at the first read — `db` is not bound yet)
+    if (a0.state === 'missing') { rec = null; return hydrate(); }
     if (a0.state === 'corrupt' && a0.why === 'not the expected shape') { formHeld = { since: now() }; formHold(); return heldRecord(); }   // r5722: held in place
     keysHold.start(a0);   // held: unreadable ⇒ read again on the ladder; torn ⇒ its bytes kept aside once, then empty
     return heldRecord();
@@ -265,6 +265,36 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
   /** THE RECORD, from memory: the store as last read or written, its grants hydrated from the grants store (no disk read) */
   function read() {
     if (keysHold.held() || formHeld) return heldRecord();
+    const r = hydrate();
+    return !r.bad && settleOwed ? settleGone(r) : r;   // r5716 (2): a load settles every key whose vault value is gone, before any use
+  }
+  // r5716 (2) / 主开发 r5722 (2): A REVOKE DURING A HOLD IS REMEMBERED — durable through the vault. A revoke taken while the record could
+  // not be read dropped the key's value from the vault at once; the first read after every load (the start, a lift) settles each
+  // key whose value is gone and that carries no revokedAt as REVOKED (its grants' rows dropped, its cards settled, one audit line),
+  // before any use is admitted. A vault never set up settles nothing (no value was ever there to be gone)
+  let settleOwed = true;
+  const taken = new Map();   // keyId → { by, at }: the revokes taken while held (their audit lines name it)
+  function settleGone(r) {
+    let names = null;
+    try { if (vault.state() !== 'not_set_up' && typeof vault.secretNames === 'function') names = new Set((vault.secretNames() || []).map((e) => e && e.name)); } catch { names = null; }
+    if (!names) { settleOwed = false; taken.clear(); return r; }
+    const gone = r.keys.filter((k) => !k.revokedAt && !names.has(A.entryOf(k.id)));
+    for (const [id] of taken) if (!r.keys.some((k) => k.id === id)) log(`the revoke taken for ${id} names no key automation-keys.json holds — nothing to revoke`);
+    if (!gone.length) { settleOwed = false; taken.clear(); return r; }
+    const ids = new Set(gone.map((k) => k.id)), t = now();
+    const goneGrants = r.grants.filter((g) => ids.has(g.keyId));
+    db = r;
+    try { write({ keys: r.keys.map((k) => (ids.has(k.id) ? { ...k, revokedAt: t } : k)), grants: r.grants.filter((g) => !ids.has(g.keyId)) }); }
+    catch (e) { log(`${gone.length} key(s) whose vault value is gone could not be revoked on file (${e.code || e.message}) — no key works until they are`); return { keys: [], grants: [], opened: [], bad: true, badWhy: `data/automation-keys.json: ${gone.length} key(s) whose value left the vault could not be revoked on file (${e.code || e.message})` }; }
+    settleOwed = false;
+    { const w = dropRows(goneGrants, 'vault'); if (!w.ok) log(`the grants' rows of ${gone.length} revoked key(s) could not be removed (${w.code}) — the keys are revoked all the same`); }
+    for (const q of [...asks.values()]) if (ids.has(q.keyId)) settle(q, 'denied', { why: 'revoked' });
+    for (const k of gone) { const tk = taken.get(k.id); audit({ keyId: k.id, subject: 'owner', verb: 'key.revoke', ok: true, by: tk ? tk.by : 'vault', note: tk ? 'taken while automation-keys.json could not be read' : 'its value had left the vault' }); }
+    log(`automation-keys.json: ${gone.length} key(s) revoked at the read — their values had left the vault${taken.size ? ' (a revoke taken while the list could not be read)' : ''}`);
+    taken.clear();
+    return db;
+  }
+  function hydrate() {
     const raw = rec;
     if (raw === null) return { keys: [], grants: [], opened: [], bad: false };
     // r3074 (1): ANOTHER STORE's UNREAD FILE — while the grants store cannot read its file, every grant row answers «unreadable»
@@ -372,7 +402,15 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
   /** Revoke: the record keeps its history (revokedAt), the VALUE leaves the vault, every grant of it stops working, a
    *  card up for it settles refused. Works locked too (forgetting needs no DEK). */
   function revoke(keyId, { by = 'user' } = {}) {
-    if (db.bad) return named('failed', `${unreadWords()} — no key works until it reads again; revoke it then`);   // the round w2y5w89y4 (5): a leaked key is no risk meanwhile   // r3074 (3): the true reason while the record is held, never «not found»
+    if (db.bad) {   // r5716 (2) / r5722 (2): a revoke while held is TAKEN when the vault is open — durable through it (its value dropped now)
+      if (vaultState() !== 'unlocked') return named(vaultState() === 'not_set_up' ? 'vault_not_set_up' : 'vault_locked', `${unreadWords()} — a revoke while it cannot be read is kept through the vault, so it needs the vault open; revoke it again once it is`);   // the vault's own refusal (its words: the route's)
+      if (!A.KEY_ID_RE.test(String(keyId || ''))) return named('not_found');
+      let d = null; try { d = vault.secretDrop(A.entryOf(keyId)); } catch (e) { d = { ok: false, code: (e && e.code) || 'failed' }; }
+      if (!d || !d.ok) return named('failed', `${unreadWords()} — the revoke could not be kept: the key's value could not leave the vault (${(d && d.code) || 'failed'})`);
+      if (!taken.has(keyId)) log(`the revoke of ${keyId} is taken while automation-keys.json cannot be read — its value left the vault; it is revoked the moment the list reads`);
+      taken.set(keyId, { by, at: now() }); settleOwed = true;
+      return { ok: true, taken: true, keyId, why: 'Taken — the key is revoked the moment your automation keys can be read again; until then no key works' };
+    }
     const k = keyById(keyId);
     if (!k) return named('not_found');
     if (k.revokedAt) return { ok: true, already: true, key: A.publicKey(k) };
@@ -972,6 +1010,7 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
   /** the store's hold (r3104 (a)): { code, why, file } while the record is marked bad, else null — for a road that reads the
    *  list without asking it (the agent's keys route) */
   const held = () => (db && db.bad ? { code: 'automation_unread', why: unreadWords(), file: db.badFile || 'data/automation-keys.json' } : null);
+  db = read();   // r5716 (2): the start settles every key whose vault value is gone, before any door is handed out
   return { _keysHold: keysHold, _formAgain: formAgain, _formHeld: () => !!formHeld, held, list, keyNameOf, mint, revoke, grant, ungrant, pruneEnded, setReach, setExcept, setOnly, edit, setLimits, use, useMaintainer, answer, reconcile, keysFor, mayUseFor, auditFor, auditOfKey, vaultRows, vaultReveal, listAsks, ACTION_TYPE, _asks: asks };
 }
 
