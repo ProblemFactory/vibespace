@@ -16167,5 +16167,8 @@ export default {
   "it names no picture": "它没有指向任何图片",   // r5721 (lane card-door-in-chat): a Markdown preview's picture
   "no such file": "没有这个文件",   // r5721 (lane card-door-in-chat): a Markdown preview's picture
   "that file is not a picture": "那个文件不是图片",   // r5721 (lane card-door-in-chat): a Markdown preview's picture
+  "its format cannot be shown here": "它的格式无法在此显示",   // r5721 follow (r5841, lane card-door-in-chat): a Markdown preview's picture
+  "it is not a regular file (a pipe, a device or a folder)": "它不是普通文件（管道、设备或文件夹）",   // r5721 follow (r5841, lane card-door-in-chat): a Markdown preview's picture
+  "it names a device, not a file": "它指向的是设备，不是文件",   // r5721 follow (r5841, lane card-door-in-chat): a Markdown preview's picture
   "it could not be read: {why}": "无法读取：{why}",   // r5721 (lane card-door-in-chat): a Markdown preview's picture
 };

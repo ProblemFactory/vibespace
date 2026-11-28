@@ -33,7 +33,7 @@ import { Plugin, NodeSelection } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import M from '../doc-model.js';
 import { fsErrorText, ATTENDED_HEADERS, stillSavingWords } from './file-explorer-ops.js';   // B-23e5: a refused save in the reader's language; a person's save marked
-import { mdImageTarget, mdImageUrl } from './md-images.js'; // r5721: THE one resolver of a Markdown picture's path
+import { mdImageTarget, mdImageUrl, imgSource } from './md-images.js'; // r5721: THE one resolver of a Markdown picture's path
 import { schema, extensions, loadDoc, saveDoc, sourceLine, docFidelity, safeHref, safeImageSrc } from './doc-markdown.js';
 import { WIDTH_KEY, widthChoice, nextWidth, columnRule, TABLE_CSS, downloadHref, exportName, localImagePath, exportDocument, readingHtml, rawReading, colsBand, rawCommentAnchor, rawCommentTarget, RAW_KIND_WORD, linkBarModel, linkPlan, sendAllLabel, sendWords } from './doc-window-model.js';
 import { attachDictation, voiceField } from './voice-input.js'; // lane voice-everywhere: the microphone on every message box
@@ -387,13 +387,15 @@ export function mountDocWindow({ root, winInfo, host, path, name, from, signal, 
   // ── the rendered editor ──
   const imgView = (node) => { // a figure: the image (rounded) + its alt as the caption; a failed load keeps a dashed box
     const fig = mk('figure', 'doc-fig'), img = document.createElement('img');
-    const src = safeImageSrc(node.attrs.src);
-    // r5721: THE one resolver (src/lib/md-images.js) — relative, parent folders, absolute, the tilde (its machine expands it), a
-    // paired machine's drive; a remote / data: picture as before; nothing to read ⇒ the dashed box at once. A protocol-relative
-    // source (//host/x.png) stays the dashed box: the release read it here as a local path and showed the box, and a picture on
-    // another origin is never newly fetched by this unit
-    const tg = src ? mdImageTarget(src, { filePath: path }) : { kind: 'none' };
-    if (tg.kind === 'local') img.src = mdImageUrl(tg.path, host); else if (tg.kind === 'keep' && !src.startsWith('//')) img.src = src; else fig.classList.add('doc-img-broken');
+    // r5721: THE one resolver (src/lib/md-images.js) FIRST — relative, parent folders, absolute, the tilde (its machine expands
+    // it), a paired machine's drive (r5841 (1): safeImageSrc read «C:\…» as a scheme and refused it before the resolver saw it);
+    // safeImageSrc keeps its own road, the remote / data: picture, as before; nothing to read ⇒ the dashed box at once. A
+    // protocol-relative source (//host/x.png) stays the dashed box: the release read it here as a local path and showed the box,
+    // and a picture on another origin is never newly fetched by this unit. Asked when it comes into view (lazy, r5841 (2)).
+    const raw = node.attrs.src, tg = raw ? mdImageTarget(raw, { filePath: path }) : { kind: 'none' };
+    const kept = tg.kind === 'keep' ? safeImageSrc(raw) : null;
+    img.loading = 'lazy';
+    if (tg.kind === 'local') img.src = mdImageUrl(tg.path, host); else if (kept && !kept.startsWith('//')) img.src = kept; else fig.classList.add('doc-img-broken');
     img.addEventListener('error', () => fig.classList.add('doc-img-broken'), { signal });
     img.alt = node.attrs.alt || ''; if (node.attrs.title) img.title = node.attrs.title;
     fig.appendChild(img); if (node.attrs.alt) fig.appendChild(mk('figcaption', null, node.attrs.alt));
@@ -418,7 +420,7 @@ export function mountDocWindow({ root, winInfo, host, path, name, from, signal, 
       if (!r.rendered) { body.className = 'doc-raw-src'; body.textContent = cur.attrs.source || ''; return; }
       const d = new DOMParser().parseFromString('<!doctype html><body>' + r.html + '</body>', 'text/html'); // an inert document: nothing in it runs
       wrapTables(d);
-      for (const img of d.querySelectorAll('img[src]')) { const p = localImagePath(img.getAttribute('src'), path); if (p) img.setAttribute('src', mdImageUrl(p, host)); }
+      for (const img of d.querySelectorAll('img[src], img[data-md-drive]')) { const p = localImagePath(imgSource(img), path); img.removeAttribute('data-md-drive'); if (p) { img.setAttribute('loading', 'lazy'); img.setAttribute('src', mdImageUrl(p, host)); } } // r5841: a drive picture too (the one sanitizer set its source aside)
       body.className = 'doc-raw-read'; body.replaceChildren(...[...d.body.childNodes].map((n) => document.adoptNode(n)));
     };
     const commit = () => {
@@ -801,8 +803,8 @@ export function mountDocWindow({ root, winInfo, host, path, name, from, signal, 
   async function exportBody() {
     const d = new DOMParser().parseFromString('<!doctype html><body>' + readingHtml(sourceNow(), { Marked, sanitize: sanitizeHtml }) + '</body>', 'text/html'); // an inert document: nothing in it runs
     wrapTables(d);
-    for (const img of d.querySelectorAll('img[src]')) {
-      const p = localImagePath(img.getAttribute('src'), path); if (!p) continue;
+    for (const img of d.querySelectorAll('img[src], img[data-md-drive]')) { // r5841: a drive picture too (the one sanitizer set its source aside)
+      const p = localImagePath(imgSource(img), path); img.removeAttribute('data-md-drive'); if (!p) continue;
       try {
         const r = await fetch(mdImageUrl(p, host)); if (!r.ok) continue;
         const bl = await r.blob(); if (!/^image\//.test(bl.type)) continue;

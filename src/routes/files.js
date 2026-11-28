@@ -44,6 +44,9 @@ const remotePath = (p) => String(p || '~');
 // `_spawn` (B-0d70 review) and a CJK name in the attachment header (lane
 // raw-filename r2: remote Download of `截图.png` hung). Every remote streaming
 // dispatch goes through here, so such a throw is an answer (502, no name).
+/** What a stat that is not a regular file names (its st_mode's type bits). */
+const notRegularKind = (mode) => ({ 0o040000: 'a folder', 0o010000: 'a pipe', 0o020000: 'a character device', 0o060000: 'a block device', 0o140000: 'a socket' })[Number(mode) & 0o170000] || 'not a file';
+
 function remoteStream(res, fn) {
   try { return fn(); }
   catch (e) {
@@ -464,8 +467,13 @@ router.get('/api/file/raw', async (req, res) => {
   // Fail-fast on a wedged mount (sendFile itself streams via main-thread fs and
   // can't be pooled without a rewrite); a missing file (non-503) falls through
   // to sendFile's own 404 so behaviour is unchanged for the normal cases.
-  try { await sfs(req).call('stat', { path: filePath }, { timeoutMs: 8000 }); }
+  let st = null;
+  try { st = await sfs(req).call('stat', { path: filePath }, { timeoutMs: 8000 }); }
   catch (e) { if (e.status === 503) return res.status(503).json({ error: e.code === 'no-worker' || e.code === 'path-hung' || e.code === 'path-trying' || e.code === 'no-idle-worker' ? e.message : e.code === 'storage-blocked' && e.message ? e.message : 'Storage not responding — try again in a moment.' }); }   // the door's own words (a parked mount's); B-3b03 follow-up: the pool's refusal goes to the router's words (storage_no_worker)
+  // r5721 follow (主开发 r5841 (3)): ONLY A REGULAR FILE IS SERVED — refused by name from the stat just made, before anything is
+  // opened: a pipe with no writer held one of the pool's threads for good in sendFile's open (a Markdown picture can name one);
+  // a device, a socket or a folder is no file to show either. A HEAD gets the same answer, so a picture's «why» is one stat.
+  if (st && st.isFile === false) return res.status(415).json({ error: `Not a regular file (${notRegularKind(st.mode)}): ${fileNameOf(filePath)}` });
   const named = contentDisposition(fileNameOf(filePath), 'inline');
   // dotfiles 'allow' (r2): without it send's LEGACY rule answered 404 for any basename starting
   // with '.', so `.env.png` could not be previewed — this route serves the paths the user opens

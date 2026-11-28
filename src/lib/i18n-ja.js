@@ -16166,5 +16166,8 @@ export default {
   "it names no picture": "画像を指していません",   // r5721 (lane card-door-in-chat): a Markdown preview's picture
   "no such file": "そのファイルはありません",   // r5721 (lane card-door-in-chat): a Markdown preview's picture
   "that file is not a picture": "そのファイルは画像ではありません",   // r5721 (lane card-door-in-chat): a Markdown preview's picture
+  "its format cannot be shown here": "この形式はここでは表示できません",   // r5721 follow (r5841, lane card-door-in-chat): a Markdown preview's picture
+  "it is not a regular file (a pipe, a device or a folder)": "通常のファイルではありません（パイプ、デバイス、またはフォルダー）",   // r5721 follow (r5841, lane card-door-in-chat): a Markdown preview's picture
+  "it names a device, not a file": "ファイルではなくデバイスを指しています",   // r5721 follow (r5841, lane card-door-in-chat): a Markdown preview's picture
   "it could not be read: {why}": "読み込めませんでした：{why}",   // r5721 (lane card-door-in-chat): a Markdown preview's picture
 };

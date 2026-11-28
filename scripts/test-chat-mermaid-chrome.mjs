@@ -32,11 +32,12 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { freePorts, scratch, scratchHome, fixtureSid, ONBOARDED_SOURCE, vncEnv, endRootedProcesses, evalInBlankTab, cspReportLines, takeProbeCspReport, probeVerdictFault, CHROME_STORE, CHROME_QUIET, chromeNames } from './scratch.mjs';
 const require = createRequire(import.meta.url);
 const repo = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const WebSocket = require(path.join(repo, 'node_modules', 'ws'));
+const ZH = (await import(pathToFileURL(path.join(repo, 'src/lib/i18n-zh.js')).href)).default; // ⑬ ⑭ read a refusal's words by the dictionary's value (r5841 (4))
 const CHROME = ['/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium'].find((p) => fs.existsSync(p));
 if (!CHROME) { console.log('SKIP: no chrome for the client'); process.exit(0); }
 let failed = 0;
@@ -85,11 +86,13 @@ const crcTable = Array.from({ length: 256 }, (_, n) => { let c = n; for (let k =
 const crc32 = (b) => { let c = 0xffffffff; for (const x of b) c = crcTable[(c ^ x) & 0xff] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
 const chunk = (type, data) => { const len = Buffer.alloc(4); len.writeUInt32BE(data.length); const td = Buffer.concat([Buffer.from(type, 'ascii'), data]); const crc = Buffer.alloc(4); crc.writeUInt32BE(crc32(td)); return Buffer.concat([len, td, crc]); };
 const pngOf = (w, h, [r, g, b]) => { const ihdr = Buffer.alloc(13); ihdr.writeUInt32BE(w, 0); ihdr.writeUInt32BE(h, 4); ihdr[8] = 8; ihdr[9] = 2; const row = Buffer.alloc(1 + w * 3); for (let x = 0; x < w; x++) { row[1 + x * 3] = r; row[2 + x * 3] = g; row[3 + x * 3] = b; } return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', ihdr), chunk('IDAT', require('node:zlib').deflateSync(Buffer.concat(Array(h).fill(row)))), chunk('IEND', Buffer.alloc(0))]); };
-const PICS = { beside: path.join(CWD, 'pic.png'), parent: path.join(fakeHome, 'work', 'shots', 'b.png'), absolute: path.join(fakeHome, 'abs', 'c.png'), tilde: path.join(fakeHome, 'pics', 'd.png') };
-const PIC_SIZES = { beside: [3000, 24], parent: [120, 80], absolute: [90, 60], tilde: [64, 48] };
+const PICS = { beside: path.join(CWD, 'pic.png'), parent: path.join(fakeHome, 'work', 'shots', 'b.png'), absolute: path.join(fakeHome, 'abs', 'c.png'), tilde: path.join(fakeHome, 'pics', 'd.png'), far: path.join(CWD, 'far.png') };
+const PIC_SIZES = { beside: [3000, 24], parent: [120, 80], absolute: [90, 60], tilde: [64, 48], far: [50, 40] };
 for (const [k, f] of Object.entries(PICS)) { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, pngOf(...PIC_SIZES[k], [40, 160, 220])); }
 fs.writeFileSync(path.join(CWD, 'notes.txt'), 'not a picture\n');
-const PICS_MD = ['# A flow with its pictures', '', '![beside](pic.png)', '', '![parent](../shots/b.png)', '', `![absolute](${PICS.absolute})`, '', '![tilde](~/pics/d.png)', '', '![gone](gone.png)', '', '![text](notes.txt)', ''].join('\n');
+const PICS_MD = ['# A flow with its pictures', '', '![beside](pic.png)', '', '![parent](../shots/b.png)', '', `![absolute](${PICS.absolute})`, '', '![tilde](~/pics/d.png)', '', '![gone](gone.png)', '', '![text](notes.txt)', '',
+  '![drive](C:\\shots\\a.png)', '', // r5841 (1): a Windows drive's picture (on this Linux machine: no such file — the words prove the road)
+  ...Array.from({ length: 400 }, (_, i) => `Step ${i + 1} of the flow.\n`), '![far](far.png)', ''].join('\n'); // r5841 (2): a picture far below is asked for only once it comes into view
 fs.writeFileSync(path.join(CWD, 'pics.md'), PICS_MD);
 fs.writeFileSync(path.join(wt, 'public', 'vs-cmm-pics.md'), ['# Pictures by URL', '', '![beside](pic.png)', '', `![absolute](${PICS.absolute})`, ''].join('\n')); // ⑭: served by URL (no machine, no folder)
 const projDir = path.join(fakeHome, '.claude', 'projects', CWD.replace(/[/._]/g, '-')); fs.mkdirSync(projDir, { recursive: true });
@@ -150,12 +153,12 @@ try {
   const ver = await until(async () => (await fetch(`http://127.0.0.1:${CDP_PORT}/json/version`)).json(), 30000);
   const cdp = new WebSocket(ver.webSocketDebuggerUrl);
   await new Promise((r, e) => { cdp.on('open', r); cdp.on('error', e); });
-  let seq = 0; const pend = new Map(); const pageErrors = []; const requests = [];
+  let seq = 0; const pend = new Map(); const pageErrors = []; const requests = [], asked = []; // asked: { url, method } (r5841 (2): the head of a failed picture)
   cdp.on('message', (d) => {
     const m = JSON.parse(d);
     if (m.id && pend.has(m.id)) { pend.get(m.id)(m); pend.delete(m.id); return; }
     if (m.method === 'Runtime.exceptionThrown') pageErrors.push(JSON.stringify(m.params.exceptionDetails).slice(0, 400));
-    if (m.method === 'Network.requestWillBeSent') requests.push(m.params.request.url);
+    if (m.method === 'Network.requestWillBeSent') { requests.push(m.params.request.url); asked.push({ url: m.params.request.url, method: m.params.request.method }); }
   });
   const send = (method, params = {}, sessionId) => new Promise((r) => { const id = ++seq; pend.set(id, r); cdp.send(JSON.stringify({ id, method, params, ...(sessionId ? { sessionId } : {}) })); });
   const tg = await send('Target.createTarget', { url: 'about:blank', newWindow: true });
@@ -336,7 +339,7 @@ try {
   // ════ ⑬ the editor's preview draws its local pictures (r5721) ════
   console.log('── ⑬ the editor\'s Markdown preview shows its pictures ──');
   const PMD = path.join(CWD, 'pics.md');
-  const reqBefore = requests.length;
+  const reqBefore = requests.length, askedBefore = asked.length;
   await ev(`(app.openEditor(${JSON.stringify(PMD)}, 'pics.md'), true)`);
   const PW = `[...app.wm.windows.values()].find((w) => w.type === 'editor' && w._filePath === ${JSON.stringify(PMD)})`;
   const pBtn = await until(() => ev(`(() => { const w = ${PW}; const b = w && [...w.element.querySelectorAll('button')].find((x) => x.textContent === '预览' && x.style.display !== 'none'); return !!b; })()`), 20000);
@@ -344,16 +347,29 @@ try {
   const picFacts = () => ev(`(() => { const w = ${PW}; const body = w && w.element.querySelector('.markdown-preview'); if (!body) return null;
     const imgs = [...body.querySelectorAll('img')].map((i) => ({ path: i.dataset.mdPath || '', local: i.classList.contains('md-local-img'), src: i.getAttribute('src') || '', complete: i.complete, nw: i.naturalWidth, nh: i.naturalHeight, w: Math.round(i.getBoundingClientRect().width) }));
     return { paneW: body.clientWidth, imgs, notes: [...body.querySelectorAll('.md-image-note')].map((n) => n.textContent) }; })()`);
-  const f13 = await until(async () => { const f = await picFacts(); return f && f.imgs.filter((i) => i.local && i.complete && i.nw > 0).length >= 4 && f.notes.length >= 2 ? f : null; }, 30000);
+  const f13 = await until(async () => { const f = await picFacts(); return f && f.imgs.filter((i) => i.local && i.complete && i.nw > 0).length >= 4 && f.notes.length >= 3 ? f : null; }, 30000);
   const got13 = f13 || await picFacts();
   const painted = (want) => got13 && got13.imgs.find((i) => i.local && i.path === want && i.complete && i.nw > 0);
   const want13 = { beside: path.join(CWD, 'pic.png'), parent: PICS.parent, absolute: PICS.absolute, tilde: '~/pics/d.png' };
   check('⑬ the preview PAINTS each local picture — beside the file, a parent folder, absolute, under the tilde — through /api/file/raw', !!got13 && Object.values(want13).every((p) => painted(p)) && got13.imgs.filter((i) => i.local).every((i) => /^\/api\/file\/raw\?path=/.test(i.src)), got13);
   check('⑬ each at its own size, the 3000 px wide one SIZED TO THE PANE (never wider)', !!got13 && painted(want13.beside) && painted(want13.beside).nw === 3000 && painted(want13.beside).w <= got13.paneW && (painted(want13.parent) || {}).nw === 120 && (painted(want13.tilde) || {}).nw === 64, got13 && { paneW: got13.paneW, imgs: got13.imgs });
   const gone = path.join(CWD, 'gone.png'), txt = path.join(CWD, 'notes.txt');
-  check('⑬ a missing file and a non-picture each SAY WHY in place (the path named) — no broken icon', !!got13 && got13.notes.some((n) => n.includes(gone) && /没有这个文件/.test(n)) && got13.notes.some((n) => n.includes(txt) && /不是图片/.test(n)) && !got13.imgs.some((i) => i.local && i.complete && i.nw === 0), got13 && got13.notes);
+  check('⑬ a missing file and a non-picture each SAY WHY in place (the path named) — no broken icon', !!got13 && got13.notes.some((n) => n.includes(gone) && n.includes(ZH['no such file'])) && got13.notes.some((n) => n.includes(txt) && n.includes(ZH['that file is not a picture'])) && !got13.imgs.some((i) => i.local && i.complete && i.nw === 0), got13 && got13.notes);
+  // r5841 (1): the real road — marked writes «C:%5Cshots%5Ca.png», the one sanitizer sets it aside, the resolver reads a drive
+  // path and the route is asked for it (this Linux machine has none: «no such file», the drive path named — never «it names no picture»)
+  check('⑬ a Windows drive\'s picture reaches the resolver through the parser and the sanitizer — its note names «C:\\shots\\a.png» and the route\'s answer', !!got13 && got13.notes.some((n) => n.includes('C:\\shots\\a.png') && n.includes(ZH['no such file'])) && !got13.notes.some((n) => n.includes(ZH['it names no picture'])), got13 && got13.notes);
+  const raw13 = (name) => asked.slice(askedBefore).filter((r) => r.url.includes('/api/file/raw?path=') && decodeURIComponent(r.url).includes(name));
+  const heads = { gone: raw13(gone), txt: raw13(txt) };
+  check('⑬ a picture that failed is asked WHY by the HEAD of its address — one GET, one HEAD, never a second GET', ['gone', 'txt'].every((k) => heads[k].filter((r) => r.method === 'GET').length === 1 && heads[k].filter((r) => r.method === 'HEAD').length === 1), heads);
   const rel = requests.slice(reqBefore).filter((u) => /\/(pic\.png|gone\.png|notes\.txt)(\?|$)/.test(u) && !/\/api\/file\/raw\?/.test(u));
   check('⑬ nothing was asked at the page\'s own address (a local source is never written into markup)', rel.length === 0, rel);
+  // r5841 (2): THE BOUNDS OF AN OPEN — the picture 400 paragraphs below is not asked for at the open; it is once it is in view
+  await sleep(1500);
+  const farAsked = () => asked.slice(askedBefore).filter((r) => r.url.includes('/api/file/raw?path=') && decodeURIComponent(r.url).includes(PICS.far));
+  const farAtOpen = farAsked().length;
+  await ev(`(() => { const i = (${PW}).element.querySelector('.markdown-preview img.md-local-img[data-md-path=${JSON.stringify(PICS.far).replace(/"/g, '\\"')}]'); if (i) i.scrollIntoView({ block: 'center' }); return !!i; })()`);
+  const farPainted = await until(() => ev(`(() => { const i = (${PW}).element.querySelector('.markdown-preview img.md-local-img[data-md-path=${JSON.stringify(PICS.far).replace(/"/g, '\\"')}]'); return !!i && i.complete && i.naturalWidth === 50; })()`), 15000);
+  check('⑬ a picture far below is asked for only when it comes into view (lazy) — none at the open, painted once scrolled to', farAtOpen === 0 && !!farPainted && farAsked().length >= 1, { farAtOpen, farPainted, asked: farAsked() });
   if (got13) await shot('editor-pictures.png', await ev(`(() => { const r = (${PW}).element.getBoundingClientRect(); return { x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height) }; })()`));
   await press(`(${PW}).element.querySelector('.markdown-preview img.md-local-img[data-md-path="${PICS.parent}"]')`);
   const viewer = await until(() => ev(`[...app.wm.windows.values()].some((w) => w._openSpec && w._openSpec.path === ${JSON.stringify(PICS.parent)})`), 15000);
@@ -365,7 +381,7 @@ try {
   const reqB14 = requests.length;
   await ev(`(app.openFile({ rawUrl: '/vs-cmm-pics.md', fileName: 'pics.md', title: 'pics.md' }), true)`);
   const f14 = await until(() => ev(`(() => { const b = document.querySelector('.file-viewer-md'); if (!b) return null; const notes = [...b.querySelectorAll('.md-image-note')].map((n) => n.textContent); return notes.length >= 2 ? { notes, imgs: b.querySelectorAll('img').length } : null; })()`), 20000);
-  check('⑭ each local picture says why in place (served by URL: no machine, no folder) and none is drawn', !!f14 && f14.imgs === 0 && f14.notes.every((n) => /不在某台机器上/.test(n)), f14);
+  check('⑭ each local picture says why in place (served by URL: no machine, no folder) and none is drawn', !!f14 && f14.imgs === 0 && f14.notes.every((n) => n.includes(ZH['this file was opened from an address, not from a machine, so no picture on a disk is looked for'])), f14);
   check('⑭ …and nothing was asked of the files route for it', !requests.slice(reqB14).some((u) => /\/api\/file\/raw/.test(u)), requests.slice(reqB14));
   await ev(`(() => { for (const w of [...app.wm.windows.values()]) if (w._openSpec && w._openSpec.action === 'openFile') app.wm.closeWindow(w.id); return true; })()`);
 
@@ -374,6 +390,9 @@ try {
   await ev(`(app.openDoc({ path: ${JSON.stringify(PMD)} }), true)`);
   const f15 = await until(() => ev(`(() => { const w = [...app.wm.windows.values()].find((x) => x.type === 'doc' && x._filePath === ${JSON.stringify(PMD)}); const figs = w ? [...w.element.querySelectorAll('figure.doc-fig')] : []; const t = figs.find((f) => f.querySelector('img') && f.querySelector('img').alt === 'tilde'); if (!t) return null; const i = t.querySelector('img'); return i.complete && i.naturalWidth > 0 ? { nw: i.naturalWidth, src: i.getAttribute('src'), broken: t.classList.contains('doc-img-broken') } : null; })()`), 30000);
   check('⑮ the Doc window PAINTS «~/pics/d.png» (the release read it as a folder named ~ beside the file: a dashed box)', !!f15 && f15.nw === 64 && !f15.broken && /path=~%2Fpics%2Fd\.png/.test(f15.src), f15);
+  // r5841 (1): the Doc window's figure resolves FIRST (safeImageSrc read «C:\\…» as a scheme and refused it): the drive's figure asks the route
+  const f15d = await ev(`(() => { const w = [...app.wm.windows.values()].find((x) => x.type === 'doc' && x._filePath === ${JSON.stringify(PMD)}); const f = w && [...w.element.querySelectorAll('figure.doc-fig')].find((x) => x.querySelector('img') && x.querySelector('img').alt === 'drive'); return f ? { src: f.querySelector('img').getAttribute('src') || '', loading: f.querySelector('img').loading } : null; })()`);
+  check('⑮ the Doc window\'s drive figure is asked of the files route (the one resolver, not the dashed box at once), lazily', !!f15d && /^\/api\/file\/raw\?path=C%3A%5Cshots%5Ca\.png$/.test(f15d.src) && f15d.loading === 'lazy', f15d);
   await ev(`(() => { for (const w of [...app.wm.windows.values()]) if (w.type === 'doc') app.wm.closeWindow(w.id); return true; })()`);
 
   // ════ ⑩ the light theme ════

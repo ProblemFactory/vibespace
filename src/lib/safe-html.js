@@ -58,8 +58,19 @@ export function keptClass(tag, value) {
   return String(value || '').split(/\s+/).filter((c) => CLASS_TOKEN.test(c)).join(' ');
 }
 
-/** DOMPurify `uponSanitizeAttribute` hook: class= filtered to keptClass. */
+// A PICTURE ON A WINDOWS DRIVE (r5721 follow, 主开发 r5841 (1)). The URI rule reads «C:\shots\a.png» (marked writes it
+// «C:%5Cshots%5Ca.png») as a scheme it does not know and removes the source, so a file's drive picture never reached the
+// Markdown doors' resolver (src/lib/md-images.js). The source is still removed (no door is handed a «C:» address: the page's
+// img-src would refuse it); an <img> whose src has EXACTLY a drive's shape — one letter, a colon, a separator written or as
+// marked encodes a backslash — keeps it as data-md-drive, which only the picture doors read, through the resolver. No other
+// scheme has that shape, and an author cannot write the attribute: ALLOW_DATA_ATTR is false, so every data-* they write is
+// removed before afterAttributes writes this one.
+export const DRIVE_SRC = /^[A-Za-z]:(?:[\\/]|%5C)[^\u0000-\u001f]{0,4096}$/i;
+const driveSrcs = new WeakMap();
+
+/** DOMPurify `uponSanitizeAttribute` hook: class= filtered to keptClass; an <img>'s drive source noted (above). */
 export function onAttribute(node, data) {
+  if (data && data.attrName === 'src' && String((node && node.nodeName) || '').toUpperCase() === 'IMG' && DRIVE_SRC.test(String(data.attrValue || ''))) { driveSrcs.set(node, String(data.attrValue)); return; }
   if (!data || data.attrName !== 'class') return;
   const kept = keptClass(node && node.nodeName, data.attrValue);
   if (kept) data.attrValue = kept;
@@ -67,10 +78,12 @@ export function onAttribute(node, data) {
 }
 
 /** DOMPurify `afterSanitizeAttributes` hook: an <input> that survived is a task-list box — a disabled checkbox; a
- *  link (not an in-page #fragment) opens beside the workspace, never in place of it. */
+ *  link (not an in-page #fragment) opens beside the workspace, never in place of it; an <img> whose drive source was noted
+ *  carries it as data-md-drive (its src removed by the URI rule as before). */
 export function afterAttributes(node) {
   const tag = String((node && node.nodeName) || '').toUpperCase();
   if (tag === 'INPUT') { node.setAttribute('type', 'checkbox'); node.setAttribute('disabled', ''); return; }
+  if (tag === 'IMG') { const d = driveSrcs.get(node); if (d !== undefined) { driveSrcs.delete(node); node.setAttribute('data-md-drive', d); } return; }
   if ((tag === 'A' || tag === 'AREA') && typeof node.getAttribute === 'function') {
     const href = node.getAttribute('href');
     if (href && !href.startsWith('#')) { node.setAttribute('target', '_blank'); node.setAttribute('rel', 'noopener noreferrer'); }
