@@ -277,12 +277,15 @@ console.log('— ⑤ THE WORDS: the fact line, the refusals, zh and ja');
 console.log('— ⑥ THE VERDICT (src/entry-measure.js) over made-up summaries');
 {
   const EM = require(path.join(REPO, 'src/entry-measure.js'));
-  const head = (label, ua, extra = {}) => ({ path: '/v1/messages?beta=true', headers: { 'anthropic-version': '2023-06-01', 'user-agent': ua, ...extra }, body: { keys: ['messages', 'model', 'system'], stream: true, toolNames: ['Edit', 'Read'], system: 2, systemHead: `x-anthropic-billing-header: cc_version=1.fak; cc_entrypoint=${label}; cch=<masked>;` } });
+  // the billing line rides in the body (its system's first block), so a request's content-length moves with the label (主开发 r5785)
+  const bill = (label) => `x-anthropic-billing-header: cc_version=1.fak; cc_entrypoint=${label}; cch=<masked>;`, lenOf = (label) => 400 + Buffer.byteLength(bill(label));
+  const head = (label, ua, extra = {}) => ({ path: '/v1/messages?beta=true', headers: { 'anthropic-version': '2023-06-01', 'content-length': String(lenOf(label)), 'user-agent': ua, ...extra }, body: { keys: ['messages', 'model', 'system'], stream: true, toolNames: ['Edit', 'Read'], system: 2, systemHead: bill(label) } });
   const EV = ['system/init {subtype,type}', 'result/success {is_error,result,subtype,type}'];
   const run = (label, { ua = `claude-cli/1 (external, ${label})`, events = EV, extra = {}, turnOk = true } = {}) => ({ heads: [head(label, ua, extra), head(label, ua, extra)], countHeads: [], calls: ['/v1/messages stream claude-fake O bearer 200'], files: 0, edited: true, turnOk, events });
   const v = EM.entryVerdict(run('sdk-cli'), run('vibespace'), 'vibespace');
-  ok(v.verdict === 'PASS' && v.findings.length === 0 && v.elsewhere.length === 0 && JSON.stringify(v.marks.on.labels) === '["vibespace"]' && JSON.stringify(v.marks.off.labels) === '["sdk-cli"]' && v.marks.on.uas[0] === 'claude-cli/1 (external, vibespace)',
-    'PASS: the billing line names it with the name, the CLI\'s own label without; the events keep their shape; the user agents recorded (the label masked for the comparison)', v);
+  const lenLines = [1, 2].map((i) => `request /v1/messages?beta=true stream ["Edit","Read"] #${i} header content-length: ${lenOf('sdk-cli')} | ${lenOf('vibespace')}`);
+  ok(v.verdict === 'PASS' && v.findings.length === 0 && JSON.stringify(v.elsewhere) === JSON.stringify(lenLines) && lenOf('vibespace') - lenOf('sdk-cli') === 2 && JSON.stringify(v.marks.on.labels) === '["vibespace"]' && JSON.stringify(v.marks.off.labels) === '["sdk-cli"]' && v.marks.on.uas[0] === 'claude-cli/1 (external, vibespace)',
+    'PASS: the billing line names it with the name, the CLI\'s own label without; the events keep their shape; the user agents recorded (the label masked for the comparison); each request\'s content-length, moved by the label\'s own bytes in the body, RECORDED (elsewhere, one line a request), not judged', v);
   const not = EM.entryVerdict(run('sdk-cli'), run('sdk-cli'), 'vibespace');
   ok(not.verdict === 'FAIL' && /^with the name, the billing line said \["sdk-cli"\]/.test(not.findings[0]), 'FAIL: the name never reached the billing line', not.findings);
   const already = EM.entryVerdict(run('vibespace'), run('vibespace'), 'vibespace');

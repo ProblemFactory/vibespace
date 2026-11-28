@@ -436,9 +436,25 @@ else {
     g.r.status === 0 && !!g.on && g.on.verdict === 'PASS' && g.on.entry.verdict === 'PASS' && JSON.stringify(g.on.entry.marks.on.labels) === '["vibespace"]' && JSON.stringify(g.on.entry.marks.off.labels) === '["sdk-cli"]'
       && g.on.entry.events.on.length >= 2 && JSON.stringify(g.on.entry.events.on) === JSON.stringify(g.on.entry.events.off) && g.on.switch === 'CLAUDE_CODE_ENTRYPOINT=vibespace' && g.off.switch === 'unset' && !g.R.void && !g.R.aborted && g.R.escapes.length === 0,
     g.on && g.on.note);
-  ok('…the user agents are recorded as the CLI sent them (the label inside), and nothing else differs (elsewhere empty)',
-    !!g.on && JSON.stringify(g.on.entry.marks.on.uas) === '["claude-cli/9.9.9 (external, vibespace)"]' && JSON.stringify(g.on.entry.marks.off.uas) === '["claude-cli/9.9.9 (external, sdk-cli)"]' && g.on.entry.elsewhere.length === 0,
-    g.on && JSON.stringify(g.on.entry.marks));
+  // WHAT THE LABEL CHANGES IN WHAT THE FAKE SENDS (主开发 r5785: the box row 1334 read this leg red — «elsewhere» held each messages
+  // request's content-length, two bytes apart). The fake writes the label in TWO places on every messages request, where the
+  // vendor's program writes it: the user agent («claude-cli/9.9.9 (external, <label>)») and the billing line, the FIRST text block of
+  // the body's system («cc_entrypoint=<label>;»). The record masks the label in both, but the content-length header is the body's
+  // byte count, which no mask covers: each messages request's length moves by the two labels' byte difference. So «elsewhere» holds
+  // exactly that — one content-length line per messages request, each moved by that difference — and any other line, or a length
+  // moved by another size, is red. (The vendor's program moved each length by MORE at 2.1.322: docs/kb-file-structure.md, «What the
+  // name changes in what the CLI sends».)
+  const LABEL_D = Buffer.byteLength('vibespace') - Buffer.byteLength('sdk-cli');
+  /** a pair's «elsewhere» against what the label changes → {ok, moved: the requests whose length moved by d, other: [every other line]} */
+  const labelOnly = (on, off, d) => {
+    const other = []; let moved = 0;
+    for (const x of (on && on.entry && on.entry.elsewhere) || []) { const m = /^request \/v1\/messages\S* .* #\d+ header content-length: (\d+) \| (\d+)$/.exec(x); if (m && Number(m[2]) - Number(m[1]) === d) moved++; else other.push(x); }
+    return { ok: !!on && !!off && on.requests >= 1 && off.requests === on.requests && moved === on.requests && other.length === 0, moved, other };
+  };
+  const gl = labelOnly(g.on, g.off, LABEL_D);
+  ok(`…the user agents are recorded as the CLI sent them (the label inside), and what else differs is the label's own bytes in the body: each messages request's content-length moved by ${LABEL_D} (the billing line's «vibespace» against «sdk-cli»), and nothing else`,
+    !!g.on && JSON.stringify(g.on.entry.marks.on.uas) === '["claude-cli/9.9.9 (external, vibespace)"]' && JSON.stringify(g.on.entry.marks.off.uas) === '["claude-cli/9.9.9 (external, sdk-cli)"]' && gl.ok,
+    g.on ? JSON.stringify({ marks: g.on.entry.marks, requests: [g.off && g.off.requests, g.on.requests], moved: gl.moved, other: gl.other }).slice(0, 700) : 'no result');
   const named = runEntry('entry', 'named', ['--entry', 'my-team']);
   ok('--entry my-team: the run sets that name and the billing line says it', named.r.status === 0 && !!named.on && named.on.switch === 'CLAUDE_CODE_ENTRYPOINT=my-team' && JSON.stringify(named.on.entry.marks.on.labels) === '["my-team"]', named.on && named.on.note);
   const refused = runEntry('entry', 'refused', ['--entry', 'cli']);
@@ -452,6 +468,20 @@ else {
   const ex = runEntry('entry-extra', 'extra');
   ok('a fake that sends one header more with the name ⇒ PASS, the header RECORDED by name «elsewhere» (read by the coordinator, never judged here)',
     !!ex.on && ex.on.verdict === 'PASS' && ex.r.status === 0 && ex.on.entry.elsewhere.some((x) => /header only with the name: x-fake-entry$/.test(x)), ex.on && ex.on.note);
+  // …THE LABEL-BYTES JUDGE'S RED CONTROL (主开发 r5785; r5135 law 1: each case judged on its witness): the honest run's own reading,
+  // planted — a length moved by another size, a difference elsewhere (the real run with one header more), a request whose length
+  // did not move
+  if (!g.on || !g.off || !ex.on || !ex.off) ok('…RED CONTROL of the label-bytes judge: NOT JUDGED — a run to plant in is missing (the legs above say which)', false, `honest ${!!g.on}, extra ${!!ex.on}`);
+  else {
+    const el = g.on.entry.elsewhere, plant = (list) => ({ ...g.on, entry: { ...g.on.entry, elsewhere: list } });
+    const bigger = el.map((x, i) => (i ? x : x.replace(/(\d+)$/, (v) => String(Number(v) + 1))));   // the first request's length one byte more
+    const B = labelOnly(plant(bigger), g.off, LABEL_D), X = labelOnly(ex.on, ex.off, LABEL_D), S = labelOnly(plant(el.slice(1)), g.off, LABEL_D);
+    ok('…RED CONTROL: the same judge reads RED a length moved by another size (the first request one byte more), a difference elsewhere (entry-extra\'s one header more, named) and a request whose length did not move; the honest reading green',
+      gl.ok && el.length >= 1 && bigger[0] !== el[0] && !B.ok && B.other.length === 1 && B.other[0] === bigger[0]
+        && !X.ok && X.moved === ex.on.requests && X.other.length >= 1 && X.other.every((x) => /header only with the name: x-fake-entry$/.test(x))
+        && !S.ok && S.other.length === 0 && S.moved === g.on.requests - 1,
+      JSON.stringify({ honest: gl.ok, bigger: B.other, extra: X.other, short: [S.moved, g.on.requests] }).slice(0, 700));
+  }
   const lost = runEntry('rewrite-launcher', 'lost');
   ok('a pair that never reads (the launcher changed during entry-off: entry-on never starts) exits 5 «did not run» — NO exit 0 without a reading',
     lost.r.status === 5 && /ENTRY: the entry pair did not run/.test(lost.r.stderr) && !!lost.R && !lost.on && lost.R.void === 'launcher-changed', `exit ${lost.r.status}: ${String(lost.r.stderr).slice(-300)}`);
