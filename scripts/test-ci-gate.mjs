@@ -845,8 +845,9 @@ console.log('\n§2h every setup step is bounded; the fonts have one road (script
 // the cause, the depth-1 clone, took an hour of guessing) ──
 // A red suite's ✗ entry carries every ✗ line of its output BEFORE the tail (≤ FAIL_LINES_MAX, the count said), inside
 // lines[0] like the hang digest — lines[1] / lines[2] stay the tail / stderr the rerun ledger reads; the fast tier keeps
-// the red suite's whole output in FAST_FAIL_LOGS and ci.yml's fast job uploads it: after the suites, failure only, the
-// heavy shards' retention (§2h bounds it). Planted suites run for real through runSuiteAsync; the workflow is read with
+// the red suite's whole output in FAST_FAIL_LOGS and ci.yml's fast job uploads it: after the suites, a red job's by its failure-only
+// step and — r5670 (1) — a GREEN job's red tries (a flake: red, then green on its retry) by a second step of its own (success only,
+// its own artifact per job, the skip logs left out), the heavy shards' retention (§2h bounds it). Planted suites run for real through runSuiteAsync; the workflow is read with
 // §2h's parser and its controls are mutant copies of ci.yml.
 console.log('\n§2i a red names its legs: every ✗ line before the tail; the fast job ships its fail logs');
 {
@@ -939,22 +940,96 @@ console.log('\n§2i a red names its legs: every ✗ line before the tail; the fa
     if (field(up, 'if') !== 'failure()') bad.push(`the fast job's upload is not failure-only (if: ${field(up, 'if')})`);
     if (!hu) bad.push('the heavy shards upload no data/ci-heavy/fail-logs/*.log (no retention to match)');
     else if (field(up, 'retention-days') !== field(hu, 'retention-days')) bad.push(`the fast job keeps its fail logs ${field(up, 'retention-days')} day(s), the heavy shards ${field(hu, 'retention-days')}`);
+    // r5670 (1): A GREEN JOB SHIPS ITS RED TRIES — a second upload of the same dir after the suites, success only (a red job ships them
+    // by the step above), its own artifact name per job, the skip logs left out, a job with no red try silent, the same retention
+    const trimmed = (st) => st.text.split('\n').map((l) => l.trim()), artifact = (st) => ([...st.text.matchAll(/^\s*name:\s*(.+?)\s*$/gm)][1] || [])[1] ?? null;
+    const gr = fast.findIndex((st, i) => i !== at && isUpload(st) && trimmed(st).some((l) => l === `${CI.FAST_FAIL_LOGS}/*.log` || l === `path: ${CI.FAST_FAIL_LOGS}/*.log`));
+    if (gr < 0) bad.push(`the fast job ships no red try of a GREEN job (no second upload of ${CI.FAST_FAIL_LOGS}/*.log)`);
+    else {
+      const g = fast[gr], ga = artifact(g);
+      if (gr < suite) bad.push('the green job\'s upload runs before its suites');
+      if (field(g, 'if') !== 'success()') bad.push(`the green job's upload is not success-only (if: ${field(g, 'if')})`);
+      if (!ga || ga === artifact(up) || !ga.includes('${{ matrix.part }}') || !ga.includes('${{ matrix.node }}')) bad.push(`the green job's artifact is not a name of its own per job (${ga}; the red job's: ${artifact(up)})`);
+      const inc = trimmed(g).findIndex((l) => l === `${CI.FAST_FAIL_LOGS}/*.log` || l === `path: ${CI.FAST_FAIL_LOGS}/*.log`), exc = trimmed(g).indexOf(`!${CI.FAST_FAIL_LOGS}/*.skip.*.log`);
+      if (exc < 0) bad.push(`the green job's upload ships the skip logs (no !${CI.FAST_FAIL_LOGS}/*.skip.*.log)`);
+      else if (exc < inc) bad.push('the green job\'s upload lists its exclusion before its inclusion (the patterns apply in order: the include adds the skip logs back)');
+      if (field(g, 'continue-on-error') !== 'true') bad.push(`the green job's upload can turn a green job red (continue-on-error: ${field(g, 'continue-on-error')})`);
+      if (field(g, 'if-no-files-found') !== 'ignore') bad.push(`a green job with no red try is not silent (if-no-files-found: ${field(g, 'if-no-files-found')})`);
+      if (hu && field(g, 'retention-days') !== field(hu, 'retention-days')) bad.push(`the green job keeps its red tries ${field(g, 'retention-days')} day(s), the heavy shards ${field(hu, 'retention-days')}`);
+    }
     return { bad, days: field(up, 'retention-days') };
   };
   const yml = fs.readFileSync(path.join(REPO, '.github', 'workflows', 'ci.yml'), 'utf-8'), v = uploadOf(yml);
-  okd(!v.bad.length, `ci.yml's fast job uploads ${CI.FAST_FAIL_LOGS}/*.log after its suites — failure only, the heavy shards' retention${v.days ? ` (${v.days} days)` : ''}`, v.bad.join('\n'));
-  const UP = /( {6}- name: Upload the failed fast suite[^\n]*\n(?: {8}.*\n)+)/;
+  okd(!v.bad.length, `ci.yml's fast job uploads ${CI.FAST_FAIL_LOGS}/*.log after its suites — a red job's (failure only) and a GREEN job's red tries (success only, an artifact of its own per job, the skip logs left out), the heavy shards' retention${v.days ? ` (${v.days} days)` : ''}`, v.bad.join('\n'));
+  const UP = /( {6}- name: Upload the failed fast suite[^\n]*\n(?: {8}.*\n)+)/, GR = /( {6}- name: Upload a green fast job's red tries[^\n]*\n(?: {8}.*\n)+)/;
   const MUTANTS = [
     ['the upload step gone', (t) => t.replace(UP, ''), /the fast job uploads no data\/ci-fast\/fail-logs\/\*\.log/],
     ['the heavy tier\'s dir uploaded instead', (t) => t.replace(`path: ${CI.FAST_FAIL_LOGS}/*.log`, 'path: data/ci-heavy/fail-logs/*.log'), /the fast job uploads no data\/ci-fast\/fail-logs\/\*\.log/],
     ['not failure-only', (t) => t.replace(UP, (m) => m.replace('        if: failure()\n', '')), /not failure-only \(if: null\)/],
     ['kept 1 day', (t) => t.replace(UP, (m) => m.replace('retention-days: 7', 'retention-days: 1')), /keeps its fail logs 1 day\(s\), the heavy shards 7/],
     ['before the suites', (t) => t.replace(UP, '').replace(/ {6}- run: node scripts\/ci\.mjs[^\n]*\n/, (m) => UP.exec(t)[1] + m), /the fast job's upload runs before its suites/],
+    // r5670 (1): the green job's step
+    ['the green job\'s step gone (the release\'s form)', (t) => t.replace(GR, ''), /ships no red try of a GREEN job/],
+    ['the green job\'s step failure-only', (t) => t.replace(GR, (m) => m.replace('        if: success()\n', '        if: failure()\n')), /not success-only \(if: failure\(\)\)/],
+    ['the green job\'s artifact named as the red job\'s', (t) => t.replace(GR, (m) => m.replace('ci-fast-red-tries-', 'ci-fast-fail-logs-')), /not a name of its own per job/],
+    ['the skip logs shipped', (t) => t.replace(GR, (m) => m.replace(`            !${CI.FAST_FAIL_LOGS}/*.skip.*.log\n`, '')), /ships the skip logs/],
+    ['the green job\'s step before the suites', (t) => t.replace(GR, '').replace(/ {6}- run: node scripts\/ci\.mjs[^\n]*\n/, (m) => GR.exec(t)[1] + m), /the green job's upload runs before its suites/],
+    ['the exclusion above the inclusion', (t) => t.replace(GR, (m) => m.replace(`            ${CI.FAST_FAIL_LOGS}/*.log\n            !${CI.FAST_FAIL_LOGS}/*.skip.*.log\n`, `            !${CI.FAST_FAIL_LOGS}/*.skip.*.log\n            ${CI.FAST_FAIL_LOGS}/*.log\n`)), /exclusion before its inclusion/],
+    ['the green job\'s upload a verdict (no continue-on-error)', (t) => t.replace(GR, (m) => m.replace('        continue-on-error: true\n', '')), /can turn a green job red \(continue-on-error: null\)/],
+    ['a green job with no red try not silent', (t) => t.replace(GR, (m) => m.replace('if-no-files-found: ignore', 'if-no-files-found: error')), /not silent \(if-no-files-found: error\)/],
+    ['the green job\'s red tries kept 1 day', (t) => t.replace(GR, (m) => m.replace('retention-days: 7', 'retention-days: 1')), /keeps its red tries 1 day\(s\), the heavy shards 7/],
+    ['the green job\'s artifact without its node major', (t) => t.replace(GR, (m) => m.replace('-node${{ matrix.node }}', '')), /not a name of its own per job/],
   ];
   const reds = MUTANTS.map(([label, edit, why]) => { const t = edit(yml), m = uploadOf(t); return { label, applied: t !== yml, red: m.bad.some((b) => why.test(b)), bad: m.bad }; });
   const missed = reds.filter((r) => !r.applied || !r.red);
   okd(!missed.length, `CONTROL: ${reds.length} mutant copies of ci.yml each go RED for their own reason (${reds.map((r) => r.label).join(' · ')})`,
     missed.map((r) => `${r.label}: ${r.applied ? 'GREEN — ' + JSON.stringify(r.bad) : 'the edit did not apply'}`).join('\n'));
+  // r5670 (1) THE SCENE — WHAT A JOB SHIPS, read from the workflow's own upload steps over the files the tier's OWN writers leave: a
+  // flake's first red try (writeFailLog, try 1 — its green retry leaves none), a green's skip log (writeSkipLog), a hang report.
+  // A GREEN job ships the red try alone; a red job ships its fail logs as before; RED CONTROL: the release's form (the failure-only
+  // step alone) ships NOTHING from a green job — 2.369.423's two first-try reds of its final proof
+  {
+    const sd = path.join(mktmp('ships'), ...CI.FAST_FAIL_LOGS.split('/')), sh = 'f1a4e5670000', quiet = { log: () => {} };
+    const f1 = CI.writeFailLog(sd, sh, { name: 'test-ship-flaky' }, { ok: false, full: '  ✗ planted flake (first try)\n1 FAILED\n' }, 1, quiet);
+    const f2 = CI.writeFailLog(sd, sh, { name: 'test-ship-flaky' }, { ok: true, full: 'ALL PASS (1)\n' }, 2, quiet);
+    const fk = CI.writeSkipLog(sd, sh, { name: 'test-ship-skip' }, { ok: true, skips: { n: 1, first: 'planted' }, full: 'SKIP 1: planted\nALL PASS (1, 1 skipped)\n' }, 1, quiet);
+    fs.writeFileSync(path.join(sd, `${sh.slice(0, 8)}.test-ship-hang.1.hang.json`), '{}\n');
+    const files = fs.readdirSync(sd).sort().map((f) => `${CI.FAST_FAIL_LOGS}/${f}`), base = (xs) => xs.map((f) => path.basename(f)).join(', ') || 'none';
+    const glob = (p) => new RegExp('^' + p.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '[^/]*') + '$');
+    const fieldOf = (st, k) => (new RegExp(`^\\s*${k}:\\s*(.+?)\\s*$`, 'm').exec(st.text) || [])[1] ?? null;
+    const pathsOf = (st) => {
+      const ls = st.text.split('\n'), i = ls.findIndex((l) => /^\s*path:/.test(l));
+      if (i < 0) return [];
+      const v = ls[i].replace(/^\s*path:\s*/, '').trim(), ind = ls[i].length - ls[i].trimStart().length;
+      if (v !== '|') return [v];
+      const out = [];
+      for (const l of ls.slice(i + 1)) { if (l.length - l.trimStart().length <= ind) break; out.push(l.trim()); }
+      return out;
+    };
+    // a step's `if` for a job that ended `status`: none is success(); the four status words read; any other expression is not read (said)
+    const unread = [], holds = (st, status) => {
+      const c = fieldOf(st, 'if') ?? 'success()';
+      if (c === 'always()' || c === '!cancelled()') return true;
+      if (c === 'success()' || c === 'failure()') return c === `${status}()`;
+      unread.push(`${st.label}: if ${c}`); return false;
+    };
+    // the patterns IN ORDER, as upload-artifact's glob applies them: an include adds the files it matches, a later `!` removes them, a
+    // later include adds them back
+    const ships = (yml, status) => {
+      const fast = jobsOf(yml).find((j) => j.job === 'fast') || [], out = new Set();
+      for (const st of fast) {
+        if (!/^actions\/upload-artifact@v\d+$/.test(st.action || '') || !holds(st, status)) continue;
+        const ps = pathsOf(st).map((p) => (p.startsWith('!') ? { out: true, re: glob(p.slice(1)) } : { out: false, re: glob(p) }));
+        for (const f of files) { let take = false; for (const p of ps) if (p.re.test(f)) take = !p.out; if (take) out.add(f); }
+      }
+      return [...out].sort();
+    };
+    const green = ships(yml, 'success'), red = ships(yml, 'failure'), was = GR.test(yml) ? ships(yml.replace(GR, ''), 'success') : null;
+    const one = f1 ? `${CI.FAST_FAIL_LOGS}/${path.basename(f1)}` : '?', skipF = fk ? `${CI.FAST_FAIL_LOGS}/${path.basename(fk)}` : '?';
+    okd(f1 && f2 === null && fk && green.join() === one && red.join() === [one, skipF].sort().join() && Array.isArray(was) && was.length === 0,
+      `r5670 (1) THE SCENE: a GREEN job ships its flake's first red try (${base(green)}) and not the skip log nor the hang report; a red job ships its fail logs as before (${base(red)}); RED CONTROL: the release's form — the failure-only step alone — ships ${was ? was.length : '?'} file(s) from a green job`,
+      JSON.stringify({ files, green, red, was, unread }));
+  }
 }
 
 console.log('\n§2n B-9dd0: a fast suite\'s sockets past the loopback are a red row naming each host (the runner\'s egress reader)');

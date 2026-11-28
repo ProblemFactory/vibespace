@@ -172,7 +172,7 @@ jobs:
       # «test-pool-auto 4 FAILED (667 passed)» and named no leg — its ✗ lines sat above the 40 lines a row keeps, and
       # this job uploaded nothing. ci.mjs now prints every ✗ line of a red suite before its tail and keeps the suite's
       # whole output in data/ci-fast/fail-logs/ (a hang report's digest in it); it ships like the heavy shards' fail
-      # logs, failure only (test-ci-gate §2i).
+      # logs: a red job's by this step (failure only), a GREEN job's red tries by the step after it (r5670) — test-ci-gate §2i.
       - name: Upload the failed fast suite's whole log (failure only)
         if: failure()
         uses: actions/upload-artifact@v4
@@ -180,6 +180,26 @@ jobs:
         with:
           name: ci-fast-fail-logs-${{ github.sha }}-${{ matrix.part }}-node${{ matrix.node }}
           path: data/ci-fast/fail-logs/*.log
+          if-no-files-found: ignore
+          retention-days: 7
+      # EVERY TRY THE GATE CALLS RED LEAVES ITS WHOLE OUTPUT, ON A GREEN JOB TOO (主开发 r5670 (1), lane bl-ci, 2026-11-28): a fast
+      # suite red on its first try and green on its one retry is FLAKY — counted, not red — so its job ends GREEN and the step above
+      # ships nothing: 2.369.423's final proof had two such reds, readable only from the job log's ✗ lines and its forty-line tail.
+      # On a job that has not failed, THIS step ships the red tries' whole output — the fail logs a red try leaves, <sha8>.<suite>.<try>.log (a
+      # flake's first try, a placed red's) — under its own name, one artifact per job; the skip logs (<sha8>.<suite>.skip.<try>.log)
+      # stay on the runner (the exclusion after the inclusion: the patterns apply in order), and a job with no red try ships nothing.
+      # A red job ships its fail logs by the step above (the skip logs too): the two never run in one job. The upload never decides a
+      # verdict (continue-on-error, as the look-ahead's dump): a failed upload loses its file, never turns a green job red. test-ci-gate §2i.
+      - name: Upload a green fast job's red tries (red, then green on the retry)
+        if: success()
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        timeout-minutes: 5
+        with:
+          name: ci-fast-red-tries-${{ github.sha }}-${{ matrix.part }}-node${{ matrix.node }}
+          path: |
+            data/ci-fast/fail-logs/*.log
+            !data/ci-fast/fail-logs/*.skip.*.log
           if-no-files-found: ignore
           retention-days: 7
   # HOSTED HALF ONLY (lane ci-aidev-desktop-batch, design q-038 step ①,
