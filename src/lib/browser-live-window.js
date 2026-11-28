@@ -2130,7 +2130,9 @@ function createLiveView(app, winInfo, { sessionId, profileId, human = null, take
     frameFillClear.disabled = true;
     const r = await fetchJson(`/api/browser/profiles/${encodeURIComponent(String(pid))}/frame-fill/clear`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ targetId: String(tid) }) });
     frameFillClear.disabled = false;
-    if (r && r.ok) showToast(t('What was typed in the frame is cleared')); else showToast((r && r.error) || t('Something went wrong'));
+    if (r && r.ok) showToast(t('What was typed in the frame is cleared'));
+    else if (r && r.code === 'login_check_failed') showToast(r.why === 'refilled' ? t('A sign-in was filled on this tab again while VibeSpace cleared it — nothing is cleared; press Clear again, or reload or leave the page') : t('VibeSpace could not make sure what was typed in the frame is gone — reload or leave the page, or close the tab; until then the agent waits'), { type: 'error' });   // r5758: the person's own words (en, zh, ja), never the server's English
+    else showToast((r && r.error) || t('Something went wrong'), { type: 'error' });
   }
   const renderDisplay = () => {
     const r = (st.rows || []).find((x) => x && x.ref === curRef()) || null;

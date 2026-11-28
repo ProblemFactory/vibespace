@@ -342,6 +342,8 @@ try {
     const SEED_B32 = T.base32Encode(crypto.randomBytes(20));
     const cliTranscripts = [];
     const run = async (args) => { const r = await w.cli(args); cliTranscripts.push(`${args.join(' ')}\nOUT:${r.out}\nERR:${r.err}`); return r; };
+    // 主开发 r5790: a record the vault does not hold is a RED LINE with its facts, never an uncaught throw — the legs after it still run
+    const recOf = (name, eng = w.eng) => { try { const g = eng.secretGet(name); return g && g.value ? BL.recordOf(g.value.toString('utf8')) : null; } catch { return null; } };
 
     ok(w.totp.addEntry({ seed: SEED_B32, name: 'google-like' }, { who: 'owner' }).ok, 'owner sealed paired TOTP seed in vault');
     ok(w.logins.addOwn({ origin: SITE, username: USER, password: PW, totpName: 'google-like' }).ok, 'owner sealed web login for loopback site');
@@ -450,7 +452,8 @@ try {
       await run(['fill', '#ru2', 'bob']);
       const gen = await run(['fill', '#rpw', '--vault', `new:${SITE}#bob/password`, '--generate']);
       const bobName = BL.entryName(SITE, 'bob');
-      const bobRec = BL.recordOf(w.eng.secretGet(bobName).value.toString('utf8'));
+      const bobRec = recOf(bobName);
+      if (!bobRec) ok(false, '③ the generated registration left NO record of bob in the vault (its fill\'s answer)', { gen: String((gen && (gen.err || gen.out)) || '').trim().slice(0, 300) });
       PW_BOB = bobRec?.pending?.password || '';
       const confFill = await run(['fill', '#rcpw', '--vault', `${SITE}#bob/password`]);
       await run(['click', '#rgo2']);
@@ -459,15 +462,15 @@ try {
       ok(gen.code === 0 && confFill.code === 0 && PW_BOB.length === 24 && bobRec?.current === null && bobRec?.pending?.kind === 'register'
         && Boolean(gotReg) && gotReg.body.password === PW_BOB && gotReg.body.confirm === PW_BOB && pCards.length === 1,
         'RULING 1 & 5: `new:... --generate` seals 24-char pending:"register", `/password` fills pending while current===null, and ONE Confirm/Discard card is filed');
-      const cf = w.logins.confirmOwn(bobName, { rev: bobRec.rev, who: 'owner' });
-      const bobConfirmed = BL.recordOf(w.eng.secretGet(bobName).value.toString('utf8'));
+      const cf = w.logins.confirmOwn(bobName, { rev: bobRec?.rev, who: 'owner' });
+      const bobConfirmed = recOf(bobName);
       ok(cf.ok && bobConfirmed?.current?.password === PW_BOB && bobConfirmed?.pending === null && pCards[0].status === 'done',
         'RULING 1: owner Confirm promotes pending -> current and resolves For-you card');
 
       // L2 on REAL Chrome: `--generate` password change (`rev >= 2`) -> real Chrome clicks `.vw-login-discard` & `.vw-login-confirm` in Vault window UI
       await run(['open', `${SITE}/register`]);
       const genChg1 = await run(['fill', '#rpw', '--vault', `${SITE}#bob/password`, '--generate']);
-      const bobChg1Rec = BL.recordOf(w.eng.secretGet(bobName).value.toString('utf8'));
+      const bobChg1Rec = recOf(bobName);
       PW_BOB_CHG1 = bobChg1Rec?.pending?.password || '';
       await run(['open', `${w.apiUrl}/vault-ui-test`]);
       await until(async () => {
@@ -476,7 +479,7 @@ try {
       });
       await run(['click', 'div[data-user="bob"] .vw-login-discard']);
       const discDone = await until(() => {
-        const r = BL.recordOf(w.eng.secretGet(bobName).value.toString('utf8'));
+        const r = recOf(bobName);
         return r && r.pending === null ? r : null;
       });
       ok(genChg1.code === 0 && (bobChg1Rec?.rev ?? 0) >= 2 && Boolean(discDone) && discDone.current?.password === PW_BOB && discDone.pending === null,
@@ -485,7 +488,7 @@ try {
 
       await run(['open', `${SITE}/register`]);
       const genChg2 = await run(['fill', '#rpw', '--vault', `${SITE}#bob/password`, '--generate']);
-      const bobChg2Rec = BL.recordOf(w.eng.secretGet(bobName).value.toString('utf8'));
+      const bobChg2Rec = recOf(bobName);
       PW_BOB_CHG2 = bobChg2Rec?.pending?.password || '';
       await run(['open', `${w.apiUrl}/vault-ui-test`]);
       await until(async () => {
@@ -494,7 +497,7 @@ try {
       });
       await run(['click', 'div[data-user="bob"] .vw-login-confirm']);
       const confDone = await until(() => {
-        const r = BL.recordOf(w.eng.secretGet(bobName).value.toString('utf8'));
+        const r = recOf(bobName);
         return r && r.pending === null ? r : null;
       });
       ok(genChg2.code === 0 && (bobChg2Rec?.rev ?? 0) >= 4 && Boolean(confDone)
@@ -505,14 +508,14 @@ try {
       const carolName = BL.entryName(SITE, 'carol');
       await run(['open', `${SITE}/register`]);
       await run(['fill', '#rpw', '--vault', `new:${SITE}#carol/password`, '--generate']);
-      PW_CAROL_1 = BL.recordOf(w.eng.secretGet(carolName).value.toString('utf8'))?.pending?.password || '';
+      PW_CAROL_1 = recOf(carolName)?.pending?.password || '';
       await run(['open', `${w.apiUrl}/vault-ui-test`]);
       await until(async () => (await w.cli(['eval', "Boolean(document.querySelector('div[data-user=\"carol\"] .vw-login-discard'))"])).out.trim() === 'true');
       await run(['click', 'div[data-user="carol"] .vw-login-discard']);
       await until(() => !w.eng.hasEntry(carolName));
       await run(['open', `${SITE}/register`]);
       await run(['fill', '#rpw', '--vault', `new:${SITE}#carol/password`, '--generate']);
-      const carolRec2 = BL.recordOf(w.eng.secretGet(carolName).value.toString('utf8'));
+      const carolRec2 = recOf(carolName);
       PW_CAROL_2 = carolRec2?.pending?.password || '';
       await run(['open', `${w.apiUrl}/vault-ui-test`]);
       await until(async () => (await w.cli(['eval', "Boolean(document.querySelector('div[data-user=\"carol\"] .vw-login-confirm'))"])).out.trim() === 'true');
@@ -553,9 +556,13 @@ try {
       const childPwRef = findRef(snapF.out, /Password/i);
       const frHost = await run(['fill', '#fhost', '--vault', `${SITE}#${USER}/password`]);
       const frChild = childPwRef ? await run(['fill', childPwRef, '--vault', `${SITE}#${USER}/password`]) : { code: 1, err: '[login_in_frame]' };
-      ok(frHost.code === 1 && /\[login_in_frame\]/.test(frHost.err) && frChild.code === 1 && /\[login_in_frame\]/.test(frChild.err),
-        'RULING 5b: targeting <iframe> selector or @ref inside child iframe refused [login_in_frame] on real Chrome',
-        { childPwRef, frHost: frHost.err.trim(), frChild: frChild.err.trim() });
+      // B-5f2e (主开发 r5720 / r5723; r5653 law 9 — the law moved, restated here): a field in a child frame by its REF takes THE FRAME's OWN
+      // ROAD, judged by that frame's own origin — /framed's child (/one) is of the login's OWN site, so it is filled (the frame shares the
+      // tab's process: the page's focus asked before and after the typing), and the person submits; the <iframe> element stays refused
+      ok(frHost.code === 1 && /\[login_in_frame\]/.test(frHost.err) && !!childPwRef && frChild.code === 0 && frChild.out.includes(`in a frame of ${SITE}; the user presses its sign-in in the live view`),
+        'RULING 5b + B-5f2e: an <iframe> element selector refused [login_in_frame]; a child frame of the login\'s OWN site by @ref takes the frame road — filled by the frame\'s own origin, the person submits',
+        { childPwRef, frHost: frHost.err.trim(), frChild: (frChild.out || frChild.err || '').trim().slice(0, 300) });
+      await run(['open', `${SITE}/plain`]);   // (the frame's fill ends with the page: the lock lifts for the legs below)
       ok(!/\[frame_other_site\]/.test(snapF.err), 'B-5f2e CONTROL: a frame of the page\'s own site (/framed — the driver lists its fields) is never said as another site\'s', { err: snapF.err.trim().slice(0, 400) });
 
       // ── B-5f2e LINE 2 (the coordinator's ruling 2026-11-19 20:18Z) — A FRAME OF ANOTHER SITE SAID BY NAME, on the real Chrome: the
@@ -736,6 +743,23 @@ try {
               'B-5f2e ⑨ (r5747 (b)) the TAB-PROCESS road on the real Chrome: a frame of the same site, another origin, is filled with ITS origin\'s login (the page\'s focus asked before and after), and the person submits', { inProc, f10: f10.code, out: f10.out.trim().slice(0, 200), err: f10.err.trim().slice(0, 300), len10, ck10: ck10.err.trim().slice(0, 120) });
             await run(['open', `${SITE}/plain`]);
           }
+          // ⑩ (r5758 MUST) WHILE A FRAME's FILL STANDS, only a vault fill into THAT frame passes: a login of the TOP page's own site into a field
+          // of the top page is refused by name and nothing is armed — the frame's lock still refuses a click. Its red: the fill road without the check
+          const topScene = async () => {
+            await run(['open', `${SITE}/xframed?top=1&src=${encodeURIComponent(XS5 + '/xsignin-post')}`]);
+            await helloOf(/idp\.localhost/);
+            const sn = (await until(async () => { const r = await run(['snapshot', '-i']); return findRef(r.out, /Password/i) && findRef(r.out, /Top account/i) ? r : null; }, 20000, 300)) || await run(['snapshot', '-i']);
+            const pF = findRef(sn.out, /Password/i), tF = findRef(sn.out, /Top account/i);
+            const fF = pF ? await run(['fill', pF, '--vault', `${XO5}#${XUSER}/password`]) : { code: 1, err: 'no ref' };
+            const fT = tF ? await run(['fill', tF, '--vault', `${SITE}#${USER}/user`]) : { code: 1, err: 'no ref' };
+            const topLen = (await own.send('Target.getTargets')).result ? await (async () => { const t = ((await own.send('Target.getTargets')).result?.targetInfos || []).find((x) => x.type === 'page' && String(x.url || '').includes('/xframed')); if (!t) return null; const a = await own.send('Target.attachToTarget', { targetId: t.targetId, flatten: true }); const sid = a.result && a.result.sessionId; const r = await own.send('Runtime.evaluate', { expression: "(document.getElementById('tu') || { value: 'x' }).value.length", returnByValue: true }, sid); await own.send('Target.detachFromTarget', { sessionId: sid }); return r && r.result && r.result.result ? r.result.result.value : null; })() : null;
+            const ck = await run(['click', '@e1']);
+            return { fF: fF.code, fT: fT.code, fTerr: String(fT.err || '').trim().slice(0, 300), topLen, ckCode: ck.code, ckLock: /\[login_frame_person_submits\]/.test(ck.err) };
+          };
+          const t10 = await topScene();
+          ok(t10.fF === 0 && t10.fT !== 0 && /\[login_fill_live\]/.test(t10.fTerr) && /only a vault fill into that same frame passes/.test(t10.fTerr) && t10.topLen === 0 && t10.ckLock,
+            'B-5f2e ⑩ (r5758) a frame\'s fill waits: a vault fill of the TOP page\'s own site into a top field is refused [login_fill_live], nothing typed there — and the frame\'s lock still refuses a click', t10);
+          await run(['open', `${SITE}/plain`]);
           // ⑧ RED COPIES (r5720 line 10), each on the real Chrome through a watch of its own (the suite's swap): the legs above see them
           const bdSrc5 = fs.readFileSync(path.join(REPO, 'src/server/browser-dialogs.js'), 'utf8');
           const BD5 = 'src/server/browser-dialogs.js';
@@ -783,6 +807,11 @@ try {
             const still = await run(['snapshot', '-i']);
             return { code: f.code, stillRefused: still.code !== 0 && /\[login_frame_person_submits\]/.test(still.err) };
           });
+          const RED_TOPFILL = MUT.load(BD5, editAnchor(bdSrc5,
+            "    if (e.liveFill && e.liveFill.frame && !frameRoad) return { ok: false, code: 'login_fill_live', error: `a sign-in filled in a frame of this tab (${e.liveFill.frame.origin || 'another site'}) waits for the user's press — only a vault fill into that same frame passes; nothing was filled` };\n",
+            "", BD5), 'b5f2e-top-fill-passes-frame-lock');
+          const rTopFill = await frameRed('topfill', RED_TOPFILL, topScene);
+          ok(rTopFill.fF === 0 && rTopFill.fT === 0 && !rTopFill.ckLock, 'B-5f2e RED (r5758: the fill road without the frame check, as e75e5d020 was): the TOP page\'s vault fill passes and REPLACES the frame\'s fill — the frame\'s lock is gone (a click no longer refused by it) — the leg ⑩ above sees it', rTopFill);
           ok(rLock.code === 0 && rLock.stillRefused, 'B-5f2e RED (a frame\'s fill that never ends on its frame\'s roads): after the person\'s submit the agent is STILL held out of the tab — the leg ⑤ above (it lifts) sees it', rLock);
         } finally { own.close(); }
         await run(['open', `${SITE}/plain`]);
@@ -1464,7 +1493,7 @@ try {
           await until(async () => (await w.cli(['eval', "Boolean(document.querySelector('div[data-user=\"mut5bob\"] .vw-login-confirm'))"])).out.trim() === 'true');
           await run(['click', 'div[data-user="mut5bob"] .vw-login-confirm']);
           await until(() => confirmResultsM5.length >= 1, 4000);
-          const recAfterM5 = BL.recordOf(engM5.secretGet(BL.entryName(SITE, 'mut5bob')).value.toString('utf8'));
+          const recAfterM5 = recOf(BL.entryName(SITE, 'mut5bob'), engM5);
           ok(confirmResultsM5.length >= 1 && confirmResultsM5[0].rev === 1 && confirmResultsM5[0].status === 409 && recAfterM5?.pending?.kind === 'change',
             'MUTANT 5 RED on real Chrome (L2 secretNames-without-rev): clicking .vw-login-confirm posts stale rev=1 and fails 409 card_changed',
             { confirmResultsM5, pendingAfter: recAfterM5?.pending?.kind });

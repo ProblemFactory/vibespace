@@ -140,6 +140,8 @@ export default {
   "This page holds frames from {origins} (other sites): the vault fills a login of a frame's own site by its field's ref from `snapshot -i`, never by a page selector — and the user presses its sign-in in the live view": "このページには {origins}（別のサイト）のフレームがあります：保管庫は `snapshot -i` のフィールドの ref で、フレーム自身のサイトのログインを入力します（ページのセレクターでは入力しません）— そのサインインはユーザーがライブビューで押します",
   "Filled your login for {site}{account} in a frame of {top} — press its sign-in yourself; the agent waits until then": "{site}{account} のログインを保管庫から入力しました（{top} のフレームの中）— そのサインインはご自身で押してください。それまでエージェントは待ちます",   // B-5f2e (r5720 line 6)
   "Clear what was typed": "入力した内容を消す",   // B-5f2e (r5720 line 6)
+  "VibeSpace could not make sure what was typed in the frame is gone — reload or leave the page, or close the tab; until then the agent waits": "フレームに入力した内容が消えたことを VibeSpace は確かめられませんでした — ページを再読み込みするか離れるか、タブを閉じてください。それまでエージェントは待ちます",   // B-5f2e (r5758)
+  "A sign-in was filled on this tab again while VibeSpace cleared it — nothing is cleared; press Clear again, or reload or leave the page": "VibeSpace が消している間に、このタブでもう一度ログインが入力されました — 何も消していません。もう一度「消す」を押すか、ページを再読み込みするか離れてください",   // B-5f2e (r5758)
   "What was typed in the frame is cleared": "フレームに入力した内容を消しました",   // B-5f2e (r5720 line 6)
   "this page": "このページ",   // B-5f2e (r5720 line 6)
   "Take over and type the username and password into Chrome’s sheet — the agent never sees them": "引き継いで Chrome のシートにユーザー名とパスワードを入力してください — エージェントには見えません",

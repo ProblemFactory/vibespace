@@ -1001,7 +1001,7 @@ function armAndPrepareTargetExpr(slot, secret, needDocFocus = false) {   // r574
     }
     if (${JSON.stringify(Boolean(needDocFocus))} && !(typeof document.hasFocus === 'function' && document.hasFocus())) {   // r5747 (b): the page's focus is NOT in this frame — typed text would go where it is
       if (typeof window.vsFocusGuardCleanup === 'function') { try { window.vsFocusGuardCleanup(); } catch {} window.vsFocusGuardCleanup = null; }
-      return { ok: false, code: 'login_form_changed', why: 'frame_not_focused', error: 'the page\'s focus is not in the frame the field sits in — nothing was typed' };
+      return { ok: false, code: 'login_form_changed', why: 'frame_not_focused', error: 'the focus of the page is not in the frame the field sits in — nothing was typed' };   // (no apostrophe: this text is inside the page script's template)
     }
 
     return { ok: true, framesArmed: savedFrames.length };

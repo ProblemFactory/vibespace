@@ -1314,15 +1314,16 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
     if (!lf || !lf.frame) return { ok: true, cleared: false };
     const svs = [...new Set([...scrubValuesForLogin(w.profileId, lf.loginId, lf.also), ...((LF().valuesForTarget?.(secretKeyOf(e, lf), lf.isoContextId || 0)) || [])])].filter((x) => typeof x === 'string' && x);
     const wr = svs.length && docSidOf(e, lf) ? await LF().wipeTabTypedInputs({ call: (m, p) => call(w, m, p, docSidOf(e, lf), 1500), frameId: lf.frame.tid ? '' : lf.frame.frameId, targetId: secretKeyOf(e, lf), contextId: lf.isoContextId || 0, secretValues: svs, allowTypedHeuristic: false, maxScanPositions: wipeMaxScanPositions }).catch(() => null) : null;
-    if (e.liveFill !== lf) return { ok: true, cleared: true };   // (the fill ended on its own road meanwhile)
+    if (!e.liveFill) return { ok: true, cleared: true };   // (the fill ended on its own road meanwhile: none stands)
+    if (e.liveFill !== lf) return { ok: false, code: 'login_check_failed', why: 'refilled', error: 'A sign-in was filled on this tab again while VibeSpace cleared it — nothing is cleared; press Clear again, or reload or leave the page' };   // r5758: a fill stands AGAIN (another fill, a re-arm) — never «cleared»
     if (!(wr && wr.ok === true && wr.verifiedEmpty === true)) {   // r5747 MUST 1: NOT VERIFIED — held, never «cleared»: the frame's lock and fence stay
-      lf.unknownTyped = true; lf.holdReason = BL().HOLD_UNKNOWN_TYPED;
+      if (!lf.holdReason) { lf.unknownTyped = true; lf.holdReason = BL().HOLD_UNKNOWN_TYPED; }   // (r5758: a stronger hold it finds — the value shown — is kept)
       if (e.liveFillTimer) { clearTimeout(e.liveFillTimer); e.liveFillTimer = null; }   // (an unknown-typed hold ends when the tab leaves the page)
       recordFenceAudit(w.profileId, lf, 'person-clear-unverified');
       syncTabCredIntercept(w, e);
       syncPersistedLoginFences(w.profileId);
       try { keeper?.pushPaintIfMoved?.(); } catch { /* the sweep's tick */ }
-      return { ok: false, code: 'login_check_failed', error: 'VibeSpace could not make sure what was typed in the frame is gone — reload or leave the page, or close the tab; until then the agent waits' };
+      return { ok: false, code: 'login_check_failed', why: 'unverified', error: 'VibeSpace could not make sure what was typed in the frame is gone — reload or leave the page, or close the tab; until then the agent waits' };
     }
     clearLiveFillOnTab(w, e, 'person-cleared', { audit: true });
     return { ok: true, cleared: true };
@@ -5864,6 +5865,9 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
         if (myActiveFill) { myActiveFill.wantOrigin = pre.origin; myActiveFill.topFrameId = fo.iso.topFrameId; myActiveFill.isoContextId = Number(fo.iso.contextId) || 0; }
       }
     }
+    // r5758 MUST: WHILE A FRAME's FILL STANDS on the tab, the only vault fill that passes is one into THAT SAME frame (decided above, where
+    // the field is known) — a top-page field, by its ref or a selector, is refused by name and nothing is armed (the frame's lock stands)
+    if (e.liveFill && e.liveFill.frame && !frameRoad) return { ok: false, code: 'login_fill_live', error: `a sign-in filled in a frame of this tab (${e.liveFill.frame.origin || 'another site'}) waits for the user's press — only a vault fill into that same frame passes; nothing was filled` };
     if (frameSite && !frameRoad) return pre0;   // B-5f2e: a login of another site whose field is not in a frame of that site — refused as before
     if (checkOnly) return pre;
 
