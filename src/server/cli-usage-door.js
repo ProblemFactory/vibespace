@@ -33,9 +33,16 @@
 //   · AN ANSWER NOT UNDERSTOOD IS NOT ASKED AGAIN (主开发 r5799 law 2 — the Antigravity row's usage stood five days old while its
 //     automatic reads asked, and wrote nothing, after every stretch of work): after ONE 'unparsed' answer for an account (any
 //     caller's), its automatic reads (a wall, a stretch of work) stop until the hub restarts, as they do on a turn; said ONCE in
-//     the journal. A person's press still reads once and is told the same (`i18n`: the words in the person's language). Law 3:
+//     the journal. A person's press still reads once and is told the same (the reply's code: the client says its words, r5868). Law 3:
 //     the account's read record keeps the mark (src/door-reads.js noteDoorAnswer — `unreadAt`, cleared by the next reading), so
 //     its row says why its number is old.
+//   · THE FOLLOW (主开发 r5868): (1) A GOOD READ LIFTS THE STOP IT PROVES WRONG — a reading understood (a person's press) ends the
+//     «not understood» stop, said once; never the stop a started turn sets; no read is added, only a stop this door made ends.
+//     (2) EVERY CAUSE THE DOOR NAMES is kept on the record (`unreadCode`): the program not found ('not-installed'), a start that
+//     failed ('spawn-failed'), no answer in time ('timeout' — the door's own 30 s bound killed the run), no answer ('no-answer'),
+//     an error answer ('error'), signed out ('login-needed'), a turn ('turn-started'), a reading the write path refused
+//     ('write-refused'), not understood ('unparsed'). The words a person reads for each are the client's (src/lib/manage-agents.js
+//     READ_FAILURE: the row beside the age, and a press's toast) — this door answers the code.
 // Answers { ok, status, … } — the route maps it to HTTP. Spawns nothing at require time; no backend-id branch.
 const path = require('path');
 const { spawn } = require('child_process');
@@ -50,8 +57,7 @@ const TIMEOUT_MS = 30000;
 // the key of a vendor's OWN row for its automatic usage reads, in its harness settings table (Antigravity's: antigravity.autoUsageReads)
 const AUTO_READS_KEY = 'autoUsageReads';
 const STDOUT_CAP = 262144;
-// r5799 law 2: the words a press is told (en — the i18n key is the sentence; {name} = the harness's label) and the stop's why
-const UNREAD_WORDS = '{name} answered in a shape VibeSpace cannot read yet — nothing was written or guessed. Its automatic usage reads of this account stopped until the hub restarts; ⋯ Re-check still reads once.';
+// r5799 law 2: the stop's why (the words a person reads are the client's, keyed by the reply's code — r5868 (2))
 const UNREAD_WHY = 'its last usage answer was in a shape no capture pins (not understood) — nothing written, never guessed';
 
 /** Run `cmd argv` once with `env`/`cwd`; resolves { code, stdout, stderr, error }. stdin is a closed pipe. */
@@ -59,16 +65,16 @@ function runOnce(spawnImpl, cmd, argv, { env, cwd, timeoutMs = TIMEOUT_MS }) {
   return new Promise((resolve) => {
     let child;
     try { child = spawnImpl(cmd, argv, { env, cwd, stdio: ['pipe', 'pipe', 'pipe'] }); } catch (e) { resolve({ code: null, stdout: '', stderr: '', error: e }); return; }
-    let stdout = '', stderr = '', error = null, done = false;
+    let stdout = '', stderr = '', error = null, done = false, timedOut = false;
     // ckpt61 cure 2: the error listener before any pipe — a start that fails at once (a full file table) has no pipes and its
     // 'error' queued; a pipe read first threw and the error then found no listener (the hub ended). Its 'close' follows (node's
     // maybeClose), and answers it with the error, as a failed start always did
     child.on('error', (e) => { error = e; });
-    const timer = setTimeout(() => { try { child.kill('SIGKILL'); } catch { } }, timeoutMs);
+    const timer = setTimeout(() => { timedOut = true; try { child.kill('SIGKILL'); } catch { } }, timeoutMs);   // r5868 (2): the bound's own kill is named
     try { child.stdin.end(); } catch { }
     if (child.stdout) child.stdout.on('data', (d) => { if (stdout.length < STDOUT_CAP) stdout += d; });
     if (child.stderr) child.stderr.on('data', (d) => { if (stderr.length < 65536) stderr += d; });
-    child.on('close', (code, sig) => { if (done) return; done = true; clearTimeout(timer); resolve({ code: sig ? `signal ${sig}` : code, stdout, stderr, error }); });
+    child.on('close', (code, sig) => { if (done) return; done = true; clearTimeout(timer); resolve({ code: sig ? `signal ${sig}` : code, stdout, stderr, error, timedOut }); });
   });
 }
 
@@ -87,13 +93,13 @@ function createCliUsageDoor({ accounts, harnessOf, cliCmds, cacheDir, usageWrite
   const lastAt = new Map();   // account id → when a person last read it (the once-a-minute pace)
   const inflight = new Map(); // account id → the read in flight (two presses share it)
   const lastRunMono = new Map();   // account id → the steady clock at its last run in THIS life (law A2: a wall-clock step moves nothing)
-  const stopped = new Map();  // account id → why: the judge saw a turn, or an answer it could not read (r5799) — every AUTOMATIC caller stops for that account (law A)
+  const stopped = new Map();  // account id → why: the judge saw a turn, or an answer it could not read (r5799; a reading understood lifts that one, r5868) — every AUTOMATIC caller stops for that account (law A)
   const saidStop = new Set();   // r5799 law 2: the stops this door SAID in the journal (an answer not understood) — the wall's and the after-turn road's own lines stay quiet about them
   // r5799 law 3: the account's last answer understood or not, on its read record (written only when the mark moves; never awaited)
-  const noteAnswer = (id, understood, at) => { try { doorReads.noteDoorAnswer(cacheDir, id, { understood, atMs: at }, { writer: countWriter, log }); } catch (e) { log(`[cli-usage] ${id}: the answer's mark was not kept: ${e.message}`); } };
+  const noteAnswer = (id, understood, at, code = null) => { try { doorReads.noteDoorAnswer(cacheDir, id, { understood, atMs: at, code: !understood && stopped.get(id) === UNREAD_WHY ? 'unparsed' : code }, { writer: countWriter, log }); } catch (e) { log(`[cli-usage] ${id}: the answer's mark was not kept: ${e.message}`); } };
   async function readOnce(id, a, be, od, caller) {
     const cmd = await cliCmds.check(be, { force: true });
-    if (!cmd) return { ok: false, status: 409, code: 'not-installed', error: `${harnessOf(be)?.label || be} is not installed on this machine` };
+    if (!cmd) { noteAnswer(id, false, now(), 'not-installed'); return { ok: false, status: 409, code: 'not-installed', error: `${harnessOf(be)?.label || be} is not installed on this machine` }; }
     let spawnEnv = null;
     try { spawnEnv = accounts.resolveForSpawn(id, be); } catch (e) { if (e && e.code === 'accounts_unread') return { ok: false, status: 503, code: 'accounts_unread', error: e.message }; if (e && /^providers_/.test(String(e.code || ''))) return { ok: false, status: e.code === 'providers_unread' ? 503 : 409, code: e.code, error: e.message }; return { ok: false, status: 409, code: 'login-needed', loginNeeded: true, error: e.message }; }   // the B-f276 family (r2947): a held list is never «sign in again»; (lane lg-providers, r3106 (3)) a held provider list is neither: its held code 503, the two that are no holds 409
     if (!spawnEnv || !spawnEnv.localEnv) return { ok: false, status: 409, code: 'no-account-env', error: 'this account has no spawn environment of its own' };
@@ -108,31 +114,35 @@ function createCliUsageDoor({ accounts, harnessOf, cliCmds, cacheDir, usageWrite
     if (!counted) { log(`[cli-usage] ${be} ${id}: the read count could not be written — not read (${caller})`); return { ok: false, status: 503, code: 'count-failed', error: 'the read count could not be written — nothing was read' }; }
     lastRunMono.set(id, mono());
     const r = await runOnce(spawnImpl, cmd, od.argv, { env, cwd: od.cwdOf(spawnEnv.localEnv), timeoutMs });
-    if (r.error) return { ok: false, status: 502, code: 'spawn-failed', error: `could not run ${path.basename(cmd)}: ${r.error.message}` };
+    if (r.error) { noteAnswer(id, false, at, 'spawn-failed'); return { ok: false, status: 502, code: 'spawn-failed', error: `could not run ${path.basename(cmd)}: ${r.error.message}` }; }
     const j = od.judge({ code: r.code, stdout: r.stdout, stderr: r.stderr, measuredAt: at });
     if (j.verdict === 'turn-started') {
       stopped.set(id, j.why);   // ONE stop per account for every automatic caller (the wall's, the after-turn's), until the hub restarts
       log(`[cli-usage] ${be} ${id}: STOP — ${j.why} (nothing written; no automatic read of this account until the hub restarts)`);
-      return { ok: false, status: 502, code: 'turn-started', error: j.why };
+      noteAnswer(id, false, at, 'turn-started');
+      return { ok: false, status: 502, code: 'turn-started', stopped: true, error: j.why };
     }
-    if (j.verdict === 'auth-required') return { ok: false, status: 409, code: 'login-needed', loginNeeded: true, error: j.why };
+    if (j.verdict === 'auth-required') { noteAnswer(id, false, at, 'login-needed'); return { ok: false, status: 409, code: 'login-needed', loginNeeded: true, error: j.why }; }
+    // r5868 (2): the door's own bound killed the run — no answer IN TIME, whatever part of one came (a turn still wins above)
+    if (r.timedOut && j.verdict !== 'reading') { noteAnswer(id, false, at, 'timeout'); return { ok: false, status: 504, code: 'timeout', error: `${harnessOf(be)?.label || be} gave no answer within ${Math.round(timeoutMs / 1000)} s` }; }
     if (j.verdict === 'unparsed') {   // r5799 law 2: not understood ⇒ the automatic reads stop (once, said once); law 3: the mark kept
       if (!stopped.has(id)) {
         stopped.set(id, UNREAD_WHY); saidStop.add(id);
         log(`[cli-usage] ${be} ${id}: its usage answer was not understood (${j.why}) — nothing written; no automatic read of this account until the hub restarts`);
       }
-      noteAnswer(id, false, at);
-      const params = { name: harnessOf(be)?.label || be };
-      return { ok: false, status: 502, code: 'unparsed', stopped: true, error: UNREAD_WORDS.replace('{name}', params.name), i18n: { key: UNREAD_WORDS, params } };
+      noteAnswer(id, false, at, 'unparsed');
+      return { ok: false, status: 502, code: 'unparsed', stopped: true, error: `${harnessOf(be)?.label || be} answered in a shape VibeSpace cannot read yet — nothing written, never guessed; its automatic reads stop until an answer is read or the hub restarts` };
     }
-    if (j.verdict !== 'reading') return { ok: false, status: 502, code: j.verdict, error: j.why };
+    if (j.verdict !== 'reading') { noteAnswer(id, false, at, j.verdict); return { ok: false, status: 502, code: j.verdict, error: j.why }; }
     const set = { ...j.reading, identity: id };
     // the file names its harness (`backend`): its projected buckets must never be lifted as claude's (usage-cache-write)
     // r3285 (2): the door's reading is the CLI's whole usage panel — the vendor's whole statement: after torn bytes it ends the unknown
     const w = usageWrite.writeReading({ cacheDir, key: id, set, extras: { backend: be }, source: od.source, backend: be, wholeStatement: true });
-    if (!w || !w.ok) return { ok: false, status: 500, code: 'write-refused', error: (w && (w.why || (w.errors || []).join('; '))) || 'the write path refused the reading' };
+    if (!w || !w.ok) { noteAnswer(id, false, at, 'write-refused'); return { ok: false, status: 500, code: 'write-refused', error: (w && (w.why || (w.errors || []).join('; '))) || 'the write path refused the reading' }; }
     noteAnswer(id, true, at);   // law 3: an answer understood clears the mark
-    return { ok: true, status: 200, key: id, shape: j.shape, fetchedAt: set.fetchedAt, limits: set.limits.length };
+    // r5868 (1): A GOOD READ LIFTS THE STOP IT PROVES WRONG — the «not understood» stop only (a turn's stop stands), said once
+    if (stopped.get(id) === UNREAD_WHY) { stopped.delete(id); saidStop.delete(id); log(`[cli-usage] ${be} ${id}: a usage answer was understood — the automatic reads of this account resume`); }
+    return { ok: true, status: 200, key: id, shape: j.shape, fetchedAt: set.fetchedAt, limits: set.limits.length, ...(stopped.has(id) ? { stopped: true } : {}) };
   }
   return {
     PACE_MS: paceMs,

@@ -785,6 +785,40 @@ export function rosterUsageSnapshot(stamp, maps) {
   return u ? { u, est, backend } : null;
 }
 
+/** WHY A ROW'S NUMBER IS OLD (主开发 r5799 law 3 + r5868 (2)): the cause of the account's last read that wrote nothing — the door's
+ *  code, on the read record (`reads.unreadCode`) and in a press's reply (`code`) — → [the short words beside the age, the
+ *  sentence: the cell's title and the press's toast]. ONE table: the row and the toast say the same words. Every cause the door
+ *  names has its own; another code reads as the last row («the last read wrote nothing»). */
+export const READ_FAILURE = Object.freeze({   // the short words fit the 72 px cell beside the age (two short lines at most)
+  unparsed: ['not understood', 'The CLI answered in a shape VibeSpace cannot read yet — nothing was written or guessed.'],
+  timeout: ['no answer in time', 'The CLI gave no answer in time — nothing was read.'],
+  'no-answer': ['no answer', 'The CLI ended without an answer — nothing was read.'],
+  'not-installed': ['CLI not found', 'The CLI is not installed on this machine, so its usage cannot be read.'],
+  'spawn-failed': ['could not start', 'The CLI could not be started — nothing was read.'],
+  error: ['read failed', 'The CLI answered with an error — nothing was written.'],
+  'login-needed': ['signed out', 'The CLI says this account is signed out — sign in again to read its usage.'],
+  'turn-started': ['showed a turn', 'The usage command showed a turn — nothing was written.'],
+  'write-refused': ['not kept', 'The reading could not be kept — nothing was written.'],
+});
+const READ_FAILURE_ANY = ['read wrote nothing', 'The last usage read wrote nothing.'];
+/** [short, sentence] of a cause code, translated; null for none. PURE. */
+export function readFailureWords(code) {
+  if (!code) return null;
+  const [s, w] = (Object.prototype.hasOwnProperty.call(READ_FAILURE, code) ? READ_FAILURE[code] : READ_FAILURE_ANY);
+  return [t(s), t(w)];
+}
+/** THE PRESS's REASON (the ⋯ Re-check toast): the same sentence the row says for a cause the door NAMES (a refusal before any
+ *  read — the count not written, the accounts list unread … — keeps the door's own words); a stop the answer set says how long it
+ *  holds. PURE. */
+export function usageNotReadReason(u) {
+  if (!u || !Object.prototype.hasOwnProperty.call(READ_FAILURE, u.code)) return (u && u.error) || '';
+  return `${readFailureWords(u.code)[1]}${u.stopped ? ' ' + stopWords(u.code) : ''}`;
+}
+/** How long a stop holds, said to the person who pressed (a turn's never lifts by a read; «not understood» lifts by one). PURE. */
+export function stopWords(code) {
+  return code === 'unparsed' ? t('Its automatic usage reads wait until an answer is understood (⋯ Re-check reads once) or the hub restarts.') : t('Its automatic usage reads stay stopped until the hub restarts.');
+}
+
 /** A NAMED ACCOUNT'S ON-DEMAND READING AS ROSTER DONUTS (lane antigravity-card-fixes): the typed limit set a person's
  *  Re-check left (/api/usage `homeAccounts` — antigravity's `agy -p /usage`) → the view the shared renderer
  *  (`_acctUsageHtml`) draws: one donut per window, each limit's 5h before its 7d, as a legacy-shaped bucket
@@ -793,7 +827,7 @@ export function rosterUsageSnapshot(stamp, maps) {
  *  spend is not drawn (lane agy-wall-signal: `Number(null)` is 0 — a spend-less window drew a 0 % donut; the gauge law:
  *  no reading is «no reading», never 0 %). null = nothing to draw. PURE, exported for the gate.
  *  主开发 r5799: a window NOT STARTED (the vendor stated it wholly unused, with no reset) draws at 0 % with no countdown and its
- *  tooltip says so; `unreadAt` = the account's last answer NOT UNDERSTOOD since this reading (law 3: the cell says why its
+ *  tooltip says so; `unreadAt` / `unreadCode` = since when the account's reads wrote nothing after this reading, and why (law 3 + r5868: the cell says why its
  *  number is old, beside the age). */
 export function onDemandUsageView(r) {
   if (!r || !Array.isArray(r.limits) || !r.limits.length) return null;
@@ -806,12 +840,12 @@ export function onDemandUsageView(r) {
       windows.push({
         label: String(w.kind || '?').slice(0, 3), kind: w.kind === '5h' ? 'fiveHour' : 'weekly',
         utilization: used / 100, ...(w.resetsAt ? { resetsAt: w.resetsAt } : {}), ...(w.state && w.state !== 'running' ? { state: w.state } : {}),
-        tip: `${l.name || l.limitId} · ${names[`${l.limitId}/${w.kind}`] || w.kind} ${Math.round((100 - used) * 100) / 100}%${!w.resetsAt && !used ? ' · ' + t('not started — no reset yet') : ''}`,
+        tip: `${l.name || l.limitId} · ${names[`${l.limitId}/${w.kind}`] || w.kind} ${Math.round((100 - used) * 100) / 100}%${w.state === 'unknown' && !w.resetsAt && !used ? ' · ' + t('not started — no reset yet') : ''}`,   // keyed on the window's state (r5868)
       });
     }
   }
-  const unreadAt = Number(r.reads && r.reads.unreadAt) || 0;
-  return windows.length ? { windows, fetchedAt: r.fetchedAt || null, ...(unreadAt > (Number(r.fetchedAt) || 0) ? { unreadAt } : {}) } : null;
+  const unreadAt = Number(r.reads && r.reads.unreadAt) || 0, unreadCode = (r.reads && r.reads.unreadCode) || 'unparsed';
+  return windows.length ? { windows, fetchedAt: r.fetchedAt || null, ...(unreadAt > (Number(r.fetchedAt) || 0) ? { unreadAt, unreadCode } : {}) } : null;
 }
 
 /** THE DAY'S READS OF AN ACCOUNT (lane usage-predict, 2026-11-15; law A3): how often its CLI was asked for its usage today —
@@ -820,7 +854,7 @@ export function onDemandUsageView(r) {
 export function doorReadsNote(r, { reading = true } = {}) {
   const n = Math.max(0, Math.floor(Number(r && r.total) || 0));
   // r5799 law 3: an account with NO reading whose last answer was not understood says so here (its usage cell has nothing to draw)
-  return [n ? t('usage read {n}× today', { n }) : '', !reading && r && Number(r.unreadAt) > 0 ? t('last read not understood') : ''].filter(Boolean).join(' · ');
+  return [n ? t('usage read {n}× today', { n }) : '', !reading && r && Number(r.unreadAt) > 0 ? readFailureWords(r.unreadCode || 'unparsed')[0] : ''].filter(Boolean).join(' · ');
 }
 /** …its title: the split by caller (a person, a usage wall, the end of a stretch of work); '' when nothing was read today. */
 export function doorReadsLine(r) {
@@ -2092,9 +2126,10 @@ export function installManageAgents(App, ctx = {}) {
     // the roster) and folded into the narrow pill's tooltip.
     const next = accountResetEta(buckets.map(([label, p, , x, kind, , words]) => ({ bucket: x, pct: p, label: words || label, spentPct: 100 - THRESH[kind].hard })), now);
     const nextTip = next ? nextTipFor(next) : '';
-    // r5799 law 3: THE LAST READ WAS NOT UNDERSTOOD (an on-demand reading's `unreadAt`) — said in words beside the age (the narrow
-    // pill says it too: there the cluster and its age are hidden), never only an old number
-    const unreadLine = u.unreadAt ? t('Its usage answers came in a shape VibeSpace cannot read yet (first {when}) — nothing was guessed, so these numbers are from {age}.', { when: agoText(u.unreadAt), age: u.fetchedAt ? agoText(u.fetchedAt) : '?' }) : '';
+    // r5799 law 3 + r5868 (2): WHY THE NUMBER IS OLD (an on-demand reading's `unreadAt` / `unreadCode`) — said in words beside the age
+    // (the narrow pill says it too: there the cluster and its age are hidden), never only an old number
+    const unreadWords = u.unreadAt ? readFailureWords(u.unreadCode || 'unparsed') : null;
+    const unreadLine = unreadWords ? `${unreadWords[1]} ${t('No read has written anything since {when}; these numbers are from {age}.', { when: agoText(u.unreadAt), age: u.fetchedAt ? agoText(u.fetchedAt) : '?' })}` : '';
     let mini = '', etaTitle = '';
     if (buckets.length) {
       const [wl, wp, wEst, wx, , wUn, wWords] = buckets.reduce((a, b) => (b[1] > a[1] ? b : a));
@@ -2104,12 +2139,12 @@ export function installManageAgents(App, ctx = {}) {
       if (wEta) etaTitle = `${wWords || wl} ${t('resets in {dur}', { dur: fmtEta(resetMs(wx)) })}`;
       // the cap ring's words when the reading has no cap figure (not read) — the narrow pill's tooltip says them too
       const tip = [cap && cap.state !== 'read' ? cap.tip : '', buckets.map(([l, p, isE, , , un, words]) => `${words ? `${words}:` : l} ${isE ? t('est {pct}%', { pct: p }) : p + '%'}${un ? ` (${t('reset · unconfirmed')})` : ''}`).join(' · '), etaTitle, nextTip, unreadLine].filter(Boolean).join(' · ');
-      mini = `<span class="acct-usage-mini${wEst ? ' acct-mini-est' : ''}${wUn ? ' acct-mini-unconfirmed' : ''}" style="color:${wUn ? 'var(--text-secondary)' : wc}" title="${escHtml(tip)}">${allUn ? escHtml(t('reset · unconfirmed')) : `${escHtml(wl)} ${wp}%`}${wEta ? ' · ' + escHtml(wEta) : ''}${unreadLine ? ' · ' + escHtml(t('last read not understood')) : ''}</span>`;
+      mini = `<span class="acct-usage-mini${wEst ? ' acct-mini-est' : ''}${wUn ? ' acct-mini-unconfirmed' : ''}" style="color:${wUn ? 'var(--text-secondary)' : wc}" title="${escHtml(tip)}">${allUn ? escHtml(t('reset · unconfirmed')) : `${escHtml(wl)} ${wp}%`}${wEta ? ' · ' + escHtml(wEta) : ''}${unreadWords ? ' · ' + escHtml(unreadWords[0]) : ''}</span>`;
     }
     // THE PROBE NOTE (acctProbeNote, lane auto-cli-oat-unprobeable): why this reading ages — never probed / the last probe's
     // failure; a failure older than the reading it would explain is not said
     const probeLine = probeNote && probeNote.text && !(probeNote.at && u.fetchedAt > probeNote.at) ? probeNote.text : '';
-    const unreadHtml = unreadLine ? `<span class="acct-usage-notread" title="${escHtml(unreadLine)}">${escHtml(t('last read not understood'))}</span>` : '';
+    const unreadHtml = unreadWords ? `<span class="acct-usage-notread" title="${escHtml(unreadLine)}">${escHtml(unreadWords[0])}</span>` : '';
     const ageTitle = [age != null ? t('Last refreshed {n} min ago', { n: age }) : '', etaTitle, probeLine, unreadLine].filter(Boolean).join(' · ');
     // PAID OVERAGE (design §1.4 + D3): this roster is where the owner picks a
     // switch target, and an overage member's donuts are the friendliest ones on
@@ -2587,12 +2622,12 @@ export function installManageAgents(App, ctx = {}) {
         // antigravity-card-fixes); the answer lands in /api/usage's homeAccounts, re-read here so the row paints now
         if (r?.loggedIn) {
           try { u = await fetchJson(`/api/accounts/home-subscription/${encodeURIComponent(id)}/usage`, { method: 'POST' }); } catch { u = null; }
-          if (u?.ok || u?.code === 'unparsed') { try { const d = await fetchJson('/api/usage'); if (d) this._applyUsage?.(d); } catch { } }   // r5799: an answer not understood repaints the row's words now
+          if (u?.ok || (u && READ_FAILURE[u.code])) { try { const d = await fetchJson('/api/usage'); if (d) this._applyUsage?.(d); } catch { } }   // r5799 / r5868: a read that wrote nothing repaints the row's words now
         }
         const name = r?.email || r?.name || '';
         showToast(!r?.loggedIn ? t('Still not signed in — open “Add {login} account…” to finish the login.', { login })
-          : u?.ok ? t('✓ Signed in as {name} — usage read', { name })
-          : u && !u.throttled && u.code !== 'no-reading' ? t('✓ Signed in as {name} — usage not read: {reason}', { name, reason: (u.i18n && u.i18n.key ? t(u.i18n.key, u.i18n.params || {}) : u.error) || t('server unreachable') })
+          : u?.ok ? t('✓ Signed in as {name} — usage read', { name }) + (u.stopped ? ' · ' + stopWords('turn-started') : '')
+          : u && !u.throttled && u.code !== 'no-reading' ? t('✓ Signed in as {name} — usage not read: {reason}', { name, reason: usageNotReadReason(u) || t('server unreachable') })   // r5868 (2): the row's own words for that cause
           : t('✓ Signed in as {name}', { name }), { type: !r?.loggedIn ? 'error' : undefined });
         refresh();
       };

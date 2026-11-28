@@ -9,9 +9,10 @@
 // from `lastReadAt` — the later of the account's last RECORDED reading (its cache file's `fetchedAt`) and the door's last run
 // (a run that wrote nothing counts too: it was a request all the same). The day is the hub's local day (the row says «today»).
 // THE LAST ANSWER NOT UNDERSTOOD (主开发 r5799 law 3 — the Antigravity row's usage stood five days old and said only its age):
-// `unreadAt` = when the account's CLI last answered in a shape the judge could not read, kept until an answer it reads. Its
-// SECOND writer, noteDoorAnswer (the door, after the answer is judged), writes only when the mark moves; bumpDoorRead carries
-// it. On disk, so the row still says why its number is old after a hub restart.
+// `unreadAt` = since when the account's reads have written nothing (the first read that failed), `unreadCode` = the cause of the
+// last one (主开发 r5868 (2): every cause the door names — 'unparsed', 'timeout', 'not-installed', …), both kept until an answer is
+// read. Its SECOND writer, noteDoorAnswer (the door, after the answer is judged), writes only when the mark moves; bumpDoorRead
+// carries it. On disk, so the row still says why its number is old after a hub restart.
 const fs = require('fs');
 const path = require('path');
 
@@ -41,7 +42,8 @@ function readDoorReads(cacheDir, key) {
 /** Today's count by caller (zeros when the record is another day's) and the last run. PURE. */
 function todayOf(rec, nowMs) {
   const same = !!rec && rec.day === dayOf(nowMs);
-  const out = { day: dayOf(nowMs), total: 0, lastAt: (rec && Number(rec.lastAt)) || null, unreadAt: (rec && Number(rec.unreadAt) > 0 && Number(rec.unreadAt)) || null };
+  const out = { day: dayOf(nowMs), total: 0, lastAt: (rec && Number(rec.lastAt)) || null, unreadAt: (rec && Number(rec.unreadAt) > 0 && Number(rec.unreadAt)) || null,
+    unreadCode: (rec && Number(rec.unreadAt) > 0 && typeof rec.unreadCode === 'string' && rec.unreadCode) || null };
   for (const c of CALLERS) { out[c] = same ? Math.max(0, Math.floor(Number(rec[c]) || 0)) : 0; out.total += out[c]; }
   return out;
 }
@@ -54,7 +56,7 @@ function bumpDoorRead(cacheDir, key, caller, atMs, opts = {}) {
   const f = fileOf(cacheDir, key), prev = readDoorReads(cacheDir, key);
   const t = todayOf(prev, atMs);
   const next = { day: t.day, person: t.person, wall: t.wall, afterTurn: t.afterTurn, lastAt: Math.max(Number(atMs) || 0, Number(prev && prev.lastAt) || 0), lastBy: caller,
-    ...(t.unreadAt ? { unreadAt: t.unreadAt } : {}) };   // law 3: the last answer not understood stays until one is
+    ...(t.unreadAt ? { unreadAt: t.unreadAt, ...(t.unreadCode ? { unreadCode: t.unreadCode } : {}) } : {}) };   // law 3: the mark stays until an answer is read
   next[caller] += 1;
   mem.set(f, next);
   // a count that is not on disk is no count: memory goes back to what the file holds (the refused read never ran)
@@ -68,25 +70,29 @@ function bumpDoorRead(cacheDir, key, caller, atMs, opts = {}) {
   return Promise.resolve(w.durable(f)).then((ok) => (ok === true ? true : undo()), undo);
 }
 
-/** LAW 3's writer (主开发 r5799): the door judged an answer of the account's CLI — `understood` false (an answer in a shape no
- *  capture pins) marks the record `unreadAt` = atMs; true (a reading) clears it. Writes ONLY when the mark moves: a second answer
- *  not understood keeps the first one's instant (the row says «since»), a reading after a reading writes nothing. Memory at once,
- *  the file through the store writer, never awaited by the door. → a promise of true (on disk, or nothing to write) / false. */
-function noteDoorAnswer(cacheDir, key, { understood, atMs } = {}, opts = {}) {
+/** LAW 3's writer (主开发 r5799 / r5868): the door judged a read of the account's CLI — `understood` false marks the record
+ *  `unreadAt` (the FIRST failed read since the last reading: the row says «since») and `unreadCode` (the LAST one's cause); true (a
+ *  reading) clears both. Writes ONLY when the mark moves: a second failure of the same cause writes nothing, a reading after a
+ *  reading writes nothing. Memory at once, the file through the store writer, never awaited by the door; a write that FAILED puts
+ *  memory back as it was (the row says what the disk will say after a restart). → a promise of true (on disk, or nothing to
+ *  write) / false. */
+function noteDoorAnswer(cacheDir, key, { understood, atMs, code = null } = {}, opts = {}) {
   const writer = opts.writer || STORE_WRITER, log = opts.log || LOG;
   const f = fileOf(cacheDir, key), prev = readDoorReads(cacheDir, key);
   const marked = !!(prev && Number(prev.unreadAt) > 0);
-  if (understood ? !marked : marked) return Promise.resolve(true);
+  const cause = understood ? null : String(code || 'unparsed');
+  if (understood ? !marked : marked && (prev.unreadCode || 'unparsed') === cause) return Promise.resolve(true);
   const next = { ...(prev || {}) };
-  if (understood) delete next.unreadAt; else next.unreadAt = Number(atMs) || Date.now();
+  if (understood) { delete next.unreadAt; delete next.unreadCode; } else { next.unreadAt = marked ? Number(prev.unreadAt) : (Number(atMs) || Date.now()); next.unreadCode = cause; }
   mem.set(f, next);
+  const unmark = () => { if (mem.get(f) === next) mem.set(f, prev); return false; };   // r5868: a write that failed takes the mark back
   let w = null;
   try {
     w = typeof writer === 'function' ? writer() : writer;
     w.dirty(f, { name: 'door-reads.write', rank: 0, produce: () => JSON.stringify(mem.get(f)),
       onWritten: (ok, e) => { if (!ok) log(`[door-reads] ${f}: its write failed (${(e && (e.code || e.message)) || e})`); } });
-  } catch (e) { log(`[door-reads] ${f}: the writer threw (${e.message}) — the answer's mark is in memory only`); return Promise.resolve(false); }
-  return Promise.resolve(w.durable(f)).then((ok) => ok === true, () => false);
+  } catch (e) { log(`[door-reads] ${f}: the writer threw (${e.message}) — the answer's mark is not kept`); return Promise.resolve(unmark()); }
+  return Promise.resolve(w.durable(f)).then((ok) => (ok === true ? true : unmark()), unmark);
 }
 
 /** The account's last read, by any caller: the later of its recorded reading and the door's last run. */

@@ -26,7 +26,12 @@
 //      understood stops the account's automatic reads until the hub restarts, said once, a person's press still reads once and
 //      is told the same (law 2); the account's read record keeps the mark and its row says why its number is old (law 3).
 //      REDS (in ⑦): the release's parser (the capture → null), a parser reading ANY fraction at the epoch, the release's door
-//      (three reads), a door that keeps no mark, a door that never clears it, a door that stops a person's press too.
+//      (three reads), a door that keeps no mark, a door that never clears it, a door that stops a person's press too;
+//   ⑧b THE FOLLOW (主开发 r5868): a reading understood LIFTS the «not understood» stop (never a turn's); EVERY CAUSE the door names
+//      (the program not found, a start that failed, no answer in time, no answer, an error, signed out, a turn, a write refused)
+//      is kept on the record and said in its own words beside the age, and a failed press says the same words; a mark whose
+//      write failed is taken back. REDS (in ⑦): a door that lifts nothing, one that lifts a turn's stop too, one that names no
+//      timeout, a record that keeps a mark its write lost.
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
@@ -226,7 +231,7 @@ console.log('⑥ never a timer, one door, no vendor call');
   ok('…a limit signal (the wall the stream names — lane agy-wall-signal) but NO resume verb, so auto-resume stays derived off; pool stays false', h.quota.signalFromStream !== harnesses.NULL_QUOTA.signalFromStream && h.resume === null && capsOf('antigravity').autoResume.supported === false && capsOf('antigravity').pool === false);
   ok('…the on-demand reading is the descriptor\'s: argv, source, judge, the login dir as cwd, and ONE read per wall (onWallSignal — the owner\'s ruling A)', JSON.stringify(h.quota.onDemand.argv) === JSON.stringify(U.USAGE_ARGV) && h.quota.onDemand.source === 'cli-usage' && h.quota.onDemand.judge === U.judgeUsageAnswer && h.quota.onDemand.cwdOf({ HOME: '/r' }) === '/r/.vibespace-login' && h.quota.onDemand.onWallSignal === true);
   const door = read('src/server/cli-usage-door.js'), routes = read('src/server/account-usage-routes.js');
-  ok('the door arms no timer of its own (one setTimeout: the 30 s kill of its own child), no setInterval', (door.match(/setTimeout\(/g) || []).length === 1 && /setTimeout\(\(\) => \{ try \{ child\.kill\('SIGKILL'\)/.test(door) && !/setInterval/.test(door));
+  ok('the door arms no timer of its own (one setTimeout: the 30 s kill of its own child), no setInterval', (door.match(/setTimeout\(/g) || []).length === 1 && /setTimeout\(\(\) => \{ timedOut = true; try \{ child\.kill\('SIGKILL'\)/.test(door) && !/setInterval/.test(door));
   const srcFiles = (dir) => fs.readdirSync(path.join(REPO, dir), { withFileTypes: true }).flatMap((d) => d.isDirectory() ? (d.name === 'public' ? [] : srcFiles(path.join(dir, d.name))) : /\.js$/.test(d.name) ? [path.join(dir, d.name)] : []);
   const makers = [...srcFiles('src'), 'server.js'].filter((f) => /createCliUsageDoor\(/.test(read(f)) && !/cli-usage-door\.js$/.test(f));
   ok(`ONE door, made once (account-usage-routes), read by ONE route (a person's press) + handed to the wall road (src/server/stream-wall.js — test-agy-wall-signal ⑧) and the after-turn road (src/server/after-turn-read.js — test-agy-after-turn-read) (${makers.join(', ')})`, makers.length === 1 && makers[0] === 'src/server/account-usage-routes.js' && (routes.match(/usageDoor\.read\(/g) || []).length === 1 && /app\.post\('\/api\/accounts\/home-subscription\/:id\/usage'/.test(routes) && /usageDoor\.read\(req\.params\.id, \{ person: !isAgentBearer\(req\) \}\)/.test(routes) && (routes.match(/door: usageDoor/g) || []).length === 2 && /require\('\.\/stream-wall\.js'\)\.configure\(/.test(routes) && /require\('\.\/after-turn-read\.js'\)\.configure\(/.test(routes) && /door\.read\(key, \{ afterTurn: true \}\)/.test(read('src/server/after-turn-read.js')) && (read('src/server/stream-wall.js').match(/door\.read\(/g) || []).length === 1 && /door\.read\(key, \{ wall: true \}\)/.test(read('src/server/stream-wall.js')));
@@ -307,7 +312,7 @@ async function unreadLegs(DoorMod, tag) {
   leg('LAW 2: an automatic read answered in a shape not understood ⇒ unparsed, nothing written; the next after-turn read and the next wall read are REFUSED (stopped) — agy ran ONCE, not three times', r1.code === 'unparsed' && r2.code === 'stopped' && r3.code === 'stopped' && mine() === 1 && !fs.existsSync(path.join(CACHE, a2.id + '.json')), JSON.stringify({ r1: r1.code, r2: r2.code, r3: r3.code, runs: mine() }));
   leg('…said ONCE in the journal (the stop names the account and «until the hub restarts»), and the door marks it as said (stopSaid: the roads add no line)', said() === 1 && logs.some((l) => l.includes(a2.id) && /until the hub restarts/.test(l)) && door.stopSaid(a2.id) === true, logs.filter((l) => l.includes(a2.id)).join(' | ').slice(0, 300));
   step(); const p1 = await door.read(a2.id, { person: true });
-  leg('…A PERSON\'S PRESS still reads once and is TOLD THE SAME: unparsed, the words name the harness and the stop (i18n key + params), still said once', p1.code === 'unparsed' && mine() === 2 && (p1.error || '').startsWith(`${harnesses.get('antigravity').label} answered in a shape VibeSpace cannot read yet`) && /automatic usage reads of this account stopped until the hub restarts/.test(p1.i18n?.key || '') && p1.i18n?.params?.name === harnesses.get('antigravity').label && said() === 1, JSON.stringify(p1));
+  leg('…A PERSON\'S PRESS still reads once and is TOLD THE SAME: unparsed with the stop, its toast the row\'s own sentence for that cause and the wait, still said once', p1.code === 'unparsed' && p1.stopped === true && mine() === 2 && MA.usageNotReadReason(p1) === `${MA.readFailureWords('unparsed')[1]} Its automatic usage reads wait until an answer is understood (⋯ Re-check reads once) or the hub restarts.` && said() === 1, JSON.stringify(p1));
   const rec = DR.todayOf(DR.readDoorReads(CACHE, a2.id), clock.t);
   const row = DR.homeAccountEntry(W.readCacheObject(CACHE, a2.id), rec);
   leg('LAW 3: the account\'s read record keeps the FIRST answer not understood (unreadAt) — and /api/usage serves the row with it', rec.unreadAt === firstAt && row && row.reads.unreadAt === firstAt, JSON.stringify({ rec, row }));
@@ -317,10 +322,11 @@ async function unreadLegs(DoorMod, tag) {
   const p2 = await door.read(a2.id, { person: true });
   const rec2 = DR.todayOf(DR.readDoorReads(CACHE, a2.id), clock.t);
   step(); const r4 = await door.read(a2.id, { afterTurn: true });
-  leg('…a press answered in the 1.5.19 shape writes the reading and CLEARS the mark; the automatic reads stay stopped until the hub restarts', p2.ok === true && p2.limits === 2 && rec2.unreadAt === null && r4.code === 'stopped' && mine() === 3, JSON.stringify({ p2, rec2, r4: r4.code }));
+  const resumed = logs.filter((l) => l.includes(a2.id) && /the automatic reads of this account resume/.test(l)).length;
+  leg('…a press answered in the 1.5.19 shape writes the reading, CLEARS the mark and LIFTS the «not understood» stop (r5868 (1)): the next after-turn read RUNS, said once', p2.ok === true && p2.limits === 2 && rec2.unreadAt === null && r4.ok === true && mine() === 4 && resumed === 1 && door.stoppedWhy(a2.id) === null && door.stopSaid(a2.id) === false, JSON.stringify({ p2, rec2, r4: r4.code, resumed }));
   const door2 = mk();   // a new hub life
   step(); const r5 = await door2.read(a2.id, { afterTurn: true });
-  leg('…after a restart (a new door) the automatic read runs again', r5.ok === true && mine() === 4, JSON.stringify(r5));
+  leg('…after a restart (a new door) the automatic read runs too', r5.ok === true && mine() === 5, JSON.stringify(r5));
   return out;
 }
 const { EventEmitter } = await import('node:events');
@@ -336,27 +342,116 @@ for (const r of await unreadLegs(DOOR, 'real')) ok(r.name, r.pass, r.detail);
   MA.installManageAgents(App2, {});
   const html = new App2()._acctUsageHtml(v);
   const words = /<span class="acct-usage-notread" title="([^"]*)">([^<]*)<\/span><span class="acct-usage-age"/.exec(html);
-  ok('LAW 3 — THE ROW: a reading whose later answers were not understood carries the mark (onDemandUsageView unreadAt), and the cell says «last read not understood» BESIDE the age, the sentence as its title (every placeholder filled)', v && v.unreadAt === reading.reads.unreadAt && words && words[2] === 'last read not understood' && /^Its usage answers came in a shape VibeSpace cannot read yet \(first .+\) — nothing was guessed, so these numbers are from .+\.$/.test(words[1].replace(/&#39;|&apos;/g, "'")) && !/[{}]/.test(words[1]) && !/acct-usage-unread/.test(html), html.slice(0, 400));
+  ok('LAW 3 — THE ROW: a reading whose later answers were not understood carries the mark (onDemandUsageView unreadAt), and the cell says «not understood» BESIDE the age, the sentence as its title (every placeholder filled)', v && v.unreadAt === reading.reads.unreadAt && words && words[2] === 'not understood' && /^The CLI answered in a shape VibeSpace cannot read yet — nothing was written or guessed\. No read has written anything since .+; these numbers are from .+\.$/.test(words[1].replace(/&#39;|&apos;/g, "'")) && !/[{}]/.test(words[1]), html.slice(0, 400));
   const mini = /<span class="acct-usage-mini[^"]*"[^>]* title="([^"]*)">([^<]*)<\/span>/.exec(html);
-  ok('…THE NARROW PILL (the cluster and its age hidden below 340 px) says it too: visible words and the sentence in its title', mini && / · last read not understood$/.test(mini[2]) && /cannot read yet/.test(mini[1]), mini && mini[0]);
+  ok('…THE NARROW PILL (the cluster and its age hidden below 340 px) says it too: visible words and the sentence in its title', mini && / · not understood$/.test(mini[2]) && /cannot read yet/.test(mini[1]), mini && mini[0]);
   const noReading = { limits: [], fetchedAt: null, reads: { total: 1, person: 0, wall: 0, afterTurn: 1, unreadAt: c.fetchedAt } };
-  ok('…an account with NO reading says it on its identity line (its cell has nothing to draw); one with a reading leaves it to the cell', MA.doorReadsNote(noReading.reads, { reading: false }) === 'usage read 1× today · last read not understood' && MA.doorReadsNote(noReading.reads, { reading: true }) === 'usage read 1× today' && MA.doorReadsNote({ total: 0, unreadAt: 5 }, { reading: false }) === 'last read not understood' && MA.doorReadsNote(noReading.reads) === 'usage read 1× today');
+  ok('…an account with NO reading says it on its identity line (its cell has nothing to draw); one with a reading leaves it to the cell', MA.doorReadsNote(noReading.reads, { reading: false }) === 'usage read 1× today · not understood' && MA.doorReadsNote(noReading.reads, { reading: true }) === 'usage read 1× today' && MA.doorReadsNote({ total: 0, unreadAt: 5, unreadCode: 'timeout' }, { reading: false }) === 'no answer in time' && MA.doorReadsNote(noReading.reads) === 'usage read 1× today');
   const MAsrc = read('src/lib/manage-agents.js');
   ok('…both of the identity line\'s writers (the roster and the 8 s poll) hand whether the account holds a reading', (MAsrc.match(/doorReadsNote\(r, \{ reading: !!\(h && Array\.isArray\(h\.limits\) && h\.limits\.length\) \}\)/g) || []).length === 2);
   ok('…its class has its own rule (acct-usage-unread stays «no reading yet»)', /\.acct-usage-notread \{[^}]*font-size: 9px/.test(read('public/style.css')));
   const fresh = MA.onDemandUsageView({ ...reading, reads: { ...reading.reads, unreadAt: c.fetchedAt - 1000 } });
-  ok('…an answer not understood OLDER than the reading says nothing (the reading answered it)', fresh && !('unreadAt' in fresh) && !/acct-usage-unread/.test(new App2()._acctUsageHtml(fresh)));
+  ok('…an answer not understood OLDER than the reading says nothing (the reading answered it)', fresh && !('unreadAt' in fresh) && !/acct-usage-notread/.test(new App2()._acctUsageHtml(fresh)) && /acct-usage-notread/.test(html));   // r5868 (3): the class the page draws
   const set2 = judge(U, FIX2.envelope, AT2).reading;
   const v2 = MA.onDemandUsageView({ limits: set2.limits, fetchedAt: set2.fetchedAt, windowNames: set2.extra.windowNames });
   const notStarted = v2 && v2.windows.filter((x) => /Claude and GPT models/.test(x.tip));
   ok('LAW 1 — THE ROW: the unused group draws at 0 % with NO countdown, its tooltip «not started — no reset yet»; the used group keeps its resets', notStarted && notStarted.length === 2 && notStarted.every((x) => x.utilization === 0 && !('resetsAt' in x) && / · not started — no reset yet$/.test(x.tip)) && v2.windows.filter((x) => /Gemini/.test(x.tip)).every((x) => x.resetsAt > 1e9 && !/not started/.test(x.tip)), JSON.stringify(v2 && v2.windows));
-  const doorSrc = read('src/server/cli-usage-door.js');
-  const key = /const UNREAD_WORDS = '([^']+)';/.exec(doorSrc)?.[1];
   const ZH = read('src/lib/i18n-zh.js'), JA = read('src/lib/i18n-ja.js');
-  const keys = [key, 'not started — no reset yet', 'last read not understood', 'Its usage answers came in a shape VibeSpace cannot read yet (first {when}) — nothing was guessed, so these numbers are from {age}.'];
-  ok('…every new sentence has its zh and ja rows (the press\'s words, the tooltip, the cell, its title)', !!key && keys.every((k) => ZH.includes(JSON.stringify(k) + ':') && JA.includes(JSON.stringify(k) + ':')), keys.filter((k) => !(ZH.includes(JSON.stringify(k) + ':') && JA.includes(JSON.stringify(k) + ':'))).join(' | '));
+  const keys = [...Object.values(MA.READ_FAILURE).flat(), 'read wrote nothing', 'The last usage read wrote nothing.', 'not started — no reset yet', 'No read has written anything since {when}; these numbers are from {age}.', 'Its automatic usage reads wait until an answer is understood (⋯ Re-check reads once) or the hub restarts.', 'Its automatic usage reads stay stopped until the hub restarts.'];
+  ok(`…every sentence has its zh and ja rows (${keys.length}: each cause's two, the fallback, the tooltip, the title's tail, the two stops)`, keys.length === 24 && keys.every((k) => ZH.includes(JSON.stringify(k) + ':') && JA.includes(JSON.stringify(k) + ':')), keys.filter((k) => !(ZH.includes(JSON.stringify(k) + ':') && JA.includes(JSON.stringify(k) + ':'))).join(' | '));
   const MAs = read('src/lib/manage-agents.js');
-  ok('…the ⋯ Re-check toast says the door\'s words in the person\'s language (u.i18n), and an answer not understood repaints the row now', MAs.includes("reason: (u.i18n && u.i18n.key ? t(u.i18n.key, u.i18n.params || {}) : u.error) || t('server unreachable')") && MAs.includes("if (u?.ok || u?.code === 'unparsed') { try { const d = await fetchJson('/api/usage');"));
+  ok('…the ⋯ Re-check toast says the row\'s own words for the cause (usageNotReadReason), and a read that wrote nothing repaints the row now', MAs.includes("reason: usageNotReadReason(u) || t('server unreachable') })") && MAs.includes("if (u?.ok || (u && READ_FAILURE[u.code])) { try { const d = await fetchJson('/api/usage');"));
+}
+
+// ── ⑧b THE FOLLOW (主开发 r5868): every cause the door names, the lift, a turn's stop, a failed write ─────────
+console.log('⑧b every cause the door names is kept and said beside the age (a failed press says the same); a good read lifts only its own stop');
+const CAUSE_ANSWERS = {
+  turn: { code: 0, out: JSON.stringify({ conversation_id: 'c-9', status: 'SUCCESS', response: 'stand-in', duration_seconds: 1, num_turns: 1, usage: { input_tokens: 5 } }) + '\n' },
+  'no-answer': { code: 1, out: '' },
+  error: { code: 1, out: JSON.stringify({ conversation_id: '', status: 'ERROR', response: '', error: 'stand-in service error', num_turns: 0, usage: {} }) + '\n' },
+  auth: { code: 1, out: JSON.stringify({ conversation_id: '', status: 'ERROR', response: '', error: 'authentication required' }) + '\n', err: "Error: authentication required. Run 'agy' to log in, then retry.\n" },
+  reading: { code: 0, out: JSON.stringify(FIX2.envelope) + '\n' },   // its resets lie after the legs' clock (AT2)
+};
+async function causeLegs(DoorMod, tag) {
+  const out = [];
+  const leg = (name, pass, detail) => { if (typeof name !== 'string' || !name) throw new TypeError(`leg(name, pass): the name first (${typeof name})`); out.push({ name, pass: !!pass, detail }); };
+  const c = W.readCacheObject(CACHE, acct.id);
+  class App3 { }
+  MA.installManageAgents(App3, {});
+  const drawn = (code) => { const html = new App3()._acctUsageHtml(MA.onDemandUsageView({ limits: c.limits, fetchedAt: c.fetchedAt, windowNames: c.windowNames, reads: { total: 1, unreadAt: c.fetchedAt + 60e3, unreadCode: code } })); const m = /<span class="acct-usage-notread" title="([^"]*)">([^<]*)<\/span><span class="acct-usage-age"/.exec(html); return m ? { title: m[1].replace(/&#39;|&apos;/g, "'"), words: m[2] } : null; };
+  const owed = new Map();
+  const writer = { dirty(f, o) { owed.set(f, o); }, durable(f) { const o = owed.get(f); if (!o) return Promise.resolve(false); fs.writeFileSync(f, o.produce()); return Promise.resolve(true); } };
+  const cases = [
+    ['not-installed', { installed: false }],
+    ['spawn-failed', { spawnThrows: true }],
+    ['timeout', { hang: true }],
+    ['no-answer', { answer: 'no-answer' }],
+    ['error', { answer: 'error' }],
+    ['login-needed', { answer: 'auth' }],
+    ['turn-started', { answer: 'turn' }],
+    ['write-refused', { answer: 'reading', writeRefused: true }],
+  ];
+  for (const [cause, o] of cases) {
+    const a = am.createHomeSubscription('antigravity', { name: `Cause ${cause} ${tag}` });
+    fs.writeFileSync(path.join(a.dir, AGY.TOKEN_REL), 'LOGIN', { mode: 0o600 }); am.finalizeHomeSubscription(a.id);
+    const clock = { t: AT2, m: 1000 };
+    let answer = o.answer || 'reading';
+    const fake = (cmd, argv, opts) => {
+      if (o.spawnThrows) throw Object.assign(new Error('spawn stand-in EACCES'), { code: 'EACCES' });
+      const ch = new EventEmitter(); ch.stdout = new EventEmitter(); ch.stderr = new EventEmitter(); ch.stdin = { end() { } };
+      ch.kill = () => { setImmediate(() => ch.emit('close', null, 'SIGKILL')); };
+      if (!o.hang) { const x = CAUSE_ANSWERS[answer]; setImmediate(() => { if (x.out) ch.stdout.emit('data', x.out); if (x.err) ch.stderr.emit('data', x.err); ch.emit('close', x.code, null); }); }
+      return ch;
+    };
+    const door = DoorMod.createCliUsageDoor({ accounts: am, harnessOf: (id) => harnesses.get(id), cacheDir: CACHE,
+      cliCmds: { check: async (be, q) => (be === 'antigravity' && q && q.force === true && o.installed !== false ? STUB : null) },
+      agentEnv: () => ({ PATH: process.env.PATH }), setting: (k) => (k === 'antigravity.autoUsageReads' ? 'on' : 'manual'),
+      spawnImpl: fake, now: () => clock.t, mono: () => clock.m, log: () => { }, countWriter: writer, timeoutMs: 25,
+      ...(o.writeRefused ? { usageWrite: { writeReading: () => ({ ok: false, why: 'stand-in refusal' }) } } : {}) });
+    const p = await door.read(a.id, { person: true });
+    const rec = DR.todayOf(DR.readDoorReads(CACHE, a.id), clock.t);
+    const words = MA.readFailureWords(cause), d = drawn(cause);
+    leg(`CAUSE ${cause}: the press answers it, the record keeps it (unreadCode), the cell says its own words beside the age with its sentence as the title, and the press's toast says that SAME sentence`,
+      p.ok === false && p.code === cause && rec.unreadCode === cause && rec.unreadAt === AT2 && !!d && d.words === words[0] && d.title.startsWith(words[1] + ' No read has written anything since ') && MA.usageNotReadReason(p) === words[1] + (cause === 'turn-started' ? ' Its automatic usage reads stay stopped until the hub restarts.' : '') && (cause === 'turn-started') === (p.stopped === true) && words[0] !== MA.readFailureWords('unparsed')[0] && !/[{}]/.test(d.title),
+      JSON.stringify({ code: p.code, rec, d, words }));
+    if (cause === 'turn-started') {
+      answer = 'reading'; clock.t += 61e3; clock.m += 61e3;
+      const ok2 = await door.read(a.id, { person: true });
+      clock.t += 31 * 60e3; clock.m += 31 * 60e3;
+      const auto = await door.read(a.id, { afterTurn: true });
+      leg('…A TURN\'S STOP IS NEVER LIFTED by a good read (r5868 (1)): the press reads and clears the mark — its reply says the stop holds (the toast says so) — and the next after-turn read is still refused (stopped)', ok2.ok === true && ok2.stopped === true && DR.todayOf(DR.readDoorReads(CACHE, a.id), clock.t).unreadAt === null && auto.code === 'stopped' && !!door.stoppedWhy(a.id), JSON.stringify({ ok2: ok2.code || ok2.ok, auto: auto.code }));
+    }
+  }
+  // while the «not understood» stop stands, a later failure of another cause keeps that cause on the record: the row says why the reads wait
+  {
+    const a = am.createHomeSubscription('antigravity', { name: `Cause kept ${tag}` });
+    fs.writeFileSync(path.join(a.dir, AGY.TOKEN_REL), 'LOGIN', { mode: 0o600 }); am.finalizeHomeSubscription(a.id);
+    const clock = { t: AT2, m: 1000 };
+    let hang = false;
+    const fake = () => { const ch = new EventEmitter(); ch.stdout = new EventEmitter(); ch.stderr = new EventEmitter(); ch.stdin = { end() { } }; ch.kill = () => { setImmediate(() => ch.emit('close', null, 'SIGKILL')); }; if (!hang) setImmediate(() => { ch.stdout.emit('data', UNREAD_ANSWERS.unread.out); ch.emit('close', 0, null); }); return ch; };
+    const door = DoorMod.createCliUsageDoor({ accounts: am, harnessOf: (id) => harnesses.get(id), cacheDir: CACHE,
+      cliCmds: { check: async (be, q) => (be === 'antigravity' && q && q.force === true ? STUB : null) },
+      agentEnv: () => ({ PATH: process.env.PATH }), setting: (k) => (k === 'antigravity.autoUsageReads' ? 'on' : 'manual'),
+      spawnImpl: fake, now: () => clock.t, mono: () => clock.m, log: () => { }, countWriter: writer, timeoutMs: 25 });
+    const u1 = await door.read(a.id, { afterTurn: true });
+    hang = true; clock.t += 61e3; clock.m += 61e3;
+    const p2 = await door.read(a.id, { person: true });
+    const rec = DR.todayOf(DR.readDoorReads(CACHE, a.id), clock.t);
+    leg('…WHILE THE «not understood» STOP STANDS a press that times out says its own cause (no answer in time) but the record keeps «not understood»: the row says why the automatic reads wait', u1.code === 'unparsed' && p2.code === 'timeout' && rec.unreadCode === 'unparsed' && rec.unreadAt === AT2 && MA.usageNotReadReason(p2) === MA.readFailureWords('timeout')[1], JSON.stringify({ u1: u1.code, p2: p2.code, rec }));
+  }
+  // a refusal before any read keeps the door's own words (r5868 read: never a cause that did not happen)
+  leg('…A REFUSAL BEFORE ANY READ (the count not written, the accounts list unread, no spawn env) keeps the door\'s own words in the toast — never a read\'s cause that did not happen', MA.usageNotReadReason({ ok: false, code: 'count-failed', error: 'the read count could not be written — nothing was read' }) === 'the read count could not be written — nothing was read' && MA.usageNotReadReason({ ok: false, code: 'accounts_unread', error: 'the accounts list could not be read' }) === 'the accounts list could not be read' && MA.usageNotReadReason({ ok: false, code: 'no-account-env', error: 'x' }) === 'x');
+  const names = new Set(cases.map(([k]) => k).concat('unparsed'));
+  leg(`…the table names exactly the causes the door answers (${names.size}), each its own words, and another code reads as «the last read wrote nothing»`, Object.keys(MA.READ_FAILURE).sort().join() === [...names].sort().join() && new Set(Object.values(MA.READ_FAILURE).map((x) => x[0])).size === names.size && MA.readFailureWords('something-else')[0] === 'read wrote nothing');
+  return out;
+}
+for (const r of await causeLegs(DOOR, 'real')) ok(r.name, r.pass, r.detail);
+{
+  // the mark's own write failed ⇒ memory takes it back (the row says what the disk will say after a restart)
+  const dir = path.join(ROOT, 'mark-write'); fs.mkdirSync(dir, { recursive: true });
+  const failing = { dirty() { }, durable() { return Promise.resolve(false); } };
+  const w1 = await DR.noteDoorAnswer(dir, 'acct-x', { understood: false, atMs: 7000, code: 'timeout' }, { writer: failing, log: () => { } });
+  ok('A MARK WHOSE WRITE FAILED is taken back (r5868): false, and the record says nothing (memory as the disk)', w1 === false && DR.todayOf(DR.readDoorReads(dir, 'acct-x'), 8000).unreadAt === null);
 }
 
 // ── ⑦ NEGATIVE CONTROLS ─────────────────────────────────────────────────────
@@ -372,7 +467,7 @@ console.log('⑦ negative controls (patched copies outside the tree)');
   const DSRC = read('src/server/cli-usage-door.js');
   const STOP_FIND = "    if (j.verdict === 'turn-started') {";
   ok('control no-stop: the STOP line exists', DSRC.includes(STOP_FIND));
-  const noStop = M.load('src/server/cli-usage-door.js', editAnchor(editAnchor(editAnchor(DSRC, STOP_FIND, "    if (false && j.verdict === 'turn-started') {", "src/server/cli-usage-door.js"), "    if (j.verdict !== 'reading') return", "    if (j.verdict !== 'reading' && j.verdict !== 'turn-started') return", "src/server/cli-usage-door.js"), "    const set = { ...j.reading, identity: id };", "    const set = { ...(j.reading || { limits: [{ limitId: 'x', windows: [] }] }), identity: id };", "src/server/cli-usage-door.js"), 'no-stop');
+  const noStop = M.load('src/server/cli-usage-door.js', editAnchor(editAnchor(editAnchor(DSRC, STOP_FIND, "    if (false && j.verdict === 'turn-started') {", "src/server/cli-usage-door.js"), "    if (j.verdict !== 'reading') {", "    if (j.verdict !== 'reading' && j.verdict !== 'turn-started') {", "src/server/cli-usage-door.js"), "    const set = { ...j.reading, identity: id };", "    const set = { ...(j.reading || { limits: [{ limitId: 'x', windows: [] }] }), identity: id };", "src/server/cli-usage-door.js"), 'no-stop');
   const redS = (await doorLegs(noStop)).filter((r) => !r.pass).map((r) => r.name);
   ok(`control no-stop (a turn-shaped answer written): THE STOP leg is RED (${redS.length} red)`, redS.some((n) => /^THE STOP/.test(n)), redS.join(' | ').slice(0, 300));
   const PACE_FIND = "      if (since < paceMs) return";
@@ -391,7 +486,7 @@ console.log('⑦ negative controls (patched copies outside the tree)');
   const relDoor = M.load('src/server/cli-usage-door.js', editAnchor(DSRC, "    if (j.verdict === 'unparsed') {", "    if (false && j.verdict === 'unparsed') {", "src/server/cli-usage-door.js"), 'release-door');
   const redD = (await unreadLegs(relDoor, 'release-door')).filter((r) => !r.pass);
   ok(`control release-door (an answer not understood stops nothing, as on 6b620ab1f): the LAW 2 leg is RED — three reads (${redD.length} red)`, redD.some((r) => /^LAW 2/.test(r.name) && /"runs":3/.test(r.detail || '')), redD.map((r) => r.detail).join(' | ').slice(0, 300));
-  const noMark = M.load('src/server/cli-usage-door.js', editAnchor(DSRC, "      noteAnswer(id, false, at);\n", "", "src/server/cli-usage-door.js"), 'no-mark');
+  const noMark = M.load('src/server/cli-usage-door.js', editAnchor(DSRC, "      noteAnswer(id, false, at, 'unparsed');\n", "", "src/server/cli-usage-door.js"), 'no-mark');
   const redM = (await unreadLegs(noMark, 'no-mark')).filter((r) => !r.pass).map((r) => r.name);
   ok(`control no-mark (the door keeps no mark of an answer not understood): the LAW 3 record leg is RED (${redM.length} red)`, redM.some((n) => /^LAW 3/.test(n)), redM.join(' | ').slice(0, 300));
   const neverClear = M.load('src/server/cli-usage-door.js', editAnchor(DSRC, "    noteAnswer(id, true, at);", "", "src/server/cli-usage-door.js"), 'never-clears');
@@ -400,6 +495,21 @@ console.log('⑦ negative controls (patched copies outside the tree)');
   const stopsPress = M.load('src/server/cli-usage-door.js', editAnchor(DSRC, "      if (caller !== 'person' && stopped.has(id)) return", "      if (stopped.has(id)) return", "src/server/cli-usage-door.js"), 'stops-press');
   const redP2 = (await unreadLegs(stopsPress, 'stops-press')).filter((r) => !r.pass).map((r) => r.name);
   ok(`control stops-press (the stop refuses a person's press too): the PERSON'S PRESS leg is RED (${redP2.length} red)`, redP2.some((n) => /A PERSON'S PRESS still reads once/.test(n)), redP2.join(' | ').slice(0, 300));
+  // the follow's reds (主开发 r5868)
+  const noLift = M.load('src/server/cli-usage-door.js', editAnchor(DSRC, "    if (stopped.get(id) === UNREAD_WHY) { stopped.delete(id);", "    if (false) { stopped.delete(id);", "src/server/cli-usage-door.js"), 'no-lift');
+  const redNL = (await unreadLegs(noLift, 'no-lift')).filter((r) => !r.pass).map((r) => r.name);
+  ok(`control no-lift (a good read leaves the «not understood» stop, as at 611238103): the LIFTS leg is RED (${redNL.length} red)`, redNL.some((n) => /LIFTS the «not understood» stop/.test(n)), redNL.join(' | ').slice(0, 300));
+  const liftsAny = M.load('src/server/cli-usage-door.js', editAnchor(DSRC, "if (stopped.get(id) === UNREAD_WHY) {", "if (stopped.has(id)) {", "src/server/cli-usage-door.js"), 'lifts-any');
+  const redLA = (await causeLegs(liftsAny, 'lifts-any')).filter((r) => !r.pass).map((r) => r.name);
+  ok(`control lifts-any (a good read lifts a TURN's stop too): the A TURN'S STOP leg is RED (${redLA.length} red)`, redLA.some((n) => /A TURN'S STOP IS NEVER LIFTED/.test(n)), redLA.join(' | ').slice(0, 300));
+  const noTimeout = M.load('src/server/cli-usage-door.js', editAnchor(DSRC, "    if (r.timedOut && j.verdict !== 'reading') {", "    if (false) {", "src/server/cli-usage-door.js"), 'no-timeout');
+  const redNT = (await causeLegs(noTimeout, 'no-timeout')).filter((r) => !r.pass).map((r) => r.name);
+  ok(`control no-timeout (the bound's kill read as «no answer», as on the release): the CAUSE timeout leg is RED (${redNT.length} red)`, redNT.some((n) => /^CAUSE timeout:/.test(n)) && !redNT.some((n) => /^CAUSE (not-installed|spawn-failed|error):/.test(n)), redNT.join(' | ').slice(0, 300));
+  const DRSRC = read('src/door-reads.js');
+  const keepLost = M.load('src/door-reads.js', editAnchor(DRSRC, "  const unmark = () => { if (mem.get(f) === next) mem.set(f, prev); return false; };", "  const unmark = () => false;", "src/door-reads.js"), 'keep-lost-mark');
+  const kdir = path.join(ROOT, 'mark-write-red'); fs.mkdirSync(kdir, { recursive: true });
+  const kw = await keepLost.noteDoorAnswer(kdir, 'acct-y', { understood: false, atMs: 7000, code: 'timeout' }, { writer: { dirty() { }, durable() { return Promise.resolve(false); } }, log: () => { } });
+  ok('control keep-lost-mark (memory keeps a mark its write lost): the record still says it — the leg\'s condition is RED', kw === false && keepLost.todayOf(keepLost.readDoorReads(kdir, 'acct-y'), 8000).unreadAt === 7000);
   for (const r of copiesCensus(M.files, M.dir, REPO, { minCopies: 3 })) ok(r.name, r.pass, r.detail);
 }
 

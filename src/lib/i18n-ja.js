@@ -16171,7 +16171,23 @@ export default {
   "it names a device, not a file": "ファイルではなくデバイスを指しています",   // r5721 follow (r5841, lane card-door-in-chat): a Markdown preview's picture
   "it could not be read: {why}": "読み込めませんでした：{why}",   // r5721 (lane card-door-in-chat): a Markdown preview's picture
   "not started — no reset yet": "未開始 — リセット時刻はまだありません",   // lane lg-providers (主开发 r5799): the Antigravity row's usage stood five days old
-  "Its usage answers came in a shape VibeSpace cannot read yet (first {when}) — nothing was guessed, so these numbers are from {age}.": "使用量の回答が VibeSpace にまだ読めない形で届きました（最初は {when}）— 推測はしていないため、この数値は {age} のものです。",   // lane lg-providers (主开发 r5799): the Antigravity row's usage stood five days old
-  "last read not understood": "前回の読み取りを解釈できませんでした",   // lane lg-providers (主开发 r5799): the Antigravity row's usage stood five days old
-  "{name} answered in a shape VibeSpace cannot read yet — nothing was written or guessed. Its automatic usage reads of this account stopped until the hub restarts; ⋯ Re-check still reads once.": "{name} の回答は VibeSpace にまだ読めない形でした — 何も書き込まず、推測もしていません。このアカウントの自動の使用量読み取りはハブの再起動まで止まりました。⋯ 再チェックでは引き続き 1 回読み取ります。",   // lane lg-providers (主开发 r5799): the Antigravity row's usage stood five days old
+  "The CLI answered in a shape VibeSpace cannot read yet — nothing was written or guessed.": "CLI の回答は VibeSpace にまだ読めない形でした — 何も書き込まず、推測もしていません。",   // lane lg-providers (主开发 r5868): why a usage row's number is old
+  "The CLI gave no answer in time — nothing was read.": "CLI が時間内に応答しませんでした — 何も読み取っていません。",   // lane lg-providers (主开发 r5868): why a usage row's number is old
+  "The CLI ended without an answer — nothing was read.": "CLI は応答せずに終了しました — 何も読み取っていません。",   // lane lg-providers (主开发 r5868): why a usage row's number is old
+  "The CLI is not installed on this machine, so its usage cannot be read.": "このマシンには CLI がインストールされていないため、使用量を読み取れません。",   // lane lg-providers (主开发 r5868): why a usage row's number is old
+  "The CLI could not be started — nothing was read.": "CLI を起動できませんでした — 何も読み取っていません。",   // lane lg-providers (主开发 r5868): why a usage row's number is old
+  "The CLI answered with an error — nothing was written.": "CLI がエラーを返しました — 何も書き込んでいません。",   // lane lg-providers (主开发 r5868): why a usage row's number is old
+  "The CLI says this account is signed out — sign in again to read its usage.": "CLI によるとこのアカウントはサインアウトしています — 使用量を読み取るには再度サインインしてください。",   // lane lg-providers (主开发 r5868): why a usage row's number is old
+  "The reading could not be kept — nothing was written.": "読み取り結果を保存できませんでした — 何も書き込んでいません。",   // lane lg-providers (主开发 r5868): why a usage row's number is old
+  "The last usage read wrote nothing.": "前回の使用量の読み取りでは何も書き込まれませんでした。",   // lane lg-providers (主开发 r5868): why a usage row's number is old
+  "Its automatic usage reads wait until an answer is understood (⋯ Re-check reads once) or the hub restarts.": "回答を解釈できる（⋯ 再チェックで 1 回読み取ります）かハブが再起動するまで、自動の使用量読み取りは待機します。",   // lane lg-providers (主开发 r5868): why a usage row's number is old
+  "No read has written anything since {when}; these numbers are from {age}.": "{when} 以降、どの読み取りも何も書き込んでいません。この数値は {age} のものです。",   // lane lg-providers (主开发 r5868): why a usage row's number is old
+  "not understood": "解釈できず",   // lane lg-providers (主开发 r5868): why a usage row's number is old
+  "no answer in time": "時間内に応答なし",   // lane lg-providers (主开发 r5868): why a usage row's number is old
+  "CLI not found": "CLI が見つかりません",   // lane lg-providers (主开发 r5868): why a usage row's number is old
+  "read failed": "読み取り失敗",   // lane lg-providers (主开发 r5868): why a usage row's number is old
+  "showed a turn": "ターンが開始",   // lane lg-providers (主开发 r5868): why a usage row's number is old
+  "read wrote nothing": "読み取りで書き込みなし",   // lane lg-providers (主开发 r5868): why a usage row's number is old
+  "The usage command showed a turn — nothing was written.": "使用量コマンドがターンを開始しました — 何も書き込んでいません。",   // lane lg-providers (主开发 r5868): why a usage row's number is old
+  "Its automatic usage reads stay stopped until the hub restarts.": "ハブが再起動するまで、自動の使用量読み取りは停止したままです。",   // lane lg-providers (主开发 r5868): why a usage row's number is old
 };

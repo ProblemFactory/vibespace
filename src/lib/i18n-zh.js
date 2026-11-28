@@ -16172,7 +16172,23 @@ export default {
   "it names a device, not a file": "它指向的是设备，不是文件",   // r5721 follow (r5841, lane card-door-in-chat): a Markdown preview's picture
   "it could not be read: {why}": "无法读取：{why}",   // r5721 (lane card-door-in-chat): a Markdown preview's picture
   "not started — no reset yet": "尚未开始 — 还没有重置时间",   // lane lg-providers (主开发 r5799): the Antigravity row's usage stood five days old
-  "Its usage answers came in a shape VibeSpace cannot read yet (first {when}) — nothing was guessed, so these numbers are from {age}.": "它的用量回答是 VibeSpace 还读不懂的格式（最早 {when}）— 没有猜测，所以这些数字来自 {age}。",   // lane lg-providers (主开发 r5799): the Antigravity row's usage stood five days old
-  "last read not understood": "上次读取未能识别",   // lane lg-providers (主开发 r5799): the Antigravity row's usage stood five days old
-  "{name} answered in a shape VibeSpace cannot read yet — nothing was written or guessed. Its automatic usage reads of this account stopped until the hub restarts; ⋯ Re-check still reads once.": "{name} 的回答是 VibeSpace 还读不懂的格式 — 没有写入，也没有猜测。此账号的自动用量读取已停止，直到中枢重启；⋯ 重新检查仍会读取一次。",   // lane lg-providers (主开发 r5799): the Antigravity row's usage stood five days old
+  "The CLI answered in a shape VibeSpace cannot read yet — nothing was written or guessed.": "CLI 的回答是 VibeSpace 还读不懂的格式 — 没有写入，也没有猜测。",   // lane lg-providers (主开发 r5868): why a usage row's number is old
+  "The CLI gave no answer in time — nothing was read.": "CLI 没有及时回答 — 未读取任何内容。",   // lane lg-providers (主开发 r5868): why a usage row's number is old
+  "The CLI ended without an answer — nothing was read.": "CLI 没有回答就结束了 — 未读取任何内容。",   // lane lg-providers (主开发 r5868): why a usage row's number is old
+  "The CLI is not installed on this machine, so its usage cannot be read.": "此机器上没有安装该 CLI，因此无法读取用量。",   // lane lg-providers (主开发 r5868): why a usage row's number is old
+  "The CLI could not be started — nothing was read.": "无法启动该 CLI — 未读取任何内容。",   // lane lg-providers (主开发 r5868): why a usage row's number is old
+  "The CLI answered with an error — nothing was written.": "CLI 返回了错误 — 没有写入任何内容。",   // lane lg-providers (主开发 r5868): why a usage row's number is old
+  "The CLI says this account is signed out — sign in again to read its usage.": "CLI 表示此账号已退出登录 — 请重新登录以读取用量。",   // lane lg-providers (主开发 r5868): why a usage row's number is old
+  "The reading could not be kept — nothing was written.": "读取结果未能保存 — 没有写入任何内容。",   // lane lg-providers (主开发 r5868): why a usage row's number is old
+  "The last usage read wrote nothing.": "上次用量读取没有写入任何内容。",   // lane lg-providers (主开发 r5868): why a usage row's number is old
+  "Its automatic usage reads wait until an answer is understood (⋯ Re-check reads once) or the hub restarts.": "在读懂一次回答（⋯ 重新检查会读取一次）或中枢重启之前，它的自动用量读取会暂停。",   // lane lg-providers (主开发 r5868): why a usage row's number is old
+  "No read has written anything since {when}; these numbers are from {age}.": "自 {when} 起没有任何读取写入内容；这些数字来自 {age}。",   // lane lg-providers (主开发 r5868): why a usage row's number is old
+  "not understood": "未能识别",   // lane lg-providers (主开发 r5868): why a usage row's number is old
+  "no answer in time": "未及时回答",   // lane lg-providers (主开发 r5868): why a usage row's number is old
+  "CLI not found": "找不到 CLI",   // lane lg-providers (主开发 r5868): why a usage row's number is old
+  "read failed": "读取失败",   // lane lg-providers (主开发 r5868): why a usage row's number is old
+  "showed a turn": "启动了一轮",   // lane lg-providers (主开发 r5868): why a usage row's number is old
+  "read wrote nothing": "读取未写入内容",   // lane lg-providers (主开发 r5868): why a usage row's number is old
+  "The usage command showed a turn — nothing was written.": "用量命令显示启动了一轮对话 — 没有写入任何内容。",   // lane lg-providers (主开发 r5868): why a usage row's number is old
+  "Its automatic usage reads stay stopped until the hub restarts.": "在中枢重启之前，它的自动用量读取保持停止。",   // lane lg-providers (主开发 r5868): why a usage row's number is old
 };
