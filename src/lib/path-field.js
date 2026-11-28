@@ -979,21 +979,47 @@ export function pathField(input, opts = {}) {
       const d = e.target.closest('[data-sel]'); if (d) { K.open.add(K.sel); select(d.dataset.sel); }
     });
     rightEl.addEventListener('keydown', (e) => { if (e.target.classList.contains('pf-mk-name') && e.key === 'Enter' && !imeOwnsKey(e) && !e.isComposing) { e.preventDefault(); mkGo(); } });
-    async function mkGo() {
+    // r5671 (主开发 — WHAT A PERSON MADE IS WHAT THEIR NEXT PRESS COMMITS): the make in flight, ONE a picker (a second Enter is the same
+    // make). The made folder is SELECTED ON THE MKDIR's OWN ANSWER — known in this page's world at once, as the field's own create at use
+    // marks it (ensure) — and the parent's re-listing FOLLOWS it, deciding nothing about the selection; a failed make selects nothing
+    // and says why where it always did. → { ok: true, path } | { ok: false }
+    let making = null;
+    function mkGo() {
+      if (making) return making;
       const inp = rightEl.querySelector('.pf-mk-name'); const nm = String(inp && inp.value || '').trim();
-      if (!nm || /[\\/]/.test(nm) || nm === '.' || nm === '..') { inp?.focus(); return; }
+      if (!nm || /[\\/]/.test(nm) || nm === '.' || nm === '..') { inp?.focus(); return Promise.resolve({ ok: false }); }
       const dir = L().dirs[K.sel] ? K.sel : parentOf(K.sel);
       const np = (dir === '~' ? '~/' : dir + '/') + nm;
-      const r = await fetchJson('/api/mkdir', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path: fromTilde(L().home, np), host: hk() || undefined }) });
-      if (!r || r.error) { const m2 = rightEl.querySelector('.pf-pv-mk'); if (m2) { const er = m2.querySelector('.pf-bad') || m2.appendChild(Object.assign(document.createElement('span'), { className: 'pf-bad' })); er.textContent = t('Could not create {path}: {err}', { path: np, err: (r && r.error) || t('server unreachable') }); } return; }
-      K.open.add(dir); await listNode(dir); select(np);
+      const mine = (async () => {
+        const r = await fetchJson('/api/mkdir', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path: fromTilde(L().home, np), host: hk() || undefined }) });
+        if (!r || r.error) { const m2 = rightEl.querySelector('.pf-pv-mk'); if (m2) { const er = m2.querySelector('.pf-bad') || m2.appendChild(Object.assign(document.createElement('span'), { className: 'pf-bad' })); er.textContent = t('Could not create {path}: {err}', { path: np, err: (r && r.error) || t('server unreachable') }); } return { ok: false }; }
+        const Lw = L();
+        if (!Lw.dirs[np]) Lw.dirs[np] = { kids: [], fileCount: 0, mtime: Date.now() };
+        if (Lw.dirs[dir] && Array.isArray(Lw.dirs[dir].kids) && !Lw.dirs[dir].kids.includes(nm)) Lw.dirs[dir].kids.push(nm);   // (the field's own mark's shape)
+        K.open.add(dir);
+        select(np);   // the made folder, now — its own listing (the preview) follows
+        listNode(dir).then(() => { if (st.picker && st.picker.live && st.picker.live()) draw(); }, () => { });   // …and the parent's re-listing, deciding nothing
+        return { ok: true, path: np };
+      })();
+      making = mine;
+      mine.then(() => { if (making === mine) making = null; }, () => { if (making === mine) making = null; });
+      return mine;
     }
     footEl.addEventListener('click', (e) => { const a = e.target.closest('[data-act]'); if (!a) return; if (a.dataset.act === 'cancel') shell.close(); if (a.dataset.act === 'go') go(); });
     let qTimer = null;
     qIn.addEventListener('input', () => { if (qIn._c) return; K.q = qIn.value; clearTimeout(qTimer); draw(); qTimer = setTimeout(() => { const save = input.value; pickerAsk(K.q).then(() => { if (input.value === save) draw(); }); }, DEBOUNCE_MS); });
     qIn.addEventListener('compositionstart', () => { qIn._c = true; });
     qIn.addEventListener('compositionend', () => { qIn._c = false; qIn.dispatchEvent(new Event('input')); });
-    function go() {
+    // r5671: EVERY ROAD INTO THE COMMIT (the foot's «Choose this folder», a double click on a node) made while a make is out is ATTENDED —
+    // it waits for that make's own answer and commits the made folder; a make that fails commits nothing (its error is said in the make's
+    // own place) and the picker stays open. Never refused, never a disabled button: a person's press waits for our round trip only.
+    async function go() {
+      if (making) {
+        const m = await making.catch(() => ({ ok: false }));
+        if (typeof shell.live === 'function' && !shell.live()) return;   // closed meanwhile (a Cancel after the press): the later act wins, nothing committed
+        if (!m || !m.ok) return;
+        K.sel = m.path;
+      }
       try { localStorage.setItem(memKey(), L().dirs[K.sel] ? K.sel : parentOf(K.sel)); } catch { }
       const p = K.sel;
       st.picking = false;

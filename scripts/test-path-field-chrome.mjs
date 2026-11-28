@@ -132,6 +132,11 @@ app.locals._dirSlice = require('../src/server/dir-slice.js').create({ call: (op,
 // …and the files router behind a switch: ⑪'s red runs a patched copy (the route without the drop), every other leg the real one
 const FILES_REAL = require('../src/routes/files.js');
 let FILES = FILES_REAL;
+// r5671 (⑪b): a PLACED HOLD on the make-folder's own answer — the hub's door counts each make that arrives and holds it until the leg
+// lets it go (never a sleep)
+const MK_DOOR = { arrived: 0, gate: null, open: () => { } };
+MK_DOOR.arm = () => { MK_DOOR.arrived = 0; MK_DOOR.gate = new Promise((r) => { MK_DOOR.open = () => { MK_DOOR.gate = null; r(); }; }); };
+app.use((req, res, next) => { if (req.method === 'POST' && req.path === '/api/mkdir' && MK_DOOR.gate) { MK_DOOR.arrived++; MK_DOOR.gate.then(() => next()); return; } next(); });
 app.use((req, res, next) => FILES(req, res, next));
 const D = path.join(TMP, 'www'); fs.mkdirSync(D);
 app.use('/static', express.static(D));
@@ -196,6 +201,22 @@ ok('CONTROL setup: the plant is where it claims — the rows memo of the copy ke
 await require(path.join(REPO, 'node_modules/esbuild')).build({ entryPoints: [path.join(TMP, 'entry.js')], bundle: true, outfile: path.join(D, 'b-tip.js'), format: 'iife', platform: 'browser', target: 'es2020', logLevel: 'error',
   plugins: [{ name: 'memo-at-tip', setup(b) { b.onLoad({ filter: /src[\\/]lib[\\/]path-field\.js$/ }, () => ({ contents: PF_TIP, loader: 'js', resolveDir: path.dirname(PF_FILE) })); } }] });
 fs.writeFileSync(path.join(D, 't-tip.html'), '<!doctype html><html data-theme="dark" lang="zh"><head><meta charset="utf-8"><link rel="stylesheet" href="/style.css"></head><body><script src="/static/b-tip.js"></script></body></html>');
+// r5671 (⑪b): THE RELEASE's PICKER in a page of its own — its press commits the selection as it stands, and its make selects the made
+// folder only after the PARENT's re-listing returned (two anchored edits back to 6b620ab1f's lines)
+const PF_REL5671 = anchored(anchored(PF_SRC,
+  '      if (making) {\n        const m = await making.catch(() => ({ ok: false }));\n        if (typeof shell.live === \'function\' && !shell.live()) return;   // closed meanwhile (a Cancel after the press): the later act wins, nothing committed\n        if (!m || !m.ok) return;\n        K.sel = m.path;\n      }\n', '',
+  'test-path-field-chrome ⑪b the release: a press commits the selection as it stands'),
+  "        const Lw = L();\n        if (!Lw.dirs[np]) Lw.dirs[np] = { kids: [], fileCount: 0, mtime: Date.now() };\n        if (Lw.dirs[dir] && Array.isArray(Lw.dirs[dir].kids) && !Lw.dirs[dir].kids.includes(nm)) Lw.dirs[dir].kids.push(nm);   // (the field's own mark's shape)\n        K.open.add(dir);\n        select(np);   // the made folder, now — its own listing (the preview) follows\n        listNode(dir).then(() => { if (st.picker && st.picker.live && st.picker.live()) draw(); }, () => { });   // …and the parent's re-listing, deciding nothing\n",
+  '        K.open.add(dir); await listNode(dir); select(np);\n',
+  'test-path-field-chrome ⑪b the release: the made folder selected after the parent\'s re-listing');
+await require(path.join(REPO, 'node_modules/esbuild')).build({ entryPoints: [path.join(TMP, 'entry.js')], bundle: true, outfile: path.join(D, 'b-rel5671.js'), format: 'iife', platform: 'browser', target: 'es2020', logLevel: 'error',
+  plugins: [{ name: 'picker-at-release', setup(b) { b.onLoad({ filter: /src[\\/]lib[\\/]path-field\.js$/ }, () => ({ contents: PF_REL5671, loader: 'js', resolveDir: path.dirname(PF_FILE) })); } }] });
+fs.writeFileSync(path.join(D, 't-rel5671.html'), '<!doctype html><html data-theme="dark" lang="zh"><head><meta charset="utf-8"><link rel="stylesheet" href="/style.css"></head><body><script src="/static/b-rel5671.js"></script></body></html>');
+const PF_NOLIVE5671 = anchored(PF_SRC, "        if (typeof shell.live === 'function' && !shell.live()) return;   // closed meanwhile (a Cancel after the press): the later act wins, nothing committed\n", '',
+  'test-path-field-chrome ⑪b (d): the waiting press commits after a Cancel');
+await require(path.join(REPO, 'node_modules/esbuild')).build({ entryPoints: [path.join(TMP, 'entry.js')], bundle: true, outfile: path.join(D, 'b-nolive5671.js'), format: 'iife', platform: 'browser', target: 'es2020', logLevel: 'error',
+  plugins: [{ name: 'picker-no-live-guard', setup(b) { b.onLoad({ filter: /src[\\/]lib[\\/]path-field\.js$/ }, () => ({ contents: PF_NOLIVE5671, loader: 'js', resolveDir: path.dirname(PF_FILE) })); } }] });
+fs.writeFileSync(path.join(D, 't-nolive5671.html'), '<!doctype html><html data-theme="dark" lang="zh"><head><meta charset="utf-8"><link rel="stylesheet" href="/style.css"></head><body><script src="/static/b-nolive5671.js"></script></body></html>');
 // B-08d5: the field's laws and their RED CONTROLS are the PURE model's (src/path-field-model.js, scripts/test-path-field-model.mjs — its
 // table and its seeded law); this suite's legs prove the field is WIRED to it (the events it sends, the effects it performs)
 
@@ -751,6 +772,7 @@ console.log('\n── ⑪ THE PICKER ──');
   const pv = await until(async () => { const t = await ev(`document.querySelector('.pf-pk-right').innerText`); return /付款审批-10月\.xlsx/.test(t) ? t : null; }, 4000);
   ok('the preview: its folders + files with sizes and dates', !!pv && /发票/.test(pv) && /26\.4 KB|27 KB|26 KB/.test(pv), pv);
   await shot('11-picker');
+  const gP11 = gateFor('~/work/payments/');   // r5671 (law 9): the parent's re-listing gated AFTER the preview, so its landing is a fact
   await ev(`document.querySelector('.pf-pk-right [data-act="mk"]').click(); true`);
   await until(`!!document.querySelector('.pf-mk-name')`, 2000);
   await ev(`document.querySelector('.pf-mk-name').focus(); true`);
@@ -759,6 +781,10 @@ console.log('\n── ⑪ THE PICKER ──');
   ok('「新建文件夹」 inline makes it on disk and selects it', (await until(() => fs.existsSync(path.join(HOME, 'work/payments/季度对账')), 4000)) && (await until(`document.querySelector('.pf-pk-foot b')?.textContent === '~/work/payments/季度对账'`, 4000)), await ev(`document.querySelector('.pf-pk-foot').innerText`));
   const held11 = await until(() => (g11.arrived ? true : null), 4000);   // the made folder's own listing asked, and HELD at the door
   ok('r4927 ⑪ placed: the made folder\'s own listing is asked and HELD at the hub\'s door before the press (the collector\'s clock frozen since the parent\'s listing)', !!held11, { arrived: g11.arrived });
+  const parent11 = !!(await until(() => (gP11.arrived ? true : null), 4000)); gP11.open();
+  const landed11 = !!(await until(() => (OPEN.n <= 1 ? true : null), 4000));   // the parent's re-listing answered (only the made folder's own still held)
+  const row11 = await ev(`[...document.querySelectorAll('.pf-pk-tree [data-sel]')].some((x) => x.dataset.sel === '~/work/payments/季度对账')`);
+  ok('r4927 / r5671 ⑪: after the parent\'s re-listing landed (fresh: the make-folder route dropped its kept listing), the made folder STAYS in its parent\'s rows', parent11 && landed11 && row11 === true, { parent11, landed11, row11 });
   await ev(`document.querySelector('.pf-pk-foot [data-act="go"]').click(); true`);
   g11.open(); DIR_CLOCK = null;
   const c = await until(async () => (await log()).find((x) => x.ev === 'commit'), 4000);
@@ -782,19 +808,25 @@ console.log('\n── ⑪ THE PICKER ──');
       const g2 = gateFor('~/work/payments/季度对账-二/');
       await ev(`[...document.querySelectorAll('.pf-pk-tree [data-sel]')].find((x) => x.dataset.sel === '~/work/payments').click(); true`);
       await until(async () => (/付款审批-10月\.xlsx/.test(await ev(`document.querySelector('.pf-pk-right').innerText`)) ? true : null), 4000);
+      const gP2 = gateFor('~/work/payments/');   // r5671: the parent's re-listing gated after the preview
       await ev(`document.querySelector('.pf-pk-right [data-act="mk"]').click(); true`);
       await until(`!!document.querySelector('.pf-mk-name')`, 2000);
       await ev(`document.querySelector('.pf-mk-name').focus(); true`);
       await type('季度对账-二');
       await key('Enter');
       const made2 = !!(await until(() => fs.existsSync(path.join(HOME, 'work/payments/季度对账-二')), 4000)) && !!(await until(`document.querySelector('.pf-pk-foot b')?.textContent === '~/work/payments/季度对账-二'`, 4000)) && !!(await until(() => (g2.arrived ? true : null), 4000));
+      const parent2 = !!(await until(() => (gP2.arrived ? true : null), 4000)); gP2.open();
+      const landed2 = !!(await until(() => (OPEN.n <= 1 ? true : null), 4000));
+      const row2 = await ev(`[...document.querySelectorAll('.pf-pk-tree [data-sel]')].some((x) => x.dataset.sel === '~/work/payments/季度对账-二')`);
       await ev(`document.querySelector('.pf-pk-foot [data-act="go"]').click(); true`);
       g2.open(); DIR_CLOCK = null;
       await until(async () => (await log()).find((x) => x.ev === 'commit'), 4000);
       await reset();
       await press('.path-field .pf-pick');
       const remembered2 = await until(`document.querySelector('.pf-pk-foot b')?.textContent || null`, 4000);
-      ok('r4927 ⑪ RED CONTROL (the route without the drop, the release\'s): the same placed press REMEMBERS THE PARENT, one level up', made2 && remembered2 === '~/work/payments', { made2, remembered2 });
+      // RESTATED by r5671 (law 9): the page now marks the folder it made on the make's own answer, so what it REMEMBERS no longer rests on
+      // the parent's re-listing (remembered2 is the made folder either way); the drop's person-visible fact in the picker is the TREE
+      ok('r4927 ⑪ RED CONTROL (the route without the drop, the release\'s): the parent\'s KEPT re-listing wipes the made folder from its parent\'s rows', made2 && parent2 && landed2 && row2 === false, { made2, parent2, landed2, row2, remembered2 });
       await ev(`document.querySelector('.pf-pk-foot [data-act="cancel"]').click(); true`);
       await reset();
     } finally { FILES = FILES_REAL; DIR_CLOCK = null; ASK_DOOR.delete('~/work/payments/季度对账-二/'); }
@@ -805,6 +837,112 @@ console.log('\n── ⑪ THE PICKER ──');
   ok('opened on a search: the search box holds it and its best hit is chosen', q && q.sel === '~/work/investor-relations/Q3-董事会材料', q);
   await ev(`document.querySelector('.pf-pk-foot [data-act="cancel"]').click(); true`);
   await reset();
+}
+
+console.log('\n── ⑪b WHAT A PERSON MADE IS WHAT THEIR NEXT PRESS COMMITS (主开发 r5671) ──');
+{
+  const made = (nm) => path.join(HOME, 'work/payments', nm);
+  const commitOf = async () => (await log()).find((x) => x.ev === 'commit') || null;
+  const dialogOpen = () => ev(`!!document.querySelector('.dialog.pf-picker')`);
+  const closeIfOpen = async () => { if (await dialogOpen()) await ev(`document.querySelector('.pf-pk-foot [data-act="cancel"]').click(); true`); };
+  const openAtPayments = async () => {
+    await ev(`window.sel = ['g-ir']; window.pf.refresh(); true`);
+    await press('.path-field .pf-pick');
+    await until(`!!document.querySelector('.dialog.pf-picker')`, 4000);
+    await until(`[...document.querySelectorAll('.pf-pk-tree [data-sel]')].some((x) => x.dataset.sel === '~/work/payments')`, 4000);
+    await ev(`[...document.querySelectorAll('.pf-pk-tree [data-sel]')].find((x) => x.dataset.sel === '~/work/payments').click(); true`);
+    return !!(await until(async () => (/付款审批-10月\.xlsx/.test(await ev(`document.querySelector('.pf-pk-right').innerText`)) ? true : null), 4000));
+  };
+  const typeMake = async (nm) => {
+    await ev(`document.querySelector('.pf-pk-right [data-act="mk"]').click(); true`);
+    await until(`!!document.querySelector('.pf-mk-name')`, 2000);
+    await ev(`document.querySelector('.pf-mk-name').focus(); true`);
+    await type(nm); await key('Enter');
+  };
+  const pressGo = () => ev(`document.querySelector('.pf-pk-foot [data-act="go"]').click(); true`);
+  // (a) THE PARENT's RE-LISTING HELD at the hub's door (the suite's ASK_DOOR), the press inside the hold
+  const sceneA = async (nm) => {
+    await reset(); const atP = await openAtPayments();
+    const g = { arrived: 0 }; g.p = new Promise((r) => { g.open = () => { ASK_DOOR.delete('~/work/payments/'); r(); }; }); ASK_DOOR.set('~/work/payments/', () => { g.arrived++; return g.p; });
+    try {
+      await typeMake(nm);
+      const placed = atP && !!(await until(() => (fs.existsSync(made(nm)) && g.arrived ? true : null), 4000));   // the folder made, the parent's re-listing asked and HELD
+      await pressGo();
+      const c = await until(commitOf, 4000);
+      await reset(); await press('.path-field .pf-pick');
+      const remembered = await until(`document.querySelector('.pf-pk-foot b')?.textContent || null`, 4000);
+      return { placed, committed: c ? c.display : null, remembered };
+    } finally { g.open(); await closeIfOpen(); await reset(); }
+  };
+  // (b) THE MKDIR's OWN ANSWER HELD (MK_DOOR), the press inside it: the commit waits, then takes the made folder
+  const sceneB = async (nm) => {
+    await reset(); const atP = await openAtPayments();
+    MK_DOOR.arm();
+    try {
+      await typeMake(nm);
+      const placed = atP && !!(await until(() => (MK_DOOR.arrived ? true : null), 4000));
+      await pressGo();
+      const early = await commitOf(), openAtPress = await dialogOpen();   // the press waits: nothing committed, the picker open
+      MK_DOOR.open();
+      const c = await until(commitOf, 4000);
+      return { placed, early: early ? early.display : null, openAtPress, committed: c ? c.display : null };
+    } finally { MK_DOOR.open(); await closeIfOpen(); await reset(); }
+  };
+  // (c) A MAKE THAT FAILS with a press waiting (a file stands where the folder would be made): nothing committed, the error said where the
+  // make says it, the picker stays open
+  const sceneC = async (nm) => {
+    fs.writeFileSync(made(nm), 'a file where the folder would be');
+    await reset(); const atP = await openAtPayments();
+    MK_DOOR.arm();
+    try {
+      await typeMake(nm);
+      const placed = atP && !!(await until(() => (MK_DOOR.arrived ? true : null), 4000));
+      await pressGo();
+      MK_DOOR.open();
+      const err = await until(async () => (await ev(`(document.querySelector('.pf-pv-mk .pf-bad') || {}).textContent || ''`)) || null, 4000);
+      const c = await commitOf(), stillOpen = await dialogOpen();
+      return { placed, err, committed: c ? c.display : null, stillOpen };
+    } finally { MK_DOOR.open(); await closeIfOpen(); await reset(); }
+  };
+  // (d) A PRESS DURING A MAKE, THEN CANCEL (the later act): when the make answers, nothing is committed — the folder is made, the field
+  // is left as it was
+  const sceneD = async (nm) => {
+    const seenOwn = { n: 0 }; ASK_DOOR.set(`~/work/payments/${nm}/`, () => { seenOwn.n++; return Promise.resolve(); });   // counted, never held
+    await reset(); const atP = await openAtPayments();
+    MK_DOOR.arm();
+    try {
+      await typeMake(nm);
+      const placed = atP && !!(await until(() => (MK_DOOR.arrived ? true : null), 4000));
+      await pressGo();
+      await ev(`document.querySelector('.pf-pk-foot [data-act="cancel"]').click(); true`);
+      const closed = !(await dialogOpen());
+      MK_DOOR.open();
+      const onDisk = !!(await until(() => (fs.existsSync(made(nm)) ? true : null), 4000));
+      // the page took the make's answer: it asks the made folder's own listing (a fact at the hub's door) — the waiting press's turn ran
+      // before that ask could leave the page
+      const answered = !!(await until(() => (seenOwn.n ? true : null), 4000));
+      const c = await commitOf();
+      return { placed, closed, onDisk, answered, committed: c ? c.display : null };
+    } finally { MK_DOOR.open(); ASK_DOOR.delete(`~/work/payments/${nm}/`); await closeIfOpen(); await reset(); }
+  };
+  const a = await sceneA('r5671-父等'), b = await sceneB('r5671-建等'), c = await sceneC('r5671-败');
+  const d = await sceneD('r5671-取消');
+  ok('r5671 ⑪b (a): the PARENT\'s re-listing held, the press inside the hold — the MADE folder is committed and remembered', a.placed && a.committed === '~/work/payments/r5671-父等' && a.remembered === '~/work/payments/r5671-父等', a);
+  ok('r5671 ⑪b (b): the make\'s own answer held, the press inside it — nothing committed while the make is out, the picker open; then the MADE folder', b.placed && b.early === null && b.openAtPress === true && b.committed === '~/work/payments/r5671-建等', b);
+  ok('r5671 ⑪b (c): a make that fails with a press waiting — nothing committed, the error said where the make says it, the picker stays open', c.placed && !!c.err && c.committed === null && c.stillOpen === true, c);
+  ok('r5671 ⑪b (d): a press during a make, then Cancel — when the make answers (the folder made) nothing is committed: the later act wins', d.placed && d.closed && d.onDisk && d.answered && d.committed === null, d);
+  // THE RELEASE's PICKER (t-rel5671.html), the same three scenes: each RED
+  await load(false, 't-rel5671.html');
+  try {
+    const ra = await sceneA('r5671-父等-红'), rb = await sceneB('r5671-建等-红'), rc = await sceneC('r5671-败-红');
+    ok('r5671 ⑪b RED CONTROLS on the release\'s picker: (a) the press inside the parent\'s hold commits the PARENT; (b) the press inside the make\'s hold closes the picker at once and commits the PARENT; (c) the press before a failing make commits the PARENT',
+      ra.placed && ra.committed === '~/work/payments' && rb.placed && rb.openAtPress === false && rb.committed === '~/work/payments' && rc.placed && rc.committed === '~/work/payments', { ra, rb, rc });
+  } finally { await load(false, 't.html'); }
+  await load(false, 't-nolive5671.html');
+  try {
+    const rd = await sceneD('r5671-取消-红');
+    ok('r5671 ⑪b (d) RED CONTROL (the waiting press without its live check): the made folder is committed after the Cancel', rd.placed && rd.closed && rd.onDisk && rd.answered && rd.committed === '~/work/payments/r5671-取消-红', rd);
+  } finally { await load(false, 't.html'); }
 }
 
 console.log('\n── ⑫ IME ──');
