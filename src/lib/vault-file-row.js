@@ -65,6 +65,7 @@ export function fileExtras(row) {
   } else if (d && d.derivable === false) box.append(mk('div', 'vw-file-meta', t('Its public half is not in its header — not shown')));
   else if (!d && (f.kind === 'ssh-key' || f.kind === 'pem')) box.append(mk('div', 'vw-file-meta vw-file-old', t('Stored before the vault read a key\'s public facts — they show once it is stored again (Replace file…)')));   // 主开发 r5885: an older entry says why it shows none (an unlock derives nothing)
   const chips = [];
+  if (f.encrypted && !(d && d.publicKey)) box.append(mk('div', 'vw-file-meta vw-file-recipe', t('Only an OpenSSH key is decrypted here — to store this one without its passphrase, convert it on your own machine with ssh-keygen -p -N "" -f followed by the file, then add it again')));   // B-0830 U3a (b), r5838 (4): the refusal teaches the recipe
   if (f.encrypted) {
     const c = mk('span', 'vw-chip vw-chip-state vw-file-pass', t('Needs its passphrase'));
     c.dataset.state = 'encrypted';
@@ -75,6 +76,12 @@ export function fileExtras(row) {
   dl.title = t('Save the file on this device — asks for the second password unless this page verified it in the last 5 minutes; the file is never shown on the page');   // 主开发 r5043 (a): the reveal door's own 5-minute window per page, as for a text value
   dl.onclick = () => downloadFile(row, dl);
   const doors = [...doorsFirst, dl];
+  if (f.encrypted && d && d.publicKey && row.store === 'secrets' && /^keyfile:/.test(String(row.entry || ''))) {   // B-0830 U3a (b): the owner's decrypt-then-store
+    const dec = btn(t('Decrypt and store…'), 'vw-btn vw-file-decrypt');
+    dec.title = t('Type its passphrase once: the vault keeps the key without it, so a command run with it needs no passphrase');
+    dec.onclick = () => showDecryptDialog(row);
+    doors.push(dec);
+  }
   // 主开发 r5048 — «Replace file…» on the OWNER's file row (a keyfile entry): new bytes under the same entry (its run switch, who may use
   // it and every reference stand)
   if (row.store === 'secrets' && /^keyfile:/.test(String(row.entry || ''))) {
@@ -156,6 +163,15 @@ export function fileRefusalWords(code) {
   if (code === 'file_folder') return t('A folder cannot be kept — choose one file');
   if (code === 'bytes_bad') return t('The file did not arrive whole — pick it again');
   if (code === 'file_in_flight') return t('That file is still being saved — wait for its answer');   // r5813: a second Save while the first seals (it IS under way)
+  if (code === 'wrong_passphrase') return t('That passphrase does not open the key — nothing changed');   // B-0830 U3a (b)
+  if (code === 'not_encrypted') return t('That file needs no passphrase — there is nothing to decrypt');
+  if (code === 'passphrase_bad') return t('That passphrase cannot be used — at most 4 KB, no NUL character');
+  if (code === 'decrypt_busy') return t('That key is being decrypted right now — wait for that answer');
+  if (code === 'decrypt_unsupported') return t('Only an OpenSSH key is decrypted here — to store this one without its passphrase, convert it on your own machine with ssh-keygen -p -N "" -f followed by the file, then add it again');
+  if (code === 'decrypt_no_tool') return t('This hub has no ssh-keygen — install OpenSSH\'s client tools (the openssh-client package) on it, then try again');
+  if (code === 'decrypt_no_memory_place' || code === 'decrypt_helper_blocked') return t('This hub has no memory-only folder it may use for the plain copy — decrypt the key on your own machine with ssh-keygen -p -N "" -f followed by the file, then add it again');
+  if (code === 'decrypt_timeout') return t('Decrypting the key took too long — nothing changed; try again');
+  if (code === 'decrypt_failed') return t('The key could not be decrypted — nothing changed');
   if (code === 'vault_locked') return t('The vault is locked (vault_locked) — unlock it, then save');
   if (code === 'name_required') return t('Give it a name');
   if (code === 'note_too_long' || code === 'name_too_long') return t('Shorten its name or description');
@@ -234,6 +250,56 @@ function showFileReplaceDialog(row) {
     save.disabled = false;
     if (r && r.ok) { picked = null; close(); showToast(t('Replaced the file of {name}', { name })); return; }
     err.textContent = fileRefusalWords(r && r.code);
+  };
+  return { dialog, close };
+}
+
+/** B-0830 U3a (b) — «Decrypt and store…» (主开发 r5838 (2)): what the person is told BEFORE the press — after it, whoever may use the
+ *  entry uses it with nothing asked of the person; the dialog names who may now (read from the row's grants, never typed: the
+ *  members of «Who may use it…», the run switch), or says nobody. The passphrase is typed once, sent once, and the field is
+ *  emptied after every press; 验证是你 first when this page has no window. */
+function whoMayUseWords(row) {
+  const u = (row && row.run && row.run.use) || null;
+  const live = ((u && u.to) || []).filter((m) => m && !m.expired && !m.paused);
+  const names = live.map((m) => (m.kind === 'everyone' ? t('every agent') : String(m.name || m.key || m.id || '').slice(0, 60))).filter(Boolean);
+  const lines = [names.length ? t('{n} may use it with no card after this: {names}', { n: names.length, names: names.join(', ') }) : t('Nobody may use it with no card yet — a grant you give later uses it with no passphrase.')];
+  if (row && row.run && row.run.open) lines.push(t('«Usable by agent runs» is on: any agent\'s run may use it after this — each new kind of command still shows you its card.'));
+  return lines;
+}
+function showDecryptDialog(row) {
+  const entry = String((row && row.entry) || ''), id = entry.startsWith('keyfile:') ? entry.slice(8) : '';
+  if (!id) return null;
+  const name = String((row && row.label) || (row && row.file && row.file.name) || 'file');
+  let saveNow = () => {}, busy = false;
+  const { dialog, body, close, raised } = createModalShell({ id: 'vault-file-decrypt', key: entry, title: t('Decrypt and store «{name}»', { name }), dialogClass: 'vault-file-add-dialog', escapeToClose: true,
+    unsaved: { isDirty: () => !!pass.value, save: () => saveNow(), discard: () => { pass.value = ''; } }, kind: 'form' });
+  if (raised) return null;
+  const help = mk('div', 'vault-words-help', t('The vault keeps this key without its passphrase from now on: a command run with it needs no passphrase. Its plain copy is made in the hub\'s memory only and removed at once; the passphrase is not kept.'));
+  const who = mk('div', 'vault-words-help vault-file-decrypt-who');
+  for (const l of whoMayUseWords(row)) who.append(mk('div', '', l));
+  const pass = document.createElement('input'); pass.type = 'password'; pass.className = 'vault-pw vault-file-decrypt-pass'; pass.autocomplete = 'off'; pass.spellcheck = false; pass.setAttribute('aria-label', t('Its passphrase'));
+  const label = mk('label', 'vault-secret-field'); label.append(mk('span', 'vault-secret-label', t('Its passphrase')), pass);
+  const err = mk('div', 'vault-secret-error'); err.setAttribute('role', 'status');
+  const foot = mk('div', 'dialog-footer');
+  const cancel = btn(t('Cancel'), 'btn-cancel');
+  const save = btn(t('Decrypt and store'), 'btn-create');
+  foot.append(cancel, save);
+  body.append(help, who, label, err);
+  dialog.append(foot);
+  cancel.onclick = () => { pass.value = ''; close(); };
+  save.onclick = saveNow = async () => {
+    if (busy) return;
+    const p = pass.value;
+    pass.value = '';   // emptied after EVERY press — the typed passphrase never stays on the page
+    if (!p) { err.textContent = t('Type its passphrase first'); return; }
+    busy = true;
+    try {
+      if (!revealLeftMs() && !(await askRevealPassword())) return;
+      const r = await fetchJson('/api/vault/files/decrypt', { method: 'POST', headers: { ...revealHeaders(), 'Content-Type': 'application/json' }, body: JSON.stringify({ id, passphrase: p }) });
+      if (r && r.ok) { noteRevealLeft(r.leftMs); close(); showToast(t('Stored «{name}» without its passphrase', { name })); return; }
+      if (r && r.code === 'reveal_needs_password') forgetReveal();
+      err.textContent = r && r.code === 'reveal_needs_password' ? revealWords(r) : fileRefusalWords(r && r.code);
+    } finally { busy = false; }
   };
   return { dialog, close };
 }

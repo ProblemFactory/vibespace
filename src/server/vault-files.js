@@ -31,6 +31,9 @@ const fsp = fs.promises;
 const path = require('path');
 const crypto = require('crypto');
 const VF = require('../vault-file.js');
+const SK = require('../ssh-key.js');   // B-0830 U3a (b): the ONE passphrase strip (ssh-keygen -p through its askpass helper)
+const AE = require('../agent-env.js');   // the tree's service env for that child (主开发 r5838)
+const DECRYPT_MS = 30e3;   // the strip's bound: a key of many KDF rounds takes seconds; its end leaves the entry as it was
 
 const MAGIC = Buffer.from('VSVF1\n', 'latin1');
 const TMP_RE = /^([0-9a-f]{10})\.vfile\.tmp-(\d+)-[0-9a-f]{8}$/;
@@ -222,7 +225,69 @@ function create({ dataDir, opMs = OP_MS, log = console, randomId = () => crypto.
     return p;
   };
   const listQ = one(() => fsp.readdir(DIR)), sweepOneQ = one(sweepOne), lookQ = one((name) => fsp.lstat(path.join(DIR, name)));
-  return { dir: DIR, mintId, mintKey, write: one(write), read: one(read), shred: one(shred), has: one(has), sweep, keptList, shredKept: one(shredKept) };
+  // ── B-0830 U3a (b), 主开发 r5838 (1): THE DECRYPT'S MEMORY PLACE — the plain copy of a key never touches the data folder (it
+  //    may be a network drive, where an overwrite reaches no old block). It stands on a MEMORY file system: the place, and the
+  //    law, of the run door's own materialized files ($XDG_RUNTIME_DIR). Where the hub has none, the decrypt refuses by name with
+  //    its why. The door's own folder is ONE exact path (this data folder's: two hubs on one machine never share it); the start
+  //    sweep removes that path and nothing else. On a memory file system a removed file's pages are freed — «removed from
+  //    memory», never «shredded».
+  const MEM_MAGIC = new Set([0x01021994 /* tmpfs */, 0x858458f6 /* ramfs */]);
+  let placeName = null;
+  const placeNameOf = async () => { if (!placeName) { let real = dataDir; try { real = await fsp.realpath(dataDir); } catch { } placeName = 'vs-vault-decrypt-' + crypto.createHash('sha256').update(String(real)).digest('hex').slice(0, 12); } return placeName; };   // the data folder's own name (a path's digest — no secret)
+  /** → { ok, root, dir } — the door's own folder (not made) | { ok: false, code: 'decrypt_no_memory_place', why } */
+  async function decryptPlace({ root = process.env.XDG_RUNTIME_DIR || null } = {}) {
+    if (!root || !path.isAbsolute(String(root))) return { ok: false, code: 'decrypt_no_memory_place', why: 'the hub has no runtime folder ($XDG_RUNTIME_DIR is not set)' };
+    let st = null;
+    try { st = await fsp.statfs(root); } catch (e) { return { ok: false, code: 'decrypt_no_memory_place', why: `its runtime folder cannot be read (${(e && e.code) || 'error'})` }; }
+    if (!MEM_MAGIC.has(Number(st.type))) return { ok: false, code: 'decrypt_no_memory_place', why: 'its runtime folder is not a memory file system' };
+    return { ok: true, root: String(root), dir: path.join(String(root), await placeNameOf()) };
+  }
+  /** ONE act's folder inside the door's own (0700 both) → its path; the caller removes it on every road (removeAct). */
+  async function actDir(place) {
+    await fsp.mkdir(place.dir, { recursive: true, mode: 0o700 });
+    await fsp.chmod(place.dir, 0o700);
+    const lst = await fsp.lstat(place.dir);
+    if (!lst.isDirectory() || lst.isSymbolicLink()) throw err('file_store_unsafe', 'the decrypt place is not a folder');
+    return fsp.mkdtemp(path.join(place.dir, 'act-'));
+  }
+  const removeAct = async (dir) => { if (dir) { try { await fsp.rm(dir, { recursive: true, force: true }); } catch (e) { log.warn?.(`[vault-files] a decrypt's folder could not be removed: ${(e && e.code) || e}`); } } };
+  /** THE START SWEEP of the door's own folder — its exact path only (a dead process's act). → whether it was there. */
+  async function sweepDecrypt(o = {}) {
+    const place = await decryptPlace(o);
+    if (!place.ok) return false;
+    try { await fsp.lstat(place.dir); } catch { return false; }
+    await fsp.rm(place.dir, { recursive: true, force: true });
+    return true;
+  }
+  /** THE STRIP (B-0830 U3a (b)): an encrypted OpenSSH key's bytes + the owner's passphrase → the same key with no passphrase.
+   *  A 0600 copy in ONE act's 0700 folder in the memory place; ssh-keygen -p -N '' through src/ssh-key.js stripPassphrase (the
+   *  passphrase in the child's environment only — the tree's service env, never argv — and a bound); the result read back and
+   *  judged (an OpenSSH key, no passphrase, the SAME public half); the act's folder removed on every road, the copies zeroed.
+   *  → { ok, plain: Buffer (the caller zeroes it) } | { ok: false, code, why? } */
+  async function decrypt(bytes, passphrase, { timeoutMs = DECRYPT_MS, place: given = null } = {}) {
+    const place = given || await decryptPlace();
+    if (!place.ok) return place;
+    const pub = VF.opensshPublicOf(bytes);
+    if (!pub) return { ok: false, code: 'decrypt_unsupported' };
+    let dir = null, out = null;
+    try {
+      dir = await actDir(place);
+      const kf = path.join(dir, 'key');
+      const fh = await fsp.open(kf, 'wx', 0o600);
+      try { await fh.writeFile(bytes); } finally { await fh.close(); }
+      try { await SK.stripPassphrase(dir, kf, passphrase, { env: AE.serviceEnv(process.env), timeout: timeoutMs }); } catch (e) {
+        const c = String((e && e.code) || '');
+        return { ok: false, code: c === 'key-bad-passphrase' ? 'wrong_passphrase' : c === 'key-no-ssh-keygen' ? 'decrypt_no_tool' : c === 'key-unlock-unavailable' ? 'decrypt_helper_blocked' : c === 'key-unsupported' ? 'decrypt_unsupported' : /timed out/i.test(String(e && e.message)) ? 'decrypt_timeout' : 'decrypt_failed' };
+      }
+      out = await fsp.readFile(kf);
+      const back = VF.opensshPublicOf(out);
+      if (!back || back.publicBlob !== pub.publicBlob || VF.encryptedOf(out)) { out.fill(0); out = null; return { ok: false, code: 'decrypt_failed' }; }
+      const plain = out; out = null;
+      return { ok: true, plain };
+    } catch (e) { return { ok: false, code: 'decrypt_failed', why: String((e && e.code) || 'error') }; }
+    finally { if (out) out.fill(0); await removeAct(dir); }
+  }
+  return { dir: DIR, mintId, mintKey, write: one(write), read: one(read), shred: one(shred), has: one(has), sweep, keptList, shredKept: one(shredKept), decryptPlace, actDir, removeAct, sweepDecrypt, decrypt };
 }
 
 /** DERIVED PUBLIC FACTS of a FILE (B-0830 U3a, the owner's D2 of 2026-11-03, design q-058 §2): header reads only — PURE

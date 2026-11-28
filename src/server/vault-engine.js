@@ -279,6 +279,8 @@ function create({ dataDir, signInPassword = () => false, bcast = () => {}, log =
     if (l.length || was) contentsChanged();
   };
   if (record) track(sweepAtStart().catch(() => null).then(() => refreshKept()));
+  // B-0830 U3a (b): a dead process's decrypt act — the door's OWN folder in the memory place, removed by its exact path (r5838 (1))
+  track(files.sweepDecrypt().catch((e) => { log.warn?.(`[vault] the decrypt place could not be swept: ${(e && e.code) || e}`); return false; }));
   const shredLater = (id) => { track(files.shred(id).then((g) => { if ((g === true || g === 'absent') && droppedOf(record).includes(String(id))) confirmedGone.add(String(id)); }, () => false)); };   // r5114: only a LISTED id is remembered (a put's own failed file is never on the list)   // a failed shred of a DROPPED file: the next start's sweep takes it (the record names it dropped); of a put's own unrecorded file: it is kept and said
   /** → a promise that resolves once the boot sweep and every shred in flight have ended. */
   const filesSettled = async () => { while (pendingFiles.size) await Promise.all([...pendingFiles]); };
@@ -628,6 +630,40 @@ function create({ dataDir, signInPassword = () => false, bcast = () => {}, log =
     if (!r.ok) { shredLater(id); return r; }
     return { ok: true, name, file: VF.publicFactsOf(file) };
     } finally { filesInFlight.delete(id); }
+  }
+  /** B-0830 U3a (b) — THE OWNER's DECRYPT-THEN-STORE (主开发 r5838): an encrypted OpenSSH key entry, the owner's passphrase ONCE →
+   *  the same key with no passphrase, stored again in place through the replace road (filePut keepWords: its name, its
+   *  description and who may use it stay). The plain copy stands only in the memory place (src/server/vault-files.js decrypt);
+   *  no passphrase is kept anywhere; ONE act per entry at a time; a lock (its epoch) in the middle stores nothing. Its ONE
+   *  caller is the contents door (a person inside the page's 验证是你 window). → { ok, name, file } | { ok: false, code } */
+  const decrypting = new Set();
+  async function fileDecrypt(name, passphrase, { who = null, ip = null } = {}) {
+    if (state() !== 'unlocked') return { ok: false, code: lockedCode() };
+    const f = fileOf(name);
+    if (!f) return { ok: false, code: 'entry_unknown' };
+    if (!f.encrypted) return { ok: false, code: 'not_encrypted', words: VF.WORDS.not_encrypted };
+    if (typeof passphrase !== 'string' || !passphrase.length) return { ok: false, code: 'passphrase_required', words: VF.WORDS.passphrase_required };
+    if (Buffer.byteLength(passphrase, 'utf8') > 4096 || passphrase.includes('\0')) return { ok: false, code: 'passphrase_bad', words: VF.WORDS.passphrase_bad };
+    if (decrypting.has(name)) return { ok: false, code: 'decrypt_busy', words: VF.WORDS.decrypt_busy };
+    decrypting.add(name);
+    let opened = null, plain = null;
+    try {
+      opened = await fileOpen(name);
+      if (!opened || !opened.ok) return { ok: false, code: (opened && opened.code) || 'file_unreadable' };
+      if (!VF.opensshPublicOf(opened.bytes)) return { ok: false, code: 'decrypt_unsupported', words: VF.WORDS.decrypt_unsupported };
+      const r = await files.decrypt(opened.bytes, passphrase);
+      if (!r.ok) return { ok: false, code: r.code, words: VF.WORDS[r.code] || undefined, ...(r.why ? { why: r.why } : {}) };
+      plain = r.plain;
+      const put = await filePut(name, plain, { filename: f.name, keepWords: true });
+      if (!put || !put.ok) return put || { ok: false, code: 'file_not_stored' };
+      audit('vault-file-decrypted', { who: who ? String(who).slice(0, 80) : null, ip, entry: String(name), kind: put.file && put.file.kind });   // never the passphrase, never a byte
+      contentsChanged();
+      return { ok: true, name, file: put.file };
+    } finally {
+      decrypting.delete(name);
+      if (opened && opened.bytes) opened.bytes.fill(0);
+      if (plain) plain.fill(0);
+    }
   }
   /** U1c: the kept files as a window draws them — their count, each one's size and date; never an id, never a byte. */
   const keptFacts = () => ({ count: keptNow.length, files: keptNow.map((f) => ({ size: f.size, at: f.at })) });
@@ -1128,7 +1164,7 @@ function create({ dataDir, signInPassword = () => false, bcast = () => {}, log =
     /** r5832 (lane login-request-card): the vault's record IS IN HAND — read and whole (not held for a failed read, not damaged, not
      *  missing). Only then do its names say which value is gone (a held or damaged record lists none: unknown, never «empty»). */
     recordInHand: () => !!record && !recordBad && !recordHeld(),
-    fileOf, filePut, fileOpen, agentFilePut, filesSettled, keptFacts, keptRemove,   // lane lg-vault-file (B-0830): a FILE entry — its facts, its put, its ONE opening road (filePut / fileOpen / agentFilePut answer promises: the bytes never touch the main loop) · the sweep's and the shreds' end
+    fileOf, filePut, fileOpen, agentFilePut, filesSettled, keptFacts, keptRemove, fileDecrypt,   // lane lg-vault-file (B-0830): a FILE entry — its facts, its put, its ONE opening road (filePut / fileOpen / agentFilePut answer promises: the bytes never touch the main loop) · the sweep's and the shreds' end
     batchRecordWrite, loginRevFloor,   // lane vault-login: single-write batchRecordWrite (afterCommit) + monotonic floor across web-login drop/re-add
     editEntryWords,   // lane vault-entry-description: THE writer of an entry's name and description after its creation
     macOf,   // lane vault-run-door: a mark under a DEK-derived key (the run door's store) — null unless unlocked

@@ -102,6 +102,7 @@ const NOT_NEEDS = Object.freeze([
   // Host key…, where «Remove the pin» then pinning the key it shows writes it at once (the item's next sentence says compare, then pin)
   { why: 'the hub\'s own pin file holds no line for a machine\'s (or its jump host\'s) pinned key — nothing of the machine is missing; a start of VibeSpace writes the file again from the record, and the item\'s own door opens that machine\'s Host key…, where «Remove the pin» then pinning the key it shows writes it at once', match: /: the file that holds the key pinned for it has no line for it, so ssh had no key to check/ },
   { why: 'lane lg-providers (主开发 r6384): the command sandbox card\'s line for whoever runs the machine, said in an Antigravity conversation where a command died (src/lib/notice-words.js) — an outcome of the check, nothing to install', match: /^The machine check has no answer yet\.$/ },
+  { why: 'lane lg-vault-file (B-0830 U3a (b), 主开发 r5838 (4)): the decrypt\'s refusal when the hub has no memory-only folder for the plain copy — its recipe is ON its line (decrypt on the person\'s own machine and add the file again); nothing is to be installed on the hub', match: /^This hub has no memory-only folder it may use for the plain copy/ },
 ]);
 const needOf = (sentence) => NEEDS.find((r) => r.match.test(String(sentence))) || null;
 const notNeedOf = (sentence) => NOT_NEEDS.find((r) => r.match.test(String(sentence))) || null;

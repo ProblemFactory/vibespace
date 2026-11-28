@@ -164,6 +164,19 @@ function create({ vault, sources = {}, now = () => Date.now(), mono = () => perf
     return r && r.ok ? { ...r, leftMs: v.leftMs } : r;
   }
 
+  /** B-0830 U3a (b) — THE OWNER's DECRYPT-THEN-STORE of an encrypted OpenSSH key entry: inside this page's window (验证是你), the
+   *  passphrase typed once (taken off the route's body, never logged); the engine strips it in the memory place and stores the
+   *  key again in place (its words and who may use it kept). → the engine's answer + the window's time left. */
+  async function decryptFile(who, page, { id = '', passphrase = null, ip = null } = {}) {
+    if (typeof vault.fileDecrypt !== 'function') return { ok: false, code: 'not_found' };
+    const entry = `keyfile:${String(id || '')}`;
+    if (!/^keyfile:[0-9a-f]{10}$/.test(entry)) return { ok: false, code: 'entry_unknown_id' };
+    const v = door(who, page, ip);
+    if (!v.ok) return v;
+    const r = await vault.fileDecrypt(entry, passphrase, { who: whoOf(who), ip });
+    return r && r.ok ? { ...r, leftMs: v.leftMs } : r;
+  }
+
   /** 「隐藏全部」 / the window closed: this page's window ends now. */
   function endReveal(who, page) {
     const p = pageOf(page);
@@ -174,7 +187,7 @@ function create({ vault, sources = {}, now = () => Date.now(), mono = () => perf
   // use; this forgets it at once — the census over the engine's onLock subscribers counts this one)
   if (typeof vault.onLock === 'function') vault.onLock(() => { windows.clear(); });
 
-  return { list, windowFacts, startReveal, reveal, revealRecord, removeKept, endReveal, _windows: windows };
+  return { list, windowFacts, startReveal, reveal, revealRecord, removeKept, decryptFile, endReveal, _windows: windows };
 }
 
 /** «Hub secrets» (int317): the engine's OWN secret entries as a source — `vaultRows` = their names and dates

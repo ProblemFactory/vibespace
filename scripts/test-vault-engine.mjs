@@ -1575,7 +1575,7 @@ console.log('R  A FILE ENTRY (lane lg-vault-file, B-0830): sealed beside the rec
       ok(em && em.stored, 'MUTANT «the state asked, not the epoch»: the patch hits once and the leg goes RED — the put that was in flight across the lock landed', em);
       const one = await oneLeg(realCreate);
       ok(one === 1, `round 3: ONE sealed-file operation at a time — 8 writes and 8 reads at once never open two files of data/vault-files together (most ${one})`, one);
-      const mQ = patch('src/server/vault-files.js', SF3, 'write: one(write), read: one(read), shred: one(shred), has: one(has), sweep, keptList, shredKept: one(shredKept) };', 'write, read, shred, has, sweep, keptList, shredKept };', 'noqueue');   // stale-pins: kept (the replacement IS the round-2 store, unqueued)
+      const mQ = patch('src/server/vault-files.js', SF3, 'write: one(write), read: one(read), shred: one(shred), has: one(has), sweep, keptList, shredKept: one(shredKept), decryptPlace,', 'write, read, shred, has, sweep, keptList, shredKept, decryptPlace,', 'noqueue');   // B-0830 U3a (b): the return names the decrypt's place and act after these (the queue's items are the anchor's)   // stale-pins: kept (the replacement IS the round-2 store, unqueued)
       const qm = mQ ? await oneLeg(mQ.create) : null;
       ok(qm != null && qm > 1, `MUTANT «the store's operations unqueued»: the patch hits once and the leg goes RED — ${qm} opens in flight together`, qm);
       // ROUND 4 (the third read: one HUNG operation held the queue for ever — every put unanswered, its bytes and its key in memory):

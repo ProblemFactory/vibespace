@@ -55,7 +55,7 @@ const STATUS = Object.freeze({
   window_not_offered: 400, window_card_only: 400, window_end_required: 400, window_too_long: 400, window_excepted: 409,   // lane vault-standing-request r7: «Allow for 1 hour» (r8: + the writer's cap, 除了)
   hosts_required: 400, too_many_hosts: 400, bad_principal: 400, bad_resource: 400, bad_except: 400, except_conflicts: 400, too_many: 400, bad_row: 400, unknown_shape: 409, not_written: 500, store_unreadable: 503, no_use_grants: 404,   // lane vault-use-grants: «谁可以用…»
   bad_scope: 400, bad_length: 400, bad_charset: 400, value_required: 400, value_in_argv: 400, // lane vault-mint-put
-  value_and_file: 400, file_empty: 400, file_too_small: 400, file_too_large: 413, file_name_bad: 400, bytes_bad: 400, is_a_file: 409, not_a_file: 409, file_missing: 500, file_damaged: 500, file_unreadable: 500, file_moved: 409, file_not_stored: 500, file_in_flight: 409 /* B-0830 U2 (r5813): a second Save while the card's file is sealed */,   // lane lg-vault-file: a FILE entry (src/vault-file.js)
+  value_and_file: 400, file_empty: 400, file_too_small: 400, file_too_large: 413, file_name_bad: 400, bytes_bad: 400, is_a_file: 409, not_a_file: 409, file_missing: 500, file_damaged: 500, file_unreadable: 500, file_moved: 409, file_not_stored: 500, file_in_flight: 409 /* B-0830 U2 (r5813): a second Save while the card's file is sealed */, not_encrypted: 409, passphrase_required: 400, passphrase_bad: 400, wrong_passphrase: 400, decrypt_busy: 409, decrypt_unsupported: 400, decrypt_no_tool: 501, decrypt_no_memory_place: 501, decrypt_helper_blocked: 501, decrypt_timeout: 504, decrypt_failed: 500 /* B-0830 U3a (b) */,   // lane lg-vault-file: a FILE entry (src/vault-file.js)
   bad_grant_answer: 400, // lane vault-manual-and-lock: the answer to an agent's request
   bad_job_answer: 400, ask_over: 410, too_many_jobs: 409, bad_revoke: 400, not_approved: 404, ask_changed: 409, // lane vault-job-approval: the answer to a Background job's approval card · its ✕ · stage L3's F1: a press of the card's earlier set
   // lane vault-paste-request: a paste request's answer / a free entry (src/server/vault-paste-door.js)
@@ -128,6 +128,7 @@ const WORDS = Object.freeze({
   value_and_file: 'put takes a text value (--from-file / --stdin) OR a file (--file) — not both',
   file_empty: VF.WORDS.file_empty, file_too_small: VF.WORDS.file_too_small, file_too_large: VF.WORDS.file_too_large, file_name_bad: VF.WORDS.file_name_bad, bytes_bad: VF.WORDS.bytes_bad,
   is_a_file: VF.WORDS.is_a_file, not_a_file: VF.WORDS.not_a_file, file_missing: VF.WORDS.file_missing, file_in_flight: 'that file is still being saved — wait for its answer',   // r5813: the paste door's own words
+  ...Object.fromEntries(['not_encrypted', 'passphrase_required', 'passphrase_bad', 'wrong_passphrase', 'decrypt_busy', 'decrypt_unsupported', 'decrypt_no_tool', 'decrypt_no_memory_place', 'decrypt_helper_blocked', 'decrypt_timeout', 'decrypt_failed'].map((c) => [c, VF.WORDS[c]])),   // B-0830 U3a (b)
   file_damaged: VF.WORDS.file_damaged, file_unreadable: VF.WORDS.file_unreadable, file_moved: VF.WORDS.file_moved, file_not_stored: VF.WORDS.file_not_stored,
   value_in_argv: 'the value must not ride the URL (it is logged like a command line) — put it in the request body via --from-file or --stdin',
   bad_grant_answer: 'the answer is once, 8h or deny',
@@ -238,8 +239,8 @@ function registerVaultRoutes(app, { vault, activeSessions = new Map(), getJobs =
   };
   const person = (fn) => async (req, res) => {
     const v = personVerdict(req);
-    if (!v.ok) { take(req, 'password', 'old', 'new', 'seed', 'uri', 'value', 'loginPassword', 'proxyPassword', 'bytes'); refusedBearer(req, v.code); return answer(res, v); }   // lane vault-paste-request: a pasted `value` too — lane browser-login: a typed `loginPassword` — lane lg-vault-file: a file's `bytes`
-    try { answer(res, await fn(req)); } catch (e) { take(req, 'password', 'old', 'new', 'seed', 'uri', 'value', 'loginPassword', 'proxyPassword', 'bytes'); res.status(500).json({ ok: false, code: 'error', error: 'the vault door failed — nothing changed' }); }
+    if (!v.ok) { take(req, 'password', 'old', 'new', 'seed', 'uri', 'value', 'loginPassword', 'proxyPassword', 'bytes', 'passphrase'); refusedBearer(req, v.code); return answer(res, v); }   // lane vault-paste-request: a pasted `value` too — lane browser-login: a typed `loginPassword` — lane lg-vault-file: a file's `bytes`
+    try { answer(res, await fn(req)); } catch (e) { take(req, 'password', 'old', 'new', 'seed', 'uri', 'value', 'loginPassword', 'proxyPassword', 'bytes', 'passphrase'); res.status(500).json({ ok: false, code: 'error', error: 'the vault door failed — nothing changed' }); }
   };
   /** An AGENT (vsst_ session / jbt_ job token) — it may read the state and lock, nothing else. */
   const agentOk = (req) => {
@@ -271,7 +272,8 @@ function registerVaultRoutes(app, { vault, activeSessions = new Map(), getJobs =
     app.post('/api/vault/reveal-end', person((req) => { const [page] = take(req, 'page'); return contents.endReveal(whoOf(req), page); }));
     // U1c (lane lg-vault-file, B-0830, 主开发 r4774 B): the OWNER's removal of the sealed files the record does not name — inside
     // this page's window (验证是你), a person only; never automatic, never an agent (human_only like every contents door)
-    app.post('/api/vault/files/kept/remove', person((req) => contents.removeKept(whoOf(req), pageHeader(req), { ip: ipOf(req) })));   // the page's window rides X-Vault-Page (revealHeaders)
+    app.post('/api/vault/files/kept/remove', person((req) => contents.removeKept(whoOf(req), pageHeader(req), { ip: ipOf(req) })));
+    app.post('/api/vault/files/decrypt', person(async (req) => { const [passphrase] = take(req, 'passphrase'); const b = req.body || {}; return contents.decryptFile(whoOf(req), pageHeader(req), { id: typeof b.id === 'string' ? b.id : '', passphrase: typeof passphrase === 'string' ? passphrase : null, ip: ipOf(req) }); }));   // B-0830 U3a (b): the owner's decrypt-then-store — the passphrase taken off the body (never logged, never echoed), inside the page's 验证是你 window   // the page's window rides X-Vault-Page (revealHeaders)
   }
   // ── TWO-STEP CODES (design q-047 L1, lane vault-totp — src/server/vault-totp.js over PURE src/totp.js). PEOPLE: the list
   //    (names + grants), 添加 (an otpauth:// link or the seed — taken off the body; `preview` = the code it makes, nothing

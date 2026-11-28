@@ -66,6 +66,18 @@ const WORDS = Object.freeze({
   file_not_stored: 'the file could not be sealed on the hub — put it again (`vibespace-vault list` shows whether its name holds a file)',   // round 3: a put that throws (was answered with a READ's words)
   encrypted_kept: 'stored as is: a private key protected by its passphrase — a command run with it needs that passphrase, and VibeSpace never types it',
   file_copy: 'the file you put is still on disk where it was — delete that copy yourself when you no longer need it (VibeSpace never deletes your files)',
+  // B-0830 U3a (b): the owner's decrypt-then-store (主开发 r5838 (4): a refusal teaches the recipe — the one command, what to install)
+  not_encrypted: 'that file needs no passphrase — there is nothing to decrypt',
+  passphrase_required: 'type the key\'s passphrase first',
+  passphrase_bad: 'a passphrase is at most 4 KB with no NUL character — nothing changed',
+  wrong_passphrase: 'that passphrase does not open the key — nothing changed',
+  decrypt_busy: 'that key is being decrypted right now — wait for that answer',
+  decrypt_unsupported: 'only an OpenSSH key is decrypted here — convert it on your own machine with  ssh-keygen -p -N "" -f <the file>  (it asks the old passphrase), then add the file again',
+  decrypt_no_tool: 'this hub has no ssh-keygen — install OpenSSH\'s client tools (the openssh-client package) on it, then decrypt again; nothing changed',
+  decrypt_no_memory_place: 'this hub has no memory-only folder for the plain copy (its runtime folder is missing or not a memory file system) — decrypt the key on your own machine with  ssh-keygen -p -N "" -f <the file>  and add it again; nothing changed',
+  decrypt_helper_blocked: 'the hub\'s memory folder does not let it run the passphrase helper (mounted noexec) — decrypt the key on your own machine with  ssh-keygen -p -N "" -f <the file>  and add it again; nothing changed',
+  decrypt_timeout: 'decrypting the key took too long (its passphrase\'s key derivation is slow) — nothing changed; try again',
+  decrypt_failed: 'the key could not be decrypted — nothing changed',
 });
 
 const CTRL_RE = /[\x00-\x1f\x7f-\x9f\u{ad}\u{61c}\u{180e}\u{200b}-\u{200f}\u{2028}-\u{202e}\u{2060}-\u{206f}\u{feff}]/gu;
@@ -247,6 +259,14 @@ function opensshParse(bytes) {
   if (pl === null || pl <= 0 || off + pl !== body.length) return no();
   return { keyType, publicBlob: Buffer.from(blob).toString('base64'), body, privAt: off, privEnd: off + pl };
 }
+/** An OpenSSH key's public half from its header, over the ONE bounded parse (its decoded body zeroed at once) → { keyType,
+ *  publicBlob } | null. B-0830 U3a (b): the decrypt judges a stripped key by it (the same public half, src/server/vault-files.js). */
+function opensshPublicOf(bytes) {
+  const p = opensshParse(bytes);
+  if (!p) return null;
+  p.body.fill(0);
+  return { keyType: p.keyType, publicBlob: p.publicBlob };
+}
 /** THE PIN on derived values (design §2, verify r1 finding 5 — never «passes secret-shapes»: a public key IS a token shape): no
  *  derived value is, or holds, a LINE of the file (trimmed, ≥ 16 bytes), nor 16 characters of an OpenSSH key's PRIVATE
  *  section's base64 (an encrypted key's public line, aligned inside its own base64, is accepted by IDENTITY). `parsed` = the
@@ -296,4 +316,4 @@ const publicFactsOf = (f) => (f && typeof f === 'object' ? { name: cleanName(f.n
   lines: Number.isInteger(f.lines) && f.lines >= 0 ? f.lines : null, forRun: runFitOf(f), ...(derivedFactsOf(f.derived) ? { derived: derivedFactsOf(f.derived) } : {}) } : null);   // derived: B-0830 U3a (public by the format)   // 主开发 r4378 (b): the row says at once whether a run can carry it
 
 module.exports = { FILE_MAX, NAME_MAX, LINES_MAX, LINE_BYTES_MAX, ID_RE, KEYFILE_RE, KEYFILE_PREFIX, FILE_DIR, FILE_SUFFIX, KINDS, WORDS, runValuesOf, RUN_FILE_BYTES_MAX, runFitOf, tooLargeForARunWords,
-  cleanName, kindOf, encryptedOf, fileVerdict, maskSetOf, wireBytesOf, factsOf, publicFactsOf, diskNameOf, opensshParse, derivedLeakOf };   // opensshParse / derivedLeakOf: B-0830 U3a (src/server/vault-files.js derivedOf)   // only what another file reads (test-architecture §78: no dead export)
+  cleanName, kindOf, encryptedOf, fileVerdict, maskSetOf, wireBytesOf, factsOf, publicFactsOf, diskNameOf, opensshParse, opensshPublicOf, derivedLeakOf };   // opensshParse / derivedLeakOf: B-0830 U3a (src/server/vault-files.js derivedOf)   // only what another file reads (test-architecture §78: no dead export)

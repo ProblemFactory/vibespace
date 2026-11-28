@@ -30,7 +30,7 @@ const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
 const { execFile } = require('child_process');
-const { classifyPrivateKey } = require('./ssh-key-format');
+const { classifyPrivateKey } = require('./ssh-key-format.js');   // its .js named (B-0830 U3a (b): src/server/vault-files.js now requires this file — the import walkers resolve a named file)
 
 const MAX_KEY_BYTES = 64 * 1024;
 const MAX_PASS_BYTES = 4 * 1024;
@@ -78,20 +78,23 @@ function sanitizeStderr(stderr, dir) {
 }
 
 /** Strip the passphrase IN PLACE (ssh-keygen -p rewrites the file, no .old backup). */
-async function stripPassphrase(dir, kf, pass) {
+/** B-0830 U3a (b): `env` = a caller's base env (the vault's decrypt passes the tree's service env, src/agent-env.js serviceEnv —
+ *  主开发 r5838) and `timeout` its bound; with neither, the import road's own env and bound as before. */
+async function stripPassphrase(dir, kf, pass, { env: baseEnv = null, timeout = null } = {}) {
   const askpass = path.join(dir, 'askpass');
   // SSH_ASKPASS is exec'd with the prompt as its only argv — it must be a bare
   // executable path, hence a real helper FILE. The secret rides the env.
   fs.writeFileSync(askpass, '#!/bin/sh\nprintf %s "$VIBESPACE_KEY_PASS"\n', { mode: 0o700 });
   const r = await run('ssh-keygen', ['-p', '-N', '', '-f', kf], {
     env: {
-      PATH: process.env.PATH || '/usr/bin:/bin',
+      ...(baseEnv || { PATH: process.env.PATH || '/usr/bin:/bin' }),
       HOME: dir, // never let ssh-keygen see the server's real ~/.ssh
       VIBESPACE_KEY_PASS: pass == null ? '' : String(pass),
       SSH_ASKPASS: askpass,
       SSH_ASKPASS_REQUIRE: 'force',
       DISPLAY: '',
     },
+    ...(Number.isFinite(timeout) && timeout > 0 ? { timeout } : {}),
   });
   if (r.code === 0) return;
   if (r.sys === 'ENOENT' || /not found|no such file or directory/i.test(r.stderr)) {
@@ -188,4 +191,4 @@ async function prepareImportedKey(rawText, passphrase) {
   }
 }
 
-module.exports = { prepareImportedKey, classifyPrivateKey, KeyError, MAX_KEY_BYTES };
+module.exports = { prepareImportedKey, classifyPrivateKey, stripPassphrase, KeyError, MAX_KEY_BYTES };   // stripPassphrase: B-0830 U3a (b), the vault's decrypt-then-store

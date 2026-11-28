@@ -846,7 +846,8 @@ try {
     'src/server/vault-totp.js', 'src/server/voice-teach-engine.js', 'src/ssh-key.js',
     // lane lg-vault-file (the cure): its sha256 is the sender's digest of a put (compared in memory, never written — the box keeps
     // NO digest, test-vault-engine R); what it writes is the AES-GCM sealed file. B-0830 U3a: derivedOf's two sha256 are a PUBLIC
-    // key's fingerprint (its public blob, = ssh-keygen -l) and a certificate's (its public DER) — what a person compares; no secret is digested
+    // key's fingerprint (its public blob, = ssh-keygen -l) and a certificate's (its public DER) — what a person compares; no secret is digested.
+    // U3a (b): the decrypt place's NAME is a digest of the data folder's PATH (two hubs on one machine never share it) — no secret either
     'src/server/vault-files.js',
     'src/user-todos.js', 'src/webdav.js',
     'src/signin-witness.js', // B-dc3f (1): the sha256 of the ROOT's path names the sign-in witness file (the CLI index's own digest) — no secret is digested; the file holds a fact and a path

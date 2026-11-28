@@ -366,7 +366,7 @@ console.log('㉒ THE FILE ROW\'s SMALLS (主开发 r5043): the download is an oc
   const SRC = fs.readFileSync(path.join(REPO, 'src/lib/vault-file-row.js'), 'utf8');
   let nb = 0;
   const rowOf = async (src) => {   // the module bundled from TEXT (its imports stubbed; ../vault-file.js the real one), with its two inner functions exported for the legs only
-    const out = await esbuild.build({ stdin: { contents: src + '\nexport { downloadFile, showFileReplaceDialog };\n', resolveDir: path.join(REPO, 'src/lib'), sourcefile: 'vault-file-row.js', loader: 'js' }, bundle: true, format: 'cjs', platform: 'node', write: false, logLevel: 'silent',
+    const out = await esbuild.build({ stdin: { contents: src + '\nexport { downloadFile, showFileReplaceDialog, showDecryptDialog, whoMayUseWords };\n', resolveDir: path.join(REPO, 'src/lib'), sourcefile: 'vault-file-row.js', loader: 'js' }, bundle: true, format: 'cjs', platform: 'node', write: false, logLevel: 'silent',
       plugins: [{ name: 'vfr', setup(b) { b.onResolve({ filter: /^\.\/(i18n|utils|vault-reveal|vault-paste-box|page-time)\.js$/ }, (a) => ({ path: a.path, namespace: 'vfr' })); b.onLoad({ filter: /.*/, namespace: 'vfr' }, (a) => ({ contents: STUBS[a.path], loader: 'js' })); } }] });
     const f = path.join(JDIR, `row-${++nb}.cjs`); fs.writeFileSync(f, out.outputFiles[0].text); return require(f);
   };
@@ -480,6 +480,16 @@ console.log('㉒ THE FILE ROW\'s SMALLS (主开发 r5043): the download is an oc
       ok(Array.isArray(seenItems) && seenItems.length === 300 && !seenItems.some((x) => /more/i.test(x)) && /max-height:\s*[^;]+;/.test(listRule) && /overflow-y:\s*auto/.test(listRule),
         'U1c follow (r5497 (5)): a long kept list — all 300 files are rows of the confirm (no «show more»), and the confirm\'s list scrolls inside the dialog (.dialog-list: max-height, overflow-y auto)', JSON.stringify({ n: seenItems && seenItems.length, listRule }));
     }
+    // B-0830 U3a (b), 主开发 r5838 (2): «Decrypt and store…» says BEFORE the press who may use the entry after it — read from the row's
+    // grants (the members of «Who may use it…», the run switch), never typed; nobody when there is none
+    const W2 = REAL.whoMayUseWords({ run: { open: true, use: { to: [{ kind: 'conversation', name: 'Deploy helper' }, { kind: 'group', name: 'Ops crew' }, { kind: 'conversation', name: 'Old one', expired: true }, { kind: 'everyone', paused: true }] } } });
+    const W0 = REAL.whoMayUseWords({ run: { open: false, use: { to: [] } } });
+    ok(/^2 may use it with no card after this: Deploy helper, Ops crew$/.test(W2[0]) && /Usable by agent runs/.test(W2[1] || '') && W0.length === 1 && /^Nobody may use it with no card yet/.test(W0[0]),
+      'r5838 (2): the dialog names who may use the key after the decrypt — the live members by name and their count (an expired or paused one not counted), the run switch when it is on; «Nobody … yet» when there is none', { W2, W0 });
+    const ROW2 = { run: { open: true, use: { to: [{ kind: 'conversation', name: 'Deploy helper' }, { kind: 'group', name: 'Ops crew' }, { kind: 'conversation', name: 'Old one', expired: true }, { kind: 'everyone', paused: true }] } } };
+    const MW = await rowOf(cut(SRC, "filter((m) => m && !m.expired && !m.paused)", "filter((m) => m)", 'the live members only'));
+    const WR = MW.whoMayUseWords(ROW2);
+    ok(!/^2 may use it/.test(WR[0]) && /^4 may use it/.test(WR[0]), 'red control: a dialog that counts the expired and the paused members too says 4 — the leg above refuses it by its count', WR);
   } finally {
     for (const [k, v] of Object.entries(had)) { if (v === undefined) delete globalThis[k]; else globalThis[k] = v; }
     URL.createObjectURL = keepURL.create; URL.revokeObjectURL = keepURL.revoke;
@@ -509,6 +519,100 @@ console.log('㉓ THE KEPT FILES\' DOOR (lane lg-vault-file, B-0830 U1c, 主开�
   const yes = await c.removeKept('owner', w.page);
   ok(yes.ok && yes.removed === 1 && yes.left === 0 && !fs.existsSync(planted) && !('kept' in c.list()), 'inside the window ⇒ the hub removes it and the line goes (the list carries no kept facts)', yes);
   v.close();
+}
+
+// ── T  B-0830 U3a (b): THE OWNER's DECRYPT-THEN-STORE (主开发 r5838): an encrypted OpenSSH key, the passphrase typed once inside the
+//      page's window → the key stored again in place without it; the plain copy only in a MEMORY place (never the data folder),
+//      its act's folder gone on every road; the refusals teach the recipe; the start sweep removes the door's own folder only.
+console.log('T  B-0830 U3a (b): the owner\'s decrypt-then-store — a memory place only, the passphrase once, nothing kept');
+{
+  const { execFileSync } = require('node:child_process');
+  let keygen = true; try { execFileSync('ssh-keygen', ['-?'], { stdio: 'ignore' }); } catch (e) { if (e && e.code === 'ENOENT') keygen = false; }
+  // the memory place of the legs: the runtime folder when it is a memory file system, else /dev/shm — one where a helper may RUN
+  // (the passphrase's askpass helper is exec'd; a noexec mount is the product's own refusal, decrypt_helper_blocked)
+  const execOk = (dir) => { const f = path.join(dir, 'probe.sh'); try { fs.writeFileSync(f, '#!/bin/sh\nexit 0\n', { mode: 0o700 }); execFileSync(f, [], { stdio: 'ignore' }); return true; } catch { return false; } finally { try { fs.rmSync(f, { force: true }); } catch { } } };
+  let shm = null;
+  for (const base of [process.env.XDG_RUNTIME_DIR, '/dev/shm'].filter(Boolean)) {
+    try { if (fs.statfsSync(base).type !== 0x01021994) continue; const dd = fs.mkdtempSync(path.join(base, 'vs-vault-contents-')); if (execOk(dd)) { shm = dd; break; } fs.rmSync(dd, { recursive: true, force: true }); } catch { }
+  }
+  if (!keygen || !shm) console.log(`  ⊘ SKIP T the decrypt legs: ${!keygen ? 'no ssh-keygen on this machine (the key is made by it at run time, 主开发 r5838 (5))' : 'no memory file system here where a helper may run (the runtime folder, /dev/shm)'}`);
+  else {
+    const envKeep = process.env.XDG_RUNTIME_DIR;
+    try {
+      const d = path.join(ROOT, 'file-decrypt'); fs.mkdirSync(d, { recursive: true });
+      const kdir = fs.mkdtempSync(path.join(ROOT, 'keygen-'));
+      const PASS = 'census ' + crypto.randomBytes(6).toString('hex');
+      execFileSync('ssh-keygen', ['-q', '-t', 'ed25519', '-a', '2', '-N', PASS, '-C', 'census', '-f', path.join(kdir, 'k')], { stdio: 'ignore' });   // MADE AT RUN TIME (r5838 (5))
+      const ENC = fs.readFileSync(path.join(kdir, 'k')); fs.rmSync(kdir, { recursive: true, force: true });
+      const VFm = require(path.join(REPO, 'src/vault-file.js'));
+      const frames = [];
+      const mk = () => VE.create({ dataDir: d, kdf: { N: 1024, r: 8, p: 1 }, log, idleTimer: false, register: false, bcast: (m) => frames.push(JSON.stringify(m)) });
+      const v = mk(); await v.setup(PW); await v.filesSettled();
+      const put = await v.filePut('keyfile:0d0d0d0d0d', ENC, { filename: 'id_ed25519', prov: 'uploaded', label: 'Deploy key', note: 'the deploy key', noteShared: true });
+      ok(put.ok && put.file.encrypted === true && put.file.derived && put.file.derived.publicKey, 'the key made by ssh-keygen at run time is stored encrypted, its public facts read from its header', put.file);
+      const VCm = require(path.join(REPO, 'src/server/vault-contents.js'));
+      const c = VCm.create({ vault: v, sources: { secrets: () => VCm.secretSource({ vault: v }) } });
+      // no memory place ⇒ refused by name with its why; nothing written anywhere
+      delete process.env.XDG_RUNTIME_DIR;
+      const w = await c.startReveal('owner', PW);
+      const noPlace = await c.decryptFile('owner', w.page, { id: '0d0d0d0d0d', passphrase: PASS });
+      ok(!noPlace.ok && noPlace.code === 'decrypt_no_memory_place' && /XDG_RUNTIME_DIR/.test(String(noPlace.why || '')) && /ssh-keygen -p -N/.test(String(noPlace.words || '')), 'r5838 (1): with NO memory place the decrypt refuses by name, says why, and teaches the recipe — the plain copy never goes elsewhere', noPlace);
+      process.env.XDG_RUNTIME_DIR = shm;
+      const outside = await c.decryptFile('owner', null, { id: '0d0d0d0d0d', passphrase: PASS });
+      ok(!outside.ok && outside.code === 'reveal_needs_password', 'the decrypt WITHOUT the page\'s window (验证是你) ⇒ reveal_needs_password', outside);
+      const before = await v.fileOpen('keyfile:0d0d0d0d0d');
+      const wrong = await c.decryptFile('owner', w.page, { id: '0d0d0d0d0d', passphrase: PASS + 'x' });
+      const after = await v.fileOpen('keyfile:0d0d0d0d0d');
+      const actsLeft = () => { try { return fs.readdirSync(shm).flatMap((n) => fs.readdirSync(path.join(shm, n)).map((x) => `${n}/${x}`)); } catch { return []; } };
+      ok(!wrong.ok && wrong.code === 'wrong_passphrase' && before.ok && after.ok && after.bytes.equals(before.bytes) && actsLeft().length === 0, 'a WRONG passphrase ⇒ wrong_passphrase, the file unchanged, the act\'s folder gone from the memory place', { wrong, acts: actsLeft() });
+      const both = await Promise.all([c.decryptFile('owner', w.page, { id: '0d0d0d0d0d', passphrase: PASS }), c.decryptFile('owner', w.page, { id: '0d0d0d0d0d', passphrase: PASS })]);
+      const done = both.find((r) => r.ok), busy = both.find((r) => !r.ok);
+      ok(done && busy && busy.code === 'decrypt_busy', 'ONE act per entry: a second press while the first decrypts ⇒ decrypt_busy', both);
+      const plain = await v.fileOpen('keyfile:0d0d0d0d0d');
+      const sn = v.secretNames().find((x) => x.name === 'keyfile:0d0d0d0d0d');
+      ok(plain.ok && !VFm.encryptedOf(plain.bytes) && VFm.opensshPublicOf(plain.bytes).publicBlob === VFm.opensshPublicOf(ENC).publicBlob && sn.label === 'Deploy key' && sn.note === 'the deploy key' && sn.file.encrypted === false && actsLeft().length === 0,
+        'the RIGHT passphrase ⇒ the SAME key stored again in place with no passphrase — its name and description kept, its row no longer «needs its passphrase», no act left in the memory place', { file: sn && sn.file, acts: actsLeft() });
+      const again = await c.decryptFile('owner', w.page, { id: '0d0d0d0d0d', passphrase: PASS });
+      ok(!again.ok && again.code === 'not_encrypted', 'the plain key again ⇒ not_encrypted (nothing to decrypt)', again);
+      // THE LEAK REDS (r5838 (5)): the plain key's private section (its bytes and every 16 characters of its base64) and the passphrase in
+      // NO answer, frame, audit line, log line, record — nor in the memory place after the act
+      // the SECRET of an ed25519 key is its 32-byte seed: in the private section, the 64 bytes before its comment are seed ‖ public key, so
+      // the seed is the 32 bytes before the section's SECOND copy of the public key (the first copy is public — it rides the derived line)
+      const body = Buffer.from(plain.bytes.toString('latin1').split('\n').filter((l) => l && !l.startsWith('-----')).join(''), 'base64');
+      const blob = Buffer.from(VFm.opensshPublicOf(plain.bytes).publicBlob, 'base64'), pk = blob.subarray(blob.length - 32);
+      const privSec = body.subarray(body.indexOf(blob) + blob.length);
+      const second = privSec.indexOf(pk, privSec.indexOf(pk) + 1), seed = second >= 32 ? Buffer.from(privSec.subarray(second - 32, second)) : null;
+      body.fill(0);
+      // the seed's base64 at EVERY alignment (a leak may encode it from any byte offset), each from its 4th character on
+      const seedForms = seed ? [0, 1, 2].map((k) => Buffer.concat([Buffer.alloc(k), seed]).toString('base64').slice(4, -4)) : [];
+      const leakOf = (s) => { if (s.includes(PASS) || (seed && s.includes(seed.toString('latin1')))) return true; for (const f of seedForms) for (let i = 0; i + 16 <= f.length; i += 4) if (s.includes(f.slice(i, i + 16))) return true; return false; };
+      let audit = ''; try { audit = fs.readFileSync(path.join(d, 'vault-audit.jsonl'), 'utf8'); } catch { }
+      const rec = fs.readFileSync(path.join(d, 'vault.json'), 'utf8');
+      const texts = [['the answers', JSON.stringify([noPlace, wrong, ...both, again])], ['the audit', audit], ['the record', rec], ...frames.map((f, i) => [`frame ${i}`, f]), ...LOGS.map((l, i) => [`log ${i}`, l]), ['the memory place', actsLeft().join('\n')]];
+      const leaks = texts.filter(([, t]) => leakOf(String(t))).map(([n]) => n);
+      ok(!!seed && leaks.length === 0 && /vault-file-decrypted/.test(audit), 'the passphrase and the key\'s SECRET (its seed: raw, and its base64 at every alignment) are in NO answer, frame, audit line, log line or record, nor left in the memory place — the audit says the act', { seed: !!seed, leaks });
+      ok(seed && [`x${seedForms[1].slice(8, 40)}`, `raw ${seed.toString('latin1')}`, `"${PASS}"`].every((t) => leakOf(t)), 'CONTROL: the same search finds each when it IS there (a base64 piece of the seed, its raw bytes, the passphrase)');
+      if (seed) seed.fill(0);
+      if (before.bytes) before.bytes.fill(0); if (after.bytes) after.bytes.fill(0); if (plain.bytes) plain.bytes.fill(0);
+      // a format the door does not decrypt ⇒ the recipe
+      const PEM = Buffer.from([['-----BEGIN', 'RSA', 'PRIVATE', 'KEY-----'].join(' '), 'Proc-Type: 4,ENCRYPTED', 'DEK-Info: AES-128-CBC,' + crypto.randomBytes(16).toString('hex').toUpperCase(), '', crypto.randomBytes(300).toString('base64'), ['-----END', 'RSA', 'PRIVATE', 'KEY-----'].join(' '), ''].join('\n'));
+      const pp = await v.filePut('keyfile:0e0e0e0e0e', PEM, { filename: 'legacy.pem', prov: 'uploaded', label: 'Legacy key' });
+      const un = await c.decryptFile('owner', w.page, { id: '0e0e0e0e0e', passphrase: PASS });
+      ok(pp.ok && pp.file.encrypted === true && !un.ok && un.code === 'decrypt_unsupported' && /ssh-keygen -p -N "" -f/.test(String(un.words || '')), 'r5838 (4): an encrypted PEM key ⇒ decrypt_unsupported, its words the one command that converts it on the person\'s machine', un);
+      v.close();
+      // THE START SWEEP removes the door's OWN folder by its exact path — a sibling (another hub's) stays
+      const own = fs.readdirSync(shm).find((n) => n.startsWith('vs-vault-decrypt-')) || null;
+      const mine = own ? path.join(shm, own) : path.join(shm, 'vs-vault-decrypt-unknown');
+      fs.mkdirSync(path.join(mine, 'act-dead'), { recursive: true }); fs.writeFileSync(path.join(mine, 'act-dead', 'key'), 'x');
+      const sib = path.join(shm, 'vs-vault-decrypt-0123456789ab'); fs.mkdirSync(sib, { recursive: true });
+      const v2 = mk(); await v2.unlock(PW); await v2.filesSettled();
+      ok(!!own && !fs.existsSync(mine) && fs.existsSync(sib), 'the start sweep removes the door\'s OWN folder (a dead act in it) by its exact path, and leaves another hub\'s beside it', { own, mineGone: !fs.existsSync(mine), sibling: fs.existsSync(sib) });
+      v2.close();
+    } finally {
+      if (envKeep === undefined) delete process.env.XDG_RUNTIME_DIR; else process.env.XDG_RUNTIME_DIR = envKeep;
+      fs.rmSync(shm, { recursive: true, force: true });
+    }
+  }
 }
 
 console.warn = warn0;
