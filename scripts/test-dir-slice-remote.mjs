@@ -32,7 +32,7 @@ const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
 const read = (f) => fs.readFileSync(path.join(REPO, f), 'utf-8');
 let bad = 0, n = 0;
-const ok = (name, cond, got) => { if (typeof name !== 'string' || name === '' || typeof cond !== 'boolean') throw new TypeError(`ok(name, cond): «${String(name).slice(0, 80)}» — the condition is a ${cond === null ? 'null' : typeof cond}, not a boolean (or the arguments are swapped)`); n++; if (!cond) bad++; console.log(`${cond ? 'ok ' : 'BAD'} ${name}${cond ? '' : '  got ' + JSON.stringify(got).slice(0, 600)}`); };
+const ok = (name, cond, got) => { if (typeof name !== 'string' || name === '' || typeof cond !== 'boolean') throw new TypeError(`ok(name, cond): «${String(name).slice(0, 80)}» — the condition is a ${cond === null ? 'null' : typeof cond}, not a boolean (or the arguments are swapped)`); n++; if (!cond) bad++; console.log(`${cond ? 'ok ' : '✗ BAD'} ${name}${cond ? '' : '  got ' + JSON.stringify(got).slice(0, 600)}`); };   // r5674: a failing leg carries the gate's own mark «✗» (its red reader counts only those lines), so a red names its legs
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const until = async (cond, ms) => { const end = Date.now() + ms; while (!cond() && Date.now() < end) await sleep(20); return cond(); };   // the condition, not a clock
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-dir-slice-remote-'));

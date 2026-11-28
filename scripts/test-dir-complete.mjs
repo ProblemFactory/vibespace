@@ -52,7 +52,7 @@ const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
 const read = (f) => fs.readFileSync(path.join(REPO, f), 'utf-8');
 let bad = 0, n = 0, CUR = null; const STRAY = [];   // r2332: CUR = the section running (a leg outside every section is STRAY)
-const ok = (name, cond, got) => { n++; if (!cond) bad++; if (!CUR) STRAY.push(name); console.log(`${cond ? 'ok ' : 'BAD'} ${name}${cond ? '' : '  got ' + JSON.stringify(got).slice(0, 600)}`); };
+const ok = (name, cond, got) => { n++; if (!cond) bad++; if (!CUR) STRAY.push(name); console.log(`${cond ? 'ok ' : '✗ BAD'} ${name}${cond ? '' : '  got ' + JSON.stringify(got).slice(0, 600)}`); };   // r5674: a failing leg carries the gate's own mark «✗» (its red reader counts only those lines), so a red names its legs
 // B-0d3e: a red control's product edit, its anchor judged BY NAME — any count but one (for 'all' / 'join' / 'first' or a /g
 // anchor: none) is a red row of this suite's own check naming the anchor and the file; the copy is then built as before (nothing
 // crashes). 'first' = an anchor the product holds more than once today: the first one is patched, as it always was

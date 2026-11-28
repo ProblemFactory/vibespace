@@ -41,7 +41,7 @@ try {
 import { installSidebarMounts } from ${JSON.stringify(path.join(ROOT, 'src/lib/sidebar-mounts.js'))};
 import { createModalShell } from ${JSON.stringify(path.join(ROOT, 'src/lib/utils.js'))};
 const ENC=${ENC}, PLAIN=${PLAIN};
-const out=[]; const ok=(n,c,x="")=>out.push((c?"ok   ":"FAIL ")+n+(c?"":" -- "+x));
+const out=[]; const ok=(n,c,x="")=>out.push((c?"ok   ":"✗ FAIL ")+n+(c?"":" -- "+x));
 function S(){} installSidebarMounts(S); const s=new S();
 const $=(q)=>document.querySelector(q);
 const disp=(el)=>el?getComputedStyle(el).display:"(gone)";
@@ -118,7 +118,7 @@ const sleep=(ms)=>new Promise(r=>setTimeout(r,ms));
   esc(document.body);
   ok("ESC: a popover the app's handler closed first (default prevented) leaves the modal open", m3.overlay.isConnected && !document.querySelector("[data-popover]"));
   m3.close();
- }catch(e){ out.push("FAIL threw: "+e.message+" | "+e.stack); }
+ }catch(e){ out.push("✗ FAIL threw: "+e.message+" | "+e.stack); }
  const pre=document.createElement("pre"); pre.id="res"; pre.textContent=out.join("\\n"); document.body.appendChild(pre);
 })();
 `);
@@ -133,7 +133,7 @@ const sleep=(ms)=>new Promise(r=>setTimeout(r,ms));
   const { stdout } = await execFileP(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless', '--disable-gpu', '--no-sandbox',
     '--virtual-time-budget=8000', '--dump-dom', `file://${path.join(D, 't.html')}`], { maxBuffer: 1 << 26 });
   const m = /<pre id="res">([\s\S]*?)<\/pre>/.exec(stdout);
-  if (!m) { console.log('FAIL — the dialog harness produced no result element'); cleanup(); process.exit(1); }
+  if (!m) { console.log('✗ FAIL — the dialog harness produced no result element'); cleanup(); process.exit(1); }
   const txt = m[1].replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>')
     .replace(/&quot;/g, '"').replace(/&#39;/g, "'");
   console.log(txt);
@@ -155,14 +155,14 @@ const pre = document.createElement("pre"); pre.id = "res"; pre.textContent = (do
   const cm = /<pre id="res">([\s\S]*?)<\/pre>/.exec(ctl);
   const ctlLine = usrc.split(BIND).length === 2 && cm && cm[1] === 'body STAYS'
     ? 'ok   CONTROL: the pre-fix createModalShell (its idle-Escape listener never bound) leaves the modal OPEN after the same Escape (body STAYS) — the ESC leg is the fix'
-    : `FAIL CONTROL: the pre-fix bundle — anchor ${usrc.split(BIND).length === 2 ? 'once' : 'NOT once'}, got ${cm ? cm[1] : 'no result'}`;
+    : `✗ FAIL CONTROL: the pre-fix bundle — anchor ${usrc.split(BIND).length === 2 ? 'once' : 'NOT once'}, got ${cm ? cm[1] : 'no result'}`;
   console.log(ctlLine); lines.push(ctlLine);
-  const failed = lines.filter((l) => l.startsWith('FAIL'));
+  const failed = lines.filter((l) => l.startsWith('✗ FAIL'));   // r5674: a failing leg carries the gate's own mark «✗» (its red reader counts only those lines), so a red names its legs — the count reads the marked form
   console.log(`\n${failed.length ? 'FAIL' : 'PASS'} — ${lines.length - failed.length} passed, ${failed.length} failed`);
   cleanup();
   process.exit(failed.length ? 1 : 0);
 } catch (e) {
   cleanup();
-  console.log('FAIL — harness error: ' + e.message);
+  console.log('✗ FAIL — harness error: ' + e.message);
   process.exit(1);
 }

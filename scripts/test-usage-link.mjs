@@ -14,7 +14,7 @@ const cacheDir = path.join(tmp, 'usage-cache');
 fs.mkdirSync(cacheDir, { recursive: true });
 
 let failures = 0;
-const check = (name, cond) => { console.log(`${cond ? 'ok' : 'FAIL'}  ${name}`); if (!cond) failures++; };
+const check = (name, cond) => { console.log(`${cond ? 'ok' : '✗ FAIL'}  ${name}`); if (!cond) failures++; };
 
 // fake express app that records routes; we only need /api/usage's handler
 const routes = {};

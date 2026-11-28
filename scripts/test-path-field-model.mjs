@@ -50,7 +50,7 @@ const load = (src) => { const mod = { exports: {} }; new Function('module', 'exp
 const P = load(SRC);   // the shipped source, compiled the way its controls are
 
 let bad = 0, n = 0;
-const ok = (name, cond, got) => { if (typeof name !== 'string') throw new TypeError('ok(name, cond, got): the leg\'s name first'); n++; if (!cond) bad++; console.log(`${cond ? 'ok ' : 'BAD'} ${name}${cond ? '' : '  got ' + String(JSON.stringify(got)).slice(0, 900)}`); };
+const ok = (name, cond, got) => { if (typeof name !== 'string') throw new TypeError('ok(name, cond, got): the leg\'s name first'); n++; if (!cond) bad++; console.log(`${cond ? 'ok ' : '✗ BAD'} ${name}${cond ? '' : '  got ' + String(JSON.stringify(got)).slice(0, 900)}`); };   // r5674: a failing leg carries the gate's own mark «✗» (its red reader counts only those lines), so a red names its legs
 
 const K = (t, h = null) => P.keyOf(t, h);
 const RANKS = { missing: { missing: true, pathLike: true }, resolved: { resolved: true, pathLike: true, literal: true }, completion: { resolved: true, pathLike: true, literal: false, path: '~/payments' }, search: { pathLike: false }, empty: { empty: true } };

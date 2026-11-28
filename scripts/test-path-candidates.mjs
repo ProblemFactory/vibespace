@@ -29,7 +29,7 @@ const require = createRequire(import.meta.url);
 const api = require('../src/path-candidates.js');
 
 let bad = 0, n = 0;
-const ok = (name, cond, got) => { n++; if (!cond) bad++; console.log(`${cond ? 'ok ' : 'BAD'} ${name}${cond ? '' : '  got ' + JSON.stringify(got)}`); };
+const ok = (name, cond, got) => { n++; if (!cond) bad++; console.log(`${cond ? 'ok ' : '✗ BAD'} ${name}${cond ? '' : '  got ' + JSON.stringify(got)}`); };   // r5674: a failing leg carries the gate's own mark «✗» (its red reader counts only those lines), so a red names its legs
 
 /* ═══ the fake machines (the POC's, as they were) ═══ */
 const F = (name, size, when) => ({ name, size, when });

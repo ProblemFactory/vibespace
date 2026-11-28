@@ -345,15 +345,22 @@ console.log('\n§7b a leg never passes by its name: no swapped call anywhere, on
   const self = path.basename(fileURLToPath(import.meta.url));
   const dir = path.join(REPO, 'scripts');
   const files = [...fs.readdirSync(dir).filter((f) => f.endsWith('.mjs') && f !== self), ...fs.readdirSync(path.join(dir, 'lib')).filter((f) => f.endsWith('.mjs')).map((f) => 'lib/' + f)];
-  let defs = 0; const unguarded = [], swapped = [], perFile = {};
+  let defs = 0; const unguarded = [], swapped = [], perFile = {}, unmarked = [], bareThrows = [];   // r5674: the two shapes of a red with no line
   for (const f of files) {
     const src = fs.readFileSync(path.join(dir, f), 'utf-8'), d = C.helperDefs(src);
     defs += d.length;
     for (const x of d) if (x.order !== 'unknown' && !x.guarded) { unguarded.push(`${f}:${x.line}`); (perFile[f] = perFile[f] || []).push(x.line); }
     for (const c of C.swappedCalls(src, d)) swapped.push(`${f}:${c.line} (a ${c.order} helper, :${c.defLine}) ${c.text.slice(0, 90)}`);
+    for (const u of C.unmarkedHelpers(src, d)) unmarked.push(`${f}:${u.line} (its ${u.name} prints «${u.word}»)`);
+    const bt = /^test-[\w.-]+\.mjs$/.test(f) ? C.bareAssertThrows(src) : null; if (bt) bareThrows.push(`${f}:${bt.line}`);   // suites only: a tool's own assert is no suite's red
   }
   ok(files.length > 1000 && defs > 900, `${files.length} scripts read, ${defs} inline ${C.HELPER_NAMES.join(' / ')} helpers found (non-vacuous; this file exempts itself)`);
   ok(swapped.length === 0, `no call hands its own helper a string where the condition goes${swapped.length ? ' — ' + swapped.slice(0, 12).join(' · ') : ''}`);
+  // r5674 A FAILING LEG IS A LINE THE GATE COUNTS: the gate's red reader prints the lines that begin with «✗» — a helper whose failure
+  // branch prints «FAIL x» / «BAD x», or a red that is a bare node:assert throw, leaves a red with no line by name (2.369.423's hosted
+  // run read test-path-field-chrome so). THE COUNT IS ZERO and may not rise: each one is named
+  ok(unmarked.length === 0, `no inline helper prints a failure without the gate's «✗» (${unmarked.length})${unmarked.length ? ' — ' + unmarked.join(' · ') : ''}`);
+  ok(bareThrows.length === 0, `no suite's red is a bare node:assert throw with no marked line (${bareThrows.length})${bareThrows.length ? ' — ' + bareThrows.join(' · ') : ''}`);
   const added = Object.entries(perFile).filter(([f, ls]) => ls.length > (LISTED[f] || 0)), fell = Object.keys(LISTED).filter((f) => (perFile[f] || []).length < LISTED[f]);
   ok(LIST_READ && added.length === 0, `the inline helpers without the swap guard only fall (${unguarded.length} in ${Object.keys(perFile).length} files, the list ${Object.values(LISTED).reduce((a, b) => a + b, 0)})${added.length ? ' — ADDED by ' + added.map(([f, ls]) => `${f}:${ls.join(',')} (import { checker } from './lib/check.mjs', or give the helper a guard line — if (typeof c !== 'boolean') throw new TypeError(…); on purpose: "${f}": ${ls.length} in scripts/fixtures/unguarded-helpers.json)`).join(' · ') : ''}`);
   if (fell.length) console.log(`    (${fell.length} listed file(s) no longer carry an unguarded helper — not red; drop their rows when convenient: ${fell.slice(0, 8).join(', ')}${fell.length > 8 ? ', …' : ''})`);
@@ -366,6 +373,21 @@ console.log('\n§7b a leg never passes by its name: no swapped call anywhere, on
   const K = 'const', NF = `${K} ok = (n, c, e) => { if (c) { pass++; } else { fail++; } };\n`, CF = `${K} ok = (c, n, e) => { if (c) { pass++; } else { fail++; } };\n`;
   const kinds = (s) => C.helperDefs(s).map((x) => `${x.order}${x.guarded ? '+guard' : ''}`).join();
   ok(kinds(NF) === 'name-first' && kinds(CF) === 'cond-first', 'the order is the parameter the body tests: (n, c) testing c = name-first, (c, n) testing c = cond-first');
+  // r5674's census over planted texts, a RED CONTROL PER SHAPE: the word alone (a ternary's failure arm, an else branch's line) is counted
+  // and its marked form is not; a throw with no line is counted, and the same throw caught into a marked line is not
+  { const W = (x) => x.join(''), F = W(['FA', 'IL']), B = W(['BA', 'D']), AS = W(['ass', 'ert']), IMP = `import ${AS} from 'node:${AS}/strict';\n`;
+    const tern = (w) => `${K} ok = (name, cond) => { if (!cond) bad++; console.log(\`\${cond ? 'ok ' : '${w}'} \${name}\`); };\n`;
+    const branch = (w) => `${K} check = (c, n) => {\n  if (c) pass++;\n  else { fail++; console.log(\`  ${w} \${n}\`); }\n};\n`;
+    const words = (s) => C.unmarkedHelpers(s).map((u) => u.word).join();
+    ok(words(tern(B)) === B && words(branch(F)) === F && words(tern('✗ ' + B)) === '' && words(branch('✗ ' + F)) === '' && words(`${K} ok = (c, n) => { if (!c) { fail++; console.log('  ✗ ' + n); } };\n`) === ''
+      && words(branch('\\n' + F)) === F && words(branch('[' + F + ']')) === F && words(branch(F + 'URE')) === F + 'URE',
+      'RED CONTROL (the word alone): a helper whose failure arm or branch prints the word without the mark is counted — a ternary\'s, an else branch\'s — and the marked form, as the lib\'s own, is not');
+    const thrown = IMP + `${AS}.equal(1, 2);\n`, caught = IMP + `try {\n${AS}.equal(1, 2);\n} catch (e) {\n  console.log('  ✗ ' + e.message);\n  process.exitCode = 1;\n}\n`, unused = IMP + `const x = 1;\n`;
+    const awaited = IMP + `await ${AS}.rejects(p);\n`, named = `import { strictEqual as eq } from 'node:${AS}';\nif (x) eq(1, 2);\n`, greenCatch = IMP + `try {\n${AS}.equal(1, 2);\n} catch (e) {\n  console.log('  ✗ ' + e.message);\n}\n`;
+    const early = IMP + `try { x(); } catch (e) { console.log('  ✗ ' + e.message); process.exitCode = 1; }\n${AS}.ok(false);\n`;
+    ok(!!C.bareAssertThrows(thrown) && C.bareAssertThrows(thrown).line === 2 && C.bareAssertThrows(caught) === null && C.bareAssertThrows(unused) === null
+      && !!C.bareAssertThrows(awaited) && !!C.bareAssertThrows(named) && !!C.bareAssertThrows(greenCatch) && !!C.bareAssertThrows(early),
+      'RED CONTROL (a throw with no line): a suite that calls node:assert — a statement, awaited, after an if, by a named import — with no catch after its last call printing «✗» AND setting the exit is counted at its first call; a catch that prints but leaves the run green, or one before the calls, exempts nothing; the same throw caught and marked is not counted, nor an import never called'); }
   ok(kinds(`${K} check = (name, cond, extra) => {\n  if (cond) { passed++; }\n  else { failed++; }\n};\nconst z = !name;\n`) === 'name-first', 'a multi-line body is read to its own closing brace — a later `!name` in the file is not its test');
   ok(kinds(`${K} ok = (c, n) => { if (typeof c !== 'boolean') throw new TypeError('x'); if (c) pass++; };\n`) === 'cond-first+guard' && kinds(`${K} ok = (c, n) => { if (typeof n !== 'string') throw new Error('x'); if (c) pass++; };\n`) === 'cond-first+guard',
     'a guard is a typeof refusal of the condition (≠ boolean) or of the name (≠ string)');

@@ -21,7 +21,7 @@ const { HostManager } = require('../src/hosts');
 let pass = 0, fail = 0;
 const ok = (name, cond, extra = '') => {
   if (cond) { pass++; console.log(`  ok   ${name}`); }
-  else { fail++; console.log(`  FAIL ${name}${extra ? ' — ' + extra : ''}`); }
+  else { fail++; console.log(`  ✗ FAIL ${name}${extra ? ' — ' + extra : ''}`); }   // r5674: a failing leg carries the gate's own mark «✗» (its red reader counts only those lines), so a red names its legs
 };
 const eq = (name, got, want) => ok(name, got === want, `got ${JSON.stringify(got)} want ${JSON.stringify(want)}`);
 

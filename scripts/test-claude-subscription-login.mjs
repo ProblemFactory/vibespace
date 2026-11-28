@@ -301,6 +301,13 @@ try {
   assert.match(serverSource, /!fin\.localOnly/);
 
   console.log('\nall Claude subscription login tests passed');
+} catch (e) {
+  // r5674: a red is a LINE the gate counts («✗»), never a bare throw — the assertion's own words and the line it stands at
+  const at = String((e && e.stack) || '').split('\n').find((l) => l.includes('test-claude-subscription-login.mjs:')) || '';
+  const said = String((e && e.message) || e).split('\n').map((l) => l.trim()).filter(Boolean).slice(0, 4).join(' · ');
+  console.log(`  ✗ ${said}${at ? ` (${at.trim().replace(/^at\s+/, '')})` : ''}`);
+  console.error(String((e && e.stack) || e));   // the whole message and every frame stay readable (the gate keeps a red's stderr)
+  process.exitCode = 1;
 } finally {
   fs.rmSync(tmp, { recursive: true, force: true });
 }

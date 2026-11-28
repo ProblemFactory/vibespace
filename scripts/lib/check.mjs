@@ -23,6 +23,7 @@
 //                          truthiness, never a red (a present function there is an existence check); a promise is counted
 //                          and noted once per call site, at the moment, on stderr («NOTE … a promise handed as an && gate at
 //                          <file:line>»), never a ✗ — never after the suite's closing line.
+//   unmarkedHelpers / bareAssertThrows (r5674) → a failing leg that prints no line the gate counts (see their block below).
 // test-ci-gate-tiers §7b runs both over every script: no swapped call anywhere, and the inline helpers without the guard
 // only ever fall (a new suite imports this file). PURE: no I/O beyond the console in checker(), verdictOf() and gateOf().
 
@@ -155,6 +156,45 @@ export function helperDefs(src) {
     out.push({ name, at, line: lineOf(src, at), order, guarded, params: [a, b] });
   }
   return out;
+}
+
+// A FAILING LEG IS A LINE THE GATE COUNTS (主开发 r5674, lane bl-ci, 2026-11-28). The gate's red reader (ci.mjs failLegs) prints, before a
+// red suite's tail, the lines that BEGIN with «✗»; 2.369.423's hosted run read test-path-field-chrome red «with no ✗ line»: its helper
+// printed «BAD <leg>», and the job log's last 40 lines had cut it off. Two shapes left a red with no line by name, both counted here:
+//   unmarkedHelpers(src)  → every inline helper of HELPER_NAMES whose own text (defBody: its line and the lines indented under it, at
+//                           most 40) holds a string or template literal that BEGINS — after spaces, tabs, a written \n or a [ — with a
+//                           failure word (FAIL, FAILED, FAILURE, BAD, NOT OK): [{ name, line, word }]. Its limits, said: a helper of
+//                           another name or shape, a word after a ${…}, a print handed outside the body are not read.
+//   bareAssertThrows(src) → a SUITE that imports node:assert (default, namespace or named) and calls it, with no `catch` AFTER its
+//                           last call whose block prints a literal holding «✗» and sets the exit code (or rethrows): its red is a
+//                           bare throw (a stack, no line) → { line } | null.
+// test-ci-gate-tiers §7b runs both over every script: their count is ZERO and may not rise.
+export const UNMARKED_RE = /(['"`])(?:[ \t]|\\n)*\[?(FAIL(?:ED|URE)?|BAD|NOT OK|not ok)\b/g;
+export function unmarkedHelpers(src, defs = helperDefs(src)) {
+  const out = [];
+  for (const d of defs) for (const m of defBody(src, d.at).matchAll(UNMARKED_RE)) out.push({ name: d.name, line: lineOf(src, d.at + m.index), word: m[2] });
+  return out;
+}
+const ASSERT_IMPORT_RE = /from\s+['"](?:node:)?assert(?:\/strict)?['"]|require\(\s*['"](?:node:)?assert(?:\/strict)?['"]\s*\)/;
+export function bareAssertThrows(src) {
+  const s = String(src || '');
+  if (!s.includes('assert') || !ASSERT_IMPORT_RE.test(s)) return null;
+  // the names it is called by: `assert` (a default or namespace import, or require) and every name a named import binds
+  const names = new Set(['assert']);
+  for (const m of s.matchAll(/import\s*\{([^}]*)\}\s*from\s*['"](?:node:)?assert(?:\/strict)?['"]/g)) for (const p of m[1].split(',')) { const n = p.trim().split(/\s+as\s+/).pop().trim(); if (/^[A-Za-z_$][\w$]*$/.test(n)) names.add(n); }
+  const alt = [...names].join('|'), calls = [...s.matchAll(new RegExp(`(?<![\\w$.'"\`])(?:${alt})(?:\\.[A-Za-z]+)*\\(`, 'gm'))];
+  // a LOOKBEHIND, never a consumed character before the name: the match starts AT the call's name, so its line is the call's own (the
+  // gate's red: a class that consumed the newline before the name reported the line above)
+  const code = calls.filter((c) => { const ls = s.lastIndexOf('\n', c.index) + 1, pre = s.slice(ls, c.index); return !/\/\//.test(pre) && !/^\s*\*/.test(pre); });   // not in a comment line
+  if (!code.length) return null;
+  const last = code[code.length - 1].index;
+  // exempt: a catch AFTER the last call whose block prints a literal holding «✗» and sets the exit (exitCode = 1, exit(1)) or rethrows
+  for (const c of s.matchAll(/\bcatch\s*(?:\([^)]*\))?\s*\{/g)) {
+    if (c.index < last) continue;
+    const block = s.slice(c.index, c.index + 900);
+    if (/['"`][^'"`\n]*✗/.test(block) && /process\.exitCode\s*=\s*1\b|process\.exit\(\s*1\s*\)|\bthrow\b/.test(block)) return null;
+  }
+  return { line: lineOf(s, code[0].index) };
 }
 
 // The top-level arguments of a call whose `(` sits just before `i`: string, template (with ${…}), regex and comment aware —
