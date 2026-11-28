@@ -39,7 +39,9 @@ execSync('npm run build:bundles', { cwd: wt, stdio: 'ignore' });
 fs.mkdirSync(path.join(root, 'home'), { recursive: true }); // the hub's HOME lies in its root (hub-boot.mjs)
 const hub = startHub({ root, tree: wt, port: PORT, env: { ...strippedEnv(), ...VNC_ENV, VIBESPACE_SKIP_AGENT_HOOKS: '1', HOME: path.join(root, 'home') } });
 const chrome = spawn(CHROME, [...CHROME_QUIET, ...CHROME_STORE, `--headless=new`, `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu',
-  '--disable-background-timer-throttling', `--user-data-dir=${scratch('tbresize-chrome')}`, 'about:blank'], { stdio: 'ignore', env: { ...process.env, HOME: chromeHome } });
+  '--disable-background-timer-throttling', `--user-data-dir=${scratch('tbresize-chrome')}`, 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'], env: { ...process.env, HOME: chromeHome } });
+const chromeAt = Date.now();   // its spawn: the browser's time to its page target is measured from here (主开发 r5665)
+let chromeErr = ''; chrome.stderr.on('data', (d) => { chromeErr = (chromeErr + d).slice(-3000); });   // its own last lines, said if it ends
 
 const cleanup = () => {
   try { chrome.kill('SIGKILL'); } catch {}
@@ -54,7 +56,21 @@ let target = null;
 target = await waitPageTarget(CDP_PORT, { polls: 40, everyMs: 250, child: chrome }); // B-fcae: the one waiter (a miss always waits)
 // a browser that exposed no page target is ONE named red with what the waiter last saw — never a crash on a null (主开发 r4861:
 // the second hosted proof's Node 24 try died on `target.webSocketDebuggerUrl` while the runner's Chrome was stalled)
-if (!target) { check('headless chrome exposed a page target on its DevTools port', false, `the waiter gave up after 40 asks 250 ms apart — it last saw: ${waitPageTarget.lastSeen} (chrome exit ${chrome.exitCode}, signal ${chrome.signalCode})`); console.log(`${failed} FAILED`); process.exit(1); }
+// A BROWSER THAT NEVER CAME UP IS A SCENE THAT DID NOT FORM (主开发 r5665 — the release's own hosted run: the endpoint refused for
+// the whole wait while chrome lived, «in an uninterruptible wait (state D)» at teardown: the runner's kernel held it). The suite
+// starts its own Chrome at about:blank and asks Chrome's own DevTools endpoint — no line of VibeSpace stands between the two — so
+// a miss while that browser LIVES (its /proc state read, said) is a NAMED, COUNTED skip and the run PARTIAL (none of its legs
+// judged the product); a browser that EXITED is a RED: the suite's own launch failed (its exit, its signal, its last lines said).
+// THE BOUND (40 asks 250 ms apart, from the hub's ready) was never measured against the hosted runner's Chrome start: every run
+// prints the browser's time to its page target, and a bound is set from that number, not a guess
+const chromeMs = Date.now() - chromeAt;
+if (target) console.log(`  · chrome's page target answered ${chromeMs} ms after its spawn (the waiter: 40 asks 250 ms apart, from the hub's ready) — the runner's measure`);
+if (!target) {
+  const st = (() => { try { const x = fs.readFileSync(`/proc/${chrome.pid}/stat`, 'utf8'); return x.slice(x.lastIndexOf(')') + 2).split(' ')[0]; } catch { return null; } })();
+  const lives = chrome.exitCode === null && chrome.signalCode === null && st !== null && st !== 'Z' && st !== 'X';
+  if (lives) { console.log(`  ⊘ SKIP test-toolbar-resize: PRECONDITION NOT MET (the browser never came up: its DevTools endpoint gave no page target after 40 asks 250 ms apart, ${chromeMs} ms after its spawn — it last saw: ${waitPageTarget.lastSeen} — while chrome ${chrome.pid} LIVED in state ${st}${st === 'D' ? ', an uninterruptible wait: the machine held it' : ''}) — the run is PARTIAL: none of its 18 legs judged the product`); process.exit(0); }
+  check('headless chrome exposed a page target on its DevTools port', false, `the waiter gave up after 40 asks 250 ms apart (${chromeMs} ms after its spawn) — it last saw: ${waitPageTarget.lastSeen} — and the browser ENDED (exit ${chrome.exitCode}, signal ${chrome.signalCode}, state ${st}): the suite's own launch failed; its last lines: ${chromeErr.split('\n').map((l) => l.trim()).filter(Boolean).slice(-4).join(' ⏎ ').slice(0, 600) || '(none written)'}`); console.log(`${failed} FAILED`); process.exit(1);
+}
 const ws = new WebSocket(target.webSocketDebuggerUrl, { maxPayload: 64 * 1024 * 1024 });
 await new Promise((r) => ws.on('open', r));
 let seq = 0; const pend = new Map();
