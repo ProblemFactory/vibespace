@@ -275,10 +275,17 @@ console.log('⑦ the person is told: the removal names what is left and where it
 // ═══ ⑧ L1 + L2: A START WITH THE ACCOUNTS' RECORDS HELD and the mark naming a LIVE account ═══
 console.log('⑧ a start with adapters.json held and the mark naming a live account: nothing removed, nothing runs by itself; a press refused');
 const SLACK = 'slack';
-const READ0 = fs.readFileSync;
-const restoreRead = () => { fs.readFileSync = READ0; };
+const READ0 = fs.readFileSync, READP0 = fs.promises.readFile;
+// THE PLACEMENT HOLDS BOTH READS (lane bl-mail, 主开发 r5661): the store hold's ladder re-reads its file by fs.promises.readFile
+// (src/store-hold.js), never by fs.readFileSync — an EIO placed on the start's read alone let the ladder's first retry read the file
+// and lift the hold by itself (the final candidate's hosted first try, ⑩ at load 3.1: the purge outlasted the 150 ms rung).
+// `placedReads` counts the async reads of the placed file; `syncOnly` is the release's placement (⑩'s control at will)
+let placedReads = 0;
+const restoreRead = () => { fs.readFileSync = READ0; fs.promises.readFile = READP0; };
 const heldOpen = (mod, dir, file, opts = {}) => {   // the start's read of `file` fails (EIO placed): its family is HELD
-  fs.readFileSync = function (q, ...x) { if (path.resolve(String(q)) === file) { const e = new Error('EIO: placed'); e.code = 'EIO'; throw e; } return READ0.call(this, q, ...x); };
+  const eio = () => { const e = new Error('EIO: placed'); e.code = 'EIO'; return e; };
+  fs.readFileSync = function (q, ...x) { if (path.resolve(String(q)) === file) throw eio(); return READ0.call(this, q, ...x); };
+  fs.promises.readFile = function (q, ...x) { if (typeof q === 'string' && path.resolve(q) === file) { placedReads++; if (!opts.syncOnly) return Promise.reject(eio()); } return READP0.call(this, q, ...x); };
   try { const w = SW.create({ log: quiet }); return { w, st: mod.createChannelStore({ dir, log: opts.log || quiet, writer: w, ...(opts.heldRetry ? { heldRetry: opts.heldRetry } : {}) }) }; } finally { if (!opts.keep) restoreRead(); }
 };
 async function heldStartLeg(mod, tag, red = false) {
@@ -341,13 +348,22 @@ async function readdLeg(mod, tag) {
 
 // ═══ ⑩ L4: THE MARK FAILING TO READ, then the purge of another account ═══
 console.log('⑩ the mark failing to read (EIO; torn bytes), then another account\'s purge: the first entry survives, nothing written over it, said once');
-async function markHeldLeg(mod, tag, how) {
+async function markHeldLeg(mod, tag, how, { syncOnly = false, ladder = true } = {}) {   // ladder: the family HOLDS (the red control's catch-all loader holds nothing: no ladder to wait on)
   const dir = tmp(tag), warns = [];
   const logw = { log() { }, info() { }, warn: (x) => warns.push(String(x)), error() { } };
   const bytes = how === 'torn' ? '{"v":1,"ids":{"slack-a":{"at":1,"left":["fil' : JSON.stringify({ v: 1, ids: { [A]: { at: 1, left: ['files'] } } });
   fs.writeFileSync(markF(dir), bytes);
   // the EIO stays placed through the other account's purge (`keep`); the case below lifts it
-  const o = heldOpen(mod, dir, how === 'eio' ? markF(dir) : path.join(dir, 'no-such-file'), { log: logw, keep: true, heldRetry: { firstMs: 150, maxMs: 300 } });
+  const r0 = placedReads;
+  const o = heldOpen(mod, dir, how === 'eio' ? markF(dir) : path.join(dir, 'no-such-file'), { log: logw, keep: true, syncOnly, heldRetry: { firstMs: 150, maxMs: 300 } });
+  // r5661: the purge comes AFTER the hold's ladder has re-read the mark once (a fact, polled under a counted ceiling, red by name) — so
+  // the leg judges a hold that outlived its own retry, whatever the runner's clock; the release's placement (syncOnly) lifts there
+  if (how === 'eio' && ladder) {
+    let k = 0;
+    const lifted = () => o.st.pendingList().some((e) => e.id === A);
+    for (; (placedReads === r0 || (syncOnly && !lifted())) && k < 400; k++) await turns(5);
+    if (placedReads === r0 || (syncOnly && !lifted())) ok(false, `harness: the hold's ladder never re-read the mark (${tag}: ${placedReads - r0} reads, ${k} polls of 5 ms)`);
+  }
   let r = null, began = null;
   try {
     await fill(o.st, o.w, dir, B);
@@ -357,8 +373,8 @@ async function markHeldLeg(mod, tag, how) {
   } catch (e) { restoreRead(); throw e; }
   return { o, dir, bytes, began, r, warns };
 }
-async function markHeldCase(mod, tag, how) {
-  const x = await markHeldLeg(mod, tag, how);
+async function markHeldCase(mod, tag, how, opts = {}) {
+  const x = await markHeldLeg(mod, tag, how, opts);
   restoreRead();   // the mark reads again from here (the EIO case): its hold lifts by itself
   const after = fs.readFileSync(markF(x.dir), 'utf8');
   let lifted = false;
@@ -372,8 +388,15 @@ for (const how of ['eio', 'torn']) {
 }
 {
   const OLDL = M.load('src/channel-store.js', anchored(SRC, "  const pdLoad = loadJsonFamily(pendingFile, (v) => v && typeof v === 'object' && v.ids && typeof v.ids === 'object' && !Array.isArray(v.ids), () => ({ v: 1, ids: {} }), (v) => { pending = v; });\n  let pending = pdLoad.value;", "  const pdLoad = { blocked: null };\n  let pending = (() => { let v = null; try { v = JSON.parse(fs.readFileSync(pendingFile, 'utf8')); } catch { v = null; } return { v: 1, ids: v && v.ids && typeof v.ids === 'object' && !Array.isArray(v.ids) ? v.ids : {} }; })();", 'the cure\'s catch-all loader (a48ee5788)'), 'mark-catch-all');
-  const red = await markHeldCase(OLDL, 'mark-red', 'eio');
+  const red = await markHeldCase(OLDL, 'mark-red', 'eio', { ladder: false });
   ok(!red.aKept, `⑩ RED CONTROL: the cure's catch-all loader (a failed read = nothing pending) — the other account's purge wrote over the mark and the first entry is GONE — the leg above would go red`, red);
+}
+{
+  // THE HOSTED RED AT WILL (主开发 r5661): the release's placement — the EIO on the start's read alone. The hold's ladder re-reads the
+  // mark by its own road and lifts the hold before the purge (waited on, by the fact): the purge then writes the mark over (merged: the
+  // first entry KEPT) — the leg's «byte for byte» and «not written» both broken, red by name. No entry is lost: the product's road
+  const rs = await markHeldCase(CS, 'mark-synconly', 'eio', { syncOnly: true });
+  ok(!rs.same && rs.markUnwritten !== 'held' && rs.aKept && rs.otherGone, `⑩ THE RELEASE's PLACEMENT, AT WILL: the EIO on the start's read alone — the hold's ladder re-read the mark by its own road and lifted the hold before the purge; the purge wrote the mark over (byte for byte: ${rs.same}; its mark not written: ${rs.markUnwritten}) and KEPT the first entry (${rs.aKept}): the hosted red, formed at will — no entry lost`, rs);
 }
 
 // ═══ ⑪ L6: BAD IDS IN THE MARK ═══
