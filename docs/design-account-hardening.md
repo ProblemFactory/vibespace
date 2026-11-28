@@ -1,13 +1,26 @@
 # Account hardening: one identity, one write path, one spend ceiling
 
-**Status**: DESIGN — owner decisions pending (§6), **except the P4 SPEND HALF, which shipped 2026-09-08**
-(the pieces that do not depend on the lease or the write-path phases): the spend authorizer + persisted
-per-identity budget (§4.4c, D6's numbers as settings), overage gating (D3b, plus D3c behind a default-off
-setting), the EDF reserve floor (D2), the Stop nudge's persisted cooldown + exit condition (D8), both money
-gates failing closed (§1.4), the widened session-schema detector (§4.4f) and `test-spend-paths` (§3 P9).
-Everything else here — the lease, `identityOf`, the single write path, the turn-boundary rule, the rebind
-executor, the reconciler and the re-runnable repair — is still unbuilt, and P4's own `usage-reconcile` and
-repair halves with it. See docs/kb-bugfix-invariants.md, "THE CEILING ON EVERY TURN NOBODY TYPED", for what
+**Status** (restated 2026-11-28, row B-87fd): **the twelve owner decisions of §6 are all settled** — by the owner's later rulings or by
+what shipped; what is built, what is not and what is not built by ruling follow. SETTLED: D1, mid-turn switching (the owner, 2026-09-22; restated 2026-11-28): in a turn
+nothing moves a conversation with a WARM cache off a member that can still serve — it moves at its first stop; a cold one loses
+nothing by a move and moves at once, running or paused; a hard wall, a dead login and a member taken out move at once
+(src/account-pool-auto.js 'warm-soft-defer'). D2, D3 (a/b), D6 and D8 shipped with the spend half on 2026-09-08 — the authorizer
+and its persisted per-identity budget (§4.4c; D6's numbers since set by the owner, within the settings' maximum), overage gating,
+the EDF reserve floor, the Stop nudge's persisted cooldown, both money gates failing closed (§1.4), the widened session-schema
+detector (§4.4f), `test-spend-paths`. D4: copying a login to a remote machine stays off by default; the long-lived token is its
+own per-account consent (src/spawn/ssh.js, src/accounts.js). D5: no «disputed» state, by ruling. D7: every signed-in subscription
+is a member — the owner's default; a member taken out moves its conversations at once. D9: the by-window repairs re-filed, split
+or archived the readings filed on the wrong account, never deleting one (src/server/migrations.js, src/reading-repair.js). D10:
+the paired machine's sealed orders are kept, re-scoped (src/sealed-orders.js). D11: the telemetry receiver's money path is
+retired; the receiver is kept as a per-request record (src/otel-truth.js). D12: Codex pools shipped (2.369.18).
+BUILT BEYOND THE SPEND HALF: the ONE usage write path (src/usage-cache-write.js, with its writer census in test-quota-model);
+usage readings grouped by one account identity, so a decision about one seat never uses another seat's reading (2.369.419:
+identityGroupsOf over src/account-identity.js sameAccount); a member billing paid overage ranks last in its pool (2.369.423).
+STILL UNBUILT: the lease and `identityOf` as a record — ONE answer to «which account is this conversation billing» over the
+transition record (its resolver census, test-billing-slot-parity, has six stages and none retired yet); the server-side restart
+for a pool whose CLI cannot re-read its credentials (§4.4b's executor: today ONE connected page restarts it, and none when no
+page is open); the repair re-runnable on a timer. NOT BUILT, BY RULING: a disputed state, the telemetry reconciler, a second
+global switch for long-lived credentials. See docs/kb-bugfix-invariants.md, "THE CEILING ON EVERY TURN NOBODY TYPED", for what
 was measured and what the shipped ceiling does NOT do.
 **Motivation**: five money-relevant incidents shipped fixes on top of each other in three days
 (2026-09-05 → 2026-09-08), the fifth arriving **94 seconds after the fully-fixed build booted**.
