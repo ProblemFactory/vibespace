@@ -3019,6 +3019,16 @@ export const placedMarkField = (all) => { const legs = (all || []).filter((x) =>
 // (主开发 r5594); an EMPTY table prints nothing and the writer asks nothing (the release's reads, byte for byte).
 export const PLACED_TITLE = 'ci-placed-reds';
 export const placedAnnotation = (job, all, { always = false } = {}) => { const legs = (all || []).filter((x) => x && x.placed); return legs.length ? `::warning title=${PLACED_TITLE}::${job} (${legs.reduce((a, x) => a + x.n, 0)}):${legs.map((x) => ` ${x.name}=${x.n}`).join('')}` : always ? `::notice title=${PLACED_TITLE}::${job} (0):` : ''; };
+// r5670 (2) THE HOSTED JOB's LEDGER ON THE RUN PAGE (主开发 r5670 / r5672, lane bl-ci): every suite job prints ONE annotation titled
+// FIRST_TRY_TITLE from the run's OWN ledger — its job's name first (`fast i/n`, `heavy i/n`; a node axis job's runner names the part
+// only), then «(k): a, b» — a WARNING naming the suites red on their first try and green on their retry (its FLAKY list), a NOTICE
+// «(0):» when there was none, so a reader tells «none» from «a job that said nothing» (a re-run copy, a job cut before its closing). A
+// red job names its reds on its ::error line (`<job>::N red: a, b` — the fast parts' since B-d24c, the heavy shards' since r5670).
+// The run's reading (hostedReading) reads both from EVERY job; a reader of the job log and a reader of the annotations see one list.
+export const FIRST_TRY_TITLE = 'ci-first-try-red';
+const ghEscOf = (t) => String(t).replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A');   // a workflow command's message (GitHub's rule)
+export const firstTryAnnotation = (job, flaky) => { const xs = [...new Set((flaky || []).filter(Boolean))]; return xs.length ? `::warning title=${FIRST_TRY_TITLE}::${ghEscOf(`${job} (${xs.length}): ${xs.join(', ')}`)}` : `::notice title=${FIRST_TRY_TITLE}::${job} (0):`; };
+export const heavyRedAnnotation = (job, failed) => (failed && failed.length ? `::error title=${job}::${ghEscOf(`${failed.length} red: ${failed.join(', ')}`)}` : '');
 /** PURE: a job's annotations → { placed: [{ name, n }] } | { err } — at most ONE note of THIS job (its part's name first); none = none placed,
  *  unless `required` (the commit's table holds entries: its runner printed one, «(0):» too — none is a copy the writer cannot verify). */
 export function placedInNotes(notes, jobName, { required = false } = {}) {
@@ -3075,6 +3085,7 @@ export function fastClosing({ only = null, reds, flaky = [], skippedLegs = [], k
   const out = [];
   if (keepGoing && reds.length) out.push(['err', `\n[ci] --keep-going: ${reds.length} red of ${ran} suites that ran — ${reds.join(', ')} (each one's whole output: ${hangDir})`]);
   if (flaky.length) out.push(['log', `\n[ci] FLAKY — red, then green on its one retry (counted in ${FAST_RERUNS}): ${flaky.join(', ')}`]);
+  if (env && env.GITHUB_ACTIONS) out.push(['log', firstTryAnnotation(`fast${part ? ` ${part.i}/${part.n}` : ''}`, flaky)]);   // r5670 (2): the job's first-try reds on the run page — this run's own FLAKY list, «(0):» too
   if (skippedLegs.some((x) => !x.placed)) out.push(['log', `\n${skippedLegsSaid('ci', skippedLegs).join('\n')}`]); // B-4829: a skip is never a green — a line per suite that skipped
   if (skippedLegs.some((x) => x.placed)) out.push(['log', `\n${placedLegsSaid('ci', skippedLegs).join('\n')}`]);   // U2 L4: a placed line is never a green either — a line per placed suite, every line by name
   // a workflow command's message escapes %, CR and LF (GitHub's rule); suite names hold none, the escape keeps it so
@@ -5275,6 +5286,154 @@ export function heavyVerdict({ sha, runId, repoRoot = repo, dir, ghJson = ghApiJ
   return { ok: true, file, rec };
 }
 
+// ── r5670 (2) THE RUN's READING (主开发 r5670 / r5672, lane bl-ci): A HOSTED RUN IS NOT READ BY ITS JOBS' COLOURS. 2.369.423's final
+// proof read «16 of 19 jobs green», and five suites in those green jobs were red on their first try — counted by each job's ledger, seen
+// by nobody until every job's log was fetched after the push. The reading asks EVERY job of the run, the green ones too, AT EVERY ATTEMPT
+// (a re-run copy where it ran; a job's red runs at earlier attempts too), and names three numbers — jobs red, suites red on every try,
+// suites red on a first try only — with the names, each from the job's own words (FIRST_TRY_TITLE, its ::error line). A suite red at an
+// earlier attempt and named no red by its job's final run was red on a first try only. A suite job whose words cannot be read is «NOT
+// READ» by name, never zero; the reading never says GREEN.
+const jobBaseOf = (name) => String(name || '').replace(/ node \d+$/, '');
+const namesOfList = (s) => String(s || '').split(',').map((x) => x.trim()).filter(Boolean);
+/** PURE: a job's annotations → { names } | { err } — its ONE first-try note (its part's name first). */
+export function firstTryInNotes(notes, jobName) {
+  if (!Array.isArray(notes)) return { err: 'its annotations are not a list' };
+  const base = jobBaseOf(jobName);
+  const mine = notes.filter((x) => x && x.title === FIRST_TRY_TITLE && String(x.message || '').trim().startsWith(`${base} (`));
+  if (!mine.length) return { err: `no «${FIRST_TRY_TITLE}» note (a job that ran no suite — a build red, a cut, a cancel — or a tree before r5670)` };
+  if (mine.length > 1) return { err: `${mine.length} «${FIRST_TRY_TITLE}» notes` };
+  const m = /^\((\d+)\):(.*)$/.exec(String(mine[0].message || '').trim().slice(base.length + 1)), names = m ? namesOfList(m[2]) : [];
+  if (!m || names.length !== Number(m[1])) return { err: `an unreadable «${FIRST_TRY_TITLE}» note` };
+  return { names };
+}
+/** PURE: a RED job's annotations → { names } | { err } — the gate's ONE ::error line of that job (`<part>::N red: a, b`). */
+export function redsInNotes(notes, jobName) {
+  if (!Array.isArray(notes)) return { err: 'its annotations are not a list' };
+  const base = jobBaseOf(jobName);
+  const mine = notes.filter((x) => x && x.annotation_level === 'failure' && x.title === base && /^\d+ red: /.test(String(x.message || '').trim()));
+  if (!mine.length) return { err: 'red with no line of the gate naming its reds (a build or install red, a cancel, a job cut before its closing)' };
+  if (mine.length > 1) return { err: `${mine.length} red lines of the gate` };
+  const m = /^(\d+) red: (.+)$/.exec(String(mine[0].message).trim()), names = m ? namesOfList(m[2]) : [];
+  if (!m || names.length !== Number(m[1])) return { err: 'an unreadable red line of the gate' };
+  return { names };
+}
+/** A job that runs suites (the fast parts, the heavy shards, each node major) — the jobs that say their ledger. */
+export const SUITE_JOB_RE = /^fast(?: \d+\/\d+)?(?: node \d+)?$|^heavy \d+\/\d+(?: node \d+)?$/;
+const RED_CONCLUSIONS = new Set(['failure', 'cancelled', 'timed_out', 'startup_failure', 'action_required']);
+/** THE RUN's READING → { ok, runId, attempt, sha, jobs: [{ name, conclusion, red, skipped, suite, attempt, reds, firstTry, placed, notRead,
+ *  earlier: [{ attempt, conclusion, reds, firstTry, placed, notRead }] }] } | { ok: false, why }. `reds` / `firstTry` are null where the
+ *  job's words could not be read (`notRead` says why); `earlier` are the job's RED runs at attempts before the one it ran at. gh only. */
+export function hostedReading({ runId, repoRoot = repo, ghJson = ghApiJson } = {}) {
+  const no = (why) => ({ ok: false, why });
+  if (!/^\d+$/.test(String(runId || ''))) return no(`--gh-run wants a run id (got '${runId || ''}')`);
+  const origin = gitIn(repoRoot, ['remote', 'get-url', 'origin']), slug = repoSlugOf(origin);
+  if (!slug) return no(`the origin remote (${origin || 'none'}) is no GitHub repository`);
+  const r = ghJson(`repos/${slug}/actions/runs/${runId}`);
+  if (!r || r.err || !r.json) return no(`the run could not be read (${(r && r.err) || 'gh gave nothing'})`);
+  if (String(r.json.path || '').split('@')[0] !== MIRROR_WORKFLOW) return no(`the run is the workflow ${r.json.path || '?'}, not ${MIRROR_WORKFLOW}`);
+  const j = ghJson(`repos/${slug}/actions/runs/${runId}/jobs?filter=latest&per_page=100`);
+  if (!j || j.err || !j.json || !Array.isArray(j.json.jobs)) return no(`its jobs could not be read (${(j && j.err) || 'gh gave nothing'})`);
+  const tc = j.json.total_count;
+  if (!Number.isInteger(tc) || tc < 0 || tc > j.json.jobs.length) return no(`its job list is not whole (${j.json.jobs.length} read of ${JSON.stringify(tc)})`);
+  const attempt = Number(r.json.run_attempt) || 1, earlier = [];
+  for (let k = 1; k < attempt; k++) {
+    const ja = ghJson(`repos/${slug}/actions/runs/${runId}/attempts/${k}/jobs?per_page=100`);
+    if (!ja || ja.err || !ja.json || !Array.isArray(ja.json.jobs)) return no(`attempt ${k}'s jobs could not be read (${(ja && ja.err) || 'gh gave nothing'}): a re-run copy's own words are not known`);
+    const tk = ja.json.total_count;
+    if (!Number.isInteger(tk) || tk < 0 || tk > ja.json.jobs.length) return no(`attempt ${k}'s job list is not whole (${ja.json.jobs.length} read of ${JSON.stringify(tk)})`);
+    earlier.push({ k, jobs: ja.json.jobs });
+  }
+  // B-18eb's rule: a job the latest attempt did not re-run is a COPY (a new id, its original's start and end, no annotation of its own) —
+  // read at the earliest earlier attempt whose job of that name has its start, end and colour (the verdict matches a green original only;
+  // the reading reads a red copy where it ran as well)
+  const ranIn = (job) => {   // (spelled apart from the verdict's own search, which test-ci-heavy-verdict's B-18eb mutants anchor once)
+    for (const e of earlier) {
+      const o = e.jobs.find((y) => y && y.name === job.name && y.conclusion === job.conclusion && !!y.started_at && y.started_at === job.started_at && !!y.completed_at && y.completed_at === job.completed_at);
+      if (o) return { attempt: e.k, job: o };
+    }
+    return { attempt, job };
+  };
+  const wordsOf = (src) => {
+    const cr = (/\/check-runs\/(\d+)$/.exec(String(src.check_run_url || '')) || [])[1] || src.id;   // an Actions job IS a check run
+    const a = ghJson(`repos/${slug}/check-runs/${cr}/annotations?per_page=100`);
+    return !a || a.err || !Array.isArray(a.json) ? { err: `its annotations could not be read (${(a && a.err) || 'gh gave nothing'})` } : annotationPages(ghJson, `repos/${slug}/check-runs/${cr}/annotations`, a.json);
+  };
+  const readWords = (row, notes) => {   // one run of a suite job: its first tries, its reds (a green run has none: any red is the gate's exit 1), its placed lines
+    const ft = firstTryInNotes(notes, row.name);
+    if (ft.err) row.notRead.push(ft.err); else row.firstTry = ft.names;
+    if (!row.red) row.reds = [];
+    else { const rd = redsInNotes(notes, row.name); if (rd.err) row.notRead.push(rd.err); else row.reds = rd.names; }
+    const pl = placedInNotes(notes, row.name);
+    if (!pl.err) row.placed = pl.placed;
+  };
+  const jobs = [];
+  for (const job of j.json.jobs.filter(Boolean)) {
+    const name = String(job.name || ''), concl = job.conclusion || null;
+    const row = { name, conclusion: concl || job.status || '?', red: RED_CONCLUSIONS.has(concl), skipped: concl === 'skipped', suite: SUITE_JOB_RE.test(name), attempt, reds: null, firstTry: null, placed: [], notRead: [], earlier: [] };
+    jobs.push(row);
+    if (row.skipped) continue;
+    if (job.status !== 'completed') { row.notRead.push(`still ${job.status || '?'}`); continue; }
+    const { attempt: at, job: src } = ranIn(job); row.attempt = at;
+    const w = wordsOf(src);
+    if (w.err) row.notRead.push(w.err); else if (row.suite) readWords(row, w.json);
+    // EVERY ATTEMPT: the job's RED runs at the attempts before the one it ran at — their words are read as well
+    for (const { k, jobs: js } of earlier.filter((e) => e.k < at)) {
+      const x = js.find((y) => y && y.name === name && RED_CONCLUSIONS.has(y.conclusion));
+      if (!x) continue;
+      const e = { name, attempt: k, conclusion: x.conclusion, red: true, reds: null, firstTry: null, placed: [], notRead: [] };
+      row.earlier.push(e);
+      if (!row.suite) continue;
+      const we = wordsOf(x);
+      if (we.err) e.notRead.push(we.err); else readWords(e, we.json);
+    }
+  }
+  return { ok: true, runId: Number(runId), attempt, sha: String(r.json.head_sha || ''), jobs };
+}
+/** PURE: the reading's lines → { lines, code } — 0 every job read, 3 a job not read, 2 the run not read. Never GREEN. A suite red at an
+ *  earlier attempt counts «red on a first try only» when its job's final run names it no red, «every try» when it names it too. */
+export function hostedReadingSaid(rd) {
+  if (!rd || !rd.ok) return { lines: [`[ci] THE RUN's READING — NOT READ: ${(rd && rd.why) || 'no reading'}`], code: 2 };
+  const ran = rd.jobs.filter((x) => !x.skipped), red = ran.filter((x) => x.red);
+  const every = new Map(), first = new Map(), placed = new Map(), add = (m, n, at) => m.set(n, [...(m.get(n) || []), at]);
+  const notRead = [];
+  let nrEvery = 0, nrFirst = 0;
+  for (const x of ran) {
+    for (const n of x.reds || []) add(every, n, x.name);
+    for (const n of x.firstTry || []) add(first, n, x.name);
+    for (const p of x.placed || []) add(placed, `${p.name}=${p.n}`, x.name);
+    if (x.suite && x.firstTry === null) nrFirst++;
+    if (x.suite && x.red && x.reds === null) nrEvery++;
+    if (x.notRead.length && (x.suite || x.notRead.some((w) => /^still /.test(w)))) notRead.push(`${x.name} — ${x.notRead.join('; ')}`);
+    for (const e of x.earlier || []) {
+      if (!x.suite) continue;
+      const at = `${x.name} at attempt ${e.attempt}`;
+      for (const n of e.firstTry || []) add(first, n, at);
+      for (const p of e.placed || []) add(placed, `${p.name}=${p.n}`, at);
+      if (e.reds === null || e.firstTry === null) { nrFirst++; notRead.push(`${at} — ${e.notRead.join('; ')}`); }
+      for (const n of e.reds || []) {
+        if (x.reds === null) { nrFirst++; notRead.push(`${at} — ${n} was red there, and the job's final run names no reds that can be read`); }
+        else if (!x.reds.includes(n)) add(first, n, at);
+      }
+    }
+  }
+  const list = (m) => [...m].map(([n, js]) => `${n} (${js.join(', ')})`).join(', ') || 'none';
+  const lines = [
+    `[ci] THE RUN's READING — run ${rd.runId} (attempt ${rd.attempt}) at ${String(rd.sha).slice(0, 9)}, ${ran.length} job(s) ran: jobs red ${red.length}`
+      + ` · suites red on every try ${every.size}${nrEvery ? ` + NOT READ in ${nrEvery} red job(s)` : ''}`
+      + ` · suites red on a first try only ${first.size}${nrFirst ? ` + NOT READ in ${nrFirst} job run(s)` : ''}`,
+    `[ci]   jobs red (${red.length}): ${red.map((x) => `${x.name} (${x.conclusion})`).join(', ') || 'none'}`,
+    `[ci]   suites red on every try (${every.size}): ${list(every)}`,
+    `[ci]   suites red on a first try only (${first.size}): ${list(first)}`,
+  ];
+  if (placed.size) lines.push(`[ci]   passed with placed lines (${placed.size}): ${list(placed)}`);
+  if (notRead.length) lines.push(`[ci]   NOT READ (${notRead.length}): ${notRead.join(' · ')}`);
+  const rerun = ran.filter((x) => x.earlier && x.earlier.length);
+  if (rerun.length) lines.push(`[ci]   re-run after a red attempt (${rerun.length}): ${rerun.map((x) => `${x.name} (${x.earlier.map((e) => `attempt ${e.attempt}: ${e.conclusion}`).join(', ')})`).join(', ')} — their red runs' words are read above`);
+  const plain = ran.filter((x) => !x.suite), skipped = rd.jobs.filter((x) => x.skipped);
+  if (plain.length || skipped.length) lines.push(`[ci]   ${[plain.length ? `read for their colour alone (${plain.length}): ${plain.map((x) => x.name).join(', ')}` : '', skipped.length ? `skipped (${skipped.length}): ${skipped.map((x) => x.name).join(', ')}` : ''].filter(Boolean).join(' · ')}`);
+  return { lines, code: notRead.length ? 3 : 0 };
+}
+
 // Keep the last N results (with their logs). A red older than that stops
 // blocking — deliberate: 30 heavy runs is far past the point where "fix it or
 // bypass it" was the honest answer, and an unbounded directory of 10-minute
@@ -6123,6 +6282,7 @@ async function heavyGate({ sha: wantSha, isolate, dir, only, dirtyOk, lock, lock
       console.log(`${SELF_SKIP_TAG} ${selfSkipBody(selfSkipped)}`);
       if (process.env.GITHUB_ACTIONS) console.log(`::notice title=${SELF_SKIP_TITLE}::${shard ? `heavy ${shard.i}/${shard.n}` : 'heavy'} ${selfSkipBody(selfSkipped)}`);   // the job's own name first: the writer matches it
       { const a = placedAnnotation(shard ? `heavy ${shard.i}/${shard.n}` : 'heavy', placedLegs, { always: placedTable.entries.length > 0 }); if (a && process.env.GITHUB_ACTIONS) console.log(a); }   // U2 L4: the hosted job says its placed lines
+      if (process.env.GITHUB_ACTIONS && build.ok) { const job = shard ? `heavy ${shard.i}/${shard.n}` : 'heavy'; console.log(firstTryAnnotation(job, flaky)); const e = heavyRedAnnotation(job, failed); if (e) console.log(e); }   // r5670 (2): the shard's first-try reds (its FLAKY list, «(0):» too) and its reds, from its own ledger — a BUILD red says neither: no suite ran, the reading says NOT READ
     }
     const rec = {
       sha, result: failed.length ? 'red' : 'green', failed,
@@ -6642,12 +6802,13 @@ export function exitFlushed(code) {
 // THE FLAGS ci.mjs KNOWS (lane claude-steer-inject r6, the acceptance's «node scripts/ci.mjs --help»: ci.mjs ignored an unknown
 // flag and ran the WHOLE fast tier — test-chat-e2e billed a real turn on the CI OAT in a shared scratch). Anything else —
 // --help included — prints the usage and exits 2 before a suite starts.
-const CI_FLAGS = Object.freeze(['affected', 'allow-hub-full', 'census', 'check-heavy', 'dirty-ok', 'dry-run', 'every-gate', 'false-rows', 'fast-only', 'fast-part', 'gh-run', 'head', 'heavy', 'heavy-affected', 'heavy-launch', 'heavy-verdict', 'host', 'hosts', 'isolate', 'keep-going', 'list-affected', 'lock', 'lock-wait-ms', 'markers', 'only', 'pid-file', 'placed-delta', 'range', 'reap', 'rules', 'serial-overlap', 'sha', 'shard', 'shard-timings', 'status', 'tier', 'why']);
+const CI_FLAGS = Object.freeze(['affected', 'allow-hub-full', 'census', 'check-heavy', 'dirty-ok', 'dry-run', 'every-gate', 'false-rows', 'fast-only', 'fast-part', 'gh-run', 'head', 'heavy', 'heavy-affected', 'heavy-launch', 'heavy-verdict', 'host', 'hosted-reading', 'hosts', 'isolate', 'keep-going', 'list-affected', 'lock', 'lock-wait-ms', 'markers', 'only', 'pid-file', 'placed-delta', 'range', 'reap', 'rules', 'serial-overlap', 'sha', 'shard', 'shard-timings', 'status', 'tier', 'why']);
 const CI_USAGE = `usage: node scripts/ci.mjs [mode] [options]
   (no mode)            the FAST tier on this working tree (--isolate [--sha=<x>]: on a commit · --keep-going: every red listed, not the first · --fast-part=<i>/<n>: one part, the hosted fast jobs · --fast-only=<a,b>: a NAMED set of fast suites through the same lane — its own lines, never the tier, no marker)
   --heavy              the heavy tier (--only=a,b · --affected --range=<old>..<new> · --shard=<i>/<n> · --host=<name> · --why)
   --heavy-launch <x>   a heavy run handed to a background child · --check-heavy / --status: the markers' verdict
   --heavy-verdict <sha> --gh-run <id> --markers=<dir>   the CI mirror's green run of exactly <sha>, verified through gh, as the HOSTED half's listed green (B-e381)
+  --hosted-reading --gh-run <id>   EVERY job of a hosted run read from its own words: jobs red, suites red on every try, suites red on a first try only, the names (never GREEN; exit 3: a job not read)
   --list-affected      the heavy suites a --range touches (--tier=fast: the fast ones · --rules: each with the rule that selected it) · --census · --hosts · --shard-timings <files…>
   --false-rows         the fast rows read ≥ 10 s at ≥ ×1.5 their statement in this checkout's two newest whole tiers (exit 1 names them)
   --placed-delta       --range=<base>..<tip>: what the range did to scripts/fixtures/placed-reds.json (the entries that came, went, or moved their since)
@@ -6717,6 +6878,12 @@ function main(argv) {
   if (arg('list-affected')) { const l = listAffected({ range: rangeArg || null, shard, dir, why: !!arg('why'), host, tier: str('tier') === 'fast' ? 'fast' : 'heavy', rules: !!arg('rules') }); console.error(l.summary); if (l.ruleLines) { console.error(`[ci] rules: ${Object.entries(l.ruleCount).sort((x, y) => y[1] - x[1]).map(([r, n]) => `${r} ${n}`).join(' · ')}`); console.log(l.ruleLines.join('\n')); } else console.log(l.names.join(',')); return exitFlushed(0); }
   if (arg('status')) return exitFlushed(status({ dir, head }));
   if (arg('check-heavy')) return exitFlushed(checkHeavy({ dir, head }));
+  if (arg('hosted-reading')) {   // r5670 (2): THE RUN's READING — every job of a hosted run, three numbers and the names; never GREEN, never a gate
+    const rRun = str('gh-run') || (argv.includes('--gh-run') ? argv[argv.indexOf('--gh-run') + 1] || '' : '');
+    const said = hostedReadingSaid(hostedReading({ runId: rRun }));
+    for (const l of said.lines) console.log(l);
+    return exitFlushed(said.code);
+  }
   if (arg('heavy-verdict') !== undefined) {
     if (argv.includes('--markers')) { console.error('✗ heavy verdict REFUSED: write --markers=<dir> (the space form `--markers <dir>` is not read here, and a marker must never land in the default directory by mistake) — nothing written'); return exitFlushed(3); }
     const vSha = str('heavy-verdict') || argv[argv.indexOf('--heavy-verdict') + 1] || '';
