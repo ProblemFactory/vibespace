@@ -35,9 +35,13 @@ const stub = (name, body) => { fs.writeFileSync(path.join(BIN, name), `#!/bin/sh
 // a BSD stand-in (SYNC_BSD): every call, --help too, is a sync of the whole machine — logged as such. A failed sync's line names its
 // operands and ends «: <errno words>», the shape of each real sync's line (quoted at src/install-slot.js SYNC_FILE): a path that holds
 // an errno's words is a real case (the lane's fresh read, M1)
-stub('sync', 'if [ -n "$SYNC_BSD" ]; then echo "WHOLE-MACHINE sync $*" >> "$LOG"; exit 0; fi; if [ "$1" = --help ]; then echo "  -d, --data             sync only file data, no unneeded metadata"; echo "  -f, --file-system      sync the file systems that contain the files"; exit 0; fi; echo "sync $*" >> "$LOG"; if [ -n "$SYNC_FAIL_ON" ]; then case "$*" in *"$SYNC_FAIL_ON"*) echo "sync: error syncing \'$*\': Input/output error" >&2; exit 1 ;; esac; fi; exit 0');
+stub('sync', 'if [ -n "$SYNC_BSD" ]; then echo "WHOLE-MACHINE sync $*" >> "$LOG"; exit 0; fi; if [ "$1" = --help ]; then echo "  -d, --data             sync only file data, no unneeded metadata"; echo "  -f, --file-system      sync the file systems that contain the files"; exit 0; fi; echo "sync $*" >> "$LOG"; if [ -n "$SYNC_FAIL_ON" ]; then case "$*" in *"$SYNC_FAIL_ON"*) echo "sync: error syncing \'$*\': Input/output error" >&2; exit 1 ;; esac; fi; if [ -n "$SYNC_NOTDONE_AS" ]; then echo "sync: error syncing \'$*\': $SYNC_NOTDONE_AS" >&2; exit 1; fi; exit 0');   // SYNC_NOTDONE_AS: a sync not done, in a named libc's words
 stub('uname', `if [ -n "$UNAME" ]; then echo "$UNAME"; else exec ${real('uname')} "$@"; fi`);
 stub('mv', `echo "mv $*" >> "$LOG"; exec ${real('mv')} "$@"`);
+// 主开发 r5816: a stat that names ONE folder a mount point (MOUNTED: its device another than its parent's), else the machine's own
+stub('stat', `if [ -n "$MOUNTED" ] && [ "$1" = -L ] && [ "$2" = -c ] && [ "$3" = %d ] && [ "$5" = "$MOUNTED" ]; then echo 4242; else exec ${real('stat')} "$@"; fi`);
+// …and a tar that speaks first (TAR_NOISE: 250 characters of warnings before it extracts), so the failing step's own words come LAST
+stub('tar', `if [ -n "$TAR_NOISE" ]; then i=0; while [ $i -lt 5 ]; do echo "tar: a warning of the stand-in, fifty characters long" >&2; i=$((i+1)); done; fi; exec ${real('tar')} "$@"`);
 // the other machine: ssh's options up to «--», then the remote command run by a POSIX shell here (its text logged)
 stub('ssh', 'while [ $# -gt 0 ] && [ "$1" != -- ]; do shift; done; shift; printf \'%s\\n\' "$1" >> "$CMDS"; exec /bin/sh -c "$1"');
 let seq = 0;
@@ -75,6 +79,15 @@ try {
     const m1 = named(SF, ST), m0 = named(WHOLE(SF), WHOLE(ST));
     ok(/file-refused/.test(m1.out) && /tree-refused/.test(m1.out) && /Input\/output error/.test(m1.err) && WHOLE(SF) !== SF && /file-landed/.test(m0.out) && /tree-landed/.test(m0.out),
       `a FAILED sync (EIO) in a folder named «Formats not supported»: refused, its words said (${m1.out.trim().split('\n').join(', ')}); RED (the whole line matched, in copies): it LANDED (${m0.out.trim().split('\n').join(', ')})`, { m1, m0 });
+    // 主开发 r5816: a sync not done in musl's words («Not supported», a capital) lands as glibc's («Operation not supported») does; RED:
+    // the helper without that arm, in a copy — a failed copy on a small-libc machine
+    const nd = (sf, words) => { const s = scene({ SYNC_NOTDONE_AS: words }), f = path.join(s.d, 'f.tmp'); fs.writeFileSync(f, 'x'); const r = sh(`${sf}\nif sync_file ${JSON.stringify(f)}; then echo landed; else echo refused; fi`, s); return r.out.trim(); };
+    const NO_CAP = SF.split("|*'Not supported'*").join('');
+    const ndT = (st, words) => { const s = scene({ SYNC_NOTDONE_AS: words }); const r = sh(`${st}\nif sync_tree ${JSON.stringify(s.d)}; then echo landed; else echo refused; fi`, s); return r.out.trim(); };
+    const NO_CAP_T = ST.split("|*'Not supported'*").join('');
+    ok(nd(SF, 'Not supported') === 'landed' && nd(SF, 'Operation not supported') === 'landed' && NO_CAP !== SF && nd(NO_CAP, 'Not supported') === 'refused'
+      && ndT(ST, 'Not supported') === 'landed' && ndT(ST, 'Operation not supported') === 'landed' && NO_CAP_T !== ST && ndT(NO_CAP_T, 'Not supported') === 'refused',
+      `a sync not done in musl's words («Not supported») lands, as glibc's («Operation not supported») does — the file's and the tree's; RED (without the capital's arm, in copies): the file ${nd(NO_CAP, 'Not supported')}, the tree ${ndT(NO_CAP_T, 'Not supported')}`);
     // the lane's fresh read, S7: the guard parses and holds in the shells a remote login can be (zsh is a Mac's own), where present
     for (const shell of ['bash', 'zsh']) {
       if (!real(shell)) { console.log(`  ⊘ SKIP the helpers under ${shell}: no ${shell} on this machine`); continue; }
@@ -117,6 +130,14 @@ try {
     ok(f2.res.code === 400 && /remote write failed: .*Input\/output error/.test(String(f2.res.body && f2.res.body.error)) && f2.now === null && f2.parts.length === 0 && !f2.log.some((l) => /^mv /.test(l)), `its sync FAILED (EIO): a failed copy, said WITH the other machine's words (${JSON.stringify(f2.res.body)}); nothing renamed, no partial left`, f2);
     ok(f3.res.code === 400 && f3.now === OLD && f3.parts.length === 0, '…over a file that stands (the copy with overwrite): it is byte for byte as it was', f3);
     ok(f4.res.code === 200 && f4.now === BYTES && !f4.log.some((l) => /sync/.test(l)), `a machine whose uname is not Linux: no sync asked at all — never the machine's — and the copy lands (${f4.log.join(' · ')})`, f4);
+    const longOne = async (cht) => {
+      const s = scene({ SYNC_FAIL_ON: '.vs-partial' }), src = path.join(s.d, 'from', 'a.txt'), dest = path.join(s.d, 'to', 'x'.repeat(120), 'y'.repeat(120), 'b.txt');
+      fs.mkdirSync(path.dirname(src)); fs.writeFileSync(src, BYTES); const res = await transfer(cht, s, { src, dest }); return String(res.body && res.body.error);
+    };
+    const LAST_LINE = FILES.split("tailWords(wSaid) ? ': ' + tailWords(wSaid) : ''").join("wSaid.trim() ? ': ' + wSaid.trim().split('\\n').pop().slice(0, 200) : ''");   // 4b0ac057c's rule for this road (stale-pins: kept)
+    const w1 = await longOne(LIVE), w0 = await longOne(load(LAST_LINE, 'last-line'));
+    ok(/^remote write failed: .*Input\/output error$/.test(w1) && LAST_LINE !== FILES && !/Input\/output error/.test(w0),
+      `ONE RULE on the file road too: a sync's line longer than 200 characters (a deep path) still ENDS the answer with its errno words («${w1.slice(-40)}»); RED (4b0ac057c's rule, the last line's first 200, in a copy): the words cut off («${w0.slice(-40)}»)`, { w1, w0 });
     const REL = anchored(FILES, ' && sync_file ${shq(part)}', '', 'the release\'s remote write');
     const f0 = await one(load(REL, 'release-file'));
     ok(f0.res.code === 200 && f0.log.join(' · ') === 'mv -f D/to/b.txt.vs-partial D/to/b.txt', `RED (the release's remote write, in a copy): renamed with NO sync on that machine (${f0.log.join(' · ')})`, f0.log);
@@ -133,24 +154,37 @@ try {
     const t1 = await fold(LIVE), t2 = await fold(LIVE, { SYNC_FAIL_ON: '.vs-partial' });
     ok(t1.res.code === 200 && t1.got && t1.stages.length === 0 && t1.log.join(' · ') === 'sync -f -- D/to/.vs-partial-N · mv D/to/.vs-partial-N/tree D/to/copied', `the staged tree: its file system synced on THAT machine, then moved to its name (${t1.log.join(' · ')})`, t1);
     ok(t2.res.code === 400 && /(extract|source read) failed/.test(String(t2.res.body && t2.res.body.error)) && !t2.got && t2.stages.length === 0 && !t2.log.some((l) => /^mv /.test(l)), `its sync FAILED: a failed copy, said (${JSON.stringify(t2.res.body)}); no tree at the name, no stage left`, t2);
+    const t3 = await fold(LIVE, { SYNC_FAIL_ON: '.vs-partial', TAR_NOISE: '1' }), e3 = String(t3.res.body && t3.res.body.error);
+    const FIRST200 = FILES.split("'extract failed: ' + (tailWords(dstErr) || c)").join("'extract failed: ' + (dstErr.trim().slice(0, 200) || c)");   // 4b0ac057c's rule for this road (stale-pins: kept)
+    const t30 = await fold(load(FIRST200, 'first-200'), { SYNC_FAIL_ON: '.vs-partial', TAR_NOISE: '1' }), e30 = String(t30.res.body && t30.res.body.error);
+    ok(t3.res.code === 400 && /Input\/output error$/.test(e3) && e3.length <= 'extract failed: '.length + 200 && FIRST200 !== FILES && t30.res.code === 400 && !/Input\/output error/.test(e30),
+      `ONE RULE for the other machine's words (主开发 r5816): its last 200 characters — after 250 characters of tar's warnings the sync's own line still ends the answer («${e3.slice(-60)}»); RED (the first 200, in a copy): the sync's words cut off («${e30.slice(-50)}»)`, { e3, e30 });
     const REL = anchored(FILES, ' && sync_tree ${shq(stage)}', '', 'the release\'s staged extract');
     const t0 = await fold(load(REL, 'release-stage'));
     ok(t0.res.code === 200 && t0.log.join(' · ') === 'mv D/to/.vs-partial-N/tree D/to/copied', `RED (the release's staged extract, in a copy): moved with NO sync (${t0.log.join(' · ')})`, t0.log);
   }
   console.log('④ a folder copied with overwrite: the file system it lands in synced before the copy is said done (and before its rename)');
   {
-    const over = async (cht, env = {}, { name = 'tree', stand = true } = {}) => {
+    const over = async (cht, env = {}, { name = 'tree', stand = true, mounted = false } = {}) => {
       const s = scene(env), src = path.join(s.d, 'from', 'tree'), parent = path.join(s.d, 'into-here'), dest = path.join(parent, name);
+      if (mounted) s.e.MOUNTED = path.join(parent, 'tree');   // the folder the extract lands in names another device than its parent
       fs.mkdirSync(src, { recursive: true }); fs.writeFileSync(path.join(src, 'x.txt'), 'new\n');
       if (stand) { fs.mkdirSync(dest, { recursive: true }); fs.writeFileSync(path.join(dest, 'x.txt'), 'old\n'); }
       const res = await transfer(cht, s, { src, dest, overwrite: true });
       return { res, log: s.log(), now: fs.existsSync(path.join(dest, 'x.txt')) ? fs.readFileSync(path.join(dest, 'x.txt'), 'utf8') : null };
     };
     const o1 = await over(LIVE), o2 = await over(LIVE, { SYNC_FAIL_ON: 'into-here' }), o3 = await over(LIVE, {}, { name: 'renamed', stand: false });
-    ok(o1.res.code === 200 && o1.now === 'new\n' && o1.log.join(' · ') === 'sync -f -- D/into-here', `the same name, merged in place: the file system it landed in synced (its parent, never the copied folder's own path) before the copy is said done (${o1.log.join(' · ')})`, o1);
+    ok(o1.res.code === 200 && o1.now === 'new\n' && o1.log.join(' · ') === 'sync -f -- D/into-here', `the same name, merged in place: the file system it landed in synced (its parent; the folder's own only where it is a mount point, below) before the copy is said done (${o1.log.join(' · ')})`, o1);
     ok(o2.res.code === 400 && /extract failed: .*Input\/output error/.test(String(o2.res.body && o2.res.body.error)), `its sync FAILED: the copy is not said done, the other machine's words carried (${JSON.stringify(o2.res.body)})`, o2);
     ok(o3.res.code === 200 && o3.now === 'new\n' && o3.log.join(' · ') === 'sync -f -- D/into-here · mv D/into-here/tree D/into-here/renamed', `another name: synced, THEN renamed (${o3.log.join(' · ')})`, o3);
-    const REL = anchored(FILES, "const post = destBase === base ? ` && sync_tree ${shq(destParent)}` : ` && sync_tree ${shq(destParent)} && mv ${shq(destParent + '/' + base)} ${shq(destPath)}`;",
+    // 主开发 r5816: the merged folder a MOUNT POINT — its own file system synced too (and only then); RED: 4b0ac057c's parent-only line
+    const o4 = await over(LIVE, {}, { mounted: true }), o5 = await over(LIVE, {}, { mounted: true, name: 'renamed', stand: false });
+    ok(o4.res.code === 200 && o4.log.join(' · ') === 'sync -f -- D/into-here · sync -f -- D/into-here/tree' && o5.res.code === 200 && o5.log.join(' · ') === 'sync -f -- D/into-here · mv D/into-here/tree D/into-here/renamed',
+      `a merge into a folder that STANDS and is a MOUNT POINT: its parent's file system AND its own synced (${o4.log.join(' · ')}); a RENAMED copy lands in the fresh folder tar made, the parent's sync its own (${o5.log.join(' · ')}); not a mount point: the parent's alone (${o1.log.join(' · ')})`, { o4, o5 });
+    const PARENT_ONLY = FILES.split(' && ${ownFs(destPath)}`').join('`');   // 4b0ac057c's merge (stale-pins: kept)
+    const o40 = await over(load(PARENT_ONLY, 'parent-only'), {}, { mounted: true });
+    ok(PARENT_ONLY !== FILES && o40.res.code === 200 && o40.log.join(' · ') === 'sync -f -- D/into-here', `RED (4b0ac057c's merge, the parent alone, in a copy): the mount point's own file system never synced (${o40.log.join(' · ')})`, o40.log);
+    const REL = anchored(FILES, "const post = destBase === base ? ` && sync_tree ${shq(destParent)} && ${ownFs(destPath)}` : ` && sync_tree ${shq(destParent)} && mv ${shq(destParent + '/' + base)} ${shq(destPath)}`;",
       "const post = destBase === base ? '' : ` && mv ${shq(destParent + '/' + base)} ${shq(destPath)}`;", 'the release\'s overwrite');   // stale-pins: kept (the release's line, the RED)
     const RO = load(REL, 'release-over'), r1 = await over(RO), r3 = await over(RO, {}, { name: 'renamed', stand: false });
     ok(r1.res.code === 200 && r1.log.length === 0 && r3.res.code === 200 && r3.log.join(' · ') === 'mv D/into-here/tree D/into-here/renamed', `RED (the release's overwrite, in a copy): the merge said done with NO sync (${r1.log.length} calls); the other name renamed with none (${r3.log.join(' · ')})`, { r1: r1.log, r3: r3.log });

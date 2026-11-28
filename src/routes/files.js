@@ -1457,6 +1457,10 @@ async function crossHostTransfer(req, res, { move }) {
   const base = path.posix.basename(src.replace(/\/+$/, ''));
   const destPath = dest.endsWith('/') ? dest + base : dest;
   const shq = (s) => `'${String(s).replace(/'/g, `'\\''`)}'`;
+  // B-bcb8 slice 1's follow (主开发 r5816): ONE RULE for the other machine's words on a failed copy — the folder's, the file's and the
+  // source's alike: their last 200 characters, lines joined (the failing step speaks last: the sync's own line, or tar's error and its
+  // closing line)
+  const tailWords = (t) => { const w = String(t || '').split('\n').map((l) => l.trim()).filter(Boolean).join(' · '); return w.length > 200 ? '…' + w.slice(-199) : w; };
   // NOTE: inst.info() exits 0 even for missing paths (its trailing echo wins),
   // so existence needs a real `[ -e ]` probe.
   const exists = async (host, p) => host ? await inst._run(host, `[ -e ${shq(p)} ]`).then(() => true, () => false) : fs.existsSync(safePath(p));
@@ -1483,10 +1487,17 @@ async function crossHostTransfer(req, res, { move }) {
           // earlier interrupted attempt (each file rewritten whole).
           // extract lands as <base>; rename remotely if the target name differs
           // B-bcb8 slice 1 (主开发 r5680): the file system the tree landed in synced on THAT machine (sync_tree on the parent the
-          // extract made — never the copied folder's own path, which may be a link or unreadable) before the copy is said done, and
-          // before its rename where the names differ; a failed sync is a failed copy (the extract's error, its words). A merge writes
-          // in place: a power cut DURING it can still leave a file half-written (no rename to wait for)
-          const post = destBase === base ? ` && sync_tree ${shq(destParent)}` : ` && sync_tree ${shq(destParent)} && mv ${shq(destParent + '/' + base)} ${shq(destPath)}`;
+          // extract made) before the copy is said done, and before its rename where the names differ; a failed sync is a failed copy
+          // (the extract's error, its words). A merge writes in place: a power cut DURING it can still leave a file half-written (no
+          // rename to wait for), and a mount BELOW the merged folder is not synced (said, not cured).
+          // 主开发 r5816: a merge into a folder that STANDS and is a MOUNT POINT syncs that folder's own file system too, known by its
+          // device after links (`stat -L -c %d`, not its parent's — GNU coreutils v9.4 «-L, --dereference follow links» and «%d device
+          // number in decimal (st_dev)», BusyBox 1_36_1 «-L Follow links» and «%d Device number in decimal», uutils 0.10.0 «follow links»
+          // and «%d: device number in decimal»); a stat that cannot say (a Mac's BSD stat) reads both sides empty: the parent's sync
+          // stands alone. Only then is the copied folder's own path synced: a mount point's root that cannot be read fails the copy.
+          // A RENAMED copy lands in the fresh folder tar made under the parent: the parent's sync is its own.
+          const ownFs = (p) => `{ [ "$(stat -L -c %d -- ${shq(p)} 2>/dev/null)" = "$(stat -L -c %d -- ${shq(destParent)} 2>/dev/null)" ] || sync_tree ${shq(p)}; }`;
+          const post = destBase === base ? ` && sync_tree ${shq(destParent)} && ${ownFs(destPath)}` : ` && sync_tree ${shq(destParent)} && mv ${shq(destParent + '/' + base)} ${shq(destPath)}`;
           destChild = spawn('ssh', [...inst.hosts.sshArgs(h), '--', `${SYNC_TREE}\nmkdir -p ${shq(destParent)} && tar -xf - -C ${shq(destParent)}${post}`], { env: inst.hosts.sshEnv() });
         } else {
           // Staged extract (#22): untar into a marked temp sibling and mv into
@@ -1523,8 +1534,8 @@ async function crossHostTransfer(req, res, { move }) {
       srcChild.stderr?.on('data', d => { srcErr += d; });
       destChild.stderr?.on('data', d => { dstErr += d; });
       await Promise.all([
-        new Promise((resolve, reject) => srcChild.on('close', c => c === 0 ? resolve() : reject(new Error('source read failed: ' + (srcErr.trim().slice(0, 200) || c))))),
-        new Promise((resolve, reject) => destChild.on('close', c => c === 0 ? resolve() : reject(new Error('extract failed: ' + (dstErr.trim().slice(0, 200) || c))))),
+        new Promise((resolve, reject) => srcChild.on('close', c => c === 0 ? resolve() : reject(new Error('source read failed: ' + (tailWords(srcErr) || c))))),
+        new Promise((resolve, reject) => destChild.on('close', c => c === 0 ? resolve() : reject(new Error('extract failed: ' + (tailWords(dstErr) || c))))),
       ]);
       if (localRename) fs.renameSync(localRename.from, localRename.to);
       if (stageLocal) { try { fs.rmSync(stageLocal, { recursive: true, force: true }); } catch {} }
@@ -1576,10 +1587,10 @@ async function crossHostTransfer(req, res, { move }) {
       let wErr = null;
       w.on('error', (e) => { wErr = e; });
       let wSaid = '';   // B-bcb8 slice 1: the remote side's words (a failed sync's own line) ride the failed write, as the folder copies' do
-      w.stderr?.on('data', (d) => { if (wSaid.length < 4096) wSaid += d; });
+      w.stderr?.on('data', (d) => { wSaid = (wSaid + d).slice(-4096); });   // its LAST 4 KB: the failing step speaks last (主开发 r5816's one rule)
       if (!w.stdin) { try { reader.destroy(); } catch {} throw new Error('the remote write could not be started'); }
       reader.pipe(w.stdin);
-      await new Promise((resolve, reject) => { w.on('close', c => c === 0 ? resolve() : reject(new Error(wErr ? `the remote write could not be started (${wErr.code || wErr.message})` : `remote write failed${wSaid.trim() ? ': ' + wSaid.trim().split('\n').pop().slice(0, 200) : ''}`))); reader.on('error', reject); });
+      await new Promise((resolve, reject) => { w.on('close', c => c === 0 ? resolve() : reject(new Error(wErr ? `the remote write could not be started (${wErr.code || wErr.message})` : `remote write failed${tailWords(wSaid) ? ': ' + tailWords(wSaid) : ''}`))); reader.on('error', reject); });
     } else {
       const dPath = safePath(destPath);
       fs.mkdirSync(path.dirname(dPath), { recursive: true });
