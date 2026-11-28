@@ -21,9 +21,13 @@
 //   open page by the hub's push (`cli-update`: a notice, the row read again); GET /api/cli-update says what runs now.
 // - THE SLOT is freed when the child's end is known (the starter's onLateExit after its bound), not at the bound's first signal.
 // - THE JOURNAL names no home path (the home is written «~»).
+// r5805 / r5854: beside it, GET /api/cli-copies (the copies of one CLI on this machine, observed and bounded) and POST
+// /api/cli-copies/use (the person's press: ONE link of theirs repointed at a listed copy's own file, shown first) — below.
 const fs = require('fs');
 const os = require('os');
+const path = require('path');
 const P = require('../cli-update-plan.js');
+const C = require('../cli-copies.js');
 const { pressBearer, ownerPageWhy } = require('../write-origin.js');
 const { serviceEnv } = require('../agent-env.js');
 
@@ -63,13 +67,20 @@ function versionLineOf(id, p, { env = process.env, via = null } = {}) {
  *  @param {() => Promise<string|null>} [o.shellNpm] the npm the login shell resolves (shellNpmOf)
  *  @param {(msg: object) => void} [o.broadcast] the hub's push to every open page
  *  @param {object} [o.baseEnv] the hub's env the child's is built from (process.env)
- *  @param {string} [o.home] the person's home (the journal writes it «~») */
+ *  @param {string} [o.home] the person's home (the journal writes it «~»; a link a press may change lies under it — r5805)
+ *  @param {string} [o.nodePath] the node that runs the hub (its prefix is read for a copy too — r5805)
+ *  @param {number} [o.uid] the person's account id (the link and its folder must be theirs — r5854 (3)) */
 function create({ app = null, cliCmds, versionOf = versionLineOf, harnessOf = (id) => require('../harnesses').get(id), starter, fsp = fs.promises, hubPath = process.env.PATH || '', planUpdate = P.planUpdate,
-  shellNpm = shellNpmOf, broadcast = () => { }, baseEnv = process.env, home = os.homedir(), lateMs = LATE_MS, now = Date.now, log = (l) => console.log(l) } = {}) {
+  shellNpm = shellNpmOf, broadcast = () => { }, baseEnv = process.env, home = os.homedir(), lateMs = LATE_MS, now = Date.now, log = (l) => console.log(l),
+  nodePath = process.execPath, uid = typeof process.getuid === 'function' ? process.getuid() : -1 } = {}) {
   const running = new Map(), last = new Map();
   const tilde = (x) => (home && home.length > 1 ? String(x).split(home).join('~') : String(x));
   const readJson = async (f) => { try { return JSON.parse(await fsp.readFile(f, 'utf8')); } catch { return null; } };
   const can = async (f, mode) => { try { await fsp.access(f, mode); return true; } catch { return false; } };
+  const realOf = async (f) => { try { return await fsp.realpath(f); } catch { return null; } };
+  const statOf = async (f) => { try { return await fsp.stat(f); } catch { return null; } };
+  const lstatOf = async (f) => { try { return await fsp.lstat(f); } catch { return null; } };
+  const listOf = async (d) => { try { return await fsp.readdir(d); } catch { return null; } };
   const versionAt = async (backend, p) => { if (!p) return null; try { return (await versionOf(backend, p)) || null; } catch { return null; } };
 
   /** the door serves a CLI the hub resolves (a registered harness CLI) → its descriptor's own updater, or false (not one) */
@@ -86,7 +97,7 @@ function create({ app = null, cliCmds, versionOf = versionLineOf, harnessOf = (i
     const row = served(backend);
     if (!row) return { ok: false, code: 'no-cli' };
     let cmdPath = null; try { cmdPath = await cliCmds.check(backend, { reask: true }); } catch { cmdPath = null; }
-    let real = null; if (cmdPath) { try { real = await fsp.realpath(cmdPath); } catch { real = null; } }
+    const real = cmdPath ? await realOf(cmdPath) : null;
     const own = real ? P.npmOwnerOf(real) : null;   // the package READ from the copy's own folder (its path, then its package file)
     const facts = own ? {
       pkgName: ((await readJson(`${own.pkgDir}/package.json`)) || {}).name || null,
@@ -120,6 +131,94 @@ function create({ app = null, cliCmds, versionOf = versionLineOf, harnessOf = (i
     return { ...ans, by: plan.kind, ...(plan.prefix ? { prefix: plan.prefix } : {}) };
   }
 
+  // ── r5805 / r5854: THE COPIES OF THIS CLI, AND THE PERSON'S CHOICE (PURE verdicts: src/cli-copies.js) ──
+  /** the copies on this machine, observed: the shell's own (its npm folder), the version folders beside it (ONE listing of
+   *  their parent, version-named entries only, at most C.MAX_VERSIONS), the node that runs the hub — every read asynchronous and
+   *  inside ONE bound (C.READ_MS; a bound reached is said). What decides which one the shell runs: a link of the person's (its
+   *  verdict) or the folder first on the PATH (the recipe a manager the shape shows would take). Writes nothing. */
+  async function copies(backend, { reask = false } = {}) {
+    const row = served(backend);
+    if (!row) return { ok: false, code: 'no-cli' };
+    let cmdPath = null; try { cmdPath = await cliCmds.check(backend, { reask }); } catch { cmdPath = null; }
+    if (!cmdPath) return { ok: false, code: 'cli-missing' };
+    const real = await realOf(cmdPath), own = real ? P.npmOwnerOf(real) : null;
+    if (!own) return { ok: true, command: path.basename(cmdPath), copies: [], decides: { kind: 'own' }, bound: { cut: false, timedOut: false, max: C.MAX_VERSIONS } };
+    const command = path.basename(cmdPath), t0 = now();
+    let timedOut = false;
+    const bounded = (p) => new Promise((resolve) => {
+      const tm = setTimeout(() => { timedOut = true; resolve(null); }, Math.max(0, C.READ_MS - (now() - t0)));
+      Promise.resolve(p).then((v) => { clearTimeout(tm); resolve(v); }, () => { clearTimeout(tm); resolve(null); });
+    });
+    const shape = C.versionShapeOf(own.prefix);
+    const nb = C.neighbourPrefixes(shape, shape ? ((await bounded(listOf(shape.parent))) || []) : []);
+    const hubPrefix = path.dirname(path.dirname(nodePath));
+    const prefixes = [...new Set([own.prefix, ...nb.prefixes, hubPrefix])];
+    const rows = await Promise.all(prefixes.map(async (pre) => {
+      const pkgDir = `${pre === '/' ? '' : pre}/lib/node_modules/${own.pkg}`;
+      const pkg = await bounded(readJson(`${pkgDir}/package.json`));
+      if (!pkg || pkg.name !== own.pkg) return null;
+      const binRel = C.binOf(pkg, command), target = binRel ? path.resolve(pkgDir, binRel) : null;
+      const targetReal = target ? await bounded(realOf(target)) : null, pkgDirReal = await bounded(realOf(pkgDir));
+      const st = targetReal ? await bounded(statOf(targetReal)) : null;
+      const runnable = targetReal ? (await bounded(can(targetReal, fs.constants.X_OK))) === true : false;
+      const here = C.versionShapeOf(pre);
+      return { id: pre, pkgDir, version: typeof pkg.version === 'string' ? pkg.version : null, folder: here ? here.version : null, hub: pre === hubPrefix, shell: pre === own.prefix,
+        target: targetReal, targetWhy: C.targetVerdict({ binRel, targetReal, pkgDirReal, isFile: !!(st && st.isFile()), runnable }) };
+    }));
+    const list = rows.filter(Boolean);
+    const lst = await lstatOf(cmdPath);
+    let decides;
+    // a link INSIDE a copy's own folder (npm's bin link in a version folder: nvm's <v>/bin/codex) is the package manager's file,
+    // never the person's: there the PATH decides (r5854 (1): no copy's files are touched)
+    const inCopy = [own.prefix, ...list.map((c) => c.id)].some((pre) => C.inside(cmdPath, pre));
+    if (lst && lst.isSymbolicLink() && !inCopy) {
+      const dir = path.dirname(cmdPath), [dst, dirReal, homeReal] = await Promise.all([statOf(dir), realOf(dir), realOf(home)]);
+      decides = { kind: 'link', link: cmdPath, from: real, why: C.linkVerdict({ isLink: true, linkUid: lst.uid, dirUid: dst ? dst.uid : null, dirMode: dst ? dst.mode : 0o777, uid, dirReal, homeReal }) };
+    } else decides = { kind: 'path', dir: path.dirname(cmdPath), manager: shape ? shape.manager : null };
+    for (const c of list) {
+      c.use = decides.kind === 'link' && !decides.why && !c.shell && !c.targetWhy;
+      c.recipe = decides.kind === 'path' && !c.shell ? C.recipeFor(decides.manager, c.folder) : null;
+    }
+    return { ok: true, command, copies: list, decides, bound: { cut: nb.cut, timedOut, max: C.MAX_VERSIONS } };
+  }
+  /** THE PERSON'S PRESS (r5854 (1)–(4)): every fact read again NOW (the shell asked again, the link and its folder judged again,
+   *  the chosen copy's file judged again); the link the list showed must still point where it showed (`from`), else nothing
+   *  changes. ONE link is changed — a new link beside it renamed over it (atomic: no moment without a program); nothing deleted,
+   *  nothing else touched. The answer is the shell's re-read; one journal line names no home path. */
+  async function use(backend, { prefix, from } = {}) {
+    const L = await copies(backend, { reask: true });
+    if (!L.ok) return L;
+    if (!L.decides || L.decides.kind !== 'link') return { ok: false, code: 'no-link' };
+    if (L.decides.why) return { ok: false, code: L.decides.why, path: L.decides.link };
+    if (typeof from !== 'string' || from !== L.decides.from) return { ok: false, code: 'changed' };
+    const c = L.copies.find((x) => x.id === prefix && !x.shell);
+    if (!c) return { ok: false, code: 'not-a-listed-copy' };
+    if (c.targetWhy) return { ok: false, code: c.targetWhy, path: c.pkgDir };
+    const link = L.decides.link, tmp = path.join(path.dirname(link), `.${path.basename(link)}.vibespace-use-${process.pid}-${now()}`);
+    try { await fsp.symlink(c.target, tmp); await fsp.rename(tmp, link); } catch (e) { try { await fsp.unlink(tmp); } catch { } return { ok: false, code: 'swap-failed', why: (e && e.code) || 'error' }; }
+    let afterPath = null; try { afterPath = await cliCmds.check(backend, { reask: true }); } catch { afterPath = null; }
+    const after = P.versionIn(await versionAt(backend, afterPath));
+    const runs = !!after && after === c.version;
+    log(`[cli-copies] ${backend}: the person's link now points at the copy ${c.folder ? `of node ${c.folder}` : 'of another folder'} (${c.version || '?'}) — the shell's copy reads ${after || '(not read)'}`);
+    return { ok: runs, outcome: runs ? 'now-runs' : 'still-runs', after, chosen: c.version, copy: afterPath, from: L.decides.from, to: c.target };
+  }
+
+  if (app) app.get('/api/cli-copies', async (req, res) => {
+    if (pressBearer(req.headers)) return res.status(403).json({ error: 'the person\'s page only', code: 'agent_forbidden' });
+    const backend = String((req.query && req.query.backend) || '');
+    if (!served(backend)) return res.status(400).json({ ok: false, error: 'no-cli', code: 'no-cli' });
+    try { res.json(await copies(backend)); } catch (e) { res.json({ ok: false, code: 'unread', why: (e && e.message) || String(e) }); }
+  });
+  if (app) app.post('/api/cli-copies/use', async (req, res) => {
+    const why = ownerPageWhy(req);   // r5854 (2) / r5855 (3): a person's press by the tree's ONE verdict
+    if (why) return res.status(403).json({ ok: false, error: 'the person\'s page only — the choice is a person\'s act', code: 'not-the-page', why });
+    const backend = String((req.body && req.body.backend) || '');
+    if (!served(backend)) return res.status(400).json({ ok: false, error: 'no-cli', code: 'no-cli' });
+    if (running.has(backend)) return res.status(409).json({ ok: false, error: 'update-running', code: 'update-running' });
+    const p = use(backend, { prefix: String((req.body && req.body.prefix) || ''), from: String((req.body && req.body.from) || '') }).catch((e) => ({ ok: false, code: 'swap-failed', why: (e && e.message) || String(e) }));
+    running.set(backend, { since: now(), p });
+    try { res.json(await p); } finally { running.delete(backend); }
+  });
   /** a press: started at once; the answer is pushed to every open page when it is known (r5855 (4)) */
   function start(backend, prepared = null, since = now()) {
     const p = (prepared ? runPrepared(backend, prepared) : update(backend)).catch((e) => ({ ok: false, outcome: 'failed', why: (e && e.message) || String(e) })).then((answer) => {
@@ -156,7 +255,7 @@ function create({ app = null, cliCmds, versionOf = versionLineOf, harnessOf = (i
     start(backend, pr, since);
     res.json({ ok: true, started: true, since });
   });
-  return { update, prepare, start, state, running };
+  return { update, prepare, start, state, running, copies, use };
 }
 
 module.exports = { create, versionLineOf, shellNpmOf, RUN_MS, LATE_MS };

@@ -279,6 +279,7 @@ const PURE = new Set(['src/vault-file.js' /* lane lg-vault-file (B-0830): a vaul
   'src/spend-authorizer.js',
   'src/rewind-ops.js', // claude tombstone / codex thread_rolled_back → ONE 'rewound' meta op; index-stable marking, no I/O
   'src/path-dot-segment.js', // B-7f0b (r1317): a path with a dot segment is never a door — the auth layer, the push mount's door and the agent door ask ONE verdict; imports nothing
+  'src/cli-copies.js', // 主开发 r5805 / r5854: the copies of a CLI and the person's choice — the version folders' shape, the neighbours, the link and target verdicts, the recipe; imports nothing
   'src/cli-update-plan.js', // 主开发 r5800: the CLI update door's plan (who owns the copy the shell runs, the one start) and its answer after (the re-read); imports nothing
   'src/rewind-door.js', // B-437e: the rewind door — the verdict (refusal by name), the plan (the cut before the target), the harness's answer; imports only rewind-cut (PURE → PURE)
   'src/rewind-cut.js', // B-437e: the cut a rewind makes + the person rule + the request prefix — the part the normalizer (and so the device agent) carries; imports nothing

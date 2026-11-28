@@ -243,6 +243,7 @@ const ROWS = [
   ["src/server/browser-trace.js", "move", "move", "", "create > forgetProfile > moveAside", "create > forgetOrphan"],
   ["src/server/channel-api.js", "move", "move", "", "create > audit"],
   ["src/server/channel-api.js", "synced", "self-synced", "a raw-API proposal's body file (data/channels/api-bodies/<id>.body, 'wx' 0600): its handle written, SYNCED and closed before the rename, off the loop — a close or a sync that fails fails the keep, the temp removed (r5729, lane hub-loop-stalls)", "create > keepBody"],
+  ["src/server/cli-update.js", "move", "move", "the person's own CLI link (主开发 r5805 / r5854): a new symlink to the chosen copy's own file, renamed over the link — a symlink swap, no file bytes written", "create > use"],
   ["src/server/conversation-deliver.js", "unsynced", "anchor", "msg-stash.json — the delivery's anchor: its synchronous write is the order between these files; a move needs the laws of round wf_3bae4803", "create", "create > writeStashNow"],
   ["src/server/conversation-deliver.js", "unsynced", "anchor", "msg-retry.json — the delivery's anchor: its synchronous write is the order between these files; a move needs the laws of round wf_3bae4803", "create > writeRetryNow"],
   ["src/server/conversation-deliver.js", "move", "move", "", "create", "create > applyRetryRead"],

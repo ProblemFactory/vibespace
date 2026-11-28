@@ -184,6 +184,71 @@ function cliUpdatePending(since, door, key) {
   if (door && Array.isArray(door.running) && door.running.includes(key)) return 'running';
   return 'unknown';
 }
+/** 主开发 r5805 / r5854: the copies of one CLI on this machine (GET /api/cli-copies) as the fold's lines — each copy (its version,
+ *  its folder), the one the shell runs, what decides it, the recipe where the PATH decides, the bounds said — and the person's
+ *  press words. → [{text, copy?}] */
+function cliCopiesLines(r, { cli = 'CLI' } = {}) {
+  const out = [], d = (r && r.decides) || {};
+  for (const c of (r && r.copies) || []) {
+    const marks = [c.shell ? t('your shell runs this one') : null, c.hub ? t('the node that runs VibeSpace') : null, c.targetWhy ? t('no runnable {command} file of its own', { command: r.command }) : null].filter(Boolean);
+    out.push({ text: `${c.version || '?'} — ${c.folder ? t('the folder of node {v}', { v: c.folder }) : c.pkgDir}${marks.length ? ' · ' + marks.join(' · ') : ''}`, copy: c });
+  }
+  if (d.kind === 'link') out.push({ text: d.why ? cliCopiesWords({ code: d.why, path: d.link }, { cli }) : t('{link} is a link of yours: it decides which copy your shell runs.', { link: d.link }) });
+  if (d.kind === 'path') {
+    out.push({ text: t('Your shell runs the copy in the first folder it searches for programs: {dir}.', { dir: d.dir }) });
+    for (const c of (r && r.copies) || []) if (c.recipe) out.push({ text: t('For {v}, run in a terminal: {command}', { v: c.version || '?', command: c.recipe }) });
+  }
+  if (r && r.bound && r.bound.cut) out.push({ text: t('Only the first {n} version folders were read.', { n: r.bound.max }) });
+  if (r && r.bound && r.bound.timedOut) out.push({ text: t('Some folders did not answer in time — the list may be short.') });
+  if (((r && r.copies) || []).some((c) => c.use)) out.push({ text: t('Running conversations keep the copy they started with; new ones start the one your shell runs.') });
+  return out;
+}
+function cliCopiesWords(r, { cli = 'CLI' } = {}) {
+  const c = r && typeof r === 'object' ? r : {};
+  switch (c.code || c.outcome) {
+    case 'confirm': return t('{link} now points at {from} ({v0}). It will point at {to} ({v1}). Nothing else changes.', { link: c.link, from: c.from, v0: c.v0 || '?', to: c.to, v1: c.v1 || '?' });
+    case 'now-runs': return t('Your shell now runs {cli} {v}.', { cli, v: c.after });
+    case 'still-runs': return c.after ? t('The link was changed, but your shell still runs {cli} {v} — something else comes first.', { cli, v: c.after }) : t('The link was changed, but the copy your shell runs could not be read again. Press Re-check.');
+    case 'link-not-yours': return t('{path} belongs to another account, so it is not changed here.', { path: c.path });
+    case 'folder-not-yours': return t('The folder of {path} belongs to another account, so the link is not changed here.', { path: c.path });
+    case 'folder-open': return t('Other accounts may write the folder of {path}, so the link is not changed here.', { path: c.path });
+    case 'outside-home': return t('{path} is outside your home folder, so it is not changed here.', { path: c.path });
+    case 'no-link': case 'not-a-link': return t('Your shell does not run {cli} through a link of yours now — nothing was changed.', { cli });
+    case 'changed': return t('What the link points at changed after the list was read — nothing was changed. Look again.');
+    case 'not-a-listed-copy': return t('That copy is not there any more — nothing was changed.');
+    case 'no-command-file': case 'target-outside-copy': case 'target-not-a-file': case 'target-not-runnable': return t('That copy has no runnable {cli} file of its own — nothing was changed.', { cli });
+    case 'swap-failed': return t('The link could not be changed ({why}) — nothing else was touched.', { why: c.why || '?' });
+    case 'cli-missing': return t('Your login shell finds no {cli} — nothing was changed.', { cli });
+    case 'no-cli': return t('{cli} is not a program whose copies this hub lists — nothing was changed.', { cli });
+    case 'update-running': return t('A {cli} update is already running.', { cli });
+    default: return t('The choice could not be asked ({why}) — nothing is claimed.', { why: String(c.error || c.why || '?') });
+  }
+}
+/** the fold under a CLI row of this machine, only when more than one copy stands (folded until a person opens it); «Use this
+ *  copy» on a copy where the shell runs it through a link of the person's — the exact change shown first, then ONE press */
+async function fillCliCopies(left, b, { stale = () => false, after = () => {} } = {}) {
+  let r = null; try { r = await fetchJson(`/api/cli-copies?backend=${encodeURIComponent(b.key)}`); } catch { r = null; }
+  if (stale() || !left.isConnected || !r || !r.ok || !Array.isArray(r.copies) || r.copies.length < 2) return;
+  const lines = cliCopiesLines(r, { cli: b.label });
+  const fold = techFold(lines.map((l) => l.text), { summary: t('{n} copies of {cli} on this machine', { n: r.copies.length, cli: b.label }), mono: true, className: 'ob-cli-copies' });
+  if (!fold) return;
+  const els = fold.querySelectorAll('.tech-fold-line'), shellCopy = r.copies.find((c) => c.shell) || {};
+  lines.forEach((l, i) => {
+    if (!l.copy || !l.copy.use || !els[i]) return;
+    const btn = document.createElement('button'); btn.className = 'agent-btn ob-cli-use'; btn.textContent = t('Use this copy');
+    btn.onclick = async () => {
+      const ok = await showConfirmDialog({ title: t('Use this copy of {cli}?', { cli: b.label }), confirmText: t('Use this copy'), message: cliCopiesWords({ code: 'confirm', link: r.decides.link, from: r.decides.from, v0: shellCopy.version, to: l.copy.target, v1: l.copy.version }) });
+      if (!ok) return;
+      btn.disabled = true;
+      let a = null;
+      try { a = await fetchJson('/api/cli-copies/use', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ backend: b.key, prefix: l.copy.id, from: r.decides.from }) }); } catch (e) { a = { error: String((e && e.message) || e) }; }
+      showToast(cliCopiesWords(a, { cli: b.label }), { duration: 15000 });
+      after();
+    };
+    els[i].appendChild(btn);
+  });
+  left.appendChild(fold);
+}
 const acctTypeRank = (x) => (x.pooled || x.type === 'pooled') ? 0 : (x.type === 'subscription' ? 1 : 2);
 /** a paired machine's CLI key «already imported»? Only when its tail is KNOWN and an account's tail matches it (B-ee0a: an unknown tail —
  *  a refused read, a hub restarted between the two asks — is never «imported»: the import is offered, and it is idempotent) */
@@ -2912,6 +2977,8 @@ export function installManageAgents(App, ctx = {}) {
             left.appendChild(fold);
           }
         }
+        // 主开发 r5805 / r5854: more than one copy of this CLI on this machine — each, the one the shell runs, and the person's choice
+        if (!selectedHost && info.installed) fillCliCopies(left, b, { stale, after: () => { this._cliRecheckDue = true; refresh(); } });
         const actions = document.createElement('div'); actions.className = 'agent-actions';
         if (!info.installed && b.installCmd) {
           const instBtn = document.createElement('button'); instBtn.className = 'agent-btn primary'; instBtn.textContent = t('Install');

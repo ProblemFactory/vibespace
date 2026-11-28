@@ -166,6 +166,7 @@
   "/api/ci-heavy",
   "/api/cli-registration",
   "/api/cli-update",
+  "/api/cli-copies",
   "/api/config/export-info",
   "/api/csp-reports",
   "/api/custom-themes",
