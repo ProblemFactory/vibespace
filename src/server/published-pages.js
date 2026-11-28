@@ -111,11 +111,6 @@ function injectShim(buf) {
   return Buffer.concat([buf.subarray(0, close + 1), Buffer.from(COMPAT_PRELUDE), buf.subarray(close + 1)]);
 }
 
-function writeJsonAtomic(file, obj) {
-  fs.writeFileSync(file + '.tmp', JSON.stringify(obj, null, 2));
-  fs.renameSync(file + '.tmp', file);
-}
-
 function create({ dataDir, requestAuthed = () => true, publicUrl = () => null, log = () => { }, onPublished = null, landMs = LAND_MS }) {
   const storeFile = path.join(dataDir, 'published-pages.json');
   const pagesDir = path.join(dataDir, 'published-pages');
@@ -151,7 +146,10 @@ function create({ dataDir, requestAuthed = () => true, publicUrl = () => null, l
   // srcKey (2.366.0): the upsert identity. File publishes are `local:<abs>`;
   // agent uploads are `<host|local>:<abs path on that machine>` — the same
   // design re-published from the same working file keeps its URL anywhere.
-  const save = () => { if (!hold.writable('a page change')) return; try { writeJsonAtomic(storeFile, store); } catch (e) { log('[pages] store save failed:', e.message); } };   // held: nothing written over it
+  // B-574d (lane lg-store-writes, 主开发 r5680): THE SYNCED REPLACE (src/fd-close.js renameSynced) — the list's temp is synced once before
+  // its rename, so a power loss never leaves published-pages.json empty or torn (every share link a person gave out answering 404);
+  // a write that fails is said as before, the file keeping its last state
+  const save = () => { if (!hold.writable('a page change')) return; try { FC.renameSynced(storeFile + '.tmp', storeFile, JSON.stringify(store, null, 2), { where: 'the published pages list (published-pages.json)', say: (l) => log('[pages] ' + l) }); } catch (e) { log('[pages] store save failed:', e.message); } };   // held: nothing written over it
   const mintId = () => 'pg' + Array.from({ length: 10 }, () => 'abcdefghijklmnopqrstuvwxyz0123456789'[Math.floor(Math.random() * 36)]).join('');
   // An absolute share URL needs an origin the server does NOT know by itself.
   // Exactly two sources are legitimate:

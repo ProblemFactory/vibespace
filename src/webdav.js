@@ -38,6 +38,8 @@ class MountTokens {
   constructor({ dataDir, log }) {
     this._file = path.join(dataDir, 'mount-tokens.json');
     this._state = { tokens: [] };
+    this._say = log || ((s) => console.warn('[mount-tokens] ' + s));   // B-574d (lane lg-store-writes, 主开发 r5680): a failed write is said
+    this._failSaid = new Set();
     // B-f276 family unit 1 (lane bl-jobs, 主开发 r2930): THE STORE-READ LAW (src/store-read-hold.js). The release read ANY failure as
     // «no tokens» and the next mint wrote over the file — every folder link and every push mount's token gone. HELD: no token
     // resolves (a folder link is refused until the file reads), nothing is minted or revoked by name, nothing is written over it,
@@ -63,9 +65,15 @@ class MountTokens {
 
   _save() {
     if (!this._hold.writable('a token change')) return;   // held: nothing is written over the file
-    const tmp = this._file + '.tmp';
-    fs.writeFileSync(tmp, JSON.stringify(this._state, null, 2), { mode: 0o600 });
-    fs.renameSync(tmp, this._file);
+    // B-574d (lane lg-store-writes, 主开发 r5680): THE SYNCED REPLACE (src/fd-close.js renameSynced) — the temp is synced once before
+    // its rename, so a power loss never leaves mount-tokens.json empty or torn (every folder link and every push mount's token gone).
+    // A write that fails is SAID (once a cause) and thrown: the act that asked puts memory back as the disk still has it
+    try { FC.renameSynced(this._file + '.tmp', this._file, JSON.stringify(this._state, null, 2), { mode: 0o600, where: 'the folder links (mount-tokens.json)', say: (l) => this._say(l) }); }
+    catch (e) {
+      const code = (e && e.code) || 'a write error';
+      if (!this._failSaid.has(code)) { this._failSaid.add(code); this._say(`a change of the folder links could not be written to mount-tokens.json (${code}) — the file keeps its last state`); }
+      throw e;
+    }
   }
 
   static _hash(raw) { return crypto.createHash('sha256').update(raw).digest('hex'); }
@@ -94,16 +102,16 @@ class MountTokens {
       lastUsedAt: null,
     };
     this._state.tokens.push(rec);
-    this._save();
+    try { this._save(); } catch (e) { this._state.tokens.pop(); throw e; }   // B-574d: a token that is not on disk is not minted (memory as the disk has it)
     return { raw, rec };
   }
 
   revoke(id) {
     this._hold.refuse('revoking a folder link');
-    const before = this._state.tokens.length;
-    this._state.tokens = this._state.tokens.filter(t => t.id !== id);
-    if (this._state.tokens.length === before) throw new Error('token not found');
-    this._save();
+    const was = this._state.tokens;
+    this._state.tokens = was.filter(t => t.id !== id);
+    if (this._state.tokens.length === was.length) throw new Error('token not found');
+    try { this._save(); } catch (e) { this._state.tokens = was; throw e; }   // B-574d: a revoke not on disk is not done — never revoked in memory alone, back after a restart
   }
 
   list() {

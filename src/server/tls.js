@@ -32,6 +32,7 @@ const os = require('os');
 const { execFile } = require('child_process');
 const TP = require('../tls-plan.js');
 const SR = require('../store-read.js');   // B-f276 (lane hub-loop-stalls, r4719): data/tls/state.json under the store-read law…
+const FC = require('../fd-close.js');   // B-574d (lane lg-store-writes, 主开发 r5680): the HTTPS record by the synced replace
 const HOLD = require('../store-read-hold.js');   // …and its hold: a record that could not be read is HELD, never a first run
 
 const STATUS_TIMEOUT_MS = 10000;
@@ -154,7 +155,7 @@ function create({ app, httpServer, dataDir, port, serverSetting = () => undefine
   { let read; try { read = { text: fs.readFileSync(stateFile, 'utf8') }; } catch (error) { read = { error }; }
     const a = SR.storeAnswer(read, { valid: isState });   // the HTTPS record: THE ANCHOR (test-data-store-census)
     if (stateHold.start(a) === 'data') Object.assign(state, a.value); }
-  const saveState = () => { if (!stateHold.writable('a write of the HTTPS record')) return; try { fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(stateFile + '.tmp', JSON.stringify(state, null, 2)); fs.renameSync(stateFile + '.tmp', stateFile); } catch (e) { log.warn?.(`[tls] state not saved — ${e.message}`); } };
+  const saveState = () => { if (!stateHold.writable('a write of the HTTPS record')) return; try { fs.mkdirSync(dir, { recursive: true }); FC.renameSynced(stateFile + '.tmp', stateFile, JSON.stringify(state, null, 2), { where: 'the HTTPS record (tls/state.json)', say: (l) => log.warn?.(`[tls] ${l}`) }); } catch (e) { log.warn?.(`[tls] state not saved — ${e.message}`); } };
   const setting = () => { try { return serverSetting('server.https') || 'auto'; } catch { return 'auto'; } };
 
   let httpsServer = null, liveFp = null, plan = null, lastLine = null, inFlight = null, timer = null, planSetting = null;

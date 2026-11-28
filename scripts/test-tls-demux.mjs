@@ -24,8 +24,8 @@ import { anchored } from './scratch.mjs';
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 // B-f276 (lane hub-loop-stalls, r4719): tls.js reads its record through the store-read hold — a copy written outside the tree
-// reaches the two helpers by their full path, as it reaches tls-plan.js
-const holdAbs = (t) => anchored(anchored(t, "require('../store-read.js')", 'require(' + JSON.stringify(path.join(REPO, 'src/store-read.js')) + ')', 'tls-store-read-path'), "require('../store-read-hold.js')", 'require(' + JSON.stringify(path.join(REPO, 'src/store-read-hold.js')) + ')', 'tls-store-read-hold-path');
+// reaches the two helpers by their full path, as it reaches tls-plan.js (and, B-574d r5680, the synced replace's door)
+const holdAbs = (t) => anchored(anchored(anchored(t, "require('../store-read.js')", 'require(' + JSON.stringify(path.join(REPO, 'src/store-read.js')) + ')', 'tls-store-read-path'), "require('../store-read-hold.js')", 'require(' + JSON.stringify(path.join(REPO, 'src/store-read-hold.js')) + ')', 'tls-store-read-hold-path'), "require('../fd-close.js')", 'require(' + JSON.stringify(path.join(REPO, 'src/fd-close.js')) + ')', 'tls-fd-close-path');
 const { WebSocketServer, WebSocket } = require(path.join(REPO, 'node_modules/ws'));
 let pass = 0, fail = 0;
 const ok = (c, m) => { if (c) { pass++; console.log('  ✓ ' + m); } else { fail++; console.log('  ✗ ' + m); } };
