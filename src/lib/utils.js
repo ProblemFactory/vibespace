@@ -1614,27 +1614,31 @@ export function showContextMenu(x, y, items, className = 'context-menu', { up = 
         sub.style.display = '';
         el.setAttribute('aria-expanded', 'true');
         requestAnimationFrame(() => {
-          sub.classList.remove('context-menu-below');
-          Object.assign(sub.style, { left: '100%', right: '', top: '-4px', maxWidth: '' });
-          const rr = el.getBoundingClientRect(), sr = sub.getBoundingClientRect();
-          const p = submenuPlace({ row: { left: rr.left, top: rr.top, width: rr.width, height: rr.height }, sub: { width: sr.width, height: sr.height }, vw: window.innerWidth, vh: window.innerHeight });
-          if (p.below) { sub.classList.add('context-menu-below'); sub.style.maxWidth = `${p.maxWidth / Z}px`; }
-          sub.style.left = `${p.left / Z}px`;
-          sub.style.top = `${p.top / Z}px`;   // both relative to the parent row (the viewport's px through the page's scale)
+          const rr = el.getBoundingClientRect();
+          // r5642: DRAW, MEASURE, PLACE — the one sequence (openSubmenu), over this submenu's element
+          openSubmenu({
+            box: {
+              draw: ({ cls, style } = {}) => { if (cls === true) sub.classList.add('context-menu-below'); else if (cls === false) sub.classList.remove('context-menu-below'); Object.assign(sub.style, style || {}); },
+              size: () => { const r = sub.getBoundingClientRect(); return { width: r.width, height: r.height }; },
+            },
+            row: { left: rr.left, top: rr.top, width: rr.width, height: rr.height }, vw: window.innerWidth, vh: window.innerHeight, Z,
+          });
         });
       };
       el._showSub = showSub;   // B-6944: ArrowRight / Enter on the row opens it from the keyboard
       el.addEventListener('mouseenter', showSub);
       el.addEventListener('mouseleave', () => { if (sub.contains(document.activeElement)) return; sub.style.display = 'none'; el.setAttribute('aria-expanded', 'false'); });   // (the keys stand in it: it stays)
-      // Touch: no hover exists — tap the parent row to open the submenu.
-      // Only opens (never toggles closed): emulated mouseenter on tap may have
-      // already shown it, and a toggle would immediately re-hide it.
-      let lastPointer = 'mouse';
-      el.addEventListener('pointerdown', (e) => { lastPointer = e.pointerType || 'mouse'; });
+      // Touch: no hover exists — tap the parent row to open the submenu. r5639 (S3): a SECOND tap on the open row closes it (a covered
+      // row of the menu is reachable again without closing the menu): the submenu's state is read at pointerdown, BEFORE the tap's
+      // emulated mouseenter could show it, so the first tap still only opens (submenuTapStep decides; a mouse's press is unchanged)
+      let lastPointer = 'mouse', openAtDown = false;
+      el.addEventListener('pointerdown', (e) => { lastPointer = e.pointerType || 'mouse'; openAtDown = sub.style.display !== 'none'; });
       el.addEventListener('click', (e) => {
         if (sub.contains(e.target)) return; // child item clicks handle themselves
         e.stopPropagation();
-        if (item.action && !item.disabled && lastPointer === 'mouse') { pop.remove(); item.action(); return; }
+        const step = submenuTapStep({ pointer: lastPointer, openAtDown, action: !!item.action && !item.disabled });
+        if (step === 'action') { pop.remove(); item.action(); return; }
+        if (step === 'close') { sub.style.display = 'none'; el.setAttribute('aria-expanded', 'false'); return; }
         showSub();
       });
     } else {
@@ -1747,21 +1751,53 @@ let _menuWhySeq = 0;
 /** THE SUBMENU's PLACE (B-87fd (1), 主开发 r5632 (e)): beside its row — to its right, else to its left, as ever — and when NEITHER side
  *  holds it (a phone, where the menu spans the window) BELOW its row, inside the window, no wider than the window; never past the
  *  window's bottom (moved up by what overflows) nor above its top. PURE: the row's box and the submenu's size in viewport px →
- *  the submenu's offsets from the row's box, in viewport px: { left, top, maxWidth (the below case only, else null), below } */
+ *  the submenu's offsets from the row's box, in viewport px: { left, top, maxWidth (the below case only, else null), maxHeight (taller
+ *  than the window less its margins only, else null), below, width (the below case's drawn width, else null) } */
 export function submenuPlace({ row, sub, vw, vh, margin = 4 } = {}) {
   let left, top = -4, maxWidth = null, below = false;
   if (row.left + row.width + sub.width <= vw) left = row.width;
   else if (row.left - sub.width >= 0) left = -sub.width;
   else {
     below = true; maxWidth = Math.max(0, vw - 2 * margin);
-    const w = Math.min(sub.width, maxWidth);
+    // its left from the width it is DRAWN at below (the window less its margins: `width`), never its first measure's — a narrower
+    // measure put a 390 px window's box at the row's left, its right edge 33 px past the window
+    const w = maxWidth;
     left = Math.max(margin, Math.min(row.left, vw - margin - w)) - row.left;
     top = row.height;
   }
-  const bottom = row.top + top + sub.height;
+  // r5642: below its row it is DRAWN at the window's width (less its margins) — its names wrap there, and its place is read again
+  const width = below ? maxWidth : null;
+  // r5639 (S4): never taller than the window less its margins — it scrolls inside (its last row reachable), as a main menu does
+  const room = Math.max(0, vh - 2 * margin), maxHeight = sub.height > room ? room : null, h = maxHeight == null ? sub.height : room;
+  const bottom = row.top + top + h;
   if (bottom > vh) top -= bottom - vh + margin;
   if (row.top + top < margin) top = margin - row.top;
-  return { left, top, maxWidth, below };
+  return { left, top, maxWidth, maxHeight, below, width };
+}
+/** THE SUBMENU's OPEN (主开发 r5642): DRAW, MEASURE, PLACE — the one sequence of showSub, written against a `box` that draws (its class,
+ *  its style) and measures (its size) so a leg can drive it with a layout model. Every open starts from the first place (to the row's
+ *  right, the release's form). BESIDE its row the submenu is drawn in the release's own forms — `left:100%`, or `right:100%` to its
+ *  left — so its width stays the one measured (an absolutely placed box whose inset leaves no room keeps that width; a px left leaves
+ *  the row's width plus its own and lets it grow back over its row). BELOW its row it is drawn FIRST — its wrapping class, its width,
+ *  its left — then measured again, and placed from the height it HAS (its names wrapped); never taller than the window less its
+ *  margins, scrolling inside. → the place applied (submenuPlace's answer) */
+export function openSubmenu({ box, row, vw, vh, Z = 1, margin = 4 } = {}) {
+  box.draw({ cls: false, style: { left: '100%', right: '', top: '-4px', width: '', maxWidth: '', maxHeight: '', overflowY: '' } });
+  let p = submenuPlace({ row, sub: box.size(), vw, vh, margin });
+  if (p.below) {
+    box.draw({ cls: true, style: { width: `${p.width / Z}px`, maxWidth: `${p.width / Z}px`, left: `${p.left / Z}px` } });
+    p = submenuPlace({ row, sub: box.size(), vw, vh, margin });   // the height it HAS, drawn — its top and its cap from it
+  } else if (p.left < 0) box.draw({ style: { left: 'auto', right: '100%' } });   // to its left: the release's own form
+  // the place read from the drawn box, written whole: below, its left too (the second place's)
+  box.draw({ style: { ...(p.below ? { left: `${p.left / Z}px` } : {}), top: `${p.top / Z}px`, ...(p.maxHeight != null ? { maxHeight: `${p.maxHeight / Z}px`, overflowY: 'auto' } : {}) } });
+  return p;
+}
+/** A PRESS ON A ROW THAT HOLDS A SUBMENU (r5639 (S3)): a mouse's press runs the row's own action where it has one, else opens; a TAP
+ *  opens, and a tap on a row whose submenu was already open (read at pointerdown, before the tap's emulated hover) closes it. PURE
+ *  → 'action' | 'open' | 'close' */
+export function submenuTapStep({ pointer = 'mouse', openAtDown = false, action = false } = {}) {
+  if (pointer === 'mouse') return action ? 'action' : 'open';
+  return openAtDown ? 'close' : 'open';
 }
 export function placeMenu(pop, x, y, { up = false, follow = false, placesItself = false } = {}) {
   const Z = uiScale();

@@ -6459,7 +6459,7 @@ body.sidebar-right .sidebar.rail-collapsed { transform: translateX(0); }
 /* B-87fd (1), r5632 (e): a submenu opened BELOW its row (a phone: no room on either side) is as wide as the window allows — its names
    wrap rather than cut, so a row's words (the money first) read whole */
 .context-menu.context-menu-below { min-width: 0; }
-.context-menu-below .context-menu-item .bsw-name { white-space: normal; overflow: visible; }
+.context-menu-below .context-menu-item .bsw-name { white-space: normal; overflow: visible; overflow-wrap: anywhere; }   /* r5642 S6: a long unbroken name (an address) wraps too */
 .context-menu-item .bsw-usage {
   flex-shrink: 0; margin-left: auto; display: inline-flex; gap: 8px; align-items: baseline;
   white-space: nowrap; font-variant-numeric: tabular-nums;

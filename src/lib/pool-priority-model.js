@@ -313,7 +313,7 @@ export function poolSubmenuModel({ pool = {}, auth = null, pinId = null, live = 
     const st = stateOf(m.id);
     const notes = [];
     let pays = null; try { pays = paysOf(m.id); } catch { pays = null; }
-    if (PIN_ROW_PAYS[pays]) notes.push({ key: PIN_ROW_PAYS[pays], params: {}, money: pays });   // r5608 (2): the money FIRST, on the row itself
+    const payKey = pinRowWords(pays); if (payKey) notes.push({ key: payKey, params: {}, money: pays });   // r5608 (2): the money FIRST, on the row itself (r5642 G1: through the one row-words door)
     if (m.id === pinId) notes.push({ key: i18nKey('pinned'), params: {} });
     if (st && st.code && st.code !== 'usable' && st.code !== 'unknown') {
       notes.push({ key: st.key, params: st.params || {} });

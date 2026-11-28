@@ -10,6 +10,8 @@
 //   ③ the file explorer's builder, then its office rows patched in after it opened (the sweep's 1024 defect): «Delete»
 //      still inside the viewport
 //   ④ a submenu opened at the bottom-right: inside the viewport
+//   ④b / ④c (B-87fd (1), r5642): a phone's submenu below its row — wrapped, inside the window, its last row reachable (thirty rows
+//      scroll inside); a wide window's submenu flipped to the left — its right edge on its row's left edge (the fast pins hold the REDs)
 //   ⑤ a menu that places itself (the desktop list: rows patched, then its own top) is never re-placed behind its back; a
 //      plain menu its caller patches is not moved either (following is the file explorer builder's opt-in)
 //   ⑥ followContent (one helper for every follower): runs once filled, again on growth, never after its box left
@@ -128,6 +130,27 @@ try {
     const row = m.querySelector('.context-menu-off'); if (!row) return null; let o = 1; for (let e = row.querySelector('.door-why'); e && e !== document.body; e = e.parentElement) o *= Number(getComputedStyle(e).opacity);
     const why = row.querySelector('.door-why'); return { o, why: why && why.textContent, whyColor: why && getComputedStyle(why).color }; })()`);
   check('⑦ an OFF row draws at full strength — its why\'s effective opacity 1 (never a greyed row with a tooltip)', !!offr && offr.o >= 0.99 && offr.why === 'it needs a sign-in', offr);
+  // ④b / ④c (B-87fd (1), 主开发 r5642) THE SUBMENU's OPEN ON A REAL PAGE — DRAW, MEASURE, PLACE (src/lib/utils.js openSubmenu). The fast
+  // scripts/test-menu-bounds-pins.mjs drives the same sequence over a MODEL of the CSS shrink-to-fit rule and holds the REDs (the
+  // present tip's sequence); this browser reading is the proof the model stands for.
+  const SUBROWS = (n) => Array.from({ length: n }, (_, i) => ({ label: `Member ${i + 1} with a long name · can bill usage credits past its quota · out of quota until Nov 30, 8:53 PM`, action() {} }));
+  const openSub = (x, y, n) => `(() => { document.querySelectorAll('.context-menu').forEach((m) => m.remove()); __menus.showContextMenu(${x}, ${y}, [{ label: 'One row whose words make this menu as wide as a phone lets it be', action() {} }, { label: 'Team', children: ${JSON.stringify(SUBROWS(n).map((r) => r.label))}.map((label) => ({ label, action() {} })) }, { label: 'Below one', action() {} }, { label: 'Below two', action() {} }]); const row = [...document.querySelectorAll('.context-menu > .context-menu-item')].find((e) => /^Team/.test(e.textContent)); row.dispatchEvent(new MouseEvent('mouseenter')); return 1; })()`;
+  const READSUB = `(() => { const sub = [...document.querySelectorAll('.context-menu .context-menu')].find((e) => e.style.display !== 'none'); if (!sub) return null; const row = sub.parentElement; const R = (e) => { const r = e.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom }; };
+    const s = R(sub), rw = R(row); sub.scrollTop = sub.scrollHeight; const last = R(sub.lastElementChild); return { s, row: rw, last, below: sub.classList.contains('context-menu-below'), scrolls: sub.scrollHeight > sub.clientHeight + 1, vw: innerWidth, vh: innerHeight }; })()`;
+  // ④b a phone (390×844), the parent menu as wide as the phone (neither side holds its submenu), its row low in the window: below its
+  // row, its names wrapped (taller than first measured), inside the window, its last row reachable
+  await cdp('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: false });
+  for (const [n, what] of [[4, 'four wrapped rows'], [30, 'thirty wrapped rows (taller than the window)']]) {
+    await ev(openSub(20, 700, n)); await sleep(250);
+    const b = await ev(READSUB);
+    check(`390×844 ④b ${what}: drawn below its row, inside the window, its last row reachable (scrolled into the submenu's own box)`, !!b && b.below && inside(b.s, b.vw, b.vh) && b.last.b <= b.s.b + 0.5 && b.last.t >= b.s.t - 0.5 && (n < 30 || b.scrolls), b);
+  }
+  // ④c a wide window (1280×900), the menu at its right edge: the submenu to its left keeps the width it was measured at — its right
+  // edge on its row's left edge, never back over its row
+  await cdp('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
+  await ev(openSub(1270, 200, 5)); await sleep(250);
+  const c = await ev(READSUB);
+  check('1280×900 ④c a submenu flipped to its row\'s left sits beside it: its right edge on the row\'s left edge (never back over its row), inside the window', !!c && !c.below && Math.abs(c.s.r - c.row.l) <= 1 && inside(c.s, c.vw, c.vh), c);
   // (the ONE-placement source pin: MOVED to the fast scripts/test-menu-bounds-pins.mjs — lane text-legs, B-94d3: a leg that reads only source text runs in every lane's gate)
 } finally { cleanup(); }
 console.log(failed ? `${failed} FAILED (${passed} passed)` : `ALL PASS (${passed})`);

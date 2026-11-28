@@ -1032,6 +1032,19 @@ so neither side holds it. **The cure:** one PURE place, `submenuPlace` (src/lib/
 ever), else BELOW the row inside the window, no wider than the window (its names wrap: `.context-menu-below`); never past the
 window's bottom nor above its top; measured from its first place at EVERY open (a hover, a tap, the keys). The release did not
 do this. **Gate:** test-menu-bounds-pins (six scenes 390–1280, inside the window in each; RED the release's rule).
+**And (r5639):** a submenu taller than the window less its margins is capped to it and scrolls inside (its last row reachable —
+neither the release nor the first cure capped it), and on a touch screen a SECOND tap on its open row closes it (the submenu's state
+read at pointerdown, before the tap's emulated hover: the PURE `submenuTapStep`), so a row the submenu covers is reachable without
+closing the menu; a mouse's press is unchanged.
+**And (r5642, the reader round's two musts):** the open is ONE sequence, `openSubmenu` — DRAW, MEASURE, PLACE. Below its row the
+submenu is drawn first (its wrapping class, the window's width, its left), then measured again and placed from the height it HAS (the
+first form measured it one line a name and let it wrap after, so its last rows could still fall past the bottom). Its left comes from
+the width it is drawn at, never from a narrower first measure (that put a 390 px window's box at its row's left, 33 px past the right
+edge), and the second place is written whole, its left with its top. Beside its row it is
+drawn in the release's own forms, `left:100%` or `right:100%`, so it keeps the width it was measured at (a px left gave the box the
+row's width plus its own and it grew back over its row). Not every menu draws its submenus here yet: src/lib/gear-menu.js and
+src/lib/file-explorer-ops.js still place their own with the old flip rule. Gate: test-menu-bounds-pins (a layout model; REDs the
+first form's sequence) and test-menu-bounds-chrome ④b / ④c (the real page).
 
 ## THE FORCED END WALKED EVERY PROCESS'S ENVIRONMENT ON THE HUB'S THREAD (B-d8f4 (9), lane bl-jobs, 主开发 r1745 / r1993 / r2228, 2026-11-22)
 
