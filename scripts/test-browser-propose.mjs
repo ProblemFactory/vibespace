@@ -67,6 +67,7 @@ const quiet = { log() {}, warn() {}, error() {} };
 let fake = null;
 process.on('exit', () => { try { if (fake) fake.reap(); } catch { /* the reap is best-effort */ } });
 const ROOT = scratch('bprop');
+function cliTmpOf(root) { const d = path.join(root, 'cli-tmp'); fs.mkdirSync(d, { recursive: true, mode: 0o700 }); return d; } // B-2241 (主开发 r5680): the shipped CLI's TMPDIR is this suite's own, so its run directory <TMPDIR>/vibespace-browser-cwd-<uid> is never the machine-shared /tmp one
 fs.rmSync(ROOT, { recursive: true, force: true });
 const HOME = path.join(ROOT, 'home'); fs.mkdirSync(path.join(HOME, '.agent-browser'), { recursive: true });
 const DATA = path.join(ROOT, 'data'); fs.mkdirSync(DATA, { recursive: true });
@@ -248,7 +249,7 @@ ok(N.browserCardsFor({ session: sB }).filter((c) => c.type === 'browser_proposal
 console.log('— ⑩ the shipped CLI: blocked prints the proposal, a sign-in refusal page prints the hint, the rejection once');
 {
   const pw = path.join(ROOT, 'passwd.cjs'); fs.writeFileSync(pw, `const os = require('os'); const real = os.userInfo; os.userInfo = (o) => ({ ...real(o), homedir: ${JSON.stringify(HOME)} });\n`);
-  const cliEnv = { PATH: PATH_ENV, HOME, FAKE_AB_STATE: AB, FAKE_AB_CDP_PORT: String(CDP_PORT), VIBESPACE_API: API };
+  const cliEnv = { TMPDIR: cliTmpOf(ROOT), PATH: PATH_ENV, HOME, FAKE_AB_STATE: AB, FAKE_AB_CDP_PORT: String(CDP_PORT), VIBESPACE_API: API };
   const cli = (s, args) => new Promise((resolve) => execFile(process.execPath, ['--require', pw, path.join(REPO, 'data/bin/vibespace-browser'), ...args], { env: { ...cliEnv, VIBESPACE_SESSION_TOKEN: s.agentToken }, encoding: 'utf8', timeout: 30000, cwd: ROOT }, (err, so, se) => resolve({ status: err ? (typeof err.code === 'number' ? err.code : 1) : 0, out: String(so || ''), err: String(se || '') })));
   const sC = mkSession('sess-c', 'bk-0000e0e0', 'Calendar');
   const bl = await cli(sC, ['blocked', '--url', 'https://calendar.example/in', '--why', 'captcha', '--tier', '2']);

@@ -72,6 +72,7 @@ const threw = async (fn) => { try { await fn(); return null; } catch (e) { retur
 
 // ── scratch world ──
 const ROOT = scratch('browser-pin');
+function cliTmpOf(root) { const d = path.join(root, 'cli-tmp'); fs.mkdirSync(d, { recursive: true, mode: 0o700 }); return d; } // B-2241 (主开发 r5680): the shipped CLI's TMPDIR is this suite's own, so its run directory <TMPDIR>/vibespace-browser-cwd-<uid> is never the machine-shared /tmp one
 fs.rmSync(ROOT, { recursive: true, force: true });
 const HOME = path.join(ROOT, 'home'); fs.mkdirSync(path.join(HOME, '.agent-browser'), { recursive: true });
 const DATA = path.join(ROOT, 'data'); fs.mkdirSync(DATA, { recursive: true });
@@ -630,7 +631,7 @@ console.log('— ⑤ the routes (in-process express) and the shipped vibespace-b
 
   // the shipped CLI
   const CLI = path.join(REPO, 'data/bin/vibespace-browser');
-  const cliEnv = { PATH: PATH_ENV, HOME, FAKE_AB_STATE: AB_STATE, VIBESPACE_API: API, VIBESPACE_SESSION_TOKEN: TOKEN_A };
+  const cliEnv = { TMPDIR: cliTmpOf(ROOT), PATH: PATH_ENV, HOME, FAKE_AB_STATE: AB_STATE, VIBESPACE_API: API, VIBESPACE_SESSION_TOKEN: TOKEN_A };
   // ASYNC on purpose: the router the CLI calls lives in THIS process, and a
   // spawnSync would block the event loop that has to answer it (measured: a
   // plain http.get from the child hangs until the timeout under spawnSync).

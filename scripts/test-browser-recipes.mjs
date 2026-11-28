@@ -25,6 +25,7 @@ import { mutantCopies, treeLitter } from './mutant-copy.mjs';
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
 const SCRATCH = path.join(os.tmpdir(), `vs-brcp-${process.pid}`);
+function cliTmpOf(root) { const d = path.join(root, 'cli-tmp'); fs.mkdirSync(d, { recursive: true, mode: 0o700 }); return d; } // B-2241 (主开发 r5680): the shipped CLI's TMPDIR is this suite's own, so its run directory <TMPDIR>/vibespace-browser-cwd-<uid> is never the machine-shared /tmp one
 let pass = 0, fail = 0;
 const ok = (c, n, extra) => { if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.error('  ✗ ' + n + (extra !== undefined ? '\n      ' + String(extra).slice(0, 600) : '')); } };
 // B-0d3e: a red control's product edit, its anchor judged BY NAME — any count but one (for 'all' / 'join' / 'first' or a /g
@@ -132,7 +133,7 @@ const API = `http://127.0.0.1:${server.address().port}`;
 const BIN = path.join(SCRATCH, 'bin');
 fs.mkdirSync(BIN, { recursive: true });
 fs.writeFileSync(path.join(BIN, 'agent-browser'), '#!/bin/sh\ncase "$1" in --version) echo "agent-browser 0.38.1";; *) echo "the fake browser CLI was run: $*" >&2; exit 9;; esac\n', { mode: 0o755 });
-const env = { HOME: path.join(SCRATCH, 'home'), PATH: `${BIN}:${path.dirname(process.execPath)}:/usr/bin:/bin`, VIBESPACE_API: API, VIBESPACE_SESSION_TOKEN: 'vsst_' + 'r'.repeat(24), VIBESPACE_SESSION_CWD: SCRATCH, LANG: 'C.UTF-8' };
+const env = { TMPDIR: cliTmpOf(SCRATCH), HOME: path.join(SCRATCH, 'home'), PATH: `${BIN}:${path.dirname(process.execPath)}:/usr/bin:/bin`, VIBESPACE_API: API, VIBESPACE_SESSION_TOKEN: 'vsst_' + 'r'.repeat(24), VIBESPACE_SESSION_CWD: SCRATCH, LANG: 'C.UTF-8' };
 fs.mkdirSync(env.HOME, { recursive: true });
 const run = (cli, args) => new Promise((resolve) => execFile(process.execPath, [cli, ...args], { env, cwd: SCRATCH, timeout: 20000 }, (e, stdout, stderr) => resolve({ code: e ? (e.code ?? 1) : 0, out: String(stdout), err: String(stderr) })));
 const CLI = path.join(REPO, 'data/bin/vibespace-browser');

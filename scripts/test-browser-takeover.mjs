@@ -115,6 +115,7 @@ const until = async (pred, ms = 3000, every = 20) => { const t0 = Date.now(); wh
 
 // ── scratch world ──
 const ROOT = scratch('browser-takeover');
+function cliTmpOf(root) { const d = path.join(root, 'cli-tmp'); fs.mkdirSync(d, { recursive: true, mode: 0o700 }); return d; } // B-2241 (主开发 r5680): the shipped CLI's TMPDIR is this suite's own, so its run directory <TMPDIR>/vibespace-browser-cwd-<uid> is never the machine-shared /tmp one
 fs.rmSync(ROOT, { recursive: true, force: true });
 const HOME = path.join(ROOT, 'home'); fs.mkdirSync(path.join(HOME, '.agent-browser'), { recursive: true });
 const DATA = path.join(ROOT, 'data'); fs.mkdirSync(DATA, { recursive: true });
@@ -839,7 +840,7 @@ console.log('— ⑤ the routes in-process and ⑥ the shipped CLI\'s refusal');
   // here blocks the very event loop the CLI's HTTP call needs (measured: 20 s
   // ETIMEDOUT with empty output — the pin suite's cli() helper is async for
   // the same reason).
-  const cliEnv = { PATH: PATH_ENV, HOME, FAKE_AB_STATE: AB_STATE, VIBESPACE_API: API, VIBESPACE_SESSION_TOKEN: TOKEN };
+  const cliEnv = { TMPDIR: cliTmpOf(ROOT), PATH: PATH_ENV, HOME, FAKE_AB_STATE: AB_STATE, VIBESPACE_API: API, VIBESPACE_SESSION_TOKEN: TOKEN };
   const runCli = (argv) => new Promise((resolve) => {
     const ch = spawn(process.execPath, [path.join(REPO, 'data/bin/vibespace-browser'), ...argv], { env: cliEnv, stdio: ['ignore', 'pipe', 'pipe'] });
     let stdout = '', stderr = '';
@@ -1886,7 +1887,7 @@ console.log('— ⑪ the agent\'s own set viewport: the answer line (applied / p
   const srvE = http.createServer(app); const PORTE = await freePort(); await new Promise((r) => srvE.listen(PORTE, '127.0.0.1', r)); servers.push(srvE);
   const API = `http://127.0.0.1:${PORTE}`;
   const post = async (pp, body, headers = {}) => { const r = await fetch(API + pp, { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body) }); return { status: r.status, json: await r.json() }; };
-  const cliEnv = { PATH: PATH_ENV, HOME, FAKE_AB_STATE: AB_STATE, VIBESPACE_API: API, VIBESPACE_SESSION_TOKEN: TOKEN_V };
+  const cliEnv = { TMPDIR: cliTmpOf(ROOT), PATH: PATH_ENV, HOME, FAKE_AB_STATE: AB_STATE, VIBESPACE_API: API, VIBESPACE_SESSION_TOKEN: TOKEN_V };
   const runCli = (argv) => new Promise((resolve) => { // ASYNC on purpose (⑥): the routes are served by THIS process
     const ch = spawn(process.execPath, [path.join(REPO, 'data/bin/vibespace-browser'), ...argv], { env: cliEnv, stdio: ['ignore', 'pipe', 'pipe'] });
     let stdout = '', stderr = '';

@@ -9887,7 +9887,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
   const tabWatchTell = (h) => { if (tabWatchHolds.has(h) && h.told) { try { h.told(tabWatchSaid(h)); } catch { /* the watch's own */ } } };
 
   /** lane browser-windows (U3): WATCH a tab the session is not on — the screencast, else ≤ 2 fps captures (said by mode).
-   *  The tab must be one the VIEW may show: the bridge judged its owner (the viewed conversation's own, his own). */
+   *  The tab must be one the VIEW may show: the bridge judged its owner (the viewed conversation's own, the owner's own). */
   async function watchTabFor(target, targetId, hooks = {}) {
     ensureLoaded();
     if (!target || !target.ok || !TBS.TARGET_ID_RE.test(String(targetId || ''))) return { ok: false, code: 'no_tab', error: 'no tab' }; // live-watch-polish G5: the code the client words

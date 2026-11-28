@@ -28,6 +28,7 @@ let pass = 0, fail = 0;
 const ok = (c, title, detail) => { if (typeof title !== 'string') throw new TypeError('ok(cond, title): the title is no string — a swapped call'); if (c) { pass++; console.log(`  ✓ ${title}`); } else { fail++; console.log(`  ✗ ${title}`); if (detail !== undefined) console.log(`    ${typeof detail === 'string' ? detail : JSON.stringify(detail)}`.slice(0, 900)); } return !!c; };
 const quiet = { log() { }, warn() { }, error() { } };
 const ROOT = scratch('takeovers-held');
+function cliTmpOf(root) { const d = path.join(root, 'cli-tmp'); fs.mkdirSync(d, { recursive: true, mode: 0o700 }); return d; } // B-2241 (主开发 r5680): the shipped CLI's TMPDIR is this suite's own, so its run directory <TMPDIR>/vibespace-browser-cwd-<uid> is never the machine-shared /tmp one
 const fake = writeFakeAgentBrowser(path.join(ROOT, 'bin'), path.join(ROOT, 'ab-state'));
 process.on('exit', () => fake.reap());   // only the daemons the fake started (their pids in its own launch log)
 const DEAD_CDP = await deadPort();   // the fake's cdp-url: a port the kernel just released, never a fixed one (§81)
@@ -252,7 +253,7 @@ for (const pl of placements) {
   });
   await new Promise((r) => srv.listen(0, '127.0.0.1', r));
   const API = `http://127.0.0.1:${srv.address().port}`;
-  const env = { PATH: PATH_ENV, HOME: path.join(ROOT, 'cli-home'), VIBESPACE_API: API, VIBESPACE_SESSION_TOKEN: 'vsst_' + 'e'.repeat(24) };
+  const env = { TMPDIR: cliTmpOf(ROOT), PATH: PATH_ENV, HOME: path.join(ROOT, 'cli-home'), VIBESPACE_API: API, VIBESPACE_SESSION_TOKEN: 'vsst_' + 'e'.repeat(24) };
   fs.mkdirSync(env.HOME, { recursive: true });
   const runCli = (argv) => new Promise((resolve) => {
     const ch = spawn(process.execPath, [path.join(REPO, 'data/bin/vibespace-browser'), ...argv], { env, stdio: ['ignore', 'pipe', 'pipe'] });

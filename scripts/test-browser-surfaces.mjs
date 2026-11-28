@@ -51,6 +51,7 @@ const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function until(fn, ms = 3000, step = 10) { const t0 = Date.now(); for (;;) { let v; try { v = fn(); } catch { v = false; } if (v) return v; if (Date.now() - t0 > ms) return null; await sleep(step); } }
 const ROOT = scratch('bsurf');
+function cliTmpOf(root) { const d = path.join(root, 'cli-tmp'); fs.mkdirSync(d, { recursive: true, mode: 0o700 }); return d; } // B-2241 (主开发 r5680): the shipped CLI's TMPDIR is this suite's own, so its run directory <TMPDIR>/vibespace-browser-cwd-<uid> is never the machine-shared /tmp one
 fs.rmSync(ROOT, { recursive: true, force: true }); fs.mkdirSync(ROOT, { recursive: true });
 process.on('exit', () => { try { fs.rmSync(ROOT, { recursive: true, force: true }); } catch { } });
 const MUT = mutantCopies('bsurf', REPO);
@@ -616,7 +617,7 @@ if (plan.trigger) http.get(plan.trigger, (res) => { res.resume(); res.on('end', 
   const apiSrv = http.createServer(app); const apiPort = await freePort(); await new Promise((r) => apiSrv.listen(apiPort, '127.0.0.1', r));
   const API = `http://127.0.0.1:${apiPort}`;
   const PASSWD = path.join(ROOT, 'passwd.cjs'); fs.writeFileSync(PASSWD, `const os = require('os'); const real = os.userInfo; os.userInfo = (o) => ({ ...real(o), homedir: ${JSON.stringify(HOME)} });\n`);
-  const cliEnv = { HOME, PATH: `${REALDIR}:${path.dirname(process.execPath)}:/usr/bin:/bin`, VIBESPACE_API: API, VIBESPACE_SESSION_TOKEN: TOKEN, VIBESPACE_SESSION_CWD: ROOT };
+  const cliEnv = { TMPDIR: cliTmpOf(ROOT), HOME, PATH: `${REALDIR}:${path.dirname(process.execPath)}:/usr/bin:/bin`, VIBESPACE_API: API, VIBESPACE_SESSION_TOKEN: TOKEN, VIBESPACE_SESSION_CWD: ROOT };
   const runCli = (args) => new Promise((resolve) => {
     const c = spawn(process.execPath, ['--require', PASSWD, path.join(REPO, 'data/bin/vibespace-browser'), ...args], { env: cliEnv, cwd: ROOT });
     let out = '', err = ''; c.stdout.on('data', (d) => { out += d; }); c.stderr.on('data', (d) => { err += d; });

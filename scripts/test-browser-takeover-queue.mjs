@@ -39,6 +39,7 @@ const until = async (pred, ms = 3000, every = 20) => { const t0 = Date.now(); wh
 
 // ── scratch world ──
 const ROOT = scratch('browser-tq');
+function cliTmpOf(root) { const d = path.join(root, 'cli-tmp'); fs.mkdirSync(d, { recursive: true, mode: 0o700 }); return d; } // B-2241 (主开发 r5680): the shipped CLI's TMPDIR is this suite's own, so its run directory <TMPDIR>/vibespace-browser-cwd-<uid> is never the machine-shared /tmp one
 fs.rmSync(ROOT, { recursive: true, force: true });
 const HOME = path.join(ROOT, 'home'); fs.mkdirSync(path.join(HOME, '.agent-browser'), { recursive: true });
 const DATA = path.join(ROOT, 'data'); fs.mkdirSync(DATA, { recursive: true });
@@ -254,7 +255,7 @@ console.log('— lane browser-takeover-queue: ask-human — one request per leas
   await settle();
   ok(pr2.json.open === false && /the person is done/.test(pr2.json.line) && k12.takeoverRequest(id7).state === 'done' && k12.takeoverRequest(id7).how === 'done', 'the item\'s ✓ is the person\'s Done: the request done, the wait answers at once');
   // the shipped CLI: the verb, its --status, a page verb that WAITS for the handback, the bounded wait, --withdraw
-  const cliEnv = { PATH: PATH_ENV, HOME, FAKE_AB_STATE: AB_STATE, VIBESPACE_API: API, VIBESPACE_SESSION_TOKEN: TOKEN };
+  const cliEnv = { TMPDIR: cliTmpOf(ROOT), PATH: PATH_ENV, HOME, FAKE_AB_STATE: AB_STATE, VIBESPACE_API: API, VIBESPACE_SESSION_TOKEN: TOKEN };
   const runCli = (argv) => new Promise((resolve) => {
     const ch = spawn(process.execPath, [path.join(REPO, 'data/bin/vibespace-browser'), ...argv], { env: cliEnv, stdio: ['ignore', 'pipe', 'pipe'] });
     let stdout = '', stderr = '';

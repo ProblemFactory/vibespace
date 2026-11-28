@@ -63,6 +63,7 @@ const threw = async (fn) => { try { await fn(); return null; } catch (e) { retur
 
 // ── scratch world ──
 const ROOT = scratch('browser-handles');
+function cliTmpOf(root) { const d = path.join(root, 'cli-tmp'); fs.mkdirSync(d, { recursive: true, mode: 0o700 }); return d; } // B-2241 (主开发 r5680): the shipped CLI's TMPDIR is this suite's own, so its run directory <TMPDIR>/vibespace-browser-cwd-<uid> is never the machine-shared /tmp one
 fs.rmSync(ROOT, { recursive: true, force: true });
 const HOME = path.join(ROOT, 'home'); fs.mkdirSync(path.join(HOME, '.agent-browser'), { recursive: true });
 const DATA = path.join(ROOT, 'data'); fs.mkdirSync(DATA, { recursive: true });
@@ -296,7 +297,7 @@ console.log('— ③ the routes, the shipped CLI and the per-session config: a m
   const work = k.createProfile({ label: 'Work account' }, { owner: { kind: 'session', id: KEY_A } });
   const pers = k.createProfile({ label: 'Personal' }, { owner: { kind: 'instance', id: null } });
   const CLI = path.join(REPO, 'data/bin/vibespace-browser');
-  const cliEnv = { PATH: PATH_ENV, HOME, FAKE_AB_STATE: AB_STATE, VIBESPACE_API: API, VIBESPACE_SESSION_TOKEN: TOKEN_A, ...Object.fromEntries(env0.pairs.map((kv) => [kv.slice(0, kv.indexOf('=')), kv.slice(kv.indexOf('=') + 1)])) };
+  const cliEnv = { TMPDIR: cliTmpOf(ROOT), PATH: PATH_ENV, HOME, FAKE_AB_STATE: AB_STATE, VIBESPACE_API: API, VIBESPACE_SESSION_TOKEN: TOKEN_A, ...Object.fromEntries(env0.pairs.map((kv) => [kv.slice(0, kv.indexOf('=')), kv.slice(kv.indexOf('=') + 1)])) };
   const cli = (args, env = cliEnv) => new Promise((resolve) => execFile(process.execPath, [CLI, ...args], { env, encoding: 'utf8', timeout: 30000 }, (err, stdout, stderr) => resolve({ status: err ? (typeof err.code === 'number' ? err.code : null) : 0, stdout: String(stdout || ''), stderr: String(stderr || '') })));
   let c = await cli(['use', 'Work account', '--alias', 'work', '--print']);
   ok(c.status === 1 && /\[not_offered\]/.test(c.stderr) && !/handle work/.test(c.stdout), '`use … --print` is not offered (takeover C2: nothing to export — the page verbs run through this tool) and attaches nothing');
