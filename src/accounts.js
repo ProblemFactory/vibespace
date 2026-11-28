@@ -152,6 +152,8 @@ class AccountManager {
     this._oatCli = null;
     this._oatCliBin = null;    // lane cli-self-measure: {path, cmd, sha256, identity} of the binary that answered (oat-file-sync)
     this._cliMeasured = null;  // …and the hub's OWN measurement of it (src/server/cli-self-measure.js hands it in: noteCliMeasured)
+    this._ckptMeasured = null; // B-437e U1: the hub's OWN measured checkpoint pair of the binary in use ({cli, sha256, verdict} — noteCkptMeasured)
+    this._ckptAsk = null;      // …and the hand that asks the hub's own check to measure it (setCkptAsk — only a person's switch reaches it)
     this._cliNoteHook = null;  // …which is told synchronously at every version note (it decides checking / pass from its ledger)
     this._cliRecheck = null;   // the version clock's tick (oat-file-sync registers it; the 60 s binary-identity check asks it)
     this._oatFixturePath = oatFixture || path.join(__dirname, '..', 'scripts', 'fixtures', 'oat-in-file.json');
@@ -2386,11 +2388,17 @@ class AccountManager {
   ckptCaps() {
     const cli = cliCaps.cliVersionOf(this._oatCli);
     const fx = cli ? ckptSwitchOf(cli, this._oatFixture('ckpt')) : null;
-    const bin = this._oatCliBin, lm = this._cliMeasured;
-    const own = !fx && lm && cli && lm.cli === cli && bin && lm.sha256 === bin.sha256 && lm.ckpt && typeof lm.ckpt.verdict === 'string' ? lm.ckpt.verdict : null;
+    const bin = this._oatCliBin, lc = this._ckptMeasured;
+    const own = !fx && lc && cli && lc.cli === cli && bin && lc.sha256 === bin.sha256 && typeof lc.verdict === 'string' ? lc.verdict : null;
     const verdict = fx || own || null;
     return { cli: cli || null, verdict, from: fx ? 'fixture' : own ? 'hub' : null };
   }
+  /** the hub's own checkpoint pair of a build (src/server/cli-self-measure.js hands it in) — {cli, sha256, verdict} | null */
+  noteCkptMeasured(view) { this._ckptMeasured = view && typeof view === 'object' && typeof view.cli === 'string' && typeof view.sha256 === 'string' && typeof view.verdict === 'string' ? { cli: view.cli, sha256: view.sha256, verdict: view.verdict } : null; }
+  setCkptAsk(fn) { this._ckptAsk = typeof fn === 'function' ? fn : null; }
+  /** a start whose conversation's OWN switch is on found its build unmeasured (src/ws-create.js) → the hub's own check is asked
+   *  (it measures ONCE a build, never on a timer); no hand ⇒ nothing (the release road only) */
+  askCkptMeasure() { try { return this._ckptAsk ? this._ckptAsk() : null; } catch { return null; } }
   /** THE MINT'S OWN SCOPES for the hub's CLI (lane oat-add-door) → {ok, cli, scopes, from: 'fixture'|'hub'} — the release road's
    *  record of exactly this version (scripts/fixtures/oat-mint-scopes.json), else the hub's own check of exactly these bytes
    *  (cli-self-measure's view: `mintScopes`); ok = the scopes are known AND the file road is this hub's (oatFileCaps' platform

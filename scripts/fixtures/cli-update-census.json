@@ -681,10 +681,10 @@
    "file": "src/server/cli-self-measure.js",
    "keyedOn": "version",
    "needsReleaseOnOrdinaryUpdate": false,
-   "road": "the ledger keeps only well-formed builds, and a result for other bytes than the ones running is refused — the road that needs no release",
+   "road": "the ledger keeps only well-formed builds, and a result for other bytes than the ones running is refused — the road that needs no release; the checkpoint pair's row the same (row B-437e U1: kept and read only for the bytes it names — askCkpt / ckptViewNow)",
    "suite": "test-cli-self-measure",
    "match": "version-compare",
-   "sites": 2
+   "sites": 3
   },
   {
    "id": "unmeasured-notice-build",

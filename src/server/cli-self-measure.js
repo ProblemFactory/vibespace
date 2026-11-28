@@ -49,6 +49,7 @@ const { writeJsonAtomic } = require('../channel-store.js'); // the ONE atomic da
 const SR = require('../store-read.js');   // B-f276 (lane bl-scratch, slice hub-own-ledgers): the store-read law's answer of one read…
 const HOLD = require('../store-read-hold.js');   // …and the family's hold: torn bytes kept aside before anything reads them as empty
 const { cliVersionOf, OAT_IN_FILE_GATE, oatInFile, MINT_VARIANT, scopesOk } = require('../cli-caps.js'); // PURE — oatInFile is THE judge (law I)
+const { CKPT_VARIANTS } = require('../ckpt-switch.js'); // PURE (row B-437e U1): the checkpoint pair's two variants of the same probe
 const PROBE = require('../claude-oat-probe.js'); // SHARED: its constants here; the measurement itself runs only in the forked child
 
 const TYPICAL_MS = 271e3;          // the gate on 2.1.321, this box, 2026-11-09 (the hotfix lane's record: 68 + 70 + 133 s)
@@ -121,7 +122,7 @@ function create({ accounts = () => null, dataDir, enabled = () => true, onMember
   const lifeStart = now();
   // law G4: the live answer every reader of an arm's `checking` facet asks (auto-resume liveCause) — this run, still checking, or null
   global.__vsCliCheckingNow = () => (run && !run.settled ? { cli: run.cli, startedAt: run.startedAt } : null);
-  let ledger = { schema: 1, binaries: {} }, read = false, loading = null;
+  let ledger = { schema: 1, binaries: {}, ckpt: {} }, read = false, loading = null;   // ckpt: B-437e U1's checkpoint pairs, beside the sign-in rows
   let readFail = null, readFailSaid = false; // law A: {code, at} of the last failed read — said ONCE per spell, retried no faster than the tick
   let run = null;           // {cli, sha, path, child, startedAt, gateAt, timer, attended, root, err}
   let viewKey = null;
@@ -136,7 +137,7 @@ function create({ accounts = () => null, dataDir, enabled = () => true, onMember
   const hold = HOLD.create({ file, valid: isLedger, code: 'cli_measure_unread', aside: (m) => file + '.corrupt-' + m,
     words: (h) => `this hub's record of the Claude Code builds it measured could not be read (${h && h.code}) — it is read again by itself; nothing is written over it meanwhile, and no build is placed on this hub's own measurement until it reads`,
     log: (l) => log(`[cli-self-measure] ${l}`),
-    onLift: (v) => { ledger = { schema: 1, binaries: merged(isLedger(v) ? v.binaries : {}) }; read = true; readFail = null; readFailSaid = false; try { const a = accounts(); if (a) decide(a.oatFileCaps(), { attended: false }); } catch { } } });
+    onLift: (v) => { ledger = { schema: 1, binaries: merged(isLedger(v) ? v.binaries : {}), ckpt: ckptKept(isLedger(v) ? v.ckpt : {}) }; read = true; readFail = null; readFailSaid = false; try { const a = accounts(); if (a) decide(a.oatFileCaps(), { attended: false }); } catch { } } });
   function load() {
     if (read) return Promise.resolve(true);
     if (loading) return loading;
@@ -149,10 +150,10 @@ function create({ accounts = () => null, dataDir, enabled = () => true, onMember
     loading = fs.promises.readFile(file, 'utf8').then((txt) => {
       const a = SR.storeAnswer({ text: txt }, { valid: isLedger });
       if (a.state !== 'data') { readFail = { code: 'torn bytes', at: now() }; hold.start(a); return false; }   // held: kept aside, then empty (onLift)
-      ledger = { schema: 1, binaries: merged(a.value.binaries) };
+      ledger = { schema: 1, binaries: merged(a.value.binaries), ckpt: ckptKept(a.value.ckpt) };
       read = true; readFail = null; readFailSaid = false; return true;
     }, (e) => {
-      if (e && e.code === 'ENOENT') { ledger = { schema: 1, binaries: merged({}) }; read = true; readFail = null; readFailSaid = false; return true; }
+      if (e && e.code === 'ENOENT') { ledger = { schema: 1, binaries: merged({}), ckpt: {} }; read = true; readFail = null; readFailSaid = false; return true; }
       readFail = { code: (e && e.code) || String(e), at: now() };
       if (!readFailSaid) { readFailSaid = true; log(`[cli-self-measure] ${file} did not read (${readFail.code}) — until it does, nothing is placed on this hub's own measurement and nothing is checked; read again at the tick`); }
       hold.start(SR.storeAnswer({ error: e }));   // HELD by the family's hold (its read's S4): a storage coming back answers ENOENT first — never taken for «empty» at once
@@ -167,12 +168,16 @@ function create({ accounts = () => null, dataDir, enabled = () => true, onMember
   // the probe version that runs today; used on the child's message, on a row read from the file, and after a bump
   const judgedPass = (v, r) => !!r && Number(r.probe) === PROBE.PROBE_VERSION && oatInFile(v, { versions: { [v]: { cliVersion: v, variants: (r.gate && typeof r.gate === 'object') ? r.gate : {} } } });
   const recOf = (v, sha) => { const m = ledger.binaries[v]; const r = m && m[sha]; return r && STATES.includes(r.state) ? r : null; };
+  /** the ledger to disk — ONE write for both checks' rows (the sign-in check's `binaries`, the checkpoint pair's `ckpt`) */
+  function writeLedger() {
+    try { fs.mkdirSync(dataDir, { recursive: true }); writeJsonAtomic(file, ledger); } catch (e) { log(`[cli-self-measure] could not keep ${file}: ${(e && e.message) || e}`); }
+  }
   function keep(v, sha, rec) {
     if (!read) { pending[v] = { ...(pending[v] || {}), [sha]: rec }; return; }
     ledger.binaries[v] = { ...(ledger.binaries[v] || {}), [sha]: rec };
     const vs = Object.keys(ledger.binaries).sort((a, b) => a.localeCompare(b, 'en', { numeric: true }));
     while (vs.length > VERSIONS_MAX) { const drop = vs.find((x) => x !== v); if (!drop) break; delete ledger.binaries[drop]; vs.splice(vs.indexOf(drop), 1); }
-    try { fs.mkdirSync(dataDir, { recursive: true }); writeJsonAtomic(file, ledger); } catch (e) { log(`[cli-self-measure] could not keep ${file}: ${(e && e.message) || e}`); }
+    writeLedger();
   }
 
   // ── the store's view (the words read it) ──
@@ -242,17 +247,14 @@ function create({ accounts = () => null, dataDir, enabled = () => true, onMember
       if (!base) { finish(me, { state: 'cannot-run', reason: { code: 'scratch', observation: `no private folder outside the home and the data dir among ${scratchBases().join(', ')}` } }); return; }
       const root = path.join(base, runName); me.root = root;
       try {
-        fs.mkdirSync(root, { mode: 0o700 }); // NOT recursive: it throws when anything is already there — the run's folder is always one it made
-        for (const d of [path.join(root, 'home0'), path.join(root, 'tmp')]) fs.mkdirSync(d, { recursive: true, mode: 0o700 });
+        makeRoot(root);
         // THE CHILD'S ENV IS A LITERAL (law 3 — the spawn-env census, test-architecture §94, reads this fork as a `literal` site; the
         // suite's forkFn is a parameter, never an alias of it): the node dir + /usr/bin + /bin, a scratch HOME — nothing
         // of the hub's own env (its proxies, its tokens, its CLAUDE_* names) reaches the measurement
         // NOT the hub's own node flags (execArgv: []): a `-r` preload or an inspector the hub runs under never rides into the
         // measurement (test-billing-badge-live's -r hook did, and stole its commands). A suite injects forkFn with the same options.
-        const child = forkFn ? forkFn(probePath, [], { env: { PATH: `${path.dirname(process.execPath)}:/usr/bin:/bin`, HOME: path.join(root, 'home0'), LANG: 'C.UTF-8', TMPDIR: path.join(root, 'tmp') }, stdio: ['ignore', 'ignore', 'pipe', 'ipc'], serialization: 'json', execArgv: [] })
-          : fork(probePath, [], { env: { PATH: `${path.dirname(process.execPath)}:/usr/bin:/bin`, HOME: path.join(root, 'home0'), LANG: 'C.UTF-8', TMPDIR: path.join(root, 'tmp') }, stdio: ['ignore', 'ignore', 'pipe', 'ipc'], serialization: 'json', execArgv: [] });
+        const child = forkProbe(root, (e) => { me.err += `spawn: ${(e && e.message) || e}\n`; });
         me.child = child; LIVE_CHILDREN.add(child); child.on('exit', () => LIVE_CHILDREN.delete(child));
-        child.on('error', (e) => { me.err += `spawn: ${(e && e.message) || e}\n`; });
         if (child.stderr) child.stderr.on('data', (d) => { me.err = (me.err + d).slice(-4000); });
         child.on('message', (m) => { try { onMessage(me, m); } catch (e) { log('[cli-self-measure] a message from the check failed:', (e && e.message) || e); } });
         child.on('exit', (code, sig) => onExit(me, code, sig));
@@ -263,6 +265,16 @@ function create({ accounts = () => null, dataDir, enabled = () => true, onMember
   }
   // the person's ~/.claude, the members' folders, the vault: the scratch may never meet them (law 3 G2 / P4)
   const forbidDirs = () => PROBE.credentialRoots({ dataDir }); // law E: the credential stores under the REAL home and the data dir (data/vault.json, codex-subs, … — the module's one list)
+  // THE CHILD'S ENV IS A LITERAL (law 3 — the spawn-env census, test-architecture §94, reads this fork as a `literal` site; the
+  // suite's forkFn is a parameter, never an alias of it) — ONE fork for both checks (the sign-in check's six; B-437e U1's checkpoint pair)
+  const forkProbe = (root, onError) => {
+    const child = forkFn ? forkFn(probePath, [], { env: { PATH: `${path.dirname(process.execPath)}:/usr/bin:/bin`, HOME: path.join(root, 'home0'), LANG: 'C.UTF-8', TMPDIR: path.join(root, 'tmp') }, stdio: ['ignore', 'ignore', 'pipe', 'ipc'], serialization: 'json', execArgv: [] })
+    : fork(probePath, [], { env: { PATH: `${path.dirname(process.execPath)}:/usr/bin:/bin`, HOME: path.join(root, 'home0'), LANG: 'C.UTF-8', TMPDIR: path.join(root, 'tmp') }, stdio: ['ignore', 'ignore', 'pipe', 'ipc'], serialization: 'json', execArgv: [] });
+    child.on('error', onError);   // its error listener before anything touches its pipes (test-hub-start-failures)
+    return child;
+  };
+  /** a run's own folder — ONE for both checks: NOT recursive, it throws when anything is already there (the run's folder is always one it made) */
+  const makeRoot = (root) => { fs.mkdirSync(root, { mode: 0o700 }); for (const d of [path.join(root, 'home0'), path.join(root, 'tmp')]) fs.mkdirSync(d, { recursive: true, mode: 0o700 }); };
   async function sweepScratch(keepName) {
     // .393's run dirs in data/, then this hub's own leftovers under every base — a directory it made (its uid, never a link)
     let names = []; try { names = await fs.promises.readdir(scratchRoot); } catch { names = []; }
@@ -350,15 +362,115 @@ function create({ accounts = () => null, dataDir, enabled = () => true, onMember
     // a child KILLED from outside (out of memory, a person) is said as that (acceptance r3 item 10) — the kernel took what it started
     finish(me, { state: 'cannot-run', reason: { code: sig === 'SIGKILL' ? 'child-killed' : 'setup', observation: `the check ended (${sig || `exit ${code}`}) without a verdict${me.err ? ` — ${me.err.trim().split('\n').slice(-1)[0].slice(0, 160)}` : ''}` } });
   }
+  /** a check's child and its folder at its end — ONE road for both checks: SIGTERM (the child's own cleanup runs), SIGKILL 5 s later; its folder 6 s later */
+  function endChild(me) {
+    const c = me.child;
+    if (c && c.exitCode == null && !c.killed) { try { c.kill('SIGTERM'); } catch { } const t = setTimeout(() => { try { c.kill('SIGKILL'); } catch { } }, 5000); if (t.unref) t.unref(); }
+    if (me.root) setTimeout(() => { fs.promises.rm(me.root, { recursive: true, force: true }).catch(() => { }); }, 6000).unref?.();
+  }
   function stopRun(why, settleAs = null) {
     const me = run; if (!me) return;
     if (settleAs) { settle(me, settleAs); if (run !== me) return; }
     run = null;
     clearTimeout(me.timer);
-    const c = me.child;
-    if (c && c.exitCode == null && !c.killed) { try { c.kill('SIGTERM'); } catch { } const t = setTimeout(() => { try { c.kill('SIGKILL'); } catch { } }, 5000); if (t.unref) t.unref(); }
+    endChild(me);
     if (why && why !== 'record-timeout') log(`[cli-self-measure] the check of Claude Code ${me.cli} stopped: ${why}`);
-    if (me.root) setTimeout(() => { fs.promises.rm(me.root, { recursive: true, force: true }).catch(() => { }); }, 6000).unref?.();
+    if (ckptAsked && !stopped) { ckptAsked = false; askCkpt(); }   // B-437e U1: a pair a person's switch asked while this check ran starts now (one run at a time)
+  }
+  // ── B-437e U1 (主开发 r5719 / r5725): THE CHECKPOINT PAIR of a build ──────────────────────────────────────────────────────────────
+  // Measured ONLY when a person's own switch asks (askCkpt, through accounts.askCkptMeasure from the spawn of a conversation whose
+  // switch is on), ONCE a build (version + sha256 — its result recorded, so the next conversation does not measure again), never on
+  // a timer and never at a start by itself; the same probe child and the same fences as the sign-in check (the vendor's program
+  // against the loopback stand-in with made-up values: never a person's sign-in, never a vendor request — src/claude-oat-probe.js's
+  // ckpt-off / ckpt-on, src/ckpt-switch.js ckptVerdict), one run at a time with it (a pair asked while that check runs starts when it
+  // ends). Only the pair's own verdict is kept and handed to the store (accounts.noteCkptMeasured); only SAME ever lets a switch set
+  // its variable (accounts.ckptCaps → src/file-checkpoints.js checkpointsPlan)
+  const CKPT_STATES = Object.freeze(['measured', 'cannot-run']);
+  let ckpt = null, ckptAsked = false, stopped = false;
+  /** the pairs kept in the file → only well-formed rows of exact versions and 64-hex shas */
+  function ckptKept(raw) {
+    const out = {};
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
+    for (const [v, m] of Object.entries(raw)) {
+      if (cliVersionOf(v) !== v || !m || typeof m !== 'object') continue;
+      for (const [sha, r] of Object.entries(m)) if (/^[0-9a-f]{64}$/.test(sha) && r && typeof r === 'object' && CKPT_STATES.includes(r.state)) out[v] = { ...(out[v] || {}), [sha]: { ...r } };
+    }
+    return out;
+  }
+  const ckptRecOf = (v, sha) => { const m = ledger.ckpt && ledger.ckpt[v]; const r = m && m[sha]; return r && CKPT_STATES.includes(r.state) ? r : null; };
+  function keepCkpt(v, sha, rec) {
+    if (!read) return;   // law A: a ledger that did not read is never written over
+    const all = { ...(ledger.ckpt || {}) }; all[v] = { ...(all[v] || {}), [sha]: rec };
+    const vs = Object.keys(all).sort((a, b) => a.localeCompare(b, 'en', { numeric: true }));
+    while (vs.length > VERSIONS_MAX) { const drop = vs.find((x) => x !== v); if (!drop) break; delete all[drop]; vs.splice(vs.indexOf(drop), 1); }
+    ledger.ckpt = all;
+    writeLedger();
+  }
+  /** the binary in use → {v, sha, path} | null */
+  const binNow = () => { const acc = accounts(); if (!acc) return null; let caps = null, bin = null; try { caps = acc.oatFileCaps(); bin = acc.cliBinary(); } catch { return null; } const v = caps && cliVersionOf(caps.cli); return v && bin && bin.sha256 ? { v, sha: bin.sha256, path: bin.path } : null; };
+  /** the store's view of the binary in use's pair (a build without one: none) */
+  function ckptViewNow() {
+    const acc = accounts(); if (!acc || typeof acc.noteCkptMeasured !== 'function') return;
+    const b = read ? binNow() : null, r = b ? ckptRecOf(b.v, b.sha) : null;
+    acc.noteCkptMeasured(r && r.state === 'measured' ? { cli: b.v, sha256: b.sha, verdict: r.verdict } : null);
+  }
+  /** a person's own switch asked (the only caller: accounts.askCkptMeasure) → {state} */
+  function askCkpt() {
+    if (stopped) return { state: 'none' };
+    if (platform === 'darwin' || platform === 'win32') return { state: 'none' };
+    if (!enabled()) return { state: 'off' };   // off ⇒ the release road only
+    if (!read) return { state: readFail ? 'unreadable' : 'loading' };   // law A: nothing forked on a ledger that did not read
+    const b = binNow(); if (!b) return { state: 'none' };
+    const r = ckptRecOf(b.v, b.sha);
+    if (r && r.state === 'measured') { ckptViewNow(); return { state: 'measured', verdict: r.verdict }; }
+    if (r && r.state === 'cannot-run' && Number(r.endedAt) >= lifeStart && now() - Number(r.endedAt) < B.retry) return { state: 'cannot-run' };   // the next hub start, or after the retry bound — asked again by a switch only
+    if (ckpt) return { state: 'checking' };
+    if (run) { ckptAsked = true; return { state: 'queued' }; }   // one run at a time: it starts when the sign-in check ends
+    startCkpt(b.v, b.sha, b.path);
+    return { state: 'checking' };
+  }
+  function startCkpt(v, sha, binPath) {
+    const startedAt = now();
+    const runName = `${RUN_PREFIX}${process.pid}-${crypto.randomBytes(4).toString('hex')}`;
+    const me = ckpt = { cli: v, sha, path: binPath, startedAt, root: null, child: null, timer: null, err: '' };
+    log(`[cli-self-measure] Claude Code ${v} (sha256 ${sha.slice(0, 12)}…): a conversation's own switch asks for file checkpoints and this build's checkpoint pair is not on record — measuring it on this machine (the loopback stand-in, made-up values)`);
+    sweepScratch(runName).then(() => scratchBase()).then((base) => {
+      if (ckpt !== me) return;
+      if (!base) { endCkpt(me, { state: 'cannot-run', reason: { code: 'scratch', observation: `no private folder outside the home and the data dir among ${scratchBases().join(', ')}` } }); return; }
+      const root = path.join(base, runName); me.root = root;
+      try {
+        makeRoot(root);
+        const child = forkProbe(root, (e) => { me.err += `spawn: ${(e && e.message) || e}\n`; });
+        me.child = child; LIVE_CHILDREN.add(child); child.on('exit', () => LIVE_CHILDREN.delete(child));
+        if (child.stderr) child.stderr.on('data', (d) => { me.err = (me.err + d).slice(-4000); });
+        child.on('message', (m) => { try { onCkptMessage(me, m); } catch (e) { log('[cli-self-measure] a message from the checkpoint pair failed:', (e && e.message) || e); } });
+        child.on('exit', (code, sig) => { if (ckpt === me) endCkpt(me, { state: 'cannot-run', reason: { code: sig === 'SIGKILL' ? 'child-killed' : 'setup', observation: `the check ended (${sig || `exit ${code}`}) without the pair's record` } }); });
+        child.send({ claude: binPath, root: path.join(root, 'm'), runDir: root, dataDir, ...(home && home !== PROBE.REAL_HOME ? { home } : {}), deadline: startedAt + B.kill, variants: [...CKPT_VARIANTS], forbid: forbidDirs(), ...job });
+        me.timer = setTimeout(() => { if (ckpt === me) endCkpt(me, { state: 'cannot-run', reason: { code: 'timeout', observation: `no record after ${Math.round(B.kill / 60e3)} min` } }); }, B.kill); if (me.timer.unref) me.timer.unref();
+      } catch (e) { endCkpt(me, { state: 'cannot-run', reason: { code: 'setup', observation: String((e && e.message) || e).slice(0, 200) } }); }
+    });
+  }
+  function onCkptMessage(me, m) {
+    if (ckpt !== me || !m || typeof m !== 'object') return;
+    if (m.type === 'record' && m.record) {
+      const rec = m.record, res = Array.isArray(rec.results) ? rec.results : [];
+      const on = res.find((x) => x && x.variant === 'ckpt-on'), off = res.find((x) => x && x.variant === 'ckpt-off');
+      const v = on && on.ckpt && typeof on.ckpt.verdict === 'string' ? on.ckpt.verdict : null;
+      // a pair that did not hold its fences, did not run whole, or measured nothing is NO verdict (the release road refuses the same)
+      if (rec.aborted || rec.void || !on || !off || on.void || off.void || !v || v === 'INCOMPLETE') { endCkpt(me, { state: 'cannot-run', reason: { code: rec.aborted ? 'aborted' : rec.void ? 'void' : 'incomplete', observation: String((on && on.ckpt && (on.ckpt.findings || []).join('; ')) || rec.void || '').slice(0, 200) } }); return; }
+      endCkpt(me, { state: 'measured', verdict: v, findings: (on.ckpt.findings || []).slice(0, 8).map((x) => String(x).slice(0, 200)), files: on.ckpt.files && typeof on.ckpt.files === 'object' ? { off: Number(on.ckpt.files.off) || 0, on: Number(on.ckpt.files.on) || 0 } : null });
+      return;
+    }
+    if (m.type === 'refused' || m.type === 'error') endCkpt(me, { state: 'cannot-run', reason: { code: m.type === 'refused' ? reasonOf(m.code) : 'setup', observation: String(m.detail || m.message || '').slice(0, 200) } });
+  }
+  function endCkpt(me, rec) {
+    if (ckpt !== me) return;
+    ckpt = null; clearTimeout(me.timer);
+    keepCkpt(me.cli, me.sha, { cli: me.cli, sha256: me.sha, probe: PROBE.PROBE_VERSION, startedAt: me.startedAt, endedAt: now(), ...rec });
+    try { event(rec.state === 'measured' ? 'cli-ckpt-measured' : 'cli-ckpt-measure-fail', `claude ${me.cli} · sha256 ${me.sha} · ${rec.state === 'measured' ? rec.verdict : (rec.reason && rec.reason.code) || rec.state}`); } catch { }
+    log(`[cli-self-measure] Claude Code ${me.cli}: the checkpoint pair ${rec.state === 'measured' ? `reads ${rec.verdict}${rec.verdict === 'SAME' ? ' — a conversation whose own switch is on keeps file checkpoints from its next start' : ' — the switch\'s variable is never set on this build'}` : `could not be measured (${(rec.reason && rec.reason.code) || rec.state}) — no file checkpoint is switched on`}`);
+    endChild(me);
+    ckptViewNow();
   }
   async function placeBack(view) {
     const acc = accounts(); if (!acc) return;
@@ -380,6 +492,7 @@ function create({ accounts = () => null, dataDir, enabled = () => true, onMember
       let id = null; try { id = await statIdentity(bin.cmd || bin.path); } catch { id = null; }
       if (id && id.identity !== bin.identity) { try { await acc.recheckCli(); } catch { } }
     }
+    ckptViewNow();   // B-437e U1: the store's view of the binary in use's checkpoint pair (no I/O: the ledger in memory)
     return decide(acc.oatFileCaps());
   }
   /** a person's «check again» (the For-you item's press): attended — runs once more whatever the pacing (ruling R6) */
@@ -393,7 +506,7 @@ function create({ accounts = () => null, dataDir, enabled = () => true, onMember
   }
   // the store's note hook: the decision rides the version clock's own note (no lag between the hold and its words); the store
   // is created after the engine in boot order, so the hook is installed as soon as it exists
-  const hook = () => { let a = null; try { a = accounts(); } catch { a = null; } if (!a || typeof a.setCliNoteHook !== 'function') return false; a.setCliNoteHook((caps) => { decide(caps); }); return true; };
+  const hook = () => { let a = null; try { a = accounts(); } catch { a = null; } if (!a || typeof a.setCliNoteHook !== 'function') return false; a.setCliNoteHook((caps) => { decide(caps); }); if (typeof a.setCkptAsk === 'function') a.setCkptAsk(() => askCkpt()); return true; };   // B-437e U1: only a person's switch reaches askCkpt (accounts.askCkptMeasure)
   if (!hook()) { const iv = setInterval(() => { if (hook()) clearInterval(iv); }, 1000); if (iv.unref) iv.unref(); }
   if (app && typeof app.post === 'function') {
     // THE OWNER'S PRESS (cookie only — an agent's bearer is refused: the person fixed something and asks; an agent may not)
@@ -402,9 +515,9 @@ function create({ accounts = () => null, dataDir, enabled = () => true, onMember
       try { const r = await checkAgain(); if (r && r.state === 'unreadable') return res.status(503).json(hold.held() ? { error: hold.words(), code: 'cli_measure_unread' } : { error: 'the check\'s record on this machine (data/cli-self-measure.json) did not read — the journal says why', code: 'ledger_unreadable' }); res.json({ ok: true, ...r }); } catch (e) { res.status(500).json({ error: String((e && e.message) || e) }); }
     });
   }
-  load();
-  const stop = () => { try { hold.stop(); } catch { } const me = run; stopRun('stopped'); if (me) { const rec = recOf(me.cli, me.sha); setView(rec ? viewOfRec(me.cli, me.sha, rec) : null); } }; // small 2: never left at «checking»
-  return { tick, checkAgain, decide, state: () => ({ read, readFail, running: run ? { cli: run.cli, sha256: run.sha, startedAt: run.startedAt, gateAt: run.gateAt } : null, ledger: JSON.parse(JSON.stringify(ledger)) }), stop, file };
+  load().then(() => { try { ckptViewNow(); } catch { } });
+  const stop = () => { stopped = true; try { hold.stop(); } catch { } if (ckpt) { const c = ckpt; ckpt = null; clearTimeout(c.timer); endChild(c); } const me = run; stopRun('stopped'); if (me) { const rec = recOf(me.cli, me.sha); setView(rec ? viewOfRec(me.cli, me.sha, rec) : null); } }; // small 2: never left at «checking»
+  return { tick, checkAgain, decide, askCkpt, state: () => ({ read, readFail, running: run ? { cli: run.cli, sha256: run.sha, startedAt: run.startedAt, gateAt: run.gateAt } : null, ckptRunning: ckpt ? { cli: ckpt.cli, sha256: ckpt.sha, startedAt: ckpt.startedAt } : null, ckptQueued: ckptAsked, ledger: JSON.parse(JSON.stringify(ledger)) }), stop, file };
 }
 
 module.exports = { create, observationOf, TYPICAL_MS, LATE_MS, KILL_MS, RECORD_MS, RETRY_MS, VERSIONS_MAX };

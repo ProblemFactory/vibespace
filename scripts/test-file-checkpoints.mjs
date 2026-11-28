@@ -59,9 +59,9 @@ console.log('② the measured answer (the real account store, its own roads)');
   const b = acc.ckptCaps();
   acc.noteCliVersion('2.1.332', BIN('c'.repeat(64)));
   const c = acc.ckptCaps();
-  acc.noteCliMeasured({ state: 'pass', cli: '2.1.332', sha256: 'c'.repeat(64), ckpt: { verdict: 'SAME' } });
+  acc.noteCkptMeasured({ cli: '2.1.332', sha256: 'c'.repeat(64), verdict: 'SAME' });
   const d = acc.ckptCaps();
-  acc.noteCliMeasured({ state: 'pass', cli: '2.1.332', sha256: 'd'.repeat(64), ckpt: { verdict: 'SAME' } });
+  acc.noteCkptMeasured({ cli: '2.1.332', sha256: 'd'.repeat(64), verdict: 'SAME' });
   const e = acc.ckptCaps();
   ok(a.verdict === 'SAME' && a.from === 'fixture' && b.verdict === null && c.verdict === null && d.verdict === 'SAME' && d.from === 'hub' && e.verdict === null,
     'the release road\'s record of EXACTLY this version (a record keyed by one version naming another counts for nothing); else the hub\'s own check of EXACTLY these bytes (another sha ⇒ nothing)', { a, b, c, d, e });
@@ -149,6 +149,74 @@ console.log('⑤ before-switch — judged by the hub before anything is asked of
   const press = D.slice(D.indexOf('async function pressFiles('));
   const pB = press.indexOf("if (F.beforeSwitch(f.msg, session._fileCheckpointsFacts)) return { ok: false, reason: 'before-switch'"), pK = press.indexOf('await KD.') , pA = press.indexOf('askCli(');
   ok(iB > 0 && iJ > iB && pB > 0 && (pK < 0 || pK > pB) && (pA < 0 || pA > pB), 'the confirm says before-switch BEFORE its dry run asks the CLI, and the press refuses it BEFORE anything is kept or asked', { iB, iJ, pB, pK, pA });
+}
+
+console.log('⑥ THE HUB\'S OWN CHECK of an unmeasured build — the real self-measure over the real store, a stand-in child');
+{
+  const { EventEmitter } = await import('node:events');
+  const { AccountManager } = require(path.join(REPO, 'src/accounts.js'));
+  const SM = require(path.join(REPO, 'src/server/cli-self-measure.js'));
+  const { CKPT_VARIANTS } = require(path.join(REPO, 'src/ckpt-switch.js'));
+  class Child extends EventEmitter { constructor() { super(); this.stderr = new EventEmitter(); this.exitCode = null; this.killed = false; this.sent = []; } send(m) { this.sent.push(m); } kill() { this.killed = true; } }
+  const SHA = 'e'.repeat(64);
+  const world = (tag, { smSrc = null } = {}) => {
+    const dir = scratchDir('fc-sm-' + tag), base = scratchDir('fc-sm-base-' + tag), empty = path.join(dir, 'none.json');
+    fs.writeFileSync(empty, J({ versions: {} }));
+    const am = new AccountManager({ dataDir: path.join(dir, 'data'), ckptFixture: empty });
+    am.noteCliVersion('2.1.399 (Claude Code)', { path: '/opt/claude', cmd: '/opt/claude', sha256: SHA, identity: 'i-399' });
+    const forks = [];
+    const Mod = smSrc || SM;
+    const o = Mod.create({ accounts: () => am, dataDir: path.join(dir, 'sm'), scratchBases: () => [base], forkFn: (file, args, opts) => { const c = new Child(); forks.push({ file, opts, c }); return c; }, log: () => { }, event: () => { } });
+    return { am, o, forks, dir };
+  };
+  // THE ONE ASYNC STEP is the fork (after the scratch sweep): wait for it as a fact, 1 ms a turn, a counted ceiling (2000 turns);
+  // everything else (a record's end, the ledger write, the store's view) is synchronous, and a start that should not happen is read
+  // off state().ckptRunning, which a start sets at once
+  const forked = async (list, n) => { for (let i = 0; i < 2000 && list.length < n; i++) await new Promise((r) => setTimeout(r, 1)); return list.length >= n; };
+  const RECORD = (verdict, extra = {}) => ({ type: 'record', record: { results: [{ variant: 'ckpt-off' }, { variant: 'ckpt-on', ckpt: { verdict, findings: [], files: { off: 0, on: 1 } } }], ...extra } });
+  const w = world('a');
+  await w.o.tick(); await w.o.tick();
+  ok(w.forks.length === 0 && w.o.state().ckptRunning === null && w.am.ckptCaps().verdict === null, 'NOTHING is measured by itself: ticks and a start fork no child until a person\'s switch asks');
+  const a1 = w.am.askCkptMeasure();
+  await forked(w.forks, 1);
+  const f = w.forks[0];
+  ok(a1 && a1.state === 'checking' && w.forks.length === 1 && J(f.c.sent[0].variants) === J([...CKPT_VARIANTS]) && J(Object.keys(f.opts.env).sort()) === J(['HOME', 'LANG', 'PATH', 'TMPDIR']) && J(f.opts.execArgv) === '[]',
+    'a switch\'s ask forks the probe child ONCE, with the checkpoint pair\'s two variants only and the env literal (nothing of the hub\'s own env)', { a1, variants: f && f.c.sent[0] && f.c.sent[0].variants, env: f && Object.keys(f.opts.env) });
+  const a2 = w.am.askCkptMeasure();
+  ok(a2 && a2.state === 'checking' && w.forks.length === 1, 'a second ask while it runs starts nothing (one run)', a2);
+  f.c.emit('message', RECORD('SAME'));
+  const caps = w.am.ckptCaps();
+  ok(caps.verdict === 'SAME' && caps.from === 'hub' && f.c.killed === true, 'the record\'s verdict is kept and handed to the store: ckptCaps answers SAME from the hub\'s own check of exactly these bytes', caps);
+  const a3 = w.am.askCkptMeasure();
+  ok(a3 && a3.state === 'measured' && a3.verdict === 'SAME' && w.forks.length === 1 && w.o.state().ckptRunning === null, 'ONCE a build: the next ask (the next conversation) measures nothing again', a3);
+  const led = JSON.parse(fs.readFileSync(path.join(w.dir, 'sm', 'cli-self-measure.json'), 'utf8'));
+  ok(led.ckpt && led.ckpt['2.1.399'] && led.ckpt['2.1.399'][SHA] && led.ckpt['2.1.399'][SHA].state === 'measured' && led.ckpt['2.1.399'][SHA].verdict === 'SAME' && J(led.binaries) === '{}',
+    'the ledger keeps the pair beside the sign-in rows (none written for it)', led.ckpt);
+  // a hub restart: a fresh store and check over the same ledger — the verdict reads back, nothing forked
+  const am2 = new AccountManager({ dataDir: path.join(w.dir, 'data2'), ckptFixture: path.join(w.dir, 'none.json') });
+  am2.noteCliVersion('2.1.399 (Claude Code)', { path: '/opt/claude', cmd: '/opt/claude', sha256: SHA, identity: 'i-399' });
+  const forks2 = [];
+  const o2 = SM.create({ accounts: () => am2, dataDir: path.join(w.dir, 'sm'), scratchBases: () => [scratchDir('fc-sm-base-r')], forkFn: () => { const c = new Child(); forks2.push(c); return c; }, log: () => { }, event: () => { } });
+  await o2.tick();
+  ok(am2.ckptCaps().verdict === 'SAME' && forks2.length === 0 && o2.state().ckptRunning === null, 'a hub restart reads the kept verdict back — no new measure', am2.ckptCaps());
+  o2.stop();
+  // a void record is NO verdict; a DIFFERENT one is kept and named
+  const v = world('void'); await v.o.tick(); v.am.askCkptMeasure(); await forked(v.forks, 1); v.forks[0].c.emit('message', RECORD('SAME', { void: 'off-loopback' }));
+  const vr = v.am.askCkptMeasure();
+  ok(v.am.ckptCaps().verdict === null && vr.state === 'cannot-run' && v.forks.length === 1 && v.o.state().ckptRunning === null, 'a record that did not hold its fences (void) is no verdict: cannot-run, no switch, not asked again inside the retry bound', vr);
+  const d = world('diff'); await d.o.tick(); d.am.askCkptMeasure(); await forked(d.forks, 1); d.forks[0].c.emit('message', RECORD('DIFFERENT'));
+  ok(d.am.ckptCaps().verdict === 'DIFFERENT' && FC.checkpointsPlan({ want: true, filesSwitch: CKPT_SWITCH, mode: 'chat', verdict: d.am.ckptCaps().verdict }).why === 'not-same', 'a pair measured DIFFERENT is kept and named: the plan never sets the variable (not-same)');
+  v.o.stop(); d.o.stop(); w.o.stop();
+  // RED (computed — a check that measures again whatever it has on record)
+  const SMSRC = fs.readFileSync(path.join(REPO, 'src/server/cli-self-measure.js'), 'utf8');
+  const X = M.load('src/server/cli-self-measure.js', anchored(SMSRC, "    if (r && r.state === 'measured') { ckptViewNow(); return { state: 'measured', verdict: r.verdict }; }\n", '', 'ckpt-again'), 'ckpt-again');
+  const x = world('red', { smSrc: X }); await x.o.tick(); x.am.askCkptMeasure(); await forked(x.forks, 1); x.forks[0].c.emit('message', RECORD('SAME')); x.am.askCkptMeasure();
+  const again = x.o.state().ckptRunning !== null; await forked(x.forks, 2);
+  ok(again && x.forks.length === 2, 'RED (computed — a check without its «measured» row): the next conversation measures the same build again — the ONCE leg above tells the two apart', x.forks.length);
+  x.o.stop();
+  const OR = fs.readFileSync(path.join(REPO, 'src/server/cli-self-measure.js'), 'utf8');
+  ok(OR.split('fork(probePath, [], {').length === 2 && OR.split('forkFn(probePath, [], {').length === 2 && OR.split('forkProbe(root, (e) => {').length === 3 && /child\.on\('error', onError\);/.test(OR) && /if \(run\) \{ ckptAsked = true; return \{ state: 'queued' \}; \}/.test(OR) && /if \(ckptAsked && !stopped\) \{ ckptAsked = false; askCkpt\(\); \}/.test(OR),
+    'ONE fork site for both checks (its env a literal), and one run at a time: a pair asked while the sign-in check runs is queued and starts when it ends');
 }
 
 report();
