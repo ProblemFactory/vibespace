@@ -213,6 +213,9 @@ class DeviceManager {
    *  socket path's witness: a synchronous read and a stat on the loop) */
   isLinked() { return !!this._conn; }
   helloInfo() { return (this._conn && this._conn.info) || null; }
+  /** B-5a4d: whether this device agent attaches a pipe session at its file's END (`openPipeSession({ offset: 'end' })`) — read
+   *  from its hello (connected first); an older agent: false (the caller keeps its own road). */
+  async pipeAttachEnd() { const conn = await this.connect(); return !!conn.info?.capabilities?.includes?.('pipe-attach-end'); }
 
   status() {
     return {
@@ -785,6 +788,9 @@ class DeviceManager {
    */
   async openPipeSession({ sid, cmd, args, cwd, env, offset = 0, manualCredit = false }) {
     const conn = await this.connect();
+    // B-5a4d (lane bl-keys-misc): offset 'end' (an ATTACH only) is asked only of a daemon that says `pipe-attach-end` — an older one
+    // reads it as 0 and would replay the session's whole stdout; refused HERE, by name, nothing sent (the caller keeps its own road)
+    if (offset === 'end' && (cmd !== undefined || !conn.info?.capabilities?.includes?.('pipe-attach-end'))) throw Object.assign(new Error(cmd !== undefined ? 'pipe-attach-end: an offset \'end\' is an attach\'s only (this open names a command)' : 'pipe-attach-end: this device agent does not attach at its file\'s end (an older agent)'), { code: 'pipe_attach_end' });
     const noShell = cmd === undefined ? null : posixShellRefusal(conn.info, cmd); if (noShell) throw noShell; // lane windows-device-fs: THE DOOR (an attach names no cmd)
     const noFlag = this._policyError(conn, { op: cmd === undefined ? 'attach-pipe-session' : 'open-pipe-session', sid }, true); if (noFlag) throw noFlag; // lane device-allow-flags
     const chan = conn.nextChan++;

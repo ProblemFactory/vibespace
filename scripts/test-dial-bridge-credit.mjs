@@ -36,6 +36,11 @@
 //      then the whole buffer arrives EXACTLY once. RED CONTROLS: the release's loop (the answer ignored) queues the whole
 //      buffer; a wake without its guard re-reads bytes (the mux says writable after every flushed send). + the terminal
 //      road's heldSender.
+//   §10 (B-5a4d, lane bl-keys-misc) THE ATTACH AT ITS FILE's END: fileTail's offset 'end' over a real file sends nothing of what
+//      the file held, then exactly what is written after (RED: the release's tail reads 'end' as 0 — the whole file); the client
+//      asks 'end' only of a daemon that says pipe-attach-end — an older one is refused by name, nothing sent, and an open that
+//      names a command never takes it (RED: a client without the gate sends it to the older daemon); agentd.js hands 'end' to
+//      its tail as it is and names the capability in its hello.
 import fs from 'node:fs';
 import path from 'node:path';
 import net from 'node:net';
@@ -460,5 +465,72 @@ console.log('§9 the device\'s pipe-session tail (B-beaf 2) over a REAL mux pair
     && /onClose\(chan\) \{[\s\S]{0,400}if \(pipeSessions\.detach\(mux, chan\)\) return;/.test(agentd) && /capabilities: \['probe', 'transcript-op', 'transcript-picture', 'pipe-detach'/.test(agentd)
     && /handle\.canDetach = \(\) => !!conn\.info\?\.capabilities\?\.includes\?\.\('pipe-detach'\);/.test(client) && /if \(!handle\.canDetach\(\)\) return false;/.test(client) && /if \(!readySettled\) \{ handle\.ready\.catch\(\(\) => \{ \}\); rejectReady\(/.test(client) && !/mux\.data\(chan, b\.subarray\(0, n\)\);/.test(agentd));   // stale-pins: kept — an absence check: the release's unanswered pipe-tail send is gone from agentd.js
 }
+// B-5a4d (lane bl-keys-misc): a pipe session re-attached at its file's END — the hub's re-open reads the history from the wrapper's
+// own file, so the daemon must send only what is written from the attach (the release read the hub's `.buf` size as an offset into
+// the daemon's `.out`, another file: a whole replay, or a start mid-file)
+console.log('§10 attach at the END (B-5a4d): the daemon\'s tail sends only what is written from the attach; the client asks it only of a daemon that says it');
+{
+  const releaseTail = arMutant([["pos: offset === 'end' ? (stat() ?? 0) : Math.max(0, Number(offset) || 0), chunk, send,", 'pos: Math.max(0, Number(offset) || 0), chunk, send,   /* MUTANT: the release\'s tail */']], 'release-tail-end');
+  for (const [name, lib, want] of [['fileTail', AR, 'end'], ['RED CONTROL (the release\'s tail: \'end\' read as 0)', releaseTail, 'all']]) {
+    if (!lib) { ok(name + ': the mutant could be made', false); continue; }
+    const ef = path.join(tmp, `end-${want}.out`), OLD = Buffer.from('{"type":"old","n":1}\n{"type":"old","n":2}\n'), NEW = Buffer.from('{"type":"new","n":3}\n');
+    fs.writeFileSync(ef, OLD);
+    const [eD, eH] = pair(), got = [];
+    const ED = new Mux(eD, { heartbeat: false });
+    const EH = new Mux(eH, { heartbeat: false, onData: (c, b) => { got.push(Buffer.from(b)); EH.credit(c, b.length); } });
+    const t = lib.fileTail({ file: ef, offset: 'end', fs, send: (b) => ED.data(9, b) });
+    t.pass(); t.pass();
+    const before = await quiet(() => got.reduce((n, b) => n + b.length, 0));
+    fs.appendFileSync(ef, NEW);   // the CLI says a line after the attach
+    await until(() => { t.pass(); return Buffer.concat(got).includes(NEW); }, 2000);
+    const after = await quiet(() => { t.pass(); return Buffer.concat(got).length; });
+    const all = Buffer.concat(got); t.close(); try { eD.emit('close'); eH.emit('close'); } catch { }
+    if (want === 'end') ok(`${name}: offset 'end' over a file that holds ${OLD.length} B — nothing of it is sent (${before} B before the append); the line written after the attach arrives exactly once (${after} B)`, before === 0 && all.equals(NEW), { before, all: all.toString() });
+    else ok(`${name}: the WHOLE file is sent before the new line (${after} B — what a re-opened pipe session was replayed at the release)`, all.equals(Buffer.concat([OLD, NEW])), { before, all: all.toString() });
+  }
+  const CLF = 'src/agentd/client.js', CLS = fs.readFileSync(path.join(REPO, CLF), 'utf8');
+  const GATE = "    if (offset === 'end' && (cmd !== undefined || !conn.info?.capabilities?.includes?.('pipe-attach-end'))) throw ";
+  const ungated = CLS.split(GATE).length === 2 ? MUT.load(CLF, CLS.replace(GATE, '    if (false) throw '), 'client-no-end-gate') : null;
+  const clientWorld = async (DM, caps) => {
+    const [hubEnd, devEnd] = pair(), ops = [];
+    const D = new Mux(devEnd, {
+      heartbeat: false,
+      onControl: (m) => {
+        if (m.op === 'hello') { D.control({ op: 'hello-ack', protoVersion: PROTO_VERSION, daemonVersion: 'fake-device', platform: 'linux', arch: 'x64', nodeVersion: process.version, capabilities: caps }); return; }
+        ops.push(m);
+        if (m.op === 'attach-pipe-session') D.control({ op: 'pipe-session-open', chan: m.chan, sid: m.sid, pid: 4242, existing: true });
+      },
+    });
+    const dm = new DM({ dataDir: fs.mkdtempSync(path.join(tmp, 'data-')), bundlePath: path.join(tmp, 'no-bundle.js'), version: '0.0.0', transport: { kind: 'stream', getStream: () => hubEnd, hostToken: 'device-fixture-' + 'secret' }, log: () => { } });
+    return { dm, ops, end: () => { try { dm.stop?.(); } catch { } try { hubEnd.emit('close'); devEnd.emit('close'); } catch { } } };
+  };
+  const tryOpen = async (dm, args) => { try { const h = await dm.openPipeSession(args); return { h, ready: await h.ready }; } catch (e) { return { err: e }; } };
+  const older = await clientWorld(DeviceManager, ['pipe-detach']), newer = await clientWorld(DeviceManager, ['pipe-detach', 'pipe-attach-end']);
+  const oldCan = await older.dm.pipeAttachEnd(), newCan = await newer.dm.pipeAttachEnd();
+  const oldOpen = await tryOpen(older.dm, { sid: 'sess-end-1', offset: 'end' });
+  const newOpen = await tryOpen(newer.dm, { sid: 'sess-end-1', offset: 'end' });
+  const withCmd = await tryOpen(newer.dm, { sid: 'sess-end-2', cmd: 'node', args: ['-v'], offset: 'end' });
+  await sleep(20);
+  const attaches = (W) => W.ops.filter((m) => m.op === 'attach-pipe-session' || m.op === 'open-pipe-session');
+  ok(`the client: an OLDER daemon (no pipe-attach-end) is asked NOTHING — pipeAttachEnd() ${oldCan}; openPipeSession({ offset: 'end' }) refused by name (${oldOpen.err && oldOpen.err.code}), no attach sent (${attaches(older).length})`,
+    oldCan === false && oldOpen.err && oldOpen.err.code === 'pipe_attach_end' && attaches(older).length === 0, { oldCan, err: oldOpen.err && oldOpen.err.message, ops: older.ops });
+  ok(`the client: a daemon that says pipe-attach-end — pipeAttachEnd() ${newCan}; ONE attach-pipe-session with offset 'end' (the session opens: pid ${newOpen.ready && newOpen.ready.pid}); an OPEN that names a command is refused 'end' by name, nothing sent for it`,
+    newCan === true && !newOpen.err && newOpen.ready.pid === 4242 && attaches(newer).length === 1 && attaches(newer)[0].op === 'attach-pipe-session' && attaches(newer)[0].offset === 'end' && withCmd.err && withCmd.err.code === 'pipe_attach_end',
+    { newCan, ops: newer.ops, withCmd: withCmd.err && withCmd.err.message });
+  older.end(); newer.end();
+  if (!ungated) ok('RED CONTROL (a client without the gate): the mutant could be made', false);
+  else {
+    const R = await clientWorld(ungated.DeviceManager, ['pipe-detach']);
+    const rOpen = await tryOpen(R.dm, { sid: 'sess-end-3', offset: 'end' });
+    await until(() => attaches(R).length > 0, 1000);
+    ok(`RED CONTROL (a client without the gate): the OLDER daemon IS sent an attach with offset 'end' (${attaches(R).length}) — a daemon that reads it as 0 and replays the session's whole stdout`, attaches(R).length === 1 && attaches(R)[0].offset === 'end' && !rOpen.err, { ops: R.ops });
+    R.end();
+  }
+  const AGD = fs.readFileSync(path.join(REPO, 'src/agentd/agentd.js'), 'utf8');
+  ok('agentd.js: attach-pipe-session hands \'end\' to its tail as it is (every other offset a number, as before), and its hello names pipe-attach-end — the tail itself is fileTail (§9), read above',
+    /if \(msg\.op === 'attach-pipe-session'\) \{[\s\S]{0,400}pipeSessions\.attach\(msg\.sid, msg\.chan, mux, msg\.offset === 'end' \? 'end' : \(Number\(msg\.offset\) \|\| 0\)\);/.test(AGD)
+    && /'pipe-detach' \/\*[^*]*\*\/, 'pipe-attach-end' \/\*[^*]*\*\/, 'device-key'/.test(AGD) && /const tail = AR\.fileTail\(\{ file: P2\.out, offset, fs, send: \(b\) => mux\.data\(chan, b\) \}\);/.test(AGD));
+}
+
 console.log(`\n${fail ? fail + ' FAILED' : 'ALL PASS'} (${pass} passed${fail ? `, ${fail} failed` : ''})`);
 process.exit(fail ? 1 : 0);

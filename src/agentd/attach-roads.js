@@ -83,9 +83,13 @@ function heldPump({ pos = 0, stat, read, send, chunk = 65536 }) {
  *  → { pass(), wake(), close(), held, pos, fd } — pass / wake never throw (a read error ends the pass where it was). */
 function fileTail({ file, offset = 0, send, fs, chunk = 65536 }) {
   let fd = null;
+  const stat = () => { if (fd === null) { try { fd = fs.openSync(file, 'r'); } catch { return null; } } return fs.fstatSync(fd).size; };
+  // B-5a4d (lane bl-keys-misc): offset 'end' = the file's size AT THIS CALL — a reader that took the session's history from its
+  // own file (the hub's re-open of a pipe session reads the wrapper's history file) is sent only what is written from now; a file
+  // not there yet: from its start. Any other offset as before (a number; past the end = the file was rewritten: from its start)
   const pump = heldPump({
-    pos: Math.max(0, Number(offset) || 0), chunk, send,
-    stat: () => { if (fd === null) { try { fd = fs.openSync(file, 'r'); } catch { return null; } } return fs.fstatSync(fd).size; },
+    pos: offset === 'end' ? (stat() ?? 0) : Math.max(0, Number(offset) || 0), chunk, send,
+    stat,
     read: (p, want) => { const b = Buffer.alloc(want); const n = fs.readSync(fd, b, 0, want, p); return n > 0 ? b.subarray(0, n) : null; },
   });
   return {
