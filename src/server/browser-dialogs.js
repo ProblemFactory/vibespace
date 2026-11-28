@@ -628,12 +628,13 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
         const tid = String(p.targetId || '');
         if (w.frameTargets) w.frameTargets.delete(tid); // B-5f2e: a gone frame is no longer said
         const e = w.targets.get(tid);
-        if (!e) return;
+        if (!e) { for (const t of [...w.targets.values()]) frameDocWent(w, t, tid, 'frame-gone', { byTarget: true }); return; }   // B-5f2e (r5720): a filled frame's target gone — its fill ends
         moveTab('page-gone', { profileId: w.profileId }); // B-21cc (r2849): the driver's tab closed moves it to another
         w.targets.delete(tid); if (e.sid) w.sessions.delete(e.sid); if (e.reEnable) clearTimeout(e.reEnable);
         if (w.showLeft) w.showLeft.delete(tid);   // B-bcf8 (r4256): a gone tab is no longer a still picture
         if (e.quiet) clearTimeout(e.quiet);
         const closedCtxId = e.liveFill ? (e.liveFill.isoContextId || 0) : 0;
+        if (e.liveFill && e.liveFill.frame && e.liveFill.frame.tid) { try { LF().clearFilledSecretsForTarget(e.liveFill.frame.tid, closedCtxId); } catch { /* */ } }   // B-5f2e (r5720)
         clearPostLiftOnTab(e);
         if (e.liveFill) clearLiveFillOnTab(w, e, 'tab-closed', { audit: false });
         try { LF().clearFilledSecretsForTarget(tid, closedCtxId); } catch { /* */ }
@@ -653,20 +654,20 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
         if (dlg) { w.open.delete(tid); emit({ kind: 'closed', profileId: w.profileId, targetId: tid, answered: { id: dlg.id, dialog: dlg, how: 'dismissed', by: 'tab-closed', at: now(), targetId: tid } }); withdrawNotices([dlg.id]); }
         return;
       }
-      case 'Target.detachedFromTarget': { const sid = String(p.sessionId || ''); const tid = w.sessions.get(sid); w.sessions.delete(sid); const e = tid && w.targets.get(tid); if (e && e.sid === sid) { e.sid = null; e.enabled = false; pkLeftEnd(w, e, 'detached'); if (e.activeFill) { e.activeFill.contextGone = true; e.activeFill.heldRequests = []; e.activeFill.abort?.(); } } return; } // B-97ae round 2: the session took its authenticator (S12)
+      case 'Target.detachedFromTarget': { const sid = String(p.sessionId || ''); if (w.frameSessions && w.frameSessions.has(sid)) { frameSessionWent(w, sid); return; } /* B-5f2e (r5720): a filled frame's own session went */ const tid = w.sessions.get(sid); w.sessions.delete(sid); const e = tid && w.targets.get(tid); if (e && e.sid === sid) { e.sid = null; e.enabled = false; pkLeftEnd(w, e, 'detached'); if (e.activeFill) { e.activeFill.contextGone = true; e.activeFill.heldRequests = []; e.activeFill.abort?.(); } } return; } // B-97ae round 2: the session took its authenticator (S12)
       // verify r1 A7: a main-frame navigation IN FLIGHT (started, not committed) — a timeout then is the network's
       // verify r2 #5: `navFirst` = the first start of a RUN of navigations none of which committed (a page that starts a new
       // one every 20 s is ONE run — a per-start clock never reached the grace: never hung, never told), `navCount` its size
-      case 'Page.frameStartedNavigating': { const e = tabOf(w, m); if (e && String(p.frameId || '') === e.targetId && !/samedocument/i.test(String(p.navigationType || ''))) { const t = now(); if (!e.navSince) { e.navFirst = t; e.navCount = 0; } e.navSince = t; e.navCount = (e.navCount || 0) + 1; e.navUrl = String(p.url || ''); startHop(e, t); if (e.activeFill) { const navOrigin = BL().originOf(e.navUrl); if (!navOrigin || (e.activeFill.wantOrigin && navOrigin !== e.activeFill.wantOrigin)) e.activeFill.crossNav = navOrigin || 'an unverified page'; else e.activeFill.contextGone = true; e.activeFill.abort?.(); } } return; }
+      case 'Page.frameStartedNavigating': { const e0 = tabOf(w, m); if (e0 && !/samedocument/i.test(String(p.navigationType || ''))) frameDocMoving(w, e0, String(p.frameId || ''), String(p.url || '')); } { const e = tabOf(w, m); if (e && String(p.frameId || '') === e.targetId && !/samedocument/i.test(String(p.navigationType || ''))) { const t = now(); if (!e.navSince) { e.navFirst = t; e.navCount = 0; } e.navSince = t; e.navCount = (e.navCount || 0) + 1; e.navUrl = String(p.url || ''); startHop(e, t); if (e.activeFill) { const navOrigin = BL().originOf(e.navUrl); if (!navOrigin || (e.activeFill.wantOrigin && navOrigin !== e.activeFill.wantOrigin)) e.activeFill.crossNav = navOrigin || 'an unverified page'; else e.activeFill.contextGone = true; e.activeFill.abort?.(); } } return; }
       // lane site-reset: the renderer's OWN request (script / meta refresh / reload / a click's link or form) — measured on
       // 0.38.1: it precedes frameStartedNavigating by ≤ 2 ms; a browser-initiated navigation (the agent's open) has none
       case 'Page.frameRequestedNavigation': { const e = tabOf(w, m); if (e && String(p.frameId || '') === e.targetId) { e.req = { reason: String(p.reason || 'other').slice(0, 40), at: now() }; if (e.activeFill && p.url) { const reqOrigin = BL().originOf(String(p.url)); if (!reqOrigin || (e.activeFill.wantOrigin && reqOrigin !== e.activeFill.wantOrigin)) { e.activeFill.crossNav = reqOrigin || 'an unverified page'; e.activeFill.abort?.(); } } } return; }
-      case 'Page.frameNavigated': { const e = tabOf(w, m); if (e && p.frame && String(p.frame.id || '') === e.targetId && !p.frame.parentId) dropTabFrames(w, e); /* B-5f2e: a new document ⇒ the old one's frames are not said */ if (e && p.frame && String(p.frame.id || '') === e.targetId && !p.frame.parentId && w.prompts.get(e.targetId)?.type === 'file') dropPrompt(w, w.prompts.get(e.targetId), 'navigated');
+      case 'Page.frameNavigated': { const e = tabOf(w, m); if (e && p.frame && String(p.frame.id || '') !== e.targetId) frameDocWent(w, e, String(p.frame.id || ''), 'frame-navigated', { url: String(p.frame.url || '') + String(p.frame.urlFragment || '') }); /* B-5f2e (r5720): a filled frame's document went — its submit */ if (e && p.frame && String(p.frame.id || '') === e.targetId && !p.frame.parentId) dropTabFrames(w, e); /* B-5f2e: a new document ⇒ the old one's frames are not said */ if (e && p.frame && String(p.frame.id || '') === e.targetId && !p.frame.parentId && w.prompts.get(e.targetId)?.type === 'file') dropPrompt(w, w.prompts.get(e.targetId), 'navigated');
         if (e && p.frame && String(p.frame.id || '') === e.targetId && !p.frame.parentId && w.prompts.get(e.targetId)?.native && !NATIVE_SHEET_PAGE_RE.test(String(p.frame.url || ''))) settleNative(w, w.prompts.get(e.targetId)); { const hr = e && p.frame && String(p.frame.id || '') === e.targetId && !p.frame.parentId ? w.prompts.get(e.targetId) : null; if (hr && hr.type === 'http-auth' && !hr.native && w.authReq.has(hr.id)) dropHeldAuth(w, e, hr); } /* B-b56d (its read, S1): the person's tab committed another page — its held sign-in was abandoned (Chrome dropped that request): dropped, its hook read again, never said as «cancelled»; B-1327: a conversation's tab too (it was held to its bound, its For-you item open, then noted «expired») */ /* lane browser-x-in-window: Chrome's own sheet answered (or cancelled) — the tab committed a real page (MEASURED: the sheet itself stands over a `chrome-error://chromewebdata/` commit) */ if (e && p.frame && String(p.frame.id || '') === e.targetId && !p.frame.parentId) { const navUrl = String(p.frame.url || '') + String(p.frame.urlFragment || ''); /* lane chrome-157 (the real-browser claim, scene 16): Chrome sends the fragment APART (frame.urlFragment) — the address the page shows, and the one check reads, is both */ if (navUrl) e.loginNavUrl = navUrl; e.navTextsStale = true; /* lane chrome-157 (the cure of 2026-11-15, 主开发's GO 18:22Z): the tab's url and title stay the browser's own target info for every reader (a busy verdict, site-reset, a takeover card name the tab as the browser names it); the old document's url and title are only marked STALE for the fence's one check, which reads the navigation's own address until the next target info clears the mark (tabCheckTexts) */ e.navSeq = (e.navSeq || 0) + 1; e.navAt = clockNow(); /* B-21cc r2992 (3): its instant, on the /resolve's clock */ e.docId = String(p.frame.loaderId || '') || ('nav:' + (++docSeq)); if (e.activeFill) { const navOrigin = BL().originOf(navUrl); if (!navOrigin || (e.activeFill.wantOrigin && navOrigin !== e.activeFill.wantOrigin)) e.activeFill.crossNav = navOrigin || 'an unverified page'; else e.activeFill.contextGone = true; e.activeFill.abort?.(); } if (e.snapshotRefs) e.snapshotExpiredByNav = true; e.snapshotRefs = null; if (e.inflightCredReqs) e.inflightCredReqs.clear(); clearPostLiftOnTab(e, w); endNav(e); hop(w, e, { url: navUrl }); if (e.liveFill) clearLiveFillOnTab(w, e, 'navigated'); } return; }
       // B-5f2e (line 2): the tab's OWN child frames as its page attaches them — a frame later moved to a process of its own keeps its
       // id (its `iframe` target's id), so the tab knows it even where Chrome gives the target no parentFrameId; 'swap' = moved, kept
-      case 'Page.frameAttached': { const e = tabOf(w, m); if (e && p.frameId) { if (!e.childFrames) e.childFrames = new Set(); if (e.childFrames.size < 256) e.childFrames.add(String(p.frameId).slice(0, 64)); } return; }
-      case 'Page.frameDetached': { const e = tabOf(w, m); if (e && e.childFrames && p.reason !== 'swap') e.childFrames.delete(String(p.frameId || '')); return; }
+      case 'Page.frameAttached': { const e = tabOf(w, m); if (e && p.frameId) { if (!e.childFrames) e.childFrames = new Set(); if (e.childFrames.size < 256) e.childFrames.add(String(p.frameId).slice(0, 64)); if (!e.childParents) e.childParents = new Map(); if (e.childParents.size < 256) e.childParents.set(String(p.frameId).slice(0, 64), String(p.parentFrameId || '').slice(0, 64)); } return; }   // B-5f2e (r5720): its parent too — a frame fill is a DIRECT child's only
+      case 'Page.frameDetached': { const e = tabOf(w, m); if (e && e.childFrames && p.reason !== 'swap') e.childFrames.delete(String(p.frameId || '')); if (e && p.reason !== 'swap') frameDocWent(w, e, String(p.frameId || ''), 'frame-gone'); return; }   // B-5f2e (r5720): a filled frame removed — its fill ends
       case 'Page.navigatedWithinDocument': case 'Page.frameStoppedLoading': {
         const e = tabOf(w, m);
         if (e && m.method === 'Page.navigatedWithinDocument' && String(p.frameId || '') === e.targetId) {
@@ -3378,6 +3379,7 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
             ...(lf.browserKey ? { browserKey: String(lf.browserKey) } : {}),
             hold: holdWordOf(lf),
             refs: refsOfTab(pid, e),
+            ...((lf.frame || lf.frameRow) ? { frame: String((lf.frame && (lf.frame.tid || lf.frame.frameId)) || lf.frameRow || '').slice(0, 64) } : {}),   // B-5f2e: a frame's fill, by the frame's id only
           });
           continue;
         }
@@ -4061,13 +4063,26 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
           ops.push(call(w, 'Fetch.disable', {}, e.sid, interceptTimeoutMs).then(applyFetchResult).catch((err) => applyFetchResult({ error: err })));
         }
       }
+      // B-5f2e (r5720): A FILLED FRAME's OWN FENCE — a frame in a process of its own makes its own requests (measured on the box: with
+      // the tab's interception alone the frame's request was SERVED); its session holds the same mode while its fill is active or live
+      const fx = e.frameFx && e.frameFx.sid && e.frameFx.sid !== e.sid ? e.frameFx : null;
+      const fxWant = fx ? (wantActiveFill ? 'fill' : (wantCred ? 'all' : 'off')) : null;
+      if (fx && fx.mode !== fxWant) {
+        const fxApply = (r) => { if (r && !r.error && !r.timeout) fx.mode = fxWant; else { fx.mode = null; noteFail(fxWant === 'off' ? 'Fetch.disable (the frame)' : 'Fetch.enable (the frame)', r); } };
+        const fxPat = fxWant === 'fill' ? [{ urlPattern: '*', requestStage: 'Request' }, { urlPattern: '*', resourceType: 'Document', requestStage: 'Response' }] : [{ urlPattern: '*', requestStage: 'Request' }];
+        ops.push((fxWant === 'off' ? call(w, 'Fetch.disable', {}, fx.sid, interceptTimeoutMs) : call(w, 'Fetch.enable', { patterns: fxPat, handleAuthRequests: false }, fx.sid, interceptTimeoutMs)).then(fxApply).catch((err) => fxApply({ error: err })));
+      }
+      if (fx && wantCred && !fx.netOn) {
+        ops.push(call(w, 'Network.enable', { maxPostDataSize: 65536, maxResourceBufferSize: 65536, maxTotalBufferSize: 262144 }, fx.sid, interceptTimeoutMs).then((r) => { if (r && !r.error && !r.timeout) fx.netOn = true; else { fx.netOn = false; noteFail('Network.enable (the frame)', r); } }).catch((err) => { fx.netOn = false; noteFail('Network.enable (the frame)', { error: err }); }));
+      } else if (fx && !wantCred && fx.netOn) { fx.netOn = false; ops.push(call(w, 'Network.disable', {}, fx.sid, interceptTimeoutMs).catch(() => {})); }
       if (ops.length) await Promise.all(ops);
       // B-b56d (law 5): a person's tab whose sign-in hook was refused (or came back) is told to the person's window — never a silent dead end
       if (w.mode === 'person' && !w.kernel) { const off = hookAuth && e.fetchMode !== wantFetch; if (off !== !!e.authHookOff) { e.authHookOff = off; emit({ kind: 'prompt-hook', profileId: w.profileId, targetId: e.targetId, armed: !off }); } }
       if (w.mode === 'person' && !w.kernel) { const armedNow = AUTH_FETCH_MODES.has(e.fetchMode); if (armedNow !== !!e.personHookArmed) { e.personHookArmed = armedNow; try { log.log?.(`[browser-dialog] ${w.profileId}: the person's sign-in hook ${armedNow ? 'armed' : 'off'} on tab ${String(e.targetId || '').slice(0, 8)}`); } catch { /* */ } } } // B-b56d cure (5): the hook's state, said once per change
       const fetchOk = e.fetchMode === wantFetch && (!wantActiveFill || (e.fetchMode === 'fill-auth' || e.fetchMode === 'fill-noauth')) && (!wantCred || e.credFetchAll);
       const netOk = !wantCred || Boolean(e.credNetEnabled);
-      const ok = Boolean(e.sid && w.state === 'open' && fetchOk && netOk);
+      const fxOk = !fx || (fx.mode === fxWant && (fxWant === 'off' || !wantCred || fx.netOn));   // B-5f2e (r5720): and the filled frame's own
+      const ok = Boolean(e.sid && w.state === 'open' && fetchOk && netOk && fxOk);
       return { ok, wantFetch, fetchMode: e.fetchMode, wantCred, credNetEnabled: Boolean(e.credNetEnabled), fenceErr: ok ? '' : (failReason || 'request interception is not active on this tab') };
     };
     const prev = e.fetchSyncP || Promise.resolve();
@@ -4372,7 +4387,7 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
       if (persist) syncPersistedLoginFences(w.profileId);
       return;
     }
-    const cst = (why === 'navigated' || why === 'same-doc-nav' || why === 'submitted' || why === 'ceiling' || why === 'box-empty') ? checkTexts(w, e, lf, tabCheckTexts(e), heldVals) : 'clean';
+    const cst = (why === 'navigated' || why === 'frame-navigated' || why === 'same-doc-nav' || why === 'submitted' || why === 'ceiling' || why === 'box-empty') ? checkTexts(w, e, lf, lf.frame ? frameCheckTexts(w, e, lf) : tabCheckTexts(e), heldVals) : 'clean';   // B-5f2e (r5720): a frame's fill is checked on the FRAME's address
     if (cst !== 'clean') {
       lf.valueShown = cst === 'shown';
       lf.holdReason = cst === 'shown' ? BL().HOLD_VALUE_SHOWN : BL().HOLD_UNKNOWN_TYPED;   // (shown: its refusal says so — a reload of this address keeps it, another page or another tab ends it; «cannot tell»: held, the next navigation checked again)
@@ -4385,12 +4400,13 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
     }
     endHoldNotice(w, e, lf);   // (its notice ends with it — by id, and by the key a past hub life filed it under)
     e.liveFill = null;
-    try { LF().clearFilledSecretsForTarget(e.targetId, lf.isoContextId || 0); } catch { /* */ }
+    try { LF().clearFilledSecretsForTarget(secretKeyOf(e, lf), lf.isoContextId || 0); } catch { /* */ }
+    if (lf.frame) releaseFrameSession(w, e, lf.frame.sid);   // B-5f2e (r5720): the filled frame's own session goes with its fill
     if (Array.isArray(lf.stepOtpValues)) lf.stepOtpValues.length = 0;
     if (e.liveFillTimer) { clearTimeout(e.liveFillTimer); e.liveFillTimer = null; }
     if (lf.ceilingNoticeId) { try { forYou?.resolve?.(lf.ceilingNoticeId); } catch { /* */ } }
     if (e.inflightCredReqs) e.inflightCredReqs.clear();
-    if ((why === 'submitted' || why === 'same-doc-nav' || why === 'ceiling' || why === 'box-empty') && prebuiltTargets && Array.isArray(prebuiltTargets.targets) && prebuiltTargets.targets.length > 0 && !lf.postLiftHeld) {
+    if ((why === 'submitted' || why === 'same-doc-nav' || why === 'ceiling' || why === 'box-empty') && prebuiltTargets && Array.isArray(prebuiltTargets.targets) && prebuiltTargets.targets.length > 0 && !lf.postLiftHeld && !lf.frame) {   // (B-5f2e: a frame's fill keeps no post-lift guard — the person submitted)
       const lfSnap = {
         urlAtFill: lf.urlAtFill,
         docId: lf.docId || e.docId || '',   // (lane chrome-157: a guard belongs to the fill's document — its row says which)
@@ -4448,15 +4464,15 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
     if (e.boxLook) return e.boxLook;
     const lf = e.liveFill;
     const p = Promise.resolve().then(async () => {
-      const inMemVals = (LF().valuesForTarget?.(e.targetId, lf.isoContextId || 0) || []).filter((x) => typeof x === 'string' && x);
+      const inMemVals = (LF().valuesForTarget?.(secretKeyOf(e, lf), lf.isoContextId || 0) || []).filter((x) => typeof x === 'string' && x);
       const guardVals = (Array.isArray(e.postLiftGuards) ? e.postLiftGuards : []).flatMap((g) => (g && g.lfSnap ? scrubValuesForLogin(w.profileId, g.lfSnap.loginId, g.lfSnap.also) : []));   // (any secret the hub holds for this tab counts — an earlier fill's too)
       const svs = [...new Set([...scrubValuesForLogin(w.profileId, lf.loginId, lf.also), ...inMemVals, ...guardVals])];
       const otpVals = [...new Set(Array.isArray(lf.stepOtpValues) ? lf.stepOtpValues : [])];
       if (!svs.length && !otpVals.length) return { looked: false };
-      const r = await Promise.resolve().then(() => LF().filledBoxHolds({ call: (m, prm) => call(w, m, prm, e.sid, 1200), contextId: lf.isoContextId, secretValues: svs, wholeOnlyValues: otpVals.length ? otpVals : null })).catch(() => null);
+      const r = await Promise.resolve().then(() => LF().filledBoxHolds({ call: (m, prm) => call(w, m, prm, docSidOf(e, lf), 1200), contextId: lf.isoContextId, secretValues: svs, wholeOnlyValues: otpVals.length ? otpVals : null })).catch(() => null);
       if (e.liveFill !== lf || !plainLiveFill(e) || !r || !r.ok || r.holding > 0) return { looked: true, lifted: false };
       let preTargets = null;
-      try { preTargets = LF().targetsForTab(e.targetId, lf.isoContextId || 0, svs, e.sid, { wholeOnlyValues: otpVals.length ? otpVals : null }); } catch { preTargets = null; }
+      try { preTargets = LF().targetsForTab(secretKeyOf(e, lf), lf.isoContextId || 0, svs, docSidOf(e, lf), { wholeOnlyValues: otpVals.length ? otpVals : null }); } catch { preTargets = null; }
       clearLiveFillOnTab(w, e, 'box-empty', { audit: true, persist: true, prebuiltTargets: preTargets, heldVals: [...svs, ...otpVals] });
       return { looked: true, lifted: e.liveFill !== lf };
     }).catch(() => ({ looked: true, lifted: false })).finally(() => { e.boxLook = null; });
@@ -4477,7 +4493,7 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
       let wipedEmpty = false, wipeTooMuch = false, wipeUnknownHold = false, preTargets = null, heldVals = [];
       try {
         if (w.state === 'open' && e.sid) {
-          const inMemVals = (LF().valuesForTarget?.(e.targetId, lf.isoContextId || 0) || []).filter((x) => typeof x === 'string' && x);
+          const inMemVals = (LF().valuesForTarget?.(secretKeyOf(e, lf), lf.isoContextId || 0) || []).filter((x) => typeof x === 'string' && x);
           const svs = [...new Set([...scrubValuesForLogin(w.profileId, lf.loginId, lf.also), ...inMemVals])];
           const otpVals = [...new Set([...(Array.isArray(lf.stepOtpValues) ? lf.stepOtpValues : [])])];
           heldVals = [...svs, ...otpVals];
@@ -4486,12 +4502,12 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
           const lacksAllSigs = sigs.length === 0 || !sigs.every((sg) => sg && valSigs.some((vs) => vs.len === sg.len && vs.sha256 === sg.sha256));
           if (svs.length > 0 || otpVals.length > 0) {
             if (!lacksAllSigs) {
-              try { preTargets = LF().targetsForTab(e.targetId, lf.isoContextId || 0, svs, e.sid, { wholeOnlyValues: otpVals.length ? otpVals : null }); } catch { preTargets = null; }
+              try { preTargets = LF().targetsForTab(secretKeyOf(e, lf), lf.isoContextId || 0, svs, docSidOf(e, lf), { wholeOnlyValues: otpVals.length ? otpVals : null }); } catch { preTargets = null; }
             }
             const wr = await Promise.resolve().then(() => LF().wipeTabTypedInputs({
-              call: (m, p) => call(w, m, p, e.sid, 1500),
+              call: (m, p) => call(w, m, p, docSidOf(e, lf), 1500),
               oopFrames: (ids, fn) => inspectOopIframes(w, ids, fn),
-              targetId: e.targetId,
+              targetId: secretKeyOf(e, lf),
               contextId: lf.isoContextId || 0,
               secretValues: svs,
               wholeOnlyValues: otpVals.length ? otpVals : null,
@@ -4562,9 +4578,9 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
               } else {
                 preTargets = guardPreTargets;
                 const wr = await Promise.resolve().then(() => LF().wipeTabTypedInputs({
-                  call: (m, p) => call(w, m, p, e.sid, 1500),
+                  call: (m, p) => call(w, m, p, docSidOf(e, lf), 1500),
                   oopFrames: (ids, fn) => inspectOopIframes(w, ids, fn),
-                  targetId: e.targetId,
+                  targetId: secretKeyOf(e, lf),
                   contextId: lf.isoContextId || 0,
                   prebuiltTargets: guardPreTargets,
                   maxScanPositions: wipeMaxScanPositions,
@@ -4573,7 +4589,7 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
                 wipeTooMuch = Boolean(wr && wr.tooMuchText);
               }
             } else {
-              const inMemVals = (LF().valuesForTarget?.(e.targetId, lf.isoContextId || 0) || []).filter((x) => typeof x === 'string' && x);
+              const inMemVals = (LF().valuesForTarget?.(secretKeyOf(e, lf), lf.isoContextId || 0) || []).filter((x) => typeof x === 'string' && x);
               const svs = [...new Set([...scrubValuesForLogin(w.profileId, lf.loginId, lf.also), ...inMemVals])];
               const otpVals = [...new Set([...(Array.isArray(lf.stepOtpValues) ? lf.stepOtpValues : [])])];
               heldVals = [...svs, ...otpVals];
@@ -4582,12 +4598,12 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
               const lacksAllSigs = sigs.length === 0 || !sigs.every((sg) => sg && valSigs.some((vs) => vs.len === sg.len && vs.sha256 === sg.sha256));
               if (svs.length > 0 || otpVals.length > 0) {
                 if (!lacksAllSigs) {
-                  try { preTargets = LF().targetsForTab(e.targetId, lf.isoContextId || 0, svs, e.sid, { wholeOnlyValues: otpVals.length ? otpVals : null }); } catch { preTargets = null; }
+                  try { preTargets = LF().targetsForTab(secretKeyOf(e, lf), lf.isoContextId || 0, svs, docSidOf(e, lf), { wholeOnlyValues: otpVals.length ? otpVals : null }); } catch { preTargets = null; }
                 }
                 const wr = await Promise.resolve().then(() => LF().wipeTabTypedInputs({
-                  call: (m, p) => call(w, m, p, e.sid, 1500),
+                  call: (m, p) => call(w, m, p, docSidOf(e, lf), 1500),
                   oopFrames: (ids, fn) => inspectOopIframes(w, ids, fn),
-                  targetId: e.targetId,
+                  targetId: secretKeyOf(e, lf),
                   contextId: lf.isoContextId || 0,
                   secretValues: svs,
                   wholeOnlyValues: otpVals.length ? otpVals : null,
@@ -4665,7 +4681,9 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
       valueShown: Boolean(info.valueShown),
       restored: Boolean(info.restored),   // (lane chrome-157: a hold a cold restart brought back from the record — it waits for the vault)
       restoredWord: info.restoredWord ? String(info.restoredWord) : null,
+      frameRow: info.frameRow ? String(info.frameRow).slice(0, 64) : null,   // B-5f2e: a cold restart's row of a FRAME's fill (its frame cannot be checked)
       refs: Array.isArray(info.refs) ? info.refs.slice(0, 8).map(String) : null,
+      frame: info.frame && typeof info.frame === 'object' && (info.frame.tid || info.frame.frameId) ? { tid: info.frame.tid ? String(info.frame.tid).slice(0, 64) : null, sid: info.frame.sid ? String(info.frame.sid) : null, frameId: String(info.frame.frameId || info.frame.tid || '').slice(0, 64), origin: String(info.frame.origin || ''), top: String(info.frame.top || ''), url: String(info.frame.url || '').slice(0, 4096) } : null,   // B-5f2e (r5720): a FRAME's fill
       wiping: false,
       ceilingNoticed: false,
       ceilingNoticeId: null,
@@ -4714,6 +4732,11 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
           continue;
         }
         handledTids.add(e.targetId);
+        if (entry.liveFill && entry.liveFill.frame) {   // B-5f2e (the default said to 主开发): a frame's fill is NOT armed again
+          const r = await endFrameFillAfterReturn(w, e, entry.liveFill);
+          if (r !== 'ended') { armLiveFillOnTab(w, e, { ...entry.liveFill, frame: null, targetId: e.targetId, isoContextId: 0, credSigs: [], unknownTyped: true, holdReason: BL().HOLD_UNKNOWN_TYPED }, { persist: false, noTimer: true }); keepLfTids.add(String(e.targetId)); await syncTabFetchMode(w, e); }
+          continue;
+        }
         if (!sameDocument(entry.docId, e.docId)) {
           // a NEW document while the watch was away: released — unless the hub, which still holds what was typed, finds it in the
           // new address or title (the one check), then the tab stays held
@@ -4794,6 +4817,7 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
         restored: true,
         restoredWord: f.hold,
         refs: Array.isArray(f.refs) ? f.refs : [],
+        ...(f.frame ? { frameRow: f.frame } : {}),
       }, { persist: false, noTimer: true });
       await syncTabFetchMode(w, e);
       recordFenceAudit(w.profileId, e.liveFill, 'rearm-hold:' + BL().HOLD_AWAIT_VAULT);
@@ -4825,6 +4849,12 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
         continue;
       }
       const word = lf.restoredWord || 'live';
+      if (lf.frameRow) {   // B-5f2e: a FRAME's fill before the restart — the frame cannot be checked; a new document lifts it, else held as unknown
+        if (!sameDocument(lf.docId, e.docId)) { e.liveFill = null; endHoldNotice(w, e, lf); recordFenceAudit(pid, lf, 'revived-clean-new-document'); }
+        else armLiveFillOnTab(w, e, { targetId: e.targetId, urlAtFill: lf.urlAtFill, docId: lf.docId, origin: lf.origin, browserKey: lf.browserKey, at: lf.at, loginId: refNames[0], unknownTyped: true, holdReason: BL().HOLD_UNKNOWN_TYPED }, { persist: false, noTimer: true });
+        await syncTabFetchMode(w, e);
+        continue;
+      }
       const base = { targetId: e.targetId, urlAtFill: lf.urlAtFill, docId: lf.docId, origin: lf.origin, browserKey: lf.browserKey, at: lf.at, loginId: refNames[0], also: refNames.slice(1).map((n) => ({ loginId: n })), credSigs: vals.map(credSigOf).filter(Boolean), stepOtpValues: [], isoContextId: 0 };
       const st = checkTexts(w, e, base, tabCheckTexts(e), vals);
       if (st !== 'clean') {
@@ -5126,6 +5156,121 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
     if (!e) return null;
     const origins = ST.otherSiteFrameOrigins({ tabUrl: e.url, frames: ST.tabFrameTargets(w.frameTargets, e.targetId, e.childFrames || null) });
     return origins.length ? { origins, text: ST.otherSiteFrameText(origins, null, { kind }) } : null;
+  }
+
+  // ── B-5f2e (r5720 / r5723): THE FRAME's OWN ROAD ───────────────────────────────────────────────────────────────────────────
+  // A vault fill into a sign-in form inside a child frame, matched by THAT frame's own origin as the browser states it. A frame in a
+  // process of its own is attached for the life of its fill on this watch's socket as A SESSION OF ITS TAB (w.sessions maps it to
+  // the tab, so the fence's paused requests, its navigation, its dialogs and its contexts reach the tab's own handlers); its own facts
+  // (its target, its session) are kept in w.frameSessions. A frame of the tab's own process is read on the tab's session by its id.
+  /** The session the filled document is on (the frame's own, else the tab's). */
+  function docSidOf(e, lf) { return (lf && lf.frame && lf.frame.sid) || (e && e.sid) || null; }
+  /** Where the fill's typed values are remembered (LF): a frame in a process of its own by ITS target, else the tab. */
+  function secretKeyOf(e, lf) { return (lf && lf.frame && lf.frame.tid) || (e && e.targetId) || ''; }
+  /** The filled frame's own address now: its target's (kept by the watch's discovery), else the one its navigation said. */
+  function frameUrlOf(w, lf) { const f = lf && lf.frame; if (!f) return ''; const kept = f.tid && w.frameTargets ? w.frameTargets.get(f.tid) : null; return String((kept && kept.url) || f.url || ''); }
+  /** The one check (a value shown) on a frame's fill reads THE FRAME's address — the tab's own address and title are not where it typed. */
+  function frameCheckTexts(w, e, lf) { return [frameUrlOf(w, lf)].filter(Boolean); }
+  /** Does the tab hold a frame of `origin` (its kept frames of a process of their own, or a child of its frame tree)? Zero calls. */
+  function tabHoldsFrameOf(w, e, tree, origin) {
+    const want = BL().originOf(origin); if (!want || !e) return false;
+    for (const f of ST.tabFrameTargets(w.frameTargets || new Map(), e.targetId, e.childFrames || null)) if (BL().originOf(f.url) === want) return true;
+    let hit = false;
+    const walk = (t, d) => { if (hit || !t || d > 16) return; for (const c of Array.isArray(t.childFrames) ? t.childFrames.slice(0, 64) : []) { if (c && c.frame && BL().originOf(String(c.frame.url || '')) === want) { hit = true; return; } walk(c, d + 1); } };
+    walk(tree, 0);
+    return hit;
+  }
+  /** The filled frame's own session ends (its fill ended, or the fill did not take): detached, forgotten. */
+  function releaseFrameSession(w, e, sid) {
+    const id = String(sid || '');
+    if (!id || !w || id === (e && e.sid)) return;
+    if (e && e.frameFx && e.frameFx.sid === id) e.frameFx = null;
+    const known = w.frameSessions && w.frameSessions.has(id);
+    if (w.frameSessions) w.frameSessions.delete(id);
+    if (w.sessions && w.sessions.get(id) === (e && e.targetId)) w.sessions.delete(id);
+    if (known && w.state === 'open') settle(call(w, 'Target.detachFromTarget', { sessionId: id }, null, 1500));
+  }
+  /** A filled frame's own session went (Chrome detached it): the frame's fill ends on that road. */
+  function frameSessionWent(w, sid) {
+    const fs = w.frameSessions.get(sid); w.frameSessions.delete(sid); w.sessions.delete(sid);
+    const e = fs ? w.targets.get(fs.tab) : null;
+    if (!e) return;
+    if (e.frameFx && e.frameFx.sid === sid) e.frameFx = null;
+    if (e.activeFill && e.activeFill.frame && e.activeFill.frame.sid === sid) { e.activeFill.contextGone = true; e.activeFill.heldRequests = []; e.activeFill.abort?.(); }
+    if (e.liveFill && e.liveFill.frame && e.liveFill.frame.sid === sid) clearLiveFillOnTab(w, e, 'frame-gone', { audit: true });
+  }
+  /** A filled frame STARTS another document: an active fill is aborted (its readings no longer stand). */
+  function frameDocMoving(w, e, frameId, url) {
+    const af = e && e.activeFill;
+    if (!af || !af.frame || !frameId || frameId !== af.frame.frameId) return;
+    const o = BL().originOf(url);
+    af.frameNav = url || 'another page';
+    if (!o || (af.wantOrigin && o !== af.wantOrigin)) af.crossNav = o || 'an unverified page'; else af.contextGone = true;
+    af.abort?.();
+  }
+  /** A filled frame's document WENT (navigated — its submit — removed, its target gone): the fill on it ends by that road. */
+  function frameDocWent(w, e, id, why, { url = '', byTarget = false } = {}) {
+    if (!e || !id) return;
+    const af = e.activeFill;
+    if (af && af.frame && (byTarget ? af.frame.tid === id : af.frame.frameId === id)) { af.contextGone = true; af.heldRequests = []; af.abort?.(); }
+    const lf = e.liveFill;
+    if (!lf || !lf.frame || (byTarget ? lf.frame.tid !== id : lf.frame.frameId !== id)) return;
+    if (url) lf.frame.url = url.slice(0, 4096);
+    clearLiveFillOnTab(w, e, why === 'frame-navigated' ? 'frame-navigated' : 'frame-gone', { audit: true });
+  }
+  /** THE FRAME ROAD's OPENING: the frame the hub's own ref resolved into — a DIRECT child of the tab's page — attached (a frame of a
+   *  process of its own) and read as the browser states it. Refused by name, nothing filled: a frame inside another frame
+   *  (login_frame_nested); a frame whose origin cannot be read — opaque, unattached, a reading that did not answer
+   *  (login_frame_unreadable); readings that disagree (login_phishing). → { ok, sid, frameTid, frameId, iso, url() } */
+  async function openFrameForFill(w, e, refEntry, iso, callForFill) {
+    const said = (code, error) => ({ ok: false, code, error });
+    const unreadable = (why) => said('login_frame_unreadable', `the frame the field sits in cannot be read as a site (${why}) — nothing was filled; ask the user to sign in there in the live view`);
+    const frameId = String((refEntry && refEntry.frameId) || '');
+    const ftid = refEntry && refEntry.frameTargetId ? String(refEntry.frameTargetId) : (w.frameTargets && w.frameTargets.has(frameId) ? frameId : '');
+    const top = String(iso.topFrameId || e.targetId);
+    const kept = ftid && w.frameTargets ? w.frameTargets.get(ftid) : null;
+    const inTopTree = Boolean(iso.frameTree && Array.isArray(iso.frameTree.childFrames) && iso.frameTree.childFrames.some((c) => c && c.frame && String(c.frame.id) === frameId));   // (a direct child the page's own frame tree lists)
+    const parent = String((kept && kept.parent) || (refEntry && refEntry.parentFrameId) || (e.childParents && e.childParents.get(ftid || frameId)) || (inTopTree ? top : ''));
+    if (!frameId) return unreadable('no frame');
+    if (parent !== top) return said('login_frame_nested', 'the field sits in a frame inside another frame — VibeSpace fills a sign-in in a frame of the page itself only; nothing was filled; ask the user to sign in there in the live view');
+    if (!ftid) {   // a frame of the tab's own process
+      const fi = await LF().openIsolatedChildOrigin({ call: (m, p) => callForFill(m, p, e.sid), frameId });
+      if (!fi.ok) return fi.opaque ? unreadable(fi.code === 'origin_mismatch' ? 'an opaque origin' : 'its readings did not answer') : said('login_phishing', `the frame's address (${fi.browserOrigin || 'none'}) and its document's origin disagree — nothing was filled`);
+      return { ok: true, sid: e.sid, frameTid: null, frameId, iso: fi, url: () => String(fi.url || '') };
+    }
+    const a = await call(w, 'Target.attachToTarget', { targetId: ftid, flatten: true }, null, 2000);
+    const sid = a && !a.timeout && !a.error && a.result && a.result.sessionId ? String(a.result.sessionId) : '';
+    if (!sid) return unreadable('its frame could not be attached');
+    if (!w.frameSessions) w.frameSessions = new Map();
+    w.frameSessions.set(sid, { tab: e.targetId, frameTid: ftid });
+    w.sessions.set(sid, e.targetId);
+    const pe = await call(w, 'Page.enable', {}, sid, 1500);   // (its navigation — its submit — is heard)
+    if (!pe || pe.timeout || pe.error) { releaseFrameSession(w, e, sid); return unreadable('its frame did not answer'); }
+    const fi = await LF().openIsolatedOrigin({ call: (m, p) => callForFill(m, p, sid), browserCall: (m, p) => callForFill(m, p, null), targetId: ftid, trackedUrl: () => String(((w.frameTargets && w.frameTargets.get(ftid)) || {}).url || '') });
+    if (!fi.ok) { releaseFrameSession(w, e, sid); return fi.opaque || !fi.mismatch ? unreadable(fi.mismatch ? 'an opaque origin' : 'its readings did not answer') : said('login_phishing', `the frame's address (${fi.browserOrigin || 'none'}) and its document's origin disagree — nothing was filled`); }
+    if (fi.topFrameId !== frameId) { releaseFrameSession(w, e, sid); return unreadable('another document than the field\'s'); }
+    return { ok: true, sid, frameTid: ftid, frameId, iso: fi, url: () => String(((w.frameTargets && w.frameTargets.get(ftid)) || {}).url || fi.url || '') };
+  }
+  /** The watch's socket came back while a frame's fill stood (B-5f2e default, said to 主开发 at the build): it is NOT armed again. The
+   *  frame's typed values are wiped if the frame is still there (matched values only), and the fill ends — the person fills again. */
+  async function endFrameFillAfterReturn(w, e, lf0) {
+    const f = lf0 && lf0.frame ? lf0.frame : {};
+    const key = f.tid || e.targetId;
+    let sid = null, attached = false, gone = false, verified = false;
+    try {
+      if (f.tid) {
+        const g = await call(w, 'Target.getTargets', {}, null, 2000);
+        const has = ((g && g.result && g.result.targetInfos) || []).some((t) => t && t.type === 'iframe' && String(t.targetId) === String(f.tid));
+        if (has) { const a = await call(w, 'Target.attachToTarget', { targetId: String(f.tid), flatten: true }, null, 2000); sid = a && a.result && a.result.sessionId ? String(a.result.sessionId) : null; attached = Boolean(sid); } else gone = true;
+      } else sid = e.sid;
+      const svs = [...new Set([...scrubValuesForLogin(w.profileId, lf0.loginId, lf0.also), ...((LF().valuesForTarget?.(key, 0)) || [])])].filter((x) => typeof x === 'string' && x);
+      const wr = sid && svs.length ? await LF().wipeTabTypedInputs({ call: (m, prm) => call(w, m, prm, sid, 1500), targetId: key, contextId: 0, secretValues: svs, allowTypedHeuristic: false, maxScanPositions: wipeMaxScanPositions }).catch(() => null) : null;
+      verified = Boolean(wr && wr.ok === true && wr.verifiedEmpty === true);
+    } catch { /* best effort: the fill ends whatever the wipe answered */ }
+    if (attached) settle(call(w, 'Target.detachFromTarget', { sessionId: sid }, null, 1500));
+    try { LF().clearFilledSecretsForTarget(key); } catch { /* */ }
+    recordFenceAudit(w.profileId, lf0, gone || verified ? 'frame-socket-dropped' : 'frame-socket-dropped-held');
+    return gone || verified ? 'ended' : 'held';
   }
 
   async function inspectOopIframes(w, treeFrameIds, visit) {
@@ -5513,12 +5658,14 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
       heldRequests: [],
     } : null;
 
+    let frameRoad = null;   // B-5f2e (r5720): set when the field sits in a child frame — that frame's session, its readings, its address
     const releaseActiveFill = async () => {
       try {
         if (myQueueEntry && e.activeFills) e.activeFills.delete(myQueueEntry);
         if (e.credPreArming) e.credPreArming = false;
         const af = e.activeFill === myActiveFill ? myActiveFill : null;
         if (af) e.activeFill = null;
+        if (frameRoad && !(e.liveFill && e.liveFill.frame && e.liveFill.frame.sid === frameRoad.sid)) releaseFrameSession(w, e, frameRoad.sid);   // B-5f2e: a frame fill that did not take lets its frame go
         await syncTabFetchMode(w, e);
         if (af && Array.isArray(af.heldRequests) && af.heldRequests.length) {
           const held = af.heldRequests.splice(0);
@@ -5547,6 +5694,7 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
       fm && fm.ok && e.sid && w.state === 'open'
       && (!myActiveFill || e.fetchMode === 'fill-auth' || e.fetchMode === 'fill-noauth')
       && (!needCred || (e.credNetEnabled && e.credFetchAll))
+      && (!frameRoad || !e.frameFx || !e.frameFx.sid || e.frameFx.sid === e.sid || (e.frameFx.sid === frameRoad.sid && (myActiveFill ? e.frameFx.mode === 'fill' : (e.frameFx.mode === 'fill' || e.frameFx.mode === 'all')) && (!needCred || e.frameFx.netOn)))   // B-5f2e (r5720): the filled frame's own fence too
     );
 
     const runActiveFill = async () => {
@@ -5584,7 +5732,7 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
     }
 
     // Gate 3: Browser-truth origin check (`login_phishing`) BEFORE page/frame/ref inspection.
-    const pre = logins.resolveFill({
+    let pre = logins.resolveFill({
       tabOrigin: iso.origin,
       inFrame: false,
       skipOrigin: false,
@@ -5598,8 +5746,12 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
       profileId: pid,
       checkOnly: true,
     });
-    if (!pre || !pre.ok) return pre || { ok: false, code: 'bad_request', error: 'invalid vault fill request' };
-    if (myActiveFill) {
+    // B-5f2e (r5720): a login of ANOTHER SITE than the tab's, while the tab holds a frame of THAT site, may be filled on the frame's own
+    // road — only by a ref, and only if the ref's field sits in such a frame (below): that frame's own readings are then the verdict
+    const pre0 = pre;
+    const frameSite = Boolean(isRef && pre && !pre.ok && pre.code === 'login_phishing' && earlyWantOrigin && earlyWantOrigin !== iso.origin && tabHoldsFrameOf(w, e, iso.frameTree, earlyWantOrigin));
+    if (!frameSite && (!pre || !pre.ok)) return pre || { ok: false, code: 'bad_request', error: 'invalid vault fill request' };
+    if (myActiveFill && !frameSite) {
       myActiveFill.wantOrigin = pre.origin;
       myActiveFill.topFrameId = iso.topFrameId || e.targetId;
       myActiveFill.isoContextId = Number(iso.contextId) || 0;
@@ -5652,24 +5804,36 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
       }
       const preInFrame = Boolean(refEntry.inFrame || (refEntry.frameId && String(refEntry.frameId) !== iso.topFrameId));
       if (preInFrame) {
-        return {
-          ok: false,
-          code: 'login_in_frame',
-          error: "the target element is inside a frame — Vault fill only fills the top page's fields; ask the user to sign in there in the live view",
-        };
+        // B-5f2e (r5720 / r5723): THE FRAME's OWN ROAD. The frame the hub's own ref resolved into is opened and read as the browser
+        // states it; ITS origin is matched against the login (never the top page's, never a name the page or the agent gives)
+        if (generate || (parsedEarlySpec && parsedEarlySpec.ok && parsedEarlySpec.isNew)) return { ok: false, code: 'login_frame_generate', error: 'a generated login or a new registration fills a top page only — nothing was filled; ask the user to sign up there in the live view' };
+        const fo = await openFrameForFill(w, e, refEntry, iso, callForFill);
+        if (!fo.ok) return fo;
+        frameRoad = fo;
+        if (e.liveFill && !(e.liveFill.frame && e.liveFill.frame.frameId === fo.frameId)) return { ok: false, code: 'login_fill_live', error: 'another sign-in filled on this tab is still unsubmitted — nothing was filled in the frame; the user submits it first' };
+        e.frameFx = fo.sid !== e.sid ? { sid: fo.sid, mode: null, netOn: false } : null;
+        if (myActiveFill) myActiveFill.frame = { tid: fo.frameTid, sid: fo.sid, frameId: fo.frameId };
+        const fmF = myActiveFill ? await syncTabFetchMode(w, e) : { ok: true };
+        if (myActiveFill && !fenceConfirmed(fmF, false)) return { ok: false, code: 'login_fence_unavailable', error: `refused to fill without active request interception on the frame (${(fmF && fmF.fenceErr) || 'Fetch.enable not confirmed'}) — nothing was filled` };
+        pre = logins.resolveFill({ tabOrigin: fo.iso.origin, inFrame: false, skipOrigin: false, spec, generate: !!generate, user, facts, conv, actor, owners, profileId: pid, checkOnly: true });
+        if (!pre || !pre.ok) return pre && pre.code === 'login_phishing' ? { ...pre, error: `the frame the field sits in is on ${fo.iso.origin} (inside ${iso.origin}), not ${earlyWantOrigin || 'the login\'s site'} — nothing was filled` } : (pre || { ok: false, code: 'bad_request', error: 'invalid vault fill request' });
+        if (pre.isNew) return { ok: false, code: 'login_frame_generate', error: 'a new registration fills a top page only — nothing was filled; ask the user to sign up there in the live view' };
+        if (myActiveFill) { myActiveFill.wantOrigin = pre.origin; myActiveFill.topFrameId = fo.iso.topFrameId; myActiveFill.isoContextId = Number(fo.iso.contextId) || 0; }
       }
     }
+    if (frameSite && !frameRoad) return pre0;   // B-5f2e: a login of another site whose field is not in a frame of that site — refused as before
     if (checkOnly) return pre;
 
     const prevLf = e.liveFill ? { ...e.liveFill } : null;
     let resolved = null;
     const res = await LF().fillVaultElement({
-      call: (m, p) => callForFill(m, p, e.sid),
+      call: (m, p) => callForFill(m, p, frameRoad ? frameRoad.sid : e.sid),
       browserCall: (m, p) => callForFill(m, p, null),
       oopFrames: (ids, fn) => inspectOopIframes(w, ids, fn),
-      targetId: e.targetId,
-      trackedUrl: () => tabLoginUrlOf(e),
-      iso,
+      targetId: frameRoad && frameRoad.frameTid ? frameRoad.frameTid : e.targetId,
+      trackedUrl: frameRoad ? () => frameRoad.url() : () => tabLoginUrlOf(e),
+      iso: frameRoad ? frameRoad.iso : iso,
+      frameRoad: Boolean(frameRoad),   // B-5f2e (r5720)
       profileId: pid,
       origin: pre.origin,
       target: tgtStr,
@@ -5701,9 +5865,10 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
               return { ok: false, code: 'login_phishing', error: `the tab started navigating to ${inFlightOrigin || 'an unverified page'}, not ${pre.origin} — nothing was filled` };
             }
           }
-          const curTabOrigin = BL().originOf(tabLoginUrlOf(e));
+          if (frameRoad && myActiveFill.frameNav) return { ok: false, code: 'login_form_changed', error: 'the frame navigated during typing preparation — nothing was filled' };   // B-5f2e
+          const curTabOrigin = BL().originOf(frameRoad ? frameRoad.url() : tabLoginUrlOf(e));
           if (curTabOrigin && curTabOrigin !== pre.origin) {
-            return { ok: false, code: 'login_phishing', error: `the tab is on ${curTabOrigin}, not ${pre.origin} — nothing was filled` };
+            return { ok: false, code: 'login_phishing', error: `the ${frameRoad ? 'frame' : 'tab'} is on ${curTabOrigin}, not ${pre.origin} — nothing was filled` };
           }
           if (myActiveFill.contextGone || e.navSince || (e.navSeq || 0) !== myActiveFill.navSeqAtStart) {
             return { ok: false, code: 'login_form_changed', error: 'the page navigated during typing preparation — nothing was filled' };
@@ -5716,7 +5881,7 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
       },
       resolveValue: () => {
         resolved = logins.resolveFill({
-          tabOrigin: iso.origin,
+          tabOrigin: frameRoad ? frameRoad.iso.origin : iso.origin,   // B-5f2e: the frame's own origin on its road
           inFrame: false,
           spec,
           generate: !!generate,
@@ -5766,10 +5931,12 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
             });
           }
         }
+        const fIso = frameRoad ? frameRoad.iso : iso;   // B-5f2e: a frame's fill is recorded on ITS document (address, site), its frame named
         armLiveFillOnTab(w, e, {
-          urlAtFill: iso.url || tabLoginUrlOf(e),
+          urlAtFill: fIso.url || (frameRoad ? frameRoad.url() : tabLoginUrlOf(e)),
           origin: resolved.origin,
-          site: (prevLf && prevLf.site) || (iso.frameTree && iso.frameTree.frame && typeof iso.frameTree.frame.domainAndRegistry === 'string' ? iso.frameTree.frame.domainAndRegistry : ''),
+          site: (prevLf && prevLf.site) || (fIso.frameTree && fIso.frameTree.frame && typeof fIso.frameTree.frame.domainAndRegistry === 'string' ? fIso.frameTree.frame.domainAndRegistry : ''),
+          frame: frameRoad ? { tid: frameRoad.frameTid, sid: frameRoad.sid, frameId: frameRoad.frameId, origin: frameRoad.iso.origin, top: iso.origin, url: frameRoad.url() } : null,
           user: resolved.user,
           loginId: resolved.name,
           browserKey: (target && target.browserKey) || null,
@@ -5811,9 +5978,9 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
           ...(prevLf && prevLf.loginId ? scrubValuesForLogin(pid, prevLf.loginId) : []),
         ];
         const wr = await Promise.resolve().then(() => LF().wipeTabTypedInputs({
-          call: (m, p) => call(w, m, p, e.sid, 1500),
+          call: (m, p) => call(w, m, p, frameRoad ? frameRoad.sid : e.sid, 1500),
           oopFrames: (ids, fn) => inspectOopIframes(w, ids, fn),
-          targetId: e.targetId,
+          targetId: frameRoad && frameRoad.frameTid ? frameRoad.frameTid : e.targetId,
           contextId: Number(res && res.contextId) || (e.liveFill && e.liveFill.isoContextId) || 0,
           secretValues: svs,
           wholeOnlyValues: e.liveFill && Array.isArray(e.liveFill.stepOtpValues) ? e.liveFill.stepOtpValues : null,
@@ -5845,6 +6012,7 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
       ok: true,
       entry: resolved.name,
       origin: resolved.origin,
+      ...(frameRoad ? { frame: { origin: frameRoad.iso.origin, top: iso.origin } } : {}),   // B-5f2e: the frame's site and the page that frames it
       user: resolved.user,
       field: resolved.field,
       slot: resolved.slot,

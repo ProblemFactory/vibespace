@@ -1261,7 +1261,7 @@ async function openIsolatedOrigin({ call, browserCall = null, sessionId = undefi
     if (allAgree) break;
     const transientRedirectSkew = attempt < REDIRECT_SETTLE_TRIES && frameOrigin && secOrigin && isoOrigin && frameOrigin === secOrigin && frameOrigin === isoOrigin;
     if (!transientRedirectSkew) {
-      return { ok: false, code: 'origin_mismatch', mismatch: true, browserOrigin: trackedOrigin || targetOrigin || frameOrigin, isoOrigin, targetId: resolvedTargetId };
+      return { ok: false, code: 'origin_mismatch', mismatch: true, opaque: !(frameOrigin && secOrigin && targetOrigin && isoOrigin), browserOrigin: trackedOrigin || targetOrigin || frameOrigin, isoOrigin, targetId: resolvedTargetId };
     }
     await sleepMs(REDIRECT_SETTLE_MS);
   }
@@ -1269,7 +1269,7 @@ async function openIsolatedOrigin({ call, browserCall = null, sessionId = undefi
   if (!frameOrigin || !secOrigin || !targetOrigin || !isoOrigin
     || frameOrigin !== secOrigin || frameOrigin !== targetOrigin || frameOrigin !== isoOrigin
     || (trackedOrigin && trackedOrigin !== frameOrigin)) {
-    return { ok: false, code: 'origin_mismatch', mismatch: true, browserOrigin: trackedOrigin || targetOrigin || frameOrigin, isoOrigin, targetId: resolvedTargetId };
+    return { ok: false, code: 'origin_mismatch', mismatch: true, opaque: !(frameOrigin && secOrigin && targetOrigin && isoOrigin), browserOrigin: trackedOrigin || targetOrigin || frameOrigin, isoOrigin, targetId: resolvedTargetId };
   }
 
   return {
@@ -1281,6 +1281,33 @@ async function openIsolatedOrigin({ call, browserCall = null, sessionId = undefi
     url: targetUrl || frameUrl,
     targetId: resolvedTargetId,
   };
+}
+
+/** B-5f2e (r5720): A CHILD FRAME OF THE TAB's OWN PROCESS — its origin read as the browser states it, two ways that must agree: its
+ *  frame-tree entry (address and securityOrigin, the tab's Page.getFrameTree) and location.origin in the hub's own isolated world
+ *  inside that frame. A reading that does not answer, or answers an opaque origin, is `opaque` (the frame road refuses it as
+ *  unreadable). Returns the shape of openIsolatedOrigin's answer for that frame: its `topFrameId` is THE FRAME's id. */
+async function openIsolatedChildOrigin({ call, sessionId = undefined, frameId = '' } = {}) {
+  const send = makeSend(call, null, sessionId);
+  const want = String(frameId || '');
+  if (!want) return { ok: false, code: 'no_frame', opaque: true };
+  const ftRes = await send('Page.getFrameTree', {});
+  const ft = ftRes && !ftRes.timeout && !ftRes.error && ftRes.result ? ftRes.result.frameTree : null;
+  let node = null;
+  const walk = (t, depth) => { if (!t || node || depth > 16) return; if (t.frame && String(t.frame.id) === want) { node = t; return; } for (const k of Array.isArray(t.childFrames) ? t.childFrames.slice(0, MAX_CHILD_FRAMES) : []) walk(k, depth + 1); };
+  walk(ft, 0);
+  const fr = node && node.frame ? node.frame : null;
+  if (!fr) return { ok: false, code: 'no_frame', opaque: true };
+  const frameOrigin = BL.originOf(String(fr.url || ''));
+  const secOrigin = typeof fr.securityOrigin === 'string' && fr.securityOrigin && fr.securityOrigin !== 'null' ? BL.originOf(fr.securityOrigin) : null;
+  const iwRes = await send('Page.createIsolatedWorld', { frameId: want, worldName: WORLD_NAME, grantUniveralAccess: false });
+  const contextId = iwRes && !iwRes.timeout && !iwRes.error && iwRes.result ? Number(iwRes.result.executionContextId) : 0;
+  if (!Number.isInteger(contextId) || contextId <= 0) return { ok: false, code: 'no_isolated_world', opaque: true };
+  const raw = await evalInWorld(send, contextId, ORIGIN_CHECK_EXPR);
+  const isoOrigin = raw && raw.ok ? BL.originOf(raw.isoOrigin || raw.isoHref) : null;
+  if (!(frameOrigin && secOrigin && isoOrigin)) return { ok: false, code: 'origin_mismatch', mismatch: true, opaque: true, browserOrigin: frameOrigin || secOrigin, isoOrigin };
+  if (frameOrigin !== secOrigin || frameOrigin !== isoOrigin) return { ok: false, code: 'origin_mismatch', mismatch: true, opaque: false, browserOrigin: frameOrigin, isoOrigin };
+  return { ok: true, frameTree: node, topFrameId: want, parentId: fr.parentId ? String(fr.parentId) : '', contextId, origin: frameOrigin, url: String(fr.url || ''), targetId: null };
 }
 
 function normSpace(s) {
@@ -1648,7 +1675,7 @@ async function resolveSnapshotRef({
       const qSub = await queryFrameMatchesForRef(send, String(sub.id), true, wantRole, wantName, { isTooLarge, isTimedOut, maxNodes });
       if (!qSub.ok) return capError(Boolean(qSub.timedOut), Boolean(qSub.nodesExceeded), Boolean(qSub.cdpError));
       if (qSub.matches.length > rem) {
-        return { ok: true, entry: qSub.matches[rem] };
+        return { ok: true, entry: { ...qSub.matches[rem], parentFrameId: sub.parentId ? String(sub.parentId) : '' } };   // B-5f2e (r5720): the frame it sits in, and that frame's parent
       }
       rem -= qSub.matches.length;
     }
@@ -1667,7 +1694,7 @@ async function resolveSnapshotRef({
       const qOop = await queryFrameMatchesForRef(oop.send, oopFid, true, wantRole, wantName, { isTooLarge, isTimedOut, maxNodes });
       if (!qOop.ok) return capError(Boolean(qOop.timedOut), Boolean(qOop.nodesExceeded), Boolean(qOop.cdpError));
       if (qOop.matches.length > rem) {
-        return { ok: true, entry: qOop.matches[rem] };
+        return { ok: true, entry: { ...qOop.matches[rem], frameTargetId: String(inf.targetId), parentFrameId: inf.parentFrameId ? String(inf.parentFrameId) : '' } };   // B-5f2e (r5720): a frame in a process of its own — its target
       }
       rem -= qOop.matches.length;
     }
@@ -1704,6 +1731,7 @@ async function fillVaultElement({
   preArmIntercept = null,
   guardBeforeInsert = null,
   onBeforeInsert = null,
+  frameRoad = false,   // B-5f2e (r5720): `iso` is a FRAME's own (the frame road); the field must sit in THAT frame, by ref
 } = {}) {
   if (typeof call !== 'function') {
     return { ok: false, code: 'browser_unavailable', error: 'no CDP session is open on the target tab' };
@@ -1734,13 +1762,16 @@ async function fillVaultElement({
   const ctxKey = String(iso.targetId || targetId || sessionId || '');
   const pidStr = String(profileId || '');
   const isRef = /^@[A-Za-z0-9_-]+$/.test(targetStr);
+  if (frameRoad && !isRef) {
+    return { ok: false, code: 'login_in_frame', error: `a sign-in inside a frame is filled by its field's ref only — use the field's ref from \`vibespace-browser snapshot -i\`; nothing was filled` };
+  }
 
   // 2. Resolve target node identity into `window.vsFillTarget` inside the top-level isolated world.
   if (isRef) {
     if (!refEntry || !Number.isInteger(refEntry.backendNodeId) || refEntry.backendNodeId <= 0) {
       return { ok: false, code: 'target_not_found', error: `unknown or stale ref ${targetStr} — run vibespace-browser snapshot -i on the current tab first` };
     }
-    if (refEntry.inFrame || (refEntry.frameId && String(refEntry.frameId) !== iso.topFrameId)) {
+    if ((refEntry.inFrame && !frameRoad) || (refEntry.frameId && String(refEntry.frameId) !== iso.topFrameId)) {
       return { ok: false, code: 'login_in_frame', error: `target ${targetStr} sits inside a frame — Vault fill only fills the top page's fields; ask the user to sign in there in the live view` };
     }
     const descRes = await send('DOM.describeNode', { backendNodeId: refEntry.backendNodeId });
@@ -2060,6 +2091,7 @@ async function wipeTabTypedInputs({ call, oopFrames = null, sessionId = undefine
 
 module.exports = {
   openIsolatedOrigin,
+  openIsolatedChildOrigin, // B-5f2e (r5720)
   resolveSnapshotRef,
   ownFrameTargetInfos, // B-5f2e (line 2)
   fillVaultElement,

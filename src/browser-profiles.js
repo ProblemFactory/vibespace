@@ -1483,6 +1483,7 @@ function normalizeLoginFenceState(v) {
       ...(typeof f.browserKey === 'string' && f.browserKey ? { browserKey: String(f.browserKey).slice(0, 40) } : {}),
       hold: f.hold,
       refs: (Array.isArray(f.refs) ? f.refs : []).filter(refId).slice(0, 8),
+      ...(typeof f.frame === 'string' && f.frame ? { frame: String(f.frame).slice(0, 64) } : {}),   // B-5f2e: a frame's fill — the frame's id only
     });
   }
   const fences = [...byTarget.values()].slice(-32);

@@ -1042,18 +1042,18 @@ function otherSiteFrameOrigins({ tabUrl = '', frames = [] } = {}) {
  *    listed   — a snapshot whose listing holds fields under an Iframe: fill and press them by their refs
  *    unlisted — a snapshot that lists no field inside a frame: the frame is empty, or has not loaded yet
  *    selector — the driver's «not found» of a page selector / `frame <css>`: use the field's ref from the snapshot
- *    vault    — the vault's refusal: it does not fill into another site's frame
+ *    vault    — the vault's refusal of a selector (or a field it could not reach): it fills a frame's own site's login by the field's REF
  *  Every kind: whose frame (its web origin) and, for a sign-in, the user in the live view. Never that the driver cannot reach the
  *  frame: by ref it can (2.369.413 said otherwise). */
 const OTHER_SITE_FRAME_WORDS = Object.freeze({
-  listed: ['This page holds a frame from {origin} (another site): the fields listed above under an Iframe are inside the page\'s frames — fill and press them by their refs; the vault does not fill into another site\'s frame: if it holds a sign-in, ask the user to sign in there in the live view',
-    'This page holds frames from {origins} (other sites): the fields listed above under an Iframe are inside the page\'s frames — fill and press them by their refs; the vault does not fill into another site\'s frame: if one holds a sign-in, ask the user to sign in there in the live view'],
-  unlisted: ['This page holds a frame from {origin} (another site): its fields are not listed (the frame is empty, or has not loaded yet: take the snapshot again); the vault does not fill into another site\'s frame: if it holds a sign-in, ask the user to sign in there in the live view',
-    'This page holds frames from {origins} (other sites): their fields are not listed (a frame is empty, or has not loaded yet: take the snapshot again); the vault does not fill into another site\'s frame: if one holds a sign-in, ask the user to sign in there in the live view'],
-  selector: ['This page holds a frame from {origin} (another site): a page selector and `frame <css>` do not reach into it — use the field\'s ref from `snapshot -i` (fill and press by ref); the vault does not fill into another site\'s frame: if it holds a sign-in, ask the user to sign in there in the live view',
-    'This page holds frames from {origins} (other sites): a page selector and `frame <css>` do not reach into them — use the field\'s ref from `snapshot -i` (fill and press by ref); the vault does not fill into another site\'s frame: if one holds a sign-in, ask the user to sign in there in the live view'],
-  vault: ['This page holds a frame from {origin} (another site): the vault does not fill into another site\'s frame — if it holds a sign-in, ask the user to sign in there in the live view',
-    'This page holds frames from {origins} (other sites): the vault does not fill into another site\'s frame — if one holds a sign-in, ask the user to sign in there in the live view'],
+  listed: ['This page holds a frame from {origin} (another site): the fields listed above under an Iframe are inside the page\'s frames — fill and press them by their refs; the vault fills a login of that frame\'s own site by its field\'s ref, and the user presses its sign-in in the live view',
+    'This page holds frames from {origins} (other sites): the fields listed above under an Iframe are inside the page\'s frames — fill and press them by their refs; the vault fills a login of a frame\'s own site by its field\'s ref, and the user presses its sign-in in the live view'],
+  unlisted: ['This page holds a frame from {origin} (another site): its fields are not listed (the frame is empty, or has not loaded yet: take the snapshot again); once they are, the vault fills a login of that frame\'s own site by its field\'s ref, and the user presses its sign-in in the live view',
+    'This page holds frames from {origins} (other sites): their fields are not listed (a frame is empty, or has not loaded yet: take the snapshot again); once they are, the vault fills a login of a frame\'s own site by its field\'s ref, and the user presses its sign-in in the live view'],
+  selector: ['This page holds a frame from {origin} (another site): a page selector and `frame <css>` do not reach into it — use the field\'s ref from `snapshot -i` (fill and press by ref; the vault fills a login of that frame\'s own site by its field\'s ref, and the user presses its sign-in in the live view)',
+    'This page holds frames from {origins} (other sites): a page selector and `frame <css>` do not reach into them — use the field\'s ref from `snapshot -i` (fill and press by ref; the vault fills a login of a frame\'s own site by its field\'s ref, and the user presses its sign-in in the live view)'],
+  vault: ['This page holds a frame from {origin} (another site): the vault fills a login of that frame\'s own site by its field\'s ref from `snapshot -i`, never by a page selector — and the user presses its sign-in in the live view',
+    'This page holds frames from {origins} (other sites): the vault fills a login of a frame\'s own site by its field\'s ref from `snapshot -i`, never by a page selector — and the user presses its sign-in in the live view'],
 });
 function otherSiteFrameText(origins, tIn, { kind = 'selector' } = {}) {
   const t = typeof tIn === 'function' ? (s, q) => tIn(s, q) : fill;

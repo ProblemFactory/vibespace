@@ -801,11 +801,14 @@ console.log(JSON.stringify({ success: true, data: { ok: true } }));
       const fSelChild = await runCli(['fill', '#sub_pw', '--vault', 'shop.example.test#alice/password']);
       const fSelTag = await runCli(['fill', '#frame_el', '--vault', 'shop.example.test#alice/password']);
       const badMask = await runCli(['fill', '@e4', '--vault', 'shop.example.test#alice/password']);
-      ok(fRef.code === 1 && /\[login_in_frame\]/.test(fRef.err)
+      // B-5f2e (主开发 r5720 / r5723; r5653 law 9 — the law moved, restated here): a field in a child frame by its REF takes THE FRAME's
+      // OWN ROAD — judged by that frame's own origin (here embed.example.test, another site than the login's shop.example.test): refused
+      // login_phishing, nothing typed. A CSS selector into a frame and an <iframe> element stay login_in_frame
+      ok(fRef.code === 1 && /\[login_phishing\]/.test(fRef.err) && /the frame the field sits in is on https:\/\/embed\.example\.test/.test(fRef.err) && fk.readDomValues(tid).sub_pw === ''
         && fSelChild.code === 1 && /\[login_in_frame\]/.test(fSelChild.err)
         && fSelTag.code === 1 && /\[login_in_frame\]/.test(fSelTag.err)
         && badMask.code === 1 && /\[login_bad_field\]/.test(badMask.err) && fk.readDomValues(tid).plain === '',
-        'RULING 5b: child-frame @ref, child-frame CSS selector, <iframe> element => login_in_frame; <input type="text"> => login_bad_field',
+        'RULING 5b + B-5f2e: a child frame of another site by @ref => login_phishing by THE FRAME\'s own origin (nothing typed); child-frame CSS selector, <iframe> element => login_in_frame; <input type="text"> => login_bad_field',
         { fRef: fRef.err.trim(), fSelChild: fSelChild.err.trim(), fSelTag: fSelTag.err.trim(), badMask: badMask.err.trim() });
 
       // L4: Two same-origin tabs A & B — `@ref` from tab A's superseded snapshot NEVER falls back to tab A when tab B is active!

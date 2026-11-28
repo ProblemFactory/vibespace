@@ -44,6 +44,7 @@ const PENDING_KINDS = Object.freeze(['register', 'change']);
 const REFUSALS = Object.freeze([
   'login_retired',
   'login_in_frame',
+  'login_frame_unreadable', 'login_frame_nested', 'login_frame_generate',   // B-5f2e (r5720): the frame road's refusals — a frame whose site cannot be read, a frame inside a frame, a registration
   'login_phishing',
   'login_ambiguous',
   'login_not_granted',
@@ -1069,6 +1070,7 @@ function loginText(r) {
       : `generated a ${GENERATED_LEN}-character pending password (current password kept until the owner confirms)`;
     return `Filled ${str(r.field || 'password')}${target} on ${site}: the vault ${kindWord} — VibeSpace never hands you the value.${receipt} Submit the form next; if the site rejects the generated password's format, ask the owner to set a password by hand via a secret card (vibespace-vault request) and discard the pending one.`;
   }
+  if (r.frame && r.frame.origin) return `Filled ${str(r.field || 'password')}${target} on ${site} from the vault — in a frame of ${str(r.frame.top || 'the page')}; the user presses its sign-in in the live view. VibeSpace never hands you the value.${receipt}`;   // B-5f2e (r5720)
   return `Filled ${str(r.field || 'password')}${target} on ${site} from the vault — VibeSpace never hands you the value.${receipt}`;
 }
 
