@@ -350,6 +350,9 @@ function opsOver(getDeps) {
     claudeSessionId: s.claudeSessionId || null, name: s.name || '', cwd: s.cwd || '', mode: s.mode || 'terminal', accountId: s._accountId || null,
     createdAt: s.createdAt || null, host: s.host || null, ...(s._nameExplicit === true ? { nameExplicit: true } : {}) });   // THE NAME LADDER: the record says whether its name was GIVEN (a creation's / a rename's) — a default never outranks a discovered first message
   const endedByOf = (by) => {
+    // B-87fd, the pool's restart (主开发 r5961): the hub's own end before its resume is a RESTART's record — never a person's Terminate, so a
+    // start after it offers the conversation and a delivery may wake it if its resume never came
+    if (by && by.kind === 'pool') return { kind: 'restart', actorId: 'pool-restart', name: null };
     if (!(by && by.kind === 'automation')) return { kind: 'person', actorId: null, name: null, ...(by && by.proposedBy && by.proposedBy.key ? { proposedBy: { key: String(by.proposedBy.key).slice(0, 200), name: by.proposedBy.name ? String(by.proposedBy.name).slice(0, 120) : null } } : {}) };   // a person's sign-in handle is never stored as the actor's id (must 5); lane login-request-card (the cure's law 12): the proposal card's press names its proposer beside the person
     let name = null; try { name = typeof D().keyNameOf === 'function' ? D().keyNameOf(by.key) || null : null; } catch { name = null; }
     return { kind: 'agent', actorId: by.key || null, name, ...(by.forced === true ? { forced: true } : {}) };   // forced: «ended mid-task by …»

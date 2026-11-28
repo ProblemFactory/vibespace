@@ -64,6 +64,11 @@ const SPEND_REASONS = Object.freeze({
   // wake that follows it (the lane's r0 probe was hold-free: the compaction spent tokens the census never saw)
   'peer-compact': { turn: true, what: "a worker's compaction asked for by another session" },
   'codex-reset-credit': { turn: false, what: 'a stored Codex rate-limit reset credit' },
+  // B-87fd, THE SERVER-SIDE RESTART (the owner's «可以», 2026-11-28; 主开发 r5804 law 3): a pool's restart of a LIVE conversation onto another
+  // member (its CLI cannot re-read its credentials) — on a page's road or the hub's. The restart starts nothing and sends nothing, but
+  // what the person left running there (a goal, a queued message, a CLI timer) goes on after it, on the member it lands on: so EACH
+  // restart is counted under the same ceiling. ONE producer: the engine's door (usage-pool-engine sendColdRestart)
+  'pool-restart': { turn: false, what: "a pool's restart of a live conversation onto another member" },
   // lane automation-verbs (design q-046 L2, decision 5): a conversation an AUTOMATION KEY opened (`conversations.open` —
   // the coordinator's worker dispatch, through src/server/conversation-ops.js's headless create). A conversation nobody
   // typed into, charged to the key (the identity `automation:<keyId>`); a refusal answers `spend_refused` and nothing spawns.

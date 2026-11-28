@@ -166,7 +166,7 @@ const M = mutantCopies('pool-overage-last', REPO);
       const NEAR = (ms) => ({ last: { toLoginNear: { msLeft: ms } } }), RL = '; re-login it in Manage Agents now';
       return [
         ['the move, alone', move({}), M0],
-        ['the move: priority, paying, restart', move({ from: 'Member P', priorityRank: 2, overage: true, fam: 'opus', fromRemaining: 40, hot: false }), M0 + ' (priority #2) — Member P is billing paid overage, and Member B has quota left — restarting it'],
+        ['the move: priority, paying, restart', move({ from: 'Member P', priorityRank: 2, overage: true, fam: 'opus', fromRemaining: 40, hot: false }), M0 + ' (priority #2) — Member P is billing paid overage, and Member B has quota left'],
         ['the move: held on an instant, the family', move({ from: 'Member H', heldWhy: "held on another account's weekly instant", fam: 'opus' }), M0 + HW + " (held on another account's weekly instant) (its opus quota)"],
         ['the move: held unread, was at', move({ from: 'Member H', heldWhy: 'its usage reading could not be read', fam: 'opus', fromRemaining: 37.4 }), M0 + HW + ' (its usage reading could not be read) (its opus quota was at 37%)'],
         ['the move: held restarted, will be, early', move({ from: 'Member H', heldWhy: 'no whole usage reading has come since its reading file started again', fam: 'opus', fromRemaining: 8, early: EARLY, leadMin: 5 }), M0 + HW + ' (no whole usage reading has come since its reading file started again) (its opus quota will be at 8% within 5 min) — moved early, projected: 5h reaches its 10% line in ~4 min at 0.5%/min'],
@@ -178,14 +178,14 @@ const M = mutantCopies('pool-overage-last', REPO);
         ['the move: the last resort, credits', move({ last: { toCredits: true } }), M0 + ' — the last resort: Member B bills pay-per-use past its quota (usage credits)'],
         ['the move: the last resort, paying', move({ last: { toOverage: true } }), M0 + ' — the last resort: Member B is billing paid overage'],
         ['the switch: soonest reset', sw({ reason: 'edf' }), 'Pool "Pool A" switched to Member B — draining the member whose weekly quota resets soonest (use-it-or-lose-it)'],
-        ['the switch: priority return, restart', sw({ reason: 'priority-return', priorityRank: 1, hot: false }), 'Pool "Pool A" is back on Member B (priority #1) — new conversations start there (restarting its conversations)'],
+        ['the switch: priority return, restart', sw({ reason: 'priority-return', priorityRank: 1, hot: false }), 'Pool "Pool A" is back on Member B (priority #1) — new conversations start there'],   // r5810: no restart said by the notice (the door's own line says it)
         ['the switch: removed, the last resort paying', sw({ reason: 'not-a-member', last: { toOverage: true } }), 'Pool "Pool A" switched to Member B — Member A was removed from the pool — the last resort: Member B is billing paid overage'],
-        ['the switch: paying, restart', sw({ reason: 'overage', hot: false }), 'Pool "Pool A" switched to Member B — Member A is billing paid overage, and Member B has quota left (restarting its conversations)'],
+        ['the switch: paying, restart', sw({ reason: 'overage', hot: false }), 'Pool "Pool A" switched to Member B — Member A is billing paid overage, and Member B has quota left'],   // r5810
         ['the switch: lapsed', sw({ reason: 'subscription-lapsed' }), "Pool \"Pool A\" switched to Member B — Member A's subscription is inactive; it rejoins by itself once it answers again"],
         ['the switch: signed out', sw({ reason: 'login-expired', wall: 'login is signed out' }), "Pool \"Pool A\" switched to Member B — Member A's login is signed out; re-login it in Manage Agents"],
         ['the switch: expired, the last resort credits', sw({ reason: 'login-expired', wall: 'login session expired', last: { toCredits: true } }), "Pool \"Pool A\" switched to Member B — Member A's login session expired; re-login it in Manage Agents — the last resort: Member B bills pay-per-use past its quota (usage credits)"],
         ['the switch: unusable', sw({ reason: 'login-expired', wall: 'login session is unusable' }), "Pool \"Pool A\" switched to Member B — Member A's login session is unusable; re-login it in Manage Agents"],
-        ['the switch: automatic, priority, restart', sw({ reason: 'exhausted', priorityRank: 3, pct: 12, hot: false }), 'Pool "Pool A" auto-switched to Member B (priority #3) (previous account down to 12% remaining) — restarting its conversations'],
+        ['the switch: automatic, priority, restart', sw({ reason: 'exhausted', priorityRank: 3, pct: 12, hot: false }), 'Pool "Pool A" auto-switched to Member B (priority #3) (previous account down to 12% remaining)'],   // r5810
         ['the switch: automatic, early', sw({ reason: 'exhausted', pct: 8, early: EARLY, leadMin: 5 }), 'Pool "Pool A" auto-switched to Member B (previous account will be down to 8% within 5 min — moved early, projected: 5h reaches its 10% line in ~4 min at 0.5%/min)'],
       ];
     };
@@ -206,7 +206,7 @@ const M = mutantCopies('pool-overage-last', REPO);
     ck(`B-9369 every clause in the page's language: ${variants(E.switchNoticeWords).length} variants — the English exactly the release's sentence, each key a row in zh and ja with its {params}, worded with no slot and no English left`, here.bad.length === 0);
     for (const b of here.bad.slice(0, 8)) console.log('    ' + b);
     const all = Object.values(E.switchNoticeWords.KEYS), unmet = all.filter((k) => !here.met.has(k));
-    ck(`B-9369 every key of the table is met by a variant (${all.length} keys)`, all.length >= 30 && unmet.length === 0);
+    ck(`B-9369 every key of the table is met by a variant (${all.length} keys; the three restart clauses left the table with r5810: the door's own line says a restart)`, all.length >= 27 && unmet.length === 0);
     if (unmet.length) console.log('    unmet: ' + unmet.join(' | '));
     // RED (a plant on the paying last resort: an English sentence as its own key, never a dictionary row) — its witness: the copy's
     // clause is the plant's, not the table's

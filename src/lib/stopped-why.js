@@ -18,7 +18,8 @@ export function noteStoppedRows(rows) {
  *  `ended` (lane end-obeys-verdict, majordomo piece 3): an end on purpose says WHO and when — an agent by its name, a person
  *  «by hand» (the row's endedBy + stoppedAt). */
 export function stoppedWhyText(reason, row = null) {
-  if (reason === 'dead-socket-at-boot') return t('Its process ended while the server was down.');
+  // B-87fd (主开发 r5961): the POOL's restart keeps a restart's record (its endedBy kind 'restart') — the server was up; its resume did not start
+  if (reason === 'dead-socket-at-boot') return row && row.endedBy && row.endedBy.kind === 'restart' ? t('Its pool restarted it to move it to another account, and its resume did not start.') : t('Its process ended while the server was down.');
   if (reason === 'ended') {
     const by = row && row.endedBy && typeof row.endedBy === 'object' ? row.endedBy : null;
     const time = row && row.stoppedAt ? stampAt(Number(row.stoppedAt)) : '';
@@ -43,6 +44,14 @@ export function stoppedReasonFor(backend, id, rows) {
   if (r && r.status !== 'stopped') return null;
   if (r) return r.stopReason || (was && was.at && r.stoppedAt === was.at ? was.reason : null) || null;
   return was ? was.reason || null : null;
+}
+/** B-87fd (主开发 r5961): was this stop the POOL's restart (a restart's record, endedBy kind 'restart')? Never counted as «ended while the
+ *  server was down». The row's own record, else the remembered one. */
+export function stoppedByPoolFor(backend, id, rows) {
+  if (!id) return false;
+  const r = rowFor(rows, backend, id), was = seen.get(keyOf(backend, id));
+  const by = r ? r.endedBy : was && was.endedBy;
+  return !!(by && typeof by === 'object' && by.kind === 'restart');
 }
 export function stoppedWhyFor(backend, id, rows) {
   if (!id) return '';

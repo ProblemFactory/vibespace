@@ -570,12 +570,19 @@ let endedSettle = Promise.resolve();
  * a copy whose conversation is live). One write through THE STORE WRITER, awaited to its landing; a record that did not land
  * keeps nothing and says so.
  */
+/** THE KEPT RECORD OF AN END — PURE (B-87fd, 主开发 r5961): a person's Terminate or an agent's admitted end is STOP_ENDED with who ended it;
+ *  the pool's restart (endedBy.kind 'restart', the hub's own end before its resume) is a RESTART's record — the boot's own reason, so a
+ *  start after it offers the conversation and a delivery may wake it (delivery-wake endedHow reads it as a restart, never a person's) */
+function endedRecordOf(meta, endedBy, endFacts = null, now = Date.now()) {
+  if (endedBy && endedBy.kind === 'restart') return { ...meta, status: 'stopped', stoppedAt: now, stopReason: STOP_DEAD_SOCKET, endedBy: { kind: 'restart', actorId: 'pool-restart', name: null }, endFacts: endFacts && typeof endFacts === 'object' ? endFacts : { goalStated: false, queueRead: false, notStated: 'nothing was read before the end' } };
+  const by = endedBy && typeof endedBy === 'object' ? { kind: endedBy.kind === 'agent' ? 'agent' : 'person', actorId: endedBy.actorId ? String(endedBy.actorId).slice(0, 200) : null, name: endedBy.name ? String(endedBy.name).slice(0, 120) : null, ...(endedBy.forced === true ? { forced: true } : {}), ...(endedBy.proposedBy && typeof endedBy.proposedBy === 'object' && endedBy.proposedBy.key ? { proposedBy: { key: String(endedBy.proposedBy.key).slice(0, 200), name: endedBy.proposedBy.name ? String(endedBy.proposedBy.name).slice(0, 120) : null } } : {}) } : { kind: 'person', actorId: null, name: null };   // proposedBy: lane login-request-card (the cure's law 12)
+  const facts = endFacts && typeof endFacts === 'object' ? endFacts : { goalStated: false, queueRead: false, notStated: 'nothing was read before the end' };
+  return { ...meta, status: 'stopped', stoppedAt: now, stopReason: STOP_ENDED, endedBy: by, endFacts: facts };
+}
 async function keepEnded(sockFile, meta, endedBy, endFacts = null) {
   const id = resumeIdOf(meta);
   if (!sockFile || !id) return null;
-  const by = endedBy && typeof endedBy === 'object' ? { kind: endedBy.kind === 'agent' ? 'agent' : 'person', actorId: endedBy.actorId ? String(endedBy.actorId).slice(0, 200) : null, name: endedBy.name ? String(endedBy.name).slice(0, 120) : null, ...(endedBy.forced === true ? { forced: true } : {}), ...(endedBy.proposedBy && typeof endedBy.proposedBy === 'object' && endedBy.proposedBy.key ? { proposedBy: { key: String(endedBy.proposedBy.key).slice(0, 200), name: endedBy.proposedBy.name ? String(endedBy.proposedBy.name).slice(0, 120) : null } } : {}) } : { kind: 'person', actorId: null, name: null };   // proposedBy: lane login-request-card (the cure's law 12)
-  const facts = endFacts && typeof endFacts === 'object' ? endFacts : { goalStated: false, queueRead: false, notStated: 'nothing was read before the end' };
-  const kept = { ...meta, status: 'stopped', stoppedAt: Date.now(), stopReason: STOP_ENDED, endedBy: by, endFacts: facts };
+  const kept = endedRecordOf(meta, endedBy, endFacts);
   const file = keptFile(sockFile);
   // B-574d (the family's ruling (b)): made ONCE at an END — a person's Terminate or an agent's admitted end, one conversation at a
   // time: THE STORE WRITER, the record AWAITED to its DURABLE landing (synced on the writer's thread; the release's was unsynced). A

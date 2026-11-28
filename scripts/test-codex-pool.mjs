@@ -749,6 +749,9 @@ ok('a signed-out target self-heals to a live member at spawn', r2 && am.poolCurr
     const run = (engineModule = engMod, clients = 1) => {
       const w = world({ mode: 'off', sessions: 2, held: true, clients, engineModule });
       const [sHeld, sOther] = w.ss;
+      // B-87fd, the server-side restart (r5804): a page that has the conversation OPEN keeps its own restart — the page is among each
+      // conversation's viewers (session.clients); the door asks THAT page, one request per conversation
+      if (clients > 0) { const page = { readyState: 1, send: (x) => w.sentWs.push(JSON.parse(x)) }; for (const x of w.ss) x.clients = new Map([[page, {}]]); }
       quietly(() => w.wall(sOther));
       const afterSwitch = w.sentWs.length;
       spin();
@@ -760,14 +763,33 @@ ok('a signed-out target self-heals to a live member at spawn', r2 && am.poolCurr
       return { w, afterSwitch, afterWall, l1, l2 };
     };
     const { w, afterSwitch, afterWall, l2 } = run();
-    ok('R14b the default switch asked ONE client to restart both followers', afterSwitch === 1 && w.sentWs[0].type === 'pool-auto-switched' && w.sentWs[0].affected.length === 2);
-    ok('R14b the held process walling inside the 10-min gap asks NOTHING more (a second request would resume the conversation twice)', afterWall === 1, `sent=${afterWall}`);
-    ok('R14b …after the gap it is asked again, for that conversation alone, and the journal says why', w.sentWs.length === 2 && w.sentWs[1].affected.length === 1 && w.sentWs[1].affected[0].serverId === 'cx1' && l2.some((l) => /holds Cx Alpha's login while the pool is on Cx Beta — asked a client to restart it there/.test(l)), JSON.stringify(w.sentWs.map((x) => x.affected.map((y) => y.serverId))));
+    ok('R14b the default switch asked the page that has each follower open to restart it — one request per conversation (B-87fd r5804: the open page keeps its own restart)', afterSwitch === 2 && w.sentWs.every((m) => m.type === 'pool-auto-switched' && m.affected.length === 1) && new Set(w.sentWs.map((m) => m.affected[0].serverId)).size === 2, JSON.stringify(w.sentWs.map((m) => m.affected.map((a) => a.serverId))));
+    ok('R14b the held process walling inside the 10-min gap asks NOTHING more (a second request would resume the conversation twice)', afterWall === 2, `sent=${afterWall}`);
+    ok('R14b …after the gap it is asked again, for that conversation alone, and the journal says why', w.sentWs.length === 3 && w.sentWs[2].affected.length === 1 && w.sentWs[2].affected[0].serverId === 'cx1' && l2.some((l) => /holds \S+'s login while the pool is on \S+ — its restart there went out \(the page that shows it;/.test(l))   /* B-87fd r5913 (9): members by their codes */, JSON.stringify(w.sentWs.map((x) => x.affected.map((y) => y.serverId))));
     const { l1: n1 } = run(engMod, 0);
-    ok('R14b no client connected: it says so — the conversation waits for its own member\'s reset', n1.some((l) => /no client connected to restart it; it waits for Cx Alpha's reset/.test(l)), n1.filter((l) => /\[pool\]/.test(l)).join(' | ').slice(0, 300));
-    const pre = patchedEngine('noAskStamp', [['    for (const t of fresh) { const s3 = activeSessions.get(t.serverId); if (s3) s3._heldRestartAskedAt = now; } // the stamp: a request that went out is never doubled\n', '']]);
+    ok('R14b no client connected: it says so — the conversation waits for its own member\'s reset', n1.some((l) => /— its restart waits \(no-road\); it waits for \S+'s reset/.test(l))   /* B-87fd r5913: the door's own answer, by code */, n1.filter((l) => /\[pool\]/.test(l)).join(' | ').slice(0, 300));
+    const pre = patchedEngine('noAskStamp', [['    s._heldRestartAskedAt = now;   // the stamp: one road, never both, never twice\n', '']]);
     ok('R14b NEGATIVE CONTROL: the patch hit the product source', !!pre);
-    if (pre) { const c = run(pre); ok('R14b NEGATIVE CONTROL: without the switch stamping its request the conversation is asked to restart TWICE inside the gap — the leg sees the stamp', c.afterWall > 1, `sent=${c.afterWall} | ${c.l1.filter((l) => /\[pool\]/.test(l)).join(' | ').slice(0, 300)}`); }
+    if (pre) { const c = run(pre); ok('R14b NEGATIVE CONTROL: without the switch stamping its request the conversation is asked to restart TWICE inside the gap — the leg sees the stamp', c.afterWall > 2, `sent=${c.afterWall} | ${c.l1.filter((l) => /\[pool\]/.test(l)).join(' | ').slice(0, 300)}`); }
+  }
+  // (14b2) 主开发 r5961 (b): THE SECOND ROAD carries THE MOVE's OWN TARGET AND ITS MODEL — a cross move's carry names B and the model it
+  //        chose while the pool's default still names the held A: the held road asks for B on that model (today's: the default, so nothing)
+  {
+    const run2 = (engineModule = engMod) => {
+      const w = world({ mode: 'off', sessions: 1, held: true, clients: 1, engineModule });
+      const s = w.ss[0];
+      const page = { readyState: 1, send: (x) => w.sentWs.push(JSON.parse(x)) }; s.clients = new Map([[page, {}]]);
+      w.eng._crossPlacementOwed.set(String(s.backendSessionId), { poolId: w.P, to: w.B, at: Date.now(), fromSid: s._webuiId, model: 'gpt-5-codex-mini' });
+      let went = null; quietly(() => { went = w.eng.requestHeldRestart(s); });
+      return { w, went };
+    };
+    const { w, went } = run2();
+    const a0 = (w.sentWs[0] && w.sentWs[0].affected && w.sentWs[0].affected[0]) || {};
+    ok('R14b2 the held road carries the move\'s OWN target and its model: the cross carry names B on gpt-5-codex-mini while the default still names the held A — ONE request for B on that model, charged on B',
+      went === true && w.current() === w.A && w.sentWs.length === 1 && a0.to === w.B && a0.model === 'gpt-5-codex-mini' && w.charges().B === 1, JSON.stringify({ went, sent: w.sentWs, charges: w.charges() }));
+    const pre = patchedEngine('heldRoadDefault', [['    const cur = (live && live.to) || linkMemberOf(session) || accounts.poolCurrent(poolId);\n', '    const cur = accounts.poolCurrent(poolId);\n']]);
+    ok('R14b2 NEGATIVE CONTROL: the patch hit the product source', !!pre);
+    if (pre) { const c = run2(pre); ok('R14b2 NEGATIVE CONTROL (today\'s shape, the pool\'s default): the held road asks nothing — the move\'s own target is never restarted onto', c.went === false && c.w.sentWs.length === 0, JSON.stringify(c.w.sentWs)); }
   }
   // (14c) r4: A HELD MEMBER THAT IS NO LONGER A LOGGED-IN POOL MEMBER (the pool
   //       narrowed, or its login file wiped — the process keeps its in-memory
@@ -795,7 +817,7 @@ ok('a signed-out target self-heals to a live member at spawn', r2 && am.poolCurr
       ok(`R14c [${how}] setup: the pool is on B, A is not a logged-in member, cx1 holds A`, r.setup);
       ok(`R14c [${how}] the held process's wall DEMOTES A on its own slot's authority (never held back as "slot-not-a-member")`, r.aSpent === 100 && r.lw.some((l) => /\[wall\] demoted Cx Alpha/.test(l)) && !r.lw.some((l) => /slot-not-a-member/.test(l)), `A=${r.aSpent} | ${r.lw.filter((l) => /\[wall\]/.test(l)).join(' | ').slice(0, 300)}`);
       ok(`R14c [${how}] the verdict is the held member's, known, and not usable (never "pool has no members")`, r.v.usable === false && r.v.held === r.w.A && !/pool has no members/.test(r.v.reason || ''), JSON.stringify({ usable: r.v.usable, known: r.v.known, reason: r.v.reason }));
-      ok(`R14c [${how}] the real auto-resume + the real pre-fire gate deliver NO continue and charge nothing`, r.w.sent.length === 0 && JSON.stringify(r.w.charges()) === '{"A":0,"B":0}', `sent=${r.w.sent.length} ${JSON.stringify(r.w.charges())} | ${r.lt.filter((l) => /auto-resume/.test(l)).join(' | ').slice(0, 300)}`);
+      ok(`R14c [${how}] the real auto-resume + the real pre-fire gate deliver NO continue and charge nothing (B-87fd r5804: the one count is the restart's own — one per restart the page was asked, on the member it lands on)`, r.w.sent.length === 0 && JSON.stringify(r.w.charges()) === JSON.stringify({ A: 0, B: r.w.sentWs.filter((m) => m.type === 'pool-auto-switched').length }), `sent=${r.w.sent.length} ${JSON.stringify(r.w.charges())} | ${r.lt.filter((l) => /auto-resume/.test(l)).join(' | ').slice(0, 300)}`);
     }
     const pre = patchedEngine('r3HeldVerdict', [
       ['    const listed = heldId ? (heldRec ? [{ id: heldId, name: heldRec.name || heldId }] : []) : (accounts.poolMembers(scope) || []);\n', '    const listed = (accounts.poolMembers(scope) || []).filter((m) => !heldId || m.id === heldId);\n'],
@@ -843,7 +865,7 @@ ok('a signed-out target self-heals to a live member at spawn', r2 && am.poolCurr
       const r = await run(how);
       ok(`R14c r5 [${how}] before A's reset: nothing fired`, r.before === 0, String(r.before));
       ok(`R14c r5 [${how}] the held verdict still refuses — A is no longer a logged-in member of this pool — with no timer wait`, r.v.usable === false && r.v.held === r.w.A && /no longer a logged-in member of this pool/.test(r.v.reason || ''), JSON.stringify({ usable: r.v.usable, reason: r.v.reason, blockedUntil: r.v.blockedUntil }));
-      ok(`R14c r5 [${how}] the real auto-resume + the real pre-fire gate deliver NO continue into the process still holding A`, r.w.sent.length === 0 && JSON.stringify(r.w.charges()) === '{"A":0,"B":0}', `sent=${r.w.sent.length} | ${r.lt.filter((l) => /auto-resume/.test(l)).join(' | ').slice(0, 300)}`);
+      ok(`R14c r5 [${how}] the real auto-resume + the real pre-fire gate deliver NO continue into the process still holding A (B-87fd r5804: the restart's own count aside)`, r.w.sent.length === 0 && JSON.stringify(r.w.charges()) === JSON.stringify({ A: 0, B: r.w.sentWs.filter((m) => m.type === 'pool-auto-switched').length }), `sent=${r.w.sent.length} | ${r.lt.filter((l) => /auto-resume/.test(l)).join(' | ').slice(0, 300)}`);
     }
     const pre = patchedEngine('r4HeldListed', [['      if (heldId && m.id === heldId && !heldListed) return', '      if (false) return']]);
     ok('R14c r5 NEGATIVE CONTROL: the patch hit the product source', !!pre);
@@ -871,7 +893,7 @@ ok('a signed-out target self-heals to a live member at spawn', r2 && am.poolCurr
     ok('R14d the manual routes\' claim: the two just asked are left out, a fresh one is handed over AND stamped', JSON.stringify(claimed.map((x) => x.serverId)) === '["cx3"]' && s3._heldRestartAskedAt >= tClaim && s3._heldRestartAskedAt <= tClaimed, JSON.stringify(claimed));
     const pre = patchedEngine('noInFlightFilter', [['  const fresh = all.filter((t) => !restartInFlight(activeSessions.get(t.serverId), now));\n', '  const fresh = all;\n']]);
     ok('R14d NEGATIVE CONTROL: the patch hit the product source', !!pre);
-    if (pre) { const c = run(pre); ok('R14d NEGATIVE CONTROL: without the filter the switch re-names the in-flight conversation — the leg sees it', c.w.sentWs.length === 1 && c.w.sentWs[0].affected.some((x) => x.serverId === 'cx1')); }
+    if (pre) { const c = run(pre); ok('R14d NEGATIVE CONTROL: without the filter the switch re-names the in-flight conversation — the leg sees it (one request a conversation, B-87fd r5804)', c.w.sentWs.some((m) => m.type === 'pool-auto-switched' && m.affected.some((x) => x.serverId === 'cx1'))); }
     // CENSUS: exactly ONE place in the server tree builds a `pool-auto-switched` payload
     const census = (txt) => (txt.match(/type: 'pool-auto-switched'/g) || []).length;
     const eng = read('src/server/usage-pool-engine.js');
@@ -1404,7 +1426,7 @@ ok('a signed-out target self-heals to a live member at spawn', r2 && am.poolCurr
     const hasWords = (key) => zh.includes(JSON.stringify(key) + ':') && ja.includes(JSON.stringify(key) + ':');
     // (a) IN FLIGHT: refused by name, no verb
     const a = run(1);
-    ok('R19c r5 in flight: the request went out (the stamp), the preview names it inFlight and REFUSES (restart_pending)', a.w.sentWs.length === 1 && a.r.code === 200 && a.r.body.restartPending && a.r.body.restartPending.inFlight === true && a.r.body.restartPending.name === 'Cx Beta' && a.r.body.code === 'restart_pending', JSON.stringify(a.r.body));
+    ok('R19c r5 in flight: the request went out (the stamp), the preview names it inFlight and REFUSES (restart_pending)', a.w.sentWs.some((m) => m.type === 'pool-auto-switched' && m.affected.some((x) => x.serverId === 'cx1')) && a.r.code === 200 && a.r.body.restartPending && a.r.body.restartPending.inFlight === true && a.r.body.restartPending.name === 'Cx Beta' && a.r.body.code === 'restart_pending', JSON.stringify(a.r.body));
     ok('R19c r5 in flight: the POST answers 409 restart_pending (with the member) and writes NO verb', a.post.code === 409 && STATUS.restart_pending === 409 && a.post.body.code === 'restart_pending' && a.post.body.restartPending?.name === 'Cx Beta' && a.verbs === 0, `${a.post.code} ${JSON.stringify(a.post.body)} verbs=${a.verbs}`);
     const dmA = RCmod.dialogModel(a.r.body, { nowSec: a.w.nowS });
     ok('R19c r5 in flight: the dialog disables Confirm and says why, naming the member (zh + ja words)', dmA.canConfirm === false && dmA.refusal && /is being restarted onto \{member\}/.test(dmA.refusal.key) && dmA.refusal.params.member === 'Cx Beta' && hasWords(dmA.refusal.key) && !dmA.lines.some((l) => /restart/.test(l.key)), JSON.stringify(dmA));

@@ -7696,7 +7696,6 @@ export default {
   "Once the search finds everything: seconds between checks of each chat": "搜索确认一条不漏后：每个会话的检查间隔（秒）",
   "When the search has been measured to find every new message (at most 2 % missed over 200), each conversation is still checked on its own at least this often — an open window stays at the fast cadence. If the search starts missing messages, the normal cadence returns by itself.": "当测得搜索能找到每条新消息（200 条中漏掉不超过 2%）时，每个会话仍至少按这个间隔单独检查 — 打开的窗口保持快速节奏。如果搜索开始漏消息，会自动恢复正常节奏。",
   "Pool \"{pool}\": {member} was removed from the pool — conversation \"{title}\" moved to {target}.": "池“{pool}”：{member} 已从池中移除 — 对话“{title}”已切到 {target}。",
-  "Pool \"{pool}\": {member} was removed from the pool — conversation \"{title}\" moved to {target}. Restarting the conversation to apply it.": "池“{pool}”：{member} 已从池中移除 — 对话“{title}”已切到 {target}。正在重启该对话以生效。",
   "out of quota until {time}": "额度用完，{time} 恢复",
   "out of quota": "额度用完",
   "usable": "可用",
@@ -7770,7 +7769,6 @@ export default {
   "Order": "顺序",
   "Put at least one member in the order (or choose Automatic)": "顺序里至少要放一个成员（或选择自动）",
   "Pool \"{pool}\": conversation \"{title}\" is back on {target} (priority #{rank}).": "池“{pool}”：对话“{title}”已回到 {target}（优先级 #{rank}）。",
-  "Pool \"{pool}\": conversation \"{title}\" is back on {target} (priority #{rank}). Restarting the conversation to apply it.": "池“{pool}”：对话“{title}”已回到 {target}（优先级 #{rank}）。正在重启该对话以生效。",
   "Pool \"{pool}\": conversation \"{title}\" moved to {target} — it does not use {lane}, so the {lane} quota on {source} is kept for the conversations that do.": "池“{pool}”：对话“{title}”已移到 {target}——它不用 {lane}，{source} 的 {lane} 额度留给要用它的对话。",
   // B-9369 (主开发 r5165): the pool's two switch notices — a conversation's move and the pool default's switch, every clause (src/server/usage-pool-engine.js SWITCH_KEYS)
   "Pool \"{pool}\": conversation \"{title}\" moved to {target}{priority}{overage}{held}{quota}{early}{restart}{last}": "池“{pool}”：对话“{title}”已移到 {target}{priority}{overage}{held}{quota}{early}{restart}{last}",
@@ -7783,7 +7781,6 @@ export default {
   " (its {fam} quota was at {pct}%)": "（它的 {fam} 额度当时剩 {pct}%）",
   " (its {fam} quota will be at {pct}% within {min} min)": "（它的 {fam} 额度将在 {min} 分钟内降到 {pct}%）",
   " — moved early, projected: {label} reaches its {line}% line in ~{inMin} min at {rate}%/min": "——提前移动，预测：{label} 以每分钟 {rate}% 的速度，约 {inMin} 分钟后到达 {line}% 线",
-  " — restarting it": "——正在重启它",
   " — but {target}'s own login expires imminently; re-login it in Manage Agents now": "——但 {target} 自己的登录即将过期；请立即在「管理 agent」里重新登录",
   " — but {target}'s own login expires in {n} s; re-login it in Manage Agents now": "——但 {target} 自己的登录将在 {n} 秒后过期；请立即在「管理 agent」里重新登录",
   " — but {target}'s own login expires in {n} min; re-login it in Manage Agents now": "——但 {target} 自己的登录将在 {n} 分钟后过期；请立即在「管理 agent」里重新登录",
@@ -7801,8 +7798,6 @@ export default {
   "Pool \"{pool}\" switched to {target} — {from}'s login session is unusable; re-login it in Manage Agents{restart}{last}": "池“{pool}”已切到 {target}——{from} 的登录会话无法使用；请在「管理 agent」里重新登录{restart}{last}",
   "Pool \"{pool}\" auto-switched to {target}{priority} (previous account down to {pct}% remaining){restart}{last}": "池“{pool}”已自动切到 {target}{priority}（上一个账号只剩 {pct}%）{restart}{last}",
   "Pool \"{pool}\" auto-switched to {target}{priority} (previous account will be down to {pct}% within {min} min — moved early, projected: {label} reaches its {line}% line in ~{inMin} min at {rate}%/min){restart}{last}": "池“{pool}”已自动切到 {target}{priority}（上一个账号将在 {min} 分钟内降到 {pct}%——提前切换，预测：{label} 以每分钟 {rate}% 的速度，约 {inMin} 分钟后到达 {line}% 线）{restart}{last}",
-  " (restarting its conversations)": "（正在重启它的对话）",
-  " — restarting its conversations": "——正在重启它的对话",
   "This conversation runs on {member}; new conversations start on {default}.": "这个对话在用 {member}；新对话从 {default} 开始。",
   "This conversation runs on {member}.": "这个对话在用 {member}。",
   "New conversations start on {default}.": "新对话从 {default} 开始。",
@@ -12123,7 +12118,6 @@ export default {
   "Nothing moved — no conversation waits any more": "没有移动——已经没有等待的对话", // lane lg-providers B-d578 fallback F2 cure
   "Pool \"{pool}\": 1 conversation moved to {provider} — every member is out.": "号池「{pool}」：1 个对话已移到 {provider}——所有成员都不可用。", // lane lg-providers B-d578 fallback F2
   "Pool \"{pool}\": {n} conversations moved to {provider} — every member is out.": "号池「{pool}」：{n} 个对话已移到 {provider}——所有成员都不可用。", // lane lg-providers B-d578 fallback F2
-  "Restarting them to apply it.": "正在重启它们以生效。", // lane lg-providers B-d578 fallback F2
   "Could not move to {provider}: the record of the move could not be saved — nothing moved; the pool tries again.": "无法移到 {provider}：这次移动的记录没能保存——什么都没有移动；号池会再试。", // lane lg-providers B-d578 fallback F2
   "1 conversation of Pool \"{pool}\" waits at every member's wall: move it to {provider}?": "号池「{pool}」的 1 个对话卡在所有成员的额度墙前：移到 {provider} 吗？", // lane lg-providers B-d578 fallback F2
   "{n} conversations of Pool \"{pool}\" wait at every member's wall: move them to {provider}?": "号池「{pool}」的 {n} 个对话卡在所有成员的额度墙前：移到 {provider} 吗？", // lane lg-providers B-d578 fallback F2
@@ -14306,6 +14300,8 @@ export default {
   "Resume interrupted sessions?": "恢复被中断的会话？",
   "{n} sessions were interrupted (the server or a machine restarted) and reopened as read-only history. Resume all of them now?": "{n} 个会话被中断（服务器或机器重启），已作为只读历史重新打开。现在全部恢复吗？",
   "{n} of them stopped because their process ended while the server was down.": "其中 {n} 个是因为服务器停机期间进程结束而停止的。",
+  "Its pool restarted it to move it to another account, and its resume did not start.": "它的池为把它移到另一个账号而重启了它，但它的恢复没有启动。",   // lane bl-accounts B-87fd: the pool's restart keeps a restart's record (r5961)
+  "{n} of them were restarted by their pool to move them to another account, and their resume did not start.": "其中 {n} 个由它们的池为移到另一个账号而重启，但恢复没有启动。",   // lane bl-accounts B-87fd: the pool's restart keeps a restart's record (r5961)
   "The vault is locked: a conversation whose folder is on a machine or a storage mount waits for it, so unlock first.": "保险库已锁定：文件夹在某台机器或存储挂载上的对话要等它解锁，请先解锁。",
   "Resume all {n}": "全部恢复（{n}）",
   "Unlock and resume all {n}": "解锁并全部恢复（{n}）",
@@ -16544,4 +16540,19 @@ export default {
   "· the same account as {names}": "· 与 {names} 是同一个账号",   // lane bl-accounts B-87fd identity (d)
   "Its process record is torn: Stop it to end that run": "它的进程记录已损坏：停止它来结束那次运行",   // r5305 (lane bl-proposals): a run whose process record is torn — its lasting mark on the job's card
   "Its process record is torn: VibeSpace cannot tell whether that run still runs — Stop it to end that run": "它的进程记录已损坏：VibeSpace 无法判断那次运行是否还在继续——停止它来结束那次运行",   // r5305 (lane bl-proposals): a run whose process record is torn — its lasting mark on the job's card (plain words: no flag, no file name — the event says them)
+  "Pool \"{pool}\": conversation \"{title}\" was restarted on {target} — what it had running goes on there": "池「{pool}」：对话「{title}」已在 {target} 上重启 — 它原来在跑的内容在那里继续",   // lane bl-accounts B-87fd: the server-side restart's own line (r5804)
+  "Pool \"{pool}\": conversation \"{title}\" stays on {from} for now — its move to {target} waits for a moment the hub can restart it (another restart is in line). The pool asks again on its next pass.": "池「{pool}」：对话「{title}」暂时留在 {from} — 它移到 {target} 的动作要等到中枢能重启它（另一个重启正在排队）。池会在下一轮再问。",   // lane bl-accounts B-87fd: the server-side restart's own line (r5804)
+  "Pool \"{pool}\": conversation \"{title}\" stays on {from} for now — its move to {target} waits for a page that has it open (it runs on a paired machine). The pool asks again on its next pass.": "池「{pool}」：对话「{title}」暂时留在 {from} — 它移到 {target} 的动作要等一个打开着它的页面（它运行在已配对的机器上）。池会在下一轮再问。",   // lane bl-accounts B-87fd: the server-side restart's own line (r5804)
+  "Pool \"{pool}\": conversation \"{title}\" stays on {from} for now — its move to {target} waits: {target} has left the pool. The pool asks again on its next pass.": "池「{pool}」：对话「{title}」暂时留在 {from} — 它移到 {target} 的动作要等：{target} 已不在池中。池会在下一轮再问。",   // lane bl-accounts B-87fd: the restart's waits (r5961 (c) / (f))
+  "Pool \"{pool}\": conversation \"{title}\" stays on {from} for now — its move to {target} waits: its program could not be ended now. The pool asks again on its next pass.": "池「{pool}」：对话「{title}」暂时留在 {from} — 它移到 {target} 的动作要等：它的程序此刻无法结束。池会在下一轮再问。",   // lane bl-accounts B-87fd: the restart's waits (r5961 (c) / (f))
+  "a pool's restart of a live conversation onto another member": "池在别的成员上重启一个仍在运行的对话",   // lane bl-accounts B-87fd: the spend reason 'pool-restart' (its words in the For-you refusal rows)
+  "Pool \"{pool}\": conversation \"{title}\" stays on {from} for now — its move to {target} waits: this hour's limit of turns nobody typed is reached. The pool asks again on its next pass.": "池「{pool}」：对话「{title}」暂时留在 {from} — 它移到 {target} 的动作在等待：本小时无人输入的轮次已达上限。池会在下一轮再问。",   // lane bl-accounts B-87fd: the restart door's own line (r5913)
+  "Pool \"{pool}\": conversation \"{title}\" stays on {from} for now — its move to {target} waits: today's limit of turns nobody typed is reached. The pool asks again on its next pass.": "池「{pool}」：对话「{title}」暂时留在 {from} — 它移到 {target} 的动作在等待：今天无人输入的轮次已达上限。池会在下一轮再问。",   // lane bl-accounts B-87fd: the restart door's own line (r5913)
+  "Pool \"{pool}\": conversation \"{title}\" stays on {from} for now — its move to {target} waits: {target} is billing paid overage, and «Allow unattended turns while an account bills paid overage» is off. The pool asks again on its next pass.": "池「{pool}」：对话「{title}」暂时留在 {from} — 它移到 {target} 的动作在等待：{target} 正在计费付费超额，而「账号正在按量付费(overage)时仍允许无人值守回合」是关闭的。池会在下一轮再问。",   // lane bl-accounts B-87fd: the restart door's own line (r5913)
+  "Pool \"{pool}\": conversation \"{title}\" stays on {from} for now — its move to {target} waits: {target} cannot take a turn now. The pool asks again on its next pass.": "池「{pool}」：对话「{title}」暂时留在 {from} — 它移到 {target} 的动作在等待：{target} 现在无法接受轮次。池会在下一轮再问。",   // lane bl-accounts B-87fd: the restart door's own line (r5913)
+  "Pool \"{pool}\": conversation \"{title}\" stays on {from} for now — its move to {target} waits: the pool waits by its own setting («When no account with quota left can take the work»). The pool asks again on its next pass.": "池「{pool}」：对话「{title}」暂时留在 {from} — 它移到 {target} 的动作在等待：这个池按它自己的设置等待（「当没有剩余额度的账号能接手工作时」）。池会在下一轮再问。",   // lane bl-accounts B-87fd: the restart door's own line (r5913)
+  "Pool \"{pool}\": conversation \"{title}\" stays on {from} for now — its move to {target} waits: what {target} bills cannot be read yet. The pool asks again on its next pass.": "池「{pool}」：对话「{title}」暂时留在 {from} — 它移到 {target} 的动作在等待：还读不到 {target} 的计费情况。池会在下一轮再问。",   // lane bl-accounts B-87fd: the restart door's own line (r5913)
+  "Pool \"{pool}\": conversation \"{title}\" stays on {from} for now — its move to {target} waits: the spending ceiling refused it. The pool asks again on its next pass.": "池「{pool}」：对话「{title}」暂时留在 {from} — 它移到 {target} 的动作在等待：花费上限拒绝了它。池会在下一轮再问。",   // lane bl-accounts B-87fd: the restart door's own line (r5913)
+  "Pool \"{pool}\": conversation \"{title}\" stays on {from} for now — its move to {target} waits for a page that has it open (it runs in a terminal window). The pool asks again on its next pass.": "池「{pool}」：对话「{title}」暂时留在 {from} — 它移到 {target} 的动作要等一个打开着它的页面（它运行在终端窗口里）。池会在下一轮再问。",   // lane bl-accounts B-87fd: the restart door's own line (r5913)
+  "Pool \"{pool}\": conversation \"{title}\" could not be restarted on {target}. It was not resumed by itself — resume it from its window.": "池「{pool}」：对话「{title}」未能在 {target} 上重启。它没有自行恢复 — 请在它的窗口里恢复。",   // lane bl-accounts B-87fd: the restart door's own line (r5913)
 };

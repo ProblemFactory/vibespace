@@ -156,6 +156,7 @@ function byVerdict(by) {
 function actByOf(by) {
   if (!by || typeof by !== 'object') return null;
   if (by.kind === 'human') return isStr(by.actBy) ? by.actBy : null;
+  if (by.kind === 'pool') return 'pool-restart';   // B-87fd r5961: the hub's own end before a pool's restart resumes it (its one asker)
   if (by.kind === 'agent') return isStr(by.cid) && by.cid ? `agent:claude:${by.cid}` : null;
   if (by.kind === 'automation') return isStr(by.sessionKey) && by.sessionKey ? `agent:${by.sessionKey}` : (isStr(by.key) ? `system:automation-${by.key}` : null);
   return null;

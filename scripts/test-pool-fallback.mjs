@@ -493,8 +493,8 @@ console.log('— §4 the move there (unit F2): every member out, the switch, the
   await w2.pass(w2.P); await w2.pass(w2.P2);
   const n2 = w2.restarts().length, toasts = w2.notices.filter((x) => /^pool-fallback-/.test(x.k));
   ok(n2 === 6 && w2.eng._fbMovedAt.length === 6 && w2.eng._fbQueue.size === 3 && toasts.length === 2 && toasts.map((x) => x.o.i18n.params.n).sort().join(',') === '1,5'
-    && toasts.some((x) => x.t === 'Pool "Team": 5 conversations moved to DeepSeek — every member is out. Restarting them to apply it.') && fbItems(w2).length === 0,
-    'scenes 2 + 6, allow: nine idle conversations over TWO pools ⇒ 6 restarts in the minute HUB-WIDE, 3 wait in the queue; ONE toast a pool for its batch, with its count; no item asked (allow)', { n2, queued: w2.eng._fbQueue.size, toasts: toasts.map((x) => x.t) });
+    && toasts.some((x) => x.t === 'Pool "Team": 5 conversations moved to DeepSeek — every member is out.' && !(x.o.i18n && x.o.i18n.then)) && fbItems(w2).length === 0,
+    'scenes 2 + 6, allow: nine idle conversations over TWO pools ⇒ 6 restarts in the minute HUB-WIDE, 3 wait in the queue; ONE toast a pool for its batch, with its count, claiming no restart (r5961 (f): each conversation\'s own line says its restart); no item asked (allow)', { n2, queued: w2.eng._fbQueue.size, toasts: toasts.map((x) => x.t) });
   // a person's press in the middle goes at once and is not counted
   const waiting = [...w2.eng._fbQueue.values()][0];
   w2.eng.queueFallbackMove(waiting.poolId, waiting.sid, waiting.to, 'person');
@@ -974,9 +974,9 @@ console.log('— §4 the move there (unit F2): every member out, the switch, the
   const wNc = world({ cross: 'allow' });
   heal(wNc); const nc1 = onFbRec(wNc, 'nc1', { fromModel: 'sonnet' });
   const saidNc = [], logNc = console.log; console.log = (m) => { saidNc.push(String(m)); };
-  try { await wNc.pass(); await until(wNc, () => saidNc.some((m) => /no connected client/.test(m)) && !wNc.eng._fbInFlight.has('nc1')); } finally { console.log = logNc; }
-  ok(saidNc.some((m) => /nc1: .*waits — no connected client/.test(m)) && wNc.restarts().length === 0 && !((wNc.metas.get('cw-nc1') || {}).poolFallback || {}).back && nc1._heldPoolMember === ds.id && !(nc1._poolFallback || {}).back,
-    'a move back whose restart cannot be made (no page open) moves nothing and leaves the record as it was (no `back`) — never half-moved', { rec: (wNc.metas.get('cw-nc1') || {}).poolFallback });
+  try { await wNc.pass(); await until(wNc, () => saidNc.some((m) => /no connected page, and the hub cannot restart it now/.test(m)) && !wNc.eng._fbInFlight.has('nc1')); } finally { console.log = logNc; }
+  ok(saidNc.some((m) => /nc1: .*waits — no connected page, and the hub cannot restart it now \(no-road\)/.test(m))   /* B-87fd r5961 (e): the hub's road is asked too — here it is not built */ && wNc.restarts().length === 0 && !((wNc.metas.get('cw-nc1') || {}).poolFallback || {}).back && nc1._heldPoolMember === ds.id && !(nc1._poolFallback || {}).back,
+    'a move back whose restart cannot be made (no page open, the hub\'s road not built) moves nothing and leaves the record as it was (no `back`) — never half-moved', { rec: (wNc.metas.get('cw-nc1') || {}).poolFallback });
   // TWENTY that may come back in one pass go through the hub queue at its pace (≤ FALLBACK_MOVES_PER_MIN a minute, pool-made)
   const wTw = world({ cross: 'allow' });
   wTw.client(); heal(wTw); for (let i = 0; i < 20; i++) onFbRec(wTw, 'tw' + i, { fromModel: 'sonnet' });

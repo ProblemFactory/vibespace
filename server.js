@@ -324,7 +324,7 @@ const {
   estOverlayCache, predictCalib, heldWordsLifted,
 } = require('./src/server/usage-pool-engine.js').create({
   app, rootDir: __dirname, USAGE_CACHE_DIR, activeSessions, wss, WS_OPEN,
-  broadcastToSession, getAutoResume: () => { try { return autoResume; } catch { return null; } }, getQuotaProbe: () => { try { return usage.refreshViaCliPanel; } catch { return null; } }, usageDoor: () => require('./src/usage-routes').panelDoorRefusal(serverSetting) /* B-d7c4: the lift's one ask of the door */, // both lazy: created further down (TDZ otherwise); otelIngest = B-b3cd org verification
+  broadcastToSession, getAutoResume: () => { try { return autoResume; } catch { return null; } }, getRestartRoad: () => { try { return { end: wsApi && wsApi.convOps && wsApi.convOps.endConversation, line: resumeLine, reopen: typeof resumeRoad.reopen === 'function' ? (item, o) => resumeRoad.reopen(item, o) : null }; } catch { return null; } }, getQuotaProbe: () => { try { return usage.refreshViaCliPanel; } catch { return null; } }, usageDoor: () => require('./src/usage-routes').panelDoorRefusal(serverSetting) /* B-d7c4: the lift's one ask of the door */, // both lazy: created further down (TDZ otherwise); otelIngest = B-b3cd org verification
   serverNotice: (...a) => serverNotice(...a),
   serverSetting: (...a) => serverSetting(...a),
   harnessSetting: (...a) => harnessSetting(...a), harnessDeclares: (...a) => harnessDeclares(...a), // typed per-harness reads (limitResetCredit / disableModelFallback) — lazy: harnessConfig is built further down
@@ -1260,7 +1260,7 @@ const integrationsWiring = require('./src/server/integrations-wiring.js').create
 }); // created BEFORE the mounts-plugins wiring: the agent browser's key consumer (P4 §7.5) registers its Test runners with this store and the keeper resolves through it
 // ── Mounts + plugins + dial-session wiring (src/server/mounts-plugins-wiring.js, decomposition #12) ──
 let autoCliLoop = null;   // B-574d (主开发 r5143): the auto-cli loop, made below — its held row reaches the family's one notice through the wiring (lazily)
-const { resumeRoad, settingHolds, decisionEngine, mounts, plugins, dialBridge, graduateHostToDial, createSessionMessages, browserKeeper, bootBrowserKeeper, browserStream, browserHandback, browserTrace, browserKeys, browserDialogs, bootEngineDistribution, pluginLoader,
+const { resumeRoad, resumeLine, settingHolds, decisionEngine, mounts, plugins, dialBridge, graduateHostToDial, createSessionMessages, browserKeeper, bootBrowserKeeper, browserStream, browserHandback, browserTrace, browserKeys, browserDialogs, bootEngineDistribution, pluginLoader,
 } = require('./src/server/mounts-plugins-wiring.js').create({
   app, server: hub, rootDir: __dirname, HOST, PORT, BUFFERS_DIR, PERMISSION_MODES, integrations: integrationsWiring.store, getJobs: () => jobsWiring.getJobs(), jobsWiring,
   listSources: () => ({ autoResume, stashView, sysinfo, stoppedSessions }), // lane conversation-facts: conversations.list's in-memory sources // + lane jobs-browser: a job browses as its owner conversation // + agent browser P4 second half (§7.5): the key consumer's store

@@ -6469,7 +6469,10 @@ console.log('— §16 the pool\'s own setting: a turn nobody typed on a conversa
   if (!REL && shallow) { skipped16 += 1; console.log('  · SKIP 1: §16 (b) the verdict against the release\'s own file — the release eb7608d5 is not in this clone (a depth-1 checkout) — COUNTED, not passed'); }
   else {
     let apart = 0; const ex = [];
-    if (REL) for (const reason of Object.keys(A.SPEND_REASONS)) for (const sc of scenes) { const mine = A.authorizeUnattendedSpend({ reason, identity: ID, now, ...sc }), theirs = REL.authorizeUnattendedSpend({ reason, identity: ID, now, ...sc }); if (JSON.stringify(mine) !== JSON.stringify(theirs)) { apart++; if (ex.length < 3) ex.push(`${reason} ${JSON.stringify(sc).slice(0, 60)}`); } }
+    // B-87fd (主开发 r5804, the owner's «可以»): the ONE reason added since the release, 'pool-restart', is judged against its precedent in the
+    // release's own file — the other reason that spends something other than a turn — scene by scene, its name aside: nothing loosened
+    const SINCE = { 'pool-restart': 'codex-reset-credit' };
+    if (REL) for (const reason of Object.keys(A.SPEND_REASONS)) for (const sc of scenes) { const twin = REL.SPEND_REASONS && REL.SPEND_REASONS[reason] ? reason : SINCE[reason] || reason; const mine = A.authorizeUnattendedSpend({ reason, identity: ID, now, ...sc }), theirs = { ...REL.authorizeUnattendedSpend({ reason: twin, identity: ID, now, ...sc }), ...(twin !== reason ? { reason } : {}) }; if (JSON.stringify(mine) !== JSON.stringify(theirs)) { apart++; if (ex.length < 3) ex.push(`${reason} ${JSON.stringify(sc).slice(0, 60)}`); } }
     ok(`§16 (b) UNDER «ALLOW» NOTHING MOVES: with the fact absent every verdict is the RELEASE's own (eb7608d5's file), byte for byte (${Object.keys(A.SPEND_REASONS).length} reasons × ${scenes.length} scenes, ${apart} apart)`, !!REL && apart === 0, REL ? ex.join(' | ') : `the release's file could not be read: ${relWhy}`);
   }
   // (c) THE REAL GUARD, handed the engine's fact: each producer of a turn nobody typed is refused while the fact holds, its journal line naming

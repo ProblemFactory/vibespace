@@ -797,6 +797,14 @@ console.log('§8c the ORCH reopener over a recording create');
     'int322: the reopen goes through THE SEAM (conversation-ops openConversation, by: human, its creator socket) and the seam ran the create case with the very message and socket — byte-identical', A.opens[0] && A.opens[0].by);
   ok(!A.activeSessions.get('w-new').clients.has(sent.ws) && A.activeSessions.get('w-new').clients.size === 0, '…and it LEFT the session\'s clients the moment the create answered (the window the page opens attaches like any other)');
   ok(r.conversation && r.conversation.name === 'Resumed name' && r.conversation.backendSessionId === 'c-1' && r.conversation.cwd === '/home/u/proj', 'the answer names the conversation (the create\'s own name for it)', r.conversation);
+  // B-87fd (主开发 r5961 (g)): a model handed to a reopen is honoured ONLY for the pool's restart (its one producer); the line names its asker
+  { const G1 = mk({ us }), G2 = mk({ us });
+    await G1.R2.reopen({ sessionKey: 'claude:c-1', model: 'deepseek-chat' }, { by: 'pool-restart' });
+    await G2.R2.reopen({ sessionKey: 'claude:c-1', model: 'deepseek-chat' }, { by: 'human:me' });
+    const g1 = G1.creates[0], g2 = G2.creates[0];
+    ok(!!g1 && g1.data.model === 'deepseek-chat' && !!g1.data.spawnOriginHint && g1.data.spawnOriginHint.model === 'chosen' && !!g2 && g2.data.model === 'claude-opus-4'
+      && G1.logs.some((l) => /reopened as w-new for the pool's restart$/.test(l)) && G2.logs.some((l) => /reopened as w-new for a For-you reply$/.test(l)),
+      '(B-87fd r5961 (g)) a model handed to a reopen is honoured only for the pool\'s restart — any other asker reopens on the conversation\'s own pick; the journal line names its real asker', { g1: g1 && g1.data.model, g2: g2 && g2.data.model, logs: [...G1.logs, ...G2.logs] }); }
   const E = mk({ answer: 'error' });
   const re = await E.R2.reopen({ sessionKey: 'claude:c-2' });
   ok(!re.ok && re.why === 'Account error: the account cannot serve' && E.logs.some((l) => /the resume failed — Account error/.test(l)), 'a create that answers an ERROR ⇒ {ok:false, why: its own words} (+ one journal line)', re);

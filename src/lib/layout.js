@@ -10,7 +10,7 @@ import { wordlessTitleOf } from '../record-clear.js'; // PURE: the title a layou
 import { chainSyncKey, ratioDiffers, heldRatio, releaseRatio, withoutMembers, restoreVerdict } from './chain-layout.js'; // agent browser P7 (§4.6): the sync key carries the layout; the ratio applies in place (unless a local divider drag holds it — v2 verify r1 ①)
 import { writerClass, deferKey, deferKeysOf, releaseNext, noteApplied, recordStamp, behindStamp, noteStamp } from './layout-model.js'; // B-4767: the deferred records — one slot per desktop AND writer class, released in arrival order (PURE)
 import { conversationOf, hostOf, sessionOf, liveSessionOf } from './desktop-record.js'; // PURE (lane layout-stopped-window): the conversation a session entry names — a placeholder's door
-import { noteStoppedRows, stoppedWhyFor, stoppedReasonFor } from './stopped-why.js'; // lane dead-socket-keeps-chat-meta: a kept stopped session says why — the tile, the resume-all offer
+import { noteStoppedRows, stoppedWhyFor, stoppedReasonFor, stoppedByPoolFor } from './stopped-why.js'; // lane dead-socket-keeps-chat-meta: a kept stopped session says why — the tile, the resume-all offer
 import { resumePaced, unknownRowOf } from './resume-pacer.js'; // lane resume-all-paced (L1): a bulk resume never floods the hub — one create in flight
 import { applyForViewport, arrangementFor } from './desktop-record.js'; // THE LAYER LAW's read half (design q-039 P0, §6b item 10): every read site of a record takes this page's subsets of it here (PURE)
 
@@ -2043,7 +2043,8 @@ class LayoutManager {
     stopped = stopped.filter((d) => reasonOf(d) !== 'ended');
     if (stopped.length < 2) return;   // nothing left, or one window: no offer — armed on the count AFTER the filter (the caller's ≥ 2 rule)
     // WHY (lane dead-socket-keeps-chat-meta): the ones a boot kept stopped because their process ended while it was down
-    const ended = stopped.filter((d) => reasonOf(d) === 'dead-socket-at-boot').length;
+    const pooled = (d) => stoppedByPoolFor(d.opts?.backend, d.opts?.backendSessionId || d.sessionId, this.app.sidebar?._allSessions);   // B-87fd r5961: the pool's restart, the server up
+    const ended = stopped.filter((d) => reasonOf(d) === 'dead-socket-at-boot' && !pooled(d)).length, byPool = stopped.filter(pooled).length;
     // B-864f: while the vault is LOCKED (every restart) a conversation whose folder is on a machine or a storage mount cannot
     // start yet — the offer says so and unlocks FIRST; the resumes begin at the unlock or when the unlock dialog closes, whichever first (unlocked, or 「稍后」:
     // then such a conversation waits in its window and resumes once the vault is unlocked)
@@ -2054,6 +2055,7 @@ class LayoutManager {
       title: t('Resume interrupted sessions?'),
       message: t('{n} sessions were interrupted (the server or a machine restarted) and reopened as read-only history. Resume all of them now?', { n: stopped.length }) // plain words: showConfirmDialog prints its message as TEXT (the tags showed, literally)
         + (ended ? ' ' + t('{n} of them stopped because their process ended while the server was down.', { n: ended }) : '')
+        + (byPool ? ' ' + t('{n} of them were restarted by their pool to move them to another account, and their resume did not start.', { n: byPool }) : '')
         + (locked ? ' ' + t('The vault is locked: a conversation whose folder is on a machine or a storage mount waits for it, so unlock first.') : ''),
       confirmText: locked ? t('Unlock and resume all {n}', { n: stopped.length }) : t('Resume all {n}', { n: stopped.length }),
     }).catch(() => false);

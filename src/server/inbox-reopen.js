@@ -69,6 +69,10 @@ function create({ getOpenConversation, activeSessions, discover = async () => nu
     const reqId = `reopen-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
     const spec = reopenCreate({ key, entry, item, cfg: stateOf(us.sessionConfigs, key), defaults, name, taskId, reqId });
     if (!spec.ok) return spec;
+    // B-87fd, the pool's restart (主开发 r5913 (3)): a move to another provider names the model it chose — the resume starts on THAT one, as the
+    // page's own restart does (never the old model the new provider may refuse)
+    if (item && item.model && by === 'pool-restart' && spec.data) {   // its one producer (r5961 (g))
+      spec.data.model = String(item.model); spec.data.spawnOriginHint = { ...(spec.data.spawnOriginHint || {}), model: 'chosen' }; }
     // B-a5a4 follow-up r3: an account-bound harness reopens on the account that HOLDS the conversation, over a stale saved pick
     // (as the page's resumeAccountOf { bound }) — the seam's own answer; no held account known ⇒ the saved pick, as before
     if (spec.data && spec.data.accountId && !(spec.conversation && spec.conversation.hostId) && (() => { try { return require('../harnesses').get(conv.backend)?.store?.accountBound === true; } catch { return false; } })()) {
@@ -87,7 +91,7 @@ function create({ getOpenConversation, activeSessions, discover = async () => nu
     if (made) {
       const s = activeSessions.get(made.sessionId);
       if (s && s.clients && typeof s.clients.delete === 'function') s.clients.delete(sock); // nobody looks through this socket
-      log(`[inbox-reopen] ${key}: reopened as ${made.sessionId} for a For-you reply`);
+      log(`[inbox-reopen] ${key}: reopened as ${made.sessionId} for ${by === 'pool-restart' ? 'the pool\'s restart' : 'a For-you reply'}`);   // its real asker (B-87fd r5961)
       return { ok: true, sessionId: made.sessionId, conversation: { ...spec.conversation, name: made.name || spec.conversation.name } };
     }
     // a page resumed it a moment ago under another id: THAT session carries the reply

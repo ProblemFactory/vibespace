@@ -12,6 +12,9 @@
 //      a resume consumes it.
 //   ⑤ the words (src/lib/stopped-why.js): «Terminated by «name» at …» / «Terminated by hand at …»; the census of stopReason
 //      readers (a fifth unlisted reader is RED).
+//   ⑧ THE POOL's RESTART's END (B-87fd, 主开发 r5961) through the REAL end road and the REAL writer: kept as a RESTART's record, never
+//      a person's, so a delivery may wake it if its resume failed (delivery-wake's rule on that record), and its row and the Resume-all
+//      offer say the pool restarted it — RED (today's shape: the end sent as a person's) a person's Terminate, refused as ended on purpose.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -392,7 +395,7 @@ console.log('⑦ who ended it toward an agent; the Resume-all offer (主开发 1
   const rows = [{ backend: 'claude', backendSessionId: 'x1', status: 'stopped', stopReason: 'ended', stoppedAt: 5, endedBy: { kind: 'person' } }, { backend: 'claude', backendSessionId: 'x2', status: 'stopped', stopReason: 'dead-socket-at-boot', stoppedAt: 6 }];
   const lay = fs.readFileSync(path.join(REPO, 'src/lib/layout.js'), 'utf8');
   ok(SW.stoppedReasonFor('claude', 'x1', rows) === 'ended' && SW.stoppedReasonFor('claude', 'x2', rows) === 'dead-socket-at-boot' && !!SW.stoppedWhyFor('claude', 'x1', rows)
-    && lay.includes("    stopped = stopped.filter((d) => reasonOf(d) !== 'ended');") && lay.includes("    if (stopped.length < 2) return;   // nothing left, or one window: no offer") && lay.includes("const ended = stopped.filter((d) => reasonOf(d) === 'dead-socket-at-boot').length;"),
+    && lay.includes("    stopped = stopped.filter((d) => reasonOf(d) !== 'ended');") && lay.includes("    if (stopped.length < 2) return;   // nothing left, or one window: no offer") && lay.includes("const ended = stopped.filter((d) => reasonOf(d) === 'dead-socket-at-boot' && !pooled(d)).length,"),   /* B-87fd r5961: a pool's restart is counted apart (⑧) */
     'MUST 4 the Resume-all offer reads the REASON (stoppedReasonFor): an ended conversation is never offered, and «stopped because the process ended while the server was down» counts only a restart\'s — though both carry a sentence', null);
 }
 
@@ -403,6 +406,35 @@ console.log('⑦ who ended it toward an agent; the Resume-all offer (主开发 1
   ok(wsh.includes("await convOps.endConversation(data, byOfWs(ws), { reply: (m) => ws.send(JSON.stringify(m)) });") && /const byOfWs = \(ws\) => \(\{ kind: 'human',/.test(wsh),
     'the page\'s real Terminate road (ws-handler\'s kill case) goes through the same end seam with kind human — its record says «by a person», no handle stored');
 }
+console.log('⑧ the pool\'s restart\'s end: a restart\'s record (B-87fd, 主开发 r5961)');
+{
+  const DW = require(path.join(REPO, 'src/delivery-wake.js'));
+  const plain = [{ jobId: 'jb-nightly', jobName: 'nightly report' }];   // a delivery with no grant: only a restart's record lets it wake
+  const keptOf = (sock) => JSON.parse(fs.readFileSync(path.join(META, `${sock}.json.stopped`), 'utf8'));
+  // the hub's own end before a pool's restart resumes it (usage-pool-engine hubStart's by, word for word)
+  active.set('sess-pr', session({ backendSessionId: 'e2e00000-0000-4000-8000-0000000000f7', sockName: 'cw-31-1794880000031', name: 'Moved by its pool' }));
+  const eng = fs.readFileSync(path.join(REPO, 'src/server/usage-pool-engine.js'), 'utf8');
+  ok(eng.includes("await road.end({ sessionId: t.serverId, backendSessionId: t.backendSessionId }, { kind: 'pool', actBy: 'pool-restart' }, { reply: () => { } });"), 'the engine\'s hub restart ends the conversation with by { kind: \'pool\' } (the by this scene sends)');
+  await ops().endConversation({ sessionId: 'sess-pr' }, { kind: 'pool', actBy: 'pool-restart' });
+  const rp = keptOf('cw-31-1794880000031'), how = DW.endedHow(rp), rule = DW.endedRule(how, plain);
+  ok(!active.has('sess-pr') && rp.stopReason === 'dead-socket-at-boot' && !!rp.endedBy && rp.endedBy.kind === 'restart' && rp.endedBy.actorId === 'pool-restart' && how.kind === 'restart',
+    'a record written by the hub\'s end for a pool\'s restart is NOT a person\'s: a restart\'s (the boot\'s own reason), who = the pool\'s restart', { stopReason: rp.stopReason, endedBy: rp.endedBy, how });
+  ok(!!rule.ok && rule.rule === 'restart', 'a conversation whose resume then failed is NOT refused as ended on purpose: a delivery owed to it resumes it (rule 1, no grant)', rule);
+  const SW = await import(path.join(REPO, 'src/lib/stopped-why.js'));
+  const rows = [{ backend: 'claude', backendSessionId: 'x7', status: 'stopped', stopReason: rp.stopReason, stoppedAt: rp.stoppedAt, endedBy: rp.endedBy }, { backend: 'claude', backendSessionId: 'x8', status: 'stopped', stopReason: 'dead-socket-at-boot', stoppedAt: 6 }];
+  const lay = fs.readFileSync(path.join(REPO, 'src/lib/layout.js'), 'utf8');
+  ok(SW.stoppedReasonFor('claude', 'x7', rows) === 'dead-socket-at-boot' && SW.stoppedWhyFor('claude', 'x7', rows) === 'Its pool restarted it to move it to another account, and its resume did not start.' && SW.stoppedWhyFor('claude', 'x8', rows) === 'Its process ended while the server was down.'
+    && SW.stoppedByPoolFor('claude', 'x7', rows) === true && SW.stoppedByPoolFor('claude', 'x8', rows) === false
+    && lay.includes("const ended = stopped.filter((d) => reasonOf(d) === 'dead-socket-at-boot' && !pooled(d)).length, byPool = stopped.filter(pooled).length;"),
+    'its row says the POOL restarted it (never «while the server was down»), the Resume-all offer still offers it and counts it apart', null);
+  // RED (today's shape, 97d148fd6): the end sent as a person's — { kind: 'human', actBy: 'pool-restart' }
+  active.set('sess-pr2', session({ backendSessionId: 'e2e00000-0000-4000-8000-0000000000f8', sockName: 'cw-32-1794880000032', name: 'Moved by its pool (old)' }));
+  await ops().endConversation({ sessionId: 'sess-pr2' }, { kind: 'human', actBy: 'pool-restart' });
+  const ro = keptOf('cw-32-1794880000032'), howO = DW.endedHow(ro), ruleO = DW.endedRule(howO, plain);
+  ok(ro.stopReason === 'ended' && ro.endedBy.kind === 'person' && howO.kind === 'person', 'RED (today\'s shape): the end sent as a person\'s keeps a person\'s Terminate', { stopReason: ro.stopReason, endedBy: ro.endedBy });
+  ok(!ruleO.ok && ruleO.code === 'ended_on_purpose', 'RED (today\'s shape): …and a delivery owed to it is refused as ended on purpose', ruleO);
+}
+
 console.log('⑤ the words and the census of stopReason readers');
 {
   const SW = await import(path.join(REPO, 'src/lib/stopped-why.js'));

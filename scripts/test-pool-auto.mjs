@@ -1635,8 +1635,9 @@ await (async () => {
     const wc = world(engMod, { hot: false });
     quietly(() => wc.call('PATCH', '/api/accounts/pool/:id', { id: wc.P }, { members: [wc.id.uci, wc.id.fish] }));
     const rs = wc.sent.filter((m) => m.type === 'pool-auto-switched');
-    ck('cold pool: ONE restart request names each of the three moved conversations', rs.length === 1 && ['s-warm', 's-cold', 's-idle'].every((sid) => rs[0].affected.some((t) => t.serverId === sid)) && !rs[0].affected.some((t) => t.serverId === 's-uci'), JSON.stringify(rs.map((m) => m.affected.map((t) => t.serverId))));
-    ck('cold pool: …and the words say it restarts', wc.notices.filter((n) => /Restarting the conversation to apply it\.$/.test(n.t)).length === 3);
+    // B-87fd (主开发 r5804): the restart's door asks ONE request per conversation (each counted), of the page that shows it
+    ck('cold pool: a restart request names each of the three moved conversations, one each (B-87fd r5804: one count a restart)', rs.length === 3 && ['s-warm', 's-cold', 's-idle'].every((sid) => rs.some((m) => m.affected.length === 1 && m.affected[0].serverId === sid)) && !rs.some((m) => m.affected.some((t) => t.serverId === 's-uci')), JSON.stringify(rs.map((m) => m.affected.map((t) => t.serverId))));
+    ck('cold pool: …and no notice claims the restart before it happened — the move\'s notice says the move, the word «restarted» is the RESUMED conversation\'s (B-87fd r5810 / r5913 (5))', !wc.notices.some((n) => /Restarting the conversation to apply it\./.test(n.t)) && !wc.notices.some((n) => /was restarted on/.test(n.t)));
     // (c) BOOT: the removal happened while the server was down — the links still name Martin
     const wb = world(engMod);
     wb.am.updatePool(wb.P, { members: [wb.id.uci, wb.id.fish] }); // the store alone (no engine, no route): the fallback moved only the default
@@ -2405,7 +2406,7 @@ await (async () => {
     wcold.wr('martin', 0.99, 0.3, 2 * 86400); wcold.eng._poolSwitchAt.clear(); wcold.eng._poolAutoLast.clear();
     quietly(() => wcold.eng.maybePoolAutoSwitchForPool(wcold.P, { force: true }));
     ck('r1 wall (engine, hot off): a pinned conversation on a spent member is MOVED to its pin (it sat there, silently)', wcold.on('s-k') === 'fish', wcold.on('s-k'));
-    ck('r1 wall (engine, hot off): …the words say the restart', wcold.notices.some((n) => n.t === 'Pool "全部": conversation "conv s-k" is back on Fish Max (pinned). Restarting the conversation to apply it.'), JSON.stringify(wcold.notices.map((n) => n.t)));
+    ck('r1 wall (engine, hot off): …the pin\'s notice says the return and no longer claims a restart — the restart\'s door says what it did (B-87fd r5810)', wcold.notices.some((n) => n.t === 'Pool "全部": conversation "conv s-k" is back on Fish Max (pinned).') && !wcold.notices.some((n) => /Restarting the conversation to apply it/.test(n.t)), JSON.stringify(wcold.notices.map((n) => n.t)));
     // …while a return of CONVENIENCE on that pool is still never a restart (the pin applies at the next spawn)
     const wconv = world({ hot: false });
     const sv = wconv.mk('s-v', 'martin');
@@ -2547,7 +2548,7 @@ await (async () => {
     // member — an idle process that HOLDS it is restarted ONCE onto the pool default, parked on the member usable soonest
     // (a resume, never a turn); the route hands the client nothing more
     ck('r1 held (全B): the held member leaves the pool and NOBODY can take over ⇒ the idle process is restarted ONCE onto the parked default (held 1) — it never keeps billing the removed member', dead.res.body.evicted.held === 1 && dead.res.body.evicted.stayed === 0 && JSON.stringify(dead.asked) === '["s-h"]' && dead.res.body.affected.length === 0 && dead.cam.poolCurrent(dead.CP) === dead.B, JSON.stringify({ e: dead.res.body.evicted, asked: dead.asked, affected: dead.res.body.affected }));
-    ck('r1 held (全B): …it is told it waits (and restarts), and the journal names the hold', dead.said.some((t) => t === 'Pool "Cx": Cx A was removed from the pool and no other member can take over — conversation "held" waits: its next turn goes out when a member can serve it. Restarting the conversation to apply it.') && dead.lines.some((l) => /removed-member hold .*\/s-h: .* held by the process — restarting it onto/.test(l)), JSON.stringify(dead.said));
+    ck('r1 held (全B): …it is told it waits (and restarts), and the journal names the hold', dead.said.some((t) => t === 'Pool "Cx": Cx A was removed from the pool and no other member can take over — conversation "held" waits: its next turn goes out when a member can serve it.')   /* B-87fd r5810: the restart is the door's to say */ && dead.lines.some((l) => /removed-member hold .*\/s-h: .* held by the process — restarting it onto/.test(l)), JSON.stringify(dead.said));
     dead.wrc(dead.B, 0.1);
     quietly(() => dead.ceng.sweepNonMemberLinks());
     ck('r1 held (全B): …and once a member CAN take over, the next sweep does not restart it a second time (asked once in all)', JSON.stringify(dead.asked) === '["s-h"]', JSON.stringify(dead.asked));
@@ -3572,7 +3573,7 @@ await (async () => {
     const ok1 = wn.quiet(() => wn.eng.answerCrossProviderAsk(card2[0].action.askId, { answer: 'once' }));
     ck('engine: Allow once ⇒ the COLD move: the link → B, ONE restart request naming the re-resolved model (deepseek-chat), the item resolved',
       ok1.ok && ok1.moved === true && wn.on('s1') === 'B' && wn.sent.length === 1 && wn.sent[0].type === 'pool-auto-switched' && wn.sent[0].affected[0].model === 'deepseek-chat' && card2[0].status === 'done', J({ ok1, sent: wn.sent }));
-    ck('engine: …the toast says who, both providers and both models', wn.notices.some((n) => n.t === 'Pool "Pool": conversation "s1" — switched from Member A (Claude subscription) to Member B (DeepSeek), model sonnet → deepseek-chat. Restarting the conversation to apply it.'), J(wn.notices.map((n) => n.t)));
+    ck('engine: …the toast says who, both providers and both models', wn.notices.some((n) => n.t === 'Pool "Pool": conversation "s1" — switched from Member A (Claude subscription) to Member B (DeepSeek), model sonnet → deepseek-chat.')   /* B-87fd r5810: the restart is the door's to say */, J(wn.notices.map((n) => n.t)));
     ck('engine: …the pool setting is untouched by Allow once (still never)', wn.am.get(wn.Pl).crossProvider === undefined);
     ck('engine: …ONE line is owed to the RESUMED conversation (the restart rebuilds the chat)', wn.eng._crossLinesOwed.get('cid-s1')?.text === 'Switched from Member A (Claude subscription) to Member B (DeepSeek) — model sonnet → deepseek-chat', J([...wn.eng._crossLinesOwed]));
     // THE COLD MOVE LANDS (row B-d578, the pool's fallback unit (a), ruling r1516 — was faked here by a link set by hand): the

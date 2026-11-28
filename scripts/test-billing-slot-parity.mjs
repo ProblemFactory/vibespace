@@ -183,6 +183,7 @@ export const ROWS = Object.freeze([
   ['poolCurrent', 'src/server/usage-pool-engine.js', 'pushSealedOrders', 'pool', 2],
   ['poolCurrent', 'src/server/usage-pool-engine.js', 'refreshCodexForPerson', 'readings', 1],
   ['poolCurrent', 'src/server/usage-pool-engine.js', 'requestHeldRestart', 'pool', 1],
+  ['linkMemberOf', 'src/server/usage-pool-engine.js', 'requestHeldRestart', 'pool', 1],   // the held road's target with no cross carry: the conversation's link now (B-87fd r5961 (b))
   ['poolCurrent', 'src/server/usage-pool-engine.js', 'resetCreditPreview', 'spend', 1],
   ['poolCurrent', 'src/server/usage-pool-engine.js', 'setConversationPin', 'pool', 1],
   ['poolCurrent', 'src/server/usage-pool-engine.js', 'sweepNonMemberLinks', 'pool', 1],
@@ -255,6 +256,16 @@ export const ROWS = Object.freeze([
   ['spendGuard.authorizeBatch', 'server.js', 'authorizeSpendBatch', 'pile', 1],
   ['spendGuard.authorize', 'server.js', 'authorizeSpend', 'pile', 2],
   ['spendGuard.authorize', 'src/server/delivery-wake.js', 'startOne', 'spend', 1],   // piece 7: the guard's probe before a delivery starts (hold: false)
+  // B-87fd, the server-side restart (r5804): the door counts each restart on the member it lands on (its link's member now), and its
+  // own line names both members — the hub's road names the member it restarted on
+  ['spendGuard.authorize', 'src/server/usage-pool-engine.js', 'sendColdRestart', 'spend', 1],   // the page's count
+  ['spendGuard.authorize', 'src/server/usage-pool-engine.js', 'hubStart', 'spend', 1],   // the hub's count, at its own start in the line
+  ['linkMemberOf', 'src/server/usage-pool-engine.js', 'sendColdRestart', 'spend', 1],
+  ['wallKeyFor', 'src/server/usage-pool-engine.js', 'sendColdRestart', 'spend', 1],
+  ['linkMemberOf', 'src/server/usage-pool-engine.js', 'restartLine', 'pool', 1],
+  ['heldPoolMemberFor', 'src/server/usage-pool-engine.js', 'restartLine', 'pool', 1],
+  ['linkMemberOf', 'src/server/usage-pool-engine.js', 'hubStart', 'spend', 1],   // where it lands, read again at its start (r5915)
+  ['wallKeyFor', 'src/server/usage-pool-engine.js', 'hubStart', 'spend', 1],
   ['spendGuard.authorize', 'src/agent-routes.js', 'dispatcher', 'spend', 1],
   ['spendGuard.authorize', 'src/agent-routes.js', 'setupAgentRoutes', 'spend', 1],
   ['spendGuard.authorize', 'src/server/conversation-ops.js', 'openConversation', 'spend', 1],
@@ -559,6 +570,11 @@ export const INNER = Object.freeze({
   "poolDefault": {"of": "sessionAuth", "file": "server.js", "why": "Already decided INNER: property IIFE inside poolAuth returning the name of poolCurrent(a.id), the pool's current member."},
 });
 export const CONSUMERS = Object.freeze({
+  // B-87fd, the server-side restart (r5804): the door charges one 'pool-restart' to the member a conversation lands on (its link's member
+  // now) and returns which road each restart took — no account leaves it; its line and the hub's road only NAME the members in words
+  "sendColdRestart": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "B-87fd r5804 the restart's door: linkMemberOf + wallKeyFor name the slot its one count is charged to (spendGuard.authorize); returns {sent, affected, page, hub, waits} — conversations and roads, no account"},
+  "restartLine": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "B-87fd r5810 the door's own line: linkMemberOf / heldPoolMemberFor only NAME the two members in the conversation's words; returns nothing"},
+  "hubStart": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "B-87fd r5913 the hub's restart inside its place in the resume line: its count (spendGuard.authorize on the identity the door handed, where it lands), then end and resume; linkMemberOf only names the member by its code in the journal; returns {ok, why?} — no account"},
   "(module)": {"file": "src/server/account-usage-routes.js", "fields": [], "why": "module-level route code: poolCurrent before / after, setConversationPin and the default's decide arrow (a conditional arrow the scan files here: it answers, handed to updatePool as chooseMember) go into HTTP answers or the store; nothing returned"},
   "_healPoolsAfterRemoval": {"file": "src/accounts.js", "fields": [], "why": "Re-points pool defaults and session links off a deleted member; poolCurrent only picks a link's fallback target; returns nothing."},
   "_poolLoginCandidates": {"file": "src/accounts.js", "fields": ["id", "name"], "why": "Returns the pool's login candidates [{id, name}] (members plus poolCurrent's target), a membership set for login and token checks."},

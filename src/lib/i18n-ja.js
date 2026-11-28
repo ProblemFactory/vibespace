@@ -7695,7 +7695,6 @@ export default {
   "Once the search finds everything: seconds between checks of each chat": "検索がすべて見つけられると確認できたら：各チャットの確認間隔（秒）",
   "When the search has been measured to find every new message (at most 2 % missed over 200), each conversation is still checked on its own at least this often — an open window stays at the fast cadence. If the search starts missing messages, the normal cadence returns by itself.": "検索がすべての新着メッセージを見つけると測定された場合（200 件中の見落としが 2% 以下）でも、各会話は少なくともこの間隔で個別に確認されます — 開いているウィンドウは速い間隔のままです。検索が見落とし始めると、通常の間隔に自動で戻ります。",
   "Pool \"{pool}\": {member} was removed from the pool — conversation \"{title}\" moved to {target}.": "プール“{pool}”: {member} はプールから外されました — 会話“{title}”を {target} に移しました。",
-  "Pool \"{pool}\": {member} was removed from the pool — conversation \"{title}\" moved to {target}. Restarting the conversation to apply it.": "プール“{pool}”: {member} はプールから外されました — 会話“{title}”を {target} に移しました。反映のため会話を再起動します。",
   "out of quota until {time}": "{time} まで上限到達",
   "out of quota": "上限到達",
   "usable": "利用可",
@@ -7769,7 +7768,6 @@ export default {
   "Order": "順番",
   "Put at least one member in the order (or choose Automatic)": "順番に少なくとも 1 人のメンバーを入れてください（または自動を選択）",
   "Pool \"{pool}\": conversation \"{title}\" is back on {target} (priority #{rank}).": "プール“{pool}”: 会話“{title}”は {target} に戻りました（優先順位 #{rank}）。",
-  "Pool \"{pool}\": conversation \"{title}\" is back on {target} (priority #{rank}). Restarting the conversation to apply it.": "プール“{pool}”: 会話“{title}”は {target} に戻りました（優先順位 #{rank}）。反映のため会話を再起動します。",
   "Pool \"{pool}\": conversation \"{title}\" moved to {target} — it does not use {lane}, so the {lane} quota on {source} is kept for the conversations that do.": "プール“{pool}”: 会話“{title}”を {target} に移しました — この会話は {lane} を使わないため、{source} の {lane} の枠は使う会話のために残します。",
   // B-9369 (主开发 r5165): the pool's two switch notices — a conversation's move and the pool default's switch, every clause (src/server/usage-pool-engine.js SWITCH_KEYS)
   "Pool \"{pool}\": conversation \"{title}\" moved to {target}{priority}{overage}{held}{quota}{early}{restart}{last}": "プール“{pool}”: 会話“{title}”を {target} に移しました{priority}{overage}{held}{quota}{early}{restart}{last}",
@@ -7782,7 +7780,6 @@ export default {
   " (its {fam} quota was at {pct}%)": "（{fam} の枠は残り {pct}% でした）",
   " (its {fam} quota will be at {pct}% within {min} min)": "（{fam} の枠は {min} 分以内に残り {pct}% になります）",
   " — moved early, projected: {label} reaches its {line}% line in ~{inMin} min at {rate}%/min": " — 早めに移しました。予測: {label} は毎分 {rate}% のペースで、約 {inMin} 分後に {line}% のラインに達します",
-  " — restarting it": " — 再起動します",
   " — but {target}'s own login expires imminently; re-login it in Manage Agents now": " — ただし {target} 自身のログインはまもなく期限切れです。今すぐ「エージェントを管理」で再ログインしてください",
   " — but {target}'s own login expires in {n} s; re-login it in Manage Agents now": " — ただし {target} 自身のログインは {n} 秒後に期限切れになります。今すぐ「エージェントを管理」で再ログインしてください",
   " — but {target}'s own login expires in {n} min; re-login it in Manage Agents now": " — ただし {target} 自身のログインは {n} 分後に期限切れになります。今すぐ「エージェントを管理」で再ログインしてください",
@@ -7800,8 +7797,6 @@ export default {
   "Pool \"{pool}\" switched to {target} — {from}'s login session is unusable; re-login it in Manage Agents{restart}{last}": "プール“{pool}”を {target} に切り替えました — {from} のログインセッションは使用できません。「エージェントを管理」で再ログインしてください{restart}{last}",
   "Pool \"{pool}\" auto-switched to {target}{priority} (previous account down to {pct}% remaining){restart}{last}": "プール“{pool}”を自動で {target} に切り替えました{priority}（前のアカウントは残り {pct}%）{restart}{last}",
   "Pool \"{pool}\" auto-switched to {target}{priority} (previous account will be down to {pct}% within {min} min — moved early, projected: {label} reaches its {line}% line in ~{inMin} min at {rate}%/min){restart}{last}": "プール“{pool}”を自動で {target} に切り替えました{priority}（前のアカウントは {min} 分以内に残り {pct}% になります — 早めに切り替えました。予測: {label} は毎分 {rate}% のペースで、約 {inMin} 分後に {line}% のラインに達します）{restart}{last}",
-  " (restarting its conversations)": "（会話を再起動しています）",
-  " — restarting its conversations": " — 会話を再起動しています",
   "This conversation runs on {member}; new conversations start on {default}.": "この会話は {member} で動いています。新しい会話は {default} で始まります。",
   "This conversation runs on {member}.": "この会話は {member} で動いています。",
   "New conversations start on {default}.": "新しい会話は {default} で始まります。",
@@ -12122,7 +12117,6 @@ export default {
   "Nothing moved — no conversation waits any more": "何も移していません — もう待っている会話はありません", // lane lg-providers B-d578 fallback F2 cure
   "Pool \"{pool}\": 1 conversation moved to {provider} — every member is out.": "プール「{pool}」：会話 1 件を {provider} に移しました — どのメンバーも使えません。", // lane lg-providers B-d578 fallback F2
   "Pool \"{pool}\": {n} conversations moved to {provider} — every member is out.": "プール「{pool}」：会話 {n} 件を {provider} に移しました — どのメンバーも使えません。", // lane lg-providers B-d578 fallback F2
-  "Restarting them to apply it.": "反映するため再起動しています。", // lane lg-providers B-d578 fallback F2
   "Could not move to {provider}: the record of the move could not be saved — nothing moved; the pool tries again.": "{provider} に移せませんでした：移動の記録を保存できませんでした — 何も移していません。プールがもう一度試します。", // lane lg-providers B-d578 fallback F2
   "1 conversation of Pool \"{pool}\" waits at every member's wall: move it to {provider}?": "プール「{pool}」の会話 1 件が、どのメンバーでも上限に達して待っています：{provider} に移しますか？", // lane lg-providers B-d578 fallback F2
   "{n} conversations of Pool \"{pool}\" wait at every member's wall: move them to {provider}?": "プール「{pool}」の会話 {n} 件が、どのメンバーでも上限に達して待っています：{provider} に移しますか？", // lane lg-providers B-d578 fallback F2
@@ -14305,6 +14299,8 @@ export default {
   "Resume interrupted sessions?": "中断されたセッションを再開しますか？",
   "{n} sessions were interrupted (the server or a machine restarted) and reopened as read-only history. Resume all of them now?": "{n} 件のセッションが中断され（サーバーまたはマシンの再起動）、読み取り専用の履歴として開き直されました。今すぐすべて再開しますか？",
   "{n} of them stopped because their process ended while the server was down.": "そのうち {n} 件は、サーバーが停止している間にプロセスが終了したため停止しました。",
+  "Its pool restarted it to move it to another account, and its resume did not start.": "プールが別のアカウントへ移すために再起動しましたが、再開は始まりませんでした。",   // lane bl-accounts B-87fd: the pool's restart keeps a restart's record (r5961)
+  "{n} of them were restarted by their pool to move them to another account, and their resume did not start.": "そのうち {n} 件はプールが別のアカウントへ移すために再起動しましたが、再開は始まりませんでした。",   // lane bl-accounts B-87fd: the pool's restart keeps a restart's record (r5961)
   "The vault is locked: a conversation whose folder is on a machine or a storage mount waits for it, so unlock first.": "保管庫がロックされています。フォルダーがマシンやストレージのマウント上にある会話はその解除を待つので、先にロックを解除してください。",
   "Resume all {n}": "すべて再開（{n}）",
   "Unlock and resume all {n}": "ロックを解除してすべて再開（{n}）",
@@ -16543,4 +16539,19 @@ export default {
   "· the same account as {names}": "· {names} と同じアカウント",   // lane bl-accounts B-87fd identity (d)
   "Its process record is torn: Stop it to end that run": "プロセス記録が壊れています：停止してその実行を終わらせてください",   // r5305 (lane bl-proposals): a run whose process record is torn — its lasting mark on the job's card
   "Its process record is torn: VibeSpace cannot tell whether that run still runs — Stop it to end that run": "プロセス記録が壊れています：VibeSpace はその実行がまだ続いているか判断できません — 停止してその実行を終わらせてください",   // r5305 (lane bl-proposals): a run whose process record is torn — its lasting mark on the job's card (plain words: no flag, no file name — the event says them)
+  "Pool \"{pool}\": conversation \"{title}\" was restarted on {target} — what it had running goes on there": "プール「{pool}」：会話「{title}」は {target} で再起動されました — 実行中だった内容はそこで続きます",   // lane bl-accounts B-87fd: the server-side restart's own line (r5804)
+  "Pool \"{pool}\": conversation \"{title}\" stays on {from} for now — its move to {target} waits for a moment the hub can restart it (another restart is in line). The pool asks again on its next pass.": "プール「{pool}」：会話「{title}」はしばらく {from} に留まります — {target} への移動はハブが再起動できるまで待機します（別の再起動が順番待ち中）。プールは次の巡回でもう一度確認します。",   // lane bl-accounts B-87fd: the server-side restart's own line (r5804)
+  "Pool \"{pool}\": conversation \"{title}\" stays on {from} for now — its move to {target} waits for a page that has it open (it runs on a paired machine). The pool asks again on its next pass.": "プール「{pool}」：会話「{title}」はしばらく {from} に留まります — {target} への移動は、それを開いているページを待ちます（ペア済みのマシンで動作中）。プールは次の巡回でもう一度確認します。",   // lane bl-accounts B-87fd: the server-side restart's own line (r5804)
+  "Pool \"{pool}\": conversation \"{title}\" stays on {from} for now — its move to {target} waits: {target} has left the pool. The pool asks again on its next pass.": "プール「{pool}」：会話「{title}」はしばらく {from} に留まります — {target} への移動は待ちます：{target} はプールから外れました。プールは次の巡回でもう一度確認します。",   // lane bl-accounts B-87fd: the restart's waits (r5961 (c) / (f))
+  "Pool \"{pool}\": conversation \"{title}\" stays on {from} for now — its move to {target} waits: its program could not be ended now. The pool asks again on its next pass.": "プール「{pool}」：会話「{title}」はしばらく {from} に留まります — {target} への移動は待ちます：そのプログラムを今は終了できませんでした。プールは次の巡回でもう一度確認します。",   // lane bl-accounts B-87fd: the restart's waits (r5961 (c) / (f))
+  "a pool's restart of a live conversation onto another member": "プールが実行中の会話を別のメンバーで再起動すること",   // lane bl-accounts B-87fd: the spend reason 'pool-restart' (its words in the For-you refusal rows)
+  "Pool \"{pool}\": conversation \"{title}\" stays on {from} for now — its move to {target} waits: this hour's limit of turns nobody typed is reached. The pool asks again on its next pass.": "プール「{pool}」：会話「{title}」はしばらく {from} に留まります — {target} への移動は待機中：この1時間の無人ターンの上限に達しました。プールは次の巡回でもう一度確認します。",   // lane bl-accounts B-87fd: the restart door's own line (r5913)
+  "Pool \"{pool}\": conversation \"{title}\" stays on {from} for now — its move to {target} waits: today's limit of turns nobody typed is reached. The pool asks again on its next pass.": "プール「{pool}」：会話「{title}」はしばらく {from} に留まります — {target} への移動は待機中：今日の無人ターンの上限に達しました。プールは次の巡回でもう一度確認します。",   // lane bl-accounts B-87fd: the restart door's own line (r5913)
+  "Pool \"{pool}\": conversation \"{title}\" stays on {from} for now — its move to {target} waits: {target} is billing paid overage, and «Allow unattended turns while an account bills paid overage» is off. The pool asks again on its next pass.": "プール「{pool}」：会話「{title}」はしばらく {from} に留まります — {target} への移動は待機中：{target} は有料の超過分を課金中で、「従量課金(overage)中のアカウントでも無人ターンを許可する」はオフです。プールは次の巡回でもう一度確認します。",   // lane bl-accounts B-87fd: the restart door's own line (r5913)
+  "Pool \"{pool}\": conversation \"{title}\" stays on {from} for now — its move to {target} waits: {target} cannot take a turn now. The pool asks again on its next pass.": "プール「{pool}」：会話「{title}」はしばらく {from} に留まります — {target} への移動は待機中：{target} は今ターンを受けられません。プールは次の巡回でもう一度確認します。",   // lane bl-accounts B-87fd: the restart door's own line (r5913)
+  "Pool \"{pool}\": conversation \"{title}\" stays on {from} for now — its move to {target} waits: the pool waits by its own setting («When no account with quota left can take the work»). The pool asks again on its next pass.": "プール「{pool}」：会話「{title}」はしばらく {from} に留まります — {target} への移動は待機中：プールは自身の設定で待機しています（「残りの枠がある アカウントが作業を引き受けられないとき」）。プールは次の巡回でもう一度確認します。",   // lane bl-accounts B-87fd: the restart door's own line (r5913)
+  "Pool \"{pool}\": conversation \"{title}\" stays on {from} for now — its move to {target} waits: what {target} bills cannot be read yet. The pool asks again on its next pass.": "プール「{pool}」：会話「{title}」はしばらく {from} に留まります — {target} への移動は待機中：{target} の課金状況がまだ読めません。プールは次の巡回でもう一度確認します。",   // lane bl-accounts B-87fd: the restart door's own line (r5913)
+  "Pool \"{pool}\": conversation \"{title}\" stays on {from} for now — its move to {target} waits: the spending ceiling refused it. The pool asks again on its next pass.": "プール「{pool}」：会話「{title}」はしばらく {from} に留まります — {target} への移動は待機中：支出の上限が拒否しました。プールは次の巡回でもう一度確認します。",   // lane bl-accounts B-87fd: the restart door's own line (r5913)
+  "Pool \"{pool}\": conversation \"{title}\" stays on {from} for now — its move to {target} waits for a page that has it open (it runs in a terminal window). The pool asks again on its next pass.": "プール「{pool}」：会話「{title}」はしばらく {from} に留まります — {target} への移動は、それを開いているページを待ちます（ターミナルウィンドウで動作中）。プールは次の巡回でもう一度確認します。",   // lane bl-accounts B-87fd: the restart door's own line (r5913)
+  "Pool \"{pool}\": conversation \"{title}\" could not be restarted on {target}. It was not resumed by itself — resume it from its window.": "プール「{pool}」：会話「{title}」を {target} で再起動できませんでした。自動では再開されていません — ウィンドウから再開してください。",   // lane bl-accounts B-87fd: the restart door's own line (r5913)
 };

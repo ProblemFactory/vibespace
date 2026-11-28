@@ -400,11 +400,12 @@ console.log('⑫ the Resume dialog prints words, not tags (addendum 1)');
   ok('showConfirmDialog prints its message as text — so a tag in it shows, literally', /p\.textContent = message;/.test(utils));
   const expr = /async _offerResumeAll\(stopped\) \{[\s\S]*?message: ([\s\S]*?),\n\s*confirmText:/.exec(lay)?.[1];
   ok('the tree has the offer this leg renders', !!expr);
-  const shown = (ended, locked = false) => { const p = new El('p'); p.textContent = new Function('t', 'stopped', 'ended', 'locked', `return ${expr}`)(t, [1, 2, 3], ended, locked); return p.textContent; };
+  const shown = (ended, locked = false, byPool = 0) => { const p = new El('p'); p.textContent = new Function('t', 'stopped', 'ended', 'locked', 'byPool', `return ${expr}`)(t, [1, 2, 3], ended, locked, byPool); return p.textContent; };   // byPool: B-87fd r5961, the ones their pool restarted
   for (const ended of [0, 2]) ok(`no literal tag in what the person reads (${ended} ended)`, !/<\/?\w/.test(shown(ended)), shown(ended));
   ok('…nor while the vault is locked (B-864f: the offer says to unlock first)', !/<\/?\w/.test(shown(2, true)) && /Resume all of them now\? 2 of them stopped[^]* The vault is locked: /.test(shown(2, true)), shown(2, true));
   ok('…and it still says how many', /^3 sessions were interrupted/.test(shown(0)), shown(0));
   ok('…and the second sentence is its own', /Resume all of them now\? 2 of them stopped/.test(shown(2)), shown(2));
+  ok('…and the ones their POOL restarted are said apart, tag-free (B-87fd r5961)', !/<\/?\w/.test(shown(1, false, 1)) && /2 of them stopped|1 of them stopped/.test(shown(1, false, 1)) && / 1 of them were restarted by their pool to move them to another account, and their resume did not start\.$/.test(shown(1, false, 1)) && !/restarted by their pool/.test(shown(2)), shown(1, false, 1));
   const entry = (d) => new RegExp('"\\{n\\} sessions were interrupted[^"]*": "([^"]*)"').exec(d)?.[1] || '';
   for (const [name, d] of [['zh', read('src/lib/i18n-zh.js')], ['ja', read('src/lib/i18n-ja.js')]]) ok(`${name}: the sentence exists, tag-free`, !!entry(d) && !/</.test(entry(d)), entry(d));
 }
