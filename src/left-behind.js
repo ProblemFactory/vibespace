@@ -188,8 +188,8 @@ async function leftBehind({ mark, ageMs = 0, keep = [], own = [], records = [], 
 }
 /** at the END press, each pid again — the same bound, slots and stuck check as the scan: the same start time, not under anything
  *  the hub holds NOW, still the conversation's mark and no job's → {pid, starttime, comm}; else 'gone' | 'held' | 'unread' */
-async function stillLeft({ pid, start }, mark, { procRoot = '/proc', keep = [], maxMs = 1500, platform = process.platform, run = runOf } = {}) {
-  if (platform === 'darwin') return stillLeftPs({ pid, start }, mark, { keep, maxMs, run });   // B-69a7 (c)
+async function stillLeft({ pid, start }, mark, { procRoot = '/proc', keep = [], maxMs = 1500, platform = process.platform, run = runOf, shared = null } = {}) {
+  if (platform === 'darwin') return stillLeftPs({ pid, start }, mark, { keep, maxMs, run, shared });   // B-69a7 (c)
   if (platform === 'win32') return 'unread';   // B-69a7 (c): Windows has no door — nothing there is ever proven the conversation's at an act
   const keepSet = new Set(pidsOf(keep)), t0 = Date.now();
   let closed = false, v = 'unread';
@@ -220,12 +220,12 @@ const PRESS_MS = 1500;
 async function endListed({ rows, mark, keep = [], still = stillLeft, end = null, graceMs = 3000, pressMs = PRESS_MS, procRoot = '/proc', platform = process.platform, run = runOf } = {}) {
   const PI = require('./proc-identity.js');
   const doEnd = end || (platform === 'darwin' ? ((m, o) => endPs(m, { ...o, run })) : ((m, o) => PI.endTree(m, o)));   // B-69a7 (c): macOS's end is async (endPs)
-  const members = [], unread = [], t0 = Date.now();
+  const members = [], unread = [], t0 = Date.now(), shared = platform === 'darwin' ? {} : null;   // r5833 (2): one listing a press there
   let gone = 0, held = 0;
   for (const row of (Array.isArray(rows) ? rows : [])) {
     const rest = pressMs - (Date.now() - t0);
     const mine = Number(row && row.pid) > 1 && Number(row.pid) !== process.pid && Number(row.pid) !== process.ppid;   // the presser itself and its own parent (the read never names it: its `parent`) — that pid alone, never what it adopted
-    const v = !mine ? 'gone' : rest > 0 ? await still(row, mark, { keep, maxMs: rest, procRoot, platform, run }) : 'unread';
+    const v = !mine ? 'gone' : rest > 0 ? await still(row, mark, { keep, maxMs: rest, procRoot, platform, run, shared }) : 'unread';
     if (v && typeof v === 'object') members.push({ ...v, bootId: PI.bootIdOf ? PI.bootIdOf() : undefined });
     else if (v === 'unread') unread.push(row); else if (v === 'held') held++; else gone++;
   }
@@ -268,10 +268,10 @@ async function endLeftOp(msg, { procRoot = '/proc', keep = [], records = [], end
 /** the device agent's READ-ONLY op (agentd 'left-behind'): the same read on the machine where the facts live — the agent's own
  *  tree and its own records (`keep`: its desktop apps) held out; the conversation's chain known by the agent's own record
  *  files for `msg.sid` (`records`: the keeper's meta, the pipe session's meta) */
-async function leftBehindOp(msg, { procRoot = '/proc', keep = [], records = [], canEnd = true, platform = process.platform, run = runOf } = {}) {
-  const r = await leftBehind({ mark: msg && msg.mark, ageMs: msg && msg.ageMs, keep: [process.pid, ...pidsOf(keep)], records, procRoot, platform, run });
+async function leftBehindOp(msg, { procRoot = '/proc', keep = [], records = [], canEnd = true, platform = process.platform, run = runOf, now = Date.now() } = {}) {
+  const r = await leftBehind({ mark: msg && msg.mark, ageMs: msg && msg.ageMs, keep: [process.pid, ...pidsOf(keep)], records, procRoot, platform, run, now });
   const pick = (x) => Object.fromEntries(ROW_KEYS.map((k) => [k, x[k]]));
-  return { left: r.left.map(pick), kept: r.kept.map(pick), jobs: r.jobs.map(pick), scan: r.scan, canEnd: canEnd !== false /* B-69a7 (b): this agent ends a press's rows (op left-behind-end) — false when its own allow list refuses that act */, ...(r.unread ? { unread: r.unread } : {}) };
+  return { left: r.left.map(pick), kept: r.kept.map(pick), jobs: r.jobs.map(pick), scan: r.scan, canEnd: canEnd !== false && platform !== 'win32' /* B-69a7 (b): this agent ends a press's rows (op left-behind-end) — false when its own allow list refuses that act; never on Windows (r5833 (5): no door there) */, ...(r.unread ? { unread: r.unread } : {}) };
 }
 // ── MACOS AND WINDOWS (B-69a7 part (c), lane bl-loop-a — 主开发 r5768 / r5773 / r5783), MEASURED on hosted macos-15 (15.8 arm64)
 //    and windows-2022 by run 46140196223 (scripts/fixtures/left-behind/hosted-b69a7c.json) ──
@@ -301,6 +301,7 @@ const PS_ROW = new RegExp(`^\\s*(\\d+)\\s+(\\d+)\\s+(\\d+)\\s+(${LSTART})\\s+(\\
 const PS_START = new RegExp(`^\\s*(\\d+)\\s+(${LSTART})\\s+(\\S+)`);
 const ENV_BATCH = 128;
 const WIN_LIST_MS = 10000;   // the measured cold listing (4.1 s) with room: a first read after a start is the slow one
+const WIN_HELPERS = /^(?:conhost|openconsole)\.exe$/i;   // the console host Windows starts under a console program: never named «kept by the CLI»
 const WIN_ENV_KEEP = Object.freeze(['SystemRoot', 'windir', 'SystemDrive', 'PATH', 'PATHEXT', 'TEMP', 'TMP', 'USERPROFILE', 'APPDATA', 'LOCALAPPDATA', 'ProgramFiles', 'ProgramData', 'ProgramW6432', 'CommonProgramFiles', 'PSModulePath', 'ComSpec', 'NUMBER_OF_PROCESSORS', 'PROCESSOR_ARCHITECTURE', 'OS']);
 const WIN_LIST = ["$ErrorActionPreference = 'Stop'",
   'Get-CimInstance -ClassName Win32_Process -Property ProcessId,ParentProcessId,CreationDate,Name | ForEach-Object {',
@@ -310,6 +311,10 @@ const WIN_LIST = ["$ErrorActionPreference = 'Stop'",
 const WIN_ARGS = Object.freeze(['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', Buffer.from(WIN_LIST, 'utf16le').toString('base64')]);
 /** ps's env: the C locale (lstart's words) and the zone this process parses lstart in — those names only, never this process's env */
 function psEnv() { const e = { LC_ALL: 'C', LANG: 'C' }; if (process.env.TZ) e.TZ = process.env.TZ; return e; }
+/** THIS process's own locale and zone names (by name): the locale proc-identity startToken's ps printed a record's 'p' birth in — a
+ *  record's birth is read again in the SAME locale it was written in (B-69a7 (c) follow, r5833 (6): on a Mac whose time words are
+ *  not English the C-locale listing would never match it) */
+function localeEnv() { const e = {}; for (const k of ['LANG', 'LC_ALL', 'LC_TIME', 'TZ']) if (process.env[k]) e[k] = process.env[k]; return e; }
 /** powershell's env: the names a Windows program needs to start, by name — never this process's whole env */
 function winEnv() { const e = {}; for (const k of WIN_ENV_KEEP) if (process.env[k]) e[k] = process.env[k]; return e; }
 /** ONE bounded child, async (never on a loop): its stdout read, its stderr never kept → { ok, out, why: 'timeout' | 'failed' | null }.
@@ -398,8 +403,15 @@ async function leftBehindPs({ mark, ageMs, keep, own, records, recordPids, maxRo
   const rw = recordPidsOf(records).then((l) => { named = l; }, () => { named = []; });
   if (!(await raced(rw, timeLeft(t0, maxMs)))) { out.scan.cut = true; return out; }
   const rec = [...pidsOf(recordPids).map((p) => ({ pid: p, birth: null })), ...named];
-  // a record proves the chain only while its pid is listed, not a zombie, of its recorded birth ('p' + lstart) and marked
-  const alive = rec.filter(({ pid, birth }) => { const r = table.get(pid); return !!r && r.state[0] !== 'Z' && !(typeof birth === 'string' && birth.startsWith('p') && birthWords(birth) !== r.lstart); }).map((x) => x.pid);
+  // a record's 'p' birth is lstart in its WRITER's locale (startToken's ps): read those pids' lstart again in this process's own locale
+  const born = rec.filter((x) => typeof x.birth === 'string' && x.birth.startsWith('p') && table.has(x.pid)), local = new Map();
+  if (born.length) {
+    const B = await run(PS, ['-o', 'pid=', '-o', 'lstart=', '-p', [...new Set(born.map((x) => x.pid))].join(',')], { timeout: timeLeft(t0, maxMs), env: localeEnv() });
+    if (!B.ok && B.why === 'timeout') { out.scan.cut = true; return out; }
+    for (const l of B.out.split('\n')) { const x = /^\s*(\d+)\s+(.*\S)\s*$/.exec(l); if (x) local.set(Number(x[1]), x[2].replace(/\s+/g, ' ')); }
+  }
+  // a record proves the chain only while its pid is listed, not a zombie, of its recorded birth ('p' + lstart, in ONE locale) and marked
+  const alive = rec.filter(({ pid, birth }) => { const r = table.get(pid); return !!r && r.state[0] !== 'Z' && !(typeof birth === 'string' && birth.startsWith('p') && birthWords(birth) !== local.get(pid)); }).map((x) => x.pid);
   if (!(await envOf([...alive, ...[...alive, ...pidsOf(own)].flatMap(chainOf)]))) { out.scan.cut = true; return out; }
   const proven = alive.filter(markOf);
   if (!proven.length) { out.unread = 'own-unknown'; return out; }
@@ -473,20 +485,29 @@ async function leftBehindWin({ ageMs, keep, records, recordPids, maxRows, maxMs,
     out.scan.scanned++;
     const t = tieOf(r.pid);
     if (t === 'held') out.scan.held++;
-    else if (t === 'own') out.kept.push({ pid: r.pid, comm: r.name, start: r.ms, startedAt: r.ms });
+    else if (t === 'own' && !WIN_HELPERS.test(r.name)) out.kept.push({ pid: r.pid, comm: r.name, start: r.ms, startedAt: r.ms });   // r5833 (5): a console host is the system's, left out of the names
   }
   out.kept.sort((a, b) => a.start - b.start);
   out.unread = 'no-proc';   // what the CLI does not hold could not be read: Windows shows no process's environment, so no mark
   return out;
 }
+/** ONE LISTING A PRESS (r5833 (2)): endListed hands every row's re-check one `shared` object — the first row lists, the rest read
+ *  that same listing (a listing a row ran the press's bound out past about twenty rows); without it, a listing of its own → table | null */
+function listingOf(run, timeout, shared) {
+  const read = () => run(PS, PS_LIST, { timeout, env: psEnv() }).then((L) => (L.ok ? psTable(L.out).table : null));
+  if (!shared) return read();
+  if (!shared.table) shared.table = read();
+  return shared.table;
+}
 /** macOS, at the END press: the row's pid again — the same lstart, not a zombie, nothing held over it, still the conversation's mark
  *  and no job's → { pid, starttime (epoch seconds), comm } | 'gone' | 'held' | 'unread' */
-async function stillLeftPs({ pid, start }, mark, { keep = [], maxMs = 1500, run = runOf } = {}) {
+async function stillLeftPs({ pid, start }, mark, { keep = [], maxMs = 1500, run = runOf, shared = null } = {}) {
   const keepSet = new Set(pidsOf(keep)), t0 = Date.now(), p = Number(pid);
-  const L = await run(PS, PS_LIST, { timeout: timeLeft(t0, maxMs), env: psEnv() });
-  if (!L.ok) return 'unread';
-  const { table } = psTable(L.out), r = table.get(p);
+  const table = await listingOf(run, timeLeft(t0, maxMs), shared);
+  if (!table) return 'unread';
+  const r = table.get(p), me = typeof process.getuid === 'function' ? process.getuid() : -1;
   if (!r || r.state[0] === 'Z' || r.start !== Number(start)) return 'gone';
+  if (me >= 0 && r.uid !== me) return 'gone';   // r5833 (1): not this user's now — refused before its environment is asked
   let q = p;
   for (let k = 0; k < CHAIN && q > 1; k++) { if (keepSet.has(q)) return 'held'; const x = table.get(q); if (!x) return 'unread'; q = x.ppid; }
   const rest = timeLeft(t0, maxMs);
@@ -503,7 +524,7 @@ async function stillLeftPs({ pid, start }, mark, { keep = [], maxMs = 1500, run 
 /** macOS's END (endListed's, there): each member's lstart read again AT the signal — the same ⇒ SIGTERM to that pid alone, SIGKILL
  *  after the grace to the ones still of that start; another start or gone ⇒ never signalled (stale). Never a group, never a name.
  *  → { ended: [comm], left: [comm], stale } (endTree's shape); a re-read that did not answer signals nothing (left, said) */
-async function endPs(members, { graceMs = 3000, pollMs = 100, run = runOf } = {}) {
+async function endPs(members, { graceMs = 3000, pollMs = 100, hardMs = 1000, run = runOf } = {}) {
   const list = (Array.isArray(members) ? members : []).filter((m) => m && Number.isInteger(Number(m.pid)) && Number(m.pid) > 1);
   const nameOfM = (m) => m.comm || String(m.pid);
   const startsOf = async (l) => {
@@ -526,7 +547,7 @@ async function endPs(members, { graceMs = 3000, pollMs = 100, run = runOf } = {}
   if (live.length) {
     const t = await startsOf(live);
     for (const m of live) if (same(t, m)) { try { process.kill(Number(m.pid), 'SIGKILL'); } catch { /* gone */ } }
-    live = await wait(1000, live);
+    live = await wait(hardMs, live);
   }
   const left = new Set(live.map((m) => Number(m.pid)));
   return { ended: sent.filter((m) => !left.has(Number(m.pid))).map(nameOfM), left: live.map(nameOfM), stale };

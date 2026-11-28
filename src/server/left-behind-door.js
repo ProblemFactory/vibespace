@@ -12,8 +12,9 @@
  * THE END DOOR (this machine; a paired machine's agent runs the same press as its act left-behind-end — B-69a7 (b)): a PERSON's press (the owner's page
  * verdict at the socket's handshake, ws-handler `_personPage` — anything else refused by name) on ONE said line (its `at`; a
  * later Stop never replaces an earlier line's list), each listed pid read AGAIN at the press with the scan's own bound (the same
- * start time, not under anything the hub holds NOW, still this conversation's mark and no job's), then src/proc-identity.js
- * endTree — the pid alone (never a group), judged again at the signal, SIGTERM then SIGKILL — and says what ended, what still
+ * start time, not under anything the hub holds NOW, still this conversation's mark and no job's), then endListed's own end —
+ * src/proc-identity.js endTree on Linux, src/left-behind.js endPs on macOS (B-69a7 (c): async, its lstart read again at each
+ * signal) — the pid alone (never a group), judged again at the signal, SIGTERM then SIGKILL — and says what ended, what still
  * runs, what the hub or a job holds now, what could not be read again (kept listed for another press) — the whole press under
  * ONE deadline. A press that does not finish is said and keeps its list; one press at a time on a line.
  */
@@ -98,7 +99,7 @@ function linesOf(session) {
 }
 
 /** THE END DOOR: a person's press on the line said at `at` → {ok, ended: [comm], still: [comm], gone: n, unread: n} | {ok: false, reason} */
-async function endLeft(session, { by = null, at = null, end = null /* endListed's own: proc-identity endTree on Linux, the async endPs on macOS (B-69a7 (c)) */, still = LB.stillLeft, graceMs = 3000, hosts = null } = {}) {
+async function endLeft(session, { by = null, at = null, end = null /* endListed's own: proc-identity endTree on Linux, the async endPs on macOS (B-69a7 (c)) */, still = LB.stillLeft, graceMs = 3000, hosts = null, platform = process.platform } = {}) {
   if (!by || by.kind !== 'human') return { ok: false, reason: 'not-the-person' };
   if (!session) return { ok: false, reason: 'stopped' };
   const lists = Array.isArray(session._leftBehind) ? session._leftBehind : [];
@@ -142,7 +143,7 @@ async function endLeft(session, { by = null, at = null, end = null /* endListed'
     } else {
       const own = [...recordedOf(session), ...ptyOf(session)];
       const keep = PI.keptOut(own).concat(own.map((p) => [p, 0]));   // what the hub holds NOW, and the conversation's own
-      r = await LB.endListed({ rows: lb.rows, mark: lb.mark, keep, still, end, graceMs });   // THE PRESS's one implementation (the device runs it too)
+      r = await LB.endListed({ rows: lb.rows, mark: lb.mark, keep, still, end, graceMs, platform });   // THE PRESS's one implementation (the device runs it too)
     }
     setList(r.unreadRows.length ? r.unreadRows : []);   // what could not be read again stays listed for another press
     if (!r.unreadRows.length && Array.isArray(session._leftBehindLines)) session._leftBehindLines = session._leftBehindLines.filter((d) => Number(d.at) !== Number(lb.at));   // (d) nothing left of it to tell a reload

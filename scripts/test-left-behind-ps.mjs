@@ -53,7 +53,10 @@ function macWorld(procs, { listing = 'ok' } = {}) {
       return { ok: true, out: procs.map((p) => `${String(p.pid).padStart(5)} ${String(p.ppid).padStart(5)} ${String(p.uid).padStart(5)} ${p.lstart} ${p.state} ${p.path}`).join('\n') + '\n', why: null };
     }
     const here = String(args[args.indexOf('-p') + 1] || '').split(',').map(Number).map((x) => by.get(x)).filter(Boolean);
-    if (args.includes('lstart=')) return { ok: true, out: here.map((p) => `${String(p.pid).padStart(5)} ${p.lstart} ${p.state}`).join('\n') + '\n', why: null };
+    if (args.includes('lstart=')) {   // the C locale's words, or this process's own (a record's birth read again in its writer's locale)
+      const words = (p) => (opts.env && opts.env.LC_ALL === 'C' ? p.lstart : p.lstartLocal || p.lstart);
+      return { ok: true, out: here.map((p) => `${String(p.pid).padStart(5)} ${words(p)}${args.includes('state=') ? ' ' + p.state : ''}`).join('\n') + '\n', why: null };
+    }
     const withE = args.includes('-E');
     const out = here.map((p) => `${String(p.pid).padStart(5)} ${[p.path, ...(p.argv || [])].join(' ')}${withE && p.env ? ' ' + p.env.join(' ') : ''}`).join('\n') + '\n';
     if (withE) outs.push(out);
@@ -246,6 +249,127 @@ console.log('⑨ WINDOWS — THE CHAIN ONLY: kept by parents LISTED and CREATED 
   ok(job.jobCreated.startsWith('True') && job.assigned.startsWith('True') && job.grandchildInJob === 'True' && job.selfInJob === 'True', 'the Job Object road, MEASURED only (a later unit of its own): the runner\'s process stood in a job, made one, assigned its own child, and a later grandchild joined it', job);
 }
 
+console.log('⑩ THE FOLLOW (r5833): the user again at the press, one listing a press, the door\'s default, the second signal, Windows\' console host, one locale for a birth, the op\'s reply');
+{
+  const redIf = (inForce, witness, cond, words, detail) => { if (inForce) return ok(cond, words, detail); console.log(`  ⊘ SKIP: ${words} — NOT JUDGED: its plant was not read in the window (${witness}; 主开发 r5135 law 1)`); return true; };
+  const B0 = Math.floor(T / 1000);
+  // (1) THE USER AGAIN AT THE PRESS — a marked row of another user (a reader run as root is shown its environment)
+  const w1 = macWorld(macScene());
+  const other = await LB.stillLeft({ pid: 2002, start: B0 }, MARK, { keep: [2005], platform: 'darwin', run: w1.run });
+  ok(other === 'gone' && !w1.eAsked().includes(2002), '(1) a marked row that is another user\'s at the press ⇒ gone, refused BEFORE its environment is asked', { other, asked: w1.eAsked() });
+  const noUid = MUT.load('src/left-behind.js', anchored(SRC, "  if (me >= 0 && r.uid !== me) return 'gone';   // r5833 (1)", "  // RED: the user not checked again at the press", 'the press\'s user check cut'), 'uid-cut');
+  const w1r = macWorld(macScene());
+  const otherR = await noUid.stillLeft({ pid: 2002, start: B0 }, MARK, { keep: [2005], platform: 'darwin', run: w1r.run });
+  redIf(w1r.asks.length >= 1, `asks ${w1r.asks.length}`, !!otherR && typeof otherR === 'object', 'RED (the user\'s check cut, in a copy): another user\'s marked row is proven for ending', otherR);
+  // (2) ONE LISTING A PRESS — thirty marked rows re-checked against one listing
+  const many = Array.from({ length: 30 }, (_, i) => ({ pid: 3000 + i, ppid: 1, uid: ME, lstart: R.B.lstart, state: 'S', path: '/stand/in/bin/node', argv: [], env: env(MARK) }));
+  const rows = many.map((x) => ({ pid: x.pid, start: B0, comm: 'node' }));
+  const stub = async (m) => ({ ended: m.map((x) => x.comm), left: [], stale: 0 });
+  const w2 = macWorld(macScene({ more: many }));
+  const e2 = await LB.endListed({ rows, mark: MARK, keep: [2005], platform: 'darwin', run: w2.run, end: stub });
+  const lists = (w) => w.asks.filter((a) => a.args.includes('-A')).length;
+  ok(lists(w2) === 1 && e2.ended.length === 30 && !e2.unread, '(2) thirty rows at one press: ONE listing read, every row re-checked against it (none left unread)', { listings: lists(w2), ended: e2.ended.length, unread: e2.unread });
+  const each = MUT.load('src/left-behind.js', anchored(SRC, 'const table = await listingOf(run, timeLeft(t0, maxMs), shared);', 'const table = await listingOf(run, timeLeft(t0, maxMs), null);', 'a listing a row'), 'listing-each');
+  const w2r = macWorld(macScene({ more: many }));
+  await each.endListed({ rows, mark: MARK, keep: [2005], platform: 'darwin', run: w2r.run, end: stub });
+  redIf(w2r.asks.length > 0, `asks ${w2r.asks.length}`, lists(w2r) === 30, `RED (a listing a row, in a copy): ${lists(w2r)} listings for thirty rows`, { listings: lists(w2r) });
+  // (3) THE DOOR's DEFAULT ON A MAC over a real child (its own default end; the press's re-check stood in: this Linux ps has no -E)
+  const DOOR = require(path.join(REPO, 'src/server/left-behind-door.js'));
+  const DSRC = fs.readFileSync(path.join(REPO, 'src/server/left-behind-door.js'), 'utf8');
+  const proveRow = async (row) => ({ pid: Number(row.pid), starttime: Number(row.start), comm: 'node' });
+  const pressDoor = async (mod) => {
+    const c = child();
+    const sc = startOf(c.pid);
+    const session = { _leftBehind: [{ at: 7, mark: MARK, rows: [{ pid: c.pid, start: sc, comm: 'node' }] }] };
+    const r = await mod.endLeft(session, { by: { kind: 'human' }, at: 7, still: proveRow, graceMs: 2000, platform: 'darwin' });
+    const gone = await until(() => c.ended !== null, 10);
+    return { r, gone, c };
+  };
+  const d = await pressDoor(DOOR);
+  ok(d.r.ok === true && (d.r.ended || []).join() === 'node' && d.gone, '(3) the hub\'s door on a Mac, its DEFAULT end untouched: the proven row ends by endPs (a real child, gone)', d.r);
+  const oldDoor = MUT.load('src/server/left-behind-door.js', anchored(DSRC, "end = null /* endListed's own:", 'end = PI.endTree /* RED: the old default:', 'the old default put back'), 'door-old-default');
+  const dr = await pressDoor(oldDoor);
+  redIf(dr.c.pid > 1, `child ${dr.c.pid}`, !dr.gone && !(dr.r.ended || []).length, '(3) RED (the old default end = PI.endTree, in a copy): the door on a Mac ends nothing — its identity is ticks, never an lstart', dr.r);
+  try { dr.c.kill(); } catch { /* gone */ }
+  // (4) THE SECOND SIGNAL — a child that ignores the first; the start read again before the second; a failed re-read signals nothing
+  const STUB = path.join(ROOT, 'stubborn.cjs');
+  fs.writeFileSync(STUB, "process.on('SIGTERM', () => { }); process.stdout.write('ready\\n'); setTimeout(() => process.exit(0), 60000);\n");
+  const stubborn = async () => {   // ready once its SIGTERM handler stands (a signal before it would end it: the fact waited on)
+    const c = cp.spawn(process.execPath, [STUB], { stdio: ['ignore', 'pipe', 'ignore'] }); kids.push(c); c.ended = null; c.on('exit', (code, sig) => { c.ended = { code, sig }; });
+    await new Promise((res) => { let b = ''; c.stdout.on('data', (d) => { b += d; if (b.includes('ready')) res(); }); c.once('exit', res); });
+    return c;
+  };
+  const lstartOf = (pid) => { const t = LB.psTable(cp.execFileSync('/bin/ps', LB.PS_LIST, { env: psEnvHere(), encoding: 'utf8' })).table.get(pid); return t ? t.lstart : null; };
+  const reads = (pid, answers) => { let n = 0; return async () => { const a = answers[Math.min(n++, answers.length - 1)]; return a === null ? { ok: false, out: '', why: 'timeout' } : { ok: true, out: `${String(pid).padStart(5)} ${a} S\n`, why: null }; }; };
+  const s1 = await stubborn();
+  const k1 = await LB.endPs([{ pid: s1.pid, starttime: startOf(s1.pid), comm: 'node' }], { graceMs: 150, pollMs: 20 });
+  const killed = await until(() => s1.ended !== null);
+  ok(killed && s1.ended.sig === 'SIGKILL' && k1.ended.join() === 'node', '(4) a child that ignores SIGTERM: after the grace its start is read again, the SAME ⇒ SIGKILL to that pid, and it is gone', { k1, ended: s1.ended });
+  const RECYCLED = 'Mon Jan  1 00:00:00 2024';
+  const secondLeg = async (mod, answers) => {
+    const c = await stubborn();
+    const words = lstartOf(c.pid);
+    const r = await mod.endPs([{ pid: c.pid, starttime: startOf(c.pid), comm: 'node' }], { graceMs: 0, pollMs: 20, hardMs: 100, run: reads(c.pid, answers.map((a) => (a === 'same' ? words : a))) });
+    await sleep(50);
+    const alive = c.ended === null;
+    try { c.kill('SIGKILL'); } catch { /* gone */ }
+    return { r, alive };
+  };
+  const [g4b, g4c] = await Promise.all([secondLeg(LB, ['same', RECYCLED]), secondLeg(LB, ['same', null])]);
+  ok(g4b.alive && g4c.alive, '(4) the re-read before the SECOND signal names another start (a recycled pid) ⇒ no SIGKILL; it fails ⇒ no SIGKILL — the process with that pid runs on', { recycled: g4b, failed: g4c });
+  const blind2 = MUT.load('src/left-behind.js', anchored(SRC, "for (const m of live) if (same(t, m)) { try { process.kill(Number(m.pid), 'SIGKILL');", "for (const m of live) if (true) { try { process.kill(Number(m.pid), 'SIGKILL');", 'the second signal\'s check cut'), 'second-cut');
+  const [r4b, r4c] = await Promise.all([secondLeg(blind2, ['same', RECYCLED]), secondLeg(blind2, ['same', null])]);
+  redIf(true, '', !r4b.alive, '(4) RED (the second signal\'s check cut, in a copy): a recycled start at the second signal is SIGKILLed', r4b);
+  redIf(true, '', !r4c.alive, '(4) RED (the same copy): a failed re-read at the second signal still SIGKILLs', r4c);
+  const firstLeg = async (mod) => {
+    const c = child();
+    const r = await mod.endPs([{ pid: c.pid, starttime: startOf(c.pid), comm: 'node' }], { graceMs: 200, pollMs: 20, run: reads(c.pid, [null]) });
+    await sleep(50);
+    const alive = c.ended === null;
+    try { c.kill(); } catch { /* gone */ }
+    return { r, alive };
+  };
+  const g4d = await firstLeg(LB);
+  ok(g4d.alive && !g4d.r.ended.length && g4d.r.left.join() === 'node', '(4) the FIRST re-read failing signals nothing: the row is said still running (another press re-checks it)', g4d);
+  const eager = MUT.load('src/left-behind.js', anchored(SRC, 'if (first === null) return { ended: [], left: list.map(nameOfM), stale: 0 };', "if (first === null) { for (const m of list) { try { process.kill(Number(m.pid), 'SIGTERM'); } catch { /* gone */ } } return { ended: [], left: list.map(nameOfM), stale: 0 }; }", 'a failed first read that signals'), 'first-signals');
+  const r4d = await firstLeg(eager);
+  redIf(true, '', !r4d.alive, '(4) RED (a copy that signals when its first re-read failed): the leg sees the signal', r4d);
+  // (5) WINDOWS: a console host is not named as kept; the op says it can end nothing there
+  const wr = of(FX.win, 'row'), Wr = Object.fromEntries(wr.map((r) => [r.who, r]));
+  const ms = (ft) => Number(BigInt(ft) / 10000n) - 11644473600000;
+  const cliMs = ms(Wr.probe.created100ns), turnAt = cliMs + 200, now = turnAt + 10000;
+  const host = { pid: 9100, ppid: Wr.C.pid, created100ns: String(BigInt(Wr.C.created100ns) + 1000n), name: 'conhost.exe' };
+  const lines = (rs) => rs.map((r) => `${r.pid} ${r.ppid} ${r.created100ns} ${r.name}`).join('\r\n') + '\r\n';
+  const winRun = (rs) => async () => ({ ok: true, out: lines(rs), why: null });
+  const wh = await LB.leftBehind({ mark: MARK, ageMs: now - turnAt, now, recordPids: [Wr.probe.pid], platform: 'win32', run: winRun([...wr, host]) });
+  ok(!pids(wh.kept).includes(host.pid) && pids(wh.kept).includes(Wr.C.pid), '(5) Windows: the console host the system starts under a console program is left out of the «kept by the CLI» names', { kept: wh.kept.map((x) => x.comm) });
+  const noHelp = MUT.load('src/left-behind.js', anchored(SRC, "else if (t === 'own' && !WIN_HELPERS.test(r.name)) out.kept.push(", "else if (t === 'own') out.kept.push(", 'the console host named'), 'helper-named');
+  const whr = await noHelp.leftBehind({ mark: MARK, ageMs: now - turnAt, now, recordPids: [Wr.probe.pid], platform: 'win32', run: winRun([...wr, host]) });
+  redIf(true, '', pids(whr.kept).includes(host.pid), '(5) RED (the helper filter cut, in a copy): conhost.exe is named as kept by the CLI', { kept: whr.kept.map((x) => x.comm) });
+  const opW = await LB.leftBehindOp({ mark: MARK, ageMs: now - turnAt }, { platform: 'win32', run: winRun(wr), now });
+  const canAll = MUT.load('src/left-behind.js', anchored(SRC, "canEnd: canEnd !== false && platform !== 'win32' /*", 'canEnd: canEnd !== false /* RED: Windows too —', 'a Windows door'), 'win-door');
+  const opWr = await canAll.leftBehindOp({ mark: MARK, ageMs: now - turnAt }, { platform: 'win32', run: winRun(wr), now });
+  ok(opW.canEnd === false, '(5) the op says it can end NOTHING on Windows (canEnd false): no page draws a door from it', { canEnd: opW.canEnd });
+  redIf(true, '', opWr.canEnd === true, '(5) RED (the platform clause cut, in a copy): the op would offer a door on Windows', { canEnd: opWr.canEnd });
+  // (6) A MAC WHOSE TIME WORDS ARE NOT ENGLISH: a record's birth read again in its writer's own locale
+  const DE = 'Sa 28 Nov 11:30:45 2026';
+  const recDe = path.join(ROOT, 'rec-de.json'); fs.writeFileSync(recDe, JSON.stringify({ childPid: R.probe.pid, childStart: `p${DE}` }));
+  const deScene = () => macScene({ probe: { env: env(MARK), lstartLocal: DE } });
+  const ownLocale = async (fn) => { const k = { LANG: process.env.LANG, LC_ALL: process.env.LC_ALL, LC_TIME: process.env.LC_TIME }; process.env.LANG = 'de_DE.UTF-8'; delete process.env.LC_ALL; delete process.env.LC_TIME; try { return await fn(); } finally { for (const [n, v] of Object.entries(k)) { if (v === undefined) delete process.env[n]; else process.env[n] = v; } } };
+  const de = await ownLocale(() => readMac(macWorld(deScene()), { recordPids: [], records: [recDe] }));
+  ok(!de.unread && pids(de.left).join() === String(R.B.pid), '(6) a record whose birth is in the person\'s own time words (German here) is proven: read again in that same locale — the read names what it should', { unread: de.unread, left: pids(de.left) });
+  const cWords = MUT.load('src/left-behind.js', anchored(SRC, "birthWords(birth) !== local.get(pid)); }).map((x) => x.pid);", "birthWords(birth) !== r.lstart); }).map((x) => x.pid);", 'the birth against the C-locale listing'), 'c-locale-birth');
+  const deR = await ownLocale(() => cWords.leftBehind({ mark: MARK, ageMs: AGE, now: NOW, keep: [2005], recordPids: [], records: [recDe], platform: 'darwin', run: macWorld(deScene()).run, parent: -1 }));
+  redIf(true, '', deR.unread === 'own-unknown', '(6) RED (the birth compared with the C-locale listing, in a copy): such a Mac reads «could not be read» for good', { unread: deR.unread });
+  // (7) THE OP's REPLY TO THE HUB with a named row: no planted environment text in it
+  const recEn = path.join(ROOT, 'rec-en.json'); fs.writeFileSync(recEn, JSON.stringify({ childPid: R.probe.pid, childStart: `p${R.probe.lstart}` }));
+  const w7 = macWorld(macScene());
+  const op = await LB.leftBehindOp({ mark: MARK, ageMs: AGE }, { platform: 'darwin', run: w7.run, records: [recEn], keep: [2005], now: NOW });
+  const said = JSON.stringify(op);
+  ok(op.left.length === 1 && w7.outs.some((o) => o.includes(PLANT)) && !said.includes(PLANT) && !said.includes('HOME=/stand/in') && op.left.every((x) => JSON.stringify(Object.keys(x)) === JSON.stringify(LB.ROW_KEYS)),
+    '(7) the op\'s REPLY with a named row (what travels to the hub) holds no word of an environment the stand-in showed — rows of ROW_KEYS only', { left: op.left, leaked: said.includes(PLANT) });
+}
+
 for (const c of kids) { try { c.kill(); } catch { /* gone */ } }
-for (const x of copiesCensus(MUT.files, MUT.dir, REPO, { minCopies: 4, label: 'B-69a7 (c) ' })) ok(x.pass, x.name + (x.pass ? '' : ' — ' + x.detail));
+for (const x of copiesCensus(MUT.files, MUT.dir, REPO, { minCopies: 12, label: 'B-69a7 (c) ' })) ok(x.pass, x.name + (x.pass ? '' : ' — ' + x.detail));
 report();
