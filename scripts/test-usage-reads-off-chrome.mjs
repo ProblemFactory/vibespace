@@ -46,16 +46,28 @@ let skipped = 0;
 const skip = (m) => { skipped++; console.log(`  ⚠ SKIP: ${m}`); };   // r5135 law 1: a plant never read — counted in the closing line
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const J = (x) => JSON.stringify(x);
+// THE KNOBS, parsed BEFORE anything else (B-d7c4, 主开发 r5393): a value that filters to NO language or NO width is REFUSED by name —
+// never a run that judges no page and closes green on its red controls alone; the defaults are the leg's own run
+const knobsOf = (env) => {
+  const langs = String(env.USAGE_READS_OFF_LANGS || 'en,zh').split(',').map((s) => s.trim()).filter((l) => ['en', 'zh', 'ja'].includes(l));
+  const widths = String(env.USAGE_READS_OFF_WIDTHS || '1200,390').split(',').map((s) => Number(s.trim())).filter((n) => Number.isInteger(n) && n >= 240 && n <= 1600);
+  const refused = [!langs.length && `USAGE_READS_OFF_LANGS «${env.USAGE_READS_OFF_LANGS}» names no language of en, zh, ja`, !widths.length && `USAGE_READS_OFF_WIDTHS «${env.USAGE_READS_OFF_WIDTHS}» names no width in 240–1600`].filter(Boolean);
+  return { langs, widths, refused };
+};
+const KNOBS = knobsOf({ USAGE_READS_OFF_LANGS: process.env.USAGE_READS_OFF_LANGS, USAGE_READS_OFF_WIDTHS: process.env.USAGE_READS_OFF_WIDTHS });   // (named reads: §113's census sees each knob)
+if (KNOBS.refused.length) { console.log(`  ✗ the knobs filter to nothing — ${KNOBS.refused.join('; ')}: refused, no page is taken`); console.log('\n1 FAILED (0 passed)'); process.exit(1); }
+ok(knobsOf({ USAGE_READS_OFF_LANGS: 'fr' }).refused.length === 1 && knobsOf({ USAGE_READS_OFF_WIDTHS: '9999,10' }).refused.length === 1 && knobsOf({ USAGE_READS_OFF_LANGS: 'fr', USAGE_READS_OFF_WIDTHS: 'x' }).refused.length === 2 && knobsOf({}).refused.length === 0 && knobsOf({ USAGE_READS_OFF_LANGS: 'ja,fr' }).langs.join() === 'ja',
+  'the knobs: a language or a width list that filters to nothing is REFUSED by name (fr; 9999,10; both), a partial list keeps what it names, the defaults pass');
 const CHROME = ['/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium', '/usr/bin/chromium-browser'].find((p) => fs.existsSync(p));
 if (!CHROME) { console.log('SKIP: no chrome on this machine'); process.exit(0); }
 const ROOT = scratch('usage-reads-off-chrome'); fs.mkdirSync(ROOT, { recursive: true });
 const PNG_DIR = process.env.USAGE_READS_OFF_PNG_DIR || path.join(ROOT, 'png'); fs.mkdirSync(PNG_DIR, { recursive: true });
 const ROW = 'accounts.onDemandQuotaRefresh';
 const REASONS = [{ code: 'refresh-off', tag: 'off' }, { code: 'refresh-held', tag: 'held' }];
-const LANGS = String(process.env.USAGE_READS_OFF_LANGS || 'en,zh').split(',').map((s) => s.trim()).filter((l) => ['en', 'zh', 'ja'].includes(l));
+const LANGS = KNOBS.langs;
 /** a window width → its page: a phone (≤ 430 px: mobile emulation at 2×, the Settings window as wide as the screen) or a desk window */
 const sizeOf = (w) => (w <= 430 ? { w, phone: true, vw: w, vh: 844, dsf: 2, winW: w, winH: 660 } : { w, phone: false, vw: w + 100, vh: 900, dsf: 1, winW: Math.min(760, w), winH: 600 });
-const SIZES = String(process.env.USAGE_READS_OFF_WIDTHS || '1200,390').split(',').map((s) => Number(s.trim())).filter((n) => Number.isInteger(n) && n >= 240 && n <= 1600).map(sizeOf);
+const SIZES = KNOBS.widths.map(sizeOf);
 const PRINT = !process.env.USAGE_READS_OFF_PNG_DIR;   // the PICTURE lines: only when no folder is named
 // the mark's words (src/lib/chat-status-bar.js): [its face, its title]
 const WORDS = {

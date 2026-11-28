@@ -5854,6 +5854,8 @@ export default {
   "Usage reads are off": "用量读取已关闭",   // B-5279
   "Usage reads are off, so this conversation continues when you resume it — press to open the setting.": "用量读取已关闭，所以这个对话要等你继续它时才会继续——点按打开这项设置。",   // B-5279
   "Settings could not be read": "无法读取设置",   // B-5279
+  "Usage is not read while VibeSpace cannot read its settings — nothing was started. It reads them again by itself.": "VibeSpace 读不出它的设置时不会读取用量——什么都没有启动。它会自己再读一次设置。",   // B-d7c4
+  "Usage could not be read — nothing was started.": "无法读取用量——什么都没有启动。",   // B-d7c4
   "The settings could not be read, so usage is not read and this conversation continues when you resume it — press to open Settings.": "无法读取设置，所以不读取用量，这个对话要等你继续它时才会继续——点按打开设置。",   // B-5279
   "Turn auto-continue on": "开启自动继续",
   "Turn auto-continue off": "取消自动继续",

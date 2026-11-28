@@ -4,7 +4,7 @@ import { settingsDoor } from './need-line.js'; // lane ui-needs-a-button: the Cr
 import { createBackendIconHtml, billingRow, getBackendMeta } from './agent-meta.js';
 import { t, tc, deviceLocale } from './i18n.js';
 import { stampAt as when, clockOf, stampAt, durationMark } from './page-time.js'; // lane ui-language: the ONE formatter of a time / number a person reads
-import { anchorFixedPopup, escHtml, estDisplayPair, fetchJson, onOutsidePress, showConfirmDialog, showToast } from './utils.js';
+import { anchorFixedPopup, escHtml, estDisplayPair, fetchJson, onOutsidePress, showConfirmDialog, showToast, usageDoorWords } from './utils.js';   // usageDoorWords: B-d7c4, a claim's promised read the door refused, named
 import { backendFeatureCaps } from './agent-meta.js';
 // PURE reading-provenance rules (2026-09-07 readings-by-slot): who produced the
 // panel's latest number, and — for a member that can no longer produce one at
@@ -190,6 +190,8 @@ export function installUsageMeter(App, ctx = {}) {
     const said = claimAnsweredWords(r, { t, what, name });   // K2: marked — and, when it did not reach the disk, that too
     showToast(said.text, { ...(said.type ? { type: said.type } : {}), duration: said.duration, ...(said.door ? { action: this._wallDoorAction(said.door, key) } : {}) });
     if (said.disk) showToast(said.disk, { type: 'error', duration: 12000 });   // …and not on disk yet (the store writer's own sentence)
+    // B-d7c4: no read follows because the usage read's door refuses (the settings could not be read): the answer's code, named in the person's words
+    if (!r.refresh && r.refreshRefused) { const why = usageDoorWords(r.refreshRefused); if (why) showToast(why, { duration: 9000 }); }
     if (r.refresh) {   // the refresh the dialog promised: what it answered is said (r4), never dropped
       let rr = null; try { rr = await fetchJson('/api/usage/refresh', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ account: key }) }); } catch (e) { rr = { error: String((e && e.message) || e) }; }
       if (rr && rr.error) { if (rr.wall) { const w = wallWords(rr.wall, { t, name }); showToast(w.text, { type: 'error', duration: 9000, action: this._wallDoorAction(w.door, key) }); } else showToast(t('{name} was not refreshed: {why}', { name, why: String(rr.error).slice(0, 300) }), { type: 'error', duration: 9000 }); }   // r5: the refresh's own reason, said

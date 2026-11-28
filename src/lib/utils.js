@@ -2172,6 +2172,17 @@ export function storeStopWords(fact, time = '') {
     : t('VibeSpace stopped without a clean stop: desktop changes from its last moments may not have been saved.')) + where;
 }
 export function storeRestoreUnsavedWords(code = null) { if (code === 'queued') return t("Restored here, but not saved yet: the storage has not taken the write in time. The restore is kept and written by itself — a restart before then brings back the older desktops."); return t("Restored here, but not saved: the storage refused the write. The restore is kept and written again by itself — a restart before then brings back the older desktops."); }
+/** B-d7c4 (主开发 r5390 / r5393): THE USAGE READ'S DOOR IN THE PERSON'S WORDS — the hub answers a usage read its door refused
+ *  (src/usage-routes.js panelDoorRefusal) with the door's CODE and no sentence: the person's ⟳ press (503) and a reset claim's
+ *  promised read (`refreshRefused`). Worded HERE, by refusalWords (every fetchJson answer) and the usage meter's claim toast.
+ *  refresh-held: the settings could not be read, so no usage read starts; refresh-no-reader: the door was handed no reader (fail
+ *  closed). refresh-off never reaches a page as a code (the ⟳ route answers its release 403 first; a claim under Off promises no
+ *  read). → the sentence, or null for any other code (the caller keeps what it had). */
+export function usageDoorWords(code) {
+  if (code === 'refresh-held') return t('Usage is not read while VibeSpace cannot read its settings — nothing was started. It reads them again by itself.');
+  if (code === 'refresh-no-reader') return t('Usage could not be read — nothing was started.');
+  return null;
+}
 function refusalWords(body) {
   if (body && typeof body === 'object' && body.code === 'store_unread') return { ...body, said: body.error, error: storeHeldWords(body.held) };   // B-225b: a held store, in the page's words
   if (body && typeof body === 'object' && body.code === 'store_unsaved') return { ...body, said: body.error, error: storeRestoreUnsavedWords(body.unsaved && body.unsaved.code) };   // B-225b's second half: a restore whose write the storage refused
@@ -2179,6 +2190,8 @@ function refusalWords(body) {
   if (body && typeof body === 'object' && body.code === 'point_unread') return { ...body, said: body.error, error: t('This rollback point could not be read — nothing was restored. Pick another.') };   // B-225b's remainder P5
   if (body && typeof body === 'object' && body.code === 'hosts-unread') return { ...body, said: body.error, error: hostsHeldWords() };   // the server's words kept as `said`
   if (body && typeof body === 'object' && body.code === 'mounts-unread') return { ...body, said: body.error, error: mountsHeldWords() };
+  const dw = body && typeof body === 'object' && (body.error || body.ok === false) ? usageDoorWords(body.code) : null;   // B-d7c4: a usage read the door refused (the ⟳ press while the settings are held), in the page's words
+  if (dw) return { ...body, said: body.error, error: dw };
   const fw = body && typeof body === 'object' && body.code && (body.error || body.ok === false) ? familyHeldWords(body.code) : null;   // B-f276 family (r3032): every other held code, by the table or the generic sentence
   if (fw) return { ...body, said: body.error, error: fw };
   return body && typeof body === 'object' && body.error === 'cross-site' ? { ...body, code: 'cross-site', error: t('This action came from another site and was refused') } : body;

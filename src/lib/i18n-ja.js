@@ -5853,6 +5853,8 @@ export default {
   "Usage reads are off": "使用量の読み取りはオフです",   // B-5279
   "Usage reads are off, so this conversation continues when you resume it — press to open the setting.": "使用量の読み取りがオフのため、この会話はあなたが再開したときに続きます。押すとこの設定を開きます。",   // B-5279
   "Settings could not be read": "設定を読み込めません",   // B-5279
+  "Usage is not read while VibeSpace cannot read its settings — nothing was started. It reads them again by itself.": "VibeSpace が設定を読み込めない間は使用量を読みません。何も開始していません。設定は自動で読み直します。",   // B-d7c4
+  "Usage could not be read — nothing was started.": "使用量を読み込めませんでした。何も開始していません。",   // B-d7c4
   "The settings could not be read, so usage is not read and this conversation continues when you resume it — press to open Settings.": "設定を読み込めないため使用量は読み取らず、この会話はあなたが再開したときに続きます。押すと設定を開きます。",   // B-5279
   "Turn auto-continue on": "自動続行をオンにする",
   "Turn auto-continue off": "自動続行を取り消す",

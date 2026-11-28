@@ -1180,7 +1180,7 @@ app.post('/api/usage/refresh', async (req, res) => {
   if (odMode === 'off') return res.status(403).json({ error: 'on-demand quota refresh is disabled in Settings' });
   // B-5279 (r4932 M2): while the settings are held, the press is refused by the DOOR's own verdict and words — before the token ladder
   // and the remote roads below, which call the vendor themselves: no contact against a stored Off nobody can read
-  { const no = panelDoorRefusal(serverSetting); if (no) return res.status(503).json({ error: no.message, code: no.code }); }
+  { const no = panelDoorRefusal(serverSetting); if (no) return res.status(503).json({ error: no.code, code: no.code }); }   // B-d7c4: the door's CODE, no sentence — the page words it (utils.js usageDoorWords)
   // Remote host (2.127.0): read the host's own login token over ssh
   // (READ-ONLY — never refreshed) and do the same single human-gated call.
   if (req.body?.host && hosts) {
@@ -1809,8 +1809,10 @@ app.post('/api/accounts/:id/reset-claim', (req, res) => {
   // A PERSON'S ACT IS ON DISK BEFORE ITS ANSWER (K2): the claims store's next write through the store writer. Not on disk
   // (law F — store-writer.js: a failed act is SAID): 503 `not-durable` with the store writer's own sentence, the claim beside
   // it (applied: in memory, the pool reads it) — the page says both (account-wall-words claimAnsweredWords)
-  // B-5279 (主开发 r4942 (3)): `refresh` promises the page a read — false while the door refuses (Off, or the settings held)
-  const body = { ok: true, lanes: r.lanes, at: r.at, wall, refresh: odMode !== 'off' && !panelDoorRefusal(serverSetting) };
+  // B-5279 (主开发 r4942 (3)): `refresh` promises the page a read — false while the door refuses (Off, or the settings held); B-d7c4:
+  // when the DOOR refuses it (not Off: the person's own choice), its code rides the answer so the page's toast names why no read follows
+  const claimDoor = odMode !== 'off' ? panelDoorRefusal(serverSetting) : null;
+  const body = { ok: true, lanes: r.lanes, at: r.at, wall, refresh: odMode !== 'off' && !claimDoor, ...(claimDoor ? { refreshRefused: claimDoor.code } : {}) };
   // B-9a24 U1 (主开发 r4778 / r5330 (4)): THE PRESS's ONE TEST, made in THIS request's own chain — the press minted here, in the door, by the
   // tree's press verdict (write-origin pressOf: no bearer AND the strict page verdict); a page the verdict refuses gets no test (`not-pressed`)
   if (!isGlobal && typeof claimPressTest === 'function') {

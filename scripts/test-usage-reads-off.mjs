@@ -14,6 +14,9 @@
 //      reset-credit hold, its re-read after a superseded credit, the check after a login — Off: each ASKS, 0 starts; the ladder
 //      asks no more (a known reset still arms; none ⇒ the conversation's word, once); the hold lifts at once; the gate's verdict
 //      is the one a read that did not answer gives. On: each starts the program ONCE, never more.
+//   ③d THE LIFT AND THE WORDS (B-d7c4, 主开发 r5393): the lift asks the door once — the settings mended to manual, the held word goes;
+//      mended to Off, it BECOMES the Off word; the ⟳ refusal answers the door's CODE with no sentence and the page words it (en / zh /
+//      ja) at ONE place, utils.js refusalWords; a reset claim's answer carries the code and its toast names why no read follows.
 //   ④ THE WIRING: the mint's door with the row's reader; auto-resume's status carries the word only while stopped and unarmed;
 //      the chip and its door; the strip's row; the door census's row.
 //   ③b WHILE THE SETTINGS ARE HELD (主开发 r4932 M2): the held view (its marker + the strict «manual») — every road, a direct press and
@@ -110,6 +113,7 @@ function world({ row, cache = 'unknown-reset', usage = UR, probe = null, held = 
     getUsageHistory: () => ({ _cost: () => 0, ingestRemoteEvents() { } }), recordUsageAttribution() { }, adapterRegistry: { get: () => ClaudeCodeAdapter },
     getAutoResume: () => liveAr || autoResume,
     // the read, wired as server.js wires it — each ASK counted (a road that never reached the read cannot pass as «no start»)
+    usageDoor: () => usage.panelDoorRefusal(serverSetting),   // B-d7c4: the door handed in, as server.js hands it (the engine never requires usage-routes)
     getQuotaProbe: () => { const real = probe || (u && u.refreshViaCliPanel); if (!real) return null; const f = (k) => { asks.push(k); return real(k); }; if (typeof real.refusal === 'function') f.refusal = real.refusal; return f; },
     getSessionMetaStore: () => null,
   });
@@ -135,6 +139,10 @@ function world({ row, cache = 'unknown-reset', usage = UR, probe = null, held = 
   if (realAr) mkAr();
   return { dir, dataDir, am, eng, u, M, P, sessions, arms, statusAsks, asks, serveFails, starts: prog.starts, mkSession, probeLog, press, claim, ar: () => liveAr, restartAr: mkAr, setRow: (v) => { if (v === undefined) delete store[ROW]; else store[ROW] = v; } };
 }
+/** B-d7c4: a refused ⟳ answer is the door's CODE and nothing else — no sentence of the hub's (the page words the code) */
+const codeOnly = (b, code) => !!b && b.code === code && b.error === code && Object.keys(b).sort().join() === 'code,error';
+/** a held view the leg can MEND: held until `state.held` goes false, then the row reads `state.row` (the lift's two outcomes) */
+const mendable = () => { const state = { held: true, row: 'manual' }; return { state, setting: (k) => (state.held ? (k === SETTINGS_HELD ? { code: 'settings-unreadable' } : (k === ROW ? 'manual' : undefined)) : (k === ROW ? state.row : undefined)) }; };
 const stopTimers = (w) => { for (const s of w.sessions.values()) { try { clearTimeout(s._wallProbeTimer); } catch { } s._wallProbeTimer = null; } const p = w.eng._resetCreditPending; if (p && typeof p.forEach === 'function') { p.forEach((x) => { try { clearTimeout(x.timer); } catch { } }); p.clear?.(); } };
 
 console.log('— ① THE DOOR (spawnPanelProbe): off refuses by name, before the program starts');
@@ -264,8 +272,8 @@ for (const [what, drive, settled] of ROADS) {
   if (w) {
     const q = quiet(); const r = await w.u.refreshViaCliPanel(w.M); const pr = await w.press(w.M); q.done();
     ok(r === false && w.starts() === 0 && nothingBooked(bookingsOf(w, w.M), 'refresh-held'), 'held — a direct press of the read: refused by name (refresh-held), 0 starts, nothing booked', bookingsOf(w, w.M));
-    ok(pr.code === 503 && pr.body && pr.body.code === 'refresh-held' && /settings could not be read/.test(String(pr.body.error)) && w.starts() === 0,
-      'held — the person\'s ⟳ route refuses by the DOOR\'s own code and words before its token ladder and remote roads (no contact against a stored Off nobody can read)', pr);
+    ok(pr.code === 503 && codeOnly(pr.body, 'refresh-held') && w.starts() === 0,
+      'held — the person\'s ⟳ route refuses by the DOOR\'s CODE, no sentence (B-d7c4: the page words it), before its token ladder and remote roads (no contact against a stored Off nobody can read)', pr);
     stopTimers(w);
   }
   const wo = world({ row: 'off' });
@@ -301,8 +309,8 @@ function realRouter(tag) {
     const q = quiet(); let pr = null, cl = null;
     try { w.eng._scheduleWallProbe(s, w.P, null, 0); await until(() => w.asks.length >= 1 && !!s._readsOffWall, 'the ladder (real router) to settle'); pr = await w.press(w.M); cl = await w.claim(w.M); } finally { q.done(); }
     ok(w.asks.length >= 1 && w.starts() === 0 && !!s._readsOffWall && s._readsOffWall.code === 'refresh-held', 'real router, held — the ladder ASKS the read, the door refuses BY NAME (refresh-held), 0 starts, the conversation told the true reason', { asks: w.asks.length, starts: w.starts(), word: s._readsOffWall });
-    ok(!!pr && pr.code === 503 && pr.body && pr.body.code === 'refresh-held' && w.starts() === 0, 'real router, held — the person\'s ⟳ press is refused by the door\'s code before its token ladder, 0 starts', pr);
-    ok(!!cl && cl.code === 200 && cl.body && cl.body.ok === true && cl.body.refresh === false, 'real router, held — the reset claim stands (a person\'s word, kept) and its answer promises NO read (refresh false: the page presses no ⟳ that would be refused)', cl);
+    ok(!!pr && pr.code === 503 && codeOnly(pr.body, 'refresh-held') && w.starts() === 0, 'real router, held — the person\'s ⟳ press is refused by the door\'s code, no sentence, before its token ladder, 0 starts', pr);
+    ok(!!cl && cl.code === 200 && cl.body && cl.body.ok === true && cl.body.refresh === false && cl.body.refreshRefused === 'refresh-held', 'real router, held — the reset claim stands (a person\'s word, kept), its answer promises NO read (refresh false: the page presses no ⟳ that would be refused) and carries the door\'s code (B-d7c4: its toast names why)', cl);
     ok(nothingBooked(bookingsOf(w, w.M), 'refresh-held'), 'real router, held — nothing booked against the account', bookingsOf(w, w.M));
     // the settings MENDED: the hold's own ladder reads them again (its first silent rung, ~1 s), the lift's hooks run
     s2._readsOffWall = { at: Date.now(), scope: null, code: 'refresh-off' };
@@ -310,12 +318,48 @@ function realRouter(tag) {
     fs.writeFileSync(RR.file, JSON.stringify({ [ROW]: 'off' }));
     const q2 = quiet(); let lifted = false; try { lifted = await until(() => !RR.held(), 'the hold\'s own ladder to read the mended settings', 16000); } finally { q2.done(); }
     ok(lifted && RR.serverSetting(ROW) === 'off', 'the settings mended: the real router reads them again by its own ladder (the stored Off now reads)', { lifted, row: RR.serverSetting(ROW) });
-    ok(s._readsOffWall === null && w.statusAsks.filter((x) => x === 's-real').length === said + 1, 'THE HELD WORD GOES WHEN THE SETTINGS READ AGAIN — cleared at the lift, the conversation\'s status said again (r4942 (2))', { word: s._readsOffWall, said: w.statusAsks.filter((x) => x === 's-real').length - said });
+    ok(!!s._readsOffWall && s._readsOffWall.code === 'refresh-off' && w.statusAsks.filter((x) => x === 's-real').length === said + 1, 'THE HELD WORD BECOMES THE OFF WORD WHEN THE SETTINGS READ AGAIN AND SAY OFF — never left saying the settings could not be read (r4942 (2)), now the true reason (B-d7c4, r5393); the status said again', { word: s._readsOffWall, said: w.statusAsks.filter((x) => x === 's-real').length - said });
     ok(!!s2._readsOffWall && s2._readsOffWall.code === 'refresh-off' && w.starts() === 0, '…an Off word stays (Off still stands), and the lift starts nothing', { off: s2._readsOffWall, starts: w.starts() });
     stopTimers(w);
   }
   const wm = world({ row: 'manual' }), wo = world({ row: 'off' });
-  if (wm && wo) { const q = quiet(); const cm = await wm.claim(wm.M), co = await wo.claim(wo.M); q.done(); ok(cm.code === 200 && cm.body.refresh === true && co.code === 200 && co.body.refresh === false && wm.starts() === 0 && wo.starts() === 0, 'the reset claim\'s flag otherwise as ever: manual promises the read (true), Off does not (false); the claim itself starts nothing', { manual: cm, off: co }); stopTimers(wm); stopTimers(wo); }
+  if (wm && wo) { const q = quiet(); const cm = await wm.claim(wm.M), co = await wo.claim(wo.M); q.done(); ok(cm.code === 200 && cm.body.refresh === true && co.code === 200 && co.body.refresh === false && !('refreshRefused' in cm.body) && !('refreshRefused' in co.body) && wm.starts() === 0 && wo.starts() === 0, 'the reset claim\'s flag otherwise as ever: manual promises the read (true), Off does not (false, the person\'s own choice: no door code); the claim itself starts nothing', { manual: cm, off: co }); stopTimers(wm); stopTimers(wo); }
+}
+
+console.log('— ③d THE LIFT AND THE WORDS (B-d7c4, 主开发 r5393)');
+/** the lift, driven: a held word on a stopped conversation, the settings mended to `to`, the lift asked → {held, now, told, said} */
+async function liftTo(to, engine = engMod) {
+  const F = mendable(), w = world({ setting: F.setting, engine }); if (!w) return null;
+  const s = w.mkSession('s-lift-' + to);
+  const q = quiet(); try { w.eng._scheduleWallProbe(s, w.P, null, 0); await until(() => !!s._readsOffWall, `the held word before the lift (${to})`); } finally { q.done(); }
+  const held = s._readsOffWall && s._readsOffWall.code, before = w.statusAsks.length;
+  F.state.held = false; F.state.row = to;
+  const q2 = quiet(); let told = null; try { told = w.eng.heldWordsLifted(); } finally { q2.done(); }
+  const out = { held, now: s._readsOffWall, told, said: w.statusAsks.length - before, starts: w.starts() };
+  stopTimers(w); return out;
+}
+{
+  for (const [to, want] of [['manual', null], ['off', 'refresh-off']]) {
+    const L = await liftTo(to);
+    if (L) ok(L.held === 'refresh-held' && (want ? !!L.now && L.now.code === want : L.now === null) && Array.isArray(L.told) && L.told.includes('s-lift-' + to) && L.said === 1 && L.starts === 0,
+      `the lift with the settings mended to ${to}: the held word ${want ? 'BECOMES the Off word (the door, asked once, now says Off)' : 'goes (the door now lets a read start)'}, the status said again, nothing started`, L);
+  }
+  // the page's words of the door's codes (src/lib/utils.js usageDoorWords — inside the worded slice the held-words census compiles
+  // with t alone), compiled from the file's own text the same way: en through t, each in zh and ja
+  const UT0 = read('src/lib/utils.js'), wi = UT0.indexOf('export function usageDoorWords(code) {'), wj = UT0.indexOf('\n}\n', wi);
+  const usageDoorWords = wi >= 0 && wj > wi ? new Function('t', UT0.slice(wi, wj + 2).replace('export function', 'function') + '\nreturn usageDoorWords;')((k) => k) : () => undefined;   // eslint-disable-line no-new-func
+  const enHeld = usageDoorWords('refresh-held'), enNo = usageDoorWords('refresh-no-reader');
+  const ZH = read('src/lib/i18n-zh.js'), JA = read('src/lib/i18n-ja.js');
+  ok(typeof enHeld === 'string' && /settings/.test(enHeld) && typeof enNo === 'string' && usageDoorWords('refresh-off') === null && usageDoorWords('x') === null
+    && [enHeld, enNo].every((k) => ZH.includes('  ' + JSON.stringify(k) + ': ') && JA.includes('  ' + JSON.stringify(k) + ': ')),
+    'the door\'s codes have the page\'s words (refresh-held, refresh-no-reader), each in zh and ja; any other code has none (its caller keeps its own)', { enHeld, enNo });
+  const UT = read('src/lib/utils.js'), UM = read('src/lib/usage-meter.js');
+  ok(UT.includes("const dw = body && typeof body === 'object' && (body.error || body.ok === false) ? usageDoorWords(body.code) : null;") && UT.includes('  if (dw) return { ...body, said: body.error, error: dw };\n')
+    && UT.indexOf('export function usageDoorWords(code) {') > UT.indexOf('export function hostsHeldWords() {') && UT.indexOf('export function usageDoorWords(code) {') < UT.indexOf('function refusalWords(body) {')
+    && UM.includes("if (!r.refresh && r.refreshRefused) { const why = usageDoorWords(r.refreshRefused); if (why) showToast(why, { duration: 9000 }); }"),
+    'the page words the code at ONE place for every ⟳ answer (utils.js refusalWords — every fetchJson answer: the usage meter\'s press and Manage agents\' presses; the words inside the slice the held-words census compiles), and the claim\'s toast names why no read follows (usage-meter)');
+  ok(read('server.js').includes("usageDoor: () => require('./src/usage-routes').panelDoorRefusal(serverSetting)") && !/require\('\.\.\/usage-routes\.js'\)/.test(read('src/server/usage-pool-engine.js')),
+    'the lift\'s door is HANDED to the engine by server.js (usage-routes panelDoorRefusal over serverSetting) — the engine itself never requires usage-routes');
 }
 
 console.log('— ④ THE WIRING');
@@ -332,7 +376,8 @@ console.log('— ④ THE WIRING');
   const SJ = read('server.js'), US2 = read('src/usage-routes.js');
   ok(SJ.includes("if (typeof persistenceRouter.onSettingsLift === 'function') persistenceRouter.onSettingsLift(() => { try { heldWordsLifted(); }") && /estOverlayCache, predictCalib, heldWordsLifted,\n\} = require\('\.\/src\/server\/usage-pool-engine\.js'\)\.create\(/.test(SJ),
     'server.js hooks the engine\'s heldWordsLifted on the settings\' lift (③c drives that hook through the real router)');
-  ok(US2.includes("refresh: odMode !== 'off' && !panelDoorRefusal(serverSetting) };"), 'the reset claim\'s answer asks the door before it promises a read');
+  ok(US2.includes("const claimDoor = odMode !== 'off' ? panelDoorRefusal(serverSetting) : null;") && US2.includes("refresh: odMode !== 'off' && !claimDoor, ...(claimDoor ? { refreshRefused: claimDoor.code } : {}) };"),
+    'the reset claim\'s answer asks the door before it promises a read, and carries the door\'s code when the DOOR refuses (B-d7c4; never under Off, the person\'s own choice)');
   const S = read('src/lib/settings-schema.js');
   ok(/\{ value: 'off', label: t\('Off \(never contact Anthropic\)'\) \}/.test(S), 'the row\'s meaning and its words in Settings stay as they are (no default, meaning or sentence changes)');
 }
@@ -406,6 +451,22 @@ async function roadsUnder(usage, n, worldOf, what0) {
     else ok(wr.starts() >= 1 && RR.held(), 'RED: through the REAL router, the door reading the held view\'s value (no held check; witness: the door passed the planted place) starts the program while the settings are held — ③c\'s 0-starts leg goes red', { starts: wr.starts(), held: RR.held(), read: plantRead('R4') });
     stopTimers(wr);
   }
+  // B-d7c4's reds: the release's route (the door's English sentence in the answer) and the lift without its Off word
+  const R5 = M.load('src/usage-routes.js', anchored(US, "if (no) return res.status(503).json({ error: no.code, code: no.code }); }", `if (no) { ${PLANT('R5')} return res.status(503).json({ error: no.message, code: no.code }); } }`, 'the route answering the door\'s sentence'), 'route-words');
+  const w5 = world({ held: true, usage: R5 });
+  if (w5) {
+    plantReset('R5');
+    const q = quiet(); const pr5 = await w5.press(w5.M); q.done();
+    if (!plantRead('R5')) skip('RED CONTROL (the route answering the door\'s sentence): its plant was never read — not judged');
+    else ok(pr5.code === 503 && !codeOnly(pr5.body, 'refresh-held') && /settings could not be read/.test(String(pr5.body && pr5.body.error)), 'RED: the release\'s route (the door\'s English sentence in the answer; witness: the planted line answered) ⇒ ③b\'s code-only leg goes red', pr5);
+    stopTimers(w5);
+  }
+  const ENG = read('src/server/usage-pool-engine.js');
+  const E6 = M.load('src/server/usage-pool-engine.js', anchored(ENG, "  const toOff = !!now && now.code === 'refresh-off';\n", `  const toOff = (${PLANT('R6').slice(0, -1)}, false);   // RED CONTROL: the lift without its Off word\n`, 'the lift without its Off word'), 'lift-no-off');
+  plantReset('R6');
+  const L6 = await liftTo('off', E6);
+  if (!L6 || !plantRead('R6')) skip('RED CONTROL (the lift without its Off word): its plant was never read — not judged');
+  else ok(L6.held === 'refresh-held' && L6.now === null, 'RED: the lift without its Off word (witness: the planted line was passed) leaves a conversation whose settings now say Off with NO word — ③c / ③d\'s Off-word legs go red', L6);
 }
 
 // ── ⑥ r5806 THE RELEASE's OWN READS, BOUNDED (the hotfix): each leg counts the stand-in program's STARTS; each RED is an anchored copy

@@ -18,7 +18,7 @@ const crypto = require('crypto');
 
 const { mk } = require('./lazy.js');
 
-function create({ app, rootDir, USAGE_CACHE_DIR, activeSessions, wss, WS_OPEN, getAutoResume = () => null, getQuotaProbe = () => null,
+function create({ app, rootDir, USAGE_CACHE_DIR, activeSessions, wss, WS_OPEN, getAutoResume = () => null, getQuotaProbe = () => null, usageDoor = () => null,
   broadcastToSession, serverNotice, serverSetting, harnessSetting: injectedHarnessSetting = null, harnessDeclares: injectedHarnessDeclares = null, getAccounts, getHosts,
   getUsageHistory, recordUsageAttribution, adapterRegistry, readUserState = () => ({}),
   // THE SPEND CEILING (design §4.4c / P9) is CONSTRUCTED here (`spendGuard`,
@@ -4281,16 +4281,22 @@ function readsOffStop(session, scope, code) {
 }
 /** B-5279 (主开发 r4942 (2)): THE SETTINGS READ AGAIN — a conversation told «the settings could not be read» (refresh-held) is told
  *  so no more: its word goes and its status is said again (the wall's own words stand; nothing is armed, nothing is started — a
- *  person resumes it). An Off word stays: Off still stands. server.js hooks it at the lift (persistenceRouter.onSettingsLift). */
+ *  person resumes it); B-d7c4 (r5393): when the door now says Off, the word BECOMES the Off word instead. An Off word stays: Off
+ *  still stands. server.js hooks it at the lift (persistenceRouter.onSettingsLift). → the ids told again */
 function heldWordsLifted() {
-  const cleared = [];
+  // B-d7c4 (主开发 r5393): the door asked ONCE, now that the settings read — a held word becomes the Off word when the door now says Off
+  // (the person's stored Off, readable again: the conversation still waits for a person, now for THAT reason); else it goes. The door is
+  // HANDED IN (server.js: usage-routes panelDoorRefusal over serverSetting) — the engine never requires usage-routes (test-quota-source)
+  let now = null; try { now = usageDoor(); } catch { now = null; }
+  const toOff = !!now && now.code === 'refresh-off';
+  const told = [];
   for (const [, s] of activeSessions) {
     if (!s || !s._readsOffWall || s._readsOffWall.code !== 'refresh-held') continue;
-    s._readsOffWall = null; cleared.push(s._webuiId);
+    s._readsOffWall = toOff ? { ...s._readsOffWall, at: Date.now(), code: 'refresh-off' } : null; told.push(s._webuiId);
     try { getAutoResume()?.refreshStatus?.(s._webuiId); } catch { }
   }
-  if (cleared.length) console.log(`[wall] the settings read again — ${cleared.length} conversation${cleared.length === 1 ? ' is' : 's are'} no longer told the settings could not be read`);
-  return cleared;
+  if (told.length) console.log(`[wall] the settings read again — ${told.length} conversation${told.length === 1 ? ' is' : 's are'} ${toOff ? 'told now that usage reads are off in Settings' : 'no longer told the settings could not be read'}`);
+  return told;
 }
 /** The pre-fire gate (auto-resume beforeFire): probe fresh quota, re-check
  *  the verdict — false vetoes the spend and re-arms to the new blockedUntil. */
