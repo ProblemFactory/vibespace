@@ -24,8 +24,11 @@
 // The CLI's own updater is its harness descriptor's `ownUpdate` row (claude, antigravity: ['update'] — the words the rows have
 // always run; codex declares none), handed in by the door: no table here keyed by a harness, no package name, path or version.
 /** the refusals, each by name — nothing is started for any of them */
-const REFUSALS = Object.freeze(['no-cli', 'cli-missing', 'link-unfollowed', 'not-a-package', 'no-owner-npm', 'not-writable']);
-const OUTCOMES = Object.freeze(['updated', 'same', 'elsewhere', 'failed', 'unread']);
+const REFUSALS = Object.freeze(['no-cli', 'cli-missing', 'link-unfollowed', 'not-a-package', 'package-name', 'no-npm', 'not-writable']);
+const OUTCOMES = Object.freeze(['updated', 'reads', 'same', 'elsewhere', 'failed', 'unread']);
+/** npm's own rule for a package name (r5855 (6)): checked BEFORE anything is planned, and the option list is closed with «--»
+ *  before the spec — nothing a folder names passes as an option or as another kind of spec (file:, a URL, git) */
+const PKG_NAME = /^(@[a-z0-9~-][a-z0-9._~-]*\/)?[a-z0-9~-][a-z0-9._~-]*$/;
 const SEG = '/lib/node_modules/';
 
 /** the npm global folder that owns a real path: <prefix>/lib/node_modules/<package>/… (posix; the package is the path's next
@@ -50,7 +53,10 @@ function versionIn(line) {
 
 /** THE PLAN — {known: the door serves this CLI (a harness with a registered CLI), ownUpdate: its descriptor's own updater (argv
  *  after the program) or null, cmdPath: the shell's copy, real: the file its link names (null: not followed), facts: {pkgName: the
- *  owner folder's package file's name, npmUsable: its npm runs, writable: its node_modules may be written}}
+ *  owner folder's package file's name, npmUsable: its npm runs, shellNpm: the npm the person's login shell resolves (asked only
+ *  when the folder has none of its own), writable: its node_modules may be written}}
+ *  r5855 (2): NOTHING A PERSON HAD IS TAKEN AWAY — a prefix with no npm of its own (a person's own prefix set in npm's
+ *  configuration) is updated by the npm the login shell resolves, with THAT copy's prefix named; refused only where no npm at all
  *  → {ok: true, kind: 'folder', start, pathFirst, prefix, pkgDir, pkg} | {ok: true, kind: 'own', start} | {ok: false, code, path?}
  *  (`start` = [program, ...args]: the one start) */
 function planUpdate({ known = false, ownUpdate = null, cmdPath, real, facts = {} } = {}) {
@@ -60,9 +66,13 @@ function planUpdate({ known = false, ownUpdate = null, cmdPath, real, facts = {}
   const own = npmOwnerOf(real);
   if (own) {
     if (!facts || facts.pkgName !== own.pkg) return { ok: false, code: 'not-a-package', path: real };   // the folder's package file names another (or none)
-    if (facts.npmUsable !== true) return { ok: false, code: 'no-owner-npm', path: own.prefix };
+    if (!PKG_NAME.test(own.pkg)) return { ok: false, code: 'package-name', path: own.pkgDir };
+    const shellNpm = typeof facts.shellNpm === 'string' && facts.shellNpm.startsWith('/') ? facts.shellNpm : null;
+    const npm = facts.npmUsable === true ? own.npm : shellNpm;
+    if (!npm) return { ok: false, code: 'no-npm', path: own.prefix };
     if (facts.writable !== true) return { ok: false, code: 'not-writable', path: own.nodeModules };
-    return { ok: true, kind: 'folder', start: [own.npm, 'install', '-g', '--prefix', own.prefix, `${own.pkg}@latest`], pathFirst: own.bin, prefix: own.prefix, pkgDir: own.pkgDir, pkg: own.pkg };
+    const npmDir = npm === own.npm ? own.bin : npm.slice(0, npm.lastIndexOf('/')) || '/';
+    return { ok: true, kind: 'folder', start: [npm, 'install', '-g', '--prefix', own.prefix, '--', `${own.pkg}@latest`], pathFirst: npmDir, npmBy: npm === own.npm ? 'folder' : 'shell', prefix: own.prefix, pkgDir: own.pkgDir, pkg: own.pkg };
   }
   if (Array.isArray(ownUpdate) && ownUpdate.length && ownUpdate.every((a) => typeof a === 'string' && a)) return { ok: true, kind: 'own', start: [cmdPath, ...ownUpdate] };
   return { ok: false, code: 'not-a-package', path: real };
@@ -71,13 +81,15 @@ function planUpdate({ known = false, ownUpdate = null, cmdPath, real, facts = {}
 /** THE ANSWER AFTER — {plan, before: the shell's copy's version line before, run: {code, timedOut, unknown, error, tail},
  *  afterPath: the shell's copy found again, after: its version line, pkgVersion: (a folder's npm) the owner folder's package version}
  *  → {ok, outcome, copy, before, after, newCopy?, newVersion?, why?, tail?} — `after` is the shell's copy's, never npm's word */
+/** the last line a program said (its own words of why it stopped), as text, bounded */
+const lastLineOf = (tail) => (String(tail == null ? '' : tail).split('\n').map((l) => l.trim()).filter(Boolean).pop() || '').slice(0, 300);
 function updateAnswer({ plan, before = null, run = {}, afterPath = null, after = null, pkgVersion = null } = {}) {
   const b = versionIn(before), a = versionIn(after);
   const base = { copy: afterPath || null, before: b, after: a, kind: plan && plan.kind };
   const failed = !run || run.unknown || run.timedOut || run.code !== 0;
   if (failed) {
     const why = !run ? 'no answer' : run.unknown ? 'the starter gave no answer' : run.timedOut ? 'timed out' : run.error ? String(run.error) : `exit ${run.code}`;
-    return { ok: false, outcome: 'failed', ...base, why, tail: String((run && run.tail) || '').slice(-1500) };
+    return { ok: false, outcome: 'failed', ...base, why, last: lastLineOf(run && run.tail), tail: String((run && run.tail) || '').slice(-1500) };
   }
   if (!a) return { ok: false, outcome: 'unread', ...base };
   if (plan && plan.kind === 'folder') {
@@ -85,7 +97,8 @@ function updateAnswer({ plan, before = null, run = {}, afterPath = null, after =
     if (!nv) return { ok: false, outcome: 'unread', ...base, newCopy: plan.pkgDir };
     if (nv !== a) return { ok: false, outcome: 'elsewhere', ...base, newCopy: plan.pkgDir, newVersion: nv };
   }
+  if (!b) return { ok: true, outcome: 'reads', ...base };   // r5855 (5): «updated» only when the read BEFORE is known and differs
   return a !== b ? { ok: true, outcome: 'updated', ...base } : { ok: true, outcome: 'same', ...base };
 }
 
-module.exports = { REFUSALS, OUTCOMES, npmOwnerOf, versionIn, planUpdate, updateAnswer };
+module.exports = { REFUSALS, OUTCOMES, PKG_NAME, npmOwnerOf, versionIn, planUpdate, updateAnswer, lastLineOf };

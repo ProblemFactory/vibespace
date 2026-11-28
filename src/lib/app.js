@@ -540,6 +540,7 @@ class App {
     // panel → This VibeSpace): every link helper reads it live, no reload
     this.ws.onGlobal((msg) => { if (msg.type === 'instance-url') setInstanceUrl(msg.status?.effectiveUrl || null); });
     this.ws.onGlobal((msg) => { if (msg.type === 'available-models-dirty') refreshAvailableModels(); }); // one signal = one re-read
+    this.ws.onGlobal((msg) => { if (msg.type === 'cli-update') this._cliUpdateDone?.(msg); }); // 主开发 r5855 (4): the update door's outcome, to every open page
     // lane agy-models-report: a CLI that reported its own models for an account — every OPEN menu re-reads ONCE, with no
     // `list` (that re-read can never start another listing): the New Session field here, a chat's menu (chat-status-bar)
     this.ws.onGlobal((msg) => {

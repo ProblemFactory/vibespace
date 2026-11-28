@@ -1291,7 +1291,7 @@ const channelsWiring = require('./src/server/channels-wiring.js').create({
 });
 // Backend readiness for onboarding (src/server/backend-status-route.js)
 require('./src/server/backend-status-route.js').create({ app, machineProbes, accounts, claudeCmd: CLAUDE_CMD, codexCmd: CODEX_CMD, cliCmds }); const oatFileSync = require('./src/server/oat-file-sync.js').start({ accounts, machineProbes, claudeCmd: () => cliCmds.current('claude') || CLAUDE_CMD, onCliVersion: require('./src/server/cli-registration.js').mount(app, { dataDir: path.join(__dirname, 'data'), rootDir: __dirname, claudeCmd: () => cliCmds.current('claude') || CLAUDE_CMD }).noteHub }); cliCmds.onAdopt(() => oatFileSync.tick()); // lane pool-oat-materialize: the spawned claude's --version gates a member's long-lived token in its folder (cli-caps oatInFile) + the sweep for logins that die after a mint; the same tick tells src/server/cli-registration.js the build (lane cli-2-1-308-records: an unregistered one is said ONCE + its record draft)
-require('./src/server/cli-update.js').create({ app, cliCmds, starter: require('./src/server/child-starter').childStarter() });   // 主开发 r5800: THE CLI UPDATE DOOR — it updates the copy the person's shell runs, or says by name that it did not
+require('./src/server/cli-update.js').create({ app, cliCmds, starter: require('./src/server/child-starter').childStarter(), broadcast: (m) => bcastAll(m) });   // 主开发 r5800: THE CLI UPDATE DOOR — it updates the copy the person's shell runs, or says by name that it did not
 
 app.use(sessionsRouter);
 

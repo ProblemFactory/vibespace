@@ -145,24 +145,30 @@ function keptFolderWords(r) {
 }
 /** 主开发 r5800 (THE CLI LOCATION LAW, applied to an update): the update door's answer (src/server/cli-update.js) in plain words —
  *  «updated to X» only when the copy the person's shell runs reads X (the door's re-read, never the package manager's own
- *  words); every refusal by name, with what a person can do; another machine's row says why the hub installs nothing there */
+ *  words); every refusal by name, with what a person can do; another machine's row with no updater of its own says why the hub
+ *  types nothing there and gives the recipe in words (r5855 (1)) */
 function cliUpdateWords(r, { cli = 'CLI', host = '' } = {}) {
   const c = r && typeof r === 'object' ? r : {};
   const at = c.copy || c.path || '';
   switch (c.code || c.outcome) {
     case 'updated': return t('{cli} updated to {v} — the copy your shell runs ({path}).', { cli, v: c.after, path: at });
+    case 'reads': return t('{cli} now reads {v} — the copy your shell runs ({path}).', { cli, v: c.after, path: at });   // r5855 (5): no read before ⇒ never «updated»
     case 'same': return t('{cli} still reads {v} — nothing newer was installed.', { cli, v: c.after });
     case 'elsewhere': return t('{cli} {v} went to {where}, but your shell runs {path}, which still reads {old} — that copy was not updated.', { cli, v: c.newVersion, where: c.newCopy, path: at, old: c.after });
-    case 'failed': return c.after ? t('The {cli} update did not finish ({why}) — the copy your shell runs reads {v}.', { cli, why: c.why || '?', v: c.after }) : t('The {cli} update did not finish ({why}) — nothing is claimed.', { cli, why: c.why || '?' });
+    case 'failed': if (c.last) return c.after ? t('The {cli} update did not finish ({why}): «{last}». The copy your shell runs reads {v}.', { cli, why: c.why || '?', last: c.last, v: c.after }) : t('The {cli} update did not finish ({why}): «{last}». Nothing is claimed.', { cli, why: c.why || '?', last: c.last });   // r5855: the program's own last words, as text
+      return c.after ? t('The {cli} update did not finish ({why}) — the copy your shell runs reads {v}.', { cli, why: c.why || '?', v: c.after }) : t('The {cli} update did not finish ({why}) — nothing is claimed.', { cli, why: c.why || '?' });
     case 'unread': return t('The {cli} update ran, but the copy your shell runs could not be read again — nothing is claimed. Press Re-check.', { cli });
     case 'cli-missing': return t('Your login shell finds no {cli} — nothing was installed.', { cli });
     case 'link-unfollowed': return t('{path} could not be followed to its program — nothing was installed. Update {cli} the way it was installed.', { cli, path: at });
     case 'not-a-package': return t('{path} was not installed by npm, and {cli} has no updater of its own — nothing was installed. Update it with the tool that installed it.', { cli, path: at });
-    case 'no-owner-npm': return t('{path} has no npm of its own, so the npm that installed the copy your shell runs is not known — nothing was installed. Update {cli} in a terminal with that node version’s npm.', { cli, path: at });
+    case 'no-npm': return t('No npm could be found for {path} — nothing was installed. Update {cli} in a terminal with the npm that installed it.', { cli, path: at });
+    case 'package-name': return t('The package in {path} has a name npm does not take — nothing was installed.', { path: at });
+    case 'not-the-page': return t('An update starts only from your own VibeSpace page — nothing was installed.');
+    case 'started': return t('{cli} is updating — the result shows here when it ends.', { cli });
     case 'not-writable': return t('{path} is a folder this account may not write — nothing was installed. Update {cli} there the way it was installed.', { cli, path: at });
     case 'update-running': return t('A {cli} update is already running.', { cli });
     case 'no-cli': return t('{cli} is not a program this hub updates — nothing was installed.', { cli });
-    case 'remote': return t('On {host} the hub cannot tell which copy that machine’s shell runs, so it installs nothing there. Update {cli} in the terminal that opens, with what installed it.', { cli, host });
+    case 'remote': return t('On {host} the hub cannot read which folder {cli}’s copy belongs to, so it types nothing there. In the terminal that opens, update it with the npm of the node version that copy is in: {command}', { cli, host, command: c.command || '?' });
     default: return t('The {cli} update could not be asked ({why}) — nothing is claimed.', { cli, why: String(c.error || '?') });
   }
 }
@@ -1772,6 +1778,12 @@ export function installManageAgents(App, ctx = {}) {
     this.killSession(sess.serverId, sess.backendSessionId);
     setTimeout(go, 15000); // a lost exited must not strand the restart
   },
+  /** r5855 (4): the update door's outcome, pushed by the hub to every open page — its words in a notice, the rows read again */
+  _cliUpdateDone(msg) {
+    const label = (getBackendMeta(msg && msg.backend) || {}).label || String((msg && msg.backend) || '');
+    showToast(cliUpdateWords(msg && msg.answer, { cli: label }), { duration: 15000 });
+    this._cliRecheckDue = true; this._agentsRefreshHook?.();
+  },
   // Pool MEMBERS dialog (user request): choose which subscriptions the pool
   // switches over. "All" = members:null in the store — a DYNAMIC default that
   // includes subscriptions added LATER (the user's 全选 semantics), not a
@@ -2819,6 +2831,10 @@ export function installManageAgents(App, ctx = {}) {
       // object otherwise renders "not installed" + Install buttons for a
       // machine that is simply unreachable (honest-state rule).
       const unreachable = !!selectedHost && (!!st?.error || (!st?.claude && !st?.codex));
+      // r5855 (1) / (4): the update door's state — the CLIs updating now (a page opened mid-run sees «Updating…») and each
+      // harness's own updater (the paired machine's road); one read per section
+      const doorState = (await fetchJson('/api/cli-update').catch(() => null)) || {};
+      if (stale() || !body.isConnected) return;
       for (const b of BACKENDS) {
         if (b.localOnly && selectedHost) continue; // a CLI no remote probe reports (antigravity) — its row and roster live under “This machine”
         if (unreachable) {
@@ -2920,22 +2936,29 @@ export function installManageAgents(App, ctx = {}) {
           loginBtn.onclick = () => run(selectedHost && b.remoteLoginCmd ? b.remoteLoginCmd : absCmd(b.loginCmd), { signIn: true });
           actions.appendChild(loginBtn);
         }
-        // 主开发 r5800 (THE CLI LOCATION LAW, applied to an update): on this machine the hub's door updates THE COPY THE PERSON'S
-        // SHELL RUNS — its own folder's npm into that folder, or the CLI's own updater — and reads the version again: the toast is
-        // that re-read's, never the package manager's own words (they said «updated» while the shell's copy stayed old); a copy it
-        // cannot attribute is refused by name and nothing is installed. Another machine's row: the hub cannot tell which copy that
-        // shell runs — it says so and opens a terminal there, nothing typed.
+        // 主开发 r5800 / r5855 (THE CLI LOCATION LAW, applied to an update): on this machine the hub's door updates THE COPY THE
+        // PERSON'S SHELL RUNS — its folder's npm into that folder (or the npm the shell resolves, that copy's prefix named), or the
+        // CLI's own updater — and reads the version again: the press answers at once, the outcome comes by the hub's push (every
+        // open page: _cliUpdateDone), never the package manager's own words; a page opened mid-run sees «Updating…». Another
+        // machine's row: a CLI with its own updater is updated there AS AT THE RELEASE (that updater typed into that machine's
+        // login-shell terminal: its shell updates its own copy); one with none types nothing, says why, and gives the recipe.
         if (info.installed) {
           const updBtn = document.createElement('button'); updBtn.className = 'agent-btn'; updBtn.textContent = t('Update');
-          if (selectedHost) {
-            updBtn.title = t('Opens a terminal on that machine — the hub cannot tell which copy its shell runs');
-            updBtn.onclick = () => { showToast(cliUpdateWords({ code: 'remote' }, { cli: b.label, host: hostLabel }), { duration: 12000 }); run(undefined); };
+          const ownUpdate = (doorState.own || {})[b.key] || null;
+          if (selectedHost && ownUpdate) {
+            updBtn.title = t('Runs {cli}’s own updater in a terminal on that machine — its shell updates its own copy', { cli: b.label });
+            updBtn.onclick = () => run(`${b.cliName || b.key} ${ownUpdate.join(' ')}`);
+          } else if (selectedHost) {
+            updBtn.title = t('Opens a terminal on that machine — the hub cannot read which folder that copy belongs to');
+            updBtn.onclick = () => { showToast(cliUpdateWords({ code: 'remote', command: b.installCmd }, { cli: b.label, host: hostLabel }), { duration: 15000 }); run(undefined); };
           } else {
             updBtn.title = t('Updates the copy your shell runs, with what installed it, then reads its version again');
+            if ((doorState.running || []).includes(b.key)) { updBtn.disabled = true; updBtn.textContent = t('Updating…'); }
             updBtn.onclick = async () => {
               updBtn.disabled = true; updBtn.textContent = t('Updating…');
               let r = null;
               try { r = await fetchJson('/api/cli-update', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ backend: b.key }) }); } catch (e) { r = { error: String((e && e.message) || e) }; }
+              if (r && r.started) { showToast(cliUpdateWords({ code: 'started' }, { cli: b.label }), { duration: 8000 }); return; }
               showToast(cliUpdateWords(r, { cli: b.label }), { duration: 15000 });
               this._cliRecheckDue = true; refresh();
             };
