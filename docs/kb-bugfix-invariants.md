@@ -1006,6 +1006,7 @@
 - (2026-11-26) A ROW THE SCROLL BROUGHT IN TOOK ITS REAL HEIGHT PAST THE 150 MS CLOCK; THE CARD BEING READ DROPPED (B-bc22): a late picture or a skipped row. 不变量 = a row the latest scroll up brought in that still owes its first real measure holds the line until paid or the watch ends
 - **A door of New Session's right column threw the half-filled form away (the owner, 2026-11-28, r5746)** — a road that is not Create, Cancel, ✕ or Escape now KEEPS every entry; the next open shows them with «Start empty» (kb-bugfix-invariants)
 - **A Doc window picture asked lazily moved the text under a click (.425's candidate, 主开发 r6013 / r6016)** — in the Doc window a picture is asked at the open, as at the release; only the editor's Markdown preview is lazy. test-doc-window ③ / ③b (kb-bugfix-invariants)
+- (2026-11-28) ON A PHONE A MENU's SUBMENU OPENED OFF THE SCREEN (B-87fd (1), 主开发 r5632 (e)): the billing switcher's pool submenu flipped to its row's left at 390 px, a tap too. 不变量 = a submenu sits beside its row, else BELOW it inside the window (utils.js submenuPlace) (kb-bugfix-invariants)
 
 ## A DOOR OF THE NEW SESSION FORM THREW THE HALF-FILLED FORM AWAY (the owner, 2026-11-28; 主开发 r5746, lane bl-phone-ui)
 
@@ -1021,6 +1022,16 @@ another dialog over it — KEEPS every entry: the controls and `this._ns` stay a
 (the open's own values through the normal road). Nothing is kept past a Create or a Cancel; a plain programmatic `hideDialogs()`
 keeps nothing. The dialog does not stay open beside the store's window: it is a modal over the workspace, which the window lies under.
 The kept open reads the account rows again (a store changed meanwhile shows), its ticks kept. Gate: test-new-session-dialog ⓚ.
+
+## ON A PHONE A MENU's SUBMENU OPENED OFF THE SCREEN (B-87fd (1), lane bl-accounts, 主开发 r5632 (e), 2026-11-28)
+The pictures of a person's pin (a conversation's billing switcher → its pool's submenu) at 390 px showed the submenu almost wholly
+outside the window: only two percentages at the left edge. A person's tap draws it the same way — the tap and the hover open it
+through the one `showSub` — so the pin's rows could not be read on a phone. The cause: `showSub` placed a submenu to its row's
+right and, when that overflowed, flipped it to the row's LEFT whatever room the left had; on a phone the menu spans the window,
+so neither side holds it. **The cure:** one PURE place, `submenuPlace` (src/lib/utils.js) — beside the row (right, else left, as
+ever), else BELOW the row inside the window, no wider than the window (its names wrap: `.context-menu-below`); never past the
+window's bottom nor above its top; measured from its first place at EVERY open (a hover, a tap, the keys). The release did not
+do this. **Gate:** test-menu-bounds-pins (six scenes 390–1280, inside the window in each; RED the release's rule).
 
 ## THE FORCED END WALKED EVERY PROCESS'S ENVIRONMENT ON THE HUB'S THREAD (B-d8f4 (9), lane bl-jobs, 主开发 r1745 / r1993 / r2228, 2026-11-22)
 

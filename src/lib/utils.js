@@ -1607,14 +1607,20 @@ export function showContextMenu(x, y, items, className = 'context-menu', { up = 
       // Clamp the submenu into the viewport on EVERY open — the hover path
       // used to skip it, so bottom-of-screen submenus ran off-screen (real
       // report: 右键菜单不会考虑超出屏幕)
+      // B-87fd (1), 主开发 r5632 (e): ONE place for every open — a mouse's hover, a tap, the keys — measured from its first place each
+      // time (submenuPlace): beside its row, else BELOW it inside the window (a phone, where the menu spans the window: the release
+      // flipped it to the left, where it lay almost wholly outside the window — a tap drew it there too)
       const showSub = () => {
         sub.style.display = '';
         el.setAttribute('aria-expanded', 'true');
         requestAnimationFrame(() => {
-          const r = sub.getBoundingClientRect();
-          if (r.right > window.innerWidth && !sub.style.right) { sub.style.left = 'auto'; sub.style.right = '100%'; }
-          const overflowY = r.bottom - window.innerHeight;
-          if (overflowY > 0) sub.style.top = `${-4 - overflowY - 4}px`; // top is relative to the parent row (initial -4px)
+          sub.classList.remove('context-menu-below');
+          Object.assign(sub.style, { left: '100%', right: '', top: '-4px', maxWidth: '' });
+          const rr = el.getBoundingClientRect(), sr = sub.getBoundingClientRect();
+          const p = submenuPlace({ row: { left: rr.left, top: rr.top, width: rr.width, height: rr.height }, sub: { width: sr.width, height: sr.height }, vw: window.innerWidth, vh: window.innerHeight });
+          if (p.below) { sub.classList.add('context-menu-below'); sub.style.maxWidth = `${p.maxWidth / Z}px`; }
+          sub.style.left = `${p.left / Z}px`;
+          sub.style.top = `${p.top / Z}px`;   // both relative to the parent row (the viewport's px through the page's scale)
         });
       };
       el._showSub = showSub;   // B-6944: ArrowRight / Enter on the row opens it from the keyboard
@@ -1738,6 +1744,25 @@ let _menuWhySeq = 0;
  *    the rest scrolls under them. The rows stay the menu's own children (no wrapper).
  *  `placesItself` — the caller places it from here on (the desktop list, a sheet): the release's plain placement only, no
  *  pinned rows, no following. Viewport px measured, layout px written (uiScale). */
+/** THE SUBMENU's PLACE (B-87fd (1), 主开发 r5632 (e)): beside its row — to its right, else to its left, as ever — and when NEITHER side
+ *  holds it (a phone, where the menu spans the window) BELOW its row, inside the window, no wider than the window; never past the
+ *  window's bottom (moved up by what overflows) nor above its top. PURE: the row's box and the submenu's size in viewport px →
+ *  the submenu's offsets from the row's box, in viewport px: { left, top, maxWidth (the below case only, else null), below } */
+export function submenuPlace({ row, sub, vw, vh, margin = 4 } = {}) {
+  let left, top = -4, maxWidth = null, below = false;
+  if (row.left + row.width + sub.width <= vw) left = row.width;
+  else if (row.left - sub.width >= 0) left = -sub.width;
+  else {
+    below = true; maxWidth = Math.max(0, vw - 2 * margin);
+    const w = Math.min(sub.width, maxWidth);
+    left = Math.max(margin, Math.min(row.left, vw - margin - w)) - row.left;
+    top = row.height;
+  }
+  const bottom = row.top + top + sub.height;
+  if (bottom > vh) top -= bottom - vh + margin;
+  if (row.top + top < margin) top = margin - row.top;
+  return { left, top, maxWidth, below };
+}
 export function placeMenu(pop, x, y, { up = false, follow = false, placesItself = false } = {}) {
   const Z = uiScale();
   const isSep = (k) => [...k.classList].some((c) => /-(separator|sep)$/.test(c));
