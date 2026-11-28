@@ -22,7 +22,18 @@ const path = require('path');
 const crypto = require('crypto');
 const BL = require('../browser-login.js');
 const GM = require('../grant-model.js');
-const { writeJsonAtomic } = require('../channel-store.js');
+const FC = require('../fd-close.js');
+// B-574d (主开发 r5834 — the row's next unit, a person's sign-ins first): THE REMINDERS' LEDGER IS A SYNCED REPLACE through the tree's
+// one door (src/fd-close.js renameSynced) — the release renamed an UNSYNCED temp over it (channel-store.js writeJsonAtomic): after a
+// power cut it could come back empty or torn (then HELD: no reminder until it reads). The bytes are the release's (`_`-prefixed keys
+// dropped, one space), owner-only; a write, sync, close or rename that FAILS is the save's failed write — said, as before; the marks
+// stay in memory and the next landing carries them —, the temp removed, the OLD ledger standing; only a file system with no sync at
+// all lands, said once a run. SYNCHRONOUS BY THE RATE RULE (r4758): it is written only when a reminder card was FILED — an unconfirmed
+// sign-in a week old, once an episode (BL.shouldRemindPending): a save the code bounds to a rare event, never a cadence
+const RUNTIME_KEYS = (k, v) => (k.startsWith('_') ? undefined : v);
+function writeJsonAtomic(file, obj, say) {
+  FC.renameSynced(`${file}.tmp-${process.pid}`, file, JSON.stringify(obj, RUNTIME_KEYS, 1), { mode: 0o600, where: 'browser-login-reminders.json', say });
+}
 const SR = require('../store-read.js');   // B-f276 (lane hub-loop-stalls, r4719): browser-login-reminders.json under the store-read law…
 const HOLD = require('../store-read-hold.js');   // …and its hold: a ledger that could not be read is HELD, never «nobody reminded yet»
 
@@ -225,7 +236,7 @@ function create({ vault, dataDir = null, grants = null, totpCode = null, forYou 
     while (remindedDigests.size > REMINDERS_MAX) remindedDigests.delete(remindedDigests.keys().next().value);
     try {
       fs.mkdirSync(path.dirname(remindFile), { recursive: true });
-      writeJsonAtomic(remindFile, { v: 1, reminded: [...remindedDigests] }, { mode: 0o600 });
+      writeJsonAtomic(remindFile, { v: 1, reminded: [...remindedDigests] }, (w) => say(`[browser-login] ${w}`));   // B-574d (r5834): synced, 0600
     } catch (e) {
       say(`[browser-login] pending reminder ledger not written — ${e && e.message}`);
     }

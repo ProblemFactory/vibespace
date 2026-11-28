@@ -88,7 +88,19 @@ const path = require('path');
 const R = require('../integration-registry.js');
 const PL = require('../preset-layers.js');
 const { secretBox, SecretBoxError, holdsCiphertext, describeJsonError, BOX_CIPHERTEXT_RE } = require('../secret-box.js');
-const { writeJsonAtomic } = require('../channel-store.js');
+const FC = require('../fd-close.js');
+// B-574d (主开发 r5834 — the row's next unit, a person's sign-ins first): THE STORE OF A PERSON's INTEGRATION CREDENTIALS IS A SYNCED
+// REPLACE through the tree's one door (src/fd-close.js renameSynced) — the release renamed an UNSYNCED temp over it (channel-store.js
+// writeJsonAtomic): after a power cut it could come back empty or torn (then archived aside: every credential gone from the cards).
+// The bytes are the release's (`_`-prefixed keys dropped, one space), owner-only; a write, sync, close or rename that FAILS is thrown
+// to the act (the route's answer names its code, as before), the temp removed, the OLD file standing — and THE MEMORY READS THAT FILE
+// AGAIN (save() below: the release kept the refused change in memory, shown as saved until a restart dropped it); only a file system
+// with no sync at all lands, said once a run. SYNCHRONOUS BY THE RATE RULE (r4758): every write is a person's act on a card (a value,
+// a cluster key, a Test the person asks), a machine's values, or the start's one migration — never a cadence
+const RUNTIME_KEYS = (k, v) => (k.startsWith('_') ? undefined : v);
+function writeJsonAtomic(target, obj, say) {   // (not `file`: the sync-fs census reads a name as the module's own rooted `file`)
+  FC.renameSynced(`${target}.tmp-${process.pid}`, target, JSON.stringify(obj, RUNTIME_KEYS, 1), { mode: 0o600, where: 'integrations.json', say });
+}
 
 const TEST_TIMEOUT_MS = 15000;          // a human-triggered probe, bounded
 const FILE = 'integrations.json';
@@ -191,7 +203,9 @@ function create(deps = {}) {
   function save() {
     assertWritable();                 // belt — every writer already asked
     fs.mkdirSync(dataDir, { recursive: true });
-    writeJsonAtomic(file, state, { mode: 0o600 });   // encrypted secrets inside: owner-only, like the key file
+    // encrypted secrets inside: owner-only, like the key file. B-574d (r5834): synced; a refused write changes nothing — the memory
+    // forgets the refused change and reads the file again at the next ask (the OLD one stands)
+    try { writeJsonAtomic(file, state, (w) => log.warn(`[integrations] ${w}`)); } catch (e) { state = null; throw e; }
   }
   function rec(id, { create = false } = {}) {
     const s = load();

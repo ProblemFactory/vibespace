@@ -11,6 +11,12 @@
 //         with nothing changed; feedback.json's report answers write_failed. The old file stands byte for byte, no temp is left.
 //         RED: the release's writeJsonAtomic (an anchored copy) asks no sync and the new bytes take the name — the fault this cures
 //      S2 a file system with no sync (EINVAL placed) lands the write and says it ONCE a run (two acts, one line)
+//      S3 B-574d (lane nl-journals, 主开发 r5834 — the row's next unit): THE THREE STORES OF A PERSON's SIGN-INS that wrote through the
+//         exported unsynced writer (src/channel-store.js writeJsonAtomic) take the same door, each through its real act — the passkeys
+//         (browser-passkeys.json: the dialog watch's agents' switch), the sign-in reminders' ledger (browser-login-reminders.json: a
+//         reminder filed for a made-up unconfirmed sign-in a week old) and the integration credentials (integrations.json: a person's
+//         own key on a card) — rows of S1 and S2 (RED: the release's call of the exported writer); and the integration store's
+//         refused write CHANGES NOTHING: its memory reads the file again (RED: the memory kept — the refused card then lands later)
 //   W  three registries written at a cadence go through THE STORE WRITER (src/store-writer.js) — designs.json (design-engine: every
 //      open, Rename, Remove, ask), doc-owners.json (doc-engine's owner memo: every lookup that sees an owner or a holder move) and
 //      feedback-outbox.json (feedback-forward: every send attempt that backs off — 主开发 r4730):
@@ -63,6 +69,9 @@ function warnsOf(fn) { const w0 = console.warn, out = []; console.warn = (...a) 
 
 // ── S: the four synced registries, each through its REAL act ──────────────────────────────────────────────────────────────────
 const PLUG = (id) => JSON.parse(fs.readFileSync(path.join(REPO, `scripts/fixtures/${id}/vibespace-plugin.json`), 'utf8'));
+// S3's integration cards: three rows that take a key alone (scripts/test-browser-backend.mjs sets them so); the keys made up at run time
+const INT_CARDS = ['cloud:browserbase', 'cloud:kernel', 'cloud:browserless'];
+const INT_KEYS = [() => ({ apiKey: ['bb', 'userkey' + '0'.repeat(10)].join('_') }), () => ({ apiKey: 'k'.repeat(20) }), () => ({ apiKey: 'k'.repeat(20), apiUrl: 'https://chrome.example.net' })];
 const REGS = [
   { rel: 'src/server/apps-engine.js', base: 'app-proposals.json', tag: '[apps]',
     world: (M) => { const d = scratchDir('regw-apps-' + (++worldN)), lines = []; const e = M.create({ access: {}, dataDir: d, log: { ...quiet, warn: (...a) => lines.push(a.join(' ')) } }); return { d, file: path.join(d, 'app-proposals.json'), e, lines }; },
@@ -92,6 +101,38 @@ const REGS = [
     failed: (w, r, threw) => !threw && !!r && r.ok === false && r.code === 'write_failed',
     tip: "  require('../fd-close.js').renameSynced(`${file}.tmp-${process.pid}`, file, JSON.stringify(obj), { where: 'feedback.json', say: (w) => { if (!noSyncSaid) { noSyncSaid = true; console.warn(`[feedback] ${w}`); } } });",
     rel0: '  const tmp = `${file}.tmp-${process.pid}`;\n  fs.writeFileSync(tmp, JSON.stringify(obj));\n  fs.renameSync(tmp, file);' },   // stale-pins: kept — the release's text: the red control's replacement, never an anchor
+  // S3 — B-574d (lane nl-journals, 主开发 r5834): THE THREE STORES OF A PERSON's SIGN-INS, each through its real act
+  { rel: 'src/server/browser-passkey-file.js', base: 'browser-passkeys.json', tag: '[passkeys]',
+    world: (M) => { const d = scratchDir('regw-passkeys-' + (++worldN)), lines = []; const e = require(path.join(REPO, 'src/server/browser-dialogs.js')).create({ passkeys: M.passkeyFileStore({ dataDir: d }), log: { ...quiet, warn: (...a) => lines.push(a.join(' ')) } }); return { d, file: path.join(d, 'browser-passkeys.json'), e, lines }; },
+    act: (w, n) => w.e.passkeySwitch(`bp-0000m00${n}`, true),   // a person's switch (agents off for a made-up profile): ONE write of the store
+    mark: (w, n) => `bp-0000m00${n}`,
+    failed: (w) => w.lines.some((l) => /the passkey store was not written — .*EIO/.test(l)),   // the dialog watch's pkWrite: false, said by name
+    tip: '    write: (o) => writeJsonAtomic(o),',
+    rel0: "    write: (o) => require('../channel-store.js').writeJsonAtomic(file, o, { mode: 0o600 })," },   // stale-pins: kept — the release's text: the red control's replacement, never an anchor
+  { rel: 'src/server/browser-logins.js', base: 'browser-login-reminders.json', tag: '[browser-login]',
+    world: (M) => {
+      const d = scratchDir('regw-logins-' + (++worldN)), lines = [], recs = new Map(), T = 1750000000000;
+      const vault = { dataDir: d, state: () => 'unlocked', secretNames: () => [...recs.keys()].map((name) => ({ name, kind: 'owner', pending: 'register', rev: 1 })),
+        secretGet: (name) => (recs.has(name) ? { ok: true, value: Buffer.from(recs.get(name)) } : { ok: false, code: 'not_found' }),
+        macOf: (label, key) => require('node:crypto').createHash('sha256').update(`${label}\u0000${key}`).digest('hex') };
+      const e = M.create({ vault, forYou: { add: () => 'ut-madeup', resolve() { } }, now: () => T, log: (l) => lines.push(String(l)) });
+      return { d, file: path.join(d, 'browser-login-reminders.json'), e, lines, recs, T, vault };
+    },
+    // a made-up unconfirmed sign-in a week old: the reminder pass files its card ONCE and marks it in the ledger (ONE write)
+    act: (w, n) => { w.recs.set(`web-login:https://shop${n}.example.test#person${n}`, JSON.stringify({ v: 1, origin: `https://shop${n}.example.test`, username: `person${n}`, password: ['made', 'up', 'x'.repeat(16)].join('-'), pending: 'register', createdAt: w.T - 8 * 86400000 })); return w.e.maybeRemindPending(); },
+    mark: (w, n) => { const BLm = require(path.join(REPO, 'src/browser-login.js')), name = `web-login:https://shop${n}.example.test#person${n}`; return w.vault.macOf('browser-login-remind', BLm.pendingRemindKey(name, BLm.recordOf(w.recs.get(name)))).slice(0, 32); },
+    failed: (w, r) => r === 1 && w.lines.some((l) => /pending reminder ledger not written — .*EIO/.test(l)),   // the reminder filed; its mark's write said by name
+    tip: "  FC.renameSynced(`${file}.tmp-${process.pid}`, file, JSON.stringify(obj, RUNTIME_KEYS, 1), { mode: 0o600, where: 'browser-login-reminders.json', say });",
+    rel0: "  require('../channel-store.js').writeJsonAtomic(file, obj, { mode: 0o600 });" },   // stale-pins: kept — the release's call: the red control's replacement, never an anchor
+  { rel: 'src/server/integration-store.js', base: 'integrations.json', tag: '[integrations]',
+    world: (M) => { const d = scratchDir('regw-integrations-' + (++worldN)), lines = []; const e = M.create({ dataDir: d, env: {}, log: { ...quiet, warn: (...a) => lines.push(a.join(' ')), error: (...a) => lines.push(a.join(' ')) } }); return { d, file: path.join(d, 'integrations.json'), e, lines }; },
+    // a person's own key on a card — a made-up key built at run time; each act its own card, so a refused one would show in the file
+    act: (w, n) => w.e.setIntegration(INT_CARDS[(n - 1) % 3], INT_KEYS[(n - 1) % 3]()),
+    mark: (w, n) => `"${INT_CARDS[(n - 1) % 3]}"`,
+    failed: (w, r, threw) => !!threw && threw.code === 'EIO',   // thrown to the act: the route's answer names its code, as the release's failed write did
+    putBack: true,
+    tip: "  FC.renameSynced(`${target}.tmp-${process.pid}`, target, JSON.stringify(obj, RUNTIME_KEYS, 1), { mode: 0o600, where: 'integrations.json', say });",
+    rel0: "  require('../channel-store.js').writeJsonAtomic(target, obj, { mode: 0o600 });" },   // stale-pins: kept — the release's call: the red control's replacement, never an anchor
 ];
 
 /** one store's scene under a placed sync code: a first act lands (the old file), the second meets the placed sync */
@@ -108,7 +149,7 @@ function scene(R, M, code, at = 'sync') {
   return { w, r, threw, old, now, asked: p.asked.length, temps: tmp, said, putBack };
 }
 
-console.log('S1 a sync that FAILS is a failed write that reaches the caller; the old file stands (four registries, each through its real act)');
+console.log('S1 a sync that FAILS is a failed write that reaches the caller; the old file stands (the registries and S3\'s three sign-in stores, each through its real act)');
 for (const R of REGS) {
   const M = require(path.join(REPO, R.rel));
   for (const at of ['sync', 'close']) {
@@ -127,6 +168,20 @@ for (const R of REGS) {
     `S1 RED CONTROL ${R.base}: the release's writeJsonAtomic asks no sync — under the same placed EIO the NEW bytes take the name and the caller hears nothing`, rf || why);
 }
 
+console.log('S3 the integration store\'s refused write changes nothing: its memory reads the file again');
+{
+  const R = REGS.find((x) => x.base === 'integrations.json'), REL = R.rel;
+  const t = scene(R, require(path.join(REPO, REL)), 'EIO');
+  const view = (w) => { try { return w.e.publicView(INT_CARDS[1]); } catch (e) { return { threw: e && e.code }; } };
+  const fresh = R.world(require(path.join(REPO, REL)));
+  const facts = (x) => x && { threw: x.threw && x.threw.code, putBack: x.putBack, refusedInFile: (x.now || '').includes(R.mark(x.w, 2)) };
+  ok(!!t.threw && t.threw.code === 'EIO' && t.putBack === true && JSON.stringify(view(t.w)) === JSON.stringify(view(fresh)),
+    'S3 integrations.json: a card\'s key refused at the sync is thrown to the act, and the store\'s memory forgets it — the card reads as it did before (the same view as a store that never had it) and the next act\'s landing carries no trace of it', facts(t));
+  let red = null, why = null;
+  try { red = scene(R, asModule(REL, anchored(srcOf(REL), ' catch (e) { state = null; throw e; }', ' catch (e) { throw e; }', 's3-integrations-memory-kept')), 'EIO'); } catch (e) { why = e.message; }
+  ok(!!red && red.putBack === false, 'S3 RED CONTROL integrations.json: the memory KEPT after a refused write (the release\'s) — the refused card lands with the next act, though the person was told it failed', facts(red) || why);
+}
+
 console.log('S2 a file system with no sync at all: the write lands, said ONCE a run');
 for (const R of REGS) {
   const M = require(path.join(REPO, R.rel));
@@ -135,7 +190,7 @@ for (const R of REGS) {
   const p = placeSync(w.file, 'EINVAL');
   let a, b;
   try { a = warnsOf(() => R.act(w, 2)); b = warnsOf(() => R.act(w, 3)); } finally { p.restore(); }
-  const lines = [...a.out, ...b.out].filter((l) => l.startsWith(R.tag) && l.includes(`${R.base}: its file system does not do a sync (EINVAL)`));
+  const lines = [...a.out, ...b.out, ...(w.lines || [])].filter((l) => l.startsWith(R.tag) && l.includes(`${R.base}: its file system does not do a sync (EINVAL)`));   // S3: a module's own sink too
   const doc = bytes(w.file) || '';
   const facts = { asked: p.asked.length, lines, landed: [2, 3].map((n) => doc.includes(R.mark(w, n))), temps: temps(w.d, R.base) };
   ok(p.asked.length === 2 && lines.length === 1 && facts.landed.every(Boolean) && facts.temps.length === 0,

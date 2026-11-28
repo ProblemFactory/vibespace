@@ -28,11 +28,21 @@ function passkeyFileStore({ dataDir }) {
     if (!SB.vaultHeld(keyFile)) { cipher = c; return op(c); }   // a key file (no vault in this process): cached as before
     try { return op(c); } finally { k.key.fill(0); }   // THE VAULT LAW: a vault-held key lives for this one call — a lock reaches it
   };
+  // B-574d (主开发 r5834 — the row's next unit, a person's sign-ins first): THE PASSKEY STORE's WRITE IS A SYNCED REPLACE through the
+  // tree's one door (src/fd-close.js renameSynced) — the release renamed an UNSYNCED temp over the file (channel-store.js writeJsonAtomic):
+  // after a power cut the store could come back empty or torn, and a sign count bumped «on disk BEFORE the release» could be lost —
+  // the next signature then repeats a count the site already saw. The bytes are the release's (`_`-prefixed keys dropped, one space), owner-only;
+  // a write, sync, close or rename that FAILS is thrown to the dialog watch's pkWrite (its false: «never signed with», «not saved»),
+  // the temp removed, the OLD file standing; only a file system with no sync at all lands, said once a run. SYNCHRONOUS BY THE RATE
+  // RULE (r4758): every write is a WebAuthn ceremony's (a sign count before its signature, a new passkey), a person's choice (the
+  // agents' switch, a policy, a removal) or the hold's lift — a save the code bounds to a rare event, never a cadence
+  // (inside the maker: scripts/test-key-file-law.mjs runs this function's text verbatim, so it carries its own writer)
+  function writeJsonAtomic(o) { require('../fd-close.js').renameSynced(`${file}.tmp-${process.pid}`, file, JSON.stringify(o, (k, v) => (k.startsWith('_') ? undefined : v), 1), { mode: 0o600, where: 'browser-passkeys.json', say: (w) => console.warn(`[passkeys] ${w}`) }); }
   return {
     file, keyFile,
     readText: () => fs.readFileSync(file, 'utf8'),   // r3261: the start's ONE read, as text — the store-read law answers it (the watch, src/server/browser-dialogs.js)
     read: () => { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch (e) { if (e.code === 'ENOENT') return null; throw e; } },
-    write: (o) => require('../channel-store.js').writeJsonAtomic(file, o, { mode: 0o600 }),
+    write: (o) => writeJsonAtomic(o),   // B-574d (r5834): synced — a failed write is thrown to pkWrite (src/server/browser-dialogs.js)
     cipher: { seal: (t) => withCipher((c) => c.seal(t)), open: (t) => withCipher((c) => c.open(t)) }, // a refusal = the answer of both doors
   };
 }
