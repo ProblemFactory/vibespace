@@ -1372,11 +1372,13 @@ router.post('/api/archive/extract', async (req, res) => {
 // branches poll `du` on the destination. ──
 const transferOps = new Map(); // opId → {done,total,status,error,dest,cancel}
 // Staged-write suffix (restart audit #22) — keep in sync with copy/move in
-// src/safe-fs-worker.js: dest is written as `<dest>.vs-partial` and renamed
+// src/safe-fs-worker.js: dest is written as `<dest>.vs-partial-<tag>` and renamed
 // into place on success, so an interrupted transfer leaves only a clearly
 // marked partial (never a truncated file at the final name). The du progress
-// poll must watch both names.
+// poll must watch both names. B-ddf3 (r5732): the tag is the call's own (`partTag`), handed to the worker so the poll watches that
+// very name — two copies of one name at once never share a partial
 const PARTIAL_SUFFIX = '.vs-partial';
+const partTag = () => `${process.pid}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 router.get('/api/file/transfer-status', (req, res) => {
   const op = transferOps.get(String(req.query.id || ''));
   if (!op) return res.status(404).json({ error: 'unknown op' });
@@ -1629,8 +1631,9 @@ async function doCopy(req, res) {
   let stop = null;
   try {
     if (!overwrite && (await sfs(req).call('exists', { path: d })).exists) return res.status(409).json({ error: 'exists', dest: d });
-    if (op) { localDuBytes(s).then((b) => { if (b) op.total = b; }); stop = attachDuPoll(op, async () => Math.max(await localDuBytes(d), await localDuBytes(d + PARTIAL_SUFFIX))); }
-    await sfs(req).call('copy', { src: s, dest: d, overwrite: !!overwrite });
+    const tag = partTag();
+    if (op) { localDuBytes(s).then((b) => { if (b) op.total = b; }); stop = attachDuPoll(op, async () => Math.max(await localDuBytes(d), await localDuBytes(`${d}${PARTIAL_SUFFIX}-${tag}`))); }
+    await sfs(req).call('copy', { src: s, dest: d, overwrite: !!overwrite, tag });
     res.json({ success: true, dest: d });
   } catch (e) { res.status(e.status || 400).json({ error: e.message }); } finally { stop?.(); }
 }
@@ -1673,9 +1676,10 @@ async function doMove(req, res) {
     if (!overwrite && (await sfs(req).call('exists', { path: d })).exists) return res.status(409).json({ error: 'exists', dest: d });
     // same-device rename is instant — the poll only matters on the EXDEV
     // copy+rm fallback, where dest grows measurably
-    if (op) { localDuBytes(s).then((b) => { if (b) op.total = b; }); stop = attachDuPoll(op, async () => Math.max(await localDuBytes(d), await localDuBytes(d + PARTIAL_SUFFIX))); }
-    // worker `move` handles the overwrite-rm + rename/EXDEV-fallback atomically
-    await sfs(req).call('move', { src: s, dest: d, overwrite: !!overwrite });
+    const tag = partTag();
+    if (op) { localDuBytes(s).then((b) => { if (b) op.total = b; }); stop = attachDuPoll(op, async () => Math.max(await localDuBytes(d), await localDuBytes(`${d}${PARTIAL_SUFFIX}-${tag}`))); }
+    // worker `move`: the destination kept until its replacement landed (B-ddf3), the rename or its EXDEV fallback staged and synced
+    await sfs(req).call('move', { src: s, dest: d, overwrite: !!overwrite, tag });
     res.json({ success: true, dest: d });
   } catch (e) { res.status(e.status || 400).json({ error: e.message }); } finally { stop?.(); }
 }

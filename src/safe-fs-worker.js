@@ -22,6 +22,7 @@ const fs = require('fs');
 const FC = require('./fd-close.js');   // B-ddf3 unit 3 (r4634): a sync the file system does not do lands, said once (syncUnsupportedLands)
 const path = require('path');
 const { StringDecoder } = require('string_decoder');
+const { threadId } = require('worker_threads');
 
 // Own thread-pool sizing (documentational — we use SYNC fs so the pool is
 // barely touched; the real isolation is sync-on-worker-thread, see the header).
@@ -83,13 +84,17 @@ function readCapped(p, capBytes) {
 // (a list of ArrayBuffers to hand off zero-copy). All paths are ALREADY resolved
 // by the main process (path.resolve/safePath) — the worker never re-derives or
 // validates paths; it just executes. ──
-// THE STAGED COPY (#22; B-ddf3 unit 3, lane bl-vault, r4361): a copy into `<dest>.vs-partial`, EVERY file of it synced, then renamed
+// THE STAGED COPY (#22; B-ddf3 unit 3, lane bl-vault, r4361): a copy into `<dest>.vs-partial-<tag>`, EVERY file of it synced, then renamed
 // over `dest` — the one road of copy() and of move()'s cross-device fallback (a crash mid-copy never leaves a truncated dest at the final
 // name, and a power loss never leaves a name over bytes not on disk); a failed copy or sync removes the partial and throws by name
-function stagePart(src, dest) {   // the copy into `<dest>.vs-partial`, every file of it synced; → the partial's path (renamed by the caller)
-  const part = dest + '.vs-partial';
+// THE PARTIAL's NAME IS ITS CALL's OWN (主开发 r5732, the round w8d746f98's should): `<dest>.vs-partial-<tag>` — the route hands its tag
+// (its progress poll watches that name), any other caller gets one made here (pid, thread, time, a count). Two copies of one name at once
+// never put each other's partial in place, and nothing that stands is removed first (a person's own `<name>.vs-partial` stays theirs)
+let partSeq = 0;
+const tagOf = (tag) => (typeof tag === 'string' && /^[A-Za-z0-9-]{1,48}$/.test(tag) ? tag : `${process.pid}-${threadId}-${Date.now().toString(36)}-${++partSeq}`);
+function stagePart(src, dest, tag) {   // the copy into `<dest>.vs-partial-<tag>`, every file of it synced; → the partial's path (renamed by the caller)
+  const part = `${dest}.vs-partial-${tagOf(tag)}`;
   try {
-    fs.rmSync(part, { recursive: true, force: true });
     fs.cpSync(src, part, { recursive: true });
     // B-ddf3 (lane bl-vault, r4361): every file of the partial synced ONCE at the end of the copy (a file, or each file of a tree), here on
     // the pool's own thread (never the hub's loop); a failed sync is a failed copy, said by name (the partial removed below)
@@ -106,37 +111,71 @@ function stagePart(src, dest) {   // the copy into `<dest>.vs-partial`, every fi
     return part;
   } catch (e) { try { fs.rmSync(part, { recursive: true, force: true }); } catch {} throw e; }
 }
-function stageCopy(src, dest) {
-  const part = stagePart(src, dest);
+function stageCopy(src, dest, tag) {
+  const part = stagePart(src, dest, tag);
   try { fs.renameSync(part, dest); } catch (e) { try { fs.rmSync(part, { recursive: true, force: true }); } catch {} throw e; }
 }
 // B-ddf3, the overwrite road (lane bl-vault, 主开发 r5680): copy({overwrite}) keeps the release's MERGE — what only the destination holds
 // stays — but EACH FILE lands whole through its own synced partial (stageCopy), so a crash or a power loss mid-copy leaves every file
 // either the old one or the new one, never torn or empty, and a failed sync is a failed copy said by name (the old file standing). It
-// walks the source on the pool's worker thread (never the hub's loop); a link or a special file is copied as the release copied it
-function mergeOver(src, dest) {
+// walks the source on the pool's worker thread (never the hub's loop); a link or a special file is copied as the release copied it.
+// A SYMBOLIC LINK AT THE DESTINATION IS NEVER FOLLOWED (主开发 r5732, the round w8d746f98's MUST): where the merge expects a FOLDER and
+// finds a link or a file — at the top or anywhere deeper — or puts a file where a folder stands, it REFUSES BY NAME before anything is
+// replaced (`mergeRefusal`: the whole walk read first); the folder made or found is read again by lstat before anything goes into it
+const refusal = (d, dest, what) => Object.assign(new Error(`${path.relative(path.dirname(dest), d) || path.basename(d)} is ${what} — nothing was replaced`), { code: what.startsWith('a folder') ? 'EISDIR' : 'ENOTDIR' });
+const standsAs = (l) => (l.isSymbolicLink() ? 'a link, not a folder (a copy never writes through a link)' : 'a file, not a folder');
+function mergeRefusal(src, dest) {
+  for (const stack = [[src, dest]]; stack.length;) {
+    const [s, d] = stack.pop(), sl = fs.lstatSync(s);
+    let dl = null;
+    try { dl = fs.lstatSync(d); } catch (e) { if (e.code !== 'ENOENT') throw e; }
+    if (!dl) continue;   // nothing stands there: nothing below it to read
+    if (sl.isDirectory()) {
+      if (!dl.isDirectory()) return refusal(d, dest, standsAs(dl));
+      for (const n of fs.readdirSync(s)) stack.push([path.join(s, n), path.join(d, n)]);
+    } else if (dl.isDirectory()) return refusal(d, dest, 'a folder, not a file');
+  }
+  return null;
+}
+function mergeOver(src, dest, tag) {
+  const no = mergeRefusal(src, dest);
+  if (no) throw no;
   for (const stack = [[src, dest]]; stack.length;) {
     const [s, d] = stack.pop(), lst = fs.lstatSync(s);
-    if (lst.isDirectory()) { fs.mkdirSync(d, { recursive: true }); for (const n of fs.readdirSync(s)) stack.push([path.join(s, n), path.join(d, n)]); continue; }
+    if (lst.isDirectory()) {
+      try { fs.mkdirSync(d, { recursive: d === dest }); } catch (e) { if (e.code !== 'EEXIST') throw e; }
+      const dl = fs.lstatSync(d);
+      if (!dl.isDirectory()) throw refusal(d, dest, standsAs(dl));   // read again: never into a link
+      for (const n of fs.readdirSync(s)) stack.push([path.join(s, n), path.join(d, n)]);
+      continue;
+    }
     if (!lst.isFile()) { fs.cpSync(s, d, { force: true }); continue; }
-    stageCopy(s, d);
+    stageCopy(s, d, tag);
   }
 }
 // move({overwrite}) onto a destination that STANDS keeps the release's REPLACE, but the destination is never removed FIRST (the release's
 // rmSync before the move lost it to a crash or a failed copy mid-way): a file over a file is ONE rename (it replaces at once); a folder
 // that stands is kept aside (a rename in its own folder) until its replacement has landed, removed after, put back on a failure; across
-// devices the copy is staged and SYNCED beside the destination first (it stands meanwhile), and the source goes only after the rename
-function moveOver(src, dest) {
-  const dir = fs.lstatSync(dest).isDirectory() || fs.lstatSync(src).isDirectory();
+// devices the copy is staged and SYNCED beside the destination first (it stands meanwhile), and the source goes only after the rename.
+// r5732 (the round w8d746f98's shoulds): two DISKS are compared FIRST (`sameDisk`), so across them nothing is set aside before the staged
+// copy is synced (a rename's EXDEV stays the fallback, for two mounts of one disk); a put-back that fails says where the old one is; a
+// set-aside the move could not remove after its replacement landed is SAID, the move done. A stop between the two renames leaves the old
+// one beside it as `<name>.vs-old-<tag>` (said in the kb and the notes)
+const sameDisk = (src, dest) => { try { return fs.lstatSync(src).dev === fs.statSync(path.dirname(dest)).dev; } catch { return true; } };
+function moveOver(src, dest, tag) {
+  const dir = fs.lstatSync(dest).isDirectory() || fs.lstatSync(src).isDirectory(), t = tagOf(tag);
   const swap = (from) => {
     if (!dir) { fs.renameSync(from, dest); return; }
-    const aside = `${dest}.vs-old-${process.pid}-${Date.now()}`;
+    const aside = `${dest}.vs-old-${t}`;
     fs.renameSync(dest, aside);
-    try { fs.renameSync(from, dest); } catch (e) { try { fs.renameSync(aside, dest); } catch {} throw e; }
-    fs.rmSync(aside, { recursive: true, force: true });
+    try { fs.renameSync(from, dest); } catch (e) {
+      try { fs.renameSync(aside, dest); } catch (pe) { throw Object.assign(new Error(`${path.basename(dest)} could not be replaced (${e.code || 'failed'}), and the one that stood could not be put back (${pe.code || 'failed'}): it is kept beside it as ${path.basename(aside)}`), { code: pe.code && pe.code !== 'EXDEV' ? pe.code : 'EIO' }); }   // never EXDEV: no road goes on without the destination
+      throw e;
+    }
+    try { fs.rmSync(aside, { recursive: true, force: true }); } catch (re) { console.warn(`[safe-fs] ${path.basename(dest)} was replaced; the one it replaced could not be removed (${re.code || 'failed'}) and is kept beside it as ${path.basename(aside)}`); }
   };
-  try { swap(src); return; } catch (e) { if (e.code !== 'EXDEV') throw e; }
-  const part = stagePart(src, dest);
+  if (sameDisk(src, dest)) { try { swap(src); return; } catch (e) { if (e.code !== 'EXDEV') throw e; } }
+  const part = stagePart(src, dest, t);
   try { swap(part); } catch (e) { try { fs.rmSync(part, { recursive: true, force: true }); } catch {} throw e; }
   fs.rmSync(src, { recursive: true, force: true });
 }
@@ -383,21 +422,21 @@ const OPS = {
   // src/routes/files.js (the du progress poll watches both names). The
   // overwrite path keeps the merge semantics — dest already exists there, and the full re-copy IS the heal for an earlier interrupted
   // attempt (each file rewritten whole) — each file now landed through its own synced partial (mergeOver, B-ddf3's overwrite road)
-  copy({ src, dest, overwrite }) {
-    if (overwrite) { mergeOver(src, dest); return { result: { success: true } }; }
+  copy({ src, dest, overwrite, tag }) {
+    if (overwrite) { mergeOver(src, dest, tag); return { result: { success: true } }; }
     if (fs.existsSync(dest)) { const e = new Error(`EEXIST: dest exists: ${dest}`); e.code = 'EEXIST'; throw e; }
-    stageCopy(src, dest);   // staged through `.vs-partial`, synced, renamed (above)
+    stageCopy(src, dest, tag);   // staged through `.vs-partial-<tag>`, synced, renamed (above)
     return { result: { success: true } };
   },
 
-  move({ src, dest, overwrite }) {
-    if (overwrite && fs.existsSync(dest)) { moveOver(src, dest); return { result: { success: true } }; }   // B-ddf3: the destination kept until its replacement landed
+  move({ src, dest, overwrite, tag }) {
+    if (overwrite && fs.existsSync(dest)) { moveOver(src, dest, tag); return { result: { success: true } }; }   // B-ddf3: the destination kept until its replacement landed
     try { fs.renameSync(src, dest); }
     catch (e) {
       if (e.code !== 'EXDEV') throw e;
       // EXDEV fallback = copy+rm, staged like copy() (stageCopy: through `.vs-partial`, every file synced before the rename) so a crash
       // mid-copy never leaves a truncated dest at the final name (#22). Source is only removed after the synced rename landed.
-      stageCopy(src, dest);
+      stageCopy(src, dest, tag);
       fs.rmSync(src, { recursive: true, force: true });
     }
     return { result: { success: true } };
