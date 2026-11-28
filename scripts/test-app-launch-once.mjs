@@ -354,11 +354,11 @@ await leg('⑨', async () => {
   const roadPinned = (src, fn, label) => {
     const at = src.indexOf(`  async function ${fn}(`); if (at < 0) return false;
     const body = src.slice(at, src.indexOf('\n  async function ', at + 10) > 0 ? src.indexOf('\n  async function ', at + 10) : undefined);
-    const line = `    commit();\n    if (!(await landedBeforeSpawn())) refuseUnlanded(id, '${label}');\n    if (!M.isLiveState(rec.state) || stopping.has(id)) return view(rec);`;
+    const line = `    commit(ACT);\n    if (!(await landedBeforeSpawn())) refuseUnlanded(id, '${label}');\n    if (!M.isLiveState(rec.state) || stopping.has(id)) return view(rec);`;
     const i = body.indexOf(line), b = body.indexOf('bringUp(rec, f)');
     return i > 0 && b > i && body.split(line).length === 2;
   };
-  ok(roadPinned(DSRC, 'launchRemoteApp', 'opening a RemoteApp') && roadPinned(DSRC, 'launchDisplay', "starting a browser\\'s display"), '⑨ the RemoteApp and the browser display roads each land their record, and test its state, BEFORE their bring-up (pinned)');
+  ok(roadPinned(DSRC, 'launchRemoteApp', 'opening a RemoteApp') && roadPinned(DSRC, 'launchDisplay', "starting a browser\\'s display"), '⑨ the RemoteApp and the browser display roads each land their record — committed as a person\'s act, urgent (主开发 r5776) —, and test its state, BEFORE their bring-up (pinned)');
   const RA_A = "    if (!(await landedBeforeSpawn())) refuseUnlanded(id, 'opening a RemoteApp');\n", BD_A = "    if (!(await landedBeforeSpawn())) refuseUnlanded(id, 'starting a browser\\'s display');\n";
   ok(!roadPinned(anchored(DSRC, RA_A, '', 'alo-ra-cut'), 'launchRemoteApp', 'opening a RemoteApp') && !roadPinned(anchored(DSRC, BD_A, '', 'alo-bd-cut'), 'launchDisplay', "starting a browser\\'s display"), 'CONTROL (each road\'s line cut, in a copy of the text): its pin goes red');
 });

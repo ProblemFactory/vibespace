@@ -193,7 +193,9 @@ console.log('⑧ round 3 — law 1: the queue\'s two stated bounds, a seeded wal
   // ONE walk: Kd durable stores (each takes acts), Pp paced stores (each changes on its own stream), write durations drawn per
   // write; the pure scheduler (`pick`) chooses the next write each time the one in flight ends. Every act counts the writes
   // that COMPLETE from its arrival to its own write (the one in flight at its arrival included); every paced store counts the
-  // writes that complete from the moment it is DUE to its own write. `pick` = THE verdict (P.nextOf) or a control.
+  // writes that complete from the moment it is OVERDUE to its own write (主开发 r5776: a due paced store writes when no act
+  // waits, and takes a turn ahead of a waiting act only once OVERDUE — store-pace overdueAt; round 3 counted from DUE). `pick` =
+  // THE verdict (P.nextOf) or a control.
   function walk1(seed, pick) {
     const R = rng(seed), Kd = 1 + Math.floor(R() * 4), Pp = 1 + Math.floor(R() * 6), baseW = 50 + R() * 2450, END = 120000;
     // ROUND 4 (true words 1): FAILING WRITES too — in 40 % of the walks a durable write fails at 5–20 % (the writer's own
@@ -205,13 +207,14 @@ console.log('⑧ round 3 — law 1: the queue\'s two stated bounds, a seeded wal
     for (let i = 0; i < Kd; i++) stores.push({ name: 'd' + i, durable: true, every: 50 + R() * 2950, next: R() * 1000, dirty: false, dirtySince: null, lastEndAt: null, lastMs: 0, bytes: 4096, debounceMs: 0, ep: null, failures: 0, failedAt: null });
     for (let i = 0; i < Pp; i++) stores.push({ name: 'p' + i, durable: false, every: 20 + R() * 4980, next: R() * 1000, dirty: false, dirtySince: null, lastEndAt: null, lastMs: 0, bytes: R() < 0.3 ? R() * 22 * MB : 1024 + R() * 1e6, debounceMs: R() * 500, ep: null });
     const dueOf = (s) => (s.durable ? Math.max(s.dirtySince, s.failures ? s.failedAt + P.retryMs(s.failures) : -Infinity) : P.dueAt({ dirtySince: s.dirtySince, lastEndAt: s.lastEndAt, bytes: s.bytes, debounceMs: s.debounceMs, lastMs: s.lastMs }));
+    const overdueOf = (s) => (s.durable ? dueOf(s) : P.overdueAt({ dirtySince: s.dirtySince, due: dueOf(s), bytes: s.bytes, lastMs: s.lastMs }));   // r5776: as the writer's rowOf
     let t = 0, inflight = null, last = null, acts = [], answered = 0, maxA = 0, maxP = 0, pacedWrites = 0, guard = 0;
     const bad = [], boundP = P.pacedBoundWrites(Pp);
     let ratioA = 0, failed = 0, ratioOwed = 0;
     while (t < END && guard++ < 1e6) {
       for (const a of acts) if (a.k == null && t >= a.from) a.k = stores.filter((x) => x.durable && (x.dirty || (inflight && inflight.s === x))).length;   // its backoff ended: K now
       if (!inflight) {
-        const nx = pick(stores.filter((s) => s.dirty).map((s) => ({ name: s.name, due: dueOf(s), dirtySince: s.dirtySince, urgent: s.durable, failedAt: s.failures ? s.failedAt : null })), t, { last });
+        const nx = pick(stores.filter((s) => s.dirty).map((s) => ({ name: s.name, due: dueOf(s), dirtySince: s.dirtySince, urgent: s.durable, failedAt: s.failures ? s.failedAt : null, overdueAt: s.durable ? null : overdueOf(s) })), t, { last });
         if (nx) {
           const s = stores.find((x) => x.name === nx.name); last = s.durable ? 'urgent' : 'paced';
           const dur = baseW * (0.5 + R());
@@ -223,7 +226,7 @@ console.log('⑧ round 3 — law 1: the queue\'s two stated bounds, a seeded wal
       const nextArr = Math.min(...stores.map((s) => s.next));
       const nextDue = inflight ? Infinity : Math.min(Infinity, ...stores.filter((s) => s.dirty).map(dueOf));
       t = Math.max(t, Math.min(nextArr, inflight ? inflight.endAt : Infinity, nextDue));
-      for (const s of stores) if (!s.durable && s.dirty && !s.ep && !(inflight && inflight.s === s) && dueOf(s) <= t) s.ep = { w: 0, at: t };   // DUE from here (a store in flight is not a candidate — the writer's dueRows too)
+      for (const s of stores) if (!s.durable && s.dirty && !s.ep && !(inflight && inflight.s === s) && overdueOf(s) <= t) s.ep = { w: 0, at: t };   // OVERDUE from here (r5776) (a store in flight is not a candidate — the writer's dueRows too)
       if (inflight && inflight.endAt <= t) {
         const f = inflight; inflight = null;
         for (const a of acts) if (a.k != null) a.w++;   // a write counts for an act from its arrival (or its backoff's end)
@@ -232,7 +235,7 @@ console.log('⑧ round 3 — law 1: the queue\'s two stated bounds, a seeded wal
         f.s.lastEndAt = t; f.s.lastMs = f.dur;
         if (f.fails) { failed++; f.s.failures++; f.s.failedAt = t; if (!f.s.dirty) { f.s.dirty = true; f.s.dirtySince = f.since; } else if (f.since < f.s.dirtySince) f.s.dirtySince = f.since; }   // the writer's fail(): owed again, its oldest change kept
         else if (f.s.durable) f.s.failures = 0;
-        if (f.s.ep && dueOf(f.s) > t) f.s.ep = null;   // changed while its own write flew: due again only after its gap from THIS write
+        if (f.s.ep && overdueOf(f.s) > t) f.s.ep = null;   // changed while its own write flew: due again only after its gap from THIS write
         // a FAILED write answers EVERY act waiting on its store (the writer's fail(): each waiter hears false at once — said, owed)
         const heard = f.fails ? acts.filter((a) => a.store === f.s) : f.mine;
         for (const a of heard) { answered++; if (a.k == null) a.k = 1; const bA = P.actBoundWrites(a.k); maxA = Math.max(maxA, a.w); ratioA = Math.max(ratioA, a.w / bA); ratioOwed = Math.max(ratioOwed, a.w / P.actBoundWrites(Math.min(a.kOwed, Kd))); if (a.w > bA && bad.length < 3) bad.push({ seed, kind: 'act', writes: a.w, bound: bA, k: a.k, Kd, Pp, failP: +failP.toFixed(2) }); }
@@ -259,7 +262,7 @@ console.log('⑧ round 3 — law 1: the queue\'s two stated bounds, a seeded wal
     return { bad, answered, worstA, worstP, pacedWrites, worstRatioA: +worstRatioA.toFixed(2), worstRatioP: +worstRatioP.toFixed(2), kds: kds.size, pps: pps.size, failedWrites, failingWalks, worstOwed: +worstOwed.toFixed(2), worstPFail: +worstPFail.toFixed(2), worstPOk: +worstPOk.toFixed(2) }; };
   const law = runAll(P.nextOf);
   ok(!law.bad.length && law.answered > 10000 && law.pacedWrites > 1000 && law.kds === 4 && law.pps === 6 && law.failingWalks >= 60 && law.failedWrites > 200,
-    `law 1 (a)+(b) over ${SEEDS.length} seeded walks (1–4 durable stores × 1–6 paced, 50 ms – 3.7 s a write, 120 s each; ${law.failingWalks} of them with failing durable writes — ${law.failedWrites} failed): ${law.answered} acts, each answered within 2K + 1 writes, K = the durable stores with ANY unwritten change at its arrival (the most any took: ${law.worstA}; ${law.worstRatioA} of its bound at worst), ${law.pacedWrites} paced writes, each within 2P + 1 writes of becoming due (the most: ${law.worstP}; ${law.worstRatioP} of its bound — round 5: ${law.worstPOk} on the walks without failing writes, ${law.worstPFail} on the ${law.failingWalks} with them)`, law.bad);
+    `law 1 (a)+(b) over ${SEEDS.length} seeded walks (1–4 durable stores × 1–6 paced, 50 ms – 3.7 s a write, 120 s each; ${law.failingWalks} of them with failing durable writes — ${law.failedWrites} failed): ${law.answered} acts, each answered within 2K + 1 writes, K = the durable stores with ANY unwritten change at its arrival (the most any took: ${law.worstA}; ${law.worstRatioA} of its bound at worst), ${law.pacedWrites} paced writes, each within 2P + 1 writes of becoming OVERDUE — its max age passed, r5776 (the most: ${law.worstP}; ${law.worstRatioP} of its bound — round 5: ${law.worstPOk} on the walks without failing writes, ${law.worstPFail} on the ${law.failingWalks} with them)`, law.bad);
   // ROUND 4 (true words 1): THE TWO FALSE THINGS round 3 said, measured on the same walks — the old ORDER (a failed store's
   // retry at its FIRST change, ahead of every newer act after each backoff) breaks the bound; the old SENTENCE (K = the acts
   // owed at the arrival) is exceeded by the walk's own acts

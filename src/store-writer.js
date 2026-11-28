@@ -18,11 +18,12 @@
  *  · EVERY BYTE OR NOTHING (A): nothing is renamed over a store unless every byte of every part was written and the temp
  *    closed without error (writeAll — a short count loops, a 0 throws); an append is fsync'd, and truncated back on a
  *    failure. The main thread's own writes (the exit flush, a store's close) run the same writeJob.
- *  · THE ORDER (round 3, law 1): acts (`durable(file)`) and paced stores ALTERNATE when both are due — an act is on disk
- *    within 2K + 1 writes (K durable stores owed), a due paced store within 2P + 1 (src/store-pace.js states both); a
- *    paced store is due no sooner than max(its gap — ½ s per MB, 0.5 … 30 s —, its last write's MEASURED time); one write
- *    of a store at a time, each a later state.
- *  · THE CRASH STORY: a SIGKILL loses a paced store's changes not yet written (at most its due + 2P + 1 writes); an
+ *  · THE ORDER (round 3, law 1; 主开发 r5776): an act (`durable(file)`, an urgent change) is the next write; a
+ *    paced store writes when no act waits, and an OVERDUE one (its oldest change past its max age) takes ONE turn ahead of
+ *    the waiting acts, never two paced turns in a row — an act is on disk within 2K + 1 writes (K durable stores owed), an
+ *    overdue paced store within 2P + 1 (src/store-pace.js states both); a paced store is due no sooner than max(its gap —
+ *    ½ s per MB, 0.5 … 30 s —, its last write's MEASURED time); one write of a store at a time, each a later state.
+ *  · THE CRASH STORY: a SIGKILL loses a paced store's changes not yet written (at most its max age + 2P + 1 writes); an
  *    answered act is on disk; the file is always a WHOLE version (temp + rename).
  *  · THE EXIT (round 3, law 2; round 6, E1 — NO BOUND OF OURS CUTS AN EXIT THAT IS STILL WRITING): NO STORE BYTE IS
  *    WRITTEN ON THE MAIN THREAD AT THE EXIT, and after a stop the ONLY bound is the service manager's. `noteSignal` starts
@@ -124,7 +125,8 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
   // script), its own cells, its own job in flight, restart count and main-only fallback, said by its own name. THE FENCE IS A
   // FILE: a file has at most ONE job across both (in flight, or made and waiting for its lane) — an append and a whole write or
   // fold of THAT file never interleave; an append never waits behind ANOTHER file's whole write (law 2). Each lane's lastCls:
-  // round 3 (law 1) — the class of the lane's write just started, the two classes alternating on each lane.
+  // round 3 (law 1) — the class of the lane's write just started; 主开发 r5776: never two paced turns in a row on a
+  // lane while an act waits there.
   const lane = (name) => ({ name, worker: null, S: null, posted: 0, inflight: null, mainOnly: false, lastCls: null, restarts: [], parked: [], feed: null });
   const LW = lane('W'), LA = lane('A'), LANES = [LW, LA];
   const laneOf = (p) => (p && p.append ? LA : LW);
@@ -345,8 +347,13 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
     schedule();
   }
   const backoffEnd = (s) => (s.failures > 0 && Number.isFinite(s.failedAt) ? s.failedAt + P.retryMs(s.failures) : -Infinity);
-  const rowOf = (s) => ({ name: s.file, dirtySince: s.dirtySince, urgent: s.urgent, failedAt: s.failures > 0 ? s.failedAt : null,
-    due: s.urgent ? Math.max(s.dirtySince, backoffEnd(s)) : P.dueAt({ dirtySince: s.dirtySince, lastEndAt: s.lastEndAt, bytes: s.bytes, debounceMs: s.debounceMs, failures: s.failures, failedAt: s.failedAt, lastMs: s.lastMs }, pace) });
+  // 主开发 r5776: a paced row says when it is OVERDUE (its oldest change past its max age — store-pace overdueAt):
+  // only then may it take a turn ahead of a waiting act
+  const rowOf = (s) => {
+    const due = s.urgent ? Math.max(s.dirtySince, backoffEnd(s)) : P.dueAt({ dirtySince: s.dirtySince, lastEndAt: s.lastEndAt, bytes: s.bytes, debounceMs: s.debounceMs, failures: s.failures, failedAt: s.failedAt, lastMs: s.lastMs }, pace);
+    return { name: s.file, dirtySince: s.dirtySince, urgent: s.urgent, failedAt: s.failures > 0 ? s.failedAt : null, due,
+      overdueAt: s.urgent ? null : P.overdueAt({ dirtySince: s.dirtySince, due, bytes: s.bytes, lastMs: s.lastMs }, pace) };
+  };
   // a lane's due stores: none fenced (no job of its file in flight or waiting on either lane). W takes every store not known
   // as an append store; A every store that ever appended (the acts journal — its whole compaction then goes to W by its
   // bytes) AND every store not known yet (a first append never waits behind another file's whole write; a first WHOLE write

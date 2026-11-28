@@ -380,8 +380,14 @@ function install({ dataDir, env, serverSetting = () => undefined, singleton = nu
   // FAILED, or bytes that do not parse / are not the store's shape: HELD — the bytes untouched by every save, every record-making
   // act refused BY NAME, said once, read again off the loop on a backoff; its hold lifts when the file reads.
   // THE WRITE: on the hub (the keeper hands its `writer` in) the bytes go to the store writer, made at the write (a burst of
-  // commits is one write), an ACT (rank 0, urgent); the producer refuses while held (EHELD); the stop lands what is owed. A
-  // paired device's agent (the daemon bundles this module, no writer handed) writes at the call as before — off the hub's loop.
+  // commits is one write), rank 0 (written first at a stop); the producer refuses while held (EHELD); the stop lands what is
+  // owed. A paired device's agent (the daemon bundles this module, no writer handed) writes at the call as before — off the
+  // hub's loop. 主开发 r5776 (A HOUSEKEEPING WRITE NEVER TAKES AN ACT's CLASS): URGENT only at a person's act — `commit(ACT)`
+  // at a launch, a relaunch, a stop a person asked, a keep-alive, a close asked, a pin, a reshape; the tick's samples, a fit's
+  // facts, a part's exit, the bring-up's progress, the boot's adoption, an idle stop: `commit()`, PACED (2.369.423 handed every
+  // commit urgent — on a slow storage the tick's writes stood in the acts' class, test-store-slow-storage (h))
+  const ACT = true;
+  const byPerson = (why) => why === 'user' || why === 'relaunch';   // the stop reasons a person's press gives (the route's)
   const STORE_VALID = (j) => !!j && typeof j === 'object' && !Array.isArray(j) && !!j.apps && typeof j.apps === 'object' && !Array.isArray(j.apps);
   let held = null, heldSaid = false, heldSaveSaid = false, heldT = null, heldTries = 0, heldP = null, heldStopped = false;
   const heldWords = () => (held ? `${STORE_FILE} could not be read (${held.code}: ${held.why}) — nothing is written over it until it reads` : null);
@@ -426,10 +432,10 @@ function install({ dataDir, env, serverSetting = () => undefined, singleton = nu
     holdStore(a);   // unreadable, or bytes that are not the store: HELD (never started empty over it)
   }
   const storeBytes = () => { if (held) throw Object.assign(new Error(`${STORE_FILE} is held (its read failed) — nothing is written over it until it reads`), { code: 'EHELD' }); return JSON.stringify(store, null, 2); };
-  function save() {
+  function save(act = false) {
     if (held) { if (!heldSaveSaid) { heldSaveSaid = true; log.warn?.(`[desktop] a ${STORE_FILE} write was refused: ${heldWords()}`); } return false; }
     if (writer) {
-      try { writer.dirty(storeFile, { name: 'desktop-apps.write', rank: 0, urgent: true, makeDir: true, produce: storeBytes, onWritten: (ok, e) => { if (!ok) log.warn?.(`[desktop] could not write ${STORE_FILE}: ${(e && (e.code || e.message)) || 'an error'} — kept in memory, the store writer retries`); } }); dirty = false; return true; }
+      try { writer.dirty(storeFile, { name: 'desktop-apps.write', rank: 0, urgent: act === true, makeDir: true, produce: storeBytes, onWritten: (ok, e) => { if (!ok) log.warn?.(`[desktop] could not write ${STORE_FILE}: ${(e && (e.code || e.message)) || 'an error'} — kept in memory, the store writer retries`); } }); dirty = false; return true; }
       catch (e) { log.warn?.(`[desktop] could not write ${STORE_FILE}: ${e.message}`); return false; }
     }
     return writeAtCall();
@@ -473,7 +479,7 @@ function install({ dataDir, env, serverSetting = () => undefined, singleton = nu
     return { ...rec, pids: { ...rec.pids }, starts: { ...rec.starts }, stream: b ? b.stream : null, wired: b ? b.wired !== false : null, fitMode: fp ? fp.mode : null, fitBy: fp ? fp.by : null, caps: M.capsOf(rec, backends), fb: rec.fb ? { ...rec.fb } : null, fit: rec.fit ? { ...rec.fit } : null };
   }
   const view = (rec) => (typeof H.view === 'function' ? H.view(rec) : machineView(rec));
-  function commit() { save(); try { H.onCommit?.(); } catch (e) { log.warn?.(`[desktop] commit hook failed: ${e.message}`); } }
+  function commit(act = false) { save(act); try { H.onCommit?.(); } catch (e) { log.warn?.(`[desktop] commit hook failed: ${e.message}`); } }
   /** The hub marks a row it owns (input, a fact of the viewers) — the tick's end commits it. */
   function markDirty() { dirty = true; }
 
@@ -866,7 +872,7 @@ function install({ dataDir, env, serverSetting = () => undefined, singleton = nu
     if (portalWhy) rec.portalWhy = portalWhy;
     store.apps[id] = rec;
     pruneHistory();
-    commit();
+    commit(ACT);   // a launch: a person's act (its landing is waited for below)
     if (!(await landedBeforeSpawn())) refuseUnlanded(id, 'opening an app');
     if (!M.isLiveState(rec.state) || stopping.has(id)) return view(rec);   // a Stop pressed while the record landed: nothing is started for an ended record
     const start = () => {
@@ -937,7 +943,7 @@ function install({ dataDir, env, serverSetting = () => undefined, singleton = nu
     rdpSeats.set(id, { close, password: setup.password, configDir });
     store.apps[id] = rec;
     pruneHistory();
-    commit();
+    commit(ACT);
     if (!(await landedBeforeSpawn())) refuseUnlanded(id, 'opening a RemoteApp');
     if (!M.isLiveState(rec.state) || stopping.has(id)) return view(rec);   // a Stop pressed while the record landed: nothing is started for an ended record
     log.log?.(`[desktop] RemoteApp ${id}: ${rq.name} on ${rq.hostId} through 127.0.0.1:${fwd.port} (FreeRDP ${build.version}${build.h264 ? ', H.264' : ''})`);
@@ -1047,7 +1053,7 @@ function install({ dataDir, env, serverSetting = () => undefined, singleton = nu
     rec.kind = M.DISPLAY_FOR_BROWSER; rec.forBrowser = forBrowser; rec.recipe = 'xpra-seamless';
     store.apps[id] = rec;
     pruneHistory();
-    commit();
+    commit(ACT);
     if (!(await landedBeforeSpawn())) refuseUnlanded(id, 'starting a browser\'s display');
     if (!M.isLiveState(rec.state) || stopping.has(id)) return view(rec);   // a Stop pressed while the record landed: nothing is started for an ended record
     const p = bringUp(rec, f).catch((e) => log.warn?.(`[desktop] ${id} bring-up crashed: ${e.stack || e.message}`));
@@ -1103,7 +1109,7 @@ function install({ dataDir, env, serverSetting = () => undefined, singleton = nu
       catch (e) { if (held) await stop(id, { why: 'user', held: true }); throw e; } // the app already quit: its record ends as a person's stop
       const armSeat = typeof onSuccessor === 'function' ? onSuccessor(nextId) : null;
       rec.replacedBy = nextId;
-      commit();
+      commit(ACT);   // a relaunch: a person's act
       let old;
       rec.profileCarryTo = nextId; // stop() moves the profile onto this successor once every part is gone (the record carries the order; stop's reasons stay the closed list §54b pins)
       // verify r1: a FORCED relaunch (the person confirmed losing the edits) stops with that force — a stop that asked
@@ -1115,7 +1121,7 @@ function install({ dataDir, env, serverSetting = () => undefined, singleton = nu
     const next = await launch({ ...M.relaunchBodyOf(rec), dpr: rv.dpr, uiScale: rv.uiScale }, lopts);
     const armSeat = typeof onSuccessor === 'function' ? onSuccessor(next.id) : null;
     rec.replacedBy = next.id;
-    commit();
+    commit(ACT);   // a relaunch: a person's act
     let old;
     try { old = await stop(id, { why: 'relaunch' }); } finally { if (typeof armSeat === 'function') armSeat(); }
     log.log?.(`[desktop] ${id} relaunched as ${next.id} at ${next.scale}× (${next.scaleOrigin}): ${rec.label}`);
@@ -1622,7 +1628,7 @@ function install({ dataDir, env, serverSetting = () => undefined, singleton = nu
    *  stamped (`closeAskedAt` / `closeAskedBy`) and broadcast. */
   function askedError(rec, a, why) {
     rec.closeAskedAt = now(); rec.closeAskedBy = why;
-    commit();
+    commit(byPerson(why));   // a person's stop / relaunch answered «asking» (an idle stop's: housekeeping, paced)
     const name = rec.label || rec.id;
     const msg = a.why === 'no-handover' || a.why === 'spawn-failed'
       ? `${name} could not be asked to close (${a.error || a.why}) — stopping it now loses any unsaved edits`
@@ -1701,7 +1707,7 @@ function install({ dataDir, env, serverSetting = () => undefined, singleton = nu
       }
       if (rec.profileDir) await retireProfile(rec, { clean, why: `stopped (${why})` }); // B-bfe6: every part is verified gone — the profile goes with the session IF a person ended it (M.profileRetireVerdict: an idle-out keeps it)
       log.log?.(`[desktop] ${id} stopped (${why}): ${rec.label}${clean ? '' : ' — NOT clean'}`);
-      commit();
+      commit(byPerson(why));   // a stop a person asked (an idle stop, a keeper's own: housekeeping, paced)
       return view(rec);
     } finally { stopping.delete(id); }
   }
@@ -1709,7 +1715,7 @@ function install({ dataDir, env, serverSetting = () => undefined, singleton = nu
     const rec = store.apps[id];
     if (!rec) throw namedError('not-found', `no desktop app ${id}`);
     rec.idleTimeoutMs = 0; rec.lastInputAt = now();
-    commit();
+    commit(ACT);   // a keep-alive: a person's act
     return view(rec);
   }
   /** int267 seam (the guard-programmatic-not-the-press law): the person's own close — the window's outer ✕ stamps the
@@ -1720,7 +1726,7 @@ function install({ dataDir, env, serverSetting = () => undefined, singleton = nu
     if (!rec) throw namedError('not-found', `no desktop app ${id}`);
     if (!M.isLiveState(rec.state)) return view(rec);
     rec.closeAskedAt = now(); rec.closeAskedBy = 'window';
-    commit();
+    commit(ACT);   // a close asked: the person's own ✕
     return view(rec);
   }
   function noteInput(id) {
@@ -2084,7 +2090,7 @@ function install({ dataDir, env, serverSetting = () => undefined, singleton = nu
    *  boot); not on disk ⇒ the migration throws by name and is tried again at the next boot */
   function reshapeStore(fn) {
     refuseIfHeld('a migration of the desktop app records');
-    const r = fn(store); commit();
+    const r = fn(store); commit(ACT);   // a reshape (a migration's): written now
     if (writer && typeof writer.flushSync === 'function') {
       const f = writer.flushSync([storeFile]); const miss = f && (f.deferred ? { why: 'the hub is stopping' } : (f.left || []).find((x) => x.file === storeFile));
       if (miss) throw Object.assign(new Error(`the desktop app records' reshape is not on disk yet (${miss.why}) — tried again at the next boot`), { code: 'EVSNOTONDISK' });
@@ -2103,7 +2109,7 @@ function install({ dataDir, env, serverSetting = () => undefined, singleton = nu
     const rec = store.apps[id];
     if (!rec) throw namedError('not-found', `no desktop app ${id} on this machine`);
     const p = stampPin(rec, pin);
-    commit();
+    commit(ACT);   // a pin: a person's act
     // r2 (the ruling): the KEEPER fits X to the pin at once (and at a launch's ready, a restart's adopt, every belt — fitApplies);
     // auto hands the geometry back to the active viewer (today's one-owner rule) — the keeper's fit stops unless its rung fits anyway
     if (p && fitApplies(rec)) scheduleFit(id, `pinned ${p.w}x${p.h}`, 0);

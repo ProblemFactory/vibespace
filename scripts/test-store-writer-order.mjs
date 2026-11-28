@@ -1,0 +1,245 @@
+#!/usr/bin/env node
+// test-store-writer-order — 主开发 r5776 (lane lg-store-writes; the find of test-store-slow-storage (h) at 2.369.423: on a slow
+// storage an act waited 23.9 s, past its 23.1 s bound). THE LAW: A STORE's HOUSEKEEPING WRITE NEVER STANDS AHEAD OF A PERSON's
+// ACT IN THE WRITER's QUEUE. The order (src/store-pace.js nextOf): an act is the next write; a paced store writes when no act
+// waits; while an act waits, a paced store OVERDUE (its oldest change past its max age — store-pace overdueAt) takes ONE turn
+// ahead of it, never two paced turns in a row, the oldest overdue change first. ACT_BOUND 2K + 1 stays; PACED_BOUND 2P + 1 now
+// counts from OVERDUE.
+// FAST, in-process: a seeded walk of the PURE scheduler (1–4 durable stores taking acts × 1–6 paced stores, a write's time
+// drawn per write) and the desktop records' class at each commit (src/desktop-serve.js over a recording writer).
+//   ① the walk, the verdict: no paced turn ahead of a waiting act unless that store is overdue · never two paced turns in a row
+//      while an act waits · the oldest overdue change first · ACT_BOUND for every act · the ordinary case: an act waits fewer
+//      writes than under 2.369.423's order on the same walks. RED: 2.369.423's order (round 3's ALTERNATION: any due paced store
+//      after each act) — paced turns ahead of a waiting act that were not overdue
+//   ② a LONG RUN OF ACTS (an act waits at almost every pick): PACED_BOUND from overdue holds, the overdue turns are taken.
+//      RED: the overdue turn without its limit (two paced turns in a row) · round 2's «an act is always the next write» (a
+//      paced store waits past its bound)
+//   ③ the desktop records (data/desktop-apps.json): a tick's commit is PACED, a person's act URGENT (a keep-alive, a pin, a
+//      reshape); every commit site's class by its function. RED: 2.369.423's save (every commit urgent) planted back in a copy
+// Each red's plant carries its witness (主开发 r5135 law 1): a control order is in force when it chose otherwise than the verdict
+// on the same rows; a planted copy's site marks itself when it runs.
+// Run: node scripts/test-store-writer-order.mjs
+import './scratch.mjs';
+import fs from 'node:fs';
+import path from 'node:path';
+import Module, { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
+import { scratchDir, anchored } from './scratch.mjs';
+import { checker } from './lib/check.mjs';
+
+const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
+const require = createRequire(import.meta.url);
+const { ok, report } = checker();
+const P = require(path.join(REPO, 'src/store-pace.js'));
+const MB = 1048576;
+const DIRS = [];
+let dirN = 0;
+process.on('exit', () => { for (const d of DIRS) { try { fs.rmSync(d, { recursive: true, force: true }); } catch { /* gone */ } } });
+const dirOf = (name) => { const d = scratchDir(`swo-${name}-${++dirN}`); DIRS.push(d); return d; };
+const srcOf = (rel) => fs.readFileSync(path.join(REPO, rel), 'utf8');
+const asModule = (rel, code) => { const abs = path.join(REPO, rel); const m = new Module(abs, null); m.filename = abs; m.paths = Module._nodeModulePaths(path.dirname(abs)); m._compile(code, abs); return m.exports; };
+const PLANTS = new Map();
+globalThis.__swoPlant = (n) => { PLANTS.set(n, (PLANTS.get(n) || 0) + 1); };
+const redIf = (inForce, witness, cond, words, detail) => { if (inForce) return ok(cond, words, detail); console.log(`  ⊘ SKIP: ${words} — NOT JUDGED: its plant was not in force (${witness}; 主开发 r5135 law 1)`); return true; };
+
+// ── the orders ──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+// 2.369.423's nextOf, word for word: round 3's ALTERNATION (after every urgent write ANY due paced store took the next turn)
+const releaseOrder = (rows, now, { last = null } = {}) => {
+  let u = null, p = null;
+  for (const r of rows || []) {
+    if (!(r.due <= now)) continue;
+    if (r.urgent) { if (!u || P.placeOf(r) < P.placeOf(u)) u = r; }
+    else if (!p || r.due < p.due || (r.due === p.due && r.dirtySince < p.dirtySince)) p = r;
+  }
+  if (u && p) return last === 'urgent' ? p : u;
+  return u || p;
+};
+// the overdue turn WITHOUT its limit: the verdict told no write before it was paced — an overdue store at every pick
+const cutLimit = (rows, now) => P.nextOf(rows, now, { last: null });
+// round 2's «an act is always the next write»: the verdict with no paced store ever overdue
+const round2 = (rows, now, o) => P.nextOf(rows.map((r) => (r.urgent ? r : { ...r, overdueAt: Infinity })), now, o);
+
+// ── THE WALK ────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+// xorshift32, the seed MIXED and its first outputs dropped (as test-store-writer-laws ⑧). Two streams: the stores and their
+// changes (the same for every order), the writes' times (drawn per write). Every act counts the writes that COMPLETE from its
+// arrival to its own write (the one in flight at its arrival included); every paced store counts them from the moment it is
+// OVERDUE (`ep`) and, for the restatement's arithmetic, from the moment it is DUE (`epDue`). `pick` = the verdict or a control.
+const rng = (seed) => { let x = (Math.imul(seed >>> 0 || 1, 2654435761) >>> 0) || 1; const nx = () => { x ^= x << 13; x >>>= 0; x ^= x >>> 17; x ^= x << 5; x >>>= 0; return x / 4294967296; }; for (let i = 0; i < 16; i++) nx(); return nx; };
+function walk(seed, pick, { long = false } = {}) {
+  const R = rng(seed), RW = rng(seed ^ 0x5bd1e995), Kd = 1 + Math.floor(R() * 4), Pp = 1 + Math.floor(R() * 6);
+  // a LONG RUN OF ACTS: a change of every durable store every 6–144 ms, a write 150 ms – 1.8 s — an act waits at every pick
+  const baseW = long ? 300 + R() * 900 : 50 + R() * 2450, END = long ? 60000 : 120000;
+  const stores = [];
+  for (let i = 0; i < Kd; i++) stores.push({ name: 'd' + i, durable: true, every: long ? 30 + R() * 50 : 50 + R() * 2950, next: R() * 1000, dirty: false, dirtySince: null, lastEndAt: null, lastMs: 0, bytes: 4096, debounceMs: 0, ep: null, epDue: null });
+  for (let i = 0; i < Pp; i++) stores.push({ name: 'p' + i, durable: false, every: 20 + R() * 4980, next: R() * 1000, dirty: false, dirtySince: null, lastEndAt: null, lastMs: 0, bytes: R() < 0.3 ? R() * 22 * MB : 1024 + R() * 1e6, debounceMs: R() * 500, ep: null, epDue: null });
+  const dueOf = (s) => (s.durable ? s.dirtySince : P.dueAt({ dirtySince: s.dirtySince, lastEndAt: s.lastEndAt, bytes: s.bytes, debounceMs: s.debounceMs, lastMs: s.lastMs }));
+  const overdueOf = (s) => (s.durable ? s.dirtySince : P.overdueAt({ dirtySince: s.dirtySince, due: dueOf(s), bytes: s.bytes, lastMs: s.lastMs }));   // as the writer's rowOf
+  const boundP = P.pacedBoundWrites(Pp);
+  const w = { seed, Kd, Pp, picks: 0, waitedPicks: 0, ahead: 0, notOverdue: 0, twoInRow: 0, notOldest: 0, differs: 0, answered: 0, actWrites: 0, maxA: 0, maxP: 0, maxPdue: 0, pacedWrites: 0, overdueEpochs: 0, bad: [] };
+  const bad = (b) => { if (w.bad.length < 3) w.bad.push({ seed, Kd, Pp, ...b }); };
+  let t = 0, inflight = null, last = null, acts = [], guard = 0;
+  while (t < END && guard++ < 2e6) {
+    if (!inflight) {
+      const rows = stores.filter((s) => s.dirty).map((s) => ({ name: s.name, due: dueOf(s), dirtySince: s.dirtySince, urgent: s.durable, overdueAt: s.durable ? null : overdueOf(s) }));
+      const nx = pick(rows, t, { last });
+      if (nx) {
+        const v = P.nextOf(rows, t, { last }); if (!v || v.name !== nx.name) w.differs++;   // a control's witness: it chose otherwise
+        const s = stores.find((x) => x.name === nx.name), waiting = rows.some((r) => r.urgent && r.due <= t);
+        w.picks++; if (waiting) w.waitedPicks++;
+        if (!s.durable && waiting) {
+          w.ahead++;
+          const r = rows.find((x) => x.name === s.name);
+          if (!(r.overdueAt <= t)) { w.notOverdue++; bad({ kind: 'a paced turn ahead of a waiting act, not overdue', store: s.name, at: Math.round(t), dueMsAgo: Math.round(t - r.due), overdueInMs: Math.round(r.overdueAt - t) }); }
+          if (last === 'paced') { w.twoInRow++; bad({ kind: 'two paced turns in a row while an act waits', store: s.name, at: Math.round(t) }); }
+          else if (r.overdueAt <= t && rows.some((x) => !x.urgent && x.due <= t && x.overdueAt <= t && x.dirtySince < r.dirtySince)) { w.notOldest++; bad({ kind: 'an overdue turn that was not the oldest overdue change', store: s.name, at: Math.round(t) }); }
+        }
+        last = s.durable ? 'urgent' : 'paced';
+        const dur = baseW * (0.5 + RW());
+        inflight = { s, endAt: t + dur, dur, ep: s.ep, epDue: s.epDue, mine: acts.filter((a) => a.store === s && !a.by) };
+        for (const a of inflight.mine) a.by = inflight;
+        s.ep = null; s.epDue = null; s.dirty = false; s.dirtySince = null;
+      }
+    }
+    const nextArr = Math.min(...stores.map((s) => s.next));
+    const nextDue = inflight ? Infinity : Math.min(Infinity, ...stores.filter((s) => s.dirty).map(dueOf));
+    t = Math.max(t, Math.min(nextArr, inflight ? inflight.endAt : Infinity, nextDue));
+    for (const s of stores) if (!s.durable && s.dirty && !(inflight && inflight.s === s)) {   // a store in flight is no candidate (the writer's dueRows too)
+      if (!s.epDue && dueOf(s) <= t) s.epDue = { w: 0 };
+      if (!s.ep && overdueOf(s) <= t) { s.ep = { w: 0 }; w.overdueEpochs++; }
+    }
+    if (inflight && inflight.endAt <= t) {
+      const f = inflight; inflight = null;
+      for (const a of acts) a.w++;
+      for (const s of stores) { if (s.ep) s.ep.w++; if (s.epDue) s.epDue.w++; }
+      if (f.ep) f.ep.w++;
+      if (f.epDue) f.epDue.w++;
+      f.s.lastEndAt = t; f.s.lastMs = f.dur;
+      for (const a of f.mine) { w.answered++; w.actWrites += a.w; w.maxA = Math.max(w.maxA, a.w); if (a.w > P.actBoundWrites(a.k)) bad({ kind: 'act', writes: a.w, bound: P.actBoundWrites(a.k), k: a.k }); }
+      if (f.mine.length) acts = acts.filter((a) => a.by !== f);
+      if (!f.s.durable) { w.pacedWrites++; if (f.ep) { w.maxP = Math.max(w.maxP, f.ep.w); if (f.ep.w > boundP) bad({ kind: 'paced', store: f.s.name, writes: f.ep.w, bound: boundP }); } if (f.epDue) w.maxPdue = Math.max(w.maxPdue, f.epDue.w); }
+    }
+    for (const s of stores) if (s.next <= t) {
+      if (!s.dirty) { s.dirty = true; s.dirtySince = t; }
+      if (s.durable) acts.push({ store: s, w: 0, by: null, k: stores.filter((x) => x.durable && (x.dirty || (inflight && inflight.s === x))).length });   // K at its arrival: every durable store with a change, its own and the one in flight
+      s.next = t + s.every * (0.2 + 1.6 * R());
+    }
+  }
+  for (const a of acts) if (a.w > P.actBoundWrites(a.k)) bad({ kind: 'act still owed', writes: a.w, bound: P.actBoundWrites(a.k), k: a.k });
+  for (const s of stores) if (s.ep && s.ep.w > boundP) bad({ kind: 'paced still owed', store: s.name, writes: s.ep.w, bound: boundP });
+  return w;
+}
+const SUMS = ['picks', 'waitedPicks', 'ahead', 'notOverdue', 'twoInRow', 'notOldest', 'differs', 'answered', 'actWrites', 'pacedWrites', 'overdueEpochs'];
+function runs(pick, seeds, opts) {
+  const a = { walks: 0, Kd: new Set(), Pp: new Set(), maxA: 0, maxP: 0, maxPdue: 0, pastFromDue: 0, bad: [] };
+  for (const k of SUMS) a[k] = 0;
+  for (const sd of seeds) {
+    const w = walk(sd, pick, opts);
+    a.walks++; a.Kd.add(w.Kd); a.Pp.add(w.Pp);
+    for (const k of SUMS) a[k] += w[k];
+    a.maxA = Math.max(a.maxA, w.maxA); a.maxP = Math.max(a.maxP, w.maxP); a.maxPdue = Math.max(a.maxPdue, w.maxPdue);
+    if (w.maxPdue > P.pacedBoundWrites(w.Pp)) a.pastFromDue++;
+    a.bad.push(...w.bad);
+  }
+  a.meanA = a.answered ? +(a.actWrites / a.answered).toFixed(3) : null;
+  return a;
+}
+const kinds = (a, re) => a.bad.filter((b) => re.test(b.kind));
+const most = (xs) => (xs.length ? Math.max(...xs.map((b) => b.writes || 0)) : 0);
+
+console.log('① the walk: an act first; an overdue paced store one turn ahead of a waiting act, never two in a row, the oldest first');
+const SEEDS = [...Array(120)].map((_, i) => 5000 + i);
+{
+  const V = runs(P.nextOf, SEEDS), REL = runs(releaseOrder, SEEDS);
+  ok(V.differs === 0 && V.walks === 120 && V.Kd.size === 4 && V.Pp.size === 6 && V.waitedPicks > 1000,
+    `① the walk covers its range: ${V.walks} walks, 1–4 durable stores × 1–6 paced (${V.Kd.size} × ${V.Pp.size} seen), 50 ms – 3.7 s a write, 120 s each — ${V.picks} picks, an act waiting at ${V.waitedPicks}`, { walks: V.walks, kd: V.Kd.size, pp: V.Pp.size, differs: V.differs });
+  ok(V.ahead > 0 && V.notOverdue === 0, `① NO PACED TURN STANDS AHEAD OF A WAITING ACT UNLESS THAT STORE IS OVERDUE: ${V.ahead} paced turns stood ahead of a waiting act, every one overdue (its oldest change past its max age)`, kinds(V, /not overdue/));
+  ok(V.twoInRow === 0, `① never two paced turns in a row while an act waits (${V.ahead} overdue turns, each after an act's)`, kinds(V, /in a row/));
+  ok(V.notOldest === 0, '① among the overdue paced stores the oldest change goes first', kinds(V, /oldest/));
+  ok(V.answered > 3000 && !kinds(V, /^act/).length, `① ACT_BOUND, unchanged: ${V.answered} acts, each on disk within 2K + 1 writes (K the durable stores with a change at its arrival) — the most any took: ${V.maxA}`, kinds(V, /^act/));
+  ok(V.pacedWrites > 500 && !kinds(V, /^paced/).length, `① PACED_BOUND from overdue on the same walks: ${V.pacedWrites} paced writes, each within 2P + 1 writes of becoming overdue (the most: ${V.maxP})`, kinds(V, /^paced/));
+  const relWit = `2.369.423's order chose otherwise than the verdict at ${REL.differs} of ${REL.picks} picks`;
+  redIf(REL.differs > 0, relWit, REL.notOverdue > 0,
+    `① RED: 2.369.423's order (round 3's alternation) put ${REL.notOverdue} paced turns that were NOT overdue ahead of a waiting act (of ${REL.ahead} paced turns ahead of one)`, kinds(REL, /not overdue/).slice(0, 3));
+  redIf(REL.differs > 0, relWit, V.meanA != null && REL.meanA != null && V.meanA < REL.meanA,
+    `① THE ORDINARY CASE FALLS: an act waited ${V.meanA} writes on average (the one in flight, the acts ahead, its own; the most ${V.maxA}) — ${REL.meanA} under 2.369.423's order on the same changes (the most ${REL.maxA})`, { verdict: V.meanA, release: REL.meanA });
+}
+
+console.log('② a long run of acts: the paced bound from overdue holds, and its turns are taken');
+const LSEEDS = [...Array(30)].map((_, i) => 7000 + i);
+{
+  const VL = runs(P.nextOf, LSEEDS, { long: true });
+  const share = VL.picks ? VL.waitedPicks / VL.picks : 0;
+  ok(share >= 0.8 && VL.Pp.size >= 4 && VL.differs === 0, `② A LONG RUN OF ACTS: an act waited at ${(share * 100).toFixed(1)} % of ${VL.picks} picks (${VL.walks} walks of 60 s; a change of every durable store every 6–144 ms, 150 ms – 1.8 s a write)`, { share, pp: VL.Pp.size });
+  ok(VL.pacedWrites > 100 && VL.ahead > 0 && !kinds(VL, /^paced/).length && VL.notOverdue === 0 && VL.twoInRow === 0 && VL.notOldest === 0,
+    `② PACED_BOUND 2P + 1 FROM OVERDUE HOLDS UNDER IT: ${VL.pacedWrites} paced writes, ${VL.ahead} of them the overdue turn ahead of a waiting act; the most a paced store waited from overdue ${VL.maxP} writes (P ≤ 6: ≤ 13) — counted from its DUE the most was ${VL.maxPdue} (${VL.pastFromDue} of ${VL.walks} walks past 2P + 1: a due store not overdue waits behind every act, so the bound counts from overdue)`, kinds(VL, /^paced|in a row|not overdue|oldest/));
+  ok(!kinds(VL, /^act/).length && VL.answered > 1000, `② ACT_BOUND under it too: ${VL.answered} acts within 2K + 1 (the most ${VL.maxA})`, kinds(VL, /^act/));
+  const CL = runs(cutLimit, LSEEDS, { long: true });
+  redIf(CL.differs > 0, `the order without the limit chose otherwise at ${CL.differs} of ${CL.picks} picks`, CL.twoInRow > 0,
+    `② RED: the overdue turn WITHOUT its limit (an overdue store at every pick) — two paced turns in a row while an act waited, ${CL.twoInRow} times`, kinds(CL, /in a row/).slice(0, 3));
+  const R2 = runs(round2, LSEEDS, { long: true });
+  redIf(R2.differs > 0 && R2.overdueEpochs > 0, `round 2's order chose otherwise at ${R2.differs} picks; paced stores fell overdue ${R2.overdueEpochs} times`, kinds(R2, /^paced/).length > 0,
+    `② RED: round 2's «an act is always the next write» (no overdue turn) — a paced store waited ${most(kinds(R2, /^paced/))} writes past overdue, its bound 2P + 1`, kinds(R2, /^paced/).slice(0, 3));
+}
+
+console.log('③ the desktop records: a tick\'s commit is PACED, a person\'s act URGENT');
+{
+  const DS = 'src/desktop-serve.js', DSRC = srcOf(DS);
+  const DD = require(path.join(REPO, 'src/desktop-display.js'));
+  const quiet = { log() { }, warn() { }, error() { } };
+  const noApps = { catalogRows: () => [], refreshCatalog: async () => { }, witnessRows: () => [] };
+  const display0 = { ...DD, hostFacts: async () => ({ hostId: null, bins: {}, browsers: {}, office: { exec: null, path: null, program: null, confinement: null, modules: null }, at: Date.now() }) };
+  const SEED = JSON.stringify({ apps: { 'da-1': { id: 'da-1', state: 'stopped', appId: 'x', label: 'x', pids: {}, starts: {} } } });
+  const scene = async (Mod) => {
+    const d = dirOf('ds'), F = path.join(d, 'desktop-apps.json'); fs.writeFileSync(F, SEED);
+    const st = [];
+    const W = { dirty: (f, o) => { st.push({ f, o }); }, flushSync: () => ({ written: [], left: [] }), pending: () => false, durable: async () => true };
+    const ds = Mod.install({ dataDir: d, env: () => ({ HOME: d, PATH: process.env.PATH }), display: display0, registryRows: [], log: quiet, now: Date.now, tickMs: 3600e3, apps: noApps, writer: W });
+    const out = {};
+    const act = (k, fn) => { const n = st.length; try { fn(); } catch (e) { out[k + 'Threw'] = (e && e.message) || String(e); } const x = st.length > n ? st[st.length - 1] : null; out[k] = x && x.f === F ? { name: x.o.name, urgent: x.o.urgent, rank: x.o.rank } : null; };
+    act('tick', () => { ds.markDirty(); ds.commit(); });   // the keeper's tick road (src/server/desktop-app-keeper.js: machine.commit())
+    act('keepAlive', () => ds.keepAlive('da-1'));
+    act('pin', () => ds.setPin('da-1', '1280x800'));
+    act('reshape', () => ds.reshapeStore(() => 1));
+    act('tick2', () => ds.commit());
+    try { ds.shutdown(); } catch { /* its own words */ }
+    return out;
+  };
+  const r = await scene(require(path.join(REPO, DS)));
+  ok(!!r.tick && r.tick.name === 'desktop-apps.write' && r.tick.urgent === false && r.tick.rank === 0 && !!r.tick2 && r.tick2.urgent === false,
+    '③ a tick\'s commit (the keeper\'s road) hands desktop-apps.json PACED — urgent false, rank 0 kept (a record is written first at a stop)', r);
+  ok(!!r.keepAlive && r.keepAlive.urgent === true && !!r.pin && r.pin.urgent === true && !!r.reshape && r.reshape.urgent === true,
+    '③ a person\'s act hands it URGENT, the writer\'s next write: a keep-alive, a pin, a reshape', r);
+  // RED: 2.369.423's save planted back (every commit urgent), its site marking itself
+  const NEW = "rank: 0, urgent: act === true, makeDir: true,";
+  const OLD = "rank: 0, urgent: (globalThis.__swoPlant && globalThis.__swoPlant('D'), true), makeDir: true,";
+  PLANTS.clear();
+  const rx = await scene(asModule(DS, anchored(DSRC, NEW, OLD, '2.369.423 save')));
+  redIf((PLANTS.get('D') || 0) > 0, `the copy's planted save ran ${PLANTS.get('D') || 0} time(s)`, !!rx.tick && rx.tick.urgent === true,
+    '③ RED: 2.369.423\'s save planted back — the tick\'s commit hands desktop-apps.json URGENT (a housekeeping write in the acts\' class)', rx);
+  // EVERY COMMIT SITE's CLASS, by the function it stands in: commit(ACT) only at a person's act, commit(byPerson(why)) where
+  // the stop's reason says it, commit() — paced — everywhere else (the tick, a fit, a part's exit, the bring-up, the adoption)
+  const sitesOf = (src) => {
+    const out = []; let fn = null;
+    src.split('\n').forEach((l0, i) => {
+      const m = /^ {2}(?:async )?function ([A-Za-z_$][\w$]*)\(/.exec(l0); if (m) fn = m[1];
+      if (/^\s*(\/\/|\*|\/\*)/.test(l0) || /function commit\(/.test(l0)) return;
+      const l = l0.replace(/\s\/\/ .*$/, '');
+      for (const c of l.matchAll(/(?<![\w.$])commit\(((?:[^()]|\([^()]*\))*)\)/g)) out.push({ line: i + 1, fn, arg: c[1] });
+    });
+    return out;
+  };
+  const classOf = (src) => { const s = sitesOf(src), by = (a) => s.filter((x) => x.arg === a).map((x) => x.fn).sort().join(','); return { n: s.length, act: by('ACT'), person: by('byPerson(why)'), paced: s.filter((x) => x.arg === '').length, other: s.filter((x) => !['', 'ACT', 'byPerson(why)'].includes(x.arg)) }; };
+  const c = classOf(DSRC);
+  const ACTS = 'closeAsked,keepAlive,launch,launchDisplay,launchRemoteApp,relaunch,relaunch,reshapeStore,setPin';
+  ok(c.act === ACTS && c.person === 'askedError,stop' && !c.other.length && c.paced >= 15
+    && DSRC.split("const byPerson = (why) => why === 'user' || why === 'relaunch';").length === 2 && DSRC.split(NEW).length === 2,
+    `③ every commit site's class by its function: URGENT at a launch, a relaunch, a keep-alive, a close asked, a pin, a reshape (${c.act.split(',').length}); by the stop's reason at a stop and its «asking» answer (a person's: 'user' / 'relaunch'); PACED at the other ${c.paced} (the tick, a fit, a part's exit, the bring-up, the adoption)`, c);
+  const cx = classOf(anchored(DSRC, '    if (dirty) commit();\n  }', '    if (dirty) commit(ACT);\n  }', 'a tick made urgent'));
+  ok(cx.act.split(',').includes('tick') && cx.act !== ACTS, '③ CONTROL: the census sees a tick\'s commit made urgent (the class read by function, not by count)', cx);
+  // the writer's rows say their overdue moment: the order's one product caller hands them
+  const SW = srcOf('src/store-writer.js');
+  ok(SW.split('overdueAt: s.urgent ? null : P.overdueAt({ dirtySince: s.dirtySince, due, bytes: s.bytes, lastMs: s.lastMs }, pace)').length === 2 && SW.split('P.nextOf(dueRows(l), now(), { last: l.lastCls })').length === 2,
+    '③ the store writer\'s rows (rowOf) say when a paced store is overdue, and its one call of the order hands them with the lane\'s last class');
+}
+
+report();
