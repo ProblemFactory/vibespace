@@ -262,10 +262,15 @@ console.log('§16 rank 16 — the mail folder IS the index: every pass reads it 
   ok(`§16 the next pass reads the folder AGAIN — once, async, no turn over ${BOUND_MS} ms — nothing about it is kept from the pass before`, w2.sync === 0 && w2.async === 3 && w.count === N && p2.worstBeatMs < BOUND_MS, { walks: w2, count: w.count, ms: p2.ms, worstBeat: p2.worstBeatMs });
 }
 
-{ // §16 THROUGH start(): the real worker, its own loop and timers (each wait ≥ 60 s compressed to GAP ms), a stubbed Gmail API
+{ // §16 THROUGH start(): the real worker, its own loop and timers (each wait ≥ 60 s compressed to GAP ms — never the store writer's landing bound), a stubbed Gmail API
   const { GmailSync } = require(path.join(REPO, 'src/gmail-sync.js'));
   const ST = globalThis.setTimeout; let GAP = 30;
-  globalThis.setTimeout = (fn, ms, ...a) => ST(fn, ms >= 60000 ? GAP : ms, ...a);
+  // THE STORE WRITER'S LANDING BOUND KEEPS ITS TIME (主开发 r5884's placement, run 48492d199-20261128210319-both): compressed to
+  // 30 ms, durable() answered false while the seed's last cursor was still on the writer's thread — the pass ended, the scene
+  // emptied the folder, the rename met ENOENT and the cursor stayed OWED, so the next pass read the old cursor and fetched
+  // nothing (the product waits up to that bound, src/gmail-sync.js _saveState). Read from the writer, never typed again.
+  const LANDING_MS = require(path.join(REPO, 'src/store-writer.js')).storeWriter().durableMs;
+  globalThis.setTimeout = (fn, ms, ...a) => ST(fn, ms >= 60000 && ms !== LANDING_MS ? GAP : ms, ...a);
   const until = async (fn, ms = 8000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { try { if (fn()) return true; } catch { } await sleep(10); } return false; };
   const hex = (b, i) => (b + i).toString(16);
   const box = (ids) => ({ ids, history: [], got: {}, list: null });
