@@ -65,6 +65,7 @@ const until = async (pred, ms = 5000, every = 10) => { const t0 = Date.now(); wh
 const quiet = { log() {}, warn() {}, error() {} };
 
 const ROOT = scratch('sreset');
+function cliTmpOf(root) { const d = path.join(root, 'cli-tmp'); fs.mkdirSync(d, { recursive: true, mode: 0o700 }); return d; } // B-2241 (主开发 r5680): the shipped CLI's TMPDIR is this suite's own, so its run directory <TMPDIR>/vibespace-browser-cwd-<uid> is never the machine-shared /tmp one
 fs.rmSync(ROOT, { recursive: true, force: true });
 const HOME = path.join(ROOT, 'home'); fs.mkdirSync(path.join(HOME, '.agent-browser'), { recursive: true });
 const DATA = path.join(ROOT, 'data'); fs.mkdirSync(DATA, { recursive: true });
@@ -208,7 +209,7 @@ const PASSWD = path.join(ROOT, 'passwd.cjs'); fs.writeFileSync(PASSWD, `const os
 function cli(s, args, { bin = path.join(REPO, 'data/bin/vibespace-browser'), timeoutMs = 30000 } = {}) {
   return new Promise((resolve) => {
     const t0 = Date.now();
-    const c = spawn(process.execPath, ['--require', PASSWD, bin, ...args], { env: { HOME, PATH: PATH_ENV, FAKE_AB_STATE: AB, FAKE_AB_CDP_PORT: String(chrome.port), VIBESPACE_API: API, VIBESPACE_SESSION_TOKEN: s.agentToken, VIBESPACE_SESSION_CWD: ROOT }, cwd: ROOT });
+    const c = spawn(process.execPath, ['--require', PASSWD, bin, ...args], { env: { TMPDIR: cliTmpOf(ROOT), HOME, PATH: PATH_ENV, FAKE_AB_STATE: AB, FAKE_AB_CDP_PORT: String(chrome.port), VIBESPACE_API: API, VIBESPACE_SESSION_TOKEN: s.agentToken, VIBESPACE_SESSION_CWD: ROOT }, cwd: ROOT });
     let out = '', err = ''; c.stdout.on('data', (d) => { out += d; }); c.stderr.on('data', (d) => { err += d; });
     const t = setTimeout(() => c.kill('SIGKILL'), timeoutMs);
     c.on('exit', (code) => { clearTimeout(t); resolve({ code, out, err, ms: Date.now() - t0 }); });

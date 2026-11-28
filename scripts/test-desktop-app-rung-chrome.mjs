@@ -43,6 +43,7 @@ const [PORT, CDP_PORT, PAGE_PORT] = await freePorts(3);
 const VNC_ENV = await vncEnv();
 const wt = scratch('da-rung-chrome');
 const fakeHome = scratchHome('da-rung-home', fs);
+function cliTmpOf(root) { const d = path.join(root, 'cli-tmp'); fs.mkdirSync(d, { recursive: true, mode: 0o700 }); return d; } // B-2241 (主开发 r5680): the shipped CLI's TMPDIR is this suite's own, so its run directory <TMPDIR>/vibespace-browser-cwd-<uid> is never the machine-shared /tmp one
 const RUNTIME = path.join(fakeHome, 'run'); fs.mkdirSync(RUNTIME, { recursive: true }); fs.chmodSync(RUNTIME, 0o700);
 const D = require(path.join(repo, 'src/desktop-display.js'));
 const { fixtureLitter } = require(path.join(repo, 'src/fixture-guard.js'));
@@ -119,7 +120,7 @@ try {
   const SID = created && created.sessionId;
   const token = created && await until(() => { for (const f of fs.readdirSync(path.join(wt, 'data', 'session-meta'))) { try { const j = JSON.parse(fs.readFileSync(path.join(wt, 'data', 'session-meta', f), 'utf8')); if (j.agentToken && j.webuiSessionId === SID) return j.agentToken; } catch { } } return null; }, 15000, 200);
   check('a live agent session with its vsst_ token', !!SID && /^vsst_/.test(String(token)), created);
-  const cliEnv = { PATH: `${FAKE_BIN}:${path.dirname(process.execPath)}:/usr/bin:/bin`, HOME: fakeHome, VIBESPACE_API: `http://127.0.0.1:${PORT}`, VIBESPACE_SESSION_TOKEN: token, VIBESPACE_SESSION_CWD: fakeHome, LANG: 'C.UTF-8' };
+  const cliEnv = { TMPDIR: cliTmpOf(fakeHome), PATH: `${FAKE_BIN}:${path.dirname(process.execPath)}:/usr/bin:/bin`, HOME: fakeHome, VIBESPACE_API: `http://127.0.0.1:${PORT}`, VIBESPACE_SESSION_TOKEN: token, VIBESPACE_SESSION_CWD: fakeHome, LANG: 'C.UTF-8' };
   const cli = (bin, args) => new Promise((resolve) => execFile(process.execPath, [path.join(repo, 'data/bin', bin), ...args], { env: cliEnv, cwd: fakeHome, timeout: 90000 }, (e, out, err) => resolve({ code: e ? (e.code ?? 1) : 0, out: String(out), err: String(err) })));
 
   // ── two clients SHOWING the chat: a desktop page and a 390 px phone ──

@@ -60,6 +60,7 @@ const CC = require('../src/cdp-census.js'); // lane mediation-chrome-155: the St
 const tr = (lang, k, p) => { let s = (lang === 'zh' ? zhDict[k] : lang === 'ja' ? jaDict[k] : null) || k; if (p) s = s.replace(/\{(\w+)\}/g, (m, x) => (p[x] !== undefined ? String(p[x]) : m)); return s; };
 
 const ROOT = scratch('badm');
+function cliTmpOf(root) { const d = path.join(root, 'cli-tmp'); fs.mkdirSync(d, { recursive: true, mode: 0o700 }); return d; } // B-2241 (主开发 r5680): the shipped CLI's TMPDIR is this suite's own, so its run directory <TMPDIR>/vibespace-browser-cwd-<uid> is never the machine-shared /tmp one
 fs.rmSync(ROOT, { recursive: true, force: true });
 fs.mkdirSync(ROOT, { recursive: true });
 const SHOTS_ROOT = process.env.VIBESPACE_BADM_SHOTS ? path.resolve(process.env.VIBESPACE_BADM_SHOTS) : path.join(os.tmpdir(), 'vibespace-badm-shots');
@@ -720,7 +721,7 @@ await (async () => {
   fs.copyFileSync(path.join(repo, 'src', 'browser-verbs.js'), path.join(BIN, 'vibespace-browser-verbs.js')); fs.copyFileSync(path.join(repo, 'src/cli-call.js'), path.join(BIN, 'cli-call.js'));
   fs.copyFileSync(path.join(repo, 'src', 'browser-stuck.js'), path.join(BIN, 'vibespace-browser-stuck.js'));
   const PRELOAD = path.join(ROOT, 'h1-passwd.cjs'); fs.writeFileSync(PRELOAD, `const os = require('os'); const real = os.userInfo; os.userInfo = (o) => ({ ...real(o), homedir: ${JSON.stringify(H)} });\n`);
-  const agent = (tok, argv) => new Promise((resolve) => { const c = spawn(process.execPath, ['--require', PRELOAD, path.join(BIN, 'vibespace-browser'), ...argv], { env: { PATH: env.PATH, HOME: H, XDG_RUNTIME_DIR: XDG, VIBESPACE_API: `http://127.0.0.1:${api.address().port}`, VIBESPACE_SESSION_TOKEN: tok }, stdio: ['ignore', 'pipe', 'pipe'] }); procs.add(c); let so = '', se = ''; c.stdout.on('data', (d) => { so += d; }); c.stderr.on('data', (d) => { se += d; }); c.on('exit', (code) => { procs.delete(c); resolve({ code, so: so.trim(), se: se.trim() }); }); });
+  const agent = (tok, argv) => new Promise((resolve) => { const c = spawn(process.execPath, ['--require', PRELOAD, path.join(BIN, 'vibespace-browser'), ...argv], { env: { TMPDIR: cliTmpOf(ROOT), PATH: env.PATH, HOME: H, XDG_RUNTIME_DIR: XDG, VIBESPACE_API: `http://127.0.0.1:${api.address().port}`, VIBESPACE_SESSION_TOKEN: tok }, stdio: ['ignore', 'pipe', 'pipe'] }); procs.add(c); let so = '', se = ''; c.stdout.on('data', (d) => { so += d; }); c.stderr.on('data', (d) => { se += d; }); c.on('exit', (code) => { procs.delete(c); resolve({ code, so: so.trim(), se: se.trim() }); }); });
   const exeOf = (pid) => { try { return fs.readlinkSync(`/proc/${pid}/exe`); } catch { return null; } };
   const recOf = (bk) => { const e = k.ephemeralFor(bk); return e ? k.browserOf(e.profileId) : null; };
   try {

@@ -31,14 +31,7 @@ export const TMPDIR_RE = /\bTMPDIR\b/;
 //   no-run-dir  — hands the CLI no TMPDIR but runs only verbs that make no run directory (the CLI's own verbs, or refused ones)
 //   reads-only  — names the CLI in its text (a census, a pin) and runs other programs, never the CLI
 export const TABLE = Object.freeze({
-  // owed (B-2241 U2: the heavy suites)
-  'scripts/test-browser-cli-pin.mjs': ['owed', 'agent() hands the CLI an inline env with no TMPDIR (get title)'],
-  'scripts/test-browser-profiles-ui.mjs': ['owed', 'agent() hands the CLI an inline env with no TMPDIR (open, tab, get)'],
-  'scripts/test-browser-site-reset.mjs': ['owed', 'cli() hands the CLI an inline env with no TMPDIR (page verbs)'],
-  'scripts/test-browser-stuck.mjs': ['owed', 'cliEnv has no TMPDIR (page verbs)'],
-  'scripts/test-desktop-app-rung-chrome.mjs': ['owed', 'cliEnv has no TMPDIR (--profile H get url)'],
-  // owed-legs (B-2241 U2 / U3)
-  'scripts/test-browser-ephemeral.mjs': ['owed-legs', 'cliEnvFor and decoyEnv hand the CLI no TMPDIR (snapshot, click, open)'],
+  // owed-legs (B-2241 U3)
   'scripts/test-browser-mediation-chrome.mjs': ['owed-legs', 'shell → viaCli hands the CLI no TMPDIR (get title, get attr); its other legs set one'],
   'scripts/test-browser-verbs.mjs': ['owed-legs', 'baseEnv (the default of cli()), twinEnv, bare, wenv hand the CLI no TMPDIR; the /tmp path controls among them are deliberate (its line 1201) and stay as their own named row at the cure'],
   // inherits
@@ -77,7 +70,7 @@ export const TABLE = Object.freeze({
   'scripts/test-throwaway-boot.mjs': ['reads-only', 'names the CLI in text'],
 });
 export const KINDS = Object.freeze(['owed', 'owed-legs', 'inherits', 'no-run-dir', 'reads-only']);
-export const OWED_MAX = 8; // B-2241: 17 at the release 6b620ab1f; U1 cured the nine fast suites → 8 (owed 5 + owed-legs 3). Only falls.
+export const OWED_MAX = 2; // B-2241: 17 at the release 6b620ab1f; U1 cured the nine fast suites → 8; U2 the six heavy ones → 2 (owed-legs: mediation-chrome, verbs). Only falls.
 
 /** THE JUDGE over a set of files `{rel: text}` (the tree's, or a planted copy): → {runners, unnamed, stale, owed, badKind} */
 export function judge(texts, table = TABLE) {
@@ -131,12 +124,13 @@ console.log('— the census\'s own controls (planted texts; nothing on disk)');
   ok(judge(plantedLauncher).unnamed.includes('scripts/test-planted-launcher.mjs'), 'CONTROL: the CLI handed to a launcher by name (\'vibespace-browser\' as an argument) is a runner too — RED');
   const cured = { ...tree, 'scripts/test-planted-cured.mjs': "execFile(process.execPath, [path.join(REPO, 'data/bin/vibespace-browser'), 'open', 'x'], { env: { PATH, TMPDIR: CLI_TMP } });" };
   ok(!judge(cured).unnamed.includes('scripts/test-planted-cured.mjs'), 'the same suite with a TMPDIR of its own passes');
-  const someOwed = Object.keys(TABLE).find((k) => TABLE[k][0] === 'owed');
+  const someRow = Object.keys(TABLE).find((k) => TABLE[k][0] !== 'owed-legs'); // any row but owed-legs: the stale rule's own scene (it always forms while the table holds such a row)
   const grown = { ...TABLE, 'scripts/test-planted-cli.mjs': ['owed', 'a new owed row'] };
   ok(judge(planted, grown).owed.length > OWED_MAX, 'CONTROL: an owed row added beyond the ratchet is counted above OWED_MAX — RED');
-  if (someOwed) {
-    const curedOwed = { ...tree, [someOwed]: tree[someOwed] + '\n// TMPDIR\n' };
-    ok(judge(curedOwed).stale.some((x) => x.startsWith(someOwed)), 'CONTROL: an owed file that now names TMPDIR leaves its row stale — RED until the row goes');
+  if (!someRow) console.log('  ⊘ SKIP CONTROL (a row whose file now names TMPDIR is stale): the table holds no row but owed-legs — the scene did not form');
+  else {
+    const curedRow = { ...tree, [someRow]: tree[someRow] + '\n// TMPDIR\n' };
+    ok(judge(curedRow).stale.some((x) => x.startsWith(someRow)), 'CONTROL: a row whose file now names TMPDIR is stale (a cured owed row, or a changed one) — RED until the row goes');
   }
 }
 report();

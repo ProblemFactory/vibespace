@@ -42,6 +42,7 @@ const waitFor = async (fn, ms = 8000) => { const t0 = Date.now(); for (;;) { let
 
 const V = require('../src/browser-verbs.js');
 const ROOT = scratch('badm');
+function cliTmpOf(root) { const d = path.join(root, 'cli-tmp'); fs.mkdirSync(d, { recursive: true, mode: 0o700 }); return d; } // B-2241 (主开发 r5680): the shipped CLI's TMPDIR is this suite's own, so its run directory <TMPDIR>/vibespace-browser-cwd-<uid> is never the machine-shared /tmp one
 fs.rmSync(ROOT, { recursive: true, force: true });
 fs.mkdirSync(ROOT, { recursive: true });
 const HOME = path.join(ROOT, 'home'); fs.mkdirSync(path.join(HOME, '.agent-browser'), { recursive: true });
@@ -414,7 +415,7 @@ async function h1Leg(KK, tag, { cliSrc = null } = {}) {
   fs.writeFileSync(path.join(BIN, 'vibespace-browser'), cliSrc || read('data/bin/vibespace-browser'), { mode: 0o755 });
   fs.copyFileSync(path.join(REPO, 'src', 'browser-verbs.js'), path.join(BIN, 'vibespace-browser-verbs.js')); fs.copyFileSync(path.join(REPO, 'src/cli-call.js'), path.join(BIN, 'cli-call.js'));
   fs.copyFileSync(path.join(REPO, 'src', 'browser-stuck.js'), path.join(BIN, 'vibespace-browser-stuck.js'));
-  const agent = (argv) => new Promise((resolve) => { const c = spawn(process.execPath, ['--require', H1_PRELOAD, path.join(BIN, 'vibespace-browser'), ...argv], { env: { PATH: PATH_ENV, HOME, FAKE_AB_STATE: AB, VIBESPACE_API: `http://127.0.0.1:${srv.address().port}`, VIBESPACE_SESSION_TOKEN: TOKEN }, stdio: ['ignore', 'pipe', 'pipe'] }); kids.add(c.pid); let so = '', se = ''; c.stdout.on('data', (d) => { so += d; }); c.stderr.on('data', (d) => { se += d; }); c.on('exit', (code) => { kids.delete(c.pid); resolve({ code, so, se }); }); });
+  const agent = (argv) => new Promise((resolve) => { const c = spawn(process.execPath, ['--require', H1_PRELOAD, path.join(BIN, 'vibespace-browser'), ...argv], { env: { TMPDIR: cliTmpOf(ROOT), PATH: PATH_ENV, HOME, FAKE_AB_STATE: AB, VIBESPACE_API: `http://127.0.0.1:${srv.address().port}`, VIBESPACE_SESSION_TOKEN: TOKEN }, stdio: ['ignore', 'pipe', 'pipe'] }); kids.add(c.pid); let so = '', se = ''; c.stdout.on('data', (d) => { so += d; }); c.stderr.on('data', (d) => { se += d; }); c.on('exit', (code) => { kids.delete(c.pid); resolve({ code, so, se }); }); });
   try {
     const nc2 = log1('calls.log').length;
     out.next = await agent(['get', 'title']);
@@ -480,7 +481,7 @@ async function sameVersionLeg(KK, RR, tag) {
   fs.writeFileSync(path.join(BIN, 'vibespace-browser'), read('data/bin/vibespace-browser'), { mode: 0o755 });
   fs.copyFileSync(path.join(REPO, 'src', 'browser-verbs.js'), path.join(BIN, 'vibespace-browser-verbs.js')); fs.copyFileSync(path.join(REPO, 'src/cli-call.js'), path.join(BIN, 'cli-call.js'));
   fs.copyFileSync(path.join(REPO, 'src', 'browser-stuck.js'), path.join(BIN, 'vibespace-browser-stuck.js'));
-  const agent = (argv) => new Promise((resolve) => { const c = spawn(process.execPath, ['--require', H1_PRELOAD, path.join(BIN, 'vibespace-browser'), ...argv], { env: { PATH: `${PB}:${PATH_ENV}`, HOME, FAKE_AB_STATE: AB, VIBESPACE_API: `http://127.0.0.1:${srv.address().port}`, VIBESPACE_SESSION_TOKEN: TOKEN }, stdio: ['ignore', 'pipe', 'pipe'] }); kids.add(c.pid); let so = '', se = ''; c.stdout.on('data', (d) => { so += d; }); c.stderr.on('data', (d) => { se += d; }); c.on('exit', (code) => { kids.delete(c.pid); resolve({ code, so, se }); }); });
+  const agent = (argv) => new Promise((resolve) => { const c = spawn(process.execPath, ['--require', H1_PRELOAD, path.join(BIN, 'vibespace-browser'), ...argv], { env: { TMPDIR: cliTmpOf(ROOT), PATH: `${PB}:${PATH_ENV}`, HOME, FAKE_AB_STATE: AB, VIBESPACE_API: `http://127.0.0.1:${srv.address().port}`, VIBESPACE_SESSION_TOKEN: TOKEN }, stdio: ['ignore', 'pipe', 'pipe'] }); kids.add(c.pid); let so = '', se = ''; c.stdout.on('data', (d) => { so += d; }); c.stderr.on('data', (d) => { se += d; }); c.on('exit', (code) => { kids.delete(c.pid); resolve({ code, so, se }); }); });
   try {
     const nc2 = log1('calls.log').length;
     out.next = await agent(['get', 'title']);

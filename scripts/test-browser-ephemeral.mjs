@@ -90,6 +90,7 @@ const REPO = new URL('..', import.meta.url).pathname;
 
 // ── scratch world ──
 const ROOT = scratch('browser-ephemeral');
+function cliTmpOf(root) { const d = path.join(root, 'cli-tmp'); fs.mkdirSync(d, { recursive: true, mode: 0o700 }); return d; } // B-2241 (主开发 r5680): the shipped CLI's TMPDIR is this suite's own, so its run directory <TMPDIR>/vibespace-browser-cwd-<uid> is never the machine-shared /tmp one
 fs.rmSync(ROOT, { recursive: true, force: true });
 const fakeHome = scratchHome('browser-ephemeral-home', fs, ['.agent-browser', '.vibespace']);
 const DATA = path.join(ROOT, 'data'); fs.mkdirSync(DATA, { recursive: true });
@@ -224,7 +225,7 @@ srv = await new Promise((r) => { const s = app.listen(0, '127.0.0.1', () => r(s)
 const API = `http://127.0.0.1:${srv.address().port}`;
 const post = async (p, body, token) => { const res = await fetch(API + p, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token }, body: JSON.stringify(body || {}) }); let json = null; try { json = await res.json(); } catch { } return { status: res.status, json }; };
 const CLI = path.join(REPO, 'data/bin/vibespace-browser');
-const cliEnvFor = (s) => ({ PATH: PATH_ENV, HOME: fakeHome, FAKE_AB_STATE: AB_STATE, VIBESPACE_API: API, VIBESPACE_SESSION_TOKEN: s.agentToken, ...S.pairsToEnv(s._browserEnv) });
+const cliEnvFor = (s) => ({ TMPDIR: cliTmpOf(ROOT), PATH: PATH_ENV, HOME: fakeHome, FAKE_AB_STATE: AB_STATE, VIBESPACE_API: API, VIBESPACE_SESSION_TOKEN: s.agentToken, ...S.pairsToEnv(s._browserEnv) });
 const cli = (args, env) => new Promise((resolve) => execFile(process.execPath, [CLI, ...args], { env, encoding: 'utf8', timeout: 30000 }, (err, stdout, stderr) => resolve({ status: err ? (typeof err.code === 'number' ? err.code : null) : 0, stdout: String(stdout || ''), stderr: String(stderr || '') })));
 const ephOf = (key) => k._reg().profiles.filter((p) => B.isEphemeralProfile(p) && p.owner.id === key);
 const auditLines = () => { try { return fs.readFileSync(k.auditFile, 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)); } catch { return []; } };

@@ -58,6 +58,7 @@ function editAnchor(text, from, to, file, mode = 'one') {
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function until(fn, ms = 3000, step = 10) { const t0 = Date.now(); for (;;) { let v; try { v = fn(); } catch { v = false; } if (v) return v; if (Date.now() - t0 > ms) return null; await sleep(step); } }
 const ROOT = scratch('bstuck');
+function cliTmpOf(root) { const d = path.join(root, 'cli-tmp'); fs.mkdirSync(d, { recursive: true, mode: 0o700 }); return d; } // B-2241 (主开发 r5680): the shipped CLI's TMPDIR is this suite's own, so its run directory <TMPDIR>/vibespace-browser-cwd-<uid> is never the machine-shared /tmp one
 fs.rmSync(ROOT, { recursive: true, force: true }); fs.mkdirSync(ROOT, { recursive: true });
 process.on('exit', () => { try { fs.rmSync(ROOT, { recursive: true, force: true }); } catch { } });
 const MUT = mutantCopies('bstuck', REPO);
@@ -1369,7 +1370,7 @@ const apiSrv = http.createServer(app); const apiPort = await freePort(); await n
 const API = `http://127.0.0.1:${apiPort}`;
 const PASSWD = path.join(ROOT, 'passwd.cjs'); fs.writeFileSync(PASSWD, `const os = require('os'); const real = os.userInfo; os.userInfo = (o) => ({ ...real(o), homedir: ${JSON.stringify(HOME)} });\n`);
 const NODE_DIR = path.dirname(process.execPath);
-const cliEnv = { HOME, PATH: `${REALDIR}:${NODE_DIR}:/usr/bin:/bin`, VIBESPACE_API: API, VIBESPACE_SESSION_TOKEN: TOKEN, VIBESPACE_SESSION_CWD: ROOT };
+const cliEnv = { TMPDIR: cliTmpOf(ROOT), HOME, PATH: `${REALDIR}:${NODE_DIR}:/usr/bin:/bin`, VIBESPACE_API: API, VIBESPACE_SESSION_TOKEN: TOKEN, VIBESPACE_SESSION_CWD: ROOT };
 function runCli(args, { cli = path.join(REPO, 'data/bin/vibespace-browser'), timeoutMs = 60000 } = {}) {
   return new Promise((resolve) => {
     const t0 = Date.now();
