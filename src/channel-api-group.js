@@ -46,6 +46,8 @@ const WORDS = Object.freeze({
   over: i18nKey('{n} more past the most one press covers — still waiting'),
   noAnswer: i18nKey('VibeSpace did not answer this press — nothing was decided; press it again'),
   elsewhere: i18nKey('In the card below: {n} waiting through {account}'),
+  itemFoot: i18nKey('Open the card to decide them, together or one by one'),
+  moved: i18nKey('Moved onto one card with the other calls waiting from this conversation'),
 });
 const JOIN = Object.freeze({ en: ', ', zh: '、', ja: '、' });
 
@@ -137,6 +139,24 @@ function viewOf(m, { t = fill, lang = 'en', now = Date.now(), time = (ms) => new
     aloneFoot: m.alone.length ? T(WORDS.aloneFoot, { count: countsText(m.aloneCounts, { t, lang }) }) : null,
   };
 }
+/** THE FOR-YOU ITEM OF A CARD OF MANY (主开发 r5809's should: one item a card, never one a call): a POINTER to the card — its door
+ *  opens the account's API access, where the card waits; its one closer is «Hide» (nothing is decided by closing it). Its identity
+ *  is the card's key (`itemKey`), so a re-file follows the count; its words are its keys' (conversation, account, class counts),
+ *  worded on each device. A card of one keeps the call's own item (src/channel-api-card.js forYouOf). PURE. */
+const CARD_ITEM = 'channel-api-card';
+function forYouOfCard(m) {
+  const head = { key: WORDS.heading, params: { agent: String(m.who || ''), n: m.lines.length, account: String(m.credLabel || m.cred || '') } };
+  const counts = CLASSES.filter((c) => m.counts[c]).map((c) => ({ key: COUNT_WORDS[c][m.counts[c] === 1 ? 0 : 1], params: { n: m.counts[c] } }));
+  return {
+    origin: 'channels', urgency: 'normal', by: 'agent', sessionName: 'Channels',
+    text: fill(head.key, head.params),
+    detail: `${countsText(m.counts)} — ${WORDS.itemFoot.toLowerCase()}`,
+    i18n: { text: head, detail: [...counts, { key: WORDS.itemFoot }], source: { key: 'Channels' } },
+    itemKey: `${CARD_ITEM}:${m.key}`,
+    action: { type: CARD_ITEM, card: String(m.key), cred: String(m.cred || ''), conv: String(m.conv || '') },
+  };
+}
+
 /** What a press's answer says on the card (its judge's facts): the lines that came after it, the ones that changed. PURE. */
 function answerWords(r, { t = fill } = {}) {
   const out = [];
@@ -173,4 +193,4 @@ function judgeCover(press, list) {
   return out;
 }
 
-module.exports = { CLASSES, ALONE, HOUR, PRESS_MAX, HOUR_MS, COUNT_WORDS, HOUR_WORDS, WORDS, JOIN, classOf, overrideOf, asksAlone, keyOf, cardsOf, drawsAlone, countsText, bulkWords, viewOf, answerWords, judgeCover };
+module.exports = { CLASSES, ALONE, HOUR, PRESS_MAX, HOUR_MS, COUNT_WORDS, HOUR_WORDS, WORDS, JOIN, classOf, overrideOf, asksAlone, keyOf, cardsOf, drawsAlone, countsText, bulkWords, viewOf, forYouOfCard, answerWords, judgeCover };

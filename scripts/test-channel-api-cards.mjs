@@ -75,9 +75,10 @@ function harness(cardsPath = path.join(ROOT, 'src/server/channel-api-cards.js'),
     stashOnDisk: (cid, ref) => landed && stash.some((x) => x.cid === cid && x.env.ref === ref), onStashLanded: (fn) => { lands.push(fn); } };
   const { create } = require(cardsPath);
   const names = (adapterId, convId) => (adapterId === 'lark-1' && convId === 'oc_known' ? 'Product room' : null);   // the channel store's name ladder
-  const cards = create({ dataDir: dir, api, userTodos, deliver, names, now: () => clock, timer: false, log: { warn() {}, log() {} }, writer: opts.writer || landingWriter(), ...(opts.collectWindowMs ? { collectWindowMs: opts.collectWindowMs } : {}) });
+  const cards = create({ dataDir: dir, api, userTodos: opts.userTodos || userTodos, deliver, names, now: () => clock, timer: false, log: { warn() {}, log() {} }, writer: opts.writer || landingWriter(), ...(opts.collectWindowMs ? { collectWindowMs: opts.collectWindowMs } : {}) });
   const add = (o) => { const p = base({ bodySha: undefined, headers: undefined, tier: undefined, shape: undefined, ...o }); props[p.id] = p; return p; };
-  return { dir, api, cards, add, todos, answered, delivered, stash, creds, granted, setClock: (t) => { clock = t; }, refuse: (v) => { refuse = v; }, taken: (v) => { taken = v; }, lift: ({ wrote = true } = {}) => { landed = wrote; for (const fn of lifts) fn(); }, land: () => { landed = true; for (const fn of lands) fn(); } };
+  const drop = (id) => { delete props[id]; };   // the record lost from the view (a torn record set aside)
+  return { dir, api, cards, add, drop, todos, answered, delivered, stash, creds, granted, setClock: (t) => { clock = t; }, refuse: (v) => { refuse = v; }, taken: (v) => { taken = v; }, lift: ({ wrote = true } = {}) => { landed = wrote; for (const fn of lifts) fn(); }, land: () => { landed = true; for (const fn of lands) fn(); } };
 }
 async function orchRows(h) {
   const R = {};
@@ -187,7 +188,8 @@ function mutant(rel, from, to) {
   const src = fs.readFileSync(path.join(ROOT, rel), 'utf8');
   if (!src.includes(from)) throw new Error(`ANCHOR GONE ${JSON.stringify(String(from).slice(0, 80))} — the control's anchor is not in the source — move it with the product line (B-0d3e)`);
   const d = path.join(tmp, `m${++mutN}`, path.dirname(rel)); fs.mkdirSync(d, { recursive: true });
-  let s = src.replace(from, to).replace(/require\('\.\.\/channel-api(-card)?\.js'\)/g, (m0, g) => `require(${JSON.stringify(path.join(ROOT, `src/channel-api${g || ''}.js`))})`)
+  // every relative require resolved to the REAL file beside the module (r5809: a copy that could not load ./groups-hold.js swept nothing)
+  let s = src.replace(from, to).replace(/require\('(\.{1,2}\/[\w./-]+\.js)'\)/g, (m0, rq) => `require(${JSON.stringify(path.join(ROOT, path.dirname(rel), rq))})`)
     .replace(/require\('\.\.\/channel-policy\.js'\)/g, () => `require(${JSON.stringify(path.join(ROOT, 'src/channel-policy.js'))})`)
     .replace(/require\('\.{1,2}\/api-call-words\.js'\)/g, () => `require(${JSON.stringify(path.join(ROOT, 'src/api-call-words.js'))})`);
   const f = path.join(d, path.basename(rel)); fs.writeFileSync(f, s); return f;
@@ -199,7 +201,7 @@ pm("String(prettyBody(p.body)).slice(0, BODY_SHOWN)", 'String(prettyBody(p.body)
 pm("shown: p.digest || null", 'shown: null', 'forYou');
 const om = async (from, to, row) => { const f = mutant('src/server/channel-api-cards.js', from, to); ok(!!f && (await orchRows(harness(f)))[row] === false, `CONTROL: ${row} red without its rule`); };
 await om("userTodos.resolveAnswered([st.todoId], 'channel-api', C.resolvedFactOf(p));", '', 'decisionResolves');
-await om("if (st.todoId || !userTodos", 'if (!userTodos', 'oneItem');
+await om("if ((st.todoId && !st.moved) || !todos('add')) continue;", "if (!todos('add')) continue;", 'oneItem');
 await om("{ await receiptFor(p, st); dirty = true; }", '{ dirty = true; }', 'receipt');
 await om("try { const st0 = deliver.stashFor(p.conv,", 'try { const st0 = 0 && deliver.stashFor(p.conv,', 'expired');
 await om("fate: C.fateOf(p), ...(r && r.notOnDisk ? { notOnDisk: true } : {}) };", 'fate: C.fateOf(p) };', 'takenMarked');   // r3919: the record without its mark
@@ -413,6 +415,68 @@ const SLACK = 4;
   ok(under(cur) && under(inl), `⑦ a dozen bodies pending (the older record's 1 MiB each; the tip's own files 64 KiB — its views never read them): the owner's list holds the loop ${cur.listMs.toFixed(1)} ms (the older record ${inl.listMs.toFixed(1)}) and a card's draw ${cur.drawMs.toFixed(1)} ms (${inl.drawMs.toFixed(1)}) — each under a ${SLACK}th of the release's own code measured in this run (${rel.listMs.toFixed(1)} / ${rel.drawMs.toFixed(1)} ms; the probe read the release 151–223 / 104–122 ms on machine 2)`, { cur: [cur.listMs, cur.drawMs], inl: [inl.listMs, inl.drawMs], rel: [rel.listMs, rel.drawMs] });
   for (const x of [cur, inl, rel]) { try { x.W.api.close(); x.W.cards.stop(); } catch { } }
 }
+
+// ── ⑧ 主开发 r5809's should (lane bl-proposals): ONE pointer item a card of many — the waiting calls of one conversation and account
+// that make a card of two or more are ONE For-you item (its door opens the account's API access, where the card waits; its one closer
+// hides it); a card of one keeps the call's own item. Over the REAL For-you store (src/user-todos.js: the re-file by `itemKey` is its own)
+console.log('⑧ r5809 ONE pointer item a card of many — a card of one keeps the call\'s own item; the item follows the card and ends with it');
+const FA8 = require(path.join(ROOT, 'src/foryou-actions.js')), G8 = require(path.join(ROOT, 'src/channel-api-group.js'));
+const { UserTodoManager: UTM8 } = require(path.join(ROOT, 'src/user-todos.js'));
+async function cardItemRows(cardsPath) {
+  const R = {};
+  const tdir = path.join(tmp, `todos-${++mutN}`); fs.mkdirSync(tdir, { recursive: true });   // under ③'s scratch root (no root of its own)
+  const ut = new UTM8({ dataDir: tdir, writer: landingWriter(), expirySweepMs: 0 });
+  const h = harness(cardsPath, { userTodos: ut });
+  const open = () => ut.snapshot().open.filter((i) => i.sessionKey === 'channels');
+  const own = (id) => open().filter((i) => i.action && i.action.type === 'channel-api-proposal' && i.action.id === id);
+  const card = () => open().filter((i) => i.action && i.action.type === 'channel-api-card');
+  h.add({ id: 'api-1', at: T0 }); await h.cards.sync();
+  const first = own('api-1')[0];
+  R.alone = open().length === 1 && !!first && card().length === 0;
+  h.add({ id: 'api-2', at: T0 + 1 }); await h.cards.sync(); await h.cards.sync();
+  const c2 = card();
+  R.oneCard = open().length === 1 && c2.length === 1 && c2[0].action.cred === 'lark-1' && c2[0].action.conv === 'agent-1' && c2[0].i18n.text.key === G8.WORDS.heading && c2[0].i18n.text.params.n === 2 && c2[0].i18n.text.params.account === 'Lark · ops';
+  R.moved = !!first && ut.get(first.id).status === 'done' && ut.get(first.id).resolvedBy === 'channel-api' && ut.get(first.id).resolvedFact.apiOutcome.key === G8.WORDS.moved;
+  R.door = c2.length === 1 && FA8.isPointer(c2[0]) && FA8.doorOf(c2[0]).opens === 'apiAccess' && FA8.doorOf(c2[0]).verb === 'Open the card';
+  h.add({ id: 'api-3', at: T0 + 2 }); h.add({ id: 'api-9', at: T0 + 3, conv: 'agent-2' }); await h.cards.sync();
+  const c3 = card();
+  R.follows = c3.length === 1 && c2.length === 1 && c3[0].id === c2[0].id && c3[0].i18n.text.params.n === 3 && own('api-3').length === 0;
+  R.otherPair = own('api-9').length === 1 && open().length === 2;   // another conversation's one call: its own item
+  h.api.ran('api-2'); h.api.ran('api-3'); await h.cards.sync();
+  R.shrinks = card().length === 0 && c2.length === 1 && ut.get(c2[0].id).status !== 'open';
+  R.reopens = !!first && own('api-1').length === 1 && own('api-1')[0].id === first.id && ut.get(first.id).status === 'open';   // the card of one is the call's own item again
+  h.api.ran('api-1'); await h.cards.sync();
+  R.endsOwn = !!first && ut.get(first.id).status === 'done' && ut.get(first.id).resolvedFact.apiOutcome.key === 'Ran · {status} · {size}';
+  // the list lost (a torn record set aside: the view names none of the card's calls): the person's item stays open, its link row goes
+  const ut2 = new UTM8({ dataDir: path.join(tdir, 'lost'), writer: landingWriter(), expirySweepMs: 0 });
+  const h2 = harness(cardsPath, { userTodos: ut2 });
+  h2.add({ id: 'api-21', at: T0 }); h2.add({ id: 'api-22', at: T0 + 1 }); await h2.cards.sync();
+  const lostItem = ut2.snapshot().open.find((i) => i.action && i.action.type === 'channel-api-card');
+  h2.drop('api-21'); h2.drop('api-22'); await h2.cards.sync();
+  R.lostList = !!lostItem && ut2.get(lostItem.id).status === 'open' && (() => { try { return Object.keys(JSON.parse(fs.readFileSync(path.join(h2.dir, 'channels/api-cards.json'), 'utf8')).cards || {}).length === 0; } catch { return false; } })();
+  R.persisted = (() => { try { const j = JSON.parse(fs.readFileSync(path.join(h.dir, 'channels/api-cards.json'), 'utf8')); return !!j.cards && Object.keys(j.cards).length === 0 && !!j.items['api-1'] && !j.items['api-1'].moved; } catch { return false; } })();   // no file = nothing was written: false, never a crash
+  return R;
+}
+const CWORDS = {
+  alone: 'a card of ONE keeps the call\'s own item (its Approve / Reject, as before)',
+  oneCard: 'ONE pointer item a card of many: two calls of one conversation and account ⇒ one open item, worded by its keys («{agent} is waiting on you: {n} calls through {account}»)',
+  moved: 'the call\'s own item filed before its card grew is closed by THIS producer with that fact («Moved onto one card …»), never left open beside the card',
+  door: 'the item is a POINTER (its one closer hides it) and its door opens the account\'s API access («Open the card»)',
+  follows: 'a third call re-files THE SAME item (its itemKey): the count follows, no item for the new call',
+  otherPair: 'another conversation\'s one call keeps its own item beside the card',
+  shrinks: 'the card back to one call ⇒ its item ends',
+  reopens: '…and the remaining call\'s own item is open again (the same item, reopened)',
+  endsOwn: 'a decision then answers that item with its outcome, as before',
+  persisted: 'the cards\' state is written with the items (an ended card leaves it; a call\'s «moved» mark goes when it is filed again)',
+  lostList: 'a list that names none of the card\'s calls (a torn record set aside) drops the link row only: the person\'s item stays open, never closed on it',
+};
+const CI = await cardItemRows(path.join(ROOT, 'src/server/channel-api-cards.js'));
+for (const k of Object.keys(CWORDS)) ok(CI[k], CWORDS[k], CI);
+const cm = async (from, to, row) => { const f = mutant('src/server/channel-api-cards.js', from, to); ok(!!f && (await cardItemRows(f))[row] === false, `CONTROL ⑧: ${row} red without its rule`); };
+await cm('if (onCard.has(String(p.id))) {', 'if (false) {', 'oneCard');
+await cm("      if (cards.has(k)) continue;\n", '      continue;\n', 'shrinks');
+await cm("if ((st.todoId && !st.moved) || !todos('add')) continue;", "if (st.todoId || !todos('add')) continue;", 'reopens');
+await cm('const known = Array.isArray(cs.ids) && cs.ids.some((id) => held.has(id));', 'const known = true;', 'lostList');
 
 console.log(fail ? `FAILED: ${fail} of ${pass + fail}` : `ALL PASS (${pass})`);
 process.exit(fail ? 1 : 0);

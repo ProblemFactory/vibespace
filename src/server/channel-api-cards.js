@@ -19,6 +19,7 @@ const path = require('path');
 const C = require('../channel-api-card.js');
 const F = require('../channel-api.js');
 const W = require('../api-call-words.js');
+const G = require('../channel-api-group.js');   // r5809: one For-you item a card of many (forYouOfCard)
 const P = require('../channel-policy.js');   // receiptRoad + COLLECT_WINDOW_MS — the outbox's one verdict on a receipt's road
 
 const INBOX_KEY = 'channels';          // the channels engine's For-you key (src/server/channels-engine.js INBOX_KEY)
@@ -29,7 +30,7 @@ function create({ dataDir, api, userTodos = null, deliver = null, names = null, 
   const A = () => (typeof api === 'function' ? api() : api);
   const dir = path.join(dataDir, 'channels');
   const stateFile = path.join(dir, 'api-cards.json');
-  const state = (() => { try { const j = JSON.parse(fs.readFileSync(stateFile, 'utf8')); return { items: j.items || {} }; } catch { return { items: {} }; } })();
+  const state = (() => { try { const j = JSON.parse(fs.readFileSync(stateFile, 'utf8')); return { items: j.items || {}, cards: j.cards || {} }; } catch { return { items: {}, cards: {} }; } })();
   // B-574d slice «channels-small-stores» (lane nl-journals, 主开发 r4939): THE STORE WRITER (src/store-writer.js — its own thread does
   // the temp, the write, the SYNC and the rename, off the hub's loop). Every save here is a SWEEP's (the minute timer, an API change), the
   // receipts' clearer or an agent CLI's inline read — never a person's press: the bytes made AT the write (the newest state, a burst one
@@ -156,15 +157,30 @@ function create({ dataDir, api, userTodos = null, deliver = null, names = null, 
     for (const v of ends) { try { a.reject(v.id, { by: v.by, reason: v.reason }); } catch (e) { log.warn(`[channel-api-cards] ${v.id} was not ${v.by}: ${(e && e.message) || e}`); } }
     if (ends.length) recs = records();
     let dirty = ends.length > 0;
+    // 主开发 r5809's should — ONE FOR-YOU ITEM A CARD: the waiting calls of one conversation and account that make a card of MANY (two or
+    // more) are ONE pointer item (G.forYouOfCard: its door opens the account's API access, where the card waits); a card of one keeps
+    // the call's own item. A call's own item filed before its card grew is closed with that fact (it moved onto the card), and filed
+    // again (reopened) if the card shrinks back to it
+    const cards = new Map(G.cardsOf(recs, { now: now() }).filter((m) => !G.drawsAlone(m)).map((m) => [m.key, m]));
+    const onCard = new Set([...cards.values()].flatMap((m) => m.lines.map((l) => l.id)));
+    const todos = (fn) => !!userTodos && typeof userTodos[fn] === 'function';
     for (const p of recs) {
       const st = state.items[p.id] || (state.items[p.id] = { at: p.at });
       if (p.status === 'pending') {
-        if (st.todoId || !userTodos || typeof userTodos.add !== 'function') continue;
-        try { const it = userTodos.add(INBOX_KEY, { ...C.forYouOf(p), origin: 'channels' }); st.todoId = (it && it.id) || null; dirty = true; }
+        if (onCard.has(String(p.id))) {
+          if (st.todoId && !st.moved && todos('resolveAnswered')) {
+            try { userTodos.resolveAnswered([st.todoId], 'channel-api', { apiOutcome: { key: G.WORDS.moved, params: {} } }); st.moved = true; dirty = true; }
+            catch (e) { log.warn(`[channel-api-cards] ${p.id}: its own item did not move onto the card (${(e && e.message) || e})`); }
+          }
+          continue;
+        }
+        if ((st.todoId && !st.moved) || !todos('add')) continue;
+        try { const it = userTodos.add(INBOX_KEY, { ...C.forYouOf(p), origin: 'channels' }); st.todoId = (it && it.id) || null; delete st.moved; dirty = true; }
         catch (e) { log.warn(`[channel-api-cards] ${p.id}: the For-you item was not filed (${(e && e.message) || e}) — the chat and the Outbox still show it`); }
         continue;
       }
       if (p.status === 'running') continue;
+      if (st.moved) { delete st.moved; st.answered = true; dirty = true; }   // its own item says it moved onto the card; the card's item ends below
       if (st.todoId && !st.answered && userTodos && typeof userTodos.resolveAnswered === 'function') {
         try { userTodos.resolveAnswered([st.todoId], 'channel-api', C.resolvedFactOf(p)); } catch {}
         st.answered = true; dirty = true;
@@ -175,6 +191,25 @@ function create({ dataDir, api, userTodos = null, deliver = null, names = null, 
     }
     const held = new Set(recs.map((p) => p.id));
     for (const id of Object.keys(state.items)) if (!held.has(id)) { delete state.items[id]; dirty = true; }
+    // the cards' items: filed again only when what they say changed (the count, the classes, the names); ended by THIS producer once
+    // the card is no card of many (each call then has its own item, or none waits)
+    for (const m of cards.values()) {
+      const cs = state.cards[m.key] || (state.cards[m.key] = {});
+      const sig = JSON.stringify([m.lines.length, m.counts, m.who, m.credLabel]), ids = m.lines.map((l) => l.id);
+      if (JSON.stringify(cs.ids || []) !== JSON.stringify(ids)) { cs.ids = ids; dirty = true; }   // its calls: the facts its end is judged on
+      if ((cs.todoId && cs.sig === sig) || !todos('add')) continue;
+      try { const it = userTodos.add(INBOX_KEY, { ...G.forYouOfCard(m), origin: 'channels' }); cs.todoId = (it && it.id) || null; cs.sig = sig; dirty = true; }
+      catch (e) { log.warn(`[channel-api-cards] the For-you item of a card (${m.lines.length} calls) was not filed (${(e && e.message) || e}) — the chat and the API access still show it`); }
+    }
+    for (const [k, cs] of Object.entries(state.cards)) {
+      if (cards.has(k)) continue;
+      // its item ends only on a fact about ITS calls (one decided, expired or withdrawn; the card back to one): a list that names none of
+      // them (a torn record set aside — the view empty) drops the link row only, as a call's own row is dropped: a person's item is never
+      // closed on a list the hub cannot read as itself
+      const known = Array.isArray(cs.ids) && cs.ids.some((id) => held.has(id));
+      if (known && cs.todoId && todos('resolveAnswered')) { try { userTodos.resolveAnswered([cs.todoId], 'channel-api'); } catch (e) { log.warn(`[channel-api-cards] a card's item did not end (${(e && e.message) || e}) — kept, ended at the next pass`); continue; } }
+      delete state.cards[k]; dirty = true;
+    }
     if (dirty) save();
   }
   /** Serialized: a sweep's own reject broadcasts again, which queues one more pass behind this one. */

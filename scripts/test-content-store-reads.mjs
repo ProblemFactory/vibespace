@@ -457,13 +457,13 @@ console.log('AP [channels/api-proposals.json] the pending API proposals, the dec
       const CF = path.join(d, 'channels', 'api-cards.json'), cardsBefore = disk(CF), n0 = openCards(d);
       const c = CARDS.create({ dataDir: d, api: a, userTodos: todos(d), now: () => Date.now(), timer: false, log: quiet });
       await c.sync(); c.stop(); await landedAll();   // B-574d: a cards write while held would land after — read once landed
-      ok(cardsBefore !== null && disk(CF) === cardsBefore && openCards(d) === n0 && n0 === 2, 'AP2 THE REMOVER (the cards\' sync drops its rows of proposals the view no longer names): while held it removes ZERO — its file byte for byte, both For-you items open', { n0, after: openCards(d) });
+      ok(cardsBefore !== null && disk(CF) === cardsBefore && openCards(d) === n0 && n0 === 1, 'AP2 THE REMOVER (the cards\' sync drops its rows of proposals the view no longer names): while held it removes ZERO — its file byte for byte, the For-you item open (r5809: the two waiting calls of one conversation and account are ONE item, the card of many\'s)', { n0, after: openCards(d) });
     },
     remover: async ({ d, inst }) => {
       const n0 = openCards(d);
       const c = CARDS.create({ dataDir: d, api: inst, userTodos: todos(d), now: () => Date.now(), timer: false, log: quiet });
       await c.sync(); c.stop();
-      ok(n0 === 2 && openCards(d) === 2, 'AP5 after torn bytes (kept aside, the list empty) the cards\' sync drops only its DERIVED link rows: the person\'s For-you items stay, none closed', { n0, after: openCards(d) });
+      ok(n0 === 1 && openCards(d) === 1, 'AP5 after torn bytes (kept aside, the list empty) the cards\' sync drops only its DERIVED link rows: the person\'s For-you item stays (r5809: the card of many\'s one item), never closed', { n0, after: openCards(d) });
     },
   });
 }

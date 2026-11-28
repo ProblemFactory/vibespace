@@ -44,6 +44,7 @@ import { restartRefusalWords } from './browser-build-model.js'; // B-53df: the b
 import { PROXY_REFUSALS } from './browser-proxy-model.js'; // B-7aef (主开发 r2863): the restart's proxy refusal …
 import { sayProxyRefusal } from './browser-proxy-dialog.js'; // … said with ITS press (the profile's own move, aimed at the id the hub's answer names)
 import { humanRefusalText } from '../browser-human.js'; // B-53df: … the person's own browsing words first (PURE)
+import { showApiAccessDialog } from './channel-api-dialog.js'; // r5809: a card of many's item opens THAT account's API access, where the card waits
 import { heldRefusalText } from './channel-api-card-view.js'; // the follow-owed read: an unknown Task Group refusal in the page's words
 import { titleWords } from '../channel-api-card.js'; // PURE (lane card-grammar-exceptions): a raw-API proposal's item says its card's title
 import { postSecretAnswer, answerJobSecrets } from './vault-paste-box.js'; // lane vault-paste-request: a paste request's answer (the value rides ONE body, never a toast)
@@ -209,7 +210,7 @@ export function inboxModel(app) {
   // lane ui-needs-a-button pick 6: THE OPENERS a registry row's `door` names (src/foryou-actions.js doorOf — a pointer whose
   // question lives in a window of its own: the account's composed messages awaiting approval live in the Outbox). A registry
   // read, never a type-literal branch (§78); a door with no opener here is no door (no button, no jump)
-  const ROW_DOORS = { outbox: () => app.openChannelOutbox?.(), storage: (item) => app.openMountReauth?.(item && item.action ? item.action.mountId : null) /* B-e40d: a replaced preset client's Re-authorize */, oat: (item) => app.openOatDialog?.(item && item.action ? item.action.accountId : null) };   // B-8703 (r4450): the identity check's items open THAT account's long-lived token dialog
+  const ROW_DOORS = { outbox: () => app.openChannelOutbox?.(), apiAccess: (item) => (item && item.action && item.action.cred ? showApiAccessDialog(app, String(item.action.cred)) : null) /* r5809: a card of many */, storage: (item) => app.openMountReauth?.(item && item.action ? item.action.mountId : null) /* B-e40d: a replaced preset client's Re-authorize */, oat: (item) => app.openOatDialog?.(item && item.action ? item.action.accountId : null) };   // B-8703 (r4450): the identity check's items open THAT account's long-lived token dialog
   const rowDoorOf = (item) => { const d = doorOf(item); return d && typeof ROW_DOORS[d.opens] === 'function' ? d : null; };
   /** Go to where an item is answered. `close` = the calling surface's own
    *  "I am leaving" (the popup hides itself; the window stays). */
