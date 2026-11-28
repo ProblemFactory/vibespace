@@ -34,7 +34,7 @@ const REDIRECTS_MAX = 5;                   // redirects one call follows, each t
 const REDIRECT_STATUSES = Object.freeze([301, 302, 303, 307, 308]);   // the statuses whose Location is judged (others answer as is)
 const BUDGET_DEFAULT = Object.freeze({ perMin: 30, perDay: 1000 });
 const SHOWN_BODY_MAX = 4 * 1024;           // the proposal card shows this much of a body; "N KB more" after
-const PENDING_MAX = 10;                    // one conversation's proposals waiting on one credential (more = api_budget)
+const PENDING_MAX = 25;                    // one conversation's proposals waiting on one credential (more = api_budget) — the owner's word (r5735, lane bl-proposals): the card of many's length, and the most one bulk press covers (src/channel-api-group.js PRESS_MAX); was 10
 
 /** THE DECLARED ROW of a credential (`cred.api`): `hosts[0]` is the default, a call may name another of the row
  *  (`--host`), never one outside it; `readByPost` = the vendor's read-by-POST paths; `sensitive` = always a proposal.

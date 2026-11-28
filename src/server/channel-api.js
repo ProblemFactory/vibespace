@@ -19,6 +19,7 @@ const HOLD = require('../store-read-hold.js');   // 主开发 r3005 (the content
 const path = require('path');
 const crypto = require('crypto');
 const F = require('../channel-api.js');
+const G = require('../channel-api-group.js');   // r5730 / r5731 (lane bl-proposals): one press for many — the cover's ONE judge
 const { toAgentText } = require('../peer-text.js');
 const { redactSecrets, REDACTED } = require('../secret-shapes.js');
 
@@ -668,6 +669,28 @@ function create({ dataDir, engine, getMounts = () => null, fetchFn = (typeof fet
     if (!landed) return notOnDisk('The card was rejected');
     return { ok: true, proposal: proposalView(p) };
   }
+  /** r5730 / r5731 (the owner's yes, r5735 — lane bl-proposals): ONE PRESS FOR MANY — a card of many's bulk press. WHAT RUNS IS WHAT
+   *  WAS SHOWN: src/channel-api-group.js judgeCover over the records (each line still waiting, of the card's conversation and account,
+   *  of a class a press may cover, its digest the one drawn), each through the ONE approve door (its own digest check, the body re-read
+   *  and checked, its audit line, its receipt), one after another; every other line said by its name (changed, came after the press,
+   *  asks alone, another pair's, gone, past the bound), nothing of it decided. `press` = {conv, cred, items: [{id, shown}]}. */
+  const coverList = () => Object.values(state.proposals).map((p) => ({ id: p.id, status: p.status, decidedBy: p.decidedBy || null, cred: p.cred, conv: p.conv, sensitive: p.sensitive || null, digest: (p.frozen && p.frozen.digest) || null }));
+  const coverFacts = (j) => ({ changed: j.changed, after: j.after, alone: j.alone, gone: j.gone, foreign: j.foreign, over: j.over });
+  async function approveMany(press, { by = 'user' } = {}) {
+    if (hold.held()) return heldRefusal();
+    const j = G.judgeCover(press, coverList());
+    const shown = new Map((Array.isArray(press && press.items) ? press.items : []).map((it) => [String((it && it.id) || ''), it && it.shown]));
+    const ran = [];
+    for (const id of j.run) { const r = await approve(id, { by, digest: shown.get(id) }); ran.push({ id, ok: !!(r && r.ok), ...(r && !r.ok ? { code: r.code || null } : {}) }); }
+    return { ok: true, ran, ...coverFacts(j) };
+  }
+  /** …and «Deny these n»: the lines drawn, under the same judge (a line that came after, or changed, is not denied by it). */
+  function denyMany(press, { by = 'user', reason = null } = {}) {
+    if (hold.held()) return heldRefusal();
+    const j = G.judgeCover(press, coverList());
+    const denied = j.run.map((id) => { const r = reject(id, { reason, by }); return { id, ok: !!(r && r.ok) }; });
+    return { ok: true, denied, ...coverFacts(j) };
+  }
   function revokeShape(id) {
     if (hold.held()) return heldRefusal();
     const n = state.shapes.length;
@@ -686,7 +709,7 @@ function create({ dataDir, engine, getMounts = () => null, fetchFn = (typeof fet
     save(); notifyOwner([]);
   });
   const close = () => { try { offShapeLift(); } catch { } hold.stop(); };
-  return { creds, docs, call, proposalFor, logFor, ownerView, frozenFactsOf, moveBodies, bodyFileOf, setTiers, approve, resubmit, reject, revokeShape, auditTail, pending, close, isHeldUnread: () => !!hold.held(), heldWords: () => hold.words(), _hold: hold };
+  return { creds, docs, call, proposalFor, logFor, ownerView, frozenFactsOf, moveBodies, bodyFileOf, setTiers, approve, approveMany, denyMany, resubmit, reject, revokeShape, auditTail, pending, close, isHeldUnread: () => !!hold.held(), heldWords: () => hold.words(), _hold: hold };
 }
 
 module.exports = { create, AUDIT_RING_BYTES, TAIL_LINES, TAIL_BYTES };
