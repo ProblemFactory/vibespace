@@ -222,9 +222,22 @@ function resetFacts(pool, scene, park, aPark) {
   const dd = decide(READ_A, pool, aPark, { ...left, proactive: pool.hot, hot: pool.hot });
   bump(RESET.iii, dd && dd.to ? `moves the default to ${desc(dd.to)} (${dd.reason})` : `keeps the default on ${desc(aPark)} (${dd ? dd.reason : '-'})`);
 }
-// PLACE 3 (r5239 (2): OUT of this unit, named apart, never counted as cured): the soft band moves a conversation in the middle of a turn
-// on a cold cache, off a member that can still serve, where nobody pays — the letter of I7 the release breaks; counted here, judged not
-let place3 = 0; const place3Ex = [];
+// PLACE 3 (B-d74f, 主开发 r5766 — it replaces r5239 (2)'s «counted, never judged»): THE LAW — IN A TURN, NOTHING MOVES A CONVERSATION WITH
+// A WARM CACHE OFF A MEMBER THAT CAN STILL SERVE. A cold one loses nothing by a move and moves at once, running or paused (the owner's
+// words of 2026-09-22; round 3's ruling; test-pool-auto G1 (1) stands as written). JUDGED over the pools where nobody pays: every in-turn
+// decision that moves a conversation off a member that can serve has a cold cache — 0 warm; the cold ones counted BY KIND (the jump to a
+// sooner reset; the soft band's move — the old label named only the soft band). The red: a decide with the warm hold taken out
+const P3 = { cold: new Map(), warm: [], pools: [] };
+const p3Kind = (d) => (d.reason === 'edf' ? 'the jump to a sooner reset (edf)' : d.reason === 'exhausted' && d.band === 'soft' ? "the soft band's move" : `${d.reason}/${d.band || '-'}`);
+function place3Check(mod, pool, cur, scene, into) {
+  for (const w of IN_TURN) {
+    const dw = decide(mod, pool, 'm0', { warm: w });
+    if (!dw.to || !hasQuota(cur)) continue;
+    if (w.warm) { into.warm.push(`${scene.cur} | ${scene.others} | ${scene.hot} → ${fmt(pool.st.get(dw.to))} (${dw.reason}/${dw.band || '-'})`); continue; }
+    const k = p3Kind(dw); into.cold.set(k, (into.cold.get(k) || 0) + 1);
+    if (into.pools.length < 60) into.pools.push({ pool, cur, scene });   // the scenes the red replays with a warm cache
+  }
+}
 // I1, I2 and I7 on the pools where NOBODY pays (r5165 / r5239): the decision's landing, the walks' own checks, the one place
 function plainChecks(pool, cur, others, scene) {
   const S = (id) => pool.st.get(id), d = decide(P, pool, 'm0'), anyQuota = others.some(hasQuota);
@@ -240,7 +253,7 @@ function plainChecks(pool, cur, others, scene) {
     const pd = place(S(d.to)), pr = r0 ? place(S(r0)) : null, pf = fb && !keptShape(others) ? place(S(fb)) : (fb ? pd : null);   // r5252: the kept shape's fallback, named apart
     if (pr !== pd || pf !== pd) miss('I1', scene, `places, nobody paying: decision ${pd}, list ${pr}, fallback ${pf}`, `the decision lands on ${fmt(S(d.to))}, the list's head is ${r0 ? fmt(S(r0)) : 'nobody'}, the fallback ${fb ? fmt(S(fb)) : 'nobody'}`);
   }
-  for (const w of IN_TURN) { const dw = decide(P, pool, 'm0', { warm: w }); if (dw.to && hasQuota(cur)) { place3++; if (place3Ex.length < 3) place3Ex.push(`${scene.cur} | ${scene.others} | ${scene.hot} | ${w.warm ? 'warm' : 'cold'} cache → ${fmt(S(dw.to))} (${dw.reason}/${dw.band || '-'})`); } }
+  place3Check(P, pool, cur, scene, P3);
 }
 let pools = 0, payingPools = 0, plainPools = 0;
 for (const against of [false, true]) for (const cur of STATES) for (const ms of multisets) for (const hot of [false, true]) for (const setting of [false, true]) {
@@ -368,8 +381,17 @@ else ck(`r5252 reading A (a copy without the kept park) is read, and its money p
 console.log(`  · r5252, the kept shape: ${keptApart} fallback answers where nobody pays and no candidate can serve — the release's park, the walks' fallback checks named apart there`);
 console.log("  · r5252, the clock just past the walled ordinary member's weekly reset, in those states:");
 for (const [k, label] of [['i', '(i) the RELEASE starts a new conversation on'], ['ii', "(ii) reading A's tree starts it on"], ['iii', "(iii) reading A's own default pass (maybePoolAutoSwitchForPool → decideDefault)"]]) console.log(`    ${label}: ` + [...RESET[k]].map(([w, n]) => `${w} ×${n}`).join(' · '));
-// PLACE 3 (r5239 (2)): OUT of this unit — counted, never judged; the line names it apart
-console.log(`  · place 3, out of this unit (r5239): ${place3} decisions in a turn move a conversation off a member that can serve, where nobody pays (the soft band on a cold cache); first: ${place3Ex.join(' ;; ') || 'none'}`);
+// PLACE 3 (B-d74f, 主开发 r5766): judged — 0 warm; the cold moves by kind; RED a decide with the warm hold taken out, replayed over the
+// scenes where this tree moved a cold conversation, now with a warm cache
+{ const n = [...P3.cold.values()].reduce((a, b) => a + b, 0), byKind = [...P3.cold.entries()].sort((x, y) => y[1] - x[1]).map(([k, c]) => `${c} ${k}`).join(', ');
+  ck(`PLACE 3 (B-d74f, r5766): in a turn nothing moves a conversation with a WARM cache off a member that can still serve, where nobody pays — ${P3.warm.length} warm; the ${n} moves in a turn have a cold cache and lose nothing (they move at once, running or paused): ${byKind || 'none'}${P3.warm.length ? ` — first warm: ${P3.warm.slice(0, 3).join(' ;; ')}` : ''}`, P3.warm.length === 0);
+  const SRC = fs.readFileSync(path.join(REPO, 'src/account-pool-auto.js'), 'utf8');
+  const noHold = M.load('src/account-pool-auto.js', anchored(anchored(SRC,
+    "    if (warm && warm.warm) return none('warm-cache', { agoSec: warm.agoSec, ttlSec: warm.ttlSec, ...(warm.inFlight ? { inFlight: true } : {}), wouldTo: bestSettle.id, wouldToName: bestSettle.name });\n", '', "the jump's warm hold"),
+    '    if (warm && warm.inTurn && (warm.warm || curPayingOnly)) {\n', '    if (warm && warm.inTurn && curPayingOnly) {\n', "the soft band's warm defer"), 'place3-no-warm-hold');
+  const R3 = { cold: new Map(), warm: [], pools: [] };
+  for (const x of P3.pools) place3Check(noHold, x.pool, x.cur, x.scene, R3);
+  ck(`PLACE 3 RED: a decide with the warm hold taken out moves ${R3.warm.length} of ${P3.pools.length} replayed conversations with a WARM cache, in a turn, off a member that can serve — read red by the same leg (first: ${R3.warm[0] || '-'})`, P3.pools.length > 0 && R3.warm.length > 0); }
 
 // THE WALKS' REDs (r4903 M1): with its tier sort taken out — the device list's last tier back on the release's own sort, the fallback
 // without its tier key — the walks' own checks go red over the arrangement against the tiers (a cold pool, the setting off)
