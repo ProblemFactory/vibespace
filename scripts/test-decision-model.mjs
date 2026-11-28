@@ -594,10 +594,20 @@ console.log('⑳ THE ONE-SHOT BODY (lane judge-one-shot-body) — the PURE helpe
   process.on('exit', () => { try { fs.rmSync(ROOT, { recursive: true, force: true }); } catch { } });
   const wire = [];
   let plan = [], OTHER = 0;
-  const fake = (srv) => http.createServer((req, res) => {
+  // B-3dbd (lane bl-tests-e, 主开发 r5726): THE JUDGE's OWN PATH. On a shared test machine another process reached a fake's
+  // loopback port (0-byte requests with no key, which the engine never sends: its one fetch carries the key and its bytes) and
+  // took the case's planned answer — «a reset» read 1 + 5 requests, «a hang» answered ok. The fakes' base URL now carries a
+  // path of this run's own (the engine appends its dialect's path to it, src/decision-model.js urlOf): a request outside it
+  // is FOREIGN — answered 404, never given a planned answer, never counted, named in the law's mark
+  const TOK = '/dm-' + require('crypto').randomBytes(6).toString('hex');
+  const foreign = [];
+  let arrived = 0;
+  const fake = (srv, { ownPath = true } = {}) => http.createServer((req, res) => {
     const chunks = []; req.on('data', (c) => chunks.push(c));
     req.on('end', () => {
+      arrived++;
       const raw = Buffer.concat(chunks);
+      if (ownPath && !String(req.url).startsWith(TOK + '/')) { foreign.push({ srv, method: req.method, url: req.url, len: raw.length, key: !!req.headers.authorization }); res.writeHead(404); return res.end(); }
       wire.push({ srv, url: req.url, len: raw.length, cl: req.headers['content-length'], te: req.headers['transfer-encoding'] || '', auth: req.headers.authorization || '', raw: raw.toString('utf8') });
       const j = (s, o) => { res.writeHead(s, { 'content-type': 'application/json' }); res.end(JSON.stringify(o)); };
       const b = srv === 'other' ? 'ok' : plan.length ? plan.shift() : 'ok';
@@ -609,21 +619,24 @@ console.log('⑳ THE ONE-SHOT BODY (lane judge-one-shot-body) — the PURE helpe
     });
   });
   const listen = (s) => new Promise((r) => s.listen(0, '127.0.0.1', () => r(s.address().port)));
-  const orSrv = fake('or'), otherSrv = fake('other');
+  const orSrv = fake('or'), otherSrv = fake('other'), relSrv = fake('or', { ownPath: false });   // relSrv: the release's fake (every request given the plan)
   const OR = await listen(orSrv);
   OTHER = await listen(otherSrv);
+  const REL = await listen(relSrv);
   const KEY = ['sk-or-v1-', 'd'.repeat(40)].join('');   // built at runtime (the tree's secret scan reads literals)
   const Q = [{ type: 'predicate', name: 'q1', instructions: 'Does the text ask the reader to pay something?' }];
   let en = 0;
-  const judgeOnce = async (Engine, answers, timeoutMs = 15000) => {
+  const judgeOnce = async (Engine, answers, timeoutMs = 15000, { port = OR, before = null } = {}) => {
     const dataDir = path.join(ROOT, `e${++en}`); fs.mkdirSync(dataDir, { recursive: true });
-    const e = Engine.create({ dataDir, integrations: { resolveIntegration: () => ({ values: { provider: 'openrouter', apiKey: KEY }, source: 'user' }) }, baseUrlFor: { openrouter: `http://127.0.0.1:${OR}` }, now: () => Date.UTC(2026, 9, 14, 12), tzOffset: () => 0, timeoutMs, log: { log() { }, warn() { }, error() { } } });
+    const e = Engine.create({ dataDir, integrations: { resolveIntegration: () => ({ values: { provider: 'openrouter', apiKey: KEY }, source: 'user' }) }, baseUrlFor: { openrouter: `http://127.0.0.1:${port}${TOK}` }, now: () => Date.UTC(2026, 9, 14, 12), tzOffset: () => 0, timeoutMs, log: { log() { }, warn() { }, error() { } } });
     e.attachPlugin({ peek: () => ({ enabled: true }), settings: () => ({ dailyBudgetCents: 100, rules: true }) });
     plan = [...answers]; const k = wire.length;
+    const placed = before ? await before() : true;   // the race at will: a foreign request placed before the judge's own
+    if (!placed) { plan = []; return { why: 'not-placed', got: wire.slice(k), placed }; }
     const r = await e.judge('rule', { body: 'Please pay the invoice by Friday.', thread: [] }, { questions: Q }).catch((x) => ({ ok: false, why: `threw ${x.message}` }));
     await new Promise((res) => setTimeout(res, 60));   // a re-send would land after the answer — wait for it
     plan = [];
-    return { why: r.ok ? 'ok' : r.why, got: wire.slice(k) };
+    return { why: r.ok ? 'ok' : r.why, got: wire.slice(k), placed };
   };
   const base = await judgeOnce(DE, ['ok']);
   const SENT = base.got.length === 1 ? base.got[0].raw : '';
@@ -632,18 +645,20 @@ console.log('⑳ THE ONE-SHOT BODY (lane judge-one-shot-body) — the PURE helpe
   const CASES = [[[421], 'vendor-error', '421 once'], [[421, 421], 'vendor-error', '421 twice'], [[{ redirect: 303 }], 'redirect', 'a 303 to another origin'], [[{ redirect: 307 }], 'redirect', 'a 307 to another origin'], [['reset'], 'backoff', 'a reset'], [['hang'], 'backoff', 'a hang (the 250 ms timeout)']];
   /** each case through `Engine` → the cases whose wire broke the law: ≠ 1 request, a request elsewhere, a body ≠ the
    *  baseline's bytes, a length ≠ the bytes (or chunked), an empty request carrying the key, a why ≠ the named one */
-  const law = async (Engine, { first = false } = {}) => {
-    const broke = [];
+  const law = async (Engine, { first = false, port = OR, before = null } = {}) => {
+    const broke = []; let unplaced = 0;
     for (const [answers, want, name] of CASES) {
-      const { why, got } = await judgeOnce(Engine, answers, answers[0] === 'hang' ? 250 : 15000);
+      const { why, got, placed } = await judgeOnce(Engine, answers, answers[0] === 'hang' ? 250 : 15000, { port, before });
+      if (!placed) { unplaced++; continue; }
       const bad = got.length !== 1 || got.some((q) => q.srv !== 'or' || q.raw !== SENT || q.len !== Number(q.cl) || q.te !== '') || got.some((q) => q.len === 0 && q.auth) || why !== want;
       if (bad) { broke.push({ name, why, want, requests: got.map((q) => `${q.srv}:${q.len}B${q.auth ? '+key' : ''}`) }); if (first) break; }
     }
-    return broke;
+    return Object.assign(broke, { unplaced });
   };
   const t0 = Date.now();
   const broke = await law(DE);
-  ok(SENT && broke.length === 0, `${CASES.map((c) => c[2]).join(' · ')} ⇒ each EXACTLY one request to OpenRouter, the body byte-identical to the baseline with its own content-length (never chunked), no empty request with the key, the named why (${Date.now() - t0} ms)`, broke);
+  const foreignSaid = () => (foreign.length ? ` — ${foreign.length} request(s) from OUTSIDE the engine reached the fakes' ports (${[...new Set(foreign.map((q) => `${q.srv} ${q.method} ${q.url} ${q.len}B${q.key ? '+key' : ''}`))].slice(0, 4).join('; ')}): answered 404, not counted` : '');
+  ok(SENT && broke.length === 0, `${CASES.map((c) => c[2]).join(' · ')} ⇒ each EXACTLY one request to OpenRouter, the body byte-identical to the baseline with its own content-length (never chunked), no empty request with the key, the named why (${Date.now() - t0} ms)${foreignSaid()}`, broke);
   ok(wire.filter((q) => q.srv === 'other').length === 0, '…and not one request reached the redirects\' other origin');
   // RED CONTROLS — copies of the engine: the old string body (lane rule-learning-fix-r2's probe: 2 requests, the second
   // empty with the key), the bytes / a Blob as the body (a source Node re-sends too), redirects followed
@@ -660,7 +675,28 @@ console.log('⑳ THE ONE-SHOT BODY (lane judge-one-shot-body) — the PURE helpe
     const b = await law(MW.load('src/server/decision-engine.js', src, `m${++i}`), { first: true });
     ok(b.length > 0, `RED CONTROL (${name}): the law breaks at ${b[0] ? `${b[0].name} ⇒ ${b[0].requests.join(' + ')} (${b[0].why})` : 'nothing'}`, b.slice(0, 1));
   }
-  orSrv.close(); otherSrv.close();
+  // THE RACE AT WILL (B-3dbd): before each case's judge, ONE foreign request — a GET with no body and no key, as the gate's
+  // red read — is PLACED on the fake's port and waited for (its arrival is the witness; a ceiling counted in polls, else
+  // that case is not placed and the leg says so). The judge's own path keeps the law whole; the release's fake (every
+  // request given the plan) under the same placement breaks it, as on the second test machine
+  const pending = []; let fn = 0;
+  const placeForeign = (port) => async () => {
+    const at = `/x-${++fn}`;   // each placed request by its own path: the witness is THAT request's arrival, never another's
+    const rq = http.request({ host: '127.0.0.1', port, method: 'GET', path: at, agent: false }, (res) => res.resume());
+    rq.on('error', () => { }); rq.end(); pending.push(rq);
+    const came = () => foreign.some((q) => q.url === at) || wire.some((q) => q.url === at);
+    for (let n = 0; n < 400 && !came(); n++) await new Promise((r) => setTimeout(r, 5));
+    return came();
+  };
+  const kept = await law(DE, { before: placeForeign(OR) });
+  const keptForeign = foreign.filter((q) => /^\/x-\d+$/.test(q.url)).length;
+  if (kept.unplaced) console.log(`  ⊘ SKIP THE RACE AT WILL — ${kept.unplaced} of ${CASES.length} placed requests never reached the fake within 400 polls — not judged`);
+  else ok(SENT && kept.length === 0 && keptForeign === CASES.length, `THE RACE AT WILL: a foreign request (GET, no body, no key) placed before each case's judge — the judge's own path keeps the law whole: ${keptForeign} of ${CASES.length} answered 404 and not counted, every case one request with its named why`, kept);
+  const relBroke = await law(DE, { port: REL, before: placeForeign(REL) });
+  for (const rq of pending.splice(0)) { try { rq.destroy(); } catch { } }
+  if (relBroke.unplaced) console.log(`  ⊘ SKIP RED CONTROL (the release's fake) — ${relBroke.unplaced} of ${CASES.length} placed requests never reached the fake within 400 polls — not judged`);
+  else ok(relBroke.length > 0 && relBroke.some((b) => b.requests.includes('or:0B')), `RED CONTROL (the release's fake: every request given the plan): the same placement breaks the law — ${relBroke.length} of ${CASES.length} cases, as the gate's red read (${relBroke[0] ? `${relBroke[0].name} ⇒ ${relBroke[0].requests.join(' + ')} (${relBroke[0].why})` : 'nothing'})`, relBroke.slice(0, 2));
+  orSrv.close(); otherSrv.close(); relSrv.close();
 }
 
 console.log('㉑ use reply-infer (lane dm-reply-infers, B-6b4b) — its row, its gates, its ONE question, its memo');
