@@ -12606,6 +12606,8 @@ export default {
   "{path} does not exist — tick «{create}» and leave the field, or pick another.": "{path} はありません —— 「{create}」にチェックしてから離れる（または Enter）か、別のものにしてください。",
   "«{text}» is not a path (a few letters search) — nothing was set.": "「{text}」はパスではありません（数文字は検索です）—— 何も設定されていません。",
   "Could not create {path}: {err}": "{path} を作成できませんでした：{err}",
+  "Making the folder…": "フォルダを作成中…",
+  "{name} was not made: another folder was still being made — make it again once that one is there": "{name} は作成されていません：別のフォルダを作成中です — そちらができてからもう一度作成してください",
   "Pick a file or folder": "ファイルまたはフォルダーを選ぶ",
   "Pick a folder": "フォルダーを選ぶ",
   "Search folders (a few letters anywhere in the path)": "フォルダーを検索（パスのどこかにある数文字）",

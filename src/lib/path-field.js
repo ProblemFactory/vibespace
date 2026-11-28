@@ -896,7 +896,7 @@ export function pathField(input, opts = {}) {
     const h = hk(); const W = world(h);
     if (!W.L.home) await (h ? pickerAsk('') : localHome());
     const x = target();
-    const K = { sel: null, open: new Set(['~']), q: '', mk: false };
+    const K = { sel: null, open: new Set(['~']), q: '', mk: false, acts: 0, wait: null };   // acts: the person's selection acts (r5715); wait: the acts a press waits at
     if (x.ok) K.sel = x.r.file ? parentOf(x.r.path) : x.r.path;
     else if (x.search) { const b = x.m.rows.find((r) => !r.isNew && !r.file); if (b) { K.q = textNow(); K.sel = b.path; } }
     if (!K.sel) { try { const m = localStorage.getItem(memKey()); if (m) K.sel = m; } catch { } }
@@ -960,48 +960,70 @@ export function pathField(input, opts = {}) {
         </div><div class="pf-pv-list">${rows || `<div class="pf-pv-more">${escHtml(y.kids ? t('No files here yet.') : t('Loading…'))}</div>`}${more}</div>`;
     }
     function footHTML() {
-      return `<span class="pf-pk-l">${escHtml(t('Chosen:'))} <b>${escHtml(K.sel)}</b></span><span class="pf-pk-r"><button type="button" class="btn-cancel" data-act="cancel">${escHtml(t('Cancel'))}</button><button type="button" class="btn-create" data-act="go">${UI_ICONS.check} ${escHtml(kind === 'file' && !L().dirs[K.sel] ? t('Choose this file') : t('Choose this folder'))}</button></span>`;
+      return `<span class="pf-pk-l">${escHtml(t('Chosen:'))} <b>${escHtml(K.sel)}</b></span><span class="pf-pk-r"><button type="button" class="btn-cancel" data-act="cancel">${escHtml(t('Cancel'))}</button><button type="button" class="btn-create" data-act="go"${goBusy() ? ' aria-busy="true"' : ''}>${goInner()}</button></span>`;
     }
+    // r5715: a press waiting on a make says the work on the pressed button itself (never disabled, no hint); painted IN PLACE at the
+    // press, so a keyboard person's focus stays on it
+    const goBusy = () => K.wait != null && K.wait === K.acts;
+    const goInner = () => (goBusy() ? escHtml(t('Making the folder…')) : `${UI_ICONS.check} ${escHtml(kind === 'file' && !L().dirs[K.sel] ? t('Choose this file') : t('Choose this folder'))}`);
+    const paintGo = () => { const b = footEl.querySelector('[data-act="go"]'); if (!b) return; b.innerHTML = goInner(); if (goBusy()) b.setAttribute('aria-busy', 'true'); else b.removeAttribute('aria-busy'); };
     const draw = () => { const sc = treeEl.scrollTop; treeEl.innerHTML = treeHTML(); treeEl.scrollTop = sc; rightEl.innerHTML = rightHTML(); footEl.innerHTML = footHTML(); };
     const select = async (p) => { K.sel = p; K.mk = false; draw(); if (!L().dirs[p] || !L().dirs[p].kids || (kind === 'file' && !L().dirs[p].files) || !L().dirs[p].files) { await listNode(p); if (K.sel === p) draw(); } };
+    // r5715 (主开发 — THE LATER ACT WINS): every road by which the PERSON moves the selection counts one act (K.acts); a make remembers
+    // the count it was sent at, and its answer — or a press waiting on it — takes the made folder only while that count stands
+    const choose = (p) => { K.acts++; return select(p); };
+    const drawTree = () => { const sc = treeEl.scrollTop; treeEl.innerHTML = treeHTML(); treeEl.scrollTop = sc; };   // the tree alone: a pane the person may be typing in is left as it is
     const toggle = async (p) => { if (K.open.has(p)) K.open.delete(p); else { K.open.add(p); if (!L().dirs[p] || !L().dirs[p].kids) await listNode(p); } draw(); };
     treeEl.addEventListener('click', (e) => {
       const tg = e.target.closest('[data-tog]'); if (tg) { e.stopPropagation(); toggle(tg.dataset.tog); return; }
-      const n = e.target.closest('[data-sel]'); if (n) { const p = n.dataset.sel; if (!K.q.trim()) K.open.add(p); select(p); }
+      const n = e.target.closest('[data-sel]'); if (n) { const p = n.dataset.sel; if (!K.q.trim()) K.open.add(p); choose(p); }
     });
-    treeEl.addEventListener('dblclick', (e) => { const n = e.target.closest('[data-sel]'); if (n) { K.sel = n.dataset.sel; go(); } });
+    treeEl.addEventListener('dblclick', (e) => { const n = e.target.closest('[data-sel]'); if (n) { K.acts++; K.sel = n.dataset.sel; go(); } });
     rightEl.addEventListener('click', async (e) => {
       const a = e.target.closest('[data-act]');
       if (a && a.dataset.act === 'mk') { K.mk = true; draw(); rightEl.querySelector('.pf-mk-name')?.focus(); return; }
       if (a && a.dataset.act === 'mk-x') { K.mk = false; draw(); return; }
       if (a && a.dataset.act === 'mk-go') { mkGo(); return; }
-      const f = e.target.closest('[data-file]'); if (f) { K.sel = f.dataset.file; footEl.innerHTML = footHTML(); rightEl.querySelectorAll('.pf-pv-row.sel').forEach((x) => x.classList.remove('sel')); f.classList.add('sel'); return; }
-      const d = e.target.closest('[data-sel]'); if (d) { K.open.add(K.sel); select(d.dataset.sel); }
+      const f = e.target.closest('[data-file]'); if (f) { K.acts++; K.sel = f.dataset.file; footEl.innerHTML = footHTML(); rightEl.querySelectorAll('.pf-pv-row.sel').forEach((x) => x.classList.remove('sel')); f.classList.add('sel'); return; }
+      const d = e.target.closest('[data-sel]'); if (d) { K.open.add(K.sel); choose(d.dataset.sel); }
     });
     rightEl.addEventListener('keydown', (e) => { if (e.target.classList.contains('pf-mk-name') && e.key === 'Enter' && !imeOwnsKey(e) && !e.isComposing) { e.preventDefault(); mkGo(); } });
-    // r5671 (主开发 — WHAT A PERSON MADE IS WHAT THEIR NEXT PRESS COMMITS): the make in flight, ONE a picker (a second Enter is the same
-    // make). The made folder is SELECTED ON THE MKDIR's OWN ANSWER — known in this page's world at once, as the field's own create at use
-    // marks it (ensure) — and the parent's re-listing FOLLOWS it, deciding nothing about the selection; a failed make selects nothing
-    // and says why where it always did. → { ok: true, path } | { ok: false }
-    let making = null;
+    // r5671 + r5715 (主开发 — WHAT A PERSON MADE IS WHAT THEIR NEXT PRESS COMMITS, UNLESS THEIR OWN LATER ACT CHOSE SOMETHING ELSE): the
+    // make in flight, ONE a picker (a second Enter is the same make; a second NAME asked meanwhile is said, never dropped unsaid). The make
+    // remembers the person's selection acts it was sent at. Its answer marks the made folder in this page's world (as the field's own
+    // create at use does, the world's revision moved) and SELECTS it only while those acts stand: a person who chose another folder
+    // meanwhile keeps it, the tree shows the made folder. The parent's re-listing follows, deciding nothing. A make that fails says why where
+    // the make speaks, or (that place gone: another folder chosen, the box or the picker closed) in a toast, never nowhere.
+    // → { ok: true, path } | { ok: false }
+    let making = null, makingAt = 0, makingName = '';
+    const sayMk = (words) => {
+      const m2 = shell.live() && rightEl.querySelector('.pf-pv-mk');
+      if (!m2) { showToast(words, { type: 'error' }); return; }
+      const er = m2.querySelector('.pf-bad') || m2.appendChild(Object.assign(document.createElement('span'), { className: 'pf-bad' })); er.textContent = words;
+    };
     function mkGo() {
-      if (making) return making;
       const inp = rightEl.querySelector('.pf-mk-name'); const nm = String(inp && inp.value || '').trim();
+      if (making) {
+        if (nm && nm !== makingName) sayMk(t('{name} was not made: another folder was still being made — make it again once that one is there', { name: nm }));
+        return making;
+      }
       if (!nm || /[\\/]/.test(nm) || nm === '.' || nm === '..') { inp?.focus(); return Promise.resolve({ ok: false }); }
       const dir = L().dirs[K.sel] ? K.sel : parentOf(K.sel);
       const np = (dir === '~' ? '~/' : dir + '/') + nm;
+      const at = K.acts;
       const mine = (async () => {
         const r = await fetchJson('/api/mkdir', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path: fromTilde(L().home, np), host: hk() || undefined }) });
-        if (!r || r.error) { const m2 = rightEl.querySelector('.pf-pv-mk'); if (m2) { const er = m2.querySelector('.pf-bad') || m2.appendChild(Object.assign(document.createElement('span'), { className: 'pf-bad' })); er.textContent = t('Could not create {path}: {err}', { path: np, err: (r && r.error) || t('server unreachable') }); } return { ok: false }; }
-        const Lw = L();
+        if (!r || r.error) { sayMk(t('Could not create {path}: {err}', { path: np, err: (r && r.error) || t('server unreachable') })); return { ok: false }; }
+        const W = world(hk()), Lw = W.L;
         if (!Lw.dirs[np]) Lw.dirs[np] = { kids: [], fileCount: 0, mtime: Date.now() };
-        if (Lw.dirs[dir] && Array.isArray(Lw.dirs[dir].kids) && !Lw.dirs[dir].kids.includes(nm)) Lw.dirs[dir].kids.push(nm);   // (the field's own mark's shape)
-        K.open.add(dir);
-        select(np);   // the made folder, now — its own listing (the preview) follows
-        listNode(dir).then(() => { if (st.picker && st.picker.live && st.picker.live()) draw(); }, () => { });   // …and the parent's re-listing, deciding nothing
+        if (Lw.dirs[dir] && Array.isArray(Lw.dirs[dir].kids) && !Lw.dirs[dir].kids.includes(nm)) Lw.dirs[dir].kids.push(nm);
+        moved(W);
+        if (K.acts === at) { K.open.add(dir); select(np); }   // the selection as the make found it: the made folder, now (its own listing, the preview, follows)
+        else if (shell.live()) drawTree();
+        listNode(dir).then(() => { if (!shell.live()) return; if (K.acts === at) draw(); else drawTree(); }, () => { });
         return { ok: true, path: np };
       })();
-      making = mine;
+      making = mine; makingAt = at; makingName = nm;
       mine.then(() => { if (making === mine) making = null; }, () => { if (making === mine) making = null; });
       return mine;
     }
@@ -1010,14 +1032,20 @@ export function pathField(input, opts = {}) {
     qIn.addEventListener('input', () => { if (qIn._c) return; K.q = qIn.value; clearTimeout(qTimer); draw(); qTimer = setTimeout(() => { const save = input.value; pickerAsk(K.q).then(() => { if (input.value === save) draw(); }); }, DEBOUNCE_MS); });
     qIn.addEventListener('compositionstart', () => { qIn._c = true; });
     qIn.addEventListener('compositionend', () => { qIn._c = false; qIn.dispatchEvent(new Event('input')); });
-    // r5671: EVERY ROAD INTO THE COMMIT (the foot's «Choose this folder», a double click on a node) made while a make is out is ATTENDED —
-    // it waits for that make's own answer and commits the made folder; a make that fails commits nothing (its error is said in the make's
-    // own place) and the picker stays open. Never refused, never a disabled button: a person's press waits for our round trip only.
+    // r5671 + r5715: A PRESS made while a make is out, the selection as the make found it, WAITS for that make's own answer and commits the
+    // made folder (the pressed button says the work meanwhile: no disabled button, no hint); a make that fails commits nothing (its error
+    // is said) and the picker stays open. A press after the person chose ANOTHER folder (a click then the press, or a double click)
+    // commits that choice at once, never waiting. While a press waits, the person's own later act decides: a Cancel commits nothing, a
+    // folder chosen again stays chosen in the open picker.
     async function go() {
-      if (making) {
+      if (making && K.acts === makingAt) {
+        const at = K.acts;
+        K.wait = at; paintGo();
         const m = await making.catch(() => ({ ok: false }));
+        if (K.wait === at) K.wait = null;
         if (typeof shell.live === 'function' && !shell.live()) return;   // closed meanwhile (a Cancel after the press): the later act wins, nothing committed
-        if (!m || !m.ok) return;
+        if (K.acts !== at) return;
+        if (!m || !m.ok) { paintGo(); return; }
         K.sel = m.path;
       }
       try { localStorage.setItem(memKey(), L().dirs[K.sel] ? K.sel : parentOf(K.sel)); } catch { }

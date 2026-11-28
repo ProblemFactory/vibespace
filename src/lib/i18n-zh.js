@@ -12607,6 +12607,8 @@ export default {
   "{path} does not exist — tick «{create}» and leave the field, or pick another.": "{path} 不存在 —— 勾上「{create}」再离开（或回车），或换一个。",
   "«{text}» is not a path (a few letters search) — nothing was set.": "「{text}」不是一个路径（几个字是在找）—— 什么都没定。",
   "Could not create {path}: {err}": "没能创建 {path}：{err}",
+  "Making the folder…": "正在新建文件夹…",
+  "{name} was not made: another folder was still being made — make it again once that one is there": "{name} 没有新建：另一个文件夹还在新建 —— 等它建好后再建一次",
   "Pick a file or folder": "选文件或文件夹",
   "Pick a folder": "选文件夹",
   "Search folders (a few letters anywhere in the path)": "搜文件夹（路径里任何位置的几个字）",
