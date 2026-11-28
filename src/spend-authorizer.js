@@ -677,6 +677,9 @@ function authorizeUnattendedSpend({
   // this slot is `need` and whose whole size is `instanceNeed` — so a cap is checked against what the batch WILL spend,
   // never against its first turn. need = 1 is the old rule exactly (`used + 1 > cap` ⇔ `used >= cap`).
   need = 1, instanceNeed = need,
+  // B-87fd item (1), THE POOL's OWN SETTING (主开发 r5525 (2)): this conversation's pool STOPPED it under «never» (the stop fact the hold's act
+  // writes, kind 'pool-waits': every member that could take it bills — the waits with nowhere free, and the removed member's under «never»)
+  poolWaits = false,
 } = {}) {
   const L = { ...BUDGET_DEFAULTS, ...(limits || {}) };
   const key = identity && identity.key ? String(identity.key) : null;
@@ -727,6 +730,11 @@ function authorizeUnattendedSpend({
   // ATTENDED (lane owner-press-attended): a person's per-occurrence press — the BUDGET neither refuses nor counts it.
   // Answered BEFORE the caps (a full hour of stamps does not refuse it) and with no hold (spend-guard reads `attended`).
   if (isAttended(reason)) return { ok: true, attended: true, why: null, detail: null, retryAfter: 0, counts, inFlight, limits: L, reason, identity: identity || null };
+  // B-87fd item (1), THE POOL's OWN SETTING (主开发 r5525 (2)): A CONVERSATION ITS POOL STOPPED UNDER «NEVER» TAKES NO TURN NOBODY TYPED. A
+  // person's own typed turn is no spend reason (it is that person's act), a person's press is answered above, and the pool's own continue at
+  // a reset goes onto a member that bills nothing (that conversation is parked and armed, never stopped). A tightening only: under «allow»
+  // the stop cannot exist, so every other verdict is the release's
+  if (poolWaits) return no('pool-waits', `this conversation's pool waits by its own setting rather than bill (every member that could take it bills), so no turn nobody typed goes out on ${name} — only a person's own message sends it on`);
   // r3136 (主开发 r3146 (3)) — THE ACCOUNT's USAGE READING CANNOT BE TOLD: its file could not be read, or after torn bytes its overage
   // (claude) or its spend control (codex) is not stated again — whether this turn would bill paid overage is unknown, so an
   // UNATTENDED turn waits (a tightening). A person's attended press is answered above; a person's typed turn is no spend reason.
@@ -1013,6 +1021,7 @@ const REFUSAL_WORDS = Object.freeze({
   'ledger-unreadable': Object.freeze(['VibeSpace held {producer} in «{conversation}»: its record of turns nobody typed could not be read, so it counts none and starts none.', 'VibeSpace held {producer}: its record of turns nobody typed could not be read, so it counts none and starts none.']),   // B-3b0f
   'reading-unread': Object.freeze(["VibeSpace held {producer} in «{conversation}»: {account}'s usage reading cannot be told right now, so whether this turn would bill paid overage is unknown; it goes on by itself once the reading tells.", "VibeSpace held {producer}: {account}'s usage reading cannot be told right now, so whether this turn would bill paid overage is unknown; it goes on by itself once the reading tells."]),   // r3136 / r3285: the account's usage reading cannot be told (its For-you item carries the way out)
   'settings-unread': Object.freeze(['VibeSpace held {producer} in «{conversation}»: its settings could not be read, so the spending limits are not known and it starts none until they read again.', 'VibeSpace held {producer}: its settings could not be read, so the spending limits are not known and it starts none until they read again.']),   // B-225b
+  'pool-waits': Object.freeze(["VibeSpace held {producer} in «{conversation}»: its pool waits by its own setting rather than bill, and every account that could take it bills — only your own message sends it on.", "VibeSpace held {producer}: its pool waits by its own setting rather than bill, and every account that could take it bills — only your own message sends it on."]),   // B-87fd (1), the pool's own setting (r5525 (2))
   'unknown-reason': Object.freeze(['VibeSpace refused a turn nobody typed in «{conversation}»: «{producer}» is not a declared reason.', 'VibeSpace refused a turn nobody typed: «{producer}» is not a declared reason.']),
   other: Object.freeze(['VibeSpace held {producer} in «{conversation}»: the spend ceiling refused it ({why}).', 'VibeSpace held {producer}: the spend ceiling refused it ({why}).']),
 });
@@ -1050,6 +1059,7 @@ const DOOR_WORDS = Object.freeze({
   lockread: 'This is VibeSpace failing closed, not a limit: data/spend-budget.lock is there and the hub cannot read it, and the data folder refuses a new one — it may be another VibeSpace\'s. Turns nobody typed start again by themselves once it reads, or once it is removed and the folder takes a new one. Turns you type are not affected.',   // r1801 (1)
   reading: "This is VibeSpace failing closed, not a limit: the account's usage reading cannot be told. Its own item in For you says the way out (refresh the account's usage, or set its unreadable file aside); your own messages are never held.",   // r3136 / r3285
   settings: 'This is VibeSpace failing closed, not a limit: the hub could not read data/settings.json, so your limits are not known. Nothing was used up: turns nobody typed are judged again against your limits the moment the file reads again. The limits in Settings → Spending cannot help here.',   // B-225b
+  pool: "This is the pool's own setting, not a limit: «When no account with quota left can take the work» in Manage Agents → «Members & placement…». Your own messages are never held.",   // B-87fd (1), the pool's own setting (r5525 (2))
   wiring: 'This is VibeSpace failing closed, not a limit: the Usage window lists the accounts and the hub log’s [spend] lines name the conversation — the limits in Settings → Spending cannot help here.',
 });
 // lane setting-doors pick 1 (2026-11-14): a refusal that names a value names where to change it — THE ROW, as its link
@@ -1072,7 +1082,7 @@ function spendRowOf(v) {
 function spendRowLink(v) { const row = spendRowOf(v); return row ? SL.settingLink(row) : ''; }
 /** PURE. The ceiling an 80 % warning is about. */
 function warnRowOf(warn) { return warn ? SPEND_ROW_KEYS[warn.scope === 'hour' ? 'perIdentityHour' : warn.scope === 'instance' ? 'perInstanceDay' : 'perIdentityDay'] : null; }
-const ROW_DOOR = Object.freeze({ 'hour-cap': 'spending', 'day-cap': 'spending', 'instance-cap': 'spending', 'switched-off': 'spending', 'switched-off-instance': 'spending', 'cap-unset': 'unset', 'cap-unset-instance': 'unset', 'overage-in-use': 'overage', 'identity-cannot-serve': 'usage', 'spend-control-reached': 'vendor', 'identity-unknown': 'wiring', 'ledger-unreadable': 'ledger', 'ledger-held-elsewhere': 'held', 'ledger-lock-unwritable': 'lock', 'ledger-lock-unreadable': 'lockread', 'settings-unread': 'settings', 'reading-unread': 'reading', 'unknown-reason': 'wiring', other: 'wiring' });
+const ROW_DOOR = Object.freeze({ 'hour-cap': 'spending', 'day-cap': 'spending', 'instance-cap': 'spending', 'switched-off': 'spending', 'switched-off-instance': 'spending', 'cap-unset': 'unset', 'cap-unset-instance': 'unset', 'overage-in-use': 'overage', 'identity-cannot-serve': 'usage', 'spend-control-reached': 'vendor', 'identity-unknown': 'wiring', 'ledger-unreadable': 'ledger', 'ledger-held-elsewhere': 'held', 'ledger-lock-unwritable': 'lock', 'ledger-lock-unreadable': 'lockread', 'settings-unread': 'settings', 'reading-unread': 'reading', 'pool-waits': 'pool', 'unknown-reason': 'wiring', other: 'wiring' });
 const SPENT_ROWS = 6;
 const CAP_OF = Object.freeze({ 'hour-cap': ['perIdentityHour', 'hour'], 'day-cap': ['perIdentityDay', 'day'], 'instance-cap': ['perInstanceDay', 'instance'] });
 /** a producer as words: a declared reason says its `what` in the viewer's language; a legacy stamp says so */

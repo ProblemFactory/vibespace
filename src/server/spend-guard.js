@@ -661,6 +661,9 @@ function create({ dataDir, serverSetting = () => undefined, identityOf = null, l
     if (f.accountsHeld) { v.accountsHeld = f.accountsHeld; v.detail = 'the accounts list could not be read, so the account this turn would bill cannot be named — no turn nobody typed is spent until it reads'; }
     return v;
   }
+  /** B-87fd item (1), THE POOL's OWN SETTING (主开发 r5525 (2)): the conversation its pool STOPPED under «never» — the stop fact the hold's act
+   *  writes on the session (kind 'pool-waits'), read from memory: no new file read. → boolean */
+  function poolWaitsOf(s) { try { const f = s && s._stoppedBy; return !!(f && typeof f === 'object' && f.kind === 'pool-waits'); } catch { return false; } }
   function authorize({ reason, session = null, sessionId = null, sessionName = null, cid = null, identity: identityHint = null, hold: takeHold = true, now = Date.now() } = {}) {
     if (resetNotice && now - lastNoticeTry > 60 * 1000) fileResetNotice(now);   // B-23c3: a reset's notice the store could not take at boot (tried once a minute at most)
     sweepHolds(now);
@@ -671,6 +674,7 @@ function create({ dataDir, serverSetting = () => undefined, identityOf = null, l
       overage: overageFor(key), overagePolicy: overagePolicy(),
       credential: credentialFor(key), spendControl: spendControlFor(key),
       pending, ledger: ledgerFact(), now,
+      poolWaits: poolWaitsOf(session),   // B-87fd (1), the pool's own setting (r5525 (2)): read from memory, no file read
     });
     // r3060 / r3088: THE ACCOUNTS LIST UNREAD — the engine names NO identity (never a pool's own id as a fresh name whose counts
     // start at zero), so the authorizer refuses; the refusal NAMES its cause, and no counter of any real identity is touched

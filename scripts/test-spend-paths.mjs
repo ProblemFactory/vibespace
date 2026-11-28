@@ -52,7 +52,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { execFileSync } from 'node:child_process';
-import './scratch.mjs';   // FIRST (B-ba47): handed a home outside every temp root, this suite runs on a temp home of its own before any of its code
+import { anchored } from './scratch.mjs';   // FIRST (B-ba47): handed a home outside every temp root, this suite runs on a temp home of its own before any of its code
 import { gitEnvFrom } from './git-env.mjs';
 import { mutantCopies, copiesCensus, sweepLegacy } from './mutant-copy.mjs';
 import { pathToFileURL } from 'node:url';
@@ -6440,6 +6440,57 @@ console.log('\n§15 r3285: the item on the REAL For-you store, the press through
       HID.includes('-') && seen.account === true && seen.global === true && seen.machine === true && seen.models === false && seen.madeUp === false && seen.label === 'Lab box'
         && unconfirmed === 'unconfirmed' && heldLabel === 'a paired machine' && removed === false, JSON.stringify({ HID, seen, unconfirmed, heldLabel, removed }));
   }
+}
+
+// §16 B-87fd item (1), THE POOL's OWN SETTING (主开发 r5525 (2)): A CONVERSATION ITS POOL STOPPED UNDER «NEVER» TAKES NO TURN NOBODY TYPED —
+// through the money gate, the one door of every such turn: the stop fact (kind 'pool-waits', the hold's act with nowhere free) handed to the
+// PURE verdict, ONE new refusal with its own code and words. A tightening only: under «allow» the stop cannot exist
+console.log('— §16 the pool\'s own setting: a conversation its pool stopped takes no turn nobody typed (r5525 (2))');
+{
+  const ID = { key: 'sub-r5525', name: 'Paying Max' }, now = Date.now();
+  const gated = Object.keys(A.SPEND_REASONS).filter((r) => !A.SPEND_REASONS[r].attended), pressed = Object.keys(A.SPEND_REASONS).filter((r) => A.SPEND_REASONS[r].attended);
+  // (a) THE PURE RULE: every reason nobody pressed is refused by name on such a conversation; every person's press passes
+  const vs = gated.map((reason) => A.authorizeUnattendedSpend({ reason, identity: ID, poolWaits: true, now }));
+  const ps = pressed.map((reason) => A.authorizeUnattendedSpend({ reason, identity: ID, poolWaits: true, now }));
+  ok(`§16 (a) THE PURE RULE: every reason nobody pressed (${gated.length}) is refused by name on a conversation its pool stopped (pool-waits); every person's press (${pressed.length}) passes`,
+    vs.every((v) => v.ok === false && v.why === 'pool-waits') && ps.every((v) => v.ok === true && v.attended === true), JSON.stringify({ whys: [...new Set(vs.map((v) => v.why))], refusedPresses: ps.filter((v) => !v.ok).map((v) => v.reason) }));
+  const wi = A.refusalI18n(vs[0], { sessionName: 'Refactor' }), wl = A.refusalText(vs[0], { sessionName: 'Refactor' });
+  ok('§16 (a) …the one words door says it: the pool waits by its own setting and only a person\'s own message sends it on; its door is the pool\'s row, never Settings → Spending',
+    !!wi && wi.text.key === A.REFUSAL_WORDS['pool-waits'][0] && wi.door === 'pool' && /waits by its own setting/.test(String(wl)) && /Members & placement/.test(A.DOOR_WORDS.pool) && A.spendRowOf(vs[0]) === null, JSON.stringify({ key: wi && wi.text.key, door: wi && wi.door }));
+  // (b) UNDER «ALLOW» NOTHING MOVES: with the fact absent every verdict is the release's, byte for byte — every reason, and the gate's own
+  // refusals (a cap at 0, paid overage in use, a credential that cannot serve, a ledger that cannot be read)
+  const scenes = [{}, { limits: { ...A.BUDGET_DEFAULTS, perIdentityHour: 0 } }, { overage: { inUse: 'yes', ageMs: 60000 } }, { credential: { serves: 'no', state: 'expired' } }, { ledger: { unreadable: true, error: 'EIO' } }];
+  let apart = 0;
+  for (const reason of Object.keys(A.SPEND_REASONS)) for (const sc of scenes) { const base = A.authorizeUnattendedSpend({ reason, identity: ID, now, ...sc }), off = A.authorizeUnattendedSpend({ reason, identity: ID, now, ...sc, poolWaits: false }); if (JSON.stringify(base) !== JSON.stringify(off)) apart++; }
+  ok(`§16 (b) UNDER «ALLOW» NOTHING MOVES: with the fact absent every verdict is the release's, byte for byte (${Object.keys(A.SPEND_REASONS).length} reasons × ${scenes.length} scenes, ${apart} apart)`, apart === 0, String(apart));
+  const ov = A.authorizeUnattendedSpend({ reason: 'outbox-wake-now', identity: ID, poolWaits: true, overage: { inUse: 'yes', ageMs: 60000 }, now });
+  ok('§16 (b) …the gate\'s order kept: paid overage in use still refuses first (even a person\'s press), as at the release; the pool\'s stop comes after a person\'s press', ov.ok === false && ov.why === 'overage-in-use', ov.why);
+  // (c) THE GUARD hands the fact from the conversation's own stop mark (memory, no file read): each producer of a turn nobody typed is refused on
+  // such a conversation, its journal line naming the code; a person's press passes; the conversation its pool parked and armed (no stop) takes
+  // the pool's own continue at the reset. RED: today's guard (a copy that does not hand the fact) lets every one of them go out
+  const todos = () => ({ items: [], add(key, it) { this.items.push({ key, ...it }); return { id: 'ut' + this.items.length }; }, idsWhere: () => [], setStatus() { }, forSession: () => [] });
+  const mk = (mod, logs) => mod.create({ dataDir: tmpdir('vs-r5525-guard-'), serverSetting: () => undefined, identityOf: (s) => (s && s.id ? { key: s.id, name: s.id } : null), readCacheFor: () => null, getUserTodos: todos, log: (l) => logs.push(String(l)) });
+  const stopped = { id: 'sub-r5525s', name: 'Stopped by its pool', _stoppedBy: { kind: 'pool-waits', at: now, memberId: 'sub-r5525s' } };
+  const parked = { id: 'sub-r5525p', name: 'Parked on a free member' };
+  const turns = gated.filter((r) => A.SPEND_REASONS[r].turn && r !== 'automation-open');   // automation-open opens a NEW conversation: no stop to read
+  const logs = [], g = mk(guardMod, logs);
+  const gr = turns.map((reason) => g.authorize({ reason, session: stopped, hold: false }));
+  const gp = g.authorize({ reason: 'owner-channel-send', session: stopped, hold: false }), cont = g.authorize({ reason: 'auto-resume', session: parked, hold: false });
+  ok(`§16 (c) THE GUARD: every producer of a turn nobody typed (${turns.length}) is refused by name on a conversation its pool stopped, the journal line naming the code; a person's press passes; the pool's own continue at the reset (a parked conversation, no stop) goes`,
+    gr.every((v) => v.ok === false && v.why === 'pool-waits') && logs.some((l) => /refused .* — pool-waits/.test(l)) && gp.ok === true && cont.ok === true, JSON.stringify({ whys: [...new Set(gr.map((v) => v.why))], press: gp.why, cont: cont.why, logged: logs.filter((l) => /pool-waits/.test(l)).length }));
+  const GSRC = fs.readFileSync(path.join(REPO, 'src/server/spend-guard.js'), 'utf8');
+  const GLINE = "      poolWaits: poolWaitsOf(session),   // B-87fd (1), the pool's own setting (r5525 (2)): read from memory, no file read\n";
+  if (!GSRC.includes(GLINE)) ok('§16 (c) RED built (the guard\'s line that hands the fact)', false);
+  else {
+    const tlogs = [], tg = mk(MUT.load('src/server/spend-guard.js', anchored(GSRC, GLINE, '', 'the guard\'s fact (r5525)'), 'r5525-today'), tlogs);
+    const tr = turns.map((reason) => tg.authorize({ reason, session: stopped, hold: false }));
+    ok(`§16 (c) RED: today's guard (no fact handed) lets every one of them go out on the member that bills (${tr.filter((v) => v.ok).length} of ${tr.length})`, tr.length > 0 && tr.every((v) => v.ok === true), JSON.stringify(tr.map((v) => v.why)));
+  }
+  // (d) THE STOP the gate reads is written in ONE place: the hold's act under «never» with nowhere free (src/server/usage-pool-engine.js) — so
+  // under «allow» it cannot exist
+  const ENGS = fs.readFileSync(path.join(REPO, 'src/server/usage-pool-engine.js'), 'utf8');
+  const writes = ENGS.match(/noteStoppedBy\([^)]*kind: 'pool-waits'/g) || [];
+  ok(`§16 (d) the stop the gate reads is written in ONE place, the hold's act under «never» with nowhere free (${writes.length})`, writes.length === 1 && /if \(waits \|\| \(d && d\.waitsBySetting\)\) \{\n\s*try \{ noteStoppedBy\(s, \{ kind: 'pool-waits'/.test(ENGS), String(writes.length));
 }
 
 console.log(`\n${fail ? fail + ' FAILED' : 'ALL PASS'} (${pass})`);
