@@ -55,7 +55,10 @@ const REPO = path.resolve(new URL('..', import.meta.url).pathname);
 const CHROME = ['/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium', '/usr/bin/chromium-browser'].find((p) => fs.existsSync(p));
 if (!CHROME) { console.log('SKIP: no chrome'); process.exit(0); }
 let bad = 0, n = 0;
-const ok = (name, cond, got) => { n++; if (!cond) bad++; console.log(`${cond ? 'ok ' : 'BAD'} ${name}${cond ? '' : '  got ' + String(JSON.stringify(got)).slice(0, 700)}`); };
+// a failing leg carries the gate's own mark (主开发 r5665: the release's hosted run read this suite red «with no ✗ line» — its four
+// failing lines said «BAD», which the gate's red reader (ci.mjs: «its ✗ lines … before the tail») never counts, and the job log's
+// last 40 lines had cut them off): «✗ BAD <name>», so every failing leg is printed by name before the tail
+const ok = (name, cond, got) => { n++; if (!cond) bad++; console.log(`${cond ? 'ok ' : '✗ BAD'} ${name}${cond ? '' : '  got ' + String(JSON.stringify(got)).slice(0, 700)}`); };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-path-field-'));
