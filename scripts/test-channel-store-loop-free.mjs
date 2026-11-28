@@ -100,7 +100,11 @@ const ENG = require(path.join(REPO, 'src/server/channels-engine.js'));
   const names = [...new Set(stalled.map((c) => `${c.fn} ${c.path}`))];
   info(`the timer's worst lateness ${r.late} ms (a stall is ${STALL_MS} ms); ${S.calls.filter((c) => c.kind === 'write').length} write-family calls under the dir — stalled ${stalled.length}, listed ${listed.length} ${JSON.stringify(byRow)}; ${S.calls.filter((c) => c.kind === 'read').length} reads counted`);
   ok(stalled.length === 0, `(a) NO main-thread synchronous call of a moved door under the store's dir (adapters, groups, the outbox, the aliases, a new account's people + its directory, the poll-stamps snapshot)${stalled.length ? ` — STALLED: ${names.slice(0, 12).join(' · ')}` : ''}`, names);
-  ok(r.late < STALL_MS, `(a) the timer was never held a stall's length: worst lateness ${r.late} ms < ${STALL_MS} ms (one stall)`, { late: r.late });
+  // B-3dbd (lane bl-tests-e, 主开发 r5680 / r5696): the timer's lateness JUDGES the store only with its witness — a hold of a stall's
+  // length with NO stalled call under the store's dir is the machine's (the second test machine at load ~50: «worst lateness 645 ms»
+  // once in the 72 h tally), never the store's: the stall's own count above is the verdict on the store; such a run says so by name
+  if (r.late >= STALL_MS && stalled.length === 0) console.log(`  ⊘ SKIP (a) the timer's lateness — the machine held the loop ${r.late} ms with NO stalled call under the store's dir (the stall's own count above is the store's verdict) — not judged`);
+  else ok(r.late < STALL_MS, `(a) the timer was never held a stall's length: worst lateness ${r.late} ms < ${STALL_MS} ms (one stall)`, { late: r.late });
   ok(byRow['message logs'] > 0 && byRow['THE JOURNAL (the named exception)'] > 0 && byRow.audit > 0, '(a) the drive was real: the pass appended records, its stamps reached the journal, wake pace / dispatch / audit wrote — each a LISTED row, counted by name', byRow);
   ok(!!(r.paceOnFlush && r.paceOnFlush.pairs && r.paceOnFlush.pairs.a === 1 && r.dispatchOnFlush && r.dispatchOnFlush.entries && r.dispatchOnFlush.entries.d),
     '(a) U3 (B-0248): the wake-pace and dispatch ledgers are MOVED doors — no main-thread call of theirs under the stall, and each file holds its bytes once its flush() returns (through the writer)', { pace: r.paceOnFlush, dispatch: r.dispatchOnFlush });
@@ -186,7 +190,14 @@ console.log('(d) a synchronous flush behind a flying write: it waits — measure
   st.adapters.update((a) => { a.adapters[0].lastPass = { at: 1 }; }, { paced: true });
   for (let k = 0; k < 300 && !(w.stats().find((x) => x.file === st.adaptersFile) || {}).inflight; k++) await sleep(5);
   st.stamps.set('acct/c1', { lastPollAt: 99 });
-  let t0 = performance.now(); const d1 = st.stamps.flush(); const d1Ms = Math.round(performance.now() - t0);
+  // B-3dbd (主开发 r5680 / r5696): THE WRITER's OWN ANSWER is the witness — the suite's writer instance is observed (its flushSync wrapped,
+  // the product's road unchanged): when the flush gives up, the stamps file is LEFT with «its write was still held by the storage at the
+  // bound», read at the writer's own deadline — never the in-flight flag read AFTER the flush (a write landing right at the bound
+  // cleared it: «d1 false, 500 ms, flying false», two one-zone reds in the 72 h tally)
+  const flushSaid = (wr, fn) => { const f0 = wr.flushSync, box = { said: null }; wr.flushSync = (...a) => { const r = f0.apply(wr, a); box.said = r; return r; }; try { return { value: fn(), said: box.said }; } finally { wr.flushSync = f0; } };
+  const heldAtBound = (said, file) => !!(said && (said.left || []).some((x) => x.file === file && /still held by the storage/.test(x.why || '')));
+  let t0 = performance.now(); const fl1 = flushSaid(w, () => st.stamps.flush()); const d1 = fl1.value; const d1Ms = Math.round(performance.now() - t0);
+  const d1Held = heldAtBound(fl1.said, st.stamps.file);
   // r3301 (B-3dbd unit 2): d1's case is a flying write that ENDS inside the bound. Whether it did is a FACT of the writer, read in
   // the same tick the flush returned (its stats: the write still in flight or not); a run where the hold's remainder (the
   // stand-in's own write on a loaded machine) ran past the bound is SAID, not judged as d1 — (d2) judges the past-the-bound case
@@ -194,9 +205,9 @@ console.log('(d) a synchronous flush behind a flying write: it waits — measure
   const d1Disk = readJson(st.stamps.file);
   // r3446 (主开发's must): «not this run's case» ONLY when the flush HELD ITS WHOLE BOUND (its time at or past the bound, a 5 % margin,
   // by this suite's own measure). A false BEFORE the bound with the write in flight is the fault d1 exists for: RED by name
-  const judgeD1 = (x) => (x.d1 === true && x.disk ? 'green' : (!x.d1 && x.flying && x.ms >= x.bound * 0.95 ? 'not-this-case' : 'red'));
-  const v1 = judgeD1({ d1, flying: d1Flying, ms: d1Ms, bound: BOUND, disk: !!(d1Disk && JSON.stringify(d1Disk).includes('99')) });
-  if (v1 === 'not-this-case') console.log(`  · (d1) NOT THIS RUN'S CASE: the flying write was still in flight when the flush held its WHOLE bound (${d1Ms} ms of ${BOUND} ms; it returned false, as the bound says) — the case «it ends inside the bound» did not happen here, so (d1) is not judged on it`);
+  const judgeD1 = (x) => (x.d1 === true && x.disk ? 'green' : (!x.d1 && x.held && x.ms >= x.bound * 0.95 ? 'not-this-case' : 'red'));   // x.held: the writer said its write was still held at the bound
+  const v1 = judgeD1({ d1, held: d1Held, ms: d1Ms, bound: BOUND, disk: !!(d1Disk && JSON.stringify(d1Disk).includes('99')) });
+  if (v1 === 'not-this-case') console.log(`  · (d1) NOT THIS RUN'S CASE: the writer said the write in flight was still held at its bound when the flush held its WHOLE bound (${d1Ms} ms of ${BOUND} ms; it returned false, as the bound says; in flight after it: ${d1Flying}) — the case «it ends inside the bound» did not happen here, so (d1) is not judged on it`);
   else ok(v1 === 'green', `(d1) a flush behind a flying write WAITS for it, then writes (the main thread held ${d1Ms} ms — the write in flight's remainder; the bound is ${BOUND} ms)${!d1 && d1Flying ? ` — the flush GAVE UP BEFORE its bound (${d1Ms} of ${BOUND} ms) with the write in flight` : ''}`, { d1, d1Ms, d1Flying });
   unhold('adapters.json');
   // RED CONTROL (r3446): a writer copy whose flush gives up AT ONCE while a write is in flight — d1's verdict on it is RED, never «not this case»
@@ -216,12 +227,37 @@ console.log('(d) a synchronous flush behind a flying write: it waits — measure
       st2.adapters.update((a) => { a.adapters[0].lastPass = { at: 1 }; }, { paced: true });
       for (let k = 0; k < 300 && !(w2.stats().find((x) => x.file === st2.adaptersFile) || {}).inflight; k++) await sleep(5);
       st2.stamps.set('acct/c1', { lastPollAt: 99 });
-      const tR = performance.now(); const r2 = st2.stamps.flush(); rMs = Math.round(performance.now() - tR);
+      const tR = performance.now(); const fl2 = flushSaid(w2, () => st2.stamps.flush()); const r2 = fl2.value; rMs = Math.round(performance.now() - tR);
       rFlying = !!(w2.stats().find((x) => x.file === st2.adaptersFile) || {}).inflight;
-      vr = judgeD1({ d1: r2, flying: rFlying, ms: rMs, bound: BOUND, disk: false });
+      vr = judgeD1({ d1: r2, held: heldAtBound(fl2.said, st2.stamps.file), ms: rMs, bound: BOUND, disk: false });
       unhold('adapters.json'); w2.stop();
     }
     ok(!!SWg && vr === 'red', `RED CONTROL (r3446): a writer whose flush gives up AT ONCE with the write in flight (${rMs} ms of ${BOUND}; in flight ${rFlying}) is judged RED by d1, never «not this run's case»${SWg ? '' : ' — ANCHOR gone: the copy is not the control it says'}`, { vr, rMs, rFlying });
+  }
+  // THE RACE AT WILL (B-3dbd, 主开发 r5680 / r5696): the write in flight lands just AFTER the flush gave up at its bound (PLACED: held
+  // BOUND + 40 ms), and the in-flight flag is read once it landed — the release's judge (that flag) calls it RED; the writer's own
+  // answer («its write was still held by the storage at the bound») calls it not this run's case
+  {
+    const dirX = path.join(ROOT, 'd1x'); fs.mkdirSync(dirX, { recursive: true });
+    const w3 = SW.create({ log: quiet, workerPath: STAND, graceMs: GRACE }), st3 = CS.createChannelStore({ dir: dirX, log: quiet, writer: w3 });
+    await st3.adapters.update((a) => { a.adapters.push({ id: 'acct', kind: 'fake' }); });
+    await st3.index.update(() => { st3.index.entry('acct', 'c1', { create: true }); });
+    hold('adapters.json', BOUND + 40);
+    st3.adapters.update((a) => { a.adapters[0].lastPass = { at: 3 }; }, { paced: true });
+    for (let k = 0; k < 300 && !(w3.stats().find((x) => x.file === st3.adaptersFile) || {}).inflight; k++) await sleep(5);
+    st3.stamps.set('acct/c1', { lastPollAt: 101 });
+    const tX = performance.now(); const fl3 = flushSaid(w3, () => st3.stamps.flush()); const xMs = Math.round(performance.now() - tX);
+    for (let k = 0; k < 400 && (w3.stats().find((x) => x.file === st3.adaptersFile) || {}).inflight; k++) await sleep(5);   // it lands after the flush gave up
+    const xFlying = !!(w3.stats().find((x) => x.file === st3.adaptersFile) || {}).inflight;
+    const releaseJudge = (x) => (x.d1 === true && x.disk ? 'green' : (!x.d1 && x.flying && x.ms >= x.bound * 0.95 ? 'not-this-case' : 'red'));   // the release's d1 judge, word for word
+    const vRel = releaseJudge({ d1: fl3.value, flying: xFlying, ms: xMs, bound: BOUND, disk: false });
+    const vCur = judgeD1({ d1: fl3.value, held: heldAtBound(fl3.said, st3.stamps.file), ms: xMs, bound: BOUND, disk: false });
+    unhold('adapters.json'); w3.stop();
+    // the scene's witness (law 1): the flush gave up (false), the writer SAID the stamps were held at its bound, and the held write
+    // had landed when the flag was read — else the race did not form here (a loaded machine started the flush past the hold's 40 ms)
+    const formed = fl3.value === false && heldAtBound(fl3.said, st3.stamps.file) && !xFlying;
+    if (!formed) console.log(`  ⊘ SKIP (d1) THE RACE AT WILL — the scene did not form (the flush answered ${fl3.value} in ${xMs} ms; held at the bound by the writer's word ${heldAtBound(fl3.said, st3.stamps.file)}; in flight when read ${xFlying}) — not judged`);
+    else ok(vRel === 'red' && vCur === 'not-this-case', `(d1) THE RACE AT WILL: a write in flight landing just after the flush gave up at its bound (held ${BOUND + 40} ms, placed; the flush ${xMs} ms) — the release's judge (the in-flight flag read after) calls it RED, the writer's own answer «still held at the bound» calls it not this run's case`, { vRel, vCur, xMs, xFlying, left: fl3.said && fl3.said.left });
   }
   for (let k = 0; k < 400 && w.pending(st.adaptersFile); k++) await sleep(10);
   // d2: the write in flight outlasts the bound — the flush returns AT the bound, the store named as held (bounded)
