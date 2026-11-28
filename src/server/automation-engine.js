@@ -56,6 +56,7 @@ const GM = require('../grant-model.js');   // lane grants-unify: THE grant model
 // lane lg-group-parents U3d (its read, 3): a caller's lineage as the model reads it — none (undefined / null: no lineage handed), a
 // list, or anything else as handed: the model reads that as unreadable, never as «no parents»
 const lineageIn = (x) => (x == null ? [] : Array.isArray(x) ? x.map(String) : x);
+const SR = require('../store-read.js');   // B-f276 (主开发 r5680): the store-read law's answer — missing, unreadable, corrupt (torn or another shape), data
 const GS = require('./grants-store.js');   // lane grants-unify: a grant's WHO and REACH are rows of the ONE grants store
 const VB = require('../vault-blocked.js');   // PURE: a refusal's actor name (lane vault-locked-refusal-notice)
 
@@ -119,10 +120,25 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
   const settled = new Map();   // askId → 'settled' | 'expired' (a second answer says which)
 
   // ── THE STORE ──
+  // B-f276 (r5680): the store's shape — every form ever written: an object with a list of keys; its grants and opened rows lists
+  // when present (the first form had no opened rows)
+  const KEYS_SHAPE = (v) => !!v && typeof v === 'object' && !Array.isArray(v) && Array.isArray(v.keys) && (v.grants === undefined || Array.isArray(v.grants)) && (v.opened === undefined || Array.isArray(v.opened));
   let grantsHeldSaid = false;   // r3074 (1): the grants file's hold said ONCE (a use reads at every call)
   function read() {
-    let raw = null;
-    try { raw = JSON.parse(fs.readFileSync(FILE, 'utf8')); } catch (e) { if (!(e && e.code === 'ENOENT')) log(`automation-keys.json could not be read (${e.code || e.message}) — no key is usable until it is fixed`); return { keys: [], grants: [], opened: [], bad: !(e && e.code === 'ENOENT') }; }
+    // B-f276 (主开发 r5680, the store census's last WRITTEN OVER store): THE READ UNDER THE STORE-READ LAW. Only «not there» is no keys;
+    // a read that FAILED, bytes that do not parse and a file of ANOTHER SHAPE (no list of keys: a later release's form, a hand edit)
+    // HOLD the record (bad): nothing is written over the file (the one writer refuses), every door refuses by name, and the next
+    // use reads it again (lifted with no restart). The release read another shape as «no keys» and the next mint or grant wrote
+    // over the file: every key, grant and opened row gone. The words carry the error's own code, never its message (a path)
+    let r0; try { r0 = { text: fs.readFileSync(FILE, 'utf8') }; } catch (error) { r0 = { error }; }
+    const a0 = SR.storeAnswer(r0, { valid: KEYS_SHAPE });
+    if (a0.state === 'missing') return { keys: [], grants: [], opened: [], bad: false };
+    if (a0.state !== 'data') {
+      const why = a0.state === 'corrupt' ? a0.why : String((a0.error && (a0.error.code || a0.error.name)) || 'unreadable').slice(0, 40);
+      log(`automation-keys.json could not be read (${why}) — no key is usable until it reads; nothing is written over it`);
+      return { keys: [], grants: [], opened: [], bad: true, badWhy: `data/automation-keys.json could not be read (${why})` };
+    }
+    const raw = a0.value;
     // r3074 (1): ANOTHER STORE's UNREAD FILE — while the grants store cannot read its file, every grant row answers «unreadable»
     // and the mapping below would DROP every grant; the next write would put this file back without them. Marked bad instead:
     // its keys and grants unknown, nothing written, every use and door refused by name, until both files read

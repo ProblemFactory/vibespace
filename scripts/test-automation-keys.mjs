@@ -895,6 +895,47 @@ const shown = (x) => ({ inAwait: x.inAwait, placed: x.placed, r1: x.r1 && { ok: 
   const GHX = await grantsHeldWorld(MXG);
   ok(GHX.placed === 1 && !GHX.same && GHX.m2.ok === true,
     'RED CONTROL (r3074 (1), the release\'s read in a copy): the grants file unread drops every grant from the record and the mint writes automation-keys.json WITHOUT the kept key\'s grant record — the leg above can fail', { m2ok: GHX.m2.ok, same: GHX.same });
+  // B-f276 (主开发 r5680, the store census's last WRITTEN OVER store): A FILE OF ANOTHER SHAPE, OR TORN, IS NO «EMPTY». A key and its
+  // grant on file; then the file holds bytes the read cannot take as the store (a later form with no list of keys, a list, null, a
+  // grants field that is no list, torn bytes): a start HOLDS the record — the list carries the mark (could not be read, its cause
+  // named), a mint and a grant are refused by name, and the file stays BYTE FOR BYTE; then a person mends the file (its good bytes
+  // back): the next list reads it, with no restart — the key is back. RED: the shape not judged (in a copy) — the later form reads as
+  // «no keys» and the mint writes over the file (the release's road)
+  const shapeWorld = async (mod, bad) => {
+    const w3 = await mkWorld('store-shape-' + Math.random().toString(36).slice(2, 8));
+    const mk = () => mod.create({ dataDir: w3.dir, vault: w3.vault, userTodos: w3.userTodos, now: w3.now, verbs: { 'conversations.rename': () => ({ ok: true }) } });
+    const e3 = mk();
+    const k3 = e3.mint({ name: 'kept', scopes: ['conversations.rename'] });
+    e3.grant(k3.key.id, ['session:conv-1']);
+    const good = fs.readFileSync(STORE_OF(w3));
+    fs.writeFileSync(STORE_OF(w3), bad);
+    const e4 = mk();
+    const l4 = e4.list(), m4 = e4.mint({ name: 'second', scopes: ['conversations.rename'] }), g4 = e4.grant(k3.key.id, ['session:conv-2']);
+    const same = fs.readFileSync(STORE_OF(w3)).equals(Buffer.from(bad, 'utf8'));
+    fs.writeFileSync(STORE_OF(w3), good);   // a person mends the file
+    const l5 = e4.list();
+    return { l4, m4, g4, same, l5, keyId: k3.key.id };
+  };
+  const SHAPES = [
+    ['a later form (no list of keys)', JSON.stringify({ v: 2, entries: [{ id: 'k-later' }] }), /could not be read \(not the expected shape\)/],
+    ['a list', '[]', /could not be read \(not the expected shape\)/],
+    ['null', 'null', /could not be read \(not the expected shape\)/],
+    ['its grants no list', JSON.stringify({ v: 1, keys: [], grants: {} }), /could not be read \(not the expected shape\)/],
+    ['torn bytes', '{"v":1,"keys":[', /could not be read \(did not parse\)/],
+  ];
+  for (const [what, bad, re] of SHAPES) {
+    const X = await shapeWorld(ENG, bad);
+    ok(X.l4 && X.l4.ok === true && X.l4.keys.length === 0 && X.l4.held && X.l4.held.code === 'automation_unread' && re.test(String(X.l4.held.why))
+      && X.m4.ok === false && X.m4.code === 'failed' && re.test(String(X.m4.why)) && X.g4.ok === false && X.g4.code === 'failed' && re.test(String(X.g4.why)) && X.same
+      && X.l5 && X.l5.ok === true && !X.l5.held && X.l5.keys.some((k) => k.id === X.keyId),
+      `B-f276 (r5680) ${what.toUpperCase()} IS NO «EMPTY»: the record HELD (the list says could not be read, its cause named), a mint and a grant refused by name, the file byte for byte; mended, the next list reads it with no restart (the key back)`, { l4: X.l4 && X.l4.held, m4: X.m4, g4: X.g4, same: X.same, l5: X.l5 && { held: X.l5.held, keys: X.l5.keys && X.l5.keys.length } });
+  }
+  {
+    const MXS = M.load('src/server/automation-engine.js', editAnchor(ESRC, 'const a0 = SR.storeAnswer(r0, { valid: KEYS_SHAPE });', 'const a0 = SR.storeAnswer(r0, { valid: () => true });', 'src/server/automation-engine.js'), 'f276-shape-unjudged');
+    const XS = await shapeWorld(MXS, SHAPES[0][1]);
+    ok(!XS.same && XS.m4.ok === true && !(XS.l4 && XS.l4.held),
+      'RED CONTROL (B-f276 r5680, the shape not judged, in a copy): the later form reads as «no keys» and the mint WRITES OVER the file (the release\'s road) — the legs above can fail', { m4: XS.m4 && XS.m4.ok, same: XS.same, held: XS.l4 && XS.l4.held });
+  }
   // r3285 (9, from bl-phone-ui's round): THE ROUTES answer the list's hold BY ITS CODE — automation_unread with the family's 503,
   // never 500 and the generic «failed» (the For-you row's words can then show): an owner door, a revoke, the agent's keys list
   {
