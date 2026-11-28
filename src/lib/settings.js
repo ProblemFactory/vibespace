@@ -357,8 +357,12 @@ class SettingsManager {
     }
     const data = this.toJSON();
     // B-225b: a change a HOLD refused rides no other row's save — it was said refused at its press, and is never saved in silence
-    // (the row takes the stored value at the lift)
-    for (const p of this._failHeld) { if (p in this._server) data[p] = this._server[p]; else delete data[p]; }
+    // (the row takes the stored value at the lift). B-ee36 (lane hub-loop-stalls, 主开发 r5680): NOR does a change whose latest save
+    // did not land for ANY other reason — a write that failed on the hub's disk (its door threw: a 500), no answer. Its row says «Not
+    // saved»; ridden by the next change of another row it LANDED IN SILENCE (a spending cap among them). The row keeps the typed value
+    // and its mark until the person sets that row again (set() takes it off the failed list); this POST carries the stored value
+    // (the held rows are failed rows too: _failHeld ⊆ _failed)
+    for (const p of this._failed) { if (p in this._server) data[p] = this._server[p]; else delete data[p]; }
     // Always write to localStorage as backup
     try { localStorage.setItem('webui-settings', JSON.stringify(data)); } catch {}
     // lane owner-press-attended: what this POST carries is 'saving' until the server answers

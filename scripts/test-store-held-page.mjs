@@ -143,12 +143,14 @@ async function settingsScene(SM, steps) {
     for (;;) { vt.q.sort((x, y) => x.at - y.at || x.id - y.id); const nx = vt.q[0]; if (!nx || nx.at > end) break; vt.q.shift(); vt.now = nx.at; nx.fn(); await settle(); }
     vt.now = end; await settle();
   };
-  const W = { hub: 'held-said', posts: [], gets: 0, server: { 'x.server': 'the server\'s own value' }, heldSaid: [] };
+  const W = { hub: 'held-said', posts: [], gets: 0, server: { 'x.server': 'the server\'s own value' }, heldSaid: [], failed: [] };
   globalThis.setTimeout = (fn, ms) => { const id = ++vt.id; vt.q.push({ id, at: vt.now + (Number(ms) || 0), fn }); return id; };
   globalThis.clearTimeout = (id) => { vt.q = vt.q.filter((x) => x.id !== id); };
   globalThis.localStorage = { getItem: (k) => (k === 'webui-settings' ? J({ 'x.pageOnly': 'this page\'s old copy' }) : null), setItem() {} };
   ROUTE = (u, o) => {
     if (u !== '/api/settings') return answer(404, {});
+    // B-ee36 (§11): the hub's door threw on a write that failed on disk (express answers 500), or no answer at all — the body is kept
+    if (o.method === 'POST' && (W.hub === 'fail-disk' || W.hub === 'no-answer')) { W.failed.push(JSON.parse(o.body)); if (W.hub === 'no-answer') throw new TypeError('Failed to fetch'); return answer(500, { error: 'EIO: a write PLACED to fail (§11)' }); }
     if (o.method === 'POST') { if (W.hub !== 'ok') return answer(503, heldBody(HELD('settings.json', W.hub === 'held-silent' ? 'silent' : 'said'))); const b = JSON.parse(o.body); W.posts.push(b); W.server = b; return answer(200, { success: true }); }
     W.gets++;
     if (W.hub === 'held-said') return answer(503, heldBody(HELD('settings.json', 'said')));
@@ -253,7 +255,7 @@ const liftScene = (SM) => settingsScene(SM, async ({ sm, W, advance }) => {
   });
   ok(J(nf.heard) === '[0]' && nf.held === null && !!ride.body && !(P in ride.body) && ride.body[Q] === false && ride.body['x.server'] === 'the server\'s own value',
     'the LIFT with nothing refused tells the window (its foot, the hold\'s, is redrawn); a change a HOLD refused rides no other row\'s save — the next POST carries the stored value of that row, never the refused one', J({ nf, ride }));
-  const CTLy = await esmCopy('src/lib/settings.js', anchored(read('src/lib/settings.js'), "    for (const p of this._failHeld) { if (p in this._server) data[p] = this._server[p]; else delete data[p]; }\n", '', 'the refused rows kept out'), 'refused-rides');
+  const CTLy = await esmCopy('src/lib/settings.js', anchored(read('src/lib/settings.js'), "    for (const p of this._failed) { if (p in this._server) data[p] = this._server[p]; else delete data[p]; }\n", '', 'the refused rows kept out'), 'refused-rides');   // B-ee36: the swap covers every failed row (the held ones among them)
   const ridex = await settingsScene(CTLy.SettingsManager, async ({ sm, W, advance }) => {
     W.hub = 'ok'; await sm.load();
     W.hub = 'held-said'; sm.set(P, false); await advance(600);
@@ -1520,6 +1522,42 @@ console.log('§10 r5185 the settings door syncs a person\'s save before its name
   ok(PSRC10.split('settingsHold.write(').length === 2 && PSRC10.includes("settingsHold.write(data, undefined, { sync: MACHINE_CALL.getStore() !== true });") && PSRC10.split('{ sync: ').length === 2
     && SHSRC.split('write(next, bytes)').length === 2 && SHSRC.split('write(made[0], made[1])').length === 2,
     'r5185 the one road, by text: the settings store\'s ONE write asks for its sync by the machine scope; the hold\'s door syncs by DEFAULT, and its own roads (the ladder\'s retry, the flush) pass no choice');
+}
+
+// ── §11 B-ee36 (lane hub-loop-stalls, 主开发 r5680) ── THE PAGE's HALF of §10. A settings save that did NOT land for a reason other than
+// a hold — the hub's door threw on a write that failed on disk (express answers 500), or no answer — leaves its row «Not saved» with the
+// typed value in the page. The next change of ANOTHER row from the same tab posts the page's values WHOLE (toJSON): the release put back
+// only the rows a HOLD refused, so the failed one rode that save and LANDED IN SILENCE — a spending cap the page said was not saved,
+// saved without a word. LAW: a value whose latest save did not land rides no other row's save — the next POST carries the stored
+// value of that row (or omits it); its «Not saved» mark stays until the person sets that row again, and then it is saved. Over the
+// page's real store (src/lib/settings.js) and the scene's hub (§3). RED (in a copy): the release's swap (the held rows only)
+console.log('§11 B-ee36 a settings change whose save FAILED rides no other row\'s save: the next POST carries the stored value, the row stays «Not saved» until the person sets it again');
+{
+  const CAP = 'spend.unattendedPerInstanceDay', OTHER = 'chat.showHookCards';
+  const failRide = (SM, how) => settingsScene(SM, async ({ sm, W, advance }) => {
+    W.hub = 'ok'; W.server = { ...W.server, [CAP]: 300 };   // the stored cap: 300
+    await sm.load();
+    W.hub = how; sm.set(CAP, 5000); await advance(600);   // the person raises the cap; that save does not land
+    const first = { state: sm.saveStateOf(CAP), shows: sm.get(CAP), tried: W.failed.length ? W.failed[W.failed.length - 1][CAP] : null, posts: W.posts.length };
+    W.hub = 'ok'; sm.set(OTHER, false); await advance(600);   // the hub writes again; the person changes ANOTHER row from the same tab
+    const body = W.posts[W.posts.length - 1] || null;
+    const second = { body: body && { cap: CAP in body ? body[CAP] : '(none)', other: body[OTHER] }, state: sm.saveStateOf(CAP), other: sm.saveStateOf(OTHER), shows: sm.get(CAP), stored: W.server[CAP] };
+    sm.set(CAP, 5000); await advance(600);   // the person sets that row again: now it is saved
+    const third = { cap: (W.posts[W.posts.length - 1] || {})[CAP], state: sm.saveStateOf(CAP), stored: W.server[CAP] };
+    return { first, second, third };
+  });
+  const { SettingsManager } = await import('../src/lib/settings.js');
+  const legs = {};
+  for (const how of ['fail-disk', 'no-answer']) legs[how] = await failRide(SettingsManager, how);
+  const law = (r) => r.first.state === 'failed' && r.first.shows === 5000 && r.first.tried === 5000 && r.first.posts === 0
+    && !!r.second.body && r.second.body.cap === 300 && r.second.body.other === false && r.second.state === 'failed' && r.second.other === 'saved' && r.second.shows === 5000 && r.second.stored === 300
+    && r.third.cap === 5000 && r.third.state === 'saved' && r.third.stored === 5000;
+  ok(law(legs['fail-disk']) && law(legs['no-answer']),
+    'B-ee36 a spending cap raised to 5000 whose save FAILED (the hub\'s door threw on disk: a 500; or no answer) rides no other row\'s save: the next change of another row from the same tab POSTs the STORED cap (300), the hub keeps 300, the row still says «Not saved» with the typed 5000 — and the person setting that row again saves it', J(legs));
+  const CTLe = await esmCopy('src/lib/settings.js', anchored(read('src/lib/settings.js'), "    for (const p of this._failed) { if (p in this._server) data[p] = this._server[p]; else delete data[p]; }\n", "    for (const p of this._failHeld) { if (p in this._server) data[p] = this._server[p]; else delete data[p]; }   /* MUTANT: the release's swap */\n", 'B-ee36 the failed rows kept out'), 'failed-rides');
+  const rx = await failRide(CTLe.SettingsManager, 'fail-disk');
+  ok(!!rx.second.body && rx.second.body.cap === 5000 && rx.second.stored === 5000 && rx.second.state === 'failed',
+    'CONTROL B-ee36 (the release\'s swap — the held rows only — in a copy): the cap the page said was NOT saved rides the other row\'s save and LANDS IN SILENCE (the hub stores 5000, the row still says «Not saved») — red', J(rx.second));
 }
 
 report();
