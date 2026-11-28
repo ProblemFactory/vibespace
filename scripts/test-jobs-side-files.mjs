@@ -89,6 +89,9 @@ const cut = (from, to, why) => MJ.load('src/jobs.js', anchored(JSRC, from, to, w
 // THE TIP's THREE READS, each placed back in a copy
 const TipHistory = cut("      const histA = SR.storeAnswer(read, { parse: (t) => t });", "      const histA = { state: 'data', value: read.text || '' };   /* MUTANT: the tip — a failed read is «no history» */", 'the history read as the tip');
 const TipLock = cut("    if (lockA.state === 'unreadable' || lockA.state === 'corrupt') return lockA;", "    /* MUTANT: the tip — a lock that could not be read is taken */", 'the lock taken as the tip');
+// r5680: the two lifts' owed words, each red as the release 6b620ab1f had it
+const TipNoFlush = cut("        this._flushAfterRead();   // r5680: what waited for the records (the boot's line of a VibeSpace started inside a job)\n", '', 'the lock lift that says no owed word (the release)');
+const TipNoFlushStore = cut("      if (which === 'store') this._flushAfterRead();   // r5680: what waited for the records (the boot's line of a VibeSpace started inside a job)\n", '', 'the records lift that says no owed word (the release)');
 const TipLate = cut("    try { this._bootReplayOne(job); }   // r4994: and the boot's REPLAY of it, once (a wanted service up again, an update window's task run) — its words true\n    catch (e) { if (e && e.code === 'memory-budget' && job.kind === 'service' && job.state === 'down' && job.desiredUp) this._budgetLadder(job, e); else this.d.log(`[jobs] the late replay of ${job.id} (its exit record read at last) refused:`, e.message); }   // r5017 (lens two): as _retryRefused — never out of the sweep's pass\n", '', 'the late judge with no replay as the tip');   // (its replay and the catch r5017 put round it, cut together)
 const TipExit = cut("    const a = this._ctlAnswer(job, run, 'exit.json');", "    const a0 = this._ctlAnswer(job, run, 'exit.json'), a = a0.state === 'unreadable' || a0.state === 'corrupt' ? { state: 'missing' } : a0;   /* MUTANT: the tip — «no exit record» */", 'the exit record as the tip');
 
@@ -169,6 +172,45 @@ const JOBS = [{ id: 'jb-0d1e2f30', kind: 'task', name: 'made-up kept record', st
     '② its lift: the live engine\'s lock read — READ-ONLY beside it (its records shown), the lock never written', { after: a.after, lock: a.lockAfter });
   judged(r.hit > 0, !!(r.held.ready === true && r.held.readOnly === false && JSON.parse(r.lockAfter).pid === process.pid),
     'RED — the tip\'s take (a copy): the refused read falls through to the write — the live engine\'s lock TAKEN, a second owner of jobs.json', { held: r.held, lock: r.lockAfter });
+  // r5680: WHY the engine has no records while held, and a word owed until they read — said ONCE at the lift (the boot's line of a
+  // VibeSpace started inside a job). The plant: the lock's read refused (a dead owner's lock: the lift takes it); the witness: its hits
+  const owedAtLift = async (JM) => {
+    const dir = world('lock-owed'), lock = path.join(dir, 'jobs.lock'), store = path.join(dir, 'jobs.json');
+    fs.writeFileSync(store, JSON.stringify(JOBS)); fs.writeFileSync(lock, JSON.stringify({ pid: 4194000, starttime: 1, at: 1 }));
+    refused.add(lock);
+    const { jm } = engine(JM, dir);
+    jm.init(); quiet(jm);
+    const why = typeof jm.heldReason === 'function' ? jm.heldReason() : null, seen = [];
+    const now0 = typeof jm.afterRead === 'function' ? jm.afterRead(() => seen.push(jm.jobs.has('jb-0d1e2f30'))) : null, before = seen.length;
+    refused.delete(lock);
+    const lifted = jm._lockHold ? await jm._lockHold.again() : null;
+    await until(() => jm.ready, 'the engine started at the lock\'s lift');
+    quiet(jm);
+    const out = { why, now0, before, lifted, seen: seen.slice(), whyAfter: jm.heldReason(), hit: hitsOf(lock) };
+    end(jm); return out;
+  };
+  const o5 = await owedAtLift(JobManager), o5r = await owedAtLift(TipNoFlush);
+  judged(o5.hit > 0, !!(o5.why === 'its lock could not be read' && o5.now0 === false && o5.before === 0 && o5.lifted === true && o5.seen.length === 1 && o5.seen[0] === true && o5.whyAfter === null),
+    '② r5680: while the lock is held the engine says WHY it has no records («its lock could not be read»); a word owed until they read is said ONCE at the lift, the records there', o5);
+  judged(o5r.hit > 0, !!(o5r.lifted === true && o5r.seen.length === 0), 'RED — the lock lift as the release had it (a copy): the owed word is never said', o5r);
+  // …and the records' own hold (jobs.json refused at the boot, read again): the word said ONCE at the records' lift
+  const owedAtRecords = async (JM) => {
+    const dir = world('store-owed'), store = path.join(dir, 'jobs.json');
+    fs.writeFileSync(store, JSON.stringify(JOBS)); refused.add(store);
+    const { jm } = engine(JM, dir);
+    jm.init(); quiet(jm);
+    const why = typeof jm.heldReason === 'function' ? jm.heldReason() : null, seen = [];
+    const now0 = typeof jm.afterRead === 'function' ? jm.afterRead(() => seen.push(jm.jobs.has('jb-0d1e2f30'))) : null;
+    refused.delete(store);
+    await jm._unreadRetry('store').catch(() => { });
+    quiet(jm);
+    const out = { why, now0, seen: seen.slice(), whyAfter: jm.heldReason(), hit: hitsOf(store) };
+    end(jm); return out;
+  };
+  const o6 = await owedAtRecords(JobManager), o6r = await owedAtRecords(TipNoFlushStore);
+  judged(o6.hit > 0, !!(o6.why === 'its records could not be read' && o6.now0 === false && o6.seen.length === 1 && o6.seen[0] === true && o6.whyAfter === null),
+    '② r5680: while the records are held the engine says so («its records could not be read»); the owed word is said ONCE at the records\' lift, the records there', o6);
+  judged(o6r.hit > 0, !!(o6r.whyAfter === null && o6r.seen.length === 0), 'RED — the records lift as the release had it (a copy): the owed word is never said', o6r);
   const dead = await scene(JobManager, { pid: 4194000, starttime: 1, at: 1 });
   ok(!!(dead.held.ready === false && dead.lockSame && dead.lifted === true && dead.after.ready && dead.after.readOnly === false && dead.after.loaded === 1 && JSON.parse(dead.lockAfter).pid === process.pid),
     '② refused, a DEAD owner\'s lock: held while unread, then its lift TAKES it — the engine starts as the owner, its records loaded', { held: dead.held, after: dead.after });
@@ -362,9 +404,8 @@ const S1_ROWS = {
   'src/routes/vault.js': [4, 'PAST the vault doors\' gate (app.use over /api/vault and /api/agent/vault: tokenHeldAnswer) answers EVERY jbt_ bearer the hold by name, the lock\'s too since r4994, before any door runs — its four lookups (bearerOf, agentOk, agentPrincipal, runCallerOf) are reached only past it'],
   'src/server/delivery-wake.js': [2, 'HOLD the wake grant (its gate) · PAST a cron parent'],
   'src/server/end-proposals.js': [3, 'HOLD jobOwnerReader answers a held engine BY ITS WORDS (r5074 (2)): an end card\'s press with wake ticks, a wake card\'s filing and a grant\'s change refuse by the hold\'s name, nothing written · VIEW wakeRowsReader (a card drawn while held lists no job rows)'],
-  'src/server/jobs-wiring.js': [5, 'HOLD the detail, seen and acts (their gates) · PAST the create, after its gate · LEFT initAfterListen\'s one boot line of a VibeSpace started inside a job '
-    + '(B-2c5c, met here by 主开发 r5346: line 2250 added it, line 2277 counted the file before it): under a held lock nothing is loaded, so the line names that job in its unknown form '
-    + '(«a job this VibeSpace does not hold now: another VibeSpace\'s, or one it archived») — a wrong reason in one journal line, said once at the boot and not again at the lift; nothing decided, written, started or signalled'],
+  'src/server/jobs-wiring.js': [5, 'HOLD the detail, seen and acts (their gates) · PAST the create, after its gate · HOLD initAfterListen\'s one boot line of a VibeSpace started inside a job '
+    + '(B-2c5c; r5680): it asks the engine WHY it holds (heldReason: its lock, or its records, could not be read) and names that, never «a job this VibeSpace does not hold now»; the line is said again ONCE the records read (afterRead), with the job\'s facts'],
   'src/server/mounts-plugins-wiring.js': [1, 'VIEW jobName (the browser keeper\'s label; its own rule keeps the handle while the engine cannot say)'],
   'src/server/vault-job-door.js': [8, 'HOLD answer and revokeAll (r5017), the single revoke (r5074 (1): its guard asks the hold before its first lookup) · PAST ask, fileCards (the engine\'s own, never while held) · VIEW refOf (an audit\'s name), rowFacts\'s two (the rows view) · KEPT entryGone (r5074 (1): a deleted entry\'s jobs\' stop OWED while held, done at the lock\'s lift — afterLift)'],
 };
@@ -656,6 +697,6 @@ console.log('⑨ r5074: the single take-back, a deleted entry\'s stops, the end 
   for (const r of copiesCensus(MJ9.files, MJ9.dir, ROOT, { minCopies: 2, label: 'side-files smalls ' })) ok(r.pass, r.name, r.detail);
 }
 for (const r of copiesCensus(MJD.files, MJD.dir, ROOT, { minCopies: 1, label: 'side-files door ' })) ok(r.pass, r.name, r.detail);
-for (const r of copiesCensus(MJ.files, MJ.dir, ROOT, { minCopies: 15, label: 'side-files ' })) ok(r.pass, r.name, r.detail);
+for (const r of copiesCensus(MJ.files, MJ.dir, ROOT, { minCopies: 17, label: 'side-files ' })) ok(r.pass, r.name, r.detail);
 if (skipped) { console.log(counts.fail ? `\n${counts.fail} FAILED (${counts.pass} passed; ${skipped} SKIPPED: named above)` : `\n${counts.pass} passed, ${skipped} SKIPPED: the plants named above were never read — not ALL PASS`); process.exit(counts.fail ? 1 : 0); }
 report();

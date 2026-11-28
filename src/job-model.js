@@ -663,10 +663,12 @@ function boundRungOf(b) {
  *  engine's one hub-main fact, proven at the boot's adopt — such a run is never started again by itself, B-2c5c unit 2) does VibeSpace
  *  stay down, a cron's run (`scheduled`) until its schedule fires again (r4695: a fire starts a new run); where ONE process ends (an older scope, its own data limit, a rung not read, a job not held) a launcher in the job
  *  (./run.sh's loop) may start VibeSpace again, inside the same scope or under the same inherited limit */
-function startedInJobLine(id, seen = null) {
+function startedInJobLine(id, seen = null, heldWhy = null) {   // heldWhy (r5680): the engine HOLDS its records (its lock, or the records, could not be read) — never «not held»
   const held = !!seen;
   const label = held && seen.label ? String(seen.label).replace(/[\r\n\t]+/g, ' ').slice(0, 80) : '';
-  const who = label ? `"${label}" (${id})` : held ? String(id) : `${id} (a job this VibeSpace does not hold now: another VibeSpace's, or one it archived)`;
+  const who = label ? `"${label}" (${id})` : held ? String(id)
+    : heldWhy ? `${id} (its job records are not read yet: ${String(heldWhy).slice(0, 80)} — this line is said again with that job's bound once they read)`
+      : `${id} (a job this VibeSpace does not hold now: another VibeSpace's, or one it archived)`;
   const rung = boundRungOf(seen), size = held && finiteMb(seen.mb) > 0 ? memoryWords(seen.mb) : '';
   const bound = size ? `its memory bound of ${size}` : 'its memory bound';
   const what = rung === 'whole' ? `${bound} holds VibeSpace and every conversation it starts — past it the whole job is stopped, VibeSpace and every conversation with it`

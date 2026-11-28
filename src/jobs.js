@@ -465,12 +465,28 @@ class JobManager {
         if (this._unreadStopped) return;   // the engine ended meanwhile
         this.readOnly = false;
         this.init({ lockRead: value ? { text: JSON.stringify(value) } : { error: Object.assign(new Error('absent'), { code: 'ENOENT' }) } });
+        this._flushAfterRead();   // r5680: what waited for the records (the boot's line of a VibeSpace started inside a job)
         try { const door = this._vaultJob || this.d.vaultJob || null; if (this.ready && !this.readOnly && door && typeof door.afterLift === 'function') door.afterLift(); } catch (e) { this.d.log('[jobs] the stops owed at the lock\'s lift failed:', e && e.message); }   // r5074 (1): entries gone while held
       } });
     h.start(a);
   }
   /** the lock's hold BY NAME — what a door answers while this engine waits for its lock (null: not held) */
   lockHeldWords() { return this._lockHold ? this._lockHold.words() : null; }
+  /** r5680: WHY this engine has no job records in memory now (its lock could not be read, or its records could not be read), or
+   *  null once they are read. A caller that names a job by its id says this, never «a job this VibeSpace does not hold» */
+  heldReason() { return this._lockHold ? 'its lock could not be read' : this._unread && this._unread.store ? 'its records could not be read' : null; }
+  /** r5680: `fn` once this engine's records are read: now when they are, else at the lift of what holds them (the lock's, the
+   *  records'), once; never in an engine that ended */
+  afterRead(fn) {
+    if (typeof fn !== 'function') return false;
+    if (!this.heldReason()) { fn(); return true; }
+    (this._afterRead || (this._afterRead = [])).push(fn); return false;
+  }
+  _flushAfterRead() {
+    if (this._unreadStopped || this.heldReason() || !this._afterRead || !this._afterRead.length) return;
+    const fns = this._afterRead; this._afterRead = [];
+    for (const fn of fns) { try { fn(); } catch (e) { this.d.log('[jobs] a word owed until the records read failed:', e && e.message); } }
+  }
   _load() {
     // B-f276: THE STORE READ (src/store-read.js) — data / missing / unreadable; only bytes that were READ and do not parse are corrupt.
     // The release set the LIVE jobs.json aside on ANY failed read (a storage hiccup: the records became skeletons, then gone)
@@ -653,6 +669,7 @@ class JobManager {
       this.d.log(`[jobs] ${base} read again after ${tries} tr${tries === 1 ? 'y' : 'ies'}: ${a.state === 'data' ? `${a.value.length} record(s)` : a.state === 'missing' ? 'the file is GONE — the records it held are not here; a new list starts, the job-logs clean-up stays held' : `torn bytes, set aside${pre && pre.bad ? ` as ${path.basename(pre.bad)}` : ''} — rebuilt from the job logs; the job-logs clean-up stays held`} — ${this.readOnly ? 'a read-only engine writes nothing' : 'writes resume'}`);
       try { this.d.broadcast('jobs-updated', { reread: which }); } catch { }
       if (!this._recordsHeld()) this.forwardsReconcile('the job records read again');   // r3287: the records' lift asks too
+      if (which === 'store') this._flushAfterRead();   // r5680: what waited for the records (the boot's line of a VibeSpace started inside a job)
     }
   }
   /** cure r1 — 主开发's ruling (00:40Z): a read again that ANSWERED and LOADED lifts what the failure filed. The records are in

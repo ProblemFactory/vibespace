@@ -524,11 +524,10 @@ function create({ app, dataDir, broadcastAll, userTodos, log, serverSetting, tas
     getJobs: () => jm,
     initAfterListen: () => {
       try { jm.init(); } catch (e) { log('[jobs] init threw (isolated):', e.message); }
-      // B-2c5c (4c), 主开发 r4380: a VibeSpace started AS a background job lives under that job's memory bound — said ONCE, here, where
-      // the job's record is read (the card and the job's notification already name a memory-bound end with its size)
-      // r4564: the bound IN FORCE (the last run's own record, else the tree's one bound function) and its rung — never the raw asked figure
-      // r4673: + the run's hub-main fact (its one accessor, proven at init's adopt); r4695: + a cron's run
-      try { const id = require('./throwaway-root.js').handedJobId(); if (id) { const job = jm.jobs && jm.jobs.get(id), run = job && Array.isArray(job.runs) ? job.runs[job.runs.length - 1] : null; log(M.startedInJobLine(id, job ? { label: jm.labelOf(job), mainIsHub: !!(run && typeof jm._hubMainOf === 'function' && jm._hubMainOf(run, null)), scheduled: !!job.cronParent, ...M.boundInForceOf(job, typeof jm._memoryCtx === 'function' ? jm._memoryCtx() : {}) } : null)); } } catch (e) { log('[jobs] the boot could not say which job holds this VibeSpace —', e && e.message); }
+      // B-2c5c (4c): a VibeSpace started AS a background job lives under its memory bound — said ONCE, here: the bound IN FORCE and
+      // its rung (r4380, r4564), the run's hub-main fact (r4673), a cron's run (r4695); r5680: while the engine HOLDS its records the
+      // job is never named «not held» — the hold is said, then the line again once they read
+      try { const id = require('./throwaway-root.js').handedJobId(); if (id) { const say = (held) => { const job = held ? null : jm.jobs && jm.jobs.get(id), run = job && Array.isArray(job.runs) ? job.runs[job.runs.length - 1] : null; log(M.startedInJobLine(id, job ? { label: jm.labelOf(job), mainIsHub: !!(run && typeof jm._hubMainOf === 'function' && jm._hubMainOf(run, null)), scheduled: !!job.cronParent, ...M.boundInForceOf(job, typeof jm._memoryCtx === 'function' ? jm._memoryCtx() : {}) } : null, held)); }; const held = typeof jm.heldReason === 'function' ? jm.heldReason() : null; say(held); if (held) jm.afterRead(() => say(null)); } } catch (e) { log('[jobs] the boot could not say which job holds this VibeSpace —', e && e.message); }
       // two passes: dtach re-attaches trickle in after boot
       const t1 = setTimeout(pushAcceptToLiveSessions, 5000);
       const t2 = setTimeout(pushAcceptToLiveSessions, 60_000);
