@@ -47,10 +47,13 @@
 // names a FILE or a PATH holding the value — mount.ceph's `secretfile=` — is none) is RED unless an ARGV_ROWS row names it: why
 // it rides argv still, and `until:` the condition of its cure. An upper-case NAME= at a word's head (or after a blank) is an env
 // ASSIGNMENT: a secret-shaped one is RED with no row possible — the argv pass's law, on every list now (a site's own word is
-// said once). Not read: a list built by push or by a call (`argv.slice(1)`, `...f()`), a list handed in as a parameter, a word
-// built by a call or destructured from one, a value in the word after its flag (`--password <v>`) or in a positional word, a
-// URL's sign-in part (`//user:<v>@`), a word inside a template's `${…}`. B-1754 (the push mount's share pass) rides three of
-// those (a line built by a call, a positional word, a URL's sign-in part): the census learns them with that row's unit.
+// said once). THE THREE SHAPES (B-1754, 主开发 r5717 — the push mount's share pass rode all three): a word BUILT BY A CALL (a local
+// function's one return, or the part of the object it returns that a caller destructures; a `.replace` of a text) is read as
+// that text; a hole whose value the census can read (a variable naming text, a local call) is read in place; every other hole
+// is a run's value, marked — and when its expression is NAMED like a secret (shareToken, this._dec(m.cephSecretEnc); an id, a
+// name, a path, an env NAME is none) a POSITIONAL word outside any key's value is RED, and a URL's sign-in part (`://u:<v>@`)
+// holding a run's value is RED: both a row's, as an option is. Not read: a list built by push or by a call (`argv.slice(1)`,
+// `...f()`), a list handed in as a parameter, a value in the word after its flag (`--password <v>`).
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
@@ -65,13 +68,28 @@ export const SECRET_ON_ARGV = /TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIAL|API_?KEY|
  *  and a passphrase; never a key naming a FILE or a PATH that holds the value (mount.ceph's `secretfile=`, a `--password-file=`) */
 export const OPTION_SECRET = /TOKEN|SECRET|PASSWORD|PASSWD|PASSPHRASE|CREDENTIAL|API[-_]?KEY|PRIVATE[-_]?KEY/i;
 export const optionSecret = (key) => OPTION_SECRET.test(String(key)) && !/(?:file|path)$/i.test(String(key));
-const OPTION_TEXT = new RegExp(`(?:${OPTION_SECRET.source})[\\w.-]*=`, 'i');   // the cheap text test: a file that may hand one
+const OPTION_TEXT = new RegExp(`(?:${OPTION_SECRET.source})[\\w.-]*=|\\$\\{[^}]{0,80}(?:${OPTION_SECRET.source})`, 'i');   // the cheap text test: a file that may hand one (a key, or a hole named like one)
+const SN = String.fromCharCode(2);   // B-1754: a hole named like a secret (NUL: any other run's value)
+const NOT_SECRET_TAIL = /(?:id|ids|name|names|kind|env|url|uri|path|file|count|len|length|hash|ref|type|label|prefix|ms|at)$/i;   // shareTokenId, TOKEN_ENV: no secret
+const nameIsSecret = (n) => !!n && optionSecret(n) && !NOT_SECRET_TAIL.test(String(n));
+/** B-1754: the name a hole's expression goes by, when it is a secret's (an identifier, a member, a call or its arguments) */
+const secretName = (e, depth = 0) => {
+  if (!e || depth > 3) return null;
+  if (e.type === 'Identifier') return nameIsSecret(e.name) ? e.name : null;
+  if (e.type === 'MemberExpression' && !e.computed && e.property.type === 'Identifier') return nameIsSecret(e.property.name) ? e.property.name : null;
+  if (e.type === 'CallExpression') {
+    const c = e.callee, cn = c.type === 'Identifier' ? c.name : c.type === 'MemberExpression' && !c.computed && c.property.type === 'Identifier' ? c.property.name : null;
+    if (nameIsSecret(cn)) return cn;
+    for (const x of e.arguments) { const n = secretName(x, depth + 1); if (n) return n; }
+    return null;
+  }
+  if (e.type === 'LogicalExpression') return secretName(e.left, depth + 1) || secretName(e.right, depth + 1);
+  if (e.type === 'ConditionalExpression') return secretName(e.consequent, depth + 1) || secretName(e.alternate, depth + 1);
+  if (e.type === 'AwaitExpression') return secretName(e.argument, depth + 1);
+  if (e.type === 'ChainExpression') return secretName(e.expression, depth + 1);
+  return null;
+};
 const OPTION_WORD = /(?:^|[\s,'"])-{0,2}([A-Za-z_][\w.-]*)=/g;                 // a key: at the head, after a comma, a blank, a quote
-// a word's text: a literal, a template (each `${…}` a NUL), a `+` join (each part not a string a NUL); null ⇒ not a word
-const wordText = (a) => (a.type === 'Literal' && typeof a.value === 'string' ? a.value
-  : a.type === 'TemplateLiteral' ? a.quasis.map((q) => (q.value.cooked == null ? q.value.raw : q.value.cooked)).join('\0')
-  : a.type === 'BinaryExpression' && a.operator === '+' ? [a.left, a.right].map((x) => { const s = wordText(x); return s == null ? '\0' : s; }).join('')
-  : null);
 // the value after a key's `=`: up to the next blank, comma or quote (a quoted value: up to its closing quote)
 const valueAfter = (s, i) => {
   const q = s[i] === "'" || s[i] === '"' ? s[i] : null;
@@ -299,17 +317,76 @@ export function scan(repo, { patch = {}, files = filesOf(repo) } = {}) {
     function optionWords(a, at, stack, depth = 0, out = []) {
       if (!a || depth > 5) return out;
       if (a.type === 'ArrayExpression') { for (const el of a.elements) if (el) optionWords(el.type === 'SpreadElement' ? el.argument : el, at, stack, depth + 1, out); return out; }
-      if (a.type === 'Identifier') { const d = resolve(a.name, at, stack); if (d && d.init) optionWords(d.init, at, stack, depth + 1, out); return out; }
+      if (a.type === 'Identifier') { const d = resolve(a.name, at, stack); if (d && d.init && /^(?:ArrayExpression|ConditionalExpression|LogicalExpression)$/.test(d.init.type)) return optionWords(d.init, at, stack, depth + 1, out); }
       if (a.type === 'ConditionalExpression') { optionWords(a.consequent, at, stack, depth + 1, out); optionWords(a.alternate, at, stack, depth + 1, out); return out; }
       if (a.type === 'LogicalExpression') { optionWords(a.left, at, stack, depth + 1, out); optionWords(a.right, at, stack, depth + 1, out); return out; }
-      const text = wordText(a);
-      if (text == null) return out;
+      const w = wordOf(a, at, stack);
+      if (!w) return out;
+      const text = w.text, judged = [], live = (v) => v.includes('\0') || v.includes(SN);
       for (const m of text.matchAll(OPTION_WORD)) {
-        const lead = m[0].slice(0, m[0].length - m[1].length - 1);
+        const lead = m[0].slice(0, m[0].length - m[1].length - 1), vi = m.index + m[0].length, v = valueAfter(text, vi);
         const assign = !lead.includes('-') && !lead.endsWith(',') && /^[A-Z_][A-Z0-9_]*$/.test(m[1]);
-        out.push({ key: m[1], kind: assign ? 'assign' : 'option', live: valueAfter(text, m.index + m[0].length).includes('\0'), at: a.loc.start.line, wpos: a.start });
+        out.push({ key: m[1], kind: assign ? 'assign' : 'option', live: live(v), at: a.loc.start.line, wpos: a.start });
+        if (live(v) && optionSecret(m[1])) judged.push([vi, vi + v.length + 2]);   // its value's marks are that key's
       }
+      // B-1754: a URL's sign-in part holding a run's value; then each secret-named hole outside a judged value — a POSITIONAL word
+      for (const m of text.matchAll(/:\/\/([^\s\/@'"]*)@/g)) if (live(m[1])) { out.push({ key: 'url-sign-in', kind: 'url', live: true, at: a.loc.start.line, wpos: a.start }); judged.push([m.index, m.index + m[0].length]); }
+      let k = -1;
+      for (let i = text.indexOf(SN); i >= 0; i = text.indexOf(SN, i + 1)) { k++; if (!judged.some(([s, e]) => i >= s && i < e)) out.push({ key: w.names[k] || '(a hole)', kind: 'positional', live: true, at: a.loc.start.line, wpos: a.start }); }
       return out;
+    }
+    // B-1754 THE WORD'S TEXT: a literal; a template, each hole read in place (holeOf); a `+` join; a variable naming text; a word
+    // BUILT BY A CALL — a local function's one return, the part of the object it returns that a caller destructures, a `.replace`
+    // of a text (its text, then its replacement's). → { text, names: [each secret-named hole's name, in order] } | null
+    function wordOf(a, at, stack, depth = 0) {
+      if (!a || depth > 5) return null;
+      if (a.type === 'Literal') return typeof a.value === 'string' ? { text: a.value, names: [] } : null;
+      if (a.type === 'TemplateLiteral') {
+        let text = ''; const names = [];
+        a.quasis.forEach((q, i) => { text += q.value.cooked == null ? q.value.raw : q.value.cooked; const e = a.expressions[i]; if (e) { const h = holeOf(e, at, stack, depth); text += h.text; names.push(...h.names); } });
+        return { text, names };
+      }
+      if (a.type === 'BinaryExpression' && a.operator === '+') { const l = holeOf(a.left, at, stack, depth), r = holeOf(a.right, at, stack, depth); return { text: l.text + r.text, names: [...l.names, ...r.names] }; }
+      if (a.type === 'Identifier') {
+        const d = resolve(a.name, at, stack);
+        if (d && d.init) return wordOf(d.init, at, stack, depth + 1);
+        if (d && d.from && d.from.type === 'CallExpression') { const v = callPart(d.from, d.key, at, stack); return v ? wordOf(v, v.start, stack, depth + 1) : null; }
+        return null;
+      }
+      if (a.type === 'CallExpression') {
+        const c = a.callee;
+        if (c.type === 'MemberExpression' && !c.computed && c.property.type === 'Identifier' && /^replace(?:All)?$/.test(c.property.name) && a.arguments[1]) {
+          const o = holeOf(c.object, at, stack, depth), r = holeOf(a.arguments[1], at, stack, depth);
+          return { text: o.text + '\0' + r.text, names: [...o.names, ...r.names] };
+        }
+        const v = callPart(a, null, at, stack);
+        return v ? wordOf(v, v.start, stack, depth + 1) : null;
+      }
+      return null;
+    }
+    // a hole: its text when the census can read it, else its mark (SN when its expression is named like a secret, else NUL)
+    function holeOf(e, at, stack, depth) {
+      const w = /^(?:Identifier|TemplateLiteral|BinaryExpression|Literal|CallExpression)$/.test(e.type) ? wordOf(e, at, stack, depth + 1) : null;
+      if (w) return w;
+      const nm = secretName(e);
+      return nm ? { text: SN, names: [nm] } : { text: '\0', names: [] };
+    }
+    // a local function a call names (an arrow / function bound to the name, or a function declared in the file) → its one
+    // return; with a key, the part of the object it returns
+    function callPart(call, key, at, stack) {
+      const c = call.callee;
+      if (!c || c.type !== 'Identifier') return null;
+      const d = resolve(c.name, at, stack), f0 = d && d.init && /^(?:ArrowFunctionExpression|FunctionExpression)$/.test(d.init.type) ? d.init : fns.find((fn) => fn.type === 'FunctionDeclaration' && fn.id && fn.id.name === c.name) || null;
+      if (!f0) return null;
+      const rets = [];
+      if (f0.body.type !== 'BlockStatement') rets.push(f0.body);
+      else { const own = (q) => { if (!q || typeof q.type !== 'string') return; if (q !== f0.body && /Function/.test(q.type)) return; if (q.type === 'ReturnStatement' && q.argument) rets.push(q.argument); for (const x of kidsOf(q)) own(x); }; own(f0.body); }
+      if (rets.length !== 1) return null;
+      if (key == null) return rets[0];
+      const o = rets[0];
+      if (!o || o.type !== 'ObjectExpression') return null;
+      const p = o.properties.find((q) => q.type === 'Property' && !q.computed && ((q.key.type === 'Identifier' && q.key.name === key) || q.key.value === key));
+      return p ? p.value : null;
     }
     function envOfCall(n, stack) {
       let opts = n.arguments.slice(1).find((a) => a.type === 'ObjectExpression') || null, optsBy = null;
@@ -585,7 +662,7 @@ export function judge({ sites, copies, errors, roads = [], defs = [], files = []
   const siteWord = new Set(sites.flatMap((x) => (x.argv || []).map((w) => [x.file, w.name, w.pos].join('\0'))));
   const liveOpts = opts.filter((o) => o.live);
   for (const o of liveOpts) if (o.kind === 'assign' && optionSecret(o.key) && !siteWord.has([o.file, o.key, o.wpos].join('\0'))) red.push(`SECRET ON ARGV ${o.file}:${o.at} ${o.key}=… (${o.cmd}: a word the site pass does not read) — /proc/<pid>/cmdline is world-readable while the child runs: the value rides the child's env or a file — no row (an env assignment can always move)`);
-  const secretOpts = liveOpts.filter((o) => o.kind === 'option' && optionSecret(o.key)), seenOpt = new Set();
+  const secretOpts = liveOpts.filter((o) => (o.kind === 'option' && optionSecret(o.key)) || o.kind === 'positional' || o.kind === 'url'), seenOpt = new Set();   // B-1754: + a positional word, a URL's sign-in part
   for (const [file, cmd, key, count, why] of argvRows) {
     const k = file + '\0' + cmd + '\0' + key;
     if (seenOpt.has(k)) red.push(`two argv rows for ${file} ${cmd} ${key}=`); seenOpt.add(k);
@@ -595,7 +672,9 @@ export function judge({ sites, copies, errors, roads = [], defs = [], files = []
     if (!n) red.push(`DEAD argv row ${file} ${cmd} ${key}= — no call there hands it on argv any more (its cure landed? delete the row)`);
     else if (n !== count) red.push(`ARGV ROW ${file} ${cmd} ${key}=: ${n} call(s), the row says ${count}`);
   }
-  for (const o of secretOpts) if (!argvRows.some(([file, cmd, key]) => file === o.file && cmd === o.cmd && key === o.key)) red.push(`SECRET OPTION ON ARGV ${o.file}:${o.at} ${o.key}=… (${o.cmd}) — /proc/<pid>/cmdline is world-readable while the child runs: hand the value in a 0600 file the program reads (mount.ceph's secretfile=) or in its env, or an ARGV_ROWS row names why not yet and until when`);
+  for (const o of secretOpts.filter((x) => x.kind === 'positional')) if (!argvRows.some(([file, cmd, key]) => file === o.file && cmd === o.cmd && key === o.key)) red.push(`SECRET WORD ON ARGV ${o.file}:${o.at} a hole named ${o.key} (${o.cmd}) — a positional word: /proc/<pid>/cmdline is world-readable while the child runs: hand the value on the run's input, in its env or a 0600 file, or an ARGV_ROWS row names why not yet and until when`);
+  for (const o of secretOpts.filter((x) => x.kind === 'url')) if (!argvRows.some(([file, cmd, key]) => file === o.file && cmd === o.cmd && key === o.key)) red.push(`URL SIGN-IN ON ARGV ${o.file}:${o.at} (${o.cmd}) — a URL's sign-in part carries a run's value: /proc/<pid>/cmdline is world-readable while the child runs: put the URL together where the value is (the run's input), or an ARGV_ROWS row names why not yet and until when`);
+  for (const o of secretOpts.filter((x) => x.kind === 'option')) if (!argvRows.some(([file, cmd, key]) => file === o.file && cmd === o.cmd && key === o.key)) red.push(`SECRET OPTION ON ARGV ${o.file}:${o.at} ${o.key}=… (${o.cmd}) — /proc/<pid>/cmdline is world-readable while the child runs: hand the value in a 0600 file the program reads (mount.ceph's secretfile=) or in its env, or an ARGV_ROWS row names why not yet and until when`);
   const cls = (x) => `${x.k}${x.by ? ' ' + x.by : ''}${x.why ? ' — ' + x.why : ''}`;
   for (const [file, cmd, what, { by = 'serviceEnv', count = 1 } = {}] of fixed) {
     const s = sites.filter((x) => x.file === file && x.cmd === cmd);
