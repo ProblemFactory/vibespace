@@ -228,6 +228,9 @@ function create({ accounts = () => null, dataDir, enabled = () => true, onMember
     if (typeof acc.hasLongLivedTokens === 'function' && !acc.hasLongLivedTokens()) return { state: 'none' };
     // …and nothing HELD ⇒ nothing to measure either: no check, no refusal, no word to anyone it does not concern (主开发's condition 1)
     if (typeof acc.cliUnmeasuredMembers === 'function') { let held = []; try { held = acc.cliUnmeasuredMembers() || []; } catch { held = []; } if (!held.length) return { state: 'none' }; }
+    // ONE RUN AT A TIME, BOTH WAYS (r5839 (5)): a checkpoint pair in flight keeps its folder and its child alone — the sign-in check
+    // waits for its end (endCkpt decides again), never sweeping the pair's folder from under it
+    if (ckpt) { signInAsked = { attended: !!(attended || (signInAsked && signInAsked.attended)) }; return { state: 'queued' }; }
     if (run) stopRun(null); // a settled run still completing its record behind a FAIL: the person asked again
     if (stale) log(`[cli-self-measure] Claude Code ${v}: the PASS on file is not one the judge gives under probe ${PROBE.PROBE_VERSION} (probe ${onFile.probe}, gate ${verdictCodes(onFile.gate)}) — measured again`);
     start(v, sha, bin.path, attended);
@@ -276,13 +279,16 @@ function create({ accounts = () => null, dataDir, enabled = () => true, onMember
   /** a run's own folder — ONE for both checks: NOT recursive, it throws when anything is already there (the run's folder is always one it made) */
   const makeRoot = (root) => { fs.mkdirSync(root, { mode: 0o700 }); for (const d of [path.join(root, 'home0'), path.join(root, 'tmp')]) fs.mkdirSync(d, { recursive: true, mode: 0o700 }); };
   async function sweepScratch(keepName) {
+    // a LIVE run's folder is never swept, whichever check owns it; another check's sweep while a pair runs disturbs that pair (r5839 (5))
+    const live = new Set([keepName, run && run.root ? path.basename(run.root) : null, ckpt && ckpt.root ? path.basename(ckpt.root) : null].filter(Boolean));
+    if (ckpt && keepName !== ckpt.runName) ckpt.disturbed = true;
     // .393's run dirs in data/, then this hub's own leftovers under every base — a directory it made (its uid, never a link)
     let names = []; try { names = await fs.promises.readdir(scratchRoot); } catch { names = []; }
     for (const n of names) { if (/^run-/.test(n)) { try { await fs.promises.rm(path.join(scratchRoot, n), { recursive: true, force: true }); } catch { } } }
     for (const b of scratchBases()) {
       let here = []; try { here = await fs.promises.readdir(b); } catch { continue; }
       for (const n of here) {
-        if (!n.startsWith(RUN_PREFIX) || n === keepName) continue;
+        if (!n.startsWith(RUN_PREFIX) || live.has(n)) continue;
         const p = path.join(b, n);
         try { const st = await fs.promises.lstat(p); if (st.isDirectory() && !st.isSymbolicLink() && st.uid === process.getuid()) await fs.promises.rm(p, { recursive: true, force: true }); } catch { }
       }
@@ -370,13 +376,14 @@ function create({ accounts = () => null, dataDir, enabled = () => true, onMember
   }
   function stopRun(why, settleAs = null) {
     const me = run; if (!me) return;
-    if (settleAs) { settle(me, settleAs); if (run !== me) return; }
+    if (settleAs) { settle(me, settleAs); if (run !== me) { askQueuedCkpt(); return; } }   // r5839 (5): a queued pair is never dropped by this early return
     run = null;
     clearTimeout(me.timer);
     endChild(me);
     if (why && why !== 'record-timeout') log(`[cli-self-measure] the check of Claude Code ${me.cli} stopped: ${why}`);
-    if (ckptAsked && !stopped) { ckptAsked = false; askCkpt(); }   // B-437e U1: a pair a person's switch asked while this check ran starts now (one run at a time)
+    askQueuedCkpt();   // B-437e U1: a pair a person's switch asked while this check ran starts now (one run at a time)
   }
+  function askQueuedCkpt() { if (ckptAsked && !stopped) { ckptAsked = false; askCkpt(); } }
   // ── B-437e U1 (主开发 r5719 / r5725): THE CHECKPOINT PAIR of a build ──────────────────────────────────────────────────────────────
   // Measured ONLY when a person's own switch asks (askCkpt, through accounts.askCkptMeasure from the spawn of a conversation whose
   // switch is on), ONCE a build (version + sha256 — its result recorded, so the next conversation does not measure again), never on
@@ -386,7 +393,7 @@ function create({ accounts = () => null, dataDir, enabled = () => true, onMember
   // ends). Only the pair's own verdict is kept and handed to the store (accounts.noteCkptMeasured); only SAME ever lets a switch set
   // its variable (accounts.ckptCaps → src/file-checkpoints.js checkpointsPlan)
   const CKPT_STATES = Object.freeze(['measured', 'cannot-run']);
-  let ckpt = null, ckptAsked = false, stopped = false;
+  let ckpt = null, ckptAsked = false, stopped = false, signInAsked = null;   // signInAsked: a sign-in check that became due while a pair ran (r5839 (5))
   /** the pairs kept in the file → only well-formed rows of exact versions and 64-hex shas */
   function ckptKept(raw) {
     const out = {};
@@ -408,31 +415,42 @@ function create({ accounts = () => null, dataDir, enabled = () => true, onMember
   }
   /** the binary in use → {v, sha, path} | null */
   const binNow = () => { const acc = accounts(); if (!acc) return null; let caps = null, bin = null; try { caps = acc.oatFileCaps(); bin = acc.cliBinary(); } catch { return null; } const v = caps && cliVersionOf(caps.cli); return v && bin && bin.sha256 ? { v, sha: bin.sha256, path: bin.path } : null; };
-  /** the store's view of the binary in use's pair (a build without one: none) */
-  function ckptViewNow() {
-    const acc = accounts(); if (!acc || typeof acc.noteCkptMeasured !== 'function') return;
-    const b = read ? binNow() : null, r = b ? ckptRecOf(b.v, b.sha) : null;
-    acc.noteCkptMeasured(r && r.state === 'measured' ? { cli: b.v, sha256: b.sha, verdict: r.verdict } : null);
-  }
-  /** a person's own switch asked (the only caller: accounts.askCkptMeasure) → {state} */
-  function askCkpt() {
+  /** THE CHECK's STATE for the binary in use — ONE computation (r5839 (3)): what askCkpt acts on AND what the store (so the page)
+   *  is told: measured (+ verdict) · checking · queued · due (not asked yet) · cannot-run (+ reason, inside its retry bound) ·
+   *  setting-off · other-system · unreadable · loading · none */
+  function ckptJudge() {
     if (stopped) return { state: 'none' };
-    if (platform === 'darwin' || platform === 'win32') return { state: 'none' };
-    if (!enabled()) return { state: 'off' };   // off ⇒ the release road only
+    if (platform === 'darwin' || platform === 'win32') return { state: 'other-system' };
+    if (!enabled()) return { state: 'setting-off' };   // off ⇒ the release road only
     if (!read) return { state: readFail ? 'unreadable' : 'loading' };   // law A: nothing forked on a ledger that did not read
     const b = binNow(); if (!b) return { state: 'none' };
     const r = ckptRecOf(b.v, b.sha);
-    if (r && r.state === 'measured') { ckptViewNow(); return { state: 'measured', verdict: r.verdict }; }
-    if (r && r.state === 'cannot-run' && Number(r.endedAt) >= lifeStart && now() - Number(r.endedAt) < B.retry) return { state: 'cannot-run' };   // the next hub start, or after the retry bound — asked again by a switch only
+    if (r && r.state === 'measured') return { state: 'measured', verdict: r.verdict };
+    if (r && r.state === 'cannot-run' && Number(r.endedAt) >= lifeStart && now() - Number(r.endedAt) < B.retry) return { state: 'cannot-run', reason: (r.reason && r.reason.code) || null };   // the next hub start, or after the retry bound — asked again by a switch only
     if (ckpt) return { state: 'checking' };
-    if (run) { ckptAsked = true; return { state: 'queued' }; }   // one run at a time: it starts when the sign-in check ends
+    if (ckptAsked) return { state: 'queued' };
+    return { state: 'due' };
+  }
+  /** the store's view of the binary in use's check (no binary: none) — every move of the judge is told, so the page says what is true */
+  function ckptViewNow() {
+    const acc = accounts(); if (!acc || typeof acc.noteCkptMeasured !== 'function') return;
+    const b = binNow(), j = b ? ckptJudge() : null;
+    acc.noteCkptMeasured(b && j && j.state !== 'none' ? { cli: b.v, sha256: b.sha, state: j.state, verdict: j.verdict || null, reason: j.reason || null } : null);
+  }
+  /** a person's own switch asked (the only caller: accounts.askCkptMeasure) → {state} */
+  function askCkpt() {
+    const j = ckptJudge();
+    if (j.state !== 'due') { ckptViewNow(); return j; }
+    const b = binNow();
+    if (run) { ckptAsked = true; ckptViewNow(); return { state: 'queued' }; }   // one run at a time: it starts when the sign-in check ends
     startCkpt(b.v, b.sha, b.path);
     return { state: 'checking' };
   }
   function startCkpt(v, sha, binPath) {
     const startedAt = now();
     const runName = `${RUN_PREFIX}${process.pid}-${crypto.randomBytes(4).toString('hex')}`;
-    const me = ckpt = { cli: v, sha, path: binPath, startedAt, root: null, child: null, timer: null, err: '' };
+    const me = ckpt = { cli: v, sha, path: binPath, startedAt, runName, root: null, child: null, timer: null, err: '', disturbed: false };
+    ckptViewNow();   // the page learns «being checked» at once
     log(`[cli-self-measure] Claude Code ${v} (sha256 ${sha.slice(0, 12)}…): a conversation's own switch asks for file checkpoints and this build's checkpoint pair is not on record — measuring it on this machine (the loopback stand-in, made-up values)`);
     sweepScratch(runName).then(() => scratchBase()).then((base) => {
       if (ckpt !== me) return;
@@ -454,6 +472,8 @@ function create({ accounts = () => null, dataDir, enabled = () => true, onMember
     if (ckpt !== me || !m || typeof m !== 'object') return;
     if (m.type === 'record' && m.record) {
       const rec = m.record, res = Array.isArray(rec.results) ? rec.results : [];
+      // a pair another check ran beside (its sweep, its child — r5839 (5)) is NO verdict: kept as cannot-run, asked again by a later switch
+      if (me.disturbed) { endCkpt(me, { state: 'cannot-run', reason: { code: 'disturbed', observation: 'another check ran beside this pair — its record is not a verdict' } }); return; }
       const on = res.find((x) => x && x.variant === 'ckpt-on'), off = res.find((x) => x && x.variant === 'ckpt-off');
       const v = on && on.ckpt && typeof on.ckpt.verdict === 'string' ? on.ckpt.verdict : null;
       // a pair that did not hold its fences, did not run whole, or measured nothing is NO verdict (the release road refuses the same)
@@ -471,6 +491,7 @@ function create({ accounts = () => null, dataDir, enabled = () => true, onMember
     log(`[cli-self-measure] Claude Code ${me.cli}: the checkpoint pair ${rec.state === 'measured' ? `reads ${rec.verdict}${rec.verdict === 'SAME' ? ' — a conversation whose own switch is on keeps file checkpoints from its next start' : ' — the switch\'s variable is never set on this build'}` : `could not be measured (${(rec.reason && rec.reason.code) || rec.state}) — no file checkpoint is switched on`}`);
     endChild(me);
     ckptViewNow();
+    if (signInAsked && !stopped) { const att = signInAsked.attended; signInAsked = null; try { const a = accounts(); if (a) decide(a.oatFileCaps(), { attended: att }); } catch { } }   // the sign-in check that waited for this pair (r5839 (5))
   }
   async function placeBack(view) {
     const acc = accounts(); if (!acc) return;

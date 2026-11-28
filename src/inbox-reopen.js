@@ -65,6 +65,7 @@ function reopenCreate({ key, entry = null, item = null, cfg = null, defaults = n
     model: modelPick.value || undefined, permissionMode: str(permission) || undefined, effort: effortPick.value || undefined,
     outputStyle: str(c.outputStyle) || undefined, autoResume: c.autoResume, extraArgs: str(d.extraArgs) || undefined,
     worktree: c.worktree || undefined,
+    fileCheckpoints: c.fileCheckpoints === true || undefined,   // B-437e U1 (r5839 (2)): the files switch rides the reopen as it rides a resume
     tools: c.tools && typeof c.tools === 'object' && !Array.isArray(c.tools) ? c.tools : undefined, // lane new-session-form: the 「可用工具」 pick (the spawn re-judges it)
     spawnOriginHint: { model: modelPick.origin, effort: effortPick.origin },
     resume: true, resumeId: conv.id, cols: 120, rows: 30, reqId: str(reqId) || undefined,

@@ -141,7 +141,7 @@ const MUT = mutantCopies('badge-link', REPO);
 {
   const src = fs.readFileSync(path.join(REPO, 'src/accounts.js'), 'utf8');
   const NOTIFY = /\n[ \t]*this\._notifyLinks\(\);[^\n]*(\n[ \t]*return link;)/;
-  ok(NOTIFY.test(src) && src.match(/this\._notifyLinks\(\);/g).length === 2, 'the notify is spelled once in ensureSessionPoolLink (+ once in noteDeviceRepoint) — the control patches exactly it');
+  ok(NOTIFY.test(src) && src.match(/this\._notifyLinks\(\);/g).length === 3, 'the notify is spelled once in ensureSessionPoolLink (+ once in noteDeviceRepoint, + once in noteCkptMeasured — B-437e U1: the files check\'s state rides the session list) — the control patches exactly it');
   const { AccountManager: Pre } = MUT.load('src/accounts.js', editAnchor(src, NOTIFY, '$1', "src/accounts.js"), 'pre-fix');
   const { am, B, pool, seen } = mk(Pre);
   await settledOf(am, '§3');   // r4434: the set-up settled — never one tick

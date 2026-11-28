@@ -212,6 +212,8 @@ const NEEDS = Object.freeze([
     match: /^Also needs “Allow agents to manage Task Groups” — it is off\.$/, door: { present: { marker: /settingsDoor\(app, 'agents\.allowGroupManagement'/, surfaces: ['src/lib/session-props.js'] } } },
   { id: 'policy-judge', need: 'the vault\'s policy judge is off — «Turn on…» on the line (vault-grants-4)',
     match: /^The policy judge is off — these words are kept for when you turn it on\.$/, door: { present: { marker: /settingsDoor\(app, 'vault\.policyJudge'/, surfaces: ['src/lib/vault-use-row.js'] } } },
+  { id: 'files-check-off', need: 'the files switch waits on the hub\'s own check of a Claude version, whose setting is off — «Turn on…» on the line (row B-437e U1, r5839 (3))',
+    match: /^On — the setting «Check a new Claude Code version on this machine» is off, so this Claude version \(\{version\}\) is not checked here and the conversation runs without file copies\.$/, door: { present: { marker: /settingsDoor\(app, 'accounts\.cliSelfMeasure'/, surfaces: ['src/lib/session-props.js'], shape: { line: true, words: 'fm.stateLine' } }, via: { 'src/lib/file-checkpoints-words.js': 'src/lib/session-props.js' } } },
   { id: 'proxy-hops', need: 'an address filter behind a reverse proxy — «Proxy setting…» on the line (channels-groups-outbox-10)',
     match: /^Blank accepts any address\. Behind a reverse proxy, set the proxy first/, door: { present: { marker: /settingsDoor\(app, 'webhook\.trustProxyHops'/, surfaces: ['src/lib/channel-webhook.js'] } } },
   { id: 'spend-budget', need: 'pacing is not the money bound — «Set the budget…» (the Spending section) on the line (channels-policy-10)',

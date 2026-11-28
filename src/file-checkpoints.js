@@ -53,9 +53,16 @@ function factsFromMeta(raw) {
 }
 
 /** A live session → its fact for the page ({on, at, why, verdict, version}) | null (never touched, or not running with it) */
-function liveFactOf(s) {
+function liveFactOf(s, accounts = null) {
   const f = factsFromMeta(s && s._fileCheckpointsFacts);   // a fact read back by boot-restore as stored: a malformed one is no fact
-  return f ? { on: s._fileCheckpoints === true && f.on === true, at: f.at, why: f.why, verdict: f.verdict, version: f.version } : null;
+  if (!f) return null;
+  const out = { on: s._fileCheckpoints === true && f.on === true, at: f.at, why: f.why, verdict: f.verdict, version: f.version };
+  // r5839 (3): a start that found its build unmeasured is told the hub's CURRENT check of the build a next start runs — ONE
+  // computation (accounts.ckptCaps, in memory) — so a check that ended is said; a paired machine's start is never this hub's build
+  if (f.why === 'unmeasured' && !s.host && accounts && typeof accounts.ckptCaps === 'function') {
+    try { const c = accounts.ckptCaps(); if (c) out.check = { state: c.state || null, verdict: c.verdict || null, reason: c.reason || null, cli: c.cli || null }; } catch { }
+  }
+  return out;
 }
 
 module.exports = { WHY, FILES_SWITCHES, filesSwitchOf, checkpointsPlan, factsOf, factsFromMeta, liveFactOf };

@@ -121,7 +121,7 @@ const PRESS_REFUSALS = () => ({
   'not-the-person': t('Only a press on this page can put files back.'),
   'door-failed': t('VibeSpace could not do this — nothing was sent.'),
   'not-started': t('This conversation has not started yet — its files can be kept once its first message is sent. Nothing was kept or put back.'),
-  'before-switch': t('This message was sent before rewinding files took effect — nothing was put back. Only the conversation can be rewound here.'),   // row B-437e U1: checkpoints exist only from the start that had the switch on
+  'before-switch': t('This message was sent before this run of the conversation started with file copies — nothing was put back. Only the conversation can be rewound here.'),   // row B-437e U1: checkpoints exist only from THIS RUN's start with the switch on (r5839 (4))
 });
 export const pressRefusalWords = (reason) => PRESS_REFUSALS()[reason] || null;
 

@@ -15,7 +15,7 @@ import { placementNote } from './pool-priority-model.js'; // 2026-09-28 (PURE)
 import { registerOpenAction } from './window-types.js';
 import { metaChanged } from '../task-delta.js'; // PURE (lane task-group-fanout): did a tasks-updated delta move anything but a log
 import { ownedJobsView } from '../job-model.js'; // B-70f9 ② (PURE): the jobs this conversation owns, attention first
-import { btn as textBtn } from './channel-chrome.js'; // the house text button (`mounts-btn`)
+import { btn as textBtn, icon as uiIcon } from './channel-chrome.js'; // the house text button (`mounts-btn`) and the tree's own icons
 import { cpuPriorityWords } from './cpu-priority-words.js'; // B-460d (PURE): the CPU priority the conversation started at
 import { mountMayUse } from './may-use-section.js'; // unit what-it-may-use: «What it may use» — every door, by what (GET /api/may-use)
 import { switchModel as filesSwitchModel, restartDoorWords } from './file-checkpoints-words.js'; // PURE (row B-437e U1): «Rewinding files», the switch's words
@@ -978,9 +978,10 @@ export function openSessionProps(app, sessionRef, { syncId, section = null } = {
         lbl.append(cb, txt);
         fcSec.appendChild(lbl);
         line(fm.cost);
-        { const where = techFold([t('Where Claude keeps them: {path}', { path: fm.where })], { mono: true }); if (where) fcSec.appendChild(where); }   // the folder's path: in the fold, never in the face
-        line(fm.state, 'session-props-files-state');
-        if (fm.door === 'restart' && typeof app.restartConversationInPlace === 'function') fcSec.appendChild(textBtn('⟳ ' + restartDoorWords(), () => app.restartConversationInPlace(s)));
+        { const where = techFold([t('Where Claude keeps them: {path}', { path: fm.where }), t('VibeSpace never removes these copies; Claude itself decides how long they stay.')]); if (where) fcSec.appendChild(where); }   // the folder's path and who clears it: in the fold, never in the face (r5839 (7))
+        if (fm.door === 'setting') fcSec.appendChild(needLine({ words: fm.stateLine, tone: 'off', doors: [settingsDoor(app, 'accounts.cliSelfMeasure', { label: t('Turn on…') })] }));   // r5839 (3): the setting that decides is one press away
+        else line(fm.stateLine, 'session-props-files-state');
+        if (fm.door === 'restart' && typeof app.restartConversationInPlace === 'function') { const rb = textBtn(restartDoorWords(), () => app.restartConversationInPlace(s)); rb.prepend(uiIcon('refresh', 12)); fcSec.appendChild(rb); }   // the tree's own icon, never a glyph (r5839 (7))
       }
     }
     body.scrollTop = keepTop;

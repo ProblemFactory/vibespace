@@ -8,7 +8,12 @@
 // these bytes, nothing else · ③ THE SPAWN (the REAL ws-create handler, this machine's dtach road): the variable in the spawn's one
 // env list ONLY for a switch on + a SAME build; the session's facts; an unmeasured build asked of the hub's own check ONCE a start,
 // only because the switch is on; a paired machine unmeasured and never asked; terminal / codex / a fork-free absent switch carry
-// nothing · ④ the facts across a hub restart (the meta's shape; a malformed value is off) · ⑤ before-switch, judged by the hub.
+// nothing; THE ROUND's CURE (r5839): the «created» frame carries the files fact (+ RED), every no-variable leg first asserts its spawn,
+// the R6 pipe road carries the same list, a paired machine's start driven over the dial road (+ RED) · ④ the facts across a hub
+// restart (the meta's shape; a malformed value is off) · ⑤ before-switch, judged by the hub · ⑥ the hub's own check · ⑦ the For-you
+// reopen carries the switch (+ RED) · ⑧ a check that ended is said: the row's fact carries the hub's current check, its end notifies
+// the session list, «nothing will check it here» by name (+ RED) · ⑨ one run at a time BOTH ways: a sign-in check waits for a pair,
+// a disturbed pair is no verdict, a queued pair is never dropped (+ three REDs).
 import './scratch.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -69,56 +74,86 @@ console.log('② the measured answer (the real account store, its own roads)');
   ok(shipped.versions['2.1.322'].verdict === 'SAME' && shipped.versions['2.1.322'].files.off === 0 && shipped.versions['2.1.322'].files.on === 1, 'the shipped record: 2.1.322 SAME (checkpoint files 0 without / 1 with the switch) — U0\'s real pair');
 }
 
-console.log('③ THE SPAWN — the real create handler, this machine\'s dtach road');
+console.log('③ THE SPAWN — the real create handler: this machine\'s dtach and pipe roads, a paired machine\'s dial road');
 {
   const W = (f) => '/w/' + f;
   const EXE = '/opt/bin/claude';
   const { createAdapterRegistry } = require(path.join(REPO, 'src/adapters/index.js'));
   const registry = () => createAdapterRegistry({ claudeCmd: EXE, codexCmd: '/opt/bin/codex', chatWrapper: W('chat-wrapper.js'), codexChatWrapper: W('codex-chat-wrapper.js'), acpWrapper: W('acp-wrapper.js'), acpCommands: { opencode: '/opt/bin/opencode', antigravity: '/opt/bin/agy' }, ptyWrapper: W('pty-wrapper.js'), buffersDir: '/b' });
-  const SOCK = scratchDir('fc-sock'), BUF = scratchDir('fc-buf'), CWD = scratchDir('fc-cwd');
+  const SOCK = scratchDir('fc-sock'), BUF = scratchDir('fc-buf'), CWD = scratchDir('fc-cwd'), DIAL = scratchDir('fc-dial');
   const wsCreate = require(path.join(REPO, 'src/ws-create.js'));
-  async function createWith({ mode = 'chat', backend = 'claude', want, verdict = 'SAME', hostId = null }) {
-    const active = new Map(), noop = () => undefined, spawned = [], sent = [], asked = [];
+  // a paired machine on the dial road, as test-session-spawn-line drives it: the device's hello, the bridge, the agent's folder
+  const HOST = { id: 'dial-fc1', name: 'fc one', deviceId: 'fc1', transport: 'dial' };
+  const helloDm = { helloInfo: () => ({ nicePath: '/usr/bin/nice', platform: 'linux' }) };
+  async function createWith({ mode = 'chat', backend = 'claude', want, verdict = 'SAME', hostId = null, pipe = false, mod = wsCreate }) {
+    const active = new Map(), noop = () => undefined, spawned = [], sent = [], asked = [], capsAsked = [], pipes = [], metas = [];
     const accounts = { _state: { accounts: [], defaultAccountId: null }, resolveForSpawn: () => null, get: () => null, poolMembership: () => [], poolCurrent: () => null,
-      ckptCaps: () => ({ cli: '2.1.322', verdict, from: verdict ? 'fixture' : null }), askCkptMeasure: () => { asked.push(1); } };   // the store's two methods, in its answers' shape
+      ckptCaps: () => { capsAsked.push(1); return { cli: '2.1.322', verdict, from: verdict ? 'fixture' : null }; }, askCkptMeasure: () => { asked.push(1); } };   // the store's two methods, in its answers' shape
+    const hosts = hostId
+      ? new Proxy({ get: (hid) => (hid === HOST.id ? HOST : null), connectedDevice: () => helloDm }, { get: (t, k) => (k in t ? t[k] : (typeof k === 'string' ? () => undefined : undefined)) })
+      : pipe ? { device: async () => ({ openPipeSession: async (spec) => { pipes.push(spec); return { pid: 4343, write() { }, kill() { } }; } }) } : null;
     const ctx = new Proxy({
-      activeSessions: active, WS_OPEN: 1, sessionCounterRef: { value: 0 }, adapterRegistry: registry(), hosts: null, accounts, os, fs, path,
+      activeSessions: active, WS_OPEN: 1, sessionCounterRef: { value: 0 }, adapterRegistry: registry(), hosts, accounts, os, fs, path, writeSessionMeta: (sock, m) => { metas.push(m); },
       execFileSync: require('child_process').execFileSync, ensureDir: (d) => fs.mkdirSync(d, { recursive: true }),
       SOCKETS_DIR: SOCK, BUFFERS_DIR: BUF, PTY_WRAPPER: W('pty-wrapper.js'), CHAT_WRAPPER: W('chat-wrapper.js'),
       NODE_CMD: '/n/node', DTACH_CMD: '/stub/dtach', ENV_CMD: '/usr/bin/env', CLAUDE_CMD: EXE, EDITOR_CMD: '/stub/editor/code', AGENT_BIN_DIR: '/stub/bin', PORT: 1, X_ENV: {},
       cliCmds: { forSpawn: async (b, c) => c }, USAGE_STATUSLINE_CMD: '/stub/vibespace-usage', userStatuslineCmd: () => '',
-      serverSetting: () => undefined, harnessSetting: noop, harnessDeclares: () => false, harnessSpawnSettings: () => ({}),
+      serverSetting: (k) => (pipe && k === 'agentd.localPipeSessions' ? true : undefined), harnessSetting: noop, harnessDeclares: () => false, harnessSpawnSettings: () => ({}),
       integrationEnabled: () => true, readSessionMeta: () => null, readLayouts: () => ({}), getSyncStore: () => null, serverNotice: () => 1,
       pty: { spawn: (cmd, args, opts) => { spawned.push({ cmd, args, env: opts.env }); return { pid: 4242, onData() { }, onExit() { }, write() { }, resize() { }, kill() { } }; } },
       setupSessionPty: (s, id, p) => { s.pty = p; },
+      ...(hostId ? { dialBridge: { ensure: async () => 41236 }, agentdRemote: { lockedWhy: () => null, agentdDir: DIAL, attachBundle: '/a/attach.js' } } : {}),
     }, { get: (t, k) => (k in t ? t[k] : (typeof k === 'string' && /^[a-z]/.test(k) ? noop : undefined)) });
-    const handler = wsCreate.createWsCreateHandler({ ctx, agentEnv: () => ({ PATH: '/usr/bin:/bin', HOME: os.homedir() }), crashLoopRef: { map: new Map() }, noConvoRef: { map: new Map() },
+    const handler = mod.createWsCreateHandler({ ctx, agentEnv: () => ({ PATH: '/usr/bin:/bin', HOME: os.homedir() }), crashLoopRef: { map: new Map() }, noConvoRef: { map: new Map() },
       execFileAsync: async () => ({ stdout: '', stderr: '' }), pickCodexThreadCandidate: () => null, getSessionKey: (s) => `${s.backend}:${s.backendSessionId}`, normalizeComparablePath: (p) => p });
     await handler({ readyState: 1, send: (t) => sent.push(JSON.parse(t)) }, { type: 'create', mode, backend, cwd: CWD, reqId: 'r1', ...(want !== undefined ? { fileCheckpoints: want } : {}), ...(hostId ? { hostId } : {}) }, new Set());
-    const sp = spawned.find((s) => s.cmd === '/stub/dtach') || spawned[0] || null;
+    const [id, s] = [...active.entries()][0] || [];
+    let dialCfg = null; if (hostId && id) { try { dialCfg = fs.readFileSync(path.join(DIAL, 'session-' + id + '.json'), 'utf8'); } catch { dialCfg = null; } }
+    const sp = spawned.find((x) => x.cmd === '/stub/dtach') || spawned[0] || null;
     const carried = (x) => !!x && ((x.env && x.env[CKPT_SWITCH] === 'true') || (x.args || []).some((a) => String(a) === `${CKPT_SWITCH}=true`));
-    const s = [...active.values()][0] || null;
-    return { carried: carried(sp), anyCarried: spawned.some(carried), spawns: spawned.length, session: s, asked: asked.length, errors: sent.filter((m) => m.type === 'error').map((m) => m.message || m.code) };
+    return { carried: carried(sp), anyCarried: spawned.some(carried), named: J({ spawned, pipes, metas, dialCfg }).includes(CKPT_SWITCH), spawns: spawned.length, pipes, session: s || null,
+      created: sent.find((m) => m.type === 'created') || null, dialCfg, asked: asked.length, capsAsked: capsAsked.length, errors: sent.filter((m) => m.type === 'error').map((m) => m.message || m.code) };
   }
   const on = await createWith({ want: true });
   ok(on.spawns >= 1 && on.carried && on.session && on.session._fileCheckpoints === true && on.session._fileCheckpointsFacts.on === true && Number.isFinite(on.session._fileCheckpointsFacts.at) && on.session._fileCheckpointsFacts.version === '2.1.322' && on.asked === 0,
     'the switch ON + a SAME build: the variable rides THIS spawn\'s env, the session\'s facts say on since its start (the build named), nothing asked', { carried: on.carried, facts: on.session && on.session._fileCheckpointsFacts, errors: on.errors });
+  ok(!!on.created && on.created.fileCheckpoints === true, 'r5839 (1) THE CREATOR\'s WINDOW learns its files fact: the «created» frame carries fileCheckpoints (that window never receives an «attached»)', on.created && Object.keys(on.created));
   const off = await createWith({ want: undefined });
-  ok(off.spawns >= 1 && !off.anyCarried && off.session && off.session._fileCheckpoints === undefined && off.session._fileCheckpointsFacts === undefined && off.asked === 0, 'the switch ABSENT: no variable on any spawn, no fact on the session, nothing asked — as at 2.369.423', { errors: off.errors });
+  ok(off.spawns >= 1 && !off.anyCarried && off.session && off.session._fileCheckpoints === undefined && off.session._fileCheckpointsFacts === undefined && off.asked === 0 && !!off.created && off.created.fileCheckpoints === false,
+    'the switch ABSENT: a spawn, no variable on it, no fact on the session, nothing asked — as at 2.369.423; its «created» frame says files off', { errors: off.errors });
   const un = await createWith({ want: true, verdict: null });
-  ok(!un.anyCarried && un.session._fileCheckpoints === false && un.session._fileCheckpointsFacts.why === 'unmeasured' && un.asked === 1, 'an UNMEASURED build: no variable; the session says unmeasured; the hub\'s own check is asked ONCE, because this switch is on', { facts: un.session && un.session._fileCheckpointsFacts, asked: un.asked });
+  ok(un.spawns >= 1 && !!un.session && !un.anyCarried && un.session._fileCheckpoints === false && un.session._fileCheckpointsFacts.why === 'unmeasured' && un.asked === 1 && !!un.created && un.created.fileCheckpoints === false,
+    'an UNMEASURED build: a spawn without the variable; the session says unmeasured; the hub\'s own check is asked ONCE, because this switch is on', { facts: un.session && un.session._fileCheckpointsFacts, asked: un.asked, errors: un.errors });
   const diff = await createWith({ want: true, verdict: 'DIFFERENT' });
-  ok(!diff.anyCarried && diff.session._fileCheckpointsFacts.why === 'not-same' && diff.session._fileCheckpointsFacts.verdict === 'DIFFERENT' && diff.asked === 0, 'a build measured DIFFERENT: never the variable, the verdict named, nothing asked again');
+  ok(diff.spawns >= 1 && !!diff.session && !diff.anyCarried && diff.session._fileCheckpointsFacts.why === 'not-same' && diff.session._fileCheckpointsFacts.verdict === 'DIFFERENT' && diff.asked === 0,
+    'a build measured DIFFERENT: a spawn, never the variable, the verdict named, nothing asked again', { errors: diff.errors });
   const term = await createWith({ want: true, mode: 'terminal' });
-  ok(!term.anyCarried && term.session._fileCheckpointsFacts.why === 'not-chat', 'a terminal conversation: no variable (not-chat)');
+  ok(term.spawns >= 1 && !!term.session && !term.anyCarried && term.session._fileCheckpointsFacts.why === 'not-chat', 'a terminal conversation: a spawn, no variable (not-chat)', { errors: term.errors });
   const cx = await createWith({ want: true, backend: 'codex' });
-  ok(!cx.anyCarried && (!cx.session || !cx.session._fileCheckpoints), 'a codex conversation: no variable (not-offered — the owner\'s word)', { errors: cx.errors });
+  ok(cx.spawns >= 1 && !!cx.session && !cx.anyCarried && !cx.session._fileCheckpoints, 'a codex conversation: a spawn, no variable (not-offered — the owner\'s word)', { errors: cx.errors });
   const SRCW = fs.readFileSync(path.join(REPO, 'src/ws-create.js'), 'utf8');
+  const CREATED = "            fileCheckpoints: session._fileCheckpoints === true,   // B-437e U1 (r5839 (1)): the creator's window learns its files fact\n";
+  const NOC = M.load('src/ws-create.js', anchored(SRCW, CREATED, '', 'the created frame\'s files fact'), 'created-files-fact');
+  const r1 = await createWith({ want: true, mod: NOC });
+  ok(r1.spawns >= 1 && !!r1.created && !('fileCheckpoints' in r1.created), 'RED CONTROL: a create whose «created» frame drops that line leaves the creator\'s window without its files fact — the leg above is red on it', r1.created && Object.keys(r1.created));
+  // BOTH TRANSPORTS of this machine: the R6 daemon pipe (agentd.localPipeSessions) hands the CLI the same one env list
+  const pp = await createWith({ want: true, pipe: true });
+  const pspec = J(pp.pipes[0] || null);
+  ok(pp.pipes.length >= 1 && new RegExp(CKPT_SWITCH + '["=:]+"?true').test(pspec) && !!pp.session && pp.session._fileCheckpoints === true,
+    'BOTH TRANSPORTS: this machine\'s R6 pipe road carries the variable in its spawn spec as the dtach road does — the one env list', { spec: pspec.slice(0, 240), errors: pp.errors });
+  // r5839 (6) A PAIRED MACHINE's START, behaviourally: the real create over the dial road (its spawn spec written)
+  const pr = await createWith({ want: true, hostId: HOST.id });
+  ok(!!pr.session && pr.session.host === HOST.id && !!pr.dialCfg && !pr.named && pr.capsAsked === 0 && pr.asked === 0 && pr.session._fileCheckpoints === false
+    && !!pr.session._fileCheckpointsFacts && pr.session._fileCheckpointsFacts.why === 'unmeasured' && pr.session._fileCheckpointsFacts.version === null,
+    'A PAIRED MACHINE\'s START (the real create, its dial road — its spec written): this hub\'s record is never asked for that machine\'s build (unmeasured there), no variable anywhere in the start, nothing asked of the hub\'s check',
+    { host: pr.session && pr.session.host, cfg: !!pr.dialCfg, named: pr.named, caps: pr.capsAsked, asked: pr.asked, facts: pr.session && pr.session._fileCheckpointsFacts, errors: pr.errors });
+  const NOH = M.load('src/ws-create.js', anchored(SRCW, 'const ckptCaps = ckptWant && !data.hostId && accounts', 'const ckptCaps = ckptWant && accounts', 'a paired start judged by this hub'), 'paired-judged');
+  const r6 = await createWith({ want: true, hostId: HOST.id, mod: NOH });
+  ok(!!r6.session && r6.capsAsked === 1, 'RED CONTROL: a create that judges a paired start by this hub\'s record asks it for that machine\'s build — the leg above is red on it', { caps: r6.capsAsked, named: r6.named, errors: r6.errors });
   const iList = SRCW.indexOf('let spawnEnvPairs = Object.entries(sessionSpec.env || {})'), iPlan = SRCW.indexOf('const ckptPlan = FC.checkpointsPlan('), iPush = SRCW.indexOf('if (ckptPlan.env) for (const [k, v] of Object.entries(ckptPlan.env)) spawnEnvPairs.push(`${k}=${v}`);');
   const iRemote = SRCW.indexOf("if (typeof SP.statusline === 'function' && sessionMode === 'terminal' && data.hostId)");
   ok(iList > 0 && iPlan > iList && iPush > iPlan && iRemote > iPush && SRCW.split('ckptPlan.env').length === 3 && SRCW.split(CKPT_SWITCH).length === 1,
     'the variable is pushed ONLY into the spawn\'s one env list, right where it is made — above every remote branch (both transports read it) — and ws-create never spells the variable itself', { iList, iPlan, iPush, iRemote });
-  ok(/const ckptCaps = ckptWant && !data\.hostId && accounts/.test(SRCW) && /if \(ckptPlan\.why === 'unmeasured' && !data\.hostId && accounts/.test(SRCW), 'a paired machine\'s CLI is not this hub\'s build: never judged by this hub\'s record, never asked of its check (unmeasured there)');
 }
 
 console.log('④ the facts across a hub restart');
@@ -209,14 +244,147 @@ console.log('⑥ THE HUB\'S OWN CHECK of an unmeasured build — the real self-m
   v.o.stop(); d.o.stop(); w.o.stop();
   // RED (computed — a check that measures again whatever it has on record)
   const SMSRC = fs.readFileSync(path.join(REPO, 'src/server/cli-self-measure.js'), 'utf8');
-  const X = M.load('src/server/cli-self-measure.js', anchored(SMSRC, "    if (r && r.state === 'measured') { ckptViewNow(); return { state: 'measured', verdict: r.verdict }; }\n", '', 'ckpt-again'), 'ckpt-again');
+  const X = M.load('src/server/cli-self-measure.js', anchored(SMSRC, "    if (r && r.state === 'measured') return { state: 'measured', verdict: r.verdict };\n", '', 'ckpt-again'), 'ckpt-again');
   const x = world('red', { smSrc: X }); await x.o.tick(); x.am.askCkptMeasure(); await forked(x.forks, 1); x.forks[0].c.emit('message', RECORD('SAME')); x.am.askCkptMeasure();
   const again = x.o.state().ckptRunning !== null; await forked(x.forks, 2);
   ok(again && x.forks.length === 2, 'RED (computed — a check without its «measured» row): the next conversation measures the same build again — the ONCE leg above tells the two apart', x.forks.length);
   x.o.stop();
   const OR = fs.readFileSync(path.join(REPO, 'src/server/cli-self-measure.js'), 'utf8');
-  ok(OR.split('fork(probePath, [], {').length === 2 && OR.split('forkFn(probePath, [], {').length === 2 && OR.split('forkProbe(root, (e) => {').length === 3 && /child\.on\('error', onError\);/.test(OR) && /if \(run\) \{ ckptAsked = true; return \{ state: 'queued' \}; \}/.test(OR) && /if \(ckptAsked && !stopped\) \{ ckptAsked = false; askCkpt\(\); \}/.test(OR),
+  ok(OR.split('fork(probePath, [], {').length === 2 && OR.split('forkFn(probePath, [], {').length === 2 && OR.split('forkProbe(root, (e) => {').length === 3 && /child\.on\('error', onError\);/.test(OR) && /if \(run\) \{ ckptAsked = true; ckptViewNow\(\); return \{ state: 'queued' \}; \}/.test(OR) && /if \(ckptAsked && !stopped\) \{ ckptAsked = false; askCkpt\(\); \}/.test(OR),
     'ONE fork site for both checks (its env a literal), and one run at a time: a pair asked while the sign-in check runs is queued and starts when it ends');
+}
+
+
+console.log('⑦ THE FOR-YOU REOPEN carries the switch (r5839 (2))');
+{
+  const RSRC = fs.readFileSync(path.join(REPO, 'src/inbox-reopen.js'), 'utf8');
+  const RO = require(path.join(REPO, 'src/inbox-reopen.js'));
+  const key = 'claude:0e2e0000-0000-4000-8000-000000000101', entry = { cwd: '/home/u/p' };
+  const yes = RO.reopenCreate({ key, entry, cfg: { fileCheckpoints: true } }), none = RO.reopenCreate({ key, entry, cfg: {} }), no = RO.reopenCreate({ key, entry, cfg: { fileCheckpoints: false } });
+  ok(yes.ok && yes.data.fileCheckpoints === true && none.ok && none.data.fileCheckpoints === undefined && no.ok && no.data.fileCheckpoints === undefined,
+    'a reply from For-you to a stopped conversation whose switch is on builds a create that carries it; a conversation without it (or a stored false) sends nothing', { yes: yes.data && yes.data.fileCheckpoints, none: none.data && none.data.fileCheckpoints, no: no.data && no.data.fileCheckpoints });
+  const LINE = "    fileCheckpoints: c.fileCheckpoints === true || undefined,   // B-437e U1 (r5839 (2)): the files switch rides the reopen as it rides a resume\n";
+  const X = M.load('src/inbox-reopen.js', anchored(RSRC, LINE, '', 'the reopen\'s files switch'), 'reopen-files');
+  const red = X.reopenCreate({ key, entry, cfg: { fileCheckpoints: true } });
+  ok(red.ok && red.data.fileCheckpoints === undefined, 'RED CONTROL: a reopen without that line starts the conversation without its switch — the leg above is red on it', red.data && red.data.fileCheckpoints);
+}
+
+console.log('⑧ A CHECK THAT ENDED IS SAID (r5839 (3)) — the hub\'s current check rides the row\'s fact; its end notifies the open pages');
+{
+  const { EventEmitter } = await import('node:events');
+  const { AccountManager } = require(path.join(REPO, 'src/accounts.js'));
+  const SM = require(path.join(REPO, 'src/server/cli-self-measure.js'));
+  class Child extends EventEmitter { constructor() { super(); this.stderr = new EventEmitter(); this.exitCode = null; this.killed = false; this.sent = []; } send(m) { this.sent.push(m); } kill() { this.killed = true; } }
+  const forked = async (list, n) => { for (let i = 0; i < 2000 && list.length < n; i++) await new Promise((r) => setTimeout(r, 1)); return list.length >= n; };
+  const turn = () => new Promise((r) => setImmediate(r));
+  const SHA = 'd'.repeat(64);
+  const RECORD = (verdict, extra = {}) => ({ type: 'record', record: { results: [{ variant: 'ckpt-off' }, { variant: 'ckpt-on', ckpt: { verdict, findings: [], files: { off: 0, on: 1 } } }], ...extra } });
+  const world = (tag, { smSrc = null, AM = AccountManager, opts = {} } = {}) => {
+    const dir = scratchDir('fc-said-' + tag), base = scratchDir('fc-said-base-' + tag), empty = path.join(dir, 'none.json');
+    fs.writeFileSync(empty, J({ versions: {} }));
+    let links = 0;
+    const am = new AM({ dataDir: path.join(dir, 'data'), ckptFixture: empty, onSessionLinks: () => { links++; } });
+    am.noteCliVersion('2.1.401 (Claude Code)', { path: '/opt/claude', cmd: '/opt/claude', sha256: SHA, identity: 'i-401' });
+    const forks = [];
+    const o = (smSrc || SM).create({ accounts: () => am, dataDir: path.join(dir, 'sm'), scratchBases: () => [base], forkFn: () => { const c = new Child(); forks.push({ c }); return c; }, log: () => { }, event: () => { }, statIdentity: async () => null, ...opts });
+    return { am, o, forks, links: () => links };
+  };
+  const row = (over = {}) => ({ _fileCheckpoints: false, _fileCheckpointsFacts: { on: false, at: 1795800000000, why: 'unmeasured', verdict: null, version: '2.1.401' }, host: null, ...over });
+  const w = world('a'); await w.o.tick(); await turn();
+  const before = FC.liveFactOf(row(), w.am);
+  w.am.askCkptMeasure(); await forked(w.forks, 1);
+  const during = FC.liveFactOf(row(), w.am);
+  const l0 = w.links(); w.forks[0].c.emit('message', RECORD('SAME')); await turn(); await turn();
+  const after = FC.liveFactOf(row(), w.am), l1 = w.links();
+  ok(before && before.check && before.check.state === 'due' && during.check.state === 'checking' && after.check.state === 'measured' && after.check.verdict === 'SAME' && after.check.cli === '2.1.401' && l1 > l0,
+    'the row\'s fact of a start that found its build unmeasured carries the hub\'s CURRENT check (one computation: accounts.ckptCaps): not asked yet ⇒ being checked ⇒ SAME, and the end NOTIFIES the session list (the open pages draw it)', { before: before && before.check, during: during && during.check, after: after && after.check, links: [l0, l1] });
+  ok(FC.liveFactOf(row({ host: 'dial-x' }), w.am).check === undefined && FC.liveFactOf(row({ _fileCheckpoints: true, _fileCheckpointsFacts: { on: true, at: 1795800000000, why: null, verdict: 'SAME', version: '2.1.401' } }), w.am).check === undefined,
+    'a paired machine\'s start (never this hub\'s build) and a start that is on carry no check');
+  w.o.stop();
+  const off = world('off', { opts: { enabled: () => false } }); await off.o.tick(); await turn();
+  const mac = world('mac', { opts: { platform: 'darwin' } }); await mac.o.tick(); await turn();
+  const v = world('void'); await v.o.tick(); v.am.askCkptMeasure(); await forked(v.forks, 1); v.forks[0].c.emit('message', RECORD('SAME', { void: 'off-loopback' })); await turn();
+  const sOff = FC.liveFactOf(row(), off.am).check, sMac = FC.liveFactOf(row(), mac.am).check, sVoid = FC.liveFactOf(row(), v.am).check;
+  ok(sOff.state === 'setting-off' && sMac.state === 'other-system' && sVoid.state === 'cannot-run' && sVoid.reason === 'void',
+    'what is true is said BY NAME when nothing will check this build: the setting off, a hub of another system, a failed run inside its retry bound (its reason)', { sOff, sMac, sVoid });
+  off.o.stop(); mac.o.stop(); v.o.stop();
+  // RED: a store that does not notify when the check's state moves leaves every open page on the old words
+  const ASRC = fs.readFileSync(path.join(REPO, 'src/accounts.js'), 'utf8');
+  const QUIET = M.load('src/accounts.js', anchored(ASRC, '    this._notifyLinks();   // r5839 (3): the open pages learn the check\'s state (the session list carries it)\n', '', 'the check\'s notify'), 'ckpt-quiet');
+  const q = world('quiet', { AM: QUIET.AccountManager }); await q.o.tick(); await turn(); q.am.askCkptMeasure(); await forked(q.forks, 1);
+  const q0 = q.links(); q.forks[0].c.emit('message', RECORD('SAME')); await turn(); await turn();
+  ok(q.links() === q0, 'RED CONTROL: a store that keeps the check\'s state without notifying sends the pages nothing at the check\'s end — the leg above is red on it', [q0, q.links()]);
+  q.o.stop();
+}
+
+console.log('⑨ ONE RUN AT A TIME, BOTH WAYS (r5839 (5)) — the sign-in check and the checkpoint pair never run side by side');
+{
+  const { EventEmitter } = await import('node:events');
+  const SM = require(path.join(REPO, 'src/server/cli-self-measure.js'));
+  const { CKPT_VARIANTS } = require(path.join(REPO, 'src/ckpt-switch.js'));
+  class Child extends EventEmitter { constructor() { super(); this.stderr = new EventEmitter(); this.exitCode = null; this.killed = false; this.sent = []; } send(m) { this.sent.push(m); } kill() { this.killed = true; } }
+  const forked = async (list, n) => { for (let i = 0; i < 2000 && list.length < n; i++) await new Promise((r) => setTimeout(r, 1)); return list.length >= n; };
+  const SHA = 'f'.repeat(64);
+  const RECORD = (verdict) => ({ type: 'record', record: { results: [{ variant: 'ckpt-off' }, { variant: 'ckpt-on', ckpt: { verdict, findings: [], files: { off: 0, on: 1 } } }] } });
+  // the store's side as the sign-in check reads it: a long-lived token member held on an unmeasured build (no fixture names it) — its
+  // token turned on by each leg when it means the sign-in check to be due (a tick before it places nothing)
+  const stub = () => { const a = { notes: [], oatFileCaps: () => ({ known: true, cli: '2.1.402 (Claude Code)', ok: false, local: false }), cliBinary: () => ({ path: '/opt/claude', cmd: '/opt/claude', sha256: SHA, identity: 'i-402' }),
+    tokens: false, hasLongLivedTokens: () => a.tokens === true, cliUnmeasuredMembers: () => [{ id: 'm1' }], noteCliMeasured: (x) => a.notes.push(['cli', x]), noteCkptMeasured: (x) => a.notes.push(['ckpt', x]),
+    setCkptAsk: (fn) => { a.ask = fn; }, setCliNoteHook: () => { }, oatFileSettled: async () => { }, recheckCli: async () => { } }; return a; };
+  const world = (tag, smSrc = null) => {
+    const dir = scratchDir('fc-one-' + tag), base = scratchDir('fc-one-base-' + tag), a = stub(), forks = [];
+    const o = (smSrc || SM).create({ accounts: () => a, dataDir: path.join(dir, 'sm'), scratchBases: () => [base], forkFn: (file, args, opts) => { const c = new Child(); forks.push({ opts, c }); return c; }, log: () => { }, event: () => { }, statIdentity: async () => null });
+    return { a, o, forks };
+  };
+  const isPair = (f) => !!f && J(f.c.sent[0] && f.c.sent[0].variants) === J([...CKPT_VARIANTS]);
+  const lastCkpt = (a) => { const n = a.notes.filter((x) => x[0] === 'ckpt' && x[1]).pop(); return n ? n[1] : null; };
+  const SMSRC = fs.readFileSync(path.join(REPO, 'src/server/cli-self-measure.js'), 'utf8');
+  const WAIT = "    if (ckpt) { signInAsked = { attended: !!(attended || (signInAsked && signInAsked.attended)) }; return { state: 'queued' }; }\n";
+  const DISTURBED = "      if (me.disturbed) { endCkpt(me, { state: 'cannot-run', reason: { code: 'disturbed', observation: 'another check ran beside this pair — its record is not a verdict' } }); return; }\n";
+  const ENDASK = "    askQueuedCkpt();   // B-437e U1: a pair a person's switch asked while this check ran starts now (one run at a time)\n";
+  // (a) a pair in flight: a sign-in check that becomes due (the owner's «check again», attended) WAITS, and starts at the pair's end
+  const w = world('wait'); await w.o.tick();
+  w.a.ask(); await forked(w.forks, 1); w.a.tokens = true;
+  const root = path.dirname(w.forks[0].opts.env.HOME);
+  const d1 = w.o.decide(w.a.oatFileCaps(), { attended: true });
+  ok(isPair(w.forks[0]) && d1.state === 'queued' && w.o.state().running === null && w.forks.length === 1 && fs.existsSync(root),
+    'a pair in flight: a sign-in check that becomes due waits (queued) — no second child, the pair\'s folder untouched', { d1, forks: w.forks.length, root: fs.existsSync(root) });
+  w.forks[0].c.emit('message', RECORD('SAME')); await forked(w.forks, 2);
+  ok(w.forks.length === 2 && !isPair(w.forks[1]) && w.o.state().running !== null && (lastCkpt(w.a) || {}).state === 'measured',
+    '…the pair ends with its verdict kept, and the sign-in check that waited starts then', { forks: w.forks.length, ckpt: lastCkpt(w.a) });
+  w.o.stop();
+  // RED (the wait gone): the sign-in check forks beside the pair; the pair a second check ran beside is NO verdict
+  const x = world('nowait', M.load('src/server/cli-self-measure.js', anchored(SMSRC, WAIT, '', 'the sign-in check\'s wait'), 'no-wait'));
+  await x.o.tick(); x.a.ask(); await forked(x.forks, 1); x.a.tokens = true;
+  const xRoot = path.dirname(x.forks[0].opts.env.HOME);
+  x.o.decide(x.a.oatFileCaps(), { attended: true }); await forked(x.forks, 2);
+  x.forks[0].c.emit('message', RECORD('SAME'));
+  const xn = lastCkpt(x.a);
+  ok(x.forks.length === 2 && fs.existsSync(xRoot) && !!xn && xn.state === 'cannot-run' && xn.reason === 'disturbed',
+    'RED CONTROL (the wait gone): the sign-in check forks beside the pair — the leg above is red on it; and the record of a pair another check ran beside is NO verdict (cannot-run, «disturbed»), its folder spared by the sweep', { forks: x.forks.length, root: fs.existsSync(xRoot), xn });
+  x.o.stop();
+  const y = world('nowait-kept', M.load('src/server/cli-self-measure.js', anchored(anchored(SMSRC, WAIT, '', 'the sign-in check\'s wait'), DISTURBED, '', 'the disturbed rule'), 'no-wait-kept'));
+  await y.o.tick(); y.a.ask(); await forked(y.forks, 1); y.a.tokens = true; y.o.decide(y.a.oatFileCaps(), { attended: true }); await forked(y.forks, 2);
+  y.forks[0].c.emit('message', RECORD('SAME'));
+  ok((lastCkpt(y.a) || {}).state === 'measured', 'RED CONTROL (the wait and the disturbed rule gone): that pair\'s record is kept as a verdict for those bytes for good — the «disturbed» leg is red on it', lastCkpt(y.a));
+  y.o.stop();
+  // (b) a sign-in run in flight: a pair asked meanwhile is queued, and starts when that run ends (never dropped)
+  const q = world('queued'); await q.o.tick(); q.a.tokens = true;
+  q.o.decide(q.a.oatFileCaps(), { attended: true }); await forked(q.forks, 1);
+  const qa = q.a.ask();
+  ok(!isPair(q.forks[0]) && qa.state === 'queued' && q.forks.length === 1, 'a pair asked while the sign-in check runs is queued', qa);
+  // the run's end starts the queued pair at once (startCkpt sets it synchronously): read off state(), then its fork as a fact
+  q.forks[0].c.emit('exit', 1, null);
+  const started = q.o.state().ckptRunning !== null; await forked(q.forks, 2);
+  ok(started && q.forks.length === 2 && isPair(q.forks[1]), '…and starts when that run ends (its child gone, its record kept) — never dropped', { started, forks: q.forks.length });
+  q.o.stop();
+  const z = world('queued-dropped', M.load('src/server/cli-self-measure.js', anchored(SMSRC, ENDASK, '', 'the run\'s end asks the queued pair'), 'queued-dropped'));
+  await z.o.tick(); z.a.tokens = true; z.o.decide(z.a.oatFileCaps(), { attended: true }); await forked(z.forks, 1); z.a.ask();
+  z.forks[0].c.emit('exit', 1, null);
+  ok(z.o.state().ckptRunning === null && z.forks.length === 1, 'RED CONTROL: a run\'s end that does not ask the queued pair drops it — the leg above is red on it', z.forks.length);
+  z.o.stop();
+  ok(SMSRC.includes("if (settleAs) { settle(me, settleAs); if (run !== me) { askQueuedCkpt(); return; } }") && SMSRC.split('askQueuedCkpt();').length === 3,
+    'both exits of a run\'s end ask the queued pair (the settle\'s early return too)');
 }
 
 report();

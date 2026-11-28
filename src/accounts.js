@@ -2389,12 +2389,23 @@ class AccountManager {
     const cli = cliCaps.cliVersionOf(this._oatCli);
     const fx = cli ? ckptSwitchOf(cli, this._oatFixture('ckpt')) : null;
     const bin = this._oatCliBin, lc = this._ckptMeasured;
-    const own = !fx && lc && cli && lc.cli === cli && bin && lc.sha256 === bin.sha256 && typeof lc.verdict === 'string' ? lc.verdict : null;
+    // the hub's own view of exactly these bytes: its verdict only when measured; its STATE always (r5839 (3) — what the page says)
+    const mine = !fx && lc && cli && lc.cli === cli && bin && lc.sha256 === bin.sha256 ? lc : null;
+    const own = mine && mine.state === 'measured' && typeof mine.verdict === 'string' ? mine.verdict : null;
     const verdict = fx || own || null;
-    return { cli: cli || null, verdict, from: fx ? 'fixture' : own ? 'hub' : null };
+    return { cli: cli || null, verdict, from: fx ? 'fixture' : own ? 'hub' : null, state: fx ? 'measured' : mine ? mine.state : null, reason: mine && mine.reason ? mine.reason : null };
   }
   /** the hub's own checkpoint pair of a build (src/server/cli-self-measure.js hands it in) — {cli, sha256, verdict} | null */
-  noteCkptMeasured(view) { this._ckptMeasured = view && typeof view === 'object' && typeof view.cli === 'string' && typeof view.sha256 === 'string' && typeof view.verdict === 'string' ? { cli: view.cli, sha256: view.sha256, verdict: view.verdict } : null; }
+  noteCkptMeasured(view) {
+    const ok = view && typeof view === 'object' && typeof view.cli === 'string' && typeof view.sha256 === 'string';
+    const verdict = ok && typeof view.verdict === 'string' ? view.verdict : null;
+    const state = ok && typeof view.state === 'string' && /^[a-z-]{1,20}$/.test(view.state) ? view.state : verdict ? 'measured' : null;
+    const v = ok && state ? { cli: view.cli, sha256: view.sha256, state, verdict, reason: typeof view.reason === 'string' ? view.reason.slice(0, 40) : null } : null;
+    const k = JSON.stringify(v);
+    if (k === this._ckptMeasuredKey) return;
+    this._ckptMeasuredKey = k; this._ckptMeasured = v;
+    this._notifyLinks();   // r5839 (3): the open pages learn the check's state (the session list carries it)
+  }
   setCkptAsk(fn) { this._ckptAsk = typeof fn === 'function' ? fn : null; }
   /** a start whose conversation's OWN switch is on found its build unmeasured (src/ws-create.js) → the hub's own check is asked
    *  (it measures ONCE a build, never on a timer); no hand ⇒ nothing (the release road only) */
