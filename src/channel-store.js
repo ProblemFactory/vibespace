@@ -425,6 +425,9 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
   const wrote = (adapterId, convId, what) => { if (typeof onWrite !== 'function') return; try { onWrite(adapterId, convId, what); } catch (e) { try { (log.warn || console.warn)('[channels] store write hook threw:', (e && e.message) || e); } catch { } } };
   if (!dir) throw new Error('channel-store: dir is required');
   const warn = (...a) => { try { (log.warn || log.log || console.warn).apply(log, a); } catch { } };
+  // B-574d (lane nl-journals, 主开发 r5680): a file system that does no sync lands a synced replace — said ONCE a store (the door's own words)
+  let noSyncSaid = false;
+  const saySync = (w) => { if (!noSyncSaid) { noSyncSaid = true; warn(w); } };
   const msgsDir = path.join(dir, OWN_FOLDERS.msgs);
   const archiveDir = path.join(dir, OWN_FOLDERS.archive);
   const indexFile = path.join(dir, 'index.json');
@@ -1937,8 +1940,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     });
     if (changed.length) {
       const tmp = `${fp}.tmp-${process.pid}`;
-      fs.writeFileSync(tmp, out.join('\n') + '\n');
-      fs.renameSync(tmp, fp);
+      FC.renameSynced(tmp, fp, out.join('\n') + '\n', { where: '[channels] a message log (a rewrite)', say: saySync });   // B-574d (r5680): synced before it takes the name
       wrote(adapterId, convId, { kind: 'rewrite' });
     }
     return { changed, unknown: [...want].filter((x) => !seen.has(x)) };
@@ -2025,8 +2027,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     const sideTrim = () => { try { return trimSide(adapterId, convId, { liveIds, folded }); } catch (e) { warn('[channels] side-log trim failed:', (e && e.message) || e); return null; } };
     if (keep.length === lines.length && !refolded) { const side = sideTrim(); if (side && side.removed) wrote(adapterId, convId, { kind: 'trim' }); return { removed: 0, kept: keep.length, side, folded: folded.size }; }
     const tmp = `${fp}.tmp-${process.pid}`;
-    fs.writeFileSync(tmp, keep.length ? keep.join('\n') + '\n' : '');
-    fs.renameSync(tmp, fp);
+    FC.renameSynced(tmp, fp, keep.length ? keep.join('\n') + '\n' : '', { where: '[channels] a message log (the retention trim)', say: saySync });   // B-574d (r5680): synced before it takes the name
     dropDedup(`${adapterId}/${convId}`);
     const side = sideTrim();
     wrote(adapterId, convId, { kind: 'trim' });
@@ -2111,8 +2112,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     const out = head.slice();
     for (const x of merged) { out.push(JSON.stringify(x.r)); for (const t of x.torn) out.push(t); }
     const tmp = `${fp}.tmp-${process.pid}`;
-    fs.writeFileSync(tmp, out.join('\n') + '\n');
-    fs.renameSync(tmp, fp);
+    FC.renameSynced(tmp, fp, out.join('\n') + '\n', { where: '[channels] a message log (older history)', say: saySync });   // B-574d (r5680): synced before it takes the name
     for (const r of fresh) rememberVendorId(set, r.vendorId);
     { const bp = basePlaces.get(`${adapterId}/${convId}`); if (bp) for (const r of fresh) notePlace(bp, r); }
     wrote(adapterId, convId, { kind: 'prepend', fresh });
@@ -2127,6 +2127,9 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
    *  appends (amortized O(1), like a working one). Before: every append re-read the whole growing file for another
    *  doomed attempt (measured with the temp path refused: 6 ms / 2 MiB per event at 1 MiB, 21 ms / 6 MiB at 4 MiB). */
   const sideCompactFailedAt = new Map();
+  // B-574d (lane nl-journals, its own read of r5680's unit): the bytes a growth compaction KEPT — the next one waits SIDE_KEEP_BYTES of
+  // appends past them, so a log its place lines keep past SIDE_COMPACT_BYTES is rewritten once a half MiB, never at every append
+  const sideCompactedAt = new Map();
   /** The side lines of a conversation in its READ WINDOW (the newest SIDE_READ_BYTES — verify r2: every side read is
    *  a bounded window, never the whole file; a line before the window is invisible to every reader, so the dedup set
    *  and a compaction fold exactly what readers see), parsed (a line that does not parse is skipped, like `readTail`).
@@ -2182,9 +2185,9 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     const ck = `${adapterId}/${convId}`;
     let size = 0;
     try { size = fs.statSync(fp).size; } catch { size = 0; }
-    const failedAt = sideCompactFailedAt.get(ck);
-    if (size > SIDE_COMPACT_BYTES && !(failedAt !== undefined && size < failedAt + SIDE_KEEP_BYTES)) {
-      try { compacted = trimSide(adapterId, convId, { liveIds: null }); sideCompactFailedAt.delete(ck); }
+    const failedAt = sideCompactFailedAt.get(ck), keptAt = sideCompactedAt.get(ck);
+    if (size > SIDE_COMPACT_BYTES && !(failedAt !== undefined && size < failedAt + SIDE_KEEP_BYTES) && !(keptAt !== undefined && size < keptAt + SIDE_KEEP_BYTES)) {
+      try { compacted = trimSide(adapterId, convId, { liveIds: null }); sideCompactFailedAt.delete(ck); sideCompactedAt.set(ck, compacted && Number.isFinite(compacted.bytes) ? compacted.bytes : size); }
       catch (e) { sideCompactFailedAt.set(ck, size); warn(`[channels] side-log compaction of ${ck} failed at ${Math.round(size / 1024)} KiB (retried after ${Math.round(SIDE_KEEP_BYTES / 1024)} KiB more): ${(e && e.message) || e}`); }
     }
     wrote(adapterId, convId, { kind: 'side', msgs });
@@ -2353,16 +2356,16 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     }
     // the place lines LAST (the newest bytes of the file — the read window is its tail), one per message, bounded
     const keep = groups.slice(from).flat().concat(Thr.compactPlaces(places, PLACE_KEEP_MAX).map((x) => JSON.stringify(x)));
+    const text = keep.length ? keep.join('\n') + '\n' : '';
     // (a file longer than the read window is always rewritten — its head is invisible to every reader: verify r2)
     if (keep.length === lines.length && from === 0 && !cut) return { removed: 0, kept: keep.length, forgotten: 0 };
     const fp = sidePath(adapterId, convId);
     const tmp = `${fp}.tmp-${process.pid}`;
-    fs.writeFileSync(tmp, keep.length ? keep.join('\n') + '\n' : '');
-    fs.renameSync(tmp, fp);
+    FC.renameSynced(tmp, fp, text, { where: '[channels] a side log (a trim)', say: saySync });   // B-574d (r5680): synced before it takes the name
     sideDedup.delete(`${adapterId}/${convId}`);
     placeCache.delete(`${adapterId}/${convId}`);
     if (from > 0) log.log && log.log(`[channels] ${adapterId}/${convId}: the side log keeps the ${groups.length - from} most recently changed messages' reactions (${Math.round(bytes / 1024)} KiB); ${from} older folds forgotten — a window that shows them reads them again`);
-    return { removed: lines.length - keep.length, kept: keep.length, forgotten: from };
+    return { removed: lines.length - keep.length, kept: keep.length, forgotten: from, bytes: Buffer.byteLength(text) };
   }
   /**
    * WHICH CONVERSATION HOLDS A MESSAGE (lane channel-threads: Lark's reaction event names the message, never the
@@ -2740,12 +2743,14 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     if (await gone()) return null;
     const file = path.join(d, attHash(author));
     const tmp = `${file}.tmp-${process.pid}-${++attSeq}`;
-    await fs.promises.writeFile(tmp, buf, { mode: 0o600 });
-    if (await gone()) return null;
-    await fs.promises.rename(tmp, file);
+    // B-574d (lane nl-journals, 主开发 r5680): the picture and its record through the ASYNC synced door (src/fd-close.js
+    // renameSyncedAsync: off the loop — written, SYNCED, its close judged, renamed; a failure THROWN, its temp removed); a purge that
+    // lands meanwhile takes what was made away again (gone, after each wait)
+    try { await FC.renameSyncedAsync(tmp, file, buf, { mode: 0o600, where: '[channels] a picture', say: saySync }); } catch (e) { if (await gone()) return null; throw e; }
     if (await gone()) return null;
     const meta = { at: now(), mime: String(mime || '').slice(0, 64), bytes: buf.length };
-    writeJsonAtomic(file + '.json', meta, { mode: 0o600 });
+    try { await FC.renameSyncedAsync(`${file}.json.tmp-${process.pid}-${++attSeq}`, file + '.json', JSON.stringify(meta, RUNTIME_KEYS, 1), { mode: 0o600, where: '[channels] a picture\'s record', say: saySync }); } catch (e) { if (await gone()) return null; throw e; }
+    if (await gone()) return null;
     return { file, meta };
   }
   function avatarRefuse(adapterId, author, { code, error = '', until }) {
@@ -2957,13 +2962,15 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     const h = attSlot(attId, msg);
     const file = path.join(d, h);
     const tmp = `${file}.tmp-${process.pid}-${++attSeq}`;
-    await fs.promises.writeFile(tmp, buf, { mode: 0o600 });
-    try { await fs.promises.chmod(tmp, 0o600); } catch {}
-    if (await gone()) return null;
-    await fs.promises.rename(tmp, file);
+    // B-574d (lane nl-journals, 主开发 r5680): the attachment's bytes and its record through the ASYNC synced door (off the loop:
+    // written, SYNCED, its close judged, renamed; a failure THROWN, its temp removed); the landed file chmod-ed (a leftover temp keeps
+    // its old bits); a purge that lands meanwhile takes what was made away again (gone, after each wait)
+    try { await FC.renameSyncedAsync(tmp, file, buf, { mode: 0o600, where: '[channels] an attachment', say: saySync }); } catch (e) { if (await gone()) return null; throw e; }
+    try { await fs.promises.chmod(file, 0o600); } catch {}
     if (await gone()) return null;
     const meta = { id: String(attId), ...(msg ? { msg: String(msg).slice(0, 512) } : {}), name: name ? String(name).slice(0, 256) : null, mime: mime ? String(mime).slice(0, 128) : null, bytes: buf.length, at: now() };
-    writeJsonAtomic(file + '.json', meta, { mode: 0o600 });
+    try { await FC.renameSyncedAsync(`${file}.json.tmp-${process.pid}-${++attSeq}`, file + '.json', JSON.stringify(meta, RUNTIME_KEYS, 1), { mode: 0o600, where: '[channels] an attachment\'s record', say: saySync }); } catch (e) { if (await gone()) return null; throw e; }
+    if (await gone()) return null;
     const l = lruOf(adapterId);
     const key = `${safeSeg(convId)}/${h}`;
     l.items[key] = { bytes: buf.length, usedAt: now() };
@@ -3654,7 +3661,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     if (!accountIdOk(adapterId)) return refusedPurge('bad-id', `${JSON.stringify(String(adapterId)).slice(0, 80)} is no account's id — nothing was removed`);
     const seg = safeSeg(adapterId);
     const pre = `${adapterId}/`;
-    for (const m of [dedup, sideDedup, placeCache, basePlaces, sideCompactFailedAt]) for (const k of [...m.keys()]) if (String(k).startsWith(pre)) m.delete(k);
+    for (const m of [dedup, sideDedup, placeCache, basePlaces, sideCompactFailedAt, sideCompactedAt]) for (const k of [...m.keys()]) if (String(k).startsWith(pre)) m.delete(k);
     let purgedStamps = false;
     for (const k of [...stampMap.keys()]) if (String(k).startsWith(pre)) { stampMap.delete(k); stampsDirty = true; purgedStamps = true; }
     // B-360d (r1556's MUST, kept at the move): the compaction is owed AT ONCE — with no clock the account's names would stay in the

@@ -907,7 +907,7 @@ console.log('§r3 a BLOCKED family refuses the ACTION, not only the write (r3 fi
   st.close(); st2.close();
   // CONTROLS: a copy that never compacts on growth keeps every line; a copy that reads the whole file finds the head line
   const src = fs.readFileSync(path.join(REPO, 'src/channel-store.js'), 'utf-8');
-  const G = "      try { compacted = trimSide(adapterId, convId, { liveIds: null }); sideCompactFailedAt.delete(ck); }";
+  const G = "      try { compacted = trimSide(adapterId, convId, { liveIds: null }); sideCompactFailedAt.delete(ck); sideCompactedAt.set(ck, compacted && Number.isFinite(compacted.bytes) ? compacted.bytes : size); }";   // B-574d (r5680): the compaction remembers the bytes it kept
   const W = "    const tail = sideTail(sidePath(adapterId, convId), Math.max(64 * 1024, Number(maxBytes) || SIDE_READ_BYTES));";
   ok(src.split(G).length === 2 && src.split(W).length === 2, 'CONTROL setup: the growth compaction and the tail window are each present once');
   const PG = require(MUTCS.write('src/channel-store.js', editAnchor(src, G, '      try { }', "src/channel-store.js"), 'side-nocompact'));
@@ -973,13 +973,16 @@ console.log('§r3 a BLOCKED family refuses the ACTION, not only the write (r3 fi
   const src = fs.readFileSync(path.join(REPO, 'src/channel-store.js'), 'utf-8');
   const BOUND = '      if (from < groups.length && bytes + b > SIDE_KEEP_BYTES) break;';
   const ORDER = '    const order = [...byMsg.keys()].sort((a, b) => last.get(a) - last.get(b));';
-  ok(src.split(BOUND).length === 2 && src.split(ORDER).length === 2, 'CONTROL setup: the output bound and the recency order are each present once');
-  const PT = require(MUTCS.write('src/channel-store.js', editAnchor(editAnchor(src, BOUND, '      if (false) break;', "src/channel-store.js"), ORDER, '    const order = [...byMsg.keys()];', "src/channel-store.js"), 'side-unbounded-compaction'));
+  // B-574d (r5680): the store now also waits SIDE_KEEP_BYTES past the bytes a compaction KEPT — a second belt against this thrash; the
+  // pre-fix store had neither, so the copy drops both (the output bound stays guarded on its own by the size assert above)
+  const KEPT = ' && !(keptAt !== undefined && size < keptAt + SIDE_KEEP_BYTES)) {';
+  ok(src.split(BOUND).length === 2 && src.split(ORDER).length === 2 && src.split(KEPT).length === 2, 'CONTROL setup: the output bound, the recency order and the bound by the kept bytes are each present once');
+  const PT = require(MUTCS.write('src/channel-store.js', editAnchor(editAnchor(editAnchor(src, BOUND, '      if (false) break;', "src/channel-store.js"), ORDER, '    const order = [...byMsg.keys()];', "src/channel-store.js"), KEPT, ') {', "src/channel-store.js"), 'side-unbounded-compaction'));
   const pre = run(PT, 'side-thrash-pre', 20);
   // (verify r2: the compaction's INPUT is the read window now, so even the pre-fix compaction can no longer fold a new
   // reaction into a line outside the window — the visibility half has a second belt; the THRASH half is still this
   // control's to show)
-  ok(pre.size > S.SIDE_COMPACT_BYTES && pre.reads >= 20 && pre.rewrites >= 20, `CONTROL: the pre-fix compaction (no output bound) re-reads the ${(pre.size / 1048576).toFixed(1)} MiB log ${pre.reads}× and re-writes it ${pre.rewrites}× for 20 events (${pre.ms.toFixed(0)} ms) — the thrash assert above would be red`, JSON.stringify(pre));
+  ok(pre.size > S.SIDE_COMPACT_BYTES && pre.reads >= 20 && pre.rewrites >= 20, `CONTROL: the pre-fix compaction (no output bound, no bound by the kept bytes) re-reads the ${(pre.size / 1048576).toFixed(1)} MiB log ${pre.reads}× and re-writes it ${pre.rewrites}× for 20 events (${pre.ms.toFixed(0)} ms) — the thrash assert above would be red`, JSON.stringify(pre));
 }
 // NEGATIVE CONTROL — a copy that REMEMBERS the side keys BEFORE the bytes: one failed write makes the line a phantom duplicate
 {
@@ -1051,10 +1054,10 @@ console.log('\n⑫ the side-log cost census — bounded reads, append-only write
   const wholeReads = Object.keys(SIDE_FNS).filter((n) => !VIA_ONLY.has(n) && bodies.has(n) && /\bfs\.(?:readFileSync|promises\.readFile)\(/.test(bodies.get(n)));
   const tailRead = /const n = fs\.readSync\(fd, b, 0, maxBytes, size - maxBytes\);/.test(bodies.get('sideTail') || '') && /if \(size <= maxBytes\)/.test(bodies.get('sideTail') || '');
   const windowRead = /sideTail\(sidePath\(adapterId, convId\), SIDE_READ_BYTES/.test(bodies.get('sideWindow') || '') && /sideTail\(sidePath\(adapterId, convId\), Math\.max\(64 \* 1024, Number\(maxBytes\) \|\| SIDE_READ_BYTES\)\)/.test(bodies.get('readSide') || '');
-  const writes = Object.keys(SIDE_FNS).filter((n) => !VIA_ONLY.has(n) && bodies.has(n) && /\bfs\.(?:writeFileSync|appendFileSync|renameSync)\(|\bappendLines\(/.test(bodies.get(n)));
+  const writes = Object.keys(SIDE_FNS).filter((n) => !VIA_ONLY.has(n) && bodies.has(n) && /\bfs\.(?:writeFileSync|appendFileSync|renameSync)\(|\bFC\.renameSynced\(|\bappendLines\(/.test(bodies.get(n)));   // B-574d (r5680): trimSide's replace goes through the synced door
   ok(touches.length >= 6 && !unlisted.length && !dead.length, `(a) every store function that touches a side file is on the closed table (${touches.join(', ')})${unlisted.length ? ' — UNLISTED: ' + unlisted.join(', ') : ''}${dead.length ? ' — dead rows: ' + dead.join(', ') : ''}`);
   ok(!wholeReads.length && tailRead && windowRead, `(a) no side function reads a file whole — every read is sideTail's bounded readSync, the window SIDE_READ_BYTES (${(S.SIDE_READ_BYTES / 1048576).toFixed(0)} MiB)${wholeReads.length ? ' — whole reads in: ' + wholeReads.join(', ') : ''}`);
-  ok(writes.sort().join() === 'appendSide,trimSide' && /appendLines\(fp, /.test(bodies.get('appendSide')) && /const tmp = `\$\{fp\}\.tmp-\$\{process\.pid\}`;[\s\S]*fs\.renameSync\(tmp, fp\)/.test(bodies.get('trimSide')), `(a) the side writes are appendSide's append (append-only) and trimSide's temp + rename (${writes.join(', ')})`);
+  ok(writes.sort().join() === 'appendSide,trimSide' && /appendLines\(fp, /.test(bodies.get('appendSide')) && /const tmp = `\$\{fp\}\.tmp-\$\{process\.pid\}`;[\s\S]*FC\.renameSynced\(tmp, fp, /.test(bodies.get('trimSide')), `(a) the side writes are appendSide's append (append-only) and trimSide's temp + SYNCED rename (src/fd-close.js renameSynced, B-574d r5680) (${writes.join(', ')})`);
   const walkJs = (d, out = []) => { for (const e of fs.readdirSync(path.join(REPO, d), { withFileTypes: true })) { const f = `${d}/${e.name}`; if (e.isDirectory()) walkJs(f, out); else if (/\.(c|m)?js$/.test(e.name)) out.push(f); } return out; };
   const namers = walkJs('src').filter((f) => f !== STORE && /\bsidePath\(|\bSIDE_DIR\b|['"`]~side\b|\bsideTail\(|\bsideLines\(/.test(strip(fs.readFileSync(path.join(REPO, f), 'utf-8'))));
   const eng = strip(engineSource(REPO));
@@ -1122,7 +1125,7 @@ console.log('\n⑫ the side-log cost census — bounded reads, append-only write
   ok(tl.every((x) => x.r <= 2.5), `(c) 100 events on the compaction's worst case (one message's distinct keys): 2× the log ⇒ ≤ 2.5× the time — ${tl.map((x) => `${x.from}→${x.to} MiB ×${x.r.toFixed(2)}${x.tries.length > 1 ? ` (attempts ${x.tries.map((r) => '×' + r.toFixed(2)).join(', ')})` : ''}`).join(', ')}`);
   // CONTROL (i): the pre-r2 store — the whole-file window reader and the per-event retry of a failed compaction
   const PRE_WIN = "    try { tail = sideTail(sidePath(adapterId, convId), SIDE_READ_BYTES, { strict }); } catch (e) { if (strict) throw e; return { lines: [], cut: false }; }";
-  const PRE_GATE = '    if (size > SIDE_COMPACT_BYTES && !(failedAt !== undefined && size < failedAt + SIDE_KEEP_BYTES)) {';
+  const PRE_GATE = '    if (size > SIDE_COMPACT_BYTES && !(failedAt !== undefined && size < failedAt + SIDE_KEEP_BYTES) && !(keptAt !== undefined && size < keptAt + SIDE_KEEP_BYTES)) {';   // B-574d (r5680): + the bound by the bytes a compaction kept — the pre-r2 store below has neither back-off
   ok(srcS.split(PRE_WIN).length === 2 && srcS.split(PRE_GATE).length === 2, 'CONTROL (i) setup: the window read and the compaction back-off are each present once');
   const preSrc = srcS.replace(PRE_WIN, "    try { tail = { text: fs.readFileSync(sidePath(adapterId, convId), 'utf-8'), cut: false }; } catch (e) { if (strict && e.code !== 'ENOENT') throw e; return { lines: [], cut: false }; }").replace(PRE_GATE, '    if (size > SIDE_COMPACT_BYTES) {');
   const PS = require(MUTCS.write(STORE, preSrc, 'side-pre-r2'));
