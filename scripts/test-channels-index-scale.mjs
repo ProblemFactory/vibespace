@@ -183,12 +183,34 @@ async function measureOpen(cid) { let good = false; const w0 = walks(); const m 
 // THE COUNT (主开发 r5545): the rows of the row facts THE READER's TURN walked in a measured open — every row the row facts read in the
 // window (rowResumStats().rowsRead) minus the rows the re-sum's own walk read there (its seam's count: its first slice, bounded by its own
 // clock, may fall inside the window; those rows are the walk's, never the reader's)
+// THE WALK SETTLED AT ITS SEAM (主开发 r5660): the walk visits its seam one macrotask AFTER a slice, so a window that ENDED between a slice
+// and its seam left that slice's rows uncounted as the walk's — the release's hosted run read the open's turn 13294 rows at 50287 rows
+// and the walk 0: one first slice (12576 at the other size). The product never runs a slice in a reader's turn (src/channel-store.js
+// walkSliced: its first await is a setImmediate, «nothing of it in the caller's turn»). Now the count waits after the window — a fact,
+// polled each turn under a counted ceiling, red by name — until the current re-sum STANDS at its seam (held) or runs no more; every
+// row read meanwhile is the walk's alone (nothing else runs), so the walk's rows INSIDE the window are its seam's count minus those
+const SEAM_POLLS_MAX = 200000;
+const seamOld = (s0, seam0, seam1) => !seam1 ? 0 : seam1.started > s0.started ? seam1.i : (seam0 && seam0.started === seam1.started ? seam1.i - seam0.i : 0);   // the release's form: the seam as it stood at the window's end
+async function settleWalk(s1, what) {
+  let polls = 0;
+  const standing = () => resumSeam && resumSeam.started === eng.rowResumStats().started;
+  for (; eng.rowResumStats().running && resumHold && !standing() && polls < SEAM_POLLS_MAX; polls++) await new Promise((r) => setImmediate(r));
+  if (polls >= SEAM_POLLS_MAX) ok(false, `harness: the re-sum's walk never stood at its seam after the window (${what}, ${polls} turns)`);
+  return { s2: eng.rowResumStats(), seam2: resumSeam };
+}
+function walkedIn(s0, seam0, s1, s2, seam2) {
+  if (!seam2 || seam2.started !== s1.started) return 0;   // no walk of the current re-sum stood at a seam: none ran
+  const after = s2.rowsRead - s1.rowsRead;   // read after the window, while the walk went on to its seam: the walk's alone
+  const before = seam0 && seam0.started === seam2.started ? seam0.i : 0;   // a walk already standing at its seam before the window
+  return seam2.i - after - before;
+}
 async function measureOpenRows(cid) {
   const s0 = eng.rowResumStats(), seam0 = resumSeam;
   const m = await measureOpen(cid);
   const s1 = eng.rowResumStats(), seam1 = resumSeam;
-  const walked = !seam1 ? 0 : seam1.started > s0.started ? seam1.i : (seam0 && seam0.started === seam1.started ? seam1.i - seam0.i : 0);
-  return { ...m, rowsRead: s1.rowsRead - s0.rowsRead, walked, readerRows: s1.rowsRead - s0.rowsRead - walked, started: s1.started - s0.started };
+  const { s2, seam2 } = await settleWalk(s1, cid);
+  const walked = walkedIn(s0, seam0, s1, s2, seam2);
+  return { ...m, rowsRead: s1.rowsRead - s0.rowsRead, walked, readerRows: s1.rowsRead - s0.rowsRead - walked, started: s1.started - s0.started, walkedAtTheEnd: seamOld(s0, seam0, seam1) };
 }
 function oneRowWrite(full) {
   // one row changed through the door, then the write measured (sync — no timer can land inside)
@@ -325,6 +347,27 @@ ok(!bounded(ff1.total, ff2.total) && ff1.total > 20 * f1.total, `② CONTROL: th
   ok(rRed.good && !resumThrow && st1.started > st0.started && st1.told - st0.told === 1 && pushRows >= rowsNowRed && rRed.readerRows === 1,
     `① RED CONTROL (THE TOLD PUSH's TURN, by the holds follow's item four): the re-sum ended by a throw placed in its seam; its catch told the clients once (${st1.told - st0.told}) and that push's own turn took the release's road — it read ${pushRows} row(s) of the row facts at ${rowsNowRed} rows: the count above would go red; the open measured after it read its own ${rRed.readerRows} row`,
     { pushRows, walked: walkedRed, told: st1.told - st0.told, starterRows: stA.rowsRead - st0.rowsRead, openRows: rRed.readerRows, thrown: !resumThrow });
+}
+
+// THE SCENE AT WILL (主开发 r5660): a window that ENDS between the re-sum's first slice and its seam — formed by the event loop's own order,
+// never load. ONE synchronous reader starts the re-sum (its walk's first turn is a setImmediate queued then); the window's end is ONE
+// macrotask queued after it: the first slice runs in the walk's turn, and its seam is queued behind the window's end. The release's
+// form (the seam as it stood at the window's end) gives the walk 0 and the reader the slice's rows: the hosted red, at will; the walk
+// settled at its seam gives the walk every row of the window and the reader 0
+{
+  holdResum(); await ix.update((x) => { void x.conversations; }); ix.flush();
+  const s0 = eng.rowResumStats(), seam0 = resumSeam;
+  eng.digest({ keys: [`${A}/t-h1`] });   // the ONE reader: the sums as they stood, the re-sum started
+  await new Promise((r) => setImmediate(r));   // the window's end: one macrotask behind the walk's first
+  const s1 = eng.rowResumStats(), seam1 = resumSeam;
+  const inWindow = s1.rowsRead - s0.rowsRead, atTheEnd = seamOld(s0, seam0, seam1);
+  const sliceRan = s1.slices > s0.slices && s1.started > s0.started, seamLater = !(seam1 && seam1.started === s1.started);
+  const { s2, seam2 } = await settleWalk(s1, 'the placed window');
+  const settled = walkedIn(s0, seam0, s1, s2, seam2);
+  await letResum('the placed window\'s re-sum');
+  ok(sliceRan && seamLater && inWindow > 0 && atTheEnd === 0 && settled === inWindow,
+    `① THE SCENE AT WILL (主开发 r5660): a window ending between the re-sum's first slice and its seam (the slice ran inside it: ${sliceRan}; its seam came after: ${seamLater}) — ${inWindow} row(s) of the row facts read inside it. The release's count (the seam as it stood at the window's end) gave the walk ${atTheEnd} and the READER ${inWindow - atTheEnd}: the hosted red, formed at will; the walk settled at its seam gives the walk ${settled} and the reader ${inWindow - settled}`,
+    { inWindow, atTheEnd, settled, slices: s1.slices - s0.slices, started: s1.started - s0.started, seam1, seam2 });
 }
 
 console.log('③ the bytes: incremental = the whole-file serialization');
