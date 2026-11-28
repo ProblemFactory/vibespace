@@ -334,6 +334,13 @@ console.log('㉑ THE RUN FIT ON THE FILE ROW (主开发 r4378 (a)(b), B-0830 U1b
     ok(m2 && /^Too large for a run \(24 KB\)/.test(m2.textContent), 'a file whose lines are not known says its size alone', m2 && m2.textContent);
     const doors = FR.fileExtras(big).doors;
     ok(doors.length === 1 && doors[0].disabled === false && /Download/.test(doors[0].textContent), 'a plain MARK: the row\'s Download stays a live door — nothing is greyed by it (r1423)', doors.map((d) => [d.textContent, d.disabled]));
+    // 主开发 r5885: an entry stored BEFORE U3a (a key or PEM file with no facts) says why it shows none and how they come; one stored
+    // since carries its facts or «not derivable» and says nothing of it (an unlock derives nothing)
+    const oldRow = { id: 'secrets/keyfile:0c0c0c0c0c/file', store: 'secrets', entry: 'keyfile:0c0c0c0c0c', file: { name: 'id_rsa', size: 400, kind: 'ssh-key', encrypted: false, lines: 10, forRun: { fits: true, size: 400, lines: 10, max: 24576 } } };
+    const oldOf = (row) => { const b = FR.fileExtras(row).box; return (b && b.children.find((c) => /vw-file-old/.test(String(c.className || '')))) || null; };
+    const o1 = oldOf(oldRow), o2 = oldOf({ ...oldRow, file: { ...oldRow.file, derived: { derivable: false } } }), o3 = oldOf({ ...oldRow, file: { ...oldRow.file, kind: 'generic' } });
+    ok(o1 && /Stored before the vault read a key's public facts — they show once it is stored again/.test(o1.textContent) && !o2 && !o3,
+      'r5885: an OLD key entry (no public facts) says why it shows none and that they come at its next store; one stored since (facts or «not derivable») and a plain file say nothing of it', { o1: o1 && o1.textContent, o2: !!o2, o3: !!o3 });
   } finally {
     for (const [k, v] of Object.entries(had)) { if (v === undefined) delete globalThis[k]; else globalThis[k] = v; }
   }
@@ -351,7 +358,7 @@ console.log('㉒ THE FILE ROW\'s SMALLS (主开发 r5043): the download is an oc
   const JDIR = scratch('vault-contents-row'); fs.mkdirSync(JDIR, { recursive: true });
   const STUBS = {
     './i18n.js': 'export const t = (s, p) => (p ? String(s).replace(/\\{(\\w+)\\}/g, (m, k) => (p[k] !== undefined ? String(p[k]) : m)) : s);',
-    './utils.js': 'const P = () => globalThis.__vfr; export const createModalShell = (o) => (P() && P().shell ? P().shell(o) : { dialog: null, body: null, close() {}, raised: true }); export const fetchJson = async (u, o) => (P() && P().fetch ? P().fetch(u, o) : { ok: false }); export const showToast = (m, o) => P().toast(String(m), o); export const showConfirmDialog = async (o) => (P() && P().confirm ? P().confirm(o) : false);',
+    './utils.js': 'const P = () => globalThis.__vfr; export const createModalShell = (o) => (P() && P().shell ? P().shell(o) : { dialog: null, body: null, close() {}, raised: true }); export const fetchJson = async (u, o) => (P() && P().fetch ? P().fetch(u, o) : { ok: false }); export const showToast = (m, o) => P().toast(String(m), o); export const showConfirmDialog = async (o) => (P() && P().confirm ? P().confirm(o) : false); export const copyText = async (s) => (P() && P().copy ? P().copy(s) : false);',   // copyText: B-0830 U3a (the row's «Copy public key»)
     './vault-reveal.js': 'const P = () => globalThis.__vfr; export const revealValue = (id) => P().reveal(id); export const revealWords = () => "refused"; export const revealLeftMs = () => (P() && P().leftMs ? P().leftMs() : 0); export const revealHeaders = () => (P() && P().headers ? P().headers() : {}); export const askRevealPassword = async () => (P() && P().askPw ? P().askPw() : false); export const noteRevealLeft = () => {}; export const forgetReveal = () => {};',
     './page-time.js': 'export const stampAt = (ms, o) => (o && o.words ? "at " + ms : "NOWORDS " + ms);',   // a date in a sentence asks the words form (the leg below reads «at …» only then)
     './vault-paste-box.js': 'export const wordsRefusalWords = () => "";',

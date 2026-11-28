@@ -217,15 +217,92 @@ function wireBytesOf(b64, { size = null } = {}) {
   if (size != null && Number(size) !== bytes.length) { bytes.fill(0); return refuse('bytes_bad'); }
   return { ok: true, bytes };
 }
+/** DERIVED PUBLIC FACTS (unit U3, the owner's D2 — design §2): what a key file's HEADER already says in the clear, read here
+ *  without unsealing anything and without a child process. An OpenSSH private key (encrypted or not) carries its public half
+ *  in its first section: `openssh-key-v1\0` · cipher · kdf · kdf options · the key count · the PUBLIC blob — this reads that
+ *  blob (bounded: its length words never trusted) → { keyType, publicBlob (base64) } | null. The fingerprint (sha256 of the
+ *  blob) and a certificate's subject / dates are the engine's (node:crypto — src/server/vault-files.js derivedOf). */
+function opensshPublicOf(bytes) {
+  const buf = asBuf(bytes);
+  if (!buf || pemLabelOf(buf) !== 'OPENSSH PRIVATE KEY') return null;
+  const m = /-----BEGIN OPENSSH PRIVATE KEY-----([\s\S]*?)-----END OPENSSH PRIVATE KEY-----/.exec(buf.subarray(0, 64 * 1024).toString('latin1'));
+  if (!m) return null;
+  const clean = m[1].replace(/[^A-Za-z0-9+/=]/g, '');
+  const body = Buffer.from(clean, 'base64');
+  const MAGIC = 'openssh-key-v1\0';
+  if (body.length < MAGIC.length + 20 || body.subarray(0, MAGIC.length).toString('latin1') !== MAGIC) return null;
+  let off = MAGIC.length;
+  const u32 = () => { if (off + 4 > body.length) return null; const n = body.readUInt32BE(off); off += 4; return n; };
+  const str = (max) => { const n = u32(); if (n === null || n > max || off + n > body.length) return null; const s = body.subarray(off, off + n); off += n; return s; };
+  if (!str(64) || !str(64) || str(1024) === null) return null;   // cipher · kdf · kdf options
+  const nkeys = u32();
+  if (nkeys !== 1) return null;   // a file of several keys is not derived (ssh-keygen writes one)
+  const blob = str(16 * 1024);
+  if (!blob || blob.length < 8) return null;
+  const tl = blob.readUInt32BE(0);
+  if (tl < 3 || tl > 64 || 4 + tl > blob.length) return null;
+  const keyType = blob.subarray(4, 4 + tl).toString('latin1');
+  if (!/^[a-z0-9@.-]{3,64}$/.test(keyType)) return null;
+  return { keyType, publicBlob: Buffer.from(blob).toString('base64') };
+}
+
+/** THE PIN on derived values (design §2, verify r1 finding 5 — never «passes secret-shapes»: a public key IS a token shape):
+ *  no derived value is, or holds, a LINE of the file (trimmed, ≥ 16 bytes). A 16-byte substring rule would meet the public half
+ *  an encrypted OpenSSH key carries in the clear, aligned inside its own base64 — that half is public by the format; a line of
+ *  the file is what a derivation must never hand out. → the offending value | null. */
+function derivedLeakOf(derived, bytes) {
+  const buf = asBuf(bytes) || Buffer.alloc(0);
+  const text = textOf(buf);
+  if (!derived || text === null) return null;
+  // adversarial read r1 (U3a): an encrypted ECDSA / RSA key's public blob sits ALIGNED in its own base64 (offset 75 ⇒ character
+  // 100) and its base64 holds whole lines of the file — so the public line is checked by IDENTITY (it must be exactly the header's
+  // public line), and every value against the PRIVATE section: no 16 characters of its base64 in any derived value
+  const pub = opensshPublicOf(buf), priv = privateB64Of(buf);
+  const lines = text.split(/\r?\n/).map((l) => l.trim()).filter((l) => Buffer.byteLength(l, 'utf8') >= 16);
+  for (const [k, v] of Object.entries(derived)) {
+    const s = String(v == null ? '' : v);
+    if (k === 'publicKey' && pub && s === `${pub.keyType} ${pub.publicBlob}`) continue;
+    if (lines.some((l) => s.includes(l))) return s;
+    if (priv) for (let i = 0; i + 16 <= priv.length; i += 4) if (s.includes(priv.slice(i, i + 16))) return s;
+  }
+  return null;
+}
+
+/** An OpenSSH key's PRIVATE section (everything after its public blob), base64 — what a derivation must never carry. | null */
+function privateB64Of(buf) {
+  const m = /-----BEGIN OPENSSH PRIVATE KEY-----([\s\S]*?)-----END OPENSSH PRIVATE KEY-----/.exec(buf.subarray(0, 64 * 1024).toString('latin1'));
+  if (!m) return null;
+  const body = Buffer.from(m[1].replace(/[^A-Za-z0-9+/=]/g, ''), 'base64');
+  const p = opensshPublicOf(buf);
+  if (!p) return null;
+  const at = body.indexOf(Buffer.from(p.publicBlob, 'base64'));
+  return at < 0 ? null : body.subarray(at + Buffer.from(p.publicBlob, 'base64').length).toString('base64');
+}
+
+/** The derived facts as a reader outside the vault may see them — each value by its TYPE'S SHAPE (an OpenSSH public line, a
+ *  SHA256 fingerprint in either spelling, one subject line, an ISO date) or dropped → a frozen copy | null. */
+function derivedFactsOf(d) {
+  if (!d || typeof d !== 'object') return null;
+  const out = {};
+  if (d.derivable === false) out.derivable = false;
+  if (typeof d.keyType === 'string' && /^[a-z0-9@.-]{3,64}$/.test(d.keyType)) out.keyType = d.keyType;
+  if (typeof d.publicKey === 'string' && d.publicKey.length <= 16384 && /^[a-z0-9@.-]{3,64} [A-Za-z0-9+/]+={0,2}$/.test(d.publicKey)) out.publicKey = d.publicKey;
+  if (typeof d.fingerprint === 'string' && /^SHA256:(?:[A-Za-z0-9+/]{43}|(?:[0-9A-F]{2}:){31}[0-9A-F]{2})$/.test(d.fingerprint)) out.fingerprint = d.fingerprint;
+  if (typeof d.subject === 'string' && d.subject && !/[\u{0}-\u{1f}\u{7f}]/u.test(d.subject)) out.subject = d.subject.slice(0, 300);
+  if (typeof d.issuer === 'string' && d.issuer && !/[\u{0}-\u{1f}\u{7f}]/u.test(d.issuer)) out.issuer = d.issuer.slice(0, 300);   // U3a: the certificate's issuer, one line
+  if (typeof d.notAfter === 'string' && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{3})?Z$/.test(d.notAfter)) out.notAfter = d.notAfter;
+  return Object.keys(out).length ? Object.freeze(out) : null;
+}
 /** The box's `file` facts as the engine keeps them → a frozen copy with only the named fields | null. */
 function factsOf(f) {
   if (!f || typeof f !== 'object' || !ID_RE.test(String(f.id))) return null;
   return Object.freeze({ id: String(f.id), name: cleanName(f.name) || 'file', size: Number(f.size) || 0,
-    kind: KINDS.includes(f.kind) ? f.kind : 'generic', encrypted: f.encrypted === true, lines: Number.isInteger(f.lines) && f.lines >= 0 ? f.lines : null });
+    kind: KINDS.includes(f.kind) ? f.kind : 'generic', encrypted: f.encrypted === true, lines: Number.isInteger(f.lines) && f.lines >= 0 ? f.lines : null,
+    ...(derivedFactsOf(f.derived) ? { derived: derivedFactsOf(f.derived) } : {}) });   // B-0830 U3a: its header's public facts
 }
 /** The facts a reader outside the vault may see (the Vault window's row, `list`): no id (a path piece), no digest. */
 const publicFactsOf = (f) => (f && typeof f === 'object' ? { name: cleanName(f.name) || 'file', size: Math.max(0, Math.floor(Number(f.size) || 0)), kind: KINDS.includes(f.kind) ? f.kind : 'generic', encrypted: f.encrypted === true,
-  lines: Number.isInteger(f.lines) && f.lines >= 0 ? f.lines : null, forRun: runFitOf(f) } : null);   // 主开发 r4378 (b): the row says at once whether a run can carry it
+  lines: Number.isInteger(f.lines) && f.lines >= 0 ? f.lines : null, forRun: runFitOf(f), ...(derivedFactsOf(f.derived) ? { derived: derivedFactsOf(f.derived) } : {}) } : null);   // derived: B-0830 U3a (public by the format)   // 主开发 r4378 (b): the row says at once whether a run can carry it
 
 module.exports = { FILE_MAX, NAME_MAX, LINES_MAX, LINE_BYTES_MAX, ID_RE, KEYFILE_RE, KEYFILE_PREFIX, FILE_DIR, FILE_SUFFIX, KINDS, WORDS, runValuesOf, RUN_FILE_BYTES_MAX, runFitOf, tooLargeForARunWords,
-  cleanName, kindOf, encryptedOf, fileVerdict, maskSetOf, wireBytesOf, factsOf, publicFactsOf, diskNameOf };   // only what another file reads (test-architecture §78: no dead export)
+  cleanName, kindOf, encryptedOf, fileVerdict, maskSetOf, wireBytesOf, factsOf, publicFactsOf, diskNameOf, opensshPublicOf, derivedLeakOf };   // opensshPublicOf / derivedLeakOf: B-0830 U3a (src/server/vault-files.js derivedOf)   // only what another file reads (test-architecture §78: no dead export)

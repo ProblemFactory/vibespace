@@ -615,7 +615,9 @@ function create({ dataDir, signInPassword = () => false, bcast = () => {}, log =
     // the write awaited: a lock (its epoch moved — a lock then an unlock too), or a TEXT entry of this name, may have landed meanwhile
     if (state() !== 'unlocked' || epoch !== ep0) { key.fill(0); shredLater(id); blocked(VB.HUB, secretVerb(name)); noteSecret(); return { ok: false, code: state() === 'unlocked' ? KF.VAULT_LOCKED : lockedCode() }; }
     if (record.entries[name] && !record.entries[name].file) { key.fill(0); shredLater(id); return { ok: false, code: 'not_a_file', words: VF.WORDS.not_a_file }; }   // the sender's digest: what arrived is what was sent
-    const file = { id, name: fv.name, size: fv.size, lines: fv.lines, kind: fv.kind, encrypted: fv.encrypted };   // the cure (RULE 5′, test-key-file-law): NO digest of the bytes is kept — vault.json is not sealed field by field, and a short token file's sha256 is a guess away; the sender's digest is checked in memory above, the seal's GCM tag (the id its AAD) proves the bytes
+    let derived = null;
+    try { derived = VFS.derivedOf(Buffer.isBuffer(bytes) ? bytes : Buffer.from(bytes)); } catch { derived = null; }   // B-0830 U3a: its header's PUBLIC facts — header reads only; a failure derives nothing
+    const file = { id, name: fv.name, size: fv.size, lines: fv.lines, kind: fv.kind, encrypted: fv.encrypted, ...(derived ? { derived } : {}) };   // the cure (RULE 5′, test-key-file-law): NO digest of the bytes is kept — vault.json is not sealed field by field, and a short token file's sha256 is a guess away; the sender's digest is checked in memory above, the seal's GCM tag (the id its AAD) proves the bytes
     let r;
     // 主开发 r5048 «Replace file…» (`keepWords`): the entry KEEPS its words — read from the box it replaces AT this write (a drop meanwhile
     // replaces nothing: the new file is shredded); only the file's facts and the sealed time change

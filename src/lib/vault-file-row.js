@@ -4,7 +4,7 @@
 // 添加 › 文件… (pick or drop ONE file; its size is checked BEFORE it is read; then POST /api/vault/files). Every word a person
 // reads goes through t(); every text lands by textContent. Nothing here keeps a byte past the press that read it.
 import { t } from './i18n.js';
-import { createModalShell, fetchJson, showToast, showConfirmDialog } from './utils.js';
+import { createModalShell, fetchJson, showToast, showConfirmDialog, copyText } from './utils.js';
 import { revealValue, revealWords, revealLeftMs, revealHeaders, askRevealPassword, noteRevealLeft, forgetReveal } from './vault-reveal.js';
 import { stampAt } from './page-time.js';   // lane ui-language: the ONE formatter of a time a person reads
 import { wordsRefusalWords } from './vault-paste-box.js';   // the name / description rule's refusals in their own words
@@ -42,6 +42,27 @@ export function fileExtras(row) {
   box.append(mk('span', 'vw-file-name', f.name), mk('span', 'vw-file-meta', `${sizeWords(f.size)} · ${fileKindWord(f.kind)}`));
   const runLine = tooLargeForARunLine(f);
   if (runLine) { const m = mk('div', 'vw-file-run', runLine); m.dataset.state = 'too-large-for-a-run'; box.append(m); }
+  // B-0830 U3a (the owner's D2 of 2026-11-03): what its HEADER says in the clear — a key's type and fingerprint (its public half
+  // behind «Copy public key»), a certificate's subject, issuer and end date. Public facts: an agent's list carries them too.
+  const d = f.derived || null;
+  const doorsFirst = [];
+  if (d && (d.publicKey || d.subject)) {
+    const dv = mk('div', 'vw-file-derived');
+    if (d.publicKey) {
+      dv.append(mk('span', 'vw-file-meta', d.keyType || ''), mk('span', 'vw-file-fp', d.fingerprint || ''));
+      const cp = btn(t('Copy public key'), 'vw-btn vw-file-copy-pub');
+      cp.title = t('The public half of the key — not a secret: register it on a server or a code host');
+      cp.onclick = async () => { const done = await copyText(d.publicKey); showToast(done ? t('Public key copied') : t('The browser refused the clipboard — nothing was copied'), done ? {} : { type: 'error' }); };
+      doorsFirst.push(cp);
+    }
+    if (d.subject) {
+      const ends = d.notAfter ? Date.parse(d.notAfter) : NaN;
+      dv.append(mk('span', 'vw-file-subject', d.subject), ...(d.issuer ? [mk('span', 'vw-file-meta', t('issued by {issuer}', { issuer: d.issuer }))] : []),
+        ...(Number.isFinite(ends) ? [mk('span', 'vw-file-meta', ends < Date.now() ? t('it ended {date}', { date: stampAt(ends, { words: true }) }) : t('it ends {date}', { date: stampAt(ends, { words: true }) }))] : []));
+    }
+    box.append(dv);
+  } else if (d && d.derivable === false) box.append(mk('div', 'vw-file-meta', t('Its public half is not in its header — not shown')));
+  else if (!d && (f.kind === 'ssh-key' || f.kind === 'pem')) box.append(mk('div', 'vw-file-meta vw-file-old', t('Stored before the vault read a key\'s public facts — they show once it is stored again (Replace file…)')));   // 主开发 r5885: an older entry says why it shows none (an unlock derives nothing)
   const chips = [];
   if (f.encrypted) {
     const c = mk('span', 'vw-chip vw-chip-state vw-file-pass', t('Needs its passphrase'));
@@ -52,7 +73,7 @@ export function fileExtras(row) {
   const dl = btn(t('Download'), 'vw-btn vw-file-download');   // the window's own door style (src/lib/vault-window.js btnEl)
   dl.title = t('Save the file on this device — asks for the second password unless this page verified it in the last 5 minutes; the file is never shown on the page');   // 主开发 r5043 (a): the reveal door's own 5-minute window per page, as for a text value
   dl.onclick = () => downloadFile(row, dl);
-  const doors = [dl];
+  const doors = [...doorsFirst, dl];
   // 主开发 r5048 — «Replace file…» on the OWNER's file row (a keyfile entry): new bytes under the same entry (its run switch, who may use
   // it and every reference stand)
   if (row.store === 'secrets' && /^keyfile:/.test(String(row.entry || ''))) {

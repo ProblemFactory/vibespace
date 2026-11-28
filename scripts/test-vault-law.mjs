@@ -461,7 +461,7 @@ console.log('⑨ THE USE LAW (lane vault-use-law — design q-043 D1 「用途�
     'POST /api/agent/vault/mint': ['purpose-door', 'mint: name + reference, never the value', SIB('vault-mint-put')],
     'POST /api/agent/vault/put': ['purpose-door', 'put: name + reference, never the value', SIB('vault-mint-put')],
     'POST /api/agent/vault/run': ['purpose-door', 'run: the masked output + a receipt', SIB('vault-run-door')],
-    'GET /api/agent/vault/runnable': ['receipt', 'runnable: the entries a run may reference — names and references, never a value', SIB('vault-run-door')],
+    'GET /api/agent/vault/runnable': ['receipt', 'runnable: the entries a run may reference — names and references, never a value; THE USE LAW GUARDS THE PRIVATE HALF (B-0830 U3a, 主开发 r5838 (3)): a key file\'s or a certificate\'s public facts (its public line, fingerprint, type, subject, issuer, end) come from its clear header and are read by a sign-in only for an entry it may use — the grant is the boundary', SIB('vault-run-door')],
     'POST /api/agent/vault/request': ['purpose-door', 'request: a For-you question to the owner — the answer is its id, never a value'],
     // lane vault-paste-request: the agent ASKS the owner to paste a secret it does not have — one For-you item with a masked box;
     // the answer is the request's id and the place it names; the value goes to its writer through the owner's cookie door only

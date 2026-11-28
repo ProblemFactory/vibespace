@@ -1631,6 +1631,98 @@ console.log('⑳ ROUND 7 OF THE U1a CURE (its sixth read, MINOR): a sealed file\
   ok(rCh.most > 64 * 1024, `MUTANT «one buffer the size of the file»: the patch hits once and the leg goes RED — the shred filled ${rCh.most} B at once`, rCh);
 }
 
+// ── S  B-0830 U3a: A KEY FILE'S PUBLIC FACTS (lane lg-vault-file — the owner's D2 of 2026-11-03, design q-058 §2): what a key's
+//      HEADER says in the clear (an OpenSSH key's public half, type and fingerprint, encrypted or not; a certificate's subject,
+//      issuer, end date and fingerprint), derived at put with no unseal and no child, every value shaped by its type and never a
+//      line of the file nor a piece of an OpenSSH key's private section — carried in the file's facts to the row and the list.
+console.log('S  B-0830 U3a: a key file\'s PUBLIC facts from its header (no unseal, no child), carried to the row and the list');
+{
+  const VF = require(path.join(REPO, 'src/vault-file.js'));
+  const VFS = require(path.join(REPO, 'src/server/vault-files.js'));
+  const VI = require(path.join(REPO, 'src/vault-inventory.js'));
+  const J = (x) => JSON.stringify(x);
+  const u32 = (x) => { const b = Buffer.alloc(4); b.writeUInt32BE(x); return b; };
+  const sstr = (x) => { const b = Buffer.isBuffer(x) ? x : Buffer.from(String(x), 'latin1'); return Buffer.concat([u32(b.length), b]); };
+  const ARMOR = ['OPENSSH', 'PRIVATE', 'KEY'].join(' ');
+  /** an openssh-key-v1 key around ONE public blob (its private section random bytes) → { pem, blob } */
+  function keyOf({ encrypted = false, blob = null } = {}) {
+    const { publicKey } = crypto.generateKeyPairSync('ed25519');
+    const pub = blob || Buffer.concat([sstr('ssh-ed25519'), sstr(Buffer.from(publicKey.export({ format: 'jwk' }).x, 'base64url'))]);
+    const body = Buffer.concat([Buffer.from('openssh-key-v1\0', 'latin1'), sstr(encrypted ? 'aes256-ctr' : 'none'), sstr(encrypted ? 'bcrypt' : 'none'),
+      sstr(encrypted ? Buffer.concat([sstr(crypto.randomBytes(16)), u32(16)]) : Buffer.alloc(0)), u32(1), sstr(pub), sstr(crypto.randomBytes(160))]);
+    return { pem: Buffer.from([`-----BEGIN ${ARMOR}-----`, ...body.toString('base64').match(/.{1,70}/g), `-----END ${ARMOR}-----`, ''].join('\n'), 'latin1'), blob: pub };
+  }
+  const fpOf = (blob) => 'SHA256:' + crypto.createHash('sha256').update(blob).digest('base64').replace(/=+$/, '');   // = ssh-keygen -l (src/ssh-key.js's own formula)
+  const plain = keyOf(), enc = keyOf({ encrypted: true });
+  const p1 = VF.opensshPublicOf(plain.pem), p2 = VF.opensshPublicOf(enc.pem);
+  ok(p1 && p1.keyType === 'ssh-ed25519' && p1.publicBlob === plain.blob.toString('base64') && p2 && p2.publicBlob === enc.blob.toString('base64'), 'the PURE header read: an OpenSSH key\'s public blob and type — an encrypted one\'s too (the format keeps its public half in clear)', J({ p1, p2 }));
+  const d1 = VFS.derivedOf(plain.pem), d2 = VFS.derivedOf(enc.pem);
+  ok(d1 && d1.publicKey === `ssh-ed25519 ${plain.blob.toString('base64')}` && d1.fingerprint === fpOf(plain.blob) && d1.keyType === 'ssh-ed25519' && d2 && d2.fingerprint === fpOf(enc.blob),
+    'derivedOf: the public line a person registers + the SHA256 fingerprint ssh-keygen -l prints, from the header — for an encrypted key too', J({ d1, d2 }));
+  // a PUBLIC test certificate MADE AT RUN TIME by node's crypto (主开发 r5838 (5): no test file of this kind is a literal in the tree):
+  // a self-signed ECDSA P-256 X.509 v3 certificate, CN=vault-census.example.test, O=VibeSpace census, valid to 2126 — its DER
+  // written here field by field and signed by crypto.sign, then read back by node:crypto X509Certificate as any certificate is
+  const der = (tag, ...parts) => { const body = Buffer.concat(parts), n = body.length; return Buffer.concat([Buffer.from([tag]), n < 128 ? Buffer.from([n]) : n < 256 ? Buffer.from([0x81, n]) : Buffer.from([0x82, n >> 8, n & 255]), body]); };
+  const seq = (...p) => der(0x30, ...p), set = (...p) => der(0x31, ...p);
+  const oid = (dotted) => { const a = dotted.split('.').map(Number), out = [40 * a[0] + a[1]]; for (const v of a.slice(2)) { const b = []; let x = v; b.unshift(x & 127); while ((x = Math.floor(x / 128))) b.unshift((x & 127) | 128); out.push(...b); } return der(0x06, Buffer.from(out)); };
+  const int = (b) => der(0x02, b[0] & 0x80 ? Buffer.concat([Buffer.from([0]), b]) : b);
+  const certName = seq(set(seq(oid('2.5.4.3'), der(0x0c, Buffer.from('vault-census.example.test')))), set(seq(oid('2.5.4.10'), der(0x0c, Buffer.from('VibeSpace census')))));
+  const ecKeys = crypto.generateKeyPairSync('ec', { namedCurve: 'P-256' });
+  const ecdsaSha256 = seq(oid('1.2.840.10045.4.3.2'));
+  const tbs = seq(der(0xa0, int(Buffer.from([2]))), int(Buffer.concat([Buffer.from([0x11]), crypto.randomBytes(7)])), ecdsaSha256, certName,
+    seq(der(0x17, Buffer.from('261101000000Z')), der(0x18, Buffer.from('21261025020355Z'))), certName, ecKeys.publicKey.export({ type: 'spki', format: 'der' }));
+  const certDer = seq(tbs, ecdsaSha256, der(0x03, Buffer.concat([Buffer.from([0]), crypto.sign('sha256', tbs, ecKeys.privateKey)])));
+  const CERT_HEAD = ['-----BEGIN', 'CERTIFICATE-----'].join(' '), CERT_FOOT = ['-----END', 'CERTIFICATE-----'].join(' ');
+  const cert = Buffer.from([CERT_HEAD, ...certDer.toString('base64').match(/.{1,64}/g), CERT_FOOT, ''].join('\n'), 'latin1');
+  ok(new crypto.X509Certificate(cert).verify(ecKeys.publicKey), 'the run-time certificate is a real one: node:crypto reads it and its own signature verifies (the fixture\'s witness)');
+  const dc = VFS.derivedOf(cert);
+  ok(dc && /CN=vault-census\.example\.test/.test(dc.subject) && /CN=vault-census\.example\.test/.test(dc.issuer) && /^2126-/.test(dc.notAfter) && /^SHA256:([0-9A-F]{2}:){31}[0-9A-F]{2}$/.test(dc.fingerprint), 'a certificate: its subject, its issuer, its end date (ISO) and its SHA-256 fingerprint (node:crypto X509Certificate)', J(dc));
+  const legacy = Buffer.from([['-----BEGIN', 'RSA', 'PRIVATE', 'KEY-----'].join(' '), crypto.randomBytes(300).toString('base64'), ['-----END', 'RSA', 'PRIVATE', 'KEY-----'].join(' '), ''].join('\n'));
+  const pk8 = Buffer.from([['-----BEGIN', 'PRIVATE', 'KEY-----'].join(' '), crypto.randomBytes(120).toString('base64'), ['-----END', 'PRIVATE', 'KEY-----'].join(' '), ''].join('\n'));
+  const dh = Buffer.from([['-----BEGIN', 'DH', 'PARAMETERS-----'].join(' '), crypto.randomBytes(140).toString('base64'), ['-----END', 'DH', 'PARAMETERS-----'].join(' '), ''].join('\n'));
+  ok(VFS.derivedOf(legacy).derivable === false && VFS.derivedOf(pk8).derivable === false && VFS.derivedOf(dh).derivable === false && VFS.derivedOf(Buffer.from('a licence file of plain text\n')) === null, 'a classic PEM or PKCS#8 key, and any other PEM file, ⇒ { derivable: false } (so a key or PEM row with NO facts is one stored before, r5885); a plain file ⇒ nothing');
+  const firstBody = plain.pem.toString('latin1').split('\n')[1];
+  ok(VF.derivedLeakOf({ publicKey: 'ssh-ed25519 ' + firstBody }, plain.pem) !== null && VF.derivedLeakOf(d1, plain.pem) === null && VF.derivedLeakOf(d2, enc.pem) === null,
+    'THE PIN: a derived value holding a LINE of the file is caught (its RED control); the real derivations hold none');
+  const bodyOf = (pem) => Buffer.from(pem.toString('latin1').split('\n').slice(1, -2).join(''), 'base64');
+  const pb = bodyOf(plain.pem), privB64 = pb.subarray(pb.indexOf(plain.blob) + plain.blob.length).toString('base64');
+  ok(VF.derivedLeakOf({ fingerprint: 'SHA256:' + privB64.slice(40, 83) }, plain.pem) !== null && VF.derivedLeakOf({ subject: 'CN=' + privB64.slice(100, 140) }, plain.pem) !== null,
+    'RED CONTROL: 16 characters of the private section\'s base64 in any derived value are caught');
+  const ecBlob = Buffer.concat([sstr('ecdsa-sha2-nistp256'), sstr('nistp256'), sstr(Buffer.concat([Buffer.from([4]), crypto.randomBytes(64)]))]);
+  const ecEnc = keyOf({ encrypted: true, blob: ecBlob }), dEc = VFS.derivedOf(ecEnc.pem);
+  ok(dEc && dEc.publicKey === `ecdsa-sha2-nistp256 ${ecBlob.toString('base64')}` && dEc.fingerprint === fpOf(ecBlob) && dEc.derivable !== false, 'an encrypted ECDSA key (its public blob aligned in the file\'s base64) still derives its public line, accepted by identity', J(dEc));
+  const shaped = (VF.publicFactsOf({ name: 'k', size: 64, kind: 'ssh-key', derived: { publicKey: 'not a key line', fingerprint: 'SHA256:short', subject: 'a\nb', issuer: 'x\ny', keyType: 'ssh-ed25519' } }) || {}).derived;   // the facts a reader sees
+  ok(shaped && shaped.keyType === 'ssh-ed25519' && !('publicKey' in shaped) && !('fingerprint' in shaped) && !('subject' in shaped) && !('issuer' in shaped), 'the facts a reader sees (publicFactsOf): each value by its TYPE\'S SHAPE (a public line, a fingerprint, one subject or issuer line, an ISO date) — anything else dropped', J(shaped));
+  // the engine: derived at put, carried in the FILE's facts to secretNames and the inventory row (public facts)
+  const d = path.join(ROOT, 'file-derived'); fs.mkdirSync(d, { recursive: true });
+  const frames = [], logged = [];
+  const v = VE.create({ dataDir: d, kdf: CHEAP, log: { log: (m) => logged.push(String(m)), warn: (m) => logged.push(String(m)) }, idleTimer: false, register: false, bcast: (m) => frames.push(JSON.stringify(m)) });
+  await v.setup(PW);
+  const put = await v.filePut('keyfile:0a0a0a0a0a', plain.pem, { filename: 'id_ed25519', prov: 'uploaded', label: 'Deploy key' });
+  ok(put.ok && put.file && put.file.derived && put.file.derived.fingerprint === fpOf(plain.blob) && put.file.derived.publicKey === d1.publicKey, 'filePut derives at put: its answer\'s file facts carry the public line and the fingerprint', J(put));
+  const sn = v.secretNames().find((x) => x.name === 'keyfile:0a0a0a0a0a');
+  const row = VI.rowOf('secrets', VI.secretRowOf(sn));
+  ok(sn && sn.file && sn.file.derived && sn.file.derived.publicKey === d1.publicKey && row && row.file && row.file.derived && row.file.derived.fingerprint === fpOf(plain.blob),
+    'secretNames and the inventory row carry them in the file\'s facts (the Vault window\'s «Copy public key», the agent\'s list)', J({ sn: sn && sn.file, row: row && row.file }));
+  const rec = fs.readFileSync(path.join(d, 'vault.json'), 'utf8');
+  ok(!rec.includes(crypto.createHash('sha256').update(plain.pem).digest('hex')) && !rec.includes(crypto.createHash('sha256').update(plain.pem).digest('base64').replace(/=+$/, '')) && !rec.includes(firstBody),
+    'the record keeps NO digest of the file\'s bytes and no line of it — the fingerprint is of the public blob only (RULE 5′)');
+  // 主开发 r5838 (5): THE LEAK REDS — the private section's bytes and their base64 (every 16-character window) in no answer, frame,
+  // audit line, log line or record; the control finds them in the file itself (the search sees them when they are there)
+  const privRaw = pb.subarray(pb.indexOf(plain.blob) + plain.blob.length);
+  const leakIn = (texts) => texts.filter(([, t]) => { const str = String(t); if (str.includes(privRaw.toString('latin1'))) return true; for (let i = 0; i + 16 <= privB64.length; i += 4) if (str.includes(privB64.slice(i, i + 16))) return true; return false; }).map(([w]) => w);
+  let audit = ''; try { audit = fs.readFileSync(path.join(d, 'vault-audit.jsonl'), 'utf8'); } catch { audit = ''; }
+  const texts = [['the put\'s answer', JSON.stringify(put)], ['secretNames', JSON.stringify(v.secretNames())], ['the inventory row', JSON.stringify(row)], ['the record', rec], ['the audit', audit], ...frames.map((f, i) => [`frame ${i}`, f]), ...logged.map((l, i) => [`log ${i}`, l])];
+  ok(leakIn(texts).length === 0 && frames.length > 0, `the private section (its bytes, every 16 characters of its base64) is in NO answer, frame (${frames.length}), audit line, log line or record`, JSON.stringify(leakIn(texts)));
+  ok(leakIn([['a planted base64 piece', 'fp ' + privB64.slice(20, 60)], ['the raw bytes', 'x' + privRaw.toString('latin1')]]).length === 2, 'CONTROL: the same search finds the private section when it IS there — a piece of its base64, and its raw bytes');
+  const op = await v.fileOpen('keyfile:0a0a0a0a0a');
+  ok(op.ok && op.bytes.equals(plain.pem), 'the file itself is unchanged by the derivation (the one road opens the very bytes)');
+  if (op.bytes) op.bytes.fill(0);
+  const cput = await v.filePut('keyfile:0b0b0b0b0b', cert, { filename: 'server.pem', prov: 'uploaded', label: 'Server certificate' });
+  ok(cput.ok && cput.file.derived && cput.file.derived.subject === dc.subject && cput.file.derived.notAfter === dc.notAfter && !('publicKey' in cput.file.derived), 'a certificate put: its subject and end date in its facts, no public line', J(cput.file));
+  v.lock && v.lock();
+}
+
 fs.rmSync(ROOT, { recursive: true, force: true });
 console.log(fail ? `\nFAILED (${pass} passed, ${fail} failed)` : `\nALL PASS (${pass})`);
 process.exit(fail ? 1 : 0);
