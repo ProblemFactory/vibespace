@@ -1009,6 +1009,7 @@
 - (2026-11-28) ON A PHONE A MENU's SUBMENU OPENED OFF THE SCREEN (B-87fd (1), 主开发 r5632 (e)): the billing switcher's pool submenu flipped to its row's left at 390 px, a tap too. 不变量 = a submenu sits beside its row, else BELOW it inside the window (utils.js submenuPlace) (kb-bugfix-invariants)
 - (2026-11-28) THE MEMBERS DIALOG's ⋯ WERE CLIPPED AWAY ONCE THE OWNER's SETTING's SECTION MADE ITS BODY TALLER THAN THE DIALOG (B-87fd (1), r5677): the list, a scroll box, shrank to nothing. 不变量 = a scroll box inside a scrolling flex column keeps its height (flex-shrink 0) (kb-bugfix-invariants)
 - (2026-11-28) A HIDDEN CHAT VIEW ASKED ITS CHIP READS FOR NOBODY (B-360d, the window-open fan-out). 不变量 = a suspended view OWES its chip reads by name and asks each once when it is first shown; a live artifacts re-read is asked hidden or not
+- (2026-11-28) A TOAST STOOD OVER THE SYSTEM's COLUMN ON THE DUO's OUTER DISPLAY (r5754): the stack was centred in the whole width, its ✕ over Files; under html[data-sidecol] it is laid out beside the column — centred in, no wider than, the width it leaves (kb-bugfix-invariants)
 
 ## A DOOR OF THE NEW SESSION FORM THREW THE HALF-FILLED FORM AWAY (the owner, 2026-11-28; 主开发 r5746, lane bl-phone-ui)
 
@@ -1060,6 +1061,22 @@ else showed it. The same rule bit any pool whose sections outgrow a small window
 box inside a scrolling flex column says `flex-shrink: 0`, or it is the first thing squeezed away when a sibling grows. **Gates:** the
 heavy test-pool-pin-all-chrome §0 (each ⋯ on top where it is drawn, once scrolled to) is the real page; test-pool-never-bill-engine ⑦c
 reads the rule, with its red.
+
+## A TOAST STOOD OVER THE SYSTEM's COLUMN (the Duo's outer display; 主开发 r5754, lane bl-phone-ui, 2026-11-28)
+
+**What a person met.** On the iPhone Duo's home-screen copy, outer display, the column on the right (466×657, the column 84), a toast
+came up — the hub's own new-port notice in 2.369.423's hosted run 46124113295, test-duo-layout ④b «THE LIST OPEN». The stack was
+centred in the WHOLE width (`left: 50%`) with the release's share of it (a toast up to 86 % of the width): 33–433 of 466, so its right
+51 px stood in the column and its ✕ was the hit at Files' centre — a press meant for Files dismissed the toast. Placed at will by probe
+7e736a750 (the notice raised by its own road in the leg's window).
+
+**The law: A TOAST NEVER STANDS OVER THE SYSTEM's COLUMN.** Under the column's own mark (`html[data-sidecol]`, side-column.js) the
+toast stack is laid out in the page beside the column: centred in, and no wider than, the width the column leaves (the column as wide
+as our bar in it, `max(56px, its inset)`), a toast keeping the release's share of that width (public/style.css «A TOAST NEVER STANDS
+OVER THE SYSTEM's COLUMN»). Nothing else of a toast moves: its height on the page (the phone tier's placement over the composer, a
+modal's room), its order, its taps. With no column there is no rule: a phone with no column and the desktop draw their toasts exactly
+as at the release. Gate: test-duo-layout ④b′ (both sides, both displays; the release's stack read on the same toast is the red; a
+phone in both poses and the desktop read alike with the rules cut).
 
 ## THE FORCED END WALKED EVERY PROCESS'S ENVIRONMENT ON THE HUB'S THREAD (B-d8f4 (9), lane bl-jobs, 主开发 r1745 / r1993 / r2228, 2026-11-22)
 

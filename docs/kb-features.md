@@ -4965,6 +4965,10 @@ THE SIMULATOR's FAULTS (主开发 r4463, the owner's simulator driven by the coo
   or refused, which image the Duo's inner display takes (both displays read the same device size). test-viewport-class ⑤f decodes the
   PNGs; test-duo-layout ④g fetches the links and an image from a real server.
 
+A TOAST NEVER STANDS OVER THE SYSTEM's COLUMN (主开发 r5754 — kb-bugfix-invariants «A TOAST STOOD OVER THE SYSTEM's COLUMN»): under
+html[data-sidecol] the toast stack is centred in, and no wider than, the width the column leaves (public/style.css, three rules; the
+column on the left measured from its edge); nothing else of a toast moves, and with no column nothing changes. test-duo-layout ④b′.
+
 ### THE STYLESHEETS' ORDER (B-78db line 914's cure — 主开发 r4115 MUST 1)
 
 The launch cure puts the six stylesheet links in the BODY, after the inline loading screen (the first paint is ours and not

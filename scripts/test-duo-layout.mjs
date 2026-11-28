@@ -75,7 +75,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
-import { freePorts, scratch, ONBOARDED_SOURCE, vncEnv, CHROME_QUIET } from './scratch.mjs';
+import { freePorts, scratch, ONBOARDED_SOURCE, vncEnv, CHROME_QUIET, relayBroadcastJs } from './scratch.mjs';
 import { loadPage } from './cdp-page-load.mjs';
 import { mintRoot, startHub, strippedEnv } from './hub-boot.mjs';
 import { armWatchdog } from './suite-watchdog.mjs';
@@ -520,10 +520,64 @@ try {
       return c.sidecol === 'right' && c.width === 84 && c.left === c.w - 84 && JSON.stringify(got) === JSON.stringify(exp) && c.kids.length > 0 && c.kids[0].top >= top && c.kids.at(-1).bottom <= c.h - 34 && c.kids.every((k) => k.left >= c.w - 84 && k.right <= c.w) && !c.out.length; };
     const INNER = ['mobile-nav-todos', 'mobile-nav-dest-tasks', 'mobile-nav-files', 'mobile-nav-dest-channels', 'mobile-nav-desktops', 'mobile-nav-gear'];
     const OUTER = ['mobile-nav-menu', 'mobile-nav-todos', 'mobile-nav-new', 'mobile-nav-dest-tasks', 'mobile-nav-files', 'mobile-nav-dest-channels', 'mobile-nav-desktops', 'mobile-nav-gear'];
+    // ④b′ A TOAST NEVER STANDS OVER THE SYSTEM's COLUMN (主开发 r5754 — 2.369.423's hosted run 46124113295, ④b outer «THE LIST OPEN»: a
+    // toast over the column, its ✕ the hit at Files' centre; placed at will by probe 7e736a750 with the hub's new-port notice). The notice
+    // is raised by ITS OWN ROAD (the page's handler of the hub's broadcast, sidebar-mounts.js) and read once drawn; then, on the same
+    // toast in the same moment, THE RELEASE's STACK: the cure's rules cut from the page's sheets by CSSOM (their count = the plant's
+    // witness), read again, the rules put back and read a third time. With a column: the toast's box clear of the column, centred in the
+    // width it leaves and no wider, every column button the hit at its centre; the release's reading over the column is the red. With no
+    // column (a phone, the desktop): the two readings ALIKE. A scene that did not form (the notice not drawn at the read) is a named skip.
+    // The toast leaves by its own ✕.
+    let gtPort = 45560;
+    const GT_RULES = 3;   // the cure's rules: style.css «A TOAST NEVER STANDS OVER THE SYSTEM's COLUMN»
+    const GT_READ = `(() => { const t = [...document.querySelectorAll('#global-toasts > .global-toast')].at(-1), st = document.getElementById('global-toasts'), nav = document.getElementById('mobile-nav');
+      if (!t || !t.isConnected || t.classList.contains('global-toast-held') || !t.getClientRects().length) return null;
+      const b = t.getBoundingClientRect(), on = !!nav && nav.getClientRects().length > 0 && getComputedStyle(nav).display !== 'none';
+      const kids = on ? [...nav.children].filter((e) => e.getClientRects().length && getComputedStyle(e).position !== 'fixed' && !e.classList.contains('mnav-gap')) : [];
+      return { l: Math.round(b.left), r: Math.round(b.right), t: Math.round(b.top), b: Math.round(b.bottom), stack: getComputedStyle(st).left, anchored: st.classList.contains('gt-anchored'),
+        hits: kids.map((e) => { const r = e.getBoundingClientRect(), at = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return { id: e.id, hit: !!at && (at === e || e.contains(at)), on: at ? String(at.id || at.className || at.tagName).slice(0, 40) : null }; }) }; })()`;
+    const toastScene = async () => {
+      const port = ++gtPort;
+      const s = await evalJs(`(async () => { ${relayBroadcastJs(`{ type: 'machine-ports-new', hostId: '__local__', hostName: 'This machine', ports: [{ port: ${port}, proc: 'zz-duo-toast' }] }`)}
+        await new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)));
+        const t = [...document.querySelectorAll('#global-toasts > .global-toast')].at(-1);
+        if (t) await Promise.all(t.getAnimations().map((a) => a.finished.catch(() => null)));
+        const said = !!t && t.textContent.includes('${port}'), cure = ${GT_READ}, cut = [];
+        for (const sh of document.styleSheets) { let rs; try { rs = sh.cssRules; } catch { continue; } for (let i = rs.length - 1; i >= 0; i--) { const sel = rs[i].selectorText || ''; if (sel.includes('#global-toasts') && sel.includes('data-sidecol')) { cut.push({ sh, i, text: rs[i].cssText }); sh.deleteRule(i); } } }
+        const rel = ${GT_READ};
+        for (const c of cut.slice().reverse()) c.sh.insertRule(c.text, c.i);
+        const back = ${GT_READ};
+        return { port: ${port}, said, cut: cut.length, w: innerWidth, sidecol: document.documentElement.dataset.sidecol || null, cure, rel, back }; })()`);
+      await evalJs(`(document.querySelectorAll('#global-toasts > .global-toast .global-toast-x').forEach((x) => x.click()), 1)`);   // its own ✕
+      await waitFor(`!document.querySelector('#global-toasts > .global-toast')`, 4000);
+      return s;
+    };
+    const gtFormed = (where, s, red = false) => {
+      if (!s || !s.said || !s.cure) { console.log(`  ⊘ SKIP ④b′ ${where}: the scene did not form — the notice of port ${s ? s.port : '?'} was not drawn at the read`); return false; }
+      if (red && (s.cut !== GT_RULES || !s.rel)) { console.log(`  ⊘ SKIP ④b′ RED CONTROL ${where}: the plant's witness failed — ${s.cut} of the cure's ${GT_RULES} rules found in the page's sheets`); return false; }
+      return true;
+    };
+    const gtBeside = (where, s, side) => { if (!gtFormed(where, s)) return;
+      const x = s.cure, room = side === 'right' ? [0, s.w - 84] : [84, s.w], wide = room[1] - room[0];
+      const why = { sidecol: s.sidecol === side, clear: side === 'right' ? x.r <= room[1] : x.l >= room[0], centred: Math.abs((x.l + x.r) / 2 - (room[0] + room[1]) / 2) <= 1,
+        narrow: x.r - x.l <= wide * 0.94 + 1, hits: x.hits.length >= 6 && x.hits.every((h) => h.hit), back: !!s.back && s.back.l === x.l && s.back.r === x.r && s.back.t === x.t };
+      check(`④b′ ${where}, a toast up (the hub's new-port notice, by its own road): it stands in the page beside the column — ${x.l}–${x.r}, clear of the column, centred in the ${wide} px it leaves and no wider; every one of the column's ${x.hits.length} buttons the hit at its centre`,
+        Object.values(why).every(Boolean), { why, s }); };
+    const gtOver = (where, s, side) => { if (!gtFormed(where, s, true)) return;
+      const x = s.rel, under = x.hits.filter((h) => !h.hit);
+      check(`④b′ RED CONTROL ${where}: the release's stack (the cure's ${s.cut} rules cut by CSSOM, the same toast in the same moment) stands over the column — ${x.l}–${x.r} of ${s.w}; ${under.length} of ${x.hits.length} column buttons under its ✕`,
+        side === 'right' ? x.r > s.w - 84 : x.l < 84, { rel: x, under }); };
+    const gtAlike = (where, s) => { if (!gtFormed(where, s, true)) return;
+      const k = (x) => JSON.stringify([x.l, x.r, x.t, x.b, x.stack, x.anchored]);
+      check(`④b′ ${where}, no column: the toast draws exactly as at the release — the same box and place with the cure's ${s.cut} rules cut (${s.cure.l}–${s.cure.r} × ${s.cure.t}–${s.cure.b}, the stack's left ${s.cure.stack})`,
+        !s.sidecol && k(s.cure) === k(s.rel), s); };
     await device(951, 648); await place({ right: 84, rightMax: 84, bottom: 34, bottomMax: 34 }); await load(); await attachBoth();
     await waitFor(`document.documentElement.dataset.sidecol === 'right' && document.documentElement.dataset.onshow === 'chat'`, 5000); await sleep(300);
     const inner = await evalJs(COL);
     check('④b inner 951×648: the bar stands IN the column (84 wide at its edge), global things only — For you · Task Groups · Files · Channels · Desktops · ⚙ — under the clock\'s room (112) and above the bottom inset; nothing of the conversation in it', want(inner, INNER, 112), inner);
+    const gtIn = await toastScene();
+    gtBeside('inner 951×648', gtIn, 'right');
+    if (gtIn && gtIn.rel) console.log(`  · ④b′ inner: the release's stack stood clear of the column here too (its 560 px cap): ${gtIn.rel.l}–${gtIn.rel.r}, the column from ${gtIn.w - 84}`);
     // AT THE BOTTOM: the strip's «Conversation settings» door ends with the search and the window's menu; the menu opens above the door
     await tap('.window.window-active .chat-status-settings');
     const rows = await evalJs(`[...document.querySelectorAll('.chat-status-settings-row')].map((r) => r.className.match(/chat-status-col-[a-z]+/)?.[0] || '')`);
@@ -583,6 +637,9 @@ try {
     const lo = await evalJs(HITS);
     check(`④b outer, THE LIST OPEN: it stops where the column begins (0–${lo.right} of ${lo.w}); every one of the column's ${lo.hits.length} buttons is the hit at its centre`,
       lo.open && lo.left === 0 && lo.right === lo.w - 84 && lo.hits.length >= 6 && lo.hits.every((h) => h.hit), lo);
+    const gtOut = await toastScene();
+    gtBeside('outer 466×657, THE LIST OPEN (the hosted red\'s window)', gtOut, 'right');
+    gtOver('outer 466×657, the list open', gtOut, 'right');
     // r4817 MUST (the cure round of 40d3cded3): ON BOTH ANCHORS — «Sidebar on right» (sidebar.position, stored on the hub for every device;
     // app.js writes it as body.sidebar-right) anchors the list at the right edge: closed it lies past the screen, open it ends where the
     // column begins — every column button the hit at its centre, no band of the conversation at the left
@@ -650,6 +707,7 @@ try {
     const porRed = await evalJs(PHONE);
     await evalJs(`document.getElementById('zz-b78db-red')?.remove(); 1`);
     check('④c RED CONTROL: 17c6dd081\'s compact bar (the inset as padding inside a 44 px box) is RED by the same predicate — its buttons under the clock', !portraitWhy(porRed).btns, { why: portraitWhy(porRed), btns: porRed.btns.map((b) => `${b.id}:${b.top}-${b.bottom}`) });
+    gtAlike('a notched iPhone held portrait 390×844', await toastScene());
     await device(844, 390); await place({ left: 59, leftMax: 59, right: 59, rightMax: 59, bottom: 21, bottomMax: 21 }); await load(); await attachBoth();
     await waitFor(`document.documentElement.dataset.vc === 'regular'`, 5000); await sleep(300);
     const land = await evalJs(PHONE), landPanel = await panelRoom();
@@ -657,6 +715,7 @@ try {
     console.log(`  · ④c landscape 844×390: today's trailing bar (no column) holds ${land.btns.length} drawn buttons; past its room: ${cut.length ? cut.join(', ') : 'none'} (the bar's own yield is ④f's to judge)`);
     check('④c a notched iPhone held landscape 844×390 (both sides 59, bottom 21): the trailing bar\'s buttons clear of the right inset and above the bottom one, the list\'s rows after the left inset, the message box and the strip above the bottom inset, NO side column (the leading inset is not 0); a strip panel keeps its room (more than the 120 px floor) under a vertical bar',
       landscapeOk(land) && !!landPanel && landPanel.vertical && landPanel.room > 120, { why: landscapeWhy(land), landPanel, chips: land.chips, input: land.input, tab: land.tab, drawn: drawn(land).map((b) => `${b.id}:${b.right}`) });
+    gtAlike('a notched iPhone held landscape 844×390 (the trailing bar)', await toastScene());
     // the list column hidden (☰): the conversation column starts after the left inset, never under the sensor housing
     await tap('#list-column-toggle'); await waitFor(`document.documentElement.classList.contains('vs-list-hidden')`, 4000); await sleep(300);
     const hid = await evalJs(PHONE);
@@ -665,6 +724,7 @@ try {
     // ④d THE STYLESHEETS' ORDER (主开发 r4115 MUST 1 — every device, the desktop included): a person's custom theme, injected into the head
     // at runtime, wins its ties against the sheets as at the release. RED CONTROL: 17c6dd081's order (the sheets after the head).
     await place({}); await device(1280, 800, { mouse: true }); await load();
+    gtAlike('the desktop 1280×800', await toastScene());
     const themed = await evalJs(`(() => { const tm = app.themeManager; tm.registerCustomTheme('zz-b78db', { '--bg-root': '#123456' }); tm.apply('custom-zz-b78db'); return getComputedStyle(document.documentElement).getPropertyValue('--bg-root').trim(); })()`);
     const sheetsInHead = await evalJs(`document.head.querySelectorAll('link[rel="stylesheet"]').length`);
     const redTheme = await evalJs(`(async () => { const ls = [...document.head.querySelectorAll('link[rel="stylesheet"]')];
@@ -779,6 +839,9 @@ try {
     const lh = await evalJs(LEFT);
     check(`④h 678×445, the column on the LEFT, the list hidden: the bar IN the column (x ${lh.left}, ${lh.width} wide) — global things only, in order, from the top, above the bottom inset; the conversation ${lh.main[0]}–${lh.main[1]} with ☰ at its head (${lh.toggle}); nothing of ours on the right`,
       inLeft(lh) && lh.hidden && !lh.list && lh.main[0] === 84 && lh.toggle === 84, lh);
+    const gtLeft = await toastScene();
+    gtBeside('678×445, the column on the LEFT (the outer display held landscape), the list hidden', gtLeft, 'left');
+    gtOver('678×445, the column on the left', gtLeft, 'left');
     await evalJs(`(app.sidebar.setListHidden(false), 1)`); await sleep(300);
     const ls = await evalJs(LEFT);
     check(`④h the list shown: the list column after the column (${ls.list ? ls.list.join('–') : 'none'}), the conversation from ${ls.main[0]}, ☰ at ${ls.toggle}`,
