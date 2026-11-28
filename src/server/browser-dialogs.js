@@ -5264,6 +5264,7 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
   async function openFrameForFill(w, e, refEntry, iso, callForFill) {
     const said = (code, error) => ({ ok: false, code, error });
     const unreadable = (why) => said('login_frame_unreadable', `the frame the field sits in cannot be read as a site (${why}) — nothing was filled; ask the user to sign in there in the live view`);
+    const opaqueWhy = (fi) => (fi && fi.docOrigin !== undefined && !BL().originOf(fi.docOrigin) ? 'its document\'s own origin is opaque (a sandbox)' : 'an opaque origin');
     const frameId = String((refEntry && refEntry.frameId) || '');
     const ftid = refEntry && refEntry.frameTargetId ? String(refEntry.frameTargetId) : (w.frameTargets && w.frameTargets.has(frameId) ? frameId : '');
     const top = String(iso.topFrameId || e.targetId);
@@ -5274,7 +5275,7 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
     if (parent !== top) return said('login_frame_nested', 'the field sits in a frame inside another frame — VibeSpace fills a sign-in in a frame of the page itself only; nothing was filled; ask the user to sign in there in the live view');
     if (!ftid) {   // a frame of the tab's own process
       const fi = await LF().openIsolatedChildOrigin({ call: (m, p) => callForFill(m, p, e.sid), frameId });
-      if (!fi.ok) return fi.opaque ? unreadable(fi.code === 'origin_mismatch' ? 'an opaque origin' : 'its readings did not answer') : said('login_phishing', `the frame's address (${fi.browserOrigin || 'none'}) and its document's origin disagree — nothing was filled`);
+      if (!fi.ok) return fi.opaque ? unreadable(fi.code === 'origin_mismatch' ? opaqueWhy(fi) : 'its readings did not answer') : said('login_phishing', `the frame's address (${fi.browserOrigin || 'none'}) and its document's origin disagree — nothing was filled`);
       return { ok: true, sid: e.sid, frameTid: null, frameId, iso: fi, url: () => String(fi.url || '') };
     }
     const lfF = e.liveFill && e.liveFill.frame;   // r5747 (f): the frame's fill already holds a session of this frame — the same one serves
@@ -5290,8 +5291,8 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
       const pe = await call(w, 'Page.enable', {}, sid, 1500);   // (its navigation — its submit — is heard)
       if (!pe || pe.timeout || pe.error) { releaseFrameSession(w, e, sid); return unreadable('its frame did not answer'); }
     }
-    const fi = await LF().openIsolatedOrigin({ call: (m, p) => callForFill(m, p, sid), browserCall: (m, p) => callForFill(m, p, null), targetId: ftid, trackedUrl: () => String(((w.frameTargets && w.frameTargets.get(ftid)) || {}).url || '') });
-    if (!fi.ok) { if (!reuse) releaseFrameSession(w, e, sid); return fi.opaque || !fi.mismatch ? unreadable(fi.mismatch ? 'an opaque origin' : 'its readings did not answer') : said('login_phishing', `the frame's address (${fi.browserOrigin || 'none'}) and its document's origin disagree — nothing was filled`); }
+    const fi = await LF().openIsolatedOrigin({ call: (m, p) => callForFill(m, p, sid), browserCall: (m, p) => callForFill(m, p, null), targetId: ftid, trackedUrl: () => String(((w.frameTargets && w.frameTargets.get(ftid)) || {}).url || ''), docOriginToo: true });   // (r5875: and the document's own origin — a sandbox)
+    if (!fi.ok) { if (!reuse) releaseFrameSession(w, e, sid); return fi.opaque || !fi.mismatch ? unreadable(fi.mismatch ? opaqueWhy(fi) : 'its readings did not answer') : said('login_phishing', `the frame's address (${fi.browserOrigin || 'none'}) and its document's origin disagree — nothing was filled`); }
     if (fi.topFrameId !== frameId) { if (!reuse) releaseFrameSession(w, e, sid); return unreadable('another document than the field\'s'); }
     return { ok: true, sid, frameTid: ftid, frameId, iso: fi, url: () => String(((w.frameTargets && w.frameTargets.get(ftid)) || {}).url || fi.url || '') };
   }

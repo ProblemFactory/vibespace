@@ -719,12 +719,19 @@ try {
           await run(['open', `${SITE}/xframed?src=${encodeURIComponent(XS5 + '/xframed?src=' + encodeURIComponent(XQ5 + '/xsignin'))}`]);
           const s8 = (await until(async () => { const r = await run(['snapshot', '-i']); return findRef(r.out, /Password/i) ? r : null; }, 20000, 300)) || await run(['snapshot', '-i']); const p8 = findRef(s8.out, /Password/i);   // (the inner frame's field listed: its load, never a sleep)
           ok(w.logins.addOwn({ origin: new URL(XQ5).origin, username: XUSER, password: XPW }).ok && w.logins.grant(`web-login:${new URL(XQ5).origin}#${XUSER}`, 'any-account', 'session:conv-1').ok, 'B-5f2e ⑦ (setup) a login of the INNER frame\'s own site');
-          const nest8 = p8 ? await run(['fill', p8, '--vault', `${new URL(XQ5).origin}#${XUSER}/password`]) : { code: 1, err: 'no ref' };
-          ok(!!p8 && nest8.code !== 0 && /\[login_frame_nested\]/.test(nest8.err), 'B-5f2e ⑦ a field in a frame inside another site\'s frame — refused [login_frame_nested]', { p8, err: String(nest8.err).trim().slice(0, 300) });
+          // r5875 (1): on the real driver a frame INSIDE another site's frame lists no field (box row 1410: no ref in 20 s) — the agent cannot
+          // address it; it meets the listing and the frame note. If a driver ever lists the inner field, the fill by it is refused by name
+          const nest8 = p8 ? await run(['fill', p8, '--vault', `${new URL(XQ5).origin}#${XUSER}/password`]) : null;
+          const note8 = /\[frame_other_site\]/.test(s8.err) && s8.err.includes(XO5);
+          console.log('B-5f2e ⑦ NESTED ' + JSON.stringify({ road: p8 ? 'the driver listed the inner field' : 'the driver lists no field of the inner frame', p8, fill: nest8 ? { code: nest8.code, err: String(nest8.err).trim().slice(0, 300) } : null, note: note8, listing: String(s8.out || '').slice(0, 600) }));
+          ok(p8 ? (nest8.code !== 0 && /\[login_frame_nested\]/.test(nest8.err)) : (note8 && !/Password/i.test(String(s8.out || '').split('\n').filter((l) => /\[ref=/.test(l)).join('\n'))),
+            'B-5f2e ⑦ a field in a frame inside another site\'s frame: the agent never fills it — the real driver lists no field of it (the frame note names the other site), and if a field were listed its fill is refused [login_frame_nested]', { p8, note8 });
           await run(['open', `${SITE}/xframed?sandbox=1&src=${encodeURIComponent(XS5 + '/xsignin')}`]);
           const s9 = (await until(async () => { const r = await run(['snapshot', '-i']); return findRef(r.out, /Password/i) ? r : null; }, 20000, 300)) || await run(['snapshot', '-i']); const p9 = findRef(s9.out, /Password/i);   // (the sandboxed frame's field listed)
           const sbx9 = p9 ? await run(['fill', p9, '--vault', `${XO5}#${XUSER}/password`]) : { code: 1, err: 'no ref' };
-          ok(!!p9 && sbx9.code !== 0 && /\[login_frame_unreadable\]/.test(sbx9.err) && /ask the user to sign in there in the live view/.test(sbx9.err), 'B-5f2e ⑦ a SANDBOXED frame (its origin opaque) — refused [login_frame_unreadable], said', { p9, err: String(sbx9.err).trim().slice(0, 300) });
+          const sbxLen = (await own.frameEval('/xsignin', "(document.getElementById('xp') || { value: '' }).value.length")).value;
+          ok(!!p9 && sbx9.code !== 0 && /\[login_frame_unreadable\]/.test(sbx9.err) && /a sandbox/.test(sbx9.err) && /ask the user to sign in there in the live view/.test(sbx9.err) && sbxLen === 0,
+            'B-5f2e ⑦ (r5875 (2)) a SANDBOXED frame — its document\'s own origin is opaque: refused [login_frame_unreadable], said, nothing typed', { p9, code: sbx9.code, out: String(sbx9.out || '').trim().slice(0, 200), err: String(sbx9.err).trim().slice(0, 400), sbxLen });
 
           // ⑨ (r5747 (b)) THE TAB-PROCESS ROAD: a frame of the SAME site, another origin (127.0.0.1 on another port — Chrome keeps it in the tab's
           // process): read on the tab's session by its id, filled with ITS origin's login, the page's focus asked before and after the typing
@@ -749,16 +756,18 @@ try {
             await run(['open', `${SITE}/xframed?top=1&src=${encodeURIComponent(XS5 + '/xsignin-post')}`]);
             await helloOf(/idp\.localhost/);
             const sn = (await until(async () => { const r = await run(['snapshot', '-i']); return findRef(r.out, /Password/i) && findRef(r.out, /Top account/i) ? r : null; }, 20000, 300)) || await run(['snapshot', '-i']);
-            const pF = findRef(sn.out, /Password/i), tF = findRef(sn.out, /Top account/i);
-            const fF = pF ? await run(['fill', pF, '--vault', `${XO5}#${XUSER}/password`]) : { code: 1, err: 'no ref' };
+            const pF = (sn.out.split('\n').find((l) => /Password/i.test(l) && !/Top password/i.test(l)) || '').match(/ref=(e\d+)/), tF = findRef(sn.out, /Top account/i), tP = findRef(sn.out, /Top password/i);
+            const pFr = pF ? '@' + pF[1] : null;
+            const fF = pFr ? await run(['fill', pFr, '--vault', `${XO5}#${XUSER}/password`]) : { code: 1, err: 'no ref' };
             const fT = tF ? await run(['fill', tF, '--vault', `${SITE}#${USER}/user`]) : { code: 1, err: 'no ref' };
-            const topLen = (await own.send('Target.getTargets')).result ? await (async () => { const t = ((await own.send('Target.getTargets')).result?.targetInfos || []).find((x) => x.type === 'page' && String(x.url || '').includes('/xframed')); if (!t) return null; const a = await own.send('Target.attachToTarget', { targetId: t.targetId, flatten: true }); const sid = a.result && a.result.sessionId; const r = await own.send('Runtime.evaluate', { expression: "(document.getElementById('tu') || { value: 'x' }).value.length", returnByValue: true }, sid); await own.send('Target.detachFromTarget', { sessionId: sid }); return r && r.result && r.result.result ? r.result.result.value : null; })() : null;
+            const fTP = tP ? await run(['fill', tP, '--vault', `${SITE}#${USER}/password`]) : { code: 1, err: 'no ref' };   // (r5875 (3): a SECRET top fill — the one that would replace the frame's)
+            const topLen = (await own.send('Target.getTargets')).result ? await (async () => { const t = ((await own.send('Target.getTargets')).result?.targetInfos || []).find((x) => x.type === 'page' && String(x.url || '').includes('/xframed')); if (!t) return null; const a = await own.send('Target.attachToTarget', { targetId: t.targetId, flatten: true }); const sid = a.result && a.result.sessionId; const r = await own.send('Runtime.evaluate', { expression: "(document.getElementById('tu') || { value: 'x' }).value.length + (document.getElementById('tp') || { value: 'x' }).value.length", returnByValue: true }, sid); await own.send('Target.detachFromTarget', { sessionId: sid }); return r && r.result && r.result.result ? r.result.result.value : null; })() : null;
             const ck = await run(['click', '@e1']);
-            return { fF: fF.code, fT: fT.code, fTerr: String(fT.err || '').trim().slice(0, 300), topLen, ckCode: ck.code, ckLock: /\[login_frame_person_submits\]/.test(ck.err) };
+            return { fF: fF.code, fT: fT.code, fTP: fTP.code, fTerr: String(fT.err || '').trim().slice(0, 300), fTPerr: String(fTP.err || '').trim().slice(0, 300), topLen, ckCode: ck.code, ckLock: /\[login_frame_person_submits\]/.test(ck.err) };
           };
           const t10 = await topScene();
-          ok(t10.fF === 0 && t10.fT !== 0 && /\[login_fill_live\]/.test(t10.fTerr) && /only a vault fill into that same frame passes/.test(t10.fTerr) && t10.topLen === 0 && t10.ckLock,
-            'B-5f2e ⑩ (r5758) a frame\'s fill waits: a vault fill of the TOP page\'s own site into a top field is refused [login_fill_live], nothing typed there — and the frame\'s lock still refuses a click', t10);
+          ok(t10.fF === 0 && t10.fT !== 0 && /\[login_fill_live\]/.test(t10.fTerr) && /only a vault fill into that same frame passes/.test(t10.fTerr) && t10.fTP !== 0 && /\[login_fill_live\]/.test(t10.fTPerr) && t10.topLen === 0 && t10.ckLock,
+            'B-5f2e ⑩ (r5758) a frame\'s fill waits: a vault fill of the TOP page\'s own site into a top field — its user name or its password — is refused [login_fill_live], nothing typed there — and the frame\'s lock still refuses a click', t10);
           await run(['open', `${SITE}/plain`]);
           // ⑧ RED COPIES (r5720 line 10), each on the real Chrome through a watch of its own (the suite's swap): the legs above see them
           const bdSrc5 = fs.readFileSync(path.join(REPO, 'src/server/browser-dialogs.js'), 'utf8');
@@ -770,8 +779,9 @@ try {
             "      const fx = e.frameFx && e.frameFx.sid && e.frameFx.sid !== e.sid ? e.frameFx : null;", "      const fx = null;", BD5),
             "      && (!frameRoad || !e.frameFx || !e.frameFx.sid || e.frameFx.sid === e.sid || (e.frameFx.sid === frameRoad.sid && (myActiveFill ? e.frameFx.mode === 'fill' : (e.frameFx.mode === 'fill' || e.frameFx.mode === 'all')) && (!needCred || e.frameFx.netOn)))", "      && true", BD5), 'b5f2e-frame-fence-off');
           const RED_LOCK = MUT.load(BD5, editAnchor(bdSrc5,
-            "    clearLiveFillOnTab(w, e, why === 'frame-navigated' ? 'frame-navigated' : 'frame-gone', { audit: true });\n  }",
-            "    void why;   // RED: the frame's fill never ends on its frame's roads\n  }", BD5), 'b5f2e-frame-lock-never-lifts');
+            "    const lf = e.liveFill;\n    // lane chrome-157 (主开发's amendment 1): AFTER A COLD RESTART NO HOLD LIFTS UNCHECKED",
+            "    const lf = e.liveFill;\n    if (lf.frame && why !== 'tab-closed' && why !== 'disarm' && why !== 'browser-stop') return;   // RED (r5875 (4)): a frame's fill never ends on its frame's roads — the submit's wipe, its navigation, its removal, the ceiling, the Clear\n    // lane chrome-157 (主开发's amendment 1): AFTER A COLD RESTART NO HOLD LIFTS UNCHECKED", BD5), 'b5f2e-frame-lock-never-lifts');
+          const RED_DOC = MUT.load(BD5, editAnchor(bdSrc5, ", docOriginToo: true });   // (r5875: and the document's own origin — a sandbox)", ", docOriginToo: false });", BD5), 'b5f2e-frame-no-document-origin');
           const frameRed = async (tag, Mod, scene) => {
             w.dialogs.disarm(w.prof.id, `b5f2e-red-${tag}`);
             const dR = Mod.create({ keeper: w.kk, log: { warn() {}, log() {} }, leaseCountOf: () => 1, holdersOf: () => w.holdersRef.list, logins: w.logins, conversationOf: () => ({ cid: 'conv-1', name: 'Chat main' }) });
@@ -811,7 +821,16 @@ try {
             "    if (e.liveFill && e.liveFill.frame && !frameRoad) return { ok: false, code: 'login_fill_live', error: `a sign-in filled in a frame of this tab (${e.liveFill.frame.origin || 'another site'}) waits for the user's press — only a vault fill into that same frame passes; nothing was filled` };\n",
             "", BD5), 'b5f2e-top-fill-passes-frame-lock');
           const rTopFill = await frameRed('topfill', RED_TOPFILL, topScene);
-          ok(rTopFill.fF === 0 && rTopFill.fT === 0 && !rTopFill.ckLock, 'B-5f2e RED (r5758: the fill road without the frame check, as e75e5d020 was): the TOP page\'s vault fill passes and REPLACES the frame\'s fill — the frame\'s lock is gone (a click no longer refused by it) — the leg ⑩ above sees it', rTopFill);
+          ok(rTopFill.fF === 0 && rTopFill.fTP === 0 && !rTopFill.ckLock, 'B-5f2e RED (r5758: the fill road without the frame check, as e75e5d020 was): the TOP page\'s vault fill passes and REPLACES the frame\'s fill — the frame\'s lock is gone (a click no longer refused by it) — the leg ⑩ above sees it', rTopFill);
+          const rDoc = await frameRed('doc', RED_DOC, async () => {
+            await run(['open', `${SITE}/xframed?sandbox=1&src=${encodeURIComponent(XS5 + '/xsignin')}`]);
+            const sn = (await until(async () => { const r = await run(['snapshot', '-i']); return findRef(r.out, /Password/i) ? r : null; }, 20000, 300)) || await run(['snapshot', '-i']);
+            const p = findRef(sn.out, /Password/i);
+            const f = p ? await run(['fill', p, '--vault', `${XO5}#${XUSER}/password`]) : { code: 1, err: 'no ref' };
+            const len = (await own.frameEval('/xsignin', "(document.getElementById('xp') || { value: '' }).value.length")).value;
+            return { code: f.code, len };
+          });
+          ok(rDoc.code === 0 && rDoc.len === XPW.length, 'B-5f2e RED (r5875 (2): the frame road without the document\'s own origin): the SANDBOXED frame is filled — the leg ⑦ above (refused, nothing typed) sees it', rDoc);
           ok(rLock.code === 0 && rLock.stillRefused, 'B-5f2e RED (a frame\'s fill that never ends on its frame\'s roads): after the person\'s submit the agent is STILL held out of the tab — the leg ⑤ above (it lifts) sees it', rLock);
         } finally { own.close(); }
         await run(['open', `${SITE}/plain`]);
@@ -887,6 +906,7 @@ try {
       // L1: Cross-origin exfiltration matrix + harmless multipart + fail-closed binary + same-origin allow matrix (`/exfil-matrix?dest=EVIL`)
       pages.clear();
       evilPages.clear();
+      const fy0L1 = w.fy.length;   // (r5875 (5): this scene's own notices — another leg's login, blocked to another site, files its own)
       await run(['open', `${SITE}/exfil-matrix?dest=${encodeURIComponent(EVIL)}`]);
       const fxFill = await run(['fill', '#ep', '--vault', `${SITE}#${USER}/password`]);
       for (const btn of ['x-urlencoded', 'x-json', 'x-multipart', 'x-text', 'x-query', 'x-harmless-mp', 'x-binary']) {
@@ -897,7 +917,7 @@ try {
       const evilRowsL1 = evilPages.received();
       const evilPaths = evilRowsL1.map((x) => x.path);
       const evilLeakedPw = foreignBodyLeakedSecret(evilRowsL1, PW);
-      const xoNotices = w.fy.filter((x) => x.it?.kind === 'notice' && /Blocked a cross-origin request/.test(x.it?.text || ''));
+      const xoNotices = w.fy.slice(fy0L1).filter((x) => x.it?.kind === 'notice' && /Blocked a cross-origin request/.test(x.it?.text || ''));
       ok(fxFill.code === 0
         && mRec('x-urlencoded')?.body?.ok === false
         && mRec('x-json')?.body?.ok === false

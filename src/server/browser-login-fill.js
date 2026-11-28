@@ -621,6 +621,7 @@ const ORIGIN_CHECK_EXPR = `(() => {
       ok: true,
       isoOrigin: String(window.location.origin || ''),
       isoHref: String(window.location.href || ''),
+      docOrigin: String((typeof self !== 'undefined' && self.origin) || ''),   // B-5f2e (r5875): the DOCUMENT's own origin — a sandbox makes it opaque («null»); location.origin is its URL's
       readyState: String((document && document.readyState) || 'complete'),
     };
   } catch {
@@ -1227,7 +1228,7 @@ function flattenDescendantFrames(tree, out = [], ids = new Set()) {
 }
 
 /** Query browser-truth target/frame URLs + open a fresh isolated world on the top-level frame (never main world). */
-async function openIsolatedOrigin({ call, browserCall = null, sessionId = undefined, targetId = null, trackedUrl = null } = {}) {
+async function openIsolatedOrigin({ call, browserCall = null, sessionId = undefined, targetId = null, trackedUrl = null, docOriginToo = false } = {}) {   // docOriginToo: the frame road — the document's own origin must answer and agree
   const send = makeSend(call, browserCall, sessionId);
   let ft = null, main = null, frameId = '', frameUrl = '', frameOrigin = null, secOrigin = null;
   let resolvedTargetId = '', targetUrl = '', trackedOrigin = null, targetOrigin = null, contextId = 0, raw = null, isoOrigin = null;
@@ -1277,6 +1278,10 @@ async function openIsolatedOrigin({ call, browserCall = null, sessionId = undefi
     return { ok: false, code: 'origin_mismatch', mismatch: true, opaque: !(frameOrigin && secOrigin && targetOrigin && isoOrigin), browserOrigin: trackedOrigin || targetOrigin || frameOrigin, isoOrigin, targetId: resolvedTargetId };
   }
 
+  if (docOriginToo) {   // B-5f2e (r5875): a sandboxed frame's address, frame tree, target and location all name its URL's origin; only the document's own says opaque
+    const docOrigin = raw && raw.ok ? BL.originOf(raw.docOrigin) : null;
+    if (!docOrigin || docOrigin !== frameOrigin) return { ok: false, code: 'origin_mismatch', mismatch: true, opaque: true, browserOrigin: frameOrigin, isoOrigin, docOrigin: raw ? String(raw.docOrigin || '') : '', targetId: resolvedTargetId };
+  }
   return {
     ok: true,
     frameTree: ft,
@@ -1310,6 +1315,8 @@ async function openIsolatedChildOrigin({ call, sessionId = undefined, frameId = 
   if (!Number.isInteger(contextId) || contextId <= 0) return { ok: false, code: 'no_isolated_world', opaque: true };
   const raw = await evalInWorld(send, contextId, ORIGIN_CHECK_EXPR);
   const isoOrigin = raw && raw.ok ? BL.originOf(raw.isoOrigin || raw.isoHref) : null;
+  const docOrigin = raw && raw.ok ? BL.originOf(raw.docOrigin) : null;   // B-5f2e (r5875): the document's own origin — opaque under a sandbox
+  if (!docOrigin || (frameOrigin && docOrigin !== frameOrigin)) return { ok: false, code: 'origin_mismatch', mismatch: true, opaque: true, browserOrigin: frameOrigin || secOrigin, isoOrigin, docOrigin: raw ? String(raw.docOrigin || '') : '' };
   if (!(frameOrigin && secOrigin && isoOrigin)) return { ok: false, code: 'origin_mismatch', mismatch: true, opaque: true, browserOrigin: frameOrigin || secOrigin, isoOrigin };
   if (frameOrigin !== secOrigin || frameOrigin !== isoOrigin) return { ok: false, code: 'origin_mismatch', mismatch: true, opaque: false, browserOrigin: frameOrigin, isoOrigin };
   return { ok: true, frameTree: node, topFrameId: want, parentId: fr.parentId ? String(fr.parentId) : '', contextId, origin: frameOrigin, url: String(fr.url || ''), targetId: null };

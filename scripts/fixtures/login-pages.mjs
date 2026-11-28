@@ -184,7 +184,7 @@ document.getElementById('c-run').addEventListener('click', async () => {
   '/xframed': (url) => {
     const src = String((url && url.searchParams.get('src')) || 'about:blank').replace(/[&"<>]/g, (c) => ({ '&': '&amp;', '"': '&quot;', '<': '&lt;', '>': '&gt;' }[c]));
     const sb = url && url.searchParams.get('sandbox') === '1' ? ' sandbox="allow-scripts allow-forms"' : '';   // B-5f2e (r5720): a SANDBOXED frame — its origin opaque
-    const top = url && url.searchParams.get('top') === '1' ? '<label>Top account <input id="tu" name="topAccount" autocomplete="username"></label>' : '';   // r5758: a field of the TOP page beside the frame
+    const top = url && url.searchParams.get('top') === '1' ? '<label>Top account <input id="tu" name="topAccount" autocomplete="username"></label><label>Top password <input id="tp" type="password" name="topPassword" autocomplete="current-password"></label>' : '';   // r5758: a field of the TOP page beside the frame
     return page('Cross-site framed sign-in', `<h1>Sign in with your account</h1>${top}<iframe id="xidp" src="${src}"${sb} width="420" height="260"></iframe><div id="got"></div>`,
       `window.addEventListener('message', (e) => { document.getElementById('got').textContent = JSON.stringify({ origin: e.origin, data: e.data }); });`);
   },
