@@ -78,6 +78,8 @@ export const ROWS = [
   ['src/harnesses/claude.js', 'kill -0 "$pid" 2>/dev/null || continue', 'probe', 'lock liveness in the sweep', 'nothing'],
   ['src/harnesses/codex.js', 'kill -TERM "$1" 2>/dev/null && echo "SWEPT:$1"', 'scan', 'vs_sid_of "\\$1"', 'a transcript writer (fd scan + its thread id, same pass)', 3],
   ['src/agentd/worker-pool.js', "process.kill(process.pid, 'SIGKILL')", 'self', 'process.pid', 'itself'],
+  ['src/left-behind.js', "try { process.kill(Number(m.pid), 'SIGTERM'); sent.push(m); }", 'starttime', 'same\\(first, m\\)', 'B-69a7 (c): a left-behind row on macOS, a person\'s press — its lstart read again at the signal (endPs), to that pid alone'],
+  ['src/left-behind.js', "if (same(t, m)) { try { process.kill(Number(m.pid), 'SIGKILL')", 'starttime', 'same\\(t, m\\)', 'the same, after the grace: its lstart read again'],
   ['src/proc-identity.js', 'const kill = opts.kill || ((p, s) => process.kill(p, s));', 'identity', "verdict !== 'same'", 'THE choke point: a recorded identity judged same now'],
   ['src/hosts.js', '[ -n "$cpid" ] && kill -0 "$cpid" 2>/dev/null || continue', 'probe', 'a remote session child — listing only', 'nothing'],
   ['src/hosts.js', 'kill -0 "$pid" 2>/dev/null && { echo "LOCK', 'probe', 'a remote lock — listing only', 'nothing'],

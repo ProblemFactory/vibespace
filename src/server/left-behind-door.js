@@ -98,7 +98,7 @@ function linesOf(session) {
 }
 
 /** THE END DOOR: a person's press on the line said at `at` → {ok, ended: [comm], still: [comm], gone: n, unread: n} | {ok: false, reason} */
-async function endLeft(session, { by = null, at = null, end = PI.endTree, still = LB.stillLeft, graceMs = 3000, hosts = null } = {}) {
+async function endLeft(session, { by = null, at = null, end = null /* endListed's own: proc-identity endTree on Linux, the async endPs on macOS (B-69a7 (c)) */, still = LB.stillLeft, graceMs = 3000, hosts = null } = {}) {
   if (!by || by.kind !== 'human') return { ok: false, reason: 'not-the-person' };
   if (!session) return { ok: false, reason: 'stopped' };
   const lists = Array.isArray(session._leftBehind) ? session._leftBehind : [];

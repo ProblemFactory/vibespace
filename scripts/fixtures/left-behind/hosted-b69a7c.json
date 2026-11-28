@@ -1,0 +1,297 @@
+{
+ "source": "the measuring twin of B-69a7 part (c): run 46140196223 of probe-b69a7c at 0855b8054 (never lined; 主开发 r5768 / r5773 / r5783), every MEASURE line as the integrator copied it — no machine name, no user name, no path, no environment text (the probe printed none: yes / no and counts only)",
+ "mac": [
+  {
+   "what": "machine",
+   "platform": "darwin",
+   "arch": "arm64",
+   "node": "v22.23.5",
+   "tzOffsetMin": 0,
+   "tzSet": false
+  },
+  {
+   "what": "scene",
+   "roles": {
+    "A": "marked parent, exited (its child B an orphan)",
+    "B": "marked orphan",
+    "C": "marked child",
+    "D": "unmarked child",
+    "E": "marked /bin/sleep (a platform binary)"
+   },
+   "gotB": true,
+   "aExited": true
+  },
+  {
+   "what": "listing",
+   "rc": 0,
+   "ms": 46,
+   "rowsRead": 422,
+   "rowsParsed": 422,
+   "unparsed": 0
+  },
+  {
+   "what": "row",
+   "who": "probe",
+   "pid": 1488,
+   "ppid": 1487,
+   "ppidWho": null,
+   "uidIsMine": true,
+   "lstart": "Sat Nov 28 11:30:45 2026",
+   "state": "S<",
+   "name": "node"
+  },
+  {
+   "what": "row",
+   "who": "B",
+   "pid": 1490,
+   "ppid": 1,
+   "ppidWho": null,
+   "uidIsMine": true,
+   "lstart": "Sat Nov 28 11:30:45 2026",
+   "state": "S<s",
+   "name": "node"
+  },
+  {
+   "what": "row",
+   "who": "C",
+   "pid": 1491,
+   "ppid": 1488,
+   "ppidWho": "probe",
+   "uidIsMine": true,
+   "lstart": "Sat Nov 28 11:30:45 2026",
+   "state": "S<",
+   "name": "node"
+  },
+  {
+   "what": "row",
+   "who": "D",
+   "pid": 1492,
+   "ppid": 1488,
+   "ppidWho": "probe",
+   "uidIsMine": true,
+   "lstart": "Sat Nov 28 11:30:45 2026",
+   "state": "S<",
+   "name": "node"
+  },
+  {
+   "what": "row",
+   "who": "E",
+   "pid": 1493,
+   "ppid": 1488,
+   "ppidWho": "probe",
+   "uidIsMine": true,
+   "lstart": "Sat Nov 28 11:30:45 2026",
+   "state": "S<",
+   "name": "sleep"
+  },
+  {
+   "what": "orphan",
+   "bListed": true,
+   "bPpid": 1,
+   "bPpidIsOne": true,
+   "aListed": false
+  },
+  {
+   "what": "lstart-zone",
+   "cParsedMinusSpawnMs": -502,
+   "note": "lstart read in the C locale, parsed in this process's zone; seconds only"
+  },
+  {
+   "what": "mark-read",
+   "plainRc": 0,
+   "withERc": 0,
+   "plainMs": 8,
+   "withEMs": 6,
+   "asked": 4,
+   "plainLines": 4,
+   "withELines": 4
+  },
+  {
+   "what": "mark",
+   "who": "B",
+   "listedPlain": true,
+   "listedWithE": true,
+   "tailAfterPlain": true,
+   "shown": true,
+   "tokens": 111,
+   "found": true
+  },
+  {
+   "what": "mark",
+   "who": "C",
+   "listedPlain": true,
+   "listedWithE": true,
+   "tailAfterPlain": true,
+   "shown": true,
+   "tokens": 111,
+   "found": true
+  },
+  {
+   "what": "mark",
+   "who": "D",
+   "listedPlain": true,
+   "listedWithE": true,
+   "tailAfterPlain": true,
+   "shown": true,
+   "tokens": 110,
+   "found": false
+  },
+  {
+   "what": "mark",
+   "who": "E",
+   "listedPlain": true,
+   "listedWithE": true,
+   "tailAfterPlain": true,
+   "shown": true,
+   "tokens": 111,
+   "found": true
+  },
+  {
+   "what": "mark-argv",
+   "plainHoldsToken": false
+  },
+  {
+   "what": "end",
+   "rereadMs": 6,
+   "sameStart": true,
+   "signalled": true,
+   "gone": true,
+   "looks": 0
+  },
+  {
+   "what": "man-ps",
+   "rc": 0,
+   "E": "-E      Display the environment as well.  This does not reflect changes in the environment after process launch. -e      Identical to -A.",
+   "lstart": "lstart    The exact time the command started, using the `%c' format described in strftime(3). nice      The process scheduling increment (see setpriority(2)).",
+   "footer": "macOS 15.8                                                                      "
+  },
+  {
+   "what": "done",
+   "ok": true
+  }
+ ],
+ "win": [
+  {
+   "what": "machine",
+   "platform": "win32",
+   "arch": "x64",
+   "node": "v22.23.5",
+   "tzOffsetMin": 0,
+   "tzSet": false
+  },
+  {
+   "what": "scene",
+   "roles": {
+    "A": "marked parent, exited (its child B an orphan)",
+    "B": "marked orphan",
+    "C": "marked child",
+    "D": "unmarked child"
+   },
+   "gotB": true,
+   "aExited": true
+  },
+  {
+   "what": "listing",
+   "rc": 0,
+   "coldMs": 4131,
+   "warmMs": 337,
+   "rowsRead": 145,
+   "rowsParsed": 145,
+   "warmRows": 140
+  },
+  {
+   "what": "row",
+   "who": "probe",
+   "pid": 6936,
+   "ppid": 1216,
+   "ppidWho": null,
+   "created100ns": "134403390619986200",
+   "session": 2,
+   "name": "node.exe"
+  },
+  {
+   "what": "row",
+   "who": "B",
+   "pid": 6148,
+   "ppid": 7148,
+   "ppidWho": "A",
+   "created100ns": "134403390621518910",
+   "session": 2,
+   "name": "node.exe"
+  },
+  {
+   "what": "row",
+   "who": "C",
+   "pid": 7228,
+   "ppid": 6936,
+   "ppidWho": "probe",
+   "created100ns": "134403390624669250",
+   "session": 2,
+   "name": "node.exe"
+  },
+  {
+   "what": "row",
+   "who": "D",
+   "pid": 3816,
+   "ppid": 6936,
+   "ppidWho": "probe",
+   "created100ns": "134403390624697980",
+   "session": 2,
+   "name": "node.exe"
+  },
+  {
+   "what": "orphan",
+   "bListed": true,
+   "bPpid": 7148,
+   "bPpidIsA": true,
+   "aListed": false
+  },
+  {
+   "what": "created-zone",
+   "cCreatedMinusSpawnMs": 4
+  },
+  {
+   "what": "owner",
+   "rc": 0,
+   "ms": 385,
+   "asked": 3,
+   "sameUser": [
+    {
+     "who": "B",
+     "same": "True"
+    },
+    {
+     "who": "C",
+     "same": "True"
+    },
+    {
+     "who": "D",
+     "same": "True"
+    }
+   ]
+  },
+  {
+   "what": "job",
+   "rc": 0,
+   "ms": 1523,
+   "selfInJob": "True",
+   "childOpened": "True",
+   "childInAnyJobBefore": "True",
+   "jobCreated": "True 0",
+   "assigned": "True 0",
+   "grandchildInJob": "True"
+  },
+  {
+   "what": "end",
+   "rereadMs": 278,
+   "sameStart": true,
+   "signalled": true,
+   "gone": true,
+   "looks": 0
+  },
+  {
+   "what": "done",
+   "ok": true
+  }
+ ]
+}

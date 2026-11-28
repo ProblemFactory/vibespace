@@ -64,6 +64,7 @@ export const ROWS = Object.freeze([
   ['src/machine-mounts.js', "'ssh'", 'press', 1, 'a push mount added / remounted / removed'],
   ['src/machine-mounts.js', "'sh'", 'press', 1, 'a push mount added'],
   ['src/machine-probes.js', 'cmd', 'timer', 1, 'the machine facts\' probes (the credentials\' read with GET /api/backend-status, polled 3 s while a setup dialog is open); its --version asks ride the starter since B-323e — read again by lane nl-starts (B-323e\'s remainder): on a LINUX hub nothing reaches this site (the hub calls neither startHelperFact nor a login look; credsFacts\' Keychain read is macOS only), so the debt is a Mac\'s, left by r1363 (B); the file is a device-bundle input (src/agentd/agentd.js) — KEPT: a Mac\'s start, which a Linux hub never reaches (r1363 (B): a change measurable only on a Mac is not built)'],
+  ['src/left-behind.js', 'file', 'press', 1, 'B-69a7 (c): what a stopped turn left, read on a hub run on macOS (ps) or Windows (powershell) — after a person\'s Stop settles, and at a person\'s «End them» (the device agent runs it too)'],
   ['src/machine-window.js', 'how.argv[0]', 'not-hub', 2, 'the device agent'], ['src/machine-window.js', 'argv[0]', 'not-hub', 1, 'the device agent'],
   ['src/mounts.js', "'sh'", 'start', 1, 'the rclone binary\'s local copy, once per binary (a failed one is remembered since B-323e)'],
   ['src/mounts.js', "'curl'", 'start', 1, 'the pinned rclone\'s download at a restore'], ['src/mounts.js', "'curl'", 'press', 2, 'the Drive sign-in'],
