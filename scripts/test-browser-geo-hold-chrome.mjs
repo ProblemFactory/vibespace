@@ -12,7 +12,8 @@
 //   ④ REFUSED / ⑤ NEVER ANSWERED: the tab released UNPLACED inside the bound, said, and it reads «denied» — never this machine's.
 //      ⑤ (B-1217) is judged on its facts in order: the plant's witness (the place asked and swallowed, else a named skip), the release,
 //      then the read waited from the release; a released tab that ran with no read is a named skip, one that never ran is RED.
-//   ⑥ THE HOLD DIES: (a) a paused tab stays paused; (b) the next arm places and releases it; (c) a tab opened while it is down reads
+//   ⑥ THE HOLD DIES: (a) a paused tab stays paused; (b) the next arm places and releases it (CONTROL: its read lost, the door names no
+//      stuck tab; RED: a re-arm that releases nothing — the door names it stuck); (c) a tab opened while it is down reads
 //      «denied»; (d) TODAY (no site allowed the place) a RUNNING placed tab reads «denied» before and after the hold's own socket dies.
 //   ⑦ ANOTHER CLIENT VISITS a held tab and leaves: the tab's next read is still the place.
 // Without a Chrome on PATH it SKIPS BY NAME (its closing line «SKIP: …», never a green).
@@ -49,14 +50,17 @@ for (const sg of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sg, () => process.e
 
 // ── the loopback page and the dead proxy ──
 const reports = [];
+const HELD = new Set(), heldReports = [];   // r5664: a key the ⑥ (b) CONTROL holds — its report reaches this server and is kept aside (the read the hosted runner lost)
 const page = (body) => `<!doctype html><meta charset="utf-8"><title>g</title><script>${body}</script>`;
-const say = "const say=(o)=>fetch('/report',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(o)});";
-const READ = `const read=(k,i)=>{navigator.permissions.query({name:'geolocation'}).then((ps)=>{const t0=performance.now(),callAt=Date.now();navigator.geolocation.getCurrentPosition((p)=>say({k,i,callAt,perm:ps.state,lat:p.coords.latitude,lng:p.coords.longitude,ms:Math.round(performance.now()-t0)}),(e)=>say({k,i,callAt,perm:ps.state,err:e.code,ms:Math.round(performance.now()-t0)}),{timeout:${READ_MS},maximumAge:0});});};`;
+// r5664: each read's STAGE is kept by its page (window.__rd[i]) — a read that never came says where it stopped (asked, its permission
+// answered, its position answered, its report posted)
+const say = "const say=(o)=>fetch('/report',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(o)}).then(()=>{if(window.__rd&&window.__rd[o.i])window.__rd[o.i]+=' · reported';},()=>{if(window.__rd&&window.__rd[o.i])window.__rd[o.i]+=' · its report failed';});";
+const READ = `const read=(k,i)=>{const st=(window.__rd=window.__rd||{});st[i]='its permission asked';navigator.permissions.query({name:'geolocation'}).then((ps)=>{st[i]='its position asked ('+ps.state+')';const t0=performance.now(),callAt=Date.now();navigator.geolocation.getCurrentPosition((p)=>{st[i]='answered';say({k,i,callAt,perm:ps.state,lat:p.coords.latitude,lng:p.coords.longitude,ms:Math.round(performance.now()-t0)});},(e)=>{st[i]='answered error '+e.code;say({k,i,callAt,perm:ps.state,err:e.code,ms:Math.round(performance.now()-t0)});},{timeout:${READ_MS},maximumAge:0});},()=>{st[i]='its permission query failed';});};`;
 const POP="window.go=(k,delay)=>{const w=window.open('');const fire=()=>{const callAt=Date.now(),t0=performance.now();const fin=(o)=>{let q;try{q=w.navigator.permissions.query({name:'geolocation'});}catch(e){q=Promise.resolve({state:'unreadable'});}q.then((ps)=>say({k,i:'0',perm:ps.state,callAt,ms:Math.round(performance.now()-t0),...o}),()=>say({k,i:'0',perm:'unreadable',callAt,ms:Math.round(performance.now()-t0),...o}));};try{w.navigator.geolocation.getCurrentPosition((p)=>fin({lat:p.coords.latitude,lng:p.coords.longitude}),(e)=>fin({err:e.code}),{timeout:1500,maximumAge:0});}catch(e){fin({threw:String(e&&e.message).slice(0,80)});}};if(delay)setTimeout(fire,delay);else fire();return 'opened';};";
 const srv = http.createServer((req, res) => {
   const u = new URL(req.url, 'http://x');
   const k = JSON.stringify(String(u.searchParams.get('k') || '').replace(/[^\w-]/g, '')), i = JSON.stringify(String(u.searchParams.get('i') || '0').replace(/\D/g, ''));
-  if (req.method === 'POST' && u.pathname === '/report') { let b = ''; req.on('data', (c) => { b += c; }); req.on('end', () => { try { reports.push({ at: Date.now(), ...JSON.parse(b) }); } catch { /* not ours */ } res.end('ok'); }); return; }
+  if (req.method === 'POST' && u.pathname === '/report') { let b = ''; req.on('data', (c) => { b += c; }); req.on('end', () => { try { const o = { at: Date.now(), ...JSON.parse(b) }; (HELD.has(o.k) ? heldReports : reports).push(o); } catch { /* not ours */ } res.end('ok'); }); return; }
   res.setHeader('Content-Type', 'text/html; charset=utf-8');
   if (u.pathname === '/geo') return res.end(page(`${say}${READ}read(${k},${i});window.again=(n)=>read(${k},String(n));`));
   if (u.pathname === '/pop') return res.end(page(`${say}${READ}${POP}`));   // B-9584 (B): a listed site's popup read in the same script that opens it
@@ -114,7 +118,7 @@ function wrapped(ctl) {
   return class extends WS.WebSocket {
     constructor(...a) {
       super(...a); ctl.sockets.push(this); this.vsN = ctl.sockets.length;   // r5261: this socket's own number (a reply is keyed by socket AND id)
-      this.on('message', (d) => { let m = null; try { m = JSON.parse(String(d)); } catch { return; } if (m && m.method === 'Target.attachedToTarget' && m.params && m.params.targetInfo) ctl.attached.push({ tid: m.params.targetInfo.targetId, opener: m.params.targetInfo.openerId || null, sid: m.params.sessionId, waiting: !!m.params.waitingForDebugger, at: Date.now() }); if (m && m.id && ctl.relIds.has(`${this.vsN}:${m.id}`)) ctl.relReply.set(ctl.relIds.get(`${this.vsN}:${m.id}`), { at: Date.now(), error: m.error ? m.error.message : null }); });   // the hold's own attach events (r1707 (8): waited on, never a sleep)
+      this.on('message', (d) => { let m = null; try { m = JSON.parse(String(d)); } catch { return; } if (m && m.method === 'Target.attachedToTarget' && m.params && m.params.targetInfo) ctl.attached.push({ tid: m.params.targetInfo.targetId, opener: m.params.targetInfo.openerId || null, sid: m.params.sessionId, waiting: !!m.params.waitingForDebugger, at: Date.now(), n: this.vsN }); if (m && m.id && ctl.relIds.has(`${this.vsN}:${m.id}`)) ctl.relReply.set(ctl.relIds.get(`${this.vsN}:${m.id}`), { at: Date.now(), error: m.error ? m.error.message : null }); });   // the hold's own attach events (r1707 (8): waited on, never a sleep)
     }
     send(data, ...rest) {
       let m = null; try { m = JSON.parse(String(data)); } catch { m = null; }
@@ -166,7 +170,8 @@ const readState = async (c, k, i) => {
     const t = ((await c.cdp.send('Target.getTargets')).targetInfos || []).find((x) => x.type === 'page' && String(x.url).includes(`/geo?k=${encodeURIComponent(k)}&i=${i}`)) || null;
     if (!t) return 'no tab of it at its page';
     const at = await c.cdp.send('Target.attachToTarget', { targetId: t.targetId, flatten: true });
-    const v = await Promise.race([c.cdp.send('Runtime.evaluate', { expression: 'document.readyState + " " + location.href', returnByValue: true }, at.sessionId).then((r) => (r && r.result ? r.result.value : null)).catch(() => null), sleep(3000).then(() => null)]);
+    const ex = `document.readyState + " " + document.visibilityState + " " + location.href + " · its read ${i}: " + ((window.__rd || {})[${J(String(i))}] || 'never begun')`;   // r5664: in front or not, and the read's stage
+    const v = await Promise.race([c.cdp.send('Runtime.evaluate', { expression: ex, returnByValue: true }, at.sessionId).then((r) => (r && r.result ? r.result.value : null)).catch(() => null), sleep(3000).then(() => null)]);
     return typeof v === 'string' ? `its document: ${v}` : 'its document answered nothing in 3 s';
   } catch (e) { return 'its tab unread: ' + String(e && e.message).slice(0, 80); }
 };
@@ -177,14 +182,21 @@ const readState = async (c, k, i) => {
 // a NAMED SKIP («the scene did not form»), counted, and the run closes PARTIAL (its closing line says so, the count of what passed in it).
 const SKIPPED = [];
 const skip = (label, why) => { SKIPPED.push(label); console.log(`  SKIP (named, counted): ${label} — ${why}`); };
+// r5664 (2.369.423's final candidate, its hosted first try: ⑥ (b) read «stuck» while the hold HAD armed again): the witness counted the
+// DEAD socket's attach of the tab — by the leg's own plan no socket ever releases THAT attach (its place swallowed, its socket killed);
+// the re-arm attaches the same tab AGAIN on its new socket and releases it there. So a tab is judged, never one socket's attach: STUCK =
+// still a target of the browser, paused by the hold, and released on NONE of the hold's sockets. Its attaches, socket by socket, and
+// what its page answers are said with the red.
+const attachesOf = (ctl, tid) => ctl.attached.filter((a) => a.tid === tid).map((a) => ({ socket: a.n, waiting: a.waiting, released: ctl.released.has(a.sid), reply: ctl.relReply.get(a.sid) || null }));
 async function stuckTabs(c, ctl) {
   if (!ctl) return [];
   let live = new Set(); try { live = new Set(((await c.cdp.send('Target.getTargets')).targetInfos || []).map((t) => t.targetId)); } catch { return []; }
-  return ctl.attached.filter((a) => a.waiting && !ctl.released.has(a.sid) && live.has(a.tid)).map((a) => a.tid);
+  const releasedOnAny = (tid) => ctl.attached.some((b) => b.tid === tid && ctl.released.has(b.sid));
+  return [...new Set(ctl.attached.filter((a) => a.waiting && live.has(a.tid) && !releasedOnAny(a.tid)).map((a) => a.tid))];
 }
 async function missing(c, label, k, i, ctl) {
   const stuck = await stuckTabs(c, ctl);
-  if (stuck.length) { ok(false, `${label} — its read never came back and the hold still holds ${stuck.length} tab(s) it paused and never released — a stuck tab a person would see`, { stuck }); return; }
+  if (stuck.length) { ok(false, `${label} — its read never came back and the hold still holds ${stuck.length} tab(s) it paused and released on none of its sockets — a stuck tab a person would see (${await readState(c, k, i)})`, { stuck: stuck.map((tid) => ({ tid, attaches: attachesOf(ctl, tid) })) }); return; }
   skip(label, `the scene did not form: read ${i} of «${k}» never came back within ${READ_CEILING_MS / 1000} s (${await readState(c, k, i)}${ctl ? '; the hold holds no tab unreleased' : ''})`);
 }
 async function readsOf(c, k, n, label, ctl = null) {
@@ -334,6 +346,43 @@ async function fiveLeg(G, tag) {
   if (!got.length) ok(F.rearm.heldAgain, '⑥ (b) the hold armed again after its socket died (its tab\'s read: named above)', F.rearm);
   else ok(isPlace(got[0]) && F.rearm.heldAgain, `⑥ (b) the hold's next arm (3 s here) sets the place on the tab its dead socket left paused and releases it: its first read IS the place, its grant given before it ran (${F.rearm.firstReadAfterMs} ms after the hold died) — never hung for good, never «denied» on its listed site, never this machine's place`, F.rearm);
   h.dispose(); await stop(c);
+}
+// r5664: ⑥ (b)'s WITNESS, both ways. The scene of ⑥ (b) (a listed site, no stand-in grant, its place swallowed, the socket killed) with a
+// short re-arm. CONTROL: the re-armed tab's report HELD by the suite's own server (the read the hosted runner lost) — judged on the
+// witness that its page read (the held report, the place): the door names NO stuck tab (its read lost is a named skip, never «stuck»).
+// RED: a hold copy whose arm releases none of the tabs it placed — armed again, the tab never reads and the door names it stuck.
+async function rearmScene(G, k, holdReport) {
+  const c = await chrome({ grant: false });
+  const { h, ctl, evs } = await holdOn(c, { ...PLACE, sites: [ORIGIN] }, { G, boundMs: 20000, rearmMs: [500] });
+  const op = await openThenMode(c, ctl, k, 'swallow');
+  const child = await childAsked(ctl, op);
+  if (holdReport) HELD.add(k);
+  for (const s of ctl.sockets) { try { s.terminate(); } catch { /* gone */ } }
+  ctl.place = 'pass';
+  const again = child ? await untilV(() => evs.find((e) => e.kind === 'held' && e.after === 'lost') || null, 15000) : null;
+  const why = !child ? 'the hold never asked the tab\'s place' : !again ? 'the hold did not arm again' : null;
+  return { c, h, ctl, child, why };
+}
+{
+  const s = await rearmScene(GH, 'rearm-held', true);
+  const read = s.why ? null : await untilV(() => heldReports.find((x) => x.k === 'rearm-held') || null, READ_CEILING_MS);
+  if (!read) skip('⑥ (b) CONTROL', `the scene did not form: ${s.why || 'the re-armed tab\'s read never reached the suite\'s server'} (${await readState(s.c, 'rearm-held', 0)})`);
+  else {
+    const stuck = await stuckTabs(s.c, s.ctl);
+    ok(stuck.length === 0 && isPlace(read), `⑥ (b) CONTROL (r5664): the re-armed tab READ the place (its report held by the suite's own server — the read the hosted runner lost): the door's witness names no stuck tab, the re-arm released it on its new socket — its attaches ${J(attachesOf(s.ctl, s.child.tid))}`, { stuck, read });
+  }
+  s.h.dispose(); await stop(s.c);
+}
+{
+  const noRearmRel = MUT.load('src/server/browser-geo-hold.js', anchored(holdSrc, "        for (const s of h.release) call(h, 'Runtime.runIfWaitingForDebugger', {}, s, closeMs);", "        /* RED (r5664): the arm releases none of the tabs it placed */", 'geo chrome RED the arm releases nothing'), 'arm-releases-nothing');
+  const s = await rearmScene(noRearmRel, 'rearm-red', false);
+  if (s.why) skip('⑥ (b) RED', `the scene did not form: ${s.why}`);
+  else {
+    const early = await reportsOf((x) => x.k === 'rearm-red', 1, 3000);
+    const stuck = await stuckTabs(s.c, s.ctl);
+    ok(early.length === 0 && stuck.includes(s.child.tid), `⑥ (b) RED (r5664): a hold copy whose arm releases none of the tabs it placed — armed again, its tab never reads (3 s) and the door names it stuck (${await readState(s.c, 'rearm-red', 0)}) — its attaches ${J(attachesOf(s.ctl, s.child.tid))}`, { stuck, early });
+  }
+  s.h.dispose(); await stop(s.c);
 }
 {
   const c = await chrome({ grant: false });
