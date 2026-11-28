@@ -233,6 +233,16 @@ function peerOriginOf(origin, text) {
  *    'task'         a background task's own notification (origin.kind 'task-notification')
  *    'server'       any other origin VibeSpace or the CLI wrote (its kind kept)
  *    'unrecorded'   no record, or a record nothing names — NEVER «the person» unproved (主开发, 2026-11-18 09:01Z) */
+/** B-fcd6 (主开发 r5807's first law): the wrapper's `webui_stop_hold` on the result of a turn the CLI began BY ITSELF after a Stop
+ *  (data/bin/chat-wrapper.js holdTurn: interrupted on its init) → the row's fact, closed words only: WHAT woke it (`by`: 'task' a
+ *  background task's end · 'held' a frame the CLI still held · 'cli' nothing it named), the tasks' own words (the agent's, at most
+ *  three, cut — drawn as text, never markup), and — when its request had already left — B-28b1's two facts (how, cut). */
+function stopHeldOf(h) {
+  const by = h.by === 'task' || h.by === 'held' ? h.by : 'cli';
+  const tasks = Array.isArray(h.tasks) ? h.tasks.slice(0, 3).map((t) => String((t && t.description) || '').slice(0, 120)).filter(Boolean) : [];
+  const late = h.late && typeof h.late === 'object' ? { how: h.late.how === 'answered' ? 'answered' : 'billed', cut: h.late.cut !== false } : null;
+  return { by, ...(h.stop === 'fallback' ? { stop: 'fallback' } : {}), ...(tasks.length ? { tasks } : {}), ...(late ? { late } : {}) };   // r5988 (a): who stopped it
+}
 function turnOpenerOf(rec, { stamped = false } = {}) {
   if (stamped) return { by: 'person' };
   if (!rec || rec.type !== 'user') return { by: 'unrecorded' };
@@ -1524,6 +1534,7 @@ class MessageManager extends MessageWindow {
         const m = this.messages[i];
         if (this._afloat.includes(m)) continue; // lane midturn-order: an afloat message is below the turn, never its start
         if (m.content?.[0]?.stopLate?.own) continue; // B-28b1: the Stop's own late row is no part of the turn (the mark rides the record)
+        if (m.content?.[0]?.stopHeld?.own) continue; // B-fcd6: nor is the hold's own row
         if (m.role === 'user' && !m.synthetic) break; // the turn began here: nothing of ours precedes it
         if (m.role === 'assistant' || m.role === 'tool' || (m.role === 'system' && m.status !== 'complete')) {
           m.meta = { ...(m.meta || {}), turn };
@@ -2074,7 +2085,9 @@ class MessageManager extends MessageWindow {
    *  window `_processQueueDropped`); a 'kept' state here is still read (a record of an earlier build). No bubble ⇒ nothing to mark:
    *  the frame reached the agent, which is never a silence worth a card. */
   _processInputHandover(raw, emit) {
-    const state = { handed: 'handed', landed: 'steered', 'own-turn': null, kept: 'kept', undelivered: 'undelivered', resent: 'resent', dismissed: 'dismissed' }[raw.state];
+    // B-fcd6 (r5807's third law): a frame a Stop KEPT, read with a later request the model answered (`via: 'after-stop'`) — «read»,
+    // where «kept» drew it; never sent again (nothing re-sends it: it is in the CLI's conversation)
+    const state = raw.state === 'landed' && raw.via === 'after-stop' ? 'read' : { handed: 'handed', landed: 'steered', 'own-turn': null, kept: 'kept', undelivered: 'undelivered', resent: 'resent', dismissed: 'dismissed' }[raw.state];
     if (state === undefined) return;
     for (const msgId of Array.isArray(raw.msg_ids) ? raw.msg_ids : []) {
       // B-5a4d root unit 3: the person's Send again / Dismiss ended a «not delivered» message — LIVE, every window keeps its bubble with
@@ -2647,9 +2660,16 @@ class MessageManager extends MessageWindow {
     const lateRaw = raw.webui_stop_late && typeof raw.webui_stop_late === 'object' ? raw.webui_stop_late : null;
     const drawsRow = !!(raw.is_error || (raw.subtype && raw.subtype !== 'success'));
     const stopLate = lateRaw ? { how: lateRaw.how === 'answered' ? 'answered' : 'billed', cut: lateRaw.cut !== false } : null;
+    // B-fcd6 (r5807's first law): a turn the CLI began by itself after a Stop, interrupted on its init — said ONCE the same way: beside
+    // the result's own row, else as a row of its own (no words stored: the renderer says them in the reader's language)
+    const holdRaw = raw.webui_stop_hold && typeof raw.webui_stop_hold === 'object' ? raw.webui_stop_hold : null;
+    const stopHeld = holdRaw ? stopHeldOf(holdRaw) : null;
     if (stopLate && !drawsRow) {
-      const lm = this._create({ role: 'system', status: 'interrupted', content: [{ type: 'system_info', text: '', stopLate: { ...stopLate, own: true } }] });
+      const lm = this._create({ role: 'system', status: 'interrupted', content: [{ type: 'system_info', text: '', stopLate: { ...stopLate, own: true }, ...(stopHeld ? { stopHeld } : {}) }] });
       if (emit) this._emit({ op: 'create', message: lm });
+    } else if (stopHeld && !drawsRow) {
+      const hm = this._create({ role: 'system', status: 'interrupted', content: [{ type: 'system_info', text: '', stopHeld: { ...stopHeld, own: true } }] });
+      if (emit) this._emit({ op: 'create', message: hm });
     }
     if (drawsRow) {
       const label = raw.subtype === 'error_during_execution' ? 'Interrupted'
@@ -2659,7 +2679,7 @@ class MessageManager extends MessageWindow {
       const text = raw.result ? `${label}: ${raw.result}` : label;
       const msg = this._create({
         role: 'system', status: raw.subtype === 'error_during_execution' ? 'interrupted' : 'error',
-        content: [{ type: 'system_info', text, ...(stopLate ? { stopLate } : {}) }],
+        content: [{ type: 'system_info', text, ...(stopLate ? { stopLate } : {}), ...(stopHeld ? { stopHeld } : {}) }],
       });
       const errorKind = classifyResultError(raw.result);
       if (errorKind) msg.errorKind = errorKind;

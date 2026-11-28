@@ -15,7 +15,8 @@
  *   drawn — the chat's order is the order of events AS THE AGENT LIVED THEM, never the order the words were typed:
  *     'tail'      — the agent has not read it yet: it lives BELOW every card drawn since (the queue's own place) until its
  *                   fate is said;
- *     'next-turn' — the turn ended before the agent read it (kept) or it will never run (removed): it stays below that
+ *     'next-turn' — the turn ended before the agent read it (kept; read once a later request carried it) or it will never run
+ *                   (removed): it stays below that
  *                   turn's records — a Stop's interrupt rows included — until the next turn's first card;
  *     'here'      — read where it entered the turn (steered), or it started a turn of its own (stopped): it takes its place.
  *   No chip state at all (a fate that says it ran as a turn of its own) is 'here' (`placeOf`). src/message-window.js
@@ -31,6 +32,7 @@ const QUEUE_CHIPS = Object.freeze({
   removed: Object.freeze({ inTurn: true, place: 'next-turn' }),  // taken off the queue — it never ran
   handed: Object.freeze({ inTurn: true, place: 'tail' }),        // claude (lane claude-steer-inject): written to the running turn, read at its next tool call
   kept: Object.freeze({ inTurn: true, place: 'next-turn' }),     // claude: Stop came before the agent read it — it rides the NEXT message (its turn opens at that delivery)
+  read: Object.freeze({ inTurn: true, place: 'next-turn' }),     // claude (B-fcd6, r5807's third law): a kept message the agent read with a later request — where kept drew it
   stopped: Object.freeze({ inTurn: false, place: 'here' }),      // codex (lane codex-interrupted-putback): it had STARTED its own turn when Stop cut it off
   unconfirmed: Object.freeze({ inTurn: true, place: 'here' }),   // claude (B-5a4d root, unit 1): its CLI died with no word on its fate (a remote or paired machine, a wrapper killed) — it may not have reached the agent
   resent: Object.freeze({ inTurn: true, place: 'here' }),        // claude (B-5a4d root unit 3): the person sent a «not delivered» message again — the new one is its own bubble below; this one stays where it stood until a rebuild

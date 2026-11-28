@@ -32,7 +32,11 @@
 //      «Unread when stopped» below the stop; m12 two sends inside the Stop window + a second Stop ⇒ live = the restart
 //   ⑦ (m17) also reads the MOVE OPS the window received: none lifts the kept rider (on the r1 tip the server emitted one —
 //      its client's re-read then hid the climb in the DOM; the op is the wire's own record)
-// Shots: $VS_MIDTURN_SHOTS (a dir) — the window after ①, ④, ⑤, ⑦ and the four phone faces.
+// B-fcd6 (主开发 r5988 (d)): ⑨ THE HOLD'S WORDS IN A PAGE — a turn that launched a background helper (the stand-in's BGAGENT-, held
+//      by the leg's file: STAND_IN_HELPER_HOLD), Stop, then the helper ends ⇒ the turn the CLI began by itself for it is stopped on
+//      its init, and the page says so ONCE beside its row (none before the helper ended — the plant's witness), the same after a
+//      reload; the person's next message runs and is answered, and nothing more is said
+// Shots: $VS_MIDTURN_SHOTS (a dir) — the window after ①, ④, ⑤, ⑦, ⑨ and the four phone faces.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -270,7 +274,8 @@ fs.writeFileSync(path.join(wt, 'src/lib/build-version.js'), `export const BUILD_
 execSync('npx esbuild src/client.js --bundle --outfile=public/bundle.js --format=iife --platform=browser --target=es2020 --loader:.css=css', { cwd: wt, stdio: 'ignore' });
 // the CLI the hub spawns: answers the boot probes, else the stand-in (a TOOL- turn's Bash works 6 s)
 const launcher = path.join(scratchDir('mto-bin'), 'claude');
-fs.writeFileSync(launcher, `#!/bin/sh\ncase "$1" in --version) echo "2.1.312 (Claude Code) stand-in"; exit 0;; --help) echo "Usage: claude [options]"; exit 0;; esac\ncase "$PWD" in *ridemiss*) export STAND_IN_RIDE_MISS=1 STAND_IN_POST_MS=4000;; esac\nSTAND_IN_LONG_MS=6000 exec ${S(process.execPath)} ${S(STAND_IN)} "$@"\n`, { mode: 0o755 });
+const HELPER_HOLD = path.join(scratchDir('mto-helper-hold'), 'helper-done');   // ⑨: the background helper works until the leg writes it
+fs.writeFileSync(launcher, `#!/bin/sh\ncase "$1" in --version) echo "2.1.312 (Claude Code) stand-in"; exit 0;; --help) echo "Usage: claude [options]"; exit 0;; esac\ncase "$PWD" in *ridemiss*) export STAND_IN_RIDE_MISS=1 STAND_IN_POST_MS=4000;; *stophold*) export STAND_IN_HELPER_HOLD=${S(HELPER_HOLD)};; esac\nSTAND_IN_LONG_MS=6000 exec ${S(process.execPath)} ${S(STAND_IN)} "$@"\n`, { mode: 0o755 });
 const [PORT, CDP_PORT] = await freePorts(2);
 let journal = '';
 const { DBUS_SESSION_BUS_ADDRESS: _bus, ...envNoBus } = process.env;   // a scratch hub never reaches the desktop bus
@@ -388,7 +393,7 @@ ok(b > rows(after, 'i1')[0] && b > rows(after, 'i2')[0] && b > Math.max(...rows(
 ok(S(L.slice(L.indexOf('tool'))) === S(['tool', 'i1', 'Interrupted', 'i2', 'Interrupted', 'B[kept]']), '…exactly: the tool, the stop for tool use, the follow-up the wrapper stopped on its init, then the message', L);
 ok(after.filter((r) => r.label === 'Interrupted').every((r) => r.text === 'Interrupted'), '① (r2 r1) each «Interrupted» row reads «Interrupted» alone — never a message\'s words above that message (the real CLI\'s interrupted result carries none; the stand-in now writes that shape)', after.filter((r) => r.label === 'Interrupted').map((r) => r.text));
 const chip = after[b] || {};
-ok(chip.chip === 'kept' && chip.chipText === 'Unread when stopped — goes with your next message' && /^Stop came before the agent read it\. It stays in the conversation and reaches the agent with the next message it gets/.test(chip.chipTitle || ''), '…its chip says the agent had not read it and where it goes: «Unread when stopped — goes with your next message»', chip);
+ok(chip.chip === 'kept' && chip.chipText === 'Unread when stopped — goes with your next message' && /^Stop came before the agent read it\. It stays in the conversation, and the next request the agent sends carries it — so there is no need to send it again$/.test(chip.chipTitle || ''), '…its chip says the agent had not read it and where it goes: «Unread when stopped — goes with your next message»', chip);
 await shot('after-en-kept');
 const live1 = S(L);
 
@@ -468,7 +473,8 @@ else {
   const L7 = labels(await order());
   console.log(`  DOM order: ${L7.join(' · ')}`);
   const k7 = L7.findIndex((x) => /^B\[/.test(x));
-  ok(k7 > L7.lastIndexOf('i2') && L7[k7] === 'B[kept]' && L7[k7 + 1] === 'N' && /^said:reply: N the n/.test(L7[k7 + 2] || ''), '⑦ M1: the kept rider stays BELOW both interrupt rows when the next message comes (never lifted back to where it rode), the next message right below it', L7);
+  // B-fcd6 (主开发 r5807's third law): the next message's turn was ANSWERED and it carried the kept rider — «read» now, in the same place
+  ok(k7 > L7.lastIndexOf('i2') && L7[k7] === 'B[read]' && L7[k7 + 1] === 'N' && /^said:reply: N the n/.test(L7[k7 + 2] || ''), '⑦ M1: the kept rider stays BELOW both interrupt rows when the next message comes (never lifted back to where it rode) — «read» once that message\'s answered turn carried it (B-fcd6) — the next message right below it', L7);
   const climbs = await ev(`(() => { const v = window.__mto; const b = (v._messages || []).find((m) => m.webuiMsgId && JSON.stringify(m.content).includes('B rides then kept')); return (v.__moves || []).filter((o) => b && o.id === b.id && o.to < o.from); })()`);
   ok(Array.isArray(climbs) && climbs.length === 0, '⑦ (r3 m17) …and the window was told NO move that lifts the kept rider (the wire\'s own record; on the r1 tip the server sent one, its client\'s re-read then hid the climb in the DOM)', climbs);
   await shot('after-en-ridemiss');
@@ -478,7 +484,8 @@ else {
 console.log('⑧ (r2 r2) a phone at 360 px — bubble mode and compact mode, en and ja');
 OPEN = { sid: created.sessionId, name: 'midturn order', cwd };
 await cdp('Emulation.setDeviceMetricsOverride', { width: 360, height: 760, deviceScaleFactor: 2, mobile: true });
-const PHONE = `(() => { const v = window.__mto; const m = (v._messages || []).find((x) => x.role === 'user' && x.queueState === 'kept'); const el = m && v._elements.get(m.id); if (!el) return null;
+// the stopped rider's long chip — «read» since ⑦'s next message was answered (B-fcd6, r5807's third law), «kept» before it
+const PHONE = `(() => { const v = window.__mto; const m = (v._messages || []).find((x) => x.role === 'user' && (x.queueState === 'kept' || x.queueState === 'read')); const el = m && v._elements.get(m.id); if (!el) return null;
   const chip = el.querySelector('.chat-queue-chip'), bubble = el.querySelector('.chat-bubble-user, .chat-compact-msg, .chat-text') || el;
   const r = (e) => { const q = e.getBoundingClientRect(); return { l: Math.round(q.left), r: Math.round(q.right), t: Math.round(q.top), b: Math.round(q.bottom), w: Math.round(q.width) }; };
   const text = el.querySelector('.chat-text') || bubble;
@@ -505,6 +512,49 @@ for (const lang of ['en', 'ja']) {
   }
 }
 await cdp('Emulation.clearDeviceMetricsOverride');
+
+// ── ⑨ THE HOLD'S WORDS IN A PAGE (B-fcd6, 主开发 r5988 (d)) ──
+console.log('⑨ (B-fcd6 r5988 (d)) a turn with a background helper · Stop · the helper ends · the turn the CLI began by itself is stopped, said once');
+await load('en');
+const cwd3 = scratchDir('mto-cwd-stophold');
+ctl2.send(S({ type: 'create', backend: 'claude', mode: 'chat', cwd: cwd3, reqId: 'c3', name: 'midturn stophold', cols: 80, rows: 24 }));
+await until(() => frames.some((m) => (m.type === 'created' || m.type === 'error') && m.reqId === 'c3'), 20000);
+const created3 = frames.find((m) => m.type === 'created' && m.reqId === 'c3') || null;
+if (!ok(!!created3, '⑨ a third claude session (its stand-in\'s background helper works until the leg\'s file: STAND_IN_HELPER_HOLD)', S(frames.filter((m) => m.reqId === 'c3')).slice(0, 400))) { /* the legs below say why */ }
+else {
+  OPEN = { sid: created3.sessionId, name: 'midturn stophold', cwd: cwd3 };
+  ok((await open()).ok, '⑨ its window opened live');
+  const HELD = `[...document.querySelectorAll('[data-mto="1"] .chat-stop-held')].map((e) => e.textContent.trim())`;
+  // the person's Stop says «your Stop»; a turn whose request had already gone says what woke it, then its late fact (§8d of
+  // test-claude-steer holds both; the stand-in answers a plain turn 5 ms after its init, so either may be what this box shows)
+  const STARTED = 'After your Stop, the agent started a turn by itself — it was stopped; nothing goes to the model until your next message';
+  const WOKE = 'After your Stop, the agent began a turn by itself';
+  const said = (l) => !!l && ((l.length === 1 && l[0] === STARTED) || (l.length === 2 && l[0] === WOKE && /^Its request had already gone to the model before the Stop reached it — /.test(l[1])));
+  await typeSend('BGAGENT-x LONG-hold a helper works in the background');
+  ok(await until(() => streaming(), 10000), '⑨ the turn runs (its background helper launched with it)');
+  await sleep(300);
+  await realClick('[data-mto="1"] .chat-interrupt-btn');
+  ok(await until(async () => rows(await order(), 'Interrupted').length >= 1, 15000), '⑨ the Stop drew its «Interrupted» row', labels(await order()));
+  await sleep(600);
+  const before = await ev(HELD);
+  ok(Array.isArray(before) && before.length === 0, '⑨ …and no hold words yet: the helper still works (the Stop alone says nothing of a turn not begun)', before);
+  fs.writeFileSync(HELPER_HOLD, 'done\n');   // the plant: the helper ends, the CLI begins a turn by itself for its notification
+  let l9 = null;
+  ok(await until(async () => said(l9 = await ev(HELD)), 20000), '⑨ THE HOLD IN THE PAGE: the turn the CLI began by itself after the person\'s Stop was stopped, and the page says so ONCE, beside its row, in the person\'s language', l9);
+  console.log(`  (drawn: ${S(l9)})`);
+  await sleep(400);
+  const again = await ev(HELD);
+  ok(S(again) === S(l9), '⑨ …said once: nothing more is drawn while the hold stands', again);
+  await shot('after-en-stophold');
+  await load('en');
+  ok((await open()).ok, '⑨ the window after a reload');
+  let r9 = null;
+  ok(await until(async () => S(r9 = await ev(HELD)) === S(l9), 15000), '⑨ …a reload draws the same words once (they ride the turn\'s own result record)', r9);
+  await typeSend('N3 the person speaks again');
+  ok(await until(async () => labels(await order()).some((x) => /^said:reply: N3 the p/.test(x)) && !(await streaming()), 20000), '⑨ the person\'s next message runs and is answered (the hold ended with it)', labels(await order()));
+  const last = await ev(HELD);
+  ok(S(last) === S(l9), '⑨ …and its turn is said nothing of the hold', last);
+}
 
 ok(pageErrors.length === 0, 'no page exceptions', pageErrors.slice(0, 3));
 

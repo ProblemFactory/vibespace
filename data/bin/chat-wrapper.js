@@ -729,6 +729,21 @@ let landedThisTurn = [];    // msgIds witnessed INTO the turn now running (the m
 let cliOwesTurn = false;    // the turn ended before the CLI took handed frames in: it runs them as a turn of its own next
 let stateProven = false;    // this CLI has said a state word: the door is advertised and a stamp is honoured (r2)
 let stopping = null;        // THE STOP WINDOW: {held, follows} from the person's Stop until the CLI settles (r2)
+// A STOP HOLDS UNTIL THE PERSON SPEAKS AGAIN (row B-fcd6, 主开发 r5807 — the fenced recording of 2.1.332: once the window had settled,
+// a background task's notification started a turn nobody typed, and that turn answered the words the person had stopped). From a
+// Stop (every interrupt this wrapper is handed) until the person's next OWN frame reaches the CLI, every turn the CLI begins BY
+// ITSELF — no frame of ours opened it (`awaitingStart` unset at its init): a held frame's follow-up after the window, a background
+// task's notification, a scheduled wake — is interrupted on its init line, in that tick, and said ONCE on its own result
+// (`webui_stop_hold`: what woke it, and — when its request had already left — that fact as it is). No clock ends the hold, no
+// idle, no settle, no CLI restart: only the person (endStopHold). A Stop does not end background tasks (r5807's second law): their
+// END no longer starts a turn — the notice stays in the conversation and goes with the person's next message.
+let stopHold = null;        // { at } while a Stop holds — null once the person spoke
+const holdWake = [];        // the background tasks whose end the CLI announced while the hold stood: [{ description, status }]
+const taskWords = new Map(); // a background task's own words by its task id / tool_use_id — kept past the result that clears meta.tasks (50 at most)
+let holdRun = null;         // the turn the hold interrupted, judged at its result: { n, by, tasks, answered }
+let holdTurns = 0;          // the turns this hold interrupted (its log's count)
+let unreadKept = [];        // msgIds a Stop kept: unread until a request that carried them is answered (r5807's third law)
+let turnAnswered = false;   // the model spoke in the turn now running (a non-<synthetic> assistant record): the third law's witness
 let boundTimer = null;      // the BACKSTOP on cliOwesTurn / stopping (r4): armed at the CLI's last word, never while a turn or a prompt hook runs
 // THE WINDOW CLOSES ON THE CLI'S WORDS (acceptance r4) — the follow-up's prompt hook / init (interrupted) or idle (settled);
 // a clock is only the backstop for «neither ever comes», and which one depends on what the CLI owes:
@@ -901,10 +916,46 @@ function proveState() {
  *  buffer here — at the moment it really reaches the CLI, so a frame Stop dropped never reads as a sent one. */
 function forwardUser(line, o, buffered) {
   if (opensTurn(o)) { turnBusy = true; awaitingStart = true; }
+  if (stopHold && personSpoke(o)) endStopHold("the person's message reached the CLI");
   const mid = o && typeof o.webui_msg_id === 'string' ? o.webui_msg_id : '';
   if (mid && copies.has(mid)) { noteWritten(mid); startingCopies.push(mid); } // its own turn's user record is its witness (the init)
   sendChild(line);
   if (buffered) { buffer += line + '\n'; schedulePersist(); }
+}
+
+/** B-fcd6 (r5807's fifth law): THE HOLD ENDS AT THE PERSON'S NEXT OWN FRAME and at nothing else — a frame that opens a turn, carries a
+ *  message id and no origin (a frame VibeSpace wrote names its origin: it neither ends the hold nor is held by it — the CLI did not
+ *  begin it); a slash command the person typed is theirs too. */
+function personSpoke(o) {
+  if (!opensTurn(o)) return false;
+  if (o.webui_pressed === true) return true;   // r5988 (e): a press that sends a frame (a pressed continue) is the person's, whatever its origin
+  return typeof o.webui_msg_id === 'string' && !!o.webui_msg_id && !(typeof o.webui_origin === 'string' && o.webui_origin);
+}
+/** The hold starts (or stands) at a Stop: `stop` says who stopped the turn — 'person' (the page's Stop, the person's own CLI), or
+ *  'fallback' (the pool's own stop on a model fallback). A person's Stop over a product's one makes it the person's. */
+function noteStopBy(by) {
+  const stop = by === 'fallback-stop' ? 'fallback' : 'person';
+  if (!stopHold) stopHold = { at: Date.now(), stop };
+  else if (stop === 'person') stopHold.stop = 'person';
+}
+const stopWord = () => (stopHold && stopHold.stop === 'fallback' ? { stop: 'fallback' } : {});
+function endStopHold(why) {
+  if (!stopHold) return;
+  stopHold = null; holdWake.length = 0;
+  log(`the Stop's hold ended: ${why} (${holdTurns} turn(s) the CLI began by itself were interrupted while it stood)`);
+  holdTurns = 0;
+}
+/** THE HOLD's INTERRUPT (B-fcd6, r5807's first law): a turn the CLI began by itself while a Stop holds — on THIS init line, in THIS
+ *  tick (its request leaves ~12 ms after the init: the window's own measure), and what woke it is kept for its result: a background
+ *  task's end the CLI announced since, else the stamped frames its init names (a frame it still held), else nothing it names. */
+function holdTurn(msg) {
+  if (!deliverHeldInterrupt('on a turn the CLI began by itself')) sendChild(JSON.stringify({ type: 'control_request', request_id: `vs-stop-hold-${process.pid}-${++handSeq}`, request: { subtype: 'interrupt' } }));
+  holdTurns++;
+  const names = Array.isArray(msg.user_message_uuids) ? msg.user_message_uuids.filter((u) => typeof u === 'string' && u) : [];
+  const tasks = holdWake.splice(0, holdWake.length).slice(0, 3);
+  const by = tasks.length ? 'task' : names.length ? 'held' : 'cli';
+  holdRun = { n: holdTurns, by, tasks, answered: false, ...stopWord() };
+  log(`the Stop's hold: the CLI began turn ${holdTurns} by itself (${by === 'task' ? `a background task ended: ${tasks.map((t) => t.description || '?').join(', ')}` : by === 'held' ? `${names.length} frame(s) it still held` : 'it named nothing'}) — interrupted on its init`);
 }
 
 /** A MID-TURN FRAME THE PERSON SENT IS A RECORD OF THE CONVERSATION (acceptance r2). The CLI says nothing of it on stdout
@@ -1013,6 +1064,7 @@ function rewriteCopy(msgId, o) {
 
 /** A frame goes to the CLI WHILE A TURN RUNS: never held, never editable again — witnessed into the turn (processLine). */
 function handOver(line, { buffered = false, msgId = '', id = null, via = 'enter' } = {}) {
+  if (stopHold) endStopHold("the person's message was handed to the turn");   // only the person's frames are handed (submitUser / the ⚡)
   noteWritten(msgId);
   sendChild(line);
   if (buffered) { buffer += line + '\n'; schedulePersist(); }
@@ -1124,10 +1176,13 @@ function deliverHeldInterrupt(why) {
  *  before 2.1.307, a build that stopped writing the field, a stand-in that never names — the wrong «kept» costs a
  *  repeated message, a wrong «landed» tells the person the agent read words it never saw). The midturn-order r4 rule
  *  read every omission as unknown and left a rider the model HAD read drawn «Unread when stopped».
- *  ONE SHAPE IS UNRECORDED (主开发 10:59Z — the law: when the wrapper cannot know, its mistake is «kept»): a Stop with a rider
- *  the CLI still holds AND a background notification, merged by the CLI into ONE follow-up whose init names nothing (the rider
- *  as a queued_command attachment). The wrapper cannot see that attachment — the CLI says nothing on stdout about a frame it
- *  takes in (the head of this file) and records it in the transcript only — so here it would read «landed». unmeasured: read it at the next recording of a real CLI through the integrator's fenced suite. */
+ *  THE SHAPE ONCE UNRECORDED, NOW RECORDED (主开发 10:59Z named it; B-fcd6's one fenced row recorded it, 2026-11-28 — the real 2.1.332,
+ *  scripts/fixtures/claude-cli/2.1.332-stop-rider-notification.json): a Stop with a rider the CLI still holds AND a background
+ *  notification is NOT merged into one follow-up there. The rider's own follow-up comes first (its init NAMES it: kept, by this
+ *  rule); then, once the window has settled at the CLI's idle, the CLI begins a turn BY ITSELF for the notification (its init names
+ *  nothing) — and that turn's request carried the rider as its last unanswered words and was answered. That turn is the Stop's
+ *  hold's now (stopHold, above: interrupted on its init, said once — 主开发 r5807). On that version the CLI also SAYS what it holds
+ *  (its interrupts' still_queued, its command lifecycle — noteCliQueueWords). Measured on 2.1.332 only. */
 let initNamesSeen = false;
 function initNames(msg, seen) {
   if (Array.isArray(msg.user_message_uuids)) return msg.user_message_uuids.map(String);
@@ -1142,6 +1197,16 @@ function noteInitNames(msg) {
  *  so kept, whatever an init omitted (主开发 11:12Z, the row's condition (1)). The judgment itself stays at the settle. */
 function noteWindowRecord(msg) {
   for (const u of [msg.uuid, msg.attachment && msg.attachment.source_uuid]) if (typeof u === 'string' && u) stopping.named.add(u);
+}
+/** …and what the CLI SAYS it still holds (B-fcd6, 主开发 r5807's fourth law — the fenced recording of 2.1.332): every interrupt's answer
+ *  lists `still_queued` (at the person's Stop: the rider; at the follow-up's: none), and `command_lifecycle` names a frame's stamp as
+ *  it is queued and started. Inside the window a frame so named is still the CLI's — kept, whatever an init omits. A CLI that says
+ *  neither is judged as before (`cliSaid` stays unset, and the settle says so). */
+function noteCliQueueWords(msg) {
+  const q = msg.type === 'control_response' && msg.response && msg.response.response ? msg.response.response.still_queued : null;
+  const ids = Array.isArray(q) ? q : msg.type === 'command_lifecycle' && (msg.state === 'queued' || msg.state === 'started') ? [msg.command_uuid] : [];
+  if (Array.isArray(q)) stopping.cliSaid = true;
+  for (const u of ids) if (typeof u === 'string' && u) { stopping.named.add(u); stopping.cliSaid = true; }
 }
 /** A follow-up the Stop window interrupted on its init: remember who it named (every follow-up's, judged once at the settle). */
 function noteFollowUpNames(msg) {
@@ -1165,6 +1230,7 @@ function landRiding(why) {
     read = stopping.riding.filter((id) => { const c = copies.get(id); return !!(c && c.cliUuid && !stopping.named.has(c.cliUuid)); });
     if (!read.length) return;
   }
+  if (!stopping.follows) { read = read.filter((id) => { const c = copies.get(id); return !(c && c.cliUuid && stopping.named.has(c.cliUuid)); }); if (!read.length) return; }   // r5807: one the CLI said it still holds is kept
   record('input_handover', { state: 'landed', msg_ids: read });
   settleCopies(read);
   log(`the frame(s) that rode the last tool result went with the turn's last request — landed (${why}${stopping.follows ? `; no follow-up of ${stopping.follows} named them` : ''})`);
@@ -1179,6 +1245,12 @@ function settleStopCopies(why) {
   const kept = stopping.kept || [], rode = stopping.riding || [];
   settleCopies(kept); settleCopies(rode);
   if (kept.length || rode.length) log(`the Stop's frames settled (${why}): kept [${kept.join(', ')}]${rode.length ? `, riding into the interrupted follow-up [${rode.join(', ')}]` : ''}`);
+  // r5807's third law: a frame a Stop kept is unread only while no request that carried it was answered — a follow-up of this window
+  // that still reached the model (B-28b1's facts) read what it carried: said read now; the rest wait for the next answered turn
+  const unread = kept.concat(rode).filter(Boolean);
+  if (unread.length && stopping.lateFollow) record('input_handover', { state: 'landed', msg_ids: unread, via: 'after-stop' });
+  else if (unread.length) unreadKept.push(...unread.filter((id) => !unreadKept.includes(id)));
+  if (unread.length) log(`the Stop's frames: ${stopping.cliSaid ? "judged on the CLI's own words (its interrupts' still-queued lists, its command lifecycle)" : "the CLI said nothing of what it holds — judged on the inits, as before"}`);
   stopping.kept = []; stopping.riding = [];
 }
 
@@ -1456,6 +1528,17 @@ function processLine(line) {
     return;
   }
 
+  // B-fcd6 (r5807's second law): a background task that ends while a Stop holds — its end will try to start a turn; that turn is said by it,
+  // in the task's OWN words (its task_started's description: meta.tasks forgets a command task at every result, a stopped turn's too)
+  if (msg.type === 'system' && msg.subtype === 'task_started' && !msg.parent_tool_use_id && typeof msg.description === 'string') {
+    for (const k of [msg.task_id, msg.tool_use_id]) if (typeof k === 'string' && k) taskWords.set(k, msg.description.slice(0, 120));
+    while (taskWords.size > 50) taskWords.delete(taskWords.keys().next().value);
+  }
+  if (stopHold && msg.type === 'system' && msg.subtype === 'task_notification' && !msg.parent_tool_use_id && holdWake.length < 10) {
+    const t = (msg.tool_use_id && meta.tasks[msg.tool_use_id]) || null;
+    const words = taskWords.get(String(msg.task_id || '')) || taskWords.get(String(msg.tool_use_id || '')) || (t && t.description) || '';
+    holdWake.push({ description: String(words).slice(0, 120), status: typeof msg.status === 'string' ? msg.status.slice(0, 20) : '' });
+  }
   // Track tasks: system.task_started / task_progress / task_notification
   if (msg.type === 'system' && msg.tool_use_id) {
     if (msg.subtype === 'task_started') {
@@ -1491,6 +1574,7 @@ function processLine(line) {
     if (msg.type === 'system' && msg.subtype === 'init') noteInitNames(msg); // B-fcd6: the witness that this CLI names the frames a turn took
     if (msg.type === 'system' && msg.subtype === 'init' && typeof msg.session_id === 'string') noteConvId(msg.session_id);   // B-5a4d's root: the record follows the CLI's id
     if (stopping && (msg.type === 'user' || msg.type === 'attachment')) noteWindowRecord(msg); // B-fcd6: a record carrying a rider's stamp keeps it
+    if (stopping && (msg.type === 'control_response' || msg.type === 'command_lifecycle')) noteCliQueueWords(msg); // r5807: what the CLI SAYS it still holds
     const idle = msg.type === 'system' && msg.subtype === 'session_state_changed' && msg.state === 'idle';
     // THE WITNESS (2.369.361): a handed frame rides the request the CLI builds after a tool result (not one Stop
     // rejected), and the model speaking after it is that request answered
@@ -1508,8 +1592,11 @@ function processLine(line) {
     }
     // B-28b1: the follow-up interrupted on its init SPOKE — its request had left before the CLI read the second interrupt
     if (msg.type === 'assistant' && stopping && stopping.followRun && msg.message?.model !== '<synthetic>') stopping.followRun.answered = true;   // a <synthetic> record sent nothing
+    if (msg.type === 'assistant' && msg.message?.model !== '<synthetic>') { turnAnswered = true; if (holdRun) holdRun.answered = true; }   // B-fcd6 (r5807)
     if (starts) {
-      turnBusy = true; awaitingStart = false;
+      const opened = awaitingStart;   // B-fcd6: a frame of ours opened this turn — the hold never interrupts it
+      if (holdRun) { log(`the Stop's hold: turn ${holdRun.n} ended with no result record — its word is not carried onto the next turn`); holdRun = null; }   // r5988 (c)
+      turnBusy = true; awaitingStart = false; turnAnswered = false;
       clearTimeout(boundTimer); boundTimer = null; boundUntil = null;
       clearPromptHooks(); // the turn started: no prompt hook of its own still runs (a lost hook_response never pins the clock)
       settleCopies(startingCopies.splice(0, startingCopies.length)); // a drained frame's own turn wrote its user record
@@ -1527,6 +1614,10 @@ function processLine(line) {
         // into several follow-ups — and the riders are judged once, when the window settles (landRiding): never at an init,
         // where a frame the next follow-up will name would be called read
         noteFollowUpNames(msg); // B-fcd6: a CLI that writes the names says «none» by leaving the field out
+      } else if (stopHold && !opened && !cliOwesTurn) {
+        // THE HOLD (B-fcd6, r5807): the CLI began this turn by itself after the person's Stop — the window has settled (a background
+        // task's notification, a frame it still held, a wake of its own): interrupted on THIS line, said on its result
+        holdTurn(msg);
       } else if (cliOwesTurn) {
         // the CLI's own turn for what it was still holding: theirs now — a Stop in it stops a TURN, it keeps no message
         cliOwesTurn = false;
@@ -1544,11 +1635,28 @@ function processLine(line) {
         if (stopping && stopping.followRun) {
           const late = stopLateOf(msg, stopping.followRun);
           stopping.followRun = null;
+          // B-fcd6 (r5807's first law): said once, by what it carried — ONLY when it was not late (主开发 r5988 M2): a follow-up whose
+          // request had already gone is said by its late fact alone, and its frames are read (the chip says so)
+          if (!late) { msg.webui_stop_hold = { by: 'held', ...stopWord() }; line = JSON.stringify(msg); }
+          if (late) stopping.lateFollow = true;   // the third law: what this follow-up carried reached the model — read
           if (late) {
             msg.webui_stop_late = late; line = JSON.stringify(msg);
             log(`stop late: follow-up turn ${late.follow} reached the model before the CLI read the second interrupt (${late.how}${late.tokens ? `, ${late.tokens} tokens` : ''}, ${late.cut ? 'cut off' : 'ran to its end'}) — recorded on its result, said once`);
           }
         }
+        // THE HOLD's TURN ENDED (B-fcd6, r5807): said ONCE on its own result — what woke it, and, when its request had already left before
+        // the CLI read the interrupt, that fact as it is (B-28b1's facts: the CLI's own tokens for that turn, or its answer)
+        if (holdRun) {
+          const late = stopLateOf(msg, holdRun);
+          msg.webui_stop_hold = { by: holdRun.by, ...(holdRun.tasks.length ? { tasks: holdRun.tasks } : {}), ...(holdRun.stop ? { stop: holdRun.stop } : {}), ...(late ? { late: { how: late.how, cut: late.cut, ...(late.tokens ? { tokens: late.tokens } : {}) } } : {}) };
+          line = JSON.stringify(msg);
+          if (late) log(`the Stop's hold: turn ${holdRun.n} reached the model before the CLI read the interrupt (${late.how}${late.tokens ? `, ${late.tokens} tokens` : ''}) — said on its result`);
+          holdRun = null;
+        }
+        // r5807's third law: the first turn after a Stop whose request the model read (its own tokens, or its answer) carried every frame
+        // the Stop kept — they stay in the CLI's conversation — so they are said read, once (never sent again: nothing re-sends them)
+        if (unreadKept.length && !stopping && (turnAnswered || stopLateOf(msg, { n: 0, answered: false }))) record('input_handover', { state: 'landed', msg_ids: unreadKept.splice(0, unreadKept.length), via: 'after-stop' });
+        turnAnswered = false;   // the witness is this turn's own (a CLI that says no state word starts no turn by its init)
         // a frame that rode this turn's last request is in the conversation as read, whatever the model said after
         const rode = handed.filter((h) => h.phase === 'riding');
         if (rode.length) { for (const h of rode) handed.splice(handed.indexOf(h), 1); record('input_handover', { state: 'landed', msg_ids: rode.map((h) => h.msgId).filter(Boolean) }); settleCopies(rode.map((h) => h.msgId)); }
@@ -1929,6 +2037,11 @@ try {
         if (parsed.type === 'undelivered-dismiss') { dismissUndelivered(parsed.msg_id); continue; }   // unit 3: the person's Dismiss — never the CLI's
         // Stop: what is held is dropped (and put back) BEFORE the interrupt reaches the CLI — then the interrupt goes
         // through as it always did (the server's 2 s SIGINT fallback is unchanged); a handed frame stays with the turn
+        // B-fcd6 (主开发 r5988 (a)): WHO stopped the turn — the product's own stop (the pool's, on a model fallback the person's setting
+        // forbids) names itself on the interrupt; the name is kept for the hold's words and taken off the line before the CLI reads it
+        let stopBy = null;
+        if (parsed.type === 'control_request' && parsed.request && parsed.request.subtype === 'interrupt' && typeof parsed.webui_origin === 'string') { stopBy = parsed.webui_origin.slice(0, 40); delete parsed.webui_origin; line = JSON.stringify(parsed); }
+        if (parsed.type === 'control_request' && parsed.request && parsed.request.subtype === 'interrupt' && stopHold) noteStopBy(stopBy);   // a Stop while the hold stands (the window's second one too): who stopped it
         if (parsed.type === 'control_request' && parsed.request && parsed.request.subtype === 'interrupt' && holdSecondStop(line)) continue;
         // r5172: what makes «nothing held runs after it» is MEMORY (the held frames spliced out, the window opened) and stays before the
         // interrupt; the interrupt goes to the CLI NEXT; the handed records' synced write is owed to the batch's end (endBatch)
@@ -1936,6 +2049,7 @@ try {
           handedAfterStop = true;
           try { dropHeldForStop(); } finally { handedAfterStop = false; }
           sendChild(line);
+          noteStopBy(stopBy);   // B-fcd6 (r5807): the hold — memory, in the interrupt's own tick (no line of the CLI is read before it); it ends only at the person's next frame
           continue;
         }
         // Handle goal commands from WebUI
@@ -1952,6 +2066,13 @@ try {
           const cmdText = meta.goal ? `/goal ${meta.goal}` : '/goal clear';
           // straight to the CLI, as before (a goal set MID-TURN still rides the CLI's own queue) — and it opens the gate
           const goalFrame = { type: 'user', message: { role: 'user', content: [{ type: 'text', text: cmdText }] } };
+          // B-fcd6 (主开发 r5988 M1): only a goal the PERSON set or cleared ends the hold — the hub's own clear names its origin
+          // (src/server/goal-sync.js, when it first reads a met goal): it leaves the hold standing, and while the hold stands it does
+          // not reach the CLI at all (the CLI cleared natively; its '/goal clear' would arm the gate, and the next turn the CLI began by
+          // itself would pass as ours) — the wrapper's meta, its one purpose, is written above
+          const hubGoal = typeof parsed.webui_origin === 'string' && !!parsed.webui_origin;
+          if (stopHold && hubGoal) { log(`a goal ${meta.goal ? 'set' : 'clear'} of the hub's own (${parsed.webui_origin.slice(0, 40)}) while a Stop holds: the meta written, the CLI not asked, the hold stands`); continue; }
+          if (stopHold) endStopHold('the person set a goal');   // B-fcd6: the page's goal door is the person's act
           forwardUser(JSON.stringify(goalFrame), goalFrame, false);
           log(`Goal ${meta.goal ? 'set (native): ' + meta.goal.substring(0, 80) : 'cleared (native)'}`);
           continue;

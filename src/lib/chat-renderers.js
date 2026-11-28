@@ -760,6 +760,26 @@ const peerFoldLabel = (open, who) => (who
 const stopLateLine = (f) => (f && f.cut === false
   ? t('The Stop arrived after the message handed in earlier had already gone to the model — it was answered before the Stop reached it, and it is billed')
   : t('The Stop arrived after the message handed in earlier had already gone to the model — it was cut off at once, and it may be billed'));
+// B-fcd6 (主开发 r5807's first law): a turn the CLI began by itself after a Stop, interrupted on its init — one line, by what woke it (the
+// fact rides that turn's result: every client and a reload draw the same); and, when its request had already left, that fact as it is
+// r5988 (a): the words name WHAT stopped the turn — the person's Stop, or VibeSpace's own stop on a model fallback the person's setting forbids
+const stopHeldLine = (f) => (f.stop === 'fallback' ? stopHeldFallbackLine(f) : f.by === 'task'
+  ? (f.tasks && f.tasks.length ? t('After your Stop, a background task finished ({name}) — no turn was run for it; its notice goes with your next message', { name: f.tasks.join(', ') }) : t('After your Stop, a background task finished — no turn was run for it; its notice goes with your next message'))
+  : f.by === 'held' ? t('After your Stop, the agent did not run the message it still held — it goes with your next message')
+    : t('After your Stop, the agent started a turn by itself — it was stopped; nothing goes to the model until your next message'));
+const stopHeldFallbackLine = (f) => (f.by === 'task'
+  ? (f.tasks && f.tasks.length ? t('After VibeSpace stopped the turn (a model fallback your setting forbids), a background task finished ({name}) — no turn was run for it; its notice goes with your next message', { name: f.tasks.join(', ') }) : t('After VibeSpace stopped the turn (a model fallback your setting forbids), a background task finished — no turn was run for it; its notice goes with your next message'))
+  : f.by === 'held' ? t('After VibeSpace stopped the turn (a model fallback your setting forbids), the agent did not run the message it still held — it goes with your next message')
+    : t('After VibeSpace stopped the turn (a model fallback your setting forbids), the agent started a turn by itself — it was stopped; nothing goes to the model until your next message'));
+const stopHeldLateLine = (l) => (l && l.cut === false ? t('Its request had already gone to the model before the Stop reached it — it was answered, and it is billed') : t('Its request had already gone to the model before the Stop reached it — it was cut off at once, and it may be billed'));
+// r5988 (the same shape as M2): a held turn whose request had ALREADY gone says what woke it, never «no turn was run» / «nothing goes to
+// the model» — its late line beside it says what became of the request
+const stopHeldWokeLine = (f) => (f.stop === 'fallback'
+  ? (f.by === 'task' ? (f.tasks && f.tasks.length ? t('After VibeSpace stopped the turn (a model fallback your setting forbids), a background task finished ({name}) and the agent began a turn for it', { name: f.tasks.join(', ') }) : t('After VibeSpace stopped the turn (a model fallback your setting forbids), a background task finished and the agent began a turn for it')) : f.by === 'held' ? t('After VibeSpace stopped the turn (a model fallback your setting forbids), the agent began a turn for the message it still held') : t('After VibeSpace stopped the turn (a model fallback your setting forbids), the agent began a turn by itself'))
+  : (f.by === 'task' ? (f.tasks && f.tasks.length ? t('After your Stop, a background task finished ({name}) and the agent began a turn for it', { name: f.tasks.join(', ') }) : t('After your Stop, a background task finished and the agent began a turn for it')) : f.by === 'held' ? t('After your Stop, the agent began a turn for the message it still held') : t('After your Stop, the agent began a turn by itself')));
+/** The hold's lines for one turn: what woke it (and, when its request had already left, that fact as it is) */
+const heldLines = (h) => (h.late ? [stopHeldWokeLine(h), stopHeldLateLine(h.late)] : [stopHeldLine(h)]);
+const addLine = (el, text, cls) => { const line = document.createElement('div'); line.className = `chat-system ${cls}`; line.textContent = text; el.appendChild(line); };
 /** A USAGE WALL'S ROOM (lane agy-wall-signal): another model group of the walled account whose weekly window is read
  *  under 90 % — agy's own group name, the whole percent; a model switch continues the conversation there. */
 const wallRoomLine = (r) => t('{name}: weekly limit {pct} % used — switch this conversation’s model to continue', { name: String(r.name || ''), pct: Number(r.usedPct) || 0 });
@@ -1020,18 +1040,18 @@ class ChatRenderers {
     const prevActs = el.querySelector(':scope > .chat-undelivered-acts');   // B-5a4d root unit 3: the two acts beside the chip
     if (prevActs) prevActs.remove();
     const state = msg?.queueState;
-    if (state !== 'queued' && state !== 'steered' && state !== 'removed' && state !== 'stopped' && state !== 'handed' && state !== 'kept' && state !== 'undelivered' && state !== 'unconfirmed' && state !== 'resent' && state !== 'dismissed') return null;
+    if (state !== 'queued' && state !== 'steered' && state !== 'removed' && state !== 'stopped' && state !== 'read' && state !== 'handed' && state !== 'kept' && state !== 'undelivered' && state !== 'unconfirmed' && state !== 'resent' && state !== 'dismissed') return null;
     const chip = document.createElement('button');
     chip.className = `chat-queue-chip chat-queue-chip-${state}`;
     chip.type = 'button';
     chip.dataset.queueState = state;
-    const icon = state === 'queued' ? UI_ICONS.clock : state === 'steered' || state === 'handed' ? UI_ICONS.bolt : state === 'stopped' || state === 'kept' || state === 'resent' ? UI_ICONS.reply : UI_ICONS.close;
+    const icon = state === 'queued' ? UI_ICONS.clock : state === 'steered' || state === 'handed' ? UI_ICONS.bolt : state === 'stopped' || state === 'kept' || state === 'read' || state === 'resent' ? UI_ICONS.reply : UI_ICONS.close;
     // HELD WHILE THE TURN SETTLES (lane claude-steer-inject r5, the deadline-card law): a window in which the CLI owes a turn
     // holds it — the chip says so and counts down to the backstop (ChatView's one-second ticker rewrites the seconds)
     const settling = state === 'queued' && msg?.settling ? msg.settling : null;
     const label = settling ? (settling.running ? t('Held — the previous turn’s follow-up is running') : t('Held — the turn is settling')) : state === 'queued' ? t('Queued') : state === 'steered' ? t('Steered') : state === 'stopped' ? t('Started, then stopped') : state === 'undelivered' ? t('Not delivered') : state === 'unconfirmed' ? t('Not confirmed')
       : state === 'resent' ? t('Sent again') : state === 'dismissed' ? t('Removed, not delivered')
-      : state === 'handed' ? t('Handed to the turn') : state === 'kept' ? t('Unread when stopped — goes with your next message') : t('Removed');
+      : state === 'handed' ? t('Handed to the turn') : state === 'kept' ? t('Unread when stopped — goes with your next message') : state === 'read' ? t('Read after the Stop — it went with a later message') : t('Removed');
     // a countdown only while a timer exists, on THIS browser's clock (r6, the hub-clock law: ChatView turned the hub's `until`
     // into `localUntil` with the hub's `now` when the edit arrived; a restored page has no such pair and shows no seconds)
     const until = settling && !settling.running && Number(settling.localUntil) > 0 ? Number(settling.localUntil) : 0;
@@ -1051,7 +1071,8 @@ class ChatRenderers {
         : state === 'resent' ? t('You sent this message again — the new one is below')
         : state === 'dismissed' ? t('You removed this message — it was never delivered; it goes when the conversation is opened again')
           : state === 'handed' ? t('Handed to the running turn — the agent reads it at its next tool call')
-            : state === 'kept' ? t('Stop came before the agent read it. It stays in the conversation and reaches the agent with the next message it gets — yours, or a notice that wakes it — so there is no need to send it again')
+            : state === 'kept' ? t('Stop came before the agent read it. It stays in the conversation, and the next request the agent sends carries it — so there is no need to send it again')
+              : state === 'read' ? t('The agent read this message after the Stop, in a later request — sending it again would repeat it')
               : t('Removed from the queue — it will not run');
     if (state === 'queued' && typeof onSteer === 'function') {
       chip.onclick = (e) => { e.stopPropagation(); onSteer(msg); };
@@ -2274,9 +2295,13 @@ class ChatRenderers {
     if (msg.status === 'error' || msg.status === 'interrupted') {
       if (msg.errorKind === 'prompt-too-long') return { el: this.appendContextFullCard(text), sideEffect: null };
       const late = msg.content?.[0]?.stopLate;
+      const held = msg.content?.[0]?.stopHeld;   // B-fcd6 (r5807): the hold's word — what woke the turn the CLI began by itself
+      if (held && held.own) { const [first, ...more] = heldLines(held); const hel = this.appendSystem(first); hel.classList.add('chat-stop-held'); for (const l of more) addLine(hel, l, 'chat-stop-held'); return { el: hel, sideEffect: null }; }
+      if (late && late.own && held) { const lel = this.appendSystem(stopLateLine(late)); lel.classList.add('chat-stop-late'); addLine(lel, stopHeldLine(held), 'chat-stop-held'); return { el: lel, sideEffect: null }; }
       if (late && late.own) { const lel = this.appendSystem(stopLateLine(late)); lel.classList.add('chat-stop-late'); return { el: lel, sideEffect: null }; }   // its own row: the words are said here
       const el = this.appendSystem(text);
       if (late) { const line = document.createElement('div'); line.className = 'chat-system chat-stop-late'; line.textContent = stopLateLine(late); el.appendChild(line); }
+      if (held) for (const l of heldLines(held)) addLine(el, l, 'chat-stop-held');
       // the usage wall's ONE added sentence (lane agy-wall-signal): another model group of this account has weekly room
       const room = msg.content?.[0]?.wallRoom;
       if (room) { const line = document.createElement('div'); line.className = 'chat-system chat-wall-room'; line.textContent = wallRoomLine(room); el.appendChild(line); }

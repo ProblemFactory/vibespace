@@ -73,7 +73,8 @@ function checkClaudeGoalStatus(session, id) {
       // but the wrapper can't see that (attachments are JSONL-only). Without
       // this, a server restart would restore a stale "active" goal from meta.
       // (/goal clear on an already-cleared goal is a synthetic no-op.)
-      if (session.pty) { try { session.pty.write(JSON.stringify({ type: 'set-goal', goal: null }) + '\n'); } catch {} }
+      // B-fcd6 (主开发 r5988 M1): this clear is the HUB's own (nobody pressed) — it names its origin, so a Stop's hold stands through it
+      if (session.pty) { try { session.pty.write(JSON.stringify({ type: 'set-goal', goal: null, webui_origin: 'goal-sync' }) + '\n'); } catch {} }
     } else if (a.condition) {
       const changed = session._goal !== a.condition;
       session._goal = a.condition;

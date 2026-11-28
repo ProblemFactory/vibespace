@@ -452,7 +452,7 @@ class ClaudeCodeAdapter extends BackendAdapter {
   // turn» (plain Enter, the CLI's own default) ⇒ `webui_steer: true`, a third key the CLI strips the same way. A wrapper
   // that serves the 'steer' verb writes such a frame to the CLI at once even mid-turn; any older one holds it (and its
   // composer never offered the door). Never stamped for a frame VibeSpace types (`origin`): those are always held.
-  formatChatInput(text, msgId, { origin = null, steer = false } = {}) {
+  formatChatInput(text, msgId, { origin = null, steer = false, byPress = false } = {}) {
     let stdinPayload, userMsg;
     let parsed = null;
     try { parsed = JSON.parse(text); if (!(parsed.type === 'user' && parsed.message)) parsed = null; } catch {}
@@ -461,7 +461,7 @@ class ClaudeCodeAdapter extends BackendAdapter {
     if (parsed && Array.isArray(parsed.message.content) && parsed.message.content.some((b) => require('../kept-copies.js').isKeptBlock(b))) {
       throw new Error('kept_refused: a message may not carry a kept picture reference (only the wrapper\'s restart copy names one) — send the picture itself');
     }
-    const marks = { ...(msgId ? { webui_msg_id: String(msgId) } : {}), ...(origin ? { webui_origin: String(origin) } : {}), ...(steer === true && !origin ? { webui_steer: true } : {}) };
+    const marks = { ...(msgId ? { webui_msg_id: String(msgId) } : {}), ...(origin ? { webui_origin: String(origin) } : {}), ...(steer === true && !origin ? { webui_steer: true } : {}), ...(byPress === true ? { webui_pressed: true } : {}) };   // B-fcd6 (r5988 (e)): a frame a person's press asked, whatever its origin — the word only (the press itself never leaves its request)
     const markJson = JSON.stringify(marks).slice(1, -1);
     if (parsed) {
       stdinPayload = markJson ? text.replace(/^\s*\{/, '{' + markJson + ',') : text;
@@ -482,8 +482,11 @@ class ClaudeCodeAdapter extends BackendAdapter {
     return { stdinPayload, userMsg };
   }
 
-  formatInterrupt() {
-    return JSON.stringify(ClaudeCodeAdapter.buildInterruptRequest());
+  formatInterrupt(opts) {
+    // B-fcd6 (r5988 (a)): the product's own stop names itself (`webuiOrigin`) — the wrapper reads it for the hold's words and takes it off
+    const r = ClaudeCodeAdapter.buildInterruptRequest();
+    if (opts && typeof opts.webuiOrigin === 'string' && opts.webuiOrigin) r.webui_origin = opts.webuiOrigin;
+    return JSON.stringify(r);
   }
 
   postInterrupt(session, sessionId) {

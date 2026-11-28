@@ -1450,7 +1450,7 @@ console.log('\n14b. the continue says what the CLI\'s reset time was and was not
   const named = /the account "([^"]*)"/.exec(evil);
   ok('14b. the account label rides the peer-text belt: a frame tag inert, a line break folded, a bidi override gone, ≤ 80', !!named && !/<system-reminder/.test(evil) && !/\n/.test(evil) && !/\u202E/.test(evil) && named[1].length <= 80, named && named[1]);
   ok('14b. …a "$&" in the label is the label, not a replacement pattern', CPF({ cls: 'switched' }, 'A$&B').includes('the account "A$&B"'));
-  ok('14b. WIRING: the ONE fire choke point delivers continuePromptFor(note, label2) — what unblocked us, and the label it lands on', /deliverContinue\(session, verb, continuePromptFor\(note, label2, freshRun\(id, a2\)\), \(s2, text\) => sentNoted\(s2, text, sendToSession\(id, s2, text, carried\)\)\)/.test(read('src/server/auto-resume.js')));
+  ok('14b. WIRING: the ONE fire choke point delivers continuePromptFor(note, label2) — what unblocked us, and the label it lands on', /deliverContinue\(session, verb, continuePromptFor\(note, label2, freshRun\(id, a2\)\), \(s2, text\) => sentNoted\(s2, text, sendToSession\(id, s2, text, \{ \.\.\.carried, byPress: !!pressPaid \}\)\)\)/.test(read('src/server/auto-resume.js')));
 }
 
 // ── 16. WHY A SESSION STOPPED — the fact, through the REAL engine (lane auto-resume-bulk, .349) ──────────────────────

@@ -87,7 +87,7 @@ const SHOT = () => [R.queue(), R.send('A run the slow command', 'm-a'), R.runnin
 console.log('§1 the chip table: where each state\'s bubble is drawn (src/queue-chips.js)');
 await guard('§1', () => {
   const place = Object.fromEntries(QC.QUEUE_STATES.map((s) => [s, QC.QUEUE_CHIPS[s].place]));
-  ok(S(place) === S({ queued: 'tail', steered: 'here', removed: 'next-turn', handed: 'tail', kept: 'next-turn', stopped: 'here', unconfirmed: 'here', resent: 'here', dismissed: 'here', undelivered: 'here' }), 'every chip state names its place: not read yet ⇒ tail · the turn ended before it was read / it never runs ⇒ next-turn · read where it entered / started its own turn / never delivered, or not confirmed (B-5a4d root), or the person sent it again / removed it (unit 3) ⇒ here', place);
+  ok(S(place) === S({ queued: 'tail', steered: 'here', removed: 'next-turn', handed: 'tail', kept: 'next-turn', read: 'next-turn', stopped: 'here', unconfirmed: 'here', resent: 'here', dismissed: 'here', undelivered: 'here' }), 'every chip state names its place: not read yet ⇒ tail · the turn ended before it was read / it never runs ⇒ next-turn (and a kept message a later request carried, «read» — B-fcd6 — stays there) · read where it entered / started its own turn / never delivered, or not confirmed (B-5a4d root), or the person sent it again / removed it (unit 3) ⇒ here', place);
   ok(typeof QC.placeOf === 'function' && QC.placeOf(null) === 'here' && QC.placeOf(undefined) === 'here' && QC.placeOf('kept') === 'next-turn' && QC.placeOf('nonsense') === 'here', 'placeOf: no state (it ran as a turn of its own) ⇒ here; an unknown word ⇒ here (never afloat on a guess)');
   const V = (from, to) => { const v = QC.moveVerdict({ from, to, start: 10, end: 20 }); return v && typeof v === 'object' ? [v.kind, v.start, v.end, v.at ?? null] : v; };
   const cases = { inPlace: V(18, 12), leaveDown: V(15, 25), leaveUp: V(15, 5), enterBelow: V(25, 15), enterAbove: V(5, 15), noneBelow: V(25, 22), noneAbove: V(3, 5), shiftUp: V(25, 5), shiftDown: V(5, 25) };
@@ -238,11 +238,15 @@ console.log('§10 the kept chip says what happens next (en / zh / ja)');
 await guard('§10', () => {
   const rend = read('src/lib/chat-renderers.js'), zh = read('src/lib/i18n-zh.js'), ja = read('src/lib/i18n-ja.js');
   const L = 'Unread when stopped — goes with your next message';
-  const T = 'Stop came before the agent read it. It stays in the conversation and reaches the agent with the next message it gets — yours, or a notice that wakes it — so there is no need to send it again';
+  // B-fcd6 (主开发 r5807 / r5988 (b)): the title promises no more than the code does — the next request the agent sends carries it
+  // (the person's, a frame VibeSpace writes, or a CLI that states no turn word); never «a notice that wakes it», never «no turn of its
+  // own before yours» (scripts/test-claude-steer.mjs §8d holds the law)
+  const T = 'Stop came before the agent read it. It stays in the conversation, and the next request the agent sends carries it — so there is no need to send it again';
   ok(rend.includes(`state === 'kept' ? t('${L}')`) && rend.includes(`state === 'kept' ? t('${T}')`) && !rend.includes("t('Stays with the stopped turn')"), 'the label says the agent had not read it and where it goes; the title says when it arrives and that nothing needs resending', L);
   const zhL = new RegExp(`\\n  "${L}": "停止时未读 · 随你的下一条消息送达",`), jaL = new RegExp(`\\n  "${L}": "停止時は未読 · 次のメッセージと一緒に届きます",`);
   ok(zhL.test(zh) && jaL.test(ja) && zh.includes(`"${T}": "停止先于 agent 读到它。`) && ja.includes(`"${T}": "エージェントが読む前に停止しました。`), 'zh + ja carry both new keys (the label and the title)');
   ok(!zh.includes('"Stays with the stopped turn"') && !ja.includes('"Stays with the stopped turn"'), 'the retired label left both dictionaries');
+  ok(![rend, zh, ja].some((t) => t.includes('a notice that wakes it') || t.includes('starts no turn of its own before yours')), 'the retired titles (one promised «a notice that wakes it», one «no turn of its own before yours») left the renderer and both dictionaries');   // stale-pins: kept — an absence check
 });
 
 // ── §11 ROUND 2 (the r1 acceptance of 92943cdb1) ──

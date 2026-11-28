@@ -23,6 +23,14 @@
 //   §8 (B-fcd6) once this CLI process has named a frame, a follow-up init that leaves `user_message_uuids` out took none of
 //      the stamped frames (the real 2.1.308 / 2.1.312 recordings) — the rider the model read lands; RED: the r4 rule, and a
 //      rule without the witness (the race CLI's held rider called read)
+//   §8d (B-fcd6, 主开发 r5807) A STOP HOLDS UNTIL THE PERSON SPEAKS AGAIN: the REAL wrapper over the real 2.1.332 recording, replayed
+//      (scripts/fixtures/claude-cli/2.1.332-stop-rider-notification.json + scripts/fixtures/claude-replay-cli.cjs) — the turn the CLI
+//      began by itself for a background task's notification is interrupted on its init and said once, by name; nothing the person
+//      did not send is answered; the kept message is read once an answered request carried it; the CLI's queue words read where
+//      it says them (an older CLI's shape as before); a request already gone said as it is; RED: the release's wrapper, a cut copy.
+//      r5988: scenes of the same fixture, each with its red (a copy with its one line cut) — the hub's own goal clear and a frame
+//      VibeSpace writes leave the hold standing, a pressed continue ends it, a late follow-up says its late fact alone, a held turn
+//      with no result leaves no word, VibeSpace's own fallback stop is named, a task after the next message runs, two in one hold
 // THE REAL WRAPPER over the stand-in (the hand-over, the witness, Stop's follow-up interrupt, the RED legs on the 6428c67e
 // wrapper) is §0 of scripts/test-claude-steer-chrome.mjs — the fast tier's 910 s sum had 0.77 s left; §8 here is the one fast
 // exception (B-28b1: ten runs at once, 0.6 s on the test machine).
@@ -888,6 +896,306 @@ await guard('§8c', async () => {
     '§8c THE RECEIPT AT THE PUSH (r5457 (2)): the Stop line\'s receipt is stamped and placed in the ring at its line (in line order) and its file is not written there; the batch\'s files hold both, in order', rt);
   ok(rr.atStop.stamp === false && rr.atNext.ring === 'm-next',
     '§8c RED CONTROL (60320367c\'s line, in a copy): the Stop\'s stamp and ring place wait for the batch\'s end — a later line\'s receipt comes first', rr);
+});
+// ── §8d A STOP HOLDS UNTIL THE PERSON SPEAKS AGAIN (row B-fcd6, 主开发 r5802 / r5807 / r5988) ──
+// THE RECORDING FIRST: the one fenced row of 2026-11-28 recorded the real claude 2.1.332 behind the real wrapper (test-claude-steer-chrome
+// §A ⑧): a Stop while the CLI held a rider R, a background task let go after it — NOT MERGED: R's own follow-up (named by its init,
+// interrupted on it, its request cut), then, once the window had settled at the CLI's idle, a turn the CLI began BY ITSELF for the
+// task's notification, whose request carried R as its last unanswered words and was ANSWERED. The fixture is that recording,
+// scrubbed (scripts/fixtures/claude-cli/2.1.332-stop-rider-notification.json — its groups say which records are recorded and which
+// are made from them); scripts/fixtures/claude-replay-cli.cjs says a scene's lines on the stdin lines the real CLI waited for, and the
+// leg's own words (`replay_go`: «nothing stopped that turn»; `replay_word`: «a task ends now»), which the wrapper passes through AFTER
+// anything it wrote, come in the order of one pipe — never a clock. The laws (r5807): (1) every turn the CLI begins by itself after a
+// Stop and before the person's next own message is interrupted at its init and said once, by what woke it and by what stopped the turn;
+// nothing the person did not send is answered; a request already gone is said as it is · (2) a Stop ends no background task: their end
+// starts no turn · (3) a kept message is unread only while no answered request carried it — then read, never sent again · (4) the
+// CLI's own words of what it holds are read where it says them; a CLI that says none, as before · (5) the hold ends at the person's own
+// frame only — a press that sends one is the person speaking (r5988 (e)); a frame nobody pressed (the hub's goal clear, an automatic
+// continue) is not. RED: the release's wrapper over the same recording, and a copy per law with its line cut.
+console.log('§8d a Stop holds until the person speaks again: the REAL chat-wrapper over the 2.1.332 recording, replayed');
+await guard('§8d', async () => {
+  const { spawn, execFileSync } = await import('node:child_process');
+  const { createMessageManager } = require(path.join(REPO, 'src/normalizers.js'));
+  const QC = require(path.join(REPO, 'src/queue-chips.js'));
+  const REPLAY = path.join(REPO, 'scripts/fixtures/claude-replay-cli.cjs');
+  const FIXREL = 'scripts/fixtures/claude-cli/2.1.332-stop-rider-notification.json';
+  const FIX = path.join(REPO, FIXREL), FT = read(FIXREL), FX = JSON.parse(FT);
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const until = async (fn, ms) => { const end = Date.now() + ms; while (Date.now() < end) { if (fn()) return true; await sleep(5); } return fn(); };
+  const lines = (t) => String(t || '').split('\n').filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return {}; } });
+  const grp = (x) => (typeof x === 'string' && x.startsWith('@') ? FX.groups[x.slice(1)] || [] : Array.isArray(x) ? x : []);
+  // read off the recording, never typed: the permission asks it makes before R is handed (its first three steps), the background task's own words
+  const asksBeforeR = FX.scenes.recorded.slice(0, 3).flatMap((s) => grp(s.emit)).filter((r) => r.type === 'control_request' && r.request && r.request.subtype === 'can_use_tool').length;
+  const TASK = (grp('@bg-go').find((r) => r.type === 'system' && r.subtype === 'task_started') || {}).description || null;
+  const TASK2 = (grp('@task2-end').find((r) => r.type === 'system' && r.subtype === 'task_started') || {}).description || null;
+  const dirs = [];
+  process.on('exit', () => { for (const d of dirs) { try { fs.rmSync(d, { recursive: true, force: true }); } catch { } } });
+  const copyOf = (tag, src) => {
+    const d = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-stop-hold-ctl-' + tag + '-')); dirs.push(d);
+    fs.mkdirSync(path.join(d, 'data', 'bin'), { recursive: true });
+    fs.symlinkSync(path.join(REPO, 'src'), path.join(d, 'src'));
+    fs.writeFileSync(path.join(d, 'data', 'bin', 'chat-wrapper.js'), src);
+    return path.join(d, 'data', 'bin', 'chat-wrapper.js');
+  };
+  /** ONE SCENE: the real wrapper (or a copy) over the replay of `scene`, driven by `acts` — each a step the leg takes and the fact it
+   *  waits for (bounded at 30 s; the first that does not come is NAMED, `missed`, and every leg below reads it). */
+  const run = async (wrapperPath, label, { scene = 'recorded', mode = '', acts }) => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-stop-hold-' + label + '-')); dirs.push(dir);
+    const cap = path.join(dir, 'cli-stdin.jsonl');
+    const w = spawn(process.execPath, [wrapperPath, path.join(dir, 's.buf'), path.join(dir, 's.json'), process.execPath, REPLAY],
+      { stdio: ['pipe', 'pipe', 'pipe'], env: { ...process.env, REPLAY_FIXTURE: FIX, REPLAY_SCENE: scene, REPLAY_STDIN: cap, REPLAY_MODE: mode, VIBESPACE_SKIP_AGENT_HOOKS: '1' } });
+    const recs = []; let lb = '';
+    w.stdout.setEncoding('utf8');
+    w.stdout.on('data', (d) => {
+      lb += d; let i;
+      while ((i = lb.indexOf('\n')) >= 0) {
+        const l = lb.slice(0, i); lb = lb.slice(i + 1); let r; try { r = JSON.parse(l); } catch { continue; }
+        recs.push(r);
+        // the person allows each Bash the recording asked for (the wrapper passes the answer on to the CLI)
+        if (r.type === 'control_request' && r.request && r.request.subtype === 'can_use_tool') w.stdin.write(S({ type: 'control_response', response: { subtype: 'success', request_id: r.request_id, response: { behavior: 'allow', updatedInput: r.request.input } } }) + '\n');
+      }
+    });
+    const c = {
+      label, recs, missed: null, atStop: 0, beforeNext: null,
+      got: () => lines(fs.existsSync(cap) ? fs.readFileSync(cap, 'utf8') : ''),
+      log: () => { try { return fs.readFileSync(path.join(dir, 'chat-wrapper.log'), 'utf8'); } catch { return ''; } },
+      buf: () => { try { return fs.readFileSync(path.join(dir, 's.buf'), 'utf8'); } catch { return ''; } },
+      of: (type, sub) => recs.filter((r) => r.type === type && (!sub || r.subtype === sub)),
+      inits: () => recs.filter((r) => r.type === 'system' && r.subtype === 'init'),
+      idleAfterIdx: (i) => i >= 0 && recs.slice(i).some((x) => x.type === 'system' && x.subtype === 'session_state_changed' && x.state === 'idle'),
+      write: (o) => w.stdin.write(S(o) + '\n'),
+      send: (text, id, opts) => w.stdin.write(ad.formatChatInput(text, id, opts).stdinPayload + '\n'),
+      step: async (name, fn, ms = 30000) => { if (c.missed) return false; if (!(await until(fn, ms))) c.missed = name; return !c.missed; },
+    };
+    c.idleAfterResult = (n) => { const r = c.of('result')[n]; return !!r && c.idleAfterIdx(recs.indexOf(r)); };
+    try {
+      for (const act of acts) await act(c);
+      return { label, missed: c.missed, recs: recs.slice(), atStop: c.atStop, beforeNext: c.beforeNext || { n: recs.length, buf: c.buf(), log: c.log() }, got: c.got(), buf: c.buf(), log: c.log() };
+    } finally { try { w.kill('SIGKILL'); } catch { } }
+  };
+  // THE LEG's STEPS
+  const A = async (c) => { c.send('BGHOLD FGHOLD MARK-A start the work', 'm-a'); await c.step('the foreground hold runs (the recording\'s asks before R, answered)', () => c.of('control_request').filter((r) => r.request && r.request.subtype === 'can_use_tool').length >= asksBeforeR); };
+  const R = async (c) => { c.send('MARK-R a rider while it runs', 'm-r', { steer: true }); await c.step('R handed, and the CLI got it', () => c.recs.some((r) => r.type === 'input_handover' && r.state === 'handed' && (r.msg_ids || []).includes('m-r')) && c.got().some((f) => f.type === 'user' && S(f).includes('MARK-R a rider'))); };
+  const STOP = (frame = null) => async (c) => { c.atStop = c.recs.length; c.write(frame || JSON.parse(ad.formatInterrupt())); await c.step('the Stop window settled (its follow-up\'s result, then idle)', () => c.idleAfterResult(1)); };
+  /** a turn the CLI begins, its init the n-th: `trigger` makes it come (a leg word), else it comes by itself; then «nothing stopped it»
+   *  and the CLI's idle after it */
+  const TURN = (n, trigger = null) => async (c) => {
+    if (trigger) c.write({ type: 'replay_word', word: trigger });
+    await c.step(`turn ${n} began`, () => c.inits().length >= n);
+    const i = c.recs.indexOf(c.inits()[n - 1]);
+    c.write({ type: 'replay_go' });
+    await c.step(`idle after turn ${n}`, () => c.idleAfterIdx(i + 1));
+  };
+  const NEXT = (n) => async (c) => {
+    c.beforeNext = { n: c.recs.length, buf: c.buf(), log: c.log() };
+    c.send('MARK-N2 the person speaks again', 'm-n2');
+    await c.step('the person\'s next message began its turn', () => c.inits().length >= n);
+    const i = c.recs.indexOf(c.inits()[n - 1]);
+    await c.step('…and ended: its result, then idle', () => c.recs.slice(i).some((x) => x.type === 'result') && c.idleAfterIdx(i + 1));
+  };
+  const FRAME = (n, text, opts) => async (c) => {
+    c.send(text, 'm-c' + n, opts);
+    await c.step(`the frame's turn (${n}) began`, () => c.inits().length >= n);
+    const i = c.recs.indexOf(c.inits()[n - 1]);
+    await c.step('…and ended, then idle', () => c.idleAfterIdx(i + 1));
+  };
+  const GOAL = async (c) => { c.write({ type: 'set-goal', goal: null, webui_origin: 'goal-sync' }); await c.step('the wrapper read the hub\'s own goal frame', () => /a goal clear of the hub's own|Goal cleared \(native\)/.test(c.log())); };
+  const FLOW = [A, R, STOP(), TURN(3), NEXT(4)];
+  // THE COPIES, each anchored on its one line (a missing anchor builds no control: RED by name)
+  const src = read('data/bin/chat-wrapper.js');
+  const BRANCH = '      } else if (stopHold && !opened && !cliOwesTurn) {\n';
+  const CLEAR = "      if (holdRun) { log(`the Stop's hold: turn ${holdRun.n} ended with no result record — its word is not carried onto the next turn`); holdRun = null; }   // r5988 (c)\n";
+  const LATEHELD = "          if (!late) { msg.webui_stop_hold = { by: 'held', ...stopWord() }; line = JSON.stringify(msg); }\n";
+  const HUBGOAL = src.split('\n').find((l) => l.startsWith("          if (stopHold && hubGoal) { log(")) || '\u0000';
+  const ORIGIN = "  return typeof o.webui_msg_id === 'string' && !!o.webui_msg_id && !(typeof o.webui_origin === 'string' && o.webui_origin);\n";
+  const PRESSED = "  if (o.webui_pressed === true) return true;   // r5988 (e): a press that sends a frame (a pressed continue) is the person's, whatever its origin\n";
+  const anchors = { BRANCH, CLEAR, LATEHELD, HUBGOAL: HUBGOAL + '\n', ORIGIN, PRESSED };
+  const badAnchors = Object.entries(anchors).filter(([, a]) => src.split(a).length !== 2).map(([k]) => k);
+  ok(!badAnchors.length, '§8d ANCHORS: the hold\'s branch, the stale word\'s clear, the late follow-up\'s condition, the hub goal\'s line, the origin term, the press term — each spelled once', badAnchors);
+  const CUT = copyOf('no-hold', anchored(src, BRANCH, '      } else if (false) {\n', 'the hold\'s branch cut'));
+  const NOCLEAR = copyOf('no-clear', anchored(src, CLEAR, '', 'the stale word\'s clear cut'));
+  const LATEWORD = copyOf('late-word', anchored(src, LATEHELD, "          msg.webui_stop_hold = { by: 'held', ...stopWord() }; line = JSON.stringify(msg);\n", 'the held word on every follow-up'));
+  const ANYGOAL = copyOf('any-goal', anchored(src, HUBGOAL + '\n', '', 'the hub goal\'s line cut'));
+  const ANYFRAME = copyOf('any-frame', anchored(src, ORIGIN, "  return typeof o.webui_msg_id === 'string' && !!o.webui_msg_id;\n", 'the origin term cut'));
+  const NOPRESS = copyOf('no-press', anchored(src, PRESSED, '', 'the press unread'));
+  let relSrc = null, relWhy = '';
+  // stale-pins: kept — 6b620ab1f is the release before the hold (2.369.423): the red is ITS wrapper, whatever the tree's tip
+  try { relSrc = execFileSync('git', ['-C', REPO, 'show', '6b620ab1f:data/bin/chat-wrapper.js'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 20000 }); } catch { relWhy = 'git show 6b620ab1f:data/bin/chat-wrapper.js failed in this checkout (a depth-1 clone holds no release commit) — the cut copy below is the red that always runs'; }
+  const REL = relSrc && !relSrc.includes(BRANCH) ? copyOf('release', relSrc) : null;
+  if (relSrc && !REL) relWhy = 'the release\'s wrapper already holds the hold\'s branch';
+  const LANE = path.join(REPO, 'data/bin/chat-wrapper.js');
+  const FALLBACK = JSON.parse(ad.formatInterrupt({ webuiOrigin: 'fallback-stop' }));
+  const [C, Q, LT, RC, RX, FB, NR, NRX] = await Promise.all([
+    run(LANE, 'lane', { acts: FLOW }), run(LANE, 'quiet', { mode: 'quiet', acts: FLOW }), run(LANE, 'late', { mode: 'late', acts: FLOW }),
+    REL ? run(REL, 'release', { acts: FLOW }) : Promise.resolve(null), run(CUT, 'cut', { acts: FLOW }),
+    run(LANE, 'fallback', { acts: [A, R, STOP(FALLBACK), TURN(3), NEXT(4)] }),
+    run(LANE, 'noresult', { scene: 'noresult', acts: FLOW }), run(NOCLEAR, 'noresult-red', { scene: 'noresult', acts: FLOW }),
+  ]);
+  const [LF, LFX, GL, GLX, OR, ORX, PR, PRX, AF, TW] = await Promise.all([
+    run(LANE, 'latefollow', { scene: 'latefollow', acts: FLOW }), run(LATEWORD, 'latefollow-red', { scene: 'latefollow', acts: FLOW }),
+    run(LANE, 'goal', { scene: 'goal', acts: [A, R, STOP(), GOAL, TURN(3, 'task'), NEXT(4)] }), run(ANYGOAL, 'goal-red', { scene: 'goal', acts: [A, R, STOP(), GOAL, TURN(3, 'task'), NEXT(4)] }),
+    run(LANE, 'origin', { scene: 'origin', acts: [A, R, STOP(), FRAME(3, 'MARK-C1 continue the work', { origin: 'auto-resume' }), TURN(4, 'task'), NEXT(5)] }),
+    run(ANYFRAME, 'origin-red', { scene: 'origin', acts: [A, R, STOP(), FRAME(3, 'MARK-C1 continue the work', { origin: 'auto-resume' }), TURN(4, 'task'), NEXT(5)] }),
+    run(LANE, 'pressed', { scene: 'pressed', acts: [A, R, STOP(), FRAME(3, 'MARK-C2 continue the work', { origin: 'auto-resume', byPress: true }), TURN(4, 'task'), NEXT(5)] }),
+    run(NOPRESS, 'pressed-red', { scene: 'pressed', acts: [A, R, STOP(), FRAME(3, 'MARK-C2 continue the work', { origin: 'auto-resume', byPress: true }), TURN(4, 'task'), NEXT(5)] }),
+    run(LANE, 'after', { scene: 'after', acts: [A, R, STOP(), NEXT(3), TURN(4, 'task')] }),
+    run(LANE, 'two', { scene: 'two', acts: [A, R, STOP(), TURN(3), TURN(4, 'task2'), NEXT(5)] }),
+  ]);
+  // what the replay got (the CLI's stdin, in order): the interrupts by their kind, and where the leg's word came
+  const ints = (r) => r.got.filter((f) => f.type === 'control_request' && f.request && f.request.subtype === 'interrupt').map((f) => String(f.request_id || ''));
+  const kinds = (r) => ints(r).map((x) => (/^vs-stop-follow-/.test(x) ? 'follow' : /^vs-stop-hold-/.test(x) ? 'hold' : 'person'));
+  const holdAt = (r) => r.got.findIndex((f) => f.type === 'control_request' && /^vs-stop-hold-/.test(String(f.request_id || '')));
+  const goAt = (r) => r.got.findIndex((f) => f.type === 'replay_go');
+  const saidIn = (r, a, b) => r.recs.slice(a, b).filter((x) => x.type === 'assistant' && x.message?.model !== '<synthetic>').map((x) => (x.message.content || []).map((c) => c.text || '').join(''));
+  const holds = (r, b) => r.recs.slice(0, b).filter((x) => x.type === 'result' && x.webui_stop_hold).map((x) => x.webui_stop_hold);
+  const readAt = (r) => r.recs.findIndex((x) => x.type === 'input_handover' && x.state === 'landed' && x.via === 'after-stop' && (x.msg_ids || []).includes('m-r'));
+  // R's chip, as a page draws it from the wrapper's buffer (the copy, the drop record, the hand-over words — the live path, §6's)
+  const chipOf = (text) => {
+    const mm = createMessageManager('claude', 'hold-chip');
+    for (const x of lines(text)) if (x.webui_copy || x.type === 'queue_dropped' || x.type === 'input_handover' || x.type === 'queued_input') mm.processLive(x);
+    const m = mm.messages.find((x) => x.webuiMsgId === 'm-r');
+    return m ? m.queueState || null : 'no bubble';
+  };
+  // the rows a page draws from the results: the hold's word rides each (one per turn), the row's own words unchanged
+  const rowsOf = (r, b) => { const mm = createMessageManager('claude', 'hold-rows'); for (const x of r.recs.slice(0, b)) if (x.type === 'result') mm.processLive(x); return mm.messages.filter((m) => m.role === 'system'); };
+  const rows = (r, b) => rowsOf(r, b).filter((m) => m.content?.[0]?.stopHeld).map((m) => ({ text: m.content[0].text, ...m.content[0].stopHeld }));
+  const scenes = [C, Q, LT, RX, FB, NR, NRX, LF, LFX, GL, GLX, OR, ORX, PR, PRX, AF, TW, ...(RC ? [RC] : [])];
+  ok(scenes.every((r) => !r.missed) && !!TASK && !!TASK2, `§8d every scene stood on its facts (${scenes.map((r) => `${r.label}: ${r.missed || 'formed'}`).join(' · ')}) and the recording names its background task («${TASK}»; the second scene's «${TASK2}»)`, scenes.filter((r) => r.missed).map((r) => r.label + ': ' + r.missed));
+  // ── the recording through this wrapper ──
+  ok(S(kinds(C)) === S(['person', 'follow', 'hold']) && holdAt(C) >= 0 && holdAt(C) < goAt(C),
+    '§8d (r5807\'s first law) THE HOLD: the turn the CLI began by itself after the Stop — the background task\'s notification, after the window had settled at its idle — is INTERRUPTED on its init, in that tick (the CLI read it before the leg\'s word): the person\'s Stop, the follow-up\'s, the hold\'s', { kinds: kinds(C), holdAt: holdAt(C), goAt: goAt(C) });
+  ok(saidIn(C, C.atStop, C.beforeNext.n).length === 0, '§8d …NOTHING THE PERSON DID NOT SEND IS ANSWERED: no answer from the Stop to the person\'s next message (the release answered R there — the red below)', saidIn(C, C.atStop, C.beforeNext.n));
+  const cHolds = holds(C, C.beforeNext.n);
+  ok(S(cHolds) === S([{ by: 'held' }, { by: 'task', tasks: [{ description: TASK, status: 'completed' }] }]),
+    '§8d …SAID ONCE, BY WHAT WOKE IT: R\'s own follow-up says the message it still held, the notification\'s turn names its background task by its own words (kept past the stopped turn\'s result, which clears the wrapper\'s task list) — one word per turn, on that turn\'s result', cHolds);
+  const cRows = rows(C, C.beforeNext.n);
+  ok(S(cRows) === S([{ text: 'Interrupted', by: 'held' }, { text: 'Interrupted', by: 'task', tasks: [TASK] }]),
+    '§8d …and the page draws each once, beside that turn\'s own «Interrupted» row (whose words are unchanged): no row of its own, nothing to search in another language', cRows);
+  ok(chipOf(C.beforeNext.buf) === 'kept' && chipOf(C.buf) === 'read' && readAt(C) >= C.beforeNext.n,
+    '§8d (r5807\'s third law) THE CHIP IS TRUE: R is «Unread when stopped» while no answered request carried it, and «read» once the person\'s next message was answered (it rode that request: it is in the CLI\'s conversation)', { beforeNext: chipOf(C.beforeNext.buf), after: chipOf(C.buf), readAt: readAt(C), next: C.beforeNext.n });
+  ok(C.got.filter((f) => f.type === 'user' && S(f).includes('MARK-R a rider')).length === 1, '§8d …NEVER SENT AGAIN: the CLI got R once — kept means it stays in the conversation, nothing re-sends it');
+  ok(/the Stop's hold ended: the person's message reached the CLI \(1 turn\(s\) the CLI began by itself were interrupted while it stood\)/.test(C.log) && saidIn(C, C.beforeNext.n).includes('reply MARK-R MARK-N2') && kinds(C).length === 3,
+    '§8d (r5807\'s fifth law) THE HOLD ENDS AT THE PERSON\'S NEXT OWN MESSAGE: said once, and that message\'s turn runs and is answered (no fourth interrupt)', { log: C.log.split('\n').filter((l) => /hold/.test(l)) });
+  ok(/the Stop's frames: judged on the CLI's own words/.test(C.log) && /the Stop's frames: the CLI said nothing of what it holds — judged on the inits, as before/.test(Q.log)
+    && !Q.recs.some((x) => x.type === 'command_lifecycle' || (x.type === 'control_response' && x.response && x.response.response && 'still_queued' in x.response.response)),
+    '§8d (r5807\'s fourth law) THE CLI\'S OWN WORDS: where it states its queue (2.1.332: the interrupts\' still_queued, its command lifecycle) the riders are judged on them, said; an older CLI\'s shape (the same recording without those lines — the witness: none reached the wrapper) is judged as before, said');
+  ok(S(kinds(Q)) === S(['person', 'follow', 'hold']) && S(holds(Q, Q.beforeNext.n)) === S(cHolds) && chipOf(Q.beforeNext.buf) === 'kept' && chipOf(Q.buf) === 'read' && saidIn(Q, Q.atStop, Q.beforeNext.n).length === 0,
+    '§8d …and an older CLI is held the same: the hold needs no word of the CLI (the same interrupts, the same words, the same chips)', { kinds: kinds(Q), holds: holds(Q, Q.beforeNext.n) });
+  const lHolds = holds(LT, LT.beforeNext.n), lRows = rows(LT, LT.beforeNext.n);
+  ok(lHolds.length === 2 && lHolds[1].by === 'task' && S(lHolds[1].late) === S({ how: 'answered', cut: false, tokens: 13 }) && lRows.length === 2 && lRows[1].own === true && S(lRows[1].late) === S({ how: 'answered', cut: false })
+    && saidIn(LT, LT.atStop, LT.beforeNext.n).length === 1 && readAt(LT) > 0 && readAt(LT) < LT.beforeNext.n && chipOf(LT.beforeNext.buf) === 'read',
+    '§8d …A REQUEST ALREADY GONE IS SAID AS IT IS: the CLI read the hold\'s interrupt after the turn\'s request had left (placed: the replay answers first) — its answer stands, the word says it went to the model and was answered (its own row: the result drew none), and R is READ at once (that answered request carried it)', { lHolds, lRows, readAt: readAt(LT) });
+  // ── r5988 (a): WHAT STOPPED THE TURN is said — the person's Stop, or the product's own stop on a model fallback ──
+  const fbStop = FB.got.find((f) => f.type === 'control_request' && f.request && f.request.subtype === 'interrupt' && !/^vs-stop-/.test(String(f.request_id || '')));
+  ok(S(holds(FB, FB.beforeNext.n)) === S([{ by: 'held', stop: 'fallback' }, { by: 'task', tasks: [{ description: TASK, status: 'completed' }], stop: 'fallback' }]) && rows(FB, FB.beforeNext.n).every((x) => x.stop === 'fallback')
+    && !!fbStop && !('webui_origin' in fbStop) && !cHolds.some((h) => 'stop' in h),
+    '§8d (r5988 (a)) the product\'s OWN stop (the pool\'s, on a model fallback the person\'s setting forbids) names itself on the interrupt: the hold\'s words say VibeSpace stopped the turn, never «your Stop» — and the name is taken off the line before the CLI reads it (a person\'s Stop carries none)', { fb: holds(FB, FB.beforeNext.n), fbStop });
+  // ── r5988 (c): a held turn that ENDED WITH NO RESULT leaves no word for the person's own next turn ──
+  const nrNext = NR.recs.slice(NR.beforeNext.n).filter((x) => x.type === 'result'), nrxNext = NRX.recs.slice(NRX.beforeNext.n).filter((x) => x.type === 'result');
+  ok(S(kinds(NR)) === S(['person', 'follow', 'hold']) && nrNext.length === 1 && !nrNext[0].webui_stop_hold && /ended with no result record — its word is not carried onto the next turn/.test(NR.log),
+    '§8d (r5988 (c)) a held turn that ended with NO result record (placed: the replay answers the hold\'s interrupt with its marker and idle alone): the person\'s next turn carries no hold word — the stale mark is cleared at the next start, said', { nrNext: nrNext.map((x) => x.webui_stop_hold || null) });
+  ok(nrxNext.length === 1 && !!nrxNext[0].webui_stop_hold, '§8d RED CONTROL (r5988 (c)) a wrapper that clears the mark only at a result: the person\'s own next turn is drawn «started by itself» (and, answered, «billed»)', nrxNext.map((x) => x.webui_stop_hold || null));
+  // ── r5988 M2: the window's follow-up that WENT OUT LATE is said by its late fact alone ──
+  const lf1 = LF.recs.filter((x) => x.type === 'result')[1], lfx1 = LFX.recs.filter((x) => x.type === 'result')[1];   // the window's follow-up's result (the Stop's own is the first)
+  const lfRow = (r, b) => rowsOf(r, b).filter((m) => m.content?.[0]?.stopLate).map((m) => ({ stopLate: !!m.content[0].stopLate, stopHeld: m.content[0].stopHeld || null }));
+  ok(!!lf1 && !!lf1.webui_stop_late && !lf1.webui_stop_hold && S(lfRow(LF, LF.beforeNext.n)) === S([{ stopLate: true, stopHeld: null }]) && chipOf(LF.beforeNext.buf) === 'read',
+    '§8d (r5988 M2) the window\'s follow-up that WENT OUT LATE (placed: the replay answers it before its interrupt is read): its result carries the late fact ALONE — the page says «had already gone to the model», never «did not run… goes with your next message» beside it, and R\'s chip says read', { late: lf1 && lf1.webui_stop_late, hold: lf1 && lf1.webui_stop_hold, rows: lfRow(LF, LF.beforeNext.n) });
+  ok(!!lfx1 && !!lfx1.webui_stop_late && !!lfx1.webui_stop_hold, '§8d RED CONTROL (r5988 M2) the first form (the «held» word on every follow-up): the late follow-up is told both — answered and billed, AND «not run, goes with your next message»', lfx1 && { late: lfx1.webui_stop_late, hold: lfx1.webui_stop_hold });
+  // ── r5988 M1: a goal clear the HUB writes by itself leaves the hold standing ──
+  ok(S(kinds(GL)) === S(['person', 'follow', 'hold']) && saidIn(GL, GL.atStop, GL.beforeNext.n).length === 0 && /a goal clear of the hub's own \(goal-sync\) while a Stop holds: the meta written, the CLI not asked, the hold stands/.test(GL.log)
+    && !GL.got.some((f) => f.type === 'user' && S(f).includes('/goal clear')),
+    '§8d (r5988 M1) a goal clear the HUB writes by itself (goal-sync names its origin) after the Stop: the hold stands, the CLI is not asked (its «/goal clear» would arm the turn gate and let the next turn through as ours), and the task\'s turn after it is interrupted', { kinds: kinds(GL) });
+  ok(S(kinds(GLX)) === S(['person', 'follow']) && saidIn(GLX, GLX.atStop, GLX.beforeNext.n).includes('done after the tool MARK-R'), '§8d RED CONTROL (r5988 M1) the first form (every goal frame ends the hold): the hub\'s own clear ends it, and the task\'s turn answers R after the person\'s Stop', { kinds: kinds(GLX), said: saidIn(GLX, GLX.atStop, GLX.beforeNext.n) });
+  // ── r5988 (d) / (e): a frame nobody pressed vs a press; a task that ends after the person speaks; two tasks in one hold ──
+  ok(S(kinds(OR)) === S(['person', 'follow', 'hold']) && S(saidIn(OR, OR.atStop, OR.beforeNext.n)) === S(['reply MARK-C1']),
+    '§8d (r5988 (d)) a frame VibeSpace writes after the Stop (an automatic continue, nobody pressed): its own turn runs — and the hold STANDS, so the task\'s turn after it is interrupted', { kinds: kinds(OR), said: saidIn(OR, OR.atStop, OR.beforeNext.n) });
+  ok(S(kinds(ORX)) === S(['person', 'follow']) && saidIn(ORX, ORX.atStop, ORX.beforeNext.n).includes('done after the tool MARK-R'), '§8d RED CONTROL (r5988 (d)) the origin term taken out of the person\'s test: the automatic continue ends the hold, and the task\'s turn answers R', { kinds: kinds(ORX) });
+  ok(S(kinds(PR)) === S(['person', 'follow']) && S(saidIn(PR, PR.atStop, PR.beforeNext.n)) === S(['reply MARK-C2', 'done after the tool MARK-R']) && /the Stop's hold ended: the person's message reached the CLI/.test(PR.log),
+    '§8d (r5988 (e)) a PRESS that sends a frame (a pressed continue: its origin, and the press\'s own mark) is the person speaking: it ends the hold, and the task\'s turn after it runs as at the release', { kinds: kinds(PR), said: saidIn(PR, PR.atStop, PR.beforeNext.n) });
+  ok(S(kinds(PRX)) === S(['person', 'follow', 'hold']), '§8d RED CONTROL (r5988 (e)) the press\'s mark unread: a pressed continue leaves the hold standing, and the task\'s turn after the person\'s press is interrupted', kinds(PRX));
+  ok(S(kinds(AF)) === S(['person', 'follow']) && saidIn(AF, AF.beforeNext.n).includes('done after the tool MARK-R') && S(holds(AF, AF.recs.length)) === S([{ by: 'held' }]),
+    '§8d (r5988 (d)) a task that ends AFTER the person\'s next message: its turn runs as at the release (the hold ended with that message)', { kinds: kinds(AF), said: saidIn(AF, AF.beforeNext.n) });
+  ok(S(kinds(TW)) === S(['person', 'follow', 'hold', 'hold']) && S(holds(TW, TW.beforeNext.n)) === S([{ by: 'held' }, { by: 'task', tasks: [{ description: TASK, status: 'completed' }] }, { by: 'task', tasks: [{ description: TASK2, status: 'completed' }] }]) && saidIn(TW, TW.atStop, TW.beforeNext.n).length === 0,
+    '§8d (r5988 (d)) TWO task ends inside one hold: each turn interrupted and said ONCE, each by its own task\'s words — no third interrupt, no loop, nothing answered', { kinds: kinds(TW), holds: holds(TW, TW.beforeNext.n) });
+  // ── RED: the release ──
+  if (RC) ok(ints(RC).length === 2 && saidIn(RC, RC.atStop, RC.beforeNext.n).includes('done after the tool MARK-R') && holds(RC, RC.beforeNext.n).length === 0 && chipOf(RC.buf) === 'kept',
+    '§8d RED CONTROL the release\'s wrapper (2.369.423) over the same recording: the notification\'s turn runs and ANSWERS R after the person\'s Stop, nothing says so, and R stays «Unread when stopped» after the next message read it', { ints: ints(RC), said: saidIn(RC, RC.atStop, RC.beforeNext.n) });
+  else console.log(`  ⊘ SKIP §8d the release's wrapper as a red — ${relWhy}`);
+  ok(ints(RX).length === 2 && saidIn(RX, RX.atStop, RX.beforeNext.n).includes('done after the tool MARK-R'), '§8d RED CONTROL this wrapper with the hold\'s branch cut (a copy): the notification\'s turn runs and answers R after the Stop', { ints: ints(RX), said: saidIn(RX, RX.atStop, RX.beforeNext.n) });
+  // ── PURE: the fourth law over the window's own helpers (the slice §8 reads), a rider that rode the tool result, no follow-up ──
+  const cut = (from, to) => { const a = src.indexOf(from), b = a < 0 ? -1 : src.indexOf(to, a); if (a < 0 || b < 0) throw new Error(`the anchor «${from.slice(0, 40)}» is not in the source`); return src.slice(a, b); };
+  const SLICE = cut('let initNamesSeen = false;', '/** EVERY FRAME A STOP TOUCHED SETTLES ONCE');
+  const build = (s) => new Function('stopping', 'copies', 'record', 'settleCopies', 'log', s + '\nreturn { noteCliQueueWords, landRiding };');   // eslint-disable-line no-new-func
+  const judge = (s, words) => {
+    const out = [], stopping = { riding: ['m-b'], follows: 0, namesSaid: false, named: new Set(), kept: [] };
+    const f = build(s)(stopping, new Map([['m-b', { cliUuid: 'u-b' }]]), (type, o) => out.push({ type, ...o }), () => { }, () => { });
+    for (const m of words) f.noteCliQueueWords(m);
+    f.landRiding('idle');
+    return { landed: out.filter((r) => r.type === 'input_handover' && r.state === 'landed').flatMap((r) => r.msg_ids), said: !!stopping.cliSaid };
+  };
+  const SQ = (ids) => ({ type: 'control_response', response: { subtype: 'success', request_id: 'x', response: { still_queued: ids } } });
+  const LC = (state) => ({ type: 'command_lifecycle', command_uuid: 'u-b', state });
+  ok(S(judge(SLICE, []).landed) === '["m-b"]' && S(judge(SLICE, [SQ(['u-b'])]).landed) === '[]' && S(judge(SLICE, [LC('started')]).landed) === '[]' && S(judge(SLICE, [LC('queued')]).landed) === '[]'
+    && S(judge(SLICE, [LC('cancelled')]).landed) === '["m-b"]' && S(judge(SLICE, [SQ([])]).landed) === '["m-b"]' && judge(SLICE, [SQ([])]).said && !judge(SLICE, []).said,
+    '§8d (the fourth law, PURE over the window\'s helpers) a rider that rode the tool result, no follow-up: it lands as before — unless the CLI LISTS it in an interrupt\'s still_queued, or names it queued / started in its lifecycle: then it is still the CLI\'s, kept (a cancelled line names nothing it holds); an empty list is the CLI stating its queue');
+  const BLIND = '  for (const u of ids) if (typeof u === \'string\' && u) { stopping.named.add(u); stopping.cliSaid = true; }\n';
+  ok(SLICE.split(BLIND).length === 2 && S(judge(anchored(SLICE, BLIND, '', 'a window deaf to the CLI\'s words'), [SQ(['u-b'])]).landed) === '["m-b"]', '§8d RED CONTROL a window deaf to the CLI\'s words lands the rider the CLI said it still held');
+  // ── THE WIRING ──
+  const fnBody = (header) => { const i = src.indexOf(header); const j = i < 0 ? -1 : src.indexOf('\n}\n', i); return i < 0 || j < 0 ? '' : src.slice(i, j); };
+  const chainOk = (() => { const a = src.indexOf('      if (stopping && stopping.held > 0) {'), b = src.indexOf(BRANCH), c = src.indexOf('      } else if (cliOwesTurn) {', b); return a >= 0 && b > a && c > b; })();
+  // the hold is set in the interrupt's own tick, right after its write (r5172's three lines unchanged: the drop, then the interrupt) —
+  // nothing the CLI says is read before it
+  const STOP_ROAD = "          try { dropHeldForStop(); } finally { handedAfterStop = false; }\n          sendChild(line);\n          noteStopBy(stopBy);";
+  ok(chainOk && /holdTurn\(msg\);/.test(src.slice(src.indexOf(BRANCH), src.indexOf('      } else if (cliOwesTurn) {', src.indexOf(BRANCH))))
+    && !/setTimeout|setImmediate|await |\.then\(/.test(fnBody('function holdTurn(msg) {')) && /sendChild\(JSON\.stringify\(\{ type: 'control_request', request_id: `vs-stop-hold-/.test(fnBody('function holdTurn(msg) {'))
+    && src.split(STOP_ROAD).length === 2 && /if \(!stopHold\) stopHold = \{ at: Date\.now\(\), stop \};/.test(fnBody('function noteStopBy(by) {')),
+    '§8d WIRING: the hold\'s branch sits in the init\'s chain after the window\'s and before the owed turn\'s; it interrupts in that tick (no timer, no await); the hold starts at the Stop, in memory, in the interrupt\'s own tick (no line of the CLI is read before it), naming who stopped it');
+  const ends = (src.match(/endStopHold\(/g) || []).length, holdLines = src.split('\n').filter((l) => /\bstopHold\b/.test(l));
+  ok(ends === 4 && /if \(stopHold && personSpoke\(o\)\) endStopHold\(/.test(fnBody('function forwardUser(line, o, buffered) {')) && /endStopHold\(/.test(fnBody('function handOver(')) && src.includes("if (stopHold) endStopHold('the person set a goal');")
+    && holdLines.every((l) => !/setTimeout|boundTimer|armBound|settleStop\(/.test(l)) && !/stopHold/.test(fnBody('function settleStop(why) {')) && !/stopHold/.test(fnBody('function armBound() {')) && !/stopHold/.test(fnBody('function startChild() {')),
+    '§8d (the fifth law) WIRING: the hold ends ONLY where the person\'s own frame reaches the CLI (sent or drained, handed over, a goal the person set) — no clock, no settle, no bound, no CLI restart names it', { ends, holdLines: holdLines.length });
+  ok(src.includes("    if (stopping && (msg.type === 'control_response' || msg.type === 'command_lifecycle')) noteCliQueueWords(msg);") && (src.match(/noteCliQueueWords\(msg\)/g) || []).length === 2,
+    '§8d WIRING: the CLI\'s queue words are read inside the Stop window only (one call, beside the window\'s records)');
+  // the hub's own doors name what they are: goal-sync's clear an origin, the pool's fallback stop its origin, a pressed continue its press
+  const GS = read('src/server/goal-sync.js'), UPE = read('src/server/usage-pool-engine.js'), ARS = read('src/server/auto-resume.js'), SRV = read('server.js'), CC = read('src/adapters/claude-code.js');
+  ok(GS.includes("JSON.stringify({ type: 'set-goal', goal: null, webui_origin: 'goal-sync' })") && UPE.includes("adapter.formatInterrupt({ webuiOrigin: 'fallback-stop' })")
+    && ARS.includes('sendToSession(e.id, s2, text, { ...carried, byPress: isPress(pressed) }))') && ARS.includes('sendToSession(id, s2, text, { ...carried, byPress: !!pressPaid }))') && SRV.includes("{ origin: 'auto-resume', byPress: !!(carried && carried.byPress) }")
+    && JSON.parse(ad.formatChatInput('x', 'm', { origin: 'auto-resume', byPress: true }).stdinPayload).webui_pressed === true
+    && ![undefined, null, false, 1, 'yes', { by: 'a press' }].some((p) => 'webui_pressed' in JSON.parse(ad.formatChatInput('x', 'm', { origin: 'auto-resume', byPress: p }).stdinPayload))
+    && JSON.parse(ad.formatInterrupt({ webuiOrigin: 'fallback-stop' })).webui_origin === 'fallback-stop' && !('webui_origin' in JSON.parse(ad.formatInterrupt())) && !('webui_origin' in JSON.parse(ad.formatInterrupt({ origin: 'x', backend: 'claude' }))),
+    '§8d WIRING (r5988 M1 / (a) / (e)): the hub\'s own goal clear names its origin; the pool\'s fallback stop names itself; both continue roads (the press\'s test, the bulk press) carry only the WORD that a press asked them (`byPress`, true on the attended branch alone — the press itself never leaves its request: test-spend-paths §2b), and the one send writes it; the adapter writes those marks only when asked (a session object handed to formatInterrupt names nothing)');
+  // ── THE PAGE'S WORDS (en, zh, ja) and the chip's row ──
+  const CR = read('src/lib/chat-renderers.js'), ZH = read('src/lib/i18n-zh.js'), JA = read('src/lib/i18n-ja.js');
+  const WOKE = ['After your Stop, a background task finished ({name}) and the agent began a turn for it', 'After your Stop, a background task finished and the agent began a turn for it',
+    'After your Stop, the agent began a turn for the message it still held', 'After your Stop, the agent began a turn by itself'];
+  const FB_PRE = 'After VibeSpace stopped the turn (a model fallback your setting forbids), ';
+  const KEYS = ['After your Stop, a background task finished ({name}) — no turn was run for it; its notice goes with your next message',
+    'After your Stop, a background task finished — no turn was run for it; its notice goes with your next message',
+    'After your Stop, the agent did not run the message it still held — it goes with your next message',
+    'After your Stop, the agent started a turn by itself — it was stopped; nothing goes to the model until your next message',
+    'Its request had already gone to the model before the Stop reached it — it was answered, and it is billed',
+    'Its request had already gone to the model before the Stop reached it — it was cut off at once, and it may be billed',
+    'Read after the Stop — it went with a later message',
+    'The agent read this message after the Stop, in a later request — sending it again would repeat it',
+    FB_PRE + 'a background task finished ({name}) — no turn was run for it; its notice goes with your next message', FB_PRE + 'a background task finished — no turn was run for it; its notice goes with your next message',
+    FB_PRE + 'the agent did not run the message it still held — it goes with your next message', FB_PRE + 'the agent started a turn by itself — it was stopped; nothing goes to the model until your next message',
+    ...WOKE, ...WOKE.map((x) => x.replace('After your Stop, ', FB_PRE))];
+  ok(KEYS.every((k) => CR.includes(`t('${k}'`)) && [ZH, JA].every((D) => KEYS.every((k) => D.includes(`  "${k}": "`))), `§8d the page says each word through t(), in en, zh and ja (${KEYS.length} of them: the person's Stop and VibeSpace's own, a turn not yet gone and one already gone)`, KEYS.filter((k) => !CR.includes(`t('${k}'`) || !ZH.includes(`  "${k}": "`) || !JA.includes(`  "${k}": "`)));
+  ok(CR.includes("const addLine = (el, text, cls) => { const line = document.createElement('div'); line.className = `chat-system ${cls}`; line.textContent = text; el.appendChild(line); };") && CR.includes("if (held && held.own) { const [first, ...more] = heldLines(held);")
+    && CR.includes("const heldLines = (h) => (h.late ? [stopHeldWokeLine(h), stopHeldLateLine(h.late)] : [stopHeldLine(h)]);")
+    && CR.includes("state === 'read' ? t('Read after the Stop — it went with a later message')") && /state !== 'read' && state !== 'handed'/.test(CR) && QC.QUEUE_CHIPS.read && QC.QUEUE_CHIPS.read.place === 'next-turn' && QC.QUEUE_CHIPS.read.inTurn === true,
+    '§8d WIRING: the hold\'s word beside its row (as text — a background task\'s words are the agent\'s), or its own row; a turn whose request had already gone says what woke it and its late fact, never «no turn was run» (the same shape as r5988 M2); the «read» chip is drawn, a row of the chip table (where «kept» drew it)');
+  const OLDT = ['a notice that wakes it', 'after a Stop the agent starts no turn of its own before yours'];   // stale-pins: kept — an absence check: the retired titles' words stay gone
+  ok(![CR, ZH, JA].some((t) => OLDT.some((o) => t.includes(o))) && CR.includes("t('Stop came before the agent read it. It stays in the conversation, and the next request the agent sends carries it — so there is no need to send it again')"),
+    '§8d (r5988 (b)) the «kept» chip\'s title promises no more than the code does: the next request the agent sends carries it (yours, a frame VibeSpace writes, or a CLI that states no turn word) — the two retired titles left the renderer and both dictionaries');
+  // ── THE CENSUS (the row's hold 4): once the recording is a fixture, the «unmeasured» sentence is gone from where it stood ──
+  const OLD1 = 'ONE SHAPE IS UNRECORDED', OLD2 = 'unmeasured: read it at the next recording';   // stale-pins: kept — the census: these words stay gone
+  const T2 = ['data/bin/chat-wrapper.js', 'docs/kb-file-structure.md'].map((f) => [f, read(f)]);
+  const stale = T2.filter(([, t]) => t.includes(OLD1) || t.includes(OLD2) || !t.includes('2.1.332-stop-rider-notification')).map(([f]) => f);
+  ok(fs.existsSync(FIX) && !stale.length && read('docs/changelog-engineering.md').includes('2.1.332-stop-rider-notification'),
+    '§8d THE CENSUS: the recording is a fixture, so the «unmeasured» sentence is gone from the wrapper and the kb\'s follow-ups paragraph — each names the recording instead — and the engineering log records it (its shipped 2.369.412 section keeps its words: a shipped section never changes)', stale);
+  ok(!/\/tmp\/vs-|claude-\d{3,}\/|(?<!\/w)\/home\/|Linux \d|\bsk-ant|cc-socks\/\d{3,}/.test(FT) && FX.version === '2.1.332' && FX.scenes.recorded.length === 8 && /scrubbed/.test(FT) && /constructed/.test(FT),
+    '§8d the fixture carries none of the box: no scratch folder, no temp or home folder, no kernel line, no key — the scrub said in the file, and which groups are recorded and which made from them');
 });
 console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);
 process.exit(fail ? 1 : 0);

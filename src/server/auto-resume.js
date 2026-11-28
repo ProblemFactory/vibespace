@@ -1012,7 +1012,7 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
         let ok = false;
         const wasArmed = armed.has(e.id), putBack = recordBeforeDelivery(e.id, ident2 ? ident2.key : null, 'timed');   // R9: the record on disk BEFORE the delivery
         if (!putBack) { log(`[auto-resume] ${e.id}: the record of this continue could not be written to auto-resume.json — nothing was sent (the bulk resume ${batchId})`); giveBack(); busy = true; rec.failed.push({ id: e.id, name: e.name, why: 'storage-busy' }); continue; }   // (a hold begun mid-batch too: answered at once, its row said)
-        try { ok = deliverContinue(session, verb, prompt, (s2, text) => sentNoted(s2, text, sendToSession(e.id, s2, text, carried))); }   // B-3d90: the batch's continue has its own record too
+        try { ok = deliverContinue(session, verb, prompt, (s2, text) => sentNoted(s2, text, sendToSession(e.id, s2, text, { ...carried, byPress: isPress(pressed) }))); }   // B-3d90: the batch's continue has its own record too; B-fcd6 (r5988 (e)): the send carries the WORD that a person's press asked it — never the press
         catch (err) { log(`[auto-resume] ${e.id}: the '${verb.form}' resume verb threw in the bulk resume: ${err.message}`); ok = false; }
         if (!ok) { putBack(); giveBack(); rec.failed.push({ id: e.id, name: e.name, why: 'not-delivered' }); continue; }
         open.delete(e.id);   // delivered: its hold becomes the charge below
@@ -1655,7 +1655,7 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
       const carried = { note: note && note.text ? note.text : null };
       const putBack = recordBeforeDelivery(id, key2, kind, origin);   // R9: the record on disk BEFORE the delivery
       if (!putBack) { if (!refusedAtOnce) log(`[auto-resume] ${id}: the record of this continue could not be written to auto-resume.json — nothing was sent (tried again later)`); giveBack(); return false; }
-      try { ok = deliverContinue(session, verb, continuePromptFor(note, label2, freshRun(id, a2)), (s2, text) => sentNoted(s2, text, sendToSession(id, s2, text, carried))); } // B-3d90 item 2: the continue's own record — a rebuild still says VibeSpace sent it
+      try { ok = deliverContinue(session, verb, continuePromptFor(note, label2, freshRun(id, a2)), (s2, text) => sentNoted(s2, text, sendToSession(id, s2, text, { ...carried, byPress: !!pressPaid }))); } // B-fcd6 (r5988 (e)): the send carries the WORD that a person's press asked it — never the press; B-3d90 item 2: the continue's own record — a rebuild still says VibeSpace sent it
       catch (e) { log(`[auto-resume] ${id}: the '${verb.form}' resume verb threw: ${e.message}`); ok = false; }
       if (!ok) { putBack(); log(`[auto-resume] ${id}: could not deliver the continue prompt (will retry)`); giveBack(); return false; }
       if (session._stoppedBy && session._stoppedBy.at) session._stopContinuedAt = session._stoppedBy.at;   // this stop has had its continue (the switch never arms it again)

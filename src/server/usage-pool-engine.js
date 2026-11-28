@@ -10239,7 +10239,7 @@ function maybeStopOnFallback(session, id, from, to) {
     const adapter = adapterRegistry.get(session.backend);
     if (!adapter?.formatInterrupt) return;
     session._fallbackStopFired = true;
-    session.pty.write(adapter.formatInterrupt() + '\n');
+    session.pty.write(adapter.formatInterrupt({ webuiOrigin: 'fallback-stop' }) + '\n');   // B-fcd6 (r5988 (a)): the product's own stop names itself
     adapter.postInterrupt(session, id);
     // Belt-and-braces: also disarm fallback in this CLI for the rest of the
     // session, so the next turn stops at the refusal instead of re-routing.

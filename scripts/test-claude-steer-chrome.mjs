@@ -42,7 +42,8 @@
 //      ⑦ (r2) a SECOND TAB whose streaming flag lags (pinned false): its Alt+Enter mid-tool still HOLDS (eeece327 stamped
 //        it — the hold became a hand-over)
 //      ⑧ (r2) the server RESTARTS and the page reloads: every mid-turn bubble comes back ONCE with its last chip
-//        («Steered», «Unread when stopped — goes with your next message», a still-held «Queued»)
+//        («Steered», «Read after the Stop — it went with a later message» — ⑤'s stopped message, which ⑦'s answered turn carried
+//        (B-fcd6, 主开发 r5807's third law) — a still-held «Queued»)
 // Shots: $VS_STEER_SHOTS (a dir) — the hint, the ⚡, an injected row, the phone face.
 import fs from 'node:fs';
 import os from 'node:os';
@@ -570,14 +571,20 @@ const followMutant = wrapperCopy('no-follow-interrupt', fs.readFileSync(LANE_WRA
 const lateMutant = wrapperCopy('late-follow-interrupt', fs.readFileSync(LANE_WRAPPER, 'utf8').replace("sendChild(JSON.stringify({ type: 'control_request', request_id: `vs-stop-follow-", "setTimeout(sendChild, 25, JSON.stringify({ type: 'control_request', request_id: `vs-stop-follow-"));
 // r4: the r2 rule, replayed — a 2 s clock from the result that never hears the prompt hook (the RED control for ⑯ / ⑰)
 const LANE_SRC = fs.readFileSync(LANE_WRAPPER, 'utf8');
+// B-fcd6 (主开发 r5807): A STOP HOLDS UNTIL THE PERSON SPEAKS AGAIN — this wrapper interrupts every turn the CLI begins by itself after a
+// Stop, so an OLD window rule replayed in a copy (one that closed the window too early) would be caught by the hold and its control
+// would answer nothing. Each such control replays its rule WITHOUT the hold (its branch cut): what that rule did is what it shows; the
+// hold's own legs are scripts/test-claude-steer.mjs §8d
+const HOLD_BRANCH = '      } else if (stopHold && !opened && !cliOwesTurn) {\n';
+const noHold = (src) => src.replace(HOLD_BRANCH, '      } else if (false) {\n');
 const r2Clock = LANE_SRC.includes('const OWED_BACKSTOP_MS = 30000;') && LANE_SRC.includes("if (msg.type === 'system' && msg.hook_event === 'UserPromptSubmit' && !msg.parent_tool_use_id")
-  ? wrapperCopy('r2-clock', LANE_SRC.replace('const OWED_BACKSTOP_MS = 30000;', 'const OWED_BACKSTOP_MS = 2000;').replace("if (msg.type === 'system' && msg.hook_event === 'UserPromptSubmit' && !msg.parent_tool_use_id", "if (false && msg.type === 'system' && msg.hook_event === 'UserPromptSubmit' && !msg.parent_tool_use_id"))
+  ? wrapperCopy('r2-clock', noHold(LANE_SRC).replace('const OWED_BACKSTOP_MS = 30000;', 'const OWED_BACKSTOP_MS = 2000;').replace("if (msg.type === 'system' && msg.hook_event === 'UserPromptSubmit' && !msg.parent_tool_use_id", "if (false && msg.type === 'system' && msg.hook_event === 'UserPromptSubmit' && !msg.parent_tool_use_id"))
   : null;
 // r5's RED controls: the 6334e9a8 rules, replayed — a prompt-hook pause with no bound, a second Stop written raw
 const noHookBound = LANE_SRC.includes('const PRODUCT_PROMPT_HOOK_MS = 10000 + 5000;') ? wrapperCopy('no-hook-bound', LANE_SRC.replace('const PRODUCT_PROMPT_HOOK_MS = 10000 + 5000;', 'const PRODUCT_PROMPT_HOOK_MS = 1e9;').replace('const OWN_PROMPT_HOOK_MS = 600000 + 5000;', 'const OWN_PROMPT_HOOK_MS = 1e9;')) : null;
-const r5CountBound = LANE_SRC.includes('  const b = promptHookBound(hooksStarted);') ? wrapperCopy('r5-count-bound', LANE_SRC.replace('  const b = promptHookBound(hooksStarted);', "  const b = { ms: promptHooks.size > 1 ? OWN_PROMPT_HOOK_MS : PRODUCT_PROMPT_HOOK_MS, why: 'r5: by count' };")) : null;
+const r5CountBound = LANE_SRC.includes('  const b = promptHookBound(hooksStarted);') ? wrapperCopy('r5-count-bound', noHold(LANE_SRC).replace('  const b = promptHookBound(hooksStarted);', "  const b = { ms: promptHooks.size > 1 ? OWN_PROMPT_HOOK_MS : PRODUCT_PROMPT_HOOK_MS, why: 'r5: by count' };")) : null;
 // r7's RED controls: r6's census that never asks where the CLI runs (no remote line), and r6's settle of `kept` alone
-const r6NoRemote = LANE_SRC.includes('  if (process.env.VIBESPACE_REMOTE_SID) return') ? wrapperCopy('r6-no-remote', LANE_SRC.replace('  if (process.env.VIBESPACE_REMOTE_SID) return', '  if (false) return')) : null;
+const r6NoRemote = LANE_SRC.includes('  if (process.env.VIBESPACE_REMOTE_SID) return') ? wrapperCopy('r6-no-remote', noHold(LANE_SRC).replace('  if (process.env.VIBESPACE_REMOTE_SID) return', '  if (false) return')) : null;
 const r6KeptOnly = LANE_SRC.includes('settleCopies(kept); settleCopies(rode);') ? wrapperCopy('r6-kept-only', LANE_SRC.replace('settleCopies(kept); settleCopies(rode);', 'settleCopies(kept);')) : null;
 const rawSecondStop = LANE_SRC.includes(" && holdSecondStop(line)) continue;") ? wrapperCopy('raw-second-stop', LANE_SRC.replace(" && holdSecondStop(line)) continue;", " && false) continue;")) : null;
 const leg = (p) => p.catch((e) => ({ threw: String(e && e.message || e) }));
@@ -1449,7 +1456,7 @@ else {
     const strip8 = await ev(STRIP('v1'));
     await shot('8-after-restart');
     ok(restarted && o1r && o1r.ok, '§B ⑧ the server restarted mid-turn and the reloaded page reopened the conversation live', { restarted, o1r, journal: journal.slice(-600) });
-    ok(S(after8['ENTER-B'].map((b) => b.chip)) === S(['steered']) && S(after8['ALT-C'].map((b) => b.chip)) === S(['steered']) && S(after8['STOP-D'].map((b) => b.chip)) === S(['kept']) && S(after8['LAG-G'].map((b) => b.chip)) === S([null]), '⑧ after the restart each handed message is back ONCE with its last chip — «Steered», «Steered», «Unread when stopped — goes with your next message» — and the one that was held and ran, once with none (eeece327: gone)', after8);
+    ok(S(after8['ENTER-B'].map((b) => b.chip)) === S(['steered']) && S(after8['ALT-C'].map((b) => b.chip)) === S(['steered']) && S(after8['STOP-D'].map((b) => b.chip)) === S(['read']) && S(after8['LAG-G'].map((b) => b.chip)) === S([null]), '⑧ after the restart each handed message is back ONCE with its last chip — «Steered», «Steered», and ⑤\'s stopped message «read» (⑦\'s answered turn carried it: B-fcd6, r5807\'s third law — «Unread when stopped» until then, ⑤) — and the one that was held and ran, once with none (eeece327: gone)', after8);
     ok(S(after8['PHONE-E'].map((b) => b.chip)) === S(['queued']) && strip8.visible && /PHONE-E held with the button/.test(strip8.text), '⑧ …the message STILL HELD across it: its bubble «Queued» and its strip row (the base lost a held bubble the same way)', { phoneE: after8['PHONE-E'], strip8, ...ev8() });
     fs.writeFileSync(release8, 'released after the reopen\n');   // the LONGER turn's tool may end now
     await waitTurnEnd('v1', 40000);

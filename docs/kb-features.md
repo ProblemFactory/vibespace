@@ -921,6 +921,20 @@ impossible rather than a review promise.
   wrapper saved its buffer still draws each message once — when the turn's
   first line is lost, Claude's own record says which messages it ran
   together, and on an older Claude the order they were handed over says it.
+- **A STOP HOLDS UNTIL YOU SPEAK AGAIN (Claude; B-fcd6, .426).** After you press Stop, the agent starts
+  no turn of its own before your next message (a press that sends a message, such as «Continue now», is you
+  speaking too; a goal VibeSpace clears by itself, or a continue nobody pressed, is not): a turn Claude begins by itself — for a message it still
+  held, for a background task that finished, or for anything else that wakes it — is stopped as it
+  starts, and one line in the conversation says which («After your Stop, a background task finished
+  (…) — no turn was run for it; its notice goes with your next message»). If its request had already
+  gone to the model, the line says what woke it and that it went (answered and billed, or cut off and maybe
+  billed). When VibeSpace stopped the turn itself (a model fallback your setting forbids), the line says so
+  instead of «your Stop». A Stop does
+  not end background tasks: they finish, and what they report goes with your next message. A message
+  the agent had not read is «Unread when stopped» only until a request that carried it is answered;
+  then it reads «Read after the Stop — it went with a later message», and it is never sent twice.
+  Before this, a background task that finished after a Stop started a turn nobody typed, and that turn
+  answered the stopped message while its chip still said unread (recorded on Claude 2.1.332).
 - **Removing a queued agent-to-agent / job message gives it back.** It was
   already reported delivered, so `remove` re-reports `peer_message_result
   ok:false` with the text and sender and the delivery ladder re-stashes it for
