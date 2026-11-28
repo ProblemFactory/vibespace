@@ -152,6 +152,18 @@ function rowWords(rm, { t = fill, lang = 'en' } = {}) {
   return rm.who ? `${rm.who} · ${what}` : what;
 }
 
+/** r5789 must 1 (lane bl-proposals): A FORM's PARTS as the card draws them — a text field's name and text (the hub kept at most
+ *  PART_TEXT_MAX bytes of it, belted), a PICTURE by its index (its route draws it: the owner's page only), any other file by its name,
+ *  kind and size. Nothing here decodes a body: the hub read the parts once, at the filing. PURE. */
+const PARTS_SHOWN = 20;
+function partsOf(p) {
+  return (Array.isArray(p && p.bodyParts) ? p.bodyParts : []).slice(0, PARTS_SHOWN).filter((x) => x && typeof x === 'object').map((x) => ({
+    n: Number(x.n) || 0, name: String(x.name || '').slice(0, 200), file: x.file == null ? null : String(x.file).slice(0, 200),
+    kind: x.kind ? String(x.kind).slice(0, 100) : null, bytes: Number(x.size) || 0, size: sizeText(x.size),
+    ...(x.text != null ? { text: String(x.text), cut: !!x.cut } : {}), ...(x.picture ? { picture: String(x.picture).slice(0, 40) } : {}),
+  }));
+}
+
 /** THE CARD MODEL — everything a surface draws; `sig` changes iff a drawn word changes (the keyed patch's test). */
 function cardModel(p, { now = Date.now() } = {}) {
   const fate = fateOf(p);
@@ -164,6 +176,7 @@ function cardModel(p, { now = Date.now() } = {}) {
     headers: Object.entries(p.headers || {}).map(([k, v]) => `${k}: ${v}`),
     body, bodyMore: p.body != null && String(prettyBody(p.body)).length > BODY_SHOWN, bodyBytes: Number(p.bodyBytes) || 0, bodySha: p.bodySha || null,
     bodyKind: p.bodyKind ? String(p.bodyKind).slice(0, 100) : null,   // r5729: a body that is not text — drawn as its kind and size, never as text
+    parts: partsOf(p), partsMore: Number(p.bodyPartsMore) || 0,   // r5789 must 1: a form drawn by its parts
     tier: p.tier || null,
     sensitive: p.sensitive ? { key: SENSITIVE_CHIP[p.sensitive] || 'Sensitive · always asks', params: {} } : null,
     // D2: "always allow" only for a non-sensitive write. Its BUTTON says the plain phrase (the words table's, or "call the
@@ -176,7 +189,7 @@ function cardModel(p, { now = Date.now() } = {}) {
     redirect: redirectOf(p) ? { status: Number(p.result.status) || null, to: String(p.result.to), why: { key: REDIRECT_WHY_WORDS[p.result.why] || REDIRECT_WHY_WORDS['bad-path'], params: {} } } : null,
     resubmit: fate === 'failed' && !!redirectOf(p) && p.result.resubmit === true && !p.resubmittedAs,
   };
-  m.sig = JSON.stringify([m.fate, m.head, m.note, m.request, m.headers, m.body, m.bodyBytes, m.bodySha, m.bodyKind, m.tier, m.sensitive, m.always, m.outcome, m.redirect, m.resubmit]);
+  m.sig = JSON.stringify([m.fate, m.head, m.note, m.request, m.headers, m.body, m.bodyBytes, m.bodySha, m.bodyKind, m.parts, m.partsMore, m.tier, m.sensitive, m.always, m.outcome, m.redirect, m.resubmit]);
   return m;
 }
 

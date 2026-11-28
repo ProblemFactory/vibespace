@@ -110,8 +110,11 @@ function create({ dataDir, engine, getMounts = () => null, fetchFn = (typeof fet
   const readBody = async (name) => { try { return { buf: await fs.promises.readFile(bodyPath(name)) }; } catch (e) { return e && e.code === 'ENOENT' ? { buf: null } : { buf: null, error: (e && e.code) || 'unreadable' }; } };
   const bodyUnread = (code, what) => ({ ok: false, code: 'api_body_unread', status: 503, error: `the request's body could not be read right now (${code}) — nothing ran; ${what}` });
   const dropBodies = (names) => { for (const n of names) if (n) fs.promises.unlink(bodyPath(n)).catch(() => {}); };
+  /** r5789 must 1 (lane bl-proposals): a multipart body's PARTS, made in the same pass (F.bodyPartsOf — each text field belted as the
+   *  shown text is, a picture by its byte range in the body file); none for any other body */
+  const partsFacts = (headers, buf) => { const P = F.bodyPartsOf(headers, buf); return P ? { parts: { more: P.more, parts: P.parts.map((x) => (x.text != null ? { ...x, text: toAgentText(x.text, { max: F.PART_TEXT_MAX }) } : x)) } } : {}; };
   /** the facts a card draws of a body, made ONCE from its bytes at its filing (or its move): size, kind, the shown text, the sha256 */
-  const rawFacts = (headers, buf) => { const kind = F.bodyKindOf(headers); return { bytes: buf.length, kind, shown: kind ? null : toAgentText(buf.subarray(0, F.SHOWN_PREFIX_BYTES).toString('utf8').slice(0, F.SHOWN_BODY_MAX), { max: F.SHOWN_BODY_MAX }), sha256: crypto.createHash('sha256').update(buf).digest('hex') }; };
+  const rawFacts = (headers, buf) => { const kind = F.bodyKindOf(headers); return { bytes: buf.length, kind, shown: kind ? null : toAgentText(buf.subarray(0, F.SHOWN_PREFIX_BYTES).toString('utf8').slice(0, F.SHOWN_BODY_MAX), { max: F.SHOWN_BODY_MAX }), sha256: crypto.createHash('sha256').update(buf).digest('hex'), ...partsFacts(headers, buf) }; };
   const notOnDisk = (what) => ({ ok: false, code: 'not-durable', status: 503, notOnDisk: true, error: `${what}, but data/channels/api-proposals.json is not on disk yet (the storage did not write it) — it is kept and written again` });
   const credDir = (cred) => path.join(dir, String(cred).replace(/[^A-Za-z0-9._-]/g, '_'), 'api.ndjson');
   const pkOf = (ctx) => `${ctx.kind}:${ctx.id}`;
@@ -334,10 +337,31 @@ function create({ dataDir, engine, getMounts = () => null, fetchFn = (typeof fet
       id: p.id, status: p.status, cred: p.cred, credLabel: p.credLabel, at: p.at, conv: p.conv, principal: agent ? undefined : p.principal,
       method: f.method, host: f.host, path: f.path, query: f.query, digest: f.digest, sensitive: p.sensitive, offersAlways: p.offersAlways,
       body: bf ? bf.shown : null, bodyBytes: bf ? bf.bytes : 0, ...(bf && bf.kind ? { bodyKind: bf.kind } : {}),
+      ...(bf && bf.parts ? { bodyParts: bf.parts.parts.map(({ at, ...x }) => x), ...(bf.parts.more ? { bodyPartsMore: bf.parts.more } : {}) } : {}),   // r5789 must 1: a form drawn by its parts (a picture's byte range stays here)
       decidedAt: p.decidedAt || null, decidedBy: agent ? undefined : p.decidedBy || null, reason: p.reason || null, result: p.result || null, note: p.note || null,
       resubmitOf: p.resubmitOf || null, resubmittedAs: p.resubmittedAs || null,
       ...(p.words ? { words: p.words } : {}),   // r5730 / r5731: the describer's words the hub filed (the card draws them)
     };
+  }
+  /** r5789 must 1 (lane bl-proposals; the design's line 3): A PICTURE PART's BYTES, for the owner's page only (its route) — read from the
+   *  proposal's OWN body file (bodyFileOf, never the record), at the range its filing found, and its kind sniffed AGAIN from the bytes read
+   *  (PNG / JPEG / GIF / WebP, at most F.PICTURE_MAX). → {ok, kind, buf} | {ok: false, code} (a read that fails is said: api_body_unread) */
+  async function pictureOf(id, n) {
+    const p = state.proposals[String(id || '')], f = p && p.frozen, P = f && f.bodyFacts && f.bodyFacts.parts;
+    const x = P && Array.isArray(P.parts) ? P.parts.find((q) => q && q.n === Number(n)) : null;
+    if (!x || !x.picture || !(x.size > 0) || x.size > F.PICTURE_MAX || !Number.isInteger(x.at)) return { ok: false, code: 'not-found' };
+    const file = bodyFileOf(id);
+    if (!file) return { ok: false, code: 'not-found' };
+    let fh = null;
+    try {
+      fh = await fs.promises.open(file, 'r');
+      const buf = Buffer.alloc(x.size), { bytesRead } = await fh.read(buf, 0, x.size, x.at);
+      const kind = bytesRead === x.size ? F.pictureKindOf(buf) : null;
+      return kind && kind === x.picture ? { ok: true, kind, buf, file: x.file || null } : { ok: false, code: 'not-a-picture' };
+    } catch (e) {
+      if (e && e.code === 'ENOENT') return { ok: false, code: 'not-found' };
+      return { ok: false, code: 'api_body_unread', status: 503 };
+    } finally { if (fh) await fh.close().catch((e) => log.warn(`[channel-api] a picture's body file did not close (${(e && e.code) || (e && e.message) || e})`)); }
   }
   const newId = () => `api-${crypto.randomBytes(6).toString('hex')}`;
   const pending = () => Object.values(state.proposals).filter((p) => p.status === 'pending');
@@ -770,7 +794,7 @@ function create({ dataDir, engine, getMounts = () => null, fetchFn = (typeof fet
     save(); notifyOwner([]);
   });
   const close = () => { try { offShapeLift(); } catch { } hold.stop(); };
-  return { creds, docs, call, proposalFor, logFor, ownerView, frozenFactsOf, moveBodies, bodyFileOf, setTiers, approve, approveMany, denyMany, openWindow, closeWindow, resubmit, reject, revokeShape, auditTail, pending, close, isHeldUnread: () => !!hold.held(), heldWords: () => hold.words(), _hold: hold };
+  return { creds, docs, call, proposalFor, logFor, ownerView, frozenFactsOf, moveBodies, bodyFileOf, pictureOf, setTiers, approve, approveMany, denyMany, openWindow, closeWindow, resubmit, reject, revokeShape, auditTail, pending, close, isHeldUnread: () => !!hold.held(), heldWords: () => hold.words(), _hold: hold };
 }
 
 module.exports = { create, AUDIT_RING_BYTES, TAIL_LINES, TAIL_BYTES };

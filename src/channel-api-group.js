@@ -86,10 +86,12 @@ function cardsOf(list, { now = Date.now() } = {}) {
   }
   return [...by.entries()].map(([k, ps]) => cardOf(k, ps, { now })).sort((a, b) => a.at - b.at || a.key.localeCompare(b.key));
 }
+const LINE_PICTURES = 3;   // a line draws at most this many of its pictures, small (the line opened alone draws every part)
 function cardOf(key, ps, { now }) {
   const lines = ps.slice().sort((a, b) => (a.at || 0) - (b.at || 0) || String(a.id).localeCompare(String(b.id))).map((p) => {
     const cls = classOf(p);
-    return { id: String(p.id), shown: p.digest || null, cls, alone: asksAlone(cls), bytes: Number(p.bodyBytes) || 0, size: C.sizeText(p.bodyBytes), at: p.at || 0, row: C.rowModel(p, { now }) };
+    const pics = (Array.isArray(p.bodyParts) ? p.bodyParts : []).filter((x) => x && x.picture).slice(0, LINE_PICTURES).map((x) => Number(x.n) || 0);   // r5789 must 1: a picture on its line
+    return { id: String(p.id), shown: p.digest || null, cls, alone: asksAlone(cls), bytes: Number(p.bodyBytes) || 0, size: C.sizeText(p.bodyBytes), at: p.at || 0, row: C.rowModel(p, { now }), pics };
   });
   const counts = tally(lines);
   const cover = lines.filter((l) => !l.alone).slice(0, PRESS_MAX);
@@ -101,7 +103,7 @@ function cardOf(key, ps, { now }) {
     alone: lines.filter((l) => l.alone).map((l) => l.id), aloneCounts: tally(lines.filter((l) => l.alone)),
     hour: HOUR.filter((c) => counts[c]),
   };
-  m.sig = JSON.stringify([m.key, lines.map((l) => [l.id, l.shown, l.row.runKey, l.row.status]), m.cover, m.hour]);
+  m.sig = JSON.stringify([m.key, lines.map((l) => [l.id, l.shown, l.row.runKey, l.row.status, l.pics]), m.cover, m.hour]);
   return m;
 }
 /** A CARD OF ONE is that call's own card (its Approve, Deny and «Run and never ask again»): the card of many is drawn for two or
@@ -131,7 +133,7 @@ function viewOf(m, { t = fill, lang = 'en', now = Date.now(), time = (ms) => new
     key: m.key, sig: `${m.sig}|${lang}`,
     heading: T(WORDS.heading, { agent: m.who, n: m.lines.length, account: m.credLabel }),
     chips: CLASSES.filter((c) => m.counts[c]).map((c) => ({ cls: c, text: T(COUNT_WORDS[c][m.counts[c] === 1 ? 0 : 1], { n: m.counts[c] }), warn: asksAlone(c) })),
-    lines: m.lines.map((l) => ({ id: l.id, cls: l.cls, alone: l.alone, words: C.rowWords({ ...l.row, who: '' }, { t, lang }), size: l.bytes ? l.size : '', chip: l.alone ? T(WORDS.alone) : null })),
+    lines: m.lines.map((l) => ({ id: l.id, cls: l.cls, alone: l.alone, words: C.rowWords({ ...l.row, who: '' }, { t, lang }), size: l.bytes ? l.size : '', chip: l.alone ? T(WORDS.alone) : null, pictures: l.pics || [] })),
     bulk: m.cover.length ? { text: bulkWords(m, { t, lang }), items: m.cover, seen: m.seen } : null,
     deny: m.cover.length ? { text: T(WORDS.deny, { n: m.cover.length }), items: m.cover, seen: m.seen } : null,
     hours: m.hour.map((c) => ({ cls: c, text: T(WORDS.hour, { class: T(HOUR_WORDS[c]) }), items: pick(m.lines.filter((l) => l.cls === c && !l.alone).slice(0, PRESS_MAX)), seen: m.seen, until: now + HOUR_MS })),   // the end the hint says is the end the press asks

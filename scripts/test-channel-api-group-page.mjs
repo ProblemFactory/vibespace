@@ -166,6 +166,23 @@ if (V) {
     '② r5789 (2): the body\'s two refusals reach a person in the page\'s words by their codes (zh and ja beside), never the server\'s English');
 }
 
+if (V) {
+  // r5789 must 1 (lane bl-proposals): A FORM DRAWN BY ITS PARTS — on the call's own card a text field as text, a picture as the picture
+  // (its address the owner's route, set as a property), any other file by its name, kind and size, the rest counted; on a card of
+  // many's line, its picture, small
+  const parts = [{ n: 0, name: 'image_type', file: null, kind: null, size: 7, text: 'message', cut: false }, { n: 1, name: 'image', file: 'cat.png', kind: 'image/png', size: 208, picture: 'image/png' }, { n: 2, name: 'doc', file: 'a.svg', kind: 'image/svg+xml', size: 70 }];
+  const up = call({ cred: 'solo-2', credLabel: 'Pictures', body: null, bodyKind: 'multipart/form-data', bodyBytes: 400, bodyParts: parts, bodyPartsMore: 2 });
+  const box = new N('div'); body.appendChild(box); V.placeApiGroups(box, [up]);
+  const pv = box.querySelectorAll('.chan-api-parts')[0], img = pv ? pv.querySelectorAll('.chan-api-part-img')[0] : null;
+  ok(!!(pv && pv.querySelectorAll('.chan-api-part-text')[0].textContent === 'image_typemessage' && img && img.src === `/api/channels/api/proposals/${up.id}/parts/1` && img.alt === 'cat.png · image/png · 208 B'
+    && pv.querySelectorAll('.chan-api-part-file')[0].textContent === 'a.svg · image/svg+xml · 70 B' && pv.textContent.includes('2 more parts') && box.textContent.includes('drawn by its parts above')),
+    '② r5789: a form drawn by its parts on the call\'s own card — the text field as text, the PNG as a picture from the owner\'s route (an address set as a property), the SVG as its name, kind and size, the rest counted', pv && pv.textContent);
+  const many = [call({ bodyParts: parts }), call({ bodyParts: parts })];
+  const b2 = new N('div'); body.appendChild(b2); V.placeApiGroups(b2, many);
+  const pics = b2.querySelectorAll('.chan-api-line-pic');
+  ok(pics.length === 2 && pics[0].src === `/api/channels/api/proposals/${many[0].id}/parts/1` && pics[1].src === `/api/channels/api/proposals/${many[1].id}/parts/1`, '② r5789: a card of many — each line its picture, small (the line opened alone draws every part)', pics.map((p) => p.src));
+}
+
 console.log('③ red control (a patched copy)');
 {
   const SRC = fs.readFileSync(path.join(ROOT, 'src/lib/channel-api-card-view.js'), 'utf8');

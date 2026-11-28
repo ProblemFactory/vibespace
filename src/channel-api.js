@@ -204,13 +204,76 @@ function thaw(f, kept = null) {
 // each, + 4 for a character the cut splits: the release's whole-body text, cut to the same length, is the same text)
 function bodyKindOf(headers) {
   const ct = String((headers && headers['content-type']) || '');
-  if (!ct || /json|text|xml|javascript|x-www-form-urlencoded/i.test(ct)) return null;
+  if (!ct || /json|text|xml|javascript|x-www-form-urlencoded|yaml|toml|graphql/i.test(ct)) return null;   // r5789 must 1: + yaml, toml, graphql — text a person reads
   return ct.split(';')[0].trim().slice(0, 100) || 'binary';
 }
 function base64Bytes(b64) { const s = String(b64 || ''); if (!s) return 0; const pad = s.endsWith('==') ? 2 : s.endsWith('=') ? 1 : 0; return Math.floor(s.length / 4) * 3 - pad; }
 const SHOWN_PREFIX_BYTES = SHOWN_BODY_MAX * 3 + 4;
 /** the base64 PREFIX (whole 4-character groups) that decodes to a body's first SHOWN_PREFIX_BYTES bytes. PURE */
 const shownPrefixOf = (b64) => String(b64 || '').slice(0, 4 * Math.ceil(SHOWN_PREFIX_BYTES / 3));
+// r5789 must 1 (lane bl-proposals): A BODY IS DRAWN BY WHAT IT IS, PART BY PART. A multipart body (an upload's form) is read ONCE, from its
+// bytes, where the hub makes its other facts (its filing, its move — the sha256's own pass, ≤ BODY_MAX): each part's field name, file name,
+// declared type and size; a TEXT field (no file name, a text type or none) as its first PART_TEXT_MAX bytes of text — never more decoded,
+// and at most SHOWN_BODY_MAX bytes of text over all fields (the card's own bound); a PICTURE by its byte range in the body, its kind
+// SNIFFED from its first bytes — PNG, JPEG, GIF or WebP only, never SVG (a picture that can carry script) and never the declared type
+// alone; any other part by its kind and size. At most PARTS_MAX parts are listed (the rest counted). PURE (a Buffer in, plain data out).
+const PARTS_MAX = 20;
+const PART_TEXT_MAX = 1024;
+const PART_HEAD_MAX = 4096;   // a part's own header block — longer, and the form is not drawn by its parts
+const PICTURE_MAX = 8 * 1024 * 1024;
+function pictureKindOf(b) {
+  if (!b || b.length < 12) return null;
+  if (b[0] === 0x89 && b.subarray(1, 8).toString('latin1') === 'PNG\r\n\x1a\n') return 'image/png';
+  if (b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return 'image/jpeg';
+  const six = b.subarray(0, 6).toString('latin1');
+  if (six === 'GIF87a' || six === 'GIF89a') return 'image/gif';
+  if (b.subarray(0, 4).toString('latin1') === 'RIFF' && b.subarray(8, 12).toString('latin1') === 'WEBP') return 'image/webp';
+  return null;
+}
+function boundaryOf(ct) {
+  const m = /^\s*multipart\/[a-z0-9.+-]+\s*;(.*)$/i.exec(String(ct || ''));
+  const b = m ? /(?:^|;)\s*boundary\s*=\s*(?:"([^"\r\n]{1,70})"|([^\s;"]{1,70}))/i.exec(m[1]) : null;
+  return b ? b[1] || b[2] : null;
+}
+const headField = (head, name) => { const m = new RegExp(`(?:^|\\r\\n)${name}\\s*:\\s*([^\\r\\n]*)`, 'i').exec(head); return m ? m[1].trim() : null; };
+const paramOf = (v, name) => { const m = new RegExp(`(?:^|;)\\s*${name}\\s*=\\s*(?:"((?:[^"\\\\]|\\\\.)*)"|([^;\\s]*))`, 'i').exec(String(v || '')); return m ? (m[1] != null ? m[1].replace(/\\(.)/g, '$1') : m[2]).slice(0, 200) : null; };
+/** → null (no multipart body, or one whose parts cannot be read as parts) | { parts: [{ n, name, file, kind, size, text?, cut?, picture?, at? }], more } */
+function bodyPartsOf(headers, buf) {
+  const boundary = boundaryOf(headers && headers['content-type']);
+  if (!boundary || !Buffer.isBuffer(buf) || !buf.length || buf.length > BODY_MAX) return null;
+  const open = Buffer.from(`--${boundary}`, 'latin1'), next = Buffer.from(`\r\n--${boundary}`, 'latin1');
+  let at = buf.indexOf(open);
+  if (at < 0) return null;
+  const parts = []; let more = 0, said = 0, n = 0;
+  for (;;) {
+    const p = at + open.length;
+    if (buf[p] === 0x2d && buf[p + 1] === 0x2d) break;   // the close delimiter
+    const lineEnd = buf.indexOf('\r\n', p, 'latin1'), headEnd = lineEnd < 0 ? -1 : buf.indexOf('\r\n\r\n', lineEnd, 'latin1');
+    if (headEnd < 0 || headEnd - lineEnd > PART_HEAD_MAX) return null;
+    const start = headEnd + 4, end = buf.indexOf(next, headEnd + 2);
+    if (end < 0) return null;   // a part with no end: the form is not drawn by its parts
+    if (parts.length >= PARTS_MAX) more++;
+    else {
+      const head = `\r\n${buf.subarray(lineEnd + 2, headEnd).toString('latin1')}`, disp = headField(head, 'content-disposition') || '';
+      const declared = String(headField(head, 'content-type') || '').split(';')[0].trim().toLowerCase().slice(0, 100) || null;
+      const file = paramOf(disp, 'filename') ?? (paramOf(disp, 'filename\\*') != null ? '' : null);
+      const size = Math.max(0, end - start), x = { n, name: paramOf(disp, 'name') || '', file, kind: declared, size };
+      if (file == null && bodyKindOf({ 'content-type': declared || '' }) === null) {
+        const take = Math.max(0, Math.min(size, PART_TEXT_MAX, SHOWN_BODY_MAX - said));
+        x.text = buf.subarray(start, start + take).toString('utf8'); x.cut = take < size; said += take;
+        if (x.cut) x.text = x.text.replace(/\uFFFD+$/, '');   // a character the cut split is not drawn as a broken one
+      } else {
+        const pic = size <= PICTURE_MAX ? pictureKindOf(buf.subarray(start, start + 12)) : null;
+        if (pic) { x.picture = pic; x.at = start; }
+      }
+      parts.push(x);
+    }
+    n++;
+    at = end + 2;
+  }
+  return parts.length || more ? { parts, more } : null;
+}
+
 /** The URL the ONE fetch site builds — https, the vetted host, the path, the query. */
 function urlOf(req) {
   const qs = new URLSearchParams(req.query).toString();
@@ -355,6 +418,6 @@ module.exports = {
   METHODS, READ_METHODS, BODY_MAX, RESPONSE_MAX, SENSITIVE_BODY, PATH_MAX, TIMEOUT_MS, REDIRECTS_MAX, REDIRECT_STATUSES, BUDGET_DEFAULT, SHOWN_BODY_MAX, PENDING_MAX,
   HEADER_ALLOW, HEADER_REFUSED, RESPONSE_HEADER_ALLOW, TIERS, EVERYONE_TIER, TIER_SAYS, REDIRECT_WHY,
   vendorRowOf, reachOf, insufficientScopeOf, validateRequest, classOf, sensitiveOf, shapeOf, verdict, offersAlways, freeze, thaw, digestOf, urlOf,
-  bodyKindOf, base64Bytes, SHOWN_PREFIX_BYTES, shownPrefixOf,
+  bodyKindOf, base64Bytes, SHOWN_PREFIX_BYTES, shownPrefixOf, bodyPartsOf, pictureKindOf, PARTS_MAX, PART_TEXT_MAX, PICTURE_MAX,
   callText, addressOf, redirectRequest, judgeRedirect, retarget, boundResponse, responseHeaders, budgetCheck, auditLine, logTail, LOG_TAIL_MAX, apiGrant,
 };

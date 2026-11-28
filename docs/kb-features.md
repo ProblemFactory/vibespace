@@ -3384,6 +3384,7 @@ the failure this design argues against.
   - **Allow uploads for 1 hour (r5735 / r5809).** On a card holding uploads or large requests, «Allow uploads for 1 hour» (or large requests) approves those lines as drawn and, until the end the card showed («This conversation and {account} only, until {time}. Each one shows a notice.»), lets later calls of THIS conversation, THIS account and THIS class run with no card. A delete, a sensitive path and a plain write never get an hour; no second password is asked. Revoke it in the account's API access, «Allowed for an hour». In the owner's terms: an hour for uploads.
   - Each call under the hour is shown on every screen: «Ran under your hour: {what} ({left} min left). Revoke it in {account}'s API access.»; a burst folds into one: «Ran {n} more under your hour through {account} …». Nothing of it lands in For you.
   - For you holds ONE item a card of many («{agent} is waiting on you: {n} calls through {account}», a line per class): «Open the card» opens the account's API access, where the card waits; Hide decides nothing. One waiting call keeps its own item.
+  - A form is shown by its parts: a text field as its text, a picture as the picture (small, on its line and on the call's own card), any other file by its name, kind and size; text sent as YAML (or TOML, GraphQL) is shown as text. In the owner's terms: pictures shown as pictures.
 
 ### Communication panel — a3 i18n: the codes cross the wire, the client says the words (2026-09-18; owner "似乎没太做好 i18n"; docs/design-communication-panel-polish-audit.md §1)
 

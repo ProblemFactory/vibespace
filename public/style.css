@@ -8500,6 +8500,14 @@ label.chan-cap-row { cursor: default; }
 .chan-api-group .chan-api-line-alone .chan-api-line-glyph { color: var(--attn-text); }
 .chan-api-group .chan-api-line-what { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
 .chan-api-group .chan-api-line-size { flex: none; color: var(--text-secondary); font-size: 11px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.chan-api-card .chan-api-parts { display: flex; flex-direction: column; gap: 4px; margin: 4px 0 2px; }
+.chan-api-card .chan-api-part-text { display: flex; gap: 6px; min-width: 0; font-size: 12px; }
+.chan-api-card .chan-api-part-name { flex: none; color: var(--text-secondary); }
+.chan-api-card .chan-api-part-value { min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 6em; overflow: auto; }
+.chan-api-card .chan-api-part-pic { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; margin: 0; }
+.chan-api-card .chan-api-part-img { max-width: min(100%, 240px); max-height: 160px; object-fit: contain; border-radius: var(--radius-sm); border: 1px solid var(--border); background: color-mix(in srgb, var(--text) 4%, transparent); }
+.chan-api-card .chan-api-part-file, .chan-api-card .chan-api-part-more { font-size: 11px; overflow-wrap: anywhere; }
+.chan-api-group .chan-api-line-pic { flex: none; width: 32px; height: 32px; object-fit: cover; border-radius: var(--radius-sm); border: 1px solid var(--border); background: color-mix(in srgb, var(--text) 4%, transparent); }
 .chan-api-group .chan-api-line-changed { flex: none; color: var(--attn-text); font-size: 11px; }
 .chan-api-group .chan-api-line-card { padding: 4px 0 6px 32px; }
 .chan-api-group .chan-api-hour-hint, .chan-api-group .chan-api-alone-foot, .chan-api-group .chan-api-after { flex: 1 1 100%; font-size: 11px; }

@@ -234,6 +234,22 @@ router.delete('/api/channels/api/:cred/windows', async (req, res) => {   // the 
 router.post('/api/channels/api/cards/deny', (req, res) => {
   try { if (refuseAgentBearer(req, res, API_IS_OWNERS)) return; const who = personVerdict(req); if (!who.ok) return bad(res, 403, DECIDE_REFUSED[who.code] || DECIDE_REFUSED.cross_site, { code: who.code }); coverAnswer(res, rawApi().denyMany(coverPressOf(req), { by: 'user', reason: (req.body || {}).reason || null })); } catch (e) { fail(res, e); }
 });
+// r5789 must 1 (lane bl-proposals; the design's line 3): A PICTURE PART AS A PICTURE AND NOTHING ELSE — the owner's own page only (no
+// bearer, THE person verdict), its kind sniffed from its bytes (PNG / JPEG / GIF / WebP — never SVG), bounded, nosniff + inline, kept by
+// no cache; its bytes from the proposal's own body file (the orchestrator's pictureOf)
+const PICTURE_UNREAD = 'the picture could not be read from storage right now — the card still waits';
+const PICTURE_EXT = Object.freeze({ 'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/webp': 'webp' });
+router.get('/api/channels/api/proposals/:id/parts/:n', async (req, res) => {
+  try {
+    if (refuseAgentBearer(req, res, API_IS_OWNERS)) return;
+    const who = personVerdict(req); if (!who.ok) return bad(res, 403, DECIDE_REFUSED[who.code] || DECIDE_REFUSED.cross_site, { code: who.code });
+    const a = rawApi(), r = typeof a.pictureOf === 'function' ? await a.pictureOf(String(req.params.id), Number(req.params.n)) : { ok: false, code: 'not-found' };
+    if (!r.ok) return bad(res, r.status || 404, r.code === 'api_body_unread' ? PICTURE_UNREAD : 'no such picture', { code: r.code });
+    const name = String(r.file || '') || `picture-${Number(req.params.n) || 0}.${PICTURE_EXT[r.kind] || 'img'}`;   // a save keeps the part's own name
+    res.set({ 'Content-Type': r.kind, 'X-Content-Type-Options': 'nosniff', 'Content-Disposition': contentDisposition(name, 'inline') || 'inline', 'Cache-Control': 'private, no-store', 'Content-Security-Policy': "default-src 'none'; sandbox", 'Content-Length': String(r.buf.length) });
+    res.end(r.buf);
+  } catch (e) { fail(res, e); }
+});
 router.delete('/api/channels/api/shapes/:id', (req, res) => {
   try { if (refuseAgentBearer(req, res, API_IS_OWNERS)) return; const r = rawApi().revokeShape(String(req.params.id)); res.status(r.ok ? 200 : (r.code === 'api_unread' || r.status === 503) ? 503 : 404).json(r); } catch (e) { fail(res, e); }
 });

@@ -89,6 +89,7 @@ export function renderApiCard(rec, prev = null, { app = null, head = true } = {}
   // lane outbox-window-scroll-filter: the Outbox's row says a SHORT status — its card adds the reason when there is one
   else { const more = C.outcomeMore(rec); if (more) meta.appendChild(el('span', 'chan-api-outcome', tw(more))); }
   card.appendChild(meta);
+  if (m.parts.length) card.appendChild(partsEl(m));   // r5789 must 1: a form drawn by its parts, on the card's face
   const tech = el('details', 'chan-api-tech'); tech.dataset.fold = 'tech';
   tech.appendChild(el('summary', '', t('Technical details')));
   tech.appendChild(el('code', 'chan-api-url', `${m.request.method} https://${m.request.host}${m.request.path}${m.request.query ? `?${m.request.query}` : ''}`));
@@ -103,7 +104,7 @@ export function renderApiCard(rec, prev = null, { app = null, head = true } = {}
     tech.appendChild(el('div', 'chat-status-dim chan-api-bodyline', t('Body · {size} · sha256 {sha}', { size: C.sizeText(m.bodyBytes), sha: String(m.bodySha || '').slice(0, 16) })));
     tech.appendChild(el('pre', 'chan-api-body', m.body + (m.bodyMore ? '…' : '')));
   } else if (m.bodyKind) {   // r5729: a body that is not text (an upload) — its kind and size, never its bytes as text
-    tech.appendChild(el('div', 'chat-status-dim chan-api-bodyline', t('Body · {kind} · {size} · sha256 {sha} — not text, so not shown', { kind: m.bodyKind, size: C.sizeText(m.bodyBytes), sha: String(m.bodySha || '').slice(0, 16) })));
+    tech.appendChild(el('div', 'chat-status-dim chan-api-bodyline', t(m.parts.length ? 'Body · {kind} · {size} · sha256 {sha} — drawn by its parts above' : 'Body · {kind} · {size} · sha256 {sha} — not text, so not shown', { kind: m.bodyKind, size: C.sizeText(m.bodyBytes), sha: String(m.bodySha || '').slice(0, 16) })));
   }
   card.appendChild(tech);
   if (m.resubmit) {
@@ -252,6 +253,26 @@ function toggleAlone(lines, row, rec, app) {
   row.after(wrap);
 }
 /** THE CARD OF MANY — `prev` (the same card's element) patched in place; `records` the calls its lines open alone. */
+/** r5789 must 1 (lane bl-proposals; the design's line 3): A FORM DRAWN BY ITS PARTS — each text field as text, a PICTURE as the picture,
+ *  small (its own route: the owner's page only, an image of four kinds and nothing else), any other file by its name, kind and size.
+ *  Nothing is decoded here: the hub read the parts once, at the filing. The picture's address is set as a property, never markup. */
+const pictureSrc = (id, n) => `/api/channels/api/proposals/${encodeURIComponent(String(id))}/parts/${Number(n) || 0}`;
+const pictureEl = (cls, id, n, alt) => { const img = el('img', cls); img.alt = alt; img.loading = 'lazy'; img.decoding = 'async'; img.src = pictureSrc(id, n); return img; };
+function partsEl(m) {
+  const box = el('div', 'chan-api-parts');
+  for (const x of m.parts) {
+    if (x.text != null) {
+      const r = el('div', 'chan-api-part chan-api-part-text');
+      r.append(el('span', 'chan-api-part-name', x.name || t('(a field with no name)')), el('span', 'chan-api-part-value', x.text + (x.cut ? '…' : '')));
+      box.appendChild(r); continue;
+    }
+    const label = t('{file} · {kind} · {size}', { file: x.file || x.name || t('a file'), kind: x.picture || x.kind || t('binary'), size: x.size });
+    if (x.picture) { const f = el('figure', 'chan-api-part chan-api-part-pic'); f.append(pictureEl('chan-api-part-img', m.id, x.n, label), el('figcaption', 'chat-status-dim', label)); box.appendChild(f); continue; }
+    box.appendChild(el('div', 'chat-status-dim chan-api-part chan-api-part-file', label));
+  }
+  if (m.partsMore) box.appendChild(el('div', 'chat-status-dim chan-api-part-more', t('{n} more parts', { n: m.partsMore })));
+  return box;
+}
 function renderApiGroupCard(card, prev = null, { app = null, records: recs = [], now = Date.now() } = {}) {
   const v = G.viewOf(card, { t, lang: resolveLang(), now, time: (ms) => stampAt(ms, { now, words: true }) });   // a time inside a sentence asks its words form
   const ans = groupAnswers.get(card.key) || null, said = ans ? G.answerWords(ans, { t }) : null;
@@ -269,6 +290,7 @@ function renderApiGroupCard(card, prev = null, { app = null, records: recs = [],
     row.type = 'button'; row.dataset.key = l.id;
     const g = el('span', 'chan-api-line-glyph'); g.appendChild(classIcon(l.cls));
     row.append(g, el('span', 'chan-api-line-what', l.words));
+    for (const n of l.pictures || []) row.appendChild(pictureEl('chan-api-line-pic', l.id, n, ''));   // r5789 must 1: its pictures, small, on the line
     if (l.chip) row.appendChild(chip(l.chip, 'chan-api-chip-warn'));
     if (said && said.changed.includes(l.id)) row.appendChild(el('span', 'chan-api-line-changed', said.changedText));
     row.appendChild(el('span', 'chan-api-line-size', l.size));
