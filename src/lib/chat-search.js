@@ -1,4 +1,5 @@
 import { t } from './i18n.js';
+import { uiScale } from './utils.js';   // the zoom units: a rect difference ÷ the list's zoom (its own zoom × the UI scale)
 import { clockOf } from './page-time.js';   // row B-422c: the page's own clock (its language, its zone)
 import { retryAtOf } from './history-reask.js';
 import { readerAskWords } from './reader-words.js';   // row B-422c (r3077): the refusal in the words of the cause it has   // row B-422c: the hub's next try counted on this page's clock
@@ -343,7 +344,7 @@ class ChatSearch {
       this._scrollNestedIntoView(cur);
       const lr = list.getBoundingClientRect();
       const rc = cur.getBoundingClientRect();
-      if (rc.width || rc.height) list.scrollTop += rc.top - lr.top - lr.height / 2;
+      if (rc.width || rc.height) list.scrollTop += (rc.top - lr.top - lr.height / 2) / ((Number(list.style.zoom) || 1) * uiScale());   // THE ZOOM UNITS (主开发 r5703): a rect is in zoomed px, scrollTop in the list's layout px — the difference ÷ the list's zoom
     };
     let n = 0;
     const step = () => { settle(); if (++n < 12) requestAnimationFrame(step); };
@@ -381,7 +382,7 @@ class ChatSearch {
       const er = el.getBoundingClientRect();
       if (canV) {
         const rc = range.getBoundingClientRect();
-        el.scrollTop += (rc.top - er.top) - (el.clientHeight - rc.height) / 2;
+        el.scrollTop += ((rc.top - er.top) - (er.height - rc.height) / 2) / ((Number(this._messageList.style.zoom) || 1) * uiScale());   // all of it in rect px (the nested box's own height too), then ÷ the zoom
       }
       if (canH) {
         const rc = range.getBoundingClientRect();

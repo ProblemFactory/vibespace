@@ -764,6 +764,39 @@ const OWED2_UNTIL = (kind) => `(() => { const R = window.__ral; if (!R) return f
         "    return false;"}
   }
   return R.step < 0 || R.step === 4; })()`;
+// THE ZOOM UNITS (lane bl-chat-a, 主开发 r5703): a rect is in ZOOMED px, scrollTop in the list's own LAYOUT px (B-3e8b's units fact,
+// round r2922). At a chat font size or a UI scale other than 100 % a correction written as a rect difference lands off by (zoom − 1)
+// times its distance: a write the product repeats each frame (a jump's landing, a search reveal) converges, its FIRST PAINTED FRAME
+// off; a write made once (the needs cards' reader kept across a change of the strip) stays off. Read PAINTED, after the hold (its
+// watch stopped by its own door first, so no other answer moves the rows). The keep's scene turns the browser's own anchoring off
+// for it: the case _keepReader exists for (the strip changed where anchoring does not carry the reader)
+const ZOOM_SCENE = `(async () => {
+  const v = window.__v, list = v._messageList, painted = () => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
+  const zoom = Number(list.style.zoom || 1) * Number(document.body.style.zoom || 1);
+  if (v._gapSettleRO) v._stopGapSettle('leg: the zoom units');
+  await painted();
+  const mid = () => { const lr = list.getBoundingClientRect(); return lr.top + lr.height / 2; };
+  const rowBelow = (px) => { const st = list.scrollTop; for (const c of list.children) { const cl = c.classList; if (cl && cl.contains('chat-msg') && !cl.contains('chat-run-header') && c.offsetParent !== null && c.offsetHeight >= 20 && c.offsetTop > st + px) return c; } return null; };
+  const out = { zoom };
+  // (a) A JUMP: a row about 1200 layout px below the view's top, landed by the product's own stable jump (its top at the middle)
+  { const el = rowBelow(1200); if (!el) out.jumpWhy = 'no row 1200 px below the view';
+    else { out.jumpD = Math.round(el.getBoundingClientRect().top - mid()); v._scrollElStable(el); await painted(); out.jump1 = Math.round(el.getBoundingClientRect().top - mid());
+      await new Promise((r) => setTimeout(r, 900)); await painted(); out.jumpEnd = Math.round(el.getBoundingClientRect().top - mid()); } }
+  // (b) A SEARCH REVEAL: a text range in a row about 1200 px below, revealed by the product's own reveal (its top at the middle)
+  { await painted(); const el = rowBelow(1200), s = v._search;
+    let node = null; if (el) { const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT); for (let n = w.nextNode(); n; n = w.nextNode()) if (n.textContent.trim().length >= 4 && n.parentElement && n.parentElement.getClientRects().length) { node = n; break; } }
+    if (!el || !node || !s || typeof s._scrollToRange !== 'function') out.revealWhy = !el ? 'no row 1200 px below the view' : !node ? 'no text in that row' : 'no search reveal';
+    else { const rg = document.createRange(); rg.setStart(node, 0); rg.setEnd(node, Math.min(4, node.textContent.length));
+      out.revealD = Math.round(rg.getBoundingClientRect().top - mid()); s._scrollToRange(rg); await painted(); out.reveal1 = Math.round(rg.getBoundingClientRect().top - mid());
+      await new Promise((r) => setTimeout(r, 900)); await painted(); out.revealEnd = Math.round(rg.getBoundingClientRect().top - mid()); } }
+  // (c) THE NEEDS CARDS' READER KEPT (one write): the reader line read, 200 px added above it, the product's own keep
+  { await painted(); const nc = v._needsCards, keep = nc && nc._readerLine ? nc._readerLine() : null;
+    let up = keep && keep.el ? keep.el.previousElementSibling : null; while (up && !(up.classList && up.classList.contains('chat-msg') && up.getClientRects().length)) up = up.previousElementSibling;
+    if (!keep || !up || typeof nc._keepReader !== 'function') out.keepWhy = !keep ? 'no reader line' : !up ? 'no row above the reader line' : 'no keep';
+    else { list.style.overflowAnchor = 'none'; const p = document.createElement('div'); p.style.height = '200px'; up.appendChild(p);
+      out.keepD = Math.round(keep.el.getBoundingClientRect().top - keep.top); nc._keepReader(keep); await painted(); out.keep1 = Math.round(keep.el.getBoundingClientRect().top - keep.top); list.style.overflowAnchor = ''; } }
+  return out;
+})()`;
 const withPlant = (blind) => `(${RUNS_PLANTED(false)}, ${blind})`;   // the placed hold's flags (landed, natural) beside the control's own blind
 const BLIND = {
   'late row': `(() => { window.__lateRow = { at: 3, px: 258, n: 0 }; return { placed: 'a row taking its height late in the gap of the third notch past the landing' }; })()`,
@@ -1170,6 +1203,17 @@ const searchScene = async (tail) => {
     gr.every(grew) && gr.every((h) => h.law.ok), JSON.stringify(gr.map((h) => ({ law: h.law, after: h.after }))));
   check(`§4h CONTROL: the watch started with no reader card (its line the viewport top before any scroll) ⇒ the card misses by the row's growth (carried ${grc.law.carried} px; more than ${NOTCH_TOL_PX}) — the leg can go red`,
     grew(grc) && Math.abs(grc.law.carried ?? 0) > NOTCH_TOL_PX, JSON.stringify({ law: grc.law, after: grc.after }));
+  // THE ZOOM UNITS (主开发 r5703): at a chat font size of 16 and at a UI scale of 125 %, three corrections land where they say on their
+  // FIRST painted frame: a jump, a search reveal (both repeated each frame: their end is printed), the needs cards' kept reader (one write)
+  for (const [label, store] of [['at chat font 16', { termFontSize: '16' }], ['at UI scale 125 %', { 'vibespace.uiScale': '125' }]]) {
+    const z = await firstHold(`the zoom units ${label}`, null, { store, after: ZOOM_SCENE, cadence: 'shortHold' }), a = z.after || {};
+    console.log(`  [the zoom units ${label}] ${JSON.stringify(a)}`);
+    const zoomed = Number.isFinite(a.zoom) && Math.abs(a.zoom - 1) > 0.05;
+    const pre = (why) => (zoomed && !why ? '' : `PRECONDITION NOT MET (${why || 'the zoom read ' + a.zoom}) — `);
+    check(`§4h THE ZOOM UNITS ${label.toUpperCase()} (zoom ${a.zoom}), A JUMP: ${pre(a.jumpWhy || (a.jumpD < 600 ? 'the target only ' + a.jumpD + ' px away' : ''))}its target ${a.jumpD} px from the middle lands there on its first painted frame (${a.jump1} px; its end ${a.jumpEnd} px; ± ${NOTCH_TOL_PX})`, zoomed && !a.jumpWhy && a.jumpD >= 600 && Math.abs(a.jump1) <= NOTCH_TOL_PX && Math.abs(a.jumpEnd) <= NOTCH_TOL_PX, JSON.stringify(a));
+    check(`§4h THE ZOOM UNITS ${label.toUpperCase()}, A SEARCH REVEAL: ${pre(a.revealWhy || (a.revealD < 600 ? 'the range only ' + a.revealD + ' px away' : ''))}the range ${a.revealD} px from the middle lands there on its first painted frame (${a.reveal1} px; its end ${a.revealEnd} px; ± ${NOTCH_TOL_PX})`, zoomed && !a.revealWhy && a.revealD >= 600 && Math.abs(a.reveal1) <= NOTCH_TOL_PX && Math.abs(a.revealEnd) <= NOTCH_TOL_PX, JSON.stringify(a));
+    check(`§4h THE ZOOM UNITS ${label.toUpperCase()}, THE NEEDS CARDS' KEPT READER (one write): ${pre(a.keepWhy || (a.keepD < 100 ? 'the change above moved the reader line only ' + a.keepD + ' px' : ''))}moved ${a.keepD} px by a change above it, the reader line stands where it was read (${a.keep1} px; ± ${NOTCH_TOL_PX})`, zoomed && !a.keepWhy && a.keepD >= 100 && Math.abs(a.keep1) <= NOTCH_TOL_PX, JSON.stringify(a));
+  }
   const sw = await firstHold('a card above replaced', null, { after: SWAP_ABOVE });
   check(`§4h ONE AUTHORITY, A CARD REPLACED ABOVE THE READING LINE: the scene held (the watch alive ${sw.after?.alive}, the card ${sw.after?.grew} px taller) and the card at the reading line stayed (${sw.after?.moved} px; ± ${NOTCH_TOL_PX})`, !!sw.after?.ok && sw.after.alive && sw.after.grew >= 150 && Math.abs(sw.after.moved) <= NOTCH_TOL_PX, JSON.stringify(sw.after));
 }
