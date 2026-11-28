@@ -2266,7 +2266,7 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
    *  secret the owner had stored. → { ok, until, hours } | a named refusal. */
   function grantPasted({ scope = '', ref = '', purpose = '', hosts = [], by = 'user', requestId = null, todoId = null } = {}) {
     const r = VR.parseRef(String(ref || ''));
-    if (!scope || !r || !VR.isFreeEntry(r.store, r.entry, r.field)) return named('bad_reference');
+    if (!scope || !r || !(VR.isFreeEntry(r.store, r.entry, r.field) || VR.isKeyFile(r.store, r.entry, r.field))) return named('bad_reference');   // lane lg-vault-file: a FILE the owner chose on an agent's card opens the same 8-hour grant
     if (vaultState() !== 'unlocked') return named('vault_locked');
     const t = now(), until = t + GRANT_MS;
     const gh = [...new Set((Array.isArray(hosts) ? hosts : []).map((h) => VR.normHost(h)).filter(Boolean))].slice(0, 64);   // round 7 (MINOR): the grant carries the HOSTS the request named (normalized the same way the reader normalizes a run's destinations) — it admits a run with no card only toward them (a run elsewhere draws its card; no hosts ⇒ every command cards)

@@ -124,7 +124,7 @@ async function downloadFile(row, b = null) {
 }
 
 /** A file's refusal in a person's words. */
-function fileRefusalWords(code) {
+export function fileRefusalWords(code) {
   if (code === 'file_too_large') return t('The vault keeps files up to 1 MB — this one is bigger');
   if (code === 'entry_unknown_id') return t('That file is no longer in the vault');
   if (code === 'file_empty') return t('That file is empty');
@@ -142,7 +142,7 @@ function fileRefusalWords(code) {
 
 /** THE FILE BOX — pick (or drop) ONE file: its size checked before it is read, then read as bytes. `onPick({ name, size, b64 })`
  *  | `onPick(null)` (cleared); `onError(words)`. The bytes live in the caller's closure only until it sends them. */
-function filePickEl({ onPick = () => {}, onError = () => {} } = {}) {
+export function filePickEl({ onPick = () => {}, onError = () => {} } = {}) {
   const zone = mk('div', 'vault-file-drop');
   const input = mk('input', 'vault-file-input'); input.type = 'file';
   const choose = btn(t('Choose a file…'), 'btn-cancel vault-file-choose');

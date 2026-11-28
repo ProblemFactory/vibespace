@@ -1288,6 +1288,83 @@ console.log('⑧b2 «Replace file…» (主开发 r5048): new bytes under the SA
   await S.hit(`/api/vault/files/${rid}`, { method: 'DELETE' }); await W.vault.filesSettled();
 }
 
+console.log('⑧c A FILE ASKED FOR (lane lg-vault-file, B-0830): --kind file ⇒ ONE card with a file box; the owner\'s file lands as keyfile:<id>, the asker gets its 8-hour grant and the FILE road');
+{
+  const VF = require(path.join(REPO, 'src/vault-file.js'));
+  const v = P.requestVerdict({ words: 'the deploy key', purpose: 'push the release tag', kind: 'file', name: 'Release deploy key' });
+  ok(v.ok && v.target.kind === 'entry' && v.target.entryKind === 'file' && v.target.label === 'Release deploy key', 'the verdict: --kind file is a NEW entry of kind file', v);
+  ok(P.requestVerdict({ words: 'x', purpose: 'p', kind: 'files' }).code === 'bad_kind' && P.entryMetaOf({ label: 'x', kind: 'file' }).code === 'bad_kind', 'only the word `file` — and the 其他密钥或密码… door keeps its three kinds (no file there)');
+  const card = P.cardOf({ who: 'Lane asker', words: 'the deploy key', purpose: 'push', target: v.target, grant: true });
+  ok(/asks you for a file/.test(card.text) && /Choose the file below/.test(card.detail) && !/Paste it below/.test(card.detail) && card.i18n.text.key === '{who} asks you for a file: {words}', 'its card: «asks you for a file» + «Choose the file below…» — never «Paste it»', card.detail);
+  const a = await S.agent(W.OTHER_TOKEN, { words: 'the deploy key', purpose: 'push the release tag', kind: 'file', name: 'Release deploy key', hosts: 'git.example.test' });
+  ok(a.status === 200 && /^sr-/.test(a.json.requestId), 'an agent asks for a file ⇒ 200, one request', a.json);
+  const it = openReqs(W).find((i) => i.action.requestId === a.json.requestId);
+  ok(it && it.action.kind === 'file' && /asks you for a file/.test(it.text), 'the item says kind file (the page draws THE file box)', it && it.action);
+  const ANS = `/api/vault/secret-requests/${a.json.requestId}/answer`;
+  const BYTES = Buffer.from(['deploy key for the release', crypto.randomBytes(40).toString('base64'), crypto.randomBytes(40).toString('base64'), ''].join('\n')), B64 = BYTES.toString('base64');
+  const txt = await S.hit(ANS, { body: { answer: 'store', value: 'a pasted text value here' } });
+  const bad = await S.hit(ANS, { body: { answer: 'store', bytes: 'not base64!', filename: 'k' } });
+  ok(txt.status === 400 && txt.json.code === 'file_empty' && bad.status === 400 && bad.json.code === 'bytes_bad' && openReqs(W).some((i) => i.action.requestId === a.json.requestId), 'a TEXT value on a file card ⇒ file_empty, broken bytes ⇒ bytes_bad — by name; the card stays', [txt.json, bad.json]);
+  const st = await S.hit(ANS, { body: { answer: 'store', bytes: B64, filename: 'deploy_key', size: BYTES.length, note: 'the release deploy key' } });
+  ok(st.status === 200 && st.json.outcome === 'stored' && VF.KEYFILE_RE.test(st.json.entry) && st.json.ref === `vault://secrets/${st.json.entry}/file` && !JSON.stringify(st.json).includes(B64.slice(0, 24)), 'Save ⇒ the owner\'s file keyfile:<id> (its ref …/file) — never a byte back', st.json);
+  const rec = W.vault.secretNames().find((x) => x.name === st.json.entry) || {};
+  ok(rec.prov === 'pasted' && rec.askedBy && rec.askedBy.conv === 'cid-other-2' && (rec.hosts || []).includes('git.example.test') && rec.note === 'the release deploy key' && rec.label === 'Release deploy key' && rec.file && rec.file.name === 'deploy_key',
+    'its record: provenance pasted, asked for by that conversation, the hosts it named, the owner\'s description, the file\'s facts', rec);
+  const op = await W.vault.fileOpen(st.json.entry);   // the release's fileOpen is off the loop (a promise)
+  ok(op.ok && op.bytes.equals(BYTES), 'sealed to the very bytes (the engine\'s one road opens it)');
+  const rc = stashOf('cid-other-2').filter((e) => e.ref === a.json.requestId);
+  ok(rc.length === 1 && /STORED/.test(rc[0].text) && /\(a file\)/.test(rc[0].text) && rc[0].text.includes(`--file KEY=${st.json.ref}`) && /never --env/.test(rc[0].text) && /8 hours/.test(rc[0].text) && !rc[0].text.includes(B64.slice(0, 24)),
+    'the receipt: STORED, a file, its 8-hour grant toward the hosts it named, and THE road (run --file KEY=<ref> … $VAULT_FILE{KEY} — never --env)', rc[0] && rc[0].text);
+}
+
+console.log('⑧c2 THE FILE BOX ON THE PAGE (lane lg-vault-file U2, adversarial read r1): a drop stops at the box, ONE file, its size refused before a byte is read');
+{
+  const noop = () => {};
+  const mkEl = (tag) => { const e = { tagName: String(tag || 'div').toUpperCase(), children: [], listeners: {}, dataset: {}, style: {}, className: '', textContent: '', hidden: false, type: '', value: '', classList: { add: noop, remove: noop, toggle: noop, contains: () => false },
+    append(...c) { this.children.push(...c); }, appendChild(c) { this.children.push(c); return c; }, addEventListener(k, f) { (this.listeners[k] = this.listeners[k] || []).push(f); }, removeEventListener: noop, setAttribute: noop, getAttribute: () => null,
+    querySelector: () => null, querySelectorAll: () => [], closest: () => null, focus: noop, remove: noop, click() { if (typeof this.onclick === 'function') this.onclick(); } }; return e; };
+  const had = { window: globalThis.window, document: globalThis.document, localStorage: globalThis.localStorage, FileReader: globalThis.FileReader };   // the leg never sets navigator (Node 24's is a getter only: no restore)
+  globalThis.window = globalThis; globalThis.addEventListener = globalThis.addEventListener || noop; globalThis.removeEventListener = globalThis.removeEventListener || noop;
+  globalThis.localStorage = { getItem: () => null, setItem: noop, removeItem: noop };
+  globalThis.document = { createElement: mkEl, querySelector: () => null, querySelectorAll: () => [], getElementById: () => null, addEventListener: noop, removeEventListener: noop, documentElement: { style: {}, lang: 'en' }, body: mkEl('body'), head: mkEl('head') };
+  let reads = 0;
+  globalThis.FileReader = class { readAsArrayBuffer(f) { reads++; this.result = f.bytes.buffer.slice(f.bytes.byteOffset, f.bytes.byteOffset + f.bytes.length); setTimeout(() => this.onload && this.onload(), 0); } };
+  try {
+    const { pathToFileURL } = await import('node:url');
+    const FR = await import(pathToFileURL(path.join(REPO, 'src/lib/vault-file-row.js')).href);
+    const errs = [], picks = [];
+    const box = FR.filePickEl({ onPick: (p) => picks.push(p), onError: (w) => errs.push(w) });
+    const fire = (k, files, items = null) => { const ev = { type: k, dataTransfer: { files, items }, stopped: false, prevented: false, stopPropagation() { this.stopped = true; }, preventDefault() { this.prevented = true; } }; for (const f of box.el.listeners[k] || []) f(ev); return ev; };
+    const fileOf = (name, bytes) => ({ name, size: bytes.length, bytes });
+    const evs = ['dragenter', 'dragover', 'drop'].map((k) => fire(k, []));
+    ok(evs.every((e) => e.stopped && e.prevented), 'dragenter / dragover / drop on the box are STOPPED there — the chat window below never sees a drop meant for the vault (r1 BLOCKER: it uploaded the key into the agent\'s folder)');
+    fire('drop', [fileOf('a.key', Buffer.alloc(64, 1)), fileOf('b.key', Buffer.alloc(64, 2))]);
+    fire('drop', [fileOf('keys', Buffer.alloc(0))], [{ webkitGetAsEntry: () => ({ isDirectory: true }) }]);
+    fire('drop', [fileOf('big.bin', Buffer.alloc(1024 * 1024 + 1, 3))]);
+    ok(reads === 0 && errs.length === 3 && /one file at a time/.test(errs[0]) && /folder/.test(errs[1]) && /1 MB/.test(errs[2]), 'two files / a folder / a file over 1 MB ⇒ refused in words BEFORE a byte is read (no FileReader ran)', errs);
+    const k = Buffer.from('a small key file for the vault\n');
+    fire('drop', [fileOf('id_ed25519', k)]);
+    await new Promise((r) => setTimeout(r, 20));
+    const last = picks[picks.length - 1];
+    ok(reads === 1 && last && last.name === 'id_ed25519' && last.size === k.length && Buffer.from(last.b64, 'base64').equals(k), 'one small file ⇒ read once, handed on as {name, size, base64}', last);
+  } finally {
+    for (const [k, v] of Object.entries(had)) { if (v === undefined) delete globalThis[k]; else globalThis[k] = v; }
+  }
+  const CV = fs.readFileSync(path.join(REPO, 'src/lib/chat-view.js'), 'utf8');
+  ok(/container\.addEventListener\('drop', async \(e\) => \{\n\s+hide\(\);\n\s+if \(!isFileDrag\(e\)\) return;\n\s+if \(e\.target && typeof e\.target\.closest === 'function' && e\.target\.closest\('\.ut-secret, \.vault-file-drop'\)\) return;/.test(CV),
+    'and the chat window\'s own drop never uploads a drop that landed on a vault card\'s box (the second fence)');
+  // the file row says the ask: «asked for by <the conversation>», the hosts it named (r1 MAJOR — it looked like the owner's own upload)
+  const VI = require(path.join(REPO, 'src/vault-inventory.js'));
+  const asked = W.vault.secretNames().find((x) => x.prov === 'pasted' && x.file);
+  const arow = asked && VI.rowOf('secrets', VI.secretRowOf(asked));
+  ok(arow && arow.origin === 'request' && arow.askedBy && arow.askedBy.conv === 'cid-other-2' && arow.hosts.includes('git.example.test'), 'a file given at an agent\'s ask: its row says «asked for by» that conversation and the hosts it named', arow && { origin: arow.origin, askedBy: arow.askedBy, hosts: arow.hosts });
+  // a file ask and a text ask with the same words are TWO places (r1 MAJOR: the file ask was answered «already open» with the text card)
+  const tq = await S.agent(W.SESSION_TOKEN, { words: 'the build server key', purpose: 'ssh to build', kind: 'password' });
+  const fq = await S.agent(W.SESSION_TOKEN, { words: 'the build server key', purpose: 'ssh to build', kind: 'file' });
+  ok(tq.status === 200 && fq.status === 200 && fq.json.requestId !== tq.json.requestId && !fq.json.already, 'a FILE ask is its own place — never «already open» on a text card of the same words', [tq.json, fq.json]);
+  for (const r of [tq, fq]) await S.hit(`/api/vault/secret-requests/${r.json.requestId}/answer`, { body: { answer: 'deny' } });
+}
+
 console.log('⑨ A RESTART — the item is the record');
 {
   const a = await S.agent(W.OTHER_TOKEN, { words: 'the agentcore secret', purpose: 'a cloud browser', into: 'cloud:agentcore.secretAccessKey' });
@@ -1946,12 +2023,13 @@ console.log('⑬b LAW B(3) — ONE submittable card: the surface a card left red
     'utils.js': `export const createModalShell = (o) => globalThis.__b3.shell(o); export const fetchJson = async (u, o) => (globalThis.__b3 && globalThis.__b3.fetch ? globalThis.__b3.fetch(u, o) : ({ ok: false, code: 'b3_stub' })); export const showToast = (m, o) => { if (globalThis.__b3 && globalThis.__b3.toast) globalThis.__b3.toast(m, o); }; export const latestRender = (c, build) => { let gen = 0; return async () => { const mine = ++gen; const out = document.createElement('div'); await build(out); if (mine !== gen) return false; const kids = [...out.childNodes]; while (c.firstChild) c.removeChild(c.firstChild); for (const n of kids) c.appendChild(n); return true; }; }; export const escHtml = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');`,
     'vault-unlock.js': `export const vaultFacts = () => ({ state: 'unlocked', setup: true }); export const showUnlock = () => {}; export const showSetup = () => {};`,
     'vault-totp-row.js': `export const showTotpAddDialog = (o) => globalThis.__b3.totp(o); export const loadTotp = () => Promise.resolve({ entries: [] }); export const totpFields = () => ({ nodes: [], wipe() {}, doSave: async () => false });`,   // totpFields: lane totp-request-card (the two-step field set — a two-step card's, unused by a login scene)
+    'vault-file-row.js': `export const filePickEl = () => ({ el: { tagName: 'DIV' } }); export const fileRefusalWords = (c) => String(c || '');`,   // B-0830 U2: the file card's box (THE 文件… box) — this scene draws login cards only
   };
   const bundleBox = async (mutate) => {
     const out = await esbuild.build({
       entryPoints: [path.join(REPO, 'src/lib/vault-paste-box.js')], bundle: true, format: 'cjs', platform: 'node', write: false, logLevel: 'silent',
       plugins: [{ name: 'b3', setup(b) {
-        b.onResolve({ filter: /^\.\/(i18n|utils|vault-unlock|vault-totp-row)\.js$/ }, (a) => ({ path: a.path.slice(2), namespace: 'b3-stub' }));
+        b.onResolve({ filter: /^\.\/(i18n|utils|vault-unlock|vault-totp-row|vault-file-row)\.js$/ }, (a) => ({ path: a.path.slice(2), namespace: 'b3-stub' }));
         b.onLoad({ filter: /.*/, namespace: 'b3-stub' }, (a) => ({ contents: STUBS[a.path], loader: 'js' }));
         if (mutate) b.onLoad({ filter: /vault-paste-box\.js$/ }, (a) => { const s = fs.readFileSync(a.path, 'utf8'), m = mutate(s); if (m === s) throw new Error('the mutant changed nothing'); return { contents: m, loader: 'js', resolveDir: path.dirname(a.path) }; });
       } }],
@@ -2175,17 +2253,17 @@ async function runRoad(name, { door, routes } = {}) {
   ok(base.hits.length === 0 && !base.bearerStored && base.stored, 'the real road: no hit, the bearer refused, the owner\'s paste stored (the mutants\' baseline)', base);
   const m1 = await runRoad('m-item', { door: mutant('src/server/vault-paste-door.js', "const vv = P.valueOf(value);\n    if (!vv.ok) return vv;\n    if (!q.target)", "const vv = P.valueOf(value);\n    if (!vv.ok) return vv;\n    try { userTodos.add(q.sessionKey || 'vault', { origin: 'vault', kind: 'notice', text: 'pasted ' + vv.value }); } catch { }\n    if (!q.target)") });
   ok(m1.hits.length > 0, 'MUTANT the door files the value on an item ⇒ the sweep is RED', m1.hits.slice(0, 2));
-  const pasteMutant = mutant('src/vault-paste.js', "return `${head}: STORED — «${piece(t.label, 80)}»", "return `${head}: STORED ${o.value || ''} — «${piece(t.label, 80)}»");
+  const pasteMutant = mutant('src/vault-paste.js', "return `${head}: STORED — «${piece(t.label, 80)}» (${KIND_WORDS", "return `${head}: STORED ${o.value || ''} — «${piece(t.label, 80)}» (${KIND_WORDS");   // the entry's receipt (B-0830 U2: a file's says «(a file)» on a line of its own)
   const P0 = require.cache[path.join(REPO, 'src/vault-paste.js')];
   const keep = P0.exports; P0.exports = pasteMutant;
   let m2;
   try { m2 = await runRoad('m-receipt', { door: mutant('src/server/vault-paste-door.js', "settle(q, 'stored', { ref, grantHours, receipt });", "settle(q, 'stored', { ref, grantHours, receipt, value: vv.value });") }); } finally { P0.exports = keep; }
   ok(m2.hits.length > 0 && m2.hits.some((h) => /stash/.test(h)), 'MUTANT the receipt carries the value ⇒ the sweep is RED (the stash)', m2.hits.slice(0, 2));
   const VAULT_ROUTES = fs.readFileSync(path.join(REPO, 'src/routes/vault.js'), 'utf8');   // the door as this tree spells it (r3 hands in the person mark)
-  const ANSWER_LINE = VAULT_ROUTES.split('\n').find((l) => l.includes("app.post('/api/vault/secret-requests/:id/answer', person((req) => {"));   // lane login-request-card: the line as this tree spells it
+  const ANSWER_LINE = VAULT_ROUTES.split('\n').find((l) => l.includes("app.post('/api/vault/secret-requests/:id/answer', person((req) => {") || l.includes("app.post('/api/vault/secret-requests/:id/answer', person(async (req) => {"));   // B-0830 U2: the route awaits (a file card's seal is off the loop)   // lane login-request-card: the line as this tree spells it
   const m3 = await runRoad('m-echo', { routes: mutant('src/routes/vault.js', ANSWER_LINE ? ANSWER_LINE.trim() : VAULT_ROUTES.includes("app.post('/api/vault/secret-requests/:id/answer', person((req) => { const [value] = take(req, 'value'); const b = req.body || {}; return paste.answer(String(req.params.id), { answer: b.answer, value, by: 'user', person: true, name: typeof b.name === 'string' ? b.name : undefined, note: typeof b.note === 'string' ? b.note : undefined }); }));") ? "app.post('/api/vault/secret-requests/:id/answer', person((req) => { const [value] = take(req, 'value'); const b = req.body || {}; return paste.answer(String(req.params.id), { answer: b.answer, value, by: 'user', person: true, name: typeof b.name === 'string' ? b.name : undefined, note: typeof b.note === 'string' ? b.note : undefined }); }));" : VAULT_ROUTES.includes("app.post('/api/vault/secret-requests/:id/answer', person((req) => { const [value] = take(req, 'value'); const b = req.body || {}; return paste.answer(String(req.params.id), { answer: b.answer, value, by: 'user', person: true }); }));   // lane wake-approve-card r3: `person` — THE person verdict was asked (the record says «stored · 09:41»)") ? "app.post('/api/vault/secret-requests/:id/answer', person((req) => { const [value] = take(req, 'value'); const b = req.body || {}; return paste.answer(String(req.params.id), { answer: b.answer, value, by: 'user', person: true }); }));   // lane wake-approve-card r3: `person` — THE person verdict was asked (the record says «stored · 09:41»)" : "app.post('/api/vault/secret-requests/:id/answer', person((req) => { const [value] = take(req, 'value'); const b = req.body || {}; return paste.answer(String(req.params.id), { answer: b.answer, value, by: 'user' }); }));",  "app.post('/api/vault/secret-requests/:id/answer', person((req) => { const b = req.body || {}; const r = paste.answer(String(req.params.id), { answer: b.answer, value: b.value, by: 'user' }); return r.ok ? { ...r, echo: b } : r; }));") });
   ok(m3.hits.length > 0 && m3.hits.some((h) => /answer/.test(h)), 'MUTANT the route keeps the value on the body and echoes it ⇒ the sweep is RED (an answer)', m3.hits.slice(0, 2));
-  const m4 = await runRoad('m-bearer', { routes: mutant('src/routes/vault.js', "app.post('/api/vault/secret-requests/:id/answer', person((req) => {", "app.post('/api/vault/secret-requests/:id/answer', ((fn) => async (req, res) => res.json(await fn(req)))((req) => {") });
+  const m4 = await runRoad('m-bearer', { routes: mutant('src/routes/vault.js', "app.post('/api/vault/secret-requests/:id/answer', person(async (req) => {", "app.post('/api/vault/secret-requests/:id/answer', ((fn) => async (req, res) => res.json(await fn(req)))(async (req) => {") });
   ok(m4.bearerStored, 'MUTANT the answer door without person() ⇒ a BEARER stores (RED — the real door refuses it human_only)', m4);
   // B-3fb5: the agent entry's delete door, each guard taken away
   async function agentRoad(name, { door, routes } = {}) {
@@ -2434,12 +2512,13 @@ console.log('⑧d B-ef1b — the job-secrets notice\'s two buttons on the PAGE (
     '../inbox-origin.js': 'export const fieldWhole = () => true;',
     './foryou-links.js': 'export const linkedHtml = (x) => String(x); export const maskedLinkNote = () => "";',
     './vault-totp-row.js': 'export const showTotpAddDialog = () => {}; export const totpFields = () => ({ nodes: [], wipe() {}, doSave: async () => false });',
+    './vault-file-row.js': 'export const filePickEl = () => ({}); export const fileRefusalWords = () => "";',   // B-0830 U2: the file card's box (this scene presses the job-secrets notice only)
   };
   const SRC = fs.readFileSync(path.join(REPO, 'src/lib/vault-paste-box.js'), 'utf8');
   let nb = 0;
   const boxOf = async (src) => {
     const out = await esbuild.build({ stdin: { contents: src, resolveDir: path.join(REPO, 'src/lib'), sourcefile: 'vault-paste-box.js', loader: 'js' }, bundle: true, format: 'cjs', platform: 'node', write: false, logLevel: 'silent',
-      plugins: [{ name: 'jsp', setup(b) { b.onResolve({ filter: /^(\.\/(i18n|utils|vault-unlock|vault-login-row|use-login-words|foryou-links|vault-totp-row)\.js|\.\.\/inbox-origin\.js)$/ }, (a) => ({ path: a.path, namespace: 'jsp' })); b.onLoad({ filter: /.*/, namespace: 'jsp' }, (a) => ({ contents: STUBS[a.path], loader: 'js' })); } }] });
+      plugins: [{ name: 'jsp', setup(b) { b.onResolve({ filter: /^(\.\/(i18n|utils|vault-unlock|vault-login-row|use-login-words|foryou-links|vault-totp-row|vault-file-row)\.js|\.\.\/inbox-origin\.js)$/ }, (a) => ({ path: a.path, namespace: 'jsp' })); b.onLoad({ filter: /.*/, namespace: 'jsp' }, (a) => ({ contents: STUBS[a.path], loader: 'js' })); } }] });
     const f = path.join(JDIR, `box-${++nb}.cjs`); fs.writeFileSync(f, out.outputFiles[0].text); return require(f);
   };
   const press = async (M, answer, { state = 'unlocked', confirm = true, unlockTo = 'unlocked', reply = { ok: true, answer: 'move', moved: [{ entry: 'secret:x' }], skipped: 0 } } = {}) => {

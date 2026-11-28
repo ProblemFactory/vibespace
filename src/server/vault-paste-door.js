@@ -88,12 +88,14 @@ const MORE_WORDS = Object.freeze({
   login_totp_unknown: 'no two-step code of that name is in the vault — pick one from its list, or add it with «Two-step code…»',
   // lane totp-request-card
   totp_no_door: 'this server keeps no two-step codes — nothing was asked',
+  // lane lg-vault-file (B-0830 U2)
+  file_in_flight: 'that file is still being saved — wait for its answer',
 });
 const STATUS = Object.freeze({
   unauthorized: 401, job_no_use: 403, 'todos-unread': 503, request_quiet: 429, too_many_requests: 429, unfiled: 503, ask_unknown: 404, ask_settled: 409, login_update_open: 409,
   bad_answer: 400, vault_use_marks_unread: 503, vault_grants_unread: 503, vault_locked: 423, vault_not_set_up: 409, invalid_value: 400, store_failed: 500, value_required: 400, value_too_long: 400, entry_unknown_id: 404,
   entry_unknown: 404, words_not_here: 400, words_same: 409, words_pending: 409,   // lane vault-entry-description
-  totp_no_door: 409, totp_bad_name: 400, totp_words: 400, totp_host: 400, exists: 409, bad_uri: 400, hotp_unsupported: 400, bad_seed: 400, seed_too_short: 400, bad_digits: 400, bad_period: 400, bad_algorithm: 400, bad_text: 400, bad_name: 400, name_required: 400, bad_way: 400,   // lane totp-request-card (the two-step add door's own codes)
+  totp_no_door: 409, file_in_flight: 409, totp_bad_name: 400, totp_words: 400, totp_host: 400, exists: 409, bad_uri: 400, hotp_unsupported: 400, bad_seed: 400, seed_too_short: 400, bad_digits: 400, bad_period: 400, bad_algorithm: 400, bad_text: 400, bad_name: 400, name_required: 400, bad_way: 400,   // lane totp-request-card (the two-step add door's own codes)
   login_no_door: 409, login_channel_unmediated: 409, login_totp_unknown: 400, login_site_required: 400, login_one_site: 400, login_bad_origin: 400, login_words: 400, login_password_lines: 400, login_bad_user: 400, bad_totp: 400, not_written: 500, unreadable: 500,   // lane login-request-card (+ the add door's own codes + r29 channel law)
 });
 const named = (code, extra = {}) => ({ ok: false, code, words: MORE_WORDS[code] || P.WORDS[code] || code, ...extra });
@@ -119,10 +121,11 @@ function create({ vault, integrations = null, userTodos = null, deliver = null, 
   const open = new Map();      // requestId → { requestId, todoId, conv, scope, sessionKey, who, words, purpose, target, place }
   const quiet = new Map();     // `${conv}\n${place}` → until (after a refusal)
   const settled = new Set();   // requestIds answered here (ask_settled vs ask_unknown) — bounded
+  const filing = new Set();   // lane lg-vault-file (B-0830 U2): requestIds whose FILE is being sealed now (filePut is off the loop)
   const settling = new Set();  // item ids this door resolves itself (its own onStatus is not a refusal)
   let indexed = false;
   const audit = (event, line) => { try { vault.audit(event, line); } catch (e) { log(`the audit line could not be written (${e.message})`); } };
-  const placeOf = (t) => (t.kind === 'field' ? `field:${P.intoOf(t)}` : t.kind === P.LOGIN_KIND ? (t.update ? `login-update:${t.update}` : `login:${t.origin}`) : t.kind === P.TOTP_KIND ? `totp:${String(t.label).toLowerCase()}` : `entry:${String(t.label).toLowerCase()}`);   // totp: lane totp-request-card (its name, else the agent's words)   // login: lane login-request-card (its ONE site)
+  const placeOf = (t) => (t.kind === 'field' ? `field:${P.intoOf(t)}` : t.kind === P.LOGIN_KIND ? (t.update ? `login-update:${t.update}` : `login:${t.origin}`) : t.kind === P.TOTP_KIND ? `totp:${String(t.label).toLowerCase()}` : t.kind === 'entry' && t.entryKind === P.FILE_KIND ? `file:${String(t.label).toLowerCase()}` : `entry:${String(t.label).toLowerCase()}`);   // totp: lane totp-request-card (its name, else the agent's words)   // login: lane login-request-card (its ONE site)   // file: lane lg-vault-file (B-0830 U2)
   const recordOf = (it) => {
     const a = it && it.action;
     if (!a || a.type !== P.ACTION_TYPE || !P.REQUEST_ID_RE.test(String(a.requestId || ''))) return null;
@@ -263,7 +266,7 @@ function create({ vault, integrations = null, userTodos = null, deliver = null, 
    * THE OWNER ANSWERS (the route: a person on this page; the value already taken off the request body).
    * answer 'store' + value ⇒ the ONE writer of the place · 'deny' ⇒ refused. → { ok: true, outcome, … } | a refusal.
    */
-  function answer(requestId, { answer: a, value = null, by = 'user', person = false, name, note, login = null, totp: two = null } = {}) {   // totp: lane totp-request-card — { uri | seed + digits / period / algorithm, name, allow } (the link and the seed taken off the body by the route)   // login: lane login-request-card — { username, password, totpName, allow } (the password taken off the body by the route)
+  function answer(requestId, { answer: a, value = null, by = 'user', person = false, name, note, login = null, totp: two = null, file = null } = {}) {   // file: lane lg-vault-file — { bytes (a Buffer, taken off the body by the route), filename, size }   // totp: lane totp-request-card — { uri | seed + digits / period / algorithm, name, allow } (the link and the seed taken off the body by the route)   // login: lane login-request-card — { username, password, totpName, allow } (the password taken off the body by the route)
     const id = String(requestId || '');
     index();
     const q = open.get(id);
@@ -278,6 +281,7 @@ function create({ vault, integrations = null, userTodos = null, deliver = null, 
     if (a !== 'store') return named('bad_answer');
     if (q.target && q.target.kind === P.LOGIN_KIND) return answerLogin(q, id, login || {}, { by, mark });   // lane login-request-card
     if (q.target && q.target.kind === P.TOTP_KIND) return answerTotp(q, id, two || {}, { by, mark });   // lane totp-request-card
+    if (q.target && q.target.kind === 'entry' && q.target.entryKind === P.FILE_KIND) return answerFile(q, id, file || {}, { by, mark, name, note });   // lane lg-vault-file
     const vv = P.valueOf(value);
     if (!vv.ok) return vv;
     if (!q.target) { settle(q, 'refused', { why: 'gone' }); return named('ask_unknown'); }   // its place left the registry since it was filed
@@ -324,6 +328,37 @@ function create({ vault, integrations = null, userTodos = null, deliver = null, 
     return { ok: true, outcome: 'stored', ...(q.target.kind === 'field' ? { into: P.intoOf(q.target) } : { entry, ref }) };
   }
 
+  /** lane lg-vault-file (B-0830, design q-058 §1): THE OWNER CHOOSES A FILE on the card → the engine's filePut as the owner's
+   *  `keyfile:<id>` (provenance `pasted`: the owner gave it at an agent's ask — askedBy, the hosts the ask named, the owner's own
+   *  words), then — as a free entry's paste — ONLY its 8-hour run grant to the conversation that asked (grantPasted, host-scoped);
+   *  the receipt names the file road. A text value on a file card is refused by name; every refusal keeps the item open. */
+  async function answerFile(q, id, f, { by, mark, name, note }) {
+    if (filing.has(id)) return named('file_in_flight');   // a second press while the first file is being sealed (the seal is off the loop)
+    const st = vault.state();
+    if (st !== 'unlocked') return named(st === 'locked' ? 'vault_locked' : 'vault_not_set_up');
+    if (!Buffer.isBuffer(f.bytes)) return { ok: false, code: 'file_empty', words: VF.WORDS.file_empty };
+    const fname = VF.cleanName(f.filename);
+    if (!fname) return { ok: false, code: 'file_name_bad', words: VF.WORDS.file_name_bad };
+    const ow = P.wordsOf({ name: name === '' ? undefined : name, note });
+    if (!ow.ok) return ow;
+    const who = VB.actorName(q.who, 'a conversation');
+    const label = ow.name !== undefined ? ow.name : q.target.label, desc = ow.note !== undefined ? ow.note : (q.target.note || '');
+    const entry = `${VF.KEYFILE_PREFIX}${crypto.randomBytes(5).toString('hex')}`;
+    filing.add(id);
+    let r;
+    try { r = await vault.filePut(entry, f.bytes, { filename: fname, prov: 'pasted', actor: who, label, note: (desc || `Asked for by ${who}: ${q.purpose}`).slice(0, P.LIMITS.note), noteShared: true, hosts: q.target.hosts || [], askedBy: { conv: q.conv, name: who } }); } finally { filing.delete(id); }
+    if (!r || !r.ok) { const c = String((r && r.code) || ''); return c.includes('vault_locked') ? named('vault_locked') : VF.WORDS[c] ? { ok: false, code: c, words: VF.WORDS[c] } : named('store_failed'); }
+    if (open.get(id) !== q) { audit('vault-file-added', { by: String(by).slice(0, 40), entry, size: r.file.size, kind: r.file.kind, requestId: id, after: 'the request ended while its file was sealed' }); return { ok: true, outcome: 'stored', entry, ref: `vault://secrets/${entry}/file`, file: r.file, late: true }; }   // withdrawn or answered meanwhile: the owner's file stays, an entry of theirs; nobody is told or granted
+    const ref = `vault://secrets/${entry}/file`;
+    let grantHours = null;
+    if (grantsAsker() && vaultRun && typeof vaultRun.grantPasted === 'function') { try { const g = vaultRun.grantPasted({ scope: q.scope, ref, purpose: q.purpose, hosts: (q.target && q.target.hosts) || [], by, requestId: id }); if (g && g.ok) grantHours = g.hours || null; } catch (e) { log(`${q.requestId}: the asker's run grant was not written (${(e && e.code) || 'error'}) — the file is stored`); } }
+    let receipt = null;
+    try { receipt = (vault.noteUse(entry, { by: 'agent', door: 'paste', conv: q.scope }, { outcome: 'ok', purpose: q.purpose, actor: who }) || {}).receipt || null; } catch { /* the store answered: the use line is the audit's */ }
+    audit('vault-secret-stored', { by: String(by).slice(0, 40), conv: q.scope, requestId: id, place: entry, receipt, file: { size: r.file.size, kind: r.file.kind } });   // the name, the size, the kind — never a byte
+    mark();
+    settle(q, 'stored', { ref, grantHours, receipt, encrypted: r.file.encrypted === true });
+    return { ok: true, outcome: 'stored', entry, ref, file: r.file, ...(r.file.encrypted ? { encrypted: VF.WORDS.encrypted_kept } : {}) };
+  }
   /** lane login-request-card: THE OWNER TYPES A WEBSITE LOGIN on the card → THE web-login door's ONE writer and validator
    *  (logins.addOwn — the site from the REQUEST, never the body; the add door's own refusals by name). First, here: the vault's
    *  state, the password's line rule (P.loginAnswerOf) and a two-step NAME that names no entry (the add door checks its shape

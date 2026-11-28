@@ -12687,6 +12687,16 @@ export default {
   "saved to the vault": "保管庫に保存済み",
   "the field does not accept that value": "このフィールドはその値を受け付けません",
   "{who} asks you for a secret: {words}": "{who} がシークレットを求めています：{words}",
+  // lane lg-vault-file (B-0830): an agent asks for a FILE — its card and its file box
+  "{who} asks you for a file: {words}": "{who} がファイルを求めています：{words}",
+  "Choose the file below (up to 1 MB) and press Save to vault — it goes straight into the vault. The agent is told only that it is stored and where, never its contents.": "下でファイルを選び（最大 1 MB）、「保管庫に保存」を押してください — そのまま保管庫に入ります。エージェントには保存されたことと場所だけが伝わり、内容は伝わりません。",
+  "A file for the vault": "保管庫に入れるファイル",
+  "Opens a file box — the file goes straight into the vault; the agent is told only that it is there": "ファイル欄を開きます — ファイルはそのまま保管庫に入り、エージェントには保存されたことだけが伝わります",
+  "It said it needs it for: {hosts}. If you save the file, the conversation that asked may use it in commands to those hosts for 8 hours — a command to any other host still shows you its card, and a new kind of command whose destination cannot be read still shows you its card too; a vault lock ends it. To let it be used without that limit, turn on «Usable by agent runs» on its row in the Vault window.": "{hosts} に使うと言っています。ファイルを保存すると、依頼した会話はそのホストへのコマンドで 8 時間これを使えます — 他のホストへのコマンドや宛先を読めない新しい種類のコマンドでは、これまでどおりカードが表示されます。保管庫をロックすると終了します。制限なしで使わせるには、保管庫ウィンドウのその行で「エージェントの実行で使用可」をオンにしてください。",
+  "If you save the file, the conversation that asked may use it, but every command still shows you its card (it named no hosts); a vault lock ends it. To let it be used without a card, turn on «Usable by agent runs» on its row in the Vault window.": "ファイルを保存すると、依頼した会話はこれを使えますが、コマンドごとにカードが表示されます（ホストが指定されていません）。保管庫をロックすると終了します。カードなしで使わせるには、保管庫ウィンドウのその行で「エージェントの実行で使用可」をオンにしてください。",
+  "Wrong name, or not yours to give? Refuse — the agent can ask again.": "名前が違う、またはあなたが渡すものではない？ 拒否してください — エージェントはもう一度依頼できます。",
+  "Saved to the vault — the agent is told it is there, never its contents": "保管庫に保存しました — エージェントには保存されたことだけが伝わり、内容は伝わりません",
+  "Saved to the vault — it needs its passphrase, which a command run with it must have (VibeSpace never types it)": "保管庫に保存しました — パスフレーズが必要です。これを使って実行するコマンドにはそのパスフレーズが必要です（VibeSpace が入力することはありません）",
   // lane grants-unify: the picker's «除了» row
   "Except (optional)": "除外（任意）",
   "Except: {n} left out": "除外：{n} 件",

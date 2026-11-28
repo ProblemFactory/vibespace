@@ -21,6 +21,7 @@ import { fieldWhole } from '../inbox-origin.js';   // B-76dc: the ONE answer to 
 import { linkedHtml, maskedLinkNote } from './foryou-links.js';   // lane login-request-card r3: THE item's words renderer in the dialog (a masked link = its words + THE note)
 import { escHtml } from './utils.js';
 import { showTotpAddDialog, totpFields } from './vault-totp-row.js';   // lane login-request-card: «Two-step code…» = THE 两步验证… dialog · lane totp-request-card: its field set (THE two-step card)
+import { filePickEl, fileRefusalWords } from './vault-file-row.js';   // lane lg-vault-file: THE file box (the 文件… door's own) and its refusals' words
 
 export const SECRET_ACTION = 'secret-request';
 /** Is this For-you item an agent's request for a secret (still answerable — it names its request)? */
@@ -29,6 +30,8 @@ export const isSecretAsk = (i) => !!(i && i.action && i.action.type === SECRET_A
 export const isLoginAsk = (i) => isSecretAsk(i) && i.action.kind === 'login';
 /** lane totp-request-card: …for a TWO-STEP CODE (src/vault-paste.js TOTP_KIND)? */
 export const isTotpAsk = (i) => isSecretAsk(i) && i.action.kind === 'totp';
+/** lane lg-vault-file: …for a FILE (src/vault-paste.js FILE_KIND)? */
+const isFileAsk = (i) => isSecretAsk(i) && i.action.kind === 'file';
 const mk = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 const btn = (label, cls) => { const b = mk('button', cls, label); b.type = 'button'; return b; };
 
@@ -64,6 +67,7 @@ const ENTRY_KEY = 'Where it goes: a new vault entry «{label}» ({kind})', NOTE_
  *  entry's name and description as the agent proposed them, above the field — the owner's to edit before saving (the owner's words win). */
 export function secretBoxEl(item) {
   if (isTotpAsk(item)) return totpBoxEl(item);   // lane totp-request-card
+  if (isFileAsk(item)) return fileBoxEl(item);   // lane lg-vault-file
   if (isLoginAsk(item)) return awayBoxEl(item) || (item.action && item.action.update ? loginUpdateBoxEl(item) : loginBoxEl(item));   // B-ab6c: an update ask's card   // lane login-request-card (r3: one answerable box — a moved card stands in its own window)
   const box = mk('div', 'ut-secret');
   box.dataset.req = String(item.action.requestId);
@@ -94,6 +98,47 @@ export function secretBoxEl(item) {
   applySecretBox(box);
   return box;
 }
+/** lane lg-vault-file (B-0830, design q-058 §1): THE FILE CARD's box — the new entry's name and description as the agent proposed
+ *  them (the owner's to edit; the owner's words win), THE file box (pick or drop ONE file — its size checked before it is read;
+ *  the bytes held by this box only until Save sends them), Save to vault / Refuse, and the state line. */
+function fileBoxEl(item) {
+  const box = mk('div', 'ut-secret ut-secret-file');
+  box.dataset.req = String(item.action.requestId);
+  box.dataset.target = 'file';
+  const meta = mk('div', 'ut-secret-meta');
+  const name = mk('input', 'vault-pw ut-secret-name'); name.type = 'text'; name.maxLength = 80; name.autocomplete = 'off'; name.spellcheck = false; name.value = name.dataset.was = lineParam(item, ENTRY_KEY, 'label'); name.setAttribute('aria-label', t('Name'));
+  const desc = mk('textarea', 'vault-pw ut-secret-desc'); desc.rows = 2; desc.maxLength = 400; desc.value = desc.dataset.was = lineParam(item, NOTE_KEY, 'note'); desc.setAttribute('aria-label', t('Description'));
+  desc.placeholder = t('What it is for — which system, which account, what it may do (agents that may use it read this)');
+  const lab = (w, c) => { const l = mk('label', 'ut-secret-field'); l.append(mk('span', 'ut-secret-label', w), c); return l; };
+  meta.append(lab(t('Name'), name), lab(t('Description'), desc));
+  const pick = filePickEl({ onPick: (p) => { box._file = p; if (p) applySecretBox(box, { error: '' }); }, onError: (w) => applySecretBox(box, { error: w || '' }) });
+  const row = mk('div', 'ut-secret-row');
+  const save = btn(t('Save to vault'), 'ut-act ut-secret-save'), deny = btn(t('Refuse'), 'ut-act ut-secret-deny');
+  row.append(save, deny);
+  const note = mk('div', 'ut-secret-note', t('Wrong name, or not yours to give? Refuse — the agent can ask again.'));
+  box.append(meta, pick.el, row, note, stateEl());
+  applySecretBox(box);
+  return box;
+}
+/** lane lg-vault-file: the file box's press — the chosen file through the model's ONE verb (the same answer door); a refusal keeps
+ *  the box and its file, said in the box. */
+async function submitFileBox(model, item, box, answer) {
+  const nameEl = box.querySelector('input.ut-secret-name'), descEl = box.querySelector('textarea.ut-secret-desc');
+  const f = box._file || null;
+  if (answer === 'store' && !f) { applySecretBox(box, { error: t('Choose a file first') }); return false; }
+  const extra = answer === 'store' ? { file: f, name: nameEl ? nameEl.value : undefined, note: descEl ? descEl.value.replace(/\s*[\r\n]+\s*/g, ' ') : undefined } : {};
+  box.dataset.busy = '1';
+  box.querySelectorAll('button').forEach((b) => { b.disabled = true; });
+  let done = false;
+  try {
+    done = await model.runAction(item, answer, { ...extra, onRefusal: (code, r) => applySecretBox(box, { error: /^file_|^bytes_bad$/.test(String(code || '')) ? fileRefusalWords(code) : refusalSay(code, r) }) });
+  } finally {
+    delete box.dataset.busy;
+    box.querySelectorAll('button').forEach((b) => { b.disabled = false; });
+  }
+  if (done) box._file = null;
+  return !!done;
+}
 /** r3 (law B): the card already stands in its own form window (moved there with what was typed) ⇒ the surface that redraws its
  *  row draws THIS line instead of a second, empty box — «Show it» brings that window up, or draws the box again here when that
  *  window was closed unanswered. → the line | null (no moved card). */
@@ -121,7 +166,7 @@ function detachLoginBox(box, item) {
 /** r3 (law C): did the person type anything into this box? — a login's user name, password or two-step name; a pasted value;
  *  a new entry's name or description changed from the agent's (`data-was`). The read-only site and the tick are no typing. */
 function boxTyped(box) {
-  return [...box.querySelectorAll('input, textarea')].some((i) => !i.readOnly && i.type !== 'checkbox' && i.type !== 'hidden' && i.value !== (i.dataset.was ?? ''));
+  return !!box._file || [...box.querySelectorAll('input, textarea')].some((i) => !i.readOnly && i.type !== 'checkbox' && i.type !== 'hidden' && i.value !== (i.dataset.was ?? ''));   // lane lg-vault-file: a chosen file is typed too
 }
 /** The box's state line (the vault locked / not set up — each with its door — or the last refusal's words). */
 function stateEl() {
@@ -325,7 +370,7 @@ export function applySecretBox(box, { error } = {}) {
   if (!box) return;
   if (error !== undefined) box.dataset.error = error || '';
   const f = vaultFacts() || {}, st = f.state || '';
-  const entry = box.dataset.target === 'entry' || box.dataset.target === 'login' || box.dataset.target === 'totp';   // a free entry, a website login or a two-step code needs the vault set up
+  const entry = box.dataset.target === 'entry' || box.dataset.target === 'login' || box.dataset.target === 'totp' || box.dataset.target === 'file';   // a free entry, a website login, a two-step code or a file (lane lg-vault-file) needs the vault set up
   const locked = st === 'locked', notSetUp = st === 'not_set_up' && entry;
   const say = locked ? t('The vault is locked (vault_locked) — unlock it, then save') : notSetUp ? t('The vault is not set up yet — set its second password, then save') : (box.dataset.error || '');
   const words = box.querySelector(':scope > .ut-secret-state > .ut-secret-words');
@@ -356,6 +401,7 @@ function refusalSay(code, r) {
 export async function submitSecretBox(model, item, box, answer) {
   if (!model || !item || !box || box.dataset.busy === '1') return false;
   if (box.dataset.target === 'login') return submitLoginBox(model, item, box, answer);   // lane login-request-card
+  if (box.dataset.target === 'file') return submitFileBox(model, item, box, answer);   // lane lg-vault-file
   if (box.dataset.target === 'totp' && answer === 'store') return submitTotpBox(model, item, box);   // lane totp-request-card
   const input = box.querySelector('input.ut-secret-input');
   const value = answer === 'store' && input ? input.value : null;
@@ -423,8 +469,8 @@ async function submitTotpBox(model, item, box) {
 }
 
 /** The answer's toast + the box's refusal (the model's runAction hands the refusal back through `onRefusal`). */
-export async function postSecretAnswer(item, answer, { value = null, name, note, login = null, totp = null, onRefusal = null } = {}) {   // totp: lane totp-request-card — the two-step field set's body + the tick
-  const body = answer === 'store' ? (totp ? { answer, totpLink: totp.uri, totpSeed: totp.seed, totp: { name: totp.name, digits: totp.digits, period: totp.period, algorithm: totp.algorithm }, allow: totp.allow === true } : login ? { answer, ...login } : { answer, value, ...(typeof name === 'string' ? { name } : {}), ...(typeof note === 'string' ? { note } : {}) }) : { answer };   // name / note: lane vault-entry-description · login: lane login-request-card (its password as `loginPassword` — the route takes it off the body)
+export async function postSecretAnswer(item, answer, { value = null, name, note, login = null, totp = null, file = null, onRefusal = null } = {}) {   // file: lane lg-vault-file — { name, size, b64 } (the file box's)   // totp: lane totp-request-card — the two-step field set's body + the tick
+  const body = answer === 'store' && file ? { answer, bytes: file.b64, filename: file.name, size: file.size, ...(typeof name === 'string' ? { name } : {}), ...(typeof note === 'string' ? { note } : {}) } : answer === 'store' ? (totp ? { answer, totpLink: totp.uri, totpSeed: totp.seed, totp: { name: totp.name, digits: totp.digits, period: totp.period, algorithm: totp.algorithm }, allow: totp.allow === true } : login ? { answer, ...login } : { answer, value, ...(typeof name === 'string' ? { name } : {}), ...(typeof note === 'string' ? { note } : {}) }) : { answer };   // name / note: lane vault-entry-description · login: lane login-request-card (its password as `loginPassword` — the route takes it off the body)
   const r = await fetchJson(`/api/vault/secret-requests/${encodeURIComponent(item.action.requestId)}/answer`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   if (r && r.ok && totp && r.outcome === 'stored') { showToast(r.allowed ? t('Saved «{name}» — the agent may read its current code while it runs; it never sees the seed', { name: r.name }) : totp.allow ? (r.whyNot && r.whyNot !== 'not_running' ? t('Saved «{name}», but its code was not given — give it in Vault ▸ Two-step codes ▸ Use for…', { name: r.name }) : t('Saved «{name}», but its code was not given — that conversation was not running; give it in Vault ▸ Two-step codes ▸ Use for…', { name: r.name })) : t('Saved «{name}» — the agent cannot read its code until you give it', { name: r.name }), totp.allow && !r.allowed ? { type: 'error' } : undefined); return true; }   // lane totp-request-card
   if (r && r.ok && login && r.outcome === 'stored' && r.joined) {   // one login, several sites: the use road's answer
@@ -435,6 +481,7 @@ export async function postSecretAnswer(item, answer, { value = null, name, note,
     return true;
   }
   if (r && r.ok && login && r.outcome === 'stored') { showToast(r.allowed ? t('Saved to the vault — the agent may sign in with it on that site; VibeSpace never hands it the password') : login.allow ? t('Saved to the vault, but the permission could not be written — allow it in Vault ▸ Web logins ▸ Use for…') : t('Saved to the vault — the agent cannot sign in with it until you allow it'), login.allow && !r.allowed ? { type: 'error' } : undefined); return true; }   // lane login-request-card
+  if (r && r.ok && file && r.outcome === 'stored') { showToast(r.encrypted ? t('Saved to the vault — it needs its passphrase, which a command run with it must have (VibeSpace never types it)') : t('Saved to the vault — the agent is told it is there, never its contents')); return true; }   // lane lg-vault-file
   if (r && r.ok) { showToast(r.outcome === 'stored' ? t('Saved to the vault — the agent is told it is there, never the value') : item && item.action && item.action.update ? t('The agent is told the stored password still works') : t('Refused — the agent is told on its next turn')); return true; }
   const code = r && r.code;
   if (typeof onRefusal === 'function') { try { onRefusal(code, r); } catch { } }
@@ -503,7 +550,7 @@ export function showSecretPasteDialog(model, item, { words = '', detail = '', pl
   const press = async (answer) => { if (await submitSecretBox(model, item, box, answer)) close(); };
   const fieldOf = () => box.querySelector('input.ut-secret-input');
   // r3 (law C): the unsaved question covers EVERYTHING a person typed into the box (boxTyped), not the password alone
-  const { dialog, body, close, raised } = createModalShell({ id: 'vault-paste-dialog', key: item && item.id, beside: true, title: isLoginAsk(item) ? t('A website login for the vault') : t('Paste a secret into the vault'), dialogClass: 'vault-paste-dialog', escapeToClose: true,
+  const { dialog, body, close, raised } = createModalShell({ id: 'vault-paste-dialog', key: item && item.id, beside: true, title: isLoginAsk(item) ? t('A website login for the vault') : isFileAsk(item) ? t('A file for the vault') : t('Paste a secret into the vault'), dialogClass: 'vault-paste-dialog', escapeToClose: true,
     unsaved: { isDirty: () => boxTyped(box), save: () => press('store'), discard: () => { const f = fieldOf(); if (f) f.value = ''; } }, kind: 'form' });
   if (raised) return null;   // raised: the same subject's form, as it was   // a pasted value never vanishes without a word — nor stays in a closed dialog
   const planEl = plan || mk('div', null);

@@ -39,6 +39,8 @@ vibespace-vault request "<what you need>" --purpose "<why>" [--into <row>.<field
                                     ask the user to PASTE a secret you do not have — a masked box in their For you tray
 vibespace-vault request "<what you need>" --purpose "<why>" --kind login --host https://<site>
                                     ask the user for a WEBSITE LOGIN on ONE site — the Vault's own login form on one card
+vibespace-vault request "<what you need>" --purpose "<why>" --kind file [--name <label>] [--note "<what it is for>"] [--host <h>[,<h>…]]
+                                    ask the user for a FILE you do not have (an SSH key, a certificate, a kubeconfig) — a file box on their card
 vibespace-vault request "<what you need>" --purpose "<why>" --kind totp [--name <name>]
                                     ask the user for a TWO-STEP CODE — the Vault's own two-step fields on one card
 vibespace-vault uses                your grants (standing ones too), your open requests, your own uses (entry, purpose, when, outcome, receipt)

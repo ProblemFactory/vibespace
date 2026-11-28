@@ -415,9 +415,12 @@ console.log('④ RED CONTROLS (in memory)');
   const usage = realRead('data/bin/vibespace-vault');
   // lane login-request-card: THE REQUEST surface — its doors mounted, its kind in the CLI's usage, the verdict landing the family's own target
   const noAnswer = census(VK.FAMILIES, factsOf(treeOf({ 'src/routes/vault.js': routes.replace("app.post('/api/vault/secret-requests/:id/answer',", "app.post('/api/vault/secret-requests/:id/answer-gone',") })));
-  ok(noAnswer.problems.length === 4 && noAnswer.problems.every((p) => /^(free-secret|integration|web-login|totp)·request: the request door «POST \/api\/vault\/secret-requests\/:id\/answer» is not mounted$/.test(p)), 'the owner\'s answer door unmounted ⇒ RED on every kind an agent may ask for (free entry, Integrations field, website login)', noAnswer.problems);
+  ok(noAnswer.problems.length === 5 && noAnswer.problems.every((p) => /^(free-secret|integration|web-login|totp|owner-file)·request: the request door «POST \/api\/vault\/secret-requests\/:id\/answer» is not mounted$/.test(p)), 'the owner\'s answer door unmounted ⇒ RED on every kind an agent may ask for (free entry, Integrations field, website login)', noAnswer.problems);
   const noLoginKind = census(VK.FAMILIES, factsOf(treeOf({ 'data/bin/vibespace-vault': usage.split('--kind login').join('--kind site').split('|login]').join(']').split('|login|').join('|') })));
   ok(noLoginKind.problems.length === 1 && /^web-login·request: vibespace-vault's usage names no «--kind login»$/.test(noLoginKind.problems[0]), 'the login kind gone from the CLI\'s usage ⇒ RED naming web-login·request', noLoginKind.problems);
+  // lane lg-vault-file: the FILE kind gone from the CLI's usage ⇒ RED naming owner-file·request (the error line's kind list too)
+  const noFileKind = census(VK.FAMILIES, factsOf(treeOf({ 'data/bin/vibespace-vault': usage.split('--kind file').join('--kind blob').split('|file|').join('|') })));
+  ok(noFileKind.problems.length === 1 && /^owner-file·request: vibespace-vault's usage names no «--kind file»$/.test(noFileKind.problems[0]), 'the file kind gone from the CLI\'s usage ⇒ RED naming owner-file·request', noFileKind.problems);
   const wlf = VK.FAMILIES.find((f) => f.id === 'web-login');
   const misLanded = census(VK.FAMILIES.map((f) => (f.id === 'web-login' ? { ...wlf, surfaces: { ...wlf.surfaces, request: { ...wlf.surfaces.request, kinds: ['password'], site: undefined } } } : f)), real);
   ok(misLanded.problems.length === 1 && /^web-login·request: a request of .* lands «entry», not «login»$/.test(misLanded.problems[0]), 'a family whose request lands another kind\'s target (web-login asking for a password lands a free entry) ⇒ RED', misLanded.problems);
@@ -426,7 +429,7 @@ console.log('④ RED CONTROLS (in memory)');
   // lane totp-request-card (fb-251bb41646): EVERY KIND THE PASTE ROAD TAKES IS ONE FAMILY'S REQUEST — the kinds the PURE verdict
   // accepts (a free entry's three, a website login, a two-step code) each declared by exactly ONE family's `request.kinds`: a kind
   // the road takes with no family that declares it (the totp row left at NONE) is RED by name, and so is a kind two families claim
-  const roadKinds = [...PASTE.ENTRY_KINDS, PASTE.LOGIN_KIND, PASTE.TOTP_KIND];
+  const roadKinds = [...PASTE.ENTRY_KINDS, PASTE.LOGIN_KIND, PASTE.TOTP_KIND, PASTE.FILE_KIND];   // lane lg-vault-file: + a FILE (U2); `decrypt` is a door on an entry that exists, no kind of a family's (U3b)
   const kindsCross = (families) => {
     const problems = [];
     for (const k of roadKinds) {
@@ -438,7 +441,7 @@ console.log('④ RED CONTROLS (in memory)');
     return problems;
   };
   const cross = kindsCross(VK.FAMILIES);
-  ok(cross.length === 0 && roadKinds.length === 5, `every kind the paste road takes is ONE family's request (${roadKinds.join(' · ')})`, cross);
+  ok(cross.length === 0 && roadKinds.length === 6, `every kind the paste road takes is ONE family's request (${roadKinds.join(' · ')})`, cross);
   const totpRow = VK.FAMILIES.find((f) => f.id === 'totp');
   const totpNone = kindsCross(VK.FAMILIES.map((f) => (f.id === 'totp' ? { ...totpRow, surfaces: { ...totpRow.surfaces, request: { none: 'a two-step seed is added in 添加… ▸ 两步验证…' } } } : f)));
   ok(totpNone.length === 1 && /^the paste road takes --kind totp but no family's request declares it$/.test(totpNone[0]), 'RED CONTROL: the totp row\'s request back to NONE (as it stood before the owner\'s yes, fb-251bb41646) ⇒ RED naming --kind totp', totpNone);

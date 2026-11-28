@@ -123,7 +123,10 @@ function secretRowOf(s, { machineName = (k) => k, providerName = (k) => k } = {}
   // and says the file's facts (its name, its size, its kind, a passphrase it needs) — never a byte; field `file`
   if (KEYFILE_RE.test(name)) {
     const f = s && s.file ? VF.publicFactsOf(s.file) : null;
-    return { entry: name, field: 'file', kind: 'file', label: String((s && s.label) || (f && f.name) || name.slice(8)), detail: String((s && s.note) || ''), note: String((s && s.note) || ''), noteShared: !!(s && s.noteShared === true), createdAt: at, ...(f ? { file: f, bytes: f.size } : {}) };
+    // U2 (adversarial read r1): a file the owner gave at an agent's ASK says so — «asked for by <the conversation>», the hosts it named (the search, «Who may use it»)
+    const asked = s && s.askedBy && typeof s.askedBy === 'object' && s.askedBy.conv ? { conv: clip(s.askedBy.conv, 160), name: clip(s.askedBy.name, 80) } : null;
+    const hosts = Array.isArray(s && s.hosts) ? s.hosts.map((h) => clip(h, 253)).filter(Boolean).slice(0, 16) : [];
+    return { entry: name, field: 'file', kind: 'file', label: String((s && s.label) || (f && f.name) || name.slice(8)), detail: String((s && s.note) || ''), note: String((s && s.note) || ''), noteShared: !!(s && (s.noteShared === true || asked)), createdAt: at, ...(f ? { file: f, bytes: f.size } : {}), ...(asked ? { origin: 'request', askedBy: asked } : {}), ...(hosts.length ? { hosts } : {}) };
   }
   const wl = WEB_LOGIN_RE.exec(name);
   if (wl) { const src = Object.prototype.hasOwnProperty.call(LOGIN_SOURCES, s && s.kind) ? s.kind : 'owner'; const p = LOGIN_SOURCES[src]; return { entry: name, field: 'password', kind: 'login', label: `${wl[2]} · ${wl[1].replace(/^https:\/\//, '')}`, detail: p.label, createdAt: at, ...(p.origin ? { origin: p.origin } : {}), ...(src !== 'owner' ? { provenance: { by: 'agent', prov: src, sawPlaintext: p.sawPlaintext, actor: (s && s.actor) || null, owner: (s && s.owner) || null } } : {}) }; }   // lane browser-login (+ lane vault-agent-own: the conversation that stored it, `owner`)

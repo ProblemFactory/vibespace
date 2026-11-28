@@ -12688,6 +12688,16 @@ export default {
   "saved to the vault": "已存入保险库",
   "the field does not accept that value": "这个字段不接受这个值",
   "{who} asks you for a secret: {words}": "{who} 请你提供一个密钥：{words}",
+  // lane lg-vault-file (B-0830): an agent asks for a FILE — its card and its file box
+  "{who} asks you for a file: {words}": "{who} 向你要一个文件：{words}",
+  "Choose the file below (up to 1 MB) and press Save to vault — it goes straight into the vault. The agent is told only that it is stored and where, never its contents.": "在下面选择文件（最大 1 MB），然后点「存入保险库」——它直接进保险库。agent 只会被告知已存好、存在哪里，看不到内容。",
+  "A file for the vault": "存入保险库的文件",
+  "Opens a file box — the file goes straight into the vault; the agent is told only that it is there": "打开文件框——文件直接进保险库；agent 只会被告知它在那里",
+  "It said it needs it for: {hosts}. If you save the file, the conversation that asked may use it in commands to those hosts for 8 hours — a command to any other host still shows you its card, and a new kind of command whose destination cannot be read still shows you its card too; a vault lock ends it. To let it be used without that limit, turn on «Usable by agent runs» on its row in the Vault window.": "它说需要用于：{hosts}。保存文件后，发起请求的对话可以在 8 小时内把它用于发往这些主机的命令——发往其他主机的命令仍会给你看卡片，读不出目标的新类命令也会；锁定保险库会结束授权。要不受此限制，请在保险库窗口中打开它那一行的「可供 agent 运行使用」。",
+  "If you save the file, the conversation that asked may use it, but every command still shows you its card (it named no hosts); a vault lock ends it. To let it be used without a card, turn on «Usable by agent runs» on its row in the Vault window.": "保存文件后，发起请求的对话可以使用它，但每条命令仍会给你看卡片（它没有指明主机）；锁定保险库会结束授权。要不经卡片就能使用，请在保险库窗口中打开它那一行的「可供 agent 运行使用」。",
+  "Wrong name, or not yours to give? Refuse — the agent can ask again.": "名字不对，或者不该由你提供？请拒绝——agent 可以重新请求。",
+  "Saved to the vault — the agent is told it is there, never its contents": "已存入保险库——agent 只知道它在那里，看不到内容",
+  "Saved to the vault — it needs its passphrase, which a command run with it must have (VibeSpace never types it)": "已存入保险库——它需要口令，用它运行的命令必须有这个口令（VibeSpace 从不替你输入）",
   // lane grants-unify: the picker's «除了» row
   "Except (optional)": "除了（可选）",
   "Except: {n} left out": "除了：{n} 个已排除",

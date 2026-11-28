@@ -89,6 +89,11 @@ const USAGE = [
   '                             they type the user name, the password and an optional two-step code into the card; it lands as a web',
   '                             login only that site is ever filled with — VibeSpace never hands you the password. Your next turn says',
   '                             stored (and whether this conversation may sign in with it: vibespace-browser fill <@ref> --vault <site>/password) or refused.',
+  '  vibespace-vault request "<what you need>" --purpose "<why>" --kind file [--name <label>] [--note "<what it is for>"] [--host <h>[,<h>…]]',
+  '                             ask the user for a FILE you do not have (an SSH key, a certificate, a kubeconfig, a licence file —',
+  '                             up to 1 MB; lane lg-vault-file): ONE card with a file box — they choose the file, it goes straight',
+  '                             into the vault, never to you. Your next turn says stored and the road: vibespace-vault run --file',
+  '                             KEY=<its vault:// reference> -- <command> … \'$VAULT_FILE{KEY}\' (a 0600 file for that run only).',
   '  vibespace-vault request "<what you need>" --purpose "<why>" --kind login --update web-login:https://<site>#<user>',
   '                             ask the user for the NEW password of a stored website login THIS conversation may use, named by the',
   '                             reference you fill with (B-ab6c) — when its stored password no longer signs in. The card says it is',
@@ -241,7 +246,7 @@ async function standingCmd(positional, out) {
  *  comes back — the receipt at the next turn says where it went). The hub judges every word (one spelling, CLI on any host). */
 async function pasteCmd(words, out) {
   if (out['--for'] !== undefined) { console.error('vibespace-vault: in a paste request the purpose is --purpose "<why>" and the place is --into <row>.<field> (or --kind / --name for a new entry); --for belongs to request <vault://…>'); process.exit(2); }
-  if (out['--purpose'] === undefined) { console.error('vibespace-vault: request "<what you need>" --purpose "<what you will do with it>" [--into <row>.<field> | --kind api-key|password|secret|login|totp] [--name <label>] — a website login: --kind login --host https://<site>'); process.exit(2); }
+  if (out['--purpose'] === undefined) { console.error('vibespace-vault: request "<what you need>" --purpose "<what you will do with it>" [--into <row>.<field> | --kind api-key|password|secret|file|login|totp] [--name <label>] — a website login: --kind login --host https://<site>'); process.exit(2); }
   const body = { words, purpose: out['--purpose'] };
   if (out['--into'] !== undefined) body.into = out['--into'];
   if (out['--kind'] !== undefined) body.kind = out['--kind'];
@@ -254,8 +259,8 @@ async function pasteCmd(words, out) {
   const isTotp = Object.prototype.hasOwnProperty.call(t, 'totp');   // lane totp-request-card
   const where = t.update ? `the new password of the website login ${t.update} (the card says it is your claim; the user may answer «It still works») — VibeSpace never hands you the password` : isTotp ? `a two-step code${t.totp ? ` named «${t.totp}» (the user may change it)` : ' the user names'} — you read its current code, never the seed` : t.login ? `a website login on ${t.login} — only that site is ever filled with it; VibeSpace never hands it to you` : t.into ? `${t.into} (${t.row} › ${t.field}) — VibeSpace uses it there itself` : `a new vault entry «${t.label}» (${t.kind})${t.hosts && t.hosts.length ? ` for ${t.hosts.join(', ')}` : ''}`;   // login: lane login-request-card
   const tray = (d.tray && (d.tray.phrase || d.tray.name)) || 'their For you tray';
-  if (d.already === 'open') console.log(isTotp ? `already asked (${d.requestId}) — the two-step card still waits in ${tray}; nothing waits on it` : t.login ? `already asked (${d.requestId}) — the login card for ${t.login} still waits in ${tray}; nothing waits on it` : `already asked (${d.requestId}) — the paste box still waits in ${tray}; nothing waits on it`);
-  else if (d.filed) { console.log(isTotp ? 'asked the user for a two-step code — one card with the Vault\'s own two-step fields; nothing waits on it' : t.login ? `asked the user for a website login on ${t.login} — one card with the Vault's own login form; nothing waits on it` : `asked the user to paste it — a masked paste box; nothing waits on it`); console.log(d.filed); }   // lane chat-needs-you-card: the hub's line (the card + the tray) · lane login-request-card r3: a login's card said as what it is
+  if (d.already === 'open') console.log(isTotp ? `already asked (${d.requestId}) — the two-step card still waits in ${tray}; nothing waits on it` : t.login ? `already asked (${d.requestId}) — the login card for ${t.login} still waits in ${tray}; nothing waits on it` : t.kind === 'file' ? `already asked (${d.requestId}) — the file card still waits in ${tray}; nothing waits on it` : `already asked (${d.requestId}) — the paste box still waits in ${tray}; nothing waits on it`);
+  else if (d.filed) { console.log(isTotp ? 'asked the user for a two-step code — one card with the Vault\'s own two-step fields; nothing waits on it' : t.login ? `asked the user for a website login on ${t.login} — one card with the Vault's own login form; nothing waits on it` : t.kind === 'file' ? 'asked the user for a file — one card with a file box (they choose it; its bytes never reach you); nothing waits on it' : `asked the user to paste it — a masked paste box; nothing waits on it`); console.log(d.filed); }   // lane chat-needs-you-card: the hub's line (the card + the tray) · lane login-request-card r3: a login's card said as what it is
   else console.log(isTotp ? `asked the user for a two-step code (${d.requestId}) — one card with the Vault's own two-step fields is in ${tray}; nothing waits on it` : t.login ? `asked the user for a website login on ${t.login} (${d.requestId}) — one card with the Vault's own login form is in ${tray}; nothing waits on it` : `asked the user to paste it (${d.requestId}) — a masked paste box is in ${tray}; nothing waits on it`);
   console.log('  where it goes: ' + where);
   if (t.note) console.log('  its description: ' + t.note);   // lane vault-entry-description (the user may edit it before pasting)

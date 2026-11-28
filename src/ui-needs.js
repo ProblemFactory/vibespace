@@ -65,6 +65,7 @@ const DIRECTIONS_TRUE = Object.freeze([
     "A note for the agent (optional). Nothing is sent now. To have th",
     "A sign-in from this page comes back to 127.0.0.1 on any free por",
     "Approve access on the sign-in page (or paste the address back be",
+    "Choose the file below (up to 1 MB) and press Save to vault — it ",
     "Click for automatic placement; pick a member below to pin this c",
     "Either sign in above, or paste a key: create one at dropline.fis",
     "Finder: Cmd+K → enter the server address; any username, password",
@@ -406,7 +407,8 @@ const NOT_NEEDS = Object.freeze([
   // B-23e5 r2198 law 8: the Ctrl+G pane's refused load (src/lib/external-editor.js) — said on the pane's own path line, its one door beside it
   { why: 'B-23e5 r2198 law 8: the Ctrl+G pane\'s refused load, said on the pane\'s path line with its one door beside it — «Close editor» hands the terminal back and writes nothing over the file; the next edit from the terminal opens it again', match: /^Failed to load \{path\}: \{why\}$/ },
   { why: 'lane lg-vault-file (B-0830 U1b): a fact about the stored key, on its own file row — what it needs is the owner\'s own passphrase in the command the owner runs, which VibeSpace never holds or types (no door can give it)', match: /^Needs its passphrase$|^A private key protected by its passphrase, stored as it is — a command run with it needs that passphrase, and VibeSpace never types it$/ },
-  { why: 'lane lg-vault-file (B-0830 U1b): the add\'s outcome said after the press — the same fact about the stored key (its own passphrase in the owner\'s command; VibeSpace never holds it)', match: /^Saved to the vault: \{name\} — it needs its passphrase, which a command run with it must have \(VibeSpace never types it\)$/ }
+  { why: 'lane lg-vault-file (B-0830 U1b): the add\'s outcome said after the press — the same fact about the stored key (its own passphrase in the owner\'s command; VibeSpace never holds it)', match: /^Saved to the vault: \{name\} — it needs its passphrase, which a command run with it must have \(VibeSpace never types it\)$|^Saved to the vault — it needs its passphrase, which a command run with it must have \(VibeSpace never types it\)$/ },   // the second: B-0830 U2's file card, after its Save
+  { why: 'lane lg-vault-file (B-0830 U2): the file card\'s line saying what the AGENT said it needs the file for (its hosts) and what a Save opens — no need of the person\'s; the card\'s own file box and Save / Refuse are its door, on the same card', match: /^It said it needs it for: \{hosts\}\. If you save the file, the conversation that asked may use it in commands to those hosts for 8 hours/ }
 ]);
 /** THE DOORS OWED (主开发's ruling (a), 2026-11-18 23:33Z; their own heading at 2026-11-19 00:44Z): a sentence that sends a person down
  *  a menu path where a door ON ITS LINE is owed. B-d073 built the four its family held (bulk-resume's Close toast and hint, the

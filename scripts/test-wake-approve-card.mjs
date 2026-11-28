@@ -301,7 +301,7 @@ const DOORS = {
   'channel-held-digest': { client: ['src/lib/user-todos-actions.js', '/api/channels/reach-requests/'], ...REACH },
   // r3: the vault's two asks (the vault's own `person` wrapper = THE person verdict) and the hub-act ask
   'vault-run-ask': { client: ['src/lib/user-todos-actions.js', '/api/vault/run/asks/'], server: ['src/routes/vault.js', "app.post('/api/vault/run/asks/:askId'"], verdict: 'person((req)', engine: /run\.answer\(/, mark: 'person: true' },
-  'secret-request': { client: ['src/lib/vault-paste-box.js', '/api/vault/secret-requests/'], server: ['src/routes/vault.js', "app.post('/api/vault/secret-requests/:id/answer'"], verdict: 'person((req)', engine: /paste\.answer\(/, mark: 'person: true' },
+  'secret-request': { client: ['src/lib/vault-paste-box.js', '/api/vault/secret-requests/'], server: ['src/routes/vault.js', "app.post('/api/vault/secret-requests/:id/answer'"], verdict: 'person(async (req)', engine: /paste\.answer\(/, mark: 'person: true' },   // B-0830 U2: the route awaits (a file card's seal is off the loop)
   'vault-words-ask': { client: ['src/lib/user-todos-actions.js', '/api/vault/words-asks/'], server: ['src/routes/vault.js', "app.post('/api/vault/words-asks/:id/answer'"], verdict: 'person((req)', engine: /paste\.answerWords\(/, mark: 'person: true' },   // lane vault-entry-description
   'hub-act-ask': { client: ['src/lib/user-todos-actions.js', '/api/hub-acts/asks/'], server: ['src/server/exit-routes.js', "app.post('/api/hub-acts/asks/:askId'"], verdict: 'personVerdict(req)', engine: /hosts\.hubActs\.answer\(/, mark: 'person: true' },
   // r4: the vault's grant request (Allow once / For 8 hours / Deny) — the third vault card in the same chat
