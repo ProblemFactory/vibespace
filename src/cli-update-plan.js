@@ -1,0 +1,91 @@
+'use strict';
+// THE CLI UPDATE DOOR'S PLAN AND ITS ANSWER (主开发 r5800, the owner's report of 2026-11-28 — PURE: reads nothing, starts nothing).
+// «Update» on the Codex row said it updated two packages, and the version read after it still said the old one: the person's
+// shell finds codex through a link in their own bin folder into ONE node version's global folder, and the update ran ANOTHER
+// node version's npm (the one first on the hub's PATH), which installed a second copy into ITS global folder. Two copies stood
+// side by side, the link still pointed at the old one, and the update's own words said it had worked.
+// THE LAW (the CLI location law, applied to an update): AN UPDATE UPDATES THE COPY THE PERSON'S SHELL RUNS, OR IT SAYS BY NAME
+// THAT IT DID NOT. The door (src/server/cli-update.js) resolves the CLI as the person's shell does (src/server/cli-cmd.js, the
+// one resolution), follows the link to the file it names, and hands this module the facts it read there:
+//   planUpdate — WHO OWNS THAT COPY, and the one start that updates it: a copy inside an npm global folder
+//     (<prefix>/lib/node_modules/<package>/…, the package READ FROM THE COPY'S OWN FOLDER — its path and its package file, never
+//     a list kept by hand: kb-design-lessons §24, the owner refused a hand-kept source of truth) is updated by THAT folder's own
+//     npm (<prefix>/bin/npm, its node first on the PATH), into THAT prefix — never another npm, never another folder; a copy no npm owns is updated by the CLI's own
+//     updater where its harness declares one (`ownUpdate`: `claude update`, `agy update` — the copy the shell runs updates itself). Where the owner
+//     cannot be told, NOTHING is started and the refusal is BY NAME: the shell holds no program, a link that cannot be
+//     followed, a copy no package and no updater of its own owns, a folder with no npm of its own, a folder this account may
+//     not write. No managed prefix, no pin, no link of the person's is made or changed.
+//   updateAnswer — WHAT THE DOOR MAY SAY AFTER: the version read again through the same resolution. «updated to X» only when
+//     the copy the shell runs reads X (npm: X = what the owner folder's package file reads after the run); the same version
+//     as before ⇒ nothing newer was installed; npm's folder reading X while the shell's copy reads another ⇒ both named (where
+//     the new copy went, what the shell runs); a run that failed, or a version that could not be read again, claims nothing.
+// The page words each code in the person's language (src/lib/manage-agents.js cliUpdateWords).
+
+// The CLI's own updater is its harness descriptor's `ownUpdate` row (claude, antigravity: ['update'] — the words the rows have
+// always run; codex declares none), handed in by the door: no table here keyed by a harness, no package name, path or version.
+/** the refusals, each by name — nothing is started for any of them */
+const REFUSALS = Object.freeze(['no-cli', 'cli-missing', 'link-unfollowed', 'not-a-package', 'no-owner-npm', 'not-writable']);
+const OUTCOMES = Object.freeze(['updated', 'same', 'elsewhere', 'failed', 'unread']);
+const SEG = '/lib/node_modules/';
+
+/** the npm global folder that owns a real path: <prefix>/lib/node_modules/<package>/… (posix; the package is the path's next
+ *  name, or the two after it for a scope «@x/y») → {prefix, pkg, pkgDir, nodeModules, npm, bin} | null */
+function npmOwnerOf(real) {
+  if (typeof real !== 'string' || !real.startsWith('/')) return null;
+  const i = real.indexOf(SEG);
+  if (i < 0) return null;
+  const rest = real.slice(i + SEG.length).split('/');
+  const pkg = rest[0] && rest[0].startsWith('@') ? (rest[1] && rest.length > 2 ? `${rest[0]}/${rest[1]}` : null) : (rest[0] && rest.length > 1 ? rest[0] : null);
+  if (!pkg || pkg.startsWith('.') || /^@[^/]*$/.test(pkg)) return null;
+  const prefix = real.slice(0, i) || '/';
+  const base = prefix === '/' ? '' : prefix;
+  return { prefix, pkg, pkgDir: base + SEG + pkg, nodeModules: base + SEG.slice(0, -1), npm: base + '/bin/npm', bin: base + '/bin' };
+}
+
+/** the version inside a `--version` answer's first line ("codex-cli 0.63.0", "2.1.332 (Claude Code)") → string | null */
+function versionIn(line) {
+  const m = /(?:^|[^0-9A-Za-z.])v?(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)(?![0-9A-Za-z.])/.exec(String(line == null ? '' : line).split('\n')[0]);
+  return m ? m[1] : null;
+}
+
+/** THE PLAN — {known: the door serves this CLI (a harness with a registered CLI), ownUpdate: its descriptor's own updater (argv
+ *  after the program) or null, cmdPath: the shell's copy, real: the file its link names (null: not followed), facts: {pkgName: the
+ *  owner folder's package file's name, npmUsable: its npm runs, writable: its node_modules may be written}}
+ *  → {ok: true, kind: 'folder', start, pathFirst, prefix, pkgDir, pkg} | {ok: true, kind: 'own', start} | {ok: false, code, path?}
+ *  (`start` = [program, ...args]: the one start) */
+function planUpdate({ known = false, ownUpdate = null, cmdPath, real, facts = {} } = {}) {
+  if (known !== true) return { ok: false, code: 'no-cli' };
+  if (typeof cmdPath !== 'string' || !cmdPath) return { ok: false, code: 'cli-missing' };
+  if (typeof real !== 'string' || !real) return { ok: false, code: 'link-unfollowed', path: cmdPath };
+  const own = npmOwnerOf(real);
+  if (own) {
+    if (!facts || facts.pkgName !== own.pkg) return { ok: false, code: 'not-a-package', path: real };   // the folder's package file names another (or none)
+    if (facts.npmUsable !== true) return { ok: false, code: 'no-owner-npm', path: own.prefix };
+    if (facts.writable !== true) return { ok: false, code: 'not-writable', path: own.nodeModules };
+    return { ok: true, kind: 'folder', start: [own.npm, 'install', '-g', '--prefix', own.prefix, `${own.pkg}@latest`], pathFirst: own.bin, prefix: own.prefix, pkgDir: own.pkgDir, pkg: own.pkg };
+  }
+  if (Array.isArray(ownUpdate) && ownUpdate.length && ownUpdate.every((a) => typeof a === 'string' && a)) return { ok: true, kind: 'own', start: [cmdPath, ...ownUpdate] };
+  return { ok: false, code: 'not-a-package', path: real };
+}
+
+/** THE ANSWER AFTER — {plan, before: the shell's copy's version line before, run: {code, timedOut, unknown, error, tail},
+ *  afterPath: the shell's copy found again, after: its version line, pkgVersion: (a folder's npm) the owner folder's package version}
+ *  → {ok, outcome, copy, before, after, newCopy?, newVersion?, why?, tail?} — `after` is the shell's copy's, never npm's word */
+function updateAnswer({ plan, before = null, run = {}, afterPath = null, after = null, pkgVersion = null } = {}) {
+  const b = versionIn(before), a = versionIn(after);
+  const base = { copy: afterPath || null, before: b, after: a, kind: plan && plan.kind };
+  const failed = !run || run.unknown || run.timedOut || run.code !== 0;
+  if (failed) {
+    const why = !run ? 'no answer' : run.unknown ? 'the starter gave no answer' : run.timedOut ? 'timed out' : run.error ? String(run.error) : `exit ${run.code}`;
+    return { ok: false, outcome: 'failed', ...base, why, tail: String((run && run.tail) || '').slice(-1500) };
+  }
+  if (!a) return { ok: false, outcome: 'unread', ...base };
+  if (plan && plan.kind === 'folder') {
+    const nv = versionIn(pkgVersion);
+    if (!nv) return { ok: false, outcome: 'unread', ...base, newCopy: plan.pkgDir };
+    if (nv !== a) return { ok: false, outcome: 'elsewhere', ...base, newCopy: plan.pkgDir, newVersion: nv };
+  }
+  return a !== b ? { ok: true, outcome: 'updated', ...base } : { ok: true, outcome: 'same', ...base };
+}
+
+module.exports = { REFUSALS, OUTCOMES, npmOwnerOf, versionIn, planUpdate, updateAnswer };

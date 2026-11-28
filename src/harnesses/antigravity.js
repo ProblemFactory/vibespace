@@ -294,6 +294,7 @@ module.exports = {
     ptyWrapper: cfg.ptyWrapper,
   }),
   exe: { command: 'agy' },     // the agent executable cli-env resolves (the `acp` row's twin for a non-ACP agent)
+  ownUpdate: Object.freeze(['update']),   // 主开发 r5800: agy's own updater (`agy update`) — the update door runs it as the shell's path
   wrapper: 'data/bin/agy-wrapper.js',
   Normalizer: AcpMessageManager,
   store: {

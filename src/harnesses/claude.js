@@ -447,6 +447,7 @@ module.exports = {
   // 'cli-help' = the levels are the CLI's own --help parse (src/harness-efforts.js answers them per backend).
   ui: { billing: { globalLogin: 'Subscription', cliLogin: 'CLI login', pickLogin: 'Subscription (Pro/Max login)', pickLoginHost: '', planSuffix: ' (Pro/Max)', switchLogin: 'Subscription (Pro/Max)', defaultIdField: 'defaultAccountId', apiKeys: true, longLivedToken: true, hostLogin: true, machineUsage: true, usage: 'accounts', globalUsageKey: '__global__', estimates: true }, effortReport: 'commanded', effortLevels: 'cli-help', effortExtras: [{ value: 'ultracode', label: 'Ultracode', hint: 'xhigh effort + standing dynamic-workflow orchestration', requiresLevel: 'xhigh' }], modelLock: true, legacyIds: true, resumeResend: true, subagents: 'virtual', statusBar: { context: 'reported', cache: true, odometer: false, model: true, duration: false, windows: null } },
   expirySweep: require('./claude-oat-expiry.js').checkOatExpiry, // the long-lived setup-token expiry notices (B-211a; server.js's sweep timer asks every descriptor)
+  ownUpdate: Object.freeze(['update']),   // 主开发 r5800: the CLI's own updater (`claude update`) — the update door (src/server/cli-update.js) runs it on a copy no npm folder owns
   settingsPrefix: 'claude',
   // THE SETTINGS TABLE (design-harness-settings §2): joined by OBJECT IDENTITY
   // like `caps` above — the schema derives the Claude section from it, the

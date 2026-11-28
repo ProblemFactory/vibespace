@@ -143,6 +143,29 @@ function keptFolderWords(r) {
   if (r && r.kept) return r.kept.pools > 0 ? t('Kept — a pool still reads that folder and could not be moved to another signed-in account') : t('Kept — the folder could not be deleted ({code})', { code: (r.kept.codes || []).join(', ') });
   return t('Nothing is owed for that folder any more');
 }
+/** 主开发 r5800 (THE CLI LOCATION LAW, applied to an update): the update door's answer (src/server/cli-update.js) in plain words —
+ *  «updated to X» only when the copy the person's shell runs reads X (the door's re-read, never the package manager's own
+ *  words); every refusal by name, with what a person can do; another machine's row says why the hub installs nothing there */
+function cliUpdateWords(r, { cli = 'CLI', host = '' } = {}) {
+  const c = r && typeof r === 'object' ? r : {};
+  const at = c.copy || c.path || '';
+  switch (c.code || c.outcome) {
+    case 'updated': return t('{cli} updated to {v} — the copy your shell runs ({path}).', { cli, v: c.after, path: at });
+    case 'same': return t('{cli} still reads {v} — nothing newer was installed.', { cli, v: c.after });
+    case 'elsewhere': return t('{cli} {v} went to {where}, but your shell runs {path}, which still reads {old} — that copy was not updated.', { cli, v: c.newVersion, where: c.newCopy, path: at, old: c.after });
+    case 'failed': return c.after ? t('The {cli} update did not finish ({why}) — the copy your shell runs reads {v}.', { cli, why: c.why || '?', v: c.after }) : t('The {cli} update did not finish ({why}) — nothing is claimed.', { cli, why: c.why || '?' });
+    case 'unread': return t('The {cli} update ran, but the copy your shell runs could not be read again — nothing is claimed. Press Re-check.', { cli });
+    case 'cli-missing': return t('Your login shell finds no {cli} — nothing was installed.', { cli });
+    case 'link-unfollowed': return t('{path} could not be followed to its program — nothing was installed. Update {cli} the way it was installed.', { cli, path: at });
+    case 'not-a-package': return t('{path} was not installed by npm, and {cli} has no updater of its own — nothing was installed. Update it with the tool that installed it.', { cli, path: at });
+    case 'no-owner-npm': return t('{path} has no npm of its own, so the npm that installed the copy your shell runs is not known — nothing was installed. Update {cli} in a terminal with that node version’s npm.', { cli, path: at });
+    case 'not-writable': return t('{path} is a folder this account may not write — nothing was installed. Update {cli} there the way it was installed.', { cli, path: at });
+    case 'update-running': return t('A {cli} update is already running.', { cli });
+    case 'no-cli': return t('{cli} is not a program this hub updates — nothing was installed.', { cli });
+    case 'remote': return t('On {host} the hub cannot tell which copy that machine’s shell runs, so it installs nothing there. Update {cli} in the terminal that opens, with what installed it.', { cli, host });
+    default: return t('The {cli} update could not be asked ({why}) — nothing is claimed.', { cli, why: String(c.error || '?') });
+  }
+}
 const acctTypeRank = (x) => (x.pooled || x.type === 'pooled') ? 0 : (x.type === 'subscription' ? 1 : 2);
 /** a paired machine's CLI key «already imported»? Only when its tail is KNOWN and an account's tail matches it (B-ee0a: an unknown tail —
  *  a refused read, a hub restarted between the two asks — is never «imported»: the import is offered, and it is idempotent) */
@@ -2711,19 +2734,20 @@ export function installManageAgents(App, ctx = {}) {
     const BACKENDS = [
       // installCmd: claude's official native installer is user-local
       // (~/.local/bin, no root, no npm-prefix permission trap); codex has no
-      // native installer — npm -g is its official install AND update path.
-      { key: 'claude', label: 'Claude Code', loginCmd: 'claude', updateCmd: 'claude update', installCmd: 'curl -fsSL https://claude.ai/install.sh | bash' },
+      // native installer — npm -g is its official install path. «Update» is the hub's door (主开发 r5800): each row's recipe is
+      // what owns the copy the shell runs (its npm folder, else the harness descriptor's `ownUpdate`).
+      { key: 'claude', label: 'Claude Code', loginCmd: 'claude', installCmd: 'curl -fsSL https://claude.ai/install.sh | bash' },
       // codex login is ALWAYS --device-auth (user directive, 2.105.1): plain
       // `codex login` starts a localhost:1455 callback server on the machine
       // running the CLI — unreachable from the user's browser on remote hosts
       // AND on managed/container instances (the callback would land on the
       // user's own machine). Device auth prints a URL + one-time code instead
       // and works everywhere, including this dev box.
-      { key: 'codex', label: 'Codex', loginCmd: 'codex login --device-auth', updateCmd: 'npm install -g @openai/codex@latest', installCmd: 'npm install -g @openai/codex@latest' },
+      { key: 'codex', label: 'Codex', loginCmd: 'codex login --device-auth', installCmd: 'npm install -g @openai/codex@latest' },
       // Antigravity CLI (lane antigravity-harness): this machine only (no remote probe reports it; a named account's login
       // never leaves it). The machine login = agy's own sign-in in its TUI (a link + a pasted code); `agy update` is its
       // own updater (it also updates itself in the background); the installer is Google's documented one (user-local).
-      { key: 'antigravity', label: 'Antigravity CLI', cliName: 'agy', localOnly: true, homeRoster: true, loginCmd: 'agy', updateCmd: 'agy update', installCmd: 'curl -fsSL https://antigravity.google/cli/install.sh | bash' },
+      { key: 'antigravity', label: 'Antigravity CLI', cliName: 'agy', localOnly: true, homeRoster: true, loginCmd: 'agy', installCmd: 'curl -fsSL https://antigravity.google/cli/install.sh | bash' },
     ];
     // Machine-sectioned overview (2.245.0): no host selector anymore — the
     // surface stacks "This machine" plus one section per configured host,
@@ -2896,10 +2920,26 @@ export function installManageAgents(App, ctx = {}) {
           loginBtn.onclick = () => run(selectedHost && b.remoteLoginCmd ? b.remoteLoginCmd : absCmd(b.loginCmd), { signIn: true });
           actions.appendChild(loginBtn);
         }
+        // 主开发 r5800 (THE CLI LOCATION LAW, applied to an update): on this machine the hub's door updates THE COPY THE PERSON'S
+        // SHELL RUNS — its own folder's npm into that folder, or the CLI's own updater — and reads the version again: the toast is
+        // that re-read's, never the package manager's own words (they said «updated» while the shell's copy stayed old); a copy it
+        // cannot attribute is refused by name and nothing is installed. Another machine's row: the hub cannot tell which copy that
+        // shell runs — it says so and opens a terminal there, nothing typed.
         if (info.installed) {
           const updBtn = document.createElement('button'); updBtn.className = 'agent-btn'; updBtn.textContent = t('Update');
-          updBtn.title = b.updateCmd;
-          updBtn.onclick = () => run(absCmd(b.updateCmd));
+          if (selectedHost) {
+            updBtn.title = t('Opens a terminal on that machine — the hub cannot tell which copy its shell runs');
+            updBtn.onclick = () => { showToast(cliUpdateWords({ code: 'remote' }, { cli: b.label, host: hostLabel }), { duration: 12000 }); run(undefined); };
+          } else {
+            updBtn.title = t('Updates the copy your shell runs, with what installed it, then reads its version again');
+            updBtn.onclick = async () => {
+              updBtn.disabled = true; updBtn.textContent = t('Updating…');
+              let r = null;
+              try { r = await fetchJson('/api/cli-update', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ backend: b.key }) }); } catch (e) { r = { error: String((e && e.message) || e) }; }
+              showToast(cliUpdateWords(r, { cli: b.label }), { duration: 15000 });
+              this._cliRecheckDue = true; refresh();
+            };
+          }
           actions.appendChild(updBtn);
         }
         // READ-ONLY rule view + the human-triggered local checks for the
