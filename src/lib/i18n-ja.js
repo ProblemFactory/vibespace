@@ -9555,6 +9555,7 @@ export default {
   "{count} asks alone — open it to decide": "{count}は個別に確認します — 開いて決めてください",
   "{n} more arrived after you pressed — still waiting": "押した後にさらに {n} 件届きました — まだ待機中",
   "changed after you saw it — still waiting": "表示後に変わりました — まだ待機中",
+  "In the card below: {n} waiting through {account}": "下のカードに：{account} 経由の {n} 件が待機中",
   "call the {vendor} API": "{vendor} API を呼び出す",
   "Allowed from then on: {shape}": "今後許可：{shape}",
   "The vendor redirected it — not followed": "サービス側が別の宛先へリダイレクトしました — 追従していません",

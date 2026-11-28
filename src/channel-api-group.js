@@ -42,6 +42,7 @@ const WORDS = Object.freeze({
   aloneFoot: i18nKey('{count} asks alone — open it to decide'),
   after: i18nKey('{n} more arrived after you pressed — still waiting'),
   changed: i18nKey('changed after you saw it — still waiting'),
+  elsewhere: i18nKey('In the card below: {n} waiting through {account}'),
 });
 const JOIN = Object.freeze({ en: ', ', zh: '、', ja: '、' });
 
@@ -94,6 +95,31 @@ function bulkWords(m, { t = fill, lang = 'en' } = {}) {
   return n ? String(t(WORDS.bulk, { n, counts: countsText(m.coverCounts, { t, lang }) })) : null;
 }
 
+/** THE CARD's VIEW — every word and every press a surface draws, in its language (`t` its translator, `lang` its joiner, `time(ms)`
+ *  its clock words), `now` for the hour's end. The page maps it to elements and never words anything itself. PURE. */
+const HOUR_MS = 3600e3;   // the hint's end (the window's own length: src/channel-api-window.js WINDOW_MS, pinned equal by its suite)
+function viewOf(m, { t = fill, lang = 'en', now = Date.now(), time = (ms) => new Date(ms).toISOString().slice(11, 16) } = {}) {
+  const T = (k, p) => String(t(k, p));
+  const pick = (ls) => ls.map((l) => ({ id: l.id, shown: l.shown }));
+  return {
+    key: m.key, sig: `${m.sig}|${lang}`,
+    heading: T(WORDS.heading, { agent: m.who, n: m.lines.length, account: m.credLabel }),
+    chips: CLASSES.filter((c) => m.counts[c]).map((c) => ({ cls: c, text: T(COUNT_WORDS[c][m.counts[c] === 1 ? 0 : 1], { n: m.counts[c] }), warn: asksAlone(c) })),
+    lines: m.lines.map((l) => ({ id: l.id, cls: l.cls, alone: l.alone, words: C.rowWords({ ...l.row, who: '' }, { t, lang }), size: l.bytes ? l.size : '', chip: l.alone ? T(WORDS.alone) : null })),
+    bulk: m.cover.length ? { text: bulkWords(m, { t, lang }), items: m.cover } : null,
+    deny: m.cover.length ? { text: T(WORDS.deny, { n: m.cover.length }), items: m.cover } : null,
+    hours: m.hour.map((c) => ({ cls: c, text: T(WORDS.hour, { class: T(HOUR_WORDS[c]) }), items: pick(m.lines.filter((l) => l.cls === c && !l.alone).slice(0, PRESS_MAX)) })),
+    hint: m.hour.length ? T(WORDS.hourHint, { account: m.credLabel, time: time(now + HOUR_MS) }) : null,
+    aloneFoot: m.alone.length ? T(WORDS.aloneFoot, { count: countsText(m.aloneCounts, { t, lang }) }) : null,
+  };
+}
+/** What a press's answer says on the card (its judge's facts): the lines that came after it, the ones that changed. PURE. */
+function answerWords(r, { t = fill } = {}) {
+  const out = [];
+  if (r && Array.isArray(r.after) && r.after.length) out.push(String(t(WORDS.after, { n: r.after.length })));
+  return { lines: out, changed: r && Array.isArray(r.changed) ? r.changed.map(String) : [], changedText: String(t(WORDS.changed)) };
+}
+
 /** THE SERVER's JUDGE of a bulk press. `press` = { conv, cred, items: [{ id, shown }], cls? } (cls: the hour's one class); `list` =
  *  the calls as the store holds them now. Returns what runs, and why each other one does not. PURE. */
 function judgeCover(press, list) {
@@ -122,4 +148,4 @@ function judgeCover(press, list) {
   return out;
 }
 
-module.exports = { CLASSES, ALONE, HOUR, PRESS_MAX, COUNT_WORDS, HOUR_WORDS, WORDS, JOIN, classOf, asksAlone, keyOf, cardsOf, countsText, bulkWords, judgeCover };
+module.exports = { CLASSES, ALONE, HOUR, PRESS_MAX, HOUR_MS, COUNT_WORDS, HOUR_WORDS, WORDS, JOIN, classOf, asksAlone, keyOf, cardsOf, countsText, bulkWords, viewOf, answerWords, judgeCover };

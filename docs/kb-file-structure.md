@@ -966,6 +966,7 @@ scripts/test-channel-api-group.mjs — fast, PURE: the keys, the classes, the co
 src/channel-api-window.js — PURE «Allow <class> for 1 hour» (r5735): open / check / live / close / pruned over the grant model's channel-api `windows` ⇒ «### src/channel-api-window.js»
 scripts/test-channel-api-window.mjs — fast, PURE: a window's end, its class, its conversation; an ended one admits nothing; the grant model's door refuses a window with no end or longer than an hour
 scripts/test-channel-api-describer.mjs — fast, PURE + the registry: a kind's own describer's words, checked; a kind with none says its method, path and size
+scripts/test-channel-api-group-page.mjs — fast, the real page module (esbuild) over a minimal DOM: the mock's three scenes, one card, no button on a line, the presses, a line opened alone, the chat's rows
 scripts/test-channel-revisions.mjs — fast, in-process (lanes channel-record-revisions, -recall-engine-leg, -recall-ledger): ①–⑥ PURE; ⑦ ENGINE legs per road (wake, refused, free stash, digest, two roads, fair cap) ⇒ ONE note; ⑧ the ledger door census; ⑨ key + cap
 scripts/test-channel-send-files.mjs — fast, in-process (lanes channel-send-files, slack-file-send-key, lark-send-hold, channel-upload-retry): Lark / Slack files over stub HTTP — request tables, the receipt per part, the send hold, ⑫ a failed upload retried (R⑧–R⑮), ⑫b ⑫c its vendor wait + budget
 scripts/test-feed-miss-ui.mjs — lane lark-search-miss (heavy): real server on the fake feed, the owner's state seeded (feed row + miss memo), zh chrome: one quiet feed line, its facts the tooltip, the view's classified misses; FEED_MISS_BASE=<sha> draws before.png
@@ -11640,6 +11641,12 @@ gone / alone / foreign / after). Gate: scripts/test-channel-api-group.mjs (fast)
 (src/channels/index.js validateApi: a function; the registry's `describeApiCall`), asked through src/api-call-words.js `describeCall` — its
 answer checked by `describedOk` ({what: {key, params}, object?}, row DESCRIBED_ROW «described»); anything else falls back to the table's
 words (`fillWords`). A kind with no describer says its method, its path and its size. Gate: scripts/test-channel-api-describer.mjs (fast).
+
+**The page (piece 4).** src/lib/channel-api-card-view.js `placeApiGroups` draws a card of many (`.chan-api-group`: the heading, the class
+chips, one `.chan-api-line` a call — a button, no button inside it; pressed, it opens that call ALONE as its own card) and a card of one as the
+call's own card; `placeChatCards` puts a pair's card in the chat row of its NEWEST line, the other rows saying «In the card below: {n} waiting
+through {account}»; a decided call keeps its own card. THE CHAT's ORDER (the round's should 25): in a row, the waiting cards come first and its decided cards after them (the release drew a row's cards in the row's own order) — what waits on a person leads the row. The API access dialog's «Waiting for you» draws the same cards. Styles: theme
+variables only; the class glyphs are SVG.
 
 ### src/channel-api-window.js (PURE) — «Allow <class> for 1 hour» (主开发 r5730 / r5731; the owner's yes r5735 — lane bl-proposals)
 A window is a scope of ONE conversation's channel-api row in the one grant model (src/grant-model.js ENTRY_FIELDS channel-api `windows` →

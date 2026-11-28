@@ -3,6 +3,8 @@
 // Words and fate come from the PURE model (src/channel-api-card.js); a card is KEYED by proposal id and patched in
 // place only when its model's `sig` changes; every surface refetches the same records on `channel-api-updated`.
 import * as C from '../channel-api-card.js';
+import * as G from '../channel-api-group.js';   // r5730 / r5731: ONE card for many — the waiting calls of one conversation and account
+import { stampAt } from './page-time.js';
 import { runsOf } from '../outbox-census.js';   // lane outbox-window-scroll-filter: identical consecutive Outbox rows are ONE row ×n
 import { fetchJson, showToast } from './utils.js';
 import { t, resolveLang } from './i18n.js';
@@ -137,16 +139,6 @@ function rejectPop(row, id) {
   why.focus();
 }
 
-/** Place `recs` as keyed cards in `box` (reuse by data-key; drop the rest). */
-export function placeApiCards(box, recs, opts = {}) {
-  const have = new Map([...box.children].map((c) => [c.dataset.key, c]));
-  recs.forEach((rec, i) => {
-    const c = renderApiCard(rec, have.get(rec.id) || null, opts);
-    have.delete(rec.id);
-    if (box.children[i] !== c) box.insertBefore(c, box.children[i] || null);
-  });
-  for (const c of have.values()) c.remove();
-}
 
 // ── THE SHARED RECORDS (one fetch, every mounted surface patched) ──
 let records = [], inflight = null, wired = false, again = false;
@@ -215,10 +207,126 @@ export function chatApiCards(app, cardEl, ids) {
     const touch = cardEl.querySelector('.chat-channel-touches');
     if (touch) touch.after(box); else cardEl.appendChild(box);
     box._ids = ids;
-    const off = onApiCards(app, (all) => { if (!box.isConnected && box._seen) { off(); return; } box._seen = true; placeApiCards(box, rowCards(box._ids, all), { app }); });
+    const off = onApiCards(app, (all) => { if (!box.isConnected && box._seen) { off(); return; } box._seen = true; placeChatCards(box, box._ids, all, { app }); });
   }
   box._ids = ids;
-  placeApiCards(box, rowCards(ids, records), { app });
+  placeChatCards(box, ids, records, { app });
+}
+
+/* ── ONE CARD FOR MANY (主开发 r5730 / r5731, the owner's yes r5735 — lane bl-proposals) ─────────────────────────────────────────
+ * The waiting calls of ONE conversation and ONE connected account are ONE card; every call a LINE (its words, its size; a delete or
+ * a sensitive path «asks alone»). Its words and presses are the PURE view model's (src/channel-api-group.js viewOf) — this draws
+ * them: the bulk press sends each covered line's id AND the digest drawn; «Deny these n» the same lines; «Allow <class> for 1 hour»
+ * for a class that never offers «Always»; a LINE pressed opens that one call alone (its own card, under the line). A press's
+ * answer says what it did not cover (the lines that came after it; a changed one marked on its line). No button on a line, no
+ * «show more». The presses' routes are the hub's (the card of many's server piece). */
+const GROUP_ROUTES = Object.freeze({ approve: '/api/channels/api/cards/approve', deny: '/api/channels/api/cards/deny', hour: '/api/channels/api/cards/window' });
+const CLASS_ICON = Object.freeze({ upload: 'M8 11V3M5 6l3-3 3 3M3 13h10', 'large-body': 'M3 4h10M3 8h10M3 12h6', write: 'M3 12.5l1-3 6-6 2 2-6 6zM9 4.5l2 2',
+  delete: 'M3 4.5h10M6.5 4.5v-2h3v2M4.5 4.5l.7 9h5.6l.7-9', path: 'M8 2l5 2v4c0 3-2.2 5-5 6-2.8-1-5-3-5-6V4z' });
+const groupAnswers = new Map();   // a card's last press answer (its judge's facts), said on its next draw
+function classIcon(cls) {
+  const NS = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(NS, 'svg');
+  for (const [k, v] of [['viewBox', '0 0 16 16'], ['width', '16'], ['height', '16'], ['aria-hidden', 'true']]) svg.setAttribute(k, v);
+  const p = document.createElementNS(NS, 'path');
+  for (const [k, v] of [['d', CLASS_ICON[cls] || CLASS_ICON.write], ['fill', 'none'], ['stroke', 'currentColor'], ['stroke-width', '1.3'], ['stroke-linecap', 'round'], ['stroke-linejoin', 'round']]) p.setAttribute(k, v);
+  svg.appendChild(p);
+  return svg;
+}
+/** A press on the card of many: the covered lines, each with the digest drawn. → the hub's answer (its judge's facts). */
+async function answerApiGroup(view, card, action, { cls = null } = {}) {
+  const src = action === 'hour' ? view.hours.find((h) => h.cls === cls) : action === 'deny' ? view.deny : view.bulk;
+  const body = { conv: card.conv, cred: card.cred, items: src ? src.items : [], ...(action === 'hour' ? { cls } : {}) };
+  return fetchJson(GROUP_ROUTES[action], { method: 'POST', headers: JSON_HDR, body: JSON.stringify(body) }).catch((e) => ({ ok: false, error: String((e && e.message) || e) }));
+}
+function toggleAlone(lines, row, rec, app) {
+  const was = row.classList.contains('chan-api-line-open');
+  for (const x of [...lines.children]) { if (x.classList.contains('chan-api-line-card')) x.remove(); else x.classList.remove('chan-api-line-open'); }
+  if (was || !rec) return;
+  const wrap = el('div', 'chan-api-line-card');
+  wrap.appendChild(renderApiCard(rec, null, { app }));
+  row.classList.add('chan-api-line-open');
+  row.after(wrap);
+}
+/** THE CARD OF MANY — `prev` (the same card's element) patched in place; `records` the calls its lines open alone. */
+function renderApiGroupCard(card, prev = null, { app = null, records: recs = [], now = Date.now() } = {}) {
+  const v = G.viewOf(card, { t, lang: resolveLang(), now, time: (ms) => stampAt(ms, { now, words: true }) });   // a time inside a sentence asks its words form
+  const ans = groupAnswers.get(card.key) || null, said = ans ? G.answerWords(ans, { t }) : null;
+  const sig = `${v.sig}|${said ? JSON.stringify(said) : ''}`;
+  if (prev && prev._sig === sig) return prev;
+  const box = el('div', 'chan-api-card chan-api-group chan-api-fate-pending');
+  box.dataset.key = card.key; box._sig = sig;
+  box.appendChild(el('div', 'chan-api-head', v.heading));
+  const meta = el('div', 'chan-api-meta');
+  for (const c of v.chips) meta.appendChild(chip(c.text, c.warn ? 'chan-api-chip-warn' : ''));
+  box.appendChild(meta);
+  const lines = el('div', 'chan-api-lines');
+  for (const l of v.lines) {
+    const row = el('button', `chan-api-line${l.alone ? ' chan-api-line-alone' : ''}`);
+    row.type = 'button'; row.dataset.key = l.id;
+    const g = el('span', 'chan-api-line-glyph'); g.appendChild(classIcon(l.cls));
+    row.append(g, el('span', 'chan-api-line-what', l.words));
+    if (l.chip) row.appendChild(chip(l.chip, 'chan-api-chip-warn'));
+    if (said && said.changed.includes(l.id)) row.appendChild(el('span', 'chan-api-line-changed', said.changedText));
+    row.appendChild(el('span', 'chan-api-line-size', l.size));
+    row.addEventListener('click', (ev) => { ev.stopPropagation(); toggleAlone(lines, row, recs.find((r) => r.id === l.id), app); });
+    lines.appendChild(row);
+  }
+  box.appendChild(lines);
+  if (v.bulk || v.hours.length || v.aloneFoot || (said && said.lines.length)) {
+    const act = el('div', 'chan-api-actions chan-api-group-actions');
+    const press = (label, cls, fn) => {
+      const x = el('button', cls, label); x.type = 'button';
+      x.addEventListener('click', async (ev) => {
+        ev.stopPropagation();
+        for (const b of act.querySelectorAll('button')) b.disabled = true;
+        const r = await fn();
+        if (r && r.ok === false && r.error) showToast(heldRefusalText(r.code) || r.error);
+        groupAnswers.set(card.key, r || null);
+        refreshApiCards({ changed: true });
+      });
+      act.appendChild(x);
+    };
+    if (v.bulk) press(v.bulk.text, 'mounts-btn mounts-btn-primary chan-api-bulk', () => answerApiGroup(v, card, 'approve'));
+    for (const h of v.hours) press(h.text, 'mounts-btn chan-api-hour', () => answerApiGroup(v, card, 'hour', { cls: h.cls }));
+    if (v.deny) press(v.deny.text, 'mounts-btn chan-api-deny', () => answerApiGroup(v, card, 'deny'));
+    if (v.hint) act.appendChild(el('div', 'chat-status-dim chan-api-hour-hint', v.hint));
+    if (v.aloneFoot) act.appendChild(el('div', 'chan-api-alone-foot', v.aloneFoot));
+    if (said) for (const s2 of said.lines) act.appendChild(el('div', 'chan-api-after', s2));
+    box.appendChild(act);
+  }
+  if (prev && prev.parentNode) prev.replaceWith(box);
+  return box;
+}
+/** A list of the cards of many (the API access dialog's «Waiting for you») — keyed, patched in place. */
+export function placeApiGroups(box, recs, opts = {}) {
+  const have = new Map([...box.children].map((c) => [c.dataset.key, c]));
+  G.cardsOf(recs).forEach((card, i) => {
+    const c = renderApiGroupCard(card, have.get(card.key) || null, { ...opts, records: recs });
+    have.delete(card.key);
+    if (box.children[i] !== c) box.insertBefore(c, box.children[i] || null);
+  });
+  for (const c of have.values()) c.remove();
+}
+/** THE CHAT: a call row's box — its WAITING calls as the card of many of their conversation and account, drawn in the row of the
+ *  card's newest line (the other rows say where it is), its decided calls as their own cards, as before. */
+function placeChatCards(box, ids, all, opts = {}) {
+  const mine = rowCards(ids, all), waiting = new Set(mine.filter((r) => r && C.fateOf(r) === 'pending').map((r) => r.id));
+  const items = [];
+  for (const card of G.cardsOf(all)) {
+    if (!card.lines.some((l) => waiting.has(l.id))) continue;
+    const newest = card.lines[card.lines.length - 1].id;
+    if (ids.includes(newest)) items.push({ key: card.key, make: (prev) => renderApiGroupCard(card, prev, { ...opts, records: all }) });
+    else items.push({ key: `in-card:${card.key}`, make: (prev) => { const w = t(G.WORDS.elsewhere, { n: card.lines.length, account: card.credLabel }); if (prev && prev.textContent === w) return prev; const e = el('div', 'chat-status-dim chan-api-in-card', w); e.dataset.key = `in-card:${card.key}`; if (prev && prev.parentNode) prev.replaceWith(e); return e; } });
+  }
+  for (const rec of mine) if (rec && !waiting.has(rec.id)) items.push({ key: rec.id, make: (prev) => renderApiCard(rec, prev, opts) });
+  const have = new Map([...box.children].map((c) => [c.dataset.key, c]));
+  items.forEach((it, i) => {
+    const c = it.make(have.get(it.key) || null);
+    have.delete(it.key);
+    if (box.children[i] !== c) box.insertBefore(c, box.children[i] || null);
+  });
+  for (const c of have.values()) c.remove();
 }
 
 /** THE OUTBOX'S SECTION HEAD (lane outbox-window-scroll-filter) — both sections draw it: a dot (accent while one

@@ -8492,6 +8492,19 @@ label.chan-cap-row { cursor: default; }
 .chan-api-card .chan-api-hdr, .chan-api-card .chan-api-bodyline { font-size: 11px; }
 .chan-api-card .chan-api-body { margin: 2px 0 0; max-height: 14em; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 11px; }
 .chan-api-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 2px; }
+/* r5730 / r5731 (lane bl-proposals): ONE card for many — every waiting call of one conversation and account a LINE (no button on a line) */
+.chan-api-group .chan-api-lines { display: flex; flex-direction: column; margin: 4px 0 2px; border-top: 1px solid var(--border); }
+.chan-api-group .chan-api-line { display: flex; align-items: center; gap: 8px; width: 100%; min-width: 0; padding: 4px 2px; border: 0; border-bottom: 1px solid color-mix(in srgb, var(--border) 60%, transparent); background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.chan-api-group .chan-api-line:hover, .chan-api-group .chan-api-line.chan-api-line-open { background: color-mix(in srgb, var(--accent) 7%, transparent); }
+.chan-api-group .chan-api-line-glyph { flex: none; display: grid; place-items: center; width: 24px; height: 24px; border-radius: var(--radius-sm); background: color-mix(in srgb, var(--text) 6%, transparent); color: var(--text-secondary); }
+.chan-api-group .chan-api-line-alone .chan-api-line-glyph { color: var(--attn-text); }
+.chan-api-group .chan-api-line-what { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.chan-api-group .chan-api-line-size { flex: none; color: var(--text-secondary); font-size: 11px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.chan-api-group .chan-api-line-changed { flex: none; color: var(--attn-text); font-size: 11px; }
+.chan-api-group .chan-api-line-card { padding: 4px 0 6px 32px; }
+.chan-api-group .chan-api-hour-hint, .chan-api-group .chan-api-alone-foot, .chan-api-group .chan-api-after { flex: 1 1 100%; font-size: 11px; }
+.chan-api-group .chan-api-alone-foot, .chan-api-group .chan-api-after { color: var(--attn-text); }
+.chan-api-in-card { font-size: 11px; }
 .chan-api-actions .mounts-btn { white-space: normal; text-align: left; max-width: 100%; }
 .chan-api-reject-pop { flex: 1 1 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg-dialog); box-shadow: 0 4px 14px color-mix(in srgb, #000 18%, transparent); }
 .chan-api-reject-pop .chan-api-why { flex: 1 1 12em; min-width: 0; box-sizing: border-box; }

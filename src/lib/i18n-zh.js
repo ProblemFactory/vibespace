@@ -9556,6 +9556,7 @@ export default {
   "{count} asks alone — open it to decide": "{count}需单独询问——打开它来决定",
   "{n} more arrived after you pressed — still waiting": "你按下后又来了 {n} 个——仍在等待",
   "changed after you saw it — still waiting": "在你看过之后有变化——仍在等待",
+  "In the card below: {n} waiting through {account}": "在下面的卡片里：通过 {account} 的 {n} 个在等待",
   "call the {vendor} API": "调用 {vendor} API",
   "Allowed from then on: {shape}": "以后放行：{shape}",
   "The vendor redirected it — not followed": "服务方把它重定向到了别处 — 未跟随",

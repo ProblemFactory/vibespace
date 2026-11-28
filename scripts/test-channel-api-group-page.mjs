@@ -1,0 +1,143 @@
+#!/usr/bin/env node
+// test-channel-api-group-page — ONE CARD FOR MANY, THE PAGE (主开发 r5730 / r5731, the owner's yes r5735; lane bl-proposals): the
+// PURE view model (src/channel-api-group.js viewOf) and the REAL card (src/lib/channel-api-card-view.js, esbuild → node over a
+// minimal DOM), the mock's three scenes.
+//   ① THE VIEW, scene by scene: a dozen uploads through a chat-and-documents account (one bulk press, the hour, its hint); three
+//      mails through a mail account — a kind with NO describer still reads right (the vendors' catalogue), and a write gets no
+//      hour; ten uploads and a delete (the bulk press covers the ten, the delete asks alone, said); zh and ja from the dictionaries
+//   ② THE CARD: ONE card, every call a line, NO button on a line, three presses (the bulk press, the hour, the deny); a line
+//      pressed opens that call ALONE (its own card, its own Approve); the bulk press sends exactly the covered lines' ids, each
+//      with the digest drawn, to the card-of-many route
+//   ③ RED CONTROL (a patched copy): a bulk press that sends every line — the delete rides it
+import { scratch } from './scratch.mjs';   // §113: the first import after node's own
+import fs from 'fs';
+import path from 'path';
+import { createRequire } from 'module';
+import { fileURLToPath, pathToFileURL } from 'url';
+const require = createRequire(import.meta.url);
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const G = require(path.join(ROOT, 'src/channel-api-group.js'));
+let pass = 0, fail = 0;
+const ok = (c, name, info) => { if (c) { pass++; console.log(`  ✓ ${name}`); } else { fail++; console.log(`  ✗ ${name}`); if (info !== undefined) console.log('    ', JSON.stringify(info).slice(0, 600)); } };
+
+const T0 = Date.UTC(2026, 10, 28, 9, 42);
+let seq = 0;
+const call = (o = {}) => ({ id: `api-${String(++seq).padStart(12, '0')}`, status: 'pending', cred: 'docs-1', credLabel: 'Team chat & docs', conv: 'conv-1', at: T0 + seq,
+  principal: { kind: 'agent', id: 'conv-1', name: 'Report helper' }, method: 'POST', host: 'open.feishu.cn', path: '/open-apis/drive/v1/files/upload_all',
+  query: [], headers: {}, body: `--b\r\nContent-Disposition: form-data; name="parent_node"\r\n\r\nfldQ3\r\n--b--`, bodyBytes: 2400000, digest: `d${seq}`.padEnd(64, '0'), sensitive: 'upload', ...o });
+const time = (ms) => new Date(ms).toISOString().slice(11, 16);
+const zh = (await import(pathToFileURL(path.join(ROOT, 'src/lib/i18n-zh.js')).href)).default;
+const tOf = (d) => (k, p) => String(d[k] !== undefined ? d[k] : k).replace(/\{(\w+)\}/g, (x, n) => (p && p[n] !== undefined ? String(p[n]) : x));
+
+console.log('① the view, scene by scene');
+const scene1 = Array.from({ length: 12 }, () => call());
+const mails = Array.from({ length: 3 }, () => call({ cred: 'mail-1', credLabel: 'Shared mailbox', host: 'gmail.googleapis.com', path: '/gmail/v1/users/me/messages/send', body: '{"raw":"fixture"}', bodyBytes: 3000, sensitive: null }));
+const scene3 = [...Array.from({ length: 10 }, () => call()), call({ method: 'DELETE', path: '/open-apis/drive/v1/files/fldOld', body: null, bodyBytes: 0, sensitive: 'delete' })];
+{
+  const v = G.viewOf(G.cardsOf(scene1)[0], { now: T0, time });
+  ok(v.heading === 'Report helper is waiting on you: 12 calls through Team chat & docs' && v.lines.length === 12 && v.lines.every((l) => l.size === '2.3 MB' && l.words && !/Report helper/.test(l.words)),
+    '① scene 1: ONE card for the conversation and account — 12 lines, each its words and its size (the actor said once, in the heading)', { heading: v.heading, line: v.lines[0] });
+  ok(v.bulk && v.bulk.text === 'Approve these 12: 12 uploads' && v.bulk.items.length === 12 && v.deny.text === 'Deny these 12' && v.hours.length === 1 && v.hours[0].text === 'Allow uploads for 1 hour' && v.hint === 'This conversation and Team chat & docs only, until 10:42. Each one shows a notice.',
+    '① …one bulk press that says what it covers, «Allow uploads for 1 hour» and its hint (the hour\'s end), «Deny these 12»', { bulk: v.bulk && v.bulk.text, hours: v.hours.map((h) => h.text), hint: v.hint });
+  const z = G.viewOf(G.cardsOf(scene1)[0], { t: tOf(zh), lang: 'zh', now: T0, time });
+  ok(z.bulk.text === '批准这 12 个：12 个上传' && z.hours[0].text === '允许上传 1 小时' && /^Report helper 正在等你/.test(z.heading), '① …and in zh, from the dictionary', { bulk: z.bulk.text, hour: z.hours[0].text, heading: z.heading });
+  const m = G.viewOf(G.cardsOf(mails)[0], { now: T0, time });
+  ok(m.lines.length === 3 && m.lines.every((l) => l.words && !/call the .* API/.test(l.words)) && m.bulk.text === 'Approve these 3: 3 write calls' && m.hours.length === 0 && m.hint === null,
+    '① scene 2: three mails through a mail account — a kind with NO describer still reads right (the vendors\' catalogue), and a write gets no hour', { line: m.lines[0], bulk: m.bulk.text });
+  const x = G.viewOf(G.cardsOf(scene3)[0], { now: T0, time });
+  ok(x.bulk.text === 'Approve these 10: 10 uploads' && x.bulk.items.length === 10 && x.aloneFoot === '1 delete asks alone — open it to decide' && x.lines[10].alone && x.lines[10].chip === 'asks alone' && x.hours[0].items.length === 10,
+    '① scene 3: ten uploads and a delete — the bulk press covers the ten, the delete asks alone (its chip, said under the press), the hour never covers it', { bulk: x.bulk.text, foot: x.aloneFoot });
+}
+
+console.log('② the card (the real page module over a minimal DOM)');
+const esbuild = require(path.join(ROOT, 'node_modules/esbuild'));
+const dir = scratch('api-group-page');
+fs.mkdirSync(dir, { recursive: true });
+const stub = { name: 'stub-build-version', setup(b) { b.onResolve({ filter: /build-version\.js$/ }, () => ({ path: 'build-version', namespace: 'stub' })); b.onLoad({ filter: /.*/, namespace: 'stub' }, () => ({ contents: "export const BUILD_VERSION = 'test';", loader: 'js' })); } };
+const bundle = async (name, contents = null) => {
+  const out = path.join(dir, `${name}.mjs`);
+  const src = path.join(ROOT, 'src/lib/channel-api-card-view.js');
+  await esbuild.build({ ...(contents ? { stdin: { contents, resolveDir: path.dirname(src), sourcefile: 'channel-api-card-view.js', loader: 'js' } } : { entryPoints: [src] }), bundle: true, format: 'esm', platform: 'node', target: 'es2022', outfile: out, logLevel: 'silent', loader: { '.css': 'text' }, plugins: [stub] });
+  return import(pathToFileURL(out).href);
+};
+class N {
+  constructor(tag) { this.tagName = String(tag).toUpperCase(); this.nodeType = tag === '#text' ? 3 : 1; this.childNodes = []; this.parentNode = null; this.dataset = {}; this.attrs = {}; this._cls = new Set(); this.style = {}; this._text = ''; }
+  get className() { return [...this._cls].join(' '); }
+  set className(v) { this._cls = new Set(String(v).split(/\s+/).filter(Boolean)); }
+  get classList() { const s = this._cls; return { add: (...c) => c.forEach((x) => s.add(x)), remove: (...c) => c.forEach((x) => s.delete(x)), contains: (c) => s.has(c), toggle: (c, on) => { const v = on === undefined ? !s.has(c) : !!on; if (v) s.add(c); else s.delete(c); return v; } }; }
+  get children() { return this.childNodes.filter((n) => n.nodeType === 1); }
+  get firstElementChild() { return this.children[0] || null; }
+  get nextElementSibling() { const p = this.parentNode; if (!p) return null; const c = p.children; return c[c.indexOf(this) + 1] || null; }
+  get isConnected() { let e = this; while (e.parentNode) e = e.parentNode; return e === body; }
+  get textContent() { return this.nodeType === 3 ? this._text : this.childNodes.map((n) => n.textContent).join(''); }
+  set textContent(v) { if (this.nodeType === 3) { this._text = String(v); return; } this.childNodes = []; if (String(v)) this.appendChild(Object.assign(new N('#text'), { _text: String(v) })); }
+  appendChild(n) { if (n.parentNode) n.remove(); n.parentNode = this; this.childNodes.push(n); return n; }
+  append(...ns) { for (const n of ns) this.appendChild(typeof n === 'string' ? Object.assign(new N('#text'), { _text: n }) : n); }
+  insertBefore(n, ref) { if (!ref) return this.appendChild(n); if (n.parentNode) n.remove(); const i = this.childNodes.indexOf(ref); n.parentNode = this; this.childNodes.splice(i < 0 ? this.childNodes.length : i, 0, n); return n; }
+  remove() { if (this.parentNode) { const p = this.parentNode; p.childNodes = p.childNodes.filter((x) => x !== this); this.parentNode = null; } }
+  replaceWith(n) { const p = this.parentNode; if (!p) return; p.insertBefore(n, this); this.remove(); }
+  after(n) { const p = this.parentNode; if (!p) return; const i = p.childNodes.indexOf(this); p.insertBefore(n, p.childNodes[i + 1] || null); }
+  setAttribute(k, v) { this.attrs[k] = String(v); }
+  getAttribute(k) { return k in this.attrs ? this.attrs[k] : null; }
+  addEventListener(k, fn) { (this._on || (this._on = {}))[k] = fn; } removeEventListener() {} focus() {}
+  fire(k) { const f = this._on && this._on[k]; return f ? f({ preventDefault() {}, stopPropagation() {}, target: this }) : undefined; }
+  _all() { const out = []; const walk = (n) => { for (const c of n.children) { out.push(c); walk(c); } }; walk(this); return out; }
+  querySelectorAll(sel) { return this._all().filter((e) => String(sel).split(',').some((s) => match(e, s.trim(), this))); }
+  querySelector(sel) { return this.querySelectorAll(sel)[0] || null; }
+}
+const match = (e, sel, scope) => { const parts = sel.replace(':scope > ', '').trim(); const m = /^([a-z]+)?((?:\.[\w-]+)*)$/i.exec(parts); if (!m) return false; if (m[1] && e.tagName !== m[1].toUpperCase()) return false; if (sel.startsWith(':scope > ') && e.parentNode !== scope) return false; return (m[2].match(/\.[\w-]+/g) || []).every((c) => e._cls.has(c.slice(1))); };
+const body = new N('body');
+const def = (k, v) => { try { Object.defineProperty(globalThis, k, { value: v, configurable: true, writable: true }); } catch {} };
+const noop = () => {};
+class NoopObserver { observe() {} unobserve() {} disconnect() {} takeRecords() { return []; } }
+for (const k of ['MutationObserver', 'ResizeObserver', 'IntersectionObserver']) def(k, NoopObserver);
+def('window', globalThis);
+for (const [k, v] of Object.entries({ addEventListener: noop, removeEventListener: noop, matchMedia: () => ({ matches: false, addEventListener: noop, addListener: noop }), requestAnimationFrame: (f) => setTimeout(f, 0), cancelAnimationFrame: noop, getComputedStyle: () => ({ getPropertyValue: () => '' }), innerWidth: 1280, innerHeight: 800, location: { href: 'http://localhost/', origin: 'http://localhost', pathname: '/', search: '', hash: '', host: 'localhost' } })) def(k, v);
+def('document', { createElement: (t) => new N(t), createElementNS: (ns, t) => new N(t), createTextNode: (s) => Object.assign(new N('#text'), { _text: String(s) }), getElementById: () => null, body, documentElement: new N('html'), head: new N('head'), addEventListener: noop, removeEventListener: noop, querySelector: () => null, querySelectorAll: () => [] });
+def('navigator', { language: 'en', userAgent: 'node' });
+const kept = new Map();
+def('localStorage', { getItem: (k) => (kept.has(k) ? kept.get(k) : null), setItem: (k, v) => kept.set(k, String(v)), removeItem: (k) => kept.delete(k) });
+const posts = [];
+def('fetch', async (url, opts = {}) => { posts.push({ url: String(url), body: opts.body ? JSON.parse(opts.body) : null }); return { ok: true, status: 200, headers: { get: () => 'application/json' }, json: async () => ({ ok: true, run: [], after: [] }), text: async () => '{"ok":true}' }; });
+let V = null, loadErr = null;
+try { V = await bundle('page'); } catch (e) { loadErr = e; }
+ok(!!V && typeof V.placeApiGroups === 'function', '② the page module bundles and loads over the minimal DOM', loadErr && String(loadErr.stack || loadErr).slice(0, 500));
+const drawScene3 = (Mod) => { const box = new N('div'); body.appendChild(box); Mod.placeApiGroups(box, scene3); return box; };
+if (V) {
+  const box = drawScene3(V);
+  const cards = box.querySelectorAll('.chan-api-group'), card = cards[0], lines = card ? card.querySelectorAll('.chan-api-line') : [];
+  const nested = lines.filter((l) => l.querySelectorAll('button').length > 0).length;
+  const presses = card ? card.querySelectorAll('.chan-api-group-actions').flatMap((a) => a.children.filter((c) => c.tagName === 'BUTTON')) : [];
+  ok(cards.length === 1 && lines.length === 11 && nested === 0, '② ONE card, every call a line, NO button on a line (no «show more»)', { cards: cards.length, lines: lines.length, nested });
+  ok(presses.length === 3 && presses[0].textContent === 'Approve these 10: 10 uploads' && presses[1].textContent === 'Allow uploads for 1 hour' && presses[2].textContent === 'Deny these 10',
+    '② three presses: the bulk press saying what it covers, the hour, the deny', presses.map((p) => p.textContent));
+  ok(lines[10].textContent.includes('asks alone') && card.textContent.includes('1 delete asks alone — open it to decide'), '② the delete\'s line says it asks alone, and the card says it under the presses');
+  lines[3].fire('click');
+  const alone = card.querySelectorAll('.chan-api-line-card');
+  ok(alone.length === 1 && alone[0].querySelectorAll('.chan-api-approve').length === 1 && lines[3]._cls.has('chan-api-line-open'), '② a line pressed opens that ONE call alone — its own card, its own Approve', { alone: alone.length });
+  posts.length = 0;
+  await presses[0].fire('click');
+  const p = posts.find((x) => /\/api\/channels\/api\/cards\/approve$/.test(x.url));
+  const want = scene3.slice(0, 10).map((r) => `${r.id}:${r.digest}`).join();
+  ok(!!p && p.body.conv === 'conv-1' && p.body.cred === 'docs-1' && p.body.items.map((i) => `${i.id}:${i.shown}`).join() === want,
+    '② the bulk press sends exactly the covered lines — each id with the digest drawn, the delete not among them', p && p.body);
+}
+
+console.log('③ red control (a patched copy)');
+{
+  const SRC = fs.readFileSync(path.join(ROOT, 'src/lib/channel-api-card-view.js'), 'utf8');
+  const A = "  const src = action === 'hour' ? view.hours.find((h) => h.cls === cls) : action === 'deny' ? view.deny : view.bulk;";
+  ok(SRC.split(A).length === 2, '③ control setup: the press\'s cover is one line of the page (the anchor is in the source)');
+  let R = null; try { R = await bundle('red-all', SRC.replace(A, "  const src = action === 'hour' ? view.hours.find((h) => h.cls === cls) : action === 'deny' ? view.deny : { items: card.lines.map((l) => ({ id: l.id, shown: l.shown })) };")); } catch (e) { R = null; }
+  if (R) {
+    const box = drawScene3(R), card = box.querySelectorAll('.chan-api-group')[0];
+    const b = card.querySelectorAll('.chan-api-bulk')[0];
+    posts.length = 0;
+    await b.fire('click');
+    const p = posts.find((x) => /\/cards\/approve$/.test(x.url));
+    ok(!!p && p.body.items.length === 11 && p.body.items.some((i) => i.id === scene3[10].id), 'RED ② a bulk press that sends every line: the DELETE rides it', p && p.body.items.length);
+  } else ok(false, 'RED ② the patched copy bundles');
+}
+
+console.log(fail ? `FAILED: ${fail} of ${pass + fail}` : `ALL PASS (${pass})`);
+process.exit(fail ? 1 : 0);
