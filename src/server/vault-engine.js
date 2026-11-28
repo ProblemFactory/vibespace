@@ -1123,6 +1123,9 @@ function create({ dataDir, signInPassword = () => false, bcast = () => {}, log =
      *  card = { actor, by, key, entry, door, outcome, n, since, at } (names and codes; never a value). */
     onFailing(fn) { if (typeof fn === 'function') failingHooks.push(fn); },
     secretGet, secretPut, secretDrop, secretAdopt, secretNames, agentMint, agentPut,   // lane vault-mint-put
+    /** r5832 (lane login-request-card): the vault's record IS IN HAND — read and whole (not held for a failed read, not damaged, not
+     *  missing). Only then do its names say which value is gone (a held or damaged record lists none: unknown, never «empty»). */
+    recordInHand: () => !!record && !recordBad && !recordHeld(),
     fileOf, filePut, fileOpen, agentFilePut, filesSettled, keptFacts, keptRemove,   // lane lg-vault-file (B-0830): a FILE entry — its facts, its put, its ONE opening road (filePut / fileOpen / agentFilePut answer promises: the bytes never touch the main loop) · the sweep's and the shreds' end
     batchRecordWrite, loginRevFloor,   // lane vault-login: single-write batchRecordWrite (afterCommit) + monotonic floor across web-login drop/re-add
     editEntryWords,   // lane vault-entry-description: THE writer of an entry's name and description after its creation

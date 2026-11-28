@@ -473,7 +473,7 @@ console.log('⑨ THE USE LAW (lane vault-use-law — design q-043 D1 「用途�
     'POST /api/agent/vault/login': ['purpose-door', 'login add: seals a website login the agent holds as a web-login entry it owns; the answer is its origin and user — never the password'],
   };
   const ENGINE_KEYS = {
-    dataDir: 'receipt', file: 'receipt', state: 'receipt', facts: 'receipt', epoch: 'receipt', hasEntry: 'receipt', peek: 'receipt', lastUse: 'receipt', secretNames: 'receipt', blockedSummary: 'receipt',
+    dataDir: 'receipt', file: 'receipt', state: 'receipt', facts: 'receipt', epoch: 'receipt', hasEntry: 'receipt', peek: 'receipt', lastUse: 'receipt', secretNames: 'receipt', recordInHand: 'receipt' /* r5832 (lane login-request-card): whether the record is read and whole — a fact, never a value */, blockedSummary: 'receipt',
     lock: 'purpose-door', noteUse: 'purpose-door', agentMint: 'purpose-door', agentPut: 'purpose-door',
     agentFilePut: 'purpose-door', fileOf: 'receipt', filePut: 'hub-only', fileOpen: 'hub-only', filesSettled: 'hub-only',   // the cure: the sweep's and the shreds' end (the hub's close, the suites) — no route names it   // lane lg-vault-file: an agent's put --file (name + reference + the file's facts, never a byte) · a file's public facts · the owner's / a request's file write · THE one road to a file's bytes (a run's injection, the owner's download)
     blocked: 'refusal',

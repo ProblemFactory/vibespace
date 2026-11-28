@@ -140,6 +140,8 @@ function wireVaultHooks({ vault, auth = null, wss = null, hostTokens = null, plu
 //     (locked / not granted / expired / the target's open asks — PURE useFailVerdict): ONE notice per key × VERB × REASON per
 //     hour (lane conversations-archive-verb: the notice says which verb, on what, why, and where to fix it); while it is open
 //     each later failure of the hour updates its count; once answered, the hour's later failures are counted, never re-filed
+//   · keysRevoked({ names }) — r5832 (3): automation keys a load revoked because their values were gone from the vault (no person
+//     revoked them): ONE notice a load, the count and the names
 //   · agentPut({ entry, name, who }) — an agent stored a value it had SEEN (q-043 §9 `put`: its door calls this): ONE
 //     notice per store act; nothing re-files it once answered
 // The words ride as STRUCTURE (the client says them in its language); the English is the store's dedupe key.
@@ -174,7 +176,14 @@ function createVaultAttention({ userTodos = null, now = () => Date.now(), log = 
     try { return file(VI.rotateCard({ name: name || entry, who }), { type: 'vault-rotate', entry: String(entry).slice(0, 200) }); }
     catch (e) { log.warn?.(`[vault] the rotate suggestion for ${entry} was not filed: ${(e && e.message) || e}`); return null; }
   }
-  return { useFailed, agentPut, _hours: hours };
+  /** r5832 (3) (lane login-request-card): automation keys a load revoked because their values were gone from the vault — ONE notice
+   *  a load that revoked any (the engine says it once), the count and the names */
+  function keysRevoked({ names = [] } = {}) {
+    if (!userTodos || !Array.isArray(names) || !names.length) return null;
+    try { return file(VI.keysRevokedCard({ names })); }
+    catch (e) { log.warn?.(`[vault] the notice of ${names.length} revoked automation key(s) was not filed: ${(e && e.message) || e}`); return null; }
+  }
+  return { useFailed, agentPut, keysRevoked, _hours: hours };
 }
 
 module.exports = { wireVaultHooks, createVaultAttention, SIGNED_OUT_CODE, VAULT_INBOX_KEY, RELOCK_TEXT, LOCKED_TEXT, VAULT_ITEM_TEXT, BLOCKED_TEXT, NOTHING_YET, ROW_LINE, MORE_LINE,

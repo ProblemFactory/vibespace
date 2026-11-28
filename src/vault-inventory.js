@@ -525,6 +525,17 @@ function rotateCard({ name, who = null }) {
   };
 }
 
+/** r5832 (3) (lane login-request-card): automation keys revoked at a load because their stored values were gone from the vault (no
+ *  person revoked them) — said ONCE, the count and the names (their scripts stop working; the person must know why). */
+function keysRevokedCard({ names = [] } = {}) {
+  const list = (Array.isArray(names) ? names : []).map((n) => String(n || '').slice(0, 80)).filter(Boolean);
+  const shown = list.slice(0, 8).join(', ') + (list.length > 8 ? ', …' : '');
+  return {
+    text: { key: i18nKey('{count} automation key(s) revoked: their stored values were gone from the vault'), params: { count: list.length } },
+    detail: [{ key: i18nKey('Revoked: {names}'), params: { names: shown } }, { key: i18nKey('A script that used one of them stops working. Mint a new key in the Vault window and hand it out again.') }],
+  };
+}
+
 // ── THE REVEAL WINDOW ──
 const REVEAL_MS = 5 * 60e3;           // FIXED — never extended by activity
 const REVEAL_PACE_MAX = 20;           // reveals a minute for ONE sign-in (verify r1: one sign-in no longer starves another's)
@@ -580,5 +591,5 @@ module.exports = {
   inventoryOf, searchRows, SEARCHED_FIELDS, SORTS, sortRows, REVEAL_MS, REVEAL_PACE_MAX, REVEAL_PACE_CEILING, REVEAL_PACE_MS, CLIPBOARD_CLEAR_MS, PAGE_RE, revealVerdict, paceVerdict, codePaceVerdict, countdownText,
   // lane vault-window-v2 (design q-047 §3): the purposes, the provenance, the state chips, the window's view, the band, the two producers' rules
   ORIGINS, PURPOSES, PURPOSE_IDS, purposeOf, groupByPurpose, PROVENANCES, PROVENANCE_IDS, PROVENANCE_FILTERS, provenanceOf, provenanceFilterOf, EXPIRY_WARN_MS, stateChipsOf, viewOf,
-  BAND_MAX, bandItemsOf, bandDoorsOf, USE_FAIL_CAUSES, USE_FAIL_MERGE_MS, USE_FAIL_HEADS, USE_FAIL_LINES, USE_FAIL_REACH_LINES, USE_FAIL_NAMELESS, useFailVerdict, useFailCard, rotateCard,
+  BAND_MAX, bandItemsOf, bandDoorsOf, USE_FAIL_CAUSES, USE_FAIL_MERGE_MS, USE_FAIL_HEADS, USE_FAIL_LINES, USE_FAIL_REACH_LINES, USE_FAIL_NAMELESS, useFailVerdict, useFailCard, rotateCard, keysRevokedCard,
 };

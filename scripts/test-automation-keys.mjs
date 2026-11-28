@@ -1126,10 +1126,132 @@ const shown = (x) => ({ inAwait: x.inAwait, placed: x.placed, r1: x.r1 && { ok: 
     ok(UN.rv.taken === true && UN.revokedAt == null && UN.lines.filter((l) => /names no key automation-keys\.json holds/.test(l)).length === 1,
       'r5716 (2)(d) an id the mended record does not hold: taken, then the journal says so ONCE at the lift — no key revoked, nothing else', { rv: UN.rv, revokedAt: UN.revokedAt, said: UN.lines.filter((l) => /names no key/.test(l)) });
     const ESRC2 = fs.readFileSync(path.join(ROOT, 'src/server/automation-engine.js'), 'utf8');
-    const MXR2 = M.load('src/server/automation-engine.js', editAnchor(ESRC2, "    return !r.bad && settleOwed ? settleGone(r) : r;", "    return r;", 'src/server/automation-engine.js'), 'r5716-no-settle');
+    // (r5832 (1): with the settle gone, the take's in-memory refusal alone keeps the key out — the copy takes both out)
+    const MXR2 = M.load('src/server/automation-engine.js', editAnchor(editAnchor(ESRC2, "    return !r.bad && settleOwed ? settleGone(r) : r;", "    return r;", 'src/server/automation-engine.js'), "    if (taken.has(key.id)) return done(", "    if (false && taken.has(key.id)) return done(", 'src/server/automation-engine.js'), 'r5716-no-settle');
     const TX = await heldRevokeWorld(MXR2);
     ok(TX.rv.taken === true && TX.u && TX.u.ok === true && TX.revokedAt == null,
       'RED CONTROL (r5716 (2), the settle at a load taken out, in a copy): the revoked key WORKS again at the mend — the legs above can fail', { u: TX.u && TX.u.ok, revokedAt: TX.revokedAt });
+  }
+  // r5832 (THE CURE ROUND's MUST + (1)–(4)): A VALUE IS GONE ONLY WHEN THE VAULT's RECORD IS IN HAND. Scenes over a real vault engine:
+  //   V1 the vault's own file fails to read at a start (its hold: no record in hand, state locked, its names EMPTY) over a store with a
+  //      live key — NOTHING is revoked; the vault's read again lifts it, the person unlocks, the key WORKS. RED: the follow's settle (no
+  //      record-in-hand guard) in a copy revokes every key for good.
+  //   V2 a revoke TAKEN during a hold, then a restart whose vault record is held: the key is not revoked on file yet, a use is refused
+  //      (the vault not open), and after the lift and the unlock the FIRST read settles it before that use goes on.
+  //   (1) the settle's WRITE refused: the taken key is refused from the take on, in memory — RED: that refusal taken out (a copy).
+  //   (2) the failed settle is NOT tried again at every read: one write attempt over many reads, then one on the ladder's retry — RED: the
+  //      follow's «owed again at the next read» (a copy) writes at the pace of the calls.
+  //   (3) a value lost another way (no person revoked it): ONE vault notice with the count and the names; a second start says nothing.
+  //   (4) a record whose version is above this release's form is another shape (held in place, no copy), even with a list; one with no
+  //      version and a list is the store's own older shape — RED: the version not judged (a copy) reads the later form as data.
+  const HOLDS = R('src/store-read-hold.js');
+  const VH = R('src/server/vault-hooks.js');
+  const vaultOf = (dir) => VE.create({ dataDir: dir, kdf: CHEAP, log: { log() {}, warn() {}, error() {} }, idleTimer: false, register: false });
+  const heldVault = (dir) => { const pl = placeOnce(path.join(dir, 'vault.json')); let v = null; try { v = vaultOf(dir); } finally { pl.undo(); } return { v, placed: pl.used() }; };
+  const engOf = (mod, w, vault, o = {}) => mod.create({ dataDir: w.dir, vault, userTodos: w.userTodos, now: w.now, verbs: { 'conversations.rename': () => ({ ok: true, name: 'x' }) }, ...o });
+  const recOf = (w, id) => { const st = JSON.parse(fs.readFileSync(STORE_OF(w), 'utf8')); return { k: st.keys.find((k) => k.id === id), grants: st.grants.filter((g) => g.keyId === id).length }; };
+  const vaultScene = async (mod) => {
+    const w = await mkWorld('vault-held-' + Math.random().toString(36).slice(2, 8));
+    const e0 = engOf(ENG, w, w.vault); const K = e0.mint({ name: 'kept', scopes: ['conversations.rename'] }); e0.grant(K.key.id, ['session:conv-1']);
+    const H = heldVault(w.dir);
+    const e = engOf(mod, w, H.v);
+    const held = recOf(w, K.key.id), state0 = H.v.state();
+    const lift = await HOLDS.readAgainOf('vault.json');
+    const un = await H.v.unlock(PW, {}).then(() => true, () => false);
+    const u = await e.use({ caller: caller(), verb: 'conversations.rename', args: { name: 'x' } });
+    return { placed: H.placed, state0, held, lift, un, u, after: recOf(w, K.key.id) };
+  };
+  {
+    const V1 = await vaultScene(ENG);
+    ok(V1.placed === 1 && V1.state0 === 'locked' && V1.held.k && V1.held.k.revokedAt == null && V1.held.grants === 1 && V1.un && V1.u && V1.u.ok === true && V1.after.k.revokedAt == null,
+      'r5832 MUST V1: the vault\'s own file fails to read at a start (its record not in hand) over a store with a live key — NOTHING revoked; after the vault\'s read again and the unlock the key WORKS', { placed: V1.placed, state0: V1.state0, held: V1.held, lift: V1.lift, un: V1.un, u: V1.u && (V1.u.ok || V1.u.code), after: V1.after });
+    const ESRC5 = fs.readFileSync(path.join(ROOT, 'src/server/automation-engine.js'), 'utf8');
+    const MXV = M.load('src/server/automation-engine.js', editAnchor(ESRC5, "    if (!recordInHand()) return r;   // the vault's record not in hand: nothing settled, everything owed stays owed\n", '', 'src/server/automation-engine.js'), 'r5832-no-record-guard');
+    const V1X = await vaultScene(MXV);
+    ok(V1X.held.k && V1X.held.k.revokedAt != null && V1X.held.grants === 0,
+      'RED CONTROL (r5832, the follow\'s settle with no record-in-hand guard, in a copy): the held vault\'s EMPTY names revoke the live key for good — its grant dropped', { held: V1X.held, u: V1X.u && (V1X.u.ok || V1X.u.code) });
+  }
+  {
+    // V2: a revoke TAKEN during a hold, then a restart whose vault record is held
+    const w = await mkWorld('vault-held-taken-' + Math.random().toString(36).slice(2, 8));
+    const e0 = engOf(ENG, w, w.vault); const K = e0.mint({ name: 'kept', scopes: ['conversations.rename'] }); e0.grant(K.key.id, ['session:conv-1']);
+    const pl = placeOnce(STORE_OF(w)); let eh = null; try { eh = engOf(ENG, w, w.vault); } finally { pl.undo(); }
+    const tk = eh.revoke(K.key.id, { by: 'user' });
+    const H = heldVault(w.dir);
+    const e2 = engOf(ENG, w, H.v);
+    const before = recOf(w, K.key.id);
+    const u1 = await e2.use({ caller: caller(), verb: 'conversations.rename', args: { name: 'x' } });
+    await HOLDS.readAgainOf('vault.json'); await H.v.unlock(PW, {});
+    const u2 = await e2.use({ caller: caller(), verb: 'conversations.rename', args: { name: 'x' } });
+    const after = recOf(w, K.key.id);
+    ok(tk && tk.taken === true && before.k.revokedAt == null && u1 && u1.ok === false && u1.code === 'vault_locked' && u2 && u2.ok === false && after.k.revokedAt != null && after.grants === 0,
+      'r5832 V2: a revoke TAKEN during a hold, then a restart with the vault\'s record held — not settled while the record is not in hand (a use refused: the vault not open), and after the lift and the unlock the FIRST read settles it before that use goes on', { tk: tk && tk.taken, before: before.k.revokedAt, u1: u1 && u1.code, u2: u2 && (u2.ok || u2.code), after });
+  }
+  // (1) + (2): the settle's write refused — the taken key refused in memory; one write attempt over many reads; then the ladder's retry
+  const writeScene = async (mod, keepFailing) => {   // keepFailing: the store's write stays refused through the reads (else it answers again right after the lift)
+    const w = await mkWorld('settle-write-' + Math.random().toString(36).slice(2, 8));
+    const e0 = engOf(ENG, w, w.vault); const K = e0.mint({ name: 'kept', scopes: ['conversations.rename'] }); e0.grant(K.key.id, ['session:conv-1']);
+    const pl = placeOnce(STORE_OF(w)); let e = null; try { e = engOf(mod, w, w.vault); } finally { pl.undo(); }
+    const tk = e.revoke(K.key.id, { by: 'user' });
+    const realRename = fs.renameSync; let writes = 0, failing = true;
+    fs.renameSync = function (a, b, ...x) { if (typeof b === 'string' && path.resolve(b) === path.resolve(STORE_OF(w))) { writes++; if (failing) throw Object.assign(new Error('a placed refusal'), { code: 'EIO' }); } return realRename.call(this, a, b, ...x); };
+    let u = null, lifted = null, writesAtReads = null;
+    try {
+      lifted = await e._keysHold.again();
+      if (!keepFailing) failing = false;   // the settle's write was refused once; the store answers again — the record alone would admit
+      u = await e.use({ caller: caller(), verb: 'conversations.rename', args: { name: 'x' } });
+      for (let n = 0; n < 20; n++) { e.list(); e.keysFor(caller()); await e.use({ caller: caller(), verb: 'conversations.rename', args: { name: 'x' } }); }
+      writesAtReads = writes;
+      failing = false;
+      if (e._settleAgain) e._settleAgain();
+    } finally { fs.renameSync = realRename; }
+    return { tk, lifted, u, writesAtReads, writes, after: recOf(w, K.key.id), keysFor: e.keysFor(caller()).length };
+  };
+  {
+    const WS = await writeScene(ENG, true), W1 = await writeScene(ENG, false);
+    ok(WS.tk && WS.tk.taken === true && WS.lifted === true && WS.u && WS.u.ok === false && WS.u.code === 'key_revoked' && W1.u && W1.u.ok === false && W1.u.code === 'key_revoked',
+      'r5832 (1): the settle\'s WRITE refused at the lift — the taken key is refused from the take on, IN MEMORY (key_revoked), whatever the record says (the store refusing still, or answering again)', { u: WS.u, u1: W1.u, lifted: WS.lifted });
+    ok(WS.writesAtReads === 1 && WS.writes === 2 && WS.after.k.revokedAt != null && WS.after.grants === 0 && WS.keysFor === 0,
+      'r5832 (2): the failed settle is NOT tried again at every read — ONE write attempt over sixty reads; the ladder\'s retry writes it (the key revoked on file, its grant gone)', { writesAtReads: WS.writesAtReads, writes: WS.writes, after: WS.after });
+    const ESRC6 = fs.readFileSync(path.join(ROOT, 'src/server/automation-engine.js'), 'utf8');
+    const MX1 = M.load('src/server/automation-engine.js', editAnchor(ESRC6, "    if (taken.has(key.id)) return done(", "    if (false && taken.has(key.id)) return done(", 'src/server/automation-engine.js'), 'r5832-no-mem-refusal');
+    const WX1 = await writeScene(MX1, false);
+    ok(WX1.u && WX1.u.ok === true, 'RED CONTROL (r5832 (1), the in-memory refusal taken out, in a copy): with the settle\'s write refused the record alone ADMITS the taken key', { u: WX1.u && WX1.u.ok });
+    const MX2 = M.load('src/server/automation-engine.js', editAnchor(ESRC6, "      settleOwed = false;\n      for (const k of gone) if (!taken.has(k.id))", "      settleOwed = true;\n      for (const k of gone) if (!taken.has(k.id))", 'src/server/automation-engine.js'), 'r5832-retry-each-read');
+    const WX2 = await writeScene(MX2, true);
+    ok(WX2.writesAtReads > 20, 'RED CONTROL (r5832 (2), the settle owed again at the next read, in a copy): the failed write is tried at the pace of the calls', { writesAtReads: WX2.writesAtReads });
+  }
+  // (3): a value lost another way — ONE vault notice, the count and the names; a second start says nothing
+  const lostScene = async (mod) => {
+    const w = await mkWorld('settle-lost-' + Math.random().toString(36).slice(2, 8));
+    const e0 = engOf(ENG, w, w.vault); const K = e0.mint({ name: 'nightly-sync', scopes: ['conversations.rename'] });
+    w.vault.secretDrop('apikey:' + K.key.id);   // the value lost another way (an older vault file put back)
+    const attention = VH.createVaultAttention({ userTodos: w.userTodos, now: w.now });
+    engOf(mod, w, w.vault, { attention });
+    engOf(mod, w, w.vault, { attention });   // a second start: nothing left to settle
+    const items = ((w.userTodos.snapshot() || {}).open || []).filter((i) => i.origin === 'vault' && /automation key\(s\) revoked/.test(String(i.text || '')));
+    return { items, after: recOf(w, K.key.id) };
+  };
+  {
+    const LS = await lostScene(ENG);
+    ok(LS.after.k.revokedAt != null && LS.items.length === 1 && /^1 automation key\(s\) revoked/.test(LS.items[0].text) && /nightly-sync/.test(String(LS.items[0].detail || '')),
+      'r5832 (3): a value lost another way (no person revoked it) — the load revokes the key and says it ONCE to the person (the vault notice: the count and the name); a second start says nothing', { after: LS.after.k.revokedAt, items: LS.items.map((i) => ({ text: i.text, detail: i.detail })) });
+    const ESRC7 = fs.readFileSync(path.join(ROOT, 'src/server/automation-engine.js'), 'utf8');
+    const MX3 = M.load('src/server/automation-engine.js', editAnchor(ESRC7, "    if (lost.length && attention && typeof attention.keysRevoked === 'function')", "    if (false && lost.length && attention && typeof attention.keysRevoked === 'function')", 'src/server/automation-engine.js'), 'r5832-no-notice');
+    const LX = await lostScene(MX3);
+    ok(LX.items.length === 0 && LX.after.k.revokedAt != null, 'RED CONTROL (r5832 (3), the notice taken out, in a copy): the key is revoked and nobody is told', { items: LX.items.length });
+  }
+  // (4): a later version is another shape, even with a list; no version and a list is the store's own older form
+  {
+    const X = await shapeStart(ENG, JSON.stringify({ v: 2, keys: [], grants: [] }));
+    ok(heldNamed(X) && /\(not the expected shape\)/.test(String(X.l4.held.why)) && copiesOf(X.w3.dir).length === 0,
+      'r5832 (4): a record whose version (2) is above this release\'s form is ANOTHER SHAPE even with a list — held in place, no copy', { held: X.l4 && X.l4.held, same: X.same });
+    const Y = await shapeStart(ENG, JSON.stringify({ keys: [], grants: [] }));
+    ok(Y.l4 && Y.l4.ok === true && !Y.l4.held && Y.m4.ok === true, 'r5832 (4): a record with NO version and a list is the store\'s own older form — read as the store', { held: Y.l4 && Y.l4.held, m4: Y.m4 && Y.m4.ok });
+    const ESRC8 = fs.readFileSync(path.join(ROOT, 'src/server/automation-engine.js'), 'utf8');
+    const MX4 = M.load('src/server/automation-engine.js', editAnchor(ESRC8, "(v.v === undefined || (typeof v.v === 'number' && v.v <= STORE_FORM)) && ", '', 'src/server/automation-engine.js'), 'r5832-no-version');
+    const XX = await shapeStart(MX4, JSON.stringify({ v: 2, keys: [], grants: [] }));
+    ok(!(XX.l4 && XX.l4.held) && XX.m4.ok === true && !XX.same, 'RED CONTROL (r5832 (4), the version not judged, in a copy): the later form is read as the store and the mint writes over it', { held: XX.l4 && XX.l4.held, m4: XX.m4 && XX.m4.ok, same: XX.same });
   }
   // r3285 (9, from bl-phone-ui's round): THE ROUTES answer the list's hold BY ITS CODE — automation_unread with the family's 503,
   // never 500 and the generic «failed» (the For-you row's words can then show): an owner door, a revoke, the agent's keys list
