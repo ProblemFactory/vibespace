@@ -55,7 +55,7 @@ const STATUS = Object.freeze({
   window_not_offered: 400, window_card_only: 400, window_end_required: 400, window_too_long: 400, window_excepted: 409,   // lane vault-standing-request r7: «Allow for 1 hour» (r8: + the writer's cap, 除了)
   hosts_required: 400, too_many_hosts: 400, bad_principal: 400, bad_resource: 400, bad_except: 400, except_conflicts: 400, too_many: 400, bad_row: 400, unknown_shape: 409, not_written: 500, store_unreadable: 503, no_use_grants: 404,   // lane vault-use-grants: «谁可以用…»
   bad_scope: 400, bad_length: 400, bad_charset: 400, value_required: 400, value_in_argv: 400, // lane vault-mint-put
-  value_and_file: 400, file_empty: 400, file_too_small: 400, file_too_large: 413, file_name_bad: 400, bytes_bad: 400, is_a_file: 409, not_a_file: 409, file_missing: 500, file_damaged: 500, file_unreadable: 500, file_moved: 409, file_not_stored: 500,   // lane lg-vault-file: a FILE entry (src/vault-file.js)
+  value_and_file: 400, file_empty: 400, file_too_small: 400, file_too_large: 413, file_name_bad: 400, bytes_bad: 400, is_a_file: 409, not_a_file: 409, file_missing: 500, file_damaged: 500, file_unreadable: 500, file_moved: 409, file_not_stored: 500, file_in_flight: 409 /* B-0830 U2 (r5813): a second Save while the card's file is sealed */,   // lane lg-vault-file: a FILE entry (src/vault-file.js)
   bad_grant_answer: 400, // lane vault-manual-and-lock: the answer to an agent's request
   bad_job_answer: 400, ask_over: 410, too_many_jobs: 409, bad_revoke: 400, not_approved: 404, ask_changed: 409, // lane vault-job-approval: the answer to a Background job's approval card · its ✕ · stage L3's F1: a press of the card's earlier set
   // lane vault-paste-request: a paste request's answer / a free entry (src/server/vault-paste-door.js)
@@ -127,7 +127,7 @@ const WORDS = Object.freeze({
   // lane lg-vault-file: a FILE entry (src/vault-file.js — one sentence per code, the CLI prints it)
   value_and_file: 'put takes a text value (--from-file / --stdin) OR a file (--file) — not both',
   file_empty: VF.WORDS.file_empty, file_too_small: VF.WORDS.file_too_small, file_too_large: VF.WORDS.file_too_large, file_name_bad: VF.WORDS.file_name_bad, bytes_bad: VF.WORDS.bytes_bad,
-  is_a_file: VF.WORDS.is_a_file, not_a_file: VF.WORDS.not_a_file, file_missing: VF.WORDS.file_missing,
+  is_a_file: VF.WORDS.is_a_file, not_a_file: VF.WORDS.not_a_file, file_missing: VF.WORDS.file_missing, file_in_flight: 'that file is still being saved — wait for its answer',   // r5813: the paste door's own words
   file_damaged: VF.WORDS.file_damaged, file_unreadable: VF.WORDS.file_unreadable, file_moved: VF.WORDS.file_moved, file_not_stored: VF.WORDS.file_not_stored,
   value_in_argv: 'the value must not ride the URL (it is logged like a command line) — put it in the request body via --from-file or --stdin',
   bad_grant_answer: 'the answer is once, 8h or deny',

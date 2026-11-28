@@ -117,6 +117,9 @@ function fileBoxEl(item) {
   row.append(save, deny);
   const note = mk('div', 'ut-secret-note', t('Wrong name, or not yours to give? Refuse — the agent can ask again.'));
   box.append(meta, pick.el, row, note, stateEl());
+  // r5813 (1): A FILE DROPPED ANYWHERE ON THE CARD NEVER LEAVES THE PAGE — the browser's own drop (which opens a dropped file in
+  // the tab) is refused for the whole card; only the file box takes a file (it stops its own events first)
+  for (const k of ['dragover', 'drop']) box.addEventListener(k, (e) => { e.preventDefault(); e.stopPropagation(); if (k === 'dragover' && e.dataTransfer) e.dataTransfer.dropEffect = 'none'; });
   applySecretBox(box);
   return box;
 }
@@ -481,6 +484,7 @@ export async function postSecretAnswer(item, answer, { value = null, name, note,
     return true;
   }
   if (r && r.ok && login && r.outcome === 'stored') { showToast(r.allowed ? t('Saved to the vault — the agent may sign in with it on that site; VibeSpace never hands it the password') : login.allow ? t('Saved to the vault, but the permission could not be written — allow it in Vault ▸ Web logins ▸ Use for…') : t('Saved to the vault — the agent cannot sign in with it until you allow it'), login.allow && !r.allowed ? { type: 'error' } : undefined); return true; }   // lane login-request-card
+  if (r && r.ok && file && r.outcome === 'stored' && r.late) { showToast(t('Saved to the vault as your entry — the request had already ended, so the agent was not told and may not use it')); return true; }   // r5813: the request ended while its file was sealed (no receipt, no grant)
   if (r && r.ok && file && r.outcome === 'stored') { showToast(r.encrypted ? t('Saved to the vault — it needs its passphrase, which a command run with it must have (VibeSpace never types it)') : t('Saved to the vault — the agent is told it is there, never its contents')); return true; }   // lane lg-vault-file
   if (r && r.ok) { showToast(r.outcome === 'stored' ? t('Saved to the vault — the agent is told it is there, never the value') : item && item.action && item.action.update ? t('The agent is told the stored password still works') : t('Refused — the agent is told on its next turn')); return true; }
   const code = r && r.code;

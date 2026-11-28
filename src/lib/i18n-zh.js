@@ -12633,6 +12633,8 @@ export default {
   "That file is empty": "这个文件是空的",
   "A file under 8 bytes cannot be kept as a file — add it as a key or password instead": "小于 8 字节的文件不能作为文件保存——请作为密钥或密码添加",
   "The file did not arrive whole — pick it again": "文件没有完整送达——请重新选择",
+  "That file is still being saved — wait for its answer": "这个文件还在保存中——请等它的结果",
+  "Saved to the vault as your entry — the request had already ended, so the agent was not told and may not use it": "已作为你自己的条目存入保险库——请求在此之前已经结束，所以 agent 没有收到通知，也不能使用它",
   "Shorten its name or description": "请缩短名称或描述",
   "The file could not be saved ({code})": "文件未能保存（{code}）",
   "Choose a file…": "选择文件…",

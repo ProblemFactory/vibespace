@@ -7156,7 +7156,7 @@ class ChatView {
     container.addEventListener('drop', async (e) => {
       hide();
       if (!isFileDrag(e)) return;
-      if (e.target && typeof e.target.closest === 'function' && e.target.closest('.ut-secret, .vault-file-drop')) return;   // lane lg-vault-file: a drop on a vault card's box is the VAULT's — never an upload into the agent's folder
+      if (e.target && typeof e.target.closest === 'function' && e.target.closest('.ut-secret, .vault-file-drop')) { e.preventDefault(); return; }   // lane lg-vault-file: a drop on a vault card is the VAULT's — never an upload into the agent's folder, and (r5813) never the browser's own open of the file in the tab
       e.preventDefault();
       const files = await this._collectDroppedFiles(e.dataTransfer);
       if (files.length && this._chatInput) this._chatInput.uploadFiles(files);

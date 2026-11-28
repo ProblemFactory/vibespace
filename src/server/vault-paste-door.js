@@ -350,12 +350,13 @@ function create({ vault, integrations = null, userTodos = null, deliver = null, 
     if (!r || !r.ok) { const c = String((r && r.code) || ''); return c.includes('vault_locked') ? named('vault_locked') : VF.WORDS[c] ? { ok: false, code: c, words: VF.WORDS[c] } : named('store_failed'); }
     if (open.get(id) !== q) { audit('vault-file-added', { by: String(by).slice(0, 40), entry, size: r.file.size, kind: r.file.kind, requestId: id, after: 'the request ended while its file was sealed' }); return { ok: true, outcome: 'stored', entry, ref: `vault://secrets/${entry}/file`, file: r.file, late: true }; }   // withdrawn or answered meanwhile: the owner's file stays, an entry of theirs; nobody is told or granted
     const ref = `vault://secrets/${entry}/file`;
-    let grantHours = null;
-    if (grantsAsker() && vaultRun && typeof vaultRun.grantPasted === 'function') { try { const g = vaultRun.grantPasted({ scope: q.scope, ref, purpose: q.purpose, hosts: (q.target && q.target.hosts) || [], by, requestId: id }); if (g && g.ok) grantHours = g.hours || null; } catch (e) { log(`${q.requestId}: the asker's run grant was not written (${(e && e.code) || 'error'}) — the file is stored`); } }
+    let grantHours = null, grantFact = null;
+    if (grantsAsker() && vaultRun && typeof vaultRun.grantPasted === 'function') { try { const g = vaultRun.grantPasted({ scope: q.scope, ref, purpose: q.purpose, hosts: (q.target && q.target.hosts) || [], by, requestId: id, todoId: q.todoId || null }); if (g && g.ok) { grantHours = g.hours || null; grantFact = { grantedFor: '8h', until: g.until, conv: q.scope, entry: g.id, at: g.at, purpose: SS.redactSecrets(String(q.purpose || '')).text.slice(0, 400) }; } } catch (e) { log(`${q.requestId}: the asker's run grant was not written (${(e && e.code) || 'error'}) — the file is stored`); } }   // r5813 (4): the grant's record as the text road keeps it (its item, and the facts a restart ends it from)
     let receipt = null;
     try { receipt = (vault.noteUse(entry, { by: 'agent', door: 'paste', conv: q.scope }, { outcome: 'ok', purpose: q.purpose, actor: who }) || {}).receipt || null; } catch { /* the store answered: the use line is the audit's */ }
     audit('vault-secret-stored', { by: String(by).slice(0, 40), conv: q.scope, requestId: id, place: entry, receipt, file: { size: r.file.size, kind: r.file.kind } });   // the name, the size, the kind — never a byte
     mark();
+    if (grantFact) q.fact = { ...(q.fact || {}), ...grantFact };   // r5813 (4) — B-a14b r1823's record: a start ends it «restart» from these facts, as for a pasted text entry
     settle(q, 'stored', { ref, grantHours, receipt, encrypted: r.file.encrypted === true });
     return { ok: true, outcome: 'stored', entry, ref, file: r.file, ...(r.file.encrypted ? { encrypted: VF.WORDS.encrypted_kept } : {}) };
   }

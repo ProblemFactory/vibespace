@@ -12632,6 +12632,8 @@ export default {
   "That file is empty": "このファイルは空です",
   "A file under 8 bytes cannot be kept as a file — add it as a key or password instead": "8 バイト未満のファイルはファイルとして保存できません — キーまたはパスワードとして追加してください",
   "The file did not arrive whole — pick it again": "ファイルが完全に届きませんでした — もう一度選択してください",
+  "That file is still being saved — wait for its answer": "このファイルはまだ保存中です。結果をお待ちください",
+  "Saved to the vault as your entry — the request had already ended, so the agent was not told and may not use it": "あなたのエントリーとして保管庫に保存しました。依頼はすでに終わっていたため、エージェントには知らされず、使うこともできません",
   "Shorten its name or description": "名前または説明を短くしてください",
   "The file could not be saved ({code})": "ファイルを保存できませんでした（{code}）",
   "Choose a file…": "ファイルを選択…",

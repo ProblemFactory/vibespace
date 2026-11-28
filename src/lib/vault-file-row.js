@@ -133,6 +133,7 @@ export function fileRefusalWords(code) {
   if (code === 'file_one') return t('Choose one file at a time');
   if (code === 'file_folder') return t('A folder cannot be kept — choose one file');
   if (code === 'bytes_bad') return t('The file did not arrive whole — pick it again');
+  if (code === 'file_in_flight') return t('That file is still being saved — wait for its answer');   // r5813: a second Save while the first seals (it IS under way)
   if (code === 'vault_locked') return t('The vault is locked (vault_locked) — unlock it, then save');
   if (code === 'name_required') return t('Give it a name');
   if (code === 'note_too_long' || code === 'name_too_long') return t('Shorten its name or description');
