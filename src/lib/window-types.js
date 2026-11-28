@@ -62,13 +62,15 @@ export const svgIcon16 = (d) => `<svg style="width:1em;height:1em;vertical-align
  * Throws on a duplicate type or a malformed record — a registration bug must
  * fail at module load (caught by every gate), never at replay time.
  */
-export function registerWindowType({ type, icon = '', label = '', persist = true, singleton = false, action, actions, replay } = {}) {
+export function registerWindowType({ type, icon = '', label = '', persist = true, singleton = false, action, actions, replay, capture, restore } = {}) {
   if (typeof type !== 'string' || !type) throw new Error('registerWindowType: `type` (non-empty string) is required');
   if (TYPES.has(type)) throw new Error(`registerWindowType: duplicate window type '${type}'`);
   if (typeof icon !== 'string') throw new Error(`registerWindowType ${type}: \`icon\` must be an SVG string`);
   if (replay !== undefined && !action) throw new Error(`registerWindowType ${type}: \`replay\` needs an \`action\` name`);
   if (action !== undefined && typeof replay !== 'function') throw new Error(`registerWindowType ${type}: \`action\` needs a \`replay\` function`);
-  const rec = { type, icon, label: String(label || ''), persist: persist !== false, singleton: !!singleton };
+  if (capture !== undefined && typeof capture !== 'function') throw new Error(`registerWindowType ${type}: \`capture\` must be a function`);
+  if (restore !== undefined && typeof restore !== 'function') throw new Error(`registerWindowType ${type}: \`restore\` must be a function`);
+  const rec = { type, icon, label: String(label || ''), persist: persist !== false, singleton: !!singleton, ...(capture ? { capture } : {}), ...(restore ? { restore } : {}) };
   TYPES.set(type, rec);
   TYPE_ICONS[type] = icon;
   try {
@@ -133,6 +135,18 @@ export function windowTitle(win) {
 
 /** layout.js captureState exemption: kinds that legitimately carry no openSpec. */
 export function isTransientWindowType(type) { return TYPES.get(type)?.persist === false; }
+
+/** B-cfe6 (window-restore-hook): A KIND's LAYOUT CAPTURE AND RESTORE ARE ROWS of its registration, never a literal type branch in
+ *  layout.js. `capture(win)` → the fields a saved window state needs beyond the geometry (e.g. { filePath, fileName }) or null;
+ *  `restore(app, ws, place)` → true when it handled the saved state `ws` (it opens the window and hands it to `place(winInfo, ws)`,
+ *  now or once an async opener shows it), false when the state is not its own (layout.js then tries the generic openSpec replay).
+ *  scripts/id-branch-census.mjs's «wintype» family counts the literal compares left in layout.js: they only fall. */
+export function windowTypeCapture(win) {
+  const t = win && TYPES.get(win.type);
+  if (!t || typeof t.capture !== 'function') return null;
+  try { const out = t.capture(win); if (!out || typeof out !== 'object') return null; const o = {}; for (const [k, v] of Object.entries(out)) if (v !== undefined) o[k] = v; return o; } catch { return null; }   // a field left undefined is not saved
+}
+export function windowTypeRestore(type) { const t = TYPES.get(type); return t && typeof t.restore === 'function' ? t.restore : null; }
 
 export function listWindowTypes() { return [...TYPES.keys()]; }
 export function listOpenActions() { return [...ACTIONS.keys()]; }

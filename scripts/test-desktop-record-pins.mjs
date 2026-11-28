@@ -268,8 +268,9 @@ console.log('— §7 the TEXT-ONLY controls of §5 / §6 (patched source strings
 }
 
 /** Every key layout.js's capture writes into a record (acorn — comments / strings never count): captureWin's entry and
- *  its assignments ('tabChain.<key>' for the chain's), captureChrome's and captureState's returned fields. */
-function captureKeys(text) {
+ *  its assignments ('tabChain.<key>' for the chain's), captureChrome's and captureState's returned fields — and (B-cfe6) every key a
+ *  window kind's capture row returns (src/lib/window-layout-rows.js: layout.js merges them into the window's state). */
+function captureKeys(text, rowsText = read('src/lib/window-layout-rows.js')) {
   const ast = require('acorn').parse(text, { ecmaVersion: 'latest', sourceType: 'module' });
   const keys = new Set();
   const propKeys = (o) => o.properties.filter((p) => p.type === 'Property' && !p.computed).map((p) => (p.key.type === 'Identifier' ? p.key.name : String(p.key.value)));
@@ -286,6 +287,14 @@ function captureKeys(text) {
     for (const k of Object.keys(node)) { const c = node[k]; if (Array.isArray(c)) c.forEach((x) => visit(x, meth)); else if (c && typeof c.type === 'string') visit(c, meth); }
   };
   visit(ast, null);
+  // B-cfe6: a capture row's returned object literal(s) — `capture: (win) => (… ? { key: … } : null)`
+  const objs = (n, out) => { if (!n || typeof n.type !== 'string') return out; if (n.type === 'ObjectExpression') out.push(n); for (const k of Object.keys(n)) { const c = n[k]; if (Array.isArray(c)) c.forEach((x) => objs(x, out)); else if (c && typeof c.type === 'string') objs(c, out); } return out; };
+  const rows = (node) => {
+    if (!node || typeof node.type !== 'string') return;
+    if (node.type === 'Property' && !node.computed && node.key && (node.key.name || node.key.value) === 'capture' && /FunctionExpression$/.test(node.value.type)) objs(node.value.body, []).forEach((o) => propKeys(o).forEach((k) => keys.add(k)));
+    for (const k of Object.keys(node)) { const c = node[k]; if (Array.isArray(c)) c.forEach(rows); else if (c && typeof c.type === 'string') rows(c); }
+  };
+  if (rowsText) rows(require('acorn').parse(rowsText, { ecmaVersion: 'latest', sourceType: 'module' }));
   return [...keys];
 }
 
@@ -300,6 +309,8 @@ console.log('— §8 THE CAPTURE CENSUS over src/lib/layout.js (COPIED VERBATIM 
   leg(cap.length >= 35 && !capBad.length, `§8 THE CAPTURE CENSUS (acorn over layout.js captureWin / captureChrome / captureState): every key a page writes into a record (${cap.length}) has a layer`, J({ capBad, cap }));
   const SNAP = '      if (win._isSnapped) { winState.isSnapped = true;';
   leg(LT.includes(SNAP) && J(captureKeys(LT.replace(SNAP, '      winState.dockSide = win._dock;\n' + SNAP)).filter((k) => layerOf(k) == null)) === J(['dockSide']), '§8 RED control: a capture writing a field no layer names (winState.dockSide) is RED, by name');
+  const RW = read('src/lib/window-layout-rows.js');
+  leg(RW.includes('{ browserUrl: win._browserUrl }') && J(captureKeys(LT, RW.replace('{ browserUrl: win._browserUrl }', '{ browserUrl: win._browserUrl, browserTab: win._tab }')).filter((k) => layerOf(k) == null)) === J(['browserTab']) && cap.includes('explorerPath') && cap.includes('browserUrl'), '§8 RED control (B-cfe6): a window kind\'s capture row returning a field no layer names (browserTab) is RED, by name — the rows\' keys are read (explorerPath, browserUrl among them)');
   leg(!captureKeys(LT.replace('  captureWin(win, id = win?.id) {', "  // winState.dockSide = win._dock; 'winState.sidebarWidth = 1'\n  captureWin(win, id = win?.id) {")).filter((k) => layerOf(k) == null).length, '§8 control: the same assignment in a comment and a string captures nothing (acorn reads code only)');
 }
 

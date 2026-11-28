@@ -41,6 +41,10 @@ export const FAMILIES = {
   // lane chat-needs-you-card (amendment 1): a For-you ACTION TYPE is ONE row of src/foryou-actions.js — every other line that
   // branches on a quoted type is counted; the ratchet lets the count only fall (a new surface reads the registry's fields)
   foryou: { ids: FORYOU_TYPES, owners: [{ file: 'src/foryou-actions.js' }] },
+  // B-cfe6 (window-restore-hook): a window KIND is ONE registration (src/lib/window-types.js registerWindowType: its icon, its replay, its
+  // layout capture and restore rows) — counted in src/lib/layout.js only (`files`: the family's scope; the kinds' own names are common
+  // words elsewhere), where the literal type branches left (chat, terminal, the presets' match keys) only fall
+  wintype: { ids: ['terminal', 'chat', 'files', 'editor', 'viewer', 'hex-viewer', 'browser', 'stage-placeholder'], owners: [{ file: 'src/lib/window-types.js' }], files: /^src\/lib\/layout\.js$/ },
 };
 
 // FALSE POSITIVES — a line the regexes match that is not a branch on a family member. Each row: the family, the
@@ -146,6 +150,7 @@ export function census(repo, { read = (f) => fs.readFileSync(path.join(repo, f),
     if (!text) continue;
     const L = text.split('\n');
     for (const fam of Object.keys(FAMILIES)) {
+      if (FAMILIES[fam].files && !FAMILIES[fam].files.test(f)) continue;   // a family scoped to its files (B-cfe6: wintype)
       const own = ownerOf(fam, f);
       let span = null;
       if (own) {

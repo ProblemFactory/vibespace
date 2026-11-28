@@ -16,6 +16,7 @@ import { init as initPptx } from 'pptx-preview';
 import { t, tc } from './i18n.js';
 import { num, stampAt as when } from './page-time.js'; // lane ui-language: the ONE formatter of a time / number a person reads
 import { registerWindowType, registerOpenAction, svgIcon16 } from './window-types.js';
+import { LAYOUT_ROWS } from './window-layout-rows.js';   // B-cfe6: the viewer's and the hex viewer's layout rows
 import { fsErrorText } from './file-explorer-ops.js'; // verify-r2: a Files refusal in the reader's language
 import { wireFileDownload } from './file-download.js'; // lane viewer-download: every file window's Download
 import { writeFrame, hostAddress } from './frame-host.js'; // lane frame-host-preview: the .eml body's frame
@@ -985,10 +986,12 @@ registerWindowType({
   type: 'viewer', label: 'File viewer',
   icon: svgIcon16('<path d="M4 1h6l4 4v9H4V1z"/><path d="M10 1v4h4"/>'),
   action: 'openFile', replay: (app, spec, { syncId } = {}) => (spec.rawUrl ? app.openFile({ rawUrl: spec.rawUrl, fileName: spec.name, title: spec.title, mime: spec.mime, syncId }) : app.openFile(spec.path, spec.name, { syncId, host: spec.host })),
+  ...LAYOUT_ROWS.viewer,   // B-cfe6: its layout rows (src/lib/window-layout-rows.js)
 });
 // lane chat-mermaid: 「放大」's window — a `viewer` over a diagram's source (openSpec {action:'openDiagram', code, title})
 registerOpenAction({ action: 'openDiagram', type: 'viewer', replay: (app, spec, { syncId } = {}) => app.openDiagram(spec.code, { title: spec.title, syncId }) });
 registerWindowType({
   type: 'hex-viewer', label: 'Hex viewer',
   icon: svgIcon16('<path d="M2 2h12v12H2z"/><path d="M2 6h12M6 2v12"/>'),
+  ...LAYOUT_ROWS['hex-viewer'],   // B-cfe6: its layout rows (src/lib/window-layout-rows.js)
 });

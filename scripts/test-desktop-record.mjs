@@ -230,8 +230,9 @@ function documentFields(doc) {
   return out;
 }
 /** Every key layout.js's capture writes into a record (acorn — comments / strings never count): captureWin's entry and
- *  its assignments ('tabChain.<key>' for the chain's), captureChrome's and captureState's returned fields. */
-function captureKeys(text) {
+ *  its assignments ('tabChain.<key>' for the chain's), captureChrome's and captureState's returned fields — and (B-cfe6) every key a
+ *  window kind's capture row returns (src/lib/window-layout-rows.js: layout.js merges them into the window's state). */
+function captureKeys(text, rowsText = read('src/lib/window-layout-rows.js')) {
   const ast = require('acorn').parse(text, { ecmaVersion: 'latest', sourceType: 'module' });
   const keys = new Set();
   const propKeys = (o) => o.properties.filter((p) => p.type === 'Property' && !p.computed).map((p) => (p.key.type === 'Identifier' ? p.key.name : String(p.key.value)));
@@ -248,6 +249,14 @@ function captureKeys(text) {
     for (const k of Object.keys(node)) { const c = node[k]; if (Array.isArray(c)) c.forEach((x) => visit(x, meth)); else if (c && typeof c.type === 'string') visit(c, meth); }
   };
   visit(ast, null);
+  // B-cfe6: a capture row's returned object literal(s) — `capture: (win) => (… ? { key: … } : null)`
+  const objs = (n, out) => { if (!n || typeof n.type !== 'string') return out; if (n.type === 'ObjectExpression') out.push(n); for (const k of Object.keys(n)) { const c = n[k]; if (Array.isArray(c)) c.forEach((x) => objs(x, out)); else if (c && typeof c.type === 'string') objs(c, out); } return out; };
+  const rows = (node) => {
+    if (!node || typeof node.type !== 'string') return;
+    if (node.type === 'Property' && !node.computed && node.key && (node.key.name || node.key.value) === 'capture' && /FunctionExpression$/.test(node.value.type)) objs(node.value.body, []).forEach((o) => propKeys(o).forEach((k) => keys.add(k)));
+    for (const k of Object.keys(node)) { const c = node[k]; if (Array.isArray(c)) c.forEach(rows); else if (c && typeof c.type === 'string') rows(c); }
+  };
+  if (rowsText) rows(require('acorn').parse(rowsText, { ecmaVersion: 'latest', sourceType: 'module' }));
   return [...keys];
 }
 /** The layer law's legs over one copy of desktop-record.js — the §7 controls re-run them on patched copies. */
@@ -393,6 +402,10 @@ const gateFailed = gateLegs(P);
 // ── §4 THE DOORS on the real classes ─────────────────────────────────────────────────────────────────────────────
 const { DesktopManager: RealDM } = await import('../src/lib/desktop-manager.js');
 const { LayoutManager: RealLM } = await import('../src/lib/layout.js');
+// B-cfe6: the five core kinds' layout rows are their registrations' (app.js, file-viewer.js, browser-window.js); this world loads layout.js
+// without those pages, so it registers the PRODUCT's own rows (src/lib/window-layout-rows.js) on the same registry, as the page does
+{ const WT = await import('../src/lib/window-types.js'), { LAYOUT_ROWS } = await import('../src/lib/window-layout-rows.js');
+  for (const [type, row] of Object.entries(LAYOUT_ROWS)) WT.registerWindowType({ type, label: type, ...row }); }
 
 /** Two desktops, the page booted on `active` with its windows BUILT (as the boot restore builds them); the other
  *  desktop's record lives only in the held cache (lazy — never opened). */

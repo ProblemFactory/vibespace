@@ -68,5 +68,8 @@
   "src/server/vault-hooks.js": 2,
   "src/session-status.js": 2,
   "src/vault-inventory.js": 5
+ },
+ "wintype": {
+  "src/lib/layout.js": 25
  }
 }

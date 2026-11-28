@@ -84,6 +84,7 @@ import { DesktopManager } from './desktop-manager.js';
 import { noteStoreHeld, noteStoreLifted, noteStoreUnsaved, noteStoreSaved, noteStoreStop, noteStoreStopOver, onStoreLift, refreshStoreHolds, setStoreDoors } from './store-held.js'; // B-225b R7: the page's ONE strip for a held store
 import { StageManager, STAGE_ID } from './stage-manager.js';
 import { registerWindowType, svgIcon16 } from './window-types.js';
+import { LAYOUT_ROWS } from './window-layout-rows.js';   // B-cfe6: the explorer's and the editor's layout rows
 import { CustomizeMode, applyArrangement } from './customize-mode.js';
 import { installToolbarFold } from './toolbar-fold.js'; // lane toolbar-fold: the toolbar never overlaps — words go first, then a ⋯
 import { installSessionPalette } from './session-palette.js';
@@ -3253,9 +3254,11 @@ registerWindowType({
   type: 'files', label: 'File Explorer',
   icon: svgIcon16('<path d="M2 3h4l2 2h6v8H2V3z"/>'),
   action: 'openFileExplorer', replay: (app, spec, { syncId } = {}) => app.openFileExplorer(spec.path, { syncId, host: spec.host }),
+  ...LAYOUT_ROWS.files,   // B-cfe6: its layout rows (src/lib/window-layout-rows.js)
 });
 registerWindowType({
   type: 'editor', label: 'Editor',
   icon: svgIcon16('<path d="M11.5 1.5l3 3L5 14H2v-3z"/>'),
   action: 'openEditor', replay: (app, spec, { syncId } = {}) => app.openEditor(spec.path, spec.name, { syncId, host: spec.host }),
+  ...LAYOUT_ROWS.editor,   // B-cfe6: its layout rows (src/lib/window-layout-rows.js)
 });

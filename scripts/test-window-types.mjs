@@ -486,6 +486,50 @@ console.log('the harness mark in every pick list (lane phone-take-photo)');
   }
 }
 
+// ── B-cfe6 (window-restore-hook): a kind's layout CAPTURE and RESTORE are rows of its registration ─────────────────────────
+console.log('the layout rows of a window kind (B-cfe6)');
+{
+  const placed = [];
+  wt.registerWindowType({ type: 'cfe6-stand-in', label: 'Stand-in', icon: '',
+    capture: (win) => (win._thing ? { thing: win._thing } : null),
+    restore: (app, ws, place) => { if (!ws.thing) return false; place(app.open(ws.thing), ws); return true; } });
+  const cap = wt.windowTypeCapture({ type: 'cfe6-stand-in', _thing: 'x1' }), none = wt.windowTypeCapture({ type: 'cfe6-stand-in' });
+  const unknown = wt.windowTypeCapture({ type: 'no-such-kind', _thing: 'x' }), noRow = wt.windowTypeRestore('no-such-kind');
+  const app = { open: (thing) => ({ id: 'w-' + thing }) }, R = wt.windowTypeRestore('cfe6-stand-in');
+  const handled = R(app, { type: 'cfe6-stand-in', thing: 'x1', left: 0.1 }, (w, ws) => placed.push([w.id, ws.left])), declined = R(app, { type: 'cfe6-stand-in' }, () => placed.push('no'));
+  ok(JSON.stringify(cap) === '{"thing":"x1"}' && none === null && unknown === null && noRow === null && handled === true && declined === false && JSON.stringify(placed) === '[["w-x1",0.1]]',
+    'a stand-in kind\'s capture row saves its own fields, its restore row reopens and places it, and a state that is not its own is declined (the generic replay tries it)', JSON.stringify({ cap, none, unknown, handled, declined, placed }));
+  let threw = ''; try { wt.registerWindowType({ type: 'cfe6-bad', capture: 'nope' }); } catch (e) { threw = String(e.message); }
+  ok(/capture.*must be a function/.test(threw), 'a capture row that is not a function is refused at registration', threw);
+  const L = read('src/lib/layout.js');
+  ok(/Object\.assign\(winState, windowTypeCapture\(win\) \|\| \{\}\);/.test(L) && /\} else if \(windowTypeRestore\(ws\.type\)\?\.\(this\.app, ws, applyPosition\)\) \{/.test(L)
+    && !/if \(win\.type === 'browser' && win\._browserUrl\) \{\n\s*winState\.browserUrl/.test(L) && !/\} else if \(ws\.type === 'files'\) \{\n\s*const winInfo = this\.app\.openFileExplorer/.test(L),   // stale-pins: kept (absence checks: the literal branches gone)
+    'layout.js captures a kind\'s own fields and restores a saved window through the rows — the literal explorer / editor / viewer / web-view branches of captureState and restoreState are gone');
+  const rows = { 'src/lib/app.js': ['files', 'editor'], 'src/lib/file-viewer.js': ['viewer', 'hex-viewer'], 'src/lib/browser-window.js': ['browser'] };
+  const missing = [];
+  for (const [f, kinds] of Object.entries(rows)) { const t = read(f); for (const k of kinds) { const i = t.indexOf(`type: '${k}', label:`); const j = i < 0 ? -1 : t.indexOf('\n});', i); const blk = i < 0 ? '' : t.slice(i, j); const spread = /^[a-z]+$/.test(k) ? `...LAYOUT_ROWS.${k},` : `...LAYOUT_ROWS['${k}'],`; if (!blk.includes(spread) || !/from '\.\/window-layout-rows\.js'/.test(t)) missing.push(`${f}:${k}`); } }
+  ok(!missing.length, 'the five stateless core kinds (explorer, editor, viewer, hex viewer, web view) each spread their layout row from the one rows module into their own registration', missing.join(', '));
+  // the rows themselves (src/lib/window-layout-rows.js, pure): each reopens on its saved state and places the window; a state not its own is declined
+  const { LAYOUT_ROWS } = await import('../src/lib/window-layout-rows.js');
+  const opened = [], put = [], place = (w, ws) => put.push([w && w.id, ws.left]);
+  const app2 = { openFileExplorer: (p, o) => (opened.push(['files', p, o.host]), { id: 'fx' }), openEditor: (p, n, o) => (opened.push(['editor', p, n, !!o.view]), { id: 'ed' }), openBrowser: (u, o) => (opened.push(['browser', u, o.proxy]), { id: 'br' }) };
+  const R2 = [LAYOUT_ROWS.files.restore(app2, { explorerPath: '/a', explorerHost: 'h1', left: 1 }, place), LAYOUT_ROWS.editor.restore(app2, { filePath: '/b/c.md', openSpec: { action: 'openFile' }, left: 2 }, place),
+    LAYOUT_ROWS.browser.restore(app2, { browserUrl: 'https://x.test/', openSpec: { proxy: 'p' }, left: 3 }, place), LAYOUT_ROWS.editor.restore(app2, { left: 4 }, place), LAYOUT_ROWS.browser.restore(app2, { left: 5 }, place), LAYOUT_ROWS.viewer.restore(app2, { left: 6 }, place)];
+  ok(Object.keys(LAYOUT_ROWS).sort().join() === 'browser,editor,files,hex-viewer,viewer' && Object.values(LAYOUT_ROWS).every((r) => typeof r.capture === 'function' && typeof r.restore === 'function')
+    && JSON.stringify(R2) === '[true,true,true,false,false,false]' && JSON.stringify(opened) === '[["files","/a","h1"],["editor","/b/c.md","c.md",true],["browser","https://x.test/","p"]]' && JSON.stringify(put) === '[["fx",1],["ed",2],["br",3]]',
+    'the rows module holds the five kinds\' rows: the explorer, the editor (a view-door window as one) and the web view reopen on their saved state and are placed; an editor, a web view or a viewer with no file / page declines (the generic replay tries it)', JSON.stringify({ R2, opened, put }));
+  // B-b35b (2.369.426), carried into the rows: the viewer's and the hex viewer's restore open is the restore's OWN (restored: true), so a
+  // window built late yields a phone's window on show (file-viewer.js quietNow)
+  const vOpen = [], vWins = new Map(), vApp = { wm: { windows: vWins }, openFile: (p0, n0, o0) => { vOpen.push([p0, n0, o0]); vWins.set('v' + vOpen.length, { id: 'v' + vOpen.length, type: o0.hex ? 'hex-viewer' : 'viewer' }); } };
+  const v1 = LAYOUT_ROWS.viewer.restore(vApp, { type: 'viewer', filePath: '/d/e.txt', left: 7 }, () => { }), v2 = LAYOUT_ROWS['hex-viewer'].restore(vApp, { type: 'hex-viewer', filePath: '/d/f.bin', fileName: 'f.bin', left: 8 }, () => { });
+  ok(v1 === true && v2 === true && vOpen.length === 2 && vOpen[0][1] === 'e.txt' && vOpen[0][2].restored === true && vOpen[0][2].hex === false && vOpen[1][2].hex === true && vOpen[1][2].restored === true,
+    'the viewer and hex viewer rows reopen through openFile as the restore\'s own open (B-b35b: restored: true — a window built late yields a phone\'s window on show)', JSON.stringify(vOpen.map((x) => [x[0], x[1], x[2]])));
+  wt.registerWindowType({ type: 'cfe6-files', label: 'x', ...LAYOUT_ROWS.files });
+  const c1 = wt.windowTypeCapture({ type: 'cfe6-files', _explorerPath: '/a' }), c2 = wt.windowTypeCapture({ type: 'cfe6-files', _explorerPath: '/a', _explorerHost: 'h1' }), c0 = wt.windowTypeCapture({ type: 'cfe6-files' });
+  ok(JSON.stringify(c1) === '{"explorerPath":"/a"}' && JSON.stringify(c2) === '{"explorerPath":"/a","explorerHost":"h1"}' && c0 === null && !Object.prototype.hasOwnProperty.call(c1, 'explorerHost'),
+    'an explorer\'s saved state keeps its host only when it has one — a field a row leaves undefined is not saved (the release\'s fields, byte for byte)', JSON.stringify({ c1, c2, c0 }));
+}
+
 console.log(`\n${fail ? 'FAILED' : 'ALL PASS'} (${pass} passed${fail ? `, ${fail} failed` : ''})`);
 // telemetry-client armed a 15s flush timer on the unknown-action event — exit explicitly
 process.exit(fail ? 1 : 0);

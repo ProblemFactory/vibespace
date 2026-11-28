@@ -5122,10 +5122,13 @@ await section(async () => {
     // lane chat-needs-you-card (amendment 1): the foryou family — a surface's branch on an action type counts, the registry's own line never
     'src/zz-foryou.js': "if (i.action && i.action.type === 'exit-run-ask') x();",
     'src/foryou-actions.js': "if (t === 'main-ask') own();",
+    // B-cfe6: the wintype family — a literal kind branch counts in src/lib/layout.js, never in another file (its scope)
+    'src/lib/layout.js': "if (ws.type === 'editor') x();",
+    'src/lib/zz-win.js': "if (w.type === 'editor') y();",
   };
   const pc = IB.census(REPO, { files: Object.keys(PLANT), read: (f) => PLANT[f] });
   const got = Object.fromEntries(Object.keys(IB.FAMILIES).map((f) => [f, pc.counts[f]]));
-  const want = { harness: { 'src/zz-shared.js': 1, 'src/channels/zz.js': 1 }, channel: { 'src/zz-shared.js': 2 }, display: { 'src/zz-shared.js': 1, 'src/desktop-backends.js': 1 }, browser: { 'src/zz-shared.js': 2 }, plugin: { 'src/zz-shared.js': 1 }, appkind: { 'src/zz-kinds.js': 1 }, mount: { 'src/zz-shared.js': 1, 'src/zz-mounts.js': 1 }, foryou: { 'src/zz-foryou.js': 1 } };
+  const want = { harness: { 'src/zz-shared.js': 1, 'src/channels/zz.js': 1 }, channel: { 'src/zz-shared.js': 2 }, display: { 'src/zz-shared.js': 1, 'src/desktop-backends.js': 1 }, browser: { 'src/zz-shared.js': 2 }, plugin: { 'src/zz-shared.js': 1 }, appkind: { 'src/zz-kinds.js': 1 }, mount: { 'src/zz-shared.js': 1, 'src/zz-mounts.js': 1 }, foryou: { 'src/zz-foryou.js': 1 }, wintype: { 'src/lib/layout.js': 1 } };
   ok(JSON.stringify(got) === JSON.stringify(want) && pc.allowed.harness === 1 && pc.allowed.appkind === 1,
     `§78 NEGATIVE CONTROLS: compare / reversed compare / case / one-line + multi-line dispatch maps counted; a comment, a lone { shell: true } / { agents: 0 } key, the owner folder, the DISPLAY_BACKENDS table and an ALLOW row not (${JSON.stringify(got)}, allowed ${pc.allowed.harness})`);
   const raised = IB.judge({ harness: { 'a.js': 2 } }, { harness: { 'a.js': 3, 'b.js': 1 } }), low = IB.lowered({ harness: { 'a.js': 2, 'b.js': 4 } }, { harness: { 'a.js': 5, 'b.js': 1 } });

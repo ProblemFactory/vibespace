@@ -210,6 +210,10 @@ const W0 = () => ({ type: 'layout-sync', desktopId: 'desk-p', state: { windows: 
 // ── the real client classes over a fake app (test-desktop-record's world, trimmed) ──
 const { DesktopManager: DM } = await import(pathToFileURL(path.join(LIB, 'desktop-manager.js')).href);
 const { LayoutManager: LM } = await import(pathToFileURL(path.join(LIB, 'layout.js')).href);
+// B-cfe6: the five core kinds' layout rows are their registrations' (app.js, file-viewer.js, browser-window.js); this world loads layout.js
+// without those pages, so it registers the PRODUCT's own rows (src/lib/window-layout-rows.js) on the same registry, as the page does
+{ const WT = await import(pathToFileURL(path.join(LIB, 'window-types.js')).href), { LAYOUT_ROWS } = await import(pathToFileURL(path.join(LIB, 'window-layout-rows.js')).href);
+  for (const [type, row] of Object.entries(LAYOUT_ROWS)) WT.registerWindowType({ type, label: type, ...row }); }
 function world({ records, active = 'desk-w', extra = {}, Lm = LM } = {}) {
   const sent = [], handlers = [], closed = [], resumed = [], replayed = [];
   const wins = new Map();

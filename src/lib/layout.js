@@ -4,7 +4,7 @@ import { handOff } from './layout-handoff.js'; // B-46fc part 2: a closed socket
 import { cssVarDefault, showToast, showConfirmDialog, storeHeldWords } from './utils.js';
 import { heldBodyOf, noteStoreHeld, onStoreLift, setScratch } from './store-held.js'; // B-225b: the desktops HELD — the scratch surface, the stale base, the lift
 import { t } from './i18n.js';
-import { isTransientWindowType } from './window-types.js';
+import { isTransientWindowType, windowTypeCapture, windowTypeRestore } from './window-types.js';
 import { legacyIdFor } from './agent-meta.js';
 import { wordlessTitleOf } from '../record-clear.js'; // PURE: the title a layout RECORD keeps for a window drawn from a record's words (lane-redact verify r7)
 import { chainSyncKey, ratioDiffers, heldRatio, releaseRatio, withoutMembers, restoreVerdict } from './chain-layout.js'; // agent browser P7 (§4.6): the sync key carries the layout; the ratio applies in place (unless a local divider drag holds it — v2 verify r1 ①)
@@ -1510,20 +1510,9 @@ class LayoutManager {
         if (!winState.cwd) winState.cwd = win._conversation.cwd || '';
         if (win._conversation.hostId && !win._openSpec) winState.hostId = win._conversation.hostId; // its host WITH it (r2 — hostOf: a recipe names its own)
       }
-      // For file explorers, save current path (+ which host it browses)
-      if (win.type === 'files' && win._explorerPath) {
-        winState.explorerPath = win._explorerPath;
-        if (win._explorerHost) winState.explorerHost = win._explorerHost;
-      }
-      // For file viewers and editors, save file path and name
-      if ((win.type === 'viewer' || win.type === 'hex-viewer' || win.type === 'editor') && win._filePath) {
-        winState.filePath = win._filePath;
-        winState.fileName = win._fileName;
-      }
-      // For browser windows, save URL
-      if (win.type === 'browser' && win._browserUrl) {
-        winState.browserUrl = win._browserUrl;
-      }
+      // A kind's own saved fields (an explorer's folder + host, a viewer's or editor's file, a web view's URL) are ITS registration's
+      // capture row (B-cfe6: window-types windowTypeCapture), never a literal type branch here
+      Object.assign(winState, windowTypeCapture(win) || {});
       // Tab chain persistence (+ §4.6's layout / split — a missing layout reads
       // as 'tabs', so old records need no migration; a PHONE carries the split
       // it cannot display and never writes its own flattening back)
@@ -1737,35 +1726,8 @@ class LayoutManager {
             collectStopped(backendSessionId, cwd, customName || savedWindowName(ws) || 'Session', rOpts);
           } else this._placeholderAt(ws, applyPosition); // UNBUILT IS NOT DROPPED (lane layout-stopped-window): see the terminal branch
         } else this._placeholderAt(ws, applyPosition); // …a nameless entry (09:18:22's seven): a placeholder, never 'unbuilt'
-      } else if (ws.type === 'files') {
-        const winInfo = this.app.openFileExplorer(ws.explorerPath, { host: ws.explorerHost });
-        applyPosition(winInfo, ws);
-      } else if (ws.type === 'editor' && ws.filePath) {
-        const edWin = this.app.openEditor(ws.filePath, ws.fileName || ws.filePath.split('/').pop(), { host: ws.openSpec?.host, view: ws.openSpec?.action === 'openFile' }); // lane file-preview-mount: a view-door window restores as one
-        if (edWin) applyPosition(edWin, ws);
-      } else if ((ws.type === 'viewer' || ws.type === 'hex-viewer') && ws.filePath) {
-        // openFile is async (FileViewer.open), so we need to wait for the window to appear
-        const beforeIds = new Set(this.app.wm.windows.keys());
-        const opts = { hex: ws.type === 'hex-viewer', host: ws.openSpec?.host, restored: true };   // B-b35b: the restore's own open — made late, it yields a phone's window on show (file-viewer.js quietNow)
-        this.app.openFile(ws.filePath, ws.fileName || ws.filePath.split('/').pop(), opts);
-        // Poll briefly for the new window to appear (FileViewer.open is async)
-        const applyPos = ws;
-        let checkAttempts = 0;
-        const checkWin = () => {
-          for (const [id, win] of this.app.wm.windows) {
-            if (!beforeIds.has(id) && (win.type === 'viewer' || win.type === 'hex-viewer')) {
-              applyPosition(win, applyPos);
-              return;
-            }
-          }
-          // Cap: if FileViewer.open failed (file deleted since save), the
-          // timer chain would otherwise poll forever
-          if (++checkAttempts < 50) setTimeout(checkWin, 100);
-        };
-        setTimeout(checkWin, 100);
-      } else if (ws.type === 'browser' && ws.browserUrl) {
-        const winInfo = this.app.openBrowser(ws.browserUrl, { proxy: ws.openSpec?.proxy });
-        applyPosition(winInfo, ws);
+      } else if (windowTypeRestore(ws.type)?.(this.app, ws, applyPosition)) {
+        // the kind's own restore row (B-cfe6): an explorer, an editor, a viewer, a hex viewer, a web view — its registration reopens and places it
       } else if (ws.openSpec?.action) {
         // Generic fallback: any window that records an openSpec (settings,
         // desktop, usage, task detail/log, session props, workflow…) restores

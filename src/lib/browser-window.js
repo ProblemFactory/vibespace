@@ -1,6 +1,7 @@
 import { t } from './i18n.js';
 import { escHtml } from './utils.js';
 import { registerWindowType, svgIcon16 } from './window-types.js';
+import { LAYOUT_ROWS } from './window-layout-rows.js';   // B-cfe6: the web view's layout rows
 import { enterSubmits } from './chat-enter-keys.js';
 
 /**
@@ -114,4 +115,5 @@ registerWindowType({
   type: 'browser', label: 'Web view',
   icon: svgIcon16('<circle cx="8" cy="8" r="6"/><path d="M2 8h12M8 2c-2 2-2 10 0 12M8 2c2 2 2 10 0 12"/>'),
   action: 'openBrowser', replay: (app, spec, { syncId } = {}) => app.openBrowser(spec.url, { syncId, proxy: spec.proxy }),
+  ...LAYOUT_ROWS.browser,   // B-cfe6: its layout rows (src/lib/window-layout-rows.js)
 });
