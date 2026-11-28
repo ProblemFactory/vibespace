@@ -224,7 +224,7 @@ const dryAnswer = (q) => q.match({ type: 'rewind-result', sessionId: 'sess-1', r
   const one = s.reqs.length; dryAnswer(s.reqs[0]); await tick(); await tick();
   const conf = said.find((x) => x[0] === 'confirm');
   ok(one === 1 && s.reqs[0].msg.type === 'rewind' && !!conf && !conf[1].extra && /Files on disk are not rolled back/.test(conf[1].message),
-    '② DARK (the conversation\'s files fact off — nothing sets it until U1): ONE request (tier one\'s dry run), today\'s confirm word for word', { one, conf: conf && conf[1].message });
+    '② DARK (the conversation\'s files fact off — its own files switch off, the default since B-437e U1): ONE request (tier one\'s dry run), today\'s confirm word for word', { one, conf: conf && conf[1].message });
   // the files fact on: the files dry run beside it; the files confirm drawn from its facts
   s = fresh(V, { files: true }); view = s.v; said.length = 0; s.v._yes = false;
   s.v._rewindFromMessage(person); await tick();

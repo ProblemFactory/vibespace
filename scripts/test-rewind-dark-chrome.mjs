@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // test-rewind-dark-chrome — row B-437e, lane lg-rewind 2026-11-24 (主开发 r2366): TODAY's «Rewind to here» IN A REAL PAGE, with the
-// files tier DARK as it ships (nothing sets a conversation's files fact until U1). U3 and its follow add a page, a strip row above
+// files tier DARK for a conversation whose own files switch is off (the default; B-437e U1 sets the fact only for a switch a person turned on). U3 and its follow add a page, a strip row above
 // the message list and move what floats over the list's top edge by the strip's height; with the tier dark NONE of it may show.
 // A THROWAWAY server in a git worktree (own data/, a scratch HOME) + headless chrome over raw CDP (test-chat-scroll's skeleton). A
 // stub `claude` 2.1.322 behind the REAL chat-wrapper through the REAL create path answers each message with one line, and answers

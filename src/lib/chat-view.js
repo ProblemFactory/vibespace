@@ -15,6 +15,7 @@ import { UI_ICONS } from './icons.js';
 import { t, tc } from './i18n.js';
 import { undeliveredActsFor } from './undelivered-acts.js';   // B-5a4d root unit 3: the PURE rule of a «not delivered» chip's acts
 import { confirmModel, drawnOf, filesOutcomeWords, pressRefusalWords, keptLineModel, keptOrderOf, putBackDoorWords, putBackPlanWords, putBackOutcomeWords } from './rewind-files-words.js'; // B-437e U3: the files tier's page (PURE)
+import { beforeSwitchConfirmWords } from './file-checkpoints-words.js';   // row B-437e U1: a message from before the files switch took effect
 import { pressVerdict } from './press-arm.js'; // B-ef04: a card row that opens a conversation counts a press only on what sat still
 /** B-ef04: the transcript's rows that OPEN A CONVERSATION — a channel card's row, a peer's name — a press on one that the list just
  *  moved under a still pointer is refused */
@@ -2438,7 +2439,9 @@ class ChatView {
         : t('This message and everything after it are taken back — {n} turns. The agent will no longer remember them. Files on disk are not rolled back: whatever the agent changed stays as it is now.', { n }))
       : (n === 1 ? t('This message and everything after it are taken back — 1 turn. The agent will no longer remember it.')
         : t('This message and everything after it are taken back — {n} turns. The agent will no longer remember them.', { n }));
-    showConfirmDialog({ title: t('Rewind to before this message?'), message: body, confirmText: t('Rewind'), danger: true }).then((yes) => {
+    // B-437e U1: the hub judged this message older than the start that turned file checkpoints on — the confirm says so, by its time
+    const beforeSwitch = files && files.said === 'before-switch' ? beforeSwitchConfirmWords(files.from) : null;
+    showConfirmDialog({ title: t('Rewind to before this message?'), message: beforeSwitch ? body + ' ' + beforeSwitch : body, confirmText: t('Rewind'), danger: true }).then((yes) => {
       this._rewindInFlight = false;                // the confirm's hold ends here
       if (!yes) return;
       if (this._disposed) { showToast(t('The window was closed — nothing was sent.'), { type: 'error' }); return; }

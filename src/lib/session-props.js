@@ -2,7 +2,7 @@ import { UI_ICONS } from './icons.js';
 import { escHtml, copyText, showConfirmDialog, stripCwdHostLabel, taskGroupColor, fetchJson, showToast, showContextMenu, statusListHeldWords } from './utils.js';
 import { clearRecords, isCleared, clearedText } from './record-clear-ui.js'; // "Clear content…" (2026-09-28): a status entry's menu + the cleared sentence
 import { SESSION_STATE_META, SESSION_URGENCY_META } from './sidebar-tasks.js';
-import { getBackendMeta, getAgentKindMeta, getAgentRoleLabel, responseStyleCaps, responseStyleOrigin, spawnValueOrigin, effortDisplay, composerSendModes, notificationDeliveryFor, worktreeCapsFor, worktreePick, permissionRulesCaps, billingRow, hasEffortMenu } from './agent-meta.js';
+import { getBackendMeta, getAgentKindMeta, getAgentRoleLabel, responseStyleCaps, responseStyleOrigin, spawnValueOrigin, effortDisplay, composerSendModes, notificationDeliveryFor, worktreeCapsFor, worktreePick, permissionRulesCaps, billingRow, hasEffortMenu, backendFeatureCaps } from './agent-meta.js';
 import { oatDeadFor, oatExpiredBy } from '../login-expiry.js'; // B-8703 follow: ONE verdict + ONE last day (the server's)
 import { loadInto, renderInto } from './permission-rules-view.js';
 import { t, tc, deviceLocale } from './i18n.js';
@@ -18,6 +18,7 @@ import { ownedJobsView } from '../job-model.js'; // B-70f9 ② (PURE): the jobs 
 import { btn as textBtn } from './channel-chrome.js'; // the house text button (`mounts-btn`)
 import { cpuPriorityWords } from './cpu-priority-words.js'; // B-460d (PURE): the CPU priority the conversation started at
 import { mountMayUse } from './may-use-section.js'; // unit what-it-may-use: «What it may use» — every door, by what (GET /api/may-use)
+import { switchModel as filesSwitchModel, restartDoorWords } from './file-checkpoints-words.js'; // PURE (row B-437e U1): «Rewinding files», the switch's words
 import { badgeTail } from './account-tails.js'; // B-ba7d: the badge carries no key tail — the person's read does (by account id)
 
 /** 2026-09-27: how many browser sessions a conversation has, per ask (the window re-renders on every broadcast, so the
@@ -956,6 +957,32 @@ export function openSessionProps(app, sessionRef, { syncId, section = null } = {
           ? t('Couldn’t load the steps from {host} — {reason}', { host: sidebar._hostsData?.hosts?.find(h => h.id === s.host)?.name || s.host, reason: e?.message || t('unreachable') })
           : t('Couldn’t load the steps — {reason}', { reason: e?.message || t('server unreachable') }))}</div>`;
       });
+    // ── B-437e U1, THE FILES SWITCH (the owner's A, 2026-11-28 — 主开发 r5719 / r5725): the conversation's OWN setting, OFF by default,
+    // the LAST of its settings. The CLI reads it at its start (src/file-checkpoints.js): the state line says whether it is in effect,
+    // since when, or what it waits for — never a greyed box; where it cannot act (not a Claude chat) no box, one sentence why
+    {
+      const fcSec = section(t('Rewinding files'));
+      const cfgNow = () => sidebar.getSessionConfig?.(s) || {};
+      const fm = filesSwitchModel({ s, want: cfgNow().fileCheckpoints === true, rewind: backendFeatureCaps(s.backend || 'claude').checkpoints });   // the rewind door's declared row
+      const line = (words, cls = 'empty-hint') => { const d = document.createElement('div'); d.className = cls; d.textContent = words; fcSec.appendChild(d); return d; };
+      if (!fm.offered) line(fm.why);
+      else {
+        const lbl = document.createElement('label');
+        lbl.className = 'session-props-group session-props-files-switch';
+        const cb = document.createElement('input');
+        cb.type = 'checkbox';
+        cb.checked = cfgNow().fileCheckpoints === true;
+        cb.onchange = () => { sidebar.setSessionConfig?.(s, { ...(sidebar.getSessionConfig?.(s) || {}), fileCheckpoints: cb.checked || undefined }); render(); };   // OVER the saved config; on or absent (never a stored false)
+        const txt = document.createElement('span');
+        txt.textContent = fm.label;
+        lbl.append(cb, txt);
+        fcSec.appendChild(lbl);
+        line(fm.cost);
+        { const where = techFold([t('Where Claude keeps them: {path}', { path: fm.where })], { mono: true }); if (where) fcSec.appendChild(where); }   // the folder's path: in the fold, never in the face
+        line(fm.state, 'session-props-files-state');
+        if (fm.door === 'restart' && typeof app.restartConversationInPlace === 'function') fcSec.appendChild(textBtn('⟳ ' + restartDoorWords(), () => app.restartConversationInPlace(s)));
+      }
+    }
     body.scrollTop = keepTop;
   };
 
