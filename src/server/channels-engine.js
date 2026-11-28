@@ -3178,7 +3178,9 @@ function create(deps = {}) {
       // lane lark-search-poll: a COMPLETE walk that started after the feed saw the message clears its owed mark (in the
       // SAME index update that stamps the walk); an incomplete one, a refusal or a cut leaves it owed
       if (complete) { if (en.feedOwedAt && Feed.owedSatisfied(en.feedOwedAt, walkStartedAt, { skewMs: 0 })) delete en.feedOwedAt; }
-      if (appended && (!en.trimmedAt || now() - en.trimmedAt >= TRIM_EVERY_MS)) { en.trimmedAt = now(); trimNow = true; }
+      // B-574d (主开发 r5834 (1)): the trim's synced rewrite takes the store's ONE pace (hub-wide, at most one a second): put off, it stays
+      // OWED — its stamp is not written, so the next pass that appends asks again (a catch-up after a long stop never makes K in a row)
+      if (appended && (!en.trimmedAt || now() - en.trimmedAt >= TRIM_EVERY_MS) && (typeof store.rewriteTake !== 'function' || store.rewriteTake())) { en.trimmedAt = now(); trimNow = true; }
       if ('tracked' in en) delete en.tracked;
       readAt = Number(en.readAt) || 0;
     });
@@ -5282,7 +5284,7 @@ function create(deps = {}) {
         changed.push(`${rec.id}/${convId}`);
         // B-0248 row 8 (主开发 r3322): the push road's retention GATED as the poll road's — after a batch that APPENDED, at most
         // every TRIM_EVERY_MS a conversation (it trimmed at EVERY batch: a whole read of the log on the loop each time)
-        if (b.appended && (!en.trimmedAt || now() - en.trimmedAt >= TRIM_EVERY_MS)) { en.trimmedAt = now(); trims.push(convId); }
+        if (b.appended && (!en.trimmedAt || now() - en.trimmedAt >= TRIM_EVERY_MS) && (typeof store.rewriteTake !== 'function' || store.rewriteTake())) { en.trimmedAt = now(); trims.push(convId); }   // r5834 (1): the store's one pace — put off, owed
       }
     });
     if (!stopped) notify(changed);
@@ -5724,7 +5726,11 @@ function create(deps = {}) {
         try {
           const r = await vendor(rec, e, () => e.adapter.older(convId, { before: oldest ? { at: Number(oldest.at), vendorId: oldest.vendorId || null } : null, limit: n - local.length }));
           if (outlived(rec, e)) throw new ChannelError('account-changed', 'the account changed while the page was fetched — nothing was kept', { retryable: true });
-          const w = store.prependRecords(adapterId, convId, r.records || []);
+          // B-574d (主开发 r5834 (4)): a refused write (a read, a sync, a rename) is named as what it is — the page came, it was not saved
+          let w;
+          // (not a ChannelError: that class is the VENDORS' closed set — src/channels/index.js CHANNEL_ERROR_CODES — and answers any other code
+          // as «vendor-error»; this refusal is this computer's own, marked for the flight's catch below)
+          try { w = store.prependRecords(adapterId, convId, r.records || []); } catch (err) { throw Object.assign(new Error(`the older messages came from the platform but could not be saved here (${(err && err.code) || (err && err.message) || err}) — nothing was kept`), { olderNotSaved: true }); }
           e.older.set(convId, Drain.olderApply(olderMemOf(e, convId), { type: 'landed', exhausted: !!r.exhausted }, now()));
           return { r, w };
         } catch (err) { e.older.set(convId, Drain.olderApply(olderMemOf(e, convId), 'failed', now())); throw err; }   // the flight ended without an answer: nothing remembered, the floor's clock kept
@@ -5732,7 +5738,7 @@ function create(deps = {}) {
       olderFlights.set(key, flight);
       let landed;
       try { landed = await flight; }
-      catch (err) { return { ok: false, code: err instanceof ChannelError ? err.code : 'vendor-error', error: String((err && err.message) || err), records: local }; }
+      catch (err) { return { ok: false, code: err && err.olderNotSaved ? 'older-not-saved' : err instanceof ChannelError ? err.code : 'vendor-error', error: String((err && err.message) || err), records: local }; }   // r5834 (4): a refused save is named as a write
       finally { if (olderFlights.get(key) === flight) olderFlights.delete(key); }
       const { r, w } = landed;
       const again = store.readTail(adapterId, convId, { before, beforeId, limit: n });

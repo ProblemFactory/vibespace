@@ -14,8 +14,11 @@
 //   ⑤ B-574d (主开发 r5680, lane nl-journals): the store's six replaces — the message log's retention trim, older-history prepend and
 //      a record's rewrite, the side log's trim (the synchronous door, src/fd-close.js renameSynced), an attachment's and a picture's
 //      bytes and records (the async door, renameSyncedAsync) — a refused sync fails the write, the old file stands byte for byte, no
-//      temp of it left, a new store reads all of it; its witness: the site's temp reached. RED: the release's unsynced rename at one
-//      site of each door, judged by the same pin. ⑤b the side log's growth compaction bounded by the bytes it kept (place lines).
+//      temp of it left, a new store reads all of it; its witness: the site's temp reached, a gate a site (r5834 (2): an unreached site
+//      is red, never a skip). RED: the release's unsynced rename at one site of each door and at the record's async site, by the same pin.
+//      ⑤e a purge inside the async door's wait answers null (RED: its catch removed). ⑤b the growth compaction bounded by the bytes it
+//      kept; ⑤c never past the read window (RED: the threshold uncapped; the groups' budget blind to the place lines); ⑤d paced, one a
+//      second (RED: unpaced) — r5834 (1)/(3).
 // Run: node scripts/test-channel-store-sync-holds.mjs
 import fs from 'node:fs';
 import path from 'node:path';
@@ -223,16 +226,17 @@ async function attLeg(mod, tag) {
   ok(body.includes('await store.attachmentGetAsync(rec.id, convId, a.id, r.vendorId)') && !body.includes('store.attachmentGet('), '④ the engine\'s held-bodies road (persistHeldBodies, at ingest) asks attachmentGetAsync, never the synchronous attachmentGet');
 }
 
-console.log('⑤ B-574d (主开发 r5680, lane nl-journals): the store\'s six replaces are SYNCED before they take their name — a refused sync fails the write, the old file stands whole, a new store reads all of it; RED: the release\'s unsynced rename · the side log\'s growth compaction bounded by what it kept');
+console.log('⑤ B-574d (主开发 r5680 / r5834, lane nl-journals): the store\'s six replaces are SYNCED before they take their name — a refused sync fails the write, the old file stands whole, a new store reads all of it; RED: the release\'s unsynced rename · the side log\'s growth compaction: bounded by what it kept, below the read window, paced');
 {
   const R = require(path.join(REPO, 'src/channel-record.js'));
-  const T0 = Date.now(), day = 86400e3;
+  const T0 = Date.now(), day = 86400e3, PACE = CS.REWRITE_PACE_MS;
   const rec = (conv, i, at) => ({ id: `a:${conv}:v${i}`, adapterId: 'a', convId: conv, vendorId: `v${i}`, at: at || T0 - (100 - i) * 1000, author: { id: 'u', name: 'U', isSelf: false, isBot: false }, text: `m${i}`, mentions: [], attachments: [], replyTo: null, threadKey: null, raw: {} });
   const dl = (msg, at, key = 'THUMBSUP') => R.validateSide({ k: 'rx', msg, at, form: 'delta', op: 'add', key, actor: { id: 'ou_a' }, src: 'event' }).side;
+  const placesOf = (n) => { const id = (ch, i) => `${ch.repeat(480)}-${i}`; return Array.from({ length: n }, (_, i) => R.validateSide({ k: 'pl', msg: `m${i}`, at: T0 + i, src: 'event', threadKey: id('t', i), root: id('r', i) }).side); };
   const EIO = () => Object.assign(new Error('EIO: i/o error, fsync (placed)'), { code: 'EIO' });
   // THE PLANT: the sync of a site's temp refused (EIO), on both roads (the synchronous door's fsyncSync, the async door's FileHandle
   // sync). Its WITNESS `reached`: the site's temp was opened or renamed — the door opens it (fs.openSync / fs.promises.open), the
-  // release's form renames it (fs.renameSync / fs.promises.rename) — so a site that lost its sync is RED below, never a skip
+  // release's form renames it (fs.renameSync / fs.promises.rename). A site whose temp is NOT reached is RED by its own gate (r5834 (2))
   const refuseSync = (isTmp) => {
     const fds = new Set(), real = { o: fs.openSync, f: fs.fsyncSync, po: fs.promises.open, r: fs.renameSync, pr: fs.promises.rename }, w = { asked: 0, reached: 0 };
     fs.openSync = function (p, ...a) { const fd = real.o.call(this, p, ...a); if (typeof p === 'string' && isTmp(p)) { fds.add(fd); w.reached++; } return fd; };
@@ -246,7 +250,6 @@ console.log('⑤ B-574d (主开发 r5680, lane nl-journals): the store\'s six re
   const tmpOf = (file) => (p) => p.startsWith(file + '.tmp-');
   const bytesOf = (f) => { try { return fs.readFileSync(f); } catch { return null; } };
   const ownTemps = (file) => { try { return fs.readdirSync(path.dirname(file)).filter((n) => n.startsWith(path.basename(file) + '.tmp-')); } catch { return []; } };
-  // ONE refused replace: `act` under the plant; the file before / after, the site's own temps left, what a NEW store reads
   const refused = async (dir, file, act, readBack) => {
     const before = bytesOf(file), w = refuseSync(tmpOf(file));
     let code = null;
@@ -256,8 +259,8 @@ console.log('⑤ B-574d (主开发 r5680, lane nl-journals): the store\'s six re
     let back = null; try { back = await readBack(st2); } finally { try { st2.close(); } catch { } try { w2.stop(); } catch { } }
     return { reached: w.reached, asked: w.asked, code, same: !!before && !!after && before.equals(after), temps, back };
   };
-  // THE PIN, one for every site: the sync was asked and refused, the write failed by name, the old bytes stand, no temp of it is left
-  const pin = (x) => !!x && x.asked >= 1 && x.code === 'EIO' && x.same && !x.temps.length;
+  // THE PIN, one for every site: its temp reached, the sync asked and refused, the write failed by name, the old bytes stand, no temp left
+  const pin = (x) => !!x && x.reached >= 1 && x.asked >= 1 && x.code === 'EIO' && x.same && !x.temps.length;
   const logLegs = async (mod, tag) => {
     const dir = tmp(tag), w = SW.create({ log: quiet }), st = mod.createChannelStore({ dir, log: quiet, writer: w });
     const old = Array.from({ length: 3 }, (_, i) => rec('c', i, T0 - (200 - i) * day)), recent = Array.from({ length: 3 }, (_, i) => rec('c', 10 + i));
@@ -270,8 +273,11 @@ console.log('⑤ B-574d (主开发 r5680, lane nl-journals): the store\'s six re
     const prep = await refused(dir, lp, () => st.prependRecords('a', 'c', [{ ...rec('c', 0, T0 - 300 * day), vendorId: 'v-older', id: 'a:c:v-older' }]), tail);
     const rew = await refused(dir, lp, () => st.rewriteRecords('a', 'c', ['v10'], (r) => ({ ...r, text: 'cleared' })), async (s) => (s.readTail('a', 'c', { limit: 99 }).find((r) => r.vendorId === 'v10') || {}).text);
     const side = await refused(dir, sp, () => st.trimSide('a', 'c', { liveIds: new Set() }), async (s) => s.readSide('a', 'c').length);
+    const modeOf = (f) => { try { return fs.statSync(f).mode & 0o777; } catch { return null; } };
+    st.trim('a', 'c');   // a trim that lands: the log keeps the appends' own mode (r5834 (7))
+    const logMode = modeOf(lp);
     try { st.close(); } catch { } try { w.stop(); } catch { }
-    return { ALL, sideN, trim, prep, rew, side };
+    return { ALL, sideN, trim, prep, rew, side, logMode };
   };
   const putLegs = async (mod, tag) => {
     const dir = tmp(tag), w = SW.create({ log: quiet }), st = mod.createChannelStore({ dir, log: quiet, writer: w });
@@ -289,50 +295,127 @@ console.log('⑤ B-574d (主开发 r5680, lane nl-journals): the store\'s six re
   };
   const lg = await logLegs(CS, 'synced-log'), pt = await putLegs(CS, 'synced-put');
   const sites = { trim: lg.trim, prep: lg.prep, rew: lg.rew, side: lg.side, att: pt.att, attMeta: pt.attMeta, avatar: pt.avatar, avMeta: pt.avMeta };
-  const unreached = Object.entries(sites).filter(([, x]) => !x || !(x.reached >= 1)).map(([k]) => k);
-  if (unreached.length) console.log(`  SKIP ⑤: a site's temp was never reached (${unreached.join(', ')}) — ${JSON.stringify(sites)}`);
-  else {
-    ok(pin(lg.trim) && lg.trim.back === lg.ALL && pin(lg.prep) && lg.prep.back === lg.ALL, '⑤ the message log\'s retention trim and older-history prepend: the sync refused ⇒ the write fails (EIO thrown), the log byte for byte as before, no temp of it left, and a NEW store reads every record', { trim: lg.trim, prep: lg.prep });
-    ok(pin(lg.rew) && lg.rew.back === 'm10' && pin(lg.side) && lg.sideN >= 1 && lg.side.back === lg.sideN, '⑤ …a record\'s rewrite (a person\'s Clear) and the side log\'s trim the same: the old bytes stand, the new store reads them', { rew: lg.rew, side: lg.side });
-    ok(pin(pt.att) && pt.att.back === true && pin(pt.attMeta) && pt.attMeta.back === 'a.bin', '⑤ an attachment\'s bytes and its record (the async door, off the loop): the sync refused ⇒ the put rejects (EIO), the stored bytes and record stand, no temp of them left', { att: pt.att, attMeta: pt.attMeta });
-    ok(pin(pt.avatar) && pt.avatar.back === true && pin(pt.avMeta) && pt.avMeta.back === 'image/png', '⑤ …a picture\'s bytes and its record the same', { avatar: pt.avatar, avMeta: pt.avMeta });
-  }
-  // RED CONTROLS: the release's form at one site of each door — the temp renamed with NO sync asked. The SAME pin, judged on the mutant
-  // with its site REACHED: red there
-  const RL = M.load('src/channel-store.js', anchored(SRC, "    FC.renameSynced(tmp, fp, keep.length ? keep.join('\\n') + '\\n' : '', { where: '[channels] a message log (the retention trim)', say: saySync });", "    fs.writeFileSync(tmp, keep.length ? keep.join('\\n') + '\\n' : '');\n    fs.renameSync(tmp, fp);", 'the release\'s trim: unsynced'), 'unsynced-trim');
+  for (const [k, x] of Object.entries(sites)) ok(!!x && x.reached >= 1, `⑤ ${k}: the site's temp is reached (its gate — a site that no longer writes a temp is red here, never a skip)`, x);
+  ok(pin(lg.trim) && lg.trim.back === lg.ALL && pin(lg.prep) && lg.prep.back === lg.ALL, '⑤ the message log\'s retention trim and older-history prepend: the sync refused ⇒ the write fails (EIO thrown), the log byte for byte as before, no temp of it left, and a NEW store reads every record', { trim: lg.trim, prep: lg.prep });
+  ok(pin(lg.rew) && lg.rew.back === 'm10' && pin(lg.side) && lg.sideN >= 1 && lg.side.back === lg.sideN, '⑤ …a record\'s rewrite (a person\'s Clear) and the side log\'s trim the same: the old bytes stand, the new store reads them', { rew: lg.rew, side: lg.side });
+  ok(pin(pt.att) && pt.att.back === true && pin(pt.attMeta) && pt.attMeta.back === 'a.bin', '⑤ an attachment\'s bytes and its record (the async door, off the loop): the sync refused ⇒ the put rejects (EIO), the stored bytes and record stand, no temp of them left', { att: pt.att, attMeta: pt.attMeta });
+  ok(pin(pt.avatar) && pt.avatar.back === true && pin(pt.avMeta) && pt.avMeta.back === 'image/png', '⑤ …a picture\'s bytes and its record the same', { avatar: pt.avatar, avMeta: pt.avMeta });
+  ok(lg.logMode === 0o600, `⑤ a synchronous rewrite keeps the appends' own file mode (0600: ${lg.logMode !== null ? lg.logMode.toString(8) : 'none'})`, lg.logMode);
+  // RED CONTROLS: the release's form at one site of each door and at the record's async site — the temp renamed with NO sync asked. The
+  // SAME pin, on a mutant whose site is reached: red there (an unreached site is red by its own gate)
+  const RL = M.load('src/channel-store.js', anchored(SRC, "    FC.renameSynced(tmp, fp, keep.length ? keep.join('\\n') + '\\n' : '', { mode: 0o600, where: '[channels] a message log (the retention trim)', say: saySync });", "    fs.writeFileSync(tmp, keep.length ? keep.join('\\n') + '\\n' : '');\n    fs.renameSync(tmp, fp);", 'the release\'s trim: unsynced'), 'unsynced-trim');
   const rl = await logLegs(RL, 'unsynced-log');
-  if (!(rl.trim.reached >= 1)) console.log(`  SKIP ⑤ RED: the release's trim never reached its temp (${JSON.stringify(rl.trim)})`);
-  else ok(!pin(rl.trim) && rl.trim.asked === 0 && !rl.trim.same, 'RED CONTROL (the release\'s retention trim: its temp renamed unsynced) — the pin is red there: the trim LANDS, no sync asked', rl.trim);
+  ok(rl.trim.reached >= 1 && !pin(rl.trim) && rl.trim.asked === 0 && !rl.trim.same, 'RED CONTROL (the release\'s retention trim: its temp renamed unsynced) — the pin is red there: the trim LANDS, no sync asked', rl.trim);
   const RP = M.load('src/channel-store.js', anchored(SRC, "    try { await FC.renameSyncedAsync(tmp, file, buf, { mode: 0o600, where: '[channels] an attachment', say: saySync }); } catch (e) { if (await gone()) return null; throw e; }", "    await fs.promises.writeFile(tmp, buf, { mode: 0o600 });\n    await fs.promises.rename(tmp, file);", 'the release\'s attachment bytes: unsynced'), 'unsynced-att');
   const rp = await putLegs(RP, 'unsynced-put');
-  if (!(rp.att && rp.att.reached >= 1)) console.log(`  SKIP ⑤ RED 2: the release's attachment write never reached its temp (${JSON.stringify(rp.att)})`);
-  else ok(!pin(rp.att) && rp.att.asked === 0 && !rp.att.same, 'RED CONTROL (the release\'s attachment bytes: renamed unsynced) — the pin is red there: the put LANDS, no sync asked', rp.att);
+  ok(!!rp.att && rp.att.reached >= 1 && !pin(rp.att) && rp.att.asked === 0 && !rp.att.same, 'RED CONTROL (the release\'s attachment bytes: renamed unsynced) — the pin is red there: the put LANDS, no sync asked', rp.att);
+  const RM = M.load('src/channel-store.js', anchored(SRC, "    try { await FC.renameSyncedAsync(`${file}.json.tmp-${process.pid}-${++attSeq}`, file + '.json', JSON.stringify(meta, RUNTIME_KEYS, 1), { mode: 0o600, where: '[channels] an attachment\\'s record', say: saySync }); } catch (e) { if (await gone()) return null; throw e; }", "    { const t = `${file}.json.tmp-${process.pid}-${++attSeq}`; await fs.promises.writeFile(t, JSON.stringify(meta, RUNTIME_KEYS, 1), { mode: 0o600 }); await fs.promises.rename(t, file + '.json'); }", 'the attachment\'s record: unsynced'), 'unsynced-att-meta');
+  const rm = await putLegs(RM, 'unsynced-put-meta');
+  ok(!!rm.attMeta && rm.attMeta.reached >= 1 && !pin(rm.attMeta) && rm.attMeta.asked === 0 && !rm.attMeta.same, 'RED CONTROL (the attachment\'s RECORD renamed unsynced — the async door\'s second road) — the pin is red there', rm.attMeta);
 
-  // ⑤b THE GROWTH COMPACTION'S BOUND: a thread's place lines are never forgotten (up to PLACE_KEEP_MAX, two ids of up to 512 characters
-  // each), so a compacted side log can stay past SIDE_COMPACT_BYTES — it is compacted (a whole rewrite, synced) again only SIDE_KEEP_BYTES
-  // of appends past the bytes it kept, never at every append. The plant goes through the product's own road (appendSide)
-  const growth = async (mod, tag) => {
+  // ⑤e A PURGE INSIDE THE ASYNC DOOR's WAIT (r5834 (5)): the attachment's rename held, the account purged meanwhile — the put answers null
+  // (never a rejection) and nothing of it is left. RED: the door's catch removed — the put rejects (the rename finds no temp)
+  const purgeInWait = async (mod, tag) => {
     const dir = tmp(tag), w = SW.create({ log: quiet }), st = mod.createChannelStore({ dir, log: quiet, writer: w });
+    const realR = fs.promises.rename; let release = null, held = false;
+    const gate = new Promise((z) => { release = z; });
+    fs.promises.rename = async function (a0, ...a) { if (!held && typeof a0 === 'string' && a0.includes(`${path.sep}attachments${path.sep}`) && a0.includes('.tmp-') && !a0.includes('.json.tmp-')) { held = true; await gate; } return realR.call(this, a0, ...a); };
+    let answer = 'pending', code = null, purgedFirst = false;
+    try {
+      const put = st.attachmentPut('slack-p', 'c', 'att-9', { data: Buffer.alloc(4096, 3), name: 'p.bin', mime: 'application/octet-stream' }).then((v) => { answer = v; }, (e) => { answer = 'rejected'; code = (e && e.code) || 'threw'; });
+      for (let i = 0; i < 400 && !held; i++) await new Promise((z) => setTimeout(z, 5));
+      const purged = await Promise.race([st.purgeAccount('slack-p').then(() => true, () => true), new Promise((z) => setTimeout(() => z(false), 5000))]);
+      purgedFirst = purged === true;
+      release(); await put;
+    } finally { fs.promises.rename = realR; }
+    const left = (() => { try { return fs.readdirSync(path.join(dir, 'attachments', 'slack-p'), { recursive: true }); } catch { return []; } })();
+    try { st.close(); } catch { } try { w.stop(); } catch { }
+    return { held, purgedFirst, answer, code, left };
+  };
+  const pw = await purgeInWait(CS, 'purge-wait');
+  ok(pw.held && pw.purgedFirst, '⑤e PLANT: the attachment\'s rename was held and the purge landed inside that wait (its gate)', pw);
+  ok(pw.answer === null && pw.code === null && !pw.left.length, '⑤e a purge that lands inside the async door\'s wait: the put answers null (never a rejection), nothing of it is left', pw);
+  const PW = M.load('src/channel-store.js', anchored(SRC, "    try { await FC.renameSyncedAsync(tmp, file, buf, { mode: 0o600, where: '[channels] an attachment', say: saySync }); } catch (e) { if (await gone()) return null; throw e; }", "    await FC.renameSyncedAsync(tmp, file, buf, { mode: 0o600, where: '[channels] an attachment', say: saySync });", 'the door\'s purge catch removed'), 'purge-wait-red');
+  const pwr = await purgeInWait(PW, 'purge-wait-red');
+  ok(pwr.held && pwr.purgedFirst && pwr.answer === 'rejected', 'RED CONTROL (the door without its purge catch) — the put REJECTS when a purge lands inside its wait: the leg above is red there', pwr);
+
+  // ⑤b THE GROWTH COMPACTION's BOUND: a thread's place lines are never forgotten, so a compacted side log can stay past SIDE_COMPACT_BYTES — it
+  // is compacted again only SIDE_KEEP_BYTES of appends past the bytes it kept (capped below the read window), never at every append. The
+  // plant goes through the product's own road (appendSide); the store's clock steps one pace a call (each compaction is paced)
+  const growth = async (mod, tag) => {
+    let clock = T0;
+    const dir = tmp(tag), w = SW.create({ log: quiet }), st = mod.createChannelStore({ dir, log: quiet, writer: w, now: () => clock });
     st.appendRecords('a', 'c', [rec('c', 1)]);
-    const id = (ch, i) => `${ch.repeat(480)}-${i}`;
-    const places = Array.from({ length: 1150 }, (_, i) => R.validateSide({ k: 'pl', msg: `m${i}`, at: T0 + i, src: 'event', threadKey: id('t', i), root: id('r', i) }).side);
     const sp = st.sidePath('a', 'c'), real = fs.renameSync; let rewrites = 0;
     fs.renameSync = function (a0, b0, ...a) { if (String(b0) === sp) rewrites++; return real.call(this, a0, b0, ...a); };
-    let sizes = [];
+    const sizes = [];
     try {
-      st.appendSide('a', 'c', [...places, dl('v1', T0), dl('v1', T0 + 1, 'HEART')]);   // past the bound: the first compaction (the two deltas fold)
+      clock += PACE; st.appendSide('a', 'c', [...placesOf(1150), dl('v1', T0), dl('v1', T0 + 1, 'HEART')]);   // past the bound: the first compaction
       sizes.push(fs.statSync(sp).size);
-      for (let k = 0; k < 3; k++) { st.appendSide('a', 'c', [dl('v1', T0 + 10 + k, `K${k}a`), dl('v1', T0 + 20 + k, `K${k}b`)]); sizes.push(fs.statSync(sp).size); }
+      for (let k = 0; k < 3; k++) { clock += PACE; st.appendSide('a', 'c', [dl('v1', T0 + 10 + k, `K${k}a`), dl('v1', T0 + 20 + k, `K${k}b`)]); sizes.push(fs.statSync(sp).size); }
     } finally { fs.renameSync = real; try { st.close(); } catch { } try { w.stop(); } catch { } }
-    return { rewrites, sizes, over: sizes[0] > 1024 * 1024 };
+    return { rewrites, sizes, over: sizes[0] > CS.SIDE_COMPACT_BYTES };
   };
   const gb = await growth(CS, 'side-growth');
-  if (!gb.over || gb.rewrites < 1) console.log(`  SKIP ⑤b: the side log never stood past its bound after its first compaction (${JSON.stringify(gb)})`);
-  else ok(gb.rewrites === 1, '⑤b a side log its place lines keep past SIDE_COMPACT_BYTES: ONE compaction, then none for the next appends (SIDE_KEEP_BYTES away from what it kept)', gb);
-  const GB = M.load('src/channel-store.js', anchored(SRC, " && !(keptAt !== undefined && size < keptAt + SIDE_KEEP_BYTES)) {", ') {', 'the compaction unbounded by what it kept'), 'side-growth-unbounded');
+  ok(gb.over && gb.rewrites >= 1, '⑤b PLANT: the side log stands past its bound after its first compaction (its gate)', gb);
+  ok(gb.rewrites === 1, '⑤b a side log its place lines keep past SIDE_COMPACT_BYTES: ONE compaction, then none for the next appends (SIDE_KEEP_BYTES away from what it kept)', gb);
+  const GB = M.load('src/channel-store.js', anchored(SRC, " && !(keptAt !== undefined && size < Math.min(keptAt + SIDE_KEEP_BYTES, SIDE_WINDOW_CAP))", '', 'the compaction unbounded by what it kept'), 'side-growth-unbounded');
   const gr = await growth(GB, 'side-growth-red');
-  if (!gr.over || gr.rewrites < 1) console.log(`  SKIP ⑤b RED: the side log never stood past its bound (${JSON.stringify(gr)})`);
-  else ok(gr.rewrites >= 3, 'RED CONTROL (the compaction unbounded by what it kept — the release\'s rule): every append past the bound rewrites the side log again', gr);
+  ok(gr.over && gr.rewrites >= 3, 'RED CONTROL (the compaction unbounded by what it kept — the release\'s rule): every append past the bound rewrites the side log again', gr);
+
+  // ⑤c THE READ WINDOW's EDGE (r5834 (3)): place lines alone past the window's cap — the log is compacted before any kept group can fall outside
+  // every reader's window (the threshold capped, the groups' budget leaving the place lines their room): it never passes SIDE_READ_BYTES.
+  // RED (i): the threshold uncapped; RED (ii): the groups' budget blind to the place lines
+  const edge = async (mod, tag) => {
+    let clock = T0;
+    const dir = tmp(tag), w = SW.create({ log: quiet }), st = mod.createChannelStore({ dir, log: quiet, writer: w, now: () => clock });
+    st.appendRecords('a', 'c', [rec('c', 1)]);
+    const sp = st.sidePath('a', 'c'), real = fs.renameSync; let rewrites = 0, max = 0, after0 = 0;
+    fs.renameSync = function (a0, b0, ...a) { if (String(b0) === sp) rewrites++; return real.call(this, a0, b0, ...a); };
+    try {
+      clock += PACE; st.appendSide('a', 'c', [...placesOf(1750), dl('v1', T0), dl('v1', T0 + 1, 'HEART')]);   // ~1.67 MB of place lines: past the cap, and with a blind budget's half MiB of groups past the window
+      after0 = fs.statSync(sp).size; max = after0;
+      // ~1.2 MiB of new groups, TWO batches a second: the second's compaction is put off by the pace (owed), so what the last compaction
+      // KEPT must leave a batch's room under the window — a compaction reads only the window, so its own output never passes it
+      for (let k = 0; k < 24; k++) { if (k % 2 === 0) clock += PACE; st.appendSide('a', 'c', Array.from({ length: 300 }, (_, j) => dl(`v${100 + k * 300 + j}`, T0 + 100 + k * 1000 + j))); max = Math.max(max, fs.statSync(sp).size); }
+    } finally { fs.renameSync = real; try { st.close(); } catch { } try { w.stop(); } catch { } }
+    return { rewrites, after0, max, cap: CS.SIDE_WINDOW_CAP, window: CS.SIDE_READ_BYTES };
+  };
+  const ed = await edge(CS, 'side-edge');
+  ok(ed.after0 > CS.SIDE_WINDOW_CAP && ed.rewrites >= 2, '⑤c PLANT: the place lines alone stand past the window\'s cap and the appends reach the compaction (its gate)', ed);
+  ok(ed.max <= CS.SIDE_READ_BYTES, `⑤c at the read window's edge: the side log never passes SIDE_READ_BYTES (${(ed.max / 1048576).toFixed(2)} of ${(CS.SIDE_READ_BYTES / 1048576).toFixed(2)} MiB) — no kept group outside every reader's window`, ed);
+  const EU = M.load('src/channel-store.js', anchored(SRC, 'size < Math.min(keptAt + SIDE_KEEP_BYTES, SIDE_WINDOW_CAP))', 'size < keptAt + SIDE_KEEP_BYTES)', 'the threshold uncapped'), 'side-edge-uncapped');
+  const eu = await edge(EU, 'side-edge-uncapped');
+  ok(eu.after0 > CS.SIDE_WINDOW_CAP && eu.max > CS.SIDE_READ_BYTES, 'RED CONTROL (i) (the threshold uncapped): the log passes the read window before it compacts again', eu);
+  const EB = M.load('src/channel-store.js', anchored(SRC, '    const budget = Math.min(SIDE_KEEP_BYTES, Math.max(0, SIDE_WINDOW_CAP - placeLines.reduce((n, t) => n + Buffer.byteLength(t) + 1, 0)));', '    const budget = SIDE_KEEP_BYTES;', 'the groups\' budget blind to the place lines'), 'side-edge-budget');
+  const eb = await edge(EB, 'side-edge-budget');
+  ok(eb.after0 > CS.SIDE_WINDOW_CAP && eb.max > CS.SIDE_READ_BYTES, 'RED CONTROL (ii) (the groups\' budget blind to the place lines): a compaction keeps groups past the read window', eb);
+
+  // ⑤d THE PACE (r5834 (1)): two conversations past the bound inside one second — ONE compaction, the other OWED; the next second it takes the
+  // pace. RED: the compaction unpaced — two synced rewrites in a row
+  const paced = async (mod, tag) => {
+    let clock = T0;
+    const dir = tmp(tag), w = SW.create({ log: quiet }), st = mod.createChannelStore({ dir, log: quiet, writer: w, now: () => clock });
+    st.appendRecords('a', 'c1', [rec('c1', 1)]); st.appendRecords('a', 'c2', [rec('c2', 1)]);
+    const sp1 = st.sidePath('a', 'c1'), sp2 = st.sidePath('a', 'c2'), real = fs.renameSync, rw = { c1: 0, c2: 0 };
+    fs.renameSync = function (a0, b0, ...a) { if (String(b0) === sp1) rw.c1++; if (String(b0) === sp2) rw.c2++; return real.call(this, a0, b0, ...a); };
+    let first = null, second = null;
+    try {
+      clock += PACE;
+      st.appendSide('a', 'c1', [...placesOf(1150), dl('v1', T0), dl('v1', T0 + 1, 'HEART')]);
+      st.appendSide('a', 'c2', [...placesOf(1150), dl('v1', T0), dl('v1', T0 + 1, 'HEART')]);
+      first = { ...rw };
+      clock += PACE;
+      st.appendSide('a', 'c2', [dl('v1', T0 + 5, 'NEXT')]);
+      second = { ...rw };
+    } finally { fs.renameSync = real; try { st.close(); } catch { } try { w.stop(); } catch { } }
+    return { first, second };
+  };
+  const pc = await paced(CS, 'side-pace');
+  ok(pc.first.c1 === 1 && pc.first.c2 === 0 && pc.second.c2 === 1, '⑤d two side logs past the bound inside one second: ONE synced compaction (the pace), the other owed — and the next second it takes the pace', pc);
+  const UP = M.load('src/channel-store.js', anchored(SRC, ', SIDE_WINDOW_CAP)) && rewriteTake()) {', ', SIDE_WINDOW_CAP))) {', 'the growth compaction unpaced'), 'side-pace-red');
+  const pr = await paced(UP, 'side-pace-red');
+  ok(pr.first.c1 === 1 && pr.first.c2 === 1, 'RED CONTROL (the growth compaction unpaced): two synced rewrites in the same second — the leg above is red there', pr);
 }
 fs.rmSync(ROOT, { recursive: true, force: true });
 report();

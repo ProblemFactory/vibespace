@@ -169,6 +169,7 @@ export function routeErrorText(r, { fallback = null, ruleLabel = (k) => k } = {}
     case 'reactions-floor': return t('These reactions were checked a moment ago');
     case 'policy-off': return chanCaps.reactWhyText('policy-off', { t });
     case 'older-floor': return t('Loading older messages is paused for a moment');
+    case 'older-not-saved': return t('Older messages came from the platform but could not be saved on this computer — nothing was kept; try again');   // B-574d (r5834 (4)): a refused write, named as a write
     // R4 (2026-09-27): access and notification — two operations, access first
     case 'bad-access': case 'bad-watcher': { const w = assignmentRefusalText(r.why); if (w) return w; return raw ? t('The request was refused: {error}', { error: raw }) : t('The request was refused'); }
     case 'duplicate-principal': return t('{who} is listed twice — one row per agent or group', { who: principalText(r.principal) });

@@ -3163,6 +3163,25 @@ console.log('\n⑭ the server belt under /older: one flight, the floor, the reme
     ok(x1.status === 502 && x1.json.ok === false && x1.json.code === 'vendor-error' && x2.json.ok && x2.json.refused === 'older-floor' && Array.isArray(x2.json.records) && B.world.older === calls0 + 1, `⑥ a flight that failed: the asker gets the error, the joiner (whose local page is still short) the floor's refusal — no second call (${B.world.older - calls0})`, JSON.stringify({ x1: x1.json, x2: { ok: x2.json.ok, refused: x2.json.refused, recs: Array.isArray(x2.json.records) ? x2.json.records.length : x2.json.records }, calls: B.world.older - calls0 }));
     B.tick(2000); const x3 = await B.post('flat', b);
     ok(x3.json.source === 'vendor' && x3.json.exhausted === true && B.world.older === calls0 + 2, '⑥ …nothing was remembered: the next ask past the floor reaches the vendor'); }
+  // ⑥b B-574d (主开发 r5834 (4)): a page that CAME but could not be SAVED (the store's refused write: a read, a sync, a rename) is named as
+  // what it is — 503 «older-not-saved», never the vendor's 502 «vendor-error»; nothing kept (the window words the code: src/lib/channel-words.js)
+  const unsaved = async (BB) => {
+    BB.tick(2000);
+    const real = BB.eng.store.prependRecords; let asked = 0;
+    BB.eng.store.prependRecords = function () { asked++; throw Object.assign(new Error('EIO: i/o error, fsync (placed)'), { code: 'EIO' }); };
+    const n0 = BB.localCount('deep'), b = BB.boundary('deep');
+    let x; try { x = await BB.post('deep', b); } finally { BB.eng.store.prependRecords = real; }
+    return { asked, status: x.status, code: x.json.code, ok: x.json.ok, kept: BB.localCount('deep') === n0 };
+  };
+  { const T = await belt('belt-unsaved');   // its own belt: B's conversations are paged to their dawn by the legs above
+    const u = await unsaved(T); T.close();
+    ok(u.asked === 1, '⑥b PLANT: the store\'s prepend of the page was asked (its gate)', JSON.stringify(u));
+    ok(u.status === 503 && u.ok === false && u.code === 'older-not-saved' && u.kept, `⑥b a page that came but could not be saved: 503 «older-not-saved» (${u.status} ${u.code}), nothing kept — never a vendor's error`, JSON.stringify(u)); }
+  { const NOSAVE = "          try { w = store.prependRecords(adapterId, convId, r.records || []); } catch (err) { throw Object.assign(new Error(`the older messages came from the platform but could not be saved here (${(err && err.code) || (err && err.message) || err}) — nothing was kept`), { olderNotSaved: true }); }";
+    const U = await belt('belt-unsaved-red', { engineEdits: [[NOSAVE, '          w = store.prependRecords(adapterId, convId, r.records || []);']] });
+    const ur = await unsaved(U);
+    ok(U.setup && ur.asked === 1 && ur.code === 'vendor-error' && ur.status === 502, 'RED CONTROL (the release: the refused write taken for the vendor\'s) — 502 «vendor-error»: ⑥b would redden', JSON.stringify(ur));
+    U.close(); }
   // ⑦ RULE 9 STAYS THE OUTER CAP: the budget is judged after the belt — a joined / remembered answer costs no unit
   { const view = B.eng.accountView ? null : null; const cardBefore = (B.eng.status?.() || {}); ok(true, `⑦ (the budget leg is test-channels-aggregate ⑦: rule 9 after rule 19 — a remembered answer is metered nothing: ${B.world.older} vendor calls in all, every one a page or the dawn)`); void view; void cardBefore; }
   B.close();

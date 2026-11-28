@@ -193,6 +193,12 @@ const SIDE_COMPACT_BYTES = 1024 * 1024;
  *  message whose lines sat before the newest SIDE_READ_BYTES was invisible to every read. Half the trigger, so the
  *  next compaction is ≥ SIDE_KEEP_BYTES of appends away (amortized O(1) per event) and the window always holds it all. */
 const SIDE_KEEP_BYTES = SIDE_COMPACT_BYTES / 2;
+// B-574d (主开发 r5834 (3)): the growth compaction's bound by the bytes a compaction KEPT never passes the read window — capped one
+// SIDE_KEEP_BYTES below SIDE_READ_BYTES, so a log is compacted before any kept group falls outside every reader's window
+const SIDE_WINDOW_CAP = SIDE_READ_BYTES - SIDE_KEEP_BYTES;
+// B-574d (主开发 r5834 (1)): THE PACE of a synced rewrite no person's act asked for — the retention trim and the side log's growth
+// compaction — hub-wide (the store is the hub's one): at most one every REWRITE_PACE_MS, never two in a row
+const REWRITE_PACE_MS = 1000;
 /** The side log's subdirectory under an account's message directory — `~` is never in a `safeSeg` output. */
 const SIDE_DIR = '~side';
 /** lane lark-threads (A1): conversations whose folded place patches stay cached (least recently read first out). */
@@ -428,6 +434,11 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
   // B-574d (lane nl-journals, 主开发 r5680): a file system that does no sync lands a synced replace — said ONCE a store (the door's own words)
   let noSyncSaid = false;
   const saySync = (w) => { if (!noSyncSaid) { noSyncSaid = true; warn(w); } };
+  // r5834 (1): THE ONE PACE of the synced rewrites no person's act asked for — the engine's retention trim takes it before it stamps a
+  // conversation's `trimmedAt` (a trim put off stays owed: no stamp), the growth compaction before it compacts (put off: the next append
+  // past the bound asks again) — at most one every REWRITE_PACE_MS, the loop given back between them (each is its own turn's work)
+  let lastRewriteAt = -Infinity;
+  const rewriteTake = () => { const t = now(); if (t - lastRewriteAt < REWRITE_PACE_MS) return false; lastRewriteAt = t; return true; };
   const msgsDir = path.join(dir, OWN_FOLDERS.msgs);
   const archiveDir = path.join(dir, OWN_FOLDERS.archive);
   const indexFile = path.join(dir, 'index.json');
@@ -1940,7 +1951,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     });
     if (changed.length) {
       const tmp = `${fp}.tmp-${process.pid}`;
-      FC.renameSynced(tmp, fp, out.join('\n') + '\n', { where: '[channels] a message log (a rewrite)', say: saySync });   // B-574d (r5680): synced before it takes the name
+      FC.renameSynced(tmp, fp, out.join('\n') + '\n', { mode: 0o600, where: '[channels] a message log (a rewrite)', say: saySync });   // B-574d (r5680): synced before it takes the name
       wrote(adapterId, convId, { kind: 'rewrite' });
     }
     return { changed, unknown: [...want].filter((x) => !seen.has(x)) };
@@ -2027,7 +2038,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     const sideTrim = () => { try { return trimSide(adapterId, convId, { liveIds, folded }); } catch (e) { warn('[channels] side-log trim failed:', (e && e.message) || e); return null; } };
     if (keep.length === lines.length && !refolded) { const side = sideTrim(); if (side && side.removed) wrote(adapterId, convId, { kind: 'trim' }); return { removed: 0, kept: keep.length, side, folded: folded.size }; }
     const tmp = `${fp}.tmp-${process.pid}`;
-    FC.renameSynced(tmp, fp, keep.length ? keep.join('\n') + '\n' : '', { where: '[channels] a message log (the retention trim)', say: saySync });   // B-574d (r5680): synced before it takes the name
+    FC.renameSynced(tmp, fp, keep.length ? keep.join('\n') + '\n' : '', { mode: 0o600, where: '[channels] a message log (the retention trim)', say: saySync });   // B-574d (r5680): synced before it takes the name
     dropDedup(`${adapterId}/${convId}`);
     const side = sideTrim();
     wrote(adapterId, convId, { kind: 'trim' });
@@ -2112,7 +2123,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     const out = head.slice();
     for (const x of merged) { out.push(JSON.stringify(x.r)); for (const t of x.torn) out.push(t); }
     const tmp = `${fp}.tmp-${process.pid}`;
-    FC.renameSynced(tmp, fp, out.join('\n') + '\n', { where: '[channels] a message log (older history)', say: saySync });   // B-574d (r5680): synced before it takes the name
+    FC.renameSynced(tmp, fp, out.join('\n') + '\n', { mode: 0o600, where: '[channels] a message log (older history)', say: saySync });   // B-574d (r5680): synced before it takes the name
     for (const r of fresh) rememberVendorId(set, r.vendorId);
     { const bp = basePlaces.get(`${adapterId}/${convId}`); if (bp) for (const r of fresh) notePlace(bp, r); }
     wrote(adapterId, convId, { kind: 'prepend', fresh });
@@ -2186,8 +2197,8 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     let size = 0;
     try { size = fs.statSync(fp).size; } catch { size = 0; }
     const failedAt = sideCompactFailedAt.get(ck), keptAt = sideCompactedAt.get(ck);
-    if (size > SIDE_COMPACT_BYTES && !(failedAt !== undefined && size < failedAt + SIDE_KEEP_BYTES) && !(keptAt !== undefined && size < keptAt + SIDE_KEEP_BYTES)) {
-      try { compacted = trimSide(adapterId, convId, { liveIds: null }); sideCompactFailedAt.delete(ck); sideCompactedAt.set(ck, compacted && Number.isFinite(compacted.bytes) ? compacted.bytes : size); }
+    if (size > SIDE_COMPACT_BYTES && !(failedAt !== undefined && size < failedAt + SIDE_KEEP_BYTES) && !(keptAt !== undefined && size < Math.min(keptAt + SIDE_KEEP_BYTES, SIDE_WINDOW_CAP)) && rewriteTake()) {
+      try { compacted = trimSide(adapterId, convId, { liveIds: null }); sideCompactFailedAt.delete(ck); if (compacted && !Number.isFinite(compacted.bytes)) sideCompactedAt.set(ck, size); }   // a compaction that changed nothing kept what is there
       catch (e) { sideCompactFailedAt.set(ck, size); warn(`[channels] side-log compaction of ${ck} failed at ${Math.round(size / 1024)} KiB (retried after ${Math.round(SIDE_KEEP_BYTES / 1024)} KiB more): ${(e && e.message) || e}`); }
     }
     wrote(adapterId, convId, { kind: 'side', msgs });
@@ -2348,20 +2359,25 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     const order = [...byMsg.keys()].sort((a, b) => last.get(a) - last.get(b));
     const groups = order.map((k) => compactSide(byMsg.get(k)).concat(compactFactLines(byMsg.get(k))).concat(compactVersionLines(byMsg.get(k))).map((x) => JSON.stringify(x)));   // + a message's facts, folded (lane message-facts)
     // the newest groups first, until the bound (one group is always kept — a single message's lines are ≤ 8 KiB each)
+    // the place lines LAST (the newest bytes of the file — the read window is its tail), one per message, bounded
+    const placeLines = Thr.compactPlaces(places, PLACE_KEEP_MAX).map((x) => JSON.stringify(x));
+    // B-574d (主开发 r5834 (3)): the groups' budget leaves the place lines their room below the read window's cap, so no kept group
+    // falls outside every reader's window (the newest group is always kept)
+    const budget = Math.min(SIDE_KEEP_BYTES, Math.max(0, SIDE_WINDOW_CAP - placeLines.reduce((n, t) => n + Buffer.byteLength(t) + 1, 0)));
     let from = groups.length, bytes = 0;
     for (let i = groups.length - 1; i >= 0; i--) {
       const b = groups[i].reduce((n, t) => n + Buffer.byteLength(t) + 1, 0);
-      if (from < groups.length && bytes + b > SIDE_KEEP_BYTES) break;
+      if (from < groups.length && bytes + b > budget) break;
       bytes += b; from = i;
     }
-    // the place lines LAST (the newest bytes of the file — the read window is its tail), one per message, bounded
-    const keep = groups.slice(from).flat().concat(Thr.compactPlaces(places, PLACE_KEEP_MAX).map((x) => JSON.stringify(x)));
-    const text = keep.length ? keep.join('\n') + '\n' : '';
+    const keep = groups.slice(from).flat().concat(placeLines);
     // (a file longer than the read window is always rewritten — its head is invisible to every reader: verify r2)
     if (keep.length === lines.length && from === 0 && !cut) return { removed: 0, kept: keep.length, forgotten: 0 };
+    const text = keep.length ? keep.join('\n') + '\n' : '';
     const fp = sidePath(adapterId, convId);
     const tmp = `${fp}.tmp-${process.pid}`;
-    FC.renameSynced(tmp, fp, text, { where: '[channels] a side log (a trim)', say: saySync });   // B-574d (r5680): synced before it takes the name
+    FC.renameSynced(tmp, fp, text, { mode: 0o600, where: '[channels] a side log (a trim)', say: saySync });   // B-574d (r5680): synced before it takes the name
+    sideCompactedAt.set(`${adapterId}/${convId}`, Buffer.byteLength(text));   // r5834 (3): the bytes it KEPT, whichever road rewrote it (the six-hour trim resets them too)
     sideDedup.delete(`${adapterId}/${convId}`);
     placeCache.delete(`${adapterId}/${convId}`);
     if (from > 0) log.log && log.log(`[channels] ${adapterId}/${convId}: the side log keeps the ${groups.length - from} most recently changed messages' reactions (${Math.round(bytes / 1024)} KiB); ${from} older folds forgotten — a window that shows them reads them again`);
@@ -3800,6 +3816,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     // R3 (§23): one record by its vendorId (the attachment's owner), the LRU ledger's coalesced flush
     findRecord, rewriteRecords, lruFlush, trimAsync,
     // lane channel-threads: the side log (invariant 8) + which conversation holds a message
+    rewriteTake,   // r5834 (1): the one pace of the unasked synced rewrites (the engine's retention trim takes it)
     appendSide, readSide, trimSide, sidePath, locateMessage,
     // lane lark-threads (A1): THE PLACE DOOR (widen-only) + the folded patches a reader applies
     widenPlaces, placesOf,
@@ -3844,4 +3861,5 @@ module.exports = {
   createChannelStore, OWN_FOLDERS, readIndexFamily, replayIndexJournal, pauseDoorsOf, HELD_WALLS, writeJsonAtomic, safeSeg, INDEX_CHUNK, SWEEP_CHUNKS, WALK_SYNC_ROWS, WALK_SLICE_MS, walkSliced, STAMP_KEYS, STAMPS_BOUND, STAMPS_SLICE, STAMPS_FAIL_BEHIND_MS,
   RETENTION_DAYS, RETENTION_MAX_RECORDS, RETENTION_FLOOR_DAYS, DEDUP_MAX, TAIL_BYTES, OUTBOX_KEEP, OUTBOX_PRUNABLE, OUTBOX_PRUNE_RANK,
   SIDE_DEDUP_MAX, SIDE_READ_MAX, SIDE_DIR, SIDE_READ_BYTES, SIDE_COMPACT_BYTES, SIDE_KEEP_BYTES, PLACE_CACHE_MAX, PLACE_KEEP_MAX,
+  SIDE_WINDOW_CAP, REWRITE_PACE_MS,   // B-574d (r5834): the growth bound's cap below the read window; the unasked rewrites' pace
 };

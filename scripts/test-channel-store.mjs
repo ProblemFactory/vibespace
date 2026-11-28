@@ -743,7 +743,7 @@ function rebuildUnderFault(PS, name, code) {
   ok(/store\.trimAsync\(/.test(eng), 'the ingest engine CALLS store.trimAsync (B-0248 row 8: the trim\'s read off the loop; the rewrite still trim\'s) — the retention bounds above are enforced by something, not just implemented');
   // 2026-09-26: at most every TRIM_EVERY_MS per conversation (the trim rewrites the log) — still
   // only after a pass that APPENDED, still on the ONE conversation that grew
-  ok(/if \(trimNow\)[^\n]*store\.trimAsync\(rec\.id, convId\)/.test(eng) && /if \(appended && \(!en\.trimmedAt \|\| now\(\) - en\.trimmedAt >= TRIM_EVERY_MS\)\) \{ en\.trimmedAt = now\(\); trimNow = true; \}/.test(eng), '…right after a pass that actually appended, on the ONE conversation that grew, at most every TRIM_EVERY_MS (a timer sweeping every conversation would re-read logs nothing touched)', eng.split('\n').filter((l) => /store\.trim|trimNow = true/.test(l)).join(' | '));
+  ok(/if \(trimNow\)[^\n]*store\.trimAsync\(rec\.id, convId\)/.test(eng) && /if \(appended && \(!en\.trimmedAt \|\| now\(\) - en\.trimmedAt >= TRIM_EVERY_MS\) && \(typeof store\.rewriteTake !== 'function' \|\| store\.rewriteTake\(\)\)\) \{ en\.trimmedAt = now\(\); trimNow = true; \}/.test(eng), '…right after a pass that actually appended, on the ONE conversation that grew, at most every TRIM_EVERY_MS — and the store\'s one pace (B-574d r5834: at most one synced rewrite a second hub-wide, taken before the stamp) (a timer sweeping every conversation would re-read logs nothing touched)', eng.split('\n').filter((l) => /store\.trim|trimNow = true/.test(l)).join(' | '));
 }
 
 // (⑨ the tier + hygiene pins — MOVED to the fast scripts/test-channel-store-pins.mjs — lane text-legs, B-94d3: a leg that reads only source text runs in every lane's gate)
@@ -881,12 +881,14 @@ console.log('§r3 a BLOCKED family refuses the ACTION, not only the write (r3 fi
 {
   const R = require(path.join(REPO, 'src/channel-record.js'));
   const Rx = require(path.join(REPO, 'src/channel-reactions.js'));
-  const st = mk('side-growth');
+  // B-574d (r5834 (1)): the growth compaction is PACED (at most one synced rewrite a second, hub-wide) — the store's clock steps one pace a batch
+  let gClock = Date.now();
+  const st = S.createChannelStore({ dir: path.join(ROOT, 'side-growth'), now: () => gClock });
   st.appendRecords('a', 'c', [rec('c', 1)]);
   const all = [];
   const mkD = (i) => R.validateSide({ k: 'rx', msg: 'v1', at: 1e12 + i, form: 'delta', op: Math.floor(i / 300) % 2 ? 'remove' : 'add', key: 'OK', actor: { id: 'u' + (i % 300) }, src: 'event' }).side;
   let compactions = 0;
-  for (let i = 0; i < 20000; i += 100) { const batch = []; for (let j = i; j < i + 100; j++) { const d = mkD(j); batch.push(d); all.push(d); } const w = st.appendSide('a', 'c', batch); if (w.compacted) compactions++; }
+  for (let i = 0; i < 20000; i += 100) { const batch = []; for (let j = i; j < i + 100; j++) { const d = mkD(j); batch.push(d); all.push(d); } gClock += S.REWRITE_PACE_MS; const w = st.appendSide('a', 'c', batch); if (w.compacted) compactions++; }
   const size = fs.statSync(st.sidePath('a', 'c')).size;
   const oracle = Rx.foldReactions(all, {});
   const folded = Rx.foldReactions(st.readSide('a', 'c', { msgs: new Set(['v1']) }).filter((x) => x.k === 'rx'), {});
@@ -907,7 +909,7 @@ console.log('§r3 a BLOCKED family refuses the ACTION, not only the write (r3 fi
   st.close(); st2.close();
   // CONTROLS: a copy that never compacts on growth keeps every line; a copy that reads the whole file finds the head line
   const src = fs.readFileSync(path.join(REPO, 'src/channel-store.js'), 'utf-8');
-  const G = "      try { compacted = trimSide(adapterId, convId, { liveIds: null }); sideCompactFailedAt.delete(ck); sideCompactedAt.set(ck, compacted && Number.isFinite(compacted.bytes) ? compacted.bytes : size); }";   // B-574d (r5680): the compaction remembers the bytes it kept
+  const G = "      try { compacted = trimSide(adapterId, convId, { liveIds: null }); sideCompactFailedAt.delete(ck); if (compacted && !Number.isFinite(compacted.bytes)) sideCompactedAt.set(ck, size); }";   // B-574d (r5680 / r5834): trimSide itself keeps the bytes it wrote
   const W = "    const tail = sideTail(sidePath(adapterId, convId), Math.max(64 * 1024, Number(maxBytes) || SIDE_READ_BYTES));";
   ok(src.split(G).length === 2 && src.split(W).length === 2, 'CONTROL setup: the growth compaction and the tail window are each present once');
   const PG = require(MUTCS.write('src/channel-store.js', editAnchor(src, G, '      try { }', "src/channel-store.js"), 'side-nocompact'));
@@ -939,10 +941,11 @@ console.log('§r3 a BLOCKED family refuses the ACTION, not only the write (r3 fi
   const snapOf = (i) => R.validateSide({ k: 'rx', msg: `v${i}`, at: 1e12 + i * 1000 + 5, form: 'snapshot', src: 'list', list: ['THUMBSUP', 'OK', 'DONE'].map((k, j) => ({ key: k, count: 4, by: [0, 1, 2, 3].map((x) => id32('ou_', x + j)), rids: [0, 1, 2, 3].map((x) => id32('rid_', i * 10 + x + j)) })) }).side;
   const deltaOf = (i, n) => R.validateSide({ k: 'rx', msg: `v${i}`, at: 2e12 + n, form: 'delta', op: 'add', key: 'PARTY', actor: { id: id32('ou_z', n) }, src: 'event' }).side;
   const run = (SM, name, EV = 300) => {
-    const st = SM.createChannelStore({ dir: path.join(ROOT, name), log: { log() {}, warn() {}, error() {} } });
+    let rClock = Date.now();   // B-574d (r5834 (1)): the store's clock one pace a call — the compaction is paced
+    const st = SM.createChannelStore({ dir: path.join(ROOT, name), log: { log() {}, warn() {}, error() {} }, now: () => rClock });
     const recs = []; for (let i = 0; i < N; i++) recs.push(rec('c', i, 1e12 + i * 1000));
     st.appendRecords('a', 'c', recs);
-    for (let i = 0; i < N; i += 500) st.appendSide('a', 'c', Array.from({ length: 500 }, (_, j) => snapOf(i + j)));
+    for (let i = 0; i < N; i += 500) { rClock += S.REWRITE_PACE_MS; st.appendSide('a', 'c', Array.from({ length: 500 }, (_, j) => snapOf(i + j))); }
     const fp = st.sidePath('a', 'c');
     const size0 = fs.statSync(fp).size;
     const rf = fs.readFileSync, rn = fs.renameSync, ro = fs.openSync;
@@ -952,7 +955,7 @@ console.log('§r3 a BLOCKED family refuses the ACTION, not only the write (r3 fi
     fs.openSync = function (q, fl, ...a) { if (String(q) === fp && (fl === 'r' || fl === undefined)) reads++; return ro.call(this, q, fl, ...a); };
     fs.renameSync = function (a, b, ...r) { if (String(b) === fp) rewrites++; return rn.call(this, a, b, ...r); };
     const t0 = process.hrtime.bigint();
-    try { for (let n = 0; n < EV; n++) st.appendSide('a', 'c', [deltaOf(N - 1 - (n % 50), n)]); }
+    try { for (let n = 0; n < EV; n++) { rClock += S.REWRITE_PACE_MS; st.appendSide('a', 'c', [deltaOf(N - 1 - (n % 50), n)]); } }
     finally { fs.readFileSync = rf; fs.renameSync = rn; fs.openSync = ro; }
     const ms = Number(process.hrtime.bigint() - t0) / 1e6;
     // a new reaction on the OLDEST message after the storm: is it visible to a read?
@@ -971,11 +974,11 @@ console.log('§r3 a BLOCKED family refuses the ACTION, not only the write (r3 fi
   // CONTROL: the pre-fix compaction (every message kept, first-appearance order) — re-read + re-written per event, and
   // the oldest message's new reaction folded into a line outside the window
   const src = fs.readFileSync(path.join(REPO, 'src/channel-store.js'), 'utf-8');
-  const BOUND = '      if (from < groups.length && bytes + b > SIDE_KEEP_BYTES) break;';
+  const BOUND = '      if (from < groups.length && bytes + b > budget) break;';   // B-574d (r5834 (3)): the budget leaves the place lines their room below the window
   const ORDER = '    const order = [...byMsg.keys()].sort((a, b) => last.get(a) - last.get(b));';
   // B-574d (r5680): the store now also waits SIDE_KEEP_BYTES past the bytes a compaction KEPT — a second belt against this thrash; the
   // pre-fix store had neither, so the copy drops both (the output bound stays guarded on its own by the size assert above)
-  const KEPT = ' && !(keptAt !== undefined && size < keptAt + SIDE_KEEP_BYTES)) {';
+  const KEPT = ' && !(keptAt !== undefined && size < Math.min(keptAt + SIDE_KEEP_BYTES, SIDE_WINDOW_CAP)) && rewriteTake()) {';   // + the pace (r5834 (1)): the pre-fix store had neither
   ok(src.split(BOUND).length === 2 && src.split(ORDER).length === 2 && src.split(KEPT).length === 2, 'CONTROL setup: the output bound, the recency order and the bound by the kept bytes are each present once');
   const PT = require(MUTCS.write('src/channel-store.js', editAnchor(editAnchor(editAnchor(src, BOUND, '      if (false) break;', "src/channel-store.js"), ORDER, '    const order = [...byMsg.keys()];', "src/channel-store.js"), KEPT, ') {', "src/channel-store.js"), 'side-unbounded-compaction'));
   const pre = run(PT, 'side-thrash-pre', 20);
@@ -1125,7 +1128,7 @@ console.log('\n⑫ the side-log cost census — bounded reads, append-only write
   ok(tl.every((x) => x.r <= 2.5), `(c) 100 events on the compaction's worst case (one message's distinct keys): 2× the log ⇒ ≤ 2.5× the time — ${tl.map((x) => `${x.from}→${x.to} MiB ×${x.r.toFixed(2)}${x.tries.length > 1 ? ` (attempts ${x.tries.map((r) => '×' + r.toFixed(2)).join(', ')})` : ''}`).join(', ')}`);
   // CONTROL (i): the pre-r2 store — the whole-file window reader and the per-event retry of a failed compaction
   const PRE_WIN = "    try { tail = sideTail(sidePath(adapterId, convId), SIDE_READ_BYTES, { strict }); } catch (e) { if (strict) throw e; return { lines: [], cut: false }; }";
-  const PRE_GATE = '    if (size > SIDE_COMPACT_BYTES && !(failedAt !== undefined && size < failedAt + SIDE_KEEP_BYTES) && !(keptAt !== undefined && size < keptAt + SIDE_KEEP_BYTES)) {';   // B-574d (r5680): + the bound by the bytes a compaction kept — the pre-r2 store below has neither back-off
+  const PRE_GATE = '    if (size > SIDE_COMPACT_BYTES && !(failedAt !== undefined && size < failedAt + SIDE_KEEP_BYTES) && !(keptAt !== undefined && size < Math.min(keptAt + SIDE_KEEP_BYTES, SIDE_WINDOW_CAP)) && rewriteTake()) {';   // B-574d (r5680 / r5834): + the bound by the kept bytes and the pace — the pre-r2 store below has none of them
   ok(srcS.split(PRE_WIN).length === 2 && srcS.split(PRE_GATE).length === 2, 'CONTROL (i) setup: the window read and the compaction back-off are each present once');
   const preSrc = srcS.replace(PRE_WIN, "    try { tail = { text: fs.readFileSync(sidePath(adapterId, convId), 'utf-8'), cut: false }; } catch (e) { if (strict && e.code !== 'ENOENT') throw e; return { lines: [], cut: false }; }").replace(PRE_GATE, '    if (size > SIDE_COMPACT_BYTES) {');
   const PS = require(MUTCS.write(STORE, preSrc, 'side-pre-r2'));

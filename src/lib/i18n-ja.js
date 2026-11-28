@@ -6347,6 +6347,7 @@ export default {
   "Beginning of what this channel keeps": "このチャネルが保持している最初のメッセージ",
   "Beginning of the conversation": "会話の始まり",
   "Loading older messages is paused for a moment": "以前のメッセージの読み込みを少しの間止めています",
+  "Older messages came from the platform but could not be saved on this computer — nothing was kept; try again": "以前のメッセージはプラットフォームから届きましたが、このコンピューターに保存できませんでした——何も残っていません。もう一度お試しください",
   "title contains": "タイトルに含む",
   "includes the person": "この人を含む",
   "a message from (address or @domain)": "送信元（アドレスまたは @ドメイン）のメッセージがある",

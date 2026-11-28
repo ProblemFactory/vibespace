@@ -12,6 +12,8 @@
 //      loop holds it at least that long.
 //   ③ THE DOOR: under both bounds nothing is rewritten (the log byte for byte, every record kept); past the count bound the oldest
 //      go, as trim drops them. RED: a door that never hands the rewrite to trim (nothing dropped past the bound).
+//   ④ THE PACE (B-574d, 主开发 r5834 (1)): three conversations due inside one second — ONE synced trim, the other two OWED (their stamp
+//      not written), one more each next second. RED: the push road unpaced (three in a row).
 // Run: node scripts/test-channel-push-trim.mjs
 import fs from 'node:fs';
 import path from 'node:path';
@@ -109,7 +111,7 @@ async function batchesLeg(EM, tag) {
 {
   const r = await batchesLeg(ENG, 'batches');
   ok(r.stored === 100 && r.records === 100 && r.trims === 1, `① a hundred push batches for one conversation (${r.stored} stored, ${r.records} in its log): ${r.trims} trim (the gate: once in TRIM_EVERY_MS, as the poll road)`, r);
-  const GATE = '        if (b.appended && (!en.trimmedAt || now() - en.trimmedAt >= TRIM_EVERY_MS)) { en.trimmedAt = now(); trims.push(convId); }';
+  const GATE = "        if (b.appended && (!en.trimmedAt || now() - en.trimmedAt >= TRIM_EVERY_MS) && (typeof store.rewriteTake !== 'function' || store.rewriteTake())) { en.trimmedAt = now(); trims.push(convId); }   // r5834 (1): the store's one pace — put off, owed";   // B-574d (r5834): the gate as it stands
   await redOf(ESRC, GATE, async () => {
     const rn = await batchesLeg(M.load('src/server/channels-engine.js', anchored(ESRC, GATE, '        trims.push(convId);', 'a push road with no gate (the release\'s)'), 'no-gate'), 'batches-red');
     ok(rn.trims === 100, `① RED CONTROL: a push road with no gate — ${rn.trims} trims for a hundred batches, a whole read of the log each — the leg above would go red`, rn);
@@ -174,6 +176,61 @@ async function doorLeg(SM, tag) {
     const rn = await doorLeg(M.load('src/channel-store.js', anchored(SSRC, HAND, '', 'a door that never hands the rewrite to trim'), 'no-handoff'), 'door-red');
     ok(rn.past === 0 && rn.left.split(',').length === 10, `③ RED CONTROL: a door that never hands the rewrite to trim — past the count bound nothing dropped (${rn.left.split(',').length} left) — the leg above would go red`, rn);
   });
+}
+
+// ═══ ④ THE PACE (B-574d, 主开发 r5834 (1)) ═══
+console.log('④ the pace: three conversations due inside one second — ONE trim, the other two OWED (no stamp written); one more each next second');
+async function paceLeg(EM, tag) {
+  const dataDir = tmp(tag);
+  let clock = T0;
+  const e = EM.create({ dataDir, env: {}, broadcast: () => {}, log: quiet, deliver: { deliverToConversation: async () => ({ ok: true, lane: 'message' }), stashFor() {} }, serverSetting: () => undefined, liveSessions: () => [], now: () => clock, httpInbound: true });
+  const st = WH.callersStore(path.join(dataDir, 'channels', 'webhook'), { secrets: e.secrets, now: () => clock });
+  const convs = ['p1', 'p2', 'p3'], callers = {};
+  for (const id of convs) {
+    st.putPath(id, { title: id });
+    await e.store.index.update(() => { const en = e.store.index.entry('webhook', id); en.title = id; en.kind = 'dm'; en.readAt = clock; });
+    callers[id] = st.register(id, { name: `bot-${id}`, auth: 'bearer', delivery: { mode: 'poll' } }).caller;
+  }
+  const trimmed = [];
+  const f = e.store.trimAsync; e.store.trimAsync = function (a, c, ...x) { trimmed.push(c); return f.call(this, a, c, ...x); };
+  const stamp = (id) => Number((e.store.index.peek(`webhook/${id}`) || {}).trimmedAt) || 0;
+  const lastPush = (id) => Number(((e.store.index.peek(`webhook/${id}`) || {}).lane || {}).lastPushAt) || 0;
+  let k = 0;
+  const push = async (id) => {
+    k++;
+    const c = callers[id];
+    const rec = WR.toRecord({ adapterId: 'webhook', slug: id, caller: { id: c.id, name: c.name }, value: { text: `deploy ${k}` }, bodyText: JSON.stringify({ text: `deploy ${k}` }), eventId: `${c.id}:k${k}`, at: clock, mapping: { textPath: 'text' } });
+    const r = await e.pushInbound('webhook', { kind: 'record', convId: id, eventId: rec.vendorId, record: rec });
+    for (let i = 0; i < 400 && lastPush(id) !== clock; i++) await turns(2);
+    await turns(5);
+    return r;
+  };
+  const off = quickDebounce(e.PUSH_NOTIFY_DEBOUNCE_MS);
+  const snap = () => ({ trimmed: trimmed.slice(), stamps: Object.fromEntries(convs.map((id) => [id, stamp(id)])) });
+  let r;
+  try {
+    clock += 1000; const t1 = clock;
+    for (const id of convs) await push(id);   // a burst: three conversations due (never trimmed), one instant
+    const first = snap();
+    clock += 1000; const t2 = clock; await push('p2'); await push('p3');   // the next second: one of the owed two
+    const second = snap();
+    clock += 1000; const t3 = clock; await push('p3');
+    const third = snap();
+    r = { t1, t2, t3, first, second, third };
+  } finally { off(); try { e.stop(); } catch { } }
+  return r;
+}
+{
+  const r = await paceLeg(ENG, 'pace');
+  ok(r.first.trimmed.length === 1 && r.first.trimmed[0] === 'p1' && r.first.stamps.p1 === r.t1 && r.first.stamps.p2 === 0 && r.first.stamps.p3 === 0, `④ three conversations due inside one second: ONE trim (${r.first.trimmed.join(', ')}), the other two OWED — their stamp not written`, r.first);
+  ok(r.second.trimmed.length === 2 && r.second.stamps.p2 === r.t2 && r.second.stamps.p3 === 0 && r.third.trimmed.length === 3 && r.third.stamps.p3 === r.t3, '④ …the next second one more takes the pace (p2), the last waits again, and the second after it takes its turn (p3): never two in a row', { second: r.second, third: r.third });
+  const GATE2 = "        if (b.appended && (!en.trimmedAt || now() - en.trimmedAt >= TRIM_EVERY_MS) && (typeof store.rewriteTake !== 'function' || store.rewriteTake())) { en.trimmedAt = now(); trims.push(convId); }";
+  await redOf(ESRC, GATE2, async () => {
+    const rn = await paceLeg(M.load('src/server/channels-engine.js', anchored(ESRC, GATE2, '        if (b.appended && (!en.trimmedAt || now() - en.trimmedAt >= TRIM_EVERY_MS)) { en.trimmedAt = now(); trims.push(convId); }', 'the push road\'s gate unpaced (the release\'s)'), 'pace-red'), 'pace-red');
+    ok(rn.first.trimmed.length === 3, `④ RED CONTROL: the push road unpaced — ${rn.first.trimmed.length} synced trims in one second, a catch-up's burst: the leg above would go red`, rn.first);
+  });
+  // the poll road takes the SAME pace (its gate's own text: one road a pass, the same token)
+  ok(ESRC.includes("      if (appended && (!en.trimmedAt || now() - en.trimmedAt >= TRIM_EVERY_MS) && (typeof store.rewriteTake !== 'function' || store.rewriteTake())) { en.trimmedAt = now(); trimNow = true; }"), '④ the poll road\'s gate takes the store\'s same pace before it stamps (a trim put off stays owed on both roads)');
 }
 
 fs.rmSync(ROOT, { recursive: true, force: true });
