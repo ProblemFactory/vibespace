@@ -636,6 +636,7 @@ export async function startFakeKernel({ port = 0, dir = null, firstUrl = 'about:
     };
     win.window = win;
     win.top = f.isTop ? win : { document: topF.doc };
+    win.self = win; win.origin = locOrigin;   // B-5f2e (r5875): a window's own origin (self.origin) as a browser answers it — this stand-in sandboxes nothing, so it is the location's
     return vm.createContext(win);
   }
   function readDomValues(targetId) {
