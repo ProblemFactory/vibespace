@@ -102,7 +102,7 @@ const ROWS = [
   ["src/desktop-serve.js", "install > registry > execHere", 1, "guarded", "an app's program path on every catalog GET: on a STORAGE mount it is listed as it reads (never a stat from the loop; its launch says by name if it is not there); a local one is checked"],
   ["src/desktop-serve.js", "install > resolveExec", 1, "guarded", "statSync of the launch exec: a registered variant or an ad-hoc POST /api/desktop/apps body.exec (person/agent named path)"],
   ["src/desktop-serve.js", "install > resolveCwd", 1, "guarded", "statSync of the launch cwd: body.cwd / a registered variant cwd (any folder a person/agent names)"],
-  ["src/desktop-serve.js", "*", 7, "local-only", "store <checkout>/data/desktop-apps.json and per-app dirs data/desktop-apps/<da-id>/ (logRoot; app.log, portal/notify.jsonl, portal/run/secrets.key)"],
+  ["src/desktop-serve.js", "*", 5, "local-only", "(B-93e7's last site, r5680: 7 → 5 — the store's temp write and rename go through the device's door, src/agentd/durable-file.js, outside this census's folders: the same local path) store <checkout>/data/desktop-apps.json and per-app dirs data/desktop-apps/<da-id>/ (logRoot; app.log, portal/notify.jsonl, portal/run/secrets.key)"],
   ["src/device-audit.js", "*", 2, "local-only", "f = <dataDir>/device-audit.jsonl(.1), dataDir = HostManager dataDir = <checkout>/data (server.js new HostManager)"],
   ["src/device-mount.js", "*", 1, "local-only", "statfs runs only when vfsCacheDir is passed — the one caller (machine-mounts _up) never passes it"],
   ["src/discovery-facts.js", "*", 2, "local-only", "readHeadText fp = a codex rollout under ~/.codex/sessions (adapters/codex extractCodexThreadMeta via codex-session-store / harness forkChain); agentd's call runs on the device"],

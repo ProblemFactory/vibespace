@@ -216,6 +216,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const SP = require('./storage-path.js'); // lane hub-fuse-sync-guard: the witness's storage roots
+const DFILE = require('./agentd/durable-file.js'); // B-93e7's last site (lane bl-machines-b, 主开发 r5680): THE device's one door — the desktop apps' store on a paired machine
 const SR = require('./store-read.js'); // lane lg-store-writes (主开发 2026-11-20 03:10Z): THE STORE-READ LAW — a record file that cannot be read is HELD, never read as empty
 const M = require('./desktop-apps');
 const { parsePin, pinOf, pinSupportVerdict } = require('./desktop-pin'); // lane e2b (§E2.2): the record's fact `pin` (PURE); lane launch-picture-size: which rungs can be born pinned
@@ -279,10 +280,12 @@ const FILE_STAT_MS = 4000;
 const SESSION_ENV = 'VIBESPACE_DESKTOP_APP';
 const PARTS = Object.freeze(['app', 'portal', 'server', 'wm', 'x']); // teardown order (`portal` = a sandboxed app's own bus + portal, lane app-display-portal)
 
-function writeJsonAtomic(file, obj) {
-  const tmp = `${file}.${process.pid}.tmp`;
-  fs.writeFileSync(tmp, JSON.stringify(obj, null, 2));
-  fs.renameSync(tmp, file);
+/** B-93e7's last site (lane bl-machines-b, 主开发 r5346 / r5680): the desktop apps' store, written at the call by a paired
+ *  machine's agent ONLY (writeAtCall — the hub hands its store writer), takes its name only after ONE sync of its temp, through
+ *  THE device's one door (src/agentd/durable-file.js): a refused sync is said once (`say`) and the store still lands; a failed
+ *  write or rename throws to writeAtCall's own catch, the old file whole. */
+function writeJsonAtomic(file, obj, say = null) {
+  DFILE.writeDurable({ file, tmp: `${file}.${process.pid}.tmp`, data: JSON.stringify(obj, null, 2), log: say, what: 'the desktop apps\' store' });
 }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const namedError = (code, msg) => { const e = new Error(msg); e.code = code; return e; };
@@ -434,7 +437,7 @@ function install({ dataDir, env, serverSetting = () => undefined, singleton = nu
   /** the DEVICE AGENT's road (no writer handed — the daemon bundles this module): written at the call, as the release did; off the
    *  hub's loop (src/server/desktop-app-keeper.js hands the hub's writer in) */
   function writeAtCall() {
-    try { fs.mkdirSync(dataDir, { recursive: true }); writeJsonAtomic(storeFile, store); dirty = false; return true; }
+    try { fs.mkdirSync(dataDir, { recursive: true }); writeJsonAtomic(storeFile, store, (l) => log.warn?.(`[desktop] ${l}`)); dirty = false; return true; }
     catch (e) { log.warn?.(`[desktop] could not write ${STORE_FILE}: ${e.message}`); return false; }
   }
   /** A RECORD LANDS BEFORE ITS PARTS SPAWN: the next start's marker census looks for the ids the FILE names — a part started for a

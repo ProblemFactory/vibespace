@@ -513,6 +513,60 @@ await leg('⑫', async () => {
 });
 } catch (e) {
   ok(false, 'the suite ran to its end', e && e.stack);
+  console.log('⑬ B-93e7\'s last site (lane bl-machines-b, 主开发 r5680) — on a paired machine (no writer handed) the desktop apps\' store takes its name only after ONE sync of its temp, through the device\'s one door');
+  {
+    const DF = require(path.join(repo, 'src/agentd/durable-file.js'));
+    const noApps13 = { catalogRows: () => [], refreshCatalog: async () => {}, witnessRows: () => [] };
+    const DSRC13 = fs.readFileSync(path.join(repo, 'src/desktop-serve.js'), 'utf8');
+    // THE PLACER — the calls of a file under this section's own folder, in order; a code placed at its sync or at its rename
+    const D13 = path.join(root, 'ds-door'); fs.mkdirSync(D13, { recursive: true });
+    const real = { openSync: fs.openSync, writeSync: fs.writeSync, fsyncSync: fs.fsyncSync, closeSync: fs.closeSync, renameSync: fs.renameSync, writeFileSync: fs.writeFileSync };
+    const calls = [], fdp = new Map(); let refuseSync = null, refuseRename = null;
+    const under = (p) => typeof p === 'string' && path.resolve(p).startsWith(D13 + path.sep);
+    fs.openSync = function (p, ...a) { const fd = real.openSync.call(this, p, ...a); if (under(p)) { fdp.set(fd, path.resolve(p)); calls.push(['open', path.resolve(p)]); } return fd; };
+    fs.writeSync = function (fd, ...a) { if (fdp.has(fd)) calls.push(['write', fdp.get(fd)]); return real.writeSync.call(this, fd, ...a); };
+    fs.fsyncSync = function (fd) { if (fdp.has(fd)) { calls.push(['fsync', fdp.get(fd)]); if (refuseSync) throw Object.assign(new Error(`${refuseSync}: placed by the suite`), { code: refuseSync }); } return real.fsyncSync.call(this, fd); };
+    fs.closeSync = function (fd) { if (fdp.has(fd)) { calls.push(['close', fdp.get(fd)]); fdp.delete(fd); } return real.closeSync.call(this, fd); };
+    fs.renameSync = function (a, b) { if (under(a)) { calls.push(['rename', path.resolve(a), path.resolve(b)]); if (refuseRename) throw Object.assign(new Error(`${refuseRename}: placed by the suite at the rename`), { code: refuseRename }); } return real.renameSync.call(this, a, b); };
+    fs.writeFileSync = function (p, ...a) { if (under(p)) calls.push(['writeFile', path.resolve(p)]); return real.writeFileSync.call(this, p, ...a); };
+    try {
+      /** the order of the write that took `file`'s name after calls[from]: its temp written, synced ONCE, then renamed onto it */
+      const orderOn = (file, from) => {
+        const cs = calls.slice(from), F = path.resolve(file);
+        const ren = cs.findIndex((c) => c[0] === 'rename' && c[2] === F), tmp = ren >= 0 ? cs[ren][1] : null;
+        const w = tmp ? cs.reduce((n, c, i) => (i < ren && (c[0] === 'write' || c[0] === 'writeFile') && c[1] === tmp ? i : n), -1) : -1;
+        const s = tmp ? cs.findIndex((c, i) => i < ren && c[0] === 'fsync' && c[1] === tmp) : -1;
+        return { ok: ren >= 0 && w >= 0 && s > w && cs.filter((c) => c[0] === 'fsync' && c[1] === tmp).length === 1, ren, w, s };
+      };
+      const temps = (file) => fs.readdirSync(path.dirname(file)).filter((n) => n.startsWith(path.basename(file) + '.') && n.endsWith('.tmp'));
+      /** one paired machine's keeper (no writer handed: the device agent's road) and ONE write of its store by a reshape (a migration's own road) */
+      const scene = (mod, tag) => {
+        const said = [], dataDir = path.join(D13, tag);
+        const ds = mod.install({ dataDir, env, display: fakeDisplay, backends: BACKENDS, registryRows: [], log: { log: () => { }, warn: (s) => said.push(String(s)), error: () => { } }, now, tickMs: 3600e3, apps: noApps13 });
+        const file = path.join(dataDir, DS.STORE_FILE);
+        const write = () => { const mark = calls.length; let threw = null; try { ds.reshapeStore(() => { }); } catch (e) { threw = e; } return { o: orderOn(file, mark), threw }; };
+        return { ds, said, file, write };
+      };
+      const a = scene(DS, 'door'); const a1 = a.write();
+      const read = (f) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return null; } };
+      ok(a1.o.ok && !a1.threw && !!read(a.file) && !a.said.some((l) => /synced|could not write/.test(l)) && temps(a.file).length === 0,
+        '⑬ THE STORE (the desktop apps\' records on a paired machine) takes its name only after ONE sync of its temp — written, synced, renamed; read back whole; nothing said', a1.o);
+      refuseSync = 'EIO'; const a2 = a.write(); const a3 = a.write(); refuseSync = null;
+      const w = `[desktop] ${DF.refusedSyncWords('the desktop apps\' store', 'EIO')}`;
+      ok(a2.o.s >= 0 && a2.o.ren >= 0 && a3.o.ren >= 0 && !!read(a.file) && a.said.filter((l) => l === w).length === 1 && temps(a.file).length === 0,
+        '⑬ THE RECORD LAW (line 1054): a REFUSED sync (EIO, placed) is SAID once in the agent\'s [desktop] words and the store still lands (a second write says nothing)', a.said.slice(0, 3));
+      const before = fs.readFileSync(a.file); refuseRename = 'EIO'; const a4 = a.write(); refuseRename = null;
+      ok(fs.readFileSync(a.file).equals(before) && temps(a.file).length === 0 && a.said.some((l) => /could not write desktop-apps\.json: EIO: placed by the suite at the rename/.test(l)),
+        '⑬ a write that FAILS at the rename (EIO, placed) is said by writeAtCall\'s own words — the store before it WHOLE (the same bytes), no temp left', a.said.slice(-2));
+      try { a.ds.shutdown(); } catch { }
+      const REL = anchored(DSRC13, /function writeJsonAtomic\(file, obj, say = null\) \{\n  DFILE\.writeDurable\([^\n]*\n\}\n/, () => 'function writeJsonAtomic(file, obj) {\n  const tmp = `${file}.${process.pid}.tmp`;\n  fs.writeFileSync(tmp, JSON.stringify(obj, null, 2));\n  fs.renameSync(tmp, file);\n}\n', 'the release store write');   // stale-pins: kept — the release's form, the red control's text
+      const MXD = mutantCopies('alo-door', repo).load('src/desktop-serve.js', REL, 'alo-release-store');
+      const x = scene(MXD, 'release'); const x1 = x.write();
+      ok(!x1.o.ok && x1.o.s < 0 && x1.o.ren >= 0 && !!read(x.file), 'RED CONTROL (the release\'s write: a temp written and renamed, no sync; its witness: the rename onto the store was seen): the store takes its name with no sync — red', x1.o);
+      try { x.ds.shutdown(); } catch { }
+    } finally { Object.assign(fs, real); }
+  }
+
 } finally {
   try { keeper.shutdown(); } catch {}
   for (const id of keeper.listApps().filter((r) => M.isLiveState(r.state)).map((r) => r.id)) { try { await keeper.stop(id, { why: 'user' }); } catch {} }
