@@ -403,6 +403,8 @@ const S1_ROWS = {
   'src/routes/design.js': [1, 'HOLD tokenHeldAnswer'], 'src/routes/feedback.js': [1, 'HOLD tokenHeldAnswer'],
   'src/routes/vault.js': [4, 'PAST the vault doors\' gate (app.use over /api/vault and /api/agent/vault: tokenHeldAnswer) answers EVERY jbt_ bearer the hold by name, the lock\'s too since r4994, before any door runs — its four lookups (bearerOf, agentOk, agentPrincipal, runCallerOf) are reached only past it'],
   'src/server/delivery-wake.js': [2, 'HOLD the wake grant (its gate) · PAST a cron parent'],
+  'src/exit-proxy.js': [1, 'VIEW _jobOf (B-36d1): a job\'s name and its conversation\'s for the Commands / Activity / Last-run words — held: no name («a background job of …»); its liveness asks jobRunningIn (KEPT: «cannot say» keeps a job\'s pair, never dropped on the store\'s silence)'],
+  'src/server/exit-routes.js': [1, 'HOLD exitCallerOr401 (B-36d1: a job\'s bearer at the exit\'s door — tokenHeldAnswer by name; not ready: the lock\'s words)'],
   'src/server/end-proposals.js': [3, 'HOLD jobOwnerReader answers a held engine BY ITS WORDS (r5074 (2)): an end card\'s press with wake ticks, a wake card\'s filing and a grant\'s change refuse by the hold\'s name, nothing written · VIEW wakeRowsReader (a card drawn while held lists no job rows)'],
   'src/server/jobs-wiring.js': [5, 'HOLD the detail, seen and acts (their gates) · PAST the create, after its gate · HOLD initAfterListen\'s one boot line of a VibeSpace started inside a job '
     + '(B-2c5c; r5680): it asks the engine WHY it holds (heldReason: its lock, or its records, could not be read) and names that, never «a job this VibeSpace does not hold now»; the line is said again ONCE the records read (afterRead), with the job\'s facts'],
@@ -413,7 +415,7 @@ const S2_ROWS = {
   'src/agent-routes.js': [7, 'HOLD jobAuth, the token gate, pageAuth · KEPT the three hook gates (the turn carries no job lines while held: nothing drained, the stash kept) and one comment'],
   'src/browser-job-principal.js': [1, 'KEPT (its unknown code)'], 'src/port-forward.js': [1, 'VIEW the ports\' owner names'], 'src/routes/browser.js': [1, 'HOLD'],
   'src/routes/design.js': [1, 'HOLD'], 'src/routes/feedback.js': [1, 'HOLD'], 'src/routes/vault.js': [4, 'PAST the vault doors\' gate (as S1)'], 'src/server/conversation-facts.js': [1, 'VIEW (the facts «cannot say»)'],
-  'src/server/delivery-wake.js': [1, 'HOLD (r5017)'], 'src/server/jobs-wiring.js': [7, 'HOLD (seven gates)'], 'src/server/record-clear.js': [1, 'HOLD (r5017)'],
+  'src/server/delivery-wake.js': [1, 'HOLD (r5017)'], 'src/server/exit-routes.js': [1, 'HOLD (B-36d1: the exit\'s door, the lock\'s words)'], 'src/server/jobs-wiring.js': [7, 'HOLD (seven gates)'], 'src/server/record-clear.js': [1, 'HOLD (r5017)'],
 };
 const CLASS_RE = /\b(HOLD|PAST|VIEW|KEPT|LEFT)\b/;
 const treeFiles = () => { const out = new Map(); const walk = (d) => { for (const e of fs.readdirSync(path.join(ROOT, d), { withFileTypes: true })) { const r = path.posix.join(d, e.name); if (e.isDirectory()) walk(r); else if (/\.(?:c?js|mjs)$/.test(e.name) && r !== 'src/jobs.js') out.set(r, realRead.call(fs, path.join(ROOT, r), 'utf8')); } }; walk('src'); out.set('server.js', realRead.call(fs, path.join(ROOT, 'server.js'), 'utf8')); return out; };

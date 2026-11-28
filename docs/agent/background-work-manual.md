@@ -474,6 +474,22 @@ conversation's browser trace as the job's. Concretely:
   created it stopped; when the run ends its window closes and its lease is
   released. A finished job's token is refused `job_not_running`.
 
+### A paired machine's exit inside a job — `vibespace-exit`
+
+A job may use a paired machine's network or run commands on it **exactly as its conversation may**
+(B-36d1; the full rules: `vibespace-docs exit`):
+
+* `vibespace-exit list | use | url | run | runs | pull | push` work in a job's script (the CLI reads
+  `VIBESPACE_JOB_TOKEN`). The hub judges the CONVERSATION's grant under "Who can use it" at every call —
+  nothing is copied into the job, and a grant taken away refuses the job's next call.
+* Unlike the browser, **the conversation must be running**: one that ended or was archived, or came back from
+  a VibeSpace restart as history only, refuses its jobs `owner_not_running` (the user resumes it). Idle between turns
+  or waiting out a usage wall is running.
+* "Ask me each time" on the run grant refuses a job `ask_needs_person` — a job cannot wait for a person.
+* A job, or a conversation, on a paired machine is refused `job_elsewhere` (jobs run on the VibeSpace machine).
+* `use` gives the job its OWN proxy user and password, dropped when its run ends. Its runs show in the
+  machine's Commands list as «background job «name» of <conversation>»; `runs` lists the job's own.
+
 ### A job that reads its sibling jobs — `--may-read JOB,JOB` / `--may-read siblings`
 
 Inside a job, `vibespace-job list / poll / show / logs` reach ONLY that job — unless you gave it other jobs

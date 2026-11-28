@@ -108,7 +108,11 @@ class ExitProxyManager {
   constructor({ hosts, log, groupsOf = null, lineageOf = null, groupNameOf = null, userTodos = null, emitCard = null, dataDir = null, now = () => Date.now(), sessionsMap = null, bcastAll = null, auditMaxBytes = AUDIT_MAX_BYTES, settingOf = null,
     grants = null,   // lane grants-unify: THE grants store (or a getter); absent ⇒ the instance's installed one
     storeWriter = null,   // B-48a4: the store writer the audit's appender hands its lines to (absent ⇒ the process's own)
-    timers = { set: (fn, ms) => setTimeout(fn, ms), clear: (h) => clearTimeout(h) } } = {}) {
+    timers = { set: (fn, ms) => setTimeout(fn, ms), clear: (h) => clearTimeout(h) },
+    jobs = null } = {}) {   // B-36d1: the Background Work engine (or a getter) — a job of a conversation is a caller of its own
+    this._jobsOf = typeof jobs === 'function' ? jobs : () => jobs;
+    this._jobUses = new Map();   // B-36d1 (r5861 (6)): hostId → the jobs' successful uses since this hub started (the row says so)
+    this._startedAt = now();
     this._grants = typeof grants === 'function' ? grants : () => grants || GS.forDir(dataDir);
     this.timers = timers; // the ask's 60 s clock (a suite drives it with a fake one)
     this.hosts = hosts;
@@ -208,6 +212,46 @@ class ExitProxyManager {
     return out;
   }
   keyOf(session, sessionId) { return addressableId(session) ? R.sessionKeyOf(session, sessionId) : `webui:${sessionId}`; }
+  // ── B-36d1: A BACKGROUND JOB AS A CALLER (`as` = { job: { id } } — the route resolved its own jbt_ to the job and its OWNER's live
+  //    session, and every verdict below is the owner's: ctxFor(session, sessionId) is the owner's). What is the job's: its holder key
+  //    (its own SOCKS pair, never the owner's), its device acts' `by`, the job mark on every journal line, no chat card, its liveness ──
+  _holderOf(sessionId, as) { return as && as.job ? `job:${as.job.id}` : sessionId; }
+  _byOf(session, sessionId, as) { const DA = require('./device-acts.js'); return as && as.job ? DA.byJob(as.job.id) : DA.byAgent(this.keyOf(session, sessionId)); }
+  _jobMark(as) { return as && as.job ? { job: String(as.job.id) } : {}; }
+  /** THE ONE LOOKUP of a job in the engine (its record, or null) — the names the page reads (jobNameOf, jobFactsOf) ask here */
+  _jobOf(jobId) { try { const jm = this._jobsOf(); return jm && jm.jobs && typeof jm.jobs.get === 'function' ? jm.jobs.get(String(jobId)) || null : null; } catch { return null; } }
+  /** Is the job still RUNNING? Asked as the browser road asks it (PRINCIPAL.jobRunningIn — the law of r3019): only a job the engine
+   *  SAYS is over ends its road; «cannot say» (the jobs store held, the engine not ready, an unverified record) keeps what it holds —
+   *  nothing is removed on a store's silence, and every call is still judged by its conversation's grant (the door refuses a new
+   *  call while held, by the hold's name) */
+  _jobLive(jobId) { try { return require('./browser-job-principal.js').jobRunningIn(this._jobsOf(), String(jobId)) !== false; } catch { return true; } }
+  /** A job's run ended (the jobs engine's onRunEnded): its pairs go with their connections (the one re-judge). Never throws. */
+  onJobEnd(jobId) { if (jobId == null || jobId === '') return null; return this.rejudgeAll('job-ended', { goneJobs: [String(jobId)] }); }
+  /** The jobs' successful uses of a machine since this hub started → { n, since } (the row's count; r5861 (6)) */
+  /** A job's NAME read live through the engine's ONE accessor (M.labelVia — never stored with its use); '' when it has none (a
+   *  person never reads an id: the page says «a background job of …») */
+  jobNameOf(jobId) { try { const j = this._jobOf(jobId); return j ? String(require('./job-model.js').labelVia(this._jobsOf())(j) || '').trim().slice(0, 40) : ''; } catch { return ''; } }
+  /** B-36d1 (r5861 (6)): the RUNNING conversations that have background jobs (not ended, not archived) → [{ sessionId, n }] — the
+   *  «Who can use it» dialog says, under a grant that covers one, that its jobs use it too. Read when the dialog opens. */
+  jobsBy() {
+    let jm = null; try { jm = this._jobsOf(); } catch { jm = null; }
+    if (!jm || !jm.jobs || typeof jm.jobs.values !== 'function') return [];
+    const M = require('./job-model.js'), P = require('./browser-job-principal.js'), byCid = new Map();
+    for (const j of jm.jobs.values()) { if (!j || j.archived || j.archivedAt || M.isTerminal(j)) continue; const cid = P.ownerConversationOf(j); if (cid) byCid.set(cid, (byCid.get(cid) || 0) + 1); }
+    if (!byCid.size) return [];
+    const out = [];
+    for (const [sid, s] of this.sessionsMap()) { const cid = addressableId(s); if (cid && byCid.has(cid)) out.push({ sessionId: sid, n: byCid.get(cid) }); }   // a pending fork is nobody's address
+    return out;
+  }
+  /** A job's facts a person reads (B-36d1): its name and its conversation's name, both read live — '' when that one is not running */
+  jobFactsOf(jobId) {
+    const j = this._jobOf(jobId);
+    const cid = j ? require('./browser-job-principal.js').ownerConversationOf(j) : null;
+    let of = '';
+    if (cid) for (const [, s] of this.sessionsMap()) if (addressableId(s) === cid) { of = String(s.name || s.webuiName || '').slice(0, 120); break; }   // never a pending fork carrying the id
+    return { name: this.jobNameOf(jobId), of };
+  }
+  jobUsesOf(hostId) { return { n: this._jobUses.get(String(hostId)) || 0, since: this._startedAt }; }
   /** lane grants-unify: a live session's key in the grant model's ONE spelling — its own conversation id, a pending
    *  fork's (or a not-yet-started conversation's) `webui:<id>`. */
   conversationKeyOf(session, sessionId) { const cid = addressableId(session); return cid ? String(cid) : `webui:${sessionId}`; }
@@ -244,7 +288,9 @@ class ExitProxyManager {
     } catch (e) { this.log(`the lists of a removed machine were not pruned: ${e && e.message}`); return 0; }
   }
   /** What GET /api/hosts serves as a machine's `exit` (the row's summary and accent read it). */
-  publicExit(h) { const v = E.exitView(this.accessOf(h)); if (v.hub && v.hub.mode === 'default') delete v.hub; return v; }   // the hosts row: an unset hub is not served (the instance's default applies — as the record stored it)
+  publicExit(h) { const v = E.exitView(this.accessOf(h)); if (v.hub && v.hub.mode === 'default') delete v.hub; if (v.lastRun) v.lastRun = this.namedRun(v.lastRun); const u = this.jobUsesOf(h && h.id); if (u.n > 0) v.jobUses = u; return v; }   // B-36d1: the row's count of the jobs' uses (since this hub started) and a job's last run named live
+  /** A run record (the row's last run, a Commands row) with its job's NAME read live beside its id (B-36d1) — the record as it is otherwise */
+  namedRun(r) { return r && r.by && r.by.job ? { ...r, by: { ...r.by, jobName: this.jobNameOf(r.by.job) } } : (r || null); }   // the hosts row: an unset hub is not served (the instance's default applies — as the record stored it)
   /** CONFIG EXPORT (lane grants-unify): the two lists of these machines, as the rows the bundle carries (`hosts.grants`). */
   exportLists(hostIds) {
     const g = this._grants();
@@ -279,6 +325,7 @@ class ExitProxyManager {
     // verify r2 F7: every line carries its own `id` — the command list keyed its rows by (instant, conversation, command) and
     // two runs of one command in the same millisecond collapsed into one row (the second re-worded the first)
     const rec = { at: this.now(), id: crypto.randomBytes(6).toString('hex'), origin: ORIGIN, ...line };
+    if (rec.job && rec.ok === true && rec.hostId) this._jobUses.set(String(rec.hostId), (this._jobUses.get(String(rec.hostId)) || 0) + 1);   // B-36d1: the row's count
     // the audit line is the ONE durable record of what ran: the WHOLE command (≤ CMD_MAX bytes, control characters
     // as spaces) — verify-r1 A1: cut at 120 chars, a 4 KB command's payload past the head was in no record at all
     // (the row's lastRun and the card keep their 120 / 80-char heads by design)
@@ -293,7 +340,7 @@ class ExitProxyManager {
     }
     // lane-exit-run-output E4: the ONE audit writer NOTIFIES — an open command list (the machine's "Commands…" dialog)
     // patches its keyed row in place off this broadcast instead of re-reading the tail (the 2.309.0 rule)
-    try { this.bcastAll({ type: 'exit-audit', line: rec }); } catch { }
+    try { this.bcastAll({ type: 'exit-audit', line: rec.job ? { ...rec, jobName: this.jobNameOf(rec.job) } : rec }); } catch { }   // B-36d1: a job's NAME rides the notice only (read live — the journal keeps its id)
     return rec;
   }
   _auditJournal() {
@@ -310,7 +357,7 @@ class ExitProxyManager {
   auditLost() { return this._jr ? this._jr.lost() : { total: 0, lastAt: null }; }
   /** THE ONE run/attempt history: `run` lines with a command, newest first, ≤ RUNS_MAX (verify: a hand-written
    *  line is re-bounded by E.runRow). `agent: true` drops names / keys. */
-  _runs({ hostId = null, sessionKeys = null, machine = null, limit = E.RUNS_DEFAULT, agent = false } = {}) {
+  _runs({ hostId = null, sessionKeys = null, machine = null, limit = E.RUNS_DEFAULT, agent = false, job = null } = {}) {
     const n = Math.max(1, Math.min(E.RUNS_MAX, Number(limit) || E.RUNS_DEFAULT));
     const keys = sessionKeys ? new Set(sessionKeys.map(String)) : null;
     const ref = machine == null || machine === '' ? null : String(machine).toLowerCase();
@@ -319,6 +366,7 @@ class ExitProxyManager {
     // another machine's storm (the old 2 MiB window held ~240 lines of 8 KiB heads: the owner's list of B read 0 of 1)
     const want = (l) => !!l && (l.verb === 'run' || E.TRANSFER_VERBS.includes(l.verb)) && typeof l.cmd === 'string'
       && (!keys || keys.has(String(l.sessionKey || '')))
+      && (!job || String(l.job || '') === String(job))   // B-36d1: a job reads its OWN runs only
       && (!ref || String(l.hostId || '') === String(machine) || String(l.machine || '').toLowerCase().includes(ref) || String(l.hostId || '').toLowerCase().includes(ref));
     // verify r2 F6: the agent's read carries its keys as RAW marks too — without them every line of the ring was JSON.parsed
     // before the predicate said no (16 MB ⇒ 2 000 parses ⇒ ~100 ms on the event loop for a conversation with no rows)
@@ -331,12 +379,12 @@ class ExitProxyManager {
     return out;
   }
   /** The OWNER's list for one machine (GET /api/hosts/:id/exit-runs): every conversation's runs there. */
-  runsOf(hostId, { limit } = {}) { return this._runs({ hostId, limit }); }
+  runsOf(hostId, { limit } = {}) { return this._runs({ hostId, limit }).map((r) => (r.job ? { ...r, jobName: this.jobNameOf(r.job) } : r)); }   // B-36d1: a job's row named live
   /** The AGENT's list (vibespace-exit runs): THIS conversation's own runs only — never another's (its keys through
    *  addressableId, like every verb). */
-  runsFor(session, sessionId, { machine = null, limit } = {}) {
+  runsFor(session, sessionId, { machine = null, limit, as = null } = {}) {
     const keys = this.ctxFor(session, sessionId).sessionKeys;
-    return this._runs({ sessionKeys: keys, machine, limit, agent: true });
+    return this._runs({ sessionKeys: keys, machine, limit, agent: true, job: as && as.job ? as.job.id : null });
   }
   /** B-a31a THE ROW'S NEW FACT: a RECORDED command (a run, its failed link, a refusal on the device's road, a run allowed then
    *  refused by cmd.exe — B-f169) reaches every open page
@@ -424,11 +472,18 @@ class ExitProxyManager {
       machine: { id: h.id, name: h.name || h.id, online: this._online(listed) },
       access, base: E.exitStamp(a),
       usedBy: {
-        use: live ? [...live.users].filter((sid) => sm.has(sid)).map((sid) => ({ sessionId: sid, name: nameOf(sid) })) : [],
+        use: live ? [...live.users].map((sid) => {
+          const jid = String(sid).startsWith('job:') ? String(sid).slice(4) : null;   // B-36d1: a job's pair, said with its conversation
+          if (!jid) return sm.has(sid) ? { sessionId: sid, name: nameOf(sid) } : null;
+          const c = live.creds && live.bySession ? live.creds.get(live.bySession.get(sid)) : null, owner = c ? c.sessionId : null;
+          return owner && sm.has(owner) ? { sessionId: owner, name: nameOf(owner), job: jid, jobName: this.jobNameOf(jid) } : null;
+        }).filter(Boolean) : [],
         run: [...this._asks.values()].filter((k) => k.hostId === hostId).map((k) => ({ askId: k.askId, sessionId: k.sessionId, name: k.name, cmd: k.cmd.slice(0, 120) })),
       },
-      lastRun: a.lastRun || null,
+      lastRun: this.namedRun(a.lastRun),
       audit: this.auditTail({ hostId, limit: 10 }),
+      jobUses: this.jobUsesOf(hostId),   // B-36d1 (r5861 (6)): the jobs' uses since this hub started
+      jobsBy: this.jobsBy(),
       // lane hub-act-ask: the third list as it applies NOW (stored, or the instance's default and why) + the cards that are up
       hub: this.hosts.hubActs ? { ...this.hosts.hubActs.policyFor(hostId), asks: this.hosts.hubActs.list().filter((k) => k.hostId === hostId) } : null,
     };
@@ -491,7 +546,7 @@ class ExitProxyManager {
    * `revoked`. → `{stopped: [{hostId, sessionId}], settled: [askId], asks: [{askId, hostId, why}], hosts: [hostId]}`
    * with a non-enumerable `done` (the stops' device-side unserve).
    */
-  rejudgeAll(why = 'task-groups', { goneSessions = [], goneHosts = [] } = {}) {
+  rejudgeAll(why = 'task-groups', { goneSessions = [], goneHosts = [], goneJobs = [] } = {}) {
     const out = { stopped: [], settled: [], asks: [], hosts: [] };
     const stopping = [];
     if (/^hosts-/.test(String(why))) this.pruneLists();   // lane grants-unify: a hosts.json write that dropped a machine drops its lists
@@ -500,12 +555,17 @@ class ExitProxyManager {
       const endedS = new Set((goneSessions || []).filter((x) => x != null && x !== '').map(String));
       const endedH = new Set((goneHosts || []).filter(Boolean).map(String));
       const liveSession = (sid) => (endedS.has(String(sid)) ? null : sm.get(sid) || null);
+      const endedJ = new Set((goneJobs || []).filter((x) => x != null && x !== '').map(String));
       for (const [hostId, live] of [...this._live]) {
         const hostGone = endedH.has(hostId);
         const now = hostGone ? null : this.access(hostId);
         for (const sid of new Set([...live.users, ...(live.bySession ? live.bySession.keys() : [])])) {
-          const s = hostGone ? null : liveSession(sid);
-          if (!s || (() => { const c = this.ctxFor(s, sid); return this._endsOn(E.exitVerdict(now, 'use', c), c); })()) { live.users.delete(sid); this._dropCred(live, sid); out.stopped.push({ hostId, sessionId: sid }); }
+          // B-36d1: a JOB's holder (job:<id>) is judged by its OWNER's live session — and ends with its job
+          const jobId = String(sid).startsWith('job:') ? String(sid).slice(4) : null;
+          const cred = jobId && live.bySession && live.creds ? live.creds.get(live.bySession.get(sid)) : null;
+          const owner = jobId ? (cred ? cred.sessionId : null) : sid;
+          const s = hostGone || (jobId && (endedJ.has(jobId) || !this._jobLive(jobId))) || owner == null ? null : liveSession(owner);
+          if (!s || (() => { const c = this.ctxFor(s, owner); return this._endsOn(E.exitVerdict(now, 'use', c), c); })()) { live.users.delete(sid); this._dropCred(live, sid); out.stopped.push({ hostId, sessionId: sid, ...(jobId ? { job: jobId } : {}) }); }
         }
         if (!live.users.size) { out.hosts.push(hostId); stopping.push(this.stop(hostId).catch(() => {})); }
       }
@@ -554,18 +614,18 @@ class ExitProxyManager {
     const has = { [other]: !!E.exitVerdict(access, other, ctx).ok };
     return { h, access, verdict, ctx, has };
   }
-  _refused(session, sessionId, { code, grant, h = null, has = {}, cmd = '', error = '', where = '', same = false, verb = null, line = null, lineage = '' }) {
+  _refused(session, sessionId, { code, grant, h = null, has = {}, cmd = '', error = '', where = '', same = false, verb = null, line = null, lineage = '', as = null }) {
     const machine = h ? (h.name || h.id) : '';
-    const sentence = E.refusalText(code, { machine, grant, has, cmd, error, where, same, lineage });
+    const sentence = E.refusalText(code, { machine, grant, has, cmd, error, where, same, lineage, ...(as ? { job: true, owner: (session && session.name) || '' } : {}) });   // B-36d1: a job's words name its conversation
     // lane exit-transfer: a pull / push refusal is a row of the machine's list too (`verb` + its paths in `line`)
-    this.audit({ hostId: h ? h.id : null, machine, sessionId, sessionKey: this.keyOf(session, sessionId), name: session && session.name || null, grant, verb: verb || grant, ...(cmd ? { cmd } : {}), ...(line || {}), ok: false, refusal: code });
+    this.audit({ hostId: h ? h.id : null, machine, sessionId, ...this._jobMark(as), sessionKey: this.keyOf(session, sessionId), name: session && session.name || null, grant, verb: verb || grant, ...(cmd ? { cmd } : {}), ...(line || {}), ok: false, refusal: code });
     return namedError(code, sentence, { grant, has });
   }
   /** vibespace-exit use / url: ensure the SOCKS forward to the machine → its local proxy URL. */
-  async use(session, sessionId, ref) {
+  async use(session, sessionId, ref, as = null) {
     const j = this._judge(session, sessionId, ref, 'use');
-    if (j.refusal) throw this._refused(session, sessionId, { code: j.refusal.code, grant: 'use', error: j.refusal.error });
-    if (!j.verdict.ok) throw this._refused(session, sessionId, { code: j.verdict.code, grant: 'use', h: j.h, has: j.has, lineage: E.lineageOfVerdict(j.verdict, this.groupNameOf) });   // the chain's cure (B)
+    if (j.refusal) throw this._refused(session, sessionId, { as, code: j.refusal.code, grant: 'use', error: j.refusal.error });
+    if (!j.verdict.ok) throw this._refused(session, sessionId, { as, code: j.verdict.code, grant: 'use', h: j.h, has: j.has, lineage: E.lineageOfVerdict(j.verdict, this.groupNameOf) });   // the chain's cure (B)
     const h = j.h;
     // verify-r4 F2 — WHOSE FACT IS THE URL: `use` hands back socks5h://…@127.0.0.1:<port>, a port on THIS machine's
     // loopback. A conversation running on another machine (session.host — ws-create stamps it on every ssh / dial
@@ -574,30 +634,30 @@ class ExitProxyManager {
     // the hub's socks5h://…@127.0.0.1:33569). Refused by name, before a forward is opened; `run` works from anywhere.
     if (session && session.host) {
       const where = (() => { try { const r = this._raw(session.host); return r ? (r.name || r.id) : String(session.host); } catch { return String(session.host); } })();
-      throw this._refused(session, sessionId, { code: 'remote_session', grant: 'use', h, has: j.has, where, same: session.host === h.id });
+      throw this._refused(session, sessionId, { as, code: 'remote_session', grant: 'use', h, has: j.has, where, same: session.host === h.id });
     }
-    if (h.transport === 'dial' && !h.online) throw this._refused(session, sessionId, { code: 'offline', grant: 'use', h });
-    const r = await this._forward(h, { by: require('./device-acts.js').byAgent(this.keyOf(session, sessionId)) });
+    if (h.transport === 'dial' && !h.online) throw this._refused(session, sessionId, { as, code: 'offline', grant: 'use', h });
+    const r = await this._forward(h, { by: this._byOf(session, sessionId, as) });
     const live = this._live.get(h.id);
-    if (live && sessionId) live.users.add(sessionId);
+    if (live && sessionId) live.users.add(this._holderOf(sessionId, as));
     // THE FORWARD IS A LOOPBACK PORT EVERY LOCAL PROCESS CAN REACH (verify-r1 A3): the list gated only who may OPEN
     // it. Each conversation gets its OWN SOCKS5 username/password (the same pair on every `use` while it holds the
     // grant); the local listener demands them before a byte reaches the machine, a revoke drops them (and the
     // connections they opened) at once. The url carries them: socks5h://<user>:<pass>@127.0.0.1:<port>.
-    const cred = this._credFor(live, sessionId);
+    const cred = this._credFor(live, this._holderOf(sessionId, as), sessionId, as);
     const url = `socks5h://${cred.user}:${cred.pass}@127.0.0.1:${r.localPort}`;
-    this.audit({ hostId: h.id, machine: h.name || h.id, sessionId, sessionKey: this.keyOf(session, sessionId), name: session && session.name || null, grant: 'use', verb: 'use', ok: true, via: j.verdict.via, localPort: r.localPort });
+    this.audit({ hostId: h.id, machine: h.name || h.id, sessionId, ...this._jobMark(as), sessionKey: this.keyOf(session, sessionId), name: session && session.name || null, grant: 'use', verb: 'use', ok: true, via: j.verdict.via, localPort: r.localPort });
     this.log(`${h.name || h.id}: network lent to ${(session && session.name) || sessionId} (socks5h://127.0.0.1:${r.localPort}, its own credentials)`);
     return { ...r, url };
   }
   /** The conversation's credentials on a machine's forward — minted once per (machine, conversation), dropped with the grant. */
-  _credFor(live, sessionId) {
+  _credFor(live, sessionId, owner = sessionId, as = null) {   // B-36d1: `sessionId` = the HOLDER key (a job's is job:<id>), `owner` = whose session judges
     if (!live.creds) live.creds = new Map(); // user → { pass, sessionId }
     if (!live.bySession) live.bySession = new Map(); // sessionId → user
     const had = live.bySession.get(sessionId);
     if (had && live.creds.has(had)) return { user: had, pass: live.creds.get(had).pass };
     const user = 's' + crypto.randomBytes(6).toString('hex'), pass = crypto.randomBytes(18).toString('hex');
-    live.creds.set(user, { pass, sessionId }); live.bySession.set(sessionId, user);
+    live.creds.set(user, { pass, sessionId: owner, holder: sessionId, ...this._jobMark(as) }); live.bySession.set(sessionId, user);
     return { user, pass };
   }
   /** A conversation lost `use`: its credentials go and every connection it opened is cut. */
@@ -618,10 +678,10 @@ class ExitProxyManager {
     const live = this._live.get(hostId);
     const c = live && live.creds && live.creds.get(user);
     if (!c || !safeEq(c.pass, pass)) return false;
-    const s = this.sessionsMap().get(c.sessionId);
-    if (!s || (() => { const x = this.ctxFor(s, c.sessionId); return this._endsOn(E.exitVerdict(this.access(hostId), 'use', x), x); })()) {
-      this.log(`exit ${hostId}: a connection with ${s ? 'a revoked' : 'a dead'} conversation's credentials refused — its pair dropped`);
-      this._dropCred(live, c.sessionId); live.users.delete(c.sessionId);
+    const s = this.sessionsMap().get(c.sessionId), holder = c.holder || c.sessionId, jobGone = !!c.job && !this._jobLive(c.job);
+    if (!s || jobGone || (() => { const x = this.ctxFor(s, c.sessionId); return this._endsOn(E.exitVerdict(this.access(hostId), 'use', x), x); })()) {   // B-36d1: a job's pair also needs the job running
+      this.log(`exit ${hostId}: a connection with ${!s ? 'a dead conversation\'s' : jobGone ? 'an ended job\'s' : 'a revoked conversation\'s'} credentials refused — its pair dropped`);
+      this._dropCred(live, holder); live.users.delete(holder);
       return false;
     }
     return true;
@@ -637,7 +697,7 @@ class ExitProxyManager {
   }
   /** Is the conversation an ask / a run was started for still the LIVE one (verify-r2 ask-a)? The same object under
    *  the same id — a killed conversation leaves the map, and its id is never reused. */
-  _stillLive(session, sessionId) { const s = this.sessionsMap().get(sessionId); return !!s && (!session || s === session); }
+  _stillLive(session, sessionId, as = null) { const s = this.sessionsMap().get(sessionId); return !!s && (!session || s === session) && (!as || !as.job || this._jobLive(as.job.id)); }   // B-36d1: a job's call also needs the job running
   async _forward(h, { by } = {}) {
     const existing = this._live.get(h.id);
     if (existing && existing.server.listening) return { machine: h.name || h.id, hostId: h.id, localPort: existing.localPort, url: `socks5h://127.0.0.1:${existing.localPort}` };
@@ -687,7 +747,7 @@ class ExitProxyManager {
    * machine row's lastRun, an audit line, a card in the calling chat. → `{machine, code, stdout, stderr, ms,
    * timedOut, asked}` | throws a named error whose message is the agent-facing sentence.
    */
-  async run(session, sessionId, ref, cmd, { signal = null } = {}) {
+  async run(session, sessionId, ref, cmd, { signal = null, as = null } = {}) {
     // B-f169: `{ argv }` = the words after `--` (two or more), handed word for word — quoted ONCE here for the far POSIX shell
     // (src/exit-shell.js argvLine); everything below (the belt, the ask, the card, the audit) reads that one line
     let fromArgv = null;
@@ -706,42 +766,45 @@ class ExitProxyManager {
     if (encoded && !encoded.ok) throw namedError('bad_command', E.refusalText('bad_command', { encoded }), { encoded: encoded.code });
     if (encoded && encoded.hidden.length) throw namedError('bad_command', E.refusalText('bad_command', { hidden: encoded.hidden, encoded }), { hidden: encoded.hidden, encoded: 'hidden' });
     const j = this._judge(session, sessionId, ref, 'run');
-    if (j.refusal) throw this._refused(session, sessionId, { code: j.refusal.code, grant: 'run', cmd, error: j.refusal.error });
+    if (j.refusal) throw this._refused(session, sessionId, { as, code: j.refusal.code, grant: 'run', cmd, error: j.refusal.error });
     const h = j.h, machine = h.name || h.id;
-    const card = (rec) => this._card(session, machine, rec);
+    const card = as ? () => false : (rec) => this._card(session, machine, rec);   // B-36d1: a job's run lands in no chat — the Commands list shows it
     if (!j.verdict.ok) {
       if (j.verdict.code === 'not_granted') card({ outcome: 'not_granted', cmd });
-      throw this._refused(session, sessionId, { code: j.verdict.code, grant: 'run', h, has: j.has, cmd, lineage: E.lineageOfVerdict(j.verdict, this.groupNameOf) });   // the chain's cure (B)
+      throw this._refused(session, sessionId, { as, code: j.verdict.code, grant: 'run', h, has: j.has, cmd, lineage: E.lineageOfVerdict(j.verdict, this.groupNameOf) });   // the chain's cure (B)
     }
-    if (h.transport === 'dial' && !h.online) { card({ outcome: 'offline', cmd }); throw this._refused(session, sessionId, { code: 'offline', grant: 'run', h, cmd }); }
+    if (h.transport === 'dial' && !h.online) { card({ outcome: 'offline', cmd }); throw this._refused(session, sessionId, { as, code: 'offline', grant: 'run', h, cmd }); }
     // B-f169: cmd.exe reads no POSIX quoting — words that needed it are refused BY NAME before anyone is asked (a machine known
     // to be Windows), or below once its agent says so; nothing that differs from the words written ever runs
     const argvWin = (why) => namedError('bad_command', `${machine} runs commands with cmd.exe, ${why} — nothing ran. Write the command as ONE line after \`--\`, in cmd.exe's own quoting.`, { argv: 'cmd-exe' });
     if (fromArgv && h.deviceRuntime && h.deviceRuntime.platform === 'win32') { // a machine KNOWN to be Windows: cmd.exe's line is the one asked and run
       const wl = XS.winArgvLine(fromArgv.words);
-      if (!wl.ok) { this._refused(session, sessionId, { code: 'bad_command', grant: 'run', h, cmd }); throw argvWin('which cannot take these words as they are (a double quote, one of & | < > ^ ( ) % !, an empty word or a trailing backslash)'); }
+      if (!wl.ok) { this._refused(session, sessionId, { as, code: 'bad_command', grant: 'run', h, cmd }); throw argvWin('which cannot take these words as they are (a double quote, one of & | < > ^ ( ) % !, an empty word or a trailing backslash)'); }
       cmd = wl.line; fromArgv = { ...fromArgv, win: true };
     }
+    // B-36d1 (r5861 (4)): «ask me each time» REFUSES A JOB BY NAME — a job cannot wait for a person; the words say where the
+    // user opens commands without the ask
+    if (j.access.run.ask && as) throw this._refused(session, sessionId, { as, code: 'ask_needs_person', grant: 'run', h, cmd });
     let asked = false;
     if (j.access.run.ask) {
       asked = true;
       const answer = await this._ask(session, sessionId, h, cmd, { signal }); // resolves 'allowed' | 'denied' | 'expired' | 'revoked' | 'gone' | refusal
-      if (answer && answer.refusal) { if (answer.refusal === 'ask_unfiled') card({ outcome: 'unfiled', cmd }); throw this._refused(session, sessionId, { code: answer.refusal, grant: 'run', h, cmd, error: answer.error || '' }); }
-      if (answer === 'gone') throw this._refused(session, sessionId, { code: 'conversation_gone', grant: 'run', h, cmd }); // nobody is waiting: no card, no run
-      if (answer === 'denied') { card({ outcome: 'denied', cmd }); throw this._refused(session, sessionId, { code: 'ask_denied', grant: 'run', h, cmd }); }
-      if (answer === 'changed') { card({ outcome: 'changed', cmd }); throw this._refused(session, sessionId, { code: 'ask_changed', grant: 'run', h, cmd }); } // verify-r6 W1
-      if (answer === 'expired') { card({ outcome: 'expired', cmd }); throw this._refused(session, sessionId, { code: 'ask_expired', grant: 'run', h, cmd }); }
-      if (answer === 'revoked') { card({ outcome: 'not_granted', cmd }); throw this._refused(session, sessionId, { code: 'not_granted', grant: 'run', h, has: j.has, cmd }); }
+      if (answer && answer.refusal) { if (answer.refusal === 'ask_unfiled') card({ outcome: 'unfiled', cmd }); throw this._refused(session, sessionId, { as, code: answer.refusal, grant: 'run', h, cmd, error: answer.error || '' }); }
+      if (answer === 'gone') throw this._refused(session, sessionId, { as, code: 'conversation_gone', grant: 'run', h, cmd }); // nobody is waiting: no card, no run
+      if (answer === 'denied') { card({ outcome: 'denied', cmd }); throw this._refused(session, sessionId, { as, code: 'ask_denied', grant: 'run', h, cmd }); }
+      if (answer === 'changed') { card({ outcome: 'changed', cmd }); throw this._refused(session, sessionId, { as, code: 'ask_changed', grant: 'run', h, cmd }); } // verify-r6 W1
+      if (answer === 'expired') { card({ outcome: 'expired', cmd }); throw this._refused(session, sessionId, { as, code: 'ask_expired', grant: 'run', h, cmd }); }
+      if (answer === 'revoked') { card({ outcome: 'not_granted', cmd }); throw this._refused(session, sessionId, { as, code: 'not_granted', grant: 'run', h, has: j.has, cmd }); }
     }
     // stillGranted: the verdict AGAIN after the await (a revoke during the wait refuses and the answer is not spent)
     // — and the CALLER again (verify-r2 ask-a): a conversation that died while its ask waited is nobody to run for
-    if (!this._stillLive(session, sessionId)) throw this._refused(session, sessionId, { code: 'conversation_gone', grant: 'run', h, cmd });
+    if (!this._stillLive(session, sessionId, as)) throw this._refused(session, sessionId, { as, code: 'conversation_gone', grant: 'run', h, cmd });
     // B-48a4 U3 + (B): the lists are read fresh at every verdict; the Task Group membership is asked again only when they name a
     // group (the one way it can decide a verdict — _ctxAgain), else the judge's walk stands and the session's own facts are re-read
     const accNow = this.access(h.id);
     const ctxNow = this._ctxAgain(session, sessionId, j.ctx, accNow.run);
     const again = E.exitVerdict(accNow, 'run', ctxNow);
-    if (!again.ok) { card({ outcome: 'not_granted', cmd }); throw this._refused(session, sessionId, { code: again.code, grant: 'run', h, has: j.has, cmd }); }
+    if (!again.ok) { card({ outcome: 'not_granted', cmd }); throw this._refused(session, sessionId, { as, code: again.code, grant: 'run', h, has: j.has, cmd }); }
     const t0 = this.now();
     let r, interpreter = XS.POSIX_SHELL, platform = null, outdated = null;
     try {
@@ -754,7 +817,7 @@ class ExitProxyManager {
       const caps = Array.isArray(info.capabilities) ? info.capabilities : [];
       platform = typeof info.platform === 'string' ? info.platform.replace(/[^a-z0-9]/gi, '').slice(0, 16) || null : null; // verify r1 F5a: a daemon's word, bounded to a platform name's shape
       const useShell = caps.includes(XS.RUN_SHELL_CAP);
-      const opts = { timeoutMs: E.EXIT_RUN_TIMEOUT_MS, waitMs: E.EXIT_RUN_TIMEOUT_MS + 10000, by: require('./device-acts.js').byAgent(this.keyOf(session, sessionId)), consent: true }; // lane hub-act-ask: `run` (and its own ask) judged it — the Hub automation list never asks twice
+      const opts = { timeoutMs: E.EXIT_RUN_TIMEOUT_MS, waitMs: E.EXIT_RUN_TIMEOUT_MS + 10000, by: this._byOf(session, sessionId, as), consent: true }; // lane hub-act-ask: `run` (and its own ask) judged it — the Hub automation list never asks twice
       // lane device-upgrade-stuck: a Windows agent WITHOUT run-shell can run no line (no `sh` there) — the hub KNOWS it from
       // the hello and refuses by name below; pre-fix it sent `sh -lc` anyway and the card read "exit 1 · 0.0 s · no output"
       if (!XS.canRunLine(platform, caps)) outdated = { agentVersion: E.agentVersionOf(info.daemonVersion) };
@@ -768,28 +831,28 @@ class ExitProxyManager {
       }
     } catch (e) {
       if (e && e.argv === 'cmd-exe') { // B-f169: refused by name before anything was sent — never «the link failed»; and WRITTEN DOWN (allowed, then refused)
-        const by0 = { key: this.keyOf(session, sessionId), name: (session && session.name) || '' }, ms0 = this.now() - t0;
+        const by0 = { key: this.keyOf(session, sessionId), name: (session && session.name) || '', ...this._jobMark(as) }, ms0 = this.now() - t0;
         try { this.hosts.setLastRun?.(h.id, E.runRecord({ cmd, code: null, ms: ms0, by: by0, at: t0, outcome: 'quoting' })); } catch (e2) { this.log(`last run not recorded: ${e2.message}`); }
-        this.audit({ hostId: h.id, machine, sessionId, sessionKey: by0.key, name: session && session.name || null, grant: 'run', verb: 'run', cmd, code: null, ms: ms0, ok: false, refusal: 'bad_command', argv: 'cmd-exe', ...(asked ? { asked: true } : {}), ...(platform ? { platform } : {}) });
+        this.audit({ hostId: h.id, machine, sessionId, ...this._jobMark(as), sessionKey: by0.key, name: session && session.name || null, grant: 'run', verb: 'run', cmd, code: null, ms: ms0, ok: false, refusal: 'bad_command', argv: 'cmd-exe', ...(asked ? { asked: true } : {}), ...(platform ? { platform } : {}) });
         card({ outcome: 'quoting', cmd });
         this._rowRecorded(h.id); // B-a31a: the refused run is recorded — its row's new fact, never a whole-list refetch
         throw e;
       }
       // lane device-allow-flags: the machine's OWN allow list leaves `run` off — refused before it was sent (never "the link
       // failed while it ran"); the sentence is the device's: the flag + the re-run
-      if (e && e.code === 'op-not-allowed') { card({ outcome: 'not_granted', cmd }); throw this._refused(session, sessionId, { code: 'op_not_allowed', grant: 'run', h, cmd, error: e.message }); }
+      if (e && e.code === 'op-not-allowed') { card({ outcome: 'not_granted', cmd }); throw this._refused(session, sessionId, { as, code: 'op_not_allowed', grant: 'run', h, cmd, error: e.message }); }
       const offline = /offline|not dialed in|unreachable|timed out connecting|ECONNREFUSED/i.test(String(e && e.message));
       const outcome = offline ? 'offline' : 'run_failed';
       card({ outcome, cmd });
-      this.hosts.setLastRun?.(h.id, E.runRecord({ cmd, code: null, ms: this.now() - t0, by: { key: this.keyOf(session, sessionId), name: session && session.name || '' }, at: t0, outcome }));
+      this.hosts.setLastRun?.(h.id, E.runRecord({ cmd, code: null, ms: this.now() - t0, by: { key: this.keyOf(session, sessionId), name: session && session.name || '', ...this._jobMark(as) }, at: t0, outcome }));
       this._rowRecorded(h.id); // B-a31a: the row's new fact (it was never sent: the row stayed stale)
-      throw this._refused(session, sessionId, { code: offline ? 'offline' : 'run_failed', grant: 'run', h, cmd, error: e && e.message });
+      throw this._refused(session, sessionId, { as, code: offline ? 'offline' : 'run_failed', grant: 'run', h, cmd, error: e && e.message });
     }
     const ms = this.now() - t0;
     if (outdated) {
-      const { agentVersion } = outdated, by0 = { key: this.keyOf(session, sessionId), name: (session && session.name) || '' };
+      const { agentVersion } = outdated, by0 = { key: this.keyOf(session, sessionId), name: (session && session.name) || '', ...this._jobMark(as) };
       try { this.hosts.setLastRun?.(h.id, E.runRecord({ cmd, code: null, ms, by: by0, at: t0, outcome: 'agent_outdated', agentVersion })); } catch (e) { this.log(`last run not recorded: ${e.message}`); }
-      this.audit({ hostId: h.id, machine, sessionId, sessionKey: by0.key, name: session && session.name || null, grant: 'run', verb: 'run', cmd, code: null, ms, ok: false, refusal: 'device_agent_outdated', ...(platform ? { platform } : {}), ...(agentVersion ? { agentVersion } : {}), via: again.via, asked });
+      this.audit({ hostId: h.id, machine, sessionId, ...this._jobMark(as), sessionKey: by0.key, name: session && session.name || null, grant: 'run', verb: 'run', cmd, code: null, ms, ok: false, refusal: 'device_agent_outdated', ...(platform ? { platform } : {}), ...(agentVersion ? { agentVersion } : {}), via: again.via, asked });
       this.log(`${machine}: did not run "${cmd.replace(/[\u0000-\u001f\u007f]/g, ' ').slice(0, 80)}" for ${(session && session.name) || sessionId} — agent ${agentVersion || '?'} on ${platform} has no run-shell (needs ${XS.RUN_SHELL_SINCE}+)`);
       card({ outcome: 'agent_outdated', cmd, agentVersion });
       this._rowRecorded(h.id); // B-a31a: the row's new fact, never a whole-list refetch
@@ -801,14 +864,14 @@ class ExitProxyManager {
     // B-55dc ⋈ B-48a4: the context B-48a4 asks again, judged by B-55dc's law — a refusal only because that membership is still
     // being READ is no revocation (the holder is re-judged at the store's signal)
     const revokedDuringRun = this._endsOn(E.exitVerdict(accAfter, 'run', ctxAfter), ctxAfter);
-    const by = { key: this.keyOf(session, sessionId), name: (session && session.name) || '' };
+    const by = { key: this.keyOf(session, sessionId), name: (session && session.name) || '', ...this._jobMark(as) };
     // lane-exit-run-output E2: the child NEVER STARTED (`cmd-result.spawnError`, the daemon's judge) — distinct from a
     // non-zero exit: the row, the audit line, the card and the agent all say WHY (pre-fix: "exit 1 · 0.0 s", a guess)
     const sf = E.spawnErrorOf(r.spawnError);
     if (sf) {
       const rec = E.runRecord({ cmd, code: null, ms, by, at: t0, outcome: 'spawn_failed', spawnError: sf, interpreter });
       try { this.hosts.setLastRun?.(h.id, rec); } catch (e) { this.log(`last run not recorded: ${e.message}`); }
-      this.audit({ hostId: h.id, machine, sessionId, sessionKey: by.key, name: session && session.name || null, grant: 'run', verb: 'run', cmd, code: null, ms, ok: false, refusal: 'spawn_failed', spawnError: sf, interpreter, ...(platform ? { platform } : {}), via: again.via, asked });
+      this.audit({ hostId: h.id, machine, sessionId, ...this._jobMark(as), sessionKey: by.key, name: session && session.name || null, grant: 'run', verb: 'run', cmd, code: null, ms, ok: false, refusal: 'spawn_failed', spawnError: sf, interpreter, ...(platform ? { platform } : {}), via: again.via, asked });
       this.log(`${machine}: could not start "${cmd.replace(/[\u0000-\u001f\u007f]/g, ' ').slice(0, 80)}" for ${(session && session.name) || sessionId} — ${XS.spawnFailureText(sf, { interpreter })} (${sf.code}, ${ms} ms)`);
       card({ outcome: 'spawn_failed', cmd, spawnError: sf, interpreter, ms, exitRun: E.cardOutput({ cmd, code: null, ms, spawnError: sf, interpreter }) });
       this._rowRecorded(h.id); // B-a31a: the row's new fact, never a whole-list refetch
@@ -830,7 +893,7 @@ class ExitProxyManager {
     const encoding = XS.knownEncoding(r.encoding), spawnMs = E.spawnMsOf(r.spawnMs);
     const rec = E.runRecord({ cmd, code, ms, by, at: t0, outcome: 'ran', timedOut: !!timedOut, revokedDuringRun, interpreter });
     try { this.hosts.setLastRun?.(h.id, rec); } catch (e) { this.log(`last run not recorded: ${e.message}`); }
-    this.audit({ hostId: h.id, machine, sessionId, sessionKey: by.key, name: session && session.name || null, grant: 'run', verb: 'run', cmd, code, ms, ok: true, via: again.via, asked, interpreter, ...(platform ? { platform } : {}), ...(timedOut ? { timedOut: true } : {}), ...(truncated ? { truncated: true } : {}), ...(revokedDuringRun ? { 'revoked-during-run': true } : {}), ...(encoding ? { encoding } : {}), ...(spawnMs != null ? { spawnMs } : {}), stdout: heads.stdout, stderr: heads.stderr, ...(anyCut ? { cut: heads.cut } : {}) });
+    this.audit({ hostId: h.id, machine, sessionId, ...this._jobMark(as), sessionKey: by.key, name: session && session.name || null, grant: 'run', verb: 'run', cmd, code, ms, ok: true, via: again.via, asked, interpreter, ...(platform ? { platform } : {}), ...(timedOut ? { timedOut: true } : {}), ...(truncated ? { truncated: true } : {}), ...(revokedDuringRun ? { 'revoked-during-run': true } : {}), ...(encoding ? { encoding } : {}), ...(spawnMs != null ? { spawnMs } : {}), stdout: heads.stdout, stderr: heads.stderr, ...(anyCut ? { cut: heads.cut } : {}) });
     this.log(`${machine}: ran "${cmd.replace(/[\u0000-\u001f\u007f]/g, ' ').slice(0, 80)}" for ${(session && session.name) || sessionId} — ${timedOut ? 'timed out' : 'exit ' + code}, ${ms} ms (${interpreter})`);
     card({ outcome: 'ran', cmd, code, ms, timedOut: !!timedOut, revokedDuringRun, exitRun: E.cardOutput({ cmd, code, ms, timedOut: !!timedOut, truncated: !!truncated, interpreter, heads, encoding }) });
     this._rowRecorded(h.id); // B-a31a: the row's new fact, never a whole-list refetch
@@ -847,11 +910,11 @@ class ExitProxyManager {
    * failure keeps nothing. The local path of a pull is THIS machine's disk, fenced like the browser CLI's writes
    * (`_localTarget`). → `{machine, verb, remote, local, bytes, sha256, verified, ms, asked}` | a named error.
    */
-  pull(session, sessionId, ref, { remote, local, overwrite = false, signal = null } = {}) {
-    return this._transfer(session, sessionId, ref, { verb: 'pull', remote, local, overwrite: !!overwrite, signal });
+  pull(session, sessionId, ref, { remote, local, overwrite = false, signal = null, as = null } = {}) {
+    return this._transfer(session, sessionId, ref, { verb: 'pull', remote, local, overwrite: !!overwrite, signal, as });
   }
-  push(session, sessionId, ref, { remote, local, size, source, overwrite = false, signal = null } = {}) {
-    return this._transfer(session, sessionId, ref, { verb: 'push', remote, local, size: Number(size), source, overwrite: !!overwrite, signal });
+  push(session, sessionId, ref, { remote, local, size, source, overwrite = false, signal = null, as = null } = {}) {
+    return this._transfer(session, sessionId, ref, { verb: 'push', remote, local, size: Number(size), source, overwrite: !!overwrite, signal, as });
   }
   /** Where a pull may land on THIS machine: the conversation's project directory, the OS temp directory or ~/Downloads,
    *  judged PHYSICALLY (a symlink is followed before any `..` after it) — the browser CLI's write rule (src/browser-verbs.js
@@ -879,7 +942,7 @@ class ExitProxyManager {
     finally { for (const t of held) this._pullTargets.delete(t); }
   }
   async _transferHeld(session, sessionId, ref, o, held) {
-    const verb = o.verb, remote = o.remote;
+    const verb = o.verb, remote = o.remote, as = o.as || null;   // B-36d1: a job's transfer (the owner's grant, the job's journal)
     const rs = E.transferPathVerdict(remote, { side: 'remote', tilde: true });
     if (!rs.ok) throw namedError('bad_path', rs.error);
     const ls = E.transferPathVerdict(o.local, { side: 'local' });
@@ -888,24 +951,24 @@ class ExitProxyManager {
     let local = o.local;
     const line0 = () => E.transferLine({ verb, remote, local });
     const j = this._judge(session, sessionId, ref, 'run');
-    if (j.refusal) throw this._refused(session, sessionId, { code: j.refusal.code, grant: 'run', cmd: line0(), error: j.refusal.error, verb, line: { path: remote, localPath: local } });
+    if (j.refusal) throw this._refused(session, sessionId, { as, code: j.refusal.code, grant: 'run', cmd: line0(), error: j.refusal.error, verb, line: { path: remote, localPath: local } });
     const h = j.h, machine = h.name || h.id;
-    const by = { key: this.keyOf(session, sessionId), name: (session && session.name) || '' };
-    const card = (rec) => { if (!this.emitCard || !session) return false; try { return !!this.emitCard(session, { fromName: `Machines · ${machine}`, kind: 'notification', text: E.transferCardText({ verb, remote, local, ...rec }, { machine }) }); } catch (e) { this.log(`card not shown: ${e.message}`); return false; } };
-    const refusedNamed = (code, outcome) => { if (outcome) card({ outcome }); return this._refused(session, sessionId, { code, grant: 'run', h, has: j.has, cmd: line0(), verb, line: { path: remote, localPath: local } }); };
+    const by = { key: this.keyOf(session, sessionId), name: (session && session.name) || '', ...this._jobMark(as) };
+    const card = (rec) => { if (as || !this.emitCard || !session) return false; try { return !!this.emitCard(session, { fromName: `Machines · ${machine}`, kind: 'notification', text: E.transferCardText({ verb, remote, local, ...rec }, { machine }) }); } catch (e) { this.log(`card not shown: ${e.message}`); return false; } };
+    const refusedNamed = (code, outcome) => { if (outcome) card({ outcome }); return this._refused(session, sessionId, { as, code, grant: 'run', h, has: j.has, cmd: line0(), verb, line: { path: remote, localPath: local } }); };
     if (!j.verdict.ok) throw refusedNamed(j.verdict.code, j.verdict.code === 'not_granted' ? 'not_granted' : null);
     // the local path is THIS machine's disk: a conversation running on another machine names a disk that is not its own
     if (session && session.host) {
       const where = (() => { try { const x = this._raw(session.host); return x ? (x.name || x.id) : String(session.host); } catch { return String(session.host); } })();
-      throw this._refused(session, sessionId, { code: 'remote_session', grant: 'run', h, has: j.has, where, same: session.host === h.id, cmd: line0(), verb, line: { path: remote, localPath: local } });
+      throw this._refused(session, sessionId, { as, code: 'remote_session', grant: 'run', h, has: j.has, where, same: session.host === h.id, cmd: line0(), verb, line: { path: remote, localPath: local } });
     }
     let asked = false, t0 = this.now();
     // ONE refusal of a transfer: the audit line (its paths, the reason), the card, the agent's sentence
     const fail = (code, extra = {}, outcome = code) => {
       const sideOf = extra.side || (verb === 'pull' ? 'remote' : 'local');
       const shown = sideOf === 'local' ? local : remote;
-      const sentence = E.refusalText(code, { machine, grant: 'run', verb, path: shown, ...extra });
-      this.audit({ hostId: h.id, machine, sessionId, sessionKey: by.key, name: by.name || null, grant: 'run', verb, cmd: line0(), path: remote, localPath: local, ok: false, refusal: code, ms: this.now() - t0, asked,
+      const sentence = E.refusalText(code, { machine, grant: 'run', verb, path: shown, ...extra, ...(as ? { job: true, owner: by.name || '' } : {}) });
+      this.audit({ hostId: h.id, machine, sessionId, ...this._jobMark(as), sessionKey: by.key, name: by.name || null, grant: 'run', verb, cmd: line0(), path: remote, localPath: local, ok: false, refusal: code, ms: this.now() - t0, asked,
         ...(extra.error ? { error: String(extra.error).replace(/[\u0000-\u001f\u007f]/g, ' ').slice(0, 200) } : {}), ...(extra.size != null ? { bytes: extra.size } : {}) });
       card({ outcome, ...extra });
       // B-a31a: a transfer writes no last run — its row did not change; its line rides exit-audit (no hosts-updated, no row frame)
@@ -922,26 +985,27 @@ class ExitProxyManager {
       this._pullTargets.add(target); held.push(target);
       dirId = dirIdOf(path.dirname(target));   // the folder as judged (null: none yet — made, judged and pinned when the bytes come)
     }
-    if (h.transport === 'dial' && !h.online) { card({ outcome: 'offline' }); throw this._refused(session, sessionId, { code: 'offline', grant: 'run', h, cmd: line0(), verb, line: { path: remote, localPath: local } }); }
+    if (h.transport === 'dial' && !h.online) { card({ outcome: 'offline' }); throw this._refused(session, sessionId, { as, code: 'offline', grant: 'run', h, cmd: line0(), verb, line: { path: remote, localPath: local } }); }
+    if (j.access.run.ask && as) throw this._refused(session, sessionId, { as, code: 'ask_needs_person', grant: 'run', h, cmd: line0(), verb, line: { path: remote, localPath: local } });   // B-36d1 (r5861 (4))
     if (j.access.run.ask) {
       asked = true;
       const answer = await this._ask(session, sessionId, h, line0(), { signal: o.signal });
-      if (answer && answer.refusal) { if (answer.refusal === 'ask_unfiled') card({ outcome: 'unfiled' }); throw this._refused(session, sessionId, { code: answer.refusal, grant: 'run', h, cmd: line0(), error: answer.error || '', verb, line: { path: remote, localPath: local } }); }
-      if (answer === 'gone') throw this._refused(session, sessionId, { code: 'conversation_gone', grant: 'run', h, cmd: line0(), verb, line: { path: remote, localPath: local } });
+      if (answer && answer.refusal) { if (answer.refusal === 'ask_unfiled') card({ outcome: 'unfiled' }); throw this._refused(session, sessionId, { as, code: answer.refusal, grant: 'run', h, cmd: line0(), error: answer.error || '', verb, line: { path: remote, localPath: local } }); }
+      if (answer === 'gone') throw this._refused(session, sessionId, { as, code: 'conversation_gone', grant: 'run', h, cmd: line0(), verb, line: { path: remote, localPath: local } });
       const named = { denied: 'ask_denied', changed: 'ask_changed', expired: 'ask_expired', revoked: 'not_granted' }[answer];
       if (named) throw refusedNamed(named, answer === 'revoked' ? 'not_granted' : answer);
     }
-    if (!this._stillLive(session, sessionId)) throw this._refused(session, sessionId, { code: 'conversation_gone', grant: 'run', h, cmd: line0(), verb, line: { path: remote, localPath: local } });
+    if (!this._stillLive(session, sessionId, as)) throw this._refused(session, sessionId, { as, code: 'conversation_gone', grant: 'run', h, cmd: line0(), verb, line: { path: remote, localPath: local } });
     const again = E.exitVerdict(this.access(h.id), 'run', this.ctxFor(session, sessionId));
     if (!again.ok) throw refusedNamed(again.code, 'not_granted');
     t0 = this.now();
     // between windows: the caller, the conversation, the grant — asked AGAIN (a revoke stops the transfer, nothing kept)
     const stillOn = async () => {
       if (o.signal && o.signal.aborted) throw Object.assign(new Error('the vibespace-exit call ended'), { code: 'caller_gone' });
-      if (!this._stillLive(session, sessionId)) throw Object.assign(new Error('the conversation ended'), { code: 'conversation_gone' });
+      if (!this._stillLive(session, sessionId, as)) throw Object.assign(new Error('the conversation ended'), { code: 'conversation_gone' });
       if ((() => { const c = this.ctxFor(session, sessionId); return this._endsOn(E.exitVerdict(this.access(h.id), 'run', c), c); })()) throw Object.assign(new Error('access was removed during the transfer'), { code: 'not_granted' });
     };
-    const named = (e) => e && e.code === 'not_granted' ? fail('not_granted', {}, 'not_granted') : e && e.code === 'conversation_gone' ? this._refused(session, sessionId, { code: 'conversation_gone', grant: 'run', h, cmd: line0(), verb, line: { path: remote, localPath: local } }) : null;
+    const named = (e) => e && e.code === 'not_granted' ? fail('not_granted', {}, 'not_granted') : e && e.code === 'conversation_gone' ? this._refused(session, sessionId, { as, code: 'conversation_gone', grant: 'run', h, cmd: line0(), verb, line: { path: remote, localPath: local } }) : null;
     let dm, caps = [], platform = null, info = {};
     try {
       dm = await this.hosts.deviceBounded(h.id, 8000);
@@ -950,7 +1014,7 @@ class ExitProxyManager {
       platform = typeof info.platform === 'string' ? info.platform.replace(/[^a-z0-9]/gi, '').slice(0, 16) || null : null;
     } catch (e) {
       const offline = /offline|not dialed in|unreachable|timed out connecting|ECONNREFUSED/i.test(String(e && e.message));
-      if (offline) { card({ outcome: 'offline' }); throw this._refused(session, sessionId, { code: 'offline', grant: 'run', h, cmd: line0(), verb, line: { path: remote, localPath: local } }); }
+      if (offline) { card({ outcome: 'offline' }); throw this._refused(session, sessionId, { as, code: 'offline', grant: 'run', h, cmd: line0(), verb, line: { path: remote, localPath: local } }); }
       throw fail('transfer_failed', { error: e && e.message });
     }
     if (/^~/.test(remote) && !caps.includes('fs-portable')) throw fail('bad_path', { error: `the agent on "${machine}" does not expand ~ — spell the home folder out` });
@@ -1043,7 +1107,7 @@ class ExitProxyManager {
       }
     } else {
       try {
-        const r = await dm.fsWriteStream(remote, { source: o.source, size: tv.size, overwrite: o.overwrite, check: stillOn, windowBytes: E.TRANSFER_WINDOW_BYTES, by: require('./device-acts.js').byAgent(by.key), consent: true }); // lane hub-act-ask: `run` judged it
+        const r = await dm.fsWriteStream(remote, { source: o.source, size: tv.size, overwrite: o.overwrite, check: stillOn, windowBytes: E.TRANSFER_WINDOW_BYTES, by: this._byOf(session, sessionId, as), consent: true }); // lane hub-act-ask: `run` judged it
         bytes = Number(r.size) || 0; sha256 = typeof r.sha256 === 'string' ? r.sha256 : null;
       } catch (e) {
         const nm = named(e); if (nm) throw nm;
@@ -1056,7 +1120,7 @@ class ExitProxyManager {
       }
     }
     const ms = this.now() - t0;
-    this.audit({ hostId: h.id, machine, sessionId, sessionKey: by.key, name: by.name || null, grant: 'run', verb, cmd: line0(), path: remote, localPath: local, bytes, sha256, verified, ms, ok: true, via: again.via, asked, ...(platform ? { platform } : {}) });
+    this.audit({ hostId: h.id, machine, sessionId, ...this._jobMark(as), sessionKey: by.key, name: by.name || null, grant: 'run', verb, cmd: line0(), path: remote, localPath: local, bytes, sha256, verified, ms, ok: true, via: again.via, asked, ...(platform ? { platform } : {}) });
     this.log(`${machine}: ${verb === 'pull' ? 'pulled' : 'pushed'} ${remote.replace(/[\u0000-\u001f\u007f]/g, ' ').slice(0, 120)} (${bytes} bytes, ${verified}) for ${(session && session.name) || sessionId} — ${ms} ms`);
     card({ outcome: 'done', bytes, sha256, verified, ms }); // B-a31a: no row frame — a transfer writes no last run (its line rides exit-audit)
     return { machine, verb, remote, local, bytes, sha256, verified, ms, asked, line: E.transferCliLine({ verb, remote, local, bytes, sha256, verified, ms }, { machine }) };

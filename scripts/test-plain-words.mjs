@@ -294,7 +294,7 @@ console.log('⑥ controls: a planted instance of each rule is RED by name');
   let ng = null; try { ng = new Function('t', pw.slice(pw.indexOf('const GONE = {'), pw.indexOf('\n}\n', pw.indexOf('export function nameOrGone(')) + 2).replace(/export /g, '') + '; return nameOrGone;')((x) => x); } catch { ng = null; }
   ok(!!ng && ng('conversation', 'c-uuid-1', 'Fix the build') === 'Fix the build' && ng('conversation', 'c-uuid-1', 'c-uuid-1') === 'a conversation that is no longer listed' && ng('machine', 'host-dial-x', '') === 'a machine that is no longer listed' && !['c-uuid-1', 'host-dial-x'].includes(ng('job', 'c-uuid-1', '')),
     'nameOrGone: the name; a name equal to the id is no name; never the id');
-  ok(/el\('span', 'device-acts-op', actWords\(r\.op\)\)/.test(dlg) && /whoText\(r\.by, nameOf\)/.test(dlg) && /\$\{r\.by \|\| t\('nobody named'\)\} · \$\{r\.op \|\| ''\}/.test(dlg), 'the row draws the op\'s word and who asked by name; the raw subject and op stay in the opened line');
+  ok(/el\('span', 'device-acts-op', actWords\(r\.op\)\)/.test(dlg) && /whoText\(r\.by, nameOf, jobOf\)/.test(dlg) && /\$\{r\.by \|\| t\('nobody named'\)\} · \$\{r\.op \|\| ''\}/.test(dlg), 'the row draws the op\'s word and who asked by name (B-36d1: a job by its name and its conversation\'s, jobOf); the raw subject and op stay in the opened line');
 }
 
 // ── pick 3: a browser replay's steps in words — every traced action (src/browser-trace.js TRACED_ACTIONS) has a verb in

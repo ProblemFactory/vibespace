@@ -1679,7 +1679,7 @@ Every who-list is a row `{door, resource, to, except}` of data/grants.json (prin
 
 ## Exits + pairing (lane-pairing, B-7007, 2026-09-28)
 
-Auth: **cookie** = a signed-in person; **vsst_** = a live conversation's token (a `jbt_` Background Work token is refused 401 `session_token_required` by name — "Background Work jobs cannot use exits — run it from a live conversation"). Every failure is `{error, code}`; the client words the cookie routes' codes; the vsst_ sentences are the agent's contract (they name the grant it lacks and "the user", never another conversation). Every cookie route below refuses ANY bearer 403 `human_only`.
+Auth: **cookie** = a signed-in person; **vsst_** = a live conversation's token (B-36d1: a running Background Work job's `jbt_` is taken by the six exit verbs — list / use / runs / run / pull / push — as its OWNER conversation, judged by that conversation's grant at every call, refused by name `job_not_running` / `job_no_owner` / `owner_not_running` / `job_elsewhere` / `ask_needs_person` (409); an unknown job token 401 `session_token_required`; the remote audit read still refuses a `jbt_` 401 `session_token_required`). Every failure is `{error, code}`; the client words the cookie routes' codes; the vsst_ sentences are the agent's contract (they name the grant it lacks and "the user", never another conversation). Every cookie route below refuses ANY bearer 403 `human_only`.
 
 | method · path | auth | request | response · refusals |
 |---|---|---|---|

@@ -11592,6 +11592,12 @@ export default {
   "Always allowed on {machine} — its Hub automation is Always allow now": "已对 {machine} 总是允许——它的「Hub 自动化」现在是「一直允许」", // lane hub-act-ask
   "Sets Hub automation of this machine to Always allow — every kind, no more asks": "把这台机器的「Hub 自动化」设为「一直允许」——所有类别，以后不再问", // lane hub-act-ask
   "Hub automation": "Hub 自动化", // lane hub-act-ask
+  " · {n} by background jobs since VibeSpace started": " · 自 VibeSpace 启动以来后台任务用了 {n} 次", // B-36d1
+  "background job «{job}»": "后台任务「{job}」", // B-36d1
+  "a background job of {who}": "{who} 的一个后台任务", // B-36d1
+  "background job «{job}» of {who}": "{who} 的后台任务「{job}」", // B-36d1
+  "{n} background job(s) using it now will lose it too": "正在使用它的 {n} 个后台任务也会失去它。", // B-36d1
+  "The background jobs of {names} can use this too.": "{names} 的后台任务也能使用它。", // B-36d1
   "What VibeSpace does on {machine} when no person clicked: its own upkeep, background jobs, and agents' tools other than the two lists above. Ask me each time = an urgent card in \"For you\" (one per kind, 60 s, then refused). Your own clicks never ask.": "没有人点击时 VibeSpace 在 {machine} 上做的事：它自己的维护、后台任务，以及上面两张名单之外的 agent 工具。「每次都问我」= 在「待你处理」里出一张紧急卡片（每类一张，60 秒后拒绝）。你自己的点击永远不问。", // lane hub-act-ask
   "Not set — the default in Settings applies (Integration → Hub automation on paired machines).": "未设置——按设置里的默认（集成 → 已配对机器上的 Hub 自动化）。", // lane hub-act-ask
   "Not set — this cluster instance asks by default.": "未设置——集群实例默认每次都问。", // lane hub-act-ask

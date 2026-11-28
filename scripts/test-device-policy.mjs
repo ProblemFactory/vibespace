@@ -349,7 +349,7 @@ console.log('— ⑦ the hub\'s record, the session setup, the pairing default, 
   const E = require('../src/exit-reach.js');
   const xr = read('src/server/exit-routes.js'), xp = read('src/exit-proxy.js');
   ok(E.REFUSALS.includes('op_not_allowed') && E.refusalText('op_not_allowed', { machine: 'mac1', error: 'op-not-allowed: run-cmd needs "run" — x; re-run the pairing command on "mac1" with --allow run' }).startsWith('op-not-allowed: run-cmd needs "run"') && /op_not_allowed: 403/.test(xr), 'an agent\'s exit run / use / push on a list without it: 403 op_not_allowed, the device\'s sentence (never "the link failed")');
-  ok(/if \(e && e\.code === 'op-not-allowed'\) \{ card\(\{ outcome: 'not_granted', cmd \}\); throw this\._refused\(session, sessionId, \{ code: 'op_not_allowed'/.test(xp) && /e && e\.code === 'op-not-allowed' \? Object\.assign\(e, \{ code: 'op_not_allowed' \}\)/.test(xp) && /throw fail\('op_not_allowed', \{ error: e\.message \}, 'not_granted'\)/.test(xp), 'exit-proxy names it on all three roads (run, use, push)');
+  ok(/if \(e && e\.code === 'op-not-allowed'\) \{ card\(\{ outcome: 'not_granted', cmd \}\); throw this\._refused\(session, sessionId, \{ as, code: 'op_not_allowed'/.test(xp) && /e && e\.code === 'op-not-allowed' \? Object\.assign\(e, \{ code: 'op_not_allowed' \}\)/.test(xp) && /throw fail\('op_not_allowed', \{ error: e\.message \}, 'not_granted'\)/.test(xp), 'exit-proxy names it on all three roads (run, use, push) — B-36d1: a job caller\'s `as` rides the run\'s refusal');
 }
 
 try { fs.rmSync(tmp, { recursive: true, force: true }); } catch { }

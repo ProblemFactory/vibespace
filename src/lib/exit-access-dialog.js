@@ -24,7 +24,7 @@ import { principalPicker, rosterFromApp } from './principal-picker.js';
 import { agoText } from './user-todos-row.js';
 import { accessOfView, summaryOf, grantedOf, spawnFailureText } from '../exit-reach.js';
 import { rowToPick, exceptRemoved } from './principal-picker-model.js';
-import { openExitRunsDialog } from './exit-runs-dialog.js'; // lane-exit-run-output E4: the machine's command list
+import { openExitRunsDialog, runWho } from './exit-runs-dialog.js'; // lane-exit-run-output E4: the machine's command list · B-36d1: whose run
 
 const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
 // TWO answers: Nobody / Agents you pick (the radio's value stays `only`; ALL AGENTS is the picker's first row and maps
@@ -50,7 +50,9 @@ function grantWords(g, { ask = false } = {}) {
  *  (GET /api/hosts — its lists from the grants store). */
 export function exitSummaryText(exit) {
   const s = summaryOf(accessOfView(exit));
-  return t('Exit: network — {a} · commands — {b}', { a: grantWords(s.use), b: grantWords(s.run, { ask: s.run.ask }) });
+  // B-36d1 (主开发 r5861 (6)): the background jobs' uses, with the window they are counted over said on the row
+  const jobs = exit && exit.jobUses && Number(exit.jobUses.n) > 0 ? t(' · {n} by background jobs since VibeSpace started', { n: Number(exit.jobUses.n) }) : '';
+  return t('Exit: network — {a} · commands — {b}', { a: grantWords(s.use), b: grantWords(s.run, { ask: s.run.ask }) }) + jobs;
 }
 /** B-cb72: either grant is open to someone (not nobody, not unreadable) — the row door's accent, read through the SAME reader
  *  as the row's words (exitSummaryText), so an unreadable list never wears the accent beside «unreadable». */
@@ -61,13 +63,13 @@ export function lastRunText(lr) {
   const cmd = String(lr.cmd || '');
   const head = cmd.length > 40 ? cmd.slice(0, 39) + '…' : cmd;
   // lane-exit-run-output E2: a child that never started says why on the row too (it read "exit 1")
-  if (lr.outcome === 'spawn_failed') return t('Last run: {cmd} — {who}, {when}, could not start — {why}', { cmd: head, who: (lr.by && lr.by.name) || '?', when: lr.at ? agoText(lr.at, t) : '', why: spawnFailureText(lr.spawnError, { interpreter: lr.interpreter || 'sh' }) });
+  if (lr.outcome === 'spawn_failed') return t('Last run: {cmd} — {who}, {when}, could not start — {why}', { cmd: head, who: runWho(lr.by), when: lr.at ? agoText(lr.at, t) : '', why: spawnFailureText(lr.spawnError, { interpreter: lr.interpreter || 'sh' }) });
   // lane device-upgrade-stuck: refused before it was sent (a Windows agent without run-shell) — never "exit ?"
-  if (lr.outcome === 'agent_outdated') return t('Last run: {cmd} — {who}, {when}, not run — agent {v} cannot run commands on Windows; rerun the install command (Pairing command)', { cmd: head, who: (lr.by && lr.by.name) || '?', when: lr.at ? agoText(lr.at, t) : '', v: lr.agentVersion || '?' });
+  if (lr.outcome === 'agent_outdated') return t('Last run: {cmd} — {who}, {when}, not run — agent {v} cannot run commands on Windows; rerun the install command (Pairing command)', { cmd: head, who: runWho(lr.by), when: lr.at ? agoText(lr.at, t) : '', v: lr.agentVersion || '?' });
   // B-f169 follow-up 2: allowed, then refused — the agent said cmd.exe after the Allow and the words differ there; nothing ran: never «exit ?»
-  if (lr.outcome === 'quoting') return t('Last run: {cmd} — {who}, {when}, not run — allowed, then refused: this machine runs commands with cmd.exe; write the command as one line', { cmd: head, who: (lr.by && lr.by.name) || '?', when: lr.at ? agoText(lr.at, t) : '' });
+  if (lr.outcome === 'quoting') return t('Last run: {cmd} — {who}, {when}, not run — allowed, then refused: this machine runs commands with cmd.exe; write the command as one line', { cmd: head, who: runWho(lr.by), when: lr.at ? agoText(lr.at, t) : '' });
   const code = lr.timedOut ? t('timed out') : (lr.code == null ? (lr.outcome === 'offline' ? t('offline') : '?') : lr.code);
-  return t('Last run: {cmd} — {who}, {when}, exit {code}', { cmd: head, who: (lr.by && lr.by.name) || '?', when: lr.at ? agoText(lr.at, t) : '', code });
+  return t('Last run: {cmd} — {who}, {when}, exit {code}', { cmd: head, who: runWho(lr.by), when: lr.at ? agoText(lr.at, t) : '', code });
 }
 /** lane device-upgrade-stuck — the machine row's line while its agent's update has failed (`agentUpgrade` on the /api/hosts
  *  row, src/server/device-upgrade-watch.js), until the device reports the version; '' otherwise. */
@@ -187,6 +189,9 @@ export async function openExitAccessDialog(app, { hostId, name = '' } = {}) {
       }
       const countLine = el('p', 'agents-note exit-access-count');
       sec.appendChild(countLine);
+      // B-36d1 (主开发 r5861 (6)): a covered conversation that has background jobs — its jobs use this grant too (as it may)
+      const jobsLine = el('p', 'agents-note exit-access-jobs');
+      sec.appendChild(jobsLine);
       // lane held-except-doors: each exception this Save takes away, said before Save (and named on the wire)
       const unexceptLine = el('p', 'agents-note exit-access-unexcept');
       sec.appendChild(unexceptLine);
@@ -219,8 +224,13 @@ export async function openExitAccessDialog(app, { hostId, name = '' } = {}) {
           if (sel.has(EVERYONE_KEY)) return true;   // ALL AGENTS covers every conversation
           return !!r && (r.groupIds || []).some((gid) => sel.has(`group:${gid}`));
         };
-        const n = used.filter((u) => !covered(u.sessionId)).length;
-        countLine.textContent = n > 0 ? t('{n} conversation(s) using it now will lose it when you save', { n }) : '';
+        // B-36d1: a job's network rides its conversation's grant — one conversation however many of its jobs hold it
+        const losing = used.filter((u) => !covered(u.sessionId));
+        const n = new Set(losing.map((u) => String(u.sessionId))).size, nj = losing.filter((u) => u.job).length;
+        countLine.textContent = n > 0 ? t('{n} conversation(s) using it now will lose it when you save', { n }) + (nj > 0 ? ' ' + t('{n} background job(s) using it now will lose it too', { n: nj }) : '') : '';
+        const withJobs = (d.jobsBy || []).filter((j) => covered(j.sessionId)).map((j) => (roster().find((x) => String(x.webuiId) === String(j.sessionId)) || {}).name).filter(Boolean);
+        jobsLine.textContent = withJobs.length ? t('The background jobs of {names} can use this too.', { names: withJobs.slice(0, 5).join(', ') + (withJobs.length > 5 ? ' …' : '') }) : '';
+        jobsLine.style.display = withJobs.length ? '' : 'none';
         const allOn = mode === 'only' && sel.has(EVERYONE_KEY);
         allLine.textContent = !allOn ? ''
           : grant === 'use' ? t('Every conversation — the ones you start later included — can borrow the network of {machine}.', { machine })

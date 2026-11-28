@@ -14,7 +14,7 @@ const DAU = require('../device-audit.js'); // lane device-act-audit: a cookie re
 
 function create({ app, rootDir, AGENT_BIN_DIR, activeSessions, auth, wss, WS_OPEN,
   bcastAll, integrationEnabled, unpairDialDevice, hosts,
-  getExitProxy, getMounts, getPortForwards, getTasks = null }) {
+  getExitProxy, getMounts, getPortForwards, getTasks = null, getJobs = null }) {   // getJobs: B-36d1 — a job's own bearer resolved to its conversation
   const exitProxy = mk(getExitProxy);
   const mounts = mk(getMounts);
   const portForwards = mk(getPortForwards);
@@ -32,7 +32,8 @@ function exitAgentEntry(req) {
   return null;
 }
 function exitAgentSession(req) { const e = exitAgentEntry(req); return e ? e[1] : null; }
-/** vsst_ only: a Background Work job token (jbt_) is refused BY NAME — a job's owner lineage never inherits an exit. */
+/** vsst_ only (the remote file audit's door): a Background Work job token (jbt_) is refused BY NAME. The exit's own verbs take a
+ *  job too (exitCallerOr401 — B-36d1). */
 function agentOr401(req, res) {
   const token = bearerOf(req);
   if (token.startsWith('jbt_')) { res.status(401).json({ error: E.refusalText('session_token_required'), code: 'session_token_required' }); return null; }
@@ -49,20 +50,57 @@ async function notDurable(res) {
   res.status(503).json({ error: `the change is kept, but hosts.json is not on disk yet (${w.why === 'queued' ? `queued behind ${w.ahead || 'other'} write(s)` : w.code || w.why || 'the storage did not answer'}) — the hub keeps trying; a restart before it lands would lose it`, code: 'not_durable' });
   return true;
 }
+const { addressableId } = require('../claude-lock-capture.js');   // THE predicate of a conversation's own id (a pending fork carrying it is nobody's address)
+const PRINCIPAL = require('../browser-job-principal.js');   // isRunningJob / ownerConversationOf — the browser road's ONE reading of a job
+/**
+ * B-36d1 (主开发 r5857 / r5861) — THE EXIT's CALLERS: a live conversation's vsst_, or a Background Work job's OWN bearer (jbt_,
+ * already in its env), resolved by the jobs engine to the job and its OWNER conversation's LIVE session — never a pending fork
+ * carrying the id (msgCaller's rule). Every verb then asks the owner's verdict (exitVerdict over ctxFor(owner)) at every call:
+ * nothing is copied into the job (no vsst_, no second list, no row of its own). Each refusal by name (E.jobCallerVerdict).
+ * → [webuiId, session, as] | null (answered) — `as` = { job: { id } } for a job, else null.
+ */
+function exitCallerOr401(req, res) {
+  const token = bearerOf(req);
+  if (!token.startsWith('jbt_')) { const e = agentOr401(req, res); return e ? [e[0], e[1], null] : null; }
+  // a door built with no jobs engine at all (a suite's stand-in hub) knows no job: the token is unknown, as before
+  if (typeof getJobs !== 'function') { res.status(401).json({ error: 'unknown job token', code: 'session_token_required' }); return null; }
+  const jm = (() => { try { return getJobs(); } catch { return null; } })();
+  if (!jm || !jm.ready || typeof jm.jobByToken !== 'function') { res.status(503).json({ error: (jm && typeof jm.lockHeldWords === 'function' && jm.lockHeldWords()) || 'the jobs engine is not ready — retry shortly', code: 'unavailable' }); return null; }
+  const job = jm.jobByToken(token);
+  if (!job) {
+    const h = typeof jm.tokenHeldAnswer === 'function' ? jm.tokenHeldAnswer(token) : null;   // the jobs store held: its hold by name (msgCaller's form)
+    if (h) { res.status(h.status).json({ error: h.error, code: h.code }); return null; }
+    res.status(401).json({ error: 'unknown job token', code: 'session_token_required' }); return null;
+  }
+  const cid = PRINCIPAL.ownerConversationOf(job);
+  let id = null, s = null;
+  if (cid) for (const [tid, t] of activeSessions) if (addressableId(t) === cid) { s = t; id = tid; break; }
+  const hostName = (hid) => { try { const r = hid ? hosts.get(hid) : null; return r ? (r.name || r.id) : String(hid || ''); } catch { return String(hid || ''); } };
+  const jobHost = job.hostId && job.hostId !== '__local__' ? job.hostId : null;
+  const v = E.jobCallerVerdict({ running: PRINCIPAL.isRunningJob(job), ownerId: cid, ownerLive: !!s, jobHost, ownerHost: s && s.host ? s.host : null });
+  if (!v.ok) {
+    const where = v.code === 'job_elsewhere' ? hostName(v.side === 'job' ? jobHost : s.host) : '';
+    res.status(STATUS[v.code] || 409).json({ error: E.refusalText(v.code, { where, side: v.side || 'remote', owner: '' }), code: v.code });
+    return null;
+  }
+  return [id, s, { job: { id: String(job.id) } }];
+}
 const STATUS = { 'hosts-unread': 503, not_granted: 403, excepted: 403, ask_denied: 403, ask_changed: 409, ask_expired: 403, ask_unfiled: 409, groups_unreadable: 409, fork_pending: 409, ask_pending: 409, no_machine: 404, no_exits: 404, ambiguous: 400, offline: 503, run_failed: 502, spawn_failed: 502, bad_command: 400, unknown_shape: 409, conversation_gone: 410, remote_session: 409,
   // lane exit-transfer: pull / push refusals
   too_big: 413, not_a_file: 409, local_path_refused: 403, exists: 409, hash_mismatch: 502, transfer_failed: 502, bad_path: 400, target_busy: 409,
   // lane device-allow-flags: the machine's OWN allow list refused it (the sentence names the flag + the re-run)
-  op_not_allowed: 403 };
+  op_not_allowed: 403,
+  // B-36d1: a background job's own refusals
+  job_not_running: 409, job_no_owner: 409, owner_not_running: 409, job_elsewhere: 409, ask_needs_person: 409 };
 // lane-exit-run-output E2: a spawn failure's answer carries the error, the interpreter, the platform and the shell's exit code (the CLI exits by it)
 const agentFail = (res, e) => res.status(STATUS[e && e.code] || 400).json({ error: (e && e.message) || 'failed', code: (e && e.code) || 'failed', ...(e && e.grant ? { grant: e.grant } : {}), ...(e && e.has ? { has: e.has } : {}), ...(e && e.spawnError ? { spawnError: e.spawnError, interpreter: e.interpreter || null, platform: e.platform || null, exitCode: e.exitCode } : {}) });
 app.get('/api/agent/exit', (req, res) => {
-  const e = agentOr401(req, res); if (!e) return;
+  const e = exitCallerOr401(req, res); if (!e) return;   // B-36d1: a job lists what its conversation may
   try { res.json({ exits: exitProxy.listFor(e[1], e[0]) }); } catch (x) { agentFail(res, x); }   // the B-f276 remainder: a held list is 503 hosts-unread, never «no exits»
 });
 app.post('/api/agent/exit/use', async (req, res) => {
-  const e = agentOr401(req, res); if (!e) return;
-  try { res.json(await exitProxy.use(e[1], e[0], (req.body || {}).machine)); }
+  const e = exitCallerOr401(req, res); if (!e) return;
+  try { res.json(await exitProxy.use(e[1], e[0], (req.body || {}).machine, e[2])); }
   catch (err) { agentFail(res, err); }
 });
 // RUN a command natively ON the exit machine (the universal fallback for ICMP/UDP/proxy-unaware tools + that
@@ -70,18 +108,18 @@ app.post('/api/agent/exit/use', async (req, res) => {
 // user's Allow first ("ask me each time").
 // lane-exit-run-output E4: THIS conversation's own runs (never another's) — the agent's `vibespace-exit runs`
 app.get('/api/agent/exit/runs', (req, res) => {
-  const e = agentOr401(req, res); if (!e) return;
-  try { res.json({ runs: exitProxy.runsFor(e[1], e[0], { machine: req.query.machine ? String(req.query.machine) : null, limit: Number(req.query.limit) || undefined }) }); }
+  const e = exitCallerOr401(req, res); if (!e) return;   // B-36d1: a job reads its OWN runs
+  try { res.json({ runs: exitProxy.runsFor(e[1], e[0], { machine: req.query.machine ? String(req.query.machine) : null, limit: Number(req.query.limit) || undefined, as: e[2] }) }); }
   catch (err) { agentFail(res, err); }
 });
 app.post('/api/agent/exit/run', async (req, res) => {
-  const e = agentOr401(req, res); if (!e) return;
+  const e = exitCallerOr401(req, res); if (!e) return;
   const { machine, cmd, argv } = req.body || {};
   // verify-r2 ask-a: the CLI's call ending (its process gone, its own timeout, the conversation killed) settles a
   // waiting ask — the answer would reach nobody and the command must not run for nobody
   const ac = new AbortController();
   res.on('close', () => { if (!res.writableFinished) ac.abort(); });
-  try { res.json(await exitProxy.run(e[1], e[0], machine, Array.isArray(argv) ? { argv } : cmd, { signal: ac.signal })); } // B-f169: the words, word for word
+  try { res.json(await exitProxy.run(e[1], e[0], machine, Array.isArray(argv) ? { argv } : cmd, { signal: ac.signal, as: e[2] })); } // B-f169: the words, word for word
   catch (err) { agentFail(res, err); }
 });
 // lane exit-transfer (design 013 B): ONE file between this machine and a paired one, under the `run` grant, through the
@@ -89,23 +127,23 @@ app.post('/api/agent/exit/run', async (req, res) => {
 // on this machine's disk (the project / tmp / ~/Downloads fence is the manager's). The CLI's call ending gives up the ask
 // and stops the transfer between windows (nothing is kept).
 app.post('/api/agent/exit/pull', async (req, res) => {
-  const e = agentOr401(req, res); if (!e) return;
+  const e = exitCallerOr401(req, res); if (!e) return;
   const { machine, remote, local, overwrite } = req.body || {};
   const ac = new AbortController();
   res.on('close', () => { if (!res.writableFinished) ac.abort(); });
-  try { res.json(await exitProxy.pull(e[1], e[0], machine, { remote, local, overwrite: overwrite === true, signal: ac.signal })); }
+  try { res.json(await exitProxy.pull(e[1], e[0], machine, { remote, local, overwrite: overwrite === true, signal: ac.signal, as: e[2] })); }
   catch (err) { agentFail(res, err); }
 });
 // PUSH: the request BODY is the file (application/octet-stream — the agent's own process reads it; the hub never opens a
 // local path on an agent's behalf), the names ride the query. A refusal before the first byte is read answers at once and
 // closes the connection (the CLI stops sending on the answer).
 app.post('/api/agent/exit/push', async (req, res) => {
-  const e = agentOr401(req, res); if (!e) return;
+  const e = exitCallerOr401(req, res); if (!e) return;
   const q = req.query || {};
   const ac = new AbortController();
   res.on('close', () => { if (!res.writableFinished) ac.abort(); });
   try {
-    res.json(await exitProxy.push(e[1], e[0], q.machine ? String(q.machine) : undefined, { remote: String(q.remote || ''), local: String(q.local || ''), size: Number(q.size), overwrite: q.overwrite === '1', source: req, signal: ac.signal }));
+    res.json(await exitProxy.push(e[1], e[0], q.machine ? String(q.machine) : undefined, { remote: String(q.remote || ''), local: String(q.local || ''), size: Number(q.size), overwrite: q.overwrite === '1', source: req, signal: ac.signal, as: e[2] }));
   } catch (err) { agentFail(res, err); try { if (!req.readableEnded) req.resume(); } catch { } } // the unread rest is drained; the CLI stops on the answer
 });
 // ── the user's side (cookie) ──
@@ -187,8 +225,12 @@ app.get('/api/hosts/:id/device-acts', (req, res) => {
   if (since.bad) return res.status(400).json({ error: 'since is a duration: 90s, 15m, 2h, 3d', code: 'bad_since' });
   const kind = DA.BY_KINDS.includes(q.kind) ? q.kind : null;
   const layer = q.layer === 'act' || q.layer === 'code' ? q.layer : null;
+  const shown = hosts.deviceAudit.tail({ hostId: h.id, kind, layer, since: since.at, limit: Number(q.limit) || undefined });
+  // B-36d1: a background job's acts named in a person's words — its name and its conversation's, read live (never stored)
+  const jobs = {};
+  for (const a of Array.isArray(shown) ? shown : []) { const by = a && typeof a.by === 'string' ? a.by : ''; if (by.startsWith('job:') && !jobs[by.slice(4)] && typeof exitProxy.jobFactsOf === 'function') { try { jobs[by.slice(4)] = exitProxy.jobFactsOf(by.slice(4)); } catch { } } }
   const lost = typeof hosts.deviceAudit.lost === 'function' ? hosts.deviceAudit.lost() : null;   // B-f7a6: lines dropped since the hub started — the list says so
-  res.json({ machine: { id: h.id, name: h.name || h.id }, acts: hosts.deviceAudit.tail({ hostId: h.id, kind, layer, since: since.at, limit: Number(q.limit) || undefined }), ...(lost && lost.total > 0 ? { lost } : {}) });
+  res.json({ machine: { id: h.id, name: h.name || h.id }, acts: shown, ...(Object.keys(jobs).length ? { jobs } : {}), ...(lost && lost.total > 0 ? { lost } : {}) });
 });
 // THE AGENT's read (vibespace-remote audit): ONLY the acts `by` this conversation (its keys through window-reach's caller
 // keys, like every exit verb); naming another subject is `human_only` — the owner reads every line on the card

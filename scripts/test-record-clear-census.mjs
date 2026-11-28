@@ -520,6 +520,8 @@ const ROUTES = {
   'POST /api/agent/browser/site-hint': 'meta',
   'POST /api/browser/cli/install': 'meta',             // refuseAgentBearer: an agent's token (a jbt_ through jobByToken) refused by name before anything runs
   'GET /api/browser/session/:sessionId': 'exception: a job window\'s helper row names the JOB, its name read live off the jobs store at each GET (lane jobs-browser) — a cleared job (clearedAt) answers its id, so the clear is honoured at the read and nothing keeps the old name; the walk boots no browser keeper to list a job\'s window',
+  // B-36d1: the exit's agent verbs — exitCallerOr401 asks the jobs store jobByToken (a jbt_ caller's identity, as the browser's do), never a record's text
+  'GET /api/agent/exit': 'meta', 'POST /api/agent/exit/use': 'meta', 'GET /api/agent/exit/runs': 'meta', 'POST /api/agent/exit/run': 'meta', 'POST /api/agent/exit/pull': 'meta', 'POST /api/agent/exit/push': 'meta',
   'POST /api/agent/channels/watch': 'meta',            // lane channel-agent-watch: agentSession (the caller's identity + its groups) → its OWN watcher row / a wake request; no record's text
   'POST /api/agent/channels/unwatch': 'meta',
 };

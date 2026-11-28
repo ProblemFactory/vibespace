@@ -18,7 +18,20 @@ row's «Exit: network — … · commands — …» line, or Manage agents → M
 
 `vibespace-exit list` prints what THIS conversation may do on each machine (`network: yes/no ·
 commands: yes/ask/no`). A refusal names the grant you lack and that the user can allow it under "Who
-can use it" — never another conversation. Background Work jobs (`jbt_` tokens) can never use an exit.
+can use it" — never another conversation.
+
+**A Background Work job uses exactly what its conversation may** (B-36d1). Inside a job, `vibespace-exit`
+sends the job's own `VIBESPACE_JOB_TOKEN`; the hub resolves it to the job's conversation and judges THAT
+conversation's grant at every call — a revoke stops the job's next call, and the job's network pair (its
+own SOCKS user and password, never the conversation's) is dropped when the grant goes, when the job's run
+ends and when the conversation ends. Its runs show in the machine's Commands list as «background job
+«name» of <conversation>», and the machine row counts the jobs' uses since VibeSpace started. Refused by
+name: `owner_not_running` (the conversation ended or was archived, or came back from a restart as history
+only — the user resumes it; idle between turns or waiting out a usage wall counts as running), `job_no_owner`,
+`job_not_running`, `job_elsewhere` (a job or its conversation on a paired machine — jobs run on the
+VibeSpace machine), and `ask_needs_person` ("ask me each time" is on: a job cannot wait for an answer —
+the user turns the ask off for the conversation, or the conversation runs the command itself). `runs` in a
+job lists the job's own runs; a pull lands under the conversation's project, the temp folder or ~/Downloads.
 
 ## The verbs
 

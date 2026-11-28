@@ -16,6 +16,13 @@ import { agentUpdateDoor, isAgentOld } from './agent-update-door.js'; // B-bd27 
 import { lostLine } from './device-acts-dialog.js'; // B-f7a6: the record's dropped lines, said in the Activity list's words
 
 const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
+/** B-36d1: WHOSE run a person reads — the conversation, or «background job «name» of <the conversation>» (a job runs on its
+ *  conversation's grant; its name is read live by the hub — never its id: «a background job of …» when it has none). `by` = { name, job?, jobName? }. */
+export function runWho(by) {
+  const who = (by && by.name) || '?';
+  if (!by || !by.job) return who;
+  return by.jobName ? t('background job «{job}» of {who}', { job: by.jobName, who }) : t('a background job of {who}', { who });
+}
 /** lane exit-runs-dialog-fit (2.369.209): a run's duration in tenths — one that rounds to nothing reads "<0.1 s", never "0.0 s". */
 export function durationText(ms) {
   const s = (Math.max(0, Number(ms) || 0) / 1000).toFixed(1);
@@ -60,7 +67,7 @@ export function paintRow(node, r) {
   let sum = node.querySelector(':scope > summary');
   if (!sum) { sum = el('summary', 'exit-runs-sum'); node.appendChild(sum); }
   sum.textContent = '';
-  sum.append(el('span', 'exit-runs-when', whenText(r.at)), el('span', 'exit-runs-who', r.name || '?'));
+  sum.append(el('span', 'exit-runs-when', whenText(r.at)), el('span', 'exit-runs-who', runWho(r)));
   // lane exit-see-whole (design 013 piece 1b; the owner: 「也没地方看到完整版」): the summary keeps the HEAD on one line; the
   // WHOLE command opens the body as itself (its lines kept, wrapped) with Copy — never a hover `title`
   const cmd = String(r.cmd || '');

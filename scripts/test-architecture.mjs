@@ -7213,7 +7213,7 @@ await section(async () => {
   ok(plantB !== CA97 && judgeB([['src/server/channels-access.js', plantB]]).length === 1, '§97 (b) CONTROL: the pre-unify `en.reachEntries` read planted back into grantsOfConversation is RED');
   // the verify's gates-plant2: a machine's lists read through an ALIAS in exit-proxy's rejudgeAll
   const EP97 = read('src/exit-proxy.js');
-  const RJ97 = "  rejudgeAll(why = 'task-groups', { goneSessions = [], goneHosts = [] } = {}) {\n";
+  const RJ97 = "  rejudgeAll(why = 'task-groups', { goneSessions = [], goneHosts = [], goneJobs = [] } = {}) {\n";   // B-36d1: + goneJobs
   const plantB2 = EP97.replace(RJ97, RJ97 + "    for (const h0 of this._hosts()) { const legacyUse = h0.exit; if (legacyUse && legacyUse.use && legacyUse.use.mode === 'everyone') this.log('legacy'); }\n");
   ok(plantB2 !== EP97 && judgeB([['src/exit-proxy.js', plantB2]]).some((l) => /^src\/exit-proxy\.js:\d+ reads a machine's `exit`/.test(l)), '§97 (b) CONTROL (verify F3, gates-plant2): `const legacyUse = h0.exit; … legacyUse.use.mode` planted into exit-proxy\'s rejudgeAll is RED (a `.exit.use` regex let it through)');
   // (c)

@@ -11591,6 +11591,12 @@ export default {
   "Always allowed on {machine} — its Hub automation is Always allow now": "{machine} では常に許可しました — 「Hub 自動化」は「常に許可」になりました", // lane hub-act-ask
   "Sets Hub automation of this machine to Always allow — every kind, no more asks": "このマシンの「Hub 自動化」を「常に許可」にします — すべての種類で、以後確認しません", // lane hub-act-ask
   "Hub automation": "Hub 自動化", // lane hub-act-ask
+  " · {n} by background jobs since VibeSpace started": " · VibeSpace の起動以来、バックグラウンドジョブが {n} 回使用", // B-36d1
+  "background job «{job}»": "バックグラウンドジョブ「{job}」", // B-36d1
+  "a background job of {who}": "{who} のバックグラウンドジョブ", // B-36d1
+  "background job «{job}» of {who}": "{who} のバックグラウンドジョブ「{job}」", // B-36d1
+  "{n} background job(s) using it now will lose it too": "いま使っている {n} 件のバックグラウンドジョブも使えなくなります。", // B-36d1
+  "The background jobs of {names} can use this too.": "{names} のバックグラウンドジョブもこれを使えます。", // B-36d1
   "What VibeSpace does on {machine} when no person clicked: its own upkeep, background jobs, and agents' tools other than the two lists above. Ask me each time = an urgent card in \"For you\" (one per kind, 60 s, then refused). Your own clicks never ask.": "誰もクリックしていないときに VibeSpace が {machine} で行うこと：VibeSpace 自身の保守、バックグラウンドジョブ、上の 2 つのリスト以外のエージェントのツール。「毎回確認する」=「あなた宛て」に緊急カード（種類ごとに 1 枚、60 秒で拒否）。あなた自身のクリックは確認しません。", // lane hub-act-ask
   "Not set — the default in Settings applies (Integration → Hub automation on paired machines).": "未設定 — 設定の既定値に従います（連携 → ペアリング済みマシンの Hub 自動化）。", // lane hub-act-ask
   "Not set — this cluster instance asks by default.": "未設定 — クラスターインスタンスでは既定で毎回確認します。", // lane hub-act-ask

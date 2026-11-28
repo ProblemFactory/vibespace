@@ -858,7 +858,7 @@ await section('§4 the routes · §5 the CLI', async () => {
     const own = await call('GET', '/api/agent/exit/runs?machine=WINDOWS&limit=10', null, { Authorization: 'Bearer vsst_A' });
     ok(own.status === 200 && own.j.runs.length === 2 && own.j.runs[0].cmd === 'nvidia-smi' && own.j.runs[0].stderr === 'bad thing\nsecond line\n' && own.j.runs[1].outcome === 'spawn_failed' && own.j.runs.every((r) => !('name' in r)), 'GET /api/agent/exit/runs (vsst_) ⇒ the conversation\'s own runs with their heads', own.j);
     ok((await call('GET', '/api/agent/exit/runs', null, { Authorization: 'Bearer vsst_B' })).j.runs.length === 0, '…B sees none of A\'s');
-    ok((await call('GET', '/api/agent/exit/runs', null, { Authorization: 'Bearer jbt_job' })).status === 401, '…a job token ⇒ 401');
+    ok((await call('GET', '/api/agent/exit/runs', null, { Authorization: 'Bearer jbt_job' })).status === 401, '…a job token the hub does not know ⇒ 401 (B-36d1: a known job is judged as its conversation — test-exit-job)');
     const ow = await call('GET', '/api/hosts/host-dial-win1/exit-runs?limit=50');
     ok(ow.status === 200 && ow.j.runs.length === 2 && ow.j.runs[0].name === 'agent A' && ow.j.runs[0].sessionKey === 'claude:A' && ow.j.machine && ow.j.machine.platform === 'win32' && ow.j.machine.interpreter === 'cmd.exe', 'GET /api/hosts/:id/exit-runs (cookie) ⇒ the machine\'s runs with names + the machine\'s platform / interpreter', ow.j);
     for (const tok of ['vsst_A', 'jbt_x']) { const r = await call('GET', '/api/hosts/host-dial-win1/exit-runs', null, { Authorization: 'Bearer ' + tok }); ok(r.status === 403 && r.j.code === 'human_only', `…any bearer (${tok.slice(0, 4)}) ⇒ 403 human_only — the owner's list, never an agent's`); }

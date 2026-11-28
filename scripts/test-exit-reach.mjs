@@ -17,7 +17,8 @@
 //     ⇒ not_granted at once and the answer is not spent (stillGranted), a revoke during the daemon's run ⇒ recorded,
 //     the next run refused; the use forward closed when its last granted user is revoked; a Task Group left between
 //     two runs; the unreadable store; the fork; one audit line per event; the card per outcome; the 30 s bound sent
-//   · the route layer: jbt_ ⇒ 401 session_token_required, a bearer on the ask answer ⇒ 403 human_only, the retired
+//   · the route layer: a jbt_ the hub does not know ⇒ 401 session_token_required (B-36d1: a known job is judged as its
+//     conversation — scripts/test-exit-job.mjs), a bearer on the ask answer ⇒ 403 human_only, the retired
 //     allow-exit route ⇒ 410, PATCH base ⇒ 409, a live-picked session resolved to its key
 //   · CONTROLS (mutant-copy): (a) unknown read as everyone, (b) group rows ignored, (c) unreadable folded into
 //     not_granted, (d) a PATCH ignoring base, (e) askState never expiring, (f) the manager without stillGranted,
@@ -267,7 +268,7 @@ const POISON = /SECRET-NAME|SECRET-GROUP|claude:SECRET/;
   ok(/"Who can use it" on the machine row \(Remote tab\)/.test(E.refusalText('not_granted', { machine: 'Macbook', grant: 'run' })) && /the user can allow it/.test(E.refusalText('not_granted', { machine: 'Macbook', grant: 'run' })), 'not_granted names the grant\'s place and "the user"');
   ok(/you may still borrow its network \(vibespace-exit use Macbook\)/.test(E.refusalText('not_granted', { machine: 'Macbook', grant: 'run', has: { use: true } })), 'a run refusal offers use when use is granted (attack 1)');
   ok(/you may run commands on it/.test(E.refusalText('not_granted', { machine: 'Macbook', grant: 'use', has: { run: true } })), 'a use refusal offers run when run is granted');
-  eq(E.refusalText('session_token_required'), 'Background Work jobs cannot use exits — run it from a live conversation', 'the jbt_ sentence');
+  eq(E.refusalText('session_token_required'), "this needs a conversation's own session token — a Background Work job uses a machine only through vibespace-exit, as its conversation may", 'the jbt_ sentence (B-36d1: said where a job is still refused — the remote audit read)');
   const card = E.cardText({ outcome: 'ran', cmd: 'ping -c1 10.0.0.5', code: 0, ms: 1180 }, { machine: 'Macbook' });
   eq(card, 'ran `ping -c1 10.0.0.5` on Macbook — exit 0 · 1.2 s', 'the card');
   eq(E.cardText({ outcome: 'ran', cmd: 'sleep 99', timedOut: true }, { machine: 'Macbook' }), 'ran `sleep 99` on Macbook — timed out after 30 s', 'the timeout card names the ONE number (30 s)');
@@ -778,7 +779,7 @@ console.log('the routes (real exit-routes.js)');
   try {
     for (const [m, p] of [['GET', '/api/agent/exit'], ['POST', '/api/agent/exit/use'], ['POST', '/api/agent/exit/run']]) {
       const r = await call(m, p, m === 'POST' ? { machine: 'Macbook', cmd: 'id' } : null, { Authorization: 'Bearer jbt_job123' });
-      eq([r.status, r.j.code, r.j.error], [401, 'session_token_required', 'Background Work jobs cannot use exits — run it from a live conversation'], `${m} ${p} with a jbt_ token ⇒ 401 session_token_required (attack 3)`);
+      eq([r.status, r.j.code, r.j.error], [401, 'session_token_required', 'unknown job token'], `${m} ${p} with a jbt_ token the hub does not know ⇒ 401 session_token_required (attack 3; B-36d1: a known job is judged as its conversation — test-exit-job)`);
     }
     eq((await call('POST', '/api/hosts/host-dial-Macbook/allow-exit', { on: true })).status, 410, 'the old allow-exit route ⇒ 410 retired (attack 15)');
     const r403 = await call('POST', '/api/agent/exit/run', { machine: 'Macbook', cmd: 'id' }, { Authorization: 'Bearer vsst_A' });
@@ -912,7 +913,7 @@ console.log('controls (patched copies)');
   }
   // (f) the manager without stillGranted — a revoke during the wait no longer stops the run
   const msrc = fs.readFileSync(path.join(REPO, 'src/exit-proxy.js'), 'utf8');
-  const ms = editAnchor(editAnchor(editAnchor(msrc, "if (answer === 'revoked') { card({ outcome: 'not_granted', cmd }); throw this._refused(session, sessionId, { code: 'not_granted', grant: 'run', h, has: j.has, cmd }); }", '', "src/exit-proxy.js"),
+  const ms = editAnchor(editAnchor(editAnchor(msrc, "if (answer === 'revoked') { card({ outcome: 'not_granted', cmd }); throw this._refused(session, sessionId, { as, code: 'not_granted', grant: 'run', h, has: j.has, cmd }); }", '', "src/exit-proxy.js"),
     "const again = E.exitVerdict(accNow, 'run', ctxNow);", "const again = { ok: true, via: 'session' };", "src/exit-proxy.js"),   // B-48a4 U3 + (B): run's stillGranted line
     "        const kwhy = !s ? 'conversation-gone' : (endedH.has(k.hostId) || (() => { const c = this.ctxFor(s, k.sessionId); return this._endsOn(E.exitVerdict(this.access(k.hostId), 'run', c), c); })()) ? 'revoked' : null;", "        const kwhy = !s ? 'conversation-gone' : null;", "src/exit-proxy.js"); // verify-r3: setAccess re-judges through THE ONE rejudgeAll — its ask branch is what a revoke settles
   ok(ms !== msrc && !ms.includes("? 'revoked' : null;") && ms.includes("const again = { ok: true, via: 'session' };"), '(f) the patch applies (all three edits — run\'s stillGranted line among them: the plant proves itself first)');
@@ -929,7 +930,7 @@ console.log('controls (patched copies)');
   ok(rf.v && rf.v.code === 0 && w.runs.length === 1, 'CONTROL (f): without stillGranted the revoke-during-ask leg goes red (the command RAN after its access was removed)');
   // (i) verify-r2 ask-a: the manager without the liveness checks — an Allow after the conversation died RUNS the command
   const mi = editAnchor(editAnchor(msrc, "    if (!this._stillLive(null, k.sessionId)) { this._settleAsk(k, 'denied', 'conversation-gone'); throw namedError('conversation_gone', 'the conversation that asked has ended — nothing to run it for'); }", '', "src/exit-proxy.js"),
-    "    if (!this._stillLive(session, sessionId)) throw this._refused(session, sessionId, { code: 'conversation_gone', grant: 'run', h, cmd });", '', "src/exit-proxy.js");
+    "    if (!this._stillLive(session, sessionId, as)) throw this._refused(session, sessionId, { as, code: 'conversation_gone', grant: 'run', h, cmd });", '', "src/exit-proxy.js");   // B-36d1: a job caller's `as` rides both
   ok(mi !== msrc && mi.split('_stillLive(').length === msrc.split('_stillLive(').length - 2, '(i) the patch applies (both liveness checks removed)');
   const MI = M.load('src/exit-proxy.js', mi, 'nolive').ExitProxyManager;
   const wi = world({ Mgr: MI });

@@ -70,7 +70,29 @@ const REFUSALS = Object.freeze(['not_granted', 'groups_unreadable', 'unknown_sha
   // fix r1: a second pull into a local file another pull is writing
   'target_busy',
   // lane device-allow-flags: the machine's OWN allow list leaves it off (the device's sentence names the flag + the re-run)
-  'op_not_allowed']);
+  'op_not_allowed',
+  // B-36d1 (主开发 r5857 / r5861): a BACKGROUND JOB's own refusals, each by name — it is not running, it has no conversation, its
+  // conversation is not running, it or its conversation is on a paired machine, «ask me each time» (a job cannot wait for a person)
+  'job_not_running', 'job_no_owner', 'owner_not_running', 'job_elsewhere', 'ask_needs_person']);
+/** B-36d1: the refusals that are a JOB's own (their words name the job) — the others are the grant's, said of its conversation */
+const JOB_REFUSALS = Object.freeze(['job_not_running', 'job_no_owner', 'owner_not_running', 'job_elsewhere', 'ask_needs_person']);
+/**
+ * B-36d1 (主开发 r5857 laws 1–2, r5861 (3) + (5)): MAY A BACKGROUND JOB CALL A MACHINE'S EXIT AS ITS CONVERSATION? PURE — the door
+ * hands what it read: the job RUNNING (starting | up), the id of the conversation that owns it, whether that conversation has a
+ * LIVE session (never a pending fork carrying the id — msgCaller's rule), and the paired machine the job or that session is tied
+ * to (jobs run on the hub — B-70f9; a record naming another machine, or a conversation running on one, is out). This judges
+ * only whether there IS an owner to judge: the verdict on the machine is the owner's own (exitVerdict over its ctxFor), at
+ * every call. A conversation idle between turns or waiting out a usage wall is running; one that ended, or came back from a
+ * restart as history only, is not. → { ok: true } | { ok: false, code, side? }
+ */
+function jobCallerVerdict({ running = false, ownerId = null, ownerLive = false, jobHost = null, ownerHost = null } = {}) {
+  if (!running) return { ok: false, code: 'job_not_running' };
+  if (!ownerId) return { ok: false, code: 'job_no_owner' };
+  if (jobHost) return { ok: false, code: 'job_elsewhere', side: 'job' };
+  if (!ownerLive) return { ok: false, code: 'owner_not_running' };
+  if (ownerHost) return { ok: false, code: 'job_elsewhere', side: 'owner' };
+  return { ok: true };
+}
 /** THE run bound: the device daemon kills a `run-cmd` child at 30 s (src/agentd/agentd.js `Math.min(…, 30000)`);
  *  the exit route used to promise 120 s and never got it. ONE number: the daemon's cap, the CLI's help, the card
  *  (test-architecture pins the daemon's literal to this). */
@@ -180,7 +202,7 @@ function agentVersionOf(v) { return typeof v === 'string' && /^[0-9A-Za-z][0-9A-
 const reinstallStep = (machine) => `rerun the device's install command (Remote → ${String(machine || 'the machine').slice(0, 60)} → Pairing command)`;
 function normLastRun(x) {
   if (!x || typeof x !== 'object') return null;
-  const by = x.by && typeof x.by === 'object' ? { key: String(x.by.key || '').slice(0, 200), name: cleanCmd(x.by.name, 120) } : null;
+  const by = x.by && typeof x.by === 'object' ? { key: String(x.by.key || '').slice(0, 200), name: cleanCmd(x.by.name, 120), ...(x.by.job ? { job: String(x.by.job).slice(0, 80) } : {}) } : null;   // B-36d1: a job's run keeps its job
   const sf = spawnErrorOf(x.spawnError);
   return { at: Number(x.at) || 0, by, cmd: cleanCmd(x.cmd, LAST_RUN_CMD_MAX), code: x.code === null || x.code === undefined ? null : (Number.isFinite(Number(x.code)) ? Number(x.code) : null), ms: Number(x.ms) || 0, outcome: String(x.outcome || 'ran').slice(0, 20), ...(x.timedOut ? { timedOut: true } : {}), ...(x.revokedDuringRun ? { revokedDuringRun: true } : {}), ...(sf ? { spawnError: sf } : {}), ...(knownInterpreter(x.interpreter) ? { interpreter: knownInterpreter(x.interpreter) } : {}), ...(agentVersionOf(x.agentVersion) ? { agentVersion: x.agentVersion } : {}) };
 }
@@ -565,6 +587,7 @@ function runRow(l, { agent = false } = {}) {
     id: typeof l.id === 'string' ? l.id.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 32) || null : null,   // verify r2 F7: the line's own key (an older line has none)
     at: Number(l.at) || 0, hostId: typeof l.hostId === 'string' ? l.hostId.slice(0, 120) : null, machine: cleanCmd(l.machine, 120),
     ...(agent ? {} : { name: cleanCmd(l.name, 120), sessionKey: typeof l.sessionKey === 'string' ? l.sessionKey.slice(0, 200) : null }),
+    ...(typeof l.job === 'string' && l.job ? { job: l.job.replace(/[^A-Za-z0-9_.:-]/g, '').slice(0, 80), ...(typeof l.jobName === 'string' && l.jobName ? { jobName: cleanCmd(l.jobName, 40) } : {}) } : {}),   // B-36d1: a background job's row says whose job (its name read live by the manager, never journaled)
     cmd: agent ? cleanCmd(l.cmd, CMD_MAX) : cleanLines(l.cmd, CMD_MAX), outcome,   // lane exit-see-whole: the owner's list keeps the lines; an agent's `runs` one line
     ...(agent ? agentScriptOf(l.cmd) : {}),   // lane machine-card-fold: an agent's row of a PowerShell -EncodedCommand = its decoded script
     code: Number.isInteger(l.code) ? l.code : null, ms: Number(l.ms) || 0,
@@ -733,7 +756,19 @@ const head = (cmd, n = 80) => { const c = cleanCmd(cmd, 100000).replace(/`/g, "'
  * door hands in `lineage` (the chain's cure (B): a parent group's name through the store's belt door, tasks.lineageNameOf).
  * `has` = the other grant this caller DOES hold (`{use}` / `{run}`) — the sentence offers it.
  */
-function refusalText(code, { machine = '', grant = 'run', has = {}, cmd = '', error = '', where = '', same = false, lineage = '', hidden = null, encoded = null, spawnError = null, interpreter = null, platform = null, agentVersion = null, verb = 'run', path: tp = '', side = 'remote', why = '', size = 0, max = 0 } = {}) {
+/**
+ * B-36d1: THE WORDS OF A REFUSAL, for a conversation or for one of its background jobs (`job: true`, `owner` = its conversation's
+ * name). A job's grant refusal names its conversation as the one judged — a job may use exactly what its conversation may, and
+ * the way out is the conversation's grant (never another conversation, a group's title or a key: the word rule below).
+ */
+function refusalText(code, o = {}) {
+  const x = o && typeof o === 'object' ? o : {};
+  if (!x.job || JOB_REFUSALS.includes(code)) return refusalWords(code, x);
+  if (code === 'conversation_gone') return `the job that asked to run \`${head(x.cmd || '')}\` on ${q(x.machine || '')}, or its conversation, has ended — nothing ran`;
+  const t = refusalWords(code, x).replace(/\bthis conversation\b/, x.owner ? `this job's conversation ${q(x.owner)}` : "this job's conversation");
+  return code === 'not_granted' || code === 'excepted' ? `${t} (a background job may use exactly what its conversation may)` : t;
+}
+function refusalWords(code, { machine = '', grant = 'run', has = {}, cmd = '', error = '', where = '', same = false, lineage = '', hidden = null, encoded = null, spawnError = null, interpreter = null, platform = null, agentVersion = null, verb = 'run', path: tp = '', side = 'remote', why = '', size = 0, max = 0, owner = '' } = {}) {
   const LW = lineage ? `; ${lineage}` : '';   // the chain's cure (B): the lineage words a door hands (GM.lineageWords)
   const M = q(machine);
   const at = side === 'local' ? 'here' : `on ${M}`;
@@ -791,7 +826,15 @@ function refusalText(code, { machine = '', grant = 'run', has = {}, cmd = '', er
       ? `this conversation already runs on ${M} — its commands already use ${M}'s network; run them directly (a borrowed network is a port on the VibeSpace machine only)`
       : `this conversation runs on ${where ? q(where) : 'another machine'}, not on the VibeSpace machine — a borrowed network is a port on the VibeSpace machine only, unreachable from there; ${has && has.run ? `run the command ON ${M} instead (vibespace-exit run ${String(machine).slice(0, 60)} -- <command>)` : `the user can open "Run commands on it" on ${M} for this conversation under "Who can use it" (Remote tab)`}`;
     case 'offline': return `${M} is offline — its daemon is not dialed in`;
-    case 'session_token_required': return 'Background Work jobs cannot use exits — run it from a live conversation';
+    // B-36d1: a job may use a machine's exit as its conversation may (vibespace-exit) — this is said where a job's token is still
+    // refused: the remote file audit (a conversation's own read)
+    case 'session_token_required': return "this needs a conversation's own session token — a Background Work job uses a machine only through vibespace-exit, as its conversation may";
+    // B-36d1 (主开发 r5861 (3)–(5)): a BACKGROUND JOB's own refusals — each says what a person does
+    case 'job_not_running': return "this background job is not running — only a running job may use a machine's exit (as its conversation may)";
+    case 'job_no_owner': return "this background job belongs to no conversation — a job uses a machine's exit only through its conversation's grant; the user creates it from a conversation the machine is open to (Who can use it, on the machine's row in the Remote tab)";
+    case 'owner_not_running': return `this job's conversation${owner ? ' ' + q(owner) : ''} is not running (it ended or was archived, or came back from a VibeSpace restart as history only) — a job uses a machine's exit only while its conversation runs; the user resumes that conversation (out of the archive, if it was archived), and the job's next call is judged again`;
+    case 'job_elsewhere': return `a background job uses a machine's exit only when it and its conversation run on the VibeSpace machine — ${side === 'job' ? 'this job is tied to' : "this job's conversation runs on"} ${where ? q(where) : 'another machine'}; nothing was sent — the conversation runs the command itself (vibespace-exit run)`;
+    case 'ask_needs_person': return `commands on ${M} ask the user each time, and a background job cannot wait for an answer — nothing ran; the user can let this job's conversation run commands there without asking (${M}'s row → Who can use it → "Ask me each time" off), or the conversation runs it itself`;
     // lane machine-card-fold: an -EncodedCommand whose script cannot be SHOWN (not base64 / not UTF-16LE / over 64 KiB) never runs unread
     case 'bad_command': if (encoded && encoded.ok === false) return `cmd's ${encoded.error} — the user could not read the script that would run; pass the script as UTF-16LE base64, or run it plainly`;
       return hidden && hidden.length
@@ -861,6 +904,7 @@ module.exports = {
   OUTPUT_HEAD_BYTES, RUNS_DEFAULT, RUNS_MAX, RUN_SHELL_CAP, CMD_FOLD_LINES, CMD_FOLD_CHARS,
   sessionKeyOf, callerKeys, principalsNow, lineageOfVerdict, cmdBytes, hiddenOrderOf, askDetailOf,
   encodedCommandOf, commandHeadOf,   // lane machine-card-fold
+  JOB_REFUSALS, jobCallerVerdict,   // B-36d1
   exitAccessOf, accessOfView, exitVerdict, agentView, exitStamp, exitBaseVerdict, patchVerdict, storedExit, exitRows, exitView, whoPrincipal, rekeyForkExcept,
   askState, answerVerdict, runRecord, resolveMachine, refusalText, cardText, cliLine, summaryOf, grantedOf, migrateExitAccess,
   spawnErrorOf, spawnMsOf, outputHeads, outputPreview, cardOutput, cmdFold, cleanLines, runRow, platformLabel, interpreterOf, knownInterpreter, spawnFailureText,

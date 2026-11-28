@@ -17,15 +17,17 @@ const whenText = (at) => when(Number(at) || 0, { seconds: true });
 const durationText = (ms) => { if (ms == null) return ''; const s = (Math.max(0, Number(ms) || 0) / 1000).toFixed(1); return Number(s) === 0 ? '<0.1 s' : `${s} s`; };
 /** WHO asked, in a person's words (lane ui-plain-words M2a: names, never ids — the raw subject is in the row's opened
  *  line): this hub's own sign-in is «你», another sign-in its name, a conversation by its name (`nameOf(id)`, the sidebar's),
- *  a job and VibeSpace by their words. */
-export function whoText(by, nameOf = () => '') {
+ *  a job and VibeSpace by their words — B-36d1: a job by its name and its conversation's (`jobOf(id)` → {name, of}, read live by the
+ *  hub when the list opened), «a job» when the hub did not say. */
+export function whoText(by, nameOf = () => '', jobOf = () => null) {
   const k = kindOf(by);
   if (!k) return t('nobody named');
   const id = by.slice(k.length + 1);
   if (k === 'human') return id === 'local' ? t('You') : id || t('a person');
   if (k === 'agent' && (id === 'unknown' || !id)) return t('an agent VibeSpace could not identify'); // closure 2: never «no longer listed» for a requester the hub did not know
   if (k === 'agent') { const n = nameOrGone('conversation', id, nameOf(id)); return n === nameOrGone('conversation', id, '') ? n : t('conversation “{name}”', { name: n }); } // id = '<backend>:<sid>' | 'webui:<id>' (sessionNameOf parses it)
-  return k === 'job' ? t('a job') : t('VibeSpace, by itself');
+  if (k === 'job') { const j = jobOf(id); if (j && j.name) return j.of ? t('background job «{job}» of {who}', { job: j.name, who: j.of }) : t('background job «{job}»', { job: j.name }); return j && j.of ? t('a background job of {who}', { who: j.of }) : t('a job'); }
+  return t('VibeSpace, by itself');
 }
 /** WHAT was done, in a person's words (closure C2): ONE exact word per op / op:action of device-acts.js's TABLE (and link-token) —
  *  no prefix fallback, and an act never reads as a read word (scripts/test-plain-words.mjs: every key has its row; an act or code
@@ -98,14 +100,14 @@ export function lostLine(lost) {
     : t('Since the hub started, this VibeSpace’s record (shared by all machines) dropped {n} lines, the last at {when}: they could not be written in time and may be from any machine — this list may miss some', { n, when: when(Number(lost.lastAt) || 0, { seconds: true, words: true }) });
 }
 /** The ONE row painter (keyed; an existing node is re-worded in place). */
-export function paintActRow(node, r, nameOf = () => '') {
+export function paintActRow(node, r, nameOf = () => '', jobOf = () => null) {
   node.dataset.key = actKeyOf(r);
   node.dataset.layer = r.layer || '';
   node.dataset.ok = r.ok == null ? '' : String(!!r.ok);
   let sum = node.querySelector(':scope > summary');
   if (!sum) { sum = el('summary', 'exit-runs-sum device-acts-sum'); node.appendChild(sum); }
   sum.textContent = '';
-  sum.append(el('span', 'exit-runs-when', whenText(r.at)), el('span', 'exit-runs-who device-acts-who', whoText(r.by, nameOf)));
+  sum.append(el('span', 'exit-runs-when', whenText(r.at)), el('span', 'exit-runs-who device-acts-who', whoText(r.by, nameOf, jobOf)));
   const main = el('div', 'exit-runs-main');
   const outcome = el('div', 'exit-runs-outcome');
   outcome.append(el('span', 'device-acts-op', actWords(r.op)), ' · ', el('span', 'exit-runs-verdict', actVerdictText(r)));
@@ -125,6 +127,7 @@ export function paintActRow(node, r, nameOf = () => '') {
 /** Open the activity list of `hostId`. Resolves when drawn. */
 export async function openDeviceActsDialog(app, { hostId, name = '' } = {}) {
   const nameOf = sessionNameOf(app);
+  const jobNames = new Map(), jobOf = (id) => jobNames.get(String(id)) || null;   // B-36d1: the GET's job names (read live by the hub)
   let upsert = null, kind = '';
   const queued = [];
   // armed BEFORE the GET (the exit list's verify r1 F3): a line that lands during the read is applied after it
@@ -153,8 +156,8 @@ export async function openDeviceActsDialog(app, { hostId, name = '' } = {}) {
   const place = (r) => {
     const key = actKeyOf(r);
     const had = rows.get(key);
-    if (had) { paintActRow(had, r, nameOf); return had; }
-    const node = paintActRow(document.createElement('details'), r, nameOf);
+    if (had) { paintActRow(had, r, nameOf, jobOf); return had; }
+    const node = paintActRow(document.createElement('details'), r, nameOf, jobOf);
     node.className = 'exit-runs-row device-acts-row';
     node.setAttribute('role', 'listitem');
     node._at = Number(r.at) || 0;
@@ -179,6 +182,7 @@ export async function openDeviceActsDialog(app, { hostId, name = '' } = {}) {
       showToast(t('Could not load the activity'), { type: 'error' });
       return false;
     }
+    for (const [id, f] of Object.entries(d.jobs && typeof d.jobs === 'object' ? d.jobs : {})) if (f && typeof f === 'object') jobNames.set(String(id), { name: String(f.name || '').slice(0, 40), of: String(f.of || '').slice(0, 120) });
     const machine = (d.machine && d.machine.name) || name || hostId;
     const hdr = dialog.querySelector('.dialog-header h3'); if (hdr) hdr.textContent = title(machine);
     note.textContent = t('The last 50 things this VibeSpace did on {machine}, newest first, each with who asked; a row opens its output head.', { machine });

@@ -13,7 +13,8 @@
 //      nothing written; the empty-list refusal in place (no request sent)
 //   ④ a granted stub runs `echo pong` ⇒ the For-you row appears with 允许 / 拒绝 within ~1 s, Allow ⇒ the device runs
 //      it, the chat window shows the "Machines · <machine>" card with exit 0; the REAL vibespace-exit CLI + Deny ⇒ its
-//      output names the refusal; an ungranted stub ⇒ 403 + the card "may not run commands there"; a jbt_ token ⇒ 401
+//      output names the refusal; an ungranted stub ⇒ 403 + the card "may not run commands there"; a jbt_ token the hub does not know ⇒ 401 (B-36d1:
+//      a known job is judged as its conversation — test-exit-job)
 //   · verify-r4 F4: an exit ask shows the WHOLE command byte for byte (the row's scrolling <pre>, the window verbatim —
 //     never markdown); CONTROL = a bundle rendering it as markdown again, DERIVED (lane mirror-330-reds): exit-run-ask taken
 //     out of the window's verbatim-command list wherever it sits — PURE legs first prove an added kind cannot break it
@@ -526,7 +527,7 @@ try {
   ok(await P.waitFor(`[...document.querySelectorAll('.chat-vs-notice')].some((c) => /did not run \`?id\`? on exmac — this conversation may not run commands there/.test(c.textContent))`, 8000), '…and its chat shows the card "did not run `id` on exmac — this conversation may not run commands there"');
   const rj = await fetch(`${W.BASE}/api/agent/exit/run`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer jbt_fakejob' }, body: JSON.stringify({ machine: 'exmac', cmd: 'id' }) });
   const rjj = await rj.json();
-  ok(rj.status === 401 && rjj.code === 'session_token_required' && rjj.error === 'Background Work jobs cannot use exits — run it from a live conversation', 'a jbt_ token ⇒ 401 session_token_required (attack 3)', rjj);
+  ok(rj.status === 401 && rjj.code === 'session_token_required' && rjj.error === 'unknown job token', 'a jbt_ token the hub does not know ⇒ 401 session_token_required (attack 3; B-36d1: a known job is judged as its conversation — test-exit-job)', rjj);
   const audit = (await W.api('GET', `/api/exits/audit?host=${HOST}&limit=50`)).j.lines;
   ok(audit.some((l) => l.verb === 'run' && l.ok && l.asked) && audit.some((l) => l.verb === 'ask-answered' && l.answer === 'denied') && audit.some((l) => l.refusal === 'not_granted'), 'the audit has the run, the denied ask and the refusal');
   // ── ⑤ lane-exit-run-output E3 / E4 (2026-10-01, the owner: "执行了指令怎么看不到回复。侧边栏也看不到指令和结果历史"): the card
