@@ -1996,14 +1996,46 @@ if (ok(typeof LF?.fillVaultElement === 'function', 'r22 browser-login-fill.js ex
 
   // Mutant 2: remove read fence (`liveFillVerdict` -> `{ ok: true }`) -> lets `eval` read live DOM!
   const m2BlSrc = editAnchor(blSrc,
-    "function liveFillVerdict({ verb = '', argv = [], batchVerbs = null, origin = '', holdReason = '' } = {}) {",
-    "function liveFillVerdict() { return { ok: true }; }\nfunction _deadLiveFillVerdict({ verb = '', argv = [], batchVerbs = null, origin = '', holdReason = '' } = {}) {"
+    "function liveFillVerdict({ verb = '', argv = [], batchVerbs = null, origin = '', holdReason = '', frame = null } = {}) {",
+    "function liveFillVerdict() { return { ok: true }; }\nfunction _deadLiveFillVerdict({ verb = '', argv = [], batchVerbs = null, origin = '', holdReason = '', frame = null } = {}) {"
   , "src/browser-login.js");
   const BL_M2 = m2BlSrc !== blSrc ? MUT.load('src/browser-login.js', m2BlSrc, 'read-fence-removed') : null;
   const realFence = BL.liveFillVerdict({ verb: 'eval', argv: ['eval', 'document.querySelector("#pw").value'], origin: 'https://shop.example.test' });
   const mutFence = BL_M2 ? BL_M2.liveFillVerdict({ verb: 'eval', argv: ['eval', 'document.querySelector("#pw").value'], origin: 'https://shop.example.test' }) : null;
   ok(!realFence.ok && realFence.code === 'login_fill_live' && Boolean(mutFence && mutFence.ok === true),
     'MUTANT 2 RED (read-fence-removed): real liveFillVerdict blocks `eval` [login_fill_live]; mutant admits `eval` while secret is live');
+
+  // B-5f2e (r5720 line 5; r5747 (a)(c)(e)): THE FRAME LOCK's verbs, a PURE table — while a frame's sign-in waits for the person's press,
+  // only LEAVING passes (and a vault fill, which the fill road judges for the SAME frame); a frame's HELD fill keeps the lock
+  {
+    const FR = { origin: 'https://idp.example.test', top: 'https://shop.example.test', leftMs: 120000 };
+    const ROWS = [['click', ['click', '@e3'], false], ['press', ['press', 'Enter'], false], ['type', ['type', '@e3', 'x'], false], ['fill', ['fill', '@e3', 'x'], false],
+      ['select', ['select', '@e3', 'a'], false], ['check', ['check', '@e3'], false], ['drag', ['drag', '@e1', '@e2'], false], ['upload', ['upload', '@e3', 'f.txt'], false],
+      ['eval', ['eval', '1'], false], ['snapshot', ['snapshot', '-i'], false], ['keyboard', ['keyboard', 'type', 'x'], false], ['wait', ['wait', '--fn', 'true'], false],
+      ['wait', ['wait', '--text', 'Hi'], false], ['wait', ['wait', '500'], true], ['open', ['open', 'https://x.example.test'], true], ['reload', ['reload'], true],
+      ['back', ['back'], true], ['tab', ['tab', 'list'], true], ['close', ['close'], true], ['fill', ['fill', '@e2', '--vault', 'idp.example.test#u/user'], true]];
+    const tableOf = (B) => ROWS.map(([v, argv]) => B.liveFillVerdict({ verb: v, argv, origin: FR.origin, frame: FR }));
+    const got = tableOf(BL);
+    const rowsSaid = ROWS.map(([v, argv, want], i) => `${argv.join(' ')} → ${got[i].ok ? 'ok' : got[i].code}${Boolean(got[i].ok) === want ? '' : ' (WRONG)'}`);
+    ok(ROWS.every(([, , want], i) => Boolean(got[i].ok) === want) && got.filter((x) => !x.ok).every((x) => x.code === 'login_frame_person_submits' && /at most 2 more minutes/.test(x.error) && x.error.includes(FR.top)),
+      'B-5f2e FRAME LOCK (pure): every act inside the tab is refused [login_frame_person_submits] with the page and the minutes left; leaving and a vault fill pass (r5747 (a): `wait --fn` / `--text` refused as under the release\'s hold; (e) a vault fill in any order)', rowsSaid);
+    const mixed = BL.liveFillVerdict({ verb: 'batch', batchVerbs: ['open https://x.example.test', 'click @e3'], origin: FR.origin, frame: FR });
+    const leaving = BL.liveFillVerdict({ verb: 'batch', batchVerbs: ['wait 300', 'reload'], origin: FR.origin, frame: FR });
+    ok(!mixed.ok && mixed.code === 'login_frame_person_submits' && leaving.ok === true, 'B-5f2e FRAME LOCK (pure): a batch with one act inside the tab is refused; a batch that only waits and leaves passes', { mixed: mixed.code, leaving: leaving.ok });
+    const heldF = BL.liveFillVerdict({ verb: 'click', argv: ['click', '@e3'], origin: FR.origin, frame: FR, holdReason: BL.HOLD_UNKNOWN_TYPED });
+    const heldTop = BL.liveFillVerdict({ verb: 'click', argv: ['click', '@e3'], origin: FR.origin, holdReason: BL.HOLD_UNKNOWN_TYPED });
+    const heldLeave = BL.liveFillVerdict({ verb: 'reload', argv: ['reload'], origin: FR.origin, frame: FR, holdReason: BL.HOLD_UNKNOWN_TYPED });
+    ok(!heldF.ok && heldF.code === 'login_fill_live' && heldTop.ok === true && heldLeave.ok === true, 'B-5f2e (r5747 (c)): a FRAME\'s fill HELD (an unverified wipe) keeps `click` refused, in the hold\'s own words — where a top page\'s unknown-typed hold admits it; leaving still passes', { heldF: heldF.code, heldTop: heldTop.ok });
+    const redClick = editAnchor(blSrc, "const FRAME_FILL_ALLOW_VERBS = Object.freeze(['open',", "const FRAME_FILL_ALLOW_VERBS = Object.freeze(['click', 'open',", 'src/browser-login.js');
+    const BL_FC = redClick !== blSrc ? MUT.load('src/browser-login.js', redClick, 'frame-lock-admits-click') : null;
+    ok(Boolean(BL_FC) && tableOf(BL_FC)[0].ok === true, 'RED (a frame lock that admits a click): its first row passes — the table above sees it');
+    const redWait = editAnchor(blSrc, "((v !== 'tab' && v !== 'wait') || liveFillAllowsVerb(v, parts))", "(v !== 'tab' || liveFillAllowsVerb(v, parts))", 'src/browser-login.js');   // stale-pins: kept — a red copy plants the old line back
+    const BL_FW = redWait !== blSrc ? MUT.load('src/browser-login.js', redWait, 'frame-lock-admits-wait-fn') : null;
+    ok(Boolean(BL_FW) && tableOf(BL_FW)[11].ok === true, 'RED (r5747 (a): a frame lock that admits every `wait`): `wait --fn` passes — the table above sees it');
+    const redHeld = editAnchor(blSrc, "  if (framed) { /* a frame's HELD fill: the hold's own words below; the release's admission below is a top page's */ } else if (v === 'batch') {", "  if (v === 'batch') {", 'src/browser-login.js');   // stale-pins: kept — a red copy plants the old line back
+    const BL_FH = redHeld !== blSrc ? MUT.load('src/browser-login.js', redHeld, 'frame-hold-admits-acts') : null;
+    ok(Boolean(BL_FH) && BL_FH.liveFillVerdict({ verb: 'click', argv: ['click', '@e3'], origin: FR.origin, frame: FR, holdReason: BL.HOLD_UNKNOWN_TYPED }).ok === true, 'RED (r5747 (c): a frame\'s held fill that takes the release\'s admission): `click` passes — the leg above sees it');
+  }
 
   // Mutant 3: remove `<input type="password">` mask check & post-submit wipe -> types password into `<input type="text">` and leaves plaintext after submit!
   const m3LfSrc = editAnchor(editAnchor(lfSrc,

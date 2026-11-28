@@ -836,7 +836,7 @@ console.log('— ④ the words every surface says it with, and where they are dr
   ok(/r\.display = keeper && typeof keeper\.browserOf === 'function'/.test(sv) && /display: displayFactText,/.test(tv) && /\{ key: 'display', k: t\('Display'\), v: disp \}/.test(read('src/lib/browser-panel-model.js')) /* design 015: the row's fold */ && /displayLine\(st, e\.display\);/.test(tv), 'WIRING: the Agent browser panel\'s profile rows (the housekeeping row carries the record\'s fact) and ephemeral rows draw it');
   ok(/key: 'display', kind: 'display', text: dt/.test(sw) && /displayFactText\(displayFactOf\(app\._browserProfiles, profileId\)\)/.test(sw), 'WIRING: the switch dialog says it under the now line');
   // the .197 integration: the merged line (browse-yourself's address / share / end lines, browser-stuck's dialog bar) keeps the note right after the blocked bar
-  ok(/root\.append\(strip, tabRow, watchLine, bar, addrRow, shareLine, endLine, blockedBar, displayNote, resetNote, confirms, dialogBar, loopBar, body\)/.test(lv) && /const renderBackend = \(\) => \{\n    renderDisplay\(\);/.test(lv) && /st\.rows = computeRows\(\);\n    renderDisplay\(\);/.test(lv), 'WIRING: the live view\'s note under the bar (lane site-reset\'s reset line beside it, its loop banner after the dialog card), re-drawn with the digest and the strip');
+  ok(/root\.append\(strip, tabRow, watchLine, bar, addrRow, shareLine, endLine, blockedBar, displayNote, frameFillBar, resetNote, confirms, dialogBar, loopBar, body\)/.test(lv) && /const renderBackend = \(\) => \{\n    renderDisplay\(\);/.test(lv) && /st\.rows = computeRows\(\);\n    renderDisplay\(\);/.test(lv), 'WIRING: the live view\'s note under the bar (lane site-reset\'s reset line beside it, its loop banner after the dialog card), re-drawn with the digest and the strip');
   ok(/'browser\.noDisplayMode': \{\s*type: 'enum', default: 'auto', options: \[\s*\{ value: 'auto'[\s\S]{0,120}\{ value: 'headless'/.test(ss) && /noDisplayMode: noDisplayMode\(\)/.test(fs.readFileSync(path.join(REPO, 'src/server/browser-keeper.js'), 'utf8')), 'WIRING: the setting browser.noDisplayMode (auto default | headless) — the keeper reads it at every launch and hands it to a paired machine');
   ok(/'browser\.headed': \{[\s\S]{0,1600}fact: 'browser-display',/.test(ss) && /if \(schema\.fact === 'browser-display'\) this\._renderDisplayFact\(info\);/.test(su) && /fetchJson\('\/api\/browser\/display'\)/.test(su), 'WIRING: Settings → Agent browser: the read-only line under "Show the agent browser window"');
   ok(['.settings-row-fact', '.browser-live-display-note', '.brsw-display', '.bprof-display'].every((c) => css.includes(c + ' {')), 'each line has its own rule (theme tokens only)');
@@ -1005,19 +1005,19 @@ console.log('— B-bcf8 (r4256): a still picture of the live view is told to the
     const quiet = { log() {}, info() {}, warn() {}, error() {} }, sent = [];
     const kk = Kmod.create({ dataDir, homeDir: root, env: () => ({ PATH: path.join(root, 'nobin'), HOME: root }), install: false, log: quiet, now: () => NOW_P, tickMs: 3600e3,
       serverSetting: (k) => (k === 'browser.idlePaintFreeze' ? true : undefined), daemonTable: async () => [], broadcast: (m) => { if (m && m.type === 'browser-profiles-updated') sent.push(m); } });
-    let still = {}, later = null; const asked = [];
+    let still = {}, later = null, frames = {}; const asked = [];   // (B-5f2e: `frames` = what the watch says of a frame's sign-in per tab)
     kk.setPaintWatch({ paintFacts: () => ({ lastVerbAt: NOW_P - 5000, busy: false, frozen: false }), freezePaint: async () => ({ ok: false }), thawPaint: async () => ({ ok: true }),
-      stillTabs: () => still, recheckLeft: (pid) => { asked.push(pid); const l = later; later = null; return new Promise((res) => setTimeout(() => { if (l) still = l; res({ ok: true, cleared: l ? 1 : 0 }); }, 20)); } });
+      frameFillsOf: () => frames, stillTabs: () => still, recheckLeft: (pid) => { asked.push(pid); const l = later; later = null; return new Promise((res) => setTimeout(() => { if (l) still = l; res({ ok: true, cleared: l ? 1 : 0 }); }, 20)); } });
     const seenP = !!kk.profile('bp-000000c2');   // the registry read first, as a hub's boot has it (a keeper loads it at its first read; a sweep before that sees no browser)
     if (viewers) kk.noteViewers('vs-bp-000000c2', 'bp-000000c2', viewers);
     const rows = [];
     try {
       for (const s of steps) {
-        still = s.still; later = s.later || null; const n0 = sent.length;
+        still = s.still; later = s.later || null; frames = s.frames || {}; const n0 = sent.length;
         await kk.sweepIdlePaint(NOW_P); await new Promise((r) => setTimeout(r, 60));
         const b = kk.list().browsers['bp-000000c2'] || {};
         const ag = lease ? ((kk.statusFor('bk-000000c2') || {}).leases || [])[0] || null : null;
-        rows.push({ agent: lease ? { row: !!(ag && ag.browser), paint: !!(ag && ag.browser && 'paint' in ag.browser) } : null, pushed: sent.length - n0, paint: b.paint === undefined ? 'NO FIELD' : b.paint, pushedPaint: sent.length > n0 ? ((sent[sent.length - 1].browsers || {})['bp-000000c2'] || {}).paint || null : null });
+        rows.push({ framed: b.framed === undefined ? 'NO FIELD' : b.framed, agentFramed: lease ? !!(ag && ag.browser && 'framed' in ag.browser) : null, agent: lease ? { row: !!(ag && ag.browser), paint: !!(ag && ag.browser && 'paint' in ag.browser) } : null, pushed: sent.length - n0, paint: b.paint === undefined ? 'NO FIELD' : b.paint, pushedPaint: sent.length > n0 ? ((sent[sent.length - 1].browsers || {})['bp-000000c2'] || {}).paint || null : null });
       }
     } finally { kk.shutdown(); }
     return { rows, asked: asked.length, seen: seenP };
@@ -1038,10 +1038,18 @@ console.log('— B-bcf8 (r4256): a still picture of the live view is told to the
   const pa = await paintKeeper(KP, [{ still: { [TA]: 'show-left' } }], { lease: true });
   const judgeAgent = (r) => !!r && J(r.rows[0].paint) === J({ [TA]: 'show-left' }) && !!r.rows[0].agent && r.rows[0].agent.row === true && r.rows[0].agent.paint === false;
   ok(judgeAgent(pa), 'B-bcf8 r4297 (part 2): the field is the PAGE\'s — while a code stands the person\'s digest carries it and the agent\'s own status answer (its lease\'s browser) does not (a code that comes and goes would tell an agent a person watches)', pa.rows);
+  // B-5f2e (r5723 MUST 2; r5747): A FRAME's SIGN-IN LINE is the PERSON's — the person's digest carries it (web origins only, the account, the
+  // ceiling; anything else the watch hands is dropped), pushed when it comes and when it goes; the agent's own status answer never carries it
+  const FR1 = { [TA]: { site: 'https://idp.example.test', top: 'https://shop.example.test', user: 'u@example.test', until: NOW_P + 60000 }, [TB]: { site: 'https://bank.example/login?x=1', top: 'https://shop.example.test', user: 'u', until: 1 } };
+  const FSTEPS = [{ still: {}, frames: FR1 }, { still: {}, frames: {} }];
+  const judgeFramed = (r) => !!r && J(r.rows[0].framed) === J({ [TA]: FR1[TA] }) && r.rows[0].agentFramed === false && r.rows[0].pushed === 1 && r.rows[1].framed === null && r.rows[1].pushed === 1;
+  const pfr = await paintKeeper(KP, FSTEPS, { lease: true });
+  ok(judgeFramed(pfr), 'B-5f2e (r5723 MUST 2): the person\'s digest carries a frame\'s sign-in line (its site and page as web origins, the account, the ceiling; a site that is no web origin is dropped), pushed when it comes and goes — and the agent\'s own status answer never carries it', pfr.rows.map((x) => ({ framed: x.framed, agent: x.agentFramed, pushed: x.pushed })));
   // the reds: today's record (no `paint`), a keeper that pushes at every tick, a keeper that carries the watch's map as it comes
   const MPB = mutantCopies('browser-display-paint', REPO), ksrcB = fs.readFileSync(path.join(REPO, 'src/server/browser-keeper.js'), 'utf8');
   const PANCH = ', paint: paintOf(rec.profileId) /* B-bcf8 (r4256): the still tabs, codes and ids only */', TANCH = '    pushPaintIfMoved(); // B-bcf8 (r4256)', RANCHB = "if (/^[0-9A-Fa-f]{16,64}$/.test(id) && (code === 'thaw-unread' || code === 'show-owed' || code === 'show-left')) out[id.toUpperCase()] = code;";
-  const AANCHB = 'const { launchEnv, paint, ...rest } = v;', VANCHB = 'if (vw.n > 0 && !f.busy && !f.frozen && typeof paintWatch.recheckLeft';
+  const AANCHB = 'const { launchEnv, paint, framed, ...rest } = v;',   // (B-5f2e r5747: the agent's view drops the person's frame line too)
+  VANCHB = 'if (vw.n > 0 && !f.busy && !f.frozen && typeof paintWatch.recheckLeft';
   const anchB = [[PANCH, 'the digest field'], [TANCH, 'the push when it moved'], [RANCHB, 'codes and ids only'], [AANCHB, 'the agent\'s view drops it'], [VANCHB, 'the recheck only while watched']].filter(([a]) => !ksrcB.includes(a)).map(([, n]) => n);
   ok(anchB.length === 0, 'the anchors of the B-bcf8 keeper controls are in the source (src/server/browser-keeper.js)', anchB);
   const KnoP = anchB.length ? null : MPB.load('src/server/browser-keeper.js', anchored(ksrcB, ', paint: paintOf(rec.profileId) /* B-bcf8 (r4256): the still tabs, codes and ids only */', '', 'B-bcf8 control: the record as it is today (no paint)'), 'bcf8-no-paint');
@@ -1056,6 +1064,11 @@ console.log('— B-bcf8 (r4256): a still picture of the live view is told to the
   ok(!judgePriv(cR), 'CONTROL (the watch\'s map carried as it comes): an address and a page title ride the digest — RED', cR.rows[0].paint);
   ok(!judgeAgent(cA) && cA.rows[0].agent && cA.rows[0].agent.paint === true, 'CONTROL (r4297: the agent\'s view spread as before): the code rides into the agent\'s own status — RED', cA.rows[0].agent);
   ok(cN.asked === 1, 'CONTROL (the recheck asked with nobody watching): the sweep reads a left tab no person looks at — RED against the leg above (never asked alone)', { asked: cN.asked });
+  const Kfr = MPB.load('src/server/browser-keeper.js', anchored(ksrcB, AANCHB, 'const { launchEnv, paint, ...rest } = v;', 'B-5f2e control: the agent\'s view with the frame line'), 'b5f2e-agent-sees-framed');   // stale-pins: kept — the agent view's line before B-5f2e, planted back as this control
+  const Kfraw = MPB.load('src/server/browser-keeper.js', anchored(ksrcB, 'if (/^[0-9A-Fa-f]{16,64}$/.test(id) && f && web(f.site)) out[id.toUpperCase()] = {', 'if (f) out[id.toUpperCase()] = {', 'B-5f2e control: the watch\'s frame map carried as it comes'), 'b5f2e-framed-raw');
+  const [cF, cFr] = await Promise.all([paintKeeper(Kfr, FSTEPS, { lease: true }), paintKeeper(Kfraw, FSTEPS, { lease: true })]);
+  ok(!judgeFramed(cF) && cF.rows[0].agentFramed === true, 'CONTROL (B-5f2e: the agent\'s view keeps the frame line): the person\'s sites ride into the agent\'s own status — RED', cF.rows[0]);
+  ok(!judgeFramed(cFr) && /bank\.example/.test(J(cFr.rows[0].framed)) === false && Object.keys(cFr.rows[0].framed || {}).length === 2, 'CONTROL (B-5f2e: the watch\'s frame map carried as it comes): a row whose site is no web origin rides the digest — RED', cFr.rows[0].framed);
   for (const r of copiesCensus(MPB.files, MPB.dir, REPO, { label: 'B-bcf8 control: ' })) ok(r.pass, r.name, r.detail);
   }
 }

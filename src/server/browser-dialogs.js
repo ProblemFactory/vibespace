@@ -1313,8 +1313,18 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
     const lf = e && e.liveFill;
     if (!lf || !lf.frame) return { ok: true, cleared: false };
     const svs = [...new Set([...scrubValuesForLogin(w.profileId, lf.loginId, lf.also), ...((LF().valuesForTarget?.(secretKeyOf(e, lf), lf.isoContextId || 0)) || [])])].filter((x) => typeof x === 'string' && x);
-    if (svs.length && docSidOf(e, lf)) await LF().wipeTabTypedInputs({ call: (m, p) => call(w, m, p, docSidOf(e, lf), 1500), targetId: secretKeyOf(e, lf), contextId: lf.isoContextId || 0, secretValues: svs, allowTypedHeuristic: false, maxScanPositions: wipeMaxScanPositions }).catch(() => null);
-    if (e.liveFill === lf) clearLiveFillOnTab(w, e, 'person-cleared', { audit: true });
+    const wr = svs.length && docSidOf(e, lf) ? await LF().wipeTabTypedInputs({ call: (m, p) => call(w, m, p, docSidOf(e, lf), 1500), frameId: lf.frame.tid ? '' : lf.frame.frameId, targetId: secretKeyOf(e, lf), contextId: lf.isoContextId || 0, secretValues: svs, allowTypedHeuristic: false, maxScanPositions: wipeMaxScanPositions }).catch(() => null) : null;
+    if (e.liveFill !== lf) return { ok: true, cleared: true };   // (the fill ended on its own road meanwhile)
+    if (!(wr && wr.ok === true && wr.verifiedEmpty === true)) {   // r5747 MUST 1: NOT VERIFIED — held, never «cleared»: the frame's lock and fence stay
+      lf.unknownTyped = true; lf.holdReason = BL().HOLD_UNKNOWN_TYPED;
+      if (e.liveFillTimer) { clearTimeout(e.liveFillTimer); e.liveFillTimer = null; }   // (an unknown-typed hold ends when the tab leaves the page)
+      recordFenceAudit(w.profileId, lf, 'person-clear-unverified');
+      syncTabCredIntercept(w, e);
+      syncPersistedLoginFences(w.profileId);
+      try { keeper?.pushPaintIfMoved?.(); } catch { /* the sweep's tick */ }
+      return { ok: false, code: 'login_check_failed', error: 'VibeSpace could not make sure what was typed in the frame is gone — reload or leave the page, or close the tab; until then the agent waits' };
+    }
+    clearLiveFillOnTab(w, e, 'person-cleared', { audit: true });
     return { ok: true, cleared: true };
   }
   function stillTabs(profileId) {
@@ -4527,6 +4537,7 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
             }
             const wr = await Promise.resolve().then(() => LF().wipeTabTypedInputs({
               call: (m, p) => call(w, m, p, docSidOf(e, lf), 1500),
+              frameId: lf.frame && !lf.frame.tid ? lf.frame.frameId : '',   // r5747 (d)
               oopFrames: (ids, fn) => inspectOopIframes(w, ids, fn),
               targetId: secretKeyOf(e, lf),
               contextId: lf.isoContextId || 0,
@@ -4600,6 +4611,7 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
                 preTargets = guardPreTargets;
                 const wr = await Promise.resolve().then(() => LF().wipeTabTypedInputs({
                   call: (m, p) => call(w, m, p, docSidOf(e, lf), 1500),
+                  frameId: lf.frame && !lf.frame.tid ? lf.frame.frameId : '',   // r5747 (d)
                   oopFrames: (ids, fn) => inspectOopIframes(w, ids, fn),
                   targetId: secretKeyOf(e, lf),
                   contextId: lf.isoContextId || 0,
@@ -4623,6 +4635,7 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
                 }
                 const wr = await Promise.resolve().then(() => LF().wipeTabTypedInputs({
                   call: (m, p) => call(w, m, p, docSidOf(e, lf), 1500),
+                  frameId: lf.frame && !lf.frame.tid ? lf.frame.frameId : '',   // r5747 (d)
                   oopFrames: (ids, fn) => inspectOopIframes(w, ids, fn),
                   targetId: secretKeyOf(e, lf),
                   contextId: lf.isoContextId || 0,
@@ -4756,7 +4769,7 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
         handledTids.add(e.targetId);
         if (entry.liveFill && entry.liveFill.frame) {   // B-5f2e (the default said to 主开发): a frame's fill is NOT armed again
           const r = await endFrameFillAfterReturn(w, e, entry.liveFill);
-          if (r !== 'ended') { armLiveFillOnTab(w, e, { ...entry.liveFill, frame: null, targetId: e.targetId, isoContextId: 0, credSigs: [], unknownTyped: true, holdReason: BL().HOLD_UNKNOWN_TYPED }, { persist: false, noTimer: true }); keepLfTids.add(String(e.targetId)); await syncTabFetchMode(w, e); }
+          if (r !== 'ended') { armLiveFillOnTab(w, e, { ...entry.liveFill, frame: entry.liveFill.frame ? { ...entry.liveFill.frame, sid: null } : null, targetId: e.targetId, isoContextId: 0, credSigs: [], unknownTyped: true, holdReason: BL().HOLD_UNKNOWN_TYPED }, { persist: false, noTimer: true }); keepLfTids.add(String(e.targetId)); await syncTabFetchMode(w, e); }
           continue;
         }
         if (!sameDocument(entry.docId, e.docId)) {
@@ -5263,17 +5276,22 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
       if (!fi.ok) return fi.opaque ? unreadable(fi.code === 'origin_mismatch' ? 'an opaque origin' : 'its readings did not answer') : said('login_phishing', `the frame's address (${fi.browserOrigin || 'none'}) and its document's origin disagree — nothing was filled`);
       return { ok: true, sid: e.sid, frameTid: null, frameId, iso: fi, url: () => String(fi.url || '') };
     }
-    const a = await call(w, 'Target.attachToTarget', { targetId: ftid, flatten: true }, null, 2000);
-    const sid = a && !a.timeout && !a.error && a.result && a.result.sessionId ? String(a.result.sessionId) : '';
-    if (!sid) return unreadable('its frame could not be attached');
-    if (!w.frameSessions) w.frameSessions = new Map();
-    w.frameSessions.set(sid, { tab: e.targetId, frameTid: ftid });
-    w.sessions.set(sid, e.targetId);
-    const pe = await call(w, 'Page.enable', {}, sid, 1500);   // (its navigation — its submit — is heard)
-    if (!pe || pe.timeout || pe.error) { releaseFrameSession(w, e, sid); return unreadable('its frame did not answer'); }
+    const lfF = e.liveFill && e.liveFill.frame;   // r5747 (f): the frame's fill already holds a session of this frame — the same one serves
+    const reuse = Boolean(lfF && lfF.tid === ftid && lfF.sid && w.frameSessions && w.frameSessions.has(lfF.sid));
+    let sid = reuse ? lfF.sid : '';
+    if (!reuse) {
+      const a = await call(w, 'Target.attachToTarget', { targetId: ftid, flatten: true }, null, 2000);
+      sid = a && !a.timeout && !a.error && a.result && a.result.sessionId ? String(a.result.sessionId) : '';
+      if (!sid) return unreadable('its frame could not be attached');
+      if (!w.frameSessions) w.frameSessions = new Map();
+      w.frameSessions.set(sid, { tab: e.targetId, frameTid: ftid });
+      w.sessions.set(sid, e.targetId);
+      const pe = await call(w, 'Page.enable', {}, sid, 1500);   // (its navigation — its submit — is heard)
+      if (!pe || pe.timeout || pe.error) { releaseFrameSession(w, e, sid); return unreadable('its frame did not answer'); }
+    }
     const fi = await LF().openIsolatedOrigin({ call: (m, p) => callForFill(m, p, sid), browserCall: (m, p) => callForFill(m, p, null), targetId: ftid, trackedUrl: () => String(((w.frameTargets && w.frameTargets.get(ftid)) || {}).url || '') });
-    if (!fi.ok) { releaseFrameSession(w, e, sid); return fi.opaque || !fi.mismatch ? unreadable(fi.mismatch ? 'an opaque origin' : 'its readings did not answer') : said('login_phishing', `the frame's address (${fi.browserOrigin || 'none'}) and its document's origin disagree — nothing was filled`); }
-    if (fi.topFrameId !== frameId) { releaseFrameSession(w, e, sid); return unreadable('another document than the field\'s'); }
+    if (!fi.ok) { if (!reuse) releaseFrameSession(w, e, sid); return fi.opaque || !fi.mismatch ? unreadable(fi.mismatch ? 'an opaque origin' : 'its readings did not answer') : said('login_phishing', `the frame's address (${fi.browserOrigin || 'none'}) and its document's origin disagree — nothing was filled`); }
+    if (fi.topFrameId !== frameId) { if (!reuse) releaseFrameSession(w, e, sid); return unreadable('another document than the field\'s'); }
     return { ok: true, sid, frameTid: ftid, frameId, iso: fi, url: () => String(((w.frameTargets && w.frameTargets.get(ftid)) || {}).url || fi.url || '') };
   }
   /** The watch's socket came back while a frame's fill stood (B-5f2e default, said to 主开发 at the build): it is NOT armed again. The
@@ -5289,7 +5307,7 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
         if (has) { const a = await call(w, 'Target.attachToTarget', { targetId: String(f.tid), flatten: true }, null, 2000); sid = a && a.result && a.result.sessionId ? String(a.result.sessionId) : null; attached = Boolean(sid); } else gone = true;
       } else sid = e.sid;
       const svs = [...new Set([...scrubValuesForLogin(w.profileId, lf0.loginId, lf0.also), ...((LF().valuesForTarget?.(key, 0)) || [])])].filter((x) => typeof x === 'string' && x);
-      const wr = sid && svs.length ? await LF().wipeTabTypedInputs({ call: (m, prm) => call(w, m, prm, sid, 1500), targetId: key, contextId: 0, secretValues: svs, allowTypedHeuristic: false, maxScanPositions: wipeMaxScanPositions }).catch(() => null) : null;
+      const wr = sid && svs.length ? await LF().wipeTabTypedInputs({ call: (m, prm) => call(w, m, prm, sid, 1500), frameId: f.tid ? '' : String(f.frameId || ''), targetId: key, contextId: 0, secretValues: svs, allowTypedHeuristic: false, maxScanPositions: wipeMaxScanPositions }).catch(() => null) : null;
       verified = Boolean(wr && wr.ok === true && wr.verifiedEmpty === true);
     } catch { /* best effort: the fill ends whatever the wipe answered */ }
     if (attached) settle(call(w, 'Target.detachFromTarget', { sessionId: sid }, null, 1500));
@@ -5836,7 +5854,7 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
         if (!fo.ok) return fo;
         frameRoad = fo;
         if (e.liveFill && !(e.liveFill.frame && e.liveFill.frame.frameId === fo.frameId)) return { ok: false, code: 'login_fill_live', error: 'another sign-in filled on this tab is still unsubmitted — nothing was filled in the frame; the user submits it first' };
-        e.frameFx = fo.sid !== e.sid ? { sid: fo.sid, mode: null, netOn: false } : null;
+        e.frameFx = fo.sid !== e.sid ? (e.frameFx && e.frameFx.sid === fo.sid ? e.frameFx : { sid: fo.sid, mode: null, netOn: false }) : null;   // (r5747 (f): the same session keeps its fence)
         if (myActiveFill) myActiveFill.frame = { tid: fo.frameTid, sid: fo.sid, frameId: fo.frameId };
         const fmF = myActiveFill ? await syncTabFetchMode(w, e) : { ok: true };
         if (myActiveFill && !fenceConfirmed(fmF, false)) return { ok: false, code: 'login_fence_unavailable', error: `refused to fill without active request interception on the frame (${(fmF && fmF.fenceErr) || 'Fetch.enable not confirmed'}) — nothing was filled` };
@@ -5858,7 +5876,7 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
       targetId: frameRoad && frameRoad.frameTid ? frameRoad.frameTid : e.targetId,
       trackedUrl: frameRoad ? () => frameRoad.url() : () => tabLoginUrlOf(e),
       iso: frameRoad ? frameRoad.iso : iso,
-      frameRoad: Boolean(frameRoad),   // B-5f2e (r5720)
+      frameRoad: frameRoad ? (frameRoad.frameTid ? 'own-process' : 'tab-process') : false,   // B-5f2e (r5720); r5747 (b): the tab-process road asks the page's focus
       profileId: pid,
       origin: pre.origin,
       target: tgtStr,
@@ -6004,6 +6022,7 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
         ];
         const wr = await Promise.resolve().then(() => LF().wipeTabTypedInputs({
           call: (m, p) => call(w, m, p, frameRoad ? frameRoad.sid : e.sid, 1500),
+          frameId: frameRoad && !frameRoad.frameTid ? frameRoad.frameId : '',   // r5747 (d)
           oopFrames: (ids, fn) => inspectOopIframes(w, ids, fn),
           targetId: frameRoad && frameRoad.frameTid ? frameRoad.frameTid : e.targetId,
           contextId: Number(res && res.contextId) || (e.liveFill && e.liveFill.isoContextId) || 0,

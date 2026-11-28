@@ -758,7 +758,7 @@ function verifyTargetNodeExpr(slot, secret) {
   })()`;
 }
 
-function armAndPrepareTargetExpr(slot, secret) {
+function armAndPrepareTargetExpr(slot, secret, needDocFocus = false) {   // r5747 (b): a frame of the tab's process — its document must hold the focus
   const wantSecretPw = Boolean(secret && slot !== 'otp');
   const wantOtp = slot === 'otp';
   return `(async () => {
@@ -999,12 +999,16 @@ function armAndPrepareTargetExpr(slot, secret) {
       if (typeof window.vsFocusGuardCleanup === 'function') { try { window.vsFocusGuardCleanup(); } catch {} window.vsFocusGuardCleanup = null; }
       return { ok: false, code: 'login_form_changed', why: 'focus_stolen', error: 'focus moved away from the target node before typing — nothing was typed' };
     }
+    if (${JSON.stringify(Boolean(needDocFocus))} && !(typeof document.hasFocus === 'function' && document.hasFocus())) {   // r5747 (b): the page's focus is NOT in this frame — typed text would go where it is
+      if (typeof window.vsFocusGuardCleanup === 'function') { try { window.vsFocusGuardCleanup(); } catch {} window.vsFocusGuardCleanup = null; }
+      return { ok: false, code: 'login_form_changed', why: 'frame_not_focused', error: 'the page\'s focus is not in the frame the field sits in — nothing was typed' };
+    }
 
     return { ok: true, framesArmed: savedFrames.length };
   })()`;
 }
 
-function finalizeTargetExpr(slot, secret, fSalt, wantHash, wantUserLen = null) {
+function finalizeTargetExpr(slot, secret, fSalt, wantHash, wantUserLen = null, needDocFocus = false) {
   const wantSecretPw = Boolean(secret && slot !== 'otp');
   const isSecret = Boolean(secret);
   const checkExpr = isSecret
@@ -1037,6 +1041,7 @@ function finalizeTargetExpr(slot, secret, fSalt, wantHash, wantUserLen = null) {
       if (act && act !== el) wipeNode(act);
       return { ok: false, code: !activeOk ? 'focus_moved' : 'field_cleared' };
     }
+    if (${JSON.stringify(Boolean(needDocFocus))} && !(typeof document.hasFocus === 'function' && document.hasFocus())) { wipeNode(el); return { ok: false, code: 'focus_moved' }; }   // r5747 (b): asked at the end too
     if (el.dispatchEvent) el.dispatchEvent(new Event('change', { bubbles: true }));
     const matchAfter = ${checkExpr};
     if (!matchAfter) {
@@ -1866,7 +1871,7 @@ async function fillVaultElement({
       }
     }
 
-    const prep = await evalInWorld(send, ctxId, armAndPrepareTargetExpr(slot, secret), { awaitPromise: true });
+    const prep = await evalInWorld(send, ctxId, armAndPrepareTargetExpr(slot, secret, frameRoad === 'tab-process'), { awaitPromise: true });
     if (!prep || !prep.ok) {
       val = '';
       await evalInWorld(send, ctxId, WIPE_FAILED_FILL_EXPR);
@@ -1940,7 +1945,7 @@ async function fillVaultElement({
       return { ok: false, code: 'login_form_changed', error: 'browser rejected typing into the target element', attemptedInsert, insUncertain: Boolean(!ins || ins.timeout), contextId: ctxId };
     }
 
-    const fin = await evalInWorld(send, ctxId, finalizeTargetExpr(slot, secret, fSalt, wantHash, wantUserLen));
+    const fin = await evalInWorld(send, ctxId, finalizeTargetExpr(slot, secret, fSalt, wantHash, wantUserLen, frameRoad === 'tab-process'));
     if (!fin || !fin.ok) {
       await evalInWorld(send, ctxId, WIPE_FAILED_FILL_EXPR);
       const why = (fin && fin.code) || 'field_cleared';
@@ -1996,7 +2001,7 @@ async function filledBoxHolds({ call, sessionId = undefined, contextId = 0, secr
   return { ok: true, holding: Number(v.holding), touched: Number(v.touched) };
 }
 
-async function wipeTabTypedInputs({ call, oopFrames = null, sessionId = undefined, targetId = null, contextId = 0, secretValues = null, wholeOnlyValues = null, prebuiltTargets = null, allowTypedHeuristic = true, maxScanPositions = DEFAULT_MAX_SCAN_POSITIONS } = {}) {
+async function wipeTabTypedInputs({ call, frameId = '', oopFrames = null, sessionId = undefined, targetId = null, contextId = 0, secretValues = null, wholeOnlyValues = null, prebuiltTargets = null, allowTypedHeuristic = true, maxScanPositions = DEFAULT_MAX_SCAN_POSITIONS } = {}) {
   if (typeof call !== 'function') return { ok: false, wiped: 0, verifiedEmpty: false };
   const send = makeSend(call, null, sessionId);
   const ctxKey = String(targetId || sessionId || '');
@@ -2019,7 +2024,7 @@ async function wipeTabTypedInputs({ call, oopFrames = null, sessionId = undefine
   if (!validWipeRes(res) && !timedOut) {
     const ftRes = await send('Page.getFrameTree', {});
     ft = ftRes && !ftRes.timeout && !ftRes.error && ftRes.result ? ftRes.result.frameTree : null;
-    const fid = (ft && ft.frame && ft.frame.id) || '';
+    const fid = String(frameId || '') || (ft && ft.frame && ft.frame.id) || '';   // r5747 (d): a frame's fill is wiped in THE FRAME, never the top as a fallback
     if (!fid) return { ok: false, wiped: 0, verifiedEmpty: false };
     const iwRes = await send('Page.createIsolatedWorld', { frameId: String(fid), worldName: WORLD_NAME, grantUniveralAccess: false });
     const ctxId = iwRes && !iwRes.timeout && !iwRes.error && iwRes.result ? Number(iwRes.result.executionContextId) : 0;
@@ -2030,7 +2035,7 @@ async function wipeTabTypedInputs({ call, oopFrames = null, sessionId = undefine
   let totalWiped = Number(res.wiped) || 0;
   let totalRem = Number(res.remaining);
   let anyTooMuch = Boolean(res.tooMuchText);
-  if (res.hasFrames && targets.length > 0) {
+  if (res.hasFrames && targets.length > 0 && !frameId) {   // (r5747 (d): a frame's own wipe walks nothing else)
     if (!ft) {
       const ftRes = await send('Page.getFrameTree', {});
       ft = ftRes && !ftRes.timeout && !ftRes.error && ftRes.result ? ftRes.result.frameTree : null;

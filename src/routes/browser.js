@@ -501,7 +501,7 @@ function attachAnswer(r, { cdp = false, agent = null } = {}) {
  *  path) and a path choice by kind only (versions cross to an agent, paths never; the keeper's `agentBrowserView` rule). */
 function agentBrowserOf(b) {
   if (!b || typeof b !== 'object') return b;
-  const { launchEnv, ...rest } = b; // eslint-disable-line no-unused-vars
+  const { launchEnv, paint, framed, ...rest } = b; // eslint-disable-line no-unused-vars — r5747 (lens two): `paint` and `framed` are the PERSON's (the live view's lines), never another conversation's answer
   // verify r2 (H1): the CLI the browser runs, by VERSION (the agent's CLI finds that version on its own machine) + the words
   // when it left this machine — never the program's path
   const cli = b.cli && typeof b.cli === 'object' && b.cli.version ? { version: String(b.cli.version), ...(typeof b.cli.gone === 'string' ? { gone: b.cli.gone } : {}), ...(b.cli.checking ? { checking: true } : {}) } : null; // B-7a30: not judged yet ⇒ said
@@ -748,7 +748,7 @@ router.post('/api/browser/profiles/:id/frame-fill/clear', async (req, res) => {
   const D = ctx.dialogs;
   const tid = typeof (req.body || {}).targetId === 'string' ? req.body.targetId.slice(0, 64) : '';
   if (!D || typeof D.clearFrameFillByPerson !== 'function' || !/^[0-9A-Fa-f]{8,64}$/.test(tid)) return res.status(400).json({ error: 'which tab', code: 'bad-request' });
-  try { res.json(await D.clearFrameFillByPerson(req.params.id, tid)); } catch (e) { fail(res, e); }
+  try { const r = await D.clearFrameFillByPerson(req.params.id, tid); res.status(r && r.ok === false ? (STATUS[r.code] || 409) : 200).json(r); } catch (e) { fail(res, e); }   // (r5747 MUST 1: an unverified wipe answers its code, never «cleared»)
 });
 // ── BROWSE YOURSELF (B-6ae8, the owner 2026-09-28: "我其实也相当于是一个agent而已") — cookie-only, no agent twin ──
 const HUMAN_KEY_RE = /^hu-[0-9a-f]{8}$/;

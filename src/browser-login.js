@@ -905,18 +905,23 @@ function liveFillAllowsVerb(verb, argv = []) {
 /** B-5f2e (r5720 line 5): while a FRAME's fill stands, the agent may leave the page or the tab — never act inside it (the submit is
  *  the person's). These are the verbs that lift or leave; every other verb waits. */
 const FRAME_FILL_ALLOW_VERBS = Object.freeze(['open', 'goto', 'navigate', 'back', 'forward', 'reload', 'tab', 'wait', 'close', 'stop']);
-function frameFillAllowsVerb(v, parts) { return FRAME_FILL_ALLOW_VERBS.includes(v) && (v !== 'tab' || liveFillAllowsVerb(v, parts)); }
+function frameFillAllowsVerb(v, parts) { return FRAME_FILL_ALLOW_VERBS.includes(v) && ((v !== 'tab' && v !== 'wait') || liveFillAllowsVerb(v, parts)); }   // (r5747 (a): a `wait --fn`/`--text` is refused as under the release's hold)
+/** r5747 (e): a VAULT fill is the fill road's own (it fills the SAME frame only, judged there) — never the agent's own typing. */
+function isVaultFill(v, parts) { return v === 'fill' && Array.isArray(parts) && parts.some((x) => str(x) === '--vault' || str(x).startsWith('--vault=')); }
 function liveFillVerdict({ verb = '', argv = [], batchVerbs = null, origin = '', holdReason = '', frame = null } = {}) {
   const v = str(verb).trim().toLowerCase();
-  if (frame && frame.origin && !holdReason) {   // B-5f2e (r5720 line 5; r5723 MUST 1): THE PERSON PRESSES ITS SIGN-IN
+  const framed = Boolean(frame && frame.origin);
+  if (framed) {   // B-5f2e (r5720 line 5; r5723 MUST 1; r5747 (c)): THE PERSON PRESSES ITS SIGN-IN — held or not, nothing inside the tab
     const allowed = v === 'batch'
       ? Array.isArray(batchVerbs) && batchVerbs.length > 0 && batchVerbs.every((line) => { const parts = str(line).trim().split(/\s+/).filter(Boolean); return parts.length > 0 && frameFillAllowsVerb(parts[0].toLowerCase(), parts); })
-      : frameFillAllowsVerb(v, Array.isArray(argv) ? argv : []);
+      : (frameFillAllowsVerb(v, Array.isArray(argv) ? argv : []) || isVaultFill(v, Array.isArray(argv) ? argv : []));
     if (allowed) return { ok: true };
+  }
+  if (framed && !holdReason) {
     const mins = Math.max(1, Math.ceil((Number(frame.leftMs) || 0) / 60000));
     return no('login_frame_person_submits', `refused "${str(verb || 'command')}": the sign-in in a frame of ${str(frame.top || 'this page')} (${str(frame.origin)}) was filled from the vault, and the user presses its sign-in in the live view — your clicks, keys and reads in this tab wait until that frame's page goes (its submit), the tab leaves the page or closes, or the fill ends (at most ${mins} more minute${mins === 1 ? '' : 's'}); open or switch to another tab meanwhile`);
   }
-  if (v === 'batch') {
+  if (framed) { /* a frame's HELD fill: the hold's own words below; the release's admission below is a top page's */ } else if (v === 'batch') {
     if (Array.isArray(batchVerbs) && batchVerbs.length > 0 && batchVerbs.every((line) => {
       const parts = str(line).trim().split(/\s+/).filter(Boolean);
       return parts.length > 0 && liveFillAllowsVerb(parts[0], parts);
@@ -1190,6 +1195,7 @@ module.exports = {
   newRecord, mintChangeRecord, confirmPendingRecord, discardPendingRecord, ownerUpdatedRecord, previousSwappedRecord, totpBoundRecord,
   shouldRemindPending, pendingRemindKey,
   generatePassword, parseVaultFillSpec, fillVerdict,
-  liveFillAllowsVerb, liveFillVerdict, postLiftOutcomeVerdict,
+  liveFillAllowsVerb, liveFillVerdict, FRAME_FILL_ALLOW_VERBS, // B-5f2e: the frame lock's leaving verbs (a pure table in test-browser-login)
+  postLiftOutcomeVerdict,
   loginText, noticeWords,
 };
