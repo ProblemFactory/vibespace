@@ -948,7 +948,8 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
       version: s.version,   // the store's change count (dirty() bumps it): a caller tells «changed since» by it (the boot's migrations)
       // round 3: maxAgeMs is MEASURED (the oldest change's age when a write of it landed, or the one still owed now) —
       // never the designed bound; the bound the queue keeps is store-pace.js's, in writes
-      gapMs: Math.max(P.minGapMs(s.bytes, pace), Math.round(s.lastMs)), maxAgeMs: Math.round(Math.max(s.ageMaxMs || 0, s.dirty ? t - s.dirtySince : 0)), urgent: !!s.urgent }));
+      gapMs: Math.max(P.minGapMs(s.bytes, pace), Math.round(s.lastMs)), maxAgeMs: Math.round(Math.max(s.ageMaxMs || 0, s.dirty ? t - s.dirtySince : 0)), urgent: !!s.urgent,
+      later: !!s.later, lane: s.lane || null, appends: !!s.appends }));   // r5897: the order's own facts of a store (a «later» answer, the lane it is the store of, an append in this life) — the slow-storage series reads them
   }
   const modeOf = (l) => (l.mainOnly ? 'main' : l.worker ? 'thread' : 'idle');
   const mode = () => modeOf(LW);   // the whole-write lane's (every store's but the appends)

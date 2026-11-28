@@ -490,7 +490,18 @@ if (!OTHER && leg('i')) {
     await sleep(3000);
     // the channels engine answers marks first (its 22 MB index loaded): one mark awaited, then the scene
     let warm = 0; for (let k = 0; k < 20 && warm !== 200; k++) { warm = await req('POST', `/api/channels/agents/${h.seed.ids[30]}/read`, { at: Date.now() }); if (warm !== 200) await sleep(500); }
-    await sleep(2500);   // that mark's own writes settle
+    // r5897 (law 9 — the scene by a FACT, never a wait): the journal must be the APPEND lane's store in this life before the scene, so
+    // the probed act's line is an append. A journal's first write after a start can be a WHOLE write (the store is then the whole lane's
+    // until it appends once — the writer's order since r5776 can bring that whole write right before the scene): warm marks until the
+    // writer's own record (the preload's dump) says the journal appended, settled; else the scene is not formed — a named skip
+    const jRow = () => { const sl = slowOf(h); return sl && (sl.writer || []).find((x) => /channels\/index-acts\.ndjson$/.test(x.file)); };
+    let appended = false, warmMarks = 1;
+    for (let k = 0; k < 6 && !appended; k++) {
+      await sleep(1200);   // the preload's dump is at most 1 s old after it
+      const jr = jRow(); appended = !!(jr && jr.appends && jr.lane === 'A' && !jr.dirty && !jr.inflight);
+      if (!appended) { warmMarks++; await req('POST', `/api/channels/agents/${h.seed.ids[30]}/read`, { at: Date.now() }); }
+    }
+    if (!appended) { await stopHub(h, 'SIGKILL', 2000); return { skip: `the journal never appended in this life after ${warmMarks} warm marks (the writer's own record: ${JSON.stringify(jRow() || null)})` }; }
     const id = h.seed.ids[31], at = Date.now() + 9;
     req('POST', '/api/session-status', { sessionKey: 'crash-probe', state: 'working', reason: 'the crash path' });   // its durable write: in flight
     await sleep(40);
@@ -519,20 +530,21 @@ if (!OTHER && leg('i')) {
   }
   };
   const r = await crashScene('crash500', true);
-  if (r) ok(r.law, `(i) LAW 2 on the crash path: the act (rank 0) written FIRST — before the crash road's own unmoved stores (${r.debtMs} ms of census debt) — on disk; nothing left, and the process ended BY ITSELF ${r.crashMs} ms after the crash (no keeper: inside the grace)`, { line: r.line, onDisk: r.onDisk, crashMs: r.crashMs });
+  const skipped = (x, words) => { if (x && x.skip) { console.log(`  ⊘ SKIP: ${words} — NOT JUDGED: its scene was not formed (${x.skip}; 主开发 r5135 law 1)`); return true; } return false; };
+  if (r && !skipped(r, '(i) LAW 2 on the crash path')) ok(r.law, `(i) LAW 2 on the crash path: the act (rank 0) written FIRST — before the crash road's own unmoved stores (${r.debtMs} ms of census debt) — on disk; nothing left, and the process ended BY ITSELF ${r.crashMs} ms after the crash (no keeper: inside the grace)`, { line: r.line, onDisk: r.onDisk, crashMs: r.crashMs });
   // ITS CONTROL (the scene, r2248): no first act (the one-lane scene). On the two lanes the probed act's append is IN FLIGHT at the crash
   // (an append fsyncs, at 500 ms a call), so the exit's in-flight pass settles it — a pass the exit line does not count as first — and
   // the ACT is owed for no rank-0 pass: the same check fails here, so the leg above measures an act that IS owed. Another rank-0 store
   // may still go first (box row 349 at d5128b563: the status write, owed at the crash) — the control judges the act, not the count
   const r0 = await crashScene('crash500-unprimed', false);
-  if (r0) ok(!r0.law && r0.onDisk && !r0.names.slice(0, r0.first).includes('channels-acts.write'), `(i) CONTROL (the scene without its first act): the act's append was in flight at the crash and settled by the exit's in-flight pass — the act NOT among the exit's first writes (on disk: ${r0.onDisk}; first ${r0.first}${r0.first ? ': ' + r0.names.slice(0, r0.first).join(', ') : ''}) — the check above fails here, as it must`, { line: r0.line, onDisk: r0.onDisk, first: r0.first });
+  if (r0 && !skipped(r0, '(i) CONTROL (the scene without its first act)')) ok(!r0.law && r0.onDisk && !r0.names.slice(0, r0.first).includes('channels-acts.write'), `(i) CONTROL (the scene without its first act): the act's append was in flight at the crash and settled by the exit's in-flight pass — the act NOT among the exit's first writes (on disk: ${r0.onDisk}; first ${r0.first}${r0.first ? ': ' + r0.names.slice(0, r0.first).join(', ') : ''}) — the check above fails here, as it must`, { line: r0.line, onDisk: r0.onDisk, first: r0.first });
   // ITS RED (the LAW, r2248): the booted copy's crash road with its rank-0 pass REMOVED, so the owed act is written only by the last pass,
   // after the road's own unmoved stores (the census debt) — the check above must fail on the order itself
   const NO_RANK0 = (wt) => { const f = path.join(wt, 'server.js'), s = fs.readFileSync(f, 'utf8'), a = "w0.beginExit({ crash: true }); w0.exitFlush({ only: 'rank0' }); }"; if (s.split(a).length !== 2) throw new Error('the anchor of the red «no rank-0 pass on the crash road» is not in the booted server.js'); fs.writeFileSync(f, s.replace(a, 'w0.beginExit({ crash: true }); }')); };
   const rM = await crashScene('crash500-no-rank0', true, NO_RANK0);
   // pinned to the line it removes (r2719): the law is a conjunction — it also fails when the hub does not end by itself or the exit
   // line changes — so the red asks that the hub DID end by itself, its exit line there, and the act is NOT among the exit's first writes
-  if (rM) { const byItself = rM.crashMs != null && !!rM.line && !/exit after the crash: [\d.]+ s after the crash/.test(rM.log), actFirst = rM.names.slice(0, rM.first).includes('channels-acts.write');
+  if (rM && !skipped(rM, '(i) RED (the crash road\'s rank-0 pass removed)')) { const byItself = rM.crashMs != null && !!rM.line && !/exit after the crash: [\d.]+ s after the crash/.test(rM.log), actFirst = rM.names.slice(0, rM.first).includes('channels-acts.write');
     ok(!rM.law && byItself && !actFirst && rM.onDisk, `(i) RED (the crash road's rank-0 pass removed: the act written only after the unmoved stores): the check above fails FOR THAT LINE — the hub ended by itself (${rM.crashMs} ms after the crash, its exit line there) and the act is NOT among the exit's first writes (first ${rM.first}${rM.first ? ': ' + rM.names.slice(0, rM.first).join(', ') : ''}; ${rM.line || 'no exit line'})`, { line: rM.line, first: rM.first, crashMs: rM.crashMs }); }
 }
 

@@ -37,8 +37,12 @@ if (OUT && TAG && require('worker_threads').isMainThread) {
   // round 2 (law C): the store writer's OWN per-file numbers (writes, bytes) — the hub's module when it has loaded one
   const writerStats = () => { try { const k = Object.keys(require.cache).find((x) => x.endsWith('/src/store-writer.js')); const m = k && require.cache[k].exports; if (!m || typeof m.storeWriter !== 'function') return null;
     return m.storeWriter().stats().map((r) => ({ name: r.name, file: rel(r.file), writes: r.writes, bytesWritten: r.bytesWritten, lastMs: r.lastMs, maxMs: r.maxMs, failures: r.failures,
-      maxAgeMs: r.maxAgeMs, oldestAgeMs: r.oldestAgeMs, gapMs: r.gapMs, urgent: !!r.urgent, dirty: !!r.dirty })); } catch { return null; } };   // round 3: the MEASURED ages
-  const dump = () => { try { orig.writeFileSync.call(fs, path.join(OUT, `slow-${TAG}-${process.pid}.json`), JSON.stringify({ at: Date.now(), timeOrigin: performance.timeOrigin, loadedAt, loopStartAt, writer: writerStats(), gaps, calls, sites: [...sites.values()].map((r) => ({ ...r, total: +r.total.toFixed(1), max: +r.max.toFixed(1) })) })); } catch { } };
+      maxAgeMs: r.maxAgeMs, oldestAgeMs: r.oldestAgeMs, gapMs: r.gapMs, urgent: !!r.urgent, dirty: !!r.dirty, inflight: !!r.inflight, later: !!r.later, lane: r.lane || null, appends: !!r.appends })); } catch { return null; } };   // round 3: the MEASURED ages; r5897: the order's facts
+  // r5897: A SERIES — each second's writer rows (only the stores dirty, in flight or written since the last second), bounded to its last
+  // 600: the order is placed by the writer's own record at each second, never by one dump taken at the end
+  const series = []; let lastW = new Map();
+  const seriesTick = (rows) => { if (!rows) return; const t = Date.now(), pick = rows.filter((r) => r.dirty || r.inflight || (lastW.get(r.file) || 0) !== r.writes); lastW = new Map(rows.map((r) => [r.file, r.writes])); if (pick.length) { series.push({ at: t, rows: pick.map((r) => ({ f: r.file, w: r.writes, d: r.dirty ? 1 : 0, u: r.urgent ? 1 : 0, l: r.later ? 1 : 0, i: r.inflight ? 1 : 0, lane: r.lane, ap: r.appends ? 1 : 0 })) }); if (series.length > 600) series.shift(); } };
+  const dump = () => { try { const ws = writerStats(); seriesTick(ws); orig.writeFileSync.call(fs, path.join(OUT, `slow-${TAG}-${process.pid}.json`), JSON.stringify({ at: Date.now(), timeOrigin: performance.timeOrigin, loadedAt, loopStartAt, writer: ws, series, gaps, calls, sites: [...sites.values()].map((r) => ({ ...r, total: +r.total.toFixed(1), max: +r.max.toFixed(1) })) })); } catch { } };
   setInterval(dump, 1000).unref(); process.on('exit', dump);
   // round 3 (law 2): THE CRASH PATH on demand — the suite writes STORE_SLOW_CRASH_FILE; the hub throws out of a callback and
   // the server's own uncaughtException handler runs (its order, its bound)
