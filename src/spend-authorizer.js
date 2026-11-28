@@ -594,6 +594,22 @@ function overageState(cache, { now = Date.now(), staleMs = OVERAGE_STALE_MS } = 
     disabledReason: o.disabledReason ?? null, asOf, spend,
   };
 }
+/** THE MONEY OF A PIN (主开发 r5294 / r5333, one law for both pins since r5623): the member row's one press (the engine's pinAllPlan /
+ *  pinAll), a conversation's single pin (its notice) and the pin's row in a conversation's billing switcher (the page, over the reading it
+ *  holds) all ask THIS, over the member's RAW reading, by this module's one overage verdict:
+ *    'overage' — paid overage in use;
+ *    'credits' — its org bills usage credits past the quota, WHATEVER ITS QUOTA TODAY (a pin is the act that keeps a conversation there
+ *                when the quota runs out);
+ *    null      — the vendor stated that overage is refused: the one positive «no bill»;
+ *    'unknown' — every other state (no reading, a reading that states nothing): ignorance is never «bills nothing».
+ *  PURE → 'overage' | 'credits' | 'unknown' | null */
+function pinPaysOf(cache, opts = undefined) {
+  if (!cache || typeof cache !== 'object') return 'unknown';
+  let o = null; try { o = overageState(cache, opts); } catch { return 'unknown'; }
+  if (o.inUse === 'yes') return 'overage';
+  if (o.mode === 'allowed') return 'credits';
+  return o.mode === 'disabled' ? null : 'unknown';
+}
 
 /** PURE. Does this org have usage credits ENABLED and not in use — i.e. will
  *  it keep serving past 100 % on pay-per-use billing instead of stopping?
@@ -1162,6 +1178,7 @@ const HELD_WHYS = Object.freeze(['ledger-lock-unwritable', 'ledger-lock-unreadab
 const isHeldWhy = (why) => HELD_WHYS.includes(String(why || ''));
 
 module.exports = {
+  pinPaysOf, // THE MONEY OF A PIN (r5623): one law for both pins and the page
   HELD_WHYS, isHeldWhy,
   SPEND_ROW_KEYS, DOOR_LINK_WORDS, spendRowOf, spendRowLink, warnRowOf,
   authorizeUnattendedBatch, // lane auto-resume-bulk: ONE authorization for N turns (the resume of every wall-stopped session)

@@ -7770,6 +7770,11 @@ export default {
   "New conversations start on {default}.": "新しい会話は {default} で始まります。",
   "new conversations start on {name}": "新しい会話の既定: {name}",
   "pins now, switches when it can": "今すぐ固定し、使えるようになったら切り替えます",
+  "billing paid overage now": "現在、有料の超過利用で課金中", // lane bl-accounts B-87fd (1), r5608 (2): a pin onto a member that bills says the money
+  "can bill usage credits past its quota": "クォータを超えると追加利用(usage credits)で従量課金", // lane bl-accounts B-87fd (1), r5608 (2): a pin onto a member that bills says the money
+  "{member} is billing paid overage now — this conversation will be billed there.": "{member} は現在、有料の超過利用で課金中です — この会話はそこで課金されます。", // lane bl-accounts B-87fd (1), r5608 (2): a pin onto a member that bills says the money
+  "{member} can bill usage credits past its quota — this conversation will be billed there once its quota is spent.": "{member} はクォータを超えると追加利用(usage credits)で従量課金されます — クォータを使い切ると、この会話はそこで課金されます。", // lane bl-accounts B-87fd (1), r5608 (2): a pin onto a member that bills says the money
+  "It is not known yet whether {member} bills past its quota — this conversation may be billed there.": "{member} がクォータを超えて課金されるかはまだ分かりません — この会話はそこで課金される可能性があります。", // lane bl-accounts B-87fd (1), r5623: the pin's money, its unknown sentence
   "applies when it resumes": "会話を再開したときに適用",
   "applies at the next restart": "次の再起動で適用",
   "Pool \"{pool}\": conversation \"{title}\" pinned to {member}.": "プール“{pool}”: 会話“{title}”を {member} に固定しました。",

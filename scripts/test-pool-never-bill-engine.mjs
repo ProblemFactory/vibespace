@@ -31,10 +31,10 @@ const quiet = async (fn) => { const o = console.log, w = console.warn, e = conso
 const NOW = Date.now(), S = Math.floor(NOW / 1000);
 const CREDS = (id) => JSON.stringify({ claudeAiOauth: { accessToken: ['tok', id].join('-'), refreshToken: ['r', id].join('-'), expiresAt: Date.now() + 36e5, refreshTokenExpiresAt: Date.now() + 30 * 86400e3, subscriptionType: 'max' } });
 // a reading: 5h and 7d utilization; `paying` = the producer's stated paid overage IN USE, dated now; `credits` = extra usage allowed, not in use
-const reading = ({ u5 = 0.1, u7 = 0.4, paying = false, credits = false, fable = null } = {}) => ({
+const reading = ({ u5 = 0.1, u7 = 0.4, paying = false, credits = false, fable = null, refused = false } = {}) => ({
   fetchedAt: NOW - 60e3, source: 'on-demand',
   fiveHour: { utilization: u5, resetsAt: S + 2 * 3600 }, sevenDay: { utilization: u7, resetsAt: S + 4 * 86400 }, scopedWeekly: fable == null ? [] : [{ name: 'Fable', utilization: fable, resetsAt: S + 3 * 86400 }],
-  ...(paying ? { overage: { inUse: true, asOf: NOW - 60e3, status: 'allowed' } } : credits ? { overage: { inUse: false, status: 'allowed' } } : {}),
+  ...(paying ? { overage: { inUse: true, asOf: NOW - 60e3, status: 'allowed' } } : credits ? { overage: { inUse: false, status: 'allowed' } } : refused ? { overage: { inUse: false, status: 'rejected', disabledReason: 'org_level_disabled' } } : {}),
 });
 const PAYING = { paying: true, u5: 0.1, u7: 0.4 }, WALLED = { u5: 0, u7: 0.99 }, LIVE = { u5: 0.1, u7: 0.4 };
 const CREDITS_SPENT = { credits: true, u5: 0.1, u7: 0.99 }, CREDITS_LIVE = { credits: true, u5: 0.1, u7: 0.4 };   // r5570: a credits member past its quota, and the same after its reset
@@ -501,6 +501,59 @@ const asksOf = async (root, fn) => { await macrotask(); counting = { root, n: 0,
   ck(`⑳ (s5) under the ten-second gate (the default moved → ${n.moved}, still ${n.def}), the turn end of a conversation the pool stopped (${n.stopped}, on ${n.on}) keeps the stop's words while their fact holds (${n.words})`, n.moved === 'F' && n.def === 'F' && n.stopped === 'pool-waits' && n.onAfterPass === 'D' && n.on === 'D' && n.words === 'pool-waits', n);
   ck(`⑳ …changed to «allow» under the same gate, the turn end takes them away (${a.words || 'none'})`, a.moved === 'F' && a.def === 'F' && a.stopped === 'pool-waits' && a.words === null, a);
   ck(`⑳ RED: (g)'s turn end wipes them though the conversation still waits (${t.words || 'none'})`, t.moved === 'F' && t.def === 'F' && t.stopped === 'pool-waits' && t.on === 'D' && t.words === null, t); }
+
+// ㉑ (r5608 (2), r5623) THE MONEY OF A PIN IS ONE LAW, THE ONE-PRESS PIN'S, AND ONE FUNCTION DECIDES IT FOR BOTH PINS (spend-authorizer
+// pinPaysOf, over the member's RAW reading): paid overage in use → 'overage'; its org bills usage credits past the quota, WHATEVER ITS QUOTA
+// TODAY → 'credits'; the vendor stated that overage is refused → null (the one positive «no bill»); every other state → 'unknown'. The
+// pin's row in a conversation's billing switcher says the two positive ones first, in a few words, and nothing for unknown or refused; the
+// pin's own notice says the one press's three sentences made singular (the unknown one too). ONE TABLE, EVERY DOOR: the one press's plan
+// (pinAllPlan), the single pin's notice (setConversationPin) and the page's row answer every seeded member alike — in both states of the
+// setting. RED (the first form, b73a742ae: the one predicate's positive cases) says nothing of a credits member that still has quota;
+// RED: an engine whose notice drops the money says it nowhere
+{ const SA = require(path.join(REPO, 'src/spend-authorizer.js'));
+  const PM = await import(path.join(REPO, 'src/lib/pool-priority-model.js'));
+  const SCENE = { P: PAYING, C: CREDITS_SPENT, K: CREDITS_LIVE, R: { ...LIVE, refused: true }, N: LIVE, U: LIVE };   // U: its reading removed below (none at all)
+  const WANT = { P: 'overage', C: 'credits', K: 'credits', R: null, N: 'unknown', U: 'unknown' };
+  const OV = 'is billing paid overage now — this conversation will be billed there.', CR = 'can bill usage credits past its quota — this conversation will be billed there once its quota is spent.', UN = 'It is not known yet whether';
+  const ROW = { overage: 'billing paid overage now', credits: 'can bill usage credits past its quota' };
+  const fromNotice = (text) => (!text ? 'none' : text.includes(OV) ? 'overage' : text.includes(CR) ? 'credits' : text.includes(UN) ? 'unknown' : null);
+  const doors = async (billing) => {
+    const w = world({ D: LIVE, ...SCENE }, billing), s = onBill(w, 'sess-pin-money');
+    fs.rmSync(path.join(w.cacheDir, w.id.U + '.json'), { force: true });   // no reading at all
+    const raw = (tag) => { try { return JSON.parse(fs.readFileSync(path.join(w.cacheDir, w.id[tag] + '.json'), 'utf8')); } catch { return null; } };
+    const out = {};
+    for (const tag of Object.keys(SCENE)) {
+      const law = SA.pinPaysOf(raw(tag));
+      const press = (await quiet(() => w.eng.pinAllPlan(w.P, w.id[tag]))).pays;
+      w.notices.length = 0; await quiet(() => w.eng.setConversationPin(s._webuiId, w.id[tag], { by: 'user' }));
+      const said = w.notices.map((n) => n.text).filter((x) => /pinned to/.test(x)).join(' | ');
+      out[tag] = { law, press: press === undefined ? 'absent' : press, notice: said ? fromNotice(said) : 'no notice', said };
+    }
+    const rows = Object.fromEntries(PM.poolSubmenuModel({ pool: { name: 'Team', currentName: 'acct-d', billedLastResort: billing, memberOptions: Object.keys(SCENE).map((k) => ({ id: w.id[k], name: 'acct-' + k.toLowerCase() })) }, auth: { poolTargetId: w.id.D, poolTarget: 'acct-d' }, pinId: null, live: true, applies: 'now', stateOf: () => null, paysOf: (id) => SA.pinPaysOf(raw(w.tagOf(id))) }).rows
+      .filter((x) => x.act === 'pin').map((x) => [x.name.slice(5).toUpperCase(), x.notes[0] && x.notes[0].money ? x.notes[0].key : null]));
+    return { out, rows, raw };
+  };
+  const n = await doors('never'), a = await doors('allow');
+  const table = (d) => Object.keys(SCENE).map((k) => `${k} ${d.out[k].law}/${d.out[k].press}/${d.out[k].notice}/${d.rows[k] ? 'row' : '-'}`).join(' · ');
+  const alike = (d) => Object.keys(SCENE).every((k) => d.out[k].law === WANT[k] && d.out[k].press === WANT[k] && d.out[k].notice === (WANT[k] === null ? null : WANT[k]));
+  ck(`㉑ (r5623) ONE TABLE, EVERY DOOR — the law, the one press's plan and the single pin's notice answer every seeded member alike: paying → overage, credits past its quota and credits WITH quota → credits, refused → none, no statement and no reading → unknown (${table(n)})`, alike(n), n.out);
+  ck(`㉑ …and the same under «allow»: it is the member's truth, not the setting's (${table(a)})`, alike(a) && JSON.stringify(Object.fromEntries(Object.entries(a.out).map(([k, v]) => [k, [v.law, v.press, v.notice]]))) === JSON.stringify(Object.fromEntries(Object.entries(n.out).map(([k, v]) => [k, [v.law, v.press, v.notice]]))), a.out);
+  ck(`㉑ the pin's row says the two positive ones FIRST in a few words — «${ROW.overage}» on the paying member, «${ROW.credits}» on both credits members (with quota left too) — and nothing for unknown or refused, in both states`,
+    n.rows.P === ROW.overage && n.rows.C === ROW.credits && n.rows.K === ROW.credits && ['R', 'N', 'U'].every((k) => n.rows[k] === null) && JSON.stringify(n.rows) === JSON.stringify(a.rows), { never: n.rows, allow: a.rows });
+  ck(`㉑ unknown: nothing on the row, the unknown sentence in the notice («${(n.out.N.said.match(/It is not known yet[^|]*/) || [''])[0].slice(0, 120)}»); refused: nothing in both`,
+    n.rows.N === null && n.out.N.notice === 'unknown' && n.rows.U === null && n.out.U.notice === 'unknown' && n.rows.R === null && n.out.R.notice === null, { N: n.out.N.said, U: n.out.U.said, R: n.out.R.said });
+  // RED (the first form, b73a742ae): the one predicate's positive cases — memberBills over the reading, the tiers by its overage record —
+  // say nothing of a credits member WITH quota left, on the row and in the notice (it only spoke once the quota was spent)
+  const AP = require(path.join(REPO, 'src/account-pool-auto.js'));   // stale-pins: kept — the red plants the first form's law, from its words
+  const firstForm = (id, u) => { if (!u || typeof u !== 'object' || typeof u.held === 'string') return null; const o = SA.overageState(u), one = new Set([id]); const sets = { creditsIds: o.mode === 'allowed' ? one : null, payingIds: o.inUse === 'yes' ? one : null }; return AP.memberBills(id, { readCache: () => u, nowSec: S, ...sets }) ? (sets.payingIds ? 'overage' : 'credits') : null; };
+  ck(`㉑ RED: the first form says nothing of the credits member that still has quota (${firstForm('k', n.raw('K'))}) while the one press says ${n.out.K.press} for it — two pins, two answers`, firstForm('k', n.raw('K')) === null && n.out.K.press === 'credits');
+  const noMoney = M.load(ENG_REL, anchored(engText, "  const money = pays && PIN_PAYS_KEYS[pays] ? PIN_PAYS_KEYS[pays] : null;   // r5608 (2) / r5623: the bill, said in the pin's own notice (the press's own law)\n", '  const money = null;\n', "the notice's money → none"), 'notice-no-money');
+  { const w = world({ D: LIVE, P: PAYING, K: CREDITS_LIVE }, 'never', noMoney), s = onBill(w, 'sess-pin-money-red'); const said = [];
+    for (const tag of ['P', 'K']) { w.notices.length = 0; await quiet(() => w.eng.setConversationPin(s._webuiId, w.id[tag], { by: 'user' })); said.push(w.notices.map((x) => x.text).filter((x) => /pinned to/.test(x)).join(' | ')); }
+    ck('㉑ RED: an engine whose notice drops the money says it nowhere', said.every((x) => !!x && fromNotice(x) === null), said); }
+  const ZH = (await import(path.join(REPO, 'src/lib/i18n-zh.js'))).default, JA = (await import(path.join(REPO, 'src/lib/i18n-ja.js'))).default;
+  const KEYS = [ROW.overage, ROW.credits, '{member} ' + OV, '{member} ' + CR, 'It is not known yet whether {member} bills past its quota — this conversation may be billed there.'];
+  ck('㉑ …its words in Chinese and in Japanese', KEYS.every((k) => typeof ZH[k] === 'string' && ZH[k].length > 0 && typeof JA[k] === 'string' && JA[k].length > 0), KEYS.filter((k) => !ZH[k] || !JA[k])); }
 
 for (const r of copiesCensus(M.files, M.dir, REPO, { minCopies: 1, label: 'never-bill-engine: ' })) ck(r.name, r.pass);
 

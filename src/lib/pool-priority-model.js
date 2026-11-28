@@ -288,7 +288,12 @@ export function pinClearWords(r, t, { poolName = '', memberName = '' } = {}) {
  *    "out of quota — pins now, switches when it can"), and where a pin cannot re-point the
  *    running conversation, "applies at the next restart" (a stopped one: "applies when it resumes").
  *  → {parent:{name, member, memberId, title:{key, params}}, rows:[{act:'auto'|'pin', id?, name, checked, pinned, state, notes:[{key, params}]}]} */
-export function poolSubmenuModel({ pool = {}, auth = null, pinId = null, live = true, applies = 'now', stateOf = () => null } = {}) {
+/** r5608 (2) / r5623: A PERSON's PIN ONTO A MEMBER THAT BILLS SAYS THE MONEY WHERE THE PRESS IS — `paysOf(id)` is the pin's ONE law
+ *  (spend-authorizer pinPaysOf over the reading the page holds: the one press's own); the row says its two POSITIVE answers in a few
+ *  words — the one-press pin's own words where they fit (pinPaysWords below) — and nothing for 'unknown' or for the refused null: a row is
+ *  not a dialog, and the pool itself treats an unknown member as an ordinary one */
+const PIN_ROW_PAYS = Object.freeze({ overage: i18nKey('billing paid overage now'), credits: i18nKey('can bill usage credits past its quota') });
+export function poolSubmenuModel({ pool = {}, auth = null, pinId = null, live = true, applies = 'now', stateOf = () => null, paysOf = () => null } = {}) {
   const convMemberId = (auth && auth.poolTargetId) || null;
   const convMember = (auth && auth.poolTarget) || null;
   const defName = pool.currentName || (auth && auth.poolDefault) || null;
@@ -304,6 +309,8 @@ export function poolSubmenuModel({ pool = {}, auth = null, pinId = null, live = 
   for (const m of members) {
     const st = stateOf(m.id);
     const notes = [];
+    let pays = null; try { pays = paysOf(m.id); } catch { pays = null; }
+    if (PIN_ROW_PAYS[pays]) notes.push({ key: PIN_ROW_PAYS[pays], params: {}, money: pays });   // r5608 (2): the money FIRST, on the row itself
     if (m.id === pinId) notes.push({ key: i18nKey('pinned'), params: {} });
     if (st && st.code && st.code !== 'usable' && st.code !== 'unknown') {
       notes.push({ key: st.key, params: st.params || {} });

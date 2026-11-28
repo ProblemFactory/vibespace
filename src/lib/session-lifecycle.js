@@ -26,7 +26,8 @@ import { lateFocus, openStart, PAGE_START, unattendedOpen } from './late-focus.j
 import { forkGroupPlan } from './fork-groups.js'; // a fork lands in its source's Task Groups (2026-09-25)
 import { carriedGeometry } from './stage-rules.js'; // the geometry a replaced window carries: a borrowed hero's HOME, never the Stage's slot (verify r1 of inc-munl8jkl-gaih)
 import { attachSlab } from './view-visibility.js'; // perf r1: the slab an attach asks for (floor | text)
-import { memberState, poolSubmenuModel, submenuNoteWords } from './pool-priority-model.js'; // THE CONVERSATION'S POOL PIN (2026-09-28): the pool row's submenu, as a PURE model
+import { memberState, poolSubmenuModel, submenuNoteWords } from './pool-priority-model.js';
+import { pinPaysOf } from '../spend-authorizer.js'; // r5623: THE MONEY OF A PIN — the one law of both pins (PURE) // THE CONVERSATION'S POOL PIN (2026-09-28): the pool row's submenu, as a PURE model
 import { deviceLocale } from './i18n.js';
 import { SIGN_IN } from '../day-one.js'; // lane door-day-one-landing: a sign-in terminal is not a session row
 import { resumeAccountOf, keptAccountOf, i18nParams } from './stopped-why.js'; // lane dead-socket-keeps-chat-meta: a resume nobody gave an account goes to the one its row names
@@ -2004,7 +2005,8 @@ export function installSessionLifecycle(App, ctx = {}) {
           const pinId = isLive ? (live?.poolPin?.memberId || null) : (this.sidebar?.getSessionConfig?.(cfgKey)?.poolPin?.memberId || null);
           const roster = this._accounts?.accounts || [];
           const stateOf = (id) => { const x = roster.find((y) => y.id === id) || {}; return memberState({ serve: x.serve || null, loggedIn: x.loggedIn !== false, loginState: x.loginState || null, usage: accountUsageStore(this, backend)?.[id] || null, nowSec: Date.now() / 1000 }); };
-          const model = poolSubmenuModel({ pool: a, auth, pinId, live: isLive, applies: (a.hotSupported !== false && a.hot) ? 'now' : 'restart', stateOf });
+          const paysOf = (id) => pinPaysOf(accountUsageStore(this, backend)?.[id] || null);   // r5608 (2) / r5623: the pin's one law, over the reading the page holds
+          const model = poolSubmenuModel({ pool: a, auth, pinId, live: isLive, paysOf, applies: (a.hotSupported !== false && a.hot) ? 'now' : 'restart', stateOf });
           const fmtTime = (ms) => when(ms);
           const memUsage = (id) => (id ? usageHint(accountUsageStore(this, backend)?.[id] || null, bill.estimates ? (this._usageEstimates?.[id] || null) : null) : '');
           const pinTo = async (memberId, name) => {

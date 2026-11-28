@@ -92,7 +92,7 @@ const { feedPeerCard } = require('../normalizers'); // the rebuild-gated chat-ca
 // THE ONE READER of `cache.overage` (design §1.4: it was written by
 // rate-limit-capture and read by nobody). PURE; the spend authorizer and
 // the two panels ask the same function.
-const { overageState } = require('../spend-authorizer.js');
+const { overageState, pinPaysOf } = require('../spend-authorizer.js');
 const { captureRateLimitEvent, keepOwnIdentity, resolveModelCapLane, lanesSnapshot, lanesOf } = require('../rate-limit-capture.js'); // was a FREE IDENTIFIER since extraction #5 — passive rate_limit_event capture silently dead for 3 days (5th lost binding; the try/catch swallowed the ReferenceError into a log line). The PARSE now reaches the engine through the claude harness's quota.signalFromStream (S4) — one classifier per harness.
 // ── THE harness registry (S4, docs/design-harness-plugins.md §2.4): each
 // harness declares its QuotaSignalSource = normalize / signalFromStream /
@@ -9160,19 +9160,28 @@ const PIN_KEYS = {
   'pin-member-excluded': i18nKey('Pool "{pool}": conversation "{title}" — {member} just refused this conversation — running on {target} for now (pin kept).'),
 };
 const PIN_RESTART_KEY = i18nKey('Restarting the conversation to apply it.');
+// r5608 (2) / r5623: THE PIN's OWN NOTICE NAMES THE BILL — the one-press pin's three sentences made singular, on the one law (pinAllPaysOf:
+// spend-authorizer pinPaysOf), the unknown one too (ignorance is never «bills nothing»); the one positive «no bill» says nothing
+const PIN_PAYS_KEYS = Object.freeze({
+  overage: i18nKey('{member} is billing paid overage now — this conversation will be billed there.'),
+  credits: i18nKey('{member} can bill usage credits past its quota — this conversation will be billed there once its quota is spent.'),
+  unknown: i18nKey('It is not known yet whether {member} bills past its quota — this conversation may be billed there.'),
+});
 function poolPinOf(session, poolId = null) {
   const p = session && session._poolPin;
   if (!p || typeof p !== 'object' || typeof p.memberId !== 'string' || !p.memberId) return null;
   if (poolId && session._accountId !== poolId) return null;
   return p;
 }
-function pinNotice(poolId, sid, s, kind, { member = null, target = null } = {}, cold = false) {
+function pinNotice(poolId, sid, s, kind, { member = null, target = null, pays = null } = {}, cold = false) {
   const key = PIN_KEYS[kind] || PIN_KEYS['pin-member-unknown'];
   const params = { pool: accounts.get(poolId)?.name || poolId, title: convName(s, sid), member: nameOf(member), target: nameOf(target) };
   const fill = (tpl) => tpl.replace(/\{(\w+)\}/g, (m, x) => (params[x] !== undefined ? String(params[x]) : m));
   const restart = cold && (kind === 'back' || String(kind).startsWith('pin-'));
-  serverNotice(`pool-pin-${poolId}-${sid}-${kind}-${Date.now()}`, fill(key) + (restart ? ' Restarting the conversation to apply it.' : ''),
-    { level: 1, i18n: { key, params, ...(restart ? { then: { key: PIN_RESTART_KEY } } : {}) } });
+  const money = pays && PIN_PAYS_KEYS[pays] ? PIN_PAYS_KEYS[pays] : null;   // r5608 (2) / r5623: the bill, said in the pin's own notice (the press's own law)
+  const then = [...(money ? [{ key: money, params: { member: params.member } }] : []), ...(restart ? [{ key: PIN_RESTART_KEY }] : [])];
+  serverNotice(`pool-pin-${poolId}-${sid}-${kind}-${Date.now()}`, fill(key) + (money ? ' ' + fill(money) : '') + (restart ? ' Restarting the conversation to apply it.' : ''),
+    { level: 1, i18n: { key, params, ...(then.length ? { then: then.length === 1 ? then[0] : then } : {}) } });
 }
 /** Persist the pin into the session's meta (a restart restores it at the three boot-restore
  *  sites). Spread what is on disk, re-list only what changed (the persistFallbackStamp idiom).
@@ -9231,7 +9240,7 @@ function setConversationPin(sid, memberId, { by = 'user', now = Date.now(), quie
     out.code = caps.hotSwitch !== 'verified' ? 'codex_cold' : !a.hot ? 'cold_pool' : 'no_own_link'; // no_own_link = a legacy follower of the pool default (its CLI reads the pool's own link)
     out.placed = current === memberId;
     console.log(`[pool] pin ${poolId}/${sid}: → ${memberId} (${out.placed ? 'already there' : 'applies at the next restart'} — ${out.code})`);
-    if (!quiet) pinNotice(poolId, sid, s, out.placed ? 'pinned' : 'pinned-later', { member: memberId });
+    if (!quiet) pinNotice(poolId, sid, s, out.placed ? 'pinned' : 'pinned-later', { member: memberId, pays: pinAllPaysOf(memberId) });
     return out;
   }
   const members = switchCandidates(poolId);
@@ -9259,7 +9268,7 @@ function setConversationPin(sid, memberId, { by = 'user', now = Date.now(), quie
     if (out.reason === 'pin-model-not-served') out.code = 'model_not_served:' + (providerKey(memberProvider(memberId)) || '?');
   }
   console.log(`[pool] pin ${poolId}/${sid}: → ${memberId} (${out.placed ? `placed${current !== out.current ? `, from ${current || '?'}` : ', already there'}` : `waits — ${out.reason}`})`);
-  if (!quiet) pinNotice(poolId, sid, s, out.placed ? 'pinned' : 'pinned-waiting', { member: memberId });
+  if (!quiet) pinNotice(poolId, sid, s, out.placed ? 'pinned' : 'pinned-waiting', { member: memberId, pays: pinAllPaysOf(memberId) });
   return out;
 }
 /** Can `memberId` serve THIS conversation (or, `session` null, the pool as a whole) right now —
@@ -9368,14 +9377,11 @@ const pinAllTally = () => ({ now: 0, restart: 0, waits: {}, here: 0, provider: 0
  *  'credits' (its org bills usage credits past the quota) · null ONLY on a positive fact: the vendor stated overage is refused for it
  *  (overageState mode 'disabled') · 'unknown' for every other state — no reading yet, or a reading that says nothing of overage
  *  (no record; in use false with no status; an undated claim): ignorance is never «bills nothing» (r5333 — the 14 h credits shape) */
+// r5623: THE MONEY OF A PIN IS ONE LAW — the one press and a single pin ask the same function (spend-authorizer pinPaysOf) over the
+// member's ONE raw read; the page asks it over the reading it holds
 function pinAllPaysOf(memberId) {
-  const one = [{ id: memberId }];
-  if ((overageInUseIds(one) || new Set()).has(memberId)) return 'overage';
-  if ((creditsMemberIds(one) || new Set()).has(memberId)) return 'credits';
   let raw = null; try { raw = readRawUsageCache(memberId); } catch { raw = null; }
-  if (!raw) return 'unknown';
-  let mode = 'unknown'; try { mode = overageState(raw).mode; } catch { mode = 'unknown'; }
-  return mode === 'disabled' ? null : 'unknown';
+  return pinPaysOf(raw);
 }
 // r5294 MUST 3 — THE LOOP'S LAW: each pin is a synchronous record on data/ (the person's own act: it stays synchronous), so a press
 // gives the loop back between conversations — ONE pin a turn of the loop, the answer when all are done — and a second press on the

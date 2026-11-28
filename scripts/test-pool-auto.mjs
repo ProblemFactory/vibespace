@@ -2255,7 +2255,8 @@ await (async () => {
   ck('pin: …re-pointed through ensureSessionPoolLink (the slot ledger names why: pin)', w.am.slotTransitions.all().some((x) => x.sessionId === 's-a' && x.to === w.id.fish && x.why === 'pin'));
   ck('pin: …persisted into the session meta ({memberId, at, by:user}) for a restart', w.metas.get('cw-s-a')?.poolPin?.memberId === w.id.fish && w.metas.get('cw-s-a')?.poolPin?.by === 'user');
   ck('pin: …the session facts are broadcast (active-sessions carries poolPin)', w.broadcasts === 1);
-  ck('pin: …the words: `Pool "全部": conversation "conv s-a" pinned to Fish Max.` + its i18n key', w.notices.some((n) => n.t === 'Pool "全部": conversation "conv s-a" pinned to Fish Max.' && n.o.i18n.key === 'Pool "{pool}": conversation "{title}" pinned to {member}.'), JSON.stringify(w.notices.map((n) => n.t)));
+  // r5623 (lane bl-accounts): a pin's own notice says the pin's money by the one press's law — these readings state nothing of overage: the unknown sentence
+  ck('pin: …the words: `Pool "全部": conversation "conv s-a" pinned to Fish Max.` + the pin\'s money (unknown) + its i18n key', w.notices.some((n) => n.t === 'Pool "全部": conversation "conv s-a" pinned to Fish Max. It is not known yet whether Fish Max bills past its quota — this conversation may be billed there.' && n.o.i18n.key === 'Pool "{pool}": conversation "{title}" pinned to {member}.'), JSON.stringify(w.notices.map((n) => n.t)));
   ck('pin: …the journal: `[pool] pin <pool>/s-a: → <fish> (placed, from <martin>)`', wl.some((l) => l === `[pool] pin ${w.P}/s-a: → ${w.id.fish} (placed, from ${w.id.martin})`), wl.join(' | '));
   ck('spend: setting a pin starts NO turn (nothing asked auto-resume to continue)', w.fires.length === 0);
   { const sl = w.eng.readingSlotFor(w.sessions.get('s-a'), Date.now(), {}); ck('attribution: a pin changes no attribution rule — the conversation\'s readings key on its token SLOT, which is the link the pin re-pointed (Fish)', sl && sl.key === w.id.fish && sl.slotOk === true, JSON.stringify(sl)); w.sessions.get('s-a')._turnReadingSlot = null; }
@@ -2287,7 +2288,7 @@ await (async () => {
   // (8) pinning an EXHAUSTED member: the pin is kept, it waits
   w.wr('uci', 0.99, 0.2, 5 * 86400);
   const pe = w.pin('s-b', 'uci');
-  ck('pin an exhausted member: accepted, NOT placed — it waits (reason pin-exhausted), the words say so', pe.code === 200 && pe.body.placed === false && pe.body.reason === 'pin-exhausted' && w.on('s-b') === 'martin' && w.notices.some((n) => /pinned to UCI Max — UCI Max cannot serve right now; it moves there when it can\.$/.test(n.t)), JSON.stringify(pe.body));
+  ck('pin an exhausted member: accepted, NOT placed — it waits (reason pin-exhausted), the words say so', pe.code === 200 && pe.body.placed === false && pe.body.reason === 'pin-exhausted' && w.on('s-b') === 'martin' && w.notices.some((n) => /pinned to UCI Max — UCI Max cannot serve right now; it moves there when it can\. It is not known yet whether UCI Max bills past its quota — this conversation may be billed there\.$/.test(n.t)), JSON.stringify(pe.body));
   // (9) the spawn chooser honours the pin (a resume starts on it) — and falls back when it cannot serve
   ck('chooser: a resumed pinned conversation starts on its pin when it can serve', w.eng.poolChooserForModel(w.P, { model: 'claude-fable-5-1', pin: w.id.fish }) === w.id.fish);
   ck('chooser: …and where the pool would put it when the pin cannot serve (UCI is spent)', w.eng.poolChooserForModel(w.P, { model: 'claude-fable-5-1', pin: w.id.uci }) !== w.id.uci);
@@ -2296,7 +2297,7 @@ await (async () => {
   wc.mk('s-c', 'martin');
   const pc = wc.pin('s-c', 'fish');
   ck('cold pool: accepted and NOT placed — applies at the next restart (code cold_pool); never a restart by itself', pc.code === 200 && pc.body.placed === false && pc.body.code === 'cold_pool' && pc.body.reason === 'applies-at-restart' && wc.on('s-c') === 'martin');
-  ck('cold pool: …the words say it', wc.notices.some((n) => n.t === 'Pool "全部": conversation "conv s-c" pinned to Fish Max — it moves there at its next restart.'));
+  ck('cold pool: …the words say it', wc.notices.some((n) => n.t === 'Pool "全部": conversation "conv s-c" pinned to Fish Max — it moves there at its next restart. It is not known yet whether Fish Max bills past its quota — this conversation may be billed there.'));
   // (11) a codex pool: the process HOLDS its member, so the pin applies at the next spawn — onto the pinned home
   {
     const prevHome = process.env.CODEX_HOME;

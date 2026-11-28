@@ -7771,6 +7771,11 @@ export default {
   "New conversations start on {default}.": "新对话从 {default} 开始。",
   "new conversations start on {name}": "新对话默认: {name}",
   "pins now, switches when it can": "现在就固定，能用时切过去",
+  "billing paid overage now": "现在正在按量计费超额用量", // lane bl-accounts B-87fd (1), r5608 (2): a pin onto a member that bills says the money
+  "can bill usage credits past its quota": "超出额度后会用额外用量（usage credits）按量计费", // lane bl-accounts B-87fd (1), r5608 (2): a pin onto a member that bills says the money
+  "{member} is billing paid overage now — this conversation will be billed there.": "{member} 现在正在按量计费超额用量——这个对话将在那里计费。", // lane bl-accounts B-87fd (1), r5608 (2): a pin onto a member that bills says the money
+  "{member} can bill usage credits past its quota — this conversation will be billed there once its quota is spent.": "{member} 超出额度后会用额外用量（usage credits）按量计费——额度用完后，这个对话将在那里计费。", // lane bl-accounts B-87fd (1), r5608 (2): a pin onto a member that bills says the money
+  "It is not known yet whether {member} bills past its quota — this conversation may be billed there.": "还不知道 {member} 超出额度后是否计费——这个对话可能会在那里计费。", // lane bl-accounts B-87fd (1), r5623: the pin's money, its unknown sentence
   "applies when it resumes": "恢复对话时生效",
   "applies at the next restart": "下次重启时生效",
   "Pool \"{pool}\": conversation \"{title}\" pinned to {member}.": "池“{pool}”：对话“{title}”已固定到 {member}。",

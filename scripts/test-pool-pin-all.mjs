@@ -200,7 +200,10 @@ console.log('§8 THE MONEY, SAID BEFORE THE ACT (r5294 MUST 1) — the target me
     ok(plan.ok === true && plan.pays === state && plan.now === 2 && r.ok === true && r.pays === state && r.now === 2 && ['m-1', 'm-2'].every((sid) => (w.sessions.get(sid)._poolPin || {}).memberId === w.B),
       `«${state}»: the plan says B's paying state (${said}) — and the press still pins (the person may)`, { plan: { pays: plan.pays, now: plan.now }, press: { pays: r.pays, now: r.now } });
   }
-  const OLD = copyOf('silence-is-none', "  return mode === 'disabled' ? null : 'unknown';\n", "  return null;\n");
+  // r5623: the pin's money is ONE law for both pins (spend-authorizer pinPaysOf): the old rule is planted where the law lives, the engine loaded on it
+  const SA_SRC = fs.readFileSync(path.join(REPO, 'src/spend-authorizer.js'), 'utf8');
+  const OLD_LAW = M.write('src/spend-authorizer.js', anchored(SA_SRC, "  return o.mode === 'disabled' ? null : 'unknown';\n", "  return null;\n", 'silence-is-none (the law)'), 'silence-is-none-law');
+  const OLD = M.load(ENG_REL, anchored(SRC, "const { overageState, pinPaysOf } = require('../spend-authorizer.js');", `const { overageState, pinPaysOf } = require(${JSON.stringify(OLD_LAW)});`, 'silence-is-none (the engine on it)'), 'silence-is-none');
   const mo = world(OLD, { readingOf: silent });
   if (mo) { mo.mk('m-1'); ok(quiet(() => mo.eng.pinAllPlan(mo.P, mo.B)).pays === null, 'RED: the old rule (a reading that says nothing of overage read as «bills nothing») — the 14 h shape\'s plan is silent'); }
   const mo2 = world(OLD, { readingOf: noRecord });
