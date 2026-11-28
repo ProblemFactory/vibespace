@@ -5008,7 +5008,7 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
       if (!e) continue;
       if (e.liveFill && t - (Number(e.liveFill.at) || 0) >= liveFillMaxMs && !e.liveFill.wiping && !e.liveFill.ceilingNoticed) expireLiveFillCeiling(w, e);
       const lf = effectiveLiveFillOf(e);
-      if (lf) return BL().liveFillVerdict({ verb, argv, batchVerbs, origin: lf.origin, holdReason: lf.holdReason || '' });
+      if (lf) return BL().liveFillVerdict({ verb, argv, batchVerbs, origin: lf.origin, holdReason: lf.holdReason || '', frame: lf.frame ? { origin: lf.frame.origin, top: lf.frame.top, leftMs: Math.max(0, liveFillMaxMs - (t - (Number(lf.at) || t))) } : null });   // B-5f2e: a frame's fill — the person submits
     }
     return { ok: true };
   }
@@ -5023,7 +5023,7 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
         const fences = st && Array.isArray(st.fences) ? st.fences : [];
         if (fences.length) {
           const hit = targetId
-            ? fences.find((f) => String(f.targetId || '').toUpperCase() === String(targetId).toUpperCase()) || null
+            ? fences.find((f) => String(f.targetId || '').toUpperCase() === String(targetId).toUpperCase() || (f.frame && String(f.frame).toUpperCase() === String(targetId).toUpperCase())) || null   // (B-5f2e: a frame's row, by its frame)
             : (fences[0] || null);
           return hit ? { ...hit, holdReason: unwatchedHoldReasonOf(pid, hit.targetId) } : null;
         }
@@ -5037,7 +5037,10 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
     };
     if (targetId) {
       const tid = resolveKnownTargetId(w, targetId);
-      return check(tid ? w.targets.get(tid) : null);
+      if (tid) return check(w.targets.get(tid));
+      const want = String(targetId).toUpperCase();   // B-5f2e (r5720): a FRAME's target — the tab whose live fill is that frame's
+      for (const e of w.targets.values()) { const f = e.liveFill && e.liveFill.frame; if (f && f.tid && String(f.tid).toUpperCase() === want) return check(e); }
+      return null;
     }
     for (const e of w.targets.values()) { const lf = check(e); if (lf) return lf; }
     return null;

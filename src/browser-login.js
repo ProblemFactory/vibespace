@@ -44,7 +44,7 @@ const PENDING_KINDS = Object.freeze(['register', 'change']);
 const REFUSALS = Object.freeze([
   'login_retired',
   'login_in_frame',
-  'login_frame_unreadable', 'login_frame_nested', 'login_frame_generate',   // B-5f2e (r5720): the frame road's refusals — a frame whose site cannot be read, a frame inside a frame, a registration
+  'login_frame_unreadable', 'login_frame_nested', 'login_frame_generate', 'login_frame_person_submits',   // B-5f2e (r5720): the frame road's refusals — a frame whose site cannot be read, a frame inside a frame, a registration
   'login_phishing',
   'login_ambiguous',
   'login_not_granted',
@@ -902,8 +902,20 @@ function liveFillAllowsVerb(verb, argv = []) {
   return true;
 }
 
-function liveFillVerdict({ verb = '', argv = [], batchVerbs = null, origin = '', holdReason = '' } = {}) {
+/** B-5f2e (r5720 line 5): while a FRAME's fill stands, the agent may leave the page or the tab — never act inside it (the submit is
+ *  the person's). These are the verbs that lift or leave; every other verb waits. */
+const FRAME_FILL_ALLOW_VERBS = Object.freeze(['open', 'goto', 'navigate', 'back', 'forward', 'reload', 'tab', 'wait', 'close', 'stop']);
+function frameFillAllowsVerb(v, parts) { return FRAME_FILL_ALLOW_VERBS.includes(v) && (v !== 'tab' || liveFillAllowsVerb(v, parts)); }
+function liveFillVerdict({ verb = '', argv = [], batchVerbs = null, origin = '', holdReason = '', frame = null } = {}) {
   const v = str(verb).trim().toLowerCase();
+  if (frame && frame.origin && !holdReason) {   // B-5f2e (r5720 line 5; r5723 MUST 1): THE PERSON PRESSES ITS SIGN-IN
+    const allowed = v === 'batch'
+      ? Array.isArray(batchVerbs) && batchVerbs.length > 0 && batchVerbs.every((line) => { const parts = str(line).trim().split(/\s+/).filter(Boolean); return parts.length > 0 && frameFillAllowsVerb(parts[0].toLowerCase(), parts); })
+      : frameFillAllowsVerb(v, Array.isArray(argv) ? argv : []);
+    if (allowed) return { ok: true };
+    const mins = Math.max(1, Math.ceil((Number(frame.leftMs) || 0) / 60000));
+    return no('login_frame_person_submits', `refused "${str(verb || 'command')}": the sign-in in a frame of ${str(frame.top || 'this page')} (${str(frame.origin)}) was filled from the vault, and the user presses its sign-in in the live view — your clicks, keys and reads in this tab wait until that frame's page goes (its submit), the tab leaves the page or closes, or the fill ends (at most ${mins} more minute${mins === 1 ? '' : 's'}); open or switch to another tab meanwhile`);
+  }
   if (v === 'batch') {
     if (Array.isArray(batchVerbs) && batchVerbs.length > 0 && batchVerbs.every((line) => {
       const parts = str(line).trim().split(/\s+/).filter(Boolean);
