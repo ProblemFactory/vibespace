@@ -169,4 +169,45 @@ function objectView(obj, { name = null, conv = null } = {}) {
   return { kind: obj.kind, id: obj.id || null, name: known ? capName(known) : null, short: known ? null : shortId(obj.id), conv: known && conv ? conv : null };
 }
 
-module.exports = { VENDORS, ROWS, GENERATED, OBJECT_NAME_MAX, SHORT_ID, BARE, vendorOf, fieldsOf, lastSegment, shortId, wordsOf, bareWords, objectView };
+/** r5730 / r5731 (the owner's yes r5735 — lane bl-proposals): THE CALL's WORDS through the registry's CONTRACT. The kind's OWN
+ *  describer — its declared raw-API row's `describe(call)` (src/channels/index.js API_ROW_KEYS), PURE, handed the call as
+ *  {method, host, path, query, fields, bytes} (never the raw body) and answering {key, params?, text?: {en, zh, ja}, object?} or
+ *  null — else this table (the hand rows, the vendors' generated catalogue), else «call the <vendor> API (<METHOD> <last
+ *  segment>)». A describer's answer is taken only in its shape (any other: the table); one that throws is the table. The card
+ *  draws what this answers and branches on no kind, never on an adapter's id. */
+const DESCRIBED_ROW = 'described';
+const plainStr = (v, max) => (typeof v === 'string' && v.length > 0 && v.length <= max && !/[\u0000-\u001f\u007f]/.test(v) ? v : null);
+function describedOk(w) {
+  if (!w || typeof w !== 'object' || Array.isArray(w)) return null;
+  const key = plainStr(w.key, 200);
+  if (!key) return null;
+  const params = {};
+  if (w.params !== undefined) {
+    if (!w.params || typeof w.params !== 'object' || Array.isArray(w.params) || Object.keys(w.params).length > 12) return null;
+    for (const [k, v] of Object.entries(w.params)) { if (!/^\w{1,32}$/.test(k)) return null; if (typeof v === 'number' && Number.isFinite(v)) params[k] = v; else { const s = plainStr(String(v), 200); if (s === null) return null; params[k] = s; } }
+  }
+  let text = null;
+  if (w.text !== undefined) {
+    if (!w.text || typeof w.text !== 'object' || Array.isArray(w.text)) return null;
+    text = {};
+    for (const l of ['en', 'zh', 'ja']) { const s = plainStr(w.text[l], 300); if (!s) return null; text[l] = s; }
+  }
+  let object = null;
+  if (w.object !== undefined && w.object !== null) {
+    const o = w.object;
+    if (!o || typeof o !== 'object' || !plainStr(o.kind, 20)) return null;
+    object = { kind: o.kind, ...(plainStr(o.id, 200) ? { id: o.id } : {}), ...(plainStr(o.name, 120) ? { name: o.name } : {}) };
+  }
+  return { row: DESCRIBED_ROW, key, params, ...(text ? { text } : {}), object };
+}
+function describeCall(api, call) {
+  if (api && typeof api.describe === 'function') {
+    let w = null;
+    try { w = api.describe({ method: String((call && call.method) || '').toUpperCase(), host: String((call && call.host) || ''), path: String((call && call.path) || ''), query: Array.isArray(call && call.query) ? call.query : [], fields: fieldsOf(call && call.body), bytes: Number(call && call.bodyBytes) || 0 }); } catch { w = null; }
+    const ok = describedOk(w);
+    if (ok) return ok;
+  }
+  return wordsOf(call);
+}
+
+module.exports = { VENDORS, ROWS, GENERATED, OBJECT_NAME_MAX, SHORT_ID, BARE, DESCRIBED_ROW, vendorOf, fieldsOf, lastSegment, shortId, wordsOf, bareWords, objectView, describedOk, describeCall };

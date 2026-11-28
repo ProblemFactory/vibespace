@@ -147,6 +147,7 @@ const Feed = require('../channel-feed.js');   // PURE (lane lark-search-poll): t
 // a described single chat's name, which has no constructor of its own, takes it here — verify r1 #2)
 const { peerName, FACT_KIND_NAMES, validateFacts } = require('../channel-record.js');   // + lane message-facts: the closed fact kinds, the one validator
 const SR = require('../channel-search.js');   // design 010: the search row's enums + THE snippet bound (PURE)
+const ApiWords = require('../api-call-words.js');   // r5730 / r5731: a call's words through the registry's contract (describeCall)
 const VB = require('../vault-blocked.js');   // PURE: THE words toward an agent on a LOCKED refusal (lane vault-locked-refusal-notice)
 const RECEIVE_MODES = Object.freeze(['push', 'poll', 'scan']);
 /** B-82c2 round wn462wr7s: why an OPEN word (its own list: a name the member list was needed for) was not looked up — the read
@@ -638,8 +639,11 @@ function validateCaps(kind, caps, { channelSettings } = {}) {
  *   · docs        — the vendor's own API reference, https URLs (VibeSpace keeps no API map of its own)
  *   · readByPost  — the vendor's read-by-POST paths (a POST that reads): RegExp, or a string anchored with `^`
  *   · sensitive   — the paths that ALWAYS ask (never auto, never "always allow"): RegExp, or a string anchored with `^`
- *   · refresh     — (optional) the https token endpoint VibeSpace refreshes the credential at itself */
-const API_ROW_KEYS = Object.freeze(['label', 'hosts', 'docs', 'readByPost', 'sensitive', 'refresh', 'hostScopes']);
+ *   · refresh     — (optional) the https token endpoint VibeSpace refreshes the credential at itself
+ *   · describe    — (optional, r5730 / r5731) the kind's OWN describer of a call: PURE (call) → its words {key, params?, text?:
+ *                   {en, zh, ja}, object?} | null — what a person reads on its card's line; with none, the shared words table
+ *                   (src/api-call-words.js describeCall: the ONE order, the card's one road) */
+const API_ROW_KEYS = Object.freeze(['label', 'hosts', 'docs', 'readByPost', 'sensitive', 'refresh', 'hostScopes', 'describe']);
 const API_HOST = /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$/;
 const httpsUrl = (u) => { try { const x = new URL(String(u)); return typeof u === 'string' && x.protocol === 'https:' && API_HOST.test(x.hostname); } catch { return false; } };
 const apiPattern = (p) => p instanceof RegExp || (typeof p === 'string' && p.length > 1 && p.startsWith('^'));
@@ -653,6 +657,7 @@ function validateApi(kind, api) {
   if (!Array.isArray(api.docs) || !api.docs.length || !api.docs.every(httpsUrl)) bad('docs must be the vendor\'s own API reference as https URLs (at least one)');
   for (const k of ['readByPost', 'sensitive']) if (!Array.isArray(api[k]) || !api[k].every(apiPattern)) bad(`${k} must be a list of RegExp or strings anchored with "^"`);
   if (api.refresh !== undefined && !httpsUrl(api.refresh)) bad('refresh must be an https URL (the token endpoint)');
+  if (api.describe !== undefined && typeof api.describe !== 'function') bad('describe must be a function (call) → the call\'s words {key, params?, text?, object?} | null');
   // B-4e97: `hostScopes` = {host: [scope, …]} — a host the token reaches only while it holds ONE of these scopes (absent = any)
   if (api.hostScopes !== undefined) {
     const hs = api.hostScopes;
@@ -1226,7 +1231,9 @@ function createChannelRegistry({ channelSettings } = {}) {
     };
   }
 
-  return { register, vendor, vendors, get, has, list, capsOf, create, validateCaps, validateMethods, validateApi };
+  /** r5730 / r5731: a call's words through the contract — the kind's own describer (its api row's), else the shared table. Never throws. */
+  function describeApiCall(kind, call) { const m = mods.get(kind); return ApiWords.describeCall(m && m.api ? m.api : null, call); }
+  return { register, vendor, vendors, get, has, list, capsOf, create, validateCaps, validateMethods, validateApi, describeApiCall };
 }
 
 /** lane dc-channels-consent: THE CONSENT ROW — how a vendor's sign-in comes back, declared by its adapter MODULE

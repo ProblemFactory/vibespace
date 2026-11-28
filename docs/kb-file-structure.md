@@ -965,6 +965,7 @@ src/channel-api-group.js — PURE ONE card for many (r5730 / r5731 / r5735, lane
 scripts/test-channel-api-group.mjs — fast, PURE: the keys, the classes, the cover by id + digest, the judge's reasons by name, the words in en / zh / ja
 src/channel-api-window.js — PURE «Allow <class> for 1 hour» (r5735): open / check / live / close / pruned over the grant model's channel-api `windows` ⇒ «### src/channel-api-window.js»
 scripts/test-channel-api-window.mjs — fast, PURE: a window's end, its class, its conversation; an ended one admits nothing; the grant model's door refuses a window with no end or longer than an hour
+scripts/test-channel-api-describer.mjs — fast, PURE + the registry: a kind's own describer's words, checked; a kind with none says its method, path and size
 scripts/test-channel-revisions.mjs — fast, in-process (lanes channel-record-revisions, -recall-engine-leg, -recall-ledger): ①–⑥ PURE; ⑦ ENGINE legs per road (wake, refused, free stash, digest, two roads, fair cap) ⇒ ONE note; ⑧ the ledger door census; ⑨ key + cap
 scripts/test-channel-send-files.mjs — fast, in-process (lanes channel-send-files, slack-file-send-key, lark-send-hold, channel-upload-retry): Lark / Slack files over stub HTTP — request tables, the receipt per part, the send hold, ⑫ a failed upload retried (R⑧–R⑮), ⑫b ⑫c its vendor wait + budget
 scripts/test-feed-miss-ui.mjs — lane lark-search-miss (heavy): real server on the fake feed, the owner's state seeded (feed row + miss memo), zh chrome: one quiet feed line, its facts the tooltip, the view's classified misses; FEED_MISS_BASE=<sha> draws before.png
@@ -11634,6 +11635,11 @@ at most PRESS_MAX = 25, counted by class («Approve these 11: 10 uploads, 1 writ
 `viewOf` = every word and press a surface draws, in its language. `judgeCover` = the SERVER's judge: it runs only a line still waiting, of
 the press's conversation and account, of a class a press covers, whose digest is the one shown; every other line by its reason (changed /
 gone / alone / foreign / after). Gate: scripts/test-channel-api-group.mjs (fast).
+
+**A line's words through the registry's contract (r5731 — lane bl-proposals, piece 3).** An adapter's api row may declare `describe(req)`
+(src/channels/index.js validateApi: a function; the registry's `describeApiCall`), asked through src/api-call-words.js `describeCall` — its
+answer checked by `describedOk` ({what: {key, params}, object?}, row DESCRIBED_ROW «described»); anything else falls back to the table's
+words (`fillWords`). A kind with no describer says its method, its path and its size. Gate: scripts/test-channel-api-describer.mjs (fast).
 
 ### src/channel-api-window.js (PURE) — «Allow <class> for 1 hour» (主开发 r5730 / r5731; the owner's yes r5735 — lane bl-proposals)
 A window is a scope of ONE conversation's channel-api row in the one grant model (src/grant-model.js ENTRY_FIELDS channel-api `windows` →

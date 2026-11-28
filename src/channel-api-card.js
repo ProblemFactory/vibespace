@@ -10,6 +10,9 @@
  */
 
 const W = require('./api-call-words.js');
+/** r5730 / r5731: a call's words — the answer the hub filed with it through the registry's contract (`p.words`, src/api-call-words.js
+ *  describeCall: the kind's own describer, else the table), else the table itself. Never a branch on a kind. */
+const wordsOfCall = (p) => { const d = p && p.words && p.words.row === W.DESCRIBED_ROW ? W.describedOk(p.words) : null; return d || W.wordsOf(p); };
 
 const TTL_MS = 24 * 60 * 60 * 1000;     // a pending proposal expires after 24 h unanswered (said on the card and to the agent)
 const BODY_SHOWN = 2048;                // the card's 技术细节 fold shows the body (pretty-printed) up to 2 KB, then 「…」
@@ -54,11 +57,11 @@ const noteOf = (p) => { const s = p && typeof p.note === 'string' ? p.note.repla
  *  shortened to 8 chars). Never the raw path. */
 /** The always-allow button's phrase: the title's verb + object, or "call the <vendor> API" (no method, no path). */
 function alwaysWhat(p) {
-  const w = W.wordsOf(p);
+  const w = wordsOfCall(p);
   return w.row ? { key: w.key, params: w.params, text: w.text || null } : { key: 'call the {vendor} API', params: { vendor: w.params.vendor } };
 }
 function titleOf(p) {
-  const w = W.wordsOf(p);
+  const w = wordsOfCall(p);
   const who = String(whoOf(p)); const name = who.length > WHO_MAX ? `${who.slice(0, WHO_MAX - 1)}…` : who;
   return { key: '{name} wants to {what}', params: { name }, what: { key: w.key, params: w.params, text: w.text || null }, row: w.row,
     object: W.objectView(w.object, { name: p.objectName || null, conv: p.objectConv || null }) };
@@ -128,7 +131,7 @@ const CJK_GAP = new RegExp(`([${CJK}])\\s+(?=[${CJK}])`, 'g');
  *  the same key are drawn as ONE row «×n» (a waiting proposal is never grouped — its key is its own id). PURE. */
 function rowModel(p, { now = Date.now() } = {}) {
   const fate = fateOf(p);
-  const w = W.wordsOf(p);
+  const w = wordsOfCall(p);
   const o = W.objectView(w.object, { name: p.objectName || null, conv: p.objectConv || null });
   const named = !!(o && o.name);
   const what = !w.row ? { key: 'call the {vendor} API', params: { vendor: w.params.vendor }, text: null, object: null }
