@@ -20,6 +20,12 @@
 //     broke the old line, the new one hands the word over intact
 //   ⑫ the drift census over every src/ module (agentd included): no rclone mount flag, `rclone … mount` shell line or
 //     mount subcommand cell outside src/mount-argv.js — twin-sets = 0, re-measured every run; planted controls red
+// B-1754 (lane nl-mounts, 主开发 r5717) — the push mount's share pass rides the run's INPUT, the machine's sh reads it:
+//   ⑪ restated: the line is fed its input (the pass) and rclone still gets the same words + the same env
+//   ⑬ both roads (ssh through a stand-in ssh that runs the remote line under a real sh; the device road through a stand-in
+//     device), Linux and macOS (nfs refused ⇒ mount_webdav): the made-up pass is in NO argument list of any process
+//     but mount_webdav's own (its manual's one road: the URL — the census's named row), and rclone / mount_webdav
+//     RECEIVE it; the run's door refuses a secret in the words before any process starts; RED: the release's lines
 import fs from 'node:fs';
 import net from 'node:net';
 import os from 'node:os';
@@ -246,10 +252,13 @@ try {
     return `${env} $(command -v setsid >/dev/null 2>&1 && echo setsid) "${rclone}" ${sub} vsdav: '${mp}' --daemon --log-file '${logf}' --log-level NOTICE ${volname} --vfs-cache-mode ${mode === 'rw' ? 'writes' : 'off'} ${roFlag} --dir-cache-time 10s --timeout 30s --contimeout 10s </dev/null >/dev/null 2>>'${logf}'`;
   };
   const SETSID = '$(command -v setsid >/dev/null 2>&1 && echo setsid)';
+  // B-1754: the line reads the pass from its input into rclone's own env (the old line spelled it in the env words)
+  const READ_IN = `IFS= read -r VS_PASS; [ -n "$VS_PASS" ] || { echo 'no share pass on the input' >&2; exit 3; };`;
+  const ENV_IN = "RCLONE_CONFIG_VSDAV_TYPE=webdav RCLONE_CONFIG_VSDAV_URL='https://vs.example/dav' RCLONE_CONFIG_VSDAV_VENDOR=other RCLONE_CONFIG_VSDAV_BEARER_TOKEN=\"$VS_PASS\"";
   const ENV = "RCLONE_CONFIG_VSDAV_TYPE=webdav RCLONE_CONFIG_VSDAV_URL='https://vs.example/dav' RCLONE_CONFIG_VSDAV_VENDOR=other RCLONE_CONFIG_VSDAV_BEARER_TOKEN='vsmt_TOKEN'";
-  const runSeen = (line) => {
+  const runSeen = (line, input) => {
     for (const x of ['.argv', '.env']) fs.rmSync(OUT + x, { force: true });
-    try { execFileSync('/bin/sh', ['-c', line], { env: { PATH: EMPTY }, stdio: 'pipe' }); } catch (e) { return { code: e.status ?? 1, argv: null, env: null, why: String(e.stderr || e.message).trim().slice(0, 200) }; }
+    try { execFileSync('/bin/sh', ['-c', line], { env: { PATH: EMPTY }, stdio: 'pipe', ...(input != null ? { input } : {}) }); } catch (e) { return { code: e.status ?? 1, argv: null, env: null, why: String(e.stderr || e.message).trim().slice(0, 200) }; }
     const rd = (x) => fs.readFileSync(OUT + x, 'utf8').split('\0').slice(0, -1);
     return { code: 0, argv: rd('.argv'), env: rd('.env') };
   };
@@ -257,33 +266,34 @@ try {
     const abs = path.join(D, 'share', folder); fs.mkdirSync(abs, { recursive: true });
     const dataDir = path.join(D, 'mm-' + Math.random().toString(16).slice(2)); fs.mkdirSync(dataDir);
     const mm = new MachineMounts({ dataDir, hosts: { get: () => ({ id: 'h1', name: 'h1', transport: 'ssh' }) }, mountTokens: { mint: () => ({ raw: 'vsmt_TOKEN', rec: { id: 'tk1' } }), revoke: () => {} } });
-    const lines = [];
+    const lines = [], inputs = [];
     mm.detectOS = async () => osKind; mm._remoteHome = async () => HOME; mm._ensureRclone = async () => RCLONE;
     mm._davBase = async () => ({ base: 'https://vs.example', tunnelPort: null });
-    mm._run = async (_h, cmd, args) => {
+    mm._run = async (_h, cmd, args, o = {}) => {
       if (cmd === 'sh' && /nfsmount --help/.test(args[1])) return { code: 0, stdout: nfs ? 'yes' : 'no', stderr: '' };
       if (cmd === 'sh' && /macfuse\.fs/.test(args[1])) return { code: 0, stdout: 'yes', stderr: '' };
-      if (cmd === 'sh') lines.push(args[1]);
+      if (cmd === 'sh') { lines.push(args[1]); inputs.push(o.input); }
       return { code: 0, stdout: '', stderr: '' };
     };
     const log0 = console.log; console.log = () => {};
     let r; try { r = await mm.mountPush('h1', { folder: abs, mode }); } finally { console.log = log0; }
     const sub = nfs ? 'nfsmount' : 'mount', mp = `${HOME}/vibespace-remote/${folder}`, logf = `${HOME}/.vibespace/host-mount-${r.id}.log`;
-    return { r, lines, old: OLD_LINE({ env: ENV, rclone: RCLONE, sub, mp, logf, osKind, abs, mode }), mp, logf, sub };
+    return { r, lines, inputs, old: OLD_LINE({ env: ENV, rclone: RCLONE, sub, mp, logf, osKind, abs, mode }), mp, logf, sub };
   };
   for (const c of [{ osKind: 'linux', mode: 'rw', folder: 'Project X' }, { osKind: 'linux', mode: 'ro', folder: 'plain' },
     { osKind: 'macos', mode: 'ro', folder: 'Project X', nfs: false }, { osKind: 'macos', mode: 'rw', folder: 'Notes (2026)', nfs: true }]) {
     const p = await pushOnce(c), tag = `${c.osKind} ${c.mode} ${p.sub} "${c.folder}"`;
-    const nw = p.lines[0] || '', a = runSeen(p.old), b = runSeen(nw);
+    const nw = p.lines[0] || '', a = runSeen(p.old), b = runSeen(nw, p.inputs[0]);
     ok(p.lines.length === 1 && p.r.method === (c.nfs ? 'rclone-nfs' : 'rclone-webdav'), `⑪ ${tag}: one sh line, rung ${p.r.method}`, JSON.stringify(p.lines));
-    ok(nw.startsWith(`${ENV} ${SETSID} '${RCLONE}' '${p.sub}' 'vsdav:' `) && nw.endsWith(` </dev/null >/dev/null 2>>'${p.logf}'`) && p.old.startsWith(`${ENV} ${SETSID} `),
-      `⑪ ${tag}: the caller composes only env + the setsid prefix + shellWords + the fd redirect`, nw);
+    ok(nw.startsWith(`${READ_IN} ${ENV_IN} ${SETSID} '${RCLONE}' '${p.sub}' 'vsdav:' `) && nw.endsWith(` </dev/null >/dev/null 2>>'${p.logf}'`) && p.old.startsWith(`${ENV} ${SETSID} `),
+      `⑪ ${tag}: the caller composes only the pass's read + env + the setsid prefix + shellWords + the fd redirect`, nw);
+    ok(!nw.includes('vsmt_TOKEN') && p.inputs[0] === 'vsmt_TOKEN\n', `⑪ ${tag}: B-1754 the line holds no pass — it rides the run's input`, JSON.stringify(p.inputs));
     ok(a.code === 0 && b.code === 0 && JSON.stringify(a.argv) === JSON.stringify(b.argv) && JSON.stringify(a.env) === JSON.stringify(b.env) && a.argv.includes(p.mp),
       `⑪ ${tag}: sh hands rclone the SAME words in the SAME order + the same env (${(b.argv || []).length} words)`, `old ${JSON.stringify(a.argv)} ${a.why || ''} new ${JSON.stringify(b.argv)} ${b.why || ''}`);
     ok(c.osKind === 'macos' ? (b.argv || []).join(' ').includes(`--volname VibeSpace ${c.folder.replace(/[^\w .-]/g, '')} `) : !(b.argv || []).includes('--volname'), `⑪ ${tag}: ${c.osKind === 'macos' ? 'the folder-named volume' : 'no --volname'}`);
   }
   const q = await pushOnce({ osKind: 'linux', mode: 'rw', folder: "Bob's notes" });
-  const qa = runSeen(q.old), qb = runSeen(q.lines[0] || '');
+  const qa = runSeen(q.old), qb = runSeen(q.lines[0] || '', q.inputs[0]);
   ok(qa.code !== 0 && qb.code === 0 && qb.argv[2] === q.mp, '⑪ a `\'` in the folder name: the old line was a sh syntax error (the mount never ran), the new one hands the mountpoint over intact', `old exit ${qa.code} (${qa.why}), new ${JSON.stringify(qb.argv && qb.argv[2])}`);
 
   console.log('⑫ the drift census: no rclone mount argv spelled outside src/mount-argv.js (twin-sets = 0, re-measured every run)');
@@ -348,6 +358,81 @@ try {
   ok(c4.length === 1 && /prose row .*6 sites, declared 5/.test(c4[0]), '⑫ CONTROL: a sixth copy of the declared prose ⇒ red (the row counts its sites)', c4.join('; '));
   const c5 = plant('src/desktop-display.js', "spawn(rcloneBin, [mountWord, remote, mp, '--daemon']);");
   ok(c5.length === 1 && /mount flag "--daemon"/.test(c5[0]), '⑫ CONTROL: a bare rclone --daemon beside the excused xpra --daemon=no ⇒ red', c5.join('; '));
+
+  console.log('⑬ B-1754: the push mount\'s share pass rides the run\'s INPUT — in no argument list of any process (the hub\'s ssh client, the machine\'s sh, rclone), received by rclone / mount_webdav');
+  {
+    const PASS = ['vsmt', 'Qx7', 'Lw2', 'Zp9', 'Kd4', 'Ry'].join('_');   // made up, joined at runtime
+    const P13 = path.join(D, 'p13'), BIN = path.join(P13, 'bin'), HOME13 = path.join(P13, 'home'), REC = path.join(P13, 'rec');
+    for (const d of [BIN, path.join(HOME13, '.vibespace'), REC]) fs.mkdirSync(d, { recursive: true });   // the machine's ~/.vibespace holds the mount's log (as rclone's install made it)
+    // the stand-ins: each records its argv (NUL-separated) and what it was handed. ssh runs the remote line under a REAL sh, as
+    // sshd runs a command through the account's shell, the run's input on that line's stdin
+    const stand = (n, body) => fs.writeFileSync(path.join(BIN, n), '#!/bin/sh\n' + body, { mode: 0o755 });
+    stand('ssh', 'n=$$; for a in "$@"; do printf \'%s\\0\' "$a"; done > "$REC/ssh-$n.argv"; cat > "$REC/ssh-$n.in"; for a in "$@"; do last="$a"; done; exec sh -c "$last" < "$REC/ssh-$n.in"\n');
+    stand('rclone', 'n=$$; for a in "$@"; do printf \'%s\\0\' "$a"; done > "$REC/rclone-$n.argv"; printf \'%s\' "$RCLONE_CONFIG_VSDAV_BEARER_TOKEN" > "$REC/rclone-$n.token"\n[ "$1 $2" = "nfsmount --help" ] && exit 0\n[ "$1" = nfsmount ] && [ -n "$NFS_REFUSED" ] && { echo \'nfs refused (stand-in)\' >&2; exit 1; }\nexit 0\n');
+    stand('mount_webdav', 'n=$$; for a in "$@"; do printf \'%s\\0\' "$a"; done > "$REC/mount_webdav-$n.argv"; exit 0\n');
+    const RC13 = path.join(BIN, 'rclone'), ENV13 = { PATH: `${BIN}:/usr/bin:/bin`, HOME: HOME13, REC, NFS_REFUSED: '1' };
+    const sshHosts = { get: () => ({ id: 'h13', name: 'h13', transport: 'ssh' }), sshArgs: () => ['-o', 'BatchMode=yes', 'h13.example.test'], sshEnv: () => ({ ...ENV13 }), dataPlaneOn: () => false };
+    const asks = [];
+    const device = { runCmd: async (cmd, args, o = {}) => {
+      asks.push({ cmd, args: [...args], stdin: o.stdin == null ? null : String(o.stdin) });
+      try { return { code: 0, stdout: String(execFileSync(cmd, args, { env: { ...ENV13 }, input: o.stdin == null ? '' : o.stdin, stdio: 'pipe' })), stderr: '' }; }
+      catch (e) { return { code: e.status ?? 1, stdout: String(e.stdout || ''), stderr: String(e.stderr || '') }; }
+    } };
+    const devHosts = { get: () => ({ id: 'h13', name: 'h13', transport: 'dial' }), deviceBounded: async () => device };
+    const mk = (MMx, hosts, osKind) => {
+      const mm = new MMx({ dataDir: fs.mkdtempSync(path.join(P13, 'mm-')), hosts, mountTokens: { mint: () => ({ raw: PASS, rec: { id: 'tk13' } }), revoke: () => {} } });
+      mm._ensureRclone = async () => RC13; mm._davBase = async () => ({ base: 'https://hub.example.test', tunnelPort: null });
+      if (osKind) mm.detectOS = async () => osKind;   // Linux: the real `uname -s` through the road
+      return mm;
+    };
+    const clear = () => { for (const f of fs.readdirSync(REC)) fs.rmSync(path.join(REC, f)); asks.length = 0; };
+    const recs = () => fs.readdirSync(REC).map((f) => ({ f, prog: f.replace(/-\d+\.\w+$/, ''), kind: f.split('.').pop(), t: fs.readFileSync(path.join(REC, f), 'utf8') }));
+    // THE JUDGE of one push: which programs' argument lists held the pass; who received it
+    const judge13 = (rs) => ({
+      holding: [...new Set([...rs.filter((r) => r.kind === 'argv' && r.t.includes(PASS)).map((r) => r.prog), ...asks.filter((a) => [a.cmd, ...a.args].some((w) => String(w).includes(PASS))).map((a) => 'device:' + a.cmd)])].sort(),
+      rclone: rs.filter((r) => r.kind === 'token' && r.t).map((r) => r.t),   // a probe (nfsmount --help) is handed no pass
+      webdav: rs.filter((r) => r.prog === 'mount_webdav' && r.kind === 'argv').map((r) => r.t.split('\0')[1]),
+      inputs: [...rs.filter((r) => r.prog === 'ssh' && r.kind === 'in').map((r) => r.t), ...asks.map((a) => a.stdin)].filter((x) => x && x.includes(PASS)),
+      runs: rs.filter((r) => r.prog === 'ssh' && r.kind === 'argv').length + asks.length,
+    });
+    const push13 = async (MMx, hosts, osKind, folder) => {
+      clear(); fs.mkdirSync(path.join(D, 'share13', folder), { recursive: true });
+      const mm = mk(MMx, hosts, osKind), log0 = console.log, warn0 = console.warn; console.log = () => {}; console.warn = () => {};
+      let r = null, err = null; try { r = await mm.mountPush('h13', { folder: path.join(D, 'share13', folder), mode: 'ro' }); } catch (e) { err = e; } finally { console.log = log0; console.warn = warn0; }
+      return { r, err, ...judge13(recs()) };
+    };
+    const URL13 = 'https://' + ['vibespace', PASS].join(':') + '@' + 'hub.example.test/dav';   // the sign-in URL mount_webdav must be handed (joined here: no credentialed URL in the tree's text)
+    for (const [road, hosts] of [['the ssh road', sshHosts], ['the device road', devHosts]]) {
+      const lx = await push13(MachineMounts, hosts, null, 'lin13');
+      ok(!lx.err && lx.r.method === 'rclone-webdav' && lx.holding.length === 0 && lx.rclone.length === 1 && lx.rclone[0] === PASS && lx.inputs.length === 1 && lx.inputs[0] === PASS + '\n' && lx.runs >= 4,
+        `⑬ ${road}, Linux: ${lx.runs} runs, the pass in NO argument list; rclone received it (its own env), once, from the run's input`, JSON.stringify({ err: lx.err && lx.err.message, method: lx.r && lx.r.method, holding: lx.holding, rclone: lx.rclone.length, inputs: lx.inputs.length }));
+      const mx = await push13(MachineMounts, hosts, 'macos', 'mac13');
+      ok(!mx.err && mx.r.method === 'mount_webdav' && JSON.stringify(mx.holding) === '["mount_webdav"]' && mx.webdav.length === 1 && mx.webdav[0] === URL13 && mx.rclone.length === 1 && mx.rclone[0] === PASS && mx.inputs.length === 2,
+        `⑬ ${road}, macOS (nfs refused ⇒ mount_webdav): the pass in mount_webdav's own words alone (its URL, put together on the machine — the named row), received there and by the refused rclone; never the hub's words`, JSON.stringify({ err: mx.err && mx.err.message, method: mx.r && mx.r.method, holding: mx.holding, webdav: mx.webdav.length, inputs: mx.inputs.length }));
+    }
+    // THE RUN'S DOOR: a secret in the words is refused by name before any process starts or any device is asked
+    for (const [road, hosts] of [['the ssh road', sshHosts], ['the device road', devHosts]]) {
+      clear(); let e13 = null;
+      try { await mk(MachineMounts, hosts, 'linux')._run('h13', 'sh', ['-c', 'echo ' + PASS], { input: PASS + '\n', secret: PASS }); } catch (e) { e13 = e; }
+      ok(!!e13 && e13.code === 'secret_in_words' && !String(e13.message).includes(PASS) && recs().length === 0 && asks.length === 0, `⑬ ${road}: the run's door refuses a secret in its words (its sentence says none of it) — no process started, no device asked`, e13 ? e13.message : 'not refused');
+    }
+    // RED: the release's lines planted back (the pass in the env words, in mount_webdav's URL; no input) — the same judge
+    const MC13 = mutantCopies('mount-argv-b1754', REPO), MMR = path.join(REPO, 'src/machine-mounts.js');
+    const rel = [
+      ["RCLONE_CONFIG_VSDAV_BEARER_TOKEN=\"$VS_PASS\"`;", "RCLONE_CONFIG_VSDAV_BEARER_TOKEN='${shareToken}'`;"],   // stale-pins: kept — the release's line, planted back as ⑬'s red
+      ["line: `${READ_PASS} ${env} ${setsid} ", "line: `${env} ${setsid} "],   // stale-pins: kept — the release's line, planted back as ⑬'s red
+      ["const r = await this._run(hostId, 'sh', ['-c', line], passIn);", "const r = await this._run(hostId, 'sh', ['-c', line]);"],   // stale-pins: kept — the release's line, planted back as ⑬'s red
+      ["const r = await this._run(hostId, 'sh', ['-c', `${READ_PASS} exec mount_webdav -S \"$1$VS_PASS$2\" \"$3\"`, 'sh', davUrl.slice(0, at) + 'vibespace:', '@' + davUrl.slice(at), mp], passIn);",
+        "const r = await this._run(hostId, 'mount_webdav', ['-S', davUrl.replace('://', `://vibespace:${shareToken}@`), mp]);"],
+    ].reduce((s, [now, was]) => editAnchor(s, now, was, 'src/machine-mounts.js'), fs.readFileSync(MMR, 'utf8'));
+    const { MachineMounts: MMrel } = MC13.load('src/machine-mounts.js', rel, 'b1754-release');
+    for (const [road, hosts] of [['the ssh road', sshHosts], ['the device road', devHosts]]) {
+      const lr = await push13(MMrel, hosts, null, 'lin13r'), mr = await push13(MMrel, hosts, 'macos', 'mac13r');
+      const at = road === 'the ssh road' ? 'ssh' : 'device:sh', atW = road === 'the ssh road' ? 'ssh' : 'device:mount_webdav';
+      ok(!lr.err && lr.holding.includes(at) && !mr.err && mr.holding.includes(atW) && lr.inputs.length === 0,
+        `⑬ RED ${road}: the release's lines planted back ⇒ the pass rides the hub's own words (${at} for rclone, ${atW} for mount_webdav), no input carries it`, JSON.stringify({ lin: lr.holding, mac: mr.holding, err: (lr.err || mr.err || {}).message }));
+    }
+  }
 } finally {
   fs.rmSync(D, { recursive: true, force: true });
 }

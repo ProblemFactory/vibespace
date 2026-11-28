@@ -492,7 +492,11 @@ class MachineMounts {
   }
 
   // ── run-on-machine helpers (device link first; ssh fallback for ssh hosts) ──
-  async _run(hostId, cmd, args, { input } = {}) {
+  async _run(hostId, cmd, args, { input, secret } = {}) {
+    // B-1754 THE RUN'S DOOR: a run handed a SECRET carries it in its INPUT, never in its words — the hub's ssh client would
+    // hold it in its own argv, the machine's program in its, the device road's act line in its words. Refused by name
+    // before any process starts or any device is asked; the refusal says no part of the secret
+    if (secret && [cmd, ...(args || [])].some((a) => String(a).includes(String(secret)))) throw Object.assign(new Error(`a run of ${cmd} carries the secret it was handed in its words — refused before it started (B-1754: a secret rides the run's input)`), { code: 'secret_in_words' });
     const h = this.hosts.get(hostId);
     if (h.transport === 'dial' || this.hosts.dataPlaneOn?.()) {
       try {
@@ -674,7 +678,13 @@ class MachineMounts {
       // Linux keeps the single rclone path.
       const rclone = await this._ensureRclone(hostId, osKind);
       await this._run(hostId, 'mkdir', ['-p', mp]);
-      const env = `RCLONE_CONFIG_VSDAV_TYPE=webdav RCLONE_CONFIG_VSDAV_URL='${davUrl}' RCLONE_CONFIG_VSDAV_VENDOR=other RCLONE_CONFIG_VSDAV_BEARER_TOKEN='${shareToken}'`;
+      // B-1754: the share pass rides the run's INPUT (passIn) and the machine's own sh reads it (READ_PASS) — into rclone's
+      // OWN environment here, into the URL mount_webdav takes below; no word the hub hands holds it (not its ssh client's
+      // argv, not the machine's sh line, not a device road's act line: that one names the input's size). A run with no pass
+      // on its input ends at once, said (exit 3), never a mount that signs in with nothing
+      const READ_PASS = `IFS= read -r VS_PASS; [ -n "$VS_PASS" ] || { echo 'no share pass on the input' >&2; exit 3; };`;
+      const passIn = { input: shareToken + '\n', secret: shareToken };
+      const env = `RCLONE_CONFIG_VSDAV_TYPE=webdav RCLONE_CONFIG_VSDAV_URL='${davUrl}' RCLONE_CONFIG_VSDAV_VENDOR=other RCLONE_CONFIG_VSDAV_BEARER_TOKEN="$VS_PASS"`;
       // FULL fd redirect (</dev/null >/dev/null 2>>log) is MANDATORY: without
       // it the --daemon rclone inherits the ssh channel's stdio and the
       // ControlMaster connection never frees, deadlocking the next
@@ -689,11 +699,11 @@ class MachineMounts {
       // composes only the env, the setsid prefix, the quoted words (shellWords) and the fd redirect.
       const rcloneLine = (via) => {
         const argv = rcloneMountArgs({ row: SSH_HOST_WEBDAV_ROW, via, remote: 'vsdav:', mountpoint: mp, readOnly: mode !== 'rw', logFile: logf, hostOs: osKind, folderName: path.basename(abs) });
-        return { sub: argv[0], line: `${env} ${setsid} ${shellWords([rclone, ...argv])} </dev/null >/dev/null 2>>${shellWords([logf])}` };
+        return { sub: argv[0], line: `${READ_PASS} ${env} ${setsid} ${shellWords([rclone, ...argv])} </dev/null >/dev/null 2>>${shellWords([logf])}` };
       };
       const runRclone = async (via) => {
         const { sub, line } = rcloneLine(via);
-        const r = await this._run(hostId, 'sh', ['-c', line]);
+        const r = await this._run(hostId, 'sh', ['-c', line], passIn);
         if (r.code !== 0) {
           // the daemon child now writes to logf too — pull its tail so the
           // dialog shows the REAL reason, not an empty message
@@ -714,9 +724,12 @@ class MachineMounts {
         if (nfsOk) rungs.push({ method: 'rclone-nfs', run: () => runRclone('nfs') });
         if ((fuse.stdout || '').includes('yes')) rungs.push({ method: 'rclone-webdav', run: () => runRclone('fuse') });
         rungs.push({ method: 'mount_webdav', run: async () => {
-          // macOS built-in WebDAV: keychain-free credentialed URL
-          const url2 = davUrl.replace('://', `://vibespace:${shareToken}@`);
-          const r = await this._run(hostId, 'mount_webdav', ['-S', url2, mp]);
+          // macOS built-in WebDAV: keychain-free credentialed URL — B-1754: put together ON THE MAC from the run's input
+          // (READ_PASS): the hub's words carry the URL's two halves, never the pass. mount_webdav's manual gives the sign-in no
+          // road but the URL, and it hands its words on to the helper that keeps the mount: that program's own words hold
+          // the pass while the mount is up (B-1754 (3): a named row of the spawn census, said on the mount's card)
+          const at = davUrl.indexOf('://') + 3;
+          const r = await this._run(hostId, 'sh', ['-c', `${READ_PASS} exec mount_webdav -S "$1$VS_PASS$2" "$3"`, 'sh', davUrl.slice(0, at) + 'vibespace:', '@' + davUrl.slice(at), mp], passIn);
           if (r.code !== 0) throw new Error('mount_webdav failed: ' + (r.stderr || r.stdout).slice(0, 200));
         } });
       } else {
