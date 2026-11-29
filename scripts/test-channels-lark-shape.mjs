@@ -41,6 +41,7 @@ import http from 'node:http';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';   // lane lark-upload-scope-split: the i18n tables (ESM) for the dialog's words
+import { spawnSync } from 'node:child_process';   // r6196: the unsettled wait's placed form runs in a child that holds nothing else
 import { freePort, scratch } from './scratch.mjs';
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import { startWorkMeter, bounded } from './work-meter.mjs';
@@ -1617,6 +1618,9 @@ console.log('\n⑪b lane lark-minutes-scopes: 妙记 in the consent; every permi
   ok(lark.MINUTES_GRANT.console === true && JSON.stringify(lark.MINUTES_GRANT.scopes) === JSON.stringify([...MIN, ...MED]) && lark.adapter.minutesGrant === lark.MINUTES_GRANT, 'the grant the card reads names the three (One Re-authorize adds: reading Minutes and their recordings)');
   // a consent's scope list for these options, with this vendor (the app-list read) — the fake oauth captures the URL + groups
   const row = (scope, types = ['user']) => ({ scope, description: `d ${scope}`, level: 1, token_types: types });
+  /** r6196: the suite's OWN held ceiling around an await whose only end is the product's unref'd bound — it keeps the process for it
+   *  and names a hang (never an unsettled exit 13) */
+  const withinL = (p, what, ms = 15000) => { let t; return Promise.race([p, new Promise((_, rej) => { t = setTimeout(() => rej(new Error(`«${what}» did not end within ${ms / 1000} s`)), ms); })]).finally(() => clearTimeout(t)); };
   const vendorOf = (rowsFn, { refuse = null, hang = false } = {}) => {
     const calls = [];
     const fetchFn = async (url) => {
@@ -1723,9 +1727,45 @@ console.log('\n⑪b lane lark-minutes-scopes: 妙记 in the consent; every permi
   { const MW = mutantCopies('chan-lark-appwait', REPO);
     const srcW = fs.readFileSync(path.join(REPO, 'src/channels/lark.js'), 'utf-8');
     ok(lark.APP_SCOPES_WAIT_MS === 8000 && srcW.split('const APP_SCOPES_WAIT_MS = 8000;').length === 2, 'the wait for the app\'s list is 8 s, spelled once');
-    const lw = require(MW.write('src/channels/lark.js', editAnchor(srcW, 'const APP_SCOPES_WAIT_MS = 8000;', 'const APP_SCOPES_WAIT_MS = 300;', "src/channels/lark.js"), 'wait300'));
-    const hung = await capture(lw, {}, vendorOf(() => [], { hang: true }));
+    const lwPath = MW.write('src/channels/lark.js', editAnchor(srcW, 'const APP_SCOPES_WAIT_MS = 8000;', 'const APP_SCOPES_WAIT_MS = 300;', "src/channels/lark.js"), 'wait300');
+    const lw = require(lwPath);
+    // lane bl-mail (主开发 r6196): THE SUITE HOLDS ITS OWN WAIT. The read never answers, so the ONLY end of this await is the bound's
+    // timer — which the product UNREFS (src/channels/lark.js appUserScopes: a hub is never held open by a consent's wait), as Node
+    // unrefs the read's own AbortSignal.timeout. So for those 300 ms nothing of the suite's kept the process alive: when no earlier
+    // leg's handle happened to be still open (the two loopback servers just stopped above), Node found nothing left to wait on and
+    // ended with code 13 at this await (an unsettled top-level wait) — once, in a gate's UTC zone. The suite's own ceiling, a timer
+    // it HOLDS, keeps the process for the product's bound and ends a real hang BY NAME (never 13). Its PLACED form follows.
+    const hung = await withinL(capture(lw, {}, vendorOf(() => [], { hang: true })), 'a read that never answers (the bound at 300 ms)');
     ok(JSON.stringify(hung.scopes) === JSON.stringify(FLOOR) && hung.warns.length === 1 && /no answer in 0\.3 s/.test(hung.warns[0]), 'a read that never answers: the page opens once the bound passes (a 300 ms copy) with the floor, said once');
+    // THE PLACED FORM (r6196: formed at will, never load): the same wait in a process holding NOTHING else — a child that builds the
+    // adapter from the 300 ms copy over a read that never answers. The release's form (a bare top-level await) ends with code 13
+    // every time; the cured form (the suite's own held ceiling around it) opens the page with the floor once the bound passes.
+    {
+      const dirU = scratch('lark-unsettled');   // scratch() names the folder (this process's, removed at exit); the leg makes it
+      fs.mkdirSync(dirU, { recursive: true });
+      const childSrc = [
+        "import { createRequire } from 'node:module';",
+        "const require = createRequire(import.meta.url);",
+        "const lark = require(process.argv[2]);",
+        "const jsonRes = (body, status = 200) => ({ ok: status >= 200 && status < 300, status, json: async () => body, text: async () => JSON.stringify(body) });",
+        "const fetchFn = async (url) => { const u = new URL(String(url)); if (u.pathname === '/open-apis/auth/v3/tenant_access_token/internal') return jsonRes({ code: 0, msg: 'ok', tenant_access_token: 't-app-0001', expire: 7200 }); if (u.pathname === '/open-apis/application/v6/applications/me') return new Promise(() => {}); return jsonRes({ code: 404, msg: 'unrouted' }, 404); };",
+        "const tokens = { read: () => ({ token: null, why: 'never-authenticated' }), write: async () => {}, clear: async () => {} };",
+        "let url = null; const oauth = { begin: async (x) => { url = x.buildConsentUrl({ redirectUri: lark.consent.callbackUrl, state: 'f'.repeat(24) }); return { flowId: 'f' }; } };",
+        "const a = lark.create({ id: 'l', options: {} }, { oauth, resolveIntegration: () => ({ source: 'user', values: { appId: 'cli_fixture0001', appSecret: 'fixture-secret-0001' }, missing: [], why: null }), tokens, fetch: fetchFn, now: () => 1700000000000, log: { warn() {}, log() {}, error() {} } });",
+        "const held = (p, ms) => { let t; return Promise.race([p, new Promise((_, rej) => { t = setTimeout(() => rej(new Error('did not end within ' + ms + ' ms')), ms); })]).finally(() => clearTimeout(t)); };",
+        "await (process.argv[3] === 'held' ? held(a.auth.begin(), 10000) : a.auth.begin());",
+        "console.log('OPENED ' + new URL(url).searchParams.get('scope').split(' ').length);",
+      ].join('\n');
+      const childFile = path.join(dirU, 'unsettled-wait.mjs');
+      fs.writeFileSync(childFile, childSrc);
+      const runChild = (form) => spawnSync(process.execPath, [childFile, lwPath, form], { encoding: 'utf-8', timeout: 30000 });
+      const rel = runChild('bare'), cur = runChild('held');
+      ok(rel.status === 13 && /unsettled top-level await/.test(rel.stderr || '') && !/OPENED/.test(rel.stdout || ''),
+        'PLACED (r6196): the release form — the bare await, nothing else held — ends with code 13 at the await, the page never opened (the gate\'s red, at will)', JSON.stringify({ status: rel.status, stderr: String(rel.stderr || '').slice(-200) }));
+      const opened = /^OPENED (\d+)$/m.exec(cur.stdout || '');
+      ok(cur.status === 0 && opened && Number(opened[1]) === FLOOR.length,
+        `the cured form — the suite's held ceiling around the same await — opens the page with the floor (${opened ? opened[1] : '?'} scopes) once the product's bound passes`, JSON.stringify({ status: cur.status, out: String(cur.stdout || '').slice(-200), err: String(cur.stderr || '').slice(-200) }));
+    }
     for (const r of copiesCensus(MW.files, MW.dir, REPO, { minCopies: 1, label: 'chan-lark-appwait: ' })) ok(r.pass, r.name, r.detail); }
   // CONTROLS — the read's user-type filter (a TENANT permission asked of a user: Lark refuses such a consent); a floor naming a
   // closed scope (the im:resource:upload lesson) is red at the guard

@@ -211,6 +211,8 @@ const atBroadcast = (pred, what = 'the awaited state', ms = 20000) => new Promis
 });
 const within = (p, what, ms = 20000) => { let t; return Promise.race([p, new Promise((_, rej) => { t = setTimeout(() => rej(new Error(`«${what}» did not end within ${ms / 1000} s`)), ms); })]).finally(() => clearTimeout(t)); };
 const gmailRec = () => eng.adapterRecords().adapters.find((a) => a.id === 'gmail');
+/** r6196: a COUNT of event-loop turns (setImmediate) — what a chain of microtasks needs to settle; never a clock */
+const turns = async (n) => { for (let i = 0; i < n; i++) await new Promise((r) => setImmediate(r)); };
 process.on('exit', () => { try { eng.stop(); } catch {} });
 let flowState = null;
 {
@@ -906,7 +908,7 @@ function gateCensus(src, { gateRe, ungatedIds }) {
   }
   // ── verify r6: THE TOKEN STORE CONTRACT — `meta.supersedes` honoured at APPLY time (what the engine's door does inside its serialized callback) ──
   /** a contract store: `supersedes` judged when the write APPLIES (after any hold); the write may be refused (`fail`) or held (`slow`) once */
-  const tokC = (t) => { const s = { st: { token: t, writes: 0 }, mode: 'ok', releaseW: null, read: () => ({ token: s.st.token, why: s.st.token ? null : 'never-authenticated' }), write: async (x, meta) => { s.st.writes++; if (s.mode === 'fail') { s.mode = 'ok'; throw new Error('ENOSPC'); } if (s.mode === 'slow') { s.mode = 'ok'; await new Promise((r) => { s.releaseW = r; }); } if (meta && meta.supersedes !== undefined && String((s.st.token || {}).refresh_token || '') !== String(meta.supersedes)) return { written: false, superseded: true }; s.st.token = x; return { written: true }; }, clear: async () => { s.st.token = null; } }; return s; };
+  const tokC = (t) => { const s = { st: { token: t, writes: 0 }, mode: 'ok', releaseW: null, read: () => ({ token: s.st.token, why: s.st.token ? null : 'never-authenticated' }), write: async (x, meta) => { s.st.writes++; if (s.mode === 'fail') { s.mode = 'ok'; throw new Error('ENOSPC'); } if (s.mode === 'slow') { s.mode = 'ok'; s.heldW = (s.heldW || 0) + 1; if (s.releasedEarly) s.releasedEarly = false; else await new Promise((r) => { s.releaseW = r; }); s.releaseW = null; } if (meta && meta.supersedes !== undefined && String((s.st.token || {}).refresh_token || '') !== String(meta.supersedes)) return { written: false, superseded: true }; s.st.token = x; return { written: true }; }, clear: async () => { s.st.token = null; }, release: () => { if (s.releaseW) { const r = s.releaseW; s.releaseW = null; r(); } else s.releasedEarly = true; } }; return s; };
   /** a ROTATING Google (a used refresh token is retired) whose refresh POST can be held; the thread list EMPTY so a listConversations is ONE api call (the fixture's thread metas each flush the unsaved token before the held refresh) */
   const rotatingG = (v) => { let n = 0; const retired = new Set(); const h = { hold: null, release: null, retired }; const f0 = v.fetchFn; h.fetchFn = async (url, init) => { const form = init && init.body ? Object.fromEntries(new URLSearchParams(String(init.body))) : null; if (/\/threads$/.test(new URL(String(url)).pathname)) return jsonRes({ threads: [] }); if (form && form.grant_type === 'refresh_token') { if (retired.has(form.refresh_token)) return jsonRes({ error: 'invalid_grant', error_description: 'Token has been expired or revoked.' }, 400); if (h.hold) { const w = h.hold; h.hold = null; await w; } retired.add(form.refresh_token); n++; return jsonRes({ access_token: `ya29.rot-${n}`, expires_in: 3599, refresh_token: `1//rot-${n}`, scope: gmail.SCOPE, token_type: 'Bearer' }); } return f0(url, init); }; return h; };
   // (h) a persist in flight for ANOTHER token queues this write behind it — the r5 single flight handed the later token the EARLIER token's promise and DROPPED it (the store kept a refresh token the vendor had retired when it issued the later one ⇒ the next refresh invalid_grant ⇒ logged out)
@@ -917,22 +919,41 @@ function gateCensus(src, { gateRe, ungatedIds }) {
     clock += 3600e3 + 130e3;   // rot-1's access token expires
     tok.mode = 'fail'; let releaseR; h.hold = new Promise((r) => { releaseR = r; });
     const pX = a.listConversations({ limit: 1 }).then(() => 'ok', (e) => e.code);   // X: the flush fails again, then R2's POST (held)
-    await sleep(15);
+    // lane bl-mail (主开发 r6196): every step on its FACT — the release form slept 15 ms between them and then released Y's held
+    // write only IF it had arrived (`tok.releaseW && …`): a write that arrived after that line was never released, pY never
+    // settled, and with nothing else held the process ended with code 13 at the await below (an unsettled top-level wait)
+    const xAt = await waitUntil(() => h.hold === null, 5000, '(h) X at its held refresh POST');
     tok.mode = 'slow'; const pY = a.listConversations({ limit: 1 }).then(() => 'ok', (e) => e.code);   // Y: flushes rot-1 — SLOW, succeeding
-    await sleep(15); releaseR(); await sleep(15); tok.releaseW && tok.releaseW();
-    const rx = await pX, ry = await pY; const held = tok.st.token && tok.st.token.refresh_token; const retiredThen = new Set(h.retired);
+    const yHeld = await waitUntil(() => tok.heldW === 1, 5000, "(h) Y's flush held at its slow write");
+    releaseR();
+    const r2At = await waitUntil(() => h.retired.has('1//rot-1'), 5000, '(h) R2 answered (rot-1 retired)');
+    await turns(64);   // X's later persist reaches its queue behind Y's held flush — a COUNT of event-loop turns, never a clock
+    tok.release();
+    const rx = await within(pX, '(h) call X'), ry = await within(pY, '(h) call Y'); const held = tok.st.token && tok.st.token.refresh_token; const retiredThen = new Set(h.retired);
     clock += 3600e3 + 130e3; const rz = await a.listConversations({ limit: 1 }).then(() => 'ok', (e) => e.code);
     const state = (await a.auth.state()).state; clock = clk0;   // the clock restored for the legs after this one
-    return { r1, rx, ry, rz, held, retired: [...retiredThen], writes: tok.st.writes, state };
+    return { r1, rx, ry, rz, held, retired: [...retiredThen], writes: tok.st.writes, state, formed: !!(xAt && yHeld && r2At) };
   };
   {
     const r = await coalesce(reg);
-    ok(r.r1 === 'ok' && r.rx === 'ok' && r.ry === 'ok' && r.held === '1//rot-2' && !r.retired.includes(r.held) && r.rz === 'ok' && r.state === 'connected', `(h) a later token's persist queued behind an in-flight flush of the earlier one: the store ends with the LIVE token (${r.held}; retired ${r.retired.join(',')}), the next refresh ok, connected`, JSON.stringify(r));
+    ok(r.formed && r.r1 === 'ok' && r.rx === 'ok' && r.ry === 'ok' && r.held === '1//rot-2' && !r.retired.includes(r.held) && r.rz === 'ok' && r.state === 'connected', `(h) a later token's persist queued behind an in-flight flush of the earlier one: the store ends with the LIVE token (${r.held}; retired ${r.retired.join(',')}), the next refresh ok, connected`, JSON.stringify(r));
     const r5 = editAnchor(srcMain, srcMain.slice(srcMain.indexOf('  let persisting = null;'), srcMain.indexOf('  let swapSaid = null;')), "  let persisting = null;   // ONE write in flight: the waiters of a refresh each re-enter accessToken() and must not each re-write\n  function persistToken(next) {\n    if (persisting) return persisting;\n    persisting = (async () => {\n      const raw = tokens.read(); const storeRt = raw && raw.token ? String(raw.token.refresh_token || '') : '';\n      try { await tokens.write(next, { expiresAt: null, scopes: next.scopes || [], user: next.email || null }); unsaved = null; }\n      catch (e) {\n        unsaved = { token: next, supersedes: storeRt };\n        log.warn && log.warn(`[channels] gmail: the refreshed token could not be persisted (${(e && e.message) || e}) \u2014 held in memory and written again at the next request`);\n      }\n    })().finally(() => { persisting = null; });\n    return persisting;\n  }" + '\n', "src/channels/gmail.js");
     ok(r5 !== srcMain && /if \(persisting\) return persisting;/.test(r5) && r5.includes('  const openSecret = '), 'CONTROL fixture: the r5 single-flight persist (a different token handed the in-flight promise) restored in a copy — the slice ends before B-166e\'s client helpers, which the copy keeps');
     const mod5 = M.load('src/channels/gmail.js', r5, 'r5-persist'); const rg5 = CH.createChannelRegistry(); rg5.register(mod5.adapter);
     const c = await coalesce(rg5);
     ok(c.held === '1//rot-1' && c.retired.includes(c.held) && c.rz !== 'ok', `CONTROL: the r5 persist DROPS the later token — the store keeps the retired ${c.held}, the next refresh ${c.rz}`, JSON.stringify(c));
+  }
+  // r6196 PLACED (formed at will, never load): a held write that ARRIVES AFTER its release. The release form's call (`releaseW && …`
+  // — the release kept only on the write's arrival) drops it: the write is held for ever and an await on it never settles (with
+  // nothing else held: Node's exit 13 at that await). The store's own release() keeps a release given early, and the write passes.
+  {
+    const t0 = tokC(null); t0.mode = 'slow'; t0.releaseW && t0.releaseW();   // the release form: given BEFORE the write arrived
+    let s0 = false; t0.write({ refresh_token: '1//placed' }, {}).then(() => { s0 = true; });
+    const t1 = tokC(null); t1.mode = 'slow'; t1.release();                     // the cure: the same order, the store's release()
+    let s1 = false; t1.write({ refresh_token: '1//placed' }, {}).then(() => { s1 = true; });
+    await turns(64);
+    ok(!s0 && t0.heldW === 1 && s1 && t1.heldW === 1 && t1.st.token && t1.st.token.refresh_token === '1//placed',
+      'PLACED (r6196): a held write released BEFORE it arrived — the release form drops the release (the write still held after 64 turns: the await the gate saw end with code 13); the store\'s release() lets it pass and it lands', JSON.stringify({ releaseForm: s0, cure: s1 }));
   }
   // (i) the contract at apply time: a flush that lands AFTER a disconnect / a re-authorize writes nothing over the new state
   for (const act of ['disconnect', 'reauth']) {
@@ -940,11 +961,11 @@ function gateCensus(src, { gateRe, ungatedIds }) {
     const a = reg.create('gmail', { id: 'gmail', options: {} }, { now, fetch: h.fetchFn, tokens: tok, resolveIntegration: (id) => integrations.resolveIntegration(id), log: quiet });
     tok.mode = 'fail'; await a.listConversations({ limit: 1 }).catch(() => {});   // unsaved rot-1 (the store holds 1//old)
     tok.mode = 'slow'; const p2 = a.listConversations({ limit: 1 }).then(() => 'ok', (e) => e.code);   // the flush, held
-    await sleep(15);
+    const fHeld = await waitUntil(() => tok.heldW === 1, 5000, `(i) the flush held at its slow write (${act})`);   // r6196: its fact, never 15 ms
     if (act === 'disconnect') await tok.clear(); else tok.st.token = { ...expired(), access_token: 'ya29.REAUTH', expiresAt: now() + 3600e3, refresh_token: '1//reauth' };
-    tok.releaseW(); const r2 = await p2; await sleep(10);
+    tok.release(); const r2 = await within(p2, `(i) the held flush (${act})`); await turns(16);   // r6196: held by the suite; the queue after it on a COUNT of turns
     const held = tok.st.token && tok.st.token.refresh_token;
-    ok(act === 'disconnect' ? held == null : held === '1//reauth', `(i) the unsaved flush landing after a ${act}: superseded at apply time, the store keeps the ${act === 'disconnect' ? 'cleared state' : 're-authorize\'s token'} (held ${held}; the queued caller ${r2})`);
+    ok(!!fHeld && (act === 'disconnect' ? held == null : held === '1//reauth'), `(i) the unsaved flush landing after a ${act}: superseded at apply time, the store keeps the ${act === 'disconnect' ? 'cleared state' : 're-authorize\'s token'} (held ${held}; the queued caller ${r2})`);
   }
   // (j) A CONSENT MUST NAME ITS ACCOUNT: the profile read fails ⇒ the consent is refused by name, nothing written (a nameless token bound nothing — the record then took anyone's next consent)
   {
