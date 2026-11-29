@@ -602,6 +602,8 @@ console.log('\n§9d the directory sweep (B-60d2)');
       'vs-bk-00000000': 'the socket name\'s length sample under the agent browser\'s socket root (src/browser-attach.js SOCKET_TAIL_BYTES)',
       'vs-bp-00000000': 'the same sample\'s namespace name (src/browser-attach.js)',
       'vs-stop-follow-': 'an interrupt\'s request id (data/bin/chat-wrapper.js), not a path',
+      'vs-stop-hold-': 'an interrupt\'s request id (data/bin/chat-wrapper.js, B-fcd6: the held Stop handed on), not a path — the twin of the entry above',
+      'vs-fastbin': 'the name src/mounts.js hands a shell script as its own name (fastBinCopyArgv, B-bcb8 slice 2): an argument word, never a path',
       'vs-wire-probe-': 'src/fixture-guard.js\'s table of a TEST tool\'s HOME prefix it guards by name — a folder the product never makes',
     });
     const TMP_TOKEN = /os2?\.tmpdir\(\)|\btmpdir\(\)|['"`]\/tmp\b|\/tmp\/vs-|\btmpBase\b|\bTMP_BASE\b|\bTMPDIR\b|\brunRoot\(\)|mkdtemp/;
