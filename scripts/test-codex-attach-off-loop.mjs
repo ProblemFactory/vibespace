@@ -19,8 +19,9 @@
 //      r6018 (the 2.369.425 proof's first-try red, PLACED: the main thread off its CPU): P1 judges the CALL's OWN TURN — its run on
 //      the main thread under the bound, and that it BLOCKS on nothing (the tree's witness of synchronous file calls, src/server/
 //      loop-blame.js, times each one inside it: their time under its run); RED: the release's form (a 5 ms timer over the call and
-//      the 40 ms after it) under an 80 ms stall PLACED after the call (a helper's SIGSTOP / SIGCONT, never load); CONTROLS, each
-//      red: 120 ms of run planted in the call, and a synchronous read planted in it that blocks 120 ms with no CPU.
+//      the 40 ms after it) under an 80 ms stall PLACED after the call (the main thread blocked in a FIFO read: no signal, r6207 (a);
+//      never load); CONTROLS, each red: 120 ms of run planted in the call, and a synchronous read planted in it that blocks 120 ms
+//      with no CPU.
 //      The rest of L3's legs (the worker's lines, the one-read line, the pages' worker, the acks, a person first, the fallback said,
 //      the page bytes) are test-codex-history-line's; the heap bound is test-codex-history-bound's.
 import fs from 'node:fs';
@@ -115,15 +116,11 @@ const callOf = (sm) => {
   return { r, wallMs: t1 - t0, cpuMs: c1 - c0, waitMs: s0 && s1 ? s1.wait - s0.wait : null, sync, syncMs: sync.reduce((a, x) => a + x.ms, 0) };
 };
 const syncWords = (c) => (c.sync.length ? c.sync.map((x) => `${x.fn} ${x.file} ${x.ms.toFixed(2)} ms`).join(', ') : 'none');
-// the placed stall: a helper process that, at each line «ms», stops THIS process (SIGSTOP) and resumes it ms later (SIGCONT), then says «cont»
-const stallHelper = path.join(HOME, 'stall-helper.cjs');
-fs.writeFileSync(stallHelper, "const pid = Number(process.argv[2]); let b = ''; process.stdin.on('data', (d) => { b += d; let i; while ((i = b.indexOf('\\n')) >= 0) { const ms = Number(b.slice(0, i)); b = b.slice(i + 1); try { process.kill(pid, 'SIGSTOP'); } catch { } setTimeout(() => { try { process.kill(pid, 'SIGCONT'); } catch { } process.stdout.write('cont\\n'); }, ms); } });\n");
-let stallKid = null, conts = 0, asked = 0;
-const stallFor = async (ms) => {
-  if (!stallKid) { stallKid = cp.spawn(process.execPath, [stallHelper, String(process.pid)], { stdio: ['pipe', 'pipe', 'ignore'] }); stallKid.stdout.on('data', (d) => { conts += String(d).split('\n').filter((l) => l === 'cont').length; }); stallKid.unref(); }
-  asked++; stallKid.stdin.write(ms + '\n');
-  for (let k = 0; k < 200 && conts < asked; k++) await sleep(10);   // its «cont» (the stall over), at most 2 s
-};
+// the placed stall (主开发 r6207 (a): NO SIGNAL — a suite sends none to its own process): the main thread blocks in a synchronous read of a
+// FIFO whose writer (a child that sleeps) opens it ms later — the whole thread waits with no CPU of its own, as a thread a runner took the
+// CPU from would; the FIFO and its writer are made after the call returned, outside the witness's window
+const fifoIn = (ms, name) => { const fifo = path.join(HOME, `${name}.fifo`); try { fs.rmSync(fifo, { force: true }); } catch { } cp.execFileSync('mkfifo', [fifo]); cp.spawn('sh', ['-c', `sleep ${ms / 1000}; printf x > "$0"`, fifo], { stdio: 'ignore' }).unref(); return fifo; };
+const stallFor = (ms) => { const t0 = performance.now(); fs.readFileSync(fifoIn(ms, 'p1-stall')); return performance.now() - t0; };
 const noStall = (what) => ok(false, `the placed stall never formed: ${what} — a harness line, never the leg's verdict`);
 v8.setFlagsFromString('--expose-gc'); const gc = vm.runInNewContext('gc');
 const heapMB = () => { gc(); return Math.round(process.memoryUsage().heapUsed / 1048576); };
@@ -216,10 +213,11 @@ console.log('— ⑥ THE CURE ROUND (主开发 23:16Z): P1 — a re-attach reads
   // THE TWO HALVES OF «no hold» (r6045): its own RUN under the bound, and it BLOCKS on nothing — its synchronous file calls (the tree's
   // witness) took less than its own run (a bound read from the same call, never a number of ms)
   ok(onLoopOf().count === loop0 && st.r.cpuMs <= P1_BOUND_MS && st.r.syncMs <= st.r.cpuMs, `P1 a re-attach's fresh reader, read off the loop first, answers its chat status with no parse on the loop and no hold — the call's own run ${st.r.cpuMs.toFixed(1)} ms of the main thread's CPU (bound ${P1_BOUND_MS} ms), its synchronous file calls ${st.r.syncMs.toFixed(2)} ms (${syncWords(st.r)}) under that run; its wall ${st.r.wallMs.toFixed(1)} ms, its run-queue wait ${st.r.waitMs == null ? '?' : st.r.waitMs.toFixed(1) + ' ms'}; the timer over the call and the 40 ms after it ${st.gap} ms, printed`);
-  // RED — the release's form, AT WILL: a stall PLACED in its window, never load — a helper process stops this one STALL_MS after the
-  // call returned (SIGSTOP, then SIGCONT): the timer over the call and the 40 ms after it reads the stall, the call's own run does not
-  { const stalled = await during(async () => { const r = callOf(smR); await stallFor(STALL_MS); return r; });
-    if (!(stalled.gap >= 0.8 * STALL_MS)) noStall(`the placed stall (${STALL_MS} ms) — the timer read ${stalled.gap} ms`);
+  // RED — the release's form, AT WILL: a stall PLACED in its window, never load and no signal — right after the call returned the main
+  // thread blocks STALL_MS in a FIFO read (stallFor): the timer over the call and the 40 ms after it reads the stall, the call's own run
+  // does not
+  { let blockedMs = null; const stalled = await during(async () => { const r = callOf(smR); blockedMs = stallFor(STALL_MS); return r; });
+    if (!(stalled.gap >= 0.8 * STALL_MS)) noStall(`the placed stall (${STALL_MS} ms; the thread blocked ${blockedMs === null ? '?' : blockedMs.toFixed(1)} ms) — the timer read ${stalled.gap} ms`);
     else ok(stalled.gap > P1_BOUND_MS && stalled.r.cpuMs <= P1_BOUND_MS, `RED — the release's form (the 5 ms timer over the call and the 40 ms after it, bound ${P1_BOUND_MS} ms) under a ${STALL_MS} ms stall PLACED after the call: ${stalled.gap} ms, red; the cure's judge, the call's own run, ${stalled.r.cpuMs.toFixed(1)} ms — green`); }
   // CONTROL — the cure's judge still sees a hold the call MAKES: the same reader with ${P1_PLANT_MS} ms of the main thread's own run planted
   // in its chatStatus (spun on the thread's CPU clock, so a busy runner only lengthens its wall)
@@ -229,10 +227,9 @@ console.log('— ⑥ THE CURE ROUND (主开发 23:16Z): P1 — a re-attach reads
     ok(planted.cpuMs > P1_BOUND_MS, `CONTROL — ${P1_PLANT_MS} ms of run planted in the call: the cure's judge reads ${planted.cpuMs.toFixed(1)} ms of the main thread's CPU (wall ${planted.wallMs.toFixed(1)} ms) — red past ${P1_BOUND_MS} ms`); }
   // CONTROL — a call that BLOCKS: a synchronous read planted in its chatStatus that waits ${P1_PLANT_MS} ms with no CPU (a FIFO whose writer
   // opens it ${P1_PLANT_MS} ms later): the run half alone is green there; the witness's half is red
-  { const fifo = path.join(HOME, 'p1-block.fifo'); try { fs.rmSync(fifo, { force: true }); } catch { } cp.execFileSync('mkfifo', [fifo]);
+  { const fifo = fifoIn(P1_PLANT_MS, 'p1-block');
     const orig = smR.chatStatus;
     smR.chatStatus = function () { fs.readFileSync(fifo); return orig.call(this); };
-    cp.spawn('sh', ['-c', `sleep ${P1_PLANT_MS / 1000}; printf x > "$0"`, fifo], { stdio: 'ignore' }).unref();
     let blocked; try { blocked = callOf(smR); } finally { smR.chatStatus = orig; }
     ok(blocked.cpuMs <= P1_BOUND_MS && blocked.syncMs > blocked.cpuMs, `CONTROL — a synchronous read planted in the call that blocks ${P1_PLANT_MS} ms: the witness reads ${blocked.syncMs.toFixed(1)} ms of synchronous file calls inside it (${syncWords(blocked)}) against its own run ${blocked.cpuMs.toFixed(1)} ms — red by the blocking half (the run half alone reads green)`); }
   const smX = new S.CodexSessionMessages(sess('rx'), 'w-rx', { buffersDir });
