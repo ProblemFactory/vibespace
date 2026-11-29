@@ -192,6 +192,9 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
       // the store dirty again, so its producer says honestly «the trim was not confirmed» — never «FAILED, the stash stays whole»
       if (s && f.append && !f.rewrite && !f.unlink && !s.forgotten) fail(s, f.since, Object.assign(new Error(`the ${threadWord(l)} stopped during the append`), { code: 'ETHREAD' }));
       else if (s && !f.unlink && !s.forgotten && !s.dirty && s.produce) { s.dirty = true; s.dirtySince = f.since; }
+      // 主开发 r6051 (2): a WHOLE write lost with its thread may have renamed before the thread died — what is on disk is UNKNOWN now
+      // (the older landed fact or the newer bytes): the fact is cleared, so a change back to the older content is written, never skipped
+      if (s && !f.append && !f.unlink) s.landedKey = null;
     }
     schedule();
   }
@@ -325,7 +328,7 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
   }
   /** what a READ of `file` gave (its content's key; null: not known — the next change writes): the store's load, and its read again */
   function landedRead(file, key) { const s = store(file); s.landedKey = key == null ? null : String(key); }
-  function dirty(file, { name, produce, debounceMs, mode, onWritten, rank, allowEmpty, makeDir, rotateAt, urgent = false, exclusive, ownOnly, keyOf } = {}) {
+  function dirty(file, { name, produce, debounceMs, mode, onWritten, rank, allowEmpty, makeDir, rotateAt, urgent = false, exclusive, ownOnly, keyOf, memory } = {}) {
     const s = store(file);
     // B-f276 1b (主开发 r809, THE MISSING LAW): `exclusive: true` — its store read the file MISSING: its whole writes are EXCLUSIVE creates
     // until one lands; `false` — its store holds the file (it took in the one that appeared): writes rename again. A file that APPEARED
@@ -334,7 +337,8 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
     // only over the file it made itself, every append opens only that file (the thread checks the file's own numbers); `false` — its
     // store read the file (took in the one that appeared): writes go as any store's again
     if (ownOnly !== undefined) s.ownOnly = !!ownOnly;
-    if (keyOf !== undefined) s.keyOf = keyOf === true || typeof keyOf === 'function' ? keyOf : null;   // 主开发 r6005: what makes its content's key (true: the bytes are the key)
+    if (keyOf !== undefined) s.keyOf = keyOf === true || typeof keyOf === 'function' ? keyOf : null;
+    if (memory !== undefined) s.memory = !!memory;   // 主开发 r6051 (1): its producer KEEPS MEMORY — the owed() door never runs it (it answers null, said once)   // 主开发 r6005: what makes its content's key (true: the bytes are the key)
     // r5999 (e): `exclusive: 'again'` — its store took the file in and then found it GONE again: the writer's appeared mark is cleared
     // AND the next whole write is an exclusive create once more (a file that reappears before it is never written over)
     if (exclusive === false) { s.exclusive = false; if (!s.ownOnly) s.appeared = null; } else if (exclusive === 'again') { s.exclusive = true; if (!s.ownOnly) s.appeared = null; } else if (exclusive) s.exclusive = true;
@@ -952,6 +956,9 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
   function owed(file) {
     const s = stores.get(file);
     if (!s || !s.produce || (!s.dirty && s.writtenVersion >= s.version)) return null;
+    // 主开发 r6051 (1) — r6005's law AT THE DOOR: a producer that keeps memory (what it is writing, a count) is run by the writer's own
+    // job alone; owed() answers null for it (its caller reads the file; the change stays owed and lands by itself), said once
+    if (s.memory) { if (!s.memorySaid) { s.memorySaid = true; say(`[store-write] owed() asked of ${s.name}, whose producer keeps memory — not run (its file is read; the change it owes lands by itself)`); } return null; }
     try {
       const b = s.produce();
       if (typeof b === 'string') return b;

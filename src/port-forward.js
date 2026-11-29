@@ -277,8 +277,8 @@ class PortForwardManager {
     try {
       const W = this._writer(), json = JSON.stringify(this._state, null, 2);
       if (json === this._asked && !(now && W.pending(this.file))) return;   // r4827: unchanged — nothing asked (a person's act still lands what is owed)
-      this._asked = json;   // r6005: what is ASKED is set at the hand-off — the producer keeps no memory (a second call of it changes nothing)
       W.dirty(this.file, { name: 'port-forwards.write', keyOf: true, produce: () => JSON.stringify(this._state, null, 2) });   // r6005: «equal to the disk» is the writer's fact
+      this._asked = json;   // r6005 / r6051 (3): what is ASKED is recorded once the hand-off RETURNED — a hand-off that threw leaves the gate open, the same content is handed again
       if (now && now.bound) { const b = now.bound, dl = b.deadline != null ? b.deadline : (b.deadline = W.flushDeadline()); W.flushSync([this.file], { waitedBy: 'port-forwards.json: a machine removed (its bound shared, r5156)', deadline: dl }); return; }   // r5225: taken from THIS store's writer at its landing when still empty
       if (now) W.flushSync([this.file], { waitedBy: 'port-forwards.json: a forward changed by a person (a Ports press, a machine removed) or a service' });
     } catch (e) { this.log('port-forward persist: ' + e.message); }

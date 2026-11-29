@@ -1091,7 +1091,7 @@ class UsageHistory {
     // held its loop on this rename twice ≥ 1 s in six hours) — the text the writer takes is the latest at its turn; a lost
     // last write costs a re-walk of the files past the written cursors (the ledger's dedup makes a re-walk idempotent)
     this._cursorsOwed = json;
-    require('./store-writer.js').storeWriter().dirty(this.cursorsFile, { name: 'usage-cursors.write',   // store-timing's row (the writer records under it)
+    require('./store-writer.js').storeWriter().dirty(this.cursorsFile, { name: 'usage-cursors.write', memory: true,   // store-timing's row (the writer records under it); r6051 (1): its producer keeps memory (_cursorsWriting) — the owed() door never runs it
       produce: () => { const t = this._cursorsOwed; this._cursorsWriting = t; return t == null || t === this._cursorsJson ? null : t; },
       onWritten: (ok) => { if (ok) { this._cursorsJson = this._cursorsWriting; if (this._cursorsOwed === this._cursorsWriting) this._cursorsOwed = null; } } });
     return true;

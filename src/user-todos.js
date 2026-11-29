@@ -843,7 +843,7 @@ class UserTodoManager {
     // that adds an item and ends would lose it — the release's 500 ms timer held the process up the same way. ONE referenced
     // handle while a write is owed, let go when it lands or fails (the writer's retries are unref'd, as the release's were)
     if (!this._keepAlive) this._keepAlive = setInterval(() => { }, 60e3);
-    this._W().dirty(this._file, { name: 'user-todos.write', debounceMs: 500, ...(act ? { rank: 0 } : {}),
+    this._W().dirty(this._file, { name: 'user-todos.write', debounceMs: 500, memory: true, ...(act ? { rank: 0 } : {}),   // r6051 (1): its producer keeps memory (what it writes, its change count) — the writer's owed() door never runs it
       produce: () => {
         if (!this._dirty) { this._letGoIfDone(); this._landIfNothingOut(); return null; }   // nothing owed since the last landing
         const json = JSON.stringify(this._state, null, 2);
@@ -895,8 +895,9 @@ class UserTodoManager {
       this._landWaiters.push({ need: this._changes, resolve });
     });
   }
-  /** 主开发 r6005's law here too: «nothing to write» answers the waiters only when nothing of this list is OUT (the writer's own call of
-   *  the producer — a call from anywhere else while a write is in flight or owed changes nothing) */
+  /** 主开发 r6005's law here too: «nothing to write» answers the waiters only when nothing of this list is OUT. This producer KEEPS
+   *  MEMORY (it clears _dirty, sets _writing and _writingAt), so it is run by the writer's own job alone: the list declares `memory: true`
+   *  and the writer's owed() door never runs it (r6051 (1)) */
   _landIfNothingOut() { try { if (!this._W().pending(this._file)) this._landTo(this._changes); } catch { } }
   /** r5919 (1): the changes up to `n` are on disk — every waiter whose count is in answers «written» (true; never false) */
   _landTo(n) {

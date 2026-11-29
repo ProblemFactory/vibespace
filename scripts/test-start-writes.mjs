@@ -45,7 +45,7 @@ const asModule = (rel, code) => { const abs = path.join(REPO, rel); const m = ne
 const copyOf = (rel, a, b, name) => asModule(rel, anchored(srcOf(rel), a, b, name));
 const PLANTS = new Map();
 globalThis.__swPlant = (n) => { PLANTS.set(n, (PLANTS.get(n) || 0) + 1); };
-const redIf = (inForce, witness, cond, words, detail) => { if (inForce) return ok(cond, words, detail); console.log(`  ⊘ SKIP: ${words} — NOT JUDGED: its plant was not read (${witness}; 主开发 r5135 law 1)`); return true; };
+const redIf = (inForce, witness, cond, words, detail) => { if (inForce) return ok(cond, words, detail); console.log(`NOTE ⊘ SKIP: ${words} — NOT JUDGED: its plant was not read (${witness}; 主开发 r5135 law 1)`); return true; };
 const tick = (n = 3) => new Promise((r) => { let i = 0; const go = () => (++i >= n ? r() : setImmediate(go)); setImmediate(go); });
 // THE RECORDING WRITER — the store writer's contract, modelled (主开发 r6005, src/store-writer.js keyOf / landedRead): every hand-off kept;
 // a store tells what its read gave (landedRead); a JOB is the producer's bytes and the key made with them in the same turn (keyOf); a job
@@ -88,9 +88,9 @@ const READS = { keeper: { registeredDirs: () => [], held: () => false }, binding
   const BK = require(path.join(REPO, 'src/server/browser-kept.js'));
   const m = await scene(BK, null);
   ok(m.after === null && m.atStart.handed && m.atStart.bytes === null, 'BK a MISSING list: the start\'s sweep reaches its save and writes nothing — it stays missing (browser-env reads missing as no kept key; the kept-notes migration as nothing to note)', m);
-  const seedK = JSON.stringify({ version: 1, entries: {} }, null, 2);
+  const seedK = JSON.stringify(require(path.join(REPO, 'src/browser-kept.js')).normalizeKeptStore({ version: 1, entries: {} }), null, 2);   // the list as its store makes it (r6051 (4): the bytes it would write are those)
   const dataR = await scene(BK, seedK);
-  ok(dataR.atStart.handed && (dataR.atStart.bytes === null || dataR.atStart.bytes === seedK), 'BK a list READ: the start\'s sweep reaches its save, and the same list writes nothing (equal to the disk)', dataR);
+  ok(dataR.atStart.handed && dataR.atStart.bytes === null, 'BK a list READ: the start\'s sweep reaches its save, and the same list writes NOTHING (equal to the disk — never «the same bytes written»)', dataR);
   const NEW = "try { const w = W(); if (typeof w.landedRead === 'function') w.landedRead(file, k); } catch { } }";
   PLANTS.clear(); const rx = await scene(copyOf('src/server/browser-kept.js', NEW, "globalThis.__swPlant && globalThis.__swPlant('BK'); }", 'the release load (no read told the writer)'), null);
   redIf((PLANTS.get('BK') || 0) > 0, `the copy's load ran ${PLANTS.get('BK') || 0} time(s)`, rx.atStart.handed && typeof rx.atStart.bytes === 'string', 'BK RED: the release\'s load (what it read never told the writer) writes the empty default over a missing file at the start', rx);
@@ -265,6 +265,20 @@ console.log('C the census (r6005): a store\'s producer is called by the store wr
   const planted = files.map(([rel, t]) => (rel === 'src/server/browser-keeper.js' ? [rel, t + '\nfunction zzPeek(o) { return o.produce(); }\n'] : [rel, t]));
   const cp = callers(planted);
   ok(cp['src/server/browser-keeper.js'] === 1 && JSON.stringify(cp) !== JSON.stringify(c), 'C CONTROL (planted in a copy\'s text): a caller of a producer outside the writer is red by its file', cp);
+  // r6051 (1): THE DOOR — the writer's public owed() runs a store's producer: its callers, by file (a new caller is red by its file: its
+  // author says whether that store's producer keeps memory); the stores whose producer keeps memory declare it, and the door never runs them
+  const doorOf = (list) => { const m = {}; for (const [rel, t] of list) { if (rel === 'src/store-writer.js') continue; const n = (t.match(/\b[Ww]\.owed\(/g) || []).length; if (n) m[rel] = n; } return m; };
+  // the train's form (主开发 r6171): src/server/channel-api-cards.js asks the door no more since 2.369.424 (48d8c2444, raw API cards,
+  // r5729: its frozen cards are no longer read through the writer's owed bytes) — ten files, restated on the train (law 9)
+  const DOOR = { 'src/channels/webhook.js': 1, 'src/gmail-sync.js': 1, 'src/server/boot-restore.js': 1, 'src/server/browser-keeper.js': 1, 'src/server/browser-kept.js': 1, 'src/server/cli-env.js': 1, 'src/server/device-upgrade-watch.js': 1, 'src/server/dial-health-watch.js': 1, 'src/server/login-expiry-watch.js': 1, 'src/server/session-stdout.js': 1 };
+  const byFile = (o) => JSON.stringify(Object.entries(o).sort(([a], [b]) => (a < b ? -1 : 1)));
+  const dd = doorOf(files);
+  ok(byFile(dd) === byFile(DOOR), `C the DOOR (r6051): the writer's owed() — which runs a store's producer — is asked by these files alone (${Object.keys(dd).length}), none of them for a store whose producer keeps memory`, dd);
+  const MEM = files.flatMap(([rel, t]) => (t.match(/\bname: '[\w.-]+\.write',[^\n]*\bmemory: true\b/g) || []).map(() => rel)).sort();   // a store's own declaration (its writer row's name, then memory)
+  ok(JSON.stringify(MEM) === JSON.stringify(['src/usage-history.js', 'src/user-todos.js']) && /if \(s\.memory\) \{/.test(files.find(([r]) => r === 'src/store-writer.js')[1]), 'C the two producers that keep memory (the For-you list, the usage cursors) declare it, and the door answers null for them', MEM);
+  const dp = doorOf(files.map(([rel, t]) => (rel === 'src/user-todos.js' ? [rel, t + '\nfunction zzOwed(W, f) { return W.owed(f); }\n'] : [rel, t])));
+  ok(dp['src/user-todos.js'] === 1 && byFile(dp) !== byFile(DOOR), 'C CONTROL (planted in a copy\'s text): a new caller of the door is red by its file', dp);
 }
+
 
 report();
