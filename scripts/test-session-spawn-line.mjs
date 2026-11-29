@@ -303,13 +303,30 @@ console.log('— ④ B-460d: what a conversation starts never outranks the hub �
   const LOW = SPRI.priorityFor({ log: quiet }).priority, PLAIN = SPRI.priorityFor({ serverSetting: OFF, log: quiet }).priority;
   // from this suite's own niceness, from 15 (the box's tier today) and from 19 (the cap) — each one this suite can reach (a niceness
   // is never lowered without privilege, so a base under the suite's own is not made, and that is said)
-  for (const base of [...new Set([mine, 15, 19])].sort((a, b) => a - b)) {
-    if (base < mine) { console.log(`  · from niceness ${base}: not made — this suite already runs at ${mine}`); continue; }
+  // r6142 (主开发, lane bl-ci): A LEG THAT DOES NOT FORM AT THE RUN's NICENESS SAYS SO BY NAME. Below 15 the judge runs from three places
+  // (its own, 15, 19: two legs each under the cap, one PREMISE at it — five legs); a run at a higher niceness forms fewer (a base under
+  // its own is never made, and its own may BE 15 or 19). The legs it does not form are one NAMED skip line — the gate counts it, the
+  // step-A compare reads «(the run's niceness N): L legs not formed» as the same, by the run's form — never a smaller «all pass» alone
+  // ONE rule, read by the loop below AND by the count: the judges a run at niceness m makes (its own, 15, 19 — never a base under its own),
+  // the legs each makes (a PREMISE at the cap, REAL + CONTROL under it), the five a run under 15 forms, and the one named line for the rest
+  const legsAt = (base) => (base >= 19 ? 1 : 2), basesAt = (m) => [...new Set([m, 15, 19])].sort((a, b) => a - b).filter((b) => b >= m);
+  const formedAt = (m) => basesAt(m).reduce((n, b) => n + legsAt(b), 0), FULL_FORM = formedAt(0);
+  const runFormLine = (m) => (formedAt(m) < FULL_FORM ? `  ⊘ SKIP (the run's niceness ${m}): ${FULL_FORM - formedAt(m)} legs not formed — of the judge's ${FULL_FORM} a run under 15 forms (from its own niceness, 15 and 19), a run at ${m} forms ${formedAt(m)}: a niceness is never lowered without privilege` : '');
+  // THE TABLE, pinned where the tier runs (niceness 0 on the test machines; the box's step A runs at 19): five below 15, three from 15 to
+  // 18, one at 19 — and the printed line reads, by the step-A compare's own pattern, the legs the count lacks
+  const RUNFORM_RE = /\(the run's niceness (\d+)\): (\d+) legs? not formed/;   // the step-A compare's reading (compare-step-a-d.py), the same pattern
+  const table = Array.from({ length: 20 }, (_, m) => formedAt(m)), want = Array.from({ length: 20 }, (_, m) => (m < 15 ? 5 : m < 19 ? 3 : 1));
+  const readBack = (m) => { const x = RUNFORM_RE.exec(runFormLine(m)); return x ? [Number(x[1]), Number(x[2])] : null; };
+  ok(JSON.stringify(table) === JSON.stringify(want) && runFormLine(0) === '' && runFormLine(14) === '' && JSON.stringify(readBack(15)) === '[15,2]' && JSON.stringify(readBack(17)) === '[17,2]' && JSON.stringify(readBack(19)) === '[19,4]'
+    && Array.from({ length: 20 }, (_, m) => (readBack(m) ? readBack(m)[1] : 0) + formedAt(m)).every((n) => n === FULL_FORM),
+    `THE RUN's FORM (r6142): the judges a run makes, by its niceness 0–19, form ${table.join(' ')} legs (five under 15, three from 15 to 18, one at 19); a run that forms fewer says so on ONE named line the step-A compare reads back to the full ${FULL_FORM} (at 15: 2 not formed, at 19: 4) — and a run under 15 says nothing`);
+  if (runFormLine(mine)) console.log(runFormLine(mine));
+  for (const base of basesAt(mine)) {
     const low = run(LOW, base), plain = run(PLAIN, base), j = judge(base, low, plain);
     ok(j.ok, j.premise
       ? `PREMISE (judged) from niceness ${base}, the cap: no step below it can be shown — all three processes read 19, lowered and plain alike`
       : `REAL processes from niceness ${base}${base === mine ? ' (this suite\'s own)' : ''}: the line's first process, its child and the child's child run at ${Math.min(19, base + 5)} (${base} + 5, at most 19) — born with it, inherited; the setting off ⇒ all three at ${base}`, { low, plain });
-    if (!j.premise) ok(!judge(base, plain, plain).ok, `CONTROL from niceness ${base}: the same judge on a start NOT lowered (the plain run in the lowered place) is RED`, { plain });
+    if (legsAt(base) > 1) ok(!judge(base, plain, plain).ok, `CONTROL from niceness ${base}: the same judge on a start NOT lowered (the plain run in the lowered place) is RED`, { plain });
   }
   // THE SPAWN CENSUS reads each road's ONE place (scripts/spawn-env-census.mjs PRIORITY_ROADS — test-architecture §94b)
   const C = await import(path.join(REPO, 'scripts/spawn-env-census.mjs'));

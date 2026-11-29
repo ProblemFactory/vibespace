@@ -218,6 +218,8 @@ ok(/daemon lacks proc-list \(capabilities gate\)/.test(cli), 'proc-list client m
     ok(oldP.priority === null && oldP.fact.why === 'remote' && JSON.stringify(old.spec) === release('old') && old.nice.every((v) => v === agentNice),
       `an OLDER agent (a hello with no nicePath): the release's spec byte for byte, never asked anything new, at its own niceness (read ${JSON.stringify(old.nice)})`);
     if (!premise) ok(!lowered(off) && !lowered(old), 'RED CONTROL: the same judge on the spec with the prefix dropped (the release\'s) reads NOT lowered — this leg can go red');
+    // r6142: at the cap the control does not form — said by name, never a smaller «all pass» alone (the step-A compare reads it as the run's form)
+    else console.log(`  ⊘ SKIP (the run's niceness ${agentNice}): 1 leg not formed — the RED CONTROL (the spec with the prefix dropped reads NOT lowered): at 19 no step below it can be shown, the leg above is a judged PREMISE (the niceness is the agent's, which starts at the run's own)`);
   } finally {
     for (const s of started) {
       if (s.child && ppidOf(s.child) === s.sh) { try { process.kill(s.child, 'SIGKILL'); } catch { } }   // this leg's own sleep (its parent: the session's shell)
