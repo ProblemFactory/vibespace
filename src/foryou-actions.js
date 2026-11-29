@@ -245,6 +245,9 @@ const ROWS = Object.freeze([
     ]) },
   // ── an app on the desktop ──
   { type: 'desktop-app-notify', identity: null, producer: 'src/server/desktop-app-keeper.js', waits: false, answer: 'reply', card: 'inbox-window', handled: true, chat: true, kind: 'check', scope: 'group' },
+  // B-47aa U1: an agent asked the person to type into a shared app window from the vault — its door opens that window's live
+  // view, where the fill panel stands; the fill's end resolves it (src/server/window-fill-engine.js)
+  { type: 'window-fill', identity: null, producer: 'src/server/window-fill-engine.js', waits: false, answer: 'reply', card: 'none', handled: true, chat: true, kind: 'check', scope: 'conversation', door: Object.freeze({ opens: 'window', verb: i18nKey('Open the window'), title: i18nKey('Open the window to type into it from the vault, one press a row') }) },   // (one open fill a window: its card merges by its own words; the generic verbs + its door)
 ].map((r) => Object.freeze(r)));
 const ANSWERS = Object.freeze(['card', 'buttons', 'reply']);
 const CARDS = Object.freeze(['row', 'inbox-window', 'none']);

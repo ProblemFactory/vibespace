@@ -656,6 +656,7 @@ console.log('⑧ THE MIGRATION TABLE — a production-shaped data dir, every r2 
     const READERS = new Map([
       ['src/agent-output-belt.js', 'the OUTPUT BELT (q-043 P0-b, lane agent-output-sinks): the plaintext of the REVEALABLE secrets (maskableSecrets) read ONLY to blank an agent\'s OWN text where it lands in a store — never answered to anyone'],
       ['src/server/vault-totp.js', 'THE two-step module: a code (and a preview) from the record — never the seed in an answer'],
+      ['src/server/window-fill-engine.js', 'B-47aa U1: the window fill — a login\'s secret word or a key no card holds, read AT the person\'s press for ONE typing into a shared app window (its Buffer zeroed after) — never in an answer'],
       ['src/server/vault-contents.js', 'the reveal door (secretSource): ONE value behind the second password — a totp entry as its otpauth link'],
       ['src/server/automation-engine.js', 'apikey:<id> only (A.entryOf)'], ['src/server/host-tokens.js', 'host:<id> only'], ['src/plugins/frp.js', 'frp:token only'], ['src/server/sealed-json.js', 'file:<name> only'],
       ['src/server/browser-logins.js', 'web-login:<origin>#<user> only (lane browser-login — the ONE writer): ONE entry opened for ONE fill the kernel makes (its values to the kernel on the loopback socket, never in an answer) or a save verdict'],

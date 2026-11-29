@@ -92,6 +92,8 @@ const STATUS = {
   host_needs_update: 409, mac_still_pending: 409, no_still: 409, still_too_big: 413, 'answer-too-large': 413 /* B-7f0b D8: a reply over its op's cap */, still_timeout: 504, still_failed: 502, device_unreachable: 502,
   uipi_blocked: 409, accessibility_permission: 409, unmapped_key: 400, input_unsupported: 409,
   not_found: 404, // fix r2: the machine's stream session is gone (its agent restarted) — the lease ended daemon_gone
+  // B-47aa U1 (src/window-fill.js): the window fill's refusals, each with its recipe in the words
+  fill_ask_remote: 409, fill_ask_real_desktop: 409, fill_ask_shared_desktop: 409, fill_ask_open: 409, fill_ask_row: 400, fill_ask_empty: 400,
 };
 function fail(res, e) {
   const code = e?.code || null;
@@ -125,6 +127,43 @@ function machineOf(h, res) {
   return false;
 }
 
+// B-47aa U1 (主开发 r6158/r6159): THE AGENT ASKS the person to fill a shared window from the vault — rows, never values. The answer
+// is a purpose; at the end ONE sentence (how many rows) rides its next turn, and `GET …/fill/:purpose` reads it. No route of the
+// agent's ever answers a value, a length or which row.
+function fillOr503(res) {
+  if (ctx?.fill) return ctx.fill;
+  res.status(503).json({ error: 'the window fill is not available in this process (no vault here)', code: 'no-engine' });
+  return null;
+}
+router.post('/api/agent/window/fill-ask', (req, res) => {
+  if (refuseHost(req, res)) return;
+  const engine = engineOr503(res); if (!engine) return;
+  const f = agentFacts(req, res, engine); if (!f) return;
+  const h = handleOf(req, res); if (!h) return;
+  const fill = fillOr503(res); if (!fill) return;
+  const b = req.body || {};
+  try {
+    const plains = Array.isArray(b.plain) ? b.plain.map((p) => (p && typeof p === 'object' ? { label: p.label, value: p.value } : null)).filter(Boolean) : [];
+    const r = fill.ask(f, { handle: h, rows: Array.isArray(b.rows) ? b.rows.map(String) : [], plains, why: b.why });
+    res.json({ ok: true, handle: h, purpose: r.purpose, rows: r.rows, answer: r.answer });
+  } catch (e) { fail(res, e); }
+});
+router.get('/api/agent/window/fill/:purpose', (req, res) => {
+  const engine = engineOr503(res); if (!engine) return;
+  const f = agentFacts(req, res, engine); if (!f) return;
+  const fill = fillOr503(res); if (!fill) return;
+  const st = fill.statusFor(String(req.params.purpose || ''), f.sessionId);
+  if (!st) return res.status(404).json({ error: 'no fill of yours with that purpose', code: 'not-found' });
+  res.json(st);
+});
+router.post('/api/agent/window/fill/:purpose/withdraw', async (req, res) => {
+  const engine = engineOr503(res); if (!engine) return;
+  const f = agentFacts(req, res, engine); if (!f) return;
+  const fill = fillOr503(res); if (!fill) return;
+  const r = await fill.withdraw(String(req.params.purpose || ''), f.sessionId);
+  if (!r.ok) return res.status(STATUS[r.code] || 409).json({ error: r.why, code: r.code });
+  res.json({ ok: true, how: r.how, typed: r.typed });
+});
 router.get('/api/agent/window/targets', async (req, res) => {
   if (refuseHost(req, res)) return;
   const engine = engineOr503(res); if (!engine) return;

@@ -654,7 +654,13 @@ async function section3() {
     const express = require('express');
     const app = express();
     app.use(express.json());
-    const wired = WIRING.install({ app, auth: { requestAuthed: () => true }, vnc: { port: 0 }, keeper, DESKTOP_SINGLETON_ID: 'desktop-singleton', dataDir, env: () => ({ ...base }), activeSessions: () => sessions, serverSetting: () => undefined, broadcast: (m) => bcasts.push(m), browserHandback: announcer, log: { log() { }, warn() { } } });
+    // B-47aa U1 (r6256 M6 (b)): a stand-in vault holding ONE made-up value (long: it types for seconds), handed to the wiring as the
+    // hub hands its own — the window fill exists only with a vault
+    const FILL = { entry: 'secret:fixture-licence', value: 'LIC-' + 'Q7x2Mz9K'.repeat(25), stash: [] };
+    FILL.vault = { secretGet: (name) => (name === FILL.entry ? { ok: true, value: Buffer.from(FILL.value, 'utf8') } : { ok: true, value: null }), noteUse: () => ({ receipt: null }) };
+    FILL.totp = { view: () => ({ ok: false, code: 'not_found' }) };
+    FILL.todos = { add: () => ({ id: 'fx1' }), get: () => ({ status: 'open' }), setStatus() { }, onStatus() { return () => { }; } };
+    const wired = WIRING.install({ app, auth: { requestAuthed: () => true }, vnc: { port: 0 }, keeper, DESKTOP_SINGLETON_ID: 'desktop-singleton', dataDir, env: () => ({ ...base }), activeSessions: () => sessions, serverSetting: () => undefined, broadcast: (m) => bcasts.push(m), browserHandback: announcer, deliver: { stashFor: (cid, env) => { FILL.stash.push({ cid, text: env.text }); return { stored: true }; } }, vault: FILL.vault, vaultTotp: FILL.totp, userTodos: FILL.todos, sessionStatusKey: () => 'key-s1', log: { log() { }, warn() { } } });
     ok(wired.announced === true && wired.windowEngine && wired.desktopStream, 'the wiring composes the engine, the bridge and the announcer\'s window seam');
     const srv = http.createServer(app);
     srv.on('upgrade', (req, socket, head) => { const id = wired.desktopStream.upgradeId(req.url.split('?')[0]); if (!id) { socket.destroy(); return; } wired.desktopStream.handleUpgrade(req, socket, head, id); });
@@ -698,6 +704,45 @@ async function section3() {
         const again = await cli('vsst_aaaa', 'snapshot', handle, '--json');
         try { snap = JSON.parse(again.out); } catch { }
         ok(clicked.code === 0 && /click/.test(clicked.out) && countLabel() && countLabel().name === 'count 1', `click @ref through the CLI changed the app's state, read back from ITS OWN tree (${countLabel() && countLabel().name})`);
+      }
+      // B-47aa U1 (主开发 r6256 M6 (b)): ONE REAL FILL on the real display — a made-up value from the stand-in vault, typed by the
+      // PERSON's press (the panel's own door, the page's press) into the fixture's entry; the typer's ARGUMENT LIST and ENVIRONMENT
+      // read WHILE it runs (the value types for seconds); the box's text read back from the app's own tree after Done
+      {
+        const entryNode = snap && snap.nodes.find((n) => n.role === 'entry' || n.role === 'text');
+        const echo = () => snap && snap.nodes.find((n) => n.role === 'label' && /^entry /.test(n.name || ''));
+        // the person's click into the box, stood in for test-side: the entry's own keyboard focus taken through the accessibility
+        // bus (Component.grab_focus on the fixture's text field — the window itself holds the display's focus, maximised by the keeper)
+        const pidsF = JSON.stringify(keeper.sessionPids(keeper.get(handle)));
+        const grab = `import gi\ngi.require_version('Atspi','2.0')\nfrom gi.repository import Atspi\npids=set(${pidsF})\ndef walk(a,d):\n  if a is None or d>40: return None\n  try:\n    if a.get_role_name() in ('text','entry') and a.get_process_id() in pids: return a\n  except Exception: return None\n  for i in range(a.get_child_count()):\n    r=walk(a.get_child_at_index(i),d+1)\n    if r is not None: return r\n  return None\nfound=None\ndt=Atspi.get_desktop(0)\nfor i in range(dt.get_child_count()):\n  ap=dt.get_child_at_index(i)\n  if ap is not None and ap.get_process_id() in pids:\n    found=walk(ap,0)\n    if found is not None: break\nprint('none' if found is None else ('ok' if Atspi.Component.grab_focus(found.get_component_iface()) else 'refused'))\n`;
+        const fpy = entryNode ? await run('python3', ['-c', grab], base, 20000) : { err: new Error('no entry in the snapshot'), stdout: '', stderr: '' };
+        const focus = { code: !fpy.err && fpy.stdout.trim() === 'ok' ? 0 : 1, err: fpy.err ? String(fpy.stderr || fpy.err.message) : fpy.stdout };
+        // GTK moves the focus on its own main loop: waited for by the entry's own state in the tree (never a sleep)
+        const focused = focus.code === 0 && await until(async () => { const r = await cli('vsst_aaaa', 'snapshot', handle, '--json'); try { const j = JSON.parse(r.out); const n = j.nodes.find((x) => x.ref === entryNode.ref || (x.role === entryNode.role && x.path && entryNode.path && x.path.join() === entryNode.path.join())); return !!n && Array.isArray(n.states) && n.states.includes('focused'); } catch { return false; } }, 10000, 200);
+        const asked = await cli('vsst_aaaa', 'fill-ask', handle, '--row', `${FILL.entry}/value`, '--why', 'the fixture asks for a licence', '--json');
+        let purpose = null; try { purpose = JSON.parse(asked.out).purpose; } catch { }
+        const pressP = api('POST', `/api/desktop/apps/${handle}/fill/press`, { row: 'r1' });
+        let seen = null;
+        const running = await until(() => {
+          let out = ''; try { out = execFileSync('ps', ['-eo', 'pid=,ppid=,args='], { encoding: 'utf8' }); } catch { return false; }
+          for (const line of out.split('\n')) {
+            const m = /^\s*(\d+)\s+(\d+)\s+(.*)$/.exec(line);
+            if (!m || Number(m[2]) !== process.pid || !/xdotool/.test(m[3]) || !/\stype\s/.test(` ${m[3]} `)) continue;
+            try { seen = { argv: fs.readFileSync(`/proc/${m[1]}/cmdline`, 'utf8').split('\0'), env: fs.readFileSync(`/proc/${m[1]}/environ`, 'utf8') }; } catch { seen = null; }
+            return !!seen;
+          }
+          return false;
+        }, 10000, 20);
+        const pr = await pressP;
+        const paused = await cli('vsst_aaaa', 'snapshot', handle);   // the row typed, the fill not ended: the span still stands
+        const done = await api('POST', `/api/desktop/apps/${handle}/fill/done`, { how: 'done' });
+        const back = await cli('vsst_aaaa', 'snapshot', handle, '--json');
+        try { snap = JSON.parse(back.out); } catch { }
+        const status = purpose ? await cli('vsst_aaaa', 'fill-status', purpose) : { code: -1, out: '' };
+        const row = pr.j && pr.j.result;
+        ok(focus.code === 0 && focused && asked.code === 0 && !!purpose && running && !!seen && seen.argv.includes('--file') && seen.argv[seen.argv.indexOf('--file') + 1] === '-' && !seen.argv.some((a) => a.includes(FILL.value)) && !seen.env.includes(FILL.value) && pr.status === 200 && !!row && row.state === 'typed' && paused.code === 1 && /window_paused/.test(paused.err) && done.status === 200 && back.code === 0 && !!echo() && echo().name === `entry '${FILL.value}'` && /typed 1 row/.test(status.out) && FILL.stash.length === 1,
+          `r6256 M6 (b): ONE REAL FILL — the person's press typed a made-up value into the fixture's entry on its own Xvfb: the typer ran \`type … --file -\` with NO value in its argument list or environment (read while it ran), the agent paused until Done, the box's text read back whole from the app's tree, ONE sentence (1 row)`,
+          { focus: [focus.code, (focus.err || '').trim().split('\n').pop()], focused, asked: asked.code, purpose, running, argv: seen && seen.argv, row, paused: [paused.code, (paused.err || '').slice(0, 80)], done: done.status, echo: echo() && echo().name.slice(0, 24), status: (status.out || '').slice(0, 120) });
       }
       // lane E (D1): the window the agent OPENED is shared with IT only — the second session does not even see it
       const hid2 = await cli('vsst_bbbb', 'attach', handle);

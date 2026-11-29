@@ -175,6 +175,7 @@ import { pinSizeItems } from './pin-size-ui.js'; // lane launch-picture-size: th
 import { UI_ICONS } from './icons.js';
 import { registerMenuItem } from './contributions.js';
 import { createBarFold } from './bar-fold.js'; // lane I: the strip folds into ⋯ by priority — never wraps, never overlaps
+import { mountFillPanel } from './window-fill-panel.js'; // B-47aa U1: the fill panel — the person types vault values into this window by their own presses
 import { shortModeBadge } from './live-bar-layout.js';
 import { minPaneCss } from './xpra-proto.js';
 import { seamlessVerdict, windowSeamless, isCsd, isPaused, revealStep, revealInitial, HOT_ZONE_PX, moveResizeAction, windowStateAction, frameKeyOf, frameChoiceOf, setFrameChoice, frameMenuModel, userToggleOfFrame } from './desktop-seamless.js';
@@ -1211,6 +1212,7 @@ export function openDesktopApp(app, id, { syncId, wid = 0, title = '', intoChain
   shareChip.onclick = () => openShareDialog(app, id, { label: titleText() });
   const refetchReach = async () => { if (!shareable()) { applyReach(null); return; } const r = await fetchJson(`/api/desktop/apps/${encodeURIComponent(id)}/reach`); if (closed) return; applyReach(r && !r.error ? r : null); };
   winInfo._desktopAppShareable = shareable;
+  const fillPanel = mountFillPanel(winInfo.content, id); // B-47aa U1: shown only while an agent's fill of this window is open
   winInfo._desktopAppShare = () => openShareDialog(app, id, { label: titleText() });
   winInfo._desktopAppAsk = () => openAskDialog(app, id, { label: titleText() });
 
@@ -1219,6 +1221,7 @@ export function openDesktopApp(app, id, { syncId, wid = 0, title = '', intoChain
     if (m.type === 'desktop-app-viewers') { if (m.id === id) applyViewers(m); return; } // x5
     if (m.type === 'browser-profiles-updated') { if (browserDisplay()) askBrowserSeat(); return; } // lane desktop-x-seat-browser: a holder came or went — this socket's seat is asked again (and the door's words)
     if (m.type === 'desktop-app-notify') { if (m.id === id) showAppNote(m); return; } // lane app-display-notify-sink
+    if (m.type === 'window-fill-updated') { if (m.handle === id) fillPanel.refresh(); return; } // B-47aa U1: the handle only — the rows come by the person's door
     if (m.type === 'window-leases-updated') { const l = (m.leases || []).find((x) => x && x.handle === id) || null; if ((l && !lease) || (!l && lease) || (l && lease && (l.input !== lease.input || l.sessionId !== lease.sessionId || (l.takenBy && l.takenBy.viewerId) !== (lease.takenBy && lease.takenBy.viewerId)))) applyLease(l); else lease = l; return; }
     if (m.type !== 'desktop-apps-updated') return;
     const r = (m.apps || []).find((a) => a.id === id);

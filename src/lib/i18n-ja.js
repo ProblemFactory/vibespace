@@ -16619,4 +16619,38 @@ export default {
   "In a measured run on such a machine, the mode «Never ask» ran the command at once — every tool is then approved without asking, with this account's rights.": "同種のマシンでの実測では、「確認しない」モードでコマンドがすぐに実行されました——その場合、すべてのツールが確認なしで許可され、このアカウントの権限で動きます。",   // lane lg-providers (主开发 r6384): the command sandbox card (src/lib/notice-words.js)
   "Another harness can do the command work here.": "コマンドの作業は別のハーネスで行えます。",   // lane lg-providers (主开发 r6384): the command sandbox card (src/lib/notice-words.js)
   "For whoever runs this machine:": "このマシンの管理者へ：",   // lane lg-providers (主开发 r6384): the command sandbox card (src/lib/notice-words.js)
+  "account name": "アカウント名",   // B-47aa U1: the window fill panel
+  "secret word": "パスワード",   // B-47aa U1: the window fill panel
+  "two-step code": "2段階認証コード",   // B-47aa U1: the window fill panel
+  "value": "値",   // B-47aa U1: the window fill panel
+  "not known whether it was typed — look at the window, then press again if it is not there": "入力されたかどうか不明です — ウィンドウを確認し、入っていなければもう一度押してください",   // B-47aa U1: the window fill panel
+  "the vault is locked — For you names what waits on it; Unlock… in the dialog that opened, then press again": "保管庫がロックされています — 「あなた宛て」に待っているものが表示されます。開いたダイアログでロックを解除してから、もう一度押してください",   // B-47aa U1: the window fill panel
+  "a row is being typed — press again when it ends": "行を入力中です — 終わってからもう一度押してください",   // B-47aa U1: the window fill panel
+  "not typed ({code})": "入力されませんでした（{code}）",   // B-47aa U1: the window fill panel
+  "not typed — the stored value holds a tab, a line break or a control character; type it yourself": "入力されませんでした — 保存された値にタブ・改行・制御文字が含まれています。ご自身で入力してください",   // B-47aa U1 (r6256): the window fill panel — a press refused by name
+  "not typed — no such entry in the vault": "入力されませんでした — 保管庫にこの項目はありません",   // B-47aa U1 (r6256): the window fill panel — a press refused by name
+  "not typed — this app is on the shared Desktop, where keys go to whatever holds its focus; type it there yourself": "入力されませんでした — このアプリは共有デスクトップ上にあり、キーはフォーカスを持つウィンドウに入ります。そちらでご自身で入力してください",   // B-47aa U1 (r6256): the window fill panel — a press refused by name
+  "not typed — this app runs on a paired machine; type it there yourself": "入力されませんでした — このアプリはペアリングしたマシンで動いています。そちらでご自身で入力してください",   // B-47aa U1 (r6256): the window fill panel — a press refused by name
+  "Could not change the rows": "行を変更できませんでした",   // B-47aa U1: the window fill panel
+  "Could not type the row": "この行を入力できませんでした",   // B-47aa U1: the window fill panel
+  "Could not end the fill": "入力を終了できませんでした",   // B-47aa U1: the window fill panel
+  "Done — the agent is told how many rows were typed, never which": "完了 — エージェントには入力した行数だけが伝わり、どの行かは伝わりません",   // B-47aa U1: the window fill panel
+  "Closed — the agent is told how many rows were typed": "閉じました — エージェントには入力した行数だけが伝わります",   // B-47aa U1: the window fill panel
+  "the agent proposed": "エージェントの提案",   // B-47aa U1: the window fill panel
+  "you added": "あなたが追加",   // B-47aa U1: the window fill panel
+  "Type into the focused box": "カーソルのある入力欄に入力",   // B-47aa U1: the window fill panel
+  "+ Add a row": "+ 行を追加",   // B-47aa U1: the window fill panel
+  "A field of a vault entry…": "保管庫の項目のフィールド…",   // B-47aa U1: the window fill panel
+  "A plain row — what the box asks for (Server)": "通常の行 — 入力欄が求めるもの（サーバーなど）",   // B-47aa U1: the window fill panel
+  "its value, shown and typed as written": "その値（そのまま表示・入力されます）",   // B-47aa U1: the window fill panel
+  "Type into this window from the vault": "保管庫からこのウィンドウに入力",   // B-47aa U1: the window fill panel
+  "Close the fill (the agent is told how many rows were typed)": "入力を閉じる（エージェントには入力した行数だけが伝わります）",   // B-47aa U1: the window fill panel
+  "The agent proposes these rows — its words, not checked: «{why}»": "エージェントがこれらの行を提案しています — エージェントの言葉で、確認されていません：«{why}»",   // B-47aa U1: the window fill panel
+  "The window's own title: «{label}». VibeSpace cannot tell which site a desktop window belongs to.": "ウィンドウ自身のタイトル：«{label}»。VibeSpace はデスクトップのウィンドウがどのサイトのものか判断できません。",   // B-47aa U1: the window fill panel
+  "Click the box in the window first and look where the cursor is: each press types ONE row as keys into whatever holds the cursor — only your eyes check where it goes. You press the app's own Sign in.": "まずウィンドウ内の入力欄をクリックし、カーソルの位置を確認してください。1回押すごとに1行がキー入力としてカーソルのある場所に入力されます — 入力先を確認できるのはあなたの目だけです。アプリ自身の「サインイン」はあなたが押してください。",   // B-47aa U1: the window fill panel
+  "A secret typed into a box that shows its text stays readable in the window after Done — clear it or sign in first.": "文字が表示される入力欄に入力した秘密は、完了後もウィンドウ内で読める状態のままです — 先に消すか、サインインしてください。",   // B-47aa U1: the window fill panel
+  "While an agent holds this window, your clicks reach it only after Take over — press it first, then click the box.": "エージェントがこのウィンドウを保持している間は、「引き継ぐ」を押すまでクリックは届きません — 先に押してから入力欄をクリックしてください。",   // B-47aa U1 (r6256 round): the window fill panel — the live view is Watch while an agent holds the window
+  "Done — hand back": "完了 — 返す",   // B-47aa U1: the window fill panel
+  "Open the window": "ウィンドウを開く",   // B-47aa U1: the window fill card's door
+  "Open the window to type into it from the vault, one press a row": "このウィンドウを開き、保管庫から1回押すごとに1行ずつ入力します",   // B-47aa U1: the window fill card's door
 };

@@ -235,7 +235,12 @@ function create({ keeper, dataDir, env, activeSessions, log = console, now = Dat
   const aims = new Map(); // B-dbb4 M3 (r1879): `${record}|${session}` → { kind: 'window' | 'tree' | 'point', wid?, at?, t } — this lease's last aimed act that ANSWERED (declared beside the leases: a lease dropped at load drops its aim)
   const aimKey = (rec, facts) => `${rec.id}|${facts && facts.sessionId}`;
   const inputs = new Map(); // handle → browser-takeover input state (in memory)
+  // B-47aa U1 (主开发 r6159 (C)): THE FILL SPAN — handle → {purpose, at}: from the person's first press on the window's fill
+  // panel to its end, EVERY agent verb on that window answers window_paused (attach, detach and watch too — a detach must
+  // never end it); in memory only, as a takeover (a restart ends it)
+  const fillSpans = new Map();
   const acting = new Map(); // lane E verify r3 (F1): handle → Set<AbortController> — the injections RUNNING on that window (in memory)
+  const settles = new WeakMap(); // B-47aa U1 (r6256 (2)): AbortController → the promise its injection settles (its child + release pass ended)
   const inputListeners = new Set();
   const desktopSeen = new Map(); // P10: pid → the a11y app row the last `list` saw on the user's desktop
   const reachFile = path.join(dataDir, REACH_FILE);
@@ -833,8 +838,14 @@ function create({ keeper, dataDir, env, activeSessions, log = console, now = Dat
     refusePaused(rec);
     return { rec, lease: l };
   }
+  /** B-47aa U1: the person is typing into this window from the vault — every agent verb on it is refused `window_paused`. */
+  function refuseFill(handle) {
+    const f = fillSpans.get(String(handle || ''));
+    if (f) throw namedError('window_paused', `the user is typing into ${handle} from the vault (a fill, purpose ${f.purpose}) — your verbs on this window answer window_paused until they are done; you get one sentence then. Do not retry in a loop`, { fill: f.purpose });   // r6256 (3): no takenAt — a start time read against the end is a length
+  }
   /** While the user drives the window (a takeover) every agent verb is refused `window_paused` with the tab's wording. */
   function refusePaused(rec) {
+    refuseFill(rec.id);
     const st = inputs.get(rec.id);
     if (st && st.input !== 'agent') {
       const r = T.browserPausedRefusal({ state: st, label: rec.label, handles: [rec.id], now: now(), idleMs: takeoverIdleMs(), target: 'window' });
@@ -1090,6 +1101,7 @@ function create({ keeper, dataDir, env, activeSessions, log = console, now = Dat
     if (!rec) throw namedError('not-found', notFoundMsg(handle));
     const v = PIN.pinVerdict({ facts, record: rec, who: 'agent', size });
     if (!v.ok) throw namedError(v.code, v.error);
+    refuseFill(rec.id);   // B-47aa U1 (r6256 (5)): size pauses while the person fills the window
     const after = await keeper.setPin(rec.id, v.pin);
     audit({ sessionId: facts.sessionId, browserKey: facts.browserKey, handle: rec.id, origin: AGENT_BROWSER_ORIGIN, verb: 'size', by: 'opener', ok: true, pin: v.pin });
     return { handle: rec.id, pin: PIN.pinOf(after && after.pin) };
@@ -1105,6 +1117,7 @@ function create({ keeper, dataDir, env, activeSessions, log = console, now = Dat
     if (!rec) throw namedError('not-found', notFoundMsg(handle));
     if (rec.origin !== AGENT_BROWSER_ORIGIN) throw namedError('not_your_window', `${rec.id} is a window the user shared — its mode is the user's to set from the window's menu; you read it as shared`);
     if (!rec.by || rec.by.sessionId !== facts.sessionId) throw namedError('not_your_window', `${rec.id} is a desktop browser another conversation opened — only its opener sets its mode`);
+    refuseFill(rec.id);   // B-47aa U1 (r6256 (5)): mode pauses while the person fills the window
     const row = registryRowsNow().find((r) => r && String(r.id) === String(rec.appId)) || null;
     const v = R.launchModeVerdict({ browserKind: row ? row.browser : null, a11y: !!(row && (DBA.A11Y_MEASURED_KINDS || []).includes(row.browser)), asked: mode });
     if (!v.ok) throw namedError(v.code, v.why);
@@ -1123,6 +1136,7 @@ function create({ keeper, dataDir, env, activeSessions, log = console, now = Dat
     const rec = liveRecord(handle);
     if (!rec) throw namedError('not-found', notFoundMsg(handle));
     if (rec.origin !== AGENT_BROWSER_ORIGIN || !rec.by || rec.by.sessionId !== facts.sessionId) throw namedError('not_your_browser', `${rec.id} is not a desktop browser this conversation opened — only its opener stops it with this verb; the user stops any window from Desktop apps`);
+    refuseFill(rec.id);   // B-47aa U1 (r6256 (5)): stop pauses while the person fills the window
     // r4 (verify r2 #0/#8): never closed under the user's hands — while they drive it or a viewer has it open the stop WAITS like
     // the opener-ended one (the lease kept, told once, closed by the tick after the handback / at most one grace)
     const busy = userBusy(rec.id);
@@ -1157,6 +1171,7 @@ function create({ keeper, dataDir, env, activeSessions, log = console, now = Dat
     const rec = liveAny(handle);
     if (!rec) throw namedError(DESK.isDesktopHandle(handle) && desktopSeen.has(DESK.pidOfHandle(handle)) ? 'desktop_window_gone' : 'not-found', DESK.isDesktopHandle(handle) && desktopSeen.has(DESK.pidOfHandle(handle)) ? `the application behind ${handle} is gone (its pid exited) — \`vibespace-window list\` again` : notFoundMsg(handle));
     const reachV = requireReach(rec, facts, 'attach'); // lane E (D1): after liveAny, before any lease — hidden unless shared
+    refuseFill(rec.id); // B-47aa U1: no lease is taken while the person fills the window
     const cur = leases.get(rec.id);
     let orphanedFrom = null;
     if (cur && cur.sessionId !== facts.sessionId) {
@@ -1217,6 +1232,8 @@ function create({ keeper, dataDir, env, activeSessions, log = console, now = Dat
     if (running) for (const ac of [...running]) { try { ac.abort(why); n++; } catch { /* already */ } }
     return n;
   }
+  /** B-47aa U1 (r6256 (2)): the injections running on a window now, SETTLED — each one's child and release pass ended. */
+  function actsSettled(handle) { const key = String(handle || ''), now0 = acting.get(key); return Promise.all(now0 ? [...now0].map((ac) => settles.get(ac) || null) : []); }   // (its own spelling: test-window-targets' F1 control rewrites cancelActs' one line)
   /** Forget a lease (and its input side — a takeover in flight hands back
    *  with `detachCause`, a state change nobody is billed for). */
   function dropLease(handle, why, { detachCause = 'detach', by = 'lease' } = {}) {
@@ -1236,6 +1253,7 @@ function create({ keeper, dataDir, env, activeSessions, log = console, now = Dat
     refuseSubjectSync(handle, facts, 'detach'); // B-dbb4 (r946): the one door — a window's own handle never reaches this verb
     load();
     { const live = liveRecord(handle); if (live) { try { requireReach(live, facts, 'detach'); } catch (e) { if (e.code !== 'reach_unreadable' && e.code !== REACH_UNREAD) throw e; } } } // lane E: a revoked holder's lease is already gone — said by name; r2 (L4): giving a window up never waits on the Task Group store
+    refuseFill(handle); // B-47aa U1: a detach while the person fills would hand back — refused; the fill ends only by the person
     const rec = keeper.get(String(handle || ''));
     const l = leases.get(String(handle || ''));
     if (!l || l.sessionId !== facts.sessionId) throw namedError('not_attached', `this session holds no lease on ${handle}`);
@@ -1567,10 +1585,12 @@ function create({ keeper, dataDir, env, activeSessions, log = console, now = Dat
      *  user's takeover, the revoke) with `did.partial` — part of it may already have landed */
     const injecting = async (call) => {
       const ac = new AbortController();
+      let settle = null;
+      settles.set(ac, new Promise((r) => { settle = r; }));   // B-47aa U1 (r6256 (2)): settled once the call (its child, its release pass) ended
       const running = actsOn(rec.id);
       running.add(ac);
       let r;
-      try { r = await call(ac.signal); } finally { running.delete(ac); if (!running.size && acting.get(rec.id) === running) acting.delete(rec.id); }
+      try { r = await call(ac.signal); } finally { running.delete(ac); if (!running.size && acting.get(rec.id) === running) acting.delete(rec.id); settles.delete(ac); settle(); }
       if (!r || !r.cancelled) return r;
       const did = cutOf(r);
       try { stillHeld(rec, facts, verb); } catch (e) {
@@ -1864,6 +1884,7 @@ function create({ keeper, dataDir, env, activeSessions, log = console, now = Dat
   function watch(handle, facts) {
     refuseSubjectSync(handle, facts, 'watch'); // B-dbb4 (r946): the one door — a window's own handle never reaches this verb
     load();
+    refuseFill(handle); // B-47aa U1
     if (DESK.isDesktopHandle(handle)) {
       requireConsent();
       const drec = liveAny(handle);
@@ -2064,7 +2085,43 @@ function create({ keeper, dataDir, env, activeSessions, log = console, now = Dat
     }
     return out;
   }
-  return { factsForToken, mayUseFor, list, open, openAgentBrowser, agentBrowserFor, stopOwn, setSize, setLaunchMode, setViewerCount, attach, attachWithMode, isHumanBrowser, detach, dropSession, reconcile, boot, tick, shutdown, snapshot, act: actKept, screenshot, watch,
+  /** B-47aa U1 — THE FILL's DOORS (the fill engine's only reach into this engine). */
+  // r6256 M3: + whether the app owns its display (the shared Desktop rung does not) and a paired machine's road (RemoteApp: the
+  // table row's `remote`) — the fill refuses both by name
+  function fillInfoOf(handle) { const rec = liveRecord(String(handle || '')); if (!rec) return null; const row = rec.backend ? M.backendById(rec.backend) : null; return { id: rec.id, label: rec.label || rec.id, app: rec.appId || rec.app || '', origin: rec.origin || ORIGIN, ownsDisplay: ownsItsDisplay(rec), remote: (row && row.remote) || null }; }
+  function fillReach(handle, facts) { const rec = liveRecord(String(handle || '')); if (!rec) throw namedError('not-found', `no window ${handle}`); requireReach(rec, facts, 'fill-ask'); return true; }
+  async function fillSpanStart(handle, { purpose = '' } = {}) {   // the span stands at once (before the first await); the answer waits for the cancelled acts
+    const h = String(handle || '');
+    fillSpans.set(h, { purpose: String(purpose) });   // no time kept (r6256 (3))
+    cancelActs(h, 'the user started typing into the window from the vault'); // an agent's running injection stops at once — never interleaved
+    const l = leases.get(h);
+    audit({ sessionId: l ? l.sessionId : null, browserKey: l ? l.browserKey : null, handle: h, origin: (l && l.origin) || ORIGIN, verb: 'fill', by: 'user', ok: true, purpose: String(purpose) });
+    publish();
+    await actsSettled(h);   // r6256 (2): the agent's cancelled injection SETTLES (its child, its release pass) before the person's typing starts
+    return true;
+  }
+  function fillSpanEnd(handle, { purpose = '' } = {}) {
+    const h = String(handle || '');
+    if (!fillSpans.delete(h)) return false;
+    const l = leases.get(h);
+    // what the agent knew of the window is stale: the person typed into it — its refs go, the next act on a ref asks for a snapshot
+    if (l) { l.refs = null; l.snapshotAt = null; }
+    audit({ sessionId: l ? l.sessionId : null, browserKey: l ? l.browserKey : null, handle: h, origin: (l && l.origin) || ORIGIN, verb: 'fill-end', by: 'user', ok: true, purpose: String(purpose) });
+    publish();
+    return true;
+  }
+  const fillOpen = (handle) => fillSpans.has(String(handle || ''));
+  /** The PERSON's press: ONE value as keys into whatever holds the focus on the window's own display — on the typer's
+   *  STDIN (window-targets injectTypeStdin), never its argv; cancelled with the window. → the keys road's answer, no length. */
+  async function typeForPerson(handle, text, { signal = null } = {}) {
+    const rec = liveRecord(String(handle || ''));
+    if (!rec) return { ok: false, code: 'not-found' };
+    if (!fillSpans.has(rec.id)) return { ok: false, code: 'fill_done' };
+    let b;
+    try { b = await backendsFor(rec); } catch (e) { return { ok: false, code: (e && e.code) || 'no-display' }; }
+    return wt.injectTypeStdin({ bins: b.bins, xenv: b.xenv, text, signal, python });
+  }
+  return { fillInfoOf, fillReach, fillSpanStart, fillSpanEnd, fillOpen, typeForPerson, factsForToken, mayUseFor, list, open, openAgentBrowser, agentBrowserFor, stopOwn, setSize, setLaunchMode, setViewerCount, attach, attachWithMode, isHumanBrowser, detach, dropSession, reconcile, boot, tick, shutdown, snapshot, act: actKept, screenshot, watch,
     // lane E: reach + the share mode (the user's side)
     reachOf, reachViews, grantReach, revokeReach, setReachOnly, setReachExcept, setShareMode, shareAtLaunch, endHold, addressable, modeInfo, reachFile, resolvePrincipal, shareAct, [Symbol.for('vibespace:window targets:handed')]: (which) => HANDED.get(which === 'lease' ? leaseFile : reachFile), storesLanded: () => storesLandedNow([leaseFile, reachFile]),   // 5/8 (+ follow 1, suites only — a Symbol key: a file's record, the writer's states staged on it)
     takeover, handback, noteUserInput, inputPolicy, leaseInput, viewerLeft, sweepIdleTakeovers, onInput, setViewerProbe, inputStateFor, inputSummaryFor, takeoverIdleMs, leaseOf,

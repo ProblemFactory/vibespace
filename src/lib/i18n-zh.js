@@ -16620,4 +16620,38 @@ export default {
   "In a measured run on such a machine, the mode «Never ask» ran the command at once — every tool is then approved without asking, with this account's rights.": "在同类机器上的实测中，「从不询问」模式立即运行了该命令——此时所有工具都会不经询问直接获准，并以此账号的权限运行。",   // lane lg-providers (主开发 r6384): the command sandbox card (src/lib/notice-words.js)
   "Another harness can do the command work here.": "可以改用其他 harness 在这里执行命令。",   // lane lg-providers (主开发 r6384): the command sandbox card (src/lib/notice-words.js)
   "For whoever runs this machine:": "致这台机器的维护者：",   // lane lg-providers (主开发 r6384): the command sandbox card (src/lib/notice-words.js)
+  "account name": "账户名",   // B-47aa U1: the window fill panel
+  "secret word": "密码",   // B-47aa U1: the window fill panel
+  "two-step code": "两步验证码",   // B-47aa U1: the window fill panel
+  "value": "值",   // B-47aa U1: the window fill panel
+  "not known whether it was typed — look at the window, then press again if it is not there": "不知道是否已输入 — 请看一下窗口，如果没有输入就再按一次",   // B-47aa U1: the window fill panel
+  "the vault is locked — For you names what waits on it; Unlock… in the dialog that opened, then press again": "密码库已锁定 — 「待你处理」列出了等它的事；在弹出的对话框中解锁，然后再按一次",   // B-47aa U1: the window fill panel
+  "a row is being typed — press again when it ends": "正在输入一行 — 输入结束后再按",   // B-47aa U1: the window fill panel
+  "not typed ({code})": "未输入（{code}）",   // B-47aa U1: the window fill panel
+  "not typed — the stored value holds a tab, a line break or a control character; type it yourself": "未输入 — 保存的值含有制表符、换行或控制字符；请自己输入",   // B-47aa U1 (r6256): the window fill panel — a press refused by name
+  "not typed — no such entry in the vault": "未输入 — 密码库中没有这个条目",   // B-47aa U1 (r6256): the window fill panel — a press refused by name
+  "not typed — this app is on the shared Desktop, where keys go to whatever holds its focus; type it there yourself": "未输入 — 这个应用在共享桌面上，按键会进入当前拥有焦点的窗口；请在那里自己输入",   // B-47aa U1 (r6256): the window fill panel — a press refused by name
+  "not typed — this app runs on a paired machine; type it there yourself": "未输入 — 这个应用运行在配对的机器上；请在那里自己输入",   // B-47aa U1 (r6256): the window fill panel — a press refused by name
+  "Could not change the rows": "无法修改这些行",   // B-47aa U1: the window fill panel
+  "Could not type the row": "无法输入这一行",   // B-47aa U1: the window fill panel
+  "Could not end the fill": "无法结束这次填写",   // B-47aa U1: the window fill panel
+  "Done — the agent is told how many rows were typed, never which": "完成 — Agent 只会知道输入了几行，不会知道是哪几行",   // B-47aa U1: the window fill panel
+  "Closed — the agent is told how many rows were typed": "已关闭 — Agent 只会知道输入了几行",   // B-47aa U1: the window fill panel
+  "the agent proposed": "Agent 提议的",   // B-47aa U1: the window fill panel
+  "you added": "你添加的",   // B-47aa U1: the window fill panel
+  "Type into the focused box": "输入到光标所在的输入框",   // B-47aa U1: the window fill panel
+  "+ Add a row": "+ 添加一行",   // B-47aa U1: the window fill panel
+  "A field of a vault entry…": "密码库条目的一个字段…",   // B-47aa U1: the window fill panel
+  "A plain row — what the box asks for (Server)": "普通行 — 输入框要求的内容（如服务器）",   // B-47aa U1: the window fill panel
+  "its value, shown and typed as written": "它的值，会原样显示并输入",   // B-47aa U1: the window fill panel
+  "Type into this window from the vault": "从密码库输入到这个窗口",   // B-47aa U1: the window fill panel
+  "Close the fill (the agent is told how many rows were typed)": "关闭这次填写（Agent 只会知道输入了几行）",   // B-47aa U1: the window fill panel
+  "The agent proposes these rows — its words, not checked: «{why}»": "Agent 提议了这些行 — 这是它的说法，未经核实：«{why}»",   // B-47aa U1: the window fill panel
+  "The window's own title: «{label}». VibeSpace cannot tell which site a desktop window belongs to.": "窗口自己的标题：«{label}»。VibeSpace 无法判断一个桌面窗口属于哪个网站。",   // B-47aa U1: the window fill panel
+  "Click the box in the window first and look where the cursor is: each press types ONE row as keys into whatever holds the cursor — only your eyes check where it goes. You press the app's own Sign in.": "请先在窗口里点击输入框，看清光标在哪里：每按一次，就把一行作为按键输入到光标所在的地方 — 输入到哪里，只能靠你的眼睛确认。应用自己的「登录」按钮由你来按。",   // B-47aa U1: the window fill panel
+  "A secret typed into a box that shows its text stays readable in the window after Done — clear it or sign in first.": "输入到会显示文字的框里的密码，在完成之后仍可在窗口中看到 — 请先清除它或先登录。",   // B-47aa U1: the window fill panel
+  "While an agent holds this window, your clicks reach it only after Take over — press it first, then click the box.": "当 Agent 持有这个窗口时，你的点击只有在「接管」之后才会到达窗口 — 请先按「接管」，再点击输入框。",   // B-47aa U1 (r6256 round): the window fill panel — the live view is Watch while an agent holds the window
+  "Done — hand back": "完成 — 交还",   // B-47aa U1: the window fill panel
+  "Open the window": "打开窗口",   // B-47aa U1: the window fill card's door
+  "Open the window to type into it from the vault, one press a row": "打开这个窗口，从密码库逐行输入（每按一次输入一行）",   // B-47aa U1: the window fill card's door
 };

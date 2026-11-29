@@ -39,7 +39,7 @@
  * missing dependency of its OWN (a programming error).
  */
 
-function install({ app, auth, vnc, keeper, DESKTOP_SINGLETON_ID, dataDir, env, activeSessions, serverSetting, broadcast, browserHandback = null, netemEnabled = false, access = null, deliver = null, groupsOf = null, lineageOf = null, browserStream = null, log = console, now = Date.now } = {}) {
+function install({ app, auth, vnc, keeper, DESKTOP_SINGLETON_ID, dataDir, env, activeSessions, serverSetting, broadcast, browserHandback = null, netemEnabled = false, access = null, deliver = null, groupsOf = null, lineageOf = null, browserStream = null, vault = null, vaultTotp = null, userTodos = null, sessionStatusKey = null, log = console, now = Date.now } = {}) {
   if (!app || !auth || !keeper || !vnc) throw new Error('window-live wiring: app, auth, vnc and keeper are required');
   const DV = require('../desktop-viewers.js');
   let streamRef = null;
@@ -49,6 +49,32 @@ function install({ app, auth, vnc, keeper, DESKTOP_SINGLETON_ID, dataDir, env, a
   const engine = require('./window-targets-engine.js').create({ keeper: keeper.local || keeper, dataDir, env, activeSessions, serverSetting, broadcast: leaseBroadcast, groupsOf, lineageOf, log });   // lane lg-group-parents U3a: + the lineage reader
   // lane E (D3): the ONE producer of "Ask <agent> to take control" — free next turn by default, a wake through the gated ladder
   const windowRequest = require('./window-request.js').create({ engine, deliver, activeSessions, log });
+  const { FROM_NAME } = require('./window-request.js');   // B-47aa U1: the window fill's sentence rides as the window request's own sender
+  // B-47aa U1 (主开发 r6158/r6159): THE WINDOW FILL — the person types vault values into a shared app window by their own presses;
+  // the agent asks and gets ONE sentence (how many rows), on the window-request stash (its next turn, free — no wake)
+  const fill = vault ? require('./window-fill-engine.js').create({
+    windows: {
+      infoOf: (h) => engine.fillInfoOf(h), reach: (h, facts) => engine.fillReach(h, facts),
+      isRealDesktop: (h) => /^dw-/.test(String(h || '')), isRemote: (h) => /^md-/.test(String(h || '')),
+      fillSpanStart: (h, o) => engine.fillSpanStart(h, o), fillSpanEnd: (h, o) => engine.fillSpanEnd(h, o),
+      typeValue: (h, text, o) => engine.typeForPerson(h, text, o),
+    },
+    vault, logins: { recordOf: require('../browser-login.js').recordOf }, totp: vaultTotp,
+    todos: userTodos || null,
+    // the asking conversation's own For-you key (its card is filed there, scope «conversation»)
+    keyOf: (sessionId) => { const s = (typeof activeSessions === 'function' ? activeSessions() : activeSessions)?.get?.(String(sessionId || '')); return s && typeof sessionStatusKey === 'function' ? sessionStatusKey(s, String(sessionId)) : null; },
+    // r6256 (4): the ask ends with its asker — the live sessions map read (no map here: unknown, nothing ends on it)
+    sessionLive: (sessionId) => { const m = typeof activeSessions === 'function' ? activeSessions() : activeSessions; return m && typeof m.has === 'function' ? m.has(String(sessionId || '')) : undefined; },
+    announce: (sessionId, text) => {
+      const s = (typeof activeSessions === 'function' ? activeSessions() : activeSessions)?.get?.(String(sessionId || ''));
+      const cid = s && (s.backendSessionId || s.claudeSessionId);
+      if (!cid || !deliver || typeof deliver.stashFor !== 'function') { log.warn?.(`[window-fill] the sentence found no conversation to ride (session ${sessionId})`); return false; }
+      const st = deliver.stashFor(cid, { source: 'window-request', kind: 'peer', fromName: FROM_NAME, text });
+      if (st && st.stored === false) log.warn?.(`[window-fill] the sentence for session ${sessionId} is queued in memory only — ${st.why || 'not on disk'} (a restart before its turn loses it)`);   // taken, not on disk: said
+      return true;
+    },
+    broadcast: (m) => broadcast?.(m), log, now,
+  }) : null;
   // THE PICTURE SOURCES (src/server/stream-sources.js): the singleton Desktop, a Windows / macOS machine's whole desktop
   // (design 014 D1 — the access layer resolves it), the keeper's sessions. Each owns its ids, its target, its input
   // rule and its upstream words; a PERSONAL source (the person's own desktop) is never governed, never an agent target
@@ -101,7 +127,7 @@ function install({ app, auth, vnc, keeper, DESKTOP_SINGLETON_ID, dataDir, env, a
     forwardPort: access ? (hostId, port) => access.forwardPort(hostId, port) : null, // lane C2: a paired machine's picture port, forwarded (src/server/desktop-access.js)
     inputPolicy: (id, viewerId) => (own(id) ? { relay: true } : src(id).seat ? (src(id).seat(id, viewerId) === 'active' ? { relay: true } : { relay: false, code: 'watch-mode', why: 'only this browser\'s holder types into it — the viewer driving it, or the person browsing it himself (his own window)' }) : engine.inputPolicy(id, viewerId)), // the singleton desktop is the user's own — never gated; lane browser-x-in-window: a SEATED source (an agent browser's display) relays input for its holder only — never the window engine's no-lease relay
     pinned: (id) => (!own(id) && keeper.get(id) && keeper.get(id).pin) || null, // lane e2b: the record's pin {w,h} — the keeper owns that window's geometry; r3: the xpra bridge asks xpra for it
-    onViewerLeft: (id, viewerId) => { if (!own(id) && !src(id).seat) engine.viewerLeft(id, viewerId); }, // lane browser-x-in-window: an X picture's socket leaving hands nothing back (the takeover is the live view's)
+    onViewerLeft: (id, viewerId) => { if (!own(id) && !src(id).seat) engine.viewerLeft(id, viewerId); if (fill && fill.openOn(id)) setImmediate(() => { try { if (fill.openOn(id) && !(streamRef && streamRef.connections(id) > 0)) fill.viewerClosed(id); } catch { /* */ } }); }, // B-47aa U1 (r6159 (C)): the last view closed without Done ends the fill the same way // lane browser-x-in-window: an X picture's socket leaving hands nothing back (the takeover is the live view's)
     viewerSeats: { // x5: the singleton desktop is the user's own and never governed ('free')
       join: (id, { viewerId, pane, prev, ua, person = false }) => { // lane desktop-x-seat-browser: a seated source ELECTS its person sockets (r2: the newest pane)
         if (src(id).seat) {
@@ -137,17 +163,18 @@ function install({ app, auth, vnc, keeper, DESKTOP_SINGLETON_ID, dataDir, env, a
   streamRef = stream;
   browserStream?.onXSeats?.((id) => stream.refresh(id)); // lane browser-x-in-window: a takeover / handback / view gone re-seats that display's sockets at once
   keeper.onViewers?.((id) => stream.refresh(id)); // x5: join / leave / Resume here / the session ended ⇒ every socket of that window re-applied
+  if (fill) keeper.onViewers?.((id) => { try { if (fill.openOn(id) && !engine.fillInfoOf(id)) fill.windowGone(id); } catch { /* */ } }); // B-47aa U1: the window ended ⇒ the fill ends (its sentence, the pause lifts)
   engine.setViewerProbe((id, viewerId) => stream.viewerAlive(id, viewerId));
   engine.setViewerCount?.((id) => stream.connections(id)); // lane e2a r3: an agent browser's end waits while a viewer has it open
   keeper.setWatchProbe?.((id) => stream.connections(id) > 0); // the fit belt checks a WATCHED session every tick (a window that appears without input), an unwatched one on the slow belt
   const handover = require('./desktop-handover-engine.js').create({ dataDir, activeSessions, log }); // lane desktop-handover
-  { const { router, setup } = require('../routes/desktop-apps'); setup({ keeper, vnc, windowEngine: engine, stream, access, windowRequest, handover, browserSeat: (id, viewerId) => (src(id).seat ? { seat: src(id).seat(id, viewerId), why: browserSeatWhy(id, viewerId) } : null), takeBrowserSeat: (id, viewerId) => (src(id).seat ? takeBrowserSeat(id, viewerId) : { ok: false, code: 'not-a-browser-display', error: 'only a browser display has a person\'s seat' }) }); app.use(router); } // lane desktop-x-seat-browser: a browser display's seat (r2: + why), asked by its window; «Use it here»
-  { const wt = require('../routes/window-targets'); wt.setup({ engine, handover }); app.use(wt.router); }
+  { const { router, setup } = require('../routes/desktop-apps'); setup({ keeper, vnc, windowEngine: engine, stream, access, windowRequest, handover, windowFill: fill, browserSeat: (id, viewerId) => (src(id).seat ? { seat: src(id).seat(id, viewerId), why: browserSeatWhy(id, viewerId) } : null), takeBrowserSeat: (id, viewerId) => (src(id).seat ? takeBrowserSeat(id, viewerId) : { ok: false, code: 'not-a-browser-display', error: 'only a browser display has a person\'s seat' }) }); app.use(router); } // lane desktop-x-seat-browser: a browser display's seat (r2: + why), asked by its window; «Use it here»
+  { const wt = require('../routes/window-targets'); wt.setup({ engine, handover, fill }); app.use(wt.router); }
   require('../routes/browser').setWindowEngine(engine); // lane e2a (§E2): `vibespace-browser new --backend desktop-app` launches through the engine
   let announced = false;
   if (browserHandback && typeof browserHandback.installWindow === 'function') { try { announced = browserHandback.installWindow(engine); } catch (e) { log.warn?.(`[window] handback announcer not attached — ${e && e.message}`); } }
   return {
-    desktopStream: stream, windowEngine: engine, windowRequest, handover, announced,
+    desktopStream: stream, windowEngine: engine, windowRequest, handover, windowFill: fill, announced,
     boot: () => { try { const r = engine.boot(); if (r.leases || r.dropped) log.log?.(`[window] boot: ${r.leases} lease(s) kept, ${r.dropped} dropped`); return r; } catch (e) { log.warn?.(`[window] boot reconcile failed — ${e && e.message}`); return null; } },
     shutdown: () => { try { require('../routes/desktop-apps').shutdownStreams(); } catch { /* no stream ever started */ } try { engine.shutdown(); } catch { /* timers only */ } try { handover.shutdown(); } catch { /* its tick only */ } }, // fix r2: the streams FIRST — each live hand-over's lease-end line is audited (sync) before the exit
   };

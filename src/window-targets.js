@@ -420,7 +420,7 @@ async function screenshotDisplay({ xenv, out, bounds = null, wallMs = TRAVERSAL_
  * B-f18a ①: a child killed by a signal NOBODY here sent (`kill <pid>`, the OOM killer, a crash) is `killed` too —
  * `err.killed` is node's own kill only, so such a death used to skip the release pass and leave a key autorepeating.
  */
-function runInject(bin, args, { env, timeout = 5000, signal = null } = {}) {
+function runInject(bin, args, { env, timeout = 5000, signal = null, stdinText = null } = {}) {
   return new Promise((resolve) => {
     let child = null, res = null, closed = false, settled = false;
     const finish = () => { if (settled || !res || !(closed || res.spawnFailed)) return; settled = true; resolve(res); };
@@ -433,6 +433,9 @@ function runInject(bin, args, { env, timeout = 5000, signal = null } = {}) {
         if (!settled) setTimeout(() => { closed = true; finish(); }, 1000).unref?.(); // a child whose 'close' never comes cannot hold the verb
       });
     } catch (e) { resolve({ err: e, stdout: '', stderr: '', cancelled: !!(e && e.name === 'AbortError'), killed: false, spawnFailed: true }); return; }
+    // B-47aa U1 (主开发 r6159 (A)): a value reaches the typing program by ITS OWN stdin — written once, then closed; never an
+    // argv item, never an env name (`ps` and /proc/<pid>/cmdline show no value)
+    if (stdinText != null && child.stdin) { child.stdin.on('error', () => { /* the child died before reading — its close answers */ }); child.stdin.end(String(stdinText)); }
     child.once('close', () => { closed = true; finish(); });
   });
 }
@@ -495,6 +498,8 @@ function keysymsOfText(text, { replace = false } = {}) {
   return [...out];
 }
 const MOD_KEYSYMS = Object.freeze({ ctrl: ['Control_L', 'Control_R'], shift: ['Shift_L', 'Shift_R'], alt: ['Alt_L', 'Alt_R'], super: ['Super_L', 'Super_R'], meta: ['Meta_L', 'Meta_R'] });
+/** B-47aa U1: the modifiers a release may name in an argument list — a FIXED list, never a value's character. */
+const MOD_ONLY_KEYSYMS = new Set([...Object.values(MOD_KEYSYMS).flat(), 'ISO_Level3_Shift', 'Mode_switch']);
 /** The keysyms a parsed chord presses (its modifiers — both sides — and its key). */
 function keysymsOfChord(chord) {
   if (!chord || !chord.ok) return [];
@@ -509,13 +514,15 @@ const cheapKeysym = (k) => { const m = /^U([0-9A-F]{4,6})$/.exec(k); if (!m) ret
  * Release what a killed injection may hold (see RELEASE_PY). Never throws; `{ok, via: 'xtest'|'xdotool'|null,
  * keycodes?, buttons?, why?}`. `python` is the same interpreter the AT-SPI helper uses.
  */
-function releaseHeld({ bins = null, xenv, keysyms = [], buttons = [], python = 'python3', timeout = 3000 } = {}) {
+function releaseHeld({ bins = null, xenv, keysyms = [], buttons = [], python = 'python3', timeout = 3000, argvModsOnly = false } = {}) {
   const ks = [...new Set((keysyms || []).map(String))].slice(0, RELEASE_MAX);
   const bs = [...new Set((buttons || []).map(Number).filter((b) => Number.isInteger(b) && b >= 1 && b <= 7))];
   if (!ks.length && !bs.length) return Promise.resolve({ ok: true, via: null, keycodes: 0, buttons: [] });
   const fallback = async (why) => {
     if (!bins || !bins.xdotool) return { ok: false, via: null, why };
-    const keys = ks.filter(cheapKeysym);
+    // B-47aa U1 (r6159 (A)): a value's own characters never reach an argument list — on the vault road the argv fallback
+    // releases the MODIFIERS only (a fixed list, never derived from the value); the XTEST pass above takes them on its stdin
+    const keys = ks.filter(cheapKeysym).filter((k) => !argvModsOnly || MOD_ONLY_KEYSYMS.has(k));
     const args = [...(keys.length ? ['keyup', ...keys] : []), ...bs.flatMap((b) => ['mouseup', String(b)])];
     if (!args.length) return { ok: false, via: null, why };
     const r = await runInject(bins.xdotool, args, { env: xenv, timeout });
@@ -540,8 +547,8 @@ function releaseHeld({ bins = null, xenv, keysyms = [], buttons = [], python = '
   });
 }
 /** A killed injection → `{released}` after the release pass; the refusal says whether it was a cancel or a timeout. */
-async function afterKill(r, { what, timeout, bins, xenv, keysyms = [], buttons = [], python }) {
-  const released = await releaseHeld({ bins, xenv, keysyms, buttons, python });
+async function afterKill(r, { what, timeout, bins, xenv, keysyms = [], buttons = [], python, argvModsOnly = false }) {
+  const released = await releaseHeld({ bins, xenv, keysyms, buttons, python, argvModsOnly });
   if (r.cancelled) return refuse('inject_failed', `${what} was cancelled part-way (the lease's holder lost the window) — whatever it had pressed was released`, { cancelled: true, partial: true, released });
   if (r.outside) return refuse('inject_failed', `${what} was killed part-way by ${r.signal} (not by VibeSpace) — whatever it had pressed was released`, { partial: true, released });
   return refuse('inject_failed', `${what} did not finish within ${timeout} ms and was killed — whatever it had pressed was released`, { partial: true, released });
@@ -657,6 +664,34 @@ async function injectType({ bins, xenv, text, replace = false, focus = null, win
   if (r.err) return refuse('inject_failed', `xdotool type failed${r.spawnFailed ? ` to start: ${String(r.err.code || r.err.message).split('\n')[0]}` : ` (exit ${r.err.code}): ${xdoStderr(r.stderr).slice(0, 200)} — what it typed before the failure may already be in the window`}`, r.spawnFailed ? {} : { partial: true });
   return { ok: true, did: { verb: 'type', by: 'inject', chars: s.length, backend: 'xtest' } };
 }
+/** B-47aa U1 (主开发 r6159 (A), (B), (D)) — A VAULT VALUE TYPED AS KEYS into whatever holds the focus on OUR display: the person's
+ *  own press on the window's fill panel. The text goes to xdotool on ITS STDIN (`type --file -`), never in its argument list
+ *  and never in an environment that outlives it; no clipboard and no selection on any road (xdotool types key events); the
+ *  same UTF-8 locale rule, the same cancel signal (a revoke, the window gone) and the same release pass as injectType. ONE
+ *  typing a call — the caller never repeats it by itself: a run killed or failed part-way answers `partial` (unknown). The
+ *  answer carries NO length: the caller says how many ROWS were typed, never a value's size. */
+async function injectTypeStdin({ bins, xenv, text, focus = null, window = null, timeout = null, signal = null, python = 'python3', delay = TYPE_DELAY_MS } = {}) {
+  if (!bins || !bins.xdotool) return refuse('no_injection_backend', 'xdotool not on PATH');
+  const s = String(text ?? '');
+  if (!s) return refuse('bad-request', 'nothing to type');
+  if (s.length > TYPE_MAX) return refuse('bad-request', `the value is longer than one typing takes (${TYPE_MAX} characters as keys) — nothing was typed`);
+  if (/[\u0000]/.test(s)) return refuse('bad-request', 'a value with a NUL cannot be typed as keys — nothing was typed');
+  const move = focus && Number.isFinite(focus.x) && Number.isFinite(focus.y) ? ['mousemove', String(Math.round(focus.x)), String(Math.round(focus.y))] : [];
+  const d = Number.isInteger(delay) && delay >= 1 && delay <= 5000 ? delay : TYPE_DELAY_MS;
+  const tmo = Number(timeout) > 0 ? Number(timeout) : typeTimeoutMs(s.length) + (d - TYPE_DELAY_MS) * 2 * s.length;
+  const wide = firstNonAscii(s);
+  const loc = wide ? await display.utf8LocaleEnv(xenv, { bins }) : { ok: true, env: xenv };
+  if (!loc.ok) return refuse('no_utf8_locale', 'the value holds a character xdotool can type only through a UTF-8 locale, and none loads on this machine — nothing was typed');
+  const r = await runInject(bins.xdotool, [...move, ...focusArgs(window), 'type', '--clearmodifiers', '--delay', String(d), '--file', '-'], { env: loc.env, timeout: tmo, signal, stdinText: s });
+  if (r.killed) {
+    await afterKill(r, { what: 'typing a value', timeout: tmo, bins, xenv, keysyms: keysymsOfText(s, { replace: false }), python, argvModsOnly: true });   // the release pass SETTLES before the answer
+    // r6256 (3): a killed typing's answer carries NOTHING derived from the value — not its bound (it grows with the length), not
+    // the release's count (the value's own keys), not afterKill's words: one fixed refusal, the same however long the value
+    return { ...refuse('inject_failed', r.cancelled ? 'the typing was cancelled part-way — whatever it had pressed was released' : 'the typing was stopped part-way — whatever it had pressed was released'), partial: true, ...(r.cancelled ? { cancelled: true } : {}) };
+  }
+  if (r.err) return { ...refuse('inject_failed', `xdotool type failed${r.spawnFailed ? ' to start' : ` (exit ${r.err.code}): ${xdoStderr(r.stderr).slice(0, 200)}`}`), partial: !r.spawnFailed };
+  return { ok: true, did: { verb: 'type', by: 'inject', backend: 'xtest', road: 'stdin' } };
+}
 /** The display's size as X states it (`xdotool getdisplaygeometry`) — `{ok, w, h}`; a point beyond it cannot be clicked. */
 async function displayGeometry({ bins, xenv, timeout = 3000 } = {}) {
   if (!bins || !bins.xdotool) return { ok: false, w: 0, h: 0 };
@@ -757,7 +792,7 @@ module.exports = {
   verbVerdicts, parseChord, pickAction, ACTION_PREFERENCE, NEVER_BY_DEFAULT, NAMED_KEYS, refTableOf, resolveRef, targetRows, nodeView, textBoundOf,
   snapshotTarget, actOnNode, focusedNode, screenshotDisplay, injectKey, injectClick, focusChain,
   // lane E (D7): the pixel road
-  CLICK_BUTTONS, SCROLL_BUTTONS, SCROLL_MAX, TYPE_MAX, injectScroll, injectType, xdoStderr, XDO_STDERR_KNOWN, displayGeometry, windowShot, focusNode,
+  CLICK_BUTTONS, SCROLL_BUTTONS, SCROLL_MAX, TYPE_MAX, injectScroll, injectType, injectTypeStdin, xdoStderr, XDO_STDERR_KNOWN, displayGeometry, windowShot, focusNode,
   // lane E verify r2 (L5): the cancellable injection + the release pass
   TYPE_DELAY_MS, typeTimeoutMs, runInject, releaseHeld, keysymsOfText, keysymsOfChord, RELEASE_PY, RELEASE_MAX,
   // lane E verify r3 (F3): the text's first non-ASCII character (the no_utf8_locale refusal names it)

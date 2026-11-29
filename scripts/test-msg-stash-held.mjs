@@ -479,6 +479,7 @@ const RN = require(path.join(REPO, 'src/refresh-note.js'));
     'src/server/stdout/codex-events.js': { accept: 1 },   // the same, codex
     'src/server/vault-paste-door.js': { accept: 2 },      // 143 says it (the journal), told; 504 told (it waits in memory)
     'src/server/window-request.js': { accept: 1 },        // says it: durable:false + why
+    'src/server/window-live-wiring.js': { accept: 1 },    // B-47aa U1: the window fill's one sentence — «queued in memory only» said in the journal with its why
   };
   const strip = (t) => t.split('\n').map((l) => (/^\s*(\*|\/\/)/.test(l) ? '' : l.replace(/\s\/\/.*$/, ''))).join('\n');
   const countIn = (t) => ({ accept: (strip(t).match(/\bstashFor\s*(?:\?\.)?\(/g) || []).length - (strip(t).match(/function stashFor\s*\(/g) || []).length,
@@ -501,7 +502,7 @@ const RN = require(path.join(REPO, 'src/refresh-note.js'));
   for (const f of [...walk(path.join(REPO, 'src')), path.join(REPO, 'server.js')]) { const t = fs.readFileSync(f, 'utf8'); if (/\bstash(For|Peek)\b/.test(t)) texts.set(path.relative(REPO, f).split(path.sep).join('/'), t); }
   const bad = census(texts);
   const n = Object.values(CALLERS).reduce((a, r) => a + (r.accept || 0) + (r.peek || 0), 0);
-  ok(bad.length === 0 && n === 33, `THE CENSUS: ${n} calls of the accept and the peek in ${Object.keys(CALLERS).length} files, each with its row (29 accepts; 4 peeks — two of memory, two plain that decide nothing from a refusal)`, bad);
+  ok(bad.length === 0 && n === 34, `THE CENSUS: ${n} calls of the accept and the peek in ${Object.keys(CALLERS).length} files, each with its row (30 accepts — B-47aa U1: + the window fill's sentence; 4 peeks — two of memory, two plain that decide nothing from a refusal)`, bad);
   const planted = new Map(texts); planted.set('src/server/a-new-producer.js', "deliver.stashFor(cid, { text: 'x' });");
   const planted2 = new Map(texts); planted2.set('src/server/channels-engine.js', texts.get('src/server/channels-engine.js').replace('deliver.stashPeek(cid, { memory: true })', 'deliver.stashPeek(cid)'));   // stale-pins: kept — the RED puts the plain peek back
   ok(census(planted).some((b) => /a-new-producer\.js: 1 accept/.test(b)) && census(planted2).some((b) => /channels-engine\.js: 1 plain peek/.test(b)), 'RED: a caller born without a row, and a memory peek turned into a plain one, are each named');

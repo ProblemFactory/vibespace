@@ -133,8 +133,8 @@
       "why": "a design verb names a folder by its absolute path (or an artboard by file name); the probe bag names B's ids, never B's folder (its name is a sentinel) — A naming B's folder is not swept"
     },
     "/api/agent/window/": {
-      "n": 9,
-      "why": "a window verb names a window handle (vibespace-window list); no window is open in the world"
+      "n": 10,
+      "why": "a window verb names a window handle (vibespace-window list); no window is open in the world (B-47aa U1: + fill-ask)"
     },
     "/api/agent/apps/": {
       "n": 4,

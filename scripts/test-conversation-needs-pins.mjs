@@ -79,6 +79,7 @@ const PRODUCERS = {
   'src/user-todos.js': { origin: 'server', scope: 'group', types: [] },   // lane wake-approve-card r9: the store's own set-aside notice
   'src/server/tls.js': { origin: 'server', scope: 'group', types: [] },
   'src/server/desktop-app-keeper.js': { origin: 'server', scope: 'group', types: ['desktop-app-notify'] },
+  'src/server/window-fill-engine.js': { origin: 'server', scope: 'conversation', types: ['window-fill'] },   // B-47aa U1: the agent's ask to type into a shared window from the vault, under the asking conversation's key
   'src/server/mount-health-watch.js': { origin: 'server', scope: 'group', types: [] },
   'src/server/usage-reading-for-you.js': { origin: 'server', scope: 'group', types: ['usage-reading-unread'] },   // r3136 / r3200: an account's unreadable usage file — ONE item an account, its Set it aside door
   'src/server/queued-file-for-you.js': { origin: 'server', scope: 'group', types: ['queued-file-unread'] },   // B-e3fe follow-up: an unreadable data/msg-queued.json — ONE item, its Set it aside door

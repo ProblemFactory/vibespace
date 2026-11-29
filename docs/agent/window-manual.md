@@ -447,6 +447,37 @@ The window is already shared with you when that message arrives. Usually it
 arrives with your **next turn**; the user may also have woken you for it. The
 note is the user's own line — read it as what they want done in that window.
 
+## Asking the user to type a sign-in from the vault (`fill-ask`)
+
+You never type a vault value into a window yourself (`type` with a vault value stays refused). When an app's window asks for
+a sign-in, ask the USER to type it, by their own presses:
+
+```
+vibespace-window fill-ask <handle> --row "web-login:https://mail.example.test#me@example.test/account" \
+    --row "web-login:https://mail.example.test#me@example.test/secret" --row "totp:mail/code" \
+    --plain "Server=imap.example.test" --why "ExampleMail asks for its server, the account, the secret word, then a code"
+```
+
+* **A row is one field of one vault entry**: `web-login:<site>#<account>/account|secret|code` (the account name, its secret
+  word, its paired two-step code), `totp:<name>/code` (a two-step code entry), `secret:<name>/value` (a key or a password no
+  card holds — a PIN, a licence, one long value). A row never carries a value. **`--plain "Label=value"`** is your own words
+  (a server address, a tenant): shown to the user whole and typed as written — never put a secret there.
+* You get a **purpose** (`wf-…`) — never a value, never a length. The user sees your rows and your `--why` on the window's
+  live view, **as your words, not checked**, beside the window's own title; they may add, remove and reorder rows. Each row
+  is typed by ONE press of theirs into the box that holds the cursor; they press the app's own sign-in button.
+* **From their first press until they are done, every verb of yours on that window answers `window_paused`** — attach,
+  detach and watch too (on your own browser, size, mode and stop too). Do not retry in a loop.
+* At the end you get **ONE sentence** in your next turn: how many rows were typed, never which. `vibespace-window
+  fill-status <purpose>` reads it too (waiting / typing — from the first press on / ended). Then `snapshot` again: what you
+  knew of the window is stale. The ask also ends when your conversation ends, and when the user clears its card in For you.
+* `fill-withdraw <purpose>` takes your ask back — only before the user's first press.
+* Refused by name: `not_exposed` (not shared with you), `fill_ask_remote` (a paired machine's window, or its app shown here
+  as a local window — RemoteApp), `fill_ask_shared_desktop` (an app on the shared Desktop: a display it does not own),
+  `fill_ask_real_desktop` (a window on the user's own desktop), `fill_ask_open` (one ask already waits on this window),
+  `fill_ask_row` (a row names no entry or field, carries a value, or holds a hidden or direction-changing character),
+  `fill_ask_empty`. The user's panel refuses by name too: a stored value holding a tab, a line break or a control
+  character is never typed, and an account row for a sign-in that is not stored types nothing.
+
 ## What is audited
 
 One line per verb in the server's window audit: who, which window, its

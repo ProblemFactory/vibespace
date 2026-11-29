@@ -217,7 +217,7 @@ function hostParam(req, res) {
 function bodyOf(req) { const b = { ...(req.body || {}) }; delete b.host; delete b.share; delete b.fileHost; return b; }
 /** Lane E: a share is the USER's act — an agent's session / job token is refused (the reset-credit / inbox-reply rule). */
 const isAgentBearer = (req) => /^Bearer\s+(vsst_|jbt_)/i.test(String((req.headers && req.headers.authorization) || ''));
-const { pressBearer, pressOf } = require('../write-origin.js');   // lane owner-press-attended: an ATTENDED door (a press that wakes an agent) refuses every bearer
+const { pressBearer, pressOf, ownerPageWhy } = require('../write-origin.js');   // lane owner-press-attended: an ATTENDED door (a press that wakes an agent) refuses every bearer
 const PRESS_IS_USERS = 'a press that wakes an agent is the user\'s — a bearer token (an agent, a job, an automation key) cannot make one';
 /** lane app-launch-singleton: WHO a launch request comes from — an agent's session token names its session (the window
  *  engine's token table), a job token an unnamed agent; anything else is the person's own door. */
@@ -1004,6 +1004,60 @@ router.post('/api/desktop/apps/:id/handback', (req, res) => {
   const viewerId = req.body?.viewerId != null && VIEWER_RE.test(String(req.body.viewerId)) ? String(req.body.viewerId) : null;
   if (!ctx.keeper.get(req.params.id)) return res.status(404).json({ error: `no desktop app ${req.params.id}`, code: 'not-found' });
   try { const r = engine.handback({ handle: req.params.id, viewerId, cause: 'explicit', pressed: pressOf(req) }); if (!r.ok) return fail(res, { code: r.code, message: r.error }); res.json({ ok: true, cause: r.cause, heldMs: r.heldMs, byHolder: r.byHolder, lease: r.lease }); } catch (e) { fail(res, e); }
+});
+
+// ── B-47aa U1 (主开发 r6158/r6159): THE WINDOW FILL's PANEL — the PERSON's doors only (every bearer refused: an agent's, a job's
+// or an automation's sign-in never reaches a type door). The panel reads its rows (secrets as dots — no value on any answer),
+// edits them, presses ONE row (ONE typing into the focused box), and ends the fill (Done, or closed). ──
+const FILL_ROW_RE = /^r[0-9]{1,3}$/;
+function fillOr503(res) {
+  if (ctx?.windowFill) return ctx.windowFill;
+  res.status(503).json({ error: 'the window fill is not available here', code: 'no-engine' });
+  return null;
+}
+function fillDoor(req, res) {
+  if (!ID_RE.test(req.params.id)) { res.status(400).json({ error: 'bad id', code: 'bad-request' }); return null; }
+  return fillOr503(res);
+}
+// r6256 (1): a type, an edit or a Done is the PERSON's press — the tree's one verdict of it, write-origin ownerPageWhy (no bearer,
+// the strict page verdict: a header-less local request is none); no press is minted here (none reaches an attended site — §2b)
+const FILL_NOT_PRESSED = 'a row is typed, edited and handed back only by your own press on the window\'s fill panel';
+function fillPress(req, res) { const why = ownerPageWhy(req); if (!why) return true; res.status(403).json({ error: FILL_NOT_PRESSED, code: 'not_pressed', why }); return false; }
+router.get('/api/desktop/apps/:id/fill', (req, res) => {
+  if (pressBearer(req.headers)) return fail(res, { code: 'agent_forbidden', message: PRESS_IS_USERS });   // every bearer refused FIRST: a type door is the person's
+  const fill = fillDoor(req, res); if (!fill) return;
+  res.json({ ok: true, fill: fill.state(req.params.id) });
+});
+router.post('/api/desktop/apps/:id/fill/rows', (req, res) => {
+  if (pressBearer(req.headers)) return fail(res, { code: 'agent_forbidden', message: PRESS_IS_USERS });   // every bearer refused FIRST: a type door is the person's
+  const fill = fillDoor(req, res); if (!fill) return;
+  if (!fillPress(req, res)) return;
+  const b = req.body || {};
+  const op = { op: String(b.op || ''), row: FILL_ROW_RE.test(String(b.row || '')) ? String(b.row) : null, spec: b.spec != null ? String(b.spec) : null, plain: b.plain && typeof b.plain === 'object' ? { label: b.plain.label, value: b.plain.value } : null };
+  const r = fill.edit(req.params.id, op, { byPress: true });   // r6256 (1): judged above — the engine takes the door's word
+  if (!r.ok) return res.status(r.code === 'not_pressed' ? 403 : r.code === 'fill_done' || r.code === 'no_row' ? 409 : 400).json({ error: r.why, code: r.code });
+  res.json({ ok: true, fill: r.view });
+});
+router.post('/api/desktop/apps/:id/fill/press', async (req, res) => {
+  if (pressBearer(req.headers)) return fail(res, { code: 'agent_forbidden', message: PRESS_IS_USERS });   // every bearer refused FIRST: a type door is the person's
+  const fill = fillDoor(req, res); if (!fill) return;
+  if (!fillPress(req, res)) return;
+  const row = String(req.body?.row || '');
+  if (!FILL_ROW_RE.test(row)) return res.status(400).json({ error: 'row required', code: 'bad-request' });
+  try {
+    const r = await fill.typeRow(req.params.id, row, { byPress: true });   // r6256 (1): judged above — the engine takes the door's word
+    if (!r.ok) return res.status(r.code === 'not_pressed' ? 403 : 409).json({ error: r.why, code: r.code });
+    res.json({ ok: true, fill: r.view, result: r.result });
+  } catch (e) { fail(res, e); }
+});
+router.post('/api/desktop/apps/:id/fill/done', async (req, res) => {
+  if (pressBearer(req.headers)) return fail(res, { code: 'agent_forbidden', message: PRESS_IS_USERS });   // every bearer refused FIRST: a type door is the person's
+  const fill = fillDoor(req, res); if (!fill) return;
+  if (!fillPress(req, res)) return;
+  const how = req.body?.how === 'closed' ? 'closed' : 'done';
+  const r = await fill.personEnd(req.params.id, how, { byPress: true });   // r6256 (1)+(2): judged above; answered once the pause lifted
+  if (!r.ok) return res.status(r.code === 'not_pressed' ? 403 : 409).json({ error: r.why, code: r.code });
+  res.json({ ok: true, how: r.how, typed: r.typed });
 });
 
 // ── lane E: reach + the share mode + the window request (human-only; the engine decides) ──

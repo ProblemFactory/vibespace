@@ -751,6 +751,8 @@ const CATALOG = {
   'server.js:wss': { kind: 'make', why: 'the WebSocket server: no client connects in the census (clients is empty; a broadcast reaches nobody)', make: () => ({ clients: new Set(), on() {}, handleUpgrade() {}, emit() {} }) },
   'server.js:readSessionMeta': { kind: 'make', why: 'session-stdout.js create()\'s meta reader: a map the world seeds (a conversation\'s meta by its id)', make: (w) => metaStore(w).read },
   'server.js:writeSessionMeta': { kind: 'make', why: 'the same store\'s writer', make: (w) => metaStore(w).write },
+  'server.js:fillVault': { kind: 'inert', why: 'B-47aa U1: the vault the mounts wiring made, handed on to the window fill — nothing reads it until a person presses a fill row (no fill is open in the census)' },
+  'server.js:fillTotp': { kind: 'inert', why: 'B-47aa U1: the two-step codes the mounts wiring made, handed on to the window fill — a code is made only at a person\'s press' },
   'server.js:tasks': { kind: 'make', why: 'THE Task Groups store, real, on the scratch data dir with the real grants store (a group\'s outside visibility is a grant row)', make: (w) => new (R('src/task-groups.js').TaskGroupManager)({ dataDir: w.data, onChange: () => {}, readUserState: () => ({}), getSetting: () => undefined, isLiveKey: () => true, grants: w.value('server.js', 'grants'), homeDir: w.home }) },
   'server.js:grants': { kind: 'eval', why: 'THE grants store (grants-store.js install(create)), real, on the scratch data dir' },
   'server.js:sessionStatus': { kind: 'make', why: 'THE session status store, real, on the scratch data dir', make: (w) => new (R('src/session-status.js').SessionStatusManager)({ dataDir: w.data, onChange: () => {} }) },
@@ -832,6 +834,7 @@ const CATALOG = {
   'src/server/apps-wiring.js:engine': { kind: 'eval', why: 'THE apps engine, real (apps-engine.js) on the scratch data dir — its access stand-in installs nothing' },
   'src/server/window-live-wiring.js:engine': { kind: 'eval', why: 'THE window targets engine, real (window-targets-engine.js) on the scratch data dir — no window is open' },
   'src/server/window-live-wiring.js:handover': { kind: 'inert', why: 'the desktop handover engine — no desktop is handed over' },
+  'src/server/window-live-wiring.js:fill': { kind: 'eval', why: 'B-47aa U1: THE window fill engine, real (window-fill-engine.js) over the census world\'s vault — no fill is open, nothing is typed (its windows are the real engine\'s doors; a press types only into a window a person fills)' },
 };
 const META = new Map();
 function metaStore(w) {

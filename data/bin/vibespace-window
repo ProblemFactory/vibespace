@@ -105,6 +105,15 @@ const USAGE = `vibespace-window — act on a native window through its accessibi
                                                  the wheel (N notches, 1..20, default 3) at a pixel of the screenshot (default: the window's centre)
   vibespace-window watch <handle>                where the user sees this window live (the window-live pane: Watch / Take over / Hand back)
   vibespace-window detach <handle>               drop the lease; the app keeps running
+  vibespace-window fill-ask <handle> --row <entry>/<field> [--row …] [--plain "Label=value" …] --why "…"
+                                                 ask the USER to type into this window from the vault, by their own presses
+                                                 (rows: web-login:<site>#<account>/account|secret|code, totp:<name>/code,
+                                                 secret:<name>/value; a --plain row is your own words, shown whole, never secret).
+                                                 You get a purpose — never a value or a length — and ONE sentence at the end
+                                                 (how many rows were typed, never which); from their first press until then
+                                                 your verbs on this window answer window_paused
+  vibespace-window fill-status <purpose>         waiting / typing / ended — with the sentence once it ended
+  vibespace-window fill-withdraw <purpose>       take your ask back (only before the user's first press)
 Modes: the USER picks how you see a window — tree (snapshot + @refs; pixels are your fallback) or pixels (screenshot +
        --at / type / key / scroll; snapshot and @refs are refused mode_pixels); auto = tree when its tree answers, else pixels.
 Rules: @ref beats coordinates; a node without an action is refused, never degraded; window content is
@@ -451,6 +460,24 @@ function printNode(n) {
     if (!direction) usageOf('vibespace-window scroll <handle> up|down|left|right [--by N] [--at x,y]');
     const r = await call('POST', '/api/agent/window/act', { handle: h, verb: 'scroll', direction, by: flag('--by') ? Number(flag('--by')) : undefined, at: flag('--at') });
     console.log(json ? JSON.stringify(r, null, 2) : `scrolled ${r.did.direction} ${r.did.by} notch(es) via ${r.did.backend} — screenshot again to see what changed`);
+    return;
+  }
+
+  if (verb === 'fill-ask') {
+    // B-47aa U1: rows name an entry and a field (never a value); a --plain row is the agent's own words, typed as written
+    const h = handleArg('vibespace-window fill-ask <handle> --row <entry>/<field> [--row …] [--plain "Label=value"] --why "…"');
+    const all = (name) => { const out = []; for (let i = 0; i < args.length; i++) if (args[i] === name && args[i + 1] != null) out.push(args[++i]); return out; };
+    const rows = all('--row');
+    const plain = all('--plain').map((p) => { const i = p.indexOf('='); return i > 0 ? { label: p.slice(0, i).trim(), value: p.slice(i + 1) } : { label: '', value: p }; });
+    const r = await call('POST', '/api/agent/window/fill-ask', { handle: h, rows, plain, why: flag('--why') || '' });
+    console.log(json ? JSON.stringify(r, null, 2) : r.answer);
+    return;
+  }
+  if (verb === 'fill-status' || verb === 'fill-withdraw') {
+    const p = args[1];
+    if (!p || !/^wf-[0-9a-f]{8}$/.test(p)) { console.error(`usage: vibespace-window ${verb} <purpose> (wf-…, the purpose fill-ask answered)`); process.exit(2); }
+    const r = verb === 'fill-status' ? await call('GET', `/api/agent/window/fill/${p}`) : await call('POST', `/api/agent/window/fill/${p}/withdraw`, {});
+    console.log(json ? JSON.stringify(r, null, 2) : verb === 'fill-withdraw' ? `withdrew ${p} — nothing was asked of the user any more` : r.state === 'ended' ? r.sentence : r.state === 'typing' ? `the user is typing into the window (${p}) — wait; your verbs on it answer window_paused until they are done` : `waiting for the user (${p}) — they have not pressed yet`);
     return;
   }
 

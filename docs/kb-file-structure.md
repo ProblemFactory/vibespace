@@ -1490,8 +1490,11 @@ src/cli-call.js — SHARED THE ONE CALL every agent CLI makes to its hub (lane c
 scripts/test-cli-call.mjs — the one-call gate (fast): PURE budgets + words, loopback hubs per phase, real CLIs exit 124, the progress route answering while the folder write hangs; RED controls (no expiry, the base store) ⇒ kb-file-structure.md
 scripts/fixtures/agent-browser-0.38.1/ — every page verb's `--help` + the bare `--help` of the installed 0.38.1, captured launch-free (index.json: how, `generic` verbs); lane L r6's OPTION CENSUS reads it in test-browser-verbs (a new page verb needs its help here) ⇒ kb-file-structure.md
 src/window-targets.js — SHARED (builtins + desktop-display) WINDOW TARGETS (P9a, design §4.9/§5.1.1): AT-SPI snapshot + `@ref` minting in a BOUNDED subprocess (helper .py: wall SIGKILL, per-call timeout, node budget), closed chord vocabulary, runtime input-backend ladder, the per-verb law ⇒ kb-file-structure.md
+src/window-targets.js — B-47aa U1: injectTypeStdin — a vault value typed as keys on xdotool's STDIN (`type --file -`), never in its argv; a killed typing's argv release names the modifiers only (argvModsOnly); no clipboard on either road
 src/window-desktop.js — PURE (imports nothing) TIER 3 = the user's REAL desktop as a window class (P10, §7.6/§6.6, D27 (b)): the consent switch `window.realDesktopTargets` (anything but true is OFF; off drops every desktop lease), the rows = the a11y bus minus ours, injection REFUSED BY NAME ⇒ kb-file-structure.md
 src/window-reach.js — PURE (desktop lane E) who may address a window: hidden by default, sessions + Task Groups + All agents, one row per principal, the opener's own row; the share MODE (auto|tree|pixels) and the pixel plan; launchModeVerdict (e2c); gate test-window-reach ⇒ kb-file-structure.md
+src/window-fill.js — PURE (B-47aa U1, 主开发 r6158/r6159) the window fill: a row is ONE field of ONE vault entry (never a value) or the agent's plain line; the record, ONE typing a press, the person's view (no secret), the agent's ONE sentence (how many rows, never which); gate test-window-fill
+src/lib/window-fill-panel.js — CLIENT (B-47aa U1) the fill panel on a shared app window's live view: the agent's rows as its words (not checked) beside the window's own title, secrets as dots, Type into the focused box, add / move / remove, Done; person doors only
 src/window-unshown.js — PURE (B-dbb4): the app's named windows a pixel image leaves out (unmapped / outside / clipped), each with its own handle <h>.w<hex> (the call's subject, unit 2), and the agent's words; hub engine only — never the device bundle. Gate test-desktop-pin §DBB4
 src/server/window-request.js — ORCH (lane E D3) "ask an agent to take control": grant, then the free next-turn stash or a wake under spendReason window-share-request ⇒ kb-file-structure.md
 src/lib/window-share.js — CLIENT (lane E) ONE share picker: the launcher row (remembered per app), Share with agent…, Ask an agent to take control… ⇒ kb-file-structure.md
@@ -1523,6 +1526,8 @@ src/server/window-targets-engine.js — ORCH (P9) ONE holder per window, the lea
 src/server/window-targets-engine.js — r3085/r3189: the window reconcile asks desktop-apps.json's own hold (keeper.held(), handed on by the keeper so keeper.local carries it) first: while held a window with no record is UNKNOWN — no lease dropped, no share pruned (said once)
 src/server/window-targets-engine.js — B-50e7: its reads through ONE memo; held ⇒ the last value known, nothing known ⇒ a window takeover never lapses (takeoverIdleMs 0)
 src/server/window-targets-engine.js — B-f276 slice window-targets: window-leases.json + window-reach.json under the store-read law; held ⇒ readers/writers refused by name (window_leases_unread / window_reach_unread, 503), nothing written over, nothing dropped or pruned
+src/server/window-targets-engine.js — B-47aa U1: THE FILL SPAN (fillSpanStart/End): every agent verb on the window — attach, detach, watch too — answers window_paused; at its end the agent's refs go; typeForPerson = the stdin keys road
+src/server/window-fill-engine.js — ORCH (B-47aa U1) one open fill a window: the agent's ask (a purpose), the person's rows / press / end, the vault read AT the press, ONE typing over the stdin road, the span, the For-you item, ONE sentence on the window-request stash; gate test-window-fill
 scripts/test-window-stores-held.mjs (fast, B-f276 slice window-targets) — the two window stores held: placed EIO / torn bytes, refused by name, byte for byte, the heal; reds = the release's read, the reconcile blind, the gate that throws
 src/server/desktop-app-keeper.js — r3189: the keeper hands desktop-serve's held / heldWords on (its own entries), so the local copy the wiring gives the window engine carries the store's hold
 src/server/window-live-wiring.js — the desktop scene's ONE composition (P9b): the bridge's input policy IS the engine's lease verdict, viewer-left IS the handback, holderAlive IS the socket fact, both route families + the shared announcer; boot after restoreSessions ⇒ kb-file-structure.md
@@ -10040,6 +10045,55 @@ scripts/test-desktop-vnc-fit.mjs — THE vnc-display RUNG FITS THE WINDOW TOO (P
 
   **Lane E verify r3 (2026-09-26):** teaches that `did.partial` also follows an action its own time limit stopped, and `no_utf8_locale` (nothing typed; the tree road takes any text).
 
+
+
+### src/window-fill.js + src/server/window-fill-engine.js + src/lib/window-fill-panel.js — THE WINDOW FILL (B-47aa U1, 2026-11-29; 主开发 r6158 / r6159)
+
+THE OWNER's WORD (row B-47aa, design revision 2): a sign-in in a desktop app's window is typed by the PERSON, one press a row,
+from the vault — the agent asks for ROWS and never sees a value. U1 (this) types into the box that holds the cursor (the keys
+road, any app); U2 adds the boxes the app shows and their pairing, U3 the steps.
+
+- **The ask** (`vibespace-window fill-ask <window> --row <entry>/<field> … [--plain "Label=value"] --why …`, POST
+  /api/agent/window/fill-ask): a row is ONE field of ONE entry — web-login:<site>#<account>/account|secret|code,
+  totp:<name>/code, secret:<name>/value — or ONE plain line the agent writes (shown whole, typed as written, the ONLY thing of
+  the agent's ever typed). An entry's row never carries a value (fill_ask_row). Refused by name: not_exposed,
+  fill_ask_remote (md-), fill_ask_real_desktop (dw-), fill_ask_open (one open a window), fill_ask_row, fill_ask_empty. The
+  answer is a purpose (wf-…); the agent reads its fill by `GET /api/agent/window/fill/:purpose` (its own only) and may
+  withdraw it only BEFORE the person's first press.
+- **The panel** (src/lib/window-fill-panel.js on the app window's live view; person doors /api/desktop/apps/:id/fill,
+  …/rows, …/press, …/done — every bearer refused agent_forbidden): the agent's words as ITS words, not checked, beside the
+  window's own title («VibeSpace cannot tell which site a desktop window belongs to»); an account name or a plain row shown,
+  every secret as dots (no secret is ever on the wire to the panel); add (a field of any vault entry, or a plain row),
+  move, remove; Done; closing it is an end too. The engine broadcasts `window-fill-updated` with the handle ONLY.
+- **The press** (r6159 (A), (B), (D)): the value is read AT THE PRESS (a login's secret word / its paired code made then —
+  the owner's own totp.view road —, a key no card holds, the account name as the vault keeps it (r6256 M5: never the
+  agent's text; a sign-in not stored types nothing), the plain line), typed ONCE
+  by window-targets injectTypeStdin — xdotool `type --file -`, the value on its stdin, never its argv or an env; no clipboard
+  or selection; its Buffer zeroed after. A typing killed or failed part-way is «not known whether it was typed» and is never
+  repeated by itself — only the person's next press types it again; its answer is one fixed refusal (r6256 (3): no bound,
+  no release count — nothing that grows with the value). A locked vault: nothing typed, the panel asks the unlock. Refused by
+  name before anything is typed: a value holding a tab, a line break or a control character (r6256 M4), a window whose display
+  the app does not own (the shared Desktop) or a RemoteApp window (r6256 M3, at the ask and the press). Every press is judged
+  at its door by the tree's one verdict of a person's press (write-origin ownerPageWhy — r6256 (1); no press is minted, §2b),
+  the engine taking the door's word. Each use is noted ONCE (`by: 'human', door: 'window-fill'`, a
+  purpose that names the window, never a value; a two-step code's by the owner's totp.view line) — it moves only the
+  person's own Vault window's «last used» (no agent road reads it).
+- **The span** (r6159 (C), r6256 M1/(2)): from the FIRST press — marked before its typing runs — to the end, the window
+  engine's fill span answers window_paused (no time on it) to every agent verb on that window (snapshot, act, screenshot,
+  attach, detach, watch; size, mode and stop on an agent's own browser); an agent's detach can never end it; the agent's
+  cancelled injection SETTLES before the person's typing starts; at its end the lease's refs go (the agent snapshots again).
+  The end — Done, the panel closed, the last view closed, the window gone, the card cleared, the asker's conversation ended,
+  a withdraw before any press — waits for a running typing to settle, then ALWAYS lifts the pause, resolves the For-you item, and sends ONE sentence on the
+  window-request stash (the asker's next turn, free): «the user typed N rows in «<title>» by their own presses (purpose …;
+  how) — …», never which, never a value, never a length. The journal says only that a fill opened and how many rows it ended
+  with; the window audit records `fill` / `fill-end` with the purpose, no length.
+- **Said limits**: a secret the person types into a box that SHOWS its text stays readable in the window after Done (the
+  panel says to clear it or sign in first); a hub restart ends a fill and its span without a sentence (both are in memory).
+- **Gate**: scripts/test-window-fill.mjs (fast) — the rows, the stdin road over a stand-in xdotool (RED: injectType's argv;
+  the release's argv keys), the use law and the leak census (RED: a copy that journals the value), one typing a press, the
+  span over a stand-in keeper (RED: the release's detach; the taken end; an end or a start that does not wait), the doors,
+  and the wiring's two end roads (a real live-view socket closed; the window gone). Box rows on the coordinator's order:
+  test-window-target, test-window-binding, test-desktop-app-window.
 
 ### src/window-reach.js — WINDOW REACH + THE SHARE MODE + THE PIXEL PLAN, PURE (desktop lane E, 2026-09-25; docs/design-desktop-apps-seamless §3.6)
 
