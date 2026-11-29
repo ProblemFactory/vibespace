@@ -17,5 +17,14 @@ export function chatNeedsKit({ hubWs, WORK, api, sleep, CHAT }) {
   };
   return { J, newConv, sayTo, byText, openOnly, toConv };
 }
+/** A PAGE CALL HAS A BOUND OF ITS OWN (主开发 r5959, lane bl-chat-a). Every CDP call of the two halves' pages answers within
+ *  PAGE_CALL_BOUND_MS, or it is a NAMED red at its bound and the suite ends at its next page call: the second try of a heavy run (58d2f3522-20261128211129h-box,
+ *  the card half on the release) stood six minutes in ⑩'s red-control page on a call that never answered, holding the first
+ *  machine's one heavy lock with twenty asks behind it — the suite's own watchdog fires only at its ceiling (480 s). 20 s = 8 × the
+ *  longest wait a page call of these suites awaits on purpose (2.5 s) and about 3 × the slowest boot measured (a mutant bundle,
+ *  7.2 s, while a call waits for the page's main thread). */
+export const PAGE_CALL_BOUND_MS = 20000;
+/** the named red's words: the call, what it asked (an evaluate's first 140 characters), how long it stood, what else was pending */
+export const pageCallStoodWords = (method, params, ms, pending = []) => `A PAGE CALL STOOD STILL (r5959): CDP ${method}${method === 'Runtime.evaluate' && params && params.expression ? ` «${String(params.expression).replace(/\s+/g, ' ').slice(0, 140)}»` : ''} did not answer in ${(ms / 1000).toFixed(1)} s — the page is stuck; the suite ends at its next page call (a red in seconds, never the first machine's one heavy lock held for minutes)${pending.length ? `; pending: ${pending.join(', ')}` : ''}`;
 /** the desktop page both halves start their sections on: 1280×800 with a mouse, this tree's own bundle */
 export const loadDesk = async (P) => { await P.device(1280, 800, { mouse: true }); await P.load(); };

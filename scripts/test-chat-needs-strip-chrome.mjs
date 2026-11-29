@@ -37,7 +37,7 @@ import { freePorts, scratch, ONBOARDED_SOURCE, vncEnv, relayBroadcastJs, CHROME_
 import { loadPage } from './cdp-page-load.mjs';
 import { mintRoot, startHub, strippedEnv } from './hub-boot.mjs';
 import { armWatchdog } from './suite-watchdog.mjs';
-import { chatNeedsKit, loadDesk } from './chat-needs-kit.mjs';
+import { chatNeedsKit, loadDesk, PAGE_CALL_BOUND_MS, pageCallStoodWords } from './chat-needs-kit.mjs';
 import { markTimedOut } from './lib/timed-out.mjs';   // a wait that runs out says so: THE ONE MARK (test-ci-gate §2p)
 import { gutterDragger } from './gutter-drag.mjs';   // THE scrollbar's door (r1175): (d5) presses the list's own gutter and checks where the press landed
 const VNC_ENV = await vncEnv(); // per-run singleton-Desktop display + port (test-architecture §57)
@@ -157,6 +157,7 @@ const cleanup = () => {
 };
 process.on('exit', cleanup);
 const PENDS = new Map();
+const STOOD = [];   // r5959: the page calls that ran out their bound (the suite ends at its next page call)
 // run bare (no gate) the suite assumes its ci.mjs row's budget (budgetFor: a chrome heavy row, 900 s) and says so — lane
 // needs-card-tail r5: a run by hand took the 300 s default, and its own clock fired at 270 s, 23 s into ⑬, on a suite that
 // runs ~430 s alone (int361's direct run of 497beb03; the gate's runs were green)
@@ -187,8 +188,23 @@ async function connect(target) {
       else sock.send(JSON.stringify({ id: ++seq, method: 'Fetch.continueRequest', params: { requestId: p.requestId } }));
     }
   });
-  const cdp = (method, params = {}) => new Promise((res, rej) => {
-    const id = ++seq; PENDS.set(id, { method, at: Date.now() }); pend.set(id, (m) => (m.error ? rej(new Error(method + ': ' + m.error.message)) : res(m.result)));
+  // A PAGE CALL HAS A BOUND OF ITS OWN (主开发 r5959; scripts/chat-needs-kit.mjs PAGE_CALL_BOUND_MS): a call the page does not answer in
+  // it is a NAMED red at its bound (the call rejects with it) and the suite ends at its NEXT page call — never the first machine's one
+  // heavy lock held until the watchdog's ceiling; the end is the suite's own flow, never a self-kill on a timer (test-ci-gate-watchdog)
+  // `bound` / `onStood` are the control's (a shorter bound, its witness in place of the red); `bound: null` = a call its CALLER
+  // bounds and may leave unanswered on purpose (frontShot: 10 s, then one retry) — no bound of this suite's own
+  const cdp = (method, params = {}, { bound = PAGE_CALL_BOUND_MS, onStood = null } = {}) => new Promise((res, rej) => {
+    if (STOOD.length) { console.log(`\n${fail} FAILED (${pass} passed${skipped ? `, ${skipped} skipped` : ''}) — the suite ends at its next page call after one stood still (r5959)`); process.exit(1); }
+    const id = ++seq, at = Date.now(); PENDS.set(id, { method, at });
+    const timer = bound == null ? null : setTimeout(() => {
+      if (!pend.has(id)) return;
+      pend.delete(id); PENDS.delete(id);
+      if (onStood) { onStood({ method, ms: Date.now() - at }); rej(new Error(method + ': stood still')); return; }
+      const words = pageCallStoodWords(method, params, Date.now() - at, [...PENDS.values()].map((x) => `CDP ${x.method} (${((Date.now() - x.at) / 1000).toFixed(1)} s)`));
+      fail++; STOOD.push(method); console.log('  ✗ ' + words);
+      rej(new Error(words));
+    }, bound);
+    pend.set(id, (m) => { if (timer) clearTimeout(timer); return m.error ? rej(new Error(method + ': ' + m.error.message)) : res(m.result); });
     sock.send(JSON.stringify({ id, method, params }));
   });
   const evalJs = async (expr) => {
@@ -231,6 +247,15 @@ let target = null;
 for (let i = 0; i < 120 && !target; i++) { try { target = (await targets())[0]; } catch { } if (!target) await sleep(250); }
 if (!target) { console.log('✗ chrome never exposed a CDP page target'); process.exit(1); }
 const A = await connect(target);
+// THE PAGE CALL's BOUND, its control (主开发 r5959): a call the page never answers — an evaluate awaiting a promise nothing settles,
+// the stuck page PLANTED — is still unanswered after 1 s (the plant in force: its witness) and is NAMED at its bound (here 1.5 s, the
+// control's own; every other call of this suite carries PAGE_CALL_BOUND_MS). Without the bound it would wait until the watchdog
+{ const st = { answered: false, stood: null };
+  A.cdp('Runtime.evaluate', { expression: 'new Promise(() => { })', awaitPromise: true }, { bound: 1500, onStood: (x) => { st.stood = x; } }).then(() => { st.answered = true; }, () => { });
+  await sleep(1000); const unanswered = !st.answered && !st.stood;
+  await sleep(1500);
+  check(`THE PAGE CALL's BOUND (r5959): a page call nothing answers (an evaluate awaiting a promise nothing settles, planted) is unanswered after 1 s (${unanswered}: the plant in force) and NAMED at its bound (${st.stood ? st.stood.method + ' after ' + st.stood.ms + ' ms' : 'never'}); the suite's own calls carry ${PAGE_CALL_BOUND_MS / 1000} s — a stuck page is a red in seconds`,
+    unanswered && !st.answered && !!st.stood && st.stood.method === 'Runtime.evaluate' && st.stood.ms >= 1400 && st.stood.ms < 3000, st); }
 
 // ── the conversation (a stub claude behind the real chat-wrapper) and its turns ──
 const hubWs = new WebSocket(`ws://127.0.0.1:${PORT}/ws`); const frames = [];
