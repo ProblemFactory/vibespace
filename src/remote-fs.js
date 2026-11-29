@@ -92,6 +92,14 @@ const shqp = (s) => {
   return shq(str);
 };
 
+// 主开发 r6231: AN SSH MACHINE's HOME IS READ FROM A COMMAND's OUTPUT AND KEPT FOR THE HUB's LIFE — so only its LAST line
+// counts (a login file that prints writes first: its words would otherwise be cached as the home for good), and only an
+// absolute path, no control character, is kept; anything else ⇒ null: nothing is kept and the path is read as written.
+function homeFromOutput(out) {
+  const line = String(out ?? '').replace(/\r?\n$/, '').split('\n').pop().replace(/\r$/, '');
+  return /^\/[^\x00-\x1f\x7f]*$/.test(line) ? line : null;
+}
+
 class RemoteFs {
   constructor(hostManager) { this.hosts = hostManager; this._homes = new Map(); this._shSeen = new WeakMap(); this._by = null; }
   /** lane device-act-audit: THIS request's view — every act it sends a device (a write, a rename, a shell line) names
@@ -117,12 +125,14 @@ class RemoteFs {
     return home;
   }
   /** A path under the tilde on a paired machine → that machine's own absolute path (unchanged without a tilde; a Windows
-   *  agent with the fs ops keeps it — it expands it itself). The device's home by _devHome, an ssh host's by its $HOME. */
+   *  agent with the fs ops keeps it — it expands it itself). The device's home by _devHome, an ssh host's by its $HOME
+   *  (homeFromOutput: the LAST line, kept only when it is an absolute path; else nothing is kept and the path is read as
+   *  written). */
   async _tildeAbs(id, p) {
     const s = String(p || '');
     if (!(s === '~' || s.startsWith('~/'))) return s;
     if (this._host(id)?.transport === 'dial') { const dm = await this._dev(id); return dm ? this._devAbs(id, dm, s) : s; }
-    if (!this._homes.has(id)) { const h = String(await this._run(id, 'echo "$HOME"', { timeoutMs: 15000 })).trim(); if (h) this._homes.set(id, h); }
+    if (!this._homes.has(id)) { const h = homeFromOutput(await this._run(id, 'echo "$HOME"', { timeoutMs: 15000 })); if (h) this._homes.set(id, h); }
     const home = this._homes.get(id);
     return home ? (s === '~' ? home : home + s.slice(1)) : s;
   }
@@ -525,7 +535,8 @@ class RemoteFs {
     // r5721 train small (主开发 r5948 (1)): A PATH UNDER THE TILDE IS READ FROM THAT MACHINE's OWN HOME — the ssh road below
     // quotes a path whole and the device road hands it as one argument, so a «~/pics/d.png» was looked for in a folder
     // literally named ~ (a Markdown picture under the tilde «could not be read»). It is resolved ONCE here (_tildeAbs: a
-    // device's _devAbs — a Windows agent expands it itself — or an ssh host's own $HOME, cached), then read as before.
+    // device's _devAbs — a Windows agent expands it itself — or an ssh host's own $HOME, cached: its output's LAST line,
+    // kept only when it is an absolute path, r6231), then read as before.
     if (!opts.tildeDone && /^~(?:\/|$)/.test(String(filePath || ''))) {
       this._tildeAbs(id, filePath).then((abs) => this.downloadTo(id, abs, res, { ...opts, tildeDone: true }),
         (e) => { if (!res.headersSent) { res.removeHeader('Content-Disposition'); res.status(e && e.status ? e.status : 502).json({ error: String((e && e.message) || e) }); } });
@@ -700,4 +711,4 @@ class RemoteFs {
   dirSlice(id, opts) { return this.hosts.dirSlice(id, opts, { by: this._actBy }); }  // lane path-field: the path field's slice on that machine
 }
 
-module.exports = { RemoteFs, parseArchiveListing, FS_PORTABLE_CAP, WIN_REFUSED, filesOutdatedText, fsErrorBody, shq, shqp };   // B-e0df (r6340 (6)): the ONE quoting pair, a name and a path, for the routes too
+module.exports = { RemoteFs, parseArchiveListing, FS_PORTABLE_CAP, WIN_REFUSED, filesOutdatedText, fsErrorBody, shq, shqp, homeFromOutput };   // B-e0df (r6340 (6)): the ONE quoting pair, a name and a path, for the routes too

@@ -294,6 +294,28 @@ console.log('— a paired machine\'s picture under the tilde is read from THAT m
     const { RemoteFs: Pre } = M2.load('src/remote-fs.js', anchored(RFS, 'if (!opts.tildeDone && ', 'if (false && !opts.tildeDone && ', 'the tilde step cut'), 'notilde');
     const sshPre = await read2(sshOf(Pre), '~/pics/d.png'), dialPre = await read2(dialOf(Pre), '~/pics/d.png');
     ok(sshPre.status === 404 && dialPre.status === 404, 'RED CONTROL: without the tilde step both roads answer 404 for the same picture (the note said «could not be read»)', { sshPre: sshPre.status, dialPre: dialPre.status });
+
+    // 主开发 r6231: AN SSH MACHINE's HOME IS ITS OUTPUT's LAST LINE, KEPT ONLY WHEN IT IS AN ABSOLUTE PATH — the pure rule, then
+    // a stand-in machine whose login file prints a banner before every command's own output
+    const { homeFromOutput: HO } = require(path.join(REPO, 'src/remote-fs.js'));
+    const HO_ROWS = [['/home/u\n', '/home/u'], ['Welcome to box\nLast login: Sun\n/home/u\n', '/home/u'], ['Welcome\r\n/home/u\r\n', '/home/u'], [Buffer.from('motd\n/srv/u\n'), '/srv/u'],
+      ['Welcome to box\n\n', null], ['Welcome to box\n', null], ['/etc/motd says hi\n\n', null], ['~\n', null], ['C:\\Users\\u\n', null], ['"$HOME"\n', null], ['/home/u\x1b[0m\n', null], ['', null], [null, null]];
+    const hoBad = HO_ROWS.filter(([o, want]) => HO(o) !== want).map(([o]) => JSON.stringify(String(o)));
+    ok(hoBad.length === 0, `the home is the output's LAST line, kept only when an absolute path (${HO_ROWS.length} rows: a banner first, CRLF, an empty $HOME under a banner, a word, a drive, the unexpanded name, a control character)`, hoBad);
+    const BANNER = Buffer.from('Welcome to box\nLast login: Sun Nov 29 from the office\n');
+    const bannerOf = (Cls, env) => { const rf = sshOf(Cls); rf._asked = 0;
+      rf._run = async (id, cmd) => { if (cmd === 'echo "$HOME"') rf._asked++; return Buffer.concat([BANNER, execFileSync('sh', ['-c', cmd], { env })]); }; return rf; };
+    const bk = bannerOf(RemoteFs, HOMED), bk1 = await read2(bk, '~/pics/d.png'), bk2 = await read2(bk, '~/pics/d.png');
+    ok(bk._asked === 1 && bk1.status === 200 && bk1.bytes.equals(PIC) && bk2.status === 200 && bk._homes.get('h-7') === RHOME,
+      'a machine whose login file prints a banner first: its home is the LAST line, the picture under the tilde FOUND, asked once and kept (witness: the banner went out with the one answer)', { asked: bk._asked, first: bk1.status, second: bk2.status, kept: bk._homes.get('h-7') });
+    const bn = bannerOf(RemoteFs, { ...HOMED, HOME: '' }), bn1 = await read2(bn, '~/pics/d.png'), bn2 = await read2(bn, '~/pics/d.png');
+    ok(bn._asked === 2 && !bn._homes.has('h-7') && bn1.status === 404 && bn2.status === 404,
+      'a banner over an EMPTY home: nothing is kept (asked again at the next read) and the path is read as written — a banner\'s line is never the home', { asked: bn._asked, kept: bn._homes.get('h-7'), first: bn1.status });
+    // RED CONTROL: the smalls' own form (the whole output trimmed) caches the banner as the home for good and finds nothing
+    const { RemoteFs: Trim } = M2.load('src/remote-fs.js', anchored(RFS, `homeFromOutput(await this._run(id, 'echo "$HOME"', { timeoutMs: 15000 }))`, `String(await this._run(id, 'echo "$HOME"', { timeoutMs: 15000 })).trim()`, 'the whole output trimmed'), 'bannertrim');
+    const bt = bannerOf(Trim, HOMED), bt1 = await read2(bt, '~/pics/d.png');
+    ok(bt._asked === 1 && bt1.status === 404 && /^Welcome to box/.test(String(bt._homes.get('h-7') || '')),
+      'RED CONTROL: with the whole output trimmed the banner is cached as the home for good and the picture is not found', { asked: bt._asked, status: bt1.status, kept: bt._homes.get('h-7') });
   } finally { srv2.closeAllConnections?.(); await new Promise((r) => srv2.close(() => r())); fs.rmSync(RHOME, { recursive: true, force: true }); }
 }
 
