@@ -100,7 +100,7 @@ export function installExplorerOps(FileExplorer) {
     const here = this._here(); // verify-r6 E1: the folder shown when the dialog opened
     const n = await showInputDialog({ title: t('New File'), label: t('File name'), confirmText: t('Create') });
     if (!n || !n.trim()) return;
-    const r = await fetch('/api/file/write', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(here.hb({ path: here.path(n.trim()), content: '' })) }).catch(() => null);
+    const r = await fetch('/api/file/write', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(here.hb({ path: here.path(n.trim()), content: '', quiet: true })) }).catch(() => null);
     if (!r?.ok) {
       // Show WHY (the server appends e.g. a read-only-mount hint) — the bare
       // "failed" toast hid the actual cause (real report).

@@ -442,7 +442,7 @@ class CodeEditor {
     const prevOnClose = this.winInfo.onClose;
     // B-3b03 follow-up (a MUST of its round's point 5): a save-and-close window's ✕ saves first; a refused save asks before it
     // closes — never a close or a «done» over a refused save the person did not choose (src/lib/refusal-doors.js)
-    const doors = this.onSaveAndClose ? saveCloseDoors({ save: () => this.save(), busy: () => !!this._saveOut, sayBusy: () => { this.saveIndicator.textContent = stillSavingWords(String(this.filePath).split('/').pop() || this.filePath); this.saveIndicator.style.color = ''; }, settled: () => this._saveSettled || Promise.resolve(!this.modified), text: () => this.editorView.state.doc.toString(), signal: () => this.onSaveAndClose(), close: () => this.app?.wm?.closeWindow?.(this.winInfo.id), ready: () => !!this.editorView,
+    const doors = this.onSaveAndClose ? saveCloseDoors({ save: () => { this._closingSave = true; return this.save(); }, busy: () => !!this._saveOut, sayBusy: () => { this.saveIndicator.textContent = stillSavingWords(String(this.filePath).split('/').pop() || this.filePath); this.saveIndicator.style.color = ''; }, settled: () => this._saveSettled || Promise.resolve(!this.modified), text: () => this.editorView.state.doc.toString(), signal: () => this.onSaveAndClose(), close: () => this.app?.wm?.closeWindow?.(this.winInfo.id), ready: () => !!this.editorView,
       confirmDiscard: () => showConfirmDialog({ title: t('Close without saving?'), message: this._saveUnknown ? t('{name}: the last save did not reply — it may have been saved. Close the editor anyway?', { name: String(this.filePath).split('/').pop() || this.filePath }) : t('Your edits were not saved: {msg}. Close the editor and discard them?', { msg: this._lastSaveError || t('Error') }), confirmText: t('Discard'), danger: true, cancelDefault: true }) }) : null;   // r2299 A3: an UNKNOWN save asked as unknown, never «not saved»
     if (doors) { const prevAsk = this.winInfo.onCloseRequest; this.winInfo.onCloseRequest = (o) => (typeof prevAsk === 'function' && prevAsk(o) === false ? false : doors.onCloseRequest()); }
     // B-23e5's remainder (r1378 (3)): THE DIRTY MARK STAYS ON THE WINDOW — a window holding unsaved text ASKS before it closes (its ✕, a
@@ -626,6 +626,7 @@ class CodeEditor {
   }
 
   async save() {
+    const closing = this._closingSave === true; this._closingSave = false;   // B-bcb8's save unit: a closing window shows no words, so it asks the hub for quiet
     const name = String(this.filePath).split('/').pop() || this.filePath;
     // r2198 law 1: ONE save of this editor is out at a time — a press while one is out SENDS NOTHING and says so; nothing waits, nothing is
     // queued, nothing is sent later by itself (r2221 LAW C: answered by that fact, never by the mark; the hub orders the file's writes, law A)
@@ -642,7 +643,7 @@ class CodeEditor {
       // (permission denied, read-only fs) return 400 with {error} and used to
       // show "✓ Saved" while silently dropping the edits
       // B-23e5: a save is a person's press (the button, Mod-s, save-and-close) — marked: tried once despite the pool's memory
-      const res = await fetch('/api/file/write', { method:'POST', headers:{'Content-Type':'application/json', ...ATTENDED_HEADERS}, body:JSON.stringify({path:this.filePath,content,host:this._host||undefined}), signal: ctl.signal }).catch((e) => { throw Object.assign(e && typeof e === 'object' ? e : new Error(String(e)), { noReply: true }); });   // r2411 (2): a request that died in transit (the hub restarted, the link dropped) is NO REPLY
+      const res = await fetch('/api/file/write', { method:'POST', headers:{'Content-Type':'application/json', ...ATTENDED_HEADERS}, body:JSON.stringify({path:this.filePath,content,host:this._host||undefined,...(closing ? { quiet: true } : {})}), signal: ctl.signal }).catch((e) => { throw Object.assign(e && typeof e === 'object' ? e : new Error(String(e)), { noReply: true }); });   // r2411 (2): a request that died in transit (the hub restarted, the link dropped) is NO REPLY
       const data = await res.json().catch(() => ({}));
       // r2198 law 3: «still trying» — another press on this file or its folder holds it (this editor's own saves never overlap): NOT saved
       if (data && data.code === 'storage_path_trying') throw new Error(t('another press on this file or its folder is still being tried'));
@@ -656,10 +657,17 @@ class CodeEditor {
       if (this.editorView.state.doc.toString() === content) { this.modified = false; this.saveIndicator.textContent = '✓ ' + t('Saved'); this.saveIndicator.style.color = 'var(--green)'; }
       else { this.saveIndicator.textContent = '● ' + t('{name} is saved as it was when you pressed save — what you typed after is not saved yet: save again', { name }); this.saveIndicator.style.color = 'var(--yellow)'; }
       this._wordsOf = seq;   // these words are this save's: its timer clears them unless a later press has spoken since
+      // B-bcb8's save unit (主开发 r5900): ONLY A DIRECT WRITE speaks (no temp could be made on that machine) — and the hub answers it
+      // ONCE A MACHINE in its run, so this editor shows whatever it is told, quietly, in its save status, kept until the next save speaks;
+      // typed meanwhile, the words ride after the «typed after» line (said once by the hub: never dropped)
+      const direct = !!(data && typeof data.inPlace === 'string'), directNow = direct && !this.modified;
+      const directWords = t('Saved straight into the file: that machine had no place for a temporary copy, so a connection that drops during a save can leave the file incomplete');
+      if (directNow) { this.saveIndicator.textContent = '✓ ' + directWords; this.saveIndicator.style.color = ''; }
+      else if (direct) this.saveIndicator.textContent += ' — ' + directWords;
       this._diskChip.style.display = 'none';
       this._noteArtifactSave(content);
       this._baselineMtime(); // our own write moved the disk mtime — re-baseline so the freshness watch doesn't see it as a foreign change
-      setTimeout(() => { if (!this.modified && this._wordsOf === seq) this.saveIndicator.textContent = ''; }, 2000);
+      if (!directNow) setTimeout(() => { if (!this.modified && this._wordsOf === seq) this.saveIndicator.textContent = ''; }, 2000);
       return !this.modified;   // the save-and-close door reads the mark (never «done» over text the disk does not hold)
     } catch (err) {
       // r2222 (4): the page's 45 s guard, or a reply that names no text — it may still have been saved; the mark stays, no «not saved»

@@ -949,7 +949,8 @@ export function mountDocWindow({ root, winInfo, host, path, name, from, signal, 
       if (!res.ok || data.error) throw new Error(data.error ? fsErrorText(data) : `HTTP ${res.status}`);
       const before = S.source;
       S.source = text; S.loaded = loadDoc(text); S.base = await info(); S.kept = 0; S.confirmed = 0; conflict.hidden = true;
-      S.at = hhmm(); S.note = t('Saved {time}', { time: S.at }); S.dirty = JSON.stringify(S.ed.getJSON()) !== sentJson; renderStatus();   // typed while it was out: still unsaved (a close asks)
+      S.direct = data && typeof data.inPlace === 'string' ? ' — ' + t('Saved straight into the file: that machine had no place for a temporary copy, so a connection that drops during a save can leave the file incomplete') : '';   // B-bcb8's save unit (r5900): a DIRECT write, as the hub says it (once a machine)
+      S.at = hhmm(); S.note = t('Saved {time}', { time: S.at }) + S.direct; S.dirty = JSON.stringify(S.ed.getJSON()) !== sentJson; renderStatus();   // typed while it was out: still unsaved (a close asks)
       noteEdit(before, text);
     } catch (e) { if (e && e.name === 'AbortError') { unknownLine.hidden = false; renderStatus(); } say(e && e.name === 'AbortError' ? t('{name}: no reply — it may still have been saved', { name: String(path).split('/').pop() || path }) : t('{name} is not saved — {why}. Your text is still here, unsaved: save again, or copy it to keep it elsewhere.', { name: String(path).split('/').pop() || path, why: e.message })); } finally { clearTimeout(endTimer); S.busy = false; S.saving = false; }   // B-23e5 (the save law): the text stays, the window stays, the words say where
   }
@@ -957,7 +958,7 @@ export function mountDocWindow({ root, winInfo, host, path, name, from, signal, 
   async function noteEdit(before, after) {
     if (before === after) return;
     const r = await fetchJson('/api/doc/edited', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ host, path, from: S.from, summary: M.editSummary(before, after) }) });
-    if (r && r.ok) { S.note = t('Saved {time} — the chat sees your edit on its next turn', { time: S.at || hhmm() }); renderStatus(); }
+    if (r && r.ok) { S.note = t('Saved {time} — the chat sees your edit on its next turn', { time: S.at || hhmm() }) + (S.direct || ''); renderStatus(); }   // the direct write's words kept (B-bcb8's save unit)
   }
 
   // ── live: the 2 s watch + the relay + the conflict bar ──

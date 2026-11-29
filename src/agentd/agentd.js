@@ -34,11 +34,48 @@ const FS_ACTIONS = {
       return { size, data: buf };
     } finally { f.closeSync(fd); }
   },
+  // B-bcb8's save unit (主开发 r5816 / r5824 / r5900): A PERSON's SAVE (`save`, asked by the hub's RemoteFs.write only — ctx-sync, harvest
+  // and a cursor keep the release's write). Its bytes are WHOLE in this request (no link can cut them). THE SAFE ROAD only for a NEW file
+  // or a PLAIN one (regular, this user's, writable by it, one link, no access-control or label mark — `ls -lnd`'s mode just 10
+  // characters, and its FOLDER's too (a default ACL would reach the temp), no xattr where getfattr is there, never a BusyBox ls, which
+  // shows no ACL; never on Windows, whose rename takes the folder's ACL): THE device's one door, durable-file.js writeDurable — a closed
+  // temp (0600; its name the daemon's, `m.tmpName`, so a worker the pool ends is cleaned after), synced (`strict`: a sync that FAILS
+  // never renames — written in place below, as the release wrote), the mode put back (set-uid / set-gid never re-armed), the group
+  // kept, the file checked unchanged (its inode; a new one still absent — else refused, «save again»), renamed. EVERY OTHER CASE — and
+  // a temp, group or rename the door is refused — is written IN PLACE from the whole bytes: the inode, links, label and owner stand;
+  // nothing to say (the bytes cannot be cut). A read-only file is the release's EACCES. A link is saved on its target where one stands.
   write: (m) => {
     const f = require('fs'), pt = require('path');
+    const data = Buffer.from(String(m.data64 || ''), 'base64');
     f.mkdirSync(pt.dirname(m.path), { recursive: true });
-    f.writeFileSync(m.path, Buffer.from(String(m.data64 || ''), 'base64'));
-    return { ok: true };
+    if (m.save !== true) { f.writeFileSync(m.path, data); return { ok: true }; }
+    let file = m.path, st = null, plain = false;
+    try { if (f.lstatSync(file).isSymbolicLink()) file = f.realpathSync(file); } catch { /* absent, or a link no target stands for: in place */ }
+    try { st = f.lstatSync(file); } catch { st = null; }
+    const dir = pt.dirname(file);
+    let canDir = true; try { f.accessSync(dir, f.constants.W_OK); } catch { canDir = false; }
+    if (process.platform !== 'win32' && canDir && !(st && st.isSymbolicLink())) {
+      if (!st) plain = true;
+      else if (st.isFile() && st.nlink === 1 && typeof process.getuid === 'function' && st.uid === process.getuid()) {
+        let canFile = true; try { f.accessSync(file, f.constants.W_OK); } catch { canFile = false; }   // a read-only file of ours: the release's EACCES, never a rename over it
+        const cpx = require('child_process'), run = (cmd, args) => { try { return cpx.spawnSync(cmd, args, { encoding: 'utf8', timeout: 1500, windowsHide: true }); } catch { return null; } };
+        const word = (p) => { const r = run('ls', ['-lnd', '--', p]); return r && r.status === 0 ? (String(r.stdout || '').split(/\s+/)[0] || '') : ''; };
+        plain = canFile && word(file).length === 10 && word(dir).length === 10;
+        if (plain) { const h = run('ls', ['--help']); if (!h || /BusyBox/.test(String(h.stdout || '') + String(h.stderr || ''))) plain = false; }
+        if (plain) { const x = run('getfattr', ['-m', '-', '--', file]); if (x && !x.error && String(x.stdout || '').trim()) plain = false; }
+      }
+    }
+    if (plain) {
+      const tmp = pt.join(dir, /^\.vs-save-[0-9a-f]{12}$/.test(String(m.tmpName || '')) ? m.tmpName : `.vs-save-${require('crypto').randomBytes(6).toString('hex')}`);
+      const ino0 = st ? st.ino : null, unchanged = () => { try { return ino0 != null && f.lstatSync(file).ino === ino0; } catch { return ino0 == null; } };
+      try { require('./durable-file.js').writeDurable({ fs: f, file, tmp, data, mode: st ? 0o600 : null, chmod: st ? (st.mode & 0o777) : null, gid: st ? st.gid : null, strict: true, unchanged, what: pt.basename(file) }); return { ok: true, road: 'safe' }; }
+      catch (e) { if (e && e.changed) throw Object.assign(new Error(`${pt.basename(file)}: the file changed on that machine while this save was on its way — not saved, save again`), { code: 'changed' }); /* a failed sync never renames; a temp, group or rename refused: written in place below, as the release wrote */ }
+    }
+    // NO ROOM in place (B-bcb8's save unit: a write in place truncates first): the bytes against the folder's room (root: its reserve)
+    // plus the file's own blocks — never a write that would cut the file short; a file system statfs cannot read: as the release wrote
+    try { const sf = f.statfsSync(dir), free = (typeof process.getuid === 'function' && process.getuid() === 0 ? sf.bfree : sf.bavail) * sf.bsize, have = st ? (st.blocks || 0) * 512 : 0; if (data.length > free + have) throw Object.assign(new Error(`${pt.basename(file)}: that machine has no room for the new bytes — the file is as it was`), { code: 'ENOSPC', noRoom: true }); } catch (e) { if (e && e.noRoom) throw e; }
+    f.writeFileSync(m.path, data);
+    return { ok: true, road: 'in-place' };
   },
   stat: (m) => {
     const f = require('fs'), st = f.statSync(m.path);
@@ -2419,8 +2456,13 @@ function serveConnection(sock, { dialed = false, onAuthed = null } = {}) {
             } else if (msg.action === 'write-stream') {
               await writeStreamOp(msg, p, rid); // lane exit-transfer: an agent's push (open / end / abort on one channel)
             } else if (FS_ACTIONS[msg.action]) {
-              const slow = msg.action === 'copy' || msg.action === 'move' ? 120000 : msg.action === 'du' ? 60000 : 12000; // a folder copy / walk outlives a stat
-              const r = await runFs(msg.action, { path: p, to: msg.to === undefined ? undefined : devPath(msg.to), recursive: msg.recursive, data64: msg.data64 }, slow);
+              // a folder copy / walk outlives a stat; B-bcb8's save unit: a person's save syncs its temp — 14 s (two in the pool's queue stay
+              // inside the hub's 30 s wait), its temp named HERE so a worker the pool ends mid-door is cleaned after
+              const saveTmp = msg.action === 'write' && msg.save === true ? `.vs-save-${require('crypto').randomBytes(6).toString('hex')}` : null;
+              const slow = msg.action === 'copy' || msg.action === 'move' ? 120000 : msg.action === 'du' ? 60000 : saveTmp ? 14000 : 12000;
+              let r;
+              try { r = await runFs(msg.action, { path: p, to: msg.to === undefined ? undefined : devPath(msg.to), recursive: msg.recursive, data64: msg.data64, save: msg.save === true, ...(saveTmp ? { tmpName: saveTmp } : {}) }, slow); }
+              catch (e) { if (saveTmp) runFs('rm', { path: path.join(path.dirname(p), saveTmp) }, 5000).catch(() => { }); throw e; }   // through the pool, never sync fs on this loop (a hung mount there would wedge it); a link's target folder keeps its temp, said
               // r4927: a folder MADE here drops this machine's own kept listing above it — the collector's one door (src/dir-collect.js
               // folderMade), the same the hub's make-folder route calls; only when this daemon's collector exists (nothing is kept else)
               if (msg.action === 'mkdir' && r && r.ok && dirCollector && typeof dirCollector.folderMade === 'function') { try { dirCollector.folderMade(p); } catch { /* it ages out in its 2 s */ } }

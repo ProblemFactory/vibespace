@@ -1116,15 +1116,18 @@ class DeviceManager {
   fsStat(p) { return this._request({ op: 'fs-op', action: 'stat', path: p }); }
   fsList(p) { return this._request({ op: 'fs-op', action: 'list', path: p }); }
   // lane device-act-audit: every write / rename / mkdir / rm names who asked (`{by}` — the ONE send point refuses it without)
-  fsWrite(p, buf, { by } = {}) {
+  fsWrite(p, buf, { by, save = false } = {}) {
     // B-7f0b D8: a file whose request would be over the device link's line is refused BEFORE it is encoded (its base64 alone
     // is 4/3 of the file in memory, and past ~384 MiB that string cannot be made at all) — the file's size and the largest
     // one this request may carry, by name (control-line-too-large, as the Mux's own refusal)
     const b = Buffer.isBuffer(buf) ? buf : Buffer.from(buf);
-    const room = AC.LINE_MAX - Buffer.byteLength(JSON.stringify({ op: 'fs-op', action: 'write', path: p, data64: '', by, id: 2 ** 31 }) + '\n');
+    // B-bcb8's save unit: a person's save carries its word (in the room's sum); the hub waits its own 30 s (r2222 (4)), the device's
+    // door 14 s of it, so two saves in the device's queue still answer inside it
+    const extra = save ? { save: true } : {};
+    const room = AC.LINE_MAX - Buffer.byteLength(JSON.stringify({ op: 'fs-op', action: 'write', path: p, data64: '', by, ...extra, id: 2 ** 31 }) + '\n');
     const most = Math.max(0, Math.floor(room / 4) * 3);
     if (b.length > most) return Promise.reject(Object.assign(new Error(`${this._machineName() || 'the machine'}: a write of ${AC.sizeOf(b.length)} is over the ${AC.sizeOf(most)} one request to it may carry — not sent (control-line-too-large)`), { code: 'control-line-too-large', op: 'fs-op', bytes: b.length, cap: most, params: { op: 'fs-op', size: AC.sizeOf(b.length), cap: AC.sizeOf(most) } }));
-    return this._request({ op: 'fs-op', action: 'write', path: p, data64: b.toString('base64'), by });
+    return this._request({ op: 'fs-op', action: 'write', path: p, data64: b.toString('base64'), by, ...extra });   // B-bcb8's save unit: a PERSON's save asks the device's safe road (an older agent ignores the word: its write as before)
   }
   fsRename(p, to, { by } = {}) { return this._request({ op: 'fs-op', action: 'rename', path: p, to, by }); }
   fsMkdir(p, { by } = {}) { return this._request({ op: 'fs-op', action: 'mkdir', path: p, by }); }

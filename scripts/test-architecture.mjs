@@ -8649,6 +8649,7 @@ await section(async () => {
     ["src/opencode-serve.js", "if (p === path.resolve(os.tmpdir())) return false;", "read", "a judgment"],
     ["src/routes/files.js", "'webui-remote-'", "unique", "mkdtemp"],
     ["src/routes/files.js", "const TEMP_ROOTS = () =>", "read", "which cwd is temporary"],
+    ["src/remote-shell.js", "{TMPDIR:-/tmp}/.vs-save-", "unique", "a person's save on ANOTHER machine (B-bcb8's save unit): its counted temp in that machine's temp folder only where the file's own folder refuses one — a hub-random suffix, made closed (umask 077, set -C), removed by its trap"],
     ["src/routes/files.js", "const rTmp = fs.mkdtempSync(path.join(os.tmpdir(), 'webui-archive-'));", "unique", "mkdtemp"],
     ["src/routes/files.js", "const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'webui-archive-'));", "unique", "mkdtemp"],
     ["src/server/throwaway-root.js", "function tmpRootsOf({ fixed = TMP_ROOTS, tmpdir = os.tmpdir()", "read", "B-ba47 shape H (r1278): THE one list of temp roots every gate judges against (fixture-guard's TMP_ROOTS + the temp variable's folder: absolute, never the disk's root, never the folder that holds the handed home) — a judgment, nothing made"],

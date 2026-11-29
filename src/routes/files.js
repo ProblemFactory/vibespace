@@ -621,7 +621,12 @@ router.post('/api/file/write', async (req, res) => {
   const content = req.body.content || '';
   if (R) {
     const p = remotePath(req.body.path), machine = String(R.host);   // the machine by its id: no hosts lookup on this road (the page words it without the name)
-    try { await FW.orderedWrite(`${R.host}\n${p}`, () => R.fs.write(R.host, p, Buffer.from(content))); return res.json({ success: true, saved: FW.savedOf(content) }); }
+    // B-bcb8's save unit (r5900): the road's own answer rides to the page — «inPlace» only for a DIRECT write (no temp, or no room, on that
+    // machine), once a machine, and only to a page that shows it — every page but one that asks `quiet` (a closing window, the pane
+    // editor, a new empty file); on THIS request's own view of the RemoteFs
+    const shared = req.app.locals.getRemoteFs?.();
+    if (R.fs && R.fs !== shared) R.fs._tellDirect = req.body.quiet !== true;
+    try { const w = await FW.orderedWrite(`${R.host}\n${p}`, () => R.fs.write(R.host, p, Buffer.from(content))); if (w && typeof w.inPlace === 'string') return res.json({ success: true, saved: FW.savedOf(content), inPlace: w.inPlace }); return res.json({ success: true, saved: FW.savedOf(content) }); }
     catch (e) { const a = FW.answerOf(e, machine); return a ? res.status(a.status).json(a.body) : res.status(400).json(fsErrorBody(e)); }
   }
   try {

@@ -329,7 +329,7 @@ export function openExternalEditor(app, filePath, signalPath, sessionId, host) {
         let saved = false, ctl = endAt();
         say(t('Saving…'));
         try {
-          const res = await fetch('/api/file/write', { method:'POST', headers:{'Content-Type':'application/json', ...ATTENDED_HEADERS}, body: JSON.stringify({ path: filePath, content: newContent, host: host || undefined }), signal: ctl.signal }).catch((e) => { throw Object.assign(e && typeof e === 'object' ? e : new Error(String(e)), { noReply: true }); });   // B-23e5: a person's save, marked; r2411 (2): died in transit = no reply
+          const res = await fetch('/api/file/write', { method:'POST', headers:{'Content-Type':'application/json', ...ATTENDED_HEADERS}, body: JSON.stringify({ path: filePath, content: newContent, host: host || undefined, quiet: true }), signal: ctl.signal }).catch((e) => { throw Object.assign(e && typeof e === 'object' ? e : new Error(String(e)), { noReply: true }); });   // B-23e5: a person's save, marked; r2411 (2): died in transit = no reply
           const data = await res.json().catch(() => ({}));
           // r2198 law 3: «still trying» — another press on this file or its folder holds it (this pane's own saves never overlap): NOT saved
           if (data && data.code === 'storage_path_trying') throw new Error(t('another press on this file or its folder is still being tried'));

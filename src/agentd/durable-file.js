@@ -49,8 +49,13 @@ function sayOnce(key, line, log) {
 
 /** Write `data` to `file` through `tmp`, THE ORDER: a stale temp removed → the temp created EXCLUSIVE at `mode` → written whole →
  *  synced ONCE → closed → (`chmod` when given) → renamed over `file`. A refused sync is said once (`log`) and the write goes on; a
- *  failed write, close, chmod or rename removes the temp and THROWS (the caller's own catch and words, as before). → { synced } */
-function writeDurable({ fs = nodeFs, file, tmp, data, mode = null, chmod = null, log = null, what = null } = {}) {
+ *  failed write, close, chmod or rename removes the temp and THROWS (the caller's own catch and words, as before). → { synced }
+ *  `strict` (B-bcb8's save unit: a PERSON's file, never a record): a sync that FAILS (syncRefusal «failed») is a failed write too —
+ *  the temp removed, thrown (marked `syncFailed`), the old file standing; one the file system does not offer still lands, said.
+ *  `gid` (the same unit): the temp given the standing file's group before its rename (a group not kept is a refused write).
+ *  `unchanged` (the same unit): asked just before the rename — false (another save landed meanwhile) removes the temp and throws,
+ *  marked `changed`, the file left as the other save made it. */
+function writeDurable({ fs = nodeFs, file, tmp, data, mode = null, chmod = null, gid = null, log = null, what = null, strict = false, unchanged = null } = {}) {
   if (!file) throw new Error('durable-file: a file is required');
   const temp = tmp || file + '.' + process.pid + '.tmp';
   try { fs.unlinkSync(temp); } catch { /* no stale temp */ }
@@ -61,11 +66,11 @@ function writeDurable({ fs = nodeFs, file, tmp, data, mode = null, chmod = null,
     let off = 0;
     while (off < buf.length) off += fs.writeSync(fd, buf, off, buf.length - off);
     try { fs.fsyncSync(fd); synced = true; SAID.delete(file); }
-    catch (e) { sayOnce(file, refusedSyncWords(what || nodePath.basename(file), e && (e.code || e.name)), log); }
+    catch (e) { if (strict && syncRefusal(e) === 'failed') failure = Object.assign(e, { syncFailed: true }); else sayOnce(file, refusedSyncWords(what || nodePath.basename(file), e && (e.code || e.name)), log); }
   } catch (e) { failure = e; }
   try { fs.closeSync(fd); } catch (e) { failure = failure || e; }
   if (!failure) {
-    try { if (chmod != null) fs.chmodSync(temp, chmod); fs.renameSync(temp, file); } catch (e) { failure = e; }
+    try { if (chmod != null) fs.chmodSync(temp, chmod); if (gid != null) fs.chownSync(temp, -1, gid); if (typeof unchanged === 'function' && !unchanged()) throw Object.assign(new Error(`${what || nodePath.basename(file)} changed while this save was on its way`), { changed: true }); fs.renameSync(temp, file); } catch (e) { failure = e; }
   }
   if (failure) { try { fs.unlinkSync(temp); } catch { /* already gone */ } throw failure; }
   return { synced };

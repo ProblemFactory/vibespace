@@ -156,9 +156,9 @@ const INSTALL_LOCK_PREFIX = 'vibespace-xpra-install-';
  *  1_36_1 coreutils/sync.c calls `syncfs(fd)` unchecked («syncfs is documented to only fail with EBADF, which can't happen here. So,
  *  no error checks.») — the sync is asked there, its failure unseen; an open that fails is still a failure (open_or_warn). Every root and remote string that lands a file uses this one line: the app family's five
  *  (APP_SCRIPT, SYS_SCRIPT, INSTALL_SCRIPT, INSTALL_RUNNER, the xpra key step), a person's copy to another machine
- *  (src/routes/files.js) and a design's user.json written there (src/server/design-engine.js). Not yet through it, each named:
- *  the device agent's install over ssh (src/hosts.js installAgentdScript, owed in the rename census) and a remote file the editor
- *  saves (src/remote-fs.js _sshWrite: `cat >` in place, outside the rename census — a find of B-bcb8 slice 1). */
+ *  (src/routes/files.js), a design's user.json written there (src/server/design-engine.js) and a person's save of a file there
+ *  (src/remote-shell.js saveScriptOf, B-bcb8's save unit). Not yet through it, named: the device agent's install over ssh
+ *  (src/hosts.js installAgentdScript, owed in the rename census). */
 const SYNC_FILE = 'sync_form() { case $(uname -s 2>/dev/null) in Linux) case $(LC_ALL=C sync --help 2>&1) in *--data*|*\'[-df]\'*) VS_SD=data ;; *) VS_SD=none ;; esac ;; *) VS_SD=none ;; esac; [ "$VS_SD" = data ] || printf \'this machine has no data-only sync (sync -d): new bytes take their names unsynced\\n\' >&2 || true; }; sync_file() { [ -n "${VS_SD-}" ] || sync_form; if [ "$VS_SD" = none ]; then return 0; fi; vs_e=$(LC_ALL=C sync -d -- "$1" 2>&1) && return 0; case ${vs_e##*: } in *\'Invalid argument\'*|*\'not supported\'*|*\'Not supported\'*|*\'Function not implemented\'*) printf \'%s - its file system does not do a sync: its new bytes take their name unsynced\\n\' "$vs_e" >&2; return 0 ;; esac; printf \'%s\\n\' "$vs_e" >&2; return 1; }';
 /** A TREE's file system synced before the tree takes its name (`sync -f -- <tree>`: syncfs — GNU coreutils src/sync.c
  *  MODE_FILE_SYSTEM, uutils sync.rs --file-system with a file, BusyBox's SYNC_FANCY -f), never the machine; the same Linux-only

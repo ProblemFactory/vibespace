@@ -1366,6 +1366,7 @@ export default {
   "Save": "保存",
   "Save failed": "保存失败",
   "Saved": "已保存",
+  "Saved straight into the file: that machine had no place for a temporary copy, so a connection that drops during a save can leave the file incomplete": "已直接写入文件：那台机器没有可放临时副本的地方，保存时若连接中断，文件可能不完整",
   "Saved: {name} — use Test once to approve the CLI’s trust prompt": "已保存：{name} — 用 Test 测试一次以批准 CLI 的信任提示",
   "Script": "脚本",
   "Scroll to bottom": "滚动到底部",

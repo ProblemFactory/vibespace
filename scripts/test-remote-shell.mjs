@@ -301,5 +301,17 @@ const tailLineHas = (l) => l.includes('VIBESPACE_SESSION_CWD=') && l.indexOf('VI
     'B-99b9 WIRING: the host rung writes both asks with the one script builder and reads both with the one reader; the ssh rung runs it under plain sh (no login prelude)');
 }
 
+// B-bcb8's save unit (主开发 r5900): A PERSON's SAVE OVER SSH IS BUILT ONLY HERE (buildRemoteSave: its POSIX `sh -c`, whatever the login
+// shell is, its ONE quoting level — the file an argument, `~/` as `home <rest>` — and no `\'` or `\\` a fish login would read inside single
+// quotes); remote-fs.js holds no save script of its own (the drift that made each road its own)
+{
+  const { buildRemoteSave, saveFileArgs } = require('../src/remote-shell.js');
+  const rf = fs.readFileSync(new URL('../src/remote-fs.js', import.meta.url), 'utf8');
+  const cmd = buildRemoteSave({ file: "~/a b'c\\d.txt", bytes: 3, rnd: 'abc123', syncFile: 'sync_file() { :; }' });
+  ok(/^sh -c '/.test(cmd) && cmd.endsWith(` sh home 'a b'"'"'c'"\\\\"'d.txt'`) && saveFileArgs('/p') === "path '/p'" && !cmd.split('"\\\\"').join('').includes('\\') && cmd.includes('.vs-save-abc123') && !/modeoct|VS-SAVE-SAFE|mkc\(\) \{/.test(rf) && /buildRemoteSave\(\{ file: filePath/.test(rf),
+    'drift guard: a save over ssh is built ONLY by buildRemoteSave (its POSIX sh -c, the file one quoted argument, every backslash as "\\\\" outside single quotes); remote-fs.js holds no save script of its own');
+}
+
 console.log(fail ? `FAIL (${fail})` : `ALL PASS (${pass})`);
+
 process.exit(fail ? 1 : 0);

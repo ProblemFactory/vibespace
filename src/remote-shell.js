@@ -148,4 +148,73 @@ function agentNodeOf(info) {
   return p.startsWith('/') ? p : null;
 }
 
-module.exports = { REMOTE_PRELUDE, TOOLS_ON_PATH, nodeFinder, agentNodeOf, buildRemoteShellPrelude, buildRemoteExec, remoteWrittenNames, acctFolderAssign, acctSecretAssign, keeperRunTail, AMBIENT_OAT_UNSET, sessionCwdExport };
+/** B-bcb8's save unit (主开发 r5816 / r5824 / r5900): THE ONE REMOTE COMMAND OF A PERSON's SAVE over ssh — its quoting and its shell
+ *  (POSIX `sh -c '…'` whatever the login shell is) live HERE, beside the prelude, under test-remote-shell's drift guard. PURE: the file,
+ *  the byte count, a random suffix, the ONE sync helper's line (src/install-slot.js SYNC_FILE) and, on the hub's second send, the
+ *  direct write's why → the command. ITS LAW: a dropped link never touches the person's file; a save the release made is never refused.
+ *  - QUOTING (shqSh): a quote rides as '"'"' and a backslash as '"\\"', so the command holds no `\'` and no `\\` — the two escapes a
+ *    FISH login reads inside single quotes (fish 3.7.1) — and the file rides as an ARGUMENT (`… sh home <rest>` for `~/…`, `… sh path
+ *    <file>`), never inside the script: one quoting level.
+ *  - THE SAFE ROAD, only for a NEW file or a PLAIN one: regular, ours (`ls -lnid`'s numeric owner = `id -u`), writable by us, one link,
+ *    no mark (its mode word just 10 characters: GNU «+» an ACL, «.» a label, a Mac's «@» xattrs; no xattr at all where getfattr is
+ *    there; never a BusyBox ls, which shows no ACL; its FOLDER unmarked too: a default ACL would reach the temp) — a temp beside it
+ *    (CLOSED, umask 077 — a new file's under the person's umask, no chmod), the bytes COUNTED, its data synced (sync_file, before the
+ *    chmod: BusyBox's sync reads the file; a sync that FAILS never renames — the copy road below, as the release wrote), the mode put
+ *    back from the mode word (set-uid / set-gid never re-armed), the group kept (`chgrp`), the file checked unchanged (its inode; a new
+ *    one still absent: else refused, «save again»), renamed → «VS-SAVE-SAFE» (a rename said failed that did happen: SAFE too).
+ *  - EVERY OTHER CASE: the bytes cross into a CLOSED temp on that machine (beside the file, else $TMPDIR / /tmp), are counted THERE,
+ *    and are copied INTO the file by a copy on that machine (`cat <&3 > "$f"`: the counted temp held open, opened before the file) —
+ *    its inode, links, label, marks and owner stand → «VS-SAVE-LOCAL» (said by nobody). A file it may not write: the release's own
+ *    refusal, before anything (`true >> "$f"`). Its sync is asked where it can be read, and never turns a landed save into «not saved».
+ *  - NO ROOM, MEASURED where it can be: a temp beside the file that cannot take the bytes says how many it did take (p): the
+ *    release's own write fits only if the new bytes ≤ p + the file's own blocks (`du -k`) — quotas and snapshots counted, which df
+ *    never sees — so «VS-SAVE-AGAIN no-room p» (the file untouched; the hub sends the bytes ONCE more by the direct write), else
+ *    refused, the file as it was. A copy that would not fit (`df -Pk`: «Available», a negative one counted, root given its reserve —
+ *    1024-blocks less Used — plus the file's own blocks): the temp beside the file removed, which proves the direct write fits —
+ *    «AGAIN no-room», never a refusal; a temp in $TMPDIR proves nothing there: refused. A copy that fails anyway (a quota) →
+ *    «VS-SAVE-AGAIN torn» (the counted temp kept where the hub cannot be told: the only whole copy); the second send mends it, or
+ *    says the file may be incomplete. An empty new file made for the copy is removed again on any of these.
+ *  - Never the safe road where no mark can be seen: a BusyBox ls, a Linux without getfattr (user xattrs: GNU ls shows none), an
+ *    MSYS / Git Bash / Cygwin shell (Windows ACLs).
+ *  - NO TEMP POSSIBLE at all: the direct write (where it fits), its count checked → «VS-SAVE-DIRECT no-temp» (the hub says a direct
+ *    write once a machine, where the page shows it).
+ *  - A SIGNAL ends the save where it stands (its traps, set before the temp is made, remove it and exit: a trap's action is an eval),
+ *    and a closed channel never kills it before its EXIT trap (SIGPIPE ignored: a write to it fails, the script goes on to its exit). */
+const shqSh = (s) => `'${String(s).replace(/[\\']/g, (c) => (c === '\\' ? `'"\\\\"'` : `'"'"'`))}'`;
+function saveFileArgs(file) { const s = String(file); if (s === '~') return `home ${shqSh('')}`; if (s.startsWith('~/')) return `home ${shqSh(s.slice(2))}`; return `path ${shqSh(s)}`; }
+function saveScriptOf({ bytes, rnd, syncFile, direct = null }) {
+  const R = String(rnd || '').replace(/[^0-9a-f]/g, '').slice(0, 24) || '0', n = Math.max(0, Number(bytes) | 0);
+  const D = String(direct || '').replace(/[^a-z-]/g, '').slice(0, 24);
+  const script = [
+    "trap '' PIPE",
+    String(syncFile || 'sync_file() { :; }'),
+    'case $1 in home) f=$HOME${2:+/$2} ;; *) f=$2 ;; esac; case $f in -*) f=./$f ;; esac',
+    `n=${n}; D=${D}; d=$(dirname -- "$f"); mkdir -p -- "$d" || exit 1`,
+    'cnt() { wc -c < "$1" | tr -d " "; }',
+    'mkc() { ( umask 077; set -C; : > "$1" ) 2>/dev/null; }',
+    'mko() { ( set -C; : > "$1" ) 2>/dev/null; }',
+    'modeoct() { o=0; i=1; for w in 256 128 64 32 16 8 4 2 1; do i=$((i+1)); c=$(printf "%s" "$1" | cut -c"$i"); case $c in [rwxst]) o=$((o+w)) ;; esac; done; printf "%o" "$o"; }',
+    'ino() { set -f; set -- $(ls -id -- "$1" 2>/dev/null); set +f; printf "%s" "${1-}"; }',
+    'mw() { set -f; set -- $(ls -lnd -- "$1" 2>/dev/null); set +f; printf "%s" "${1-}"; }',
+    'fkb() { du -k -- "$f" 2>/dev/null | awk \'{print $1; exit}\'; }',
+    "room() { set -f; set -- $(df -Pk -- \"$d\" 2>/dev/null | awk 'NR==2{for(i=2;i<=NF;i++) if ($i ~ /^[0-9]+%$/) {print $(i-3), $(i-2), $(i-1); exit}}'); set +f; a=${3-}; if [ \"$(id -u)\" = 0 ] && [ -n \"${2-}\" ]; then a=$(( $1 - $2 )); fi; h=0; [ ! -f \"$f\" ] || h=$(fkb); case \"${a#-}:$h\" in *[!0-9:]*|:*|*:) return 0 ;; esac; [ $(( (n + 1023) / 1024 )) -le $(( a + h )) ]; }",
+    'noroom() { [ -z "${nf-}" ] || rm -f -- "$f"; echo "that machine could not hold the new bytes beside the file: the file is as it was" >&2; exit 1; }',
+    'lnk=; if [ -L "$f" ]; then r=$( { realpath "$f" || readlink -f "$f"; } 2>/dev/null | head -n 1); if [ -n "$r" ] && [ -e "$r" ]; then f=$r; d=$(dirname -- "$f"); else lnk=1; fi; fi',
+    'os=$(uname -s 2>/dev/null); bb=; case $(ls --help 2>&1) in *BusyBox*) bb=1 ;; esac; case $os in MINGW*|MSYS*|CYGWIN*) bb=1 ;; Linux) command -v getfattr >/dev/null 2>&1 || bb=1 ;; esac; dm=$(mw "$d")',
+    'safe=; o=; g=; i0=; if [ -z "$D" ] && [ -z "$lnk" ] && [ -w "$d" ]; then if [ ! -e "$f" ] && [ ! -L "$f" ]; then safe=new; elif [ -z "$bb" ] && [ "${#dm}" -eq 10 ] && [ -f "$f" ] && [ ! -L "$f" ] && [ -w "$f" ]; then set -f; set -- $(ls -lnid -- "$f"); set +f; if [ "${#2}" -eq 10 ] && [ "$3" = 1 ] && [ "$4" = "$(id -u)" ] && [ -z "$(getfattr -m - -- "$f" 2>/dev/null)" ]; then safe=plain; i0=$1; o=$(modeoct "$2"); g=$5; fi; fi; fi',
+    `t=; own=; bs=; copying=; trap '[ -z "$own" ] || [ -n "$copying" ] || rm -f -- "$t"' EXIT; trap '[ -z "$own" ] || [ -n "$copying" ] || rm -f -- "$t"; exit 1' HUP INT TERM`,
+    `if [ -z "$D" ]; then t="$d/.vs-save-${R}"; { if [ "$safe" = new ]; then mko "$t"; else mkc "$t"; fi; } && own=1 && bs=1 || { safe=; t="\${TMPDIR:-/tmp}/.vs-save-${R}"; mkc "$t" && own=1 || t=; }; fi`,
+    'if [ -z "$t" ]; then [ -n "$D" ] || room || noroom; cat > "$f" || exit 1; if [ -f "$f" ] && [ -r "$f" ]; then [ "$(cnt "$f")" -ge "$n" ] || { echo "the direct write stopped short" >&2; exit 1; }; sync_file "$f" || true; fi; echo "VS-SAVE-DIRECT ${D:-no-temp}"; exit 0; fi',
+    'if ! cat > "$t"; then p=$(cnt "$t" 2>/dev/null); rm -f -- "$t"; own=; h=0; [ ! -f "$f" ] || h=$(fkb); if [ -n "$bs" ]; then [ "$n" -le $(( ${p:-0} + ${h:-0} * 1024 )) ] || noroom; else room || noroom; fi; echo "VS-SAVE-AGAIN no-room ${p:-0}"; exit 0; fi',
+    '[ "$(cnt "$t")" -eq "$n" ] || { echo "the save did not arrive whole: the file is as it was" >&2; exit 1; }',
+    'exec 3< "$t" || exit 1; ti=$(ino "$t")',
+    'if [ -n "$safe" ]; then sok=1; [ ! -r "$t" ] || sync_file "$t" || sok=; if [ -n "$sok" ] && { [ "$safe" = new ] || { chmod "$o" "$t" && { [ -z "$g" ] || chgrp "$g" "$t" 2>/dev/null; }; }; }; then still=; if [ "$safe" = new ]; then [ -e "$f" ] || [ -L "$f" ] || still=1; else [ "$(ino "$f")" != "$i0" ] || still=1; fi; [ -n "$still" ] || { echo "the file changed on that machine while this save was on its way: not saved, save again" >&2; exit 1; }; if mv -f -- "$t" "$f"; then echo VS-SAVE-SAFE; exit 0; fi; [ "$(ino "$f")" != "$ti" ] || { own=; echo VS-SAVE-SAFE; exit 0; }; fi; fi',
+    'nf=; [ -e "$f" ] || [ -L "$f" ] || nf=1; true >> "$f" || exit 1',
+    'if ! room; then exec 3<&-; rm -f -- "$t"; own=; [ -n "$bs" ] || noroom; [ -z "$nf" ] || rm -f -- "$f"; echo "VS-SAVE-AGAIN no-room $n"; exit 0; fi',
+    'copying=1; if ! cat <&3 > "$f"; then copying=; if echo "VS-SAVE-AGAIN torn"; then exec 3<&-; rm -f -- "$t"; own=; else own=; fi; exit 0; fi; copying=; if [ -f "$f" ] && [ -r "$f" ]; then sync_file "$f" || true; fi; echo VS-SAVE-LOCAL; exit 0',
+  ].join('\n');
+  return script;
+}
+function buildRemoteSave(o) { return `sh -c ${shqSh(saveScriptOf(o))} sh ${saveFileArgs(o.file)}`; }
+
+module.exports = { REMOTE_PRELUDE, shqSh, saveScriptOf, saveFileArgs, buildRemoteSave, TOOLS_ON_PATH, nodeFinder, agentNodeOf, buildRemoteShellPrelude, buildRemoteExec, remoteWrittenNames, acctFolderAssign, acctSecretAssign, keeperRunTail, AMBIENT_OAT_UNSET, sessionCwdExport };

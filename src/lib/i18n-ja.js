@@ -1365,6 +1365,7 @@ export default {
   "Save": "保存",
   "Save failed": "保存に失敗しました",
   "Saved": "保存しました",
+  "Saved straight into the file: that machine had no place for a temporary copy, so a connection that drops during a save can leave the file incomplete": "ファイルに直接保存しました。そのマシンには一時コピーを置ける場所がないため、保存中に接続が切れるとファイルが不完全になることがあります",
   "Saved: {name} — use Test once to approve the CLI’s trust prompt": "保存しました: {name} — Test を一度使って CLI の信頼プロンプトを承認してください",
   "Script": "スクリプト",
   "Scroll to bottom": "最下部へスクロール",
