@@ -970,15 +970,21 @@ export function pathField(input, opts = {}) {
     const goBusy = () => K.wait != null && K.wait === K.acts;
     const goInner = () => (goBusy() ? escHtml(t('Making the folder…')) : `${UI_ICONS.check} ${escHtml(kind === 'file' && !L().dirs[K.sel] ? t('Choose this file') : t('Choose this folder'))}`);
     const paintGo = () => { const b = footEl.querySelector('[data-act="go"]'); if (!b) return; b.innerHTML = goInner(); if (goBusy()) b.setAttribute('aria-busy', 'true'); else b.removeAttribute('aria-busy'); };
-    const draw = () => { const sc = treeEl.scrollTop; treeEl.innerHTML = treeHTML(); treeEl.scrollTop = sc; rightEl.innerHTML = rightHTML(); footEl.innerHTML = footHTML(); };
-    const select = async (p) => { K.sel = p; K.mk = false; draw(); if (!L().dirs[p] || !L().dirs[p].kids || (kind === 'file' && !L().dirs[p].files) || !L().dirs[p].files) { await listNode(p); if (K.sel === p) draw(); } };
+    // B-0a7f (主开发 r6136) — A LATE DRAW NEVER TAKES WHAT A PERSON IS TYPING, NOR THE FOCUS THE PERSON HOLDS. The make box is drawn from
+    // K.mk, but what was typed in it lives only in its input: a draw that re-makes the right pane carries that name over, and a draw that
+    // follows an awaited listing (drawLate) leaves a pane the person is typing in as it is — the input itself, its caret, its focus and an
+    // IME composition — drawing the tree and the foot alone (the tree-alone form below)
+    const typingIn = () => { const i = rightEl.querySelector('.pf-mk-name'); return !!i && (document.activeElement === i || i.value !== ''); };
+    const draw = () => { const sc = treeEl.scrollTop; treeEl.innerHTML = treeHTML(); treeEl.scrollTop = sc; const typed = rightEl.querySelector('.pf-mk-name')?.value || ''; rightEl.innerHTML = rightHTML(); if (typed) { const j = rightEl.querySelector('.pf-mk-name'); if (j) j.value = typed; } footEl.innerHTML = footHTML(); };
+    const drawLate = () => { if (typingIn()) { drawTree(); footEl.innerHTML = footHTML(); } else draw(); };
+    const select = async (p) => { K.sel = p; K.mk = false; draw(); if (!L().dirs[p] || !L().dirs[p].kids || (kind === 'file' && !L().dirs[p].files) || !L().dirs[p].files) { await listNode(p); if (K.sel === p) drawLate(); } };
     // r5715 (主开发 — THE LATER ACT WINS): every road by which the PERSON moves the selection counts one act (K.acts); a make remembers
     // the count it was sent at, and its answer — or a press waiting on it — takes the made folder only while that count stands.
     // r5728: a click on the folder (or the file) ALREADY selected moves nothing and is no act — to unfold it and watch the new folder
     // come is not «something else»; a DOUBLE click stays an act (the person saying «this one»)
     const choose = (p) => { if (p !== K.sel) K.acts++; return select(p); };
     const drawTree = () => { const sc = treeEl.scrollTop; treeEl.innerHTML = treeHTML(); treeEl.scrollTop = sc; };   // the tree alone: a pane the person may be typing in is left as it is
-    const toggle = async (p) => { if (K.open.has(p)) K.open.delete(p); else { K.open.add(p); if (!L().dirs[p] || !L().dirs[p].kids) await listNode(p); } draw(); };
+    const toggle = async (p) => { if (K.open.has(p)) K.open.delete(p); else { K.open.add(p); if (!L().dirs[p] || !L().dirs[p].kids) await listNode(p); } drawLate(); };
     treeEl.addEventListener('click', (e) => {
       const tg = e.target.closest('[data-tog]'); if (tg) { e.stopPropagation(); toggle(tg.dataset.tog); return; }
       const n = e.target.closest('[data-sel]'); if (n) { const p = n.dataset.sel; if (!K.q.trim()) K.open.add(p); choose(p); }
@@ -1025,7 +1031,7 @@ export function pathField(input, opts = {}) {
         moved(W);
         if (K.acts === at) { K.open.add(dir); select(np); }   // the selection as the make found it: the made folder, now (its own listing, the preview, follows)
         else if (shell.live()) drawTree();
-        listNode(dir).then(() => { if (!shell.live()) return; if (K.acts === at) draw(); else drawTree(); }, () => { });
+        listNode(dir).then(() => { if (!shell.live()) return; if (K.acts === at) drawLate(); else drawTree(); }, () => { });
         return { ok: true, path: np };
       })();
       making = mine; makingAt = at; makingName = nm;
@@ -1034,7 +1040,7 @@ export function pathField(input, opts = {}) {
     }
     footEl.addEventListener('click', (e) => { const a = e.target.closest('[data-act]'); if (!a) return; if (a.dataset.act === 'cancel') shell.close(); if (a.dataset.act === 'go') go(); });
     let qTimer = null;
-    qIn.addEventListener('input', () => { if (qIn._c) return; K.q = qIn.value; clearTimeout(qTimer); draw(); qTimer = setTimeout(() => { const save = input.value; pickerAsk(K.q).then(() => { if (input.value === save) draw(); }); }, DEBOUNCE_MS); });
+    qIn.addEventListener('input', () => { if (qIn._c) return; K.q = qIn.value; clearTimeout(qTimer); draw(); qTimer = setTimeout(() => { const save = input.value; pickerAsk(K.q).then(() => { if (input.value === save) drawLate(); }); }, DEBOUNCE_MS); });
     qIn.addEventListener('compositionstart', () => { qIn._c = true; });
     qIn.addEventListener('compositionend', () => { qIn._c = false; qIn.dispatchEvent(new Event('input')); });
     // r5671 + r5715: A PRESS made while a make is out, the selection as the make found it, WAITS for that make's own answer and commits the
@@ -1062,11 +1068,18 @@ export function pathField(input, opts = {}) {
       set(p, { commit: true, how: 'picker' });
     }
     draw();
+    // B-0a7f: the person's own acts since the open (a press, a click, a key, typed text inside the picker) — the search box takes the focus
+    // at the opening's end only when there was none, and never from a make box the person is typing in
+    let acted = false; const actedNow = () => { acted = true; };
+    const ACTS = ['pointerdown', 'click', 'keydown', 'input'];
+    for (const ev of ACTS) dialog.addEventListener(ev, actedNow, true);
     await Promise.all([listNode(K.sel), K.sel !== '~' ? listNode('~') : null, ...[...K.open].filter((p) => p !== K.sel && p !== '~').map(listNode)]);
     if (K.q) await pickerAsk(K.q);
-    draw();
+    drawLate();
+    for (const ev of ACTS) dialog.removeEventListener(ev, actedNow, true);
+    if (!shell.live()) return;
     (K.q ? qIn : treeEl.querySelector('.pf-tn.sel:not(.pin)') || qIn)?.scrollIntoView?.({ block: 'center' });
-    qIn.focus();
+    if (!acted && !typingIn()) qIn.focus();
   }
   pickBtn?.addEventListener('click', (e) => { e.preventDefault(); openPicker(); });
 

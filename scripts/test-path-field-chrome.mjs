@@ -242,6 +242,15 @@ await pageOf('tip5671', PF_TIP5671, 'picker-at-6e38d5a67');
 const PF_NOGUARD5728 = anchored(PF_SRC, 'const choose = (p) => { if (p !== K.sel) K.acts++; return select(p); };', 'const choose = (p) => { K.acts++; return select(p); };',   // stale-pins: kept — the plant restores 7b8ca341a's count, every click an act (the page's red)
   'test-path-field-chrome ⑪b (k): every click an act, the selected folder\'s too');
 await pageOf('noguard5728', PF_NOGUARD5728, 'picker-acts-unguarded');
+// B-0a7f (主开发 r6136): THE RELEASE's DRAWS — the whole picker re-made by every late draw (the typed name dropped), the search box focused at
+// the opening's end whatever the person did (three anchored edits back to 2.369.425's lines; each anchor code alone)
+const PF_REL0A7F = [
+  ["const draw = () => { const sc = treeEl.scrollTop; treeEl.innerHTML = treeHTML(); treeEl.scrollTop = sc; const typed = rightEl.querySelector('.pf-mk-name')?.value || ''; rightEl.innerHTML = rightHTML(); if (typed) { const j = rightEl.querySelector('.pf-mk-name'); if (j) j.value = typed; } footEl.innerHTML = footHTML(); };",
+    "const draw = () => { const sc = treeEl.scrollTop; treeEl.innerHTML = treeHTML(); treeEl.scrollTop = sc; rightEl.innerHTML = rightHTML(); footEl.innerHTML = footHTML(); };", 'a draw drops the typed name'],
+  ["const drawLate = () => { if (typingIn()) { drawTree(); footEl.innerHTML = footHTML(); } else draw(); };", 'const drawLate = () => draw();', 'a late draw re-makes the whole picker'],
+  ['if (!acted && !typingIn()) qIn.focus();', 'qIn.focus();', 'the opening\'s end takes the focus'],
+].reduce((src, [from, to, what]) => anchored(src, from, to, `test-path-field-chrome B-0a7f the release: ${what}`), PF_SRC);
+await pageOf('rel0a7f', PF_REL0A7F, 'picker-late-draws-at-release');
 // B-08d5: the field's laws and their RED CONTROLS are the PURE model's (src/path-field-model.js, scripts/test-path-field-model.mjs — its
 // table and its seeded law); this suite's legs prove the field is WIRED to it (the events it sends, the effects it performs)
 
@@ -1157,6 +1166,97 @@ console.log('\n── ⑪b WHAT A PERSON MADE IS WHAT THEIR NEXT PRESS COMMITS (
     } finally { ASK_DOOR.get = realGet; await load(false, 't.html'); }
     ok('r6018 ⑪b-P2 THE FIELD\'s OWN ASK OF THE MADE PATH HELD (3 s): the OLD read, once at the made listing\'s arrival, finds no commit (RED, the hosted proof\'s (d)) — the cured read, after the hub is quiet, finds it',
       p2.keys.length >= 2 && p2.old.placed && p2.old.answered && p2.old.committed === null && p2.neu.placed && p2.neu.answered && p2.neu.committed === '~/work/payments/r6018-d-新', p2);
+  }
+  // B-0a7f (主开发 r6136) — A LATE DRAW NEVER TAKES WHAT A PERSON IS TYPING, NOR THE FOCUS THE PERSON HOLDS. Each late draw of the picker
+  // PLACED: its listing HELD at the hub's door while a name is typed in «新建文件夹», then let go (the draw witnessed by the tree's own
+  // mutation). The cured picker keeps the name, its focus and its make; the RELEASE's draws (t-rel0a7f.html: the whole picker re-made,
+  // the search box focused) wipe them — the red. A person who has not acted still gets the search box's focus at the opening's end
+  {
+    const FT = '~/work/payments/b0a7f-树', FP = '~/work/payments/b0a7f-选';
+    fs.mkdirSync(path.join(HOME, 'work/payments/b0a7f-树/内'), { recursive: true }); fs.mkdirSync(path.join(HOME, 'work/payments/b0a7f-选'), { recursive: true }); fs.writeFileSync(path.join(HOME, 'work/payments/b0a7f-选/说明.txt'), 'b0a7f');
+    const hold = (p) => { const g = { n: 0 }; g.p = new Promise((r) => { g.open = () => { ASK_DOOR.delete(p); r(); }; }); ASK_DOOR.set(p, () => { g.n++; return g.p; }); return g; };
+    const boxNow = () => ev(`(() => { const i = document.querySelector('.pf-mk-name'), a = document.activeElement; return { box: !!i, value: i ? i.value : null, focused: !!i && a === i, active: a ? (a.className || a.id || a.tagName) : null }; })()`);
+    const watchTree = () => ev(`window.__treeDrawn = false; (window.__treeObs && window.__treeObs.disconnect()); window.__treeObs = new MutationObserver(() => { window.__treeDrawn = true; }); window.__treeObs.observe(document.querySelector('.pf-pk-tree'), { childList: true }); true`);
+    const typeInBox = async (nm) => {
+      if (!(await until(`!!document.querySelector('.pf-pk-right [data-act="mk"]')`, 4000))) return false;
+      await ev(`document.querySelector('.pf-pk-right [data-act="mk"]').click(); true`);
+      if (!(await until(`!!document.querySelector('.pf-mk-name')`, 2000))) return false;
+      await ev(`document.querySelector('.pf-mk-name').focus(); true`); await type(nm); return true;
+    };
+    const rowOf = (p) => `[...document.querySelectorAll('.pf-pk-tree [data-sel]')].find((x) => x.dataset.sel === ${JSON.stringify(p)})`;
+    const madeNow = (nm) => !!fs.existsSync(made(nm));
+    const enterMakes = async (nm) => { await key('Enter'); return !!(await until(() => (madeNow(nm) ? true : null), 4000)); };
+    const clean = async (nm) => { await closeIfOpen(); await reset(); try { fs.rmSync(made(nm), { recursive: true, force: true }); } catch { } };
+    // the fresh folders known to the picker by their parent's listing (an opening lists the folders it opens), their own listings never asked
+    await reset(); await openAtPayments(); const known = !!(await until(`!!(${rowOf(FT)}) && !!(${rowOf(FP)})`, 4000)); await closeIfOpen(); await reset();
+    // (1) THE OPENING's late draw: the home's listing held, the person in the payments folder types a name
+    const opening = async (nm) => {
+      await reset(); const g = hold('~/');
+      try {
+        await ev(`window.sel = ['g-ir']; window.pf.refresh(); true`); await press('.path-field .pf-pick');
+        await until(`!!document.querySelector('.dialog.pf-picker')`, 4000);
+        const asked = !!(await until(() => (g.n ? true : null), 4000));
+        if (!(await until(`!!(${rowOf('~/work/payments')})`, 4000))) return { asked, notFormed: 'the payments row was never drawn while the home listing was held' };
+        await ev(`${rowOf('~/work/payments')}.click(); true`);
+        const typed = await typeInBox(nm), before = await boxNow();
+        await watchTree(); g.open();
+        const drawn = !!(await until(`window.__treeDrawn === true`, 6000)), after = await boxNow();
+        return { asked, typed, before, drawn, after, madeIt: await enterMakes(nm) };
+      } finally { g.open(); await clean(nm); }
+    };
+    // (2) A PERSON WHO HAS NOT ACTED: the opening's end gives the search box the focus, as before
+    const idle = async () => {
+      await reset(); const g = hold('~/');
+      try {
+        await ev(`window.sel = ['g-ir']; window.pf.refresh(); true`); await press('.path-field .pf-pick');
+        await until(`!!document.querySelector('.dialog.pf-picker')`, 4000);
+        const asked = !!(await until(() => (g.n ? true : null), 4000));
+        await watchTree(); g.open();
+        const drawn = !!(await until(`window.__treeDrawn === true`, 6000));
+        const searchHas = !!(await until(`!!document.activeElement && document.activeElement.classList.contains('pf-pk-q')`, 4000));
+        return { asked, drawn, searchHas };
+      } finally { g.open(); await closeIfOpen(); await reset(); }
+    };
+    // (3) TOGGLE's late draw: a fresh folder unfolded while the person types (its listing held)
+    const toggled = async (nm) => {
+      await reset(); const atP = await openAtPayments(); const g = hold(FT + '/');
+      try {
+        const typed = await typeInBox(nm);
+        await ev(`document.querySelector('.pf-pk-tree [data-tog=${JSON.stringify(FT)}]').click(); true`);
+        const asked = !!(await until(() => (g.n ? true : null), 4000)), before = await boxNow();
+        await watchTree(); g.open();
+        const drawn = !!(await until(`window.__treeDrawn === true`, 6000)), after = await boxNow();
+        return { atP, typed, asked, before, drawn, after, madeIt: await enterMakes(nm) };
+      } finally { g.open(); await clean(nm); }
+    };
+    // (4) SELECT's late draw: a fresh folder chosen, the person types in its box before its own listing lands (held)
+    const selected = async (nm) => {
+      await reset(); const atP = await openAtPayments(); const g = hold(FP + '/');
+      try {
+        await ev(`${rowOf(FP)}.click(); true`);
+        const asked = !!(await until(() => (g.n ? true : null), 4000));
+        const typed = await typeInBox(nm), before = await boxNow();
+        await watchTree(); g.open();
+        const drawn = !!(await until(`window.__treeDrawn === true`, 6000)), after = await boxNow();
+        const madeIt = await (async () => { await key('Enter'); return !!(await until(() => (fs.existsSync(path.join(HOME, 'work/payments/b0a7f-选', nm)) ? true : null), 4000)); })();
+        return { atP, asked, typed, before, drawn, after, madeIt };
+      } finally { g.open(); await closeIfOpen(); await reset(); try { fs.rmSync(path.join(HOME, 'work/payments/b0a7f-选', nm), { recursive: true, force: true }); } catch { } }
+    };
+    const kept = (x, nm) => !!x && x.typed !== false && !!x.before && x.before.value === nm && x.before.focused && x.drawn && !!x.after && x.after.value === nm && x.after.focused && x.madeIt;
+    const wiped = (x, nm) => !!x && x.typed !== false && !!x.before && x.before.value === nm && x.drawn && !!x.after && (x.after.value !== nm || !x.after.focused) && !x.madeIt;
+    const o1 = await opening('b0a7f-开'), i1 = await idle(), t1 = await toggled('b0a7f-展'), s1 = await selected('b0a7f-选中');
+    ok('B-0a7f (1) THE OPENING\'s late draw (its home listing held, then let go): the name typed in «新建文件夹», its focus and its make stay — Enter makes the folder', known && o1.asked && kept(o1, 'b0a7f-开'), o1);
+    ok('B-0a7f (2) a person who has NOT acted since the open still gets the search box\'s focus at the opening\'s end', i1.asked && i1.drawn && i1.searchHas, i1);
+    ok('B-0a7f (3) TOGGLE\'s late draw (a fresh folder unfolded, its listing held): the typed name, its focus and its make stay', known && t1.atP && t1.asked && kept(t1, 'b0a7f-展'), t1);
+    ok('B-0a7f (4) SELECT\'s late draw (a fresh folder chosen, its own listing held): the typed name, its focus and its make stay', known && s1.atP && s1.asked && kept(s1, 'b0a7f-选中'), s1);
+    // THE RELEASE's DRAWS (t-rel0a7f.html), the same scenes: each RED — the name wiped or the focus taken, nothing made
+    await load(false, 't-rel0a7f.html');
+    try {
+      await reset(); await openAtPayments(); await closeIfOpen(); await reset();   // a fresh page: the picker's world read once, as the cured page's had been
+      const ro = await opening('b0a7f-开-红'), ri = await idle(), rt = await toggled('b0a7f-展-红'), rs = await selected('b0a7f-选中-红');
+      ok('B-0a7f RED CONTROLS on the release\'s draws: (1) the opening\'s late draw wipes the typed name and the search box takes the focus; (3) toggle\'s and (4) select\'s late draws wipe it — Enter makes nothing; (2) a person who has not acted gets the search box\'s focus there too',
+        known && ro.asked && wiped(ro, 'b0a7f-开-红') && /pf-pk-q/.test(String(ro.after && ro.after.active)) && rt.asked && wiped(rt, 'b0a7f-展-红') && rs.asked && wiped(rs, 'b0a7f-选中-红') && ri.drawn && ri.searchHas, { ro, ri, rt, rs });
+    } finally { await load(false, 't.html'); }
   }
   const k = await sceneK('r5728-点自己');
   okPlaced([k], 'r5728 ⑪b (k): a click on the folder the make was sent from (already selected) while the make is out, then the press — no act: the press waits and the MADE folder is committed',
