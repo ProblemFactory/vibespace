@@ -61,7 +61,7 @@ function writeJsonAtomic(target, obj, say) {   // (not `file`: the sync-fs censu
 const SR = require('../store-read.js');   // B-f276 (lane bl-scratch, slice hub-own-ledgers): the store-read law's answer of one read…
 const HOLD = require('../store-read-hold.js');   // …and the family's hold: torn bytes kept aside before anything reads them as empty
 const { cliVersionOf, OAT_IN_FILE_GATE, oatInFile, MINT_VARIANT, scopesOk } = require('../cli-caps.js'); // PURE — oatInFile is THE judge (law I)
-const { CKPT_VARIANTS } = require('../ckpt-switch.js'); // PURE (row B-437e U1): the checkpoint pair's two variants of the same probe
+const { CKPT_VARIANTS, CKPT_RESUME_VARIANT, RESUME_VERDICTS } = require('../ckpt-switch.js'); // PURE (row B-437e U1): the checkpoint pair's two variants of the same probe
 const PROBE = require('../claude-oat-probe.js'); // SHARED: its constants here; the measurement itself runs only in the forked child
 
 const TYPICAL_MS = 271e3;          // the gate on 2.1.321, this box, 2026-11-09 (the hotfix lane's record: 68 + 70 + 133 s)
@@ -437,7 +437,9 @@ function create({ accounts = () => null, dataDir, enabled = () => true, onMember
     if (!read) return { state: readFail ? 'unreadable' : 'loading' };   // law A: nothing forked on a ledger that did not read
     const b = binNow(); if (!b) return { state: 'none' };
     const r = ckptRecOf(b.v, b.sha);
-    if (r && r.state === 'measured') return { state: 'measured', verdict: r.verdict };
+    // row B-437e U1b: a measured row carries its resume (KEEPS / LOSES — a measurement; INCOMPLETE is none); a SAME build without one
+    // (measured before U1b, or unfinished in an earlier life or past the retry bound) is due its resume ALONE
+    if (r && r.state === 'measured') return { state: 'measured', verdict: r.verdict, resume: RESUME_VERDICTS.includes(r.resume) ? r.resume : null, resumeDue: r.verdict === 'SAME' && (r.resume === undefined || (r.resume === 'INCOMPLETE' && (Number(r.resumeAt) < lifeStart || now() - Number(r.resumeAt) >= B.retry))) };
     if (r && r.state === 'cannot-run' && Number(r.endedAt) >= lifeStart && now() - Number(r.endedAt) < B.retry) return { state: 'cannot-run', reason: (r.reason && r.reason.code) || null };   // the next hub start, or after the retry bound — asked again by a switch only
     if (ckpt) return { state: 'checking' };
     if (ckptAsked) return { state: 'queued' };
@@ -447,21 +449,22 @@ function create({ accounts = () => null, dataDir, enabled = () => true, onMember
   function ckptViewNow() {
     const acc = accounts(); if (!acc || typeof acc.noteCkptMeasured !== 'function') return;
     const b = binNow(), j = b ? ckptJudge() : null;
-    acc.noteCkptMeasured(b && j && j.state !== 'none' ? { cli: b.v, sha256: b.sha, state: j.state, verdict: j.verdict || null, reason: j.reason || null } : null);
+    acc.noteCkptMeasured(b && j && j.state !== 'none' ? { cli: b.v, sha256: b.sha, state: j.state, verdict: j.verdict || null, reason: j.reason || null, resume: j.resume || null } : null);
   }
   /** a person's own switch asked (the only caller: accounts.askCkptMeasure) → {state} */
   function askCkpt() {
     const j = ckptJudge();
-    if (j.state !== 'due') { ckptViewNow(); return j; }
+    const resumeOnly = j.state === 'measured' && j.resumeDue === true && !ckpt;   // row B-437e U1b: the resume alone, under the same law
+    if (j.state !== 'due' && !resumeOnly) { ckptViewNow(); return j; }
     const b = binNow();
     if (run) { ckptAsked = true; ckptViewNow(); return { state: 'queued' }; }   // one run at a time: it starts when the sign-in check ends
-    startCkpt(b.v, b.sha, b.path);
-    return { state: 'checking' };
+    startCkpt(b.v, b.sha, b.path, { resumeOnly });
+    return resumeOnly ? j : { state: 'checking' };
   }
-  function startCkpt(v, sha, binPath) {
+  function startCkpt(v, sha, binPath, { resumeOnly = false } = {}) {
     const startedAt = now();
     const runName = `${RUN_PREFIX}${process.pid}-${crypto.randomBytes(4).toString('hex')}`;
-    const me = ckpt = { cli: v, sha, path: binPath, startedAt, runName, root: null, child: null, timer: null, err: '', disturbed: false };
+    const me = ckpt = { cli: v, sha, path: binPath, startedAt, runName, root: null, child: null, timer: null, err: '', disturbed: false, resumeOnly };
     ckptViewNow();   // the page learns «being checked» at once
     log(`[cli-self-measure] Claude Code ${v} (sha256 ${sha.slice(0, 12)}…): a conversation's own switch asks for file checkpoints and this build's checkpoint pair is not on record — measuring it on this machine (the loopback stand-in, made-up values)`);
     sweepScratch(runName).then(() => scratchBase()).then((base) => {
@@ -475,7 +478,7 @@ function create({ accounts = () => null, dataDir, enabled = () => true, onMember
         if (child.stderr) child.stderr.on('data', (d) => { me.err = (me.err + d).slice(-4000); });
         child.on('message', (m) => { try { onCkptMessage(me, m); } catch (e) { log('[cli-self-measure] a message from the checkpoint pair failed:', (e && e.message) || e); } });
         child.on('exit', (code, sig) => { if (ckpt === me) endCkpt(me, { state: 'cannot-run', reason: { code: sig === 'SIGKILL' ? 'child-killed' : 'setup', observation: `the check ended (${sig || `exit ${code}`}) without the pair's record` } }); });
-        child.send({ claude: binPath, root: path.join(root, 'm'), runDir: root, dataDir, ...(home && home !== PROBE.REAL_HOME ? { home } : {}), deadline: startedAt + B.kill, variants: [...CKPT_VARIANTS], forbid: forbidDirs(), ...job });
+        child.send({ claude: binPath, root: path.join(root, 'm'), runDir: root, dataDir, ...(home && home !== PROBE.REAL_HOME ? { home } : {}), deadline: startedAt + B.kill, variants: resumeOnly ? [CKPT_RESUME_VARIANT] : [...CKPT_VARIANTS, CKPT_RESUME_VARIANT], forbid: forbidDirs(), ...job });   // row B-437e U1b: the resume rides the pair (or runs alone for a pair measured before it)
         me.timer = setTimeout(() => { if (ckpt === me) endCkpt(me, { state: 'cannot-run', reason: { code: 'timeout', observation: `no record after ${Math.round(B.kill / 60e3)} min` } }); }, B.kill); if (me.timer.unref) me.timer.unref();
       } catch (e) { endCkpt(me, { state: 'cannot-run', reason: { code: 'setup', observation: String((e && e.message) || e).slice(0, 200) } }); }
     });
@@ -486,17 +489,23 @@ function create({ accounts = () => null, dataDir, enabled = () => true, onMember
       const rec = m.record, res = Array.isArray(rec.results) ? rec.results : [];
       // a pair another check ran beside (its sweep, its child — r5839 (5)) is NO verdict: kept as cannot-run, asked again by a later switch
       if (me.disturbed) { endCkpt(me, { state: 'cannot-run', reason: { code: 'disturbed', observation: 'another check ran beside this pair — its record is not a verdict' } }); return; }
+      // row B-437e U1b: the resume's verdict — a void or missing resume run measured nothing (INCOMPLETE: today's words)
+      const rs = res.find((x) => x && x.variant === CKPT_RESUME_VARIANT);
+      const resume = rs && !rs.void && rs.resume && typeof rs.resume.verdict === 'string' ? rs.resume.verdict : 'INCOMPLETE';
+      if (me.resumeOnly) { endCkpt(me, { ...(ckptRecOf(me.cli, me.sha) || {}), state: 'measured', resume, resumeAt: now() }); return; }
       const on = res.find((x) => x && x.variant === 'ckpt-on'), off = res.find((x) => x && x.variant === 'ckpt-off');
       const v = on && on.ckpt && typeof on.ckpt.verdict === 'string' ? on.ckpt.verdict : null;
       // a pair that did not hold its fences, did not run whole, or measured nothing is NO verdict (the release road refuses the same)
       if (rec.aborted || rec.void || !on || !off || on.void || off.void || !v || v === 'INCOMPLETE') { endCkpt(me, { state: 'cannot-run', reason: { code: rec.aborted ? 'aborted' : rec.void ? 'void' : 'incomplete', observation: String((on && on.ckpt && (on.ckpt.findings || []).join('; ')) || rec.void || '').slice(0, 200) } }); return; }
-      endCkpt(me, { state: 'measured', verdict: v, findings: (on.ckpt.findings || []).slice(0, 8).map((x) => String(x).slice(0, 200)), files: on.ckpt.files && typeof on.ckpt.files === 'object' ? { off: Number(on.ckpt.files.off) || 0, on: Number(on.ckpt.files.on) || 0 } : null });
+      endCkpt(me, { state: 'measured', verdict: v, resume, resumeAt: now(), findings: (on.ckpt.findings || []).slice(0, 8).map((x) => String(x).slice(0, 200)), files: on.ckpt.files && typeof on.ckpt.files === 'object' ? { off: Number(on.ckpt.files.off) || 0, on: Number(on.ckpt.files.on) || 0 } : null });
       return;
     }
     if (m.type === 'refused' || m.type === 'error') endCkpt(me, { state: 'cannot-run', reason: { code: m.type === 'refused' ? reasonOf(m.code) : 'setup', observation: String(m.detail || m.message || '').slice(0, 200) } });
   }
   function endCkpt(me, rec) {
     if (ckpt !== me) return;
+    // row B-437e U1b: a resume-only run that did not measure keeps the measured pair (its resume INCOMPLETE) — never turns it cannot-run
+    if (me.resumeOnly && rec.state !== 'measured') rec = { ...(ckptRecOf(me.cli, me.sha) || {}), state: 'measured', resume: 'INCOMPLETE', resumeAt: now() };
     ckpt = null; clearTimeout(me.timer);
     keepCkpt(me.cli, me.sha, { cli: me.cli, sha256: me.sha, probe: PROBE.PROBE_VERSION, startedAt: me.startedAt, endedAt: now(), ...rec });
     try { event(rec.state === 'measured' ? 'cli-ckpt-measured' : 'cli-ckpt-measure-fail', `claude ${me.cli} · sha256 ${me.sha} · ${rec.state === 'measured' ? rec.verdict : (rec.reason && rec.reason.code) || rec.state}`); } catch { }

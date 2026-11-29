@@ -47,7 +47,7 @@ const { loginRank, loginUsable, withOat, oatFileOf, oatFileOurs, usageBearerOk, 
 const { identityRowState } = require('./oat-identity-model.js'); // PURE: what the roster says of a row's token identity (lane oat-identity-fix)
 const { probeEligibility, probeRecordOf } = require('./auto-cli-model.js'); // PURE: may the quota panel probe PROVE this row; its last failed probe, bounded (lane auto-cli-oat-unprobeable)
 const cliCaps = require('./cli-caps.js'); // PURE: oatInFile(version, fixture) — a measured CLI version gates the materialized token
-const { ckptSwitchOf } = require('./ckpt-switch.js'); // PURE (row B-437e U1): the checkpoint switch's measured answer for ONE build
+const { ckptSwitchOf, resumeOf, RESUME_VERDICTS } = require('./ckpt-switch.js'); // PURE (row B-437e U1): the checkpoint switch's measured answer for ONE build
 const { lawfulKey } = require('./secret-box.js'); // THE KEY-FILE LAW (src/key-file.js, lane key-file-law-stores): mint only when ABSENT with no ciphertext (tmp + link(2)); else a named refusal
 // why a row's long-lived token is NOT in its folder — the row's door names each (pool-oat-materialize + verify r1)
 const OAT_FILE_REFUSALS = Object.freeze(['cli-unmeasured', 'no-scopes', 'write-failed', 'read-failed', 'dir-symlink', 'oat-unreadable', 'key-missing', 'key-unreadable']);
@@ -2395,14 +2395,16 @@ class AccountManager {
     const mine = !fx && lc && cli && lc.cli === cli && bin && lc.sha256 === bin.sha256 ? lc : null;
     const own = mine && mine.state === 'measured' && typeof mine.verdict === 'string' ? mine.verdict : null;
     const verdict = fx || own || null;
-    return { cli: cli || null, verdict, from: fx ? 'fixture' : own ? 'hub' : null, state: fx ? 'measured' : mine ? mine.state : null, reason: mine && mine.reason ? mine.reason : null };
+    // row B-437e U1b: the resume verdict of exactly this build — the fixture's record, else the hub's own measured row; none ⇒ null (today's words)
+    const resume = fx ? resumeOf(cli, this._oatFixture('ckpt')) : (own && mine.resume ? mine.resume : null);
+    return { cli: cli || null, verdict, from: fx ? 'fixture' : own ? 'hub' : null, state: fx ? 'measured' : mine ? mine.state : null, reason: mine && mine.reason ? mine.reason : null, resume };
   }
   /** the hub's own checkpoint pair of a build (src/server/cli-self-measure.js hands it in) — {cli, sha256, verdict} | null */
   noteCkptMeasured(view) {
     const ok = view && typeof view === 'object' && typeof view.cli === 'string' && typeof view.sha256 === 'string';
     const verdict = ok && typeof view.verdict === 'string' ? view.verdict : null;
     const state = ok && typeof view.state === 'string' && /^[a-z-]{1,20}$/.test(view.state) ? view.state : verdict ? 'measured' : null;
-    const v = ok && state ? { cli: view.cli, sha256: view.sha256, state, verdict, reason: typeof view.reason === 'string' ? view.reason.slice(0, 40) : null } : null;
+    const v = ok && state ? { cli: view.cli, sha256: view.sha256, state, verdict, reason: typeof view.reason === 'string' ? view.reason.slice(0, 40) : null, resume: RESUME_VERDICTS.includes(view.resume) ? view.resume : null } : null;
     const k = JSON.stringify(v);
     if (k === this._ckptMeasuredKey) return;
     this._ckptMeasuredKey = k; this._ckptMeasured = v;

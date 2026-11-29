@@ -216,8 +216,8 @@ console.log('⑥ THE HUB\'S OWN CHECK of an unmeasured build — the real self-m
   const a1 = w.am.askCkptMeasure();
   await forked(w.forks, 1);
   const f = w.forks[0];
-  ok(a1 && a1.state === 'checking' && w.forks.length === 1 && J(f.c.sent[0].variants) === J([...CKPT_VARIANTS]) && J(Object.keys(f.opts.env).sort()) === J(['HOME', 'LANG', 'PATH', 'TMPDIR']) && J(f.opts.execArgv) === '[]',
-    'a switch\'s ask forks the probe child ONCE, with the checkpoint pair\'s two variants only and the env literal (nothing of the hub\'s own env)', { a1, variants: f && f.c.sent[0] && f.c.sent[0].variants, env: f && Object.keys(f.opts.env) });
+  ok(a1 && a1.state === 'checking' && w.forks.length === 1 && J(f.c.sent[0].variants) === J([...CKPT_VARIANTS, 'ckpt-resume']) && J(Object.keys(f.opts.env).sort()) === J(['HOME', 'LANG', 'PATH', 'TMPDIR']) && J(f.opts.execArgv) === '[]',
+    'a switch\'s ask forks the probe child ONCE, with the checkpoint pair\'s two variants and the resume (U1b, r6144 (a)) only and the env literal (nothing of the hub\'s own env)', { a1, variants: f && f.c.sent[0] && f.c.sent[0].variants, env: f && Object.keys(f.opts.env) });
   const a2 = w.am.askCkptMeasure();
   ok(a2 && a2.state === 'checking' && w.forks.length === 1, 'a second ask while it runs starts nothing (one run)', a2);
   f.c.emit('message', RECORD('SAME'));
@@ -245,7 +245,7 @@ console.log('⑥ THE HUB\'S OWN CHECK of an unmeasured build — the real self-m
   v.o.stop(); d.o.stop(); w.o.stop();
   // RED (computed — a check that measures again whatever it has on record)
   const SMSRC = fs.readFileSync(path.join(REPO, 'src/server/cli-self-measure.js'), 'utf8');
-  const X = M.load('src/server/cli-self-measure.js', anchored(SMSRC, "    if (r && r.state === 'measured') return { state: 'measured', verdict: r.verdict };\n", '', 'ckpt-again'), 'ckpt-again');
+  const X = M.load('src/server/cli-self-measure.js', anchored(SMSRC, "    if (r && r.state === 'measured') return { state: 'measured', verdict: r.verdict, resume:", "    if (false) return { state: 'measured', verdict: r.verdict, resume:", 'ckpt-again'), 'ckpt-again');
   const x = world('red', { smSrc: X }); await x.o.tick(); x.am.askCkptMeasure(); await forked(x.forks, 1); x.forks[0].c.emit('message', RECORD('SAME')); x.am.askCkptMeasure();
   const again = x.o.state().ckptRunning !== null; await forked(x.forks, 2);
   ok(again && x.forks.length === 2, 'RED (computed — a check without its «measured» row): the next conversation measures the same build again — the ONCE leg above tells the two apart', x.forks.length);
@@ -343,7 +343,7 @@ console.log('⑨ ONE RUN AT A TIME, BOTH WAYS (r5839 (5)) — the sign-in check 
     const o = (smSrc || SM).create({ accounts: () => a, dataDir: path.join(dir, 'sm'), scratchBases: () => [base], forkFn: (file, args, opts) => { const c = new Child(); forks.push({ opts, c }); return c; }, log: () => { }, event: () => { }, statIdentity: async () => null });
     return { a, o, forks };
   };
-  const isPair = (f) => !!f && J(f.c.sent[0] && f.c.sent[0].variants) === J([...CKPT_VARIANTS]);
+  const isPair = (f) => !!f && J(f.c.sent[0] && f.c.sent[0].variants) === J([...CKPT_VARIANTS, 'ckpt-resume']);   // U1b: a full run carries the resume with the pair
   const lastCkpt = (a) => { const n = a.notes.filter((x) => x[0] === 'ckpt' && x[1]).pop(); return n ? n[1] : null; };
   const SMSRC = fs.readFileSync(path.join(REPO, 'src/server/cli-self-measure.js'), 'utf8');
   const WAIT = "    if (ckpt) { signInAsked = { attended: !!(attended || (signInAsked && signInAsked.attended)) }; return { state: 'queued' }; }\n";
@@ -464,6 +464,78 @@ console.log('⑩ THE FOLLOW (r6024): «Check again» while a pair runs is said a
   const SMS = fs.readFileSync(path.join(REPO, 'src/server/cli-self-measure.js'), 'utf8');
   ok(SMS.includes("if (typeof a.setCkptRefresh === 'function') a.setCkptRefresh(() => ckptViewNow()); if (typeof a.primeCkptFixture === 'function') a.primeCkptFixture().catch(() => { }); return true; };"),
     'the check hands the store its refresh and primes the fixture as soon as it finds the store (its hook, at boot)');
+}
+
+console.log('⑪ U1b (r6144 (a)): the hub\'s own check measures the resume WITH the pair; a pair measured before U1b gets its resume ALONE');
+{
+  const { EventEmitter } = await import('node:events');
+  const { AccountManager } = require(path.join(REPO, 'src/accounts.js'));
+  const SM = require(path.join(REPO, 'src/server/cli-self-measure.js'));
+  const { CKPT_VARIANTS } = require(path.join(REPO, 'src/ckpt-switch.js'));
+  class Child extends EventEmitter { constructor() { super(); this.stderr = new EventEmitter(); this.exitCode = null; this.killed = false; this.sent = []; } send(m) { this.sent.push(m); } kill() { this.killed = true; } }
+  const forked = async (list, n) => { for (let i = 0; i < 2000 && list.length < n; i++) await new Promise((r) => setTimeout(r, 1)); return list.length >= n; };
+  const SHA = '9'.repeat(64);
+  const REC = (verdict, resume) => ({ type: 'record', record: { results: [{ variant: 'ckpt-off' }, { variant: 'ckpt-on', ckpt: { verdict, findings: [], files: { off: 0, on: 1 } } }, ...(resume ? [resume] : [])] } });
+  const RES = (verdict, extra = {}) => ({ variant: 'ckpt-resume', resume: { verdict, findings: [] }, ...extra });
+  const world = (dir, { Mod = SM, fixture = null } = {}) => {
+    const base = scratchDir(path.basename(dir) + '-base'), fx = fixture || path.join(dir, 'none.json');
+    if (!fixture) fs.writeFileSync(fx, J({ versions: {} }));
+    const am = new AccountManager({ dataDir: path.join(dir, 'data'), ckptFixture: fx });
+    am.noteCliVersion('2.1.405 (Claude Code)', { path: '/opt/claude', cmd: '/opt/claude', sha256: SHA, identity: 'i-405' });
+    const forks = [];
+    const o = Mod.create({ accounts: () => am, dataDir: path.join(dir, 'sm'), scratchBases: () => [base], forkFn: () => { const c = new Child(); forks.push({ c }); return c; }, log: () => { }, event: () => { }, statIdentity: async () => null });
+    return { am, o, forks, row: () => { try { return JSON.parse(fs.readFileSync(path.join(dir, 'sm', 'cli-self-measure.json'), 'utf8')).ckpt['2.1.405'][SHA]; } catch { return null; } } };
+  };
+  // (a) a fresh build: the pair AND the resume in one run; the verdict reaches the store
+  const d1 = scratchDir('fc-u1b-a'), a = world(d1); await a.o.tick();
+  a.am.askCkptMeasure(); await forked(a.forks, 1);
+  const sentA = a.forks[0] && a.forks[0].c.sent[0];
+  a.forks[0].c.emit('message', REC('SAME', RES('RESUME-KEEPS')));
+  const capsA = a.am.ckptCaps();
+  ok(!!sentA && J(sentA.variants) === J([...CKPT_VARIANTS, 'ckpt-resume']) && capsA.verdict === 'SAME' && capsA.resume === 'RESUME-KEEPS' && a.row().resume === 'RESUME-KEEPS',
+    '⑪ a fresh build on a person\'s switch: ONE run carries the pair and the resume; RESUME-KEEPS is kept in its row and read by the store (ckptCaps.resume)', { variants: sentA && sentA.variants, caps: capsA });
+  a.o.stop();
+  // (b) a resume run that was void measured nothing: the pair's SAME stands, its resume reads as today (null)
+  const d2 = scratchDir('fc-u1b-b'), b = world(d2); await b.o.tick();
+  b.am.askCkptMeasure(); await forked(b.forks, 1);
+  b.forks[0].c.emit('message', REC('SAME', RES('RESUME-KEEPS', { void: 'door' })));
+  ok(b.am.ckptCaps().verdict === 'SAME' && b.am.ckptCaps().resume === null && b.row().resume === 'INCOMPLETE',
+    '⑪ a void resume run is no measurement: the pair\'s SAME stands, the resume reads as today (null) — nothing says RESUME-KEEPS without a measured record', b.row());
+  b.o.stop();
+  // (c) a NEW LIFE over (b)'s ledger: the SAME row without a measured resume is due its resume ALONE; a run that fails keeps the pair
+  const life = (Mod) => { const o = world(d2, { Mod }); return o; };
+  const c = life(SM); await c.o.tick();
+  const askC = c.am.askCkptMeasure(); await forked(c.forks, 1);
+  const sentC = c.forks[0] && c.forks[0].c.sent[0];
+  c.forks[0].c.emit('exit', 1, null);
+  ok(askC && askC.state === 'measured' && !!sentC && J(sentC.variants) === J(['ckpt-resume']) && c.row().state === 'measured' && c.row().verdict === 'SAME' && c.row().resume === 'INCOMPLETE' && c.am.ckptCaps().verdict === 'SAME',
+    '⑪ a new life: the SAME row whose resume is unmeasured gets the resume ALONE (variants: ckpt-resume), and that run failing keeps the measured pair — never cannot-run', { variants: sentC && sentC.variants, row: c.row() });
+  c.o.stop();
+  const SMSRC = fs.readFileSync(path.join(REPO, 'src/server/cli-self-measure.js'), 'utf8');
+  const NOGUARD = M.load('src/server/cli-self-measure.js', anchored(SMSRC, "    if (me.resumeOnly && rec.state !== 'measured') rec = { ...(ckptRecOf(me.cli, me.sha) || {}), state: 'measured', resume: 'INCOMPLETE', resumeAt: now() };\n", '', 'the resume-only guard'), 'u1b-no-guard');
+  const d3 = scratchDir('fc-u1b-red');
+  fs.mkdirSync(path.join(d3, 'sm'), { recursive: true });
+  fs.writeFileSync(path.join(d3, 'sm', 'cli-self-measure.json'), J({ schema: 1, binaries: {}, ckpt: { '2.1.405': { [SHA]: { cli: '2.1.405', sha256: SHA, state: 'measured', verdict: 'SAME', probe: 2, startedAt: 1, endedAt: 2 } } } }));
+  const x = world(d3, { Mod: NOGUARD }); await x.o.tick(); x.am.askCkptMeasure(); await forked(x.forks, 1); x.forks[0].c.emit('exit', 1, null);
+  ok(x.row() && x.row().state === 'cannot-run' && x.am.ckptCaps().verdict === null, 'RED CONTROL: without the guard a failed resume-only run turns a measured SAME build cannot-run — the switch stops working on it (the leg above is red on it)', x.row());
+  x.o.stop();
+  // (d) a row measured BEFORE U1b (no resume at all) gets its resume alone, and a refusal is kept: RESUME-LOSES
+  const d4 = scratchDir('fc-u1b-d');
+  fs.mkdirSync(path.join(d4, 'sm'), { recursive: true });
+  fs.writeFileSync(path.join(d4, 'sm', 'cli-self-measure.json'), J({ schema: 1, binaries: {}, ckpt: { '2.1.405': { [SHA]: { cli: '2.1.405', sha256: SHA, state: 'measured', verdict: 'SAME', probe: 2, startedAt: 1, endedAt: 2 } } } }));
+  const e = world(d4); await e.o.tick(); e.am.askCkptMeasure(); await forked(e.forks, 1);
+  e.forks[0].c.emit('message', { type: 'record', record: { results: [RES('RESUME-LOSES')] } });
+  ok(J(e.forks[0].c.sent[0].variants) === J(['ckpt-resume']) && e.row().verdict === 'SAME' && e.row().resume === 'RESUME-LOSES' && e.am.ckptCaps().resume === 'RESUME-LOSES',
+    '⑪ a row measured before U1b gets its resume alone; the CLI\'s refusal is kept (RESUME-LOSES) beside the pair\'s SAME', e.row());
+  e.o.stop();
+  // (e) the shipped road: a fixture record's resume is the store's for exactly that version; a record without one says nothing
+  const fxDir = scratchDir('fc-u1b-fx'), fxKeeps = path.join(fxDir, 'keeps.json'), fxPair = path.join(fxDir, 'pair.json');
+  fs.writeFileSync(fxKeeps, J({ versions: { '2.1.405': { cliVersion: '2.1.405', verdict: 'SAME', resume: 'RESUME-KEEPS' } } }));
+  fs.writeFileSync(fxPair, J({ versions: { '2.1.405': { cliVersion: '2.1.405', verdict: 'SAME' } } }));
+  const amK = new AccountManager({ dataDir: path.join(fxDir, 'k'), ckptFixture: fxKeeps }), amP = new AccountManager({ dataDir: path.join(fxDir, 'p'), ckptFixture: fxPair });
+  for (const am of [amK, amP]) am.noteCliVersion('2.1.405 (Claude Code)', { path: '/opt/claude', cmd: '/opt/claude', sha256: SHA, identity: 'i-405' });
+  ok(amK.ckptCaps().resume === 'RESUME-KEEPS' && amK.ckptCaps().from === 'fixture' && amP.ckptCaps().resume === null && amP.ckptCaps().verdict === 'SAME',
+    '⑪ the shipped fixture: a record\'s resume is the store\'s for that version; a pair-only record reads no resume (today\'s words)', { k: amK.ckptCaps(), p: amP.ckptCaps() });
 }
 
 report();
