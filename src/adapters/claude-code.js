@@ -461,6 +461,9 @@ class ClaudeCodeAdapter extends BackendAdapter {
     if (parsed && Array.isArray(parsed.message.content) && parsed.message.content.some((b) => require('../kept-copies.js').isKeptBlock(b))) {
       throw new Error('kept_refused: a message may not carry a kept picture reference (only the wrapper\'s restart copy names one) — send the picture itself');
     }
+    // B-fcd6 (主开发 r6103 (1)): A CLIENT'S TEXT CANNOT SET THE HUB'S OWN MARKS — a frame's own pressed / origin words are taken out
+    // first (the later copy of a key wins on parse); only such a frame is re-serialized, every other is spliced as before
+    if (parsed && ('webui_pressed' in parsed || 'webui_origin' in parsed)) { delete parsed.webui_pressed; delete parsed.webui_origin; text = JSON.stringify(parsed); }
     const marks = { ...(msgId ? { webui_msg_id: String(msgId) } : {}), ...(origin ? { webui_origin: String(origin) } : {}), ...(steer === true && !origin ? { webui_steer: true } : {}), ...(byPress === true ? { webui_pressed: true } : {}) };   // B-fcd6 (r5988 (e)): a frame a person's press asked, whatever its origin — the word only (the press itself never leaves its request)
     const markJson = JSON.stringify(marks).slice(1, -1);
     if (parsed) {

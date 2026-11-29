@@ -2715,6 +2715,50 @@ console.log('\n19. r3004 the store-read law: a failed read HOLDS the waits and t
   }
 }
 
+// ── 19b. THE CONTINUE'S PRESS WORD (B-fcd6, 主开发 r6103 (2)): the word a continue's send carries (`byPress`, read by nothing but
+// the wrapper's hold) is TRUE on the two press roads alone — the bulk continue a person's press asked (each of its paced rows) and a
+// reset claim's press test — and FALSE on the timer's fire, the fire-now road, a retry after a continue that was not delivered, a bulk
+// continue nobody pressed, and a press that is no longer the request's own (another press minted since). The engine DRIVEN, its send
+// read; RED: a copy whose single fire says the word always.
+console.log('\n19b. the continue\'s press word: true on the two press roads alone (B-fcd6, r6103 (2))');
+await (async () => {
+  const S = JSON.stringify;
+  const WO = require(path.join(REPO, 'src/write-origin.js'));
+  const PRESSED_HEADERS = { headers: { 'sec-fetch-site': 'same-origin' } };   // a door's press (the person's own act on the page)
+  const stopped = () => sess({ name: 'B', _stoppedBy: { kind: 'quota', at: Date.now() - 60000, resetsAt: Date.now() - 1000 } });
+  const scene = (mod) => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-ar-word-')), sessions = new Map(), sent = [];
+    let deliver = true;
+    const ar = mod.create({ dataDir: dir, activeSessions: sessions, serverSetting: (k) => (k === 'claude.autoResumeOnLimit' ? true : undefined), log: () => { },
+      sendToSession: (id, s2, text, carried) => { sent.push({ id, ok: deliver, byPress: carried ? carried.byPress : undefined }); return deliver; },
+      fireIdentity: () => ({ key: 'K', name: 'K' }), wallVerdict: () => ({ usable: true, blockedUntil: 0 }), bulkPaceMs: 5, beforeClaim: () => true,   // the claim's own gate allows
+      authorizeSpendBatch: (items, reason) => ({ ok: true, attended: reason !== 'auto-resume', holds: items.map((x) => ({ sessionId: x.id, identity: x.identity, hold: null })) }),
+      noteBatchSpend: () => { }, renewSpend: () => { }, releaseSpend: () => { } });
+    return { ar, sessions, sent, setDeliver: (v) => { deliver = v; }, end: () => { try { ar.stop(); } catch { } fs.rmSync(dir, { recursive: true, force: true }); } };
+  };
+  const batchDone = async (s, r0) => { const until = Date.now() + 5000; while (Date.now() < until && !(s.ar.batchStatus(r0.batchId) || {}).done) await new Promise((r) => setTimeout(r, 5)); return !!(s.ar.batchStatus(r0.batchId) || {}).done; };
+  const words = (sent, id) => sent.filter((x) => !id || x.id === id).map((x) => x.byPress);
+  const roads = async (mod) => {
+    const out = {};
+    { const s = scene(mod); s.sessions.set('t', sess()); s.ar.armIfEnabled('t', s.sessions.get('t'), Date.now() + 60000, '5h'); s.ar.tick(Date.now() + 60000 + GRACE_MS + 1); out.timer = words(s.sent); s.end(); }
+    { const s = scene(mod); s.sessions.set('n', sess()); s.ar.armIfEnabled('n', s.sessions.get('n'), Date.now() + 3600e3, '5h'); s.ar.fireNow('n', 'a member read usable'); out.now = words(s.sent); s.end(); }
+    { const s = scene(mod); s.sessions.set('r', sess()); s.ar.armIfEnabled('r', s.sessions.get('r'), Date.now() + 60000, '5h'); s.setDeliver(false); s.ar.tick(Date.now() + 60000 + GRACE_MS + 1); s.setDeliver(true); s.ar.tick(Date.now() + 60000 + GRACE_MS + 2); out.retry = s.sent.map((x) => `${x.ok ? 'sent' : 'not-delivered'}:${x.byPress}`); s.end(); }
+    { const s = scene(mod); s.sessions.set('b1', stopped()); s.sessions.set('b2', stopped()); const r0 = s.ar.resumeBatch({ pressed: null }); out.bulkNone = { done: await batchDone(s, r0), w: words(s.sent) }; s.end(); }
+    { const s = scene(mod); s.sessions.set('b1', stopped()); s.sessions.set('b2', stopped()); const P = WO.pressOf(PRESSED_HEADERS); const r0 = s.ar.resumeBatch({ pressed: P }); out.bulkPress = { done: await batchDone(s, r0), w: words(s.sent) }; s.end(); }
+    { const s = scene(mod); s.sessions.set('c', sess()); s.ar.armIfEnabled('c', s.sessions.get('c'), Date.now() + 3600e3, '5h'); const P = WO.pressOf(PRESSED_HEADERS); const r = s.ar.fireNowOnClaim('c', 'a reset claim', { cause: 'claim-test', pressed: P, on: 'K' }); out.claim = { r: r && r.sent, w: words(s.sent) }; s.end(); }
+    { const s = scene(mod); s.sessions.set('b1', stopped()); const OLD = WO.pressOf(PRESSED_HEADERS); WO.pressOf(PRESSED_HEADERS); const r0 = s.ar.resumeBatch({ pressed: OLD }); out.bulkStale = { done: await batchDone(s, r0), w: words(s.sent) }; s.end(); }
+    return out;
+  };
+  const R = await roads({ create });
+  ok('19b. THE WORD IS FALSE off the press roads: the timer\'s fire, the fire-now road, a retry after a continue that was not delivered (both its sends), a bulk continue nobody pressed (each row), a press that is no longer the request\'s own (another press since: the gated twin)',
+    S(R.timer) === '[false]' && S(R.now) === '[false]' && S(R.retry) === S(['not-delivered:false', 'sent:false']) && R.bulkNone.done && S(R.bulkNone.w) === '[false,false]' && R.bulkStale.done && S(R.bulkStale.w) === '[false]', S(R));
+  ok('19b. …and TRUE on the two press roads alone: each paced row of the bulk continue a person\'s press asked, and a reset claim\'s press test', R.bulkPress.done && S(R.bulkPress.w) === '[true,true]' && R.claim.r === true && S(R.claim.w) === '[true]', S(R));
+  const AR_W = read('src/server/auto-resume.js');
+  const always = MUTX.load('src/server/auto-resume.js', editAnchor(AR_W, 'sendToSession(id, s2, text, { ...carried, byPress: !!pressPaid })', 'sendToSession(id, s2, text, { ...carried, byPress: true })', 'auto-resume.js'), 'word-always');
+  const RX = await roads(always);
+  ok('19b. RED CONTROL: a copy whose single fire says the word always — the timer\'s fire, the fire-now road and the retry read as pressed', S(RX.timer) === '[true]' && S(RX.now) === '[true]' && S(RX.retry) === S(['not-delivered:true', 'sent:true']), S(RX));
+})();
+
 // ── 15. THE TREE IS NEVER WRITTEN (B-0220 generalized, batch r1) ──
 // Measured HERE, while every patched copy this run made still exists (the exit
 // handlers remove them — a census taken after exit passes on the pre-fix

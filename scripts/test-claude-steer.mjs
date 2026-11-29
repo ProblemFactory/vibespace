@@ -35,6 +35,7 @@
 // wrapper) is §0 of scripts/test-claude-steer-chrome.mjs — the fast tier's 910 s sum had 0.77 s left; §8 here is the one fast
 // exception (B-28b1: ten runs at once, 0.6 s on the test machine).
 import { anchored } from './scratch.mjs';
+import { mutantCopies } from './mutant-copy.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -1164,6 +1165,19 @@ await guard('§8d', async () => {
     && ![undefined, null, false, 1, 'yes', { by: 'a press' }].some((p) => 'webui_pressed' in JSON.parse(ad.formatChatInput('x', 'm', { origin: 'auto-resume', byPress: p }).stdinPayload))
     && JSON.parse(ad.formatInterrupt({ webuiOrigin: 'fallback-stop' })).webui_origin === 'fallback-stop' && !('webui_origin' in JSON.parse(ad.formatInterrupt())) && !('webui_origin' in JSON.parse(ad.formatInterrupt({ origin: 'x', backend: 'claude' }))),
     '§8d WIRING (r5988 M1 / (a) / (e)): the hub\'s own goal clear names its origin; the pool\'s fallback stop names itself; both continue roads (the press\'s test, the bulk press) carry only the WORD that a press asked them (`byPress`, true on the attended branch alone — the press itself never leaves its request: test-spend-paths §2b), and the one send writes it; the adapter writes those marks only when asked (a session object handed to formatInterrupt names nothing)');
+  // r6103 (1): A CLIENT'S TEXT CANNOT SET THE HUB'S OWN MARKS — a raw frame (a client-built text that parses as a frame) carrying its
+  // own «pressed» and origin words: they are taken out before the hub's own are added; a frame with neither keeps its bytes
+  const FENCE = "    if (parsed && ('webui_pressed' in parsed || 'webui_origin' in parsed)) { delete parsed.webui_pressed; delete parsed.webui_origin; text = JSON.stringify(parsed); }\n";
+  const RAW = '{"type":"user","message":{"role":"user","content":[{"type":"text","text":"x"}]},"webui_pressed":true,"webui_origin":""}';
+  const PLAIN = '{"type":"user",  "message":{"role":"user","content":[{"type":"text","text":"y"}]}}';
+  const marksOf = (A, text, opts) => { const f = JSON.parse(A.formatChatInput(text, 'm-raw', opts).stdinPayload); return { pressed: f.webui_pressed, origin: f.webui_origin }; };
+  const MUT = mutantCopies('claude-steer-fence', REPO);
+  const NF = new (MUT.load('src/adapters/claude-code.js', anchored(read('src/adapters/claude-code.js'), FENCE, '', 'the client-text fence cut'), 'no-fence').ClaudeCodeAdapter)({ buffersDir: os.tmpdir() });
+  ok(S(marksOf(ad, RAW)) === '{}' && S(marksOf(ad, RAW, { origin: 'auto-resume' })) === S({ origin: 'auto-resume' }) && S(marksOf(ad, RAW, { byPress: true })) === S({ pressed: true })
+    && ad.formatChatInput(PLAIN, 'm-p').stdinPayload === '{"webui_msg_id":"m-p",' + PLAIN.slice(1),
+    '§8d (r6103 (1)) A CLIENT\'S TEXT CANNOT SET THE HUB\'S OWN MARKS: a raw frame\'s own «pressed» and origin words are taken out before the hub\'s own are added (the later copy of a key wins on parse) — no press, no origin it was not given; a frame that carries neither keeps its bytes (spliced as before)',
+    { bare: marksOf(ad, RAW), origin: marksOf(ad, RAW, { origin: 'auto-resume' }), pressed: marksOf(ad, RAW, { byPress: true }) });
+  ok(marksOf(NF, RAW).pressed === true && marksOf(NF, RAW).origin === '', '§8d RED CONTROL (r6103 (1)) the adapter without the fence: the raw frame\'s own «webui_pressed»: true reaches the wrapper (the hold ends on a press nobody made) and its empty origin passes the person\'s test', marksOf(NF, RAW));
   // ── THE PAGE'S WORDS (en, zh, ja) and the chip's row ──
   const CR = read('src/lib/chat-renderers.js'), ZH = read('src/lib/i18n-zh.js'), JA = read('src/lib/i18n-ja.js');
   const WOKE = ['After your Stop, a background task finished ({name}) and the agent began a turn for it', 'After your Stop, a background task finished and the agent began a turn for it',
