@@ -26,6 +26,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { freePorts, scratch, scratchHome, ONBOARDED_SOURCE, vncEnv, realClicker, CHROME_STORE, CHROME_QUIET, DRIVER, DRIVER_LEFT_ALONE, REHOMED, driverArgs } from './scratch.mjs';
+import { endIds, procIds } from './lib/ends-by-identity.mjs'; // 主开发 r5980 / r6091 (a): a suite signals a process only by its pid AND its start time
 const VNC_ENV = await vncEnv(); // per-run singleton-Desktop display + port (never the machine-global :7/5901 — test-architecture §57)
 const require = createRequire(import.meta.url);
 const V = require('../src/browser-verbs.js');
@@ -164,7 +165,7 @@ const cleanup = () => {
   try { srv && srv.kill('SIGKILL'); } catch {}
   try { pageSrv.close(); } catch {}
   // every process this suite caused carries one of these scratch paths (dtach, the wrapper, the stub, the daemons, both Chromes)
-  for (const pat of [wt, fakeHome, stubDir]) { try { execSync(`pkill -9 -f ${JSON.stringify(pat)}`, { stdio: 'ignore' }); } catch {} }
+  for (const pat of [wt, fakeHome, stubDir]) endIds(procIds((d) => fs.readFileSync(`/proc/${d}/cmdline`, 'utf8').replace(/\0/g, ' ').includes(pat)), 'SIGKILL'); // the pattern end onto the scan and the identity end
   try { execSync(`git worktree remove --force ${wt}`, { cwd: repo, stdio: 'ignore' }); } catch {}
   for (const d of [wt, `${wt}-chrome`, fakeHome, stubDir]) { try { fs.rmSync(d, { recursive: true, force: true }); } catch {} }
 };

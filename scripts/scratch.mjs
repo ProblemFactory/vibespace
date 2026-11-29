@@ -1488,6 +1488,11 @@ export function freeDisplay(seed, { exists = (p) => fs.existsSync(p) } = {}) {
  *  synchronous, so it runs inside an 'exit' handler). Returns the pids. The gate's
  *  reaper (scripts/ci.mjs argvScratchRoots) is the net for a suite that never got
  *  here; test-architecture §57b names a server-booting suite that never calls this. */
+/** THE IDENTITY JUDGE the rooted ends signal through (src/proc-identity.js, loaded when an end runs). A tree that cannot load it
+ *  (a copy without src/) SAYS so on stderr before it throws — its callers swallow the throw (主开发 r6091 (b)) — and signals nothing. */
+function rootedEndJudge(end) {
+  try { return require('../src/proc-identity.js'); } catch (e) { process.stderr.write(`scratch: ${end}(): src/proc-identity.js could not be loaded (${e && e.message}) — NOTHING was signalled; this root's processes are left running\n`); throw e; }
+}
 export function endRootedProcesses(root, { signal = 'SIGKILL', procRoot = '/proc', self = process.pid } = {}) {
   const r = path.resolve(String(root || ''));
   if (!r || r === '/' || !r.startsWith('/tmp/')) throw new Error(`endRootedProcesses(): refusing root ${JSON.stringify(root)} (a /tmp scratch dir only)`);
@@ -1499,7 +1504,7 @@ export function endRootedProcesses(root, { signal = 'SIGKILL', procRoot = '/proc
   }
   const hit = [];
   let pids = []; try { pids = fs.readdirSync(procRoot).filter((d) => /^\d+$/.test(d)).map(Number); } catch { return hit; }
-  const PI = require('../src/proc-identity.js'); // 主开发 r5980: A SUITE SIGNALS A PROCESS ONLY BY ITS PID AND ITS START TIME, READ AGAIN AT THE SIGNAL
+  const PI = rootedEndJudge('endRootedProcesses'); // 主开发 r5980: A SUITE SIGNALS A PROCESS ONLY BY ITS PID AND ITS START TIME, READ AGAIN AT THE SIGNAL
   for (const pid of pids) {
     if (skip.has(pid)) continue;
     const id = PI.identityOf(pid, { procRoot }); // its start time, read BEFORE the judgment below
@@ -1524,23 +1529,25 @@ export const DAEMON_COMM = 'vibespace-devic';
 /** B-442c (2026-10-02, the 16:23 OOM): END THE DAEMON(S) OF ONE DAEMON ROOT, MID-RUN — and nothing else its server started
  *  (a suite restarting its server over a fresh daemon keeps its dtach sessions). A daemon = a process whose
  *  VIBESPACE_DEVICE_ROOT / VIBESPACE_AGENTD_ROOT lies in `root` AND that is one (comm `vibespace-devic…`, or an argv
- *  naming an agentd bundle: a re-exec child before it renames itself), plus the pid `<root>/state/agentd.pid` names.
- *  The pid file ALONE is what test-restore-liveness trusted: a self-upgrade spawns the NEW daemon before it writes
+ *  naming an agentd bundle: a re-exec child before it renames itself). The root's pid FILE is not read (主开发 r6091 M2: a number
+ *  from a file is no identity, a name no root). The pid file ALONE is what test-restore-liveness trusted: a self-upgrade spawns the NEW daemon before it writes
  *  its pid, so a kill in that window ended the old pid, the suite then deleted the root, and the orphan — its
  *  bundle gone — grew to 45.7 GB. Two passes, `settleMs` apart: a re-exec forked between the scan and the kill is
  *  caught by the second. Synchronous (an 'exit' handler may call it); returns the pids signalled. */
 export function endDaemonsOf(root, opts = {}) { return endDaemonIdsOf(root, opts).map((x) => x.pid); }
-/** endDaemonsOf's own road, BY IDENTITY (主开发 r5980): each daemon's start time is read before it is judged (its root env and its
- *  name) and again at the signal; the pid FILE is never an identity — its pid is judged like any other (its name), by its start. */
+/** endDaemonsOf's own road, BY IDENTITY (主开发 r5980 / r6091 M2): each daemon's start time is read before it is judged (its root's
+ *  mark in its environment AND its name) and again at the signal; the root's pid FILE is not read at all (a number from a file is no
+ *  identity, a name no root). */
 function endDaemonIdsOf(root, { signal = 'SIGKILL', procRoot = '/proc', passes = 2, settleMs = 150 } = {}) {
-  const PI = require('../src/proc-identity.js');
+  const PI = rootedEndJudge('endDaemonsOf');
   const r = path.resolve(String(root || ''));
   if (!r || r === '/' || !r.startsWith('/tmp/')) throw new Error(`endDaemonsOf(): refusing root ${JSON.stringify(root)} (a /tmp scratch dir only)`);
   const under = (x) => { const v = String(x || ''); return v === r || v.startsWith(r + '/'); };
   const hit = new Map(); // pid → its identity
   const named = (pid) => { let comm = '', argv = []; try { comm = fs.readFileSync(`${procRoot}/${pid}/comm`, 'utf8').trim(); } catch { } try { argv = fs.readFileSync(`${procRoot}/${pid}/cmdline`, 'utf8').split('\0'); } catch { } return comm.startsWith(DAEMON_COMM) || argv.some((a) => DAEMON_ARGV.test(a)); };
   const end = (id) => { if (id && id.pid > 0 && id.pid !== process.pid && !hit.has(id.pid) && PI.signalIdentity(id, signal, { procRoot }).ok) hit.set(id.pid, id); };
-  try { const fp = Number(fs.readFileSync(path.join(r, 'state', 'agentd.pid'), 'utf8').trim()); const id = PI.identityOf(fp, { procRoot }); if (id && named(fp)) end(id); } catch { }
+  // 主开发 r6091 M2: no branch for the root's pid FILE — a number read from a file is never an identity, and a name is no root (a real
+  // hub's own device daemon carries that name): the rooted scan below finds every daemon of this root, by its own mark AND its name
   for (let k = 0; k < passes; k++) {
     if (k) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, settleMs);
     let pids = []; try { pids = fs.readdirSync(procRoot).filter((d) => /^\d+$/.test(d)).map(Number); } catch { return [...hit]; }
@@ -1568,7 +1575,7 @@ export function endDaemonsAndWait(root, { signal = 'SIGTERM', timeoutMs = 5000, 
     return pids.every(goneOne);
   };
   const ids = endDaemonIdsOf(root, { signal, procRoot }), pids = ids.map((x) => x.pid);
-  const PI = require('../src/proc-identity.js');
+  const PI = rootedEndJudge('endDaemonsAndWait');
   let killed = false;
   if (!waitGone(pids)) { killed = true; for (const id of ids) PI.signalIdentity(id, 'SIGKILL', { procRoot }); } // the same identities, read again at the signal (主开发 r5980)
   return { pids, gone: waitGone(pids), killed };

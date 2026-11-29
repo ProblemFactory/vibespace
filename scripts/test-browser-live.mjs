@@ -1582,7 +1582,7 @@ async function ephemeralLeg({ tag, mutate = false, clientPrefix = false, away = 
     try { srv2.kill('SIGKILL'); } catch { }
     // the leg's sessions outlive a SIGKILLed server by design (dtach) — end every process under this leg's scratch root
     // (dtach masters, the wrapper, the fake claude, the fake browser daemons): a suite ends what it starts
-    try { execFileSync('pkill', ['-KILL', '-f', R2 + '/'], { stdio: 'ignore' }); } catch { /* none left */ }
+    endIds(procIds((d) => fs.readFileSync(`/proc/${d}/cmdline`, 'utf8').replace(/\0/g, ' ').includes(R2 + '/')), 'SIGKILL'); // 主开发 r6091 (a): the pattern end onto the scan and the identity end
     // …and every process whose ENVIRONMENT names this leg's root: a fake daemon's cmdline is a bare `sleep 600`, which the
     // pattern above never matched (the control leg leaked one per run — found by the scratch reaper's dry run, lane H verify r1)
     endIds(procIds((d) => fs.readFileSync(`/proc/${d}/environ`, 'utf8').includes(R2 + '/')), 'SIGKILL'); // by identity (主开发 r5980)

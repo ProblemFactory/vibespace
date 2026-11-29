@@ -50,7 +50,7 @@ import crypto from 'node:crypto';
 import { spawn, execFileSync, execFile } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { scratch, freePort, ONBOARDED_SOURCE, vncEnv, endRootedProcesses, relayBroadcastJs, CHROME_QUIET, driverArgs, chromeNamesProgram } from './scratch.mjs';
-import { idOf, endId, endIds, procIds } from './lib/ends-by-identity.mjs'; // 主开发 r5980: a suite signals a process only by its pid AND its start time
+import { endId, endIds, procIds } from './lib/ends-by-identity.mjs'; // 主开发 r5980: a suite signals a process only by its pid AND its start time
 import { DRIVER } from './scratch.mjs';   // the ONE sentence a driver-less skip begins with (主开发 r2095)
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
@@ -269,8 +269,8 @@ async function chromeOf(dir) {
   const d = await api('GET', '/api/browser/profiles');
   const b = d.json && d.json.browsers && d.json.browsers[PID];
   const pid = b && b.browser && Number(b.browser.pid) > 0 && fs.existsSync(`/proc/${b.browser.pid}`) ? Number(b.browser.pid) : null;
-  // its identity: the hub's own record of that Chrome (pid + start time), else its start read as the hub names it (主开发 r5980)
-  const id = pid ? (b.browser.starttime != null ? { pid, starttime: b.browser.starttime } : idOf(pid)) : null;
+  // its identity: the hub's own record of that Chrome — pid AND start time; a record with no start is never signalled (主开发 r6091 M3)
+  const id = pid && b.browser.starttime != null ? { pid, starttime: b.browser.starttime } : null;
   return { port, pid, id, state: b ? b.state : null };
 }
 const targetsOf = async (port) => { try { return (await (await fetch(`http://127.0.0.1:${port}/json/list`)).json()).filter((t) => t.type === 'page').map((t) => t.url); } catch { return null; } };
@@ -447,6 +447,7 @@ ok(await E.clickSel(rowBtn), 'Browse yourself on the re-opened browser (the row)
 const w3 = await until(() => E.h('if (!L) return null; const s = L.state(); return s.mode === "takeover" && s.mine && s.frames >= 1 ? true : null;').catch(() => null), 40000, 200);
 ok(!!w3, 'his window drives');
 const cr0 = await chromeOf(DIR);
+ok(!cr0.pid || !!cr0.id, 'the hub\'s record of its Chrome carries a start time — a record with no start is never signalled (no identity, no signal)', cr0);
 if (cr0.id) endId(cr0.id, 'SIGKILL');
 const healed = await until(async () => { const c = await chromeOf(DIR); return c.pid && c.pid !== cr0.pid && c.state === 'ready' ? c : null; }, 30000, 250);
 ok(!!(cr0.pid && healed), `his Chrome (pid ${cr0.pid}) killed — the tick healed the browser (a new Chrome pid ${healed && healed.pid})`);

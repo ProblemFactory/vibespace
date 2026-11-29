@@ -289,6 +289,11 @@ console.log('— the kill law in a suite: by pid AND start time, read again at t
   ok(E.killLawCensus([['scripts/test-planted-new.mjs', P.outsideNew]], {}).over.length === 1 && E.killLawCensus([['scripts/test-planted-new.mjs', P.outsideNew]], { 'scripts/test-planted-new.mjs': 1 }).over.length === 0, 'CONTROL: outside the ring, a NEW number signal (a pid read from a file) is red; held by its row it is not');
   ok(E.killLawCensus([['scripts/test-planted-new.mjs', P.outsideHandle]], {}).over.length === 0 && E.signalSites(P.outsideHandle).every((x) => x.cls === 'handle'), 'a signal through the suite\'s own spawn handle (its pid off the handle, or child.kill) is not the law\'s class');
   ok(E.killLawCensus([['scripts/test-planted-new.mjs', '']], { 'scripts/test-planted-new.mjs': 2 }).under.length === 1, 'CONTROL: a suite cured below its row is red until the row is lowered (the ratchet only falls)');
+  // 主开发 r6091 M1: THE LAW'S CLASS WHATEVER ITS SHAPE — one argument (SIGTERM by default), a pid read inline through nested calls, a tool
+  // started to end processes; each in a ring suite is RED
+  for (const [form, text] of [['one argument', P.ringOneArg], ['a pid read inline from its file', P.ringInline], ['a started pkill', P.ringTool]]) {
+    ok(E.killLawCensus([['scripts/test-planted-real.mjs', text]]).ringSites.length === 1, `CONTROL: a ring suite that signals by ${form} is named — RED`);
+  }
 }
 
 fs.rmSync(tmp, { recursive: true, force: true });

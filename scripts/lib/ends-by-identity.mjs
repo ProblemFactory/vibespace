@@ -35,7 +35,10 @@ export function endChild(child, signal = 'SIGKILL', { group = false } = {}) {
   try { return child.kill(signal) ? { ok: true, target: child.pid } : { ok: false, why: 'gone' }; } catch { return { ok: false, why: 'gone' }; }
 }
 
-/** The processes a scan finds — `judge(pid)` true — as identities: the start read before the judgment and after it must agree. */
+/** The processes a scan finds — `judge(pid)` true — as identities: the start read before the judgment and after it must agree.
+ *  A JUDGE NEVER TESTS A BARE NAME (主开发 r6091 (c)): it tests what only this run made — a scratch path, a namespace or a mark of its
+ *  own — because the scan reads every process of this user, a real hub's and its conversations' among them, and only this process
+ *  itself is skipped (its parent and ancestors are judged like any other). */
 export function procIds(judge, { procRoot = '/proc', self = process.pid } = {}) {
   const out = [];
   let names = []; try { names = fs.readdirSync(procRoot); } catch { return out; }
@@ -64,16 +67,35 @@ export function procIds(judge, { procRoot = '/proc', self = process.pid } = {}) 
 // is bound in that file to a spawn / fork / execFile / exec call: the handle's own pid, unreaped while the handle has no exit),
 // an existence probe (signal 0), or the identity ends (endId / endIds / endChild here, scratch.mjs's rooted ends).
 export const REAL_DRIVER_RE = new RegExp(["\\{[^}]*\\bDRIVER\\b[^}]*\\} from '\\./scratch\\.mjs'", 'VS_AGENT_BROWSER' + '_BIN', 'binary' + 'Resolver\\('].join('|'));
-const KILL_RE = /process\.kill\(\s*([^,()]+(?:\([^()]*\))?[^,()]*)\s*,\s*([^)]+)\)/g;
 const SPAWNED_RE = /\b(\w+)\s*=\s*(?:await\s+)?(?:[\w.]+\.)?(?:spawn|fork|execFile|exec)\s*\(/g;
-/** The signal sites of one file's text: [{ text, cls: 'number' | 'handle' }] (signal 0 is no site). PURE. */
+// a child process started to END processes by a number or a pattern is a site too (主开发 r6091 M1)
+const TOOL_RE = /\b(?:exec|execSync|execFile|execFileSync|spawn|spawnSync)\(\s*(['"`])\s*(?:kill|pkill|killall|fuser)\b/g;
+/** The arguments of a call whose `(` ends at `i` (exclusive): split at its top-level commas, brackets balanced, quotes skipped. */
+function argsAt(t, i) {
+  const out = []; let depth = 0, cur = '', q = null;
+  for (let j = i; j < t.length; j++) {
+    const c = t[j];
+    if (q) { cur += c; if (c === '\\') { cur += t[j + 1] || ''; j++; } else if (c === q) q = null; continue; }
+    if (c === "'" || c === '"' || c === '`') { q = c; cur += c; continue; }
+    if (c === '(' || c === '[' || c === '{') { depth++; cur += c; continue; }
+    if (c === ')' || c === ']' || c === '}') { if (depth === 0) { out.push(cur.trim()); return out; } depth--; cur += c; continue; }
+    if (c === ',' && depth === 0) { out.push(cur.trim()); cur = ''; continue; }
+    cur += c;
+  }
+  return out;
+}
+/** The signal sites of one file's text: [{ text, cls: 'number' | 'handle' }] — EVERY `process.kill(` whatever its shape (one argument
+ *  — SIGTERM by default — or a pid read inline through nested calls), and every started kill / pkill / killall / fuser. Not a site:
+ *  the zero probe; the pid off a child handle bound in that file to a spawn / fork / execFile / exec ('handle'). PURE. */
 export function signalSites(text) {
   const t = String(text), spawned = new Set([...t.matchAll(SPAWNED_RE)].map((m) => m[1])), out = [];
-  for (const m of t.matchAll(KILL_RE)) {
-    if (m[2].trim() === '0') continue;
-    const a = m[1].replace(/\s+/g, '').replace(/^-/, ''), h = /^(\w+)\.pid$/.exec(a);
-    out.push({ text: m[0].slice(0, 80), cls: h && spawned.has(h[1]) ? 'handle' : 'number' });
+  for (const m of t.matchAll(/process\.kill\(/g)) {
+    const a = argsAt(t, m.index + m[0].length);
+    if (a.length >= 2 && a[1] === '0') continue;
+    const first = String(a[0] || '').replace(/\s+/g, '').replace(/^-/, ''), h = /^(\w+)\.pid$/.exec(first);
+    out.push({ text: t.slice(m.index, m.index + 80), cls: h && spawned.has(h[1]) ? 'handle' : 'number' });
   }
+  for (const m of t.matchAll(TOOL_RE)) out.push({ text: t.slice(m.index, m.index + 80), cls: 'number' });
   return out;
 }
 /** The census over `files` ([[rel, text]]) against `debt` ({rel: count}): → { ring, ringSites, counts, over, under }. PURE. */
@@ -98,4 +120,7 @@ export const PLANTED = Object.freeze({
   ringCured: DOOR_IMPORT + "endId({ pid: rec.pid, starttime: rec.starttime }, 'SIGKILL');\ntry { process.kill(rec.pid, 0); } catch { }\n",
   outsideNew: "const pid = Number(fs.readFileSync(f, 'utf8'));\nprocess.kill(pid, 'SIGTERM');\n",
   outsideHandle: "const c = spawn('sleep', ['9']);\nprocess.kill(c.pid, 'SIGTERM');\nc.kill('SIGKILL');\n",
+  ringOneArg: DOOR_IMPORT + "process.kill(rec.pid);\n",                                                         // SIGTERM by default
+  ringInline: DOOR_IMPORT + "process.kill(Number(fs.readFileSync(path.join(root, 'state', 'agentd.pid'), 'utf8')), 'SIGKILL');\n",
+  ringTool: DOOR_IMPORT + "execFileSync('pkill', ['-KILL', '-f', root + '/'], { stdio: 'ignore' });\n",
 });

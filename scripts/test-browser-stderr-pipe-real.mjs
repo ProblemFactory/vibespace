@@ -71,11 +71,13 @@ async function launch(name, extra) {
   const o = ab(env, ['open', 'about:blank']);
   if (!o.ok) return { ok: false, error: o.out.slice(0, 400) };
   let dpid = null; try { dpid = JSON.parse(ab(env, ['session', 'info', '--json']).out.trim().split('\n').pop()).data.pid; } catch { }
+  const did = dpid ? idOf(dpid) : null; // its identity, read where the pid is learned (the round's should, r6091)
   let cpid = null;
   try { for (const l of execFileSync('ps', ['-o', 'pid=,comm=', '--ppid', String(dpid)], { encoding: 'utf8' }).split('\n')) { const m = /^\s*(\d+)\s+chrome$/.exec(l); if (m) { cpid = Number(m[1]); break; } } } catch { }
+  const cid = cpid ? idOf(cpid) : null; // …and its Chrome's, right after the listing that named it
   const port = Number(String(fs.readFileSync(path.join(env.AGENT_BROWSER_PROFILE, 'DevToolsActivePort'), 'utf8')).split('\n')[0]);
   ab(env, ['eval', SPAM], 15000);
-  const it = { ok: true, env, dpid, cpid, did: dpid ? idOf(dpid) : null, cid: cpid ? idOf(cpid) : null, port, t0: Date.now() }; // the identities, read as the pids are learned
+  const it = { ok: true, env, dpid, cpid, did, cid, port, t0: Date.now() };
   ended.push(it);
   return it;
 }
