@@ -1142,8 +1142,10 @@ function escapedOf() { // started after us, outside our group, carrying the job'
   const out = [], kept = keptTest(), anc = keptAncestors();   // B-2c5c: a hub started inside the job carries the job's mark — never an escapee
   let ents = [];
   if (!MARK) return out;
+  const tl = Date.now();   // B-1217 (主开发 r5932 (e)): what a CUT scan cost the stop — the machine's listing, its stat reads, its wall — is said with its cut
   try { ents = fs.readdirSync('/proc').filter((e) => /^\d+$/.test(e)).sort((a, b) => Number(b) - Number(a)); } catch (err) { out.none = (err && err.code) || 'error'; return out; }   // newest pid first: inside the bound on a busy machine; B-d8f4 (10): a listing that failed — said by the stop, with its errno
   const t0 = Date.now(), again = [], endingSeen = new Set();   // r4302: what read ENDING is looked at once more at the end
+  let reads = 0;   // B-1217 (e): the stat reads of this scan's first pass
   // B-d8f4 (主开发 r2215): the engine's rule by ONE text (envOf, the shipped twin) — a process in uninterruptible sleep never read, an exec's
   // empty window unread, a kernel thread or a start with no environment none; what read unread for a moment is read ONCE more at the
   // end, inside the bound; still unread is COUNTED (`out.unread`) and said — never silently «not carrying». A refusal (another user's
@@ -1157,7 +1159,7 @@ function escapedOf() { // started after us, outside our group, carrying the job'
   for (const e of ents) {
     if (!/^\d+$/.test(e) || Number(e) === process.pid) continue;
     if (Date.now() - t0 > 250) { out.cut = true; break; }   // B-7ca1 (its read): bounded — what a cut scan did not read is neither stopped nor counted (the engine's own bounded scan backs a force)
-    const r = statOf(e);
+    const r = statOf(e); reads++;
     if (!r || r[0] === 'Z' || Number(r[2]) === process.pid || Number(r[19]) < stamp.starttime) continue;
     if ((kept && kept(e)) || anc.has(Number(e))) continue;
     look(e, r, false);
@@ -1166,6 +1168,7 @@ function escapedOf() { // started after us, outside our group, carrying the job'
   // and a kept hub by a FRESH test (the first pass's memo was made from a command line read empty inside the exec: a hub mid-exec passed)
   const kept2 = again.length ? keptTest() : null, anc2 = again.length ? keptAncestors() : null;
   for (const e of again) { if (Date.now() - t0 > 250) { if (endingSeen.has(e)) out.ending = (out.ending || 0) + 1; else out.unread = (out.unread || 0) + 1; continue; } const r = statOf(e); if (!r || r[0] === 'Z' || Number(r[2]) === process.pid || Number(r[19]) < stamp.starttime || (kept2 && kept2(e)) || anc2.has(Number(e))) continue; look(e, r, true); }
+  if (out.cut) { out.listed = ents.length; out.reads = reads; out.ms = Date.now() - tl; }   // B-1217 (e): a cut scan's cost, said with it
   return out;
 }
 async function drainGroup() {
@@ -1179,7 +1182,7 @@ async function drainGroup() {
     const ww = walkWords({ unreadable: o && o.unread, ending: o && o.ending });   // r4324: the walk's words from the ONE builder (the twin's); this scan reads no owner — `others` not given
     if (ww.unread && !saidUnread) { saidUnread = true; sayOwn(`[job-wrapper] stop: its scan for what left its group could not read ${ww.unread} twice — what they carry is unknown: they may be left running\n`); }   // B-d8f4 (r2215): said, never silently «not carrying»
     if (ww.stillEnding && !saidEnding) { saidEnding = true; sayOwn(`[job-wrapper] stop: its scan for what left its group met ${ww.stillEnding}\n`); }   // r4302: said by its true word, never «could not read», never silently
-    if (o && o.cut && !saidCut) { saidCut = true; sayOwn(`[job-wrapper] stop: its scan for what left its group read only part of the processes (past 250 ms) — what it did not read may be left running\n`); }
+    if (o && o.cut && !saidCut) { saidCut = true; sayOwn(`[job-wrapper] stop: its scan for what left its group read only part of the processes (past 250 ms) — what it did not read may be left running (the machine listed ${o.listed} processes; ${o.reads} read in ${o.ms} ms)\n`); }   // B-1217 (e): its cost, so a busy machine's cut shows why
     if (o && o.none && stopping && !saidNone) { saidNone = true; const why = o.none === 'ENOENT' ? 'this machine has no process file system (/proc)' : `it could not list the processes in /proc (${o.none})`; sayOwn(`[job-wrapper] stop: ${why} — what left its group cannot be found, and may be left running\n`); }
   };
   sayScan(out);

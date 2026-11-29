@@ -45,7 +45,7 @@ const scan = (src, rows, { msPerStat = 1 } = {}) => {
   };
   const statOf = (pid) => { clock.t += msPerStat; stats.push(Number(pid)); const r = placed.get(Number(pid)); return r ? statRow(r.state, r.pgrp, r.start) : null; };
   const out = build(src)(fsStub, statOf, MARK, MARK_RUN, { starttime: START }, { pid: WPID }, () => null, () => [], { now: () => clock.t })();
-  return { out: out.map(([pid, start, run]) => ({ pid, start, run })), cut: !!out.cut, none: out.none || null, reads, blocked, stats: stats.length };
+  return { out: out.map(([pid, start, run]) => ({ pid, start, run })), cut: !!out.cut, none: out.none || null, reads, blocked, stats: stats.length, cost: out.cut ? { listed: out.listed, reads: out.reads, ms: out.ms } : null };
 };
 const env = (marked, run = false) => ['PATH=/usr/bin', ...(marked ? [MARK] : []), ...(run ? [MARK_RUN] : [])].join('\0');
 /** a busy machine: n processes started after the wrapper, outside its group, none of them the job's */
@@ -73,6 +73,13 @@ try {
     okP(s.cut && s.stats > 200 && s.stats < 300 && !s.out.some((r) => r.pid === 90000), `a scan past its bound stops and says it was cut (${s.stats} of 1001 read at 1 ms a stat read) — the escapee it never reached is not in its answer (neither stopped nor counted)`, { cut: s.cut, read: s.stats });
     const red = scan(anchored(WRAP, '    if (Date.now() - t0 > 250) { out.cut = true; break; }', '', 'red-no-bound'), rows);
     okP(!red.cut && red.stats === 1001, 'RED: no bound — the scan reads every process (1001) whatever it costs the stop, and says nothing', { cut: red.cut, read: red.stats });
+    // B-1217 (主开发 r5932 (e)): A CUT SAYS WHAT IT COST — the machine's listing (1001 processes), the stat reads it made and its wall —
+    // so a busy machine's cut (the 26.04 runner's, on both tries) shows why; the words carry the three
+    const c = s.cost || {};
+    okP(c.listed === 1001 && c.reads === s.stats && c.ms >= 250 && c.ms <= 260, `a cut scan answers its cost: ${c.listed} listed, ${c.reads} read, ${c.ms} ms (the handed clock's)`, c);
+    okP(WRAP.includes("may be left running (the machine listed ${o.listed} processes; ${o.reads} read in ${o.ms} ms)"), 'the wrapper\'s cut line says them (its stop journal, the job\'s own log)', null);
+    const red2 = scan(anchored(WRAP, /^ {2}if \(out\.cut\) \{ out\.listed = ents\.length;.*\n/m, '', 'red-no-cost'), rows);
+    okP(red2.cut && red2.cost && red2.cost.listed === undefined, 'RED: a cut that keeps no cost — the line would say «undefined processes» (the release\'s cut said nothing of its cost)', red2.cost);
   }
 
   console.log('§3 NEWEST FIRST: an escapee started after the wrapper is found inside the bound on a busy machine');
