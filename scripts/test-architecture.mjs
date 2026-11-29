@@ -2540,19 +2540,36 @@ await section(async () => {
     const r4 = pl(head + launch() + `const target = await until(async () => (await (await fetch(\`${U('CDP_PORT')}\`)).json()).find((t) => t.type === 'page'), 20000, 250);\n`);
     const r5 = pl(head + launch() + `for (let i = 0; i < 120; i++) { try { await (await fetch(\`${U('CDP_PORT')}\`)).json(); break; } catch { await sleep(250); } }\nconst tgt = await (await fetch(\`http://127.0.0.1:\${CDP_PORT}/json/new?about:blank\`, { method: 'PUT' })).json();\n`);
     const r6 = pl(head + "import { waitPageTarget } from './cdp-page-target.mjs';\n" + launch() + 'const t = await waitPageTarget(CDP_PORT, { polls: 40 });\nconst u = await waitPageTarget(CDP_PORT);\n');
+    const r8 = pl(head + `async function launchChrome() { const chrome = spawn(CHROME, ['--x', \`${P}=\${CDP_PORT}\`]); for (let i = 0; i < 120; i++) { try { await (await fetch(\`${U('CDP_PORT')}\`)).json(); break; } catch { await sleep(250); } } return chrome; }\nawait launchChrome();\n`);
     const r7 = pl(head + `const chrome = spawn(CHROME, ['--headless=new', '${P}=' + CDP_PORT], { stdio: 'ignore' });\n` + loop1);
     ok(!!r4.moved && /const target = await waitPageTarget\(CDP_PORT, \{ polls: 80, everyMs: 250, child: chrome \}\);/.test(r4.text) && !!r5.moved && /^await waitBrowserTarget\(CDP_PORT, \{ polls: 120, everyMs: 250, child: chrome \}\);$/m.test(r5.text) && /json\/new/.test(r5.text)
       && !!r6.moved && /waitPageTarget\(CDP_PORT, \{ polls: 40, child: chrome \}\)/.test(r6.text) && /waitPageTarget\(CDP_PORT, \{ child: chrome \}\)/.test(r6.text)
-      && !!r7.moved && /const chrome = launchChrome\(CHROME, \['--headless=new', /.test(r7.text) && /target = await waitPageTarget\(CDP_PORT, \{ polls: 120, everyMs: 250, child: chrome \}\);/.test(r7.text),
-      '§47i THE MOVE: until(fn, 20000, 250) → waitPageTarget with 80 polls; the own endpoint loop → waitBrowserTarget (its /json/new tab untouched); the door\'s waiter without the child → `child: <its launch>` (in its options, or new ones); a switch joined with + pairs its launch and its wait by the same port expression', [r4.text || r4.why, r5.text || r5.why, r6.text || r6.why, r7.text || r7.why]);
+      && !!r7.moved && /const chrome = launchChrome\(CHROME, \['--headless=new', /.test(r7.text) && /target = await waitPageTarget\(CDP_PORT, \{ polls: 120, everyMs: 250, child: chrome \}\);/.test(r7.text)
+      && !!r8.moved && /const chrome = doorLaunchChrome\(CHROME, \[/.test(r8.text) && /import \{ launchChrome as doorLaunchChrome, waitBrowserTarget \} from '\.\/cdp-page-target\.mjs';/.test(r8.text) && /async function launchChrome\(\)/.test(r8.text) && M.planFile(r8.text, { acorn }).moved === false && /no spawn launch/.test(M.planFile(r8.text, { acorn }).why || ''),
+      '§47i THE MOVE: until(fn, 20000, 250) → waitPageTarget with 80 polls; the own endpoint loop → waitBrowserTarget (its /json/new tab untouched); the door\'s waiter without the child → `child: <its launch>` (in its options, or new ones); a switch joined with + pairs its launch and its wait by the same port expression; a suite that holds its own launchChrome gets the door\'s under an alias (doorLaunchChrome)', [r4.text || r4.why, r5.text || r5.why, r6.text || r6.why, r7.text || r7.why, r8.text || r8.why]);
     const left = {
       spawnSync: head + `const r = spawnSync(CHROME, ['${P}=9', '--dump-dom', 'x']);\n`,
       wrapped: head + `const c = spawn('/bin/sh', ['-c', 'exec "$0" "$@"', CHROME, \`${P}=\${CDP_PORT}\`]);\n`,
       unnamed: head + `procs.push(spawn(CHROME, [\`${P}=\${CDP_PORT}\`]));\n`,
-      otherWait: head + launch() + `let target = null; while (!target) { target = (await (await fetch(\`${U('CDP_PORT')}\`)).json()).find((t) => t.type === 'page' && t.url === 'x'); await sleep(100); }\n`,
+      notAsync: head + `function go(p) { const chrome = spawn(CHROME, ['--x', \`${P}=\${p}\`]); return chrome; }\n`,
+      portZero: head + `const chrome = spawn(CHROME, ['--x', '${P}=0']);\n`,
+      fenced: head + launch() + `// a leg about its DevTools port before it is up: ECONNREFUSED is the reading\nconst tabs = async () => (await (await fetch(\`${U('CDP_PORT')}\`)).json());\n`,
       otherPort: head + launch() + `const t = await until(async () => (await (await fetch(\`${U('OTHER')}\`)).json()).find((t) => t.type === 'page'), 20000, 250);\n`,
     };
     const why = Object.entries(left).map(([k, s2]) => [k, pl(s2)]);
+    // r6023 THE GENERAL FORM: a launch no form above hands — its own wait (a tab it picks, a helper) KEPT, the door's wait ADDED on its line
+    const gSrc = head + launch() + `let target = null; while (!target) { target = (await (await fetch(\`${U('CDP_PORT')}\`)).json()).find((t) => t.type === 'page' && t.url === 'x'); await sleep(100); }\n`, rG = pl(gSrc);
+    const gHelper = head + launch() + `const targets = async () => (await (await fetch(\`${U('CDP_PORT')}\`)).json()).filter((x) => x.type === 'page');\n`, rH = pl(gHelper);
+    ok(!!rG.moved && rG.text.split('\n').length === gSrc.split('\n').length && /const chrome = launchChrome\(CHROME, \[[^\n]*\); await waitBrowserTarget\(CDP_PORT, \{ child: chrome \}\);\n/.test(rG.text) && /while \(!target\)/.test(rG.text)
+      && !!rH.moved && /await waitBrowserTarget\(CDP_PORT, \{ child: chrome \}\);/.test(rH.text) && /const targets = async/.test(rH.text) && M.planFile(rG.text, { acorn }).moved === false,
+      '§47i THE GENERAL FORM (r6023): a launch no form hands keeps its OWN wait (a tab it picks, a helper) and gets the door\'s wait on its own line, after its statement — no line moved, a second plan empty', [rG.text || rG.why, rH.text || rH.why]);
+    ok(/THE FENCE/.test((why.find(([k]) => k === 'fenced') || [, {}])[1].why || '') && /not async/.test((why.find(([k]) => k === 'notAsync') || [, {}])[1].why || '') && /port 0/.test((why.find(([k]) => k === 'portZero') || [, {}])[1].why || ''),
+      '§47i THE GENERAL FORM\'s LIMITS: a suite whose text reads the browser before it is ready on purpose is FENCED out by name (r6023 (2)); a launch in a function that is not async, and a launch on port 0 (its port read from a file), are left by name', Object.fromEntries(why));
+    const notFence = ['// the dialog is not open yet', 'const t = await fetch(url); // the tab\'s socket did not open', '// a session with no browser, a refused port of the viewer',
+      "// cdp-154: Chrome 154's two whole-browser SETTERS are method_refused", "await cdp('Fetch.failRequest', { requestId: id, errorReason: 'ConnectionRefused' });", '// the CDP verb is refused by the mediation',
+      "if (/exited early|DevToolsActivePort|crash|exit code|Missing X server|cannot open display/i.test(out)) skip('the product browser did not launch');"].filter((x) => M.PRE_READY.test(x));
+    ok(notFence.length === 0 && M.PRE_READY.test('// its DevTools endpoint is not yet open: the leg reads the refusal') && M.PRE_READY.test('// started before the browser is ready, on purpose') && M.PRE_READY.test('// /json/version before it is up: ECONNREFUSED is the leg'),
+      '§47i THE FENCE names the browser\'s OWN start only — a dialog, a tab\'s socket or a product port «not open» is not it (the first dry run fenced ten such words); its DevTools endpoint refused or not yet open, or a start before the browser is ready, is', notFence);
     ok(why.every(([, x]) => !x.moved && typeof x.why === 'string' && x.why.length > 0) && M.planFile(r2.text, { acorn }).moved === false,
       `§47i LEFT, each with its reason — ${why.map(([k, x]) => `${k}: ${x.why}`).join(' · ')}; a second plan over a moved text plans nothing`);
     const DRY = M.plan(process.cwd(), { acorn, door: D.doorCensus(process.cwd(), { store: c, acorn }) });

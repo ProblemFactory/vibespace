@@ -34,6 +34,15 @@ const kidsOf = (n) => { const out = []; for (const k of Object.keys(n)) { if (k 
 const walk = (n, f, up = []) => { if (!n || typeof n.type !== 'string') return; f(n, up); const next = [...up, n]; for (const k of kidsOf(n)) walk(k, f, next); };
 const FNS = new Set(['FunctionDeclaration', 'FunctionExpression', 'ArrowFunctionExpression']);
 const SLEEPS = /^(sleep|delay|pause|nap|wait)$/;
+/** THE FENCE (主开发 r6023 (2)), by fixed strings: a suite that reads ITS OWN BROWSER before it is ready ON PURPOSE (a leg about its
+ *  DevTools endpoint refused or not yet open, a start raced against the browser by design) — awaiting the browser's start at its launch
+ *  would turn that scene into another one. The words name the browser's own endpoint (DevTools / CDP / its /json) beside a refusal or a
+ *  «not yet», or the browser's start itself: a dialog, a card, a tab's socket or a product port that is «not open» is NOT the browser's
+ *  start (the first dry run's ten fences were all such words, each read by hand). A suite they name is left out and NAMED, read by hand */
+// (the second dry run fenced three more: a CDP METHOD refused by the product's mediation, a Fetch.failRequest with ConnectionRefused, a
+// «CDP verb is refused» — words about CDP calls, not about the browser's endpoint before it is up: the words below name the ENDPOINT;
+// the fourth fenced a product launch's failure words, «cannot open display» read as «not open»: «not» is a word of its own)
+export const PRE_READY = /(?:DevTools (?:endpoint|port)|DevToolsActivePort|\/json(?:\/version|\/list)?\b)[^\n]{0,80}?(?:ECONNREFUSED|\bnot (?:yet )?(?:open|up|listening|ready))|(?:ECONNREFUSED|\bnot (?:yet )?(?:open|up|listening|ready))[^\n]{0,80}?(?:DevTools (?:endpoint|port)|\/json\b)|before (?:the|its) (?:browser|chrome)(?:'s start)? (?:is )?(?:ready|up|answers|starts)|raced? (?:against|with) (?:the|its) (?:browser|chrome)/i;
 const num = (n) => (n && n.type === 'Literal' && typeof n.value === 'number' ? n.value : null);
 const isId = (n, name) => !!n && n.type === 'Identifier' && (name === undefined || n.name === name);
 const isPagePred = (fn) => {
@@ -158,17 +167,36 @@ export function planFile(src, { acorn, reading = null }) {
     if (parent && parent.type === 'AssignmentExpression' && parent.right === n && isId(parent.left)) child = parent.left.name;
     // WRAPPED (the store census's chromeAt): Chrome's program is an ELEMENT of the argv — the spawned program is a shell or a wrapper
     const wrapped = !!arr && arr.elements.some((e) => !!e && ((e.type === 'Identifier' && /chrom/i.test(e.name)) || (e.type === 'Literal' && /\/(google-)?chrom(e|ium)(-stable|-browser)?$/i.test(String(e.value)))));
-    const x = { call: n, name, child, port, fn: fnAt(n.start), wrapped, isSpawn: (isId(cal) && spawnNames.has(cal.name)) || (cal.type === 'MemberExpression' && name === 'spawn') };
+    // r6023 THE GENERAL FORM's place: the statement the launch stands in, when it is one of a statement list (its parent a block or the module)
+    const si = up.map((a) => a.type).lastIndexOf('VariableDeclaration') >= 0 || up.map((a) => a.type).lastIndexOf('ExpressionStatement') >= 0 ? Math.max(up.map((a) => a.type).lastIndexOf('VariableDeclaration'), up.map((a) => a.type).lastIndexOf('ExpressionStatement')) : -1;
+    const stmt = si > 0 && ['Program', 'BlockStatement', 'StaticBlock'].includes(up[si - 1].type) ? up[si] : null;
+    const x = { call: n, name, child, port, stmt, fn: fnAt(n.start), wrapped, isSpawn: (isId(cal) && spawnNames.has(cal.name)) || (cal.type === 'MemberExpression' && name === 'spawn') };
     (x.isSpawn ? launches : other).push(x);
   });
-  if (other.some((o) => o.name !== 'launchChrome' && o.name !== 'startChrome')) { const o = other.find((y) => y.name !== 'launchChrome' && y.name !== 'startChrome'); return { moved: false, why: `a launch by ${o.name || 'a call'}() at line ${o.call.loc.start.line} — no child back from it (by hand)` }; }
+  // the door's launchers under any name the file binds them by (an alias too: a second plan over a moved text meets its own doorLaunchChrome)
+  const doorImpL = ast.body.find((n) => n.type === 'ImportDeclaration' && /^\.\/cdp-page-target\.mjs$/.test(n.source.value));
+  const doorLaunchers = new Set(['launchChrome', 'startChrome', ...(doorImpL ? doorImpL.specifiers.filter((x) => x.type === 'ImportSpecifier' && /^(launchChrome|startChrome)$/.test(x.imported.name)).map((x) => x.local.name) : [])]);
+  if (other.some((o) => !doorLaunchers.has(o.name))) { const o = other.find((y) => !doorLaunchers.has(y.name)); return { moved: false, why: `a launch by ${o.name || 'a call'}() at line ${o.call.loc.start.line} — no child back from it (by hand)` }; }
   if (!launches.length) return { moved: false, why: 'no spawn launch the tool can read (by hand)' };
   for (const l of launches) {
     if (l.wrapped) return { moved: false, why: `a WRAPPED launch at line ${l.call.loc.start.line} (its program is not Chrome)` };
     if (!l.child) return { moved: false, why: `the launch at line ${l.call.loc.start.line} gives its child to no named variable (the waiter could not be handed it)` };
   }
   const edits = [], what = [], need = new Set(['launchChrome']);
-  for (const l of launches) edits.push({ start: l.call.callee.start, end: l.call.callee.end, text: 'launchChrome' });
+  // A NAME THE FILE ALREADY HOLDS (the fourth dry run: a suite's own `async function launchChrome()`): the door's function is imported
+  // under an alias (door<Name>) and called by it — never a second declaration of one name (the proof's parse refused it)
+  const doorImp0 = ast.body.find((n) => n.type === 'ImportDeclaration' && /^\.\/cdp-page-target\.mjs$/.test(n.source.value));
+  const ours = new Map(doorImp0 ? doorImp0.specifiers.filter((x) => x.type === 'ImportSpecifier').map((x) => [x.imported.name, x.local.name]) : []);
+  const declared = new Set();
+  walk(ast, (n) => {
+    if ((n.type === 'FunctionDeclaration' || n.type === 'ClassDeclaration') && n.id) declared.add(n.id.name);
+    if (n.type === 'VariableDeclarator' && isId(n.id)) declared.add(n.id.name);
+    if (FNS.has(n.type)) for (const q of n.params) if (isId(q)) declared.add(q.name);
+    if ((n.type === 'ImportSpecifier' || n.type === 'ImportDefaultSpecifier' || n.type === 'ImportNamespaceSpecifier') && !(doorImp0 && doorImp0.specifiers.includes(n))) declared.add(n.local.name);
+  });
+  const N = (name) => ours.get(name) || (declared.has(name) ? 'door' + name[0].toUpperCase() + name.slice(1) : name);
+  for (const nm of ['launchChrome', 'waitPageTarget', 'waitBrowserTarget']) if (N(nm) !== nm && !ours.has(nm) && declared.has(N(nm))) return { moved: false, why: `the file holds both ${nm} and ${N(nm)}: no free name for the door's (by hand)` };
+  for (const l of launches) edits.push({ start: l.call.callee.start, end: l.call.callee.end, text: N('launchChrome') });
   const pair = (port, pos) => {
     const c = launches.filter((l) => l.port === port && l.call.end <= pos && (!l.fn || (l.fn.start <= pos && pos < l.fn.end))).sort((a, b) => b.call.end - a.call.end)[0];
     return c || null;
@@ -204,21 +232,36 @@ export function planFile(src, { acorn, reading = null }) {
     const l = pair(w.p.port, w.n.start);
     if (!l) return { moved: false, why: `its own wait at line ${w.n.loc.start.line} asks a port no launch before it names, in its scope (by hand)` };
     const lines = code.slice(w.n.start, w.n.end).split('\n').length - 1, pad = '\n'.repeat(lines);
-    if (w.kind === 'pageLoop') { edits.push({ start: w.n.start, end: w.n.end, text: `${w.p.x} = await waitPageTarget(${w.p.port}, { polls: ${w.p.n}, everyMs: ${w.p.m}, child: ${l.child} });${pad}` }); need.add('waitPageTarget'); what.push(`its page loop (${w.p.n} × ${w.p.m} ms) → waitPageTarget`); }
-    if (w.kind === 'until') { edits.push({ start: w.n.start, end: w.n.end, text: `waitPageTarget(${w.p.port}, { polls: ${Math.ceil(w.p.t / w.p.m)}, everyMs: ${w.p.m}, child: ${l.child} })${pad}` }); need.add('waitPageTarget'); what.push(`its until (${w.p.t} ms / ${w.p.m} ms) → waitPageTarget`); }
-    if (w.kind === 'browserLoop') { edits.push({ start: w.n.start, end: w.n.end, text: `await waitBrowserTarget(${w.p.port}, { polls: ${w.p.n}, everyMs: ${w.p.m}, child: ${l.child} });${pad}` }); need.add('waitBrowserTarget'); what.push(`its browser loop (${w.p.n} × ${w.p.m} ms) → waitBrowserTarget`); }
+    if (w.kind === 'pageLoop') { edits.push({ start: w.n.start, end: w.n.end, text: `${w.p.x} = await ${N('waitPageTarget')}(${w.p.port}, { polls: ${w.p.n}, everyMs: ${w.p.m}, child: ${l.child} });${pad}` }); need.add('waitPageTarget'); what.push(`its page loop (${w.p.n} × ${w.p.m} ms) → waitPageTarget`); }
+    if (w.kind === 'until') { edits.push({ start: w.n.start, end: w.n.end, text: `${N('waitPageTarget')}(${w.p.port}, { polls: ${Math.ceil(w.p.t / w.p.m)}, everyMs: ${w.p.m}, child: ${l.child} })${pad}` }); need.add('waitPageTarget'); what.push(`its until (${w.p.t} ms / ${w.p.m} ms) → waitPageTarget`); }
+    if (w.kind === 'browserLoop') { edits.push({ start: w.n.start, end: w.n.end, text: `await ${N('waitBrowserTarget')}(${w.p.port}, { polls: ${w.p.n}, everyMs: ${w.p.m}, child: ${l.child} });${pad}` }); need.add('waitBrowserTarget'); what.push(`its browser loop (${w.p.n} × ${w.p.m} ms) → waitBrowserTarget`); }
     handed.add(l);
   }
   const unhanded = launches.filter((l) => !handed.has(l));
+  // r6023 (主开发: THE GENERAL FORM) — a launch no form above hands its child: the suite's OWN wait is kept as it is (it waits for what the
+  // suite waits for — a tab it picks, a page it opens) and the DOOR's wait is ADDED on the launch's own line, after its statement:
+  // `await waitBrowserTarget(<port>, { child: <its child> });` — the law and the time at the door, no line moved. ONLY where it can stand:
+  // the launch a statement of its own in an ASYNC scope (or the module's), its port a FIXED expression (port 0 reads a port file: by hand).
+  // THE FENCE (r6023 (2)) first: a suite whose own text reads the browser BEFORE it is ready on purpose is left out, named, by hand
   if (unhanded.length) {
-    const s = strayWaits[0];
-    return { moved: false, why: s ? `its own wait at line ${s.loc.start.line} is of a form the tool does not read (by hand)` : `the launch at line ${unhanded[0].call.loc.start.line} is waited for by no form the tool reads (by hand)` };
+    const fence = PRE_READY.exec(code);
+    if (fence) return { moved: false, why: `THE FENCE: its text reads the browser before it is ready on purpose («${fence[0]}» at line ${code.slice(0, fence.index).split('\n').length}) — awaiting the start at its launch would change that scene (by hand)` };
+    for (const l of unhanded) {
+      const at = l.call.loc.start.line, stale = strayWaits.find((x) => x.start > l.call.end);
+      if (!l.stmt) return { moved: false, why: `the launch at line ${at} is no statement of its own (inside an expression): the door's wait has no line to stand on (by hand)` };
+      if (l.fn && !l.fn.async) return { moved: false, why: `the launch at line ${at} stands in a function that is not async: no await at its line (by hand)` };
+      if (/^0$|^['"`]?0['"`]?$/.test(String(l.port).trim())) return { moved: false, why: `the launch at line ${at} asks port 0 (its port is read from a file): the port file's waiter, by hand` };
+      edits.push({ start: l.stmt.end, end: l.stmt.end, text: ` await ${N('waitBrowserTarget')}(${l.port}, { child: ${l.child} });` });
+      need.add('waitBrowserTarget');
+      what.push(`the door's wait added on its launch line ${at}${stale ? `, its own wait (line ${stale.loc.start.line}) kept` : ''}`);
+      handed.add(l);
+    }
   }
   // THE IMPORT: join the file's own import of the door, else ride the end of its last import line
   const imports = ast.body.filter((n) => n.type === 'ImportDeclaration');
   const doorImp = imports.find((n) => /^\.\/cdp-page-target\.mjs$/.test(n.source.value));
   const have = new Set(doorImp ? doorImp.specifiers.filter((s) => s.type === 'ImportSpecifier').map((s) => s.imported.name) : []);
-  const add = [...need].filter((n) => !have.has(n));
+  const add = [...need].filter((n) => !have.has(n)).map((n) => (N(n) === n ? n : `${n} as ${N(n)}`));
   if (doorImp && add.length) {
     const specs = doorImp.specifiers.filter((s) => s.type === 'ImportSpecifier');
     if (!specs.length) return { moved: false, why: 'its import of the door is a namespace or a default (by hand)' };
