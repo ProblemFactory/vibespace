@@ -337,11 +337,15 @@ function renderCard(app, root, j, { compact, refresh, archived = false }) {
   const hubNote = j.hubMainDown && j.state === 'down' && !j.desiredUp ? (compact ? t('Not restarted: it ran VibeSpace itself.') : t('Not restarted by itself: its main process was VibeSpace itself, and a restart would start a second one. Start it again if you mean to.'))
     : j.runsHub && /^\d/.test(memoryChip(j, t) || '') ? hubBoundNote(j, t, compact) : '';   // r1610: the compact rail takes a short form; r4564: true to the run's rung (jobs-layout hubBoundNote)
   const pubNote = publishBlockedNote(j, t);   // r3228: a publish the Ports list refused — said on the card
-  if (!compact || j.progress || lastLine || hubNote || pubNote) {
+  // r5305's should (lane bl-proposals): a run whose process record was found TORN keeps its mark on the card while it is live (the
+  // event that said it scrolls away; this does not), compact too
+  const tornNote = j.run && j.run.tornRecord ? (compact ? t('Its process record is torn: Stop it to end that run') : t('Its process record is torn: VibeSpace cannot tell whether that run still runs — Stop it to end that run')) : '';
+  if (!compact || j.progress || lastLine || hubNote || pubNote || tornNote) {
     const l2 = document.createElement('div'); l2.className = 'jobs-card-l2';
     if (lastLine) { const ll = document.createElement('span'); ll.className = 'jobs-lastline'; ll.textContent = lastLine; ll.title = lastLine; l2.appendChild(ll); }
     if (hubNote) { const hn = document.createElement('span'); hn.className = 'jobs-note'; hn.textContent = hubNote; l2.appendChild(hn); }
     if (pubNote) { const pn = document.createElement('span'); pn.className = 'jobs-note'; pn.textContent = pubNote; l2.appendChild(pn); }
+    if (tornNote) { const tn = document.createElement('span'); tn.className = 'jobs-note'; tn.textContent = tornNote; l2.appendChild(tn); }
     if (j.progress) { const pg = document.createElement('span'); pg.className = 'jobs-chip jobs-chip-prog'; pg.textContent = j.progress; l2.appendChild(pg); }
     if (j.runsCount > 1) { const rc = document.createElement('span'); rc.className = 'jobs-chip'; rc.textContent = '×' + j.runsCount; l2.appendChild(rc); }
     for (const p of j.ports || []) { const c = document.createElement('span'); c.className = 'jobs-chip'; c.textContent = ':' + p; l2.appendChild(c); }

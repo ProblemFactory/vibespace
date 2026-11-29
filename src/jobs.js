@@ -4298,8 +4298,12 @@ class JobManager {
    *  replayed; every later asker reads the torn file as unknown, and the way out stays a person's Stop (or rm --orphan) — said once */
   _stampTornLift(job, run, copy) {
     if (this._unreadStopped || this.readOnly || this.jobs.get(job.id) !== job || run.endedAt || job.runs[job.runs.length - 1] !== run) return;
-    const what = `its process record is torn (its bytes kept aside as ${path.basename(String(copy))}) — VibeSpace cannot tell whether that run still runs, so nothing is judged or signalled from it: Stop the job to end that run on purpose, or remove it with --orphan`;
-    this.d.log(`[jobs] ${job.id}: ${what}`); this._touch(job, { what });
+    // r5305's shoulds (lane bl-proposals): the time limit's road in ONE clause (it ends the run through the run's own scope — never from the
+    // torn record; with no scope only a Stop ends it), and a LASTING mark on the run (`tornRecord`): the event ring scrolls, the row keeps
+    // saying it while that run is live (its card's note; the snapshot carries it)
+    const what = `its process record is torn (its bytes kept aside as ${path.basename(String(copy))}) — VibeSpace cannot tell whether that run still runs, so nothing is judged or signalled from it: Stop the job to end that run on purpose, or remove it with --orphan; a time limit still ends it through the run's own scope (with none, only a Stop does)`;
+    run.tornRecord = { at: Date.now(), aside: path.basename(String(copy)) };
+    this.d.log(`[jobs] ${job.id}: ${what}`); this._touch(job, { what });   // the touch marks the store dirty: the mark is written with the jobs' next save
   }
   /** B-f276, the stamp unit (主开发 r5015 (a)): a run the BOOT met with its PROCESS RECORD held, at its LIFT — the boot's own adoption of
    *  it ONCE, then the boot's replay (the start's own door and conditions). NOTHING when the engine ended or owns no lock, the job is gone,
@@ -5626,7 +5630,9 @@ class JobManager {
     // a refusal names the job by ID (lane-redact verify r7): the panel toasts it and the device's toast history (the For-you
     // Notifications tab) keeps every toast — `<name> is already running` outlived the job's "Clear content…" there
     if (['up', 'starting'].includes(job.state)) {   // a live process is never re-judged into 'failed'
-      // the stamp unit (r5291's should, word (b)): a live run whose process record is unknown — the refusal names the way out too
+      // the stamp unit (r5291's should, word (b)): a live run whose process record is unknown — the refusal names the way out too.
+      // r5305's should: this is ONE small synchronous read of pid.json on a person's refused Start of a live job (any live job, healthy too)
+      // — once a press, never on a timer; the same file the 5 s tick reads on the loop for every live job
       const sa = this._runLive(job, run0) ? this._stampAnswer(job) : null;
       if (sa && sa.state === 'unknown') return { error: `${job.id} is already running — its process record could not be read (${sa.code}): Stop it to end that run on purpose (nothing is signalled from that record), then start it again` };
       return { error: `${job.id} is already running` };
@@ -6014,7 +6020,7 @@ class JobManager {
       parkedFor: (job.supervise && job.supervise.parkedAt && job.supervise.parkedFor) || null,
       // r1263: what the card says of a hub-main job — a service not restarted by itself, and (4c) a hub that runs under this job's bound
       hubMainDown: !!job.hubMainDown, runsHub: !!(run && !run.endedAt && this._hubMainOf(run, null)),
-      run: run ? { startedAt: run.startedAt, endedAt: run.endedAt || null, exit: run.exit ?? null, cause: run.cause || null, trigger: run.trigger, lastLine: run.lastLine || '', ...(run.left ? { left: { n: run.left.n, kept: !!run.left.kept, force: !!run.left.force, cleared: run.left.cleared || 0, gone: run.left.gone || 0, escaped: run.left.escaped || 0, outside: run.left.outside || 0, short: run.left.short || 0 } } : {}), ...(M.runEndWords(run) ? { endWords: M.runEndWords(run) } : {}) } : null, // round 5: what it left running / the kill we made
+      run: run ? { startedAt: run.startedAt, endedAt: run.endedAt || null, exit: run.exit ?? null, cause: run.cause || null, trigger: run.trigger, lastLine: run.lastLine || '', ...(run.tornRecord && !run.endedAt ? { tornRecord: { at: run.tornRecord.at || null, aside: String(run.tornRecord.aside || '') } } : {}), ...(run.left ? { left: { n: run.left.n, kept: !!run.left.kept, force: !!run.left.force, cleared: run.left.cleared || 0, gone: run.left.gone || 0, escaped: run.left.escaped || 0, outside: run.left.outside || 0, short: run.left.short || 0 } } : {}), ...(M.runEndWords(run) ? { endWords: M.runEndWords(run) } : {}) } : null, // round 5: what it left running / the kill we made
       runsCount: (job.runs || []).length,
       // triage (§13): the server computes the acknowledgement over the FULL
       // record (the journal above is truncated to 8) — clients read, never derive

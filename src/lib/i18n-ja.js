@@ -16509,4 +16509,6 @@ export default {
   "Tried at the reset; the account is still limited. Next try at {t}, the time its limit states.": "リセット時に試しました。アカウントはまだ制限中です。次の試行は {t}（上限が示す時刻）です。",   // r5879 (bl-windows): the refused try of an account that cannot bill — its chip
   "VibeSpace reads these rows as ONE account: their sign-ins say so, so they share one usage reading.": "VibeSpace はこれらの行を一つのアカウントとして扱います。サインインがそれを示しているので、使用量の読み取りを共有します。",   // lane bl-accounts B-87fd identity (d): the rows one account holds
   "· the same account as {names}": "· {names} と同じアカウント",   // lane bl-accounts B-87fd identity (d)
+  "Its process record is torn: Stop it to end that run": "プロセス記録が壊れています：停止してその実行を終わらせてください",   // r5305 (lane bl-proposals): a run whose process record is torn — its lasting mark on the job's card
+  "Its process record is torn: VibeSpace cannot tell whether that run still runs — Stop it to end that run": "プロセス記録が壊れています：VibeSpace はその実行がまだ続いているか判断できません — 停止してその実行を終わらせてください",   // r5305 (lane bl-proposals): a run whose process record is torn — its lasting mark on the job's card (plain words: no flag, no file name — the event says them)
 };

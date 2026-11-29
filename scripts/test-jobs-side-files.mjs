@@ -503,6 +503,11 @@ const TipRm = cut("    if (unknown && !orphan && !stop) return { error:", "    i
     if (heldAtBoot) await until(() => !jm._stampHolds.size, 'the torn record\'s hold lifted', 3000);
     const copies = fs.readdirSync(path.dirname(w.pidF)).filter((f) => f.startsWith('pid.json.corrupt-')).length;
     const after = { state: j.state, ended: !!run.endedAt, starts: starts.length, said: logs.filter((l) => l.includes('its process record is torn')).length };
+    // r5305's shoulds (lane bl-proposals): the words say the time limit's road in one clause, and the run keeps a LASTING mark its row draws
+    const words = logs.find((l) => l.includes('its process record is torn')) || '';
+    const snap = jm.snapshot(j), mark = run.tornRecord || null;
+    after.clause = /a time limit still ends it through the run's own scope \(with none, only a Stop does\)/.test(words);
+    after.mark = !!(mark && /^pid\.json\.corrupt-/.test(String(mark.aside)) && snap && snap.run && snap.run.tornRecord && snap.run.tornRecord.aside === mark.aside);
     const r = jm.rm(j), kept = jm.jobs.has(w.id);
     const out = { heldAtBoot, copies, after, rm: r && r.error ? String(r.error).slice(0, 200) : r, kept };
     end(jm); return out;
@@ -510,6 +515,7 @@ const TipRm = cut("    if (unknown && !orphan && !stop) return { error:", "    i
   const t8 = await tornBoot(JobManager), t8r = await tornBoot(TipTornLift);
   judged(t8.copies > 0, !!(t8.heldAtBoot && !t8.after.ended && t8.after.state === 'up' && t8.after.starts === 0 && t8.after.said === 1 && t8.kept && /process record could not be read \(torn bytes\)/.test(String(t8.rm))),
     '⑧ (a-torn) r5291: a TORN record at the boot is set aside and NOTHING is judged — the run not ended, nothing started, said once; a removal still refused', t8);
+  ok(!!(t8.after.clause && t8.after.mark), '⑧ (a-torn) r5305: the torn words say the time limit\'s road in one clause (the run\'s own scope; with none, only a Stop), and the run keeps a LASTING mark (tornRecord, its copy\'s name) that the job\'s snapshot carries to its row', t8.after);
   judged(t8r.copies > 0, !!(t8r.after.ended && !t8r.kept), 'RED — the torn lift as a20dcc4b9 had it (a copy): read as an empty record, the run judged ended and a plain removal takes its record', t8r);
   // (a-sweep) r5291's should: a run the boot HOLDS is judged at the hold's lift alone — a sweep tick meanwhile reads nothing of it on the
   // loop. The plant: the record refused at the boot, then readable before the hold's own try; the witness: the boot's refused read
