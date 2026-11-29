@@ -330,7 +330,14 @@ for (const sc of SCENARIOS) {
   if (!good) continue;
   if (sc === 'reauth-drive') ok(A.st.html.includes('mounts-oauth-link') && A.st.html.includes('127.0.0.1:53682') && A.st.html.includes('Sign in with Google'), `${sc}: the re-authorize consent is in flight — the sign-in button, the cross-browser link row and the paste-back box are drawn`);
   if (sc === 'connect-onedrive-consent') ok(A.st.html.includes('mounts-oauth-link') && A.st.html.includes('127.0.0.1:53682'), `${sc}: the consent is in flight — the cross-browser link row and the paste-back box are drawn`);
-  ok(A.st.html === B.st.html, `${sc}: the dialog's outerHTML is identical (${A.st.html.length} chars)`);
+  // B-b589 (主开发 r6115, law 9): the OAuth paste-back box (mounts-dialog.js pasteBack) now wears the «not a sign-in» marks — its
+  // change commits only what a person put there. The pre-extraction blocks never had them: the two sides are compared with those
+  // marks taken out of BOTH, and the box (only it) is pinned to have gained them (one data-1p-ignore more in A than in B where drawn)
+  const B589_MARK = / (?:autocomplete="off"|autocapitalize="off"|autocorrect="off"|data-lpignore="true"|data-1p-ignore="true"|data-bwignore="true"|data-form-type="other")/g;
+  const unmark = (h) => h.replace(B589_MARK, '');
+  const gained = (A.st.html.match(/ data-1p-ignore="true"/g) || []).length - (B.st.html.match(/ data-1p-ignore="true"/g) || []).length;
+  ok(gained === (sc === 'connect-onedrive-consent' || sc === 'reauth-drive' ? 1 : 0), `${sc}: B-b589 — the paste-back box, and nothing else, gained the «not a sign-in» marks (${gained})`);
+  ok(unmark(A.st.html) === unmark(B.st.html), `${sc}: the dialog's outerHTML is identical, the B-b589 marks aside (${A.st.html.length} chars)`);
   if (sc === 'connect-s3-advanced') ok(A.st.pathInputs >= 1 && A.st.pathInputs === B.st.pathInputs && A.st.fieldDrawn, `${sc}: lane path-field — the advanced «Where to put it» row is THE path field in A, the old completion in B (${A.st.pathInputs} / ${B.st.pathInputs} path inputs)`);
   const pa = decodePng(A.png), pb = decodePng(B.png), pc = decodePng(C.png);
   const dAB = diffPixels(pa, pb), dAC = diffPixels(pa, pc);

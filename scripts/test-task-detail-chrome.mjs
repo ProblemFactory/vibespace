@@ -296,17 +296,28 @@ try {
   {
     const ADD = `(${W(ir.id)}).element.querySelector('.task-log-embedded .task-log-add')`;
     const SEARCH = `JS:(${W(ir.id)}).element.querySelector('.task-log-embedded .task-log-search')`;
-    await press(D, `JS:${ADD}`);   // the focus in the box by a press: no key, no input
-    const filled = await D.ev(`(() => { const a = ${ADD}; a.value = 'Vault Password'; a.dispatchEvent(new Event('input', { bubbles: true })); a.dispatchEvent(new Event('change', { bubbles: true })); return { value: a.value, focus: document.activeElement === a, marks: a.getAttribute('autocomplete') + ' ' + a.getAttribute('data-1p-ignore') + ' ' + a.getAttribute('data-lpignore') }; })()`);
-    await press(D, SEARCH);   // the focus leaves the box
-    const left = await D.ev(`(() => ({ value: ${ADD}.value, focus: document.activeElement === ${ADD} }))()`);
+    // THE ACT IS REACHED, a fact (never assumed): the box that took the fill is the box whose blur fired. A rebuild of the tab (a late
+    // tasks-updated of the leg before) can replace the box between the fill and the press — its blur never fires and «no row» would
+    // be vacuous (the release's read showed it: one try made the row, one try's rebuild ate the blur). Such a try is done again on
+    // the new box, at most three times; the check reads the try that was reached. (Its first release read, 25104bb34, showed a try
+    // whose blur reached the box while the release's deferred commit read the box only after the typed words: the two turns below.)
+    let filled = null, left = null, tries = 0;
+    for (; tries < 3 && !(left && left.same && left.blurred); tries++) {
+      const tag = tries + 1;
+      await press(D, `JS:${ADD}`);   // the focus in the box by a press: no key, no input
+      filled = await D.ev(`(() => { const a = ${ADD}; a.__b589 = ${tag}; a.addEventListener('blur', () => { a.__b589blur = ${tag}; }, { once: true }); a.value = 'Vault Password'; a.dispatchEvent(new Event('input', { bubbles: true })); a.dispatchEvent(new Event('change', { bubbles: true })); return { value: a.value, focus: document.activeElement === a, marks: a.getAttribute('autocomplete') + ' ' + a.getAttribute('data-1p-ignore') + ' ' + a.getAttribute('data-lpignore') }; })()`);
+      await press(D, SEARCH);   // the focus leaves the box
+      // a commit the blur scheduled runs after the release AND one more turn (afterPointerUp → setTimeout 0): two turns of the page
+      // here (task boundaries, no clock) and it has READ the box before the person's words replace the fill — the release's row is sure
+      left = await D.ev(`(async () => { await new Promise((r) => setTimeout(r, 0)); await new Promise((r) => setTimeout(r, 0)); const a = ${ADD}; return { value: a.value, focus: document.activeElement === a, same: a.__b589 === ${tag}, blurred: a.__b589blur === ${tag} }; })()`);
+    }
     await typeInto(D, `JS:${ADD}`, '月底核对报销单');   // the person's own words (select-all + typed: they replace the fill)
     await press(D, SEARCH);
     const typedSaved = await until(async () => ((await groupOf(ir.id)).backlog || []).some((b) => b.text === '月底核对报销单'), 10000);
     const fillRows = ((await groupOf(ir.id)).backlog || []).filter((b) => /Vault Password/.test(b.text)).length;
-    console.log('  B-b589, a stand-in fill in the add box: ' + JSON.stringify({ filled, left, typedSaved: !!typedSaved, fillRows }));
+    console.log('  B-b589, a stand-in fill in the add box: ' + JSON.stringify({ tries, filled, left, typedSaved: !!typedSaved, fillRows }));
     check('B-b589: a stand-in FILL in the backlog\'s add box (value + input/change, no key) and the focus leaves it: NO row, its text stays in the box (the box wears the «not a sign-in» marks)',
-      !!filled && filled.value === 'Vault Password' && filled.focus && filled.marks === 'off true true' && !!left && !left.focus && left.value === 'Vault Password' && fillRows === 0 && !!typedSaved, { filled, left, fillRows });
+      !!filled && filled.value === 'Vault Password' && filled.focus && filled.marks === 'off true true' && !!left && left.same && left.blurred && !left.focus && left.value === 'Vault Password' && fillRows === 0 && !!typedSaved, { tries, filled, left, fillRows });
     check('B-b589: the person\'s TYPED words in that box still save when the box is left (no Enter), as before', !!typedSaved, { typedSaved });
   }
   // B-0248 step 3 follow (r1699 (8)): WHAT WAS TYPED SURVIVES A REBUILD. Every tasks-updated of the group (here: a note another writer
