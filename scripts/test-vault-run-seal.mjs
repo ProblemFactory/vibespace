@@ -875,7 +875,7 @@ console.log('⑪ THE OWN ROAD (lane vault-agent-own) — what an agent stored it
   const NOWHERE = DOOR.SEAL_NOWHERE;
   const REAL = DOOR.rootOwnedNoWrite;                     // the ACTUAL ownership predicate (uid 0 && no group/other write)
   const GHSHA = VR.knownToolOf('gh').toolSha256;          // the pinned tool digest
-  const capOf = () => { let cap = null; const spawn = (cmd, args, opts) => { cap = { cmd, args, env: opts.env, cwd: opts.cwd, argv0: opts.argv0, detached: opts.detached, stdio: opts.stdio }; const c = new EventEmitter(); c.pid = 99001; c.stdout = new EventEmitter(); c.stdout.destroy = () => {}; c.stderr = new EventEmitter(); c.stderr.destroy = () => {}; c.stdin = null; setImmediate(() => { c.emit('exit', 0, null); c.emit('close', 0, null); }); return c; }; return { get: () => cap, spawn }; };
+  const capOf = () => { let cap = null; const spawn = (cmd, args, opts) => { cap = { cmd, cmdTarget: (() => { try { return fs.readlinkSync(cmd); } catch { return null; } })(), args, env: opts.env, cwd: opts.cwd, argv0: opts.argv0, detached: opts.detached, stdio: opts.stdio }; const c = new EventEmitter(); c.pid = 99001; c.stdout = new EventEmitter(); c.stdout.destroy = () => {}; c.stderr = new EventEmitter(); c.stderr.destroy = () => {}; c.stdin = null; setImmediate(() => { c.emit('exit', 0, null); c.emit('close', 0, null); }); return c; }; return { get: () => cap, spawn }; };
   // a uid-owned dir holding a fake gh; the door (REAL ownership) sees it as replaceable, so the digest gate runs — an injected
   // toolDigest returns the PIN for this exact path (the fake "matches", runs ok:own), a different sha for anything else.
   const GHREAL = path.join(ROOT, 'ghreal'); fs.mkdirSync(GHREAL, { recursive: true });
@@ -910,18 +910,32 @@ console.log('⑪ THE OWN ROAD (lane vault-agent-own) — what an agent stored it
   {
     const NICE = { nice: '/usr/bin/nice', by: 5 }, ENVP = () => ({ ...SUITE_ENV, HOME: SUITE_HOME, PATH: [WSEAL, NOTYET, GHREAL, '/usr/bin', '/bin'].join(':') });
     const RUNP = { caller: sw.caller, args: ['--env', 'GH_TOKEN=vault://agent:conv-1/gh-token', '--', GHREAL_GH, 'issue', 'list'], cwd: sw.work };
-    const shape = (c) => c && JSON.stringify({ cmd: c.cmd, args: c.args, argv0: c.argv0, detached: c.detached, stdio: c.stdio, cwd: c.cwd, env: Object.fromEntries(Object.entries(c.env || {}).filter(([k]) => k !== DOOR.MARK_ENV).sort()) });
-    const legOf = async (mod) => {
+    // r5888 (B-3dbd's family): the run's program is the hashed inode held OPEN as `/proc/<pid>/fd/<n>` — its NUMBER is whatever the
+    // process's lowest free descriptor was at that open (another leg's descriptor not yet closed under load moves it), so «the same
+    // spawn» compares the FILE that descriptor names at the spawn (the capture's readlink while the door holds it) and the path's FORM,
+    // never the number. `shapeByNumber` is the leg as it read before (its red placed below at will: descriptors held, then freed)
+    const keyOf = (c, byNumber) => ({ cmd: byNumber ? c.cmd : { form: /^\/proc\/\d+\/fd\/\d+$/.test(c.cmd || ''), names: c.cmdTarget }, args: c.args, argv0: c.argv0, detached: c.detached, stdio: c.stdio, cwd: c.cwd, env: Object.fromEntries(Object.entries(c.env || {}).filter(([k]) => k !== DOOR.MARK_ENV).sort()) });
+    const shape = (c) => c && JSON.stringify(keyOf(c, false)), shapeByNumber = (c) => c && JSON.stringify(keyOf(c, true));
+    const legOf = async (mod, { hold = false, shapeOf = shape } = {}) => {
       const sets = [], P0 = capOf(), P1 = capOf(), P2 = capOf(), P3 = capOf();
+      let held = hold ? Array.from({ length: 4 }, () => fs.openSync('/dev/null', 'r')) : null;   // PLACED: four descriptors held over the first run (its program fd above them)
       const r0 = await sw.mk(mod, { isRootOwned: REAL, toolDigest: digestVouch, toolSealed: sealedVouch, spawnImpl: P0.spawn, lowerImpl: (pid, by) => sets.push(['none', pid, by]), agentEnv: ENVP }).run(RUNP);
+      if (held) { for (const fd of held) fs.closeSync(fd); held = null; }   // …and FREED between the runs (as another leg's descriptor closes under load): the next run's program fd takes a lower number
       const r1 = await sw.mk(mod, { isRootOwned: REAL, toolDigest: digestVouch, toolSealed: sealedVouch, spawnImpl: P1.spawn, spawnPriority: () => ({ priority: NICE }), lowerImpl: (pid, by) => sets.push(['lowered', pid, by]), agentEnv: ENVP }).run(RUNP);
       const r2 = await sw.mk(mod, { isRootOwned: REAL, toolDigest: digestVouch, toolSealed: sealedVouch, spawnImpl: P2.spawn, spawnPriority: () => { throw new Error('no verdict'); }, lowerImpl: (pid, by) => sets.push(['threw', pid, by]), agentEnv: ENVP }).run(RUNP);
       const r3 = await sw.mk(mod, { isRootOwned: REAL, toolDigest: digestVouch, toolSealed: sealedVouch, spawnImpl: P3.spawn, spawnPriority: () => ({ priority: NICE }), lowerImpl: () => { throw Object.assign(new Error('gone'), { code: 'ESRCH' }); }, agentEnv: ENVP }).run(RUNP);
-      return { ok: [r0, r1, r2, r3].every((r) => r && r.ok), same: !!P0.get() && [P1, P2, P3].every((P) => shape(P.get()) === shape(P0.get())), sets: JSON.stringify(sets), argv0: P1.get() && P1.get().argv0, cmd: P1.get() && P1.get().cmd };
+      return { ok: [r0, r1, r2, r3].every((r) => r && r.ok), same: !!P0.get() && [P1, P2, P3].every((P) => shapeOf(P.get()) === shapeOf(P0.get())), sets: JSON.stringify(sets), argv0: P1.get() && P1.get().argv0, cmd: P1.get() && P1.get().cmd, cmds: [P0, P1, P2, P3].map((P) => P.get() && P.get().cmd), names: P1.get() && P1.get().cmdTarget };
     };
     const L = await legOf(DOOR);
     ok(L.ok && L.same && L.sets === JSON.stringify([['lowered', 99001, 5]]) && /^\/proc\/\d+\/fd\/\d+$/.test(L.cmd || '') && /\/gh$/.test(L.argv0 || ''),
       `B-7f18: handed the start's step, the run's spawn is the release's own, byte for byte (the hashed inode «${L.cmd}», argv[0] the tool's path, the same env and options) and its child is set 5 below the hub ONCE, after the spawn — none handed: no set; a verdict that throws: no set; a refused set: the run ran`, L);
+    // r5888 THE PLACEMENT AT WILL: descriptors held over the first run and freed before the next move the next run's program fd number. The leg reads the same
+    // spawn (the same file named, the /proc form) — and the leg as it read before (the number compared) goes RED on it, as it did under load
+    const Lh = await legOf(DOOR, { hold: true });
+    const fdOf = (c) => Number((/\/fd\/(\d+)$/.exec(c || '') || [])[1]);
+    ok(Lh.ok && Lh.same && fdOf(Lh.cmds[0]) !== fdOf(Lh.cmds[1]) && Lh.names === GHREAL_GH, 'B-7f18 (r5888): with descriptors PLACED over the first run and freed before the next, the program fd numbers differ, and the spawn is still the same — the same file named (the pinned gh), the same /proc form, argv, env and options', { cmds: Lh.cmds, names: Lh.names });
+    const Lr = await legOf(DOOR, { hold: true, shapeOf: shapeByNumber });
+    ok(Lr.ok && !Lr.same, 'RED (the leg as it read before: the fd NUMBER compared): the placed descriptors turn it red — the red read under load, formed at will', { cmds: Lr.cmds });
     // RED CONTROL (scripts/mutant-copy.mjs, the anchor through scratch.mjs anchored()): the door with its set cut runs at the hub's priority
     const SRC7 = fs.readFileSync(path.join(REPO, 'src/server/vault-run-door.js'), 'utf8');
     let cut = null; try { cut = await legOf(M.load('src/server/vault-run-door.js', anchored(SRC7, 'if (by && child && child.pid) { try { lowerImpl(child.pid, by); } catch { } }', '', 'B-7f18 the set cut'), 'b7f18-noset')); } catch (e) { cut = { error: String(e && e.message).slice(0, 160) }; }
