@@ -1417,7 +1417,7 @@ const { CLEARED_TEXT: CLEARED } = require(path.join(REPO, 'src/record-clear.js')
 const base = path.join(scratchDir('ntr'), 'owner'); fs.rmSync(base, { recursive: true, force: true }); fs.mkdirSync(base, { recursive: true });   // fresh per run: a reused dir is a previous run's park (verify r4's own first bug)
 const NOW_R4 = Date.now();   // the jobs engine reads Date.now() (its floor, markAck's instant): the park's manual clock starts beside it
 /** the composed rig: one owner conversation (live pid = this process), the ladder, the jobs engine, the hand-over view */
-function ownerRig(name, { dataDir = null, pid = process.pid, mode = 'chat' } = {}) {
+function ownerRig(name, { dataDir = null, pid = process.pid, mode = 'chat', clockAt = null } = {}) {
   const dir = dataDir || path.join(base, name + '-' + (++seq)); fs.mkdirSync(dir, { recursive: true });
   const reg = path.join(dir, 'registry'); fs.mkdirSync(reg, { recursive: true });
   const cid = 'c0ffee00-0000-4000-8000-00000000' + String(seq).padStart(4, '0');
@@ -1432,7 +1432,10 @@ function ownerRig(name, { dataDir = null, pid = process.pid, mode = 'chat' } = {
   const answerFor = (text, p) => { for (const [k, fn] of R.answers) if (k && (text.includes(k) || String(p && p.socketPath || '').includes(k))) return fn; return R.answers.get('') || (() => ({ ok: false, reason: 'timeout', phase: 'connect', transient: true, elapsedMs: 5003 })); };
   R.session = { claudeSessionId: cid, backendSessionId: cid, mode, backend: 'claude', name: 'Owner', _isStreaming: mode === 'chat', _turnStateSeen: mode === 'chat' };
   R.sessions = new Map([['w1', R.session]]);
-  let now = NOW_R4; const timers = [];
+  // B-3dbd (主开发 r6041): each rig's park clock starts BESIDE the real clock at its own creation (the jobs engine reads Date.now() —
+  // the job's end, markAck's instant); it started at ONE instant of the suite (NOW_R4), and S13 held only while S1–S12 ran in a second.
+  // `clockAt` = a park clock started elsewhere (the red control's old form)
+  let now = clockAt != null ? clockAt : Date.now(); const timers = [];
   R.clock = { now: () => now, setTimeout: (fn, ms) => { const t = { at: now + ms, fn }; timers.push(t); return t; }, clearTimeout: (t) => { if (t) t.dead = true; } };
   R.timers = timers; R.now = () => now; R.setNow = (t) => { now = t; };
   R.advance = async (ms) => { const until = now + ms; while (true) { const due = timers.filter((t) => !t.dead && !t.fired && t.at <= until).sort((a, b) => a.at - b.at)[0]; if (!due) break; now = Math.max(now, due.at); due.fired = true; await due.fn(); await sleep(0); } now = until; };
@@ -1862,6 +1865,25 @@ scenarios.push(['S31', async () => {
 for (const [name, fn] of scenarios) { try { await fn(); } catch (e) { results.push({ name, agree: false, te: 'threw: ' + (e && e.stack || e), diffs: [] }); console.error('  ✗ ' + name + ' — threw ' + (e && e.message)); } }
 const nOwner = results.length, agreeOwner = results.filter((r) => r.agree).length;
 ok(nOwner >= 25 && agreeOwner === nOwner, `THE OWNER'S OUTCOMES: ${agreeOwner} / ${nOwner} scenarios agree on all three judgements (the table, the engine, what the owner sees)`, results.filter((r) => !r.agree).map((r) => r.name.slice(0, 50) + ': ' + (r.te || '') + ' ' + r.diffs.join('; ')).join('\n      '));
+// B-3dbd (主开发 r6041 / r6063): S13 read «owner: acked: expected true saw false» once (UTC; the machine to itself at loads 9 and 4: the
+// suite's OWN rare race). A prompt take acknowledges a job only when the parked entry's firstAt (THE PARK's clock) is at or after the
+// job's end (src/jobs.js, «via prompt»); the rig's job ends 1 s before the rig is made (the real clock), and every rig's park clock
+// started at ONE instant of the suite (NOW_R4): S13 held only while S1–S12 ran in under a second after it. Each rig's park clock now
+// starts beside the real clock at its own creation. PLACED (the window, never load): a rig whose park clock started 1100 ms before it —
+// the old form after a slow S1–S12 — reads NOT acked (the RED CONTROL); a rig with its own clock (it starts at or after its job's end,
+// witnessed) reads acked whatever the suite's clock instant
+{
+  const s13 = async (o) => {
+    const R = ownerRig(o.name, o), started = R.now(), endAt = R.job.terminalAt;
+    await R.notify('finished');
+    const id = R.parkId(), text = AR.drainNotifsUnderCap(R.jm, R.deliver, R.cid, 0, () => { }), seen = ownerSeen(R);
+    return { started, endAt, clockBeforeEnd: started < endAt, sinceSuite: Date.now() - NOW_R4, parked: !!id, carried: /These were waiting for a retry — delivered now\./.test(text), acked: seen.acked, log: seen.log };
+  };
+  const fresh = await s13({ name: 's13-own-clock' });
+  ok(!fresh.clockBeforeEnd && fresh.parked && fresh.carried && fresh.acked === true, `B-3dbd S13: a rig's OWN park clock starts at its creation, at or after its job's end (witnessed: ${!fresh.clockBeforeEnd}; ${fresh.sinceSuite} ms after the suite's clock instant, which it no longer reads) — the prompt carries the parked notice and the job reads acked (${fresh.acked})`, JSON.stringify(fresh));
+  const old = await s13({ name: 's13-old-clock', clockAt: Date.now() - 1100 });
+  ok(old.clockBeforeEnd && old.parked && old.carried && old.acked === false, `B-3dbd S13 RED CONTROL, the old form, the window PLACED: a rig whose park clock started 1100 ms before it (the suite-level start after a slow S1–S12) — the notice is carried, yet the job reads NOT acked (${old.acked}): S13's red`, JSON.stringify(old));
+}
 }
 
 // ── §7 VERIFY r4 — the attacks on what r3 added ──────────────────────────────────────────────────────────────────
