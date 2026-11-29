@@ -186,9 +186,10 @@ function limitChoices({ accounts = null } = {}) {
 // (personEndDuring): a person's end at or after the hub's own ⇒ nothing is reopened, and the person's record is kept for that stop
 const _goneEnds = new Map();   // backend conversation id → { at, endedBy } — swept by age at each note, at most 256
 const GONE_END_MS = 10 * 60e3;
-function noteGoneEnd(id, endedBy, now = Date.now()) {
+function noteGoneEnd(ids, endedBy, by = null, now = Date.now()) {
   for (const [k, v] of _goneEnds) if (now - v.at > GONE_END_MS) _goneEnds.delete(k);
-  _goneEnds.set(String(id), { at: now, endedBy });
+  const e = { at: now, endedBy, by, keys: [...new Set(ids.filter(Boolean).map(String))] };   // ONE note under EVERY name it came by
+  for (const k of e.keys) _goneEnds.set(k, e);
   while (_goneEnds.size > 256) _goneEnds.delete(_goneEnds.keys().next().value);
 }
 function opsOver(getDeps) {
@@ -402,21 +403,26 @@ function opsOver(getDeps) {
     const before = eid ? await beforeOf(eid) : null;
     const r = await D().endSession(target, { reply: reply || (() => { }), actBy: SPEC.actByOf(by), endTree: endTree === true });
     await keepEndedAfter(before, by);
-    // (r6039 (1)) a person's end, live or not, is noted with its time for a pool's restart whose window it falls in
-    const endedId = (target && target.backendSessionId) || (before && before.meta ? (before.meta.claudeSessionId || before.meta.backendSessionId) : null);
-    if (endedId && !(by && by.kind === 'pool')) noteGoneEnd(endedId, endedByOf(by));
+    // (r6039 (1), 主开发 r6083 THE MUST) a PERSON's end, live or not, is noted with its time under EVERY name it came by — the frame's own
+    // SERVER id (the page's Terminate sends that alone: the card, the taskbar, a window's close) and the conversation's backend id where it
+    // is known — for a pool's restart whose window it falls in. Only a person's: an agent's or an automation's end is not honoured there
+    if (by && by.kind === 'human') {
+      const ids = [target && (target.sessionId || target.webuiId), target && target.backendSessionId, before && before.meta ? (before.meta.claudeSessionId || before.meta.backendSessionId) : null];
+      if (ids.some(Boolean)) noteGoneEnd(ids, endedByOf(by), { kind: 'human', actBy: typeof by.actBy === 'string' ? by.actBy : null, ...(by.proposedBy && by.proposedBy.key ? { proposedBy: by.proposedBy } : {}) });
+    }
     return r;
   }
-  /** (r6039 (1)) did a person's end reach this conversation while it was gone, at or after `since`? Then THAT person's record is kept for
-   *  this stop (from the session the restart ended; an end outranks the restart's record) and the answer is true — the note used up;
-   *  else false. → Promise<boolean> */
-  async function personEndDuring(s, id, since) {
-    const k = s ? String(s.claudeSessionId || s.backendSessionId || '') : '';
-    const e = k ? _goneEnds.get(k) : null;
-    if (!e || !(e.at >= since)) return false;
-    _goneEnds.delete(k);
-    if (s.sockName && typeof D().keepEnded === 'function') { try { await D().keepEnded(s.sockName, keptMetaOf(s, id), e.endedBy, null); } catch { } }
-    return true;
+  /** (r6039 (1), r6083) did a person's end reach this conversation at or after `since` — found by EITHER name, the conversation's backend
+   *  id or its server id `id` (the page's frame names that alone)? Then the note is used up ONCE, under every name; `keep` (the default)
+   *  keeps THAT person's record for this stop from the session the restart ended (an end outranks the restart's record). → the note
+   *  ({at, endedBy, by}) or null */
+  async function personEndDuring(s, id, since, { keep = true } = {}) {
+    const names = [s ? (s.claudeSessionId || s.backendSessionId) : null, id].filter(Boolean).map(String);
+    const e = names.map((k) => _goneEnds.get(k)).filter((x) => x && x.at >= since).sort((a, b) => b.at - a.at)[0] || null;
+    if (!e) return null;
+    for (const k of e.keys) if (_goneEnds.get(k) === e) _goneEnds.delete(k);
+    if (keep && s && s.sockName && typeof D().keepEnded === 'function') { try { await D().keepEnded(s.sockName, keptMetaOf(s, id), e.endedBy, null); } catch { } }
+    return e;
   }
 
   /** INVITE INTO AN AGENT GROUP — the groups engine's invite, the inviter `by.cid` (a member of the group, as for its own

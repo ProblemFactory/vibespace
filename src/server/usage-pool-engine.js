@@ -4103,9 +4103,11 @@ function sendColdRestart(poolId, affected, now = Date.now()) {
       let av = null;
       try { av = spendGuard.authorize({ reason: 'pool-restart', session: s, sessionId: t.serverId, sessionName: s.name || null, identity }); } catch { av = { ok: false, why: 'guard-threw' }; }
       if (!av || !av.ok) { const code = (av && av.why) || 'refused'; out.waits.push({ serverId: t.serverId, why: code }); restartWait(poolId, t, s, RESTART_WAIT_OF[code] || 'waitsOther', code); continue; }
-      try { page.send(JSON.stringify({ type: 'pool-auto-switched', poolId, affected: [t] })); } catch { try { spendGuard.release({ hold: av.hold }); } catch { } out.waits.push({ serverId: t.serverId, why: 'page-send-failed' }); continue; }
+      // (主开发 r6083 (c)) THE PAGE ROAD's GO COMES FIRST: a cross move is made before its page is asked and before its count; a go that is not
+      // made is a WAIT — nothing sent, nothing carried, the hold released
+      if (typeof t.go === 'function') { const g = t.go(); if (g !== true) { const why = typeof g === 'string' ? g : 'repoint-failed'; try { spendGuard.release({ hold: av.hold }); } catch { } out.waits.push({ serverId: t.serverId, why }); console.log(`[pool] restart ${poolId}/${t.serverId}: its move was not made (${why}) — its page not asked, nothing carried`); continue; } }
+      try { page.send(JSON.stringify({ type: 'pool-auto-switched', poolId, affected: [t] })); } catch { try { spendGuard.release({ hold: av.hold }); } catch { } if (typeof t.waited === 'function') { try { t.waited('page-send-failed'); } catch { } } out.waits.push({ serverId: t.serverId, why: 'page-send-failed' }); continue; }
       s._heldRestartAskedAt = now;   // the stamp: one road, never both, never twice
-      if (typeof t.go === 'function' && t.go() === false) console.warn(`[pool] restart ${poolId}/${t.serverId}: its page was asked but its move could not be made (the re-point failed)`);   // (r6039 (2)) a cross move is made at its road's go
       carryRestartTo(poolId, t, landsOn, now);   // its resume lands on the member it is charged on (r5961 (c))
       try { spendGuard.note({ reason: 'pool-restart', session: s, identity, hold: av.hold }); } catch { }
       restartLine(poolId, t, s, 'restarted');   // owed to the resumed conversation: said only when the page's restart made it
@@ -4143,7 +4145,7 @@ async function hubStart(poolId, t, road, identity) {
   if (!s) { waited('gone'); return { ok: false, why: 'it ended (or a page restarted it) before its place came' }; }
   if (t.backendSessionId && [...activeSessions].some(([id, x]) => id !== t.serverId && x && require('../claude-lock-capture.js').addressableId(x) === t.backendSessionId)) { waited('a page restarted it'); return { ok: false, why: 'a page restarted it before its place came' }; }   // the conversation's ONE addressing reader
   if (t.backendSessionId && require('../claude-lock-capture.js').addressableId(s) !== t.backendSessionId) { waited('its window holds another conversation'); return { ok: false, why: 'its window now holds another conversation (a clear or a fork)' }; }   // (r5961 (a)) never the person's CURRENT conversation
-  const landsNow = (t.model && t.to) ? t.to : (linkMemberOf(s) || t.to);   // a cross-provider move keeps its own target; else the pool's choice of THIS moment
+  const landsNow = (t.to && (typeof t.go === 'function' || t.model)) ? t.to : (linkMemberOf(s) || t.to);   // a move that hands a go (r6083 (e)) or a model keeps its own target; else the pool's choice of THIS moment
   // (r5961 (c)) it LANDS where it is judged and charged: a member the pool no longer lists (nor its fallback) is caught here — nothing done
   { const listed = poolMembershipOf(poolId), fb = poolFallbackSet(accounts.get(poolId)) || new Set();
     if (landsNow && Array.isArray(listed) && listed.length > 0 && !listed.includes(landsNow) && !fb.has(landsNow)) { try { s._heldRestartAskedAt = 0; } catch { } restartWait(poolId, Object.assign({}, t, { to: landsNow }), s, 'waitsLeft', 'left-the-pool'); waited('left-the-pool'); return { ok: false, why: 'its member left the pool' }; } }
@@ -4154,7 +4156,7 @@ async function hubStart(poolId, t, road, identity) {
   if (!av || !av.ok) { const code = (av && av.why) || 'refused'; try { s._heldRestartAskedAt = 0; } catch { } restartWait(poolId, tl, s, RESTART_WAIT_OF[code] || 'waitsOther', code); waited(code); return { ok: false, why: code }; }
   const key = `${t.backend || 'claude'}:${t.backendSessionId}`;
   // (r6039 (2)) a cross move is MADE here, at its road's go: past the judging and the count, before the end (its link, carry and words)
-  if (typeof t.go === 'function' && t.go() === false) { try { spendGuard.release({ hold: av.hold }); } catch { } try { s._heldRestartAskedAt = 0; } catch { } waited('repoint-failed'); console.log(`[pool] restart ${poolId}/${t.serverId}: its move could not be made (the re-point failed) — nothing ended, its count given back`); return { ok: false, why: 'repoint-failed' }; }
+  if (typeof t.go === 'function') { const g = t.go(); if (g !== true) { const why = typeof g === 'string' ? g : 'repoint-failed'; try { spendGuard.release({ hold: av.hold }); } catch { } try { s._heldRestartAskedAt = 0; } catch { } waited(why); console.log(`[pool] restart ${poolId}/${t.serverId}: its move was not made (${why}) — nothing ended, its count given back`); return { ok: false, why }; } }
   const carried = carryRestartTo(poolId, t, landsNow);   // (r5961 (c)) its resume lands on THIS member, the one judged and charged
   let ended = false;
   const endAt = Date.now();   // a person's end of it from here on is honoured (r6039 (1))
@@ -4170,7 +4172,7 @@ async function hubStart(poolId, t, road, identity) {
     // the end road noted it, and it is read here, just before the reopen: nothing is reopened, the person's own record is kept for this
     // stop, the hold is RELEASED — the count is NOT TAKEN (never noted: exactly once, as no count) — and the carry and the words go
     let byPerson = false;
-    try { byPerson = typeof road.personEnded === 'function' && (await road.personEnded(s, t.serverId, endAt)) === true; } catch { byPerson = false; }
+    try { byPerson = typeof road.personEnded === 'function' && !!(await road.personEnded(s, t.serverId, endAt)); } catch { byPerson = false; }
     if (byPerson) {
       try { spendGuard.release({ hold: av.hold }); } catch { }
       if (t.backendSessionId) { const k = String(t.backendSessionId); if (carried && _crossPlacementOwed.get(k) === carried) _crossPlacementOwed.delete(k); }
@@ -4182,6 +4184,15 @@ async function hubStart(poolId, t, road, identity) {
     const res = await road.reopen({ sessionKey: key, cwd: t.cwd || '', ...(t.model ? { model: t.model } : {}) }, { by: 'pool-restart' });
     if (!res || res.ok === false) throw new Error((res && (res.code || 'resume refused')) || 'resume failed');
     try { spendGuard.note({ reason: 'pool-restart', session: s, identity, hold: av.hold }); } catch { }
+    // (主开发 r6083 (a)) THE WINDOW ENDS AT THE REOPEN's RETURN: a person's end noted while the reopen was in flight is read ONCE MORE here,
+    // and the reopened conversation is then ended AS THAT PERSON's END (its record the person's). The restart was made: counted once
+    let late = null;
+    try { late = typeof road.personEnded === 'function' ? await road.personEnded(s, t.serverId, endAt, { keep: false }) : null; } catch { late = null; }
+    if (late && res.sessionId) {
+      try { await road.end({ sessionId: res.sessionId }, late.by || { kind: 'human', actBy: null }, { reply: () => { } }); } catch { }
+      console.log(`[pool] restart ${poolId}/${t.serverId}: a person ended it while its reopen was in flight — the reopened conversation is ended as that person's end`);
+      return { ok: true, endedBy: 'person' };
+    }
     console.log(`[pool] restart ${poolId}/${t.serverId}: restarted by the hub on ${landsNow || '?'} (no page had it open)`);
     return { ok: true };
   } catch (e) {
@@ -8553,11 +8564,17 @@ function applyCrossMove(poolId, sid, s2, fromId, d, now = Date.now(), { why = 'c
   let prevLink = null;   // where the link points before the move (its undo puts it back)
   if (!toFallback) { try { prevLink = accounts.poolCurrentFor(poolId, sid) || null; } catch { prevLink = null; } }
   let made = null;
+  // the conversation's last ledger row — HELD (the store-read law: a ledger that cannot be read is never «no other writer») answers LEDGER_HELD
+  const LEDGER_HELD = { held: true };
+  const lastRowOf = () => { try { const rows = accounts.slotTransitions && typeof accounts.slotTransitions.transitionsFor === 'function' ? accounts.slotTransitions.transitionsFor(sid) : null; return rows && rows.length ? rows[rows.length - 1] : null; } catch (e) { return isLedgerHeld(e) ? LEDGER_HELD : null; } };
   const go = () => {
     if (made) return true;
     if (!toFallback) {
+      // (主开发 r6083 (d)) A GO NEVER WRITES OVER A PERSON's PIN: the link must still name what it named when the move was made
+      let linkNow = null; try { linkNow = accounts.poolCurrentFor(poolId, sid) || null; } catch { linkNow = null; }
+      if (linkNow !== prevLink) { console.log(`[pool] cross-provider ${poolId}/${sid}: ${fromId || '?'} → ${d.to} — its link moved since the move was made (now ${linkNow || 'none'}): not made`); return 'its link moved since the move was made'; }
       try { accounts.ensureSessionPoolLink(poolId, sid, d.to, { why: why === 'pin' ? 'pin' : 'cross-provider' }); }
-      catch (e) { console.warn(`[pool] cross-provider ${poolId}/${sid}: re-point failed:`, e.message); return false; }
+      catch (e) { console.warn(`[pool] cross-provider ${poolId}/${sid}: re-point failed:`, e.message); return 'repoint-failed'; }
     }
     const at = Date.now();
     _poolSwitchAt.set(poolId + ':' + sid, at);
@@ -8574,7 +8591,7 @@ function applyCrossMove(poolId, sid, s2, fromId, d, now = Date.now(), { why = 'c
     if (line) _crossLinesOwed.set(String(bsid), line);
     if (carry) _crossPlacementOwed.set(String(bsid), carry); // the RESUME starts on d.to (poolChooserForModel)
     if (bsid && x.back) { _fbDwell.set(String(bsid), at); sweepFallbackDwell(at); }   // (F3a) NO FLAP: the pool does not move it onto the fallback again for one DWELL; (r3319 (3)) the map swept by age at each move back
-    made = { line, carry, dwell: bsid && x.back ? at : null };
+    made = { line, carry, dwell: bsid && x.back ? at : null, at, row: toFallback ? null : lastRowOf() };   // the ledger row the move itself wrote (its undo's witness)
     if (!quiet) serverNotice(`pool-cross-${poolId}-${sid}-${at}`, fill(NOTE), { level: 1, i18n: { key: NOTE, params } });   // r5810: a notice never says a restart the door has not made — the door's own line says what it did
     console.log(`[pool] cross-provider switch ${poolId}/${sid}: ${fromId || '?'} (${x.fromId}) → ${d.to} (${x.toId}), model ${x.model || '?'} → ${x.toModel} (${why})`);
     closeCrossAsksFor(poolId, sid, 'moved');
@@ -8590,7 +8607,18 @@ function applyCrossMove(poolId, sid, s2, fromId, d, now = Date.now(), { why = 'c
     if (made) {
       if (toFallback) linkWord = 'nothing re-pointed (a provider has no link)';
       else if (!prevLink) linkWord = `its link stays on ${d.to} (it had none to go back to)`;
-      else { try { if (prevLink !== d.to && accounts.poolCurrentFor(poolId, sid) === d.to) accounts.ensureSessionPoolLink(poolId, sid, prevLink, { why: 'cross-provider' }); linkWord = `its link back on ${prevLink}`; } catch (e) { linkWord = `its link could not go back (${e.message}) — it stays on ${d.to}`; } }
+      else {
+        // (r6083 (d)) a link goes back only when nothing but the move wrote it since: it still names the move's member, the ledger's last row
+        // for this conversation is the move's own, and no person pinned it since
+        const last = lastRowOf(), held = last === LEDGER_HELD || made.row === LEDGER_HELD;
+        const own = !held && (!made.row || !last || (last.at === made.row.at && last.to === made.row.to));
+        const pinned = !!(s2._poolPin && Number(s2._poolPin.at) >= made.at);
+        try {
+          const names = accounts.poolCurrentFor(poolId, sid) === d.to;
+          if (prevLink !== d.to && names && own && !pinned) { accounts.ensureSessionPoolLink(poolId, sid, prevLink, { why: 'cross-provider' }); linkWord = `its link back on ${prevLink}`; }
+          else linkWord = `its link left as it is (${pinned ? 'a person pinned it since' : held ? 'the slot ledger cannot be read now: who wrote it last is not known' : !own || !names ? 'another wrote it since' : 'it names the move\'s member already'})`;
+        } catch (e) { linkWord = `its link could not go back (${e.message}) — it stays on ${d.to}`; }
+      }
       if (bsid) {
         const k = String(bsid);
         if (made.carry && _crossPlacementOwed.get(k) === made.carry) _crossPlacementOwed.delete(k);
@@ -8604,7 +8632,7 @@ function applyCrossMove(poolId, sid, s2, fromId, d, now = Date.now(), { why = 'c
   const r = sendColdRestart(poolId, [{ serverId: sid, backend: convBackend(s2), backendSessionId: bsid, cwd: s2.cwd || null, name: s2.name || null, host: s2.host || null, model: x.toModel, to: d.to, go, waited }], now);
   if (!r.sent) {
     const w = (r.waits[0] || {}).why || 'in-flight';
-    console.log(`[pool] cross-provider ${poolId}/${sid}: ${fromId || '?'} → ${d.to} waits — its restart could not be asked now (${w}); nothing re-pointed`);
+    if (!waitedOnce) console.log(`[pool] cross-provider ${poolId}/${sid}: ${fromId || '?'} → ${d.to} waits — its restart could not be asked now (${w}); nothing re-pointed`);
     return { moved: false, why: w };
   }
   if (!made) console.log(`[pool] cross-provider ${poolId}/${sid}: ${fromId || '?'} → ${d.to} — its restart has its place in the hub's line; the move is made when it goes`);
@@ -9247,7 +9275,7 @@ function answerCrossProviderAsk(askId, { answer, now = Date.now(), sid = null } 
   if (answer === 'always') { try { accounts.updatePool(q.poolId, { crossProvider: 'allow' }); } catch (e) { return { ok: false, status: 400, code: 'pool_gone', error: e.message }; } }
   const r = crossMoveNow(q.poolId, q.sid, q.memberId, now);
   settleCrossAsk(q, 'done', answer === 'always' ? 'always' : 'allowed');
-  return { ok: true, state: answer === 'always' ? 'always' : 'allowed', moved: r.moved, why: r.why };
+  return { ok: true, state: answer === 'always' ? 'always' : 'allowed', moved: !!r.moved && !r.pending, ...(r.pending ? { pending: true } : {}), why: r.pending ? 'pending' : r.why };   // (r6083 (f)) never «moved» for a move still in line
 }
 /** The answer's ONE re-judgement: the conversation's own verdict under 'allow' — it moves only to the member it offered. */
 /** THE CONVERSATION'S VERDICT UNDER 'allow', NOW — the ONE re-judgement an answer and a queued fallback move make before anything
@@ -9337,7 +9365,7 @@ function placeUnplaced(poolId, sid, s2, unp, { now = Date.now(), hot = false, me
   const fam = projectionFamilyFor(s2, sessionModelFor(s2));
   const readCache = (id) => projectCacheForFamily(base(id), fam);
   const d = decidePoolSwitch({ currentId: unp.member, members: mem, readCache, nowSec: nowSecOf(now), proactive: false, hot, ...providerIn(a, s2), pessimism: darkTaintedAccounts(now), exclude: [...sessionWalledMembers(sid, now)], readLogin: readLogin || poolReadLogin(), membership: membership || poolMembershipOf(poolId), priority: priority || poolPriorityOf(a), reserveFloorPct: reserveFloorPct(), overageIds: overageMemberIds(mem), creditsIds: creditsIds || creditsMemberIds(mem), payingIds: payingIds || overageInUseIds(mem), explain: true });
-  if (d && d.to && d.cross) { const r = applyCrossMove(poolId, sid, s2, unp.member, d, now); return { placed: !!r.moved, why: r.why }; } // the pool's 'allow': cold, with its line
+  if (d && d.to && d.cross) { const r = applyCrossMove(poolId, sid, s2, unp.member, d, now); return { placed: !!r.moved && !r.pending, why: r.pending ? 'pending' : r.why, ...(r.pending ? { pending: true } : {}) }; }   // (r6083 (f)) // the pool's 'allow': cold, with its line
   if (d && d.to) {
     try { accounts.ensureSessionPoolLink(poolId, sid, d.to, { why: 'removed-from-pool' }); } catch (e) { console.warn(`[pool] unplaced ${poolId}/${sid}: re-place failed:`, e.message); return { placed: false, why: 'repoint-failed' }; }
     _poolSwitchAt.set(poolId + ':' + sid, now);
@@ -9491,7 +9519,7 @@ function setConversationPin(sid, memberId, { by = 'user', now = Date.now(), quie
     // (q-053 P0b) the owner pinned a member of ANOTHER provider: the owner's own act (never silent) — a COLD move, the model
     // re-resolved, the line in the conversation (applyCrossMove); no client to restart it ⇒ it waits, the pin kept
     const r = applyCrossMove(poolId, sid, s, current, d, now, { why: 'pin' });
-    out.placed = !!r.moved; out.reason = r.moved ? 'pin' : r.why; if (r.moved) out.current = d.to;
+    out.placed = !!r.moved && !r.pending; out.reason = r.pending ? 'pin-pending' : r.moved ? 'pin' : r.why; if (r.pending) out.pending = true; if (out.placed) out.current = d.to;   // (r6083 (f)) a move still in line says pending
   } else if (d && d.reason === 'pin' && d.to) {
     try {
       accounts.ensureSessionPoolLink(poolId, sid, d.to, { why: 'pin' });
@@ -9507,7 +9535,7 @@ function setConversationPin(sid, memberId, { by = 'user', now = Date.now(), quie
     if (out.reason === 'pin-model-not-served') out.code = 'model_not_served:' + (providerKey(memberProvider(memberId)) || '?');
   }
   console.log(`[pool] pin ${poolId}/${sid}: → ${memberId} (${out.placed ? `placed${current !== out.current ? `, from ${current || '?'}` : ', already there'}` : `waits — ${out.reason}`})`);
-  if (!quiet) pinNotice(poolId, sid, s, out.placed ? 'pinned' : 'pinned-waiting', { member: memberId, pays: pinAllPaysOf(memberId) });
+  if (!quiet) pinNotice(poolId, sid, s, out.placed ? 'pinned' : out.pending ? 'pinned-later' : 'pinned-waiting', { member: memberId, pays: pinAllPaysOf(memberId) });
   return out;
 }
 /** Can `memberId` serve THIS conversation (or, `session` null, the pool as a whole) right now —

@@ -530,7 +530,8 @@ const outranks = (a, b) => endRank(a) > endRank(b) && !(poolStop(b) && newerStop
 function keepStopped(sockFile, meta, id) {
   const k = keptKey(sockFile, meta, id), was = keptStopped.get(k);
   if (was && was.sockFile !== sockFile) {
-    if (outranks(was.meta, meta) || (endRank(was.meta) === endRank(meta) && newerStop(was.meta, meta))) { unlinkKept(sockFile, keptFile(sockFile)); return sockFile; }
+    // (主开发 r6083 (b)) …in BOTH orders: the pool's record already kept stays over an OLDER person's copy read after it
+    if (outranks(was.meta, meta) || (poolStop(was.meta) && endRank(meta) === 1 && newerStop(was.meta, meta)) || (endRank(was.meta) === endRank(meta) && newerStop(was.meta, meta))) { unlinkKept(sockFile, keptFile(sockFile)); return sockFile; }
     unlinkKept(was.sockFile, keptFile(was.sockFile));
     keptStopped.set(k, { sockFile, meta, id });
     return was.sockFile;

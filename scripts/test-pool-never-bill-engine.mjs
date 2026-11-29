@@ -774,7 +774,7 @@ const asksOf = async (root, fn) => { await macrotask(); counting = { root, n: 0,
     ck('㉔ a move is JUDGED AND CHARGED WHERE IT LANDS: off a member billing paid overage onto a free one (the link still naming the one it leaves) it goes — ended and resumed on its model',
       r.hub.length === 1 && holder.road.ended.join() === sid && (holder.road.reopened[0] || {}).model === 'deepseek-chat' && countOfKey(w, w.id.Q) === 1, { r, re: holder.road.reopened });
     const onLink = M.load(ENG_REL, anchored(anchored(engText, "    const landsOn = t.to || linkMemberOf(s);", "    const landsOn = linkMemberOf(s);", 'where it lands (the door)'),
-      "  const landsNow = (t.model && t.to) ? t.to : (linkMemberOf(s) || t.to);", "  const landsNow = linkMemberOf(s);", 'where it lands (its start)'), 'restart-judged-on-link');
+      "  const landsNow = (t.to && (typeof t.go === 'function' || t.model)) ? t.to : (linkMemberOf(s) || t.to);", "  const landsNow = linkMemberOf(s);", 'where it lands (its start)'), 'restart-judged-on-link');
     const w2 = cold(onLink, { scene: { D: PAYING, Q: LIVE } }), sid2 = 'sess-rs-lands2'; conv(w2, sid2); if (w2.am.poolCurrentFor(w2.P, sid2) !== w2.id.D) w2.am.ensureSessionPoolLink(w2.P, sid2, w2.id.D, { why: 'test' });
     quietSync(() => w2.eng.sendColdRestart(w2.P, target(sid2, { to: w2.id.Q, model: 'deepseek-chat' }))); await until(() => w2.notices.some((n) => /-waitsOverage-\d+$/.test(n.key)));
     ck('㉔ RED: a door judging the LINK (the member it leaves) refuses the very move off paid overage — nothing ended, its line names the overage setting', holder.road.ended.length === 0 && w2.notices.some((n) => /-waitsOverage-\d+$/.test(n.key)), w2.notices.map((n) => n.key)); }
@@ -855,28 +855,60 @@ const asksOf = async (root, fn) => { await macrotask(); counting = { root, n: 0,
     const noJoin = M.load(ENG_REL, anchored(engText, "    if (q.joined) { out.waits.push({ serverId: t.serverId, why: 'joined' });", "    if (false) { out.waits.push({ serverId: t.serverId, why: 'joined' });", 'the joined wait'), 'restart-joined-sent');
     const r = await joinScene(noJoin);
     ck(`㉔ RED (r6039 (5)): a door that takes a JOINED place for its own says the restart went out and stamps it (sent ${r.r.hub.length}, stamped ${r.stamped})`, r.r.hub.length === 1 && r.stamped, { r: r.r }); }
-  // 主开发 r6039 (1): A PERSON's TERMINATE IN THE RESTART's WINDOW IS HONOURED — over the REAL end road (src/server/conversation-ops.js): the
-  // hub's end, then the person's press placed right after it (nothing live: «not found», NOTED); the restart's read before its reopen:
-  // nothing reopened, the person's own record kept for that stop, the count NOT TAKEN (its hold released, nothing noted), the carry gone
+  // 主开发 r6039 (1) / r6083 THE MUST: A PERSON's TERMINATE IN THE RESTART's WINDOW IS HONOURED — pressed with THE PAGE's OWN FRAME (r6083's
+  // law: a leg presses what the page sends): killSession's own text (src/lib/session-lifecycle.js) run with a stand-in socket and the
+  // arguments every Terminate door hands it (the card, the taskbar, a window's close: no backend id), over the REAL end road
+  // (src/server/conversation-ops.js): the hub's end, then the press right after it (nothing live: «not found», NOTED under the frame's
+  // own id); the restart's read before its reopen: nothing reopened, the person's record kept, the count NOT TAKEN, the carry gone
   const OPS = require(path.join(REPO, 'src/server/conversation-ops.js'));
+  const pageKillFrame = (webuiId) => {
+    const src = fs.readFileSync(path.join(REPO, 'src/lib/session-lifecycle.js'), 'utf8');
+    const m = /\n  killSession\(webuiId, backendSessionId\) \{\n([\s\S]*?)\n  \},\n/.exec(src);
+    if (!m) throw new Error('ANCHOR GONE: the page\'s killSession (src/lib/session-lifecycle.js)');
+    const frames = [], ws = { send: (f) => frames.push(f), request: (f) => { frames.push(f); return () => { }; } };
+    new Function('webuiId', 'backendSessionId', m[1]).call({ ws }, webuiId, undefined, { endTree: true });   // the doors' own arguments
+    return frames;
+  };
+  { const f = pageKillFrame('sess-x');
+    ck('㉔ (r6083) the page\'s Terminate sends ONE frame naming the conversation\'s SERVER id alone (no backend id) — the frame these legs press', f.length === 1 && f[0].type === 'kill' && f[0].sessionId === 'sess-x' && !('backendSessionId' in f[0]), f); }
+  const endRoad = (w, kept) => OPS.forDeps({ activeSessions: w.sessions,
+    endSession: async (data, { reply = () => { } } = {}) => { const id = String((data && data.sessionId) || ''); const had = w.sessions.has(id); w.sessions.delete(id); try { reply({ type: 'killed', sessionId: id, ok: had }); } catch { } },
+    keepEnded: async (sock, meta, endedBy) => { kept.push({ sock, kind: endedBy && endedBy.kind }); return true; } });
+  const press = (ops, sid) => Promise.all(pageKillFrame(sid).map((f) => ops.endConversation(f, { kind: 'human', actBy: 'human:me' })));   // ws-handler's kill case: the frame as it came, a person's by
   const pressScene = async (E) => { const w = cold(E), sid = 'sess-rs-press'; const s = conv(w, sid); s.sockName = 'cw-rs-press'; const c0 = countOf(w, sid);
-    const kept = [];
-    const ops = OPS.forDeps({ activeSessions: w.sessions,
-      endSession: async (data, { reply = () => { } } = {}) => { const id = String((data && data.sessionId) || ''); const had = w.sessions.has(id); w.sessions.delete(id); try { reply({ type: 'killed', sessionId: id, ok: had }); } catch { } },
-      keepEnded: async (sock, meta, endedBy) => { kept.push({ sock, kind: endedBy && endedBy.kind }); return true; } });
+    const kept = [], ops = endRoad(w, kept);
     holder.road.end = async (t, by) => { holder.road.ended.push(t.sessionId); holder.road.bys.push(by || null);
       await ops.endConversation(t, by);   // the hub's own end (kept as the pool's restart)
-      await ops.endConversation({ sessionId: t.sessionId, backendSessionId: t.backendSessionId }, { kind: 'human', actBy: 'human:me' }); };   // the person's press, in the window
-    holder.road.personEnded = (s2, id, at) => ops.personEndDuring(s2, id, at);
+      await press(ops, t.sessionId); };   // the person's press, in the window, with the page's own frame
+    holder.road.personEnded = (s2, id, at, o) => ops.personEndDuring(s2, id, at, o);
     quietSync(() => w.eng.sendColdRestart(w.P, target(sid)));
     await until(() => kept.some((k) => k.kind === 'person') || holder.road.reopened.length > 0); await until(() => false, 60);
     return { w, sid, c0, kept, reopened: holder.road.reopened.length }; };
   { const c = await pressScene(engMod);
     ck(`㉔ (r6039 (1)) a person's Terminate in the restart's window (after the hub's end, before its reopen) is HONOURED: nothing reopened (${c.reopened}), the person's record kept (${c.kept.map((k) => k.kind).join(' → ')}), the count NOT TAKEN (${c.c0} → ${countOf(c.w, c.sid)}), the carry gone`,
       c.reopened === 0 && c.kept.map((k) => k.kind).join() === 'restart,person' && countOf(c.w, c.sid) === c.c0 && !c.w.eng._crossPlacementOwed.has('c-' + c.sid) && !c.w.eng._crossLinesOwed.has('c-' + c.sid), { kept: c.kept });
-    const noPress = M.load(ENG_REL, anchored(engText, "    try { byPerson = typeof road.personEnded === 'function' && (await road.personEnded(s, t.serverId, endAt)) === true; } catch { byPerson = false; }\n", '', 'the person\'s end read'), 'restart-press-lost');
+    const noPress = M.load(ENG_REL, anchored(engText, "    try { byPerson = typeof road.personEnded === 'function' && !!(await road.personEnded(s, t.serverId, endAt)); } catch { byPerson = false; }\n", '', 'the person\'s end read'), 'restart-press-lost');
     const r = await pressScene(noPress);
     ck(`㉔ RED: a restart that does not read the person's end reopens the conversation anyway (reopened ${r.reopened}) and counts it (${r.c0} → ${countOf(r.w, r.sid)}) — the press is lost`, r.reopened === 1 && countOf(r.w, r.sid) === r.c0 + 1, { kept: r.kept }); }
+  // r6083 (a): THE WINDOW ENDS AT THE REOPEN's RETURN, AND A PRESS INSIDE THE REOPEN IS NOT LOST — the page's press placed while the reopen
+  // is in flight: read once more at the reopen's return; the reopened conversation is then ended AS THAT PERSON's END (its record the person's)
+  const reopenPressScene = async (E) => { const w = cold(E), sid = 'sess-rs-press2'; const s = conv(w, sid); s.sockName = 'cw-rs-press2';
+    const kept = [], ops = endRoad(w, kept), NEW = 'sess-rs-press2-new';
+    holder.road.end = async (t, by) => { holder.road.ended.push(t.sessionId); holder.road.bys.push(by || null); await ops.endConversation(t, by); };
+    holder.road.personEnded = (s2, id, at, o) => ops.personEndDuring(s2, id, at, o);
+    holder.road.reopen = async (item, o) => { holder.road.reopened.push({ key: item.sessionKey, by: o && o.by });
+      w.sessions.set(NEW, { ...s, _webuiId: NEW, sockName: 'cw-rs-press2-new', clients: new Map() });   // the reopened conversation, live
+      await press(ops, sid);   // the person's press on the window it had (its old id), while the reopen is in flight
+      return { ok: true, sessionId: NEW }; };
+    quietSync(() => w.eng.sendColdRestart(w.P, target(sid)));
+    await until(() => holder.road.reopened.length > 0); await until(() => !w.sessions.has(NEW), 1500);
+    return { w, sid, kept, live: w.sessions.has(NEW) }; };
+  { const c = await reopenPressScene(engMod);
+    ck(`㉔ (r6083 (a)) a press while the REOPEN is in flight is not lost: read again at the reopen's return, the reopened conversation is ended as that person's end (still live: ${c.live}; records ${c.kept.map((k) => k.kind).join(' → ')})`,
+      !c.live && c.kept.map((k) => k.kind).join() === 'restart,person', { kept: c.kept });
+    const noLate = M.load(ENG_REL, anchored(engText, "    try { late = typeof road.personEnded === 'function' ? await road.personEnded(s, t.serverId, endAt, { keep: false }) : null; } catch { late = null; }\n", '', 'the read at the reopen\'s return'), 'restart-late-press-lost');
+    const r = await reopenPressScene(noLate);
+    ck(`㉔ RED: without the read at the reopen's return the press inside the reopen is lost — the reopened conversation runs on (still live: ${r.live})`, r.live === true, { kept: r.kept }); }
   // 主开发 r6039 (2): THE LINK IS RE-POINTED ONLY WHEN THE ROAD TOOK THE MOVE — a cross move with no page, its hub start refused (this hour's
   // limit): the move answers pending, and nothing is re-pointed or carried; an end not confirmed AFTER the move was made: the move undone
   const dX = (w) => ({ to: w.id.Q, cross: { from: 'Claude subscription', fromId: 'claude', to: 'DeepSeek', toId: 'pv-deepseek', model: OPUS, toModel: 'deepseek-chat' } });
@@ -902,6 +934,56 @@ const asksOf = async (root, fn) => { await macrotask(); counting = { root, n: 0,
     const noUndo = M.load(ENG_REL, anchored(engText, UNDO, '    if (false) {\n      if (toFallback) linkWord', 'no undo'), 'cross-move-no-undo');
     const re = await endMove(noUndo);
     ck(`㉔ RED: a move never undone after an end not confirmed leaves the link on ${re.w.tagOf(re.link)} and its carry`, re.link === re.w.id.Q && re.w.eng._crossPlacementOwed.has('c-' + re.sid), { r: re.r }); }
+  // r6083 (c): THE PAGE ROAD's GO COMES FIRST — a cross move with the page that shows it, its re-point FAILING: a wait — the page not asked,
+  // nothing carried, the hold released (as before the follow)
+  const failGo = async (E) => { const p = page(), w = cold(E, { extra: { wss: { clients: new Set([p]) } } }), sid = 'sess-rs-gofail'; const s = conv(w, sid, { page: p }); const c0 = countOfKey(w, w.id.Q);
+    const orig = w.am.ensureSessionPoolLink; w.am.ensureSessionPoolLink = function (...a) { if (a[1] === sid && a[2] === w.id.Q) throw new Error('a re-point that fails (placed)'); return orig.apply(this, a); };
+    let r; try { r = quietSync(() => w.eng.applyCrossMove(w.P, sid, s, w.id.D, dX(w))); } finally { w.am.ensureSessionPoolLink = orig; }
+    return { w, sid, r, sent: p.sent.length, c0, c1: countOfKey(w, w.id.Q), link: w.am.poolCurrentFor(w.P, sid) }; };
+  { const c = await failGo(engMod);
+    ck(`㉔ (r6083 (c)) the page road's go comes FIRST: a re-point that fails is a WAIT — the page not asked (${c.sent}), nothing carried, the hold released (${c.c0} → ${c.c1}), the link on ${c.w.tagOf(c.link)}`,
+      c.r.moved === false && c.sent === 0 && c.c1 === c.c0 && !c.w.eng._crossPlacementOwed.has('c-' + c.sid) && c.link === c.w.id.D, { r: c.r });
+    const sendFirst = M.load(ENG_REL, anchored(engText, "      if (typeof t.go === 'function') { const g = t.go(); if (g !== true) { const why = typeof g === 'string' ? g : 'repoint-failed'; try { spendGuard.release({ hold: av.hold }); } catch { } out.waits.push({ serverId: t.serverId, why }); console.log(`[pool] restart ${poolId}/${t.serverId}: its move was not made (${why}) — its page not asked, nothing carried`); continue; } }\n", "      if (typeof t.go === 'function') t.go();\n", 'the page road\'s go a wait'), 'page-go-ignored');
+    const r = await failGo(sendFirst);
+    ck(`㉔ RED: a page road that asks its page whatever its go answered sends the restart of a move that was not made (sent ${r.sent}) and counts it`, r.sent === 1, { r: r.r }); }
+  // r6083 (d): A GO NEVER WRITES OVER A PERSON's PIN — (i) a person's pin while the move waited in the line: its go REFUSES (a wait), the pin's
+  // link stands; (ii) a person's pin to the move's member during its end, the end then not confirmed: the undo leaves the person's link
+  const pinWhileWaiting = async (E) => { const w = cold(E, { scene: { D: LIVE, Q: LIVE, R: LIVE }, road: { maxStarts: 1, perAskerMax: 5 } }), a = 'sess-rs-pw1', b = 'sess-rs-pw2';
+    conv(w, a); const sb = conv(w, b);
+    let release = null; holder.road.reopen = (item) => new Promise((res) => { holder.road.reopened.push({ key: item.sessionKey }); release = () => res({ ok: true }); });
+    quietSync(() => w.eng.sendColdRestart(w.P, target(a))); await until(() => holder.road.reopened.length === 1);
+    const r = quietSync(() => w.eng.applyCrossMove(w.P, b, sb, w.id.D, dX(w)));   // b's move takes its place behind a's
+    w.am.ensureSessionPoolLink(w.P, b, w.id.R, { why: 'pin' }); sb._poolPin = { memberId: w.id.R, at: Date.now(), by: 'user' };   // the person pins b to R meanwhile
+    release(); await until(() => holder.road.ended.length > 1, 600);
+    return { w, b, r, link: w.am.poolCurrentFor(w.P, b), ended: holder.road.ended.slice() }; };
+  { const c = await pinWhileWaiting(engMod);
+    ck(`㉔ (r6083 (d)) a person's pin made while the move waited in the line: its go REFUSES — nothing ended for it (the hub ended ${c.ended.join(',')}), the person's link stands (${c.w.tagOf(c.link)})`,
+      c.r.pending === true && !c.ended.includes(c.b) && c.link === c.w.id.R, { r: c.r });
+    const overPin = M.load(ENG_REL, anchored(engText, "      if (linkNow !== prevLink) {", "      if (false) {", 'the go\'s pin check'), 'go-over-pin');
+    const r = await pinWhileWaiting(overPin);
+    ck(`㉔ RED: a go that does not ask the link again writes over the person's pin (the link on ${r.w.tagOf(r.link)})`, r.link === r.w.id.Q, { r: r.r }); }
+  const pinInEnd = async (E) => { const w = cold(E, { road: { endOk: false } }), sid = 'sess-rs-pinend'; const s = conv(w, sid);
+    const end0 = holder.road.end; holder.road.end = async (t, by) => { w.am.ensureSessionPoolLink(w.P, sid, w.id.Q, { why: 'pin' }); s._poolPin = { memberId: w.id.Q, at: Date.now(), by: 'user' }; return end0(t, by); };   // the person pins it to the move's member during its end
+    quietSync(() => w.eng.applyCrossMove(w.P, sid, s, w.id.D, dX(w)));
+    await until(() => w.notices.some((n) => n.key.includes(sid) && /-waitsEnd-\d+$/.test(n.key))); await until(() => false, 30);
+    return { w, sid, link: w.am.poolCurrentFor(w.P, sid) }; };
+  { const c = await pinInEnd(engMod);
+    ck(`㉔ (r6083 (d)) a person's pin to the move's member during its end, the end then not confirmed: the undo leaves the person's link (${c.w.tagOf(c.link)}) — a link goes back only when nothing but the move wrote it since`, c.link === c.w.id.Q, null);
+    const undoAny = M.load(ENG_REL, anchored(engText, "          if (prevLink !== d.to && names && own && !pinned) {", "          if (prevLink !== d.to && names) {", 'the undo\'s witnesses'), 'undo-over-pin');
+    const r = await pinInEnd(undoAny);
+    ck(`㉔ RED: an undo that asks only whether the link names the move's member puts it back over the person's pin (the link on ${r.w.tagOf(r.link)})`, r.link === r.w.id.D, null); }
+  // r6083 (e): the member a move hands to is the member judged and carried, for EVERY move that hands a go — one that names no model too
+  const noModel = async (E) => { const w = cold(E), sid = 'sess-rs-nomodel'; const s = conv(w, sid);
+    let landed = null; holder.road.reopen = async (item) => { holder.road.reopened.push({ key: item.sessionKey, model: item.model || null }); landed = w.eng.poolChooserForModel(w.P, { resumeOf: String(item.sessionKey).split(':')[1] }); return { ok: true }; };
+    const d = dX(w); d.cross = { ...d.cross, toModel: null };
+    quietSync(() => w.eng.applyCrossMove(w.P, sid, s, w.id.D, d)); await until(() => holder.road.reopened.length > 0);
+    return { w, sid, landed }; };
+  { const c = await noModel(engMod);
+    ck(`㉔ (r6083 (e)) a move that names no model still lands on the member it hands to: charged on Q (${countOfKey(c.w, c.w.id.Q)}), on D (${countOfKey(c.w, c.w.id.D)}), its resume's chooser answers ${c.w.tagOf(c.landed)}`,
+      c.landed === c.w.id.Q && countOfKey(c.w, c.w.id.Q) === 1 && countOfKey(c.w, c.w.id.D) === 0, null);
+    const byModel = M.load(ENG_REL, anchored(engText, "  const landsNow = (t.to && (typeof t.go === 'function' || t.model)) ? t.to : (linkMemberOf(s) || t.to);", "  const landsNow = (t.model && t.to) ? t.to : (linkMemberOf(s) || t.to);", 'where a move hands to'), 'lands-by-model-only');   // stale-pins: kept — the earlier form is the RED's own text
+    const r = await noModel(byModel);
+    ck(`㉔ RED (the earlier form: a move kept its target only with a model): it is judged on the link's member and its resume lands on ${r.w.tagOf(r.landed)}`, r.landed !== r.w.id.Q, null); }
   // 主开发 r6039 (7): the restart's carry is swept by age at a WRITE too (a restart whose resume never came leaves none for ever)
   { const p = page(), w = cold(engMod, { extra: { wss: { clients: new Set([p]) } } }), sid = 'sess-rs-sweep'; conv(w, sid, { page: p });
     w.eng._crossPlacementOwed.set('c-old-sweep', { poolId: w.P, to: w.id.Q, at: Date.now() - 31 * 60e3, fromSid: 'x', restart: true });

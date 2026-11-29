@@ -186,6 +186,7 @@ console.log('⑤ the callers: every call of the three doors answers the held ref
     ['src/server/usage-pool-engine.js', 'function requestSlotFor(', 'held: the reading is filed nowhere'],
     ['src/server/usage-pool-engine.js', 'function lastRepointRow(', 'held: inside a shadow — no witness, no panel ask, falls held'],
     ['src/server/usage-pool-engine.js', 'function wallAttributionFor(', 'held: the rejection archived on no account'],
+    ['src/server/usage-pool-engine.js', 'function applyCrossMove(', 'held: the move\'s undo cannot tell who wrote the link last — it leaves the link as it is, said (B-87fd r6083 (d))'],
     ['src/accounts.js', '  noteDeviceRepoint(', 'held: the dedup cannot look — the row appends'],
     ['src/accounts.js', '  poolMemberOfSession(', 'held: origin unknown — nothing may spend'],
     ['src/ledger-slot-backfill.js', 'function backfillLedgerBySlot(', 'a migration: MG1 strict — held is «not run»'],

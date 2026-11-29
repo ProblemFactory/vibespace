@@ -3507,7 +3507,7 @@ await (async () => {
   const { scratch } = await import('./scratch.mjs');
   const scr = scratch('poolprov'); fsx.rmSync(scr, { recursive: true, force: true }); fsx.mkdirSync(scr, { recursive: true });
   const CREDS = (id) => JSON.stringify({ claudeAiOauth: { accessToken: 'tok-' + id, refreshToken: 'r-' + id, expiresAt: Date.now() + 36e5, refreshTokenExpiresAt: Date.now() + 30 * 86400e3, subscriptionType: 'max' } });
-  const pworld = ({ cross = null, engMod = null } = {}) => {
+  const pworld = ({ cross = null, engMod = null, road = null } = {}) => {   // road: B-87fd r6083 (f) — a restart road for the hub (else none, as before)
     const root = fsx.mkdtempSync(path.join(scr, 'w-'));
     const dataDir = path.join(root, 'data');
     const am = new AccountManager({ dataDir });
@@ -3534,7 +3534,7 @@ await (async () => {
       getHosts: () => ({ device: async () => ({ poolOrders: async () => { }, ackPoolOrdersLog() { } }) }),
       getUsageHistory: () => ({ _cost: () => 0, ingestRemoteEvents() { } }), recordUsageAttribution() { }, adapterRegistry: { get: () => ClaudeCodeAdapter },
       getAutoResume: () => ({ armIfEnabled() { }, noteFireOutcome() { }, noteRecovered() { }, noteNoPoolTarget() { }, statusFor: () => null, enabledFor: () => false, fireNow() { } }),
-      getQuotaProbe: () => null, getSessionMetaStore: () => null, getUserTodos: () => todos,
+      getQuotaProbe: () => null, getSessionMetaStore: () => null, getUserTodos: () => todos, ...(road ? { getRestartRoad: () => road, restartExitWaitMs: 300, restartSettleMs: 0 } : {}),
     });
     eng.usageEstimator.burnFor = () => ({});
     eng.usageEstimator.predictVerdict = () => ({ state: 'on', n: 99 });   // usage-predict law B3: this world's lanes are stated ON (the pool reads a burn only on an ON lane)
@@ -3549,6 +3549,27 @@ await (async () => {
     const client = () => clients.add({ readyState: 1, send: (p) => sent.push(JSON.parse(p)) });
     return { am, eng, A, B, Pl, cacheDir, sessions, notices, sent, items, mk, on, pass, client, quiet: (f) => { const o = console.log; console.log = () => { }; try { return f(); } finally { console.log = o; } } };
   };
+  // B-87fd (主开发 r6083 (f)): A PENDING MOVE SAYS PENDING — no page connected, the hub's restart road built and its line held by another
+  // start: the pin of a member of ANOTHER provider and an «Allow once» answer each only take a place in the line; neither says placed or moved
+  { const RL = require(path.resolve('src/server/resume-line.js'));
+    const heldRoad = () => { const line = RL.createResumeLine({ start: (e) => e.payload.run(e), maxStarts: 1, perAskerMax: 20, log: () => { } });
+      line.submit({ target: 'claude:held-ahead', by: 'test', payload: { run: () => new Promise(() => { }) } });   // the one start running, never ending
+      return { line, end: async () => ({ ok: true }), reopen: async () => ({ ok: true }) }; };
+    const wp = pworld({ cross: 'allow', road: heldRoad() });
+    if (wp) {
+      wp.mk('sp1');
+      const pin = wp.quiet(() => wp.eng.setConversationPin('sp1', wp.B));
+      ck('(r6083 (f)) a PIN onto another provider whose restart only took its place in the hub\'s line says so: not placed, pending, its notice «… it moves there at its next restart»',
+        !!pin && pin.placed === false && pin.pending === true && wp.notices.some((n) => /pinned to .* — it moves there at its next restart\./.test(n.t)), J({ pin, notices: wp.notices.map((n) => n.t) }));
+    }
+    const wa = pworld({ road: heldRoad() });
+    if (wa) {
+      wa.mk('sa1'); wa.pass();
+      const card = wa.items.find((x) => x.action && x.action.type === 'pool-cross-provider');
+      const ans = card ? wa.quiet(() => wa.eng.answerCrossProviderAsk(card.action.askId, { answer: 'once' })) : null;
+      ck('(r6083 (f)) an «Allow once» whose restart only took its place in the line answers pending — never moved', !!ans && ans.ok === true && ans.moved === false && ans.pending === true, J(ans));
+    }
+  }
   const wn = pworld();
   if (!wn) ck('PROVIDER engine SKIP — pools unsupported on this platform', true);
   else {

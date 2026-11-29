@@ -671,6 +671,10 @@ const I_RECV = {
   'src/server/usage-pool-engine.js|wake': ['pool verdict', 'a member wake\'s own reason (the engine\'s verdict words)'],
   'src/server/usage-pool-engine.js|lv': ['pool verdict', 'the pre-fire gate\'s last check — the link member\'s verdict reason (the engine\'s own words: buckets, a member\'s name) — lane pool-silent-members acceptance r3'],
   'src/server/usage-pool-engine.js|owed': ['account', 'the line a cross-provider switch owes the resumed conversation (q-053 P0b): the members\' and providers\' names and two model ids — the engine\'s own words'],
+  // B-87fd, the pool's server-side restart (主开发 r5913 (5) / r6083 (f)) — reported at its follow's cure (rule 2), classed here
+  'src/server/usage-pool-engine.js|notice': ['account', 'the pool restart\'s own notice (restartLine): its key and its words\' params — the pool\'s and the members\' names and the conversation\'s title as the engine words it; the engine\'s own words'],
+  'src/server/usage-pool-engine.js|owed.notice': ['account', 'the notice an owed line carries (the restart\'s «restarted on X», said once the resumed conversation exists): the same words as its line'],
+  'src/server/usage-pool-engine.js|r': ['pool verdict', 'a cross move\'s answer (applyCrossMove: moved, pending, why — the engine\'s own codes) read into an answer\'s why'],
   'src/server/usage-pool-engine.js|out': ['pool verdict', 'a pin\'s placement reason (the engine\'s verdict words)'],
   'src/server/usage-pool-engine.js|ds': ['pool verdict', 'a per-session switch decision (member ids and numbers)'],
   'src/server/usage-pool-engine.js|s': ['session', 'the conversation a removed member held (its own name on the For-you item) — lane pool-pin'],

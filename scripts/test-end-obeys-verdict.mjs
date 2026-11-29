@@ -448,13 +448,17 @@ console.log('⑧b the pool\'s restart and a person\'s end (B-87fd, 主开发 r60
   const since = Date.now();
   await ops().endConversation({ sessionId: 'sess-pw' }, { kind: 'pool', actBy: 'pool-restart' });   // the hub's end for the restart
   const asRestart = keptOf(META, 'cw-33-1794880000033');
-  await ops().endConversation({ sessionId: 'sess-pw', backendSessionId: CIDW }, { kind: 'human', actBy: 'person@sign-in' });   // the press: nothing live
+  // THE PAGE's OWN FRAME (主开发 r6083: a leg presses what the page sends): killSession's text, run with the doors' arguments (no backend id)
+  const lc = fs.readFileSync(path.join(REPO, 'src/lib/session-lifecycle.js'), 'utf8'), km = /\n  killSession\(webuiId, backendSessionId\) \{\n([\s\S]*?)\n  \},\n/.exec(lc);
+  if (!km) throw new Error('ANCHOR GONE: the page\'s killSession (src/lib/session-lifecycle.js)');
+  const frames = []; new Function('webuiId', 'backendSessionId', km[1]).call({ ws: { send: (f) => frames.push(f), request: (f) => { frames.push(f); return () => { }; } } }, 'sess-pw', undefined, { endTree: true });
+  for (const f of frames) await ops().endConversation(f, { kind: 'human', actBy: 'person@sign-in' });   // the press: nothing live, the frame as ws-handler hands it
   const o = ops(), first = await o.personEndDuring(sp, 'sess-pw', since), again = await o.personEndDuring(sp, 'sess-pw', since);
   const asPerson = keptOf(META, 'cw-33-1794880000033');
-  ok(asRestart.stopReason === 'dead-socket-at-boot' && first === true && again === false && asPerson.stopReason === 'ended' && asPerson.endedBy.kind === 'person',
+  ok(frames.length === 1 && !('backendSessionId' in frames[0]) && asRestart.stopReason === 'dead-socket-at-boot' && !!first && !again && asPerson.stopReason === 'ended' && asPerson.endedBy.kind === 'person',
     '(r6039 (1)) a person\'s Terminate that found the conversation gone (the hub had ended it for its restart) is noted; the restart\'s read before its reopen keeps THAT person\'s record for this stop, once', { asRestart: asRestart.stopReason, first, again, asPerson: { stopReason: asPerson.stopReason, endedBy: asPerson.endedBy } });
   const later = await ops().personEndDuring(sp, 'sess-pw', Date.now() + 1000);
-  ok(later === false, '…and a press older than the restart\'s own end does not speak for it (nothing noted since)', later);
+  ok(!later, '…and a press older than the restart\'s own end does not speak for it (nothing noted since)', later);
   // (3) AN OLDER PERSON's END DOES NOT SPEAK FOR A LATER RESTART: a person ended it once and nothing used that record up; the conversation
   // ran again and the pool's restart ended it later — the restart's record is the one kept for that stop (a newer person's end still wins)
   const brSrc = fs.readFileSync(path.join(REPO, 'src/server/boot-restore.js'), 'utf8');
@@ -475,6 +479,19 @@ console.log('⑧b the pool\'s restart and a person\'s end (B-87fd, 主开发 r60
   const won = await rowP(BR, M6), newerPerson = await rowP(BR, M8, CIDN);
   ok(won.stopReason === 'dead-socket-at-boot' && !!won.endedBy && won.endedBy.kind === 'restart' && newerPerson.stopReason === 'ended',
     '(r6039 (3)) an OLDER person\'s end does not speak for a LATER pool restart: the restart\'s record is kept for that stop — and a person\'s end newer than the restart still wins', { won: { stopReason: won.stopReason, endedBy: won.endedBy }, newerPerson: newerPerson.stopReason });
+  // (r6083 (b)) THE OTHER ORDER: the pool's record already kept (its end written this boot: keepEnded never waits for the load), an OLDER
+  // person's copy read after it by the load — the pool's record stays
+  const M9 = path.join(ROOT, 'meta9'), CIDQ = 'e2e00000-0000-4000-8000-0000000000fc';
+  const revScene = async (Mx, dir) => { seed(dir, [['cw-38-1794880000038', PERSON]], CIDQ); const inst = mk2(Mx, dir);
+    const k = await inst.keepEnded('cw-39-1794880000039', { backend: 'claude', backendSessionId: CIDQ, name: 'Pool first', cwd: '/tmp', mode: 'chat' }, { kind: 'restart', actorId: 'pool-restart', name: null });
+    const row = (await inst.stoppedSessions()).find((r) => r.backendSessionId === CIDQ) || {};
+    return { ...row, staged: !!k && k.stopReason === 'dead-socket-at-boot' }; };   // staged: the pool's record kept BEFORE the load read the older copy
+  const rev = await revScene(BR, M9);
+  ok(rev.staged && rev.stopReason === 'dead-socket-at-boot' && !!rev.endedBy && rev.endedBy.kind === 'restart', '(r6083 (b)) the OTHER order: the pool\'s record already kept, an older person\'s copy read after it — the pool\'s record stays', { staged: rev.staged, stopReason: rev.stopReason, endedBy: rev.endedBy });
+  const KEEP2 = '(poolStop(was.meta) && endRank(meta) === 1 && newerStop(was.meta, meta)) || ';
+  const MUTO = mutantCopies('pool-rank-order', REPO).load('src/server/boot-restore.js', anchored(fs.readFileSync(path.join(REPO, 'src/server/boot-restore.js'), 'utf8'), KEEP2, '', 'one-order-rank'), 'one-order-rank');
+  const revRed = await revScene(MUTO, path.join(ROOT, 'meta10'));
+  ok(revRed.staged && revRed.stopReason === 'ended', 'RED (the rank in one order only): the older person\'s copy read after the pool\'s record replaces it', { staged: revRed.staged, stopReason: revRed.stopReason });
   const OUT = 'const outranks = (a, b) => endRank(a) > endRank(b) && !(poolStop(b) && newerStop(b, a));';
   const MUTP = mutantCopies('pool-rank', REPO).load('src/server/boot-restore.js', anchored(brSrc, OUT, 'const outranks = (a, b) => endRank(a) > endRank(b);', 'person-outranks-pool'), 'person-outranks-pool');
   const lost = await rowP(MUTP, M7);
