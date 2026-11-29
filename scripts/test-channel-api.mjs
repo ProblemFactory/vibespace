@@ -284,12 +284,78 @@ const B = { kind: 'agent', id: 'conv-B', name: 'Agent B', groups: [] };
   const api2 = mkOrch(ORCH, eng, dataDir);
   r = await api2.approve(pid, { digest: st.proposals[pid].frozen.digest });
   ok(r.code === 'api_frozen_mismatch' && seen.length === nW, 'a proposal\'s body edited on disk after the card was drawn runs NOTHING at Approve (re-read at the send, the digest byte for byte)', r);
+  // r6167 (主开发 r6168, the suite's own): api2 is a SECOND channel API on this folder (a hub runs one: channels-wiring.js), and its START
+  // SWEEP (a body file its own record does not name is an orphan, src/server/channel-api.js moveBodies) runs off its create. The release
+  // called through api at once: under load the sweep LISTED api's temp mid-write and removed it, the keep's rename met ENOENT
+  // (api_body_not_kept) and the next line crashed on the proposal not returned. The next call waits for api2's sweep to END — its timer
+  // turned (armed at its create, before this one), then the sweep in flight joined (moveBodies hands back the one in flight). The race is
+  // PLACED at will below (r6167 THE RACE), the release's order red by name
+  await new Promise((res) => setTimeout(res, 0)); await api2.moveBodies({ sweep: true });
   r = await api.call(A, { cred: 'lark-1', method: 'POST', path: '/open-apis/docx/v1/documents/doxAAAA1111/blocks', body: '{"title":"frozen"}' });
-  const pid2 = r.proposal.id;
-  r = await api.approve(pid2, { always: true, digest: r.proposal.digest });
+  ok(r.code === 'api_pending' && !!r.proposal, 'r6167: the next write files its own proposal once api2\'s start sweep has ended (a refusal is said here by its code, never a crash)', r.code);
+  {
+    // r6167 THE RACE, PLACED (law 1: at will, never load). Two APIs on one scratch folder holding a record (so the second's start sweep
+    // runs). The SAME PLANT in both orders, installed before the second API exists: (i) the second's listing of the bodies' folder, made
+    // while the first API's call is in flight, waits for that call's body temp to be open (bound 2 s); (ii) the call's rename of its temp
+    // waits until the second's sweep has listed the folder and ended. The release's order (the call at once) is refused BY NAME,
+    // api_body_not_kept, nothing filed; the cure's order (the sweep's end awaited first) files its proposal, the plant never holding
+    const RAW = { readdir: fs.promises.readdir, open: fs.promises.open, rename: fs.promises.rename };
+    const bound = (ms) => new Promise((res) => { const t = setTimeout(res, ms); if (t.unref) t.unref(); });
+    const raceOf = async (cureOrder) => {
+      const d = fs.mkdtempSync(path.join(tmpRoot, `race-${cureOrder ? 'cure' : 'release'}-`)), bodies = path.join(d, 'channels', 'api-bodies');
+      const a = mkOrch(ORCH, eng, d);   // no record yet: no start sweep of its own
+      const seed = await a.call(A, { cred: 'lark-1', method: 'POST', path: '/open-apis/docx/v1/documents/doxCCCC3333/blocks', body: '{"title":"seed"}' });
+      const w = { calling: false, tempOpen: false, listings: 0, listed: null, listingHeld: false, sweepEnded: false, renameHeldOnLiveSweep: false, renameAfterSweepEnd: null };
+      let opened; const tempOpen = new Promise((res) => { opened = res; });
+      let listedOnce; const firstListing = new Promise((res) => { listedOnce = res; });
+      let sweepEnd = null, b = null;
+      const tmpIn = (p0) => typeof p0 === 'string' && /\.tmp$/.test(p0) && path.resolve(path.dirname(p0)) === bodies;
+      fs.promises.readdir = async function (p0, ...rest) {
+        if (!(typeof p0 === 'string' && path.resolve(p0) === bodies)) return RAW.readdir.call(this, p0, ...rest);
+        if (w.calling && !w.tempOpen) { w.listingHeld = true; await Promise.race([tempOpen, bound(2000)]); }
+        const names = await RAW.readdir.call(this, p0, ...rest);
+        w.listings++; w.listed = names.map(String);
+        sweepEnd = b.moveBodies(); sweepEnd.then(() => { w.sweepEnded = true; }); listedOnce();   // the sweep in flight: this listing is its own
+        return names;
+      };
+      fs.promises.open = async function (p0, ...rest) {
+        const fh = await RAW.open.call(this, p0, ...rest);
+        if (w.calling && tmpIn(p0)) { w.tempOpen = true; opened(); }
+        return fh;
+      };
+      fs.promises.rename = async function (p0, ...rest) {
+        if (w.calling && tmpIn(p0)) {
+          if (!w.listings) await Promise.race([firstListing, bound(2000)]);
+          if (sweepEnd && !w.sweepEnded) { w.renameHeldOnLiveSweep = true; await sweepEnd; }
+          w.renameAfterSweepEnd = w.sweepEnded;   // held, or the sweep ended first by itself: either way the rename comes after it
+        }
+        return RAW.rename.call(this, p0, ...rest);
+      };
+      let rr;
+      try {
+        b = mkOrch(ORCH, eng, d);   // reads the record a wrote: its start sweep runs (its timer armed here)
+        if (cureOrder) { await new Promise((res) => setTimeout(res, 0)); await b.moveBodies({ sweep: true }); }
+        w.calling = true;
+        rr = await a.call(A, { cred: 'lark-1', method: 'POST', path: '/open-apis/docx/v1/documents/doxCCCC3333/blocks', body: '{"title":"raced"}' });
+        if (sweepEnd) await sweepEnd;
+      } finally { w.calling = false; Object.assign(fs.promises, RAW); }
+      return { seed, rr, w, files: fs.existsSync(bodies) ? fs.readdirSync(bodies).sort() : [], pending: a.pending().length };
+    };
+    const rel = await raceOf(false), cur = await raceOf(true);
+    const shown = (x) => ({ seed: x.seed && x.seed.code, code: x.rr && x.rr.code, w: x.w, files: x.files, pending: x.pending });
+    ok(rel.seed.code === 'api_pending' && rel.w.tempOpen && !!rel.w.listed && rel.w.listed.some((n) => /\.tmp$/.test(n)) && rel.w.renameAfterSweepEnd === true,
+      'r6167 THE RACE PLACED: the second API\'s start sweep listed the first API\'s body mid-write (its temp open, before its rename), and the rename came after that sweep\'s end', shown(rel));
+    ok(!!rel.rr && rel.rr.code === 'api_body_not_kept' && !rel.rr.proposal && rel.pending === 1 && rel.files.length === 1,
+      'r6167 RED — the release\'s order (the call at once, under the placed sweep): the body\'s temp removed under the write, the call refused BY NAME (api_body_not_kept), nothing filed', shown(rel));
+    ok(cur.seed.code === 'api_pending' && cur.w.listings === 1 && cur.w.tempOpen && !cur.w.listingHeld && !cur.w.renameHeldOnLiveSweep && !!cur.rr && cur.rr.code === 'api_pending' && !!cur.rr.proposal && cur.pending === 2 && cur.files.length === 2 && !cur.files.some((n) => /\.tmp$/.test(n)),
+      'r6167 — the cure\'s order (the second API\'s start sweep ended first), the same plant installed: the call files its proposal, both bodies on disk, the plant never holding', shown(cur));
+  }
+  const pid2 = r.proposal && r.proposal.id;
+  r = pid2 ? await api.approve(pid2, { always: true, digest: r.proposal.digest }) : r;
   const sent = seen[seen.length - 1];
   ok(r.ok && r.proposal.status === 'ran' && sent.method === 'POST' && sent.url === '/open-apis/docx/v1/documents/doxAAAA1111/blocks' && sent.body === '{"title":"frozen"}' && sent.auth === 'Bearer u-TOKEN-SECRET', 'Approve runs EXACTLY the frozen bytes (method, path, body) with the server\'s token', sent);
-  ok(api.proposalFor(A, pid2).proposal.result.status === 200 && !JSON.stringify(api.proposalFor(A, pid2)).includes('t-LEAK'), 'the agent reads the outcome through `wait` (the result belted + redacted)');
+  { const v2 = pid2 ? api.proposalFor(A, pid2) : null;
+    ok(!!(v2 && v2.proposal && v2.proposal.result) && v2.proposal.result.status === 200 && !JSON.stringify(v2).includes('t-LEAK'), 'the agent reads the outcome through `wait` (the result belted + redacted)'); }
   r = await api.call(A, { cred: 'lark-1', method: 'POST', path: '/open-apis/docx/v1/documents/doxBBBB2222/blocks', body: '{"title":"again"}' });
   ok(r.ok && r.status === 200, '"always allow this call shape" runs the next call of the same shape (ids as *) at once', r.code);
   r = await api.call(B, { cred: 'lark-1', method: 'POST', path: '/open-apis/docx/v1/documents/doxBBBB2222/blocks', body: '{}' });
