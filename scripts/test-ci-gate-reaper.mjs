@@ -626,8 +626,18 @@ console.log('\n§9d the directory sweep (B-60d2)');
     ok(files.length > 300 && !cs.unknown.length && !dead.length, `r5981 THE CENSUS: every name the product's ${files.length} hub-side sources build under the temp folder with the scratch prefix is a row of the one list (${RUN.PRODUCT_TMP_NAMES.length} rows, each found in its own file) or said not to be a folder`, { unknown: cs.unknown, dead });
     const planted = census([...files, ['src/zz-planted-root.js', "const d = path.join(os.tmpdir(), `vs-newroot-${process.getuid()}`);\n"]]);
     ok(planted.unknown.includes('vs-newroot- (src/zz-planted-root.js)'), 'CONTROL: a planted product line making a THIRD folder under the temp folder (vs-newroot-<uid>) turns the census red, by its name and file', planted.unknown);
+    // r6054: the refusal judges the NAME (its folder begins with a row's prefix), never the minted string against a row's whole shape —
+    // planted process numbers of five, six and seven digits; RED: the tip's form (cb1bc65b5's, carried), whose refusal of a made-for-one-act
+    // name (`key` ⇒ vs-key-<pid>, the shape vs-key-[A-Za-z0-9]{6}) depended on the pid having six digits
+    const PIDS = [12345, 123456, 1234567];
+    const tipForm = (name, pid) => RUN.PRODUCT_TMP_NAMES.find((r) => !r.mark && new RegExp(`^(?:${r.name.source})$`).test(`vs-${name}-${pid}`)) || null;
+    const byName = PIDS.map(() => !!SC.productRowOfName('key')), byTip = PIDS.map((pid) => !!tipForm('key', pid));
+    let keyThrew = ''; try { SC.scratch('key'); } catch (e) { keyThrew = e.message; }
+    ok(byName.every(Boolean) && /folder begins with vs-key-/.test(keyThrew) && ['tok', 'pvtest', 'hostkey', 'agentd-stage', 'dev-anything', 'vault-run'].every((n) => !!SC.productRowOfName(n)) && !SC.productRowOfName('keys') && !SC.productRowOfName('device-durable'),
+      'r6054: a suite\'s name whose folder would BEGIN with a product row\'s prefix is refused whatever its process number (planted 5, 6 and 7 digits) — `keys` / `device-durable` stay free', { byName, keyThrew });
+    ok(JSON.stringify(byTip) === JSON.stringify([false, true, false]), 'RED (the tip\'s form: the minted string against the whole shape): `key` refused ONLY with a six-digit pid — a refusal by a process number', byTip);
     let cmThrew = ''; try { SC.scratch('cm'); } catch (e) { cmThrew = e.message; }
-    ok(/would mint \/tmp\/vs-cm-\d+ — the shape of the product's own ssh connection sharing's control folder/.test(cmThrew), 'r5981: scripts/scratch.mjs refuses to mint a product shape (scratch(\'cm\') ⇒ /tmp/vs-cm-<pid>) — no suite hides under it', cmThrew);
+    ok(/would mint \/tmp\/vs-cm-<pid> — its folder begins with vs-cm-, the product's own ssh connection sharing's control folder/.test(cmThrew), 'r5981: scripts/scratch.mjs refuses to mint a product shape (scratch(\'cm\') ⇒ /tmp/vs-cm-<pid>) — no suite hides under it', cmThrew);
     // THE REAPER: a product process rooted ONLY in each of the two (and the device's, and a marked sweeper folder) is never a candidate
     const rootP = mktmp('procroot-r5981');
     const mkP = (pid, { name, argv, ppid, cwd, env = {}, born = OLD }) => {

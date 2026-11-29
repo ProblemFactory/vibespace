@@ -31,8 +31,8 @@ import { checker } from './lib/check.mjs';
 
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
-const ROOT = scratchDir('dev-durable');
-const MUT = mutantCopies('dev-durable', REPO);
+const ROOT = scratchDir('device-durable');
+const MUT = mutantCopies('device-durable', REPO);
 const { ok, report } = checker();
 const src = (rel) => fs.readFileSync(path.join(REPO, rel), 'utf8');
 

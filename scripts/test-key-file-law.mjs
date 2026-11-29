@@ -44,7 +44,7 @@ const acorn = require('acorn');
 let pass = 0, fail = 0;
 function ok(cond, msg, detail) { if (cond) { pass++; console.log('  ✓ ' + msg); } else { fail++; console.log('  ✗ ' + msg + (detail ? '\n      ' + String(detail).slice(0, 600) : '')); } }
 const ROOT = scratch('keyfilelaw');
-const MUT = mutantCopies('key-file-law', REPO);
+const MUT = mutantCopies('keyfile-law', REPO);
 const KF = require(path.join(REPO, 'src/key-file.js'));
 const SB = require(path.join(REPO, 'src/secret-box.js'));
 const quiet = { log() {}, warn() {}, error() {}, info() {}, debug() {} };
@@ -1009,7 +1009,7 @@ try {
   // (the persisted hold: the row's address goes through addressToKeep — the mutant puts the digest in front of it)
   const m4Anchor = "            urlAtFill: addressToKeep(w, e, lf, lf.urlAtFill, lfOrigin),";
   const m4Src5 = dsrc5.split(m4Anchor).length === 2 ? dsrc5.replace(m4Anchor, "            urlAtFill: String((lf.credSigs && lf.credSigs[0] && lf.credSigs[0].sha256) || addressToKeep(w, e, lf, lf.urlAtFill, lfOrigin)),") : dsrc5;
-  const MUT5 = mutantCopies('key-file-law-r22-m4', REPO);
+  const MUT5 = mutantCopies('keyfile-law-r22-m4', REPO);
   const Dm5M4 = m4Src5 !== dsrc5 ? MUT5.load('src/server/browser-dialogs.js', m4Src5, 'kfl-m4-evasive') : null;
   const d5M4 = freshDir('r22-data-m4');
   const d5M4Sub = path.join(d5M4, 'sub');

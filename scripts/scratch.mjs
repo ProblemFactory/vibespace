@@ -278,12 +278,17 @@ export function ownerPageHeaders(base) { return { Origin: new URL(base).origin, 
  *  or null — `rows` for a census's plant. */
 export function sweeperRowOf(name, rows = TEMP_SWEEPERS.ROWS) { return TEMP_SWEEPERS.rowOfName(`${FIXTURE_CWD_PREFIX}${name}-`, rows); }
 
+/** r6054 (lane bl-vault): the product's row a suite's scratch NAME would wear — judged by the NAME (its folder `vs-<name>-<pid>` BEGINS
+ *  with a row's prefix), never by the minted string against a row's whole shape: six of the rows' shapes end in six letters or digits
+ *  (the made-for-one-act names), so a whole-shape judge refused such a name only when the process number happened to have six digits —
+ *  a refusal by a pid is a red nobody can place. → the row, or null. PURE */
+export function productRowOfName(name, rows = PRODUCT_TMP_NAMES) { const head = `${FIXTURE_CWD_PREFIX}${name}-`; return rows.find((r) => head.startsWith(r.prefix)) || null; }
 export function scratch(name) {
   if (!/^[a-z0-9][a-z0-9-]*$/.test(name)) throw new Error(`scratch(): bad name ${JSON.stringify(name)}`);
   // lane H verify r2: `vs-ab-<n>` is the PRODUCT's socket-dir fallback shape (src/browser-profiles.js socketDirDecision),
   // which the scratch reaper (scripts/ci.mjs PRODUCT_ROOT_RE) never judges — a suite minting it would hide from the sweep
   if (name === 'ab') throw new Error('scratch(): "ab" would mint /tmp/vs-ab-<pid> — the product\'s own socket-dir shape; pick another name');
-  { const minted = `${FIXTURE_CWD_PREFIX}${name}-${process.pid}`, row = PRODUCT_TMP_NAMES.find((r) => !r.mark && new RegExp(`^(?:${r.name.source})$`).test(minted)); if (row) throw new Error(`scratch(): "${name}" would mint /tmp/${minted} — the shape of the product's own ${row.what} (${row.file}), which the gate's reaper and sweep spare; pick another name`); }   // r5981: no suite hides under the product's shape
+  { const row = productRowOfName(name, PRODUCT_TMP_NAMES.filter((r) => !r.mark)); if (row) throw new Error(`scratch(): "${name}" would mint /tmp/${FIXTURE_CWD_PREFIX}${name}-<pid> — its folder begins with ${row.prefix}, the product's own ${row.what} (${row.file}), which the gate's reaper and sweep spare; pick another name`); }   // r5981 / r6054: no suite hides under the product's shape, whatever its pid (a product SWEEPER's prefix: sweeperRowOf below, its table's own words)
   // r1152 (A — the suites' hygiene) + r1213 (THE CLASS): no suite's folder wears a name a PRODUCT SWEEPER owns — every row of
   // src/temp-sweepers.js (the product's own table of the files that remove folders under the temp root by a name prefix: the
   // vault run door's run folders, the sign-in card's scratch, the token mint's) is refused by READING that table, never a hand

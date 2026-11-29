@@ -44,7 +44,7 @@ const { createMessageManager } = require(path.join(REPO, 'src/normalizers.js'));
 
 const cleanup = [];
 process.on('exit', () => { for (const d of cleanup) { try { fs.rmSync(d, { recursive: true, force: true }); } catch { } } });
-const MUT = mutantCopies('hotsw', REPO);
+const MUT = mutantCopies('hot-switch', REPO);
 /** A patched copy of a real module (outside the tree), loaded. */
 function mutate(rel, tag, replacements) {
   const src = read(rel);

@@ -32,8 +32,8 @@ import { winFacts } from './fixtures/stream/mic-fakes.mjs';
 
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
-const ROOT = scratchDir('dev-input-records');
-const MUT = mutantCopies('dev-input-records', REPO);
+const ROOT = scratchDir('device-input-records');
+const MUT = mutantCopies('device-input-records', REPO);
 const { ok, report } = checker();
 const src = (rel) => fs.readFileSync(path.join(REPO, rel), 'utf8');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
