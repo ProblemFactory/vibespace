@@ -245,27 +245,47 @@ const purgeScene = async (purgeMod) => { const w = purgeWorld(); const kept = aw
 }
 // ═══ ⑦ THE SWEEP WAITS FOR THE PRIME (r1976): a prime held open — the steps run only after it, never on the release's whole read ═══
 console.log('\n— ⑦ a sweep under a prime held open waits for it');
-const heldPrime = async (engMod) => {
+// 主开发 r6223: THE CONTROL PLACES ITS OWN SCENE. The release opened the prime's gate after five turns of the loop: the sweep's steps
+// come after its own reads off the loop (the usage folder's refresh, the split names), and when those outlast five turns the gate opens
+// first, the prime lands, and the CUT's steps run on a store that is READY — the red does not form (once, box zone, run
+// 9180b1a7c-20261129224650-both: «syncReads 0, ready true»). Placed at will below: the folder's read held 400 ms (`holdFolderMs`). Now
+// the control opens the gate only when the cut's sweep has SETTLED (its steps ran while the prime was held); the scene is a fact of
+// its own (`settledBeforeOpen`), and a scene that does not form is red BY NAME. `held` witnesses that the prime's listing was held
+const heldPrime = async (engMod, { openAfterSweep = false, holdFolderMs = 0 } = {}) => {
   const d = seedData();
-  const real = fs.promises.readdir; let open;
+  const real = fs.promises.readdir; let open, held = 0, settled = false;
   const gate = new Promise((r) => { open = r; });
-  fs.promises.readdir = async function (p0, ...a) { if (typeof p0 === 'string' && path.resolve(p0) === path.resolve(d.aDir)) await gate; return real.call(this, p0, ...a); };
+  fs.promises.readdir = async function (p0, ...a) {
+    const at = typeof p0 === 'string' ? path.resolve(p0) : null;
+    if (at === path.resolve(d.aDir)) { held++; await gate; }
+    else if (holdFolderMs && at === path.resolve(d.cacheDir)) await new Promise((z) => setTimeout(z, holdFolderMs));   // a placed hold of the folder's read
+    return real.call(this, p0, ...a);
+  };
   try {
     const w = await quiet(async () => engineOf(engMod, d));
     const sw = quiet(() => w.eng.sweepUsageAnchors());
-    for (let k = 0; k < 5; k++) await new Promise((z) => setImmediate(z));
+    Promise.resolve(sw).then(() => { settled = true; }, () => { settled = true; });
+    if (openAfterSweep) await Promise.race([Promise.resolve(sw).catch(() => { }), new Promise((z) => { const t = setTimeout(z, 10000); if (t.unref) t.unref(); })]);   // a harness bound: a cut that never settles is the scene not formed
+    else for (let k = 0; k < 5; k++) await new Promise((z) => setImmediate(z));
+    const settledBeforeOpen = settled;
     open();
     await sw;
-    return { syncReads: w.eng.usageAnchors.syncReads, ready: w.eng.usageAnchors.ready() };
+    return { syncReads: w.eng.usageAnchors.syncReads, ready: w.eng.usageAnchors.ready(), settledBeforeOpen, held };
   } finally { fs.promises.readdir = real; }
 };
 {
   const cure = await heldPrime(ENG);
-  ok(!!(cure.syncReads === 0 && cure.ready), `⑦ a sweep asked while the prime is held open waits for it: no synchronous read of an anchors file (${cure.syncReads})`, cure);
+  ok(!!(cure.held >= 1 && !cure.settledBeforeOpen && cure.syncReads === 0 && cure.ready), `⑦ a sweep asked while the prime is held open (held ${cure.held}) WAITS for it (not settled before the gate opened: ${!cure.settledBeforeOpen}): no synchronous read of an anchors file (${cure.syncReads})`, cure);
   const LOOP = "    for (let n = 0; !usageAnchors.ready() && n < 3; n++) { try { await usageAnchors.prime(); } catch { } }\n";
   const NoWait = M.load('src/server/usage-pool-engine.js', anchored(E_SRC, LOOP, '', 'the sweep without its wait for the prime'), 'no-wait');
-  const cut = await heldPrime(NoWait);
+  const cut = await heldPrime(NoWait, { openAfterSweep: true });
+  ok(!!(cut.held >= 1 && cut.settledBeforeOpen), `⑦ the RED CONTROL's scene formed: the cut's sweep ran its steps while the prime was held (held ${cut.held}, settled before the gate opened: ${cut.settledBeforeOpen})`, cut);
   ok(!!(cut.syncReads > 0), `⑦ RED CONTROL the wait cut: the steps ran on a store not ready — ${cut.syncReads} synchronous whole reads (the release's)`, cut);
+  // r6223: UNDER THE PLACED HOLD — the folder's read held 400 ms: the control still forms; RED: the release's control (the gate opened after
+  // five turns) under the same hold does NOT form (the box red of 9180b1a7c, placed at will)
+  const cutH = await heldPrime(NoWait, { openAfterSweep: true, holdFolderMs: 400 }), relH = await heldPrime(NoWait, { holdFolderMs: 400 });
+  ok(!!(cutH.held >= 1 && cutH.settledBeforeOpen && cutH.syncReads > 0), `⑦ under a placed hold of the folder's read (400 ms) the control still forms: ${cutH.syncReads} synchronous whole reads on a store not ready`, cutH);
+  ok(!!(relH.held >= 1 && !relH.settledBeforeOpen && relH.syncReads === 0 && relH.ready), `⑦ RED CONTROL (the release's control: the gate opened after five turns) under the same hold: its scene does not form — syncReads ${relH.syncReads}, ready ${relH.ready} (the box red, at will)`, relH);
 }
 // ═══ ⑧ ONE SWEEP AT A TIME (a pin: the ordering law holds by construction) ═══
 {
