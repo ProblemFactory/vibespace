@@ -288,6 +288,16 @@ export function recipeLine(rec) {
 }
 /** rel254 verify F3: what a row / a variant RUNS, as a person reads it — `env K=V …` before, `(in <cwd>)` after, every
  *  invisible character shown (src/argv-words.js commandLine). A variant without its own env inherits the row's (the default's). */
+// line 1003's follow, 主开发 r5950 (lane lg-remote-hardening): WHERE the catalog-cut note stands — PURE. A paired machine cuts
+// its catalog from the registry's END (desktop-serve cutServeReply): the fixed rows, then the door's `app.` rows, then the rows
+// found outside VibeSpace (`seen.`, flagged `witnessed`), so while its answer still carries a found-outside row every row it left
+// out was one of THAT group; with none left, the Apps group is the short one. Where a document is being opened (FILE MODE) there
+// is no note: Open-with serves only the fixed office rows, which are never cut. null = no note.
+export function catalogCutNote({ catalogCut, registry, doc = null } = {}) {
+  const n = Math.floor(Number(catalogCut));
+  if (doc || !Number.isFinite(n) || n <= 0) return null;
+  return { n, group: (Array.isArray(registry) ? registry : []).some((r) => !!r && r.witnessed === true) ? 'seen' : 'apps' };
+}
 export function runLine(row, variant = null) {
   const r = row || {};
   const v = variant || r;
@@ -837,6 +847,7 @@ export async function showLaunchDialog(app, opts = {}) {
       <h4>${escHtml(t('Apps'))}</h4>
       <p class="desktop-launch-catalog-note">${escHtml(t('Installed through VibeSpace or registered with it — kept across a rebuild where it can be, with their launch options'))}</p>
       <input type="search" class="desktop-launch-filter" placeholder="${escHtml(t('Filter apps'))}" aria-label="${escHtml(t('Filter apps'))}" autocomplete="off" spellcheck="false">
+      <p class="agents-note desktop-launch-cut" hidden></p>
       <div class="desktop-launch-registry desktop-launch-grid"></div>
     </section>
     <section class="desktop-launch-sec desktop-launch-seen-sec is-empty">
@@ -889,6 +900,7 @@ export async function showLaunchDialog(app, opts = {}) {
   const $ = (sel) => body.querySelector(sel);
   const seenSec = $('.desktop-launch-seen-sec'), seenEl = $('.desktop-launch-seen'), filterIn = $('.desktop-launch-filter'); // lane apps-launcher-witness
   const availEl = $('.desktop-launch-avail'), regEl = $('.desktop-launch-registry'), runEl = $('.desktop-launch-running'), recEl = $('.desktop-launch-recents');
+  const cutEl = $('.desktop-launch-cut'); // line 1003's follow (r5950): the catalog-cut note's own slot — moved beside the short group's grid, never into a grid
   const browsersSec = $('.desktop-launch-browsers-sec'), browsersEl = $('.desktop-launch-browsers'), urlIn = $('.desktop-launch-url'), keepIn = $('.desktop-launch-keep-profile');
   const runSec = $('.desktop-launch-running-sec'), countEl = $('.desktop-launch-count');
   const machinesEl = $('.desktop-launch-machines'), installEl = $('.desktop-launch-install');
@@ -1247,8 +1259,13 @@ export async function showLaunchDialog(app, opts = {}) {
     const scales = !dead && !!data?.availability?.caps?.scales; // lane D: only a rung that scales apps offers a default scale (the row's cell)
     // ── the catalog: applications, then browsers (B-bfe6) under their own heading ──
     if (!seenOnly) { regEl.innerHTML = ''; browsersEl.innerHTML = ''; }
-    // B-5278 (主开发 r4443): the machine cut its catalog to fit one answer — the person is told the list is short, never a short list in silence
-    if (!seenOnly && data && Number(data.catalogCut) > 0) { const cutEl = document.createElement('p'); cutEl.className = 'agents-note desktop-launch-cut'; cutEl.textContent = t('{n} applications of this machine are not listed here — its list is longer than one answer from it carries.', { n: Number(data.catalogCut) }); regEl.appendChild(cutEl); }
+    // B-5278 (主开发 r4443): the machine cut its catalog to fit one answer — the person is told the list is short, never a short list in silence.
+    // line 1003's follow (主开发 r5950): the note is its OWN slot, set just before the grid of the group whose count is short (catalogCutNote),
+    // never a child of a grid — it spans the row, and the empty-list sentence and Advanced read the cards alone, as before the note; it is
+    // drawn on EVERY render, the group's own too (Check again, the machine's push), from the newest answer's count; none in FILE MODE
+    const cutNote = catalogCutNote({ catalogCut: data && data.catalogCut, registry: data && data.registry, doc });
+    cutEl.hidden = !cutNote;
+    if (cutNote) { cutEl.textContent = t('{n} applications of this machine are not listed here — its list is longer than one answer from it carries.', { n: cutNote.n }); const at = cutNote.group === 'seen' ? seenEl : regEl; if (cutEl.nextElementSibling !== at) at.before(cutEl); }
     const seenOld = new Map(seenOnly ? [...seenEl.children].map((w) => [w.dataset.seenKey, w]) : []), seenWant = [];
     if (host === 'local' && data && data.hostName) noteLocalHostName(data.hostName);
     // §7.9 FILE MODE: the document's own LibreOffice row only (its module opens it — the PURE verdict's rule)
@@ -1417,13 +1434,13 @@ export async function showLaunchDialog(app, opts = {}) {
     execIn.disabled = argsIn.disabled = cwdIn.disabled = dead;
     return { registryEmpty };
   };
-  const seenPatch = (rows, witness) => { if (!data) return; data.registry = (data.registry || []).filter((r) => !r.witnessed).concat(rows || []); data.witness = witness || null; render({ seenOnly: true }); };
+  const seenPatch = (rows, witness, cut) => { if (!data) return; data.registry = (data.registry || []).filter((r) => !r.witnessed).concat(rows || []); data.witness = witness || null; if (Number(cut) > 0) data.catalogCut = Number(cut); else delete data.catalogCut; render({ seenOnly: true }); }; // r5950: + the answer's own cut — the note's count is never an old one
   const refresh = async ({ recheck = false } = {}) => {
     const asked = host;
     const q = [asked === 'local' ? '' : `host=${encodeURIComponent(asked)}`, recheck ? 'witness=recheck' : ''].filter(Boolean).join('&');
     const d = await fetchJson(`/api/desktop/apps${q ? `?${q}` : ''}`);
     if (asked !== host) return { registryEmpty: false }; // the person picked another machine meanwhile
-    if (recheck && data && d && !d.error) return seenPatch((d.registry || []).filter((r) => r.witnessed), d.witness); // Check again: the group only
+    if (recheck && data && d && !d.error) return seenPatch((d.registry || []).filter((r) => r.witnessed), d.witness, d.catalogCut); // Check again: the group only (+ its answer's cut, r5950)
     if (d && !d.error) { data = d; listError = null; }
     else if (d && d.error) {
       if (asked === 'local') showToast(d.error, { type: 'error' });
@@ -1460,7 +1477,7 @@ export async function showLaunchDialog(app, opts = {}) {
 
   const off = app.ws.onGlobal((m) => { if (m.type === 'desktop-apps-updated' && live()) { if (data) { data.apps = m.apps; renderRunning(); } } }); // the Running rows only — never the catalog under the user's pointer
   const offApps = app.ws.onGlobal((m) => { if (m.type === 'apps-updated' && live() && (m.host || 'local') === host) refresh(); }); // Layer 0: an app installed / removed / put back — the catalog's rows follow
-  const offSeen = app.ws.onGlobal((m) => { if (m.type === 'desktop-apps-witness' && live() && (m.host || 'local') === host && Array.isArray(m.rows)) seenPatch(m.rows, m.witness); }); // lane apps-dialog-fast: the listing landed — the group only
+  const offSeen = app.ws.onGlobal((m) => { if (m.type === 'desktop-apps-witness' && live() && (m.host || 'local') === host && Array.isArray(m.rows)) seenPatch(m.rows, m.witness, m.catalogCut); }); // lane apps-dialog-fast: the listing landed — the group only
   // ── P10 (design-agent-browser-v2 §6.6 / D27 (b)): the user's side of the
   // OTHER window class — the switch's state and, per window an agent holds on
   // their real desktop, a Pause / Resume that rides the same takeover verdicts

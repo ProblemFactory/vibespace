@@ -833,15 +833,53 @@ console.log('⑯ r4443 (line 1003\'s follow): what a CUT makes the hub show and 
     const l1 = await k.list({ host: 'dev-a' });
     listAnswer = { ...listAnswer, cut: undefined };
     const l2 = await k.list({ host: 'dev-a' });
+    ok(l1.catalogCut === 7 && !('catalogCut' in l2), 'the launcher is TOLD its list is short: the keeper passes the machine\'s catalog cut on (catalogCut 7); an uncut list carries no such key', { l1: l1.catalogCut, l2: l2.catalogCut });
+    // (1b) r5950 (lane lg-remote-hardening, line 1003's follow): WHERE the note stands, judged on the PRODUCER's own cut (desktop-serve
+    // boundServeReply over a registry of fixed, door and found-outside rows): while the answer keeps a found-outside row, every row
+    // it left out was one of that group, and the note stands with it; cut deeper, the Apps group is the short one. No note where a
+    // document is being opened (Open-with serves only the fixed office rows, never cut), none for an answer that was not cut.
+    const L16 = await import('../src/lib/desktop-app-launcher.js');
+    const DS16 = require('../src/desktop-serve.js');
+    const fat16 = (id, witnessed) => ({ id, label: id, exec: '/usr/bin/x', args: ['x'.repeat(300000)], available: true, ...(witnessed ? { witnessed: true } : {}) });
+    const REG16 = [{ id: 'xterm', label: 'XTerm', exec: 'xterm', args: [], available: true }, fat16('app.a'), fat16('app.b'), fat16('seen.a', true), fat16('seen.b', true), fat16('seen.c', true)];
+    const cutTo16 = (max) => { const r = DS16.boundServeReply({ ok: true, registry: REG16, apps: [] }, max); return { catalogCut: r.cut ? r.cut.registry : 0, registry: r.registry, left: REG16.filter((x) => !r.registry.some((y) => y.id === x.id)).map((x) => x.id) }; };
+    const kept16 = cutTo16(1200 * 1000), deep16 = cutTo16(500 * 1000), DOC16 = { module: 'writer', path: '/d/report.odt', label: 'report.odt' };
+    const placed16 = (L) => { const vk = L.catalogCutNote(kept16), vd = L.catalogCutNote(deep16);
+      return kept16.catalogCut === 2 && kept16.left.every((id) => id.startsWith('seen.')) && !!vk && vk.group === 'seen' && vk.n === 2
+        && deep16.left.some((id) => id.startsWith('app.')) && !deep16.registry.some((r) => r.witnessed) && !!vd && vd.group === 'apps' && vd.n === deep16.catalogCut; };
+    const quiet16n = (L) => L.catalogCutNote({ ...kept16, doc: DOC16 }) === null && L.catalogCutNote({ catalogCut: 0, registry: REG16 }) === null && L.catalogCutNote({ registry: REG16 }) === null;
+    ok(placed16(L16), 'the note stands with the group whose count is SHORT, on the producer\'s own cut: 2 found-outside rows left out (one kept) ⇒ «Installed outside VibeSpace»; cut into the door\'s rows (no found-outside row kept) ⇒ Apps', { kept: kept16.left, deep: deep16.left, vk: L16.catalogCutNote(kept16), vd: L16.catalogCutNote(deep16) });
+    ok(quiet16n(L16), 'no note where a document is being opened (FILE MODE), and none for an answer that was not cut');
+    // (1c) the render's wiring (the launcher draws in a page; the tree's pin of its lines): the note is its OWN slot beside the Apps
+    // grid, set before the short group's grid on EVERY render (the group's own too: Check again, the machine's push) from the newest
+    // answer's count, never appended into a grid — so the empty-list sentence and Advanced read the cards alone, as before the note
+    const wired16 = (src) => {
+      const r = src.indexOf('const render = ({ seenOnly = false } = {}) => {'), g = src.indexOf('    if (seenOnly) return { registryEmpty: false };', r);
+      const body = r > 0 && g > r ? src.slice(r, g) : '';
+      return { slot: src.includes('<p class="agents-note desktop-launch-cut" hidden></p>\n      <div class="desktop-launch-registry desktop-launch-grid"></div>'),
+        everyRender: body.includes('const cutNote = catalogCutNote({ catalogCut: data && data.catalogCut, registry: data && data.registry, doc });') && !/if \(!seenOnly[^\n]*catalogCut/.test(body),
+        beside: body.includes("const at = cutNote.group === 'seen' ? seenEl : regEl; if (cutEl.nextElementSibling !== at) at.before(cutEl);"),
+        neverInGrid: !/(?:regEl|seenEl|browsersEl)\.append(?:Child)?\(cutEl\)/.test(src),
+        newest: src.includes('if (Number(cut) > 0) data.catalogCut = Number(cut); else delete data.catalogCut;') && src.includes('d.witness, d.catalogCut); // Check again') && src.includes('seenPatch(m.rows, m.witness, m.catalogCut)') };
+    };
+    const allOf16 = (w) => Object.values(w).every(Boolean);
     const LAUNCHER = read('src/lib/desktop-app-launcher.js');
-    ok(l1.catalogCut === 7 && !('catalogCut' in l2) && LAUNCHER.includes("if (!seenOnly && data && Number(data.catalogCut) > 0) {") && LAUNCHER.includes("t('{n} applications of this machine are not listed here — its list is longer than one answer from it carries.', { n: Number(data.catalogCut) })"),
-      'the launcher is TOLD its list is short: the keeper passes the machine\'s catalog cut on (catalogCut 7) and the catalog says it in one line (zh / ja); an uncut list carries no such key', { l1: l1.catalogCut, l2: l2.catalogCut });
+    ok(allOf16(wired16(LAUNCHER)), 'the note is its own slot beside the grid of the short group, drawn on every render from the newest answer (Check again and the push hand theirs), never inside a grid (the empty-list sentence and Advanced as before it)', wired16(LAUNCHER));
+    // RED CONTROLS, named: the release's note (appended INTO the Apps grid on a full render only, in FILE MODE too); a verdict with no
+    // FILE MODE gate; a verdict that places the note by its count alone (always Apps)
+    const NEW_DRAW16 = "    const cutNote = catalogCutNote({ catalogCut: data && data.catalogCut, registry: data && data.registry, doc });\n    cutEl.hidden = !cutNote;\n";
+    const REL_DRAW16 = "    if (!seenOnly && data && Number(data.catalogCut) > 0) { const cutEl = document.createElement('p'); cutEl.className = 'agents-note desktop-launch-cut'; cutEl.textContent = t('{n} applications of this machine are not listed here — its list is longer than one answer from it carries.', { n: Number(data.catalogCut) }); regEl.appendChild(cutEl); }\n    const cutNote = null;\n";
+    const relSrc16 = fs.readFileSync(M.write('src/lib/desktop-app-launcher.js', anchored(LAUNCHER, NEW_DRAW16, REL_DRAW16, 'release-note-in-grid'), 'release-note-in-grid'), 'utf8');
+    ok(!allOf16(wired16(relSrc16)) && !wired16(relSrc16).neverInGrid && !wired16(relSrc16).everyRender, 'RED CONTROL «release-note-in-grid»: the release\'s note, appended into the Apps grid on a full render only — the wiring leg above goes red (in a grid, not drawn with its group)', wired16(relSrc16));
+    const NoDoc16 = await import(pathToFileURL(M.write('src/lib/desktop-app-launcher.js', anchored(LAUNCHER, '  if (doc || !Number.isFinite(n) || n <= 0) return null;', '  if (!Number.isFinite(n) || n <= 0) return null;', 'note-in-file-mode'), 'note-in-file-mode')).href);
+    ok(!quiet16n(NoDoc16), 'RED CONTROL «note-in-file-mode»: a verdict with no FILE MODE gate shows the note above the document\'s LibreOffice row — the no-note leg above goes red');
+    const ByCount16 = await import(pathToFileURL(M.write('src/lib/desktop-app-launcher.js', anchored(LAUNCHER, "  return { n, group: (Array.isArray(registry) ? registry : []).some((r) => !!r && r.witnessed === true) ? 'seen' : 'apps' };", "  return { n, group: 'apps' };", 'note-by-count-only'), 'note-by-count-only')).href);
+    ok(!placed16(ByCount16), 'RED CONTROL «note-by-count-only»: a verdict that sets the note by its count alone (always Apps) stands it away from the group whose rows were left out — the placement leg above goes red');
     // (2) a live record whose command line was cut: kept LIVE by the hub, drawn as «command line not shown», never as its bare program
     await k.syncHost('dev-a');
     const held = k.get('da-c16a');
-    const L16 = await import('../src/lib/desktop-app-launcher.js');
     ok(held && held.state === 'ready' && held.argsCut === true && L16.recipeLine(held) === '/usr/bin/bigapp — command line not shown' && L16.recipeLine({ exec: 'xterm', args: ['-e', 'top'] }) === 'xterm -e top',
-      'a live record whose command line the machine cut stays LIVE on the hub and is drawn «/usr/bin/bigapp — command line not shown», never its bare program as the whole command; a whole record draws as before', held && { state: held.state, argsCut: held.argsCut });
+      'a live record whose command line the machine cut stays LIVE on the hub, and its command\'s words are «/usr/bin/bigapp — command line not shown» (recipeLine, the helper a screen that shows a live record\'s command uses), never its bare program as the whole command; a whole record\'s words as before', held && { state: held.state, argsCut: held.argsCut });
     // (4) THE RELAUNCH OF A REMOTE RECORD SENDS ONLY ITS ID (and the caller's body): nothing of the hub's (cut) copy rides to the machine
     calls.length = 0;
     await k.relaunch('da-c16a', { scaleChoice: 2 });
@@ -865,6 +903,18 @@ console.log('⑯ r4443 (line 1003\'s follow): what a CUT makes the hub show and 
   await dm16.desktopServe('status'); await dm16.desktopServe('status');
   ok(said16.length === 2 && /desktop-app list reply was cut to 6 MiB: 4 catalog row\(s\) left out$/.test(said16[0]) && /desktop-app status reply was cut to 6 MiB: 3 ended app record\(s\), the command line of 1 live app\(s\) left out$/.test(said16[1]),
     'the said-once line is once an ACTION: a list\'s cut and a status\'s cut are each said once per machine (a status cut after a list cut is no longer silent)', said16);
+  {
+    // RED CONTROL «said-once-one-key» (r5950): the release's ONE key for both actions — the status's cut after a list's is silent
+    const CSRC16 = read('src/agentd/client.js');
+    const { DeviceManager: DM16R } = M.load('src/agentd/client.js', anchored(CSRC16, 'this._saidLeftOnce(`desktop-serve:${String(action).slice(0, 20)}`, ', "this._saidLeftOnce('desktop-serve', ", 'said-once-one-key'), 'said-once-one-key');
+    const saidR = [], dmR = Object.create(DM16R.prototype);
+    let ansR = { result: { ok: true, registry: [], cut: { registry: 4, apps: 0, argsCut: 0 } } };
+    Object.assign(dmR, { connect: async () => ({ info: { capabilities: ['desktop-serve'] } }), _request: async () => ansR, _log: (l) => saidR.push(String(l)), _machine: 'big box' });
+    await dmR.desktopServe('list'); await dmR.desktopServe('list');
+    ansR = { result: { ok: true, apps: [], cut: { registry: 0, apps: 3, argsCut: 1 } } };
+    await dmR.desktopServe('status'); await dmR.desktopServe('status');
+    ok(saidR.length === 1, 'RED CONTROL «said-once-one-key»: one said-once key for every action leaves the status\'s cut silent after a list\'s — the once-an-action leg above goes red', saidR);
+  }
   // (5) the kb says what the order costs
   ok(read('docs/kb-file-structure.md').includes('with six very large live records EVERY ended record leaves the reply, the newest too'), 'the kb says it: with six very large live records every ended record leaves the reply, the newest too, and comes back with the next reply that fits');
 }
