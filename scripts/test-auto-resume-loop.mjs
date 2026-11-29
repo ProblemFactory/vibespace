@@ -43,6 +43,8 @@ import { scratch } from './scratch.mjs';
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
 let pass = 0, fail = 0;
+// r6018: a wait FOR a fact, bounded (the fixed 30 ms waits after a fire read early on a slow runner) → true | false
+const factIn = async (pred, ms = 5000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (pred()) return true; await new Promise((res) => setTimeout(res, 5)); } return !!pred(); };
 const ok = (n, c, e) => { if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.error('  ✗ ' + n + (e ? ' — ' + e : '')); } };
 // B-0d3e: a red control's product edit, its anchor judged BY NAME — any count but one (for 'all' / 'join' / 'first' or a /g
 // anchor: none) is a red row of this suite's own check naming the anchor and the file; the copy is then built as before (nothing
@@ -648,12 +650,12 @@ if (!probe) {
   sessions.set('s1', s);
   ar.armIfEnabled('s1', s, Date.now() + 60000, 'usage limit');
   ar.fireNow('s1', 'switched');
-  await new Promise((r) => setTimeout(r, 30));
+  await factIn(() => seen === 1 && s._arFiring === false);   // r6018: FOR the gate's decision (was a fixed 30 ms)
   ok('fireNow runs the SAME pre-fire gate as the tick — a VETO blocks the immediate spend (it used to skip the gate entirely)', seen === 1 && sent.length === 0 && s._arFiring === false);
   ok('…and a vetoed fire stays ARMED (nothing was spent, nothing was forgotten)', ar.statusFor('s1').armed === true);
   gate = true;
   ar.fireNow('s1', 'switched');
-  await new Promise((r) => setTimeout(r, 30));
+  await factIn(() => sent.length === 1);   // r6018: FOR the delivery (was a fixed 30 ms)
   ok('…a passing gate delivers exactly one continue', seen === 2 && sent.length === 1 && IS_CONTINUE(sent[0]));
   // re-entrancy: the real gate calls maybePoolAutoSwitch, which calls fireNow
   const sessions2 = new Map(); const sent2 = [];
@@ -668,7 +670,7 @@ if (!probe) {
   sessions2.set('s1', s2b);
   ar2.armIfEnabled('s1', s2b, Date.now() + 60000, 'usage limit');
   ar2.fireNow('s1', 'switched');
-  await new Promise((r) => setTimeout(r, 30));
+  await factIn(() => sent2.length >= 1);   // r6018: FOR the delivery (was a fixed 30 ms)
   ok('the gate calling back into fireNow cannot recurse (the real beforeFire runs maybePoolAutoSwitch, which fires armed sessions)', maxDepth === 1 && sent2.length === 1, JSON.stringify({ maxDepth, sent: sent2.length }));
 }
 
@@ -1174,17 +1176,46 @@ if (!probe) {
     ok('RESTART after the work: the fresh module has no quarantine to reload and the continue goes through', ar3.fireNow(w.SID, 'pool switched') === true && sent3.length === 1);
   }
 }
+// r6018 (2.369.425's hosted proof, a first-try red): A FIRE's RECORD IS A FACT TO WAIT FOR. The record lands only after the fire's gate,
+// and since the hotfix of .423 the gate may wait on storage first (the unpressed-read stamp's landing, a bounded synchronous flush): a
+// FIXED 30 ms read it early on a slow runner. Wait FOR the record, bounded; the ok below says what is missing if it never lands
+const fireRecorded = async (ar, sid, ms = 5000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { const r = ar._fires.get(sid); if (r && r.last) return true; await new Promise((res) => setTimeout(res, 5)); } return false; };
 {
   // (b) THE OTHER human-scale proof of work: the user typed. (ws-handler's own
   // call, replayed verbatim — §5 pins that the call site looks like this.)
   const w = mkWorld();
   w.ar.armIfEnabled(w.SID, w.session, Date.now() + 60000, 'usage limit');
   w.ar.fireNow(w.SID, 'pool switched');
-  await new Promise((r) => setTimeout(r, 30));
+  const landedB = await fireRecorded(w.ar, w.SID);   // r6018: FOR the fire's record (was a fixed 30 ms)
   w.ar.noteFireOutcome(w.SID, false, 'limit rejection');
-  ok('setup: a failed fire is remembered', w.ar.recentFireFailures(w.SID).length === 1);
+  ok('setup: a failed fire is remembered' + (landedB ? '' : ' — the fire\'s record never landed in 5 s'), w.ar.recentFireFailures(w.SID).length === 1);
   w.ar.noteRecovered(w.SID, 'user sent a prompt');
   ok("POSITIVE CONTROL: the user's own prompt clears it (a human at the keyboard is who the budget was protecting)", !w.ar._fires.has(w.SID));
+}
+{
+  // r6018 PLACEMENT, at will (never load): a 60 ms stall PLACED in the store writer's synchronous flush — the fire's gate lands the
+  // unpressed-read stamp through it before the fire's record lands (through it too). The OLD fixed 30 ms wait reads BEFORE the record:
+  // the proof's first-try red, formed every run (witness: the stall was hit). Waiting FOR the record holds, and the leg then passes
+  const SWm = require(path.join(REPO, 'src/store-writer.js')).storeWriter();
+  const origFlush = SWm.flushSync, sab = new Int32Array(new SharedArrayBuffer(4));
+  let stalls = 0;
+  SWm.flushSync = function (...a) { stalls++; Atomics.wait(sab, 0, 0, 60); return origFlush.apply(this, a); };
+  let early = null, landed = false, remembered = false, cleared = false;
+  try {
+    const w = mkWorld();
+    w.ar.armIfEnabled(w.SID, w.session, Date.now() + 60000, 'usage limit');
+    w.ar.fireNow(w.SID, 'pool switched');
+    await new Promise((r) => setTimeout(r, 30));   // the OLD wait, kept here only as the placement's own read
+    early = !!(w.ar._fires.get(w.SID) || {}).last;
+    landed = await fireRecorded(w.ar, w.SID);
+    w.ar.noteFireOutcome(w.SID, false, 'limit rejection');
+    remembered = w.ar.recentFireFailures(w.SID).length === 1;
+    w.ar.noteRecovered(w.SID, 'user sent a prompt');
+    cleared = !w.ar._fires.has(w.SID);
+  } finally { SWm.flushSync = origFlush; }
+  ok('PLACEMENT r6018: the placed stall is hit in the fire\'s window (the flush the gate\'s stamp and the record land through)', stalls >= 1, JSON.stringify({ stalls }));
+  ok('PLACEMENT r6018 (formed at will): with the stall placed in the flush, the old fixed 30 ms read comes BEFORE the fire\'s record (the proof\'s first-try red)', stalls >= 1 && early === false, JSON.stringify({ early, stalls }));
+  ok('PLACEMENT r6018 (the cure): waiting FOR the record, the failed fire is remembered and the user\'s prompt clears it — under the same stall', landed && remembered && cleared, JSON.stringify({ landed, remembered, cleared, stalls }));
 }
 {
   // (c) THE CODEX TWIN PRODUCER — same defect, same shape, the other harness
@@ -1194,7 +1225,7 @@ if (!probe) {
   w.sessions.set(SID2, cx);
   w.ar.armIfEnabled(SID2, cx, Date.now() + 60000, 'usage limit');
   w.ar.fireNow(SID2, 'pool switched');
-  await new Promise((r) => setTimeout(r, 30));
+  await fireRecorded(w.ar, SID2);   // r6018: FOR the fire's record (was a fixed 30 ms)
   w.ar.noteFireOutcome(SID2, false, 'limit rejection');
   const beforeCx = JSON.parse(JSON.stringify(w.ar._fires.get(SID2) || null));
   ok('setup (codex): the failed fire is remembered', !!beforeCx && beforeCx.fails.length === 1 && beforeCx.n === 1);
