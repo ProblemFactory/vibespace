@@ -477,8 +477,8 @@ try {
     revoked13 = 0;
     const dd = await push13(MachineMounts, dropHosts, 'windows', 'win13d');
     const ddRow = dd.mm && dd.r ? dd.mm.list().find((x) => x.id === dd.r.id) : null;
-    ok(!dd.err && dd.r.unconfirmed === true && revoked13 === 0 && !!ddRow && ddRow.errorCode === 'push_unconfirmed' && !String(ddRow.error || '').includes(PASS),
-      '⑬b the device link dropped AFTER net use was asked: the row is made, its pass KEPT (no revoke under a drive that may be mapped), the row says the state (push_unconfirmed)', JSON.stringify({ err: dd.err && dd.err.message, r: dd.r, revoked13, row: ddRow && ddRow.errorCode }));
+    ok(!dd.err && dd.r.unconfirmed === true && revoked13 === 0 && !!ddRow && ddRow.unconfirmed === true && !!ddRow.said && ddRow.said.code === 'push_unconfirmed',
+      '⑬b the device link dropped AFTER net use was asked: the row is made, its pass KEPT (no revoke under a drive that may be mapped), the row says the state (push_unconfirmed)', JSON.stringify({ err: dd.err && dd.err.message, r: dd.r, revoked13, row: ddRow && ddRow.said }));
     // (1) a re-mount the new mount would refuse is refused BEFORE anything is undone
     const flip = { mode: 'dial' };
     const flipHosts = { get: () => (flip.mode === 'dial' ? { id: 'h13', name: 'h13', transport: 'dial' } : { id: 'h13', name: 'h13', transport: 'ssh' }), sshArgs: sshHosts.sshArgs, sshEnv: envNow, dataPlaneOn: () => true, deviceBounded: async () => { if (flip.mode !== 'dial') throw new Error('no device link (stand-in)'); return device; } };
@@ -492,8 +492,8 @@ try {
       return { e, row, revoked: revoked13, deleted: asks.some((a) => a.cmd === 'cmd' && a.args.join(' ').includes('/delete')) || recs().some((r) => r.prog === 'ssh' && r.kind === 'argv' && r.t.includes('/delete')) };
     };
     const rm = await remount13(MachineMounts);
-    ok(!rm.err && !!rm.e && rm.e.code === 'push_windows_needs_device' && !!rm.row && rm.row.errorCode === 'push_windows_needs_device' && rm.revoked === 0 && !rm.deleted,
-      '⑬b a re-mount the new mount would refuse is refused BEFORE anything is undone: the row stays (folder, mount point), its pass kept, nothing deleted on the machine, the refusal\'s words on the row', JSON.stringify({ err: rm.err && rm.err.message, e: rm.e && rm.e.code, row: rm.row && rm.row.errorCode, revoked: rm.revoked, deleted: rm.deleted }));
+    ok(!rm.err && !!rm.e && rm.e.code === 'push_windows_needs_device' && !!rm.row && !!rm.row.said && rm.row.said.code === 'push_windows_needs_device' && rm.revoked === 0 && !rm.deleted,
+      '⑬b a re-mount the new mount would refuse is refused BEFORE anything is undone: the row stays (folder, mount point), its pass kept, nothing deleted on the machine, the refusal\'s words on the row', JSON.stringify({ err: rm.err && rm.err.message, e: rm.e && rm.e.code, row: rm.row && rm.row.said, revoked: rm.revoked, deleted: rm.deleted }));
     const MMrm = MC13.load('src/machine-mounts.js', editAnchor(fs.readFileSync(MMR, 'utf8'), "      { const pre = await this._remountRefusal(rec); if (pre) throw said(pre); }\n", '', 'src/machine-mounts.js'), 'b1754-remount').MachineMounts;
     const rmr = await remount13(MMrm);
     ok(!rmr.err && !rmr.row && rmr.revoked >= 1, '⑬b RED: the release\'s re-mount (undo first) planted back ⇒ the row is gone and its pass revoked before the refusal', JSON.stringify({ row: !!rmr.row, revoked: rmr.revoked }));
@@ -529,12 +529,106 @@ try {
       await quiet(async () => { try { await w.mm.remount(w.r.id); } catch (x) { e = x; } });
       sshDown13 = false;
       const row = w.mm.list().find((x) => x.id === w.r.id) || null;
-      return { e: e && e.code, row: row && (row.errorCode || 'up'), revoked: revoked13 };
+      return { e: e && e.code, row: row && ((row.said && row.said.code) || 'up'), revoked: revoked13 };
     };
     const dn = await down13(MachineMounts);
     ok(!dn.err && dn.e === 'os_unknown' && dn.row === 'os_unknown' && dn.revoked === 0, '⑬b a re-mount on a machine that does not answer (ssh down): refused before the undo — the row kept with its words (os_unknown), its pass not revoked', JSON.stringify(dn));
     const dnr = await down13(MMrm);
     ok(!dnr.err && dnr.e === 'push_remount_lost' && !dnr.row && dnr.revoked >= 1, '⑬b RED: the re-mount without its pre-check ⇒ the row gone and its pass revoked; the failure after the undo says so (push_remount_lost), never «nothing was changed»', JSON.stringify(dnr));
+
+    // ── the cure round (主开发 r5954) ──
+    const PV = await import(new URL('../src/lib/mount-page-verdicts.js', import.meta.url).href);
+    const MWX = require(path.join(REPO, 'src/mount-error-words.js'));
+    // THE MUST: an unconfirmed mount is a SUCCESS — its real answer (as res.json sends it) through the page's OWN verdict
+    const verdictOf = (body) => PV.answerFailed({ ok: true, status: 200 }, JSON.parse(JSON.stringify(body)));
+    const pageUses = fs.readFileSync(path.join(REPO, 'src/lib/mounts-dialog.js'), 'utf8').includes('if (answerFailed(res, d)) {');
+    const MMerr = MC13.load('src/machine-mounts.js', editAnchor(fs.readFileSync(MMR, 'utf8'), "...(pushSaid ? { unconfirmed: true, said: { code: pushSaid.code, params: pushSaid.params } } : {}) };", "...(pushSaid ? { unconfirmed: true, errorCode: pushSaid.code, errorParams: pushSaid.params, error: MW.wordsFor(pushSaid.code, pushSaid.params) } : {}) };", 'src/machine-mounts.js'), 'b1754-errbody').MachineMounts;   // stale-pins: kept — the cure's own first form, planted back as the red
+    const de = await push13(MMerr, dropHosts, 'windows', 'win13e');
+    ok(pageUses && !!dd.r && dd.r.unconfirmed === true && !('error' in dd.r) && verdictOf(dd.r) === false && !!de.r && verdictOf(de.r) === true,
+      '⑬b r5954 THE MUST: an unconfirmed mount\'s answer names no failure — the page\'s own verdict (mounts-dialog api → answerFailed) reads it as the success it is: the dialog closes, the state is said, no second Mount — RED: the answer carrying `error` reads as a failure', JSON.stringify({ pageUses, real: verdictOf(dd.r), red: de.r ? verdictOf(de.r) : null }));
+    // (a) the unconfirmed mark is ON THE RECORD: a restart reads it, the card draws it (never «on machine»)
+    const restart13 = (MMx, mm0) => new MMx({ dataDir: mm0.dataDir, hosts: dropHosts, mountTokens: { mint: () => ({}), revoke: () => {} } });
+    const after = restart13(MachineMounts, dd.mm).list().find((x) => x.id === dd.r.id) || null;
+    const sbText = fs.readFileSync(path.join(REPO, 'src/lib/sidebar-mounts.js'), 'utf8');
+    const drawn = sbText.includes("pushUnconf ? tr('asked, not confirmed') : pushGone ? tr('gone on machine') : tr('on machine')") && sbText.includes("pushGone || pushUnconf ? 'off' : 'ok'");
+    revoked13 = 0;
+    const MMmem = MC13.load('src/machine-mounts.js', [
+      ["mountedAt: Date.now(), ...(pushSaid ? { unconfirmed: true } : {}) };", 'mountedAt: Date.now() };'],   // stale-pins: kept — the mark kept in memory only (the cure's first form), planted back as the red
+      ["    if (door) (this._doors || (this._doors = new Map())).set(id, Promise.resolve(door));\n", "    if (door) (this._doors || (this._doors = new Map())).set(id, Promise.resolve(door));\n    if (pushSaid) this._said().set(id, pushSaid);\n"],   // stale-pins: kept — the cure's first form's memory mark
+    ].reduce((s, [now, was]) => editAnchor(s, now, was, 'src/machine-mounts.js'), fs.readFileSync(MMR, 'utf8')), 'b1754-memory').MachineMounts;
+    const dm2 = await push13(MMmem, dropHosts, 'windows', 'win13a');
+    const beforeR = dm2.r ? dm2.mm.list().find((x) => x.id === dm2.r.id) || null : null;
+    const afterR = dm2.r ? restart13(MMmem, dm2.mm).list().find((x) => x.id === dm2.r.id) || null : null;
+    ok(!!after && after.unconfirmed === true && !!after.said && after.said.code === 'push_unconfirmed' && PV.pushRowState(after) === 'unconfirmed' && PV.pushRowState(after, { down: true }) === 'unconfirmed' && drawn
+      && !!beforeR && !!beforeR.said && beforeR.said.code === 'push_unconfirmed' && !!afterR && PV.pushRowState(afterR) === 'up',
+      '⑬b r5954 (a): the unconfirmed mark is on the RECORD — after a restart the row is still «asked, not confirmed» (online or not: its badge never «on machine») — RED: the mark kept in memory says it until the restart, then reads «up»', JSON.stringify({ after: after && [after.unconfirmed, after.said], state: after && [PV.pushRowState(after), PV.pushRowState(after, { down: true })], drawn, red: [beforeR && beforeR.said && beforeR.said.code, afterR && PV.pushRowState(afterR)] }));
+    // (b) «it left and no answer came» by CODE on both shapes: the client's timeout now has its own
+    const toDevice = { runCmd: async (cmd, args, o = {}) => { if (cmd === 'cmd') { asks.push({ cmd, args: [...args], stdin: null, env: o.env || null }); throw Object.assign(new Error('run-cmd timeout'), { code: 'request-timeout', timedOut: true }); } return device.runCmd(cmd, args, o); } };   /* the client's own timeout shape */
+    const toHosts = { get: () => ({ id: 'h13', name: 'h13', transport: 'dial' }), deviceBounded: async () => toDevice };
+    const clientCoded = fs.readFileSync(path.join(REPO, 'src/agentd/client.js'), 'utf8').includes("reject(Object.assign(new Error(payload.op + ' timeout'), { code: 'request-timeout', timedOut: true }));");
+    revoked13 = 0; const tt = await push13(MachineMounts, toHosts, 'windows', 'win13t'); const ttRev = revoked13;
+    const MMto = MC13.load('src/machine-mounts.js', editAnchor(fs.readFileSync(MMR, 'utf8'), "  static mayHaveRun(e) { return !!e && !e.stage && (e.code === 'link_lost' || e.code === 'request-timeout'); }", "  static mayHaveRun(e) { return !!e && !e.stage && e.code === 'link_lost'; }", 'src/machine-mounts.js'), 'b1754-timeout').MachineMounts;
+    revoked13 = 0; const ttr = await push13(MMto, toHosts, 'windows', 'win13tr');
+    ok(clientCoded && !tt.err && tt.r.unconfirmed === true && ttRev === 0 && !!ttr.err && revoked13 === 1,
+      '⑬b r5954 (b): a request whose answer timed out (the client\'s own code, request-timeout) keeps the pass and says the state — RED: a timeout read as a refusal revokes the pass under a drive that may be mapped', JSON.stringify({ clientCoded, unconfirmed: tt.r && tt.r.unconfirmed, kept: ttRev === 0, red: ttr.err && ttr.err.code }));
+    // (c) the device road carries «timed out»: a name read the device killed at its cap is «no answer», never Windows
+    const capDevice = { runCmd: async (cmd, args, o = {}) => (cmd === 'uname' ? { code: 1, stdout: '', stderr: '', timedOut: true, signal: 'SIGTERM' } : device.runCmd(cmd, args, o)) };
+    const capHosts = { get: () => ({ id: 'h13', name: 'h13', transport: 'dial' }), deviceBounded: async () => capDevice };
+    const kindOn = async (MMx) => { const m0 = new MMx({ dataDir: fs.mkdtempSync(path.join(P13, 'mm-')), hosts: capHosts, mountTokens: { mint: () => ({}), revoke: () => {} } }); try { return await m0.detectOS('h13'); } catch (e) { return 'refused:' + e.code; } };
+    const MMcap = MC13.load('src/machine-mounts.js', editAnchor(fs.readFileSync(MMR, 'utf8'), "        return { code: r.code, stdout: r.stdout, stderr: r.stderr, ...(r.timedOut ? { ended: 'no-code' } : {}) };", "        return { code: r.code, stdout: r.stdout, stderr: r.stderr };", 'src/machine-mounts.js'), 'b1754-cap').MachineMounts;   // stale-pins: kept — the release's device return
+    const kc = await kindOn(MachineMounts), kcr = await kindOn(MMcap);
+    ok(kc === 'refused:os_unknown' && kcr === 'windows', '⑬b r5954 (c): a uname the device killed at its cap (timedOut) is «no answer» — os_unknown, never Windows — RED: the device road without its timedOut takes a Linux machine for Windows', JSON.stringify({ kc, red: kcr }));
+    // (d) what costs nothing is asked BEFORE the undo (the folder, the loop guard); EVERY failure after the undo names the loss
+    const fold13 = async (MMx) => {
+      const w = await push13(MMx, sshHosts, 'linux', 'lin13d');
+      if (w.err) return { err: w.err };
+      fs.rmSync(path.join(D, 'share13', 'lin13d'), { recursive: true, force: true }); revoked13 = 0; let e = null;
+      await quiet(async () => { try { await w.mm.remount(w.r.id); } catch (x) { e = x; } });
+      const row = w.mm.list().find((x) => x.id === w.r.id) || null;
+      return { e: e && e.code, row: row && ((row.said && row.said.code) || 'up'), revoked: revoked13 };
+    };
+    const fd = await fold13(MachineMounts), fdr = await fold13(MMrm);
+    ok(!fd.err && fd.e === 'folder_missing' && fd.row === 'folder_missing' && fd.revoked === 0 && !fdr.err && fdr.e === 'push_remount_lost' && !fdr.row,
+      '⑬b r5954 (d): a re-mount whose folder is gone is refused BEFORE the undo (folder_missing on the row, its pass kept) — RED: without the pre-check the row is gone, and its failure says so', JSON.stringify({ fd, fdr }));
+    const late = await push13(MachineMounts, sshHosts, 'linux', 'lin13l');
+    let lateE = null;
+    if (late.r) { late.mm._davBase = async () => { throw MWX.refusal('no_dav_path'); }; await quiet(async () => { try { await late.mm.remount(late.r.id); } catch (x) { lateE = x; } }); }
+    const MMlate = MC13.load('src/machine-mounts.js', editAnchor(fs.readFileSync(MMR, 'utf8'), "      catch (e) { throw MW.refusal('push_remount_lost', { detail: String(MW.wordsFor(e && e.code, (e && e.params) || {}) || (e && e.message) || e).slice(0, 240), ...(e && MW.known(e.code) ? { detailCode: e.code, detailParams: e.params || {} } : {}) }); }", "      catch (e) { if (e && /^(?:os_unknown|push_device_silent|push_windows_needs_device)$/.test(String(e.code))) throw MW.refusal('push_remount_lost'); throw e; }", 'src/machine-mounts.js'), 'b1754-late').MachineMounts;   // stale-pins: kept — the follow's three-code wrap
+    const lateR = await push13(MMlate, sshHosts, 'linux', 'lin13lr');
+    let lateRE = null;
+    if (lateR.r) { lateR.mm._davBase = async () => { throw MWX.refusal('no_dav_path'); }; await quiet(async () => { try { await lateR.mm.remount(lateR.r.id); } catch (x) { lateRE = x; } }); }
+    const zhLate = lateE ? MWX.wordsFor(lateE.code, lateE.params || {}, { t: (s, p) => String(s).replace(/\{(\w+)\}/g, (m, k) => (p && p[k] != null ? p[k] : m)), lang: 'zh' }) : '';
+    ok(!!lateE && lateE.code === 'push_remount_lost' && /no path for the remote to reach this instance/.test(String(lateE.params && lateE.params.detail)) && /its row is gone/.test(String(lateE.message)) && lateE.params.detailCode === 'no_dav_path'
+      && !!lateRE && lateRE.code === 'no_dav_path',
+      '⑬b r5954 (d): a failure only AFTER the undo (the address read) names the loss — push_remount_lost, its own cause inside, worded by its code in the reader\'s language — RED: the follow\'s three-code wrap lets that failure pass as itself, the loss unsaid', JSON.stringify({ code: lateE && lateE.code, cause: lateE && lateE.params && lateE.params.detailCode, red: lateRE && lateRE.code, zh: String(zhLate).slice(0, 60) }));
+    // (e) a REFUSED undo stops the re-mount: never two rows, two passes
+    const held13 = async (MMx) => {
+      let minted = 0;
+      const m0 = new MMx({ dataDir: fs.mkdtempSync(path.join(P13, 'mm-')), hosts: sshHosts, mountTokens: { mint: () => { minted++; return { raw: PASS, rec: { id: 'tk13-' + minted } }; }, revoke: () => {} } });
+      m0._ensureRclone = async () => RC13; m0._davBase = async () => ({ base: 'https://hub.example.test', tunnelPort: null }); m0.detectOS = async () => 'linux';
+      fs.mkdirSync(path.join(D, 'share13', 'lin13h'), { recursive: true }); clear();
+      let r0 = null; await quiet(async () => { r0 = await m0.mountPush('h13', { folder: path.join(D, 'share13', 'lin13h'), mode: 'ro' }); });
+      const errs = [];
+      await quiet(async () => { await Promise.all([m0.remount(r0.id), m0.remount(r0.id)].map((p) => p.catch((x) => { errs.push(x && x.code); }))); });   // two presses at once
+      return { e: errs.join(','), rows: m0.list().filter((x) => x.dir === 'push').length, minted };
+    };
+    const hd = await held13(MachineMounts);
+    const MMswallow = MC13.load('src/machine-mounts.js', [
+      ["      try { await this.unmount(id, { now }); } catch (e) { throw said(e); }", "      try { await this.unmount(id, { now }); } catch { }"],   // stale-pins: kept — the release's swallow
+      ["      if (inFlight.has(id)) return inFlight.get(id);\n", ''],
+    ].reduce((s, [now, was]) => editAnchor(s, now, was, 'src/machine-mounts.js'), fs.readFileSync(MMR, 'utf8')), 'b1754-swallow').MachineMounts;
+    const hdr = await held13(MMswallow);
+    ok(hd.e === '' && hd.rows === 1 && hd.minted === 2 && hdr.rows === 2 && hdr.minted === 3,
+      '⑬b r5954 (e): two re-mounts of one row at once JOIN — one undo, one mount, one new pass, both presses answered by it — RED: the release\'s two undos (each found the record before either removed it, a refusal swallowed) make a second row and a second live pass', JSON.stringify({ hd, hdr }));
+
+    // its read's S3: net use KILLED at the device's cap (timedOut — it may have mapped the drive): kept, said
+    const capCmd = { runCmd: async (cmd, args, o = {}) => (cmd === 'cmd' ? { code: 1, stdout: '', stderr: '', timedOut: true, signal: 'SIGTERM' } : device.runCmd(cmd, args, o)) };
+    const capCmdHosts = { get: () => ({ id: 'h13', name: 'h13', transport: 'dial' }), deviceBounded: async () => capCmd };
+    revoked13 = 0; const kn = await push13(MachineMounts, capCmdHosts, 'windows', 'win13k'); const knRev = revoked13;
+    const MMkn = MC13.load('src/machine-mounts.js', editAnchor(fs.readFileSync(MMR, 'utf8'), "      if (r && r.ended === 'no-code') pushSaid = { code: 'push_unconfirmed', params: {} };", "      if (false) pushSaid = null;", 'src/machine-mounts.js'), 'b1754-netcap').MachineMounts;
+    revoked13 = 0; const knr = await push13(MMkn, capCmdHosts, 'windows', 'win13kr');
+    ok(!kn.err && kn.r.unconfirmed === true && knRev === 0 && !!knr.err && knr.err.code === 'net_use_failed' && revoked13 === 1,
+      '⑬b net use killed at the device\'s cap (it may have mapped the drive): the pass KEPT, the state said — RED: read as a failed net use, the pass revoked under a drive that may be mapped', JSON.stringify({ kept: knRev === 0, unconfirmed: kn.r && kn.r.unconfirmed, red: knr.err && knr.err.code }));
     // (5) the failure words of EVERY road hold no pass: rclone's log tail, net use's own words
     const fail13 = async (MMx) => {
       rcEcho13 = true; const rf = await push13(MMx, devHosts, 'linux', 'lin13f'); rcEcho13 = false;   // the device road: the line's stderr is empty, so the failure words are rclone's log tail (ssh says node's «Command failed: …», which holds no pass)

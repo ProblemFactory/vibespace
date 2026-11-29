@@ -40,6 +40,7 @@ import { pathField } from './path-field.js'; // lane path-field: THE path field
 import { t as tr, resolveLang } from './i18n.js';
 import { wordsFor as mountWords } from '../mount-error-words.js'; // B-af94 (2 of 2): a mounts route's refusal BY CODE, in the reader's language
 import { needDoorButton } from './need-line.js'; // lane ui-needs-a-button (machines-12): an error with its door on the line
+import { answerFailed } from './mount-page-verdicts.js'; // B-1754's follow (r5954): the page's failure verdict, PURE (a success names no failure)
 
 // the storage consent routes (rclone authorize over the server) — the default
 export const MOUNT_OAUTH_ENDPOINTS = Object.freeze({
@@ -58,7 +59,7 @@ export async function api(url, opts = {}) {
   // …and a HOLD by its store's name on ANY route (a mount's doors, a machine's removal): the page's one sentence, never the hub's English
   const worded = d.code === 'hosts-unread' ? hostsHeldWords() : d.code === 'mounts-unread' ? mountsHeldWords()
     : d.code && /^\/api\/(machine-mounts|mounts|mount-tokens)(\/|$|\?)/.test(String(url)) ? mountWords(d.code, d.params || {}, { t: tr, lang: resolveLang() }) : null;
-  if (!res.ok || d.error) { const e = new Error(worded || d.error || `HTTP ${res.status}`); e.code = d.code; e.body = d; throw e; } // verify-r5 A1: + the whole answer (a 409's facts)
+  if (answerFailed(res, d)) { const e = new Error(worded || d.error || `HTTP ${res.status}`); e.code = d.code; e.body = d; throw e; } // verify-r5 A1: + the whole answer (a 409's facts)
   return d;
 }
 

@@ -134,7 +134,7 @@ const ok = (c, n, e) => { if (c) { pass++; console.log('  ✓ ' + n); } else { f
     // request the Mux will not send (over the line's bound)
     ['an ANSWER over its op\'s cap (answer-too-large, the link kept)', "          return reject(Object.assign(new Error(`${this._machineName() || 'the machine'}: its answer to ${payload.op} is "],
     ['before the send: a request the Mux will not send (control-line-too-large, nothing pending)', '      try { conn.mux.control({ ...payload, id }); } catch (e) {'],
-    ['LEFT, no reply: the request\'s own bound', "reject(new Error(payload.op + ' timeout')); } }, payload.waitMs || payload.timeoutMs || 30000);"],
+    ['LEFT, no reply: the request\'s own bound (B-1754\'s cure round, r5954 (b): its own code, request-timeout — a fact, not a word)', "reject(Object.assign(new Error(payload.op + ' timeout'), { code: 'request-timeout', timedOut: true })); } }, payload.waitMs || payload.timeoutMs || 30000);"],
   ];
   const roadsOf = (src) => {
     const a = src.indexOf('  async _request(payload'), b = src.indexOf('  /** One audit line of an act sent through this client');

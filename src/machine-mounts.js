@@ -447,7 +447,7 @@ class MachineMounts {
   list() {
     return this._state.mounts.map((m) => ({ ...(m.dir === 'pull'
       ? this._pullRow(m)
-      : { id: m.id, dir: 'push', hostId: m.hostId, folder: m.folder, mountpoint: m.mountpoint, mode: m.mode, os: m.os, method: m.method, via: m.tunnelPort ? 'tunnel' : 'public', mountedAt: m.mountedAt, remoteMounted: !this._pushDown?.has(m.id), ...((s) => (s ? { errorCode: s.code, errorParams: s.params || {}, error: MW.wordsFor(s.code, s.params || {}) } : {}))(this._pushSaid && this._pushSaid.get(m.id)) }), ...((v) => (v === true ? { hostInCopy: true } : v === null ? { hostUnknown: true } : {}))(this._hostInCopy(m.hostId)) }));
+      : { id: m.id, dir: 'push', hostId: m.hostId, folder: m.folder, mountpoint: m.mountpoint, mode: m.mode, os: m.os, method: m.method, via: m.tunnelPort ? 'tunnel' : 'public', mountedAt: m.mountedAt, remoteMounted: !this._pushDown?.has(m.id), ...(m.unconfirmed ? { unconfirmed: true } : {}), ...((s) => (s ? { said: { code: s.code, params: s.params || {} } } : {}))((this._pushSaid && this._pushSaid.get(m.id)) || (m.unconfirmed ? { code: 'push_unconfirmed', params: {} } : null)) }), ...((v) => (v === true ? { hostInCopy: true } : v === null ? { hostUnknown: true } : {}))(this._hostInCopy(m.hostId)) }));
   }
 
   /** B-af94: a pull row's words said from a coded error keep its code (a code is shown only while ITS words are the row's) */
@@ -504,7 +504,7 @@ class MachineMounts {
         const dm = await this.hosts.deviceBounded(hostId, 10000);
         linked = true;
         const r = await dm.runCmd(cmd, args, { stdin: input, ...(env ? { env } : {}), timeoutMs: 60000, by: 'system:machine-mounts' }); // lane device-act-audit (B-1754: an env is never in the act line)
-        return { code: r.code, stdout: r.stdout, stderr: r.stderr };
+        return { code: r.code, stdout: r.stdout, stderr: r.stderr, ...(r.timedOut ? { ended: 'no-code' } : {}) };   // r5954 (c): a run the device killed at its cap ended with no code of its own
       } catch (e) {
         // B-1754 follow (r5828 (2)): a run handing an env never falls to ssh (ssh would drop it) — its device failure is said as
         // itself: the link did not answer (nothing ran: device_silent), the request WENT OUT and its answer never came (a lost
@@ -534,6 +534,33 @@ class MachineMounts {
     });
   }
 
+  /** B-1754's follow (r5954 (d)): the push mount's two checks of its own folder — the loop guard and the probe — asked by the
+   *  mount and by a re-mount BEFORE its undo; each refusal is thrown by name, nothing touched */
+  async _pushFolderChecks(hostId, abs) {
+    // LOOP GUARD (2.215.1, userW's real attempt): pushing a folder that IS a
+    // pull-mount mirror routes every IO through the device chain TWICE
+    // (machine → tunnel → /dav → instance FUSE → tunnel → machine) — rclone's
+    // daemon never comes up ("Daemon timed out"). Refuse with the real story.
+    const pull = this._state.mounts.find((m) => m.dir === 'pull' && m.mountpoint && (abs === m.mountpoint || abs.startsWith(m.mountpoint + '/')));
+    if (pull) {
+      const mName = (() => { try { return this.hosts.get(pull.hostId)?.name || pull.hostId; } catch { return pull.hostId; } })();
+      throw MW.refusal(pull.hostId === hostId ? 'push_loop_own' : 'push_loop_other', { machine: String(mName), remotePath: String(pull.remotePath || '') });
+    }
+    // Existence/health probe via a CHILD process — NEVER node fs on a
+    // possibly-FUSE-backed path (2.108.3 class; real incident: the old
+    // fs.existsSync here BLOCKED THE EVENT LOOP on a wedged storage mount —
+    // the whole server froze and the proxy answered 502 with zero logs).
+    const shqL = (s) => `'${String(s).replace(/'/g, `'\\''`)}'`;
+    const probe = await new Promise((resolve) => {
+      execFile('sh', ['-c', `[ -e ${shqL(abs)} ] || exit 3; ls ${shqL(abs)} >/dev/null 2>&1 || exit 4`], { timeout: 6000 }, (err) => {
+        if (!err) return resolve('ok');
+        if (err.killed || err.signal) return resolve('hung');
+        resolve(err.code === 3 ? 'missing' : err.code === 4 ? 'unreadable' : 'hung');
+      });
+    });
+    if (probe === 'missing') throw MW.refusal('folder_missing', { path: abs });
+    if (probe !== 'ok') throw MW.refusal(probe === 'hung' ? 'folder_hung' : 'folder_unreadable', { path: abs });
+  }
   /** B-1754 follow (r5828): a Windows push mount's ONE road is the device link (net use takes the pass from cmd's env) → null when
    *  it answers, else the refusal that says why not: a machine reached by ssh alone (pair it — its door on the page), or a PAIRED
    *  one whose link did not answer just now (try again: pairing it again would do nothing) */
@@ -548,6 +575,7 @@ class MachineMounts {
   /** B-1754 follow: the refusals a re-mount's new mount would say before it touches anything (the machine's kind; Windows' road)
    *  — asked BEFORE the undo → the refusal | null */
   async _remountRefusal(rec) {
+    try { await this._pushFolderChecks(rec.hostId, rec.folder); } catch (e) { return e; }   // r5954 (d): what costs nothing to ask there
     let osNow;
     try { osNow = await this.detectOS(rec.hostId); } catch (e) { return e; }
     if (osNow === 'windows' || rec.os === 'windows' || rec.method === 'net-use') return this._windowsRoadRefusal(rec.hostId);
@@ -574,7 +602,7 @@ class MachineMounts {
     return true;   // its shell ran and answered — and has no uname
   }
   /** PURE: a device request that WENT OUT and whose answer never came (a lost link, a timeout) — it may have run there */
-  static mayHaveRun(e) { return !!e && !e.stage && (e.code === 'link_lost' || (!e.code && / timeout$/.test(String(e.message || '')))); }
+  static mayHaveRun(e) { return !!e && !e.stage && (e.code === 'link_lost' || e.code === 'request-timeout'); }   // r5954 (b): both by their codes
   async _remoteHome(hostId) {
     const r = await this._run(hostId, 'sh', ['-c', 'echo "$HOME"']);
     return (r.stdout || '').trim() || '/root';
@@ -664,29 +692,7 @@ class MachineMounts {
     // token mint fail with a bare 'root does not exist' (real report)
     const expanded = String(folder || os.homedir()).replace(/^~(?=$|\/)/, os.homedir());
     const abs = path.resolve(expanded);
-    // LOOP GUARD (2.215.1, userW's real attempt): pushing a folder that IS a
-    // pull-mount mirror routes every IO through the device chain TWICE
-    // (machine → tunnel → /dav → instance FUSE → tunnel → machine) — rclone's
-    // daemon never comes up ("Daemon timed out"). Refuse with the real story.
-    const pull = this._state.mounts.find((m) => m.dir === 'pull' && m.mountpoint && (abs === m.mountpoint || abs.startsWith(m.mountpoint + '/')));
-    if (pull) {
-      const mName = (() => { try { return this.hosts.get(pull.hostId)?.name || pull.hostId; } catch { return pull.hostId; } })();
-      throw MW.refusal(pull.hostId === hostId ? 'push_loop_own' : 'push_loop_other', { machine: String(mName), remotePath: String(pull.remotePath || '') });
-    }
-    // Existence/health probe via a CHILD process — NEVER node fs on a
-    // possibly-FUSE-backed path (2.108.3 class; real incident: the old
-    // fs.existsSync here BLOCKED THE EVENT LOOP on a wedged storage mount —
-    // the whole server froze and the proxy answered 502 with zero logs).
-    const shqL = (s) => `'${String(s).replace(/'/g, `'\\''`)}'`;
-    const probe = await new Promise((resolve) => {
-      execFile('sh', ['-c', `[ -e ${shqL(abs)} ] || exit 3; ls ${shqL(abs)} >/dev/null 2>&1 || exit 4`], { timeout: 6000 }, (err) => {
-        if (!err) return resolve('ok');
-        if (err.killed || err.signal) return resolve('hung');
-        resolve(err.code === 3 ? 'missing' : err.code === 4 ? 'unreadable' : 'hung');
-      });
-    });
-    if (probe === 'missing') throw MW.refusal('folder_missing', { path: abs });
-    if (probe !== 'ok') throw MW.refusal(probe === 'hung' ? 'folder_hung' : 'folder_unreadable', { path: abs });
+    await this._pushFolderChecks(hostId, abs);   // B-1754's follow (r5954 (d)): the loop guard and the folder probe — a re-mount asks them before its undo
     const { base, tunnelPort, door } = await this._davBase(hostId, { publicUrlFallback });
     console.log(`[machine-mounts] push: dav base ready (${tunnelPort ? 'tunnel:' + tunnelPort : 'public'})`);
     let share;
@@ -731,7 +737,8 @@ class MachineMounts {
         else if (e && (e.code === 'device_silent' || e.code === 'env_needs_device')) throw (await this._windowsRoadRefusal(hostId)) || MW.refusal('push_device_silent');
         else throw e;
       }
-      if (r && r.code !== 0) throw MW.refusal('net_use_failed', { detail: scrub(r.stderr || r.stdout).slice(0, 200) });
+      if (r && r.ended === 'no-code') pushSaid = { code: 'push_unconfirmed', params: {} };   // its read's S3: the device killed net use at its cap — it may have mapped the drive: kept, said
+      else if (r && r.code !== 0) throw MW.refusal('net_use_failed', { detail: scrub(r.stderr || r.stdout).slice(0, 200) });
       method = 'net-use';
     } else {
       // MOUNT LADDER (2.369.12, inc-mtl78uhs — userW's Mac HAS macFUSE, yet
@@ -810,13 +817,12 @@ class MachineMounts {
       }
       if (!method) throw (errs.length ? new Error(errs.join('\n')) : MW.refusal('no_mount_method'));   // B-af94: the rungs' list is the tools' own text
     }
-    const rec = { id, dir: 'push', hostId, folder: abs, mountpoint: mp, mode, os: osKind, method, tokenId: shareTokenId, tunnelPort, mountedAt: Date.now() };
+    const rec = { id, dir: 'push', hostId, folder: abs, mountpoint: mp, mode, os: osKind, method, tokenId: shareTokenId, tunnelPort, mountedAt: Date.now(), ...(pushSaid ? { unconfirmed: true } : {}) };   // r5954 (a): the mark on the record, across a restart
     if (tunnelPort) this._pushTunnelOwned.add(id);
     this._state.mounts.push(rec);
     if (door) (this._doors || (this._doors = new Map())).set(id, Promise.resolve(door));
-    if (pushSaid) this._said().set(id, pushSaid);
     this._save({ now, why: 'a push mount added' }); this._notify();
-    return { id, mountpoint: mp, os: osKind, method, via: tunnelPort ? 'tunnel' : 'public', ...(pushSaid ? { unconfirmed: true, errorCode: pushSaid.code, errorParams: pushSaid.params, error: MW.wordsFor(pushSaid.code, pushSaid.params) } : {}) };
+    return { id, mountpoint: mp, os: osKind, method, via: tunnelPort ? 'tunnel' : 'public', ...(pushSaid ? { unconfirmed: true, said: { code: pushSaid.code, params: pushSaid.params } } : {}) };   // r5954 THE MUST: a success names no failure (never `error`) — the page reads it as the success it is
     } catch (e) {
       // a FAILED push must not leak its freshly-minted credential — every
       // failed attempt used to leave an indistinguishable orphan token row
@@ -1062,6 +1068,11 @@ class MachineMounts {
     if (!rec) throw MW.refusal('unknown_mount');
     if (!this._online(rec.hostId)) throw this.hosts.held?.() ? Object.assign(new Error(`mounting again: ${this.hosts.unreadWords()}`), { code: 'hosts-unread', status: 503 }) : MW.refusal(this._hostListed(rec.hostId) ? 'machine_offline_start' : 'machine_not_listed');   // r3813: a machine not listed is never told «start its daemon»   // the B-f276 remainder (H21): held, not offline — beside B-af94's coded refusal (the move onto 921c0de17)
     if (rec.dir === 'push') {
+      // B-1754's cure round (r5954 (e), its gate's finding): the real road to two rows is two presses at once — both undos found
+      // the record before either removed it. A re-mount of a row already being re-mounted JOINS it: one undo, one mount, one pass
+      const inFlight = this._remounting || (this._remounting = new Map());
+      if (inFlight.has(id)) return inFlight.get(id);
+      const p = (async () => {
       // a push mount manually umounted ON the machine (or torn by a reboot):
       // the raw token is unrecoverable (hashed at rest), so re-creating with
       // the SAME params is the remount — old record/token dropped first
@@ -1069,13 +1080,16 @@ class MachineMounts {
       // B-1754 follow (r5828 (1); its read's M2): every refusal the new mount says before it touches anything (the machine's kind,
       // Windows' road) is asked BEFORE anything is undone — the row, its pass and whatever is on the machine stay as they are, the
       // refusal's words on the row; one that only comes after the undo says so (push_remount_lost), never «nothing was changed»
-      const said = (e) => { this._said().set(id, { code: e.code, params: e.params || {} }); this._notify(); return e; };
+      const said = (e) => { if (this._state.mounts.some((x) => x.id === id) && MW.known(e && e.code)) { this._said().set(id, { code: e.code, params: e.params || {} }); this._notify(); } return e; };   // only a row still there, only words the table has
       { const pre = await this._remountRefusal(rec); if (pre) throw said(pre); }
       this._said().delete(id);
-      try { await this.unmount(id, { now }); } catch { }
+      try { await this.unmount(id, { now }); } catch (e) { throw said(e); }   // r5954 (e): a REFUSED undo stops the re-mount — never two rows, two passes
       this._pushDown?.delete(id);
       try { return await this.mountPush(hostId, { folder, mode, mountpoint, now }); }
-      catch (e) { if (e && /^(?:os_unknown|push_device_silent|push_windows_needs_device)$/.test(String(e.code))) throw MW.refusal('push_remount_lost'); throw e; }
+      catch (e) { throw MW.refusal('push_remount_lost', { detail: String(MW.wordsFor(e && e.code, (e && e.params) || {}) || (e && e.message) || e).slice(0, 240), ...(e && MW.known(e.code) ? { detailCode: e.code, detailParams: e.params || {} } : {}) }); }   // r5954 (d): EVERY failure after the undo names the loss
+      })().finally(() => inFlight.delete(id));
+      inFlight.set(id, p);
+      return p;
     }
     const live = this._live.get(id);
     if (live) { try { await live.teardown(); } catch { } this._live.delete(id); }

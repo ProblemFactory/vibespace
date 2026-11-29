@@ -881,7 +881,7 @@ class DeviceManager {
         if (e && e.code === 'control-line-too-large' && !e.params) e.params = { op: payload.op, size: AC.sizeOf(e.bytes), cap: AC.sizeOf(e.cap) };   // r310 (3): worded by code on the page
         return reject(e && e.code ? e : Object.assign(new Error(`${payload.op}: not sent — ${(e && e.message) || e}`), { code: 'request-not-sent', op: payload.op }));
       }
-      setTimeout(() => { if (conn.pending.delete(id)) { if (line) this._act(payload, { ok: false, code: 'timeout', ms: Date.now() - t0, ...askFacts(facts) }); reject(new Error(payload.op + ' timeout')); } }, payload.waitMs || payload.timeoutMs || 30000);
+      setTimeout(() => { if (conn.pending.delete(id)) { if (line) this._act(payload, { ok: false, code: 'timeout', ms: Date.now() - t0, ...askFacts(facts) }); reject(Object.assign(new Error(payload.op + ' timeout'), { code: 'request-timeout', timedOut: true })); } }, payload.waitMs || payload.timeoutMs || 30000);   // B-1754's follow (r5954 (b)): the request went out and no answer came — a fact by its code
     });
   }
   /** lane lg-remote-hardening (B-7f0b D8): the agent refused one of its OWN pushes by name (over the line's bound) — said in the

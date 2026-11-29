@@ -686,9 +686,10 @@ console.log('§8 the page words `hosts-unread` itself: a usage refresh, the dial
   const doorsSay = async (src) => {
     const i = src.indexOf(AH), j = src.indexOf('\n}\n', i);
     // eslint-disable-next-line no-new-func
-    const api = new Function('fetch', 'hostsHeldWords', 'mountsHeldWords', 'mountWords', 'tr', 'resolveLang', `${src.slice(i, j + 2).replace('export async function', 'async function')}\nreturn api;`)(
+    const { answerFailed } = await import(new URL('../src/lib/mount-page-verdicts.js', import.meta.url).href);   // B-1754's cure round: api() asks the page's pure verdict
+    const api = new Function('fetch', 'hostsHeldWords', 'mountsHeldWords', 'mountWords', 'tr', 'resolveLang', 'answerFailed', `${src.slice(i, j + 2).replace('export async function', 'async function')}\nreturn api;`)(
       async (url) => ({ ok: false, status: ANS[url].status, json: async () => ANS[url].body }), () => `«${SENT}»`, () => `«${MSENT}»`,
-      (c) => (c === 'machine_offline_start' ? '«machine_offline_start»' : null), (k) => k, () => 'en');
+      (c) => (c === 'machine_offline_start' ? '«machine_offline_start»' : null), (k) => k, () => 'en', answerFailed);
     const out = [];
     for (const url of Object.keys(ANS)) { try { await api(url, { method: 'POST' }); out.push('answered'); } catch (e) { out.push(e.message); } }
     return out;

@@ -20,6 +20,7 @@ import { dialAddressPicker, dialStateText, dialHistoryText, dialStateShort, gene
 import { openExitAccessDialog, exitSummaryText, exitGranted, lastRunText, agentUpgradeText } from './exit-access-dialog.js'; // lane-pairing ⑥: "Who can use it" 
 import { openExitRunsDialog } from './exit-runs-dialog.js'; // lane exit-see-whole: the machine's command list, ONE click from its row (the icon + the last-run line)
 import { UI_ICONS } from './icons.js';
+import { pushRowState } from './mount-page-verdicts.js'; // B-1754's follow (r5954 (a)): a push row's state, PURE
 import { needLine, needDoorButton, pairDoor, settingsDoor } from './need-line.js'; // lane ui-needs-a-button: a need sentence carries its door on its line // lane host-stale-dialer: the second-dialer line's warning glyph
 import { keyFileWords } from './key-file-words.js'; // lane key-file-law-stores: .mounts-key cannot open a row's secret ⇒ the row says restore
 import { platformLabel } from '../exit-shell.js'; // lane-exit-run-output E1: the device's stated platform on its row (its shell follows it: Windows ⇒ cmd.exe)
@@ -40,6 +41,8 @@ export function thrownText(e, fallback = '') {
   return MW.wordsFor(e && e.code, (e && e.body && e.body.params) || {}, { t: tr, lang: resolveLang() }) || (e && e.message) || fallback;
 }
 export function pullErrorText(m) { return mountErrorText(m); }
+/** B-1754's follow (r5954): a push row's or a push answer's own state (`said`: { code, params }), in the reader's language */
+export function pushSaidText(said) { return said ? mountErrorText({ errorCode: said.code, errorParams: said.params || {} }) : ''; }
 /** B-1754 (3): a push mount whose program on that machine takes its pass in its own words alone (its manual's one road — the
  *  spawn census's REMOTE_ARGV_ROWS) says so on its card, in a person's words; '' for every other way it was mounted */
 export function pushPassWords(method) {
@@ -1475,7 +1478,7 @@ export function installSidebarMounts(Sidebar) {
           re.innerHTML = MI.retry; re.title = m.online ? tr('Remount now') : tr('Remount (machine is offline — start its daemon first)');
           re.onclick = async (e) => {
             e.stopPropagation(); re.disabled = true;
-            try { const r = await mmApi(`/api/machine-mounts/${encodeURIComponent(m.id)}/remount`, { method: 'POST' }); if (r && r.unconfirmed) showToast(mountErrorText(r), { type: 'error' }); else showToast(tr('Mounted')); }   // B-1754 follow: an unconfirmed net use is never «Mounted»
+            try { const r = await mmApi(`/api/machine-mounts/${encodeURIComponent(m.id)}/remount`, { method: 'POST' }); if (r && r.unconfirmed) showToast(pushSaidText(r.said), { type: 'error' }); else showToast(tr('Mounted')); }   // B-1754 follow: an unconfirmed net use is never «Mounted»
             catch (err) { showToast(err.message, { type: 'error' }); }
             this._renderMounts();
           };
@@ -1498,23 +1501,25 @@ export function installSidebarMounts(Sidebar) {
         // the machine's own mount table says the mount is GONE (real report:
         // the user umounted it ON the Mac; the row stayed green with no way
         // to re-mount) — amber + a ↻
-        const pushGone = !pushDown && m.remoteMounted === false;
-        const pushDotTip = pushDown
-          ? tr('Machine is offline — the tunnel is down; the mount heals when its daemon reconnects')
-          : pushGone
-            ? tr('Not mounted on the machine anymore (unmounted there?) — ↻ re-mounts it')
-            : (m.mode === 'rw' ? tr('Read-write') : tr('Read-only'));
+        const pState = pushRowState(m, { down: pushDown }), pushGone = pState === 'gone', pushUnconf = pState === 'unconfirmed';   // r5954 (a): an unconfirmed mount is never drawn mounted
+        const pushDotTip = pushUnconf
+          ? tr('Asked, not confirmed: no answer came after net use was asked — Unmount takes its pass back')
+          : pushDown
+            ? tr('Machine is offline — the tunnel is down; the mount heals when its daemon reconnects')
+            : pushGone
+              ? tr('Not mounted on the machine anymore (unmounted there?) — ↻ re-mounts it')
+              : (m.mode === 'rw' ? tr('Read-write') : tr('Read-only'));
         top.innerHTML = `
-          <span class="mounts-dot mounts-dot-${pushDown ? 'err' : pushGone ? 'off' : 'ok'}" title="${escHtml(pushDotTip)}"></span>
+          <span class="mounts-dot mounts-dot-${pushDown ? 'err' : pushGone || pushUnconf ? 'off' : 'ok'}" title="${escHtml(pushDotTip)}"></span>
           <b class="mounts-name" title="${escHtml(m.folder)}">${escHtml(m.folder.split('/').pop() || m.folder)}</b>
-          <span class="mounts-badge" title="${escHtml(viaTip)}">⬆ ${escHtml(pushGone ? tr('gone on machine') : tr('on machine'))} · ${escHtml(viaLabel)}</span>`;
+          <span class="mounts-badge" title="${escHtml(viaTip)}">⬆ ${escHtml(pushUnconf ? tr('asked, not confirmed') : pushGone ? tr('gone on machine') : tr('on machine'))} · ${escHtml(viaLabel)}</span>`;
         if (pushGone && !h.notListed) {   // r3813: a machine not listed cannot be reached — no Re-mount offered
           const re = document.createElement('button');
           re.className = 'mounts-icon-btn';
           re.innerHTML = MI.retry; re.title = tr('Re-mount on the machine');
           re.onclick = async (e) => {
             e.stopPropagation(); re.disabled = true;
-            try { const r = await mmApi(`/api/machine-mounts/${encodeURIComponent(m.id)}/remount`, { method: 'POST' }); if (r && r.unconfirmed) showToast(mountErrorText(r), { type: 'error' }); else showToast(tr('Mounted')); }   // B-1754 follow: an unconfirmed net use is never «Mounted»
+            try { const r = await mmApi(`/api/machine-mounts/${encodeURIComponent(m.id)}/remount`, { method: 'POST' }); if (r && r.unconfirmed) showToast(pushSaidText(r.said), { type: 'error' }); else showToast(tr('Mounted')); }   // B-1754 follow: an unconfirmed net use is never «Mounted»
             catch (err) { showToast(err.message, { type: 'error' }); }
             this._renderMounts();
           };
@@ -1543,9 +1548,9 @@ export function installSidebarMounts(Sidebar) {
         : `${tr('here')}:${m.folder} → ${h.name}:${m.mountpoint}`;
       row.append(top, sub);
       const passW = m.dir === 'push' ? pushPassWords(m.method) : '';   // B-1754 (3): the pass in that machine's program's own words, said
-      if (m.dir === 'push' && m.errorCode) {   // B-1754 follow (r5828 (1), (3)): the row's own words — a refused re-mount, an unconfirmed net use — with their door on the line
-        const door = m.errorCode === 'push_windows_needs_device' ? this._pushPairDoor(h) : /^(?:push_device_silent|os_unknown)$/.test(m.errorCode) ? this._pushRemountDoor(m) : null;
-        row.append(needLine({ words: mountErrorText(m), doors: door ? [door] : [], tone: 'fail', cls: 'mounts-push-said' }));
+      if (m.dir === 'push' && m.said && pushSaidText(m.said)) {   // B-1754 follow (r5828 (1), (3)): the row's own words — a refused re-mount, an unconfirmed net use — with their door on the line
+        const sc = m.said.code, door = sc === 'push_windows_needs_device' ? this._pushPairDoor(h) : /^(?:push_device_silent|os_unknown)$/.test(sc) ? this._pushRemountDoor(m) : null;
+        row.append(needLine({ words: pushSaidText(m.said), doors: door ? [door] : [], tone: 'fail', cls: 'mounts-push-said' }));
       }
       if (passW) { const pw = document.createElement('div'); pw.className = 'mounts-path'; pw.textContent = passW; row.append(pw); }
       if (m.dir === 'pull' && !m.live && m.errorParams && m.errorParams.held) {   // B-844b r4: why it waits, as text (a phone has no hover)
@@ -1588,7 +1593,7 @@ export function installSidebarMounts(Sidebar) {
         const r = await mmApi(`/api/machine-mounts/${v.hostId}`, { method: 'POST', body: JSON.stringify({ dir: 'push', folder: v.folder, mode: v.mode }) }).catch((e) => { throw this._pushRefusalDoor(e, h); });
         close();
         const via = r.via === 'tunnel' ? tr('over the device tunnel') : tr('over the public address');
-        if (r.unconfirmed) showToast(mountErrorText(r), { type: 'error' });   // B-1754 follow: the state as it is, never «Mounted»
+        if (r.unconfirmed) showToast(pushSaidText(r.said), { type: 'error' });   // B-1754 follow: the state as it is, never «Mounted»
         else showToast(tr('Mounted at {mp} on {name} ({via})', { mp: r.mountpoint, name: h.name, via }));
         this._renderMounts?.();
       }, { id: 'mount-onto-dialog', key: (folder && folder.path) || folder });
@@ -1604,7 +1609,7 @@ export function installSidebarMounts(Sidebar) {
         const r = await mmApi(`/api/machine-mounts/${h.id}`, { method: 'POST', body: JSON.stringify({ dir: 'push', folder: v.folder, mode: v.mode, mountpoint: v.mountpoint || undefined }) }).catch((e) => { throw this._pushRefusalDoor(e, h); });
         close();
         const via = r.via === 'tunnel' ? tr('over the device tunnel') : tr('over the public address');
-        if (r.unconfirmed) showToast(mountErrorText(r), { type: 'error' });   // B-1754 follow: the state as it is, never «Mounted»
+        if (r.unconfirmed) showToast(pushSaidText(r.said), { type: 'error' });   // B-1754 follow: the state as it is, never «Mounted»
         else showToast(tr('Mounted at {mp} on {name} ({via})', { mp: r.mountpoint, name: h.name, via }));
         this._renderMounts();
       }, { id: 'share-onto-dialog', key: `${h.id}:${(prefillFolder && prefillFolder.path) || prefillFolder || ''}` });   // the machine AND the folder (lane dialog-yield r5: F2 on a one-machine hub raised F1's form and mounted F1)
@@ -1952,7 +1957,7 @@ export function installSidebarMounts(Sidebar) {
     /** B-1754 follow: «try again» on a push row's line — its re-mount, said as it lands (an unconfirmed net use is never «Mounted») */
     _pushRemountDoor(m) {
       return { label: tr('Re-mount on the machine'), kind: 'secondary', door: 'remount:' + m.id, run: async () => {
-        try { const r = await mmApi(`/api/machine-mounts/${encodeURIComponent(m.id)}/remount`, { method: 'POST' }); if (r && r.unconfirmed) showToast(mountErrorText(r), { type: 'error' }); else showToast(tr('Mounted')); }
+        try { const r = await mmApi(`/api/machine-mounts/${encodeURIComponent(m.id)}/remount`, { method: 'POST' }); if (r && r.unconfirmed) showToast(pushSaidText(r.said), { type: 'error' }); else showToast(tr('Mounted')); }
         catch (err) { showToast(err.message, { type: 'error' }); }
         this._renderMounts();
       } };
