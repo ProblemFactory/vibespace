@@ -20,8 +20,10 @@ import { useLoginWords } from './use-login-words.js';   // lane login-request-ca
 import { fieldWhole } from '../inbox-origin.js';   // B-76dc: the ONE answer to «is this field the agent's own whole words» (the tray row's)
 import { linkedHtml, maskedLinkNote } from './foryou-links.js';   // lane login-request-card r3: THE item's words renderer in the dialog (a masked link = its words + THE note)
 import { escHtml } from './utils.js';
+import { revealLeftMs, revealHeaders, askRevealPassword, forgetReveal, noteRevealLeft } from './vault-reveal.js';   // B-0830 U3b: the decrypt card is answered inside the page's 验证是你 window, asked where the card stands (主开发 r6077 (a))
+import { whoMayUseWords, fileRefusalWords } from './vault-file-words.js';   // B-0830 U3b: THE row dialog's who-may-use lines and refusal words (r6077 (d): ONE truth)
 import { showTotpAddDialog, totpFields } from './vault-totp-row.js';   // lane login-request-card: «Two-step code…» = THE 两步验证… dialog · lane totp-request-card: its field set (THE two-step card)
-import { filePickEl, fileRefusalWords } from './vault-file-row.js';   // lane lg-vault-file: THE file box (the 文件… door's own) and its refusals' words
+import { filePickEl } from './vault-file-row.js';   // lane lg-vault-file: THE file box (the 文件… door's own); its refusals' words come from ./vault-file-words.js (B-0830 U3b: the words' own module, re-exported by vault-file-row)
 import { notSignIn } from './person-input.js';
 
 export const SECRET_ACTION = 'secret-request';
@@ -33,6 +35,8 @@ export const isLoginAsk = (i) => isSecretAsk(i) && i.action.kind === 'login';
 export const isTotpAsk = (i) => isSecretAsk(i) && i.action.kind === 'totp';
 /** lane lg-vault-file: …for a FILE (src/vault-paste.js FILE_KIND)? */
 const isFileAsk = (i) => isSecretAsk(i) && i.action.kind === 'file';
+/** B-0830 U3b: …to DECRYPT a key (src/vault-paste.js DECRYPT_KIND)? */
+export const isDecryptAsk = (i) => isSecretAsk(i) && i.action.kind === 'decrypt';
 const mk = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 const btn = (label, cls) => { const b = mk('button', cls, label); b.type = 'button'; return b; };
 
@@ -69,6 +73,7 @@ const ENTRY_KEY = 'Where it goes: a new vault entry «{label}» ({kind})', NOTE_
 export function secretBoxEl(item) {
   if (isTotpAsk(item)) return totpBoxEl(item);   // lane totp-request-card
   if (isFileAsk(item)) return fileBoxEl(item);   // lane lg-vault-file
+  if (isDecryptAsk(item)) return decryptBoxEl(item);   // B-0830 U3b
   if (isLoginAsk(item)) return awayBoxEl(item) || (item.action && item.action.update ? loginUpdateBoxEl(item) : loginBoxEl(item));   // B-ab6c: an update ask's card   // lane login-request-card (r3: one answerable box — a moved card stands in its own window)
   const box = mk('div', 'ut-secret');
   box.dataset.req = String(item.action.requestId);
@@ -368,6 +373,50 @@ function totpBoxEl(item) {
   return box;
 }
 
+/** B-0830 U3b (主开发 r6077): THE DECRYPT CARD's BOX — who may use the key after the press, read when the box is drawn through the
+ *  row dialog's OWN function and the same holders door (r6077 (d)); ONE masked box (never offered to a password manager, never a
+ *  draft — not a reply box); Decrypt and store / Refuse. The press asks the 验证是你 window HERE when the page has none (r6077
+ *  (a)), sends the passphrase once with the list it showed, and empties the box after every press. A wrong passphrase leaves the
+ *  card open with its sentence — no count, no lockout (r6077 (f)). */
+const DECRYPT_KEY = 'The key: «{label}» ({ref}) — a private key protected by its passphrase';
+function decryptBoxEl(item) {
+  const box = mk('div', 'ut-secret ut-secret-decrypt');
+  box.dataset.req = String(item.action.requestId);
+  box.dataset.target = 'decrypt';
+  const who = mk('div', 'ut-secret-note ut-decrypt-who');
+  let sig = null;
+  const draw = (h) => { who.textContent = ''; for (const l of whoMayUseWords(h)) who.append(mk('div', '', l)); sig = h && typeof h.sig === 'string' ? h.sig : null; };
+  who.append(mk('div', '', t('Reading who may use it…')));
+  const entry = String(item.action.entry || '');
+  if (entry) fetchJson(`/api/vault/files/${encodeURIComponent(entry)}/holders`).then((h) => draw(h && h.ok ? h : { unknown: true }), () => draw({ unknown: true }));
+  else draw({ unknown: true });
+  const pass = secretInput(t('Its passphrase')); pass.classList.add('ut-decrypt-pass');
+  const row = mk('div', 'ut-secret-row');
+  const save = btn(t('Decrypt and store'), 'ut-act ut-secret-save'), deny = btn(t('Refuse'), 'ut-act ut-secret-deny');
+  row.append(pass, save, deny);
+  box._decrypt = { pass, sig: () => sig, draw, label: lineParam(item, DECRYPT_KEY, 'label') || entry };
+  box.append(who, row, stateEl());
+  applySecretBox(box);
+  return box;
+}
+async function submitDecryptBox(model, item, box) {
+  const h = box._decrypt;
+  if (!h) return false;
+  const p = h.pass.value;
+  h.pass.value = '';   // emptied after EVERY press — the typed passphrase never stays on the page
+  if (!p) { applySecretBox(box, { error: t('Type its passphrase first') }); return false; }
+  if (!revealLeftMs() && !(await askRevealPassword())) return false;   // r6077 (a): the verify where the card stands — never a sentence sending the person elsewhere
+  box.dataset.busy = '1';
+  box.querySelectorAll('button').forEach((b) => { b.disabled = true; });
+  try {
+    return !!(await model.runAction(item, 'store', { decrypt: { passphrase: p, sig: h.sig(), label: h.label }, onRefusal: (code, r) => {
+      if (code === 'holders_changed' && r) h.draw({ standing: r.standing, sig: r.sig, open: r.open, unknown: r.unknown });   // nothing stored: the new list drawn once
+      if (code === 'reveal_needs_password') forgetReveal();
+      applySecretBox(box, { error: fileRefusalWords(code) });
+    } }));
+  } finally { delete box.dataset.busy; box.querySelectorAll('button').forEach((b) => { b.disabled = false; }); }
+}
+
 /** The box's state from the vault's facts (vault-unlock.js — kept live by the `vault-state` broadcast): LOCKED ⇒ the words
  *  + 解锁…; NOT SET UP and a new entry ⇒ the words + 设置第二密码…; else the last refusal (`error`) or nothing. */
 export function applySecretBox(box, { error } = {}) {
@@ -407,6 +456,7 @@ export async function submitSecretBox(model, item, box, answer) {
   if (box.dataset.target === 'login') return submitLoginBox(model, item, box, answer);   // lane login-request-card
   if (box.dataset.target === 'file') return submitFileBox(model, item, box, answer);   // lane lg-vault-file
   if (box.dataset.target === 'totp' && answer === 'store') return submitTotpBox(model, item, box);   // lane totp-request-card
+  if (box.dataset.target === 'decrypt' && answer === 'store') return submitDecryptBox(model, item, box);   // B-0830 U3b
   const input = box.querySelector('input.ut-secret-input');
   const value = answer === 'store' && input ? input.value : null;
   const nameEl = box.querySelector('input.ut-secret-name'), descEl = box.querySelector('textarea.ut-secret-desc');   // lane vault-entry-description: the owner's words (a new entry only)
@@ -473,7 +523,13 @@ async function submitTotpBox(model, item, box) {
 }
 
 /** The answer's toast + the box's refusal (the model's runAction hands the refusal back through `onRefusal`). */
-export async function postSecretAnswer(item, answer, { value = null, name, note, login = null, totp = null, file = null, onRefusal = null } = {}) {   // file: lane lg-vault-file — { name, size, b64 } (the file box's)   // totp: lane totp-request-card — the two-step field set's body + the tick
+export async function postSecretAnswer(item, answer, { value = null, name, note, login = null, totp = null, file = null, decrypt = null, onRefusal = null } = {}) {   /* decrypt: B-0830 U3b — { passphrase, sig, label } (the passphrase in the body only, the page's window in its header) */   // file: lane lg-vault-file — { name, size, b64 } (the file box's)   // totp: lane totp-request-card — the two-step field set's body + the tick
+  if (decrypt && answer === 'store') {
+    const r = await fetchJson(`/api/vault/secret-requests/${encodeURIComponent(item.action.requestId)}/answer`, { method: 'POST', headers: { ...revealHeaders(), 'Content-Type': 'application/json' }, body: JSON.stringify({ answer, passphrase: decrypt.passphrase, sig: decrypt.sig }) });
+    if (r && r.ok) { noteRevealLeft(r.leftMs); showToast(t('Stored «{name}» without its passphrase', { name: decrypt.label || '' })); return true; }
+    if (typeof onRefusal === 'function') { try { onRefusal(r && r.code, r); } catch { } }
+    return false;
+  }   // totp: lane totp-request-card — the two-step field set's body + the tick
   const body = answer === 'store' && file ? { answer, bytes: file.b64, filename: file.name, size: file.size, ...(typeof name === 'string' ? { name } : {}), ...(typeof note === 'string' ? { note } : {}) } : answer === 'store' ? (totp ? { answer, totpLink: totp.uri, totpSeed: totp.seed, totp: { name: totp.name, digits: totp.digits, period: totp.period, algorithm: totp.algorithm }, allow: totp.allow === true } : login ? { answer, ...login } : { answer, value, ...(typeof name === 'string' ? { name } : {}), ...(typeof note === 'string' ? { note } : {}) }) : { answer };   // name / note: lane vault-entry-description · login: lane login-request-card (its password as `loginPassword` — the route takes it off the body)
   const r = await fetchJson(`/api/vault/secret-requests/${encodeURIComponent(item.action.requestId)}/answer`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   if (r && r.ok && totp && r.outcome === 'stored') { showToast(r.allowed ? t('Saved «{name}» — the agent may read its current code while it runs; it never sees the seed', { name: r.name }) : totp.allow ? (r.whyNot && r.whyNot !== 'not_running' ? t('Saved «{name}», but its code was not given — give it in Vault ▸ Two-step codes ▸ Use for…', { name: r.name }) : t('Saved «{name}», but its code was not given — that conversation was not running; give it in Vault ▸ Two-step codes ▸ Use for…', { name: r.name })) : t('Saved «{name}» — the agent cannot read its code until you give it', { name: r.name }), totp.allow && !r.allowed ? { type: 'error' } : undefined); return true; }   // lane totp-request-card

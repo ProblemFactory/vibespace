@@ -35,7 +35,7 @@ const T = require('../totp.js');
  * @param {(row: object) => ({can: boolean, open: boolean} | null)} [o.runFacts]  lane vault-run-door: a row's «Usable by agent
  *        runs» (may it be opened, is it open — src/server/vault-run-door.js rowFacts); null = no run door on this hub
  */
-function create({ vault, sources = {}, now = () => Date.now(), mono = () => performance.now(), runFacts = null, jobFacts = null, forgetApprovals = null } = {}) {   // forgetApprovals: B-0830 U3a (b), r6120 — the run door's ONE forget door, asked after a decrypt's store landed   // jobFacts: lane vault-job-approval — a row's approved Background jobs (src/server/vault-job-door.js rowFacts)
+function create({ vault, sources = {}, now = () => Date.now(), mono = () => performance.now(), runFacts = null, jobFacts = null, forgetApprovals = null, onDecrypted = null } = {}) {   // onDecrypted: B-0830 U3b — a decrypt that landed settles an agent's open decrypt card for the entry (the paste door's decryptedElsewhere)   // forgetApprovals: B-0830 U3a (b), r6120 — the run door's ONE forget door, asked after a decrypt's store landed   // jobFacts: lane vault-job-approval — a row's approved Background jobs (src/server/vault-job-door.js rowFacts)
   if (!vault) throw new TypeError('vault-contents: the vault engine is required');
   const windows = new Map();   // keyOf(who, page) → { who, startedAt, until, epoch, startedMono }
   const paced = new Map();     // who → the instants of its reveals answered in the last minute
@@ -167,16 +167,20 @@ function create({ vault, sources = {}, now = () => Date.now(), mono = () => perf
   /** B-0830 U3a (b), 主开发 r6120 — THE STANDING holders of a file entry: the members of «Who may use it…» live now (not expired,
    *  not paused), and the run switch — the durable grants, read FRESH for the decrypt dialog at its open and again at its press.
    *  `sig` names that list; grants the vault cannot read ⇒ `unknown` (the dialog says it cannot tell). Owner's page only. */
+  /** B-0830 U3b: the FILE entry a decrypt names — the owner's `keyfile:<10 hex>` (its id is the 10 hex) or an agent's own
+   *  `agent:<scope>/<name>` (an agent's card asks for it) — else null. */
+  const fileEntryOf = (x) => { const v = String(x == null ? '' : x); return /^[0-9a-f]{10}$/.test(v) ? `keyfile:${v}` : /^keyfile:[0-9a-f]{10}$/.test(v) || /^agent:[A-Za-z0-9._:-]{1,128}\/[A-Za-z0-9._-]{1,64}$/.test(v) ? v : null; };
   function holdersOf(id) {
-    const entry = `keyfile:${String(id || '')}`;
-    if (!/^keyfile:[0-9a-f]{10}$/.test(entry)) return { ok: false, code: 'entry_unknown_id' };
+    const entry = fileEntryOf(id);
+    if (!entry) return { ok: false, code: 'entry_unknown_id' };
     const l = list();
     if (!l || !l.ok) return { ok: false, code: (l && l.code) || 'vault_locked' };
     const row = (l.rows || []).find((r) => r.store === 'secrets' && r.entry === entry);
     if (!row) return { ok: false, code: 'entry_unknown_id' };
     const run = row.run || null, u = run ? run.use : null;
     if (!run || run.held || (u && u.unknown)) return { ok: true, unknown: true, standing: [], sig: 'unknown', open: !!(run && run.open) };
-    const standing = ((u && u.to) || []).filter((m) => m && !m.expired && !m.paused).map((m) => ({ key: String(m.principal || `${m.kind}:${m.key || m.id || ''}`).slice(0, 200), kind: String(m.kind || ''), name: m.kind === 'everyone' ? null : String(m.name || m.key || m.id || '').slice(0, 80) }));
+    const own = run.own === true ? [{ key: `own:${entry.slice(6, entry.indexOf('/'))}`, kind: 'own', name: String((row.provenance && row.provenance.actor) || entry.slice(6, entry.indexOf('/'))).slice(0, 80) }] : [];   // B-0830 U3b: an agent's own key — the conversation that stored it uses it by construction
+    const standing = [...own, ...((u && u.to) || []).filter((m) => m && !m.expired && !m.paused).map((m) => ({ key: String(m.principal || `${m.kind}:${m.key || m.id || ''}`).slice(0, 200), kind: String(m.kind || ''), name: m.kind === 'everyone' ? null : String(m.name || m.key || m.id || '').slice(0, 80) }))];
     const sig = standing.map((m) => m.key).sort().join('|') + (run.open ? '#open' : '');
     return { ok: true, standing, sig, open: !!run.open };
   }
@@ -186,10 +190,10 @@ function create({ vault, sources = {}, now = () => Date.now(), mono = () => perf
    *  (`sig`) — changed since ⇒ NOTHING stored and the new list answered; and once the store LANDED, every approval the run door
    *  holds in memory for this entry ENDS (its ONE forget door: a grant given for a protected file is never silently made a
    *  stronger one — those conversations ask again at their next run); a store that fails forgets nothing. */
-  async function decryptFile(who, page, { id = '', passphrase = null, sig = null, ip = null } = {}) {
+  async function decryptFile(who, page, { id = '', passphrase = null, sig = null, ip = null } = {}) {   // B-0830 U3b: `id` may name an agent's own key too (its card's road)
     if (typeof vault.fileDecrypt !== 'function') return { ok: false, code: 'not_found' };
-    const entry = `keyfile:${String(id || '')}`;
-    if (!/^keyfile:[0-9a-f]{10}$/.test(entry)) return { ok: false, code: 'entry_unknown_id' };
+    const entry = fileEntryOf(id);
+    if (!entry) return { ok: false, code: 'entry_unknown_id' };
     const v = door(who, page, ip);
     if (!v.ok) return v;
     const h = holdersOf(id);
@@ -198,7 +202,8 @@ function create({ vault, sources = {}, now = () => Date.now(), mono = () => perf
     const r = await vault.fileDecrypt(entry, passphrase, { who: whoOf(who), ip });
     if (!r || !r.ok) return r;
     let ended = 0;
-    if (typeof forgetApprovals === 'function') { try { const f = forgetApprovals(`secrets:${entry}#file`); ended = (f && Number(f.dropped)) || 0; } catch { ended = 0; } }
+    if (typeof forgetApprovals === 'function') { try { const f = forgetApprovals(`secrets:${entry}#${entry.startsWith('agent:') ? 'secret' : 'file'}`); ended = (f && Number(f.dropped)) || 0; } catch { ended = 0; } }
+    if (typeof onDecrypted === 'function') { try { onDecrypted(entry); } catch { } }   // B-0830 U3b: an agent's open decrypt card for this key is answered (DECRYPTED)
     return { ...r, leftMs: v.leftMs, ended };
   }
 

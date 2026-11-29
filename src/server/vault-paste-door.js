@@ -90,9 +90,14 @@ const MORE_WORDS = Object.freeze({
   totp_no_door: 'this server keeps no two-step codes — nothing was asked',
   // lane lg-vault-file (B-0830 U2)
   file_in_flight: 'that file is still being saved — wait for its answer',
+  // B-0830 U3b: an agent asks the owner to decrypt a key
+  use_not_granted: 'that key is not one this conversation may use now — vibespace-vault list names the ones it may (ask for one first: vibespace-vault request <vault://…> --for "<why>"); nothing was asked',
+  decrypt_asked: 'the user is already asked to decrypt that key (another conversation asked) — once it is decrypted a run with it needs no passphrase; nothing was asked',
+  decrypt_no_door: 'this server cannot decrypt a key here — nothing changed',
 });
 const STATUS = Object.freeze({
   unauthorized: 401, job_no_use: 403, 'todos-unread': 503, request_quiet: 429, too_many_requests: 429, unfiled: 503, ask_unknown: 404, ask_settled: 409, login_update_open: 409,
+  use_not_granted: 403, decrypt_asked: 409, decrypt_no_door: 409, not_encrypted: 409, decrypt_unsupported: 400, decrypt_no_tool: 501, decrypt_no_memory_place: 501, decrypt_reference: 400,   // B-0830 U3b
   bad_answer: 400, vault_use_marks_unread: 503, vault_grants_unread: 503, vault_locked: 423, vault_not_set_up: 409, invalid_value: 400, store_failed: 500, value_required: 400, value_too_long: 400, entry_unknown_id: 404,
   entry_unknown: 404, words_not_here: 400, words_same: 409, words_pending: 409,   // lane vault-entry-description
   totp_no_door: 409, file_in_flight: 409, totp_bad_name: 400, totp_words: 400, totp_host: 400, exists: 409, bad_uri: 400, hotp_unsupported: 400, bad_seed: 400, seed_too_short: 400, bad_digits: 400, bad_period: 400, bad_algorithm: 400, bad_text: 400, bad_name: 400, name_required: 400, bad_way: 400,   // lane totp-request-card (the two-step add door's own codes)
@@ -110,7 +115,7 @@ const statusOf = (code) => STATUS[code] || 400;
  * @param {object} [o.vaultRun]    src/server/vault-run-door.js (grantPasted — the asker may use a NEW free entry in runs)
  * @param {object} [o.logins]      src/server/browser-logins.js (addOwn — THE web-login writer; grant — the 用于… row) — lane login-request-card
  */
-function create({ vault, integrations = null, userTodos = null, deliver = null, vaultRun = null, useGrants = null, logins = null, totp = null, runOf = () => null, loginChannel = null, setting = () => undefined, log = () => {}, now = () => Date.now(), vaultJob = null } = {}) {   // vaultJob: lane vault-job-approval — a deleted entry's Background-job approvals go with it, its jobs stop   // totp + runOf: lane totp-request-card (src/server/vault-totp.js — addEntry, THE person's two-step writer; grant, the entry's «Use for…»; runOf = the wiring's: a running conversation's run)
+function create({ vault, integrations = null, userTodos = null, deliver = null, vaultRun = null, useGrants = null, logins = null, totp = null, runOf = () => null, loginChannel = null, setting = () => undefined, log = () => {}, now = () => Date.now(), vaultJob = null, contents = null } = {}) {   // contents: B-0830 U3b — the Vault window's contents door, whose decryptFile is THE decrypt road (the page's 验证是你 window, the standing list read again, the forget after a landed store)   // vaultJob: lane vault-job-approval — a deleted entry's Background-job approvals go with it, its jobs stop   // totp + runOf: lane totp-request-card (src/server/vault-totp.js — addEntry, THE person's two-step writer; grant, the entry's «Use for…»; runOf = the wiring's: a running conversation's run)
   let loginChannelFn = typeof loginChannel === 'function' ? loginChannel : null;
   const setLoginChannel = (fn) => { loginChannelFn = typeof fn === 'function' ? fn : null; };
   // lane vault-use-grants: does a request that names its hosts grant the asker? (Settings ▸ vault.requestGrantsRequester — default on)
@@ -125,7 +130,7 @@ function create({ vault, integrations = null, userTodos = null, deliver = null, 
   const settling = new Set();  // item ids this door resolves itself (its own onStatus is not a refusal)
   let indexed = false;
   const audit = (event, line) => { try { vault.audit(event, line); } catch (e) { log(`the audit line could not be written (${e.message})`); } };
-  const placeOf = (t) => (t.kind === 'field' ? `field:${P.intoOf(t)}` : t.kind === P.LOGIN_KIND ? (t.update ? `login-update:${t.update}` : `login:${t.origin}`) : t.kind === P.TOTP_KIND ? `totp:${String(t.label).toLowerCase()}` : t.kind === 'entry' && t.entryKind === P.FILE_KIND ? `file:${String(t.label).toLowerCase()}` : `entry:${String(t.label).toLowerCase()}`);   // totp: lane totp-request-card (its name, else the agent's words)   // login: lane login-request-card (its ONE site)   // file: lane lg-vault-file (B-0830 U2)
+  const placeOf = (t) => (t.kind === P.DECRYPT_KIND ? `decrypt:${t.entry}` : t.kind === 'field' ? `field:${P.intoOf(t)}` : t.kind === P.LOGIN_KIND ? (t.update ? `login-update:${t.update}` : `login:${t.origin}`) : t.kind === P.TOTP_KIND ? `totp:${String(t.label).toLowerCase()}` : t.kind === 'entry' && t.entryKind === P.FILE_KIND ? `file:${String(t.label).toLowerCase()}` : `entry:${String(t.label).toLowerCase()}`);   // totp: lane totp-request-card (its name, else the agent's words)   // login: lane login-request-card (its ONE site)   // file: lane lg-vault-file (B-0830 U2)
   const recordOf = (it) => {
     const a = it && it.action;
     if (!a || a.type !== P.ACTION_TYPE || !P.REQUEST_ID_RE.test(String(a.requestId || ''))) return null;
@@ -216,11 +221,12 @@ function create({ vault, integrations = null, userTodos = null, deliver = null, 
    * AN AGENT ASKS. `caller` = { conversationId (the stash's id), scope (the use law's conv), sessionKey, name, job? };
    * words / purpose / into / kind / name as the CLI sent them. → { ok: true, requestId, target, already? } | a refusal.
    */
-  function request({ caller = {}, words, purpose, into, kind, name, hosts, note, update, mayUse = null } = {}) {   // B-ab6c: update + mayUse (the route's own grant read, never the body's)
+  function request({ caller = {}, words, purpose, into, kind, name, hosts, note, update, mayUse = null, entry, judged = null } = {}) {   // B-ab6c: update + mayUse (the route's own grant read, never the body's)   // entry: B-0830 U3b (`--decrypt <ref>`) · judged: decryptAsk's own target (never the route's)
     if (caller.job) return named('job_no_use');
     if (!caller.conversationId) return named('unauthorized');
-    const v = P.requestVerdict({ words, purpose, into, kind, name, hosts, note, update });   // note: lane vault-entry-description (`--note`)
+    const v = P.requestVerdict({ words, purpose, into, kind, name, hosts, note, update, entry });   // note: lane vault-entry-description (`--note`)
     if (!v.ok) return v;
+    if (v.target.kind === P.DECRYPT_KIND) { if (!judged) return decryptAsk({ caller, words, purpose, kind, entry }, v); v.target = judged; }   // B-0830 U3b: judged first, asynchronously (the hub's readiness — r6077 (b))
     if (v.target.kind === P.LOGIN_KIND && v.target.update && mayUse !== true) return named('login_not_yours');   // B-ab6c: only a login THIS conversation may use
     if (!userTodos) return named('unfiled');
     if (userTodos.isHeldUnread?.()) return { ok: false, code: 'todos-unread', words: userTodos.unreadRefusal('a paste request') };   // B-44f3: no card can be filed, and the open ones are unread — refused by name
@@ -250,23 +256,76 @@ function create({ vault, integrations = null, userTodos = null, deliver = null, 
       it = userTodos.add(caller.sessionKey || 'vault', {
         origin: 'vault', kind: 'action', urgency: 'high', by: 'agent', sessionName: who,   // NO expiresAt: it waits for the owner (a restart keeps it)
         text: card.text, detail: card.detail, i18n: card.i18n,
-        action: { type: 'secret-request', requestId, into: P.intoOf(v.target), kind: v.target.kind === 'entry' ? v.target.entryKind : v.target.kind === P.LOGIN_KIND ? P.LOGIN_KIND : v.target.kind === P.TOTP_KIND ? P.TOTP_KIND : '', conv, scope, ...(v.target.kind === 'entry' && v.target.hosts.length ? { hosts: v.target.hosts.join(' '), grant } : {}), ...(v.target.kind === P.LOGIN_KIND ? { hosts: v.target.origin, grant, ...(v.target.update ? { update: v.target.update } : {}) } : {}), ...(v.target.kind === P.TOTP_KIND ? { grant, ...(v.target.name ? { totpName: v.target.name } : {}) } : {}) },   // totp: lane totp-request-card (the proposed name, scalar)   // hosts + grant: lane vault-use-grants (scalars: the action's fields are)   // = P.ACTION_TYPE (spelled for the approval census's grep) — ids and the place; the words are the item's own (a clear takes them), never a value
+        action: { type: 'secret-request', requestId, into: P.intoOf(v.target), kind: v.target.kind === 'entry' ? v.target.entryKind : v.target.kind === P.LOGIN_KIND ? P.LOGIN_KIND : v.target.kind === P.TOTP_KIND ? P.TOTP_KIND : v.target.kind === P.DECRYPT_KIND ? P.DECRYPT_KIND : '', conv, scope, ...(v.target.kind === 'entry' && v.target.hosts.length ? { hosts: v.target.hosts.join(' '), grant } : {}), ...(v.target.kind === P.LOGIN_KIND ? { hosts: v.target.origin, grant, ...(v.target.update ? { update: v.target.update } : {}) } : {}), ...(v.target.kind === P.TOTP_KIND ? { grant, ...(v.target.name ? { totpName: v.target.name } : {}) } : {}), ...(v.target.kind === P.DECRYPT_KIND ? { ref: v.target.ref, entry: v.target.entry } : {}) },   // decrypt: B-0830 U3b (the key's reference and entry — re-judged by decryptTargetOf at a read)   // totp: lane totp-request-card (the proposed name, scalar)   // hosts + grant: lane vault-use-grants (scalars: the action's fields are)   // = P.ACTION_TYPE (spelled for the approval census's grep) — ids and the place; the words are the item's own (a clear takes them), never a value
       });
     } catch (e) { log(`${who}: the paste request could not be filed in For you: ${e.message}`); return named('unfiled'); }
     if (!it || !it.id) return named('unfiled');
     open.set(requestId, { requestId, todoId: it.id, conv, scope, sessionKey: caller.sessionKey || null, who, words: v.words, purpose: v.purpose, target: v.target, place, grant });
-    audit('vault-secret-request', { by: { kind: 'agent', key: caller.sessionKey || null, name: caller.name || null }, conv: scope, place: v.target.kind === 'field' ? P.intoOf(v.target) : v.target.kind === P.LOGIN_KIND ? `a website login on ${v.target.origin}` : v.target.kind === P.TOTP_KIND ? 'a two-step code' : `a new ${v.target.entryKind} entry`, purpose: v.purpose, requestId });
+    audit('vault-secret-request', { by: { kind: 'agent', key: caller.sessionKey || null, name: caller.name || null }, conv: scope, place: v.target.kind === 'field' ? P.intoOf(v.target) : v.target.kind === P.LOGIN_KIND ? `a website login on ${v.target.origin}` : v.target.kind === P.TOTP_KIND ? 'a two-step code' : v.target.kind === P.DECRYPT_KIND ? `the decrypt of ${v.target.entry}` : `a new ${v.target.entryKind} entry`, purpose: v.purpose, requestId });
     return { ok: true, requestId, target };
   }
   /** The target as an answer says it (no label of the owner's: the agent's own words and the registry's names). */
-  function publicTarget(t) { if (t.kind === P.LOGIN_KIND) return { login: t.origin, ...(t.update ? { update: t.update } : {}) };   // B-ab6c: the login the update names
+  function publicTarget(t) { if (t.kind === P.DECRYPT_KIND) return { decrypt: t.ref };   // B-0830 U3b
+  if (t.kind === P.LOGIN_KIND) return { login: t.origin, ...(t.update ? { update: t.update } : {}) };   // B-ab6c: the login the update names
   if (t.kind === P.TOTP_KIND) return { totp: t.name || null }; /* lane totp-request-card: the proposed name only */ return t.kind === 'field' ? { into: P.intoOf(t), row: t.rowLabel, field: t.fieldLabel } : { entry: 'new', kind: t.entryKind, label: t.label, ...(t.note ? { note: t.note } : {}), ...(t.hosts && t.hosts.length ? { hosts: t.hosts } : {}) }; }
+
+  /** B-0830 U3b (主开发 r6077): AN AGENT ASKS THE OWNER TO DECRYPT a key — judged here, every refusal BY NAME and nothing filed:
+   *  - the vault unlocked;
+   *  - the key one the asker MAY USE NOW (its run list names it: its own, a timed grant, a standing share, the switch on — the
+   *    boundary of r5838 (3)); ONE answer for «no such key» and «not one you may use» (no existence oracle);
+   *  - an encrypted file (else not_encrypted), an OpenSSH key (its public half read from its header; else decrypt_unsupported
+   *    with the recipe);
+   *  - r6077 (b): THE HUB CAN DECRYPT (a memory place, ssh-keygen) — else refused AT THE ASK with the recipe, no card;
+   *  - one open ask a key: another conversation's open ask ⇒ decrypt_asked.
+   *  Then filed as every paste request (its card, its quiet ten minutes after a Refuse, a lock withdraws it). */
+  async function decryptAsk(o, v) {
+    const caller = o.caller || {};
+    const st = vault.state();
+    if (st !== 'unlocked') return named(st === 'locked' ? 'vault_locked' : 'vault_not_set_up');
+    const dec = (r) => { try { return decodeURIComponent(String(r || '')); } catch { return String(r || ''); } };
+    let mine = false;
+    try { const l = vaultRun && typeof vaultRun.runnableFor === 'function' ? vaultRun.runnableFor({ conversationId: caller.conversationId, scope: caller.scope, sessionKey: caller.sessionKey, name: caller.name, ...(caller.conv !== undefined ? { conv: caller.conv } : {}) }) : null; mine = !!(l && Array.isArray(l.entries) && l.entries.some((e) => e && dec(e.ref) === dec(v.target.ref))); } catch { mine = false; }
+    const f = mine && typeof vault.fileOf === 'function' ? vault.fileOf(v.target.entry) : null;
+    if (!f) return named('use_not_granted');
+    if (!f.encrypted) return { ok: false, code: 'not_encrypted', words: VF.WORDS.not_encrypted };
+    if (!(f.derived && f.derived.publicKey)) return { ok: false, code: 'decrypt_unsupported', words: VF.WORDS.decrypt_unsupported };
+    if (!contents || typeof contents.decryptFile !== 'function') return named('decrypt_no_door');
+    let rd = null;
+    try { rd = typeof vault.fileDecryptReady === 'function' ? await vault.fileDecryptReady() : null; } catch { rd = null; }
+    if (!rd || !rd.ok) { const c = (rd && rd.code) || 'decrypt_no_tool'; return { ok: false, code: c, words: VF.WORDS[c] || c, ...(rd && rd.why ? { why: rd.why } : {}) }; }
+    index();
+    const conv = String(caller.conversationId);
+    for (const q of open.values()) if (q.target && q.target.kind === P.DECRYPT_KIND && q.target.entry === v.target.entry && q.conv !== conv) return named('decrypt_asked');
+    let sn = null; try { sn = (vault.secretNames() || []).find((x) => x && x.name === v.target.entry) || null; } catch { sn = null; }
+    return request({ ...o, judged: { ...v.target, label: String((sn && sn.label) || f.name || v.target.entry).slice(0, 80) } });
+  }
+  /** B-0830 U3b: the key was decrypted (by the row's «Decrypt and store…» or by a card — the contents door's ONE road calls this
+   *  after its store landed): every open decrypt card for it is answered DECRYPTED, never left to answer not_encrypted. */
+  function decryptedElsewhere(entry) {
+    index();
+    for (const q of [...open.values()]) if (q.target && q.target.kind === P.DECRYPT_KIND && q.target.entry === String(entry)) { audit('vault-secret-stored', { by: 'user', conv: q.scope, requestId: q.requestId, place: `decrypt:${q.target.entry}`, receipt: null }); settle(q, 'stored', {}); }
+  }
+  /** B-0830 U3b: THE OWNER TYPES THE KEY'S PASSPHRASE on the card — THE decrypt road (the contents door's decryptFile: the page's
+   *  验证是你 window, the standing list the box showed read again, the strip in the memory place, the store, then the run door's
+   *  forget and this card answered). A wrong passphrase, a changed list, no window: the card stays open — no count, no lockout
+   *  (r6077 (f)). The passphrase rides this call only: never kept, never in the item, its receipt or a log line. */
+  async function answerDecrypt(q, id, { passphrase = null, sig = null, page = null, signIn = null, ip = null, person = false } = {}) {
+    if (!contents || typeof contents.decryptFile !== 'function') return named('decrypt_no_door');
+    const was = q.fact;
+    if (person) q.fact = { decidedBy: 'person', decidedAt: now() };   // the person verdict's mark — the record's, if this press lands
+    let r = null;
+    try { r = await contents.decryptFile(signIn, page, { id: q.target.entry, passphrase: typeof passphrase === 'string' ? passphrase : null, sig, ip }); }
+    finally { if (!(r && r.ok)) q.fact = was; }
+    if (!r || !r.ok) return r || named('store_failed');
+    if (open.has(id)) decryptedElsewhere(q.target.entry);   // (the contents door answered it already when wired)
+    return { ok: true, outcome: 'stored', leftMs: r.leftMs, ended: r.ended };
+  }
 
   /**
    * THE OWNER ANSWERS (the route: a person on this page; the value already taken off the request body).
    * answer 'store' + value ⇒ the ONE writer of the place · 'deny' ⇒ refused. → { ok: true, outcome, … } | a refusal.
    */
-  function answer(requestId, { answer: a, value = null, by = 'user', person = false, name, note, login = null, totp: two = null, file = null } = {}) {   // file: lane lg-vault-file — { bytes (a Buffer, taken off the body by the route), filename, size }   // totp: lane totp-request-card — { uri | seed + digits / period / algorithm, name, allow } (the link and the seed taken off the body by the route)   // login: lane login-request-card — { username, password, totpName, allow } (the password taken off the body by the route)
+  function answer(requestId, { answer: a, value = null, by = 'user', person = false, name, note, login = null, totp: two = null, file = null, passphrase = null, sig = null, page = null, signIn = null, ip = null } = {}) {   // file: lane lg-vault-file — { bytes (a Buffer, taken off the body by the route), filename, size }   // passphrase / sig / page / signIn / ip: B-0830 U3b — the owner's passphrase taken off the body by the route (never kept), the list the box showed, the page's window   // totp: lane totp-request-card — { uri | seed + digits / period / algorithm, name, allow } (the link and the seed taken off the body by the route)   // login: lane login-request-card — { username, password, totpName, allow } (the password taken off the body by the route)
     const id = String(requestId || '');
     index();
     const q = open.get(id);
@@ -282,6 +341,7 @@ function create({ vault, integrations = null, userTodos = null, deliver = null, 
     if (q.target && q.target.kind === P.LOGIN_KIND) return answerLogin(q, id, login || {}, { by, mark });   // lane login-request-card
     if (q.target && q.target.kind === P.TOTP_KIND) return answerTotp(q, id, two || {}, { by, mark });   // lane totp-request-card
     if (q.target && q.target.kind === 'entry' && q.target.entryKind === P.FILE_KIND) return answerFile(q, id, file || {}, { by, mark, name, note });   // lane lg-vault-file
+    if (q.target && q.target.kind === P.DECRYPT_KIND) return answerDecrypt(q, id, { passphrase, sig, page, signIn, ip, person });   // B-0830 U3b (async: the strip is a child)
     const vv = P.valueOf(value);
     if (!vv.ok) return vv;
     if (!q.target) { settle(q, 'refused', { why: 'gone' }); return named('ask_unknown'); }   // its place left the registry since it was filed
@@ -754,7 +814,7 @@ function create({ vault, integrations = null, userTodos = null, deliver = null, 
   /** The open requests of ONE conversation (`vibespace-vault uses` — words, places, times; never a value). */
   function openFor(conv) { index(); return [...open.values()].filter((q) => q.conv === String(conv || '') || q.scope === String(conv || '')).map((q) => ({ requestId: q.requestId, words: q.words, purpose: q.purpose, place: q.target ? (q.target.kind === 'field' ? P.intoOf(q.target) : q.target.kind === P.LOGIN_KIND ? `a website login on ${q.target.origin}` : `a new ${q.target.entryKind} entry «${q.target.label}»`) : null })); }
 
-  return { request, answer, addEntry, dropEntry, dropAgentEntry, addFile, replaceFile, dropFile, openFor, statusOf, words: (code) => MORE_WORDS[code] || P.WORDS[code] || code, propose, answerWords, ownerWords, proposalsOpen, setLoginChannel };
+  return { request, answer, decryptedElsewhere, addEntry, dropEntry, dropAgentEntry, addFile, replaceFile, dropFile, openFor, statusOf, words: (code) => MORE_WORDS[code] || P.WORDS[code] || code, propose, answerWords, ownerWords, proposalsOpen, setLoginChannel };
 }
 
 module.exports = { create, MORE_WORDS, STATUS, FROM_NAME };

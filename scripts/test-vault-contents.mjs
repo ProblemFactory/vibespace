@@ -371,7 +371,7 @@ console.log('㉒ THE FILE ROW\'s SMALLS (主开发 r5043): the download is an oc
   const SRC = fs.readFileSync(path.join(REPO, 'src/lib/vault-file-row.js'), 'utf8');
   let nb = 0;
   const rowOf = async (src) => {   // the module bundled from TEXT (its imports stubbed; ../vault-file.js the real one), with its two inner functions exported for the legs only
-    const out = await esbuild.build({ stdin: { contents: src + '\nexport { downloadFile, showFileReplaceDialog, showDecryptDialog, whoMayUseWords };\n', resolveDir: path.join(REPO, 'src/lib'), sourcefile: 'vault-file-row.js', loader: 'js' }, bundle: true, format: 'cjs', platform: 'node', write: false, logLevel: 'silent',
+    const out = await esbuild.build({ stdin: { contents: src + '\nexport { downloadFile, showFileReplaceDialog, showDecryptDialog };\n', resolveDir: path.join(REPO, 'src/lib'), sourcefile: 'vault-file-row.js', loader: 'js' }, bundle: true, format: 'cjs', platform: 'node', write: false, logLevel: 'silent',
       plugins: [{ name: 'vfr', setup(b) { b.onResolve({ filter: /^\.\/(i18n|utils|vault-reveal|vault-paste-box|page-time)\.js$/ }, (a) => ({ path: a.path, namespace: 'vfr' })); b.onLoad({ filter: /.*/, namespace: 'vfr' }, (a) => ({ contents: STUBS[a.path], loader: 'js' })); } }] });
     const f = path.join(JDIR, `row-${++nb}.cjs`); fs.writeFileSync(f, out.outputFiles[0].text); return require(f);
   };
@@ -497,7 +497,8 @@ console.log('㉒ THE FILE ROW\'s SMALLS (主开发 r5043): the download is an oc
       && W0.length === 2 && W0[0] === 'No standing grant names it.' && W0[1] === ENDS && WU.length === 1 && /cannot tell you who/.test(WU[0]) && WN.length === 1 && /cannot tell you who/.test(WN[0])
       && /^40 may use it/.test(W40[0]) && W40[0].includes('Lane 0, ') && W40[0].includes('Lane 39'),
       'r6120: the dialog names the STANDING holders (every agent said as itself) and the run switch when on, or says «No standing grant names it.»; ONE sentence that approvals for a few hours or one command END NOW; grants the vault cannot read ⇒ «cannot tell», never «Nobody»; a list of 40 said whole (no cut)', { W2, W0, WU, WN, w40: W40[0].length });
-    const WFN = SRC.slice(SRC.indexOf('function whoMayUseWords('), SRC.indexOf('function showDecryptDialog('));
+    const WSRC = fs.readFileSync(path.join(REPO, 'src/lib/vault-file-words.js'), 'utf8');   // B-0830 U3b: the words' own module (the row's dialog and the agent's card read it)
+    const WFN = WSRC.slice(WSRC.indexOf('function whoMayUseWords('), WSRC.indexOf('function fileRefusalWords('));
     ok(WFN.length > 200 && !/Date\.now|\.until|expired|paused/.test(WFN), 'r6120: the page filters nothing by its own clock — who stands is the hub\'s read', WFN.length);
     // the dialog READS the list at its open (the hub's holders door), carries what it showed at the press (`sig`); the hub's
     // «changed in between» ⇒ nothing stored, the new list drawn once, and the next press carries THAT list

@@ -181,7 +181,7 @@ const sweepRoads = async (w, s, token, who, roads, { onLast = async () => {} } =
   }
   return out;
 };
-function makeWorld(name, { door = null, routes = null, loginsMod = null, jsDoor = null } = {}) {
+function makeWorld(name, { door = null, routes = null, loginsMod = null, jsDoor = null, contentsMod = null } = {}) {   // contentsMod: B-0830 U3b — a copy of the contents door (a red control)
   const dataDir = path.join(ROOT, name); fs.mkdirSync(dataDir, { recursive: true });
   const auth = new Auth(dataDir, {});
   auth.setPassword('signin-' + name);
@@ -199,7 +199,12 @@ function makeWorld(name, { door = null, routes = null, loginsMod = null, jsDoor 
   const TOTPM = require(path.join(REPO, 'src/server/vault-totp.js'));
   const totp = TOTPM.create({ dataDir, vault, log: (m) => LOGS.push(String(m)) });
   const runOf = (cid) => { for (const s of activeSessions.values()) if (s && s.claudeSessionId === cid) return TOTPM.runOfToken(s.agentToken); return null; };
-  const paste = DOOR.create({ vault, integrations, userTodos, deliver, vaultRun, logins, totp, runOf, log: (m) => LOGS.push(String(m)) });
+  // B-0830 U3b: ONE contents door — the routes' and the paste door's (an agent's decrypt card is answered through ITS decryptFile:
+  // the page's 验证是你 window, the list read again, the run door's forget after a landed store), wired as the hub wires it
+  let pasteRef = null;
+  const contents = (contentsMod || VC).create({ vault, sources, runFacts: (row) => vaultRun.rowFacts(row), forgetApprovals: (id) => vaultRun.forgetEntry(id, { why: 'revoked' }), onDecrypted: (e) => { if (pasteRef && typeof pasteRef.decryptedElsewhere === 'function') pasteRef.decryptedElsewhere(e); } });
+  const paste = DOOR.create({ vault, integrations, userTodos, deliver, vaultRun, logins, totp, runOf, contents, log: (m) => LOGS.push(String(m)) });
+  pasteRef = paste;
   const jobSecrets = (jsDoor || require(path.join(REPO, 'src/server/job-secrets-door.js'))).create({ dataDir, vault, paste, userTodos, log: (m) => LOGS.push(String(m)) });   // B-ef1b: the retired job-secrets notice's buttons
   const SESSION_TOKEN = 'vsst_' + crypto.randomBytes(16).toString('hex');
   const OTHER_TOKEN = 'vsst_' + crypto.randomBytes(16).toString('hex');
@@ -215,7 +220,7 @@ function makeWorld(name, { door = null, routes = null, loginsMod = null, jsDoor 
   // (WIRED_DEPS — the two-step door, the web-login door, a caller resolver, … — the world's own, else a stand-in), so ⑩c's census
   // reads the hub's real set of agent roads, gated ones included
   const callerOf = (token) => { for (const [k, s] of activeSessions) if (s.agentToken === token) return { conversationId: s.claudeSessionId, conv: s.claudeSessionId, scope: k, name: s.name, groups: [], live: true }; return null; };
-  const own = { vault, activeSessions, getJobs: () => ({ jobByToken: () => null }), contents: VC.create({ vault, sources }), run: vaultRun, paste, totp, logins, callerOf, jobSecrets };
+  const own = { vault, activeSessions, getJobs: () => ({ jobByToken: () => null }), contents, run: vaultRun, paste, totp, logins, callerOf, jobSecrets };
   if (Object.keys(own).join() !== WORLD_OWN.join()) throw new Error('makeWorld: its own deps drifted from WORLD_OWN');
   const deps = Object.fromEntries([...WIRED_DEPS.map((k) => [k, k in own ? own[k] : STAND_INS[k]]), [EARS[0], (m) => LOGS.push(String(m))]]);
   catchRejections(app);
@@ -2133,6 +2138,7 @@ console.log('⑬b LAW B(3) — ONE submittable card: the surface a card left red
     'i18n.js': `export const t = (s, p) => (p ? String(s).replace(/\\{(\\w+)\\}/g, (m, k) => (p[k] !== undefined ? String(p[k]) : m)) : s);`,
     'utils.js': `export const createModalShell = (o) => globalThis.__b3.shell(o); export const fetchJson = async (u, o) => (globalThis.__b3 && globalThis.__b3.fetch ? globalThis.__b3.fetch(u, o) : ({ ok: false, code: 'b3_stub' })); export const showToast = (m, o) => { if (globalThis.__b3 && globalThis.__b3.toast) globalThis.__b3.toast(m, o); }; export const latestRender = (c, build) => { let gen = 0; return async () => { const mine = ++gen; const out = document.createElement('div'); await build(out); if (mine !== gen) return false; const kids = [...out.childNodes]; while (c.firstChild) c.removeChild(c.firstChild); for (const n of kids) c.appendChild(n); return true; }; }; export const escHtml = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');`,
     'vault-unlock.js': `export const vaultFacts = () => ({ state: 'unlocked', setup: true }); export const showUnlock = () => {}; export const showSetup = () => {};`,
+    'vault-reveal.js': `export const revealLeftMs = () => 0; export const revealHeaders = () => ({}); export const askRevealPassword = async () => false; export const forgetReveal = () => {}; export const noteRevealLeft = () => {};`,   // B-0830 U3b: the decrypt card's window (not this scene's)
     'vault-totp-row.js': `export const showTotpAddDialog = (o) => globalThis.__b3.totp(o); export const loadTotp = () => Promise.resolve({ entries: [] }); export const totpFields = () => ({ nodes: [], wipe() {}, doSave: async () => false });`,   // totpFields: lane totp-request-card (the two-step field set — a two-step card's, unused by a login scene)
     'vault-file-row.js': `export const filePickEl = () => ({ el: globalThis.__b3 && globalThis.__b3.el ? globalThis.__b3.el('div', 'vault-file-drop') : { tagName: 'DIV' } }); export const fileRefusalWords = (c) => String(c || '');`,   // B-0830 U2: the file card's box (THE 文件… box) — this scene draws login cards only
   };
@@ -2140,7 +2146,7 @@ console.log('⑬b LAW B(3) — ONE submittable card: the surface a card left red
     const out = await esbuild.build({
       entryPoints: [path.join(REPO, 'src/lib/vault-paste-box.js')], bundle: true, format: 'cjs', platform: 'node', write: false, logLevel: 'silent',
       plugins: [{ name: 'b3', setup(b) {
-        b.onResolve({ filter: /^\.\/(i18n|utils|vault-unlock|vault-totp-row|vault-file-row)\.js$/ }, (a) => ({ path: a.path.slice(2), namespace: 'b3-stub' }));
+        b.onResolve({ filter: /^\.\/(i18n|utils|vault-unlock|vault-totp-row|vault-file-row|vault-reveal)\.js$/ }, (a) => ({ path: a.path.slice(2), namespace: 'b3-stub' }));
         b.onLoad({ filter: /.*/, namespace: 'b3-stub' }, (a) => ({ contents: STUBS[a.path], loader: 'js' }));
         if (mutate) b.onLoad({ filter: /vault-paste-box\.js$/ }, (a) => { const s = fs.readFileSync(a.path, 'utf8'), m = mutate(s); if (m === s) throw new Error('the mutant changed nothing'); return { contents: m, loader: 'js', resolveDir: path.dirname(a.path) }; });
       } }],
@@ -2693,6 +2699,7 @@ console.log('⑧d B-ef1b — the job-secrets notice\'s two buttons on the PAGE (
   const STUBS = {
     './i18n.js': 'export const t = (s, p) => (p ? String(s).replace(/\\{(\\w+)\\}/g, (m, k) => (p[k] !== undefined ? String(p[k]) : m)) : s);',
     './utils.js': 'const P = () => globalThis.__jsp; export const createModalShell = () => ({ body: null, close() {}, raised: false }); export const fetchJson = (u, o) => P().fetch(u, o); export const showToast = (m, o) => P().toast(m, o); export const latestRender = () => async () => true; export const escHtml = (x) => String(x); export const showConfirmDialog = (o) => P().confirm(o);',
+    './vault-reveal.js': 'export const revealLeftMs = () => 0; export const revealHeaders = () => ({}); export const askRevealPassword = async () => false; export const forgetReveal = () => {}; export const noteRevealLeft = () => {};',   // B-0830 U3b: the decrypt card's window (not this scene's)
     './vault-unlock.js': 'const P = () => globalThis.__jsp; export const vaultFacts = () => ({ state: P().state }); export const showUnlock = (o) => P().unlock(o); export const showSetup = (o) => P().setup(o); export const unlockThen = (done) => P().unlockThen(done);',
     './vault-login-row.js': 'export const loginFields = () => ({}); export const loginRefusalWords = () => "";',
     './use-login-words.js': 'export const useLoginWords = () => "";',
@@ -2705,7 +2712,7 @@ console.log('⑧d B-ef1b — the job-secrets notice\'s two buttons on the PAGE (
   let nb = 0;
   const boxOf = async (src) => {
     const out = await esbuild.build({ stdin: { contents: src, resolveDir: path.join(REPO, 'src/lib'), sourcefile: 'vault-paste-box.js', loader: 'js' }, bundle: true, format: 'cjs', platform: 'node', write: false, logLevel: 'silent',
-      plugins: [{ name: 'jsp', setup(b) { b.onResolve({ filter: /^(\.\/(i18n|utils|vault-unlock|vault-login-row|use-login-words|foryou-links|vault-totp-row|vault-file-row)\.js|\.\.\/inbox-origin\.js)$/ }, (a) => ({ path: a.path, namespace: 'jsp' })); b.onLoad({ filter: /.*/, namespace: 'jsp' }, (a) => ({ contents: STUBS[a.path], loader: 'js' })); } }] });
+      plugins: [{ name: 'jsp', setup(b) { b.onResolve({ filter: /^(\.\/(i18n|utils|vault-unlock|vault-login-row|use-login-words|foryou-links|vault-totp-row|vault-file-row|vault-reveal)\.js|\.\.\/inbox-origin\.js)$/ }, (a) => ({ path: a.path, namespace: 'jsp' })); b.onLoad({ filter: /.*/, namespace: 'jsp' }, (a) => ({ contents: STUBS[a.path], loader: 'js' })); } }] });
     const f = path.join(JDIR, `box-${++nb}.cjs`); fs.writeFileSync(f, out.outputFiles[0].text); return require(f);
   };
   const press = async (M, answer, { state = 'unlocked', confirm = true, unlockTo = 'unlocked', reply = { ok: true, answer: 'move', moved: [{ entry: 'secret:x' }], skipped: 0 } } = {}) => {

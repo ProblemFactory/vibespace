@@ -641,6 +641,9 @@ function create({ dataDir, signInPassword = () => false, bcast = () => {}, log =
    *  no passphrase is kept anywhere; ONE act per entry at a time; a lock (its epoch) in the middle stores nothing. Its ONE
    *  caller is the contents door (a person inside the page's 验证是你 window). → { ok, name, file } | { ok: false, code } */
   const decrypting = new Set();
+  /** B-0830 U3b (主开发 r6077 (b)): can this hub decrypt at all (a memory place, ssh-keygen)? Read by the paste door BEFORE an
+   *  agent's decrypt card is filed — a card nobody can answer is never filed. No state, no secret: a fact of the machine. */
+  const fileDecryptReady = () => files.decryptReady();
   async function fileDecrypt(name, passphrase, { who = null, ip = null } = {}) {
     if (state() !== 'unlocked') return { ok: false, code: lockedCode() };
     const f = fileOf(name);
@@ -1169,7 +1172,7 @@ function create({ dataDir, signInPassword = () => false, bcast = () => {}, log =
     /** r5832 (lane login-request-card): the vault's record IS IN HAND — read and whole (not held for a failed read, not damaged, not
      *  missing). Only then do its names say which value is gone (a held or damaged record lists none: unknown, never «empty»). */
     recordInHand: () => !!record && !recordBad && !recordHeld(),
-    fileOf, filePut, fileOpen, agentFilePut, filesSettled, keptFacts, keptRemove, fileDecrypt,   // lane lg-vault-file (B-0830): a FILE entry — its facts, its put, its ONE opening road (filePut / fileOpen / agentFilePut answer promises: the bytes never touch the main loop) · the sweep's and the shreds' end
+    fileOf, filePut, fileOpen, agentFilePut, filesSettled, keptFacts, keptRemove, fileDecrypt, fileDecryptReady,   // fileDecryptReady: B-0830 U3b · lane lg-vault-file (B-0830): a FILE entry — its facts, its put, its ONE opening road (filePut / fileOpen / agentFilePut answer promises: the bytes never touch the main loop) · the sweep's and the shreds' end
     batchRecordWrite, loginRevFloor,   // lane vault-login: single-write batchRecordWrite (afterCommit) + monotonic floor across web-login drop/re-add
     editEntryWords,   // lane vault-entry-description: THE writer of an entry's name and description after its creation
     macOf,   // lane vault-run-door: a mark under a DEK-derived key (the run door's store) — null unless unlocked

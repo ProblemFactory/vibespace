@@ -76,6 +76,12 @@ const LOGIN_ALIASES = Object.freeze({ login: LOGIN_KIND, 'web-login': LOGIN_KIND
  *  `kind`; a name the agent proposes rides the action's `totpName`, judged by THE two-step name rule — src/totp.js entryOf). */
 const TOTP_KIND = 'totp';
 const TOTP_ALIASES = Object.freeze({ totp: TOTP_KIND, 'two-step': TOTP_KIND, '2fa': TOTP_KIND });
+/** B-0830 U3b (主开发 r6077): AN AGENT ASKS THE OWNER TO DECRYPT a key it may use now — `vibespace-vault request --decrypt
+ *  <vault://…> --purpose "<why>"`: ONE card where the OWNER types the passphrase (never the agent). The reference names an
+ *  agent's own file (vault://agent:<scope>/<name>) or the owner's (vault://secrets/keyfile:<id>/file); the door judges the
+ *  rest (the asker may use it now, an encrypted OpenSSH key, the hub can decrypt). */
+const DECRYPT_KIND = 'decrypt';
+const DECRYPT_REF_RE = /^vault:\/\/(?:(agent:[A-Za-z0-9._:-]{1,128}\/[A-Za-z0-9._-]{1,64})|secrets\/(keyfile:[0-9a-f]{10})\/file)$/;
 const T = require('./totp.js');   // PURE: the two-step model (its name rule — the 两步验证… dialog's own)
 /** A DECLARED human-visible string is a KEY (the registry's rule — scripts/i18n-extract.mjs collects i18nKey(…) beside t(…)):
  *  the card's lines are filed as `{key, params}` and the client says them in its language. */
@@ -134,6 +140,7 @@ const WORDS = Object.freeze({
   login_bad_origin: 'a website address (https://host[:port])',
   login_words: 'a website login is named by its site and the user name the user types — no --name or --note',
   login_password_lines: 'a password holds no line break — a copied line\'s newline is not part of it; type or paste it again',
+  decrypt_reference: 'name the key to decrypt by its reference: vibespace-vault request --decrypt vault://agent:<conversation>/<name> (your own) or vault://secrets/keyfile:<id>/file — no --into, --kind, --name, --host or --note with it',   // B-0830 U3b
 });
 /** lane login-request-card: the add door's own words for a site that is not https (src/server/browser-logins.js addOwn). */
 const LOGIN_INSECURE = 'a login is kept for an https site (plain http on this machine\'s localhost only)';
@@ -276,11 +283,27 @@ function totpTargetOf({ name = null, hosts = null, words = '' } = {}) {
 }
 
 /** THE ASK as the agent sent it → { ok, words, purpose, target } | a refusal (its code + its words). */
-function requestVerdict({ words, purpose, into, kind, name, hosts, note, update } = {}) {   // update: B-ab6c
+/** B-0830 U3b: a decrypt ask's target → { ok, target: { kind: 'decrypt', ref, entry, id } } | a refusal (no other place word rides
+ *  it). `id` = the run door's row id (an agent's own file rides the `secret` field, the owner's the `file` field). */
+function decryptTargetOf({ entry = null, into = null, name = null, hosts = null } = {}) {
+  const has = (x) => x != null && !(Array.isArray(x) && !x.length) && String(x).trim() !== '';
+  if (has(into) || has(name) || has(hosts)) return refuse('decrypt_reference');
+  const ref = String(entry == null ? '' : entry).trim();
+  const m = DECRYPT_REF_RE.exec(ref);
+  if (!m) return refuse('decrypt_reference');
+  const e = m[1] || m[2];
+  return { ok: true, target: { kind: DECRYPT_KIND, ref, entry: e, id: m[1] ? `secrets:${e}#secret` : `secrets:${e}#file` } };
+}
+function requestVerdict({ words, purpose, into, kind, name, hosts, note, update, entry } = {}) {   // update: B-ab6c · entry: B-0830 U3b (`--decrypt <ref>`)
   const w = lineOf(words, LIMITS.words, 'words');
   if (!w.ok) return w;
   const p = lineOf(purpose, LIMITS.purpose, 'purpose');
   if (!p.ok) return p;
+  if (String(kind == null ? '' : kind).trim().toLowerCase() === DECRYPT_KIND) {   // B-0830 U3b: a key to decrypt — its reference, nothing else
+    if ((note != null && String(note).trim() !== '') || (update != null && String(update).trim() !== '')) return refuse('decrypt_reference');
+    const dt = decryptTargetOf({ entry, into, name, hosts });
+    return dt.ok ? { ok: true, words: w.text, purpose: p.text, target: dt.target } : dt;
+  }
   const t = targetOf({ into, kind, name, words: w.text, hosts, update });
   if (!t.ok) return t;
   // lane vault-entry-description: a NEW entry's description (`--note`), the words rule's — '' / absent = none given
@@ -303,7 +326,7 @@ function wordsOfItem(it) {
   const param = (key, name) => { const l = lines.find((x) => x && x.key === key); const v = l && l.params && l.params[name]; return typeof v === 'string' ? v : ''; };
   const tp = (k) => { const v = i && i.text && i.text.params && i.text.params[k]; return typeof v === 'string' ? v : ''; };
   // lane totp-request-card: a two-step card's head carries the purpose; its words ride «What: {words}»
-  return { words: tp('words') || param(WHAT_LINE, 'words'), purpose: param(PURPOSE_LINE, 'purpose') || tp('purpose'), label: param(ENTRY_LINE, 'label'), note: param(NOTE_LINE, 'note') };
+  return { words: tp('words') || param(WHAT_LINE, 'words'), purpose: param(PURPOSE_LINE, 'purpose') || tp('purpose'), label: param(ENTRY_LINE, 'label') || param(DECRYPT_KEY_LINE, 'label'), note: param(NOTE_LINE, 'note') };   // DECRYPT_KEY_LINE: B-0830 U3b
 }
 /** The target back from an item (the ITEM is the record): its action's { into } ⇒ the field (re-judged against today's
  *  registry — a row that left the registry is no target), else { kind } + the label its words carry ⇒ the entry.
@@ -311,6 +334,7 @@ function wordsOfItem(it) {
 function targetOfAction(a, { label = '', words = '' } = {}) {
   if (!a || a.type !== ACTION_TYPE || !REQUEST_ID_RE.test(String(a.requestId || ''))) return null;
   if (a.kind === TOTP_KIND) { const tt = targetOf({ kind: TOTP_KIND, name: a.totpName || null, words }); return tt.ok ? tt.target : null; }   // lane totp-request-card
+  if (a.kind === DECRYPT_KIND) { const dt = decryptTargetOf({ entry: a.ref || '' }); return dt.ok ? { ...dt.target, label: label || dt.target.entry } : null; }   // B-0830 U3b: the key's reference rides the action
   const t = a.into ? targetOf({ into: a.into }) : a.kind === LOGIN_KIND ? targetOf({ kind: LOGIN_KIND, hosts: a.hosts || '', update: a.update || null }) : label ? targetOf({ kind: a.kind || 'secret', name: label, hosts: a.hosts || null }) : { ok: false };   // hosts: lane vault-use-grants (the action's space-joined scalar) — lane login-request-card: a login's ONE site, re-judged by today's rule
   return t.ok ? t.target : null;
 }
@@ -321,6 +345,7 @@ const withNote = (target, note) => (target && target.kind === 'entry' && note ? 
  *  label rides as WORDS `{key}` — the client says it in its language). `replaces` = the field holds a value of the
  *  owner's now (the paste replaces it — said). */
 function cardOf({ who, words, purpose, target, replaces = false, grant = null, site = null }) {
+  if (target.kind === DECRYPT_KIND) return decryptCardOf({ who, words, purpose, target });   // B-0830 U3b
   if (target.kind === LOGIN_KIND) return loginCardOf({ who, words, purpose, target, site });   // lane login-request-card
   if (target.kind === TOTP_KIND) return totpCardOf({ who, words, purpose, target });   // lane totp-request-card
   const where = target.kind === 'field'
@@ -405,6 +430,25 @@ function loginUpdateCardOf({ who, words, purpose, target, site }) {
 /** lane totp-request-card: THE TWO-STEP CARD — its FIRST line says who asks and for what (the conversation's name + the agent's
  *  purpose, belted); the lines below: the agent's words, the name it proposes (the person may change it), what Save does. The
  *  fields are the 两步验证… dialog's OWN (src/lib/vault-totp-row.js totpFields) in the box. */
+/** B-0830 U3b: THE DECRYPT CARD — the key it names (its name in the vault, its reference), why, and what the press does. Who
+ *  may use the key afterwards is NOT a line of the item: the card's box reads it live through the row dialog's own function
+ *  (src/lib/vault-file-row.js whoMayUseWords over GET /api/vault/files/:id/holders — 主开发 r6077 (d), ONE truth). */
+const DECRYPT_HEAD = i18nKey('{who} asks you to decrypt a key in the vault: {label}');
+const DECRYPT_KEY_LINE = i18nKey('The key: «{label}» ({ref}) — a private key protected by its passphrase');
+const DECRYPT_OWN_LINE = i18nKey('It is that conversation\'s own key.');
+const DECRYPT_DO_LINE = i18nKey('Type its passphrase in the box and press Decrypt and store: the vault keeps the key without its passphrase from now on and keeps no passphrase; the agent never sees it. Refuse keeps the key as it is.');
+function decryptCardOf({ who, words, purpose, target }) {
+  const label = String(target.label || target.entry);
+  const lines = [
+    { key: DECRYPT_KEY_LINE, params: { label, ref: target.ref } },
+    { key: PURPOSE_LINE, params: { purpose } },
+    { key: WHAT_LINE, params: { words } },
+    ...(/^agent:/.test(String(target.entry)) ? [{ key: DECRYPT_OWN_LINE }] : []),
+    { key: DECRYPT_DO_LINE },
+  ];
+  const fill = (l) => l.key.replace(/\{(\w+)\}/g, (m, k) => { const v = l.params && l.params[k]; return v == null ? m : String(v); });
+  return { text: `${who} asks you to decrypt a key in the vault: ${label}`, detail: lines.map(fill).join('\n'), i18n: { text: { key: DECRYPT_HEAD, params: { who, label } }, detail: lines } };
+}
 const TOTP_HEAD = i18nKey('{who} asks you for a two-step code (TOTP) for: {purpose}');
 const TOTP_NAME_LINE = i18nKey('The name it proposes: «{name}» — you may change it');
 function totpCardOf({ who, words, purpose, target }) {
@@ -504,6 +548,8 @@ function receiptText(o = {}) {
   const t = o.target || {};
   if (o.outcome === 'stored' && t.kind === LOGIN_KIND) return loginReceiptText(head, o, piece);   // lane login-request-card
   if (o.outcome === 'stored' && t.kind === TOTP_KIND) return totpReceiptText(head, o, piece);   // lane totp-request-card
+  if (t.kind === DECRYPT_KIND && o.outcome === 'stored') return `${head}: DECRYPTED — the user typed the passphrase of ${piece(t.ref, 160)} and the vault keeps the key without it now (no passphrase is kept; you never saw it). A run with it needs no passphrase: vibespace-vault run --file KEY=${piece(t.ref, 160)} -- <command> … '$VAULT_FILE{KEY}'. Approvals given for a few hours or for one command ended with the decrypt: if your next run is refused or shows the user a card, ask again (vibespace-vault request ${piece(t.ref, 160)} --for "<why>").`;   // B-0830 U3b (主开发 r6120: the decrypt ends the approvals held in memory)
+  if (t.kind === DECRYPT_KIND && o.outcome === 'refused') return `${head}: REFUSED — ${REFUSED_WHY[o.why] || REFUSED_WHY.denied}; ${piece(t.ref, 160)} stays as it is (it needs its passphrase). Do not ask again in the next ${QUIET_MS / 60e3} minutes; carry on without it, or ask the user in the chat what they prefer.`;   // B-0830 U3b
   if (o.outcome === 'stored') {
     const rc = o.receipt ? ` Receipt ${piece(o.receipt, 32)}.` : '';
     if (t.kind === 'field') return `${head}: STORED — «${piece(o.words)}» is saved in ${piece(intoOf(t), 200)} (${piece(t.rowLabel, 80)} › ${piece(t.fieldLabel, 80)}) for: ${piece(o.purpose)}. VibeSpace uses it there itself; you never see the value — never ask for it in the chat.${rc}`;
@@ -621,4 +667,5 @@ module.exports = {
   LOGIN_KIND, LOGIN_USE, siteWords, loginAnswerOf, loginUserOf, loginOriginOf, loginUpdateNameOf,   // lane login-request-card · B-ab6c
   TOTP_KIND, TOTP_USE,   // lane totp-request-card
   FILE_KIND,   // lane lg-vault-file
+  DECRYPT_KIND, decryptTargetOf,   // B-0830 U3b
 };

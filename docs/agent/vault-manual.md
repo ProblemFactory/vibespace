@@ -37,6 +37,10 @@ vibespace-vault request <vault://…> --standing --for "<purpose>" [--host <h>[,
                                     ask ONCE for a STANDING grant — the same as the user setting «Who may use it…» on its row
 vibespace-vault request "<what you need>" --purpose "<why>" [--into <row>.<field> | --kind api-key|password|secret] [--name <label>] [--note "<what it is for>"] [--host <h>[,<h>…]]
                                     ask the user to PASTE a secret you do not have — a masked box in their For you tray
+vibespace-vault request --decrypt <vault://…> --purpose "<why>"
+                                    ask the user to DECRYPT a key you may use that needs its passphrase — ONE card where THEY type it
+                                    (never you); refused at once, with what to do, when this hub cannot decrypt (no ssh-keygen or no
+                                    memory-only folder). Your next turn says decrypted (a run needs no passphrase) or refused.
 vibespace-vault request "<what you need>" --purpose "<why>" --kind login --host https://<site>
                                     ask the user for a WEBSITE LOGIN on ONE site — the Vault's own login form on one card
 vibespace-vault request "<what you need>" --purpose "<why>" --kind file [--name <label>] [--note "<what it is for>"] [--host <h>[,<h>…]]

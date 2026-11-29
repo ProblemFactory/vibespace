@@ -242,6 +242,16 @@ function create({ dataDir, opMs = OP_MS, log = console, randomId = () => crypto.
     if (!MEM_MAGIC.has(Number(st.type))) return { ok: false, code: 'decrypt_no_memory_place', why: 'its runtime folder is not a memory file system' };
     return { ok: true, root: String(root), dir: path.join(String(root), await placeNameOf()) };
   }
+  /** B-0830 U3b (主开发 r6077 (b)): CAN THIS HUB DECRYPT AT ALL — a memory place, and ssh-keygen on the service PATH (the one the
+   *  strip's child gets, src/agent-env.js serviceEnv)? An agent's ask is refused here, AT THE ASK, with the recipe — never a
+   *  card the person cannot answer. → { ok: true } | { ok: false, code: decrypt_no_memory_place | decrypt_no_tool, why? } */
+  async function decryptReady({ root = process.env.XDG_RUNTIME_DIR || null } = {}) {
+    const pl = await decryptPlace({ root });
+    if (!pl.ok) return pl;
+    const dirs = String(AE.serviceEnv(process.env).PATH || '').split(path.delimiter).filter((d) => d && path.isAbsolute(d));
+    for (const d of dirs) { try { await fsp.access(path.join(d, 'ssh-keygen'), fs.constants.X_OK); return { ok: true }; } catch { } }
+    return { ok: false, code: 'decrypt_no_tool' };
+  }
   /** ONE act's folder inside the door's own (0700 both) → its path; the caller removes it on every road (removeAct). */
   async function actDir(place) {
     await fsp.mkdir(place.dir, { recursive: true, mode: 0o700 });
@@ -287,7 +297,7 @@ function create({ dataDir, opMs = OP_MS, log = console, randomId = () => crypto.
     } catch (e) { return { ok: false, code: 'decrypt_failed', why: String((e && e.code) || 'error') }; }
     finally { if (out) out.fill(0); await removeAct(dir); }
   }
-  return { dir: DIR, mintId, mintKey, write: one(write), read: one(read), shred: one(shred), has: one(has), sweep, keptList, shredKept: one(shredKept), decryptPlace, actDir, removeAct, sweepDecrypt, decrypt };
+  return { dir: DIR, mintId, mintKey, write: one(write), read: one(read), shred: one(shred), has: one(has), sweep, keptList, shredKept: one(shredKept), decryptPlace, decryptReady, actDir, removeAct, sweepDecrypt, decrypt };
 }
 
 /** DERIVED PUBLIC FACTS of a FILE (B-0830 U3a, the owner's D2 of 2026-11-03, design q-058 §2): header reads only — PURE
