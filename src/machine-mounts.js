@@ -602,10 +602,53 @@ class MachineMounts {
     return true;   // its shell ran and answered — and has no uname
   }
   /** B-dfaf PURE: the drive letter net use's answer names («Drive Z: is now connected to …», in any language: a letter and its
-   *  colon as a word of their own — never a URL's scheme) → 'Z:' | null */
-  static driveOf(out) { const m = /(?:^|[^A-Za-z0-9])([A-Z]):(?![\w\\/])/m.exec(String(out || '')); return m ? m[1] + ':' : null; }
+   *  colon as a word of their own — never a URL's scheme) → 'Z:' | null. Its cure round (主开发 r6092 (f)): an answer naming TWO
+   *  letters names none (never the first one guessed); a lower-case letter or a full-width colon is no drive here — each unknown, said */
+  static driveOf(out) { const ls = new Set([...String(out || '').matchAll(/(?:^|[^A-Za-z0-9])([A-Z]):(?![\w\\/])/gm)].map((m) => m[1])); return ls.size === 1 ? [...ls][0] + ':' : null; }
   /** B-dfaf PURE: is this mount point a drive letter (a Windows push mount's own) */
   static isDrive(mp) { return /^[A-Z]:$/.test(String(mp || '')); }
+  /** B-dfaf's cure round (主开发 r6092, THE LAW) PURE: the address a Windows push mount mapped, kept WHOLE on its record — its scheme,
+   *  host, port and path; never a sign-in (a URL's user or password part is not kept) → 'http://127.0.0.1:50001/dav' | null */
+  static davAddrOf(url) {
+    try { const u = new URL(String(url)); return /^https?:$/.test(u.protocol) ? `${u.protocol}//${u.host}${u.pathname.replace(/\/+$/, '')}` : null; } catch { return null; }
+  }
+  /** PURE: ONE word of a Windows answer read as a web folder's address, in the two forms Windows prints for one — the URL form
+   *  (http(s)://host[:port]/path) and the backslash form with its port after an at sign (\\host[@SSL]@port\[DavWWWRoot\]path)
+   *  → { scheme, host (lower case), port, path } | null: any other word (a backslash form with no port among them) is no address
+   *  this hub knows */
+  static webFolderOf(word) {
+    const w = String(word || '');
+    let m = /^(https?):\/\/([A-Za-z0-9.-]+)(?::(\d{1,5}))?(\/[^\s\\?#]*)?$/i.exec(w);
+    if (m) { const s = m[1].toLowerCase(); return { scheme: s, host: m[2].toLowerCase(), port: m[3] ? Number(m[3]) : s === 'https' ? 443 : 80, path: (m[4] || '').replace(/\/+$/, '') || '/' }; }
+    m = /^\\\\([A-Za-z0-9.-]+)(@SSL)?@(\d{1,5})((?:\\[^\\\s]+)*)\\?$/i.exec(w);
+    if (!m) return null;
+    const parts = m[4].split('\\').filter(Boolean);
+    if (parts.length && /^DavWWWRoot$/i.test(parts[0])) parts.shift();
+    return { scheme: m[2] ? 'https' : 'http', host: m[1].toLowerCase(), port: Number(m[3]), path: '/' + parts.join('/') };
+  }
+  /** PURE (THE LAW, r6092): does a Windows answer (`net use Z:`'s) name EXACTLY the address `addr` this mount mapped — a whole word
+   *  of its own, in either form, the same scheme, port and path, the host without regard to case — compared WHOLE (the address ends
+   *  its line: a remote name with more after a space is another's), and no other address beside it (any word in an address's shape
+   *  that is not this one makes the answer another's) → true | false */
+  static namesAddress(out, addr) {
+    const a = MachineMounts.webFolderOf(addr);
+    if (!a) return false;
+    const same = (b) => !!b && b.scheme === a.scheme && b.host === a.host && b.port === a.port && b.path === a.path;
+    const shaped = (w) => /^(?:\\\\|[A-Za-z][A-Za-z0-9+.-]*:\/\/)/.test(w);
+    let seen = 0;
+    for (const line of String(out || '').split(/\r\n|\r|\n/)) {
+      const ws = line.trim().split(/\s+/).filter(Boolean);
+      for (let i = 0; i < ws.length; i++) {
+        if (!shaped(ws[i])) continue;
+        if (i !== ws.length - 1 || !same(MachineMounts.webFolderOf(ws[i]))) return false;
+        seen++;
+      }
+    }
+    return seen > 0;
+  }
+  /** PURE (r6092 (a)): is a failed `net use Z:` the machine's own «not found» — net's NERR_UseNotFound, named by its number in every
+   *  language («NET HELPMSG 2250») — the ONE answer that means nothing is left on that letter; any other failure is not known */
+  static freeLetterAnswer(q) { return !!q && q.code !== 0 && /\bNET\s+HELPMSG\s+2250\b/i.test(`${q.stdout || ''}\n${q.stderr || ''}`); }
   /** PURE: a device request that WENT OUT and whose answer never came (a lost link, a timeout) — it may have run there */
   static mayHaveRun(e) { return !!e && !e.stage && (e.code === 'link_lost' || e.code === 'request-timeout'); }   // r5954 (b): both by their codes
   async _remoteHome(hostId) {
@@ -736,12 +779,18 @@ class MachineMounts {
       // under a mapped drive)
       { const pre = await this._windowsRoadRefusal(hostId); if (pre) throw pre; }
       let r = null;
+      // B-dfaf's cure round (its fresh read's S4): while net use is out and its row not yet written, an Unmount of a row with the SAME
+      // address on that machine cannot tell whose drive a letter is — it is counted (_netUseFlight) and said there (drive-shared)
+      const flight = this._netUseFlight || (this._netUseFlight = new Map()), fk = `${hostId} ${MachineMounts.davAddrOf(davUrl)}`;
+      flight.set(fk, (flight.get(fk) || 0) + 1);
+      try {
       try { r = await this._run(hostId, 'cmd', ['/c', `net use * ${davUrl.replace(/^https?:/, m => m)} /user:vibespace %VS_PASS% /persistent:no`], { env: { VS_PASS: shareToken }, secret: shareToken }); }
       catch (e) {
         if (e && e.code === 'device_silent' && e.asked) pushSaid = { code: 'push_unconfirmed', params: {} };
         else if (e && (e.code === 'device_silent' || e.code === 'env_needs_device')) throw (await this._windowsRoadRefusal(hostId)) || MW.refusal('push_device_silent');
         else throw e;
       }
+      } finally { const n = (flight.get(fk) || 1) - 1; if (n > 0) flight.set(fk, n); else flight.delete(fk); }   // its row is written with no wait after this
       if (r && r.ended === 'no-code') pushSaid = { code: 'push_unconfirmed', params: {} };   // its read's S3: the device killed net use at its cap — it may have mapped the drive: kept, said
       else if (r && r.code !== 0) throw MW.refusal('net_use_failed', { detail: scrub(r.stderr || r.stdout).slice(0, 200) });
       // B-dfaf: net use * picks the letter — the letter ITS answer names is the mount point (shown on the row, unmounted by);
@@ -825,7 +874,8 @@ class MachineMounts {
       }
       if (!method) throw (errs.length ? new Error(errs.join('\n')) : MW.refusal('no_mount_method'));   // B-af94: the rungs' list is the tools' own text
     }
-    const rec = { id, dir: 'push', hostId, folder: abs, mountpoint: method === 'net-use' ? drive : mp, ...(method === 'net-use' && drive ? { davHost: (() => { try { return new URL(davUrl).hostname; } catch { return null; } })() } : {}), mode, os: osKind, method, tokenId: shareTokenId, tunnelPort, mountedAt: Date.now(), ...(pushSaid ? { unconfirmed: true } : {}) };   // r5954 (a): the mark on the record, across a restart
+    // B-dfaf's cure round (r6092): a Windows mount keeps the WHOLE address it mapped (davAddr — scheme, host, port, path; no pass), its Unmount's one judge
+    const rec = { id, dir: 'push', hostId, folder: abs, mountpoint: method === 'net-use' ? drive : mp, ...(method === 'net-use' ? { davAddr: MachineMounts.davAddrOf(davUrl) } : {}), mode, os: osKind, method, tokenId: shareTokenId, tunnelPort, mountedAt: Date.now(), ...(pushSaid ? { unconfirmed: true } : {}) };   // r5954 (a): the mark on the record, across a restart
     if (tunnelPort) this._pushTunnelOwned.add(id);
     this._state.mounts.push(rec);
     if (door) (this._doors || (this._doors = new Map())).set(id, Promise.resolve(door));
@@ -876,17 +926,26 @@ class MachineMounts {
       } else if (rec.method === 'net-use') {
         // B-dfaf: only a drive letter this hub was told can be removed (a release-made record holds a posix path that names
         // no drive): unknown ⇒ nothing run there, said (drive-unknown) — the pass is revoked below either way
-        // (its read's S1): a letter dropped meanwhile (logoff, reboot: /persistent:no) may be another mapping's now — net use
-        // is asked what that letter holds, and it is removed only while its answer names THIS hub's address and no newer row
-        // on that machine holds the letter; else nothing is run there (drive-unknown) — never another's drive, forced
-        let held = null;   // what the letter holds now: 'mine' | 'other' | 'none' (net use answered it holds nothing) | null (not asked)
-        if (MachineMounts.isDrive(rec.mountpoint) && rec.davHost && !this._state.mounts.some((x) => x !== rec && x.hostId === rec.hostId && x.mountpoint === rec.mountpoint && (x.mountedAt || 0) > (rec.mountedAt || 0))) {
-          const q = await this._run(rec.hostId, 'cmd', ['/c', `net use ${rec.mountpoint}`]);
+        // ITS CURE ROUND (主开发 r6092, THE LAW): a letter dropped meanwhile (logoff, reboot: /persistent:no) may be another mapping's
+        // now — net use is asked what that letter holds, and the drive is removed ONLY when its answer names the EXACT address this
+        // mount mapped (davAddr: scheme, host, port, path — namesAddress); everything else is another's, left and said, never a
+        // live drive removed: a newer row of this hub on that letter (drive-newer), another row of this hub with the same address
+        // whose letter may be this one, or one mapping it now (drive-shared), another address or a form this hub does not know
+        // (drive-other), this mount's tunnel port not held by this hub now (drive-port), a failed ask that is not the machine's own
+        // «not found» (drive-not-said), a delete reached that failed (drive-left)
+        const drive = MachineMounts.isDrive(rec.mountpoint) ? rec.mountpoint : null;
+        const sib = (x) => x !== rec && x.hostId === rec.hostId && x.dir === 'push' && x.method === 'net-use';
+        if (!drive || !rec.davAddr) side = 'drive-unknown';
+        else if (this._state.mounts.some((x) => sib(x) && x.mountpoint === drive && (x.mountedAt || 0) > (rec.mountedAt || 0))) side = 'drive-newer';
+        else if (this._state.mounts.some((x) => sib(x) && x.davAddr === rec.davAddr && !MachineMounts.isDrive(x.mountpoint)) || (this._netUseFlight && this._netUseFlight.get(`${rec.hostId} ${rec.davAddr}`))) side = 'drive-shared';
+        else {
+          const q = await this._run(rec.hostId, 'cmd', ['/c', `net use ${drive}`]);
           if (this._notReached(q)) side = 'not-reached';
-          else held = q.code !== 0 ? 'none' : String(q.stdout || '').includes(rec.davHost) ? 'mine' : 'other';
+          else if (q.code !== 0) side = MachineMounts.freeLetterAnswer(q) ? null : 'drive-not-said';   // (a): only its own «not found» means nothing is left there
+          else if (!MachineMounts.namesAddress(q.stdout, rec.davAddr)) side = 'drive-other';
+          else if (rec.tunnelPort && !this._pushTunnelOwned.has(rec.id)) side = 'drive-port';   // its fresh read's S2: a tunnel port this hub does not hold now may be another's — its address proves nothing
+          else { const r = await this._run(rec.hostId, 'cmd', ['/c', `net use ${drive} /delete /y`]); side = this._notReached(r) ? 'not-reached' : r.code !== 0 ? 'drive-left' : null; }   // (b): a delete reached that failed is said
         }
-        if (held === 'mine') { const r = await this._run(rec.hostId, 'cmd', ['/c', `net use ${rec.mountpoint} /delete /y`]); if (this._notReached(r)) side = 'not-reached'; }
-        else if (!side && held !== 'none') side = 'drive-unknown';   // 'none': reached, and nothing of it is left there
       }
     } catch { side = 'not-reached'; }
     try { this.mountTokens.revoke?.(rec.tokenId); } catch { }
@@ -1105,7 +1164,7 @@ class MachineMounts {
       let undo = null;
       try { undo = await this.unmount(id, { now }); } catch (e) { throw said(e); }   // r5954 (e): a REFUSED undo stops the re-mount — never two rows, two passes
       this._pushDown?.delete(id);
-      try { const res = await this.mountPush(hostId, { folder, mode, mountpoint: rec.method === 'net-use' ? undefined : mountpoint, now }); return { ...res, ...(undo && undo.machineSide ? { undoSide: undo.machineSide } : {}) }; }   // B-dfaf: the old drive's fate is said
+      try { const res = await this.mountPush(hostId, { folder, mode, mountpoint: rec.method === 'net-use' ? undefined : mountpoint, now }); return { ...res, ...(undo && undo.machineSide ? { undoSide: undo.machineSide, ...(undo.drive ? { undoDrive: undo.drive } : {}) } : {}) }; }   // B-dfaf: the old drive's fate is said
       catch (e) { throw MW.refusal('push_remount_lost', { detail: String(MW.wordsFor(e && e.code, (e && e.params) || {}) || (e && e.message) || e).slice(0, 240), ...(e && MW.known(e.code) ? { detailCode: e.code, detailParams: e.params || {} } : {}) }); }   // r5954 (d): EVERY failure after the undo names the loss
       })().finally(() => inFlight.delete(id));
       inFlight.set(id, p);
@@ -1152,6 +1211,7 @@ class MachineMounts {
     this._save({ now, why: 'a mount removed' }); this._notify();
     if (rec.dir === 'pull') this._recheckPairs().catch(() => { });   // B-844b / B-6c4f: the record it held back may be free now
     // r3813: a push mount's machine side that could not be reached is SAID (its token is revoked, so the stale mount there opens nothing)
+    if (side && /^drive-/.test(side) && MachineMounts.isDrive(rec.mountpoint)) return { ok: true, machineSide: side, drive: rec.mountpoint };   // B-dfaf's cure round: the letter its words name
     return { ok: true, ...(side ? { machineSide: side } : {}) };
   }
 
@@ -1637,9 +1697,10 @@ class MachineMounts {
    *  (r5225: after this awaited teardown, never before it) and shared with port-forwards.json's. A landing that fails or meets the bound is the writer's own line and stays owed (earlier writes of
    *  its records may land on the writer's own turns while a push's remote unmount is awaited: one LANDING asked, not one write) */
   async onMachineUnpaired(hostId, { now = false, bound = null } = {}) {
-    if (!hostId) return;
+    if (!hostId) return [];
+    const sides = [];   // B-dfaf's cure round (its fresh read's S3): each mount's machine side that was not plain ({ side, drive? }) — the Unpair says them
     for (const rec of [...this._state.mounts.filter((m) => m.hostId === hostId)]) {
-      try { await this.unmount(rec.id); } catch { }
+      try { const r = await this.unmount(rec.id); if (r && r.machineSide) sides.push({ side: r.machineSide, ...(r.drive ? { drive: r.drive } : {}) }); } catch { }
     }
     if (now) this._save({ now: true, why: 'a machine removed', bound });   // r5156: ONE landing for all its records (a person's removal), its bound shared
     // B-f276 family unit 2 (r3081): a PERSON removed this machine — its reverse-mount tokens with no record here (minted before a torn
@@ -1648,6 +1709,7 @@ class MachineMounts {
       const referenced = new Set(this._state.mounts.filter((m) => m.dir === 'push').map((m) => m.tokenId));
       for (const t of this.mountTokens?.list?.() || []) if (t.kind === 'reverse-mount' && t.owner === hostId && !referenced.has(t.id)) { try { this.mountTokens.revoke(t.id); } catch (e) { this.log(`a token of the removed machine ${hostId} was not revoked: ${(e && e.message) || e}`); } }
     }
+    return sides;
   }
 
   async _healthSweep() {
@@ -1674,20 +1736,23 @@ class MachineMounts {
     this._pushDown = this._pushDown || new Set();
     for (const rec of this._state.mounts.filter((m) => m.dir === 'push')) {
       if (!this._online(rec.hostId)) continue;
-      if (rec.method === 'net-use') continue;   // B-dfaf (its read's S3): `mount | grep` is no Windows probe — no verdict, never «gone on machine»
+      // B-dfaf (its read's S3): `mount | grep` is no Windows probe — no verdict, never «gone on machine»; ITS CURE ROUND: nor is the tunnel's
+      // sh + curl probe one (it read every Windows tunnel dead and churned its ownership) — but a Windows tunnel NOT held is owned again here
+      // too, as every push tunnel is (a re-own that failed at the link's start is retried, never left until the next link)
+      const win = rec.method === 'net-use';
       let dm = null;
       try { dm = await this.hosts.deviceBounded(rec.hostId); } catch { continue; }
       let mounted = null;
-      try {
+      if (!win) try {
         // `mount` prints "… on <mountpoint> (type…" (mac) / "… on <mountpoint> type …"
         // (linux) — a fixed-string match on ' on <mp> ' covers both
         const mp = String(rec.mountpoint).replace(/'/g, `'\\''`);
         const r = await dm.runCmd('sh', ['-c', `mount | grep -qF ' on ${mp} '`], { timeoutMs: 8000, by: 'system:machine-mounts' });
         mounted = r.code === 0;
       } catch { mounted = null; }
-      if (mounted === null) continue; // probe itself failed — no verdict
+      if (mounted === null && !win) continue; // probe itself failed — no verdict
       const was = this._pushDown.has(rec.id);
-      if (!mounted && !was) { this._pushDown.add(rec.id); this.log(`push mount ${rec.mountpoint} is GONE on the machine (umounted there?)`); this._notify(); }
+      if (win) { /* a Windows row: no verdict */ } else if (!mounted && !was) { this._pushDown.add(rec.id); this.log(`push mount ${rec.mountpoint} is GONE on the machine (umounted there?)`); this._notify(); }
       else if (mounted && was) { this._pushDown.delete(rec.id); this._notify(); }
       // Tunnel liveness (review finding): the mount-table probe above is
       // structurally blind to a dead reverse-forward — the machine-side
@@ -1698,7 +1763,7 @@ class MachineMounts {
       // the same 5-min backoff the pull branch uses — ssh machines have no
       // dial-in event, so the boot attempt was otherwise the only one.
       if (rec.tunnelPort) {
-        if (this._pushTunnelOwned.has(rec.id)) {
+        if (!win && this._pushTunnelOwned.has(rec.id)) {
           try {
             // no curl on the machine ⇒ exit 0 (no verdict) — never churn re-owns
             const r = await dm.runCmd('sh', ['-c', `command -v curl >/dev/null 2>&1 || exit 0; curl -s -o /dev/null --max-time 5 http://127.0.0.1:${Number(rec.tunnelPort)}/`], { timeoutMs: 10000, by: 'system:machine-mounts' });

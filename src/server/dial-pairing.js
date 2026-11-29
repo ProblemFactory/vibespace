@@ -420,7 +420,8 @@ async function unpairDialDevice(deviceId) {
   // r5156 / r5225: a person's removal lands both stores at once under ONE bound — EMPTY here: the first landing STARTS it (after the
   // mounts' awaited teardown, which waits off the loop: an offline machine's push unmounts) and the second reuses it
   const removalBound = {};
-  try { await machineMounts.onMachineUnpaired(hosts.findByDeviceId(deviceId)?.id, { now: true, bound: removalBound }); } catch { }   // r5156: one landing
+  let machineSides = [];   // B-dfaf's cure round: each mount's machine side that was not plain — the Unpair's answer says them
+  try { machineSides = (await machineMounts.onMachineUnpaired(hosts.findByDeviceId(deviceId)?.id, { now: true, bound: removalBound })) || []; } catch { }   // r5156: one landing
   try { portForwards.onMachineUnpaired(hosts.findByDeviceId(deviceId)?.id, { now: true, bound: removalBound }); } catch { }   // r5036: a person's removal lands at once (port-forwards.json held: at its lift, on the writer)
   try { exitProxy.onMachineUnpaired(hosts.findByDeviceId(deviceId)?.id); } catch { }
   try { dropHostToken('dial-' + deviceId); } catch { }   // lane vault-e2e-password-fix-r2: the file before the vault, its entry after
@@ -430,6 +431,7 @@ async function unpairDialDevice(deviceId) {
   authFailedStreams.delete(deviceId); refusedStreams.delete(deviceId); // unit 4's cure r2: nothing of the unpaired stream is kept
   { const pb = probation.get(deviceId); probation.delete(deviceId); if (pb) { try { pb.heldBack.destroy(); } catch { } } dropSpares(deviceId); admitted.delete(deviceId); refusedBoots.delete(deviceId); } // nor its probation or spares
   try { require('../agentd/client.js').DeviceManager.dropHelloFolds('dev:' + deviceId); } catch { }   // B-0194: what its hello folds owe said, then they go
+  return { machineSides };
 }
 // A DeviceManager over a DIALED-IN device (Transport B consumption): the
 // device's daemon holds the mux-server end; we drive it (fs/serve-folder/

@@ -357,7 +357,7 @@ try {
     // each file on the fact: on disk at the return, or left owed by the bound's own end — and on disk later either way
     const byFact = (t) => ['mounts', 'forwards'].every((f) => (t.atReturn[f] === true || t.spentAt[f] === true) && t.later[f] === true);
     const said = (t) => ['mounts', 'forwards'].map((f) => `${f === 'mounts' ? 'machine-mounts.json' : 'port-forwards.json'} ${t.atReturn[f] ? 'on disk at the return' : t.spentAt[f] ? 'owed by the bound\'s end' : 'OWED WITH THE BOUND UNSPENT'}`).join(', ');
-    const EAGER = ["    if (!hostId) return;\n    for (const rec of [...this._state.mounts.filter((m) => m.hostId === hostId)]) {", "    if (!hostId) return;\n    if (now && bound && bound.deadline == null) bound.deadline = this._writer().flushDeadline();   // RED: the bound taken BEFORE the awaited teardown\n    for (const rec of [...this._state.mounts.filter((m) => m.hostId === hostId)]) {"];
+    const EAGER = ["    if (!hostId) return [];\n", "    if (!hostId) return [];\n    if (now && bound && bound.deadline == null) bound.deadline = this._writer().flushDeadline();   // RED: the bound taken BEFORE the awaited teardown\n"];   // B-dfaf's cure round (law 9): its head answers the machine sides now
     let red = null, why = null;
     const [g, rr] = await Promise.all([scene(require(path.join(REPO, MM)), 'lazy'), (async () => { try { red = await scene(copyOf(MM, [EAGER], 'w9-eager-bound'), 'eager'); } catch (e) { why = e.message; } return red; })()]);
     ok(g.endAt != null && g.takenAfter && byFact(g),

@@ -5420,6 +5420,7 @@ await section(async () => {
     'test-desktop-display.mjs': [[4321], 'the xpra argv builder — ' + PURE],
     'test-dial-facts.mjs': [[3456, 41725], 'dialAddressCandidates from an origin — ' + PURE],
     'test-integration-registry.mjs': [[17865], 'CONTRACT: the Lark callback URL the product registers (src/channels/lark/manifest.js)'],
+    'test-mount-argv.mjs': [[50001, 50002], 'B-dfaf\'s cure round (r6092): the tunnel ADDRESS a Windows push mount maps, judged as text by namesAddress / davAddrOf and answered by the stand-in machine (net use\'s table) — ' + PURE],
     'test-mounts-dialog-extract.mjs': [[53682], 'CONTRACT: rclone\'s OAuth loopback port, as the dialog prints it'],
     'test-port-forward.mjs': [[22, 3000, 5173, 8080, 49999], 'ss / lsof output text the sweep parses'],
     'test-slack-relay.mjs': [[3000], 'the redirect-URL classifier table — ' + PURE],

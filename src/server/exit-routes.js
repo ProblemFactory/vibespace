@@ -425,7 +425,8 @@ async function removeHost(h) {
   // remove+re-add is the only way to edit a host's address/key, and the
   // confirm dialog promises nothing on the remote is touched — the orphan
   // rows remain manageable/unmountable).
-  if (h.transport === 'dial') await unpairDialDevice(h.deviceId);
+  let machineSides = [];   // B-dfaf's cure round: a dial machine's mounts' machine sides that were not plain — said by the answer
+  if (h.transport === 'dial') machineSides = ((await unpairDialDevice(h.deviceId)) || {}).machineSides || [];
   // port-forwards are pure local plumbing (unlike mounts, which keep their
   // preserve-as-orphan semantics for ssh) — with the host record gone their
   // records become invisible, undeletable orphans (review finding)
@@ -433,14 +434,15 @@ async function removeHost(h) {
   try { require('../routes/account-tails.js').forgetHostCliTail(h.id); } catch { }   // B-ee0a's take: its CLI key's kept tail leaves with it
   try { exitProxy.onMachineUnpaired(h.id); } catch { }
   hosts.remove(h.id);
+  return machineSides;
 }
 app.delete('/api/hosts/:id', async (req, res) => {
   if (hosts.unreadWords && hosts.unreadWords()) return res.status(503).json({ error: `removing a machine: ${hosts.unreadWords()}`, code: 'hosts-unread' });   // remainder of B-f276: refused BEFORE its teardown
   try {
-    await removeHost(hosts.get(req.params.id));
+    const machineSides = await removeHost(hosts.get(req.params.id));
     bcastAll({ type: 'hosts-updated' });
     if (await notDurable(res)) return;   // B-48a4 cure
-    res.json({ success: true });
+    res.json({ success: true, ...(machineSides && machineSides.length ? { machineSides } : {}) });
   }
   catch (e) { res.status(e && e.status === 503 ? 503 : 400).json({ error: e.message, ...(e && (e.code === 'mounts-unread' || e.code === 'tokens_unread') ? { code: e.code } : {}) }); }   // the B-f276 remainder: a held store's refusal keeps its status (B-f276 family unit 1: the folder links' too)
 });
