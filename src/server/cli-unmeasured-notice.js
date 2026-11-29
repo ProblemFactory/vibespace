@@ -40,7 +40,18 @@
  */
 const fs = require('fs');
 const path = require('path');
-const { writeJsonAtomic } = require('../channel-store.js'); // the ONE atomic data/*.json writer
+const FC = require('../fd-close.js');
+// B-574d (主开发 r5834 — the exported unsynced writer's callers, the derived stores last): the unmeasured-CLI item's memory (cli-unmeasured-notice.json, derived: an
+// item filed again at worst). SYNCHRONOUS BY THE RATE RULE (r4758): written only when its record changes — a build in use changed,
+// its item filed, cleared or answered (setRec) — a rare event, never a cadence.
+// A SYNCED REPLACE through the tree's one door (src/fd-close.js renameSynced) — the release renamed an UNSYNCED temp over it
+// (channel-store.js writeJsonAtomic). The bytes are the release's (`_`-prefixed keys dropped, one space); a write, sync, close or
+// rename that FAILS is the save's failed write — said as before —, the temp removed, the OLD file standing; only a file system with
+// no sync at all lands, said once a run
+const RUNTIME_KEYS = (k, v) => (k.startsWith('_') ? undefined : v);
+function writeJsonAtomic(target, obj, say) {   // (not `file`: the sync-fs census reads a name as the module's own)
+  FC.renameSynced(`${target}.tmp-${process.pid}`, target, JSON.stringify(obj, RUNTIME_KEYS, 1), { where: 'cli-unmeasured-notice.json', say });
+}
 const { cliVersionOf } = require('../cli-caps.js'); // PURE: the version's one spelling
 const SR = require('../store-read.js');
 const SRH = require('../store-read-hold.js');   // r3333 unit 3: the memory HELD when it cannot be read
@@ -108,7 +119,7 @@ function create({ accounts = () => null, todos: getTodos = () => null, file = nu
       for (const k of keys) if (!kept.has(k)) delete memory.versions[k];
     }
     if (!file) return true;
-    try { writeJsonAtomic(file, { versions: memory.versions }); return true; } catch (e) { log(`[oat-file] the unmeasured-CLI item's memory was not written — ${e && e.message}`); return false; }
+    try { writeJsonAtomic(file, { versions: memory.versions }, (w) => log(`[oat-file] ${w}`)); return true; } catch (e) { log(`[oat-file] the unmeasured-CLI item's memory was not written — ${e && e.message}`); return false; }
   };
   /** → the stored record (the key just written is never the one evicted) */
   const setRec = (v, patch) => { const m = load(); m.versions[v] = { ...(m.versions[v] || {}), ...patch }; save(v); return m.versions[v]; };

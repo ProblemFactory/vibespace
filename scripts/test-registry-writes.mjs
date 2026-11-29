@@ -111,6 +111,31 @@ const REGS = [
     putBack: true,
     tip: "  require('../fd-close.js').renameSynced(file + '.tmp', file, JSON.stringify(obj, null, 2), { where: 'plugin-registry.json', say: (w) => { if (!noSyncSaid) { noSyncSaid = true; console.warn(`[plugins] ${w}`); } } });",
     rel0: "  const tmp = file + '.tmp';\n  fs.writeFileSync(tmp, JSON.stringify(obj, null, 2));\n  fs.renameSync(tmp, file);" },   // stale-pins: kept — the release's text: the red control's replacement, never an anchor
+  // B-574d (lane nl-journals, 主开发 r5834 — the exported unsynced writer's callers, THE DERIVED STORES last): the hooks notice's memo
+  // through its real act (a notice of a made-up unknown root POSTED: one write of the memo); the CLI self-measure verdicts and the
+  // unmeasured-CLI item's memory through the MODULE's OWN writer (`expose`: a test-only copy of the module, compiled as it, hands its
+  // writer to the leg — each save is one call of it, keep() and save(); the red copy is exposed the same way)
+  { rel: 'src/server/hook-root-watch.js', base: 'hook-root-notice.json', tag: '[integration]', lastOnly: true,   // `lastOnly`: the store holds ONE state — the second write replaces the first (S2: both asked, the last on disk)
+    world: (M) => { const d = scratchDir('regw-hookroot-' + (++worldN)), lines = []; const e = M.create({ dataDir: d, ensureAgentHooks: () => ({}), rootRecovery: () => null, ownerWriteRefusal: () => null, serverNotice: () => 1, setTimer: () => ({ unref() { } }), log: (...a) => lines.push(a.join(' ')) }); return { d, file: path.join(d, M.MEMO_FILE), e, lines }; },
+    act: (w, n) => w.e.unknown({ why: `the server root could not be judged: a made-up cause ${n}`, line: `a made-up root line ${n}` }),
+    mark: (w, n) => `a made-up cause ${n}`,
+    failed: (w) => w.lines.some((l) => /hook-root notice memo not written: .*EIO/.test(l)),   // the notice posted; its memo's write said by name
+    tip: "  FC.renameSynced(`${target}.tmp-${process.pid}`, target, JSON.stringify(obj, RUNTIME_KEYS, 1), { where: 'hook-root-notice.json', say });",
+    rel0: "  require('../channel-store.js').writeJsonAtomic(target, obj);" },   // stale-pins: kept — the release's call: the red control's replacement, never an anchor
+  { rel: 'src/server/cli-self-measure.js', base: 'cli-self-measure.json', tag: '[cli-self-measure]', lastOnly: true, expose: '\nmodule.exports.__legWrite = writeJsonAtomic;',
+    world: (M) => { const d = scratchDir('regw-derived-' + (++worldN)), lines = []; return { d, file: path.join(d, 'cli-self-measure.json'), e: M, lines }; },
+    act: (w, n) => w.e.__legWrite(w.file, { v: 1, madeup: `a made-up record ${n}` }, (l) => w.lines.push(`[cli-self-measure] ${l}`)),
+    mark: (w, n) => `a made-up record ${n}`,
+    failed: (w, r, threw) => !!threw && threw.code === 'EIO',   // the module's writer throws it to its save (whose own try says it, as the release's)
+    tip: "  FC.renameSynced(`${target}.tmp-${process.pid}`, target, JSON.stringify(obj, RUNTIME_KEYS, 1), { where: 'cli-self-measure.json', say });",
+    rel0: "  require('../channel-store.js').writeJsonAtomic(target, obj);" },   // stale-pins: kept — the release's call: the red control's replacement, never an anchor
+  { rel: 'src/server/cli-unmeasured-notice.js', base: 'cli-unmeasured-notice.json', tag: '[oat-file]', lastOnly: true, expose: '\nmodule.exports.__legWrite = writeJsonAtomic;',
+    world: (M) => { const d = scratchDir('regw-derived-' + (++worldN)), lines = []; return { d, file: path.join(d, 'cli-unmeasured-notice.json'), e: M, lines }; },
+    act: (w, n) => w.e.__legWrite(w.file, { v: 1, madeup: `a made-up record ${n}` }, (l) => w.lines.push(`[oat-file] ${l}`)),
+    mark: (w, n) => `a made-up record ${n}`,
+    failed: (w, r, threw) => !!threw && threw.code === 'EIO',   // the module's writer throws it to its save (whose own try says it, as the release's)
+    tip: "  FC.renameSynced(`${target}.tmp-${process.pid}`, target, JSON.stringify(obj, RUNTIME_KEYS, 1), { where: 'cli-unmeasured-notice.json', say });",
+    rel0: "  require('../channel-store.js').writeJsonAtomic(target, obj);" },   // stale-pins: kept — the release's call: the red control's replacement, never an anchor
   { rel: 'src/server/feedback-store.js', base: 'feedback.json', tag: '[feedback]',
     world: (M) => { const d = scratchDir('regw-feedback-' + (++worldN)); return { d, file: path.join(d, 'feedback.json'), e: M.create({ dataDir: d, log: () => { } }), lines: [] }; },
     act: (w, n) => w.e.report({ text: `a made-up report ${n}`, about: 'vibespace-task' }, { session: { id: `sess-madeup-${n}`, name: `Made-up ${n}` } }),
@@ -169,7 +194,7 @@ function scene(R, M, code, at = 'sync') {
 
 console.log('S1 a sync that FAILS is a failed write that reaches the caller; the old file stands (the registries and S3\'s three sign-in stores, each through its real act)');
 for (const R of REGS) {
-  const M = require(path.join(REPO, R.rel));
+  const M = R.expose ? asModule(R.rel, srcOf(R.rel) + R.expose) : require(path.join(REPO, R.rel));   // `expose`: the module's own writer handed to the leg
   for (const at of ['sync', 'close']) {
     const t = scene(R, M, 'EIO', at);
     const facts = { at, asked: t.asked, threw: t.threw && (t.threw.code || (t.threw.payload && t.threw.payload.code)), oldKept: t.now === t.old, temps: t.temps, failedSaid: R.failed(t.w, t.r, t.threw), putBack: t.putBack, lines: t.w.lines.slice(-2) };
@@ -179,7 +204,7 @@ for (const R of REGS) {
   }
   // RED: the release's writeJsonAtomic — its own unsynced temp + rename
   let red = null, why = null;
-  try { red = scene(R, asModule(R.rel, anchored(srcOf(R.rel), R.tip, R.rel0, `s1-${R.base}-release`)), 'EIO'); } catch (e) { why = e.message; }
+  try { red = scene(R, asModule(R.rel, anchored(srcOf(R.rel), R.tip, R.rel0, `s1-${R.base}-release`) + (R.expose || '')), 'EIO'); } catch (e) { why = e.message; }
   const rf = red && { asked: red.asked, newTookName: !!red.now && red.now.includes(R.mark(red.w, 2)), failedSaid: R.failed(red.w, red.r, red.threw) };
   console.log(`    RED copy ${R.base}: ${JSON.stringify(rf || why)}`);
   ok(!!red && red.asked === 0 && rf.newTookName && !rf.failedSaid,
@@ -214,7 +239,7 @@ console.log('S3 a person\'s passkey choice that was not saved is refused by name
 
 console.log('S2 a file system with no sync at all: the write lands, said ONCE a run');
 for (const R of REGS) {
-  const M = require(path.join(REPO, R.rel));
+  const M = R.expose ? asModule(R.rel, srcOf(R.rel) + R.expose) : require(path.join(REPO, R.rel));
   const w = R.world(M);
   R.act(w, 1);
   const p = placeSync(w.file, 'EINVAL');
@@ -223,8 +248,8 @@ for (const R of REGS) {
   const lines = [...a.out, ...b.out, ...(w.lines || [])].filter((l) => l.startsWith(R.tag) && l.includes(`${R.base}: its file system does not do a sync (EINVAL)`));   // S3: a module's own sink too
   const doc = bytes(w.file) || '';
   const facts = { asked: p.asked.length, lines, landed: [2, 3].map((n) => doc.includes(R.mark(w, n))), temps: temps(w.d, R.base) };
-  ok(p.asked.length === 2 && lines.length === 1 && facts.landed.every(Boolean) && facts.temps.length === 0,
-    `S2 ${R.base}: two writes on a file system that does no sync (EINVAL) both land; «does not do a sync» is said ONCE a run, with the store's name and the code (no path)`, facts);
+  ok(p.asked.length === 2 && lines.length === 1 && (R.lastOnly ? facts.landed[1] : facts.landed.every(Boolean)) && facts.temps.length === 0,
+    `S2 ${R.base}: two writes on a file system that does no sync (EINVAL) both land${R.lastOnly ? ' (one state: the last on disk)' : ''}; «does not do a sync» is said ONCE a run, with the store's name and the code (no path)`, facts);
 }
 
 // ── W: the two writer registries ──────────────────────────────────────────────────────────────────────────────────────────────

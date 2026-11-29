@@ -21,7 +21,18 @@
 const fs = require('fs');
 const path = require('path');
 const serverRoot = require('../server-root.js');
-const { writeJsonAtomic } = require('../channel-store.js'); // the ONE atomic data/*.json writer
+const FC = require('../fd-close.js');
+// B-574d (主开发 r5834 — the exported unsynced writer's callers, the derived stores last): the hooks notice's memo (hook-root-notice.json, derived: a notice said again at worst).
+// SYNCHRONOUS BY THE RATE RULE (r4758): written only when the notice is POSTED (its due rule, src/server-root.js
+// unknownNoticeDue) or at the hold's lift — a save the code bounds to a rare event, never a cadence.
+// A SYNCED REPLACE through the tree's one door (src/fd-close.js renameSynced) — the release renamed an UNSYNCED temp over it
+// (channel-store.js writeJsonAtomic). The bytes are the release's (`_`-prefixed keys dropped, one space); a write, sync, close or
+// rename that FAILS is the save's failed write — said as before —, the temp removed, the OLD file standing; only a file system with
+// no sync at all lands, said once a run
+const RUNTIME_KEYS = (k, v) => (k.startsWith('_') ? undefined : v);
+function writeJsonAtomic(target, obj, say) {   // (not `file`: the sync-fs census reads a name as the module's own)
+  FC.renameSynced(`${target}.tmp-${process.pid}`, target, JSON.stringify(obj, RUNTIME_KEYS, 1), { where: 'hook-root-notice.json', say });
+}
 const SR = require('../store-read.js');   // B-f276 (lane hub-loop-stalls, r4719): hook-root-notice.json under the store-read law…
 const HOLD = require('../store-read-hold.js');   // …and its hold: a memo that could not be read is HELD, never «not said yet»
 const i18nKey = (s) => s; // the extraction marker (scripts/i18n-extract.mjs): the client words the toast with t(key, params)
@@ -45,7 +56,7 @@ function create({ dataDir, ensureAgentHooks, rootRecovery, ownerWriteRefusal, fa
     log: (l) => log(`[integration] ${l}`),
     // LIFTED: a notice said while held is the newer memo — written once now (the write its post skipped); else the memo read decides
     onLift: (v) => { if (heldMemo) { stored = heldMemo; writeMemo(heldMemo); } else stored = isMemo(v) ? v : null; heldMemo = null; } });
-  function writeMemo(m) { try { writeJsonAtomic(memoFile, m); } catch (e) { log('[integration] hook-root notice memo not written:', e && e.message); } }   // the ONE write of the memo
+  function writeMemo(m) { try { writeJsonAtomic(memoFile, m, (w) => log(`[integration] ${w}`)); } catch (e) { log('[integration] hook-root notice memo not written:', e && e.message); } }   // the ONE write of the memo
   function memoNow() {
     if (!memoRead) {
       memoRead = true;

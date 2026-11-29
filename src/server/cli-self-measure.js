@@ -45,7 +45,19 @@ const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
 const { fork } = require('child_process');
-const { writeJsonAtomic } = require('../channel-store.js'); // the ONE atomic data/*.json writer
+const FC = require('../fd-close.js');
+// B-574d (主开发 r5834 — the exported unsynced writer's callers, the derived stores last): the CLI builds' measured verdicts (cli-self-measure.json — whether a build
+// may use the long-lived token: a lost verdict measures that build again). SYNCHRONOUS BY THE RATE RULE (r4758): written only at a
+// measurement's transitions, through writeLedger() (keep(): a run's start, its PASS / FAIL, its record; keepCkpt(): the
+// checkpoint pair's verdict) — a rare event, never a cadence.
+// A SYNCED REPLACE through the tree's one door (src/fd-close.js renameSynced) — the release renamed an UNSYNCED temp over it
+// (channel-store.js writeJsonAtomic). The bytes are the release's (`_`-prefixed keys dropped, one space); a write, sync, close or
+// rename that FAILS is the save's failed write — said as before —, the temp removed, the OLD file standing; only a file system with
+// no sync at all lands, said once a run
+const RUNTIME_KEYS = (k, v) => (k.startsWith('_') ? undefined : v);
+function writeJsonAtomic(target, obj, say) {   // (not `file`: the sync-fs census reads a name as the module's own)
+  FC.renameSynced(`${target}.tmp-${process.pid}`, target, JSON.stringify(obj, RUNTIME_KEYS, 1), { where: 'cli-self-measure.json', say });
+}
 const SR = require('../store-read.js');   // B-f276 (lane bl-scratch, slice hub-own-ledgers): the store-read law's answer of one read…
 const HOLD = require('../store-read-hold.js');   // …and the family's hold: torn bytes kept aside before anything reads them as empty
 const { cliVersionOf, OAT_IN_FILE_GATE, oatInFile, MINT_VARIANT, scopesOk } = require('../cli-caps.js'); // PURE — oatInFile is THE judge (law I)
@@ -170,7 +182,7 @@ function create({ accounts = () => null, dataDir, enabled = () => true, onMember
   const recOf = (v, sha) => { const m = ledger.binaries[v]; const r = m && m[sha]; return r && STATES.includes(r.state) ? r : null; };
   /** the ledger to disk — ONE write for both checks' rows (the sign-in check's `binaries`, the checkpoint pair's `ckpt`) */
   function writeLedger() {
-    try { fs.mkdirSync(dataDir, { recursive: true }); writeJsonAtomic(file, ledger); } catch (e) { log(`[cli-self-measure] could not keep ${file}: ${(e && e.message) || e}`); }
+    try { fs.mkdirSync(dataDir, { recursive: true }); writeJsonAtomic(file, ledger, (w) => log(`[cli-self-measure] ${w}`)); } catch (e) { log(`[cli-self-measure] could not keep ${file}: ${(e && e.message) || e}`); }
   }
   function keep(v, sha, rec) {
     if (!read) { pending[v] = { ...(pending[v] || {}), [sha]: rec }; return; }
