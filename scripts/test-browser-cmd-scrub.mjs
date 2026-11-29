@@ -21,7 +21,9 @@
 //   (i) THE REAL CLI against a stand-in hub: nothing of the output printed on any answer but the hub's word that it checked it;
 //   (j) THE ROUTE: the word when it checked, 409 scrub_unchecked by name when it could not, 503 scrub_refused when the worker could not.
 //   PART 2, BY THE READING: (h) THE TEXT CAP — a half past 4 MiB never reaches the worker (the CLI refuses it before posting, the hub
-//   answers 413 scrub_too_large); frames queued behind a text job inside the bound are answered, none withheld.
+//   answers 413 scrub_too_large); frames queued behind a text job inside the bound are answered, none withheld. r6085: the text job
+//   is held by the LEG and let go at a fact, inside the hub's own bound — the release's 150 ms clock hold in a 300 ms bound counted
+//   the worker's start (the bound is timed from the first post) and went red once in 46; that red is placed at will (a held start).
 // Stand-ins only: no browser, no real profile, no site; every value is made up at runtime.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -263,25 +265,72 @@ console.log('(h) THE TEXT CAP AND THE FRAMES BEHIND A TEXT — a half past the c
   const NOCAP = MUT.load('src/server/browser-dialogs.js', anchored(SRC_BD, '      if (sizes.out > SCRUB_FIG.textMax || sizes.err > SCRUB_FIG.textMax) {', '      if (false) {', 'test-browser-cmd-scrub (h) no text cap'), 'no-text-cap');
   const red = await leg1(NOCAP);
   ok(red.live === true || !!red.a.hung, `RED CONTROL: without the cap the half is handed to the worker (a worker started: ${red.live}; the command still waiting on it: ${!!red.a.hung})`, red);
-  // a text job INSIDE the bound: the worker blocks on it (a placed hold: Atomics.wait, no CPU) and the frame queued behind it is
-  // answered after it, in order, never withheld, the worker kept; a job PAST the bound (what a lawful 16 MiB half was, 17.7 s against
-  // 10 s) ends the worker and withholds the frame behind it — the case the cap removes
+  // a text job INSIDE the bound: the worker is held on it and the frame queued behind it is answered after it, in order, never
+  // withheld, the worker kept; a job PAST the bound (what a lawful 16 MiB half was, 17.7 s against 10 s) ends the worker and
+  // withholds the frame behind it — the case the cap removes.
+  // r6085 (主开发, the day's rare-race reds): the gate's one red in 46 (run 0a58e6f06-20261129013645-both) read the INSIDE case
+  // refused — {"text":"refused","frame":"withheld","live":false,"withheld":1}. The hub times a job's bound from its TURN, and the
+  // first job's turn starts at its post to a NEW worker (the comment above armScrubTurn): the worker's own start is inside it. The
+  // release's leg held the text 150 ms by the clock inside a 300 ms bound, so a worker start slower than ~150 ms ended it. The leg
+  // waited on a time; the hub did as it says. THE CURE (tests only): the text is held by the LEG and let go at a FACT (the worker
+  // on it, the frame queued behind it, the frame unanswered), inside the hub's own bound (SCRUB_FIG's 10000 ms); the past case's
+  // text is never answered, so only the bound ends it. THE STALL IN ITS WINDOW (placed at will): the worker's START held — the
+  // release's form under it is the gate's red every time; the cure under the same stall (its start let go only after the
+  // release's bound has refused its text) is green.
   const HOLD = path.join(DIR, 'hold-worker.cjs');
-  fs.writeFileSync(HOLD, "'use strict';\nconst wt = require('worker_threads');\nconst realOn = wt.parentPort.on.bind(wt.parentPort);\nwt.parentPort.on = (ev, h) => realOn(ev, ev !== 'message' ? h : (msg) => { if (msg && msg.type === 'text') Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, HOLD_MS); h(msg); });\nrequire(" + JSON.stringify(path.join(REPO, 'src/server/browser-scrub-worker.js')) + ");\n");
-  const holdFile = (ms) => { const f = path.join(DIR, `hold-worker-${ms}.cjs`); fs.writeFileSync(f, fs.readFileSync(HOLD, 'utf8').replace('HOLD_MS', String(ms))); return f; };
+  // the worker's side, told on a BroadcastChannel (worker_threads): START «held» waits for «start» before the scrub worker loads (its
+  // messages wait in the port); TEXT a number = the release's clock hold, «fact» = parked until «release» (every message after it
+  // waits behind it, in order), «never» = parked for good
+  fs.writeFileSync(HOLD, "'use strict';\nconst wt = require('worker_threads');\nconst bc = new wt.BroadcastChannel(CHAN);\nconst START = START_MODE, TEXT = TEXT_MODE;\nconst say = (m) => bc.postMessage(m);\nsay({ ev: 'ready' });   // its channel is open: a «start» sent now is heard\nlet parked = null, started = false; const behind = [];\nconst realOn = wt.parentPort.on.bind(wt.parentPort);\nwt.parentPort.on = (ev, h) => realOn(ev, ev !== 'message' ? h : (msg) => {\n  if (parked) { behind.push(msg); say({ ev: 'behind', type: msg && msg.type, seq: msg && msg.seq }); return; }\n  if (msg && msg.type === 'text') {\n    if (typeof TEXT === 'number') { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, TEXT); h(msg); return; }\n    parked = { msg, h }; say({ ev: 'parked', seq: msg.seq }); return;\n  }\n  h(msg);\n});\nconst go = () => { if (started) return; started = true; say({ ev: 'started' }); require(" + JSON.stringify(path.join(REPO, 'src/server/browser-scrub-worker.js')) + "); };\nbc.onmessage = (e) => {\n  if (e.data === 'start') go();\n  if (e.data === 'release' && parked && TEXT === 'fact') { const p = parked; parked = null; p.h(p.msg); for (const m of behind.splice(0)) p.h(m); }\n};\nif (START === 'free') go();\n");
+  let chans = 0;
+  const holdFile = (start, text) => { const chan = `cmd-scrub-h-${process.pid}-${++chans}`; const f = path.join(DIR, `hold-worker-${chans}.cjs`); fs.writeFileSync(f, fs.readFileSync(HOLD, 'utf8').replace('CHAN', JSON.stringify(chan)).replace('START_MODE', JSON.stringify(start)).replace('TEXT_MODE', JSON.stringify(text))); return { f, chan }; };
+  /** the leg's side of a channel: what the worker said, and a wait on a said fact (a ceiling of 20 s that names the fact it missed) */
+  const listen = (chan) => {
+    const bc = new BroadcastChannel(chan); const seen = []; const waiters = [];
+    bc.onmessage = (e) => { seen.push(e.data); for (const w of waiters.splice(0)) w(); };
+    const until = async (pred, what) => {
+      let t = null; const ceiling = new Promise((r) => { t = setTimeout(() => r(false), 20000); });
+      while (!seen.some(pred)) { const got = await Promise.race([new Promise((r) => waiters.push(() => r(true))), ceiling]); if (!got) break; }
+      clearTimeout(t); return seen.find(pred) || { missed: what };
+    };
+    return { bc, seen, until, close: () => bc.close() };
+  };
   const FRAME = JSON.stringify({ id: 7, result: { value: 'f'.repeat(80 * 1024) + ' ' + VALUE }, sessionId: 'S7' });
-  // (the round's should: each case its OWN bound — inside, a 150 ms hold in a 1000 ms bound leaves 850 ms for the worker's start on a
-  // loaded box; past, a 500 ms hold against 300 ms. The time is the hold's either way: a bound never reached costs nothing)
-  const leg2 = async (holdMs, boundMs) => {
-    const d = mk(BD, { boundMs, floorMs: 0 }, { scrubWorkerFile: holdFile(holdMs) });
+  // PICK FORM (r6151, line 125): lane mask-value-shape's follow 6fc4afb09 gave each case its OWN bound (inside 150 ms in 1000 ms,
+  // past 500 ms against 300 ms); this form keeps that should — each case its own bound, the inside case the hub's own (10000 ms),
+  // the past case 300 ms — and holds the text by a FACT, not a clock (r6085); its other legs ((i), (j)) stand as they are
+  const settled = (p) => { const o = { done: false }; p.then(() => { o.done = true; }, () => { o.done = true; }); return o; };
+  const verdict = (t, f, facts) => ({ text: t.refused ? 'refused' : (carries(t.out) ? 'RAW' : 'scrubbed'), why: t.refused || '', frame: f && f.withheld ? 'withheld' : (f && typeof f.out === 'string' ? (f.out.includes(VALUE) ? 'RAW' : 'scrubbed') : 'none'), live: facts.live, withheld: facts.withheld });
+  /** one scene: a 100 KiB text job, then a frame of 80 KiB posted behind it (scrubOutput posts before it returns) */
+  const scene = (figs, start, text) => {
+    const { f, chan } = holdFile(start, text); const ch = listen(chan);
+    const d = mk(BD, { floorMs: 0, ...figs }, { scrubWorkerFile: f });
     const pt = d.scrubOutput(T, { out: textOf(100 * 1024), err: '' });
     const r = d.scrubCdpFrameAsync(PID, FRAME); const pf = typeof r === 'string' ? Promise.resolve({ out: r }) : r;
-    const [t, f] = await Promise.all([pt, pf]); const facts = d.scrubWorkerFacts(PID); done(d);
-    return { text: t.refused ? 'refused' : (carries(t.out) ? 'RAW' : 'scrubbed'), frame: f && f.withheld ? 'withheld' : (f && typeof f.out === 'string' ? (f.out.includes(VALUE) ? 'RAW' : 'scrubbed') : 'none'), live: facts.live, withheld: facts.withheld };
+    return { d, ch, pt, pf, fSet: settled(pf), end: async () => { const [t, fr] = await Promise.all([pt, pf]); const v = verdict(t, fr, d.scrubWorkerFacts(PID)); done(d); return v; } };
   };
-  const inside = await leg2(150, 1000), past = await leg2(500, 300);
-  ok(inside.text === 'scrubbed' && inside.frame === 'scrubbed' && inside.live === true && inside.withheld === 0 && past.frame === 'withheld' && past.text === 'refused',
-    `(h) a text job held 150 ms inside a 1000 ms bound: the frame queued behind it ${inside.frame}, the worker kept (${inside.live}), ${inside.withheld} withheld; held 500 ms, past a 300 ms bound (the old cap's case): the frame behind it ${past.frame}, the command ${past.text}`, { inside, past });
+  // THE PLACED STALL: both workers' starts held; the release's form first (a 300 ms bound, the text held 150 ms by the clock)
+  const rel = scene({ boundMs: 300 }, 'held', 150);
+  const cur = scene({}, 'held', 'fact');   // the hub's own bound (SCRUB_FIG.boundMs, 10000 ms)
+  const relV = await rel.end();
+  const relSaw = rel.ch.seen.map((m) => m.ev);   // the plant's witness: its worker never started (no «started», no «parked»)
+  const ready = await cur.ch.until((m) => m.ev === 'ready', 'the cure\'s worker listening on its channel');   // a channel keeps nothing for a late listener
+  cur.ch.bc.postMessage('start');   // the cure's start let go only now: past the release's bound, the same stall
+  const parked = await cur.ch.until((m) => m.ev === 'parked' && m.seq === 1, 'the worker parked on the text (seq 1)');
+  const behind = await cur.ch.until((m) => m.ev === 'behind' && m.type === 'frame' && m.seq === 2, 'the frame (seq 2) queued behind it');
+  const frameWaited = cur.fSet.done === false;   // the frame unanswered while the text holds — the scene's own witness
+  cur.ch.bc.postMessage('release');
+  const inside = await cur.end();
+  // PAST the bound: the text is never answered; only the bound (300 ms) ends the worker — its why names it
+  const pst = scene({ boundMs: 300 }, 'free', 'never');
+  const past = await pst.end();
+  for (const x of [rel, cur, pst]) x.ch.close();
+  ok(!ready.missed && !parked.missed && !behind.missed && frameWaited && inside.text === 'scrubbed' && inside.frame === 'scrubbed' && inside.live === true && inside.withheld === 0,
+    `(h) a text job held by the leg inside the hub's own bound (10000 ms), its worker's START held past the release leg's 300 ms bound — let go at a fact (the worker on the text, seq ${parked.seq}; the frame queued behind it, seq ${behind.seq}; the frame unanswered: ${frameWaited}): the frame ${inside.frame}, the text ${inside.text}, the worker kept (${inside.live}), ${inside.withheld} withheld`, { inside, ready, parked, behind, frameWaited });
+  ok(past.frame === 'withheld' && past.text === 'refused' && /no answer within 300 ms/.test(past.why),
+    `(h) a text job never answered, past a 300 ms bound (the old cap's case): the frame behind it ${past.frame}, the command ${past.text} («${past.why}»)`, past);
+  ok(relV.text === 'refused' && relV.frame === 'withheld' && relV.live === false && relV.withheld === 1 && /no answer within 300 ms/.test(relV.why) && !relSaw.includes('started') && !relSaw.includes('parked'),
+    `RED CONTROL (the gate's one red, AT WILL): the release's leg — a 300 ms bound, the text held 150 ms by the clock — under the placed stall (its worker's start held; the worker said ${JSON.stringify(relSaw)}): the text ${relV.text} («${relV.why}»), the frame ${relV.frame}, the worker kept (${relV.live}), ${relV.withheld} withheld — the shape of run 0a58e6f06-20261129013645-both's inside case`, { relV, relSaw });
 }
 
 console.log('(i) THE REAL CLI against a stand-in hub — nothing of the output printed on any answer but the hub\'s word that it checked it');
