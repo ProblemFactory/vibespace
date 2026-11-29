@@ -4,7 +4,8 @@
 // shapes, 32 and 128 made-up values, 1 and 4 MiB halves, then the three worst at 16 MiB. It prints rows and judges nothing: the
 // reading behind SCRUB_FIG.textMax (src/server/browser-dialogs.js) and the CLI's SCRUB_HALF_MAX — a half the worker takes must
 // fit, at twice its worst lawful time, inside the frames' 10 s turn bound. Read it again when the scrubber or the figures change.
-// THE READING THE CAP CAME FROM (test machine 2, 2026-11-26, run adb5d05ea-20261126043753-box):
+// THE READING THE CAP CAME FROM (test machine 2, 2026-11-26, run adb5d05ea-20261126043753-box — a run id's date and time are UTC,
+// 04:37Z, the evening of 11-25 in the box's own zone America/Los_Angeles: no typo):
 //   VALUES n=32 forms=591 compile+first-job 87.7 ms (answered)
 //   ROW values=32 shape=prose MiB=1 ms=276.4 rate=276.4 ms/MiB ANSWERED (unchanged)
 //   ROW values=32 shape=prose MiB=4 ms=1218.6 rate=304.7 ms/MiB ANSWERED (unchanged)

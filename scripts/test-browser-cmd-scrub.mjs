@@ -270,16 +270,18 @@ console.log('(h) THE TEXT CAP AND THE FRAMES BEHIND A TEXT — a half past the c
   fs.writeFileSync(HOLD, "'use strict';\nconst wt = require('worker_threads');\nconst realOn = wt.parentPort.on.bind(wt.parentPort);\nwt.parentPort.on = (ev, h) => realOn(ev, ev !== 'message' ? h : (msg) => { if (msg && msg.type === 'text') Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, HOLD_MS); h(msg); });\nrequire(" + JSON.stringify(path.join(REPO, 'src/server/browser-scrub-worker.js')) + ");\n");
   const holdFile = (ms) => { const f = path.join(DIR, `hold-worker-${ms}.cjs`); fs.writeFileSync(f, fs.readFileSync(HOLD, 'utf8').replace('HOLD_MS', String(ms))); return f; };
   const FRAME = JSON.stringify({ id: 7, result: { value: 'f'.repeat(80 * 1024) + ' ' + VALUE }, sessionId: 'S7' });
-  const leg2 = async (holdMs) => {
-    const d = mk(BD, { boundMs: 300, floorMs: 0 }, { scrubWorkerFile: holdFile(holdMs) });
+  // (the round's should: each case its OWN bound — inside, a 150 ms hold in a 1000 ms bound leaves 850 ms for the worker's start on a
+  // loaded box; past, a 500 ms hold against 300 ms. The time is the hold's either way: a bound never reached costs nothing)
+  const leg2 = async (holdMs, boundMs) => {
+    const d = mk(BD, { boundMs, floorMs: 0 }, { scrubWorkerFile: holdFile(holdMs) });
     const pt = d.scrubOutput(T, { out: textOf(100 * 1024), err: '' });
     const r = d.scrubCdpFrameAsync(PID, FRAME); const pf = typeof r === 'string' ? Promise.resolve({ out: r }) : r;
     const [t, f] = await Promise.all([pt, pf]); const facts = d.scrubWorkerFacts(PID); done(d);
     return { text: t.refused ? 'refused' : (carries(t.out) ? 'RAW' : 'scrubbed'), frame: f && f.withheld ? 'withheld' : (f && typeof f.out === 'string' ? (f.out.includes(VALUE) ? 'RAW' : 'scrubbed') : 'none'), live: facts.live, withheld: facts.withheld };
   };
-  const inside = await leg2(150), past = await leg2(500);
+  const inside = await leg2(150, 1000), past = await leg2(500, 300);
   ok(inside.text === 'scrubbed' && inside.frame === 'scrubbed' && inside.live === true && inside.withheld === 0 && past.frame === 'withheld' && past.text === 'refused',
-    `(h) a text job held 150 ms inside a 300 ms bound: the frame queued behind it ${inside.frame}, the worker kept (${inside.live}), ${inside.withheld} withheld; held 500 ms, past the bound (the old cap's case): the frame behind it ${past.frame}, the command ${past.text}`, { inside, past });
+    `(h) a text job held 150 ms inside a 1000 ms bound: the frame queued behind it ${inside.frame}, the worker kept (${inside.live}), ${inside.withheld} withheld; held 500 ms, past a 300 ms bound (the old cap's case): the frame behind it ${past.frame}, the command ${past.text}`, { inside, past });
 }
 
 console.log('(i) THE REAL CLI against a stand-in hub — nothing of the output printed on any answer but the hub\'s word that it checked it');
@@ -326,6 +328,17 @@ console.log('(i) THE REAL CLI against a stand-in hub — nothing of the output p
   audits.pop();
   const iInt = both.e.indexOf('[browser_interrupted]'), iRef = both.e.indexOf('vibespace-browser: refused');
   ok(both.code === 1 && !both.printed && iInt >= 0 && iRef > iInt, `(i) INTERRUPTED AND REFUSED: the takeover's sentence first (at ${iInt}), the refusal after it (at ${iRef}), exit ${both.code}, nothing of the output printed`, { code: both.code, e: both.e.slice(0, 800) });
+  // (the cure round's should: the same order on the could-not-check answer — a 409 scrub_unchecked carrying the interruption)
+  const both409 = await run(CLI, (send) => send(409, { error: 'unchecked', code: 'scrub_unchecked', why: 'not_attached', sizes: SIZES, interrupted: INT }));
+  audits.pop();
+  const jInt = both409.e.indexOf('[browser_interrupted]'), jRef = both409.e.indexOf('vibespace-browser: refused');
+  ok(both409.code === 1 && !both409.printed && jInt >= 0 && jRef > jInt, `(i) INTERRUPTED AND NOT CHECKED (409 scrub_unchecked): the takeover's sentence first (at ${jInt}), the refusal after it (at ${jRef}), exit ${both409.code}, nothing of the output printed`, { code: both409.code, e: both409.e.slice(0, 800) });
+  // RED (the round's should: the interruption legs had no mutant): the CLI without its interruption line refuses and never says the
+  // takeover — what an agent then reads is «run it again in a moment» with no word that the person took the window
+  const NOINT = MUT.write('data/bin/vibespace-browser', anchored(SRC_CLI, "au.interrupted && typeof au.interrupted === 'object') printInterrupted(au.interrupted, code);", "au.interrupted && typeof au.interrupted === 'object') { }", 'test-browser-cmd-scrub (i) the CLI without the interruption said first'), 'cli-no-interrupt');
+  const redInt = await run(NOINT, (send) => send(503, { error: 'refused', code: 'scrub_refused', why: 'no answer within 10000 ms', sizes: SIZES, interrupted: INT }));
+  audits.pop();
+  ok(redInt.code === 1 && !redInt.printed && redInt.e.indexOf('[browser_interrupted]') === -1 && redInt.e.includes('vibespace-browser: refused'), `RED CONTROL: the CLI without its interruption line refuses (exit ${redInt.code}) and says nothing of the takeover (its sentence at ${redInt.e.indexOf('[browser_interrupted]')})`, { code: redInt.code, e: redInt.e.slice(0, 600) });
   const ctlClean = await run(CLI, (send) => send(200, { ok: true, scrubChecked: true }));
   const ctlScrubbed = await run(CLI, (send) => send(200, { ok: true, scrubChecked: true, scrubbed: { out: 'SCRUBBED-COPY\n', err: '' } }));
   const posted = audits.length === CASES.length + 2 && audits.every(Boolean);
@@ -371,6 +384,7 @@ console.log('(j) THE ROUTE — the word when it checked, 409 scrub_unchecked by 
   held = true; const rNone = await post(w, { profile: 'bp-no-such', verb: 'snapshot', ok: true, output: small });
   const rNoOut = await post(w, { profile: PID, verb: 'click', ok: true });
   taken = true; const rTaken = await post(w, { profile: PID, verb: 'snapshot', ok: true, since: Date.now() - 1000, output: small }); taken = false;
+  held = false; taken = true; const rLeaseTaken = await post(w, { profile: PID, verb: 'snapshot', ok: true, since: Date.now() - 1000, output: small }); taken = false; held = true;
   const CAP = Number((/textMax: (\d+) \* 1024 \* 1024/.exec(SRC_BD) || [])[1]) * 1048576;
   const tooBig = { out: textOf(CAP + 1), err: '' }; const rBig = await post(w, { profile: PID, verb: 'snapshot', ok: true, output: tooBig });
   await new Promise((r) => w.srv.close(r)); done(d);
@@ -392,12 +406,21 @@ console.log('(j) THE ROUTE — the word when it checked, 409 scrub_unchecked by 
     `(j) THE WORKER COULD NOT ANSWER: silent past its bound — 503 scrub_refused «${rStall.json && rStall.json.why}»; over its work bound — 503 with workBound; the sizes, never a value`, { rStall: rStall.json, rOver: rOver.json });
   ok(rTaken.status === 200 && rTaken.json.scrubChecked === true && rTaken.json.interrupted && rTaken.json.interrupted.code === 'browser_interrupted' && rStallTaken.status === 503 && rStallTaken.json.code === 'scrub_refused' && rStallTaken.json.interrupted && !carries(rTaken.text) && !carries(rStallTaken.text),
     `(j) A TAKEOVER KEEPS THE LEASE: the output is checked (200 scrubChecked) and the interruption rides the answer; with the worker silent, the 503 carries the interruption too (the CLI says it first, (i))`, { rTaken: rTaken.json && { scrubChecked: rTaken.json.scrubChecked, interrupted: !!rTaken.json.interrupted }, rStallTaken: rStallTaken.json && { code: rStallTaken.json.code, interrupted: !!rStallTaken.json.interrupted } });
+  ok(rLeaseTaken.status === 409 && rLeaseTaken.json.code === 'scrub_unchecked' && rLeaseTaken.json.why === 'not_attached' && rLeaseTaken.json.interrupted && rLeaseTaken.json.interrupted.code === 'browser_interrupted' && !carries(rLeaseTaken.text),
+    `(j) THE LEASE ENDED AND A TAKEOVER CAUGHT THE COMMAND: 409 scrub_unchecked «${rLeaseTaken.json && rLeaseTaken.json.why}» carries the interruption (the CLI says it first, (i)); the sizes, never a value`, rLeaseTaken.json && { code: rLeaseTaken.json.code, why: rLeaseTaken.json.why, interrupted: !!rLeaseTaken.json.interrupted });
   ok(rBig.status === 413 && rBig.json && rBig.json.code === 'scrub_too_large' && rBig.json.cap === CAP && sameSizes(rBig.json.sizes, tooBig) && !carries(rBig.text), `(j) A HALF PAST THE CAP (an older CLI copy posts up to 16 MiB): 413 scrub_too_large «${rBig.json && rBig.json.error}», the cap and the sizes`, rBig.json);
   const RTGUARD = MUT.load('src/routes/browser.js', anchored(SRC_RT, "      if (!t.ok) {\n        const why = t.code === 'not_attached'", "      if (false) {\n        const why = t.code === 'not_attached'", 'test-browser-cmd-scrub (j) no could-not-check answer'), 'route-no-guard');
   const dG = mk(BD); const wG = await world(RTGUARD, dG);
   held = false; const rG = await post(wG, { profile: PID, verb: 'snapshot', ok: true, output: small }); held = true;
   await new Promise((r) => wG.srv.close(r)); done(dG);
   ok(rG.status === 200 && rG.json && rG.json.ok === true && !('scrubChecked' in rG.json) && !('scrubbed' in rG.json), `RED CONTROL: without its could-not-check answer the route answers the lease's end as the release did — HTTP ${rG.status} with no word (an older CLI copy printed its own raw copy on that answer)`, rG.json);
+  // RED (the round's should: the interruption legs had no mutant): the route without the interruption on its 503 answers the silent
+  // worker's refusal bare — the CLI then says no word of the takeover
+  const RTNOINT = MUT.load('src/routes/browser.js', anchored(SRC_RT, "workBound: true } : {}), sizes: sc.sizes || null, ...(interrupted ? { interrupted } : {})", "workBound: true } : {}), sizes: sc.sizes || null", 'test-browser-cmd-scrub (j) the 503 without the interruption'), 'route-503-no-interrupt');
+  const dI = mk(BD, { boundMs: 250, floorMs: 0 }, { scrubWorkerFile: STALL }); const wI = await world(RTNOINT, dI);
+  taken = true; const rI = await post(wI, { profile: PID, verb: 'snapshot', ok: true, since: Date.now() - 1000, output: big }); taken = false;
+  await new Promise((r) => wI.srv.close(r)); done(dI);
+  ok(rI.status === 503 && rI.json && rI.json.code === 'scrub_refused' && !('interrupted' in rI.json), `RED CONTROL: the route without the interruption on its 503 answers the takeover-caught command bare (HTTP ${rI.status} ${rI.json && rI.json.code}, interrupted: ${!!(rI.json && rI.json.interrupted)})`, rI.json);
   Rt.setup({ keeper: null, activeSessions: new Map(), dialogs: null, tasksForSession: () => [] });
 }
 
