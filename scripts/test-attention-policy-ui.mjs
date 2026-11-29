@@ -160,7 +160,16 @@ app.get('/api/plugins', (req, res) => res.json({ plugins: [{ id: 'llm', enabled:
 // lane decision-spend-readout: the plugin's status row (mounts-plugins-wiring GET /api/plugins/:id/status) — the REAL decision
 // engine's `today` + `month` under the plugin's shape (src/plugins/llm.js status)
 app.get('/api/plugins/llm/status', (req, res) => res.json({ installed: true, running: plug.enabled, enabled: plug.enabled, configured: true, decision: { ...decision.status(), ...plug.config } }));
-app.post('/api/plugins/llm/config', (req, res) => { PLUG_WRITES.push(req.body); plug = { ...plug, config: { ...plug.config, ...req.body } }; res.json({ ok: true }); });
+// r5896 (lane bl-chat-c, bl-ci's side run 46197619205): ONE write's APPLY can be HELD by the leg — `holdNextPlugWrite()` arms it; the
+// stand-in hub keeps the write it saw and applies it only when the leg lets it go (the hosted first try's shape: a preset's write of the
+// judge's switch reaching the hub AFTER the person's own press)
+let plugHold = null;
+const holdNextPlugWrite = () => { let go; const gate = new Promise((r) => { go = r; }); plugHold = { armed: true, seen: null, applied: false, gate, release: () => go() }; return plugHold; };
+app.post('/api/plugins/llm/config', async (req, res) => {
+  const h = plugHold && plugHold.armed ? plugHold : null;
+  if (h) { h.armed = false; h.seen = req.body; await h.gate; h.applied = true; }
+  PLUG_WRITES.push(req.body); plug = { ...plug, config: { ...plug.config, ...req.body } }; res.json({ ok: true });
+});
 app.post('/api/settings', (req, res) => { SET_KEYS.push(...Object.keys(req.body || {})); Object.assign(SV, req.body || {}); res.json({ ok: true }); });
 app.get('/api/channel-groups', (req, res) => res.json({ groups: [] }));
 // lane attention-predicate-shared: 「相关」 open (`related: false`) — these legs read the hand-overs' rows, which fold under it by default
@@ -211,6 +220,13 @@ const HEADN = `parseInt((document.querySelector('.chan-view-btn[data-view="focus
 const DIRECT = '有人直接发给我、我还没读的', AT_YOU = '有人 @ 了我、我还没读的', JUDGE = '让判断模型挑出需要我的（LLM 插件）';
 const JUDGE_READY = `(() => { const i = document.querySelector('[data-settings-block="attention"] input[data-plugin-feature="llm.attention"]'); return !!(i && !i.disabled && i.checked); })()`;
 const settled = async (p) => { await waitFor(p, JUDGE_READY, (v) => v === true); await sleep(350); };   // the plugin's answer drawn, the toggle's transition done
+// r5896: a pick re-fills the block AFTER its write of the judge's switch (src/lib/settings-ui.js _createPreset: every row new) — so the
+// switch a read may trust is the one THIS fill drew: the switch marked before the pick is gone, and the new one's own answer is drawn
+const JUDGE_SEL = '[data-settings-block="attention"] input[data-plugin-feature="llm.attention"]';
+const markJudge = (p) => p.ev(`(() => { const i = document.querySelector(${JSON.stringify(JUDGE_SEL)}); if (i) i.__vsBeforePick = true; return !!i; })()`);
+const JUDGE_FRESH = (want) => `(() => { const i = document.querySelector(${JSON.stringify(JUDGE_SEL)}); return !!(i && !i.__vsBeforePick && !i.disabled && i.checked === ${want ? 'true' : 'false'}); })()`;
+// a fact of the stand-in hub (this process), polled; a bound that runs out is a named HARNESS red, never an answer
+const hubFact = async (name, fn, ms = 15000) => { const end = Date.now() + ms; while (Date.now() < end) { if (fn()) return true; await sleep(25); } ok(false, `HARNESS (r5896): ${name} — not seen in ${ms / 1000} s`); return false; };
 const has = (rows, key, tag) => rows.some((r) => r.key === key && (!tag || r.tag === tag));
 
 console.log('① desk 1100 px: the ⚙ door opens the block — the Settings window\'s own rows');
@@ -248,7 +264,7 @@ rows = await until(d, (rs) => rs.length && !has(rs, 'im/c6'));
 const n1 = await d.ev(HEADN);
 ok(!has(rows, 'im/c6') && has(rows, 'im/c1', 'assigned') && judgedKeys(rows) === 'im/c0,im/c4', 'flipped off: the direct chat is gone at once (no reload, no fetch) — the hand-overs and judged rows stay', rows.map((r) => r.key + ':' + r.tag));
 ok(n0 - n1 === 1, `the header's count drops by one (${n0} → ${n1})`);
-await sleep(200);
+await hubFact('② the flip saved (its settings write)', () => SV['channels.attention.rule.direct'] === false);   // r5896: the save's own fact, never a fixed 200 ms
 ok(SV['channels.attention.rule.direct'] === false && (await d.ev(BLOCK) || {}).inPop, 'the switch is a setting like any other (saved), and the door stays open under the hand');
 await d.ev(`(document.querySelector('.chan-view-btn[data-view="all"]').click(), true)`);
 rows = await until(d, (rs) => has(rs, 'im/c6'));
@@ -271,21 +287,60 @@ st = await waitFor(d, BLOCK, (s) => s && s.radio === 'judge' && s.rows.filter((r
 ok(st && st.rows.filter((r) => r.on === true).map((r) => r.label).join() === JUDGE && plug.config.attention === true, 'the preset set the switches it claims: the 8 rules off, the judge\'s on', st && st.rows.filter((r) => r.on === true).map((r) => r.label));
 rows = await until(d, (rs) => rs.length && rs.every((r) => r.tag === 'judged'));
 ok(rows.length && rows.every((r) => r.tag === 'judged') && has(rows, 'im/c0') && has(rows, 'im/c4') && !has(rows, 'im/c6'), 'only the judge: every listed row is a judged one', rows.map((r) => r.key + ':' + r.tag));
+// r5896 PLACED: this pick's write of the judge's switch is HELD at the hub — ④ reads under it, then lets it go
+await markJudge(d);
+const pickHold = holdNextPlugWrite(), wPick = PLUG_WRITES.length;
 await pick(d, 'both');
 rows = await until(d, (rs) => has(rs, 'im/c6', 'direct') && has(rs, 'im/c1', 'assigned'));
 ok(has(rows, 'im/c6', 'direct') && has(rows, 'im/c1', 'assigned') && Object.keys(SV).filter((k) => k.startsWith('channels.attention.rule.')).every((k) => SV[k] === true), 'back to 固定规则 + 判断模型: every rule on, the facts listed again');
 
 console.log('④ the judge\'s switch = the plugin\'s own (one store)');
-await waitFor(d, JUDGE_READY, (v) => v === true);   // the preset re-filled the block: its judge's switch re-reads the plugin first
+// r5896 (bl-ci's side run 46197619205, heavy 1/7: this section's three lines red on a first try, 47.3 s, green on the retry): ③'s pick
+// writes the judge's switch and only THEN re-fills the block, and ③'s own wait reads rows that follow the settings — so ④ began while
+// that write was in flight, read the OLD switch ready, and pressed it; the pick's write landed after the press. PLACED FIRST: under the
+// hold, the release's wait (any switch, enabled and on) is satisfied on the OLD switch, and the cure's facts are not there
+await hubFact('③\'s pick reached the hub (held there)', () => pickHold.seen !== null);
+const staleReady = await d.ev(JUDGE_READY), freshEarly = await d.ev(JUDGE_FRESH(true));
+ok(!!pickHold.seen && pickHold.seen.attention === true && !pickHold.applied && PLUG_WRITES.length === wPick && staleReady === true && freshEarly === false,
+  '④ PLACED (r5896): ③\'s pick has written the judge\'s switch and the hub HOLDS that write — the release\'s wait is already satisfied on the OLD switch, while the cure\'s facts (the write applied, the block re-filled, its new switch\'s answer) are not', { seen: pickHold.seen, staleReady, freshEarly, applied: PLUG_WRITES.length - wPick });
+pickHold.release();
+// THE CURE: the pick's write APPLIED at the hub, the block RE-FILLED, its NEW switch's own answer drawn — only then the press
+await hubFact('③\'s pick\'s write applied', () => PLUG_WRITES.length > wPick && PLUG_WRITES[PLUG_WRITES.length - 1].attention === true);
+ok((await waitFor(d, JUDGE_FRESH(true), (v) => v === true, 15000)) === true, '④ the block re-filled after the pick: its NEW judge switch drew the plugin\'s answer, ON (the switch the release\'s wait read is gone)');
 const w0 = PLUG_WRITES.length;
 await flip(d, JUDGE);
+await hubFact('④\'s press: its write applied', () => PLUG_WRITES.length > w0);
 st = await waitFor(d, BLOCK, (s) => s && s.radio === 'rules');
 const vals = await d.ev('window.__vals');
 ok(plug.config.attention === false && PLUG_WRITES.length === w0 + 1 && PLUG_WRITES[w0].attention === false && !('channels.attention.judge' in vals) && !SET_KEYS.includes('channels.attention.judge') && !SET_KEYS.includes('channels.attention.preset'), 'off: ONE write to POST /api/plugins/llm/config {attention:false}; no settings key for the judge or the preset — ever', { writes: PLUG_WRITES.slice(w0), keys: [...new Set(SET_KEYS)] });
 ok(st && st.radio === 'rules', 'the preset reads back 只用固定规则');
+const w1 = PLUG_WRITES.length;
 await flip(d, JUDGE);
+await hubFact('④\'s second press: its write applied', () => PLUG_WRITES.length > w1);
 st = await waitFor(d, BLOCK, (s) => s && s.radio === 'both');
 ok(plug.config.attention === true && st && st.radio === 'both', 'on again: the plugin\'s switch is on and the preset reads 固定规则 + 判断模型');
+// ④b RED CONTROL (r5896): ④ AS THE RELEASE STOOD, under the same hold — a preset's write HELD (只用判断模型 writes the judge ON), the
+// old wait, the old press (OFF) applied first, then the held write let go: it lands AFTER the person's and undoes it — the hosted first
+// try's three reds, made at will. Then the preset is set back to 固定规则 + 判断模型 on its facts (⑤ on read the block from there)
+await markJudge(d);
+const ctlHold = holdNextPlugWrite(), wc = PLUG_WRITES.length;
+await pick(d, 'judge');
+await hubFact('the control\'s pick reached the hub (held there)', () => ctlHold.seen !== null);
+const ctlStale = await d.ev(JUDGE_READY);
+await flip(d, JUDGE);   // the release's press: on the switch its wait read
+await hubFact('the old press\'s write applied', () => PLUG_WRITES.length > wc);
+ctlHold.release();
+await hubFact('the held pick\'s write applied after it', () => ctlHold.applied && PLUG_WRITES.length === wc + 2);
+const ctlEnd = { attention: plug.config.attention, writes: PLUG_WRITES.slice(wc).map((x) => x.attention) };
+ok(ctlStale === true && JSON.stringify(ctlEnd) === JSON.stringify({ attention: true, writes: [false, true] }),
+  '④b RED CONTROL (④ as the release stood, under the same hold): its wait read the old switch ready and the press wrote OFF — the preset\'s held write landed after it: the plugin reads ON after the person turned it OFF, two writes (the hosted first try, at will)', ctlEnd);
+ok((await waitFor(d, JUDGE_FRESH(true), (v) => v === true, 15000)) === true, '④b …and once it landed the block re-filled on the plugin\'s answer, ON (the person\'s press is gone from it)');
+await markJudge(d);
+const wBack = PLUG_WRITES.length;
+await pick(d, 'both');
+await hubFact('④b set back: the pick\'s write applied', () => PLUG_WRITES.length > wBack && PLUG_WRITES[PLUG_WRITES.length - 1].attention === true);
+st = await waitFor(d, BLOCK, (s) => s && s.radio === 'both');
+ok((await waitFor(d, JUDGE_FRESH(true), (v) => v === true, 15000)) === true && st && st.radio === 'both', '④b set back to 固定规则 + 判断模型 on its facts: the write applied, the block re-filled, its switch ON');
 
 console.log('⑤ phone 390 px: the door is a sheet');
 const ph = await page(390, 844, 'w=100%25');
