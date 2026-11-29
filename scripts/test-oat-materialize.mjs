@@ -69,7 +69,7 @@ const nv = async (am, v) => { const c = am.noteCliVersion(v); await am.oatFileSe
 const co = async (am, id) => { am.clearOat(id); await am.oatFileSettled(); };
 // a mutant STORE: accounts.js compiled with text replaced, its account-material / login-expiry swapped for
 // mutated copies (scratch files) — null when an anchor is missing. `tmp` exists by the first call (§2).
-const mutantStore = ({ acc = [], mat = [], le = [] } = {}) => {
+const mutantStore = ({ acc = [], mat = [], le = [], wait = true } = {}) => {   // wait: its class lands every save before it answers, as the real one (主开发 r6086)
   const patch = (rel, reps) => { let src = fs.readFileSync(path.join(REPO, rel), 'utf8'); for (const [a, b] of reps) { if (!src.includes(a)) return null; src = src.replace(a, b); } return src; };
   const accSrc = patch('src/accounts.js', acc), matSrc = patch('src/account-material.js', mat), leSrc = patch('src/login-expiry.js', le);
   if (accSrc == null || matSrc == null || leSrc == null) return null;
@@ -79,7 +79,11 @@ const mutantStore = ({ acc = [], mat = [], le = [] } = {}) => {
   const src = accSrc.split("require('./account-material.js')").join(`require(${JSON.stringify(matP)})`).split("require('./login-expiry.js')").join(`require(${JSON.stringify(leP)})`);
   const file = path.join(REPO, 'src/accounts.js');
   const m = new Module(file, null); m.filename = file; m.paths = Module._nodeModulePaths(path.dirname(file));
-  m._compile(src, file); return m.exports;
+  m._compile(src, file);
+  // (r6038 / r6086) a mutant copy's class is patched by its own call, as the real one is at the top: a scene that opens a SECOND manager over
+  // the same folder must find every save of the first on disk (the F4 red control's once-red: the shape not yet landed, the file taken back)
+  if (wait) waitEverySave(m.exports.AccountManager);
+  return m.exports;
 };
 const compileWith = (rel, from, to) => {
   const file = path.join(REPO, rel);
@@ -950,6 +954,38 @@ console.log('§7 VERIFY R1 — each finding of pool-oat-verify (4c1be7e0e REFUTE
   const mF4 = mutantStore({ le: [["  if (m.oat && m.oat.present && m.oat.readable === false) return { verdict: 'none', archive: false, cleanup: false, reason: 'oat-unreadable' };\n", '']] });
   const r4m = mF4 ? await f4(mF4) : null;
   ok(!!r4m && !(r4m.door && r4m.door.reason === 'oat-unreadable'), 'RED control (F4): without the oat-unreadable rung the row never says why (the door leg above goes RED)', r4m && r4m.door);
+  // THE RACE KEPT FORMED AT WILL (主开发 r6038 / r6086 — the placement probe's stall, now a leg of the suite). F4's red control runs on a
+  // mutant store class. A stand-in writer answers the store writer's own NOT-READY (LATER) to the FIRST manager's off-loop saves while a
+  // stall is on (a sign-in's synchronous save passes), so the shape its first sync learned is not on disk when the SECOND manager opens:
+  // the class patched as the real one (waitEverySave, above) lands every save before it answers, and the scene reads its file; the old form
+  // (an unpatched class) ⇒ the second manager reads no shape, its sweep takes the file back, and the read throws ENOENT — the once-red
+  const SWr = require(path.join(REPO, 'src/store-writer.js')), LATER = Symbol.for('vibespace.store-writer.later');
+  const stalledWriter = (stall) => { const real = SWr.storeWriter(), last = new Map();
+    const w = new Proxy(real, { get(t, k) {
+      if (k === 'dirty') return (file, spec) => { const s2 = { ...spec, produce: (o) => (stall.on && !(o && o.sync) ? LATER : spec.produce(o)) }; last.set(file, s2); return t.dirty(file, s2); };
+      const v = t[k]; return typeof v === 'function' ? v.bind(t) : v; } });
+    stall.release = () => { stall.on = false; for (const [f, s2] of last) real.dirty(f, s2); };
+    return w; };
+  const f4stall = async (M) => {
+    const dataDir = path.join(tmp, 'r1-' + (++k7), 'data'), stall = { on: false };
+    const amA = new M.AccountManager({ dataDir, storeWriter: stalledWriter(stall) });
+    await nv(amA, '2.1.296');
+    const m = amA.createSubscription({ name: 'Key lost' }).id;
+    put(amA, m, login(NOW, { dead: true }));
+    stall.on = true;   // THE WINDOW: the first manager's off-loop saves from here are held
+    await so(amA, m, OAT);
+    fs.writeFileSync(path.join(dataDir, '.accounts-key'), crypto.randomBytes(32).toString('hex'), { mode: 0o600 });
+    let err = null;
+    try { const amB = new M.AccountManager({ dataDir }); await nv(amB, '2.1.296'); for (let i = 1; i <= 5; i++) await amB.syncOatFiles({ now: Date.now() + i * 15 * 60e3 }); fs.readFileSync(credsOf(amB, m), 'utf8'); }
+    catch (e) { err = e.code || e.message; } finally { stall.release(); }
+    return err;
+  };
+  const RUNG4 = "  if (m.oat && m.oat.present && m.oat.readable === false) return { verdict: 'none', archive: false, cleanup: false, reason: 'oat-unreadable' };\n";
+  const stallNow = mF4 ? await f4stall(mF4) : 'no mutant';
+  ok(stallNow === null, 'F4 red control, its first manager\'s save HELD across the second\'s open (a stall in the window, never load): the class patched as the real one lands it first — the file read, no throw', stallNow);
+  const mF4old = mutantStore({ le: [[RUNG4, '']], wait: false });
+  const stallOld = mF4old ? await f4stall(mF4old) : 'no mutant';
+  ok(stallOld === 'ENOENT', 'RED (the old form: a mutant class whose saves nothing waits for): the same stall ⇒ the second manager reads no shape, takes the file back, and the read throws ENOENT — the once-red, formed at will', stallOld);
   {
     const MAT = require(path.join(REPO, 'src/account-material.js'));
     const d = fs.mkdtempSync(path.join(tmp, 'f4w-'));
