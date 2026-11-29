@@ -542,6 +542,7 @@ class App {
     this.ws.onGlobal((msg) => { if (msg.type === 'available-models-dirty') refreshAvailableModels(); }); // one signal = one re-read
     this.ws.onGlobal((msg) => { if (msg.type === 'cli-update') this._cliUpdateDone?.(msg); }); // 主开发 r5855 (4): the update door's outcome, to every open page
     this.ws.onStateChange((connected) => { if (connected) this._cliUpdateLinkBack?.(); }); // 主开发 r5907 (2): a push missed while away is read again
+    this.ws.onGlobal((msg) => { if (msg.type === 'cli-copies') this._cliCopiesChanged?.(msg); }); // 主开发 r5956 (e): a copy chosen on any page, every page reads again
     // lane agy-models-report: a CLI that reported its own models for an account — every OPEN menu re-reads ONCE, with no
     // `list` (that re-read can never start another listing): the New Session field here, a chat's menu (chat-status-bar)
     this.ws.onGlobal((msg) => {

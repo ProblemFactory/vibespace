@@ -190,10 +190,12 @@ function cliUpdatePending(since, door, key) {
 function cliCopiesLines(r, { cli = 'CLI' } = {}) {
   const out = [], d = (r && r.decides) || {};
   for (const c of (r && r.copies) || []) {
-    const marks = [c.shell ? t('your shell runs this one') : null, c.hub ? t('the node that runs VibeSpace') : null, c.targetWhy ? t('no runnable {command} file of its own', { command: r.command }) : null].filter(Boolean);
+    const marks = [c.shell ? t('your shell runs this one') : null, c.hub ? t('the node that runs VibeSpace') : null, c.targetWhy ? t('no runnable {command} file of its own', { command: r.command }) : null, c.noBack ? t('no press here: the copy your shell runs now would not be listed again from this one') : null].filter(Boolean);
     out.push({ text: `${c.version || '?'} — ${c.folder ? t('the folder of node {v}', { v: c.folder }) : c.pkgDir}${marks.length ? ' · ' + marks.join(' · ') : ''}`, copy: c });
   }
   if (d.kind === 'link') out.push({ text: d.why ? cliCopiesWords({ code: d.why, path: d.link }, { cli }) : t('{link} is a link of yours: it decides which copy your shell runs.', { link: d.link }) });
+  if (d.kind === 'file') out.push({ text: t('Your shell runs {file}, a program of your own and not a link: the hub changes nothing there.', { file: d.file }) });
+  if (d.kind === 'unread') out.push({ text: t('Some folders did not answer in time — nothing is offered until they do.') });
   if (d.kind === 'path') {
     out.push({ text: t('Your shell runs the copy in the first folder it searches for programs: {dir}.', { dir: d.dir }) });
     for (const c of (r && r.copies) || []) if (c.recipe) out.push({ text: t('For {v}, run in a terminal: {command}', { v: c.version || '?', command: c.recipe }) });
@@ -206,7 +208,7 @@ function cliCopiesLines(r, { cli = 'CLI' } = {}) {
 function cliCopiesWords(r, { cli = 'CLI' } = {}) {
   const c = r && typeof r === 'object' ? r : {};
   switch (c.code || c.outcome) {
-    case 'confirm': return t('{link} now points at {from} ({v0}). It will point at {to} ({v1}). Nothing else changes.', { link: c.link, from: c.from, v0: c.v0 || '?', to: c.to, v1: c.v1 || '?' });
+    case 'confirm': return t('{link} now points at {points} and runs {from} ({v0}). It will point at {to} ({v1}). Nothing else changes.', { link: c.link, points: c.points || c.from, from: c.from, v0: c.v0 || '?', to: c.to, v1: c.v1 || '?' });   // r5956 (b): what the link points at AND what it runs (a chain of links)
     case 'now-runs': return t('Your shell now runs {cli} {v}.', { cli, v: c.after });
     case 'still-runs': return c.after ? t('The link was changed, but your shell still runs {cli} {v} — something else comes first.', { cli, v: c.after }) : t('The link was changed, but the copy your shell runs could not be read again. Press Re-check.');
     case 'link-not-yours': return t('{path} belongs to another account, so it is not changed here.', { path: c.path });
@@ -218,6 +220,10 @@ function cliCopiesWords(r, { cli = 'CLI' } = {}) {
     case 'not-a-listed-copy': return t('That copy is not there any more — nothing was changed.');
     case 'no-command-file': case 'target-outside-copy': case 'target-not-a-file': case 'target-not-runnable': return t('That copy has no runnable {cli} file of its own — nothing was changed.', { cli });
     case 'swap-failed': return t('The link could not be changed ({why}) — nothing else was touched.', { why: c.why || '?' });
+    case 'no-way-back': return t('That copy would leave no way back to the one your shell runs now — nothing was changed.');
+    case 'timed-out': return t('Some folders did not answer in time — nothing was changed. Look again.');
+    case 'choice-running': return t('A choice of a {cli} copy is already being made.', { cli });
+    case 'not-the-page': return t('A copy can be chosen only from your own VibeSpace page — nothing was changed.');
     case 'cli-missing': return t('Your login shell finds no {cli} — nothing was changed.', { cli });
     case 'no-cli': return t('{cli} is not a program whose copies this hub lists — nothing was changed.', { cli });
     case 'update-running': return t('A {cli} update is already running.', { cli });
@@ -237,7 +243,7 @@ async function fillCliCopies(left, b, { stale = () => false, after = () => {} } 
     if (!l.copy || !l.copy.use || !els[i]) return;
     const btn = document.createElement('button'); btn.className = 'agent-btn ob-cli-use'; btn.textContent = t('Use this copy');
     btn.onclick = async () => {
-      const ok = await showConfirmDialog({ title: t('Use this copy of {cli}?', { cli: b.label }), confirmText: t('Use this copy'), message: cliCopiesWords({ code: 'confirm', link: r.decides.link, from: r.decides.from, v0: shellCopy.version, to: l.copy.target, v1: l.copy.version }) });
+      const ok = await showConfirmDialog({ title: t('Use this copy of {cli}?', { cli: b.label }), confirmText: t('Use this copy'), message: cliCopiesWords({ code: 'confirm', link: r.decides.link, points: r.decides.points, from: r.decides.from, v0: shellCopy.version, to: l.copy.target, v1: l.copy.version }) });
       if (!ok) return;
       btn.disabled = true;
       let a = null;
@@ -1862,6 +1868,8 @@ export function installManageAgents(App, ctx = {}) {
     showToast(cliUpdateWords(msg && msg.answer, { cli: label }), { duration: 15000 });
     this._cliRecheckDue = true; this._agentsRefreshHook?.();
   },
+  /** r5956 (e): a copy was chosen on some page — every open page reads its rows again */
+  _cliCopiesChanged() { this._agentsRefreshHook?.(); },
   /** r5907 (2): the page's link came back — a press whose push may have been missed is read again (the next draw reconciles it) */
   _cliUpdateLinkBack() {
     if (Object.keys(this._cliUpdatePressed || {}).length) this._agentsRefreshHook?.();

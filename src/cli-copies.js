@@ -21,7 +21,7 @@ const MAX_VERSIONS = 24;          // version folders read at most (a home may st
 const READ_MS = 3000;             // the whole listing's bound
 const LINK_REFUSALS = Object.freeze(['not-a-link', 'link-not-yours', 'folder-not-yours', 'folder-open', 'outside-home']);
 const TARGET_REFUSALS = Object.freeze(['no-command-file', 'target-outside-copy', 'target-not-a-file', 'target-not-runnable']);
-const USE_REFUSALS = Object.freeze([...LINK_REFUSALS, ...TARGET_REFUSALS, 'no-link', 'not-a-listed-copy', 'changed', 'cli-missing', 'no-cli', 'swap-failed']);
+const USE_REFUSALS = Object.freeze([...LINK_REFUSALS, ...TARGET_REFUSALS, 'no-link', 'not-a-listed-copy', 'no-way-back', 'changed', 'timed-out', 'cli-missing', 'no-cli', 'swap-failed']);
 
 const inside = (p, dir) => typeof p === 'string' && typeof dir === 'string' && !!dir && p !== dir && p.startsWith(dir.endsWith('/') ? dir : dir + '/');
 
@@ -40,11 +40,18 @@ function versionShapeOf(prefix) {
   return null;
 }
 
-/** the neighbour prefixes to read, from the ONE listing of the shape's parent: version-named entries only, sorted, at most `max`
- *  → {prefixes, cut: the listing held more than were read} */
+/** two version names compared AS VERSIONS (v8.0.0 before v10.0.0 — r5956 (f)) */
+function versionOrder(a, b) {
+  const p = (x) => String(x).replace(/^v/, '').split('.').map(Number);
+  const x = p(a), y = p(b);
+  for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] - y[i];
+  return 0;
+}
+/** the neighbour prefixes to read, from the ONE listing of the shape's parent: version-named entries only, ordered as versions,
+ *  at most `max` → {prefixes, cut: the listing held more than were read} */
 function neighbourPrefixes(shape, names, max = MAX_VERSIONS) {
   if (!shape || !Array.isArray(names)) return { prefixes: [], cut: false };
-  const vs = names.map(String).filter((n) => VERSION_NAME.test(n)).sort();
+  const vs = names.map(String).filter((n) => VERSION_NAME.test(n)).sort(versionOrder);
   return { prefixes: vs.slice(0, max).map((n) => `${shape.parent}/${n}${shape.sub ? '/' + shape.sub : ''}`), cut: vs.length > max };
 }
 
@@ -84,4 +91,4 @@ function recipeFor(manager, version) {
   return null;
 }
 
-module.exports = { VERSION_NAME, MAX_VERSIONS, READ_MS, LINK_REFUSALS, TARGET_REFUSALS, USE_REFUSALS, inside, versionShapeOf, neighbourPrefixes, binOf, linkVerdict, targetVerdict, recipeFor };
+module.exports = { VERSION_NAME, MAX_VERSIONS, READ_MS, LINK_REFUSALS, TARGET_REFUSALS, USE_REFUSALS, inside, versionOrder, versionShapeOf, neighbourPrefixes, binOf, linkVerdict, targetVerdict, recipeFor };

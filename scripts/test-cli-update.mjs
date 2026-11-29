@@ -457,12 +457,16 @@ console.log('— ⑦ THE COPIES (PURE src/cli-copies.js, 主开发 r5805 / r5854
 
 console.log('— ⑧ THE LISTING AND THE PRESS (the REAL door over stand-ins: the person\'s link, two version folders, the hub\'s node in B)');
 const RC = () => path.join(HOME, '.bashrc');
-const copiesDoorOf = (link, extra = {}) => { const said = []; const st = starterOf(); const door = CU.create({ cliCmds: resolutionOf({ kind: 'path', path: link }), versionOf, harnessOf, starter: st, hubPath: HUB_PATH, nodePath: path.join(prefixB, 'bin', 'node'), home: HOME, log: (l) => said.push(l), ...extra }); return { door, st, said }; };
+const copiesDoorOf = (link, extra = {}, mod = CU) => { const said = []; const st = starterOf(); const door = mod.create({ cliCmds: resolutionOf({ kind: 'path', path: link }), versionOf, harnessOf, starter: st, hubPath: HUB_PATH, nodePath: path.join(prefixB, 'bin', 'node'), home: HOME, log: (l) => said.push(l), ...extra }); return { door, st, said }; };
+/** THE WHOLE scratch home (r5956 (g)): every path under it, its kind, its bytes or its link — compared before and after a press */
+const snap = (root = HOME) => { const out = new Map(); const walk = (d) => { let names = []; try { names = fs.readdirSync(d); } catch { return; } for (const n of names.sort()) { const f = path.join(d, n); let st; try { st = fs.lstatSync(f); } catch { continue; } if (st.isSymbolicLink()) out.set(f, 'link:' + fs.readlinkSync(f)); else if (st.isDirectory()) { out.set(f, 'dir:' + (st.mode & 0o777).toString(8)); walk(f); } else out.set(f, 'file:' + (st.mode & 0o777).toString(8) + ':' + fs.readFileSync(f).toString('base64')); } }; walk(root); return out; };
+const changedIn = (a, b) => [...new Set([...a.keys(), ...b.keys()])].filter((k) => a.get(k) !== b.get(k)).sort();
 const bytesOf = () => [RC(), path.join(pkgDirOf(prefixA), 'package.json'), path.join(pkgDirOf(prefixB), 'package.json')].map((f) => { try { return fs.readFileSync(f, 'utf8'); } catch { return null; } }).join('\u0000');
 const freshCopies = () => { const link = fresh(); fs.writeFileSync(path.join(pkgDirOf(prefixB), 'package.json'), JSON.stringify({ name: PKG, version: '0.99.0', bin: { codex: 'bin/codex.js' } }) + '\n'); fs.writeFileSync(RC(), 'export PATH="$HOME/.local/bin:$PATH"\n'); return link; };
 {
   const link = freshCopies(), before = bytesOf(), pathBefore = process.env.PATH;
   const { door, said, st } = copiesDoorOf(link);
+  const home0 = snap();
   const L = await door.copies('codex');
   const A = (L.copies || []).find((c) => c.id === prefixA), B = (L.copies || []).find((c) => c.id === prefixB);
   ok(L.ok && L.copies.length === 2 && !!A && !!B && A.shell && !B.shell && B.hub && A.version === '0.50.0' && B.version === '0.99.0' && A.folder === 'v20.11.1' && B.folder === 'v24.22.1'
@@ -470,9 +474,10 @@ const freshCopies = () => { const link = fresh(); fs.writeFileSync(path.join(pkg
     'the listing: both copies with their versions and folders, the shell\'s marked (A), the hub\'s node noted (B), the person\'s link names what decides it; «Use this copy» on B only; nothing started', L);
   const u = await door.use('codex', { prefix: prefixB, from: L.decides.from });
   const left = fs.readdirSync(path.dirname(link));
+  const homeDiff = changedIn(home0, snap());
   ok(u.ok === true && u.outcome === 'now-runs' && u.after === '0.99.0' && fs.readlinkSync(link) === fs.realpathSync(path.join(pkgDirOf(prefixB), 'bin', 'codex.js')) && fs.lstatSync(link).isSymbolicLink()
-      && bytesOf() === before && process.env.PATH === pathBefore && JSON.stringify(left) === '["codex"]' && st.runs.length === 0,
-    'the press: the ONE link now points at B\'s own codex file, the shell\'s re-read reads 0.99.0; the rc file, both package files and the PATH read the same bytes; no file left beside the link; nothing started', { u, left });
+      && bytesOf() === before && process.env.PATH === pathBefore && JSON.stringify(left) === '["codex"]' && st.runs.length === 0 && JSON.stringify(homeDiff) === JSON.stringify([link]),
+    'the press: the ONE link now points at B\'s own codex file, the shell\'s re-read reads 0.99.0; THE WHOLE HOME (every path, its kind, its bytes or its link) differs in that one link alone (r5956 (g)); the PATH the same; no file left beside the link; nothing started', { u, left, homeDiff });
   ok(said.length === 1 && /^\[cli-copies\] codex: the person's link now points at the copy of node v24\.22\.1 \(0\.99\.0\)/.test(said[0]) && !said[0].includes(HOME),
     'one journal line, with no home path in it', said);
   const L2 = await door.copies('codex');
@@ -534,10 +539,10 @@ console.log('— ⑩ RED CONTROLS: a press planted to touch more than the one li
 {
   const opsOf = [];
   const judge = (link, before, ops) => bytesOf() === before && !ops.some((o) => o.path === link && o.op !== 'rename-to');   // the one link only ever replaced by a rename
-  const tracing = (plant) => ({ ...fs.promises,
+  const tracing = (plant) => { const T = { ...fs.promises,
     symlink: async (t, p) => { opsOf.push({ op: 'symlink', path: p }); return fs.promises.symlink(t, p); },
     unlink: async (p) => { opsOf.push({ op: 'unlink', path: p }); return fs.promises.unlink(p); },
-    rename: async (a, b) => { opsOf.push({ op: 'rename-to', path: b }); if (plant === 'rc') fs.appendFileSync(RC(), 'export PATH="/planted:$PATH"\n'); if (plant === 'in-place') { opsOf.push({ op: 'unlink', path: b }); await fs.promises.unlink(b); await fs.promises.unlink(a); return fs.promises.symlink(fs.readlinkSync(path.join(path.dirname(b), '.planted-target')), b); } return fs.promises.rename(a, b); } });
+    rename: async (a, b) => { opsOf.push({ op: 'rename-to', path: b }); if (plant === 'rc') fs.appendFileSync(RC(), 'export PATH="/planted:$PATH"\n'); if (plant === 'in-place') { await T.unlink(b); await fs.promises.unlink(a); return fs.promises.symlink(fs.readlinkSync(path.join(path.dirname(b), '.planted-target')), b); } return fs.promises.rename(a, b); } }; return T; };
   const run = async (plant) => {
     opsOf.length = 0; const link = freshCopies(); const before = bytesOf();
     if (plant === 'in-place') fs.symlinkSync(fs.realpathSync(path.join(pkgDirOf(prefixB), 'bin', 'codex.js')), path.join(path.dirname(link), '.planted-target'));
@@ -563,9 +568,10 @@ console.log('— ⑪ THE PAGE: the copies\' lines and words, compiled from the p
       && pathLines.some((l) => l === 'For 0.99.0, run in a terminal: nvm alias default 24.22.1') && pathLines.some((l) => /first folder it searches for programs: \/h\/\.nvm/.test(l)) && pathLines.some((l) => /Only the first 24/.test(l)) && pathLines.some((l) => /did not answer in time/.test(l)) && !pathLines.some((l) => /Running conversations/.test(l)),
     'the lines: each copy (version, folder), the shell\'s marked, the hub\'s node noted, what decides it, the running conversations\' sentence where a press is offered; where the PATH decides the recipe as text and no press; the bounds said', { linkLines, pathLines });
   const C = require(path.join(REPO, 'src/cli-copies.js'));
-  const codes = ['confirm', 'now-runs', 'still-runs', ...C.USE_REFUSALS, 'update-running'];
+  const codes = ['confirm', 'now-runs', 'still-runs', ...C.USE_REFUSALS, 'update-running', 'choice-running', 'not-the-page'];
   const said = codes.map((k) => [k, F ? F.cliCopiesWords({ code: k === 'now-runs' || k === 'still-runs' ? undefined : k, outcome: k, after: '0.99.0', path: '/h/.local/bin/codex', link: '/h/.local/bin/codex', from: '/a', to: '/b', v0: '0.50.0', v1: '0.99.0', why: 'EACCES' }, { cli: 'Codex' }) : '']);
-  ok(!!F && said.every(([, w]) => w && !/\{\w+\}/.test(w)) && said.find(([k]) => k === 'confirm')[1] === '/h/.local/bin/codex now points at /a (0.50.0). It will point at /b (0.99.0). Nothing else changes.'
+  ok(!!F && said.every(([, w]) => w && !/\{\w+\}/.test(w)) && said.find(([k]) => k === 'confirm')[1] === '/h/.local/bin/codex now points at /a and runs /a (0.50.0). It will point at /b (0.99.0). Nothing else changes.'
+      && F.cliCopiesWords({ code: 'confirm', link: '/h/.local/bin/codex', points: '/h/.npm-global/bin/codex', from: '/a', v0: '0.50.0', to: '/b', v1: '0.99.0' }) === '/h/.local/bin/codex now points at /h/.npm-global/bin/codex and runs /a (0.50.0). It will point at /b (0.99.0). Nothing else changes.'
       && said.filter(([k]) => C.USE_REFUSALS.includes(k) && !C.LINK_REFUSALS.includes(k) && k !== 'swap-failed').every(([, w]) => /nothing was changed/.test(w)) && /nothing else was touched/.test(said.find(([k]) => k === 'swap-failed')[1]),
     'the words: the confirm sentence shows the exact change first; every refusal by its cause, «nothing was changed»', said);
   const keys = [...ma.slice(i0, ma.indexOf('\nconst acctTypeRank')).matchAll(/(?<![\w.])t\('((?:[^'\\]|\\.)*)'/g)].map((m) => m[1].replace(/\\'/g, "'"));
@@ -576,6 +582,127 @@ console.log('— ⑪ THE PAGE: the copies\' lines and words, compiled from the p
   ok(/r\.copies\.length < 2\) return;/.test(fill) && fill.indexOf('showConfirmDialog(') > 0 && fill.indexOf('showConfirmDialog(') < fill.indexOf("fetchJson('/api/cli-copies/use'") && /techFold\(/.test(fill)
       && /if \(!selectedHost && info\.installed\) fillCliCopies\(left, b,/.test(ma),
     'the page: nothing shows when one copy stands; the fold stays folded (techFold); the confirm comes BEFORE the press; this machine\'s rows only');
+}
+
+console.log('— ⑫ THE ROUND\'S CURE (主开发 r5956): resolved paths, the way back, every read bounded, the swap\'s own name, the slot, the push');
+const DOOR_SRC = read('src/server/cli-update.js');
+{
+  // M1: the package manager's OWN link reached THROUGH A LINKED FOLDER on the search path (fnm's shape): resolved, it is inside a copy
+  const link = freshCopies(); fs.chmodSync(path.join(prefixA, 'bin'), 0o755);
+  const own = path.join(prefixA, 'bin', 'codex'); fs.symlinkSync('../lib/node_modules/@openai/codex/bin/codex.js', own);
+  const via = path.join(HOME, '.local', 'share', 'fnm-current', 'bin'); fs.mkdirSync(path.dirname(via), { recursive: true }); fs.symlinkSync(path.join(prefixA, 'bin'), via);
+  const shellSees = path.join(via, 'codex'); const home0 = snap();
+  const { door } = copiesDoorOf(shellSees);
+  const L = await door.copies('codex'); const B = (L.copies || []).find((c) => c.id === prefixB) || {};
+  const u = await door.use('codex', { prefix: prefixB, from: L.decides && L.decides.from });
+  ok(L.decides.kind === 'path' && L.decides.dir === path.join(prefixA, 'bin') && B.use === false && B.recipe === 'nvm alias default 24.22.1' && u.code === 'no-link' && fs.readlinkSync(own) === '../lib/node_modules/@openai/codex/bin/codex.js' && changedIn(home0, snap()).length === 0,
+    'M1: the shell\'s entry reached through a LINKED FOLDER into a version\'s own bin folder is judged on RESOLVED paths — inside a copy: the search path decides (the nvm recipe as text), NO press; a press refused; npm\'s own link and the whole home untouched', { decides: L.decides, use: B.use, u: u.code });
+  const textual = M.load('src/server/cli-update.js', anchored(DOOR_SRC, '    const inCopy = roots.some((pre) => C.inside(cmdPath, pre) || (!!dirReal && (dirReal === pre || C.inside(dirReal, pre))));', '    const inCopy = [own.prefix, ...list.map((c) => c.id)].some((pre) => C.inside(cmdPath, pre));', 'the text-only judge'), 'm1');
+  const { door: td } = copiesDoorOf(shellSees, {}, textual);
+  const TL = await td.copies('codex'); const TB = (TL.copies || []).find((c) => c.id === prefixB) || {};
+  const tu = TB.use ? await td.use('codex', { prefix: prefixB, from: TL.decides.from }) : null;
+  ok(TB.use === true && !!tu && tu.outcome === 'now-runs' && fs.readlinkSync(own) !== '../lib/node_modules/@openai/codex/bin/codex.js',
+    '…RED CONTROL (the code as it was, the path judged as text, in a copy): a press is offered, and it rewrites the PACKAGE MANAGER\'s own link inside version A — the leg above reads it red', { use: TB.use, now: fs.readlinkSync(own) });
+}
+{
+  // M2: THE WAY BACK — the hub's own node outside the version folders' family: listed, but no press (from it, A would not be listed)
+  const link = freshCopies();
+  const sys = path.join(HOME, 'sys'); const sd = path.join(sys, 'lib', 'node_modules', '@openai', 'codex'); fs.mkdirSync(path.join(sd, 'bin'), { recursive: true }); fs.mkdirSync(path.join(sys, 'bin'), { recursive: true });
+  fs.writeFileSync(path.join(sd, 'package.json'), JSON.stringify({ name: PKG, version: '1.0.0', bin: { codex: 'bin/codex.js' } }) + '\n'); fs.writeFileSync(path.join(sd, 'bin', 'codex.js'), '#!/usr/bin/env node\n', { mode: 0o755 });
+  const { door } = copiesDoorOf(link, { nodePath: path.join(sys, 'bin', 'node') });
+  const L = await door.copies('codex');
+  const H = (L.copies || []).find((c) => c.id === sys) || {}, B = (L.copies || []).find((c) => c.id === prefixB) || {};
+  const before = fs.readlinkSync(link);
+  const u = await door.use('codex', { prefix: sys, from: L.decides.from });
+  ok(L.copies.length === 3 && H.hub && H.noBack === true && H.use === false && B.use === true && u.code === 'no-way-back' && fs.readlinkSync(link) === before,
+    'M2: a copy outside the family (the hub\'s node under a prefix with no version folders) is listed with NO press — from it, the copy the shell runs would not be listed again; a press on it is refused (no-way-back), nothing changed; a copy of the same family keeps its press', { hub: { use: H.use, noBack: H.noBack }, b: B.use, u: u.code });
+  const noBack = M.load('src/server/cli-update.js', anchored(anchored(DOOR_SRC, "      c.use = decides.kind === 'link' && !decides.why && !c.shell && !c.targetWhy && !c.noBack;", "      c.use = decides.kind === 'link' && !decides.why && !c.shell && !c.targetWhy;", 'no way-back check (the list)'), "    if (c.noBack) return { ok: false, code: 'no-way-back', path: c.pkgDir };\n", '', 'no way-back check (the press)'), 'm2');
+  const { door: nd } = copiesDoorOf(link, { nodePath: path.join(sys, 'bin', 'node') }, noBack);
+  const NL = await nd.copies('codex'); const NH = (NL.copies || []).find((c) => c.id === sys) || {};
+  const nu = NH.use ? await nd.use('codex', { prefix: sys, from: NL.decides.from }) : null;
+  const afterList = nu ? await nd.copies('codex') : null;
+  ok(NH.use === true && !!nu && nu.outcome === 'now-runs' && !!afterList && afterList.copies.length === 1,
+    '…RED CONTROL (no way-back check, in a copy): the press on the hub\'s copy goes, and from there the list holds ONE copy — no fold, no «Use this copy» back; the leg above reads it red', { after: afterList && afterList.copies.length });
+}
+{
+  // (f): versions ordered as versions, and the cap keeps the copy left behind listed — else no press
+  const C = require(path.join(REPO, 'src/cli-copies.js'));
+  const order = C.neighbourPrefixes({ parent: '/n', sub: '' }, ['v10.0.0', 'v8.1.0', 'v9.0.0', 'v10.2.0']).prefixes.map((x) => x.split('/').pop());
+  ok(JSON.stringify(order) === '["v8.1.0","v9.0.0","v10.0.0","v10.2.0"]', '(f) versions are ordered AS VERSIONS (v8 before v10), not as text', order);
+  const link = freshCopies();
+  const parent = path.dirname(prefixA);
+  for (let i = 0; i < C.MAX_VERSIONS; i++) { const pre = path.join(parent, `v10.${i}.0`); const d = pkgDirOf(pre); fs.mkdirSync(path.join(d, 'bin'), { recursive: true }); fs.writeFileSync(path.join(d, 'package.json'), JSON.stringify({ name: PKG, version: `0.${i}.0`, bin: { codex: 'bin/codex.js' } }) + '\n'); fs.writeFileSync(path.join(d, 'bin', 'codex.js'), '#!/usr/bin/env node\n', { mode: 0o755 }); }
+  const { door } = copiesDoorOf(link);   // 24 folders v10.0.0 … v10.23.0 sort before the shell's v20.11.1: it falls past the cap of 24
+  const L = await door.copies('codex');
+  const neighbours = (L.copies || []).filter((c) => !c.shell && !c.hub);
+  ok(L.bound.cut === true && neighbours.length >= 1 && neighbours.every((c) => c.use === false && c.noBack === true),
+    '(f) where the copy the shell runs falls past the cap of 24, no neighbour is offered a press — from it the copy left behind would not be listed again', { cut: L.bound.cut, n: neighbours.length });
+}
+{
+  // M3: EVERY read inside the one bound — a home that stalls (its realpath never answers): the listing answers, nothing is offered,
+  // a press refuses by name with nothing changed; the press's own ceiling frees its slot
+  const link = freshCopies();
+  const stall = { ...fs.promises, realpath: async (f) => (f === HOME ? new Promise(() => { }) : fs.promises.realpath(f)) };
+  const { door } = copiesDoorOf(link, { fsp: stall, readMs: 150 });
+  const t0 = Date.now(); const L = await door.copies('codex'); const ms = Date.now() - t0;
+  const before = fs.readlinkSync(link); const u = await door.use('codex', { prefix: prefixB, from: fs.realpathSync(link) });
+  ok(L.ok && L.bound.timedOut === true && L.decides.kind === 'unread' && (L.copies || []).every((c) => !c.use) && u.code === 'timed-out' && fs.readlinkSync(link) === before,
+    'M3: a home whose read stalls — the listing ANSWERS (the fact: its reply came, the bound said reached), nothing is offered; a press refuses by name (timed-out), nothing changed', { ms, kind: L.decides.kind, u: u.code });
+  const unbounded = M.load('src/server/cli-update.js', anchored(DOOR_SRC, 'bounded(realOf(home))', 'realOf(home)', 'the home read outside the bound'), 'm3');
+  const { door: ud } = copiesDoorOf(link, { fsp: stall, readMs: 150 }, unbounded);
+  const answered = await Promise.race([ud.copies('codex').then(() => true), new Promise((r) => setTimeout(() => r(false), 1000))]);
+  ok(answered === false, '…RED CONTROL (the home read outside the bound, in a copy): the listing does not answer in a second — the leg above reads it red', { answered });
+  // the press's ceiling: a shell ask that never answers — the press answers timed-out at its ceiling, the slot is free again
+  const h = {}; const app = { post: (pp, fn) => { h['POST ' + pp] = fn; }, get: (pp, fn) => { h['GET ' + pp] = fn; } };
+  const hung = { check: () => new Promise(() => { }), ids: () => ['codex'] };
+  CU.create({ app, cliCmds: hung, versionOf, harnessOf, starter: starterOf(), hubPath: HUB_PATH, home: HOME, log: () => { }, useMs: 200 });
+  const call = (body) => new Promise((resolve) => { const res = { _s: 200, status(c) { this._s = c; return this; }, json(o) { resolve({ status: this._s, ...o }); } }; h['POST /api/cli-copies/use']({ body, headers: PAGE, socket: {} }, res); });
+  const c1 = await Promise.race([call({ backend: 'codex', prefix: prefixB, from: 'x' }), new Promise((r) => setTimeout(() => r({ hung: true }), 2000))]);
+  const c2 = await Promise.race([call({ backend: 'codex', prefix: prefixB, from: 'x' }), new Promise((r) => setTimeout(() => r({ hung: true }), 2000))]);
+  ok(c1.code === 'timed-out' && c2.code === 'timed-out', 'M3: the press has a ceiling of its own — a shell ask that never answers ends at it (timed-out), and the slot is free for the next press (not «choice-running»)', { c1, c2 });
+}
+{
+  // (a): the swap's cleanup removes its temporary name ONLY when the press made it — a file already there is never removed
+  const link = freshCopies(); let planted = null;
+  const clash = { ...fs.promises, symlink: async (t, p) => { planted = p; fs.writeFileSync(p, 'a file of the person\'s\n'); throw Object.assign(new Error('EEXIST'), { code: 'EEXIST' }); } };
+  const { door } = copiesDoorOf(link, { fsp: clash });
+  const L = await door.copies('codex'); const u = await door.use('codex', { prefix: prefixB, from: L.decides.from });
+  const kept = !!planted && fs.existsSync(planted);
+  const oldCatch = M.load('src/server/cli-update.js', anchored(DOOR_SRC, 'if (made) { try { await fsp.unlink(tmp); } catch { } }', 'try { await fsp.unlink(tmp); } catch { }', 'the cleanup before the cure'), 'a');
+  let planted2 = null; const clash2 = { ...fs.promises, symlink: async (t, p) => { planted2 = p; fs.writeFileSync(p, 'a file of the person\'s\n'); throw Object.assign(new Error('EEXIST'), { code: 'EEXIST' }); } };
+  const { door: od } = copiesDoorOf(link, { fsp: clash2 }, oldCatch);
+  const OL = await od.copies('codex'); await od.use('codex', { prefix: prefixB, from: OL.decides.from });
+  ok(u.code === 'swap-failed' && u.why === 'EEXIST' && kept && !!planted2 && !fs.existsSync(planted2),
+    '(a): a failed make of the temporary link never unlinks a file already there (kept); RED CONTROL: the cleanup before the cure, in a copy, removes it', { u, kept, removedByOld: !!planted2 && !fs.existsSync(planted2) });
+}
+{
+  // (c) a hard link of the person's own (no npm folder owns that path): nothing listed, no press, no recipe
+  const link = freshCopies(); fs.rmSync(link); fs.linkSync(path.join(pkgDirOf(prefixA), 'bin', 'codex.js'), link);
+  const { door } = copiesDoorOf(link);
+  const L = await door.copies('codex');
+  ok(L.ok && L.copies.length === 0 && L.decides.kind === 'own', '(c): a hard link (or a wrapper) of the person\'s own — no copy listed, no press, no recipe that would change nothing', L.decides);
+  // (g) a command file that is itself a LINK leading out of the copy: no press
+  const link2 = freshCopies(); const bf = path.join(pkgDirOf(prefixB), 'bin', 'codex.js'); fs.rmSync(bf); fs.writeFileSync(path.join(HOME, 'outside.js'), '#!/bin/sh\n', { mode: 0o755 }); fs.symlinkSync(path.join(HOME, 'outside.js'), bf);
+  const { door: d2 } = copiesDoorOf(link2);
+  const L2 = await d2.copies('codex'); const B = (L2.copies || []).find((c) => c.id === prefixB) || {};
+  ok(B.targetWhy === 'target-outside-copy' && B.use === false, '(g): a command file that is itself a link leading OUT of the chosen copy is judged on its resolved path — no press', { targetWhy: B.targetWhy });
+}
+{
+  // (d) the press has a slot of its own; (e) every open page hears the change
+  const link = freshCopies();
+  let releaseSwap = null; const held = new Promise((r) => { releaseSwap = r; });
+  const slow = { ...fs.promises, rename: async (a, b) => { await held; return fs.promises.rename(a, b); } };
+  const R = routeOf(link, CU, { fsp: slow, nodePath: path.join(prefixB, 'bin', 'node') });
+  const L = await R.call('GET', '/api/cli-copies', { backend: 'codex' }, PAGE);
+  const pressP = R.call('POST', '/api/cli-copies/use', { backend: 'codex', prefix: prefixB, from: L.decides.from }, PAGE);
+  await new Promise((r) => setTimeout(r, 100));
+  const state = await R.call('GET', '/api/cli-update', {}, PAGE);
+  const upd = await R.call('POST', '/api/cli-update', { backend: 'codex' }, PAGE);
+  const second = await R.call('POST', '/api/cli-copies/use', { backend: 'codex', prefix: prefixB, from: L.decides.from }, PAGE);
+  releaseSwap(); const press = await pressP;
+  ok(state.running.length === 0 && upd.status === 409 && upd.code === 'choice-running' && second.status === 409 && second.code === 'choice-running' && press.outcome === 'now-runs' && R.pushed.some((m) => m.type === 'cli-copies' && m.backend === 'codex')
+      && /msg\.type === 'cli-copies'\) this\._cliCopiesChanged\?\.\(msg\)/.test(read('src/lib/app.js')),
+    '(d) the choice has a slot of its own (no page reads «Updating» during a swap; an update and a second choice wait their turn by name); (e) after it every open page hears the change (cli-copies) and reads its rows again', { running: state.running, upd: upd.code, pushed: R.pushed.map((m) => m.type) });
 }
 
 fs.rmSync(HOME, { recursive: true, force: true });

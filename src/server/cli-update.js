@@ -32,7 +32,8 @@ const { pressBearer, ownerPageWhy } = require('../write-origin.js');
 const { serviceEnv } = require('../agent-env.js');
 
 const RUN_MS = 10 * 60 * 1000;
-const LATE_MS = 60 * 1000;   // after the bound: how long the slot waits for the child's known end (SIGTERM, then the starter's kill)
+const LATE_MS = 60 * 1000;
+const USE_MS = 15 * 1000;   // the choice's press: its own ceiling (every read inside it is bounded at 3 s; r5956 M3)   // after the bound: how long the slot waits for the child's known end (SIGTERM, then the starter's kill)
 const TAIL_BYTES = 4000;
 /** beyond the egress names, what a node program (npm, the CLIs) reads to trust its registry: an extra trust root (a registry
  *  mirror rides npm's own configuration file, ~/.npmrc — the npm_config_* names have a secret's shape and never pass) */
@@ -72,7 +73,7 @@ function versionLineOf(id, p, { env = process.env, via = null } = {}) {
  *  @param {number} [o.uid] the person's account id (the link and its folder must be theirs — r5854 (3)) */
 function create({ app = null, cliCmds, versionOf = versionLineOf, harnessOf = (id) => require('../harnesses').get(id), starter, fsp = fs.promises, hubPath = process.env.PATH || '', planUpdate = P.planUpdate,
   shellNpm = shellNpmOf, broadcast = () => { }, baseEnv = process.env, home = os.homedir(), lateMs = LATE_MS, now = Date.now, log = (l) => console.log(l),
-  nodePath = process.execPath, uid = typeof process.getuid === 'function' ? process.getuid() : -1 } = {}) {
+  nodePath = process.execPath, uid = typeof process.getuid === 'function' ? process.getuid() : -1, useMs = USE_MS, readMs = C.READ_MS } = {}) {
   const running = new Map(), last = new Map();
   const tilde = (x) => (home && home.length > 1 ? String(x).split(home).join('~') : String(x));
   const readJson = async (f) => { try { return JSON.parse(await fsp.readFile(f, 'utf8')); } catch { return null; } };
@@ -81,6 +82,8 @@ function create({ app = null, cliCmds, versionOf = versionLineOf, harnessOf = (i
   const statOf = async (f) => { try { return await fsp.stat(f); } catch { return null; } };
   const lstatOf = async (f) => { try { return await fsp.lstat(f); } catch { return null; } };
   const listOf = async (d) => { try { return await fsp.readdir(d); } catch { return null; } };
+  const readlinkOf = async (f) => { try { return await fsp.readlink(f); } catch { return null; } };
+  const choosing = new Set();   // the choice's own slot (r5956 (d))
   const versionAt = async (backend, p) => { if (!p) return null; try { return (await versionOf(backend, p)) || null; } catch { return null; } };
 
   /** the door serves a CLI the hub resolves (a registered harness CLI) → its descriptor's own updater, or false (not one) */
@@ -141,14 +144,16 @@ function create({ app = null, cliCmds, versionOf = versionLineOf, harnessOf = (i
     if (!row) return { ok: false, code: 'no-cli' };
     let cmdPath = null; try { cmdPath = await cliCmds.check(backend, { reask }); } catch { cmdPath = null; }
     if (!cmdPath) return { ok: false, code: 'cli-missing' };
-    const real = await realOf(cmdPath), own = real ? P.npmOwnerOf(real) : null;
-    if (!own) return { ok: true, command: path.basename(cmdPath), copies: [], decides: { kind: 'own' }, bound: { cut: false, timedOut: false, max: C.MAX_VERSIONS } };
-    const command = path.basename(cmdPath), t0 = now();
+    // EVERY read below is inside ONE bound (r5956 M3: a home on a network drive that stalls never holds the listing or the press)
+    const t0 = now();
     let timedOut = false;
     const bounded = (p) => new Promise((resolve) => {
-      const tm = setTimeout(() => { timedOut = true; resolve(null); }, Math.max(0, C.READ_MS - (now() - t0)));
+      const tm = setTimeout(() => { timedOut = true; resolve(null); }, Math.max(0, readMs - (now() - t0)));
       Promise.resolve(p).then((v) => { clearTimeout(tm); resolve(v); }, () => { clearTimeout(tm); resolve(null); });
     });
+    const command = path.basename(cmdPath);
+    const real = await bounded(realOf(cmdPath)), own = real ? P.npmOwnerOf(real) : null;
+    if (!own) return { ok: true, command, copies: [], decides: { kind: timedOut ? 'unread' : 'own' }, bound: { cut: false, timedOut, max: C.MAX_VERSIONS } };
     const shape = C.versionShapeOf(own.prefix);
     const nb = C.neighbourPrefixes(shape, shape ? ((await bounded(listOf(shape.parent))) || []) : []);
     const hubPrefix = path.dirname(path.dirname(nodePath));
@@ -158,48 +163,61 @@ function create({ app = null, cliCmds, versionOf = versionLineOf, harnessOf = (i
       const pkg = await bounded(readJson(`${pkgDir}/package.json`));
       if (!pkg || pkg.name !== own.pkg) return null;
       const binRel = C.binOf(pkg, command), target = binRel ? path.resolve(pkgDir, binRel) : null;
-      const targetReal = target ? await bounded(realOf(target)) : null, pkgDirReal = await bounded(realOf(pkgDir));
+      const targetReal = target ? await bounded(realOf(target)) : null, pkgDirReal = await bounded(realOf(pkgDir)), preReal = await bounded(realOf(pre));
       const st = targetReal ? await bounded(statOf(targetReal)) : null;
       const runnable = targetReal ? (await bounded(can(targetReal, fs.constants.X_OK))) === true : false;
       const here = C.versionShapeOf(pre);
-      return { id: pre, pkgDir, version: typeof pkg.version === 'string' ? pkg.version : null, folder: here ? here.version : null, hub: pre === hubPrefix, shell: pre === own.prefix,
+      return { id: pre, preReal, pkgDir, version: typeof pkg.version === 'string' ? pkg.version : null, folder: here ? here.version : null, hub: pre === hubPrefix, shell: pre === own.prefix,
         target: targetReal, targetWhy: C.targetVerdict({ binRel, targetReal, pkgDirReal, isFile: !!(st && st.isFile()), runnable }) };
     }));
     const list = rows.filter(Boolean);
-    const lst = await lstatOf(cmdPath);
+    const dir = path.dirname(cmdPath);
+    const [lst, dst, dirReal, homeReal, points, ownReal] = await Promise.all([bounded(lstatOf(cmdPath)), bounded(statOf(dir)), bounded(realOf(dir)), bounded(realOf(home)), bounded(readlinkOf(cmdPath)), bounded(realOf(own.prefix))]);
+    // WHERE THE SHELL's ENTRY STANDS, judged on RESOLVED paths (r5956 M1): a link inside a copy's own folder — npm's bin link in a
+    // version folder, reached by name or THROUGH A LINKED FOLDER on the search path (fnm's ordinary setup) — is the package
+    // manager's file, never the person's: there the search path decides (the recipe), and no press
+    const roots = [own.prefix, ownReal, ...list.flatMap((c) => [c.id, c.preReal])].filter(Boolean);
+    const inCopy = roots.some((pre) => C.inside(cmdPath, pre) || (!!dirReal && (dirReal === pre || C.inside(dirReal, pre))));
     let decides;
-    // a link INSIDE a copy's own folder (npm's bin link in a version folder: nvm's <v>/bin/codex) is the package manager's file,
-    // never the person's: there the PATH decides (r5854 (1): no copy's files are touched)
-    const inCopy = [own.prefix, ...list.map((c) => c.id)].some((pre) => C.inside(cmdPath, pre));
-    if (lst && lst.isSymbolicLink() && !inCopy) {
-      const dir = path.dirname(cmdPath), [dst, dirReal, homeReal] = await Promise.all([statOf(dir), realOf(dir), realOf(home)]);
-      decides = { kind: 'link', link: cmdPath, from: real, why: C.linkVerdict({ isLink: true, linkUid: lst.uid, dirUid: dst ? dst.uid : null, dirMode: dst ? dst.mode : 0o777, uid, dirReal, homeReal }) };
-    } else decides = { kind: 'path', dir: path.dirname(cmdPath), manager: shape ? shape.manager : null };
+    if (timedOut) decides = { kind: 'unread' };   // a read did not answer in time: nothing is offered
+    else if (inCopy) decides = { kind: 'path', dir: dirReal || dir, manager: shape ? shape.manager : null };
+    else if (lst && lst.isSymbolicLink()) decides = { kind: 'link', link: cmdPath, points: points || null, from: real, why: C.linkVerdict({ isLink: true, linkUid: lst.uid, dirUid: dst ? dst.uid : null, dirMode: dst ? dst.mode : 0o777, uid, dirReal, homeReal }) };
+    else decides = { kind: 'file', file: cmdPath };   // a wrapper or a hard link of the person's own: no press, and no recipe that would change nothing (r5956 (c))
+    // THE WAY BACK (r5854 (4), r5956 M2 / (f)): a press only where the copy left behind is listed again from the chosen one — the
+    // same version-folder family with the left copy inside the cap, or the left copy is the node that runs the hub (always listed)
+    const back = (c) => own.prefix === hubPrefix || (!!shape && !!C.versionShapeOf(c.id) && C.versionShapeOf(c.id).parent === shape.parent && nb.prefixes.includes(own.prefix));
     for (const c of list) {
-      c.use = decides.kind === 'link' && !decides.why && !c.shell && !c.targetWhy;
+      c.noBack = decides.kind === 'link' && !c.shell && !back(c);
+      c.use = decides.kind === 'link' && !decides.why && !c.shell && !c.targetWhy && !c.noBack;
       c.recipe = decides.kind === 'path' && !c.shell ? C.recipeFor(decides.manager, c.folder) : null;
     }
     return { ok: true, command, copies: list, decides, bound: { cut: nb.cut, timedOut, max: C.MAX_VERSIONS } };
   }
-  /** THE PERSON'S PRESS (r5854 (1)–(4)): every fact read again NOW (the shell asked again, the link and its folder judged again,
-   *  the chosen copy's file judged again); the link the list showed must still point where it showed (`from`), else nothing
-   *  changes. ONE link is changed — a new link beside it renamed over it (atomic: no moment without a program); nothing deleted,
-   *  nothing else touched. The answer is the shell's re-read; one journal line names no home path. */
-  async function use(backend, { prefix, from } = {}) {
+  /** THE PERSON'S PRESS (r5854 (1)–(4), r5956): every fact read again NOW inside the bound (the shell asked again, the link and its
+   *  folder judged again, the chosen copy's file judged again, the way back judged again); the link must still run what the list
+   *  showed (`from`), else nothing changes. ONE link is changed — a new link beside it renamed over it (atomic); its temporary
+   *  name is removed only when the press made it; nothing deleted, nothing else touched. A press abandoned at its ceiling changes
+   *  nothing after it. The answer is the shell's re-read; every open page hears the change; one journal line, no home path. */
+  async function use(backend, { prefix, from } = {}, token = { gone: false }) {
     const L = await copies(backend, { reask: true });
     if (!L.ok) return L;
+    if (L.bound && L.bound.timedOut) return { ok: false, code: 'timed-out' };
     if (!L.decides || L.decides.kind !== 'link') return { ok: false, code: 'no-link' };
     if (L.decides.why) return { ok: false, code: L.decides.why, path: L.decides.link };
     if (typeof from !== 'string' || from !== L.decides.from) return { ok: false, code: 'changed' };
     const c = L.copies.find((x) => x.id === prefix && !x.shell);
     if (!c) return { ok: false, code: 'not-a-listed-copy' };
     if (c.targetWhy) return { ok: false, code: c.targetWhy, path: c.pkgDir };
+    if (c.noBack) return { ok: false, code: 'no-way-back', path: c.pkgDir };
+    if (token.gone) return { ok: false, code: 'timed-out' };
     const link = L.decides.link, tmp = path.join(path.dirname(link), `.${path.basename(link)}.vibespace-use-${process.pid}-${now()}`);
-    try { await fsp.symlink(c.target, tmp); await fsp.rename(tmp, link); } catch (e) { try { await fsp.unlink(tmp); } catch { } return { ok: false, code: 'swap-failed', why: (e && e.code) || 'error' }; }
+    let made = false;
+    try { await fsp.symlink(c.target, tmp); made = true; await fsp.rename(tmp, link); } catch (e) { if (made) { try { await fsp.unlink(tmp); } catch { } } return { ok: false, code: 'swap-failed', why: (e && e.code) || 'error' }; }
     let afterPath = null; try { afterPath = await cliCmds.check(backend, { reask: true }); } catch { afterPath = null; }
     const after = P.versionIn(await versionAt(backend, afterPath));
     const runs = !!after && after === c.version;
     log(`[cli-copies] ${backend}: the person's link now points at the copy ${c.folder ? `of node ${c.folder}` : 'of another folder'} (${c.version || '?'}) — the shell's copy reads ${after || '(not read)'}`);
+    try { broadcast({ type: 'cli-copies', backend }); } catch { }   // r5956 (e): every open page reads the row again
     return { ok: runs, outcome: runs ? 'now-runs' : 'still-runs', after, chosen: c.version, copy: afterPath, from: L.decides.from, to: c.target };
   }
 
@@ -215,9 +233,17 @@ function create({ app = null, cliCmds, versionOf = versionLineOf, harnessOf = (i
     const backend = String((req.body && req.body.backend) || '');
     if (!served(backend)) return res.status(400).json({ ok: false, error: 'no-cli', code: 'no-cli' });
     if (running.has(backend)) return res.status(409).json({ ok: false, error: 'update-running', code: 'update-running' });
-    const p = use(backend, { prefix: String((req.body && req.body.prefix) || ''), from: String((req.body && req.body.from) || '') }).catch((e) => ({ ok: false, code: 'swap-failed', why: (e && e.message) || String(e) }));
-    running.set(backend, { since: now(), p });
-    try { res.json(await p); } finally { running.delete(backend); }
+    if (choosing.has(backend)) return res.status(409).json({ ok: false, error: 'choice-running', code: 'choice-running' });
+    // THE PRESS's OWN SLOT (r5956 (d): never the update's), released by a ceiling of its own (M3) — a press that outlives it
+    // changes nothing after it
+    choosing.add(backend);
+    const token = { gone: false };
+    let tm = null;
+    const ceiling = new Promise((resolve) => { tm = setTimeout(() => { token.gone = true; resolve({ ok: false, code: 'timed-out' }); }, useMs); });
+    const p = use(backend, { prefix: String((req.body && req.body.prefix) || ''), from: String((req.body && req.body.from) || '') }, token).catch((e) => ({ ok: false, code: 'swap-failed', why: (e && e.message) || String(e) }));
+    let a = null;
+    try { a = await Promise.race([p, ceiling]); } finally { clearTimeout(tm); choosing.delete(backend); }
+    res.json(a);
   });
   /** a press: started at once; the answer is pushed to every open page when it is known (r5855 (4)) */
   function start(backend, prepared = null, since = now()) {
@@ -248,6 +274,7 @@ function create({ app = null, cliCmds, versionOf = versionLineOf, harnessOf = (i
     const backend = String((req.body && req.body.backend) || '');
     if (!served(backend)) return res.status(400).json({ ok: false, error: 'no-cli', code: 'no-cli' });
     if (running.has(backend)) return res.status(409).json({ ok: false, error: 'update-running', code: 'update-running' });
+    if (choosing.has(backend)) return res.status(409).json({ ok: false, error: 'choice-running', code: 'choice-running' });
     const since = now();
     running.set(backend, { since, p: null });   // the slot, claimed BEFORE the plan (a second press meanwhile is refused)
     let pr = null; try { pr = await prepare(backend); } catch (e) { pr = { ok: false, outcome: 'failed', why: (e && e.message) || String(e) }; }
@@ -258,4 +285,4 @@ function create({ app = null, cliCmds, versionOf = versionLineOf, harnessOf = (i
   return { update, prepare, start, state, running, copies, use };
 }
 
-module.exports = { create, versionLineOf, shellNpmOf, RUN_MS, LATE_MS };
+module.exports = { create, versionLineOf, shellNpmOf, RUN_MS, LATE_MS, USE_MS };
