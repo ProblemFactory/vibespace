@@ -75,6 +75,11 @@ const MARK = (n) => ` globalThis.__arPlantRead && globalThis.__arPlantRead(${JSO
 const KMARK_FILE = path.join(ROOT, 'k-plant-read');
 const KMARK = ` require('fs').appendFileSync(${JSON.stringify(KMARK_FILE)}, 'K ');`;
 const plantRead = (n) => PLANTS.get(n) || 0;
+// r6087 (主开发; legs M1, N3, M4 counted 0 in runs 594ece2e7-20261129012007-both and fee09d592-20261128224244-both): THE TICK's ONE BOUNDED
+// WAIT NEVER HAPPENED because a scene's own SETUP flush is bounded too (a third of the grace): when the setup's write outlasts it (rare —
+// about one in 74), the writer marks the lane held by that write, and the tick's landing is refused at once (no flush, no wait; the
+// product's law, F1). Each scene waits FOR its setup's write to land before it places its own stall (M6 places the race at will)
+const setupLanded = (W, f) => waitFor(() => !W.laneHeld(f) && !W.stats().some((x) => x.file === f && x.inflight), 10000, "the scene's setup write to land");
 const applied = (kind) => SAND.applied('auto-resume.json').filter((x) => x === kind).length;
 const plantWindow = () => { PLANTS.clear(); SAND.clearApplied('auto-resume.json'); };
 const redIf = (inForce, witness, cond, words, detail) => { if (inForce) return ok(cond, words, detail); console.log(`  ⊘ SKIP: ${words} — NOT JUDGED: its plant was not read in the window (${witness}; 主开发 r5135 law 1)`); return true; };
@@ -209,7 +214,7 @@ console.log('M. F1 (主开发 r4551): at most ONE bounded wait a tick');
       authorizeSpend: (id, s2, ident, o) => { if (!(o && o.hold)) return { ok: true }; const h = { id, n: auth.length }; auth.push(h); return { ok: true, hold: h }; }, releaseSpend: (id, s2, h) => { rel.push(h); }, noteSpend: () => { } }));
     const resets = Date.now() + 60000;
     for (const k of sessions.keys()) hush(() => ar.armIfEnabled(k, sessions.get(k), resets, '5h limit'));
-    f0([fileOf(d)]); flushes = 0;
+    f0([fileOf(d)]); await setupLanded(W, fileOf(d)); flushes = 0;   // r6087: the setup's write landed
     SAND.hold('auto-resume.json', 700);   // PLACED: the writer's thread holds its write 0.7 s, past the 200 ms bound
     const n1 = hush(() => ar.tick(resets + AR.GRACE_MS + 1));
     const t1 = { n: n1, flushes: flushes, sent: sent.length, auth: auth.length, released: rel.length, onceEach: rel.length === auth.length && new Set(rel).size === rel.length, plants: Object.fromEntries(PLANTS), held: applied('hold') };
@@ -246,7 +251,7 @@ console.log('M3. the per-tick refusal ends at the next tick\'s start — a fact 
     sendToSession: (id) => { sent.push(id); return true; }, notify: () => { }, broadcast: () => { }, storeWriter: W }));
   const resets = Date.now() + 60000;
   hush(() => ar.armIfEnabled('p1', sessions.get('p1'), resets, '5h limit'));
-  f0([fileOf(d)]); flushes = 0;
+  f0([fileOf(d)]); await setupLanded(W, fileOf(d)); flushes = 0;   // r6087: the setup's write landed
   SAND.failOn('auto-resume.json', true);   // PLACED: the write fails at once (no stall)
   let first = null; try { first = hush(() => ar.tick(resets + AR.GRACE_MS + 1)); } finally { SAND.failOn('auto-resume.json', false); }
   const f1 = flushes;
@@ -304,7 +309,7 @@ console.log('M4. r4812 M1: the stalled job is the FILE\'s OWN write, already in 
       sendToSession: (id) => { sent.push(id); return true; }, notify: () => { }, broadcast: () => { }, storeWriter: W }));
     const resets = Date.now() + 60000;
     hush(() => ar.armIfEnabled('q1', sessions.get('q1'), resets, '5h limit'));
-    f0([fileOf(d)]); flushes = 0;
+    f0([fileOf(d)]); await setupLanded(W, fileOf(d)); flushes = 0;   // r6087: the setup's write landed
     SAND.hold('auto-resume.json', 700);   // PLACED: the thread holds the file's next write 0.7 s
     hush(() => ar.armIfEnabled('q2', sessions.get('q2'), Date.now() + 3600e3, '5h limit'));   // a save: the file's OWN async write …
     W.durable(fileOf(d)).catch(() => { });                                                     // … posted at once
@@ -328,7 +333,7 @@ console.log('M4. r4812 M1: the stalled job is the FILE\'s OWN write, already in 
     const ar = hush(() => AR.create({ dataDir: d, activeSessions: sessions, serverSetting: (k) => (k === 'claude.autoResumeOnLimit' ? true : undefined), sendToSession: () => true, notify: () => { }, broadcast: () => { }, storeWriter: W }));
     const resets = Date.now() + 60000;
     hush(() => ar.armIfEnabled('q1', sessions.get('q1'), resets, '5h limit'));
-    f0([fileOf(d)]); flushes = 0;
+    f0([fileOf(d)]); await setupLanded(W, fileOf(d)); flushes = 0;   // r6087: the setup's write landed
     SAND.hold('auto-resume.json', 700);
     hush(() => ar.armIfEnabled('q2', sessions.get('q2'), Date.now() + 3600e3, '5h limit')); W.durable(fileOf(d)).catch(() => { });
     await waitFor(() => W.stats().some((x) => x.file === fileOf(d) && x.inflight), 5000, 'the file\'s own write to be in flight (red)');
@@ -340,6 +345,33 @@ console.log('M4. r4812 M1: the stalled job is the FILE\'s OWN write, already in 
   };
   const m4x = await redRun();
   redIf(m4x.read > 0 && m4x.held > 0, `the writer copy's unmarked give-up read ${m4x.read} time(s), the placed hold applied ${m4x.held} time(s)`, m4x.f2 === 1, 'RED CONTROL (the in-flight job given up on not marked held — this unit\'s tip): the next tick waits its bound again — red', m4x);
+}
+
+console.log('M6. r6087 PLACED AT WILL: a setup write that outlasts its bound leaves the lane held — the tick then waits on nothing');
+{
+  const run = async (settled) => {
+    plantWindow(); const d = dirOf(settled ? 'm6c' : 'm6o'), W = mkW({ graceMs: 600 });   // the bound: 200 ms
+    let flushes = 0; const f0 = W.flushSync; W.flushSync = (...a) => { flushes++; return f0(...a); };
+    const sessions = new Map([['r1', sess()]]);
+    const ar = hush(() => AR.create({ dataDir: d, activeSessions: sessions, serverSetting: (k) => (k === 'claude.autoResumeOnLimit' ? true : undefined),
+      sendToSession: () => true, notify: () => { }, broadcast: () => { }, storeWriter: W }));
+    const resets = Date.now() + 60000;
+    SAND.hold('auto-resume.json', 300);   // PLACED in the SETUP's window: its own write outlasts the 200 ms bound
+    hush(() => ar.armIfEnabled('r1', sessions.get('r1'), resets, '5h limit'));
+    f0([fileOf(d)]);
+    const heldAfterSetup = W.laneHeld(fileOf(d)), setupHold = applied('hold');
+    SAND.unhold('auto-resume.json');
+    if (settled) await setupLanded(W, fileOf(d));   // the cure: wait FOR the setup's write
+    flushes = 0;
+    SAND.hold('auto-resume.json', 300);   // the scene's own placed stall (as M1: past the bound)
+    const n = hush(() => ar.tick(resets + AR.GRACE_MS + 1)), f = flushes;
+    SAND.unhold('auto-resume.json');
+    await waitFor(() => !W.laneHeld(fileOf(d)) && !W.stats().some((x) => x.file === fileOf(d) && x.inflight), 10000, 'the stalls to settle');
+    return { heldAfterSetup, setupHold, n, f };
+  };
+  const old = await run(false), cured = await run(true);
+  redIf(old.setupHold >= 1 && old.heldAfterSetup === true, `the placed setup hold applied ${old.setupHold} time(s), the lane held after the setup: ${old.heldAfterSetup}`, old.f === 0 && old.n === 0, 'M6 RED CONTROL (the old setup, no wait for its write): the tick\'s landing is refused at once — no flush, no wait: the red of M1, N3, M4 formed at will', old);
+  ok(cured.f === 1 && cured.n === 0, 'M6 the cure: the scene waits FOR its setup\'s write, and the tick then makes its ONE bounded wait (one flush asked)', cured);
 }
 
 console.log('M5. r4812 M2: while the store is held nothing touches the arms — a person\'s press, then the lift: the file\'s arm stands');
