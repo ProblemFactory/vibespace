@@ -61,6 +61,9 @@ export function fsErrorText(d) {
   // never started; the read's own «not there» (r2221 ★7)
   if (d && d.code === 'write_unknown') return t('the write did not reply — it may have been saved');
   if (d && d.code === 'write_never_started') return t('it never started');
+  // B-6821: a move / a rename on another machine onto a name that stands there — refused by name (src/routes/files.js), in the reader's language
+  if (d && d.code === 'move_target_stands') return t('«{name}» already stands there — a move on that machine does not replace it: move or rename it first', { name: p.name || '' });
+  if (d && d.code === 'rename_target_stands') return t('«{name}» already stands there: nothing was renamed', { name: p.name || '' });
   if (d && d.code === 'file_not_there') return t('there is no such file yet');   // r1733 (6): the looks hold every worker: one press, one worker
   if (d && d.code === 'storage_path_hung') return t('this folder or file did not answer in time — try again in {s} s', { s: (d.params && d.params.s) || 30 });   // B-23e5
   // B-5ce7's cure: a PARKED storage's folder — its name and its doors, in the reader's language (src/routes/files.js storage_parked)
@@ -357,6 +360,7 @@ export function installExplorerOps(FileExplorer) {
     const srcHost = clip.host || '', destHost = here.host;
     const sameHost = srcHost === destHost;
     let overwriteAll = null, done = 0, failed = 0;
+    const stood = [], said = [];   // B-6821: names a move on one remote machine found standing (no «Overwrite?» there); a failure's own words
     // progress:1 → the server answers with an opId immediately and the copy
     // runs as a polled op (2.215.0 — a big/cross-machine paste used to hold
     // the request with ZERO feedback). The progress row only renders if the
@@ -382,6 +386,9 @@ export function installExplorerOps(FileExplorer) {
         return { ok: true };
       };
       let out = await attempt(false);
+      // B-6821: a move on ONE remote machine does not replace what stands there (its `mv -n` would move the item INSIDE a standing
+      // folder; the hub refuses Overwrite there by name until the merge reaches that road) — no «Overwrite?» it cannot keep: said
+      if (!out.ok && out.error === 'exists' && clip.op === 'cut' && sameHost && here.host) { failed++; stood.push(base); continue; }
       if (!out.ok && out.error === 'exists') {
         if (overwriteAll === null) {
           overwriteAll = await showConfirmDialog({ title: t('Overwrite?'), message: t('"{name}" already exists here. Overwrite existing item(s)?', { name: base }), confirmText: t('Overwrite'), danger: true });
@@ -389,10 +396,10 @@ export function installExplorerOps(FileExplorer) {
         if (!overwriteAll) { failed++; continue; }
         out = await attempt(true);
       }
-      if (out.ok) done++; else failed++;
+      if (out.ok) done++; else { failed++; if (out.error && out.error !== 'exists' && !out.cancelled) said.push(out.error); }   // B-6821: a failure's words reach the toast
     }
     if (clip.op === 'cut' && done) this.app._fileClipboard = null;
-    showToast(failed ? t('Pasted {done}, failed {failed}', { done, failed }) : t('Pasted {n} items', { n: done }), failed ? { type: 'error' } : {});
+    showToast(failed ? t('Pasted {done}, failed {failed}', { done, failed }) + (stood.length ? ' — ' + t('«{name}» already stands there — a move on that machine does not replace it: move or rename it first', { name: stood[0] }) : said.length ? ' — ' + said[0] : '') : t('Pasted {n} items', { n: done }), failed ? { type: 'error' } : {});
     this.refresh();
   },
 

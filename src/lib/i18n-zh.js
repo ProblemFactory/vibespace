@@ -2293,6 +2293,8 @@ export default {
   "Paste failed: could not ask the clipboard — paste again": "粘贴失败：无法询问剪贴板——请再粘贴一次",
   "Paste {n} items": "粘贴 {n} 个项目",
   "Pasted {done}, failed {failed}": "已粘贴 {done} 个，失败 {failed} 个",
+  "«{name}» already stands there — a move on that machine does not replace it: move or rename it first": "“{name}”已在那里——在那台机器上移动不会替换它：请先把它移走或改名",
+  "«{name}» already stands there: nothing was renamed": "“{name}”已在那里：没有改名",
   "Pasted {n} items": "已粘贴 {n} 个项目",
   "Path": "路径",
   "Permissions": "权限",

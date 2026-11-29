@@ -487,6 +487,20 @@ class RemoteFs {
   // copy/move WITHIN the same host (cross-host relay handled in files.js)
   async copy(id, from, to) { const w = await this._win(id); if (w) { await w.fsCopy(from, to, { by: this._actBy }); return { success: true }; } await this._run(id, `cp -rn ${shqp(from)} ${shqp(to)}`, { timeoutMs: 120000 }); return { success: true }; }
   async move(id, from, to) { const w = await this._win(id); if (w) { await w.fsMove(from, to, { by: this._actBy }); return { success: true }; } await this._run(id, `mv -n ${shqp(from)} ${shqp(to)}`, { timeoutMs: 120000 }); return { success: true }; }
+  /** B-6821: does `p` stand on machine `id` (a link too)? The machine's OWN answer — true / false; a probe that could not run THROWS
+   *  (never read as «absent»). The path is read as move() reads it: `~` = that machine's home (shqp); a Windows agent with the fs
+   *  ops answers by its own stat (its `~` expanded there, as every verb of it). `besides`: the entry itself standing under `p` (a
+   *  change of case on a case-blind disk) is not «another» — `-ef` (the same file: device AND inode; false when either is not
+   *  there) answers false. ONE `sh -c` whatever the login shell (a fish or csh login reads the line too): the probe's text is
+   *  fixed, the names are its arguments; the answer is its LAST line (a login file that prints on stdout says nothing here). */
+  async standsAt(id, p, { besides = null } = {}) {
+    const w = await this._win(id);
+    if (w) { try { await w.fsStat(await this._devAbs(id, w, p)); return true; } catch (e) { if (/^ENOENT: no such file or directory, stat /.test(String(e && e.message))) return false; throw e; } }
+    const probe = 'if [ -e "$1" ] || [ -L "$1" ]; then if [ -n "$2" ] && [ "$1" -ef "$2" ]; then echo same; else echo there; fi; else echo not-there; fi';
+    const out = String(await this._run(id, `sh -c '${probe}' sh ${shqp(p)}${besides == null ? '' : ` ${shqp(besides)}`}`)).trim().split('\n').pop().trim();
+    if (out === 'there' || out === 'not-there' || out === 'same') return out === 'there';
+    throw new Error(`${p}: that machine did not say whether anything stands there`);
+  }
 
   // Stream a remote file to an HTTP response (download / raw viewer). ALWAYS
   // NAMED (lane raw-filename): `attachment` for /api/download (that header is

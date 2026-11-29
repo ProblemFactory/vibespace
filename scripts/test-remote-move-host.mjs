@@ -1,0 +1,220 @@
+#!/usr/bin/env node
+// test-remote-move-host — row B-6821 (lane bl-scratch, 主开发 r6081): A MOVE ON ONE REMOTE MACHINE GOES TO THAT MACHINE. The Files
+// paste's Cut within one remote machine posts /api/file/move with `host` and no srcHost; the release's doMove read only srcHost and
+// ran THIS machine's worker move on the remote's paths — where the same paths stood here it moved the hub machine's own files (with
+// Overwrite it first removed this machine's standing folder). FAST: the real doMove, rename route and transfer op (handles on a copy
+// of src/routes/files.js) and the REAL RemoteFs (standsAt, move, rename) whose one command road runs in a real `sh` here with HOME =
+// the scene's remote home — the remote's tree stands at the REAL paths; THIS machine's worker is a stand-in pool over the SAME paths
+// under its own folder, which records every call. Each leg has its RED: the release's line, or the guard cut, in a copy.
+// Run: node scripts/test-remote-move-host.mjs
+import './scratch.mjs';
+import fs from 'node:fs';
+import path from 'node:path';
+import { execFile } from 'node:child_process';
+import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
+import { checker } from './lib/check.mjs';
+import { scratch, anchored } from './scratch.mjs';
+import { mutantCopies } from './mutant-copy.mjs';
+
+const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const require = createRequire(import.meta.url);
+const { ok, report } = checker();
+const MC = mutantCopies('remote-move-host', REPO);
+const ROOT = scratch('remote-move-host');
+const src = (rel) => fs.readFileSync(path.join(REPO, rel), 'utf8');
+const FILES_REL = 'src/routes/files.js', FILES = src(FILES_REL), RFS_REL = 'src/remote-fs.js', RFS = src(RFS_REL);
+const HANDLES = '\nmodule.exports.__doMove = doMove; module.exports.__startTransferOp = startTransferOp; module.exports.__ops = transferOps;   // the suite\'s own handles (this copy only)\n';
+const load = (text, tag) => { const r = require(MC.write(FILES_REL, text + HANDLES, tag)); const route = (p) => r.stack.find((l) => l.route && l.route.path === p && l.route.methods.post).route.stack[0].handle; return { move: r.__doMove, op: r.__startTransferOp, ops: r.__ops, rename: route('/api/rename'), moveRoute: route('/api/file/move') }; };
+const LIVE = load(FILES, 'live');
+// the release's routing line: doMove's `const R` (doCopy holds the same line — the span starts at doMove's own comment line before it)
+const ROUTE = '  // machine\'s own files (and with Overwrite first removed its standing folder); else it failed and nothing moved there.\n  const R = rfs(req) || (srcHost ? { fs: remoteFsFor(req), host: srcHost } : null);';
+const RELEASE = load(anchored(FILES, ROUTE, '  // (the release\'s routing)\n  const R = srcHost ? { fs: remoteFsFor(req), host: srcHost } : null;', 'the release\'s routing'), 'release');   // stale-pins: kept (the release's line, the RED)
+// the release's rename road (one line), the machines' agreement cut, the transfer op's after-step reading srcHost alone
+const RN0 = FILES.indexOf('  if (R) {\n    if (!req.body.oldPath'), RN1 = FILES.indexOf('    } catch (e) { return res.status(400).json(fsErrorBody(e)); }\n  }\n', RN0) + '    } catch (e) { return res.status(400).json(fsErrorBody(e)); }\n  }\n'.length;
+const RENAME0 = load(anchored(FILES, FILES.slice(RN0, RN1), '  if (R) { try { return res.json(await R.fs.rename(R.host, remotePath(req.body.oldPath), remotePath(req.body.newPath))); } catch (e) { return res.status(400).json(fsErrorBody(e)); } }\n', 'the release\'s rename road'), 'rename0');   // stale-pins: kept (the release's text, the RED)
+// the agreement cut (move) — and its cross-machine relay replaced by a recorder (299), so no relay child ever starts here
+const AGREE0 = load(anchored(FILES, '  const op = req._transferOp || null;\n  if (machinesDisagree(req)) return res.status(400).json(MACHINES_DISAGREE);\n  if ((srcHost || destHost) && srcHost !== destHost) return crossHostTransfer(req, res, { move: true });', '  const op = req._transferOp || null;\n  if ((srcHost || destHost) && srcHost !== destHost) return res.status(299).json({ cross: true });   // the suite: the relay FROM this machine, recorded', 'the machines\' agreement cut (move)'), 'agree0');
+const MOVE0 = load(anchored(FILES, "    if (!req.body.src || !req.body.dest) return res.status(400).json({ error: 'src and dest required' });   // never `~` (the home) for a missing one\n    const to = remotePath(req.body.dest), name", "    const to = remotePath(req.body.dest), name", 'the move\'s missing-source guard cut'), 'move0');
+const PULL0 = load(anchored(FILES, "!req.body?.srcHost && !(req.query?.host || req.body?.host)) { try { require('../machine-mounts.js').pullTouched", "!req.body?.srcHost) { try { require('../machine-mounts.js').pullTouched", 'the after-step reading srcHost alone'), 'pull0');   // stale-pins: kept (the release's text, the RED)
+const { RemoteFs } = require(path.join(REPO, RFS_REL));
+// the probe's two guards, each cut in a copy: quoted unlike the move (`~` read literally), a probe that failed read as «absent»
+const LITERAL = require(MC.write(RFS_REL, anchored(RFS, "' sh ${shqp(p)}", "' sh ${shq(p)}", 'the probe quoted unlike the move'), 'literal')).RemoteFs;
+const ABSENT = require(MC.write(RFS_REL, anchored(RFS, '`)).trim().split(', '`).catch(() => \'not-there\')).trim().split(', 'a failed probe read as absent'), 'absent')).RemoteFs;
+const WINOPEN = require(MC.write(RFS_REL, anchored(RFS, 'stat /.test(String(e && e.message))) return false; throw e; } }', 'stat /.test(String(e && e.message))) return false; return false; } }', 'a Windows agent\'s failed stat read as absent'), 'winopen')).RemoteFs;
+const touched = [];
+require(path.join(REPO, 'src/machine-mounts.js')).registerPullDoor(() => ({ touched: (p) => touched.push(p) }));   // this machine's pull folders: every touch recorded
+let seq = 0;
+// one scene: the remote's tree under `home` at its REAL paths; THIS machine's own files at the SAME paths under `hub`
+const scene = () => {
+  const d = path.join(ROOT, `s-${++seq}`), home = path.join(d, 'home'), hub = path.join(d, 'hub');
+  const put = (p, body) => { fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, body); };
+  const onHub = (p) => path.join(hub, p), calls = { remote: [], pool: [], started: [] };
+  put(path.join(home, 'proj/a.txt'), 'the remote file\n'); put(onHub(path.join(home, 'proj/a.txt')), 'THIS machine\'s own file\n');
+  const pool = { call: async (op, x) => { calls.pool.push({ op, x }); if (op === 'exists') return { exists: fs.existsSync(onHub(x.path)) }; if (op === 'move') { if (x.overwrite) fs.rmSync(onHub(x.dest), { recursive: true, force: true }); fs.renameSync(onHub(x.src), onHub(x.dest)); } return {}; } };
+  return { d, home, hub, put, onHub, pool, calls };
+};
+// that machine: the real RemoteFs; its command road = a real sh here (HOME = the remote's home); `refuse` = commands that fail as a dropped link does
+const machine = (Cls, sc, { refuse = null, win = null } = {}) => {
+  const m = new Cls({ get: () => ({ id: 'm1', name: 'm1', transport: 'ssh' }), dataPlaneOn: () => false });
+  m._run = (id, cmd) => new Promise((resolve, reject) => {
+    sc.calls.remote.push(cmd);
+    if (refuse && refuse.test(cmd)) return reject(new Error('ssh: connect to host m1 port 22: Connection refused'));
+    execFile('sh', ['-c', cmd], { env: { PATH: process.env.PATH || '/usr/bin:/bin', HOME: sc.home }, encoding: 'buffer', timeout: 10000 }, (err, out, e) => (err ? reject(new Error(String(e || '').trim() || err.message)) : resolve(out)));
+  });
+  m._spawn = (id, cmd) => { sc.calls.started.push(cmd); throw new Error('the suite: a transfer stream was started'); };   // a cross-machine relay never runs here
+  m.info = async (id, p) => { sc.calls.started.push(`info ${p}`); throw new Error('the suite: a cross-machine read was started'); };
+  if (win) m._win = async () => win;
+  return m;
+};
+const answer = () => ({ code: 200, body: null, status(c) { this.code = c; return this; }, json(o) { this.body = o; return this; } });
+const reqOf = (sc, rfs, body) => ({ body, query: {}, headers: {}, socket: {}, app: { locals: { getRemoteFs: () => rfs, safeFs: sc.pool } } });
+const call = async (fn, sc, rfs, body) => { const res = answer(); try { await fn(reqOf(sc, rfs, body), res); } catch (e) { res.threw = e.message; } return res; };
+const read = (p) => (fs.existsSync(p) ? fs.readFileSync(p, 'utf8') : null);
+const standing = (sc, roots, name = 'site') => { for (const r of roots) sc.put(path.join(r, name, 'keep.txt'), 'kept\n'); };
+// an op's end: its record leaves «running» (a counted ceiling of 2 ms turns, never a clock), then the after-step's turn
+const ended = async (ops, id) => { for (let i = 0; i < 2500 && ops.get(id) && ops.get(id).status === 'running'; i++) await new Promise((r) => setTimeout(r, 2)); for (let i = 0; i < 3; i++) await new Promise((r) => setImmediate(r)); return ops.get(id) || null; };
+// r6106: THE ROUTE's LEG SENDS WHAT THE PAGE SENDS. The page's module does not load in node (it imports the page's DOM helpers), so each
+// body is built by the page's OWN two expressions, copied here and PINNED to the page's source (⓪ goes red when either changes shape):
+// the host builder of src/lib/file-explorer.js `_here()` and the paste's body in src/lib/file-explorer-ops.js `_paste` (a remote Cut:
+// sameHost, the page's host); the rename's body in `_rename`. The page posts the paste with progress: 1 → the transfer op it polls.
+const PAGE_HB = 'hb: (obj = {}) => (host ? { ...obj, host } : obj)';
+const PAGE_PASTE = 'const body = sameHost ? here.hb({ src, dest, overwrite, progress: 1 }) : { src, dest, overwrite, srcHost, destHost, progress: 1 };';
+const PAGE_RENAME = 'JSON.stringify(here.hb({ oldPath: here.path(oldName), newPath: here.path(n) }))';
+const hbOf = (host) => (obj = {}) => (host ? { ...obj, host } : obj);   // = PAGE_HB
+const pasteBody = (src, dest, overwrite, host) => hbOf(host)({ src, dest, overwrite, progress: 1 });   // = PAGE_PASTE, sameHost
+const renameBody = (oldPath, newPath, host) => hbOf(host)({ oldPath, newPath });   // = PAGE_RENAME
+// the page's road: the move route (progress: 1 → an op), its end read as the page reads it (_trackTransferOp / _paste: done = ok;
+// «exists» = the Overwrite question; else a failure with its words)
+const paste = async (fns, sc, rfs, body) => {
+  const res = answer(); await fns.moveRoute(reqOf(sc, rfs, body), res); const id = res.body && res.body.opId, end = id ? await ended(fns.ops, id) : null;
+  const code = !end ? res.code : end.status === 'done' ? 200 : end.error === 'exists' ? 409 : 400;
+  return { code, body: end ? (end.status === 'done' ? { success: true } : { error: end.error, code: end.code, params: end.params }) : res.body, end, id };
+};
+try {
+  console.log('⓪ the legs\' bodies are the page\'s: its host builder, its paste body, its rename body — pinned to its source');
+  {
+    const FE = src('src/lib/file-explorer.js'), OPS = src('src/lib/file-explorer-ops.js');
+    ok(FE.includes(PAGE_HB) && OPS.includes(PAGE_PASTE) && OPS.includes(PAGE_RENAME) && OPS.includes('const post = (src, dest, overwrite) => {') && OPS.includes("return fetch(api, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })"),
+      'the page builds the paste\'s body by `here.hb({ src, dest, overwrite, progress: 1 })` (a remote Cut), the rename\'s by `here.hb({ oldPath, newPath })`, and posts them as they are — the legs build theirs by the same expressions', { FE: FE.includes(PAGE_HB), paste: OPS.includes(PAGE_PASTE), rename: OPS.includes(PAGE_RENAME) });
+  }
+  console.log('① a Cut within ONE remote machine (the paste\'s body: `host`, no srcHost): moved THERE; this machine\'s files at the same paths untouched');
+  {
+    const sc = scene(), from = path.join(sc.home, 'proj'), dest = path.join(sc.home, 'moved');
+    const res = await paste(LIVE, sc, machine(RemoteFs, sc), pasteBody(from, dest, false, 'm1'));
+    const r0 = scene(), res0 = await paste(RELEASE, r0, machine(RemoteFs, r0), pasteBody(path.join(r0.home, 'proj'), path.join(r0.home, 'moved'), false, 'm1'));
+    ok(res.code === 200 && !sc.calls.pool.length && read(path.join(dest, 'a.txt')) === 'the remote file\n' && !fs.existsSync(from) && read(sc.onHub(path.join(from, 'a.txt'))) === 'THIS machine\'s own file\n'
+      && res0.code === 200 && r0.calls.pool.some((c) => c.op === 'move') && !r0.calls.remote.length && read(r0.onHub(path.join(r0.home, 'moved/a.txt'))) === 'THIS machine\'s own file\n' && read(path.join(r0.home, 'proj/a.txt')) === 'the remote file\n',
+      'the remote machine\'s own move made, THIS machine\'s worker never asked, its files where they were; RED (the release\'s routing, in a copy): THIS machine\'s worker moved the hub machine\'s OWN files, the remote untouched', { res: res.body, calls: sc.calls, red: r0.calls });
+  }
+  console.log('② the destination stands on the remote: asked first (409) — and with Overwrite refused by name, never a move INSIDE it; this machine untouched');
+  {
+    const sc = scene(), from = path.join(sc.home, 'proj'), dest = path.join(sc.home, 'site'); standing(sc, [sc.home, sc.onHub(sc.home)]);
+    const ask = await paste(LIVE, sc, machine(RemoteFs, sc), pasteBody(from, dest, false, 'm1')), over = await paste(LIVE, sc, machine(RemoteFs, sc), pasteBody(from, dest, true, 'm1'));
+    const r0 = scene(); standing(r0, [r0.home, r0.onHub(r0.home)]);
+    await paste(RELEASE, r0, machine(RemoteFs, r0), pasteBody(path.join(r0.home, 'proj'), path.join(r0.home, 'site'), true, 'm1'));
+    ok(ask.code === 409 && ask.body.error === 'exists' && over.code === 400 && over.body.code === 'move_target_stands' && over.body.params.name === 'site' && /«site» stands on that machine: a move there does not replace it/.test(String(over.body.error)) && !sc.calls.pool.length
+      && read(path.join(dest, 'keep.txt')) === 'kept\n' && !fs.existsSync(path.join(dest, 'proj')) && read(path.join(from, 'a.txt')) === 'the remote file\n' && read(sc.onHub(path.join(dest, 'keep.txt'))) === 'kept\n'
+      && read(r0.onHub(path.join(r0.home, 'site/keep.txt'))) === null,
+      `409 first; with Overwrite «${over.body && over.body.error}» — nothing moved on either machine; RED (the release's routing with Overwrite, in a copy): THIS machine's standing «site» REMOVED`, { ask: ask.body, over: over.body });
+  }
+  console.log('③ `~` paths (an API caller\'s body — the page sends the absolute paths it lists): the probe asks about the SAME path the move moves — that machine\'s home');
+  {
+    const sc = scene(); standing(sc, [sc.home]);
+    const ask = await call(LIVE.move, sc, machine(RemoteFs, sc), { src: '~/proj', dest: '~/site', overwrite: false, host: 'm1' });
+    const fine = await call(LIVE.move, sc, machine(RemoteFs, sc), { src: '~/proj', dest: '~/moved', overwrite: false, host: 'm1' });
+    const r0 = scene(); standing(r0, [r0.home]);
+    await call(LIVE.move, r0, machine(LITERAL, r0), { src: '~/proj', dest: '~/site', overwrite: false, host: 'm1' });
+    ok(ask.code === 409 && !fs.existsSync(path.join(sc.home, 'site/proj')) && fine.code === 200 && read(path.join(sc.home, 'moved/a.txt')) === 'the remote file\n' && !sc.calls.pool.length
+      && read(path.join(r0.home, 'site/proj/a.txt')) === 'the remote file\n',
+      '`~/site` standing: asked (409), nothing nested; `~/moved` absent: moved there; RED (the probe quoted unlike the move, in a copy): it found no `~/site`, and `mv -n` moved «proj» INSIDE the standing folder', { ask: ask.body, fine: fine.body });
+  }
+  console.log('④ a probe that could not run is the move\'s failure, said — never «absent»');
+  {
+    const sc = scene(), from = path.join(sc.home, 'proj'), dest = path.join(sc.home, 'site'); standing(sc, [sc.home]);
+    const res = await paste(LIVE, sc, machine(RemoteFs, sc, { refuse: /not-there/ }), pasteBody(from, dest, false, 'm1'));
+    const r0 = scene(); standing(r0, [r0.home]);
+    await paste(LIVE, r0, machine(ABSENT, r0, { refuse: /not-there/ }), pasteBody(path.join(r0.home, 'proj'), path.join(r0.home, 'site'), false, 'm1'));
+    ok(res.code === 400 && /Connection refused/.test(JSON.stringify(res.body)) && !sc.calls.remote.some((c) => /^mv /.test(c)) && read(path.join(from, 'a.txt')) === 'the remote file\n' && !sc.calls.pool.length
+      && read(path.join(r0.home, 'site/proj/a.txt')) === 'the remote file\n',
+      `400 «${res.body && res.body.error}», no move sent; RED (a failed probe read as absent, in a copy): the move went on and nested «proj» INSIDE the standing folder`, res.body);
+  }
+  console.log('⑤ a Windows agent (the fs ops): its own stat answers — standing asked, absent moved, any other failure said');
+  {
+    const sc = scene(), seen = [];
+    const statOf = (p) => { try { fs.statSync(p); } catch { throw new Error(`ENOENT: no such file or directory, stat '${p}'`); } return { stat: {} }; };
+    const agent = (down) => ({ status: () => ({ info: { platform: 'win32', capabilities: ['fs-portable'] } }), fsStat: async (p) => { seen.push(['stat', p]); if (down) throw new Error('device "m1" is offline'); return statOf(p); }, fsMove: async (p, to) => { seen.push(['move', p, to]); fs.renameSync(p, to); return {}; } });
+    standing(sc, [sc.home]);
+    const from = path.join(sc.home, 'proj');
+    const ask = await paste(LIVE, sc, machine(RemoteFs, sc, { win: agent(false) }), pasteBody(from, path.join(sc.home, 'site'), false, 'm1'));
+    const off = await paste(LIVE, sc, machine(RemoteFs, sc, { win: agent(true) }), pasteBody(from, path.join(sc.home, 'moved'), false, 'm1'));
+    const fine = await paste(LIVE, sc, machine(RemoteFs, sc, { win: agent(false) }), pasteBody(from, path.join(sc.home, 'moved'), false, 'm1'));
+    const r0 = scene(), off0 = await paste(LIVE, r0, machine(WINOPEN, r0, { win: agent(true) }), pasteBody(path.join(r0.home, 'proj'), path.join(r0.home, 'moved'), false, 'm1'));
+    ok(ask.code === 409 && off.code === 400 && /offline/.test(JSON.stringify(off.body)) && fine.code === 200 && read(path.join(sc.home, 'moved/a.txt')) === 'the remote file\n'
+      && seen.filter((c) => c[0] === 'move').length === 2 && !sc.calls.remote.length && !sc.calls.pool.length
+      && off0.code === 200 && read(path.join(r0.home, 'moved/a.txt')) === 'the remote file\n',
+      'standing → 409; the agent\'s stat failing → 400 said, no move sent; absent → the agent\'s own move; no sh line, this machine\'s worker never asked; RED (a failed stat read as absent, in a copy): the move was sent unasked', { ask: ask.body, off: off.body, seen });
+  }
+  console.log('⑥ a rename on the remote onto a name that stands there: refused by name, never moved INSIDE it; the same item under a new case is not «another»');
+  {
+    const sc = scene(), m = machine(RemoteFs, sc); standing(sc, [sc.home]);
+    const res = await call(LIVE.rename, sc, m, renameBody(path.join(sc.home, 'proj'), path.join(sc.home, 'site'), 'm1'));
+    const fine = await call(LIVE.rename, sc, m, renameBody(path.join(sc.home, 'proj'), path.join(sc.home, 'renamed'), 'm1'));
+    // the same entry under another name (a case-blind disk's change of case; here a second hard link): not «another» — a different entry is
+    sc.put(path.join(sc.home, 'f1.txt'), 'one entry\n'); fs.linkSync(path.join(sc.home, 'f1.txt'), path.join(sc.home, 'F1.txt'));
+    const same = await m.standsAt('m1', path.join(sc.home, 'F1.txt'), { besides: path.join(sc.home, 'f1.txt') }), other = await m.standsAt('m1', path.join(sc.home, 'F1.txt'), { besides: path.join(sc.home, 'renamed') });
+    const r0 = scene(); standing(r0, [r0.home]);
+    const res0 = await call(RENAME0.rename, r0, machine(RemoteFs, r0), renameBody(path.join(r0.home, 'proj'), path.join(r0.home, 'site'), 'm1'));
+    ok(res.code === 400 && res.body.code === 'rename_target_stands' && res.body.params.name === 'site' && !fs.existsSync(path.join(sc.home, 'site/proj')) && fine.code === 200 && read(path.join(sc.home, 'renamed/a.txt')) === 'the remote file\n' && same === false && other === true && !sc.calls.pool.length
+      && res0.code === 200 && read(path.join(r0.home, 'site/proj/a.txt')) === 'the remote file\n',
+      `«${res.body && res.body.error}»; an absent name renamed; the item itself under its new name: not another; RED (the release's rename road, in a copy): «proj» moved INSIDE the standing «site», answered as a success`, { res: res.body, red: res0.body });
+  }
+  console.log('⑦ (an API caller\'s body — no page sends it) a request naming two different machines (host, and a srcHost / destHost not equal to it) is refused — never read as a move FROM this machine');
+  {
+    const sc = scene(), from = path.join(sc.home, 'proj'), dest = path.join(sc.home, 'moved');
+    const res = await call(LIVE.move, sc, machine(RemoteFs, sc), { src: from, dest, host: 'm1', destHost: 'm1' });
+    const drag = await call(LIVE.move, sc, machine(RemoteFs, sc), { src: from, dest, host: 'm1', srcHost: 'm1', destHost: 'm1' });
+    const r0 = scene(), res0 = await call(AGREE0.move, r0, machine(RemoteFs, r0), { src: path.join(r0.home, 'proj'), dest: path.join(r0.home, 'moved'), host: 'm1', destHost: 'm1' });
+    ok(res.code === 400 && res.body.code === 'machines_disagree' && !sc.calls.started.length && drag.code === 200 && read(path.join(dest, 'a.txt')) === 'the remote file\n'
+      && res0.code === 299 && res0.body.cross === true,
+      `«${res.body && res.body.error}», nothing started; host = srcHost = destHost (the drag's form) moves there; RED (the agreement cut, in a copy): the request reached the relay as a move FROM this machine (crossHostTransfer — the road that reads this machine's src and, for a move, removes it here)`, { res: res.body, red: res0.body });
+  }
+  console.log('⑧ (an API caller\'s body) a remote move or rename with no source or no destination: refused — never `~` (that machine\'s home) in its place');
+  {
+    const sc = scene(), far = path.join(sc.d, 'far');
+    const a = await call(LIVE.move, sc, machine(RemoteFs, sc), { dest: far, host: 'm1' }), b = await call(LIVE.rename, sc, machine(RemoteFs, sc), { newPath: far, host: 'm1' });
+    const r0 = scene(), far0 = path.join(r0.d, 'far'), r1 = scene(), far1 = path.join(r1.d, 'far');
+    await call(RENAME0.rename, r0, machine(RemoteFs, r0), { newPath: far0, host: 'm1' });
+    await call(MOVE0.move, r1, machine(RemoteFs, r1), { dest: far1, host: 'm1' });
+    ok(a.code === 400 && b.code === 400 && !sc.calls.remote.length && fs.existsSync(path.join(sc.home, 'proj/a.txt')) && !fs.existsSync(far)
+      && read(path.join(far0, 'proj/a.txt')) === 'the remote file\n' && read(path.join(far1, 'proj/a.txt')) === 'the remote file\n',
+      'both 400, nothing sent; REDs (the release\'s rename road; the move\'s guard cut — each in a copy): `mv -n "$HOME" …` carried that machine\'s whole home away', { a: a.body, b: b.body });
+  }
+  console.log('⑨ the page\'s road (progress: 1): the 409 rides the op as «exists» (the paste\'s question); the after-step touches THIS machine\'s pull folders only for a move on this machine');
+  {
+    const sc = scene(); standing(sc, [sc.home]);
+    const run = async (fns, body, m) => { const res = answer(); await fns.op(reqOf(sc, m, body), res, fns.move); return { id: res.body && res.body.opId, end: await ended(fns.ops, res.body && res.body.opId) }; };
+    touched.length = 0;
+    const q = await run(LIVE, pasteBody(path.join(sc.home, 'proj'), path.join(sc.home, 'site'), false, 'm1'), machine(RemoteFs, sc));
+    const mv = await run(LIVE, pasteBody(path.join(sc.home, 'proj'), path.join(sc.home, 'moved'), false, 'm1'), machine(RemoteFs, sc));
+    const remoteTouches = touched.length;
+    const here = await run(LIVE, pasteBody(path.join(sc.home, 'proj'), path.join(sc.home, 'back'), false, ''), machine(RemoteFs, sc));   // CONTROL: a move on this machine (its pool)
+    const localTouches = touched.length - remoteTouches;
+    touched.length = 0;
+    const r0 = scene(), red = await run(PULL0, pasteBody(path.join(r0.home, 'proj'), path.join(r0.home, 'moved'), false, 'm1'), machine(RemoteFs, r0));
+    ok(!!q.id && q.end && q.end.status === 'error' && q.end.error === 'exists' && mv.end && mv.end.status === 'done' && read(path.join(sc.home, 'moved/a.txt')) === 'the remote file\n'
+      && remoteTouches === 0 && here.end && here.end.status === 'done' && localTouches === 1 && red.end && red.end.status === 'done' && touched.length === 1,
+      'a standing name: the op ends «exists» (the page asks); the move made there; no pull folder of THIS machine touched by a move on m1; CONTROL: a move on this machine touches once; RED (the after-step reading srcHost alone, in a copy): m1\'s path touched as this machine\'s', { q: q.end, mv: mv.end, here: here.end, red: touched.slice() });
+  }
+  console.log('⑩ the page: a Cut on one remote machine that finds the name standing says so — no «Overwrite?» that road cannot keep; the words in zh / ja');
+  {
+    const P = src('src/lib/file-explorer-ops.js'), zh = src('src/lib/i18n-zh.js'), ja = src('src/lib/i18n-ja.js');
+    const K1 = '«{name}» already stands there — a move on that machine does not replace it: move or rename it first', K2 = '«{name}» already stands there: nothing was renamed';
+    const road = P.indexOf("if (!out.ok && out.error === 'exists' && clip.op === 'cut' && sameHost && here.host) { failed++; stood.push(base); continue; }"), ask = P.indexOf('overwriteAll = await showConfirmDialog(');
+    const has = (dict, k) => new RegExp(`^  "${k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}": "[^"]*[\\u3040-\\u30ff\\u4e00-\\u9fff][^"]*",$`, 'm').test(dict);
+    ok(road > 0 && ask > road && P.includes(`t('${K1}', { name: stood[0] }) : said.length ? ' — ' + said[0] : ''`) && P.includes("else { failed++; if (out.error && out.error !== 'exists' && !out.cancelled) said.push(out.error); }") && P.includes(`d.code === 'move_target_stands') return t('${K1}'`) && P.includes(`d.code === 'rename_target_stands') return t('${K2}'`)
+      && [zh, ja].every((d) => has(d, K1) && has(d, K2)),
+      '(a TEXT pin: the page is not loaded in node) the remote Cut\'s branch stands BEFORE the «Overwrite?» question; the toast carries the standing name or the first failure\'s own words; both refusals worded by code; each sentence in zh and ja', { road, ask });
+  }
+} finally { fs.rmSync(ROOT, { recursive: true, force: true }); }
+report();

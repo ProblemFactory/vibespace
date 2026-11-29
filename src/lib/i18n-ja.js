@@ -2293,6 +2293,8 @@ export default {
   "Paste failed: could not ask the clipboard — paste again": "貼り付けに失敗しました：クリップボードに問い合わせられませんでした。もう一度貼り付けてください",
   "Paste {n} items": "{n} 個の項目を貼り付け",
   "Pasted {done}, failed {failed}": "{done} 件貼り付け、{failed} 件失敗",
+  "«{name}» already stands there — a move on that machine does not replace it: move or rename it first": "「{name}」はすでにそこにあります。そのマシンでの移動では置き換えないため、先に移動するか名前を変更してください",
+  "«{name}» already stands there: nothing was renamed": "「{name}」はすでにそこにあります。名前は変更していません",
   "Pasted {n} items": "{n} 個の項目を貼り付けました",
   "Path": "パス",
   "Permissions": "パーミッション",

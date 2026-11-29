@@ -649,7 +649,17 @@ router.post('/api/file/temp', async (req, res) => {
 
 router.post('/api/rename', async (req, res) => {
   const R = rfs(req);
-  if (R) { try { return res.json(await R.fs.rename(R.host, remotePath(req.body.oldPath), remotePath(req.body.newPath))); } catch (e) { return res.status(400).json(fsErrorBody(e)); } }
+  if (R) {
+    if (!req.body.oldPath || !req.body.newPath) return res.status(400).json({ error: 'oldPath and newPath required' });   // never `~` (the home)
+    const from = remotePath(req.body.oldPath), to = remotePath(req.body.newPath), name = path.posix.basename(to);
+    try {
+      // B-6821 (also cured): that machine's `mv -n` onto a name that stands there moved the item INSIDE a standing folder and said
+      // success — refused by name; the item itself under the new name (a change of case on a case-blind disk) is not another one:
+      // that rename reaches that machine, its own `mv` answers it, as at the release
+      if (await R.fs.standsAt(R.host, to, { besides: from })) return res.status(400).json({ error: `«${name}» already stands there: nothing was renamed`, code: 'rename_target_stands', params: { name } });
+      return res.json(await R.fs.rename(R.host, from, to));
+    } catch (e) { return res.status(400).json(fsErrorBody(e)); }
+  }
   try { await sfs(req).call('rename', { oldPath: safePath(req.body.oldPath), newPath: safePath(req.body.newPath) }); res.json({ success: true }); }
   catch (err) { res.status(err.status || 400).json({ error: err.message + roMountHint(req, req.body.oldPath, err) }); }
 });
@@ -1425,7 +1435,7 @@ function startTransferOp(req, res, body) {
   Promise.resolve(body(req, opSink(op, opId))).catch((e) => {
     if (op.status === 'running') { op.status = 'error'; op.error = e.message; }
     setTimeout(() => transferOps.delete(opId), 5 * 60 * 1000).unref();
-  }).then(() => { const src = req.body?.src; if (typeof src === 'string' && src && !req.body?.srcHost) { try { require('../machine-mounts.js').pullTouched(safePath(src)); } catch { } } });   // B-fcc7 (read 6): a stray moved OUT of a pull folder — probed once the move ENDED (its reply came first)
+  }).then(() => { const src = req.body?.src; if (typeof src === 'string' && src && !req.body?.srcHost && !(req.query?.host || req.body?.host)) { try { require('../machine-mounts.js').pullTouched(safePath(src)); } catch { } } });   // B-fcc7 (read 6): a stray moved OUT of a pull folder — probed once the move ENDED (its reply came first)
 }
 
 // Cross-host transfer relay: stream src (local or remote) → dest (local or
@@ -1585,13 +1595,23 @@ async function crossHostTransfer(req, res, { move }) {
 }
 
 // Copy file/dir (recursive). dest is the FULL target path.
+// B-6821 (the fresh read's S6): a request that names its machine by `host` (the page's road on ONE machine) names srcHost / destHost
+// only as that same machine — `{ host, destHost }` alone was read as a copy / move FROM this machine (its src read here, and a move
+// removed it here). A disagreement is refused by name, never guessed. The page sends `host` alone, or all three equal (a drag).
+function machinesDisagree(req) {
+  const h = req.query.host || req.body?.host, { srcHost, destHost } = req.body || {};
+  return !!h && (srcHost != null || destHost != null) && (srcHost !== h || destHost !== h);
+}
+const MACHINES_DISAGREE = { error: 'this request names two different machines (host, and srcHost / destHost): nothing was done', code: 'machines_disagree' };
 async function doCopy(req, res) {
   const { srcHost, destHost } = req.body || {};
   const op = req._transferOp || null;
+  if (machinesDisagree(req)) return res.status(400).json(MACHINES_DISAGREE);
   // cross-host (or host↔local) → relay stream through the server
   if ((srcHost || destHost) && srcHost !== destHost) return crossHostTransfer(req, res, { move: false });
   const R = rfs(req) || (srcHost ? { fs: remoteFsFor(req), host: srcHost } : null);
   if (R) {
+    if (!req.body.src || !req.body.dest) return res.status(400).json({ error: 'src and dest required' });   // B-6821: never `~` (the home) for a missing one
     let stop = null;
     if (op) {
       remoteDuBytes(R.fs, R.host, req.body.src).then((b) => { if (b) op.total = b; });
@@ -1623,9 +1643,26 @@ router.post('/api/file/copy', async (req, res) => {
 async function doMove(req, res) {
   const { srcHost, destHost } = req.body || {};
   const op = req._transferOp || null;
+  if (machinesDisagree(req)) return res.status(400).json(MACHINES_DISAGREE);
   if ((srcHost || destHost) && srcHost !== destHost) return crossHostTransfer(req, res, { move: true });
-  const R = srcHost ? { fs: remoteFsFor(req), host: srcHost } : null;
-  if (R) { try { return res.json(await R.fs.move(R.host, remotePath(req.body.src), remotePath(req.body.dest))); } catch (e) { return res.status(400).json(fsErrorBody(e)); } }
+  // B-6821 (主开发 r6081): a move on ONE remote machine — the paste sends `host`, no srcHost — goes to THAT machine, as a copy
+  // does (rfs). The release ran it on THIS machine's worker with the remote's paths: where they stood here it moved the hub
+  // machine's own files (and with Overwrite first removed its standing folder); else it failed and nothing moved there.
+  const R = rfs(req) || (srcHost ? { fs: remoteFsFor(req), host: srcHost } : null);
+  if (R) {
+    if (!req.body.src || !req.body.dest) return res.status(400).json({ error: 'src and dest required' });   // never `~` (the home) for a missing one
+    const to = remotePath(req.body.dest), name = path.posix.basename(to);
+    // a destination that stands there: asked first (409), as this machine's road asks; `mv -n` onto a standing folder would move the
+    // source INSIDE it — so with Overwrite it is refused by name until the merge reaches this road (its own commit, r6076). Only the
+    // machine's own «not there» lets the move go on: a probe that could not run is this move's failure, said (standsAt)
+    try {
+      if (await R.fs.standsAt(R.host, to)) {
+        if (!req.body.overwrite) return res.status(409).json({ error: 'exists', dest: to });
+        return res.status(400).json({ error: `«${name}» stands on that machine: a move there does not replace it — move or rename it first`, code: 'move_target_stands', params: { name } });
+      }
+      return res.json(await R.fs.move(R.host, remotePath(req.body.src), to));
+    } catch (e) { return res.status(400).json(fsErrorBody(e)); }
+  }
   const { src, dest, overwrite } = req.body || {};
   if (!src || !dest) return res.status(400).json({ error: 'src and dest required' });
   const s = safePath(src), d = safePath(dest);
