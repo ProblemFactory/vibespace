@@ -307,6 +307,17 @@ console.log('— ⑦ THE RECORD OF THE LAST END, READ (a real boot-restore; the 
   const BRm = require(path.join(REPO, 'src/server/boot-restore.js'));
   const quietly = async (fn) => { const l = console.log, w = console.warn; console.log = () => { }; console.warn = () => { }; try { return await fn(); } finally { console.log = l; console.warn = w; } };
   let nE = 0;
+  // r6075: a conversation's transcript where its harness's own locate finds it, under the suite's OWN home (scratch.mjs re-homed it:
+  // refused by name anywhere else) — a codex rollout «…-<thread>.jsonl» under ~/.codex/sessions, a claude «<id>.jsonl» under
+  // ~/.claude/projects. Nothing reads its lines here: the resume verb's facts are the kept record's and its sidecar's
+  const HOME7 = String(process.env.HOME || '');
+  const homeIsScratch = /^\/(?:tmp|var\/tmp)\//.test(HOME7 + '/') && !!HOME7;
+  if (!homeIsScratch) ok(false, `⑦ harness: the suite's HOME is a scratch home before a transcript is planted in it (it is ${JSON.stringify(HOME7)})`);
+  const plantTranscript = (backend, cid) => {
+    if (!homeIsScratch) return;
+    if (backend === 'codex') { const d = path.join(HOME7, '.codex', 'sessions', '2026', '11', '29'); fs.mkdirSync(d, { recursive: true }); fs.writeFileSync(path.join(d, `rollout-2026-11-29T00-00-00-${cid}.jsonl`), JSON.stringify({ type: 'session_meta', payload: { id: cid, cwd: '/w/proj' } }) + '\n'); }
+    else { const d = path.join(HOME7, '.claude', 'projects', '-w-proj'); fs.mkdirSync(d, { recursive: true }); fs.writeFileSync(path.join(d, `${cid}.jsonl`), JSON.stringify({ type: 'user', sessionId: cid, cwd: '/w/proj' }) + '\n'); }
+  };
   const readerWorld = () => {
     const d = path.join(DIR, 'rd' + (++nE)), META = path.join(d, 'meta'), BUF = path.join(d, 'buffers'), SOCK = path.join(d, 'sockets');
     for (const x of [META, BUF, SOCK]) fs.mkdirSync(x, { recursive: true });
@@ -320,10 +331,16 @@ console.log('— ⑦ THE RECORD OF THE LAST END, READ (a real boot-restore; the 
     let n = 0;
     // THE RECORD'S CONTRACT (主开发 14:51Z): an end's record — reason «ended», endedBy, the time, endFacts {goalStated, goalStatus,
     // queueRead, queueCount}, the mode, the folder, the machine — kept where a restart keeps its own (<sock>.json.stopped)
-    const ended = (backend, cid, endFacts, { mode = 'chat' } = {}) => {
-      const sock = `cw-${++n}-1793500000000`;
-      fs.writeFileSync(path.join(META, sock + '.json.stopped'), JSON.stringify({ backend, backendSessionId: cid, mode, cwd: '/w/proj', host: null, name: 'conv ' + n, webuiSessionId: `sess-${n}-1793500000000`,
+    // r6075 (lane lg-remote-hardening): AND ITS TRANSCRIPT, as a person's conversation has one — the boot's own chain (loadKept →
+    // locateOrDrop, one ENDED record at a time, off the loop) DELETES an ended record whose harness proves no transcript is here (nothing
+    // to resume), so a record with none was read only if the read beat that delete: 5edd5b665's gate read thr-a's record null in its
+    // UTC zone (the drop landed first — placed at will below). `transcript: false` = the release's scene (a sentinel, a red control)
+    const ended = (backend, cid, endFacts, { mode = 'chat', transcript = true } = {}) => {
+      const sock = `cw-${++n}-1793500000000`, file = path.join(META, sock + '.json.stopped');
+      if (transcript) plantTranscript(backend, cid);
+      fs.writeFileSync(file, JSON.stringify({ backend, backendSessionId: cid, mode, cwd: '/w/proj', host: null, name: 'conv ' + n, webuiSessionId: `sess-${n}-1793500000000`,
         status: 'stopped', stoppedAt: 1793500000000 + n, stopReason: 'ended', endedBy: { kind: 'person', id: null, name: null }, endFacts }));
+      return file;
     };
     // a restart's record: its wrapper's sidecar beside it (the boot's own road)
     const restarted = (backend, cid, sidecar) => {
@@ -365,6 +382,23 @@ console.log('— ⑦ THE RECORD OF THE LAST END, READ (a real boot-restore; the 
   ok(!rg.ok && rg.code === 'goal_unknown', '⑦ codex whose end did not state its goal: refused goal_unknown', rg);
   const rcl = await E.resume('claude:c0de0000-0000-4000-8000-0000000000c1');
   ok(!!rcl.ok, '⑦ claude (read to start nothing on a resume) with neither its goal nor its queue stated: resumed — an unread queue refuses only a row that runs one by itself', rcl);
+  // PLACED AT WILL (r6075): the window 5edd5b665's UTC first try met — the leg's read against boot-restore's own chain. The read is HELD
+  // until the chain has acted: the boot's load started (a read of no conversation), then the meta file of a record with NO transcript
+  // GONE (the chain dropped it — the witness; not gone within 10 s ⇒ the stall did not form: a red by name, r5874). THE RELEASE's SCENE
+  // (the read record has no transcript): it is that record, and the held read answers null (RED CONTROL). THIS SCENE (its transcript
+  // there, a sentinel without one): the sentinel dropped, the read record read back whole — whatever the chain's order
+  const heldRead = async (W, key, gone) => { await W.kept('codex:no-such-thread'); const t0 = Date.now(); while (fs.existsSync(gone) && Date.now() - t0 < 10000) await tick(20); return { formed: !fs.existsSync(gone), rec: await W.kept(key) }; };
+  {
+    const R = readerWorld(), rf = R.ended('codex', 'thr-ra', NONE_READ, { transcript: false });
+    const hr = await quietly(() => heldRead(R, 'codex:thr-ra', rf));
+    if (!hr.formed) ok(false, '⑦ PLACED: the stall did not form — the chain left the record with no transcript in place for 10 s, so the release\'s read is not judged (r5874: a red by name)', hr);
+    else ok(hr.rec === null, '⑦ RED CONTROL (the release\'s scene, placed at will): the read held until the chain dropped the ended record of a conversation with no transcript answers null — 5edd5b665\'s UTC first try, made at will', hr);
+    const S = readerWorld(), sa = S.ended('codex', 'thr-sa', NONE_READ), sz = S.ended('codex', 'thr-sz', NONE_READ, { transcript: false });
+    const hs = await quietly(() => heldRead(S, 'codex:thr-sa', sz));
+    if (!hs.formed) ok(false, '⑦ PLACED: the stall did not form — the chain left the sentinel (no transcript) in place for 10 s (r5874: a red by name)', hs);
+    else ok(!!hs.rec && hs.rec.meta.stopReason === 'ended' && hs.rec.meta.endFacts.queueRead === true && fs.existsSync(sa),
+      '⑦ PLACED (the same stall, this scene): the chain ran in the window (the sentinel with no transcript dropped) and the record of a conversation whose transcript is here is read back whole, its file kept', { formed: hs.formed, rec: hs.rec && hs.rec.meta });
+  }
   // THE ONE SHARED LEG (主开发 15:19Z — the same bytes in piece 3's suite): a sidecar holding a goal and NO status, through piece 3's
   // REAL writer (boot-restore endFactsBefore + keepEnded) ⇒ the record's goalStatus says active ⇒ the verdict refuses on codex
   {
