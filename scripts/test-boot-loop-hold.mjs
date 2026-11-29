@@ -38,8 +38,11 @@
 //     (probe-pending, alive), none retired; once the questions answer again the re-probe settles all N alive.
 //   ⑥ RED CONTROL: the pre-fix pair (runChild settles only in execFile's callback, no cap) over the same fakes ⇒ no
 //     listener within 40 s.
+//   THE CLOCK's OWN LEG (r5864): the clock never writes on the loop it measures — its record is written by a worker thread;
+//     a counter loaded before it counts the main thread's writes of the clock's files (0 in an idle probe and in every
+//     measured boot); RED: the release's clock, verbatim (its record written and renamed on that loop every 250 ms).
 // Run: node scripts/test-boot-loop-hold.mjs   (BOOT_SHAPE_SCALE=0.3 for a lighter shape; BOOT_SESSIONS=13)
-import { execSync, spawn } from 'node:child_process';
+import { execSync, spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import { performance } from 'node:perf_hooks';
 import path from 'node:path';
@@ -105,7 +108,29 @@ const VNC = await vncEnv();
 // carries the main thread's CPU in it and its run-queue wait (schedstat's 2nd field, ns; read by pread — never a reopen);
 // every gap ≥ 20 ms is kept, so the listen tick is measured even when it is short
 const PRELOAD = path.join(OUT, 'clock.cjs');
+// r5864 (lane hub-loop-stalls, 主开发 r5938; its twin in test-boot-resume-shape): THE CLOCK NEVER WRITES ON THE LOOP IT MEASURES. The
+// release's clock wrote and renamed its record ON THE SERVER's MAIN THREAD every 250 ms — inside the very gaps this suite judges (its
+// law: no gap ≥ 250 ms over the boot). Now the main thread only MEASURES and posts its new gaps and the delay histogram's max to a
+// worker thread every 250 ms; the worker keeps the record and writes it at each message, off the loop. The record's form is the same
+const CLOCK_WORKER = "const { parentPort, workerData } = require('worker_threads'); const fs = require('fs');"
+  + " const st = { origin: workerData.origin, first: null, gaps: [], eldMax: 0 };"
+  + " parentPort.on('message', (m) => { if (m && m.first != null) st.first = m.first; if (m && m.eldMax != null) st.eldMax = m.eldMax; for (const g of (m && m.gaps) || []) st.gaps.push(g);"
+  + " try { fs.writeFileSync(workerData.out + '.tmp', JSON.stringify(st)); fs.renameSync(workerData.out + '.tmp', workerData.out); } catch { } });";
 fs.writeFileSync(PRELOAD, `if (require('worker_threads').isMainThread) { // a Worker inherits -r: its own clock would overwrite the main thread's
+const { performance, monitorEventLoopDelay } = require('perf_hooks'); const fs = require('fs'); const { Worker } = require('worker_threads');
+const out = process.env.BOOT_GATE_OUT, pend = []; let last = performance.now(), first = null;
+let sfd = -1; try { sfd = fs.openSync('/proc/thread-self/schedstat', 'r'); } catch { }
+const sb = Buffer.alloc(96), facts = () => { const c = process.threadCpuUsage(); let w = null; if (sfd >= 0) { try { const n = fs.readSync(sfd, sb, 0, 96, 0); w = Number(sb.toString('latin1', 0, n).split(' ')[1]) / 1e6; } catch { } } return { cpu: (c.user + c.system) / 1000, wait: w }; };
+let lastF = facts();
+const h = monitorEventLoopDelay({ resolution: 10 }); h.enable();
+setInterval(() => { const t = performance.now(), f = facts(); if (first === null) first = Math.round(t); else if (t - last - 10 >= 20) pend.push({ at: Math.round(last), ms: Math.round(t - last - 10), cpu: Math.round(f.cpu - lastF.cpu), wait: f.wait == null || lastF.wait == null ? null : Math.round(f.wait - lastF.wait) }); last = t; lastF = f; }, 10).unref();
+const w = new Worker(${JSON.stringify(CLOCK_WORKER)}, { eval: true, workerData: { out, origin: performance.timeOrigin } }); w.unref();
+setInterval(() => { w.postMessage({ first, gaps: pend.splice(0), eldMax: Math.round(h.max / 1e6) }); }, 250).unref();
+}
+`);
+// the release's clock, verbatim — THE RED of the clock's own leg
+const RELEASE_CLOCK = path.join(OUT, 'clock-release.cjs');
+fs.writeFileSync(RELEASE_CLOCK, `if (require('worker_threads').isMainThread) { // a Worker inherits -r: its own clock would overwrite the main thread's
 const { performance, monitorEventLoopDelay } = require('perf_hooks'); const fs = require('fs');
 const out = process.env.BOOT_GATE_OUT, gaps = []; let last = performance.now(), first = null;
 let sfd = -1; try { sfd = fs.openSync('/proc/thread-self/schedstat', 'r'); } catch { }
@@ -116,6 +141,19 @@ setInterval(() => { const t = performance.now(), f = facts(); if (first === null
 setInterval(() => { try { fs.writeFileSync(out + '.tmp', JSON.stringify({ origin: performance.timeOrigin, first, gaps, eldMax: Math.round(h.max / 1e6) })); fs.renameSync(out + '.tmp', out); } catch { } }, 250).unref();
 }
 `);
+// THE COUNTER (the leg's own instrument, loaded before the clock): every write / rename / append / open of the clock's files on the MAIN
+// THREAD counted in a shared integer; a worker of its own writes the count beside the record every 250 ms (off the loop; there under a SIGKILL)
+const COUNTER_WORKER = "const { workerData } = require('worker_threads'); const fs = require('fs'); const n = new Int32Array(workerData.sab);"
+  + " const put = () => { try { fs.writeFileSync(workerData.file, String(Atomics.load(n, 0))); } catch { } }; put(); setInterval(put, 250);";
+const COUNTER = path.join(OUT, 'clock-counter.cjs');
+fs.writeFileSync(COUNTER, `if (require('worker_threads').isMainThread && process.env.BOOT_GATE_OUT) {
+const fs = require('fs'), { Worker } = require('worker_threads');
+const out = process.env.BOOT_GATE_OUT, sab = new SharedArrayBuffer(4), n = new Int32Array(sab);
+for (const k of ['writeFileSync', 'renameSync', 'appendFileSync', 'openSync']) { const o = fs[k]; fs[k] = function (p, ...a) { if (typeof p === 'string' && p.startsWith(out)) Atomics.add(n, 0, 1); return o.call(this, p, ...a); }; }
+new Worker(${JSON.stringify(COUNTER_WORKER)}, { eval: true, workerData: { sab, file: out + '.mainwrites' } }).unref();
+}
+`);
+const mainWritesOf = (out) => { try { return Number(fs.readFileSync(out + '.mainwrites', 'utf8')); } catch { return null; } };
 const CONTROL = path.join(OUT, 'control.cjs');
 fs.writeFileSync(CONTROL, `const { performance, monitorEventLoopDelay } = require('perf_hooks'); const fs = require('fs');
 const out = process.argv[2], gaps = []; let last = performance.now();
@@ -127,11 +165,22 @@ setInterval(save, 250); process.on('SIGTERM', () => { save(); process.exit(0); }
 // THE SAME-BOX CONTROL: an idle node process on the same 10 ms clock (gaps in absolute ms) — the whole box held shows here
 const ctlStart = (tag) => { ctl = spawn(process.execPath, [CONTROL, path.join(OUT, `control-${tag}.json`)], { stdio: 'ignore' }); };
 const ctlStop = async (tag) => { const p = ctl; ctl = null; if (!p) return null; p.kill('SIGTERM'); await Promise.race([new Promise((r) => (p.exitCode !== null ? r() : p.once('exit', r))), sleep(5000)]); try { return JSON.parse(fs.readFileSync(path.join(OUT, `control-${tag}.json`), 'utf8')); } catch { return null; } };
+// r5864: THE CLOCK's OWN LEG — in a process that loads it, an idle script of 1.4 s: 0 writes of its files on the main thread, its record
+// there (written by its worker); RED: the release's clock, verbatim — written and renamed on the loop it measures, counted
+{
+  const IDLE = path.join(OUT, 'clock-idle.cjs'); fs.writeFileSync(IDLE, "const fs = require('fs'), out = process.env.BOOT_GATE_OUT, t0 = Date.now(); // its own end (a clock's 10 ms interval may hold it): 1.4 s and both files there, or 15 s\n"
+    + "setInterval(() => { const t = Date.now() - t0; if ((t >= 1400 && fs.existsSync(out) && fs.existsSync(out + '.mainwrites')) || t >= 15000) process.exit(0); }, 50);\n");
+  const probe = (form, tag) => { const out = path.join(OUT, `clock-probe-${tag}.json`); const r = spawnSync(process.execPath, ['-r', COUNTER, '-r', form, IDLE], { env: { PATH: process.env.PATH, HOME, BOOT_GATE_OUT: out }, timeout: 20000 }); let rec = null; try { rec = JSON.parse(fs.readFileSync(out, 'utf8')); } catch { } return { code: r.status, writes: mainWritesOf(out), rec, err: String(r.stderr || '').slice(-300) }; };
+  const cur = probe(PRELOAD, 'cure'), rel = probe(RELEASE_CLOCK, 'release');
+  check(`the clock's own leg (r5864): in a process it measures, its record is written OFF that process's loop — ${cur.writes} write(s) of its files on the main thread, its record there (first ${cur.rec && cur.rec.first}, eldMax ${cur.rec && cur.rec.eldMax})`,
+    cur.code === 0 && cur.writes === 0 && !!cur.rec && cur.rec.first != null && Array.isArray(cur.rec.gaps) && Number.isFinite(cur.rec.origin) && Number.isFinite(cur.rec.eldMax), cur);
+  check(`CONTROL (the release's clock, verbatim): its record written and renamed ON the loop it measures — ${rel.writes} write(s) of its files on the main thread in 1.4 s — red`, rel.code === 0 && rel.writes >= 3, rel);
+}
 const logFd = fs.openSync(path.join(OUT, 'server.log'), 'a');
 const boot = (tag, extra = {}, clock = true) => {
   const env = { ...process.env, ...VNC, HOME, PORT: String(PORT), VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '', VIBESPACE_CHANGELOG_FIXTURE_DIR: FIX, BOOT_GATE_OUT: path.join(OUT, `clock-${tag}.json`), ...extra };
   fs.writeSync(logFd, `\n==== boot ${tag} ====\n`);
-  srv = spawn(process.execPath, [...(clock ? ['-r', PRELOAD] : []), 'server.js'], { cwd: wt, env, stdio: ['ignore', logFd, logFd] });
+  srv = spawn(process.execPath, [...(clock ? ['-r', COUNTER, '-r', PRELOAD] : []), 'server.js'], { cwd: wt, env, stdio: ['ignore', logFd, logFd] });
   return srv;
 };
 const stop = async (sig = 'SIGTERM') => { const p = srv; srv = null; if (!p) return; p.kill(sig); await Promise.race([new Promise((r) => (p.exitCode !== null || p.signalCode ? r() : p.once('exit', r))), sleep(15000)]); try { p.kill('SIGKILL'); } catch { } };
@@ -349,5 +398,8 @@ console.log('⑥ RED control: the pre-fix pair (runChild settles only in its cal
   check(`the pre-fix pair has NO listener within 40 s (RED): ${listened ? 'it listened at ' + ms4 + ' ms' : 'none at ' + ms4 + ' ms'}${/worker pool up/.test(log4) ? ' — its log ends past `[safe-fs] worker pool up`, the incident\'s last line' : ''}`, !listened && ms4 >= 40000 && !/running at http/.test(log4));
 }
 
+// r5864: the clock never wrote on the SERVER's loop — every measured boot's count (its counter's own file, written off the loop)
+{ const counts = fs.readdirSync(OUT).filter((f) => /^clock-.*\.json\.mainwrites$/.test(f) && !/^clock-probe-/.test(f)).map((f) => [f.replace(/^clock-|\.json\.mainwrites$/g, ''), mainWritesOf(path.join(OUT, f.replace(/\.mainwrites$/, '')))]);
+  check(`the clock never wrote on the server's loop (r5864): ${counts.length} measured boot(s) — ${counts.map(([t, n]) => `${t} ${n}`).join(' · ')}`, counts.length > 0 && counts.every(([, n]) => n === 0), counts); }
 console.log(failed ? `\n${failed} FAILED (${passed} passed)` : `\nALL PASS (${passed})`);
 process.exit(failed ? 1 : 0);
