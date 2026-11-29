@@ -23,8 +23,9 @@
 //                          truthiness, never a red (a present function there is an existence check); a promise is counted
 //                          and noted once per call site, at the moment, on stderr («NOTE … a promise handed as an && gate at
 //                          <file:line>»), never a ✗ — never after the suite's closing line.
-//   unmarkedHelpers / bareAssertThrows (r5674) → a failing leg that prints no line the gate counts (see their block below).
-// test-ci-gate-tiers §7b runs both over every script: no swapped call anywhere, and the inline helpers without the guard
+//   unmarkedHelpers / bareAssertThrows (r5674), unmarkedCrashLines (r6024) → a failing leg or a crash that prints no line the gate
+//                          counts (see their blocks below).
+// test-ci-gate-tiers §7b runs them and the swap census over every script: no swapped call anywhere, and the inline helpers without the guard
 // only ever fall (a new suite imports this file). PURE: no I/O beyond the console in checker(), verdictOf() and gateOf().
 
 export function checker({ log = (l) => console.log(l), err = (l) => console.error(l), exit = (c) => process.exit(c), whole = false } = {}) {
@@ -195,6 +196,122 @@ export function bareAssertThrows(src) {
     if (/['"`][^'"`\n]*✗/.test(block) && /process\.exitCode\s*=\s*1\b|process\.exit\(\s*1\s*\)|\bthrow\b/.test(block)) return null;
   }
   return { line: lineOf(s, code[0].index) };
+}
+
+// r6024 (主开发, lane bl-ci, 2026-11-29) THE CRASH LINE — the third shape of a red with no line by name: a suite's catch that counts a red
+// and prints a line of its own, but not one the gate counts (test-login-expiry printed «  x BROWSER: … could not run»,
+// test-graduate-dial «HARNESS THREW:», test-ui-scale «HARNESS ERROR:», test-desktop-app-notify «npm run build:bundles failed …»):
+//   unmarkedCrashLines(src) → every catch block of the text — a `catch {` statement or a `.catch((e) => {` callback, IN CODE (a catch
+//                           inside a string or a template is a generated child's, its line the child's protocol; inside a comment, no
+//                           catch) — whose CODE (its comments and the words of its literals blanked: a «leg (» in a comment exempts
+//                           nothing) counts a red (fail++ / failed++ / bad++ or += 1, process.exitCode = 1–9, process.exit(1–9)) and
+//                           prints a literal first (console.log / error / warn, process.stdout / stderr.write handed a string or
+//                           template), calls no helper of HELPER_NAMES (that helper's own line is unmarkedHelpers' to read), and whose
+//                           literals hold none that begins with «✗» and a space (or «✗» closing a console argument: the console puts
+//                           the space) — the gate's red reader counts /^\s*✗ /: [{ line, text }]. test-ci-gate-tiers §7b runs it over
+//                           the suites. Its limits, said: a catch that prints only the error (a stack, no line of its own), a print
+//                           through a function of another name, an exit through a wrapper (die(1), end(1)), a `.catch(function …`, a
+//                           callback with no braces (`.catch((e) => console.error(…))`), a destructured catch (`catch ({ message })`),
+//                           a block over 20 000 characters, a catch written inside a template's ${…}, and an uncaught throw are not read;
+//                           a mark chosen inside a ${…} (`${bad ? '✗' : '✓'} …`) is read as no mark — a loud false count, none today.
+const CATCH_RE = /(?<![\w$.])catch\s*(?:\(\s*[\w$]*\s*\))?\s*\{|\.catch\(\s*(?:async\s*)?(?:\(\s*[\w$]*\s*\)|[\w$]+)\s*=>\s*\{/g;
+const CRASH_RED_RE = /\b(?:fail(?:ed|s|ures?)?|bad)\s*(?:\+\+|\+=\s*1\b)|\+\+\s*(?:fail(?:ed|s|ures?)?|bad)\b|process\.exitCode\s*=\s*[1-9]|process\.exit\(\s*[1-9]/;
+const PRINT_LIT_RE = /(?:console\.(?:log|error|warn)|process\.std(?:out|err)\.write)\s*\(\s*(?=['"`])/;
+const MARKED_LIT_RE = /['"`](?:[ \t]|\\n)*✗(?:[ \t]|['"`]\s*,)/;
+const HELPER_CALL_RE = new RegExp(`(?<![\\w$.])(?:${NAMES_ALT})\\s*\\(`);
+export function unmarkedCrashLines(src) {
+  const s = String(src || ''), out = [];
+  if (!s.includes('catch')) return out;
+  let spans = null;
+  for (const m of s.matchAll(CATCH_RE)) {
+    const parts = callArgs(s, m.index + m[0].length, Infinity);   // callArgs reads to the first closer at depth 0 — for a block, its `}`
+    if (!parts) continue;
+    const b = parts.join('\n,');   // a line break before each top-level comma: a // comment that ended a part ends where it ended
+    if (!CRASH_RED_RE.test(b) || !PRINT_LIT_RE.test(b)) continue;   // the cheap test first: no red or no print in the raw text, none in its code
+    const code = blankLiterals(b, false), words = blankLiterals(b, true);
+    if (!CRASH_RED_RE.test(code) || HELPER_CALL_RE.test(code) || MARKED_LIT_RE.test(words)) continue;
+    const p = PRINT_LIT_RE.exec(code);
+    if (!p) continue;
+    spans = spans || literalSpans(s);   // ONE walk of the text, at its first candidate
+    if (inSpan(spans, m.index)) continue;
+    out.push({ line: lineOf(s, m.index), text: b.slice(p.index + p[0].length, p.index + p[0].length + 60) });
+  }
+  return out;
+}
+
+// THE LITERAL WALK (r6024): every string, template, comment and regex of a text, in order, as [start, end] (end = its last character),
+// read as callArgs reads them — a `/` after an operator or a keyword opens a regex, and a COMMENT LEAVES THE CHARACTER BEFORE IT AS IT
+// WAS (`ok(/* a fence */ /^```/m…` is a regex after «(»); a template's ${…} is walked as code (its regexes, comments and nested literals
+// read the same way) to the `}` that closes it. A quote that never closes on its line, a template that never closes, or a regex that
+// never does is read as no literal, and the walk goes on at the next character. One pass, linear in the text.
+const LW_REGEX_AFTER = /[(,=:[!&|?{};+\-*%<>~^]/, LW_KW = /(?:^|[^\w$])(?:return|typeof|case|in|of|delete|void|throw|new|else|do|yield|await)\s*$/;
+function lwClose(s, k) {   // the last character of the string / template opening at k, or -1
+  const q = s[k], n = s.length;
+  for (k++; k < n; k++) {
+    const c = s[k];
+    if (c === '\\') { k++; continue; }
+    if (c === q) return k;
+    if (c === '\n' && q !== '`') return -1;
+    if (q === '`' && c === '$' && s[k + 1] === '{') { k = lwWalk(s, k + 2, -1, null); if (k >= n) return -1; }
+  }
+  return -1;
+}
+function lwLit(s, k, prev) {   // the last character of the literal, comment or regex opening at k (prev: the code character before), or -1
+  const c = s[k], n = s.length;
+  if (c === "'" || c === '"' || c === '`') return lwClose(s, k);
+  if (c !== '/') return -1;
+  if (s[k + 1] === '/') { const e = s.indexOf('\n', k); return e < 0 ? n - 1 : e; }
+  if (s[k + 1] === '*') { const e = s.indexOf('*/', k + 2); return e < 0 ? n - 1 : e + 1; }
+  if (!(LW_REGEX_AFTER.test(prev) || (/[a-z]/.test(prev) && LW_KW.test(s.slice(Math.max(0, k - 12), k))))) return -1;
+  let j = k + 1, cls = false;
+  for (; j < n; j++) { const e = s[j]; if (e === '\\') { j++; continue; } if (e === '\n') return -1; if (cls) { if (e === ']') cls = false; continue; } if (e === '[') cls = true; else if (e === '/') break; }
+  if (j >= n) return -1;
+  while (/[a-z]/i.test(s[j + 1] || '')) j++;
+  return j;
+}
+// walks code from k: with stop ≥ 0 up to `stop`, each literal's span pushed (one that reaches `stop` or past it is pushed and ends the
+// walk); with stop = -1 to the `}` that closes a template's ${ (its index; the text's length when none does)
+function lwWalk(s, k, stop, spans) {
+  const n = s.length; let prev = stop < 0 ? '{' : ';', d = 0;
+  for (; k < n && (stop < 0 || k < stop); k++) {
+    const c = s[k];
+    if (/\s/.test(c)) continue;
+    const e = lwLit(s, k, prev);
+    if (e >= 0) {
+      if (spans) spans.push([k, e]);
+      if (stop >= 0 && e >= stop) return k;
+      const comment = c === '/' && (s[k + 1] === '/' || s[k + 1] === '*');
+      k = e; if (!comment) prev = 'x';
+      continue;
+    }
+    if (stop < 0) { if (c === '{') d++; else if (c === '}') { if (!d) return k; d--; } }
+    prev = c;
+  }
+  return stop < 0 ? n : k;
+}
+/** Every literal / comment / regex of the text as [start, end], in order, up to `stop` (the last one may reach past it). */
+export function literalSpans(src, stop = Infinity) {
+  const s = String(src || ''), spans = [];
+  lwWalk(s, 0, Math.min(Math.max(0, stop), s.length), spans);
+  return spans;
+}
+const inSpan = (spans, at) => {   // is `at` inside one of the spans (sorted, disjoint)? — a binary search
+  let lo = 0, hi = spans.length - 1, i = -1;
+  while (lo <= hi) { const mid = (lo + hi) >> 1; if (spans[mid][0] < at) { i = mid; lo = mid + 1; } else hi = mid - 1; }
+  return i >= 0 && spans[i][1] >= at;
+};
+/** Is offset `at` in CODE — not inside a string, a template, a comment or a regex? (one walk up to it) */
+export function codeAt(src, at) { const s = String(src || ''); return !inSpan(literalSpans(s, at), Math.min(Math.max(0, at), s.length)); }
+/** The text with every comment blanked and, unless keepWords, every literal's own characters blanked (its quotes kept) — the same length,
+ *  its line breaks kept, so an index in it is an index in the text. */
+export function blankLiterals(src, keepWords = false) {
+  const s = String(src || ''), out = s.split('');
+  for (const [a, e] of literalSpans(s)) {
+    const comment = s[a] === '/' && (s[a + 1] === '/' || s[a + 1] === '*');
+    if (!comment && keepWords) continue;
+    for (let i = comment ? a : a + 1; i <= (comment ? e : e - 1); i++) if (out[i] !== '\n') out[i] = ' ';
+  }
+  return out.join('');
 }
 
 // The top-level arguments of a call whose `(` sits just before `i`: string, template (with ${…}), regex and comment aware —

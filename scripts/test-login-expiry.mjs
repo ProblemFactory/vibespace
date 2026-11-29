@@ -1355,7 +1355,7 @@ console.log('— §7 the chip at 375x667 (headless chrome)');
       ck('BROWSER: no JS error while rendering', jsErrors.length === 0);
       try { sock.close(); } catch { }
     } catch (e) {
-      fail++; console.error('  x BROWSER: the 375x667 measurement could not run - ' + e.message);
+      fail++; console.error('  ✗ BROWSER: the 375x667 measurement could not run - ' + e.message);
     } finally {
       try { chrome.kill('SIGKILL'); } catch { }
       try { fs.rmSync(dir, { recursive: true, force: true }); } catch { }
@@ -1454,7 +1454,7 @@ console.log('— §8 the LAPSED chip at the owner\'s width (1000 px panel, zh, h
       ck('BROWSER §8: no JS error while rendering', jsErrors.length === 0);
       try { sock.close(); } catch { }
     } catch (e) {
-      fail++; console.error('  x BROWSER §8: the lapsed-chip measurement could not run - ' + e.message);
+      fail++; console.error('  ✗ BROWSER §8: the lapsed-chip measurement could not run - ' + e.message);
     } finally {
       try { chrome.kill('SIGKILL'); } catch { }
       try { fs.rmSync(dir, { recursive: true, force: true }); } catch { }
@@ -1578,7 +1578,7 @@ console.log('— §9 the account rows at the owner\'s PHONE width (215 / 180 px,
       ck('BROWSER §9: no JS error while rendering', jsErrors.length === 0 || console.error('    ' + jsErrors.join('\n    ')));
       try { sock.close(); } catch { }
     } catch (e) {
-      fail++; console.error('  x BROWSER §9: the narrow-row measurement could not run - ' + e.message);
+      fail++; console.error('  ✗ BROWSER §9: the narrow-row measurement could not run - ' + e.message);
     } finally {
       try { chrome.kill('SIGKILL'); } catch { }
       try { fs.rmSync(dir, { recursive: true, force: true }); } catch { }

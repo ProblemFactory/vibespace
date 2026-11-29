@@ -345,7 +345,7 @@ console.log('\n§7b a leg never passes by its name: no swapped call anywhere, on
   const self = path.basename(fileURLToPath(import.meta.url));
   const dir = path.join(REPO, 'scripts');
   const files = [...fs.readdirSync(dir).filter((f) => f.endsWith('.mjs') && f !== self), ...fs.readdirSync(path.join(dir, 'lib')).filter((f) => f.endsWith('.mjs')).map((f) => 'lib/' + f)];
-  let defs = 0; const unguarded = [], swapped = [], perFile = {}, unmarked = [], bareThrows = [];   // r5674: the two shapes of a red with no line
+  let defs = 0; const unguarded = [], swapped = [], perFile = {}, unmarked = [], bareThrows = [], crashLines = [];   // r5674: the two shapes of a red with no line; r6024 the third
   for (const f of files) {
     const src = fs.readFileSync(path.join(dir, f), 'utf-8'), d = C.helperDefs(src);
     defs += d.length;
@@ -353,6 +353,7 @@ console.log('\n§7b a leg never passes by its name: no swapped call anywhere, on
     for (const c of C.swappedCalls(src, d)) swapped.push(`${f}:${c.line} (a ${c.order} helper, :${c.defLine}) ${c.text.slice(0, 90)}`);
     for (const u of C.unmarkedHelpers(src, d)) unmarked.push(`${f}:${u.line} (its ${u.name} prints «${u.word}»)`);
     const bt = /^test-[\w.-]+\.mjs$/.test(f) ? C.bareAssertThrows(src) : null; if (bt) bareThrows.push(`${f}:${bt.line}`);   // suites only: a tool's own assert is no suite's red
+    if (/^test-[\w.-]+\.mjs$/.test(f)) for (const x of C.unmarkedCrashLines(src)) crashLines.push(`${f}:${x.line} (it prints ${x.text.split('\n')[0].slice(0, 40)}…)`);   // r6024: suites only
   }
   ok(files.length > 1000 && defs > 900, `${files.length} scripts read, ${defs} inline ${C.HELPER_NAMES.join(' / ')} helpers found (non-vacuous; this file exempts itself)`);
   ok(swapped.length === 0, `no call hands its own helper a string where the condition goes${swapped.length ? ' — ' + swapped.slice(0, 12).join(' · ') : ''}`);
@@ -361,6 +362,9 @@ console.log('\n§7b a leg never passes by its name: no swapped call anywhere, on
   // run read test-path-field-chrome so). THE COUNT IS ZERO and may not rise: each one is named
   ok(unmarked.length === 0, `no inline helper prints a failure without the gate's «✗» (${unmarked.length})${unmarked.length ? ' — ' + unmarked.join(' · ') : ''}`);
   ok(bareThrows.length === 0, `no suite's red is a bare node:assert throw with no marked line (${bareThrows.length})${bareThrows.length ? ' — ' + bareThrows.join(' · ') : ''}`);
+  // r6024 THE CRASH LINE: a suite's catch that counts a red and prints its own line prints it with the mark (test-login-expiry, test-graduate-dial,
+  // test-ui-scale and test-desktop-app-notify did not) — the count is ZERO and may not rise
+  ok(crashLines.length === 0, `no suite's catch counts a red and prints a crash line without the gate's «✗» (${crashLines.length})${crashLines.length ? ' — ' + crashLines.join(' · ') : ''}`);
   const added = Object.entries(perFile).filter(([f, ls]) => ls.length > (LISTED[f] || 0)), fell = Object.keys(LISTED).filter((f) => (perFile[f] || []).length < LISTED[f]);
   ok(LIST_READ && added.length === 0, `the inline helpers without the swap guard only fall (${unguarded.length} in ${Object.keys(perFile).length} files, the list ${Object.values(LISTED).reduce((a, b) => a + b, 0)})${added.length ? ' — ADDED by ' + added.map(([f, ls]) => `${f}:${ls.join(',')} (import { checker } from './lib/check.mjs', or give the helper a guard line — if (typeof c !== 'boolean') throw new TypeError(…); on purpose: "${f}": ${ls.length} in scripts/fixtures/unguarded-helpers.json)`).join(' · ') : ''}`);
   if (fell.length) console.log(`    (${fell.length} listed file(s) no longer carry an unguarded helper — not red; drop their rows when convenient: ${fell.slice(0, 8).join(', ')}${fell.length > 8 ? ', …' : ''})`);
@@ -388,6 +392,47 @@ console.log('\n§7b a leg never passes by its name: no swapped call anywhere, on
     ok(!!C.bareAssertThrows(thrown) && C.bareAssertThrows(thrown).line === 2 && C.bareAssertThrows(caught) === null && C.bareAssertThrows(unused) === null
       && !!C.bareAssertThrows(awaited) && !!C.bareAssertThrows(named) && !!C.bareAssertThrows(greenCatch) && !!C.bareAssertThrows(early),
       'RED CONTROL (a throw with no line): a suite that calls node:assert — a statement, awaited, after an if, by a named import — with no catch after its last call printing «✗» AND setting the exit is counted at its first call; a catch that prints but leaves the run green, or one before the calls, exempts nothing; the same throw caught and marked is not counted, nor an import never called'); }
+  // r6024's census over planted texts, a RED CONTROL PER SHAPE: a catch that counts a red and prints its own line unmarked is counted — the
+  // shapes the four suites carried, and the other spellings of a red and a print — and its marked form is not; a catch in a string (a
+  // generated child's) or a comment, one handing its failure to a helper, printing only the error or counting no red is not. THE WALK's
+  // CONTROLS BITE (the read round's M1 / M2): each quote below has a partner that swallows the catch when misread — a ${…} holding a quote,
+  // a brace and a backtick; a regex holding a quote; a regex holding backticks right after a comment
+  { const X = (w) => `try {\n  run();\n} catch (e) {\n  fail++; console.error('  ${w} BROWSER: could not run - ' + e.message);\n}\n`;
+    const lines = (s) => C.unmarkedCrashLines(s).map((x) => x.line).join();
+    const thrown = "try { run(); } catch(e){ console.log('HARNESS THREW:', e.message); fail++; }\n";
+    const exited = "try {\n  run();\n} catch (e) {\n  console.error('HARNESS ERROR:', e.message);\n  process.exit(1);\n}\n";
+    const cb = "main().catch((e) => { console.error(`setup failed:\\n${e.message}`); process.exitCode = 1; });\n";
+    const child = "const probe = `(async () => { x(); })().catch((e) => { console.log('@@' + e.message); process.exit(1); });\n`;\n";
+    const tplSync = "const t = `a ${'}`'} c`;\ntry { y(); } catch (e) { fail++; console.log(`crash ${e.message}`); }\n";
+    const reSync = "const r = /it's/; try { y(); } catch (e) { fail++; console.log('crash ' + e.message); }\n";
+    const commentRe = "ok(/* a fence */ /^```/m.test(s), 'fenced');\ntry { go(); } catch (e) { fail++; console.log(`crash: ${e.message}`); }\n";
+    const commented = "// a comment's catch (e) { fail++; console.log('no'); }\n";
+    const escQ = "const q = 'it\\'s'; try { y(); } catch (e) { fail++; console.log('crash ' + e.message); }\n", reCls = "const r = /[/']/; try { y(); } catch (e) { fail++; console.log('crash ' + e.message); }\n";
+    const division = "const h = w / 2, q = '/'; try { y(); } catch (e) { fail++; console.log('crash ' + e.message); }\n";
+    const commaJoin = "try { y(); } catch (e) { const why = e.message // the reason\n  , n = ++fail; console.log('HARNESS: ' + why); }\n";
+    const wordsComment = "try { y(); } catch (e) { // the leg (r6024) crashed\n  fail++; console.log('HARNESS THREW: ' + e.message); }\n";
+    const wordsLiteral = "try { y(); } catch (e) { fail++; console.log('ok (' + e.message + ') crashed'); }\n";
+    const asyncE = "x().catch(async e => { failed++; process.stderr.write('setup: ' + e.message + '\\n'); });\n";
+    const bare = "try { a(); } catch { bad += 1; console.warn('broke'); }\n", exit2 = "try { a(); } catch (e) { console.error('boom'); process.exit(2); }\n";
+    const markNoSpace = "try { a(); } catch (e) { fail++; console.log('✗' + e.message); }\n", markArg = "try { a(); } catch (e) { fail++; console.log('✗', e.message); }\n";
+    const helper = "try { run(); } catch (e) { ok(false, 'it threw ' + e.message); console.log('\\nFAILED'); process.exit(1); }\n";
+    const stack = "try { run(); } catch (e) { console.error(e); process.exit(1); }\n", quiet = "try { run(); } catch (e) { console.log('skipped: ' + e.message); }\n";
+    ok(lines(X('x')) === '3' && lines(X('✗')) === '' && lines(thrown) === '1' && lines(thrown.replace("'HARNESS", "'  ✗ HARNESS")) === '' && lines(exited) === '3' && lines(exited.replace("'HARNESS", "'✗ HARNESS")) === ''
+      && lines(cb) === '1' && lines(asyncE) === '1' && lines(bare) === '1' && lines(exit2) === '1' && lines(markNoSpace) === '1' && lines(markArg) === ''
+      && lines(child) === '' && lines(child.slice(child.indexOf('`') + 1, child.lastIndexOf('`'))) === '1' && lines(commented) === ''
+      && lines(helper) === '' && lines(stack) === '' && lines(quiet) === '',
+      'RED CONTROL (the crash line): a catch that counts a red (fail++, failed++, bad += 1, exit(1) or (2), exitCode = 1) and prints its own line (log / error / warn / stderr.write) without «✗ » is counted at its catch — a statement with or without its parameter, a .catch callback, async — and its marked form is not («✗» with no space after it is no mark: the gate reads /^\\s*✗ /); the same catch inside a template (a generated child\'s) or a comment is not, nor one handing its failure to a helper, printing only the error, or counting no red');
+    ok(lines(tplSync) === '2' && lines(reSync) === '1' && lines(commentRe) === '2' && lines(escQ) === '1' && lines(reCls) === '1' && lines(division) === '1' && lines(commaJoin) === '1'
+      && lines(wordsComment) === '1' && lines(wordsLiteral) === '1'
+      && C.codeAt(child, child.indexOf('.catch')) === false && C.codeAt(reSync, reSync.indexOf('catch')) === true && C.codeAt(commentRe, commentRe.indexOf('catch')) === true,
+      'RED CONTROL (the walk, each part able to fail): a template\'s ${…} holding a quote, a brace and a backtick, a regex holding a quote, a regex of backticks right after a comment, an escaped quote, a regex whose class holds a slash and a quote, and a division before a quoted slash leave the catch after them in code (a walk that skips ${…}, ends it at its first brace, reads no regex, forgets the character before a comment, skips no escape, reads no class, or reads a division as a regex puts it inside a literal); a // comment before a top-level comma of the block ends at its line; codeAt says the same; a helper\'s name in a comment or in a literal\'s words exempts nothing');
+    // THE REAL TEXTS (the read round's S2): each cured suite, its cure undone in memory, is counted once per undone line — the walk over
+    // the whole real file stays in step up to its catch (a template's ${…} holding a regex in test-ui-scale once threw an earlier walk off)
+    const UNDO = [['test-login-expiry.mjs', "console.error('  ✗ BROWSER", "console.error('  x BROWSER", 3], ['test-graduate-dial.mjs', "console.log('  ✗ HARNESS THREW:'", "console.log('HARNESS THREW:'", 1],
+      ['test-ui-scale.mjs', "console.error('  ✗ HARNESS ERROR:'", "console.error('HARNESS ERROR:'", 1], ['test-desktop-app-notify.mjs', 'console.error(`  ✗ npm run build:bundles failed', 'console.error(`npm run build:bundles failed', 1]];
+    const undone = UNDO.map(([f, cured, old, k]) => { const txt = fs.readFileSync(path.join(dir, f), 'utf-8'); return { f, k, seen: txt.split(cured).length - 1, now: C.unmarkedCrashLines(txt).length, before: C.unmarkedCrashLines(txt.split(cured).join(old)).length }; });
+    ok(undone.every((x) => x.seen === x.k && x.now === 0 && x.before === x.k),
+      `RED CONTROL (the real texts): each cured suite, its cure undone in memory, is counted once per line, and as it stands not at all — ${undone.map((x) => `${x.f} ${x.before} of ${x.k} undone (${x.seen} found, ${x.now} as it stands)`).join(' · ')}`); }
   ok(kinds(`${K} check = (name, cond, extra) => {\n  if (cond) { passed++; }\n  else { failed++; }\n};\nconst z = !name;\n`) === 'name-first', 'a multi-line body is read to its own closing brace — a later `!name` in the file is not its test');
   ok(kinds(`${K} ok = (c, n) => { if (typeof c !== 'boolean') throw new TypeError('x'); if (c) pass++; };\n`) === 'cond-first+guard' && kinds(`${K} ok = (c, n) => { if (typeof n !== 'string') throw new Error('x'); if (c) pass++; };\n`) === 'cond-first+guard',
     'a guard is a typeof refusal of the condition (≠ boolean) or of the name (≠ string)');

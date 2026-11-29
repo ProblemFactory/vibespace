@@ -60,7 +60,7 @@ try{
   const l2=await req('GET','/api/hosts'); const h2=(l2.json.hosts||[]).find(x=>x.id===hid);
   ck('record is a plain ssh machine again', !!h2 && !h2.graduated && !h2.deviceId);
   const t2=await req('POST',`/api/hosts/${hid}/test`); ck('ssh still works after removal', t2.status===200 && !t2.json?.error, JSON.stringify(t2.json).slice(0,120));
-}catch(e){ console.log('HARNESS THREW:', e.message); fail++; }
+}catch(e){ console.log('  ✗ HARNESS THREW:', e.message); fail++; }
 // B-7a99: THE TUNNEL ENDED, PROVED — THE KILL LAW: only the child this suite spawned and holds (its own handle, a real pid, still
 // running) is signalled, never a pid read from anywhere; its exit is HEARD, then signal 0 to that pid is refused (ESRCH)
 if(tun&&Number.isInteger(tun.pid)&&tun.pid>1){

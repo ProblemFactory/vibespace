@@ -219,6 +219,6 @@ try {
   console.log(failed ? `\n${failed} FAILED` : '\nALL PASS');
   process.exit(failed ? 1 : 0);
 } catch (e) {
-  console.error('HARNESS ERROR:', e.message);
+  console.error('  ✗ HARNESS ERROR:', e.message);
   process.exit(1);
 }
