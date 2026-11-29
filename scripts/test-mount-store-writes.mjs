@@ -29,8 +29,11 @@
 //      W8 r5156 (S1): a machine's removal hands BOTH stores ONE bound (the writer's flushDeadline): a bound already spent lands neither at
 //         the return (each left owed, landed later on the writer) — never one bound a store. RED: the bound not handed down
 //      W9 r5225: the bound STARTS at the removal's first landing: a teardown that outlasts the bound (on the writer's own clock, a push's
-//         remote unmount on an offline machine: off the loop) still leaves BOTH files on disk at the return; the bound was taken after it
-//         (witnessed); the caller hands an EMPTY bound. RED: the bound taken before the awaited teardown — neither file at the return
+//         remote unmount on an offline machine: off the loop) never spends it; the bound was taken after it (witnessed); each file is on
+//         disk at the return or owed only by the bound's own end (its landing returned at the deadline: B-3dbd, the two landings share
+//         ONE bound), and on disk later; the caller hands an EMPTY bound. RED: the bound taken before the awaited teardown — neither file
+//         at the return. PLACED (B-3dbd): a writer with a 200 ms bound, each file's write held 60 % of it (the two past the bound: at
+//         least one owed by its end, whatever the load); its RED CONTROL is the old form («both on disk at the return»), red there
 //   R  THE RATE LEGS — each event repeated N times over a recording writer writes zero or one time. RED each: its gate taken out
 //      R1 port-forwards.json: N dial-ins of a machine with no forward and of one whose forward is live
 //      R2 port-forwards.json: N heal sweeps of a forward that starts while its republish fails (each sweep one 5-min retry)
@@ -326,27 +329,52 @@ try {
   console.log('W9 r5225: the removal\'s one bound starts at its FIRST landing — a slow awaited teardown never spends it');
   {
     const G = 3000, B = Math.round(G / 3), SLOW = B + 200;   // a writer with a small bound (a third of its grace): a teardown of SLOW ms outlasts it
-    const scene = async (MMm, tag) => {
-      const W9w = SW.create({ log: { log: sink, info: sink, warn: sink, error: sink }, workerPath: STAND.path, graceMs: G });
+    // B-3dbd (主开发 r5969): the bound is SHARED by the two landings, so what it cannot cover is left owed BY ITS END — the leg once
+    // judged «both files on disk at the return», which holds only while the first landing's write is quick (red once on the second
+    // test machine's load, UTC zone: the first landing took the bound, the second was owed — the law, not a fault). Each file is now
+    // judged on the FACT: on disk at the return, or its landing returned at the deadline (the writer's own clock) and it lands later.
+    // `slow` = the awaited teardown (0: none); `hold` = a stall PLACED in a file's write on the stand-in thread (its witness: applied)
+    const scene = async (MMm, tag, { slow = SLOW, hold = null, grace = G } = {}) => {
+      const W9w = SW.create({ log: { log: sink, info: sink, warn: sink, error: sink }, workerPath: STAND.path, graceMs: grace });
       try {
         const mw = machineWorld(MMm, W9w, (d) => [pull(1, d), pull(2, d)]), pw = portsWorld(require(path.join(REPO, PF)), W9w, [fwd(1, { hostId: 'host-made' }), fwd(2)]);
         let endAt = null;   // the writer's own clock when the slow teardown ended (the witness that it ran, and when)
-        mw.m._live.set('mm-made1', { teardown: () => new Promise((res) => setTimeout(() => { endAt = W9w._now(); res(); }, SLOW)) });   // a teardown waiting OFF the loop
+        if (slow) mw.m._live.set('mm-made1', { teardown: () => new Promise((res) => setTimeout(() => { endAt = W9w._now(); res(); }, slow)) });   // a teardown waiting OFF the loop
+        if (hold) for (const [b, ms] of Object.entries(hold)) { STAND.clearApplied(b); STAND.hold(b, ms); }   // placed AFTER both worlds stand: only the removal's landings meet it
         const bound = {};
         await mw.m.onMachineUnpaired('host-made', { now: true, bound });
+        const mountsRet = W9w._now();
         pw.pf.onMachineUnpaired('host-made', { now: true, bound });
+        const forwardsRet = W9w._now();
         const atReturn = { mounts: !(bytes(mw.file) || '').includes('"mm-made1"'), forwards: !(bytes(pw.file) || '').includes('"pf-made1"') };
         const later = { mounts: await W9w.durable(mw.file, { timeoutMs: 15000 }), forwards: await W9w.durable(pw.file, { timeoutMs: 15000 }) };
-        return { tag, endAt, deadline: bound.deadline, takenAfter: endAt != null && bound.deadline != null && bound.deadline >= endAt + B, atReturn, later };
-      } finally { try { W9w.stop(); } catch { } }
+        // a file's landing that RETURNED at or past the deadline: the bound's own end (its write still held when it ran out)
+        const spentAt = { mounts: bound.deadline != null && mountsRet >= bound.deadline - 1, forwards: bound.deadline != null && forwardsRet >= bound.deadline - 1 };
+        return { tag, endAt, deadline: bound.deadline, takenAfter: endAt != null && bound.deadline != null && bound.deadline >= endAt + B, atReturn, later, spentAt,
+          applied: hold ? Object.fromEntries(Object.keys(hold).map((b) => [b, STAND.applied(b)])) : null };
+      } finally { try { W9w.stop(); } catch { } if (hold) for (const b of Object.keys(hold)) STAND.unhold(b); }
     };
+    // each file on the fact: on disk at the return, or left owed by the bound's own end — and on disk later either way
+    const byFact = (t) => ['mounts', 'forwards'].every((f) => (t.atReturn[f] === true || t.spentAt[f] === true) && t.later[f] === true);
+    const said = (t) => ['mounts', 'forwards'].map((f) => `${f === 'mounts' ? 'machine-mounts.json' : 'port-forwards.json'} ${t.atReturn[f] ? 'on disk at the return' : t.spentAt[f] ? 'owed by the bound\'s end' : 'OWED WITH THE BOUND UNSPENT'}`).join(', ');
     const EAGER = ["    if (!hostId) return;\n    for (const rec of [...this._state.mounts.filter((m) => m.hostId === hostId)]) {", "    if (!hostId) return;\n    if (now && bound && bound.deadline == null) bound.deadline = this._writer().flushDeadline();   // RED: the bound taken BEFORE the awaited teardown\n    for (const rec of [...this._state.mounts.filter((m) => m.hostId === hostId)]) {"];
     let red = null, why = null;
     const [g, rr] = await Promise.all([scene(require(path.join(REPO, MM)), 'lazy'), (async () => { try { red = await scene(copyOf(MM, [EAGER], 'w9-eager-bound'), 'eager'); } catch (e) { why = e.message; } return red; })()]);
-    ok(g.endAt != null && g.takenAfter && g.atReturn.mounts === true && g.atReturn.forwards === true && g.later.mounts === true && g.later.forwards === true,
-      `W9 a teardown of ${SLOW} ms (the bound ${B} ms, off the loop): the bound was taken AFTER it (witnessed on the writer's own clock), and BOTH files are on disk when the removal returns`, g);
+    ok(g.endAt != null && g.takenAfter && byFact(g),
+      `W9 a teardown of ${SLOW} ms (the bound ${B} ms, off the loop): the bound was taken AFTER it (witnessed on the writer's own clock); each file is on disk when the removal returns or is owed only by the bound's own end, and lands later (${said(g)})`, g);
     ok(!!rr && rr.endAt != null && rr.atReturn.mounts === false && rr.atReturn.forwards === false && rr.later.mounts === true && rr.later.forwards === true,
       'W9 RED CONTROL (the bound taken before the awaited teardown): the slow teardown spends it — neither file is on disk at the return (both left owed, landed later)', rr || why);
+    // B-3dbd: the SPEED the old judgement waited on, PLACED (never load): a writer with a small bound (its grace 600 ms: the bound 200 ms),
+    // each file's write held 60 % of it — the two holds together OUTLAST the bound, so at least one landing is cut by its end whatever the
+    // machine's load (a fact of the placement, not of its speed): on a quiet machine, the red the second test machine's load once made
+    const PG = 600, PB = Math.round(PG / 3), H = Math.round(PB * 0.6);
+    const pl = await scene(require(path.join(REPO, MM)), 'placed', { slow: 0, grace: PG, hold: { 'machine-mounts.json': H, 'port-forwards.json': H } });
+    const inForce = ['machine-mounts.json', 'port-forwards.json'].every((b) => (pl.applied[b] || []).includes('hold'));
+    const owedOne = ['mounts', 'forwards'].some((f) => pl.atReturn[f] === false);
+    ok(inForce && owedOne && byFact(pl),
+      `W9 PLACED (B-3dbd): each file's write held ${H} ms on the stand-in thread (applied: ${JSON.stringify(pl.applied)}), the two together past the ${PB} ms bound — ${said(pl)}; both on disk later: the bound shared by the two landings, what it cannot cover owed by its end`, pl);
+    ok(inForce && owedOne,
+      'W9 RED CONTROL, the old form (B-3dbd): «BOTH files on disk when the removal returns» is RED under that placed stall on a quiet machine — it waited on the landings\' speed, not on a fact', { atReturn: pl.atReturn, applied: pl.applied });
     ok(srcOf('src/server/dial-pairing.js').includes('  const removalBound = {};\n'), 'W9 the caller (unpairDialDevice) hands an EMPTY bound: the first landing starts it');
   }
 } finally { /* the real writer stops at the end */ }
