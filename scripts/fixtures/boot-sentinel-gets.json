@@ -314,6 +314,7 @@
   "/api/user-todos",
   "/api/user-todos/:id",
   "/api/vault/contents",
+  "/api/vault/files/:id/holders",
   "/api/vault/state",
   "/api/vault/totp",
   "/api/vault/totp/:name",

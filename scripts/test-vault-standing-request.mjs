@@ -1235,28 +1235,5 @@ await leg('㊱ derived gate', async () => {
   ok(red.shareOff === 'facts', '㊱ RED control: the gate without its «not paused» term hands the public facts to the PAUSED share (the leg above refuses it)', red);
 });
 
-console.log('㊲ B-0830 U3a (b), 主开发 r6082: the OWNER\'s row carries an entry\'s LIVE TIMED approvals (the decrypt dialog names them) — no other sign-in reads them');
-await leg('㊲ timed holders', async () => {
-  const NIGHT = 'cid-night-builder-7';
-  const scene = async (doorMod) => {
-    const w = await world({ doorMod });
-    const q = w.door.request({ caller: w.caller(NIGHT, 'Night builder'), entry: w.e.ref, purpose: 'build the release', command: 'git push', cwd: w.work });
-    const a = q && q.askId ? w.door.answerRequest(q.askId, { answer: '8h', reauthed: true }) : null;
-    const row = VI.rowOf('secrets', (w.sources.secrets().vaultRows() || []).find((r) => String(r.entry) === w.e.name));
-    const f = w.door.rowFacts(row);
-    const list = w.door.runnableFor(w.caller(NIGHT, 'Night builder'));
-    return { granted: !!(a && a.ok), timed: (f && f.timed) || null, listHasTimed: JSON.stringify(list).includes('"timed"') };
-  };
-  const real = await scene(DOOR);
-  const t = (real.timed || [])[0] || {};
-  ok(real.granted && real.timed && real.timed.length === 1 && t.conv === NIGHT && t.who === 'Night builder' && t.kind === '8h' && t.until > Date.now() && !real.listHasTimed,
-    '㊲ a request allowed for 8 hours ⇒ the owner\'s row names its holder (the conversation, its name, until when) — and the agent\'s own list carries no such fact', real);
-  const { mutantCopies } = await import('./mutant-copy.mjs');
-  const MCt = mutantCopies('vsr-u3a-timed', REPO), DSRCt = fs.readFileSync(path.join(REPO, 'src/server/vault-run-door.js'), 'utf8');
-  const noTimed = MCt.load('src/server/vault-run-door.js', anchored(DSRCt, '...(c.runnable ? { timed: timedHolders(row.id) } : {}), ', '', 'test-vault-standing-request ㊲ the timed read'), 'u3a-notimed');
-  const red = await scene(noTimed);
-  ok(red.granted && !red.timed, '㊲ RED control: the row without the timed read carries no holder — the dialog would say «Nobody» over a live 8-hour approval', red);
-});
-
 console.log(`\n${fail ? 'FAILED' : 'ALL PASS'} (${pass} passed, ${fail} failed)`);
 process.exit(fail ? 1 : 0);

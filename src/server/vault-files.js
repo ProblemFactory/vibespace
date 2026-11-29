@@ -275,7 +275,7 @@ function create({ dataDir, opMs = OP_MS, log = console, randomId = () => crypto.
       const kf = path.join(dir, 'key');
       const fh = await fsp.open(kf, 'wx', 0o600);
       try { await fh.writeFile(bytes); } finally { await fh.close(); }
-      try { await SK.stripPassphrase(dir, kf, passphrase, { env: AE.serviceEnv(process.env), timeout: timeoutMs }); } catch (e) {
+      try { await SK.stripPassphrase(dir, kf, passphrase, { env: AE.serviceEnv(process.env), timeout: timeoutMs, offLoop: true }); } catch (e) {
         const c = String((e && e.code) || '');
         return { ok: false, code: c === 'key-bad-passphrase' ? 'wrong_passphrase' : c === 'key-no-ssh-keygen' ? 'decrypt_no_tool' : c === 'key-unlock-unavailable' ? 'decrypt_helper_blocked' : c === 'key-unsupported' ? 'decrypt_unsupported' : /timed out/i.test(String(e && e.message)) ? 'decrypt_timeout' : 'decrypt_failed' };
       }

@@ -8,11 +8,13 @@
 //   ⑳ A FILE ENTRY — a run gets it as a 0600 file named for it, masked whole and line by line, never as text; the one scrubber;
 //      «as it is» set by the file road alone; the file figure (24 KB) and its refusal by name
 //   ㉑ THE CURE OF LINE 1043 — the checks after the read, the figure on the sum, no facts before the use, the give-back on the codes
+//   ㉒ THE DECRYPT ENDS THE APPROVALS HELD IN MEMORY (B-0830 U3a (b), 主开发 r6120) — the request's 8-hour reply, a card's once, the
+//      8-hour «Always», a late «allow once»: gone after a decrypt that landed, kept after one that failed; each with its red
 import crypto from 'node:crypto';   // the bound's ㉑ leg (主开发 r4774 A) builds a text value at run time (test-vault-run imports it at the top too)
 import fs from 'node:fs';
 import path from 'node:path';
 import { anchored } from './scratch.mjs';   // FIRST after node's own (§113)
-import { require, REPO, R, pass, fail, ok, sleep, DOOR, VR, M, NODE, PRINTER, BIN, GHBIN, FILESHOW, ROWS, world, cardsOf, runAnswered, openRow, leaks, runDirs, onceGoneLeg } from './vault-run-world.mjs';   // THE ONE WORLD (imported, never copied)
+import { require, REPO, R, pass, fail, ok, sleep, DOOR, VR, M, PW, NODE, PRINTER, BIN, GHBIN, FILESHOW, ROWS, world, cardsOf, runAnswered, openRow, leaks, runDirs, onceGoneLeg } from './vault-run-world.mjs';   // THE ONE WORLD (imported, never copied)
 
 console.log('⑦ (moved, round 3) MUTANT «caller_gone burned whatever happened» — the once-gone leg on the round-2 door');
 {
@@ -340,6 +342,91 @@ console.log('㉑ THE CURE OF LINE 1043 (主开发 r4625): the checks after the r
   ok(nn.code === 'file_needs_file' && nn.back === 0, `red control: «file_needs_file not BURNED» ends both once-grants «used» for a run that never ran (${JSON.stringify(nn)})`, nn);
   const big8 = await (async () => { const wo = await world(); wo.door = wo.mk(keepBurned); await wo.vault.filePut('keyfile:6a6b6c6d6e', SMALL, { filename: 'svc.pem', prov: 'uploaded', label: 'Service chain' }); const q = wo.door.request({ caller: c8, entry: REFO, purpose: 'a run whose file grows' }); wo.door.answerRequest(q.askId, { answer: 'once', reauthed: true, person: true }); const keepOpen = wo.vault.fileOpen; wo.vault.fileOpen = async (name) => { wo.vault.fileOpen = keepOpen; await wo.vault.filePut('keyfile:6a6b6c6d6e', BIG, { filename: 'svc.pem', prov: 'uploaded', label: 'Service chain' }); return keepOpen(name); }; const r = await run8(wo); const back = [...wo.door._grants.values()].filter((g) => g.conv === c8.scope && g.once).length; try { wo.door.closeAll && wo.door.closeAll(); } catch { } return { code: r.code, back }; })();
   ok(big8.code === 'file_too_large_for_a_run' && big8.back === 0, `red control: «file_too_large_for_a_run not BURNED» ends the once-grant «used» for a run that never ran — nothing given back (${JSON.stringify(big8)})`, big8);
+}
+console.log('㉒ B-0830 U3a (b), 主开发 r6120: THE DECRYPT ENDS EVERY APPROVAL OF THE FILE THE RUN DOOR HOLDS IN MEMORY — once the store landed, through its ONE forget door');
+{
+  // The owner's file entry, the REAL run door, the REAL contents door wired as the hub wires it (src/server/mounts-plugins-wiring.js:
+  // forgetApprovals ⇒ the run door's forgetEntry(id, { why: 'revoked' })); the store's own answer is a stand-in (the decrypt itself,
+  // ssh-keygen in a memory place, is test-vault-contents T). ONE table, a row per kind, each held by its own conversation:
+  //   the request's 8-hour reply (the entry closed: the reply its only opener) · a run card's once on this unlock (`seen`, a local
+  //   instance) · the 8-hour «Always» (the road without the use-grants store keeps it in memory) · a late «allow once».
+  // After the decrypt each is GONE and that conversation's next run is not let through: its card (the switch on), or — the reply was
+  // the only opener — refused by name, entry_not_runnable (it asks again with a request). A store that FAILED forgot nothing. RED: the cure's forget
+  // removed (a copy of the contents door without its call).
+  const VCm = R('src/server/vault-contents.js'), CSRC = fs.readFileSync(path.join(REPO, 'src/server/vault-contents.js'), 'utf8');
+  const noForget = M.load('src/server/vault-contents.js', anchored(CSRC, "    if (typeof forgetApprovals === 'function') { try {", '    if (false) { try {', 'test-vault-run-file ㉒ the decrypt without its forget'), 'u3ab-noforget');
+  const FID = '0f1e2d3c4b', FENT = `keyfile:${FID}`, FREF = `vault://secrets/${FENT}/file`, FROW = `secrets:${FENT}#file`;
+  const FKEY = Buffer.from(['host: deploy.example.test', `token-data: ${require('node:crypto').randomBytes(48).toString('base64')}`, ''].join('\n'));
+  ROWS.secrets.push({ entry: FENT, field: 'file', label: 'Deploy key', bytes: FKEY.length });
+  const FARGS = ['--file', 'K=' + FREF, '--', NODE, FILESHOW, '$VAULT_FILE{K}'];
+  const CARGS = ['--file', 'K=' + FREF, '--', 'curl', '-s', '--key', '$VAULT_FILE{K}', 'https://api.example.com/v1/a'];   // a known tool naming a host: its card offers «Always» (an interpreter's does not); the owner's file as its --key
+  const who = (w, k) => ({ ...w.caller, conversationId: `conv-d${k}`, sessionKey: `claude:conv-d${k}`, name: `Lane D${k}`, scope: `webui-d${k}` });
+  // the store's answer, stood in on the vault the contents door reads (every other call reaches the real engine)
+  const doorsOf = async (w, mod, answer) => {
+    const vault = new Proxy(w.vault, { get: (t, k) => (k === 'fileDecrypt' ? async () => answer() : Reflect.get(t, k)) });
+    const c = mod.create({ vault, sources: { secrets: () => VCm.secretSource({ vault: w.vault }) }, runFacts: (row) => w.door.rowFacts(row), forgetApprovals: (id) => w.door.forgetEntry(id, { why: 'revoked' }) });
+    const win = await c.startReveal('owner', PW);
+    return { c, decrypt: () => c.decryptFile('owner', win.page, { id: FID, passphrase: 'typed words', sig: c.holdersOf(FID).sig }) };
+  };
+  const landed = () => ({ ok: true, entry: FENT }), failed = () => ({ ok: false, code: 'file_moved' });
+  const next = async (w, c, args = FARGS) => { const x = await runAnswered(w, args, { caller: c, answer: 'deny' }); return { card: !!x.card, ran: !!(x.r && x.r.ok), code: (x.r && x.r.code) || null }; };
+  const table = async (mod) => {
+    const rows = {};
+    { // the request's 8-hour reply, the entry closed (a local instance: its shape answered once on its card)
+      const w = await world(); const c = who(w, 1);
+      ok((await w.vault.filePut(FENT, FKEY, { filename: 'deploy.key', prov: 'uploaded', label: 'Deploy key' })).ok, '㉒ the owner\'s file is sealed');
+      const q = w.door.request({ caller: c, entry: FREF, purpose: 'deploy with it' });
+      const g = q && q.askId ? w.door.answerRequest(q.askId, { answer: '8h', reauthed: true, person: true }) : null;
+      const first = await runAnswered(w, FARGS, { caller: c, answer: 'once' });
+      const held = () => [...w.door._grants.values()].filter((x) => x.conv === c.scope && (x.entries || []).includes(FROW)).length;
+      const d = await doorsOf(w, mod, failed); const kf = await d.decrypt(); const keptAfterFail = held();
+      const d2 = await doorsOf(w, mod, landed); const dl = await d2.decrypt();
+      const rec = (w.userTodos.resolvedOf('vault-grant-ask') || []).find((x) => x.resolvedBy === 'granted');
+      rows.request = { granted: !!(g && g.ok), ran: !!(first.r && first.r.ok), failedCode: kf.code, keptAfterFail, landed: !!dl.ok, ended: dl.ended, left: held(), recordEnd: ((rec || {}).resolvedFact || {}).endedBy || null, next: await next(w, c) };
+    }
+    { // a card's once (seen) and the 8-hour «Always», the switch on (a local instance)
+      const w = await world(); const cB = who(w, 2), cC = who(w, 3);
+      await w.vault.filePut(FENT, FKEY, { filename: 'deploy.key', prov: 'uploaded', label: 'Deploy key' }); openRow(w, FROW);
+      const b = await runAnswered(w, FARGS, { caller: cB, answer: 'once' });
+      const a0 = await runAnswered(w, CARGS, { caller: cC, answer: null });   // the card read first: «Always» answered only where it is offered (else denied — never left to wait out its time)
+      const offered = !!(a0.card && a0.card.action && a0.card.action.always === true);
+      const aa = a0.card ? w.door.answer(a0.card.action.askId, offered ? { answer: 'always', reauthed: true, ttl: '8h' } : { answer: 'deny' }) : null;
+      const ar = await a0.r;
+      const seenOf = () => [...w.door._seen.values()].filter((x) => (x.entries || []).includes(FROW)).length;
+      const d = await doorsOf(w, mod, failed); const kf = await d.decrypt(); const keptAfterFail = seenOf();
+      const d2 = await doorsOf(w, mod, landed); const dl = await d2.decrypt();
+      rows.seen = { allowed: !!(b.card && b.r && b.r.ok), failedCode: kf.code, keptAfterFail, landed: !!dl.ok, ended: dl.ended, left: seenOf(), next: await next(w, cB) };
+      rows.always8h = { offered, allowed: !!(offered && aa && aa.ok && ar && ar.ok), landed: !!dl.ok, next: await next(w, cC, CARGS) };
+    }
+    { // a late «allow once» (its card answered after its time — a one-run pass of that exact command)
+      const w = await world({ askMs: 40 }); const c = who(w, 4);
+      await w.vault.filePut(FENT, FKEY, { filename: 'deploy.key', prov: 'uploaded', label: 'Deploy key' }); openRow(w, FROW);
+      const a1 = await runAnswered(w, FARGS, { caller: c, answer: null }); await a1.r;
+      const lc = cardsOf(w).find((x) => x.action && x.action.late) || null;
+      const la = lc ? w.door.answer(lc.action.askId, { answer: 'once' }) : null;
+      const passOf = () => [...w.door._lateOnce.values()].filter((x) => (x.entries || []).includes(FROW)).length;
+      const d = await doorsOf(w, mod, failed); const kf = await d.decrypt(); const keptAfterFail = passOf();
+      const d2 = await doorsOf(w, mod, landed); const dl = await d2.decrypt();
+      rows.lateOnce = { allowed: !!(la && la.ok), failedCode: kf.code, keptAfterFail, landed: !!dl.ok, ended: dl.ended, left: passOf(), next: await next(w, c) };
+    }
+    return rows;
+  };
+  const T = await table(VCm);
+  console.log(`    judged (the table, a row per kind): ${JSON.stringify(T)}`);
+  ok(T.request.granted && T.request.ran && T.request.failedCode === 'file_moved' && T.request.keptAfterFail === 1 && T.request.landed && T.request.ended >= 1 && T.request.left === 0 && T.request.recordEnd === 'revoked' && !T.request.next.ran && !T.request.next.card && T.request.next.code === 'entry_not_runnable',
+    '㉒a THE REQUEST\'s 8-HOUR REPLY: a failed store keeps it; a landed one ENDS it (its record says «revoked») — the entry is closed to that conversation again: its next run is refused by name, entry_not_runnable (its words: ask with a request), nothing ran', T.request);
+  ok(T.seen.allowed && T.seen.failedCode === 'file_moved' && T.seen.keptAfterFail >= 1 && T.seen.landed && T.seen.ended >= 1 && T.seen.left === 0 && T.seen.next.card && !T.seen.next.ran,
+    '㉒b A CARD\'s ONCE (this unlock): a failed store keeps it; a landed one forgets it — that conversation\'s next run draws its card', T.seen);
+  ok(T.always8h.allowed && T.always8h.landed && T.always8h.next.card && !T.always8h.next.ran,
+    '㉒c THE 8-HOUR «ALWAYS» (memory): after the decrypt that conversation\'s next run of the same command draws its card', T.always8h);
+  ok(T.lateOnce.allowed && T.lateOnce.failedCode === 'file_moved' && T.lateOnce.keptAfterFail === 1 && T.lateOnce.landed && T.lateOnce.ended >= 1 && T.lateOnce.left === 0 && T.lateOnce.next.card && !T.lateOnce.next.ran,
+    '㉒d A LATE «ALLOW ONCE»: a failed store keeps the pass; a landed one forgets it — the exact command draws its card', T.lateOnce);
+  const TR = await table(noForget);
+  console.log(`    judged (red: the decrypt without its forget): ${JSON.stringify(TR)}`);
+  ok(TR.request.landed && TR.request.next.ran && !TR.request.next.card && TR.seen.next.ran && !TR.seen.next.card && TR.always8h.next.ran && !TR.always8h.next.card && TR.lateOnce.next.ran && !TR.lateOnce.next.card,
+    '㉒ RED control: the cure\'s forget removed ⇒ after the decrypt every one of the four still lets that conversation\'s next run through with no card', { request: TR.request.next, seen: TR.seen.next, always8h: TR.always8h.next, lateOnce: TR.lateOnce.next });
+  const WIRE = fs.readFileSync(path.join(REPO, 'src/server/mounts-plugins-wiring.js'), 'utf8');
+  ok(WIRE.split("forgetApprovals: (id) => vaultRun.forgetEntry(id, { why: 'revoked' })").length === 2, '㉒ the hub wires the contents door\'s forget to the run door\'s ONE forget door (src/server/mounts-plugins-wiring.js), its word «revoked»');
 }
 try { fs.chmodSync(BIN, 0o755); } catch { }   // the read-only bin given back (the scratch dir is removed)
 try { fs.chmodSync(GHBIN, 0o755); } catch { }   // B-f1d3: GHBIN too

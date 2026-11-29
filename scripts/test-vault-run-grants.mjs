@@ -559,7 +559,7 @@ console.log('⑩ THE REQUEST AND ITS GRANT (lane vault-manual-and-lock — desig
     ok(sprR.running && sprR.listed && sprR.listed.endedBy === 'restart' && sprR.recordEnd === 'restart', `RED control: no end written at the spend ⇒ the restart is said over the run that used it — ${JSON.stringify(sprR)}`, sprR);
     const spf = await spentRestart(DOOR, { forget: true });
     ok(spf.running && spf.forgot && !spf.listed && spf.recordEnd === 'used' && spf.recordAtSpend, `r1700 (2): the entry deleted while a run that spent its once-grant runs, then a restart — nothing listed for the gone entry, the record «used» at the spend — ${JSON.stringify(spf)}`, spf);
-    const mspf = M.load('src/server/vault-run-door.js', anchored(SRCa, "    for (const g of [...inFlight]) if (g && Array.isArray(g.entries) && g.entries.includes(key)) { if (g.ran) grantEnded(g, 'used'); else if (!g.pendingEnd) g.pendingEnd = { by: 'deleted', at: now() }; dropped++; }\n", '', 'test-vault-run r1700: the delete skips the run in flight'), 'a14b-spent-forget');
+    const mspf = M.load('src/server/vault-run-door.js', anchored(SRCa, "    for (const g of [...inFlight]) if (g && Array.isArray(g.entries) && g.entries.includes(key)) { if (g.ran) grantEnded(g, 'used'); else if (!g.pendingEnd) g.pendingEnd = { by: why, at: now() }; dropped++; }\n", '', 'test-vault-run r1700: the delete skips the run in flight'), 'a14b-spent-forget');
     const spfR = await spentRestart(mspf, { forget: true });
     ok(spfR.running && spfR.listed && spfR.listed.endedBy === 'restart' && spfR.recordEnd === 'restart', `RED control: the delete that skips the run in flight ⇒ after the restart «restart» is listed for an entry that no longer exists — ${JSON.stringify(spfR)}`, spfR);
     const spa = await spentRestart(DOOR, { again: true });
@@ -617,7 +617,7 @@ console.log('⑩ THE REQUEST AND ITS GRANT (lane vault-manual-and-lock — desig
     };
     const dlv = await deletedLive(DOOR);
     ok(dlv.todo && dlv.forgot && dlv.afterForget.grants === 0 && !dlv.afterForget.seen && dlv.afterForget.recordEnd === 'deleted' && dlv.recordEnd === 'deleted' && dlv.listed.length === 0, `r1700 (2): an entry deleted while a grant to it is live — the grant and its record end there («deleted», its own word — r1825); after a restart \`uses\` offers nothing for the gone entry — ${JSON.stringify(dlv)}`, dlv);
-    const mdlv = M.load('src/server/vault-run-door.js', anchored(SRCa, "    for (const [p, g] of [...grants]) if (g && Array.isArray(g.entries) && g.entries.includes(key)) { grants.delete(p); grantEnded(g, 'deleted'); dropped++; }\n", '', 'test-vault-run r1700: the delete leaves the live grant'), 'a14b-deleted-live');
+    const mdlv = M.load('src/server/vault-run-door.js', anchored(SRCa, "    for (const [p, g] of [...grants]) if (g && Array.isArray(g.entries) && g.entries.includes(key)) { grants.delete(p); grantEnded(g, why); dropped++; }\n", '', 'test-vault-run r1700: the delete leaves the live grant'), 'a14b-deleted-live');
     const dlvR = await deletedLive(mdlv);
     ok(dlvR.afterForget.grants === 1 && dlvR.recordEnd === 'restart' && dlvR.listed.join() === 'restart', `RED control: the delete that leaves the live grant ⇒ after a restart «restart» is listed for an entry that no longer exists — ${JSON.stringify(dlvR)}`, dlvR);
     const mdls = M.load('src/server/vault-run-door.js', anchored(SRCa, "    for (const [p, x] of [...seen]) if (x && Array.isArray(x.entries) && x.entries.includes(key)) { seen.delete(p); dropped++; }", '', 'test-vault-run r1700 read: the delete leaves the seen shape'), 'a14b-deleted-seen');
@@ -952,7 +952,7 @@ console.log('⑩ THE REQUEST AND ITS GRANT (lane vault-manual-and-lock — desig
     };
     const bad = await burnAfter(DOOR);
     ok(bad.code === 'spawn_failed' && bad.recordEnd === 'deleted' && bad.atEvent && !bad.givenBack, `(r1825) a run that burns after its entry was deleted mid-spawn — its record says «deleted» at the delete, never «used»; not given back — ${JSON.stringify(bad)}`, bad);
-    const mbad = M.load('src/server/vault-run-door.js', anchored(SRCa, "{ if (g.ran) grantEnded(g, 'used'); else if (!g.pendingEnd) g.pendingEnd = { by: 'deleted', at: now() }; dropped++; }", "{ grantEnded(g, 'used'); dropped++; }", 'test-vault-run r1825: the delete says «used» whatever ran'), 'a14b-burn-deleted');   // stale-pins: kept — a RED control: the shape before this unit restored on purpose
+    const mbad = M.load('src/server/vault-run-door.js', anchored(SRCa, "{ if (g.ran) grantEnded(g, 'used'); else if (!g.pendingEnd) g.pendingEnd = { by: why, at: now() }; dropped++; }", "{ grantEnded(g, 'used'); dropped++; }", 'test-vault-run r1825: the delete says «used» whatever ran'), 'a14b-burn-deleted');   // stale-pins: kept — a RED control: the shape before this unit restored on purpose
     const badR = await burnAfter(mbad);
     ok(badR.code === 'spawn_failed' && badR.recordEnd === 'used', `RED control: the delete that says «used» whatever ran ⇒ the record says the one run was used, for a run that never ran — ${JSON.stringify(badR)}`, badR);
     const baa = await burnAfter(DOOR, { again: true });

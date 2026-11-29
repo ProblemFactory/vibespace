@@ -78,6 +78,7 @@ const WORDS = Object.freeze({
   decrypt_helper_blocked: 'the hub\'s memory folder does not let it run the passphrase helper (mounted noexec) — decrypt the key on your own machine with  ssh-keygen -p -N "" -f <the file>  and add it again; nothing changed',
   decrypt_timeout: 'decrypting the key took too long (its passphrase\'s key derivation is slow) — nothing changed; try again',
   decrypt_failed: 'the key could not be decrypted — nothing changed',
+  holders_changed: 'who may use it changed while the dialog was open — read the new list, then press again; nothing changed',   // r6120
 });
 
 const CTRL_RE = /[\x00-\x1f\x7f-\x9f\u{ad}\u{61c}\u{180e}\u{200b}-\u{200f}\u{2028}-\u{202e}\u{2060}-\u{206f}\u{feff}]/gu;

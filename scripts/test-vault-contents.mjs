@@ -3,7 +3,7 @@
 // gate, in server.js's mount order; src/server/vault-contents.js over a real engine and three planted rows). Fast tier:
 // express on 127.0.0.1.
 //   ① PEOPLE ONLY: an agent token (vsst_ / jbt_ bearer, a body `token`) ⇒ 403 human_only on GET /api/vault/contents and
-//      POST reveal-session / reveal / reveal-end — the collector never saw the call; a cross-site page / a browser-less
+//      POST reveal-session / reveal / reveal-end (+ GET /api/vault/files/:id/holders, B-0830 U3a (b) r6120) — the collector never saw the call; a cross-site page / a browser-less
 //      write ⇒ refused (the gate's 403 / the door's cross_site); no cookie ⇒ 401
 //   ② the list is MASKED (no planted value); the reveal window is THIS PAGE's (r2, verify r1): reveal-session answers a page
 //      secret; a reveal without it — the same sign-in, another tab — ⇒ 403 reveal_needs_password; another sign-in too
@@ -121,7 +121,7 @@ const plantsIn = (s) => [...Object.values(PLANT), PLANT_MOUNT].filter((v) => Str
 async function judge(t) {
   const red = [];
   // ① people only
-  for (const [m, p] of [['GET', '/api/vault/contents'], ['POST', '/api/vault/reveal-session'], ['POST', '/api/vault/reveal'], ['POST', '/api/vault/reveal-end']]) {
+  for (const [m, p] of [['GET', '/api/vault/contents'], ['POST', '/api/vault/reveal-session'], ['POST', '/api/vault/reveal'], ['POST', '/api/vault/reveal-end'], ['GET', '/api/vault/files/0a0b0c0d0e/holders']]) {   // + B-0830 U3a (b), r6120: who may use a file, read for the decrypt dialog — the owner's page only
     for (const headers of [{ ...t.page(), authorization: 'Bearer ' + t.SESSION_TOKEN }, { ...t.page(), authorization: 'Bearer jbt_live' }]) {
       const r = await t.hit(p, { method: m, headers, body: { password: PW, id: ID('a') } });
       if (!(r.status === 403 && r.json.code === 'human_only')) red.push(`human_only ${m} ${p} ${r.status}`);
@@ -485,24 +485,50 @@ console.log('㉒ THE FILE ROW\'s SMALLS (主开发 r5043): the download is an oc
       ok(Array.isArray(seenItems) && seenItems.length === 300 && !seenItems.some((x) => /more/i.test(x)) && /max-height:\s*[^;]+;/.test(listRule) && /overflow-y:\s*auto/.test(listRule),
         'U1c follow (r5497 (5)): a long kept list — all 300 files are rows of the confirm (no «show more»), and the confirm\'s list scrolls inside the dialog (.dialog-list: max-height, overflow-y auto)', JSON.stringify({ n: seenItems && seenItems.length, listRule }));
     }
-    // B-0830 U3a (b), 主开发 r5838 (2): «Decrypt and store…» says BEFORE the press who may use the entry after it — read from the row's
-    // grants (the members of «Who may use it…», the run switch), never typed; nobody when there is none
-    const W2 = REAL.whoMayUseWords({ run: { open: true, use: { to: [{ kind: 'conversation', name: 'Deploy helper' }, { kind: 'group', name: 'Ops crew' }, { kind: 'conversation', name: 'Old one', expired: true }, { kind: 'everyone', paused: true }] } } });
-    const W0 = REAL.whoMayUseWords({ run: { open: false, use: { to: [] } } });
-    ok(/^2 may use it after this with no passphrase: Deploy helper, Ops crew$/.test(W2[0]) && /Usable by agent runs/.test(W2[1] || '') && W0.length === 1 && /^Nobody may use it with no card yet/.test(W0[0]),
-      'r5838 (2): the dialog names who may use the key after the decrypt — the live members by name and their count (an expired or paused one not counted), the run switch when it is on; «Nobody … yet» when there is none', { W2, W0 });
-    // 主开发 r6082: EVERY holder the decrypt makes stronger — a live TIMED approval (a request allowed for 8 hours, here) is named with its
-    // end beside the standing members, and «Nobody» is said only when there is none; grants the vault cannot read ⇒ it cannot tell
-    const ROWT = { run: { open: false, use: { to: [] }, timed: [{ conv: 'cid-timed-1', who: 'Night builder', until: Date.now() + 3600e3, kind: '8h' }, { conv: 'cid-old', who: 'Gone one', until: Date.now() - 1000, kind: 'once' }] } };
-    const WT = REAL.whoMayUseWords(ROWT), WU = REAL.whoMayUseWords({ run: { open: false, use: { unknown: true } } }), WH = REAL.whoMayUseWords({ run: { held: true } });
-    ok(/^1 may use it after this with no passphrase: Night builder \(approved until /.test(WT[0]) && !/Gone one/.test(WT[0]) && !/Nobody/.test(WT.join(' ')) && /cannot tell you who/.test(WU[0]) && /cannot tell you who/.test(WH[0]),
-      'r6082: a conversation holding a live TIMED approval is NAMED with its end (an ended one is not), never «Nobody»; grants the vault cannot read ⇒ «cannot tell», never «Nobody»', { WT, WU, WH });
-    const MT = await rowOf(cut(SRC, "  for (const x of timed) names.push(", "  for (const x of []) names.push(", 'the timed holders'));
-    ok(/^Nobody may use it/.test(MT.whoMayUseWords(ROWT)[0]), 'red control: a dialog that reads only the standing members says «Nobody» over a live 8-hour approval (the false sentence the round found)', MT.whoMayUseWords(ROWT));
-    const ROW2 = { run: { open: true, use: { to: [{ kind: 'conversation', name: 'Deploy helper' }, { kind: 'group', name: 'Ops crew' }, { kind: 'conversation', name: 'Old one', expired: true }, { kind: 'everyone', paused: true }] } } };
-    const MW = await rowOf(cut(SRC, "filter((m) => m && !m.expired && !m.paused)", "filter((m) => m)", 'the live members only'));
-    const WR = MW.whoMayUseWords(ROW2);
-    ok(!/^2 may use it/.test(WR[0]) && /^4 may use it/.test(WR[0]), 'red control: a dialog that counts the expired and the paused members too says 4 — the leg above refuses it by its count', WR);
+    // B-0830 U3a (b), 主开发 r6120: «Decrypt and store…» says ONLY what is durable and true — the STANDING holders by name (the hub's
+    // fresh read, src/server/vault-contents.js holdersOf, at the dialog's open and again at its press) or that there is none; ONE
+    // sentence that approvals given for a few hours or for one command end now; «cannot tell» where the standing grants cannot be read
+    const ENDS = 'Approvals given for a few hours or for one command end now — those conversations ask again at their next run.';
+    const W2 = REAL.whoMayUseWords({ ok: true, standing: [{ key: 'conversation:c1', kind: 'conversation', name: 'Deploy helper' }, { key: 'group:g1', kind: 'group', name: 'Ops crew' }, { key: 'everyone:', kind: 'everyone', name: null }], sig: 'x', open: true });
+    const W0 = REAL.whoMayUseWords({ ok: true, standing: [], sig: '', open: false });
+    const WU = REAL.whoMayUseWords({ ok: true, unknown: true, standing: [], sig: 'unknown' }), WN = REAL.whoMayUseWords(null);
+    const W40 = REAL.whoMayUseWords({ ok: true, standing: Array.from({ length: 40 }, (_, k) => ({ key: `conversation:c${k}`, kind: 'conversation', name: `Lane ${k}` })), sig: 'y', open: false });
+    ok(W2.length === 3 && W2[0] === '3 may use it with no passphrase after this — its standing grants: Deploy helper, Ops crew, every agent' && /Usable by agent runs/.test(W2[1]) && W2[2] === ENDS
+      && W0.length === 2 && W0[0] === 'No standing grant names it.' && W0[1] === ENDS && WU.length === 1 && /cannot tell you who/.test(WU[0]) && WN.length === 1 && /cannot tell you who/.test(WN[0])
+      && /^40 may use it/.test(W40[0]) && W40[0].includes('Lane 0, ') && W40[0].includes('Lane 39'),
+      'r6120: the dialog names the STANDING holders (every agent said as itself) and the run switch when on, or says «No standing grant names it.»; ONE sentence that approvals for a few hours or one command END NOW; grants the vault cannot read ⇒ «cannot tell», never «Nobody»; a list of 40 said whole (no cut)', { W2, W0, WU, WN, w40: W40[0].length });
+    const WFN = SRC.slice(SRC.indexOf('function whoMayUseWords('), SRC.indexOf('function showDecryptDialog('));
+    ok(WFN.length > 200 && !/Date\.now|\.until|expired|paused/.test(WFN), 'r6120: the page filters nothing by its own clock — who stands is the hub\'s read', WFN.length);
+    // the dialog READS the list at its open (the hub's holders door), carries what it showed at the press (`sig`); the hub's
+    // «changed in between» ⇒ nothing stored, the new list drawn once, and the next press carries THAT list
+    const dialogRun = async (M) => {
+      const calls = [], els = {};
+      const H1 = { ok: true, standing: [{ key: 'conversation:c1', kind: 'conversation', name: 'Deploy helper' }], sig: 'conversation:c1', open: false };
+      const CH = { ok: false, code: 'holders_changed', standing: [{ key: 'conversation:c1', kind: 'conversation', name: 'Deploy helper' }, { key: 'group:g1', kind: 'group', name: 'Ops crew' }], sig: 'conversation:c1|group:g1', open: false };
+      const answers = [CH, { ok: true, leftMs: 1000 }];
+      globalThis.__vfr = { toast: (m) => toasts.push(m), leftMs: () => 1000, askPw: async () => true, headers: () => ({}),
+        shell: () => { els.body = mkEl('div'); els.dialog = mkEl('div'); const sh = { dialog: els.dialog, body: els.body, close() { els.closed = true; }, raised: false }; return { ...sh, ready: Promise.resolve(sh) }; },
+        fetch: async (u, o) => { calls.push({ u, body: o && o.body ? JSON.parse(o.body) : null }); return /\/holders$/.test(u) ? H1 : answers.shift(); } };
+      M.showDecryptDialog({ entry: 'keyfile:0a0b0c0d0e', label: 'Deploy key' });
+      const whoEl = () => (els.body ? els.body.children.find((c) => /vault-file-decrypt-who/.test(c.className)) : null);
+      const lines = () => (whoEl() ? whoEl().children.map((c) => c.textContent) : []);   // (the small DOM keeps old children: the last lines are the drawn list)
+      for (let n = 0; n < 200 && !lines().some((x) => /Deploy helper/.test(x)); n++) await new Promise((r) => setTimeout(r, 2));
+      const field = els.body.children.find((c) => c.className === 'vault-secret-field'), pass = field.children[1];
+      const err = els.body.children.find((c) => c.className === 'vault-secret-error'), save = els.dialog.children[0].children[1];
+      const drawn1 = lines().slice(-2);
+      pass.value = 'typed words'; await save.onclick();
+      const drawn2 = lines().slice(-2), err2 = err.textContent;
+      pass.value = 'typed words'; await save.onclick();
+      return { holdersRead: (calls[0] || {}).u || null, drawn1, drawn2, err2, sigs: calls.slice(1).map((c) => (c.body ? c.body.sig : null)), closed: !!els.closed, emptied: pass.value === '' };
+    };
+    const D = await dialogRun(REAL);
+    ok(D.holdersRead === '/api/vault/files/0a0b0c0d0e/holders' && /^1 may use it/.test(D.drawn1[0]) && D.drawn1[1] === ENDS && D.sigs[0] === 'conversation:c1'
+      && /^2 may use it/.test(D.drawn2[0]) && D.drawn2[0].includes('Ops crew') && /changed while this dialog was open/.test(D.err2) && D.sigs[1] === 'conversation:c1|group:g1' && D.closed && D.emptied,
+      'r6120: the dialog reads the standing list at its open; the press carries the list it showed; «changed in between» ⇒ nothing stored, the new list drawn once and said so — the next press carries THAT list (stored, closed)', D);
+    const DR1 = await dialogRun(await rowOf(cut(SRC, 'JSON.stringify({ id, passphrase: p, sig })', 'JSON.stringify({ id, passphrase: p })', 'the press without the list it showed')));
+    ok(DR1.sigs[0] == null, 'red control: a press that does not carry the list it showed — the hub cannot tell the list changed', DR1.sigs);
+    const DR2 = await dialogRun(await rowOf(cut(SRC, "if (r && r.code === 'holders_changed') { drawWho({ standing: r.standing, sig: r.sig, open: r.open, unknown: r.unknown }); ", "if (r && r.code === 'holders_changed') { ", 'the new list not drawn')));
+    ok(DR2.sigs[1] === 'conversation:c1' && !/Ops crew/.test(DR2.drawn2[0] || ''), 'red control: a dialog that does not draw the new list keeps the old one — its next press carries the old list again', DR2);
   } finally {
     for (const [k, v] of Object.entries(had)) { if (v === undefined) delete globalThis[k]; else globalThis[k] = v; }
     URL.createObjectURL = keepURL.create; URL.revokeObjectURL = keepURL.revoke;
@@ -564,28 +590,32 @@ console.log('T  B-0830 U3a (b): the owner\'s decrypt-then-store — a memory pla
       const put = await v.filePut('keyfile:0d0d0d0d0d', ENC, { filename: 'id_ed25519', prov: 'uploaded', label: 'Deploy key', note: 'the deploy key', noteShared: true });
       ok(put.ok && put.file.encrypted === true && put.file.derived && put.file.derived.publicKey, 'the key made by ssh-keygen at run time is stored encrypted, its public facts read from its header', put.file);
       const VCm = require(path.join(REPO, 'src/server/vault-contents.js'));
-      const c = VCm.create({ vault: v, sources: { secrets: () => VCm.secretSource({ vault: v }) } });
+      const forgot = [];   // r6120: the run door's forget, asked by the contents door once a store LANDED (a spy here; the table in test-vault-run-file drives the real door)
+      const c = VCm.create({ vault: v, sources: { secrets: () => VCm.secretSource({ vault: v }) }, forgetApprovals: (id) => { forgot.push(id); return { ok: true, dropped: 0 }; } });
+      const sigOf = (id) => c.holdersOf(id).sig;   // the list the dialog was shown (no run door here: «cannot tell», its own name)
       // no memory place ⇒ refused by name with its why; nothing written anywhere
       delete process.env.XDG_RUNTIME_DIR;
       const w = await c.startReveal('owner', PW);
-      const noPlace = await c.decryptFile('owner', w.page, { id: '0d0d0d0d0d', passphrase: PASS });
+      const noPlace = await c.decryptFile('owner', w.page, { id: '0d0d0d0d0d', passphrase: PASS, sig: sigOf('0d0d0d0d0d') });
       ok(!noPlace.ok && noPlace.code === 'decrypt_no_memory_place' && /XDG_RUNTIME_DIR/.test(String(noPlace.why || '')) && /ssh-keygen -p -N/.test(String(noPlace.words || '')), 'r5838 (1): with NO memory place the decrypt refuses by name, says why, and teaches the recipe — the plain copy never goes elsewhere', noPlace);
       process.env.XDG_RUNTIME_DIR = shm;
-      const outside = await c.decryptFile('owner', null, { id: '0d0d0d0d0d', passphrase: PASS });
+      const outside = await c.decryptFile('owner', null, { id: '0d0d0d0d0d', passphrase: PASS, sig: sigOf('0d0d0d0d0d') });
       ok(!outside.ok && outside.code === 'reveal_needs_password', 'the decrypt WITHOUT the page\'s window (验证是你) ⇒ reveal_needs_password', outside);
       const before = await v.fileOpen('keyfile:0d0d0d0d0d');
-      const wrong = await c.decryptFile('owner', w.page, { id: '0d0d0d0d0d', passphrase: PASS + 'x' });
+      const wrong = await c.decryptFile('owner', w.page, { id: '0d0d0d0d0d', passphrase: PASS + 'x', sig: sigOf('0d0d0d0d0d') });
       const after = await v.fileOpen('keyfile:0d0d0d0d0d');
       const actsLeft = () => { try { return fs.readdirSync(shm).flatMap((n) => fs.readdirSync(path.join(shm, n)).map((x) => `${n}/${x}`)); } catch { return []; } };
       ok(!wrong.ok && wrong.code === 'wrong_passphrase' && before.ok && after.ok && after.bytes.equals(before.bytes) && actsLeft().length === 0, 'a WRONG passphrase ⇒ wrong_passphrase, the file unchanged, the act\'s folder gone from the memory place', { wrong, acts: actsLeft() });
-      const both = await Promise.all([c.decryptFile('owner', w.page, { id: '0d0d0d0d0d', passphrase: PASS }), c.decryptFile('owner', w.page, { id: '0d0d0d0d0d', passphrase: PASS })]);
+      const forgotBefore = forgot.length;
+      const both = await Promise.all([c.decryptFile('owner', w.page, { id: '0d0d0d0d0d', passphrase: PASS, sig: sigOf('0d0d0d0d0d') }), c.decryptFile('owner', w.page, { id: '0d0d0d0d0d', passphrase: PASS, sig: sigOf('0d0d0d0d0d') })]);
       const done = both.find((r) => r.ok), busy = both.find((r) => !r.ok);
       ok(done && busy && busy.code === 'decrypt_busy', 'ONE act per entry: a second press while the first decrypts ⇒ decrypt_busy', both);
+      ok(forgotBefore === 0 && forgot.length === 1 && forgot[0] === 'secrets:keyfile:0d0d0d0d0d#file', 'r6120: the run door\'s forget is asked ONCE, for this entry, after the store LANDED — never after no memory place, a wrong passphrase or the busy press', { forgotBefore, forgot });
       const plain = await v.fileOpen('keyfile:0d0d0d0d0d');
       const sn = v.secretNames().find((x) => x.name === 'keyfile:0d0d0d0d0d');
       ok(plain.ok && !VFm.encryptedOf(plain.bytes) && VFm.opensshPublicOf(plain.bytes).publicBlob === VFm.opensshPublicOf(ENC).publicBlob && sn.label === 'Deploy key' && sn.note === 'the deploy key' && sn.file.encrypted === false && actsLeft().length === 0,
         'the RIGHT passphrase ⇒ the SAME key stored again in place with no passphrase — its name and description kept, its row no longer «needs its passphrase», no act left in the memory place', { file: sn && sn.file, acts: actsLeft() });
-      const again = await c.decryptFile('owner', w.page, { id: '0d0d0d0d0d', passphrase: PASS });
+      const again = await c.decryptFile('owner', w.page, { id: '0d0d0d0d0d', passphrase: PASS, sig: sigOf('0d0d0d0d0d') });
       ok(!again.ok && again.code === 'not_encrypted', 'the plain key again ⇒ not_encrypted (nothing to decrypt)', again);
       // THE LEAK REDS (r5838 (5)): the plain key's private section (its bytes and every 16 characters of its base64) and the passphrase in
       // NO answer, frame, audit line, log line, record — nor in the memory place after the act
@@ -610,7 +640,7 @@ console.log('T  B-0830 U3a (b): the owner\'s decrypt-then-store — a memory pla
       // a format the door does not decrypt ⇒ the recipe
       const PEM = Buffer.from([['-----BEGIN', 'RSA', 'PRIVATE', 'KEY-----'].join(' '), 'Proc-Type: 4,ENCRYPTED', 'DEK-Info: AES-128-CBC,' + crypto.randomBytes(16).toString('hex').toUpperCase(), '', crypto.randomBytes(300).toString('base64'), ['-----END', 'RSA', 'PRIVATE', 'KEY-----'].join(' '), ''].join('\n'));
       const pp = await v.filePut('keyfile:0e0e0e0e0e', PEM, { filename: 'legacy.pem', prov: 'uploaded', label: 'Legacy key' });
-      const un = await c.decryptFile('owner', w.page, { id: '0e0e0e0e0e', passphrase: PASS });
+      const un = await c.decryptFile('owner', w.page, { id: '0e0e0e0e0e', passphrase: PASS, sig: sigOf('0e0e0e0e0e') });
       ok(pp.ok && pp.file.encrypted === true && !un.ok && un.code === 'decrypt_unsupported' && /ssh-keygen -p -N "" -f/.test(String(un.words || '')), 'r5838 (4): an encrypted PEM key ⇒ decrypt_unsupported, its words the one command that converts it on the person\'s machine', un);
       v.close();
       // THE START SWEEP removes the door's OWN folder by its exact path — a sibling (another hub's) stays
@@ -714,6 +744,53 @@ console.log('T  B-0830 U3a (b): the owner\'s decrypt-then-store — a memory pla
       fs.rmSync(shm, { recursive: true, force: true });
     }
   }
+}
+
+// ── T2  B-0830 U3a (b), 主开发 r6120: THE PRESS CARRIES THE LIST IT SHOWED, THE FORGET COMES AFTER A STORE THAT LANDED — the contents
+//      door with the store's answer stood in (every other call reaches the real engine), so these legs and their reds run on every
+//      machine (T's real decrypt needs ssh-keygen and a memory place)
+console.log('T2 B-0830 U3a (b), 主开发 r6120: the standing list read fresh at the press, the forget after a store that landed — each with its red');
+{
+  const d = path.join(ROOT, 'file-holders'); fs.mkdirSync(d, { recursive: true });
+  const v = VE.create({ dataDir: d, kdf: { N: 1024, r: 8, p: 1 }, log, idleTimer: false, register: false });
+  await v.setup(PW); await v.filesSettled();
+  ok((await v.filePut('keyfile:0c0c0c0c0c', Buffer.from('a stand-in file of the owner\n'.repeat(4)), { filename: 'k', prov: 'uploaded', label: 'Stand-in' })).ok, 'T2 the owner\'s file is sealed');
+  const VCm = require(path.join(REPO, 'src/server/vault-contents.js')), CSRC = fs.readFileSync(path.join(REPO, 'src/server/vault-contents.js'), 'utf8');
+  const { mutantCopies } = await import('./mutant-copy.mjs');
+  const MCh = mutantCopies('vault-contents-u3ab-holders', REPO);
+  const copy = (from, to, tag) => MCh.load('src/server/vault-contents.js', anchored(CSRC, from, to, `test-vault-contents T2 ${tag}`), tag);
+  const TO = [{ kind: 'conversation', key: 'cid-a', principal: 'conversation:cid-a', name: 'Deploy helper' }, { kind: 'conversation', key: 'cid-old', principal: 'conversation:cid-old', name: 'Old one', expired: true }, { kind: 'everyone', key: '', principal: 'everyone:', paused: true }];
+  const OPS = { kind: 'group', key: 'g-ops', principal: 'group:g-ops', name: 'Ops crew' };
+  const scene = async (M, { answer = { ok: true, entry: 'keyfile:0c0c0c0c0c' }, change = false, sig } = {}) => {
+    let to = TO.slice();
+    const stores = [], forgot = [];
+    const vault = new Proxy(v, { get: (t, k) => (k === 'fileDecrypt' ? async (name) => { stores.push(name); return answer; } : Reflect.get(t, k)) });
+    const c = M.create({ vault, sources: { secrets: () => VCm.secretSource({ vault: v }) }, runFacts: (row) => (row.entry === 'keyfile:0c0c0c0c0c' ? { can: true, open: true, use: { to } } : null), forgetApprovals: (id) => { forgot.push(id); return { ok: true, dropped: 3 }; } });
+    const win = await c.startReveal('owner', PW);
+    const h0 = c.holdersOf('0c0c0c0c0c');
+    if (change) to = [...TO, OPS];   // a member added in another window between the dialog's open and its press
+    const r = await c.decryptFile('owner', win.page, { id: '0c0c0c0c0c', passphrase: 'typed words', sig: sig !== undefined ? sig : h0.sig });
+    return { names: (h0.standing || []).map((m) => m.name || m.kind), open: h0.open, code: r.ok ? 'ok' : r.code, ended: r.ended, newNames: (r.standing || []).map((m) => m.name || m.kind), newSig: r.sig || null, sig0: h0.sig, stores: stores.length, forgot };
+  };
+  const landed = await scene(VCm);
+  ok(landed.names.join() === 'Deploy helper' && landed.open === true && landed.code === 'ok' && landed.stores === 1 && landed.forgot.join() === 'secrets:keyfile:0c0c0c0c0c#file' && landed.ended === 3,
+    'r6120: the standing holders are the LIVE members (an expired and a paused one are not), the run switch said; a store that LANDED ⇒ the run door\'s forget asked once for this entry, its count answered', landed);
+  const failed = await scene(VCm, { answer: { ok: false, code: 'file_moved' } });
+  ok(failed.code === 'file_moved' && failed.stores === 1 && failed.forgot.length === 0, 'r6120: a store that FAILED forgets nothing', failed);
+  const changed = await scene(VCm, { change: true });
+  ok(changed.code === 'holders_changed' && changed.stores === 0 && changed.forgot.length === 0 && changed.newNames.join() === 'Deploy helper,Ops crew' && changed.newSig && changed.newSig !== changed.sig0,
+    'r6120: the standing list CHANGED between the dialog\'s open and its press ⇒ holders_changed: NOTHING stored, nothing forgotten, the new list answered for the dialog to draw', changed);
+  const noSig = await scene(VCm, { sig: null });
+  ok(noSig.code === 'holders_changed' && noSig.stores === 0, 'r6120: a press that carries no list is answered the list (never stored blind)', noSig);
+  const r1 = await scene(copy("    if (typeof sig !== 'string' || sig !== h.sig) return { ok: false, code: 'holders_changed',", "    if (false) return { ok: false, code: 'holders_changed',", 'the press without its fresh read'), { change: true });
+  ok(r1.code === 'ok' && r1.stores === 1, 'red control: a press without its fresh read stores over a list the person never saw', r1);
+  const r2 = await scene(copy("    if (typeof forgetApprovals === 'function') { try {", '    if (false) { try {', 'the decrypt without its forget'));
+  ok(r2.code === 'ok' && r2.forgot.length === 0, 'red control: the decrypt without its forget leaves every approval held in memory standing', r2);
+  const r3 = await scene(copy('    if (!r || !r.ok) return r;\n    let ended = 0;', '    let ended = 0;', 'the forget before the store\'s answer'), { answer: { ok: false, code: 'file_moved' } });
+  ok(r3.forgot.length === 1, 'red control: a forget asked whatever the store answered ends approvals for a key that was never stored', r3);
+  const r4 = await scene(copy('filter((m) => m && !m.expired && !m.paused)', 'filter((m) => m)', 'every member counted'));
+  ok(r4.names.length === 3, 'red control: a list that counts the expired and the paused members names three — the leg above refuses it', r4);
+  v.close();
 }
 
 console.warn = warn0;

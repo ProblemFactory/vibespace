@@ -1159,17 +1159,7 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
     const onNow = !!(c.runnable && d && !d.refused && d.runnable.has(row.id));
     const hasGrant = !!(use && !use.unknown && Array.isArray(use.to) && use.to.length);   // round 4 (A7): an entry with a grant that is not switched ON is PAUSED (held) — one state, one note
     const hf = c.runnable && storeHeld ? { held: true, ...(HELD_CAUSE[storeHeld.code] ? { heldCause: HELD_CAUSE[storeHeld.code].cause } : {}) } : null;   // 主开发 r3255 (3): the window says the hold in place of a bare «paused»
-    return { can: c.runnable, open: onNow, paused: !!(c.runnable && d && !onNow && (d.refused || (d.suspended && d.suspended.has(row.id)) || hasGrant)), ...(grantable ? { use } : {}), ...(c.runnable ? { timed: timedHolders(row.id) } : {}), ...(hf || {}) };   // timed: B-0830 U3a (b), r6082   // round 2 MAJOR: `paused` = turned OFF; round 3: or the whole store is refused; round 4 (A7): or a grant exists but the switch is not ON (the window greys the chips)
-  }
-  /** B-0830 U3a (b), 主开发 r6082 — THE LIVE TIMED APPROVALS of an entry, wherever this door keeps them: a request answered once or
-   *  for 8 hours, a paste's 8-hour grant (`grants`), an 8-hour «always» of a run card (`shortAlways`). → [{ conv, who, until, kind }]
-   *  — which conversation (its name when the ask carried one) and until when; never a value. Read ONLY by rowFacts, whose one
-   *  reader is the owner's contents door: no other sign-in learns which conversations hold an approval. */
-  function timedHolders(id) {
-    const t = now(), out = [];
-    for (const [pair, g] of grants) if (g && g.until > t && Array.isArray(g.entries) && g.entries.includes(id)) out.push({ conv: String(g.conv || String(pair).split('\n')[0]).slice(0, 160), who: g.who || null, until: g.until, kind: g.once ? 'once' : '8h' });
-    for (const [pair, g] of shortAlways) if (g && g.until > t && Array.isArray(g.entries) && g.entries.includes(id)) out.push({ conv: String(pair).split('\n')[0].slice(0, 160), who: g.who || null, until: g.until, kind: 'always' });
-    return out.sort((a, b) => a.until - b.until).slice(0, 32);
+    return { can: c.runnable, open: onNow, paused: !!(c.runnable && d && !onNow && (d.refused || (d.suspended && d.suspended.has(row.id)) || hasGrant)), ...(grantable ? { use } : {}), ...(hf || {}) };   // round 2 MAJOR: `paused` = turned OFF; round 3: or the whole store is refused; round 4 (A7): or a grant exists but the switch is not ON (the window greys the chips)
   }
   /** A PERSON's switch (src/routes/vault.js: people only; ON needs this page's 验证是你 window — `reauthed`). round 7 (MAJOR
    *  item 2): the model is INVERTED. An OFF ends any press-open session and holds EVERY member (it enumerates nothing, so a
@@ -1538,7 +1528,7 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
     } else if (a === 'always') {
       const ms = VR.ALWAYS_TTLS[ttl], until = ms == null ? null : now() + ms;
       // r6: the «always» row remembers its card's record (`todoId`) — its END is written there (a switch OFF, a lock, its time)
-      if (ttl === '8h') { const g = { until, entries: q.entries, todoId: q.todoId || null, who: q.who ? String(q.who).slice(0, 80) : null }; shortAlways.set(q.pair, g); armGrantEnd(`always\n${q.pair}`, g, () => { if (shortAlways.get(q.pair) === g) shortAlways.delete(q.pair); }); }
+      if (ttl === '8h') { const g = { until, entries: q.entries, todoId: q.todoId || null }; shortAlways.set(q.pair, g); armGrantEnd(`always\n${q.pair}`, g, () => { if (shortAlways.get(q.pair) === g) shortAlways.delete(q.pair); }); }
       else {
         const o = ownerLoad(); if (o.held) return o.held;   // 主开发 r3147 (1): THE ONE DOOR — held ⇒ the card stays open
         const d = o.d;
@@ -1762,8 +1752,13 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
    *  by its id goes with it — the host passes the owner gave its value, a late «allow once» over a run that named it, an open
    *  late card naming it (settled «ask-over»: an Allow there would pass a value minted later under that name) and the ended-grant
    *  words — so nothing of the old entry carries over to a new one. Memory only (a lock clears every one of them all the same). */
-  function forgetEntry(id) {
+  // B-0830 U3a (b), 主开发 r6120: the SAME door ends every approval this door holds IN MEMORY for an entry the owner DECRYPTED
+  // (`why: 'revoked'`): the request's once and timed replies, the 8-hour «always», a run card's once on this unlock (`seen`), the
+  // late once and its open cards, the host passes. The entry is NOT gone: no «deleted» mark, its ended words and its standing
+  // grants (the use-grants road, durable) stay. Those conversations meet their card again at their next run.
+  function forgetEntry(id, { why = 'deleted' } = {}) {
     const key = String(id || '');
+    const del = why === 'deleted';
     let dropped = 0;
     for (const [k, p] of [...hostPasses]) if (p && p.id === key) { hostPasses.delete(k); dropped++; }
     for (const [pair, lp] of [...lateOnce]) if (lp && (lp.entries || []).includes(key)) { lateOnce.delete(pair); dropped++; }
@@ -1771,11 +1766,12 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
     // r1700 (2): a LIVE grant to the entry ends HERE, its record too — «deleted», its own word (r1825; the record reads «ended HH:MM»);
     // a once-grant whose run is in flight: «used» at its spend when its run RAN, the delete's word when it comes back burned (r1825).
     // A later restart writes no end for an entry that no longer exists, and `uses` offers no «ask again» for it
-    goneAt.delete(key); goneAt.set(key, now()); while (goneAt.size > ENDED_MAX) goneAt.delete(goneAt.keys().next().value);
-    for (const [p, g] of [...grants]) if (g && Array.isArray(g.entries) && g.entries.includes(key)) { grants.delete(p); grantEnded(g, 'deleted'); dropped++; }
-    for (const [p, g] of [...shortAlways]) if (g && Array.isArray(g.entries) && g.entries.includes(key)) { shortAlways.delete(p); grantEnded(g, 'deleted'); dropped++; }
-    for (const g of [...inFlight]) if (g && Array.isArray(g.entries) && g.entries.includes(key)) { if (g.ran) grantEnded(g, 'used'); else if (!g.pendingEnd) g.pendingEnd = { by: 'deleted', at: now() }; dropped++; }
+    if (del) { goneAt.delete(key); goneAt.set(key, now()); while (goneAt.size > ENDED_MAX) goneAt.delete(goneAt.keys().next().value); }
+    for (const [p, g] of [...grants]) if (g && Array.isArray(g.entries) && g.entries.includes(key)) { grants.delete(p); grantEnded(g, why); dropped++; }
+    for (const [p, g] of [...shortAlways]) if (g && Array.isArray(g.entries) && g.entries.includes(key)) { shortAlways.delete(p); grantEnded(g, why); dropped++; }
+    for (const g of [...inFlight]) if (g && Array.isArray(g.entries) && g.entries.includes(key)) { if (g.ran) grantEnded(g, 'used'); else if (!g.pendingEnd) g.pendingEnd = { by: why, at: now() }; dropped++; }
     for (const [p, x] of [...seen]) if (x && Array.isArray(x.entries) && x.entries.includes(key)) { seen.delete(p); dropped++; }   // (the read) a shape the owner allowed once this unlock — as the OFF takes it: never a value pasted later under the name
+    if (!del) return { ok: true, dropped };   // r6120: a decrypt stops here — the ended words, the «deleted» marks and the standing road's cards stay
     let gone = 0; for (const [p, e] of [...endedGrants]) if (e && e.id === key && endedGrants.delete(p)) gone++;
     if (endsHold.held()) markGone(goneEntriesHeld, key);   // r3230's reader table: its end in the held file never comes back at the lift
     if (gone) endsSave();
@@ -2252,7 +2248,7 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
     const t = now(), until = t + GRANT_MS;
     const prev = grants.get(q.pair);
     if (prev) grantEnded(prev, 'replaced', t);
-    const g = { conv: q.scope, key: null, entries: [q.id], until, once: a === 'once', at: t, by: said.by, askId: q.askId, purpose: q.purpose, todoId: q.todoId || null, who: q.who ? String(q.who).slice(0, 80) : null };   // who: B-0830 U3a (b), r6082 — the owner's page names the holder
+    const g = { conv: q.scope, key: null, entries: [q.id], until, once: a === 'once', at: t, by: said.by, askId: q.askId, purpose: q.purpose, todoId: q.todoId || null };
     grants.set(q.pair, g);
     endInFlight(q.scope, q.id);
     if (endedGrants.delete(q.pair)) endsSave();   // B-a14b: a new approval of the pair — the old end is no longer the news

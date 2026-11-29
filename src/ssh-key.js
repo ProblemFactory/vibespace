@@ -79,12 +79,13 @@ function sanitizeStderr(stderr, dir) {
 
 /** Strip the passphrase IN PLACE (ssh-keygen -p rewrites the file, no .old backup). */
 /** B-0830 U3a (b): `env` = a caller's base env (the vault's decrypt passes the tree's service env, src/agent-env.js serviceEnv —
- *  主开发 r5838) and `timeout` its bound; with neither, the import road's own env and bound as before. */
-async function stripPassphrase(dir, kf, pass, { env: baseEnv = null, timeout = null } = {}) {
+ *  主开发 r5838), `timeout` its bound, and `offLoop: true` writes the helper file asynchronously (主开发 r6120: an explicit option,
+ *  never read from `env`); with none, the import road's own env, bound and write as before. */
+async function stripPassphrase(dir, kf, pass, { env: baseEnv = null, timeout = null, offLoop = false } = {}) {
   const askpass = path.join(dir, 'askpass');
   // SSH_ASKPASS is exec'd with the prompt as its only argv — it must be a bare
   // executable path, hence a real helper FILE. The secret rides the env.
-  if (baseEnv) await fs.promises.writeFile(askpass, '#!/bin/sh\nprintf %s "$VIBESPACE_KEY_PASS"\n', { mode: 0o700 });   // r6082 (d): the vault's decrypt road writes it off the loop
+  if (offLoop === true) await fs.promises.writeFile(askpass, '#!/bin/sh\nprintf %s "$VIBESPACE_KEY_PASS"\n', { mode: 0o700 });   // the vault's decrypt road writes it off the loop
   else fs.writeFileSync(askpass, '#!/bin/sh\nprintf %s "$VIBESPACE_KEY_PASS"\n', { mode: 0o700 });   // the import road as it is
   const r = await run('ssh-keygen', ['-p', '-N', '', '-f', kf], {
     env: {

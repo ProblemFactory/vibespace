@@ -255,21 +255,19 @@ function showFileReplaceDialog(row) {
 }
 
 /** B-0830 U3a (b) — «Decrypt and store…» (主开发 r5838 (2)): what the person is told BEFORE the press — after it, whoever may use the
- *  entry uses it with nothing asked of the person; the dialog names who may now (read from the row's grants, never typed: the
- *  members of «Who may use it…», the run switch), or says nobody. The passphrase is typed once, sent once, and the field is
- *  emptied after every press; 验证是你 first when this page has no window. */
-function whoMayUseWords(row) {
-  // 主开发 r6082 (r5838 (2) in full): EVERY holder the decrypt makes stronger, wherever the hub keeps the grant — the standing
-  // members of «Who may use it…» AND the live timed approvals (a request allowed once or for 8 hours, a paste's 8 hours, an
-  // 8-hour «always»; the owner's page only) — or it cannot tell; never «nobody» when it cannot read them
-  const r = (row && row.run) || null, u = (r && r.use) || null;
-  if (!r || r.held || (u && u.unknown)) return [t('The vault cannot read who may use it right now — it cannot tell you who would use it with no passphrase after this')];
-  const live = ((u && u.to) || []).filter((m) => m && !m.expired && !m.paused);
-  const names = live.map((m) => (m.kind === 'everyone' ? t('every agent') : String(m.name || m.key || m.id || '').slice(0, 60))).filter(Boolean);
-  const timed = (Array.isArray(r.timed) ? r.timed : []).filter((x) => x && Number(x.until) > Date.now());
-  for (const x of timed) names.push(t('{who} (approved until {when})', { who: String(x.who || x.conv || '').slice(0, 60), when: stampAt(Number(x.until), { words: true }) }));
-  const lines = [names.length ? t('{n} may use it after this with no passphrase: {names}', { n: names.length, names: names.join(', ') }) : t('Nobody may use it with no card yet — a grant you give later uses it with no passphrase.')];
-  if (r.open) lines.push(t('«Usable by agent runs» is on: any agent\'s run may use it after this — each new kind of command still shows you its card.'));
+ *  entry uses it with nothing asked of the person; the dialog names the STANDING holders (the hub's read of «Who may use it…» and
+ *  the run switch, at its open and again at the press — 主开发 r6120), says the approvals for a few hours or one command end now,
+ *  or that it cannot tell. The passphrase is typed once, sent once, and the field is emptied after every press; 验证是你 first
+ *  when this page has no window. */
+function whoMayUseWords(h) {
+  // 主开发 r6120: ONLY what is durable and true — the STANDING holders by name (read fresh at the dialog's open and again at its press),
+  // or that there is none; ONE sentence that approvals given for a few hours or for one command END NOW (the decrypt ends them and
+  // those conversations ask again); where the standing grants cannot be read, that it cannot tell
+  if (!h || h.unknown) return [t('The vault cannot read its standing grants right now — it cannot tell you who would use it with no passphrase after this')];
+  const names = (Array.isArray(h.standing) ? h.standing : []).map((m) => (m.kind === 'everyone' ? t('every agent') : String(m.name || m.key || '').slice(0, 60))).filter(Boolean);
+  const lines = [names.length ? t('{n} may use it with no passphrase after this — its standing grants: {names}', { n: names.length, names: names.join(', ') }) : t('No standing grant names it.')];
+  if (h.open) lines.push(t('«Usable by agent runs» is on: any agent\'s run may use it after this — each new kind of command still shows you its card.'));
+  lines.push(t('Approvals given for a few hours or for one command end now — those conversations ask again at their next run.'));
   return lines;
 }
 function showDecryptDialog(row) {
@@ -277,12 +275,15 @@ function showDecryptDialog(row) {
   if (!id) return null;
   const name = String((row && row.label) || (row && row.file && row.file.name) || 'file');
   let saveNow = () => {}, busy = false;
-  const { dialog, body, close, raised } = createModalShell({ id: 'vault-file-decrypt', key: entry, title: t('Decrypt and store «{name}»', { name }), dialogClass: 'vault-file-add-dialog', escapeToClose: true,
+  const { dialog, body, close, raised, ready } = createModalShell({ id: 'vault-file-decrypt', key: entry, title: t('Decrypt and store «{name}»', { name }), dialogClass: 'vault-file-add-dialog', escapeToClose: true,
     unsaved: { isDirty: () => !!pass.value, save: () => saveNow(), discard: () => { pass.value = ''; } }, kind: 'form' });
   if (raised) return null;
   const help = mk('div', 'vault-words-help', t('The vault keeps this key without its passphrase from now on: a command run with it needs no passphrase. Its plain copy is made in the hub\'s memory only and removed at once; the passphrase is not kept.'));
   const who = mk('div', 'vault-words-help vault-file-decrypt-who');
-  for (const l of whoMayUseWords(row)) who.append(mk('div', '', l));
+  let sig = null;
+  const drawWho = (h) => { who.textContent = ''; for (const l of whoMayUseWords(h)) who.append(mk('div', '', l)); sig = h && typeof h.sig === 'string' ? h.sig : null; };
+  who.append(mk('div', '', t('Reading who may use it…')));
+  ready.then((shell) => { if (shell) fetchJson(`/api/vault/files/${encodeURIComponent(id)}/holders`).then((h) => drawWho(h && h.ok ? h : { unknown: true }), () => drawWho({ unknown: true })); });   // read FRESH when the form OPENS (r6120; §103 r4: a keyed form may wait behind the open one)
   const pass = document.createElement('input'); pass.type = 'password'; pass.className = 'vault-pw vault-file-decrypt-pass'; pass.autocomplete = 'off'; pass.spellcheck = false; pass.setAttribute('aria-label', t('Its passphrase'));
   const label = mk('label', 'vault-secret-field'); label.append(mk('span', 'vault-secret-label', t('Its passphrase')), pass);
   const err = mk('div', 'vault-secret-error'); err.setAttribute('role', 'status');
@@ -301,8 +302,9 @@ function showDecryptDialog(row) {
     busy = true;
     try {
       if (!revealLeftMs() && !(await askRevealPassword())) return;
-      const r = await fetchJson('/api/vault/files/decrypt', { method: 'POST', headers: { ...revealHeaders(), 'Content-Type': 'application/json' }, body: JSON.stringify({ id, passphrase: p }) });
+      const r = await fetchJson('/api/vault/files/decrypt', { method: 'POST', headers: { ...revealHeaders(), 'Content-Type': 'application/json' }, body: JSON.stringify({ id, passphrase: p, sig }) });   // sig: the standing list this dialog showed — read again at the press (r6120)
       if (r && r.ok) { noteRevealLeft(r.leftMs); close(); showToast(t('Stored «{name}» without its passphrase', { name })); return; }
+      if (r && r.code === 'holders_changed') { drawWho({ standing: r.standing, sig: r.sig, open: r.open, unknown: r.unknown }); err.textContent = t('Who may use it changed while this dialog was open — read the new list, then press again'); return; }   // nothing stored: the new list drawn once
       if (r && r.code === 'reveal_needs_password') forgetReveal();
       err.textContent = r && r.code === 'reveal_needs_password' ? revealWords(r) : fileRefusalWords(r && r.code);
     } finally { busy = false; }

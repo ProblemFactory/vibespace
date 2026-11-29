@@ -122,7 +122,7 @@ const vaultSources = {
   passkeys: () => (browserDialogs && typeof browserDialogs.passkeyVaultRows === 'function' ? { vaultRows: () => browserDialogs.passkeyVaultRows(), vaultReveal: (e, f) => browserDialogs.passkeyVaultReveal(e, f) } : null),
   automation: () => automation,   // design q-046: the automation keys (their values, one per reveal — to hand to an outside party)
 };
-const vaultContents = require('./vault-contents.js').create({ vault, sources: vaultSources, runFacts: (row) => vaultRun.rowFacts(row), jobFacts: (row) => (vaultJob ? vaultJob.rowFacts(row) : null) });   // lane vault-run-door: each row's «Usable by agent runs»   // lane vault-job-approval: + its approved Background jobs (read at the list — vaultJob is wired below)
+const vaultContents = require('./vault-contents.js').create({ vault, sources: vaultSources, runFacts: (row) => vaultRun.rowFacts(row), jobFacts: (row) => (vaultJob ? vaultJob.rowFacts(row) : null), forgetApprovals: (id) => vaultRun.forgetEntry(id, { why: 'revoked' }) });   // forgetApprovals: B-0830 U3a (b), 主开发 r6120 — a decrypt that landed ends every approval the run door holds in memory for the entry   // lane vault-run-door: each row's «Usable by agent runs»   // lane vault-job-approval: + its approved Background jobs (read at the list — vaultJob is wired below)
 // lane vault-run-door (design q-043 §8 P0-f): `vibespace-vault run` — the HUB spawns an agent's command with a stored value
 // injected (env / a 0600 file / stdin — never argv) and answers its output SCRUBBED; the owner opens each entry for runs and
 // answers each new command shape (src/server/vault-run-door.js over PURE src/vault-run.js); a lock stops every run
