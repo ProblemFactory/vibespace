@@ -25,6 +25,9 @@
 //   (m10g) r4995 M2 + the small one: the fetch times' OWN file unread at the start (placed): nothing asked on it; the row says the held
 //          family's sentence (stampsHeld) and the press answers it, never «erased at the next write». CONTROL: the guard cut — red.
 //   (m10i) r5016: the twin of (m10e) for the MARK file's own hold lifting during the run; CONTROL the same — red.
+//   B-3dbd (主开发 r5969): every «the row ENDED» of (m10a), (m10b), (m10e), (m10i) is judged once its LANDING is in (the writer owes
+//          nothing more on the poll times' file or the mark), never within four stated paces. PLACED: the mark's rewrite held 900 ms on
+//          the stand-in thread — the row ends on its landing; its RED CONTROL is the old form («within four paces»), red there.
 //   (m10h) the page's words pinned: the stamps-only, the held and the mixed rows; purgeLeftText names the kind.
 //   The mark's law «nothing removes an account's data at a start or on a timer» (test-channel-store-forget) has
 //   the ONE named exception (r4666 (2)): the poll times an entry notes owed («stamps») leave at a start, by its names only.
@@ -72,6 +75,11 @@ console.log('(m10) B-360d: the removal\'s row for its poll times — noted, ende
   const settle = async (w, st, ms = 4000) => { const end = performance.now() + ms; while (performance.now() < end && w.pending(st.stamps.file)) await sleep(25); };
   const until = async (fact, ms = BOUND_MS) => { const end = performance.now() + ms; while (!fact() && performance.now() < end) await sleep(DEB); return !!fact(); };
   const listed = (st) => (st.pendingList() || []).find((x) => x.id === 'gone') || null;
+  // B-3dbd (主开发 r5969): A ROW's END IS JUDGED ONCE ITS LANDING IS IN — the writer owes nothing more on the poll times' file or on the
+  // mark (rewritten, a person's act, at the compaction's landing: owed before the press's answer comes) — within the harness bound
+  // (a fact not seen in BOUND_MS is a HARNESS line); never four stated paces, which a loaded machine's landing outran ((m10e) red once,
+  // box zone, load near fifty: the row had ended by the settle after the leg's 600 ms)
+  const rowEnded = async (w, st, dir) => { const mark = path.join(dir, 'purge-pending.json'); const quietNow = await until(() => !w.pending(mark) && !w.pending(st.stamps.file)); return quietNow && !listed(st) && !markOnDisk(dir); };
   const markOnDisk = (dir) => { try { const v = JSON.parse(text(path.join(dir, 'purge-pending.json'))); return (v && v.ids && v.ids.gone) || null; } catch { return null; } };
   const names = (st) => ({ inSide: text(st.stamps.file).includes('"gone/'), inJournal: text(st.stamps.log).includes('"gone/'), keepOnDisk: text(st.stamps.file).includes('"keep/k3"') });
   // a first life: both accounts' rows and stamps, closed — the side file is THERE at the next start (no own-only life: the stand-in
@@ -109,7 +117,7 @@ console.log('(m10) B-360d: the removal\'s row for its poll times — noted, ende
       failOn('poll-stamps.json', false);   // the storage heals
       const again = await st.purgeAccount('gone');   // the person's «Try again» reaches the store's purge again
       const againStamps = await Promise.race([again.stamps, sleep(BOUND_MS).then(() => 'timeout')]);
-      const ended = await until(() => !listed(st) && !markOnDisk(dir), ONE_PACE_MS * 4);
+      const ended = await rowEnded(w, st, dir);
       await settle(w, st);
       r = { ...a, againStamps, ended, listedAfter: listed(st), ...names(st) };
     } finally { failOn('poll-stamps.json', false); }
@@ -141,7 +149,7 @@ console.log('(m10) B-360d: the removal\'s row for its poll times — noted, ende
       const st = loadCut(cut).createChannelStore({ dir, log: quiet, writer: w, stampsDebounceMs: DEB });   // the START
       const listedAtStart = !!listed(st), askedAtOpen = w.pending(st.stamps.file);   // the start's ask is synchronous at the open
       const landed = await until(() => st.stamps.stats().compactions >= 1, START_BOUND_MS);
-      const ended = await until(() => !listed(st) && !markOnDisk(dir), ONE_PACE_MS * 4);
+      const ended = await rowEnded(w, st, dir);
       await settle(w, st);
       r = { ...r, before, listedAtStart, askedAtOpen, landed, ended, listedAfter: listed(st), ...names(st) };
       w.stop();
@@ -186,18 +194,26 @@ console.log('(m10) B-360d: the removal\'s row for its poll times — noted, ende
 
   // (m10e) r4995 M1: a note from disk, the records' hold lifted during the run, Try again ends the row
   const NOASKRECORD = ['    if (notedNow && (purgedStamps || stampsOnDisk)) stampsMarked.set(adapterId, Math.max(stampsMarked.get(adapterId) || 0, stampsAskOf));\n', ''];
-  const liftRun = async (tag, cut, refuse = isAdapters) => {
+  // `holdMark` = a stall PLACED in the mark's REWRITE on the stand-in thread (B-3dbd; its witness: applied): from the press on the mark's
+  // first write (the purge's own) passes at once, every later one (the rewrite the landing asks) is held — the old judgement (the row
+  // ended within four stated paces) is read too, beside the fact
+  const liftRun = async (tag, cut, refuse = isAdapters, { holdMark = 0 } = {}) => {
     const dir = path.join(ROOT, `m-${tag}`); fs.mkdirSync(dir, { recursive: true });
     await seed(dir); noteFile(dir);
     fs.writeFileSync(path.join(dir, 'adapters.json'), JSON.stringify({ v: 1, adapters: [] }));   // the records are THERE (no record for 'gone'): unread only at this start — a file not there would stay held (a start judges absence)
     const { w, st } = openRefused(loadCut(cut), dir, refuse, { heldRetry: { firstMs: DEB, maxMs: DEB * 2 } });
     const listedHeld = !!listed(st);
     const lifted = await until(() => !!listed(st));   // the records' hold reads again on its own ladder: the row is listed
-    const again = await st.purgeAccount('gone');
-    const answer = await Promise.race([again.stamps, sleep(BOUND_MS).then(() => 'timeout')]);
-    const ended = await until(() => !listed(st) && !markOnDisk(dir), ONE_PACE_MS * 4);
-    await settle(w, st);
-    const r = { listedHeld, lifted, answer, ended, listedAfter: listed(st), ...names(st) };
+    if (holdMark) { SAND.clearApplied('purge-pending.json'); SAND.holdSeq('purge-pending.json', [0, holdMark]); }
+    let r;
+    try {
+      const again = await st.purgeAccount('gone');
+      const answer = await Promise.race([again.stamps, sleep(BOUND_MS).then(() => 'timeout')]);
+      const oldEnded = holdMark ? await until(() => !listed(st) && !markOnDisk(dir), ONE_PACE_MS * 4) : null;   // the release's judgement, read in the placed run only
+      const ended = await rowEnded(w, st, dir);
+      await settle(w, st);
+      r = { listedHeld, lifted, answer, ended, oldEnded, listedAfter: listed(st), ...names(st), applied: holdMark ? SAND.applied('purge-pending.json') : null };
+    } finally { if (holdMark) SAND.unhold('purge-pending.json'); }
     w.stop();
     return r;
   };
@@ -205,6 +221,12 @@ console.log('(m10) B-360d: the removal\'s row for its poll times — noted, ende
   ok(!le.listedHeld && le.lifted && le.answer === true && le.ended && !le.inSide, `(m10e) M1: the records unread at the start (no row then: ${le.listedHeld}), their hold lifted (the row listed: ${le.lifted}); «Try again» answered ${le.answer} and its landing ENDED the row (${le.ended}) — no name on disk`, le);
   const lec = await liftRun('lift-c', NOASKRECORD);
   ok(lec.lifted && lec.answer === true && !lec.ended && !!lec.listedAfter, `(m10e) CONTROL: the tip's purge, its ask not recorded for a note from disk — the erasure landed and the row STANDS (${JSON.stringify(lec.listedAfter && lec.listedAfter.left)}) — red`, lec);
+  // B-3dbd: the mark's rewrite PLACED slow (900 ms on the stand-in thread, never load) — on a quiet machine, the landing the second
+  // test machine's load once made slow: the row ends on its landing, and the release's «within four paces» reads red there
+  const lep = await liftRun('lift-placed', null, isAdapters, { holdMark: 900 });
+  const lepIn = (lep.applied || []).includes('hold');
+  ok(lepIn && lep.answer === true && lep.ended && !lep.inSide, `(m10e) PLACED (B-3dbd): the mark's rewrite held 900 ms (applied: ${JSON.stringify(lep.applied)}) — «Try again» answered ${lep.answer} and its landing ENDED the row (${lep.ended}): judged once the landing is in, never by a clock`, lep);
+  ok(lepIn && lep.oldEnded === false, `(m10e) RED CONTROL, the old form (B-3dbd): «the row ended within four stated paces» (${ONE_PACE_MS * 4} ms) reads ${lep.oldEnded} under the same placed slow mark on a quiet machine — the leg waited on the landing's speed — red`, { oldEnded: lep.oldEnded, applied: lep.applied });
 
   // (m10i) r5016: the twin of (m10e) — the MARK file's own hold lifting during the run
   const isMark = (f) => path.basename(f) === 'purge-pending.json';
