@@ -115,11 +115,33 @@ await new Promise((r) => setTimeout(r, 50));
 const tok = PI.startToken(S1.c.pid);
 const shSame = (sh, pid, t, b) => { const r = spawnSync(sh, ['-c', PI.procIdentityShellFns() + '\nvs_same_proc "$1" "$2" "$3"; echo "$? $VS_SAME_WHY"', 'x', String(pid), t, b || ''], { encoding: 'utf8' }); return String(r.stdout || '').trim(); };
 const shells = ['sh', 'dash', 'bash'].filter((sh) => spawnSync(sh, ['-c', 'true']).status === 0);
+// 主开发 r6173 (lane bl-jobs; a box-zone red ONCE — all four «gone pid» reads answered pid-recycled at a load near 40, placed by
+// reading): the release's gone pid was the FIXED 4194000, under this machine's pid_max (4194304) — the counter reaches it, and a live
+// process there with another start is rightly «pid-recycled» (the product's right answer). THE PREMISE IS WITNESSED now: the gone
+// pid is a just-ended child's (spawnSync reaps it before it returns), read ABSENT before the read and after it; a pid present at
+// either is a premise not met, asked again with another child, at most four tries, the tries said. A scene still not formed after
+// its last try is the suite's red BY ITS OWN NAME (主开发 r6219), never a leg left out, never a pass
+const pidAbsent = (p) => !fs.existsSync(`/proc/${p}`);
+const goneScene = (read) => { let z = null; for (let k = 1; k <= 4; k++) { const pid = spawnSync('true').pid; const before = pidAbsent(pid); const got = read(pid); z = { pid, got, met: before && pidAbsent(pid), tries: k }; if (z.met) break; } return z; };
+const unformed = (z, name) => `THE SCENE «${name}» DID NOT FORM in ${z.tries} tries (each just-ended child's pid present before or after its read — the counter reached it): the suite's own red, its last reading (${z.pid} → ${z.got})`;
 for (const sh of shells) {
-  const got = [shSame(sh, S1.c.pid, tok), shSame(sh, S1.c.pid, tok, PI.bootToken()), shSame(sh, S1.c.pid, 'l1'), shSame(sh, 4194000, tok), shSame(sh, S1.c.pid, ''), shSame(sh, S1.c.pid, tok, 'another-boot')];
-  ok(got.join('|') === '0 same|0 same|1 pid-recycled|1 gone|1 unknown-identity|1 gone', `sh twin under ${sh}: true token 0 · +bootId 0 · wrong token pid-recycled · gone pid · no token unknown-identity · another boot gone (${got.join(' | ')})`);
+  const g = goneScene((pid) => shSame(sh, pid, tok));
+  const got = [shSame(sh, S1.c.pid, tok), shSame(sh, S1.c.pid, tok, PI.bootToken()), shSame(sh, S1.c.pid, 'l1'), g.got, shSame(sh, S1.c.pid, ''), shSame(sh, S1.c.pid, tok, 'another-boot')];
+  if (!g.met) ok(false, unformed(g, `a gone pid under ${sh}`));
+  else ok(got.join('|') === '0 same|0 same|1 pid-recycled|1 gone|1 unknown-identity|1 gone', `sh twin under ${sh}: true token 0 · +bootId 0 · wrong token pid-recycled · gone pid · no token unknown-identity · another boot gone (${got.join(' | ')}; the gone pid a just-ended child's, absent before and after, try ${g.tries} of 4)`);
 }
-ok(PI.tokenVerdict(S1.c.pid, tok) === 'same' && PI.tokenVerdict(S1.c.pid, 'l1') === 'pid-recycled' && PI.tokenVerdict(4194000, tok) === 'gone' && PI.tokenVerdict(S1.c.pid, '') === 'unknown-identity', 'the JS twin tokenVerdict gives the same four answers on the same sleep');
+{ const gj = goneScene((pid) => PI.tokenVerdict(pid, tok));
+  if (!gj.met) ok(false, unformed(gj, 'a gone pid, the JS twin'));
+  else ok(PI.tokenVerdict(S1.c.pid, tok) === 'same' && PI.tokenVerdict(S1.c.pid, 'l1') === 'pid-recycled' && gj.got === 'gone' && PI.tokenVerdict(S1.c.pid, '') === 'unknown-identity', `the JS twin tokenVerdict gives the same four answers on the same sleep (the gone pid a just-ended child's, absent before and after, try ${gj.tries} of 4)`); }
+// THE RED's ROAD (r6173), FORMED AT WILL (no load): a LIVE stranger (another sleep, another start) in the gone pid's place reads
+// «pid-recycled» under every shell and the JS twin — the gate's reading — and the witness says «present», so no leg above judges it
+{ const S2 = sleeper(); await new Promise((r) => setTimeout(r, 30));
+  const t2 = PI.startToken(S2.c.pid), present = !pidAbsent(S2.c.pid);
+  const reads = [...shells.map((sh) => shSame(sh, S2.c.pid, tok)), PI.tokenVerdict(S2.c.pid, tok)];
+  try { S2.c.kill('SIGKILL'); } catch { } await S2.gone;
+  ok(present && t2 && t2 !== tok && reads.slice(0, -1).every((r) => r === '1 pid-recycled') && reads[reads.length - 1] === 'pid-recycled', `FORMED AT WILL: a live stranger in the gone pid's place reads pid-recycled under ${shells.join(', ')} and the JS twin (the gate's reading: ${reads.join(' | ')}) — its witness says present, a premise not met`); }
+// CONTROL (主开发 r6219): a scene not formed at its last try is red by its own name, never a pass
+ok(/^THE SCENE «x» DID NOT FORM in 4 tries .*: the suite's own red, its last reading \(7 → 1 pid-recycled\)$/.test(unformed({ tries: 4, pid: 7, got: '1 pid-recycled' }, 'x')), 'CONTROL (主开发 r6219): a gone-pid scene not formed at its last try is judged RED by its own name — the scene, the tries, the last reading');
 ok(PI.judge(PI.identityFromToken(S1.c.pid, tok, PI.bootToken())).verdict === 'same' && PI.judge(PI.identityFromToken(S1.c.pid, 'l1')).verdict === 'pid-recycled' && PI.judge(PI.identityFromToken(S1.c.pid, '')).verdict === 'unknown-identity', 'identityFromToken: a recorded token reads through judge() (same / pid-recycled / birth-less = unknown-identity)');
 
 // ── THE KEEPER'S SHIPPED TWIN: byte-identical to the marked section of src/proc-identity.js (a drifted copy ⇒ red)
