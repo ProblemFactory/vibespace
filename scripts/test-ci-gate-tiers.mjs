@@ -1259,6 +1259,21 @@ console.log('\n§8i a heavy census of the tree carries the everyGate mark, and a
     } }
   ok(said(localFn, /marked everyGate, but it lists no tracked file of the tree/), `CONTROL: a local function named trackedFiles is no listing, only a helper's binding is (${localFn.problems[0] || 'no problem'})`);
 }
+// ── §8m THE RANGE's SELF-HOSTED ROWS (主开发 r5714 (3), lane bl-ci, 2026-11-29): the heavy rows the hosted run never reads are read on the
+// box and the kit before a push; the tree names them by its own scope over the range, each with its host and its stated time ──
+console.log('\n§8m the range\'s self-hosted rows: named by the scope, each with its host and its stated time (none said as none)');
+{ const ci = await import('./ci.mjs');
+  const P = [{ name: 'test-zz-desk', tier: 'heavy', why: 'xpra · 12 s' }, { name: 'test-zz-bin', tier: 'heavy', why: 'binary — rclone · 900 ms' }, { name: 'test-zz-quiet', tier: 'heavy', why: 'a row that states no time' }];
+  const rows = ci.selfHostedRows({ desktop: ['test-zz-quiet', 'test-zz-desk', 'test-zz-desk'], binary: ['test-zz-bin', 'test-zz-none'] }, P);
+  ok(JSON.stringify(rows) === JSON.stringify([{ name: 'test-zz-bin', host: 'binary', statedMs: 900 }, { name: 'test-zz-desk', host: 'desktop', statedMs: 12000 }, { name: 'test-zz-none', host: 'binary', statedMs: null }, { name: 'test-zz-quiet', host: 'desktop', statedMs: null }])
+    && ci.selfHostedRows({}, P).length === 0 && ci.selfHostedRows(undefined, P).length === 0,
+    'every row named once, sorted, with its host and its stated time — a row that states none, and a name no row carries, read as NONE (never zero)');
+  const CIX = fs.readFileSync(path.join(REPO, 'scripts', 'ci.mjs'), 'utf-8');
+  ok(CIX.includes("'self-hosted', 'serial-overlap', 'sha',") && CIX.indexOf("if (arg('self-hosted')) {") > 0 && CIX.indexOf("if (arg('self-hosted')) {") < CIX.indexOf("if (arg('list-affected')) {")
+    && CIX.includes("for (const h of ['desktop', 'binary']) { const l = listAffected({ range: rangeArg, dir, tier: 'heavy', host: h }); byHost[h] = l.names; console.error(l.summary); }")
+    && CIX.includes("if (!rangeArg) { console.error('✗ --self-hosted wants --range=<base>..<tip> — nothing listed'); return exitFlushed(2); }"),
+    'WIRING: `ci.mjs --self-hosted --range=<base>..<tip>` is a known verb — the scope\'s own list for each self-hosted host (listAffected with --host), its rows by selfHostedRows; no range is refused, never the whole tier'); }
+
 // ── §8l THE PLACED REDS (the release pipeline's U2, lane bl-ci, 主开发 r5490 line 5 / r5499; its laws L1–L4, r5567): a LINE of a suite —
 // never a suite — whose red is placed as the environment's or the leg's own sits in scripts/fixtures/placed-reds.json with its record, its
 // owner and the release it was first read red at. A run whose EVERY ✗ line is placed and which ENDED AS ITS SUITE'S OWN COUNTED RED AND AS

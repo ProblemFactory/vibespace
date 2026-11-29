@@ -3675,6 +3675,15 @@ export const orderTimings = (marked, checkedIn, stated = {}) => ({ ...(stated ||
 // a row's STATEMENT is its «· N s» (the fast tier's form, often a heavy row's tail too — «a 50 ms census … · 45 s» is 45 s);
 // a why without one gives its first «N ms | s | min» (batch 31's read: the first time alone could be an inner leg's)
 export const statedMsOf = (row) => { const w = (row && row.why) || '', m = /·\s*(\d+(?:\.\d+)?)\s*(ms|s|min)\b/.exec(w) || /(\d+(?:\.\d+)?)\s*(ms|s|min)\b/.exec(w); return m ? Math.round(Number(m[1]) * (m[2] === 'ms' ? 1 : m[2] === 's' ? 1000 : 60000)) : null; };
+/** r5714 (主开发, lane bl-ci) THE RANGE's SELF-HOSTED ROWS — the heavy rows the hosted run never reads (desktop, binary: hostPlan's own split)
+ *  that the tree's scope selects over a range, each with its host and its stated time (statedMsOf; null where the row states none). PURE
+ *  over the names it is handed (by host) and the table. A push reads them before the push: the desktop rows on the kit's heavy mode, the
+ *  binary rows (and the desktop rows the kit refuses) on the box, one at a time; the push twin's check prints the rows that state no time. */
+export function selfHostedRows(byHost, suites = SUITES) {
+  const row = new Map(suites.map((s) => [s.name, s]));
+  return ['desktop', 'binary'].flatMap((h) => [...new Set((byHost && byHost[h]) || [])].map((n) => ({ name: n, host: h, statedMs: row.has(n) ? statedMsOf(row.get(n)) : null })))
+    .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+}
 // The same file's `desktop` block (lane xpra-window-split): self-hosted suites' walls measured ALONE on the hub under a
 // private display — the order ci-remote --batch falls back to for a suite the box has no marker time for; null when none.
 export function batchTimings(root = repo) {
@@ -6818,7 +6827,7 @@ export function exitFlushed(code) {
 // THE FLAGS ci.mjs KNOWS (lane claude-steer-inject r6, the acceptance's «node scripts/ci.mjs --help»: ci.mjs ignored an unknown
 // flag and ran the WHOLE fast tier — test-chat-e2e billed a real turn on the CI OAT in a shared scratch). Anything else —
 // --help included — prints the usage and exits 2 before a suite starts.
-const CI_FLAGS = Object.freeze(['affected', 'allow-hub-full', 'census', 'check-heavy', 'dirty-ok', 'dry-run', 'every-gate', 'false-rows', 'fast-only', 'fast-part', 'gh-run', 'head', 'heavy', 'heavy-affected', 'heavy-launch', 'heavy-verdict', 'host', 'hosted-reading', 'hosts', 'isolate', 'keep-going', 'list-affected', 'lock', 'lock-wait-ms', 'markers', 'only', 'pid-file', 'placed-delta', 'range', 'reap', 'rules', 'serial-overlap', 'sha', 'shard', 'shard-timings', 'status', 'tier', 'why']);
+const CI_FLAGS = Object.freeze(['affected', 'allow-hub-full', 'census', 'check-heavy', 'dirty-ok', 'dry-run', 'every-gate', 'false-rows', 'fast-only', 'fast-part', 'gh-run', 'head', 'heavy', 'heavy-affected', 'heavy-launch', 'heavy-verdict', 'host', 'hosted-reading', 'hosts', 'isolate', 'keep-going', 'list-affected', 'lock', 'lock-wait-ms', 'markers', 'only', 'pid-file', 'placed-delta', 'range', 'reap', 'rules', 'self-hosted', 'serial-overlap', 'sha', 'shard', 'shard-timings', 'status', 'tier', 'why']);
 const CI_USAGE = `usage: node scripts/ci.mjs [mode] [options]
   (no mode)            the FAST tier on this working tree (--isolate [--sha=<x>]: on a commit · --keep-going: every red listed, not the first · --fast-part=<i>/<n>: one part, the hosted fast jobs · --fast-only=<a,b>: a NAMED set of fast suites through the same lane — its own lines, never the tier, no marker)
   --heavy              the heavy tier (--only=a,b · --affected --range=<old>..<new> · --shard=<i>/<n> · --host=<name> · --why)
@@ -6828,6 +6837,7 @@ const CI_USAGE = `usage: node scripts/ci.mjs [mode] [options]
   --list-affected      the heavy suites a --range touches (--tier=fast: the fast ones · --rules: each with the rule that selected it) · --census · --hosts · --shard-timings <files…>
   --false-rows         the fast rows read ≥ 10 s at ≥ ×1.5 their statement in this checkout's two newest whole tiers (exit 1 names them)
   --placed-delta       --range=<base>..<tip>: what the range did to scripts/fixtures/placed-reds.json (the entries that came, went, or moved their since)
+  --self-hosted        --range=<base>..<tip>: the self-hosted heavy rows (desktop, binary) the range selects, one a line: name TAB host TAB stated ms (or none)
   --every-gate         --range=<base>..<tip>: the everyGate-marked heavy censuses the range can turn red (the kit's whole-tree rows run them)
   --reap [--dry-run]   the scratch reaper
   ops: --markers=<dir> --head=<sha> --lock=<file> --lock-wait-ms=<n> --pid-file=<f> --serial-overlap=<n> --dirty-ok --allow-hub-full
@@ -6884,6 +6894,15 @@ function main(argv) {
   if (arg('census')) return exitFlushed(census());
   if (arg('hosts')) return exitFlushed(hostsReport());
   if (arg('shard-timings') !== undefined) return exitFlushed(writeShardTimings(argv.filter((a) => !a.startsWith('--'))));
+  if (arg('self-hosted')) {   // r5714: the range's self-hosted rows, each with its host and its stated time — the push twin's third list
+    if (!rangeArg) { console.error('✗ --self-hosted wants --range=<base>..<tip> — nothing listed'); return exitFlushed(2); }
+    const byHost = {};
+    for (const h of ['desktop', 'binary']) { const l = listAffected({ range: rangeArg, dir, tier: 'heavy', host: h }); byHost[h] = l.names; console.error(l.summary); }   // each host's scope said (a range git cannot list runs everything: its words)
+    const rows = selfHostedRows(byHost), none = rows.filter((r) => r.statedMs === null).map((r) => r.name), sum = rows.reduce((a, r) => a + (r.statedMs || 0), 0);
+    console.error(`[ci] self-hosted rows over ${rangeArg}: ${rows.length} (${byHost.desktop.length} desktop, ${byHost.binary.length} binary) — stated ${Math.round(sum / 1000)} s one at a time; state no time: ${none.join(', ') || 'none'}`);
+    for (const r of rows) console.log(`${r.name}\t${r.host}\t${r.statedMs === null ? 'none' : r.statedMs}`);
+    return exitFlushed(0);
+  }
   if (arg('every-gate')) {   // U3a: the marked censuses this range can turn red — the kit's whole-tree rows run them at every lane's gate
     if (!rangeArg) { console.error('✗ --every-gate wants --range=<base>..<tip> — nothing listed'); return exitFlushed(2); }
     const { names } = everyGateFor({ range: rangeArg });   // the PATH rule over the marked rows (never the static reach)
