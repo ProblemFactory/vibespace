@@ -81,7 +81,7 @@ for (const [n, over, re] of envCases) { const e = goodEnv(); for (const [k, v] o
   const sw = { ...goodEnv(), CLAUDE_CODE_ENABLE_SDK_FILE_CHECKPOINTING: 'true' };
   ok(asVariant(sw, 'ckpt-on') === null, 'G3: the checkpoint switch as `true` passes the allowlist on the ckpt-on variant\'s launch');
   const other = asVariant(sw, 'oat-file'), none = refusedEnv(sw), one = asVariant({ ...goodEnv(), CLAUDE_CODE_ENABLE_SDK_FILE_CHECKPOINTING: '1' }, 'ckpt-on');
-  ok(/^env: CLAUDE_CODE_ENABLE_SDK_FILE_CHECKPOINTING: the checkpoint switch rides the ckpt-on variant only/.test(other || '') && /rides the ckpt-on variant only/.test(none || '') && /^env: CLAUDE_CODE_ENABLE_SDK_FILE_CHECKPOINTING: the checkpoint switch takes `true` only/.test(one || ''),
+  ok(asVariant(sw, 'ckpt-resume') === null && /^env: CLAUDE_CODE_ENABLE_SDK_FILE_CHECKPOINTING: the checkpoint switch rides the ckpt-on and ckpt-resume variants only/.test(other || '') && /rides the ckpt-on and ckpt-resume variants only/.test(none || '') && /^env: CLAUDE_CODE_ENABLE_SDK_FILE_CHECKPOINTING: the checkpoint switch takes `true` only/.test(one || ''),
     'G3 RED: the switch on any other launch (an oat variant, the --version read) or with any other value ⇒ refused by name', { other, none, one });
 }
 // 主开发 r4483: the entry label rides the entry-on variant's launch ONLY, and only as a name the setting's own rule takes
@@ -774,7 +774,11 @@ console.log('§10 ROUND 5: a clean build can pass; the launcher as shipped; a li
     && /if \(!launcherAsShipped\(\)\) \{ VERSION_RUN\.void = 'launcher-changed'; return ''; \}/.test(src.slice(src.indexOf('const VERSION_RUN = {'), src.indexOf("const vh = launch({ args: ['--version']")))
     && /^for \(const name of want\) \{\n\s*if \(ESCAPED\.length\) break;\n\s*if \(!launcherAsShipped\(\)\) \{ launcherChanged = name;[^\n]*break; \}/.test(src.slice(src.indexOf('for (const name of want) {'), src.indexOf('const voided = ', src.indexOf('for (const name of want) {'))))
     && /const voided = VERSION_RUN\.void \? \{ void: VERSION_RUN\.void \} : launcherChanged \? \{ void: 'launcher-changed' \}/.test(src)
-    && (src.match(/(?<!function )\blaunch\(\{/g) || []).length === 3 && (src.match(/(?<!function )\bstartCli\(\{/g) || []).length === 3
+    && (src.match(/(?<!function )\blaunch\(\{/g) || []).length === 3 && (src.match(/(?<!function )\bstartCli\(\{/g) || []).length === 5
+    // row B-437e U1b (主开发 r6144 (a)): the resume's two processes — runResume is called ONLY from the variant loop, after its launcher
+    // check, and its SECOND launch is checked again before it starts (startCli 3 → 5)
+    && (src.match(/\brunResume\(\)/g) || []).length === 2 && /if \(name === CKPT_RESUME_VARIANT\) \{\n\s*const r = await runResume\(\);/.test(src.slice(src.indexOf('for (const name of want) {'), src.indexOf('const voided = ', src.indexOf('for (const name of want) {'))))
+    && (() => { const s0 = src.indexOf('async function runResume('), c0 = src.indexOf('if (!launcherAsShipped()) { launcherChanged = name;', s0), b0 = src.indexOf('b = startCli({', s0); return s0 > 0 && c0 > s0 && b0 > c0; })()
     // row B-437e U0: the third startCli call is the pairs' (runPair — the checkpoint pair and, 主开发 r4483, the entry pair) — called ONLY from the variant loop, after its launcher check
     && (src.match(/\brunPair\(/g) || []).length === 2 && /if \(PAIR_VARIANTS\.includes\(name\)\) \{\n\s*const r = await runPair\(name\);/.test(src.slice(src.indexOf('for (const name of want) {'), src.indexOf('const voided = ', src.indexOf('for (const name of want) {'))))
     // lane oat-add-door: the third launch is the mint's (runMint) — called ONLY from the variant loop, after its launcher check
@@ -782,11 +786,12 @@ console.log('§10 ROUND 5: a clean build can pass; the launcher as shipped; a li
   // row B-437e U0 (主开发 r1107): the checkpoint pair's two homes carry ONE made-up device id (a fresh home would mint a random one),
   // and a void run without the switch leaves the run with it a FAIL — pinned on the module's own code
   const ckptRun = PS5.slice(PS5.indexOf('async function runPair('), PS5.indexOf('const afterPass = '));
-  ok(ckptRun.length > 0 && /homeConfig\(home, \{ userID: CKPT_DEVICE \}\);/.test(ckptRun) && (PS5.match(/homeConfig\(home, \{ userID: CKPT_DEVICE \}\)/g) || []).length === 1
+  ok(ckptRun.length > 0 && /homeConfig\(home, \{ userID: CKPT_DEVICE \}\);/.test(ckptRun) && (PS5.match(/homeConfig\(home, \{ userID: CKPT_DEVICE \}\)/g) || []).length === 2
+    && /homeConfig\(home, \{ userID: CKPT_DEVICE \}\);/.test(PS5.slice(PS5.indexOf('async function runResume('), PS5.indexOf('const a = startCli(', PS5.indexOf('async function runResume('))))   // row B-437e U1b: the resume's one home
     && /const entry = ENTRY_VARIANTS\.includes\(name\), offName = entry \? 'entry-off' : 'ckpt-off', onName = entry \? 'entry-on' : 'ckpt-on';/.test(ckptRun)
     && /if \(name === onName && RESULTS\[offName\] && RESULTS\[offName\]\.r\.void\) \{ r\.verdict = 'FAIL';/.test(ckptRun),
-    'PIN (r1107; r4483 the entry pair): the pairs\' homes carry the one made-up device id (written by runPair alone); a void run without the switch or the name makes the run with it FAIL');
-  ok(shape2(PS5) && vr.length > 0 && loop.length > 0, 'PIN 2: the trampoline\'s shipped bytes are read once and written into the scratch; before the --version run and before EACH variant (one launch each: 3 launch sites — the version run, startCli once per variant (runVariant, runOat, the pairs\' runPair — row B-437e U0, r4483), the mint\'s inside the loop — lane oat-add-door) the copy is compared byte for byte — a difference (or a copy gone) VOIDS `launcher-changed` and nothing more starts');
+    'PIN (r1107; r4483 the entry pair; U1b the resume): the pairs\' homes and the resume\'s one home carry the one made-up device id (written by runPair and runResume alone); a void run without the switch or the name makes the run with it FAIL');
+  ok(shape2(PS5) && vr.length > 0 && loop.length > 0, 'PIN 2: the trampoline\'s shipped bytes are read once and written into the scratch; before the --version run and before EACH variant (one launch each: 3 launch sites — the version run, startCli once per variant (runVariant, runOat, the pairs\' runPair — row B-437e U0, r4483; the resume\'s two processes, its second checked again — row B-437e U1b), the mint\'s inside the loop — lane oat-add-door) the copy is compared byte for byte — a difference (or a copy gone) VOIDS `launcher-changed` and nothing more starts');
   ok(!shape2(PS5.replace(/\n\s*if \(!launcherAsShipped\(\)\) \{ launcherChanged = name;[^\n]*\n/, '\n')) && !shape2(PS5 + '\nfunction again() { return launch({ args: [] }); }\n'), 'RED CONTROL: the loop\'s check removed, or a third launch site, is caught');
   ok(!!C.REASONS['launcher-changed'] && !!C.REASONS['trace-oversize'] && /^const OWN_REASONS = new Set\(\[[^\n]*'trace-oversize', 'launcher-changed'/m.test(read('src/server/cli-self-measure.js')), 'PIN 2/4: the two voids are the hub\'s own reasons (said by name, never «setup»)');
   // PIN 3 — a link's / a rename's SOURCE is judged like an open

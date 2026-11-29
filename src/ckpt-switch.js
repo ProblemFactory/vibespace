@@ -18,6 +18,13 @@ const isRecord = (o) => !!o && typeof o === 'object' && !Array.isArray(o);
 // STOPS the tier (it goes to 主开发). Then the scratch home's checkpoint files say whether the switch did anything at all.
 const CKPT_SWITCH = 'CLAUDE_CODE_ENABLE_SDK_FILE_CHECKPOINTING';
 const CKPT_VARIANTS = Object.freeze(['ckpt-off', 'ckpt-on']);
+// THE RESUME VARIANT (row B-437e U1b — 主开发 r6144 (a)): one more variant of the hub's own check, under the pair's law to the letter
+// (once a build, only when a person's switch asks, the vendor's program against the loopback stand-in with made-up values). It
+// resumes THE PROBE's OWN conversation, made in its own scratch home in that same run: turn 1 edits the note with the switch on;
+// that CLI ends; a SECOND process resumes that conversation with the switch on and asks the CLI's own file rewind (a dry run) for
+// turn 1's message. Its verdict says whether a message from an EARLIER run of a conversation can have its files put back.
+const CKPT_RESUME_VARIANT = 'ckpt-resume';
+const RESUME_VERDICTS = Object.freeze(['RESUME-KEEPS', 'RESUME-LOSES']);   // the two that are a measurement (INCOMPLETE is none)
 // per request or per process by nature — compared by NAME only (the mock keeps every other header's value)
 const CKPT_VOLATILE = Object.freeze(['x-claude-code-session-id', 'x-client-request-id']);
 // a header the mock keeps RAW (it labels only authorization and x-api-key): compared by value, its value NEVER shown
@@ -103,4 +110,28 @@ function ckptSwitchOf(version, fixture) {
   return isRecord(rec) && cliVersionOf(rec.cliVersion) === v && typeof rec.verdict === 'string' ? rec.verdict : null;
 }
 
-module.exports = { CKPT_SWITCH, CKPT_VARIANTS, CKPT_DEVICE, CKPT_NORMALISED, CKPT_VOLATILE, CKPT_SECRET, CKPT_BODY_KINDS, systemHeadOf, ckptVerdict, ckptSwitchOf };
+/** THE RESUME VARIANT's VERDICT (PURE). `first` = turn 1's run {turnOk, edited}; `messageId` = turn 1's message as the CLI keeps it
+ *  (read from the probe's OWN transcript); `answer` = the resumed CLI's dry run parsed by src/rewind-files.js filesAnswerOf; `noteName`
+ *  = the note's file name → {verdict: 'RESUME-KEEPS' | 'RESUME-LOSES' | 'INCOMPLETE', findings}. A premise that failed is INCOMPLETE —
+ *  never a verdict (an unfinished measure reads as today, r6144 (b)); a refusal of the CLI's own is RESUME-LOSES. */
+function resumeVerdict({ first = null, messageId = null, answer = null, noteName = 'note.txt' } = {}) {
+  const none = (why) => ({ verdict: 'INCOMPLETE', findings: [why] });
+  if (!isRecord(first) || first.turnOk !== true || first.edited !== true) return none('the first run did not finish its turn or did not edit the note — nothing is judged');
+  if (typeof messageId !== 'string' || !messageId) return none('the first run\'s message was not found in its own transcript — nothing is judged');
+  if (!isRecord(answer)) return none('the resumed CLI did not answer the file rewind — nothing is judged');
+  if (answer.ok === true) {
+    const names = (Array.isArray(answer.files) ? answer.files : []).map((p) => String(p).split(/[\\/]/).pop());
+    return names.includes(noteName) ? { verdict: 'RESUME-KEEPS', findings: [] } : none(`the resumed CLI answered without the note (${names.length} file(s)) — nothing is judged`);
+  }
+  if (answer.reason === 'checkpoints-off' || answer.reason === 'no-answer') return none(`the resumed CLI answered «${answer.text || answer.reason}» — its switch did not hold, nothing is judged`);
+  return { verdict: 'RESUME-LOSES', findings: [answer.text ? `the resumed CLI refused: «${String(answer.text).slice(0, 200)}»` : `the resumed CLI refused (${answer.reason || 'no reason'})`] };
+}
+/** the measured resume answer for one CLI version (the same record as ckptSwitchOf: its `resume`) → 'RESUME-KEEPS' | 'RESUME-LOSES' |
+ *  null (not measured: nothing in the tree says RESUME-KEEPS for a build without a measured record — r6144 (b)) */
+function resumeOf(version, fixture) {
+  const v = cliVersionOf(version);
+  const rec = v && isRecord(fixture) && isRecord(fixture.versions) && own(fixture.versions, v) ? fixture.versions[v] : null;
+  return isRecord(rec) && cliVersionOf(rec.cliVersion) === v && RESUME_VERDICTS.includes(rec.resume) ? rec.resume : null;
+}
+
+module.exports = { CKPT_SWITCH, CKPT_VARIANTS, CKPT_RESUME_VARIANT, RESUME_VERDICTS, CKPT_DEVICE, CKPT_NORMALISED, CKPT_VOLATILE, CKPT_SECRET, CKPT_BODY_KINDS, systemHeadOf, ckptVerdict, ckptSwitchOf, resumeVerdict, resumeOf };

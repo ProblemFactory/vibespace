@@ -417,6 +417,28 @@ else {
     !!a.on && a.on.ckpt.verdict === 'ALREADY-ON' && a.on.verdict === 'FAIL' && a.off.checkpointCount === 1, a.on && a.on.note);
   const lone = measure(['--claude', wrap('ckpt'), '--variant', 'ckpt-on', '--write-ckpt-fixture', '--ckpt-fixture', path.join(tmp, 'ckpt-fx-lone.json'), '--out', path.join(tmp, 'ckpt-rec-lone.json')]);
   ok('--write-ckpt-fixture without both variants in the run is REFUSED before anything runs (exit 2, no fixture)', lone.status === 2 && /needs both checkpoint variants/.test(lone.stderr) && !fs.existsSync(path.join(tmp, 'ckpt-fx-lone.json')), `exit ${lone.status}: ${String(lone.stderr).slice(-200)}`);
+  // ── row B-437e U1b (主开发 r6144 (a)): THE RESUME VARIANT over the fake — the probe's OWN conversation, resumed by a second process ──
+  const runResume = (mode, tag, variant = 'ckpt-resume', extra = []) => {
+    const recr = path.join(tmp, `ckpt-rec-${tag}.json`);
+    const r = measure(['--claude', wrap(mode), '--variant', variant, '--out', recr, ...extra]);
+    let RR = null; try { RR = JSON.parse(fs.readFileSync(recr, 'utf8')); } catch { }
+    return { r, R: RR, rr: RR && RR.results.find((x) => x.variant === 'ckpt-resume') };
+  };
+  const kp = runResume('ckpt-resume', 'resume-keeps');
+  console.log(`    (ckpt-resume: ${kp.rr ? `${kp.rr.verdict} — ${kp.rr.note}` : 'no result'}${kp.r.status ? ` · exit ${kp.r.status}: ${String(kp.r.stderr).slice(-300)}` : ''})`);
+  ok('the resume variant over a fake that keeps a conversation\'s copies across its processes: the first process edits the note, a SECOND resumes the probe\'s own conversation and its dry run lists the note ⇒ RESUME-KEEPS (PASS); not void, nothing left loopback',
+    kp.r.status === 0 && !!kp.rr && kp.rr.resume.verdict === 'RESUME-KEEPS' && kp.rr.verdict === 'PASS' && kp.rr.resumed === true && kp.rr.edited && !kp.rr.void && !kp.R.void && kp.R.escapes.length === 0, kp.rr);
+  const ls = runResume('ckpt-resume-lost', 'resume-lost');
+  ok('a fake that keeps copies per process only: the resumed process finds none for that message — the CLI\'s own refusal ⇒ RESUME-LOSES (a measurement, not void)',
+    ls.r.status === 0 && !!ls.rr && ls.rr.resume.verdict === 'RESUME-LOSES' && /No file checkpoint found for this message/.test(ls.rr.resume.findings.join(' ')) && ls.rr.resumed === true && !ls.rr.void, ls.rr);
+  const ne2 = runResume('ckpt-noedit', 'resume-noedit');
+  ok('a first turn whose Edit never lands: nothing is resumed and nothing is judged ⇒ INCOMPLETE (FAIL) — an unfinished measure is no verdict',
+    !!ne2.rr && ne2.rr.resume.verdict === 'INCOMPLETE' && ne2.rr.resumed === false && ne2.rr.verdict === 'FAIL', ne2.rr);
+  const fxr = path.join(tmp, 'ckpt-fx-resume.json');
+  const wr = runResume('ckpt-resume', 'resume-fixture', 'ckpt,ckpt-resume', ['--write-ckpt-fixture', '--ckpt-fixture', fxr]);
+  let FXR = null; try { FXR = JSON.parse(fs.readFileSync(fxr, 'utf8')); } catch { }
+  ok('--variant ckpt,ckpt-resume --write-ckpt-fixture: the version\'s record carries the pair\'s verdict AND its resume — resumeOf reads RESUME-KEEPS; a pair-only record (the honest fake above) carries none: resumeOf reads null',
+    wr.r.status === 0 && !!FXR && K.ckptSwitchOf('9.9.9', FXR) === 'SAME' && K.resumeOf('9.9.9', FXR) === 'RESUME-KEEPS' && !!g.F && K.resumeOf('9.9.9', g.F) === null, { status: wr.r.status, rec: FXR && FXR.versions && FXR.versions['9.9.9'] });
 }
 
 // ── THE ENTRY LABEL over the fake (主开发 r4483; the verdict's own table is test-claude-entry-label ⑦, fast) ──

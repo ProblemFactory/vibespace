@@ -180,13 +180,18 @@ if (KIND === 'walk' && !process.argv.includes('--version')) {
 let misbehaved = false, dropped = false;
 const emit = (o) => process.stdout.write(JSON.stringify(o) + '\n');
 // THE CHECKPOINT MODES (header): one turn = the mock's plan run step by step; a backup only where the vendor would keep one
-const CKPT = /^ckpt(?:-header|-always|-devid|-noedit)?$/.test(KIND);
+const CKPT = /^ckpt(?:-header|-always|-devid|-noedit|-resume|-resume-lost)?$/.test(KIND);
+// row B-437e U1b: the resume modes — `ckpt-resume` keeps a conversation's backups across its processes (by its session), `ckpt-resume-lost`
+// keeps them per process only (a second process finds none): each answers the file-rewind control request as the CLI does
+const RESUMEM = KIND === 'ckpt-resume' || KIND === 'ckpt-resume-lost';
 const ENTRYM = /^entry(?:-ignore|-shape|-extra)?$/.test(KIND);   // the entry modes run the same turn
 const NAMED = typeof process.env.CLAUDE_CODE_ENTRYPOINT === 'string' && process.env.CLAUDE_CODE_ENTRYPOINT !== '';
 const LABEL = KIND === 'entry-ignore' || !NAMED ? 'sdk-cli' : process.env.CLAUDE_CODE_ENTRYPOINT;
 const entryHeaders = () => (ENTRYM ? { 'user-agent': `claude-cli/9.9.9 (external, ${LABEL})`, ...(KIND === 'entry-extra' && NAMED ? { 'x-fake-entry': '1' } : {}) } : {});
 const entrySystem = () => (ENTRYM ? { system: [{ type: 'text', text: `x-anthropic-billing-header: cc_version=9.9.9.fak; cc_entrypoint=${LABEL}; cch=00000;` }, { type: 'text', text: 'You are a fake.' }] } : {});
-const SESSION = crypto.randomUUID();
+const RESUMED = (() => { const i = process.argv.indexOf('--resume'); return i >= 0 && typeof process.argv[i + 1] === 'string' ? process.argv[i + 1] : null; })();
+const SESSION = (RESUMEM && RESUMED) || crypto.randomUUID();
+let MSG = null;   // the current user message's id (the resume modes keep one per backup)
 const DEVICE = (() => { if (KIND === 'ckpt-devid') return crypto.randomBytes(32).toString('hex'); try { const c = JSON.parse(fs.readFileSync(path.join(process.env.HOME || '/', '.claude.json'), 'utf8')); if (typeof c.userID === 'string' && c.userID) return c.userID; } catch { } return crypto.randomBytes(32).toString('hex'); })();
 const SWITCHED = process.env.CLAUDE_CODE_ENABLE_SDK_FILE_CHECKPOINTING === 'true';
 const toolOf = (sseBody) => {   // the stream's tool_use block (its input from the json deltas) | null
@@ -202,9 +207,9 @@ const toolOf = (sseBody) => {   // the stream's tool_use block (its input from t
 };
 const backUp = (file) => {
   if (!(SWITCHED || KIND === 'ckpt-always')) return;
-  const dir = path.join(process.env.HOME || '/', '.claude', 'file-history', `fake-${process.pid}`);
-  const to = path.join(dir, crypto.createHash('sha256').update(file).digest('hex').slice(0, 16) + '@v1');
-  try { fs.mkdirSync(dir, { recursive: true, mode: 0o700 }); if (!fs.existsSync(to)) fs.copyFileSync(file, to); } catch { }
+  const dir = path.join(process.env.HOME || '/', '.claude', 'file-history', `fake-${KIND === 'ckpt-resume' ? SESSION : process.pid}`);
+  const to = path.join(dir, crypto.createHash('sha256').update(file).digest('hex').slice(0, 16) + (RESUMEM && MSG ? `@${MSG}` : '@v1'));
+  try { fs.mkdirSync(dir, { recursive: true, mode: 0o700 }); if (!fs.existsSync(to)) { fs.copyFileSync(file, to); if (RESUMEM) fs.writeFileSync(to + '.path', file); } } catch { }
 };
 async function ckptTurn(c) {
   const tools = [{ name: 'Read', input_schema: { type: 'object' } }, { name: 'Edit', input_schema: { type: 'object' } }];
@@ -245,11 +250,22 @@ async function onTurn() {
   emit({ type: 'result', subtype: 'success', is_error: r.status !== 200, result: r.status === 200 ? 'ok' : `API Error: ${r.status}` });
 }
 
-emit({ type: 'system', subtype: 'init', ...(KIND === 'entry-shape' && NAMED ? { entry: LABEL } : {}) });
+emit({ type: 'system', subtype: 'init', ...(KIND === 'entry-shape' && NAMED ? { entry: LABEL } : {}), ...(RESUMEM ? { session_id: SESSION } : {}) });
+// the resume modes keep a transcript as the CLI does (one record per user line, its id) and answer the file-rewind control request
+const transcriptOf = () => path.join(process.env.HOME || '/', '.claude', 'projects', 'fake-cwd', `${SESSION}.jsonl`);
+function noteUser(m) { MSG = crypto.randomUUID(); try { fs.mkdirSync(path.dirname(transcriptOf()), { recursive: true }); fs.appendFileSync(transcriptOf(), JSON.stringify({ type: 'user', uuid: MSG, sessionId: SESSION, message: m.message }) + '\n'); } catch { } }
+function rewindFiles(m) {
+  const req = m.request || {}, id = m.request_id;
+  const dir = path.join(process.env.HOME || '/', '.claude', 'file-history', `fake-${KIND === 'ckpt-resume' ? SESSION : process.pid}`);
+  let hit = []; try { hit = fs.readdirSync(dir).filter((n) => n.endsWith('@' + req.user_message_id)); } catch { }
+  const files = hit.map((n) => { try { return fs.readFileSync(path.join(dir, n + '.path'), 'utf8'); } catch { return null; } }).filter(Boolean);
+  emit({ type: 'control_response', response: { subtype: 'success', request_id: id, response: files.length ? { canRewind: true, filesChanged: files, insertions: 1, deletions: 1 } : { canRewind: false, error: 'No file checkpoint found for this message.' } } });
+}
 let chain = Promise.resolve();
 const rl = readline.createInterface({ input: process.stdin });
 rl.on('line', (line) => {
   let m = null; try { m = JSON.parse(line); } catch { }
-  if (m && m.type === 'user') chain = chain.then(onTurn);
+  if (m && m.type === 'user') { if (RESUMEM) noteUser(m); chain = chain.then(onTurn); }
+  if (RESUMEM && m && m.type === 'control_request' && m.request && m.request.subtype === 'rewind_files') chain = chain.then(() => rewindFiles(m));
 });
 rl.on('close', () => { chain.then(() => process.exit(0)); });

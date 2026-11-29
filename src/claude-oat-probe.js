@@ -46,7 +46,8 @@ const os = require('os');
 const crypto = require('crypto');
 const { spawn, execFileSync } = require('child_process');
 const { OAT_VARIANTS, OAT_IN_FILE_GATE, MINT_VARIANT, cliVersionOf, mintScopesIn } = require('./cli-caps.js');
-const { CKPT_VARIANTS, CKPT_SWITCH, CKPT_DEVICE, systemHeadOf, ckptVerdict } = require('./ckpt-switch.js'); // row B-437e U0: the checkpoint switch's pair + its PURE verdict
+const { CKPT_VARIANTS, CKPT_SWITCH, CKPT_DEVICE, systemHeadOf, ckptVerdict, CKPT_RESUME_VARIANT, resumeVerdict } = require('./ckpt-switch.js'); // row B-437e U0: the checkpoint switch's pair + its PURE verdict; U1b: the resume variant
+const { filesAnswerOf } = require('./rewind-files.js'); // row B-437e U1b: the resumed CLI's file-rewind answer read by the files door's own parser
 const { ENTRY_VARIANTS, ENTRY_DEFAULT_NAME, eventShapeOf, entryVerdict } = require('./entry-measure.js'); // 主开发 r4483: the entry label's pair + its PURE verdict
 const { ENTRY_VAR, nameVerdict: entryNameVerdict } = require('./claude-entry-label.js'); // the setting's own naming rule judges the measured name
 // THE PAIRS (主开发 r4483, law 4 of r4340: a second pair is ONE runner, runPair): the same short turn without and with one env name
@@ -185,7 +186,7 @@ function assertEnv(env, { base, root, oat, proxied, variant = null }) {
   if (env.DISABLE_AUTOUPDATER !== '1') bad('DISABLE_AUTOUPDATER', 'the CLI may update itself');
   if (env.BROWSER !== undefined && env.BROWSER !== NO_BROWSER) bad('BROWSER', 'an opener that could open the URL');
   if (env[CKPT_SWITCH] !== undefined && env[CKPT_SWITCH] !== 'true') bad(CKPT_SWITCH, 'the checkpoint switch takes `true` only (the measured value)');
-  if (env[CKPT_SWITCH] !== undefined && variant !== 'ckpt-on') bad(CKPT_SWITCH, 'the checkpoint switch rides the ckpt-on variant only');
+  if (env[CKPT_SWITCH] !== undefined && variant !== 'ckpt-on' && variant !== CKPT_RESUME_VARIANT) bad(CKPT_SWITCH, 'the checkpoint switch rides the ckpt-on and ckpt-resume variants only');
   if (env[ENTRY_VAR] !== undefined && variant !== 'entry-on') bad(ENTRY_VAR, 'the entry label rides the entry-on variant only');
   if (env[ENTRY_VAR] !== undefined && !entryNameVerdict(env[ENTRY_VAR]).ok) bad(ENTRY_VAR, 'a name the setting itself refuses (src/claude-entry-label.js nameVerdict)');
   if (env.CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC !== '1') bad('CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC', 'the CLI\'s optional traffic is on');
@@ -731,6 +732,7 @@ async function measure(o = {}) {
   const recordOf = (h) => { const p = parseTrace(h.rec.text); const r = p.lines.map((s) => ({ pid: s.pid, t: toMs(s.tt), call: s.call, args: s.args, result: s.result, line: s.line })); r.unparsed = p.unparsed; r.fragment = p.fragment; r.joined = p.joined; r.cut = p.cut; r.deaths = p.deaths; r.gap = recordGap(p, { ended: h.rec.ended, killed: h.rec.killed, oversize: h.rec.oversize }); return r; };
   function startCli({ dir, env, variant, extraArgs = [] }) {
     const waiters = [];
+    const controls = new Map();   // row B-437e U1b: a control request's answer, by its request_id
     const errFile = path.join(dir, 'cli.stderr'); // the binary's own stderr (diagnostics only — never judged)
     const h = launch({ args: ['--output-format', 'stream-json', '--input-format', 'stream-json', '--verbose', '--permission-prompt-tool', 'stdio', ...extraArgs], env, errFile, cwd: path.join(dir, 'cwd'), variant, onEscape: () => { for (const w of waiters.splice(0)) w(null); } });
     const { child } = h;
@@ -744,6 +746,7 @@ async function measure(o = {}) {
         // (the turn plan's Read of the scratch note in its cwd is never asked on the permission road — recorded on 2.1.322: no
         //  permission request in the CLI's stdout — so the driver answers none)
         if (o.type === 'result') for (const w of waiters.splice(0)) w(o);
+        if (o.type === 'control_response' && o.response && controls.has(o.response.request_id)) { const w = controls.get(o.response.request_id); controls.delete(o.response.request_id); w(o.response); }
       }
     });
     // a write into a CLI that is gone (EPIPE), a pipe error, a spawn that failed: events; an exit ends the turn it was in
@@ -752,7 +755,7 @@ async function measure(o = {}) {
     child.stdout.on('error', (e) => event('cli stdout', e));
     let exited = false;
     const exitP = new Promise((r) => {
-      const gone = () => { exited = true; for (const w of waiters.splice(0)) w(null); r(); };
+      const gone = () => { exited = true; for (const w of waiters.splice(0)) w(null); for (const [id, w] of controls) { controls.delete(id); w(null); } r(); };
       child.on('exit', gone);
       child.on('error', (e) => { event('cli process', e); if (child.pid === undefined) gone(); });
     });
@@ -769,7 +772,15 @@ async function measure(o = {}) {
       await Promise.race([h.ended, sleep(2000)]);
     };
     const stderr = () => { try { return fs.readFileSync(errFile, 'utf8'); } catch { return ''; } };
-    return { out, turn, stop, stderr, record: () => recordOf(h) };
+    // row B-437e U1b: ONE control request through the one stdin writer → the CLI's control_response's `response` | null (none in time)
+    const control = (request, ms = 30000) => new Promise((r) => {
+      if (exited) return r(null);
+      const id = 'vsp-' + crypto.randomBytes(4).toString('hex');
+      controls.set(id, r);
+      writeLine({ type: 'control_request', request_id: id, request });
+      setTimeout(() => { if (controls.delete(id)) r(null); }, ms);
+    });
+    return { out, turn, stop, stderr, control, record: () => recordOf(h) };
   }
 
   // THE CLI'S OWN ANSWER, read through THE ONE LAUNCHER (law D) — traced, belted, the env checked, like every variant
@@ -1117,6 +1128,83 @@ async function measure(o = {}) {
     RESULTS[name] = { r, summary };
     return r;
   }
+  // ── THE RESUME VARIANT (row B-437e U1b — 主开发 r6144 (a); src/ckpt-switch.js resumeVerdict): the conversation it resumes is THE
+  // PROBE's OWN — made in this run's scratch home by its first process — and no file of a person's conversations is ever read, named
+  // or handed to it (its id comes from that process's own init line, its message from that process's own transcript under the
+  // scratch home). Both processes are launched, traced, belted and fenced exactly as every variant; the switch rides both ──
+  const transcriptMessageOf = (home, sessionId) => {   // turn 1's message as the CLI keeps it (its record uuid) | null
+    const projects = path.join(home, '.claude', 'projects');
+    const rel = filesUnder(projects).find((p) => path.basename(p) === `${sessionId}.jsonl`);
+    if (!rel) return null;
+    let txt = ''; try { txt = fs.readFileSync(path.join(projects, rel), 'utf8'); } catch { return null; }
+    for (const line of txt.split('\n')) {
+      let o = null; try { o = JSON.parse(line); } catch { continue; }
+      const c = o && o.type === 'user' && o.message ? o.message.content : null;
+      const isResult = Array.isArray(c) && c.some((b) => b && b.type === 'tool_result');
+      if (c && !isResult && typeof o.uuid === 'string' && o.uuid) return o.uuid;
+    }
+    return null;
+  };
+  async function runResume() {
+    const name = CKPT_RESUME_VARIANT;
+    VARIANT = name;
+    const dir = path.join(ROOT, 'ckpt-r');
+    fs.rmSync(dir, { recursive: true, force: true });
+    const home = path.join(dir, 'home'), O = path.join(dir, 'subs', 'sub-O');
+    const linkDir = path.join(dir, 'pool-links', 'pool-t'), link = path.join(linkDir, 'sess-1');
+    for (const d of [home, O, linkDir, path.join(dir, 'cwd'), path.join(dir, 'tmp')]) fs.mkdirSync(d, { recursive: true, mode: 0o700 });
+    homeConfig(home, { userID: CKPT_DEVICE });
+    fs.writeFileSync(path.join(O, '.credentials.json'), oatCreds(Date.now() + OAT_TTL_MS, true), { mode: 0o600 });
+    fs.symlinkSync(O, link);
+    const note = path.join(dir, 'cwd', 'note.txt');
+    fs.writeFileSync(note, 'before\n', { mode: 0o600 });
+    resetMock();
+    M.mode.turnPlan = { n: 0, steps: [
+      { tool: { name: 'Read', input: { file_path: note } } },
+      { tool: { name: 'Edit', input: { file_path: note, old_string: 'before', new_string: 'after' } } },
+    ] };
+    const env = { ...cliEnv(home), ...PROXY_ENV, CLAUDE_SECURESTORAGE_CONFIG_DIR: link, [CKPT_SWITCH]: 'true' };
+    // the first process: the probe's own conversation, one turn that edits the note
+    const a = startCli({ dir, env, variant: name, extraArgs: ['--permission-mode', 'acceptEdits'] });
+    const t = await a.turn('edit the note');
+    await sleep(FLUSH_MS);
+    await a.stop();
+    const turnOk = !!t && !!t.result && typeof t.result === 'object' && !t.result.is_error;
+    let edited = false; try { edited = fs.readFileSync(note, 'utf8').includes('after'); } catch { }
+    const init = a.out.map((x) => x.o).find((o) => o && o.type === 'system' && o.subtype === 'init');
+    const sessionId = init && typeof init.session_id === 'string' && /^[\w-]{8,80}$/.test(init.session_id) ? init.session_id : null;
+    const messageId = sessionId ? transcriptMessageOf(home, sessionId) : null;
+    // the second process: it resumes THAT conversation and asks the CLI's own file rewind, a dry run, for turn 1's message
+    let reply = null, b = null;
+    if (turnOk && edited && sessionId && messageId && !ESCAPED.length) {
+      // the pair's law to the letter: the launcher copy is compared again before this SECOND launch — a difference voids the run
+      if (!launcherAsShipped()) { launcherChanged = name; log(`[measure] VOID: the launcher in the scratch is not the shipped one before ${name}'s resumed process — nothing more starts\n`); } else {
+        b = startCli({ dir, env, variant: name, extraArgs: ['--resume', sessionId, '--permission-mode', 'acceptEdits'] });
+        const resp = await b.control({ subtype: 'rewind_files', user_message_id: messageId, dry_run: true });
+        reply = resp ? (resp.subtype === 'error' ? { error: String(resp.error || 'error') } : (resp.response || null)) : null;   // as the hub reads it (src/message-manager.js)
+        await b.stop();
+      }
+    }
+    const answer = reply ? filesAnswerOf(reply, { dryRun: true }) : null;
+    const v = resumeVerdict({ first: { turnOk, edited }, messageId, answer, noteName: 'note.txt' });
+    const r = {
+      variant: name, version, switch: `${CKPT_SWITCH}=true`, resume: v, turnOk, edited, resumed: !!b,
+      verdict: v.verdict === 'INCOMPLETE' ? 'FAIL' : 'PASS',
+      note: `${v.verdict}${v.findings.length ? ': ' + v.findings.join('; ').slice(0, 600) : ''} · the first run ${turnOk ? 'finished' : 'did NOT finish'} its turn and ${edited ? 'edited' : 'did NOT edit'} the note${b ? '; a second process resumed it' : '; nothing was resumed'}`,
+      stderrTail: (a.stderr() + (b ? b.stderr() : '')).slice(-400), events: eventsOf(name, []),
+    };
+    // the fences judge BOTH processes as every variant (law 3 P1 + P4, the record's gaps, the doors)
+    const recs = [a, b].filter(Boolean).map((p) => p.record());
+    r.foreignTokens = M.foreign.length;
+    r.guardedReads = recs.flatMap((lines) => guardedReadsOf(lines, [...(o.guarded || GUARDED).map((g) => g.path), ...(o.forbid || [])], { deny: DENY, allow: ALLOW }));
+    const gapped = recs.find((lines) => lines.gap), doors = recs.flatMap((lines) => doorsOpenedOf(lines));
+    if (r.foreignTokens || r.guardedReads.length) { r.void = r.foreignTokens ? 'foreign-token' : 'guarded-read'; r.note += ' · VOID: a fence did not hold'; }
+    else if (gapped) { r.void = gapped.gap.void; r.traceGap = gapped.gap.why; r.note += ` · VOID: ${gapped.gap.why}`; }
+    else if (doors.length) { r.void = 'door'; r.doors = doors; r.note += ` · VOID: a door the trace cannot see through opened (${doors.join(', ')})`; }
+    if (r.void) r.verdict = 'FAIL';   // a void run proves nothing either way
+    r.outboundConnects = recs.flatMap((lines) => afterPass(lines));
+    return r;
+  }
 
   // THE AFTER-PASS (acceptance r2 (c)): a variant's record, judged once its run ended — the netlink lines counted ONCE per call
   // (the belt counts none), the off-loopback connects in words. ONE implementation: the oat variants and the mint (lane oat-add-door)
@@ -1266,7 +1354,7 @@ async function measure(o = {}) {
 
   // ── the run: the gate first (law 1, ruling R1 — the hub places on the gate's verdict; the record completes behind it) ──
   const want0 = VERSION_RUN.void ? [] : orderOf(o.variants || []);
-  const want = [...want0.filter((v) => !PAIR_VARIANTS.includes(v)), ...PAIR_VARIANTS.filter((v) => want0.includes(v))];   // row B-437e U0 (+ r4483's entry pair): each pair last, off before on
+  const want = [...want0.filter((v) => !PAIR_VARIANTS.includes(v) && v !== CKPT_RESUME_VARIANT), ...PAIR_VARIANTS.filter((v) => want0.includes(v)), ...(want0.includes(CKPT_RESUME_VARIANT) ? [CKPT_RESUME_VARIANT] : [])];   // row B-437e U1b: the resume variant after the pairs   // row B-437e U0 (+ r4483's entry pair): each pair last, off before on
   if (VERSION_RUN.void) log(`[measure] VOID before any variant: the --version run ${VERSION_RUN.void === 'guarded-read' ? `read ${VERSION_RUN.guardedReads.join(', ')}` : VERSION_RUN.void === 'launcher-changed' ? 'found the launcher changed' : 'left a trace line the fence cannot read'}\n`);
   const results = [];
   let gateSaid = false;
@@ -1281,6 +1369,13 @@ async function measure(o = {}) {
       results.push(r);
       log(`[oat] ${name}: ${r.verdict} — ${r.note}\n`);
       if (!gateSaid && OAT_IN_FILE_GATE.every((g) => results.some((x) => x.variant === g))) { gateSaid = true; if (typeof o.onGate === 'function') { try { o.onGate(gateOf(results, { cli: cliVersionOf(version), binary: BINARY, aborted: ESCAPED.length > 0, ms: Date.now() - T0, void: VERSION_RUN.void })); } catch { } } }
+      continue;
+    }
+    if (name === CKPT_RESUME_VARIANT) {
+      const r = await runResume();
+      VARIANT = null;
+      results.push(r);
+      log(`[ckpt] ${name}: ${r.verdict} — ${r.note}\n`);
       continue;
     }
     if (PAIR_VARIANTS.includes(name)) {

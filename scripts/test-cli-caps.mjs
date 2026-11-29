@@ -441,6 +441,29 @@ console.log('⑨ ckptVerdict — the switch changes nothing the CLI sends, or th
   ok('CONTROL: heads matched by their place alone ⇒ the racing side request reads DIFFERENT (why they are matched by kind)', byPlace(run({ heads: [side(), head(1), head(2), head(3)] }), run({ files: 1, heads: [head(1), head(2), side(), head(3)] })).verdict === 'DIFFERENT');
   const noTurn = ck('no turn check', "  if (off.turnOk !== true || on.turnOk !== true) return", "  if (false) return");
   ok('CONTROL: without the turn check a turn that did not finish reads DIFFERENT — a STOP the switch did not cause', noTurn(OFF, run({ files: 1, n: 1, turnOk: false })).verdict === 'DIFFERENT');
+  // ── ⑨b THE RESUME VARIANT's VERDICT (row B-437e U1b — 主开发 r6144 (a)): a message from an EARLIER run of the probe's own
+  // conversation — the resumed CLI's dry run (parsed by the files door's own reader) lists the note, refuses, or the premise failed ──
+  const F1 = { turnOk: true, edited: true }, LISTS = { ok: true, files: ['/s/ckpt-r/cwd/note.txt'], reason: null, text: null };
+  const NOCK = { ok: false, files: [], reason: 'no-checkpoint', text: 'No file checkpoint found for this message.' };
+  const LEGS9B = [
+    ['the resumed CLI lists the note ⇒ RESUME-KEEPS', { first: F1, messageId: 'm-1', answer: LISTS }, 'RESUME-KEEPS'],
+    ['it refuses — no file checkpoint for that message ⇒ RESUME-LOSES', { first: F1, messageId: 'm-1', answer: NOCK }, 'RESUME-LOSES'],
+    ['another refusal of its own ⇒ RESUME-LOSES', { first: F1, messageId: 'm-1', answer: { ok: false, files: [], reason: 'cli-other', text: 'Something else.' } }, 'RESUME-LOSES'],
+    ['it says file rewinding is not enabled (the switch did not hold) ⇒ INCOMPLETE', { first: F1, messageId: 'm-1', answer: { ok: false, files: [], reason: 'checkpoints-off', text: 'File rewinding is not enabled.' } }, 'INCOMPLETE'],
+    ['no answer ⇒ INCOMPLETE', { first: F1, messageId: 'm-1', answer: null }, 'INCOMPLETE'],
+    ['an answer without the note ⇒ INCOMPLETE', { first: F1, messageId: 'm-1', answer: { ok: true, files: ['/s/other.txt'], reason: null } }, 'INCOMPLETE'],
+    ['no message id from its own transcript ⇒ INCOMPLETE', { first: F1, messageId: null, answer: LISTS }, 'INCOMPLETE'],
+    ['a first turn that did not edit the note ⇒ INCOMPLETE', { first: { turnOk: true, edited: false }, messageId: 'm-1', answer: LISTS }, 'INCOMPLETE'],
+  ];
+  for (const [n, input, want] of LEGS9B) { const r = K.resumeVerdict(input); ok(`⑨b ${n}`, r.verdict === want, JSON.stringify(r).slice(0, 300)); }
+  const rec9 = (o) => ({ versions: { '9.9.9': { cliVersion: '9.9.9', verdict: 'SAME', ...o } } });
+  ok('⑨b resumeOf: a measured record\'s resume (KEEPS or LOSES); null for a pair-only record, INCOMPLETE, a record under the key naming another version, none — nothing says RESUME-KEEPS for a build without a measured record',
+    K.resumeOf('9.9.9 (Claude Code)', rec9({ resume: 'RESUME-KEEPS' })) === 'RESUME-KEEPS' && K.resumeOf('9.9.9', rec9({ resume: 'RESUME-LOSES' })) === 'RESUME-LOSES'
+    && K.resumeOf('9.9.9', rec9({})) === null && K.resumeOf('9.9.9', rec9({ resume: 'INCOMPLETE' })) === null && K.resumeOf('9.9.9', { versions: { '9.9.9': { cliVersion: '9.9.8', resume: 'RESUME-KEEPS' } } }) === null && K.resumeOf('9.9.9', null) === null);
+  ok('⑨b the variant\'s name and its two measured verdicts', K.CKPT_RESUME_VARIANT === 'ckpt-resume' && JSON.stringify(K.RESUME_VERDICTS) === '["RESUME-KEEPS","RESUME-LOSES"]');
+  const noHeld = KM.load('src/ckpt-switch.js', anchored(KSRC, "  if (answer.reason === 'checkpoints-off' || answer.reason === 'no-answer') return none(", "  if (false) return none(", 'resumeVerdict: the switch held'), 'resume-held').resumeVerdict;
+  ok('RED CONTROL: without the «the switch did not hold» rule a resumed CLI that says file rewinding is not enabled reads RESUME-LOSES — a verdict from a premise that failed (the INCOMPLETE leg above is red on it)',
+    noHeld({ first: F1, messageId: 'm-1', answer: { ok: false, files: [], reason: 'checkpoints-off', text: 'File rewinding is not enabled.' } }).verdict === 'RESUME-LOSES');
 }
 
 // ── ⑩ THE VERSION ORDER IS ONE KEPT COLLATOR (row B-360d's last listed loop hold; 主开发 r3765 / r3779) ──

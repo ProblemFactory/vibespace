@@ -511,10 +511,10 @@
    "file": "src/ckpt-switch.js",
    "keyedOn": "version",
    "needsReleaseOnOrdinaryUpdate": false,
-   "road": "the checkpoint switch's record is read only for the build it names (ckptSwitchOf: cliVersionOf(rec.cliVersion) === v, row B-437e U0); U1 (主开发 r5719 / r5725) sets it at a chat start only for a build whose pair reads SAME, behind each conversation's OWN switch (off by default): the shipped fixture names the builds the release road measured, and a new build's pair rides the hub's own check (src/server/cli-self-measure.js askCkpt — once a build, only when a person's switch asks), never a release",
+   "road": "the checkpoint switch's record is read only for the build it names (ckptSwitchOf: cliVersionOf(rec.cliVersion) === v, row B-437e U0); U1 (主开发 r5719 / r5725) sets it at a chat start only for a build whose pair reads SAME, behind each conversation's OWN switch (off by default): the shipped fixture names the builds the release road measured, and a new build's pair rides the hub's own check (src/server/cli-self-measure.js askCkpt — once a build, only when a person's switch asks), never a release; U1b (主开发 r6144 (a) / (b)): resumeOf reads a record's resume only for the build it names — nothing says RESUME-KEEPS for a build without its own measured record",
    "suite": "test-cli-self-measure",
    "match": "version-compare",
-   "sites": 1
+   "sites": 2
   },
   {
    "id": "oat-file-caps",

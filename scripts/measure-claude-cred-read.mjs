@@ -227,7 +227,9 @@ async function main() {
     if (on.void || off.void) { console.error(`REFUSED: a checkpoint variant is void (${on.void || off.void}) — no record from it`); process.exit(2); }
     // the record keeps the verdict, what differed (names and kind values only — the heads hold sign-in values as labels, never bytes),
     // and the checkpoint files' count: never a request head as such
-    const cx = { cliVersion: cliVersionOf(record.version), measuredAt: new Date().toISOString().slice(0, 10), script: 'scripts/measure-claude-cred-read.mjs', netns: NETNS, ...(LOOPBACK_REAL ? { rung: 'loopback-real' } : {}), proxy: 'loopback-mock', verdict: on.ckpt.verdict, stop: !!on.ckpt.stop, findings: on.ckpt.findings, files: on.ckpt.files, requests: { off: off.requests, on: on.requests }, calls: on.calls, note: on.note };
+    // row B-437e U1b: a resume run of this same invocation (--variant ckpt,ckpt-resume) adds its verdict — only a measurement, never INCOMPLETE
+    const rs = results.find((x) => x.variant === 'ckpt-resume'), resume = rs && !rs.void && rs.resume && ['RESUME-KEEPS', 'RESUME-LOSES'].includes(rs.resume.verdict) ? rs.resume.verdict : null;
+    const cx = { cliVersion: cliVersionOf(record.version), measuredAt: new Date().toISOString().slice(0, 10), script: 'scripts/measure-claude-cred-read.mjs', netns: NETNS, ...(LOOPBACK_REAL ? { rung: 'loopback-real' } : {}), proxy: 'loopback-mock', verdict: on.ckpt.verdict, ...(resume ? { resume } : {}), stop: !!on.ckpt.stop, findings: on.ckpt.findings, files: on.ckpt.files, requests: { off: off.requests, on: on.requests }, calls: on.calls, note: on.note };
     try { withMeasured(ckptFixtureNow(), cx); } catch (e) { console.error(`REFUSED: --write-ckpt-fixture adds this CLI's record and keeps every other version's — ${e.message}`); process.exit(2); }
     const next = withMeasured(ckptFixtureNow(), cx);
     fs.writeFileSync(CKPT_FIXTURE, JSON.stringify(next, null, 1) + '\n');
