@@ -155,6 +155,11 @@ const relWrap = (() => {
   const ea = t.indexOf('function envOf(root, pid, rest) {'), eb = ea < 0 ? -1 : t.indexOf('\n// ── SHIPPED TWIN (B-c134) END ──', ea);
   if (ea < 0 || eb < 0) throw new Error('the anchor of the control «the release\'s stop table» is not in the source: the twin\'s envOf');
   t = t.slice(0, a) + t.slice(ea, eb) + '\nlet stopTree = [];\n' + t.slice(b + "let stopTree = [];\n".length);
+  // B-1217 (lane bl-jobs): the release kept NO RECORD of its tree either — the record's block cut from the copy (its walk would find
+  // what this control shows the release leaves running)
+  const RA = t.indexOf('// B-1217 (主开发 r5932): THE RECORD'), RE = '{ const t = setInterval(recordWalk, RECORD.paceMs); t.unref?.(); }\n', RB = t.indexOf(RE);
+  if (RA < 0 || RB < RA) throw new Error('the anchor of the control «the release\'s stop table» is not in the source: the record (B-1217)');
+  t = t.slice(0, RA) + 'const LAST_LOOK = { cut: false }; const RECORD = { max: 4096, rows: new Map(), past: 0, cut: false }; function recordNow() { return []; }   // MUTANT: the release keeps no record\n' + t.slice(RB + RE.length);
   const TREE = '  const ko = keptOutHere(), tree = childTreeOf(process.pid, { since: Number(stamp.starttime) || 0, exclude: ko });';
   anchorOr(t, TREE, 'the release reads no tree'); t = t.replace(TREE, '  const ko = [], tree = { rows: [], cut: false };   // MUTANT: the release — no tree');
   return t.replace(/  const fromIntent = [^\n]*\n/, '  const fromIntent = { rows: [], cut: false };   // MUTANT: the release reads no tree from the intent\n');

@@ -17,7 +17,7 @@ import { sanitizeHtml } from './safe-html.js';
 import { mountDiagrams } from './mermaid-render.js'; // lane chat-mermaid: a panel's ```mermaid fence draws
 import { registerWindowType } from './window-types.js';
 import { nameOrGone } from './plain-words.js'; // lane ui-plain-words M2a: a gone conversation / group is named in words, its id in the tooltip
-import { badgeCounts, foldTasks, pruneFolds, heldText, ackableIds, isFoldKey, publishBlockedNote, memoryChip, hubBoundNote, memoryEndWords, memorySourceWords, memoryWords, memoryFieldValue, memorySetValue, memoryCapWords, memoryEffectiveWords, nodeHeapWords, budgetWords, budgetRefusalPersonWords, runLeftWords, deliveryReasonWords } from './jobs-layout.js';
+import { badgeCounts, foldTasks, pruneFolds, heldText, ackableIds, isFoldKey, publishBlockedNote, memoryChip, hubBoundNote, memoryEndWords, memorySourceWords, memoryWords, memoryFieldValue, memorySetValue, memoryCapWords, memoryEffectiveWords, nodeHeapWords, budgetWords, budgetRefusalPersonWords, runLeftWords, runReachWords, deliveryReasonWords } from './jobs-layout.js';
 import { attachDictation, voiceField } from './voice-input.js'; // lane voice-everywhere: the microphone on every message box
 
 const GLYPH = { 'awaiting-user': '⚑', failed: '✖', unverified: '?', missed: '✖', up: '●', starting: '◌', waiting: '◌', down: '○', scheduled: '◷', interrupted: '⚠', done: '✔' }; // text glyphs only — emoji ban
@@ -146,6 +146,8 @@ function stateLine(j) {
   if (memEnd) bits.push(memEnd);
   const left = runLeftWords(run, t, (ms) => stampAt(ms)); // round 5: what the job left running — stopped (a task's), kept (a service's)
   if (left) bits.push(left);
+  const reach = runReachWords(run, t);   // B-1217: what its stop could not look at
+  if (reach) bits.push(reach);
   return bits.join(' · ');
 }
 
@@ -573,7 +575,7 @@ async function expandDetail(app, el, j, refresh) {
   }
   for (const run of (job.runs || []).slice(-6).reverse()) {
     const rr = document.createElement('div'); rr.className = 'jobs-run';
-    const left = runLeftWords(run, t, (ms) => stampAt(ms)); // round 5: what it left running
+    const left = [runLeftWords(run, t, (ms) => stampAt(ms)), runReachWords(run, t)].filter(Boolean).join(' · '); // round 5: what it left running; B-1217: what its stop could not look at
     rr.textContent = `${stampAt(run.startedAt)} · ${run.endedAt ? durationMark(run.endedAt - run.startedAt) : t('running')} · ${run.exit != null ? t('exit code {n}', { n: run.exit }) : '—'}${run.cause ? ' ' + valueWord('job-cause', run.cause, t) : ''} (${valueWord('job-trigger', run.trigger, t)})${left ? ' · ' + left : ''}`;
     d.appendChild(rr);
   }

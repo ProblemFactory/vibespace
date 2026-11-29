@@ -962,6 +962,7 @@ function onStop(sig, at, by) {
   // the engine's intent carries the tree it read BEFORE its signal (ours here may come after the main's children were re-parented)
   const fromIntent = by === 'engine' || by === 'intent' || by === 'alone' || by === 'alone-hub' ? intentTree() : { rows: [], cut: false };
   const keyed = new Map([...fromIntent.rows, ...tree.rows].filter((r) => r[2] !== process.pid && !(child && r[0] === child.pid) && !ko.some((x) => x[0] === r[0])).map((r) => [termKey(r), r]));
+  for (const r of recordNow()) if (r[2] !== process.pid && !(child && r[0] === child.pid) && !ko.some((x) => x[0] === r[0]) && !keyed.has(termKey(r))) keyed.set(termKey(r), r);   // B-1217: the RECORD — the job's own tree as it ran, the stop's first reach
   const kt = keptTest();   // small 3: a hub BOOTING inside the job (not yet in server.pid) outside our group is held out by its shape, with what it runs
   stopTree = [...keyed.values()].filter((r) => !(kt && kt(r[0])));
   let treeHeard = 0;
@@ -969,6 +970,7 @@ function onStop(sig, at, by) {
   const treeCut = tree.cut || fromIntent.cut;
   if (tree.pruned) { sayOwn(`[job-wrapper] stop: its tree walk left alone ${tree.pruned} process${tree.pruned === 1 ? '' : 'es'} it does not own (the hub's, another job's or conversation's)\n`); }   // B-c134 cure 2: said, as the engine's walk says it
   if (stopTree.length || treeCut) { sayOwn(`[job-wrapper] stop: ${stopTree.length} process${stopTree.length === 1 ? '' : 'es'} it started outside its group (${[...new Set(stopTree.map((r) => r[3]))].join(', ') || '—'}) hear${stopTree.length === 1 ? 's' : ''} it from the wrapper${treeHeard < stopTree.length ? ` (${stopTree.length - treeHeard} could not be signalled: gone, or not ours)` : ''}${treeCut ? '; its process tree was read only in part — what it started may be left' : ''}\n`); }
+  if (!scoped() && (RECORD.past || RECORD.cut)) sayOwn(`[job-wrapper] stop: its stop could not look at ${RECORD.past ? `${RECORD.past} process${RECORD.past === 1 ? '' : 'es'}` : 'every process'} it started (${RECORD.past ? `its record holds ${RECORD.max}` : 'its walk was cut at its bound'}) — they may be left running\n`);   // B-1217 (c)
   if (scoped() && !listed) scopeTerm(sig);
   const on = mainBy === 'engine' || mainBy === 'wrapper' ? ` on ${sig}` : ''; // «did not end on SIGTERM» only when one reached it
   const left = Math.max(0, at + stopMs - Date.now());
@@ -1130,6 +1132,27 @@ const MARK = spec && spec.env && spec.env.VIBESPACE_JOB_ID ? `VIBESPACE_JOB_ID=$
 const MARK_RUN = spec && spec.env && spec.env.VIBESPACE_JOB_RUN ? `VIBESPACE_JOB_RUN=${spec.env.VIBESPACE_JOB_RUN}` : '';
 const stopTreeOut = new Map();   // B-d8f4 (its read's M1): the stop step's TREE members outside our group it signalled (termKey → row) — counted «outside» whatever the drain still finds alive
 const stopEsc = new Map();   // B-7ca1: this run's escapees the STOP STEP signalled (termKey → row) — counted as the stop's even if gone before the drain
+// B-1217 (主开发 r5932): THE RECORD — THE JOB's OWN TREE, KEPT AS IT RUNS. On the group rung (no scope lists what the job started) the
+// tree walk runs on its own pace and keeps each member's identity [pid, start, pgid, comm] IN MEMORY (nothing is written at the pace),
+// bounded in rows and in time; a walk that overran its bound skips its next turn (never stacks). At a stop the recorded members still
+// alive — the same pid AND start, read again (and again at the signal: termOnce's same()) — outside the job's group join THE STOP's
+// FIRST REACH beside the walk at the stop: a process that left the tree after one pace (a double fork) is found by the job's own
+// record, never by the machine's table. The machine's scan (escapedOf) stays the LAST LOOK, for one that left the tree at once.
+const LAST_LOOK = { cut: false };
+const RECORD = { paceMs: 2000, max: 4096, walkMs: 50, rows: new Map(), past: 0, cut: false, skip: false };
+function recordWalk() {
+  if (!child || exited || stopping || !rung || rung.by === 'cgroup') return;
+  if (RECORD.skip) { RECORD.skip = false; return; }
+  const t0 = Date.now();
+  const tr = childTreeOf(process.pid, { since: Number(stamp.starttime) || 0, maxRows: 512, maxMs: RECORD.walkMs, exclude: keptOutHere() });
+  RECORD.cut = !!tr.cut;
+  for (const r of tr.rows) { const k = termKey(r); if (RECORD.rows.has(k)) continue; if (RECORD.rows.size >= RECORD.max) { RECORD.past++; continue; } RECORD.rows.set(k, r); }
+  for (const [k, r] of RECORD.rows) { if (Date.now() - t0 > 2 * RECORD.walkMs) break; if (!same(r)) RECORD.rows.delete(k); }
+  if (Date.now() - t0 > 2 * RECORD.walkMs) RECORD.skip = true;
+}
+/** the record's members alive NOW — the same pid and start — each with its group as it is now */
+function recordNow() { const out = []; for (const r of RECORD.rows.values()) { const now = rowOf(r[0]); if (now && now[1] === r[1]) out.push([now[0], now[1], now[2], r[3]]); } return out; }
+{ const t = setInterval(recordWalk, RECORD.paceMs); t.unref?.(); }
 /** B-7ca1 (its read r2, S1): the PARENT CHAIN above each kept-out root — a hub's launcher (a task that restarted the hub with
  *  `(setsid ./run.sh &)`: run.sh carries the run's mark, re-parented, not under the hub) is never an escapee; as the engine's
  *  _hubAncestors, bounded (64 hops) */
@@ -1182,6 +1205,7 @@ async function drainGroup() {
     const ww = walkWords({ unreadable: o && o.unread, ending: o && o.ending });   // r4324: the walk's words from the ONE builder (the twin's); this scan reads no owner — `others` not given
     if (ww.unread && !saidUnread) { saidUnread = true; sayOwn(`[job-wrapper] stop: its scan for what left its group could not read ${ww.unread} twice — what they carry is unknown: they may be left running\n`); }   // B-d8f4 (r2215): said, never silently «not carrying»
     if (ww.stillEnding && !saidEnding) { saidEnding = true; sayOwn(`[job-wrapper] stop: its scan for what left its group met ${ww.stillEnding}\n`); }   // r4302: said by its true word, never «could not read», never silently
+    if (o && o.cut) LAST_LOOK.cut = true;   // B-1217 (c): the last look was cut — the run's own line says it (never an alarm)
     if (o && o.cut && !saidCut) { saidCut = true; sayOwn(`[job-wrapper] stop: its scan for what left its group read only part of the processes (past 250 ms) — what it did not read may be left running (the machine listed ${o.listed} processes; ${o.reads} read in ${o.ms} ms)\n`); }   // B-1217 (e): its cost, so a busy machine's cut shows why
     if (o && o.none && stopping && !saidNone) { saidNone = true; const why = o.none === 'ENOENT' ? 'this machine has no process file system (/proc)' : `it could not list the processes in /proc (${o.none})`; sayOwn(`[job-wrapper] stop: ${why} — what left its group cannot be found, and may be left running\n`); }
   };
@@ -1291,7 +1315,7 @@ async function ended(code, signal) {
   }
   drainOwn('end');   // r3732: every own line the drain queued, after what the masker held (its ONE end above)
   sayOwn(`\n[job-wrapper] exit code=${code} signal=${signal || ''}${named}${end}\n`); drainOwn('end');
-  writeExit({ code, signal: signal || null, endedAt: Date.now(), memory, ...(mainWasHub ? { hubMain: true } : {}), ...(stopping ? { stop: stopping, stopBy, ...(mainBy ? { mainBy } : {}) } : {}), ...(forced ? { forced: `stopped by force: ${forced}` } : {}), ...(drained.left ? { left: drained.left } : {}), ...(scoped() ? { scopeEmpty: drained.scopeEmpty, ...(drained.scopeUnread ? { scopeUnread: drained.scopeUnread } : {}) } : {}) });
+  writeExit({ code, signal: signal || null, endedAt: Date.now(), memory, ...(mainWasHub ? { hubMain: true } : {}), ...(stopping ? { stop: stopping, stopBy, ...(mainBy ? { mainBy } : {}) } : {}), ...(forced ? { forced: `stopped by force: ${forced}` } : {}), ...(drained.left ? { left: drained.left } : {}), ...(scoped() ? { scopeEmpty: drained.scopeEmpty, ...(drained.scopeUnread ? { scopeUnread: drained.scopeUnread } : {}) } : {}) , ...(stopping && !scoped() && (RECORD.past || RECORD.cut || LAST_LOOK.cut) ? { reach: { ...(RECORD.past ? { unseen: RECORD.past } : {}), ...(RECORD.cut ? { walkCut: true } : {}), ...(LAST_LOOK.cut ? { lookCut: true } : {}) } } : {})});
   process.exit(code === null ? 143 : code);
 }
 // THE START (protocol 3): the values first — drained from OUR fd 3 (a socket the hub wrote and ended) on a non-blocking handle

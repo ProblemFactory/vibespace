@@ -597,6 +597,23 @@ function leftRecord(l) {
 /** round 10c: THE RECORD'S COUNTS ARE SETS — of what a job left, how many got less than the full grace is never more than it
  *  left (`short` ≤ `n`); a record that says more is a bug in its writer, named for the hub's log ('' = sound). leftRecord clamps
  *  it all the same — the words never say more than were left */
+/** B-1217 (主开发 r5932 (c)): WHAT A STOP COULD NOT LOOK AT — the wrapper's exit record `reach` {unseen: N past its record's rows,
+ *  walkCut: its tree walk cut at its bound, lookCut: the machine's last look cut} — PURE; null when it looked at everything */
+function reachRecord(r) {
+  if (!r || typeof r !== 'object') return null;
+  const out = {}, n = Number(r.unseen);
+  if (Number.isInteger(n) && n > 0) out.unseen = Math.min(n, 1e6);
+  if (r.walkCut === true) out.walkCut = true;
+  if (r.lookCut === true) out.lookCut = true;
+  return Object.keys(out).length ? out : null;
+}
+/** its words, one sentence a cause (the journal's and the agent's; the panel's are jobs-layout runReachWords, zh / ja) */
+function reachWords(r) {
+  const a = [];
+  if (r && (r.unseen || r.walkCut)) a.push(`its stop could not look at ${r.unseen ? `${r.unseen} process${r.unseen === 1 ? '' : 'es'}` : 'every process'} it started — they may still be running`);
+  if (r && r.lookCut) a.push('its stop could not check the whole machine for a process that left it at once');
+  return a.join('; ');
+}
 function leftRecordFault(l) {
   if (!l || typeof l !== 'object' || !Number.isInteger(l.n) || l.n < 0) return '';
   if (Number.isInteger(l.short) && l.short > l.n) return `its exit record counts more than it left (short ${l.short} of n ${l.n}) — a bug in the wrapper's record, said as ${l.n}`;
@@ -1447,7 +1464,7 @@ module.exports = { startedInJobLine /* B-2c5c (4c) */, boundInForceOf, boundRung
   SUPERVISE, onServiceExit, resolveName,
   NODE_HEAP, nodeHeapOf, withNodeHeap,   // B-d73c
   BUDGET, budgetMbOf, budgetAskOf, budgetVerdict, budgetRefusalWords, budgetLaterWords,   // B-b14a
-  MEMORY, MEMORY_CAUSES, RUN_CAUSES, awayFactsOf, MEMORY_RUNGS, MEMORY_PARK_TEXT, memoryValueVerdict, memoryMbOf, instanceCapOf, limitHolder, capWords, boundRecord, boundWords, leftRecord, leftRecordFault, leftWords, runEndWords, memoryWords, memoryEndWhat, onMemoryEnd, bootEndCause,
+  MEMORY, MEMORY_CAUSES, RUN_CAUSES, awayFactsOf, MEMORY_RUNGS, MEMORY_PARK_TEXT, memoryValueVerdict, memoryMbOf, instanceCapOf, limitHolder, capWords, boundRecord, boundWords, leftRecord, leftRecordFault, leftWords, reachRecord, reachWords, runEndWords, memoryWords, memoryEndWhat, onMemoryEnd, bootEndCause,
   renderJobsDigest, renderJobsUpdate, fitDigest, jobLine,
   validatePanel, validateAnswers, nextInteractionSeq, answerVersionVerdict, CONTEXT_PAYLOAD_CAP, clip,
   notifyEffective, notifyUserOf, spawnTaskOf, storedAction, renderOwnerNotify, renderNotifStash, FOR_YOU_WORDS, forYouCopy, mintedFor, jobIdOf, NO_ID, legacyCopyFact, labelVia,

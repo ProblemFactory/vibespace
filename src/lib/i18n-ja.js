@@ -14099,6 +14099,9 @@ export default {
   "left {n} running — stopped at {time}": "{n} 個のプロセスが残存 — {time} に停止しました",
   "left {n} running — had already ended by {time}": "{n} 個のプロセスが残存 — {time} までに自ら終了していました",
   "left {n} running — stopped": "{n} 個のプロセスが残存 — 停止しました",
+  "its stop could not look at {n} process(es) it started — they may still be running": "停止時、このジョブが起動した {n} 個のプロセスを確認できませんでした——まだ実行中かもしれません",   // B-1217 (lane bl-jobs): what a run's stop could not look at
+  "its stop could not look at every process it started — some may still be running": "停止時、このジョブが起動したすべてのプロセスを確認できませんでした——一部はまだ実行中かもしれません",   // B-1217 (lane bl-jobs): what a run's stop could not look at
+  "its stop could not check the whole machine for a process that left it at once": "停止時、起動してすぐ離れたプロセスがないかマシン全体を確認できませんでした",   // B-1217 (lane bl-jobs): what a run's stop could not look at
   "left {n} running — stopped by force": "{n} 個のプロセスが残存 — 強制停止しました",
   "{n} left its group — not stopped; run it as a service job": "{n} 個のプロセスがプロセスグループを離れました — 停止していません。サービスジョブとして実行してください",
   "{n} of them outside its group": "うち {n} 個はプロセスグループの外",

@@ -342,6 +342,18 @@ export function runLeftWords(run, t, stamp = null) {
   if (esc) return `${l.force ? t('left {n} running — stopped by force', { n: l.n }) : t('left {n} running — stopped', { n: l.n })}${out}${sh} · ${esc}`;
   return (l.force ? t('left {n} running — stopped by force; to keep a daemon, run it as a service job', { n: l.n }) : t('left {n} running — stopped; to keep a daemon, run it as a service job', { n: l.n })) + out + sh;
 }
+/** B-1217 (主开发 r5932 (c)): WHAT A RUN's STOP COULD NOT LOOK AT — one sentence a cause, on the run's own line (never an alarm): a
+ *  record past its rows or a walk cut at its bound — «could not look at N processes it started»; the machine's last look cut — «could
+ *  not check the whole machine for a process that left it at once» (ordinary on a busy machine); '' when it looked at everything */
+export function runReachWords(run, t) {
+  const r = run && run.reach;
+  if (!r) return '';
+  const a = [];
+  if (r.unseen > 0) a.push(t('its stop could not look at {n} process(es) it started — they may still be running', { n: r.unseen }));
+  else if (r.walkCut) a.push(t('its stop could not look at every process it started — some may still be running'));
+  if (r.lookCut) a.push(t('its stop could not check the whole machine for a process that left it at once'));
+  return a.join(' · ');
+}
 /** the NAMED end the card says beside the state — the park first (it is why the job no longer runs) */
 export function memoryEndWords(j, t) {
   if (!j) return '';
