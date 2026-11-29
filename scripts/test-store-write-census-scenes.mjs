@@ -20,13 +20,39 @@ const require = createRequire(import.meta.url);
 const CHK = checker();   // B-7e49 r3655 (3): a twin takes the shared checker (scripts/lib/check.mjs), never an inline helper of its own
 const ok = (c, n, d) => { if (typeof n !== 'string') throw new TypeError(`ok(cond, name): the name is a ${typeof n} — the arguments are swapped`); return CHK.ok(c === true || (c !== false && verdictOf(c)), n, d); };   // the condition coerced as the shared guard does (a promise or a function is red by name)
 
+// r4878's FOLLOW (lane bl-loop-a, the round's should): A PART THAT THROWS IS ONE NAMED RED LINE AND THE SUITE GOES ON. A mutant whose
+// put-in text names removed code throws when its scene runs — 2.369.420's hosted proof: «journalTail is not defined» after ⑩c ended
+// the WHOLE file and hid every later scene (⑪ and ⑭, about 70). Each section and each of its sub-blocks now runs through guarded():
+// its throw is a ✗ naming the part and the error, its own finally still cleans, and the next part runs. A loaded mutant would not
+// have caught it (the name is read when the function RUNS), so the guard is where the scenes run.
+const guarded = async (name, fn, say = ok) => {
+  try { await fn(); return true; }
+  catch (e) { say(false, `${name}: the part THREW — ${String((e && e.message) || e).slice(0, 300)} (the suite goes on: the parts after it still run)`, String((e && e.stack) || '').split('\n').slice(0, 4).join(' | ')); return false; }
+};
+console.log('⓪ the guard (r4878): a part that throws is one named red line and the next part runs; every part of this file runs through it');
+await guarded('⓪', async () => {
+  const said = []; let next = false;
+  const a = await guarded('a planted part', async () => { throw new ReferenceError('journalTail is not defined'); }, (c, n) => { said.push([c, n]); });
+  await guarded('the part after it', async () => { next = true; }, (c, n) => { said.push([c, n]); });
+  ok(a === false && next === true && said.length === 1 && said[0][0] === false && /^a planted part: the part THREW — journalTail is not defined/.test(said[0][1]),
+    '⓪ a part whose mutant names removed code (the planted ReferenceError of 2.369.420) is ONE named red line — its name, its error — and the part after it still runs', said);
+  // THE CENSUS of this file's own text: no bare top-level block (a section added bare is red here), and every section and sub-block
+  // of ⑩ / ⑪ / ⑭ is a guarded part — counted so a part that loses its guard is red too
+  const own = fs.readFileSync(new URL(import.meta.url), 'utf-8');
+  const census = (t) => ({ bare: t.split('\n').filter((l) => l === '{').length, parts: (t.match(/^(?:|    )await guarded\('/gm) || []).length });
+  const now = census(own);
+  ok(now.bare === 0 && now.parts === 17, `⓪ this part, the three sections (⑩ ⑪ ⑭) and their 13 sub-blocks run through guarded (${now.parts} parts; bare top-level blocks: ${now.bare})`, now);
+  const planted = census(own.split("await guarded('⑭', async () => {").join('{'));   // a COPY of this file's text: ⑭ left bare
+  ok(planted.bare === 1 && planted.parts === 16, '⓪ RED CONTROL — a section left bare (its guard dropped, in a copy of this text) is counted: the census line goes red', planted);
+});
+
 // ── ⑩ THE MEASURED HOLDS AFTER 2.369.412 (主开发 2026-11-20 03:10Z — the owner's hub, the first hour of the new build: 23 holds of
 // 1–3 s, the main thread asleep on the storage in a temp + rename): each site off the loop through the store writer, with what the
 // family requires — the HOLD of a store that cannot be read (never written over), the FLUSH at the stop, and the READERS of the file
 // that must see a write that has not landed yet. Stand-ins for the storage (an fs error thrown for that one file, a writer that
 // records), the real modules; bytes compared, no clock.
 console.log('⑩ the measured holds after 2.369.412: each site off the loop, with its hold, its flush and its readers');
-{
+await guarded('⑩', async () => {
   const { scratchDir, anchored } = await import('./scratch.mjs');
   const { mutantCopies } = await import('./mutant-copy.mjs');
   const readSrc = (f) => fs.readFileSync(path.join(REPO, f), 'utf8');
@@ -35,7 +61,7 @@ console.log('⑩ the measured holds after 2.369.412: each site off the loop, wit
   const recordingWriter = () => { const st = { dirty: [], flushed: [] }; return { st, W: { dirty: (f, o) => { st.dirty.push({ f, o }); }, flushSync: (files) => { st.flushed.push(files); return { written: [], left: [] }; }, pending: () => false } }; };
   try {
     // (a) src/desktop-serve.js — the desktop app records (data/desktop-apps.json; 3 of the 23)
-    {
+    await guarded('⑩ (a) the desktop app records', async () => {
       const DSRC = readSrc('src/desktop-serve.js'), DD = require(path.join(REPO, 'src/desktop-display.js'));
       const quietDs = { log() { }, warn() { }, error() { } };
       const noApps = { catalogRows: () => [], refreshCatalog: async () => { }, witnessRows: () => [] };
@@ -109,9 +135,9 @@ console.log('⑩ the measured holds after 2.369.412: each site off the loop, wit
       const x2 = await scene(mutantCopies('swc-ds-guards-cut', REPO).load('src/desktop-serve.js', anchored(anchored(DSRC, SAVE_G, '    /* MUTANT: no save guard */\n', 'ds-save-cut2'), PROD_G, 'const storeBytes = () => { if (false) throw', 'ds-prod-cut'), 'ds-guards-cut'), 'guards-cut', { lift: false });
       ok(x2.held0 && x2.heldBytes.some((b) => typeof b === 'string' && !Object.keys(JSON.parse(b).apps).length), 'CONTROL (both guards cut, in a copy): a commit while held makes the EMPTY store\'s bytes for the writer — RED', x2);
       // the hub's keeper hands its writer in (the device agent hands none: it writes at the call, off the hub's loop)
-    }
+    });
     // (b) src/server/device-alerts.js — the device alerts' dedup ledger (data/device-alerts.json; 1 of the 23)
-    {
+    await guarded('⑩ (b) the device alerts ledger', async () => {
       const DASRC = readSrc('src/server/device-alerts.js');
       const HOLD_A = "    else if (a.state !== 'missing') holdLedger(a);   // a missing file is the first run; anything else HOLDS\n";
       const PROD_A = "  const produce = () => { if (held) throw";
@@ -142,14 +168,17 @@ console.log('⑩ the measured holds after 2.369.412: each site off the loop, wit
       ok(r.lifted && r.written && r.written.name === 'device-alerts.write' && r.written.mode === 0o600 && r.written.keys === 'pair:dev-new:1,pair:dev-old:1' && r.fileAtCall, '⑩b …read again off the loop: the file\'s keys and the one filed meanwhile MERGED and handed to the store writer (mode 0600 — nothing written at the call)', r);
       const x = await scene(mutantCopies('swc-da-hold-cut', REPO).load('src/server/device-alerts.js', anchored(DASRC, HOLD_A, '    /* MUTANT: the release — a failed read is the first run */\n', 'da-hold-cut'), 'da-hold-cut'), 'hold-cut', { lift: false });
       ok(!x.held0 && x.heldBytes.some((b) => b && b.seen && !b.seen['pair:dev-old:1']), 'CONTROL (the hold cut, in a copy — the release): the unreadable ledger starts EMPTY and the first filing hands that ledger to the writer, over the file — every alert it told is told again (red)', x);
-    }
+    });
     // (c) src/server/decision-engine.js — the month's journal tail (Settings › Spending's readout; 1 of the 23): A READ THAT CAN WAIT
     // ON STORAGE IS NOT MADE ON THE MAIN THREAD — after the engine's start (whose day-counter rebuild keeps its read at the call: once,
     // before any call can spend — B-a85f), a status opens NO byte of the journal on the loop; the month arrives off the loop.
-    // ITS RED CONTROL (主开发 r4841, lane bl-loop-a): the release's synchronous tail reader `journalTail` is `journalRead` since line 933
-    // (B-f276: it tells «not there» from «unread» and indexes the lines) — the mutant is the tip's own code made wrong in that one way:
-    // the status asks the month from the tip's synchronous reader in its own turn, and goes red because the journal is opened on the loop
-    {
+    // ITS RED CONTROL (主开发 r4841, lane bl-loop-a; its history said exactly — r4878's should): at the release `journalTail` was the
+    // full synchronous reader; d0fa90bd4 made `journalRead` (B-f276: it tells «not there» from «unread» and indexes the lines) and kept
+    // `journalTail` as a one-line wrapper over it (`journalRead().rows || []`); 850c90015 (line 933) removed the wrapper. The mutant
+    // copies the release's BEHAVIOUR, not its bytes — a synchronous read in the caller's turn by the tip's own reader (its `|| null` is
+    // the wrapper's `|| []`, which the scene never reads: the open is counted either way): the status asks the month in its own turn,
+    // and goes red because the journal is opened on the loop
+    await guarded('⑩ (c) the decision journal month', async () => {
       const DESRC = readSrc('src/server/decision-engine.js');
       const OFF_A = "      monthP = journalTailOffLoop()\n";
       ok(DESRC.split(OFF_A).length === 2, 'control setup: the month\'s off-loop read is found once in decision-engine.js');
@@ -185,16 +214,16 @@ console.log('⑩ the measured holds after 2.369.412: each site off the loop, wit
       ok(er.month === null, '⑩c an UNREADABLE journal (EISDIR) answers NO figure (null), never a $0 month', er);
       const erx = await errScene(mutantCopies('swc-de-err', REPO).load('src/server/decision-engine.js', anchored(DESRC, ERR_A, "    } catch { return []; } finally { if (fh) await fh.close().catch(() => { }); }   /* MUTANT: the release — any error is an empty journal */", 'de-err-empty'), 'de-err-empty'), 'err-empty');
       ok(erx.month && erx.month.usd === 0, 'CONTROL (the release\'s answer, in a copy): the unreadable journal shows a $0 month (red)', erx);
-    }
+    });
   } finally { for (const d of roots) fs.rmSync(d, { recursive: true, force: true }); }
-}
+});
 
 // ── ⑪ THE STORE HOLD (lane lg-store-writes, B-225b — 主开发's shape of 2026-11-20 04:37Z, R1–R13): src/store-hold.js, the helper the
 // persistence stores read and write through, its own legs ONCE. A held store has NO VALUE and its one write refuses by name; the
 // kind (unreadable / damaged / not-allowed); the ladder (silent rungs, then said); the lift; `missing` writes nothing and creates
 // EXCLUSIVELY (a file that appeared is adopted, never written over); every temp name carries the pid. Stand-ins for the storage.
 console.log('⑪ the store hold: a store that could not be read has no value, and nothing is written over it');
-{
+await guarded('⑪', async () => {
   // (B-0248 (a)+(b): the persistence route's stores are the store writer's — these scenes read their files right after a door, as the
   // release's write at the call allowed: each route is handed the writer's contract AT THE CALL, a failure owed — scratch.mjs landingWriter)
   const { scratchDir, anchored, landingWriter } = await import('./scratch.mjs');
@@ -224,7 +253,7 @@ console.log('⑪ the store hold: a store that could not be read has no value, an
     // (b) THE LADDER: quick silent reads again (about 15 s), then said once; the hold lifts when the file reads
     const SIL = HMOD.SILENT_RUNGS_MS;
     ok(SIL.reduce((x, y) => x + y, 0) >= 10000 && SIL.reduce((x, y) => x + y, 0) <= 20000 && a.delays.length === 1 && a.delays[0].ms === SIL[0], '⑪ the ladder starts with the SILENT rungs (about 15 s in all), one read armed at a time', { SIL, first: a.delays[0] && a.delays[0].ms });
-    {
+    await guarded('⑪ (b) the ladder', async () => {
       const d = scratchDir('hold-ladder'); roots.push(d); const F = path.join(d, 'store.json'); fs.writeFileSync(F, '{"torn');
       const delays = [], saids = [], lifts = [];
       const h = HMOD.create({ file: F, valid, log: { warn() { } }, schedule: (fn, ms) => { delays.push(ms); return 0; }, onSaid: (x) => saids.push(x.rung), onLift: (v) => lifts.push(v) });
@@ -233,9 +262,9 @@ console.log('⑪ the store hold: a store that could not be read has no value, an
       const saidAfterSilent = saids.slice();
       fs.writeFileSync(F, SEED); const lifted = await h.readAgain();
       ok(JSON.stringify(saidAfterSilent) === '["said"]' && delays.length > SIL.length && delays[SIL.length] >= 30000 && lifted === true && !h.held() && h.answer().kept === 'the person\'s' && lifts.length === 1, '⑪ past the silent rungs the hold is SAID once (then 30 s doubling); a read again that answers lifts it — the value is the file\'s, the lift\'s hook runs once', { saidAfterSilent, delays, lifted });
-    }
+    });
     // (c) MISSING writes nothing; the first real change CREATES the file exclusively; a file that APPEARED is adopted, never written over
-    {
+    await guarded('⑪ (c) missing, created, adopted', async () => {
       const d = scratchDir('hold-missing'); roots.push(d); const F = path.join(d, 'store.json');
       const h = HMOD.create({ file: F, valid, log: { warn() { } }, schedule: () => 0 });
       const r = h.readAtStart(); const nothing = !fs.existsSync(F);
@@ -249,24 +278,24 @@ console.log('⑪ the store hold: a store that could not be read has no value, an
       fs.openSync = function (f, fl, ...x) { if (fl === 'w') temps.push(String(f)); return op.call(this, f, fl, ...x); };   // r5185: the door OPENS its temp (one descriptor, synced) — its name counted at the open
       try { h2.write({ v: 1, kept: 'born' }); } finally { fs.writeFileSync = wf; fs.openSync = op; }
       ok(JSON.parse(fs.readFileSync(F2, 'utf8')).kept === 'born' && temps.length === 1 && temps[0].includes(`.${process.pid}.tmp`), '⑪ the first real change creates the file (exclusive create), through a temp name that carries the PID (R10)', temps);
-    }
+    });
     // REDs (anchored, in copies)
     const HOLD_A = "    held = { kind: kindOf(a), code: a.code || null, why: a.why || null, since: now(), rung: 'silent' };\n    tries = 0; arm();\n    return 'held';";
     const EXCL_A = "      try { fs.linkSync(tmp, file); linked = true; }";
     ok([HOLD_A, EXCL_A].every((x) => HSRC.split(x).length === 2), 'control setup: the hold and the exclusive create are found once each in src/store-hold.js');
     const xh = scene(mutantCopies('swc-hold-cut', REPO).load('src/store-hold.js', anchored(HSRC, HOLD_A, "    value = undefined; missing = false;   /* MUTANT: the release — a failed read starts EMPTY and is written over */\n    return 'data';", 'hold-cut'), 'hold-cut'), 'eio-red', 'EIO');
     ok(!xh.held && !xh.wr && !xh.bytesKept, 'CONTROL (the hold cut, in a copy — the release): the failed read starts EMPTY and the one write saves the defaults OVER the file (red)', { held: xh.held, wr: xh.wr });
-    {
+    await guarded('⑪ (c) its red copies', async () => {
       const XM = mutantCopies('swc-excl-cut', REPO).load('src/store-hold.js', anchored(HSRC, EXCL_A, "      try { fs.renameSync(tmp, file); linked = true; }   /* MUTANT: a rename over whatever is there */", 'excl-cut'), 'excl-cut');
       const d = scratchDir('hold-missing-red'); roots.push(d); const F = path.join(d, 'store.json');
       const h = XM.create({ file: F, valid, log: { warn() { } }, schedule: () => 0 }); h.readAtStart();
       fs.writeFileSync(F, SEED);
       tried(() => h.write({ v: 1, kept: 'a first-run default' }));
       ok(fs.readFileSync(F, 'utf8') !== SEED, 'CONTROL (the exclusive create cut, in a copy): the first-run default is renamed OVER the real file that arrived late (red)');
-    }
+    });
     // (c2) A FILESYSTEM WITHOUT HARD LINKS (a link refused by name — EPERM): the first change still creates the file (the rename after
     // a last look) and a file found there is still ADOPTED, never written over. RED (anchored, in a copy): the last look cut.
-    {
+    await guarded('⑪ (c) the last look', async () => {
       const noLink = (fn) => { const lk = fs.linkSync; fs.linkSync = function () { throw Object.assign(new Error('EPERM: operation not permitted, link (a stand-in)'), { code: 'EPERM' }); }; try { return fn(); } finally { fs.linkSync = lk; } };
       const nl = (Mod, tag, late) => {
         const d = scratchDir('hold-nolink-' + tag); roots.push(d); const F = path.join(d, 'store.json');
@@ -281,13 +310,13 @@ console.log('⑪ the store hold: a store that could not be read has no value, an
       ok(HSRC.split(LOOK_A).length === 2, 'control setup: the last look before the rename is found once in src/store-hold.js');
       const xl = nl(mutantCopies('swc-look-cut', REPO).load('src/store-hold.js', anchored(HSRC, LOOK_A, "        /* MUTANT: no last look */\n", 'look-cut'), 'look-cut'), 'late-red', true);
       ok(!xl.r && xl.bytes !== SEED, 'CONTROL (the last look cut, in a copy): on a filesystem without links the first-run default is renamed OVER the file that arrived late (red)', xl.r);
-    }
+    });
     // (d) THE CONVERSATION LIST ON THE HOLD (cut 2 — src/routes/persistence.js, data/user-state.json; R1–R3, R6): a list the start
     // could not read answers every door by NAME (503 store_unread — never a 200 with the defaults), nothing is written over it, and
     // isArchived is UNKNOWN (null — the deliveries' wake and the automation verbs refuse on it by name); the read again LIFTS it: the
     // list served, every page told (a user-state-updated frame). A list NOT THERE writes nothing at the read; its first change creates
     // it. RED (anchored, in a copy): the hold's answer cut — the release's read: the defaults served under the list's name.
-    {
+    await guarded('⑪ (d) the conversation list', async () => {
       const PREL = 'src/routes/persistence.js', PSRC = fs.readFileSync(path.join(REPO, PREL), 'utf8');
       const CID = 'aaaaaaaa-0000-4000-8000-0000000000d1', KEY = 'claude:' + CID;
       const LIST = JSON.stringify({ archivedSessions: [KEY], customNames: { [KEY]: 'the person\'s name' } });
@@ -321,13 +350,13 @@ console.log('⑪ the store hold: a store that could not be read has no value, an
       const X = listScene(mutantCopies('swc-list-cut', REPO).load(PREL, anchored(PSRC, ANS_A, "    let parsed; try { parsed = userStateHold.answer(); } catch { parsed = undefined; }   /* MUTANT: the release — a list it could not read is served as the defaults */\n", 'list-cut'), 'list-cut'), 'eio-red');
       const xg = X.call('get', '/api/user-state');
       ok(xg.status === 200 && Array.isArray(xg.body.archivedSessions) && xg.body.archivedSessions.length === 0 && X.P.router.isArchived(KEY) === false, 'CONTROL (the hold\'s answer cut, in a copy — the release): the list it could not read is served as the DEFAULTS (an empty sidebar) and the archived conversation answers «not archived» — a delivery would wake it (red)', { get: xg.status, n: xg.body && xg.body.archivedSessions && xg.body.archivedSessions.length });
-    }
+    });
     // (e) THE DESKTOPS, THE BOOKMARKS, THE CUSTOM THEMES ON THE HOLD (cut 3 — R1, R2, R10, R12): a store the START could not read
     // answers its doors 503 store_unread BY NAME and nothing is written over it (the release served the EMPTY layout, the four
     // default bookmarks, «no themes» — and the next save wrote them over the person's); the bookmarks are read ONCE (a cache); a
     // rollback point owed lands BEFORE the layouts.json write that replaces its state; every temp name carries the pid.
     // REDs (anchored, in copies): the layouts' answer cut (the empty layout served) · the flush's drain cut (layouts.json first).
-    {
+    await guarded('⑪ (e) the desktops, the bookmarks, the themes', async () => {
       const PREL = 'src/routes/persistence.js', PSRC = fs.readFileSync(path.join(REPO, PREL), 'utf8');
       const freshP = () => { for (const k of Object.keys(require.cache)) if (k.endsWith(path.join('src', 'routes', 'persistence.js'))) delete require.cache[k]; return require(path.join(REPO, PREL)); };
       const LAY = { current: null, autoSave: null, saved: {}, customGrids: [{ rows: 2, cols: 3 }], desktops: { d1: { autoSave: { windows: [{ winId: 'w1' }, { winId: 'w2' }] } } }, desktopMeta: [{ id: 'd1', name: 'the person\'s desktop' }] };
@@ -382,7 +411,7 @@ console.log('⑪ the store hold: a store that could not be read has no value, an
       const xo = order(mutantCopies('swc-drain-cut', REPO).load(PREL, anchored(PSRC, DRAIN_A, "    const upTo = -1;   // MUTANT: no wait for the points (B-0248 (b)'s R10 by landing) — handed later by the drain\n", 'drain-cut'), 'drain-cut'), 'order-red');
       const xp = xo.renames.findIndex((n) => /^layout-.*\.json$/.test(n) && !n.endsWith('.meta.json'));
       ok(xp === -1 || xp > xo.renames.indexOf('layouts.json'), 'CONTROL (the flush\'s drain cut, in a copy): layouts.json is written while its rollback point is still owed (red)', xo.renames);
-    }
+    });
     // (f) THE SETTINGS ON THE HOLD (cut 4 — R1, R2, R3, R11): a settings.json the START could not read answers its doors 503
     // store_unread BY NAME and nothing is written over it (the release read {} — the Settings page's next save wrote its defaults
     // over the person's, the spending caps included); the hub's readers get every row on its DEFAULT, a FROZEN object that is not the
@@ -390,7 +419,7 @@ console.log('⑪ the store hold: a store that could not be read has no value, an
     // used up); the judge and the text-model client refuse by name; THE LIFT IS A SETTINGS CHANGE (its lift hooks, `settings-updated`,
     // every waiting turn judged again — noteLimitsWritten with no «before»). RED (anchored, in a copy): the hold's answer cut — the
     // release: the defaults handed to the spend guard as the settings, so an unattended turn runs on the DEFAULT caps.
-    {
+    await guarded('⑪ (f) the settings', async () => {
       const PREL = 'src/routes/persistence.js', PSRC = fs.readFileSync(path.join(REPO, PREL), 'utf8');
       const freshP = () => { for (const k of Object.keys(require.cache)) if (k.endsWith(path.join('src', 'routes', 'persistence.js'))) delete require.cache[k]; return require(path.join(REPO, PREL)); };
       const SYM = Symbol.for('vibespace.settings-held');
@@ -492,13 +521,13 @@ console.log('⑪ the store hold: a store that could not be read has no value, an
       const X = sceneF(mutantCopies('swc-settings-cut', REPO).load(PREL, anchored(PSRC, VIEW_A, "    let v; try { v = settingsHold.answer(); } catch { v = undefined; }   /* MUTANT: the release — settings it could not read are {} */\n", 'settings-cut'), 'settings-cut'), 'eio-red');
       const xv = guardOver(X.P, X.d).authorize({ reason: 'auto-resume', identity: who, cid: 'conv-f', now: Date.now() });
       ok(xv && xv.why !== 'settings-unread', 'CONTROL (the hold\'s answer cut, in a copy — the release): the settings it could not read are handed to the spend guard as {} — the unattended turn is judged on the DEFAULT caps, never «not now» (red)', xv && { ok: xv.ok, why: xv.why });
-    }
+    });
     // (g) THE DOORS THAT SPAN STORES + THE DAMAGED DOOR (cut 5 — R5, R8): the config export asks every named section's hold FIRST and
     // refuses WHOLE by name; its info says a held section «could not be read» (never a count); the import refuses WHOLE for a held
     // section that may answer later, and for a DAMAGED one is the person's whole replace (the bytes set aside under a dated name, the
     // section the store's first write); a bearer never replaces a damaged store; a damaged store may start EMPTY by the person's door.
     // RED (anchored, in a copy): the import's first ask cut — a section of the import lands while another is held (partly imported).
-    {
+    await guarded('⑪ (g) the doors that span stores', async () => {
       const PREL = 'src/routes/persistence.js', PSRC = fs.readFileSync(path.join(REPO, PREL), 'utf8');
       const freshP = () => { for (const k of Object.keys(require.cache)) if (k.endsWith(path.join('src', 'routes', 'persistence.js'))) delete require.cache[k]; return require(path.join(REPO, PREL)); };
       const sceneG = (P, tag, files, { onSettingsWrite = () => { } } = {}) => {
@@ -587,14 +616,14 @@ console.log('⑪ the store hold: a store that could not be read has no value, an
       failing(XG.f('layouts.json'), 'EIO', () => { try { XG.P.router.readLayouts(); } catch { } });
       try { await XG.call('post', '/api/config/import', IMP({ settings: { 'appearance.theme': 'an imported one' }, layouts: { current: null, autoSave: null, saved: {}, customGrids: [] } })); } catch { /* the held layouts' own refusal, thrown after the settings landed */ }
       ok(fs.readFileSync(XG.f('settings.json'), 'utf8') !== SET, 'CONTROL (the import\'s first ask cut, in a copy): the settings section lands while the desktops are held — a PART of the import, the rest refused (red)');
-    }
+    });
     // (i) THE DATA FOLDER ITSELF UNREADABLE AT THE FIRST READ (round wyzvr7567's MUST 1): the folder check before a store's start read
     // throws (a stale or dead data mount: existsSync answers false on any stat error, then mkdirSync throws) — that IS the start read's
     // failure: the store is HELD (never «read and empty»), its bytes are kept, the spend guard's input says held; and a hold whose start
     // read never ran refuses every read, write and set BY NAME. REDS (anchored, in a copy): the flag set BEFORE the folder check — the
     // hold never starts, the spend guard is handed NO hold (it judges unattended turns on the DEFAULT caps: open); the hold's own
     // «not read» refusal cut — a store never read answers an empty value.
-    {
+    await guarded('⑪ (i) the data folder unreadable', async () => {
       const PREL = 'src/routes/persistence.js', PSRC = fs.readFileSync(path.join(REPO, PREL), 'utf8');
       const freshP = () => { for (const k of Object.keys(require.cache)) if (k.endsWith(path.join('src', 'routes', 'persistence.js'))) delete require.cache[k]; return require(path.join(REPO, PREL)); };
       const SETI = JSON.stringify({ 'spend.unattendedPerIdentityHour': 2 });
@@ -634,14 +663,14 @@ console.log('⑪ the store hold: a store that could not be read has no value, an
       const NR_A = "  function answer(what = null) { if (!started) throw unreadError(file, NOT_READ(), what); if (held) throw unreadError(file, held, what); return value; }";
       const nrx = notRead(mutantCopies('swc-not-read', REPO).load(SHREL, anchored(SHSRC, NR_A, "  function answer(what = null) { if (held) throw unreadError(file, held, what); return value; }", 'not-read-cut'), 'not-read-cut'), 'red');   // stale-pins: kept — the replacement IS the old line (the control rebuilds it)
       ok(nrx.answer.code === undefined && nrx.answer.value === undefined, 'CONTROL (the «not read» refusal cut from answer, in a copy): a store never read answers an EMPTY value under its name (red)', nrx);
-    }
+    });
     // (m) B-225b's SECOND HALF (主开发 r662): a layouts write the storage REFUSES is OWED — kept (memory is the truth), retried on the
     // hold's own ladder (src/store-hold.js flush), never dropped or swallowed; SAID once past the silent rungs on EVERY page
     // (`store-unsaved`), at once for a person's press; LIFTED when a write lands (`store-saved`); the two restore doors answer a refused
     // write BY NAME (503 store_unsaved) and their broadcast carries it (the restoring page never says «restored»); a stop's last flush
     // that fails is the journal's line by the store's name. The failure is PLACED (fs.writeFileSync refused for the store's temp name),
     // never a real mount. REDs (in a copy): the release's swallow — the restore answers success, nothing is said, nothing kept owed.
-    {
+    await guarded('⑪ (m) the owed layouts write', async () => {
       const SH = require(path.join(REPO, 'src/store-hold.js'));
       const refusedWrite = () => Object.assign(new Error('EIO: a stand-in refused write'), { code: 'EIO' });
       // THE HOLD ALONE: a stand-in scheduler (each rung fired by hand), a write that fails N times then lands
@@ -772,9 +801,9 @@ console.log('⑪ the store hold: a store that could not be read has no value, an
       const XS = await restoreScene(mutantCopies('swc-owed-swallow', REPO).load(PREL, anchored(PSRC, SWALLOW_A, "      try { ensureDir(dataDir); layoutsHold.write(_layoutsCache); } catch (e) { /* MUTANT: the release's swallow */ }\n      return done(true);\n", 'owed-swallow'), 'owed-swallow'), 'restore-red');
       ok(XS.whole.status === 200 && XS.whole.body.success === true && XS.unsavedWords === 0 && XS.told.every((x) => !x.unsaved),
         'CONTROL (the release\'s swallow, in a copy): the restore answers SUCCESS over a write the storage refused and nothing is said — red', { whole: XS.whole, words: XS.unsavedWords });
-    }
+    });
   } finally { for (const d of roots) fs.rmSync(d, { recursive: true, force: true }); }
-}
+});
 
 // ⑭ B-0248 (c) (lane bl-loop-b, 主开发 r912): THE CONVERSATION LIST, THE BOOKMARKS AND THE CUSTOM THEMES OFF THE LOOP. Measured first
 // (a probe, never lined — the real persistence router, a 500 ms stall placed in each rename / fsync): every write of these stores held
@@ -786,7 +815,7 @@ console.log('⑪ the store hold: a store that could not be read has no value, an
 //     write at the call); (d) the archive verb tells «archived» only once the list is on disk — RED: its wait cut; (e) the stop lands
 //     every store moved here (the writer's exit flush) — RED: a change kept in memory only. Each RED an anchored edit, in a copy.
 console.log('⑭ B-0248 (c): the conversation list, the bookmarks and the custom themes off the loop — each change built on the PENDING state, each answer after its landing');
-{
+await guarded('⑭', async () => {
   const { scratchDir, anchored } = await import('./scratch.mjs');
   const { mutantCopies } = await import('./mutant-copy.mjs');
   const PREL = 'src/routes/persistence.js', PSRC = fs.readFileSync(path.join(REPO, PREL), 'utf8');
@@ -1992,6 +2021,6 @@ console.log('⑭ B-0248 (c): the conversation list, the bookmarks and the custom
     const XE = await stopScene(() => mutantCopies('swc-pl-memory', REPO).load(PREL, anchored(PSRC, KEEP_A, "    try { userStateHold.set(st); _userStateCache = st; _userStateFacts.commit(draft); return false; }   // MUTANT: kept in memory only\n", 'pl-memory-only')), 'memory');
     ok(XE.name === null, 'CONTROL (the change kept in memory only, in a copy): the stop lands nothing of it — the rename is lost (red)', XE);
   } finally { for (const d of roots) fs.rmSync(d, { recursive: true, force: true }); }
-}
+});
 
 CHK.report();
