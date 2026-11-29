@@ -1132,12 +1132,14 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           // THE COMMAND SANDBOX (lane lg-providers, 主开发 r5749 unit two / r5751): a harness that DECLARES one gets the fact of the
           // machine it runs on before it spawns — this hub's by its check (src/machine-probes.js nestedProcFact, kept per start), a paired
           // machine's by its device op (probe-sandbox, bounded; no answer = no fact). Its card words and the fact ride the spawn.
-          const sandboxFact = harness && harness.sandbox ? await sandboxFactFor(hosts, data.hostId) : null;
+          const sandboxFact = harness && harness.sandbox && harness.sandbox.needs === 'nested-proc' ? await sandboxFactFor(hosts, data.hostId) : null;
           // OUR DEFAULT ON A MACHINE THE CHECK REFUSES (主开发 r5751 line 6): the CLI's own mode ('' — its automatic mode puts every command
           // in the sandbox that dies here) becomes the harness's declared `refusedMode` (accept-edits: commands ask, nothing dies), and the
           // conversation SAYS it (the wrapper's notice; the status bar shows the mode). A mode a person chose is never changed, and a
           // person may still pick Bypass by their own press. It widens nothing against what the CLI's automatic mode did.
-          const sandboxMode = require('./machine-probes').sandboxModeFor({ sandbox: harness && harness.sandbox, fact: sandboxFact, mode: data.permissionMode });
+          // only a NEW chat conversation: a resume keeps the mode its conversation recorded (the wrapper's), an adopted process the argv it
+          // runs, and a terminal (agy's own TUI) shows its own mode
+          const sandboxMode = !(data.resume && data.resumeId) && !data.keeperSid && sessionMode === 'chat' ? require('./machine-probes').sandboxModeFor({ sandbox: harness && harness.sandbox, fact: sandboxFact, mode: data.permissionMode }) : { set: false };
           const sandboxModeSet = sandboxMode.set;
           if (sandboxModeSet) data.permissionMode = sandboxMode.mode;
           const sessionSpec = adapter.buildSessionArgs({
@@ -2365,9 +2367,10 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
   }, { onClientConnected });
 }
 
-/** THE MACHINE's COMMAND-SANDBOX FACT for a start (lane lg-providers, 主开发 r5751): this hub's own (the check, kept per start), or a
- *  paired machine's through its device op — bounded by the op's own timeout; an old daemon, a machine not connected, a failed ask =
- *  null (no fact: the card then says nothing of the check, and the CLI's own default stands). */
+// THE MACHINE's COMMAND-SANDBOX FACT for a start (lane lg-providers, 主开发 r5751): this hub's own (the check, kept per start), or a
+// paired machine's through its device op — bounded by the op's own timeout; an old daemon, a machine not connected, a failed ask =
+// null (no fact: the card then says nothing of the check, and the CLI's own default stands). Line comments ON PURPOSE: a block
+// comment's close here would pair with the `/api/agent/*` text far above for the suites' comment strippers (test-fork-flag).
 async function sandboxFactFor(hosts, hostId) {
   if (!hostId) { try { return await require('./machine-probes').nestedProcFact(); } catch { return null; } }
   try {

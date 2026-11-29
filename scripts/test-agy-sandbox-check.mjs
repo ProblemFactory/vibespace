@@ -27,7 +27,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { spawn } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
-import { scratch } from './scratch.mjs';
+import { scratch, anchored } from './scratch.mjs';
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import { checker } from './lib/check.mjs';
 
@@ -56,6 +56,8 @@ console.log('① the verdict over planted answers');
     'the check is ONE throwaway nested process namespace that mounts its own /proc (unshare, util-linux — never the vendor\'s program), bounded 5 s; not Linux runs nothing', JSON.stringify(runs));
   const none = await MP.nestedProcFact({ platform: 'linux', env: { VS_NO_REAL_CLI: '1' } });
   ok(none.state === 'unknown' && /not checked/.test(none.why), 'on a lane or test machine (VS_NO_REAL_CLI) the check NEVER runs: «not checked»', JSON.stringify(none));
+  const sig = await MP.nestedProcFact({ run: planted({ code: null, stderr: '' }), platform: 'linux', env: {} });
+  ok(sig.state === 'unknown' && !('transient' in sig), 'a run that never reached an answer (the starter failed, a signal, no exit code) is UNKNOWN — never «refused» (only unshare\'s own exit code refuses)', JSON.stringify(sig));
   MP._nestedProcReset();
 }
 
@@ -69,6 +71,18 @@ console.log('② a fact of the machine, kept until the next start (through the h
   MP._nestedProcReset();
   const c = await MP.nestedProcFact({ platform: 'linux', env: {} });
   ok(asks.length === 2 && c.state === 'refused', '…a new start (the memo forgotten) checks again, once');
+  MP._nestedProcReset();
+  let n2 = 0;
+  MP.useStarter(() => { n2++; return Promise.resolve({ err: Object.assign(new Error('unshare: the starter gave no answer'), { code: null, killed: false }), stdout: '', stderr: '' }); });
+  const t1 = await MP.nestedProcFact({ platform: 'linux', env: {} }), t2 = await MP.nestedProcFact({ platform: 'linux', env: {} });
+  ok(t1.state === 'unknown' && t2.state === 'unknown' && n2 === 2, '…a TRANSIENT answer (the starter gave none) is not a fact of the machine: never kept, the next ask checks again', JSON.stringify({ t1, n2 }));
+  MP._nestedProcReset();
+  let n3 = 0;
+  MP.useStarter(() => { n3++; return Promise.resolve({ err: null, stdout: '', stderr: '' }); });
+  const k0 = MP.nestedProcPeek({ platform: 'linux', env: {} });
+  await new Promise((r) => setTimeout(r, 20));
+  const k1 = MP.nestedProcPeek({ platform: 'linux', env: {} });
+  ok(k0 === null && k1 && k1.state === 'ok' && n3 === 1, 'the PEEK a route uses never waits: null while the check runs (it starts it), the fact once answered — one run', JSON.stringify({ k0, k1, n3 }));
   MP.useStarter(null); MP._nestedProcReset();
   const CS = require(path.join(REPO, 'src/server/child-starter.js'));
   const via = CS.execFileVia({ run: async () => ({ started: true, code: 1, stdout: '', stderr: 'mount: /proc: permission denied.\n' }) });
@@ -86,14 +100,16 @@ console.log('③ the harness declares it; the route reads the declaration');
   ok(others.length === 0, 'no other built-in harness declares one today (a declaration, never a vendor\'s name, decides)', others.map((h) => h.id).join(','));
   const route = (planted, installed = true) => new Promise((resolve) => {
     const handlers = {};
-    require(path.join(REPO, 'src/server/backend-status-route.js')).create({ app: { get: (p, h) => { handlers[p] = h; } }, machineProbes: { cliFacts: async () => ({ claude: {}, codex: {} }), nestedProcFact: planted },
+    require(path.join(REPO, 'src/server/backend-status-route.js')).create({ app: { get: (p, h) => { handlers[p] = h; } }, machineProbes: { cliFacts: async () => ({ claude: {}, codex: {} }), nestedProcPeek: planted },
       accounts: { list: () => ({ accounts: [] }), held: () => null }, cliCmds: { ids: () => ['antigravity'], check: async () => (installed ? '/stand-in/agy' : null), current: () => (installed ? '/stand-in/agy' : null), census: () => (installed ? { provenance: 'shell' } : { missing: true }) } });
     handlers['/api/backend-status']({ query: {} }, { json: resolve, status: () => ({ json: resolve }) });
   });
   let asked = 0;
   const fact = { state: 'refused', why: 'mount: /proc: permission denied.', at: 1 };
-  const out = await route(async () => { asked++; return fact; });
-  const gone = await route(async () => { asked++; return fact; }, false);
+  const out = await route(() => { asked++; return fact; });
+  const gone = await route(() => { asked++; return fact; }, false);
+  const early = await route(() => null);
+  ok(early.antigravity && early.antigravity.sandbox && early.antigravity.sandbox.state === 'checking', 'the route NEVER waits for the check: before its answer the row says «checking»', JSON.stringify(early.antigravity && early.antigravity.sandbox));
   ok(out.antigravity && out.antigravity.sandbox === fact && !(out.claude && out.claude.sandbox) && asked === 1 && gone.antigravity && !('sandbox' in gone.antigravity),
     '/api/backend-status carries the machine\'s fact on the declaring harness\'s row; none on a harness that declares none; none (and no check) where the CLI is not installed', JSON.stringify({ agy: out.antigravity && out.antigravity.sandbox, asked, gone: gone.antigravity }));
 }
@@ -101,8 +117,18 @@ console.log('③ the harness declares it; the route reads the declaration');
 console.log('④ the machine a parameter: a paired machine answers its own fact (parity)');
 {
   const AG = read('src/agentd/agentd.js'), CL = read('src/agentd/client.js');
-  ok(/if \(msg\.op === 'probe-sandbox'\) \{[^\n]*\n\s*machineProbes\.nestedProcFact\(\)\.then\(/.test(AG) && /probeSandbox\(\) \{ return this\._request\(\{ op: 'probe-sandbox', timeoutMs: 9000 \}\); \}/.test(CL),
-    'PARITY: the device daemon answers `probe-sandbox` with the SAME function the hub calls for its own machine (no second ladder); the hub asks it bounded');
+  ok(/if \(msg\.op === 'probe-sandbox'\) \{[^\n]*\n\s*machineProbes\.nestedProcFact\(\)\.then\(/.test(AG) && /'producer-bounds' \/\*[^*]*\*\/, 'probe-sandbox' \/\* lane lg-providers/.test(AG),
+    'PARITY: the device daemon answers `probe-sandbox` with the SAME function the hub calls for its own machine (no second ladder), and ADVERTISES it in its hello');
+  const DC = require(path.join(REPO, 'src/agentd/client.js'));
+  const probeSandbox = Object.values(DC).map((v) => v && v.prototype && v.prototype.probeSandbox).find(Boolean);
+  let req = 0;
+  const old = { helloInfo: () => ({ capabilities: ['probe'] }), _request: () => { req++; return new Promise(() => { }); } };
+  const a0 = probeSandbox ? await probeSandbox.call(old) : 'no method';   // an older agent: answered at once (its request never made — `req` stays 0)
+  const info = { capabilities: ['probe', 'probe-sandbox'] };
+  const neu = { helloInfo: () => info, _request: (m) => { req++; return Promise.resolve({ facts: { state: 'refused', why: 'w' }, op: m.op }); } };
+  const b1 = await probeSandbox.call(neu), b2 = await probeSandbox.call(neu);
+  ok(a0 === null && b1 && b1.facts.state === 'refused' && b2 === b1 && req === 1,
+    'an OLDER agent (no `probe-sandbox` in its hello) is never asked — null at once, no 9 s hang at every start; a newer one is asked ONCE for the link\'s life', JSON.stringify({ a0, req }));
   const ACTS = require(path.join(REPO, 'src/device-acts.js'));
   const CAPS = read('src/agentd/answer-caps.js');
   ok(JSON.stringify(ACTS).includes('"probe-sandbox":"read"') || read('src/device-acts.js').includes("'probe-sandbox': 'read'"), 'the op is classed a READ of the machine (device acts), its answer bounded (answer caps)', CAPS.includes("'probe-sandbox': SMALL") ? '' : 'no answer cap');
@@ -151,7 +177,7 @@ console.log('⑦ the card: the CLI\'s own words on a failed command, once a conv
   const c = cards(w1);
   ok(saw && c.length === 1 && c[0].level === 'error', 'a command the CLI\'s OWN sandbox failed ⇒ ONE card (two failed commands, one card a conversation)', JSON.stringify({ n: c.length, kinds: w1.records.map((r) => r.kind).slice(-12) }));
   ok(c[0] && /could not run that command: its command sandbox failed on this machine \(«connecting to sandbox server»\)/.test(c[0].text) && /The machine check agrees: a nested process namespace cannot mount its own \/proc here \(mount: \/proc: permission denied\.\)/.test(c[0].text)
-    && /Accept edits — commands ask before they run/.test(c[0].text) && /Plan — reads and plans, runs nothing/.test(c[0].text) && /Bypass permissions \(your own pick\) — commands run unreviewed/.test(c[0].text) && /another harness/.test(c[0].text) && c[0].sandbox && c[0].sandbox.fact && c[0].sandbox.fact.state === 'refused',
+    && /Accept edits — each command asks before it runs \(the CLI's sandbox belongs to its automatic mode\)/.test(c[0].text) && /Plan — reads and plans, runs nothing/.test(c[0].text) && /Bypass permissions \(your own pick\) — commands run unreviewed/.test(c[0].text) && /another harness/.test(c[0].text) && c[0].sandbox && c[0].sandbox.fact && c[0].sandbox.fact.state === 'refused',
     '…the card says the CLI\'s words, the machine check\'s answer, and the recipe — each choice with what it gives up', c[0] && c[0].text);
   const conv = (w1.records.find((r) => r.type === 'acp' && r.kind === 'session_created') || w1.records.find((r) => r.sessionId) || {}).sessionId || null;
   await w1.stop();
@@ -180,7 +206,7 @@ console.log('⑦ the card: the CLI\'s own words on a failed command, once a conv
   fs.mkdirSync(path.join(ROOT, 'data', 'bin'), { recursive: true });
   try { fs.symlinkSync(path.join(REPO, 'src'), path.join(ROOT, 'src')); } catch { }
   const relW = path.join(ROOT, 'data', 'bin', 'agy-wrapper-release.js');
-  const relSrc = WSRC.split('        sandboxFailed(out);   // r5751: the CLI\'s own words on a command its sandbox failed ⇒ the card, once a conversation\n').join('').split('  sandboxFailed(line);   // r5751: the same words said on stderr\n').join('');
+  const relSrc = anchored(anchored(WSRC, "        if (err) sandboxFailed(err);   // r5751: a FAILED command whose error is the CLI's sandbox words ⇒ the card, once a conversation (a tool that merely READ the words is no failure)\n", '', 'the release wrapper (no card on a failed command)'), '  sandboxFailed(line);   // r5751: the same words said on stderr\n', '', 'the release wrapper (no card on stderr)');
   fs.writeFileSync(relW, relSrc);
   ok(relSrc !== WSRC && relSrc.split('sandboxFailed(').length === 2, 'setup: the release copy drops both calls (the function stays, never called)');
   const D5 = fs.mkdtempSync(path.join(ROOT, 'card-rel-'));
@@ -198,7 +224,7 @@ console.log('⑦ the card: the CLI\'s own words on a failed command, once a conv
   await w6.until(() => notes().length >= 1 && turns(w6) >= 1);
   w6.send('hello again');
   await sleep(300);
-  const argvs = (() => { try { return fs.readFileSync(path.join(D6, 'stub.log'), 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)).filter((x) => Array.isArray(x.argv)).map((x) => x.argv); } catch { return []; } })();
+  const argvs = (() => { try { return fs.readFileSync(path.join(D6, 'stub.log'), 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)).filter((x) => Array.isArray(x.argv) && x.argv.includes('--input-format')).map((x) => x.argv); } catch { return []; } })();   // the chat runs (not the stand-in's other asks)
   ok(notes().length === 1 && /^This conversation started in Accept edits: this machine cannot hold Antigravity's command sandbox \(mount: \/proc: permission denied\.\) — each command asks before it runs\./.test(notes()[0].text) && argvs.length >= 1 && argvs.every((a) => a[a.indexOf('--mode') + 1] === 'accept-edits'),
     'OUR DEFAULT, SAID: the conversation says ONCE why it runs in Accept edits (the machine check\'s own words), and the CLI runs with --mode accept-edits', JSON.stringify({ notes: notes().map((n) => n.text), argvs }));
   await w6.stop();
@@ -218,8 +244,8 @@ console.log('⑧ our default on a machine the check refuses: accept-edits, said'
   ok(r1.set === true && r1.mode === 'accept-edits' && !r2.set && r2.mode === 'bypassPermissions' && !r3.set && r3.mode === '' && !r4.set && !r5.set,
     'THE RULE: the CLI\'s own mode on a refused machine ⇒ accept-edits (commands ask, nothing dies); a mode a person chose (even Bypass) stands; ok / unknown / a harness with no declaration change nothing', JSON.stringify([r1, r2, r3, r4, r5]));
   const WC = read('src/ws-create.js');
-  ok(WC.includes("const sandboxMode = require('./machine-probes').sandboxModeFor({ sandbox: harness && harness.sandbox, fact: sandboxFact, mode: data.permissionMode });") && WC.includes('if (sandboxModeSet) data.permissionMode = sandboxMode.mode;')
-    && WC.indexOf('const sandboxMode = require(') < WC.indexOf('const sessionSpec = adapter.buildSessionArgs({'), 'ws-create asks THAT rule before it builds the spawn (the mode the CLI is started with, the session\'s mode the bar shows)');
+  ok(WC.includes("const sandboxMode = !(data.resume && data.resumeId) && !data.keeperSid && sessionMode === 'chat' ? require('./machine-probes').sandboxModeFor({ sandbox: harness && harness.sandbox, fact: sandboxFact, mode: data.permissionMode }) : { set: false };") && WC.includes('if (sandboxModeSet) data.permissionMode = sandboxMode.mode;')
+    && WC.indexOf('const sandboxMode = require(') < WC.indexOf('const sessionSpec = adapter.buildSessionArgs({'), 'ws-create asks THAT rule before it builds the spawn, for a NEW chat conversation only — a resume keeps the mode its conversation recorded, an adopted process its argv, a terminal shows agy\'s own');
   const { AgyAdapter } = require(path.join(REPO, 'src/adapters/agy.js'));
   const agy = new AgyAdapter({ command: '/stand-in/agy', chatWrapper: '/w.js', harnessId: 'antigravity' });
   const spec = agy.buildSessionArgs({ mode: 'chat', permissionMode: 'accept-edits', sandbox: { words: agySbx.failWords, fact: refused, modeSet: true } });
@@ -232,7 +258,7 @@ console.log('⑥ red controls (patched copies outside the tree)');
 {
   const M = mutantCopies('agy-sandbox-check', REPO);
   const SRC = read('src/machine-probes.js');
-  const one = (from, to) => { const n = SRC.split(from).length - 1; ok(n === 1, `ANCHOR (src/machine-probes.js): ${JSON.stringify(from).slice(0, 80)} — found ${n} times, one meant`); return SRC.replace(from, to); };
+  const one = (from, to) => anchored(SRC, from, to, 'src/machine-probes.js');   // a control's edit judged BY NAME (scratch.mjs anchored)
   const ANY = M.load('src/machine-probes.js', one("  if (code === 0) return { state: 'ok',", "  if (true) return { state: 'ok',"), 'any-exit-ok');
   const r1 = await ANY.nestedProcFact({ run: () => Promise.resolve(REFUSED), platform: 'linux', env: {} });
   ok(r1.state === 'ok', 'CONTROL any-exit-ok (a check that does not read what failed — like one that reads only a switch): the refused machine reads «ok», so ① is RED there', JSON.stringify(r1));

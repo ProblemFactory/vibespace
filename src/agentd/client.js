@@ -1314,7 +1314,15 @@ class DeviceManager {
    *  fall back to the legacy ssh scripts. */
   probeCli(helper = null, { level = false, version = null } = {}) { return this._request({ op: 'probe-cli', timeoutMs: 9000, ...(helper ? { helper } : {}), ...(level ? { level: true, ...(version ? { version } : {}) } : {}) }); }   // B-77ed: a start's cwd and own file; B-24e2: `level` — an older agent ignores it (no new op)
   /** lane lg-providers (主开发 r5751): the paired machine's command-sandbox fact — the same check the hub runs for its own machine. */
-  probeSandbox() { return this._request({ op: 'probe-sandbox', timeoutMs: 9000 }); }
+  probeSandbox() {
+    // asked ONLY of an agent whose hello advertises it (an unknown op hangs to its timeout); the answer is kept for the link's life
+    const info = this.helloInfo();
+    if (!info || !Array.isArray(info.capabilities) || !info.capabilities.includes('probe-sandbox')) return Promise.resolve(null);
+    if (this._sandboxFact && this._sandboxFact.info === info) return this._sandboxFact.p;
+    const p = this._request({ op: 'probe-sandbox', timeoutMs: 9000 }).catch(() => null);
+    this._sandboxFact = { info, p };
+    return p;
+  }
   probeCreds() { return this._request({ op: 'probe-creds', timeoutMs: 9000 }).then((r) => { const n = Number(r && r.facts && r.facts.hostSubsLeft) || 0; if (n > 0) this._saidLeftOnce('subs', `${n} held login folder(s) left out of its accounts answer (more than 500)`); return r; }); }
   // B-5278 unit 2, the last piece: what a bounded producer left out is said ONCE a kind for this machine (this DeviceManager's life)
   _saidLeftOnce(kind, words) { if (!this._leftSaid) this._leftSaid = new Set(); if (this._leftSaid.has(kind)) return; this._leftSaid.add(kind); try { this._log(`[bounds] ${this._machineName() || 'the machine'}: ${words}`); } catch { } }

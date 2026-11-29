@@ -473,10 +473,13 @@ function nestedProcVerdict({ platform = process.platform, code = null, stderr = 
   if (platform !== 'linux') return { state: 'n/a', why: `not Linux (${platform}): no namespace sandbox to check` };
   if (notRun) return { state: 'unknown', why: String(notRun).slice(0, 200) };
   if (missing) return { state: 'unknown', why: 'unshare (util-linux) is not on this machine: the check could not run' };
-  if (timedOut) return { state: 'unknown', why: `the check gave no answer within ${NESTED_PROC_MS / 1000} s` };
+  if (timedOut) return { state: 'unknown', why: `the check gave no answer within ${NESTED_PROC_MS / 1000} s`, transient: true };
   if (code === 0) return { state: 'ok', why: 'a nested process namespace mounted its own /proc' };
+  // REFUSED only on unshare's OWN refusal (an exit code it chose); a run that never ran, a signal, the starter's own failure is
+  // no fact of the machine (unknown — and never kept: the next ask checks again)
+  if (!(typeof code === 'number' && code > 0)) return { state: 'unknown', why: 'the check did not run to an answer', transient: true };
   const line = String(stderr || '').split('\n').map((l) => l.trim()).find(Boolean);
-  return { state: 'refused', why: (line || `unshare exited ${code == null ? '?' : code}`).slice(0, 200) };
+  return { state: 'refused', why: (line || `unshare exited ${code}`).slice(0, 200) };
 }
 let _nestedProc = null;   // this machine's fact (a promise), kept until the next start
 /** The machine's sandbox fact → a promise of { state, why, at }. `run(bin, argv, ms)` → { code, stderr, missing, timedOut } is a
@@ -486,10 +489,21 @@ function nestedProcFact({ run = null, platform = process.platform, env = process
   const at = now();
   const p = (platform !== 'linux' ? Promise.resolve(nestedProcVerdict({ platform }))
     : !run && env.VS_NO_REAL_CLI === '1' ? Promise.resolve(nestedProcVerdict({ platform, notRun: 'not checked on a lane or test machine (VS_NO_REAL_CLI)' }))
-      : Promise.resolve().then(() => (run || runNested)('unshare', [...NESTED_PROC_ARGV], NESTED_PROC_MS)).then((r) => nestedProcVerdict({ platform, ...(r || {}) }), (e) => nestedProcVerdict({ platform, notRun: `the check could not start: ${(e && e.message) || e}` })))
-    .then((v) => ({ ...v, at }));
+      : Promise.resolve().then(() => (run || runNested)('unshare', [...NESTED_PROC_ARGV], NESTED_PROC_MS)).then((r) => nestedProcVerdict({ platform, ...(r || {}) }), () => ({ state: 'unknown', why: 'the check could not start', transient: true })))
+    .then(({ transient, ...v }) => {
+      if (transient && !run && _nestedProc === p) _nestedProc = null;   // not a fact of the machine: the next ask checks again
+      return { ...v, at };
+    });
   if (!run) _nestedProc = p;
   return p;
+}
+/** The machine's fact if already answered, else null — and the check STARTED off the loop (a route never waits for it). */
+let _nestedSettled = null;
+function nestedProcPeek({ platform = process.platform, env = process.env } = {}) {
+  if (_nestedSettled && _nestedProc) return _nestedSettled;
+  const p = nestedProcFact({ platform, env });
+  p.then((v) => { if (_nestedProc === p) _nestedSettled = v; }, () => { });
+  return null;
 }
 function runNested(bin, argv, ms) {
   if (versionVia) return versionVia(bin, argv, { timeout: ms, maxBuffer: 64 * 1024 }).then((r) => ({ code: r && !r.err ? 0 : (r && r.err && typeof r.err.code === 'number' ? r.err.code : null), stderr: String((r && r.stderr) || ''), missing: !!(r && r.err && /ENOENT/.test(String(r.err.message || ''))), timedOut: !!(r && r.err && r.err.killed) }), () => ({ code: null, stderr: '', missing: false, timedOut: false }));
@@ -508,6 +522,6 @@ function sandboxModeFor({ sandbox = null, fact = null, mode = '' } = {}) {
   return { mode: set ? String(sandbox.refusedMode) : (mode || ''), set };
 }
 /** Suites only: forget the machine's fact (a «restart»). */
-function _nestedProcReset() { _nestedProc = null; }
+function _nestedProcReset() { _nestedProc = null; _nestedSettled = null; }
 
-module.exports = { nestedProcFact, nestedProcVerdict, sandboxModeFor, NESTED_PROC_ARGV, _nestedProcReset, useStarter, settingsMergeOp, sweepMergedSettings, SETTINGS_KEEP_MS, SUBS_MAX, EMAIL_MAX, cliFacts, credsFacts, classifyInstall, which, cliVersion, cliBinary, cliBinaryIdentity, cliLevel, _levelReset, _levelInFlight, realCliRefusal, sayNotRun, startHelperFact, forgetLoginDir, useShellsSaid };
+module.exports = { nestedProcFact, nestedProcPeek, nestedProcVerdict, sandboxModeFor, NESTED_PROC_ARGV, _nestedProcReset, useStarter, settingsMergeOp, sweepMergedSettings, SETTINGS_KEEP_MS, SUBS_MAX, EMAIL_MAX, cliFacts, credsFacts, classifyInstall, which, cliVersion, cliBinary, cliBinaryIdentity, cliLevel, _levelReset, _levelInFlight, realCliRefusal, sayNotRun, startHelperFact, forgetLoginDir, useShellsSaid };

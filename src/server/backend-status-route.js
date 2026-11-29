@@ -76,11 +76,11 @@ function create({ app, machineProbes, accounts, claudeCmd, codexCmd, cliCmds = n
       }
     } catch {}
     // THE COMMAND SANDBOX (lane lg-providers, 主开发 r5751): a harness that DECLARES `sandbox` and is installed here (after the census: a CLI the shell did not find is not) carries this
-    // machine's fact (the check runs once, bounded, at the first ask, and is kept until the next start)
+    // machine's fact (the check starts at the first ask, off the loop — the route never waits; the answer is kept until the next start)
     try {
       for (const h of require('../harnesses').list()) {
-        if (!h.sandbox || !out[h.id] || out[h.id].installed === false) continue;
-        out[h.id].sandbox = await machineProbes.nestedProcFact();
+        if (!h.sandbox || h.sandbox.needs !== 'nested-proc' || !out[h.id] || out[h.id].installed === false) continue;   // the one check the probes know
+        out[h.id].sandbox = (typeof machineProbes.nestedProcPeek === 'function' ? machineProbes.nestedProcPeek() : null) || { state: 'checking', why: 'the check runs once, off the loop' };   // never waited for here
       }
     } catch {}
     res.json(out);

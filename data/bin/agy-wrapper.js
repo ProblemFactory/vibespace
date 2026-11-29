@@ -207,16 +207,14 @@ function sandboxCardWords(fact) {
     : fact.state === 'refused' ? ` The machine check agrees: a nested process namespace cannot mount its own /proc here (${clip(String(fact.why || ''), 200)}).`
       : fact.state === 'ok' ? ' The machine check found this machine can hold the sandbox, so this failure is the CLI\'s own.'
         : fact.state === 'unknown' ? ` The machine check could not tell (${clip(String(fact.why || ''), 200)}).` : '';
-  return `Antigravity could not run that command: its command sandbox failed on this machine («${SANDBOX_WORDS}»).${check} What you can do: Accept edits — commands ask before they run, outside the sandbox · Plan — reads and plans, runs nothing · Bypass permissions (your own pick) — commands run unreviewed, with this account's rights · or another harness for command work here.`;
+  return `Antigravity could not run that command: its command sandbox failed on this machine («${SANDBOX_WORDS}»).${check} What you can do: Accept edits — each command asks before it runs (the CLI's sandbox belongs to its automatic mode) · Plan — reads and plans, runs nothing · Bypass permissions (your own pick) — commands run unreviewed, with this account's rights · or another harness for command work here.`;
 }
 // …and OUR DEFAULT ON A MACHINE THE CHECK REFUSED (r5751 line 6): the hub started this conversation in the harness's declared mode
 // (AGY_WEBUI_SANDBOX_MODE_SET) instead of the CLI's own — SAID once a conversation, where the person reads the conversation
 let sandboxModeSaid = false;
 function sandboxModeNote() {
   if (sandboxModeSaid || process.env.AGY_WEBUI_SANDBOX_MODE_SET !== '1') return;
-  sandboxModeSaid = true;
-  const f = convModeFile(resumeId || meta.sessionId), mark = f ? f.replace(/\.json$/, '.sandbox-mode.json') : null;
-  if (mark) { try { if (fs.existsSync(mark)) return; } catch { } try { fs.mkdirSync(CONV_MODES_DIR, { recursive: true, mode: 0o700 }); fs.writeFileSync(mark, JSON.stringify({ at: Date.now() }), { mode: 0o600 }); } catch (e) { log(`the sandbox mode's mark was not kept: ${e.message}`); } }
+  sandboxModeSaid = true;   // the hub sets it for a NEW conversation only (a resume keeps its recorded mode): said once, at its start
   const fact = safeJsonParse(process.env.AGY_WEBUI_SANDBOX_FACT || '', null);
   notice('info', `This conversation started in Accept edits: this machine cannot hold Antigravity's command sandbox${fact && fact.why ? ` (${clip(String(fact.why), 200)})` : ''} — each command asks before it runs. Pick another mode in the status bar to change it.`, 'sandbox-mode', { sandbox: { mode: state.mode } });
 }
@@ -575,7 +573,7 @@ function handleEvent(line, from = null) {
       if (s.state === 'DONE') {
         const err = ti.error && (ti.error.message || ti.error.type) ? `${ti.error.type ? ti.error.type + ': ' : ''}${ti.error.message || ''}` : '';
         const out = err || (typeof ti.output === 'string' ? ti.output : (ti.output != null ? JSON.stringify(ti.output) : ''));
-        sandboxFailed(out);   // r5751: the CLI's own words on a command its sandbox failed ⇒ the card, once a conversation
+        if (err) sandboxFailed(err);   // r5751: a FAILED command whose error is the CLI's sandbox words ⇒ the card, once a conversation (a tool that merely READ the words is no failure)
         if (lastTurn && lastTurn.tools.has(key)) lastTurn.tools.set(key, !err);
         record('update', { sessionId: sid, update: { sessionUpdate: 'tool_call_update', toolCallId: key, status: err ? 'failed' : 'completed', ...(out ? { content: [{ type: 'content', content: { type: 'text', text: clip(out, 20000) } }] } : {}) } });
       }
@@ -678,8 +676,8 @@ let authUrl = null;
 function handleStderr(line, from = null, { ending: endingIn = false } = {}) {
   const ending = endingIn || (!!from && from === childEnding);   // B-bba6 cure: a WHOLE line read after its process exited is an ending's too
   log(`[stderr] ${clip(line, 2000)}`);
-  if (stoppedChild(from)) { lateError(line, from); return; }
-  sandboxFailed(line);   // r5751: the same words said on stderr   // bug 5: a process asked to stop says nothing to the chat (logged above) — B-bba6: but a late error of one replaced after its turn, once
+  if (stoppedChild(from)) { lateError(line, from); return; }   // bug 5: a process asked to stop says nothing to the chat (logged above) — B-bba6: but a late error of one replaced after its turn, once
+  sandboxFailed(line);   // r5751: the same words said on stderr
   if (AUTH_URL_RE.test(line)) authUrl = line.trim();
   if (AUTH_URL_RE.test(line) || AUTH_HEAD_RE.test(line)) {
     if (authFailed) return;
