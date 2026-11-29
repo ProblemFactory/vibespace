@@ -336,5 +336,66 @@ try {
     const z1 = slot([relF, 'fin 0']), z2 = slot([FINR, relP, 'echo ran'], { MV_FAIL: '1' });
     ok(rel(z1) === 'mv -f D/exit.tmp D/exit' && z2.ran, `⑦ RED (the release's fin() and pid line, in copies): the exit record moved with NO sync (${rel(z1)}); a failed pid move goes on and the install runs unseen (ran: ${z2.ran})`, { z1: z1.log, z2: { log: z2.log, ran: z2.ran } });
   }
+  // ⑧ B-bcb8 slice 2 (主开发 r5972, lane lg-remote-hardening): THE DEVICE AGENT's INSTALL OVER SSH — src/hosts.js installAgentdScript,
+  // the hub's own script run on the other machine: its sign-in value and its program each take their names only after THAT FILE's
+  // data is synced there; a failed sync moves nothing and is said by name (the value from before stands, the stage goes). Run for
+  // real under sh with the tar on STDIN (the value rides it, never an argument), HOME a sandbox; RED: the release's text (no sync)
+  console.log('⑧ the device agent\'s install over ssh: its sign-in value and its program synced before they take their names');
+  {
+    const { installAgentdScript, installAgentdAnswer } = require(path.join(REPO, 'src/hosts.js'));
+    const SC = installAgentdScript('9.9.3', true), VAL = ['tok', 'new', 'value'].join('-');
+    const agentd = (script, { have = null, env = {} } = {}) => {
+      const d = fs.mkdtempSync(path.join(T0, 'agentd-')), home = path.join(d, 'home'), src = path.join(d, 'src'); fs.mkdirSync(home); fs.mkdirSync(src);
+      fs.writeFileSync(path.join(src, 'token'), VAL); fs.writeFileSync(path.join(src, 'agentd.js'), '// the new agent\n');
+      const D = path.join(home, '.vibespace', 'agentd');
+      if (have) { fs.mkdirSync(path.join(D, 'state'), { recursive: true }); fs.writeFileSync(path.join(D, 'state', 'token'), 'old-value'); fs.mkdirSync(path.join(D, '2.0.0'), { recursive: true }); fs.writeFileSync(path.join(D, '2.0.0', 'agentd.js'), have); fs.symlinkSync(path.join(D, '2.0.0'), path.join(D, 'current')); }
+      const tar = cp.spawnSync('tar', ['-c', '-C', src, 'agentd.js', 'token']).stdout;
+      const log = path.join(T0, `log-${Math.random().toString(36).slice(2)}`); fs.writeFileSync(log, '');
+      const r = cp.spawnSync('sh', ['-c', script], { input: tar, encoding: 'utf8', env: { ...process.env, PATH: `${BIN}:${process.env.PATH}`, LOG: log, HOME: home, ...env } });
+      const rd = (x) => (fs.existsSync(x) ? fs.readFileSync(x, 'utf8') : null);
+      const lines = fs.readFileSync(log, 'utf8').trim().split('\n').filter(Boolean).map((l) => l.split(D).join('D').replace(/incoming\.\d+/g, 'incoming.N'));
+      return { rc: r.status, stdout: r.stdout, err: r.stderr, lines, log: lines, order: lines.join(' · '), token: rd(path.join(D, 'state', 'token')), prog: rd(path.join(D, '9.9.3', 'agentd.js')),
+        stage: fs.existsSync(path.join(D, 'state')) ? fs.readdirSync(path.join(D, 'state')).filter((n) => n.startsWith('incoming.')) : [] };
+    };
+    const TOK = 'sync -d -- D/state/incoming.N/token · mv -f D/state/incoming.N/token D/state/token', PROG = 'sync -d -- D/state/incoming.N/agentd.js · mv -f D/state/incoming.N/agentd.js D/9.9.3/agentd.js';
+    const f1 = agentd(SC), l1 = agentd(SC, { have: '// an agent from before the signing\n' }), c1 = agentd(SC, { have: '// the new agent\n' });
+    ok(f1.rc === 0 && /VS-AGENTD-INSTALLED fresh/.test(f1.stdout) && f1.order === `${TOK} · ${PROG}` && f1.token === VAL && f1.prog === '// the new agent\n' && f1.stage.length === 0,
+      `⑧ a FRESH machine: the sign-in value synced, then moved; the program synced, then moved (${f1.order})`, f1);
+    ok(l1.rc === 0 && /VS-AGENTD-INSTALLED legacy/.test(l1.stdout) && l1.order === `${TOK} · ${PROG}` && l1.prog === '// the new agent\n', `⑧ an agent from before the signing (the legacy road): the same, each synced before its move (${l1.order})`, l1);
+    ok(c1.rc === 0 && /VS-AGENTD-INSTALLED current/.test(c1.stdout) && c1.order === TOK && c1.token === VAL, `⑧ the same program already there: only the sign-in value, synced then moved (${c1.order})`, c1);
+    const s1 = agentd(SC, { have: '// an agent from before the signing\n', env: { SYNC_FAIL_ON: '/token' } }), s2 = agentd(SC, { env: { SYNC_FAIL_ON: '/agentd.js' } });
+    const a1 = installAgentdAnswer(s1.stdout), a2 = installAgentdAnswer(s2.stdout);
+    ok(s1.rc === 0 && !!a1 && /its sign-in value could not be written to disk there/.test(a1.failed || '') && !/the tar did not land/.test(s1.stdout) && s1.token === 'old-value' && !s1.lines.some((l) => /^mv /.test(l)) && s1.stage.length === 0,
+      '⑧ the sign-in value\'s sync FAILED: nothing moved, the value from before stands, the stage gone — said by name to the hub («the host could not land the agent: staging: its sign-in value could not be written to disk there»)', { s1, a1 });
+    ok(s2.rc === 0 && !!a2 && /the agent's program could not be written to disk there/.test(a2.failed || '') && s2.prog === null && !/VS-AGENTD-INSTALLED/.test(s2.stdout) && s2.stage.length === 0 && !s2.lines.some((l) => /agentd\.js D\/9\.9\.3/.test(l)),
+      '⑧ the program\'s sync FAILED: the program is not moved and `current` not set, said by name; the stage gone', { s2, a2 });
+    const o1 = agentd(SC, { env: { SYNC_OLD: '1' } }), u1 = agentd(SC, { env: { SYNC_UUTILS: '1' } });
+    ok(o1.rc === 0 && /VS-AGENTD-INSTALLED fresh/.test(o1.stdout) && o1.order === 'mv -f D/state/incoming.N/token D/state/token · mv -f D/state/incoming.N/agentd.js D/9.9.3/agentd.js' && /no data-only sync/.test(o1.err) && whole(u1) === 0 && /VS-AGENTD-INSTALLED fresh/.test(u1.stdout),
+      `⑧ a machine whose sync has no data-only form: no sync made (never the machine's), said, both moved; none of the machine's on uutils (${o1.order})`, { o1, u1 });
+    ok(SC.includes(IS.SYNC_FILE + '; vs_ag() {') && SC.split('sync_file').length - 1 >= 3, '⑧ ONE SPELLING: the script carries install-slot\'s ONE line (SYNC_FILE), never a sync of its own');
+    ok(!SC.includes(VAL) && [f1, l1, c1, s1, s2].every((x) => !x.lines.some((l) => l.includes(VAL))), '⑧ the sign-in value is never an argument: the script holds none, and no command it ran was handed it (it rides the tar on stdin)');
+    // RED: the release's text, made from the script by taking the syncs away — every move bare
+    const REL = anchored(anchored(anchored(SC, IS.SYNC_FILE + '; vs_ag() { sync_file "$S/agentd.js" || { echo "VS-AGENTD-FAILED landing: the agent\'s program could not be written to disk there"; return 1; }; }; ', '', 'the release\'s head'),
+      ' && { sync_file "$S/token" || { rm -rf "$S"; echo "VS-AGENTD-FAILED staging: its sign-in value could not be written to disk there"; exit 0; }; }', '', 'the release\'s token line'), 'vs_ag && ', '', 'the release\'s moves', { count: 2 });
+    const r1 = agentd(REL);
+    ok(r1.rc === 0 && /VS-AGENTD-INSTALLED fresh/.test(r1.stdout) && r1.order === 'mv -f D/state/incoming.N/token D/state/token · mv -f D/state/incoming.N/agentd.js D/9.9.3/agentd.js' && r1.order !== f1.order,
+      `⑧ RED (the release's text, in a copy): the sign-in value and the program moved with NO sync (${r1.order}) — the fresh leg above would go red`, r1);
+  }
+  // ⑨ B-bcb8 slice 2: THE MOUNT PROGRAM's CACHED COPY (src/mounts.js fastBinCopyScript, the command MountManager._fastBin runs): its data
+  // synced before it takes the name every later start uses; a failed sync moves nothing. RED: the release's text (no sync)
+  console.log('⑨ the mount program\'s cached copy: its data synced before it takes its name');
+  {
+    const { fastBinCopyScript } = require(path.join(REPO, 'src/mounts.js'));
+    const copy = (script, d, env = {}) => { const r = sh(script, env); const out = { ...r, d, cached: fs.existsSync(path.join(d, 'rclone-1')) ? fs.readFileSync(path.join(d, 'rclone-1'), 'utf8') : null }; out.order = rel(out); return out; };
+    const scene = (env = {}, mk = fastBinCopyScript) => { const d = fs.mkdtempSync(path.join(T0, 'fastbin-')); fs.writeFileSync(path.join(d, 'src-rclone'), '#!/bin/sh\necho rclone\n'); return copy(mk(path.join(d, 'src-rclone'), path.join(d, 'rclone-1.tmp-7'), path.join(d, 'rclone-1')), d, env); };
+    const m1 = scene(), m2 = scene({ SYNC_FAIL_ON: 'rclone-1.tmp-7' }), m3 = scene({ SYNC_OLD: '1' });
+    ok(fastBinCopyScript('a', 'b', 'c').startsWith(IS.SYNC_FILE + '; '), '⑨ ONE SPELLING: the copy carries install-slot\'s ONE line (SYNC_FILE)');
+    ok(m1.rc === 0 && m1.order === 'sync -d -- D/rclone-1.tmp-7 · mv D/rclone-1.tmp-7 D/rclone-1' && m1.cached === '#!/bin/sh\necho rclone\n', `⑨ the copy: its data synced, then moved (${m1.order})`, m1);
+    ok(m2.rc !== 0 && m2.cached === null && !m2.log.some((l) => /^mv /.test(l)), `⑨ its sync FAILED: nothing takes the name (the command fails, the network path stands until the retry) (${m2.order})`, m2);
+    ok(m3.rc === 0 && m3.order === 'mv D/rclone-1.tmp-7 D/rclone-1' && m3.cached !== null, `⑨ a sync with no data form: no sync made (never the machine's), the copy moved (${m3.order})`, m3);
+    const relCopy = (b, tmp, cached) => anchored(fastBinCopyScript(b, tmp, cached), ` && sync_file "${tmp}"`, '', 'the release\'s copy');
+    const r2 = scene({}, relCopy);
+    ok(r2.rc === 0 && r2.order === 'mv D/rclone-1.tmp-7 D/rclone-1', `⑨ RED (the release's text, in a copy): the copy moved with NO sync (${r2.order}) — the leg above would go red`, r2);
+  }
 } finally { fs.rmSync(T0, { recursive: true, force: true }); }
 report();

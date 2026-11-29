@@ -24,6 +24,7 @@ const READ_WAITS_MAX = 256;   // 主开发 01:20Z (4): the waits for a held host
 const crypto = require('crypto');
 const SOCK = require('./sock-path.js');   // B-3767 unit 2: THE folder verdict (ensureSocketDir) for the ssh control folder
 const { REMOTE_PRELUDE, nodeFinder, agentNodeOf } = require('./remote-shell.js');
+const { SYNC_FILE } = require('./install-slot.js');   // B-bcb8 slice 2 (主开发 r5972): THAT FILE's data synced, never the machine — the tree's one helper
 // the hello a device's link holds, read from MEMORY (B-24e2's follow-up door helloInfo: status() also reads the socket's witness on
 // the loop); an older DeviceManager without it ⇒ status().info. B-b83c reads the agent's own node through it
 // B-99b9: the path field's two asks on another machine (hosts.dirSlice): the hub's own wait, the run's bound, the marks and holds
@@ -297,16 +298,22 @@ const REACH_TTL_MS = 60 * 1000;
 // (agentd.js + token [+ agentd.manifest.json]); see HostManager#installAgentd for the rungs. The token always lands
 // (the hub's bridge needs it); `current` moves only through a rung that says so — an existing install's own agent
 // (`--land-upgrade`, the landBundle verdict) for any build that replaces it.
+// B-bcb8 slice 2 (主开发 r5972, lane lg-remote-hardening): the sign-in value and the agent's program take their names on that machine
+// only after THAT FILE's data is synced there (install-slot.js SYNC_FILE: `sync -d -- <file>`, never a sync of the machine; a machine
+// whose sync has no data-only form makes none, said) — moved bare, a power loss there could bring either back EMPTY under its name: a
+// machine that cannot dial in. A failed sync moves nothing and is said by name (the sign-in value from before stands; the stage goes).
+// The value rides the tar on ssh's stdin (on the hub: a file in a 0700 stage that tar reads by its name), never an argument list.
 function installAgentdScript(ver, signed) {
   const V = String(ver).replace(/[^\w.-]/g, '');
-  return REMOTE_PRELUDE + 'umask 077; D="$HOME/.vibespace/agentd"; V="' + V + '"; SIGNED=' + (signed ? 1 : 0) + '; S="$D/state/incoming.$$"; '
-    + 'mkdir -p "$D/state" "$S" && tar -x -C "$S" && mv -f "$S/token" "$D/state/token" && chmod 600 "$D/state/token" || { rm -rf "$S"; echo "VS-AGENTD-FAILED staging: the tar did not land"; exit 0; }; '
+  return REMOTE_PRELUDE + SYNC_FILE + '; vs_ag() { sync_file "$S/agentd.js" || { echo "VS-AGENTD-FAILED landing: the agent\'s program could not be written to disk there"; return 1; }; }; '
+    + 'umask 077; D="$HOME/.vibespace/agentd"; V="' + V + '"; SIGNED=' + (signed ? 1 : 0) + '; S="$D/state/incoming.$$"; '
+    + 'mkdir -p "$D/state" "$S" && tar -x -C "$S" && { sync_file "$S/token" || { rm -rf "$S"; echo "VS-AGENTD-FAILED staging: its sign-in value could not be written to disk there"; exit 0; }; } && mv -f "$S/token" "$D/state/token" && chmod 600 "$D/state/token" || { rm -rf "$S"; echo "VS-AGENTD-FAILED staging: the tar did not land"; exit 0; }; '
     + 'F=$(basename "$(readlink "$D/current" 2>/dev/null)" 2>/dev/null); '
     + 'if [ -f "$D/current/agentd.js" ] && cmp -s "$S/agentd.js" "$D/current/agentd.js"; then echo "VS-AGENTD-INSTALLED current"; '
-    + 'elif [ ! -e "$D/current" ]; then mkdir -p "$D/$V" && mv -f "$S/agentd.js" "$D/$V/agentd.js" && ln -sfn "$D/$V" "$D/current" && echo "VS-AGENTD-INSTALLED fresh"; '
+    + 'elif [ ! -e "$D/current" ]; then mkdir -p "$D/$V" && vs_ag && mv -f "$S/agentd.js" "$D/$V/agentd.js" && ln -sfn "$D/$V" "$D/current" && echo "VS-AGENTD-INSTALLED fresh"; '
     + 'elif [ "$SIGNED" != 1 ]; then echo "VS-AGENTD-REFUSED unsigned-local-build from=$F: this VibeSpace\'s agent build is not the signed release"; '
     + 'elif grep -qF -e --land-upgrade "$D/current/agentd.js" 2>/dev/null; then node "$D/current/agentd.js" --land-upgrade "$S/agentd.js" --version "$V" --manifest "$S/agentd.manifest.json"; '
-    + 'else mkdir -p "$D/$V" && mv -f "$S/agentd.js" "$D/$V/agentd.js" && ln -sfn "$D/$V" "$D/current" && echo "VS-AGENTD-INSTALLED legacy"; fi; '
+    + 'else mkdir -p "$D/$V" && vs_ag && mv -f "$S/agentd.js" "$D/$V/agentd.js" && ln -sfn "$D/$V" "$D/current" && echo "VS-AGENTD-INSTALLED legacy"; fi; '
     + 'rm -rf "$S"';
 }
 /** The remote step's one line → { landed } | { landed: 'verified', from, tofu } | { refused, from, floor, keyId, why } |

@@ -74,6 +74,7 @@ const { obscure: rcloneObscure } = require('./rclone-obscure.js'); // lane mount
 const rcloneEnv = (cfg = {}) => serviceEnv(process.env, { keep: RCLONE_ENV_KEEP, egress: true, add: cfg });
 const PROBE_OUT_MAX = 1024 * 1024;   // B-323e: a probe's output bound — the old road's (execFile's default maxBuffer; past it the child was ended and the answer read no proof)
 const LIVENESS = require('./mount-liveness.js');
+const { SYNC_FILE } = require('./install-slot.js');   // B-bcb8 slice 2 (主开发 r5972): THAT FILE's data synced, never the machine — the tree's one helper
 const SR = require('./store-read.js');
 const HOLD = require('./store-read-hold.js');   // B-f276 family unit 1: mounts.json under the store-read law
 const MOUNTS_SHAPE = (v) => !!v && typeof v === 'object' && !Array.isArray(v);   // lane mount-liveness: THE sweep's verdict table (PURE)
@@ -165,6 +166,15 @@ function writeOnly(out, m) {
   if (secretParams.length) out.secretParams = secretParams;   // which parameter fields are write-only (the page draws them so)
   return out;
 }
+/** B-bcb8 slice 2 (主开发 r5972, lane lg-remote-hardening): the mount program's cached copy takes its new name only after ITS data is
+ *  synced (install-slot.js SYNC_FILE: that file's data, never the machine's; a machine whose sync has no data-only form makes none,
+ *  said) — moved bare, a power loss could leave it EMPTY under the name every later start uses, and the copy is never made again (the
+ *  prune runs only after a copy lands): every mount of the person's would fail until the file is removed. A failed sync moves nothing
+ *  (the network path stands; the retry after FASTBIN_RETRY_MS, as for a failed copy). PURE: the command line, for sh -c. */
+function fastBinCopyScript(binPath, tmp, cached) {
+  return `${SYNC_FILE}; cp "${binPath}" "${tmp}" && chmod 755 "${tmp}" && sync_file "${tmp}" && mv "${tmp}" "${cached}"`;
+}
+
 class MountManager {
   constructor({ dataDir, broadcast, getSetting, storeWriter = null }) {
     this._storeWriter = storeWriter;   // B-574d «mounts-and-forwards» (主开发 r4751 / r4758 / r4796, lane nl-mounts): the store writer mounts.json is written by (a suite's; else the process's)
@@ -401,7 +411,7 @@ class MountManager {
         // path from this memo (no realpath + /proc/mounts + stat on the loop at each call); its end replaces it
         this._fastBinMemo = { src: binPath, use: binPath, failedAt: Date.now() };
         const tmp = `${cached}.tmp-${process.pid}`;
-        execFile('sh', ['-c', `cp "${binPath}" "${tmp}" && chmod 755 "${tmp}" && mv "${tmp}" "${cached}"`], { timeout: 180000 }, (err) => {
+        execFile('sh', ['-c', fastBinCopyScript(binPath, tmp, cached)], { timeout: 180000 }, (err) => {
           this._fastBinCopying = false;
           if (err) this._fastBinMemo = { src: binPath, use: binPath, failedAt: Date.now() };   // B-323e: a FAILED copy is remembered FASTBIN_RETRY_MS (the network path stands meanwhile) — never redone at every rcloneBin()
           if (!err) {
@@ -3748,4 +3758,4 @@ class MountManager {
   }
 }
 
-module.exports = { MountManager, rowFor };
+module.exports = { MountManager, rowFor, fastBinCopyScript };
