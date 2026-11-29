@@ -201,11 +201,17 @@ await leg('§5', async () => {
     const lines = [], seen = { log: (m) => lines.push(String(m)), warn: (m) => lines.push(String(m)), error: () => {} };
     const spawned = [];
     const answer = (line) => (line.includes('vs-sys-install') ? { code: 0, stdout: '= helper installed\n= sudoers installed\n= ok\n', stderr: '' } : { code: 0, stdout: '', stderr: '' });
+    // r6152 (主开发, B-1217's class — the leg's FACT, never a ratio of two clocks of one loaded machine): at each child's start the loop is
+    // asked to MARK its next turn (setImmediate); the child's answer then says whether that turn came first. A real child awaited off the
+    // loop answers after the loop has turned (its 0.4 s run); a child waited SYNCHRONOUSLY answers inside the same run, before any turn,
+    // whatever the machine's load. The release's verdict compared the boot's largest gap with half the held control's — a stall of the
+    // whole process (a GC, a scheduler pause) read as a step's hold: red once in 81, green alone every time, never placed in the product
     const runner = (cmd, args) => {
       const line = [cmd, ...args].join(' ');
-      spawned.push({ at: Date.now(), what: line.includes('vs-sys-install') ? 'install' : line.includes('--audit') ? 'audit' : cmd });
-      if (hold && cmd === 'sudo') { spawnSync('sleep', [SUDO_CHILD_S]); return Promise.resolve(answer(line)); }
-      return new Promise((resolve) => { const c = spawn('sleep', [cmd === 'sudo' ? SUDO_CHILD_S : '0']); c.on('close', () => resolve(answer(line))); });
+      const rec = { at: Date.now(), what: line.includes('vs-sys-install') ? 'install' : line.includes('--audit') ? 'audit' : cmd, sudo: cmd === 'sudo', turned: false, turnedFirst: null };
+      spawned.push(rec); setImmediate(() => { rec.turned = true; });
+      if (hold && cmd === 'sudo') { spawnSync('sleep', [SUDO_CHILD_S]); rec.turnedFirst = rec.turned; return Promise.resolve(answer(line)); }
+      return new Promise((resolve) => { const c = spawn('sleep', [cmd === 'sudo' ? SUDO_CHILD_S : '0']); c.on('close', () => { rec.turnedFirst = rec.turned; resolve(answer(line)); }); });
     };
     const pod = () => { const { INVOCATION_ID, ...e } = agentEnv({ ...process.env, VIBESPACE_APP_SYSTEM: '1' }); return e; };
     const apps = AS.create({ home, stateDir, env: pod, osRelease: osr, binOnPath: () => null, runner, rootUid: ME, dpkgStatus: path.join(base, 'no-status'), markerDir: path.join(base, 'markers'), log: seen });
@@ -234,10 +240,12 @@ await leg('§5', async () => {
     ok(!b.r.error && b.st.appSystem && b.st.appSystem.enabled === true && b.st.appSystem.helper.installed === true && bootAt >= 0 && replayAt > bootAt, 'after listen: the helper + sudoers install, then the replay line ("installed" before "[apps] boot:")', { r: b.r, lines: b.lines.slice(0, 8), appSystem: b.st.appSystem });
     ok(b.spawned.length >= 2 && b.spawned[0].what === 'install' && b.spawned.some((s) => s.what === 'audit'), `the boot's children in order: ${b.spawned.map((s) => s.what).join(' → ')} (each a real child; the sudo ones ${SUDO_CHILD_S} s)`, b.spawned);
     ok(b.shims.length === N, `the ${N} launchers written by the catalog read after the boot (stale / missing ones regenerated)`, { shims: b.shims.length, cat: b.cat });
-    const maxGap = Math.max(...b.gaps), ctlGap = Math.max(...c.gaps), childMs = Number(SUDO_CHILD_S) * 1000;
+    const ctlGap = Math.max(...c.gaps), childMs = Number(SUDO_CHILD_S) * 1000;
     ok(ctlGap >= childMs, `CONTROL: the same boot waiting for its sudo child SYNCHRONOUSLY holds the loop for the child's whole run (${ctlGap} ms ≥ ${childMs})`, { ctlGap });
-    ok(maxGap * 2 < ctlGap, `no step held the loop: the boot's largest gap (${maxGap} ms over ${b.tEnd - b.t0} ms: two ${SUDO_CHILD_S} s sudo children, ${N} entries, ${N} shims) is under half the control's hold (${ctlGap} ms)`, { maxGap, ctlGap, worst: [...b.gaps].sort((x, y) => y - x).slice(0, 5) });
-    console.log(`    (boot timings, fakes: afterListen→status→catalog ${b.tEnd - b.t0} ms; children ${b.spawned.map((s) => `${s.what}@+${s.at - b.t0}`).join(' ')}; worst loop gaps ${[...b.gaps].sort((x, y) => y - x).slice(0, 3).join('/')} ms; the held control's ${ctlGap} ms)`);
+    const sudoB = b.spawned.filter((s) => s.sudo), sudoC = c.spawned.filter((s) => s.sudo), turns = (xs) => xs.map((s) => `${s.what} ${s.turnedFirst ? 'turned first' : 'answered first'}`).join(', ');
+    ok(sudoC.length >= 2 && sudoC.every((s) => s.turnedFirst === false), `CONTROL: the held boot's sudo children answered before the loop turned once (${turns(sudoC)}) — the mark set at each start came after its answer`, sudoC);
+    ok(sudoB.length >= 2 && sudoB.every((s) => s.turnedFirst === true), `no step held the loop: each sudo child of the boot ran while the loop turned (${turns(sudoB)}) — the mark set at its start came before its answer: an order, never a ratio of two timings`, sudoB);
+    console.log(`    (boot timings, fakes, SAID — never judged, r6152: a gap is a time of the whole process: afterListen→status→catalog ${b.tEnd - b.t0} ms; children ${b.spawned.map((s) => `${s.what}@+${s.at - b.t0}`).join(' ')}; worst loop gaps ${[...b.gaps].sort((x, y) => y - x).slice(0, 3).join('/')} ms; the held control's ${ctlGap} ms)`);
   } finally {
     if (prev === undefined) delete process.env.VIBESPACE_APP_SYSTEM; else process.env.VIBESPACE_APP_SYSTEM = prev;
     if (prevInv !== undefined) process.env.INVOCATION_ID = prevInv;
