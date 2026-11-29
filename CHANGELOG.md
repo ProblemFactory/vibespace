@@ -2,6 +2,24 @@
 
 What changed for you, newest first. Engineers' notes: docs/changelog-engineering.md.
 
+## 2.369.425 — 2026-11-29
+
+### Added
+- The editor's Markdown preview now shows pictures a file names by a local path (beside it, in another folder; under ~ on this machine) and names any not shown.
+
+### Changed
+- On another machine's Codex row in Manage agents, «Update» no longer types the update command: it opens a terminal there and shows the command to run in it.
+- After a usage answer it cannot read, VibeSpace stops reading that Antigravity account's usage by itself until its «Re-check» reads one or VibeSpace restarts.
+
+### Fixed
+- New Session keeps what you entered when a right-column door (Automation keys, Vault…), a click outside or the phone's Back closes it; «Start empty» clears it.
+- A kept New Session form says so and keeps its earlier folder when opened from another folder's «+» or a Task Group; «Start empty» applies the one asked for.
+- An Antigravity account's usage refreshes again while one of its model groups is unused, and its row says why when its usage could not be read.
+- After a usage limit with no known reset time, Auto-continue checks the account a few times in about 3.5 hours, then waits; before, it could check without end.
+- In «Pick a folder», «Choose this folder» pressed right after making one with New folder picks it even on a slow machine, unless you chose another folder.
+- The 2.369.423 note said «Choose this folder» picks a folder you just made; pressed before that folder appeared, it could still pick the parent until now.
+- On this machine, «Update» in Manage agents now updates the CLI your shell runs and says its version after, or says why not; it could install a second copy.
+
 ## 2.369.424 — 2026-11-28
 
 ### Fixed
