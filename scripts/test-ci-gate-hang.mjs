@@ -24,11 +24,12 @@ try {
 // suite a tier spawns now runs with Node's diagnostic report armed on SIGUSR2;
 // at the budget the runner ASKS (≤ 2 s for a complete file in the run's
 // fail-log dir), THEN SIGTERMs, and the ✗ row names the file + its digest.
-// Planted suites under a 3 s budget, run at once (one wall for all five):
+// Planted suites under a 3 s budget, run at once (one wall for all of them):
 // an idle hang (a read nobody answers on a unix socket, an interval, a worker
 // stuck in Atomics.wait), the same on a Node without --report-exclude-env, a
 // main thread blocked synchronously (no report can come), a worker blocked in a
-// syscall (the report stops part-way), and the OLD path (no `hang`) as control.
+// syscall (the report stops part-way — since r6085 ASKED AT ITS FACT, the worker seen inside its syscall, beside the old
+// form under the budget with a stall placed as its red control), and the OLD path (no `hang`) as control.
 console.log('\n§11 a hang leaves a report (scripts/hang-report.mjs)');
 {
   const HR = await import('./hang-report.mjs');
@@ -82,7 +83,7 @@ console.log('\n§11 a hang leaves a report (scripts/hang-report.mjs)');
     'withoutEnv: a whole report loses environmentVariables — its own AND each worker sub-report\'s copy — and nothing else');
   ok(!HR.withoutEnv(withEnv.slice(0, withEnv.length - 10)).includes(SHAPES[0]), 'withoutEnv: a text that does not parse is cut before the key');
 
-  // REAL: five planted suites under a 3 s budget, at once
+  // REAL: five planted suites under a 3 s budget and two asked at their fact, at once
   const root = mktmp('hang'), hangDir = path.join(root, 'fail-logs'), sha = 'abcdef0123456789';
   fs.mkdirSync(path.join(root, 'scripts'), { recursive: true });
   const IDLE = (name) => `import { Worker, isMainThread } from 'node:worker_threads';
@@ -107,23 +108,59 @@ else {
 console.log('§1 planted: the main thread blocked in a synchronous call');
 blockMain();
 `;
-  const PARTIAL = `import { Worker, isMainThread } from 'node:worker_threads';
+  // THE PARTIAL SCENE, ASKED AT ITS FACT (主开发 r6085, lane bl-ci, 2026-11-29). Its old form raced the row's fixed 3 s budget against
+  // the worker's way to its block: the kit read it red once in 76 tries (run e945eec02-20261129003546-both, load 62) — the report came
+  // out WHOLE, «WorkerThread S ep_poll · main S ep_poll»: the worker was still idle in its own loop (an ES module loads in steps) and
+  // ANSWERED the report. Placed at will by a stall in that window (an await before the block): the same line, every time. A worker
+  // answers from anywhere but a syscall (a busy loop, an Atomics.wait and an await each answered, measured). So the scene is now asked
+  // at its FACT: the worker's child, started from INSIDE its spawnSync, writes a marker; the leg waits for it (a counted ceiling, a named
+  // red past it) and asks with the runner's own deadline (askThenKill on the runner's arming), never at a time.
+  const PARTIAL_OF = (marker, stallMs = 0) => `import { Worker, isMainThread } from 'node:worker_threads';
 import { spawnSync } from 'node:child_process';
-function readsStorage() { spawnSync(process.execPath, ['-e', 'setTimeout(() => {}, 6000)']); }
-if (!isMainThread) readsStorage();
+function readsStorage() { spawnSync(process.execPath, ['-e', "const fs = require('node:fs'), f = process.argv[1], t0 = Date.now(); fs.writeFileSync(f, ''); setInterval(() => { if (!fs.existsSync(f) || Date.now() - t0 > 30000) process.exit(0); }, 50)", ${JSON.stringify(marker)}]); }
+if (!isMainThread) { ${stallMs ? `await new Promise((r) => setTimeout(r, ${stallMs})); ` : ''}readsStorage(); }
 else { setInterval(() => {}, 1000); new Worker(new URL(import.meta.url)); console.log('§1 planted: a worker blocked in a syscall'); }
 `;
-  const plant = { 'test-planted-hang': IDLE('test-planted-hang'), 'test-planted-hang20': IDLE('test-planted-hang20'), 'test-planted-sync': SYNC, 'test-planted-partial': PARTIAL, 'test-planted-old': IDLE('test-planted-old') };
+  // the worker's child HOLDS its spawnSync until the leg releases it (the marker removed; a 30 s backstop only for a leg that never
+  // releases): the scene ends at the leg's release, not at the child's clock
+  const STALL_MS = 3200;   // the stall placed in the worker's way to its block: past the old form's 3 s budget
+  const CONTROL_STALL_MS = 30000;   // the old form's control: its worker idle in its loop far past the budget (the row ends at its 3 s budget)
+  const plant = { 'test-planted-hang': IDLE('test-planted-hang'), 'test-planted-hang20': IDLE('test-planted-hang20'), 'test-planted-sync': SYNC, 'test-planted-partial-old': PARTIAL_OF(path.join(root, 'partial-old.formed'), CONTROL_STALL_MS), 'test-planted-old': IDLE('test-planted-old') };
   for (const [n, src] of Object.entries(plant)) fs.writeFileSync(path.join(root, 'scripts', n + '.mjs'), src);
   const row = (name) => ({ name, tier: 'fast', budgetMs: 3000 });
   const flags20 = new Set([...process.allowedNodeEnvironmentFlags].filter((f) => f !== '--report-exclude-env'));
-  const [hang, h20, sync, part, old] = await Promise.all([
+  // asked AT ITS FACT: the planted suite spawned with the runner's own arming (hangReportName at try 2, hangReportArgv), its marker waited
+  // for (≤ 20 s, counted), then the runner's own deadline (askThenKill) — a ceiling passed is a named red, and the ask still ends the suite
+  const askAtFact = async (name, stallMs) => {
+    const marker = path.join(root, name + '.formed'), ceilingMs = 20000;
+    fs.writeFileSync(path.join(root, 'scripts', name + '.mjs'), PARTIAL_OF(marker, stallMs));
+    const filename = HR.hangReportName('abcdef01', name, 2), hr = { dir: hangDir, file: path.join(hangDir, filename), ...HR.hangReportArgv({ dir: hangDir, filename }) };
+    // (a stand-in for the runner's spawn: the runner's arming and its ask, the plant's env PATH only — the gate's egress reader carries
+    // itself in, as a runner's plant runs with a reader of its own)
+    let child, spawnError = null;
+    try { child = spawn(process.execPath, [...hr.argv, path.join(root, 'scripts', name + '.mjs')], { cwd: root, stdio: 'ignore', env: { PATH: process.env.PATH } }); }
+    catch (e) { return { formedMs: null, ceilingMs, diedEarly: `the plant did not start (${e && (e.code || e.message)})`, armed: !!hr.armed, asked: false, waitedMs: null, signal: null, rep: null }; }
+    child.on('error', (e) => { spawnError = e; });
+    const t0 = Date.now(), gone = () => child.exitCode !== null || child.signalCode !== null || !!spawnError;
+    let formedMs = null;
+    while (formedMs === null && !gone() && Date.now() - t0 < ceilingMs) { if (fs.existsSync(marker)) formedMs = Date.now() - t0; else await new Promise((r) => setTimeout(r, 25)); }
+    const diedEarly = gone() ? `the plant ended first (${spawnError ? spawnError.code || spawnError.message : child.signalCode || 'exit ' + child.exitCode})` : '';
+    const seen = HR.askThenKill(child, hr);
+    await seen.done;
+    if (!spawnError && child.exitCode === null && child.signalCode === null) await new Promise((r) => child.once('exit', r));
+    try { fs.rmSync(marker, { force: true }); } catch { }   // the release: the worker's child leaves its spawnSync now (its 30 s backstop unused)
+    return { formedMs, ceilingMs, diedEarly, armed: !!hr.armed, asked: !!seen.asked, waitedMs: seen.waitedMs, signal: child.signalCode, rep: HR.readHangReport(seen, { root, envExcluded: hr.envExcluded }) };
+  };
+  const [hang, h20, sync, old, partOld, atFact, lateFact] = await Promise.all([
     runSuiteAsync(row('test-planted-hang'), { root, sha, lane: 1, hang: { dir: hangDir, attempt: 1 } }),
     runSuiteAsync(row('test-planted-hang20'), { root, sha, lane: 2, hang: { dir: hangDir, attempt: 1, flags: flags20 } }),
     runSuiteAsync(row('test-planted-sync'), { root, sha, lane: 3, hang: { dir: hangDir, attempt: 1 } }),
-    runSuiteAsync(row('test-planted-partial'), { root, sha, lane: 4, hang: { dir: hangDir, attempt: 2 } }),
     runSuiteAsync(row('test-planted-old'), { root, sha, lane: 5 }),
+    runSuiteAsync(row('test-planted-partial-old'), { root, sha, lane: 4, hang: { dir: hangDir, attempt: 2 } }),   // the OLD form, the stall placed
+    askAtFact('test-planted-partial', 0),
+    askAtFact('test-planted-partial-late', STALL_MS),
   ]);
+  try { fs.rmSync(path.join(root, 'partial-old.formed'), { force: true }); } catch { }   // the control's worker never reached its child; said, never left
   const file = path.join(hangDir, 'abcdef01.test-planted-hang.1.hang.json');
   const head = hang.lines[0].split('\n').filter(Boolean);
   console.log(head.map((l) => '      ' + l).join('\n'));
@@ -139,8 +176,17 @@ else { setInterval(() => {}, 1000); new Worker(new URL(import.meta.url)); consol
   ok(/ — no hang report \(asked with SIGUSR2, nothing written in \d+ ms\)/.test(sync.lines[0]) && /\[hang\] no report to read — the JS thread never answered/.test(sync.lines[0]) && /threads at the deadline: main S/.test(sync.lines[0]),
     `a main thread blocked synchronously answers nothing — the row says so and /proc names the wait (${(sync.lines[0].match(/threads at the deadline: [^\n]*/) || [''])[0]})`);
   const namesThreads = (() => { try { return fs.readFileSync(`/proc/self/task/${process.pid}/comm`, 'utf-8').trim() === 'MainThread'; } catch { return false; } })(); // Node 24 names its threads, 20 / 22 do not
-  ok(/abcdef01\.test-planted-partial\.2\.hang\.json|no hang report/.test(part.lines[0]) && /report PARTIAL|no report to read/.test(part.lines[0]) && /threads at the deadline: main S/.test(part.lines[0]) && (!namesThreads || /threads at the deadline: [^\n]*WorkerThread S/.test(part.lines[0])),
-    `a worker blocked in a syscall stops the report part-way (the try-2 name) and /proc names the worker's wait (${(part.lines[0].match(/threads at the deadline: [^\n]*/) || [''])[0]})`);
+  const said = (x) => (x.rep ? x.rep.head + '\n' + x.rep.lines.join('\n') : '');
+  const threadsOf = (s) => (s.match(/threads at the deadline: [^\n]*/) || [''])[0];
+  // ASKED, PROVED: the plant was armed, asked, never answered a whole report in the ask's whole wait, and ended by the ask's SIGTERM
+  const partialRead = (x, name) => x.formedMs !== null && x.armed && x.asked && x.waitedMs >= HR.HANG_WAIT_MS - 100 && x.signal === 'SIGTERM' && new RegExp(`abcdef01\\.${name}\\.2\\.hang\\.json|no hang report`).test(said(x)) && /report PARTIAL|no report to read/.test(said(x))
+    && /threads at the deadline: main S/.test(said(x)) && (!namesThreads || /threads at the deadline: [^\n]*WorkerThread S/.test(said(x)));
+  ok(partialRead(atFact, 'test-planted-partial'),
+    `a worker blocked in a syscall stops the report part-way (the try-2 name) and /proc names the worker's wait — asked AT ITS FACT by the runner's arming and ask (a stand-in for its spawn), the worker's child running after ${atFact.formedMs === null ? `NOTHING in ${atFact.ceilingMs} ms (the scene never formed${atFact.diedEarly ? ': ' + atFact.diedEarly : ''})` : atFact.formedMs + ' ms'}; asked ${atFact.asked}, waited ${atFact.waitedMs} ms, ended by ${atFact.signal} (${threadsOf(said(atFact))})`);
+  ok(partialRead(lateFact, 'test-planted-partial-late') && lateFact.formedMs >= STALL_MS,
+    `THE PLACED STALL (主开发 r6085: the kit's one red in 76, placed at will): ${STALL_MS} ms placed in the worker's way to its block, past the old form's 3 s budget — asked at its fact the scene still reads PARTIAL (its child ran after ${lateFact.formedMs === null ? 'NOTHING' + (lateFact.diedEarly ? ': ' + lateFact.diedEarly : '') : lateFact.formedMs + ' ms'}; waited ${lateFact.waitedMs} ms, ended by ${lateFact.signal})`);
+  ok(/abcdef01\.test-planted-partial-old\.2\.hang\.json/.test(partOld.lines[0]) && !/report PARTIAL|no report to read/.test(partOld.lines[0]) && /workers ×1/.test(partOld.lines[0]),
+    `CONTROL (RED) of the placed stall: the OLD form — the row's fixed 3 s budget, the worker idle in its loop before its block (${CONTROL_STALL_MS} ms) — reads a WHOLE report naming the worker: it answered (${threadsOf(partOld.lines[0])})`);
   ok(!old.ok && /ETIMEDOUT, SIGTERM\)/.test(old.lines[0]) && old.lines[0].trim().split('\n').length === 1 && !/hang report|\[hang\]/.test(old.lines.join('\n')) && !fs.readdirSync(hangDir).some((f) => f.includes('test-planted-old')),
     'CONTROL (RED): the old path (no `hang`) — one ✗ line, no report, no digest: the hang is the stdout tail and nothing else');
   // THE CENSUS: no report the tier leaves carries an environment or a token shape; the control proves the census can see one
@@ -162,6 +208,9 @@ else { setInterval(() => {}, 1000); new Worker(new URL(import.meta.url)); consol
     'WIRING: the fast tier arms every suite (its reports in its own fail-log dir, data/ci-fast/fail-logs — beside a red suite\'s whole output)');
   ok(/runSuiteAsync\(s, \{ root: runRoot, absentIsSkip: !!isolate, sha, lane, inflight, hang: \{ dir: path\.join\(d, 'fail-logs'\), attempt: 1 \} \}\)/.test(CI) && /runSuiteAsync\(s, \{ root: runRoot, sha, lane, inflight, hang: \{ dir: path\.join\(d, 'fail-logs'\), attempt: 2 \} \}\)/.test(CI),
     'WIRING: the heavy tier arms try 1 and the in-row retry (try 2) into <markers>/fail-logs — hub, hosted, the AIDev batch (ci-remote copies fail-logs back)');
+  ok(CI.includes("const hangFile = hang && hang.dir ? hangReportName(shortSha(sha), s.name, hang.attempt) : '';") && CI.includes("const hr = hangFile ? { dir: hang.dir, file: path.join(hang.dir, hangFile), ...hangReportArgv({ dir: hang.dir, filename: hangFile, flags: hang.flags }) } : { argv: [], armed: false };")
+    && CI.includes('if (hr.armed) asked = askThenKill(child, hr);') && CI.includes('const hl = asked ? readHangReport(asked, { root, envExcluded: hr.envExcluded }) : null'),
+    'WIRING (r6085): runSuiteAsync\'s deadline is made of the functions the partial scene is asked by — its arming (hangReportName at the try, hangReportArgv), askThenKill, and readHangReport for the ✗ line (the scene\'s own spawn is a stand-in; the ✗ line\'s composition is read by the other rows)');
 }
 } finally {
   for (const d of tmpDirs) { try { fs.rmSync(d, { recursive: true, force: true }); } catch {} }
