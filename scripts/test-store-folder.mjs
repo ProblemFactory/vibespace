@@ -374,8 +374,8 @@ W.serve(parentPort, S, slow);
       return { a: read(A), b: read(B), written: (all.written || []).slice().sort(), left: (all.left || []).length, notWritten: lines.some((l) => /NOT written/.test(l)) };
     } finally { w.stop(); }
   };
-  const he = await healthyExit(SW);
-  ok(he.a === 'A1' && he.b === 'B1' && he.written.join() === 'a.write,b.write' && he.left === 0 && !he.notWritten, '⑥ (2) a HEALTHY folder at the EXIT: every store written, as at the release (nothing left, no «NOT written»)', he);
+  const hOk = await healthyExit(SW);
+  ok(hOk.a === 'A1' && hOk.b === 'B1' && hOk.written.join() === 'a.write,b.write' && hOk.left === 0 && !hOk.notWritten, '⑥ (2) a HEALTHY folder at the EXIT: every store written, as at the release (nothing left, no «NOT written»)', hOk);
   PLANTS.clear(); const hex = await healthyExit(copyW([[FH, "  const folderHeld = (s) => { globalThis.__sfoPlant && globalThis.__sfoPlant('FH'); const f = s && s.dir ? folders.get(s.dir) : null; return !!(f && f.dev != null); };"]], 'every folder with a fact held'));
   redIf((PLANTS.get('FH') || 0) > 0, `the copy's folder judgment ran ${PLANTS.get('FH') || 0} time(s)`, hex.a === 'A0' && hex.left === 2, '⑥ (2) RED (a check that holds every folder it knows): the exit writes nothing — the leg would see it', hex);
 }
