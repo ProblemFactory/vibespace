@@ -356,7 +356,7 @@ try {
     const D8 = path.join(T, 'd8'), L8 = path.join(D8, 'job-logs'); fs.mkdirSync(L8, { recursive: true });
     const ANS = { removed: 0, entries: 0, keptAlive: 0, gone: [], kept: [], keptWhy: {}, more: false };
     const dropReq = (a) => { const i = a.indexOf('--request'); if (i > 0) { try { fs.unlinkSync(path.join(a[2], a[i + 1])); } catch { } } };
-    const cap = (p) => Promise.race([p, sleep(800).then(() => ({ hung: true }))]);
+    const cap = (p, ms = 800) => Promise.race([p, sleep(ms).then(() => ({ hung: true }))]);
     // find 1: the starter's timeout and exit lines in ONE read — onTimeout and onLateExit both run before the timedOut answer
     const oneRead = async (L) => {
       let n = 0;
@@ -373,18 +373,33 @@ try {
     const o1r = await oneRead(MC.load('src/job-logs-sweep.js', anchored(LSsrc, '    if (wedged !== it) { it.ended = true; return; }', '    if (wedged !== it) return;', 'red-end-lost'), 'red-end-lost'));
     ok(!o1r.a1.partial || o1r.held || !!o1r.a2.held, 'RED: an end heard before the wedge dropped — the remover HELD for good', o1r);
     // find 2: a starter that fails while a killed child is awaited never says its end — judged by the identity read at its timeout
-    const unsaid = async (L, pid) => {
+    // also (主开发 r6234 «one cure of the kind», lane bl-jobs — the class of test-pid-identity's race and remover-bounds §1's, r6216):
+    // find 2's gone pid, read under the REAL /proc, was the FIXED 4194301 — under this machine's pid_max (4194304) the counter reaches
+    // it, and a live process there reads as the killed child still running (HELD: a premise not met, never a verdict); and its sweep
+    // writes its request file under the scene's 100 ms, a write past it starting nothing. BOTH PREMISES WITNESSED now: the gone pid is a
+    // just-ended child's, read absent before the scene and after it; a scene whose request write was cut, or that met its cap, is not
+    // judged — each asked again with a doubled bound (the write's and the cap's), at most four tries, the tries said; a scene still not
+    // formed after its last try is the suite's red BY ITS OWN NAME (主开发 r6219), never a leg left out, never a pass
+    const pidAbsent = (p) => !fs.existsSync(`/proc/${p}`);
+    const unmetW = (x) => !x || !!x.hung || /its request file was not written|has not answered its last request file write/.test(String(x.error || ''));
+    const justEnded = () => CP.spawnSync('true').pid;
+    const unsaid = async (L, pid, tmo = 100) => {
       let n = 0; const said = [];
       const run = (c, a, o) => { n++; dropReq(a); if (n === 1) { o.onTimeout(pid); return Promise.resolve({ started: true, timedOut: true, code: null, signal: 'SIGKILL', stdout: '', stderr: '' }); } return Promise.resolve({ started: true, code: 0, stdout: JSON.stringify(ANS) + '\n' }); };
-      const R = L.createRemover({ logsDir: L8, log: (l) => said.push(l), timeoutMs: 100, wedgedMs: 150, runImpl: run });
-      const a1 = await cap(R.sweep({ keep: KEEP0, cutoff: 1, max: 1, orphanDir: D8 })), a2 = await cap(R.whole(['jb-0e1a0082']));
-      return { a1, a2, n, ended: said.some((l) => /has ended — removals go on/.test(l)) };
+      const R = L.createRemover({ logsDir: L8, log: (l) => said.push(l), timeoutMs: tmo, wedgedMs: 150, runImpl: run });
+      const a1 = await cap(R.sweep({ keep: KEEP0, cutoff: 1, max: 1, orphanDir: D8 }), 8 * tmo), a2 = await cap(R.whole(['jb-0e1a0082']), 8 * tmo);
+      return { a1, a2, n, ended: said.some((l) => /has ended — removals go on/.test(l)), tmo, wrote: !unmetW(a1) && !unmetW(a2) };
     };
-    const gone2 = await unsaid(LS, 4194301), live2 = await unsaid(LS, process.pid);
-    ok(/has not ended/.test(gone2.a1.partialUnknown || '') && !gone2.a2.error && !gone2.a2.held && gone2.n === 2, 'find 2: a killed child whose end was never said and whose pid is gone — at the next ask the remover goes on (a new child answers)', gone2);
-    ok(!!live2.a2.held && live2.n === 1, 'CONTROL: the same while that pid still runs as the same process — HELD (no second child beside it)', live2);
-    const g2r = await unsaid(MC.load('src/job-logs-sweep.js', anchored(LSsrc, '      if (endedUnheard(wedged)) { lateExit(wedged); return; }   // find 2: its end was never said (a starter that failed meanwhile)\n', '', 'red-never-judged'), 'red-never-judged'), 4194301);
-    ok(!!g2r.a2.held, 'RED: no judge of an end never said — HELD for the hub\'s life', g2r);
+    const scene2 = async (L, pidOf) => { let z = null; for (let k = 1, tmo = 100; k <= 4; k++, tmo *= 2) { const pid = pidOf(), mine = pid === process.pid, before = mine || pidAbsent(pid); const r = await unsaid(L, pid, tmo); z = { ...r, pid, tries: k, met: r.wrote && before && (mine || pidAbsent(pid)) }; if (z.met) break; } return z; };
+    const verdict2 = (z, name, cond, title) => (z.met ? [!!cond, `${title} (try ${z.tries} of 4)`] : [false, `THE SCENE «${name}» DID NOT FORM in ${z.tries} tries (its premise — the request written within its bound, no cap met${z.pid !== process.pid ? ', the killed child\'s pid gone before and after' : ''} — not met at the last, bound ${z.tmo} ms): the suite's own red, its last reading`]);
+    const judged2 = (z, name, cond, title) => { const [v, t] = verdict2(z, name, cond, title); ok(v, t, z); };
+    { const v = verdict2({ met: false, tries: 4, tmo: 800, pid: 7 }, 'x', true, 'its verdict');
+      ok(v[0] === false && /^THE SCENE «x» DID NOT FORM in 4 tries .*pid gone before and after .*bound 800 ms\): the suite's own red, its last reading$/.test(v[1]), 'CONTROL (主开发 r6219): a find-2 scene not formed at its last try is judged RED by its own name (the scene, the tries, the bound) where its verdict would pass — never a pass, never a leg left out', v); }
+    const gone2 = await scene2(LS, justEnded), live2 = await scene2(LS, () => process.pid);
+    judged2(gone2, 'find 2, a gone pid', /has not ended/.test(gone2.a1.partialUnknown || '') && !gone2.a2.error && !gone2.a2.held && gone2.n === 2, 'find 2: a killed child whose end was never said and whose pid is gone (a just-ended child\'s, absent before and after) — at the next ask the remover goes on (a new child answers)');
+    judged2(live2, 'find 2, that pid still running', !!live2.a2.held && live2.n === 1, 'CONTROL: the same while that pid still runs as the same process — HELD (no second child beside it)');
+    const g2r = await scene2(MC.load('src/job-logs-sweep.js', anchored(LSsrc, '      if (endedUnheard(wedged)) { lateExit(wedged); return; }   // find 2: its end was never said (a starter that failed meanwhile)\n', '', 'red-never-judged'), 'red-never-judged'), justEnded);
+    judged2(g2r, 'find 2, the red copy', !!g2r.a2.held, 'RED: no judge of an end never said — HELD for the hub\'s life');
     // find 4: a sweep child that ENDS with no answer (a crash, its heap) — its count read at once, never «nothing removed»
     const D4b = path.join(T, 'd8b'), L4b = path.join(D4b, 'job-logs');
     for (let i = 0; i < 30; i++) seedRun(L4b, 'jb-0ld0008b', B + i * 1000);
