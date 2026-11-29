@@ -84,21 +84,35 @@ console.log('§1 B-d8f4 — the group rung\'s counts and words (the scenes run t
   // the job's group, which then LEAVES the group (its TERM trap execs `setsid`: the same process, a session of its own) and ends during the
   // drain. The stop reached it — counted outside its group. CONTROL: the engine's mark on the group's members without its field (r1045's
   // shape: «not landed»: never counted)
-  const leaverScene = timed(async (wrapperText, tag) => {
+  // B-3dbd (主开发 r5969): the scene's meeting was FORMED BY SPEED — the member left 150 ms after the engine's signal (`sleep 0.15`),
+  // assumed late enough that the wrapper's stop step had read and marked it IN the group. Under the second test machine's load the
+  // stop step came later: the member had left, was found as an escapee and counted by the wrapper's own signal, so the CONTROL's
+  // copy (the engine's mark without its field) was never applied to it and read «counted» (red once, box zone). Now each step waits
+  // on its FACT: the member leaves only once the wrapper's stop line («[job-wrapper] stop:», written AFTER it marked its group) is in
+  // the job's log (it writes what it saw: its witness), and the main ends only once the member has left. form 'old' = the release's
+  // timed shape (the red control below); `late` = a stall PLACED in the copy's stop step before it reads the group (its witness: a file)
+  const leaverScene = timed(async (wrapperText, tag, { form = 'fact', late = 0 } = {}) => {
     const dd = path.join(D, tag); fs.mkdirSync(dd, { recursive: true });
-    const LP = path.join(dd, 'leaver.pid'), LS = path.join(dd, 'leaver.sh');
-    fs.writeFileSync(LS, `echo $$ > ${JSON.stringify(LP)}\ntrap 'sleep 0.15; exec setsid sleep 0.6' TERM\nwhile :; do sleep 0.05; done\n`);
-    // the member is RE-PARENTED before the stop (its subshell exits) and stays in the job's group: in no tree the stop reads. It leaves the
-    // group only 150 ms after the engine's signal (`exec setsid`, no child of its own) — the wrapper's stop step has read and marked it IN
-    // the group by then (never an escapee there); the main ends 350 ms after it, so the drain's first scan finds the member outside
-    return jobScene(wrapperText, tag, { deps: { memorySample: { stopMs: 1000 } }, argv: ['sh', '-c', `trap 'sleep 0.35; exit 0' TERM; (sh ${JSON.stringify(LS)} &); while :; do sleep 0.05; done`],
+    const LP = path.join(dd, 'leaver.pid'), LS = path.join(dd, 'leaver.sh'), LEFT = path.join(dd, 'left'), STALLED = path.join(dd, 'stalled');
+    const logs = `${JSON.stringify(path.join(dd, 'job-logs'))}/*/*/current.log`;
+    const wrapper = late ? anchored(wrapperText, "  const listed = scoped() ? scopeRows() : null;\n", `  { require('fs').writeFileSync(${JSON.stringify(STALLED)}, '1'); const t = Date.now() + ${late}; while (Date.now() < t) { } }   /* PLACED (B-3dbd): the stop step ${late} ms late */\n  const listed = scoped() ? scopeRows() : null;\n`, `d8f4-stop-late-${tag}`) : wrapperText;
+    fs.writeFileSync(LS, form === 'old'
+      ? `echo $$ > ${JSON.stringify(LP)}\ntrap 'sleep 0.15; exec setsid sleep 0.6' TERM\nwhile :; do sleep 0.05; done\n`
+      : `echo $$ > ${JSON.stringify(LP)}\ntrap 'n=0; w=timeout; while [ $n -lt 250 ]; do if grep -qs "\\[job-wrapper\\] stop:" ${logs}; then w=after-mark; break; fi; n=$((n+1)); sleep 0.02; done; exec setsid sh -c "echo $w > ${LEFT.replace(/"/g, '\\"')}; exec sleep 0.6"' TERM\nwhile :; do sleep 0.05; done\n`);
+    // the member is RE-PARENTED before the stop (its subshell exits) and stays in the job's group: in no tree the stop reads; it leaves
+    // the group (`exec setsid`: the same process, a session of its own) and ends during the drain
+    const mainTrap = form === 'old' ? "trap 'sleep 0.35; exit 0' TERM" : `trap 'n=0; while [ ! -e ${LEFT} ] && [ $n -lt 300 ]; do n=$((n+1)); sleep 0.02; done; exit 0' TERM`;
+    const r = await jobScene(wrapper, tag, { deps: { memorySample: { stopMs: form === 'old' ? 1000 : 3000 } }, argv: ['sh', '-c', `${mainTrap}; (sh ${JSON.stringify(LS)} &); while :; do sleep 0.05; done`],
       ready: () => fs.existsSync(LP) && Number(fs.readFileSync(LP, 'utf8').trim()) > 1,
       before: ({ jm }) => { const id = PI.identityOf(Number(fs.readFileSync(LP, 'utf8').trim())); mine.push(id); const job = [...jm.jobs.values()][0];
-        return { after: async () => { await until(() => PI.aliveIdentity(id) === false, 2000); const alive = PI.aliveIdentity(id) === true; if (alive) PI.signalIdentity(id, 'SIGKILL'); return { alive, left: (job.runs[job.runs.length - 1] || {}).left || null }; } }; } });
+        return { after: async () => { await until(() => PI.aliveIdentity(id) === false, 4000); const alive = PI.aliveIdentity(id) === true; if (alive) PI.signalIdentity(id, 'SIGKILL'); return { alive, left: (job.runs[job.runs.length - 1] || {}).left || null }; } }; } });
+    r.saw = (() => { try { return fs.readFileSync(LEFT, 'utf8').trim(); } catch { return form === 'old' ? 'timed' : 'never left'; } })();   // after-mark = it left only after the stop step marked the group
+    r.stalled = late ? fs.existsSync(STALLED) : null;
+    return r;
   });
   const ER = "if (p[2] === process.pid && !termed.has(termKey(p))) termed.set(termKey(p), { at, pass: 'stop', ok: true });";
   const engineRowsUnlanded = anchored(WRAP, ER, "if (p[2] === process.pid && !termed.has(termKey(p))) termed.set(termKey(p), { at, pass: 'stop' });   /* MUTANT: the field unset */", 'd8f4-engine-rows-landed');
-  const [np, npx, nl, fo, fox, dp, dpx, ep, epx, lv, lvx] = await Promise.all([
+  const [np, npx, nl, fo, fox, dp, dpx, ep, epx, lv, lvx, lvl, lvo] = await Promise.all([
     escScene(noProc, 'esc-no-proc'),
     escScene(noProcSilent, 'esc-no-proc-mut'),
     escScene(noList, 'esc-no-list'),
@@ -109,11 +123,19 @@ console.log('§1 B-d8f4 — the group rung\'s counts and words (the scenes run t
     escScene(epermOf(EP), 'esc-eperm', { deps: GRACE }),   // the escapee no signal reaches: the drain waits the grace, never the default 10 s
     escScene(epermOld, 'esc-eperm-mut', { deps: GRACE }),
     leaverScene(WRAP, 'leaver'),
-    leaverScene(engineRowsUnlanded, 'leaver-mut')
+    leaverScene(engineRowsUnlanded, 'leaver-mut'),
+    // B-3dbd: the stop step PLACED 300 ms late in the control's copy (never load) — the fact form still forms (the member waits for the
+    // stop line), and the release's timed form meets it as the second test machine's load once did
+    leaverScene(engineRowsUnlanded, 'leaver-mut-late', { late: 300 }),
+    leaverScene(engineRowsUnlanded, 'leaver-mut-late-old', { form: 'old', late: 300 })
   ]);
-  console.log(`    facts (r1045 leaver) ${JSON.stringify({ leaver: lv.after, cut: lvx.after })}`);
+  console.log(`    facts (r1045 leaver) ${JSON.stringify({ leaver: { ...lv.after, saw: lv.saw }, cut: { ...lvx.after, saw: lvx.saw }, late: { ...lvl.after, saw: lvl.saw, stalled: lvl.stalled }, lateOld: { ...lvo.after, saw: lvo.saw, stalled: lvo.stalled } })}`);
+  // a scene that did not form (the member never saw the stop line) is a RED by name, never a judgement either way
+  ok(lv.saw === 'after-mark' && lvx.saw === 'after-mark', `B-3dbd: the leaver scene FORMED on its fact — the member left its group only after the wrapper's stop line said it marked the group (the leg ${lv.saw}, the control ${lvx.saw})`, { leaver: lv.saw, cut: lvx.saw });
   ok(lv.after && !lv.after.alive && lv.after.left && lv.after.left.outside === 1, 'B-d8f4 (主开发 r1045): a member the ENGINE\'s group signal reached, which then LEFT the group and ended during the drain, is the stop\'s — counted outside its group (every writer of the table says its signal landed)', lv.after);
   ok(lvx.after && !(lvx.after.left && lvx.after.left.outside), 'CONTROL (the engine\'s mark on the group without its field, in a copy): the member the stop reached is left out of what the stop reached — no count at all (red)', lvx.after);
+  ok(lvl.stalled === true && lvl.saw === 'after-mark' && lvl.after && !(lvl.after.left && lvl.after.left.outside), 'B-3dbd PLACED: the control\'s copy with its stop step 300 ms late (witnessed) — the member still waits for the stop line, the control still reads no count: the scene forms on its fact, not on the stop step\'s speed', { stalled: lvl.stalled, saw: lvl.saw, after: lvl.after });
+  ok(lvo.stalled === true && !!lvo.after && !!(lvo.after.left && lvo.after.left.outside), 'B-3dbd RED CONTROL, the old form: the release\'s timed leaver (it leaves 150 ms after the signal) under the same placed late stop step is found as an escapee and COUNTED — the old control read red on a quiet machine, as the second test machine\'s load once made it', { stalled: lvo.stalled, after: lvo.after });
   ok(np.after && np.after.alive && /this machine has no process file system \(\/proc\)/.test(np.log), 'B-d8f4 (10): where the escapee scan cannot list /proc (placed: the copy\'s path does not exist) the re-parented child is not found — and the job\'s log SAYS so', { alive: np.after && np.after.alive, log: (np.log || '').slice(-400) });
   ok(npx.after && npx.after.alive && !/no process file system/.test(npx.log || ''), 'CONTROL (B-d8f4 (10), the line cut, in a copy): the child is left running and nothing says why (red)', { alive: npx.after && npx.after.alive });
   ok(nl.after && nl.after.alive && /it could not list the processes in \/proc \(ENOTDIR\) — what left its group cannot be found/.test(nl.log || ''), 'B-d8f4 (10, 主开发 r902): a listing that fails with ANOTHER errno (placed: ENOTDIR) — said with its errno, never as «no process file system»', { alive: nl.after && nl.after.alive, log: (nl.log || '').slice(-300) });
