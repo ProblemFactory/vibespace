@@ -316,12 +316,18 @@ else if (plan === 'heapFill') {   // round 4 (3): a REAL small old generation fi
   // round 5: 256 KB arrays — each a large object (no scavenge copy, no compaction move): 40 000 arrays of 32 KB ran Node 24 out of memory at 86 % of 160 MB once in two runs
   // follow-up: a 256 KB array is born in the YOUNG large-object space, which heapFillOf does not count (it judges the old
   // generation against its own limit) — counted HERE for the fill's stop, else the fill overshot by what that space held
-  // (Node 24's 64 MB semi-spaces: 7 of 8 children out of memory, on 82648e1f9 and on this sha alike); then short-lived
-  // garbage until a scavenge has promoted every one of them, so the press reads the fill the leg made
+  // (Node 24's 64 MB semi-spaces: 7 of 8 children out of memory, on 82648e1f9 and on this sha alike); then they are promoted
+  // (r6067: by two forced collections — the older churn of short-lived garbage is gone), so the press reads the fill the leg made
   const youngLo = () => Number((v8.getHeapSpaceStatistics().find((x) => x.space_name === 'new_large_object_space') || {}).space_used_size) || 0;
   while (f.used + youngLo() < 0.86 * f.limit && keep.length < 4000) { keep.push(new Array(32768).fill(keep.length)); f = fill(); }   // just past the 85 % bound (88 % ran a 96 MB old generation out of memory)
-  for (let i = 0; i < 4000 && youngLo() > 0; i++) { let g = []; for (let j = 0; j < 1000; j++) g.push({ j }); g = null; }
-  later(400, () => { const r = W.holds().startProfile(1000); out.checks.heap = { usedMb: Math.round(fill().used / 1048576), limitMb: Math.round(fill().limit / 1048576), heapSizeLimitMb: Math.round(v8.getHeapStatistics().heap_size_limit / 1048576), press: r }; keep.length = 0; done(200); });
+  // r6067 (lane hub-loop-stalls, 主开发 r6071 — 2.369.425's second proof, try 2: the child ended by V8's own guard against collections
+  // that free nothing, «Ineffective mark-compacts near heap limit», before any report): the young arrays are promoted by TWO FORCED
+  // COLLECTIONS (the leg runs the child with --expose-gc), never by a churn of short-lived garbage — that churn made the collections back
+  // to back above V8's 80 % line, where the scene must stand to be refused at all (the guard's 85 %). The child SAYS its stages: a death
+  // before «pressed» is a scene that did not form; one after it is the press's
+  if (typeof global.gc === 'function') { global.gc(); global.gc(); }
+  process.stderr.write('[kid] (E) filled ' + (fill().used / fill().limit).toFixed(3) + ' of the old generation (young large objects left: ' + youngLo() + ')\\n');
+  later(400, () => { const r = W.holds().startProfile(1000); process.stderr.write('[kid] (E) pressed ' + JSON.stringify(r) + '\\n'); out.checks.heap = { usedMb: Math.round(fill().used / 1048576), limitMb: Math.round(fill().limit / 1048576), heapSizeLimitMb: Math.round(v8.getHeapStatistics().heap_size_limit / 1048576), press: r }; keep.length = 0; done(200); });
 }
 else if (plan === 'mixedLate') {   // round 4 (B): JavaScript then a sync child, the watchdog's thread starting late inside it
   // B-1409 follow-up: node builds a channel's FIRST MessageEvent by loading undici (Node 22 and 24) — on this collector that
@@ -1242,10 +1248,30 @@ async function legRound4(node, tag, tree = null) {
   // (E) THE HEAP THAT FILLS (3), with REAL heap statistics: a process under --max-old-space-size=96 filled to 88 % of its OLD
   //     generation — the press is refused by name (round 3 judged 85 % of heap_size_limit, 288 MB on Node 24: never reached)
   // round 5: 96 MB ran Node 24 out of memory at 86 % in the gate (its own allocation room is a fixed few MB) — 160 MB, the same share
-  const E = await run({ plan: 'heapFill', tree }, { node, args: ['--max-old-space-size=160'], timeoutMs: 30000 });
-  const eh = E.out && E.out.checks && E.out.checks.heap;
-  say(`(E) ${eh ? `old generation ${eh.usedMb} of ${eh.limitMb} MB used (heap_size_limit ${eh.heapSizeLimitMb} MB) — the press: ${JSON.stringify(eh.press)}` : 'no answer: ' + E.err.split('\n').filter((l) => /FATAL|heap|Error/.test(l)).slice(0, 3).join(' | ').slice(0, 400)}`);
-  if (!tree) ok(!!eh && eh.limitMb === 160 && eh.press && eh.press.error === 'heap_near_limit', `(E) ${tag}: filled to 86 % of a 160 MB old generation, the press is refused «heap_near_limit» — the process stays alive`, eh);
+  // r6067 (主开发 r6071): the fill promotes by forced collections (the child's --expose-gc) and says its stages. A child that ends BEFORE
+  // its press is «the scene did not form» — said, counted, run again; E_TRIES unformed in a row is RED: the cure's form read 0 of 10
+  // unformed alone on the kit (probe dbad341a1), so three in a row by chance is under 1 in 1000 even at one in ten — at three the fill
+  // itself no longer forms (a runtime's change, a fill that grew), and an unformed scene is a red of the suite (r5874). A death AFTER a
+  // press that was LET THROUGH is RED by name: the press near the heap's limit would have ended a person's hub (the hazard r6067 asked
+  // about, measured absent: 20 of 20 alive)
+  const E_TRIES = 3;
+  let E = null, eh = null, unformed = 0, afterPress = null;
+  const fatalOf = (err) => String(err || '').split('\n').filter((l) => /FATAL|heap out of memory/.test(l)).slice(0, 2).join(' | ').slice(0, 300);
+  for (let k = 0; k < E_TRIES; k++) {
+    E = await run({ plan: 'heapFill', tree }, { node, args: ['--max-old-space-size=160', '--expose-gc'], timeoutMs: 30000 });
+    eh = E.out && E.out.checks && E.out.checks.heap;
+    if (eh) break;
+    const pressed = (String(E.err || '').match(/\[kid\] \(E\) pressed [^\n]*/) || [null])[0];
+    if (pressed) { afterPress = { pressed: pressed.slice(0, 200), fatal: fatalOf(E.err) }; break; }
+    unformed++;
+    say(`(E) the scene did not form (try ${k + 1} of ${E_TRIES}): the child ended before its press — ${fatalOf(E.err) || 'no word from it'}`);
+  }
+  say(`(E) ${eh ? `old generation ${eh.usedMb} of ${eh.limitMb} MB used (heap_size_limit ${eh.heapSizeLimitMb} MB) — the press: ${JSON.stringify(eh.press)}${unformed ? ` (after ${unformed} unformed tr${unformed === 1 ? 'y' : 'ies'})` : ''}` : afterPress ? `the child ended AFTER its press: ${afterPress.pressed} — ${afterPress.fatal}` : `no scene in ${E_TRIES} tries`}`);
+  if (!tree) {
+    if (afterPress) ok(false, `(E) ${tag}: a press LET THROUGH near the heap's limit, then the child ended — the press ended the process (the product's guard)`, afterPress);
+    else if (!eh) ok(false, `(E) ${tag}: the scene did not form ${unformed} tries in a row — the fill ran the child out of memory before every press (a fill that never forms is broken)`, fatalOf(E && E.err));
+    else ok(eh.limitMb === 160 && eh.press && eh.press.error === 'heap_near_limit', `(E) ${tag}: filled to 86 % of a 160 MB old generation (promoted by forced collections), the press is refused «heap_near_limit» — the process stays alive${unformed ? ` (${unformed} unformed tr${unformed === 1 ? 'y' : 'ies'} before it, said)` : ''}`, eh);
+  }
   return { A, B, C: lag, D: dl, E: eh };
 }
 
