@@ -39,7 +39,7 @@ const seedRun = (logs, id, ts, ageMs = 30 * DAY) => {
 const runsOf = (logs, id) => { try { return fs.readdirSync(path.join(logs, id)).filter((n) => /^\d+$/.test(n)); } catch { return []; } };
 const has = (...p) => fs.existsSync(path.join(...p));
 const B = Date.now() - 50 * DAY, KEEP0 = { named: [], listed: [], skeleton: [], held: [] };
-const cap = (p) => Promise.race([p, sleep(800).then(() => ({ hung: true }))]);
+const cap = (p, ms = 800) => Promise.race([p, sleep(ms).then(() => ({ hung: true }))]);
 const dropReq = (a) => { const i = a.indexOf('--request'); if (i > 0) { try { fs.unlinkSync(path.join(a[2], a[i + 1])); } catch { } } };
 // the REAL worker (or a mutant copy) started by the starter with a batch written by hand
 const runW = (wp, logsDir, tail, { hub = process.pid, timeoutMs = 10000 } = {}) => S0.run(process.execPath, ['--max-old-space-size=96', wp, logsDir, String(hub), '--once', ...tail], { timeoutMs, capture: true, maxBuffer: 8 * 1048576, wholeEnv: true, env: PATH_ONLY });
@@ -59,19 +59,54 @@ try {
   console.log('§1 no /proc is no evidence: a killed child whose end was never said stays awaited (HELD) on a machine with no /proc');
   {
     const D1 = path.join(T, 'd1'), L1 = path.join(D1, 'job-logs'), NOPROC = path.join(T, 'a-root-with-no-proc'); fs.mkdirSync(L1, { recursive: true }); fs.mkdirSync(NOPROC);
-    const held = async (L, procRoot) => {
-      let n = 0;
-      const run = (c, a, o) => { n++; dropReq(a); if (n === 1) { o.onTimeout(4194301); return Promise.resolve({ started: true, timedOut: true, code: null, signal: 'SIGKILL', stdout: '', stderr: '' }); } return Promise.resolve({ started: true, code: 0, stdout: JSON.stringify({ removed: 0, entries: 0, keptAlive: 0, gone: [], kept: [], keptWhy: {} }) + '\n' }); };
-      const R = L.createRemover({ logsDir: L1, timeoutMs: 100, wedgedMs: 150, runImpl: run, ...(procRoot ? { procRoot } : {}) });
-      await cap(R.sweep({ keep: KEEP0, cutoff: 1, max: 1, orphanDir: D1 }));
-      const a2 = await cap(R.whole(['jb-0e1a00b1'])); R.stop();
-      return { held: !!(a2 && a2.held), n };
+    // r6216 (lane bl-jobs, a box-zone red once under the kit's twelve-lane run, placed by reading): with a procRoot handed, a
+    // whole-folder batch writes its request file under the remover's bound, the scene's 100 ms. A write past it answers «its request
+    // file was not written»; the batch, asked again, finds that write pending and starts nothing (n 1, held false). That is the
+    // product's right answer (nothing starts beside a write that has not returned); the leg's premise (the batch reached its start)
+    // was not met. THE PREMISE IS WITNESSED now: a scene whose request write was cut, or that met its cap, is not judged; it is asked
+    // again with a doubled bound (the write's and the cap's), at most four tries, the tries said. The red's own road is FORMED AT
+    // WILL below (the whole batch's rename held past its bound by a stall in this process: no load)
+    const stall = { ms: 0, pending: [] }, rename0 = fs.promises.rename;
+    fs.promises.rename = function (a, b, ...r) {
+      if (!stall.ms || !String(b).startsWith(L1 + path.sep)) return rename0.call(this, a, b, ...r);
+      const p = sleep(stall.ms).then(() => rename0.call(this, a, b, ...r)); stall.pending.push(p.catch(() => { })); return p;
     };
-    const noProc = await held(LS, NOPROC), withProc = await held(LS, null);
-    ok(noProc.held && noProc.n === 1, 'a root that holds no /proc: the killed child\'s end is never said and its pid reads nowhere — HELD, no second child beside it (the starter\'s late exit the only release)', noProc);
-    ok(!withProc.held && withProc.n === 2, 'CONTROL: /proc readable and that pid gone — the remover goes on', withProc);
-    const red = await held(MC.load('src/job-logs-sweep.js', anchored(LSsrc, 'if (!PI.hasProc(procOpts)) return false; ', '', 'red-noproc-gone'), 'red-noproc-gone'), NOPROC);
-    ok(!red.held && red.n === 2, 'RED: no /proc read as «gone» — a second child starts beside the wedged one', red);
+    const unmet = (x) => !x || !!x.hung || /its request file was not written|has not answered its last request file write/.test(String(x.error || ''));
+    // the killed child's pid, for the scene that reads the REAL /proc: one WITNESSED absent before the scene and after it (a pid
+    // the machine's counter reached meanwhile would read as that child still alive: HELD, a premise not met, never a verdict)
+    const pidGone = (p) => !fs.existsSync(`/proc/${p}`);
+    const gonePid = () => { for (let p = 4194301; p > 4190000; p--) if (pidGone(p)) return p; return 4194301; };
+    const held = async (L, procRoot, { tmo = 100, stallMs = 0 } = {}) => {
+      let n = 0; const pid = procRoot ? 4194301 : gonePid(), gone0 = procRoot ? true : pidGone(pid);
+      const run = (c, a, o) => { n++; dropReq(a); if (n === 1) { o.onTimeout(pid); return Promise.resolve({ started: true, timedOut: true, code: null, signal: 'SIGKILL', stdout: '', stderr: '' }); } return Promise.resolve({ started: true, code: 0, stdout: JSON.stringify({ removed: 0, entries: 0, keptAlive: 0, gone: [], kept: [], keptWhy: {} }) + '\n' }); };
+      const R = L.createRemover({ logsDir: L1, timeoutMs: tmo, wedgedMs: 150, runImpl: run, ...(procRoot ? { procRoot } : {}) });
+      const a1 = await cap(R.sweep({ keep: KEEP0, cutoff: 1, max: 1, orphanDir: D1 }), 8 * tmo);
+      stall.ms = stallMs;
+      const a2 = await cap(R.whole(['jb-0e1a00b1']), 8 * tmo); stall.ms = 0; R.stop();
+      await Promise.all(stall.pending.splice(0));
+      const pidMet = procRoot ? true : gone0 && pidGone(pid);
+      return { held: !!(a2 && a2.held), n, sweepMet: !unmet(a1), met: !unmet(a1) && !unmet(a2) && pidMet, tmo, ...(procRoot ? {} : { pid, pidMet }) };
+    };
+    // 主开发 r6219: a scene that has NOT FORMED after its last try is the suite's red BY ITS OWN NAME (the scene, the tries, the last
+    // reading) — never a leg left out, never a pass
+    const verdictOf = (z, name, cond, title) => (z.met ? [!!cond, title] : [false, `THE SCENE «${name}» DID NOT FORM in ${z.tries} tries (its premise — each request written within its bound, no cap met${z.pid ? ', the killed child\'s pid gone before and after' : ''} — not met at the last, bound ${z.tmo} ms): the suite's own red, its last reading`]);
+    const judged = (z, name, cond, title) => { const [v, t] = verdictOf(z, name, cond, title); ok(v, t, z); };
+    const scene = async (L, procRoot) => { let z = null; for (let k = 1, tmo = 100; k <= 4; k++, tmo *= 2) { z = { ...(await held(L, procRoot, { tmo })), tries: k }; if (z.met) break; } return z; };
+    try {
+      { const v = verdictOf({ met: false, tries: 4, tmo: 800 }, 'a scene never formed', true, 'its verdict');
+        ok(v[0] === false && /THE SCENE «a scene never formed» DID NOT FORM in 4 tries .*bound 800 ms\): the suite's own red/.test(v[1]), 'CONTROL (主开发 r6219): a scene not formed at its last try is judged RED by its own name (the scene, the tries, the bound) where its verdict would pass — never a pass, never a leg left out', v); }
+      const noProc = await scene(LS, NOPROC), withProc = await scene(LS, null);
+      judged(noProc, 'no /proc, the product', noProc.held && noProc.n === 1, `a root that holds no /proc: the killed child's end is never said and its pid reads nowhere — HELD, no second child beside it (the starter's late exit the only release) (try ${noProc.tries} of 4)`, noProc);
+      judged(withProc, '/proc readable, the product', !withProc.held && withProc.n === 2, `CONTROL: /proc readable and that pid gone — the remover goes on (try ${withProc.tries} of 4)`, withProc);
+      const RED = MC.load('src/job-logs-sweep.js', anchored(LSsrc, 'if (!PI.hasProc(procOpts)) return false; ', '', 'red-noproc-gone'), 'red-noproc-gone');
+      const red = await scene(RED, NOPROC);
+      judged(red, 'no /proc, the red copy', !red.held && red.n === 2, `RED: no /proc read as «gone» — a second child starts beside the wedged one (try ${red.tries} of 4)`, red);
+      // THE RED's ROAD (r6216), FORMED AT WILL: the whole batch's request rename held three bounds long — its write is cut, the batch
+      // starts nothing: {held:false, n:1}, the gate's reading; the witness says its premise was not met, so no leg above judges it
+      let f = null; for (let k = 1, tmo = 100; k <= 4; k++, tmo *= 2) { f = { ...(await held(RED, NOPROC, { tmo, stallMs: 3 * tmo })), tries: k }; if (f.sweepMet) break; }
+      if (!f.sweepMet) ok(false, `THE SCENE «the stalled whole batch» DID NOT FORM in ${f.tries} tries (its sweep's request not written within its bound at the last, bound ${f.tmo} ms): the suite's own red, its last reading`, f);
+      else ok(!f.met && !f.held && f.n === 1, `FORMED AT WILL: the whole batch's request file held past its bound (a stall in its rename, no load) — the batch starts nothing ({held:false, n:1}, the gate's reading) and its witness says the premise was not met (try ${f.tries} of 4)`, f);
+    } finally { fs.promises.rename = rename0; }
   }
 
   // ── §2 A REQUEST THAT CANNOT BE READ WHOLE REMOVES NOTHING (r1283 (7)) ───────────────────────────────────────────────
