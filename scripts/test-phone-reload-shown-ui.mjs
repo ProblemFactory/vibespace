@@ -27,10 +27,11 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { spawn, execFileSync } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { freePort, ONBOARDED_SOURCE, vncEnv, CHROME_QUIET, CHROME_STORE, realClicker } from './scratch.mjs';
 import { mintRoot, startHub, strippedEnv } from './hub-boot.mjs';   // THE SUITES' ONE HUB BOOT (§57c, B-cdb2)
+import { launchChrome, waitPageTarget } from './cdp-page-target.mjs';   // §47h THE BROWSER DOOR: the one launch, the waiter handed the child
 import { buildClientBundleApi } from './client-bundle.mjs';   // 主开发 r1291: the suite's client is built as the product builds its own
 import { checker } from './lib/check.mjs';
 const VNC_ENV = await vncEnv(); // the per-run singleton-Desktop display and port for every server this suite boots (test-architecture §57)
@@ -107,10 +108,10 @@ else await (async () => {
   // ── headless chrome over raw CDP ──
   const CDP = await freePort();
   const xdg = fs.mkdtempSync(path.join(ROOT, 'xdg-')); fs.chmodSync(xdg, 0o700);
-  const ch = spawn(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${CDP}`, '--no-first-run', '--disable-gpu', '--no-sandbox', '--disable-dev-shm-usage', '--disable-background-timer-throttling', '--window-size=1440,900', `--user-data-dir=${path.join(ROOT, 'chrome')}`, 'about:blank'], { stdio: 'ignore', env: { PATH: process.env.PATH, HOME: fakeHome, XDG_RUNTIME_DIR: xdg } });
+  const ch = launchChrome(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${CDP}`, '--no-first-run', '--disable-gpu', '--no-sandbox', '--disable-dev-shm-usage', '--disable-background-timer-throttling', '--window-size=1440,900', `--user-data-dir=${path.join(ROOT, 'chrome')}`, 'about:blank'], { stdio: 'ignore', env: { PATH: process.env.PATH, HOME: fakeHome, XDG_RUNTIME_DIR: xdg } });
   procs.add(ch);
   const pages = async () => { try { return (await (await fetch(`http://127.0.0.1:${CDP}/json`)).json()).filter((t) => t.type === 'page'); } catch { return []; } };
-  let first = null; for (let i = 0; i < 120 && !first; i++) { first = (await pages())[0]; if (!first) await sleep(250); }
+  const first = await waitPageTarget(CDP, { polls: 120, everyMs: 250, child: ch });   // §47h: the waiter handed the child (its spawn-to-page time said)
   if (!ok(!!first, 'chrome exposed a CDP page target')) return;
   // a second page (the desktop-width one), opened by the first page's socket
   const newPage = async () => { const { targetId } = await PH.send('Target.createTarget', { url: 'about:blank', newWindow: true }); let pt = null; for (let i = 0; i < 40 && !pt; i++) { pt = (await pages()).find((t) => t.id === targetId); if (!pt) await sleep(150); } return pt ? client(pt.webSocketDebuggerUrl, { targetId }) : null; };
