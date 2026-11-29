@@ -492,6 +492,7 @@ const I_RECV = {
   'src/lib/chat-status-bar.js|m': ['words', 'the strip\'s press reply, toast specs built in _fbPress: the product\'s own sentences (fallbackPressToasts and two t keys), their only parameters counts and a model provider\'s label (labelOf — the owner named it, as |p) or its id; no record\'s words, nothing a peer typed'],
   'src/lib/desktop-app-launcher.js|end': ['desktop app', 'an app label'], 'src/lib/desktop-manager.js|w': ['words', 'the Rename door\'s dialog words — the PURE table\'s t() keys (lane desktop-doors-table r2 ④)'], 'src/lib/file-explorer.js|bk': ['bookmark', 'a bookmark label'],
   'src/lib/integrations-window.js|v': ['integration', 'a key label'],
+  'src/lib/manage-agents.js|b': ['harness', 'r5800 / r5855 / r5907 (lane cli-update-needs-nothing): a row of the Manage agents page\'s own BACKENDS list — the built-in agent CLIs (claude, codex, antigravity), each its id, its label, its install command — whose label is the CLI\'s product name from that literal, never a person\'s words; the update door\'s toasts name it'],
   'src/lib/manage-agents.js|a': ['account', 'an account'], 'src/lib/manage-agents.js|c.account': ['account', 'an account'], 'src/lib/manage-agents.js|fin.account': ['account', 'an account'],
   'src/lib/manage-agents.js|fin.movedTo': ['account', 'an account'], 'src/lib/manage-agents.js|last.account': ['account', 'an account'], 'src/lib/manage-agents.js|last': ['account', 'an account'],
   'src/lib/manage-agents.js|p': ['account', 'a pool'], 'src/lib/manage-agents.js|r2.account': ['account', 'an account'],
