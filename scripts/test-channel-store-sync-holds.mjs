@@ -417,5 +417,47 @@ console.log('⑤ B-574d (主开发 r5680 / r5834, lane nl-journals): the store\'
   const pr = await paced(UP, 'side-pace-red');
   ok(pr.first.c1 === 1 && pr.first.c2 === 1, 'RED CONTROL (the growth compaction unpaced): two synced rewrites in the same second — the leg above is red there', pr);
 }
+// ⑥ A START DOES NOT WRITE WHAT IT ONLY READ (主开发 r5920; lane lg-store-writes' find). The index's first write of a life compares the bytes
+// it would write (made with the time it read) with a PRINT of the bytes the start read: equal ⇒ nothing is written, `updatedAt` rides only a
+// real change. A second life whose one act is a whole touch that changes nothing writes 0 times (RED: the release — once, the whole index
+// with a fresh time); one changed row writes once; a read that FAILED (torn bytes: the family held) writes nothing, as today
+console.log('⑥ a start does not write what it only read');
+{
+  const N6 = 40;
+  const seed = async (tag) => {
+    const dir = tmp(tag), w = SW.create({ log: quiet }), st = CS.createChannelStore({ dir, log: quiet, writer: w });
+    await st.index.update(() => { for (let i = 0; i < N6; i++) st.index.entry('acct', `t${i}`, { create: true }); });
+    st.close(); w.stop();
+    return dir;
+  };
+  // a SECOND LIFE over the seeded folder: its one act, the write that act owes waited for, then its close (the close's flush too)
+  const life = async (mod, dir, act) => {
+    const file = path.join(dir, 'index.json'), before = fs.readFileSync(file);
+    const w = SW.create({ log: quiet }), st = mod.createChannelStore({ dir, log: quiet, writer: w });
+    let stats = null, held = false, threw = null;
+    try {
+      held = !!st.index.blocked();
+      try { await act(st); } catch (e) { threw = (e && e.code) || String(e); }
+      try { await st.index.durable(); } catch (e) { threw = threw || (e && e.code) || String(e); }
+    } finally { try { st.close(); } catch { } stats = st.index.flushStats(); try { w.stop(); } catch { } }
+    let after = null; try { after = fs.readFileSync(file); } catch { after = null; }   // a held family's torn file may be set aside by its hold (as today)
+    return { writes: stats.writes, readSkips: stats.readSkips, skipped: stats.skipped, same: !!after && before.equals(after), gone: !after, held, threw, text: after ? after.toString('utf8') : '' };
+  };
+  const quietAct = (st) => st.index.update((ix) => { void Object.keys(ix.conversations).length; });   // it reaches the whole map: a whole touch, nothing changed
+  const oneRow = (st) => st.index.update(() => { st.index.entry('acct', 't1').title = 'one changed row'; });
+  const facts = (x) => x && { writes: x.writes, readSkips: x.readSkips, skipped: x.skipped, same: x.same, gone: x.gone, held: x.held, threw: x.threw };
+  const q = await life(CS, await seed('start-quiet'), quietAct);
+  ok(q.readSkips === 1, '⑥ PLANT: the second life\'s whole touch reached the index\'s first write, and it was judged against what the start read (its gate)', facts(q));
+  ok(q.writes === 0 && q.same && !q.threw, '⑥ a start whose one act changed nothing WRITES NOTHING: the index stands byte for byte (its time too) — a start does not write what it only read', facts(q));
+  const R6 = M.load('src/channel-store.js', anchored(SRC, "    if (readPrint && sameAsRead(top)) { flushStats.skipped++; return null; }   // 主开发 r5920: the first write of a life, equal to what the start read\n", '', 'the first write blind to what the start read'), 'start-writes-red');
+  const qr = await life(R6, await seed('start-quiet-red'), quietAct);
+  ok(qr.writes === 1 && !qr.same, 'RED CONTROL (the release\'s first write): the same quiet start rewrites the whole index once, with a fresh time', facts(qr));
+  const c = await life(CS, await seed('start-one-row'), oneRow);
+  ok(c.writes === 1 && !c.same && c.text.includes('one changed row') && !c.threw, '⑥ a start with ONE changed row writes ONCE, and the change is on disk', facts(c));
+  const tornDir = await seed('start-unread'), tf = path.join(tornDir, 'index.json'), good = fs.readFileSync(tf);
+  fs.writeFileSync(tf, good.subarray(0, good.length >> 1));   // a write cut short (a power cut): the index's start read FAILS
+  const u = await life(CS, tornDir, quietAct);
+  ok(u.held && u.writes === 0 && (u.same || u.gone), '⑥ a start whose index read FAILED keeps its hold as today and writes nothing — «unread» is never «missing»', facts(u));
+}
 fs.rmSync(ROOT, { recursive: true, force: true });
 report();

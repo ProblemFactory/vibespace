@@ -488,7 +488,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     : `${name} could not be read (${h.kind}${h.code ? `, ${h.code}` : ''}) — it is held: nothing was set aside or written over, and every change to it is refused until it reads again${big ? ' (it is then loaded at the next start)' : ''}`);
   /** ONE FAMILY'S READ AT THE START, through its store hold (src/store-hold.js). `adopt` (the six small families) takes a read-again value
    *  in place; none (the index, the stamps) = loaded at the next start. → { value, blocked, held, missing, H, q, big, name, file } */
-  function loadJsonFamily(file, valid, empty, adopt = null) {
+  function loadJsonFamily(file, valid, empty, adopt = null, print = false) {   // `print` (主开发 r5920): keep a PRINT of the bytes the start read (the index's)
     const name = path.basename(file), big = !adopt;
     let startRead = false;
     const fam = { value: undefined, blocked: null, held: false, missing: false, file, name, big, empty, adopt, valid, q: null, H: null, appearing: null };
@@ -502,8 +502,10 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     });
     let st;
     try { st = fam.H.readAtStart(); } finally { startRead = true; }
-    fam.H.takeText();   // 主开发 r2542: the start read's TEXT is not kept — the hold keeps it «until the caller takes it», and the store reads the value alone (index.json's whole text stayed for the store's life: twice the file's bytes a row of heap, measured)
-    if (st === 'data') { fam.value = fam.H.answer(); return fam; }
+    const t0 = fam.H.takeText();   // 主开发 r2542: the start read's TEXT is not kept — the hold keeps it «until the caller takes it», and the store reads the value alone (index.json's whole text stayed for the store's life: twice the file's bytes a row of heap, measured)
+    // 主开发 r5920: A START DOES NOT WRITE WHAT IT ONLY READ — of the text only its PRINT stays (a sha1, 40 hex: the r2542 heap law kept);
+    // the index's first write of the life compares with it (prepareIndex: sameAsRead). A read that failed or found nothing keeps no print
+    if (st === 'data') { fam.value = fam.H.answer(); if (print && typeof t0 === 'string') fam.print = crypto.createHash('sha1').update(t0, 'utf8').digest('hex'); return fam; }
     fam.readMissing = st === 'missing';   // B-f276 1c (r1143 (1)): own-only for the life until a read of this life saw the file
     if (st === 'missing') { fam.value = empty(); fam.missing = true; return fam; }
     const h = fam.H.held();
@@ -677,7 +679,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
    *  message names the file. */
   const blockedError = (msg) => { const e = new Error(msg); e.code = 'store-blocked'; e.status = 503; return e; };
 
-  const ixLoad = timedSync('channels-index.read', () => loadJsonFamily(indexFile, (v) => v && typeof v === 'object' && v.conversations && typeof v.conversations === 'object', EMPTY_INDEX));
+  const ixLoad = timedSync('channels-index.read', () => loadJsonFamily(indexFile, (v) => v && typeof v === 'object' && v.conversations && typeof v.conversations === 'object', EMPTY_INDEX, null, true));
   let ix = ixLoad.value;
 
   let dirty = false;
@@ -913,7 +915,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
   const APPLY_SYNC_CHUNKS = 6;
   let sweepAt = 0;
   const touchHooks = [];
-  const flushStats = { full: 0, incremental: 0, fallback: 0, swept: 0, drift: 0, lastFull: 'boot', writes: 0, skipped: 0, layoutSliced: 0, applySliced: 0, layoutSlices: 0, layoutMaxSliceMs: 0, layoutRestarts: 0 };
+  const flushStats = { full: 0, incremental: 0, fallback: 0, swept: 0, drift: 0, lastFull: 'boot', writes: 0, skipped: 0, readSkips: 0, layoutSliced: 0, applySliced: 0, layoutSlices: 0, layoutMaxSliceMs: 0, layoutRestarts: 0 };
   let driftSaidAt = 0;         // the sweep's line: the first drift, then at most one per DRIFT_SAY_MS
   // VIBESPACE_CHANNELS_INDEX_VERIFY=1|<file> (the gates' census): every incremental write is compared with the
   // whole-file serialization; a difference is said (and appended to <file>) and the whole file is written instead
@@ -1336,6 +1338,24 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
   // the top-level tables are compared as text; `updatedAt` moves only with a real write
   let bytesOwed = true;
   let lastTop = null;
+  // 主开发 r5920 (lane lg-store-writes' find): A START DOES NOT WRITE WHAT IT ONLY READ. The open lays the index out from what it read, and
+  // that layout counts as owed (no write came before it: `bytesOwed` true, `lastTop` null), so the FIRST write of a life could never be
+  // skipped: a whole touch that changed nothing — or any first ask — rewrote the whole index with a fresh `updatedAt` (on slow storage one
+  // long write in a person's first minute). The print of the bytes the start read (loadJsonFamily) answers it: that first write's bytes,
+  // made with the time READ, equal to the print ⇒ they are the disk's already — nothing is written, `updatedAt` rides only a real change.
+  // Asked ONCE (the print is dropped at the first write of the life, skipped or not). No print — a missing index, or a read that FAILED
+  // (held as today: nothing is written while held) — leaves the first write as it was. A journal replayed at the open changes the bytes:
+  // its fold is written as before. Nothing reads the index's `updatedAt` but the write itself
+  let readPrint = ixLoad.print ? { hash: ixLoad.print, updatedAt: ix.updatedAt, had: hasOwn(ix, 'updatedAt') } : null;
+  const sameAsRead = (top) => {
+    const rp = readPrint; readPrint = null;
+    const at = ix.updatedAt, had = hasOwn(ix, 'updatedAt');
+    let same = false;
+    try { if (rp.had) ix.updatedAt = rp.updatedAt; else delete ix.updatedAt; const h = crypto.createHash('sha1'); for (const p of assemble()) h.update(p); same = h.digest('hex') === rp.hash; }
+    finally { if (had) ix.updatedAt = at; else delete ix.updatedAt; }
+    if (same) { bytesOwed = false; lastTop = top; flushStats.readSkips++; }
+    return same;
+  };
   const topText = () => { let t = ''; for (const k of Object.keys(ix)) { if (k === 'conversations' || k === 'updatedAt' || k.startsWith('_')) continue; t += JSON.stringify(k) + ':' + JSON.stringify(ix[k], INDEX_KEYS) + ','; } return t; };
   const liveBufs = () => layout.chunks.filter((c) => c.n > 0).map((c) => c.buf);
   /** The index's bytes for ONE write (the writer's `produce`): the touched chunks re-serialized (a whole rebuild when
@@ -1345,7 +1365,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
   function prepareIndex(full, sync = false) {
     const conv = ix.conversations;
     if (!sync && (laterOwed || laterJobs >= LATER_MAX)) { if (!laterOwed) warn(`[channels] the index's write waited for ${laterJobs} sliced builds (rows touched faster than they are laid out) — this write is made in one turn`); laterOwed = false; laterJobs = 0; sync = true; }
-    if (!plainRows(conv)) { flushStats.fallback++; layout = null; allDirty = true; ix.updatedAt = now(); const s0 = JSON.stringify(ix, INDEX_KEYS, 1); allDirty = false; dirtyKeys.clear(); bytesOwed = true; lastTop = null; return { parts: [Buffer.from(s0, 'utf8')], top: null }; }
+    if (!plainRows(conv)) { readPrint = null; flushStats.fallback++; layout = null; allDirty = true; ix.updatedAt = now(); const s0 = JSON.stringify(ix, INDEX_KEYS, 1); allDirty = false; dirtyKeys.clear(); bytesOwed = true; lastTop = null; return { parts: [Buffer.from(s0, 'utf8')], top: null }; }
     if (sync && warm) { if (warm.keys) takeBack(warm.keys); warm.stale = true; warm = null; }   // B-dfa4 cut 3: a synchronous write takes over a sliced build (its rows back in dirtyKeys)
     if (full || allDirty || !layout) {
       if (!sync && !full && !warmFailed) { const keys0 = Object.keys(conv); if (keys0.length > LAYOUT_SYNC_ROWS) { warmLayout({ keys: keys0 }); return NOT_READY; } }   // B-dfa4 cut 3 — B-360d found holder 1: the size test's snapshot IS the build's (one pass over the map, not two)
@@ -1361,6 +1381,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     laterJobs = 0;   // a write made: the LATER run ends
     allDirty = false; dirtyKeys.clear();   // the cache now holds memory; a failed disk write stays owed (indexWritten)
     const top = topText();
+    if (readPrint && sameAsRead(top)) { flushStats.skipped++; return null; }   // 主开发 r5920: the first write of a life, equal to what the start read
     if (!bytesOwed && top === lastTop) { flushStats.skipped++; return null; }
     ix.updatedAt = now();
     let parts = assemble();
