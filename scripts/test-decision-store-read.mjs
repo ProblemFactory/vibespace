@@ -11,7 +11,12 @@
 // path (fs.readFileSync / fs.openSync / fs.promises.readFile answer EIO) — never a mount, never a mode change. The spend is made-up.
 //   L1 the counter AND the journal unread, today over its budget ⇒ refused by name, NOTHING sent
 //   L2 the memo unread, an answer it holds asked again ⇒ refused by name, nothing sent
-//   L3 a TORN counter, the journal read ⇒ its bytes kept aside ONCE, today's spend from the journal, never «zero»
+//   L3 a TORN counter, the journal read ⇒ its bytes kept aside ONCE, today's spend from the journal, never «zero». The leg waits for
+//      the hold's LIFT (the engine's own fact: status().today.unknown gone), never for the copy alone: the store-read hold makes the copy
+//      visible (its link), removes its part, THEN lifts (src/store-read-hold.js writeWhole) — a judge between the two reads «spend-unread»,
+//      the hold's honest answer (lane lg-store-writes, 主开发 r6085: one red in 74, run ad12b51ba-20261129160340-both). PLACED AT WILL:
+//      a stall of 300 ms put on the part's removal holds that window open — the leg green through it; RED CONTROL: the old wait (the
+//      copy alone) under the same stall judges inside the window
 //   L4 the journal unread, the counter behind it (a stop before its write landed) ⇒ refused by name (never under-counted)
 //   L5 nothing is written while held: the three files' bytes unchanged, no journal line appended
 //   L6 the read again: the refusal gone ⇒ the real spend read ⇒ «daily-budget»
@@ -175,16 +180,33 @@ try {
   ok(quiet2 && bytes(w2.F.memo) === bm, 'while the memo is held its bytes are unchanged (nothing pending at the store writer, no write over the answers it holds)', { before: (bm || '').slice(0, 200), now: (bytes(w2.F.memo) || '').slice(0, 200) });
   placed.delete(w2.F.memo);
 
-  console.log('— L3 a TORN counter, the journal read');
-  const w3 = world('l3');
+  console.log('— L3 a TORN counter, the journal read (the leg waits for the hold\'s lift — r6085: placed at will, a stall in the window)');
   const TORN = '{"day":"' + DAY + '","byUse":{"rule":{"calls":3,"usd":0.0';
-  fs.writeFileSync(w3.F.usage, TORN); fs.writeFileSync(w3.F.journal, journalOf(0.05));
-  const e3 = w3.engine(), n3 = asked;
-  for (const end = Date.now() + 5000; !fs.readdirSync(w3.dataDir).some((f) => f.startsWith('decision-usage.json.corrupt-')) && Date.now() < end;) await sleep(20);
-  const copies = fs.readdirSync(w3.dataDir).filter((f) => f.startsWith('decision-usage.json.corrupt-'));
-  const kept = copies.length === 1 && realRF.call(fs, path.join(w3.dataDir, copies[0]), 'utf8') === TORN;
-  const r3 = await judge(e3, 9);
-  ok(kept && !r3.ok && r3.why === 'daily-budget' && asked === n3, `torn bytes KEPT ASIDE once (${copies.length} copy, the same bytes: ${kept}); today's spend from the journal (0.05 USD) ⇒ «${r3.ok ? 'answered' : r3.why}», never «zero spent» (${asked - n3} asked)`, { copies, r3 });
+  // the window's stall: the copy's PART removed only after `stallMs` (the copy is already visible; the hold lifts after it)
+  const realUnlink = fs.promises.unlink; let stallMs = 0, stalled = 0;
+  fs.promises.unlink = function (p, ...a) { if (stallMs && /\.decision-usage\.json\.corrupt-[^/]*\.part$/.test(String(p))) { stalled++; const ms = stallMs; return new Promise((r) => setTimeout(r, ms)).then(() => realUnlink.call(this, p, ...a)); } return realUnlink.call(this, p, ...a); };
+  const l3 = async (tag, { stall = 0, waitLift = true } = {}) => {
+    stallMs = stall; stalled = 0;
+    try {
+      const w3 = world(tag);
+      fs.writeFileSync(w3.F.usage, TORN); fs.writeFileSync(w3.F.journal, journalOf(0.05));
+      const e3 = w3.engine(), n3 = asked;
+      for (const end = Date.now() + 5000; !fs.readdirSync(w3.dataDir).some((f) => f.startsWith('decision-usage.json.corrupt-')) && Date.now() < end;) await sleep(20);
+      let lifted = null;
+      if (waitLift) { const end = Date.now() + 5000; while (Date.now() < end && e3.status().today.unknown) await sleep(20); lifted = !e3.status().today.unknown; }   // the hold's LIFT: a fact, its ceiling counted
+      const copies = fs.readdirSync(w3.dataDir).filter((f) => f.startsWith('decision-usage.json.corrupt-'));
+      const kept = copies.length === 1 && realRF.call(fs, path.join(w3.dataDir, copies[0]), 'utf8') === TORN;
+      const r3 = await judge(e3, 9);
+      return { copies, kept, lifted, why: r3.ok ? 'answered' : r3.why, ok: r3.ok, asked: asked - n3, stalled };
+    } finally { stallMs = 0; }
+  };
+  const g3 = await l3('l3');
+  ok(g3.kept && g3.lifted && !g3.ok && g3.why === 'daily-budget' && g3.asked === 0, `torn bytes KEPT ASIDE once (${g3.copies.length} copy, the same bytes: ${g3.kept}); the hold lifted; today's spend from the journal (0.05 USD) ⇒ «${g3.why}», never «zero spent» (${g3.asked} asked)`, g3);
+  const s3 = await l3('l3s', { stall: 300 });
+  ok(s3.stalled >= 1 && s3.kept && s3.lifted && !s3.ok && s3.why === 'daily-budget' && s3.asked === 0, `L3 PLACED AT WILL (r6085): a stall of 300 ms between the copy and the lift (${s3.stalled} placed) — the leg waits for the lift, «${s3.why}»`, s3);
+  const x3 = await l3('l3x', { stall: 300, waitLift: false });
+  ok(x3.stalled >= 1 && x3.kept && !x3.ok && x3.why === 'spend-unread', `L3 RED CONTROL (the old wait, the copy alone, under the same stall — ${x3.stalled} placed): the judge falls inside the window and reads «${x3.why}» (red)`, x3);
+  fs.promises.unlink = realUnlink;
 
   console.log('— L4 the journal unread, the counter behind it (a stop before its write landed); L4b it lifts ALONE while the counter reads');
   const run4 = async (Mod, tag) => {
