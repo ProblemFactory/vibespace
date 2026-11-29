@@ -12,6 +12,7 @@
 //       「账号 · 以你的身份」 card is merged into the 频道 row): the channel accounts, ONE list, with what the picked Task
 //       Groups already grant (a group or everyone row ⇒ granted, locked, its 「除了」 drawn); the rest are the ticks a
 //       create writes (one tick per account — the 无 | 已选 | 全部 switch is gone: one or two tickable accounts)
+//   liveGroupIds(taskIds, tasks) / vanishedTicks(rows, ticks) (r5943's follow: no lock for a reason the page cannot see) /
 //   lineageOf(taskIds, tasks) / keyRows(keys, taskIds, inherited, admits) / keyTicksToWrite(rows, ticks) / keyRowsOfView(keys,
 //       rows) (Session Properties: the hub's verdict joined to the list) — 「自动化密钥」's ticks
 //       (r5746 unit two): one tick per key; a key the picked groups (their parents too) or All agents already grant is
@@ -150,6 +151,13 @@ export function accountRows(adapters = [], grains = {}, taskIds = [], excepts = 
 /** The ancestors of the picked groups — THE LINEAGE the grant model is fed (src/task-groups.js ancestorsOf's walk, over the
  *  page's own records): `tasks` = [{ id, parents, archived }] → every group above the picked ones (the picked never among them);
  *  the road runs through an archived group, which itself gives nothing. */
+/** r5943 (1): the picked groups the HUB will count — its membership skips an ARCHIVED group (task-groups.js
+ *  _groupsForSessionWalk), so the form judges only the picked groups that stand: `tasks` = the page's records → the picked ids
+ *  that are listed and not archived (a group the page does not list is not judged: no lock from what the page cannot see). */
+export function liveGroupIds(taskIds = [], tasks = []) {
+  const byId = new Map((Array.isArray(tasks) ? tasks : []).filter((x) => x && x.id).map((x) => [String(x.id), x]));
+  return (Array.isArray(taskIds) ? taskIds : []).map(String).filter((id) => byId.has(id) && !byId.get(id).archived);
+}
 export function lineageOf(taskIds = [], tasks = []) {
   const byId = new Map((Array.isArray(tasks) ? tasks : []).filter((x) => x && x.id).map((x) => [String(x.id), x]));
   const start = (Array.isArray(taskIds) ? taskIds : []).map(String);
@@ -172,23 +180,30 @@ export function lineageOf(taskIds = [], tasks = []) {
  *  grant's 「除了」 (`except`) — never a second grant. A grant whose 「除了」 leaves the new conversation out is SAID (`left`: the
  *  exception) and the key stays a tick. Only an ALWAYS grant reaches it (a card's once is one use, not a standing grant); a
  *  conversation's grant names one that exists, never this one. `admits(grant, facts)` = THE grant model's verdict over the
- *  grant's listed row (handed in — this file imports nothing); none given ⇒ nothing is reached (fail closed: a tick, never a lock). */
+ *  grant's listed row (handed in — this file imports nothing); none given ⇒ nothing is reached (fail closed: a tick, never a lock).
+ *  r5943: a grant whose 「除了」 names a GROUP is never a lock — the conversation may join that group by its folder, which the page
+ *  cannot judge — but `maybe` (its source and 「除了」): a tick with its words. `taskIds` = the groups the hub will count (liveGroupIds). */
 export function keyRows(keys = [], taskIds = [], inherited = [], admits = null) {
   const F = { conversationKeys: [NEW_CONVERSATION], groupIds: (Array.isArray(taskIds) ? taskIds : []).map(String), inheritedGroupIds: (Array.isArray(inherited) ? inherited : []).map(String) };
   const out = [];
   for (const k of Array.isArray(keys) ? keys : []) {
     if (!k || !k.id || k.revokedAt) continue;
-    let via = null, except = [], left = null;
+    let via = null, except = [], left = null, maybe = null;
     for (const g of Array.isArray(k.grants) ? k.grants : []) {
       if (!g || g.mode !== 'always' || !/^(group:|everyone:)/.test(String(g.subject || ''))) continue;
       const v = typeof admits === 'function' ? admits(g, F) : null;
       if (v && v.ok) {
         const e = v.entry || {};
         const here = e.kind === 'group' ? { kind: 'group', id: String(e.id), ...(v.inherited ? { inherited: true } : {}) } : { kind: 'everyone' };
-        if (!via || (via.kind === 'everyone' && here.kind === 'group')) { via = here; except = Array.isArray(g.except) ? g.except.filter((p) => p && p.kind && (p.key || p.id)) : []; }
+        const exc = Array.isArray(g.except) ? g.except.filter((p) => p && p.kind && (p.key || p.id)) : [];
+        // r5943 (1): A LOCK ONLY FOR A TRUE REASON. The hub also counts a group the conversation joins by its DISCOVER FOLDER,
+        // which the page cannot judge; a grant that leaves a GROUP out may leave this conversation out that way — so such a
+        // grant offers the tick (`maybe`), never the lock (a second grant beside the group's is harmless; engine.grant dedupes)
+        if (exc.some((p) => p.kind === 'group')) { if (!maybe) maybe = { ...here, except: exc }; continue; }
+        if (!via || (via.kind === 'everyone' && here.kind === 'group')) { via = here; except = exc; }
       } else if (v && v.code === 'excepted' && !left) left = v.entry && v.entry.kind ? { ...v.entry } : { kind: 'conversation' };
     }
-    out.push({ id: String(k.id), name: String(k.name || k.id), scopes: Array.isArray(k.scopes) ? k.scopes.map(String) : [], reached: !!via, via, except, left: via ? null : left });
+    out.push({ id: String(k.id), name: String(k.name || k.id), scopes: Array.isArray(k.scopes) ? k.scopes.map(String) : [], reached: !!via, via, except, left: via ? null : left, maybe: via ? null : maybe });
   }
   return out;
 }
@@ -221,6 +236,12 @@ export function keyRowsOfView(keys = [], rows = []) {
 /** What Create writes for the keys: the ticked keys the new conversation is not already reached by → [{ id, name }]. */
 export function keyTicksToWrite(rows = [], ticks = {}) {
   return (Array.isArray(rows) ? rows : []).filter((r) => r && !r.reached && ticks && ticks[r.id]).map((r) => ({ id: r.id, name: r.name }));
+}
+/** r5943 (3): A TICK THAT VANISHED IS SAID — the person's ticks (`ticks`: id → the key's name as it was ticked) whose key is no
+ *  row any more (revoked or removed since, read at a kept reopen or a live re-read) → their names; nothing is written for them. */
+export function vanishedTicks(rows = [], ticks = {}) {
+  const ids = new Set((Array.isArray(rows) ? rows : []).filter(Boolean).map((r) => String(r.id)));
+  return Object.entries(ticks && typeof ticks === 'object' ? ticks : {}).filter(([id, on]) => on && !ids.has(String(id))).map(([id, on]) => (typeof on === 'string' && on ? on : id));
 }
 
 // ── 任务组 ───────────────────────────────────────────────────────────────────

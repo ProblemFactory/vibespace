@@ -203,12 +203,14 @@ export function mountMayUse(app, getRef, { onPainted = null } = {}) {   // onPai
     // conversation's own grants of that key back (the engine's ungrant); both by the person's press only
     const kb = e.target.closest('input[data-key-tick]');
     if (kb) {
-      if (!st.data) return;
+      // r5943 (4): a tick made before the view has its data, or one the hub refuses, is put BACK and says why
+      if (!st.data) { kb.checked = !kb.checked; showToast(t('What it may use is still being read — try again in a moment'), { type: 'error' }); return; }
       const id = kb.dataset.keyTick, cid = st.data.facts && st.data.facts.cid, row = st.keyRows.find((x) => x.id === id);
       if (!row || !cid) { kb.checked = !kb.checked; showToast(t('This conversation has no id of its own yet — try again in a moment'), { type: 'error' }); return; }
       st.keyBusy.add(id); kb.disabled = true;
-      if (kb.checked) await app._nsWriteKeyGrant({ id, name: row.name }, cid);
-      else await ungrantKey(row);
+      const wanted = kb.checked;
+      const done = wanted ? await app._nsWriteKeyGrant({ id, name: row.name }, cid) : await ungrantKey(row);   // a refusal toasts its why
+      if (!done) kb.checked = !wanted;
       st.keyBusy.delete(id);
       refresh();
       return;
@@ -224,13 +226,14 @@ export function mountMayUse(app, getRef, { onPainted = null } = {}) {   // onPai
   });
   /** r5746 unit two — a key's tick taken back: each grant of this conversation's own (the hub's verdict names them: via self)
    *  through the engine's ungrant (DELETE /api/automation/grants/:id); a refusal said ONCE by name. */
-  async function ungrantKey(row) {
+  async function ungrantKey(row) {   // → true when every own grant of the key was taken back
     for (const gid of row.own) {
       const r = await fetchJson(`/api/automation/grants/${encodeURIComponent(gid)}`, { method: 'DELETE' });
       if (r && r.ok) continue;
       showToast(t('Could not take the automation key “{name}” back from this conversation: {why}', { name: row.name, why: (r && (r.error || r.code)) || t('server unreachable') }), { type: 'error', duration: 9000 });
-      return;
+      return false;
     }
+    return true;
   }
   /** The tick taken back: the account's access list without this conversation's own row, through the same PUT (the list's
    *  stamp; read again once when it moved). */

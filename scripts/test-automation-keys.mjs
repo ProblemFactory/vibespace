@@ -2435,36 +2435,63 @@ console.log('⑬ r5746 unit two — THE NEW SESSION FORM\'s KEY TICKS: the LISTE
   const w = await mkWorld('form-ticks');
   const mk = (name) => w.engine.mint({ name, scopes: ['conversations.rename'], by: 'user' }).key;
   const kDeploy = mk('deploy'), kNightly = mk('nightly'), kFleet = mk('fleet'), kPlain = mk('plain'), kGone = mk('gone'), kOnce = mk('once-card');
+  const kOnlyP = mk('parent-only'), kArch = mk('archived-group'), kFold = mk('all-but-folder');   // r5943's follow
   w.engine.grant(kDeploy.id, ['group:g-ops'], { by: 'user' });                                              // the picked group's
   w.engine.grant(kNightly.id, ['everyone:*'], { by: 'user', except: [{ kind: 'group', id: 'g-ops' }] });     // All agents, except the picked group
   w.engine.grant(kFleet.id, ['group:g-parent'], { by: 'user' });                                            // the picked group's parent's
   w.engine.grant(kPlain.id, ['session:conv-9'], { by: 'user' });                                            // another conversation's: never the new one's
   w.engine.grant(kGone.id, ['group:g-ops'], { by: 'user' }); w.engine.revoke(kGone.id, { by: 'user' });     // revoked: not a row
   w.engine.grant(kOnce.id, ['group:g-ops'], { by: 'user', mode: 'once' });                                 // a card's once: one use, no standing grant
+  w.engine.grant(kOnlyP.id, ['group:g-parent'], { by: 'user', only: ['group:g-parent'] });              // the parent's, «仅本组»: its own members only
+  w.engine.grant(kArch.id, ['group:g-arch'], { by: 'user' });                                             // a picked group that is ARCHIVED (the hub skips it)
+  w.engine.grant(kFold.id, ['everyone:*'], { by: 'user', except: [{ kind: 'group', id: 'g-folder' }] });  // All agents but a group the conversation may join BY ITS FOLDER
   const L = w.engine.list();
   const admits = (g, F) => { const row = A.listedUseRow(g); return row ? GM.admits([row], F) : null; };
-  const TASKS = [{ id: 'g-ops', parents: ['g-parent'] }, { id: 'g-parent', parents: [] }, { id: 'g-other', parents: [] }];
-  const lin = NSM.lineageOf(['g-ops'], TASKS);
-  const rows = NSM.keyRows(L.keys, ['g-ops'], lin, admits);
+  const TASKS = [{ id: 'g-ops', parents: ['g-parent'] }, { id: 'g-parent', parents: [] }, { id: 'g-other', parents: [] }, { id: 'g-arch', parents: [], archived: true }, { id: 'g-folder', parents: [] }];
+  // the person picked g-ops AND the archived g-arch (a prefill or a kept pick keeps it); the hub counts only g-ops — so does the form
+  const PICKED = ['g-ops', 'g-arch', 'g-unlisted'], live = NSM.liveGroupIds(PICKED, TASKS);
+  const lin = NSM.lineageOf(live, TASKS);
+  const rows = NSM.keyRows(L.keys, live, lin, admits);
   const by = Object.fromEntries(rows.map((r) => [r.name, r]));
-  ok(JSON.stringify(lin) === '["g-parent"]' && JSON.stringify(rows.map((r) => r.name)) === '["deploy","nightly","fleet","plain","once-card"]',
+  ok(JSON.stringify(live) === '["g-ops"]', 'r5943 (1): the form judges the picked groups the hub will count — an ARCHIVED pick and one the page does not list are not judged', { live });
+  ok(JSON.stringify(lin) === '["g-parent"]' && JSON.stringify(rows.map((r) => r.name)) === '["deploy","nightly","fleet","plain","once-card","parent-only","archived-group","all-but-folder"]',
     'keyRows: one row per key NOT revoked, in the store\'s order; the lineage of the picked group is its parent', { lin, names: rows.map((r) => r.name) });
   ok(by.deploy.reached && by.deploy.via.kind === 'group' && by.deploy.via.id === 'g-ops' && !by.deploy.via.inherited
     && by.fleet.reached && by.fleet.via.id === 'g-parent' && by.fleet.via.inherited === true
     && !by.nightly.reached && !!by.nightly.left && by.nightly.left.kind === 'group' && by.nightly.left.id === 'g-ops'
     && !by.plain.reached && !by.plain.left && !by['once-card'].reached,
     'the picked group\'s key and its parent\'s are REACHED (ticked, locked, the source named — «through its parent group» for the parent); All agents\' with the picked group in its 「除了」 is LEFT OUT (said, a tick); another conversation\'s grant and a card\'s once reach nothing', rows);
+  // TWO WORLDS the page cannot tell apart (r5943 (1)): A — the conversation is in g-ops only; B — it also joins g-folder BY ITS FOLDER
+  // (the hub's discover membership, which the page does not see). A LOCK IS TRUE IN BOTH; a row with no lock and no «maybe» is
+  // reached in neither; a «maybe» row is exactly the one whose verdict the folder decides
   const facts = { conversationKeys: ['conv-new'], groupIds: ['g-ops'], inheritedGroupIds: lin };
-  const mu = w.engine.mayUseFor(facts);
-  const engineSays = (id) => { const r = mu.filter((x) => x.detail && x.detail.keyId === id && !(x.detail.mode === 'once')); return r.some((x) => x.ok) ? 'reached' : r.some((x) => x.code === 'excepted') ? 'left' : 'none'; };
+  const factsB = { conversationKeys: ['conv-new'], groupIds: ['g-ops', 'g-folder'], inheritedGroupIds: NSM.lineageOf(['g-ops', 'g-folder'], TASKS) };
+  const engineIn = (F) => { const mu = w.engine.mayUseFor(F); return (id) => { const r = mu.filter((x) => x.detail && x.detail.keyId === id && !(x.detail.mode === 'once')); return r.some((x) => x.ok) ? 'reached' : r.some((x) => x.code === 'excepted') ? 'left' : 'none'; }; };
+  const inA = engineIn(facts), inB = engineIn(factsB);
   const formSays = (r) => (r.reached ? 'reached' : r.left ? 'left' : 'none');
-  ok(rows.every((r) => formSays(r) === engineSays(r.id)), 'EVERY key: the form\'s verdict over the LISTED grant = the engine\'s over the STORED grant for a conversation made the same way (one model, no twin)',
-    rows.map((r) => [r.name, formSays(r), engineSays(r.id)]));
+  const truth = rows.map((r) => [r.name, r.maybe ? 'maybe' : formSays(r), inA(r.id), inB(r.id)]);
+  ok(rows.every((r) => (r.reached ? inA(r.id) === 'reached' && inB(r.id) === 'reached' : r.maybe ? true : inA(r.id) !== 'reached' && inB(r.id) !== 'reached'))
+    && rows.filter((r) => !r.maybe).every((r) => formSays(r) === inA(r.id)),
+    'EVERY key: the form\'s verdict over the LISTED grant is the engine\'s over the STORED grant (one model, no twin); a LOCK is true in both worlds (with and without a group joined by the folder) — never «given» while the hub would not give it', truth);
+  ok(!by['parent-only'].reached && inA(kOnlyP.id) === 'none' && !by['archived-group'].reached && inA(kArch.id) === 'none'
+    && !!by['all-but-folder'].maybe && !by['all-but-folder'].reached && inA(kFold.id) === 'reached' && inB(kFold.id) === 'left',
+    'the parent\'s «仅本组» grant reaches no child (a tick); the ARCHIVED pick\'s grant is a tick (the hub skips the group); All agents\' grant with a group in its 「除了」 is a tick with its words («maybe»), since the folder decides it (reached in A, left out in B)', truth);
+  { // RED CONTROLS — the form as it was at 477ae7b9c: (a) every picked group judged, the archived one too; (b) no guard for a group in the 「除了」
+    const was = NSM.keyRows(L.keys, PICKED.filter((id) => id !== 'g-unlisted'), NSM.lineageOf(['g-ops', 'g-arch'], TASKS), admits).find((r) => r.name === 'archived-group');
+    const SRC = fs.readFileSync(path.join(ROOT, 'src/lib/new-session-model.js'), 'utf8');
+    const GUARD = "        if (exc.some((p) => p.kind === 'group')) { if (!maybe) maybe = { ...here, except: exc }; continue; }\n";
+    const NOG = await import(M.write('src/lib/new-session-model.js', editAnchor(SRC, GUARD, '', 'src/lib/new-session-model.js'), 'r5943-no-lock-guard'));
+    const fold = NOG.keyRows(L.keys, live, lin, admits).find((r) => r.name === 'all-but-folder');
+    ok(!!was && was.reached && inA(kArch.id) === 'none' && !!fold && fold.reached && inB(kFold.id) === 'left',
+      'RED CONTROL (the form as it was): the archived pick\'s key draws LOCKED «given» while the hub gives nothing, and All agents\' key with a group in its 「除了」 draws LOCKED while a conversation joining that group by its folder is left out', { was: was && was.reached, fold: fold && fold.reached });
+  }
+  ok(JSON.stringify(NSM.vanishedTicks(rows, { [kDeploy.id]: 'deploy', [kGone.id]: 'gone', 'k-removed': 'Removed key' })) === '["gone","Removed key"]' && NSM.vanishedTicks(rows, {}).length === 0,
+    'r5943 (3): a ticked key that is no row any more (revoked, or removed from the store) is NAMED — never dropped silently; nothing is written for it');
   ok(JSON.stringify(NSM.keyTicksToWrite(rows, { [kDeploy.id]: true, [kPlain.id]: true })) === JSON.stringify([{ id: kPlain.id, name: 'plain' }]) && NSM.keyTicksToWrite(rows, {}).length === 0,
     'what Create writes: the ticked keys NOT reached already — a reached key gets no second grant; nothing ticked ⇒ nothing written (no default)');
   ok(NSM.keyRows(L.keys, ['g-ops'], lin, null).every((r) => !r.reached), 'no verdict handed in ⇒ nothing is reached (fail closed: a tick, never a lock)');
-  const noExc = (g, F) => { const row = A.listedUseRow({ ...g, except: [] }); return row ? GM.admits([row], F) : null; };
-  ok(NSM.keyRows(L.keys, ['g-ops'], lin, noExc).find((r) => r.name === 'nightly').reached === true,
+  const noExc = L.keys.map((k) => ({ ...k, grants: (k.grants || []).map((g) => ({ ...g, except: [] })) }));   // the list read without its 「除了」
+  ok(NSM.keyRows(noExc, ['g-ops'], lin, admits).find((r) => r.name === 'nightly').reached === true,
     'RED CONTROL (the listed row read WITHOUT its 「除了」): All agents\' key would draw ticked and locked for a conversation the owner left out');
   // THE WRITE (the form's road: POST …/grants {subjects: [session:<id>], reach: opened} → grant()): one grant, the narrowest reach
   const g1 = w.engine.grant(kPlain.id, ['session:conv-new'], { by: 'user', reach: 'opened' });
@@ -2482,10 +2509,19 @@ console.log('⑬ r5746 unit two — THE NEW SESSION FORM\'s KEY TICKS: the LISTE
     ok(cutRows.length < kv.rows.length && lost.length > 0, `RED CONTROL (the keys kind CUT as the release's view cut it, ${MU.NAMED_MAX} by name): ${lost.join(', ')} would draw with the wrong tick — an own grant unticked (its tick a second grant) or a group's unlocked`, { rows: kv.rows.length, cut: cutRows.length, lost }); }
   const un = w.engine.ungrant(mine[0].id, { by: 'user' });
   ok(un.ok && !w.engine.list().keys.find((k) => k.id === kPlain.id).grants.some((g) => g.subject === 'session:conv-new'), 'the untick: the engine\'s own ungrant of that grant id — gone from the list', un);
+  { // r5943 (5): a key holding BOTH this conversation's own grant and a group's — the untick takes only the own; the group's is read back
+    const own2 = w.engine.grant(kDeploy.id, ['session:conv-new'], { by: 'user', reach: 'opened' });
+    const rowOf = () => NSM.keyRowsOfView(w.engine.list().keys, MU.viewOf({ answers: w.engine.mayUseFor(facts) }).kinds.find((k) => k.kind === 'keys').rows).find((r) => r.name === 'deploy');
+    const d2 = rowOf();
+    for (const gid of d2 ? d2.own : []) w.engine.ungrant(gid, { by: 'user' });   // the section's untick: exactly the row's own ids
+    const kept = w.engine.list().keys.find((k) => k.id === kDeploy.id).grants, d3 = rowOf();
+    ok(own2.ok && !!d2 && d2.own.length === 1 && d2.own[0] === own2.added[0].id && kept.length === 1 && kept[0].subject === 'group:g-ops' && !!d3 && d3.reached && d3.own.length === 0,
+      'a key with BOTH its own grant and the group\'s: Properties ticks the own one (its id only); the untick takes exactly it — the group\'s grant read back, the row now locked through the group', { d2, kept, d3 });
+  }
   // THE VAULT LOCKED: the list still answers (its state says locked) and a tick's grant is written — it works once the vault opens
   w.vault.lock('test');
   const Lk = w.engine.list(), gk = w.engine.grant(kPlain.id, ['session:conv-locked'], { by: 'user', reach: 'opened' });
-  ok(Lk.ok && Lk.state === 'locked' && Lk.keys.length === 6 && gk.ok && gk.added.length === 1, 'the vault locked: the list answers with state «locked» and the grant is written (the form says so by name; the key works after the unlock)', { state: Lk.state, n: Lk.keys.length, gk: gk.ok });
+  ok(Lk.ok && Lk.state === 'locked' && Lk.keys.length === 9 && gk.ok && gk.added.length === 1, 'the vault locked: the list answers with state «locked» and the grant is written (the form says so by name; the key works after the unlock)', { state: Lk.state, n: Lk.keys.length, gk: gk.ok });
 }
 
 console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);

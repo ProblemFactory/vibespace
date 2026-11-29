@@ -44,7 +44,7 @@ import * as GM from '../grant-model.js'; // THE grant model (admits) — the key
 import { openVaultWindow } from './vault-window.js';
 import { withCreateAccess } from '../new-session-spec.js';
 import { pendingBindVerdict } from './fork-groups.js'; // PURE: the task binds' rule — the session's OWN id, once announced
-import { FOLD_ROWS, unfoldReasons, foldPlan, footerChips, createRefusal, toolCycle, toolPickOf, codexPreset, toolChipText, accountRows, keyRows, keyTicksToWrite, lineageOf, toggleGroup, groupReach, resourceSummary, nameHint, folderOnOpen, folderOnGroups, folderOnEdit, folderOnCommit, folderOnLeave, folderShows } from './new-session-model.js';
+import { FOLD_ROWS, unfoldReasons, foldPlan, footerChips, createRefusal, toolCycle, toolPickOf, codexPreset, toolChipText, accountRows, keyRows, keyTicksToWrite, lineageOf, liveGroupIds, vanishedTicks, toggleGroup, groupReach, resourceSummary, nameHint, folderOnOpen, folderOnGroups, folderOnEdit, folderOnCommit, folderOnLeave, folderShows } from './new-session-model.js';
 import { VC_PHONE_MEDIA } from '../viewport-class.js'; // lane duo-build-1: the phone paths' ONE media list (compact ∪ regular)
 
 const FOLD_KEY = 'vs.newSession.moreOpen';   // a per-device UI pref: '1' = the fold is open
@@ -137,7 +137,8 @@ export function installNewSessionForm(App) {
       if (x) { this._ns.ticks[x.dataset.acc] = !!x.checked; if (!x.checked) delete this._ns.ticks[x.dataset.acc]; this._nsPaintRight(); }
       // r5746 unit two: a key's tick — the person's own (none ticked by a default); Create writes it, nothing before
       const k = e.target.closest('input[data-key-tick]');
-      if (k) { if (k.checked) this._ns.keyTicks[k.dataset.keyTick] = true; else delete this._ns.keyTicks[k.dataset.keyTick]; this._nsPaintRight(); }
+      // (r5943 (3): the tick keeps its key's NAME, so a key gone at a later read is said by it)
+      if (k) { const id = k.dataset.keyTick, row = this._nsKeyRows().find((x) => x.id === id); if (k.checked) this._ns.keyTicks[id] = row ? row.name : id; else delete this._ns.keyTicks[id]; this._nsPaintRight(); }
     });
   };
 
@@ -229,11 +230,17 @@ export function installNewSessionForm(App) {
   App.prototype._nsKeyRows = function () {
     const k = this._ns && this._ns.keys;
     if (!k || !k.ok) return [];
-    const ids = this._nsTaskIds?.() || [];
-    return keyRows(k.list, ids, lineageOf(ids, this.sidebar?._tasks || []), (g, F) => { const row = listedUseRow(g); return row ? GM.admits([row], F) : null; });
+    const tasks = this.sidebar?._tasks || [];
+    const ids = liveGroupIds(this._nsTaskIds?.() || [], tasks);   // r5943 (1): the hub skips an archived group — so does the form
+    return keyRows(k.list, ids, lineageOf(ids, tasks), (g, F) => { const row = listedUseRow(g); return row ? GM.admits([row], F) : null; });
   };
   /** What Create writes: the ticked keys not reached already (a reached key gets no second grant). */
-  App.prototype._nsKeyTicks = function () { return this._ns && this._ns.keys && this._ns.keys.ok ? keyTicksToWrite(this._nsKeyRows(), this._ns.keyTicks) : []; };
+  App.prototype._nsKeyTicks = function () {
+    // r5943 (2): a create in a mode that shows no keys row (the header's Terminal: no agent) sends no ticks — never one waiting
+    // for an id that does not come
+    if (terminalOnly($('input-backend')?.value || 'claude')) return [];
+    return this._ns && this._ns.keys && this._ns.keys.ok ? keyTicksToWrite(this._nsKeyRows(), this._ns.keyTicks) : [];
+  };
 
   /** The path field told us (contract onState) — the footer's refusal, the name's placeholder, the git probe. */
   App.prototype._nsCwdState = function (v) {
@@ -678,12 +685,14 @@ export function installNewSessionForm(App) {
     const keySay = !ks ? `<div class="ns-pv-via dim" data-key-say="reading">${escHtml(t('Reading the automation keys…'))}</div>`
       : !ks.ok ? `<div class="ns-pv-via ns-key-say err" data-key-say="unread">${escHtml(t('The automation keys could not be read ({why}): this conversation is created without them', { why: ks.why }))}</div>`
         : ks.state === 'locked' && kRows.length ? `<div class="ns-pv-via ns-key-say" data-key-say="locked">${escHtml(t('The vault is locked: a key ticked here is granted now and works once you unlock the vault'))}</div>` : '';
+    const gone = ks && ks.ok ? vanishedTicks(kRows, this._ns.keyTicks) : [];   // r5943 (3): a ticked key gone since — said, never silent
+    const keyGone = gone.length ? `<div class="ns-pv-via ns-key-say" data-key-say="gone">${escHtml(t('Ticked before and no longer in the store (revoked or removed) — not given: {names}', { names: quoted(gone) }))}</div>` : '';
     const keyLines = ks && ks.ok ? (kRows.map((r) => keyRowHtml(r, { ticked: !!this._ns.keyTicks[r.id], groupNameOf: (id) => groupName(this.sidebar?._taskById?.(id) || { id }), exceptName: (p) => this._nsExceptName(p), quoted,
       words: [t('Given to this conversation at create'), t('Not given — tick to give it to this conversation')] })).join('')
       || `<div class="ns-pv-via dim" data-key-say="none">${escHtml(t('No automation key yet'))}</div>`) : '';
     const kReached = kRows.filter((r) => r.reached).length, kTicked = kRows.filter((r) => !r.reached && this._ns.keyTicks[r.id]).length;
     const keys = { key: 'keys', data: 'data-row="keys"', icon: ic('link'), name: t('Automation keys'), what: t('An outside party uses a key on its behalf — one tick per key; its value is never shown'), end: keyDoor,
-      sub: keySay + keyLines, body: keySay + keyLines + `<div class="ns-res-door">${keyDoor}</div>`,
+      sub: keySay + keyGone + keyLines, body: keySay + keyGone + keyLines + `<div class="ns-res-door">${keyDoor}</div>`,
       sum: !ks ? t('Reading the automation keys…') : !ks.ok ? t('could not be read') : t('{n} of {m} ticked', { n: kReached + kTicked, m: kRows.length }) };
     const foot = `<div class="ns-reach-foot">${ic('info')} <span>${escHtml(t('A new conversation gets only what its Task Groups already grant; what you tick here is written into the same permission record'))}</span></div>`;
     const res = [sessions, chan, browser, vault, keys].filter(Boolean);

@@ -1373,6 +1373,8 @@ try {
     check('ⓛ the kept reopen read the store AGAIN (the key minted meanwhile is a row) and KEPT the tick («Deploy bot» still ticked)', !!kLate && r1.length === 4 && !!by1[kLate.id] && by1[kDeploy.id] && by1[kDeploy.id].ticked && !by1[kLate.id].ticked, r1);
     // THE CREATE — the real one (the stub of the earlier rows taken away): the spawn, its own id, then the grant
     await evalJs('delete app.createSession; true');
+    // (r5943 (5)) the create's OWN reply witnessed — its webui id — so the grant is matched to the conversation THIS press made
+    await evalJs(`(() => { window.__nsReply = []; const o = app._nsCreated; app._nsCreated = function (msg, x) { window.__nsReply.push(msg && msg.sessionId); return o.call(this, msg, x); }; return true; })()`);
     await evalJs(`document.getElementById('input-cwd').value = ${JSON.stringify(CWD)}; document.getElementById('input-session-name').value = 'ⓛ keys at create'; true`);
     await realClick('#dialog-new-session .btn-create');
     const t0 = Date.now(); let ks = [];
@@ -1380,10 +1382,18 @@ try {
     const gOfNow = (list, id) => (list.find((k) => k.id === id) || { grants: [] }).grants;
     const gOf = (id) => gOfNow(ks, id);
     const dep = gOf(kDeploy.id).filter((g) => /^session:/.test(g.subject));
-    check(`ⓛ Create: «Deploy bot» became the store's OWN grant for the new conversation — ONE grant (${dep.map((g) => g.subject).join(', ')}), the narrowest reach`, dep.length === 1 && (dep[0].reach === undefined || dep[0].reach === 'opened' || (dep[0].reach && dep[0].reach.kind === 'opened') || JSON.stringify(dep[0].reach) === '"opened"'), dep);
+    const STORE = path.join(wt, 'data', 'automation-keys.json');
+    // the reach by its STORED shape (lane grants-unify: a grant's WHO and REACH are rows of THE grants store, data/grants.json; the keys
+    // record keeps the rest): its use row names this conversation, and the narrowest reach («opened») is NO reach row at all
+    const GRANTS = path.join(wt, 'data', 'grants.json');
+    const rowsOf = (id) => { try { return (JSON.parse(fs.readFileSync(GRANTS, 'utf8')).rows || []).filter((r) => r && r.resource === id); } catch { return null; } };
+    const st0 = dep.length ? rowsOf(dep[0].id) : null, sid = dep.length ? dep[0].subject.slice(8) : '';
+    check(`ⓛ Create: «Deploy bot» became the store's OWN grant for the new conversation — ONE grant (${dep.map((g) => g.subject).join(', ')}), the narrowest reach by its STORED shape (listed «opened»; in the grants store its use row names this conversation and there is NO reach row)`,
+      dep.length === 1 && dep[0].reach === 'opened' && Array.isArray(st0) && st0.some((r) => r.door === 'automation-key-use' && (r.to || []).some((e) => e && e.kind === 'conversation' && String(e.key || '').endsWith(sid))) && !st0.some((r) => r.door === 'automation-key-reach'), { dep, st0 });
     check('ⓛ nothing else was written: the unticked keys have no grant; «Fleet notices» (reached through its group) got NO second grant', gOf(kNightly.id).length === 0 && gOf(kLate.id).length === 0 && gOf(kFleet.id).length === 1 && gOf(kFleet.id)[0].subject === `group:${gOps}`, { nightly: gOf(kNightly.id), late: gOf(kLate.id), fleet: gOf(kFleet.id) });
     const cid = dep.length ? dep[0].subject.slice(8) : null;
-    check('ⓛ the grant names the conversation the Create made (its own id, which the hub knows)', !!cid && await waitFor(`(app.sidebar?._webuiSessions || []).some((s) => (s.backendSessionId || s.claudeSessionId) === ${JSON.stringify(cid)})`, 8000), { cid });
+    const reply = (await evalJs('window.__nsReply || []')).at(-1) || null;
+    check('ⓛ the grant names the conversation THIS Create made: the create reply\'s own webui id is the live row whose own id the grant names', !!cid && !!reply && await waitFor(`(app.sidebar?._webuiSessions || []).some((s) => s.id === ${JSON.stringify(reply)} && (s.backendSessionId || s.claudeSessionId) === ${JSON.stringify(cid)})`, 8000), { cid, reply });
     // RED CONTROL: the release's Create (it sent no keys — its call witnessed by its own count): the ticked key gets NO grant
     { await evalJs(`(() => { window.__releaseKeys = 0; app._nsKeyTicks = function () { window.__releaseKeys++; return []; }; return true; })()`);
       await openNs({ taskIds: [gOps] }); await waitFor(`${KEYROWS}.length === 4`, 8000);
@@ -1404,8 +1414,17 @@ try {
     await waitFor(`(${SAY} || {}).kind === 'locked'`, 8000);
     const locked = await evalJs(SAY), r2 = await evalJs(KEYROWS);
     check('ⓛ the vault locked: the row says so BY NAME — a key ticked here is granted now and works once the vault is unlocked; the ticks are still offered', !!locked && /vault is locked/.test(locked.text) && r2.some((r) => !r.locked), { locked, n: r2.length });
+    { // …and Create REALLY pressed while it is locked (r5943 (5)): the ticked key's grant is written through the page's own door
+      await realClick(`#ns-right input[data-key-tick="${kLate.id}"]`);
+      await waitFor(`!!document.querySelector('#ns-right input[data-key-tick="${kLate.id}"]:checked')`, 3000);
+      await evalJs(`document.getElementById('input-cwd').value = ${JSON.stringify(CWD)}; document.getElementById('input-session-name').value = 'ⓛ locked create'; true`);
+      await realClick('#dialog-new-session .btn-create');
+      let late = []; const t1 = Date.now();
+      while (Date.now() - t1 < 30000) { late = gOfNow(await keysNow(), kLate.id).filter((g) => /^session:/.test(g.subject)); if (late.length) break; await sleep(250); }
+      check('ⓛ the vault locked, Create pressed: the ticked key\'s ONE grant is written to the new conversation (it works once the vault opens)', late.length === 1 && late[0].reach === 'opened', late);
+      await openNs({ taskIds: [gOps] });
+    }
     // THE STORE UNREADABLE (a disk fault's bytes, put back after): said by name, no tick offered, the conversation created anyway
-    const STORE = path.join(wt, 'data', 'automation-keys.json');
     const good = fs.existsSync(STORE) ? fs.readFileSync(STORE) : null;
     if (!good) console.log('  ⊘ SKIP ⓛ the store unreadable: the keys file was not found where the hub keeps it — the plant could not be made');
     else {
@@ -1414,7 +1433,15 @@ try {
       await waitFor(`(${SAY} || {}).kind === 'unread'`, 8000);
       const un = await evalJs(SAY), r3 = await evalJs(KEYROWS);
       check('ⓛ the store unreadable: the row says so BY NAME with its why — this conversation is created without them; no tick is offered', !!un && /could not be read/.test(un.text) && /created without them/.test(un.text) && r3.length === 0, { un, r3 });
+      // …and Create REALLY pressed (r5943 (5)): the conversation is made; nothing is written for any key
+      await evalJs(`document.getElementById('input-cwd').value = ${JSON.stringify(CWD)}; document.getElementById('input-session-name').value = 'ⓛ unread create'; true`);
+      const idsU = await evalJs(`(app.sidebar?._webuiSessions || []).map((s) => s.id)`);
+      await realClick('#dialog-new-session .btn-create');
+      const madeU = await waitFor(`(app.sidebar?._webuiSessions || []).some((s) => !${JSON.stringify(idsU)}.includes(s.id) && (s.backendSessionId || s.claudeSessionId))`, 20000);
+      await sleep(1500);
       fs.writeFileSync(STORE, good, { mode: 0o600 });
+      const grantsU = (await keysNow()).reduce((n, k) => n + k.grants.length, 0), grants0 = JSON.parse(good.toString('utf8')).grants.length;
+      check('ⓛ the store unreadable, Create pressed: the conversation is created all the same (its own id announced) and no grant is written', madeU && grantsU === grants0, { madeU, grantsU, grants0 });
     }
     // A GRANT REFUSED AFTER THE CREATE: the key revoked (its product door) between the person's tick and the Create — said ONCE,
     // by the key's name; the conversation stays. (A key with no grant: its revoke moves no grant row, so the open form still draws
@@ -1439,6 +1466,30 @@ try {
       const none = gOfNow(await keysNow(), kNightly.id).length === 0;
       check('ⓛ a grant refused after the create (the key revoked between the tick and the press): said ONCE, by the key\'s name and why; the conversation stays; nothing written', said && n === 1 && made && none, { said, n, made, none });
     }
+    // r5943 (2): A CREATE IN A MODE THAT SHOWS NO KEYS ROW SENDS NO TICKS — a tick made under Agent, the header switched to Terminal:
+    // no keys row and nothing for Create to send; back to Agent, the tick is there again
+    { await openNs({ taskIds: [gOps] }); await waitFor(`${KEYROWS}.length >= 1`, 8000);
+      await realClick(`#ns-right input[data-key-tick="${kDeploy.id}"]`);
+      await waitFor(`!!document.querySelector('#ns-right input[data-key-tick="${kDeploy.id}"]:checked')`, 3000);
+      const agentSends = await evalJs('app._nsKeyTicks().map((k) => k.id)');
+      await realClick('#ns-kind-seg [data-kind="terminal"]'); await sleep(400);
+      const termRows = await evalJs(`${KEYROWS}.length`), termSends = await evalJs('app._nsKeyTicks().map((k) => k.id)');
+      await realClick('#ns-kind-seg [data-kind="chat"]'); await sleep(400);
+      const backSends = await evalJs('app._nsKeyTicks().map((k) => k.id)');
+      check('ⓛ Terminal: the keys row is not drawn and Create would send NO ticks (none waits for an id a shell never announces); back to Agent the tick is sent again', agentSends.includes(kDeploy.id) && termRows === 0 && termSends.length === 0 && backSends.includes(kDeploy.id), { agentSends, termRows, termSends, backSends }); }
+    // r5943 (3): A TICK THAT VANISHED IS SAID — a key ticked, the form kept by a door, the key revoked meanwhile: the kept reopen names it
+    { const kV = await mint('Vanishing key');
+      await openNs({ taskIds: [gOps] }); await waitFor(`!!document.querySelector('#ns-right input[data-key-tick="${kV && kV.id}"]')`, 8000);
+      await realClick(`#ns-right input[data-key-tick="${kV.id}"]`);
+      await waitFor(`!!document.querySelector('#ns-right input[data-key-tick="${kV.id}"]:checked')`, 3000);
+      await evalJs(`(() => { const d = [...document.querySelectorAll('#ns-right [data-door="keys"]')].find((x) => x.getClientRects().length); d && d.click(); return !!d; })()`);
+      await waitFor(`!(${dialogVisible})`, 4000);
+      for (const w of await evalJs(`[...app.wm.windows.values()].filter((w) => w.type === 'vault').map((w) => w.id)`)) await evalJs(`app.wm.closeWindow(${JSON.stringify(w)}); true`);
+      const rvV = await papi('POST', `/api/automation/keys/${kV.id}/revoke`);
+      await evalJs(`app.showNewSessionDialog(); true`); await waitFor(dialogVisible, 5000);
+      const gone = await waitFor(`(() => { const g = document.querySelector('#ns-right [data-key-say="gone"]'); return !!g && g.textContent.includes('Vanishing key'); })()`, 8000);
+      const sends = await evalJs('app._nsKeyTicks().map((k) => k.id)');
+      check('ⓛ a key ticked, the form kept, the key revoked meanwhile: the kept reopen SAYS it by name (not given) — never a tick dropped silently; nothing is sent for it', rvV.status === 200 && gone && !sends.includes(kV.id), { rv: rvV.status, gone, sends }); }
     await evalJs('app.hideDialogs(); true');
   }
 

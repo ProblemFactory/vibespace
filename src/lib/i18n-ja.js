@@ -12765,6 +12765,11 @@ export default {
   "the keys file could not be read": "キーのファイルを読めませんでした",
   "Given to this conversation itself — untick to take it back": "この会話そのものに付与済み — チェックを外すと取り消します",
   "Could not take the automation key “{name}” back from this conversation: {why}": "自動化キー「{name}」をこの会話から取り消せませんでした：{why}",
+  // r5943: the keys-at-Create follow (a lock only for a true reason; a vanished tick said; Properties puts a refused tick back)
+  "Given to {source} except some groups, which this conversation may join by its folder — tick to give it to this conversation itself": "{source}に付与済みですが一部のグループを除いており、この会話はフォルダーでそのグループに入る場合があります — チェックするとこの会話そのものに付与します",
+  "Task Group {names}": "タスクグループ{names}",
+  "Ticked before and no longer in the store (revoked or removed) — not given: {names}": "前にチェックしたキーはもうありません（取り消しまたは削除）— 付与しません：{names}",
+  "What it may use is still being read — try again in a moment": "使えるものをまだ読み込み中です — 少ししてからもう一度お試しください",
   "Reading the accounts…": "アカウントを読み込み中…",
   "A new conversation gets only what its Task Groups already grant; what you tick here is written into the same permission record": "新しい会話が得るのは選んだタスクグループが既に与えている権限だけです。ここでのチェックは同じ権限記録に書き込まれます",
   "Could not open “{name}” to this conversation: {why}": "「{name}」をこの会話に開けませんでした：{why}",

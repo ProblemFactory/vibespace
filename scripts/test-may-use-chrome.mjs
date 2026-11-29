@@ -174,7 +174,7 @@ console.log('— ⑧ r5746 unit two: the keys are the New Session form\'s ticks 
   const keysNow = async () => (((await papi('GET', '/api/automation/keys')).json || {}).keys || []);
   const su = await papi('POST', '/api/vault/setup', { password: 'may-use lane second password' });
   const mint = async (name) => ((await papi('POST', '/api/automation/keys', { name, scopes: ['conversations.rename'] })).json || {}).key || null;
-  const kOwn = await mint('Ledger dispatch'), kGrp = await mint('Group notices');
+  const kOwn = await mint('Ledger dispatch'), kGrp = await mint('Group notices'), kDoom = await mint('Doomed key');   // (kDoom: r5943 (4)'s refused tick)
   const gg = await papi('POST', `/api/automation/keys/${kGrp && kGrp.id}/grants`, { subjects: [`group:${TID}`] });
   check('the vault set up, two keys minted, «Group notices» granted to the Task Group — each by its product door', su.status === 200 && !!kOwn && !!kGrp && gg.status === 200, { su: su.status, gg: gg.status });
   await sizeTo(900);
@@ -191,6 +191,29 @@ console.log('— ⑧ r5746 unit two: the keys are the New Session form\'s ticks 
   const off = await until(`(() => { const r = ${krow(kOwn.id)}; return r && !r.ticked ? r : null; })()`, 10000);
   const grp = ((await keysNow()).find((k) => k.id === kGrp.id) || { grants: [] }).grants;
   check('unticking takes exactly that grant back (the engine\'s ungrant) — the group\'s grant of the other key untouched', gone && !!off && grp.length === 1 && grp[0].subject === `group:${TID}`, { gone, off, grp });
+  // r5943 (5): A KEY HOLDING BOTH its own grant and the group's — ticked as its own; the untick takes only the own; the group's is read back
+  { await evalJs(`(() => { const i = document.querySelector(${JSON.stringify(`${SEC} input[data-key-tick="${kOwn.id}"]`)}); i.click(); return true; })()`);
+    let own2 = []; for (let i = 0; i < 40 && !own2.length; i++) { own2 = await ownOf(); if (!own2.length) await sleep(250); }
+    const gg2 = await papi('POST', `/api/automation/keys/${kOwn.id}/grants`, { subjects: [`group:${TID}`] });
+    const both = await until(`(() => { const r = ${krow(kOwn.id)}; return r && r.ticked && r.tickable && !r.locked ? r : null; })()`, 10000);
+    await evalJs(`(() => { const i = document.querySelector(${JSON.stringify(`${SEC} input[data-key-tick="${kOwn.id}"]`)}); i.click(); return true; })()`);
+    let gone2 = false; for (let i = 0; i < 40 && !gone2; i++) { gone2 = (await ownOf()).length === 0; if (!gone2) await sleep(250); }
+    const after = ((await keysNow()).find((k) => k.id === kOwn.id) || { grants: [] }).grants;
+    const lockedNow = await until(`(() => { const r = ${krow(kOwn.id)}; return r && r.ticked && r.locked ? r : null; })()`, 10000);
+    check('a key with BOTH its own grant and the group\'s: drawn as its own tick; the untick takes ONLY the own grant — the group\'s read back, the row redrawn locked through the group', own2.length === 1 && gg2.status === 200 && !!both && gone2 && after.length === 1 && after[0].subject === `group:${TID}` && !!lockedNow, { own2, both, after, lockedNow }); }
+  // r5943 (4): A TICK THE HUB REFUSES IS PUT BACK AND SAYS WHY — the key revoked by its door while the section still draws it
+  { const rv = await papi('POST', `/api/automation/keys/${kDoom.id}/revoke`);
+    const drawn = await evalJs(`!!document.querySelector(${JSON.stringify(`${SEC} input[data-key-tick="${kDoom.id}"]`)})`);
+    if (!drawn) console.log('  ⊘ SKIP a tick the hub refuses: the scene did not form (the section no longer drew the revoked key at the press)');
+    else {
+      const back = await evalJs(`new Promise((done) => { const i = document.querySelector(${JSON.stringify(`${SEC} input[data-key-tick="${kDoom.id}"]`)}); i.click();
+        const t0 = Date.now(); const look = () => { const said = [...document.querySelectorAll('#global-toasts .global-toast')].some((t) => t.textContent.includes('Doomed key') && /revoked/.test(t.textContent));
+          const j = document.querySelector(${JSON.stringify(`${SEC} input[data-key-tick="${kDoom.id}"]`)});
+          if (said) return done({ said, put: !j || !j.checked }); if (Date.now() - t0 > 10000) return done({ said: false, put: !j || !j.checked }); setTimeout(look, 50); }; look(); })`);
+      const none = ((await keysNow()).find((k) => k.id === kDoom.id) || { grants: [] }).grants.length === 0;
+      check('a tick the hub refuses (the key revoked meanwhile): said by the key\'s name and why, the checkbox put BACK, nothing written', rv.status === 200 && back.said && back.put && none, { rv: rv.status, back, none });
+    }
+  }
   await sizeTo(440);
 }
 

@@ -45,5 +45,9 @@ export function keyRowHtml(r, { ticked = false, words = ['', ''], groupNameOf = 
     return `<div class="ns-acc granted ns-key" data-key-row="${id}"><input type="checkbox" checked disabled aria-label="${escHtml(t('“{name}” comes through {source}', { name: r.name, source: src }))}">${name}<span class="ns-pv-via">${escHtml(src)}${exc}</span>${what}</div>`;
   }
   const left = r.left ? `<span class="ns-pv-via dim ns-key-left">${escHtml(t('left out — Except: {name}', { name: exceptName(r.left) }))}</span>` : '';
-  return `<label class="ns-acc ns-key${ticked ? ' on' : ''}" data-key-row="${id}"><input type="checkbox" data-key-tick="${id}" ${ticked ? 'checked' : ''}${busy ? ' disabled' : ''} aria-label="${escHtml(t('Give this conversation the automation key “{name}”', { name: r.name }))}">${name}<span class="ns-pv-via${ticked ? ' ok' : ' dim'}">${escHtml(ticked ? words[0] : words[1])}</span>${what}${left}</label>`;
+  // r5943 (1): a grant that leaves a GROUP out may leave this conversation out by a group it joins by its folder (the page cannot
+  // judge that) — said beside the tick, never drawn as given
+  const maybeSrc = r.maybe ? (r.maybe.kind === 'everyone' ? t('all agents') : t('Task Group {names}', { names: quoted([groupNameOf(r.maybe.id)]) })) : '';
+  const maybe = r.maybe ? `<span class="ns-pv-via dim ns-key-left" data-key-maybe="1">${escHtml(t('Given to {source} except some groups, which this conversation may join by its folder — tick to give it to this conversation itself', { source: maybeSrc }))}</span>` : '';
+  return `<label class="ns-acc ns-key${ticked ? ' on' : ''}" data-key-row="${id}"><input type="checkbox" data-key-tick="${id}" ${ticked ? 'checked' : ''}${busy ? ' disabled' : ''} aria-label="${escHtml(t('Give this conversation the automation key “{name}”', { name: r.name }))}">${name}<span class="ns-pv-via${ticked ? ' ok' : ' dim'}">${escHtml(ticked ? words[0] : words[1])}</span>${what}${left}${maybe}</label>`;
 }

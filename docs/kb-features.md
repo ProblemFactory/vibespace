@@ -4800,6 +4800,12 @@ VibeSpace's own automation API (the dispatcher's first need: rename a worker's c
   keeps the ticks. Session Properties' «What it may use» shows the same ticks over the hub's verdict (the keys kind uncut): its own
   grant ticked — an untick is the engine's ungrant — the rest as the form. A value is never drawn. Gates: test-automation-keys ⑬,
   test-new-session-dialog ⓛ, test-may-use-chrome ⑧.
+  THE FOLLOW (主开发 r5943): a lock is drawn only for a reason the page can judge. An ARCHIVED pick is not counted (the hub skips it),
+  and a grant whose 「除了」 names a group is a TICK with its words, because the conversation may join that group by its folder,
+  which the page cannot see. A ticked key gone at a later read is named in the row. A create in Terminal sends no ticks. In
+  Properties a tick the hub refuses is put back with its why. THE LIMIT LEFT, plainly: the ticked keys wait in the page until
+  the conversation's own id is known; a page closed in that moment writes nothing, and Session Properties is where the tick is
+  made again.
 
 ### Deliveries resume an ended conversation — and only when how it ended allows it (the manager design's piece 7, 2026-11-17; the owner narrowed it twice)
 A job's result, a reminder or a message with a wake to ONE conversation resumes that conversation when a RESTART ended it — one turn, after the account's limit and the spend ceiling are asked, at most two starting at a time — and hands everything waiting over with «This conversation had been ended and was resumed to hand you this. Background tasks and timers it had before are gone.» A conversation ended ON PURPOSE (a person's Terminate, an agent's end) is resumed only by a job or schedule carrying the person's grant; three writers set it — the person (the Terminate confirm lists the conversation's jobs and schedules; the job's row in Background Work), a manager key holding `jobs.wakeGrant`, and (with the proposal card, a separate unit) an agent's proposal the person approves. What waits, says so: the ended row and window read «{n} notices are waiting — not resumed: {why}»; a resumed window reads «Resumed {when} to deliver: {what}» and who allowed it. A conversation with an active goal, a CLI timer, an unknown goal (on a harness that continues one by itself) or an unread queue is never resumed by a delivery (one counted turn could restart a goal loop nobody counts), and an account whose limit cannot be read waits too. Not a For-you item per wake.

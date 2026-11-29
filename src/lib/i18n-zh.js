@@ -12766,6 +12766,11 @@ export default {
   "the keys file could not be read": "key 文件读不出来",
   "Given to this conversation itself — untick to take it back": "已授权给这个对话本身——取消勾选即收回",
   "Could not take the automation key “{name}” back from this conversation: {why}": "没能从这个对话收回自动化 key「{name}」：{why}",
+  // r5943: the keys-at-Create follow (a lock only for a true reason; a vanished tick said; Properties puts a refused tick back)
+  "Given to {source} except some groups, which this conversation may join by its folder — tick to give it to this conversation itself": "已授权给{source}，但除去了某些组，而这个对话可能因文件夹加入其中——勾选即直接授权给这个对话",
+  "Task Group {names}": "任务组{names}",
+  "Ticked before and no longer in the store (revoked or removed) — not given: {names}": "之前勾选的 key 已不在（被撤销或删除）——未授权：{names}",
+  "What it may use is still being read — try again in a moment": "还在读它能用什么——请稍后再试",
   "Reading the accounts…": "正在读账号…",
   "A new conversation gets only what its Task Groups already grant; what you tick here is written into the same permission record": "新对话默认只拿到所选任务组已有的权限；这里勾的会写进同一个权限记录",
   "Could not open “{name}” to this conversation: {why}": "没能把「{name}」开放给这个对话：{why}",

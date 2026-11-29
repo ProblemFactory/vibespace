@@ -4042,6 +4042,10 @@ The measurement release reports, once an hour and readable off the journal alone
   the row draws with may-use-rows `keyRowHtml` (reached: ticked, locked, its source). Create hands `keyTicksToWrite` to `_nsCreated`;
   `_nsGrantPending` writes each with `_nsWriteKeyGrant` (POST …/keys/:id/grants, `session:<cid>`, reach `opened`) once the id exists.
   Gates: test-automation-keys ⑬, test-new-session-dialog ⓛ.
+- **The follow (主开发 r5943).** `_nsKeyRows` judges `liveGroupIds(picked, tasks)` (an archived pick is not counted); `keyRows` draws a
+  grant whose 「除了」 names a group as `maybe` (a tick with its words), never a lock; `vanishedTicks` names a ticked key gone at a
+  later read; `_nsKeyTicks` sends nothing under Terminal. The ticks wait in the page until the conversation's own id is known (a
+  page closed then writes nothing; Session Properties is where the tick is made again).
 
 ### src/phone-doors.js (PURE) + src/files-door.js (PURE) + src/lib/phone-files.js (CLIENT) — THE PHONE'S DOORS / THE FILES DOOR (lane phone-files-door, 2026-10-24)
 The owner: 「我发现手机上好像不是很容易找到文件管理器」. Measured at 390×844 on the base: the explorer's ONLY phone door was the «+» sheet's Files row, opened by a 700 ms press on a button whose TAP opens New Session; nothing on the phone's first screen said Files. Now one tap.
