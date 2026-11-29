@@ -1011,6 +1011,7 @@
 - (2026-11-28) A HIDDEN CHAT VIEW ASKED ITS CHIP READS FOR NOBODY (B-360d, the window-open fan-out). 不变量 = a suspended view OWES its chip reads by name and asks each once when it is first shown; a live artifacts re-read is asked hidden or not
 - (2026-11-28) A TOAST STOOD OVER THE SYSTEM's COLUMN ON THE DUO's OUTER DISPLAY (r5754): the stack was centred in the whole width, its ✕ over Files; under html[data-sidecol] it is laid out beside the column — centred in, no wider than, the width it leaves (kb-bugfix-invariants)
 - (2026-11-28) AT A CHAT SIZE OR UI SCALE NOT 100 %, JUMPS, SEARCH REVEALS, THE NEEDS CARDS' HOLDS, THE SEARCH FLASH AND THE MINIMAP STRIP LANDED OFF: a rect length written into a layout value. 不变量 = ONE door (utils toLayoutPx), a census of every chat scroll write
+- (2026-11-29) A PHONE RELOAD CAME BACK ON A FILE VIEWER, NOT THE CONVERSATION THE PERSON WAS IN (B-b35b): the restore's viewer, made late, took the screen. 不变量 = a window the restore builds late never takes a phone's screen nor is noted; only a person's act changes it (kb-bugfix-invariants)
 
 ## A DOOR OF THE NEW SESSION FORM THREW THE HALF-FILLED FORM AWAY (the owner, 2026-11-28; 主开发 r5746, lane bl-phone-ui)
 
@@ -10942,3 +10943,23 @@ Each leg is red on the product before this fix. A scene that did not form is a n
 - test-chat-needs-card-chrome (heavy) ⑫z: round 6's scene (the card that borrowed opens and closes its «detail» at the live tail) at chat font 16, UI scale 125 % and 80 %. Its line holds within 2 painted px every frame, and the room stays.
 - test-conversation-needs (heavy) compiles the REAL door into every method it reads out of a source, and puts it on every fake view.
 Red on the product before each fix.
+## A PHONE RELOAD CAME BACK ON A FILE VIEWER, NOT THE CONVERSATION THE PERSON WAS IN (B-b35b, lane artifacts-by-intent, 主开发 r5909, 2026-11-29)
+**Symptom.** Placed at the release 2.369.424 by the scene of test-phone-reload-shown-ui (run c3184a441-20261129023405-both). On a phone, a person in a conversation opened a picture in the file viewer, went back to the conversation, and reloaded the page. The phone came back on the viewer. It also noted the viewer as its window on show, so the next reload came back on the viewer too.
+**Cause.**
+- On a phone only the window on show is displayed. After a reload, `layout.js loadAutoSave` calls `mobile-nav.js restoreShown()` as soon as the restore returns, and that call puts back the window this tab had on show.
+- The restore's file-viewer branch calls `app.openFile`. `FileViewer.open` makes its window only after `/api/file/info` answers, which is after the put-back.
+- `createWindow` focuses a new window unless the window is quiet, so the viewer took the screen, and `_noteShown` then noted it.
+- The desktop's record held the viewer because the phone's own save wrote it while the viewer stood open. Any save of the desktop from any device would have done the same.
+**Fix.**
+- The restore marks its own late open: `restored: true` on its viewer branch. `loadPreset`, which is a person's act, is unchanged.
+- `FileViewer.open` asks at EACH creation (`quietNow`). An open the restore started is built quiet while the phone has a window on show. `mobile-nav.js lateYields` decides this: there must be an active window that is neither hidden by a desktop nor minimized. With nothing on show, the late window may take the screen, so the phone never shows nothing.
+- A person's open is unchanged. A desktop-width page has no phone nav, so nothing changes there.
+**Invariant.** A PHONE COMES BACK TO THE WINDOW THE PERSON WAS IN. A window the restore builds late never takes the screen from it, and is never noted as the window on show by its own creation. Only a person's own act changes the window on show: a press on another window, or a window the person opens then.
+**Pins.** scripts/test-phone-reload-shown-ui.mjs (heavy, new). Its legs:
+- ⓪ the scene, driven by real presses;
+- ① RED CONTROL: the release's order is planted back on the page (a document-start trap answers lateYields «no», witnessed), and the late viewer takes the screen and is noted;
+- ② the law, over two reloads, with the viewer witnessed late (made after the put-back);
+- ③ a picture the person opens after the reload takes the screen;
+- ④ two late windows;
+- ⑤ a desktop-width page, unchanged;
+- ⑥ a conversation that no longer exists at the reload: its own row is shown as its stopped tile «Session stopped — click to resume», never a late viewer.

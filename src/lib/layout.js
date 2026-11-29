@@ -1746,7 +1746,7 @@ class LayoutManager {
       } else if ((ws.type === 'viewer' || ws.type === 'hex-viewer') && ws.filePath) {
         // openFile is async (FileViewer.open), so we need to wait for the window to appear
         const beforeIds = new Set(this.app.wm.windows.keys());
-        const opts = { hex: ws.type === 'hex-viewer', host: ws.openSpec?.host };
+        const opts = { hex: ws.type === 'hex-viewer', host: ws.openSpec?.host, restored: true };   // B-b35b: the restore's own open — made late, it yields a phone's window on show (file-viewer.js quietNow)
         this.app.openFile(ws.filePath, ws.fileName || ws.filePath.split('/').pop(), opts);
         // Poll briefly for the new window to appear (FileViewer.open is async)
         const applyPos = ws;

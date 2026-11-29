@@ -31,6 +31,11 @@ class FileViewer {
     const ext = fileName.split('.').pop().toLowerCase();
     const host = opts.host || '';
     const hq = host ? '&host=' + encodeURIComponent(host) : '';
+    // B-b35b: an open the RESTORE started (opts.restored, layout.js restoreState) is made only after the awaits below, so LATE. At
+    // each creation it asks the phone (mobile-nav.js lateYields) and, while a window is on show there, is built quiet: it never takes
+    // the screen from the window the person was in, nor is noted as the window on show by its own creation. A person's open, and
+    // a desktop-width page (no phone nav), are as before.
+    const quietNow = () => !!opts.quiet || (opts.restored === true && !!app._mobileNav?.lateYields?.());
 
     // Check file info first (size, binary detection). B-23e5's remainder (r1396 / r1442 (B)): THE OPEN'S FIRST CALL carries a person's
     // press (opts.attended) — every viewer behind it (hex, HTML, the rendered ones, the editor) rides that one try; when the storage
@@ -54,7 +59,7 @@ class FileViewer {
 
     // Force hex mode
     if (opts.hex) {
-      const winInfo = app.wm.createWindow({ title: hostPfx + t('Hex: {name}', { name: fileName }), type: 'hex-viewer', syncId: opts.syncId, openSpec, intoChain: opts.intoChain, quiet: !!opts.quiet });
+      const winInfo = app.wm.createWindow({ title: hostPfx + t('Hex: {name}', { name: fileName }), type: 'hex-viewer', syncId: opts.syncId, openSpec, intoChain: opts.intoChain, quiet: quietNow() });
       winInfo._filePath = filePath; winInfo._fileName = fileName;
       new HexViewer(winInfo, filePath, fileInfo, host);
       return;
@@ -62,7 +67,7 @@ class FileViewer {
 
     // Binary file without a dedicated viewer → hex viewer
     if (fileInfo.isBinary && !hasDedicatedViewer(ext)) {
-      const winInfo = app.wm.createWindow({ title: hostPfx + t('Hex: {name}', { name: fileName }), type: 'hex-viewer', syncId: opts.syncId, openSpec, intoChain: opts.intoChain, quiet: !!opts.quiet });
+      const winInfo = app.wm.createWindow({ title: hostPfx + t('Hex: {name}', { name: fileName }), type: 'hex-viewer', syncId: opts.syncId, openSpec, intoChain: opts.intoChain, quiet: quietNow() });
       winInfo._filePath = filePath; winInfo._fileName = fileName;
       new HexViewer(winInfo, filePath, fileInfo, host);
       return;
@@ -80,7 +85,7 @@ class FileViewer {
     // looked at shows its preview first (the frame host's sandboxed frame), one press to its source; a `path:line` link
     // means the source at that line. Edit / the code-editor door (app.openEditor) opens the source.
     if (viewerType === 'html-editor') {
-      const winInfo = app.wm.createWindow({ title: hostPfx + fileName, type: 'editor', syncId: opts.syncId, openSpec, intoChain: opts.intoChain, quiet: !!opts.quiet });
+      const winInfo = app.wm.createWindow({ title: hostPfx + fileName, type: 'editor', syncId: opts.syncId, openSpec, intoChain: opts.intoChain, quiet: quietNow() });
       winInfo._filePath = filePath; winInfo._fileName = fileName;
       new CodeEditor(winInfo, filePath, fileName, app, { host, line: opts.line, view: !opts.line, attended: !!opts.attended });   // B-23e5: the press rides through
       return;
@@ -89,9 +94,9 @@ class FileViewer {
     // No dedicated viewer (renderInto would return false) ⇒ straight to the
     // editor. It used to create a throwaway 'viewer' window, render nothing and
     // close it — a window born INTO a chain (F2) must not flash a tab in and out.
-    if (!RENDERED_VIEWERS.has(viewerType)) { app.openEditor(filePath, fileName, opts); return; }
+    if (!RENDERED_VIEWERS.has(viewerType)) { app.openEditor(filePath, fileName, { ...opts, quiet: quietNow() }); return; }
 
-    const winInfo = app.wm.createWindow({ title: hostPfx + fileName, type: 'viewer', syncId: opts.syncId, openSpec, intoChain: opts.intoChain, quiet: !!opts.quiet });
+    const winInfo = app.wm.createWindow({ title: hostPfx + fileName, type: 'viewer', syncId: opts.syncId, openSpec, intoChain: opts.intoChain, quiet: quietNow() });
     winInfo._filePath = filePath; winInfo._fileName = fileName;
     const container = document.createElement('div'); container.className = 'file-viewer';
     winInfo.content.appendChild(container);

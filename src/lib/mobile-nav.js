@@ -651,6 +651,16 @@ export class MobileNav {
     go();
   }
 
+  /** B-b35b (主开发 r5909): A PHONE COMES BACK TO THE WINDOW THE PERSON WAS IN. A window the restore builds LATE asks here at its
+   *  creation (file-viewer.js: an open the restore started, made only after its file read answers, so past restoreShown above).
+   *  While a window of this desktop is on show it YIELDS: it is built quiet (drawn, not shown), so it never takes the screen and is
+   *  never noted as the window on show by its own creation; only a person's own act changes the window on show. With nothing on
+   *  show it may take the screen (the phone never shows nothing for it). A desktop-width page has no phone nav: nothing changes. */
+  lateYields() {
+    const wm = this.app.wm, w = wm.windows.get(wm.activeWindowId);
+    return !!w && !w._hiddenByDesktop && !minimizedOf(wm, w);
+  }
+
   updateTitle() {
     this._noteShown();
     if (!this._titleEl) return;
