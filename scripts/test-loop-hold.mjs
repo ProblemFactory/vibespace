@@ -309,10 +309,12 @@ console.log('④ the lines');
   const nf = LH.foldHold({ from: 0, to: 800, ms: 800, samples: [{ cls: 'native', kind: 'none', words: LH.ASK_WORDS.native, key: '(native)' }], afterKey: 'sleepHog (src/hogs.js:4)', after: 'getStderr (node:internal/x:1) ← … sleepHog (src/hogs.js:4)', d: null });
   ok(nf.frame === 'sleepHog (src/hogs.js:4) (after)' && nf.verdict === 'native code or garbage collection', 'no frame inside the hold: the table names the first JavaScript after it, marked «(after)»', nf);
   ok(LH.liveWords({ samples: [{ kind: 'js', words: 'busyHog (src/x.js:38)' }, { kind: 'js', words: 'busyHog (src/x.js:38)' }], d: null }) === 'JavaScript: busyHog (src/x.js:38) [2 of 2 samples]'
-    && LH.liveWords({ samples: [], pendingMs: 9000, pendingState: 'running' }) === 'no JavaScript answered for 9.0 s (on the CPU: native code or a collection)'
+    && LH.liveWords({ samples: [], pendingMs: 9000, pendingState: 'running', pendingRun: { spanMs: 9000, ranMs: 8990, loMs: 8989, hiMs: 8991 } }) === 'no JavaScript answered for 9.0 s (on the CPU: native code or a collection — it ran 9.0 s of them)'
+    && LH.liveWords({ samples: [], pendingMs: 9000, pendingState: 'running', pendingRun: { spanMs: 9000, ranMs: 0, loMs: 0, hiMs: 1 } }) === 'no JavaScript answered for 9.0 s (it ran 0.0 s of them: JavaScript off the CPU or native code, not known)'
+    && LH.liveWords({ samples: [], pendingMs: 9000, pendingState: 'running' }) === 'no JavaScript answered for 9.0 s (its run since unread: JavaScript off the CPU or native code, not known)'
     && LH.liveWords({ samples: [], pendingMs: 9000, pendingState: 'asleep', pendingKernel: 'pipe_read in read' }) === 'asleep in the kernel since it was asked 9.0 s ago (pipe_read in read)'
-    && LH.liveWords({ samples: [], pendingMs: 9000 }) === 'no JavaScript answered for 9.0 s (not in JavaScript)' && LH.liveWords({ unsampled: 'heap' }) === 'not sampled (the heap is above 85 % of its limit)',
-    'the live words: the latest frames with the count, an ask unanswered by the thread\'s state at the post (on the CPU / asleep with its wait channel / unread), unsampled');
+    && LH.liveWords({ samples: [], pendingMs: 9000 }) === 'no JavaScript answered for 9.0 s (its run since unread: JavaScript off the CPU or native code, not known)' && LH.liveWords({ unsampled: 'heap' }) === 'not sampled (the heap is above 85 % of its limit)',
+    'the live words: the latest frames with the count, an ask unanswered asleep by its wait channel, else by its own run since the post (r5837: native only when it ran past JavaScript speed; else what was measured, then «not known»), unsampled');
   ok(LH.heldWords({ ms: 1750, msHi: 2000 }) === '1.8–2.0 s' && LH.heldWords({ ms: 1800, msHi: 1820 }) === '1.8 s' && LH.heldWords({ ms: 69591 }) === '69.6 s'
     && LH.holdLine({ from: 0, ms: 1750, msHi: 2000, d: null, samples: [] }).startsWith('[loop-hold] the main loop was held 1.8–2.0 s — '),
     'held is a RANGE from the main thread\'s own beats (at least the gap less a beat, at most the gap) when they differ; the window measured is said as such («of the Y s measured»)');
@@ -398,10 +400,15 @@ console.log('⑦ round 4 — the law over {asked 0…3} × {latency} × {state a
   const FRAMES = { kind: 'js', words: 'busyHog (src/hogs.js:2)', key: 'src/hogs.js:2', keyWords: 'busyHog (src/hogs.js:2)' };
   const EMPTY = { kind: 'js', words: LH.WORDS.between, key: LH.KEYS.between, keyWords: LH.KEYS.between, empty: true };
   const LAT = { fast: 0.3, late: 30, never: null };
+  // r5837: EACH ASK's OWN RUN across its latency (askRunOf's form, a 1 ms tick): it RAN through it / it was OFF the CPU / unread —
+  // a late answer is native only when it ran past JavaScript speed; off the CPU or unread it is «not known» (the release: native
+  // by the state R alone, «running or waiting for a CPU» without a window, «not in JavaScript» unread)
+  const RUNS = { ran: (span) => ({ spanMs: span, ranMs: span, loMs: span - 1, hiMs: span + 1, waitMs: 0 }), off: (span) => ({ spanMs: span, ranMs: 0, loMs: 0, hiMs: 1, waitMs: 0 }), unread: () => null };
   let rows = 0; const bad = [];
-  for (const asked of [0, 1, 2, 3]) for (const lat of Object.keys(LAT)) for (const state of ['running', 'asleep', 'stopped', 'unknown']) for (const said of ['frames', 'none']) for (const win of Object.keys(WINDOW)) for (const [sk, [f, lateMs]] of Object.entries(SCHED)) {
-    if (!asked && (lat !== 'fast' || state !== 'running' || said !== 'frames')) continue;   // nothing asked: one row per window × facts
-    const asks = [...Array(asked)].map((_, i) => { const postedAt = FROM + 1000 + i * 200; return { postedAt, answeredAt: LAT[lat] == null ? null : postedAt + LAT[lat], state, kernel: state === 'asleep' ? 'pipe_read in read' : null, answer: LAT[lat] == null ? null : said === 'frames' ? FRAMES : EMPTY, beat: LAT[lat] == null ? null : BEAT0 }; });
+  for (const asked of [0, 1, 2, 3]) for (const lat of Object.keys(LAT)) for (const state of ['running', 'asleep', 'stopped', 'unknown']) for (const said of ['frames', 'none']) for (const win of Object.keys(WINDOW)) for (const [sk, [f, lateMs]] of Object.entries(SCHED)) for (const rk of Object.keys(RUNS)) {
+    if (!asked && (lat !== 'fast' || state !== 'running' || said !== 'frames' || rk !== 'ran')) continue;   // nothing asked: one row per window × facts
+    if (lat === 'fast' && rk !== 'ran') continue;   // an answer at JavaScript speed is judged by its latency alone: one run
+    const asks = [...Array(asked)].map((_, i) => { const postedAt = FROM + 1000 + i * 200; return { postedAt, answeredAt: LAT[lat] == null ? null : postedAt + LAT[lat], state, kernel: state === 'asleep' ? 'pipe_read in read' : null, answer: LAT[lat] == null ? null : said === 'frames' ? FRAMES : EMPTY, beat: LAT[lat] == null ? null : BEAT0, run: RUNS[rk](LAT[lat] == null ? LH.NO_ANSWER_MS : LAT[lat]) }; });
     const J = LH.judgeAsks(asks, { beat0: BEAT0, holdEnd: TO });
     const d = WINDOW[win](f);
     const h = { from: FROM, to: TO, fromM: FROM, toM: TO, ms: W - 250, msHi: W, samples: J.samples, outside: J.outside, after: J.after && J.after.words, afterKey: J.after && J.after.key, lateMs: win === 'covers' ? lateMs : 0, d };
@@ -409,17 +416,18 @@ console.log('⑦ round 4 — the law over {asked 0…3} × {latency} × {state a
     rows++;
     // the expectation, spelled ONCE from the law
     const answeredFast = lat === 'fast' && said === 'frames' && (state === 'running' || state === 'unknown');
-    const cls = !asked ? null : state === 'asleep' ? 'kernel' : state === 'stopped' ? 'stopped' : lat === 'fast' ? (said === 'frames' ? 'js' : 'end') : state === 'running' ? 'native' : 'notJs';
+    const cls = !asked ? null : state === 'asleep' ? 'kernel' : state === 'stopped' ? 'stopped' : lat === 'fast' ? (said === 'frames' ? 'js' : 'end') : rk === 'ran' ? 'native' : 'late';
     const schedFirst = win === 'covers' ? BY_SCHED[sk] : null;
     // round 5 (law B): a covering window decides by time — here mostly on the CPU (sk 'user': an asleep part under PART_SHARE),
     // so an asleep / stopped ask is printed as a sample and never names the hold
     const cpuWin = !schedFirst && !!d && d.ranMs >= (1 - LH.PART_SHARE) * d.wallMs;
-    const want = schedFirst || (cpuWin && (cls === 'kernel' || cls === 'stopped') ? LH.V.cpu : cls === 'kernel' ? LH.V.blocked : cls === 'stopped' ? LH.V.notRunning : cls === 'js' ? LH.V.js : cls === 'native' ? LH.V.native : cls === 'notJs' ? LH.V.notJs : d ? LH.V.unsampled : LH.V.unknown);
+    const want = schedFirst || (cpuWin && (cls === 'kernel' || cls === 'stopped') ? LH.V.cpu : cls === 'kernel' ? LH.V.blocked : cls === 'stopped' ? LH.V.notRunning : cls === 'js' ? LH.V.js : cls === 'native' ? LH.V.native : cls === 'late' ? LH.V.late : d ? LH.V.unsampled : LH.V.unknown);
     const problems = [];
     if (fo.verdict !== want) problems.push(`verdict ${fo.verdict} ≠ ${want}`);
     // THE INVARIANTS, checked in every cell
     if (fo.verdict === LH.V.js && !answeredFast) problems.push('«JavaScript» without an answer at JavaScript speed with a frame');
-    if (fo.verdict === LH.V.native && !(state === 'running' && lat !== 'fast')) problems.push('«native» not from an ask posted on the CPU and unanswered at JavaScript speed');
+    if (fo.verdict === LH.V.native && !(rk === 'ran' && lat !== 'fast' && state !== 'asleep' && state !== 'stopped')) problems.push('«native» not from an ask the thread RAN past JavaScript speed without answering (r5837)');
+    if (asked && lat !== 'fast' && rk !== 'ran' && (state === 'running' || state === 'unknown') && !schedFirst && !line.includes(', not known')) problems.push('a late ask off the CPU or with its run unread: «not known» not said (r5837)');
     if (state === 'asleep' && asked && fo.verdict === LH.V.native) problems.push('asleep at the post ⇒ native');
     if (state === 'asleep' && asked && !schedFirst && !line.includes('asleep: pipe_read in read')) problems.push('asleep at the post: the wait channel not said');
     if (asked && cls === 'end' && !line.includes('not sampled (no sample landed inside it — asked ' + asked + ' time')) problems.push('asked, nothing inside, not said');
@@ -427,13 +435,14 @@ console.log('⑦ round 4 — the law over {asked 0…3} × {latency} × {state a
     if (d && !line.includes('the main thread ran ')) problems.push('the scheduler\'s numbers unlabelled');
     if (problems.length) bad.push({ asked, lat, state, said, win, sk, problems, line });
   }
-  ok(rows === 3 * 5 + 3 * 3 * 4 * 2 * 3 * 5 && !bad.length, `THE LAW over ${rows} cells: «JavaScript» only from an answer at JavaScript speed (≤ ${LH.JS_FAST_MS} ms) with a frame; «native» only from an ask posted ON THE CPU and not answered at that speed; asleep at the post ⇒ the kernel with its wait channel whatever the window covers; stopped ⇒ not running; unread ⇒ «not in JavaScript», never native; no frame at JavaScript speed ⇒ the loop's own machinery, said; the scheduler's verdict first when its window covers the hold; no empty tail`, bad.slice(0, 3));
+  ok(rows === 3 * 5 + 3 * 1 * 4 * 2 * 3 * 5 + 3 * 2 * 4 * 2 * 3 * 5 * 3 && !bad.length, `THE LAW over ${rows} cells: «JavaScript» only from an answer at JavaScript speed (≤ ${LH.JS_FAST_MS} ms) with a frame; «native» only from an ask the main thread RAN past that speed without answering (r5837: its own run across the latency, whatever its state read); a late ask off the CPU or with its run unread ⇒ «not known», never native; asleep at the post ⇒ the kernel with its wait channel whatever the window covers; stopped ⇒ not running; no frame at JavaScript speed ⇒ the loop's own machinery, said; the scheduler's verdict first when its window covers the hold; no empty tail`, bad.slice(0, 3));
   // an answer AFTER the held code returned is never inside: run in / after the beat that ended the gap, or with no
   // JavaScript on its stack — the hold's end is the fact, never a margin
   const A = (o) => LH.askOf({ postedAt: 100, answeredAt: 100.3, state: 'running', answer: FRAMES, beat: BEAT0, beat0: BEAT0, holdEnd: 2000, ...o }).cls;
-  ok(A({}) === 'js' && A({ beat: -1 }) === 'end' && A({ beat: BEAT0 + 1 }) === 'end' && A({ answer: EMPTY }) === 'end' && A({ postedAt: 2000, answeredAt: 2000.2 }) === 'outside' && A({ answeredAt: 100 + LH.JS_FAST_MS + 0.01 }) === 'native' && A({ answeredAt: 100 + LH.JS_FAST_MS }) === 'js'
+  ok(A({}) === 'js' && A({ beat: -1 }) === 'end' && A({ beat: BEAT0 + 1 }) === 'end' && A({ answer: EMPTY }) === 'end' && A({ postedAt: 2000, answeredAt: 2000.2 }) === 'outside' && A({ answeredAt: 100 + LH.JS_FAST_MS + 0.01, run: { spanMs: LH.JS_FAST_MS + 0.01, ranMs: LH.JS_FAST_MS + 0.01, loMs: LH.JS_FAST_MS + 0.01, hiMs: LH.JS_FAST_MS + 0.01 } }) === 'native' && A({ answeredAt: 100 + LH.JS_FAST_MS }) === 'js'
+    && A({ answeredAt: 100 + LH.JS_FAST_MS + 0.01 }) === 'late' && A({ answeredAt: 100 + LH.JS_FAST_MS + 0.01, run: { spanMs: LH.JS_FAST_MS + 0.01, ranMs: LH.JS_FAST_MS + 0.01, loMs: LH.JS_FAST_MS, hiMs: LH.JS_FAST_MS + 1 } }) === 'late'
     && A({ answer: { kind: 'js', words: LH.WORDS.deep, key: LH.KEYS.deep, deep: true }, answeredAt: null }) === 'js',
-    'askOf: before the ending beat at JavaScript speed with a frame ⇒ inside; in the beat itself, a later beat, or no JavaScript on its stack ⇒ at its end; posted after the end ⇒ not this hold\'s; one hundredth of a ms past JavaScript speed ⇒ native; a full stack ⇒ JavaScript by its own error');
+    'askOf: before the ending beat at JavaScript speed with a frame ⇒ inside; in the beat itself, a later beat, or no JavaScript on its stack ⇒ at its end; posted after the end ⇒ not this hold\'s; one hundredth of a ms past JavaScript speed with its run, at its least, past that speed too ⇒ native — its run unread, or at its least AT that speed ⇒ «not known» (r5837); a full stack ⇒ JavaScript by its own error');
   // ROUND 5 (law B): THE WINDOW SAYS HOW MUCH, A SAMPLE SAYS WHERE — the split between on the CPU and asleep is the window's,
   // by TIME; the samples name each part; a sample of the smaller part never names the hold; two real parts are said in time
   // order with their seconds; no covering window ⇒ the line says so
@@ -474,11 +483,15 @@ console.log('⑦ round 4 — the law over {asked 0…3} × {latency} × {state a
     const shared = LH.holdLine({ from: 0, to: 1200, ms: 1200, unsampled: 'between', d: sh }), alone = LH.holdLine({ from: 0, to: 1200, ms: 1200, unsampled: 'between', d: dW(4200) });
     ok(/ran 2\.4 s of the 4\.2 s measured \(user 2\.4, kernel 0\.0\) \(one window for the 2 holds the watchdog slept through — these numbers are theirs together\)/.test(shared) && !/one window for/.test(alone),
       '(smaller 2) two holds inside one long watchdog sleep: the window they share is said on each line', { shared });
-    const J = LH.judgeAsks([{ postedAt: 100, answeredAt: 400, state: 'running', answer: null, beat: null }], { beat0: 1, holdEnd: 2000, windowed: false });
+    // r5837 (the law moved): stat R is «running OR runnable» — round 5 let only a window tell them apart; now the ask's OWN RUN does
+    const J = LH.judgeAsks([{ postedAt: 100, answeredAt: 400, state: 'running', answer: null, beat: null }], { beat0: 1, holdEnd: 2000 });
     const nw = LH.holdLine({ from: 0, to: 2000, ms: 1800, msHi: 2000, samples: J.samples, outside: J.outside, d: null });
-    const Jw = LH.judgeAsks([{ postedAt: 100, answeredAt: 400, state: 'running', answer: null, beat: null }], { beat0: 1, holdEnd: 2000 });
-    ok(J.samples[0].cls === 'runnable' && / — not in JavaScript when asked \(running or waiting for a CPU\): /.test(nw) && !/on the CPU, not in JavaScript/.test(nw) && Jw.samples[0].cls === 'native',
-      '(smaller 3) stat R, a late answer, NO covering window ⇒ «running or waiting for a CPU, not in JavaScript» — never «on the CPU» as a fact; with a window: native as before', { nw });
+    const Jr = LH.judgeAsks([{ postedAt: 100, answeredAt: 400, state: 'running', answer: null, beat: null, run: { spanMs: 300, ranMs: 299, loMs: 298, hiMs: 300 } }], { beat0: 1, holdEnd: 2000 });
+    const Jo = LH.judgeAsks([{ postedAt: 100, answeredAt: 400, state: 'running', answer: null, beat: null, run: { spanMs: 300, ranMs: 0.4, loMs: 0, hiMs: 1.4 } }], { beat0: 1, holdEnd: 2000 });
+    const no = LH.holdLine({ from: 0, to: 2000, ms: 1800, msHi: 2000, samples: Jo.samples, outside: Jo.outside, d: null });
+    ok(J.samples[0].cls === 'late' && / — not known \(its asks were answered late: JavaScript off the CPU, or native code\): /.test(nw) && /the main thread's own run across it unread: JavaScript off the CPU or native code, not known/.test(nw) && !/on the CPU, not in JavaScript/.test(nw)
+      && Jr.samples[0].cls === 'native' && Jo.samples[0].cls === 'late' && /answered late \(300 ms\), the main thread ran 0–1 ms of it, off the CPU at least 299 ms: JavaScript off the CPU or native code, not known/.test(no),
+      '(smaller 3, r5837) stat R, a late answer: its run unread ⇒ «not known», never «on the CPU» as a fact; its run past JavaScript speed ⇒ native, window or none; its run under it ⇒ the numbers, then «not known»', { nw, no });
   }
   // ROUND 5 (smaller 6): a profile row keeps its FUNCTION in front when its path is cut; rows that still meet are numbered
   {
@@ -520,19 +533,21 @@ console.log('⑦ round 4 — the law over {asked 0…3} × {latency} × {state a
     const w2 = lineOf([posted(0), posted(1, { withdrawn: true })], 'debugger', 'debugger');          // one in flight, then a debugger by SIGUSR1
     const w3 = lineOf([posted(0)], 'accessor', 'accessor');                                          // an accessor: the ask unanswered
     const real = lineOf([posted(0, { answeredAt: FROM + 500.3, answer: FRAMES, beat: BEAT0 }), posted(1, { withdrawn: true })], 'debugger', 'debugger');
-    const noStand = lineOf([posted(0)], null, null);                                                 // no stand-down: the round-4 law stands
+    const noStand = lineOf([posted(0, { run: { spanMs: 1500, ranMs: 1499, loMs: 1498, hiMs: 1500 } })], null, null);   // no stand-down: the round-4 law stands (r5837: the ask RAN)
     ok(w1.J.samples.length === 0 && w1.J.outside.withdrawn === 1 && /not sampled \(a debugger is attached\)/.test(w1.line) && !w1.line.includes(LH.V.native) && !w1.line.includes('on the CPU, not in JavaScript') && w1.fo.verdict !== LH.V.native
       && w2.J.samples.length === 0 && w2.J.outside.withdrawn === 2 && /not sampled \(a debugger is attached\)/.test(w2.line)
       && w3.J.samples.length === 0 && /not sampled \(Error\.prepareStackTrace is an accessor/.test(w3.line) && !w3.line.includes(LH.V.native) && w3.fo.verdict !== LH.V.native,
       `law A (round 5): an ask the sampler withdrew — a stand-down answer, or no answer in a hold it stood down in — is no sample: «${w1.line.split(': ').slice(1).join(': ').slice(0, 160)}»`, { w1: w1.line, w2: w2.line, w3: w3.line });
     ok(real.J.samples.length === 1 && real.J.samples[0].cls === 'js' && real.J.outside.withdrawn === 1 && /1 sample: busyHog/.test(real.line) && /then a debugger is attached: the sampler stood down/.test(real.line)
       && noStand.J.samples.length === 1 && noStand.J.samples[0].cls === 'native',
-      'law A: ANOTHER ask of the same hold that was really answered samples it (the withdrawn one is still no sample); with no stand-down an unanswered ask on the CPU is native as before', { real: real.line, noStand: noStand.J.samples });
+      'law A: ANOTHER ask of the same hold that was really answered samples it (the withdrawn one is still no sample); with no stand-down an unanswered ask the thread RAN through is native as before', { real: real.line, noStand: noStand.J.samples });
   }
-  const late = LH.askOf({ postedAt: 100, answeredAt: 140, state: 'running', answer: FRAMES, beat: BEAT0, beat0: BEAT0, holdEnd: 2000 });
-  const lateOut = LH.askOf({ postedAt: 100, answeredAt: 2100, state: 'running', answer: FRAMES, beat: BEAT0 + 1, beat0: BEAT0, holdEnd: 2000 });
-  ok(late.cls === 'native' && late.after && late.after.words === 'busyHog (src/hogs.js:2)' && lateOut.cls === 'native' && lateOut.after === null,
-    'a late answer that ran BEFORE the loop turned is «the first JavaScript after it» (the held code\'s own continuation); one that ran after the loop turned names nothing', [late, lateOut]);
+  const ranRun = (span) => ({ spanMs: span, ranMs: span, loMs: span - 1, hiMs: span + 1, waitMs: 0 });   // r5837: the thread RAN through its latency
+  const late = LH.askOf({ postedAt: 100, answeredAt: 140, state: 'running', answer: FRAMES, beat: BEAT0, beat0: BEAT0, holdEnd: 2000, run: ranRun(40) });
+  const lateOut = LH.askOf({ postedAt: 100, answeredAt: 2100, state: 'running', answer: FRAMES, beat: BEAT0 + 1, beat0: BEAT0, holdEnd: 2000, run: ranRun(2000) });
+  const lateOff = LH.askOf({ postedAt: 100, answeredAt: 140, state: 'running', answer: FRAMES, beat: BEAT0, beat0: BEAT0, holdEnd: 2000, run: { spanMs: 40, ranMs: 0, loMs: 0, hiMs: 1, waitMs: 0 } });
+  ok(late.cls === 'native' && late.after && late.after.words === 'busyHog (src/hogs.js:2)' && lateOut.cls === 'native' && lateOut.after === null && lateOff.cls === 'late' && lateOff.after && lateOff.after.words === 'busyHog (src/hogs.js:2)',
+    'a late answer that ran BEFORE the loop turned is «the first JavaScript after it» (the held code\'s own continuation) — native or «not known» alike (r5837); one that ran after the loop turned names nothing', [late, lateOut, lateOff]);
   ok(LH.landedOf({ beat: 7, beat0: 7 }) === 'inside' && LH.landedOf({ beat: -1, beat0: 7 }) === 'end' && LH.landedOf({ beat: 8, beat0: 7 }) === 'after' && LH.END_MS === undefined, 'landedOf has no END_MS margin any more (the beat count alone)');
   ok(LH.stateOf('4242 (node) R 1 2 3') === 'running' && LH.stateOf('4242 (no de) )) S 1') === 'asleep' && LH.stateOf('1 (x) D 1') === 'asleep' && LH.stateOf('1 (x) T 1') === 'stopped' && LH.stateOf('1 (x) t 1') === 'stopped' && LH.stateOf('1 (x) Z 1') === 'unknown' && LH.stateOf(null) === 'unknown',
     'stateOf: the letter after the command\'s LAST closing paren (a command may hold parens and spaces)');
@@ -1300,7 +1315,7 @@ console.log('r116 + r147 (lane hub-loop-stalls): an ask at the hold\'s EDGE is i
   const winCpu = (ms) => LH.schedDelta(Rw(FROM, { ut: 0, st: 0, run: 0, wait: 0 }), Rw(FROM + ms, { ut: ms / 10, st: 0, run: ms, wait: 0 }));
   const CONT = { kind: 'js', words: 'afterParse (src/hogs.js:4) ← jsonHog (src/hogs.js:5)', key: 'src/hogs.js:4', keyWords: 'afterParse (src/hogs.js:4)' };
   const BUSY = { kind: 'js', words: 'busyHog (src/hogs.js:2)', key: 'src/hogs.js:2', keyWords: 'busyHog (src/hogs.js:2)' };
-  const native = (postedAt, fr = CONT) => ({ postedAt, answeredAt: postedAt + 30, state: 'running', answer: fr, beat: B0 });   // posted on the CPU, answered late
+  const native = (postedAt, fr = CONT) => ({ postedAt, answeredAt: postedAt + 30, state: 'running', answer: fr, beat: B0, run: { spanMs: 30, ranMs: 30, loMs: 29, hiMs: 31, waitMs: 0 } });   // posted on the CPU, answered late — r5837: the thread RAN through it
   const jsAt = (postedAt, fr) => ({ postedAt, answeredAt: postedAt + 0.3, state: 'running', answer: fr, beat: B0 });   // answered at JavaScript speed
   const holdOf = (Lh, asks, ms, d = winCpu(ms), extra = {}) => {
     const TO = FROM + ms, J = Lh.judgeAsks(asks, { beat0: B0, holdEnd: TO });
@@ -1348,16 +1363,26 @@ console.log('r116 + r147 (lane hub-loop-stalls): an ask at the hold\'s EDGE is i
   // (6) THE NO-WINDOW TIE: the samples alone — the same both-words, never a winner by list order
   const tNo = holdOf(LH, [native(FROM + 750), jsAt(FROM + 2000, BUSY)], 3000, null);
   ok(tNo.fo.verdict === LH.V.tie && words(tNo.line).startsWith(`${LH.V.native} ×1 and ${LH.V.js} ×1 (a tie, in the order they came)`), `(6) no scheduler window: a tie says both too («${words(tNo.line).slice(0, 90)}…»)`, tNo.line);
-  // (its read 4 NIT) the no-window tie production makes: without a window a late ask is «runnable», never «native»
+  // (its read 4 NIT) the no-window tie production makes — r5837 (the law moved): a late ask is judged by its OWN RUN, window or none
+  // (round 5's «running or waiting for a CPU» without a window is gone): one the thread RAN through is native, a tie with JavaScript;
+  // one whose run is unread is «not known» — a sample said, never a class of the tie
   const runnableAt = (postedAt) => ({ postedAt, answeredAt: postedAt + 30, state: 'running', answer: CONT, beat: B0 });
-  const TOw = FROM + 3000, Jw = LH.judgeAsks([runnableAt(FROM + 750), jsAt(FROM + 2000, BUSY)], { beat0: B0, holdEnd: TOw, windowed: false });
+  const TOw = FROM + 3000, Jw = LH.judgeAsks([native(FROM + 750), jsAt(FROM + 2000, BUSY)], { beat0: B0, holdEnd: TOw });
   const hw = { from: FROM, to: TOw, fromM: FROM, toM: TOw, ms: 3000, msHi: 3000, samples: Jw.samples, outside: Jw.outside, after: Jw.after && Jw.after.words, d: null };
   const fw = LH.foldHold(hw), lw = LH.holdLine(hw);
-  ok(fw.verdict === LH.V.tie && words(lw).startsWith(`${LH.V.runnable} ×1 and ${LH.V.js} ×1 (a tie, in the order they came)`), `the no-window tie as production makes it: «${words(lw).slice(0, 100)}…»`, lw);
-  // (r237's should) a THREE-way tie with no window names all three, in the order they came — never two of them
+  const Ju = LH.judgeAsks([runnableAt(FROM + 750), jsAt(FROM + 2000, BUSY)], { beat0: B0, holdEnd: TOw });
+  const hu = { from: FROM, to: TOw, fromM: FROM, toM: TOw, ms: 3000, msHi: 3000, samples: Ju.samples, outside: Ju.outside, after: Ju.after && Ju.after.words, d: null };
+  const fu = LH.foldHold(hu), lu = LH.holdLine(hu);
+  ok(fw.verdict === LH.V.tie && words(lw).startsWith(`${LH.V.native} ×1 and ${LH.V.js} ×1 (a tie, in the order they came)`) && Jw.samples[0].cls === 'native'
+    && fu.verdict === LH.V.js && Ju.samples[0].cls === 'late' && /, not known ×1/.test(lu) && !lu.includes(LH.V.tie),
+    `the no-window tie as production makes it: «${words(lw).slice(0, 100)}…»; the same ask with its run unread is «not known», no class of a tie: «${words(lu).slice(0, 100)}…»`, { lw, lu });
+  // (r237's should) a THREE-way tie with no window names all three, in the order they came — never two of them. r5837: the asks no
+  // longer make «running or waiting for a CPU» nor «not in JavaScript» (a late ask is native or «not known»), so this is the FOLD's
+  // own law over samples of those classes, as the release's asks made them
   const unreadAt = (postedAt) => ({ postedAt, answeredAt: postedAt + 30, state: 'unknown', answer: CONT, beat: B0 });
-  const J3 = LH.judgeAsks([runnableAt(FROM + 750), jsAt(FROM + 1500, BUSY), unreadAt(FROM + 2200)], { beat0: B0, holdEnd: TOw, windowed: false });
-  const h3 = { from: FROM, to: TOw, fromM: FROM, toM: TOw, ms: 3000, msHi: 3000, samples: J3.samples, outside: J3.outside, after: J3.after && J3.after.words, d: null };
+  const J3 = LH.judgeAsks([runnableAt(FROM + 750), jsAt(FROM + 1500, BUSY), unreadAt(FROM + 2200)], { beat0: B0, holdEnd: TOw });
+  const S3 = J3.samples.map((x, i) => (i === 0 ? { ...x, cls: 'runnable', words: LH.ASK_WORDS.runnable, key: '(running or waiting for a CPU)', keyWords: '(running or waiting for a CPU)' } : i === 2 ? { ...x, cls: 'notJs', words: LH.ASK_WORDS.notJs, key: '(not in JavaScript)', keyWords: '(not in JavaScript)' } : x));   // stale-pins: kept (the release's classes, deliberately — the fold's own law over them)
+  const h3 = { from: FROM, to: TOw, fromM: FROM, toM: TOw, ms: 3000, msHi: 3000, samples: S3, outside: J3.outside, after: J3.after && J3.after.words, d: null };
   const f3 = LH.foldHold(h3), l3 = LH.holdLine(h3);
   ok(f3.verdict === LH.V.tie && l3.includes(` — ${LH.V.runnable} ×1 and ${LH.V.js} ×1 and ${LH.V.notJs} ×1 (a tie, in the order they came): `), `a three-way tie with no window names all three, in order (the whole line read — the three words run past the short excerpt): «${words(l3).slice(0, 150)}…»`, l3);
   { // its RED CONTROL: the copy that words a no-window tie over the CPU classes first names two of the three

@@ -50,6 +50,7 @@ const VERDICTS = Object.freeze([   // src/loop-hold.js V — the hold verdict's 
   'not sampled, and no scheduler facts', 'not in JavaScript when asked (its kernel state unread)',
   'on the CPU — JavaScript or native code, no sample of that part', 'not in JavaScript when asked (running or waiting for a CPU)',
   'JavaScript and native code (a tie of their samples)',   // r116 (b): a tie's fixed word
+  'not known (its asks were answered late: JavaScript off the CPU, or native code)',   // r5837: late asks its own run cannot judge
 ]);
 const NO_CAUSE = '(no cause recorded)';
 const NO_OURS = '(no frame of ours)';   // 主开发 12:20Z: a hold whose row had no frame of the tree — apart, never a verdict's word

@@ -172,6 +172,13 @@ const LH_KEYS_DEEP = '(deep recursion)';
 const LATE_D = [-30, -15, -8, -5, -3, -2, -1, 0, 1, 2, 4];   // round 3 (1): the late watchdog's release around the hog's end (measured: ≤ −5 JS inside, 0 asked at its end, ≥ 5 unseen)
 const HEAP_PER_EVAL_B = 400;   // round 3 (3): main-thread heap kept per REAL evaluate, at most (a constant text: measured ~? B; round 2: ~3 500)
 const LH = (await import('node:module')).createRequire(import.meta.url)(path.join(REPO, 'src/loop-hold.js'));
+// r5837 (主开发 r5938): THIS BOX's SCHEDULER TICK, read as the product reads it (src/loop-hold.js tickOf) — an ask's own run is known
+// to a tick at each of its two readings, so an ask posted within LATE_X_MS of a native call's end may be «not known» (its run, at
+// its least, cannot pass JavaScript speed), never «JavaScript»; past that its run says native, and the line must
+const readOr = (f) => { try { return fs.readFileSync(f, 'utf8'); } catch { return null; } };
+const TICK = LH.tickOf({ config: readOr(`/boot/config-${os.release()}`), nohzFull: readOr('/sys/devices/system/cpu/nohz_full') });
+const LATE_X_MS = TICK.ms == null ? Infinity : LH.JS_FAST_MS + 2 * TICK.ms + 3;   // + 3 ms: the two readings' own time outside the latency
+const offSaid = (line) => /, off the CPU at least \d+ ms: JavaScript off the CPU or native code, not known/.test(String(line || ''));   // the product MEASURED it off the CPU
 // r942 (the hosted runner's red at the .414 candidate ac510a55d): a hold line STATES A COLLECTION AS A FACT only outside the hedged
 // class «native code or garbage collection» (a CPU sample outside JavaScript — native code OR a collection, never told apart without
 // the observer). A leg judges that meaning, never the words a class's own name holds: on the runner a 0.3 s hold gave one sample in
@@ -424,7 +431,8 @@ else if (plan === 'deepSoak') later(300, () => { const P0 = Error.prepareStackTr
 else if (plan === 'heapRefuse') later(300, () => { out.checks.refusal = W.holds().startProfile(); done(100); });
 else if (plan === 'heapStop') later(300, () => { W.holds().startProfile(); setTimeout(() => done(100), 2500); });
 // ── round 3 ──
-else if (plan === 'lateJs') { const tw = {}; later(cfg.hogAt || 500, () => { tw.start = Date.now(); if (cfg.spin) for (let i = 0; i < cfg.spin.n; i++) cp.spawn('taskset', ['-c', String(cfg.spin.cpu), process.execPath, '-e', 'const t = Date.now(); while (Date.now() - t < ' + cfg.spin.ms + ');'], { stdio: 'ignore' }).unref(); H.monoHog(cfg.hogMs || 300); tw.end = Date.now(); out.checks.truth = tw; done(700); }); }
+else if (plan === 'lateJs') { const tw = {}; later(cfg.hogAt || 500, () => { if (process.env.LH_STOP_FLAG) { process.stderr.write('[kid] ready\\n'); fs.writeFileSync(process.env.LH_STOP_FLAG, '1'); }   // r5837 (1b): the placed stop armed only from the hog's start, the suite's poll started by «ready»
+  tw.start = Date.now(); if (cfg.spin) for (let i = 0; i < cfg.spin.n; i++) cp.spawn('taskset', ['-c', String(cfg.spin.cpu), process.execPath, '-e', 'const t = Date.now(); while (Date.now() - t < ' + cfg.spin.ms + ');'], { stdio: 'ignore' }).unref(); H.monoHog(cfg.hogMs || 300); tw.end = Date.now(); out.checks.truth = tw; done(700); }); }
 else if (plan === 'idleStep') later(cfg.idleMs || 1400, () => done(100));
 else if (plan === 'monoAcrossStep') later(500, () => { const t0 = Date.now(), m0 = process.hrtime.bigint(); H.monoHog(300); out.checks.truthMs = Number(process.hrtime.bigint() - m0) / 1e6; out.checks.wall0 = t0; done(700); });
 else if (plan === 'heapEvals') later(300, () => { global.gc(); global.gc(); out.checks.h0 = process.memoryUsage().heapUsed; const e0 = evals;
@@ -863,13 +871,61 @@ async function legRound3(node, tag) {
     for (const d of D.length ? D : LATE_D) {   // the FIFO's reader is let through ~0.1 s after its release starts (the feeder's close): its next check — and its ask — lands in the hog's last ms
       const r = await run({ plan: 'lateJs', fifo: true, fifoAt: 350, blockS: (680 + d) / 1000, hogAt: 500, hogMs: 300 }, { node });
       const hs = (r.out && r.out.report.holds) || [], truth = r.out && r.out.checks.truth ? r.out.checks.truth.end - r.out.checks.truth.start : null;
-      const how = (l) => (/ — JavaScript: /.test(l) ? 'JS inside' : / — on the CPU — JavaScript or native code, no sample of that part/.test(l) ? 'on the CPU, an asleep sample' : /no sample landed inside it — asked/.test(l) ? 'asked, ' + ((/the answer came (at its end|after it)/.exec(l) || [, 'no answer'])[1]) : /the watchdog was not running either|none of (?:its|the watchdog’s) checks came while/.test(l) ? 'unseen' : l.slice(0, 80));
+      const how = (l) => (/ — JavaScript: /.test(l) ? 'JS inside' : / — not known \(its asks were answered late/.test(l) ? 'not known, answered late' : / — on the CPU — JavaScript or native code, no sample of that part/.test(l) ? 'on the CPU, an asleep sample' : /no sample landed inside it — asked/.test(l) ? 'asked, ' + ((/the answer came (at its end|after it)/.exec(l) || [, 'no answer'])[1]) : /the watchdog was not running either|none of (?:its|the watchdog’s) checks came while/.test(l) ? 'unseen' : l.slice(0, 80));
       res.push({ d, verdicts: hs.filter((h) => !(r.starve || []).some((y) => y.h === h && y.outside)).map((h) => h.verdict), how: holdLines(r).map(how).join('+'), contains: hs.length ? hs.every((h) => within(h, truth)) : null, truth, lines: holdLines(r) });
     }
     const native = res.filter((x) => x.verdicts.includes(LH.V.native));
-    const okv = res.every((x) => x.verdicts.length && x.verdicts.every((v) => v === LH.V.js || v === LH.V.unsampled || v === LH.V.cpu));
+    const okv = res.every((x) => x.verdicts.length && x.verdicts.every((v) => v === LH.V.js || v === LH.V.unsampled || v === LH.V.cpu || v === LH.V.late));   // r5837: a late ask its own run cannot judge is «not known» — never native
     ok(!native.length && okv && res.every((x) => x.contains !== false),
-      `(1) a JavaScript hog whose watchdog wakes in its last ms (${res.length} runs, d = ${Math.min(...res.map((x) => x.d))} … +${Math.max(...res.map((x) => x.d))} ms): never «native» — JavaScript when a sample landed inside, else «on the CPU in user mode … not sampled» with the asks said; every held range contains the truth (${res.map((x) => x.how).join(' · ')})`, res.filter((x) => native.includes(x) || !x.verdicts.length || x.contains === false)); }
+      `(1) a JavaScript hog whose watchdog wakes in its last ms (${res.length} runs, d = ${Math.min(...res.map((x) => x.d))} … +${Math.max(...res.map((x) => x.d))} ms): never «native» — JavaScript when a sample landed inside, else «on the CPU in user mode … not sampled» with the asks said, or «not known» for an ask answered late (r5837); every held range contains the truth (${res.map((x) => x.how).join(' · ')})`, res.filter((x) => native.includes(x) || !x.verdicts.length || x.contains === false)); }
+  // (1b) r5837 (主开发 r5938): THE PLACEMENT's SCENE, FORMED AT WILL — a pure JavaScript hog (monoHog, 400 ms) whose ONE ask is posted
+  // while it runs, the thread then taken OFF THE CPU by a PLACED STOP, never by load: a copy of the tree whose watchdog stops its own
+  // process (SIGSTOP) right after its first post of a hold, this suite resuming it STOP_MS later (SIGCONT; the child's state read
+  // from /proc every 2 ms until it says stopped). The answer comes from inside the hog, late by the stop, its run across it ~0. THE
+  // LAW: the cause in the line is what was measured, or «not known» — never «native code or garbage collection»; RED: the release's
+  // rule (a late answer on a thread read R is native), in the same copy, says «native» on the same scene (46141822977's Node 24 red,
+  // there by steal). THE PLANT, WITNESSED: the stop seen inside the hog; the cure's ask said late by ≥ 80 % of STOP_MS; neither
+  // side's hold JavaScript (the race the stop can lose: the thread answering in the ~20 µs between the post and the stop) — a
+  // plant that missed runs again, twice at most, then a named, counted skip
+  { const STOP_MS = 150;
+    const stopTree = (name, lhEdit) => {
+      const t = path.join(ROOT, 'stop-' + name); fs.cpSync(path.join(REPO, 'src'), path.join(t, 'src'), { recursive: true });
+      // the decision BEFORE the post (a hold's ask, not the boot's, once, and only once the kid armed it at its hog's start: its flag
+      // file), the stop right AFTER it — nothing between the post and the kill but the decision's own boolean
+      const wf = path.join(t, 'src/server/sync-fs-witness-worker.js'), A1 = '    q.sess = sess; openSessions.add(q);\n', A0 = '    const t = setTimeout(() => closeSession(q), LH.SESSION_MS); t.unref?.();\n';
+      const w1 = editAnchor(fs.readFileSync(wf, 'utf8'), A1, "    const lhStop = !!(q.asker && q.asker.kind === 'hold' && !q.asker.h.boot && !globalThis.__lhPlacedStop && process.env.LH_STOP_FLAG && require('fs').existsSync(process.env.LH_STOP_FLAG));   // r5837 (1b)\n" + A1, 'src/server/sync-fs-witness-worker.js');
+      fs.writeFileSync(wf, editAnchor(w1, A0, "    if (lhStop) { globalThis.__lhPlacedStop = true; try { process.kill(process.pid, 'SIGSTOP'); } catch { } }   // r5837 (1b): the placed stop\n" + A0, 'src/server/sync-fs-witness-worker.js'));
+      if (lhEdit) { const lf = path.join(t, 'src/loop-hold.js'); fs.writeFileSync(lf, editAnchor(fs.readFileSync(lf, 'utf8'), lhEdit[0], lhEdit[1], 'src/loop-hold.js')); }
+      return t;
+    };
+    const RELEASE_RULE = ["  if (run && run.loMs > jsFastMs) return { cls: 'native', words: ASK_WORDS.native, key: '(native)', keyWords: '(native)', after };\n  return { cls: 'late', words: lateWords(run, Number.isFinite(answeredAt)), key: LATE_KEY, keyWords: LATE_KEY, after };\n",
+      "  if (state === 'running') return { cls: 'native', words: ASK_WORDS.native, key: '(native)', keyWords: '(native)', after };\n  return { cls: 'notJs', words: ASK_WORDS.notJs, key: '(not in JavaScript)', keyWords: '(not in JavaScript)', after };\n"];   // stale-pins: kept (the RED's copy of the release's rule, deliberately)
+    const cureT = stopTree('cure', null), relT = stopTree('release', RELEASE_RULE);
+    let sceneN = 0;
+    const scene = async (tree) => {
+      const seen = { stopAt: null, contAt: null }, flag = path.join(ROOT, `stop-flag-${++sceneN}`);
+      const r = await run1({ plan: 'lateJs', hogAt: 500, hogMs: 400, samplesPerHold: 1, tree }, { node, env: { LH_STOP_FLAG: flag }, onReady: (c) => {
+        const iv = setInterval(() => { let st = ''; try { const t = fs.readFileSync(`/proc/${c.pid}/stat`, 'utf8'); st = t.charAt(t.lastIndexOf(')') + 2); } catch { clearInterval(iv); return; }
+          if (st === 'T') { clearInterval(iv); seen.stopAt = Date.now(); setTimeout(() => { seen.contAt = Date.now(); try { process.kill(c.pid, 'SIGCONT'); } catch { } }, STOP_MS); } }, 2);
+        c.once('exit', () => clearInterval(iv)); } });
+      const tw = r.out && r.out.checks.truth, line = holdLines(r).find((l) => l.startsWith('[loop-hold] the main loop was held')) || null;
+      const h = ((r.out && r.out.report.holds) || []).find((x) => !x.boot && x.ms >= 100) || null;
+      const late = /answered late \((\d+) ms\)/.exec(line || ''), lateMs = late ? Number(late[1]) : null;
+      const inHog = !!tw && seen.stopAt != null && seen.stopAt >= tw.start - 5 && seen.stopAt <= tw.end + 5;
+      return { tw, seen, line, h, lateMs, inHog, js: / — JavaScript: /.test(line || '') };
+    };
+    const plantedCure = (x) => !!x && x.inHog && !x.js && x.lateMs != null && x.lateMs >= 0.8 * STOP_MS, plantedRel = (x) => !!x && x.inHog && !x.js;
+    let cure = null, rel = null, triesC = 0, triesR = 0;
+    while (triesC < 3 && !plantedCure(cure)) { triesC++; cure = await scene(cureT); }
+    while (triesR < 3 && !plantedRel(rel)) { triesR++; rel = await scene(relT); }
+    console.log(`  · (1b) the placed stop (${STOP_MS} ms, tick ${TICK.ms == null ? 'not known' : TICK.ms + ' ms'} — ${TICK.why}): the cure said «${cure && cure.h ? cure.h.verdict : '?'}» (the ask late ${cure && cure.lateMs != null ? cure.lateMs + ' ms' : '?'}, ${triesC} run(s)); the release's rule said «${rel && rel.h ? rel.h.verdict : '?'}» (${triesR} run(s))`);
+    site(); if (!plantedCure(cure) || !plantedRel(rel)) skip('(1b) the placement\'s scene (a JavaScript hog asked, then stopped): «not known», the release\'s rule red', `the plant missed in ${triesC} + ${triesR} runs: the stop ${cure && cure.inHog ? 'inside' : 'not seen inside'} the cure's hog, its ask late ${cure && cure.lateMs != null ? cure.lateMs + ' ms' : 'not said'}${cure && cure.js ? ', answered before the stop (JavaScript)' : ''}; the release's ${rel && rel.inHog ? 'inside' : 'not seen inside'}${rel && rel.js ? ', answered before the stop' : ''}`);
+    else {
+      ok(cure.h && cure.h.verdict === LH.V.late && !cure.line.includes(LH.V.native) && /answered late \(\d+ ms\), the main thread ran \d+–\d+ ms of it/.test(cure.line) && within(cure.h, cure.tw.end - cure.tw.start, 20),
+        `(1b) r5837: a JavaScript hog asked, then stopped ${STOP_MS} ms by a placed stop (never load): the cause is what was measured — «${cure.h && cure.h.verdict}», its ask «${(/answered late [^;]*?not known/.exec(cure.line) || [''])[0]}» — never «native»; the held range contains the truth`, cure.line);
+      ok(rel.h && rel.h.verdict === LH.V.native, `(1b) RED CONTROL — the release's rule (a late answer on a thread read R is native), the same scene: «${rel.h && rel.h.verdict}»`, rel.line);
+    }
+  }
   // (2) EVERY LENGTH FROM A CLOCK THAT CANNOT STEP: the wall clock stepped by ±2 s and ±1 h in the main thread, the watchdog, both — an idle loop
   { const bad = [];
     for (const by of [2000, -2000, 3600000, -3600000]) for (const side of ['main', 'worker', 'both']) {
@@ -1030,10 +1086,11 @@ async function legRound4(node, tag, tree = null) {
   // part» is its honest form): it is never judged by a strict leg — counted and said in each leg's own line
   const gcHolds = A.filter((a) => judged(a) && a.gc && !a.asleepAsk), gcAsleep = A.filter((a) => judged(a) && a.gc && a.asleepAsk);
   const gcNative = gcHolds.filter((a) => a.x >= fast + 1), gcTail = gcHolds.filter((a) => a.x <= -1 && a.tail + a.x >= 2);
-  const TRUE_NATIVE = [LH.V.native, LH.V.cpu], TRUE_TAIL = [LH.V.js, LH.V.native, LH.V.cpu];
+  const TRUE_NATIVE = [LH.V.native, LH.V.cpu], TRUE_TAIL = [LH.V.js, LH.V.native, LH.V.cpu, LH.V.late];   // r5837: «not known» claims no cause — true for a tail ask
+  const lateTrue = (a) => a.verdict === LH.V.late && (a.x <= LATE_X_MS || offSaid(a.line));   // r5837: inside a native call «not known» only within its run's precision, or off the CPU as measured
   // the release mirror at e3754d9cd: a 0.1 s hold (asked now at 80 ms — B-7c97) ran «user 0.0, kernel 0.1» (allocation faults):
   // «in the kernel (on the CPU)» is then its TRUE form too — checked against the hold's OWN numbers in its line, never admitted blind
-  const trueOf = (forms) => (a) => forms.includes(a.verdict) || (a.verdict === LH.V.kernel && kernelTrue(a));
+  const trueOf = (forms) => (a) => forms.includes(a.verdict) || (a.verdict === LH.V.kernel && kernelTrue(a)) || (forms === TRUE_NATIVE && lateTrue(a));
   // r147: a tail ask answered at the hold's last moment keeps the window's own verdict — its true forms join the tail's
   const TRUE_TAIL_EDGE = [...TRUE_TAIL, LH.V.unsampled, LH.V.unknown];   // only where the product may call it the edge (under JS_SURE left)
   const gcLies = [...gcNative.filter((a) => !trueOf(TRUE_NATIVE)(a)), ...gcTail.filter((a) => !trueOf(leftOf(a) >= JS_SURE ? TRUE_TAIL : TRUE_TAIL_EDGE)(a))];
@@ -1064,7 +1121,7 @@ async function legRound4(node, tag, tree = null) {
     const lineOf = (state, kernel) => { const J = LH.judgeAsks([{ postedAt: 1000, answeredAt: null, state, kernel, answer: null, beat: null }], { beat0: 7, holdEnd: 1400 }); return LH.holdLine({ from: 900, to: 1400, fromM: 900, toM: 1400, ms: 500, samples: J.samples, outside: J.outside, d: null }); };
     const one = (w) => lineOf('asleep', w === w2 ? LH.RUNNING_KERNEL_WORDS : 'pipe_read in read');
     ok(w1 === 'asleep: pipe_read in read' && w2 === LH.WOKE_WORDS && [w1, w2].every((w) => ASLEEP_IN_LINE.test(one(w)) && oneAsleep(one(w)) && samplesIn(one(w)) === 1) && !ASLEEP_IN_LINE.test(lineOf('running', null)),
-      `(A) the asleep words the suite reads off a line are the product's own: askOf says «${w1}» and «${w2}» (LH.WOKE_WORDS), both read as ONE asleep sample; a native ask is not`, { w1, w2 });
+      `(A) the asleep words the suite reads off a line are the product's own: askOf says «${w1}» and «${w2}» (LH.WOKE_WORDS), both read as ONE asleep sample; an ask on the CPU (its run unread: «not known», r5837) is not`, { w1, w2 });
   }
 
   // THE STRICT LEGS: the holds the box did not starve AND the child's own record shows no collection for
@@ -1082,7 +1139,7 @@ async function legRound4(node, tag, tree = null) {
   // THE LAW (r415): «not sampled» is never dressed as «JavaScript» — a line saying JavaScript holds a sample that landed
   const jsSampled = (a) => a.verdict === LH.V.js && /; \d+ samples?: /.test(a.line || '') && !/not sampled/.test(a.line || '');
   const edgeTrue = (a) => (TRUE_EDGE.includes(a.verdict) || kernelSaid(a)) && LAST_RE.test(a.line || '');
-  const wrongJs = inNative.filter((a) => a.verdict !== LH.V.native && !kernelSaid(a)), wrongTail = tailJs.filter((a) => a.verdict !== LH.V.js && !kernelSaid(a));
+  const wrongJs = inNative.filter((a) => a.verdict !== LH.V.native && !lateTrue(a) && !kernelSaid(a)), wrongTail = tailJs.filter((a) => a.verdict !== LH.V.js && !(a.verdict === LH.V.late && offSaid(a.line)) && !kernelSaid(a));   // r5837: «not known» only where its run cannot say more
   const edgeJs = tailEdge.filter((a) => jsSampled(a) && !kernelSaid(a));   // admitted, counted: this leg cannot see the product's own end
   const wrongEdge = tailEdge.filter((a) => !jsSampled(a) && !edgeTrue(a)), wrongBand = tailBand.filter((a) => !(jsSampled(a) || edgeTrue(a)));
   // r415: THE DISTRIBUTION, printed — every tail ask's time left (the hog's own clock) against the form its hold's line said

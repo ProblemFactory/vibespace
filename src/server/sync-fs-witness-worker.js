@@ -25,8 +25,11 @@
  *     time (where it landed: inside / at its end / after). The session by the main thread's kernel state: asleep in a call
  *     ⇒ posted and closed in one stretch (no session across an exit); on the CPU ⇒ kept until its answer, ≤ SESSION_MS,
  *     to read the RangeError of an ask that cannot enter a full stack. Unanswered at noAnswerMs while the loop is still
- *     held ⇒ «no JavaScript frame» INSIDE (the only road to «native»); the ask then runs at the first JavaScript after the
- *     native stretch — «the first JavaScript after it». A debugger port (the sample checks it ON the main thread: 'D') or
+ *     held ⇒ «no JavaScript frame» INSIDE; the ask then runs at the first JavaScript after the native stretch — «the first
+ *     JavaScript after it». r5837: EACH ASK's OWN RUN — the main thread's schedstat read just before the post and again at
+ *     the answer's receipt (or at its late mark), with the kernel's tick read once at the start: a late answer is «native»
+ *     only when the thread RAN past JavaScript speed across it (the only road to «native»), else «not known» with its
+ *     numbers (src/loop-hold.js askRunOf / askOf). A debugger port (the sample checks it ON the main thread: 'D') or
  *     an accessor on the stack hook ('A') stands the sampler down for the hold. A repo frame must be a REAL file of the
  *     repo, its name kept only where the file's own line spells it (read HERE, remembered). every hold its first sample (later ones within the hour's time budget) an
  *     hour; off by the setting (read before the first ask — unknown ⇒ nothing is asked), while a debugger port is open,
@@ -100,6 +103,10 @@ function kernelWords(wchan, syscall, arch = process.arch) {
 // every procfs / cgroupfs read of this thread goes through ONE reader (never a mount: procfs and cgroupfs answer from the kernel)
 const readProc = (p) => { try { return fs.readFileSync(p, 'utf8'); } catch { return null; } };
 const task = (f) => `${procRoot}/self/task/${pid}/${f}`;
+// r5837: THE SCHEDULER's TICK (src/loop-hold.js tickOf) — how far a RUNNING main thread's schedstat may lag its true run: the
+// kernel's own config (a local file, read ONCE, here at the start) and the CPUs whose tick may stop; unread ⇒ HZ=100, the coarsest
+const TICK = LH.tickOf({ config: readProc(`/boot/config-${require('os').release()}`), nohzFull: readProc('/sys/devices/system/cpu/nohz_full') });
+const runNow = () => { const r = LH.parseSchedstat(readProc(task('schedstat'))); return { run: r, at: mono() }; };   // the main thread's run, timed when read
 function kernel() { return kernelWords(readProc(task('wchan')), readProc(task('syscall'))); }
 const say = (line) => { try { fs.writeSync(2, line + '\n'); } catch { } };
 
@@ -243,9 +250,11 @@ function syncNow() {
 }
 function ask(asker) {
   if (inflight || !I) return null;
+  // r5837: THE MAIN THREAD's OWN RUN just before the post — a late answer is judged by its run across the latency (askRunOf)
+  const r0 = runNow();
   // THE THREAD'S KERNEL STATE AT THE POST (round 4): read just before it — running / asleep (its wait channel) / stopped
   const state = LH.stateOf(readProc(task('stat')));
-  const q = { asker, at: mono(), postedAt: null, state, sync: asker && asker.kind === 'capture' ? syncNow() : null, kernel: state === 'asleep' ? kernel() : null, notes0: NI[1], entered0: NI[4], beat0: Atomics.load(I, 3), late: false, enteredSeenAt: 0, result: null, answer: null, text: null, answeredAt: null, beat: null, sess: null, responded: false, threw: false, deep: false };
+  const q = { asker, at: mono(), postedAt: null, state, run0: r0.run, run0At: r0.at, run1: null, run1At: null, sync: asker && asker.kind === 'capture' ? syncNow() : null, kernel: state === 'asleep' ? kernel() : null, notes0: NI[1], entered0: NI[4], beat0: Atomics.load(I, 3), late: false, enteredSeenAt: 0, result: null, answer: null, text: null, answeredAt: null, beat: null, sess: null, responded: false, threw: false, deep: false };
   if (!post(q, state === 'running')) return null;
   inflight = q;
   try {   // read the answer the moment the main thread writes it (its note wakes this wait), else at noAnswerMs
@@ -299,7 +308,8 @@ function answered(q, a, beat, at) {
   // THE ASK'S FACTS, judged once the hold has ended (src/loop-hold.js askOf — the PURE law): its answer, the beat it ran
   // in, the sample's own first instruction
   q.result = 'answered'; q.answer = a; q.beat = beat; q.answeredAt = at;
-  h.last = withGlobals(null, fullReading(mono()));
+  const r = fullReading(); q.run1 = r.sched; q.run1At = r.at;   // r5837: the main thread's run at the answer's receipt (the same reading)
+  h.last = withGlobals(null, r);
 }
 /** unanswered at noAnswerMs: its facts stay as they are (no answer yet) — the PURE judgement says what the instant was
  *  by the thread's state at the post (asleep ⇒ the kernel, on the CPU ⇒ native, unread ⇒ not JavaScript) */
@@ -307,10 +317,12 @@ function unanswered(q) {
   if (q.asker.kind === 'capture' || q.asker.kind === 'census') return;   // commit 3: a capture's ask waits — every tick it waits for is booked on its answer (the census's too)
   if (q.asker.kind === 'profile') return profileUnanswered(q);
   q.result = 'late';
-  q.asker.h.last = withGlobals(null, fullReading(mono()));
+  const r = fullReading(); q.run1 = r.sched; q.run1At = r.at;   // r5837: its run so far (an answer that comes later reads it again)
+  q.asker.h.last = withGlobals(null, r);
 }
 /** the PURE input of one ask */
-const askFacts = (q) => ({ postedAt: q.postedAt != null ? q.postedAt : q.at, answeredAt: q.answeredAt, state: q.state, kernel: q.kernel, answer: q.answer, beat: q.beat, withdrawn: q.result === 'standDown' });
+const askFacts = (q) => ({ postedAt: q.postedAt != null ? q.postedAt : q.at, answeredAt: q.answeredAt, state: q.state, kernel: q.kernel, answer: q.answer, beat: q.beat, withdrawn: q.result === 'standDown',
+  run: LH.askRunOf({ postedAt: q.postedAt != null ? q.postedAt : q.at, answeredAt: q.answeredAt, run0: q.run0, run0At: q.run0At, run1: q.run1, run1At: q.run1At, tickMs: TICK.ms }) });   // r5837
 
 let saidSeq = -1, saidAt = 0, outSaidAt = 0, lastCheckAt = mono(), base = null, hold = null, lastBeat = null, gapRead = 0, gapsLost = 0;
 // the last baselines and this thread's own lateness, kept a few seconds (a hold seen only afterwards is measured from the
@@ -375,7 +387,7 @@ function finish(h) {
 function tell(h, named, why, unread) {
   for (const q of named) q.answer = textAnswer(q.text, NO_READ);
   // round 5 (law A): an ask the sampler withdrew is not a sample — with no real answer the hold is «not sampled (why)»
-  const J = LH.judgeAsks((h.asks || []).map(askFacts), { beat0: h.beat0, holdEnd: h.toM, standDown: h.standDown, windowed: !!h.d });
+  const J = LH.judgeAsks((h.asks || []).map(askFacts), { beat0: h.beat0, holdEnd: h.toM, standDown: h.standDown });
   const samples = J.samples.map((x) => ({ cls: x.cls, kind: x.cls === 'js' ? 'js' : 'none', words: x.words, key: x.key, keyWords: x.keyWords, ...(x.noOurs === true ? { noOurs: true } : {}), ...(typeof x.module === 'string' && x.module ? { module: x.module } : {}), ...(Number.isFinite(x.at) ? { at: x.at } : {}) }));   // noOurs: the fold's mark rides to the main thread; module (r5456): a fast sample in node's own code says so
   const facts = { boot: h.boot, from: toWall(h.fromM), to: toWall(h.toM), fromM: h.fromM, toM: h.toM, ms: h.ms, msHi: h.msHi, samples, outside: J.outside,
     after: J.after ? J.after.words : null, afterKey: J.after ? J.after.key : null, ...(J.last ? { last: J.last.words } : {}),   // r147: the hold's last moment, said apart
@@ -768,7 +780,7 @@ function check(now = mono()) {
   if (stale >= liveMs && now - outSaidAt >= REPEAT_MS) {
     outSaidAt = now;
     const done = hold ? LH.judgeAsks(hold.asks.filter((q) => q !== inflight).map(askFacts), { beat0: hold.beat0, standDown: hold.standDown }).samples : [];
-    const more = hold ? LH.liveWords({ samples: done, pendingMs: mine(hold) ? now - inflight.at : 0, pendingState: mine(hold) ? inflight.state : null, pendingKernel: mine(hold) ? inflight.kernel : null, unsampled: hold.unsampled, d: LH.schedDelta(hold.a, hold.last) }) : '';
+    const more = hold ? LH.liveWords({ samples: done, pendingMs: mine(hold) ? now - inflight.at : 0, pendingState: mine(hold) ? inflight.state : null, pendingKernel: mine(hold) ? inflight.kernel : null, pendingRun: mine(hold) ? (() => { const r = runNow(); return LH.askRunOf({ postedAt: inflight.postedAt != null ? inflight.postedAt : inflight.at, run0: inflight.run0, run0At: inflight.run0At, run1: r.run, run1At: r.at, tickMs: TICK.ms }); })() : null, unsampled: hold.unsampled, d: LH.schedDelta(hold.a, hold.last) }) : '';
     const line = `[sync-fs] the main loop has been held ${Math.round(stale / 1000)} s outside any synchronous fs call — the kernel: ${kernel()}${more ? ' — ' + more : ''}`;
     say(line); return line;
   }

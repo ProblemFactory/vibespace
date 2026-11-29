@@ -45,9 +45,12 @@
  *                                    JavaScript frame on its stack — but answered within SESSION_MS of the hold's end it is
  *                                    the hold's LAST MOMENT (r147: never a sample, never the class; its frame said apart)
  *   garbage collection               the main thread's own collections cover ≥ GC_SHARE W (opted in)
- *   native code or garbage collection   asked while ON THE CPU and not answered at JavaScript speed — its only road; the
- *                                    late answer is «the first JavaScript after it»
- *   not in JavaScript when asked     its kernel state unread and not answered at JavaScript speed (never «native»)
+ *   native code or garbage collection   not answered at JavaScript speed while the main thread RAN past it (r5837: its own
+ *                                    run across the latency, read to a tick — `askRunOf`) — its only road; the late
+ *                                    answer is «the first JavaScript after it»
+ *   not known (answered late)        r5837: not answered at JavaScript speed, its run across that time under JavaScript
+ *                                    speed or unread — JavaScript off the CPU (preempted, stopped, a vCPU not scheduled)
+ *                                    or native code: the measured numbers, then «not known» (never «native»)
  *   not sampled                      no ask spoke for an instant inside it (not asked, answered at its end with no frame
  *                                    of it, answered as it ended — its last moment —, or asked after it ended)
  * Throttling (cpu.stat) is said, never judged by — and untested on a real quota (the box measured had none).
@@ -63,6 +66,15 @@ const JS_FAST_MS = 2;          // ROUND 4: a thread RUNNING JavaScript enters a 
                                // max 0.29–0.51 ms (post → the sample's first instruction, 400 asks a run over a busy main thread,
                                // Node 22 and 24, load 4.7–4.8 — lane dir probe/r4/jslat.cjs): an answer later than four times the
                                // largest was NOT in JavaScript when it was asked
+// r5837 (lane hub-loop-stalls, 主开发 r5938): THE CAUSE OF A LATE ANSWER IS WHAT WAS MEASURED, OR IT SAYS «NOT KNOWN». Round 4's
+// «an answer later than JS_FAST_MS was not in JavaScript» was measured on a thread that RAN; a thread OFF THE CPU at the post
+// (preempted, stopped, a hosted vCPU not scheduled — the steal of 46141822977's Node 24 red) answers late from inside JavaScript.
+// So a late answer is judged by the main thread's OWN RUN across its latency (schedstat's first field, read by the watchdog just
+// before the post and at the answer — `askRunOf`): «native» only when it ran past JavaScript speed without answering. A RUNNING
+// thread's schedstat lags its true run by up to one scheduler tick (the kernel books it at its tick and at a switch), so each
+// reading is known to a tick: the kernel's own CONFIG_HZ, read at the watchdog's start (`tickOf`), else SCHED_TICK_MS — HZ=100,
+// the coarsest a kernel builds; a box whose tick may stop (nohz_full CPUs) knows no tick, and judges no late answer
+const SCHED_TICK_MS = 10;
 const NO_ANSWER_MS = 50;       // the watchdog waits this long before its live line says «no JavaScript answered» (the VERDICT
                                // is the ask's own latency against JS_FAST_MS, never this wait)
 const SESSION_MS = 20;         // an ask of a main thread ON THE CPU keeps its session this long at most (asleep in a call: none)
@@ -462,6 +474,28 @@ function parseSchedstat(text) {
   const f = String(text || '').trim().split(/\s+/).map(Number);
   return f.length >= 2 && Number.isFinite(f[0]) && Number.isFinite(f[1]) ? { runNs: f[0], waitNs: f[1] } : null;
 }
+/** PURE (r5837): the scheduler's tick — how far a running thread's schedstat may lag its true run. `config` = the kernel's own
+ *  config text (/boot/config-<release>: «CONFIG_HZ=1000»), `nohzFull` = /sys/devices/system/cpu/nohz_full (the CPUs whose tick
+ *  may stop: a CPU listed ⇒ no tick is known). → {ms (null = not known), why: 'config' | 'assumed' (HZ=100, the coarsest) | 'nohz'} */
+function tickOf({ config = null, nohzFull = null } = {}) {
+  const nz = String(nohzFull || '').trim();
+  if (nz && nz !== '(null)') return { ms: null, why: 'nohz' };
+  const m = /^CONFIG_HZ=(\d+)\s*$/m.exec(String(config || '')), hz = m ? Number(m[1]) : null;
+  return hz && hz >= 24 && hz <= 10000 ? { ms: 1000 / hz, why: 'config' } : { ms: SCHED_TICK_MS, why: 'assumed' };
+}
+/** PURE (r5837): ONE ASK's OWN RUN — the main thread's run across its latency, known to a tick. In: the watchdog's two schedstat
+ *  readings (`run0` just before the post, read at `run0At`; `run1` at the answer's receipt — or, with no answer yet, at its late
+ *  mark — read at `run1At`), the post (`postedAt`), the answer's first instruction (`answeredAt`; null = none), the tick (ms; null =
+ *  not known). → null (a reading missing, no tick known) | {spanMs (the post → the answer, or → the read), ranMs (as read), loMs
+ *  (the least it can have run between the post and the answer: a tick less, less the time read outside that span), hiMs (the
+ *  most: a tick more), waitMs (on a run queue, as read)} */
+function askRunOf({ postedAt = null, answeredAt = null, run0 = null, run0At = null, run1 = null, run1At = null, tickMs = null } = {}) {
+  if (!run0 || !run1 || !Number.isFinite(tickMs) || !Number.isFinite(postedAt) || !Number.isFinite(run1At)) return null;
+  const end = Number.isFinite(answeredAt) ? answeredAt : run1At;
+  const ranMs = Math.max(0, run1.runNs - run0.runNs) / 1e6, waitMs = Math.max(0, run1.waitNs - run0.waitNs) / 1e6;
+  const outside = Math.max(0, postedAt - (Number.isFinite(run0At) ? run0At : postedAt)) + Math.max(0, run1At - end);
+  return { spanMs: Math.max(0, end - postedAt), ranMs, loMs: Math.max(0, ranMs - tickMs - outside), hiMs: ranMs + tickMs, waitMs };
+}
 /** PURE: a cgroup's cpu.stat → {nrThrottled, throttledUs} (v2 throttled_usec; v1 throttled_time in ns), or null. */
 function parseCpuStat(text) {
   const m = {};
@@ -526,6 +560,7 @@ const V = {
   unknown: 'not sampled, and no scheduler facts', notJs: 'not in JavaScript when asked (its kernel state unread)',
   cpu: 'on the CPU — JavaScript or native code, no sample of that part', runnable: 'not in JavaScript when asked (running or waiting for a CPU)',
   tie: 'JavaScript and native code (a tie of their samples)',   // r116 (b): the FIXED word of a tie (the table, the day report); the line says it counted, in order
+  late: 'not known (its asks were answered late: JavaScript off the CPU, or native code)',   // r5837: what the late asks alone cannot tell
 };
 /** PURE (round 5, smaller 1): why a hold the watchdog did not watch was not sampled — its own check ran ≥ STARVED_MS late
  *  ⇒ it was not running either; under that ⇒ none of its checks came while it was held (B-7c97: an on-time watchdog asks
@@ -569,7 +604,7 @@ function partsOf({ d = null, n = {}, gc = false, order = null, spanMs = null, fi
   const cpuMs = Math.min(d.ranMs, W), sleepMs = Math.max(0, W - cpuMs - Math.min(d.waitMs || 0, W - cpuMs));
   const ct = topIn(n, CPU_CLS), st = topIn(n, SLEEP_CLS);
   const tie = tieWords(n, CPU_CLS, firstAt, gc);   // r116 (b): never a winner by list order
-  const cpuV = tie ? V.tie : (ct === 'js' ? V.js : gc ? V.gc : ct === 'native' ? V.native : ct === 'notJs' ? V.notJs : st ? V.cpu : V.unsampled);
+  const cpuV = tie ? V.tie : (ct === 'js' ? V.js : gc ? V.gc : ct === 'native' ? V.native : ct === 'notJs' ? V.notJs : n.late ? V.late : st ? V.cpu : V.unsampled);   // r5837: late asks alone — not known
   const cpu = { v: cpuV, ms: cpuMs, part: 'cpu' }, sleep = { v: st === 'stopped' ? V.notRunning : V.blocked, ms: sleepMs, part: 'sleep' };
   if (cpuMs >= PART_SHARE * W && sleepMs >= PART_SHARE * W && ct && st) return order === 'sleep' ? [sleep, cpu] : [cpu, sleep];
   return [cpuMs >= sleepMs ? cpu : sleep];
@@ -599,7 +634,7 @@ function verdict({ d = null, n = {}, gcMs = null, lateMs = 0, order = null, span
   const gc = !!(W && gcMs != null && gcMs >= GC_SHARE * W);
   let top = null;
   for (const k of ASK_ORDER) if ((n[k] || 0) > (top ? n[top] : 0)) top = k;
-  if (!top) return gc ? V.gc : W && d.ranMs != null ? V.unsampled : V.unknown;
+  if (!top) return gc ? V.gc : n.late ? V.late : W && d.ranMs != null ? V.unsampled : V.unknown;   // r5837: late asks alone name nothing — not known
   if (top === 'js' && tieWords(n, ['js', 'native', 'runnable', 'notJs'], firstAt, gc)) return V.tie;   // r116 (b): no winner by list order here either
   if (top === 'kernel') return V.blocked;
   if (top === 'stopped') return V.notRunning;
@@ -616,6 +651,15 @@ function stateOf(statText) {
 }
 const ASK_WORDS = { native: 'on the CPU, not in JavaScript (native code or a collection)', notJs: 'not in JavaScript (its kernel state unread)', stopped: 'stopped',
   runnable: 'running or waiting for a CPU, not in JavaScript (native code, a collection, or no CPU free)' };
+/** r5837: the words and key of a LATE ask its own run cannot judge — what was measured, then «not known» */
+const LATE_KEY = '(answered late: not known)';
+const msW = (x) => `${Math.round(x)} ms`;
+function lateWords(run, answered) {
+  const late = answered ? 'answered late' : 'no answer';
+  if (!run) return `${late}, the main thread's own run across it unread: JavaScript off the CPU or native code, not known`;
+  const off = run.spanMs - run.hiMs >= 1 ? `, off the CPU at least ${msW(run.spanMs - run.hiMs)}` : '';
+  return `${late} (${msW(run.spanMs)}), the main thread ran ${Math.round(run.loMs)}–${msW(run.hiMs)} of it${off}: JavaScript off the CPU or native code, not known`;
+}
 /** the watchdog's words for a syscall read that said «running» (src/server/sync-fs-witness-worker.js kernelWords), and
  *  what an ask says when its stat read said asleep and that read, a moment later, said running (B-1409) */
 const RUNNING_KERNEL_WORDS = 'on the CPU (JavaScript or native work)', WOKE_WORDS = 'asleep at the ask, on the CPU a moment later';
@@ -637,7 +681,7 @@ const RUNNING_KERNEL_WORDS = 'on the CPU (JavaScript or native work)', WOKE_WORD
  *    'notJs'    its state unread, not answered at JavaScript speed: not in JavaScript, nothing more.
  *  `after` (native / kernel / stopped / notJs) = a frame of the late answer that ran BEFORE the loop turned — «the first
  *  JavaScript after it» (the held code's own continuation). */
-function askOf({ postedAt = null, answeredAt = null, state = 'unknown', kernel = null, answer = null, beat = null, beat0 = null, holdEnd = null, jsFastMs = JS_FAST_MS, windowed = true } = {}) {
+function askOf({ postedAt = null, answeredAt = null, state = 'unknown', kernel = null, answer = null, beat = null, beat0 = null, holdEnd = null, jsFastMs = JS_FAST_MS, run = null } = {}) {
   if (Number.isFinite(holdEnd) && Number.isFinite(postedAt) && postedAt >= holdEnd) return { cls: 'outside' };
   const ranInside = Number.isInteger(beat) && beat !== -1 && beat === beat0;
   const framed = !!(answer && answer.kind === 'js' && !answer.empty);
@@ -657,10 +701,13 @@ function askOf({ postedAt = null, answeredAt = null, state = 'unknown', kernel =
     return { cls: 'edge', ...(readable ? { last: { words: answer.words, key: answer.key, keyWords: answer.keyWords } } : {}) };
   }
   if (fast) return !ranInside || !framed ? { cls: 'end' } : { cls: 'js', words: answer.words, key: answer.key, keyWords: answer.keyWords, ...(answer.noOurs ? { noOurs: true } : {}), ...(answer.module ? { module: answer.module } : {}) };   // r5456: a sample in node's own code says so (its module)
-  // round 5 (smaller 3): stat R is «running OR runnable» — only a scheduler window covering the hold tells the two apart
-  if (state === 'running' && !windowed) return { cls: 'runnable', words: ASK_WORDS.runnable, key: '(running or waiting for a CPU)', keyWords: '(running or waiting for a CPU)', after };
-  if (state === 'running') return { cls: 'native', words: ASK_WORDS.native, key: '(native)', keyWords: '(native)', after };
-  return { cls: 'notJs', words: ASK_WORDS.notJs, key: '(not in JavaScript)', keyWords: '(not in JavaScript)', after };
+  // r5837: A LATE ANSWER (or none) IS NATIVE ONLY WHEN THE MAIN THREAD RAN PAST JAVASCRIPT SPEED ACROSS IT — its own run (`run`,
+  // `askRunOf`), at its least, beyond jsFastMs: it ran and did not answer. Its run under that, or unread: it may have been OFF THE CPU
+  // in JavaScript (a late answer of the thread's own run is no proof of native work) — what was measured, then «not known». This
+  // replaces round 4's road by the kernel state alone (stat R said «native», R with no window «running or waiting for a CPU», an
+  // unread state «not in JavaScript»): a late answer, whatever the state read at the post, is judged by the run
+  if (run && run.loMs > jsFastMs) return { cls: 'native', words: ASK_WORDS.native, key: '(native)', keyWords: '(native)', after };
+  return { cls: 'late', words: lateWords(run, Number.isFinite(answeredAt)), key: LATE_KEY, keyWords: LATE_KEY, after };
 }
 /** PURE: a hold's asks → `samples` (the asks that speak for an instant INSIDE it, each with its class), `outside` ({end,
  *  outside, edge, withdrawn}), `after` (the first nameable «after» frame), `last` (r147: the latest edge ask's frame — the
@@ -669,12 +716,12 @@ function askOf({ postedAt = null, answeredAt = null, state = 'unknown', kernel =
  *  (`withdrawn`: a debugger opened, an accessor on Error.prepareStackTrace) and, in a hold during which it stood down
  *  (`standDown`), one that got no answer at all (its silence may be the debugger's) say nothing about the thread: they
  *  are counted `withdrawn`, never «running, no fast answer» ⇒ native. Only a REAL answer of the same hold samples it. */
-function judgeAsks(asks, { beat0 = null, holdEnd = null, jsFastMs = JS_FAST_MS, standDown = null, windowed = true } = {}) {
+function judgeAsks(asks, { beat0 = null, holdEnd = null, jsFastMs = JS_FAST_MS, standDown = null } = {}) {
   const samples = [], outside = { end: 0, outside: 0, withdrawn: 0, edge: 0 };
   let after = null, last = null;
   for (const q of asks || []) {
     if (q && (q.withdrawn || (standDown && !q.answer))) { outside.withdrawn++; continue; }
-    const a = askOf({ ...q, beat0, holdEnd, jsFastMs, windowed });
+    const a = askOf({ ...q, beat0, holdEnd, jsFastMs });
     if (a.cls === 'end' || a.cls === 'outside') { outside[a.cls]++; continue; }
     if (a.cls === 'edge') { outside.edge++; if (a.last) last = a.last; continue; }   // r147: its last moment, said apart — the latest edge ask's frame
     samples.push(Number.isFinite(q.postedAt) ? { ...a, at: q.postedAt } : a);   // round 5 (law B): the time order of a hold's parts
@@ -913,10 +960,15 @@ function holdLine(h) {
   return tail ? head + ': ' + tail : head;
 }
 /** PURE: the words the watchdog's «has been held» line gains while the hold lasts. */
-function liveWords({ samples = [], pendingMs = 0, pendingState = null, pendingKernel = null, unsampled = null, d = null } = {}) {
+function liveWords({ samples = [], pendingMs = 0, pendingState = null, pendingKernel = null, pendingRun = null, unsampled = null, d = null } = {}) {
   const parts = [];
   const js = samples.filter((x) => clsOf(x) === 'js');
-  if (pendingMs >= NO_ANSWER_MS) parts.push(pendingState === 'asleep' ? `asleep in the kernel since it was asked ${secs(pendingMs)} s ago${pendingKernel ? ` (${pendingKernel})` : ''}` : `no JavaScript answered for ${secs(pendingMs)} s (${pendingState === 'running' ? 'on the CPU: native code or a collection' : 'not in JavaScript'})`);
+  // r5837: the ask still unanswered is judged by the main thread's own run since it was posted (`pendingRun`, askRunOf) — native
+  // only when it ran past JavaScript speed; else what was measured, then «not known»
+  const ranS = (r) => (secs(r.loMs) === secs(r.hiMs) ? `${secs(r.loMs)} s` : `${secs(r.loMs)}–${secs(r.hiMs)} s`);
+  const pendingWhy = () => (pendingRun && pendingRun.loMs > JS_FAST_MS ? `on the CPU: native code or a collection — it ran ${ranS(pendingRun)} of them`
+    : pendingRun ? `it ran ${ranS(pendingRun)} of them: JavaScript off the CPU or native code, not known` : 'its run since unread: JavaScript off the CPU or native code, not known');
+  if (pendingMs >= NO_ANSWER_MS) parts.push(pendingState === 'asleep' ? `asleep in the kernel since it was asked ${secs(pendingMs)} s ago${pendingKernel ? ` (${pendingKernel})` : ''}` : `no JavaScript answered for ${secs(pendingMs)} s (${pendingWhy()})`);
   else if (js.length) parts.push(`JavaScript: ${js[js.length - 1].words} [${js.length} of ${samples.length} samples]`);
   else if (samples.length) parts.push(`no JavaScript at the instant asked: ${samplesWords(samples)}`);
   else if (unsampled) parts.push(`not sampled (${UNSAMPLED[unsampled] || unsampled})`);
@@ -1099,7 +1151,7 @@ function profileLine(p) {
     (p.notSampledPct && p.notSampledWords ? ` — ${p.notSampledWords}` : '') + (p.tooLarge ? ' — its frames could not be kept (too large)' : '');
 }
 
-module.exports = { runtimeIdsOf, RUNTIME_IDS_WORDS, partsOf, PART_SHARE, waitedMuch, RUNNING_KERNEL_WORDS, WOKE_WORDS, unseenWhy, unsampledWords, cutWords,
+module.exports = { tickOf, askRunOf, lateWords, LATE_KEY, SCHED_TICK_MS, runtimeIdsOf, RUNTIME_IDS_WORDS, partsOf, PART_SHARE, waitedMuch, RUNNING_KERNEL_WORDS, WOKE_WORDS, unseenWhy, unsampledWords, cutWords,
   profileOf, profileLine, foldProfileBy, sharesOf, heapFillOf, nodeArgv, PROFILE_MS, PROFILE_EVERY_MS, PROFILE_NOTE, PROFILE_HEAP_SHARE, PROFILE_KEEP, PROFILE_TOP, PROFILE_WORD_MAX,
   PROFILE_STOPPED, PROFILE_STOPPED_ANY, PROFILE_UNSAMPLED, PROFILE_UNSAMPLED_ANY, PROFILE_REFUSED, PROFILE_REFUSED_ANY, STOPPED_LATE_SHARE, STOPPED_RUN_SHARE, HOOK_KEY, ASK_WORDS, OUTSIDE_WORDS,
   frameOf, frameText, frameLoc, parseSample, sampleOf, instrumentTrim, INSTRUMENT_FILES, SYNC_FS_URL, stringFrame, spelledIn, repoFrame, chainWords, keyFrame, keyWords, isDelivery, nodeOwnOf, nodeOwnWords, framesAnswer, NODE_OWN, SAMPLE_FRAMES, HELPER_MODULE, sampleExpr, codeOf, thrownOf, stepRefusalOf, landedOf, isUnseenHold, isHoldOf, isGapHold, insideOf, notInsideWords,
