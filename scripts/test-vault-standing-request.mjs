@@ -1183,5 +1183,57 @@ console.log('㉟ B-a14b (主开发 r542): AN END STAYS SAID WHILE THIS CONVERSAT
   ok(per.pausedForA && per.endedA.length === 0, `㉟ RED control: the end hidden by the entry's switch alone (the release) ⇒ A reads no end while it cannot use the entry — ${JSON.stringify(per)}`, per);
 }
 
+console.log('㊱ B-0830 U3a follow (主开发 r5987 (2)): THE USE LAW\'s GATE on the runnable list — a key file\'s public facts ride ONLY for an entry the caller may use now');
+await leg('㊱ derived gate', async () => {
+  // an OpenSSH key MADE AT RUN TIME (node's crypto; r5838 (5)) — its public half, its private section random bytes
+  const u32 = (x) => { const b = Buffer.alloc(4); b.writeUInt32BE(x); return b; };
+  const sstr = (x) => { const b = Buffer.isBuffer(x) ? x : Buffer.from(String(x), 'latin1'); return Buffer.concat([u32(b.length), b]); };
+  const keyOf = () => {
+    const { publicKey } = crypto.generateKeyPairSync('ed25519');
+    const blob = Buffer.concat([sstr('ssh-ed25519'), sstr(Buffer.from(publicKey.export({ format: 'jwk' }).x, 'base64url'))]), priv = crypto.randomBytes(160);
+    const body = Buffer.concat([Buffer.from('openssh-key-v1\0', 'latin1'), sstr('none'), sstr('none'), sstr(Buffer.alloc(0)), u32(1), sstr(blob), sstr(priv)]);
+    const A = ['OPENSSH', 'PRIVATE', 'KEY'].join(' ');
+    return { pem: Buffer.from([`-----BEGIN ${A}-----`, ...body.toString('base64').match(/.{1,70}/g), `-----END ${A}-----`, ''].join('\n'), 'latin1'), privB64: priv.toString('base64') };
+  };
+  const OTHER = 'cid-other-gate-2', SHARED = 'cid-shared-gate-3', STRANGER = 'cid-stranger-gate-4';
+  const scene = async (doorMod) => {
+    const w = await world({ doorMod });
+    const own = `agent:${CID}/deploy-key`, K1 = keyOf(), K2 = keyOf();
+    const p1 = await w.vault.agentFilePut(own, K1.pem, { filename: 'id_ed25519', actor: CID });
+    const f2 = 'keyfile:' + crypto.randomBytes(5).toString('hex');
+    const p2 = await w.vault.filePut(f2, K2.pem, { filename: 'shared_key', prov: 'uploaded', label: 'Shared key' });
+    const id2 = `secrets:${f2}#file`, ref2 = `vault://secrets/${f2}/file`, ownRef = `vault://secrets/${own}/file`;
+    const replies = [];
+    const factsOf = (cid, ref) => { const l = w.door.runnableFor(w.caller(cid, cid)); replies.push(JSON.stringify(l)); const dec = (r) => { try { return decodeURIComponent(String(r || '')); } catch { return String(r || ''); } }; const e = ((l && l.entries) || []).find((x) => dec(x.ref) === dec(ref)); return e ? (e.derived ? 'facts' : 'listed') : 'absent'; };
+    const out = { put: !!(p1.ok && p2.ok) };
+    out.own = factsOf(CID, (p1 && p1.ref) || ownRef);   // (i) the entry's own conversation (its own short reference, as the put answered it)
+    const q = w.door.request({ caller: w.caller(OTHER, OTHER), entry: ref2, purpose: 'deploy with it', command: 'git push', cwd: w.work });
+    const a = q && q.askId ? w.door.answerRequest(q.askId, { answer: '8h', reauthed: true }) : null;
+    out.timed = a && a.ok ? factsOf(OTHER, ref2) : `no grant (${JSON.stringify(a || q).slice(0, 80)})`;   // (ii) a timed grant
+    w.door.setRunnable({ id: id2, on: true, reauthed: true });
+    w.useGrants.addMember(id2, { kind: 'conversation', key: SHARED, name: 'Shared one' }, { hosts: ['git.example.test'], source: 'owner' });
+    out.shareOn = factsOf(SHARED, ref2);   // (iii) a standing share with the switch on
+    w.door.setRunnable({ id: id2, on: false, reauthed: true });
+    out.shareOff = factsOf(SHARED, ref2);   // (iv) the same share, the switch off (paused)
+    out.stranger = factsOf(STRANGER, ref2);   // (v) another conversation, no grant
+    w.useGrants.revoke(id2, `conversation:${SHARED}`);
+    out.revoked = factsOf(SHARED, ref2);   // (vi) after a revoke
+    // THE LEAK SEARCH over every reply of the list: neither key's private section (its base64, every 16 characters) in any
+    const leakIn = (texts) => texts.filter((t) => [K1.privB64, K2.privB64].some((pv) => { for (let i = 0; i + 16 <= pv.length; i += 4) if (String(t).includes(pv.slice(i, i + 16))) return true; return false; })).length;
+    out.leaks = leakIn(replies);
+    out.control = leakIn(['planted ' + K2.privB64.slice(24, 64)]);
+    return out;
+  };
+  const real = await scene(DOOR);
+  ok(real.put && real.own === 'facts' && real.timed === 'facts' && real.shareOn === 'facts', '㊱a the public facts ride for an entry the caller MAY use now — its own entry, a timed grant, a standing share with the switch on', real);
+  ok(real.shareOff !== 'facts' && real.stranger !== 'facts' && real.revoked !== 'facts', '㊱b … and never otherwise — the same share with the switch off (paused), another conversation with no grant, after a revoke (the grant is the boundary)', real);
+  ok(real.leaks === 0 && real.control === 1, '㊱c the list\'s every reply carries neither key\'s private section — CONTROL: the same search finds a planted piece', { leaks: real.leaks, control: real.control });
+  const { mutantCopies } = await import('./mutant-copy.mjs');
+  const MCg = mutantCopies('vsr-u3a-gate', REPO), DSRCg = fs.readFileSync(path.join(REPO, 'src/server/vault-run-door.js'), 'utf8');
+  const noPause = MCg.load('src/server/vault-run-door.js', anchored(DSRCg, 'row.file && row.file.derived && !paused && (owns(ref)', 'row.file && row.file.derived && (owns(ref)', 'test-vault-standing-request ㊱ the gate without «not paused»'), 'u3a-nopause');
+  const red = await scene(noPause);
+  ok(red.shareOff === 'facts', '㊱ RED control: the gate without its «not paused» term hands the public facts to the PAUSED share (the leg above refuses it)', red);
+});
+
 console.log(`\n${fail ? 'FAILED' : 'ALL PASS'} (${pass} passed, ${fail} failed)`);
 process.exit(fail ? 1 : 0);

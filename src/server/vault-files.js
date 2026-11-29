@@ -226,7 +226,7 @@ function create({ dataDir, opMs = OP_MS, log = console, randomId = () => crypto.
 }
 
 /** DERIVED PUBLIC FACTS of a FILE (B-0830 U3a, the owner's D2 of 2026-11-03, design q-058 §2): header reads only — PURE
- *  src/vault-file.js opensshPublicOf + node:crypto, never an unseal, never a child. An OpenSSH key (encrypted or not: the format
+ *  src/vault-file.js opensshParse (ONE parse, bounded by its public section's own end) + node:crypto, never an unseal, never a child. An OpenSSH key (encrypted or not: the format
  *  keeps its public half in clear) ⇒ its public line, its SHA256 fingerprint (= ssh-keygen -l) and its type; a certificate ⇒ the
  *  FIRST certificate's subject, issuer, notAfter (ISO) and its SHA-256 fingerprint; a classic PEM / PKCS#8 private key ⇒
  *  { derivable: false } (its public half is not in its header). Anything else ⇒ null. Every value passes the pin
@@ -235,21 +235,27 @@ function create({ dataDir, opMs = OP_MS, log = console, randomId = () => crypto.
 function derivedOf(bytes) {
   const buf = Buffer.isBuffer(bytes) ? bytes : null;
   if (!buf) return null;
-  let d = null;
   const kind = VF.kindOf(buf);
   const head = buf.subarray(0, 64 * 1024).toString('latin1');
   if (kind === 'ssh-key') {
-    const p = VF.opensshPublicOf(buf);
-    d = p ? { keyType: p.keyType, publicKey: `${p.keyType} ${p.publicBlob}`, fingerprint: 'SHA256:' + crypto.createHash('sha256').update(Buffer.from(p.publicBlob, 'base64')).digest('base64').replace(/=+$/, '') } : { derivable: false };
-  } else if (kind === 'pem' && /^\s*-----BEGIN CERTIFICATE-----/.test(head)) {
+    const p = VF.opensshParse(buf);   // r5987 (a): ONE parse, handed to the pin, its decoded body zeroed on every road
+    try {
+      if (!p) return { derivable: false };
+      const d = { keyType: p.keyType, publicKey: `${p.keyType} ${p.publicBlob}`, fingerprint: 'SHA256:' + crypto.createHash('sha256').update(Buffer.from(p.publicBlob, 'base64')).digest('base64').replace(/=+$/, '') };
+      return VF.derivedLeakOf(d, buf, p) === null ? d : { derivable: false };
+    } finally { if (p) p.body.fill(0); }
+  }
+  if (kind !== 'pem') return null;   // r5987: a generic file (a JSON that holds a key inside) derives nothing and says nothing of it
+  let d = { derivable: false };   // r5885: EVERY PEM file stored from now carries its facts or «not derivable», so a PEM row with none is one stored before
+  if (/^\s*-----BEGIN CERTIFICATE-----/.test(head)) {
     try {
       const c = new crypto.X509Certificate(buf);
       const at = new Date(c.validTo);
       const line = (x) => String(x || '').split('\n').join(', ').slice(0, 300);
       d = { subject: line(c.subject), issuer: line(c.issuer), notAfter: Number.isFinite(at.getTime()) ? at.toISOString() : null, fingerprint: 'SHA256:' + String(c.fingerprint256 || '') };
     } catch { d = { derivable: false }; }
-  } else if (kind === 'pem' || /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----/.test(head)) d = { derivable: false };   // r5885: EVERY key or PEM file stored from now carries its facts (or «not derivable»), so a row with none is one stored before
-  return d && VF.derivedLeakOf(d, buf) === null ? d : (d ? { derivable: false } : null);
+  }
+  return VF.derivedLeakOf(d, buf, null) === null ? d : { derivable: false };
 }
 
 module.exports = { create, MAGIC, derivedOf };   // derivedOf: B-0830 U3a (the engine's filePut asks it)

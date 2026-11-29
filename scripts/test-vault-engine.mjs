@@ -1654,7 +1654,8 @@ console.log('S  B-0830 U3a: a key file\'s PUBLIC facts from its header (no unsea
   }
   const fpOf = (blob) => 'SHA256:' + crypto.createHash('sha256').update(blob).digest('base64').replace(/=+$/, '');   // = ssh-keygen -l (src/ssh-key.js's own formula)
   const plain = keyOf(), enc = keyOf({ encrypted: true });
-  const p1 = VF.opensshPublicOf(plain.pem), p2 = VF.opensshPublicOf(enc.pem);
+  const pubOf = (pem) => { const p = VF.opensshParse(pem); if (!p) return null; p.body.fill(0); return { keyType: p.keyType, publicBlob: p.publicBlob }; };   // the ONE parse, its body zeroed
+  const p1 = pubOf(plain.pem), p2 = pubOf(enc.pem);
   ok(p1 && p1.keyType === 'ssh-ed25519' && p1.publicBlob === plain.blob.toString('base64') && p2 && p2.publicBlob === enc.blob.toString('base64'), 'the PURE header read: an OpenSSH key\'s public blob and type — an encrypted one\'s too (the format keeps its public half in clear)', J({ p1, p2 }));
   const d1 = VFS.derivedOf(plain.pem), d2 = VFS.derivedOf(enc.pem);
   ok(d1 && d1.publicKey === `ssh-ed25519 ${plain.blob.toString('base64')}` && d1.fingerprint === fpOf(plain.blob) && d1.keyType === 'ssh-ed25519' && d2 && d2.fingerprint === fpOf(enc.blob),
@@ -1685,7 +1686,7 @@ console.log('S  B-0830 U3a: a key file\'s PUBLIC facts from its header (no unsea
   ok(VF.derivedLeakOf({ publicKey: 'ssh-ed25519 ' + firstBody }, plain.pem) !== null && VF.derivedLeakOf(d1, plain.pem) === null && VF.derivedLeakOf(d2, enc.pem) === null,
     'THE PIN: a derived value holding a LINE of the file is caught (its RED control); the real derivations hold none');
   const bodyOf = (pem) => Buffer.from(pem.toString('latin1').split('\n').slice(1, -2).join(''), 'base64');
-  const pb = bodyOf(plain.pem), privB64 = pb.subarray(pb.indexOf(plain.blob) + plain.blob.length).toString('base64');
+  const pb = bodyOf(plain.pem), privB64 = pb.subarray(pb.indexOf(plain.blob) + plain.blob.length + 4).toString('base64');   // r5987 (1): the private section from ITS offset (after its own length word), as the parser takes it
   ok(VF.derivedLeakOf({ fingerprint: 'SHA256:' + privB64.slice(40, 83) }, plain.pem) !== null && VF.derivedLeakOf({ subject: 'CN=' + privB64.slice(100, 140) }, plain.pem) !== null,
     'RED CONTROL: 16 characters of the private section\'s base64 in any derived value are caught');
   const ecBlob = Buffer.concat([sstr('ecdsa-sha2-nistp256'), sstr('nistp256'), sstr(Buffer.concat([Buffer.from([4]), crypto.randomBytes(64)]))]);
@@ -1693,6 +1694,25 @@ console.log('S  B-0830 U3a: a key file\'s PUBLIC facts from its header (no unsea
   ok(dEc && dEc.publicKey === `ecdsa-sha2-nistp256 ${ecBlob.toString('base64')}` && dEc.fingerprint === fpOf(ecBlob) && dEc.derivable !== false, 'an encrypted ECDSA key (its public blob aligned in the file\'s base64) still derives its public line, accepted by identity', J(dEc));
   const shaped = (VF.publicFactsOf({ name: 'k', size: 64, kind: 'ssh-key', derived: { publicKey: 'not a key line', fingerprint: 'SHA256:short', subject: 'a\nb', issuer: 'x\ny', keyType: 'ssh-ed25519' } }) || {}).derived;   // the facts a reader sees
   ok(shaped && shaped.keyType === 'ssh-ed25519' && !('publicKey' in shaped) && !('fingerprint' in shaped) && !('subject' in shaped) && !('issuer' in shaped), 'the facts a reader sees (publicFactsOf): each value by its TYPE\'S SHAPE (a public line, a fingerprint, one subject or issuer line, an ISO date) — anything else dropped', J(shaped));
+  // 主开发 r5987 (1): THE PARSER's BOUND IS THE PUBLIC SECTION's OWN END — a file MADE AT RUN TIME whose blob length word covers the
+  // private section that follows it derives NOTHING; RED: the parser without the bound puts the private bytes in the public line
+  const craftPriv = crypto.randomBytes(120);
+  const craftBlob = Buffer.concat([plain.blob, u32(craftPriv.length), craftPriv]);   // the blob's length word swallows the private string
+  const craftBody = Buffer.concat([Buffer.from('openssh-key-v1\0', 'latin1'), sstr('none'), sstr('none'), sstr(Buffer.alloc(0)), u32(1), sstr(craftBlob)]);
+  const crafted = Buffer.from([`-----BEGIN ${ARMOR}-----`, ...craftBody.toString('base64').match(/.{1,70}/g), `-----END ${ARMOR}-----`, ''].join('\n'), 'latin1');
+  const dCraft = VFS.derivedOf(crafted);
+  ok(VF.opensshParse(crafted) === null && dCraft && dCraft.derivable === false && !('publicKey' in dCraft), 'r5987 (1): a blob whose length word swallows the private section is NO public half — nothing is derived (the bound: the private section closes the body exactly)', JSON.stringify(dCraft));
+  const { mutantCopies: mcS } = await import('./mutant-copy.mjs');
+  const MS = mcS('vault-file-u3a-follow', REPO), VSRC = fs.readFileSync(path.join(REPO, 'src/vault-file.js'), 'utf8');
+  const noBound = MS.load('src/vault-file.js', anchored(VSRC, '  if (pl === null || pl <= 0 || off + pl !== body.length) return no();\n', '', 'test-vault-engine S the public section\'s bound'), 'nobound');
+  const leaked = noBound.opensshParse(crafted);
+  ok(!!leaked && Buffer.from(leaked.publicBlob, 'base64').includes(craftPriv), 'RED control: the parser without the bound puts the private bytes INTO the public line (and its pin, reading the private section after it, sees none)', !!leaked);
+  if (leaked) leaked.body.fill(0);
+  // r5987 (3): THE PIN FAILS CLOSED — a file that is not strict UTF-8 is read byte for byte, never «no leak»; RED: the release's skip
+  const latin = Buffer.concat([Buffer.from('a line of a key file that is long enough\n', 'latin1'), Buffer.from([0xff, 0xfe, 0x0a])]);
+  ok(VF.derivedLeakOf({ subject: 'CN=a line of a key file that is long enough' }, latin) !== null, 'r5987 (3): the pin FAILS CLOSED — a derived value holding a line of a file that is not UTF-8 is caught (read byte for byte)');
+  const openPin = MS.load('src/vault-file.js', anchored(VSRC, "  const text = textOf(buf) ?? buf.toString('latin1');", "  const text = textOf(buf); if (text === null) return null;", 'test-vault-engine S the pin\'s closed fail'), 'openpin');
+  ok(openPin.derivedLeakOf({ subject: 'CN=a line of a key file that is long enough' }, latin) === null, 'RED control: the pin that skips a file which is not UTF-8 answers «no leak» for that very value');
   // the engine: derived at put, carried in the FILE's facts to secretNames and the inventory row (public facts)
   const d = path.join(ROOT, 'file-derived'); fs.mkdirSync(d, { recursive: true });
   const frames = [], logged = [];

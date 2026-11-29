@@ -57,7 +57,7 @@ export function fileExtras(row) {
     }
     if (d.subject) {
       const ends = d.notAfter ? Date.parse(d.notAfter) : NaN;
-      dv.append(mk('span', 'vw-file-subject', d.subject), ...(d.issuer ? [mk('span', 'vw-file-meta', t('issued by {issuer}', { issuer: d.issuer }))] : []),
+      dv.append(mk('span', 'vw-file-subject', d.subject), ...(d.issuer ? [mk('span', 'vw-file-meta', t('issued by {issuer}', { issuer: d.issuer }))] : []), ...(d.fingerprint ? [mk('span', 'vw-file-fp', d.fingerprint)] : []),   // r5987 (c): a certificate's fingerprint, drawn as a key's is
         ...(Number.isFinite(ends) ? [mk('span', 'vw-file-meta', ends < Date.now() ? t('it ended {date}', { date: stampAt(ends, { words: true }) }) : t('it ends {date}', { date: stampAt(ends, { words: true }) }))] : []));
     }
     box.append(dv);
