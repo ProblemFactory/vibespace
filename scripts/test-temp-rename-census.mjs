@@ -142,8 +142,13 @@ const FAMILIES = {
   sample: { verdict: 'named', classes: ['unsynced'], why: 'a READING of a live run, written again every 2 s while the job is over half its memory bound (data/bin/job-wrapper.js pressure.json; B-bcb8\'s first unit): read only to judge how a run that left no exit record ended (src/jobs.js _ctlJson reads a torn one as none) — after a power loss no sample is the environment\'s end, which the run\'s end then is' },
   refresh: { verdict: 'named', classes: ['unsynced'], why: 'a record REWRITTEN UNCHANGED only to move its file\'s time, a time a reader takes as a fact (the statusline\'s slot-state prune: the oldest by mtime go first): what it holds is synced when it changes (B-bcb8 unit D); a sync at every observation is never asked (主开发 r5214: the statusline runs in every conversation, and a data folder on a network file system pays each sync in full) — a torn refresh empties it as at the release' },
   'live-record': { verdict: 'named', classes: ['unsynced'], why: 'a record of a LIVE run only, read while it runs (the install slot\'s pid record: the launcher\'s 10 s wait, a follow and installState judge the run by it): after a power cut the run is gone, and an empty or torn record reads as no live run; a sync of it would sit inside that wait (a whole-system sync on uutils), so none is asked (B-bcb8 unit D)' },
-  region: { verdict: 'owed', row: 'B-bcb8', classes: ['unsynced'], why: 'a file written by a command string the hub hands a child, or by a tool under data/bin, through its own temp + rename with no sync (judged in B-bcb8\'s first unit): after a power loss its name can point at an empty file, and each row says what that costs. Unit C of the row: the person\'s copies on another machine and the design file there (the command\'s own copy; the «person» family\'s cross-machine copy is the hub\'s local road), agy\'s conversation modes and the link beside its pictures' },
+  // «region» RETIRED (row B-bcb8, lane bl-scratch, 主开发 r6193): its last site is cured — B-bcb8's slices TOGETHER cured every file a
+  // command string or a data/bin tool writes through its own temp + rename with no sync (each slice alone left one), so no file holds a
+  // site of it and no row names it: it leaves this table (the regions' other owed sites stay counted in REGION_OWED_MAX). Its words
+  // live on as REGION_RETIRED below, carried by section ④b's planted controls, so they still prove what they proved.
 };
+// the retired family «region» (row B-bcb8, 主开发 r6193) — kept ONLY for section ④b's planted controls, which carry it themselves
+const REGION_RETIRED = { verdict: 'owed', row: 'B-bcb8', classes: ['unsynced'], why: 'a file written by a command string the hub hands a child, or by a tool under data/bin, through its own temp + rename with no sync (judged in B-bcb8\'s first unit): after a power loss its name can point at an empty file, and each row says what that costs. Unit C of the row: the person\'s copies on another machine and the design file there (the command\'s own copy; the «person» family\'s cross-machine copy is the hub\'s local road), agy\'s conversation modes and the link beside its pictures' };
 
 /** The census's verdict over its sites: rows matched by (file, class, scope), one scope per site. */
 export function judge(sites, rows, families = FAMILIES, { stated = false } = {}) {   // stated: the class is the ROW's (a «mv» in a command string), its sync read
@@ -673,23 +678,24 @@ console.log('④ the two diagnostics judged «derived»: their readers — a tor
 console.log('④b the regions\' judging, controlled (PURE, planted texts through the census\'s own readers; each control names what it planted)');
   const P = 'src/zz-plant.js', plant = (body) => mvSites(P, `function k() { return '${body}'; }`);
   const rows = [[P, 'unsynced', 'region', 'planted', 'k | mv -f "$t" "$d"; mv "$a" "$b"'], [P, 'move', 'move', 'planted', 'k | mv "$a" "$b"']];
-  const torn = plant('cat > "$t" && mv -f "$t" "$d"; mv "$a" "$b"'), J0 = judge(torn, rows, FAMILIES, { stated: true });
-  const cured = plant('cat > "$t" && sync -- "$t" && mv -f "$t" "$d"; mv "$a" "$b"'), J1 = judge(cured, rows, FAMILIES, { stated: true });
+  const F4B = { ...FAMILIES, region: REGION_RETIRED };   // the controls carry the retired family themselves (r6193): the tree's table no longer holds it
+  const torn = plant('cat > "$t" && mv -f "$t" "$d"; mv "$a" "$b"'), J0 = judge(torn, rows, F4B, { stated: true });
+  const cured = plant('cat > "$t" && sync -- "$t" && mv -f "$t" "$d"; mv "$a" "$b"'), J1 = judge(cured, rows, F4B, { stated: true });
   const witness = cured.find((x) => x.scope === rows[0][4]);
   ok(J0.noRow.length + J0.extra.length + J0.gone.length === 0 && J0.owed === 1 && !!witness && witness.synced === true && J1.noRow.length === 1 && J1.noRow[0] === witness && J1.gone.length === 1 && J1.gone[0].family === 'region' && J1.owed === 0,
     'CONTROL (the natural cure): a sync put in front of an UNCHANGED «mv» — the same words, its sync read — is red on ITS row (no row takes a synced site, its unsynced row is gone), the «move» beside it untouched, the owed count 1 → 0', { J0, J1, witness });
   const two = [[P, 'unsynced', 'region', 'planted', 'k | mv -f "$S/a" "$D/a" && mv -f "$S/b" "$D/', 'k | mv -f "$S/b" "$D/b"']];
-  const oneSync = plant('tar -x -C "$S" && sync -f "$S" && mv -f "$S/a" "$D/a" && mv -f "$S/b" "$D/b"'), J1b = judge(oneSync, two, FAMILIES, { stated: true });
-  ok(judge(plant('tar -x -C "$S" && mv -f "$S/a" "$D/a" && mv -f "$S/b" "$D/b"'), two, FAMILIES, { stated: true }).owed === 2 && oneSync.length === 2 && oneSync.every((x) => x.synced) && J1b.noRow.length === 2 && J1b.gone.length === 2 && J1b.gone.every((g) => g.family === 'region' && g.missing === 1) && J1b.owed === 0,
+  const oneSync = plant('tar -x -C "$S" && sync -f "$S" && mv -f "$S/a" "$D/a" && mv -f "$S/b" "$D/b"'), J1b = judge(oneSync, two, F4B, { stated: true });
+  ok(judge(plant('tar -x -C "$S" && mv -f "$S/a" "$D/a" && mv -f "$S/b" "$D/b"'), two, F4B, { stated: true }).owed === 2 && oneSync.length === 2 && oneSync.every((x) => x.synced) && J1b.noRow.length === 2 && J1b.gone.length === 2 && J1b.gone.every((g) => g.family === 'region' && g.missing === 1) && J1b.owed === 0,
     'CONTROL (one sync for several): a sync put once in front of two unchanged «mv» reads for both — both are red on their row, the owed count 2 → 0', { oneSync, J1b });
   const synced = [[P, 'synced', 'self-synced', 'planted', 'k | mv -f "$t" "$d"']];
-  const kept = judge(plant('install x "$t" && sync -- "$t" && mv -f "$t" "$d"'), synced, FAMILIES, { stated: true });
-  const lost = plant('install x "$t" && mv -f "$t" "$d"'), J2 = judge(lost, synced, FAMILIES, { stated: true });
+  const kept = judge(plant('install x "$t" && sync -- "$t" && mv -f "$t" "$d"'), synced, F4B, { stated: true });
+  const lost = plant('install x "$t" && mv -f "$t" "$d"'), J2 = judge(lost, synced, F4B, { stated: true });
   ok(kept.noRow.length + kept.gone.length === 0 && lost.length === 1 && lost[0].synced === false && J2.noRow.length === 1 && J2.noRow[0] === lost[0] && J2.gone.length === 1 && J2.gone[0].family === 'self-synced',
     'CONTROL (a sync taken away): a self-synced «mv» whose sync is gone reads unsynced and is red on its row', { kept, J2 });
-  const J3 = judge(torn, [[P, 'unsynced', 'self-synced', 'planted', rows[0][4]], rows[1]], FAMILIES, { stated: true });
+  const J3 = judge(torn, [[P, 'unsynced', 'self-synced', 'planted', rows[0][4]], rows[1]], F4B, { stated: true });
   ok(J3.badFamily.length === 1 && J3.badFamily[0].scope === rows[0][4] && J3.badFamily[0].cls === 'unsynced', 'CONTROL: an unsynced «mv» put in a self-synced family is red (that family admits synced only)', J3.badFamily);
-  const more = mvSites(P, `function k() { const n = 'cp y "$u" && mv "$u" "$v"'; return 'cat > "$t" && mv -f "$t" "$d"; mv "$a" "$b"'; }`), J4 = judge(more, rows, FAMILIES, { stated: true });
+  const more = mvSites(P, `function k() { const n = 'cp y "$u" && mv "$u" "$v"'; return 'cat > "$t" && mv -f "$t" "$d"; mv "$a" "$b"'; }`), J4 = judge(more, rows, F4B, { stated: true });
   ok(J4.noRow.length === 1 && J4.noRow[0].scope === 'k | mv "$u" "$v"' && J4.gone.length === 0, 'CONTROL: a new «mv» in a judged scope, with its own words, has no row (the judged ones beside it keep theirs)', J4);
   // data/bin, planted through the census's own reader (binSitesOf): a node tool's unsynced rename has no row; a shell script's
   // text is no JavaScript tool (read as none)
