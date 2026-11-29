@@ -27,6 +27,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
 
 export const RUN_RECORD = '.vs-run.json';
 export const RUN_RECORD_VERSION = 1;
@@ -127,6 +128,47 @@ export function runOwnerState(rec, { procRoot = '/proc', bootId = machineBootId(
 // and affected-model.mjs in the harness the reach model derives — test-reach-model red, and every ci.mjs change (the fast cap's
 // arithmetic, nearly every pick) would have selected every heavy suite. ONE implementation, here; ci.mjs imports and re-exports
 // it; test-reach-model pins that no harness file names the gate's tooling.
+// THE PRODUCT's OWN UNDER THE TEMP FOLDER (主开发 r5981, lane bl-vault — found by lane bl-browser-a reading our gates «as the same
+// user as a real hub»): EVERY name the product builds under the temp folder with the scratch prefix is a ROW here — the ONE list the
+// gate's reaper (scripts/ci.mjs: a process rooted only there is never a candidate) and its dir sweep (scripts/scratch.mjs
+// SCRATCH_SWEEP.production: such a folder is never reaped) BOTH read, never two copies; test-ci-gate-reaper's census reads the
+// product's own sources and turns red on a name in no row (a third cannot appear unseen). `prefix`: the literal the product writes;
+// `name`: the folder's whole basename; `file`: where. The product's own SWEEPERS' prefixes come from src/temp-sweepers.js (its ROWS,
+// never copied here), and such a folder is the product's only when it holds the product's owner mark (src/owner-mark.js OWNER_FILE,
+// its first file): «a folder of the name with NO mark is not the product's» — a suite's (the 525 `vs-vault-run-<pid>` leftovers of
+// r5870 hold none), another program's — and stays the sweep's to judge
+const reqP = createRequire(import.meta.url);
+const SWEEPER_ROWS = reqP('../src/temp-sweepers.js').ROWS;   // PURE, no require (scratch.mjs reads it already: no new reach)
+// the owner mark's file name, as src/owner-mark.js OWNER_FILE names it — carried, never required here (that module requires
+// src/proc-identity.js, which every suite loading this harness would then reach); test-ci-gate-reaper pins the two equal
+export const PRODUCT_OWNER_FILE = '.owner';
+const OWNER_FILE = PRODUCT_OWNER_FILE;
+const escRe = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+export const PRODUCT_TMP_NAMES = Object.freeze([
+  { prefix: 'vs-ab-', name: /vs-ab-(?:\d+|u)/, file: 'src/browser-profiles.js', what: "the agent browser's socket folder (socketDirDecision's long-home remedy; AGENT_BROWSER_SOCKET_DIR)" },
+  { prefix: 'vs-dev-', name: /vs-dev-(?:\d+|u)/, file: 'src/sock-path.js', what: "the device agent's socket folder (sock-path's tmp rung)" },
+  { prefix: 'vs-cm-', name: /vs-cm-(?:\d+|u)/, file: 'src/hosts.js', what: "ssh connection sharing's control folder (a ControlMaster's ControlPath)" },
+  { prefix: 'vs-mounts-', name: /vs-mounts-(?:\d+|u)/, file: 'src/mount-argv.js', what: "the mounts' rc socket folder (rclone's --rc-addr; mount-argv's tmp rung)" },
+  { prefix: 'vs-hotsw-', name: /vs-hotsw-\d+/, file: 'src/claude-oat-probe.js', what: "the hub's own check of a new Claude Code: its run's root" },
+  // made by mkdtemp for ONE act and removed by the path the act holds (src/temp-sweepers.js «NOT ROWS»): a crash's leftover is the product's
+  { prefix: 'vs-agentd-stage-', name: /vs-agentd-stage-[A-Za-z0-9]{6}/, file: 'src/hosts.js', what: "an ssh install's staged token" },
+  { prefix: 'vs-hostkey-', name: /vs-hostkey-[A-Za-z0-9]{6}/, file: 'src/hosts.js', what: "a host key's scan" },
+  { prefix: 'vs-tok-', name: /vs-tok-[A-Za-z0-9]{6}/, file: 'src/spawn/ssh.js', what: "an ssh spawn's token" },
+  { prefix: 'vs-key-', name: /vs-key-[A-Za-z0-9]{6}/, file: 'src/ssh-key.js', what: "an ssh key's making" },
+  { prefix: 'vs-pvtest-', name: /vs-pvtest-[A-Za-z0-9]{6}/, file: 'src/server/provider-test.js', what: "a provider test's folder" },
+  { prefix: 'vs-policy-', name: /vs-policy-[0-9a-f]{8}\.json/, file: 'src/mounts.js', what: "a mount's policy FILE" },
+  ...SWEEPER_ROWS.map((r) => ({ prefix: r.prefix, name: new RegExp(`${escRe(r.prefix)}[A-Za-z0-9._-]+`), file: r.file, what: `a folder of the product's own sweeper (src/temp-sweepers.js ${r.export})`, mark: OWNER_FILE })),
+].map((r) => Object.freeze(r)));
+/** The product's roots by their SHAPE alone (every row with no mark), under `under` (the reaper's and the sweep's /tmp). */
+export const productRootRe = (under = '/tmp', rows = PRODUCT_TMP_NAMES) => new RegExp(`^${escRe(under)}/(?:${rows.filter((r) => !r.mark).map((r) => r.name.source).join('|')})$`);
+export const PRODUCT_ROOT_RE = productRootRe();
+/** A folder of the product by its MARK: a sweeper row's shape AND its owner mark inside (`has(path)`: the caller's existence test —
+ *  the reaper's `exists` seam, the sweep's lstat). → the row, or null. */
+export function productMarkedRow(p, has, rows = PRODUCT_TMP_NAMES) {
+  const s = String(p || ''), base = path.posix.basename(s);
+  const row = rows.find((r) => r.mark && new RegExp(`^(?:${r.name.source})$`).test(base));
+  return row && has(path.posix.join(s, row.mark)) ? row : null;
+}
 export const SCRATCH_ROOT_RE = /^\/tmp\/vs-[A-Za-z0-9._-]+/;   // the built-in shape /tmp/vs-<name> (ci.mjs's reaper essay: candidacy is evidence)
 // B-f397 (lane bl-scratch, 2026-11-17): SCRATCH ROOTS OUTSIDE /tmp/vs-*, BY CONFIGURATION. An acceptance run on a lanes box boots
 // its scratch hubs and Chromes inside its own worktree (`…/wt-accept-<lane>/.rev-shell/`, `…/.chrome-<n>/`), never under /tmp/vs-*:

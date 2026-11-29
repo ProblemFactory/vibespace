@@ -11,6 +11,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { SCRATCH_SWEEP, removeOwnTree } from './scratch.mjs';
+import { productMarkedRow } from './scratch-run.mjs';
 import { readRunRecord, runOwnerState } from './scratch-run.mjs';
 
 export const DIR_STALE_MS = 24 * 60 * 60 * 1000;
@@ -112,6 +113,7 @@ export function sweepScratchDirs({ liveRoots = [], now = Date.now(), dryRun = fa
       let st; try { st = fs.lstatSync(p); } catch { continue; }
       const unit = prefixes.find((x) => x === u), markerOk = unit && unit.marker ? (() => { try { return fs.lstatSync(path.posix.join(p, unit.marker)).isFile(); } catch { return false; } })() : null;
       const facts = { path: p, name, now, liveRoots, prefixes, production, keepList, staleMs, isDir: st.isDirectory(), symlink: st.isSymbolicLink(), markerOk };
+      { const row = st.isDirectory() && !st.isSymbolicLink() ? productMarkedRow(p, (q) => { try { (lstat || fs.lstatSync)(q); return true; } catch { return false; } }) : null; if (row) { res.kept.push({ path: p, why: `a folder of the product (its owner mark: ${row.file})` }); if (verbose) log(`[ci]   keep dir ${p} — a folder of the product`); continue; } }   // r5981: its owner mark makes it the product's
       let v = dirVerdict({ ...facts, mtimeMs: -Infinity });
       if (v.verdict === 'reap') {
         const owner = readOwner(p);

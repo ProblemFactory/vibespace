@@ -23,7 +23,7 @@ import os from 'node:os';
 import { execFileSync, spawnSync } from 'node:child_process';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { stampScratchRun, readRunRecord, runOwnerState, RUN_RECORD } from './scratch-run.mjs';
+import { stampScratchRun, readRunRecord, runOwnerState, RUN_RECORD, PRODUCT_ROOT_RE, PRODUCT_TMP_NAMES } from './scratch-run.mjs';
 const require = createRequire(import.meta.url);
 const { FIXTURE_CWD_PREFIX, TMP_ROOTS, FIXTURE_SID_PREFIX } = require('../src/fixture-guard.js');
 const TEMP_SWEEPERS = require('../src/temp-sweepers.js');   // r1213: the PRODUCT's table of its temp-root sweepers (pure)
@@ -283,6 +283,7 @@ export function scratch(name) {
   // lane H verify r2: `vs-ab-<n>` is the PRODUCT's socket-dir fallback shape (src/browser-profiles.js socketDirDecision),
   // which the scratch reaper (scripts/ci.mjs PRODUCT_ROOT_RE) never judges — a suite minting it would hide from the sweep
   if (name === 'ab') throw new Error('scratch(): "ab" would mint /tmp/vs-ab-<pid> — the product\'s own socket-dir shape; pick another name');
+  { const minted = `${FIXTURE_CWD_PREFIX}${name}-${process.pid}`, row = PRODUCT_TMP_NAMES.find((r) => !r.mark && new RegExp(`^(?:${r.name.source})$`).test(minted)); if (row) throw new Error(`scratch(): "${name}" would mint /tmp/${minted} — the shape of the product's own ${row.what} (${row.file}), which the gate's reaper and sweep spare; pick another name`); }   // r5981: no suite hides under the product's shape
   // r1152 (A — the suites' hygiene) + r1213 (THE CLASS): no suite's folder wears a name a PRODUCT SWEEPER owns — every row of
   // src/temp-sweepers.js (the product's own table of the files that remove folders under the temp root by a name prefix: the
   // vault run door's run folders, the sign-in card's scratch, the token mint's) is refused by READING that table, never a hand
@@ -1323,7 +1324,7 @@ if (CSP_REPORTS_FILE) { process.env[CSP_REPORTS_ENV] = CSP_REPORTS_FILE; process
 export const WORK_ROOT = path.join(TMP_ROOTS[0], `${FIXTURE_CWD_PREFIX}work`);
 export const SCRATCH_SWEEP = Object.freeze({
   prefixes: Object.freeze([Object.freeze({ under: TMP_ROOTS[0], prefix: FIXTURE_CWD_PREFIX }), Object.freeze({ under: WORK_ROOT, prefix: '' }), Object.freeze({ under: '/var/tmp', prefix: NODE_CACHE_PREFIX, nameRe: /^vs-node-(?:v\d+-)?[0-9a-f]{16}(?:\.tmp-[A-Za-z0-9]{6})?$/, marker: 'stamp.json', markerExempt: /\.tmp-/, staleMs: 7 * 24 * 3600e3 }), Object.freeze({ under: '/var/tmp', prefix: 'vs-hv-', nameRe: /^vs-hv-[A-Za-z0-9]{6}$/ })]),   // the suites' own node (B-ba47 A1): by its own shape, a week after its last use (a half-made one by its name); the home-verdict suite's made stand-ins
-  production: Object.freeze([/^\/tmp\/vs-ab-(?:\d+|u)$/, /^\/tmp\/vs-dev-(?:\d+|u)$/, new RegExp(`^${WORK_ROOT.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`)]),
+  production: Object.freeze([PRODUCT_ROOT_RE, new RegExp(`^${WORK_ROOT.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`)]),   // r5981: the product's own BY THE ONE LIST (scripts/scratch-run.mjs), its marked folders judged by the driver
 });
 
 /** `scratch(name)` CREATED and OWNED (B-1d08, 2026-09-29): the directory plus

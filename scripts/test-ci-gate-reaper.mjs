@@ -590,6 +590,86 @@ console.log('\n§9d the directory sweep (B-60d2)');
   const s4 = SW.sweepScratchDirs({ prefixes: [{ under: ms3.fx, prefix: 'vs-' }], production: [], now: LATER + 1000, liveRoots: [], log: (l) => l4.push(l), readOwner: () => null, lstat: ms3.lstat });
   ok(s4.failed.length === 1 && !s4.reaped.length && fs.existsSync(path.join(ms3.mnt, 'inner.txt')) && fs.existsSync(path.join(ms3.unit, 'a.txt')) && l4.some((l) => /^\[ci\] dir sweep: could not reap 1 vs-mnt dir\(s\) — a mount point stands in it: mnt — not removed, left for a person \(the first: /.test(l)), 'r5962: the dir sweep leaves a unit holding a mount point and SAYS it in its family\'s one counted line', l4);
   for (const sc of [ms, ms3]) { fs.chmodSync(path.join(sc.mnt, 'ro'), 0o755); SC.removeOwnTree(sc.unit); }   // this suite's own scenes, the seam gone: removed
+  // r5981 (lane bl-vault, found by lane bl-browser-a): THE GATE's REAPER AND SWEEP NEVER TAKE A FOLDER OR A PROCESS OF THE PRODUCT, AND
+  // THE LIST OF THE PRODUCT's OWN CANNOT FALL BEHIND THE PRODUCT — ONE list (scripts/scratch-run.mjs PRODUCT_TMP_NAMES) both read
+  {
+    const RUN = await import('./scratch-run.mjs'), CI5 = await import('./ci.mjs');
+    ok(RUN.PRODUCT_OWNER_FILE === createRequire(import.meta.url)('../src/owner-mark.js').OWNER_FILE && RUN.PRODUCT_TMP_NAMES.filter((r) => r.mark).every((r) => r.mark === RUN.PRODUCT_OWNER_FILE), 'r5981: the owner mark\'s name the list reads (carried in scripts/scratch-run.mjs) IS src/owner-mark.js OWNER_FILE — a moved mark is red here', RUN.PRODUCT_OWNER_FILE);
+    ok(CI5.PRODUCT_ROOT_RE === RUN.PRODUCT_ROOT_RE && SC.SCRATCH_SWEEP.production[0] === RUN.PRODUCT_ROOT_RE, 'r5981: ONE list — the reaper\'s PRODUCT_ROOT_RE and the sweep\'s production root are the same object, made from PRODUCT_TMP_NAMES (never two copies)');
+    // THE CENSUS: every `vs-…` name in a product source that builds a path under the temp folder is a row, or said not to be a folder
+    const NOT_A_TMP_FOLDER = Object.freeze({
+      'vs-bk-': 'a browser profile backup (src/browser-profiles.js), swept inside ~/.vibespace/browser-profiles — and an agent browser\'s session name under its socket root (src/browser-attach.js), never a folder of the temp root',
+      'vs-bk-00000000': 'the socket name\'s length sample under the agent browser\'s socket root (src/browser-attach.js SOCKET_TAIL_BYTES)',
+      'vs-bp-00000000': 'the same sample\'s namespace name (src/browser-attach.js)',
+      'vs-stop-follow-': 'an interrupt\'s request id (data/bin/chat-wrapper.js), not a path',
+      'vs-wire-probe-': 'src/fixture-guard.js\'s table of a TEST tool\'s HOME prefix it guards by name — a folder the product never makes',
+    });
+    const TMP_TOKEN = /os2?\.tmpdir\(\)|\btmpdir\(\)|['"`]\/tmp\b|\/tmp\/vs-|\btmpBase\b|\bTMP_BASE\b|\bTMPDIR\b|\brunRoot\(\)|mkdtemp/;
+    const VS_TOKEN = /(?<=['"`/])vs-[a-z][a-z0-9]*(?:-[a-z0-9]+)*-?/g;
+    const codeOf = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '').split('\n').map((l) => (/['"`][^'"`\n]*\/\/|:\/\//.test(l) ? l : l.replace(/\/\/.*$/, ''))).join('\n');
+    const census = (files) => {
+      const unknown = [], seen = new Map();
+      for (const [f, text] of files) {
+        const c = codeOf(text); if (!TMP_TOKEN.test(c)) continue;
+        for (const m of c.matchAll(VS_TOKEN)) {
+          const tok = m[0]; if (NOT_A_TMP_FOLDER[tok]) continue;
+          const row = RUN.PRODUCT_TMP_NAMES.find((r) => tok === r.prefix || tok.startsWith(r.prefix));
+          if (row) { if (!seen.has(row.prefix)) seen.set(row.prefix, new Set()); seen.get(row.prefix).add(f); } else unknown.push(`${tok} (${f})`);
+        }
+      }
+      return { unknown: [...new Set(unknown)], seen };
+    };
+    const listed = String(spawnSync('git', ['ls-files', 'server.js', 'src', 'data/bin'], { cwd: REPO, encoding: 'utf8', env: GIT_ENV }).stdout || '').split('\n').filter((f) => f && !f.startsWith('src/lib/') && (/\.(c?js|mjs)$/.test(f) || f.startsWith('data/bin/')));
+    const files = listed.map((f) => { try { const b = fs.readFileSync(path.join(REPO, f)); return b.includes(0) ? null : [f, b.toString('utf8')]; } catch { return null; } }).filter(Boolean);
+    const cs = census(files);
+    const dead = RUN.PRODUCT_TMP_NAMES.filter((r) => !(cs.seen.get(r.prefix) || new Set()).has(r.file)).map((r) => `${r.prefix} (${r.file})`);
+    ok(files.length > 300 && !cs.unknown.length && !dead.length, `r5981 THE CENSUS: every name the product's ${files.length} hub-side sources build under the temp folder with the scratch prefix is a row of the one list (${RUN.PRODUCT_TMP_NAMES.length} rows, each found in its own file) or said not to be a folder`, { unknown: cs.unknown, dead });
+    const planted = census([...files, ['src/zz-planted-root.js', "const d = path.join(os.tmpdir(), `vs-newroot-${process.getuid()}`);\n"]]);
+    ok(planted.unknown.includes('vs-newroot- (src/zz-planted-root.js)'), 'CONTROL: a planted product line making a THIRD folder under the temp folder (vs-newroot-<uid>) turns the census red, by its name and file', planted.unknown);
+    let cmThrew = ''; try { SC.scratch('cm'); } catch (e) { cmThrew = e.message; }
+    ok(/would mint \/tmp\/vs-cm-\d+ — the shape of the product's own ssh connection sharing's control folder/.test(cmThrew), 'r5981: scripts/scratch.mjs refuses to mint a product shape (scratch(\'cm\') ⇒ /tmp/vs-cm-<pid>) — no suite hides under it', cmThrew);
+    // THE REAPER: a product process rooted ONLY in each of the two (and the device's, and a marked sweeper folder) is never a candidate
+    const rootP = mktmp('procroot-r5981');
+    const mkP = (pid, { name, argv, ppid, cwd, env = {}, born = OLD }) => {
+      const d = path.join(rootP, String(pid)); fs.mkdirSync(d);
+      fs.writeFileSync(path.join(d, 'stat'), `${pid} (${name.slice(0, 15)}) S ${ppid} ${pid} ${pid} 0 -1 4194560 0 0 0 0 0 0 0 0 20 0 1 0 12345 0 0`);
+      fs.writeFileSync(path.join(d, 'cmdline'), argv.join('\0') + '\0');
+      fs.writeFileSync(path.join(d, 'environ'), Object.entries(env).map(([k, v]) => `${k}=${v}`).join('\0') + '\0');
+      fs.symlinkSync(cwd, path.join(d, 'cwd')); fs.utimesSync(d, born / 1000, born / 1000);
+    };
+    const home = path.join(HOME_OF_OWNER, 'workspace', 'vibespace');
+    mkP(1, { name: 'systemd', argv: ['/usr/lib/systemd/systemd', '--user'], ppid: 0, cwd: '/' });
+    mkP(951, { name: 'ssh', argv: ['ssh', '-o', 'ControlMaster=auto', '-o', 'ControlPath=/tmp/vs-cm-4242/cm-%C', '-o', 'ControlPersist=600', '-fN', 'host-made-up'], ppid: 1, cwd: home, env: { HOME: HOME_OF_OWNER } });   // a detached ControlMaster
+    mkP(952, { name: 'rclone', argv: ['rclone', 'mount', 'made-up:', '/mnt/made-up', '--rc', '--rc-addr=/tmp/vs-mounts-4242/m1.sock'], ppid: 1, cwd: home, env: { HOME: HOME_OF_OWNER } });   // a mount's daemon
+    mkP(953, { name: 'node', argv: ['node', '/home/cigate-owner/.vibespace/agentd/current/agentd.js', '/tmp/vs-dev-4242/d-0a1b2c3d.sock'], ppid: 1, cwd: home, env: { HOME: HOME_OF_OWNER } });   // the device agent
+    mkP(954, { name: 'node', argv: ['node', 'made-up-tool.js'], ppid: 1, cwd: '/tmp/vs-vault-run-q1w2e3', env: { HOME: HOME_OF_OWNER } });   // a run of the product's vault door, its folder MARKED
+    mkP(955, { name: 'node', argv: ['node', 'made-up-tool.js'], ppid: 1, cwd: '/tmp/vs-vault-run-4242', env: { HOME: HOME_OF_OWNER } });   // the 525's shape: NO mark — not the product's
+    const MARKED = '/tmp/vs-vault-run-q1w2e3';
+    const exists5 = (q) => q === MARKED || q === MARKED + '/.owner';   // a tmp cleaner took every other folder; the marked one stands with its mark
+    const ids5 = (mod) => mod.scratchOrphans({ procRoot: rootP, now: NOW, self: 999999, exists: exists5 }).map((o) => o.pid).sort((a, b) => a - b);
+    const got = ids5(CI5);
+    ok(![951, 952, 953, 954].some((x) => got.includes(x)) && got.includes(955), 'r5981: a ControlMaster rooted in /tmp/vs-cm-<uid>, a mount daemon in /tmp/vs-mounts-<uid>, the device agent in /tmp/vs-dev-<uid> and a run in a MARKED vault-run folder are NEVER candidates (their folders gone or not); the unmarked shape of the 525 still is', got);
+    const CIT = fs.readFileSync(path.join(REPO, 'scripts/ci.mjs'), 'utf8');
+    const IMP = 'SCRATCH_ROOT_RE, PRODUCT_ROOT_RE, productMarkedRow, SCRATCH_ROOTS_ENV,', EXP = 'export { PRODUCT_ROOT_RE };';
+    ok(CIT.includes(IMP) && CIT.includes(EXP), 'CONTROL: the list\'s import and export are in ci.mjs');
+    const relList = M9d.write('scripts/ci.mjs', CIT.replace(IMP, 'SCRATCH_ROOT_RE, productMarkedRow, SCRATCH_ROOTS_ENV,').replace(EXP, 'export const PRODUCT_ROOT_RE = /^\\/tmp\\/vs-ab-(?:\\d+|u)$/;'), 'r5981-release-list');
+    const gotR = ids5(await import(pathToFileURL(relList).href));
+    ok([951, 952, 953].every((x) => gotR.includes(x)), 'RED (the release\'s list: the agent browser\'s shape alone): the ControlMaster, the mount daemon and the device agent are CANDIDATES', gotR);
+    const MARK_NOW = CIT.slice(CIT.indexOf('    const marked = claims.filter('), CIT.indexOf('\n', CIT.indexOf('    if (marked.length)')) + 1);
+    const noMark = M9d.write('scripts/ci.mjs', CIT.replace(MARK_NOW, ''), 'r5981-no-mark');
+    ok(MARK_NOW.length > 80 && ids5(await import(pathToFileURL(noMark).href)).includes(954), 'RED (no read of the owner mark): the run in the MARKED vault-run folder is a candidate');
+    // THE SWEEP: such a folder is never reaped — by its shape (the one list's rows) or by its owner mark; the 525's unmarked shape is
+    const FX5 = mktmp('sweep9d-prod'), mkU = (n, mark) => { const d = path.join(FX5, n); fs.mkdirSync(path.join(d, 'sub'), { recursive: true }); fs.writeFileSync(path.join(d, 'sub', 'f'), 'x'); if (mark) fs.writeFileSync(path.join(d, '.owner'), '{"pid":1}'); return d; };
+    const uCm = mkU('vs-cm-4242'), uMn = mkU('vs-mounts-4242'), uMk = mkU('vs-vault-run-q1w2e3', true), uOld = mkU('vs-vault-run-4242');
+    const sw5 = (mod, production) => { const l = []; const r = mod.sweepScratchDirs({ prefixes: [{ under: FX5, prefix: 'vs-' }], production, now: LATER + 1000, liveRoots: [], log: (x) => l.push(x), readOwner: () => null, dryRun: true }); return { reaped: r.reaped.map((x) => path.basename(x.path)).sort(), l }; };
+    const s5 = sw5(SW, [RUN.productRootRe(FX5)]);
+    ok(JSON.stringify(s5.reaped) === JSON.stringify(['vs-vault-run-4242']), 'r5981: the dir sweep never reaps /…/vs-cm-<uid>, /…/vs-mounts-<uid> (the one list\'s rows) nor a vault-run folder holding its owner mark — the 525\'s unmarked shape it still reaps (a dry run here)', s5);
+    const s5r = sw5(SW, [RUN.productRootRe(FX5, RUN.PRODUCT_TMP_NAMES.filter((r) => r.prefix !== 'vs-cm-' && r.prefix !== 'vs-mounts-'))]);
+    ok(s5r.reaped.includes('vs-cm-4242') && s5r.reaped.includes('vs-mounts-4242'), 'RED (the list without the two rows): both folders are reaped', s5r.reaped);
+    const SWT = fs.readFileSync(path.join(REPO, 'scripts/scratch-sweep.mjs'), 'utf8'), SWMARK = SWT.slice(SWT.indexOf('      { const row = st.isDirectory() && !st.isSymbolicLink() ? productMarkedRow('), SWT.indexOf('\n', SWT.indexOf('      { const row = st.isDirectory() && !st.isSymbolicLink() ? productMarkedRow(')) + 1);
+    const swNoMark = await import(pathToFileURL(M9d.write('scripts/scratch-sweep.mjs', SWT.replace(SWMARK, ''), 'r5981-sweep-no-mark')).href);
+    ok(SWMARK.length > 80 && sw5(swNoMark, [RUN.productRootRe(FX5)]).reaped.includes('vs-vault-run-q1w2e3'), 'RED (the sweep without the owner mark\'s read): the product\'s MARKED folder is reaped');
+  }
   // A CLASS THE SWEEP CANNOT REMOVE IS ONE LINE WITH ITS COUNT (the first folder and its reason), never a line a folder
   const failScene = () => { const fx = mktmp('sweep9d-fail'); for (const n of ['vs-stuck-1', 'vs-stuck-2', 'vs-stuck-3']) fs.mkdirSync(path.join(fx, n, 'sub'), { recursive: true }); return fx; };
   const refuse = () => { throw Object.assign(new Error('EACCES: permission denied, a placed refusal'), { code: 'EACCES' }); };

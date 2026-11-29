@@ -197,7 +197,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createRequire } from 'node:module';
 import { WORK_ROOT, REHOME_PREFIX } from './scratch.mjs';
 import { gitEnvFrom } from './git-env.mjs';
-import { procStat, procBootMs, procBornMs, machineBootId, readRunRecord, runOwnerState, stampScratchRun, SCRATCH_ROOT_RE, SCRATCH_ROOTS_ENV, extraRootPatterns, extraRootRes, passwdHome, scratchRootOf } from './scratch-run.mjs';
+import { procStat, procBootMs, procBornMs, machineBootId, readRunRecord, runOwnerState, stampScratchRun, SCRATCH_ROOT_RE, PRODUCT_ROOT_RE, productMarkedRow, SCRATCH_ROOTS_ENV, extraRootPatterns, extraRootRes, passwdHome, scratchRootOf } from './scratch-run.mjs';
 export { SCRATCH_ROOT_RE, SCRATCH_ROOTS_ENV, extraRootPatterns, passwdHome, scratchRootOf };   // the scratch roots' ONE implementation is scratch-run.mjs's (the reach cure)
 import { sweepScratchDirs, sweepDue, sweepPaceLine } from './scratch-sweep.mjs';
 import { hangReportName, hangReportArgv, askThenKill, readHangReport } from './hang-report.mjs';
@@ -2130,7 +2130,7 @@ export const killedFromOutside = (r) => !!(r && r.signal && OUTSIDE_SIGNALS.incl
 // shape exactly, and AGENT_BROWSER_SOCKET_DIR is a root, so a production daemon and its Chrome were candidates
 // ('scratch dir gone' after a tmp cleaner, 'orphaned' by name when not). That exact shape is excluded here, and
 // scripts/scratch.mjs refuses to mint it (`scratch('ab')`), so no suite can ever hide under it either.
-export const PRODUCT_ROOT_RE = /^\/tmp\/vs-ab-(?:\d+|u)$/;
+export { PRODUCT_ROOT_RE };   // r5981: THE ONE LIST of the product's own (scripts/scratch-run.mjs PRODUCT_TMP_NAMES) — the sweep reads the same
 // B-f397's CONFIGURED ROOTS — SCRATCH_ROOTS_ENV, extraRootPatterns, extraRootRes, passwdHome, scratchRootOf (and SCRATCH_ROOT_RE)
 // live in scripts/scratch-run.mjs since the reach cure (2026-11-20): ONE implementation in the harness's own file, which imports
 // nothing of the gate's; this file imports them (above) and re-exports the public ones, so every caller still asks ci.mjs.
@@ -2398,6 +2398,10 @@ export function judgeScratch({ procRoot = defaultProcRoot(), now = Date.now(), s
     if (skip.has(i.pid)) continue;
     if (i.argv.some((a) => /scripts\/ci\.mjs$/.test(a))) continue; // a gate runner, never a candidate
     const claims = scratchRootClaims(i); if (!claims.length) continue;
+    // r5981: a root that is a folder of the product BY ITS MARK (a product sweeper's shape holding its owner mark — scripts/scratch-run.mjs
+    // productMarkedRow; the shapes alone are PRODUCT_ROOT_RE's, above) is never a candidate's root
+    const marked = claims.filter((c) => productMarkedRow(c.root, (q) => (exists ? exists(q) : fs.existsSync(q))));
+    if (marked.length) { for (const c of marked) claims.splice(claims.indexOf(c), 1); if (!claims.length) { res.spared.push(row(i, marked[0].root, marked[0].via, { why: 'a folder of the product (its owner mark)' })); continue; } }
     // B-ba47 B2 (主开发 2026-11-15 11:17Z item 3: «a suite's own planted names and records reach its own children exactly as on
     // master»): A RE-HOMED SUITE'S HOME IS EVERY CHILD'S. scripts/scratch.mjs runs a suite handed a home outside every temp root
     // on a root of its own (REHOME_PREFIX), stamped with the suite's run so that a hub inheriting it is attributable — and EVERY
