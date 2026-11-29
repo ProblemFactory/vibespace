@@ -334,6 +334,7 @@ export function openExternalEditor(app, filePath, signalPath, sessionId, host) {
           // r2198 law 3: «still trying» — another press on this file or its folder holds it (this pane's own saves never overlap): NOT saved
           if (data && data.code === 'storage_path_trying') throw new Error(t('another press on this file or its folder is still being tried'));
           if (!res.ok && !(data && typeof data.error === 'string')) throw Object.assign(new Error('no reply'), { noReply: true });   // r2411 (2): a reply that is not the hub's own is no reply
+          if (data && data.code === 'write_unknown' && data.params && data.params.incomplete) throw Object.assign(new Error('unknown'), { noReply: true, incomplete: true });   // B-bcb8's save unit: unknown, and the file there may be cut
           if (data && data.code === 'write_unknown') throw Object.assign(new Error('unknown'), { noReply: true });   // r2299 A1/A3: the hub could not know — said as unknown
           if (!res.ok || data.error) throw new Error(data.error ? fsErrorText(data) : `HTTP ${res.status}`);   // B-3b03 follow-up: a refusal in the reader's language
           if (!namesText(data, newContent)) throw Object.assign(new Error('no reply'), { noReply: true });   // r2221 item 6: «saved» names the text it saved; a body that does not is no reply
@@ -357,7 +358,7 @@ export function openExternalEditor(app, filePath, signalPath, sessionId, host) {
           if (saved && ((err && err.code === 'telling_out') || noReply)) { say(t('{name} is saved — the terminal is not told yet; it may still arrive', { name }), 'var(--yellow)'); return; }   // r2299 ★10: the telling's own words
           if (saved) { say(t('{name} is saved, but the terminal was not told — {why}', { name, why }), 'var(--yellow)'); return; }
           // r2222 (4): the page's 45 s guard (or a reply that names no text) — it may still have been saved; the mark stays
-          if (noReply) { say(t('{name}: no reply — it may still have been saved', { name }), 'var(--yellow)'); unknownSpan.style.display = ''; return; }   // r2299 A3: UNKNOWN, never «not saved»; the standing line
+          if (noReply) { say(err && err.incomplete ? t('{name}: no reply — it may still have been saved, or the file there may be incomplete', { name }) : t('{name}: no reply — it may still have been saved', { name }), 'var(--yellow)'); unknownSpan.style.display = ''; return; }   // r2299 A3: UNKNOWN, never «not saved»; the standing line
           // Write failed — keep the editor open with the user's edits instead of tearing down and unblocking Claude with a stale file;
           // B-23e5 (the save law, r1378 (3)): where it is not saved, where the text IS and what to do — the words STAY until the next press
           say(t('{name} is not saved — {why}. Your text is still here, unsaved: save again, or copy it to keep it elsewhere.', { name, why }), 'var(--red)');

@@ -70,7 +70,7 @@ function writeDurable({ fs = nodeFs, file, tmp, data, mode = null, chmod = null,
   } catch (e) { failure = e; }
   try { fs.closeSync(fd); } catch (e) { failure = failure || e; }
   if (!failure) {
-    try { if (chmod != null) fs.chmodSync(temp, chmod); if (gid != null) fs.chownSync(temp, -1, gid); if (typeof unchanged === 'function' && !unchanged()) throw Object.assign(new Error(`${what || nodePath.basename(file)} changed while this save was on its way`), { changed: true }); fs.renameSync(temp, file); } catch (e) { failure = e; }
+    try { if (gid != null) fs.chownSync(temp, -1, gid); if (chmod != null) fs.chmodSync(temp, chmod); if (typeof unchanged === 'function' && !unchanged()) throw Object.assign(new Error(`${what || nodePath.basename(file)} changed while this save was on its way`), { changed: true }); fs.renameSync(temp, file); } catch (e) { failure = e; }
   }
   if (failure) { try { fs.unlinkSync(temp); } catch { /* already gone */ } throw failure; }
   return { synced };

@@ -68,6 +68,7 @@ export function fsErrorText(d) {
   if (d && d.code === 'storage_busy') return t('the file readers are all busy — try again in a moment');
   // r2299 LAW A (src/server/file-writes.js): a write that ended UNKNOWN — it may have been saved (never «not saved»); one the pool shows
   // never started; the read's own «not there» (r2221 ★7)
+  if (d && d.code === 'write_unknown' && d.params && d.params.incomplete) return t('the write did not reply — it may have been saved, or the file there may be incomplete');   // B-bcb8's save unit (r6174 (c)): the field the editors read — an upload is a write too
   if (d && d.code === 'write_unknown') return t('the write did not reply — it may have been saved');
   if (d && d.code === 'write_never_started') return t('it never started');
   // B-6821: a move / a rename on another machine onto a name that stands there — refused by name (src/routes/files.js), in the reader's language

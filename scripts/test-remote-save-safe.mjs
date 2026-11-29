@@ -15,30 +15,36 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { checker } from './lib/check.mjs';
 import { scratch, anchored } from './scratch.mjs';
+import { mutantCopies } from './mutant-copy.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);
 const { ok, report } = checker();
 const RS = require(path.join(REPO, 'src/remote-shell.js')), RF = require(path.join(REPO, 'src/remote-fs.js')), IS = require(path.join(REPO, 'src/install-slot.js'));
 const ROOT = scratch('remote-save-safe');
+const MC = mutantCopies('remote-save-safe', REPO);
 const real = (c) => cp.spawnSync('sh', ['-c', `command -v ${c}`], { encoding: 'utf8' }).stdout.trim();
 const BIN = path.join(ROOT, 'bin'); fs.mkdirSync(BIN, { recursive: true });
 const stub = (name, body) => { fs.writeFileSync(path.join(BIN, name), `#!/bin/sh\n${body}\n`); fs.chmodSync(path.join(BIN, name), 0o755); };
 stub('sync', 'if [ "$1" = --help ]; then echo "  -d, --data             sync only file data, no unneeded metadata"; echo "  -f, --file-system      sync the file systems that contain the files"; exit 0; fi; echo "sync $*" >> "$LOG"; if [ -n "$SYNC_RDONLY" ] && [ ! -r "$3" ]; then echo "sync: can\'t open \'$3\': Permission denied" >&2; exit 1; fi; if [ -n "$SWAP_DURING_SYNC" ]; then case "$3" in *.vs-save-*) printf "a newer save\\n" > "$SWAP_DURING_SYNC.n" && ' + JSON.stringify(real('mv')) + ' -f -- "$SWAP_DURING_SYNC.n" "$SWAP_DURING_SYNC" ;; esac; fi; if [ -n "$SYNC_FAIL_ON" ]; then case "$*" in *"$SYNC_FAIL_ON"*) echo "sync: error syncing \'$*\': Input/output error" >&2; exit 1 ;; esac; fi; exit 0');
 stub('mv', `echo "mv $*" >> "$LOG"; if [ -n "$MV_LIES" ]; then ${real('mv')} "$@"; echo "mv: cannot move: No such file or directory" >&2; exit 1; fi; [ -z "$MV_EATS" ] || { rm -f -- "$3"; echo "mv: cannot move: Device or resource busy" >&2; exit 1; }; [ -z "$MV_FAIL" ] || { echo "mv: cannot move: Device or resource busy" >&2; exit 1; }; exec ${real('mv')} "$@"`);
-stub('chgrp', `[ -z "$TERM_PARENT" ] || kill -TERM "$PPID"; [ -z "$CHGRP_FAIL" ] || exit 1; exec ${real('chgrp')} "$@"`);
+stub('chgrp', `[ -z "$ORDER_LOG" ] || echo "chgrp" >> "$LOG"; [ -z "$TERM_PARENT" ] || kill -TERM "$PPID"; [ -z "$CHGRP_FAIL" ] || exit 1; if [ -n "$SWAP_AT_CHGRP" ]; then printf "a newer save\\n" > "$SWAP_AT_CHGRP.n" && ${real('mv')} -f -- "$SWAP_AT_CHGRP.n" "$SWAP_AT_CHGRP"; fi; exec ${real('chgrp')} "$@"`);
+stub('chmod', `[ -z "$ORDER_LOG" ] || echo "chmod" >> "$LOG"; exec ${real('chmod')} "$@"`);
 stub('uname', `if [ -n "$UNAME" ]; then echo "$UNAME"; else exec ${real('uname')} "$@"; fi`);
 // ls: OTHER_OWNED shows another owner (4242); MARKED shows an alternate access mark («+»); BUSYBOX_LS answers --help as BusyBox's
 // (its ls never shows an ACL); else the machine's own. `ls -lnid` puts the inode first (POSIX ls -i)
 stub('ls', `ino() { ${real('ls')} -id -- "$1" | awk '{print $1}'; }; if [ "$1" = --help ] && [ -n "$BUSYBOX_LS" ]; then echo "BusyBox v1.36.1 (2023-01-03 00:00:00 UTC) multi-call binary." >&2; exit 1; elif [ "$1" = -lnd ] && [ -n "$DIR_MARKED" ] && [ "$3" = "$DIR_MARKED" ]; then echo "drwxr-xr-x+ 2 $(id -u) $(id -g) 4096 Jan  1 00:00 $3"; elif [ "$1" = -lnid ] && [ -n "$OTHER_OWNED" ] && [ "$3" = "$OTHER_OWNED" ]; then echo "$(ino "$3") -rw-rw-rw- 1 4242 $(id -g) 4 Jan  1 00:00 $3"; elif [ "$1" = -lnid ] && [ -n "$MARKED" ] && [ "$3" = "$MARKED" ]; then echo "$(ino "$3") -rw-r--r--+ 1 $(id -u) $(id -g) 4 Jan  1 00:00 $MARKED"; else exec ${real('ls')} "$@"; fi`);
-// getfattr: XATTR names a file that holds a user xattr; else the machine's own where it has one (else nothing, as where it is absent)
-stub('getfattr', `if [ -n "$XATTR" ] && [ "$4" = "$XATTR" ]; then printf '# file: %s\\nuser.xdg.origin.url\\n' "$4"; exit 0; fi; ${real('getfattr') ? `exec ${real('getfattr')} "$@"` : 'exit 1'}`);
+// getfattr: XATTR names a file that holds a user xattr; GF_FAIL a getfattr that fails; else the machine's own where it has one (else a working one that finds no mark: exit 0, nothing)
+stub('getfattr', `if [ -n "$XATTR" ] && [ "$4" = "$XATTR" ]; then printf '# file: %s\\nuser.xdg.origin.url\\n' "$4"; exit 0; fi; if [ -n "$GF_FAIL" ]; then exit 1; fi; ${real('getfattr') ? `exec ${real('getfattr')} "$@"` : 'exit 0'}`);   // GF_FAIL: a getfattr that fails saying nothing (a file system without xattrs); where the machine has none: a working one that finds no mark
 // cat: CAT_FULL=temp — a write into a .vs-save- temp stops at 100 bytes, full; CAT_FULL=copy — the copy FROM a temp into the file
-// stops at 100 bytes, full (Linux /proc names each descriptor); else the machine's own
-stub('cat', `if [ -n "$CAT_FULL" ]; then o=$(readlink /proc/$$/fd/1 2>/dev/null); i=$(readlink /proc/$$/fd/0 2>/dev/null); case "$CAT_FULL:$o" in temp:*.vs-save-*) head -c 100; echo "cat: write error: No space left on device" >&2; exit 1 ;; esac; case "$CAT_FULL:$i" in copy:*.vs-save-*) head -c 100; echo "cat: write error: No space left on device" >&2; exit 1 ;; esac; fi; exec ${real('cat')} "$@"`);
-stub('ssh', 'echo "ssh" >> "$LOG"; while [ $# -gt 0 ] && [ "$1" != -- ]; do shift; done; shift; exec /bin/sh -c "$1"');
+// stops at 100 bytes, full (Linux /proc names each descriptor); CAT_FULL=same — the copy refills exactly SAME_N bytes, its time put
+// back to 2000 (a coarse clock), then a quota; CAT_DIRECT_FAIL — the hub's DIRECT write (no temp at either end) stops at 100 bytes; else
+// the machine's own; CAT_DIRECT_SLOW=<turns> — the hub's DIRECT write writes 100 bytes, then waits for a FACT (the channel closed:
+// $LOG.cut; or the leg's go: $GO_MARK), at most that many 50 ms turns (a counted ceiling, never the judge), then the rest
+stub('cat', `if [ -n "$TERM_COPY" ]; then i=$(readlink /proc/$$/fd/0 2>/dev/null); case "$i" in *.vs-save-*) kill -TERM "$PPID" ;; esac; fi; if [ -n "$CAT_FULL" ]; then o=$(readlink /proc/$$/fd/1 2>/dev/null); i=$(readlink /proc/$$/fd/0 2>/dev/null); case "$CAT_FULL:$o" in temp:*.vs-save-*) head -c 100; echo "cat: write error: No space left on device" >&2; exit 1 ;; esac; case "$CAT_FULL:$i" in copy:*.vs-save-*) head -c 100; echo "cat: write error: No space left on device" >&2; exit 1 ;; same:*.vs-save-*) head -c "$SAME_N"; touch -d '2000-01-01 00:00:00' "$o"; echo "cat: write error: Disk quota exceeded" >&2; exit 1 ;; esac; fi; if [ -n "$CAT_DIRECT_FAIL" ]; then o=$(readlink /proc/$$/fd/1 2>/dev/null); i=$(readlink /proc/$$/fd/0 2>/dev/null); case "$o$i" in *.vs-save-*) ;; *) if [ -f "$o" ]; then head -c 100; echo "cat: write error: Disk quota exceeded" >&2; exit 1; fi ;; esac; fi; if [ -n "$CAT_DIRECT_DIE" ]; then o=$(readlink /proc/$$/fd/1 2>/dev/null); i=$(readlink /proc/$$/fd/0 2>/dev/null); case "$o$i" in *.vs-save-*) ;; *) if [ -f "$o" ]; then head -c 100; kill -KILL "$PPID"; exit 1; fi ;; esac; fi; if [ -n "$CAT_DIRECT_SLOW" ]; then o=$(readlink /proc/$$/fd/1 2>/dev/null); i=$(readlink /proc/$$/fd/0 2>/dev/null); case "$o$i" in *.vs-save-*) ;; *) if [ -f "$o" ]; then head -c 100; echo "slow ppid=$PPID" >> "$LOG.d"; k=0; while [ ! -e "$LOG.cut" ] && [ ! -e "$GO_MARK" ] && [ "$k" -lt "$CAT_DIRECT_SLOW" ]; do sleep 0.05; k=$((k + 1)); done; if [ -e "$LOG.cut" ]; then echo "the channel closed: cut" >> "$LOG.d"; exit 1; fi; echo "go after $k turns" >> "$LOG.d"; fi ;; esac; fi; exec ${real('cat')} "$@"`);
+stub('ssh', 'echo "ssh" >> "$LOG"; n=$(grep -c . "$LOG"); while [ $# -gt 0 ] && [ "$1" != -- ]; do shift; done; shift; if [ -n "$SSH_ALL_255" ]; then exit 255; fi; if [ -n "$SSH_TERM_CUTS" ]; then c=; trap \'echo "term c=$c" >> "$LOG.d"; : > "$LOG.cut"; [ -z "$c" ] || kill -KILL "$c" 2>/dev/null; exit 143\' TERM; exec 3<&0; /bin/sh -c "$1" <&3 3<&- & c=$!; wait "$c"; exit $?; fi; if [ -n "$SSH_NOWORD" ]; then exit 0; fi; if [ -n "$SSH_SECOND_255" ] && [ "$n" -ge 2 ]; then /bin/sh -c "$1"; exit 255; fi; exec /bin/sh -c "$1"');   // SSH_SECOND_255: the second send runs, then ssh ends 255 (a link that dropped); SSH_ALL_255: ssh refuses before any session (255, nothing ran); SSH_NOWORD: a session that ends 0 and runs nothing (a forced command); SSH_TERM_CUTS: the hub's TERM closes «the channel»: a mark ($LOG.cut) the direct write's stand-in reads — it ends there, its bytes cut (no signal to any group)
 // df: DF_AVAIL answers that many 1K blocks free (its file system's name holds a space, as a Mac's «map auto_home»); else the machine's own
-stub('df', `if [ -n "$DF_AVAIL" ]; then echo "Filesystem 1024-blocks Used Available Capacity Mounted on"; echo "map stand-in 1000 \${DF_USED:-1000} $DF_AVAIL 100% /"; exit 0; fi; exec ${real('df')} "$@"`);
+stub('df', `if [ -n "$DF_NOBLOCKS" ]; then echo "Filesystem 1024-blocks Used Available Capacity Mounted on"; echo "fuse 0 0 0 0% /"; exit 0; fi; if [ -n "$DF_BASE" ]; then k=0; for x in "$TMPDIR"/.vs-save-*; do [ -f "$x" ] && k=$(( k + ($(${real('wc')} -c < "$x") + 1023) / 1024 )); done; echo "Filesystem 1024-blocks Used Available Capacity Mounted on"; echo "map stand-in 100000 100 $((DF_BASE - k)) 50% /"; exit 0; fi; if [ -n "$DF_AVAIL" ]; then echo "Filesystem 1024-blocks Used Available Capacity Mounted on"; echo "map stand-in 1000 \${DF_USED:-1000} $DF_AVAIL 100% /"; exit 0; fi; exec ${real('df')} "$@"`);
 // id: ID_U answers `id -u` (a root login on paper); else the machine's own
 stub('id', `if [ "$1" = -u ] && [ -n "$ID_U" ]; then echo "$ID_U"; else exec ${real('id')} "$@"; fi`);
 let seq = 0;
@@ -63,12 +69,12 @@ const isRoot = typeof process.getuid === 'function' && process.getuid() === 0;
 // a machine that marks every file (an SELinux label: ls shows «.»; or any xattr getfattr lists) never forms the safe road — by design,
 // so the legs that need it are skipped BY NAME there; and the full-disk stand-in needs Linux's /proc descriptors
 const safeHere = (() => { const f = path.join(ROOT, 'probe-mark'); fs.writeFileSync(f, 'x'); const w = (String(cp.spawnSync(real('ls'), ['-lnd', '--', f], { encoding: 'utf8' }).stdout || '').split(/\s+/)[0] || '').length === 10;
-  const x = real('getfattr') ? String(cp.spawnSync(real('getfattr'), ['-m', '-', '--', f], { encoding: 'utf8' }).stdout || '').trim() : ''; fs.rmSync(f); return w && !x; })();
+  const gr = real('getfattr') ? cp.spawnSync(real('getfattr'), ['-m', '-', '--', f], { encoding: 'utf8' }) : null, x = gr ? (gr.status === 0 ? String(gr.stdout || '').trim() : 'its getfattr fails') : ''; fs.rmSync(f); return w && !x; })();   // a getfattr that fails is no answer (the script's own rule on Linux)
 const procHere = fs.existsSync('/proc/self/fd/1');
 const fsrOf = (s, tell = true) => Object.assign(new RF.RemoteFs({ get: (id) => ({ id, name: id }), sshArgs: () => ['-o', 'BatchMode=yes', 'made-up'], sshEnv: () => s.e }), { _tellDirect: tell });   // as the write route's view for a page that shows the words
 const sends = (s) => s.log().filter((l) => l === 'ssh').length;
 const readAs = (p) => { try { fs.chmodSync(p, 0o600); } catch { } return fs.readFileSync(p, 'utf8'); };
-const SKIP_SAFE = (what) => console.log(`  ⊘ SKIP ${what}: this machine marks every file (ls -lnd shows a mark, or getfattr lists one) — its saves go in place, by design`);
+const SKIP_SAFE = (what) => console.log(`  ⊘ SKIP ${what}: this machine marks every file (ls -lnd shows a mark, or getfattr lists one) or its getfattr fails — its saves go in place, by design`);
 try {
   console.log('① the safe road: a closed temp, counted, its data synced, the mode and group put back, renamed');
   if (!safeHere) SKIP_SAFE('the safe road');
@@ -98,16 +104,16 @@ try {
     // the hang-up is sent once the write is UNDER WAY (a fact, polled with a counted ceiling): our temp stands / the release's file was cut
     const hang = async (cmd, s, ready) => new Promise((resolve) => { const c = cp.spawn('sh', ['-c', cmd], { env: s.e, detached: true, stdio: ['pipe', 'ignore', 'ignore'] }); c.stdin.write(NEW.slice(0, 300));
       let tries = 0; const go = () => { if (!ready() && ++tries < 500) return setTimeout(go, 10); try { process.kill(-c.pid, 'SIGHUP'); } catch { } }; go(); c.on('close', () => resolve(tries)); });
-    const s = scene(), f = path.join(s.d, 'notes.txt'); fs.writeFileSync(f, OLD); await hang(cmdOf(f, 'abc124'), s, () => temps(s.d).length > 0);
+    const s = scene(), f = path.join(s.d, 'notes.txt'); fs.writeFileSync(f, OLD); const tries = await hang(cmdOf(f, 'abc124'), s, () => temps(s.d).some((x) => { try { return fs.statSync(path.join(s.d, x)).size > 0; } catch { return false; } }));   // the temp holds bytes: cat runs only after the temp is marked ours (r6035 S5: a signal before that mark leaves it, said)
     const s0 = scene(), f0 = path.join(s0.d, 'notes.txt'); fs.writeFileSync(f0, OLD); await hang(RELEASE(f0), s0, () => fs.readFileSync(f0, 'utf8') !== OLD);
     const sc3 = made.get(cmdOf(f, 'abc124')).script, TRAP = `trap '[ -z "$own" ] || [ -n "$copying" ] || rm -f -- "$t"; exit 1' HUP INT TERM`, trapFirst = sc3.indexOf(TRAP) > 0 && sc3.indexOf(TRAP) < sc3.indexOf('mko "$t"') && sc3.includes('} && own=1 && bs=1 ||');
-    ok(trapFirst && fs.readFileSync(f, 'utf8') === OLD && !temps(s.d).length && fs.readFileSync(f0, 'utf8') !== OLD, `a hang-up after 300 bytes: no temp left (its traps stand before the temp is made), the old file whole; RED (the release's write): the file cut to ${fs.readFileSync(f0, 'utf8').length} bytes`);
+    ok(trapFirst && tries < 500 && fs.readFileSync(f, 'utf8') === OLD && !temps(s.d).length && fs.readFileSync(f0, 'utf8') !== OLD, `a hang-up after 300 bytes: no temp left (its traps stand before the temp is made), the old file whole; RED (the release's write): the file cut to ${fs.readFileSync(f0, 'utf8').length} bytes`, { tries, left: temps(s.d) });
   }
   console.log('④ a rename refused (a file mounted on its own, held open): the counted temp copied INTO the file, never refused');
   {
     const s = scene({ MV_FAIL: '1' }), f = path.join(s.d, 'hosts'); fs.writeFileSync(f, OLD); const i0 = ino(f);
     const c = cmdOf(f, 'abc125'), r = run(c, s, NEW);
-    const REFUSES = cut(c, 'copying=1; if ! cat <&3 > "$f"; then copying=; if echo "VS-SAVE-AGAIN torn"; then exec 3<&-; rm -f -- "$t"; own=; else own=; fi; exit 0; fi;', 'exit 1;');
+    const REFUSES = cut(c, 'copying=1; if ! { opened=1; cat <&3; } > "$f"; then copying=; if [ -z "$opened" ]; then [ -z "$nf" ] || rm -f -- "$f"; echo "the file could not be opened for the copy: it is as it was" >&2; exit 1; fi; if echo "VS-SAVE-AGAIN torn"; then exec 3<&-; rm -f -- "$t"; own=; else own=; fi; exit 0; fi;', 'exit 1;');
     const s0 = scene({ MV_FAIL: '1' }), f0 = path.join(s0.d, 'hosts'); fs.writeFileSync(f0, OLD); const r0 = run(REFUSES.split(s.d).join(s0.d), s0, NEW);
     ok(r.rc === 0 && /VS-SAVE-LOCAL/.test(r.out) && fs.readFileSync(f, 'utf8') === NEW && ino(f) === i0 && !temps(s.d).length && r0.rc !== 0 && fs.readFileSync(f0, 'utf8') === OLD,
       'a refused rename: the bytes, counted in the temp, copied into the file there (the same inode), no temp left; RED (no local copy, in a copy): the save the release made is REFUSED', { r, r0 });
@@ -133,15 +139,16 @@ try {
   else {
     const s = scene(); mkTmp(s); const dir = path.join(s.d, 'ro'); fs.mkdirSync(dir); const f = path.join(dir, 'notes.txt'); fs.writeFileSync(f, OLD); fs.chmodSync(f, 0o664); const i0 = ino(f); fs.chmodSync(dir, 0o555);
     const c = cmdOf(f, 'abc127'), r = run(c, s, NEW), landed = fs.readFileSync(f, 'utf8') === NEW;
-    const REFUSES = cut(c, 'copying=1; if ! cat <&3 > "$f"; then copying=; if echo "VS-SAVE-AGAIN torn"; then exec 3<&-; rm -f -- "$t"; own=; else own=; fi; exit 0; fi;', 'exit 1;');
+    const REFUSES = cut(c, 'copying=1; if ! { opened=1; cat <&3; } > "$f"; then copying=; if [ -z "$opened" ]; then [ -z "$nf" ] || rm -f -- "$f"; echo "the file could not be opened for the copy: it is as it was" >&2; exit 1; fi; if echo "VS-SAVE-AGAIN torn"; then exec 3<&-; rm -f -- "$t"; own=; else own=; fi; exit 0; fi;', 'exit 1;');
     fs.writeFileSync(f, OLD); const r0 = run(REFUSES, s, NEW); fs.chmodSync(dir, 0o755);
     ok(r.rc === 0 && landed && /VS-SAVE-LOCAL/.test(r.out) && ino(f) === i0 && modeOf(f) === 0o664 && !temps(s.e.TMPDIR).length && r0.rc !== 0 && fs.readFileSync(f, 'utf8') === OLD,
       'a read-only folder: the bytes counted in $TMPDIR, copied into the file (its inode, owner and mode 0664 stand), no temp left; RED (no local copy): REFUSED', { r, r0 });
   }
   console.log('⑦ another user\'s file, ⑧ a second link, ⑨ an access mark, ⑨b an xattr, ⑨c a BusyBox ls, ⑫ a group not kept: copied into the file, never renamed');
-  for (const [name, env, guard, to = 'true'] of [['another user\'s file', 'OTHER_OWNED', '[ "$4" = "$(id -u)" ]'], ['a second link', null, '[ "$3" = 1 ]'], ['an access mark', 'MARKED', '[ "${#2}" -eq 10 ]'], ['an xattr (getfattr lists it)', 'XATTR', '[ -z "$(getfattr -m - -- "$f" 2>/dev/null)" ]'], ['a BusyBox ls (it shows no ACL)', 'BUSYBOX_LS', '[ -z "$bb" ]'], ['a folder with an ACL mark (its default would reach the temp)', 'DIR_MARKED', '[ "${#dm}" -eq 10 ]'], ['a group not kept', 'CHGRP_FAIL', '{ [ -z "$g" ] || chgrp "$g" "$t" 2>/dev/null; }'], ['an MSYS / Git Bash shell (its ls shows no Windows ACL)', 'UNAME_MSYS', 'MINGW*|MSYS*|CYGWIN*) bb=1 ;; ', '']]) {
+  for (const [name, env, guard, to = 'true'] of [['another user\'s file', 'OTHER_OWNED', '[ "$4" = "$(id -u)" ]'], ['a second link', null, '[ "$3" = 1 ]'], ['an access mark', 'MARKED', '[ "${#2}" -eq 10 ]'], ['an xattr (getfattr lists it)', 'XATTR', '{ if [ -n "$gf" ]; then gx=$(getfattr -m - -- "$f" 2>/dev/null) && [ -z "$gx" ]; else [ -z "$(getfattr -m - -- "$f" 2>/dev/null)" ]; fi; }'], ['a getfattr that fails saying nothing (Linux: no answer — the fresh read of the cure, M-6)', 'GF_FAIL', '{ if [ -n "$gf" ]; then gx=$(getfattr -m - -- "$f" 2>/dev/null) && [ -z "$gx" ]; else [ -z "$(getfattr -m - -- "$f" 2>/dev/null)" ]; fi; }', '[ -z "$(getfattr -m - -- "$f" 2>/dev/null)" ]'], ['a BusyBox ls (it shows no ACL)', 'BUSYBOX_LS', '[ -z "$bb" ]'], ['a folder with an ACL mark (its default would reach the temp)', 'DIR_MARKED', '[ "${#dm}" -eq 10 ]'], ['a group not kept', 'CHGRP_FAIL', '{ [ -z "$g" ] || chgrp "$g" "$t" 2>/dev/null; }'], ['an MSYS / Git Bash shell (its ls shows no Windows ACL)', 'UNAME_MSYS', 'MINGW*|MSYS*|CYGWIN*) bb=1 ;; ', '']]) {
     if (!safeHere) { SKIP_SAFE(`${name}'s RED (a rename the guard stops)`); continue; }
-    const mk = () => { const s = scene(), f = path.join(s.d, 'shared.txt'); fs.writeFileSync(f, OLD); if (env === 'OTHER_OWNED' || env === 'MARKED' || env === 'XATTR') s.e[env] = f; if (env === 'CHGRP_FAIL' || env === 'BUSYBOX_LS') s.e[env] = '1'; if (env === 'DIR_MARKED') s.e[env] = s.d; if (env === 'UNAME_MSYS') s.e.UNAME = 'MINGW64_NT-10.0-19045'; if (!env) fs.linkSync(f, path.join(s.d, 'other-name.txt')); return { s, f, i0: ino(f) }; };
+    if (env === 'GF_FAIL' && process.platform !== 'linux') { console.log(`  ⊘ SKIP ${name}: this machine is not Linux (elsewhere getfattr's output alone is read, as before)`); continue; }
+    const mk = () => { const s = scene(), f = path.join(s.d, 'shared.txt'); fs.writeFileSync(f, OLD); if (env === 'OTHER_OWNED' || env === 'MARKED' || env === 'XATTR') s.e[env] = f; if (env === 'CHGRP_FAIL' || env === 'BUSYBOX_LS' || env === 'GF_FAIL') s.e[env] = '1'; if (env === 'DIR_MARKED') s.e[env] = s.d; if (env === 'UNAME_MSYS') s.e.UNAME = 'MINGW64_NT-10.0-19045'; if (!env) fs.linkSync(f, path.join(s.d, 'other-name.txt')); return { s, f, i0: ino(f) }; };
     const a = mk(), c = cmdOf(a.f, 'abc128'), r = run(c, a.s, NEW);
     const b = mk(), FORCED = cut(c, guard, to).split(a.s.d).join(b.s.d), r0 = run(FORCED, b.s, NEW);
     const second = !env ? fs.readFileSync(path.join(a.s.d, 'other-name.txt'), 'utf8') === NEW && fs.readFileSync(path.join(b.s.d, 'other-name.txt'), 'utf8') === OLD : true;
@@ -181,7 +188,9 @@ try {
   {
     const AG = fs.readFileSync(path.join(REPO, 'src/agentd/agentd.js'), 'utf8'), DF = require(path.join(REPO, 'src/agentd/durable-file.js'));
     const textOf = (src) => { const i = src.indexOf('  write: (m) => {'), j = src.indexOf('\n  },', i); return i > 0 && j > i ? src.slice(i + '  write: '.length, j + 4) : null; };
-    const mk = (src, fsx, cpx = null) => new Function('require', 'Buffer', 'process', `return (${textOf(src)});`)((n) => (n === 'fs' ? fsx : n === './durable-file.js' ? DF : n === 'child_process' && cpx ? cpx : require(n)), Buffer, process);   // eslint-disable-line no-new-func
+    // the device's machine HAS getfattr and finds no mark (the test machine may have none: r6035 M1 would then keep every save in place)
+    const GF_PRESENT = { spawnSync: (cmd, args, opt) => (cmd === 'getfattr' ? { status: 0, stdout: '', stderr: '' } : cp.spawnSync(cmd, args, opt)) };
+    const mk = (src, fsx, cpx = null) => new Function('require', 'Buffer', 'process', `return (${textOf(src)});`)((n) => (n === 'fs' ? fsx : n === './durable-file.js' ? DF : n === 'child_process' ? (cpx || GF_PRESENT) : require(n)), Buffer, process);   // eslint-disable-line no-new-func
     const placed = (code) => ({ ...fs, fsyncSync: (fd) => { if (code) throw Object.assign(new Error(code), { code }); return fs.fsyncSync(fd); } });
     const d = path.join(ROOT, 'dev'); fs.mkdirSync(d); const f = path.join(d, 'notes.txt'), b64 = (x) => Buffer.from(x).toString('base64');
     fs.writeFileSync(f, OLD); fs.chmodSync(f, 0o640); const i0 = ino(f);
@@ -203,23 +212,60 @@ try {
       fs.writeFileSync(ro2, OLD); fs.chmodSync(ro2, 0o444); try { mk(NOWOK, fs)({ path: ro2, data64: b64(NEW), save: true }); roRed = readAs(ro2); } catch (e) { roRed = e.code; } }
     const readOnly = NOWOK !== AG && (isRoot || marked0 || (roThrew === 'EACCES' && readAs(ro) === OLD && roRed === NEW));
     // the device's other guards, each with its RED (in copies): a second link, a BusyBox ls, an xattr, a marked folder, a newer save meanwhile
-    const realCp = cp, cpWith = (o) => ({ spawnSync: (cmd, args, opt) => { if (o.busybox && cmd === 'ls' && args[0] === '--help') return { status: 1, stdout: '', stderr: 'BusyBox v1.36.1 (2023-01-03 00:00:00 UTC) multi-call binary.' }; if (o.xattr && cmd === 'getfattr') return { status: 0, stdout: `# file: ${args[3]}\nuser.xdg.origin.url\n`, stderr: '' }; if (o.dirMark && cmd === 'ls' && args[0] === '-lnd' && args[2] === o.dirMark) return { status: 0, stdout: `drwxr-xr-x+ 2 0 0 4096 Jan  1 00:00 ${args[2]}\n`, stderr: '' }; return realCp.spawnSync(cmd, args, opt); } });
+    const realCp = cp, cpWith = (o) => ({ spawnSync: (cmd, args, opt) => { if (o.busybox && cmd === 'ls' && args[0] === '--help') return { status: 1, stdout: '', stderr: 'BusyBox v1.36.1 (2023-01-03 00:00:00 UTC) multi-call binary.' }; if (o.noGetfattr && cmd === 'getfattr') return { error: Object.assign(new Error('spawnSync getfattr ENOENT'), { code: 'ENOENT' }), status: null, stdout: null, stderr: null }; if (o.xattr && cmd === 'getfattr') return { status: 0, stdout: `# file: ${args[3]}\nuser.xdg.origin.url\n`, stderr: '' }; if (o.dirMark && cmd === 'ls' && args[0] === '-lnd' && args[2] === o.dirMark) return { status: 0, stdout: `drwxr-xr-x+ 2 0 0 4096 Jan  1 00:00 ${args[2]}\n`, stderr: '' }; return GF_PRESENT.spawnSync(cmd, args, opt); } });
     let gk = 0; const guard = (name, from, to, o = {}, link = false) => { const g = path.join(d, `g${++gk}.txt`); fs.writeFileSync(g, OLD); if (link) fs.linkSync(g, g + '.2'); const j0 = ino(g); const w1 = mk(AG, fs, cpWith(o))({ path: g, data64: b64(NEW), save: true });
       const CUT = anchored(AG, from, to, `the device's ${name} guard`), h = path.join(d, `g${++gk}.txt`); fs.writeFileSync(h, OLD); if (link) fs.linkSync(h, h + '.2'); const k0 = ino(h); const w2 = mk(CUT, fs, cpWith(o))({ path: h, data64: b64(NEW), save: true });
       const okk = CUT !== AG && w1.road === 'in-place' && ino(g) === j0 && fs.readFileSync(g, 'utf8') === NEW && w2.road === 'safe' && ino(h) !== k0; if (!okk) console.log(`    the device's ${name}: ${JSON.stringify({ w1, w2, cut: CUT !== AG })}`); return okk; };
     const guards = marked0 || [guard('second link', 'st.nlink === 1 && ', '', {}, true), guard('BusyBox ls', "if (plain) { const h = run('ls', ['--help']); if (!h || /BusyBox/.test(String(h.stdout || '') + String(h.stderr || ''))) plain = false; }", '', { busybox: true }),
-      guard('xattr', "if (plain) { const x = run('getfattr', ['-m', '-', '--', file]); if (x && !x.error && String(x.stdout || '').trim()) plain = false; }", '', { xattr: true }), guard('marked folder', ' && word(dir).length === 10', '', { dirMark: d })].every(Boolean);
+      guard('xattr', "if (plain) { const x = run('getfattr', ['-m', '-', '--', file]), seen = !!x && !x.error && (x.status === 0 || !!String(x.stdout || '').trim()); if (seen ? !!String(x.stdout || '').trim() : process.platform === 'linux') plain = false; }", '', { xattr: true }), guard('marked folder', ' && word(dir).length === 10', '', { dirMark: d })].every(Boolean);
     const sw = path.join(d, 'swap.txt'); fs.writeFileSync(sw, OLD); const swapIn = (target) => ({ ...fs, fsyncSync: (fd) => { fs.fsyncSync(fd); fs.writeFileSync(target + '.n', 'a newer save\n'); fs.renameSync(target + '.n', target); } });
     let swCode = null; if (!marked0) { try { mk(AG, swapIn(sw))({ path: sw, data64: b64(NEW), save: true }); } catch (e) { swCode = e.code; } }
     const sw2 = path.join(d, 'swap2.txt'); fs.writeFileSync(sw2, OLD); if (!marked0) { try { mk(anchored(AG, 'strict: true, unchanged, what:', 'strict: true, what:', 'the device\'s unchanged check'), swapIn(sw2))({ path: sw2, data64: b64(NEW), save: true }); } catch { } }
     // no room in place: statfs says nothing free, a second link (in place) and bytes past the file's own blocks — refused, the file as it was
-    const roomFs = { ...fs, statfsSync: () => ({ bavail: 0, bfree: 0, bsize: 4096 }) }, BIGD = 'x'.repeat(20000);
+    const roomFs = { ...fs, statfsSync: () => ({ bavail: 0, bfree: 0, bsize: 4096, blocks: 1000 }) }, BIGD = 'x'.repeat(20000);
     const nr = path.join(d, 'nr.txt'); fs.writeFileSync(nr, OLD); fs.linkSync(nr, nr + '.2'); let nrCode = null; try { mk(AG, roomFs)({ path: nr, data64: b64(BIGD), save: true }); } catch (e) { nrCode = e.code; }
-    const nr2 = path.join(d, 'nr2.txt'); fs.writeFileSync(nr2, OLD); fs.linkSync(nr2, nr2 + '.2'); try { mk(anchored(AG, 'if (data.length > free + have) throw', 'if (false) throw', 'the device\'s room check'), roomFs)({ path: nr2, data64: b64(BIGD), save: true }); } catch { }
+    const nr2 = path.join(d, 'nr2.txt'); fs.writeFileSync(nr2, OLD); fs.linkSync(nr2, nr2 + '.2'); try { mk(anchored(AG, 'if (measured && data.length > free + have) throw', 'if (false) throw', 'the device\'s room check'), roomFs)({ path: nr2, data64: b64(BIGD), save: true }); } catch { }
     const noRoomDev = nrCode === 'ENOSPC' && fs.readFileSync(nr, 'utf8') === OLD && fs.readFileSync(nr2, 'utf8') === BIGD;
+    // r6035: the device's judgments read through stand-in processes / file systems, each with its RED (in copies)
+    const mkP = (src, fsx, cpx, proc, dfx = DF) => new Function('require', 'Buffer', 'process', `return (${textOf(src)});`)((n) => (n === 'fs' ? fsx : n === './durable-file.js' ? dfx : n === 'child_process' ? (cpx || GF_PRESENT) : require(n)), Buffer, proc);   // eslint-disable-line no-new-func
+    // M1: a Linux device with NO getfattr — its marks cannot be read: in place, the same inode; RED: the tip's line renames
+    let noReader = true;
+    if (process.platform !== 'linux') console.log('  ⊘ SKIP the device without getfattr: this machine is not Linux');
+    else if (!marked0) {
+      const TIP_READER = anchored(AG, "if (plain) { const x = run('getfattr', ['-m', '-', '--', file]), seen = !!x && !x.error && (x.status === 0 || !!String(x.stdout || '').trim()); if (seen ? !!String(x.stdout || '').trim() : process.platform === 'linux') plain = false; }", "if (plain) { const x = run('getfattr', ['-m', '-', '--', file]); if (x && !x.error && String(x.stdout || '').trim()) plain = false; }", 'the device\'s mark reader');   // stale-pins: kept (7412b2a52's line, the RED)
+      const nr1 = path.join(d, 'nr-reader.txt'); fs.writeFileSync(nr1, OLD); const n1i = ino(nr1), wn = mkP(AG, fs, cpWith({ noGetfattr: true }), process)({ path: nr1, data64: b64(NEW), save: true });
+      const nr2r = path.join(d, 'nr-reader2.txt'); fs.writeFileSync(nr2r, OLD); const n2i = ino(nr2r), wr = mkP(TIP_READER, fs, cpWith({ noGetfattr: true }), process)({ path: nr2r, data64: b64(NEW), save: true });
+      noReader = wn.road === 'in-place' && ino(nr1) === n1i && fs.readFileSync(nr1, 'utf8') === NEW && wr.road === 'safe' && ino(nr2r) !== n2i;
+    }
+    // the Windows guard through a stand-in process: a NEW file there never takes the door (its rename would take the folder's ACL)
+    const winProc = Object.defineProperty(Object.create(process), 'platform', { value: 'win32' });
+    const NO_WIN = anchored(AG, "if (process.platform !== 'win32' && canDir && !(st && st.isSymbolicLink())) {", "if (canDir && !(st && st.isSymbolicLink())) {", 'the device\'s Windows guard');
+    const wf1 = path.join(d, 'win-new.txt'), wf2 = path.join(d, 'win-new2.txt'), ww = mkP(AG, fs, null, winProc)({ path: wf1, data64: b64(NEW), save: true }), wwr = mkP(NO_WIN, fs, null, winProc)({ path: wf2, data64: b64(NEW), save: true });
+    // a NEW file on Linux takes the door (its unchanged check: still absent — the tip refused every new file «changed»)
+    const nf1 = path.join(d, 'brand-new.txt'), wnew = marked0 ? { road: 'safe' } : mkP(AG, fs, null, process)({ path: nf1, data64: b64(NEW), save: true });
+    const winGuard = ww.road === 'in-place' && fs.readFileSync(wf1, 'utf8') === NEW && wwr.road === 'safe' && wnew.road === 'safe' && (marked0 || fs.readFileSync(nf1, 'utf8') === NEW);
+    // set-uid never re-armed on a plain file (the mask 0o777); RED: the mask with its high bits
+    const su = path.join(d, 'su.bin'); fs.writeFileSync(su, OLD); fs.chmodSync(su, 0o4755); const suMode0 = modeOf(su); let suMode = null, suRed = null;
+    if (!marked0 && suMode0 === 0o4755) { mkP(AG, fs, null, process)({ path: su, data64: b64(NEW), save: true }); suMode = modeOf(su);
+      const SU_RED = anchored(AG, 'chmod: st ? (st.mode & 0o777) : null', 'chmod: st ? (st.mode & 0o7777) : null', 'the device\'s mode mask'); const su2 = path.join(d, 'su2.bin'); fs.writeFileSync(su2, OLD); fs.chmodSync(su2, 0o4755); mkP(SU_RED, fs, null, process)({ path: su2, data64: b64(NEW), save: true }); suRed = modeOf(su2); }
+    if (suMode0 !== 0o4755) console.log('  ⊘ SKIP set-uid on the device: this file system will not keep a set-uid bit');
+    const setuidDev = marked0 || suMode0 !== 0o4755 || (suMode === 0o755 && suRed === 0o4755);
+    // (b) a file system that states NO blocks (a FUSE mount with no statfs): cannot measure — written in place as the release wrote; RED: trusted as «no room»
+    const noBlocksFs = { ...fs, statfsSync: () => ({ bavail: 0, bfree: 0, bsize: 4096, blocks: 0 }) }, BIGC = 'x'.repeat(20000);
+    const cm = path.join(d, 'cm.txt'); fs.writeFileSync(cm, OLD); fs.linkSync(cm, cm + '.2'); let cmErr = null; try { mkP(AG, noBlocksFs, null, process)({ path: cm, data64: b64(BIGC), save: true }); } catch (e) { cmErr = e.code; }
+    const CM_RED = anchored(AG, 'if (measured && data.length > free + have) throw', 'if (data.length > free + have) throw', 'the device\'s cannot-measure');   // stale-pins: kept (the RED: the zero trusted)
+    const cm2 = path.join(d, 'cm2.txt'); fs.writeFileSync(cm2, OLD); fs.linkSync(cm2, cm2 + '.2'); let cmRed = null; try { mkP(CM_RED, noBlocksFs, null, process)({ path: cm2, data64: b64(BIGC), save: true }); } catch (e) { cmRed = e.code; }
+    const cannotMeasure = cmErr === null && fs.readFileSync(cm, 'utf8') === BIGC && cmRed === 'ENOSPC' && fs.readFileSync(cm2, 'utf8') === OLD;
+    // (c) the temp takes its GROUP before its MODE (the door's order); RED: the door with the old order, in a copy
+    const order = [], ordFs = (log) => ({ ...fs, chownSync: (...a) => { log.push('chown'); return fs.chownSync(...a); }, chmodSync: (...a) => { log.push('chmod'); return fs.chmodSync(...a); } });
+    const DFSRC = fs.readFileSync(path.join(REPO, 'src/agentd/durable-file.js'), 'utf8');
+    const DF_RED = require(MC.write('src/agentd/durable-file.js', anchored(DFSRC, 'if (gid != null) fs.chownSync(temp, -1, gid); if (chmod != null) fs.chmodSync(temp, chmod);', 'if (chmod != null) fs.chmodSync(temp, chmod); if (gid != null) fs.chownSync(temp, -1, gid);', 'the door\'s order'), 'door-order'));   // stale-pins: kept (the RED: the old order)
+    const order2 = []; const gf = path.join(d, 'gf.txt'), gf2 = path.join(d, 'gf2.txt'); fs.writeFileSync(gf, OLD); fs.chmodSync(gf, 0o640); fs.writeFileSync(gf2, OLD); fs.chmodSync(gf2, 0o640);
+    if (!marked0) { mkP(AG, ordFs(order), null, process)({ path: gf, data64: b64(NEW), save: true }); mkP(AG, ordFs(order2), null, process, DF_RED)({ path: gf2, data64: b64(NEW), save: true }); }
+    const groupFirst = marked0 || (order.join(',') === 'chown,chmod' && order2.join(',') === 'chmod,chown');
     const overtaken = marked0 || (swCode === 'changed' && fs.readFileSync(sw, 'utf8') === 'a newer save\n' && fs.readFileSync(sw2, 'utf8') === NEW && !temps(d).length);
-    ok(!!textOf(AG) && safe && eio && notSave && lax && noflag && readOnly && guards && overtaken && noRoomDev,
-      'the device: a person\'s save by its door (a new inode, mode 0640 back); a FAILED sync (EIO) never renames — written in place (the same inode), as the release wrote; a second link, a BusyBox ls, an xattr, a marked folder: in place; a newer save landed meanwhile: refused, the newer stands; no room in place: refused, the file as it was; a read-only file of ours refused as at the release (EACCES); a write that is not a save (ctx-sync, harvest, a cursor) in place as at the release; REDS (in copies): «strict» off renames an unsynced temp over the file, each guard cut renames, the unchanged check cut puts the older bytes over the newer, the room check cut writes past the room, the save word ignored renames a cursor, the «writable» guard cut renames over the read-only file', { w, threw, other, lt, roThrew, roRed });
+    ok(!!textOf(AG) && safe && eio && notSave && lax && noflag && readOnly && guards && overtaken && noRoomDev && noReader && winGuard && setuidDev && cannotMeasure && groupFirst,
+      'the device: a person\'s save by its door (a new inode, mode 0640 back); a FAILED sync (EIO) never renames — written in place (the same inode), as the release wrote; a second link, a BusyBox ls, an xattr, a marked folder: in place; a newer save landed meanwhile: refused, the newer stands; no room in place: refused, the file as it was; a Linux without getfattr: in place (r6035 M1); a Windows process: never the door; set-uid never re-armed; a file system that states no blocks: written as the release wrote; the group before the mode; a read-only file of ours refused as at the release (EACCES); a write that is not a save (ctx-sync, harvest, a cursor) in place as at the release; REDS (in copies): «strict» off renames an unsynced temp over the file, each guard cut renames, the unchanged check cut puts the older bytes over the newer, the room check cut writes past the room, the save word ignored renames a cursor, the «writable» guard cut renames over the read-only file', { w, threw, other, lt, roThrew, roRed });
   }
   console.log('⑮ the page: only the direct write is said, and the words have their zh / ja');
   {
@@ -228,7 +274,7 @@ try {
     const zh = fs.readFileSync(path.join(REPO, 'src/lib/i18n-zh.js'), 'utf8'), ja = fs.readFileSync(path.join(REPO, 'src/lib/i18n-ja.js'), 'utf8');
     const ifElse = /if \(this\.editorView\.state\.doc\.toString\(\) === content\) \{[^\n]*\}\n\s*else \{ this\.saveIndicator\.textContent = '● '/.test(CE);
     ok(/if \(w && typeof w\.inPlace === 'string'\) return res\.json\(\{ success: true, saved: FW\.savedOf\(content\), inPlace: w\.inPlace \}\);/.test(FR) && CE.includes(`t('${W}')`) && ifElse && /else if \(direct\) this\.saveIndicator\.textContent \+= ' — ' \+ directWords;/.test(CE) && /host:this\._host\|\|undefined,\.\.\.\(closing \? \{ quiet: true \} : \{\}\)\}\)/.test(CE) && /const closing = this\._closingSave === true; this\._closingSave = false;/.test(CE) && /saveCloseDoors\(\{ save: \(\) => \{ this\._closingSave = true; return this\.save\(\); \},/.test(CE) && /if \(R\.fs && R\.fs !== shared\) R\.fs\._tellDirect = req\.body\.quiet !== true;/.test(FR)
-      && /content: newContent, host: host \|\| undefined, quiet: true \}\)/.test(fs.readFileSync(path.join(REPO, 'src/lib/external-editor.js'), 'utf8')) && /content: '', quiet: true \}\)\) \}\)/.test(fs.readFileSync(path.join(REPO, 'src/lib/file-explorer-ops.js'), 'utf8')) && DW.includes(`t('${W}')`) && /\+ \(S\.direct \|\| ''\)/.test(DW) && zh.includes(`"${W}": "`) && ja.includes(`"${W}": "`),
+      && /content: newContent, host: host \|\| undefined, quiet: true \}\)/.test(fs.readFileSync(path.join(REPO, 'src/lib/external-editor.js'), 'utf8')) && /content: '', quiet: true \}\)\) \}\)/.test(fs.readFileSync(path.join(REPO, 'src/lib/file-explorer-ops.js'), 'utf8')) && DW.includes(`t('${W}')`) && DW.includes("t('Unsaved')) + (S.direct || '') : state === 'saved' ? S.note : ''") && DW.includes("} catch (e) { S.direct = ''; if (e && e.name === 'AbortError')") && zh.includes(`"${W}": "`) && ja.includes(`"${W}": "`),
       'the route carries the direct write\'s why; the code editor says it in its save status (its «typed after» branch untouched: the if / else whole; typed meanwhile, the words ride after that line), the Doc window keeps it through the chat\'s note; each told unless it asks `quiet` — a closing window, the pane editor and a new empty file do; zh and ja hold the words');
   }
   console.log('⑯ a signal after the count, a temp whose name went before the copy: the file never emptied');
@@ -238,16 +284,16 @@ try {
     // (a) a TERM to the save's shell while the safe road's chgrp runs (the stand-in chgrp signals its parent): the save ENDS there
     const s = scene({ TERM_PARENT: '1' }), f = plain(s), c = cmdOf(f, 'abc131'), r = run(c, s, NEW);
     const GOES_ON = cut(c, `trap '[ -z "$own" ] || [ -n "$copying" ] || rm -f -- "$t"; exit 1' HUP INT TERM`, `trap '[ -z "$own" ] || [ -n "$copying" ] || rm -f -- "$t"' HUP INT TERM`);
-    const FIRST = cut(GOES_ON, 'if ! cat <&3 > "$f"; then', 'if ! cat -- "$t" > "$f"; then');   // the unit's first text: both (stale-pins: kept — the RED)
+    const FIRST = cut(GOES_ON, 'if ! { opened=1; cat <&3; } > "$f"; then', 'if ! { opened=1; cat -- "$t"; } > "$f"; then');   // the unit's first text: both (stale-pins: kept — the RED)
     const s1 = scene({ TERM_PARENT: '1' }), f1 = plain(s1), r1 = run(GOES_ON.split(s.d).join(s1.d), s1, NEW);
     const s2 = scene({ TERM_PARENT: '1' }), f2 = plain(s2), r2 = run(FIRST.split(s.d).join(s2.d), s2, NEW);
     ok(r.rc !== 0 && fs.readFileSync(f, 'utf8') === OLD && !temps(s.d).length && !s.log().some((l) => /^mv /.test(l))
-      && s1.log().some((l) => /^mv /.test(l)) && fs.readFileSync(f1, 'utf8') === NEW
+      && r1.rc === 0 && /VS-SAVE-LOCAL/.test(r1.out) && fs.readFileSync(f1, 'utf8') === NEW
       && fs.readFileSync(f2, 'utf8') === '' && /VS-SAVE-AGAIN/.test(r2.out),
-      'a TERM while the safe road runs: the save ends there (no rename after it), the old file whole, no temp; RED (a trap that only removes the temp, in a copy): the save goes on after the signal (a rename tried; the held bytes still land whole); RED (that trap with the copy that opens the file before its bytes, the unit\'s first text): the file EMPTIED (only a second send could mend it)', { r, r1, r2, log: s.log(), log1: s1.log() });
+      'a TERM while the safe road runs: the save ends there (no rename after it), the old file whole, no temp; RED (a trap that only removes the temp, in a copy): the save goes on after the signal (on to the copy road; the held bytes still land whole); RED (that trap with the copy that opens the file before its bytes, the unit\'s first text): the file EMPTIED (only a second send could mend it)', { r, r1, r2, log: s.log(), log1: s1.log() });
     // (b) the temp's name gone before the copy (a stand-in mv takes it, then refuses): the counted bytes, held open, copied in whole
     const sb = scene({ MV_EATS: '1' }), fb = plain(sb), ib = ino(fb), cb = cmdOf(fb, 'abc132'), rb = run(cb, sb, NEW);
-    const OPENS_FILE_FIRST = cut(cb, 'if ! cat <&3 > "$f"; then', 'if ! cat -- "$t" > "$f"; then');
+    const OPENS_FILE_FIRST = cut(cb, 'if ! { opened=1; cat <&3; } > "$f"; then', 'if ! { opened=1; cat -- "$t"; } > "$f"; then');
     const sc = scene({ MV_EATS: '1' }), fc = plain(sc), rc0 = run(OPENS_FILE_FIRST.split(sb.d).join(sc.d), sc, NEW);
     ok(rb.rc === 0 && /VS-SAVE-LOCAL/.test(rb.out) && fs.readFileSync(fb, 'utf8') === NEW && ino(fb) === ib && !temps(sb.d).length
       && fs.readFileSync(fc, 'utf8') === '' && /VS-SAVE-AGAIN/.test(rc0.out),
@@ -285,7 +331,7 @@ try {
   else {
     // (a) the temp full: the file never touched, the temp gone, the second send lands it
     const s = scene({ CAT_FULL: 'temp' }), f = path.join(s.d, 'notes.txt'); fs.writeFileSync(f, OLD); const c = cmdOf(f, 'abc133'), r = run(c, s, NEW);
-    const NO_AGAIN = cut(c, 'if ! cat > "$t"; then p=$(cnt "$t" 2>/dev/null); rm -f -- "$t"; own=; h=0; [ ! -f "$f" ] || h=$(fkb); if [ -n "$bs" ]; then [ "$n" -le $(( ${p:-0} + ${h:-0} * 1024 )) ] || noroom; else room || noroom; fi; echo "VS-SAVE-AGAIN no-room ${p:-0}"; exit 0; fi', 'cat > "$t"');
+    const NO_AGAIN = cut(c, 'if ! cat > "$t"; then p=$(cnt "$t" 2>/dev/null); rm -f -- "$t"; own=; h=0; [ ! -f "$f" ] || h=$(fkb); if [ -n "$bs" ]; then if [ -s "$f" ] && [ "${h:-0}" = 0 ]; then :; else [ "$n" -le $(( ${p:-0} + ${h:-0} * 1024 )) ] || noroom; fi; else room || noroom; fi; echo "VS-SAVE-AGAIN no-room ${p:-0}"; exit 0; fi', 'cat > "$t"');
     const s0 = scene({ CAT_FULL: 'temp' }), f0 = path.join(s0.d, 'notes.txt'); fs.writeFileSync(f0, OLD); const r0 = run(NO_AGAIN.split(s.d).join(s0.d), s0, NEW);
     const sa = scene({ CAT_FULL: 'temp' }), fa = path.join(sa.d, 'notes.txt'); fs.writeFileSync(fa, OLD); const aa = await fsrOf(sa)._sshWrite('m9', fa, Buffer.from(NEW));
     ok(r.rc === 0 && /VS-SAVE-AGAIN no-room/.test(r.out) && fs.readFileSync(f, 'utf8') === OLD && !temps(s.d).length && r0.rc !== 0 && fs.readFileSync(f0, 'utf8') === OLD
@@ -293,12 +339,85 @@ try {
       `a temp that cannot take the bytes: the file untouched, the temp removed, «again»; the real road sends them once more by the direct write (${JSON.stringify(aa)}), said once; RED (no second send, in a copy): REFUSED — a save the release made`, { r, r0, aa });
     // (b) the copy into the file runs out (a rename refused sends it the copy road): the temp gone, the second send mends the file
     const t = scene({ CAT_FULL: 'copy', MV_FAIL: '1' }), g = path.join(t.d, 'notes.txt'); fs.writeFileSync(g, OLD); const cg = cmdOf(g, 'abc134'), rg = run(cg, t, NEW);
-    const COPY_EXIT = cut(cg, 'if ! cat <&3 > "$f"; then copying=; if echo "VS-SAVE-AGAIN torn"; then exec 3<&-; rm -f -- "$t"; own=; else own=; fi; exit 0; fi;', 'cat <&3 > "$f" || exit 1;');
+    const COPY_EXIT = cut(cg, 'if ! { opened=1; cat <&3; } > "$f"; then copying=; if [ -z "$opened" ]; then [ -z "$nf" ] || rm -f -- "$f"; echo "the file could not be opened for the copy: it is as it was" >&2; exit 1; fi; if echo "VS-SAVE-AGAIN torn"; then exec 3<&-; rm -f -- "$t"; own=; else own=; fi; exit 0; fi;', 'cat <&3 > "$f" || exit 1;');
     const t0 = scene({ CAT_FULL: 'copy', MV_FAIL: '1' }), g0 = path.join(t0.d, 'notes.txt'); fs.writeFileSync(g0, OLD); const rg0 = run(COPY_EXIT.split(t.d).join(t0.d), t0, NEW);
     const tb = scene({ CAT_FULL: 'copy', MV_FAIL: '1' }), gb = path.join(tb.d, 'notes.txt'); fs.writeFileSync(gb, OLD); const ab = await fsrOf(tb)._sshWrite('m9', gb, Buffer.from(NEW));
     ok(rg.rc === 0 && /VS-SAVE-AGAIN torn/.test(rg.out) && !temps(t.d).length && rg0.rc !== 0 && fs.readFileSync(g0, 'utf8').length === 100
       && ab.road === 'direct' && ab.inPlace === 'torn' && fs.readFileSync(gb, 'utf8') === NEW && !temps(tb.d).length && sends(tb) === 2,
       `a copy into the file that runs out: the temp removed (its room back), «again»; the real road's second send mends the file (${JSON.stringify(ab)}); RED (the copy's failure an exit, the unit's last form): the file left TORN at 100 of ${N} bytes, never mended`, { rg, rg0, ab });
+    // (c) the lane's fresh reads of the cure (M-2 / M-3): a second send whose direct write BEGAN and failed (a quota there) says the file
+    // may be incomplete — after «no room» and after «torn» — its error's own words kept, never UNKNOWN; RED (the direct write's word
+    // ignored, in a copy of remote-fs.js): «not saved» over a cut file, no word of it
+    const CUT_IGNORED = require(MC.write('src/remote-fs.js', anchored(fs.readFileSync(path.join(REPO, 'src/remote-fs.js'), 'utf8'), "cutSaid = cutSaid || ls.some((l) => l.trim() === 'VS-SAVE-CUT');", 'cutSaid = false;', 'the direct write\'s word ignored'), 'cut-ignored'));
+    const tryOf = async (Mod, env) => { const q = scene(env), h = path.join(q.d, 'notes.txt'); fs.writeFileSync(h, OLD); const fsr = Object.assign(new Mod.RemoteFs({ get: (id) => ({ id, name: id }), sshArgs: () => ['-o', 'BatchMode=yes', 'made-up'], sshEnv: () => q.e }), { _tellDirect: true }); try { await fsr._sshWrite('m9', h, Buffer.from(NEW)); return { saved: true }; } catch (e) { return { msg: String(e.message), inc: !!e.saveIncomplete, unknown: !!e.writeUnknown, len: fs.readFileSync(h).length }; } };
+    const nr = await tryOf(RF, { CAT_FULL: 'temp', CAT_DIRECT_FAIL: '1' }), tn = await tryOf(RF, { CAT_FULL: 'copy', MV_FAIL: '1', CAT_DIRECT_FAIL: '1' }), nr0 = await tryOf(CUT_IGNORED, { CAT_FULL: 'temp', CAT_DIRECT_FAIL: '1' });
+    ok(nr.inc && /may be incomplete \(its direct write began and did not end\)/.test(nr.msg) && /Disk quota exceeded/.test(nr.msg) && !nr.unknown && nr.len === 100
+      && tn.inc && /may be incomplete \(its copy into the file ran out of room/.test(tn.msg) && !/VS-SAVE-CUT/.test(nr.msg + tn.msg) && tn.len === 100
+      && nr0.msg && nr0.unknown && !/may be incomplete \(its direct write began/.test(nr0.msg) && nr0.len === 100,
+      `«no room», then a direct write that began and failed: «${String(nr.msg).slice(0, 110)}…» (the file holds 100 bytes); after «torn» the same; RED (the direct write's word ignored, in a copy): a KNOWN failure answered UNKNOWN («may have been saved») over a cut file`, { nr, tn, nr0 });
+    // (d) the lane's fourth read: a send whose OWN LAST WORD arrived reached its end — here the second send writes the whole file, says
+    // «VS-SAVE-DIRECT», then ssh ends 255 (a link that drops after the end): LANDED, said as saved; RED (the last-word rule cut, in a copy
+    // of remote-fs.js): a refusal («cannot be reached», not saved) over a file that holds the whole new bytes
+    const LAST_WORD_CUT = require(MC.write('src/remote-fs.js', anchored(fs.readFileSync(path.join(REPO, 'src/remote-fs.js'), 'utf8'), 'if (LAST.test(outText)) return resolveRaw(outText); ', '', 'the last-word rule cut'), 'last-word-cut'));
+    const dropOf = async (Mod) => { const q = scene({ CAT_FULL: 'temp', SSH_SECOND_255: '1' }), h = path.join(q.d, 'notes.txt'); fs.writeFileSync(h, OLD); const fsr = Object.assign(new Mod.RemoteFs({ get: (id) => ({ id, name: id }), sshArgs: () => ['-o', 'BatchMode=yes', 'made-up'], sshEnv: () => q.e }), { _tellDirect: true }); let r; try { r = { saved: await fsr._sshWrite('m9', h, Buffer.from(NEW)) }; } catch (e) { r = { msg: String(e.message), unknown: !!e.writeUnknown }; } return { ...r, body: fs.readFileSync(h, 'utf8'), sends: sends(q) }; };
+    const dl = await dropOf(RF), dl0 = await dropOf(LAST_WORD_CUT);
+    ok(dl.saved && dl.saved.road === 'direct' && dl.saved.inPlace === 'no-room' && dl.body === NEW && dl.sends === 2
+      && !dl0.saved && dl0.msg && dl0.body === NEW && dl0.sends === 2,
+      `«no room», then a second send that wrote the whole file and said so, its link dropping after: SAVED (${JSON.stringify(dl.saved)}); RED (the last-word rule cut, in a copy): «${String(dl0.msg).slice(0, 70)}» — never «saved», over the whole new bytes`, { dl, dl0 });
+    // (e) the lane's fifth read: the script's START word. A direct write that said VS-SAVE-OPEN and then died inside the write (the link
+    // gone: its shell killed, ssh's 255) is UNKNOWN — «it may have been saved, or the file there may be incomplete» — never «cannot be
+    // reached» (which reads as untouched); a 255 with no word at all (refused before any session) stays the refusal, the file as it was;
+    // an exit 0 with no last word (a forced command) is UNKNOWN, never «saved». REDs (in copies of remote-fs.js): the start-word rule
+    // cut — «cannot be reached» over a cut file; the last-word rule of an exit 0 cut — «saved» over an untouched file
+    const OPEN_CUT = require(MC.write('src/remote-fs.js', anchored(fs.readFileSync(path.join(REPO, 'src/remote-fs.js'), 'utf8'), "openSaid && !cutSaid ? { writeUnknown: true, saveIncomplete: true } : {}", '{}', 'the start-word rule cut'), 'open-cut'));
+    const NOWORD_OK = require(MC.write('src/remote-fs.js', anchored(fs.readFileSync(path.join(REPO, 'src/remote-fs.js'), 'utf8'), "const resolve = (out) => (LAST.test(String(out || '')) ?", 'const resolve = (out) => (true ?', 'an exit 0 without its last word read as saved'), 'noword-ok'));
+    const FWm = require(path.join(REPO, 'src/server/file-writes.js'));   // the route's own answer of a refused write (answerOf)
+    const ansOf = async (Mod, env) => { const q = scene(env), h = path.join(q.d, 'notes.txt'); fs.writeFileSync(h, OLD); const fsr = Object.assign(new Mod.RemoteFs({ get: (id) => ({ id, name: id }), sshArgs: () => ['-o', 'BatchMode=yes', 'made-up'], sshEnv: () => q.e }), { _tellDirect: true }); let r; try { r = { saved: await fsr._sshWrite('m9', h, Buffer.from(NEW)) }; } catch (e) { r = { msg: String(e.message), a: FWm.answerOf(e, 'm9') }; } return { ...r, body: fs.readFileSync(h, 'utf8') }; };
+    const DIE = { CAT_FULL: 'temp', CAT_DIRECT_DIE: '1', SSH_SECOND_255: '1' };
+    const od = await ansOf(RF, DIE), od0 = await ansOf(OPEN_CUT, DIE), nf = await ansOf(RF, { SSH_ALL_255: '1' }), nw = await ansOf(RF, { SSH_NOWORD: '1' }), nw0 = await ansOf(NOWORD_OK, { SSH_NOWORD: '1' });
+    ok(od.a && od.a.status === 503 && od.a.body.params.incomplete === true && od.body.length === 100 && od0.a === null && /cannot be reached|reach/.test(String(od0.msg)) && od0.body.length === 100
+      && nf.a === null && nf.msg && nf.body === OLD && nw.a && nw.a.status === 503 && !nw.a.body.params.incomplete && nw.body === OLD && nw0.saved && nw0.body === OLD,
+      `a direct write that said its start word and died inside the write: UNKNOWN, «may be incomplete» (${od.a && od.a.body.error}); refused before any session: «${String(nf.msg).slice(0, 50)}», the file as it was; an exit 0 with no last word: UNKNOWN; REDs (each rule cut, in a copy): «${String(od0.msg).slice(0, 50)}» over a cut file, and «saved» over an untouched one`, { od, od0, nf, nw, nw0 });
+    // (f) 主开发 r6174 — NO ROAD OF THE CURE CUTS A FILE THE RELEASE WOULD HAVE SAVED WHOLE:
+    // (1) KNOWN BEFORE THE BYTES ARE TAKEN: df says the temp beside cannot fit and the release's write can (the file's own blocks): the
+    //     direct write IN THE FIRST SEND — one send, the file whole; RED (the pre-measure cut, in a copy of the command): the temp road,
+    //     «again» — a second send on what is left of the bound
+    const PRE = 'if [ -n "$bs" ]; then mz=; if room && [ -n "$mz" ] && [ $(( (n + 1023) / 1024 )) -gt "$a" ]; then rm -f -- "$t"; own=; t=; bs=; D=no-room; fi; fi';
+    const pm = scene({ DF_AVAIL: '1', CAT_FULL: 'temp' }), fpm = path.join(pm.d, 'notes.txt'); fs.writeFileSync(fpm, OLD);
+    const hk = Number(String(cp.spawnSync(real('du'), ['-k', '--', fpm], { encoding: 'utf8' }).stdout || '0').split(/\s/)[0]) || 0;
+    if (!hk || isRoot) console.log(`  ⊘ SKIP ⑱f(1): ${isRoot ? 'root keeps a reserve the stand-in df does not show' : 'this file system gives a small file no block (du 0)'}`);
+    else {
+      const apm = await fsrOf(pm)._sshWrite('m9', fpm, Buffer.from(NEW));
+      const pm0 = scene({ DF_AVAIL: '1', CAT_FULL: 'temp' }), fpm0 = path.join(pm0.d, 'notes.txt'); fs.writeFileSync(fpm0, OLD); const rpm0 = run(cut(cmdOf(fpm0, 'abc177'), PRE, ':'), pm0, NEW);
+      ok(apm.road === 'direct' && apm.inPlace === 'no-room' && sends(pm) === 1 && fs.readFileSync(fpm, 'utf8') === NEW && !temps(pm.d).length && /VS-SAVE-AGAIN no-room/.test(rpm0.out) && fs.readFileSync(fpm0, 'utf8') === OLD,
+        `df: 1 block free, the file holds ${hk}: the direct write in the FIRST send (${JSON.stringify(apm)}, one send), the file whole; RED (the pre-measure cut, in a copy): the temp road, «again» — a second send owed`, { apm, rpm0 });
+    }
+    // (2) A SECOND SEND STILL NEEDED (the temp filled part way) IS THE RELEASE's WRITE WITH A WHOLE BOUND OF ITS OWN: the first send used
+    //     all but 0.7 s of the bound (planted after it, in a copy), the direct write is held past that rest (by a fact, not a clock); the save lands whole; RED (the
+    //     tip's line — the second send on the rest of the bound, in a copy): the bound ends it — the new bytes never land whole (cut at 100, or untouched)
+    const RFT = fs.readFileSync(path.join(REPO, 'src/remote-fs.js'), 'utf8');
+    // planted AFTER the first send (its own bound whole): the rest of the bound shortened by what «the first send used»
+    const SHORTED = anchored(anchored(RFT, 'const deadline = Date.now() + SSH_WRITE_MS;', 'let deadline = Date.now() + SSH_WRITE_MS;', 'the deadline made settable (planted)'), '    if (again) {', '    if (again) { if (globalThis.__vsRestMs != null) deadline = Date.now() + globalThis.__vsRestMs;', 'the first send used all but the rest (planted)');
+    const WHOLE = require(MC.write('src/remote-fs.js', SHORTED, 'whole-bound')), REST = require(MC.write('src/remote-fs.js', anchored(SHORTED, 'once(again[1], SSH_WRITE_MS)', 'once(again[1], torn ? 5000 : 0)', 'the tip\'s second send on the rest'), 'rest-of-bound'));
+    const GO = path.join(ROOT, `go-${process.pid}`); fs.rmSync(GO, { force: true });
+    const slowOf = async (Mod) => { const q = scene({ CAT_FULL: 'temp', CAT_DIRECT_SLOW: '400', SSH_TERM_CUTS: '1', GO_MARK: GO }), h = path.join(q.d, 'notes.txt'); fs.writeFileSync(h, OLD); const fsr = Object.assign(new Mod.RemoteFs({ get: (id) => ({ id, name: id }), sshArgs: () => ['-o', 'BatchMode=yes', 'made-up'], sshEnv: () => q.e }), { _tellDirect: true }); const t0 = Date.now(); let r; try { r = { saved: await fsr._sshWrite('m9', h, Buffer.from(NEW)) }; } catch (e) { r = { msg: String(e.message), unknown: !!e.writeUnknown }; } const d = fs.existsSync(q.e.LOG + '.d') ? fs.readFileSync(q.e.LOG + '.d', 'utf8').trim().split('\n') : []; return { ...r, len: fs.readFileSync(h).length, sends: sends(q), ms: Date.now() - t0, marks: d }; };
+    globalThis.__vsRestMs = 700;
+    let wb, rb;
+    // the WHOLE road's slow write is let go only once the RED has ended (a fact: its answer in): the whole bound carried it past the rest
+    try { const red = slowOf(REST); const live = slowOf(WHOLE); rb = await red; fs.writeFileSync(GO, 'go'); wb = await live; } finally { delete globalThis.__vsRestMs; }
+    ok(wb.saved && wb.saved.road === 'direct' && wb.len === N && wb.sends === 2 && !rb.saved && rb.len !== N && rb.sends === 2,
+      `the first send «used» all but 0.7 s of the bound, the direct write held past it (let go only after the RED ended): LANDED whole (${JSON.stringify(wb.saved)}); RED (the tip's second send on the rest of the bound, in a copy): ended by the bound — the file left at ${rb.len} of ${N} bytes («${String(rb.msg).slice(0, 60)}»)`, { wb, rb });
+    // (3) r6174 (a): an open the direct write is REFUSED (a read-only file, here on the first send's direct road) is the machine's own
+    //     refusal, the file as it was — never «no reply … may be incomplete»; RED (the open's own word ignored — read as opened, in a copy)
+    if (isRoot) console.log('  ⊘ SKIP ⑱f(3): root opens a read-only file');
+    else if (!hk) console.log('  ⊘ SKIP ⑱f(3): this file system gives a small file no block (du 0)');
+    else {
+      const OPEN_FORCED = require(MC.write('src/remote-fs.js', anchored(RFT, "openSaid = openSaid || ls.some((l) => l.trim() === 'VS-SAVE-OPEN');", 'openSaid = true;', 'the open\'s own word ignored'), 'open-forced'));
+      const roOf = async (Mod) => { const q = scene({ DF_AVAIL: '1', CAT_FULL: 'temp' }), h = path.join(q.d, 'notes.txt'); fs.writeFileSync(h, OLD); fs.chmodSync(h, 0o444); const fsr = Object.assign(new Mod.RemoteFs({ get: (id) => ({ id, name: id }), sshArgs: () => ['-o', 'BatchMode=yes', 'made-up'], sshEnv: () => q.e }), { _tellDirect: true }); let r; try { r = { saved: await fsr._sshWrite('m9', h, Buffer.from(NEW)) }; } catch (e) { r = { msg: String(e.message), a: FWm.answerOf(e, 'm9') }; } return { ...r, body: fs.readFileSync(h, 'utf8') }; };
+      const ro = await roOf(RF), ro0 = await roOf(OPEN_FORCED);
+      ok(!ro.saved && ro.a === null && /Permission denied|denied/i.test(ro.msg) && ro.body === OLD && ro0.a && ro0.a.body.params.incomplete === true && ro0.body === OLD,
+        `a read-only file on the direct road: the machine's own refusal («${String(ro.msg).slice(0, 70)}»), the file as it was; RED (the open's word ignored, in a copy): «no reply … may be incomplete» over an untouched file`, { ro, ro0 });
+    }
   }
   console.log('⑲ a write-only file of ours, a sync that must read the file (BusyBox): the temp synced before its mode goes back; the file synced only when it can be read');
   if (isRoot) console.log('  ⊘ SKIP a write-only file: this run is root (it reads every file)');
@@ -306,7 +425,7 @@ try {
   else {
     const wo = (s) => { const f = path.join(s.d, 'drop.txt'); fs.writeFileSync(f, OLD); fs.chmodSync(f, 0o200); return f; };
     const s = scene({ SYNC_RDONLY: '1' }), f = wo(s), c = cmdOf(f, 'abc135'), r = run(c, s, NEW); const mode = modeOf(f);
-    const CHMOD_FIRST = cut(c, '[ ! -r "$t" ] || sync_file "$t" || sok=; if [ -n "$sok" ] && { [ "$safe" = new ] || { chmod "$o" "$t" && { [ -z "$g" ] || chgrp "$g" "$t" 2>/dev/null; }; }; }; then', 'if { [ "$safe" = new ] || { chmod "$o" "$t" && { [ -z "$g" ] || chgrp "$g" "$t" 2>/dev/null; }; }; } && sync_file "$t"; then');
+    const CHMOD_FIRST = cut(c, '[ ! -r "$t" ] || sync_file "$t" || sok=; if [ -n "$sok" ] && { [ "$safe" = new ] || { { [ -z "$g" ] || chgrp "$g" "$t" 2>/dev/null; } && chmod "$o" "$t"; }; }; then', 'if { [ "$safe" = new ] || { { [ -z "$g" ] || chgrp "$g" "$t" 2>/dev/null; } && chmod "$o" "$t"; }; } && sync_file "$t"; then');
     const s0 = scene({ SYNC_RDONLY: '1' }), f0 = wo(s0), r0 = run(CHMOD_FIRST.split(s.d).join(s0.d), s0, NEW);
     const s1 = scene({ SYNC_RDONLY: '1', MV_FAIL: '1' }), f1 = wo(s1), c1 = cmdOf(f1, 'abc136'), r1 = run(c1, s1, NEW);
     const SYNC_ANY = cut(c1, 'if [ -f "$f" ] && [ -r "$f" ]; then sync_file "$f" || true; fi; echo VS-SAVE-LOCAL', 'if [ -f "$f" ]; then sync_file "$f" || exit 1; fi; echo VS-SAVE-LOCAL');
@@ -349,11 +468,11 @@ try {
   console.log('㉓ the bounds: one 30 s for a save and its sends; the device\'s door inside it; the device line\'s room counts the save\'s own words');
   {
     const RFS = fs.readFileSync(path.join(REPO, 'src/remote-fs.js'), 'utf8'), AGS = fs.readFileSync(path.join(REPO, 'src/agentd/agentd.js'), 'utf8'), CLS = fs.readFileSync(path.join(REPO, 'src/agentd/client.js'), 'utf8');
-    ok(/const deadline = Date\.now\(\) \+ SSH_WRITE_MS;/.test(RFS) && /const leftMs = Math\.max\(0, deadline - Date\.now\(\)\);/.test(RFS) && /\}, SSH_WRITE_MS\);/.test(RFS) && /const left = leftMs < SSH_WRITE_MS \? setTimeout\(\(\) => \{ ended = true; try \{ child\.kill\('SIGTERM'\); \} catch \{ \} \}, leftMs\) : null;/.test(RFS) && /clearTimeout\(bound\); clearTimeout\(left\);/.test(RFS)
+    ok(/const deadline = Date\.now\(\) \+ SSH_WRITE_MS;/.test(RFS) && /const leftMs = Math\.max\(atLeastMs, deadline - Date\.now\(\)\);/.test(RFS) && /\}, SSH_WRITE_MS\);/.test(RFS) && /const left = leftMs < SSH_WRITE_MS \? setTimeout\(\(\) => \{ ended = true; try \{ child\.kill\('SIGTERM'\); \} catch \{ \} \}, leftMs\) : null;/.test(RFS) && /clearTimeout\(bound\); clearTimeout\(left\);/.test(RFS)
       && /: saveTmp \? 14000 : 12000;/.test(AGS) && /tmpName: saveTmp/.test(AGS) && /runFs\('rm', \{ path: path\.join\(path\.dirname\(p\), saveTmp\) \}, 5000\)\.catch/.test(AGS) && !/fs\.realpathSync\(p\)\); \} catch \{ \} for \(const d of dirs\)/.test(AGS)
-      && RF.secondSendFits({ n: 1000, moved: 1000, tookMs: 100, leftMs: 29000 }) && !RF.secondSendFits({ n: 4000, moved: 1000, tookMs: 5000, leftMs: 20000 }) && !RF.secondSendFits({ n: 10, moved: 10, tookMs: 1, leftMs: 500 }) && RF.secondSendFits({ n: 10, moved: 0, tookMs: 0, leftMs: 29000 })
+      && RF.secondSendFits === undefined && !/secondSendFits/.test(RFS) && !/deadline - Date\.now\(\) < 1000/.test(RFS) && /once\(again\[1\], SSH_WRITE_MS\)/.test(RFS) && /saveIncomplete: true/.test(RFS) && /if \(e\.writeUnknown\) \{ if \(torn\) e\.saveIncomplete = true; return e; \}/.test(RFS) && RFS.includes('const reject = (e) => { if (LAST.test(outText)) return resolveRaw(outText);') && RFS.includes("openSaid && !cutSaid ? { writeUnknown: true, saveIncomplete: true } : {}")
       && /const extra = save \? \{ save: true \} : \{\};/.test(CLS) && /data64: '', by, \.\.\.extra, id: 2 \*\* 31/.test(CLS) && /data64: b\.toString\('base64'\), by, \.\.\.extra \}\)/.test(CLS),
-      'ONE 30 s bound for a save over ssh, its two sends included (r2222 (4): the hub answers within its own 30 s); the device\'s door 14 s, so two in its queue answer inside the hub\'s 30 s wait, its temp named by the daemon and removed after a worker the pool ends — through the pool, never sync fs on the daemon\'s loop; a second send only where the bound\'s rest carries it at the first send\'s pace; the room a device line leaves the bytes counts «save»');
+      'each send the release\'s one whole 30 s bound — a second send still needed IS the release\'s write with a whole bound of its own, never the rest (r6174; the page\'s 45 s the last guard); a second send that fails by its own error after «torn», or whose direct write began and failed, says the file may be incomplete; one the bound cuts stays UNKNOWN (A1 / A3), with «or the file there may be incomplete» only where the file was cut (the torn copy, or its direct write OPENED — r6174 (b)); a send whose own last word arrived reached its end, whatever ssh says after (the lane\'s fresh reads of the cure); the device\'s door 14 s, so two in its queue answer inside the hub\'s 30 s wait, its temp named by the daemon and removed after a worker the pool ends — through the pool, never sync fs on the daemon\'s loop; no estimate decides a refusal (r6035 M2): after «no room» the second send is tried with a whole bound of its own, after «torn» always; where the room is measured first, the direct write is made in the FIRST send (r6174); the room a device line leaves the bytes counts «save»');
   }
   console.log('㉔ no room even for the release\'s own write: refused, the file as it was — never a second send that would tear it; measured where it can be');
   if (!procHere) console.log('  ⊘ SKIP no room: this machine has no /proc descriptors for the full-disk stand-in');
@@ -367,7 +486,7 @@ try {
       `the temp took 100 of ${NB} bytes, df says room: the release's own write could not fit either (100 + the file's own block < ${NB}) — refused, the file as it was; RED (df's word instead of the measure, in a copy): a second send asked that would tear the file at the quota`, { r, r0 });
     // (b) the copy road (a rename refused) where the copy would not fit: the temp beside it removed proves the direct write fits — again, untouched
     const t = scene({ MV_FAIL: '1', DF_AVAIL: '0', CAT_FULL: 'copy' }), g = path.join(t.d, 'notes.txt'); fs.writeFileSync(g, OLD); const cg = cmdOf(g, 'abc143', IS.SYNC_FILE, null, NB), rg = run(cg, t, BIG);
-    const NO_CHECK_B = cut(cg, 'if ! room; then exec 3<&-; rm -f -- "$t"; own=; [ -n "$bs" ] || noroom; [ -z "$nf" ] || rm -f -- "$f"; echo "VS-SAVE-AGAIN no-room $n"; exit 0; fi', ':');
+    const NO_CHECK_B = cut(cg, 'if ! room; then exec 3<&-; rm -f -- "$t"; own=; [ -n "$bs" ] || room || noroom; [ -z "$nf" ] || rm -f -- "$f"; echo "VS-SAVE-AGAIN no-room $n"; exit 0; fi', ':');
     const t0 = scene({ MV_FAIL: '1', DF_AVAIL: '0', CAT_FULL: 'copy' }), g0 = path.join(t0.d, 'notes.txt'); fs.writeFileSync(g0, OLD); const rg0 = run(NO_CHECK_B.split(t.d).join(t0.d), t0, BIG);
     ok(rg.rc === 0 && /VS-SAVE-AGAIN no-room/.test(rg.out) && fs.readFileSync(g, 'utf8') === OLD && !temps(t.d).length && fs.readFileSync(g0, 'utf8').length === 100 && /VS-SAVE-AGAIN torn/.test(rg0.out),
       'the copy would not fit beside its temp: the temp removed, «again» — the file untouched, the direct write sure to fit; RED (that check cut, in a copy): the copy run, the file TORN at 100 bytes', { rg, rg0 });
@@ -416,6 +535,122 @@ try {
     const s0 = scene({ MV_LIES: '1' }), f0 = path.join(s0.d, 'notes.txt'); fs.writeFileSync(f0, OLD); const r0 = run(NO_LOOK.split(s.d).join(s0.d), s0, NEW);
     ok(r.rc === 0 && /VS-SAVE-SAFE/.test(r.out) && readAs(f) === NEW && !temps(s.d).length && r0.rc === 0 && readAs(f0) === '',
       'mv renamed and said it failed: the file\'s inode is the counted temp\'s — SAFE, the new bytes in; RED (that look cut, in a copy): the copy road copies the file onto itself — EMPTIED', { r, r0 });
+  }
+  console.log('㉗ r6035 M2: after «no room» the second send IS the release\'s own write, tried in what is left of the bound — no estimate refuses it');
+  if (!procHere) console.log('  ⊘ SKIP the second send through the real road: this machine has no /proc descriptors for the full-disk stand-in');
+  else {
+    const BIG2 = 'n'.repeat(200000), OLD2 = 'o'.repeat(200000);
+    const s = scene({ CAT_FULL: 'temp' }), f = path.join(s.d, 'big.txt'); fs.writeFileSync(f, OLD2);
+    const t0 = Date.now(), a = await fsrOf(s)._sshWrite('m7', f, Buffer.from(BIG2)), took = Date.now() - t0;
+    // no RED here (the cure's fresh read: an arithmetic «RED» on the removed rule could never fail) — the rule is gone by name (㉓'s pins)
+    ok(a.road === 'direct' && a.inPlace === 'no-room' && fs.readFileSync(f, 'utf8') === BIG2 && sends(s) === 2,
+      `the temp took 100 of 200000 bytes: the release's own write sent once more and LANDED, in two sends (${JSON.stringify(a)}, ${took} ms) — 7412b2a52's pace rule refused this save (gone by name: ㉓)`, { a, took });
+  }
+  console.log('㉘ r6035 (a): a $TMPDIR temp on the file\'s own file system — the room measured AFTER it is gone');
+  if (isRoot) console.log('  ⊘ SKIP a temp folder on the file\'s file system: this run is root');
+  else {
+    const NB = 20000, BYTES = 'z'.repeat(NB);
+    const make = () => { const q = scene({ DF_BASE: '18' }); mkTmp(q); const dir = path.join(q.d, 'ro'); fs.mkdirSync(dir); const h = path.join(dir, 'notes.txt'); fs.writeFileSync(h, 'o'.repeat(4000)); fs.chmodSync(dir, 0o555); return { q, dir, h }; };
+    const A = make(), ra = run(cmdOf(A.h, 'abc150', IS.SYNC_FILE, null, NB), A.q, BYTES); fs.chmodSync(A.dir, 0o755);
+    const B = make(), rb = run(cut(cmdOf(B.h, 'abc150', IS.SYNC_FILE, null, NB), '[ -n "$bs" ] || room || noroom;', '[ -n "$bs" ] || noroom;'), B.q, BYTES); fs.chmodSync(B.dir, 0o755);
+    ok(ra.rc === 0 && /VS-SAVE-AGAIN no-room/.test(ra.out) && fs.readFileSync(A.h, 'utf8') === 'o'.repeat(4000) && rb.rc !== 0 && /could not hold/.test(rb.err),
+      'the copy would not fit beside the temp in $TMPDIR (the same file system): measured again once the temp is gone — it fits, «again», untouched; RED (no second measure, in a copy): REFUSED — the temp\'s own bytes said «no room»', { ra, rb });
+  }
+  console.log('㉙ r6035 (b): a file system that states NO blocks (a FUSE mount with no statfs) — cannot measure: written as the release wrote');
+  if (isRoot) console.log('  ⊘ SKIP the no-temp direct road: this run is root');
+  else {
+    const NB = 20000, BYTES = 'z'.repeat(NB);
+    const make = () => { const q = scene({ TMPDIR: '/nonexistent-folder-of-this-suite', DF_NOBLOCKS: '1' }), dir = path.join(q.d, 'ro'); fs.mkdirSync(dir); const h = path.join(dir, 'notes.txt'); fs.writeFileSync(h, OLD); fs.chmodSync(dir, 0o555); return { q, dir, h }; };
+    const A = make(), ra = run(cmdOf(A.h, 'abc154', IS.SYNC_FILE, null, NB), A.q, BYTES); fs.chmodSync(A.dir, 0o755);
+    const B = make(), rb = run(cut(cmdOf(B.h, 'abc154', IS.SYNC_FILE, null, NB), '[ "${1-}" != 0 ] || return 0; ', ''), B.q, BYTES); fs.chmodSync(B.dir, 0o755);
+    ok(ra.rc === 0 && /VS-SAVE-DIRECT no-temp/.test(ra.out) && fs.readFileSync(A.h, 'utf8') === BYTES && rb.rc !== 0 && fs.readFileSync(B.h, 'utf8') === OLD,
+      'df states 0 blocks: «cannot measure» — the direct write made as the release made it; RED (the zero trusted, in a copy): REFUSED «no room»', { ra, rb });
+  }
+  console.log('㉚ r6035 (c): the temp takes its GROUP before its MODE');
+  if (!safeHere) SKIP_SAFE('the group before the mode on the safe road');
+  else {
+    const one = (cmdFn) => { const q = scene({ ORDER_LOG: '1' }), h = path.join(q.d, 'notes.txt'); fs.writeFileSync(h, OLD); fs.chmodSync(h, 0o640); const r = run(cmdFn(h), q, NEW); return { r, order: q.log().filter((l) => l === 'chgrp' || l === 'chmod').join(',') }; };
+    const A = one((h) => cmdOf(h, 'abc155')), B = one((h) => cut(cmdOf(h, 'abc155'), '{ [ -z "$g" ] || chgrp "$g" "$t" 2>/dev/null; } && chmod "$o" "$t";', 'chmod "$o" "$t" && { [ -z "$g" ] || chgrp "$g" "$t" 2>/dev/null; };'));
+    ok(A.r.rc === 0 && A.order === 'chgrp,chmod' && B.order === 'chmod,chgrp', `the safe road: ${A.order}; RED (the old order, in a copy): ${B.order} — for an instant the person's bytes at the file's mode under another group`, { A, B });
+  }
+  console.log('㉛ r6035 (d): on a machine that is not Linux, the sync note never becomes the first line of a refusal');
+  if (!safeHere) SKIP_SAFE('㉛ a refusal after the sync note, and with it ㉛b ㉛c ㉛d');
+  else {
+    const RFSRC = fs.readFileSync(path.join(REPO, 'src/remote-fs.js'), 'utf8');
+    const RF_RED = require(MC.write('src/remote-fs.js', anchored(RFSRC, 'clearTimeout(left); err = own(); if (code === 0', 'clearTimeout(left); if (code === 0', 'the hub\'s note filter'), 'note-filter'));
+    const refuse = async (RFmod) => { const q = scene({ UNAME: 'Darwin' }), h = path.join(q.d, 'notes.txt'); fs.writeFileSync(h, OLD); q.e.SWAP_AT_CHGRP = h; const fsr = Object.assign(new RFmod.RemoteFs({ get: (id) => ({ id, name: id }), sshArgs: () => ['-o', 'BatchMode=yes', 'made-up'], sshEnv: () => q.e }), { _tellDirect: true }); try { await fsr._sshWrite('m6', h, Buffer.from(NEW)); return 'saved'; } catch (e) { return String(e.message); } };
+    const live = await refuse(RF), red = await refuse(RF_RED);
+    ok(/^the file changed on that machine/.test(live) && /^this machine has no data-only sync/.test(red), `a refusal on a Mac reads «${live.slice(0, 70)}…»; RED (the note not set aside, in a copy): it leads with «${red.slice(0, 50)}…»`, { live, red });
+    // ㉛b (the fresh read of the cure, M-1): an open of the file that FAILS is told by that fact alone — the copy never ran. Planted by
+    // the shell's own noclobber in a copy of the command (POSIX 2.7.2: with -C a `>` onto an existing regular file shall fail; `>>` is
+    // not refused — the open the release's own refusal makes first still passes): «as it was», the file whole, no temp; a NEW file's
+    // empty one (made by `true >>`) removed
+    const OPENS = 'opened=; copying=1;';
+    const ob = scene({ MV_FAIL: '1' }), fb = path.join(ob.d, 'notes.txt'); fs.writeFileSync(fb, OLD); const cb = cmdOf(fb, 'abc171');
+    const rb = run(cut(cb, OPENS, 'set -C; ' + OPENS), ob, NEW);
+    const on = scene({ MV_FAIL: '1' }), fn = path.join(on.d, 'new.txt'); const cn = cmdOf(fn, 'abc172'), rn = run(cut(cn, OPENS, 'set -C; ' + OPENS), on, NEW);
+    const GUESS_FROM_B = 'opened=; copying=1; if ! { opened=1; cat <&3; } > "$f"; then copying=; if [ -z "$opened" ]; then [ -z "$nf" ] || rm -f -- "$f";', GUESS_TO_B = 's0=$(cnt "$f" 2>/dev/null); set -C; copying=1; if ! cat <&3 > "$f"; then copying=; touch -r "$t" "$f"; if [ "$(cnt "$f" 2>/dev/null)" = "$s0" ] && [ -z "$(find "$f" -newer "$t" 2>/dev/null)" ]; then';
+    const on0 = scene({ MV_FAIL: '1' }), fn0 = path.join(on0.d, 'new.txt'); const rn0 = run(cut(cmdOf(fn0, 'abc174'), GUESS_FROM_B, GUESS_TO_B), on0, NEW);
+    ok(rb.rc === 1 && /could not be opened for the copy: it is as it was/.test(rb.err) && fs.readFileSync(fb, 'utf8') === OLD && !temps(ob.d).length
+      && rn.rc === 1 && !fs.existsSync(fn) && !temps(on.d).length && rn0.rc === 1 && fs.existsSync(fn0) && fs.statSync(fn0).size === 0,
+      'an open the shell refuses (noclobber, planted): «as it was», the file whole, no temp left; a new file: its empty one removed; RED (the cure tip\'s guess, noclobber planted the same, in a copy): the new file\'s EMPTY one left behind', { rb, rn, rn0 });
+    // ㉛c (M-1's harm): a copy that refilled EXACTLY the old size and left the old time (a coarse clock, a quota) began — it is TORN, and
+    // the real road's second send mends it; RED (the cure tip's guess by size and time, in a copy): «as it was», the only whole copy
+    // removed, the file holding the first bytes of the new — neither the old nor the new
+    if (!procHere) console.log('  ⊘ SKIP ㉛c a refill of the old size: the stand-in needs /proc descriptors');
+    else {
+      const L = Buffer.byteLength(OLD), GUESS_FROM = 'opened=; copying=1; if ! { opened=1; cat <&3; } > "$f"; then copying=; if [ -z "$opened" ]; then [ -z "$nf" ] || rm -f -- "$f";';
+      const GUESS_TO = 's0=$(cnt "$f" 2>/dev/null); copying=1; if ! cat <&3 > "$f"; then copying=; if [ "$(cnt "$f" 2>/dev/null)" = "$s0" ] && [ -z "$(find "$f" -newer "$t" 2>/dev/null)" ]; then';
+      const sa = scene({ CAT_FULL: 'same', SAME_N: String(L), MV_FAIL: '1' }), ga = path.join(sa.d, 'notes.txt'); fs.writeFileSync(ga, OLD); const aa = await fsrOf(sa)._sshWrite('m9', ga, Buffer.from(NEW));
+      const sc0 = scene({ CAT_FULL: 'same', SAME_N: String(L), MV_FAIL: '1' }), g0 = path.join(sc0.d, 'notes.txt'); fs.writeFileSync(g0, OLD); const c0 = cmdOf(g0, 'abc173'), r0 = run(cut(c0, GUESS_FROM, GUESS_TO), sc0, NEW);
+      ok(aa.road === 'direct' && aa.inPlace === 'torn' && fs.readFileSync(ga, 'utf8') === NEW && !temps(sa.d).length && sends(sa) === 2
+        && r0.rc === 1 && /it is as it was/.test(r0.err) && fs.readFileSync(g0, 'utf8') === NEW.slice(0, L) && !temps(sc0.d).length,
+        `a copy that refilled the old ${L} bytes with the old time: torn, mended by the second send (${JSON.stringify(aa)}); RED (the guess by size and time, in a copy): «as it was» over a file holding the new bytes' first ${L}, the temp removed`, { aa, r0 });
+    }
+    // ㉛d (the lane's second read of the cure): the ssh road on a LINUX machine WITHOUT getfattr never takes the safe road — user xattrs
+    // cannot be seen there (GNU ls shows none): written in place, the same inode. Planted: the probe asks a name no PATH holds. RED (the
+    // script's `else bb=1` cut, in a copy): renamed — a new inode, the marks such a file holds would be dropped
+    if (process.platform !== 'linux') console.log('  ⊘ SKIP ㉛d: this machine is not Linux');
+    else {
+      const NOGF = (c) => cut(c, 'command -v getfattr >/dev/null 2>&1', 'command -v vs-no-such-getfattr >/dev/null 2>&1');
+      const qd = scene(), hd = path.join(qd.d, 'notes.txt'); fs.writeFileSync(hd, OLD); const id0 = ino(hd), rd = run(NOGF(cmdOf(hd, 'abc175')), qd, NEW);
+      const qe = scene(), pe = path.join(qe.d, 'notes.txt'); fs.writeFileSync(pe, OLD); const ie0 = ino(pe), re = run(cut(NOGF(cmdOf(pe, 'abc176')), 'else bb=1; fi ;;', 'fi ;;'), qe, NEW);
+      ok(rd.rc === 0 && fs.readFileSync(hd, 'utf8') === NEW && ino(hd) === id0 && re.rc === 0 && fs.readFileSync(pe, 'utf8') === NEW && ino(pe) !== ie0,
+        'a Linux machine without getfattr: the save written in place (the same inode); RED (`else bb=1` cut, in a copy): renamed over the file (a new inode)', { rd, re });
+    }
+  }
+  console.log('㉜ r6035 (f): the hub SENDS the device its save word; the Windows road sends none');
+  {
+    const capOf = async (RFmod) => { const cap = [], fsr = new RFmod.RemoteFs({ get: (id) => ({ id }) }); fsr._win = async () => null; fsr._dev = async () => ({ fsWrite: async (p, b, o) => { cap.push(o); } }); fsr._devAbs = async () => '/x/notes.txt'; await fsr.write('m1', '/x/notes.txt', Buffer.from('x')); return cap[0] || {}; };
+    const capW = []; const fw = new RF.RemoteFs({ get: (id) => ({ id }) }); fw._win = async () => ({ fsWrite: async (p, b, o) => { capW.push(o); } }); await fw.write('m1', '/x/w.txt', Buffer.from('x'));
+    const RFSRC = fs.readFileSync(path.join(REPO, 'src/remote-fs.js'), 'utf8'), RF_NOWORD = require(MC.write('src/remote-fs.js', anchored(RFSRC, 'await dm.fsWrite(abs, contentBuffer, { by: this._actBy, save: true });', 'await dm.fsWrite(abs, contentBuffer, { by: this._actBy });', 'the hub\'s save word'), 'no-word'));
+    const live = await capOf(RF), red = await capOf(RF_NOWORD);
+    ok(live.save === true && capW[0] && capW[0].save === undefined && red.save === undefined, 'a person\'s save on a device carries «save: true»; the Windows road carries none; RED (the word cut, in a copy): every device save back to the release\'s in-place write', { live, w: capW[0], red });
+  }
+  console.log('㉝ r6035 (f): a file or a link PLANTED at the temp\'s name — never written through (the exclusive create)');
+  {
+    const s = scene(); mkTmp(s); const f = path.join(s.d, 'notes.txt'); fs.writeFileSync(f, OLD); const planted = path.join(s.d, '.vs-save-abc157'); fs.writeFileSync(planted, 'planted\n'); const r = run(cmdOf(f, 'abc157'), s, NEW);
+    const s2 = scene(); mkTmp(s2); const f2 = path.join(s2.d, 'notes.txt'); fs.writeFileSync(f2, OLD); const away = path.join(s2.d, 'away'); fs.mkdirSync(away); fs.symlinkSync(path.join(away, 'target'), path.join(s2.d, '.vs-save-abc158')); const r2 = run(cmdOf(f2, 'abc158'), s2, NEW);
+    const s3 = scene(); mkTmp(s3); const f3 = path.join(s3.d, 'notes.txt'); fs.writeFileSync(f3, OLD); const away3 = path.join(s3.d, 'away'); fs.mkdirSync(away3); fs.symlinkSync(path.join(away3, 'target'), path.join(s3.d, '.vs-save-abc158'));
+    run(cut(cmdOf(f3, 'abc158'), 'mkc() { ( umask 077; set -C; : > "$1" ) 2>/dev/null; }', 'mkc() { ( umask 077; : > "$1" ) 2>/dev/null; }'), s3, NEW);
+    ok(r.rc === 0 && fs.readFileSync(f, 'utf8') === NEW && fs.readFileSync(planted, 'utf8') === 'planted\n' && r2.rc === 0 && fs.readFileSync(f2, 'utf8') === NEW && !fs.existsSync(path.join(away, 'target')) && fs.existsSync(path.join(away3, 'target')),
+      'a planted file at the temp\'s name untouched, a planted link never followed (the save took the machine\'s temp folder); RED (no exclusive create, in a copy): the link followed — a file made where it pointed', { r, r2 });
+  }
+  console.log('㉞ r6035 (f): a signal DURING the copy keeps the counted temp (the only whole copy)');
+  if (!procHere) console.log('  ⊘ SKIP a signal during the copy: no /proc descriptors for the stand-in');
+  else {
+    const one = (cmdFn) => { const q = scene({ MV_FAIL: '1', TERM_COPY: '1' }), h = path.join(q.d, 'notes.txt'); fs.writeFileSync(h, OLD); const r = run(cmdFn(h), q, NEW); return { r, kept: temps(q.d).length, body: fs.readFileSync(h, 'utf8') }; };
+    const A = one((h) => cmdOf(h, 'abc159')), B = one((h) => cut(cmdOf(h, 'abc159'), `trap '[ -z "$own" ] || [ -n "$copying" ] || rm -f -- "$t"; exit 1' HUP INT TERM`, `trap '[ -z "$own" ] || rm -f -- "$t"; exit 1' HUP INT TERM`));
+    ok(A.r.rc !== 0 && A.kept === 1 && A.body === NEW && B.kept === 0, `a TERM while the counted temp is copied in: the copy ends first (a trap runs after the foreground command — the file holds the whole new bytes), then the save ends, the temp KEPT (${A.kept}); RED (the trap without its «copying» guard, in a copy): the only whole copy removed (${B.kept})`, { A, B });
+  }
+  console.log('㉟ r6035 (f): set-uid is never re-armed on a plain file (ssh)');
+  if (!safeHere) SKIP_SAFE('set-uid on the safe road');
+  else {
+    const one = (cmdFn) => { const q = scene(), h = path.join(q.d, 'tool'); fs.writeFileSync(h, OLD); fs.chmodSync(h, 0o4755); const m0 = modeOf(h); const r = run(cmdFn(h), q, NEW); return { r, m0, m: modeOf(h) }; };
+    const A = one((h) => cmdOf(h, 'abc160'));
+    if (A.m0 !== 0o4755) console.log('  ⊘ SKIP set-uid: this file system will not keep a set-uid bit');
+    else { const B = one((h) => cut(cmdOf(h, 'abc160'), 'case $c in [rwxst]) o=$((o+w)) ;; esac', 'case $c in [rwx]) o=$((o+w)) ;; [st]) o=$((o+w+2048)) ;; esac'));
+      ok(A.r.rc === 0 && /VS-SAVE-SAFE/.test(A.r.out) && A.m === 0o755 && B.m === 0o4755, `a set-uid tool of ours saved by the safe road: ${A.m.toString(8)} (the bit not re-armed); RED (a mode word read with its s, in a copy): ${B.m.toString(8)}`, { A, B }); }
   }
 } finally { try { fs.chmodSync(path.join(ROOT, 'dev'), 0o755); } catch { } fs.rmSync(ROOT, { recursive: true, force: true }); }
 report();

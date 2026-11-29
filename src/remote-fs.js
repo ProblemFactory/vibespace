@@ -83,13 +83,6 @@ const writeNotSent = (e) => !!e && (e.stage === 'connect' || e.stage === 'gate' 
 // RUNNING — it may still land: UNKNOWN; its «… never started» form never ran: FAILED, never started
 const writeMarked = (e) => { if (e && typeof e === 'object' && !writeNotSent(e)) { const m = String(e.message); try { if (/^fs deadline \(write\): never started/.test(m)) e.neverStarted = true; else if (/ timeout$/.test(m) || /^device link lost/.test(m) || /^fs deadline \(write\)$/.test(m)) e.writeUnknown = true; } catch { } } return e; };
 const SSH_WRITE_MS = 30000;   // r2411 (3): the device road's bound (src/agentd/client.js _request: 30 s) — an ssh write past it ends UNKNOWN, the file released
-/** B-bcb8's save unit: does the bound's rest carry a second send of `n` bytes, at the pace the first send moved `moved` bytes in
- *  `tookMs`? (a pace it never showed — nothing moved — is the whole bound's: it may try.) Half again for slack, one second for its start. */
-function secondSendFits({ n, moved, tookMs, leftMs }) {
-  if (!(leftMs >= 1000)) return false;
-  if (!(moved > 0) || !(tookMs > 0)) return true;
-  return (n / moved) * tookMs * 1.5 + 1000 <= leftMs;
-}
 // shq for PATHS: a quoted `~` never expands ('~/Downloads/x' landed in a
 // literal ./~ directory on the remote — audit 2.192.0), so emit the tilde
 // prefix as an unquoted "$HOME" and quote only the rest. The dial fast path
@@ -451,12 +444,25 @@ class RemoteFs {
     const h = this._host(id);
     const { feedStdin, sshRefusal } = require('./hosts.js'); // THE ONE STDIN FEED (lane hub-dies-dead-ssh-host): a dead machine's EPIPE is an answer, never the hub's death
     const bytes = Buffer.isBuffer(contentBuffer) ? contentBuffer : Buffer.from(contentBuffer == null ? '' : contentBuffer);
-    // B-bcb8's save unit: ONE bound for the save, its sends included (r2222 (4): the hub answers within its own 30 s, the page's 45 s the
-    // last guard) — a save past it is UNKNOWN, as at the release (that machine goes on to its end; the safe road's inode check guards
-    // a save that overtakes it)
+    // B-bcb8's save unit: each SEND has the release's one whole bound (30 s): a second send — after «no room» or «torn», where it is
+    // still needed — IS the release's write and has a whole bound of its own, never the rest (主开发 r6174: no road of the cure cuts a
+    // file the release would have saved whole); the page's 45 s stays the last guard (it then says «no reply — it may still have been
+    // saved»). A send past its bound is UNKNOWN, as at the release (that machine goes on to its end; the safe road's inode check guards
+    // a save that overtakes it), never «not saved» (r2299 A1 / A3)
     const deadline = Date.now() + SSH_WRITE_MS;
-    const once = (direct) => new Promise((resolve, reject) => {
-      const leftMs = Math.max(0, deadline - Date.now());   // the second send's share of the one bound (never past it)
+    const once = (direct, atLeastMs = 0) => new Promise((resolveRaw, rejectRaw) => {
+      // THE SCRIPT's OWN WORDS decide (the lane's reads of the cure): (1) its LAST line — a whole final word (its SAFE / LOCAL /
+      // DIRECT <why> / AGAIN <why> [n], each printed after its last step on the person's file) — means it reached its end, whatever
+      // ssh's exit says after it (a link that drops after the end, the bound's kill racing it); an exit 0 WITHOUT it never says «saved»
+      // (UNKNOWN: a forced command, a word lost); (2) a direct write prints VS-SAVE-OPEN just before it opens the file and VS-SAVE-CUT
+      // (stderr) when it began and failed; VS-SAVE-OPEN (stderr) once its open of the file SUCCEEDED: OPEN without CUT and without a last
+      // word ended INSIDE the write (a link that dropped, the bound) — UNKNOWN, and the file there may be cut (A1); (3) without OPEN —
+      // an open refused (read-only, append-only: the machine's own words), or nothing opened — ssh's own answer stands, as at the release
+      const LAST = /(?:^|\n)VS-SAVE-(?:SAFE|LOCAL|DIRECT [a-z-]+|AGAIN (?:no-room|torn)(?: \d+)?)\r?\n?$/;
+      let cutSaid = false, openSaid = false;
+      const resolve = (out) => (LAST.test(String(out || '')) ? resolveRaw(out) : rejectRaw(Object.assign(new Error('the save on that machine ended without its last word: it may have been saved'), { writeUnknown: true }, openSaid ? { saveIncomplete: true } : {})));
+      const reject = (e) => { if (LAST.test(outText)) return resolveRaw(outText); rejectRaw(e && typeof e === 'object' ? Object.assign(e, cutSaid ? { saveCut: true } : {}, openSaid && !cutSaid ? { writeUnknown: true, saveIncomplete: true } : {}) : e); };
+      const leftMs = Math.max(atLeastMs, deadline - Date.now());   // the first send: the one bound; a second: SSH_WRITE_MS of its own (r6174)
       // B-bcb8's save unit (主开发 r5816 / r5824 / r5900): THE ONE save command (src/remote-shell.js buildRemoteSave) — a closed temp on
       // that machine first, the bytes counted there; renamed where the safe road keeps the file the person's own, else copied into it there
       const child = spawn('ssh', [...this.hosts.sshArgs(h, { multiplex: true }), '--', buildRemoteSave({ file: filePath, bytes: bytes.length, rnd: require('crypto').randomBytes(6).toString('hex'), syncFile: SYNC_FILE, direct })], { env: this.hosts.sshEnv() });
@@ -465,25 +471,37 @@ class RemoteFs {
       const bound = setTimeout(() => { ended = true; try { child.kill('SIGTERM'); } catch { } }, SSH_WRITE_MS);   // r2411 (3): no write holds its file's queue without end
       const left = leftMs < SSH_WRITE_MS ? setTimeout(() => { ended = true; try { child.kill('SIGTERM'); } catch { } }, leftMs) : null;   // B-bcb8's save unit: a second send ends with the first's bound
       child.stderr.on('data', d => { err += d; });
+      const own = () => { const ls = err.split('\n'); cutSaid = cutSaid || ls.some((l) => l.trim() === 'VS-SAVE-CUT'); openSaid = openSaid || ls.some((l) => l.trim() === 'VS-SAVE-OPEN'); return ls.filter((l) => !/^this machine has no data-only sync/.test(l) && l.trim() !== 'VS-SAVE-CUT' && l.trim() !== 'VS-SAVE-OPEN').join('\n'); };   // r6035 (d): a machine with no data-only sync says so on every save — never the first line of a refusal
       child.on('error', (e) => { clearTimeout(bound); clearTimeout(left); reject(e); });
-      // r2299 A1: ssh's own failure (255) that is not a refusal before the command ran (sshRefusal) is a link that broke during the
-      // write — UNKNOWN; the command's own error (cat / mkdir) is FAILED
-      child.on('close', (code) => { clearTimeout(bound); clearTimeout(left); if (code === 0 && !ended) return resolve(outText); if (ended) return reject(Object.assign(new Error(`the write over ssh did not answer in ${SSH_WRITE_MS / 1000} s`), { writeUnknown: true })); const said = sshRefusal(h, { code }, err, fed); reject(said || Object.assign(new Error(err.trim() || `write failed (${code})`), code === 255 ? { writeUnknown: true } : {})); });
+      // r2299 A1: the command's own error (cat / mkdir) is FAILED; ssh's own 255 is answered by sshRefusal as a refusal (host-key /
+      // cannot be reached — so the `writeUnknown` arm below, the release's, never runs): a save's 255 INSIDE its direct write is told by
+      // the script's start word (VS-SAVE-OPEN, above)
+      child.on('close', (code) => { clearTimeout(bound); clearTimeout(left); err = own(); if (code === 0 && !ended) return resolve(outText); if (ended) return reject(Object.assign(new Error(`the write over ssh did not answer in ${SSH_WRITE_MS / 1000} s`), { writeUnknown: true })); const said = sshRefusal(h, { code }, err, fed); reject(said || Object.assign(new Error(err.trim() || `write failed (${code})`), code === 255 ? { writeUnknown: true } : {})); });
       const fed = feedStdin(child, bytes);
     });
-    const t0 = Date.now();
-    let out = String(await once(null) || '');
+    // «may be incomplete»: a direct write that began and failed by its own error, or any failure after «torn» (said by the hub); a SECOND
+    // send the bound cut stays UNKNOWN (r2299 A1 / A3: never «not saved») and carries «or the file there may be incomplete» — its direct
+    // write may have opened the file
+    const cutWords = (e, why) => Object.assign(new Error(`${String((e && e.message) || e)} — the file on that machine may be incomplete (${why}): save again`), { code: e && e.code, params: e && e.params, saveIncomplete: true });
+    let out;
+    try { out = String(await once(null) || ''); } catch (e) { throw e && e.saveCut && !e.writeUnknown ? cutWords(e, 'its direct write began and did not end') : e; }
     // NO ROOM there (a temp that could not take the bytes, a copy that would not fit — «no-room», the file untouched; a copy that failed
-    // anyway — «torn»): the temp is gone, and the bytes go ONCE more by the release's own write, so no save the release made is refused —
-    // where the bound's rest can carry them at the first send's own pace (secondSendFits); an untouched file past it is refused as it was
+    // anyway — «torn»): the temp is gone, and the bytes go ONCE more by the release's own write, so no save the release made is refused
     const again = /VS-SAVE-AGAIN (no-room|torn)(?: (\d+))?/.exec(out);
     if (again) {
-      const torn = again[1] === 'torn', incomplete = (e) => { if (torn && e) { try { e.message = `${e.message} — the file on that machine may be incomplete (its copy ran out of room)`; } catch { } } return e; };
-      const left = deadline - Date.now(), took = Date.now() - t0, moved = torn ? bytes.length : Number(again[2] || 0);
-      if (!secondSendFits({ n: bytes.length, moved, tookMs: took, leftMs: left })) {
-        throw incomplete(new Error(torn ? 'that machine ran out of room copying the save into the file, and this save\'s time is spent: save again' : 'that machine had no room for a temporary copy, and this save\'s time cannot carry the direct write: not saved, the file is as it was — save again'));
-      }
-      try { out = String(await once(again[1]) || ''); } catch (e) { throw incomplete(e); }
+      // r6035: NO ESTIMATE DECIDES A REFUSAL — after «no room» (a temp that filled part way: what the first send could not measure
+      // before) the second send IS the release's own write, with a whole bound of its own (r6174); after «torn» (the copy began: the
+      // file changed) it is ALWAYS tried — the file is already cut, the second send can only mend it
+      // the lane's fresh reads of the cure: a second send that fails by its own error after «torn», or whose direct write BEGAN and
+      // failed after «no room», says the file may be incomplete (its code and params kept); one the bound cut stays UNKNOWN, with
+      // «or the file there may be incomplete» (write_unknown's params.incomplete — file-writes answerOf, the pages' words)
+      const torn = again[1] === 'torn', incomplete = (e) => {
+        if (!e) return e;
+        if (e.writeUnknown) { if (torn) e.saveIncomplete = true; return e; }   // UNKNOWN (A1 / A3); «may be incomplete» only where the file was cut — by the torn copy, or its direct write OPENED (set by once(): r6174 (b))
+        if (!torn && !e.saveCut) return e;   // a no-room direct write that failed before it opened the file: the file as it was, its own error
+        return cutWords(e, torn ? 'its copy into the file ran out of room, and the direct write that mends it did not end' : 'its direct write began and did not end');
+      };
+      try { out = String(await once(again[1], SSH_WRITE_MS) || ''); } catch (e) { throw incomplete(e); }   // r6174 (2): a WHOLE bound of its own, never the rest
     }
     return this._saveAnswer(id, /VS-SAVE-DIRECT ([a-z-]+)/.exec(out));
   }
@@ -757,4 +775,4 @@ class RemoteFs {
   dirSlice(id, opts) { return this.hosts.dirSlice(id, opts, { by: this._actBy }); }  // lane path-field: the path field's slice on that machine
 }
 
-module.exports = { RemoteFs, parseArchiveListing, FS_PORTABLE_CAP, WIN_REFUSED, filesOutdatedText, fsErrorBody, shq, shqp, homeFromOutput, secondSendFits };   // B-e0df (r6340 (6)): the ONE quoting pair, a name and a path, for the routes too
+module.exports = { RemoteFs, parseArchiveListing, FS_PORTABLE_CAP, WIN_REFUSED, filesOutdatedText, fsErrorBody, shq, shqp, homeFromOutput };   // B-e0df (r6340 (6)): the ONE quoting pair, a name and a path, for the routes too

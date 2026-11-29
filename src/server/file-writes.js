@@ -39,7 +39,9 @@ function outcomeOf(e) {
 const answerOf = (e, machine) => {
   const k = outcomeOf(e);
   if (k === 'never') return { status: 503, body: { error: 'not saved: it never started', code: 'write_never_started' } };
-  if (k === 'unknown') return { status: 503, body: { error: `the write to ${machine} did not answer — it may have been saved`, code: 'write_unknown', params: { machine } } };
+  if (k === 'unknown') return e && e.saveIncomplete   // B-bcb8's save unit: a second send cut — UNKNOWN, and the file there may be cut
+    ? { status: 503, body: { error: `the write to ${machine} did not answer — it may have been saved, or the file there may be incomplete`, code: 'write_unknown', params: { machine, incomplete: true } } }
+    : { status: 503, body: { error: `the write to ${machine} did not answer — it may have been saved`, code: 'write_unknown', params: { machine } } };
   return null;   // FAILED by the storage's own error: the road's own words
 };
 

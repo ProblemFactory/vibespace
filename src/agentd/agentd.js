@@ -62,18 +62,18 @@ const FS_ACTIONS = {
         const word = (p) => { const r = run('ls', ['-lnd', '--', p]); return r && r.status === 0 ? (String(r.stdout || '').split(/\s+/)[0] || '') : ''; };
         plain = canFile && word(file).length === 10 && word(dir).length === 10;
         if (plain) { const h = run('ls', ['--help']); if (!h || /BusyBox/.test(String(h.stdout || '') + String(h.stderr || ''))) plain = false; }
-        if (plain) { const x = run('getfattr', ['-m', '-', '--', file]); if (x && !x.error && String(x.stdout || '').trim()) plain = false; }
+        if (plain) { const x = run('getfattr', ['-m', '-', '--', file]), seen = !!x && !x.error && (x.status === 0 || !!String(x.stdout || '').trim()); if (seen ? !!String(x.stdout || '').trim() : process.platform === 'linux') plain = false; }   // r6035 M1: on Linux a mark reader that cannot run, or that fails saying nothing, means NOT plain (GNU ls shows no user xattr) — the ssh road judges the same (its getfattr's exit read on Linux, the cure's fresh read M-6)
       }
     }
     if (plain) {
       const tmp = pt.join(dir, /^\.vs-save-[0-9a-f]{12}$/.test(String(m.tmpName || '')) ? m.tmpName : `.vs-save-${require('crypto').randomBytes(6).toString('hex')}`);
-      const ino0 = st ? st.ino : null, unchanged = () => { try { return ino0 != null && f.lstatSync(file).ino === ino0; } catch { return ino0 == null; } };
+      const ino0 = st ? st.ino : null, unchanged = () => { let now = null; try { now = f.lstatSync(file); } catch { return ino0 == null; } return ino0 != null && now.ino === ino0; };   // a new file: still absent; a standing one: its own inode
       try { require('./durable-file.js').writeDurable({ fs: f, file, tmp, data, mode: st ? 0o600 : null, chmod: st ? (st.mode & 0o777) : null, gid: st ? st.gid : null, strict: true, unchanged, what: pt.basename(file) }); return { ok: true, road: 'safe' }; }
       catch (e) { if (e && e.changed) throw Object.assign(new Error(`${pt.basename(file)}: the file changed on that machine while this save was on its way — not saved, save again`), { code: 'changed' }); /* a failed sync never renames; a temp, group or rename refused: written in place below, as the release wrote */ }
     }
     // NO ROOM in place (B-bcb8's save unit: a write in place truncates first): the bytes against the folder's room (root: its reserve)
     // plus the file's own blocks — never a write that would cut the file short; a file system statfs cannot read: as the release wrote
-    try { const sf = f.statfsSync(dir), free = (typeof process.getuid === 'function' && process.getuid() === 0 ? sf.bfree : sf.bavail) * sf.bsize, have = st ? (st.blocks || 0) * 512 : 0; if (data.length > free + have) throw Object.assign(new Error(`${pt.basename(file)}: that machine has no room for the new bytes — the file is as it was`), { code: 'ENOSPC', noRoom: true }); } catch (e) { if (e && e.noRoom) throw e; }
+    try { const sf = f.statfsSync(dir), free = (typeof process.getuid === 'function' && process.getuid() === 0 ? sf.bfree : sf.bavail) * sf.bsize, have = st ? (st.blocks || 0) * 512 : 0, measured = sf.blocks > 0 && !(st && st.size > 0 && !st.blocks); if (measured && data.length > free + have) throw Object.assign(new Error(`${pt.basename(file)}: that machine has no room for the new bytes — the file is as it was`), { code: 'ENOSPC', noRoom: true }); } catch (e) { if (e && e.noRoom) throw e; }
     f.writeFileSync(m.path, data);
     return { ok: true, road: 'in-place' };
   },

@@ -372,7 +372,7 @@ export function mountDocWindow({ root, winInfo, host, path, name, from, signal, 
     cmtsChip.setAttribute('aria-pressed', String(S.stripOpen)); btnStrip.setAttribute('aria-pressed', String(S.stripOpen));
     const state = S.dirty ? 'dirty' : S.note ? 'saved' : 'clean';
     saveDot.hidden = state === 'clean'; saveDot.dataset.state = state;
-    patch(stamp, state === 'dirty' ? (S.at ? t('Unsaved · last {time}', { time: S.at }) : t('Unsaved')) : state === 'saved' ? S.note : '');
+    patch(stamp, state === 'dirty' ? (S.at ? t('Unsaved · last {time}', { time: S.at }) : t('Unsaved')) + (S.direct || '') : state === 'saved' ? S.note : '');   // r6035 (e): the hub's once-a-machine note kept while typed meanwhile
     status.hidden = chip.hidden && conflict.hidden && cmtsChip.hidden && saveDot.hidden && unknownLine.hidden;
   }
   const say = (text) => { chip.textContent = text || ''; chip.hidden = !text; renderStatus(); };
@@ -945,14 +945,14 @@ export function mountDocWindow({ root, winInfo, host, path, name, from, signal, 
       const ctl = new AbortController(); endTimer = setTimeout(() => ctl.abort(), 45000);   // r2221 (item 12): the page's last guard — the hub orders this file's writes (law A)
       const res = await fetch('/api/file/write', { method: 'POST', headers: { 'Content-Type': 'application/json', ...ATTENDED_HEADERS }, body: JSON.stringify({ path, content: text, host: host || undefined }), signal: ctl.signal }).catch(() => { throw Object.assign(new Error('no reply'), { name: 'AbortError' }); });   // r2411 (2): died in transit = no reply   // B-23e5: a person's save, marked
       const data = await res.json().catch(() => ({}));
-      if ((!res.ok && !(data && typeof data.error === 'string')) || (data && data.code === 'write_unknown')) throw Object.assign(new Error('unknown'), { name: 'AbortError' });   // r2411 (2): not the hub's own reply = no reply   // r2299 A1/A3: the hub could not know — said as unknown
+      if ((!res.ok && !(data && typeof data.error === 'string')) || (data && data.code === 'write_unknown')) throw Object.assign(new Error('unknown'), { name: 'AbortError', incomplete: !!(data && data.params && data.params.incomplete) });   // r2411 (2): not the hub's own reply = no reply   // r2299 A1/A3: the hub could not know — said as unknown
       if (!res.ok || data.error) throw new Error(data.error ? fsErrorText(data) : `HTTP ${res.status}`);
       const before = S.source;
       S.source = text; S.loaded = loadDoc(text); S.base = await info(); S.kept = 0; S.confirmed = 0; conflict.hidden = true;
       S.direct = data && typeof data.inPlace === 'string' ? ' — ' + t('Saved straight into the file: that machine had no place for a temporary copy, so a connection that drops during a save can leave the file incomplete') : '';   // B-bcb8's save unit (r5900): a DIRECT write, as the hub says it (once a machine)
       S.at = hhmm(); S.note = t('Saved {time}', { time: S.at }) + S.direct; S.dirty = JSON.stringify(S.ed.getJSON()) !== sentJson; renderStatus();   // typed while it was out: still unsaved (a close asks)
       noteEdit(before, text);
-    } catch (e) { if (e && e.name === 'AbortError') { unknownLine.hidden = false; renderStatus(); } say(e && e.name === 'AbortError' ? t('{name}: no reply — it may still have been saved', { name: String(path).split('/').pop() || path }) : t('{name} is not saved — {why}. Your text is still here, unsaved: save again, or copy it to keep it elsewhere.', { name: String(path).split('/').pop() || path, why: e.message })); } finally { clearTimeout(endTimer); S.busy = false; S.saving = false; }   // B-23e5 (the save law): the text stays, the window stays, the words say where
+    } catch (e) { S.direct = ''; if (e && e.name === 'AbortError') { unknownLine.hidden = false; renderStatus(); } if (e && e.name === 'AbortError' && e.incomplete) say(t('{name}: no reply — it may still have been saved, or the file there may be incomplete', { name: String(path).split('/').pop() || path })); else say(e && e.name === 'AbortError' ? t('{name}: no reply — it may still have been saved', { name: String(path).split('/').pop() || path }) : t('{name} is not saved — {why}. Your text is still here, unsaved: save again, or copy it to keep it elsewhere.', { name: String(path).split('/').pop() || path, why: e.message })); } finally { clearTimeout(endTimer); S.busy = false; S.saving = false; }   // B-23e5 (the save law): the text stays, the window stays, the words say where
   }
   saveDot.addEventListener('click', () => { if (S.dirty) save(); }, { signal });
   async function noteEdit(before, after) {
