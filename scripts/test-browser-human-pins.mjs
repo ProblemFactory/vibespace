@@ -245,7 +245,10 @@ console.log('— ③ THE TAB-RELEASE CENSUS, its route pins and its CONTROLS');
     // lane browser-resume C (§3.9, the owner's ruling 3) — each judged by PURE src/browser-tabs.js BEFORE it runs:
     agentTabAct: 'the agent\'s own `tab close` of its OWN tab (the verdict first — another holder\'s tab is not_your_tab, nothing runs); its session answers the binary\'s own tab_gone after its current tab, said in the answer',
     userTabAct: 'the user\'s ✕ on the viewed agent\'s tab while THE PERSON drives it (never its last; its current tab first moves to a neighbour of its own) — recorded on the takeover\'s cycle, said at the handback; never another conversation\'s',
-    closeHumanTab: 'THEIR tab by id, never their last (their current tab first moves to another of theirs) — never a conversation\'s' };
+    closeHumanTab: 'THEIR tab by id, never their last (their current tab first moves to another of theirs) — never a conversation\'s',
+    // B-346d U2a (主开发 r5980 (2)): the driver's own close of a daemon the hub did NOT start, under the conversation's own pairs, before
+    // the hub's own starts — no lease's tab of the hub's: its pages were the driver's respawn's, and the record says once that they are gone
+    startEphemeral: 'the driver\'s own `close --all` of a daemon the hub did not start (the driver\'s respawn inside an agent\'s command), on that conversation\'s own session — its pages were never a lease\'s of the hub\'s; the record says once that they were already lost' };
   // the paths the brief names, each walked to the site it releases through (caller → callee, both in the keeper)
   const PATHS = [
     ['the tick\'s drop / a session kill (the carrier grace)', 'tick', 'reconcile'], ['a restore (a restart without the conversation)', 'boot', 'reconcile'],

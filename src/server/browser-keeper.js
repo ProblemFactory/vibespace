@@ -2882,6 +2882,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
   // One row a profile, in memory (a hub start begins with none): its name, when, the pid it acted on. The gone line says the last
   // door of ours that acted on THAT run (at or after its start), or «none of ours»; a door that is not ours is named as such.
   const lastDoor = new Map(); // profileId → { name, at, pid }
+  const REPLACED_FOREIGN_NOTE = 'VibeSpace started this browser again: a browser the driver had started inside an agent\'s command stood on this conversation\'s session and was closed through the driver; its pages were already lost when the browser before it ended';
   function noteDoor(profileId, name, pid = null) { if (profileId) lastDoor.set(String(profileId), { name: String(name).slice(0, 100), at: now(), pid: Number.isInteger(pid) ? pid : null }); }
   const oomPath = () => oomPathP || (oomPathP = oomEventsPath ? Promise.resolve(oomEventsPath) : fs.promises.readFile('/proc/self/cgroup', 'utf8').then((t) => GR.memoryEventsPathFrom(t), () => null));
   const readOomKills = () => oomPath().then((p) => (p ? fs.promises.readFile(p, 'utf8').then((t) => GR.oomKillsFrom(t), () => null) : null), () => null);
@@ -4098,16 +4099,31 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
       if (reaping.has(profileId)) { try { await reaping.get(profileId); } catch { /* its own log */ } } // r2 M1: a dead daemon's browser is ended first
       let info = null;
       try { info = await rt.info(null, { extraEnv: env0 }); } catch { info = null; }
-      let adopted = false;
+      let adopted = false, replaced = null;
+      // B-346d U1: a daemon the hub launched is the one its previous record names (pid AND start time); any other is a daemon the hub
+      // did NOT start — the driver's own respawn inside an agent's command, a door that is not ours. U2 (主开发 r5980 (2)): it is never
+      // the conversation's browser — the hub ENDS IT ONLY THROUGH THE DRIVER'S OWN CLOSE ON THIS CONVERSATION's OWN SESSION (its pairs,
+      // its own socket), never a signal to a pid it did not record; one that still stands after that close is said by name, and
+      // nothing is started over it
       if (info && info.active && Number.isInteger(info.pid)) {
-        adopted = true;
-        // B-346d U1: a daemon the hub launched is the one its previous record names (pid AND start time); any other is a daemon the
-        // hub did NOT start — the driver's own respawn inside an agent's command, a door that is not ours — said beside the record
         const st0 = await launchStart(info.pid);
         const ours = !!(prev && prev.pid === info.pid && prev.starttime != null && String(prev.starttime) === String(st0));
-        if (!ours) rec.notStartedByHub = true;
-        noteDoor(profileId, ours ? "the start's adoption" : "the start's adoption of a daemon the hub did not start (the driver's own respawn, not ours)", info.pid);
+        if (!ours) {
+          noteDoor(profileId, "the start: the driver's own close of a daemon the hub did not start (the driver's respawn, not ours)", info.pid);
+          try { await rt.closeAll(null, { extraEnv: env0 }); } catch { /* judged by the ask below */ }
+          let again = null; try { again = await rt.info(null, { extraEnv: env0 }); } catch { again = null; }
+          if (again && again.active) {
+            rec.state = 'failed'; rec.endedAt = now(); rec.notStartedByHub = true;
+            rec.lastError = `a browser daemon VibeSpace did not start (pid ${Number.isInteger(again.pid) ? again.pid : info.pid}) stands on this conversation's browser session — the driver's own close did not end it, so nothing was started over it`;
+            commit();
+            log.warn?.(`[browser] ephemeral ${profileId} "${p.label}": ${rec.lastError}`);
+            throw namedError('foreign_daemon', rec.lastError);
+          }
+          replaced = { pid: info.pid, at: now() };
+          info = null; // closed: the launch below starts the hub's own
+        }
       }
+      if (info && info.active && Number.isInteger(info.pid)) { adopted = true; noteDoor(profileId, "the start's adoption", info.pid); }
       else {
         // r2 M1: a rung-C/D ephemeral launches on a DIRECTORY — its lock is judged first (the keeper's own orphan ended, a stranger's refused by name)
         const lk = await clearProfileLock(p, ns, prev);
@@ -4168,6 +4184,8 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
       if (adopted || !rec.cli || (info.version && info.version !== rec.cli.version)) { const cd = cliOfDaemon(info); rec.cli = cd || rec.cli || null; if (cd && cd.path) cliKeptByLaunch(rec); } // B-7a30: the daemon's own program (/proc/<pid>/exe) is its answer
       captureBrowser(rec, p.dir || null); // r2 M1: the browser it launched (the binary's temp dir on rung N) — ended if its daemon dies
       rec.state = 'ready';
+      // B-346d U2: said ONCE, on the record a person and the agent read: the browser before was not the hub's, and its pages went
+      if (replaced) { rec.replacedForeign = replaced; rec.note = REPLACED_FOREIGN_NOTE; log.log?.(`[browser] ephemeral ${profileId} "${p.label}": a daemon the hub did not start (pid ${replaced.pid}) was closed through the driver's own close on this conversation's session; the hub's own started in its place`); }
       if (adopted) rec.adoptedAt = now();
       p.lastUsedAt = now(); p.lastBackend = 'chromium';
       commit();

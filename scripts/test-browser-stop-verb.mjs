@@ -16,6 +16,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import http from 'node:http';
 import { createRequire } from 'node:module';
+import { spawn } from 'node:child_process'; // B-346d U2's leg: its stand-in of the driver's own respawn (a held child)
 import { scratch, anchored } from './scratch.mjs';
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import { checker } from './lib/check.mjs';
@@ -80,7 +81,7 @@ if (a === 'tab') { const s = read(); if (!(s && alive(s.pid))) { out({ success: 
   const t = s.tabs.find((x) => x.tabId === rest[0] || x.label === rest[0] || x.targetId === rest[0]); if (!t) { out({ success: false, error: 'fake: no tab ' + rest[0] }); process.exit(1); }
   for (const x of s.tabs) x.active = x === t; write(s); out({ success: true, data: { tabId: t.tabId, targetId: t.targetId } }); process.exit(0); }
 if (a === 'get' && b === 'cdp-url') { const s = read(); if (!(s && alive(s.pid))) { out({ success: false, error: 'fake: no browser' }); process.exit(1); } out({ success: true, data: { cdpUrl: 'ws://127.0.0.1:1/devtools/browser/fake-' + ns } }); process.exit(0); }
-if (a === 'close' && b === '--all') { const s = read(); let closed = 0; if (s && alive(s.pid)) { try { process.kill(s.pid, 'SIGKILL'); closed = 1; } catch { } } try { fs.unlinkSync(f); } catch { } out({ success: true, data: { closed, failed: [], sessions: [] } }); process.exit(0); }
+if (a === 'close' && b === '--all') { const s = read(); let closed = 0; if (s && s.stubborn) { out({ success: true, data: { closed: 0, failed: [], sessions: [] } }); process.exit(0); } /* B-346d U2's knob: a close that does not end it */ if (s && alive(s.pid)) { try { process.kill(s.pid, 'SIGKILL'); closed = 1; } catch { } } try { fs.unlinkSync(f); } catch { } out({ success: true, data: { closed, failed: [], sessions: [] } }); process.exit(0); }
 out({ success: false, error: 'fake agent-browser: unknown verb ' + process.argv.slice(2).join(' ') }); process.exit(1);
 `, { mode: 0o755 });
 const launches = () => { try { return fs.readFileSync(path.join(AB_STATE, 'launches.log'), 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)); } catch { return []; } };
@@ -366,6 +367,58 @@ console.log('⑯ the browser registry held: the stop and the list refuse BY NAME
   const heldK = { stopRows: () => { throw heldErr(); } }, lb = listOf(CF, heldK), lbR = listOf(CF_CUT, heldK);
   ok(!!lb && !Array.isArray(lb) && /could not be read/.test(lb.why || ''), '⑯ the LIST\'s browsers while held: UNKNOWN by name (the keeper\'s words), never «none runs»', lb);
   ok(!!lbR && /did not answer/.test(lbR.why || '') && !/could not be read/.test(lbR.why || ''), '⑯ RED CONTROL (the name cut, in a copy): the list says only «the browser keeper did not answer»', lbR);
+}
+
+// ── B-346d U2 (主开发 r5980 (2)): A DAEMON THE HUB DID NOT START IS ENDED ONLY THROUGH THE DRIVER's OWN CLOSE ON ITS SESSION ──
+// The plant goes through what the driver itself does: the hub's daemon ends, and a daemon of the DRIVER's own start (its respawn
+// inside an agent's command — here a stand-in process of this suite's, written as the session's daemon in the stand-in driver's own
+// state) answers the session. The next start: closed through `close --all` on that conversation's own pairs, never signalled by the
+// hub; the hub's own starts in its place, and the record says so once. One that STANDS after that close (the stand-in's knob: a close
+// that does not end it) is said by name and nothing starts over it. RED: a keeper copy without the replace adopts it.
+console.log('— B-346d U2: a daemon the hub did not start: the driver\'s own close on its session, never a signal; one that stands is said and nothing starts');
+{
+  const PI = require('../src/proc-identity.js'), SLm = require('../src/server/signal-ledger.js');
+  const MUT2 = mutantCopies('browser-stop-verb-u2', path.resolve(path.dirname(new URL(import.meta.url).pathname), '..'));
+  const keeperSrcU2 = fs.readFileSync(path.resolve(path.dirname(new URL(import.meta.url).pathname), '..', 'src', 'server', 'browser-keeper.js'), 'utf8');   // its own name: suite-files-parse counts an edit by its source's name
+  const KNOREP = MUT2.load('src/server/browser-keeper.js', anchored(keeperSrcU2, '        if (!ours) {', '        if (false) {', 'u2-no-replace'), 'u2-no-replace');
+  const owned = [];
+  let nU2 = 0;
+  const scene = async (Km, tag, { stubborn = false } = {}) => {
+    const dataDir = path.join(ROOT, 'u2-' + tag); fs.mkdirSync(dataDir, { recursive: true });
+    const key = 'bk-0000e' + (0x10 + nU2++).toString(16).padStart(3, '0');
+    const be = BE.create({ dataDir, homeDir: HOME, serverSetting: (x) => settings[x], log: quiet, socketDirBase: path.join(ROOT, 'sock-u2-' + tag) });
+    const env = be.envFor({ browserKey: key, cwd: HOME });
+    const lines = [], log = { log: (l) => lines.push(String(l)), warn: (l) => lines.push(String(l)), error() { }, info() { } };
+    const k = Km.create({ dataDir, homeDir: HOME, env: () => rtEnv, serverSetting: (x) => settings[x], liveKeys: () => new Set([key]), runtime: F.createBrowserRuntime({ env: rtEnv }), facts: F.createBrowserFacts({ env: rtEnv }), limits: { ...LIMITS, CONCURRENT_CAP: 8 }, log, tickMs: 3600e3, install: false });
+    keepers.push(k);
+    const go = () => k.ensureEphemeral({ browserKey: key, sessionId: 'sess-u2-' + tag, envPairs: env.pairs, sessionName: 'U2 ' + tag, variant: env.variant });
+    const e1 = await go(), id = e1.profile.id, r1 = { ...k.browserOf(id) };
+    // the stand-in driver's state of THIS session: the file whose daemon is the hub's record
+    const stFile = fs.readdirSync(AB_STATE).filter((n) => n.endsWith('.json')).map((n) => path.join(AB_STATE, n)).find((p) => { try { return JSON.parse(fs.readFileSync(p, 'utf8')).pid === r1.pid; } catch { return false; } });
+    if (!stFile || !Number.isInteger(r1.pid)) return { formed: false, why: 'the first start left no stand-in state naming its daemon' };
+    PI.signalIdentity({ pid: r1.pid, starttime: r1.starttime }, 'SIGKILL');   // the hub's daemon ends (by its recorded identity)
+    await until(() => !PI.aliveIdentity({ pid: r1.pid, starttime: r1.starttime }), 3000);
+    const foreign = spawn('sleep', ['120'], { stdio: 'ignore' }); owned.push(foreign);
+    await until(() => !!PI.identityOf(foreign.pid), 2000);
+    const st = JSON.parse(fs.readFileSync(stFile, 'utf8')); st.pid = foreign.pid; if (stubborn) st.stubborn = true; fs.writeFileSync(stFile, JSON.stringify(st));
+    const opens0 = launches().length;
+    let err = null; try { await go(); } catch (x) { err = x; }
+    await until(() => foreign.exitCode !== null || foreign.signalCode !== null, stubborn ? 300 : 3000);
+    const r2 = { ...(k.browserOf(id) || {}) };
+    return { formed: true, lines, r1, r2, err, foreignPid: foreign.pid, foreignLived: foreign.exitCode === null && foreign.signalCode === null, opens: launches().length - opens0, signalled: SLm.signalsTo(foreign.pid).length };
+  };
+  try {
+    const [rep, ctl, stand] = [await scene(K, 'replace'), await scene(KNOREP, 'adopt-control'), await scene(K, 'stands', { stubborn: true })];
+    if (!rep.formed || !ctl.formed || !stand.formed) console.log(`  ⊘ SKIP B-346d U2: the scene did not form (${[rep, ctl, stand].map((x) => x.why || 'formed').join(' / ')})`);
+    else {
+      ok(!rep.err && rep.r2.pid !== rep.foreignPid && rep.r2.replacedForeign && rep.r2.replacedForeign.pid === rep.foreignPid && !rep.foreignLived && rep.signalled === 0 && rep.opens === 1,
+        `B-346d U2: the daemon the hub did not start (pid ${rep.foreignPid}) was ended through the driver's own close on its session — the hub signalled it never — and the hub's own started in its place (pid ${rep.r2.pid})`, { r2: { pid: rep.r2.pid, state: rep.r2.state, replacedForeign: rep.r2.replacedForeign }, lived: rep.foreignLived, signalled: rep.signalled, opens: rep.opens });
+      ok(/its pages were already lost/.test(String(rep.r2.note || '')) && rep.lines.some((l) => l.includes(`a daemon the hub did not start (pid ${rep.foreignPid}) was closed through the driver's own close`)), 'B-346d U2: the record says it once (its pages were lost at the death it replaced), and the journal names the close', rep.r2.note);
+      ok(ctl.r2.pid === ctl.foreignPid, `RED CONTROL: a keeper copy without the replace ADOPTS the daemon it did not start (record pid ${ctl.r2.pid} = the stand-in ${ctl.foreignPid})`, ctl.r2.pid);
+      ok(stand.err && stand.err.code === 'foreign_daemon' && stand.foreignLived && stand.opens === 0 && stand.r2.state === 'failed' && stand.signalled === 0,
+        `B-346d U2: a daemon that STANDS after the driver's own close is said by name («${String(stand.err && stand.err.message).slice(0, 90)}…») and nothing is started over it`, { err: stand.err && stand.err.code, lived: stand.foreignLived, opens: stand.opens, state: stand.r2.state });
+    }
+  } finally { for (const c of owned) { try { c.kill('SIGKILL'); } catch { } } }
 }
 
 report();
