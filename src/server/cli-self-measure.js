@@ -539,7 +539,7 @@ function create({ accounts = () => null, dataDir, enabled = () => true, onMember
   }
   // the store's note hook: the decision rides the version clock's own note (no lag between the hold and its words); the store
   // is created after the engine in boot order, so the hook is installed as soon as it exists
-  const hook = () => { let a = null; try { a = accounts(); } catch { a = null; } if (!a || typeof a.setCliNoteHook !== 'function') return false; a.setCliNoteHook((caps) => { decide(caps); }); if (typeof a.setCkptAsk === 'function') a.setCkptAsk(() => askCkpt()); return true; };   // B-437e U1: only a person's switch reaches askCkpt (accounts.askCkptMeasure)
+  const hook = () => { let a = null; try { a = accounts(); } catch { a = null; } if (!a || typeof a.setCliNoteHook !== 'function') return false; a.setCliNoteHook((caps) => { decide(caps); }); if (typeof a.setCkptAsk === 'function') a.setCkptAsk(() => askCkpt()); if (typeof a.setCkptRefresh === 'function') a.setCkptRefresh(() => ckptViewNow()); if (typeof a.primeCkptFixture === 'function') a.primeCkptFixture().catch(() => { }); return true; };   // B-437e U1: only a person's switch reaches askCkpt (accounts.askCkptMeasure)
   if (!hook()) { const iv = setInterval(() => { if (hook()) clearInterval(iv); }, 1000); if (iv.unref) iv.unref(); }
   if (app && typeof app.post === 'function') {
     // THE OWNER'S PRESS (cookie only — an agent's bearer is refused: the person fixed something and asks; an agent may not)

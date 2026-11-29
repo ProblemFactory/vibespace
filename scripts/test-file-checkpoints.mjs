@@ -133,7 +133,9 @@ console.log('③ THE SPAWN — the real create handler: this machine\'s dtach an
   ok(cx.spawns >= 1 && !!cx.session && !cx.anyCarried && !cx.session._fileCheckpoints, 'a codex conversation: a spawn, no variable (not-offered — the owner\'s word)', { errors: cx.errors });
   const SRCW = fs.readFileSync(path.join(REPO, 'src/ws-create.js'), 'utf8');
   const CREATED = "            fileCheckpoints: session._fileCheckpoints === true,   // B-437e U1 (r5839 (1)): the creator's window learns its files fact\n";
-  const NOC = M.load('src/ws-create.js', anchored(SRCW, CREATED, '', 'the created frame\'s files fact'), 'created-files-fact');
+  // ONE red copy of the create for this section's two reds (each reads only its own effect): the created frame's line gone, a
+  // paired start judged by this hub's record
+  const NOC = M.load('src/ws-create.js', anchored(anchored(SRCW, CREATED, '', 'the created frame\'s files fact'), 'const ckptCaps = ckptWant && !data.hostId && accounts', 'const ckptCaps = ckptWant && accounts', 'a paired start judged by this hub'), 'ws-create-reds');
   const r1 = await createWith({ want: true, mod: NOC });
   ok(r1.spawns >= 1 && !!r1.created && !('fileCheckpoints' in r1.created), 'RED CONTROL: a create whose «created» frame drops that line leaves the creator\'s window without its files fact — the leg above is red on it', r1.created && Object.keys(r1.created));
   // BOTH TRANSPORTS of this machine: the R6 daemon pipe (agentd.localPipeSessions) hands the CLI the same one env list
@@ -147,8 +149,7 @@ console.log('③ THE SPAWN — the real create handler: this machine\'s dtach an
     && !!pr.session._fileCheckpointsFacts && pr.session._fileCheckpointsFacts.why === 'unmeasured' && pr.session._fileCheckpointsFacts.version === null,
     'A PAIRED MACHINE\'s START (the real create, its dial road — its spec written): this hub\'s record is never asked for that machine\'s build (unmeasured there), no variable anywhere in the start, nothing asked of the hub\'s check',
     { host: pr.session && pr.session.host, cfg: !!pr.dialCfg, named: pr.named, caps: pr.capsAsked, asked: pr.asked, facts: pr.session && pr.session._fileCheckpointsFacts, errors: pr.errors });
-  const NOH = M.load('src/ws-create.js', anchored(SRCW, 'const ckptCaps = ckptWant && !data.hostId && accounts', 'const ckptCaps = ckptWant && accounts', 'a paired start judged by this hub'), 'paired-judged');
-  const r6 = await createWith({ want: true, hostId: HOST.id, mod: NOH });
+  const r6 = await createWith({ want: true, hostId: HOST.id, mod: NOC });
   ok(!!r6.session && r6.capsAsked === 1, 'RED CONTROL: a create that judges a paired start by this hub\'s record asks it for that machine\'s build — the leg above is red on it', { caps: r6.capsAsked, named: r6.named, errors: r6.errors });
   const iList = SRCW.indexOf('let spawnEnvPairs = Object.entries(sessionSpec.env || {})'), iPlan = SRCW.indexOf('const ckptPlan = FC.checkpointsPlan('), iPush = SRCW.indexOf('if (ckptPlan.env) for (const [k, v] of Object.entries(ckptPlan.env)) spawnEnvPairs.push(`${k}=${v}`);');
   const iRemote = SRCW.indexOf("if (typeof SP.statusline === 'function' && sessionMode === 'terminal' && data.hostId)");
@@ -269,6 +270,14 @@ console.log('⑦ THE FOR-YOU REOPEN carries the switch (r5839 (2))');
   ok(red.ok && red.data.fileCheckpoints === undefined, 'RED CONTROL: a reopen without that line starts the conversation without its switch — the leg above is red on it', red.data && red.data.fileCheckpoints);
 }
 
+// ONE red copy of the store for the reds of ⑧ and ⑩ (each red reads only its own effect): the check's notify gone, the refresh
+// at a read gone, the prime's memo gone — one compile of a 300 KB module instead of three
+const ACC_SRC = fs.readFileSync(path.join(REPO, 'src/accounts.js'), 'utf8');
+const ACC_REDS = M.load('src/accounts.js', anchored(anchored(anchored(ACC_SRC,
+  '    this._notifyLinks();   // r5839 (3): the open pages learn the check\'s state (the session list carries it)\n', '', 'the check\'s notify'),
+  "    if (this._ckptRefresh) { try { this._ckptRefresh(); } catch { } }   // r6024: the check as it stands NOW (in memory; it notifies only when it moved)\n", '', 'the refresh'),
+  "if (this._ckptFixtureMemo === undefined) { try { this._ckptFixtureMemo = JSON.parse(txt); } catch { this._ckptFixtureMemo = null; } } return this._ckptFixtureMemo; },", "return null; },", 'the prime\'s memo'), 'ckpt-store-reds');
+
 console.log('⑧ A CHECK THAT ENDED IS SAID (r5839 (3)) — the hub\'s current check rides the row\'s fact; its end notifies the open pages');
 {
   const { EventEmitter } = await import('node:events');
@@ -309,9 +318,7 @@ console.log('⑧ A CHECK THAT ENDED IS SAID (r5839 (3)) — the hub\'s current c
     'what is true is said BY NAME when nothing will check this build: the setting off, a hub of another system, a failed run inside its retry bound (its reason)', { sOff, sMac, sVoid });
   off.o.stop(); mac.o.stop(); v.o.stop();
   // RED: a store that does not notify when the check's state moves leaves every open page on the old words
-  const ASRC = fs.readFileSync(path.join(REPO, 'src/accounts.js'), 'utf8');
-  const QUIET = M.load('src/accounts.js', anchored(ASRC, '    this._notifyLinks();   // r5839 (3): the open pages learn the check\'s state (the session list carries it)\n', '', 'the check\'s notify'), 'ckpt-quiet');
-  const q = world('quiet', { AM: QUIET.AccountManager }); await q.o.tick(); await turn(); q.am.askCkptMeasure(); await forked(q.forks, 1);
+  const q = world('quiet', { AM: ACC_REDS.AccountManager }); await q.o.tick(); await turn(); q.am.askCkptMeasure(); await forked(q.forks, 1);
   const q0 = q.links(); q.forks[0].c.emit('message', RECORD('SAME')); await turn(); await turn();
   ok(q.links() === q0, 'RED CONTROL: a store that keeps the check\'s state without notifying sends the pages nothing at the check\'s end — the leg above is red on it', [q0, q.links()]);
   q.o.stop();
@@ -363,7 +370,9 @@ console.log('⑨ ONE RUN AT A TIME, BOTH WAYS (r5839 (5)) — the sign-in check 
   ok(x.forks.length === 2 && fs.existsSync(xRoot) && !!xn && xn.state === 'cannot-run' && xn.reason === 'disturbed',
     'RED CONTROL (the wait gone): the sign-in check forks beside the pair — the leg above is red on it; and the record of a pair another check ran beside is NO verdict (cannot-run, «disturbed»), its folder spared by the sweep', { forks: x.forks.length, root: fs.existsSync(xRoot), xn });
   x.o.stop();
-  const y = world('nowait-kept', M.load('src/server/cli-self-measure.js', anchored(anchored(SMSRC, WAIT, '', 'the sign-in check\'s wait'), DISTURBED, '', 'the disturbed rule'), 'no-wait-kept'));
+  // ONE copy for the last two reds (each reads only its own effect): the wait, the disturbed rule and the end's ask gone
+  const YZ = M.load('src/server/cli-self-measure.js', anchored(anchored(anchored(SMSRC, WAIT, '', 'the sign-in check\'s wait'), DISTURBED, '', 'the disturbed rule'), ENDASK, '', 'the run\'s end asks the queued pair'), 'no-wait-kept-dropped');
+  const y = world('nowait-kept', YZ);
   await y.o.tick(); y.a.ask(); await forked(y.forks, 1); y.a.tokens = true; y.o.decide(y.a.oatFileCaps(), { attended: true }); await forked(y.forks, 2);
   y.forks[0].c.emit('message', RECORD('SAME'));
   ok((lastCkpt(y.a) || {}).state === 'measured', 'RED CONTROL (the wait and the disturbed rule gone): that pair\'s record is kept as a verdict for those bytes for good — the «disturbed» leg is red on it', lastCkpt(y.a));
@@ -378,13 +387,83 @@ console.log('⑨ ONE RUN AT A TIME, BOTH WAYS (r5839 (5)) — the sign-in check 
   const started = q.o.state().ckptRunning !== null; await forked(q.forks, 2);
   ok(started && q.forks.length === 2 && isPair(q.forks[1]), '…and starts when that run ends (its child gone, its record kept) — never dropped', { started, forks: q.forks.length });
   q.o.stop();
-  const z = world('queued-dropped', M.load('src/server/cli-self-measure.js', anchored(SMSRC, ENDASK, '', 'the run\'s end asks the queued pair'), 'queued-dropped'));
+  const z = world('queued-dropped', YZ);
   await z.o.tick(); z.a.tokens = true; z.o.decide(z.a.oatFileCaps(), { attended: true }); await forked(z.forks, 1); z.a.ask();
   z.forks[0].c.emit('exit', 1, null);
   ok(z.o.state().ckptRunning === null && z.forks.length === 1, 'RED CONTROL: a run\'s end that does not ask the queued pair drops it — the leg above is red on it', z.forks.length);
   z.o.stop();
   ok(SMSRC.includes("if (settleAs) { settle(me, settleAs); if (run !== me) { askQueuedCkpt(); return; } }") && SMSRC.split('askQueuedCkpt();').length === 3,
     'both exits of a run\'s end ask the queued pair (the settle\'s early return too)');
+}
+
+console.log('⑩ THE FOLLOW (r6024): «Check again» while a pair runs is said as it is; the check read as it stands NOW; the fixture read off the loop');
+{
+  const { EventEmitter } = await import('node:events');
+  const { AccountManager } = require(path.join(REPO, 'src/accounts.js'));
+  const SM = require(path.join(REPO, 'src/server/cli-self-measure.js'));
+  const FA = require(path.join(REPO, 'src/foryou-actions.js'));
+  const ZH = (await import(path.join(REPO, 'src/lib/i18n-zh.js'))).default, JA = (await import(path.join(REPO, 'src/lib/i18n-ja.js'))).default;
+  class Child extends EventEmitter { constructor() { super(); this.stderr = new EventEmitter(); this.exitCode = null; this.killed = false; this.sent = []; } send(m) { this.sent.push(m); } kill() { this.killed = true; } }
+  const forked = async (list, n) => { for (let i = 0; i < 2000 && list.length < n; i++) await new Promise((r) => setTimeout(r, 1)); return list.length >= n; };
+  const turn = () => new Promise((r) => setImmediate(r));
+  const SHA = 'c'.repeat(64);
+  // (1) REQUIRED — the owner's «Check again» while a checkpoint pair runs: the real check answers `queued`, the row says it, the page maps it
+  const stub = () => { const a = { notes: [], tokens: false, oatFileCaps: () => ({ known: true, cli: '2.1.403 (Claude Code)', ok: false, local: false }), cliBinary: () => ({ path: '/opt/claude', cmd: '/opt/claude', sha256: SHA, identity: 'i-403' }),
+    hasLongLivedTokens: () => a.tokens === true, cliUnmeasuredMembers: () => [{ id: 'm1' }], noteCliMeasured: (x) => a.notes.push(['cli', x]), noteCkptMeasured: (x) => a.notes.push(['ckpt', x]),
+    setCkptAsk: (fn) => { a.ask = fn; }, setCkptRefresh: () => { }, primeCkptFixture: async () => null, setCliNoteHook: () => { }, oatFileSettled: async () => { }, recheckCli: async () => { } }; return a; };
+  const dir = scratchDir('fc-again'), base = scratchDir('fc-again-base'), a = stub(), forks = [];
+  const o = SM.create({ accounts: () => a, dataDir: path.join(dir, 'sm'), scratchBases: () => [base], forkFn: () => { const c = new Child(); forks.push({ c }); return c; }, log: () => { }, event: () => { }, statIdentity: async () => null });
+  await o.tick(); a.ask(); await forked(forks, 1); a.tokens = true;
+  const ca = await o.checkAgain();
+  o.stop();
+  const row = FA.ROW_OF['cli-check-again'];
+  const q = row && row.checkSaid && row.checkSaid.queued;
+  const UTA = fs.readFileSync(path.join(REPO, 'src/lib/user-todos-actions.js'), 'utf8');
+  const PICK_LINE = UTA.split('\n').find((l) => l.includes("if (r && r.ok) { showToast(t(r.state === 'pass'")) || '';
+  const pickOf = (line) => { const m = line.match(/showToast\(t\((r\.state === 'pass'[\s\S]*?said\.none)\), r\.state === 'off' &&/); return m ? new Function('r', 'said', 'return ' + m[1]) : null; };
+  const pick = pickOf(PICK_LINE);
+  ok(ca && ca.state === 'queued' && forks.length === 1 && typeof q === 'string' && !!ZH[q] && !!JA[q] && !!pick && pick({ state: 'queued' }, row.checkSaid) === q && pick({ state: 'checking' }, row.checkSaid) === row.checkSaid.started,
+    '«Check again» while a checkpoint pair runs: the real check answers `queued` (no second child), the row says it — «' + q + '» — in zh and ja, and the page\'s own toast line picks it (never «Nothing to check»)', { ca, q, picked: pick && pick({ state: 'queued' }, row.checkSaid) });
+  const pickOld = pickOf(anchored(PICK_LINE, "r.state === 'queued' && said.queued ? said.queued : ", '', 'the queued word'));
+  ok(!!pickOld && pickOld({ state: 'queued' }, row.checkSaid) === row.checkSaid.none, 'RED CONTROL: the toast line without the queued word says «' + row.checkSaid.none + '» while the check is queued — the leg above is red on it', pickOld && pickOld({ state: 'queued' }, row.checkSaid));
+  // (3) the check as it stands NOW: a setting turned on shows at the next read, no tick to wait for
+  const worldN = (tag, AM, enabled) => {
+    const d = scratchDir('fc-now-' + tag), b = scratchDir('fc-now-base-' + tag), empty = path.join(d, 'none.json');
+    fs.writeFileSync(empty, J({ versions: {} }));
+    const am = new AM({ dataDir: path.join(d, 'data'), ckptFixture: empty });
+    am.noteCliVersion('2.1.404 (Claude Code)', { path: '/opt/claude', cmd: '/opt/claude', sha256: SHA, identity: 'i-404' });
+    const sm = SM.create({ accounts: () => am, dataDir: path.join(d, 'sm'), scratchBases: () => [b], forkFn: () => new Child(), log: () => { }, event: () => { }, statIdentity: async () => null, enabled });
+    return { am, sm };
+  };
+  const rowU = { _fileCheckpoints: false, _fileCheckpointsFacts: { on: false, at: 1795800000000, why: 'unmeasured', verdict: null, version: '2.1.404' }, host: null };
+  let on = false;
+  const n1 = worldN('flip', AccountManager, () => on); await n1.sm.tick(); await turn();
+  const before = FC.liveFactOf(rowU, n1.am).check.state; on = true;
+  const after = FC.liveFactOf(rowU, n1.am).check.state;
+  ok(before === 'setting-off' && after === 'due', 'the setting turned on is read at once: the row\'s check moves from «setting off» to «not checked yet» at the next list frame, no 60 s tick to wait for', { before, after });
+  n1.sm.stop();
+  let on2 = false;
+  const n2 = worldN('flip-red', ACC_REDS.AccountManager, () => on2); await n2.sm.tick(); await turn();
+  on2 = true;
+  ok(FC.liveFactOf(rowU, n2.am).check.state === 'setting-off', 'RED CONTROL: a store that reads its stored view without the refresh keeps saying «the setting is off» after it was turned on — the leg above is red on it');
+  n2.sm.stop();
+  // (2) the fixture read OFF the loop at boot: the first ckptCaps after the prime reads no file
+  const FX = path.join(REPO, 'scripts/fixtures/claude-checkpoint-switch.json');
+  const fsm = require('fs'), real = fsm.readFileSync;
+  const firstRead = async (AM, tag) => {
+    const am = new AM({ dataDir: path.join(scratchDir('fc-prime-' + tag), 'data'), ckptFixture: FX });
+    await am.primeCkptFixture();
+    let n = 0;
+    fsm.readFileSync = function (p, ...rest) { if (String(p) === FX) n++; return real.call(this, p, ...rest); };
+    try { am.noteCliVersion('2.1.322 (Claude Code)', { path: '/opt/claude', cmd: '/opt/claude', sha256: SHA, identity: 'i-322' }); const c = am.ckptCaps(); return { n, c }; } finally { fsm.readFileSync = real; }
+  };
+  const p1 = await firstRead(AccountManager, 'a');
+  ok(p1.n === 0 && p1.c.verdict === 'SAME' && p1.c.from === 'fixture', 'the checkpoint fixture is read off the loop once, early: the first ckptCaps reads no file, and the shipped 2.1.322 SAME stands', p1);
+  const p2 = await firstRead(ACC_REDS.AccountManager, 'b');
+  ok(p2.n === 1, 'RED CONTROL: a prime that keeps nothing leaves the first ckptCaps its synchronous read (inside whatever asked it — a broadcast) — the leg above is red on it', p2.n);
+  const SMS = fs.readFileSync(path.join(REPO, 'src/server/cli-self-measure.js'), 'utf8');
+  ok(SMS.includes("if (typeof a.setCkptRefresh === 'function') a.setCkptRefresh(() => ckptViewNow()); if (typeof a.primeCkptFixture === 'function') a.primeCkptFixture().catch(() => { }); return true; };"),
+    'the check hands the store its refresh and primes the fixture as soon as it finds the store (its hook, at boot)');
 }
 
 report();

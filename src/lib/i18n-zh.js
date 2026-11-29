@@ -14907,6 +14907,7 @@ export default {
   "Download this profile (.cpuprofile)": "下载这份分析（.cpuprofile）",
   // lane cli-self-measure (2026-11-09): the hub checks a new Claude Code itself — the pool card, the item, the switch, R8
   "Already checking — about {n} min left": "已经在确认了——大约还要 {n} 分钟",
+  "Checking Claude Code on this machine starts as soon as its file-copy check ends": "在本机检查 Claude Code 会在它的文件副本检查结束后立即开始",   // row B-437e U1 follow (r6024): the held Claude Code's Check again while a checkpoint pair runs
   "Nothing to check on this machine right now": "本机现在没有需要确认的",
   "Claude Code {v} is being checked on this machine (about {n} min) — this session continues by itself when it passes, if those accounts can take it. Click to cancel.": "本机正在确认 Claude Code {v}（约 {n} 分钟）——确认通过后，如果那些账号能接手，这个对话会自己继续。点击取消。",
   "Pool \"{pool}\": checking the new Claude Code {v} on this machine — about {typ} min. If it passes, 1 account rejoins the pool and the conversations waiting on it continue by themselves.": "账号池「{pool}」：正在本机确认新版 Claude Code {v}——约 {typ} 分钟。确认通过后，1 个账号回到账号池，等着它的对话会自己继续。",

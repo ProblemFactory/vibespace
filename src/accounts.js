@@ -154,6 +154,7 @@ class AccountManager {
     this._cliMeasured = null;  // …and the hub's OWN measurement of it (src/server/cli-self-measure.js hands it in: noteCliMeasured)
     this._ckptMeasured = null; // B-437e U1: the hub's OWN measured checkpoint pair of the binary in use ({cli, sha256, verdict} — noteCkptMeasured)
     this._ckptAsk = null;      // …and the hand that asks the hub's own check to measure it (setCkptAsk — only a person's switch reaches it)
+    this._ckptRefresh = null;  // …and the hand that brings its view up to NOW before it is read (setCkptRefresh — r6024: a setting just turned on, a retry bound just passed)
     this._cliNoteHook = null;  // …which is told synchronously at every version note (it decides checking / pass from its ledger)
     this._cliRecheck = null;   // the version clock's tick (oat-file-sync registers it; the 60 s binary-identity check asks it)
     this._oatFixturePath = oatFixture || path.join(__dirname, '..', 'scripts', 'fixtures', 'oat-in-file.json');
@@ -2386,6 +2387,7 @@ class AccountManager {
    *  exactly these bytes (cli-self-measure's view: `ckpt` — measured only when a person's own switch asks it); verdict null = not
    *  measured. Only 'SAME' ever lets the switch's variable be set (src/file-checkpoints.js checkpointsPlan). */
   ckptCaps() {
+    if (this._ckptRefresh) { try { this._ckptRefresh(); } catch { } }   // r6024: the check as it stands NOW (in memory; it notifies only when it moved)
     const cli = cliCaps.cliVersionOf(this._oatCli);
     const fx = cli ? ckptSwitchOf(cli, this._oatFixture('ckpt')) : null;
     const bin = this._oatCliBin, lc = this._ckptMeasured;
@@ -2407,6 +2409,14 @@ class AccountManager {
     this._notifyLinks();   // r5839 (3): the open pages learn the check's state (the session list carries it)
   }
   setCkptAsk(fn) { this._ckptAsk = typeof fn === 'function' ? fn : null; }
+  setCkptRefresh(fn) { this._ckptRefresh = typeof fn === 'function' ? fn : null; }
+  /** the checkpoint fixture read OFF the loop, once, early (r6024): a list row's ckptCaps never pays its first read inside a
+   *  broadcast (the synchronous _oatFixture read stays the fallback; a read that fails keeps what that one would: none) */
+  primeCkptFixture() {
+    if (this._ckptFixtureMemo !== undefined) return Promise.resolve(this._ckptFixtureMemo);
+    return fs.promises.readFile(this._ckptFixturePath, 'utf-8').then((txt) => { if (this._ckptFixtureMemo === undefined) { try { this._ckptFixtureMemo = JSON.parse(txt); } catch { this._ckptFixtureMemo = null; } } return this._ckptFixtureMemo; },
+      () => { if (this._ckptFixtureMemo === undefined) this._ckptFixtureMemo = null; return this._ckptFixtureMemo; });
+  }
   /** a start whose conversation's OWN switch is on found its build unmeasured (src/ws-create.js) → the hub's own check is asked
    *  (it measures ONCE a build, never on a timer); no hand ⇒ nothing (the release road only) */
   askCkptMeasure() { try { return this._ckptAsk ? this._ckptAsk() : null; } catch { return null; } }

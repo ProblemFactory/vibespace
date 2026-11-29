@@ -14906,6 +14906,7 @@ export default {
   "Download this profile (.cpuprofile)": "このプロファイルをダウンロード（.cpuprofile）",
   // lane cli-self-measure (2026-11-09): the hub checks a new Claude Code itself — the pool card, the item, the switch, R8
   "Already checking — about {n} min left": "すでに確認中です——残り約 {n} 分",
+  "Checking Claude Code on this machine starts as soon as its file-copy check ends": "このマシンでの Claude Code の確認は、ファイルのコピーの確認が終わり次第始まります",   // row B-437e U1 follow (r6024): the held Claude Code's Check again while a checkpoint pair runs
   "Nothing to check on this machine right now": "このマシンでいま確認するものはありません",
   "Claude Code {v} is being checked on this machine (about {n} min) — this session continues by itself when it passes, if those accounts can take it. Click to cancel.": "このマシンで Claude Code {v} を確認しています（約 {n} 分）——確認が通り、それらのアカウントが引き受けられれば、この会話はそのまま続きます。クリックで取り消し。",
   "Pool \"{pool}\": checking the new Claude Code {v} on this machine — about {typ} min. If it passes, 1 account rejoins the pool and the conversations waiting on it continue by themselves.": "プール「{pool}」：新しい Claude Code {v} をこのマシンで確認しています——約 {typ} 分。確認が通ると 1 件のアカウントがプールに戻り、待っている会話はそのまま続きます。",
