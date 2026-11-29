@@ -47,9 +47,12 @@ function isOverloadError(declared, error) {
 /** A wall's lane / bucket / scoped name, as the at-wall arm names them (a short word, or null) — kept so the switch's arm is
  *  the arm the wall would have made (the fresh-window edge needs the bucket to open a watch). */
 const wallWord = (x) => (typeof x === 'string' && x && x.length <= 64 && /^[\w .:/+-]+$/.test(x) ? x : null);
-function stopVerdict({ walled = false, resetsAt = 0, memberId = null, lastError = null, overloadErrors = [], said = null, at = Date.now(), lane = null, bucket = null, scopedName = null } = {}) {
+function stopVerdict({ walled = false, resetsAt = 0, memberId = null, lastError = null, overloadErrors = [], said = null, at = Date.now(), lane = null, bucket = null, scopedName = null, refusedAt = 0 } = {}) {
   if (walled) {
     const out = { kind: 'quota', at: num(at) || Date.now(), resetsAt: num(resetsAt) || null, memberId: memberId ? String(memberId) : null, said: boundSaid(said), lane: wallWord(lane), bucket: wallWord(bucket), scopedName: wallWord(scopedName) };
+    // r5879 (1): THE REFUSAL's OWN TIME (the limit event's arrival; `at` is the turn's end, later) — kept only when known: the
+    // engine counts an account's «cannot bill» for a continue's skip only when that fact was stated at or after it
+    if (num(refusedAt)) out.refusedAt = num(refusedAt);
     return out;
   }
   if (isOverloadError(overloadErrors, lastError)) return { kind: 'overload', at: num(at) || Date.now(), said: boundSaid(said) };
@@ -60,7 +63,7 @@ function stopVerdict({ walled = false, resetsAt = 0, memberId = null, lastError 
 function normalizeStoppedBy(x) {
   if (!x || typeof x !== 'object' || !STOP_KINDS.includes(x.kind) || !num(x.at)) return null;
   const out = { kind: x.kind, at: num(x.at), said: boundSaid(x.said) };
-  if (x.kind === 'quota') { out.resetsAt = num(x.resetsAt) || null; out.memberId = x.memberId ? String(x.memberId) : null; out.lane = wallWord(x.lane); out.bucket = wallWord(x.bucket); out.scopedName = wallWord(x.scopedName); }
+  if (x.kind === 'quota') { out.resetsAt = num(x.resetsAt) || null; out.memberId = x.memberId ? String(x.memberId) : null; out.lane = wallWord(x.lane); out.bucket = wallWord(x.bucket); out.scopedName = wallWord(x.scopedName); if (num(x.refusedAt)) out.refusedAt = num(x.refusedAt); }
   return out;
 }
 

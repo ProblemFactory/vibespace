@@ -3833,7 +3833,8 @@ function onWalledTurn(session, sigs, said = null) {
   // FIRST: if this walled turn is the answer to a continue WE fired, that
   // fire FAILED. The breaker has to learn it before anything below re-arms
   // or re-switches — that ordering is the loop's off-switch (2026-09-07).
-  try { getAutoResume()?.noteFireOutcome?.(id, false, 'limit rejection'); } catch { }
+  let ourFire = false;   // r5879: whether this wall answered a continue of ours (a refused try's words say «tried»)
+  try { ourFire = getAutoResume()?.noteFireOutcome?.(id, false, 'limit rejection') === true; } catch { }
   // (A) the wall is ground truth for the account it landed on — write it
   // BEFORE the verdict reads the cache (readings only confirm)
   let demoted = null;
@@ -3848,7 +3849,7 @@ function onWalledTurn(session, sigs, said = null) {
     // the wall's lane / bucket / scoped name — the SAME choice the at-wall arm below makes (armWall), so a switch turned ON later
     // arms exactly the wait the wall would have armed (a watch it can open early needs the bucket)
     const wSig = (sigs || []).filter((s2) => s2 && s2.bucket).sort((x, y) => (y.resetsAtMs || 0) - (x.resetsAtMs || 0))[0] || null;
-    noteStoppedBy(session, stoppedBy.stopVerdict({ walled: true, resetsAt, memberId, said, at: Date.now(), lane: (sigs || []).map((s2) => s2 && s2.lane).find(Boolean) || null, bucket: wSig ? wSig.bucket : null, scopedName: wSig ? (wSig.scopedName || null) : null }));
+    noteStoppedBy(session, stoppedBy.stopVerdict({ walled: true, resetsAt, memberId, said, at: Date.now(), lane: (sigs || []).map((s2) => s2 && s2.lane).find(Boolean) || null, bucket: wSig ? wSig.bucket : null, scopedName: wSig ? (wSig.scopedName || null) : null, refusedAt: Math.min(...(sigs || []).map((s2) => (s2 && Number(s2.at)) || Infinity)) }));   // r5879 (1): the refusal's own arrival
   } catch (e) { console.warn('[stopped-by] walled-turn fact failed:', e.message); }
   try {
     const ar = getAutoResume();
@@ -3887,15 +3888,21 @@ function onWalledTurn(session, sigs, said = null) {
       }
     }
     const evReset = Math.max(0, ...sigs.map((s2) => s2.resetsAtMs || 0));
-    const target = v.blockedUntil || evReset;
+    // r5879 (2): ONTO AN ACCOUNT THAT CANNOT BILL (a fact as young as this wall) the wait goes to the reset THIS refusal stated, never
+    // an older cached one, and the entry check below reads nothing: the next try is the test. A refusal that states no reset: the ladder
+    const sbw = stoppedBy.normalizeStoppedBy(session._stoppedBy);
+    const tryTest = evReset > Date.now() && cannotBillSinceWall((sbw && sbw.memberId) || ladderTargetOf(session, scope), session);
+    const target = tryTest ? evReset : (v.blockedUntil || evReset);
     if (target > Date.now()) {
-      ar.armIfEnabled(id, session, target, v.reason || 'usage limit', { ...armWall, cause: withChecking(armCauseFor(v, demoted, armWall, evReset), session) });
+      const armOpts = { ...armWall, cause: withChecking(armCauseFor(v, demoted, armWall, evReset), session) };
+      if (tryTest && ourFire) armOpts.cause = { ...(armOpts.cause || {}), tried: true };   // the chip says «tried at the reset» (the words are the client's)
+      ar.armIfEnabled(id, session, target, v.reason || 'usage limit', armOpts);
       // VERIFY the cache's word (inc-mtdsoj5f, userW: an ALIVE account read
       // dead-with-a-far-reset — "blocked until Aug-31" off stale data — until a
       // MANUAL refresh fixed it; a confident cache can lie exactly like an
       // absent one). One throttled probe re-verdicts: usable ⇒ the near-fire
       // path takes over in seconds, still blocked ⇒ the arm stands corrected.
-      if (Date.now() - (_wallVerifyAt.get(scope) || 0) > 10 * 60e3) {
+      if (!tryTest && Date.now() - (_wallVerifyAt.get(scope) || 0) > 10 * 60e3) {
         _wallVerifyAt.set(scope, Date.now());
         scheduleWallProbe(session, scope, model, 0);
       }
@@ -4264,6 +4271,11 @@ const _preFireProbe = new Map(); // probe target → {at, pending, done} — the
 function preFireProbe(target, session, { personAsked = false } = {}) {
   const p = _preFireProbe.get(target);
   if (p && (p.pending || Date.now() - p.at <= 60e3)) return p.done || Promise.resolve();
+  // r5819 / r5879: THE CONTINUE IS THE TEST — onto an account that cannot bill (a fact as young as the wall) no read comes before a
+  // continue nobody typed; a refused one states its reset and is armed to it (onWalledTurn), nothing spent
+  // r6072 (1): NEVER MORE READS THAN THE BASE — the skip only where the wall's own window alone holds the verdict (the cached one says
+  // usable: its stated reset is behind it); a far block of another window, or unusable with no time, keeps the base's one read
+  if (!personAsked && cannotBillSinceWall(target, session) && quotaVerdictFor(target, { model: sessionModelFor(session), session }).usable === true) { console.log(`[auto-resume] ${session && session._webuiId}: no usage read before this continue — ${nameOf(target)} cannot be charged (its own record says so since the wall); the continue is the test`); return Promise.resolve(); }
   const door = personAsked ? { ok: true } : unpressedReadDoor(target, { road: 'gate', id: session && session._webuiId });   // r5806 law C: the on-disk floor of a read nobody pressed — refused ⇒ the gate decides on the filed reading
   if (!door.ok) return Promise.resolve();
   const rec = { at: Date.now(), pending: true, done: null };
@@ -4303,6 +4315,25 @@ function pressPayingRefusal(key) {
   if (pay && pay.mode === 'allowed') return { code: 'overage-allowed', why: 'the account pays for usage past its limit (extra usage on, not in use yet)' };
   if (pay && pay.mode === 'disabled') return null;   // THE ONE POSITIVE FACT: the vendor's own record says overage is rejected / disabled here — it cannot bill a test
   return { code: 'paying-unknown', why: `whether the account would pay for one cannot be read (${unread ? 'its reading is not read' : pay.inUse === 'no' ? 'its record says «not in use» but not why it cannot bill' : `overage ${pay.evidence}`})` };
+}
+/** r5819 / r5879: THE CONTINUE IS THE TEST. An account that CANNOT BILL — the press's own one judgment (pressPayingRefusal: null only
+ *  on the vendor's own record «paid overage rejected / disabled») — AND that fact stated AT OR AFTER the refusal that stopped this
+ *  conversation: the record's own time is overage.statusAt (src/rate-limit-capture.js, moved only by an event that states the status
+ *  or the disabled reason), the wall's is _stoppedBy.refusedAt (src/stopped-by.js, the limit event's arrival). The same event lands
+ *  both within a moment (the capture and the signal are one call), so a few seconds of slack. An older record, no stamp, or no
+ *  refusal time is «unknown» — paid usage may have been switched on since — and keeps the one read. → true | false */
+const CANNOT_BILL_SLACK_MS = 10e3;
+function cannotBillSinceWall(key, session) {
+  try {
+    if (!key || pressPayingRefusal(key) !== null) return false;
+    const raw = readRawReading(key);
+    const ov = raw && typeof raw === 'object' && raw.overage && typeof raw.overage === 'object' ? raw.overage : null;
+    if (ov && ov.status != null && ov.status !== 'rejected') return false;   // r6072 (b), failing closed: a stated status must BE the refusing one
+    const statedAt = Number(ov && ov.statusAt) || 0;
+    const sb = stoppedBy.normalizeStoppedBy(session && session._stoppedBy);
+    const wallAt = sb && sb.kind === 'quota' ? Number(sb.refusedAt) || 0 : 0;
+    return statedAt > 0 && wallAt > 0 && statedAt >= wallAt - CANNOT_BILL_SLACK_MS;
+  } catch { return false; }
 }
 /** B-9a24 U1 (主开发 r4778 §1.3, r5330): THE PRESS's GATE — one test of one person's mark. NO pool switch; the shared probe of THAT member
  *  (row B-5279's fence answers a refusal under Off: nothing is started); then that member's OWN verdict with the mark laid on for that one

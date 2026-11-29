@@ -256,6 +256,14 @@ fs.rmSync(dir, { recursive: true, force: true });
   const c9 = JSON.parse(fs.readFileSync(path.join(dir9, 'sub-Z.json'), 'utf8'));
   ok(c9.overage.status === 'rejected' && c9.overage.disabledReason === 'org_level_disabled_until' && c9.overage.inUse === false && c9.overage.asOf === 2000,
     'B-ad05: a partial overage payload keeps the stored status/disabledReason (an absent field is not "allowed") and re-dates the record', JSON.stringify(c9.overage));
+  ok(c9.overage.statusAt === 1000, 'r5879 (1): the status keeps ITS OWN time — the event that stated «rejected» (1000), not the later status-less one that re-dated the record (asOf 2000)', JSON.stringify(c9.overage));
+  // r6072 M1: «cannot bill» is what the YOUNGEST statement says — a later ALLOWING status with no reason (paid usage switched on, credits
+  // bought) clears the stored reason and the stamp, so no reader of the one judgment says «does not bill» on a fact no longer true
+  const allow = parseRateLimitEvent({ type: 'rate_limit_event', rate_limit_info: { status: 'allowed', rateLimitType: 'five_hour', used_percentage: 14, overageStatus: 'allowed', isUsingOverage: false } });
+  captureRateLimitEvent({ cacheDir: dir9, key: 'sub-Z', identityIds: ['sub-Z'], ev: allow, now: 3000 });
+  const c9b = JSON.parse(fs.readFileSync(path.join(dir9, 'sub-Z.json'), 'utf8'));
+  const modeB = require(path.join(REPO, 'src/spend-authorizer.js')).overageState(c9b).mode;
+  ok(c9b.overage.status === 'allowed' && !c9b.overage.disabledReason && !c9b.overage.statusAt && modeB === 'allowed', `r6072 M1: a younger ALLOWING status with no reason clears the stored reason and its stamp — the record reads «${modeB}», never «disabled» (the pool's words, the press's, the pin's)`, JSON.stringify(c9b.overage));
   try { fs.rmSync(dir9, { recursive: true, force: true }); } catch { }
 }
 

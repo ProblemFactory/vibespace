@@ -82,7 +82,9 @@ function world({ row, cache = 'unknown-reset', usage = UR, probe = null, held = 
   const cacheDir = path.join(dataDir, 'usage-cache'); fs.mkdirSync(cacheDir, { recursive: true });
   const nowSec = Math.floor(Date.now() / 1000);
   // the member's reading: spent with NO reset time anywhere (the ladder's data gap), or spent with a KNOWN reset
-  const spent = cache === 'known-reset'
+  const spent = cache === 'far-week'   // r6072 (2): the five-hour window spent, and ANOTHER window (the week) blocked days later
+    ? { fetchedAt: Date.now() - 60000, source: 'on-demand', fiveHour: { utilization: 1, resetsAt: nowSec + 2 * 3600 }, sevenDay: { utilization: 1, resetsAt: nowSec + 2 * 86400 } }
+    : cache === 'known-reset'
     ? { fetchedAt: Date.now() - 60000, source: 'on-demand', fiveHour: { utilization: 1, resetsAt: nowSec + 2 * 3600 }, sevenDay: { utilization: 0.4, resetsAt: nowSec + 3 * 86400 } }
     : { fetchedAt: Date.now() - 60000, source: 'on-demand', fiveHour: { utilization: 1 }, sevenDay: { utilization: 1 } };
   fs.writeFileSync(path.join(cacheDir, M + '.json'), JSON.stringify(spent));
@@ -681,6 +683,165 @@ console.log('— ⑥ r5806: a read nobody pressed — one ladder an account, a h
   plantReset('H8'); const p1r = await pressAll(a1);
   if (!p1r || !plantRead('H8')) skip('RED CONTROL (1) (the press gated as nobody\'s): its plant was never read — not judged');
   else { ok(p1r.stamp !== null, `RED (1): at b7876fbd3 the bulk resume gates the press as nobody's — its read stamps the account's unpressed floor (${p1r.stamp})`, { stamp: p1r.stamp }); stopTimers(p1r.w); }
+}
+
+
+// ── ⑦ r5819 / r5879 THE CONTINUE IS THE TEST where an account cannot bill: each scene is the REAL road (a limit event through the engine's
+// recordRateLimitEvent and the turn's end — it files the overage record, the stop with its refusal time and the arm), each leg counts the
+// usage door's asks at the wall and at the continue's gate; each RED an anchored copy, judged on its plant ────────────────────────────────
+console.log('— ⑦ r5879: no read before a continue onto an account that cannot bill (a fact as young as the wall)');
+{
+  const EN = read('src/server/usage-pool-engine.js'), MC = mutantCopies('usage-reads-off-r5879', REPO);
+  const settle = (ms = 40) => new Promise((r) => setTimeout(r, ms));
+  const deadProbe = Object.assign(async () => false, { refusal: () => null });
+  const DISABLED = { overageStatus: 'rejected', overageDisabledReason: 'org_level_disabled', isUsingOverage: false };
+  // r6072 (3): every wait of ⑦ waits FOR its fact, bounded (no fixed sleep)
+  const factIn = async (pred, ms = 5000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (pred()) return true; await new Promise((r) => setTimeout(r, 5)); } return !!pred(); };
+  const SA = require(path.join(REPO, 'src/spend-authorizer.js')), W7 = require(path.join(REPO, 'src/usage-cache-write.js')), SB7 = require(path.join(REPO, 'src/stopped-by.js'));
+  const tryScene = async (engine, { wallOverage = null, earlierOverage = null, afterWall = null, cache = 'known-reset', plantOverage = null, oldStop = false } = {}) => {
+    const sent = []; let auth = 0, holds = 0;
+    const w = world({ realAr: true, engine, probe: deadProbe, cache, arDeps: { sendToSession: (id) => { sent.push(id); return true; }, authorizeSpend: (id, s0, ident, o) => { auth++; if (o && o.hold) holds++; return { ok: true }; } } }); if (!w) return null;
+    const realNow = Date.now; let t = realNow(); Date.now = () => t;
+    try {
+      const q = quiet();
+      try {
+        const s = w.mkSession('s-t', { _autoResume: true });
+        if (plantOverage) W7.writeCacheObject({ cacheDir: path.join(w.dataDir, 'usage-cache'), key: w.M, obj: { fetchedAt: t - 3600e3, source: 'on-demand', overage: plantOverage }, measuredAt: t - 3600e3, source: 'on-demand', backend: 'claude' });   // a record an older hub wrote (no statusAt), through the write path
+        if (earlierOverage) { t -= 3600e3; w.eng.recordRateLimitEvent(s, { type: 'rate_limit_event', rate_limit_info: { status: 'allowed', rateLimitType: 'seven_day', used_percentage: 30, ...earlierOverage } }); t += 3600e3; }
+        const ns = Math.floor(t / 1000);
+        w.eng.recordRateLimitEvent(s, { type: 'rate_limit_event', rate_limit_info: { status: 'rejected', rateLimitType: 'five_hour', resetsAt: ns + 600, ...(wallOverage || {}) } });
+        w.eng.noteTurnEnd(s);
+        await factIn(() => { const L = w.eng._ladderOf(w.M); return !!s._stoppedBy && !!(w.ar().statusFor('s-t') || {}).armed && (!L || (!L.reading && (!L.timer || !!L.readAt))); });   // the stop, the arm, an entry read done
+        if (oldStop) s._stoppedBy = SB7.normalizeStoppedBy({ ...s._stoppedBy, refusedAt: undefined });   // a stop an older hub kept (its meta restored: no refusal time)
+        const atWall = w.asks.length, stop = s._stoppedBy || null, armAt = (w.ar().statusFor('s-t') || {}).resetsAt || null, wallReset = (ns + 600) * 1000;
+        if (afterWall) { t += 60e3; w.eng.recordRateLimitEvent(s, { type: 'rate_limit_event', rate_limit_info: { status: 'allowed', rateLimitType: 'seven_day', used_percentage: 30, ...afterWall } }); }
+        for (let i = 0; i < 4; i++) { t += 5 * 60e3; w.ar().tick(t); await factIn(() => !s._arFiring); }
+        await factIn(() => !s._arFiring);
+        let mode = null; try { mode = SA.overageState(JSON.parse(fs.readFileSync(path.join(w.dataDir, 'usage-cache', w.M + '.json'), 'utf8'))).mode; } catch { }
+        return { atWall, atGate: w.asks.length - atWall, sent: sent.length, refusedAt: stop && stop.refusedAt, mode, armAt, wallReset, auth, holds, w };
+      } finally { q.done(); }
+    } finally { Date.now = realNow; }
+  };
+  // (a) + (c): the wall's own refusal states «overage disabled» — no entry read at the wall, no read before the continue, the continue sent
+  const A = await tryScene(engMod, { wallOverage: DISABLED });
+  if (A) { ok(A.holds === 1 && A.auth === 2, `(a) the money gate is asked for the blind continue as for every continue — its probe before the gate and ONE charge (${A.holds} hold of ${A.auth} asks): a turn nobody typed, counted as one`, { asks: A.auth, holds: A.holds }); }
+  if (A) { ok(A.atWall === 0 && A.atGate === 0 && A.sent === 1 && A.refusedAt > 0, `(a)(c) an account that cannot bill, stated by the wall itself: ${A.atWall} read at the wall (the entry check reads nothing), ${A.atGate} before the continue, the continue sent ${A.sent}× — the continue is the test`, { atWall: A.atWall, atGate: A.atGate, sent: A.sent, refusedAt: A.refusedAt }); stopTimers(A.w); }
+  const mA = MC.load('src/server/usage-pool-engine.js', anchored(EN, "  if (!personAsked && cannotBillSinceWall(target, session) && quotaVerdictFor(target, { model: sessionModelFor(session), session }).usable === true) {", `  if ((${PLANT('T1').slice(0, -1)}, false)) { /* RED CONTROL: the read before every continue */`, 'no skip'), 't1');
+  plantReset('T1'); const Ar = await tryScene(mA, { wallOverage: DISABLED });
+  if (!Ar || !plantRead('T1')) skip('RED CONTROL (a) (the read before every continue): its plant was never read — not judged');
+  else { ok(Ar.atGate === 1, `RED (a): without the skip the gate reads before the continue (${Ar.atGate})`, Ar.atGate); stopTimers(Ar.w); }
+  const mC = MC.load('src/server/usage-pool-engine.js', anchored(EN, "      if (!tryTest && Date.now() - (_wallVerifyAt.get(scope) || 0) > 10 * 60e3) {", `      if ((${PLANT('T2').slice(0, -1)}, true) && Date.now() - (_wallVerifyAt.get(scope) || 0) > 10 * 60e3) {   // RED CONTROL: the entry check kept`, 'entry check kept'), 't2');
+  plantReset('T2'); const Cr = await tryScene(mC, { wallOverage: DISABLED });
+  if (!Cr || !plantRead('T2')) skip('RED CONTROL (c) (the entry check kept): its plant was never read — not judged');
+  else { ok(Cr.atWall === 1, `RED (c): with the entry check kept the wall reads (${Cr.atWall})`, Cr.atWall); stopTimers(Cr.w); }
+  // (d): A WALL THAT KEEPS REFUSING — every try refused again, each refusal stating a new reset 30 min on: two hours ⇒ one try a stated
+  // reset (never a try a tick), no read at all, and the arm after a refused try carries the chip's facet «tried»
+  const keepsRefusing = async (engine) => {
+    const sent = []; let owed = false, stated = 0, early = 0;
+    const w = world({ realAr: true, engine, probe: deadProbe, cache: 'known-reset', arDeps: { sendToSession: (id) => { sent.push(id); if (Date.now() < stated) early++; owed = true; return true; } } }); if (!w) return null;
+    const realNow = Date.now; let t = realNow(); Date.now = () => t;
+    const refuse = (s, inMin) => { stated = (Math.floor(t / 1000) + inMin * 60) * 1000; w.eng.recordRateLimitEvent(s, { type: 'rate_limit_event', rate_limit_info: { status: 'rejected', rateLimitType: 'five_hour', resetsAt: Math.floor(t / 1000) + inMin * 60, ...DISABLED } }); w.eng.noteTurnEnd(s); };
+    try {
+      const q = quiet();
+      let tried = false, resets = 1;
+      try {
+        const s = w.mkSession('s-k', { _autoResume: true });
+        refuse(s, 10); await factIn(() => !!(w.ar().statusFor('s-k') || {}).armed);
+        for (let i = 0; i < 24; i++) {
+          t += 5 * 60e3; w.ar().tick(t); await factIn(() => !s._arFiring);
+          if (owed) { owed = false; s._isStreaming = false; refuse(s, 30); resets++; await factIn(() => !!(w.ar().statusFor('s-k') || {}).armed); const st = w.ar().statusFor('s-k'); if (st && st.cause && st.cause.tried) tried = true; }
+        }
+        await factIn(() => !s._arFiring);
+      } finally { q.done(); }
+      return { tries: sent.length, resets, early, reads: w.asks.length, tried, w };
+    } finally { Date.now = realNow; }
+  };
+  const D = await keepsRefusing(engMod);
+  if (D) { ok(D.reads === 0 && D.early === 0 && D.tries >= 3 && D.tries <= 5 && D.tried, `(d) a wall that keeps refusing for two hours: ${D.tries} tries, each at or after the reset its refusal stated (${D.early} early: one a reset, never one a tick), ${D.reads} reads, the chip's «tried» facet on the arm`, { tries: D.tries, resets: D.resets, early: D.early, reads: D.reads, tried: D.tried }); stopTimers(D.w); }
+  // (d)'s count is the breaker's and the shot per wall's (auto-resume, unchanged): a copy that arms the try at once still tries none early
+  // (measured at 7b88f823e: 0 of 4) — so its RED is the chip's facet, the one thing this unit adds to a refused try
+  const mD = MC.load('src/server/usage-pool-engine.js', anchored(EN, "      if (tryTest && ourFire) armOpts.cause = { ...(armOpts.cause || {}), tried: true };", `      ${PLANT('T5')}   // RED CONTROL: a refused try without its «tried» facet`, 'no tried facet'), 't5');
+  plantReset('T5'); const Dr = await keepsRefusing(mD);
+  if (!Dr || !plantRead('T5')) skip('RED CONTROL (d) (a refused try without its «tried» facet): its plant was never read — not judged');
+  else { ok(!Dr.tried, `RED (d): without the facet the chip of a refused try cannot say «tried at the reset» (tried: ${Dr.tried})`, { tried: Dr.tried }); stopTimers(Dr.w); }
+  // (b): overage ALLOWED (it can be charged), and a record that states nothing (unknown) — each keeps its one read before the continue
+  const B1 = await tryScene(engMod, { wallOverage: { overageStatus: 'allowed', isUsingOverage: false } });
+  const B2 = await tryScene(engMod, {});
+  if (B1 && B2) { ok(B1.atGate === 1 && B2.atGate === 1, `(b) an account that can be charged (${B1.atGate} read) and one whose paying state is unknown (${B2.atGate} read) keep the one read before the continue`, { allowed: B1.atGate, unknown: B2.atGate }); stopTimers(B1.w); stopTimers(B2.w); }
+  const mB = MC.load('src/server/usage-pool-engine.js', anchored(EN, "    if (!key || pressPayingRefusal(key) !== null) return false;", `    if (!key) return false; return (${PLANT('T3').slice(0, -1)}, true);   // RED CONTROL: the skip by default — every account read as «cannot bill»`, 'skip by default'), 't3');
+  plantReset('T3'); const Br = await tryScene(mB, { wallOverage: { overageStatus: 'allowed', isUsingOverage: false } });
+  if (!Br || !plantRead('T3')) skip('RED CONTROL (b) (the skip by default): its plant was never read — not judged');
+  else { ok(Br.atGate === 0, `RED (b): the skip by default takes the read away from an account that can be charged (${Br.atGate})`, Br.atGate); stopTimers(Br.w); }
+  // (f) r5879 (1): an OLD «disabled» record (stated an hour before the wall; the wall's own event states no overage status) is unknown
+  const F = await tryScene(engMod, { earlierOverage: DISABLED, wallOverage: { isUsingOverage: false } });
+  if (F) { ok(F.atGate === 1, `(f) a «disabled» record older than the wall counts as unknown — one read before the continue (${F.atGate})`, F.atGate); stopTimers(F.w); }
+  const mF = MC.load('src/server/usage-pool-engine.js', anchored(EN, "    return statedAt > 0 && wallAt > 0 && statedAt >= wallAt - CANNOT_BILL_SLACK_MS;", `    return (${PLANT('T4').slice(0, -1)}, true);   // RED CONTROL: the skip taken on an old record`, 'old record'), 't4');
+  plantReset('T4'); const Fr = await tryScene(mF, { earlierOverage: DISABLED, wallOverage: { isUsingOverage: false } });
+  if (!Fr || !plantRead('T4')) skip('RED CONTROL (f) (the skip taken on an old record): its plant was never read — not judged');
+  else { ok(Fr.atGate === 0, `RED (f): the skip taken on an old «disabled» record reads nothing before the continue (${Fr.atGate})`, Fr.atGate); stopTimers(Fr.w); }
+  // (h) r6072 (2): ARMED TO THE RESET THIS REFUSAL STATED, a cached later block of another window beside it (the week, two days on); the
+  // gate at that reset keeps its one read (the wall's own window does not hold the verdict alone: r6072 (1))
+  const H = await tryScene(engMod, { wallOverage: DISABLED, cache: 'far-week' });
+  if (H) { ok(H.armAt === H.wallReset && H.atGate === 1, `(h) the refused try is armed to the reset its own refusal stated (${H.armAt === H.wallReset ? 'that reset' : new Date(H.armAt || 0).toISOString()}), not the week's cached block two days on; at it the gate keeps its one read (${H.atGate})`, { armAt: H.armAt, wallReset: H.wallReset, atGate: H.atGate }); stopTimers(H.w); }
+  const mH = MC.load('src/server/usage-pool-engine.js', anchored(EN, "    const target = tryTest ? evReset : (v.blockedUntil || evReset);", `    const target = (${PLANT('T7').slice(0, -1)}, v.blockedUntil || evReset);   /* RED CONTROL: armed to the cached block */`, 'cached block'), 't7');
+  plantReset('T7'); const Hr = await tryScene(mH, { wallOverage: DISABLED, cache: 'far-week' });
+  if (!Hr || !plantRead('T7')) skip('RED CONTROL (h) (armed to the cached block): its plant was never read — not judged');
+  else { ok(Hr.armAt !== Hr.wallReset, `RED (h): armed to the cached later block, the try waits for the week (${new Date(Hr.armAt || 0).toISOString()})`, { armAt: Hr.armAt, wallReset: Hr.wallReset }); stopTimers(Hr.w); }
+  // (i) a «disabled» record with NO time (an older hub wrote it), the wall stating no overage: ONE read; (j) a stop with NO refusal time: ONE read
+  const I = await tryScene(engMod, { plantOverage: { status: 'rejected', disabledReason: 'org_level_disabled', inUse: false } });
+  const J = await tryScene(engMod, { wallOverage: DISABLED, oldStop: true });
+  if (I && J) { ok(I.atGate === 1 && J.atGate === 1, `(i) a «disabled» record with no time ⇒ ${I.atGate} read; (j) a stop with no refusal time ⇒ ${J.atGate} read — «unknown» keeps the one read`, { i: I.atGate, j: J.atGate }); stopTimers(I.w); stopTimers(J.w); }
+  // r6072 (2): THE CHIP's WORDS OF A REFUSED TRY ARE DRAWN ONCE — one sentence in the status bar, one row in each of zh / ja, from the
+  // server's facet (cause.tried); no second drawing of them anywhere
+  { const CSB = read('src/lib/chat-status-bar.js'), ZH = read('src/lib/i18n-zh.js'), JA = read('src/lib/i18n-ja.js'), K = 'Tried at the reset; the account is still limited. Next try at {t}, the time its limit states.';
+    const n = (x) => x.split(K).length - 1;
+    ok(n(CSB) === 1 && n(ZH) === 1 && n(JA) === 1 && /a\.cause && a\.cause\.tried/.test(CSB), `the chip's words of a refused try are drawn ONCE (the status bar ${n(CSB)}, zh ${n(ZH)}, ja ${n(JA)}), from the server's facet`, { csb: n(CSB), zh: n(ZH), ja: n(JA) }); }
+  // (l) r6072 (2): A POOL OF TWO — the member a continue LANDS on is the one judged, never the member before the switch. M walls and
+  // cannot bill (its own refusal says so); M2 can serve and CAN be charged (overage allowed): the continue lands on M2 ⇒ ONE read
+  const twoPool = async (engine) => {
+    const sent = [];
+    const w = world({ realAr: true, engine, probe: deadProbe, cache: 'known-reset', arDeps: { sendToSession: (id) => { sent.push(id); return true; } } }); if (!w) return null;
+    const M2 = w.am.createSubscription({ name: 'Member Two' }).id;
+    fs.writeFileSync(path.join(w.am.subDir(M2), '.credentials.json'), CREDS(M2), { mode: 0o600 });
+    w.am.updatePool(w.P, { members: [w.M, M2] });
+    const realNow = Date.now; let t = realNow(); Date.now = () => t;
+    try {
+      const q = quiet();
+      try {
+        const ns = Math.floor(t / 1000);
+        W7.writeCacheObject({ cacheDir: path.join(w.dataDir, 'usage-cache'), key: M2, obj: { fetchedAt: t, source: 'on-demand', fiveHour: { utilization: 0.1, resetsAt: ns + 3600 }, sevenDay: { utilization: 0.2, resetsAt: ns + 3 * 86400 }, overage: { status: 'allowed', inUse: false } }, measuredAt: t, source: 'on-demand', backend: 'claude' });
+        const s = w.mkSession('s-2', { _autoResume: true });
+        w.eng.recordRateLimitEvent(s, { type: 'rate_limit_event', rate_limit_info: { status: 'rejected', rateLimitType: 'five_hour', resetsAt: ns + 600, ...DISABLED } });
+        w.eng.noteTurnEnd(s);
+        await factIn(() => !!s._stoppedBy && !!(w.ar().statusFor('s-2') || {}).armed);
+        const atWall = w.asks.length;
+        for (let i = 0; i < 4; i++) { t += 5 * 60e3; w.ar().tick(t); await factIn(() => !s._arFiring); }
+        await factIn(() => !s._arFiring);
+        return { atGate: w.asks.length - atWall, asked: w.asks.slice(atWall), M2, sent: sent.length, w };
+      } finally { q.done(); }
+    } finally { Date.now = realNow; }
+  };
+  const Lp = await twoPool(engMod);
+  if (Lp) { ok(Lp.atGate === 1 && Lp.asked[0] === Lp.M2, `(l) a pool of two: the continue lands on the member that CAN be charged — it is the one judged, and its one read is kept (${Lp.atGate}, of ${Lp.asked[0] === Lp.M2 ? 'that member' : Lp.asked[0]})`, { atGate: Lp.atGate, asked: Lp.asked }); stopTimers(Lp.w); }
+  const mL = MC.load('src/server/usage-pool-engine.js', anchored(EN, "  if (!personAsked && cannotBillSinceWall(target, session) && quotaVerdictFor(target, { model: sessionModelFor(session), session }).usable === true) {",
+    `  if (!personAsked && cannotBillSinceWall(((${PLANT('T8').slice(0, -1)}, stoppedBy.normalizeStoppedBy(session._stoppedBy)) || {}).memberId || target, session)) { /* RED CONTROL: the member before the switch judged */`, 'member before switch'), 't8');
+  plantReset('T8'); const Lr = await twoPool(mL);
+  if (!Lr || !plantRead('T8')) skip('RED CONTROL (l) (the member before the switch judged): its plant was never read — not judged');
+  else { ok(Lr.atGate === 0, `RED (l): judging the member before the switch, the continue onto a member that can be charged goes with no read (${Lr.atGate})`, Lr.atGate); stopTimers(Lr.w); }
+  // (g) r6072 M1: «CANNOT BILL» IS WHAT THE YOUNGEST STATEMENT SAYS — the wall states «disabled»; after it the person switches paid usage on
+  // (an event states an ALLOWING status, no reason): ONE read before the continue, and the record reads «allowed», never «disabled»
+  const G = await tryScene(engMod, { wallOverage: DISABLED, afterWall: { overageStatus: 'allowed', isUsingOverage: false } });
+  if (G) { ok(G.atGate === 1 && G.mode === 'allowed', `(g) r6072 M1: a younger ALLOWING status after the wall's «disabled» ⇒ ${G.atGate} read before the continue, and the record reads «${G.mode}» for every reader of the one judgment (never «does not bill»)`, { atGate: G.atGate, mode: G.mode }); stopTimers(G.w); }
+  // its RED is f05ad846b: the capture that stamped any status and kept a stored reason, and the gate with no status check — a CLOSED WORLD
+  // of two copies (the engine requires the old capture by its path)
+  const RL = read('src/rate-limit-capture.js');
+  const rlcOld = MC.write('src/rate-limit-capture.js', anchored(RL, "      if (stSt !== undefined && stSt !== 'rejected') { if (stRe === undefined) o.disabledReason = null; o.statusAt = null; }\n      else if (stSt === 'rejected' || stRe !== undefined) o.statusAt = now;",
+    `      ${PLANT('T6')} if (ev.overage.status !== undefined || ev.overage.disabledReason !== undefined) o.statusAt = now;   /* RED CONTROL: f05ad846b's merge */`, 'old merge'), 'rlc-old', { name: 'rlc-old' });
+  const mG = MC.load('src/server/usage-pool-engine.js', anchored(anchored(EN, "require('../rate-limit-capture.js')", `require(${JSON.stringify(rlcOld)})`, 'the old capture'),
+    "    if (ov && ov.status != null && ov.status !== 'rejected') return false;", "    /* RED CONTROL: f05ad846b's gate — no status check */", 'no status check'), 't6');
+  plantReset('T6'); const Gr = await tryScene(mG, { wallOverage: DISABLED, afterWall: { overageStatus: 'allowed', isUsingOverage: false } });
+  if (!Gr || !plantRead('T6')) skip('RED CONTROL (g) (f05ad846b: a stored reason outlives an allowing status): its plant was never read — not judged');
+  else { ok(Gr.atGate === 0, `RED (g): at f05ad846b the old «disabled» looks young after the allowing event — the continue goes blind onto an account that bills (${Gr.atGate} reads)`, Gr.atGate); stopTimers(Gr.w); }
 }
 
 console.log(fail ? `${fail} FAILED (${pass} passed${skipped ? `, ${skipped} SKIPPED` : ''})` : skipped ? `${pass} passed, ${skipped} SKIPPED (named above) — not ALL PASS` : `ALL PASS (${pass})`);

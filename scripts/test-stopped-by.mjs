@@ -41,6 +41,12 @@ console.log('§1 stopVerdict (the walled turn, the declared overload enum)');
   ok('a walled turn ⇒ quota, with its stated reset, its slot and the harness\'s own line', q && q.kind === 'quota' && q.resetsAt === NOW + 2 * HOUR && q.memberId === 'sub-a' && q.at === NOW && /hit your limit/.test(q.said), q);
   ok('a walled turn OUTRANKS a typed error (the wall ended it, whatever else it said)', SB.stopVerdict({ walled: true, lastError: 'overloaded', overloadErrors: CLAUDE, at: NOW }).kind === 'quota');
   ok('a wall with no stated reset keeps `resetsAt: null` (never a guessed time)', SB.stopVerdict({ walled: true, at: NOW }).resetsAt === null);
+  // r5879 / r6072 (2): THE REFUSAL's OWN TIME survives the session meta and a hub restart (the persisted value re-validated by the one
+  // normalizer), and is absent — never guessed — where the stop did not know it (an older hub's stop: «unknown», one read)
+  { const v = SB.stopVerdict({ walled: true, at: NOW, refusedAt: NOW - 4000 }); const back = SB.normalizeStoppedBy(JSON.parse(JSON.stringify(v)));
+    ok('r5879: a quota stop keeps the refusal\'s own time (refusedAt) across the meta and a restart', v.refusedAt === NOW - 4000 && back && back.refusedAt === NOW - 4000, JSON.stringify(back));
+    const none = SB.normalizeStoppedBy(JSON.parse(JSON.stringify(SB.stopVerdict({ walled: true, at: NOW }))));
+    ok('…and a stop that did not know it carries none (an older hub\'s stop reads «unknown»)', !!none && !('refusedAt' in none), JSON.stringify(none)); }
   ok('the harness\'s line is BOUNDED to one line of ≤ SAID_MAX chars', (() => { const v = SB.stopVerdict({ walled: true, said: 'x\n'.repeat(400), at: NOW }); return v.said.length <= SB.SAID_MAX && !/\n/.test(v.said); })());
   ok('the REAL registry: claude declares `overloaded`, codex `serverOverloaded` (both spellings), shell nothing', CLAUDE.includes('overloaded') && CODEX.some((x) => /^server_?overloaded$/i.test(x)) && harnesses.overloadErrorsOf('shell').length === 0 && harnesses.overloadErrorsOf('nope').length === 0, { CLAUDE, CODEX });
   const ROWS = [

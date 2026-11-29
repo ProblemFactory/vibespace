@@ -1101,6 +1101,9 @@ export class ChatStatusBar {
           : t('Earliest usable account: {m} (resets at {t}). This session continues by itself then, or sooner if any account frees up. Click to cancel.', { m: s.name, t: clock(a.resetsAt) }));
         title = lines.join(' ');
       }
+      // r5879 (bl-windows): A REFUSED TRY of an account that cannot bill — the continue was the test, and the limit stated its reset:
+      // one plain sentence (not an alarm); the server sends the facet (`cause.tried`), the words are ours
+      if (a.armed && !a.watch && a.cause && a.cause.tried && a.resetsAt) title = t('Tried at the reset; the account is still limited. Next try at {t}, the time its limit states.', { t: when(a.resetsAt, { words: true }) });
       // ON must LOOK on (owner: "几乎没有视觉反馈"): accent + a label, not a
       // one-shade opacity change. Icon is clock+play — the hourglass belongs
       // to the style chip next door (pending pick) and two adjacent
