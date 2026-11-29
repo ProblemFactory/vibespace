@@ -445,8 +445,34 @@ setInterval(() => {}, 1e3);
     // gate — the window's lines read once more at that mark. RED: no watch — only the bound opens it, and those lines are lost
     const t4 = await exitScene(soOf(SO, 't4'), { after: [recClaude(7), recClaude(8)], endMark: true, tag: 't4' });
     ok(t4.n[1] === 1 && t4.n[2] === 1 && !t4.warns.some((w) => /no fence came back/.test(w)), 'r5965 (4): a pipe whose program ended right after the attach (its end mark came, no fence): an exit to the gate — the window\'s lines drawn once, no bound waited', { n: t4.n, warns: t4.warns });
-    const t4r = await exitScene(soOf(require(M.write('src/server/session-stdout.js', anchored(anchored(soSrc, "      if (kw < 0 && ptyProcess._pipe && win.includes('\"type\":\"_remote_exit\"')) { openGate(null, { exit: true }); return; }\n", '', 'endmark-cut'), 'const FENCE_WAIT_MS = 3000,', 'const FENCE_WAIT_MS = 50,', 'endmark-cut-bound'), 'endmark-cut')), 't4r'), { after: [recClaude(7), recClaude(8)], endMark: true, tag: 't4r' });
+    const t4r = await exitScene(soOf(require(M.write('src/server/session-stdout.js', anchored(anchored(soSrc, "      if (kw < 0 && ptyProcess._pipe) {\n        const t = (gate.lineTail || '') + data, nl = t.lastIndexOf('\\n');\n        gate.lineTail = nl < 0 ? t : t.slice(nl + 1);\n        if (nl >= 0 && SJ.endMarkIn(t.slice(0, nl + 1))) { openGate(null, { exit: true }); return; }\n      }\n", '', 'endmark-cut'), 'const FENCE_WAIT_MS = 3000,', 'const FENCE_WAIT_MS = 50,', 'endmark-cut-bound'), 'endmark-cut')), 't4r'), { after: [recClaude(7), recClaude(8)], endMark: true, tag: 't4r' });
     ok(t4r.n[1] === 0 && t4r.n[2] === 0, 'RED: the end mark unread — the bound opens the gate, and the window\'s lines are lost', { n: t4r.n, warns: t4r.warns });
+    // r6030: THE END MARK IS A WHOLE LINE of the daemon's own shape — a held line that QUOTES it (a tool's input holding {"type":"_remote_exit"},
+    // journaled then said) does NOT open the gate: the window's lines wait for the fence, then are fed once. RED: the tip's substring test
+    // opens the gate as an exit at the quote
+    const QUOTE = JSON.stringify({ type: 'assistant', message: { role: 'assistant', content: [{ type: 'tool_use', id: 'toolu_q', name: 'Bash', input: { type: '_remote_exit', code: 0 } }] } });
+    const quoteScene = async (so, tag) => {
+      const dir = fs.mkdtempSync(path.join(HOME, `gate-${tag}-`)), file = path.join(dir, 'w.buf');
+      fs.writeFileSync(file, recClaude(0) + '\n');
+      const rb = Object.assign(BR.restoreBufOf(file, fs.readFileSync(file)), { fence: true });
+      fs.appendFileSync(file, recClaude(7) + '\n' + recClaude(8) + '\n' + QUOTE + '\n');               // the window's lines, then the quoting one journaled
+      const Ld = ptyListeners(), Le = ptyListeners(), writes = [];
+      const sess = { mode: 'chat', backend: 'claude', buffer: recClaude(0) + '\n', sockName: null, clients: new Set(), _normalizer: createMessageManager('claude', 'w-' + tag) };
+      const warns = [], w0 = console.warn, l0 = console.log; console.warn = (...a) => { warns.push(a.map(String).join(' ')); }; console.log = () => { };
+      try {
+        so.setupSessionPty(sess, 'w-' + tag, pipeDuck(writes, Ld, Le), { fence: { rb, read: BR.restoreCatchUp } });
+        Ld.emit(QUOTE + '\n');                                                                        // said: a conversation's own line, quoting the mark
+        const early = sess.buffer.split('GAP-7').length - 1;                                          // drawn already = the gate opened at the quote
+        const ask = askOf(writes), fl = SJ.fenceLine(ask ? ask.id : 'none');
+        fs.appendFileSync(file, fl + '\n' + recClaude(9) + '\n'); Ld.emit(fl + '\n' + recClaude(9) + '\n');
+        const b = sess.buffer;
+        return { early, n: [7, 8, 9].map((k) => b.split(`GAP-${k}`).length - 1) };
+      } finally { console.warn = w0; console.log = l0; }
+    };
+    const tq = await quoteScene(soOf(SO, 'tq'), 'tq');
+    ok(tq.early === 0 && tq.n.join() === '1,1,1', `r6030: a held line that QUOTES the end mark (inside a tool's input) does NOT open the gate — the window's lines wait for the fence (${tq.early} drawn before it), then are fed once (${tq.n.join(',')})`, tq);
+    const tqr = await quoteScene(soOf(require(M.write('src/server/session-stdout.js', anchored(soSrc, "      if (kw < 0 && ptyProcess._pipe) {\n        const t = (gate.lineTail || '') + data, nl = t.lastIndexOf('\\n');\n        gate.lineTail = nl < 0 ? t : t.slice(nl + 1);\n        if (nl >= 0 && SJ.endMarkIn(t.slice(0, nl + 1))) { openGate(null, { exit: true }); return; }\n      }\n", "      if (kw < 0 && ptyProcess._pipe && win.includes('\"type\":\"_remote_exit\"')) { openGate(null, { exit: true }); return; }   /* MUTANT: the tip's substring test */\n", 'endmark-substring'), 'endmark-substring')), 'tqr'), 'tqr');
+    ok(tqr.early === 1, 'RED: the tip\'s substring test — the quote opens the gate as an EXIT before the fence (its window\'s lines drawn at the quote)', tqr);
     // (6) THE DTACH ROAD (production) — its survivor ends before its fence too: its last lines drawn once; and the rare line said twice (the
     // accepted window: the catch-up fed it and the stream brought it again before the end) is drawn twice and SAID
     const t6 = await exitScene(soOf(SO, 't6'), { pipe: false, preamble: true, after: [recClaude(7), recClaude(8)], tag: 't6' });
@@ -498,6 +524,10 @@ setInterval(() => {}, 1e3);
     const NOSTRIP = require(M.write('src/said-journal.js', anchored(SJ_SRC, STRIP, '', 'no-fffd-strip'), 'no-fffd-strip'));
     ok(dec.startsWith(RM) && SJ.dropTornHead(dec, ringZ) === '', `r5965 (1): an attach edge INSIDE a character — its bytes through the real decoder begin with replacement marks (${dec.indexOf(dec.replace(new RegExp('^' + RM + '+'), ''))}); dropTornHead strips them and DROPS the fragment (a tail of the ring's last whole line)`, { head: dec.slice(0, 12) });
     ok(!!NOSTRIP && NOSTRIP.dropTornHead(dec, ringZ) === dec, 'RED: dropTornHead without the strip — the suffix test misses, and the fragment would reach the ring');
+    const QUOTE_PURE = JSON.stringify({ type: 'assistant', message: { content: [{ type: 'tool_use', input: { type: '_remote_exit', code: 0 } }] } });
+    const MARK = JSON.stringify({ type: '_remote_exit', code: 0 });
+    ok(SJ.endMarkIn(MARK + '\n') && SJ.endMarkIn('{"type":"x"}\n' + MARK + '\r\n') && !SJ.endMarkIn(QUOTE_PURE + '\n') && !SJ.endMarkIn('say "type":"_remote_exit" here\n') && !SJ.endMarkIn('{"type":"_remote_exit"'),
+      'r6030 endMarkIn (PURE): the daemon\'s own mark, a whole line (\\r\\n too), is the end; a line that QUOTES it (inside a tool\'s input), a text that names it, or an unended line is not');
     const g4 = SJ.exitGap({ text: '{"a":1}\n{"b":2}\n{"c":3}\n', drop: '' }, '{"a":1}\n', '');
     ok(g4.lost === '' && g4.rest === '{"b":2}\n{"c":3}\n', 'r5965 (3): exitGap names the file\'s lines AFTER the stream\'s last line (`rest`), never lost silently', g4);
   }

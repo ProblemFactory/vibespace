@@ -246,7 +246,13 @@ function setupSessionPty(session, id, ptyProcess, { cleanupOnExit = true, catchU
       const fl = SJ.fenceLine(gate.id), win = gate.tail + data, kw = win.indexOf(fl);   // r1236/r1266: the previous tail + the NEW bytes only
       // r5965 (4): A PIPE's PROGRAM ENDED before it answered the fence (its end mark, the daemon's `_remote_exit` line, came on the tail):
       // an EXIT to the gate — the file read once more at that mark, never the timer's loss
-      if (kw < 0 && ptyProcess._pipe && win.includes('"type":"_remote_exit"')) { openGate(null, { exit: true }); return; }
+      // r6030: the mark is a WHOLE LINE of the daemon's own shape (said-journal endMarkIn: parsed, its type that one) — never a part of a
+      // longer line a conversation printed; the held bytes are read line by line, a partial last line carried to the next chunk
+      if (kw < 0 && ptyProcess._pipe) {
+        const t = (gate.lineTail || '') + data, nl = t.lastIndexOf('\n');
+        gate.lineTail = nl < 0 ? t : t.slice(nl + 1);
+        if (nl >= 0 && SJ.endMarkIn(t.slice(0, nl + 1))) { openGate(null, { exit: true }); return; }
+      }
       if (kw < 0) { gate.tail = win.slice(Math.max(0, win.length - fl.length + 1)); if (gate.size > FENCE_HELD_MAX) openGate(`${gate.size} bytes came before its fence`); return; }
       const all = gate.held.join(''), k = gate.size - win.length + kw;   // ONE join, when the fence is found
       gate.held = []; gate.size = 0; gate.tail = '';

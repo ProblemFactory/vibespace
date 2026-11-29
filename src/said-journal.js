@@ -134,6 +134,17 @@ function dropTornHead(live, ring) {
 // r5852 (2): THE GAP AT AN EXIT BEFORE THE FENCE (PURE). The survivor said its last lines and exited inside the window, so its fence is never
 // answered. `cu` = its file past the catch-up's end, read ONCE more after the exit. Its WHOLE lines are what it said since the catch-up, and
 // the live stream's own lines are their END: fenceGap's own match, with a mark in the fence's place. → as fenceGap
+// B-5a4d (主开发 r6030): A PIPE's END MARK IS A WHOLE LINE OF THE DAEMON's OWN SHAPE (PURE) — `{"type":"_remote_exit",…}`, parsed, its
+// top-level type that one; never a part of a longer line (a conversation that quotes it, a tool's input that holds it). `text` = whole lines
+// only (the caller carries a partial last line). → whether one of them is the mark
+function endMarkIn(text) {
+  for (const raw of String(text || '').split('\n')) {
+    const l = raw.replace(/\r$/, '');
+    if (l[0] !== '{' || !l.includes('_remote_exit')) continue;
+    try { const o = JSON.parse(l); if (o && typeof o === 'object' && o.type === '_remote_exit') return true; } catch { }
+  }
+  return false;
+}
 const EXIT_MARK = '\u0000vs-exit-mark';
 function exitGap(cu, live, fed = '') {
   if (!cu || cu.skipped) return { skipped: (cu && cu.skipped) || 'nothing was written past the catch-up' };
@@ -141,4 +152,4 @@ function exitGap(cu, live, fed = '') {
   return fenceGap({ ...cu, text: whole + EXIT_MARK + '\n' }, EXIT_MARK, live, fed);
 }
 
-module.exports = { create, APPEND_BUDGET, FENCE_TYPE, FENCE_VERSION, fenceLine, fenceAsk, fenceGap, dropTornHead, exitGap };
+module.exports = { create, APPEND_BUDGET, FENCE_TYPE, FENCE_VERSION, fenceLine, fenceAsk, fenceGap, dropTornHead, exitGap, endMarkIn };
