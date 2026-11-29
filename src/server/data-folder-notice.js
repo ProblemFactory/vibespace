@@ -49,7 +49,7 @@ const VIEW = i18nKey('The folder reaches that drive through a {view} view.');
 // that state at the read (a lift that came first leaves no item). (g): the words say only what the writer holds — the stores that
 // write outside it are a named limit (the kb); after M1 nothing it holds is written at the stop, so the restart they advise is safe
 const TEXT_FOLDER = i18nKey('{folder} is not the folder VibeSpace read when it started — another drive or share is mounted there, or the one it read was taken off');
-const TEXT_FOLDERS = i18nKey('{count} folders under {folder} are not the ones VibeSpace read when it started — another drive or share is mounted there, or the one it read was taken off');
+const TEXT_FOLDERS = i18nKey('Folders under {folder} are not the ones VibeSpace read when it started — another drive or share is mounted there, or the one it read was taken off');   // r6116 (3): no count — the number of held folders changes while the one item stands
 const DETAIL_FOLDER = i18nKey('The changes VibeSpace is holding for the files there are kept in memory and are not written there; they are written by themselves once the folder is back. To use the files that are there now instead, restart VibeSpace: what it holds is not written at the stop.');
 const FOLDER_KEY = 'data-folder-changed';   // its own For-you key
 // r5244 (the coordinator's word): a VIEW over a file system that is not a network one — the user-space program IS the view
@@ -183,9 +183,9 @@ function create({ dataDir, rootDir = null, getUserTodos = () => null, readMounti
       let held = []; try { held = W().foldersRefused() || []; } catch { held = []; }
       if (held.length && !folderItem) {
         const one = held.length === 1, folder = one ? held[0].dir : underOf(held.map((x) => x.dir));
-        const key = `data-folder@${Date.now()}`, text = one ? TEXT_FOLDER : TEXT_FOLDERS, p = one ? { folder } : { folder, count: held.length };
+        const key = `data-folder@${Date.now()}`, text = one ? TEXT_FOLDER : TEXT_FOLDERS, p = { folder };
         folderItem = key;
-        t.add(FOLDER_KEY, { origin: 'server', kind: 'notice', urgency: 'urgent', by: 'agent', sessionName: 'Storage', text: text.replace('{folder}', folder).replace('{count}', String(held.length)), detail: DETAIL_FOLDER, i18n: { text: { key: text, params: p }, detail: [{ key: DETAIL_FOLDER, params: {} }] }, facts: { folder, folders: held.length }, itemKey: key });
+        t.add(FOLDER_KEY, { origin: 'server', kind: 'notice', urgency: 'urgent', by: 'agent', sessionName: 'Storage', text: text.replace('{folder}', folder), detail: DETAIL_FOLDER, i18n: { text: { key: text, params: p }, detail: [{ key: DETAIL_FOLDER, params: {} }] }, facts: { folder }, itemKey: key });
       } else if (!held.length && folderItem) {
         const key = folderItem; folderItem = null;
         for (const i of (typeof t.forSession === 'function' ? t.forSession([FOLDER_KEY]) : []) || []) if (i && i.itemKey === key && i.status === 'open') t.setStatus(i.id, 'done', 'agent');

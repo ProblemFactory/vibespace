@@ -98,7 +98,7 @@ function landingMark() {
     get firstOwed() { return firstOwed || againOwed; },   // r5999 (e): a file found gone again owes the synchronous writers' exclusive landing too (landFirst)
     get marked() { return marked; },
     missingRead() { if (!marked) firstOwed = true; },
-    appeared() { firstOwed = false; marked = true; },
+    appeared() { firstOwed = false; againOwed = false; marked = true; },   // r6116 (1): the again-owed create MET a file — spent; the lift that adopts it clears the mark (never a link again over its own adopted file)
     // r5999 (e): a marked store that finds the file GONE again still owes an EXCLUSIVE create (r5778's first must, in its own words: a
     // file that reappears between the lift and the write is never written over) — the writer's mark cleared with it ('again')
     lifted({ missing = false } = {}) { if (marked) { if (missing) againOwed = true; else clearOwed = true; firstOwed = false; } else if (missing) firstOwed = true; },
