@@ -15,9 +15,10 @@
 //   ⑥ THE EXIT: beginExit defers a store's own flush; exitFlush waits for the write in flight (no bound of ours — round
 //      6), writes every dirty store once, oldest change first, and its ONE line names what it wrote; forget() drops a
 //      pending write and lets one in flight land before the unlink
-//   ⑦ THE USAGE CURSOR FOLLOWS ITS APPEND (round 2, smaller 1): the real ledger walk on a 500 ms-a-write storage with four
-//      other stores due — a «kill» 1.75 s after the walk's commit leaves NO duplicate row at the re-walk (the cursors were
-//      the writer's next write); the same walk with the cursors paced (a mutant) leaves the walk's rows twice
+//   ⑦ THE USAGE CURSOR AT ITS PACE (r5919 (1), the pace unit; round 2, smaller 1 had it the writer's next write): the real
+//      ledger walk on a 500 ms-a-write storage with four other stores due — a «kill» 1.75 s after the walk's commit, the
+//      cursor write lost: the re-walk meets the walk's rows again and appends NONE (the cold ledger's tail read); RED: the
+//      same kill without the tail read appends them twice; round 2's urgent cursors (a mutant) only shorten the re-walk
 //   ⑧ ROUND 6 — NO BOUND OF OURS CUTS AN EXIT THAT IS STILL WRITING (主开发's law), judged by the STORES ON DISK against
 //      MASTER'S ROAD by the same driver (a child running server.js's exit roads with the writer, or 05082bbd0's — the
 //      moved stores written synchronously): E1 a stop with moved stores OWED at the signal — a pod's shape, systemd's,
@@ -227,14 +228,16 @@ try {
     ok(!fs.existsSync(g) && !fs.existsSync(h), 'forget(): a write in flight lands BEFORE its owner\'s unlink (never resurrected after it); a pending one is dropped');
     w2.stop(); delete process.env.VS_SLOW_MS;
   }
-  // ── ⑦ THE USAGE CURSOR FOLLOWS ITS APPEND ───────────────────────────────────────────────────────────────────────────
-  console.log('⑦ the usage cursor follows its append: a kill after the walk\'s commit re-appends nothing');
+  // ── ⑦ THE USAGE CURSOR AT ITS PACE ──────────────────────────────────────────────────────────────────────────────────
+  console.log('⑦ the usage cursor at its pace: a kill after the walk\'s commit re-appends nothing');
   {
     const tline = (k) => JSON.stringify({ type: 'assistant', uuid: 'u' + k, parentUuid: null, sessionId: '33333333-4444-4555-8666-77777777777' + (k % 10), timestamp: new Date(Date.UTC(2026, 9, 1, 10, k)).toISOString(), requestId: 'req_cf' + k, cwd: '/w/s', message: { id: 'msg_cf' + k, model: 'claude-opus-5-5', role: 'assistant', type: 'message', content: [{ type: 'text', text: 'ok' }], usage: { input_tokens: 5 + k, output_tokens: 7, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 } } });
+    // r5919 (1): the walk's commit hands the cursors at their pace; FIX is round 2's line (the cursors the writer's next write)
     const SRC = path.join(REPO, 'src/usage-history.js'), FIX = 'if (this._writeCursors(deadFacts) && appendedNow) { try { require(\'./store-writer.js\').storeWriter().durable(this.cursorsFile).catch(() => { }); } catch { } }';
+    const PACED = '      this._partialRids = null; // a commit completed: what an earlier one left half-done is in the shards and behind the cursors\n      this._writeCursors(deadFacts);\n';
     let usrc = fs.readFileSync(SRC, 'utf8');
-    ok(usrc.split(FIX).length === 2, 'premise: the walk\'s commit makes the cursors the writer\'s next write (one line of the module)');
-    usrc = usrc.split(FIX).join('this._writeCursors(deadFacts);');   // THE MUTANT: the cursors at their pace (the swap first — the anchor holds a relative require)
+    ok(usrc.split(PACED).length === 2 && !usrc.includes('.durable(this.cursorsFile)'), 'premise: the walk\'s commit leaves the cursors at their pace — no durable() of them (one line of the module)');
+    usrc = usrc.split(PACED).join(PACED.replace('this._writeCursors(deadFacts);\n', FIX + '\n'));   // THE MUTANT: round 2's cursors, the writer's next write (the swap first — the anchor holds a relative require)
     usrc = usrc.replace(/require\('(\.\.?\/[^']+)'\)/g, (m, q) => `require(${JSON.stringify(path.resolve(path.dirname(SRC), q))})`).split('__dirname').join(JSON.stringify(path.dirname(SRC)));
     const MUT = path.join(ROOT, 'mut-usage-history.js'); fs.writeFileSync(MUT, usrc);
     // round 4 (true words 6): THE MUTANT without the cold ledger's tail read (the walk's commit asks only a warm ledger)
@@ -274,9 +277,13 @@ try {
         return { added1: r1.added, added2: r2.added, readded: r3.added, met: r3.reWalked || 0, rows: rows.length, rids: rids.size, atKill };
       } finally { SW.storeWriter = realSW; delete process.env.VS_SLOW_MS; }
     };
-    const fixed = await run(SRC, 'fix'), paced = await run(MUT, 'mut');
-    ok(fixed.added1 === 3 && fixed.added2 === 4 && fixed.readded === 0 && fixed.rows === 7 && fixed.rids === 7,
-      `a kill 1.75 s after the walk's commit (500 ms a write, four other stores due): the re-walk appends ${fixed.readded} rows — ${fixed.rows} rows for ${fixed.rids} request ids (the cursors were the next write after the one in flight)`, fixed);
+    const paced = await run(SRC, 'paced'), pacedNoTail = await run(MUT2, 'paced-notail'), urgent = await run(MUT, 'urgent');
+    ok(paced.added1 === 3 && paced.added2 === 4 && paced.met === 4 && paced.readded === 0 && paced.rows === 7 && paced.rids === 7,
+      `r5919 (1): a kill 1.75 s after the walk's commit with the cursors AT THEIR PACE (500 ms a write, four other stores due ahead of them): the re-walk met the walk's ${paced.met} rows again (the cursor write lost) and appended ${paced.readded} — ${paced.rows} rows for ${paced.rids} request ids (the cold ledger's tail read kept them out)`, paced);
+    ok(pacedNoTail.met === 0 && pacedNoTail.readded === 4 && pacedNoTail.rows === 11 && pacedNoTail.rids === 7,
+      `RED control (the same kill, the MUTANT without the cold ledger's tail read): ${pacedNoTail.readded} rows appended again — ${pacedNoTail.rows} rows for ${pacedNoTail.rids} request ids (the tail read is what keeps a paced cursor's re-walk single)`, pacedNoTail);
+    ok(urgent.added1 === 3 && urgent.added2 === 4 && urgent.met === 0 && urgent.readded === 0 && urgent.rows === 7 && urgent.rids === 7,
+      `CONTROL (round 2's cursors put back, the writer's next write after the one in flight): they had landed by the kill — the re-walk met ${urgent.met} rows; what the urgency bought is a shorter re-walk, never a different count (${urgent.rows} rows for ${urgent.rids} ids either way)`, urgent);
     // round 3 (smaller 5): THE RE-WALK RE-APPENDS NOTHING IT ALREADY APPENDED — a kill 100 ms after the commit (no cursor write
     // landed yet), the next process's ledger warm: the commit skips every row the ledger holds; cold, the same kill doubles them
     const early = await run(SRC, 'early', { snapMs: 100, warm: true }), earlyCold = await run(MUT2, 'early-cold', { snapMs: 100, warm: false });
@@ -310,8 +317,6 @@ try {
         ok(rids.size === 160 && rows.length === 160, `true words 6: twenty kills in a row (each before the cursors landed), the ledger COLD at every next process — ${rows.length} rows for ${rids.size} request ids (round 3: 240 for 160)`, { rows: rows.length, rids: rids.size });
       } finally { SW.storeWriter = realSW; delete process.env.VS_SLOW_MS; }
     }
-    ok(paced.met === 4 && paced.readded === 0 && paced.rows === 7 && paced.rids === 7,
-      `the CONTROL — the same walk with the cursors at their pace (behind the four due stores): the re-walk met the walk's ${paced.met} rows again (the cursor write lost) — the cold ledger's tail read kept them out: ${paced.rows} rows for ${paced.rids} request ids`, paced);
   }
   // ── ⑧ ROUND 6: NO BOUND OF OURS CUTS AN EXIT THAT IS STILL WRITING ────────────────────────────────────────────────
   console.log('⑧ round 6: no bound of ours cuts an exit that is still writing — judged by the STORES ON DISK against master\'s road, by the same driver');

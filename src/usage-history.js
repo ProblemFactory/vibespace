@@ -908,12 +908,13 @@ class UsageHistory {
         if (landed.length) { const p = this._partialRids || (this._partialRids = new Set()); for (const ls of landed) for (const l of ls) { try { const rid = JSON.parse(l).rid; if (rid) p.add(rid); } catch { } } }
         throw e;
       }
-      // round 2 (smaller 1): THE CURSOR FOLLOWS ITS APPEND IN ORDER — after rows were appended, the cursors are the writer's
-      // NEXT write (never its pace): a kill between the two re-appends at most what one cursor write's time let through
-      // (the readers' rid dedup absorbs those rows), never a window per kill
+      // r5919 (1) (the pace unit): THE CURSORS AT THEIR PACE — a kill before they land costs a RE-WALK, never a second count:
+      // the next walk's commit drops every row whose request id the ledger holds (warm: its ids; cold: each shard's tail, read
+      // above), and behind any gap the readers' id dedup keeps the first copy (_take). Round 2's «the cursors are the writer's
+      // next write» bought only a shorter re-walk (test-store-writer ⑦ reads both)
       this._cursors = walk.cursors;
       this._partialRids = null; // a commit completed: what an earlier one left half-done is in the shards and behind the cursors
-      if (this._writeCursors(deadFacts) && appendedNow) { try { require('./store-writer.js').storeWriter().durable(this.cursorsFile).catch(() => { }); } catch { } }
+      this._writeCursors(deadFacts);
       if (appendedNow) await this._absorbStepped(); // usage-cpu U5: the rows it appended are in the cache, taken a slice a turn, before the scan settles
       this._lastScan = Date.now();
     } catch (e) {

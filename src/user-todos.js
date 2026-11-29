@@ -430,7 +430,6 @@ function previewOf(item) {
 }
 const MAX_OPEN_PER_SESSION = 20; // an agent looping on add must not flood the inbox
 const PERSIST_BOUND_MS = 20000;   // r3658: persisted()'s bound — under the CLI's 30 s write budget (src/cli-call.js), as src/task-groups.js's
-const WHEN_WRITTEN_AGAIN_MS = 1000;   // r3658: whenWritten() asks the writer again this long after a «not landed» (unref'd)
 const MAX_ITEMS = 1000;          // total ledger cap — oldest RESOLVED pruned first (an EXPIRED one before any other: EXPIRED_BY)
 // lane ledger-dedup-law F3 (B-7f9e: 958 expired hub-act cards held 958 of a fleet owner's 1000 slots and evicted the items
 // he had answered): at the cap an item that ended UNANSWERED (its producer's end — the expiry sweep, an ask that ran out or
@@ -469,6 +468,10 @@ class UserTodoManager {
     this._pluginGate = null; // lane foryou-plugin-notices: setPluginGate(fn) — does plugin <id> declare 'reminders'? (the server's; null = shape rules only)
     this._state = { items: [] };
     this._dirty = false; this._lastWritten = null;
+    // r5919 (1) (the pace unit): whenWritten() WAITS FOR THE LANDING — every change is counted (_save), a write carries the
+    // count it was made from, and a waiter is answered when its count is on disk: the write landed (onWritten), or the writer
+    // found memory equal to the disk (produce: nothing to write). Nothing asks again and nothing raises the store's class
+    this._changes = 0; this._landedAt = 0; this._writingAt = 0; this._landWaiters = [];
     // r9 (THE ATOMIC-WRITE + NO-SILENT-FAILURE LAWS — the acceptance: a truncated user-todos.json started the store FRESH with
     // nothing said, and a held decision lost its card): a MISSING file is an empty store; one that exists but cannot be read,
     // parsed, or has the wrong shape is SET ASIDE beside itself exactly as the channel store's index.json is
@@ -825,7 +828,7 @@ class UserTodoManager {
       const drop = new Set(resolved.slice(0, this._state.items.length - this._maxItems).map((i) => i.id));
       if (drop.size) this._state.items = this._state.items.filter((i) => !drop.has(i.id));
     }
-    this._dirty = true;
+    this._dirty = true; this._changes++;
     this._handToWriter();
   }
 
@@ -842,16 +845,16 @@ class UserTodoManager {
     if (!this._keepAlive) this._keepAlive = setInterval(() => { }, 60e3);
     this._W().dirty(this._file, { name: 'user-todos.write', debounceMs: 500, ...(act ? { rank: 0 } : {}),
       produce: () => {
-        if (!this._dirty) { this._letGoIfDone(); return null; }
+        if (!this._dirty) { this._letGoIfDone(); this._landIfNothingOut(); return null; }   // nothing owed since the last landing
         const json = JSON.stringify(this._state, null, 2);
         this._dirty = false;
-        if (json === this._lastWritten) { this._letGoIfDone(); return null; }   // no real change → no write
-        this._writing = json;
+        if (json === this._lastWritten) { this._letGoIfDone(); this._landIfNothingOut(); return null; }   // no real change → no write (memory IS on disk)
+        this._writing = json; this._writingAt = this._changes;
         return json;
       },
       onWritten: (ok, e) => {
         this._letGoIfDone();
-        if (ok) { this._lastWritten = this._writing; this._writeFailures = 0; return; }
+        if (ok) { this._lastWritten = this._writing; this._writeFailures = 0; this._landTo(this._writingAt); return; }
         this._dirty = true; this._writeFailures++;
         try { this._onWriteError?.(e, `${this._file}.tmp-${process.pid}-w`, { failures: this._writeFailures, retryMs: Math.min(60000, 1000 * 2 ** Math.min(6, this._writeFailures - 1)) }); } catch { }
       } });
@@ -878,22 +881,30 @@ class UserTodoManager {
    *  does it after the item is on disk); resolved at once when nothing is owed — B-0248: the writer's own `durable` (false: the
    *  write failed — kept and retried) */
   whenWritten() {
-    // r3658 (THE MUST of the round on line 805): THE RELEASE's CONTRACT — settled ONLY once what memory holds is on disk. The writer's
-    // durable() answers false on a failed write or at its bound: that is no landing, so it is asked again (an unref'd re-arm), never
-    // settled false. Its callers act on a landing alone: the set-aside intent's drop (B-44f3: it goes only once the list naming the
-    // kept bytes is on disk) and jobs' «said» mark of a held-log notice (a crash between costs a second telling, never none)
+    // r3658 (THE MUST of the round on line 805): THE RELEASE's CONTRACT — settled ONLY once what memory holds is on disk; a failed
+    // write is no landing (the writer retries it at its own backoff), so it is never settled false. Its callers act on a landing
+    // alone: the set-aside intent's drop (B-44f3: it goes only once the list naming the kept bytes is on disk) and jobs' «said» mark
+    // of a held-log notice (a crash between costs a second telling, never none).
+    // r5919 (1) (the pace unit), CURED AT ITS CAUSE: it asked the writer's durable() again every second while a write failed, and
+    // each ask made the list the writer's next write — housekeeping no person pressed taking an act's class. It now WAITS for the
+    // store's own landing (the change count above): no second ask, the list at its pace
     return new Promise((resolve) => {
-      const ask = () => {
-        const W = this._W();
-        if (this._dirty && !W.pending(this._file) && !this._unread) this._handToWriter();   // owed in memory, nothing handed: hand it
-        if (!this._dirty && !W.pending(this._file)) { resolve(true); return; }
-        Promise.resolve(W.durable(this._file)).then((ok) => ok, () => false).then((ok) => {
-          if (ok === true) { resolve(true); return; }
-          const t = setTimeout(ask, WHEN_WRITTEN_AGAIN_MS); if (t.unref) t.unref();
-        });
-      };
-      ask();
+      const W = this._W();
+      if (this._dirty && !W.pending(this._file) && !this._unread) this._handToWriter();   // owed in memory, nothing handed: hand it
+      if (!this._dirty && !W.pending(this._file)) { resolve(true); return; }
+      this._landWaiters.push({ need: this._changes, resolve });
     });
+  }
+  /** 主开发 r6005's law here too: «nothing to write» answers the waiters only when nothing of this list is OUT (the writer's own call of
+   *  the producer — a call from anywhere else while a write is in flight or owed changes nothing) */
+  _landIfNothingOut() { try { if (!this._W().pending(this._file)) this._landTo(this._changes); } catch { } }
+  /** r5919 (1): the changes up to `n` are on disk — every waiter whose count is in answers «written» (true; never false) */
+  _landTo(n) {
+    if (n > this._landedAt) this._landedAt = n;
+    if (!this._landWaiters.length) return;
+    const keep = [];
+    for (const w of this._landWaiters) { if (w.need <= this._landedAt) { try { w.resolve(true); } catch { } } else keep.push(w); }
+    this._landWaiters = keep;
   }
   /** B-0248 (r3320): A PERSON's ACT (an answer, a resolve, a press) and AN AGENT's ACKNOWLEDGED ASK are on disk BEFORE their
    *  reply: the writer's NEXT write (rank 0) and the promise resolves when it is on disk — false when it failed (kept in memory,

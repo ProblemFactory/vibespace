@@ -893,7 +893,7 @@ console.log('⑤ B-0248: the list\'s write is the store writer\'s (off the loop)
   };
   const A = await stallScene(UT);
   ok(A.late < STALL_MS && A.stalled === 0 && A.written === true && A.last, `⑤a THE PLACED STALL (${STALL_MS} ms in every main-thread write under the list's dir): four For-you changes, the loop's worst lateness ${A.late} ms < one stall, NO main-thread write stalled, every change on disk (the writer's thread)`, A);
-  const Rel = MJ.load('src/user-todos.js', anchored(SRC5, '    this._dirty = true;\n    this._handToWriter();\n  }', "    this._dirty = true;\n    { const json = JSON.stringify(this._state, null, 2); fs.writeFileSync(this._file + '.tmp', json); fs.renameSync(this._file + '.tmp', this._file); this._lastWritten = json; this._dirty = false; }\n  }", 'the release\'s write on the loop'), 'b0248-release');
+  const Rel = MJ.load('src/user-todos.js', anchored(SRC5, '    this._dirty = true; this._changes++;\n    this._handToWriter();\n  }', "    this._dirty = true;\n    { const json = JSON.stringify(this._state, null, 2); fs.writeFileSync(this._file + '.tmp', json); fs.renameSync(this._file + '.tmp', this._file); this._lastWritten = json; this._dirty = false; }\n  }", 'the release\'s write on the loop'), 'b0248-release');
   const AX = await stallScene(Rel, 1);   // one change held by the release's write on the loop is the red
   ok(AX.late >= STALL_MS && AX.stalled > 0, `⑤a RED control (the release's write: temp + rename on the loop): the loop is held a stall's length or more (${AX.late} ms; ${AX.stalled} main-thread writes stalled) (red)`, AX);
   // (b) DURABLE BEFORE THE ANSWER: a writer that HOLDS its write until released — persisted() answers only once the bytes are on disk
@@ -952,33 +952,59 @@ console.log('⑤ B-0248: the list\'s write is the store writer\'s (off the loop)
   }
   // (e) r3658's MUST: whenWritten() keeps the release's contract — settled only once ON DISK. A boot finds the last run's set-aside
   // intent (no live list, the kept copy beside it): it files the notice naming the copy and drops the intent only once the list
-  // naming the bytes is on disk. A writer that fails ONCE (ENOSPC, the likely reason the file tore): the intent stays
-  const failOnceWriter = () => {
-    const st = new Map(); let fails = 1;
-    const land = (file, s) => { const ok = fails-- <= 0; const b = s.produce ? s.produce() : null; if (ok && b != null) fs.writeFileSync(file, b); if (ok) s.dirty = false; try { s.onWritten && s.onWritten(ok, ok ? null : Object.assign(new Error('ENOSPC: a placed failure'), { code: 'ENOSPC' })); } catch { } return ok; };
-    return { dirty(file, o) { const s = st.get(file) || {}; for (const [k, v] of Object.entries(o || {})) if (v !== undefined) s[k] = v; s.dirty = true; st.set(file, s); },
+  // naming the bytes is on disk. A writer whose storage REFUSES (ENOSPC, the likely reason the file tore): the intent stays.
+  // r5919 (1) (the pace unit): the stand-in keeps the writer's OWN pace — a handed change is written 30 ms later, a failed write is
+  // tried again 200 ms later (the writer retries by itself) — so a waiter needs nobody to ask it; it refuses until heal(), and it
+  // counts the durable() asks made of it (each one, on the hub's writer, makes the list its next write: an act's class)
+  const refusingWriter = () => {
+    const st = new Map(); let refusing = true, stopped = false; const n = { asked: 0, failed: 0 };
+    const land = (file, s) => { const ok = !refusing; if (!ok) n.failed++; const b = s.produce ? s.produce() : null; if (ok && b != null) fs.writeFileSync(file, b); if (ok) s.dirty = false; try { s.onWritten && s.onWritten(ok, ok ? null : Object.assign(new Error('ENOSPC: a placed failure'), { code: 'ENOSPC' })); } catch { } return ok; };
+    const arm = (file, ms) => { const s = st.get(file); if (stopped || !s || s.t) return; s.t = setTimeout(() => { s.t = null; if (s.dirty && !land(file, s)) arm(file, 200); }, ms); };
+    return { n, heal() { refusing = false; }, stop() { stopped = true; for (const s of st.values()) if (s.t) { clearTimeout(s.t); s.t = null; } },
+      dirty(file, o) { const s = st.get(file) || {}; for (const [k, v] of Object.entries(o || {})) if (v !== undefined) s[k] = v; s.dirty = true; st.set(file, s); arm(file, 30); },
       pending(file) { const s = st.get(file); return !!(s && s.dirty); },
-      durable(file) { const s = st.get(file); if (!s || !s.dirty) return Promise.resolve(true); return Promise.resolve().then(() => land(file, s)); },
+      durable(file) { n.asked++; const s = st.get(file); if (!s || !s.dirty) return Promise.resolve(true); return Promise.resolve().then(() => land(file, s)); },
       flushSync(files) { for (const f of files) { const s = st.get(f); if (s && s.dirty) land(f, s); } return { left: [] }; } };
   };
   const intentScene = async (Mod) => {
-    const d = dataDir(), f = path.join(d, 'user-todos.json'), to = 'user-todos.json.corrupt-2026-11-24T00-00-00-000Z';
+    const d = dataDir(), f = path.join(d, 'user-todos.json'), to = 'user-todos.json.corrupt-2026-11-24T00-00-00-000Z', W = refusingWriter();
     fs.writeFileSync(path.join(d, to), '{"items":[{"id":"x","text":"a kept item');
     fs.writeFileSync(f + '.aside-intent', JSON.stringify({ why: 'corrupt JSON (placed)', to }));
-    const m = quiet(() => new Mod.UserTodoManager({ dataDir: d, onChange() { }, expirySweepMs: 0, writer: failOnceWriter(), onWriteError() { } }));
-    await new Promise((r) => setTimeout(r, 300));   // the boot's first write has FAILED; its whenWritten asks again 1 s later
+    const m = quiet(() => new Mod.UserTodoManager({ dataDir: d, onChange() { }, expirySweepMs: 0, writer: W, onWriteError() { } }));
+    await new Promise((r) => setTimeout(r, 300));   // the boot's write has FAILED (the storage refuses; the writer tries again by itself)
     const during = { intent: fs.existsSync(f + '.aside-intent'), onDisk: fs.existsSync(f) };
+    W.heal();   // the storage answers again: the writer's own next try lands the list
     const landed = await Promise.race([m.whenWritten(), new Promise((r) => setTimeout(() => r('no answer in 4 s'), 4000))]);
-    for (let i = 0; i < 60 && fs.existsSync(f + '.aside-intent'); i++) await new Promise((r) => setTimeout(r, 50));   // the boot's own re-ask drops it
+    for (let i = 0; i < 60 && fs.existsSync(f + '.aside-intent'); i++) await new Promise((r) => setTimeout(r, 50));   // the boot's own wait drops it
     let names = false; try { names = fs.readFileSync(f, 'utf8').includes(to); } catch { }
     const after = { landed, intent: fs.existsSync(f + '.aside-intent'), names };
     try { quiet(() => m.stop()); } catch { }
-    return { during, after };
+    W.stop();
+    return { during, after, ...W.n };
   };
   const E5 = await intentScene(UT);
-  ok(E5.during.intent && !E5.during.onDisk && E5.after.landed === true && !E5.after.intent && E5.after.names, '⑤e r3658\'s MUST: a write that FAILS leaves the set-aside intent in place and whenWritten() unsettled (never «on disk» on a failure); the retry lands the list naming the kept copy, and only then the intent goes', E5);
+  ok(E5.during.intent && !E5.during.onDisk && E5.failed >= 1 && E5.after.landed === true && !E5.after.intent && E5.after.names && E5.asked === 0, `⑤e r3658\'s MUST: a write that FAILS (${E5.failed} refused) leaves the set-aside intent in place and whenWritten() unsettled (never «on disk» on a failure); the writer's own retry lands the list naming the kept copy, and only then the intent goes — r5919 (1): whenWritten asked the writer ${E5.asked} times (it waits for the landing; nothing raises the list's class)`, E5);
   const E5x = await intentScene(MJ.load('src/user-todos.js', anchored(SRC5, '  whenWritten() {\n', "  whenWritten() { if (!this._dirty && !this._W().pending(this._file)) return Promise.resolve(true); return this._W().durable(this._file); }\n  _whenWrittenR3658() {\n", 'the tip\'s whenWritten (the writer\'s durable)'), 'b0248-when-written'));
-  ok(!E5x.during.intent, '⑤e RED control (the tip\'s whenWritten: the writer\'s durable, false on a failure): the intent is dropped while the list naming the kept copy never landed (red)', E5x.during);
+  ok(!E5x.during.intent && E5x.failed >= 1, '⑤e RED control (the tip\'s whenWritten: the writer\'s durable, false on a failure): the intent is dropped while the list naming the kept copy never landed (red)', E5x);
+  // r5919 (1), THE ASKING AGAIN EVERY SECOND — the release's whenWritten (r3658: the writer's durable() asked again 1 s after a «not
+  // landed»), carried here whole: while the storage refuses it asks again and again, and each ask makes the list the writer's NEXT
+  // write — housekeeping no person pressed in an act's class. Its cure (E5 above) asks nothing: the red is the old text's count
+  const R3658 = ['  whenWritten() {', '    return new Promise((resolve) => {', '      const ask = () => {', '        const W = this._W();',
+    '        if (this._dirty && !W.pending(this._file) && !this._unread) this._handToWriter();', '        if (!this._dirty && !W.pending(this._file)) { resolve(true); return; }',
+    '        Promise.resolve(W.durable(this._file)).then((ok) => ok, () => false).then((ok) => {', '          if (ok === true) { resolve(true); return; }',
+    '          const t = setTimeout(ask, 1000); if (t.unref) t.unref();', '        });', '      };', '      ask();', '    });', '  }', '  _whenWrittenPaced() {', ''].join('\n');
+  const askScene = async (Mod) => {
+    const d = dataDir(), W = refusingWriter();
+    const m = quiet(() => new Mod.UserTodoManager({ dataDir: d, onChange() { }, expirySweepMs: 0, writer: W, onWriteError() { } }));
+    m.add('claude:s1', { text: 'an ask', urgency: 'normal', by: 'agent', origin: 'agent' });
+    void m.whenWritten();
+    await new Promise((r) => setTimeout(r, 1100));   // the storage refuses for 1.1 s
+    const n = { ...W.n }; try { quiet(() => m.stop()); } catch { }
+    W.stop();
+    return n;
+  };
+  const AK = await askScene(MJ.load('src/user-todos.js', anchored(SRC5, '  whenWritten() {\n', R3658, 'the release\'s whenWritten (asked again every second)'), 'r3658-when-written'));
+  ok(AK.failed >= 1 && AK.asked >= 2, `⑤e RED control (the release's whenWritten, r3658): while the storage refuses (${AK.failed} refused) it asked the writer ${AK.asked} times in 1.1 s — each ask the list the writer's next write (red)`, AK);
   // (d) the doors that answer through it (pins): the status press (server.js), the reply's two roads, resolve-many, the notices'
   // doors, the agent's ask (acknowledged only once on disk) — and the page words the code in zh and ja
   {
