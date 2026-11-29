@@ -22,6 +22,7 @@ import { linkedHtml, maskedLinkNote } from './foryou-links.js';   // lane login-
 import { escHtml } from './utils.js';
 import { showTotpAddDialog, totpFields } from './vault-totp-row.js';   // lane login-request-card: «Two-step code…» = THE 两步验证… dialog · lane totp-request-card: its field set (THE two-step card)
 import { filePickEl, fileRefusalWords } from './vault-file-row.js';   // lane lg-vault-file: THE file box (the 文件… door's own) and its refusals' words
+import { notSignIn } from './person-input.js';
 
 export const SECRET_ACTION = 'secret-request';
 /** Is this For-you item an agent's request for a secret (still answerable — it names its request)? */
@@ -41,7 +42,7 @@ export function secretInput(placeholder) {
   const i = mk('input', 'vault-pw vault-secret-input');
   i.type = 'password'; i.autocomplete = 'off'; i.spellcheck = false; i.placeholder = placeholder;
   i.setAttribute('aria-label', placeholder);
-  for (const [k, v] of [['autocapitalize', 'off'], ['autocorrect', 'off'], ['enterkeyhint', 'done'], ['data-lpignore', 'true'], ['data-1p-ignore', 'true'], ['data-bwignore', 'true'], ['data-form-type', 'other']]) i.setAttribute(k, v);
+  notSignIn(i); i.setAttribute('enterkeyhint', 'done');   // B-b589: THE «not a sign-in» marks, one list (src/lib/person-input.js)
   return i;
 }
 
@@ -74,7 +75,7 @@ export function secretBoxEl(item) {
   box.dataset.target = item.action.into ? 'field' : 'entry';
   if (box.dataset.target === 'entry') {
     const meta = mk('div', 'ut-secret-meta');
-    const name = mk('input', 'vault-pw ut-secret-name'); name.type = 'text'; name.maxLength = 80; name.autocomplete = 'off'; name.spellcheck = false; name.value = name.dataset.was = lineParam(item, ENTRY_KEY, 'label'); name.setAttribute('aria-label', t('Name'));   // data-was: r3 (law C) — the agent's words, no typing of the owner's
+    const name = mk('input', 'vault-pw ut-secret-name'); name.type = 'text'; name.maxLength = 80; name.autocomplete = 'off'; notSignIn(name); name.spellcheck = false; name.value = name.dataset.was = lineParam(item, ENTRY_KEY, 'label'); name.setAttribute('aria-label', t('Name'));   // data-was: r3 (law C) — the agent's words, no typing of the owner's
     const desc = mk('textarea', 'vault-pw ut-secret-desc'); desc.rows = 2; desc.maxLength = 400; desc.value = desc.dataset.was = lineParam(item, NOTE_KEY, 'note'); desc.setAttribute('aria-label', t('Description'));
     desc.placeholder = t('What it is for — which system, which account, what it may do (agents that may use it read this)');
     const lab = (w, c) => { const l = mk('label', 'ut-secret-field'); l.append(mk('span', 'ut-secret-label', w), c); return l; };
@@ -578,7 +579,7 @@ export function showSecretPasteDialog(model, item, { words = '', detail = '', pl
 export function showWordsEditDialog({ row, refresh = () => {} } = {}) {
   if (!row || !row.entry) return null;
   let saveNow = () => {};
-  const name = mk('input', 'vault-pw vault-words-name'); name.type = 'text'; name.maxLength = 80; name.autocomplete = 'off'; name.value = String(row.label || '');
+  const name = mk('input', 'vault-pw vault-words-name'); name.type = 'text'; name.maxLength = 80; name.autocomplete = 'off'; notSignIn(name); name.value = String(row.label || '');
   const note = mk('textarea', 'vault-pw vault-words-note'); note.rows = 3; note.maxLength = 400; note.value = String(row.note || ''); note.placeholder = t('What it is for — which system, which account, what it may do');
   // one subject: one entry's words
   const { dialog, body, close, raised, ready } = createModalShell({ id: 'vault-words-edit', key: row.id, title: t('Name and description'), dialogClass: 'vault-secret-add-dialog vault-words-dialog', escapeToClose: true,
@@ -612,7 +613,7 @@ export function showSecretAddDialog({ refresh = () => {} } = {}) {
     unsaved: { isDirty: () => !!(name.value || value.value || note.value), save: () => saveNow(), discard: () => { value.value = ''; } }, kind: 'form' });
   if (raised) return null;   // raised: the same subject's form, as it was
   const field = (label, control) => { const l = mk('label', 'vault-secret-field'); l.append(mk('span', 'vault-secret-label', label), control); return l; };
-  const name = mk('input', 'vault-pw vault-secret-name'); name.type = 'text'; name.maxLength = 80; name.autocomplete = 'off'; name.placeholder = t('What it is — e.g. Router admin password');
+  const name = mk('input', 'vault-pw vault-secret-name'); name.type = 'text'; name.maxLength = 80; name.autocomplete = 'off'; notSignIn(name); name.placeholder = t('What it is — e.g. Router admin password');
   const kind = mk('select', 'vault-secret-kind');
   for (const [v, w] of [['password', t('Password')], ['api-key', t('API key')], ['secret', t('Secret')]]) { const o = mk('option', null, w); o.value = v; kind.append(o); }
   const value = secretInput(t('Paste or type the value'));

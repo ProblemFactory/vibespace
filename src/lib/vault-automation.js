@@ -28,6 +28,7 @@
 // by family, 编辑… beside) and 「授权给 N 个」 (the grants open IN PLACE as a bounded list: about five rows, the rest scroll, a
 // filter past eight, ended conversations dim with ONE 清理已结束的授权 — remembered per key for this page); the limits are ONE
 // line of words where an unrestricted set says 任何 and more than three picks say 「N 种」 (the names in its title).
+import { notSignIn } from './person-input.js'; // B-b589 (c): the chrome's own boxes that are no sign-in wear the «not a sign-in» marks
 import { t } from './i18n.js';
 import { stampAt as when } from './page-time.js'; // lane ui-language: the ONE formatter of a time / number a person reads
 import { valueWord } from './value-words.js'; // lane ui-language: an owner's act (key.mint …) in words (the walk's vault-grants-1)
@@ -137,7 +138,7 @@ function limitsEditor(initial, data, now = null) {
   const up = el('button', 'vw-btn vw-ak-up', '↑');
   up.type = 'button'; up.title = t('Parent folder'); up.setAttribute('aria-label', up.title);
   const pathIn = el('input', 'vw-ak-path');
-  pathIn.type = 'text'; pathIn.spellcheck = false; pathIn.setAttribute('aria-label', t('Folder'));
+  pathIn.type = 'text'; notSignIn(pathIn); pathIn.spellcheck = false; pathIn.setAttribute('aria-label', t('Folder'));
   const add = el('button', 'vw-btn vw-ak-add-root', t('Add this folder and its subfolders'));
   add.type = 'button';
   here.append(up, pathIn, add);
@@ -196,7 +197,7 @@ function limitsEditor(initial, data, now = null) {
   const addModel = (r, checked) => { const p = limitPick(r.value, r.value === 'default' ? t("The CLI's own setting") : r.value, checked, 'vw-ak-pick vw-ak-model'); p.node.title = t(r.label); modelList.insertBefore(p.node, modelMore); modelBoxes.push(p.cb); return p.cb; };
   const modelMore = el('div', 'vw-ak-here');
   const modelIn = el('input', 'vw-ak-path vw-ak-model-in');
-  modelIn.type = 'text'; modelIn.spellcheck = false; modelIn.placeholder = t('Another model id'); modelIn.setAttribute('aria-label', modelIn.placeholder);
+  modelIn.type = 'text'; notSignIn(modelIn); modelIn.spellcheck = false; modelIn.placeholder = t('Another model id'); modelIn.setAttribute('aria-label', modelIn.placeholder);
   const modelAdd = el('button', 'vw-btn vw-ak-model-add', t('Add'));
   modelAdd.type = 'button';
   modelAdd.onclick = () => { const v = modelIn.value.trim(); if (!v) return; const had = modelBoxes.find((b) => b.value === v); if (had) had.checked = true; else addModel({ value: v, label: v }, true); modelIn.value = ''; };
@@ -395,7 +396,7 @@ function grantsFold(key, data, { refresh } = {}) {
   none.hidden = true;
   if (rows.length > GRANT_FILTER_PAST) {
     const q = el('input', 'vw-ak-gfilter');
-    q.type = 'search'; q.spellcheck = false; q.placeholder = t('Filter the grants…'); q.setAttribute('aria-label', q.placeholder);
+    q.type = 'search'; notSignIn(q); q.spellcheck = false; q.placeholder = t('Filter the grants…'); q.setAttribute('aria-label', q.placeholder);
     const apply = () => {
       const v = q.value.trim().toLowerCase();
       grantsQuery.set(key.id, q.value);
@@ -788,7 +789,7 @@ export function showMintDialog({ refresh, data = null } = {}) {
     unsaved: { isDirty: () => !!name.value.trim() || boxes.some((b) => b.checked), save: () => doMint(), saveLabel: t('Mint'), discard: () => { name.value = ''; for (const b of boxes) b.checked = false; } }, kind: 'form' });
   if (raised) return null;   // raised: the same subject's form, as it was
   const name = el('input', 'vw-ak-name');
-  name.type = 'text'; name.maxLength = 60; name.placeholder = t('Name'); name.setAttribute('aria-label', t('Name')); name.spellcheck = false;
+  name.type = 'text'; name.maxLength = 60; notSignIn(name); name.placeholder = t('Name'); name.setAttribute('aria-label', t('Name')); name.spellcheck = false;
   body.append(name, el('div', 'vw-ak-sec', t('What it may do')));
   const { node: verbs, boxes } = verbPicks([]);
   body.append(verbs);

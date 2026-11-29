@@ -1,3 +1,4 @@
+import { personChange } from './person-input.js'; // B-b589: a box that commits on change commits only what a person put there
 import { agoText, escHtml, copyText, createPopover, showConfirmDialog, showContextMenu, uiScale } from './utils.js';
 import { t as tr, tc } from './i18n.js';
 import { staleTip } from './stale-words.js'; // B-5278 (r951): a machine that replied is never called unreachable
@@ -991,7 +992,7 @@ export function renderSessionCard(s, { state, app, settings, expandedCardId, onE
           if (!cb.checked) { cb.checked = true; applyDisabled(); }
           persistOverrides();
         };
-        input.onchange = () => { overrides[key] = input.value; if (!cb.checked) { cb.checked = true; applyDisabled(); } persistOverrides(); };
+        input.onchange = personChange(input, () => { overrides[key] = input.value; if (!cb.checked) { cb.checked = true; applyDisabled(); } persistOverrides(); });   // B-b589
         const applyDisabled = () => {
           const disabled = !cb.checked;
           sel.disabled = disabled;

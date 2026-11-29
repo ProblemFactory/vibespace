@@ -9,6 +9,7 @@ import { isRootRow } from '../task-membership.js'; // PURE: B-06de — a machine
 import { overlayLastRuns } from './mounts-live.js'; // B-06de: a fresh machines list keeps the pushed last runs
 import { openMachinesTab } from './agent-update-door.js'; // B-06de: Manage agents › Machines (its tab key's one writer)
 import { pathField } from './path-field.js'; // lane path-field's component — the Context table's path cells, the export file
+import { personChange, fillHeld, holdFill } from './person-input.js'; // B-b589: a box that commits on change commits only what a person put there
 import { KEY_FILES } from '../task-context.js'; // PURE: the Context table's default key files (the store's rules)
 import { principalPicker, rosterFromApp } from './principal-picker.js'; // lane grants-unify: the «除了» row of the visibility
 import { rowToPick, pickToRow, exceptSaved } from './principal-picker-model.js';
@@ -113,6 +114,7 @@ export function openTaskDetail(app, taskId, { syncId, tab, full } = {}) {
   // a pick in the first wrote nothing, in silence — measured on 37c1b566); a field whose row is gone is destroyed (its picker closes, said)
   let byRow = new Map();
   const unresolved = new Map(); // row key → the typed text that did not take (it stays in its box, saying 未生效)
+  const unresolvedFill = new Map(); // B-b589: row key → the text a browser's FILL left in its box (a repaint that refills that text keeps it a fill's: never committed when left)
   let preview = null;         // the last GET /api/tasks/:id/context answer
   let lostNow = [];           // B-06de cure (MUST 2): this paint's conversations on another machine in a hub row's folder, not gathered
   const openMachines = () => openMachinesTab({ app: sidebar.app });
@@ -174,11 +176,12 @@ export function openTaskDetail(app, taskId, { syncId, tab, full } = {}) {
     const bind = { at, onCommit, onEmpty };
     const pf = pathField(input, {
       bases: () => basesFor(bind.at), groupsOf: () => [groupEntry()], host: () => null,
-      kind: 'file', create: 'never', picker: true, id: 'task-context-row', onCommit: (info) => bind.onCommit(info),
+      kind: 'file', create: 'never', picker: true, id: 'task-context-row', onCommit: (info) => bind.onCommit(info), personOnly: true,   // B-b589: leaving it writes the row: only a person's text
       // r7: a box the person EMPTIED drops its «not applied» words — a repaint never brings back text they deleted (f2c3b9c2 refilled
       // the add box from the stale entry, «Not applied … was not found» under it)
       onState: (v) => { const k = input.dataset.rowKey || ''; if (v.status === 'unresolved') unresolved.set(k, input.value); else if (v.status === 'ok' || v.status === 'empty') { unresolved.delete(k); if (v.status === 'empty') bind.onEmpty?.(); } },
     });
+    input.addEventListener('input', () => { const k = input.dataset.rowKey || ''; if (fillHeld(input)) unresolvedFill.set(k, input.value); else unresolvedFill.delete(k); });   // B-b589: after person-input's own (capture) word
     pf._bind = bind;
     fields.push(pf);
     if (key) byRow.set(key, pf);
@@ -209,7 +212,7 @@ export function openTaskDetail(app, taskId, { syncId, tab, full } = {}) {
     // and words typed and not yet committed were overwritten by the row's own path (a row is matched by its path, so a kept
     // row's path never changed elsewhere — only the person's words differ from it). So a kept row is refilled ONLY when its box
     // is EMPTY and the person is not in it (inUse counts any typed words): this is no focus guard
-    if (!kept) input.value = want; else if (!kept.inUse(ae) && input.value !== want) kept.set(want, { commit: false });
+    if (!kept) { input.value = want; if (unresolved.has(rowKeyOf(r)) && unresolvedFill.get(rowKeyOf(r)) === want) holdFill(input); } else if (!kept.inUse(ae) && input.value !== want) kept.set(want, { commit: false });
     input.title = r.path;
     if (!kept) pc.appendChild(input);
     const res = document.createElement('div'); res.className = 'ctx-res';
@@ -285,7 +288,7 @@ export function openTaskDetail(app, taskId, { syncId, tab, full } = {}) {
     note.className = 'task-detail-input ctx-note-input';
     note.placeholder = t('What this path is for (one line)');
     note.value = r.note || '';
-    note.onchange = () => { const rows = rowsOf(); rows[i] = { ...rows[i], note: note.value.trim() }; writeRows(rows); };
+    note.onchange = personChange(note, () => { const rows = rowsOf(); rows[i] = { ...rows[i], note: note.value.trim() }; writeRows(rows); });   // B-b589: a fill never commits
     nc.appendChild(note);
     row.appendChild(nc);
     // ③ 告诉 agent — four levels (a file has no separate key-file level)
@@ -405,7 +408,7 @@ export function openTaskDetail(app, taskId, { syncId, tab, full } = {}) {
     note.className = 'task-detail-input ctx-note-input';
     note.placeholder = t('What this group brings (one line)');
     note.value = r.note || '';
-    note.onchange = () => { const rows = rowsOf(); rows[i] = { ...rows[i], note: note.value.trim() }; writeRows(rows); };
+    note.onchange = personChange(note, () => { const rows = rowsOf(); rows[i] = { ...rows[i], note: note.value.trim() }; writeRows(rows); });   // B-b589: a fill never commits
     nc.appendChild(note);
     row.appendChild(nc);
     const tcell = document.createElement('div'); tcell.className = 'ctx-cell ctx-tell';
@@ -505,7 +508,7 @@ export function openTaskDetail(app, taskId, { syncId, tab, full } = {}) {
     title.className = 'task-detail-input task-detail-title';
     title.value = task.title;
     title.title = t('Task Group title');
-    title.onchange = () => { if (title.value.trim() && title.value.trim() !== task.title) patch({ title: title.value.trim() }); };
+    title.onchange = personChange(title, () => { if (title.value.trim() && title.value.trim() !== task.title) patch({ title: title.value.trim() }); });   // B-b589
     nameSec.appendChild(title);
 
     // lane lg-group-parents U5a: 父组 — the groups this one inherits from (the owner's rule ①: several = the union). The store
@@ -561,7 +564,7 @@ export function openTaskDetail(app, taskId, { syncId, tab, full } = {}) {
     // a save that LANDED releases the person's words (the stale page's hold): only when the patch answered with the group, the group
     // stores exactly what was sent (the server cuts an objective at its cap) and the box still holds it — a failed save (the door
     // resolves with nothing) never releases them
-    obj.onchange = () => { const v = obj.value; Promise.resolve(patch({ objective: v, ...(task.kind !== 'task' ? { kind: 'task' } : {}) })).then((d) => { if (d && d.task && d.task.objective === v && obj.value === v) markLanded(obj); }, () => { }); };
+    obj.onchange = personChange(obj, () => { const v = obj.value; Promise.resolve(patch({ objective: v, ...(task.kind !== 'task' ? { kind: 'task' } : {}) })).then((d) => { if (d && d.task && d.task.objective === v && obj.value === v) markLanded(obj); }, () => { }); });   // B-b589
     objSec.appendChild(obj);
     // lane lg-group-parents U5a: «继承自 X» — each ancestor's standing instructions, read-only here (nearest parent first)
     const inhRules = (Array.isArray(task.ancestors) ? task.ancestors : []).map((id) => groupNow(id)).filter((g) => g && String(g.objective || '').trim());
@@ -600,7 +603,7 @@ export function openTaskDetail(app, taskId, { syncId, tab, full } = {}) {
     addInput.className = 'task-detail-input ctx-add-input';
     addInput.placeholder = t('+ Add a path… (a folder or a file; relative = against the row above; takes effect when you leave the box or press Enter)');
     addInput.dataset.rowKey = '+add';
-    if (unresolved.has('+add') && !addKept) addInput.value = unresolved.get('+add');
+    if (unresolved.has('+add') && !addKept) { addInput.value = unresolved.get('+add'); if (unresolvedFill.get('+add') === addInput.value) holdFill(addInput); }   // B-b589: a fill's text comes back a fill's
     const addWrap = document.createElement('div'); addWrap.className = 'ctx-add';
     if (!addKept) addWrap.appendChild(addInput);
     ctxSec.appendChild(addWrap);

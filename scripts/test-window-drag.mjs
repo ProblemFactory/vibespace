@@ -734,6 +734,7 @@ console.log('§5 the door census — every pointer drag in the client is on the 
     ['customize-mode.js', /^mousemove$/, "the width PICKER's hover (capture): no button held, ended by its own click / Esc"],
     ['browser-live-window.js', /^pointerup$/, "lane J's keyboard-yield witness (capture, passive): a press witness, not a drag"],
     ['path-field.js', /^(pointerup|pointercancel)$/, "lane path-field's press witness (capture): a blur commit waits for the press that caused the blur to end (a re-render under the pointer would eat its click), not a drag"],
+    ['person-input.js', /^(pointerup|pointercancel)$/, "B-b589's press hold (capture, once): a press held on a number box (its spinner repeats its step) makes those steps the person's until its release — a press witness, nothing follows the pointer"],
     ['blur-commit.js', /^(pointerup|pointercancel)$/, 'blur commits (lane task-group-context, capture + passive): a press witness — a box left by a press saves after the release, nothing follows the pointer'],
     ['form-window.js', /^pointerup$/, "lane dialog-yield r3's PRESS TOKEN (capture): the release is the click's task — a form opened in it learns whether the press landed in a blocking layer; a press witness, not a drag"],
     ['form-window.js', /^pointermove$/, "lane needs-card-tail r20's BOUNDED PRESS (capture): a move with no button down ends a press whose release never reached the page, so a crossing waiting for it goes — a press witness, nothing follows the pointer"],

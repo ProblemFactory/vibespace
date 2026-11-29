@@ -1,0 +1,80 @@
+/**
+ * A BROWSER's FILL NEVER BECOMES A PERSON's ACT (row B-b589, 主开发 r6115 — the owner's own find: a backlog row «Vault Password»
+ * that nobody typed; a browser's saved sign-in fill put it in the backlog's add box, and the box commits when focus leaves it).
+ *
+ * ONE helper for the chrome's text boxes that are NO sign-in:
+ *   · `NOT_SIGN_IN_ATTRS` — THE «not a sign-in» marks (no autocomplete, no autocorrect, and the password managers' own ignore marks):
+ *     the one list the vault's paste box (src/lib/vault-paste-box.js secretInput) and the code field (src/lib/vault-otp-field.js) use;
+ *   · `personInput(box)` — puts those marks on the box and tells WHAT A PERSON PUT THERE from what a fill put there. A change of the
+ *     box's value is the person's when an act of theirs in that box came before it in the same turn of the page: typed, pasted,
+ *     dropped or composed (a `beforeinput`, `paste`, `drop` or `compositionend` the BROWSER made — `isTrusted`; a script's own event
+ *     is no act), the person's own words by the chrome's voice road (`personAct`), and on a number box its step keys, wheel and a
+ *     pointer held on its spinner (those make no `beforeinput`). A browser's fill sets the value and fires `input` / `change` with
+ *     none of these: that value is the FILL's — it stays in the box, and the box's commit-without-a-key refuses it until the person
+ *     acts in the box again;
+ *   · `personPut(box)` — true unless the box's value now is the one a fill left (a box never handed to `personInput` answers true:
+ *     nothing is judged where nothing was asked). The chrome's own writes (`box.value = …`: a pick pressed, a restored draft, a
+ *     door's text) fire no `input`: they change the value and so are no fill's;
+ *   · `fillHeld(box)` / `holdFill(box)` — a draft the chrome carries over a re-render carries whether its text was a fill's: read at
+ *     the capture, put back on the new box after its text.
+ * A box that COMMITS WITHOUT A KEY PRESS (on blur, on change) commits only when `personPut` — src/lib/blur-commit.js blurCommits asks
+ * it for every box it wires; a commit by Enter is a key press, a person's act, and stays as it is.
+ */
+export const NOT_SIGN_IN_ATTRS = Object.freeze([['autocomplete', 'off'], ['autocapitalize', 'off'], ['autocorrect', 'off'], ['data-lpignore', 'true'], ['data-1p-ignore', 'true'], ['data-bwignore', 'true'], ['data-form-type', 'other']]);
+
+/** The «not a sign-in» marks on `el` (a text box of the chrome that is no sign-in). → el */
+export function notSignIn(el) { for (const [k, v] of NOT_SIGN_IN_ATTRS) el.setAttribute(k, v); return el; }
+
+const ACTS = ['beforeinput', 'paste', 'drop', 'compositionend'];
+const STEP_ACTS = ['keydown', 'wheel'];   // a number box's steps (ArrowUp/Down, the wheel) make no beforeinput
+const SPOKEN = Symbol.for('vibespace.voice.spoken');   // src/lib/voice-input.js marks the person's spoken words' own input event
+const BOX = new WeakMap();   // box → { acted, held, fill: the value a fill left (or null) }
+
+/** The box tells a person's value from a fill's, and wears the «not a sign-in» marks. Idempotent. → box */
+export function personInput(box) {
+  if (!box || BOX.has(box)) return box;
+  notSignIn(box);
+  const st = { acted: false, held: false, fill: null, turn: 0 };
+  BOX.set(box, st);
+  const act = (e) => {
+    if (e && e.isTrusted === false) return;   // a script's own event is no act of the person
+    st.acted = true;
+    const turn = ++st.turn;
+    setTimeout(() => { if (st.turn === turn) st.acted = false; }, 0);   // the act lasts to the end of its own turn of the page (no clock: a task boundary)
+  };
+  st.act = act;
+  for (const ev of ACTS) box.addEventListener(ev, act, { capture: true });
+  if (box.type === 'number') {
+    for (const ev of STEP_ACTS) box.addEventListener(ev, act, { capture: true });
+    // a press HELD on the box (its spinner repeats its step while held): its steps are the person's until the release — a press
+    // witness on the document (capture, once), nothing follows the pointer (test-window-drag's census row)
+    box.addEventListener('pointerdown', (e) => {
+      if (e && e.isTrusted === false) return;
+      st.held = true;
+      const end = () => { st.held = false; };
+      if (typeof document === 'undefined') { box.addEventListener('pointerup', end, { capture: true, once: true }); return; }
+      document.addEventListener('pointerup', end, { capture: true, once: true });
+      document.addEventListener('pointercancel', end, { capture: true, once: true });
+    }, { capture: true });
+  }
+  box.addEventListener('input', (e) => {
+    st.fill = st.acted || st.held || (e && e[SPOKEN]) ? null : box.value;
+  }, { capture: true });
+  return box;
+}
+
+/** The chrome is about to put the PERSON's own words in the box (the voice road: execCommand makes no beforeinput). */
+export function personAct(box) { const st = box && BOX.get(box); if (st) st.act(null); }
+
+/** Is the box's value now one a person may commit — not the one a fill left? (a box never handed to personInput: true) */
+export function personPut(box) { const st = box && BOX.get(box); return !st || st.fill === null || st.fill !== box.value; }
+
+/** Was the box's text left by a fill (a draft's capture reads it)? */
+export function fillHeld(box) { return !personPut(box); }
+
+/** The box's text (a draft the chrome just put back) is a fill's, as it was when captured. */
+export function holdFill(box) { if (!box) return; personInput(box); BOX.get(box).fill = box.value; }   // (it wires the box first: a draft is put back before its field is made)
+
+/** A box that commits ON CHANGE: `box.onchange = personChange(box, (e) => …)` — the commit runs only when `personPut(box)` (a fill's
+ *  value stays in the box, uncommitted; the person's next act in it makes its next change theirs). → the handler */
+export function personChange(box, fn) { personInput(box); return function onPersonChange(e) { if (!personPut(box)) return undefined; return fn.call(this, e); }; }

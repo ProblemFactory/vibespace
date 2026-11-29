@@ -35,6 +35,7 @@ import { ownFloat } from './form-yield.js'; // PURE (lane dialog-yield r3): the 
 import { FILE_ICONS, UI_ICONS } from './icons.js';
 import { getFileIcon } from './file-types.js';
 import { imeOwnsKey } from './chat-enter-keys.js';
+import { personInput, personPut } from './person-input.js'; // B-b589: a browser's fill never becomes a person's act
 import { folderChips } from '../day-one.js';
 import { loadHomeFolders, paintFolderChips } from './folder-chips.js';
 // B-08d5 (the coordinator's ruling 2026-11-19 22:19Z): the field's ask-and-answer logic is a PURE MODEL — this file turns what happens into
@@ -302,6 +303,7 @@ export function pathField(input, opts = {}) {
     wrap.appendChild(chipsEl);
   }
   input.setAttribute('autocomplete', 'off');
+  personInput(input);   // B-b589: the «not a sign-in» marks; leaving the field commits only what a person put there (a fill stays, uncommitted)
   input.setAttribute('spellcheck', 'false');
   input.setAttribute('role', 'combobox');
   input.setAttribute('aria-expanded', 'false');
@@ -871,7 +873,7 @@ export function pathField(input, opts = {}) {
   wrap.addEventListener('focusout', () => {
     setTimeout(() => {
       if (st.destroyed || inside(document.activeElement) || st.picking) return;
-      afterPointer(() => { if (st.destroyed || inside(document.activeElement)) return; close(); commit('blur'); });
+      afterPointer(() => { if (st.destroyed || inside(document.activeElement)) return; close(); if (!o.personOnly || personPut(input)) commit('blur'); });   // B-b589: a field whose leaving WRITES (personOnly) leaves a fill's text in it, uncommitted
     }, 150);
   });
   const onReflow = () => placeList();

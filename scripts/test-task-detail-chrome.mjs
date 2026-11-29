@@ -288,6 +288,27 @@ try {
   const blSaved = await until(async () => ((await groupOf(ir.id)).backlog || []).some((b) => b.text === '下周补投资人名单'), 10000);
   const blToast = await until(() => D.ev("window.__toastTexts().find((x) => /离开输入框就保存了/.test(x)) || null"), 5000);
   check('its box saves when LEFT (no Enter), and says so', !!blSaved && !!blToast, { blSaved, blToast });
+  // B-b589 (主开发 r6115, the owner's own find: a backlog row «Vault Password» nobody typed): A BROWSER's FILL NEVER BECOMES A PERSON's
+  // ACT. A stand-in FILL — what a browser's saved sign-in fill does: the value set, `input` and `change` fired, no key, no beforeinput —
+  // lands in the add box and the focus leaves it: NO row, the text stays in the box, uncommitted. Then the person types there and
+  // leaves: THEIR row lands as before. The leg waits on THAT row (a fact, never a clock); the fill's commit, had there been one, left
+  // on the same road a press earlier. Its RED is the release (2.369.425: the add box committed whatever stood in it when left).
+  {
+    const ADD = `(${W(ir.id)}).element.querySelector('.task-log-embedded .task-log-add')`;
+    const SEARCH = `JS:(${W(ir.id)}).element.querySelector('.task-log-embedded .task-log-search')`;
+    await press(D, `JS:${ADD}`);   // the focus in the box by a press: no key, no input
+    const filled = await D.ev(`(() => { const a = ${ADD}; a.value = 'Vault Password'; a.dispatchEvent(new Event('input', { bubbles: true })); a.dispatchEvent(new Event('change', { bubbles: true })); return { value: a.value, focus: document.activeElement === a, marks: a.getAttribute('autocomplete') + ' ' + a.getAttribute('data-1p-ignore') + ' ' + a.getAttribute('data-lpignore') }; })()`);
+    await press(D, SEARCH);   // the focus leaves the box
+    const left = await D.ev(`(() => ({ value: ${ADD}.value, focus: document.activeElement === ${ADD} }))()`);
+    await typeInto(D, `JS:${ADD}`, '月底核对报销单');   // the person's own words (select-all + typed: they replace the fill)
+    await press(D, SEARCH);
+    const typedSaved = await until(async () => ((await groupOf(ir.id)).backlog || []).some((b) => b.text === '月底核对报销单'), 10000);
+    const fillRows = ((await groupOf(ir.id)).backlog || []).filter((b) => /Vault Password/.test(b.text)).length;
+    console.log('  B-b589, a stand-in fill in the add box: ' + JSON.stringify({ filled, left, typedSaved: !!typedSaved, fillRows }));
+    check('B-b589: a stand-in FILL in the backlog\'s add box (value + input/change, no key) and the focus leaves it: NO row, its text stays in the box (the box wears the «not a sign-in» marks)',
+      !!filled && filled.value === 'Vault Password' && filled.focus && filled.marks === 'off true true' && !!left && !left.focus && left.value === 'Vault Password' && fillRows === 0 && !!typedSaved, { filled, left, fillRows });
+    check('B-b589: the person\'s TYPED words in that box still save when the box is left (no Enter), as before', !!typedSaved, { typedSaved });
+  }
   // B-0248 step 3 follow (r1699 (8)): WHAT WAS TYPED SURVIVES A REBUILD. Every tasks-updated of the group (here: a note another writer
   // files) rebuilds the Backlog tab whole; an open editor and the add box keep their words and the caret, and a box the rebuild
   // removed saves NOTHING on its blur (the release wiped both, and a blur on a removed box could park a half-typed row)

@@ -279,6 +279,8 @@ export const CENSUS = [
   ['vault-paste-box.js', 'textarea', 'text', '「其他密钥或密码…」\'s note'],
   ['vault-reveal.js', 'input', 'text', '「验证是你」\'s second password (type=password; opened in the press\'s own task it takes the keys — Show key… asks first since this lane)'],
   ['vault-unlock.js', 'input', 'text', 'the vault\'s unlock / setup / change modals: the second password boxes (type=password)'],
+  ['vault-secret-form.js', 'input', 'none', 'B-b589: the vault form\'s account-name field (hidden, read-only, tabIndex -1, one fixed value): a browser store\'s pairing word, never focused, never typed'],
+  ['vault-secret-form.js', 'tabindex', 'none', 'B-b589: that account-name field\'s tabIndex -1 (never focused)'],
   ['vault-window.js', 'details', 'control', 'a stored value\'s Technical details fold'],
   ['vault-window.js', 'input', 'text+control', 'the Vault window\'s search (type=search); a shown value\'s read-only field (control: the sink takes it back; Copy copies it)'],
   ['vault-window.js', 'select', 'choice', 'the sort select; the header\'s Lock after idle'],

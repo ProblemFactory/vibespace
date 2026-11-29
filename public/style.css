@@ -9318,6 +9318,7 @@ button.mounts-exit-door.mounts-exit-door-open { border-color: var(--accent); }
    and its state line (a locked vault said by name, 解锁… inline); the same box as a dialog over the For-you / Vault window */
 .ut-secret { margin-top: 5px; cursor: default; }
 .ut-secret-row { display: flex; gap: 6px; align-items: center; }
+.vault-secret-form { display: contents; }   /* B-b589: the vault's own form (src/lib/vault-secret-form.js) — a pairing boundary, laid out as if it were not there */
 .ut-secret-input.vault-pw { flex: 1 1 auto; min-width: 0; width: auto; padding: 4px 8px; font-size: 12px; }
 .ut-secret .ut-act { width: auto; height: 26px; padding: 0 10px; font-size: 11px; font-weight: 600; border-radius: var(--radius-sm); flex: none; }
 .ut-secret .ut-secret-save { color: var(--accent-fg); background: var(--accent); border-color: var(--accent); }

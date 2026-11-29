@@ -146,6 +146,17 @@ check('the setup modal shows after the load', !!(await until(visible('#vault-set
 await splashGone();
 check('… on top once the splash is gone (its Set button is what a click reaches)', !!(await until(onTop('.vault-setup-go'), { timeout: 5000 })));
 await shot('vault-1-setup.png');
+// B-b589 (主开发 r6115): THE VAULT's FIELDS PAIR ONLY WITH THEIR OWN — the dialog's secret fields stand in a FORM of their own with its own
+// account-name field of ONE fixed value (hidden, read-only), declared by the standard words, and no other box of the dialog outside it:
+// a browser's store pairs them with each other and with nothing else (the owner's find: the bare field paired with the backlog's add
+// box). RED: the release (2.369.425) drew the fields bare in the dialog — no form, no account-name field of their own.
+const vaultPairing = (dlg) => evalJs(`(() => { const d = document.getElementById(${JSON.stringify(dlg)}); const f = d && d.querySelector('form.vault-secret-form'); if (!f) return null; const boxes = [...f.querySelectorAll('input')].map((i) => [i.type, i.getAttribute('autocomplete'), i.name || '', i.type === 'password' ? '' : i.value, i.hidden, i.readOnly].join('|')); const outside = [...d.querySelectorAll('input, textarea')].filter((i) => !f.contains(i)).length; return { boxes, outside }; })()`);
+const VAULT_WHO = 'text|username|username|VibeSpace vault|true|true';
+{
+  const pair = await vaultPairing('vault-setup-dialog');
+  check('B-b589: the SETUP\'s two fields stand in the vault\'s own form — its account-name field of one fixed value (hidden, read-only) first, both fields «new-password», no box of the dialog outside it',
+    !!pair && JSON.stringify(pair.boxes) === JSON.stringify([VAULT_WHO, 'password|new-password|||false|false', 'password|new-password|||false|false']) && pair.outside === 0, pair);
+}
 await typeInto('#vault-setup-pw', SECOND); await typeInto('#vault-setup-pw2', SECOND + 'x'); await click('.vault-setup-go');
 check('two passwords that differ are refused in words', /differ/.test(await until(`document.querySelector('#vault-setup-dialog .vault-err')?.textContent`, { timeout: 3000 }) || ''));
 await typeInto('#vault-setup-pw2', SECOND); await click('.vault-setup-go');
@@ -160,6 +171,11 @@ await cdp('Page.navigate', { url: URL });
 check('the page opens the UNLOCK modal at once (still signed in)', !!(await until(visible('#vault-unlock-dialog'), { timeout: 30000 })));
 await splashGone();
 check('… on top of the app (its Unlock button is what a click reaches)', !!(await until(onTop('.vault-unlock-go'), { timeout: 5000 })));
+{
+  const pair = await vaultPairing('vault-unlock-dialog');
+  check('B-b589: the UNLOCK field stands in the vault\'s own form — the same account-name field first, the field «current-password», no box of the dialog outside it',
+    !!pair && JSON.stringify(pair.boxes) === JSON.stringify([VAULT_WHO, 'password|current-password|||false|false']) && pair.outside === 0, pair);
+}
 check('the taskbar lock chip shows', !!(await until(visible('#taskbar-vault'), { timeout: 5000 })));
 check('③ the persistent lock strip shows at the top of the workspace (owner 2026-10-20: 常驻警告)', !!(await until(visible('#vault-lock-strip'), { timeout: 5000 })));
 check('③ the strip never covers the unlock dialog\u2019s button (the dialog stays reachable)', !!(await evalJs(onTop('.vault-unlock-go'))));

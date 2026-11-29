@@ -1,3 +1,4 @@
+import { personChange } from './person-input.js'; // B-b589: a box that commits on change commits only what a person put there
 import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import { WebLinksAddon } from '@xterm/addon-web-links';
@@ -742,9 +743,9 @@ class TerminalSession {
         this.applyOverride('fontSize', parseInt(sizeInput.value) || 14);
       }
     };
-    sizeInput.onchange = () => {
+    sizeInput.onchange = personChange(sizeInput, () => {   // B-b589: a fill's number is never applied
       if (!sizeCheck.checked) this.applyOverride('fontSize', parseInt(sizeInput.value) || null);
-    };
+    });
     sizeRow.append(sizeInput, sizeDefault);
 
     // Font family with Default option

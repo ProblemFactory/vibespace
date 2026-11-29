@@ -1239,6 +1239,7 @@ const CACHES = {
   'src/lib/task-log.js|openIds': 'expanded entry ids',
   'src/lib/task-log.js|userClosed': 'entry ids the user closed',
   'src/lib/task-detail.js|foldOpen': 'lane task-group-context: the 更多选项 fold left open, per Task Group id (an id → a flag; no record words)',
+  'src/lib/task-detail.js|unresolvedFill': 'B-b589: a Context row\'s key → the text a browser\'s FILL left in its box (the person\'s own box, never a record\'s words), per window — a repaint that refills that text keeps it a fill\'s (never committed when left)',
   'src/lib/task-detail.js|unresolved': 'lane task-group-context: the text typed into a Context row that did not resolve (the person\'s own typing — a path, never a record\'s words), per window',
   'src/lib/task-detail.js|byRow': 'lane dialog-yield r5: a Context row\'s key (its path) → that row\'s live path field, carried across repaints so its open picker survives a tasks-updated (per window; the fields of rows gone are destroyed at the paint — never a record\'s words)',
   'src/lib/inbox-window.js|tailIds': 'the resolved tail\'s ids',

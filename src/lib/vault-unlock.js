@@ -21,6 +21,7 @@ import { t } from './i18n.js';
 import { createModalShell, fetchJson, showToast, familyHeldWords } from './utils.js';
 import { UI_ICONS } from './icons.js';
 import { enterSubmits } from './chat-enter-keys.js';
+import { vaultSecretForm, secretWord } from './vault-secret-form.js';   // B-b589: the vault's fields pair only with their own
 import { replayOpenSpec } from './window-types.js'; // the door (vs-vault-door) opens the Vault window while unlocked (src/lib/vault-window.js registers it)
 import { vaultLoudState, LATER_KEY } from '../vault-loud.js'; // lane vault-locked-loud: THE table — the dialog, the ⚙ mark, the item
 import { slotBeside } from './customize-mode.js'; // lane vault-chip-zone-errors: the chip sits beside For-you, in whichever zone the chrome put it
@@ -53,7 +54,7 @@ export function vaultWords(r) {
 }
 
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
-function pwInput(id, placeholder, autocomplete = 'off') {
+function pwInput(id, placeholder, autocomplete = secretWord('current')) {   // B-b589: the standard words (current-password / new-password), in the vault's own form
   const i = el('input', 'vault-pw');
   i.type = 'password'; i.id = id; i.placeholder = placeholder; i.autocomplete = autocomplete; i.spellcheck = false;
   i.setAttribute('aria-label', placeholder);
@@ -264,7 +265,7 @@ export function showUnlock({ then = null, opener = 'person' } = {}) {
   body.appendChild(el('p', 'vault-text', t('The credentials VibeSpace stores (accounts, mounts, channels, integrations, app logins, passkeys, the links to paired machines, the relay and voice sign-ins) stay locked until you enter the second password — after every restart and every lock.')));
   const pw = pwInput('vault-unlock-pw', t('Second password'));
   const err = el('div', 'vault-err'); err.setAttribute('role', 'alert');
-  body.append(pw, err);
+  body.append(vaultSecretForm([pw]), err);
   const later = el('button', 'btn-cancel vault-later', t('Later'));
   later.onclick = () => close();
   const go = el('button', 'btn-create vault-unlock-go', t('Unlock'));
@@ -303,10 +304,10 @@ export function showSetup({ nag = false } = {}) {
   if (nag) body.appendChild(el('p', 'vault-text vault-why', t('A credential was just stored here — a second password keeps it sealed.')));
   body.appendChild(el('p', 'vault-text', t('Every credential VibeSpace stores is sealed in a vault that only this second password opens. After every restart, the first sign-in asks for it; until then nothing stored can be read.')));
   body.appendChild(el('p', 'vault-warn', t('There is no recovery: forget it and the stored credentials are gone — you would connect every account again. An export of the credentials is not part of this version.')));
-  const a = pwInput('vault-setup-pw', t('Second password'), 'new-password');
-  const b = pwInput('vault-setup-pw2', t('Repeat the second password'), 'new-password');
+  const a = pwInput('vault-setup-pw', t('Second password'), secretWord('new'));
+  const b = pwInput('vault-setup-pw2', t('Repeat the second password'), secretWord('new'));
   const err = el('div', 'vault-err'); err.setAttribute('role', 'alert');
-  body.append(a, b, err);
+  body.append(vaultSecretForm([a, b]), err);
   const later = el('button', 'btn-cancel vault-later', t('Later'));
   later.onclick = () => { if (nag) { try { localStorage.setItem('vs-vault-later', String(vaultLaterUntil(Date.now()))); } catch { } } close(); };
   const go = el('button', 'btn-create vault-setup-go', t('Set'));
@@ -332,10 +333,10 @@ export function showChange() {
   const { dialog, body, close, raised } = createModalShell({ id: 'vault-change-dialog', title: t('Change the second password'), dialogClass: 'vault-dialog-box', minWidth: 'min(440px, 92vw)', escapeToClose: true, kind: 'form' });   // a FORM (r3: the change rewraps the vault server-side — nothing else waits on this dialog)
   if (raised) return;   // the change being typed, as it was
   const o = pwInput('vault-old-pw', t('Current second password'));
-  const a = pwInput('vault-new-pw', t('New second password'), 'new-password');
-  const b = pwInput('vault-new-pw2', t('Repeat the second password'), 'new-password');
+  const a = pwInput('vault-new-pw', t('New second password'), secretWord('new'));
+  const b = pwInput('vault-new-pw2', t('Repeat the second password'), secretWord('new'));
   const err = el('div', 'vault-err'); err.setAttribute('role', 'alert');
-  body.append(o, a, b, err);
+  body.append(vaultSecretForm([o, a, b]), err);
   const cancel = el('button', 'btn-cancel', t('Cancel'));
   cancel.onclick = () => close();
   const go = el('button', 'btn-create vault-change-go', t('Change'));

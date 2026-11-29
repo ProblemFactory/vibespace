@@ -6,6 +6,7 @@
 //     chips list the grants that reach this login, ✕ takes one back. VibeSpace never hands the password to an agent: Hub types it;
 //   · 显示 = the password (the window's reveal door — the second password again), 删除 = its own door (its own grant row goes too).
 // 添加 → 「网站登录…」: the owner's own login (the site's address, the user name, the password, an optional paired two-step entry).
+import { notSignIn } from './person-input.js'; // B-b589 (c): the chrome's own boxes that are no sign-in wear the «not a sign-in» marks
 import { t } from './i18n.js';
 import { fetchJson, showToast, createModalShell } from './utils.js';
 import { showTotpAddDialog } from './vault-totp-row.js';   // lane vault-2fa-pick: the add dialog's «Two-step code…» door (an empty vault's list offers it)
@@ -139,7 +140,7 @@ export function loginExtras(row, data, { refresh, show, doors: open = {} } = {})
  *  door, which the list offers when the vault holds no code. */
 export function loginFields({ site = '', fixed = false, addCode = null, user: userName = '', fixedUser = false, change = false } = {}) {   // B-ab6c: `fixedUser` + `change` — Change password… and the update card
   const field = (label, control) => { const l = el('label', 'vault-secret-field'); l.append(el('span', 'vault-secret-label', label), control); return l; };
-  const input = (cls, type, ph) => { const i = el('input', `vault-pw ${cls}`); i.type = type; i.autocomplete = 'off'; i.spellcheck = false; i.placeholder = ph; return i; };
+  const input = (cls, type, ph) => { const i = el('input', `vault-pw ${cls}`); i.type = type; i.autocomplete = 'off'; notSignIn(i); i.spellcheck = false; i.placeholder = ph; return i; };
   const s = input('vault-login-site', 'text', t('The site — e.g. https://example.com'));
   if (fixed) { s.value = String(site || ''); s.readOnly = true; s.setAttribute('aria-readonly', 'true'); }   // the card's: the ask fixed it
   const user = input('vault-login-user', 'text', t('The user name or email you sign in with'));

@@ -1,3 +1,4 @@
+import { personChange } from './person-input.js'; // B-b589: a box that commits on change commits only what a person put there
 import { SETTINGS_SCHEMA, SETTINGS_CATEGORIES, pluginSectionFor, harnessSectionFor, harnessFileRel, harnessCategory, channelVendorName, orderedCategories, settingsGroupOf, settingsGroups, clampToSchema, pluginCategoryOf } from './settings-schema.js';
 import { settingsViewModel, hiddenAdvancedText, whenClauses, clauseKind, SHOW_ADVANCED_KEY, bindNumberField, inForceOf, saveMarkWords, settingFocusOf, footWords, resetRefusedWords } from './settings-view.js';
 import { budgetLimits } from '../spend-authorizer.js';   // lane owner-press-attended: a Spending row says the number the server USES (the guard's own PURE reader) // PURE: what is drawn — tiers, `when`, search, modified (B-df40 part 2)
@@ -1235,6 +1236,7 @@ class SettingsUI {
         onBound: (c) => showToast(c.bound === 'max' ? t('{label}: kept at the maximum, {value}', { label: schema.label || path, value: c.value }) : t('{label}: raised to the minimum, {value}', { label: schema.label || path, value: c.value })),
         onCommit: () => row.classList.toggle('modified', this.settings.isModified(path)),
       });
+      input.onchange = personChange(input, input.onchange);   // B-b589: a fill's number is never stored (settings-view stays PURE: wrapped here)
       return input;
     }
 
@@ -1277,7 +1279,7 @@ class SettingsUI {
           }
           row.classList.toggle('modified', this.settings.isModified(path));
         };
-        input.onchange = () => { this.settings.set(path, input.value); row.classList.toggle('modified', this.settings.isModified(path)); };
+        input.onchange = personChange(input, () => { this.settings.set(path, input.value); row.classList.toggle('modified', this.settings.isModified(path)); });   // B-b589
         wrap.append(select, input);
         return wrap;
       }
@@ -1325,7 +1327,7 @@ class SettingsUI {
       textarea.rows = 4;
       textarea.value = JSON.stringify(value, null, 2);
       carryUnsaved(this.settings, path, textarea);   // redrawn from words not yet on the server: they still hold a stale page's reload
-      textarea.onchange = () => {
+      textarea.onchange = personChange(textarea, () => {   // B-b589
         try {
           const parsed = JSON.parse(textarea.value);
           textarea.classList.remove('invalid');
@@ -1334,7 +1336,7 @@ class SettingsUI {
         } catch {
           textarea.classList.add('invalid');
         }
-      };
+      });
       return textarea;
     }
 
@@ -1361,7 +1363,7 @@ class SettingsUI {
         return { ok: true, landed };   // the learn card's toast speaks from the answer: 'landed' / 'failed' / 'other' (null: a store with no save states)
       };
       const saveTyped = () => { const w = save(); if (!w.ok) showToast(t('Not saved — {n} characters, at most {max}', { n: w.chars, max: w.max }), { type: 'error' }); };
-      ta.onchange = saveTyped;
+      ta.onchange = personChange(ta, saveTyped);   // B-b589
       const saveBtn = document.createElement('button');
       saveBtn.className = 'settings-link-btn'; saveBtn.textContent = t('Save'); saveBtn.hidden = true; saveBtn.onclick = saveTyped;
       ta.oninput = () => { saveBtn.hidden = false; };
@@ -1402,7 +1404,7 @@ class SettingsUI {
     input.value = String(value);
     // cluster-injected default is the effective value when the field is empty
     if (path === 'agentd.publicUrl' && this.app?._publicUrlDefault) input.placeholder = t('cluster default: {url}', { url: this.app._publicUrlDefault });
-    input.onchange = () => { this.settings.set(path, input.value); row.classList.toggle('modified', this.settings.isModified(path)); };
+    input.onchange = personChange(input, () => { this.settings.set(path, input.value); row.classList.toggle('modified', this.settings.isModified(path)); });   // B-b589
     return input;
   }
 

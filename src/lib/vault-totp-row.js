@@ -12,6 +12,7 @@
 // door is the kind registry's `add` surface for totp (src/vault-kinds.js); the window registers it (src/lib/vault-window.js).
 // One ask is on the wire at a time: a click on 预览 or 保存 while one runs waits for it, its button saying so (never a silent
 // nothing), and a person's 预览 starts the ten automatic re-asks again, as 看码 does (acceptance r2).
+import { notSignIn } from './person-input.js'; // B-b589 (c): the chrome's own boxes that are no sign-in wear the «not a sign-in» marks
 import { t } from './i18n.js';
 import { fetchJson, showToast, copyText, createModalShell } from './utils.js';
 import { CLIPBOARD_CLEAR_MS } from '../vault-inventory.js';
@@ -227,7 +228,7 @@ export function totpFields({ name: proposed = '', autofocus = true, onReady = ()
   const field = (label, ...controls) => { const l = el('label', 'vault-secret-field'); l.append(el('span', 'vault-secret-label', label), ...controls); return l; };
   const masked = (cls, ph) => {
     const i = el('input', `vault-pw ${cls}`);
-    i.type = 'password'; i.autocomplete = 'off'; i.spellcheck = false; i.placeholder = ph;
+    i.type = 'password'; i.autocomplete = 'off'; notSignIn(i); i.spellcheck = false; i.placeholder = ph;
     const b = el('button', 'vw-btn vt-reveal', t('Show'));
     b.type = 'button'; b.title = t('Show what you typed — only in this dialog');
     b.onclick = () => { const on = i.type === 'password'; i.type = on ? 'text' : 'password'; b.textContent = on ? t('Hide') : t('Show'); b.setAttribute('aria-pressed', on ? 'true' : 'false'); };
@@ -268,7 +269,7 @@ export function totpFields({ name: proposed = '', autofocus = true, onReady = ()
   paneSeed.hidden = true;
   // the name (both ways): from the link's issuer and account until a person types one
   const name = el('input', 'vault-pw vt-name');
-  name.type = 'text'; name.autocomplete = 'off'; name.spellcheck = false; name.placeholder = t('e.g. github-owner — how the vault lists it');
+  name.type = 'text'; name.autocomplete = 'off'; notSignIn(name); name.spellcheck = false; name.placeholder = t('e.g. github-owner — how the vault lists it');
   // 预览: the code the seed makes NOW (the hub's), its ring and its seconds
   const prev = el('div', 'vt-preview');
   const prevB = el('button', 'vw-btn vt-preview-b', t('Check the code (save next)')); // lane ui-plain-words vault-grants-7: step one names itself

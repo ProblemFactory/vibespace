@@ -17,6 +17,7 @@ import { registerMenuItem } from './contributions.js';
 import { UI_ICONS } from './icons.js';
 import { nameHelpers } from './browser-who-dialog.js';
 import { enterSubmits } from './chat-enter-keys.js';
+import { personInput, personPut } from './person-input.js'; // B-b589: a browser's fill never becomes a person's act
 
 const hostKey = (h) => (!h || h === 'local' ? '' : String(h));
 const mk = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
@@ -181,6 +182,7 @@ export function openDesignHome(app, { syncId } = {}) {
     input.value = d.title || '';
     input.maxLength = 120;
     input.setAttribute('aria-label', t('Rename'));
+    personInput(input);   // B-b589: the «not a sign-in» marks; leaving it renames only with what a person put there
     f.name.replaceWith(input);
     input.focus();
     input.select();
@@ -198,7 +200,7 @@ export function openDesignHome(app, { syncId } = {}) {
       else load();
     };
     input.addEventListener('keydown', (e) => { if (enterSubmits(e)) { e.preventDefault(); finish(true); } else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); finish(false); } }, { signal });
-    input.addEventListener('blur', () => finish(true), { signal });
+    input.addEventListener('blur', () => finish(personPut(input)), { signal });   // B-b589: a fill's text is no rename (the box closes unsaved, as Escape)
   }
   async function unlist(d) {
     const ok = await showConfirmDialog({ title: t('Remove from the list?'), message: t('"{name}" leaves this list and the chat\'s design chip. The folder and its files stay as they are: {dir}', { name: d.title || folderTail(d.dir), dir: (d.host ? d.host + ':' : '') + d.dir }), confirmText: t('Remove from the list') });

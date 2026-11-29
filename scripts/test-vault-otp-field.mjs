@@ -20,6 +20,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { anchored } from './scratch.mjs';   // FIRST after node's own (§113); anchored(): ⑧'s red control's edit, by its anchor
 import { mutantCopies } from './mutant-copy.mjs';
 
 const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -83,6 +84,7 @@ console.log('①–⑤ the field\'s model (PURE)');
 legs(M);
 
 console.log('⑥ the field in the tree');
+const pin = read('src/lib/person-input.js');   // B-b589 (law 9): the marks' one list moved here, the field reads it
 const row = read('src/lib/vault-login-row.js'), fld = read('src/lib/vault-otp-field.js'), box = read('src/lib/vault-paste-box.js'), voice = read('src/lib/voice-input.js');
 /** the CODE of a page file: block and line comments taken out (a comment may name the native list it replaced) */
 const codeOf = (src) => src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"`\\])\/\/[^\n]*/g, '$1');
@@ -91,7 +93,7 @@ ok(fieldsFn.length > 400 && !/datalist|setAttribute\(\s*'list'/.test(codeOf(fiel
   'the add door\'s fields hold NO native list: the two-step field is the page\'s own (otpField), its list handed to the caller (`otpList`) and the field\'s row holds the field with its mark');
 const pageFiles = fs.readdirSync(path.join(REPO, 'src/lib')).filter((f) => f.endsWith('.js') && !/^i18n-/.test(f));
 const lists = pageFiles.filter((f) => /createElement\(\s*['"]datalist|\b(?:el|mk)\(\s*['"]datalist|<datalist|setAttribute\(\s*['"]list['"]/i.test(codeOf(read('src/lib/' + f))));   // made, or a field pointed at one (a sanitizer's tag list names the tag, makes none)
-ok(lists.length === 0 && /removeAttribute\('list'\)/.test(fld) && /\['autocomplete', 'off'\]/.test(fld) && /'data-lpignore'/.test(fld) && /'data-1p-ignore'/.test(fld) && /'data-bwignore'/.test(fld) && /setAttribute\('role', 'combobox'\)/.test(fld) && /setAttribute\('role', 'listbox'\)/.test(fld),
+ok(lists.length === 0 && /removeAttribute\('list'\)/.test(fld) && /NO_OFFER_ATTRS = NOT_SIGN_IN_ATTRS;/.test(fld) && /\['autocomplete', 'off'\]/.test(pin) && /'data-lpignore'/.test(pin) && /'data-1p-ignore'/.test(pin) && /'data-bwignore'/.test(pin) && /setAttribute\('role', 'combobox'\)/.test(fld) && /setAttribute\('role', 'listbox'\)/.test(fld),
   'the browser offers nothing of its own: no `list`, autocomplete off, the password managers\' ignore marks; the field a combobox over a listbox (its own) — no page file makes a <datalist> any more', lists);
 ok(/window\.addEventListener\('keydown', [^\n]*\}, true\)/.test(fld) && /if \(st\.taken\) \{ e\.preventDefault\(\); e\.stopPropagation\(\); \}/.test(fld) && /keyStep\(\{ open, active \}, e\.key, rows\.length\)/.test(fld) && /e\.isComposing \|\| e\.keyCode === 229/.test(fld),
   'the keys are heard at the WINDOW\'s capture (before the tray\'s document-capture Escape and the form\'s door), through the model\'s keyStep; a taken key reaches nobody else; a composing key is never read');
@@ -174,6 +176,69 @@ ok(redB.length === 1 && redB[0].startsWith('⑤'), 'RED: an Escape the open list
 const noLand = await mutant("  return !!open && !!typed && typedSettled(names, text);", "  return false;", 'no-settle-on-read');
 const redD = legs(noLand, quiet);
 ok(redD.length === 1 && redD[0].startsWith('⑤c'), 'RED: a landing read that never settles a typed name (the box red: a fresh dialog\'s known name left the list open) — caught by ⑤c', redD);
+
+
+console.log('⑧ B-b589 (主开发 r6115): A BROWSER\'s FILL NEVER BECOMES A PERSON\'s ACT — the one helper (src/lib/person-input.js) and blurCommits over a stand-in box');
+{
+  // the vault's paste box and code field read THE marks list from this helper; the backlog's add box (the owner's find: a row «Vault
+  // Password» nobody typed) and every box of the chrome that commits on blur or on change ask it whether a person put the value there
+  const PI = await import(pathToFileURL(path.join(REPO, 'src/lib/person-input.js')).href);
+  const BC = await import(pathToFileURL(path.join(REPO, 'src/lib/blur-commit.js')).href);
+  /** a stand-in box: its listeners, its attributes; `fire` dispatches an event the BROWSER made (isTrusted) or a script's own */
+  const stand = (type = 'text') => { const L = {}, attrs = {}; return { type, value: '', attrs, setAttribute(k, v) { attrs[k] = String(v); }, getAttribute(k) { return k in attrs ? attrs[k] : null; },
+    addEventListener(ev, fn) { (L[ev] = L[ev] || []).push(fn); }, fire(ev, trusted = true, extra = {}) { for (const fn of (L[ev] || []).slice()) fn({ type: ev, isTrusted: trusted, relatedTarget: null, key: '', ...extra }); } }; };
+  const turn = () => new Promise((r) => setTimeout(r, 0));   // the next turn of the loop (a task boundary, no clock)
+  /** a browser's fill: the value set, `input` and `change` fired (the browser's own — trusted), no key, no beforeinput */
+  const fill = (b, v) => { b.value = v; b.fire('input'); b.fire('change'); };
+  /** a person types: a beforeinput the browser made, then the value, then its input */
+  const typed = (b, v) => { b.fire('beforeinput'); b.value = v; b.fire('input'); };
+  const legs8 = async (blur, report = ok) => {
+    const bad = [];
+    const say = (c, name, detail) => { if (!c) bad.push(name); report(c, name, detail); };
+    { const b = stand(), got = []; blur.blurCommits(b, (how) => got.push(how));
+      fill(b, 'Vault Password'); b.fire('blur');
+      say(got.length === 0 && b.value === 'Vault Password', '⑧a a FILL (value + input/change, no key) and the focus leaves: NO commit — the text stays in the box', { got, value: b.value });
+      const n = got.length; typed(b, '月底核对报销单'); b.fire('blur');
+      say(got.length === n + 1 && got[n] === 'blur', '⑧b the person TYPES in that box and leaves: it commits as before (a fill never locks the box)', got);
+      say(PI.NOT_SIGN_IN_ATTRS.every(([k, v]) => b.getAttribute(k) === v), '⑧c the box wears THE «not a sign-in» marks (the one list)', b.attrs); }
+    return bad;
+  };
+  const tip = await legs8(BC);
+  ok(tip.length === 0, '⑧ blurCommits at the tip: a fill stays uncommitted, a typed value commits on blur', tip);
+  { const b = PI.personInput(stand());
+    b.fire('beforeinput', false); b.value = 'x'; b.fire('input');
+    ok(!PI.personPut(b), '⑧d a SCRIPT\'s own beforeinput (isTrusted false: an extension, a page script) is no act of the person');
+    b.fire('paste'); b.fire('beforeinput'); b.value = 'pasted'; b.fire('input');
+    ok(PI.personPut(b), '⑧e PASTED in the box (paste + its beforeinput, the browser\'s): the person\'s');
+    b.fire('compositionend'); await turn(); b.value = 'later fill'; b.fire('input');
+    ok(!PI.personPut(b), '⑧f an act lasts to the end of its OWN turn: an IME\'s compositionend (it comes after its last input) never blesses a fill in a later turn');
+    b.value = 'the chrome\'s own write';
+    ok(PI.personPut(b), '⑧g the chrome\'s own write (box.value = …: a pick pressed, a door\'s text) fires no input — no fill\'s');
+    b.value = 'x2'; b.fire('input'); const held = PI.fillHeld(b);
+    const c = PI.personInput(stand()); c.value = 'x2'; PI.holdFill(c);
+    ok(held && !PI.personPut(c), '⑧h a draft carried over a rebuild carries its fill: fillHeld at the capture, holdFill on the new box'); }
+  { const b = stand(), got = []; b.onchange = PI.personChange(b, () => got.push(b.value));
+    fill(b, 'filled'); b.onchange({ type: 'change' });
+    typed(b, 'mine'); b.onchange({ type: 'change' });
+    ok(JSON.stringify(got) === '["mine"]', '⑧i a box that commits ON CHANGE (personChange): a fill\'s change commits nothing, the person\'s does', got); }
+  { const b = PI.personInput(stand('number'));
+    b.fire('pointerdown'); await turn(); b.value = '15'; b.fire('input');
+    const heldStep = PI.personPut(b);
+    b.fire('pointerup'); await turn(); b.value = '16'; b.fire('input');
+    ok(heldStep && !PI.personPut(b), '⑧j a NUMBER box: steps while a press is HELD on it (its spinner repeats in later turns) are the person\'s; after the release a bare input is a fill\'s', { heldStep }); }
+  { const b = PI.personInput(stand());
+    PI.personAct(b); b.value = 'spoken'; b.fire('input');
+    const v1 = PI.personPut(b);
+    await turn(); b.value = 'spoken 2'; b.fire('input', true, { [Symbol.for('vibespace.voice.spoken')]: true });
+    ok(v1 && PI.personPut(b), '⑧k the person\'s own WORDS by the chrome\'s voice road (personAct before execCommand; the spoken mark on its input) are the person\'s'); }
+  // RED: the release's form (2.369.425: blurCommits committed whatever stood in the box when left) — a copy without the helper's word
+  const BCSRC = read('src/lib/blur-commit.js');
+  const relFrom = "input.addEventListener('blur', () => { if (input.value.trim() && personPut(input)) afterPointerUp(() => commit('blur')); });";
+  const MCB = mutantCopies('person-input-red', REPO);
+  const release = await import(pathToFileURL(MCB.write('src/lib/blur-commit.js', anchored(BCSRC, relFrom, "input.addEventListener('blur', () => { if (input.value.trim()) afterPointerUp(() => commit('blur')); });", 'the release\'s blurCommits'), 'release-blur')).href);
+  const red = await legs8({ blurCommits: release.blurCommits }, quiet).then((x) => x, (e) => [String(e)]);
+  ok(red.length === 1 && red[0].startsWith('⑧a'), 'RED: the release\'s blurCommits (no helper\'s word) commits the FILL when the box is left — caught by ⑧a, and only by it', red);
+}
 
 console.log(failed ? `\nFAILED (${passed} passed, ${failed} failed)` : `\nALL PASS (${passed})`);
 process.exit(failed ? 1 : 0);

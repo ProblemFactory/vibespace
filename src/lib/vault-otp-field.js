@@ -25,6 +25,7 @@ import { fetchJson } from './utils.js';
 import { afterPointerUp } from './blur-commit.js';   // THE press witness (document capture): a blur a press causes acts after its release
 import { showUnlock } from './vault-unlock.js';   // a LOCKED vault: the list says so with THE unlock dialog's door
 import { entriesOf, listState, rowsOf, typedVerdict, keyStep, typedSettled, closesOnRead } from './vault-otp-field-model.js';
+import { NOT_SIGN_IN_ATTRS } from './person-input.js';
 
 const mk = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 /** the field's mark: THE icon set's chevronDown (src/lib/icons.js), built as SVG nodes — the UI draws icons as SVG, never a glyph */
@@ -36,7 +37,7 @@ const chevron = () => {
   return svg;
 };
 /** The marks that keep the browser and the password managers off the field (no autofill, no history, no saved-login offer). */
-export const NO_OFFER_ATTRS = Object.freeze([['autocomplete', 'off'], ['autocapitalize', 'off'], ['autocorrect', 'off'], ['data-lpignore', 'true'], ['data-1p-ignore', 'true'], ['data-bwignore', 'true'], ['data-form-type', 'other']]);
+export const NO_OFFER_ATTRS = NOT_SIGN_IN_ATTRS;   // B-b589: THE one list of the «not a sign-in» marks (src/lib/person-input.js), never a second spelling
 let seq = 0;
 /** The box that clips the list: the nearest ancestor that scrolls, hides overflow or contains its paint (the chat's message —
  *  `.chat-msg { contain: … paint }`). The open list is capped to the room under the field inside it (and inside the window). */

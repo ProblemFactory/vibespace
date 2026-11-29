@@ -7,6 +7,7 @@
 import { t } from './i18n.js';
 import { createModalShell, fetchJson } from './utils.js';
 import { enterSubmits } from './chat-enter-keys.js';
+import { vaultSecretForm, secretWord } from './vault-secret-form.js';   // B-b589: the vault's fields pair only with their own
 import { vaultWords, vaultFacts, onVaultFacts, sayVaultWait } from './vault-unlock.js';
 import { credentialDoorWords } from './account-tails.js';   // B-ee0a: the credential doors' refusal words (one function)
 
@@ -80,9 +81,9 @@ export function askRevealPassword() {
     if (raised) return;   // (the `asking` latch answers a second ask first)
     body.appendChild(rvEl('p', 'vault-text', t('Enter the second password to see stored values on this page for the next 5 minutes. Another tab or window asks again. Every value you open is recorded.')));
     const pw = rvEl('input', 'vault-pw');
-    pw.type = 'password'; pw.id = 'vault-reveal-pw'; pw.autocomplete = 'off'; pw.spellcheck = false; pw.placeholder = t('Second password'); pw.setAttribute('aria-label', t('Second password'));
+    pw.type = 'password'; pw.id = 'vault-reveal-pw'; pw.autocomplete = secretWord('current'); pw.spellcheck = false; pw.placeholder = t('Second password'); pw.setAttribute('aria-label', t('Second password'));
     const err = rvEl('div', 'vault-err'); err.setAttribute('role', 'alert');
-    body.append(pw, err);
+    body.append(vaultSecretForm([pw]), err);
     const cancel = rvEl('button', 'btn-cancel', t('Cancel'));
     cancel.onclick = () => close();
     const go = rvEl('button', 'btn-create vault-reveal-go', t('Confirm'));

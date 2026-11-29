@@ -11,7 +11,8 @@ import { clearRecords, isCleared, clearedText } from './record-clear-ui.js';
 import { touches, windowVerdict } from '../task-delta.js'; // PURE (lane task-group-fanout): does a tasks-updated delta concern this group
 import { matchSnippet } from '../record-clear.js'; // PURE: why a Find matched a row whose note does not say it (the dialog's line)
 import { enterSubmits } from './chat-enter-keys.js';
-import { afterPointerUp, blurCommits } from './blur-commit.js'; // lane task-group-context: the add boxes save when left (after the release)
+import { afterPointerUp, blurCommits } from './blur-commit.js';
+import { personInput, personPut, fillHeld, holdFill } from './person-input.js';   // B-b589: the add boxes commit on blur only what a person put there (lane task-group-context: they save when left, after the release)
 import { whenOn, timeOn, pageZone } from './owner-facts.js'; // B-7960 a: the board's times = the agents' words (the owner's zone, named)
 
 /**
@@ -121,7 +122,7 @@ export function mountTaskLog(app, taskId, root, { tab, embedded = false, signal 
     const b = root.querySelector('.task-log-body');
     if (!b || !b.querySelector('.task-log-addwrap')) return;   // not the Backlog tab's body: what state holds stays
     const add = b.querySelector('.task-log-add'), addD = b.querySelector('.task-log-addwrap .task-log-edit-detail');
-    state.blAdd = { text: add ? add.value : '', detail: addD ? addD.value : '', open: !!(addD && !addD.classList.contains('hidden')) };
+    state.blAdd = { text: add ? add.value : '', detail: addD ? addD.value : '', open: !!(addD && !addD.classList.contains('hidden')), fill: !!(add && fillHeld(add)), fillD: !!(addD && fillHeld(addD)) };   // B-b589: a fill carried over the rebuild stays a fill's
     // EVERY open editor, by its row's id (r1699 (4): two editors open keep both)
     const forms = [...b.querySelectorAll('.task-log-edit[data-bl-id]')], act = document.activeElement;
     let hit = [['add', add], ['addDetail', addD]].find(([, el]) => el && el === act), fid = null;
@@ -829,15 +830,19 @@ export function mountTaskLog(app, taskId, root, { tab, embedded = false, signal 
       if (state.blAdd) state.blAdd = { text: state.blAdd.text === typed ? '' : state.blAdd.text, detail: state.blAdd.detail === typedDetail ? '' : state.blAdd.detail, open: false };
       if (how === 'blur') showToast(t('Saved when you left the box — no Enter needed'));
     };
-    // blur commits (lane task-group-context): leaving the box saves it like Enter; the detail box keeps it open while typed into
+    // blur commits (lane task-group-context): leaving the box saves it like Enter; the detail box keeps it open while typed into.
+    // B-b589 (主开发 r6115, the owner's find: a row «Vault Password» nobody typed — a browser's saved sign-in fill landed here): leaving
+    // it commits ONLY what a person put in these boxes (src/lib/person-input.js); a fill stays in the box, uncommitted; Enter is a press
+    personInput(add); personInput(addDetail);
+    const personsOwn = () => personPut(add) && personPut(addDetail);
     add.addEventListener('keydown', (e) => { if (enterSubmits(e)) { e.preventDefault(); commit('enter'); } });
-    add.addEventListener('blur', (e) => { if (!state.rerendering && add.value.trim() && e.relatedTarget !== addDetail && e.relatedTarget !== dToggle) afterPointerUp(() => commit('blur')); });
-    addDetail.addEventListener('blur', (e) => { if (!state.rerendering && add.value.trim() && e.relatedTarget !== add && e.relatedTarget !== dToggle) afterPointerUp(() => commit('blur')); });
+    add.addEventListener('blur', (e) => { if (!state.rerendering && add.value.trim() && personsOwn() && e.relatedTarget !== addDetail && e.relatedTarget !== dToggle) afterPointerUp(() => commit('blur')); });
+    addDetail.addEventListener('blur', (e) => { if (!state.rerendering && add.value.trim() && personsOwn() && e.relatedTarget !== add && e.relatedTarget !== dToggle) afterPointerUp(() => commit('blur')); });
     addLine.append(add, dToggle);
     addWrap.append(addLine, addDetail);
     body.appendChild(addWrap);
     // B-0248 step 3: what was typed comes back (captureBacklogDraft)
-    if (state.blAdd) { if (state.blAdd.text || state.blAdd.detail) { add.value = state.blAdd.text; addDetail.value = state.blAdd.detail; } if (state.blAdd.open) addDetail.classList.remove('hidden'); }
+    if (state.blAdd) { if (state.blAdd.text || state.blAdd.detail) { add.value = state.blAdd.text; addDetail.value = state.blAdd.detail; if (state.blAdd.fill) holdFill(add); if (state.blAdd.fillD) holdFill(addDetail); } if (state.blAdd.open) addDetail.classList.remove('hidden'); }
     // every open editor comes back on its row (r1699 (4): NO TYPED WORD IS LOST WITHOUT A WORD)
     const hidden = state.blHidden || (state.blHidden = new Set());
     for (const ed of [...blEdits().values()]) {

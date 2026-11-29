@@ -29,6 +29,7 @@ import { FLAGS, SHOWN, IMPLIES, normalize, allowWord, allowArgOf } from './devic
 import * as FFI from '../ffmpeg-install.js'; // lane machine-needs-at-pairing pick 3: step ②'s ffmpeg row (the pinned build's facts)
 import * as MDM from '../machine-desktop-model.js'; // lane machine-needs-at-pairing pick 3: step ②'s TightVNC row
 import * as MW from '../mount-error-words.js'; // B-af94: a mount's words BY CODE (the hub's one table) — worded here in the reader's language
+import { personChange } from './person-input.js'; // B-b589: a box that commits on change commits only what a person put there
 import { coalesce, singleFlight, patchLastRunRow, rowsByHost, noteLastRun, overlayLastRuns, slowNote, patchHostFace } from './mounts-live.js'; // B-a31a: the panel under a burst — a row patch, one refresh at a time
 /** B-af94: a mount's words in the reader's language — the hub's CODE + params (src/mount-error-words.js: a cloud row, a pull
  *  row — B-fcc7 not empty, B-844b / B-6c4f a folder in use or nested —, every machine-mount refusal) through t(); the hub's
@@ -3221,14 +3222,14 @@ export function installSidebarMounts(Sidebar) {
             pasteBox.innerHTML = `<div class="mounts-field-hint">${escHtml(tr("If the final page fails to load (address starts with 127.0.0.1 — VibeSpace runs on another machine, or you authorized in a different browser), copy that address and paste it here:"))}</div>`;
             const inp = document.createElement('input');
             inp.placeholder = 'http://127.0.0.1:…/?state=…&code=…';
-            inp.onchange = async () => {
+            inp.onchange = personChange(inp, async () => {   // B-b589: only what a person pasted or typed goes to the callback
               try {
                 status.textContent = tr('Completing…');
                 const fr = await api('/api/mounts/gmail-auth/callback', { method: 'POST', body: JSON.stringify({ url: inp.value }), headers: { 'Content-Type': 'application/json' } });
                 if (fr.error) throw new Error(fr.error);
                 if (fr.token) finish(fr.token);
               } catch (e) { status.textContent = e.message || tr('Failed'); }
-            };
+            });
             pasteBox.appendChild(inp);
             wrap.appendChild(pasteBox);
           }
@@ -3340,13 +3341,13 @@ export function installSidebarMounts(Sidebar) {
             pasteBox.innerHTML = `<div class="mounts-field-hint">${escHtml(tr("If the final page fails to load (address starts with 127.0.0.1 — VibeSpace runs on another machine, or you authorized in a different browser), copy that address and paste it here:"))}</div>`;
             const inp = document.createElement('input');
             inp.placeholder = 'http://127.0.0.1:53682/?state=…&code=…';
-            inp.onchange = async () => {
+            inp.onchange = personChange(inp, async () => {   // B-b589: only what a person pasted or typed goes to the callback
               try {
                 status.textContent = tr('Completing…');
                 const fr = await api('/api/mounts/gdrive-auth/callback', { method: 'POST', body: JSON.stringify({ url: inp.value }), headers: { 'Content-Type': 'application/json' } });
                 finish(fr.token);
               } catch (e) { status.textContent = e.message || tr('Failed'); }
-            };
+            });
             pasteBox.appendChild(inp);
             wrap.appendChild(pasteBox);
           }

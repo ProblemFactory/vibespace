@@ -3,6 +3,7 @@
 // needs), the owner's DOWNLOAD behind 验证是你 (the bytes go to the browser's own save — never drawn on the page), and
 // 添加 › 文件… (pick or drop ONE file; its size is checked BEFORE it is read; then POST /api/vault/files). Every word a person
 // reads goes through t(); every text lands by textContent. Nothing here keeps a byte past the press that read it.
+import { notSignIn } from './person-input.js'; // B-b589 (c): the chrome's own boxes that are no sign-in wear the «not a sign-in» marks
 import { t } from './i18n.js';
 import { createModalShell, fetchJson, showToast, showConfirmDialog, copyText } from './utils.js';
 import { revealValue, revealWords, revealLeftMs, revealHeaders, askRevealPassword, noteRevealLeft, forgetReveal } from './vault-reveal.js';
@@ -248,7 +249,7 @@ export function showFileAddDialog({ refresh = () => {} } = {}) {
   if (raised) return null;
   const field = (label, control) => { const l = mk('label', 'vault-secret-field'); l.append(mk('span', 'vault-secret-label', label), control); return l; };
   const err = mk('div', 'vault-secret-error'); err.setAttribute('role', 'status');
-  const name = mk('input', 'vault-pw vault-secret-name'); name.type = 'text'; name.maxLength = 80; name.autocomplete = 'off'; name.placeholder = t('What it is — e.g. Deploy key for the build server');
+  const name = mk('input', 'vault-pw vault-secret-name'); name.type = 'text'; name.maxLength = 80; name.autocomplete = 'off'; notSignIn(name); name.placeholder = t('What it is — e.g. Deploy key for the build server');
   const note = mk('textarea', 'vault-pw vault-secret-note'); note.rows = 2; note.maxLength = 400; note.placeholder = t('What it is for — which system, which account, what it may do (agents that may use it read this)');
   // 主开发 r4378 (b): the door says AT ONCE when the chosen file is over what a run can carry — a plain note; the save stays a save
   const runNote = mk('div', 'vault-file-run-note'); runNote.setAttribute('role', 'status'); runNote.hidden = true;

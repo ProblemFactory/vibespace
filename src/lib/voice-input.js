@@ -35,6 +35,7 @@
 // keeps the field's focus and keeps a popover / dialog closer from reading it as an outside press.
 import { t, resolveLang } from './i18n.js';
 import { copyText, uiScale } from './utils.js';
+import { personAct } from './person-input.js'; // B-b589: a box that commits without a key commits only what a person put there
 import { VOICE_LIMITS, RECORDER_MIME, dictationContext, dictationMessagesOf, voiceWords } from '../voice-model.js';
 import { dictationTarget, followPlace, followCandidates, followFacts, VOICE_UI } from '../voice-focus.js'; // lane voice-follows-focus: the ONE predicate + placement + facts
 import { teachAfterDictation } from './voice-teach-ui.js'; // P1: teach / context — only when the person turned them on
@@ -106,6 +107,7 @@ function boxOf(el) {
       mark: () => (caret ? { start: el.selectionStart, end: el.selectionEnd, value: el.value } : end()),
       around(m) { const v = el.value, a = m || this.mark(); return { before: v.slice(0, a.start), after: v.slice(a.end), selected: v.slice(a.start, a.end) }; },
       put(text, m, change) {
+        personAct(el);   // B-b589: the person's own spoken words — no beforeinput comes with execCommand / setRangeText
         // the stop-time cursor, unless the text changed while Dropline was writing (then: where the cursor is now)
         const a = m && m.value === el.value ? m : this.mark();
         const before = el.value;
@@ -119,6 +121,7 @@ function boxOf(el) {
         return { before, after: el.value, s: a.start, e: a.end, via };
       },
       back(u) {
+        personAct(el);   // B-b589: the person's own undo of their words
         if (u.via === 'exec' && document.activeElement === el) { document.execCommand('undo'); return; }
         if (el.value !== u.after) return; // typed on since — the person's text wins
         el.value = u.before;

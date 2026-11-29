@@ -1244,7 +1244,7 @@ class FileExplorer {
   // against the folder on show first (B-d027, lane phone-files-door: `payments` typed at ~/work stayed 「未生效」).
   _setupPathAutocomplete() {
     this._pathField = pathField(this.pathInput, {
-      host: () => this._host || null, kind: 'folder', create: 'never', picker: false, id: 'file-explorer-path',
+      host: () => this._host || null, kind: 'folder', create: 'never', picker: false, id: 'file-explorer-path', personOnly: true,   // B-b589: leaving it navigates: only a person's text
       bases: () => (this.currentPath ? [{ path: this.currentPath, label: t('this folder') }] : []),
       // B-23e5: the field's Enter and a picked row are a person's press (marked); leaving the field (blur) and an api set are not
       onCommit: (info) => { if (info && info.path && info.path !== this.currentPath) this.navigate(info.path, { attended: info.how === 'enter' || info.how === 'pick' }); },

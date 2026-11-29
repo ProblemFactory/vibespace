@@ -20,6 +20,7 @@
 //     what it approved («Approved by the policy judge 3× · last 14:02» + 「Revoke」: those commands ask again next time).
 // The grant's facts ride the Vault window's own list (row.run.use — src/server/vault-run-door.js rowFacts): every change of
 // them reaches every open window through the vault's ONE notify (`vault-contents`), patched in place.
+import { notSignIn } from './person-input.js'; // B-b589 (c): the chrome's own boxes that are no sign-in wear the «not a sign-in» marks
 import { t } from './i18n.js';
 import { dateOf as pageDateOf } from './page-time.js'; // lane ui-language: the ONE formatter of a time / number a person reads
 import { needLine, settingsDoor } from './need-line.js'; // lane ui-needs-a-button (vault-grants-4)
@@ -327,7 +328,7 @@ export function showUseGrantDialog(row, { app = null, refresh = () => {} } = {})
     body.append(lab);
   }
   hostsIn = el('input', 'vault-pw vw-use-hosts');
-  hostsIn.type = 'text'; hostsIn.spellcheck = false; hostsIn.autocomplete = 'off';
+  hostsIn.type = 'text'; hostsIn.spellcheck = false; hostsIn.autocomplete = 'off'; notSignIn(hostsIn);
   hostsIn.placeholder = common === null && members.length ? t('Each keeps its own hosts — or type hosts for all') : t('Host names or addresses, e.g. 192.168.1.1, router.lan');
   hostsIn.value = view0.hosts;
   body.append(hostsIn);

@@ -1,4 +1,5 @@
 import { enterSubmits } from './chat-enter-keys.js';
+import { personInput, personPut } from './person-input.js';   // B-b589: a browser's fill never becomes a person's act
 
 /**
  * BLUR COMMITS (lane task-group-context, POC v2.1 §2 — "a value that resolves takes effect, one that doesn't keeps its text
@@ -20,8 +21,10 @@ export function afterPointerUp(fn) {
 }
 
 /** a free-text box: Enter commits (`commit('enter')`), leaving it commits (`commit('blur')`, after the release); an empty
- *  box does nothing */
+ *  box does nothing. B-b589: leaving it commits ONLY what a person put there (src/lib/person-input.js — a browser's fill stays in the
+ *  box, uncommitted), and the box wears the «not a sign-in» marks */
 export function blurCommits(input, commit) {
+  personInput(input);
   input.addEventListener('keydown', (e) => { if (enterSubmits(e)) { e.preventDefault(); commit('enter'); } });
-  input.addEventListener('blur', () => { if (input.value.trim()) afterPointerUp(() => commit('blur')); });
+  input.addEventListener('blur', () => { if (input.value.trim() && personPut(input)) afterPointerUp(() => commit('blur')); });
 }

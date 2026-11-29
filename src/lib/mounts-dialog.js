@@ -39,6 +39,7 @@ import { createModalShell, showToast, copyText, hostsHeldWords, mountsHeldWords 
 import { pathField } from './path-field.js'; // lane path-field: THE path field
 import { t as tr, resolveLang } from './i18n.js';
 import { wordsFor as mountWords } from '../mount-error-words.js'; // B-af94 (2 of 2): a mounts route's refusal BY CODE, in the reader's language
+import { personChange } from './person-input.js'; // B-b589: a box that commits on change commits only what a person put there
 import { needDoorButton } from './need-line.js'; // lane ui-needs-a-button (machines-12): an error with its door on the line
 import { answerFailed } from './mount-page-verdicts.js'; // B-1754's follow (r5954): the page's failure verdict, PURE (a success names no failure)
 
@@ -134,7 +135,7 @@ function pasteBack({ r = {}, pasteHint = null, pastePlaceholder, pasteSecret = f
   const inp = document.createElement('input');
   inp.placeholder = pastePlaceholder;
   if (pasteSecret) { inp.type = 'password'; inp.autocomplete = 'off'; inp.spellcheck = false; }   // design 012: a pasted TOKEN is a secret — never drawn in the clear
-  inp.onchange = () => onPaste(inp.value);
+  inp.onchange = personChange(inp, () => onPaste(inp.value));   // B-b589: only what a person pasted or typed goes to the vendor's door (a saved sign-in fill never)
   if (pasteSecret || !r.pasteTitle) { const box = document.createElement('div'); box.append(hint, inp); return box; }
   if (r.live) return liveBack({ r, hint, inp, onOtherRoad, onCancel });
   const box = document.createElement('details');
