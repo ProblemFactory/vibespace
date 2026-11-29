@@ -358,6 +358,11 @@ function install({ dataDir, env, serverSetting = () => undefined, singleton = nu
   if (typeof apps.onWitness === 'function') apps.onWitness((witness) => { facts().then(async (f) => { await landExecs(); return H.onWitness?.({ witness, rows: registry(f).filter((r) => r.witnessed) }); }).catch((e) => log.warn?.(`[apps] the witness push failed: ${e.message}`)); });
 
   // ── state ──
+  // 主开发 r5919 (A START DOES NOT WRITE WHAT IT ONLY READ): the boot adoption of a store it only read writes nothing (a missing file stays
+  // missing). r6005: «equal to the disk» is the WRITER's fact (src/store-writer.js keyOf / landedRead) — this store tells it what its read
+  // gave (a missing file: the empty default; a held read: nothing) and hands `keyOf: true` (its bytes are its key); its producer keeps no
+  // memory, so a second call of it changes nothing
+  const readGave = (text) => { try { if (writer && typeof writer.landedRead === 'function') writer.landedRead(storeFile, text); } catch { /* a suite's writer */ } };
   let store = { apps: {} }; // (no `runawayParkedUntil` since 2026-09-25 — an old file's map is dropped on read; migration 2026-09-runaway-parks-void clears the disk)
   const children = new Map();   // id -> { x, server, wm, app } ChildProcess handles (this process's spawns only)
   const inflight = new Map();   // id -> the bringUp promise while it runs (rule 7: stop() waits for it)
@@ -414,7 +419,7 @@ function install({ dataDir, env, serverSetting = () => undefined, singleton = nu
     if (a.state !== 'data') { held.code = a.state === 'missing' ? 'ENOENT' : a.code; return; }
     const was = held; held = null; heldSaveSaid = false;
     if (heldT) { clearTimeout(heldT); heldT = null; }
-    store = { apps: a.value.apps };
+    store = { apps: a.value.apps }; readGave(read.text);   // r6005: a store read again takes its fact from that read
     log.warn?.(`[desktop] ${STORE_FILE} read again (held since ${new Date(was.at).toISOString()}, ${was.code}): ${Object.keys(store.apps).length} app record(s) — the hold is lifted`);
     // THE LIFT GIVES THE LIFTED RECORDS WHAT THE BOOT GIVES THEM (主开发's read wf_3c7fc92a-819): the boot's adoption ran over an EMPTY
     // store — now each live record gets its verdict (its parts proven by pid AND starttime, a record left in `launching` judged and
@@ -427,15 +432,15 @@ function install({ dataDir, env, serverSetting = () => undefined, singleton = nu
   function load() {
     let read; try { read = { text: fs.readFileSync(storeFile, 'utf8') }; } catch (error) { read = { error }; }
     const a = SR.storeAnswer(read, { valid: STORE_VALID });
-    if (a.state === 'data') { store = { apps: a.value.apps }; return; }
-    if (a.state === 'missing') return;
+    if (a.state === 'data') { store = { apps: a.value.apps }; readGave(read.text); return; }
+    if (a.state === 'missing') { readGave(JSON.stringify(store, null, 2)); return; }   // r5919: missing stays missing until a real change
     holdStore(a);   // unreadable, or bytes that are not the store: HELD (never started empty over it)
   }
   const storeBytes = () => { if (held) throw Object.assign(new Error(`${STORE_FILE} is held (its read failed) — nothing is written over it until it reads`), { code: 'EHELD' }); return JSON.stringify(store, null, 2); };
   function save(act = false) {
     if (held) { if (!heldSaveSaid) { heldSaveSaid = true; log.warn?.(`[desktop] a ${STORE_FILE} write was refused: ${heldWords()}`); } return false; }
     if (writer) {
-      try { writer.dirty(storeFile, { name: 'desktop-apps.write', rank: 0, urgent: act === true, makeDir: true, produce: storeBytes, onWritten: (ok, e) => { if (!ok) log.warn?.(`[desktop] could not write ${STORE_FILE}: ${(e && (e.code || e.message)) || 'an error'} — kept in memory, the store writer retries`); } }); dirty = false; return true; }
+      try { writer.dirty(storeFile, { name: 'desktop-apps.write', rank: 0, urgent: act === true, makeDir: true, produce: storeBytes, keyOf: true, onWritten: (ok, e) => { if (!ok) log.warn?.(`[desktop] could not write ${STORE_FILE}: ${(e && (e.code || e.message)) || 'an error'} — kept in memory, the store writer retries`); } }); dirty = false; return true; }
       catch (e) { log.warn?.(`[desktop] could not write ${STORE_FILE}: ${e.message}`); return false; }
     }
     return writeAtCall();

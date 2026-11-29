@@ -110,6 +110,12 @@ const isEntry = (e) => {
 const ledgerValid = (l) => !!l && typeof l === 'object' && !Array.isArray(l) && l.schema === 1 && !!l.binaries && typeof l.binaries === 'object' && !Array.isArray(l.binaries);
 const LEDGER_WORDS = `the model catalog's ledger (${LEDGER}) could not be read — what this run reads is kept in memory and nothing is written over it; it is read again by itself`;
 /** law E: what the load ACCEPTS is exactly what the save can write — a non-entry is dropped here, never carried */
+// 主开发 r5919 (e) — THE CATALOG IS WRITTEN ONLY WHEN ITS CONTENT CHANGED, compared by its content (its keys' order aside: the load
+// builds the ledger anew) — a start that notes a binary already known writes nothing; a new binary's entry, or a line said once for the
+// first time, is a real change. r6005: the WRITER owns «equal to the disk» (keyOf / landedRead): told what the read gave (a missing
+// file: the empty ledger; a held read: nothing), the content's key made with the bytes; the producer keeps no memory
+const canonOf = (v) => (Array.isArray(v) ? v.map(canonOf) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, canonOf(v[k])])) : v);
+const contentOf = (v) => { try { return JSON.stringify(canonOf(v)); } catch { return null; } };
 function loadLedger(dataDir) {
   if (st.ledger && st.dataDir === dataDir) return st.ledger;
   st.dataDir = dataDir || null;
@@ -122,6 +128,7 @@ function loadLedger(dataDir) {
     st.hold = SRH.create({ file, valid: ledgerValid, aside: (mark) => `${file}.corrupt-${mark}`, words: () => LEDGER_WORDS, code: 'cli_model_catalog_unread',
       log: (m) => say('log', `[cli-model-catalog] ${m}`), onLift: (v) => liftLedger(dataDir, v) });
     if (st.hold.start(a) === 'data') l = a.value;
+    try { const w = writer(); if (typeof w.landedRead === 'function') w.landedRead(path.join(dataDir, LEDGER), st.hold.held() ? null : a.state === 'data' ? contentOf(ledgerOf(a.value)) : a.state === 'missing' ? contentOf(ledgerOf(null)) : null); } catch { }   // r5919 (e)
   }
   return (st.ledger = ledgerOf(l));
 }
@@ -133,6 +140,7 @@ function liftLedger(dataDir, v) {
   out.current = was.current || out.current;
   out.said = [...new Set([...out.said, ...was.said])];
   st.ledger = out;
+  try { const w = writer(); if (typeof w.landedRead === 'function') w.landedRead(path.join(dataDir, LEDGER), contentOf(ledgerOf(v))); } catch { }   // r6005: a ledger read again takes its fact from that read
   if (!was.current) st.key = out.current;   // nothing read this run: the file's view is in force (law A)
   try { apply({ save: false }); } catch { }   // r3770: ALWAYS the merged ledger to the readers — the price layer takes the old builds' rows back
   saveLedger();
@@ -163,7 +171,7 @@ function saveLedger() {
     // B-574d (lane lg-text-legs-3): THE STORE WRITER writes it — off the hub's loop, every byte or nothing, synced (src/store-writer.js); the ledger
     // in memory stays the truth, the latest state is written (a burst of saves is one write); a failed write is said once, as before
     const f = path.join(st.dataDir, LEDGER), led = st.ledger;
-    writer().dirty(f, { name: 'cli-model-catalog.write', makeDir: true, produce: () => JSON.stringify(led),
+    writer().dirty(f, { name: 'cli-model-catalog.write', makeDir: true, produce: () => JSON.stringify(led), keyOf: () => contentOf(led),   // r5919 (e) / r6005: unchanged ⇒ nothing written (the writer's fact)
       onWritten: (ok, e) => { if (ok) { st.saveSaid = false; return; } if (!st.saveSaid) { st.saveSaid = true; say('log', `[cli-model-catalog] the ledger could not be written (${(e && e.code) || (e && e.message) || e}) — what was read stays in force until the next start`); } } });
   } catch (e) {
     if (!st.saveSaid) { st.saveSaid = true; say('log', `[cli-model-catalog] the ledger could not be written (${(e && e.code) || (e && e.message) || e}) — what was read stays in force until the next start`); }

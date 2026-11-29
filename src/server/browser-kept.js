@@ -141,12 +141,14 @@ function create({ dataDir, keeper = null, liveKeys = () => new Set(), bindings =
   // line 964's round (r4283): the writer's owed() RUNS the producer without writing — a PEEK, never a take: marked while it runs, so the
   // producer does not mark an owed act as taken on it (a tabs save after a peek still keeps the floor)
   const owedNow = () => { try { const w = W(); if (typeof w.owed !== 'function') return null; PEEKING.add(file); try { return w.owed(file); } finally { PEEKING.delete(file); } } catch { return null; } };
+  // r5919 / r6005: «equal to the disk» is the WRITER's fact — this list tells it what its read gave (below) and hands keyOf: true
   function load() {
     if (store) return store;
     // r3585: the ONE sync read at the start, as before, answered through the family's law (held ⇒ the helper reads it again off the loop)
     let read; const owed = owedNow(); if (owed != null) read = { text: owed }; else try { read = { text: fs.readFileSync(file, 'utf8') }; } catch (error) { read = { error }; }
     const a0 = SR.storeAnswer(read, { valid: KEPT_SHAPE });
     store = K.normalizeKeptStore(hold.start(a0) === 'data' ? a0.value : null);
+    { const k = hold.held() || owed != null ? null : a0.state === 'data' ? String(read.text) : a0.state === 'missing' ? JSON.stringify(K.normalizeKeptStore(null), null, 2) : null; try { const w = W(); if (typeof w.landedRead === 'function') w.landedRead(file, k); } catch { } }   // r5919: what the start read (owed by this process: not the disk's)
     return store;
   }
   // THE SWEEP'S FAIL-CLOSED LAW (主开发 r3006, lane bl-windows), which the hold keeps: a store that could not be read — a read refused OR
@@ -168,9 +170,12 @@ function create({ dataDir, keeper = null, liveKeys = () => new Set(), bindings =
   // act's write). The producer marks the moment the writer TAKES the bytes (a tabs change after it waits its own 30 s, counted from it); a
   // write of an act's bytes that FAILS leaves the act owed at the floor again. The writer itself is unchanged (its one debounce a file)
   let actOwed = false, actTaken = false;
+  // 主开发 r5919 (A START DOES NOT WRITE WHAT IT ONLY READ): the start's sweep of a list it only read writes nothing, and a missing file
+  // stays missing until a real change. r6005: the WRITER owns «equal to the disk» (its keyOf / landedRead): what the load read is told it
+  // at the load, the bytes are the key (keyOf: true), and the producer keeps no memory
   function owe(debounceMs) {   // the list's one hand-off to the writer (store-timing's row: src/timed-sync.js browser-kept.write)
     return W().dirty(file, { name: 'browser-kept.write', mode: FILE_MODE, makeDir: true, debounceMs,
-      onWritten: (ok) => { const wasAct = actTaken; actTaken = false; if (!ok && wasAct) { actOwed = true; try { owe(SAVE_GAP_MS); } catch { } } },
+      keyOf: true, onWritten: (ok) => { const wasAct = actTaken; actTaken = false; if (!ok && wasAct) { actOwed = true; try { owe(SAVE_GAP_MS); } catch { } } },
       produce: () => { if (isHeld()) throw namedError('EHELD', 'the kept browsers\' list is held (unread or rebuilding) — nothing is written over it until it reads'); if (!PEEKING.has(file)) { actTaken = actOwed; actOwed = false; } return JSON.stringify(store, null, 2); } });
   }
   function save() {

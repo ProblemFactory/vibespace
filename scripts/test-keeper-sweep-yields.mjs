@@ -16,7 +16,8 @@
 //      start time recorded) is still closed by the CLI — one start — and ended. MUTANT: the gone-daemon judgment removed ⇒
 //      one start per record, RED.
 //   ③ L4 PROGRESS PERSISTS: the registry hands on a PIECE per write (F5 — lane lg-store-writes U5b: the keeper's hand-offs to the store writer); a keeper booted over a copy taken at a
-//      write mid-walk (a restart there) retires exactly the records that were left.
+//      write mid-walk (a restart there) retires exactly the records that were left. The records a hand-off carries are read from the
+//      keeper's memory, never by calling its producer (r6004). RED: the per-piece hand-off taken out — one write at the walk's end.
 //   ⑦ F4 THE WHOLE TURN THE CONVERSATION ENDS IN: a conversation with N leases, N child handles and N records ends at run time
 //      (the tick, past the grace): the one turn that drops its leases and reaps its handles is COUNTED — in-memory acts only
 //      (0 registry writes, 0 broadcasts, 0 child starts in it) — then its records retire one per turn.
@@ -97,10 +98,14 @@ function registry(N, { live = false, extra = [], dirMark = false } = {}) {
 }
 // lane lg-store-writes U5b (B-0248): the registry is the STORE WRITER's. A registry WRITE in this suite is the keeper's HAND-OFF of
 // the file to the writer (one save() — what the walk's batching bounds; the writer may land two hand-offs as one write, and the
-// rename is the worker's), counted at the shared writer's dirty() with the records ITS bytes hand on (the keeper's produce(), as
-// memory stood at the hand-off). A mutant copy requires through the original's path, so it hands to the same writer.
+// rename is the worker's), counted at the shared writer's dirty() with the records MEMORY holds at the hand-off — read through the
+// keeper's own seam (_reg), NEVER by calling its producer (lane lg-store-writes, the pace unit r5919 / r6004 / r6005: at bc603d1d9 the
+// producer kept ONE slot of what it handed last, and this hook's own call while a write was in flight made that write's landing record
+// the NEWER bytes as on disk — the last change answered «equal to the disk», the file kept 24 records: run bc603d1d9-20261129022028-both;
+// since r6005 the WRITER keeps what each landing carried and a producer's call changes nothing — the hook reads memory all the same).
+// A mutant copy requires through the original's path, so it hands to the same writer.
 const SWreg = require('../src/store-writer.js').storeWriter();
-const onRegistryHandOff = (file, fn) => { const key = path.resolve(file), orig = SWreg.dirty; SWreg.dirty = function (f, o) { const r = orig.apply(this, arguments); if (f === key && o && o.name === 'browser-profiles.write') { let bytes = null; try { bytes = o.produce(); } catch { } fn(bytes); } return r; }; return () => { SWreg.dirty = orig; }; };
+const onRegistryHandOff = (file, fn) => { const key = path.resolve(file), orig = SWreg.dirty; SWreg.dirty = function (f, o) { const r = orig.apply(this, arguments); if (f === key && o && o.name === 'browser-profiles.write') fn(); return r; }; return () => { SWreg.dirty = orig; }; };
 const eph = (bytes) => { try { return JSON.parse(bytes).profiles.filter((p) => p.ephemeral).length; } catch { return -1; } };
 const onDisk = (dataDir) => JSON.parse((landedU5b(), fs).readFileSync(path.join(dataDir, 'browser-profiles.json'), 'utf8')).profiles.filter((p) => p.ephemeral).length;
 
@@ -118,7 +123,7 @@ async function sweep(Km, dataDir, { how = 'reconcile', onRemoved = null, onWrite
   // F5's counters: every write of THIS registry file (lane lg-store-writes U5b: the keeper's hand-off of it to the store writer,
   // with the records its bytes hand on) and every broadcast of the list
   const storeFile = path.join(dataDir, 'browser-profiles.json'), writes = [], bcasts = [];
-  const unhook = onRegistryHandOff(storeFile, (bytes) => { writes.push({ turn, left: eph(bytes), bytes }); if (onWrite) onWrite(writes.length, writes[writes.length - 1]); });
+  const unhook = onRegistryHandOff(storeFile, () => { const reg = kref ? kref._reg() : null, bytes = reg ? JSON.stringify(reg, null, 2) : null; writes.push({ turn, left: eph(bytes), bytes }); if (onWrite) onWrite(writes.length, writes[writes.length - 1]); });   // memory at the hand-off (r6004)
   const closes = [];
   const execFileImpl = (bin, args, opts, cb) => { if (Array.isArray(args) && args[0] === 'close') { closes.push(args.join(' ')); if (closeHook) closeHook(opts); } const c = typeof opts === 'function' ? opts : cb; setImmediate(() => c(null, '{"success":true,"data":{}}', '')); return { on() { }, kill() { } }; };
   const k = Km.create({ dataDir, homeDir: ROOT, env: () => kenv, runtime: F.createBrowserRuntime({ env: kenv, execFileImpl }), liveKeys: () => new Set(), install: false, log: { log: line, warn: line, error: line, info: line }, broadcast: (m) => { if (m && m.type === 'browser-profiles-updated') bcasts.push(turn); }, tickMs: 3600e3 });
@@ -207,6 +212,14 @@ console.log('— ③ L4: progress persists — the registry hands on a PIECE per
   const left = copied == null ? -1 : onDisk(mid);
   const r = copied == null ? { removed: -1, left: -1 } : await sweep(K, mid, { how: 'boot', stallMs: 0 });
   ok(copied > 0 && left === copied && r.removed === left && r.left === 0, `a keeper booted over the registry as it stood at a write mid-walk (a restart there): ${left} records left, and its boot sweep retires exactly those ${r.removed}`, { copied, left, removed: r.removed });
+  // r6004: ③'s RED — the walk's per-piece hand-off taken out (one write at the walk's end): a restart mid-walk finds every record again
+  const onePiece = editAnchor(ksrc, '        if (Date.now() - pieceAt >= SWEEP_PIECE_MS) flush();\n', '', 'src/server/browser-keeper.js');
+  ok(onePiece !== ksrc, 'MUTANT (the per-piece hand-off taken out): the patch applies');
+  if (onePiece !== ksrc) {
+    const K1 = M.load('src/server/browser-keeper.js', onePiece, 'one-piece');
+    const s1 = await sweep(K1, registry(120), { stallMs: 5 });
+    ok(s1.removed === 120 && s1.writes === 1, `MUTANT (the per-piece hand-off taken out) is RED on the law: ${s1.writes} write for 120 removals over a walk of the same length — nothing of its progress persists before its end`, { writes: s1.writes, removed: s1.removed });
+  }
 }
 
 console.log('— ⑤ F1: a record whose conversation is carried again before its step is KEPT, nothing of it stopped');

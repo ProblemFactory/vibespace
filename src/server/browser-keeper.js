@@ -882,6 +882,14 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
   }
   let fileHost = null; // lane profile-lock-roll: the hostname the registry file was last saved under (read at load)
 
+  // 主开发 r5919 (A START DOES NOT WRITE WHAT IT ONLY READ; A STAMP RIDES ONLY A REAL CHANGE): the registry's CONTENT known on disk — what
+  // the start READ (a missing file: the empty registry with no holder; a held read, or bytes this process still owes: none), then each
+  // write that LANDED — its `host` stamp aside. A save whose content is that content writes nothing: the boot's commit of a registry it only
+  // read leaves the file as it is (a missing file stays missing), and the machine's name rides the first real change
+  // r6005: «equal to the disk» is the WRITER's fact (keyOf: the content's key below; landedRead at the load) — the producer keeps no memory
+  const diskObj = () => ({ ...reg, profiles: reg.profiles.map((x) => { if (!x || typeof x !== 'object' || !('grantUse' in x)) return x; const { grantUse: _u, ...rest } = x; return rest; }) });
+  const canonOf = (v) => (Array.isArray(v) ? v.map(canonOf) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, canonOf(v[k])])) : v);   // its keys' order aside (the load's normalizing may build them in another)
+  const regKey = (o) => { try { return JSON.stringify(canonOf({ ...o, host: undefined })); } catch { return null; } };
   function load() {
     // lane lg-store-writes U5b: a keeper made AGAIN in the same process (a suite's; the boot's legacy-adopt migration's private
     // keeper) lands what the last one still owed before it reads (a hub's boot owes nothing)… and a write still HELD past the
@@ -896,6 +904,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     if (owedText != null) read = { text: owedText };   // the writer's own bytes: whole by construction
     else { try { read = { text: fs.readFileSync(storeFile, 'utf8') }; } catch (error) { read = { error }; } }
     loadFrom(read);
+    { let k = null; if (!heldReg && owedText == null) { try { if (read.text != null) k = regKey(JSON.parse(read.text)); else if (read.error && read.error.code === 'ENOENT') k = regKey({ ...diskObj(), humans: humansForDisk() }); } catch { k = null; } } try { const w = writerOf(); if (typeof w.landedRead === 'function') w.landedRead(storeKey, k); } catch { } }   // r5919
     if (!heldReg) closeStaleHeldNotices();   // its read r1 (M3) / r2 (S2): a boot that READ closes a held notice a previous run left open — after the load returned
   }
   /** the load over one read's answer (the boot's, or the read again's — the remainder of B-f276, 主开发 00:38Z): a read that FAILED, or
@@ -992,7 +1001,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
       const W = writerOf();
       // must 1's class (主开发 2026-11-19 22:38Z): the bytes are made AT the write — a write queued before the hold came back (a
       // read again whose load threw) refuses while held (EHELD), never the EMPTY registry over the held file
-      W.dirty(storeKey, { name: 'browser-profiles.write', rank: 0, mode: FILE_MODE, makeDir: true, produce: () => { if (heldReg) throw Object.assign(new Error(`${STORE_FILE} is held (its read failed) — nothing is written over it until it reads`), { code: 'EHELD' }); return JSON.stringify({ ...reg, profiles: reg.profiles.map((x) => { if (!x || typeof x !== 'object' || !('grantUse' in x)) return x; const { grantUse: _u, ...rest } = x; return rest; }) }, null, 2); },
+      W.dirty(storeKey, { name: 'browser-profiles.write', rank: 0, mode: FILE_MODE, makeDir: true, produce: () => { if (heldReg) throw Object.assign(new Error(`${STORE_FILE} is held (its read failed) — nothing is written over it until it reads`), { code: 'EHELD' }); return JSON.stringify(diskObj(), null, 2); }, keyOf: () => regKey(diskObj()),   // r5919: equal to the disk (its host stamp aside) ⇒ nothing to write
         onWritten: (ok, e) => { if (!ok) log.warn?.(`[browser] could not write ${STORE_FILE}: ${(e && (e.code || e.message)) || 'an error'} — kept in memory, the store writer retries`); } });
       W.durable(storeKey).catch(() => { });
       dirty = false; return true;

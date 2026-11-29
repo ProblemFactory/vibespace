@@ -313,7 +313,19 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
    *  at a stop), `allowEmpty` (an empty file is a valid state of it), `makeDir` (channel-store-off-loop cure r1: the ONE
    *  store that may make its missing parent directory — a new account's people.json; any other store whose directory is
    *  gone fails its write ENOENT, said, as before). */
-  function dirty(file, { name, produce, debounceMs, mode, onWritten, rank, allowEmpty, makeDir, rotateAt, urgent = false, exclusive, ownOnly } = {}) {
+  // ── 主开发 r6005 (the pace unit): «EQUAL TO THE DISK» IS A FACT ABOUT BYTES THAT LANDED — and the WRITER owns it. A store that
+  // writes nothing when its state is what is on disk hands `keyOf` (a function making its content's key now — its stamps aside; or
+  // `true`: the bytes are the key) and tells what its READ gave (`landedRead`: the key of the file's content; a missing file its empty
+  // default's; a held read none). At each job the writer makes the key with the bytes, in the same turn: equal to what LANDED ⇒ nothing
+  // is written (settled); else the key rides THAT job and its landing records exactly it; a write that FAILED records nothing. The
+  // producer has no memory: a second call of it from anywhere (owed(), a census, a suite) changes nothing
+  function keyNow(s, bytes) {
+    if (!s.keyOf) return undefined;
+    try { const k = s.keyOf === true ? (typeof bytes === 'string' ? bytes : null) : s.keyOf(); return k == null ? null : String(k); } catch { return null; }
+  }
+  /** what a READ of `file` gave (its content's key; null: not known — the next change writes): the store's load, and its read again */
+  function landedRead(file, key) { const s = store(file); s.landedKey = key == null ? null : String(key); }
+  function dirty(file, { name, produce, debounceMs, mode, onWritten, rank, allowEmpty, makeDir, rotateAt, urgent = false, exclusive, ownOnly, keyOf } = {}) {
     const s = store(file);
     // B-f276 1b (主开发 r809, THE MISSING LAW): `exclusive: true` — its store read the file MISSING: its whole writes are EXCLUSIVE creates
     // until one lands; `false` — its store holds the file (it took in the one that appeared): writes rename again. A file that APPEARED
@@ -322,6 +334,7 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
     // only over the file it made itself, every append opens only that file (the thread checks the file's own numbers); `false` — its
     // store read the file (took in the one that appeared): writes go as any store's again
     if (ownOnly !== undefined) s.ownOnly = !!ownOnly;
+    if (keyOf !== undefined) s.keyOf = keyOf === true || typeof keyOf === 'function' ? keyOf : null;   // 主开发 r6005: what makes its content's key (true: the bytes are the key)
     // r5999 (e): `exclusive: 'again'` — its store took the file in and then found it GONE again: the writer's appeared mark is cleared
     // AND the next whole write is an exclusive create once more (a file that reappears before it is never written over)
     if (exclusive === false) { s.exclusive = false; if (!s.ownOnly) s.appeared = null; } else if (exclusive === 'again') { s.exclusive = true; if (!s.ownOnly) s.appeared = null; } else if (exclusive) s.exclusive = true;
@@ -405,7 +418,10 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
       const bytes = s.produce();
       if (bytes === LATER) { s.dirty = true; s.dirtySince = since; s.later = true; if (s.waiters.length) { s.urgentNext = true; s.urgentNextSince = us; } schedule(); return; }   // still OWED (an exit's flush writes it; stats say it) but not due until its store dirties it again   // B-dfa4 cut 3: NOT READY — nothing written, nothing settled: its waiters wait for the write its store asks for when ready
       if (bytes === null) { settled(s, s.writingVersion); return; }   // equal to the disk: nothing to write — ONLY null says so (round 3, smaller 4: undefined is a failed write, said)
+      const key = keyNow(s, bytes);
+      if (key != null && key === s.landedKey) { settled(s, s.writingVersion); return; }   // r6005: its content is what LANDED (or what its read gave) — nothing to write
       p = partsOf(bytes, { allowEmpty: s.allowEmpty, verify });
+      if (key !== undefined) p.landKey = key;   // r6005: the key rides THIS job — its landing records exactly it
     } catch (e) { fail(s, since, e); return; }
     const to = laneOf(p);
     if (!p.rewrite) s.lane = to.name; if (p.append) s.appends = true;   // round wgxur2rci (4): a rewrite leaves its append store's lane guess
@@ -424,7 +440,7 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
     if (cls) l.lastCls = cls;   // r5851 (1): the class of the job handed to THIS lane's thread (a write, not a pick)
     if (l.mainOnly || !startWorker(l)) { const wp = mainParts(s, p, since); if (wp) writeHere(s, wp, since); return; }
     const id = ++seq;
-    l.inflight = { id, name: s.file, since, startedAt: now(), size: p.size, append: p.append || !!p.rewrite, rewrite: !!p.rewrite, as: p.as || null };   // line 42: a rewrite keeps the store an append store (its pace, never unlinked as a forgotten whole file)
+    l.inflight = { id, name: s.file, since, startedAt: now(), size: p.size, append: p.append || !!p.rewrite, rewrite: !!p.rewrite, as: p.as || null, land: p.landKey };   // r6005: the key this job carried   // line 42: a rewrite keeps the store an append store (its pace, never unlinked as a forgotten whole file)
     l.posted++;
     LC.inc('writes');   // loop-day-report M5: a write handed to the writer thread
     const msg = { ev: 'write', id, file: s.file, tmp: `${s.file}.tmp-${process.pid}-w`, mode: s.mode, makeDir: !!s.makeDir, rotateAt: s.rotateAt || 0, append: p.append, exclusive: !!s.exclusive, ownOnly: !!s.ownOnly, own: s.own || null, rewrite: p.rewrite || null, folder: folderMsg(s) };   // B-f276 1b's exclusive create, 1c's own-only fields and line 42's rewrite ride every job of a lane (a piece's too; a rewrite is never in pieces)
@@ -495,7 +511,7 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
     const f = l.inflight; l.inflight = null;
     const s = stores.get(f.name);
     if (m.dropped) say(`[store-write] ${s ? s.name : path.basename(f.name)}: the temp of an earlier write that never finished could not be closed (${m.dropped}) — it was removed`);
-    if (s) finish(s, m.err, m.ms, f.size, f.since, false, f.append, null, f.as);
+    if (s) finish(s, m.err, m.ms, f.size, f.since, false, f.append, null, f.as, f.land);
     if (s && s.forgotten && !m.err && !f.append) { postUnlink(l, s); return; }   // forgotten while its write flew: the file it renamed goes again
     if (s && s.forgotten) stores.delete(f.name);
     schedule();
@@ -508,8 +524,9 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
     l.posted++;
     try { l.worker.postMessage({ ev: 'unlink', id, file: s.file }); } catch { l.inflight = null; l.posted--; stores.delete(s.file); schedule(); }
   }
-  function finish(s, err, ms, size, since, onMain = false, append = false, waitedBy = null, as = null) {
-    if (err) { fail(s, since, err); return; }
+  function finish(s, err, ms, size, since, onMain = false, append = false, waitedBy = null, as = null, land = undefined) {
+    if (err) { fail(s, since, err); return; }   // r6005: a write that FAILED records nothing
+    if (land !== undefined) s.landedKey = land;   // r6005: A LANDING RECORDS WHAT THAT WRITE CARRIED — never what was handed last
     if (s.exclusive && !append) s.exclusive = false;   // B-f276 1b: its first whole write landed — the file is its store's own now
     s.failures = 0; s.failedAt = null; s.lastEndAt = now(); if (!append) s.bytes = size; s.writes++; s.bytesWritten += size; s.lastMs = ms; s.maxMs = Math.max(s.maxMs, ms);
     if (!onMain) LC.max('writeMaxMs', ms);   // loop-day-report M5: the hour's longest write on the writer thread
@@ -688,7 +705,7 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
       if (job.folderDev || job.folderFound) folderReply(s.dir, job.folderDev || null, job.folderFound || null);   // r5999 (d) / (f): handed back, as the thread's — one table read, never one a write
       if (r && r.own) s.own = r.own;   // B-f276 1c: the numbers of the file this own-only store made
       if (r && r.noSync) noSyncSeen(s, r.noSync);   // r5010: its sync the file system does not do — landed, said once
-      finish(s, null, now() - t0, p.size, since, true, p.append);
+      finish(s, null, now() - t0, p.size, since, true, p.append, null, null, p.landKey);
       return true;
     } catch (e) { if (e && e.own) s.own = e.own; if (!p.append) { try { fs.unlinkSync(tmp); } catch { } } fail(s, since, e); return false; }   // r2593 (2): a FIRST own-only append that made the file and then failed hands its numbers to the store's cell here too
   }
@@ -725,7 +742,7 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
     if (f.unlink) { if (s && s.forgotten) stores.delete(f.name); return true; }
     if (s) { const o = jobOwn(l); if (o) s.own = o; }   // the file its store made, known BEFORE the job's answer is read: the next write of it (the other lane, in this call) is not refused as not its own
     if (s && Atomics.load(S, 2) !== 2 && Atomics.load(S, 3) > 0) noSyncSeen(s, jobErrorCode(l));   // r5010: a LANDED job's no-sync code rides the same cells
-    if (s) finish(s, Atomics.load(S, 2) === 2 ? { code: jobErrorCode(l) } : null, now() - f.startedAt, f.size, f.since, false, f.append, waitedBy, f.as);
+    if (s) finish(s, Atomics.load(S, 2) === 2 ? { code: jobErrorCode(l) } : null, now() - f.startedAt, f.size, f.since, false, f.append, waitedBy, f.as, f.land);
     if (s && s.forgotten && !f.append && Atomics.load(S, 2) !== 2) postUnlink(l, s);   // forgotten while it flew: gone again — on the thread
     return true;
   }
@@ -780,7 +797,10 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
         const bytes = s.produce({ sync: true });   // B-dfa4 cut 3: a synchronous flush (close, the exit, a suite) — a store makes its bytes in this turn
         if (bytes === LATER) { s.dirty = true; s.dirtySince = since; s.later = true; left.push({ name: s.name, file: s.file, why: 'its bytes were not ready' }); return; }
         if (bytes === null) { settled(s, s.writingVersion); return; }
+        const key = keyNow(s, bytes);
+        if (key != null && key === s.landedKey) { settled(s, s.writingVersion); return; }   // r6005: what LANDED is this — nothing to write
         p = partsOf(bytes, { allowEmpty: s.allowEmpty, verify });
+        if (key !== undefined) p.landKey = key;
       }
       catch (e) { fail(s, since, e); left.push({ name: s.name, file: s.file, why: `its bytes could not be made (${(e && e.message) || e})` }); return; }
       land(s, p, since);
@@ -963,7 +983,7 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
    *  on at its bound: a caller that would wait on it again asks first and refuses at once (its next try after the job settles) */
   // laneHeld is LANE-WIDE (r5209, a should): another store's job held on the same lane refuses this file's landing at once too
   const laneHeld = (file) => { const s = stores.get(file); const l = s && s.lane === 'A' ? LA : LW; return !!(l && l.inflight && l.heldBy && l.heldBy === l.inflight); };   // round 6's amend: waits that ended by their poll, not the write's end
-  return { LATER, noteRead, onFolder, foldersRefused, folderFact, dirty, durable, whenDurable, afterLanding, owed, whyNotDurable, flushSync, flushDeadline, laneHeld, noteSignal, beginExit, exitFlush, exitStartedAt, startKeeper, forget, pending, stats, waits, mode, modes, verifyByRef: verifyByRefOn, stop, graceMs, durableMs, _now: now };   // durableMs: the bound a durable() waits by default (B-0248: the desktops' doors and points read it)
+  return { LATER, landedRead, noteRead, onFolder, foldersRefused, folderFact, dirty, durable, whenDurable, afterLanding, owed, whyNotDurable, flushSync, flushDeadline, laneHeld, noteSignal, beginExit, exitFlush, exitStartedAt, startKeeper, forget, pending, stats, waits, mode, modes, verifyByRef: verifyByRefOn, stop, graceMs, durableMs, _now: now };   // durableMs: the bound a durable() waits by default (B-0248: the desktops' doors and points read it)
 }
 
 /** THE process's writer (one thread, one queue for every store) */

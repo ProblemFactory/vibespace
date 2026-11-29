@@ -100,7 +100,11 @@ class PortForwardManager {
     const a = SR.storeAnswer(read, { valid: PF_SHAPE });
     this._state = this._hold.start(a) === 'data' ? a.value : { forwards: [] };
     if (!Array.isArray(this._state.forwards)) this._state.forwards = [];
-    this._asked = a.state === 'data' && !this._hold.held() ? JSON.stringify(this._state, null, 2) : null;   // B-574d (r4796 (b)): the bytes on disk — a save that would write them again writes nothing
+    // B-574d (r4796 (b)): the bytes on disk — a save that would write them again writes nothing. 主开发 r5919 (A START DOES NOT WRITE
+    // WHAT IT ONLY READ): a MISSING file's «on disk» is its empty default — the start's replay of an empty list writes nothing, the file
+    // stays missing until a real forward (its readers read missing as the empty list); a HELD read keeps null (nothing is written over it)
+    this._asked = this._hold.held() ? null : a.state === 'data' ? JSON.stringify(this._state, null, 2) : a.state === 'missing' ? JSON.stringify({ forwards: [] }, null, 2) : null;
+    try { const w = this._writer(); if (typeof w.landedRead === 'function') w.landedRead(this.file, this._asked); } catch { }   // r6005: what the read gave, told to the writer (its fact)
     // vscode-style NEW-port watch: sweep machines with a LIVE device link and
     // announce listeners that appeared since the last sweep (the machine's
     // first sweep is a silent baseline). Never opens a connection just to
@@ -273,9 +277,8 @@ class PortForwardManager {
     try {
       const W = this._writer(), json = JSON.stringify(this._state, null, 2);
       if (json === this._asked && !(now && W.pending(this.file))) return;   // r4827: unchanged — nothing asked (a person's act still lands what is owed)
-      W.dirty(this.file, { name: 'port-forwards.write', produce: () => {
-        const j = JSON.stringify(this._state, null, 2); this._asked = j; return j;
-      } });
+      this._asked = json;   // r6005: what is ASKED is set at the hand-off — the producer keeps no memory (a second call of it changes nothing)
+      W.dirty(this.file, { name: 'port-forwards.write', keyOf: true, produce: () => JSON.stringify(this._state, null, 2) });   // r6005: «equal to the disk» is the writer's fact
       if (now && now.bound) { const b = now.bound, dl = b.deadline != null ? b.deadline : (b.deadline = W.flushDeadline()); W.flushSync([this.file], { waitedBy: 'port-forwards.json: a machine removed (its bound shared, r5156)', deadline: dl }); return; }   // r5225: taken from THIS store's writer at its landing when still empty
       if (now) W.flushSync([this.file], { waitedBy: 'port-forwards.json: a forward changed by a person (a Ports press, a machine removed) or a service' });
     } catch (e) { this.log('port-forward persist: ' + e.message); }

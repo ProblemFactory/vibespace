@@ -244,6 +244,7 @@ function create({ accounts, userTodos, dataDir, log = () => {}, now = () => Date
   // so the grace is spent exactly once per install and a real death two
   // minutes before the upgrade still speaks.
   let since = null;
+  // r5919 / r6005: «equal to the disk» is the WRITER's fact — the record tells it what its read gave (below) and hands keyOf: contentKey
   let timer = null;
   // r3003 (d), lane hub-loop-stalls — THE STORE-READ LAW (the release: ANY failed read or torn bytes = a fresh install — the next sweep
   // re-filed every warning already filed, lost the item ids a re-login retracts, reset `since` and the measured session lengths, then
@@ -270,8 +271,15 @@ function create({ accounts, userTodos, dataDir, log = () => {}, now = () => Date
   const owedNow = () => { try { const w = W(); return typeof w.owed === 'function' ? w.owed(file) : null; } catch { return null; } };
   { let read; const owed = owedNow(); if (owed != null) read = { text: owed }; else try { read = { text: fs.readFileSync(file, 'utf-8') }; } catch (error) { read = { error }; }
     const a = SR.storeAnswer(read, { valid: isObj });
-    if (hold.start(a) === 'data') load(a.value); }
+    if (hold.start(a) === 'data') load(a.value);
+    try { const w = W(); if (typeof w.landedRead === 'function') w.landedRead(file, hold.held() || owed != null ? null : a.state === 'data' || a.state === 'missing' ? contentKey() : null); } catch { } }   // r5919: what the start read (missing: the empty default)
 
+  // 主开发 r5919 (A START DOES NOT WRITE WHAT IT ONLY READ): the record's CONTENT known on disk — as the start READ it (a missing file: none),
+  // then each write that LANDED. A sweep whose content is that content writes nothing (every start's sweep of a record it only read).
+  // `since` IS content, not a stamp to drop (r5919 (d)): it dates the install's first watch and silences deaths older than it — a start
+  // that did not persist it would let the NEXT start stamp a later one and silence a login that died in the gap (its log line false), so
+  // it is written ONCE, at the install's first sweep, and never again (it never changes after)
+  function contentKey() { return JSON.stringify({ version: 1, since, members: ledger, seen }); }
   function save() {
     // Atomic (tmp+rename): a torn ledger would either replay every warning or
     // suppress the real one — both are the exact failure this feature exists
@@ -281,7 +289,7 @@ function create({ accounts, userTodos, dataDir, log = () => {}, now = () => Date
     // delay (the page bl-loop-b/b0248-page.md, row 9). The bytes are made AT the write (the newest record); a failed write is said by the
     // writer and written again; one owed at a stop is written by the hub's exit (server.js shutdown: the writer's exitFlush)
     if (!hold.writable('a write of the login warnings record')) return;   // HELD: never over a file that could not be read
-    try { W().dirty(file, { name: 'login-expiry.write', mode: 0o600, produce: () => JSON.stringify({ version: 1, since, members: ledger, seen }, null, 2) }); }
+    try { W().dirty(file, { name: 'login-expiry.write', mode: 0o600, keyOf: contentKey, produce: () => JSON.stringify({ version: 1, since, members: ledger, seen }, null, 2) }); }
     catch (e) { log('[login-expiry] ledger write failed:', e.message); }
   }
   /** the record as memory holds it is on disk — true when written, false when the writer's write failed or passed its bound (it stays
