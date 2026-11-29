@@ -12,6 +12,8 @@
 //      a resume consumes it.
 //   ⑤ the words (src/lib/stopped-why.js): «Terminated by «name» at …» / «Terminated by hand at …»; the census of stopReason
 //      readers (a fifth unlisted reader is RED).
+//   ⑧b (主开发 r6039) a person's Terminate in the restart's window keeps the person's record; an older person's end never speaks for a
+//      later pool restart (RED today's rank); the offer counts a pool mark only for its own stop (RED today's reader)
 //   ⑧ THE POOL's RESTART's END (B-87fd, 主开发 r5961) through the REAL end road and the REAL writer: kept as a RESTART's record, never
 //      a person's, so a delivery may wake it if its resume failed (delivery-wake's rule on that record), and its row and the Resume-all
 //      offer say the pool restarted it — RED (today's shape: the end sent as a person's) a person's Terminate, refused as ended on purpose.
@@ -433,6 +435,62 @@ console.log('⑧ the pool\'s restart\'s end: a restart\'s record (B-87fd, 主开
   const ro = keptOf('cw-32-1794880000032'), howO = DW.endedHow(ro), ruleO = DW.endedRule(howO, plain);
   ok(ro.stopReason === 'ended' && ro.endedBy.kind === 'person' && howO.kind === 'person', 'RED (today\'s shape): the end sent as a person\'s keeps a person\'s Terminate', { stopReason: ro.stopReason, endedBy: ro.endedBy });
   ok(!ruleO.ok && ruleO.code === 'ended_on_purpose', 'RED (today\'s shape): …and a delivery owed to it is refused as ended on purpose', ruleO);
+}
+
+console.log('⑧b the pool\'s restart and a person\'s end (B-87fd, 主开发 r6039 (1) (3) (4))');
+{
+  const keptOf = (dir, sock) => JSON.parse(fs.readFileSync(path.join(dir, `${sock}.json.stopped`), 'utf8'));
+  // (1) a person's Terminate in the restart's window: it finds nothing live and is NOTED; the restart's read just before its reopen keeps
+  // THAT person's record for this stop (it outranks the restart's) and answers true — once; a press before the restart's end is not its
+  const CIDW = 'e2e00000-0000-4000-8000-0000000000f9';
+  const sp = session({ backendSessionId: CIDW, claudeSessionId: CIDW, sockName: 'cw-33-1794880000033', name: 'Ended in the window' });
+  active.set('sess-pw', sp);
+  const since = Date.now();
+  await ops().endConversation({ sessionId: 'sess-pw' }, { kind: 'pool', actBy: 'pool-restart' });   // the hub's end for the restart
+  const asRestart = keptOf(META, 'cw-33-1794880000033');
+  await ops().endConversation({ sessionId: 'sess-pw', backendSessionId: CIDW }, { kind: 'human', actBy: 'person@sign-in' });   // the press: nothing live
+  const o = ops(), first = await o.personEndDuring(sp, 'sess-pw', since), again = await o.personEndDuring(sp, 'sess-pw', since);
+  const asPerson = keptOf(META, 'cw-33-1794880000033');
+  ok(asRestart.stopReason === 'dead-socket-at-boot' && first === true && again === false && asPerson.stopReason === 'ended' && asPerson.endedBy.kind === 'person',
+    '(r6039 (1)) a person\'s Terminate that found the conversation gone (the hub had ended it for its restart) is noted; the restart\'s read before its reopen keeps THAT person\'s record for this stop, once', { asRestart: asRestart.stopReason, first, again, asPerson: { stopReason: asPerson.stopReason, endedBy: asPerson.endedBy } });
+  const later = await ops().personEndDuring(sp, 'sess-pw', Date.now() + 1000);
+  ok(later === false, '…and a press older than the restart\'s own end does not speak for it (nothing noted since)', later);
+  // (3) AN OLDER PERSON's END DOES NOT SPEAK FOR A LATER RESTART: a person ended it once and nothing used that record up; the conversation
+  // ran again and the pool's restart ended it later — the restart's record is the one kept for that stop (a newer person's end still wins)
+  const brSrc = fs.readFileSync(path.join(REPO, 'src/server/boot-restore.js'), 'utf8');
+  const mk2 = (Mx, meta) => Mx.create({ rootDir: ROOT, PORT: 0, BUFFERS_DIR: BUF, META_DIR: meta, SOCKETS_DIR: SOCK, DTACH_CMD: 'dtach', NODE_CMD: process.execPath, CHAT_WRAPPER: '',
+    activeSessions: new Map(), sessionCounterRef: { value: 0 }, attachToDtach: () => { }, setupSessionPty: () => { }, readSessionMeta: () => ({}), writeSessionMeta: () => { }, deleteSessionMeta: () => { },
+    broadcastToSession: () => { }, broadcastActiveSessions: () => { }, refreshWebuiPids: () => { }, sbNoteServerOp: () => { }, getHosts: () => null, getDialBridge: () => null, getExitProxy: () => null, note: () => { } });
+  const CIDP = 'e2e00000-0000-4000-8000-0000000000fa', CIDN = 'e2e00000-0000-4000-8000-0000000000fb';   // the kept copies are boot-restore's MODULE state: each scene its own conversation and sockets
+  const seed = (dir, recs, cid = CIDP) => { fs.mkdirSync(dir, { recursive: true }); for (const [sock, rec] of recs) fs.writeFileSync(path.join(dir, `${sock}.json.stopped`), JSON.stringify({ backend: 'claude', backendSessionId: cid, name: 'Pool after a person', status: 'stopped', ...rec })); };
+  // the person's records name ANOTHER machine (`host`): this machine's load never asks its locate of them (ITS AGE drops an ended record
+  // whose transcript it cannot find, off the loop and during the load) — so the rank alone decides, never that drop's timing
+  const PERSON = { stoppedAt: 1000, stopReason: 'ended', endedBy: { kind: 'person', actorId: null, name: null }, host: 'h-paired-1' };
+  const POOL = { stoppedAt: 9000, stopReason: 'dead-socket-at-boot', endedBy: { kind: 'restart', actorId: 'pool-restart', name: null } };
+  const M6 = path.join(ROOT, 'meta6'), M7 = path.join(ROOT, 'meta7'), M8 = path.join(ROOT, 'meta8');
+  seed(M6, [['cw-34-1794880000034', PERSON], ['cw-35-1794880000035', POOL]]);
+  seed(M7, [['cw-34-1794880000034', PERSON], ['cw-35-1794880000035', POOL]]);
+  seed(M8, [['cw-36-1794880000036', { ...PERSON, stoppedAt: 9500 }], ['cw-37-1794880000037', POOL]], CIDN);
+  const rowP = async (Mx, dir, cid = CIDP) => ((await mk2(Mx, dir).stoppedSessions()).find((r) => r.backendSessionId === cid) || {});
+  const won = await rowP(BR, M6), newerPerson = await rowP(BR, M8, CIDN);
+  ok(won.stopReason === 'dead-socket-at-boot' && !!won.endedBy && won.endedBy.kind === 'restart' && newerPerson.stopReason === 'ended',
+    '(r6039 (3)) an OLDER person\'s end does not speak for a LATER pool restart: the restart\'s record is kept for that stop — and a person\'s end newer than the restart still wins', { won: { stopReason: won.stopReason, endedBy: won.endedBy }, newerPerson: newerPerson.stopReason });
+  const OUT = 'const outranks = (a, b) => endRank(a) > endRank(b) && !(poolStop(b) && newerStop(b, a));';
+  const MUTP = mutantCopies('pool-rank', REPO).load('src/server/boot-restore.js', anchored(brSrc, OUT, 'const outranks = (a, b) => endRank(a) > endRank(b);', 'person-outranks-pool'), 'person-outranks-pool');
+  const lost = await rowP(MUTP, M7);
+  ok(lost.stopReason === 'ended', 'RED (today\'s rank): the older person\'s end outranks the later restart — «terminated by hand» for an end the pool made', { stopReason: lost.stopReason });
+  // (4) THE OFFER COUNTS A MARK ONLY FOR ITS OWN STOP: a row with no stop reason of its own carrying a pool mark (an older stop's) is not
+  // counted «restarted by their pool», as the reason's own reader would not count it a restart
+  const swSrc = fs.readFileSync(path.join(REPO, 'src/lib/stopped-why.js'), 'utf8');
+  const SWn = await import(path.join(REPO, 'src/lib/stopped-why.js'));
+  const noReason = [{ backend: 'claude', backendSessionId: 'x10', status: 'stopped', stoppedAt: 300, endedBy: { kind: 'restart', actorId: 'pool-restart', name: null } }];
+  const restartRow = [{ backend: 'claude', backendSessionId: 'x11', status: 'stopped', stopReason: 'dead-socket-at-boot', stoppedAt: 400, endedBy: { kind: 'restart', actorId: 'pool-restart', name: null } }];
+  ok(SWn.stoppedByPoolFor('claude', 'x10', noReason) === false && SWn.stoppedByPoolFor('claude', 'x11', restartRow) === true,
+    '(r6039 (4)) the Resume-all offer\'s «restarted by their pool» counts a mark only on a stop with the restart\'s reason — its own stop — never a mark a row carries from another', null);
+  const NEWB = "  if (stoppedReasonFor(backend, id, rows) !== 'dead-socket-at-boot') return false;\n  const r = rowFor(rows, backend, id), was = seen.get(keyOf(backend, id));\n  const by = r ? (r.stopReason ? r.endedBy : (was && was.at && r.stoppedAt === was.at ? was.endedBy : null)) : (was && was.endedBy);\n";
+  const OLDB = "  const r = rowFor(rows, backend, id), was = seen.get(keyOf(backend, id));\n  const by = r ? r.endedBy : was && was.endedBy;\n";   // stale-pins: kept — today's reader, the RED's text (it is gone from the product on purpose)
+  const SWr = await import(mutantCopies('pool-mark', REPO).write('src/lib/stopped-why.js', anchored(swSrc, NEWB, OLDB, 'mark-of-any-stop'), 'mark-of-any-stop'));
+  ok(SWr.stoppedByPoolFor('claude', 'x10', noReason) === true, 'RED (today\'s reader): the mark a row carries from another stop is counted «restarted by their pool»', null);
 }
 
 console.log('⑤ the words and the census of stopReason readers');

@@ -49,8 +49,11 @@ export function stoppedReasonFor(backend, id, rows) {
  *  server was down». The row's own record, else the remembered one. */
 export function stoppedByPoolFor(backend, id, rows) {
   if (!id) return false;
+  // (主开发 r6039 (4)) the mark of THIS stop only, as the reason's own reader takes it (stoppedReasonFor): a stopped row with the restart's
+  // reason, its own mark — else the remembered one only when it belongs to this stop (its time)
+  if (stoppedReasonFor(backend, id, rows) !== 'dead-socket-at-boot') return false;
   const r = rowFor(rows, backend, id), was = seen.get(keyOf(backend, id));
-  const by = r ? r.endedBy : was && was.endedBy;
+  const by = r ? (r.stopReason ? r.endedBy : (was && was.at && r.stoppedAt === was.at ? was.endedBy : null)) : (was && was.endedBy);
   return !!(by && typeof by === 'object' && by.kind === 'restart');
 }
 export function stoppedWhyFor(backend, id, rows) {

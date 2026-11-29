@@ -4079,6 +4079,7 @@ function restartRoadNow() { try { return getRestartRoad(); } catch { return null
  *  carry it wrote, or null */
 function carryRestartTo(poolId, t, to, now = Date.now()) {
   const k = String(t.backendSessionId || ''); if (!k || !to) return null;
+  for (const M of [_crossPlacementOwed, _crossLinesOwed]) for (const [k2, v] of M) if (now - (Number(v && v.at) || 0) > CROSS_CARRY_MS) M.delete(k2);   // (r6039 (7)) swept by age at this write too
   const c = _crossPlacementOwed.get(k);
   if (c && c.poolId === poolId && c.to === to) return null;
   const mine = { poolId, to, at: now, fromSid: t.serverId, ...(t.model ? { model: t.model } : {}), restart: true };
@@ -4104,6 +4105,7 @@ function sendColdRestart(poolId, affected, now = Date.now()) {
       if (!av || !av.ok) { const code = (av && av.why) || 'refused'; out.waits.push({ serverId: t.serverId, why: code }); restartWait(poolId, t, s, RESTART_WAIT_OF[code] || 'waitsOther', code); continue; }
       try { page.send(JSON.stringify({ type: 'pool-auto-switched', poolId, affected: [t] })); } catch { try { spendGuard.release({ hold: av.hold }); } catch { } out.waits.push({ serverId: t.serverId, why: 'page-send-failed' }); continue; }
       s._heldRestartAskedAt = now;   // the stamp: one road, never both, never twice
+      if (typeof t.go === 'function' && t.go() === false) console.warn(`[pool] restart ${poolId}/${t.serverId}: its page was asked but its move could not be made (the re-point failed)`);   // (r6039 (2)) a cross move is made at its road's go
       carryRestartTo(poolId, t, landsOn, now);   // its resume lands on the member it is charged on (r5961 (c))
       try { spendGuard.note({ reason: 'pool-restart', session: s, identity, hold: av.hold }); } catch { }
       restartLine(poolId, t, s, 'restarted');   // owed to the resumed conversation: said only when the page's restart made it
@@ -4135,22 +4137,27 @@ function sendColdRestart(poolId, affected, now = Date.now()) {
 async function hubStart(poolId, t, road, identity) {
   // WHAT WAS DECIDED WHEN THE PLACE WAS TAKEN IS JUDGED AGAIN HERE (主开发 r5915): a conversation that ended by itself, or that a page
   // restarted, while this place waited is not this restart's any more — nothing done, nothing counted; the member is read again now
+  // (主开发 r6039 (2)) every wait tells the move that handed it (`t.waited`: a cross move undoes what it made and restores its caller's record)
+  const waited = (why) => { try { if (typeof t.waited === 'function') t.waited(why); } catch { } };
   const s = activeSessions.get(t.serverId);
-  if (!s) return { ok: false, why: 'it ended (or a page restarted it) before its place came' };
-  if (t.backendSessionId && [...activeSessions].some(([id, x]) => id !== t.serverId && x && require('../claude-lock-capture.js').addressableId(x) === t.backendSessionId)) return { ok: false, why: 'a page restarted it before its place came' };   // the conversation's ONE addressing reader
-  if (t.backendSessionId && require('../claude-lock-capture.js').addressableId(s) !== t.backendSessionId) return { ok: false, why: 'its window now holds another conversation (a clear or a fork)' };   // (r5961 (a)) never the person's CURRENT conversation
+  if (!s) { waited('gone'); return { ok: false, why: 'it ended (or a page restarted it) before its place came' }; }
+  if (t.backendSessionId && [...activeSessions].some(([id, x]) => id !== t.serverId && x && require('../claude-lock-capture.js').addressableId(x) === t.backendSessionId)) { waited('a page restarted it'); return { ok: false, why: 'a page restarted it before its place came' }; }   // the conversation's ONE addressing reader
+  if (t.backendSessionId && require('../claude-lock-capture.js').addressableId(s) !== t.backendSessionId) { waited('its window holds another conversation'); return { ok: false, why: 'its window now holds another conversation (a clear or a fork)' }; }   // (r5961 (a)) never the person's CURRENT conversation
   const landsNow = (t.model && t.to) ? t.to : (linkMemberOf(s) || t.to);   // a cross-provider move keeps its own target; else the pool's choice of THIS moment
   // (r5961 (c)) it LANDS where it is judged and charged: a member the pool no longer lists (nor its fallback) is caught here — nothing done
   { const listed = poolMembershipOf(poolId), fb = poolFallbackSet(accounts.get(poolId)) || new Set();
-    if (landsNow && Array.isArray(listed) && listed.length > 0 && !listed.includes(landsNow) && !fb.has(landsNow)) { try { s._heldRestartAskedAt = 0; } catch { } restartWait(poolId, Object.assign({}, t, { to: landsNow }), s, 'waitsLeft', 'left-the-pool'); return { ok: false, why: 'its member left the pool' }; } }
+    if (landsNow && Array.isArray(listed) && listed.length > 0 && !listed.includes(landsNow) && !fb.has(landsNow)) { try { s._heldRestartAskedAt = 0; } catch { } restartWait(poolId, Object.assign({}, t, { to: landsNow }), s, 'waitsLeft', 'left-the-pool'); waited('left-the-pool'); return { ok: false, why: 'its member left the pool' }; } }
   if (landsNow) identity = { key: wallKeyFor({ _accountId: landsNow, backend: t.backend || 'claude', _webuiId: t.serverId }), name: nameOf(landsNow) };
   const tl = landsNow ? { ...t, to: landsNow } : t;   // its lines name the member it is judged and charged on
   let av = null;
   try { av = spendGuard.authorize({ reason: 'pool-restart', session: s, sessionId: t.serverId, sessionName: s.name || null, identity }); } catch { av = { ok: false, why: 'guard-threw' }; }
-  if (!av || !av.ok) { const code = (av && av.why) || 'refused'; try { s._heldRestartAskedAt = 0; } catch { } restartWait(poolId, tl, s, RESTART_WAIT_OF[code] || 'waitsOther', code); return { ok: false, why: code }; }
+  if (!av || !av.ok) { const code = (av && av.why) || 'refused'; try { s._heldRestartAskedAt = 0; } catch { } restartWait(poolId, tl, s, RESTART_WAIT_OF[code] || 'waitsOther', code); waited(code); return { ok: false, why: code }; }
   const key = `${t.backend || 'claude'}:${t.backendSessionId}`;
+  // (r6039 (2)) a cross move is MADE here, at its road's go: past the judging and the count, before the end (its link, carry and words)
+  if (typeof t.go === 'function' && t.go() === false) { try { spendGuard.release({ hold: av.hold }); } catch { } try { s._heldRestartAskedAt = 0; } catch { } waited('repoint-failed'); console.log(`[pool] restart ${poolId}/${t.serverId}: its move could not be made (the re-point failed) — nothing ended, its count given back`); return { ok: false, why: 'repoint-failed' }; }
   const carried = carryRestartTo(poolId, t, landsNow);   // (r5961 (c)) its resume lands on THIS member, the one judged and charged
   let ended = false;
+  const endAt = Date.now();   // a person's end of it from here on is honoured (r6039 (1))
   try {
     await road.end({ sessionId: t.serverId, backendSessionId: t.backendSessionId }, { kind: 'pool', actBy: 'pool-restart' }, { reply: () => { } });   // kept as a RESTART's record, never a person's Terminate (r5961)
     // what this confirms (r5961 (f)): the hub's list no longer holds it — its kill sent and its entry gone (the end's own body); the program's
@@ -4159,6 +4166,18 @@ async function hubStart(poolId, t, road, identity) {
     ended = !activeSessions.has(t.serverId);
     if (!ended) throw new Error('its end could not be confirmed');
     if (restartSettleMs > 0) await new Promise((r) => setTimeout(r, restartSettleMs));   // …and a moment more, so its transcript is whole (the page's own wait)
+    // (主开发 r6039 (1)) A PERSON's TERMINATE IN THIS WINDOW IS HONOURED: it found nothing live (the hub had ended it) and answered «not found»;
+    // the end road noted it, and it is read here, just before the reopen: nothing is reopened, the person's own record is kept for this
+    // stop, the hold is RELEASED — the count is NOT TAKEN (never noted: exactly once, as no count) — and the carry and the words go
+    let byPerson = false;
+    try { byPerson = typeof road.personEnded === 'function' && (await road.personEnded(s, t.serverId, endAt)) === true; } catch { byPerson = false; }
+    if (byPerson) {
+      try { spendGuard.release({ hold: av.hold }); } catch { }
+      if (t.backendSessionId) { const k = String(t.backendSessionId); if (carried && _crossPlacementOwed.get(k) === carried) _crossPlacementOwed.delete(k); }
+      waited('ended by a person');
+      console.log(`[pool] restart ${poolId}/${t.serverId}: a person ended it while it was being restarted — not reopened; its count not taken`);
+      return { ok: false, why: 'a person ended it' };
+    }
     restartLine(poolId, tl, s, 'restarted');   // owed to the resumed conversation: said by it, once it exists
     const res = await road.reopen({ sessionKey: key, cwd: t.cwd || '', ...(t.model ? { model: t.model } : {}) }, { by: 'pool-restart' });
     if (!res || res.ok === false) throw new Error((res && (res.code || 'resume refused')) || 'resume failed');
@@ -4167,7 +4186,7 @@ async function hubStart(poolId, t, road, identity) {
     return { ok: true };
   } catch (e) {
     try { if (!ended) spendGuard.release({ hold: av.hold }); else spendGuard.note({ reason: 'pool-restart', session: s, identity, hold: av.hold }); } catch { }
-    if (!ended) { try { s._heldRestartAskedAt = 0; } catch { } if (t.backendSessionId) { _crossLinesOwed.delete(String(t.backendSessionId)); if (carried && _crossPlacementOwed.get(String(t.backendSessionId)) === carried) _crossPlacementOwed.delete(String(t.backendSessionId)); } restartLine(poolId, tl, s, 'waitsEnd'); }   // (r5961 (f)) it runs on as it was, and says so
+    if (!ended) { try { s._heldRestartAskedAt = 0; } catch { } if (t.backendSessionId) { _crossLinesOwed.delete(String(t.backendSessionId)); if (carried && _crossPlacementOwed.get(String(t.backendSessionId)) === carried) _crossPlacementOwed.delete(String(t.backendSessionId)); } restartLine(poolId, tl, s, 'waitsEnd'); waited('end-not-confirmed'); }   // (r5961 (f)) it runs on as it was, and says so; its move undone (r6039 (2))
     else restartLine(poolId, tl, s, 'notFinished');
     console.log(`[pool] restart ${poolId}/${t.serverId}: the hub's restart ${ended ? 'ended it but its resume did not answer' : 'did not end it'} — ${e && e.message}`);
     return { ok: false, why: String(e && e.message) };
@@ -8512,7 +8531,7 @@ const _crossPlacementOwed = new Map(); // backend session id → {poolId, to, at
 const CROSS_CARRY_MS = 30 * 60e3; // the carry's life = the owed line's: a restart that never came carries nothing
 /** (r3148 (6)) the backend a conversation's cold restart names — the fallback's pre-kill check asks with the SAME expression */
 function convBackend(s) { return (s && s.backend) || 'claude'; }
-function applyCrossMove(poolId, sid, s2, fromId, d, now = Date.now(), { why = 'cross-provider', record = null, quiet = false } = {}) {
+function applyCrossMove(poolId, sid, s2, fromId, d, now = Date.now(), { why = 'cross-provider', record = null, quiet = false, onWait = null } = {}) {
   const x = d && d.cross;
   if (!x || !d.to || !s2) return { moved: false, why: 'no-move' };
   // (B-d578 F2) a move onto the pool's FALLBACK PROVIDER: no link can point at a provider (its key rides the env) — nothing is
@@ -8526,30 +8545,70 @@ function applyCrossMove(poolId, sid, s2, fromId, d, now = Date.now(), { why = 'c
   const hubNo = open ? null : (!(s2.claudeSessionId || s2.backendSessionId) ? 'no-id' : hubRoadWhyNot(restartRoadNow(), s2, s2.host || null));
   if (!open && hubNo) { console.log(`[pool] cross-provider ${poolId}/${sid}: ${fromId || '?'} → ${d.to} waits — no connected page, and the hub cannot restart it now (${hubNo}); a re-point alone would switch provider silently`); return { moved: false, why: 'no-client' }; }
   const bsid = s2.claudeSessionId || s2.backendSessionId || null;
-  if (!toFallback) {
-    try { accounts.ensureSessionPoolLink(poolId, sid, d.to, { why: why === 'pin' ? 'pin' : 'cross-provider' }); }
-    catch (e) { console.warn(`[pool] cross-provider ${poolId}/${sid}: re-point failed:`, e.message); return { moved: false, why: 'repoint-failed' }; }
+  // (主开发 r6039 (2)) THE MOVE IS MADE ONLY WHEN ITS RESTART GOES. Its re-point, carry, owed line, dwell and words are `go`, run by the door
+  // when its road takes it (the page asked; the hub's start past its judging and its count, before its end). A road that waits before it
+  // leaves NOTHING moved (this answers moved: false and the caller restores its record as before); a wait after the hub's place was taken
+  // (`waited`: its start refused or judged it gone, its end not confirmed, a person's end in its window) undoes what `go` made — the link
+  // back where it was, the carry, the line and the dwell it wrote — and restores the caller's own record (`onWait`), once
+  let prevLink = null;   // where the link points before the move (its undo puts it back)
+  if (!toFallback) { try { prevLink = accounts.poolCurrentFor(poolId, sid) || null; } catch { prevLink = null; } }
+  let made = null;
+  const go = () => {
+    if (made) return true;
+    if (!toFallback) {
+      try { accounts.ensureSessionPoolLink(poolId, sid, d.to, { why: why === 'pin' ? 'pin' : 'cross-provider' }); }
+      catch (e) { console.warn(`[pool] cross-provider ${poolId}/${sid}: re-point failed:`, e.message); return false; }
+    }
+    const at = Date.now();
+    _poolSwitchAt.set(poolId + ':' + sid, at);
+    for (const k of [poolId + ':' + sid, poolId + ':' + sid + ':soft', poolId + ':' + sid + ':prio', poolId + ':' + sid + ':pin']) _warmHoldLogAt.delete(k);
+    try { recordUsageAttribution({ claudeSessionId: bsid, accountId: poolId }); } catch { }
+    const params = { pool: accounts.get(poolId)?.name || poolId, title: convName(s2, sid), from: nameOf(fromId), fromProvider: x.from, to: nameOf(d.to), toProvider: x.to, model: x.model || '—', toModel: x.toModel };
+    const fill = (tpl) => tpl.replace(/\{(\w+)\}/g, (m0, k) => (params[k] !== undefined ? String(params[k]) : m0));
+    const LINE = x.back ? (x.removed ? FB_GONE_BACK_LINE : FB_BACK_LINE) : toFallback ? i18nKey('Switched from {from} ({fromProvider}) to {to} — model {model} → {toModel}') : i18nKey('Switched from {from} ({fromProvider}) to {to} ({toProvider}) — model {model} → {toModel}');
+    const NOTE = i18nKey('Pool "{pool}": conversation "{title}" — switched from {from} ({fromProvider}) to {to} ({toProvider}), model {model} → {toModel}.');
+    const text = fill(LINE);
+    for (const M of [_crossPlacementOwed, _crossLinesOwed]) for (const [k, v] of M) if (at - v.at > CROSS_CARRY_MS) M.delete(k); // a resume that never came carries nothing and is owed nothing (swept at each move)
+    const line = bsid ? { text, i18n: { key: LINE, params }, at, fromSid: sid } : null;
+    const carry = bsid ? { poolId, to: d.to, at, fromSid: sid, ...(x.toModel ? { model: x.toModel } : {}), ...(record ? { record } : {}), ...(x.back ? { back: at } : {}) } : null;
+    if (line) _crossLinesOwed.set(String(bsid), line);
+    if (carry) _crossPlacementOwed.set(String(bsid), carry); // the RESUME starts on d.to (poolChooserForModel)
+    if (bsid && x.back) { _fbDwell.set(String(bsid), at); sweepFallbackDwell(at); }   // (F3a) NO FLAP: the pool does not move it onto the fallback again for one DWELL; (r3319 (3)) the map swept by age at each move back
+    made = { line, carry, dwell: bsid && x.back ? at : null };
+    if (!quiet) serverNotice(`pool-cross-${poolId}-${sid}-${at}`, fill(NOTE), { level: 1, i18n: { key: NOTE, params } });   // r5810: a notice never says a restart the door has not made — the door's own line says what it did
+    console.log(`[pool] cross-provider switch ${poolId}/${sid}: ${fromId || '?'} (${x.fromId}) → ${d.to} (${x.toId}), model ${x.model || '?'} → ${x.toModel} (${why})`);
+    closeCrossAsksFor(poolId, sid, 'moved');
+    // (lane pool-provider-latents, q-055 M1) the device's sealed orders follow NOW, not at the next tick: the moved link leaves
+    // the old provider's `linkPaths` — the only field an older daemon reads — before a server-down window can open
+    try { if (capsOf((accounts.get(poolId) || {}).backend).sealedOrders) pushSealedOrders(poolId).catch(() => { }); } catch { }
+    return true;
+  };
+  let waitedOnce = false;
+  const waited = (whyWait) => {
+    if (waitedOnce) return; waitedOnce = true;
+    let linkWord = 'nothing re-pointed';
+    if (made) {
+      if (toFallback) linkWord = 'nothing re-pointed (a provider has no link)';
+      else if (!prevLink) linkWord = `its link stays on ${d.to} (it had none to go back to)`;
+      else { try { if (prevLink !== d.to && accounts.poolCurrentFor(poolId, sid) === d.to) accounts.ensureSessionPoolLink(poolId, sid, prevLink, { why: 'cross-provider' }); linkWord = `its link back on ${prevLink}`; } catch (e) { linkWord = `its link could not go back (${e.message}) — it stays on ${d.to}`; } }
+      if (bsid) {
+        const k = String(bsid);
+        if (made.carry && _crossPlacementOwed.get(k) === made.carry) _crossPlacementOwed.delete(k);
+        if (made.line && _crossLinesOwed.get(k) === made.line) _crossLinesOwed.delete(k);
+        if (made.dwell && _fbDwell.get(k) === made.dwell) _fbDwell.delete(k);
+      }
+    }
+    console.log(`[pool] cross-provider ${poolId}/${sid}: ${fromId || '?'} → ${d.to} — its restart waits (${whyWait}): ${made ? `the move is undone — ${linkWord}, nothing carried` : 'nothing re-pointed'}`);
+    if (typeof onWait === 'function') { try { onWait(whyWait); } catch { } }
+  };
+  const r = sendColdRestart(poolId, [{ serverId: sid, backend: convBackend(s2), backendSessionId: bsid, cwd: s2.cwd || null, name: s2.name || null, host: s2.host || null, model: x.toModel, to: d.to, go, waited }], now);
+  if (!r.sent) {
+    const w = (r.waits[0] || {}).why || 'in-flight';
+    console.log(`[pool] cross-provider ${poolId}/${sid}: ${fromId || '?'} → ${d.to} waits — its restart could not be asked now (${w}); nothing re-pointed`);
+    return { moved: false, why: w };
   }
-  _poolSwitchAt.set(poolId + ':' + sid, now);
-  for (const k of [poolId + ':' + sid, poolId + ':' + sid + ':soft', poolId + ':' + sid + ':prio', poolId + ':' + sid + ':pin']) _warmHoldLogAt.delete(k);
-  try { recordUsageAttribution({ claudeSessionId: bsid, accountId: poolId }); } catch { }
-  const params = { pool: accounts.get(poolId)?.name || poolId, title: convName(s2, sid), from: nameOf(fromId), fromProvider: x.from, to: nameOf(d.to), toProvider: x.to, model: x.model || '—', toModel: x.toModel };
-  const fill = (tpl) => tpl.replace(/\{(\w+)\}/g, (m0, k) => (params[k] !== undefined ? String(params[k]) : m0));
-  const LINE = x.back ? (x.removed ? FB_GONE_BACK_LINE : FB_BACK_LINE) : toFallback ? i18nKey('Switched from {from} ({fromProvider}) to {to} — model {model} → {toModel}') : i18nKey('Switched from {from} ({fromProvider}) to {to} ({toProvider}) — model {model} → {toModel}');
-  const NOTE = i18nKey('Pool "{pool}": conversation "{title}" — switched from {from} ({fromProvider}) to {to} ({toProvider}), model {model} → {toModel}.');
-  const text = fill(LINE);
-  if (bsid) _crossLinesOwed.set(String(bsid), { text, i18n: { key: LINE, params }, at: now, fromSid: sid });
-  for (const M of [_crossPlacementOwed, _crossLinesOwed]) for (const [k, v] of M) if (now - v.at > CROSS_CARRY_MS) M.delete(k); // a resume that never came carries nothing and is owed nothing (swept at each move)
-  if (bsid) _crossPlacementOwed.set(String(bsid), { poolId, to: d.to, at: now, fromSid: sid, ...(x.toModel ? { model: x.toModel } : {}), ...(record ? { record } : {}), ...(x.back ? { back: now } : {}) }); // the RESUME starts on d.to (poolChooserForModel)
-  if (bsid && x.back) { _fbDwell.set(String(bsid), now); sweepFallbackDwell(now); }   // (F3a) NO FLAP: the pool does not move it onto the fallback again for one DWELL; (r3319 (3)) the map swept by age at each move back
-  if (!quiet) serverNotice(`pool-cross-${poolId}-${sid}-${now}`, fill(NOTE), { level: 1, i18n: { key: NOTE, params } });   // r5810: a notice never says a restart the door has not made — the door's own line says what it did
-  console.log(`[pool] cross-provider switch ${poolId}/${sid}: ${fromId || '?'} (${x.fromId}) → ${d.to} (${x.toId}), model ${x.model || '?'} → ${x.toModel} (${why})`);
-  sendColdRestart(poolId, [{ serverId: sid, backend: convBackend(s2), backendSessionId: bsid, cwd: s2.cwd || null, name: s2.name || null, host: s2.host || null, model: x.toModel, to: d.to }], now);
-  closeCrossAsksFor(poolId, sid, 'moved');
-  // (lane pool-provider-latents, q-055 M1) the device's sealed orders follow NOW, not at the next tick: the moved link leaves
-  // the old provider's `linkPaths` — the only field an older daemon reads — before a server-down window can open
-  try { if (capsOf((accounts.get(poolId) || {}).backend).sealedOrders) pushSealedOrders(poolId).catch(() => { }); } catch { }
-  return { moved: true, why: null };
+  if (!made) console.log(`[pool] cross-provider ${poolId}/${sid}: ${fromId || '?'} → ${d.to} — its restart has its place in the hub's line; the move is made when it goes`);
+  return { moved: true, why: null, ...(made ? {} : { pending: true }) };
 }
 /** The owed line, once, into the conversation resumed under the same backend id (any server id but the one it left). */
 function feedOwedCrossLine(sid, s2) {
@@ -8683,7 +8742,7 @@ function pumpFallbackMoves(now = Date.now()) {
   if (!started.length) return Promise.resolve([]);
   return Promise.all(started).then((done) => {
     const by = new Map();
-    for (const { e, r } of done) { if (!r || !r.moved || !/^pv-/.test(String(e.to))) continue; const k = e.poolId + ' ' + e.to; by.set(k, { poolId: e.poolId, to: e.to, n: ((by.get(k) || {}).n || 0) + 1 }); }   // (a move back says itself in its conversation's line)
+    for (const { e, r } of done) { if (!r || !r.moved || r.pending || !/^pv-/.test(String(e.to))) continue;   /* (r6039 (2)) a move whose hub restart has not gone yet is no move made: its own line says it */ const k = e.poolId + ' ' + e.to; by.set(k, { poolId: e.poolId, to: e.to, n: ((by.get(k) || {}).n || 0) + 1 }); }   // (a move back says itself in its conversation's line)
     for (const x of by.values()) {
       const params = { pool: accounts.get(x.poolId)?.name || x.poolId, n: x.n, provider: nameOf(x.to) };
       const KEY = x.n === 1 ? i18nKey('Pool "{pool}": 1 conversation moved to {provider} — every member is out.') : i18nKey('Pool "{pool}": {n} conversations moved to {provider} — every member is out.');
@@ -8739,7 +8798,9 @@ async function executeFallbackMove(e, now = Date.now()) {
   const s3 = activeSessions.get(e.sid);
   if (!j2.d || !s3) { clearFallbackRecord(j.s2); console.log(`[pool] fallback ${e.poolId}/${e.sid}: judged again after its record landed — not moved (${j2.why || 'gone'})`); return { moved: false, why: j2.why || 'gone' }; }
   if (inTurnOf(s3)) { clearFallbackRecord(s3); _fbInFlight.delete(e.sid); queueFallbackMove(e.poolId, e.sid, e.to, e.by, now); return { moved: false, why: 'in-turn' }; }   // a turn began meanwhile: it waits for the stop
-  const r = applyCrossMove(e.poolId, e.sid, s3, j2.curFor, j2.d, Date.now(), { why: 'fallback', record, quiet: true });
+  // (r6039 (2)) a hub restart that waits AFTER this answered: the record cleared as on a move not made — never half-moved
+  const onWait = () => { clearFallbackRecord(s3); _fbMovedRecently.delete(String(e.sid)); const w = _fbLanding.get(String(s3.claudeSessionId || s3.backendSessionId || '')); if (w) w.done('unseen'); };
+  const r = applyCrossMove(e.poolId, e.sid, s3, j2.curFor, j2.d, Date.now(), { why: 'fallback', record, quiet: true, onWait });
   if (!r.moved) clearFallbackRecord(s3);   // (r2939 (1)) no record left on a conversation that did not move (no client)
   else { endFallbackEpisode(e.sid); noteFallbackMoveMade(e.sid, e.to); if (e.by === 'person') r.landing = awaitFallbackLanding(s3.claudeSessionId || s3.backendSessionId, e.sid); }   // (r3041 MUST) a press's slot waits for the LANDING
   return r;
@@ -8906,7 +8967,9 @@ async function executeFallbackBack(e, now = Date.now()) {
   s3._poolFallback = back;
   const pv = poolProviderOf(a);
   const d = { to, cross: { from: providerLabel(pv(held)), fromId: held, to: providerLabel(pv(to)), toId: providerKey(pv(to)), model: rec.toModel || null, toModel: rec.fromModel || null, fallbackOnly: false, back: true, removed: removed2 } };
-  const r = applyCrossMove(e.poolId, e.sid, s3, held, d, Date.now(), { why: 'fallback-back', quiet: true });
+  // (r6039 (2)) a hub restart that waits AFTER this answered: the record as it was (no `back`) — never half-moved
+  const onWait = () => { s3._poolFallback = rec; Promise.resolve().then(() => writeFallbackRecord(s3, rec)).catch(() => { }); _fbMovedRecently.delete(String(e.sid)); const w = _fbLanding.get(String(s3.claudeSessionId || s3.backendSessionId || '')); if (w) w.done('unseen'); };
+  const r = applyCrossMove(e.poolId, e.sid, s3, held, d, Date.now(), { why: 'fallback-back', quiet: true, onWait });
   if (!r.moved) { s3._poolFallback = rec; try { await writeFallbackRecord(s3, rec); } catch { } }   // a restart that could not be made (no page open): the record as it was — never half-moved
   if (r.moved) noteFallbackMoveMade(e.sid, to);   // (r4204) a move BACK is a move made too: a stale page's «Move to» on it is never «already»
   if (r.moved && e.by === 'person') r.landing = awaitFallbackLanding(s3.claudeSessionId || s3.backendSessionId, e.sid);   // a press's slot waits for the LANDING (its resumed conversation is seen)

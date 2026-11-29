@@ -523,10 +523,14 @@ const newerStop = (a, b) => (msOf(a.stoppedAt) - msOf(b.stoppedAt) || msOf(a.cre
 // its stale dead socket never turns it back into «a restart ended it»; it leaves with the kept copy only at a turn that RAN well
 // (consumeKeptOf) or by the stopped list's live check — never at the create (主开发's ruling 2026-11-19 03:17Z)
 const endRank = (m) => (m && m.stopReason === STOP_ENDED ? 1 : 0);
+// …EXCEPT THE POOL's RESTART of a LATER stop (B-87fd, 主开发 r6039 (3)): its record is written at the hub's end of a LIVE session, so the
+// conversation ran again after that older end — an older person's end never speaks for the stop the pool made
+const poolStop = (m) => !!(m && m.endedBy && typeof m.endedBy === 'object' && m.endedBy.kind === 'restart');
+const outranks = (a, b) => endRank(a) > endRank(b) && !(poolStop(b) && newerStop(b, a));
 function keepStopped(sockFile, meta, id) {
   const k = keptKey(sockFile, meta, id), was = keptStopped.get(k);
   if (was && was.sockFile !== sockFile) {
-    if (endRank(was.meta) > endRank(meta) || (endRank(was.meta) === endRank(meta) && newerStop(was.meta, meta))) { unlinkKept(sockFile, keptFile(sockFile)); return sockFile; }
+    if (outranks(was.meta, meta) || (endRank(was.meta) === endRank(meta) && newerStop(was.meta, meta))) { unlinkKept(sockFile, keptFile(sockFile)); return sockFile; }
     unlinkKept(was.sockFile, keptFile(was.sockFile));
     keptStopped.set(k, { sockFile, meta, id });
     return was.sockFile;

@@ -180,6 +180,17 @@ function limitChoices({ accounts = null } = {}) {
 }
 
 /** The five verbs (+ the status read) over a deps getter — `D()` below is that getter's answer at each call. */
+// B-87fd (主开发 r6039 (1)): A PERSON's END, NOTED WITH ITS TIME. Between the hub's end for a pool's restart and its reopen the
+// conversation is gone, so a person's Terminate answers «not found» (and one that lands just before the hub's end ends it itself); each
+// is NOTED here — module-wide, as every ops instance's end road shares it — and the restart reads it just before its reopen
+// (personEndDuring): a person's end at or after the hub's own ⇒ nothing is reopened, and the person's record is kept for that stop
+const _goneEnds = new Map();   // backend conversation id → { at, endedBy } — swept by age at each note, at most 256
+const GONE_END_MS = 10 * 60e3;
+function noteGoneEnd(id, endedBy, now = Date.now()) {
+  for (const [k, v] of _goneEnds) if (now - v.at > GONE_END_MS) _goneEnds.delete(k);
+  _goneEnds.set(String(id), { at: now, endedBy });
+  while (_goneEnds.size > 256) _goneEnds.delete(_goneEnds.keys().next().value);
+}
 function opsOver(getDeps) {
   const D = () => getDeps() || {};
 
@@ -391,7 +402,21 @@ function opsOver(getDeps) {
     const before = eid ? await beforeOf(eid) : null;
     const r = await D().endSession(target, { reply: reply || (() => { }), actBy: SPEC.actByOf(by), endTree: endTree === true });
     await keepEndedAfter(before, by);
+    // (r6039 (1)) a person's end, live or not, is noted with its time for a pool's restart whose window it falls in
+    const endedId = (target && target.backendSessionId) || (before && before.meta ? (before.meta.claudeSessionId || before.meta.backendSessionId) : null);
+    if (endedId && !(by && by.kind === 'pool')) noteGoneEnd(endedId, endedByOf(by));
     return r;
+  }
+  /** (r6039 (1)) did a person's end reach this conversation while it was gone, at or after `since`? Then THAT person's record is kept for
+   *  this stop (from the session the restart ended; an end outranks the restart's record) and the answer is true — the note used up;
+   *  else false. → Promise<boolean> */
+  async function personEndDuring(s, id, since) {
+    const k = s ? String(s.claudeSessionId || s.backendSessionId || '') : '';
+    const e = k ? _goneEnds.get(k) : null;
+    if (!e || !(e.at >= since)) return false;
+    _goneEnds.delete(k);
+    if (s.sockName && typeof D().keepEnded === 'function') { try { await D().keepEnded(s.sockName, keptMetaOf(s, id), e.endedBy, null); } catch { } }
+    return true;
   }
 
   /** INVITE INTO AN AGENT GROUP — the groups engine's invite, the inviter `by.cid` (a member of the group, as for its own
@@ -425,7 +450,7 @@ function opsOver(getDeps) {
     const g = D().spendGuard;
     try { return g && typeof g.overageFor === 'function' ? g.overageFor(memberId) : null; } catch { return null; }
   }
-  return { conversationStatus, openConversation, renameConversation, bindConversation, bindLanded, settleBirthGroups, endConversation, inviteToGroup, tasksUnread, pinConversation, memberOverage };
+  return { conversationStatus, openConversation, renameConversation, bindConversation, bindLanded, settleBirthGroups, endConversation, personEndDuring, inviteToGroup, tasksUnread, pinConversation, memberOverage };
 }
 const sharedOps = opsOver(() => shared);
 /** ws-handler's own instance: its parts first, the provided ones (the task store, the spend guard…) behind them. */
