@@ -19,7 +19,19 @@
 // (`tickMs`, the wiring's) sends them.
 const crypto = require('crypto');
 const fs = require('fs');
-const { writeJsonAtomic } = require('../channel-store.js'); // the ONE atomic data/*.json writer
+const FC = require('../fd-close.js');
+// B-574d (主开发 r5834 — the row's next unit after a person's sign-ins: a person's TAUGHT WORDS): THE SUGGESTION LEDGER IS A SYNCED
+// REPLACE through the tree's one door (src/fd-close.js renameSynced) — the release renamed an UNSYNCED temp over it (channel-store.js
+// writeJsonAtomic): after a power cut it could come back empty or torn (then held, a dismissed word proposed again once it is set
+// aside). The bytes are the release's (`_`-prefixed keys dropped, one space), owner-only; a write, sync, close or rename that FAILS is
+// the ledger's failed write — said, as before; the change stays in memory and the next landing carries it —, the temp removed, the
+// OLD ledger standing; only a file system with no sync at all lands, said once a run. SYNCHRONOUS BY THE RATE RULE (r4758): every
+// write follows a person's act — an add or a dismissal (a card, the settings list, the For-you item) — or a person's dictation, whose
+// suggestion is made at most once an hour a conversation (TEACH_LIMITS.proposalEveryMs), or the hold's lift: never a cadence
+const RUNTIME_KEYS = (k, v) => (k.startsWith('_') ? undefined : v);
+function writeJsonAtomic(target, obj, say) {   // (not `file`: the sync-fs census reads a name as the module's own)
+  FC.renameSynced(`${target}.tmp-${process.pid}`, target, JSON.stringify(obj, RUNTIME_KEYS, 1), { mode: 0o600, where: 'voice-suggestions.json', say });
+}
 const SR = require('../store-read.js');
 const SRH = require('../store-read-hold.js');   // r3333 unit 3: the ledger HELD when it cannot be read
 const LEDGER_NAME = 'voice-suggestions.json';   // the ledger's base name (the wiring hands its path; the family's notice names it by this)
@@ -53,7 +65,7 @@ function create({ client, plugin, userTodos = null, now = Date.now, log = consol
   let ledger = null, ledgerHold = null, waiting = [];
   const writeLedger = (L) => {
     ledger = VM.ledgerOf(L);
-    if (ledgerFile) { try { writeJsonAtomic(ledgerFile, { v: 1, words: ledger.words }, { mode: 0o600 }); } catch (e) { log.warn?.(`[voice] the suggestion ledger was not written: ${e && e.message}`); } }
+    if (ledgerFile) { try { writeJsonAtomic(ledgerFile, { v: 1, words: ledger.words }, (w) => log.warn?.(`[voice] ${w}`)); } catch (e) { log.warn?.(`[voice] the suggestion ledger was not written: ${e && e.message}`); } }
     return ledger;
   };
   /** → the ledger, or null while it is HELD (never «empty») */

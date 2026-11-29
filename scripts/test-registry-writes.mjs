@@ -85,6 +85,19 @@ const REGS = [
     putBack: true,
     tip: "function writeJsonAtomic(file, obj) { require('../fd-close.js').renameSynced(`${file}.${process.pid}.tmp`, file, JSON.stringify(obj, null, 2), { where: 'app-proposals.json', say: (w) => { if (!noSyncSaid) { noSyncSaid = true; console.warn(`[apps] ${w}`); } } }); }",
     rel0: 'function writeJsonAtomic(file, obj) { const tmp = `${file}.${process.pid}.tmp`; fs.writeFileSync(tmp, JSON.stringify(obj, null, 2)); fs.renameSync(tmp, file); }' },   // stale-pins: kept — the release's text: the red control's replacement, never an anchor
+  // B-574d (lane nl-journals, 主开发 r5834 — the exported unsynced writer's callers): A PERSON's TAUGHT WORDS — the voice suggestion ledger
+  // (voice-suggestions.json) through its real act: a person's ✕ on a suggestion of made-up words, their evidence consumed (ONE write)
+  { rel: 'src/server/voice-teach-engine.js', base: 'voice-suggestions.json', tag: '[voice]',
+    world: (M) => {
+      const d = scratchDir('regw-voice-' + (++worldN)), lines = [], rec = { teach: { proposals: [] } };
+      const e = M.create({ client: { connected: () => true, terms: async () => ({ added: [], skipped: [] }) }, plugin: { peek: () => rec, update: (fn) => fn(rec), settings: () => ({}) }, log: { ...quiet, warn: (...a) => lines.push(a.join(' ')) }, ledgerFile: path.join(d, 'voice-suggestions.json') });
+      return { d, file: path.join(d, 'voice-suggestions.json'), e, lines, rec };
+    },
+    act: (w, n) => { w.rec.teach = { ...w.rec.teach, proposals: [{ id: `vp-madeup-${n}`, itemId: `it-madeup-${n}`, conv: 'c-madeup', terms: [`madeupword${n}`], pick: [`madeupword${n}`], at: 1 }] }; return w.e.dismissItem(`it-madeup-${n}`); },
+    mark: (w, n) => `madeupword${n}`,
+    failed: (w, r) => !!r && r.dismissed === 1 && w.lines.some((l) => /the suggestion ledger was not written: .*EIO/.test(l)),   // the dismissal made; its ledger write said by name
+    tip: "  FC.renameSynced(`${target}.tmp-${process.pid}`, target, JSON.stringify(obj, RUNTIME_KEYS, 1), { mode: 0o600, where: 'voice-suggestions.json', say });",
+    rel0: "  require('../channel-store.js').writeJsonAtomic(target, obj, { mode: 0o600 });" },   // stale-pins: kept — the release's call: the red control's replacement, never an anchor
   { rel: 'src/server/plugin-loader.js', base: 'plugin-registry.json', tag: '[plugins]',
     world: (M) => {
       const root = scratchDir('regw-plugins-' + (++worldN)), lines = [], ids = [];
