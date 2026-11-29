@@ -32,8 +32,8 @@ const { pressBearer, ownerPageWhy } = require('../write-origin.js');
 const { serviceEnv } = require('../agent-env.js');
 
 const RUN_MS = 10 * 60 * 1000;
-const LATE_MS = 60 * 1000;
-const USE_MS = 15 * 1000;   // the choice's press: its own ceiling (every read inside it is bounded at 3 s; r5956 M3)   // after the bound: how long the slot waits for the child's known end (SIGTERM, then the starter's kill)
+const LATE_MS = 60 * 1000;   // after the bound: how long the slot waits for the child's known end (SIGTERM, then the starter's kill)
+const USE_MS = 15 * 1000;   // the choice's press: its own ceiling (every read inside it is bounded at 3 s; r5956 M3)
 const TAIL_BYTES = 4000;
 /** beyond the egress names, what a node program (npm, the CLIs) reads to trust its registry: an extra trust root (a registry
  *  mirror rides npm's own configuration file, ~/.npmrc — the npm_config_* names have a secret's shape and never pass) */
@@ -212,7 +212,13 @@ function create({ app = null, cliCmds, versionOf = versionLineOf, harnessOf = (i
     if (token.gone) return { ok: false, code: 'timed-out' };
     const link = L.decides.link, tmp = path.join(path.dirname(link), `.${path.basename(link)}.vibespace-use-${process.pid}-${now()}`);
     let made = false;
-    try { await fsp.symlink(c.target, tmp); made = true; await fsp.rename(tmp, link); } catch (e) { if (made) { try { await fsp.unlink(tmp); } catch { } } return { ok: false, code: 'swap-failed', why: (e && e.code) || 'error' }; }
+    try {
+      await fsp.symlink(c.target, tmp); made = true;
+      // r5990 (a): the press's mark read AGAIN between the new link and the rename — a press abandoned at its ceiling while the new
+      // link was being made renames nothing: its new name is removed, and the page's «nothing was changed» stays true
+      if (token.gone) { try { await fsp.unlink(tmp); } catch { } return { ok: false, code: 'timed-out' }; }
+      await fsp.rename(tmp, link);
+    } catch (e) { if (made) { try { await fsp.unlink(tmp); } catch { } } return { ok: false, code: 'swap-failed', why: (e && e.code) || 'error' }; }
     let afterPath = null; try { afterPath = await cliCmds.check(backend, { reask: true }); } catch { afterPath = null; }
     const after = P.versionIn(await versionAt(backend, afterPath));
     const runs = !!after && after === c.version;

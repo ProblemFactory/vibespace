@@ -705,6 +705,30 @@ const DOOR_SRC = read('src/server/cli-update.js');
     '(d) the choice has a slot of its own (no page reads «Updating» during a swap; an update and a second choice wait their turn by name); (e) after it every open page hears the change (cli-copies) and reads its rows again', { running: state.running, upd: upd.code, pushed: R.pushed.map((m) => m.type) });
 }
 
+console.log('— ⑬ THE FOLLOW (主开发 r5990): a press abandoned at its ceiling while its new link is being made renames nothing');
+{
+  const stallAt = async (mod) => {
+    const link = freshCopies();
+    let release = null; const gate = new Promise((r) => { release = r; });
+    let ended = null; const endP = new Promise((r) => { ended = r; });
+    const slowMake = { ...fs.promises,
+      symlink: async (t, pp) => { await gate; return fs.promises.symlink(t, pp); },   // the stall, placed at the new link's making
+      unlink: async (pp) => { const v = await fs.promises.unlink(pp); ended('unlink'); return v; },
+      rename: async (a, b) => { const v = await fs.promises.rename(a, b); ended('rename'); return v; } };
+    const R = routeOf(link, mod, { fsp: slowMake, useMs: 200, nodePath: path.join(prefixB, 'bin', 'node') });
+    const L = await R.call('GET', '/api/cli-copies', { backend: 'codex' }, PAGE);
+    const before = fs.readlinkSync(link);
+    const a = await R.call('POST', '/api/cli-copies/use', { backend: 'codex', prefix: prefixB, from: L.decides.from }, PAGE);   // answered at the ceiling
+    release(); const how = await endP;   // the stalled making finishes AFTER the page was told
+    return { a, how, same: fs.readlinkSync(link) === before, left: fs.readdirSync(path.dirname(link)) };
+  };
+  const cured = await stallAt(CU);
+  const rel = M.load('src/server/cli-update.js', anchored(DOOR_SRC, "      if (token.gone) { try { await fsp.unlink(tmp); } catch { } return { ok: false, code: 'timed-out' }; }\n", '', 'the press\'s mark read once, before the making'), 'r5990');
+  const red = await stallAt(rel);
+  ok(cured.a.code === 'timed-out' && cured.how === 'unlink' && cured.same && JSON.stringify(cured.left) === '["codex"]' && red.a.code === 'timed-out' && red.how === 'rename' && !red.same,
+    'r5990 (a): the press answered «timed-out — nothing was changed» at its ceiling while its new link was still being made: the mark is read AGAIN before the rename, so the new name is removed and nothing is renamed (the link and its folder as before); RED CONTROL (the mark read once, in a copy): the rename lands after the page was told', { cured, red: { how: red.how, same: red.same } });
+}
+
 fs.rmSync(HOME, { recursive: true, force: true });
 console.log(fail ? `${fail} FAILED (${pass} passed${skipped ? `, ${skipped} skipped` : ''})` : `ALL PASS (${pass}${skipped ? `, ${skipped} skipped` : ''})`);
 process.exit(fail ? 1 : 0);
