@@ -497,7 +497,7 @@ class MountManager {
     fs.chmodSync(path.join(binDir, 'rclone'), 0o755);
     try { fs.unlinkSync(zipPath); } catch {}
     this._rcloneAEFlag = undefined; // re-probe flags with the new binary
-    this._rcloneFlagsHelp = undefined; this._rcloneFlagsGen = (this._rcloneFlagsGen || 0) + 1; this._rcloneFlagsAsk = null; this._rcloneFlagsUnsaid = false;
+    this._rcloneFlagsHelp = undefined; this._rcloneFlagsGen = (this._rcloneFlagsGen || 0) + 1; this._rcloneFlagsAsk = null; this._rcloneFlagsUnsaid = false; this._rcloneFlagsTimeouts = 0; /* r6233: a new binary's count starts afresh */
     this._fastBinMemo = undefined;
     this._toolsGen = (this._toolsGen || 0) + 1; this._tools?.delete('rclone');   // B-323e: the kept answer was about the old binary
     if ((await this.rcloneAvailable()) === false) throw new Error('installed binary failed to run');   // no answer is no proof of failure
@@ -2947,7 +2947,10 @@ class MountManager {
 
   /** B-323e: the help text the flag checks read (`rclone help flags` + `rclone mount --help`), asked of THE STARTER
    *  (src/server/child-starter.js) — never two synchronous forks of the hub from its sweep or a mount start. Cached for the
-   *  process once both runs ANSWERED (a run that failed or timed out reads '' — as the synchronous road read it). No answer
+   *  process once both runs ANSWERED (a run that FAILED reads '' — as the synchronous road read it). 主开发 r6233 (2): a run that TIMED
+   *  OUT is no fact — nothing is kept for the process: the ask is settled with no text, the flags read off for that act only
+   *  (`_rcloneSupportsAcceptEncodingFlag` keeps no «false» while no text is kept), and the NEXT act that needs them asks again — the
+   *  one ask in flight joined, never a timer of its own; three time-outs in a row keep the empty text (a count bound). No answer
    *  (a dead or slow starter) is asked AGAIN, up to three times: the starter is replaced after its first fault and takes its old
    *  road (an async start) after its second, so the third ask is answered — never a synchronous fork. One ask at a time; an
    *  install in between (the generation) discards the old binary's answer and asks the new one. */
@@ -2958,7 +2961,13 @@ class MountManager {
       const gen = this._rcloneFlagsGen || 0, bin = this.rcloneBin(), S = require('./server/child-starter').childStarter();
       return Promise.all([['help', 'flags'], ['mount', '--help']].map((argv) => S.run(bin, argv, { timeoutMs, capture: true, maxBuffer: 4 * 1024 * 1024, env: serviceEnv(process.env), envAdd: { PATH: process.env.PATH || '' } })))
         .then((rs) => {
-          if (rs.some((r) => !r || r.unknown) || gen !== (this._rcloneFlagsGen || 0)) return false;
+          if (gen !== (this._rcloneFlagsGen || 0)) return true;   // r6233 (its fresh read): an install meanwhile — this ask is stale, settled with nothing kept (the new binary is asked by the next act: never a second ask counting one hang twice)
+          if (rs.some((r) => !r || r.unknown)) return false;
+          // r6233 (2): a run that TIMED OUT is no fact — nothing kept, the next act that needs the flags asks again; bounded by a COUNT,
+          // never a timer: after three in a row the empty text is kept for the process (as the release kept it after one) — an rclone
+          // whose help always hangs never holds every mount start and every s3 probe a whole bound (its fresh read's S1)
+          if (rs.some((r) => r.timedOut)) { this._rcloneFlagsTimeouts = (this._rcloneFlagsTimeouts || 0) + 1; if (this._rcloneFlagsTimeouts >= 3 && this._rcloneFlagsHelp === undefined) { this._rcloneFlagsHelp = rs.map((r) => (r.code === 0 && !r.timedOut ? String(r.stdout || '') : '')).join(''); console.warn('[mounts] rclone\'s help text timed out three times in a row — what it did answer is kept for this process, the version-gated flags it did not answer stay off until rclone is installed again or the hub restarts'); } return true; }
+          this._rcloneFlagsTimeouts = 0;
           if (this._rcloneFlagsHelp === undefined) this._rcloneFlagsHelp = rs.map((r) => (r.code === 0 && !r.timedOut ? String(r.stdout || '') : '')).join('');
           return true;
         }, () => false);
@@ -2986,7 +2995,7 @@ class MountManager {
     // the s3 sweep probe, the mount start). Never a synchronous fork of the hub here: a text never read (three asks with no
     // answer) leaves the version-gated flag OFF for this call — said once — and is asked again by the next road.
     if (this._rcloneFlagsHelp === undefined) {
-      if (!this._rcloneFlagsUnsaid) { this._rcloneFlagsUnsaid = true; console.warn('[mounts] rclone\'s help text was not read (the starter gave no answer) — its version-gated flags are left off until it is'); }
+      if (!this._rcloneFlagsUnsaid) { this._rcloneFlagsUnsaid = true; console.warn('[mounts] rclone\'s help text was not read (the starter gave no answer, or its run timed out) — its version-gated flags are left off until it is'); }
       return false;
     }
     return this._rcloneFlagsHelp.includes(flag);
