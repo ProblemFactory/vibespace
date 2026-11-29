@@ -103,6 +103,7 @@ import { spawn, execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { scratch, scratchHome, freePort, ONBOARDED_SOURCE, vncEnv, deadPort, CHROME_STORE, CHROME_QUIET, driverArgs, chromeNamesProgram, driverHome } from './scratch.mjs';
 import { DRIVER } from './scratch.mjs';   // the ONE sentence a driver-less skip begins with (主开发 r2095)
+import { idOf, endId, endIds, endChild, procIds } from './lib/ends-by-identity.mjs'; // 主开发 r5980: a suite signals a process only by its pid AND its start time
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import { gitEnvFrom } from './git-env.mjs';
 import { markTimedOut } from './lib/timed-out.mjs';   // a wait that runs out says so: THE ONE MARK (test-ci-gate §2p)
@@ -141,7 +142,7 @@ function cleanup() {
   for (const p of procs) { try { p.kill('SIGKILL'); } catch { } }
   // ③'s session outlives the SIGKILLed server by design (dtach master + wrapper + the fake claude's `sleep`): end every
   // process whose environment or cwd names this suite's root — the scratch reaper found them after every run (lane H verify r1)
-  for (const d of fs.readdirSync('/proc').filter((x) => /^\d+$/.test(x))) { if (Number(d) === process.pid) continue; try { const cwd = fs.readlinkSync(`/proc/${d}/cwd`); if (cwd.startsWith(ROOT + '/') || fs.readFileSync(`/proc/${d}/environ`, 'utf8').includes(ROOT + '/')) process.kill(Number(d), 'SIGKILL'); } catch { /* not ours / gone */ } }
+  endIds(procIds((d) => { const cwd = fs.readlinkSync(`/proc/${d}/cwd`); return cwd.startsWith(ROOT + '/') || fs.readFileSync(`/proc/${d}/environ`, 'utf8').includes(ROOT + '/'); }), 'SIGKILL'); // by identity (主开发 r5980)
   for (const wt of worktrees) { try { execFileSync('git', ['-C', repo, 'worktree', 'remove', '--force', wt], { stdio: 'ignore' }); } catch { } }
   fs.rmSync(ROOT, { recursive: true, force: true });
   try { fs.rmSync(fakeHome, { recursive: true, force: true }); } catch { }
@@ -158,12 +159,13 @@ function reapDaemons(sessionNames, { cwdUnder = null } = {}) {
   let pids = []; try { pids = fs.readdirSync('/proc').filter((x) => /^\d+$/.test(x)); } catch { return killed; }
   for (const pid of pids) {
     if (Number(pid) === process.pid) continue;
+    const id = idOf(pid); if (!id) continue; // its start time BEFORE the judgment (主开发 r5980)
     let envs = ''; try { envs = fs.readFileSync(`/proc/${pid}/environ`, 'utf8'); } catch { continue; }
     const m = /(?:^|\0)AGENT_BROWSER_SESSION=([^\0]*)/.exec(envs);
     // a browser the daemon started carries none of its env — it carries the cwd of whoever launched the daemon: the suite's
     // OWN worktree server (`cwdUnder`), so that is the second piece of evidence
     let cwd = ''; if (cwdUnder) { try { cwd = fs.readlinkSync(`/proc/${pid}/cwd`).replace(/ \(deleted\)$/, ''); } catch { } }
-    if ((m && sessionNames.has(m[1])) || (cwdUnder && (cwd === cwdUnder || cwd.startsWith(cwdUnder + '/')))) { try { process.kill(Number(pid), 'SIGKILL'); killed.push(Number(pid)); } catch { } }
+    if ((m && sessionNames.has(m[1])) || (cwdUnder && (cwd === cwdUnder || cwd.startsWith(cwdUnder + '/')))) { const again = idOf(pid); if (again && String(again.starttime) === String(id.starttime) && endId(id, 'SIGKILL').ok) killed.push(Number(pid)); } // …after it, and at the signal
   }
   // a SIGKILL is asynchronous: wait (bounded) until they are gone, so a dying GPU process writes nothing into a dir we remove next
   const t0 = Date.now();
@@ -204,7 +206,8 @@ async function legAttach() {
   for (const k of ['DBUS_SESSION_BUS_ADDRESS', 'DISPLAY', 'WAYLAND_DISPLAY', 'XAUTHORITY']) delete env[k]; // never the owner's bus or display
   const PNG = process.env.VIBESPACE_B1_PNG_DIR || null; if (PNG) fs.mkdirSync(PNG, { recursive: true });
   const hidden = { log() { }, warn() { }, error() { } };
-  const mine = () => { const out = []; for (const pid of fs.readdirSync('/proc').filter((x) => /^\d+$/.test(x))) { if (Number(pid) === process.pid) continue; try { const e = fs.readFileSync(`/proc/${pid}/environ`, 'utf8'); const c = fs.readFileSync(`/proc/${pid}/cmdline`, 'utf8'); if (e.includes(R9) || c.includes(R9) || e.includes(SB) || c.includes(SB)) out.push(Number(pid)); } catch { } } return out; };
+  const mineIds = () => procIds((pid) => { const e = fs.readFileSync(`/proc/${pid}/environ`, 'utf8'); const c = fs.readFileSync(`/proc/${pid}/cmdline`, 'utf8'); return e.includes(R9) || c.includes(R9) || e.includes(SB) || c.includes(SB); }); // identities (主开发 r5980)
+  const mine = () => mineIds().map((x) => x.pid);
   const alive9 = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
   const extra = [];
   // the LOCAL page: one full-viewport button that records every click (trusted or not) — never a vendor page
@@ -302,7 +305,7 @@ async function legAttach() {
       const avc = AT9.attachArgv({ profileDir: pd, quiet: [] }).argv.filter((a) => a !== '--disable-blink-features=AutomationControlled');
       const rc = await ATL9.spawnChrome({ exe: NP ? NP.program : need['google-chrome'], argv: avc, env: { ...env, ...sx }, profileDir: pd, logFile: path.join(R9, 'noac.log') });
       let wd2 = null;
-      if (rc.ok) { wd2 = await abRun(['--cdp', String(rc.port), 'eval', 'String(navigator.webdriver)'], { AGENT_BROWSER_SOCKET_DIR: path.join(SB, 'noac'), AGENT_BROWSER_SESSION: 'noac', AGENT_BROWSER_IDLE_TIMEOUT_MS: '0' }); await abRun(['close', '--all'], { AGENT_BROWSER_SOCKET_DIR: path.join(SB, 'noac'), AGENT_BROWSER_SESSION: 'noac' }); try { process.kill(rc.pid, 'SIGTERM'); } catch { } }
+      if (rc.ok) { wd2 = await abRun(['--cdp', String(rc.port), 'eval', 'String(navigator.webdriver)'], { AGENT_BROWSER_SOCKET_DIR: path.join(SB, 'noac'), AGENT_BROWSER_SESSION: 'noac', AGENT_BROWSER_IDLE_TIMEOUT_MS: '0' }); await abRun(['close', '--all'], { AGENT_BROWSER_SOCKET_DIR: path.join(SB, 'noac'), AGENT_BROWSER_SESSION: 'noac' }); endChild(rc.child, 'SIGTERM'); }
       ok(rc.ok && wd2 && /true/.test(wd2.out), `⑨ CONTROL (RED): the attach argv minus AutomationControlled ⇒ navigator.webdriver = ${wd2 && wd2.out} (the debugging port alone sets it — the flag is load-bearing)`, JSON.stringify({ rc: { ...rc, child: undefined }, wd2 }));
     }
     // THE STOP: Chrome ended by its identity, the display session with it
@@ -331,10 +334,10 @@ async function legAttach() {
     ok(false, '⑨ the attach road\'s real leg threw', e && (e.stack || e.message));
   } finally {
     try { k && k.shutdown?.(); } catch { }
-    for (const c of extra.reverse()) { try { process.kill(-c.pid, 'SIGTERM'); } catch { } try { c.kill('SIGTERM'); } catch { } }
+    for (const c of extra.reverse()) endChild(c, 'SIGTERM', { group: true }); // its own spawns, by the handle
     try { for (const r of ds.liveRecords()) await ds.stop(r.id, { why: 'test' }).catch(() => { }); ds.shutdown?.(); } catch { }
     await sleep(500);
-    for (const pid of mine()) { try { process.kill(pid, 'SIGKILL'); } catch { } }
+    endIds(mineIds(), 'SIGKILL');
     await new Promise((r) => page.close(() => r()));
     try { fs.rmSync(SB, { recursive: true, force: true }); } catch { }
   }
@@ -1044,6 +1047,7 @@ function viewer(port, q, { cookie = 'vs=1', pauseAfterOpen = false } = {}) {
  *  the fake upstream of THIS namespace (ports.json), `open` of any url (logged to opens.log — lane H reads it). */
 const FAKE_AB_SOURCE = () => `#!${process.execPath}
 const fs = require('fs'), path = require('path'), { spawn } = require('child_process');
+const PI = require(${JSON.stringify(path.join(repo, 'src', 'proc-identity.js'))}); // 主开发 r5980: the stand-in's daemon by its pid AND start time
 const st = process.env.FAKE_AB_STATE; const ns = process.env.AGENT_BROWSER_NAMESPACE || 'default';
 // verify r1 ⑦ (lane browser-windows): the version is answered BEFORE any state is touched — the keeper's own version probe
 // runs this program WITHOUT FAKE_AB_STATE, and a crash here printed node's "v24.12.0" on stderr, which the probe read as the
@@ -1053,18 +1057,18 @@ if (!st) { process.stderr.write('fake agent-browser: FAKE_AB_STATE is not set\\n
 const f = path.join(st, ns + '.json');
 const writeState = (s) => { const t = f + '.' + process.pid + '.tmp'; fs.writeFileSync(t, JSON.stringify(s)); fs.renameSync(t, f); };   // the fake's state by a temp file of its own process and a rename: no verb's read meets a torn file when two of its processes run at once (lane bl-loop-b, 主开发 r5152)
 const read = () => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return null; } };
-const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
+const alive = (s) => !!(s && PI.aliveIdentity({ pid: s.pid, starttime: s.start }));
 const out = (o) => { process.stdout.write(JSON.stringify(o) + '\\n'); };
 const argv = process.argv.slice(2).filter((x) => x !== '--pin-tab');
 const [a, b] = argv;
 const ports = JSON.parse(fs.readFileSync(path.join(st, 'ports.json'), 'utf8'));
 if (a === '--version') { console.log('agent-browser 0.38.0'); process.exit(0); }
-if (a === 'session' && b === 'info') { const s = read(); const act = !!(s && alive(s.pid)); out({ success: true, data: { active: act, namespace: ns, pid: act ? s.pid : null, session: process.env.AGENT_BROWSER_SESSION || null, socketDir: path.join(st, ns, 'run'), version: act ? '0.38.0' : null } }); process.exit(0); }
-if (a === 'open') { let s = read(); if (!(s && alive(s.pid))) { const c = spawn('sleep', ['600'], { detached: true, stdio: 'ignore' }); c.unref(); s = { pid: c.pid }; writeState(s); fs.appendFileSync(path.join(st, 'pids'), c.pid + '\\n'); } out({ success: true, data: { url: b } }); process.exit(0); }
+if (a === 'session' && b === 'info') { const s = read(); const act = alive(s); out({ success: true, data: { active: act, namespace: ns, pid: act ? s.pid : null, session: process.env.AGENT_BROWSER_SESSION || null, socketDir: path.join(st, ns, 'run'), version: act ? '0.38.0' : null } }); process.exit(0); }
+if (a === 'open') { let s = read(); if (!alive(s)) { const c = spawn('sleep', ['600'], { detached: true, stdio: 'ignore' }); c.unref(); s = { pid: c.pid, start: PI.starttimeOf(c.pid) }; writeState(s); fs.appendFileSync(path.join(st, 'pids'), c.pid + ' ' + s.start + '\\n'); } out({ success: true, data: { url: b } }); process.exit(0); }
 if (a === 'get' && b === 'cdp-url') { out({ success: true, data: { cdpUrl: 'ws://127.0.0.1:${DEAD_CDP}/devtools/browser/fake-' + ns } }); process.exit(0); }
 if (a === 'stream' && b === 'status') { fs.appendFileSync(path.join(st, 'stream.log'), JSON.stringify({ ns, session: process.env.AGENT_BROWSER_SESSION || null, profile: process.env.AGENT_BROWSER_PROFILE || null }) + '\\n'); const port = ports[ns] || null; if (!port) { out({ success: false, data: null, error: 'fake: no stream for ' + ns }); process.exit(1); } out({ success: true, data: { connected: true, enabled: true, port, screencasting: false } }); process.exit(0); }
 if (a === 'stream' && b === 'enable') { out({ success: false, data: null, error: 'Streaming is already enabled for this session' }); process.exit(1); }
-if (a === 'close' && b === '--all') { const s = read(); if (s && alive(s.pid)) { try { process.kill(s.pid, 'SIGKILL'); } catch { } } try { fs.unlinkSync(f); } catch { } out({ success: true, data: { closed: 1, failed: [], sessions: [] } }); process.exit(0); }
+if (a === 'close' && b === '--all') { const s = read(); if (s) PI.signalIdentity({ pid: s.pid, starttime: s.start }, 'SIGKILL'); try { fs.unlinkSync(f); } catch { } out({ success: true, data: { closed: 1, failed: [], sessions: [] } }); process.exit(0); }
 if (a === 'set' && b === 'viewport') { out({ success: true, data: {} }); process.exit(0); } // lane S4: the live view sizes the page to its pane (\`set viewport W H\`) — the fake answers it; its frames keep their size (the view letterboxes, as before)
 out({ success: false, error: 'fake agent-browser: unknown verb ' + process.argv.slice(2).join(' ') }); process.exit(1);
 `;
@@ -1223,13 +1227,13 @@ else await (async () => {
   ok(att.status === 200 && att.json.lease, 'attached Work', JSON.stringify(att.json).slice(0, 300));
   att = await j('POST', '/api/browser/attach', { sessionId, profile: 'Personal' });
   ok(att.status === 200 && att.json.attachments.length === 2, 'attached Personal — the session holds TWO attachments');
-  try { for (const l of fs.readFileSync(path.join(AB_STATE, 'pids'), 'utf8').trim().split('\n')) { const pid = Number(l); if (pid) procs.add({ kill: () => process.kill(pid, 'SIGKILL') }); } } catch { }
+  try { for (const l of fs.readFileSync(path.join(AB_STATE, 'pids'), 'utf8').trim().split('\n')) { const [pid, start] = l.split(' '); if (Number(pid)) procs.add({ kill: () => endId({ pid: Number(pid), starttime: start }, 'SIGKILL') }); } } catch { } // the stand-in's «pid start» lines (主开发 r5980)
   // lane L r5 F1 (b) — THE KEEPER'S FRAME: the server runs from the worktree (its checkout); every daemon its keeper
   // launched (the fake `open`'s detached child, which keeps the cwd it was started in — as the real daemon does) runs
   // in the runtime's private directory, never the checkout (r4: the server's WorkingDirectory, so a relative
   // `pdf ./data/bin/vibespace-hook.mjs` landed in the checkout)
   {
-    let dpids = []; try { dpids = fs.readFileSync(path.join(AB_STATE, 'pids'), 'utf8').trim().split('\n').map(Number).filter(Boolean); } catch { }
+    let dpids = []; try { dpids = fs.readFileSync(path.join(AB_STATE, 'pids'), 'utf8').trim().split('\n').map((l) => Number(l.split(' ')[0])).filter(Boolean); } catch { }
     const cwds = dpids.map((pid) => { try { return fs.readlinkSync(`/proc/${pid}/cwd`); } catch { return null; } });
     const wtReal = fs.realpathSync(wt);
     ok(dpids.length >= 1 && cwds.every((c) => c && c === F.runDir().dir && c !== wtReal && !c.startsWith(wtReal + '/') && !wtReal.startsWith(c + '/')), `lane L r5 F1(b): the worktree server's KEEPER launched ${dpids.length} daemon(s), each running in the private directory (${[...new Set(cwds)].join(', ')}) — never its checkout ${wtReal}`, JSON.stringify({ dpids, cwds }));
@@ -1331,7 +1335,7 @@ else await (async () => {
     await sleep(600);
     ok(rel && rel.released && /Released — the next command starts it again/.test(rel.status || '') && pidsNow() === p0 && streamAsks() === s0, 'lane P verify: a CLICK on the hollow attachment tab starts nothing — no `open` reached the binary, no stream port was asked for it, the view reads Released', JSON.stringify({ rel, opens: pidsNow() - p0, asks: streamAsks() - s0 }));
     const re = await j('POST', '/api/browser/attach', { sessionId, profile: 'Personal' });
-    try { for (const l of fs.readFileSync(path.join(AB_STATE, 'pids'), 'utf8').trim().split('\n')) { const pid = Number(l); if (pid) procs.add({ kill: () => process.kill(pid, 'SIGKILL') }); } } catch { }
+    try { for (const l of fs.readFileSync(path.join(AB_STATE, 'pids'), 'utf8').trim().split('\n')) { const [pid, start] = l.split(' '); if (Number(pid)) procs.add({ kill: () => endId({ pid: Number(pid), starttime: start }, 'SIGKILL') }); } } catch { } // the stand-in's «pid start» lines (主开发 r5980)
     const picked = await (async () => { for (let i = 0; i < 60; i++) { if (await q(`return !L.state().released && L.state().target && L.state().target.profileId === ${JSON.stringify(pers.id)} && L.state().connected`)) return true; await sleep(200); } return false; })();
     ok(re.status === 200 && pidsNow() === p0 + 1 && picked, 'lane P verify: the next command on it (an attach) starts it — ONE open — and the view picks it up by itself', JSON.stringify({ attach: re.status, opens: pidsNow() - p0 }));
   }
@@ -1571,7 +1575,7 @@ async function ephemeralLeg({ tag, mutate = false, clientPrefix = false, away = 
     return obs;
   } finally {
     // the fake browser daemons (a `sleep` each, spawned detached by the fake `open`) — every one this leg started
-    try { for (const l of fs.readFileSync(path.join(AB2, 'pids'), 'utf8').trim().split('\n')) { const pid = Number(l); if (pid) { try { process.kill(pid, 'SIGKILL'); } catch { } } } } catch { }
+    try { for (const l of fs.readFileSync(path.join(AB2, 'pids'), 'utf8').trim().split('\n')) { const [pid, start] = l.split(' '); if (Number(pid)) endId({ pid: Number(pid), starttime: start }, 'SIGKILL'); } } catch { }
     try { cdp2?.close(); } catch { }
     try { chrome2?.kill('SIGKILL'); } catch { }
     try { wsMain2?.close(); } catch { }
@@ -1581,7 +1585,7 @@ async function ephemeralLeg({ tag, mutate = false, clientPrefix = false, away = 
     try { execFileSync('pkill', ['-KILL', '-f', R2 + '/'], { stdio: 'ignore' }); } catch { /* none left */ }
     // …and every process whose ENVIRONMENT names this leg's root: a fake daemon's cmdline is a bare `sleep 600`, which the
     // pattern above never matched (the control leg leaked one per run — found by the scratch reaper's dry run, lane H verify r1)
-    for (const d of fs.readdirSync('/proc').filter((x) => /^\d+$/.test(x))) { if (Number(d) === process.pid) continue; try { if (fs.readFileSync(`/proc/${d}/environ`, 'utf8').includes(R2 + '/')) process.kill(Number(d), 'SIGKILL'); } catch { /* not ours / gone */ } }
+    endIds(procIds((d) => fs.readFileSync(`/proc/${d}/environ`, 'utf8').includes(R2 + '/')), 'SIGKILL'); // by identity (主开发 r5980)
     await up.close();
     obs.journalTail = journal2.split('\n').filter((l) => /\[browser|\[browser-trace\]|browser-live/.test(l)).slice(-12).join('\n');
   }
@@ -1650,8 +1654,9 @@ console.log('— ④ the real agent-browser: one headless chromium, the real str
     const ns = 'vs-bk-' + crypto.randomBytes(4).toString('hex');
     const pairs = [`AGENT_BROWSER_SESSION=${ns}`, `AGENT_BROWSER_NAMESPACE=${ns}`, `AGENT_BROWSER_SOCKET_DIR=${path.join(D, 'sock')}`, 'AGENT_BROWSER_IDLE_TIMEOUT_MS=60000'];
     const rt = F.createBrowserRuntime({ env, log: null });
-    const underD = () => { const out = []; for (const pid of fs.readdirSync('/proc').filter((x) => /^\d+$/.test(x))) { try { if (fs.readFileSync(`/proc/${pid}/environ`, 'utf8').includes(path.join(D, 'sock'))) out.push(Number(pid)); } catch { } } return out; };
-    const reap = () => { for (const pid of underD()) { try { process.kill(pid, 'SIGTERM'); } catch { } } };
+    const underDIds = () => procIds((pid) => fs.readFileSync(`/proc/${pid}/environ`, 'utf8').includes(path.join(D, 'sock'))); // identities (主开发 r5980)
+    const underD = () => underDIds().map((x) => x.pid);
+    const reap = () => { endIds(underDIds(), 'SIGTERM'); };
     try {
       const keeper = K.create({ dataDir: path.join(D, 'data'), homeDir: H4a, env: () => env, runtime: rt, facts: F.createBrowserFacts({ env }), log: { log() { }, warn() { }, error() { } }, install: false, tickMs: 3600e3 });
       const v = await keeper.streamPortFor({ ok: true, kind: 'ephemeral', sessionName: ns, envPairs: pairs });
@@ -1721,7 +1726,7 @@ console.log('— ④ the real agent-browser: one headless chromium, the real str
         await rt.closeAll(null, { extraEnv: S.pairsToEnv(pairs) }).catch(() => { });
         keeper.shutdown();
         await sleep(400);
-        for (const pid of fs.readdirSync('/proc').filter((x) => /^\d+$/.test(x))) { try { const e = fs.readFileSync(`/proc/${pid}/environ`, 'utf8'); const c = fs.readFileSync(`/proc/${pid}/cmdline`, 'utf8'); if (e.includes(D) || c.includes(D)) process.kill(Number(pid), 'SIGKILL'); } catch { } }
+        endIds(procIds((pid) => { const e = fs.readFileSync(`/proc/${pid}/environ`, 'utf8'); const c = fs.readFileSync(`/proc/${pid}/cmdline`, 'utf8'); return e.includes(D) || c.includes(D); }), 'SIGKILL'); // by identity (主开发 r5980)
       }
     };
     const r = await run(K0, 'fix');

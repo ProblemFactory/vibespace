@@ -46,6 +46,7 @@ import crypto from 'node:crypto';
 import { spawn, execFileSync, execFile } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { scratch, scratchHome, freePort, ONBOARDED_SOURCE, vncEnv, endRootedProcesses, CHROME_STORE, CHROME_QUIET, driverArgs } from './scratch.mjs';
+import { idOf, endId, endIds, procIds } from './lib/ends-by-identity.mjs'; // 主开发 r5980: a suite signals a process only by its pid AND its start time
 import { DRIVER } from './scratch.mjs';   // the ONE sentence a driver-less skip begins with (主开发 r2095)
 import { gitEnvFrom } from './git-env.mjs';
 const VNC_ENV = await vncEnv(); // per-run singleton-Desktop display + port (never :7/5901 — test-architecture §57)
@@ -94,7 +95,7 @@ function cleanup() {
   try { endRootedProcesses(ROOT); } catch { }
   try { endRootedProcesses(HOME); } catch { }
   // the REAL daemons + their Chromes: their environ names the scratch HOME / their cwd the worktree (the binary scrubs AGENT_BROWSER_* from Chrome — lane H verify r3)
-  for (const d of fs.readdirSync('/proc').filter((x) => /^\d+$/.test(x))) { if (Number(d) === process.pid) continue; try { const e = fs.readFileSync(`/proc/${d}/environ`, 'utf8'); const c = fs.readFileSync(`/proc/${d}/cmdline`, 'utf8'); if (e.includes(ROOT + '/') || e.includes(HOME + '/') || e.includes('HOME=' + HOME + '\0') || c.includes(ROOT + '/') || c.includes(HOME + '/')) process.kill(Number(d), 'SIGKILL'); } catch { } }
+  endIds(procIds((d) => { const e = fs.readFileSync(`/proc/${d}/environ`, 'utf8'); const c = fs.readFileSync(`/proc/${d}/cmdline`, 'utf8'); return e.includes(ROOT + '/') || e.includes(HOME + '/') || e.includes('HOME=' + HOME + '\0') || c.includes(ROOT + '/') || c.includes(HOME + '/'); }), 'SIGKILL'); // by identity (主开发 r5980): the start read before and after the judgment, and at the signal
   if (wt) { try { execFileSync('git', ['-C', repo, 'worktree', 'remove', '--force', wt], { stdio: 'ignore', env: gitEnvFrom(process.env) }); } catch { } }
   try { fs.rmSync(ROOT, { recursive: true, force: true }); } catch { }
   try { fs.rmSync(HOME, { recursive: true, force: true }); } catch { }
@@ -112,12 +113,15 @@ const legProcs = () => {
   let ds = []; try { ds = fs.readdirSync('/proc').filter((x) => /^\d+$/.test(x)); } catch { return out; }
   for (const d of ds) {
     if (ancestors.has(Number(d))) continue;
+    const id = idOf(d); // its start time, read BEFORE the judgment (主开发 r5980)
+    if (!id) continue;
     try {
       const e = fs.readFileSync(`/proc/${d}/environ`, 'utf8'), c = fs.readFileSync(`/proc/${d}/cmdline`, 'utf8');
       let cwd = ''; try { cwd = fs.readlinkSync(`/proc/${d}/cwd`); } catch { }
       if (!(e.includes(ROOT + '/') || e.includes(HOME + '/') || e.includes('HOME=' + HOME + '\0') || c.includes(ROOT + '/') || c.includes(HOME + '/') || under(cwd))) continue;
       let comm = '?'; try { comm = fs.readFileSync(`/proc/${d}/comm`, 'utf8').trim(); } catch { }
-      out.push({ pid: Number(d), comm });
+      const again = idOf(d); if (!again || String(again.starttime) !== String(id.starttime)) continue; // …and after it: the process judged
+      out.push({ pid: Number(d), comm, id });
     } catch { }
   }
   return out;
@@ -128,7 +132,7 @@ async function endLeg() {
   const ended = new Map(), t0 = Date.now(); let empty = 0;
   while (Date.now() - t0 < 10000 && empty < 2) {
     const found = legProcs();
-    if (!found.length) empty++; else { empty = 0; for (const f of found) { ended.set(f.pid, f.comm); try { process.kill(f.pid, 'SIGKILL'); } catch { } } }
+    if (!found.length) empty++; else { empty = 0; for (const f of found) { ended.set(f.pid, f.comm); endId(f.id, 'SIGKILL'); } }
     await sleep(250);
   }
   const left = legProcs();

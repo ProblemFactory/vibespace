@@ -1,0 +1,101 @@
+// THE KILL LAW IN A SUITE (主开发 r5980; B-346d's reading, find E): A SUITE SIGNALS A PROCESS ONLY BY ITS PID AND ITS START TIME,
+// READ AGAIN AT THE SIGNAL — no exception for a teardown. The integrator's box rows run suites as the user of a real hub: a pid a
+// suite recorded, that ended and came back as another process, can be ANY process of that user (a hub, its browsers, a
+// conversation). So a suite never hands process.kill a bare pid. Three roads, each proven by src/proc-identity.js (the product's
+// own: identity = {pid, starttime (field 22), bootId}; signalIdentity re-reads the start at the signal and signals nothing else):
+//   · endChild(child, sig, {group})  — a ChildProcess the suite spawned and STILL HOLDS: the handle is the identity (an unreaped
+//     child's pid is never reused; once its 'exit' is in, the pid is not ours and nothing is signalled). {group}: its own process
+//     group (-pid), which exists while its leader is unreaped;
+//   · procIds(judge) / endIds(ids, sig) — processes FOUND by a scan (their cwd, environ or argv name the suite's own root): the
+//     start time is read BEFORE the judgment and again AFTER it (a process kept only when both agree), and again at the signal;
+//   · endId({pid, starttime}, sig) — a RECORD that carries its start time (a keeper's record, a stand-in's own state file that
+//     wrote it at its birth). A pid with no start time is never signalled: «unknown-identity», said once by proc-identity.
+// scratch.mjs's own rooted ends (endRootedProcesses, endDaemonsOf, endDaemonsAndWait) keep their names and judgments and signal
+// by the same identity since this law (their start read before the judgment, again at the signal).
+// Test: scripts/test-pid-identity.mjs (the stand-in of a recycled pid, never signalled; the census of the real-driver suites).
+import fs from 'node:fs';
+import { createRequire } from 'node:module';
+const require = createRequire(import.meta.url);
+export const PI = require('../../src/proc-identity.js');
+
+/** The identity of `pid` NOW (its start time read off /proc) — or null (gone, or no /proc). */
+export const idOf = (pid) => PI.identityOf(Number(pid));
+
+/** Signal a recorded identity — only while it is still that very process. → {ok, target?, why?} */
+export function endId(id, signal = 'SIGKILL', { group = false } = {}) {
+  if (!id || !Number.isInteger(Number(id.pid))) return { ok: false, why: 'unknown-identity' };
+  return PI.signalIdentity({ ...id, pid: Number(id.pid) }, signal, { group });
+}
+export const endIds = (ids, signal = 'SIGKILL', opts = {}) => (ids || []).map((id) => endId(id, signal, opts)).filter((r) => r.ok).map((r) => r.target);
+
+/** A ChildProcess this suite spawned and still holds — signalled through what the handle proves (see the head). */
+export function endChild(child, signal = 'SIGKILL', { group = false } = {}) {
+  if (!child || !Number.isInteger(child.pid) || child.exitCode !== null || child.signalCode !== null) return { ok: false, why: 'gone' };
+  if (group) { try { process.kill(-child.pid, signal); return { ok: true, target: -child.pid }; } catch { /* leads no group: the child alone */ } }
+  try { return child.kill(signal) ? { ok: true, target: child.pid } : { ok: false, why: 'gone' }; } catch { return { ok: false, why: 'gone' }; }
+}
+
+/** The processes a scan finds — `judge(pid)` true — as identities: the start read before the judgment and after it must agree. */
+export function procIds(judge, { procRoot = '/proc', self = process.pid } = {}) {
+  const out = [];
+  let names = []; try { names = fs.readdirSync(procRoot); } catch { return out; }
+  for (const d of names) {
+    if (!/^\d+$/.test(d)) continue;
+    const pid = Number(d);
+    if (pid === self) continue;
+    const before = idOf(pid);
+    if (!before) continue;
+    let mine = false; try { mine = !!judge(pid); } catch { mine = false; }
+    if (!mine) continue;
+    const after = idOf(pid);
+    if (after && String(after.starttime) === String(before.starttime)) out.push(before);
+  }
+  return out;
+}
+
+
+// ── THE CENSUS OF THE LAW (test-pid-identity reads it; its rule lives here, out of the suites' own text) ──
+// THE RING: a suite that starts the REAL agent-browser driver (it names the driver door: DRIVER from ./scratch.mjs, the runner's
+// driver variable, or the product's binary resolver). In the ring no site of the law's class stands. OUTSIDE THE RING (主开发 r5993):
+// a RATCHET, never a sweep — each suite's count of the law's class is held in scripts/fixtures/kill-law-debt.json and may only fall;
+// a site above its suite's count is RED (a new one), a suite below it is RED until its row is lowered (cured when next touched).
+// THE LAW'S CLASS: process.kill(<a number>, <a signal but 0>) — a pid the suite read from a file, a listing, a port or a record.
+// NOT the class: a signal through a child handle the suite holds (`child.kill(…)`, or `process.kill(±child.pid, …)` where `child`
+// is bound in that file to a spawn / fork / execFile / exec call: the handle's own pid, unreaped while the handle has no exit),
+// an existence probe (signal 0), or the identity ends (endId / endIds / endChild here, scratch.mjs's rooted ends).
+export const REAL_DRIVER_RE = new RegExp(["\\{[^}]*\\bDRIVER\\b[^}]*\\} from '\\./scratch\\.mjs'", 'VS_AGENT_BROWSER' + '_BIN', 'binary' + 'Resolver\\('].join('|'));
+const KILL_RE = /process\.kill\(\s*([^,()]+(?:\([^()]*\))?[^,()]*)\s*,\s*([^)]+)\)/g;
+const SPAWNED_RE = /\b(\w+)\s*=\s*(?:await\s+)?(?:[\w.]+\.)?(?:spawn|fork|execFile|exec)\s*\(/g;
+/** The signal sites of one file's text: [{ text, cls: 'number' | 'handle' }] (signal 0 is no site). PURE. */
+export function signalSites(text) {
+  const t = String(text), spawned = new Set([...t.matchAll(SPAWNED_RE)].map((m) => m[1])), out = [];
+  for (const m of t.matchAll(KILL_RE)) {
+    if (m[2].trim() === '0') continue;
+    const a = m[1].replace(/\s+/g, '').replace(/^-/, ''), h = /^(\w+)\.pid$/.exec(a);
+    out.push({ text: m[0].slice(0, 80), cls: h && spawned.has(h[1]) ? 'handle' : 'number' });
+  }
+  return out;
+}
+/** The census over `files` ([[rel, text]]) against `debt` ({rel: count}): → { ring, ringSites, counts, over, under }. PURE. */
+export function killLawCensus(files, debt = {}) {
+  const out = { ring: [], ringSites: [], counts: {}, over: [], under: [] };
+  for (const [rel, text] of files) {
+    const n = signalSites(text).filter((s) => s.cls === 'number');
+    if (REAL_DRIVER_RE.test(text)) { out.ring.push(rel); for (const s of n) out.ringSites.push(`${rel}: ${s.text}`); continue; }
+    if (n.length) out.counts[rel] = n.length;
+    const held = Number(debt[rel] || 0);
+    if (n.length > held) out.over.push(`${rel}: ${n.length} > ${held} (${n.map((s) => s.text).slice(0, 2).join(' · ')})`);
+    else if (n.length < held) out.under.push(`${rel}: ${n.length} < ${held} — lower its row`);
+  }
+  for (const rel of Object.keys(debt)) if (!files.some(([f]) => f === rel)) out.under.push(`${rel}: no such suite — drop its row`);
+  return out;
+}
+/** The census's planted texts (its controls): a ring suite with a bare signal to a recorded pid, the same through endId. The driver
+ *  door's import is BUILT here, never written whole: a closure reader of the gate follows an import spelled in any text (string too). */
+const DOOR_IMPORT = 'import { DRIVER } fr' + "om './scr" + "atch.mjs';\n";
+export const PLANTED = Object.freeze({
+  ringBare: DOOR_IMPORT + "try { process.kill(rec.pid, 'SIGKILL'); } catch { }\n",
+  ringCured: DOOR_IMPORT + "endId({ pid: rec.pid, starttime: rec.starttime }, 'SIGKILL');\ntry { process.kill(rec.pid, 0); } catch { }\n",
+  outsideNew: "const pid = Number(fs.readFileSync(f, 'utf8'));\nprocess.kill(pid, 'SIGTERM');\n",
+  outsideHandle: "const c = spawn('sleep', ['9']);\nprocess.kill(c.pid, 'SIGTERM');\nc.kill('SIGKILL');\n",
+});

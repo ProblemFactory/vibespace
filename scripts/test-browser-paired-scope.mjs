@@ -30,6 +30,7 @@ import http from 'node:http';
 import { spawn, execFile, execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { scratch, freePort, CHROME_QUIET, CHROME_STORE, endDaemonsAndWait, DRIVER, driverHome } from './scratch.mjs';
+import { endId } from './lib/ends-by-identity.mjs'; // 主开发 r5980: a suite signals a process only by its pid AND its start time
 import { agentdBundle } from './agentd-bundle.mjs';
 import { checker } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
@@ -78,7 +79,7 @@ function endMine() {
     if (!rooted) try { const env = fs.readFileSync(`/proc/${pid}/environ`, 'utf8').split('\0'); rooted = ['HOME', 'XDG_RUNTIME_DIR', 'TMPDIR', 'VIBESPACE_AGENTD_ROOT', 'AGENT_BROWSER_SOCKET_DIR'].some((k) => ours((env.find((kv) => kv.startsWith(k + '=')) || '').slice(k.length + 1))); } catch { /* gone */ }
     if (!rooted) continue;
     const s2 = statOf(pid); if (!s2 || s2.st !== s1.st) continue;
-    try { process.kill(pid, 'SIGKILL'); hit.push(`${pid}:${s1.st}`); } catch { /* gone */ }
+    if (endId({ pid, starttime: s1.st }, 'SIGKILL').ok) hit.push(`${pid}:${s1.st}`); // its start, read again at the signal
   }
   return hit;
 }

@@ -41,6 +41,7 @@ import { execFile } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { scratch, driverArgs } from './scratch.mjs';
 import { DRIVER } from './scratch.mjs';   // the ONE sentence a driver-less skip begins with (主开发 r2095)
+import { endIds, procIds } from './lib/ends-by-identity.mjs'; // 主开发 r5980: a suite signals a process only by its pid AND its start time
 const require = createRequire(import.meta.url);
 const landedU5b = () => { try { require('../src/store-writer.js').storeWriter().flushSync(); } catch { } };   // lane lg-store-writes U5b: browser-profiles.json is the store writer's — a read or a fixture write of the FILE lands what the writer owes first (the release's order)
 const REPO = new URL('..', import.meta.url).pathname;
@@ -70,10 +71,11 @@ fs.writeFileSync(path.join(KH, '.agent-browser', 'config.json'), JSON.stringify(
 const kenv = { ...BASE_ENV, HOME: KH, XDG_RUNTIME_DIR: KXD };
 const quiet = { log() { }, warn() { }, error() { } };
 /** The processes THIS run started, found by what they name (our scratch roots) — never anybody else's. */
-const mine = () => fs.readdirSync('/proc').filter((x) => /^\d+$/.test(x)).map(Number).filter((pid) => { if (pid === process.pid) return false; try { const e = fs.readFileSync(`/proc/${pid}/environ`, 'utf8'); const c = fs.readFileSync(`/proc/${pid}/cmdline`, 'utf8'); return e.includes(ROOT) || e.includes(KXD) || c.includes(ROOT) || c.includes(KXD); } catch { return false; } });
+const mineIds = () => procIds((pid) => { const e = fs.readFileSync(`/proc/${pid}/environ`, 'utf8'); const c = fs.readFileSync(`/proc/${pid}/cmdline`, 'utf8'); return e.includes(ROOT) || e.includes(KXD) || c.includes(ROOT) || c.includes(KXD); }); // identities (主开发 r5980): the start read before and after the judgment
+const mine = () => mineIds().map((x) => x.pid);
 const sleepSync = (ms) => { try { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms); } catch { /* none */ } };
 function cleanup() {
-  for (const pid of mine()) { try { process.kill(pid, 'SIGKILL'); } catch { /* gone */ } }
+  endIds(mineIds(), 'SIGKILL');
   for (let i = 0; i < 5; i++) { sleepSync(i ? 250 : 400); try { fs.rmSync(ROOT, { recursive: true, force: true }); fs.rmSync(KXD, { recursive: true, force: true }); } catch { /* retry */ } if (!fs.existsSync(ROOT) && !fs.existsSync(KXD)) break; }
   if (fs.existsSync(ROOT) || fs.existsSync(KXD)) console.error(`  ! scratch ${ROOT} / ${KXD} could not be removed`);
 }
@@ -528,7 +530,7 @@ else await (async () => {
       const singletons = (dir) => ['SingletonLock', 'SingletonSocket', 'SingletonCookie'].filter((n) => { try { fs.lstatSync(path.join(dir, n)); return true; } catch { return false; } });
       const readLock = (dir) => { try { return fs.readlinkSync(path.join(dir, 'SingletonLock')); } catch { return null; } };
       /** The pod died: the daemon AND every Chrome process on the directory, SIGKILLed (no stop() ran) — then waited out. */
-      const killBrowser = async (prof) => { const rec = k._reg().browsers[prof.id]; const pids = new Set([rec && rec.pid].filter(Boolean)); for (const pid of fs.readdirSync('/proc').filter((x) => /^\d+$/.test(x))) { try { if (fs.readFileSync(`/proc/${pid}/cmdline`, 'utf8').replace(/\0/g, ' ').includes(`--user-data-dir=${prof.dir} `)) pids.add(Number(pid)); } catch { /* gone */ } } for (const pid of pids) { try { process.kill(pid, 'SIGKILL'); } catch { /* gone */ } } for (let i = 0; i < 50 && [...pids].some((pid) => { try { process.kill(pid, 0); return true; } catch { return false; } }); i++) await sleep(100); return [...pids]; };
+      const killBrowser = async (prof) => { const rec = k._reg().browsers[prof.id]; const ids = [...(rec && rec.pid ? [{ pid: rec.pid, starttime: rec.starttime }] : []), ...procIds((pid) => fs.readFileSync(`/proc/${pid}/cmdline`, 'utf8').replace(/\0/g, ' ').includes(`--user-data-dir=${prof.dir} `))]; const pids = new Set(ids.map((x) => x.pid)); endIds(ids, 'SIGKILL'); /* the keeper's record (pid + start) and its Chromes found by identity (主开发 r5980) */ for (let i = 0; i < 50 && [...pids].some((pid) => { try { process.kill(pid, 0); return true; } catch { return false; } }); i++) await sleep(100); return [...pids]; };
       /** The lock Chrome left (`<host>-<pid>`), re-spelled under another hostname with the same pid. */
       const relock = (dir, host) => { const l = readLock(dir); if (!l) throw new Error('no SingletonLock left on ' + dir); const pid = l.slice(l.lastIndexOf('-') + 1); fs.unlinkSync(path.join(dir, 'SingletonLock')); fs.symlinkSync(`${host}-${pid}`, path.join(dir, 'SingletonLock')); return { was: l, now: `${host}-${pid}` }; };
       let c = await run(sR, ['new', 'roll']);

@@ -38,6 +38,7 @@ import { monitorEventLoopDelay } from 'node:perf_hooks';
 import { fileURLToPath } from 'node:url';
 import { scratch, ONBOARDED_SOURCE, CHROME_STORE, CHROME_QUIET, chromeNames, driverArgs } from './scratch.mjs';
 import { DRIVER } from './scratch.mjs';   // the ONE sentence a driver-less skip begins with (主开发 r2095)
+import { idOf, endId, endChild } from './lib/ends-by-identity.mjs'; // 主开发 r5980: a suite signals a process only by its pid AND its start time
 
 const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);
@@ -58,7 +59,7 @@ fs.rmSync(ROOT, { recursive: true, force: true }); fs.mkdirSync(ROOT, { recursiv
 const SHOTS = process.env.VS_SHOT_DIR || path.join(ROOT, 'shots'); fs.mkdirSync(SHOTS, { recursive: true });
 const servers = new Set(), kids = new Set();
 let sampler = null;
-const cleanup = () => { if (sampler) clearInterval(sampler); for (const c of kids) { try { process.kill(c.pid, 'SIGKILL'); } catch { } } for (const s of servers) { try { s.close(); } catch { } } try { fs.rmSync(ROOT, { recursive: true, force: true }); } catch { } };
+const cleanup = () => { if (sampler) clearInterval(sampler); for (const c of kids) endChild(c, 'SIGKILL'); for (const s of servers) { try { s.close(); } catch { } } try { fs.rmSync(ROOT, { recursive: true, force: true }); } catch { } };
 process.on('exit', cleanup);
 for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => process.exit(130));
 const listen = (srv) => new Promise((r) => { servers.add(srv); srv.listen(0, '127.0.0.1', () => r(srv.address().port)); });
@@ -202,7 +203,7 @@ async function chrome(argv, tag) {
     },
     async shot(file) { const r = await call('Page.captureScreenshot', { format: 'png' }); if (r.result && r.result.data) fs.writeFileSync(file, Buffer.from(r.result.data, 'base64')); return fs.existsSync(file) ? fs.statSync(file).size : 0; },
     // r5: Browser.close bounded (2 s), then 3 s for the exit, then the pid we hold is killed
-    async close() { try { await call('Browser.close', {}, 2000); } catch { } try { ws.close(); } catch { } for (let i = 0; i < 30 && c.exitCode === null; i++) await sleep(100); if (c.exitCode === null) { try { process.kill(c.pid, 'SIGKILL'); } catch { } } kids.delete(c); },
+    async close() { try { await call('Browser.close', {}, 2000); } catch { } try { ws.close(); } catch { } for (let i = 0; i < 30 && c.exitCode === null; i++) await sleep(100); if (c.exitCode === null) endChild(c, 'SIGKILL'); kids.delete(c); },
   };
 }
 /** a Chrome the way the ATTACH road spawns a profile's: the builder's argv with the keeper's stamped switch IN it */
@@ -293,7 +294,10 @@ console.log('③ THE DRIVER\'S ROAD — the real agent-browser launches Chrome w
     // THIS leg's driver processes (the daemon and its Chrome): their environment names this leg's own socket dir (a mkdtemp) —
     // never a pid by pattern alone
     // r4685: ASYNC reads (the same kind of loop hold as the sampler's, named by the round): the door and the SOCKS5 stub answer on this loop
-    const daemons = async () => { const out = []; for (const x of await fs.promises.readdir('/proc')) { if (!/^\d+$/.test(x) || Number(x) === process.pid) continue; try { if ((await fs.promises.readFile(`/proc/${x}/cmdline`, 'utf8')).includes(sock) || (await fs.promises.readFile(`/proc/${x}/environ`, 'utf8')).split('\0').includes(`AGENT_BROWSER_SOCKET_DIR=${sock}`)) out.push(Number(x)); } catch { } } return out; };
+    const isDaemon = async (x) => { try { return (await fs.promises.readFile(`/proc/${x}/cmdline`, 'utf8')).includes(sock) || (await fs.promises.readFile(`/proc/${x}/environ`, 'utf8')).split('\0').includes(`AGENT_BROWSER_SOCKET_DIR=${sock}`); } catch { return false; } };
+    // its identities (主开发 r5980): the start read before the judgment and after it — what the leg's end signals, read again there
+    const daemonIds = async () => { const out = []; for (const x of await fs.promises.readdir('/proc')) { if (!/^\d+$/.test(x) || Number(x) === process.pid) continue; const id = idOf(x); if (!id || !(await isDaemon(x))) continue; const again = idOf(x); if (again && String(again.starttime) === String(id.starttime)) out.push(id); } return out; };
+    const daemons = async () => (await daemonIds()).map((id) => id.pid);
     const r0 = roots.size;
     const s0 = socksSeen.length;
     const opening = run(['open', `http://peer-alpha:${PEER_PORT}/`]);
@@ -309,7 +313,7 @@ console.log('③ THE DRIVER\'S ROAD — the real agent-browser launches Chrome w
     await finalSample("of the driver's Chrome, after its last act and before its close");   // B-8695 / r4704: never skipped, and its listing must READ
     await run(['close', '--all']);
     // the daemon this leg started: only a process whose cmdline names THIS leg's socket dir (never a pid by pattern alone)
-    for (const d of await daemons()) { try { process.kill(d, 'SIGKILL'); } catch { } }
+    for (const id of await daemonIds()) endId(id, 'SIGKILL');
     ok('the driver reads its ONE args line back with the switch whole (comma-free)', line.ok && V.driverArgsList(line.args).includes(v.arg), line);
     ok('the real agent-browser\'s Chrome LOADS `http://peer-alpha:<port>/` — through the plugin\'s SOCKS5 (it saw the name)', o.ok && t.ok && /PEER-OK peer-alpha/.test(t.out) && socksSeen.slice(s0, s1).includes(`peer-alpha:${PEER_PORT}`), { o: o.out.slice(0, 300), t: t.out.slice(0, 300), seen: socksSeen.slice(s0) });
     ok('…and the public URL DIRECT (the SOCKS5 stub saw nothing more)', o2.ok && /PUBLIC-OK/.test(t2.out) && socksSeen.length === s1, { o2: o2.out.slice(0, 300), t2: t2.out.slice(0, 300) });
@@ -426,7 +430,7 @@ console.log('⑥ CONTROL: the sampler with its sample HELD (a stand-in `ss` that
   const withKid = makeSampler({ roots: new Set([kid.pid]), outside: seen }), withoutKid = makeSampler({ roots: new Set([other.pid]), outside: unseen });
   withKid.stop(); withoutKid.stop();
   const readWith = await finalSample('of the positive control (its roots hold the child)', withKid), readWithout = await finalSample('of the negative control (its roots do not hold the child)', withoutKid);
-  try { process.kill(kid.pid, 'SIGKILL'); } catch { } try { process.kill(other.pid, 'SIGKILL'); } catch { }
+  endChild(kid, 'SIGKILL'); endChild(other, 'SIGKILL');
   ok(`POSITIVE CONTROL: a child of the suite holding a socket connected to 192.0.2.1 (a documentation address; no packet sent) is SEEN outside the loopback by the sampler whose roots hold it (${said})`, said === 'held' && readWith === true && seen.some((x) => x.includes('192.0.2.1')), { said, readWith, seen: seen.slice(0, 3) });
   ok('…and NOT by a sampler whose roots do not hold that child (the walk decides what is the suite\'s)', readWithout === true && !unseen.some((x) => x.includes('192.0.2.1')), { readWithout, unseen: unseen.slice(0, 3) });
   // r4704 RED: a final sample whose listing FAILS (a stand-in `ss` that exits 1: placed, never load) is a failing line by the same verdict

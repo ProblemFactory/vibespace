@@ -47,6 +47,7 @@ import { spawn, execFile, execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { scratch, freePort, CHROME_QUIET, CHROME_STORE } from './scratch.mjs';
 import { DRIVER } from './scratch.mjs';   // the ONE sentence a driver-less skip begins with (主开发 r2095)
+import { endId } from './lib/ends-by-identity.mjs'; // 主开发 r5980: a suite signals a process only by its pid AND its start time
 import { checker } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
 const Ff = require('../src/browser-facts.js');
@@ -82,7 +83,7 @@ function endMine() {
     if (!rooted) try { const env = fs.readFileSync(`/proc/${pid}/environ`, 'utf8').split('\0'); rooted = ['HOME', 'XDG_RUNTIME_DIR', 'TMPDIR'].some((k) => under((env.find((kv) => kv.startsWith(k + '=')) || '').slice(k.length + 1), ROOT)); } catch { /* gone */ }
     if (!rooted) continue;
     const s2 = statOf(pid); if (!s2 || s2.st !== s1.st) continue;
-    try { process.kill(pid, 'SIGKILL'); hit.push(`${pid}:${s1.st}`); } catch { /* gone */ }
+    if (endId({ pid, starttime: s1.st }, 'SIGKILL').ok) hit.push(`${pid}:${s1.st}`); // its start, read again at the signal
   }
   return hit;
 }

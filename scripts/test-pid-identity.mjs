@@ -4,6 +4,8 @@
 // MUTANT that signals on a bare pid (must turn this table red), and one REAL leg: a live scratch `sleep` whose stored
 // record carries a wrong starttime is never signalled (pid-recycled + the journal line), the right one is.
 // The census itself is test-architecture §85 (scripts/pid-identity-census.mjs). Fast, in-process, ~1 s.
+// 主开发 r5980 / r5993 (B-346d find E): + THE KILL LAW IN A SUITE — a recycled pid's stand-in never signalled; the census of the
+// law's class: none in a suite that starts the real driver, a ratchet that only falls outside it.
 // B-5ee1 (lane pid-identity-close): + the sh twin vs_same_proc on a REAL scratch sleep (true / wrong / gone), the keeper's
 // SHIPPED TWIN parity pin, the REAL keeper's stop over a stub child (true birth / wrong birth / legacy meta + rerecord),
 // the serve record's birth through stop({killRecorded}), and mutant copies (compare nothing / signal an unprovable record).
@@ -243,6 +245,51 @@ ok(PI.legacyOnce('door-x', 77, () => { }) && PI.legacyOnce('door-x', 77, () => {
 const ww = PI.withheldWords('Alpha', 4321, '2026-10-08 19:00 UTC');
 ok(ww.text === "Alpha's process was not stopped: pid 4321 now belongs to another process (recorded 2026-10-08 19:00 UTC) — nothing of VibeSpace's is running" && ww.i18n.key === PI.WITHHELD_KEY, 'the withheld-signal words (en; zh/ja keyed by the English)');
 try { S1.c.kill('SIGKILL'); } catch { }
+
+// ── THE KILL LAW IN A SUITE (主开发 r5980; B-346d's reading, find E): scripts/lib/ends-by-identity.mjs ──
+// A suite signals a process only by its pid AND its start time, read again at the signal. (1) The stand-in of a RECYCLED pid: a
+// live scratch sleep whose recorded start is not its own is never signalled (it lives on, the same process). (2) THE CENSUS of
+// the law's class (a signal to a number read from a file, a listing, a port or a record): none in a suite that starts the real
+// driver; outside that ring a ratchet that only falls (主开发 r5993) — its rule and table in scripts/lib/ends-by-identity.mjs and
+// scripts/fixtures/kill-law-debt.json.
+console.log('— the kill law in a suite: by pid AND start time, read again at the signal (scripts/lib/ends-by-identity.mjs)');
+{
+  const E = await import('./lib/ends-by-identity.mjs');
+  const S9 = sleeper();
+  for (let i = 0; i < 40 && !E.idOf(S9.c.pid); i++) await new Promise((r) => setTimeout(r, 25));
+  const id9 = E.idOf(S9.c.pid);
+  const forged = id9 ? { ...id9, starttime: Number(id9.starttime) + 1 } : null; // the same pid, another birth: a recycled pid's record
+  const r9 = forged ? E.endId(forged, 'SIGKILL') : null;
+  await new Promise((r) => setTimeout(r, 100));
+  const still = id9 ? E.idOf(S9.c.pid) : null;
+  // the witness that the plant was read: the forged record was judged against the LIVE process (pid-recycled), not a gone one
+  ok(!!id9 && !!r9 && r9.ok === false && r9.why === 'pid-recycled' && !!still && String(still.starttime) === String(id9.starttime) && S9.c.exitCode === null && S9.c.signalCode === null,
+    `a recorded pid whose start time is not the process's (the stand-in of a recycled pid) is NEVER signalled: «${r9 ? r9.why : 'no record'}» — the sleep (pid ${S9.c.pid}) lives on, its start unchanged`);
+  const t9 = E.endId(id9, 'SIGKILL');
+  const sig9 = await Promise.race([S9.gone, new Promise((r) => setTimeout(() => r('timeout'), 3000))]);
+  ok(t9.ok && sig9 === 'SIGKILL', `CONTROL: its TRUE identity is signalled — the sleep ends by SIGKILL (${sig9})`);
+  const h9 = E.endChild(S9.c, 'SIGKILL');
+  ok(h9.ok === false && h9.why === 'gone', 'a held ChildProcess whose exit is in: endChild signals nothing (its pid is not ours any more)');
+  ok(E.endId({ pid: S9.c.pid }, 'SIGKILL').ok === false && E.endId(null, 'SIGKILL').ok === false, 'a record with no start time (or none at all) is never signalled');
+
+  // THE CENSUS (its rule lives in scripts/lib/ends-by-identity.mjs, out of this suite's own text): the ring holds no site of the
+  // law's class; outside it, each suite's count is held in scripts/fixtures/kill-law-debt.json and may only fall (主开发 r5993)
+  const DEBT = JSON.parse(fs.readFileSync(path.join(REPO, 'scripts', 'fixtures', 'kill-law-debt.json'), 'utf8'));
+  const files = fs.readdirSync(path.join(REPO, 'scripts')).filter((n) => /^test-.*\.mjs$/.test(n) && n !== 'test-pid-identity.mjs').map((n) => [`scripts/${n}`, fs.readFileSync(path.join(REPO, 'scripts', n), 'utf8')]);
+  const C = E.killLawCensus(files, DEBT);
+  const NINE = ['stderr-pipe-real', 'mediation-chrome', 'live', 'human-ui', 'live-fit', 'passkey-chrome', 'profiles-ui', 'resources'].map((n) => `scripts/test-browser-${n}.mjs`).concat(['scripts/test-tailnet-reach-chrome.mjs']);
+  const held = Object.values(DEBT).reduce((x, y) => x + y, 0), now9 = Object.values(C.counts).reduce((x, y) => x + y, 0);
+  ok(C.ring.length >= 27 && NINE.every((f) => C.ring.includes(f)), `the census reads the ring — every suite that starts the real driver (${C.ring.length}), the nine of r5980 among them`);
+  ok(C.ringSites.length === 0, `THE RING: no suite that starts the real driver signals a number (a pid read from a file, a listing, a port or a record) (${C.ringSites.length ? C.ringSites.join(' · ') : 'none'})`);
+  ok(C.over.length === 0, `THE RATCHET, outside the ring: no suite signals more numbers than its row holds — a new site is red unless it goes through an identity end (${C.over.length ? C.over.join(' · ') : 'none new'})`);
+  ok(C.under.length === 0, `…and the ratchet only falls: a suite cured below its row lowers it (${C.under.length ? C.under.join(' · ') : 'none below'}) — held ${held} site(s) in ${Object.keys(DEBT).length} suite(s), read ${now9}`);
+  const P = E.PLANTED;
+  ok(E.killLawCensus([['scripts/test-planted-real.mjs', P.ringBare]]).ringSites.length === 1, 'CONTROL: a planted ring suite that signals a recorded pid by the number alone is named — RED');
+  ok(E.killLawCensus([['scripts/test-planted-real.mjs', P.ringCured]]).ringSites.length === 0, 'the same ring suite through endId (and an existence probe, signal 0) passes');
+  ok(E.killLawCensus([['scripts/test-planted-new.mjs', P.outsideNew]], {}).over.length === 1 && E.killLawCensus([['scripts/test-planted-new.mjs', P.outsideNew]], { 'scripts/test-planted-new.mjs': 1 }).over.length === 0, 'CONTROL: outside the ring, a NEW number signal (a pid read from a file) is red; held by its row it is not');
+  ok(E.killLawCensus([['scripts/test-planted-new.mjs', P.outsideHandle]], {}).over.length === 0 && E.signalSites(P.outsideHandle).every((x) => x.cls === 'handle'), 'a signal through the suite\'s own spawn handle (its pid off the handle, or child.kill) is not the law\'s class');
+  ok(E.killLawCensus([['scripts/test-planted-new.mjs', '']], { 'scripts/test-planted-new.mjs': 2 }).under.length === 1, 'CONTROL: a suite cured below its row is red until the row is lowered (the ratchet only falls)');
+}
 
 fs.rmSync(tmp, { recursive: true, force: true });
 console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);

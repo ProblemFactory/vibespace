@@ -102,6 +102,7 @@ import { spawn, execFile, execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { scratch, freePort, CHROME_STORE, CHROME_QUIET, driverArgs, driverHome } from './scratch.mjs';
 import { DRIVER } from './scratch.mjs';   // the ONE sentence a driver-less skip begins with (主开发 r2095)
+import { endId, endIds, endChild, procIds } from './lib/ends-by-identity.mjs'; // 主开发 r5980: a suite signals a process only by its pid AND its start time
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import { frontState, becameFront, frontShot } from './cdp-front-shot.mjs';   // a picture is of the page in front (r1125)
 const require = createRequire(import.meta.url);
@@ -149,14 +150,8 @@ const procs = new Set();
 /** The daemons THIS run spawned: found by the namespace this pid minted,
  *  read off our own children's environ — never anybody else's. */
 function reapDaemons() {
-  for (const d of fs.readdirSync('/proc').filter((x) => /^\d+$/.test(x))) {
-    try {
-      const env = fs.readFileSync(`/proc/${d}/environ`, 'utf8');
-      if (!env.includes(`AGENT_BROWSER_NAMESPACE=${NS_PREFIX}`)) continue;
-      if (!fs.readFileSync(`/proc/${d}/cmdline`, 'utf8').includes('agent-browser')) continue;
-      process.kill(Number(d), 'SIGKILL');
-    } catch { /* not ours / gone */ }
-  }
+  // by identity (主开发 r5980): the start read before and after the judgment, and again at the signal
+  endIds(procIds((d) => fs.readFileSync(`/proc/${d}/environ`, 'utf8').includes(`AGENT_BROWSER_NAMESPACE=${NS_PREFIX}`) && fs.readFileSync(`/proc/${d}/cmdline`, 'utf8').includes('agent-browser')), 'SIGKILL');
 }
 /** Chrome is spawned in its OWN process group and killed as a group: a
  *  SIGKILLed browser process leaves its network utility child alive for a
@@ -178,7 +173,7 @@ function reapNamespaceDirs() {
 function cleanup() {
   reapDaemons();
   reapNamespaceDirs();
-  for (const p of procs) { try { process.kill(-p.pid, 'SIGKILL'); } catch { try { p.kill('SIGKILL'); } catch { /* gone */ } } }
+  for (const p of procs) endChild(p, 'SIGKILL', { group: true }); // its own spawns, by the handle
   try { fs.rmSync(SOCK3, { recursive: true, force: true }); } catch { /* next run */ }
   for (let i = 0; i < 5; i++) { sleepSync(i ? 250 : 400); try { fs.rmSync(ROOT, { recursive: true, force: true }); } catch { /* retry */ } if (!fs.existsSync(ROOT)) break; }
   if (fs.existsSync(ROOT)) console.error(`  ! scratch ${ROOT} could not be removed`);
@@ -945,7 +940,8 @@ console.log('— ④ naive study 2: the real keeper + the real binary — two se
     // relaunched Chrome first: ④ r3 M1 `{"orphanB":[],"state":"stopped"}` (one tick injected in that window = the same
     // red, every run). `tickMs: 3600e3`, as every hand-ticked keeper leg of test-browser-ephemeral.
     const kk = Kk.create({ dataDir: path.join(KR, 'data'), homeDir: KH, env: () => kenv, serverSetting: () => undefined, liveKeys: () => live4, runtime: Ff.createBrowserRuntime({ env: kenv }), facts: Ff.createBrowserFacts({ env: kenv }), log: quiet, install: false, userTodos: inbox4, tickMs: 3600e3 });
-    const mine = () => fs.readdirSync('/proc').filter((x) => /^\d+$/.test(x)).map(Number).filter((pid) => { try { return fs.readFileSync(`/proc/${pid}/environ`, 'utf8').includes(KR) || fs.readFileSync(`/proc/${pid}/cmdline`, 'utf8').includes(KR); } catch { return false; } });
+    const mineIds = () => procIds((pid) => fs.readFileSync(`/proc/${pid}/environ`, 'utf8').includes(KR) || fs.readFileSync(`/proc/${pid}/cmdline`, 'utf8').includes(KR)); // identities (主开发 r5980): the start read before and after the judgment
+    const mine = () => mineIds().map((x) => x.pid);
     // Chrome rewrites its process title — /proc/<pid>/cmdline is then ONE space-joined string, not NUL-separated argv
     const chromesOn = (dir) => fs.readdirSync('/proc').filter((x) => /^\d+$/.test(x)).filter((pid) => { try { const c = ' ' + fs.readFileSync(`/proc/${pid}/cmdline`, 'utf8').replace(/\0/g, ' ') + ' '; return c.includes(` --user-data-dir=${dir} `) && !c.includes(' --type='); } catch { return false; } }).length;
     try {
@@ -974,7 +970,8 @@ console.log('— ④ naive study 2: the real keeper + the real binary — two se
       // leaves its Chrome ALIVE holding the profile's SingletonLock — the binary itself then refuses a relaunch on the
       // directory (exit 21, the CONTROL). The keeper recorded that Chrome at launch; its tick ends it, and the next start
       // comes up with a NEW DevToolsActivePort.
-      const chromePidsOn = (dir) => fs.readdirSync('/proc').filter((x) => /^\d+$/.test(x)).map(Number).filter((pid) => { try { const c = ' ' + fs.readFileSync(`/proc/${pid}/cmdline`, 'utf8').replace(/\0/g, ' ') + ' '; return c.includes(` --user-data-dir=${dir} `) && !c.includes(' --type='); } catch { return false; } });
+      const chromeIdsOn = (dir) => procIds((pid) => { const c = ' ' + fs.readFileSync(`/proc/${pid}/cmdline`, 'utf8').replace(/\0/g, ' ') + ' '; return c.includes(` --user-data-dir=${dir} `) && !c.includes(' --type='); }); // identities (主开发 r5980)
+      const chromePidsOn = (dir) => chromeIdsOn(dir).map((x) => x.pid);
       const dtp = () => { try { return fs.readFileSync(path.join(bank.dir, 'DevToolsActivePort'), 'utf8'); } catch { return null; } };
       const recK = kk.browserOf(bank.id);
       const c1 = chromePidsOn(bank.dir);
@@ -982,7 +979,7 @@ console.log('— ④ naive study 2: the real keeper + the real binary — two se
       // the old browser's DevTools port = its recorded cdp url's (the file itself may already be gone: the CONTROL's failed Chrome above removes it on start)
       const portOf = (u) => { try { return String(new URL(String(u).replace(/^ws/, 'http')).port); } catch { return null; } };
       const dt0 = portOf(recK.cdpUrl);
-      try { process.kill(recK.pid, 'SIGKILL'); } catch { }
+      endId({ pid: recK.pid, starttime: recK.starttime }, 'SIGKILL'); // the keeper's own record: pid AND start time
       for (let i = 0; i < 80 && Ff.pidAlive(recK.pid); i++) await sleep(50);
       await sleep(300);
       const orphan = chromePidsOn(bank.dir);
@@ -1004,8 +1001,8 @@ console.log('— ④ naive study 2: the real keeper + the real binary — two se
       // start again (r2 left it alive and answered profile_locked "it may be the user's own browser" forever).
       const ppidOf = (pid) => { try { const st = fs.readFileSync(`/proc/${pid}/stat`, 'utf8'); return Number(st.slice(st.lastIndexOf(')') + 2).split(' ')[1]); } catch { return null; } };
       const abEnvKeys = (pid) => { try { return fs.readFileSync(`/proc/${pid}/environ`, 'utf8').split('\0').filter((kv) => kv.startsWith('AGENT_BROWSER_')).map((kv) => kv.split('=')[0]); } catch { return null; } };
-      const recA = kk.browserOf(bank.id); const cA = chromePidsOn(bank.dir);
-      try { process.kill(cA[0], 'SIGTERM'); } catch { }
+      const recA = kk.browserOf(bank.id); const idsA = chromeIdsOn(bank.dir); const cA = idsA.map((x) => x.pid);
+      endId(idsA[0], 'SIGTERM');
       for (let i = 0; i < 100 && Ff.pidAlive(cA[0]); i++) await sleep(50);
       await sleep(500);
       const daemonLived = Ff.pidAlive(recA.pid);
@@ -1020,7 +1017,7 @@ console.log('— ④ naive study 2: the real keeper + the real binary — two se
       const eB = cB.length ? envRead(cB[0]) : null; const abD = (abEnvKeys(recA.pid) || []).sort(); const busSet = !!kenv.DBUS_SESSION_BUS_ADDRESS;
       const envNoWitness = !!eB && (busSet ? eB.kind === 'title' : eB.kind === 'environment' && abD.length > 0 && JSON.stringify(eB.ab) === JSON.stringify(abD));
       ok(cA.length === 1 && daemonLived && reo.ok && cB.length === 1 && cB[0] !== cA[0] && ppidOf(cB[0]) === recA.pid && envNoWitness, `④ r3 M1 CONTROL (the binary itself): its Chrome ${cA[0]} ended, the daemon ${recA.pid} LIVED, and the next verb under the keeper's session relaunched Chrome ${cB[0]} IN THE SAME DAEMON — its /proc environ is no witness (session bus ${busSet ? 'set ⇒ overwritten by Chrome\'s own title rewrite' : `unset ⇒ the daemon's environment copied whole, its ${abD.length} AGENT_BROWSER_* keys too`}; read: ${eB && eB.kind})`, JSON.stringify({ cA, cB, daemonLived, ppid: cB.map(ppidOf), env: eB, daemonAb: abD, reo: reo.out.slice(-300) }));
-      try { process.kill(recA.pid, 'SIGKILL'); } catch { }
+      endId({ pid: recA.pid, starttime: recA.starttime }, 'SIGKILL');
       for (let i = 0; i < 80 && Ff.pidAlive(recA.pid); i++) await sleep(50);
       await sleep(300);
       const orphanB = chromePidsOn(bank.dir);
@@ -1041,9 +1038,9 @@ console.log('— ④ naive study 2: the real keeper + the real binary — two se
       // the daemon, a NEW DevToolsActivePort, and a lease verb under the next /resolve env answers.
       const waitOne = async (dir) => { let c = []; for (let i = 0; i < 120 && (c = chromePidsOn(dir)).length !== 1; i++) await sleep(50); return c; };
       for (const via of ['tick', 'attach']) {
-        const recH = kk.browserOf(bank.id); const cH = chromePidsOn(bank.dir); const dH = String(dtp() || '').split('\n')[0];
+        const recH = kk.browserOf(bank.id); const idsH = chromeIdsOn(bank.dir); const cH = idsH.map((x) => x.pid); const dH = String(dtp() || '').split('\n')[0];
         const axOld = await kk.attach({ profileId: bank.id, browserKey: KA4, sessionId: 'sess-a4' });
-        try { process.kill(cH[0], 'SIGTERM'); } catch { }
+        endId(idsH[0], 'SIGTERM');
         for (let i = 0; i < 100 && Ff.pidAlive(cH[0]); i++) await sleep(50);
         await sleep(500);
         const dead = await run(axOld.env, [...pin, 'get', 'title']);
@@ -1073,7 +1070,7 @@ console.log('— ④ naive study 2: the real keeper + the real binary — two se
         const storm = kk.createProfile({ label: 'Storm' }, { owner: { kind: 'instance', id: null } });
         await kk.attach({ profileId: storm.id, browserKey: KD4, sessionId: 'sess-d4' });
         const seen = new Set(); const timers = [];
-        const watch = setInterval(() => { for (const pid of chromePidsOn(storm.dir)) { if (seen.has(pid)) continue; seen.add(pid); timers.push(setTimeout(() => { try { process.kill(pid, 'SIGTERM'); } catch { } }, 2000)); } }, 50);
+        const watch = setInterval(() => { for (const id of chromeIdsOn(storm.dir)) { if (seen.has(id.pid)) continue; seen.add(id.pid); timers.push(setTimeout(() => { endId(id, 'SIGTERM'); }, 2000)); } }, 50); // its start time read again at the signal, 2 s later
         const perTick = [];
         let unstableAt = -1;
         try {
@@ -1106,7 +1103,7 @@ console.log('— ④ naive study 2: the real keeper + the real binary — two se
       const HUMAN = fs.existsSync('/opt/google/chrome/chrome') ? '/opt/google/chrome/chrome' : CHROME;
       const lockPid = (dir) => { try { return Number((/-(\d+)$/.exec(fs.readlinkSync(path.join(dir, 'SingletonLock'))) || [])[1]) || null; } catch { return null; } };
       const humanOn = async (dir) => { const h = spawn(HUMAN, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', '--no-sandbox', '--disable-gpu', '--disable-dev-shm-usage', `--user-data-dir=${dir}`, 'about:blank'], { stdio: 'ignore', detached: true }); procs.add(h); for (let i = 0; i < 200 && lockPid(dir) !== h.pid; i++) await sleep(25); return h; };
-      const killHuman = async (h) => { try { process.kill(-h.pid, 'SIGKILL'); } catch { try { h.kill('SIGKILL'); } catch { } } for (let i = 0; i < 100 && Ff.pidAlive(h.pid); i++) await sleep(30); procs.delete(h); };
+      const killHuman = async (h) => { endChild(h, 'SIGKILL', { group: true }); for (let i = 0; i < 100 && Ff.pidAlive(h.pid); i++) await sleep(30); procs.delete(h); };
       const h1 = await humanOn(bank.dir);
       let eH = null; try { await kk.start(bank.id, { why: 'the agent\'s next verb' }); } catch (e) { eH = e; }
       await sleep(300);
@@ -1143,8 +1140,8 @@ console.log('— ④ naive study 2: the real keeper + the real binary — two se
           try {
             const b2 = kc.createProfile({ label: 'Bank ctl' }, { owner: { kind: 'instance', id: null } });
             await kc.attach({ profileId: b2.id, browserKey: KC4, sessionId: 'sess-c4' });
-            const c0 = chromePidsOn(b2.dir);
-            try { process.kill(c0[0], 'SIGTERM'); } catch { }
+            const ids0 = chromeIdsOn(b2.dir); const c0 = ids0.map((x) => x.pid);
+            endId(ids0[0], 'SIGTERM');
             for (let i = 0; i < 100 && Ff.pidAlive(c0[0]); i++) await sleep(50);
             await sleep(500);
             await kc.tick(); await sleep(800);
@@ -1160,7 +1157,7 @@ console.log('— ④ naive study 2: the real keeper + the real binary — two se
     } catch (e) { ok(false, '④ the keeper-launcher leg threw', e && (e.stack || e.message)); }
     finally {
       try { kk.shutdown(); } catch { }
-      for (const pid of mine()) { if (pid === process.pid) continue; try { process.kill(pid, 'SIGKILL'); } catch { } }
+      endIds(mineIds(), 'SIGKILL');
       await sleep(300);
       for (let i = 0; i < 5; i++) { try { fs.rmSync(KR, { recursive: true, force: true }); } catch { } if (!fs.existsSync(KR)) break; await sleep(250); }
     }
@@ -1193,7 +1190,8 @@ console.log('— ⑧ lane engine-plugin: the real agent-browser launches the FAK
     // the plugin runs `--version` from its node --permission child, and Node 24 hands that sandbox to a NODE child through
     // NODE_OPTIONS (measured: the fake kernel then cannot even read node_modules/ws) — a native kernel ignores it; the fake drops it
     fs.writeFileSync(KP8, `#!/bin/sh\nunset NODE_OPTIONS\nexec ${JSON.stringify(process.execPath)} ${JSON.stringify(path.join(REPO, 'scripts/fixtures/fake-kernel.mjs'))} "$@"\n`, { mode: 0o755 });
-    const mine = () => fs.readdirSync('/proc').filter((x) => /^\d+$/.test(x)).map(Number).filter((pid) => { try { return pid !== process.pid && (fs.readFileSync(`/proc/${pid}/environ`, 'utf8').includes(KR) || fs.readFileSync(`/proc/${pid}/cmdline`, 'utf8').includes(KR)); } catch { return false; } });
+    const mineIds = () => procIds((pid) => pid !== process.pid && (fs.readFileSync(`/proc/${pid}/environ`, 'utf8').includes(KR) || fs.readFileSync(`/proc/${pid}/cmdline`, 'utf8').includes(KR))); // identities (主开发 r5980): the start read before and after the judgment
+    const mine = () => mineIds().map((x) => x.pid);
     const kk = Kk.create({ dataDir: path.join(KR, 'data'), homeDir: KH, env: () => kenv, serverSetting: () => undefined, liveKeys: () => new Set(), runtime: Ff.createBrowserRuntime({ env: kenv }), facts: Ff.createBrowserFacts({ env: kenv }), log: quiet, install: false, tickMs: 3600e3, engines: REG8 });
     let c8 = null;
     try {
@@ -1220,7 +1218,7 @@ console.log('— ⑧ lane engine-plugin: the real agent-browser launches the FAK
     } finally {
       try { if (c8) c8.ws.close(); } catch { }
       try { LD8.shutdown(); } catch { }
-      for (const pid of mine()) { try { process.kill(pid, 'SIGKILL'); } catch { } }
+      endIds(mineIds(), 'SIGKILL');
       await sleep(200);
       for (let i = 0; i < 5; i++) { try { fs.rmSync(KR, { recursive: true, force: true }); } catch { } if (!fs.existsSync(KR)) break; await sleep(250); }
     }
@@ -1256,7 +1254,8 @@ console.log('— ⑧b lane engine-args-string: a conversation\'s browser born on
     const KPB = REGB.kernelPath(EID);
     fs.mkdirSync(path.dirname(KPB), { recursive: true });
     fs.writeFileSync(KPB, `#!/bin/sh\nunset NODE_OPTIONS\nexec ${JSON.stringify(process.execPath)} ${JSON.stringify(path.join(REPO, 'scripts/fixtures/fake-kernel.mjs'))} "$@"\n`, { mode: 0o755 });
-    const mine = () => fs.readdirSync('/proc').filter((x) => /^\d+$/.test(x)).map(Number).filter((pid) => { try { return pid !== process.pid && (fs.readFileSync(`/proc/${pid}/environ`, 'utf8').includes(KR) || fs.readFileSync(`/proc/${pid}/cmdline`, 'utf8').includes(KR)); } catch { return false; } });
+    const mineIds = () => procIds((pid) => pid !== process.pid && (fs.readFileSync(`/proc/${pid}/environ`, 'utf8').includes(KR) || fs.readFileSync(`/proc/${pid}/cmdline`, 'utf8').includes(KR))); // identities (主开发 r5980): the start read before and after the judgment
+    const mine = () => mineIds().map((x) => x.pid);
     const kk = Kk.create({ dataDir: path.join(KR, 'data'), homeDir: KH, env: () => kenv, serverSetting: (k) => (k === 'browser.defaultEngine' ? 'plugin:' + EID : undefined), liveKeys: () => new Set([KEYB]), runtime: Ff.createBrowserRuntime({ env: kenv }), facts: Ff.createBrowserFacts({ env: kenv }), log: quiet, install: false, tickMs: 3600e3, engines: REGB });
     let cB = null, eph = null;
     try {
@@ -1297,7 +1296,7 @@ console.log('— ⑧b lane engine-args-string: a conversation\'s browser born on
     } finally {
       try { if (cB) cB.ws.close(); } catch { }
       try { LDB.shutdown(); } catch { }
-      for (const pid of mine()) { try { process.kill(pid, 'SIGKILL'); } catch { } }
+      endIds(mineIds(), 'SIGKILL');
       await sleep(200);
       for (let i = 0; i < 5; i++) { try { fs.rmSync(KR, { recursive: true, force: true }); } catch { } if (!fs.existsSync(KR)) break; await sleep(250); }
     }
@@ -1332,7 +1331,8 @@ console.log('— ⑨ lane browser-surfaces: the real agent-browser on the FAKE K
     const KP9 = REG9.kernelPath(EID);
     fs.mkdirSync(path.dirname(KP9), { recursive: true });
     fs.writeFileSync(KP9, `#!/bin/sh\nunset NODE_OPTIONS\nexec ${JSON.stringify(process.execPath)} ${JSON.stringify(path.join(REPO, 'scripts/fixtures/fake-kernel.mjs'))} "$@"\n`, { mode: 0o755 });
-    const mine = () => fs.readdirSync('/proc').filter((x) => /^\d+$/.test(x)).map(Number).filter((pid) => { try { return pid !== process.pid && (fs.readFileSync(`/proc/${pid}/environ`, 'utf8').includes(KR) || fs.readFileSync(`/proc/${pid}/cmdline`, 'utf8').includes(KR)); } catch { return false; } });
+    const mineIds = () => procIds((pid) => pid !== process.pid && (fs.readFileSync(`/proc/${pid}/environ`, 'utf8').includes(KR) || fs.readFileSync(`/proc/${pid}/cmdline`, 'utf8').includes(KR))); // identities (主开发 r5980): the start read before and after the judgment
+    const mine = () => mineIds().map((x) => x.pid);
     const KEY9 = 'bk-0000f9a1', TOKEN9 = 'vsst_mc9_surfaces', SID9 = 'sess-mc9';
     const kk = Kk.create({ dataDir: path.join(KR, 'data'), homeDir: KH, env: () => kenv, serverSetting: () => undefined, liveKeys: () => new Set([KEY9]), runtime: Ff.createBrowserRuntime({ env: kenv }), facts: Ff.createBrowserFacts({ env: kenv }), log: quiet, install: false, tickMs: 3600e3, engines: REG9 });
     let srv9 = null, dw9 = null;
@@ -1385,7 +1385,7 @@ console.log('— ⑨ lane browser-surfaces: the real agent-browser on the FAKE K
       try { kk.shutdown(); } catch { }
       try { srv9 && srv9.close(); } catch { }
       try { LD9.shutdown(); } catch { }
-      for (const pid of mine()) { try { process.kill(pid, 'SIGKILL'); } catch { } }
+      endIds(mineIds(), 'SIGKILL');
       await sleep(200);
       for (let i = 0; i < 5; i++) { try { fs.rmSync(KR, { recursive: true, force: true }); } catch { } if (!fs.existsSync(KR)) break; await sleep(250); }
     }
@@ -1419,7 +1419,8 @@ console.log('— ⑨b lane engine-spi-egress: the real agent-browser on the fake
     const KPG = REGG.kernelPath(GID);
     fs.mkdirSync(path.dirname(KPG), { recursive: true });
     fs.writeFileSync(KPG, `#!/bin/sh\nunset NODE_OPTIONS\nexec ${JSON.stringify(process.execPath)} ${JSON.stringify(path.join(REPO, 'scripts/fixtures/fake-kernel.mjs'))} "$@"\n`, { mode: 0o755 });
-    const mine = () => fs.readdirSync('/proc').filter((x) => /^\d+$/.test(x)).map(Number).filter((pid) => { try { return pid !== process.pid && (fs.readFileSync(`/proc/${pid}/environ`, 'utf8').includes(KR) || fs.readFileSync(`/proc/${pid}/cmdline`, 'utf8').includes(KR)); } catch { return false; } });
+    const mineIds = () => procIds((pid) => pid !== process.pid && (fs.readFileSync(`/proc/${pid}/environ`, 'utf8').includes(KR) || fs.readFileSync(`/proc/${pid}/cmdline`, 'utf8').includes(KR))); // identities (主开发 r5980): the start read before and after the judgment
+    const mine = () => mineIds().map((x) => x.pid);
     const KEYG = 'bk-0000f9e1', TOKENG = 'vsst_mc9_egress', SIDG = 'sess-mc9g';
     const tgt = http.createServer((q, r) => { r.writeHead(200, { 'Content-Type': 'text/plain', Connection: 'close' }); r.end('hello from the target\n'); });
     await new Promise((r) => tgt.listen(0, '127.0.0.1', r));
@@ -1476,7 +1477,7 @@ console.log('— ⑨b lane engine-spi-egress: the real agent-browser on the fake
       try { srvG && srvG.close(); } catch { }
       try { tgt.close(); } catch { }
       try { LDG.shutdown(); } catch { }
-      for (const pid of mine()) { try { process.kill(pid, 'SIGKILL'); } catch { } }
+      endIds(mineIds(), 'SIGKILL');
       await sleep(200);
       for (let i = 0; i < 5; i++) { try { fs.rmSync(KR, { recursive: true, force: true }); } catch { } if (!fs.existsSync(KR)) break; await sleep(250); }
     }
@@ -1513,7 +1514,8 @@ console.log('— ⑩ lane browser-login (r22): the real agent-browser on the FAK
     // only Chrome-shaped ids (32 hex) — the kernel here answers as a real Chromium kernel does (VS_FAKE_KERNEL_IDS=chrome: the fixture's
     // `hexIds`); before, its short ids were all dropped and the fill was refused «no tab is marked current» (the candidate's row 634)
     fs.writeFileSync(KP10, `#!/bin/sh\nunset NODE_OPTIONS\nexport VS_FAKE_KERNEL_IDS=chrome\nexec ${JSON.stringify(process.execPath)} ${JSON.stringify(path.join(REPO, 'scripts/fixtures/fake-kernel.mjs'))} "$@"\n`, { mode: 0o755 });
-    const mine = () => fs.readdirSync('/proc').filter((x) => /^\d+$/.test(x)).map(Number).filter((pid) => { try { return pid !== process.pid && (fs.readFileSync(`/proc/${pid}/environ`, 'utf8').includes(KR) || fs.readFileSync(`/proc/${pid}/cmdline`, 'utf8').includes(KR)); } catch { return false; } });
+    const mineIds = () => procIds((pid) => pid !== process.pid && (fs.readFileSync(`/proc/${pid}/environ`, 'utf8').includes(KR) || fs.readFileSync(`/proc/${pid}/cmdline`, 'utf8').includes(KR))); // identities (主开发 r5980): the start read before and after the judgment
+    const mine = () => mineIds().map((x) => x.pid);
     const until10 = async (fn, ms = 8000) => { const t0 = Date.now(); for (;;) { let v; try { v = fn(); } catch { v = false; } if (v) return v; if (Date.now() - t0 > ms) return null; await sleep(25); } };
     const KEY10 = 'bk-0000f10a', TOKEN10 = 'vsst_mc10_login', SID10 = 'sess-mc10', CID10 = 'conv-mc10';
     const SITE10 = 'https://shop.example.test';
@@ -1593,7 +1595,7 @@ console.log('— ⑩ lane browser-login (r22): the real agent-browser on the FAK
       try { srv10 && srv10.close(); } catch { }
       try { LD10.shutdown(); } catch { }
       try { eng10.close(); } catch { }
-      for (const pid of mine()) { try { process.kill(pid, 'SIGKILL'); } catch { } }
+      endIds(mineIds(), 'SIGKILL');
       await sleep(200);
       for (let i = 0; i < 5; i++) { try { fs.rmSync(KR, { recursive: true, force: true }); } catch { } if (!fs.existsSync(KR)) break; await sleep(250); }
     }

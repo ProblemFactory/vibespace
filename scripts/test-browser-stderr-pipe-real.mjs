@@ -18,6 +18,7 @@ import http from 'node:http';
 import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { scratch, DRIVER, DRIVER_LEFT_ALONE, REHOMED, driverArgs } from './scratch.mjs';
+import { idOf, endId } from './lib/ends-by-identity.mjs'; // 主开发 r5980: a suite signals a process only by its pid AND its start time
 const require = createRequire(import.meta.url);
 const BE = require('../src/browser-stderr.js');
 let pass = 0, fail = 0;
@@ -74,7 +75,7 @@ async function launch(name, extra) {
   try { for (const l of execFileSync('ps', ['-o', 'pid=,comm=', '--ppid', String(dpid)], { encoding: 'utf8' }).split('\n')) { const m = /^\s*(\d+)\s+chrome$/.exec(l); if (m) { cpid = Number(m[1]); break; } } } catch { }
   const port = Number(String(fs.readFileSync(path.join(env.AGENT_BROWSER_PROFILE, 'DevToolsActivePort'), 'utf8')).split('\n')[0]);
   ab(env, ['eval', SPAM], 15000);
-  const it = { ok: true, env, dpid, cpid, port, t0: Date.now() };
+  const it = { ok: true, env, dpid, cpid, did: dpid ? idOf(dpid) : null, cid: cpid ? idOf(cpid) : null, port, t0: Date.now() }; // the identities, read as the pids are learned
   ended.push(it);
   return it;
 }
@@ -82,8 +83,8 @@ async function end(it) {
   if (!it || !it.env) return;
   ab(it.env, ['close', '--all'], 8000);
   await sleep(1500);
-  try { if (it.cpid) { process.kill(it.cpid, 0); process.kill(-it.cpid, 'SIGKILL'); } } catch { } // its OWN process group (the driver's setpgid), only when still there
-  try { if (it.dpid) { process.kill(it.dpid, 0); process.kill(it.dpid, 'SIGTERM'); } } catch { }
+  endId(it.cid, 'SIGKILL', { group: true }); // its OWN process group (the driver's setpgid) — only while the pid is still that Chrome (start time read again)
+  endId(it.did, 'SIGTERM');
 }
 const fd2Of = (pid) => { try { return fs.readlinkSync(`/proc/${pid}/fd/2`); } catch { return null; } };
 

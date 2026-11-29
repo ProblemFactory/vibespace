@@ -1499,14 +1499,17 @@ export function endRootedProcesses(root, { signal = 'SIGKILL', procRoot = '/proc
   }
   const hit = [];
   let pids = []; try { pids = fs.readdirSync(procRoot).filter((d) => /^\d+$/.test(d)).map(Number); } catch { return hit; }
+  const PI = require('../src/proc-identity.js'); // 主开发 r5980: A SUITE SIGNALS A PROCESS ONLY BY ITS PID AND ITS START TIME, READ AGAIN AT THE SIGNAL
   for (const pid of pids) {
     if (skip.has(pid)) continue;
+    const id = PI.identityOf(pid, { procRoot }); // its start time, read BEFORE the judgment below
+    if (!id) continue;
     let rooted = false;
     try { rooted = under(fs.readlinkSync(`${procRoot}/${pid}/cwd`)); } catch { }
     if (!rooted) try { rooted = fs.readFileSync(`${procRoot}/${pid}/cmdline`, 'utf8').split(/[\0\s]+/).some((t) => under(t) || t.split('=').slice(1).some((v) => under(v))); } catch { }
     if (!rooted) try { const env = fs.readFileSync(`${procRoot}/${pid}/environ`, 'utf8').split('\0'); rooted = ['HOME', ...DAEMON_ROOT_ENV].some((k) => under((env.find((kv) => kv.startsWith(k + '=')) || '').slice(k.length + 1))); } catch { }
     if (!rooted) continue;
-    try { process.kill(pid, signal); hit.push(pid); } catch { }
+    if (PI.signalIdentity(id, signal, { procRoot }).ok) hit.push(pid); // only while it is still the process judged (signal 0: listed)
   }
   return hit;
 }
@@ -1526,25 +1529,29 @@ export const DAEMON_COMM = 'vibespace-devic';
  *  its pid, so a kill in that window ended the old pid, the suite then deleted the root, and the orphan — its
  *  bundle gone — grew to 45.7 GB. Two passes, `settleMs` apart: a re-exec forked between the scan and the kill is
  *  caught by the second. Synchronous (an 'exit' handler may call it); returns the pids signalled. */
-export function endDaemonsOf(root, { signal = 'SIGKILL', procRoot = '/proc', passes = 2, settleMs = 150 } = {}) {
+export function endDaemonsOf(root, opts = {}) { return endDaemonIdsOf(root, opts).map((x) => x.pid); }
+/** endDaemonsOf's own road, BY IDENTITY (主开发 r5980): each daemon's start time is read before it is judged (its root env and its
+ *  name) and again at the signal; the pid FILE is never an identity — its pid is judged like any other (its name), by its start. */
+function endDaemonIdsOf(root, { signal = 'SIGKILL', procRoot = '/proc', passes = 2, settleMs = 150 } = {}) {
+  const PI = require('../src/proc-identity.js');
   const r = path.resolve(String(root || ''));
   if (!r || r === '/' || !r.startsWith('/tmp/')) throw new Error(`endDaemonsOf(): refusing root ${JSON.stringify(root)} (a /tmp scratch dir only)`);
   const under = (x) => { const v = String(x || ''); return v === r || v.startsWith(r + '/'); };
-  const hit = new Set();
-  const end = (pid) => { if (pid > 0 && pid !== process.pid && !hit.has(pid)) try { process.kill(pid, signal); hit.add(pid); } catch { } };
-  try { end(Number(fs.readFileSync(path.join(r, 'state', 'agentd.pid'), 'utf8').trim())); } catch { }
+  const hit = new Map(); // pid → its identity
+  const named = (pid) => { let comm = '', argv = []; try { comm = fs.readFileSync(`${procRoot}/${pid}/comm`, 'utf8').trim(); } catch { } try { argv = fs.readFileSync(`${procRoot}/${pid}/cmdline`, 'utf8').split('\0'); } catch { } return comm.startsWith(DAEMON_COMM) || argv.some((a) => DAEMON_ARGV.test(a)); };
+  const end = (id) => { if (id && id.pid > 0 && id.pid !== process.pid && !hit.has(id.pid) && PI.signalIdentity(id, signal, { procRoot }).ok) hit.set(id.pid, id); };
+  try { const fp = Number(fs.readFileSync(path.join(r, 'state', 'agentd.pid'), 'utf8').trim()); const id = PI.identityOf(fp, { procRoot }); if (id && named(fp)) end(id); } catch { }
   for (let k = 0; k < passes; k++) {
     if (k) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, settleMs);
     let pids = []; try { pids = fs.readdirSync(procRoot).filter((d) => /^\d+$/.test(d)).map(Number); } catch { return [...hit]; }
     for (const pid of pids) {
+      const id = PI.identityOf(pid, { procRoot }); if (!id) continue; // its start time, read BEFORE the judgment
       let env; try { env = fs.readFileSync(`${procRoot}/${pid}/environ`, 'utf8').split('\0'); } catch { continue; }
       if (!DAEMON_ROOT_ENV.some((n) => under((env.find((kv) => kv.startsWith(n + '=')) || '').slice(n.length + 1)))) continue;
-      let comm = '', argv = []; try { comm = fs.readFileSync(`${procRoot}/${pid}/comm`, 'utf8').trim(); } catch { }
-      try { argv = fs.readFileSync(`${procRoot}/${pid}/cmdline`, 'utf8').split('\0'); } catch { }
-      if (comm.startsWith(DAEMON_COMM) || argv.some((a) => DAEMON_ARGV.test(a))) end(pid);
+      if (named(pid)) end(id);
     }
   }
-  return [...hit];
+  return [...hit.values()];
 }
 
 /** mirror-green-217 (the 2.369.217 Actions red, ENOTEMPTY rmdir of agentd/state): END a daemon root's daemon(s) AND WAIT
@@ -1560,9 +1567,10 @@ export function endDaemonsAndWait(root, { signal = 'SIGTERM', timeoutMs = 5000, 
     while (!pids.every(goneOne) && Date.now() < until) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, pollMs);
     return pids.every(goneOne);
   };
-  const pids = endDaemonsOf(root, { signal, procRoot });
+  const ids = endDaemonIdsOf(root, { signal, procRoot }), pids = ids.map((x) => x.pid);
+  const PI = require('../src/proc-identity.js');
   let killed = false;
-  if (!waitGone(pids)) { killed = true; for (const pid of pids) try { process.kill(pid, 'SIGKILL'); } catch { } }
+  if (!waitGone(pids)) { killed = true; for (const id of ids) PI.signalIdentity(id, 'SIGKILL', { procRoot }); } // the same identities, read again at the signal (主开发 r5980)
   return { pids, gone: waitGone(pids), killed };
 }
 

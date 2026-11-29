@@ -50,6 +50,7 @@ import crypto from 'node:crypto';
 import { spawn, execFileSync, execFile } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { scratch, freePort, ONBOARDED_SOURCE, vncEnv, endRootedProcesses, relayBroadcastJs, CHROME_QUIET, driverArgs, chromeNamesProgram } from './scratch.mjs';
+import { idOf, endId, endIds, procIds } from './lib/ends-by-identity.mjs'; // 主开发 r5980: a suite signals a process only by its pid AND its start time
 import { DRIVER } from './scratch.mjs';   // the ONE sentence a driver-less skip begins with (主开发 r2095)
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
@@ -75,7 +76,7 @@ function cleanup() {
   // it — and whatever carries ROOT only in its environment): killed by EVIDENCE, never a name
   const sweep = () => {
     let hit = []; try { hit = endRootedProcesses(ROOT); } catch { }
-    for (const d of fs.readdirSync('/proc').filter((x) => /^\d+$/.test(x))) { if (Number(d) === process.pid) continue; try { if (fs.readFileSync(`/proc/${d}/environ`, 'utf8').includes(ROOT + '/')) { process.kill(Number(d), 'SIGKILL'); hit.push(Number(d)); } } catch { /* not ours / gone */ } }
+    hit.push(...endIds(procIds((d) => fs.readFileSync(`/proc/${d}/environ`, 'utf8').includes(ROOT + '/')), 'SIGKILL')); // by identity (主开发 r5980)
     return hit;
   };
   const t0 = Date.now(); let quiet = 0;
@@ -268,7 +269,9 @@ async function chromeOf(dir) {
   const d = await api('GET', '/api/browser/profiles');
   const b = d.json && d.json.browsers && d.json.browsers[PID];
   const pid = b && b.browser && Number(b.browser.pid) > 0 && fs.existsSync(`/proc/${b.browser.pid}`) ? Number(b.browser.pid) : null;
-  return { port, pid, state: b ? b.state : null };
+  // its identity: the hub's own record of that Chrome (pid + start time), else its start read as the hub names it (主开发 r5980)
+  const id = pid ? (b.browser.starttime != null ? { pid, starttime: b.browser.starttime } : idOf(pid)) : null;
+  return { port, pid, id, state: b ? b.state : null };
 }
 const targetsOf = async (port) => { try { return (await (await fetch(`http://127.0.0.1:${port}/json/list`)).json()).filter((t) => t.type === 'page').map((t) => t.url); } catch { return null; } };
 
@@ -444,7 +447,7 @@ ok(await E.clickSel(rowBtn), 'Browse yourself on the re-opened browser (the row)
 const w3 = await until(() => E.h('if (!L) return null; const s = L.state(); return s.mode === "takeover" && s.mine && s.frames >= 1 ? true : null;').catch(() => null), 40000, 200);
 ok(!!w3, 'his window drives');
 const cr0 = await chromeOf(DIR);
-if (cr0.pid) { try { process.kill(cr0.pid, 'SIGKILL'); } catch { } }
+if (cr0.id) endId(cr0.id, 'SIGKILL');
 const healed = await until(async () => { const c = await chromeOf(DIR); return c.pid && c.pid !== cr0.pid && c.state === 'ready' ? c : null; }, 30000, 250);
 ok(!!(cr0.pid && healed), `his Chrome (pid ${cr0.pid}) killed — the tick healed the browser (a new Chrome pid ${healed && healed.pid})`);
 const e2 = await until(() => E.h('if (!L) return null; const s = L.state(); return s.humanEnded ? { ended: s.humanEnded, again: [...L.el().querySelectorAll("button")].some((b) => b.textContent === "Browse again" && b.style.display !== "none"), share: s.shareLine } : null;').catch(() => null), 15000, 200);
@@ -637,7 +640,7 @@ else {
       const gateSt = again ? await innerUntil('gate-st', () => true, 20000) : null;
       const STALL_MS = 2000;
       let stalled = false;
-      if (gateSt && readArmed) { process.kill(srv.pid, 'SIGSTOP'); stalled = true; releaseGate('st'); await sleep(STALL_MS); seen8.push('SIGCONT'); process.kill(srv.pid, 'SIGCONT'); }
+      if (gateSt && readArmed) { srv.kill('SIGSTOP'); stalled = true; releaseGate('st'); await sleep(STALL_MS); seen8.push('SIGCONT'); srv.kill('SIGCONT'); } // its own spawn, by the handle (主开发 r5980)
       const st = stalled ? await innerUntil('st-0', () => true, 30000) : null;
       console.log(`    law 8: the hub's loop held ${STALL_MS} ms (SIGSTOP) while the page's request was paused — the page's request waited ${st ? st.wait : '?'} ms, then the page loaded`);
       const iCont = seen8.indexOf('SIGCONT'), iReq = seen8.indexOf('chain:st-0');
@@ -646,7 +649,7 @@ else {
       await typeA(`${SITE}/gate?n=rl&k=1`);
       const gateRl = await innerUntil('gate-rl', () => true, 20000);
       let before = null;
-      if (gateRl) { process.kill(srv.pid, 'SIGSTOP'); releaseGate('rl'); await sleep(1500); before = reports.has('rl-0'); process.kill(srv.pid, 'SIGKILL'); procs.delete(srv); }
+      if (gateRl) { srv.kill('SIGSTOP'); releaseGate('rl'); await sleep(1500); before = reports.has('rl-0'); srv.kill('SIGKILL'); procs.delete(srv); }
       const rl = gateRl ? await innerUntil('rl-0', () => true, 30000) : null;
       ok(before === false && !!rl, 'law 8: the hub\'s socket to Chrome ENDS while the page\'s request is paused (the hub held, then killed) — Chrome releases the request by itself and the page loads', JSON.stringify({ before, rl }));
     }

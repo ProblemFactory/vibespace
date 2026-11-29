@@ -26,6 +26,7 @@ import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { scratch, freePort, endRootedProcesses, driverArgs } from './scratch.mjs';
 import { DRIVER } from './scratch.mjs';   // the ONE sentence a driver-less skip begins with (主开发 r2095)
+import { idOf, endId } from './lib/ends-by-identity.mjs'; // 主开发 r5980: a suite signals a process only by its pid AND its start time
 const require = createRequire(import.meta.url);
 const landedU5b = () => { try { require('../src/store-writer.js').storeWriter().flushSync(); } catch { } };   // lane lg-store-writes U5b: browser-profiles.json is the store writer's — a read or a fixture write of the FILE lands what the writer owes first (the release's order)
 const REPO = new URL('..', import.meta.url).pathname.replace(/\/$/, '');
@@ -110,8 +111,8 @@ async function hungPageLeg(Kmod, tag) {
     await c.send('Target.createTarget', { url: U('/mail') });
     await until(async () => { const a = await VP.pageAnswers(url0, { timeoutMs: 2000 }); return a.list && a.pages.length >= 1 && a.pages.every((x) => x.answered); }, 10000, 200);
     r.before = (await VP.pageAnswers(url0, { timeoutMs: 3000 })).pages.map((x) => ({ answered: x.answered, ms: x.ms }));
-    stopped = await renderersOf(c);
-    for (const pid of stopped) process.kill(pid, 'SIGSTOP');
+    stopped = (await renderersOf(c)).map(idOf).filter(Boolean); // the renderers Chrome names, as identities read now (主开发 r5980)
+    for (const id of stopped) endId(id, 'SIGSTOP');
     r.renderers = stopped.length;
     r.version = await getVersion(url0);
     const a = await VP.pageAnswers(url0, { timeoutMs: 3000 });
@@ -130,7 +131,7 @@ async function hungPageLeg(Kmod, tag) {
     }
     r.lines = w.journal.filter((l) => /restart/.test(l));
   } catch (e) { r.threw = String(e && e.stack); }
-  for (const pid of stopped) { try { process.kill(pid, 'SIGCONT'); } catch { /* gone with its browser */ } }
+  for (const id of stopped) endId(id, 'SIGCONT'); // only while each is still that renderer
   if (c) c.close();
   if (p) await kk.stop(p.id).catch(() => { });
   kk.shutdown();
@@ -155,12 +156,12 @@ async function outlivesLeg(Kmod, tag, BOUND = 3000) {
   try {
     p = k1.createProfile({ label: 'Mail' }, { owner: { kind: 'instance', id: null } });
     await k1.attach({ profileId: p.id, browserKey: KB, sessionId: 'sess-b', by: 'agent' });
-    const rec1 = { ...k1._reg().browsers[p.id] }; daemon = rec1.pid; chrome = rec1.browser && rec1.browser.pid;
+    const rec1 = { ...k1._reg().browsers[p.id] }; daemon = rec1.pid; chrome = rec1.browser && rec1.browser.pid; const chromeId = rec1.browser ? { pid: rec1.browser.pid, starttime: rec1.browser.starttime } : null; // the keeper's own record: pid AND start time
     r.launched = alive(daemon) && alive(chrome);
     k1.shutdown(); // the server goes; the daemon and its Chrome stay
     // what a boot that could not adopt it leaves on disk: the record stopped, the daemon still running, the lease kept
     w.edit((doc) => { Object.assign(doc.browsers[p.id], { state: 'stopped', endedAt: Date.now(), lastError: 'the recorded daemon is alive but its namespace no longer answers' }); });
-    process.kill(chrome, 'SIGKILL');
+    endId(chromeId, 'SIGKILL');
     r.chromeGone = !!(await until(() => !alive(chrome), 5000));
     const info = await Ff.createBrowserRuntime({ env: w.env }).info(rec1.ns, { dir: p.dir });
     r.infoActive = info.active === true && info.pid === daemon; // the measured lie: active, with no Chrome
@@ -193,17 +194,17 @@ async function outlivesLeg(Kmod, tag, BOUND = 3000) {
 // ═══ Ⓒ A SERVER RESTART RE-OWNS OR ENDS ═══
 console.log('— Ⓒ a server restart over three running browsers: healthy, wedged (its whole Chrome SIGSTOPped), and one a pre-fix boot left unowned');
 async function bootLeg(Kmod, tag) {
-  const w = world(tag); const r = { tag }; const k1 = w.make(K); let k2 = null; const ids = {}, d = {}, c = {}; let wedged = null;
+  const w = world(tag); const r = { tag }; const k1 = w.make(K); let k2 = null; const ids = {}, d = {}, c = {}; let wedged = null, wedgedId = null;
   try {
     for (const [n, key] of [['healthy', KA], ['wedged', KB], ['unowned', KC]]) {
       const p = k1.createProfile({ label: n }, { owner: { kind: 'instance', id: null } }); ids[n] = p.id;
       await k1.attach({ profileId: p.id, browserKey: key, sessionId: 'sess-' + n, by: 'agent' });
-      const rec = k1._reg().browsers[p.id]; d[n] = rec.pid; c[n] = rec.browser && rec.browser.pid;
+      const rec = k1._reg().browsers[p.id]; d[n] = rec.pid; c[n] = rec.browser && rec.browser.pid; if (n === 'wedged' && rec.browser) wedgedId = { pid: rec.browser.pid, starttime: rec.browser.starttime };
     }
     r.launched = Object.values(d).every(alive) && Object.values(c).every(alive);
     k1.shutdown(); // the server stops (an Update: scripts/update.sh → a systemd restart) — every browser keeps running
     w.edit((doc) => { Object.assign(doc.browsers[ids.unowned], { state: 'stopped', endedAt: Date.now(), lastError: 'the recorded daemon is alive but its namespace no longer answers' }); });
-    wedged = c.wedged; process.kill(wedged, 'SIGSTOP'); // the whole Chrome: its endpoint silent, its daemon still answering
+    wedged = c.wedged; endId(wedgedId, 'SIGSTOP'); // the whole Chrome: its endpoint silent, its daemon still answering
     k2 = w.make(Kmod);
     const t0 = Date.now(); await k2.boot(); r.bootMs = Date.now() - t0;
     const v = (n) => k2.browserOf(ids[n]) || {};
@@ -213,7 +214,7 @@ async function bootLeg(Kmod, tag) {
     r.lines = w.journal.filter((l) => /boot: the browser daemon/.test(l));
     if (!r.wedged.daemonAlive) { await k2.start(ids.wedged, { why: 'the next command' }); const a = await VP.pageAnswers(k2._reg().browsers[ids.wedged].cdpUrl, { timeoutMs: 3000 }); r.fresh = { state: k2.browserOf(ids.wedged).state, list: a.list, newDaemon: k2.browserOf(ids.wedged).pid !== d.wedged }; }
   } catch (e) { r.threw = String(e && e.stack); }
-  try { if (wedged) process.kill(wedged, 'SIGCONT'); } catch { /* ended */ }
+  if (wedgedId) endId(wedgedId, 'SIGCONT'); // only while it is still that Chrome
   if (k2) { for (const id of Object.values(ids)) await k2.stop(id).catch(() => { }); k2.shutdown(); }
   return r;
 }

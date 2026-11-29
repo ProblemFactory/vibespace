@@ -50,6 +50,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { scratch, vncEnv, endRootedProcesses, driverArgs } from './scratch.mjs';
+import { idOf, endId } from './lib/ends-by-identity.mjs'; // 主开发 r5980: a suite signals a process only by its pid AND its start time
 import { DRIVER } from './scratch.mjs';   // the ONE sentence a driver-less skip begins with (主开发 r2095)
 import { mutantCopies, copiesCensus, sweepLegacy } from './mutant-copy.mjs';
 import { armWatchdog } from './suite-watchdog.mjs';
@@ -131,11 +132,13 @@ function allProcs() {
   const out = [];
   for (const d of fs.readdirSync('/proc')) {
     if (!/^\d+$/.test(d)) continue;
+    const id0 = idOf(d); // its start time BEFORE the reads below, and again after them: the identity of the process read (主开发 r5980)
     let c; try { c = fs.readFileSync(`/proc/${d}/cmdline`); } catch { continue; }
     let e = ''; try { e = fs.readFileSync(`/proc/${d}/environ`, 'utf8'); } catch { }
     // ppid off /proc/<pid>/stat (the comm is parenthesised and may hold spaces — split after the last ')')
     let ppid = 0; try { const st = fs.readFileSync(`/proc/${d}/stat`, 'utf8'); ppid = Number(st.slice(st.lastIndexOf(')') + 2).split(' ')[1]) || 0; } catch { }
-    out.push({ pid: Number(d), ppid, s: c.toString('utf8').split('\0').join(' '), e });
+    const id1 = idOf(d);
+    out.push({ pid: Number(d), ppid, s: c.toString('utf8').split('\0').join(' '), e, id: id0 && id1 && String(id0.starttime) === String(id1.starttime) ? id0 : null });
   }
   return out;
 }
@@ -203,7 +206,7 @@ function strayNamespaceDirs() {
 }
 function reap() {
   let n = 0;
-  for (const p of allProcs()) if (isOurs(p)) { try { process.kill(p.pid, 'SIGKILL'); n++; } catch { } }
+  for (const p of allProcs()) if (isOurs(p) && p.id && endId(p.id, 'SIGKILL').ok) n++;
   n += endRootedProcesses(ROOT).length + endRootedProcesses(HB).length; // …and whatever the ⓒ server started (its dtach sessions: real HOME, root only in argv)
   for (const f of strayNamespaceDirs()) { try { fs.rmSync(f, { recursive: true, force: true }); } catch { } }
   try { fs.rmSync(ROOT, { recursive: true, force: true }); } catch { }

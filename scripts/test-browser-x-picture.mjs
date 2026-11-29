@@ -40,6 +40,7 @@ import { spawn, execFileSync, execFile } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { scratch, freePort, ONBOARDED_SOURCE, vncEnv, endRootedProcesses, CHROME_STORE, CHROME_QUIET, chromeNamesProgram, driverHome } from './scratch.mjs';
 import { DRIVER } from './scratch.mjs';   // the ONE sentence a driver-less skip begins with (主开发 r2095)
+import { endIds, procIds } from './lib/ends-by-identity.mjs'; // 主开发 r5980: a suite signals a process only by its pid AND its start time
 const require = createRequire(import.meta.url);
 // the suite's own copy of its WHOLE output (VIBESPACE_XPIC_LOG=<file>): ci.mjs keeps a GREEN suite's output nowhere, and the hotfix's
 // step seven is READ by its lines at the cut — every console line is also appended there
@@ -68,7 +69,7 @@ function cleanup() {
   // HOME and the XDG root are under it — and whatever carries ROOT only in its environment): killed by EVIDENCE, never a name
   const sweep = () => {
     let hit = []; try { hit = endRootedProcesses(ROOT); } catch { }
-    for (const d of fs.readdirSync('/proc').filter((x) => /^\d+$/.test(x))) { if (Number(d) === process.pid) continue; try { if (fs.readFileSync(`/proc/${d}/environ`, 'utf8').includes(ROOT + '/')) { process.kill(Number(d), 'SIGKILL'); hit.push(Number(d)); } } catch { /* not ours / gone */ } }
+    hit.push(...endIds(procIds((d) => fs.readFileSync(`/proc/${d}/environ`, 'utf8').includes(ROOT + '/')), 'SIGKILL')); // by identity
     return hit;
   };
   const t0 = Date.now(); let quiet = 0;

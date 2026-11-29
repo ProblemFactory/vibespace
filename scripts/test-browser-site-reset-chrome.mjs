@@ -22,6 +22,7 @@ import { spawn, execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { scratch, freePort, endRootedProcesses, driverArgs, driverHome } from './scratch.mjs';
 import { DRIVER } from './scratch.mjs';   // the ONE sentence a driver-less skip begins with (主开发 r2095)
+import { endId } from './lib/ends-by-identity.mjs'; // 主开发 r5980: a suite signals a process only by its pid AND its start time
 import { mutantCopies } from './mutant-copy.mjs';
 // 2.369.200 integration (lane hooks-create H5 × this suite): with no desktop and Xvfb on the keeper's PATH an UNSET window
 // preference launches the hidden-window rung once H5's switch is on (OFF in 2.369.200 and 2.369.202 — red on that rung at the 2.369.202 integration; a headed Chrome); this suite's subject is the dialog / loop watch on the
@@ -375,9 +376,9 @@ try {
     console.log('— ⑪ verify r4: the browser is healed (Chrome killed, relaunched in place)');
     r = await s2.cli(['tab', 'new', U('/a-eleven')], { timeoutMs: 40000 });
     const lease11 = s2.kk.list().leases.find((l) => l.browserKey === s2.KEY);
-    const pid11 = (s2.kk.list().browsers[s2.prof.id] || {}).browser?.pid;
+    const b11 = (s2.kk.list().browsers[s2.prof.id] || {}).browser || null, pid11 = b11 ? b11.pid : undefined;
     ok(r.code === 0 && lease11 && Array.isArray(lease11.tabs) && lease11.tabs.length >= 1 && Number.isInteger(pid11), 'setup: A holds witnessed tabs on its lease; the keeper knows its Chrome\'s pid', { tabs: lease11 && lease11.tabs, pid11 });
-    try { process.kill(pid11, 'SIGKILL'); } catch { }
+    if (b11) endId({ pid: b11.pid, starttime: b11.starttime }, 'SIGKILL'); // the keeper's own record: pid AND start time
     await sleep(1500);
     // the keeper's OWN join heals the record (a verb's start path) — no watch arms here, so what the leases hold right after is the
     // keeper's replacement-time drop alone (the watch's connect-time prune comes with the next verb)

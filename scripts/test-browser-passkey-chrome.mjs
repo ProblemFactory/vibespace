@@ -30,6 +30,7 @@ import crypto from 'node:crypto';
 import { spawn, execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { scratch, freePort, endRootedProcesses, CHROME_QUIET, driverArgs } from './scratch.mjs';
+import { endChild } from './lib/ends-by-identity.mjs'; // 主开发 r5980: a suite signals a process only by its pid AND its start time
 import { DRIVER } from './scratch.mjs';   // the ONE sentence a driver-less skip begins with (主开发 r2095)
 import { mutantCopies } from './mutant-copy.mjs';
 const require = createRequire(import.meta.url);
@@ -109,7 +110,7 @@ window.signin=(cond)=>navigator.credentials.get({publicKey:{challenge:ch(),rpId:
   const ch = spawn(CHROME, [...CHROME_QUIET, `--user-data-dir=${path.join(S, 'prof')}`, '--remote-debugging-port=0', '--no-first-run', '--no-default-browser-check', '--password-store=basic', '--disable-gpu', 'about:blank'], { env: { ...BASE_ENV, DISPLAY: disp, HOME: path.join(S, 'home') }, stdio: 'ignore', detached: true }); kids.push(ch);
   const portFile = path.join(S, 'prof', 'DevToolsActivePort');
   const pf = await until(() => fs.existsSync(portFile) && fs.readFileSync(portFile, 'utf8').split('\n').length >= 2 && fs.readFileSync(portFile, 'utf8'), 15000);
-  const end = () => { for (const k of kids) { try { process.kill(-k.pid, 'SIGKILL'); } catch { } } try { pg.close(); } catch { } };
+  const end = () => { for (const k of kids) endChild(k, 'SIGKILL', { group: true }); try { pg.close(); } catch { } }; // its own spawns, by the handle
   if (!pf) { end(); return skip('passkey store legs: Chrome did not start on ' + disp); }
   const [port, wsPath] = pf.split('\n');
   const BWS = `ws://127.0.0.1:${port}${wsPath}`;

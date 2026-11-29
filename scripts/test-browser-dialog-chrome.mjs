@@ -22,6 +22,7 @@ import { spawn, execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { scratch, freePort, endRootedProcesses, driverArgs, driverHome } from './scratch.mjs';
 import { DRIVER } from './scratch.mjs';   // the ONE sentence a driver-less skip begins with (主开发 r2095)
+import { endIds, procIds } from './lib/ends-by-identity.mjs'; // 主开发 r5980: a suite signals a process only by its pid AND its start time
 import { mutantCopies } from './mutant-copy.mjs';
 // 2.369.200 integration (lane hooks-create H5 × this suite): with no desktop and Xvfb on the keeper's PATH an UNSET window
 // preference launches the hidden-window rung once H5's switch is on (OFF in 2.369.200 and 2.369.202 — red on that rung at the 2.369.202 integration; a headed Chrome); this suite's subject is the dialog / loop watch on the
@@ -125,10 +126,11 @@ async function world(tag, { Kmod = Kk, ephemeral = false, second = false } = {})
   });
   const cdpHttp = () => String(kk.browserOf(prof.id).cdpUrl || '').replace(/^ws/, 'http').replace(/\/devtools\/browser\/.*$/, ''); // a named world only
   const jsonList = () => new Promise((resolve) => http.get(cdpHttp() + '/json/list', (res) => { let b = ''; res.on('data', (c) => { b += c; }); res.on('end', () => { try { resolve(JSON.parse(b)); } catch { resolve([]); } }); }).on('error', () => resolve([])));
-  const leaseDaemons = () => fs.readdirSync('/proc').filter((x) => /^\d+$/.test(x)).map(Number).filter((pid) => { try { const e = fs.readFileSync(`/proc/${pid}/environ`, 'utf8'); return e.includes(`AGENT_BROWSER_SESSION=vs-${KEY}`) && e.includes(`HOME=${KH}`) && fs.readFileSync(`/proc/${pid}/cmdline`, 'utf8').includes('agent-browser'); } catch { return false; } });
+  const leaseDaemonIds = () => procIds((pid) => { const e = fs.readFileSync(`/proc/${pid}/environ`, 'utf8'); return e.includes(`AGENT_BROWSER_SESSION=vs-${KEY}`) && e.includes(`HOME=${KH}`) && fs.readFileSync(`/proc/${pid}/cmdline`, 'utf8').includes('agent-browser'); }); // identities
+  const leaseDaemons = () => leaseDaemonIds().map((x) => x.pid);
   const close = async () => { dialogs.shutdown(); kk.shutdown(); await new Promise((r) => srv.close(() => r())); };
   const cliB = (args, o = {}) => cli(args, { ...o, token: TOKEN_B });
-  return { kk, prof, cli, cliB, opens, jsonList, leaseDaemons, close, dir: W, get dialogs() { return dialogs; }, restartWatch: () => { dialogs.shutdown(); armWatch(); }, KEY, ephemeral, launchCfg: () => { try { return JSON.parse(fs.readFileSync(kk.machineConfigFile('machine', prof.id), 'utf8')); } catch { return null; } } };
+  return { kk, prof, cli, cliB, opens, jsonList, leaseDaemons, leaseDaemonIds, close, dir: W, get dialogs() { return dialogs; }, restartWatch: () => { dialogs.shutdown(); armWatch(); }, KEY, ephemeral, launchCfg: () => { try { return JSON.parse(fs.readFileSync(kk.machineConfigFile('machine', prof.id), 'utf8')); } catch { return null; } } };
 }
 const HEAD = 'A page dialog is open and the page will not move until it is answered — ';
 async function typeDraft(w, text) {
@@ -179,8 +181,8 @@ try {
     r = await typeDraft(w, 'second draft');
     const held = await w.cli(['open', U('/other-3')]);
     ok(held.code === 1 && held.out.startsWith(HEAD), '⑥ a dialog holds the page again', held);
-    const pids = w.leaseDaemons();
-    for (const pid of pids) { try { process.kill(pid, 'SIGKILL'); } catch { } }
+    const ids6 = w.leaseDaemonIds(), pids = ids6.map((x) => x.pid);
+    endIds(ids6, 'SIGKILL'); // by identity (主开发 r5980)
     await until(() => w.leaseDaemons().length === 0, 3000);
     r = await w.cli(['dialog', 'accept']);
     ok(pids.length >= 1 && r.code === 0 && /accepted/.test(r.out), `⑥ the lease's daemon (${pids.join(',')}) killed mid-hold — a new daemon could neither see nor answer it (measured), the watch answers it: \`dialog accept\``, r);

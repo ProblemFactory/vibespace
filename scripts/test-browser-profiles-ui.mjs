@@ -42,6 +42,7 @@ import http from 'node:http';
 import { spawn, execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { scratch, freePort, ONBOARDED_SOURCE, vncEnv, endRootedProcesses, CHROME_STORE, CHROME_QUIET, driverArgs } from './scratch.mjs';
+import { endId } from './lib/ends-by-identity.mjs'; // 主开发 r5980: a suite signals a process only by its pid AND its start time
 import { DRIVER } from './scratch.mjs';   // the ONE sentence a driver-less skip begins with (主开发 r2095)
 const VNC_ENV = await vncEnv(); // per-run singleton-Desktop names for the server this suite boots (test-architecture §57)
 const require = createRequire(import.meta.url);
@@ -222,17 +223,18 @@ const fs = require('fs'), path = require('path'), { spawn } = require('child_pro
 const st = ${J(FAKE_ST)}; const ns = process.env.AGENT_BROWSER_NAMESPACE || 'default'; const sess = process.env.AGENT_BROWSER_SESSION || ns;
 const f = path.join(st, ns + '__' + sess + '.json');
 const read = () => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return null; } };
-const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
+const PI = require(${J(path.join(repo, 'src', 'proc-identity.js'))}); // 主开发 r5980: the stand-in's daemon is signalled by its pid AND start time
+const alive = (s) => !!(s && PI.aliveIdentity({ pid: s.pid, starttime: s.start }));
 const out = (o) => { process.stdout.write(JSON.stringify(o) + '\\n'); };
 const argv = process.argv.slice(2).filter((x) => x !== '--pin-tab' && x !== '--json');
 const [a, b] = argv;
 const exe = process.env.AGENT_BROWSER_EXECUTABLE_PATH || null;
 fs.appendFileSync(${J(callsLog)}, JSON.stringify({ ns, sess, argv, exe }) + '\\n');
-const daemon = () => { let s = read(); if (s && alive(s.pid)) return s; const c = spawn('sleep', ['900'], { detached: true, stdio: 'ignore' }); c.unref(); s = { pid: c.pid }; fs.writeFileSync(f, JSON.stringify(s)); fs.appendFileSync(${J(launchesLog)}, JSON.stringify({ ns, sess, exe, pid: c.pid }) + '\\n'); return s; };
+const daemon = () => { let s = read(); if (alive(s)) return s; const c = spawn('sleep', ['900'], { detached: true, stdio: 'ignore' }); c.unref(); s = { pid: c.pid, start: PI.starttimeOf(c.pid) }; fs.writeFileSync(f, JSON.stringify(s)); fs.appendFileSync(${J(launchesLog)}, JSON.stringify({ ns, sess, exe, pid: c.pid }) + '\\n'); return s; };
 if (a === '--version') { console.log('agent-browser 0.38.1'); process.exit(0); }
-if (a === 'session' && b === 'info') { const s = read(); const act = !!(s && alive(s.pid)); out({ success: true, data: { active: act, namespace: ns, pid: act ? s.pid : null, session: sess } }); process.exit(0); }
-if (a === 'get' && b === 'cdp-url') { const s = read(); if (!(s && alive(s.pid))) { out({ success: false, error: 'fake: no browser' }); process.exit(1); } out({ success: true, data: { cdpUrl: 'ws://127.0.0.1:${VPORT}/devtools/browser/fake-' + ns } }); process.exit(0); }
-if (a === 'close') { const s = read(); if (s && alive(s.pid)) { try { process.kill(s.pid, 'SIGKILL'); } catch { } } try { fs.unlinkSync(f); } catch { } out({ success: true, data: { closed: 1 } }); process.exit(0); }
+if (a === 'session' && b === 'info') { const s = read(); const act = alive(s); out({ success: true, data: { active: act, namespace: ns, pid: act ? s.pid : null, session: sess } }); process.exit(0); }
+if (a === 'get' && b === 'cdp-url') { const s = read(); if (!alive(s)) { out({ success: false, error: 'fake: no browser' }); process.exit(1); } out({ success: true, data: { cdpUrl: 'ws://127.0.0.1:${VPORT}/devtools/browser/fake-' + ns } }); process.exit(0); }
+if (a === 'close') { const s = read(); if (s) PI.signalIdentity({ pid: s.pid, starttime: s.start }, 'SIGKILL'); try { fs.unlinkSync(f); } catch { } out({ success: true, data: { closed: 1 } }); process.exit(0); }
 if (a === 'stream' && b === 'status') { out({ success: true, data: { enabled: true, connected: true, port: 21999, screencasting: false } }); process.exit(0); }
 if (a === 'tab' && b === 'new') { out({ success: true, data: { targetId: 't-' + Date.now(), url: argv[2] } }); process.exit(0); }
 if (a === 'tab' && b === 'list') { out({ success: true, data: { tabs: [] } }); process.exit(0); }
@@ -795,8 +797,8 @@ await (async () => {
     k.onRelaunch((ev) => told.push(ev.outcome));
     const r = await k.setBrowserChoice({ profileId: p.id, choice: { kind: 'build', version: BAD }, by: 'user' });
     // the build closes NOW — its launch and the change's reopen have answered (the 3 s timer raced them under load)
-    const pidBad = (k.browserOf(p.id) || {}).browser?.pid;
-    let killed = false; try { process.kill(pidBad, 'SIGKILL'); killed = true; } catch { }
+    const recBad = (k.browserOf(p.id) || {}).browser || null, pidBad = recBad ? recBad.pid : undefined;
+    const killed = !!recBad && endId({ pid: recBad.pid, starttime: recBad.starttime }, 'SIGKILL').ok; // the keeper's own record of that Chrome: pid AND start time
     ok(r.ok && r.restarted && told.join() === 'changed' && killed, `Change build… to ${BAD} (it starts, then its Chrome pid ${pidBad} is KILLed once the change answered): restarted, the conversation told "changed"`, { r: r.restarted, told, pidBad, reopened: r.reopened });
     const done = await until(() => told.length >= 2, 30000, 200);
     ok(!!done && told.join() === 'changed,fell-back' && !(k.profile(p.id).browser) && k.list().browsers[p.id].state === 'ready', '…its loss inside the settle window FALLS BACK: "fell-back" told, the choice back on the default build, the browser running again', { told, choice: k.profile(p.id).browser || 'default', state: k.list().browsers[p.id].state });
