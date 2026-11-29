@@ -217,13 +217,22 @@ function setupSessionPty(session, id, ptyProcess, { cleanupOnExit = true, catchU
       let held = gate.held.join(''); gate.held = []; gate.size = 0; gate.tail = '';
       // B-5a4d (r5852 (2)): an EXIT before the fence (a conversation that ended INSIDE the window) — its last lines are in its file: read
       // ONCE more from the fence's own mark; what the stream did not bring is fed first, whole lines (said-journal exitGap: fenceGap's match)
+      // r5965: the exit road is EVERY road's — a dtach survivor that ends before its fence too (the production road; the kb says it)
+      let gx = null;
       if (exit) {
-        let gx = null; try { gx = SJ.exitGap(fence.read(fence.rb), held, gate.fed); } catch (e) { gx = { skipped: (e && e.message) || String(e) }; }
+        try { gx = SJ.exitGap(fence.read(fence.rb), held, gate.fed); } catch (e) { gx = { skipped: (e && e.message) || String(e) }; }
+        // r5965 (3): NOTHING FALLS SILENTLY AT AN EXIT — a read that was skipped is said
+        if (gx && gx.skipped) console.warn(`[${id}] the restore's fence: it ended before its fence, and its file could not be read once more (${gx.skipped}) — what it said last may not be drawn`);
+        if (gx && gx.twice) console.warn(`[${id}] the restore's fence: ${gx.twice} line(s) the catch-up fed came live again before its end (the accepted window: drawn twice) — nothing was lost`);
         if (gx && gx.lost) { if (gx.drop && session.buffer.endsWith(gx.drop)) session.buffer = session.buffer.slice(0, session.buffer.length - gx.drop.length); feedAll(gx.lost); }
       }
       if (why) console.warn(`[${id}] the restore's fence: ${why} — what the survivor said between its catch-up and its connect was not read`);
-      if (held && ptyProcess._pipe) held = SJ.dropTornHead(held, session.buffer);   // r5852 (1): a pipe's leading fragment of the read's last whole line never reaches the ring
+      // r5852 (1): a pipe's leading fragment of the read's last whole line never reaches the ring — r5965 (2): but NO drop where the exit
+      // read fed: its lines can end with the HEAD of a line the attach tore, and the held part is then that line's tail, never a fragment
+      if (held && ptyProcess._pipe && !(gx && gx.lost)) held = SJ.dropTornHead(held, session.buffer);
       if (held) feedAll(held);
+      // r5965 (3): the file's lines after what the stream last brought (journaled, never said before the end) are DRAWN, and counted, said
+      if (gx && gx.rest) { const n = gx.rest.split('\n').length - 1; console.warn(`[${id}] the restore's fence: ${n} line(s) its file holds after what the stream last brought, before its end — drawn`); feedAll(gx.rest); }
     };
     const askFence = () => {   // ONCE: dtach's at its first byte (its client is connected and raw — the ask is never echoed); a daemon pipe's at once (below)
       gate.id = `${process.pid.toString(36)}${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
@@ -235,6 +244,9 @@ function setupSessionPty(session, id, ptyProcess, { cleanupOnExit = true, catchU
       gate.held.push(data); gate.size += data.length;
       if (!gate.id && !askFence()) return;   // the first byte: dtach's client is connected and raw — the ask is never echoed
       const fl = SJ.fenceLine(gate.id), win = gate.tail + data, kw = win.indexOf(fl);   // r1236/r1266: the previous tail + the NEW bytes only
+      // r5965 (4): A PIPE's PROGRAM ENDED before it answered the fence (its end mark, the daemon's `_remote_exit` line, came on the tail):
+      // an EXIT to the gate — the file read once more at that mark, never the timer's loss
+      if (kw < 0 && ptyProcess._pipe && win.includes('"type":"_remote_exit"')) { openGate(null, { exit: true }); return; }
       if (kw < 0) { gate.tail = win.slice(Math.max(0, win.length - fl.length + 1)); if (gate.size > FENCE_HELD_MAX) openGate(`${gate.size} bytes came before its fence`); return; }
       const all = gate.held.join(''), k = gate.size - win.length + kw;   // ONE join, when the fence is found
       gate.held = []; gate.size = 0; gate.tail = '';

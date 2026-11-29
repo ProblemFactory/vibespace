@@ -93,15 +93,16 @@ function fenceGap(cu, line, live, fed = '') {
   const F = fileText ? fileText.replace(/\n$/, '').split('\n') : [];
   const L = String(live || '').replace(/\r\n/g, '\n').replace(DTACH_CLEAR, '').split('\n').filter((l, i, a) => !(i === a.length - 1 && l === '')).filter((l) => l && !isTransport(l));
   const match = (LL) => {
-    let j = F.length, head = '';
+    let j = F.length, head = '', last = -1;
     for (let i = LL.length - 1; i >= 0; i--) {
       let q = j - 1;
       while (q >= 0 && !(i === 0 ? F[q].endsWith(LL[i]) : F[q] === LL[i])) q--;
       if (q < 0) return { miss: LL[i].length };
       if (i === 0 && F[q] !== LL[i]) head = F[q].slice(0, F[q].length - LL[i].length);   // the connect tore it: its head was dropped
+      if (i === LL.length - 1) last = q;   // B-5a4d (r5965 (3)): the stream's LAST line's place — the file's lines after it are `rest`
       j = q;
     }
-    return { lost: F.slice(0, j).map((l) => l + '\n').join('') + head };
+    return { lost: F.slice(0, j).map((l) => l + '\n').join('') + head, rest: last < 0 ? '' : F.slice(last + 1).map((l) => l + '\n').join('') };
   };
   let m = match(L), twice = 0;
   if (m.miss !== undefined && fed) {
@@ -116,18 +117,19 @@ function fenceGap(cu, line, live, fed = '') {
     }
   }
   if (m.miss !== undefined) return { skipped: `a line the live stream brought is not in the file (${m.miss} bytes)` };
-  return { lost: m.lost, drop: cu.drop || '', twice };
+  return { lost: m.lost, rest: m.rest || '', drop: cu.drop || '', twice };   // rest (r5965 (3)): what the file holds after the stream's last line
 }
 
 // B-5a4d (lane bl-keys-misc, 主开发 r5852 (1)): A TORN FRAGMENT NEVER REACHES THE RING (PURE). A daemon pipe attached at its file's END can
 // start INSIDE a line the restore's read already holds WHOLE (its write to the stream still running at the attach). The live text's first
 // line is then a TAIL of the ring's last whole line: it is dropped. A first line that IS that whole line (said twice), or anything else, is
-// kept. → the live text to feed
+// kept. r5965 (1): an attach whose edge falls INSIDE a character of several bytes (ordinary for Chinese or Japanese text) decodes that
+// character's last bytes as replacement marks (U+FFFD, the stream's one decoder): they are stripped before the test. → the live text to feed
 function dropTornHead(live, ring) {
   const s = String(live || ''), nl = s.indexOf('\n');
   if (nl <= 0) return s;
-  const first = s.slice(0, nl).replace(/\r$/, ''), r = String(ring || '').replace(/\n$/, ''), last = r.slice(r.lastIndexOf('\n') + 1);
-  return first !== last && last.length > first.length && last.endsWith(first) ? s.slice(nl + 1) : s;
+  const first = s.slice(0, nl).replace(/\r$/, '').replace(/^\uFFFD+/, ''), r = String(ring || '').replace(/\n$/, ''), last = r.slice(r.lastIndexOf('\n') + 1);
+  return !!first && first !== last && last.length > first.length && last.endsWith(first) ? s.slice(nl + 1) : s;
 }
 // r5852 (2): THE GAP AT AN EXIT BEFORE THE FENCE (PURE). The survivor said its last lines and exited inside the window, so its fence is never
 // answered. `cu` = its file past the catch-up's end, read ONCE more after the exit. Its WHOLE lines are what it said since the catch-up, and

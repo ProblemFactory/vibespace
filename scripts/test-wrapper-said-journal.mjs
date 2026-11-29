@@ -403,6 +403,56 @@ setInterval(() => {}, 1e3);
     ok(xg.asked && xg.n.join() === '1,1' && xg.at[0] < xg.at[1], `A PIPE whose conversation ENDS INSIDE THE WINDOW (its fence never answered): at the exit the file is read once more from the fence's mark — its last lines drawn once, in order (${xg.at.join(' < ')})`, xg);
     const xr = await exitRun(soOf(require(M.write('src/server/session-stdout.js', anchored(soSrc, '      if (exit) {\n', '      if (false) {   /* MUTANT: the exit opens the gate unread */\n', 'pipe-exit-unread'), 'pipe-exit-unread')), 'xr'));
     ok(xr.n.join() === '0,0', 'RED: the exit opens the gate without reading the file — the final lines are on disk, neither drawn nor streamed', xr);
+    // r5965 (2)(3)(4)(6) — the exit road's edges, each on the REAL gate with its RED
+    const exitScene = async (so, { pipe = true, after = [], live = [], endMark = false, rewrite = false, catchUp = false, preamble = false, tag } = {}) => {
+      const dir = fs.mkdtempSync(path.join(HOME, `gate-${tag}-`)), file = path.join(dir, 'w.buf');
+      fs.writeFileSync(file, recClaude(0) + '\n');
+      let rb = Object.assign(BR.restoreBufOf(file, fs.readFileSync(file)), { fence: true }), cu = null;
+      if (catchUp) { fs.appendFileSync(file, recClaude(6) + '\n'); cu = BR.restoreCatchUp(rb); }   // the catch-up's own read: rec 6
+      for (const l of after) fs.appendFileSync(file, l + '\n');
+      if (rewrite) fs.writeFileSync(file, 'x\n');                                                     // a whole rewrite: the read's end is gone
+      const Ld = ptyListeners(), Le = ptyListeners(), writes = [];
+      const duck = pipe ? pipeDuck(writes, Ld, Le) : { pid: 0, onData: (cb) => Ld.on(cb), onExit: (cb) => Le.on(cb), write(x) { writes.push(String(x)); }, resize() { }, kill() { } };
+      const sess = { mode: 'chat', backend: 'claude', buffer: recClaude(0) + '\n', sockName: null, clients: new Set(), _normalizer: createMessageManager('claude', 'w-' + tag) };
+      const warns = [], w0 = console.warn, l0 = console.log; console.warn = (...a) => { warns.push(a.map(String).join(' ')); }; console.log = () => { };
+      try {
+        so.setupSessionPty(sess, 'w-' + tag, duck, { catchUp: cu && cu.text ? cu : null, fence: { rb: cu && cu.text ? cu.rb : rb, read: BR.restoreCatchUp } });
+        if (preamble) Ld.emit('\x1b[H\x1b[J');                                                         // dtach's preamble: its first byte (the ask)
+        for (const x of live) Ld.emit(x);
+        if (endMark) Ld.emit(JSON.stringify({ type: '_remote_exit', code: 0 }) + '\n');                  // the program's own end mark on the tail
+        else { try { Le.emit({ exitCode: 0 }); } catch { } }                                            // the exit, before any fence
+        if (endMark) await until(() => sess.buffer.includes('GAP-8') || warns.some((w) => /no fence came back/.test(w)), 3000);
+        const b = sess.buffer, lines = b.split('\n');
+        return { asked: !!askOf(writes), n: [6, 7, 8].map((k) => b.split(`GAP-${k}`).length - 1), lines, warns };
+      } finally { console.warn = w0; console.log = l0; }
+    };
+    // (2) THE DROP MUST NOT EAT A LINE's TAIL AFTER THE EXIT READ: a line that ends «}}», torn before its last «}» by the attach — the exit
+    // read feeds its HEAD (which ends as its tail does), the held part is that TAIL: kept, the line closed whole
+    const XT = JSON.stringify({ type: 'system', subtype: 'informational', level: 'info', content: 'GAP-8', x: { y: 1 } });
+    const t2 = await exitScene(soOf(SO, 't2'), { after: [recClaude(7), XT], live: [XT.slice(XT.length - 1) + '\n'], tag: 't2' });
+    ok(t2.lines.filter((l) => l === XT).length === 1 && t2.n[1] === 1, 'r5965 (2): at an exit, the exit read feeds a line\'s HEAD and the held part is its TAIL — NO drop where the exit read fed: the line is closed WHOLE, once (never left open to swallow the next record)', { whole: t2.lines.filter((l) => l === XT).length, n: t2.n });
+    const t2r = await exitScene(soOf(require(M.write('src/server/session-stdout.js', anchored(soSrc, '      if (held && ptyProcess._pipe && !(gx && gx.lost)) held = SJ.dropTornHead(held, session.buffer);\n', '      if (held && ptyProcess._pipe) held = SJ.dropTornHead(held, session.buffer);   /* MUTANT: the drop after the exit read */\n', 'exit-drop-tail'), 'exit-drop-tail')), 't2r'), { after: [recClaude(7), XT], live: [XT.slice(XT.length - 1) + '\n'], tag: 't2r' });
+    ok(t2r.lines.filter((l) => l === XT).length === 0, 'RED: the drop judged after the exit read — the tail is eaten, the line never closes', { n: t2r.n });
+    // (3) NOTHING FALLS SILENTLY AT AN EXIT: the file's lines after what the stream LAST brought (journaled, never said before the end) are
+    // DRAWN and counted, said; a skipped exit read is said
+    const t3 = await exitScene(soOf(SO, 't3'), { after: [recClaude(7), recClaude(8)], live: [recClaude(7) + '\n'], tag: 't3' });
+    ok(t3.n[1] === 1 && t3.n[2] === 1 && t3.warns.some((w) => /1 line\(s\) its file holds after what the stream last brought, before its end — drawn/.test(w)), 'r5965 (3): at an exit, the file\'s line AFTER what the stream last brought is DRAWN, once, and counted, said', { n: t3.n, warns: t3.warns });
+    const t3r = await exitScene(soOf(require(M.write('src/server/session-stdout.js', anchored(soSrc, '      if (gx && gx.rest) {', '      if (false) {   /* MUTANT: the rest falls silently */', 'exit-rest-silent'), 'exit-rest-silent')), 't3r'), { after: [recClaude(7), recClaude(8)], live: [recClaude(7) + '\n'], tag: 't3r' });
+    ok(t3r.n[2] === 0, 'RED: the rest falls silently — that line is on disk, neither drawn nor said', { n: t3r.n });
+    const t3s = await exitScene(soOf(SO, 't3s'), { after: [recClaude(7)], rewrite: true, tag: 't3s' });
+    ok(t3s.warns.some((w) => /it ended before its fence, and its file could not be read once more \(its buffer was rewritten/.test(w)), 'r5965 (3): an exit read that could not run (the file rewritten: the read\'s end gone) is SAID', { warns: t3s.warns });
+    // (4) A PIPE's PROGRAM ENDED RIGHT AFTER THE ATTACH, before it answered the fence: its end mark (`_remote_exit`) on the tail is an EXIT to the
+    // gate — the window's lines read once more at that mark. RED: no watch — only the bound opens it, and those lines are lost
+    const t4 = await exitScene(soOf(SO, 't4'), { after: [recClaude(7), recClaude(8)], endMark: true, tag: 't4' });
+    ok(t4.n[1] === 1 && t4.n[2] === 1 && !t4.warns.some((w) => /no fence came back/.test(w)), 'r5965 (4): a pipe whose program ended right after the attach (its end mark came, no fence): an exit to the gate — the window\'s lines drawn once, no bound waited', { n: t4.n, warns: t4.warns });
+    const t4r = await exitScene(soOf(require(M.write('src/server/session-stdout.js', anchored(anchored(soSrc, "      if (kw < 0 && ptyProcess._pipe && win.includes('\"type\":\"_remote_exit\"')) { openGate(null, { exit: true }); return; }\n", '', 'endmark-cut'), 'const FENCE_WAIT_MS = 3000,', 'const FENCE_WAIT_MS = 50,', 'endmark-cut-bound'), 'endmark-cut')), 't4r'), { after: [recClaude(7), recClaude(8)], endMark: true, tag: 't4r' });
+    ok(t4r.n[1] === 0 && t4r.n[2] === 0, 'RED: the end mark unread — the bound opens the gate, and the window\'s lines are lost', { n: t4r.n, warns: t4r.warns });
+    // (6) THE DTACH ROAD (production) — its survivor ends before its fence too: its last lines drawn once; and the rare line said twice (the
+    // accepted window: the catch-up fed it and the stream brought it again before the end) is drawn twice and SAID
+    const t6 = await exitScene(soOf(SO, 't6'), { pipe: false, preamble: true, after: [recClaude(7), recClaude(8)], tag: 't6' });
+    ok(t6.asked && t6.n[1] === 1 && t6.n[2] === 1, 'r5965 (6): THE DTACH ROAD — a survivor that ends before its fence: its last lines (in its file only) drawn once, by the same exit read', { n: t6.n });
+    const t6w = await exitScene(soOf(SO, 't6w'), { pipe: false, preamble: true, catchUp: true, after: [recClaude(7)], live: [recClaude(6) + '\r\n'], tag: 't6w' });
+    ok(t6w.n[0] === 2 && t6w.n[1] === 1 && t6w.warns.some((w) => /1 line\(s\) the catch-up fed came live again before its end \(the accepted window: drawn twice\)/.test(w)), 'r5965 (6): …the rare line SAID TWICE (the catch-up fed it, the stream brought it again before the end): drawn twice — and SAID, nothing lost', { n: t6w.n, warns: t6w.warns });
   }
 
   console.log('— ⑧ THE GAP, PURE (src/said-journal.js fenceGap)');
@@ -434,6 +484,22 @@ setInterval(() => {}, 1e3);
       'dropTornHead (PURE): a first line that is a TAIL of the ring\'s last whole line is dropped; that whole line said again, another line, or a first line not ended yet are kept');
     const g1 = SJ.exitGap({ text: '{"a":1}\n{"b":2}\n{"c"', drop: '' }, '{"b":2}\n', ''), g2 = SJ.exitGap(null, '', ''), g3 = SJ.exitGap({ skipped: 'rewritten' }, '', '');
     ok(g1.lost === '{"a":1}\n' && g2.skipped && g3.skipped === 'rewritten', 'exitGap (PURE): the file\'s WHOLE lines past the catch-up, minus what the stream brought (fenceGap\'s match) — a partial last line never fed; nothing written, or a skipped catch-up, feeds nothing', { g1, g2, g3 });
+  }
+
+  {   // r5965 (1): AN EDGE INSIDE A CHARACTER — bytes of a Chinese line, cut INSIDE a character, fed as BYTES through the REAL decoder
+    // (src/utf8-stream.js, the stream's one decoder): its leading bytes decode as replacement marks; dropTornHead strips them before its test
+    const { utf8Stream } = require(path.join(REPO, 'src/utf8-stream.js'));
+    const RM = String.fromCharCode(0xfffd);
+    const ZH = JSON.stringify({ type: 'assistant', text: '这是一条很长的中文回答，它在附着时仍在写入，最后一句也是中文' });
+    const bytes = Buffer.from(ZH + '\n'); let k = bytes.length - 24; while (k > 0 && (bytes[k] & 0xc0) !== 0x80) k--;   // a continuation byte: INSIDE a character
+    let dec = ''; const decode = utf8Stream((x) => { dec += x; }); decode(bytes.subarray(k));
+    const ringZ = '{"x":1}\n' + ZH + '\n';
+    const SJ_SRC = read('src/said-journal.js'), STRIP = '.replace(/^' + String.fromCharCode(92) + 'uFFFD+/, \'\')';
+    const NOSTRIP = require(M.write('src/said-journal.js', anchored(SJ_SRC, STRIP, '', 'no-fffd-strip'), 'no-fffd-strip'));
+    ok(dec.startsWith(RM) && SJ.dropTornHead(dec, ringZ) === '', `r5965 (1): an attach edge INSIDE a character — its bytes through the real decoder begin with replacement marks (${dec.indexOf(dec.replace(new RegExp('^' + RM + '+'), ''))}); dropTornHead strips them and DROPS the fragment (a tail of the ring's last whole line)`, { head: dec.slice(0, 12) });
+    ok(!!NOSTRIP && NOSTRIP.dropTornHead(dec, ringZ) === dec, 'RED: dropTornHead without the strip — the suffix test misses, and the fragment would reach the ring');
+    const g4 = SJ.exitGap({ text: '{"a":1}\n{"b":2}\n{"c":3}\n', drop: '' }, '{"a":1}\n', '');
+    ok(g4.lost === '' && g4.rest === '{"b":2}\n{"c":3}\n', 'r5965 (3): exitGap names the file\'s lines AFTER the stream\'s last line (`rest`), never lost silently', g4);
   }
 
   console.log('— ⑨ THE CENSUS: every ring add and every stdout write of both wrappers, classified');
