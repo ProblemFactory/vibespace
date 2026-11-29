@@ -528,6 +528,83 @@ console.log('\n§9d the directory sweep (B-60d2)');
   }
   let refusedEnd = ''; try { SC.endScratchAtExit('/home/someone/data'); } catch (e) { refusedEnd = e.message; }
   ok(/not a \/tmp\/vs-\* scratch dir/.test(refusedEnd), 'endScratchAtExit refuses a path that is not a scratch dir');
+  // r5870 (lane bl-vault): A SUITE's FOLDER IS REMOVABLE AT ITS END, WHATEVER ITS LEGS DID TO THE MODES — the vault run fixture's shape
+  // (scripts/vault-run-world.mjs: a read-only `ghbin`, 0555, a file in it); RED: the release's end (rm -rf, its error swallowed) leaves
+  // the folder standing with that bin, as 525 `vs-vault-run-<pid>` folders stood on the build machine
+  const roBody = (url) => `import { scratchDir } from ${JSON.stringify(url)};\nimport fs from 'node:fs';\nimport path from 'node:path';\nconst a = scratchDir('cigate9d-ro');\nconst bin = path.join(a, 'ghbin'); fs.mkdirSync(bin, { recursive: true }); fs.writeFileSync(path.join(bin, 'gh'), 'x', { mode: 0o555 }); fs.chmodSync(bin, 0o555);\nfs.writeFileSync(path.join(a, 'other.txt'), 'y');\nconsole.log(JSON.stringify([a]));\n`;
+  const runRo = (url, file) => { const f = path.join(MUT, file); fs.writeFileSync(f, roBody(url)); const r = spawnSync(process.execPath, [f], { encoding: 'utf8', timeout: 20000 }); let made = []; try { made = JSON.parse(r.stdout.trim().split('\n')[0]); } catch { } return { made, stderr: String(r.stderr || '').slice(0, 400) }; };
+  const ro = runRo(scratchUrl, 'test-fx9d-ro.mjs');
+  ok(ro.made.length === 1 && !fs.existsSync(ro.made[0]), 'r5870: a suite whose folder holds a READ-ONLY bin (0555, a file in it — the vault run fixture\'s shape) leaves NOTHING at its end', ro);
+  const SCSRC = fs.readFileSync(path.join(REPO, 'scripts/scratch.mjs'), 'utf8');
+  const END_NOW = SCSRC.slice(SCSRC.indexOf('function endAll() {'), SCSRC.indexOf('  ENDS.clear();\n}\n', SCSRC.indexOf('function endAll() {')) + '  ENDS.clear();\n}\n'.length);
+  const END_REL = "function endAll() { for (const d of ENDS) { try { fs.rmSync(d, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }); } catch { } } ENDS.clear(); }\n";   // the release's end, carried
+  ok(END_NOW.startsWith('function endAll() {') && END_NOW.includes('removeOwnTree(d)'), 'CONTROL: the end\'s text is in scratch.mjs (it removes through removeOwnTree)');
+  const relScratch = M9d.write('scripts/scratch.mjs', SCSRC.replace(END_NOW, END_REL), 'scratch-end-release');
+  const ror = runRo(pathToFileURL(relScratch).href, 'test-fx9d-ro-red.mjs');
+  ok(ror.made.length === 1 && fs.existsSync(path.join(ror.made[0], 'ghbin', 'gh')), 'RED (the release\'s end: rm -rf, its error swallowed): the folder STANDS with its read-only bin — the shape of the 525', ror);
+  for (const d of [...ro.made, ...ror.made]) if (fs.existsSync(d)) SC.removeOwnTree(d);   // this suite's own leftovers, removed by the cure itself
+  // THE SWEEP (the one safe way for the 525 that stand: the sweep's own verdict a unit, then its removal): a unit whose own folder lost
+  // its write bit is REAPED — its folders given their owner's rwx back, lstat-walked, a link inside never followed (its target untouched)
+  const roScene = () => {
+    const fx = mktmp('sweep9d-ro'), unit = path.join(fx, 'vs-roleft-77'), out = mktmp('sweep9d-ro-out');
+    fs.writeFileSync(path.join(out, 'precious'), 'keep me'); fs.chmodSync(out, 0o755);
+    fs.mkdirSync(path.join(unit, 'ghbin'), { recursive: true }); fs.writeFileSync(path.join(unit, 'ghbin', 'gh'), 'x'); fs.symlinkSync(out, path.join(unit, 'ghbin', 'out-link')); fs.chmodSync(path.join(unit, 'ghbin'), 0o555);
+    return { fx, unit, out };
+  };
+  const rs = roScene(), l2 = [];
+  const s2 = SW.sweepScratchDirs({ prefixes: [{ under: rs.fx, prefix: 'vs-' }], production: [], now: LATER + 1000, liveRoots: [], log: (l) => l2.push(l), readOwner: () => null });
+  ok(s2.reaped.length === 1 && !s2.failed.length && !fs.existsSync(rs.unit) && fs.readFileSync(path.join(rs.out, 'precious'), 'utf8') === 'keep me' && (fs.statSync(rs.out).mode & 0o777) === 0o755, 'r5870: a unit holding a READ-ONLY folder is REAPED by the sweep — the link inside it never followed (its target\'s file and mode untouched)', l2);
+  const UNIT_NOW = "  const r = removeOwnTree(p, { rm, ...(lstat ? { lstat } : {}) });   // r5962: a mount point in it ⇒ left for a person, said. r5870: a unit whose own folders lost their write bit is removed too (lstat-walked, no link followed)\n  if (r !== true) throw r;\n";
+  const mRm = await mutant('rm-only', UNIT_NOW, "  rm(p, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 });\n");
+  const rs2 = roScene(), l2r = [];
+  const s2r = mRm.sweepScratchDirs({ prefixes: [{ under: rs2.fx, prefix: 'vs-' }], production: [], now: LATER + 1000, liveRoots: [], log: (l) => l2r.push(l), readOwner: () => null });
+  ok(s2r.failed.length === 1 && fs.existsSync(path.join(rs2.unit, 'ghbin', 'gh')), 'RED (the release\'s removeUnit: a plain rm): the read-only unit cannot be reaped — it stands', l2r);
+  SC.removeOwnTree(rs2.unit);
+  // r5962 THE WALK NEVER ENTERS ANOTHER FILE SYSTEM: a unit holding a mount point (a stand-in reply for ONE entry's device, the seam)
+  // is never handed to the remover — the entry not listed, not changed, nothing removed, the unit left and SAID by name; RED: the walk
+  // as it was (9a059234e's, the seam alone added), its first removal refused (placed): it lists the mount, gives a folder INSIDE it
+  // its owner's bits back and removes through it
+  const mntScene = () => {
+    const fx = mktmp('sweep9d-mnt'), unit = path.join(fx, 'vs-mnt-5'), mnt = path.join(unit, 'mnt');
+    fs.mkdirSync(path.join(mnt, 'ro'), { recursive: true }); fs.writeFileSync(path.join(unit, 'a.txt'), 'a'); fs.writeFileSync(path.join(mnt, 'inner.txt'), 'another file system\'s'); fs.writeFileSync(path.join(mnt, 'ro', 'f'), 'f'); fs.chmodSync(path.join(mnt, 'ro'), 0o555);
+    const lstat = (q) => { const s = fs.lstatSync(q); return path.resolve(String(q)) !== mnt ? s : { ...s, dev: s.dev + 1, mode: s.mode, isDirectory: () => s.isDirectory(), isSymbolicLink: () => s.isSymbolicLink(), isFile: () => s.isFile() }; };   // the seam: mnt is ANOTHER device
+    return { fx, unit, mnt, lstat };
+  };
+  const ms = mntScene();
+  let rmCalls = 0; const rmSpy = (...a) => { rmCalls++; return fs.rmSync(...a); };
+  const mr = SC.removeOwnTree(ms.unit, { rm: rmSpy, lstat: ms.lstat });
+  const roMode = (sc) => fs.statSync(path.join(sc.mnt, 'ro')).mode & 0o777;
+  ok(mr !== true && mr.code === 'EXDEV' && /^a mount point stands in it: mnt — not removed, left for a person$/.test(mr.message) && rmCalls === 0 && fs.existsSync(path.join(ms.unit, 'a.txt')) && fs.existsSync(path.join(ms.mnt, 'inner.txt')) && roMode(ms) === 0o555,
+    'r5962: a folder holding a MOUNT POINT (another device, the seam) is never handed to the remover — the mount not listed, not changed (a folder in it still 0555), nothing removed, the folder left and SAID («a mount point stands in it: mnt»)', { mr: mr && mr.message, rmCalls, ro: roMode(ms).toString(8) });
+  const SCSRC2 = fs.readFileSync(path.join(REPO, 'scripts/scratch.mjs'), 'utf8');
+  const FN_NOW = SCSRC2.slice(SCSRC2.indexOf('export function removeOwnTree('), SCSRC2.indexOf('\n}\n', SCSRC2.indexOf('export function removeOwnTree(')) + 3);
+  const FN_9A0 = "export function removeOwnTree(dir, { rm = fs.rmSync, lstat = fs.lstatSync } = {}) {\n  const opts = { recursive: true, force: true, maxRetries: 3, retryDelay: 50 };\n  try { rm(dir, opts); return true; } catch (e) { if (!e || (e.code !== 'EACCES' && e.code !== 'EPERM')) return e || new Error('removal failed'); }\n  for (const stack = [dir]; stack.length;) {\n    const d = stack.pop();\n    let st = null; try { st = lstat(d); } catch { continue; }\n    if (!st.isDirectory()) continue;\n    if ((st.mode & 0o700) !== 0o700) { try { fs.chmodSync(d, (st.mode & 0o7777) | 0o700); } catch { continue; } }\n    let names = []; try { names = fs.readdirSync(d); } catch { continue; }\n    for (const n of names) stack.push(path.join(d, n));\n  }\n  try { rm(dir, opts); return true; } catch (e) { return e; }\n}\n";   // 9a059234e's walk, carried (a depth-1 clone may lack that commit), the lstat seam alone added
+  ok(FN_NOW.startsWith('export function removeOwnTree(') && FN_NOW.includes('st.dev !== root.dev'), 'CONTROL: the walk\'s text is in scratch.mjs (it reads the root\'s device)');
+  const SC9 = await import(pathToFileURL(M9d.write('scripts/scratch.mjs', SCSRC2.replace(FN_NOW, FN_9A0), 'walk-as-it-was')).href);
+  const ms2 = mntScene();
+  let first = true; const rmFirstRefused = (...a) => { if (first) { first = false; throw Object.assign(new Error('EACCES: a placed first refusal'), { code: 'EACCES' }); } return fs.rmSync(...a); };
+  const ro2Before = roMode(ms2), mr2 = SC9.removeOwnTree(ms2.unit, { rm: rmFirstRefused, lstat: ms2.lstat });
+  ok(ro2Before === 0o555 && mr2 === true && !fs.existsSync(path.join(ms2.mnt, 'inner.txt')), 'RED (the walk as it was): it entered the mount — gave a folder INSIDE it its owner\'s bits back and removed THROUGH it (another file system\'s file gone)', { mr2: mr2 === true ? 'removed' : mr2 && mr2.message });
+  // …and the SWEEP: such a unit is left and said in its family's one counted line; the unit, its own file and the mount's stand
+  const ms3 = mntScene(), l4 = [];
+  const s4 = SW.sweepScratchDirs({ prefixes: [{ under: ms3.fx, prefix: 'vs-' }], production: [], now: LATER + 1000, liveRoots: [], log: (l) => l4.push(l), readOwner: () => null, lstat: ms3.lstat });
+  ok(s4.failed.length === 1 && !s4.reaped.length && fs.existsSync(path.join(ms3.mnt, 'inner.txt')) && fs.existsSync(path.join(ms3.unit, 'a.txt')) && l4.some((l) => /^\[ci\] dir sweep: could not reap 1 vs-mnt dir\(s\) — a mount point stands in it: mnt — not removed, left for a person \(the first: /.test(l)), 'r5962: the dir sweep leaves a unit holding a mount point and SAYS it in its family\'s one counted line', l4);
+  for (const sc of [ms, ms3]) { fs.chmodSync(path.join(sc.mnt, 'ro'), 0o755); SC.removeOwnTree(sc.unit); }   // this suite's own scenes, the seam gone: removed
+  // A CLASS THE SWEEP CANNOT REMOVE IS ONE LINE WITH ITS COUNT (the first folder and its reason), never a line a folder
+  const failScene = () => { const fx = mktmp('sweep9d-fail'); for (const n of ['vs-stuck-1', 'vs-stuck-2', 'vs-stuck-3']) fs.mkdirSync(path.join(fx, n, 'sub'), { recursive: true }); return fx; };
+  const refuse = () => { throw Object.assign(new Error('EACCES: permission denied, a placed refusal'), { code: 'EACCES' }); };
+  const f3 = failScene(), l3 = [];
+  const s3 = SW.sweepScratchDirs({ prefixes: [{ under: f3, prefix: 'vs-' }], production: [], now: LATER + 1000, liveRoots: [], log: (l) => l3.push(l), readOwner: () => null, rm: refuse });
+  const fl3 = l3.filter((l) => /could not reap/.test(l));
+  ok(s3.failed.length === 3 && fl3.length === 1 && /^\[ci\] dir sweep: could not reap 3 vs-stuck dir\(s\) — EACCES: permission denied, a placed refusal \(the first: \/.*vs-stuck-\d\)$/.test(fl3[0]) && /3 refused/.test(l3.at(-1) || ''), 'r5870: three units the sweep cannot remove (a placed refusal) are ONE line with their count, the first folder and its reason — the summary counts them', l3);
+  const SWSRC2 = fs.readFileSync(path.join(REPO, 'scripts/scratch-sweep.mjs'), 'utf8');
+  const PUSH_NOW = "res.failed.push({ path: p, name, family: familyOf(name), why: e.message }); continue; }   // r5870: said ONCE a family below, with its count";
+  const FAM_NOW = SWSRC2.slice(SWSRC2.indexOf('  // r5870: a class the sweep CANNOT remove is ONE line'), SWSRC2.indexOf('  log(sweepSummary(res, { dryRun }));'));
+  ok(SWSRC2.includes(PUSH_NOW) && FAM_NOW.length > 80, 'CONTROL: the failure lines\' text is in scratch-sweep.mjs');
+  const mLine = await import(pathToFileURL(M9d.write('scripts/scratch-sweep.mjs', SWSRC2.replace(PUSH_NOW, "res.failed.push({ path: p, why: e.message }); log(`[ci] dir sweep: could not reap ${p} — ${e.message}`); continue; }").replace(FAM_NOW, ''), 'line-a-folder')).href);
+  const f3r = failScene(), l3r = [];
+  mLine.sweepScratchDirs({ prefixes: [{ under: f3r, prefix: 'vs-' }], production: [], now: LATER + 1000, liveRoots: [], log: (l) => l3r.push(l), readOwner: () => null, rm: refuse });
+  ok(l3r.filter((l) => /could not reap/.test(l)).length === 3, 'RED (the release\'s driver): a line a folder — three lines for three', l3r);
   // B-0d6d: THE ROOTS ARE REMOVED LAST — a suite's own exit hooks still read their roots (a fake's launches.log names the pids
   // it kills): one added in the turn of the first mint, one a turn later in the SAME turn as the exit; by process.exit, by an
   // uncaught throw, past a hook that throws and at the loop's end; two copies of the module in one process (the real one + a twin) end both roots.

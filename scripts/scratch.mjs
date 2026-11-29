@@ -347,7 +347,48 @@ export function endScratchAtExit(dir) {
 }
 /** A root handed to a detached process: not removed at exit (the dir sweep judges it by its holders). */
 export function keepScratch(dir) { ENDS.delete(dir); return dir; }
-function endAll() { for (const d of ENDS) { try { fs.rmSync(d, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }); } catch { } } ENDS.clear(); }
+/** r5870 (lane bl-vault): A SUITE's FOLDER IS REMOVABLE AT ITS END, WHATEVER ITS LEGS DID TO THE MODES. test-vault-run's fixture
+ *  (scripts/vault-run-world.mjs) keeps a read-only stand-in bin — `ghbin`, 0555, a file in it — and a plain rm -rf cannot unlink
+ *  inside a folder its owner may not write: 525 `vs-vault-run-<pid>` folders stood on the build machine, each holding only that bin,
+ *  the end's error swallowed. A removal refused (EACCES / EPERM) gives the tree's own DIRECTORIES their owner's rwx back — lstat
+ *  first: a link is never followed, a file's mode never touched — and removes it again; what still stands is the caller's to SAY.
+ *  → true, or the error that stands. The gate's dir sweep (scripts/scratch-sweep.mjs removeUnit) removes a judged unit the same way.
+ *  THE WALK NEVER ENTERS ANOTHER FILE SYSTEM (主开发 r5962): the root's device is read ONCE; a directory on another device (a mount
+ *  point — the desktop suites have left document-portal and file-service mounts under their scratch folders) is not listed, not
+ *  changed and never removed through. The tree's remover (fs.rmSync) cannot be told to stay on one device, so the tree is walked
+ *  BEFORE any removal, and a unit in which a mount point stands is not handed to it at all: it is left for a person, said by name
+ *  (EXDEV, «a mount point stands in it: …»). A bind mount of the SAME device is not seen by a device check (said). `lstat` is the
+ *  legs' seam (a stand-in device for one entry); the product of the walk is the real lstat */
+export function removeOwnTree(dir, { rm = fs.rmSync, lstat = fs.lstatSync } = {}) {
+  const opts = { recursive: true, force: true, maxRetries: 3, retryDelay: 50 };
+  let root = null;
+  try { root = lstat(dir); } catch (e) { return e && e.code === 'ENOENT' ? true : (e || new Error('unreadable')); }
+  if (!root.isDirectory()) { try { rm(dir, opts); return true; } catch (e) { return e; } }
+  const walk = (giveBack) => {   // → the mount points found (each NOT listed, NOT changed); with giveBack, this device's folders get their owner's rwx back
+    const mounts = [];
+    for (const stack = [dir]; stack.length;) {
+      const d = stack.pop();
+      let st = null; try { st = lstat(d); } catch { continue; }
+      if (!st.isDirectory()) continue;   // a file, a link, anything else: never followed, its mode never touched
+      if (st.dev !== root.dev) { mounts.push(d); continue; }   // another file system: not entered
+      if (giveBack && (st.mode & 0o700) !== 0o700) { try { fs.chmodSync(d, (st.mode & 0o7777) | 0o700); } catch { continue; } }   // not ours to change: the removal says it
+      let names = []; try { names = fs.readdirSync(d); } catch { continue; }
+      for (const n of names) stack.push(path.join(d, n));
+    }
+    return mounts;
+  };
+  const leftFor = (mounts) => Object.assign(new Error(`a mount point stands in it: ${mounts.slice(0, 3).map((m) => path.relative(dir, m) || '.').join(', ')}${mounts.length > 3 ? ` and ${mounts.length - 3} more` : ''} — not removed, left for a person`), { code: 'EXDEV', mounts });
+  let mounts = walk(false);   // BEFORE any removal: a unit holding a mount point is never handed to the remover
+  if (mounts.length) return leftFor(mounts);
+  try { rm(dir, opts); return true; } catch (e) { if (!e || (e.code !== 'EACCES' && e.code !== 'EPERM')) return e || new Error('removal failed'); }
+  mounts = walk(true);   // the refused removal: this device's folders given back their owner's bits (a mount made meanwhile stops it too)
+  if (mounts.length) return leftFor(mounts);
+  try { rm(dir, opts); return true; } catch (e) { return e; }
+}
+function endAll() {
+  for (const d of ENDS) { const r = removeOwnTree(d); if (r !== true) { try { process.stderr.write(`scratch(): ${d} could not be removed at this run's end (${(r && r.code) || 'failed'}: ${String((r && r.message) || r).slice(0, 160)}) — left for the gate's dir sweep\n`); } catch { } } }
+  ENDS.clear();
+}
 
 /** B-ba47 pick B (lane cli-update-needs-nothing, 2026-11-14): A SUITE RUNS ON A HOME OF ITS OWN. The 2.369.401 hotfix night
  *  handed a claim's suites the person's HOME (launched outside the lane env): hubs that named no HOME of their own found

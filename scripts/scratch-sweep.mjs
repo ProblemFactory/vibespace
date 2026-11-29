@@ -10,7 +10,7 @@
 // is the tiers' PACE, PURE too (test-scratch-reaper §9): a sweep a minute or per 20 ran rows, never one per row.
 import fs from 'node:fs';
 import path from 'node:path';
-import { SCRATCH_SWEEP } from './scratch.mjs';
+import { SCRATCH_SWEEP, removeOwnTree } from './scratch.mjs';
 import { readRunRecord, runOwnerState } from './scratch-run.mjs';
 
 export const DIR_STALE_MS = 24 * 60 * 60 * 1000;
@@ -88,19 +88,20 @@ export function treeFacts(root, { stopAt = Infinity } = {}) {
 export const familyOf = (name) => name.replace(/(?:[-_.][0-9]+)+$/, '').replace(/-[A-Za-z0-9]{6}$/, (t) => (/[0-9]/.test(t) && /[A-Za-z]/.test(t) ? '' : t)) || name;
 
 /** rm -rf of a path the verdict named — refused unless it is (still) a real directory, not a symlink, under its unit root. */
-export function removeUnit(p, { prefixes = SCRATCH_SWEEP.prefixes, rm = fs.rmSync } = {}) {
+export function removeUnit(p, { prefixes = SCRATCH_SWEEP.prefixes, rm = fs.rmSync, lstat } = {}) {
   if (!prefixes.some((u) => path.posix.dirname(p) === u.under)) throw new Error(`refused: ${p} is not under a declared tmp root`);
   const st = fs.lstatSync(p);
   if (st.isSymbolicLink() || !st.isDirectory()) throw new Error(`refused: ${p} is ${st.isSymbolicLink() ? 'a symlink' : 'not a directory'}`);
   if (fs.realpathSync(p) !== p) throw new Error(`refused: ${p} resolves to ${fs.realpathSync(p)}`);
   const fd = fs.openSync(p, fs.constants.O_RDONLY | fs.constants.O_DIRECTORY | fs.constants.O_NOFOLLOW);
   try { const f = fs.fstatSync(fd); if (f.ino !== st.ino || f.dev !== st.dev) throw new Error(`refused: ${p} changed under the judge`); } finally { fs.closeSync(fd); }
-  rm(p, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 });
+  const r = removeOwnTree(p, { rm, ...(lstat ? { lstat } : {}) });   // r5962: a mount point in it ⇒ left for a person, said. r5870: a unit whose own folders lost their write bit is removed too (lstat-walked, no link followed)
+  if (r !== true) throw r;
 }
 
 /** THE DRIVER: judge every unit under the declared roots, reap the ones the verdict names (unless `dryRun`), ONE line
  *  per reaped root and a summary. `liveRoots` comes from the caller (ci.mjs liveScratchPaths over /proc). */
-export function sweepScratchDirs({ liveRoots = [], now = Date.now(), dryRun = false, log = console.log, prefixes = SCRATCH_SWEEP.prefixes, production = SCRATCH_SWEEP.production, keepList = [], staleMs = DIR_STALE_MS, readOwner = (d) => { const r = readRunRecord(d); return r ? runOwnerState(r) : null; }, rm, verbose = false } = {}) {
+export function sweepScratchDirs({ liveRoots = [], now = Date.now(), dryRun = false, log = console.log, prefixes = SCRATCH_SWEEP.prefixes, production = SCRATCH_SWEEP.production, keepList = [], staleMs = DIR_STALE_MS, readOwner = (d) => { const r = readRunRecord(d); return r ? runOwnerState(r) : null; }, rm, lstat, verbose = false } = {}) {
   const res = { reaped: [], kept: [], failed: [], bytes: 0 };
   for (const u of prefixes) {
     let names = [];
@@ -117,7 +118,7 @@ export function sweepScratchDirs({ liveRoots = [], now = Date.now(), dryRun = fa
         const t = treeFacts(p, { stopAt: now - (u.staleMs || staleMs) });
         v = dirVerdict({ ...facts, owner, mtimeMs: t.newest });
         if (v.verdict === 'reap') {
-          try { if (!dryRun) removeUnit(p, { prefixes, rm }); } catch (e) { res.failed.push({ path: p, why: e.message }); log(`[ci] dir sweep: could not reap ${p} — ${e.message}`); continue; }
+          try { if (!dryRun) removeUnit(p, { prefixes, rm, lstat }); } catch (e) { res.failed.push({ path: p, name, family: familyOf(name), why: e.message }); continue; }   // r5870: said ONCE a family below, with its count
           res.reaped.push({ path: p, name, family: familyOf(name), bytes: t.bytes, why: v.why }); res.bytes += t.bytes;
           log(`[ci] ${dryRun ? 'would reap' : 'reaped'} dir ${p} — ${v.why} — ${fmtBytes(t.bytes)}`);
           continue;
@@ -127,6 +128,9 @@ export function sweepScratchDirs({ liveRoots = [], now = Date.now(), dryRun = fa
       if (verbose) log(`[ci]   keep dir ${p} — ${v.why}`);
     }
   }
+  // r5870: a class the sweep CANNOT remove is ONE line with its count (the first folder and its reason) — never a line a folder
+  const fails = new Map(); for (const f of res.failed) { const g = fails.get(f.family || familyOf(path.basename(f.path))) || []; g.push(f); fails.set(f.family || familyOf(path.basename(f.path)), g); }
+  for (const [fam, g] of fails) log(`[ci] dir sweep: could not reap ${g.length} ${fam} dir(s) — ${g[0].why} (the first: ${g[0].path})`);
   log(sweepSummary(res, { dryRun }));
   return res;
 }
