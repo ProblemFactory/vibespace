@@ -78,6 +78,24 @@ for (let i = 0; i < argv.length; i++) {
   else args.push(a);
 }
 const verb = args[0];
+// lane bl-mail (主开发 r6135, the follow of agent feedback fb-a20a009e99): THE FLAG LAW — a flag a verb does not take is REFUSED BY
+// NAME, exit 2, nothing sent (the loop above pushed an unknown flag into the words, where it became the text: a mistyped flag
+// was a message). Each verb's flags as this file takes them (the loop above; --text / --text-file left with DOORS; --timeout /
+// --call-timeout are the call helper's) — the judge is the shared one (src/agent-cli-text.js flagLaw). `--help` / `-h` first
+// still prints the usage; a verb this table does not name keeps its own road (the usage). The verb is the first word that is
+// no flag (a flag may stand before it, as the loop allows).
+const MSG_FLAGS = {
+  list: {}, groups: {},
+  send: { valued: ['--at', '--file'], multi: ['--artifact'], bare: ['--wake', '--await', '--yes', '--compact-first', '--again'], eq: ['--again'] },
+  dispatch: { valued: ['--file'], bare: ['--yes', '--again', '--wake', '--compact-first'], eq: ['--again'] },
+  read: { valued: ['--before', '--limit'] },
+  group: { valued: ['--context'], bare: ['--quiet', '--yes'] },
+};
+if (TX && typeof TX.flagLaw === 'function' && args[0] !== '--help' && args[0] !== '-h') {
+  const v = args.find((w) => !TX.FLAG_WORD.test(String(w)));
+  const law = TX.flagLaw({ tool: `vibespace-msg ${v || 'list'}`, argv, spec: MSG_FLAGS[v || 'list'] || null, doors: v === 'send' || v === 'dispatch' ? ['--text', '--text-file'] : [] });
+  if (law) { console.error(law.error); process.exit(TX.STRAY_EXIT); }
+}
 
 // The remedy for each typed refusal (the server's `code`; its `error` text is
 // printed first and already names the specifics).

@@ -103,6 +103,7 @@ vibespace-msg group notify <group> <next-turn|mention|always|mute>
 Long or quoted text: `--text-file <path>` or `--text -` (stdin); the CLI refuses stray words. A message is ONE
 shell argument. When a quote inside it closes the string early, the shell splits the text into several words, and the
 CLI REFUSES by name: exit 2, the first stray word quoted, nothing sent (it never joins them — a join hides the same bug).
+A flag the command does not take is REFUSED by name too — exit 2, nothing sent, the refusal listing the command's own flags (a mistyped flag used to become the message); a text that begins with `--` goes by `--text-file` / `--text -`.
 Put a long or quoted message in a file, or feed it on stdin with a QUOTED heredoc (nothing inside is expanded):
 
     vibespace-msg send g-1 --text - <<'EOF'

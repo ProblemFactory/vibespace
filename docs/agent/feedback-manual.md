@@ -26,6 +26,8 @@ TXT
   teaching), `other` (the default).
 - A word after the report is refused (exit 2, nothing sent) — a quote that
   closed early; use `--text-file` or `--text -` (stdin) for quoted text.
+- A flag the command does not take is refused by name too (exit 2, nothing
+  sent), the refusal listing its own flags.
 - The answer says `sent: N characters` — the server's count of what it kept.
 
 ## What happens to it

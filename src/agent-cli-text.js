@@ -133,6 +133,53 @@ function strayRefusal({ tool, what = 'a message', strays, after = null, detail =
   return `${head}: a quote in the text probably closed early; ${remedy || `put the text in a file (--text-file <path>) or on stdin (--text -)${detail ? ' — a long --detail in --detail-file <path>' : ''}, or escape the inner quotes`} — nothing was sent`;
 }
 
+// ── THE FLAG LAW (lane bl-mail; agent feedback fb-a20a009e99, 主开发 r6017 / r6135) ─────────────────────────────────────
+// A TOOL REFUSES A FLAG IT DOES NOT KNOW, BY NAME, EXIT 2 (STRAY_EXIT), AND SENDS OR FILES NOTHING. An agent ran
+// `vibespace-channels reply <conv> --body-file <path>`: the flag stood in the text's place and «--body-file» was proposed to a
+// person; the four CLIs beside it left an unknown flag in the text's place too (a mistyped flag became a message). Each CLI
+// names each verb's flags in ONE table of its own; THIS is the one judge of them all.
+//   spec = { valued: [take the next word], optional: [take it unless it starts with --], multi: [take every next word until
+//            one that starts with --], bare: [take nothing], eq: true | [flags that may also be written --flag=value] }
+// Only a FLAG-SHAPED word is judged (--name or --name=value); a plain word, a single-dash word and the words a flag takes
+// are never judged — a text that BEGINS with -- is carried by --text-file / --text - (the refusal says so).
+const FLAG_WORD = /^--[A-Za-z][A-Za-z0-9-]*(=[\s\S]*)?$/;
+/** The first flag-shaped word of `argv` the spec does not name → { word, name, known } (known = a flag the spec names, written
+ *  in a --flag=value form it does not take), or null when every flag is named. */
+function unknownFlagOf(argv, spec = {}) {
+  const valued = new Set(spec.valued || []), optional = new Set(spec.optional || []), multi = new Set(spec.multi || []), bare = new Set(spec.bare || []);
+  const known = (f) => valued.has(f) || optional.has(f) || multi.has(f) || bare.has(f);
+  const eqOk = (f) => (spec.eq === true ? valued.has(f) || optional.has(f) || multi.has(f) : Array.isArray(spec.eq) && spec.eq.includes(f));
+  const list = Array.isArray(argv) ? argv : [];
+  for (let i = 0; i < list.length; i++) {
+    const a = String(list[i]);
+    if (!FLAG_WORD.test(a)) continue;
+    const at = a.indexOf('='), name = at > 0 ? a.slice(0, at) : a;
+    if (at > 0) { if (eqOk(name)) continue; return { word: a, name, known: known(name) }; }
+    if (valued.has(a)) { i++; continue; }
+    if (optional.has(a)) { if (list[i + 1] !== undefined && !String(list[i + 1]).startsWith('--')) i++; continue; }
+    if (multi.has(a)) { while (list[i + 1] !== undefined && !String(list[i + 1]).startsWith('--')) i++; continue; }
+    if (bare.has(a)) continue;
+    return { word: a, name, known: false };
+  }
+  return null;
+}
+/** THE refusal's one sentence: the word as typed, the command's OWN flags (its table's, then its text doors), where a text
+ *  that begins with -- goes, and the usage. tool = 'vibespace-msg send'; doors = the command's text doors (they left argv
+ *  before the judge); usage = how its usage is printed; nothing = 'nothing was sent' | 'nothing was filed' | … */
+function flagRefusal({ tool, u, spec = {}, doors = [], usage = null, nothing = 'nothing was sent' }) {
+  const head = `${tool}: refused — ${JSON.stringify(String(u.word))}`;
+  if (u.known) return `${head}: give ${u.name}'s value as its own word (${u.name} <value>) — ${nothing}`;
+  const all = [...(spec.valued || []), ...(spec.optional || []), ...(spec.multi || []), ...(spec.bare || []), ...doors];
+  return `${head} is not an option of ${tool} (${all.length ? `its options: ${all.join(' ')}` : 'it takes no option'}${doors.length ? '; a text that begins with -- goes by --text-file <path> or --text -' : ''}); ${usage || `run ${String(tool).split(' ')[0]} with no arguments for its usage`} — ${nothing}`;
+}
+/** THE call a CLI makes, before any request: → null (every flag named), or { error: the refusal's sentence, word } — the CLI
+ *  prints `error` and exits STRAY_EXIT; nothing is sent or filed. spec null (a verb the CLI does not table) ⇒ null. */
+function flagLaw({ tool, argv, spec, doors = [], usage = null, nothing = 'nothing was sent' } = {}) {
+  if (!spec) return null;
+  const u = unknownFlagOf(argv, spec);
+  return u ? { error: flagRefusal({ tool, u, spec, doors, usage, nothing }), word: u.word } : null;
+}
+
 /** The echo (③): `sent: N characters` from the route's count; when the route kept fewer than this CLI handed it, the
  *  cut is SAID. An older route that does not count ⇒ this CLI's own count of what it sent.
  *  lane bl-msg B-3e61: a route that names what the secret belt MASKED (`masked`: the heads as written) is told that — the
@@ -201,4 +248,4 @@ function searchSaid(kind, { q = '', saved = null, hiddenMatch = false } = {}) {
  *  r2 CLI kept its own low|normal|high and refused the store's 'urgent' with a reason that was false. */
 const FOR_YOU_URGENCIES = Object.freeze(['low', 'normal', 'high', 'urgent']);
 
-module.exports = { FOR_YOU_URGENCIES, STRAY_EXIT, chars, trimOnce, takeDoors, readDoor, textOf, positionals, strayRefusal, sentLine, oneText, searchSaid, SEARCH_HIDDEN_TEXT, SEARCH_SHARE_DOOR };
+module.exports = { FOR_YOU_URGENCIES, STRAY_EXIT, chars, trimOnce, takeDoors, readDoor, textOf, positionals, strayRefusal, FLAG_WORD, unknownFlagOf, flagRefusal, flagLaw, sentLine, oneText, searchSaid, SEARCH_HIDDEN_TEXT, SEARCH_SHARE_DOOR };

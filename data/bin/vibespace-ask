@@ -42,6 +42,7 @@ function oneText(tool, positional, strays) {
 }
 
 const rawArgs = DOORS.argv;
+const ARGV0 = rawArgs.slice();   // r6135: the words as typed (the flags below leave rawArgs as they are read) — the flag law judges these
 const opt = (name) => {
   const i = rawArgs.indexOf('--' + name);
   if (i >= 0 && rawArgs[i + 1] !== undefined) { const v = rawArgs[i + 1]; rawArgs.splice(i, 2); return v; }
@@ -83,6 +84,22 @@ for (let i = rawArgs.indexOf('--artifact'); i >= 0; i = rawArgs.indexOf('--artif
   let n = 0;
   while (rawArgs[i + 1 + n] !== undefined && !rawArgs[i + 1 + n].startsWith('--') && (textIn || n < 1)) n++;
   for (const v of rawArgs.splice(i, 1 + n).slice(1)) artifacts.push(/^\/p\/[\w-]+\/?$/.test(v) || v.startsWith('/') ? v : require('node:path').resolve(v));
+}
+// lane bl-mail (主开发 r6135, the follow of agent feedback fb-a20a009e99): THE FLAG LAW — a flag a verb does not take is REFUSED BY
+// NAME, exit 2, nothing filed (an unknown flag stayed in the words, where it became the question — or the item a resolve looked
+// for). Each verb's flags as this file reads them (opt(): --flag value or --flag=value; --notice; --artifact takes every path
+// after it; --text / --text-file / --detail-file left with DOORS; --timeout / --call-timeout are the call helper's); the judge is
+// the shared one (src/agent-cli-text.js flagLaw). `help` / `-h` / `--help` first still prints the usage.
+const ASK_VALUED = ['--urgency', '--detail', '--options', '--grant', '--propose', '--until'];
+const ASK_FLAGS = {
+  ask: { valued: ASK_VALUED, multi: ['--artifact'], bare: ['--notice'], eq: ASK_VALUED },
+  list: {}, show: {}, clear: {}, resolve: {}, done: {}, help: {},
+};
+if (TX && typeof TX.flagLaw === 'function' && rawArgs[0] !== '--help' && rawArgs[0] !== '-h') {
+  const w = rawArgs.find((x) => !TX.FLAG_WORD.test(String(x)));
+  const v = Object.prototype.hasOwnProperty.call(ASK_FLAGS, w) && w !== 'ask' ? w : 'ask';
+  const law = TX.flagLaw({ tool: v === 'ask' ? 'vibespace-ask' : `vibespace-ask ${v}`, argv: ARGV0, spec: ASK_FLAGS[v], doors: v === 'ask' ? ['--text', '--text-file', '--detail-file'] : [], nothing: 'nothing was filed' });
+  if (law) { console.error(law.error); process.exit(TX.STRAY_EXIT); }
 }
 const USAGE = [
   'usage — mirror questions for the USER into their tray (the answer names its label and where it is on their screen; they may not be watching this window):',

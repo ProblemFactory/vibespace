@@ -75,6 +75,31 @@ for (let i = 0; i < rawArgs.length; i++) {
   argv.push(a);
 }
 const [cmd, ...rest] = argv;
+// lane bl-mail (主开发 r6135, the follow of agent feedback fb-a20a009e99): THE FLAG LAW — a flag a verb does not take is REFUSED BY
+// NAME, exit 2, nothing recorded (the loop above kept an unknown flag in the words, where it became the summary or the item).
+// Each verb's flags as this file reads them (the loop above, --flag value or --flag=value; --group on every verb: call() sends it
+// with each request; --text / --text-file / --detail-file left with DOORS — backlog-edit's --text is its door; --timeout /
+// --call-timeout are the call helper's; group-update reads --color too though its usage line does not print it). The judge is
+// the shared one (src/agent-cli-text.js flagLaw). `--help` / `-h` first still prints the usage; a verb this table does not name
+// keeps its own road (its refusal by name).
+const TG = ['--group'];
+const TASK_FLAGS = {
+  show: { valued: TG, bare: ['--full'], eq: true }, progress: { valued: [...TG, '--detail'], eq: true }, 'progress-redact': { valued: TG, eq: true },
+  backlog: { valued: TG, bare: ['--full'], eq: true }, 'backlog-add': { valued: [...TG, '--detail', '--priority'], eq: true },
+  'backlog-claim': { valued: TG, eq: true }, 'backlog-unclaim': { valued: TG, eq: true }, 'backlog-done': { valued: TG, eq: true }, 'backlog-drop': { valued: TG, eq: true },
+  'backlog-edit': { valued: [...TG, '--detail', '--priority'], bare: ['--replace-detail'], eq: true },
+  'group-list': { valued: TG, eq: true },
+  'group-create': { valued: [...TG, '--title', '--objective', '--context-dir', '--folder', '--color'], eq: true },
+  'group-update': { valued: [...TG, '--title', '--objective', '--context-dir', '--folder', '--color', '--archived'], eq: true },
+  'group-bind': { valued: [...TG, '--session'], eq: true }, 'group-unbind': { valued: [...TG, '--session'], eq: true },
+};
+const TASK_DOORS = { progress: ['--text', '--text-file', '--detail-file'], 'backlog-add': ['--text', '--text-file', '--detail-file'], 'backlog-edit': ['--text', '--text-file', '--detail-file'] };
+if (TX && typeof TX.flagLaw === 'function' && cmd !== '--help' && cmd !== '-h') {
+  const v = argv.find((x) => !TX.FLAG_WORD.test(String(x)));
+  const law = TX.flagLaw({ tool: `vibespace-task ${v || ''}`.trim(), argv: rawArgs, spec: v === undefined ? { valued: TG, eq: true } : Object.prototype.hasOwnProperty.call(TASK_FLAGS, v) ? TASK_FLAGS[v] : null,   // no verb = the usage + show (--group works there today)
+    doors: TASK_DOORS[v] || [], usage: 'run vibespace-task --help for its usage', nothing: 'nothing was recorded' });
+  if (law) { console.error(law.error); process.exit(TX.STRAY_EXIT); }
+}
 const arg = rest.join(' ').trim();   // a REF (id / # / unique text) — a lookup, joined; the free texts are oneText()'s
 if (DOORS.error) { console.error('vibespace-task: refused — ' + DOORS.error + ' — nothing was recorded'); process.exit(TX.STRAY_EXIT); }
 if (DOORS.doors.detail) { // --detail-file <path> (- = stdin): the long --detail's door — never beside --detail

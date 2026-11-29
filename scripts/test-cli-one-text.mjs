@@ -146,6 +146,8 @@ const srv = http.createServer((req, res) => {
     else if (p === '/api/agent/channels/react') j = { ok: true, proposal: { id: 'pr-3', state: 'awaiting-approval', reaction: { op: 'add', key: body.key, msg: body.msg } } };
     else if (/^\/api\/agent\/channels\/proposals\/[^/]+\/withdraw$/.test(p)) j = { ok: true, proposal: { id: 'pr-1' } };
     else if (p === '/api/agent/channels/search') j = { ok: true, results: [], covered: 0 };
+    else if (p === '/api/agent/feedback') j = { report: { id: 'fb-1' }, ...counted(body.text) };   // r6135: the feedback tool
+    else if (p === '/api/agent/feedback/mine') j = { reports: [] };
     // lane bl-mail (r6017): watch's grammar is the SERVER's — it refuses a flag it does not know by name (src/channel-watch-spec.js)
     else if (p === '/api/agent/channels/watch' && (body.args || []).includes('--bogus')) { res.statusCode = 400; j = { error: 'unknown flag --bogus — watch takes --mode …', code: 'unknown-flag' }; }
     res.setHeader('Content-Type', 'application/json');
@@ -300,7 +302,7 @@ console.log('§3b A FLAG THE TOOL DOES NOT KNOW (agent feedback fb-a20a009e99, �
   const eq = await run(CLI('channels'), ['reply', 'lark/oc_1', 'hi', '--why=because']);
   ok(eq.code === 2 && eq.calls.length === 0 && /"--why=because": give --why's value as its own word \(--why <value>\)/.test(eq.err), 'a known flag in the --x=v form is refused, naming the form it takes (nothing sent)', eq.err);
   const dash = await run(CLI('channels'), ['reply', 'lark/oc_1', '--note-this']);
-  ok(dash.code === 2 && dash.calls.length === 0 && /a text that begins with -- goes by --text-file <path> or --text -/.test(dash.err), 'a TEXT shaped like a flag is refused with the door that carries it', dash.err);
+  ok(dash.code === 2 && dash.calls.length === 0 && /a text that begins with -- goes by --text-file <path> or --text -/.test(dash.err), 'a TEXT shaped like a flag is refused with the door that carries it', dash.err);   // stale-pins: kept — the CLI's PRINTED words, which the shared judge writes now (src/agent-cli-text.js flagRefusal)
   const w = await run(CLI('channels'), ['watch', 'lark/oc_1', '--bogus', 'x']);
   ok(w.code === 2 && w.calls.length === 1 && /unknown flag --bogus/.test(w.err) && /\[unknown-flag\]/.test(w.err), 'watch: its rule flags are the SERVER grammar\'s — its refusal of an unknown flag (code unknown-flag) exits 2 as well', w.err);
   // every flag a verb READS still passes the check (a call is made: the route answers or not, the tool did not refuse it)
@@ -313,7 +315,7 @@ console.log('§3b A FLAG THE TOOL DOES NOT KNOW (agent feedback fb-a20a009e99, �
   ];
   const k0 = FAKE.calls.length;
   const kr = await Promise.all(KNOWN.map((argv) => run(CLI('channels'), argv)));
-  const refusedKnown = kr.map((r, i) => ({ argv: KNOWN[i].join(' '), err: r.err.trim().slice(0, 160) })).filter((x) => /is not an option of|give --[a-z-]+'s value as its own word/.test(x.err));
+  const refusedKnown = kr.map((r, i) => ({ argv: KNOWN[i].join(' '), err: r.err.trim().slice(0, 160) })).filter((x) => /is not an option of|give --[a-z-]+'s value as its own word/.test(x.err));   // stale-pins: kept — the CLI's PRINTED words, which the shared judge writes now (src/agent-cli-text.js flagRefusal)
   ok(refusedKnown.length === 0 && FAKE.calls.length - k0 >= 1, `every flag the verbs read passes the check — no form drew the law's refusal (${KNOWN.length} forms; the route got ${FAKE.calls.length - k0} calls: each verb's own answer, not judged here)`, refusedKnown);
   // THE CENSUS: every flag the tool's code READS (flag / valueOf / includes / indexOf / an `args[i] ===`) is in a verb's row —
   // a flag added to a verb without its row would be refused on its first use
@@ -325,9 +327,84 @@ console.log('§3b A FLAG THE TOOL DOES NOT KNOW (agent feedback fb-a20a009e99, �
   ok(readFlags.size >= 25 && rowsSrc.length > 500 && missing.length === 0, `CENSUS: every flag the tool's code reads (${readFlags.size}) is named in its verb's row`, missing);
   // RED CONTROL: the tool without the check — the incident again (exit 0, ONE proposal whose text is the flag's own word)
   const Mf = mutantCopies('cli-unknown-flag', REPO);
-  const chOff = Mf.write('data/bin/vibespace-channels', editAnchor(chSrc0, '  const u = own ? unknownFlagOf(args.slice(1), own) : null;', '  const u = null;', 'data/bin/vibespace-channels'), 'no-flag-law');
+  const chOff = Mf.write('data/bin/vibespace-channels', editAnchor(chSrc0, "typeof TX.flagLaw === 'function'", 'false', 'data/bin/vibespace-channels'), 'no-flag-law');   // r6135: the shared judge's call cut
   const r0 = await run(chOff, ['reply', 'lark/oc_1', '--body-file', bodyFile]);
   ok(r0.code === 0 && r0.calls.length === 1 && r0.calls[0].body.text === '--body-file', 'RED CONTROL: without the check the incident reproduces — exit 0, ONE proposal whose text is «--body-file» (red under the legs above)', r0.err || JSON.stringify(r0.calls.map((c) => c.body)));
+}
+
+console.log('§3d THE FLAG LAW in the four tools beside it (主开发 r6135): msg / ask / task / feedback refuse a flag they do not know BY NAME, exit 2, nothing sent');
+// The four CLIs that share src/agent-cli-text.js left an unknown flag in the text's place: a mistyped flag became the message, the
+// summary, or the item a resolve looked for. Each now names each verb's flags in ONE table of its own; the judge is the shared one
+// (flagLaw). A census holds each tool's usage text and each tool's own flag reads against its table — no flag is forgotten, and
+// none that works today stops working.
+{
+  const U = T.unknownFlagOf, J = (x) => JSON.stringify(x);
+  const PT = [
+    [['--artifact', 'a.md', 'b.md', '--x'], { multi: ['--artifact'] }, '--x'],
+    [['--urgency=high', 'q'], { valued: ['--urgency'], eq: true }, null],
+    [['--urgency=high', 'q'], { valued: ['--urgency'] }, '--urgency=high'],
+    [['--again=ab12', 'x'], { bare: ['--again'], eq: ['--again'] }, null],
+    [['--why', '--looks-like-a-flag', 'x'], { valued: ['--why'] }, null],
+    [['--to', '--cc', 'a@x'], { optional: ['--to'], bare: [] }, '--cc'],
+    [['-g', 'G', 'plain words', '--- a rule ---', '-- spaced'], {}, null],
+  ];
+  const badP = PT.filter(([argv, spec, want]) => J((U(argv, spec) || {}).word || null) !== J(want)).map(([argv]) => argv.join(' '));
+  ok(badP.length === 0 && U(['--urgency=high'], { valued: ['--urgency'] }).known === true, `PURE unknownFlagOf: ${PT.length} forms — multi takes words until a flag, --x=v only where the spec says, a valued flag takes a word that looks like a flag, single-dash and plain words never judged`, badP);
+  const said = T.flagRefusal({ tool: 'vibespace-msg send', u: { word: '--loud', name: '--loud', known: false }, spec: { valued: ['--at'], bare: ['--wake'] }, doors: ['--text', '--text-file'] });
+  ok(said === 'vibespace-msg send: refused — "--loud" is not an option of vibespace-msg send (its options: --at --wake --text --text-file; a text that begins with -- goes by --text-file <path> or --text -); run vibespace-msg with no arguments for its usage — nothing was sent', 'PURE flagRefusal: the word as typed, the command\'s OWN flags, where a text that begins with -- goes, the usage', said);
+  // EACH TOOL's hole, refused now; its RED the release (the same tool with the judge's call cut: what it did before)
+  const Ml = mutantCopies('cli-flag-law-four', REPO);
+  const LAW = [
+    ['msg', ['send', 'g-1', '--loud'], 'vibespace-msg send', 'sent', (r) => r.code === 0 && r.calls.length === 1 && r.calls[0].body.text === '--loud', 'sent the flag as the message'],
+    ['ask', ['resolve', 't-1', '--bogus'], 'vibespace-ask resolve', 'filed', (r) => r.calls.length === 1 && r.calls[0].body.resolve === 't-1 --bogus', 'looked up the item «t-1 --bogus»'],
+    ['task', ['progress', '--loud'], 'vibespace-task progress', 'recorded', (r) => r.code === 0 && r.calls.length === 1 && r.calls[0].body.note === '--loud', 'recorded the flag as the summary'],
+    ['feedback', ['--abuot', 'cli', 'the report'], 'vibespace-feedback', 'sent', (r) => r.code === 1 && r.calls.length === 0 && !/--abuot/.test(r.err), 'printed the usage, exit 1, the flag never named'],
+  ];
+  for (const [tool, argv, name, nothing, wasRelease, how] of LAW) {
+    const now = await run(CLI(tool), argv);
+    const word = argv.find((x) => /^--[a-z]/.test(x));
+    ok(now.code === 2 && now.calls.length === 0 && (now.err.startsWith(`${name}: refused — "${word}" is not an option of ${name} (its options: `) || now.err.startsWith(`${name}: refused — "${word}" is not an option of ${name} (it takes no option)`)) && now.err.includes(`— nothing was ${nothing}`),
+      `${tool}: ${argv.join(' ')} — REFUSED by name, exit 2, nothing ${nothing}`, now.err || now.out);
+    const src = read('data/bin/vibespace-' + tool);
+    const rel = await run(Ml.write('data/bin/vibespace-' + tool, editAnchor(src, "typeof TX.flagLaw === 'function'", 'false', 'data/bin/vibespace-' + tool), 'no-flag-law'), argv);
+    ok(wasRelease(rel), `RED CONTROL (${tool}, the release): the same words — it ${how}`, JSON.stringify({ code: rel.code, calls: rel.calls.map((c) => c.body), err: rel.err.slice(0, 200) }));
+  }
+  // every flag each verb takes still passes (no form draws the law's refusal; each verb's own answer is not judged here)
+  const PASS = [
+    ['msg', ['send', 'g-1', 'hi', '--wake', '--await', '--yes', '--at', 'beta']], ['msg', ['dispatch', 'w-1', 'the brief', '--yes', '--again=ab12']], ['msg', ['read', 'g-1', '--before', '1', '--limit', '5']],
+    ['msg', ['group', 'create', 'G', 'beta', '--context', 'why', '--quiet', '--yes']], ['msg', ['--help']],
+    ['ask', ['is it right?', '--urgency', 'high', '--detail', 'd', '--options', 'A|B', '--notice']], ['ask', ['--urgency=low', 'q?', '--until', '6h', '--grant', 'browser:main']], ['ask', ['list']], ['ask', ['--help']],
+    ['task', ['progress', 'did it', '--detail', 'd', '--group', 'G']], ['task', ['backlog-add', 'an item', '--priority', 'high', '--detail=x']], ['task', ['backlog-edit', 'B-1', '--text', 't', '--replace-detail', '--detail', 'd']],
+    ['task', ['group-update', 'T-1', '--color', '#fff', '--archived', 'false', '--title', 'x', '--folder', '/a']], ['task', ['show', '--full', '--group=G']], ['task', ['--group', 'G']], ['task', ['--help']],
+    ['feedback', ['the report', '--about', 'cli', '--kind=ui']], ['feedback', ['list', '--open']], ['feedback', ['--help']],
+  ];
+  const pr = await Promise.all(PASS.map(([tool, argv]) => run(CLI(tool), argv)));
+  const drew = pr.map((r, i) => ({ form: PASS[i][0] + ' ' + PASS[i][1].join(' '), err: r.err.trim().slice(0, 160) })).filter((x) => /is not an option of|'s value as its own word/.test(x.err));   // stale-pins: kept — the CLI's PRINTED words, which the shared judge writes now (src/agent-cli-text.js flagRefusal)
+  ok(drew.length === 0, `every flag the four tools take passes the law (${PASS.length} forms, --help / -h first included)`, drew);
+  // THE CENSUSES: each tool's usage text, and each tool's own flag reads, against its table
+  const TOOLS = {
+    msg: { usage: /const USAGE = `([\s\S]*?)`;/g, table: [/const MSG_FLAGS = \{[\s\S]*?\n\};/], reads: [/a === '(--[a-z][a-z-]*)'/g, /a\.startsWith\('(--[a-z][a-z-]*)='\)/g] },
+    ask: { usage: /const USAGE = \[([\s\S]*?)\]\.join\('\\n'\);/g, table: [/const ASK_VALUED = \[[^\]]*\];/, /const ASK_FLAGS = \{[\s\S]*?\n\};/], reads: [/opt\('([a-z][a-z-]*)'\)/g, /indexOf\('(--[a-z][a-z-]*)'\)/g] },
+    task: { usage: /const USAGE = \[([\s\S]*?)\]\.join\('\\n'\);/g, table: [/const TG = \[[^\]]*\];/, /const TASK_FLAGS = \{[\s\S]*?\n\};/], reads: [/a === '(--[a-z][a-z-]*)'/g, /\/\^(--[a-z][a-z-]*)=/g, /\/\^--\(([a-z|-]+)\)/g] },
+    feedback: { usage: /const (?:MAINTAINER_)?USAGE = \[([\s\S]*?)\]\.join\('\\n'\);/g, table: [/const FB_FLAGS = \{[\s\S]*?\n\};/], reads: [/opt\('([a-z][a-z-]*)'\)/g, /=== '(--[a-z][a-z-]*)'/g] },
+  };
+  const GLOBAL = new Set(['--text', '--text-file', '--detail-file', '--timeout', '--call-timeout', '--help']);
+  const missUsage = [], missReads = [];
+  let usageN = 0, readsN = 0;
+  for (const [tool, c] of Object.entries(TOOLS)) {
+    const src = read('data/bin/vibespace-' + tool);
+    const tabled = new Set(c.table.flatMap((re) => [...((src.match(re) || [''])[0]).matchAll(/'(--[a-z][a-z-]*)'/g)].map((m) => m[1])));
+    const usage = [...src.matchAll(c.usage)].map((m) => m[1]).join('\n');
+    const uf = new Set([...usage.matchAll(/(?<![\w-])(--[a-z][a-z-]*)/g)].map((m) => m[1]));
+    usageN += uf.size;
+    for (const f of uf) if (!tabled.has(f) && !GLOBAL.has(f)) missUsage.push(`${tool} ${f}`);
+    const rf = new Set(c.reads.flatMap((re) => [...src.matchAll(re)].flatMap((m) => m[1].split('|').map((x) => (x.startsWith('--') ? x : '--' + x)))));
+    readsN += rf.size;
+    for (const f of rf) if (!tabled.has(f) && !GLOBAL.has(f)) missReads.push(`${tool} ${f}`);
+    if (!tabled.size || !usage) missUsage.push(`${tool}: its table or usage text was not found`);
+  }
+  ok(missUsage.length === 0 && usageN >= 30, `CENSUS: every flag the four tools' usage texts name (${usageN}) is in its tool's table — a new flag cannot be forgotten`, missUsage);
+  ok(missReads.length === 0 && readsN >= 30, `CENSUS: every flag the four tools' own code reads (${readsN}) is in its tool's table — none that works today is refused (group-update's --color, which its usage line does not print, among them)`, missReads);
 }
 
 console.log('§3c the plain-text line (agent feedback fb-5c2d190c69, 主开发 r6017): a channel whose row carries text plain, said in ONE line');

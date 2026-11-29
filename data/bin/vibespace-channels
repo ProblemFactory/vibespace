@@ -146,35 +146,11 @@ const CH_VERB_FLAGS = {
   resend: {}, proposals: { bare: ['--all'] }, status: {}, watches: {}, unwatch: {}, connect: {},
   api: { valued: ['--body', '--header', '--host', '--json', '--out', '--timeout', '--why'], bare: ['--wait'] },
 };
-const FLAG_WORD = /^--[A-Za-z][A-Za-z0-9-]*(=[\s\S]*)?$/;
-/** the first flag-shaped word `spec` does not name → { word, name, known (the `--x=v` form of a flag it does name) } | null */
-function unknownFlagOf(argv, spec) {
-  const valued = new Set(spec.valued || []), optional = new Set(spec.optional || []), bare = new Set(spec.bare || []);
-  const known = (f) => valued.has(f) || optional.has(f) || bare.has(f);
-  for (let i = 0; i < argv.length; i++) {
-    const a = String(argv[i]);
-    if (!FLAG_WORD.test(a)) continue;
-    const name = a.split('=')[0];
-    if (a.includes('=')) return { word: a, name, known: known(name) };
-    if (valued.has(a)) { i++; continue; }
-    if (optional.has(a)) { if (argv[i + 1] !== undefined && !String(argv[i + 1]).startsWith('--')) i++; continue; }
-    if (bare.has(a)) continue;
-    return { word: a, name, known: false };
-  }
-  return null;
-}
+// THE JUDGE is the four CLIs' shared one (src/agent-cli-text.js flagLaw — 主开发 r6135); an install without it judges nothing here
 {
   const own = verb === 'watch' ? (args.includes('--show') ? { bare: ['--show'] } : null) : (CH_VERB_FLAGS[verb] || CH_SPEC || (!verb ? CH_VERB_FLAGS.list : null));
-  const u = own ? unknownFlagOf(args.slice(1), own) : null;
-  if (u) {
-    const tool = `vibespace-channels ${verb || 'list'}`;
-    const doors = CH_SPEC && CH_SPEC.doors ? ['--text', '--text-file'] : [];
-    const all = [...(own.valued || []), ...(own.optional || []), ...(own.bare || []), ...doors];
-    console.error(u.known
-      ? `${tool}: refused — ${JSON.stringify(u.word)}: give ${u.name}'s value as its own word (${u.name} <value>) — nothing was sent`
-      : `${tool}: refused — ${JSON.stringify(u.word)} is not an option of ${tool} (${all.length ? `its options: ${all.join(' ')}` : 'it takes no option'}${doors.length ? '; a text that begins with -- goes by --text-file <path> or --text -' : ''}); run vibespace-channels with no arguments for its usage — nothing was sent`);
-    process.exit(TX ? TX.STRAY_EXIT : 2);
-  }
+  const law = TX && typeof TX.flagLaw === 'function' ? TX.flagLaw({ tool: `vibespace-channels ${verb || 'list'}`, argv: args.slice(1), spec: own, doors: CH_SPEC && CH_SPEC.doors ? ['--text', '--text-file'] : [] }) : null;
+  if (law) { console.error(law.error); process.exit(TX.STRAY_EXIT); }
 }
 /** this verb's ONE text (the argument at index `at` — or, at = 'scan', the verb's last named positional as the scan finds
  *  it — or its door); any stray word ⇒ refused, exit 2, nothing sent */

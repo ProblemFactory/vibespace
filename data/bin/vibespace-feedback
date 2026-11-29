@@ -34,6 +34,7 @@ const TX = (() => {   // the module by its literal name (test-peer-text-census w
 const TX_IO = { readFile: (p) => require('node:fs').readFileSync(p, 'utf8'), readStdin: () => require('node:fs').readFileSync(0, 'utf8'), stdinIsTTY: (() => { try { return require('node:fs').fstatSync(0).isCharacterDevice(); } catch { return false; } })() };
 const DOORS = TX ? TX.takeDoors(process.argv.slice(2), ['text']) : { argv: process.argv.slice(2), doors: {}, error: null };
 const rawArgs = DOORS.argv;
+const ARGV0 = rawArgs.slice();   // r6135: the words as typed (opt() takes its flags out of rawArgs) — the flag law judges these
 const opt = (name) => {
   const i = rawArgs.indexOf('--' + name);
   if (i >= 0 && rawArgs[i + 1] !== undefined) { const v = rawArgs[i + 1]; rawArgs.splice(i, 2); return v; }
@@ -103,8 +104,23 @@ async function maintainerHandled() {
   console.log(`marked handled: ${r.id} in ${r.version} (by ${r.by}) — the conversation that filed it is told at its next turn`);
 }
 
+// lane bl-mail (主开发 r6135, the follow of agent feedback fb-a20a009e99): THE FLAG LAW — a flag a command does not take is REFUSED BY
+// NAME, exit 2, nothing sent (an unknown flag first printed the usage, after the report it was a stray word). Each command's flags
+// as this file reads them (opt(): --flag value or --flag=value; list's --open; the maintainers' handled --version / --note;
+// --text / --text-file left with DOORS; --timeout / --call-timeout are the call helper's). The judge is the shared one
+// (src/agent-cli-text.js flagLaw). `help` / `-h` / `--help` first still print the usage.
+const FB_FLAGS = {
+  report: { valued: ['--about', '--kind'], eq: true }, list: { bare: ['--open'] },
+  handled: { valued: ['--version', '--note'], eq: true }, help: {},
+};
 async function main() {
   const [cmd] = rawArgs;
+  if (TX && typeof TX.flagLaw === 'function' && cmd !== '--help' && cmd !== '-h') {
+    const w = rawArgs.find((x) => !TX.FLAG_WORD.test(String(x)));
+    const v = w === 'list' || w === 'handled' || w === 'help' ? w : 'report';
+    const law = TX.flagLaw({ tool: v === 'report' ? 'vibespace-feedback' : `vibespace-feedback ${v}`, argv: ARGV0, spec: FB_FLAGS[v], doors: v === 'report' ? ['--text', '--text-file'] : [], usage: 'run vibespace-feedback help for its usage' });
+    if (law) { console.error(law.error); process.exit(TX.STRAY_EXIT); }
+  }
   if (cmd === 'handled') {
     if (!MKEY) { console.error('vibespace-feedback: handled is the maintainers\' (env VIBESPACE_MAINTAINER_KEY) — an agent\'s report is marked by them; `vibespace-feedback list` shows yours'); process.exit(2); }
     return maintainerHandled();

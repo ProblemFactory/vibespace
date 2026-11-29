@@ -880,6 +880,9 @@ const PRINTS = {
     'JSON.stringify(String(v).slice(0, 40))': `${O}:the caller's own --timeout value, JSON-quoted and cut at 40`,
   }),
   ...rows('data/bin/vibespace-msg', {
+    // lane bl-mail (主开发 r6135): THE FLAG LAW's refusal — the shared judge's sentence
+    'law.error': `${V}:THE flag law's refusal (src/agent-cli-text.js flagLaw / flagRefusal, 主开发 r6017 / r6135: our words quoting the caller's OWN typed flag word around the verb's own flag table; stderr)`,
+    'TX.FLAG_WORD': `${V}:the flag law's word pattern (src/agent-cli-text.js FLAG_WORD) — it finds the verb, never printed`,
     // lane cli-one-text-arg: the ONE-text rule's pieces (src/agent-cli-text.js, walked above — it prints nothing; its sentences are
     // RETURNED): a refusal is our words around the caller's OWN stray words / door path, the echo our words around counts
     'TX': `${V}:the ONE-text rule module (src/agent-cli-text.js) — what its oneText / strayRefusal / sentLine return is our words around counts and the caller's own words`,
@@ -950,14 +953,9 @@ const PRINTS = {
     'x.error': 'judged:msgName — the hand-over refusal sentence (our words around the caller\'s own path and a conversation id)',
   }),
   ...rows('data/bin/vibespace-channels', {
-    // lane bl-mail (agent feedback fb-a20a009e99, 主开发 r6017): THE FLAG LAW's refusal — the agent's OWN typed word (the flag it
-    // gave, and the name before its `=`) quoted back, around the verb's own flag table (CH_VERB_FLAGS / CH_TEXT_SPEC)
-    'JSON.stringify(u.word)': `${O}:the flag word the agent itself typed, quoted back in the refusal`,
-    'u.word': `${O}:the same typed word`, 'u.name': `${O}:the name part (before its =) of the word the agent typed`,
-    'u.known': `${V}:whether the verb's own table names that flag (a boolean)`,
-    'CH_VERB_FLAGS.list': `${V}:the list verb's own flag row (this file's table)`,
-    'own.valued': `${V}:the verb's own flag row (CH_VERB_FLAGS / CH_TEXT_SPEC — this file's words)`, 'own.optional': `${V}:the same`, 'own.bare': `${V}:the same`,
-    'spec.valued': `${V}:the same row, inside unknownFlagOf`, 'spec.optional': `${V}:the same`, 'spec.bare': `${V}:the same`,
+    // lane bl-mail (agent feedback fb-a20a009e99, 主开发 r6017 / r6135): THE FLAG LAW's refusal — the shared judge's sentence
+    'law.error': `${V}:THE flag law's refusal (src/agent-cli-text.js flagLaw / flagRefusal, 主开发 r6017 / r6135: our words quoting the caller's OWN typed flag word around the verb's own flag table; stderr)`,
+    'TX.flagLaw': `${V}:the shared flag judge (src/agent-cli-text.js) — its answer's error is the sentence above`, 'CH_VERB_FLAGS.list': `${V}:the list verb's own flag row (this file's table)`,
     // fb-5c2d190c69: the plain-text line — the Markdown marks the SERVER found, each one of a fixed list (src/channel-caps.js MD_MARKS)
     'p.plainText': `${V}:the server's plain-text fact (proposalView: the capability row says plain + marks found)`,
     'p.plainText.marks': `${V}:the marks found — fixed strings of src/channel-caps.js MD_MARKS, never the text`, 'marks': `${V}:the same marks`,
@@ -1198,6 +1196,9 @@ const PRINTS = {
   // verify r4 F1: the task CLI — a Task Group's words are another session's (its backlog items, progress entries), the
   // user's (title, objective) or a manager agent's; every peer-written field is judged by the four task doors
   ...rows('data/bin/vibespace-task', {
+    // lane bl-mail (主开发 r6135): THE FLAG LAW's refusal — the shared judge's sentence
+    'law.error': `${V}:THE flag law's refusal (src/agent-cli-text.js flagLaw / flagRefusal, 主开发 r6017 / r6135: our words quoting the caller's OWN typed flag word around the verb's own flag table; stderr)`,
+    'TX.FLAG_WORD': `${V}:the flag law's word pattern (src/agent-cli-text.js FLAG_WORD) — it finds the verb, never printed`,
     // lane cli-one-text-arg: the ONE-text rule's pieces (src/agent-cli-text.js, walked above — it prints nothing; its sentences are
     // RETURNED): a refusal is our words around the caller's OWN stray words / door path, the echo our words around counts
     'TX': `${V}:the ONE-text rule module (src/agent-cli-text.js) — what its oneText / strayRefusal / sentLine return is our words around counts and the caller's own words`,

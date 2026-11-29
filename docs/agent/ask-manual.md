@@ -64,7 +64,7 @@ vibespace-ask clear <id>               # an item YOU filed: it stays in the tray
 Long or quoted text: `--text-file <path>` or `--text -` (stdin) for the question, `--detail-file <path>` (`-` = stdin)
 for `--detail`; the CLI refuses stray words. The question is ONE argument: a word after it (a quote that closed the
 shell string early, a `--detail` value that split) is REFUSED by name — exit 2, nothing filed. (It used to be joined
-in, which lost the quotes and hid the mistake.) A long detail from a QUOTED heredoc expands nothing:
+in, which lost the quotes and hid the mistake.) A flag the command does not take is REFUSED by name too — exit 2, nothing filed, the refusal listing the command's own flags (a mistyped flag used to become the question, or the item a resolve looked for); a text that begins with `--` goes by `--text-file` / `--text -`. A long detail from a QUOTED heredoc expands nothing:
 
     vibespace-ask "Which plan?" --options "A|B" --detail-file - <<'EOF'
     A: keeps "the old ids" … B: …
