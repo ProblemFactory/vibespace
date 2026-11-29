@@ -50,7 +50,10 @@ export function mdImageTarget(src, { filePath = '', folder = '' } = {}) {
   let s = String(src == null ? '' : src).trim();
   if (!s) return { kind: 'none', why: 'empty' };
   if (CONTROL.test(s)) return { kind: 'none', why: 'unsafe' };
-  if (s.startsWith('//') || (SCHEME.test(s) && !DRIVE_ANY.test(s))) return { kind: 'keep' };
+  // another origin by its REAL shape only (r5882 cure, M2): `//…`, a scheme with its two slashes, `data:`; a scheme with no
+  // pair of slashes (`http:x.png` — the browser would resolve it against the hub) or any other scheme names no path: refused
+  if (s.startsWith('//') || /^[a-z][a-z0-9+.-]*:\/\//i.test(s) || /^data:/i.test(s)) return { kind: 'keep' };
+  if (SCHEME.test(s) && !DRIVE_ANY.test(s)) return { kind: 'none', why: 'not-a-path' };
   s = s.split(/[?#]/)[0];
   try { s = decodeURI(s); } catch { /* a stray % stays as written */ }
   if (!s) return { kind: 'none', why: 'empty' };
@@ -92,6 +95,8 @@ export function mdImageWhy(t, why, detail = '') {
   if (why === 'capped') return t('more pictures than one message draws (12): press to open it');
   if (why === 'peer') return t('a message from another session: no picture on a disk is looked for');
   if (why === 'machine') return t('the pictures of this message could not be read on that machine');
+  if (why === 'not-a-path') return t('its address names neither a file nor a picture on another site');
+  if (why === 'not-agent') return t('this text was not written by this conversation\'s agent: no picture on a disk is looked for');
   return detail ? t('it could not be read: {why}', { why: detail }) : t('it could not be read');
 }
 
@@ -109,6 +114,15 @@ export function imgSource(img) {
 export const PICTURE_ENDING = /\.(?:png|jpe?g|gif|webp|bmp|avif)$/i;
 export function pictureEnding(p) { return PICTURE_ENDING.test(String(p || '').split(/[\\/]/).pop() || ''); }
 export const CHAT_PICTURES_MAX = 12; // r5882: N is 12
+
+/** WHOSE TEXT MOUNTS PICTURES (r5882 cure (b)): only text the conversation's OWN AGENT wrote — an assistant row. A peer's
+ *  message (a session's, a job's report, a channel wake: originKind 'peer-message') → 'peer'; every other row (the person's
+ *  side, which carries mail, channel and job bodies; a tool's output; a system row; no record) → 'not-agent'. PURE. */
+export function pictureOrigin(msg) {
+  if (!msg || typeof msg !== 'object') return 'not-agent';
+  if (msg.originKind === 'peer-message' || msg.peerFrom) return 'peer';
+  return msg.role === 'assistant' ? 'agent' : 'not-agent';
+}
 
 /** Why a local picture the page could not draw failed: the HEAD of its address (the route's stat, then no byte of the file —
  *  r5841 (2): never fetched whole a second time). A paired machine's road streams the whole file even for a head, so it is
@@ -154,11 +168,11 @@ export function mountMdImages(root, html, { filePath = '', host = '', app = null
  *  record, never from the text); only a picture's ending is asked for; at most CHAT_PICTURES_MAX a message, the rest named
  *  (a press opens one); a peer's message draws none. The caller runs it at a CLOSED frame only (never while the text arrives).
  *  A paired machine's failure is said once a message. */
-export function mountChatPictures(root, { folder = '', host = '', app = null, t = (s) => s, peer = false } = {}) {
+export function mountChatPictures(root, { folder = '', host = '', app = null, t = (s) => s, refuse = '' } = {}) {
   let drawn = 0, machineSaid = false;
   for (const img of [...root.querySelectorAll('img[data-md-src]')]) {
     const raw = img.getAttribute('data-md-src'); img.removeAttribute('data-md-src');
-    const tg = peer || !folder ? { kind: 'none', why: peer ? 'peer' : 'no-folder' } : mdImageTarget(raw, { folder });
+    const tg = refuse || !folder ? { kind: 'none', why: refuse || 'no-folder' } : mdImageTarget(raw, { folder });
     const shown = tg.kind === 'local' ? tg.path : raw;
     const name = String(shown || '').split(/[\\/]/).filter(Boolean).pop() || shown || '?';
     if (tg.kind !== 'local') { img.replaceWith(noteFor(name, mdImageWhy(t, tg.why), t)); continue; }
@@ -166,20 +180,25 @@ export function mountChatPictures(root, { folder = '', host = '', app = null, t 
     const open = (e) => { e.preventDefault(); app?.openFile?.(tg.path, name, host ? { host } : {}); };
     if (++drawn > CHAT_PICTURES_MAX) { const n = noteFor(name, mdImageWhy(t, 'capped'), t); n.classList.add('md-image-capped'); n.setAttribute('role', 'button'); n.tabIndex = 0; n.addEventListener('click', open); n.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') open(e); }); img.replaceWith(n); continue; }
     const url = mdImageUrl(tg.path, host);
-    img.classList.add('md-local-img'); img.dataset.mdPath = tg.path;
+    // r5882 cure (c): A LATE PICTURE MOVES NOTHING — a chat picture holds a fixed box before it loads (md-chat-pic: its
+    // height is the box's, the picture contained in it), and a picture that fails leaves a note of the SAME height
+    img.classList.add('md-local-img', 'md-chat-pic'); img.dataset.mdPath = tg.path;
     img.loading = 'lazy';
     img.addEventListener('error', () => {
       if (host) { // a paired machine: not asked why (its road streams the whole file); said once for the message
-        if (img.isConnected) img.replaceWith(machineSaid ? noteName(name, t) : noteFor(name, mdImageWhy(t, 'machine'), t));
+        if (img.isConnected) img.replaceWith(boxed(machineSaid ? noteName(name, t) : noteFor(name, mdImageWhy(t, 'machine'), t)));
         machineSaid = true; return;
       }
-      whyFailed(url, host).then((w) => { if (img.isConnected) img.replaceWith(noteFor(name, mdImageWhy(t, w.why, w.detail), t)); });
+      whyFailed(url, host).then((w) => { if (img.isConnected) img.replaceWith(boxed(noteFor(name, mdImageWhy(t, w.why, w.detail), t))); });
     }, { once: true });
     if (!img.closest('a')) img.addEventListener('click', open);
     img.title = img.title || name;
     img.src = url; // the element's own property, after the sanitizer — never markup
   }
 }
+
+/** A late picture's note keeps the picture's box (r5882 cure (c)). */
+function boxed(n) { n.classList.add('md-image-boxed'); return n; }
 
 function noteName(name, t) {
   const n = document.createElement('span'); n.className = 'md-image-note';

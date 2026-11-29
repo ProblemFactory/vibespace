@@ -55,15 +55,31 @@ const hook = (tag, attrName, value, attrs = {}) => {
   return { kept: ev.keepAttr, aside: n.attrs['data-md-src'] ?? null, alt: n.attrs.alt ?? null };
 };
 const LOCALS = ['pic.png', './a.png', '../b.png', '/srv/c.png', '~/d.png', 'C:\\x.png', 'C:%5Cx.png', '\\\\srv\\share\\x.png', '#top', '?q=1',
-  '/api/sessions', '/api/file/raw?path=%2Fetc%2Fhostname', '/api/channels/outbox/p1/attachment/0'];
+  '/api/sessions', '/api/file/raw?path=%2Fetc%2Fhostname', '/api/channels/outbox/p1/attachment/0',
+  // r5882 cure M2: a scheme with NO pair of slashes is resolved against the hub — local, on both schemes and any case
+  'http:x.png', 'https:x.png', 'http:/api/sessions', 'https:/api/file/raw?path=%2Fetc', 'HTTP:Y.PNG', 'Https:/x.png',
+  // …and any other scheme takes the unit's road too (removed, set aside, read as «not a path»)
+  'javascript:alert(1)', 'cc:/x.png', 'C:x.png', 'mailto:a@b.test'];
 const REMOTES = ['https://x.test/a.png', 'http://x.test/a.png', '//cdn.test/a.png', 'data:image/png;base64,AAAA'];
 const lawRows = LOCALS.map((v) => ({ v, img: hook('IMG', 'src', v), video: hook('VIDEO', 'src', v), poster: hook('VIDEO', 'poster', v), srcset: hook('SOURCE', 'srcset', `https://x.test/a.png 1x, ${v} 2x`) }));
 const lawBad = lawRows.filter((r) => !(r.img.kept === false && r.img.aside === r.v && r.video.kept === false && r.video.aside === null && r.poster.kept === false && r.srcset.kept === false));
 ok(lawBad.length === 0, `every LOCAL source (${LOCALS.length}: relative, absolute, ~, a drive, a fragment, a query, the hub's own routes) is removed from src / poster / srcset on every element; an <img>'s is set aside as data-md-src`, lawBad);
 const remoteBad = REMOTES.filter((v) => { const r = hook('IMG', 'src', v); return r.kept !== true || r.aside !== null; });
-const schemeBad = ['javascript:alert(1)', 'cc:/x.png', 'C:x.png', 'file:///etc/passwd'].filter((v) => hook('IMG', 'src', v).aside !== null);
+const schemeBad = ['file:///etc/passwd', 'ftp://x.test/a.png'].filter((v) => hook('IMG', 'src', v).aside !== null);
 ok(remoteBad.length === 0 && schemeBad.length === 0 && SH.SAFE_HTML_CONFIG.ALLOW_DATA_ATTR === false,
-  'a remote / data: source keeps the release\'s road (the URI rule, the page\'s img-src); another scheme is never set aside; an author\'s own data-md-src never survives (ALLOW_DATA_ATTR false)', { remoteBad, schemeBad });
+  'REMOTE only by another origin\'s real shape (//…, a scheme WITH its two slashes, data:) keeps the release\'s road (the URI rule, the page\'s img-src); an author\'s own data-md-src never survives (ALLOW_DATA_ATTR false)', { remoteBad, schemeBad });
+ok(['http:x.png', 'https:/api/x', 'javascript:alert(1)', 'cc:/x.png', 'mailto:a@b.test'].every((v) => M.mdImageTarget(v, { filePath: '/home/u/flow/doc.md' }).why === 'not-a-path') && M.mdImageTarget('https://x.test/a.png').kind === 'keep' && M.mdImageTarget('C:/x.png', { filePath: 'C:\\a\\d.md' }).kind === 'local',
+  'M2: the resolver reads «remote» by the same real shape — a scheme with no pair of slashes, or another scheme, names no path («not a path», no request); a drive is still a path');
+// r5882 cure M1 + (a): THE LAW's LEG WALKS THE SANITIZER's OWN ATTRIBUTE LIST (DOMPurify's, read from the code it ships with) —
+// every attribute it lets live is classified: a browser asks for it BY ITSELF (a row of the law above, or forbidden), or not
+const PURIFY = fs.readFileSync(createRequire(import.meta.url).resolve('dompurify').replace(/purify\.cjs\.js$|purify\.js$/, 'purify.es.mjs'), 'utf8');
+const shipped = [...((/const html = freeze\(\[([\s\S]*?)\]\);/.exec(PURIFY) || [])[1] || '').matchAll(/'([^']+)'/g)].map((m) => m[1]);
+const NOT_SELF_LOADING = new Set('accept action align alt autocapitalize autocomplete autopictureinpicture autoplay bgcolor border capture cellpadding cellspacing checked cite class clear color cols colspan command commandfor controls controlslist coords crossorigin datetime decoding default dir disabled disablepictureinpicture disableremoteplayback download draggable enctype enterkeyhint exportparts face for headers height hidden high href hreflang id inert inputmode integrity ismap kind label lang list loading loop low max maxlength media method min minlength multiple muted name nonce noshade novalidate nowrap open optimum part pattern placeholder playsinline popover popovertarget popovertargetaction preload pubdate radiogroup readonly rel required rev reversed role rows rowspan spellcheck scope selected shape size sizes slot span srclang start step style summary tabindex title translate type usemap valign value width wrap xmlns'.split(' '));
+const forbid = new Set(SH.SAFE_HTML_CONFIG.FORBID_ATTR);
+const unclassified = shipped.filter((a) => !SH.SELF_LOADING_ATTRS.includes(a) && !NOT_SELF_LOADING.has(a));
+const selfRows = SH.SELF_LOADING_ATTRS.map((a) => ({ a, forbidden: forbid.has(a), removed: !forbid.has(a) && hook(a === 'srcset' ? 'SOURCE' : a === 'poster' ? 'VIDEO' : 'IMG', a, a === 'srcset' ? '/api/x 1x' : '/api/x').kept === false }));
+ok(shipped.length > 100 && unclassified.length === 0 && selfRows.every((r) => r.forbidden || r.removed) && forbid.has('background'),
+  `THE WALK: DOMPurify's ${shipped.length} attributes, each classified — ${SH.SELF_LOADING_ATTRS.join(' / ')} load by themselves and each is removed when local or forbidden (background: FORBID_ATTR — M1), the rest never ask; an attribute a new version adds is unclassified, red by name`, { unclassified, selfRows });
 const named = hook('IMG', 'src', 'shots/a%20b.png'), worded = hook('IMG', 'src', 'shots/a.png', { alt: 'the flow' }), cls = hook('IMG', 'class', 'md-local-img');
 ok(named.alt === 'a b.png' && worded.alt === 'the flow' && cls.kept === false,
   'a set-aside picture with no words takes its file\'s name (a door with no reader shows a word, never an empty box — r5882 (6)); its own words stay; a product class never survives', { named, worded, cls });
@@ -117,7 +133,7 @@ ok(M.mdImageTarget('shots/a.png', { folder: '/home/u/proj' }).path === '/home/u/
 { // mountChatPictures over a stand-in page: the cap, the peer, the gate, the once-a-message word of a paired machine
   const realDoc = globalThis.document, opened = [];
   const el = (tag, attrs = {}) => { const e = { tagName: tag.toUpperCase(), attrs: { ...attrs }, dataset: {}, listeners: {}, isConnected: true, textContent: '', inLink: false, replacedBy: null,
-    classList: { set: new Set(), add(c) { this.set.add(c); }, contains(c) { return this.set.has(c); } },
+    classList: { set: new Set(), add(...cs) { cs.forEach((c) => this.set.add(c)); }, contains(c) { return this.set.has(c); } },
     getAttribute(k) { return k in this.attrs ? this.attrs[k] : null; }, setAttribute(k, v) { this.attrs[k] = String(v); }, removeAttribute(k) { delete this.attrs[k]; },
     addEventListener(ev, fn) { (this.listeners[ev] ||= []).push(fn); }, closest(sel) { return sel === 'a' && this.inLink ? {} : null; }, replaceWith(n) { this.replacedBy = n; this.isConnected = false; } }; return e; };
   const rootOf = (imgs) => ({ querySelectorAll: () => imgs.filter((i) => 'data-md-src' in i.attrs) });
@@ -134,9 +150,19 @@ ok(M.mdImageTarget('shots/a.png', { folder: '/home/u/proj' }).path === '/home/u/
       'at most 12 a message, each lazy, from the conversation\'s folder; the rest name themselves and one reason, and a press opens one in the viewer — no control reveals «the rest» as a group (r5882 (3))', { drawn: drawn.length, capped: capped.map((i) => i.replacedBy.textContent), opened });
     ok(gate.every((x) => /its name does not end as a picture's does/.test(x || '')) && many.slice(14).every((i) => !i.src),
       'a hub route or a text file named as a picture is not asked for: its name and the reason (the ending gate)', gate);
-    const peer = [el('img', { 'data-md-src': 'pic.png' })];
-    M.mountChatPictures(rootOf(peer), { folder: '/home/u/proj', app, t: tt, peer: true });
-    ok(!peer[0].src && /a message from another session: no picture on a disk is looked for/.test(peer[0].replacedBy?.textContent || ''), 'a peer\'s message draws none and says why (its folder is not the text\'s to name)', peer[0].replacedBy?.textContent);
+    const peer = [el('img', { 'data-md-src': 'pic.png' })], other = [el('img', { 'data-md-src': 'pic.png' })];
+    M.mountChatPictures(rootOf(peer), { folder: '/home/u/proj', app, t: tt, refuse: 'peer' });
+    M.mountChatPictures(rootOf(other), { folder: '/home/u/proj', app, t: tt, refuse: 'not-agent' });
+    ok(!peer[0].src && /a message from another session: no picture on a disk is looked for/.test(peer[0].replacedBy?.textContent || '') && !other[0].src && /was not written by this conversation's agent/.test(other[0].replacedBy?.textContent || ''),
+      'a peer\'s message, and any row the agent did not write, draws none and says why (its folder is not the text\'s to name)', [peer[0].replacedBy?.textContent, other[0].replacedBy?.textContent]);
+    ok(['assistant'].every((r) => M.pictureOrigin({ role: r }) === 'agent') && M.pictureOrigin({ role: 'user' }) === 'not-agent' && M.pictureOrigin({ role: 'tool' }) === 'not-agent' && M.pictureOrigin({ role: 'system' }) === 'not-agent'
+      && M.pictureOrigin({ role: 'user', originKind: 'peer-message' }) === 'peer' && M.pictureOrigin({ role: 'user', peerFrom: 'VibeSpace' }) === 'peer' && M.pictureOrigin(null) === 'not-agent',
+      'r5882 cure (b): PICTURES MOUNT ONLY IN TEXT THE CONVERSATION\'s OWN AGENT WROTE — an assistant row; a peer\'s card or a job\'s report («peer»); the person\'s side (mail, a channel, a job\'s output), a tool\'s output, a system row, no record: «not-agent»');
+    const capKey = [];
+    const cap13 = Array.from({ length: 13 }, (_, i) => el('img', { 'data-md-src': `k${i + 1}.png` }));
+    M.mountChatPictures(rootOf(cap13), { folder: '/p', app: { openFile: (pp) => capKey.push(pp) }, t: tt });
+    cap13[12].replacedBy.listeners.keydown?.[0]({ key: 'Enter', preventDefault() {} });
+    ok(J(capKey) === J(['/p/k13.png']) && cap13[12].replacedBy.attrs.role === 'button' && cap13[12].replacedBy.tabIndex === 0, 'the capped picture\'s keyboard road: role button, in the tab order, Enter opens it in the viewer', capKey);
     const far = [el('img', { 'data-md-src': 'a.png' }), el('img', { 'data-md-src': 'b.png' })], realFetch2 = globalThis.fetch; let fetched = 0;
     globalThis.fetch = async () => { fetched++; return { status: 404, ok: false, headers: { get: () => null } }; };
     try {
@@ -144,7 +170,7 @@ ok(M.mdImageTarget('shots/a.png', { folder: '/home/u/proj' }).path === '/home/u/
       far.forEach((i) => i.listeners.error[0]());
     } finally { globalThis.fetch = realFetch2; }
     const words = far.map((i) => i.replacedBy && i.replacedBy.textContent);
-    ok(far.every((i) => /&host=h-7$/.test(i.src)) && fetched === 0 && /a\.png — the pictures of this message could not be read on that machine/.test(words[0] || '') && words[1] === 'Picture not shown: b.png',
+    ok(far.every((i) => /&host=h-7$/.test(i.src) && i.classList.contains('md-chat-pic')) && fetched === 0 && /a\.png — the pictures of this message could not be read on that machine/.test(words[0] || '') && words[1] === 'Picture not shown: b.png' && far.every((i) => i.replacedBy && i.replacedBy.classList.contains('md-image-boxed')),
       'a paired machine\'s conversation: its machine named in the address; a link that is down is said ONCE a message, not once a picture; nothing asked why there (r5882 (4))', words);
   } finally { globalThis.document = realDoc; }
 }
@@ -152,6 +178,8 @@ const cr = read('src/lib/chat-renderers.js'), cv = read('src/lib/chat-view.js');
 const streamFn = cv.slice(cv.indexOf('  _renderStreamingText(id) {'), cv.indexOf('\n  }\n', cv.indexOf('  _renderStreamingText(id) {')));
 ok(/this\.addDiagrams\(el\);[^\n]*\n\s+this\.addPictures\(el\);/.test(cr) && /if \(el\._rawMsg\?\.status === 'streaming' \|\| el\.closest\?\.\('\.chat-msg'\)\?\._rawMsg\?\.status === 'streaming'\) return;/.test(cr) && /const ctx = this\._sessionCtx\(\);/.test(cr) && streamFn.length > 100 && !/addPictures|addWrapToggles/.test(streamFn),
   'PIN: the chat draws a message\'s pictures at every site that draws it closed (addWrapToggles), never in a streaming frame nor for a message still streaming, from the session\'s own record (r5882 (5))');
+ok(/const origin = el\.classList\?\.contains\('chat-peer-message'\) \|\| el\.closest\?\.\('\.chat-peer-message'\) \? 'peer' : pictureOrigin\(msg\);/.test(cr) && /refuse: origin === 'agent' \? '' : origin \}\);/.test(cr) && /\.chat-text img\.md-chat-pic \{ display: block; height: 200px;/.test(read('public/chat.css')),
+  'PIN: the chat mounts by the row\'s ORIGIN (r5882 cure (b)); a chat picture holds a fixed 200 px box before it loads (cure (c))');
 ok(/chat-peer-message/.test(cr.slice(cr.indexOf('  addPictures(el) {'), cr.indexOf('  addPictures(el) {') + 900)), 'PIN: a peer card is told apart (its pictures say why)');
 
 console.log('— unfriendly sources on a POSIX and a Windows file: nothing begins with two separators (r5841 (4))');

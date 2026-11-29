@@ -16490,6 +16490,8 @@ export default {
   "a message from another session: no picture on a disk is looked for": "別のセッションからのメッセージです：ディスク上の画像は探しません",   // r5721 unit two (r5882, lane card-door-in-chat): a chat message's picture
   "the pictures of this message could not be read on that machine": "このメッセージの画像はそのマシンで読み取れませんでした",   // r5721 unit two (r5882, lane card-door-in-chat): a chat message's picture
   "Picture not shown: {path}": "画像を表示していません：{path}",   // r5721 unit two (r5882, lane card-door-in-chat): a chat message's picture
+  "its address names neither a file nor a picture on another site": "そのアドレスはファイルでも、他のサイトの画像でもありません",   // r5882 cure (lane card-door-in-chat): a chat message's picture
+  "this text was not written by this conversation's agent: no picture on a disk is looked for": "この文章はこの会話のエージェントが書いたものではありません：ディスク上の画像は探しません",   // r5882 cure (lane card-door-in-chat): a chat message's picture
   "it could not be read: {why}": "読み込めませんでした：{why}",   // r5721 (lane card-door-in-chat): a Markdown preview's picture
   "not started — no reset yet": "未開始 — リセット時刻はまだありません",   // lane lg-providers (主开发 r5799): the Antigravity row's usage stood five days old
   "The CLI answered in a shape VibeSpace cannot read yet — nothing was written or guessed.": "CLI の回答は VibeSpace にまだ読めない形でした — 何も書き込まず、推測もしていません。",   // lane lg-providers (主开发 r5868): why a usage row's number is old

@@ -413,15 +413,23 @@ try {
   // ════ ⑯ the chat's Markdown shows its pictures (r5721 unit two, 主开发 r5882) ════
   console.log('── ⑯ a chat reply shows its pictures from the conversation\'s folder ──');
   const askedB16 = asked.length;
-  const CHAT_PICS = 'The flow:\n\n![beside](pic.png)\n\n![tilde](~/pics/d.png)\n\n![route](/api/cmm-route-probe)\n\n![routepng](/api/cmm-route-probe.png)\n\n![raw](/api/file/raw?path=%2Fetc%2Fhostname)\n\n![text](notes.txt)\n';
+  const CHAT_PICS = 'The flow:\n\n![beside](pic.png)\n\n![tilde](~/pics/d.png)\n\n![route](/api/cmm-route-probe)\n\n![routepng](/api/cmm-route-probe.png)\n\n![raw](/api/file/raw?path=%2Fetc%2Fhostname)\n\n![text](notes.txt)\n\n![h](http:/api/cmm-route-probe-http)\n\n![h2](https:cmm-probe-https.png)\n\n<video poster="/api/cmm-route-probe-poster"></video>\n\n<table background="/api/cmm-route-probe-bg"><tr><td>t</td></tr></table>\n\n<picture><source srcset="/api/cmm-route-probe-srcset 1x"><img src="far.png" alt="pictured"></picture>\n';
   await ev(liveMsg('cmm-pics', CHAT_PICS));
-  const chatFacts = (id) => ev(`(() => { const w = ${WIN}; const m = w && w.element.querySelector('${msgSel(id)}'); if (!m) return null; return { imgs: [...m.querySelectorAll('img.md-local-img')].map((i) => ({ path: i.dataset.mdPath, nw: i.naturalWidth, complete: i.complete, src: i.getAttribute('src') })), notes: [...m.querySelectorAll('.md-image-note')].map((n) => n.textContent), capped: m.querySelectorAll('.md-image-capped').length, raw: m.querySelectorAll('img[data-md-src]').length }; })()`);
+  const chatFacts = (id) => ev(`(() => { const w = ${WIN}; const m = w && w.element.querySelector('${msgSel(id)}'); if (!m) return null; return { imgs: [...m.querySelectorAll('img.md-local-img')].map((i) => ({ path: i.dataset.mdPath, nw: i.naturalWidth, complete: i.complete, src: i.getAttribute('src'), h: Math.round(i.getBoundingClientRect().height) })), notes: [...m.querySelectorAll('.md-image-note')].map((n) => n.textContent), capped: m.querySelectorAll('.md-image-capped').length, raw: m.querySelectorAll('img[data-md-src]').length }; })()`);
   const f16 = await until(async () => { const f = await chatFacts('cmm-pics'); return f && f.imgs.filter((i) => i.complete && i.nw > 0).length >= 2 && f.notes.length >= 4 ? f : null; }, 30000);
   const got16 = f16 || await chatFacts('cmm-pics');
   check('⑯ a reply\'s pictures are drawn from the CONVERSATION\'s folder (its record) — beside it and under the tilde — through /api/file/raw', !!got16 && got16.imgs.some((i) => i.path === path.join(CWD, 'pic.png') && i.nw === 3000) && got16.imgs.some((i) => i.path === '~/pics/d.png' && i.nw === 64), got16);
   const NAME_WORDS = ZH["its name does not end as a picture's does (png, jpg, gif, webp, bmp, avif)"];
-  const hubAsked = asked.slice(askedB16).filter((r) => /\/api\/cmm-route-probe/.test(r.url.split('?')[0]) || /path=%2Fetc%2Fhostname/.test(r.url) || /\/api\/file\/raw\?path=[^&]*notes\.txt/.test(r.url));
-  check('⑯ THE LAW: a picture naming one of the hub\'s own routes, or a text file, asks NOTHING by itself — its name and one reason in place', !!got16 && hubAsked.length === 0 && got16.notes.filter((n) => n.includes(NAME_WORDS)).length === 3 && got16.notes.some((n) => n.includes('cmm-route-probe.png') && n.includes(ZH['no such file'])) && got16.raw === 0, { hubAsked, notes: got16 && got16.notes });
+  const hubAsked = asked.slice(askedB16).filter((r) => /\/api\/cmm-route-probe|cmm-probe-https/.test(r.url.split('?')[0]) || /path=%2Fetc%2Fhostname/.test(r.url) || /\/api\/file\/raw\?path=[^&]*notes\.txt/.test(r.url));
+  // the route-shaped picture (a disk path the files route answers «no such file») is lazy in its held box below the fold since
+  // the cure's (c): brought into view, its note is read
+  await ev(`(() => { const m = (${WIN}).element.querySelector('${msgSel('cmm-pics')}'); const i = m && m.querySelector('img.md-local-img[data-md-path$="cmm-route-probe.png"]'); if (i) i.scrollIntoView({ block: 'center' }); return true; })()`);
+  const got16b = (await until(async () => { const f = await chatFacts('cmm-pics'); return f && f.notes.some((n) => n.includes('cmm-route-probe.png')) ? f : null; }, 10000)) || await chatFacts('cmm-pics');
+  check('⑯ THE LAW: a picture naming one of the hub\'s own routes, or a text file, asks NOTHING by itself — its name and one reason in place', !!got16 && hubAsked.length === 0 && got16.notes.filter((n) => n.includes(NAME_WORDS)).length === 3 && got16b.notes.some((n) => n.includes('cmm-route-probe.png') && n.includes(ZH['no such file'])) && got16.raw === 0, { hubAsked, notes: got16 && got16.notes });
+  // r5882 cure (M1, M2): the legacy background, a poster, a source set, and a scheme with NO pair of slashes ask NOTHING
+  check('⑯ THE LAW, the cure: a table\'s background, a video\'s poster, a source set and «http:/…» / «https:x.png» (resolved against the hub) ask nothing — the two schemes name no path, said', !!got16 && hubAsked.length === 0 && got16.notes.filter((n) => n.includes(ZH['its address names neither a file nor a picture on another site'])).length === 2, { hubAsked, notes: got16 && got16.notes });
+  // r5882 cure (c): A LATE PICTURE MOVES NOTHING — every drawn chat picture holds the same box, loaded or not
+  check('⑯ a chat picture holds a fixed box before and after it loads (200 px: a late picture moves nothing)', !!got16 && got16.imgs.length >= 3 && got16.imgs.every((i) => i.h === 200), got16 && got16.imgs);
   const MANY = Array.from({ length: 13 }, (_, i) => `![p${i + 1}](many/p${i + 1}.png)`).join('\n\n');
   await ev(liveMsg('cmm-many', MANY));
   const f16b = await until(async () => { const f = await chatFacts('cmm-many'); return f && f.capped === 1 && f.imgs.length === 12 ? f : null; }, 20000);
@@ -434,6 +442,11 @@ try {
   await ev(`(${VIEW}._onCreateMessage({ id: 'cmm-peer', role: 'user', originKind: 'peer-message', peerFrom: 'lane probe', status: 'complete', content: [{ type: 'text', text: 'A peer wrote:\\n\\n![peerpic](pic.png)' }], ts: Date.now() }), true)`);
   const f16c = await until(async () => { const f = await chatFacts('cmm-peer'); return f && f.notes.length >= 1 ? f : null; }, 15000);
   check('⑯ a peer\'s message draws none and says why (its folder is not the text\'s to name)', !!f16c && f16c.imgs.length === 0 && f16c.notes.some((n) => n.includes(ZH['a message from another session: no picture on a disk is looked for'])), f16c || await chatFacts('cmm-peer'));
+  // r5882 cure (b): ONLY THE CONVERSATION's OWN AGENT's TEXT MOUNTS — a mail body on the person's side, a job's output
+  await ev(`(${VIEW}._onCreateMessage({ id: 'cmm-mail', role: 'user', status: 'complete', content: [{ type: 'text', text: 'A mail you were sent:\\n\\n![m](pic.png)' }], ts: Date.now() }), true)`);
+  await ev(`(${VIEW}._onCreateMessage({ id: 'cmm-job', role: 'user', originKind: 'peer-message', peerFrom: 'VibeSpace', status: 'complete', content: [{ type: 'text', text: 'A background job ended; its output:\\n\\n![j](pic.png)' }], ts: Date.now() }), true)`);
+  const f16m = await until(async () => { const a = await chatFacts('cmm-mail'), b = await chatFacts('cmm-job'); return a && b && a.notes.length && b.notes.length ? { a, b } : null; }, 15000);
+  check('⑯ a mail body on the person\'s side and a job\'s output draw no picture and say why (only the agent\'s own text mounts — the cure\'s (b))', !!f16m && f16m.a.imgs.length === 0 && f16m.b.imgs.length === 0 && f16m.a.notes.some((n) => n.includes(ZH["this text was not written by this conversation's agent: no picture on a disk is looked for"])) && f16m.b.notes.some((n) => n.includes(ZH['a message from another session: no picture on a disk is looked for'])), f16m || { a: await chatFacts('cmm-mail'), b: await chatFacts('cmm-job') });
   // r5882 (5): a source that may be half written is never asked for — a path that grows across frames: ONE request, the whole path
   const askedG = asked.length, growP = path.join(CWD, 'shots', 'grow.png');
   await ev(liveMsg('cmm-grow', 'Look: ![g](sho', 'streaming'));
@@ -441,7 +454,8 @@ try {
   await ev(`(${VIEW}._onEditMessage('cmm-grow', { content: [{ type: 'text', text: 'Look: ![g](shots/gr' }] }), true)`);
   await sleep(400);
   await ev(`(${VIEW}._onEditMessage('cmm-grow', { content: [{ type: 'text', text: 'Look: ![g](shots/grow.png) and' }] }), true)`);
-  await sleep(1200);
+  await until(() => ev(`(() => { const m = (${WIN}).element.querySelector('${msgSel('cmm-grow')}'); return !!m && !!m.querySelector('img[data-md-src]'); })()`), 8000); // the frame with the whole source painted (set aside)
+  await sleep(300);
   const growAsked = () => asked.slice(askedG).filter((r) => r.url.includes('/api/file/raw?path=') && /\/shots|\/sho/.test(decodeURIComponent(r.url)));
   const whileStreaming = growAsked().length;
   await ev(`(${VIEW}._onEditMessage('cmm-grow', { status: 'complete', content: [{ type: 'text', text: 'Look: ![g](shots/grow.png) and done.' }] }), true)`);

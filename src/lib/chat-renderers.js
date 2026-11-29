@@ -7,7 +7,7 @@
 import { marked } from 'marked';
 import { sanitizeHtml } from './safe-html.js'; // THE one sanitizer for agent / peer / file HTML (no CSS, no product classes, no forms)
 import { mountDiagrams } from './mermaid-render.js'; // lane chat-mermaid: THE one door that draws a ```mermaid fence (self-hosted, sanitized)
-import { mountChatPictures } from './md-images.js'; // r5721 unit two (主开发 r5882): a message's pictures, from the conversation's folder
+import { mountChatPictures, pictureOrigin } from './md-images.js'; // r5721 unit two (主开发 r5882): a message's pictures, from the conversation's folder
 import { diagramFences, mayHoldDiagram, isMermaidLang } from './mermaid-model.js';
 import { escHtml, copyText, showContextMenu, showToast, absUrl, onOutsidePress, fetchJson, pressSays } from './utils.js';
 import { track } from './telemetry-client.js';
@@ -2829,9 +2829,13 @@ class ChatRenderers {
   addPictures(el) {
     if (!el || typeof el.querySelector !== 'function' || !el.querySelector('img[data-md-src]')) return;
     if (el._rawMsg?.status === 'streaming' || el.closest?.('.chat-msg')?._rawMsg?.status === 'streaming') return;
-    const peer = !!(el.classList?.contains('chat-peer-message') || el.closest?.('.chat-peer-message') || el._rawMsg?.originKind === 'peer-message');
+    // r5882 cure (b): PICTURES MOUNT ONLY IN TEXT THE CONVERSATION's OWN AGENT WROTE — one rule by the row's origin
+    // (md-images pictureOrigin): a peer card says so; every other row another party's words can stand in (the person's side
+    // carrying mail / a channel / a job's output, a tool's output, a system row) shows the note, never a request
+    const msg = el._rawMsg || el.closest?.('.chat-msg')?._rawMsg;
+    const origin = el.classList?.contains('chat-peer-message') || el.closest?.('.chat-peer-message') ? 'peer' : pictureOrigin(msg);
     const ctx = this._sessionCtx(); // the session's own identity (the links' resolver: a view-only window keeps its host / cwd)
-    mountChatPictures(el, { folder: ctx.cwd || '', host: ctx.host || '', app: this.app, t, peer });
+    mountChatPictures(el, { folder: ctx.cwd || '', host: ctx.host || '', app: this.app, t, refuse: origin === 'agent' ? '' : origin });
   }
 
   /** Wrap each <table> in a horizontally-scrollable container so wide tables

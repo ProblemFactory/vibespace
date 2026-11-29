@@ -44,6 +44,7 @@ export const FORBID_ATTR = frozen([
   'style', 'action', 'formaction', 'form', 'for',
   'popover', 'popovertarget', 'popovertargetaction', 'command', 'commandfor',
   'usemap', 'accesskey', 'autofocus', 'srcdoc',
+  'background',   // r5882 cure (M1): the legacy table / row / cell picture a browser asks BY ITSELF — text has no use for it
 ]);
 export const SAFE_HTML_CONFIG = Object.freeze({
   USE_PROFILES: Object.freeze({ html: true }),
@@ -73,7 +74,7 @@ export function keptClass(tag, value) {
 // writes this one). A remote (http(s), protocol-relative) or data: source keeps the release's road (the URI rule, the page's
 // img-src). An <img> left with no source and no words takes its file's name as its alternative text, so a door with no
 // reader shows a word in its place, never an empty box (r5882 (6)).
-const SCHEME_RE = /^[a-z][a-z0-9+.-]*:/i, DRIVE_RE = /^[A-Za-z]:(?:[\\/]|%5C)/i;
+const DRIVE_RE = /^[A-Za-z]:(?:[\\/]|%5C)/i;
 export const LOCAL_SRC_MAX = 4096;
 export const DRIVE_SRC = DRIVE_RE;
 const NOT_IN_A_NAME = /[\u0000-\u001f<>:"|?*]/; // the characters no Windows file name can hold (a drive's own colon aside)
@@ -94,12 +95,18 @@ export function asideShape(v) {
   if (NOT_IN_A_VALUE.test(s) || NOT_IN_A_VALUE.test(d)) return false;
   return DRIVE_RE.test(s) ? driveShape(s) : true;
 }
-/** A URL a browser would ask for by itself that is LOCAL: a path (never a scheme but a drive's), not another origin. */
+/** A URL a browser would ask for by itself that is LOCAL — everything but ANOTHER ORIGIN's real shape (r5882 cure, M2):
+ *  `//host…`, a scheme WITH its two slashes (`https://…`), or `data:`. A scheme with no pair of slashes (`http:x.png`,
+ *  `https:/api/…`) is resolved by the browser against THIS page — local; another scheme (`javascript:`) is local too and
+ *  takes the unit's road (removed, an <img>'s set aside, read by no door as anything but «not a path»). */
 export function isLocalSource(v) {
   const s = String(v ?? '').trim();
-  if (!s || s.startsWith('//')) return false;
-  return !SCHEME_RE.test(s) || DRIVE_RE.test(s);
+  if (!s) return false;
+  return !(s.startsWith('//') || REMOTE_RE.test(s) || /^data:/i.test(s));
 }
+const REMOTE_RE = /^[a-z][a-z0-9+.-]*:\/\//i;
+/** Every attribute the sanitizer lets live that a browser fetches BY ITSELF (the law's leg walks DOMPurify's own list). */
+export const SELF_LOADING_ATTRS = Object.freeze(['src', 'srcset', 'poster', 'background']);
 /** The attributes a browser asks for by itself. */
 export const LOADING_ATTRS = Object.freeze(['src', 'srcset', 'poster']);
 const setAside = new WeakMap();

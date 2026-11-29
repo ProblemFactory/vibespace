@@ -16491,6 +16491,8 @@ export default {
   "a message from another session: no picture on a disk is looked for": "这是来自另一个会话的消息：不查找磁盘上的图片",   // r5721 unit two (r5882, lane card-door-in-chat): a chat message's picture
   "the pictures of this message could not be read on that machine": "这条消息的图片无法在那台机器上读取",   // r5721 unit two (r5882, lane card-door-in-chat): a chat message's picture
   "Picture not shown: {path}": "未显示图片：{path}",   // r5721 unit two (r5882, lane card-door-in-chat): a chat message's picture
+  "its address names neither a file nor a picture on another site": "它的地址既不是文件，也不是其他网站上的图片",   // r5882 cure (lane card-door-in-chat): a chat message's picture
+  "this text was not written by this conversation's agent: no picture on a disk is looked for": "这段文字不是本会话的 agent 写的：不查找磁盘上的图片",   // r5882 cure (lane card-door-in-chat): a chat message's picture
   "it could not be read: {why}": "无法读取：{why}",   // r5721 (lane card-door-in-chat): a Markdown preview's picture
   "not started — no reset yet": "尚未开始 — 还没有重置时间",   // lane lg-providers (主开发 r5799): the Antigravity row's usage stood five days old
   "The CLI answered in a shape VibeSpace cannot read yet — nothing was written or guessed.": "CLI 的回答是 VibeSpace 还读不懂的格式 — 没有写入，也没有猜测。",   // lane lg-providers (主开发 r5868): why a usage row's number is old
