@@ -55,6 +55,11 @@ const REPO = path.resolve(new URL('..', import.meta.url).pathname);
 const CHROME = ['/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium', '/usr/bin/chromium-browser'].find((p) => fs.existsSync(p));
 if (!CHROME) { console.log('SKIP: no chrome'); process.exit(0); }
 let bad = 0, n = 0;
+// 主开发 r6159 (主开发's own r5874 (2), for this suite): A SCENE THAT DOES NOT FORM IS A RED OF THE SUITE BY ITS OWN NAME — one line a scene
+// («✗ SCENE NOT FORMED: which, why»), counted APART from the product's legs (the leg judges nothing of the picker, neither red nor
+// green), the suite ending red so that somebody is told: a skip that passes is how scenes of another suite went unread for releases
+let notFormed = 0;
+const sceneNotFormed = (which, why) => { notFormed++; console.log(`✗ SCENE NOT FORMED: ${which} — ${why}`); };
 // a failing leg carries the gate's own mark (主开发 r5665: the release's hosted run read this suite red «with no ✗ line» — its four
 // failing lines said «BAD», which the gate's red reader (ci.mjs: «its ✗ lines … before the tail») never counts, and the job log's
 // last 40 lines had cut them off): «✗ BAD <name>», so every failing leg is printed by name before the tail
@@ -891,15 +896,15 @@ console.log('\n── ⑪b WHAT A PERSON MADE IS WHAT THEIR NEXT PRESS COMMITS (
   //     field's own ask of that path answers, and under the busy pool that answer came after the read.
   // PLACED: the make's Enter waits for THE HUB QUIET (no listing ask open at its door, its pool and counters idle — the page's
   // connections free, a fact), its arrival is a fact with a counted ceiling (ARRIVE_MS), and (d) reads its commit after the hub is quiet
-  // again — the control and its shipped leg the same way. A scene whose make still never reached the door is a NAMED skip (law 1: a
-  // plant never read is never a red and never a green), never a BAD.
+  // again — the control and its shipped leg the same way. A scene whose make still never reached the door is the SUITE's red by its own name (主开发 r6159: «✗ SCENE NOT
+  // FORMED: which, why», counted apart from the legs — the leg judges nothing of the picker), never a BAD of the product.
   const ARRIVE_MS = 20000, QUIET_MS = 20000;
   const hubQuiet = () => (OPEN.n === 0 && app.locals.safeFs.stats().inflight === 0 && Object.values(app.locals._dirSlice._counters).every((c) => c.busy === 0 && c.q.length === 0) ? true : null);
   const quiet = async () => !!(await until(hubQuiet, QUIET_MS));
   const okPlaced = (scenes, name, cond, got) => {
     const miss = scenes.filter((x) => x && x.placed === false).length;
     if (!miss) { ok(name, cond, got); return; }
-    console.log(`  ⊘ SKIP test-path-field-chrome: PRECONDITION NOT MET (${name.slice(0, 110)}… — ${miss} of its scene(s) whose make never reached the hub's door within ${ARRIVE_MS / 1000} s after the hub was quiet: its press never stood inside the hold) — the leg judged nothing`);
+    scenes.forEach((x, i) => { if (x && x.placed === false) sceneNotFormed(`${name.slice(0, 110)}… (scene ${i + 1} of ${scenes.length})`, `its make never reached the hub's door within ${ARRIVE_MS / 1000} s after the hub was quiet: its press never stood inside the hold, so the leg judged nothing of the picker`); });
   };
   const dialogOpen = () => ev(`!!document.querySelector('.dialog.pf-picker')`);
   const closeIfOpen = async () => { if (await dialogOpen()) await ev(`document.querySelector('.pf-pk-foot [data-act="cancel"]').click(); true`); };
@@ -1154,7 +1159,8 @@ console.log('\n── ⑪b WHAT A PERSON MADE IS WHAT THEIR NEXT PRESS COMMITS (
       await typeMake('r6018-新'); p1.releasedFirst = s2.done;   // its Enter came only once the hub was quiet: the stall released first (a fact, no clock)
       p1.newPlaced = !!(await until(() => (MK_DOOR.arrived ? true : null), ARRIVE_MS));
     } finally { s2.open(); MK_DOOR.open(); await quiet(); await closeIfOpen(); await reset(); try { fs.rmSync(made('r6018-新'), { recursive: true, force: true }); } catch { } }
-    ok('r6018 ⑪b-P1 THE PAGE\'s CONNECTIONS HELD (six of its asks at the hub\'s door, 6 s): the OLD reading\'s make never stands in the hold within 4 s (RED, the hosted proof\'s shape) — the cured reading\'s Enter waits for the hub quiet and its make is held',
+    if (!p1.oldAt || !p1.newAt || !p1.oldFull || !p1.newFull) sceneNotFormed('r6018 ⑪b-P1 the page\'s connections held', `its scene did not form: ${!p1.oldAt || !p1.newAt ? 'the picker\'s opening never ended (its search box never focused)' : 'the six asks were not all held at the door'} — ${JSON.stringify(p1)}`);
+    else ok('r6018 ⑪b-P1 THE PAGE\'s CONNECTIONS HELD (six of its asks at the hub\'s door, 6 s): the OLD reading\'s make never stands in the hold within 4 s (RED, the hosted proof\'s shape) — the cured reading\'s Enter waits for the hub quiet and its make is held',
       p1.oldAt && p1.newAt && p1.oldFull && p1.newFull && p1.oldPlaced === false && p1.heldThrough && p1.newPlaced === true && p1.releasedFirst, p1);
     // ⑪b-P2 — THE FIELD's OWN ASK OF THE MADE PATH HELD 3 s (the model's commit waits on its answer), on the picker without its live check
     // (the (d) control's page, where a commit after the Cancel is the red): the OLD read, once at the made listing's arrival, finds nothing
@@ -1164,7 +1170,8 @@ console.log('\n── ⑪b WHAT A PERSON MADE IS WHAT THEIR NEXT PRESS COMMITS (
     try {
       p2.old = await sceneD('r6018-d-旧', { readOnce: true }); p2.neu = await sceneD('r6018-d-新');
     } finally { ASK_DOOR.get = realGet; await load(false, 't.html'); }
-    ok('r6018 ⑪b-P2 THE FIELD\'s OWN ASK OF THE MADE PATH HELD (3 s): the OLD read, once at the made listing\'s arrival, finds no commit (RED, the hosted proof\'s (d)) — the cured read, after the hub is quiet, finds it',
+    if (!p2.old || !p2.neu || !p2.old.placed || !p2.neu.placed) sceneNotFormed('r6018 ⑪b-P2 the field\'s own ask of the made path held', `its scene did not form: a make never reached the hub's door — ${JSON.stringify({ old: p2.old && p2.old.placed, neu: p2.neu && p2.neu.placed })}`);
+    else ok('r6018 ⑪b-P2 THE FIELD\'s OWN ASK OF THE MADE PATH HELD (3 s): the OLD read, once at the made listing\'s arrival, finds no commit (RED, the hosted proof\'s (d)) — the cured read, after the hub is quiet, finds it',
       p2.keys.length >= 2 && p2.old.placed && p2.old.answered && p2.old.committed === null && p2.neu.placed && p2.neu.answered && p2.neu.committed === '~/work/payments/r6018-d-新', p2);
   }
   // B-0a7f (主开发 r6136) — A LATE DRAW NEVER TAKES WHAT A PERSON IS TYPING, NOR THE FOCUS THE PERSON HOLDS. Each late draw of the picker
@@ -1242,19 +1249,23 @@ console.log('\n── ⑪b WHAT A PERSON MADE IS WHAT THEIR NEXT PRESS COMMITS (
         return { atP, asked, typed, before, drawn, after, madeIt };
       } finally { g.open(); await closeIfOpen(); await reset(); try { fs.rmSync(path.join(HOME, 'work/payments/b0a7f-选', nm), { recursive: true, force: true }); } catch { } }
     };
+    const formed = (which, x) => {
+      const why = !x ? 'no scene came back' : x.notFormed ? x.notFormed : x.atP === false ? 'the picker\'s opening never ended (its search box never focused)' : x.asked === false ? 'its listing was never asked at the hub\'s door (nothing to hold)' : x.typed === false ? 'the make box never opened' : null;
+      if (why) { sceneNotFormed(which, why); return false; } return true;
+    };
     const kept = (x, nm) => !!x && x.typed !== false && !!x.before && x.before.value === nm && x.before.focused && x.drawn && !!x.after && x.after.value === nm && x.after.focused && x.madeIt;
     const wiped = (x, nm) => !!x && x.typed !== false && !!x.before && x.before.value === nm && x.drawn && !!x.after && (x.after.value !== nm || !x.after.focused) && !x.madeIt;
     const o1 = await opening('b0a7f-开'), i1 = await idle(), t1 = await toggled('b0a7f-展'), s1 = await selected('b0a7f-选中');
-    ok('B-0a7f (1) THE OPENING\'s late draw (its home listing held, then let go): the name typed in «新建文件夹», its focus and its make stay — Enter makes the folder', known && o1.asked && kept(o1, 'b0a7f-开'), o1);
-    ok('B-0a7f (2) a person who has NOT acted since the open still gets the search box\'s focus at the opening\'s end', i1.asked && i1.drawn && i1.searchHas, i1);
-    ok('B-0a7f (3) TOGGLE\'s late draw (a fresh folder unfolded, its listing held): the typed name, its focus and its make stay', known && t1.atP && t1.asked && kept(t1, 'b0a7f-展'), t1);
-    ok('B-0a7f (4) SELECT\'s late draw (a fresh folder chosen, its own listing held): the typed name, its focus and its make stay', known && s1.atP && s1.asked && kept(s1, 'b0a7f-选中'), s1);
+    if (formed('B-0a7f (1) the opening\'s late draw', o1)) ok('B-0a7f (1) THE OPENING\'s late draw (its home listing held, then let go): the name typed in «新建文件夹», its focus and its make stay — Enter makes the folder', known && o1.asked && kept(o1, 'b0a7f-开'), o1);
+    if (formed('B-0a7f (2) a person who has not acted', i1)) ok('B-0a7f (2) a person who has NOT acted since the open still gets the search box\'s focus at the opening\'s end', i1.asked && i1.drawn && i1.searchHas, i1);
+    if (formed('B-0a7f (3) toggle\'s late draw', t1)) ok('B-0a7f (3) TOGGLE\'s late draw (a fresh folder unfolded, its listing held): the typed name, its focus and its make stay', known && t1.atP && t1.asked && kept(t1, 'b0a7f-展'), t1);
+    if (formed('B-0a7f (4) select\'s late draw', s1)) ok('B-0a7f (4) SELECT\'s late draw (a fresh folder chosen, its own listing held): the typed name, its focus and its make stay', known && s1.atP && s1.asked && kept(s1, 'b0a7f-选中'), s1);
     // THE RELEASE's DRAWS (t-rel0a7f.html), the same scenes: each RED — the name wiped or the focus taken, nothing made
     await load(false, 't-rel0a7f.html');
     try {
       await reset(); await openAtPayments(); await closeIfOpen(); await reset();   // a fresh page: the picker's world read once, as the cured page's had been
       const ro = await opening('b0a7f-开-红'), ri = await idle(), rt = await toggled('b0a7f-展-红'), rs = await selected('b0a7f-选中-红');
-      ok('B-0a7f RED CONTROLS on the release\'s draws: (1) the opening\'s late draw wipes the typed name and the search box takes the focus; (3) toggle\'s and (4) select\'s late draws wipe it — Enter makes nothing; (2) a person who has not acted gets the search box\'s focus there too',
+      if ([['(1)', ro], ['(2)', ri], ['(3)', rt], ['(4)', rs]].map(([k, x]) => formed(`B-0a7f RED CONTROL ${k} on the release\'s draws`, x)).every(Boolean)) ok('B-0a7f RED CONTROLS on the release\'s draws: (1) the opening\'s late draw wipes the typed name and the search box takes the focus; (3) toggle\'s and (4) select\'s late draws wipe it — Enter makes nothing; (2) a person who has not acted gets the search box\'s focus there too',
         known && ro.asked && wiped(ro, 'b0a7f-开-红') && /pf-pk-q/.test(String(ro.after && ro.after.active)) && rt.asked && wiped(rt, 'b0a7f-展-红') && rs.asked && wiped(rs, 'b0a7f-选中-红') && ri.drawn && ri.searchHas, { ro, ri, rt, rs });
     } finally { await load(false, 't.html'); }
   }
@@ -1593,5 +1604,5 @@ console.log('\n── ⑱ THE LATE FACTS DRAWN (主开发 r1633 / r1636, both ro
 
 ok(`⑮ 0 page errors`, errors.length === 0, errors);
 ws.close(); server.close();
-console.log(`\n${n - bad}/${n} ok${bad ? ` — ${bad} BAD` : ''}`);
-process.exit(bad ? 1 : 0);
+console.log(`\n${n - bad}/${n} ok${bad ? ` — ${bad} BAD` : ''}${notFormed ? ` — ${notFormed} SCENE(S) NOT FORMED (the suite's red by its own name, apart from the legs)` : ''}`);
+process.exit(bad || notFormed ? 1 : 0);
