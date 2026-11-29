@@ -239,13 +239,24 @@ router.post('/api/channels/api/cards/deny', (req, res) => {
 // no cache; its bytes from the proposal's own body file (the orchestrator's pictureOf)
 const PICTURE_UNREAD = 'the picture could not be read from storage right now — the card still waits';
 const PICTURE_EXT = Object.freeze({ 'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/webp': 'webp' });
+// r5931 (b): a READ with no effect, answered as an image that cannot run — judged as the tree's other raw-bytes reads judge one: no bearer
+// of any kind (an agent's, a job's, an automation's sign-in: human_only), never another site's page (a Sec-Fetch-Site or an Origin that
+// is not this hub's: cross_site); a request with NEITHER header is this hub's own page reached over plain HTTP (no secure context, so the
+// browser sends none) and is served — the cookie gate before it is the owner's
+const pictureVerdict = (req) => {
+  const who = personVerdict(req);
+  if (who.ok || who.code === 'human_only') return who;
+  const { pageVerdict, ownOriginOf } = require('../write-origin.js');   // THE origin rule (test-auth: no second one) — its own «no browser» reason
+  const v = pageVerdict(req.headers || {}, ownOriginOf(req.headers || {}, { encrypted: !!(req.socket && req.socket.encrypted) }));
+  return v.why === 'no-browser' ? { ok: true } : who;
+};
 router.get('/api/channels/api/proposals/:id/parts/:n', async (req, res) => {
   try {
     if (refuseAgentBearer(req, res, API_IS_OWNERS)) return;
-    const who = personVerdict(req); if (!who.ok) return bad(res, 403, DECIDE_REFUSED[who.code] || DECIDE_REFUSED.cross_site, { code: who.code });
+    const who = pictureVerdict(req); if (!who.ok) return bad(res, 403, DECIDE_REFUSED[who.code] || DECIDE_REFUSED.cross_site, { code: who.code });
     const a = rawApi(), r = typeof a.pictureOf === 'function' ? await a.pictureOf(String(req.params.id), Number(req.params.n)) : { ok: false, code: 'not-found' };
     if (!r.ok) return bad(res, r.status || 404, r.code === 'api_body_unread' ? PICTURE_UNREAD : 'no such picture', { code: r.code });
-    const name = String(r.file || '') || `picture-${Number(req.params.n) || 0}.${PICTURE_EXT[r.kind] || 'img'}`;   // a save keeps the part's own name
+    const name = String(r.file || '').split(/[\\/]/).pop() || `picture-${Number(req.params.n) || 0}.${PICTURE_EXT[r.kind] || 'img'}`;   // a save keeps the part's own name — its last segment only (never a path)
     res.set({ 'Content-Type': r.kind, 'X-Content-Type-Options': 'nosniff', 'Content-Disposition': contentDisposition(name, 'inline') || 'inline', 'Cache-Control': 'private, no-store', 'Content-Security-Policy': "default-src 'none'; sandbox", 'Content-Length': String(r.buf.length) });
     res.end(r.buf);
   } catch (e) { fail(res, e); }

@@ -463,8 +463,8 @@ const { harnessSetting, harnessDeclares, harnessSpawnSettings, cliConfigPlanB64 
 // and a telemetry event carries the key to the fleet collector. Key-deduped
 // per boot so a recurring probe can't spam. RETURNS how many clients got it (r5): a caller that latches "already said" latches on THIS — the boot probes fire into an EMPTY client set on a systemd restart.
 const _sentNotices = new Map(); // key → clients it reached
-function serverNotice(key, text, { level = 1, i18n = null } = {}) { // i18n = {key, params}: the client words it with t(key, params); `text` stays the English (journal, older clients)
-  if (_sentNotices.has(key)) return _sentNotices.get(key);
+function serverNotice(key, text, { level = 1, i18n = null, keep = true } = {}) { // i18n = {key, params}: the client words it with t(key, params); `text` stays the English (journal, older clients) · r5931 (g): `keep: false` — a notice whose key is its own (one a call) is never kept in the table (it would grow for the life of the process)
+  if (keep && _sentNotices.has(key)) return _sentNotices.get(key);
   console.warn('[notice]', text);
   global.__vsEvent?.('server-notice', key);
   let delivered = 0;
@@ -475,7 +475,7 @@ function serverNotice(key, text, { level = 1, i18n = null } = {}) { // i18n = {k
   // No client connected (e.g. the 60s post-boot probe right after a pod
   // restart) → don't burn the key; the next probe run re-notices when
   // someone is actually there to see it (review finding).
-  if (delivered > 0) _sentNotices.set(key, delivered); return delivered;
+  if (delivered > 0 && keep) _sentNotices.set(key, delivered); return delivered;
 }
 // Agent-hook health probe (2.226.0; born from the 2-day silent MODULE_NOT_FOUND
 // outage whose CAUSE 2.225.1 fixed): a registration that goes stale or points

@@ -148,18 +148,20 @@ function create({ dataDir, wss = { clients: new Set() }, now = () => Date.now(),
   }
   /** The change one `{door, resource, to, except, removeExcept?}` asks for → `{ok:true, change|null (nothing to do), row, was}` |
    *  a refusal (lane held-except-doors: an exception `was` holds that `except` leaves out unnamed ⇒ `except_unnamed`). */
-  /** r5809: a channel-api row's hour windows as one comparable text — each entry that carries any, by its principal (a write that
-   *  leaves them as stored compares equal) */
-  const windowsOfRow = (r) => JSON.stringify(((r && Array.isArray(r.to)) ? r.to : []).filter((e) => e && Array.isArray(e.windows) && e.windows.length).map((e) => [GM.principalKey(e), e.windows]).sort((x, y) => String(x[0]).localeCompare(String(y[0]))));
+  /** r5809: a channel-api row's hour windows, each as one comparable text (its principal + the window as stored) */
+  const windowsOfRow = (r) => ((r && Array.isArray(r.to)) ? r.to : []).flatMap((e) => (e && Array.isArray(e.windows) ? e.windows.map((w) => JSON.stringify([GM.principalKey(e), w])) : []));
+  /** r5931 M5 / (f): a write ADDS a window when one of its windows is not a stored one (a new window, one stretched or moved); a write
+   *  that only leaves windows out ENDS them (a prune, a revoke, access taken away) — ending never grants */
+  const addsWindow = (was, row) => { const stored = new Set(windowsOfRow(was)); return windowsOfRow(row).some((w) => !stored.has(w)); };
   function plan(door, resource, { to = [], except = [], removeExcept = [], rule = undefined, blocks = undefined, cleared = undefined } = {}, by, at, { named = true, windowDoor = false } = {}) {   // lane lg-group-parents B-526c: + what a channel row carries (GM.rowFieldsOf)
     let v = GM.validateWrite(door, resource, { to, except, rule, blocks, cleared }, { at, by });
     if (!v.ok) return v;
     const k = keyOf(door, v.row.resource);
     const was = rows.get(k) || null;
-    // r5809 (lane bl-proposals): A WINDOW IS WRITTEN THROUGH ONE DOOR ONLY — a channel-api row whose hour windows differ from the stored
-    // ones is refused unless its writer is the window door (src/server/channels-grants.js setApiWindow): the grants editor, a tier save,
-    // a standing request, an agent's ask never write, stretch or move one
-    if (door === 'channel-api' && !windowDoor && windowsOfRow(was) !== windowsOfRow(v.row)) return { ok: false, code: 'window_one_door', error: 'an hour window is written by its own door only (a card\'s «Allow for 1 hour», its revoke) — nothing was written' };
+    // r5809 (lane bl-proposals): A WINDOW IS WRITTEN THROUGH ONE DOOR ONLY — a channel-api row that adds, stretches or moves an hour window
+    // is refused unless its writer is the window door (src/server/channels-grants.js setApiWindow): the grants editor, a tier save, a
+    // standing request, an agent's ask never write one. r5931 M5: a write that only ENDS windows (leaves them out) is any writer's
+    if (door === 'channel-api' && !windowDoor && addsWindow(was, v.row)) return { ok: false, code: 'window_one_door', error: 'an hour window is written by its own door only (a card\'s «Allow for 1 hour», its revoke) — nothing was written' };
     // lane lg-group-parents: «仅本组» leaves by name only (GM.onlyCarried) — a write silent on the flag keeps it; a marked entry ⇒ only_unnamed
     const co = GM.onlyCarried(was, to);
     if (co.refused) return { ok: false, code: 'only_unnamed', error: GM.ONLY_UNNAMED_WORDS, principal: co.refused };

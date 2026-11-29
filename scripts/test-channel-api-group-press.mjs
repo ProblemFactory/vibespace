@@ -7,6 +7,9 @@
 //   ② «Deny these n»: the lines drawn, nothing else
 //   ③ THE BOUND: 25 calls may wait for one conversation and one account (the owner's word); the 26th is api_budget
 //   ④ RED CONTROL (a patched copy): a press that runs every waiting line of the pair — the late one and the delete run
+//   ⑤ r5931 M1: a press for many that ran NOTHING says so — every line refused (channels paused) ⇒ the answer counts them by code
+//   ⑥ r5931 M2: ONE PRESS, ONE BOUND — a deny of 25 lands ONCE; an approve's flushes share ONE deadline, and it STOPS at the first flush
+//      that did not land (the rest wait, said); each with its red copy
 import { landingWriter, scratchDir, anchored } from './scratch.mjs';   // §113: the first import after node's own
 import { checker } from './lib/check.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
@@ -26,14 +29,15 @@ const sub = (tag) => { const d = path.join(root, `${tag}-${++n}`); fs.mkdirSync(
 const A = { kind: 'agent', id: 'conv-A', name: 'Agent A', groups: [] }, B = { kind: 'agent', id: 'conv-B', name: 'Agent B', groups: [] };
 const UPLOAD = { cred: 'lark-1', method: 'POST', path: '/open-apis/drive/v1/files/upload_all', headers: { 'content-type': 'multipart/form-data; boundary=zz' } };
 const bodyOf = (i) => Buffer.from(`--zz\r\nContent-Disposition: form-data; name="file_name"\r\n\r\nphoto-${i}.jpg\r\n--zz--\r\n`);
-const world = async (Orch) => {
+const world = async (Orch, { writer = null, paused = null } = {}) => {
   const dataDir = sub('d'), e = { rows: [] }, sent = [];
+  if (paused) e.pausedState = paused;   // r5931 M1: the channels paused (the engine's own answer: {error})
   e.apiAccounts = () => [{ id: 'lark-1', kind: 'lark', label: 'Lark · ops' }];
   e.apiGrants = () => e.rows;
   e.apiTierFor = (ctx, cred) => ACL.effectiveApi(ctx, cred, e.rows);
   e.setApiGrants = async (cred, rows) => { e.rows = [...e.rows.filter((g) => g.scope.id !== cred), ...rows]; return { ok: true, rows }; };
   e.apiCredential = (id) => (id === 'lark-1' ? { id, kind: 'lark', api: LARK.API_ROW, label: 'Lark · ops', source: 'channels', bearer: async () => 'u-TOKEN-9', gate: () => null, charge: () => {}, rateLimited: () => {} } : null);
-  const api = Orch.create({ dataDir, engine: e, fetchFn: async (url, init) => { sent.push(String(url)); return new Response('{"code":0}', { status: 200, headers: { 'content-type': 'application/json' } }); }, broadcast: () => {}, writer: landingWriter(), log: quiet });
+  const api = Orch.create({ dataDir, engine: e, fetchFn: async (url, init) => { sent.push(String(url)); return new Response('{"code":0}', { status: 200, headers: { 'content-type': 'application/json' } }); }, broadcast: () => {}, writer: writer || landingWriter(), log: quiet });
   await api.setTiers('lark-1', [{ principal: A, tier: 'write-ask' }, { principal: B, tier: 'write-ask' }], { by: 'user' });
   return { api, sent };
 };
@@ -92,6 +96,51 @@ console.log('④ red control (a patched copy)');
     "    const j = { run: pending().filter((p) => p.cred === String(press.cred) && p.conv === String(press.conv)).map((p) => p.id), changed: [], after: [], alone: [], gone: [], foreign: [], over: [] };\n    const shown = new Map(pending().map((p) => [p.id, p.frozen && p.frozen.digest]));\n    const shown0 = new Map(", 'a press that runs every waiting line'), 'take-all');
   const s = await scene(TakeAll);
   ok(!!(statusOf(s.Wd, s.late) !== 'pending' && statusOf(s.Wd, s.del) !== 'pending'), 'RED ① a press that runs every waiting line of the pair: the line that came after the draw AND the delete run', { late: statusOf(s.Wd, s.late), del: statusOf(s.Wd, s.del) });
+}
+
+console.log('⑤ r5931 M1: a press for many that ran nothing says so');
+const filed = async (Wd, n) => { const ids = []; for (let i = 0; i < n; i++) ids.push((await Wd.api.call(A, { ...UPLOAD, body: bodyOf(i) })).proposal.id); return ids; };
+const coverOf = (Wd, ids) => ({ conv: 'conv-A', cred: 'lark-1', items: ids.map((id) => ({ id, shown: viewOf(Wd, id).digest })), seen: ids });
+const pausedRun = async (Orch) => {
+  let paused = false;
+  const Wd = await world(Orch, { paused: () => (paused ? { error: 'Channels are paused (made-up)', code: 'store-blocked' } : null) });
+  const ids = await filed(Wd, 3);
+  paused = true;
+  return { Wd, ids, r: await Wd.api.approveMany(coverOf(Wd, ids)) };
+};
+{
+  const { Wd, ids, r } = await pausedRun(ORCH);
+  ok(!!(r.ok && r.notRun && r.notRun.n === 3 && r.notRun.codes.length === 1 && r.notRun.codes[0].code === 'store-blocked' && r.notRun.codes[0].n === 3 && ids.every((id) => statusOf(Wd, id) === 'pending') && Wd.sent.length === 0),
+    '⑤ every covered line refused (channels paused): nothing runs, and the answer COUNTS them by code — 3 did not run, store-blocked — each still waiting', r.notRun);
+  ok(G.notRunWords(r) === '3 did not run: Channels are paused right now', '⑤ …the page\'s words for it: «3 did not run: Channels are paused right now»', G.notRunWords(r));
+  const SRC = fs.readFileSync(ORCHP, 'utf8'), M5 = mutantCopies('api-group-press-m1', ROOT);
+  const Silent = M5.load('src/server/channel-api.js', anchored(SRC, "    return { ok: true, ran, ...(notRun.length ? { notRun: notRunOf(notRun) } : {}),", "    return { ok: true, ran, ...({}),", 'the count of what did not run cut'), 'silent');
+  const red = await pausedRun(Silent);
+  ok(!!(red.r.ok && !red.r.notRun && G.notRunWords(red.r) === null), 'RED ⑤ the count cut: the same press answers ok with nothing to say — the release\'s silent press', red.r.notRun || null);
+}
+
+console.log('⑥ r5931 M2: one press, one bound');
+const countingWriter = ({ lands = true } = {}) => { const w = landingWriter(), flushes = []; return { ...w, flushes, flushDeadline: () => 4242, flushSync: (files, opts = {}) => { flushes.push(opts.deadline ?? null); return lands ? { written: files || [], left: [] } : { written: [], left: (files || []).map((file) => ({ file, why: 'the bound was spent' })) }; } }; };
+const denyRun = async (Orch) => { const w = countingWriter(), Wd = await world(Orch, { writer: w }); const ids = await filed(Wd, 25); w.flushes.length = 0; const r = Wd.api.denyMany(coverOf(Wd, ids)); return { Wd, ids, r, w }; };
+const stopRun = async (Orch) => { const w = countingWriter(), Wd = await world(Orch, { writer: w }); const ids = await filed(Wd, 5); w.flushes.length = 0; const ws = countingWriter({ lands: false }); Object.assign(w, { flushSync: ws.flushSync }); w.flushes = ws.flushes; const r = await Wd.api.approveMany(coverOf(Wd, ids)); return { Wd, ids, r, w }; };
+{
+  const d = await denyRun(ORCH);
+  ok(!!(d.r.ok && d.r.denied.length === 25 && d.ids.every((id) => statusOf(d.Wd, id) === 'rejected') && d.w.flushes.length === 1),
+    '⑥ «Deny these 25» marks every line, then lands ONCE (one synchronous flush, one bound) — the release\'s single Reject held one bound too', { flushes: d.w.flushes.length });
+  const st = await stopRun(ORCH);
+  ok(!!(st.r.ok && st.w.flushes.length === 1 && st.Wd.sent.length === 0 && st.r.notRun && st.r.notRun.n === 5 && st.r.notRun.codes.some((c) => c.code === 'api_not_recorded' && c.n === 1) && st.r.notRun.codes.some((c) => c.code === 'press_stopped' && c.n === 4) && st.ids.every((id) => statusOf(st.Wd, id) === 'pending')),
+    '⑥ an approve whose first running mark does not land STOPS there: one flush, nothing sent, the rest still waiting and said (press_stopped)', { flushes: st.w.flushes.length, notRun: st.r.notRun });
+  const w = countingWriter(), Wd = await world(ORCH, { writer: w }); const ids = await filed(Wd, 3); w.flushes.length = 0;
+  const r = await Wd.api.approveMany(coverOf(Wd, ids));
+  ok(!!(r.ok && Wd.sent.length === 3 && w.flushes.length === 6 && w.flushes.every((x) => x === 4242)), '⑥ every flush of one press shares ONE deadline (the writer\'s flushDeadline, taken once): 3 lines, 6 flushes, one bound', w.flushes);
+  const SRC = fs.readFileSync(ORCHP, 'utf8'), M6 = mutantCopies('api-group-press-m2', ROOT);
+  const PerLine = M6.load('src/server/channel-api.js', anchored(SRC, "    const denied = j.run.map((id) => { const m = markRejected(id, { reason, by }); return { id, ok: !!m.ok, ...(m.ok ? {} : { code: m.code }) }; });",
+    "    const denied = j.run.map((id) => { const m = reject(id, { reason, by }); return { id, ok: !!m.ok, ...(m.ok ? {} : { code: m.code }) }; });", 'the deny landing each line'), 'per-line');
+  const rd = await denyRun(PerLine);
+  ok(rd.w.flushes.length >= 25, `RED ⑥ a deny that lands each line: ${rd.w.flushes.length} synchronous flushes for one press`, rd.w.flushes.length);
+  const NoStop = M6.load('src/server/channel-api.js', anchored(SRC, "      if (r && (r.notOnDisk || STOPPERS.has(r.code))) {", "      if (false) {", 'the stop cut'), 'no-stop');
+  const rs = await stopRun(NoStop);
+  ok(rs.w.flushes.length === 5, `RED ⑥ an approve that never stops: ${rs.w.flushes.length} flushes, each its own wait on a stalled storage`, rs.w.flushes.length);
 }
 
 report();

@@ -31,7 +31,7 @@ const TAIL_BYTES = 4 * 1024 * 1024;      // …read backwards from its end, neve
 const PROPOSALS_KEEP = 200;
 const TOKEN_KEYS = /^(access_token|refresh_token|id_token|tenant_access_token|app_access_token|user_access_token|client_secret|authorization|password|secret)$/i;
 
-function create({ dataDir, engine, getMounts = () => null, fetchFn = (typeof fetch === 'function' ? fetch : null), now = () => Date.now(), broadcast = () => {}, log = console, writer = null, notice = null, hourFoldMs = 5000 } = {}) {   // notice: the server's notice to every client (r5809: a call under the hour is SHOWN)
+function create({ dataDir, engine, getMounts = () => null, fetchFn = (typeof fetch === 'function' ? fetch : null), now = () => Date.now(), broadcast = () => {}, log = console, writer = null, notice = null, hourFoldMs = 5000, foldTimer = (fn, ms) => setTimeout(fn, ms) /* r5931 (j): the fold's timer, a seam (a suite ends a fold by its effect, never a sleep) */ } = {}) {   // notice: the server's notice to every client (r5809: a call under the hour is SHOWN)
   if (!dataDir) throw new Error('channel-api: dataDir is required');
   const eng = () => (typeof engine === 'function' ? engine() : engine);
   const dir = path.join(dataDir, 'channels');
@@ -70,11 +70,11 @@ function create({ dataDir, engine, getMounts = () => null, fetchFn = (typeof fet
   // outcome after —, Reject, Resubmit, a shape's revoke) also LANDS by the writer's own synchronous flush before its answer: false when it
   // is not on disk (kept in memory, written again by the writer). The cards' sync reads this file: it takes the writer's owed bytes first.
   const SW = () => writer || require('../store-writer.js').storeWriter();
-  function save({ act = false } = {}) {
+  function save({ act = false, deadline = null } = {}) {
     if (!hold.writable('an API proposal change')) return true;
     try { SW().dirty(stateFile, { name: 'api-proposals.write', makeDir: true, produce: () => JSON.stringify(state) }); } catch (e) { log.warn('[channel-api] the state write was not handed to the store writer:', e && e.message); return false; }
     if (!act) return true;
-    const r = SW().flushSync([stateFile]);
+    const r = SW().flushSync([stateFile], deadline != null ? { deadline } : {});   // r5931 M2: a press for many shares ONE deadline (store-writer r5156)
     return !!r && !r.deferred && !(r.left || []).some((x) => x && x.file === stateFile);   // a flush deferred to the exit's own is no landing
   }
   // r5729 (lane hub-loop-stalls, the owner's incident — measured by the coordinator on real data): A PERSON's PRESS WRITES A RECORD WHOSE
@@ -413,18 +413,34 @@ function create({ dataDir, engine, getMounts = () => null, fetchFn = (typeof fet
    *  more notice at its end; every notice its own key (the server's notice says a key once). */
   const hourFolds = new Map();
   let hourSeq = 0;
+  const hourRan = new Map();   // r5931 (h): the calls each window sent (its key: account, conversation, class, start) — this process's count
+  const hourKey = (cred, conv, cls, at) => `${cred}|${conv}|${cls}|${at}`;
   const HOUR_ONE = 'Ran under your hour: {what} ({left} min left). Revoke it in {account}\'s API access.';
   const HOUR_MANY = 'Ran {n} more under your hour through {account} ({left} min left). Revoke it in {account}\'s API access.';
-  function hourSaid(ctx, cred, c, req, h) {
+  // r5931 M4: a call the hour SENT is shown whether or not it ended well — one that did not is said at once, alone (never folded)
+  const HOUR_FAILED = Object.freeze({
+    status: 'Sent under your hour, and the vendor answered {status}: {what} ({left} min left). Revoke it in {account}\'s API access.',
+    unreachable: 'Sent under your hour, but no answer came in time — it may have run: {what} ({left} min left). Revoke it in {account}\'s API access.',
+    withheld: 'Sent under your hour; its answer was withheld because the access ended meanwhile: {what}. Revoke it in {account}\'s API access.',
+    other: 'Sent under your hour, but it did not end well: {what} ({left} min left). Revoke it in {account}\'s API access.',
+  });
+  /** r5931 M4: did the call reach (or may it have reached) the vendor? Only a refusal BEFORE the one fetch (the credential could not be
+   *  used, the access gone while its token was read) sent nothing */
+  const sentOf = (r) => !!r && (r.ok || r.status != null || r.withheld === true || !['api_cred_expired', 'api_not_granted'].includes(r.code));
+  function hourSaid(ctx, cred, c, req, h, r = { ok: true }) {
     if (typeof notice !== 'function') return;
     const k = `${cred}|${ctx.id}|${h.cls}`, account = (c && c.label) || cred, left = () => Math.max(1, Math.round((h.until - now()) / 60e3));
-    const say = (key, params) => { try { notice(`api-hour:${k}:${now()}:${++hourSeq}`, W.fillWords(key, params), { level: 1, i18n: { key, params } }); } catch (e) { log.warn?.('[channel-api] the hour\'s notice failed:', e && e.message); } };
+    // (g) a notice's key is its own and the server's sent-notices table never keeps it (`keep: false` — it would grow by one a call)
+    const say = (key, params) => { try { notice(`api-hour:${k}:${now()}:${++hourSeq}`, W.fillWords(key, params), { level: 1, i18n: { key, params }, keep: false }); } catch (e) { log.warn?.('[channel-api] the hour\'s notice failed:', e && e.message); } };
+    const w = W.describeCall(c && c.api, { ...req, credLabel: account });
+    const what = W.fillWords(w.text ? w.text.en : w.key, w.params || {});
+    // a vendor's 4xx / 5xx reaches the agent as data: for the person it did not end well
+    if (!r.ok || Number(r.status) >= 400) { const why = r.withheld ? 'withheld' : r.status ? 'status' : r.code === 'api_vendor_unreachable' ? 'unreachable' : 'other'; say(HOUR_FAILED[why], { what, left: left(), account, ...(why === 'status' ? { status: String(r.status) } : {}) }); return; }
     const f = hourFolds.get(k);
     if (f) { f.n++; return; }
-    const w = W.describeCall(c && c.api, { ...req, credLabel: account });
-    say(HOUR_ONE, { what: W.fillWords(w.text ? w.text.en : w.key, w.params || {}), left: left(), account });
-    const fold = { n: 0, timer: setTimeout(() => { hourFolds.delete(k); if (fold.n) say(HOUR_MANY, { n: fold.n, account, left: left() }); }, hourFoldMs) };
-    if (fold.timer.unref) fold.timer.unref();
+    say(HOUR_ONE, { what, left: left(), account });
+    const fold = { n: 0, timer: foldTimer(() => { hourFolds.delete(k); if (fold.n) say(HOUR_MANY, { n: fold.n, account, left: left() }); }, hourFoldMs) };
+    if (fold.timer && fold.timer.unref) fold.timer.unref();
     hourFolds.set(k, fold);
   }
   async function call(ctx, input = {}) {
@@ -456,7 +472,10 @@ function create({ dataDir, engine, getMounts = () => null, fetchFn = (typeof fet
       const hcls = G.classOf({ method: req.method, headers: req.headers, sensitive: sensitive || null });
       const ent = G.HOUR.includes(hcls) && eng() && typeof eng().apiEntryOf === 'function' ? eng().apiEntryOf(cred, ctx) : null;
       const lw = ent ? WIN.live(ent, hcls, now()) : null;
-      if (lw) underHour = { cls: hcls, until: lw.until };
+      // r5931 (a): THE HOUR ADMITS WHAT ITS WORDS NAME — «uploads»: a body carrying at least one FILE part, or an upload path; any other
+      // multipart write waits for its card as before (the honest call that is not an upload)
+      const uploads = hcls !== 'upload' || /\/upload/i.test(req.path) || (((F.bodyPartsOf(req.headers, req.body) || {}).parts) || []).some((x) => x && x.file != null);
+      if (lw && uploads) underHour = { cls: hcls, until: lw.until, at: lw.at };
     }
     if (vd.action === 'propose' && !underHour && hold.held()) { line(req, { verdict: 'refused', code: 'api_unread' }); return { ...heldRefusal(), touch }; }   // r3005: held — no proposal filed into an unread list
     if (vd.action === 'propose' && !underHour) {
@@ -486,7 +505,7 @@ function create({ dataDir, engine, getMounts = () => null, fetchFn = (typeof fet
     stamps.set(`${cred}|${ctx.id}`, [...bs.stamps, now()]);
     const r = await run(ctx, cred, c, req);
     const trusted = vd.why === 'write-all' && sensitive ? { trust: 'write-all', sensitive } : {};   // 完全信任 · 敏感 on the log line and the chat row
-    if (underHour && r.ok) hourSaid(ctx, cred, c, req, underHour);
+    if (underHour && sentOf(r)) { const hk = hourKey(cred, ctx.id, underHour.cls, underHour.at); hourRan.set(hk, (hourRan.get(hk) || 0) + 1); hourSaid(ctx, cred, c, req, underHour, r); }   // r5931 M4 / (h): every call it sent, shown and counted
     line(req, { verdict: r.ok ? 'ok' : r.withheld ? 'withheld' : 'refused', code: r.ok ? null : r.code, status: r.status || null, bytes: r.bytes || 0, ms: r.ms || 0, bodySha: req.body ? crypto.createHash('sha256').update(req.body).digest('hex') : null, ...trusted, redirect: r.ok ? null : r.to ? { to: r.to, why: r.why } : null, ...(underHour ? { by: `window:${underHour.cls}` } : {}) });   // r5809: a call the hour admitted says so
     if (tierNow(ctx, cred).tier === 'none') return NOT_GRANTED();
     return { ...r, touch: { ...touch, count: r.status || 0, ...(trusted.trust ? { trust: 'write-all' } : {}) } };
@@ -511,7 +530,7 @@ function create({ dataDir, engine, getMounts = () => null, fetchFn = (typeof fet
     // B-f276 family unit 2 (the census's MS1): mounts.json HELD lends no client because it is UNREAD — the view says so (a remover
     // never reads a held store's silence as «the account was removed»)
     const mountsHeld = (() => { try { const m = getMounts(); return !!(m && typeof m.unreadWords === 'function' && m.unreadWords()); } catch { return false; } })();
-    const windows = (() => { try { const t = now(); return (e && typeof e.apiWindows === 'function' ? e.apiWindows() : []).filter((w) => w.until > t); } catch { return []; } })();   // r5809: the hour windows still open
+    const windows = (() => { try { const t = now(); return (e && typeof e.apiWindows === 'function' ? e.apiWindows() : []).filter((w) => w.until > t).map((w) => { const n = hourRan.get(hourKey(w.cred, w.conv, w.cls, w.at)); return { ...w, ran: n || 0 }; }); } catch { return []; } })();   // r5809: the hour windows still open; r5931 (h): the calls each sent (this process's count)
     return { ...(hold.held() ? { held: hold.words(), code: 'api_unread' } : {}), ok: true, ...(mountsHeld ? { mountsHeld: true } : {}), creds: allCreds().map((c) => ({ ...c, grants: rows.filter((g) => g.scope && g.scope.id === c.id).map((g) => ({ principal: g.principal, tier: g.api, perDay: g.perDay || null })), except: e && typeof e.apiExceptOf === 'function' ? e.apiExceptOf(c.id) : [], shapes: state.shapes.filter((s) => s.cred === c.id), sensitive: (F.vendorRowOf(credentialOf(c.id)) || { sensitive: [] }).sensitive.map((re) => re.source) })), proposals: Object.values(state.proposals).sort((a, b) => b.at - a.at).slice(0, 50).map((p) => proposalView(p)), windows };
   }
   async function setTiers(cred, list, { by = 'user', except = undefined, removeExcept = [] } = {}) {
@@ -621,7 +640,7 @@ function create({ dataDir, engine, getMounts = () => null, fetchFn = (typeof fet
   const shapeCtx = (s) => { const i = String(s.principal).indexOf(':'); return { kind: s.principal.slice(0, i), id: s.principal.slice(i + 1), groups: s.groups || [], inheritedGroups: s.inheritedGroups === null ? null : (s.inheritedGroups || []), ...markOf(s), ...require('./groups-hold.js').fact() }; };
   /** `digest` = the frozen digest the user's card was drawn from: a record that changed since (a restart over an edited
    *  file) runs nothing (verify r1 M3). */
-  async function approve(id, { always = false, by = 'user', digest = null } = {}) {
+  async function approve(id, { always = false, by = 'user', digest = null, deadline = null } = {}) {
     if (hold.held()) return heldRefusal();
     const p = state.proposals[String(id || '')];
     if (!p) return { ok: false, code: 'not-found', error: 'no such API proposal' };
@@ -646,17 +665,17 @@ function create({ dataDir, engine, getMounts = () => null, fetchFn = (typeof fet
     const c = credentialOf(p.cred);
     // a decided card that runs nothing is a refused call on its log line, like any other (lane channel-api-log-blank)
     const refused = (code) => audit(p.cred, F.auditLine({ at: now(), principal: ctx, conv: p.conv, cred: p.cred, req: req || p.frozen, verdict: 'refused', code, proposal: p.id, by }));
-    if (!req || !c) { p.status = 'failed'; p.reason = !req ? (p.frozen && p.frozen.bodyFile && !bodyKept ? 'the request\'s body is not on disk any more — nothing ran' : 'the frozen request no longer matches its digest — nothing ran') : 'the credential is gone'; refused('api_frozen_mismatch'); save({ act: true }); notifyOwner([p.id]); return { ok: false, code: 'api_frozen_mismatch', error: p.reason }; }
+    if (!req || !c) { p.status = 'failed'; p.reason = !req ? (p.frozen && p.frozen.bodyFile && !bodyKept ? 'the request\'s body is not on disk any more — nothing ran' : 'the frozen request no longer matches its digest — nothing ran') : 'the credential is gone'; refused('api_frozen_mismatch'); save({ act: true, deadline }); notifyOwner([p.id]); return { ok: false, code: 'api_frozen_mismatch', error: p.reason }; }
     // the follow-owed read: Task Groups HELD and the card's access comes through a group — its tier is UNKNOWN: refused BY NAME, the card
     // stays pending (never used up on «no longer holds API access», a false end)
     if (tierNow(ctx, p.cred).tier === 'none' && heldTierUnknown(ctx, p.cred)) return unknownRefusal(p.principal);
-    if (tierNow(ctx, p.cred).tier === 'none') { p.status = 'failed'; p.reason = 'the agent no longer holds API access to this credential — nothing ran'; refused('api_not_granted'); save({ act: true }); notifyOwner([p.id]); return { ok: false, code: 'api_not_granted', error: p.reason }; }
+    if (tierNow(ctx, p.cred).tier === 'none') { p.status = 'failed'; p.reason = 'the agent no longer holds API access to this credential — nothing ran'; refused('api_not_granted'); save({ act: true, deadline }); notifyOwner([p.id]); return { ok: false, code: 'api_not_granted', error: p.reason }; }
     const was = { decidedAt: p.decidedAt, decidedBy: p.decidedBy }, shapesBefore = state.shapes.length;
     p.status = 'running'; p.decidedAt = now(); p.decidedBy = by;
     if (always && p.offersAlways) state.shapes.push({ id: `shape-${crypto.randomBytes(5).toString('hex')}`, cred: p.cred, principal: `${ctx.kind}:${ctx.id}`, principalName: ctx.name || null, groups: ctx.groups, ...(ctx.inheritedGroups === null ? { inheritedGroups: null } : ctx.inheritedGroups && ctx.inheritedGroups.length ? { inheritedGroups: ctx.inheritedGroups } : {}), ...markOf(p.principal), shape: F.shapeOf(req), at: now(), by });   // the shape keeps the list's own mark
     // B-574d: THE RUN'S MARK IS ON DISK BEFORE THE CALL RUNS (the writer's synchronous flush) — else NOTHING runs: a restart would offer the
     // same card again and a second Approve would call the vendor twice. The card goes back to pending, said by name (api_not_recorded)
-    if (!save({ act: true })) {
+    if (!save({ act: true, deadline })) {
       p.status = 'pending'; p.decidedAt = was.decidedAt; p.decidedBy = was.decidedBy; state.shapes.length = shapesBefore;
       save(); notifyOwner([p.id]);
       return { ok: false, code: 'api_not_recorded', status: 503, notOnDisk: true, error: 'the Approve could not be recorded — the storage did not write it, so nothing ran; the card is still pending: approve it again once the storage answers' };
@@ -668,7 +687,7 @@ function create({ dataDir, engine, getMounts = () => null, fetchFn = (typeof fet
     // 重新提交 (B-fc37): the target the vendor pointed at, kept SERVER-side (its query may be signed) for resubmit()
     if (!r.ok && r.resubmit === true && kept.target) p.redirect = { status: r.status, ...kept.target };
     audit(p.cred, F.auditLine({ at: now(), principal: ctx, conv: p.conv, cred: p.cred, req, status: r.status || null, bytes: r.bytes || 0, ms: r.ms || 0, verdict: r.ok ? 'approved' : r.withheld ? 'withheld' : 'refused', code: r.ok ? null : r.code, proposal: p.id, by, redirect: r.ok ? null : r.to ? { to: r.to, why: r.why } : null }));
-    const landed = save({ act: true }); notifyOwner([p.id]);
+    const landed = save({ act: true, deadline }); notifyOwner([p.id]);
     return { ok: true, proposal: proposalView(p), ...(landed ? {} : { notOnDisk: true }) };   // B-574d: the call RAN — its outcome kept in memory and written again when not on disk
   }
   /** 重新提交 (B-fc37) — the user's door on an approved card whose run the vendor redirected to a target the fence did not
@@ -717,13 +736,20 @@ function create({ dataDir, engine, getMounts = () => null, fetchFn = (typeof fet
     if (!landed) return notOnDisk('The new card was filed');
     return { ok: true, proposal: proposalView(np) };
   }
-  function reject(id, { reason = null, by = 'user' } = {}) {
-    if (hold.held()) return heldRefusal();
+  /** r5931 M2: a Reject's MARK (status, who, why, its audit line) — nothing written yet: its caller lands it (one landing a press) */
+  function markRejected(id, { reason = null, by = 'user' } = {}) {
     const p = state.proposals[String(id || '')];
     if (!p) return { ok: false, code: 'not-found', error: 'no such API proposal' };
     if (p.status !== 'pending') return { ok: false, code: 'not-pending', error: `this proposal is ${p.status} already` };
     p.status = 'rejected'; p.decidedAt = now(); p.decidedBy = by; p.reason = reason ? String(reason).slice(0, 500) : null;
     audit(p.cred, F.auditLine({ at: now(), principal: p.principal, conv: p.conv, cred: p.cred, req: p.frozen, verdict: 'rejected', proposal: p.id, by }));   // r5729: the line names method, host, path, query keys — never a thaw (a whole body decoded) for it
+    return { ok: true, p };
+  }
+  function reject(id, { reason = null, by = 'user' } = {}) {
+    if (hold.held()) return heldRefusal();
+    const m = markRejected(id, { reason, by });
+    if (!m.ok) return m;
+    const p = m.p;
     // r5041 (主开发, MUST 2): ONLY A PERSON's Reject lands by the synchronous flush — the cards' sweep ends a card (expired by the clock,
     // withdrawn when the agent's conversation or access is gone) on a timer or an agent's broadcast: HANDED, like every machine-made write.
     // A restart before that ending lands reads the card pending again, and the next sweep ends it again (the release's rule)
@@ -738,20 +764,39 @@ function create({ dataDir, engine, getMounts = () => null, fetchFn = (typeof fet
    *  asks alone, another pair's, gone, past the bound), nothing of it decided. `press` = {conv, cred, items: [{id, shown}]}. */
   const coverList = () => Object.values(state.proposals).map((p) => ({ id: p.id, status: p.status, decidedBy: p.decidedBy || null, cred: p.cred, conv: p.conv, sensitive: p.sensitive || null, method: (p.frozen && p.frozen.method) || null, headers: (p.frozen && p.frozen.headers) || null, digest: (p.frozen && p.frozen.digest) || null }));
   const coverFacts = (j) => ({ changed: j.changed, after: j.after, alone: j.alone, gone: j.gone, foreign: j.foreign, over: j.over });
+  // r5931 M1: WHAT DID NOT RUN, AND WHY, BY CODE — the press's answer counts the lines it covered that did not run ({n, codes: [{code, n}]},
+  // the most first); the page says «n did not run» in the code's words and gives the buttons back
+  const notRunOf = (list) => { const by = new Map(); for (const x of list) by.set(x.code, (by.get(x.code) || 0) + 1); return { n: list.length, codes: [...by.entries()].map(([code, n]) => ({ code, n })).sort((a, b) => b.n - a.n) }; };
+  const STOPPERS = new Set(['api_not_recorded']);
   async function approveMany(press, { by = 'user' } = {}) {
     if (hold.held()) return heldRefusal();
     const j = G.judgeCover(press, coverList());
     const shown = new Map((Array.isArray(press && press.items) ? press.items : []).map((it) => [String((it && it.id) || ''), it && it.shown]));
-    const ran = [];
-    for (const id of j.run) { const r = await approve(id, { by, digest: shown.get(id) }); ran.push({ id, ok: !!(r && r.ok), ...(r && !r.ok ? { code: r.code || null } : {}) }); }
-    return { ok: true, ran, ...coverFacts(j) };
+    // r5931 M2: ONE PRESS, ONE BOUND — every flush of the press shares one deadline (a stalled storage holds the loop one bound, never one
+    // a line), the loop is given back between lines, and the press STOPS at the first flush that did not land: the rest wait, said
+    const W0 = SW(), deadline = W0 && typeof W0.flushDeadline === 'function' ? W0.flushDeadline() : null;
+    const ran = [], notRun = [];
+    for (let i = 0; i < j.run.length; i++) {
+      const id = j.run[i];
+      if (i) await new Promise((res) => setImmediate(res));
+      const r = await approve(id, { by, digest: shown.get(id), deadline });
+      ran.push({ id, ok: !!(r && r.ok), ...(r && !r.ok ? { code: r.code || null } : {}), ...(r && r.notOnDisk ? { notOnDisk: true } : {}) });
+      if (!(r && r.ok)) notRun.push({ id, code: (r && r.code) || 'refused' });
+      if (r && (r.notOnDisk || STOPPERS.has(r.code))) { for (const rest of j.run.slice(i + 1)) notRun.push({ id: rest, code: 'press_stopped' }); break; }
+    }
+    return { ok: true, ran, ...(notRun.length ? { notRun: notRunOf(notRun) } : {}), ...(ran.some((x) => x.notOnDisk) ? { notOnDisk: true } : {}), ...coverFacts(j) };
   }
   /** …and «Deny these n»: the lines drawn, under the same judge (a line that came after, or changed, is not denied by it). */
   function denyMany(press, { by = 'user', reason = null } = {}) {
     if (hold.held()) return heldRefusal();
     const j = G.judgeCover(press, coverList());
-    const denied = j.run.map((id) => { const r = reject(id, { reason, by }); return { id, ok: !!(r && r.ok) }; });
-    return { ok: true, denied, ...coverFacts(j) };
+    // r5931 M2: every covered line MARKED first, then ONE landing and one notice — not landed is said once, for all of them
+    const denied = j.run.map((id) => { const m = markRejected(id, { reason, by }); return { id, ok: !!m.ok, ...(m.ok ? {} : { code: m.code }) }; });
+    const marked = denied.filter((d) => d.ok).map((d) => d.id);
+    const landed = marked.length ? save({ act: by === 'user' }) : true;
+    if (marked.length) notifyOwner(marked);
+    const notRun = denied.filter((d) => !d.ok).map((d) => ({ id: d.id, code: d.code || 'refused' }));
+    return { ok: true, denied, ...(notRun.length ? { notRun: notRunOf(notRun) } : {}), ...(landed ? {} : { notOnDisk: true }), ...coverFacts(j) };
   }
   /** r5730 / r5731 / r5809: «ALLOW <CLASS> FOR 1 HOUR» — the window opened through its ONE door (the engine's setApiWindow over the
    *  conversation's own entry; src/channel-api-window.js open: its end the earlier of the end the card SHOWED and one hour from the

@@ -10,7 +10,8 @@ import { stampAt as when } from './page-time.js'; // lane ui-language: the ONE f
 import { techFold } from './plain-words.js';
 import { principalPicker, rosterFromApp } from './principal-picker.js';
 import { rowToPick, principalOfRow, exceptRemoved } from './principal-picker-model.js';   // lane grants-unify: «除了» — a stored row drawn, a pick written
-import { placeApiGroups, onApiCards } from './channel-api-card-view.js';   // B-2198 part 2: the ONE card (chat · Outbox · For you · here)
+import { placeApiGroups, onApiCards } from './channel-api-card-view.js';
+import * as G from '../channel-api-group.js';   // r5931 (d): a press refused whole, in the person's words by its code   // B-2198 part 2: the ONE card (chat · Outbox · For you · here)
 
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
 const button = (label, onClick, cls = 'mounts-btn') => { const b = el('button', cls, label); b.type = 'button'; b.addEventListener('click', onClick); return b; };
@@ -180,9 +181,16 @@ export async function showApiAccessDialog(app, cred) {
     if (wins.length) {
       body.appendChild(el('div', 'dialog-label', t('Allowed for an hour')));
       const HOURW = { upload: t('uploads'), 'large-body': t('large requests') };
+      // r5931 (e): a person never reads an id — the conversation by its name (one not open on this page is said so)
+      const roster = rosterFromApp(app), convName = (id) => { const x = roster.find((r0) => r0.kind === 'agent' && String(r0.id) === String(id)); return x ? x.name : t('a conversation not open here'); };
       for (const w of wins) {
         const r = el('div', 'chan-api-shape chan-api-window'); r.dataset.key = `${w.conv}|${w.cls}`;
-        r.append(el('span', '', t('{class} from {conversation} — until {time}', { class: HOURW[w.cls] || w.cls, conversation: w.conv, time: when(w.until, { words: true }) })), button(t('Revoke'), async () => { const a = await fetchJson(`/api/channels/api/${encodeURIComponent(cur.id)}/windows`, { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ conv: w.conv, cls: w.cls }) }); if (a && a.ok) r.remove(); else showToast((a && a.error) || t('VibeSpace did not answer this press — nothing was decided; press it again'), { type: 'error' }); }));
+        // r5931 (h): what ran under it, with the door to the account's log (after its end, the log is where they are)
+        const ranWords = !w.ran ? t('No call has run under it yet') : w.ran === 1 ? t('1 call ran under it') : t('{n} calls ran under it', { n: w.ran });
+        const toLog = el('button', 'mounts-btn chan-api-window-log', t('See the API log')); toLog.type = 'button';
+        toLog.addEventListener('click', (ev) => { ev.stopPropagation(); loadLog(); if (typeof logEl.scrollIntoView === 'function') logEl.scrollIntoView({ block: 'nearest' }); });
+        r.append(el('span', '', t('{class} from {conversation} — until {time}', { class: HOURW[w.cls] || w.cls, conversation: convName(w.conv), time: when(w.until, { words: true }) })), button(t('Revoke'), async () => { const a = await fetchJson(`/api/channels/api/${encodeURIComponent(cur.id)}/windows`, { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ conv: w.conv, cls: w.cls }) }); if (a && a.ok) r.remove(); else showToast((a && (G.pressRefusedWords(a.code, { t }) || a.error)) || t('The revoke got no answer — the window may still stand: press Revoke again'), { type: 'error' }); }));   // r5931 (d) / (i)
+        r.insertBefore(el('span', 'chat-status-dim chan-api-window-ran', ranWords), r.lastChild); r.insertBefore(toLog, r.lastChild);   // before its Revoke
         body.appendChild(r);
       }
     }

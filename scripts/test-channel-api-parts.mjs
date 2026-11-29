@@ -89,7 +89,7 @@ console.log('③ the real orchestrator: the parts filed once; the picture read b
 const A = { kind: 'agent', id: 'conv-A', name: 'Agent A', groups: [] };
 const UPLOAD = { cred: 'lark-1', method: 'POST', path: '/open-apis/im/v1/images', headers: H('up') };
 const UP_BODY = form('up', [{ name: 'image_type', body: 'message' }, { name: 'image', file: 'cat.png', type: 'image/png', body: PNG }, { name: 'logo', file: 'l.svg', type: 'image/svg+xml', body: SVG }]);
-const world = async (Orch = ORCH) => {
+const world = async (Orch = ORCH, body = UP_BODY) => {
   const dataDir = sub('d'), e = { rows: [] };
   e.apiAccounts = () => [{ id: 'lark-1', kind: 'lark', label: 'Lark · ops' }];
   e.apiGrants = () => e.rows;
@@ -98,7 +98,7 @@ const world = async (Orch = ORCH) => {
   e.apiCredential = (id) => (id === 'lark-1' ? { id, kind: 'lark', api: LARK.API_ROW, label: 'Lark · ops', source: 'channels', bearer: async () => 'u-TOKEN-5', gate: () => null, charge: () => {}, rateLimited: () => {} } : null);
   const api = Orch.create({ dataDir, engine: e, fetchFn: async () => new Response('{"code":0}', { status: 200, headers: { 'content-type': 'application/json' } }), broadcast: () => {}, writer: landingWriter(), log: quiet });
   await api.setTiers('lark-1', [{ principal: A, tier: 'write-ask' }], { by: 'user' });
-  const r = await api.call(A, { ...UPLOAD, body: UP_BODY });
+  const r = await api.call(A, { ...UPLOAD, body });
   return { api, id: r && r.proposal && r.proposal.id, r };
 };
 {
@@ -113,7 +113,11 @@ const world = async (Orch = ORCH) => {
   ok(none.every((x) => x.ok === false && x.code === 'not-found'), 'no picture for a text field, an SVG, a part that is not there, a proposal that is not there', none);
   const file = W.api.bodyFileOf(W.id);
   // storage faults (no product road writes a body file twice): the file changed under the record, then gone
-  const kept = fs.readFileSync(file); fs.writeFileSync(file, Buffer.alloc(kept.length, 0x20));
+  const kept = fs.readFileSync(file), at1 = UP_BODY.indexOf(PNG);
+  fs.writeFileSync(file, kept.subarray(0, at1 + 10));   // r5931 (j): SHORTENED under the record — the range runs past its end
+  const short = await W.api.pictureOf(W.id, 1);
+  ok(short.ok === false && short.code === 'not-a-picture', 'a body file SHORTENED under the record: the range reads short — none served', short);
+  fs.writeFileSync(file, Buffer.alloc(kept.length, 0x20));
   const changed = await W.api.pictureOf(W.id, 1);
   ok(changed.ok === false && changed.code === 'not-a-picture', 'a body file changed under the record: its bytes are sniffed AGAIN — not a picture, none served', changed);
   const Trust = M.load('src/server/channel-api.js', anchored(fs.readFileSync(ORCHP, 'utf8'), 'const kind = bytesRead === x.size ? F.pictureKindOf(buf) : null;', 'const kind = bytesRead === x.size ? x.picture : null;   /* RED: the filing\'s kind trusted */', 'pictureOf trusts the filing'), 'orch-trust');
@@ -137,13 +141,21 @@ console.log('④ the route: the owner\'s page only, an image and nothing else');
   const own = `http://127.0.0.1:${srv.address().port}`;
   const get = async (n, headers) => { const r = await fetch(`${own}/api/channels/api/proposals/${W.id}/parts/${n}`, { headers }); const b = Buffer.from(await r.arrayBuffer()); let j = null; try { j = JSON.parse(b.toString('utf8')); } catch { } return { status: r.status, h: Object.fromEntries(r.headers), b, code: j && j.code }; };
   const page = await get(1, { 'Sec-Fetch-Site': 'same-origin' });
-  ok(page.status === 200 && page.h['content-type'] === 'image/png' && page.h['x-content-type-options'] === 'nosniff' && /^inline; filename="cat\.png"/.test(page.h['content-disposition'] || '') && /no-store/.test(page.h['cache-control'] || '') && /sandbox/.test(page.h['content-security-policy'] || '') && page.b.equals(PNG),
+  ok(page.status === 200 && page.h['content-type'] === 'image/png' && page.h['x-content-type-options'] === 'nosniff' && /^inline; filename="cat\.png"/.test(page.h['content-disposition'] || '') && /no-store/.test(page.h['cache-control'] || '') && /default-src 'none'/.test(page.h['content-security-policy'] || '') && /sandbox/.test(page.h['content-security-policy'] || '') && page.b.equals(PNG),
     'the owner\'s page gets the picture: its SNIFFED type, nosniff, inline under the part\'s own name (contentDisposition, both forms), kept by no cache, a sandboxing CSP — its exact bytes', { status: page.status, h: page.h });
-  const refused = [await get(1, { Authorization: 'Bearer vsst_x', 'Sec-Fetch-Site': 'same-origin' }), await get(1, { 'Sec-Fetch-Site': 'cross-site' }), await get(1, {}), await get(0, { 'Sec-Fetch-Site': 'same-origin' })];
-  ok(refused[0].status === 403 && refused[0].code === 'agent-forbidden' && refused[1].status === 403 && refused[1].code === 'cross_site' && refused[2].status === 403 && refused[3].status === 404 && refused[3].code === 'not-found' && refused.every((x) => !x.b.equals(PNG)),
-    'refused by name: an agent\'s bearer (even claiming this page), another site, a request with no page at all; a text part is no picture (404)', refused.map((x) => [x.status, x.code]));
+  const refused = [await get(1, { Authorization: 'Bearer vsst_x', 'Sec-Fetch-Site': 'same-origin' }), await get(1, { Authorization: 'Bearer jbt_x' }), await get(1, { 'Sec-Fetch-Site': 'cross-site' }), await get(1, { Origin: 'http://elsewhere.invalid' }), await get(0, { 'Sec-Fetch-Site': 'same-origin' })];
+  ok(refused[0].status === 403 && refused[0].code === 'agent-forbidden' && refused[1].status === 403 && refused[1].code === 'agent-forbidden' && refused[2].status === 403 && refused[2].code === 'cross_site' && refused[3].status === 403 && refused[3].code === 'cross_site' && refused[4].status === 404 && refused[4].code === 'not-found' && refused.every((x) => !x.b.equals(PNG)),
+    'refused by name: an agent\'s and a job\'s bearer (even claiming this page), another site (by Sec-Fetch-Site or by Origin); a text part is no picture (404)', refused.map((x) => [x.status, x.code]));
+  const plain = await get(1, {});
+  ok(plain.status === 200 && plain.b.equals(PNG), 'r5931 (b): a request with NEITHER Sec-Fetch-Site nor Origin — this hub\'s own page over plain HTTP, where the browser sends neither — gets the picture (a read with no effect, an image that cannot run)', [plain.status, plain.code]);
+  // r5931 (j): a part's file name carrying a quote and a path — the header is the builder's, the name its last segment only
+  const Wq = await world(ORCH, form('up', [{ name: 'image', file: '../x/we\\"ird.png', type: 'image/png', body: PNG }]));
+  const q = await fetch(`${own}/api/channels/api/proposals/${Wq.id}/parts/0`, { headers: { 'Sec-Fetch-Site': 'same-origin' } });
+  mod.setup({ getEngine: () => ({ rawApi: Wq.api }) });
+  const q2 = await fetch(`${own}/api/channels/api/proposals/${Wq.id}/parts/0`, { headers: { 'Sec-Fetch-Site': 'same-origin' } }), cd = q2.headers.get('content-disposition') || '';
+  ok(q.status === 404 && q2.status === 200 && /^inline; filename="weird\.png"; filename\*=UTF-8''we%22ird\.png$/.test(cd) && !/[\r\n]|\.\.|\//.test(cd), 'a file name with a quote and a path: «inline» under its last segment, the quote kept only in the encoded form — no path, no break in the header (a newline cannot be filed: a part\'s header line ends at its CRLF)', cd);
   await new Promise((r) => srv.close(r));
-  try { W.api.close(); } catch { }
+  for (const x of [W, Wq]) { try { x.api.close(); } catch { } }
 }
 
 report();

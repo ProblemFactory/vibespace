@@ -142,8 +142,8 @@ if (V) {
     const box = drawScene3(V), card = box.querySelectorAll('.chan-api-group')[0], b = card.querySelectorAll('.chan-api-bulk')[0];
     await b.fire('click');
     const live = card.querySelectorAll('.chan-api-group-actions')[0].children.filter((c) => c.tagName === 'BUTTON');
-    const toasts = body.textContent.includes('VibeSpace did not answer this press — nothing was decided; press it again');
-    ok(!!(live.length === 3 && live.every((x) => !x.disabled) && toasts), `② a press with ${tag} SAYS SO («VibeSpace did not answer this press…») and gives the three buttons back`, { enabled: live.map((x) => !x.disabled), toasts });
+    const toasts = body.textContent.includes('The answer to this press did not arrive — the card shows what ran; press again for what still waits');   // r5931 (i): true once some calls ran
+    ok(!!(live.length === 3 && live.every((x) => !x.disabled) && toasts), `② a press with ${tag} SAYS SO («The answer to this press did not arrive…» — r5931 (i): never «nothing was decided», which is false once some ran) and gives the three buttons back`, { enabled: live.map((x) => !x.disabled), toasts });
   }
   net.press = () => ({ ok: true, ran: [], after: [] });
   // the chat: a pair's waiting calls in the row of its newest line, the other rows pointing to it; a card of one in its own row; a
@@ -157,6 +157,37 @@ if (V) {
   const kinds = rows.map((c) => { const b = c.querySelectorAll('.chat-api-cards')[0]; return b ? b.children.map((x) => (x._cls.has('chan-api-group') ? 'many' : x._cls.has('chan-api-in-card') ? 'points' : 'own')) : []; });
   ok(JSON.stringify(kinds) === JSON.stringify([['points', 'own'], ['points'], ['many'], ['own']]),
     '② the chat: the card of many in the row of its newest line, the other rows say «In the card below», a decided call keeps its own card beside, a card of one is the call\'s own card in its own row', kinds);
+  // r5931 M1: a press that ran nothing SAYS SO in the code's words and gives the buttons back; (d) a press refused whole, in the
+  // person's words by its code; (c) an end already past draws the card's end anew and says so
+  const pressOn = async (cls, ans) => { net.press = () => ans; const box = drawScene3(V), card = box.querySelectorAll('.chan-api-group')[0]; const b = card.querySelectorAll(cls)[0]; await b.fire('click'); net.press = () => ({ ok: true, ran: [], after: [] }); return card; };
+  const liveOf = (card) => card.querySelectorAll('.chan-api-group-actions')[0].children.filter((c) => c.tagName === 'BUTTON');
+  {
+    const card = await pressOn('.chan-api-bulk', { ok: true, ran: [], notRun: { n: 3, codes: [{ code: 'store-blocked', n: 3 }] }, changed: [], after: [], alone: [], gone: [], foreign: [], over: [] });
+    ok(body.textContent.includes('3 did not run: Channels are paused right now') && liveOf(card).every((x) => !x.disabled), '② r5931 M1: a press whose every line was refused SAYS SO — «3 did not run: Channels are paused right now» — and gives the buttons back', liveOf(card).map((x) => !x.disabled));
+  }
+  {
+    const card = await pressOn('.chan-api-bulk', { ok: false, code: 'human_only', error: 'the hub\'s own English' });
+    ok(body.textContent.includes('Only a person on this VibeSpace page can press this') && !body.textContent.includes('the hub\'s own English') && liveOf(card).every((x) => !x.disabled), '② r5931 (d): a press refused whole by THE person verdict says it in the person\'s words by its code, never the hub\'s English');
+  }
+  {
+    net.press = () => ({ ok: false, code: 'window_end_required', error: 'x' });
+    const box = drawScene3(V), card = box.querySelectorAll('.chan-api-group')[0], hint = card.querySelectorAll('.chan-api-hour-hint')[0];
+    hint.textContent = 'a stale end';
+    await card.querySelectorAll('.chan-api-hour')[0].fire('click');
+    net.press = () => ({ ok: true, ran: [], after: [] });
+    ok(hint.textContent !== 'a stale end' && /until /.test(hint.textContent) && body.textContent.includes('The end the card showed had already passed'), '② r5931 (c): an end already past at the press draws the card\'s end ANEW (its hint, and the end the next press sends) and says so', hint.textContent);
+  }
+  {
+    posts.length = 0;
+    const box = drawScene3(V), card = box.querySelectorAll('.chan-api-group')[0], t0 = Date.now();
+    await card.querySelectorAll('.chan-api-hour')[0].fire('click');
+    await card.querySelectorAll('.chan-api-deny')[0].fire('click');
+    const hp = posts.find((x) => /\/api\/channels\/api\/cards\/window$/.test(x.url)), dp = posts.find((x) => /\/api\/channels\/api\/cards\/deny$/.test(x.url));
+    const ten = scene3.slice(0, 10).map((r) => `${r.id}:${r.digest}`).join();
+    ok(!!(hp && hp.body.cls === 'upload' && hp.body.items.map((i) => `${i.id}:${i.shown}`).join() === ten && hp.body.until > t0 && hp.body.until <= Date.now() + 3600e3 && hp.body.seen.length === 11 && hp.body.conv === 'conv-1' && hp.body.cred === 'docs-1'),
+      '② r5931 (j): the HOUR\'s press sends its class, exactly that class\'s drawn lines (id + digest), the end the card shows, and every line drawn', hp && { cls: hp.body.cls, n: hp.body.items.length, until: hp.body.until });
+    ok(!!(dp && dp.body.items.map((i) => `${i.id}:${i.shown}`).join() === ten && dp.body.cls === undefined && dp.body.seen.length === 11), '② r5931 (j): the DENY\'s press sends the covered lines — the delete never among them — and every line drawn', dp && dp.body);
+  }
 }
 
 if (V) {

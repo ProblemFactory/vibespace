@@ -273,13 +273,32 @@ function partsEl(m) {
   if (m.partsMore) box.appendChild(el('div', 'chat-status-dim chan-api-part-more', t('{n} more parts', { n: m.partsMore })));
   return box;
 }
+/** r5931 (c): NO FIRST PRESS THAT ALWAYS FAILS — a card drawn long ago would carry an hour's end already past. While a card offering an
+ *  hour is on screen its view is drawn again every 30 s (the hint's end and the end the press sends: one value); a refusal for an end
+ *  already past draws it at once */
+const freshBoxes = new Set();
+let freshTimer = null;
+function freshen(box) {
+  if (!box || !box._card) return;
+  const v = G.viewOf(box._card, { t, lang: resolveLang(), now: Date.now(), time: (ms) => stampAt(ms, { now: Date.now(), words: true }) });
+  box._view = v;
+  const hint = box.querySelector('.chan-api-hour-hint');
+  if (hint && v.hint) hint.textContent = v.hint;
+}
+function keepFresh(box) {
+  freshBoxes.add(box);
+  if (freshTimer) return;
+  freshTimer = setInterval(() => { for (const b of freshBoxes) { if (!b.isConnected) { freshBoxes.delete(b); continue; } freshen(b); } if (!freshBoxes.size) { clearInterval(freshTimer); freshTimer = null; } }, 30e3);
+  if (freshTimer && typeof freshTimer.unref === 'function') freshTimer.unref();
+}
 function renderApiGroupCard(card, prev = null, { app = null, records: recs = [], now = Date.now() } = {}) {
   const v = G.viewOf(card, { t, lang: resolveLang(), now, time: (ms) => stampAt(ms, { now, words: true }) });   // a time inside a sentence asks its words form
   const ans = groupAnswers.get(card.key) || null, said = ans ? G.answerWords(ans, { t }) : null;
   const sig = `${v.sig}|${said ? JSON.stringify(said) : ''}`;
   if (prev && prev._sig === sig) return prev;
   const box = el('div', 'chan-api-card chan-api-group chan-api-fate-pending');
-  box.dataset.key = card.key; box._sig = sig;
+  box.dataset.key = card.key; box._sig = sig; box._view = v; box._card = card;
+  if (v.hours.length) keepFresh(box);   // r5931 (c): the hour's shown end stays fresh while the card is on screen
   box.appendChild(el('div', 'chan-api-head', v.heading));
   const meta = el('div', 'chan-api-meta');
   for (const c of v.chips) meta.appendChild(chip(c.text, c.warn ? 'chan-api-chip-warn' : ''));
@@ -308,16 +327,24 @@ function renderApiGroupCard(card, prev = null, { app = null, records: recs = [],
         const r = await fn();
         const verdict = !!r && typeof r === 'object' && (r.ok === true || r.ok === false);
         // r5809 MUST 1: a press that got no answer, or an answer that is not a verdict, SAYS SO and gives the buttons back — never a silent press
-        if (!verdict) { showToast(t(G.WORDS.noAnswer), { type: 'error' }); for (const b of act.querySelectorAll('button')) b.disabled = false; return; }
-        if (r.ok === false) { showToast(heldRefusalText(r.code) || r.error || t(G.WORDS.noAnswer), { type: 'error' }); for (const b of act.querySelectorAll('button')) b.disabled = false; }
+        const giveBack = () => { for (const b of act.querySelectorAll('button')) b.disabled = false; };
+        if (!verdict) { showToast(t(G.WORDS.noAnswer), { type: 'error' }); giveBack(); return; }
+        // r5931 (c) / (d): a press refused whole says it in the person's words by its code; an end already past draws the card's end anew
+        if (r.ok === false) { if (/^window_(end|start)_required$/.test(String(r.code || ''))) freshen(box); showToast(G.pressRefusedWords(r.code, { t }) || heldRefusalText(r.code) || r.error || t(G.WORDS.noAnswer), { type: 'error' }); giveBack(); }
+        else {
+          // r5931 M1: a press that ran nothing, or less than it covered, SAYS SO — «n did not run» in the code's words — and gives the buttons back
+          const nr = G.notRunWords(r, { t });
+          if (nr) { showToast(nr, { type: 'error' }); giveBack(); }
+          if (r.notOnDisk) showToast(t(G.WORDS.notOnDisk), { type: 'warn' });
+        }
         groupAnswers.set(card.key, r);
         refreshApiCards({ changed: true });
       });
       act.appendChild(x);
     };
-    if (v.bulk) press(v.bulk.text, 'mounts-btn mounts-btn-primary chan-api-bulk', () => answerApiGroup(v, card, 'approve'));
-    for (const h of v.hours) press(h.text, 'mounts-btn chan-api-hour', () => answerApiGroup(v, card, 'hour', { cls: h.cls }));
-    if (v.deny) press(v.deny.text, 'mounts-btn chan-api-deny', () => answerApiGroup(v, card, 'deny'));
+    if (v.bulk) press(v.bulk.text, 'mounts-btn mounts-btn-primary chan-api-bulk', () => answerApiGroup(box._view, card, 'approve'));
+    for (const h of v.hours) press(h.text, 'mounts-btn chan-api-hour', () => answerApiGroup(box._view, card, 'hour', { cls: h.cls }));
+    if (v.deny) press(v.deny.text, 'mounts-btn chan-api-deny', () => answerApiGroup(box._view, card, 'deny'));
     if (v.hint) act.appendChild(el('div', 'chat-status-dim chan-api-hour-hint', v.hint));
     if (v.aloneFoot) act.appendChild(el('div', 'chan-api-alone-foot', v.aloneFoot));
     if (said) for (const s2 of said.lines) act.appendChild(el('div', 'chan-api-after', s2));

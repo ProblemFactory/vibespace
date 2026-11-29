@@ -44,7 +44,9 @@ const WORDS = Object.freeze({
   after: i18nKey('{n} more arrived after you pressed — still waiting'),
   changed: i18nKey('changed after you saw it — still waiting'),
   over: i18nKey('{n} more past the most one press covers — still waiting'),
-  noAnswer: i18nKey('VibeSpace did not answer this press — nothing was decided; press it again'),
+  noAnswer: i18nKey('The answer to this press did not arrive — the card shows what ran; press again for what still waits'),   // r5931 (i): true once some calls ran
+  notRun: i18nKey('{n} did not run: {why}'),
+  notOnDisk: i18nKey('Decided, but the storage did not write it yet — it is kept and written again'),
   elsewhere: i18nKey('In the card below: {n} waiting through {account}'),
   itemFoot: i18nKey('Open the card to decide them, together or one by one'),
   moved: i18nKey('Moved onto one card with the other calls waiting from this conversation'),
@@ -159,6 +161,43 @@ function forYouOfCard(m) {
   };
 }
 
+/** r5931 M1: WHY A COVERED LINE DID NOT RUN, by the code the hub answered — the «{n} did not run: {why}» words (the most frequent code
+ *  first); any other code is «it was refused». PURE. */
+const NOT_RUN_WHY = Object.freeze({
+  'store-blocked': i18nKey('Channels are paused right now'),
+  storage_unread: i18nKey('the storage that lends this account cannot be read right now'),
+  api_not_recorded: i18nKey('the storage did not record the press, so it did not run'),
+  press_stopped: i18nKey('the press stopped when the storage did not answer — they still wait'),
+  api_body_unread: i18nKey('a body could not be read from storage right now'),
+  'not-pending': i18nKey('it was decided already'),
+  'not-found': i18nKey('it is no longer there'),
+  api_frozen_mismatch: i18nKey('it is not the request on record'),
+  api_not_granted: i18nKey('the agent no longer holds API access to this account'),
+  groups_unreadable: i18nKey('Task Groups cannot be read right now'),
+  api_unread: i18nKey('VibeSpace cannot read its API proposals right now'),
+  refused: i18nKey('it was refused'),
+});
+/** r5931 (d): A PRESS REFUSED WHOLE, by its code, in the person's language — the window's refusals and THE person verdict's two. PURE. */
+const PRESS_REFUSED = Object.freeze({
+  window_end_required: i18nKey('The end the card showed had already passed — the card now shows a new one: read it, then press again'),
+  window_start_required: i18nKey('The end the card showed had already passed — the card now shows a new one: read it, then press again'),
+  window_too_long: i18nKey('An hour is at most one hour — nothing was opened'),
+  window_class_not_allowed: i18nKey('An hour is offered for uploads and large requests only'),
+  window_not_conversation: i18nKey('An hour belongs to one conversation'),
+  window_one_door: i18nKey('An hour is written by its own press only — nothing was written'),
+  window_refused: i18nKey('The hour was not opened — nothing ran'),
+  human_only: i18nKey('Only a person on this VibeSpace page can press this — never an agent’s, a job’s or an automation’s sign-in'),
+  cross_site: i18nKey('This press came from another page and was refused'),
+  unavailable: i18nKey('Channels are not available right now'),
+});
+function notRunWords(r, { t = fill } = {}) {
+  const nr = r && r.notRun;
+  if (!nr || !(nr.n > 0)) return null;
+  const top = Array.isArray(nr.codes) && nr.codes[0] ? nr.codes[0].code : 'refused';
+  return String(t(WORDS.notRun, { n: nr.n, why: String(t(NOT_RUN_WHY[top] || NOT_RUN_WHY.refused)) }));
+}
+const pressRefusedWords = (code, { t = fill } = {}) => (PRESS_REFUSED[code] ? String(t(PRESS_REFUSED[code])) : null);
+
 /** What a press's answer says on the card (its judge's facts): the lines that came after it, the ones that changed. PURE. */
 function answerWords(r, { t = fill } = {}) {
   const out = [];
@@ -195,4 +234,4 @@ function judgeCover(press, list) {
   return out;
 }
 
-module.exports = { CLASSES, ALONE, HOUR, PRESS_MAX, HOUR_MS, COUNT_WORDS, HOUR_WORDS, WORDS, JOIN, classOf, overrideOf, asksAlone, keyOf, cardsOf, drawsAlone, countsText, bulkWords, viewOf, forYouOfCard, answerWords, judgeCover };
+module.exports = { CLASSES, ALONE, HOUR, PRESS_MAX, HOUR_MS, COUNT_WORDS, HOUR_WORDS, WORDS, JOIN, classOf, overrideOf, asksAlone, keyOf, cardsOf, drawsAlone, countsText, bulkWords, viewOf, forYouOfCard, answerWords, notRunWords, pressRefusedWords, judgeCover };

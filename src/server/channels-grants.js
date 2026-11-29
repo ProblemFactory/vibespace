@@ -35,6 +35,7 @@ const GM = require('../grant-model.js'); // PURE: THE grant model
 const GS = require('./grants-store.js'); // ORCH: THE store (the instance's installed one, or one per data dir)
 
 const DOORS = Object.freeze({ reach: 'channel-reach', watch: 'channel-watch', api: 'channel-api' });
+const API_TIER_ORDER = Object.freeze(['none', 'read', 'write-ask', 'write-auto', 'write-all']);   // r5931 M5: a tier LOWERED ends the conversation's hour (the grant model's own order)
 /** lane lg-group-parents (B-526c r937 (d)): the inline filter bodies the record carries, ALL watch rows together — past it a write
  *  carries none of its own and waits for the index's disk. The record's worst size: this + each entry's settings (~0.3 KB × the
  *  entries) — the grants file is written whole and synchronously at every grant write of every door. */
@@ -62,7 +63,7 @@ const exceptFor = (e, except) => (e.kind === 'group' || e.kind === 'everyone' ? 
 const UNREADABLE = Object.freeze({ to: Object.freeze([]), except: Object.freeze([]), unreadable: true });
 const NO_GRANTS = Object.freeze([]);
 
-function create({ grants = null, dataDir = null } = {}) {
+function create({ grants = null, dataDir = null, now = () => Date.now() } = {}) {
   // the store a door handed none resolves ONCE per install (lane grants-read-is-a-lookup: every read asked forDir — its
   // path.resolve was the hub's top held frame); a getter (`grants` a function) is asked at every read, as before
   let resolved = null, resolvedAt = -1;
@@ -472,10 +473,19 @@ function create({ grants = null, dataDir = null } = {}) {
     if (!s) return { ok: false, code: 'store_unreadable', error: 'the grants store is not available — nothing was written' };
     if ((Array.isArray(rows) ? rows : []).some((g) => g && g.windows !== undefined)) return { ok: false, code: 'window_one_door', error: 'a tier save carries no hour window — it is written by its own door only' };   // r5809
     // r5809: a tier save KEEPS each stored hour window as it is (its own door alone writes one); an entry that is a window only (its
-    // tier comes another way) stays
-    const kept = new Map(rowOf(DOORS.api, cred).to.filter((e) => e && Array.isArray(e.windows) && e.windows.length).map((e) => [GM.principalKey(e), e]));
-    const to = (Array.isArray(rows) ? rows : []).map(entryOfApi).filter(Boolean).map((e) => { const k = GM.principalKey(e), w = kept.get(k); if (!w) return e; kept.delete(k); return { ...e, windows: w.windows }; });
-    for (const w of kept.values()) to.push({ ...GM.bareOf(w), windows: w.windows });
+    // tier comes another way) stays. r5931 M5 / (f): TAKING ACCESS AWAY ENDS THE HOUR in the same act — a conversation whose own tier
+    // this save removes or lowers loses its windows, and a window-only entry loses them when the save removes or lowers any other entry
+    // (its tier came that way); an ended window leaves at every write of its row
+    const storedTo = rowOf(DOORS.api, cred).to, t0 = now();
+    const rank = (e) => API_TIER_ORDER.indexOf((e && e.tier) || 'none');
+    const nextTo = (Array.isArray(rows) ? rows : []).map(entryOfApi).filter(Boolean);
+    const nextOf = new Map(nextTo.map((e) => [GM.principalKey(e), e]));
+    const shrank = (e) => { const n = nextOf.get(GM.principalKey(e)); return !!(e && e.tier) && (!n || rank(n) < rank(e)); };
+    const othersShrank = storedTo.some((e) => !(Array.isArray(e.windows) && e.windows.length && !e.tier) && shrank(e));
+    const kept = new Map(storedTo.filter((e) => e && Array.isArray(e.windows) && e.windows.length).map((e) => [GM.principalKey(e), e])
+      .map(([k, e]) => [k, { e, windows: (e.tier ? shrank(e) : othersShrank) ? [] : e.windows.filter((w) => Number(w.until) > t0) }]));
+    const to = nextTo.map((e) => { const k = GM.principalKey(e), w = kept.get(k); if (!w) return e; kept.delete(k); return w.windows.length ? { ...e, windows: w.windows } : e; });
+    for (const w of kept.values()) if (w.windows.length) to.push({ ...GM.bareOf(w.e), windows: w.windows });
     const ex = except === undefined ? [...rowOf(DOORS.api, cred).except] : exceptEntries(except);
     return s.set(DOORS.api, String(cred), { to, except: ex, removeExcept: Array.isArray(removeExcept) ? removeExcept : [] }, by);
   }
@@ -495,6 +505,16 @@ function create({ grants = null, dataDir = null } = {}) {
     if (!r || !r.ok) return r || { ok: false, code: 'window_refused', error: 'the window could not be written' };
     const next = r.entry, empty = !next.tier && !(Array.isArray(next.windows) && next.windows.length);
     if (i >= 0) { if (empty) to.splice(i, 1); else to[i] = next; } else if (!empty) to.push(next);
+    // r5931 (f): every ENDED window of the row leaves at this write (each entry's), and an entry left with nothing leaves the row
+    const t0 = now();
+    for (let j = to.length - 1; j >= 0; j--) {
+      const e = to[j];
+      if (!Array.isArray(e.windows)) continue;
+      const live = e.windows.filter((w) => Number(w.until) > t0);
+      if (live.length === e.windows.length) continue;
+      if (live.length) to[j] = { ...e, windows: live };
+      else { const { windows, ...rest } = e; if (rest.tier) to[j] = rest; else to.splice(j, 1); }
+    }
     const w = s.set(DOORS.api, String(cred), { to, except: stored && Array.isArray(stored.except) ? stored.except : [] }, by, { windowDoor: true });
     return w.ok ? { ok: true, window: r.window || null } : w;
   }
@@ -521,6 +541,8 @@ function create({ grants = null, dataDir = null } = {}) {
     const s = S();
     if (!s) return { ok: false, code: 'store_unreadable', error: 'the grants store is not available — nothing was written' };
     const list = [];
+    // r5931 M5: the account's HOUR WINDOWS end with it (its tiers stay as at the release — a removed account's row is a tier list only)
+    { const [api] = s.rowsFor(DOORS.api, String(adapterId)); if (api && Array.isArray(api.to) && api.to.some((e) => e && Array.isArray(e.windows) && e.windows.length)) list.push({ door: DOORS.api, resource: String(adapterId), to: api.to.map((e) => { if (!Array.isArray(e.windows)) return e; const { windows, ...rest } = e; return rest; }).filter((e) => e.tier), except: Array.isArray(api.except) ? api.except : [], removeExcept: [] }); }
     for (const door of [DOORS.reach, DOORS.watch]) {
       for (const res of [RES.account(adapterId), RES.accountUser(adapterId), ...patternIds.map(RES.rule), ...resourcesOf(door, `conversation:${adapterId}/`)]) if (doorIndex(door).rows.has(res)) list.push({ door, resource: res, to: [], except: [], removeExcept: storedExcept(s, door, res) });   // lane held-except-doors: the account is gone — its exceptions go by name
     }
