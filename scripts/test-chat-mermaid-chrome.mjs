@@ -37,6 +37,7 @@ import { freePorts, scratch, scratchHome, fixtureSid, ONBOARDED_SOURCE, vncEnv, 
 const require = createRequire(import.meta.url);
 const repo = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const WebSocket = require(path.join(repo, 'node_modules', 'ws'));
+const J = JSON.stringify;
 const ZH = (await import(pathToFileURL(path.join(repo, 'src/lib/i18n-zh.js')).href)).default; // ⑬ ⑭ read a refusal's words by the dictionary's value (r5841 (4))
 const CHROME = ['/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium'].find((p) => fs.existsSync(p));
 if (!CHROME) { console.log('SKIP: no chrome for the client'); process.exit(0); }
@@ -375,6 +376,14 @@ try {
   const viewer = await until(() => ev(`[...app.wm.windows.values()].some((w) => w._openSpec && w._openSpec.path === ${JSON.stringify(PICS.parent)})`), 15000);
   check('⑬ a press on a picture opens it in the product\'s own viewer', !!viewer);
   await ev(`(() => { for (const w of [...app.wm.windows.values()]) if (w._openSpec && (w._openSpec.path === ${JSON.stringify(PICS.parent)} || w._filePath === ${JSON.stringify(PMD)})) app.wm.closeWindow(w.id); return true; })()`);
+
+  // r5883 (3): THE REAL SANITIZER — the page's own DOMPurify, through the chat's own renderMarkdown: an author's own copy of
+  // the noted attribute never survives (on an image, on another element, beside a drive source of its own); the only copy is
+  // the sanitizer's, of the image's own drive source; a drive source holding a character no file name can hold is never noted
+  const FORGED = '<img src="pic.png" data-md-drive="C:\\evil1.png" alt="a"> <span data-md-drive="C:\\evil2.png">t</span> <img src="https://x.test/a.png" data-md-drive="C:\\evil3.png" alt="r"> <img src="C:\\real\\b.png" data-md-drive="C:\\evil4.png" alt="b"> <img src="C:\\a<b.png" alt="c">';
+  const forged = await ev(`${VIEW}._renderers.renderMarkdown(${JSON.stringify(FORGED)})`);
+  const noted = [...String(forged || '').matchAll(/data-md-drive="([^"]*)"/g)].map((m) => m[1]);
+  check('⑬ THE REAL SANITIZER: an author\'s own data-md-drive (on an image, on a span) comes out without it; the one copy is the sanitizer\'s, of the image\'s own drive source; a source with «<» is never noted', typeof forged === 'string' && J(noted) === J(['C:\\real\\b.png']) && !/evil/.test(forged) && /<span>t<\/span>|<span[^>]*>t<\/span>/.test(forged), { noted, forged: String(forged || '').slice(0, 600) });
 
   // ════ ⑭ the file viewer's markdown by URL draws none from a disk ════
   console.log('── ⑭ a markdown file served by URL draws no picture from a disk ──');

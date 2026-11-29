@@ -14,7 +14,12 @@
 //     popover* / command* attributes, <label> and for= (a click on their element never reaches one of ours); a GFM
 //     task-list <input> survives, always as a DISABLED checkbox;
 //   · id / name are namespaced `user-content-` (SANITIZE_NAMED_PROPS: never one of our ids, never document.<name>);
-//   · no data-* (our delegated click handlers read data-path / data-href / data-rel on OUR .chat-link spans);
+//   · no data-* of the author's (our delegated click handlers read data-path / data-href / data-rel on OUR .chat-link spans);
+//     ONE of its own (r5721 follow, 主开发 r5841 / r5883): an <img> whose src has a Windows drive's shape carries that source
+//     as data-md-drive — the src is still removed by the URI rule; the value passed driveShape (below: no character a file
+//     name cannot hold, written or encoded — so no softer rule than any other value, none of DOMPurify's own refusals can
+//     apply to it); every data-* the author wrote is removed first (ALLOW_DATA_ATTR false), so the only copy is ours; only the
+//     Markdown picture doors read it (src/lib/md-images.js imgSource), through the one resolver;
 //   · a link opens beside the workspace (target=_blank, rel=noopener noreferrer), never in place of the app;
 //   · HTML only (USE_PROFILES html): no inline SVG / MathML — an <svg overflow="visible"> with a transform paints
 //     outside its own box, over the card above it. Markdown never emits either.
@@ -64,13 +69,23 @@ export function keptClass(tag, value) {
 // img-src would refuse it); an <img> whose src has EXACTLY a drive's shape — one letter, a colon, a separator written or as
 // marked encodes a backslash — keeps it as data-md-drive, which only the picture doors read, through the resolver. No other
 // scheme has that shape, and an author cannot write the attribute: ALLOW_DATA_ATTR is false, so every data-* they write is
-// removed before afterAttributes writes this one.
-export const DRIVE_SRC = /^[A-Za-z]:(?:[\\/]|%5C)[^\u0000-\u001f]{0,4096}$/i;
+// removed before afterAttributes writes this one. The value passes driveShape — no character a file name cannot hold (r5883).
+export const DRIVE_SRC = /^[A-Za-z]:(?:[\\/]|%5C)/i;
+const NOT_IN_A_NAME = /[\u0000-\u001f<>:"|?*]/; // the characters no Windows file name can hold (a drive's own colon aside)
+/** r5883 (2): THE NOTED VALUE IS CHECKED AS EVERY OTHER VALUE IS — a drive's shape, at most 4 KB, and after its «C:» no
+ *  character a file name cannot hold, as written or as decoded (a «<», «>», «"» or control character never reaches the
+ *  attribute: none of DOMPurify's own value refusals — a comment's end, a closing tag, «/>» — can be in it). */
+export function driveShape(v) {
+  const s = String(v ?? '');
+  if (s.length > 4096 || !DRIVE_SRC.test(s)) return false;
+  let d; try { d = decodeURI(s); } catch { return false; }
+  return !NOT_IN_A_NAME.test(s.slice(2)) && !NOT_IN_A_NAME.test(d.slice(2));
+}
 const driveSrcs = new WeakMap();
 
 /** DOMPurify `uponSanitizeAttribute` hook: class= filtered to keptClass; an <img>'s drive source noted (above). */
 export function onAttribute(node, data) {
-  if (data && data.attrName === 'src' && String((node && node.nodeName) || '').toUpperCase() === 'IMG' && DRIVE_SRC.test(String(data.attrValue || ''))) { driveSrcs.set(node, String(data.attrValue)); return; }
+  if (data && data.attrName === 'src' && String((node && node.nodeName) || '').toUpperCase() === 'IMG' && driveShape(data.attrValue)) { driveSrcs.set(node, String(data.attrValue)); return; }
   if (!data || data.attrName !== 'class') return;
   const kept = keptClass(node && node.nodeName, data.attrValue);
   if (kept) data.attrValue = kept;

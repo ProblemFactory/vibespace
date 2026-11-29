@@ -68,6 +68,12 @@ ok(setAside.length === 0 && SH.SAFE_HTML_CONFIG.ALLOW_DATA_ATTR === false, 'ONLY
 const a1 = stand('A'); SH.onAttribute(a1, { attrName: 'src', attrValue: 'C:\\x.png', keepAttr: true }); SH.afterAttributes(a1);
 ok(a1.attrs['data-md-drive'] === undefined && M.imgSource(stand('IMG', { 'data-md-drive': '/etc/passwd' })) === null && M.imgSource(stand('IMG', { src: 'a.png', 'data-md-drive': 'C:\\x.png' })) === 'a.png',
   'an <img> only; imgSource reads a set-aside source of a drive\'s shape only, and a src first', a1.attrs);
+// r5883 (2): THE NOTED VALUE IS CHECKED AS EVERY OTHER VALUE IS — no character a file name cannot hold, written or encoded
+const SHAPE_REFUSED = ['C:\\a<b.png', 'C:\\a>b.png', 'C:\\a"b.png', 'C:\\a|b.png', 'C:\\a*b.png', 'C:\\a?b.png', 'C:\\a:b.png', 'C:%5Ca%3Cb.png', 'C:%5C--%3E.png', 'C:\\x</style>.png', 'C:\\a\u0007.png', 'C:\\' + 'a'.repeat(5000) + '.png', 'C:%5Cbad%E0%A4%A.png'];
+const SHAPE_KEPT = ['C:\\shots\\a b.png', 'C:%5Cmy%20shots%5Cb.png', 'D:/x/y.png', 'e:\\#1\\é.png'];
+const notedOf = (MOD, v) => { const img = stand('IMG'); MOD.onAttribute(img, { attrName: 'src', attrValue: v, keepAttr: true }); MOD.afterAttributes(img); return img.attrs['data-md-drive'] ?? null; };
+const shapeBad = [...SHAPE_REFUSED.filter((v) => notedOf(SH, v) !== null || SH.driveShape(v)), ...SHAPE_KEPT.filter((v) => notedOf(SH, v) !== v || !SH.driveShape(v))];
+ok(shapeBad.length === 0, `driveShape: ${SHAPE_REFUSED.length} values with a character no file name can hold (< > " | * ? :, a control, decoded too, a comment's end, a closing tag, over 4 KB, a broken escape) are never noted; ${SHAPE_KEPT.length} drive paths are`, shapeBad.map((v) => v.slice(0, 40)));
 
 console.log('— unfriendly sources on a POSIX and a Windows file: nothing begins with two separators (r5841 (4))');
 const UNFRIENDLY = ['\\\\srv\\share\\x.png', '%5C%5Csrv%5Cshare%5Cx.png', '/\\srv\\share\\x.png', '\\/srv/x.png', '\\\\?\\C:\\x.png', '\\\\.\\COM1', 'CON', 'con.png', 'LPT1.txt', '~root/x.png', 'a%00b.png', 'a%0Ab.png', '%2E%2E/%2E%2E/%2E%2E/%2E%2E/x.png', '..\\..\\..\\..\\x.png'];
@@ -83,6 +89,22 @@ ok(['CON', 'con.png', 'LPT1.txt', '\\\\.\\COM1'].every((src) => by('windows', sr
 ok(['a%00b.png', 'a%0Ab.png'].every((src) => by('posix', src).why === 'unsafe' && by('windows', src).why === 'unsafe'), 'an encoded NUL or newline is refused AFTER the decode too — the «unsafe» words, never a path holding a control character');
 ok(by('posix', '~root/x.png').path === '/home/u/flow/~root/x.png' && by('posix', '%2E%2E/%2E%2E/%2E%2E/%2E%2E/x.png').path === '/x.png' && by('windows', '..\\..\\..\\..\\x.png').path === 'C:\\x.png',
   'a tilde with a user name is a folder named so (no other home is read); encoded dots fold, never above the root', [by('posix', '~root/x.png'), by('windows', '..\\..\\..\\..\\x.png')]);
+// r5883 (3) MUTATION RED: the hook's image branch cut (a bundle of the patched sanitizer: its DOMPurify resolved from src/lib) ⇒
+// the drive picture's real-road row loses its noted source — caught by name
+{
+  const esbuild = createRequire(import.meta.url)('esbuild');
+  const shSrc = read('src/lib/safe-html.js');
+  const IMG_BRANCH = "  if (tag === 'IMG') { const d = driveSrcs.get(node); if (d !== undefined) { driveSrcs.delete(node); node.setAttribute('data-md-drive', d); } return; }\n";
+  const TMPS = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-mdimg-sh-'));
+  try {
+    const cut = anchored(shSrc, IMG_BRANCH, '', 'the hook\'s image branch cut');
+    const out = path.join(TMPS, 'sh.mjs');
+    await esbuild.build({ stdin: { contents: cut, resolveDir: path.join(REPO, 'src/lib'), sourcefile: 'safe-html.js', loader: 'js' }, bundle: true, format: 'esm', platform: 'node', target: 'es2022', outfile: out, logLevel: 'silent' });
+    const SHM = await import(pathToFileURL(out).href);
+    const noted = notedOf(SHM, 'C:%5Cshots%5Ca.png'), real = notedOf(SH, 'C:%5Cshots%5Ca.png');
+    ok(cut !== shSrc && real === 'C:%5Cshots%5Ca.png' && noted === null, 'MUTATION RED: a sanitizer whose image branch is cut notes no drive source — the real-road row would be red', { real, noted });
+  } finally { fs.rmSync(TMPS, { recursive: true, force: true }); }
+}
 // RED CONTROL: a copy whose fold splits on «/» only (a backslash kept in a segment) ⇒ a result beginning with two separators, caught
 const miSrc = read('src/lib/md-images.js'), FOLD = 'for (const seg of String(rest).split(/[\\\\/]+/))';
 const TMPM = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-mdimg-'));
