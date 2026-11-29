@@ -1740,6 +1740,7 @@ function registerWsHandler(wss, ctx) {
           // The kept copies' preload (a restore's) is waited for here too, never between the join and the verdict
           let waitedFor = null;   // the session whose kept copies were waited for before the join (r4)
           let reSm = null;        // a RE-ATTACH's reader, read off the loop in this pending window (lane resume-all-paced L3 P1)
+          let sidecarFacts = null;   // r6050 (c): the streaming backstop's sidecar facts, read off the loop in this pending window
           {
             const s0 = activeSessions.get(data.sessionId);
             if (s0 && s0.mode === 'chat') {
@@ -1751,6 +1752,10 @@ function registerWsHandler(wss, ctx) {
               // RE-ATTACH (the history loaded) reads its codex history off the loop now, acked while it waits; the attach below keeps
               // this reader. A first attach reads after its harness's warm (below — a missing rollout is written there first)
               if (s0._historyLoaded) { reSm = createSessionMessages(s0, data.sessionId); await readOffLoop(reSm, { label: data.sessionId, wanted: () => ws.readyState === WS_OPEN && activeSessions.get(data.sessionId) === s0, ack: () => { try { ws.send(JSON.stringify({ type: 'attach-ack', sessionId: data.sessionId, progress: null, queued: true, ...(attachId != null ? { attachId } : {}) })); } catch { } } }); }
+              // r6050 (c) (lane hub-loop-stalls, 主开发 r6052 — a person's attach reads nothing of the data folder on the loop): the
+              // streaming backstop's sidecar (its `streaming` flag and its age) read OFF the loop HERE, bounded, never between the join
+              // and the verdict; the reconcile below takes it from hand
+              if (s0._isStreaming && !s0.host) sidecarFacts = await require('./server/wrapper-files.js').readSidecarFacts(BUFFERS_DIR, data.sessionId, path.join(SOCKETS_DIR, data.sessionId.replace(/^sess-/, 'cw-')));
               const left = activeSessions.get(data.sessionId) !== s0 || ws.readyState === 2 || ws.readyState === 3;   // replaced / ended, or the socket closing
               if (left && s0.clients.get(ws)?.pending) s0.clients.delete(ws);
               if (ws.readyState === 2 || ws.readyState === 3) break;   // closing / closed during the waits: nothing to attach to
@@ -1891,13 +1896,11 @@ function registerWsHandler(wss, ctx) {
               //     quietly deciding the new signal was wrong.
               if (session.mode === 'chat') {
                 let sidecar = null;
-                if (session._isStreaming && !session.host) {
-                  try {
-                    const wf = require('./server/wrapper-files.js').resolveWrapperFiles(BUFFERS_DIR, data.sessionId, path.join(SOCKETS_DIR, data.sessionId.replace(/^sess-/, 'cw-')));
-                    const st = fs.statSync(wf.sidecar);
-                    const sc = JSON.parse(fs.readFileSync(wf.sidecar, 'utf-8'));
-                    sidecar = { streaming: sc.streaming, ageMs: Date.now() - st.mtimeMs };
-                  } catch { sidecar = null; } // unreadable sidecar heals nothing
+                // r6050 (c): the sidecar's facts were read OFF the loop in the pending window above (wrapper-files readSidecarFacts);
+                // nothing of the data folder is read here. Unread, late, or another session's window: it heals nothing, as an
+                // unreadable sidecar never did
+                if (session._isStreaming && !session.host && session === waitedFor && sidecarFacts) {
+                  sidecar = { streaming: sidecarFacts.streaming, ageMs: Date.now() - sidecarFacts.mtimeMs };
                 }
                 const rec = reconcileAttachStreaming({
                   turnStateSeen: session._turnStateSeen === true, turnState: session._turnState || null,

@@ -187,7 +187,6 @@ const ROWS = [
   ["src/routes/sessions.js", "setup > findWorkflowSnapshot > tryPath", 1, "local-only", "p = ~/.claude/projects/<projDir>/<sid>/workflows/<runId>.json (cwd only via cwdToProjectDir)"],
   ["src/routes/sessions.js", "setup > findWorkflowRunDir > tryDir", 2, "local-only", "p = ~/.claude/projects/<dir>/<sid>/subagents/workflows/<runId> (cwd only via cwdToProjectDir)"],
   ["src/routes/sessions.js", "setup > route:GET /api/workflow", 5, "local-only", "fp / runDir from findWorkflowSnapshot / findWorkflowRunDir — under ~/.claude/projects (runId regex-checked)"],
-  ["src/routes/sessions.js", "setup > _sweepOnce", 1, "local-only", "BUFFERS_DIR = <checkout>/data/session-buffers (server.js ctx) — the sweep's -cure: the sweep is _sweepOnce, _runSessionsSweep only counts its failures"],
   ["src/routes/window-targets.js", "*", 1, "local-only", "r.file = the engine's screenshot under data/window-shots/ (window-targets-engine screenshot())"],
   ["src/run-reads.js", "*", 9, "local-only", "B-403e: THE ONE asker of the pool pass, a record and a broadcast — paths under the folders its owners watch (accounts: <dataDir>/subs, codex-subs, pool-links; the pool engine: <checkout>/data/usage-cache; the estimator: <rootDir>/data/usage-anchors), any other path passed through as asked before — one ask per file per synchronous run; the watch's realpath of each folder once; a failed descriptor stat's path stat (cure +1)"],
   ["src/safe-fs-worker.js", "contextFiles > walk", 2, "via-safefs", "the SafeFs worker's contextFiles op (lane hub-fuse-sync-guard): the Task Group context walk of a row on a storage mount, run in the pool's worker thread"],
@@ -419,7 +418,6 @@ const ROWS = [
   ["src/usage-routes.js", "setupUsage > seedProbeConfigDir", 3, "local-only", "credsDir = accounts.subDir(key) = <dataDir>/subs/<id>; probeConfigDir = credsDir/.probe-config (caller L638-642)."],
   ["src/usage-routes.js", "setupUsage > refreshViaCliPanel", 5, "local-only", "READING_ARCHIVE / archive ndjson under <checkout>/data/archive and f = USAGE_CACHE_DIR/<key>.json (data/usage-cache)."],
   ["src/usage-routes.js", "setupUsage > route:POST /api/usage/refresh > deviceLegG", 1, "local-only", "mkdir USAGE_CACHE_DIR = <checkout>/data/usage-cache (server.js:274)."],
-  ["src/usage-routes.js", "setupUsage > readCodexWrapperRateLimit", 1, "local-only", "BUFFERS_DIR/<sessionId>.json; BUFFERS_DIR = <checkout>/data/session-buffers (server.js:213)."],
   ["src/usage-routes.js", "setupUsage > readLatestCodexRateLimitFromJsonl", 3, "local-only", "filePath comes only from listRecentCodexJsonlFiles: rollouts under CODEX_SESSIONS_DIR = ~/.codex/sessions (adapters/codex.js:20)."],
   ["src/usage-routes.js", "setupUsage > listRecentCodexJsonlFiles", 2, "local-only", "walk rooted at CODEX_SESSIONS_DIR = os.homedir()/.codex/sessions (adapters/codex.js:20), the vendor CLI's own dir."],
   ["src/usage-routes.js", "setupUsage > codexThreadAccountMap", 2, "local-only", "META_DIR = <checkout>/data/session-meta (server.js:212) and its *.json."],
@@ -431,7 +429,6 @@ const ROWS = [
   ["src/window-targets.js", "*", 1, "local-only", "helper = HELPER_PATH, src/window-targets-helper.py in the checkout"],
   ["src/workflow-usage-tailer.js", "*", 4, "local-only", "dir = ~/.claude/projects/<cwd slug, no slash>/<sid>/subagents/workflows/<wf_[\\w-]+> (usage-pool-engine armWorkflowUsageWatcher, local sessions only)"],
   ["src/ws-create.js", "createWsCreateHandler > createBody", 1, "local-only", "cacheRoot = <checkout>/data/remote-jsonl; hd from its listing; cacheRel from the harness remoteFind (resumeId regex-checked)."],
-  ["src/ws-handler.js", "registerWsHandler > handleMessage", 2, "local-only", "wf.sidecar = the chat wrapper's sidecar under BUFFERS_DIR (<checkout>/data/session-buffers, src/server/wrapper-files.js) at a streaming local chat's attach. Lane lg-recovery (主开发 r2374): 6 → 2 — the sub-agent attach's four (each folder's workflows listing, the agent transcript's stat and read, its meta) left the loop for src/server/subagent-transcript.js (fs.promises, the transcript pool)", "^(?:readFileSync\\(wf\\.sidecar\\)|statSync\\(wf\\.sidecar\\))$"],
   ["src/ws-handler.js", "registerWsHandler > endSessionBody", 2, "local-only", "session.socketPath (dtach socket), cfgF under AGENTD_DIR = <checkout>/data/agentd (the session's wrapper files: removeWrapperFiles, the src/server/wrapper-files.js row — lane human-cli r5)"],
   ["src/ws-handler.js", "registerWsHandler > handleMessage", 1, "guarded", "a pending Ctrl+G edit's file at attach: on a STORAGE mount best-effort like a remote one (never a stat); a local / home file is checked"],
 ];

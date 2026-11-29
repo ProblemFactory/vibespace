@@ -14,6 +14,7 @@
 // the display verdict 'read', never a reset since, never a guess — under 90 %); the wall notice carries them to the chat.
 const fs = require('fs');
 const path = require('path');
+const SIDE_FACTS = require('./side-facts.js');   // r6050: the hub's sidecar reader holds it in memory (loaded once here, never inside the wall's road)
 const quotaModel = require('../quota-model.js');
 const doorReads = require('../door-reads.js');
 
@@ -34,6 +35,16 @@ function lockFrame(s, id) { return { type: 'msg', sessionId: id, op: 'meta', sub
 /** THE WRAPPER'S OWN SIDECAR (r3's rung, bounded in r4): `<dir>/<webui id>.json` — local-only (the id is the hub's own; a
  *  path that resolves outside `dir` is refused), at most SIDECAR_CAP bytes (a bigger file is skipped by name), read only
  *  for a WALL record. → the parsed object, or null. */
+/** r6050 (e) (lane hub-loop-stalls, 主开发 r6052): THE HUB's READER — the same sidecar, the same bounds (its own id, never outside the
+ *  folder; over the cap never read), answered FROM MEMORY (src/server/side-facts.js): the wall's road is synchronous, so the file is read
+ *  off the loop for the next wall and never here (none yet: the model's next witness answers, as for an unreadable sidecar) */
+function heldWrapperSidecar(dir, session, { log = (l) => console.log(l) } = {}) {
+  const id = session && typeof session._webuiId === 'string' ? session._webuiId : '';
+  if (!id || !dir) return null;
+  const root = path.resolve(dir), f = path.resolve(root, id + '.json');
+  if (path.dirname(f) !== root) { log(`[stream-wall] the wrapper sidecar of ${JSON.stringify(id)} resolves outside ${root} — not read`); return null; }
+  return SIDE_FACTS.heldSideFile(f);
+}
 function readWrapperSidecar(dir, session, { log = (l) => console.log(l), cap = SIDECAR_CAP } = {}) {
   const id = session && typeof session._webuiId === 'string' ? session._webuiId : '';
   if (!id || !dir) return null;
@@ -180,4 +191,4 @@ function configure(deps) { road = createStreamWallRoad(deps); return road; }
 /** The ACP consumer's entry (src/server/stdout/acp-events.js). */
 function onRecord(session, rec, opts) { return road ? road.onRecord(session, rec, opts) : null; }
 
-module.exports = { createStreamWallRoad, configure, onRecord, sameWall, roomOf, roomNotice, ownModelOf, lockFrame, readWrapperSidecar, LIVE_MS, SAME_RESET_S, ROOM_MAX_PCT, SIDECAR_CAP };
+module.exports = { createStreamWallRoad, configure, onRecord, sameWall, roomOf, roomNotice, ownModelOf, lockFrame, readWrapperSidecar, heldWrapperSidecar, LIVE_MS, SAME_RESET_S, ROOM_MAX_PCT, SIDECAR_CAP };

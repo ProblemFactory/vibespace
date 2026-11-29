@@ -21,16 +21,49 @@
  * of the same reader starts its own read — codex-session-store.js rawAsync).
  * → true when the reader went the off-loop road (read, or dropped as unwanted), false when the reader has no door (since B-80cb
  * claude's has one: SessionMessages.rawAsync; a serve-backed reader — opencode — loads through its own prepare)
+ *
+ * r6050 (lane hub-loop-stalls, 主开发 r6052) — A PERSON's ATTACH READS NOTHING OF THE DATA FOLDER ON THE LOOP. The reader's SIDE FILE
+ * (data/session-buffers/<id>.json, the wrapper's sidecar: its status, its goal, its streaming flag) was read SYNCHRONOUSLY at the
+ * attach's first chat status, its goal recovery or its streaming flag (wrapperMeta(): a readFileSync on the loop — microseconds on a
+ * local disk; on the owner's network drive a hold, one conversation after another after every reconnect). This door now reads it OFF
+ * THE LOOP FIRST, for every reader that has the twin (loadWrapperMeta — claude's, codex's and acp's, acp having no rawAsync), BOUNDED:
+ * a read that fails or does not come within SIDE_FILE_MS is said as a missing side file is (the reader's own memo marked unread-as-missing), never a hold
+ * and never a thrown attach; the late read, when it lands, is the reader's for its next ask. The records' read follows as before.
  */
 const ATTACH_ACK_MS = 10000;   // the rebuild's re-ack cadence (ws-handler.js, 2.369.16): one clock for every wait of an attach
+const SIDE_FILE_MS = 5000;     // r6050: the side file's off-loop read — past this the attach answers as with a missing side file
 
-async function readOffLoop(sm, { ack = null, ackMs = ATTACH_ACK_MS, bulk = false, label = '', wanted = null } = {}) {
-  if (!sm || typeof sm.rawAsync !== 'function') return false;
-  const timer = ack ? setInterval(() => { try { ack(); } catch { } }, ackMs) : null;
-  try { await sm.rawAsync({ bulk, wanted }); }
-  catch (e) { console.warn(`[attach] ${label}: off-loop history read failed — ${(e && e.message) || e}`); }
-  finally { if (timer) clearInterval(timer); }
-  return true;
+/** r6050: the reader's side file read off the loop, bounded → 'read' | 'late' (said, and marked missing) | null (no twin) */
+async function readSideFile(sm, { boundMs = SIDE_FILE_MS, label = '' } = {}) {
+  if (!sm || typeof sm.loadWrapperMeta !== 'function') return null;
+  let t = null;
+  const got = await Promise.race([
+    Promise.resolve().then(() => sm.loadWrapperMeta()).then(() => 'read', () => 'read'),
+    new Promise((r) => { t = setTimeout(() => r('late'), Math.max(0, boundMs)); }),
+  ]);
+  if (t) clearTimeout(t);
+  if (got === 'late') {
+    // the readers' own memo (claude's, codex's and acp's alike: `_wrapperMeta`, undefined = unread) answers «no side file» from now —
+    // never a synchronous read on the loop in its place; the late read, when it lands, replaces it. Marked HERE: the readers are
+    // device-bundle inputs, this door is not
+    try { if (sm._wrapperMeta === undefined) sm._wrapperMeta = null; } catch { }
+    console.warn(`[attach] ${label}: its side file did not come within ${boundMs} ms — answered as a missing one (the read lands later)`);
+  }
+  return got;
 }
 
-module.exports = { readOffLoop, ATTACH_ACK_MS };
+async function readOffLoop(sm, { ack = null, ackMs = ATTACH_ACK_MS, bulk = false, label = '', wanted = null, sideFileMs = SIDE_FILE_MS } = {}) {
+  const hasRecords = !!sm && typeof sm.rawAsync === 'function', hasSide = !!sm && typeof sm.loadWrapperMeta === 'function';
+  if (!hasRecords && !hasSide) return false;
+  const timer = ack ? setInterval(() => { try { ack(); } catch { } }, ackMs) : null;
+  try {
+    if (hasSide) await readSideFile(sm, { boundMs: sideFileMs, label });
+    if (hasRecords) {
+      try { await sm.rawAsync({ bulk, wanted }); }
+      catch (e) { console.warn(`[attach] ${label}: off-loop history read failed — ${(e && e.message) || e}`); }
+    }
+  } finally { if (timer) clearInterval(timer); }
+  return hasRecords;
+}
+
+module.exports = { readOffLoop, readSideFile, ATTACH_ACK_MS, SIDE_FILE_MS };

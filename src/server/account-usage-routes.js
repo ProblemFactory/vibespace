@@ -1163,7 +1163,7 @@ require('./stream-wall.js').configure({ harnessOf: (id) => { try { return requir
   cacheDir: path.join(rootDir, 'data', 'usage-cache'), door: usageDoor,
   // the wrapper's own sidecar (server.js BUFFERS_DIR/<webui id>.json): its agy `init.model` — the wall's model for a wrapper
   // that does not stamp one, across a hub restart (r3)
-  wrapperMetaOf: (s) => require('./stream-wall.js').readWrapperSidecar(path.join(rootDir, 'data', 'session-buffers'), s) }); // bounded + local-only (r4)
+  wrapperMetaOf: (s) => require('./stream-wall.js').heldWrapperSidecar(path.join(rootDir, 'data', 'session-buffers'), s) }); // bounded + local-only (r4); r6050: held in memory, read off the loop
 // …and its THIRD caller (lane usage-predict, the owner's ruling «A» 2026-11-14): the end of a stretch of work — a turn of a
 // named account's conversation ended and 5 minutes passed with no new turn of it ⇒ ONE read through this same door, at most
 // once per account per 30 minutes counted from its last read on disk; only where the descriptor declares `onDemand.afterTurn`

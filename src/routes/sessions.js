@@ -809,7 +809,9 @@ function setup(ctx) {
     for (const [id, s] of activeSessions) {
       if (!s || s._purpose !== 'sign-in') continue;
       let root = s._childPid || null;
-      if (!root) { try { root = JSON.parse(fs.readFileSync(path.join(BUFFERS_DIR, id + '.json'), 'utf-8')).childPid || null; } catch { root = null; } }
+      // r6050 (d) (lane hub-loop-stalls, 主开发 r6052): the sign-in terminal's root pid from its side file, read OFF the loop — the
+      // list's rebuild reads nothing of the data folder synchronously (unread: no root, as before)
+      if (!root) { try { root = JSON.parse(await fs.promises.readFile(path.join(BUFFERS_DIR, id + '.json'), 'utf-8')).childPid || null; } catch { root = null; } }
       if (!root) continue;
       signInPids.add(root);
       for (const k of readChildPids(root)) { signInPids.add(k); for (const g of readChildPids(k)) signInPids.add(g); }

@@ -39,6 +39,45 @@ function resolveWrapperFiles(BUFFERS_DIR, id, sockPath, { procDir = '/proc' } = 
   return expected;
 }
 
+/** r6050 (lane hub-loop-stalls, 主开发 r6052): THE SAME RESOLVER, OFF THE LOOP — a person's attach reads nothing of the data folder on
+ *  the loop. The expected sidecar's presence by fs.promises; absent, the same /proc walk (the dtach master whose socket WORD is
+ *  sockPath) by fs.promises too. → the same pair resolveWrapperFiles answers. */
+async function resolveWrapperFilesAsync(BUFFERS_DIR, id, sockPath, { procDir = '/proc', fsp = fs.promises } = {}) {
+  const expected = { buf: path.join(BUFFERS_DIR, id + '.buf'), sidecar: path.join(BUFFERS_DIR, id + '.json') };
+  try {
+    try { await fsp.access(expected.sidecar); return expected; } catch { }
+    if (!sockPath) return expected;
+    for (const pidDir of await fsp.readdir(procDir)) {
+      if (!/^\d+$/.test(pidDir)) continue;
+      let cmd = '';
+      try { cmd = await fsp.readFile(path.join(procDir, pidDir, 'cmdline'), 'utf-8'); } catch { continue; }
+      const argv = cmd.split('\0');
+      const c = argv.findIndex((a, i) => a === '-c' && /(^|\/)dtach$/.test(argv[i - 1] || ''));
+      const master = c >= 0 && argv[c + 1] === sockPath && /(chat|acp)-wrapper\.js/.test(cmd);   // the socket WORD, as the synchronous resolver judges it
+      if (!master) continue;
+      const buf = argv.find((a) => a.endsWith('.buf'));
+      if (buf) return { buf, sidecar: buf.replace(/\.buf$/, '.json') };
+    }
+  } catch { }
+  return expected;
+}
+const SIDECAR_FACTS_MS = 5000;   // r6050: the attach's streaming backstop — past this, «unreadable sidecar heals nothing», as before
+/** r6050: THE STREAMING BACKSTOP's FACTS for an attach (ws-handler's reconcileAttachStreaming): the sidecar's `streaming` and its mtime,
+ *  read OFF the loop and bounded → {streaming, mtimeMs} | null (unread, unparsable, or not within boundMs: the backstop then heals
+ *  nothing, exactly as an unreadable sidecar did) */
+async function readSidecarFacts(BUFFERS_DIR, id, sockPath, { boundMs = SIDECAR_FACTS_MS, procDir = '/proc', fsp = fs.promises } = {}) {
+  let t = null;
+  const read = (async () => {
+    const wf = await resolveWrapperFilesAsync(BUFFERS_DIR, id, sockPath, { procDir, fsp });
+    const st = await fsp.stat(wf.sidecar);
+    const sc = JSON.parse(await fsp.readFile(wf.sidecar, 'utf-8'));
+    return { streaming: sc.streaming, mtimeMs: st.mtimeMs };
+  })().catch(() => null);
+  const r = await Promise.race([read, new Promise((res) => { t = setTimeout(() => res(null), Math.max(0, boundMs)); })]);
+  if (t) clearTimeout(t);
+  return r;
+}
+
 /** The wrapper's self-reported CAPABILITIES (2.364.1). The caps marker lives
  *  in the wrapper SIDECAR (<BUFFERS_DIR>/<id>.json — the file chat-wrapper.js
  *  itself writes at boot), looked up through the same collision-aware
@@ -179,4 +218,4 @@ function sweepAgedWrapperFiles(BUFFERS_DIR, { cutoff, isActive = () => false } =
   return swept;
 }
 
-module.exports = { resolveWrapperFiles, wrapperCaps, notificationSteerOf, sweepAgedWrapperFiles, LEGACY_QUEUE_VERBS, QUEUE_EDIT_MAX_CHARS, QUEUE_OP_MAX_BYTES, WRAPPER_FILE_KINDS, AGED_WRAPPER_FILE, removeWrapperFiles };
+module.exports = { resolveWrapperFiles, resolveWrapperFilesAsync, readSidecarFacts, SIDECAR_FACTS_MS, wrapperCaps, notificationSteerOf, sweepAgedWrapperFiles, LEGACY_QUEUE_VERBS, QUEUE_EDIT_MAX_CHARS, QUEUE_OP_MAX_BYTES, WRAPPER_FILE_KINDS, AGED_WRAPPER_FILE, removeWrapperFiles };

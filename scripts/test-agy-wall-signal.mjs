@@ -413,7 +413,9 @@ console.log('⑨ THE REAL CONSUMER (acp-events) under server.js\'s REAL engine l
     const big = SW.readWrapperSidecar(dirS, { _webuiId: 'w-big' }, { log: (l) => said.push(l) });
     const out = SW.readWrapperSidecar(dirS, { _webuiId: '../sidecars-escape' }, { log: (l) => said.push(l) });
     ok('r4: the reader — a small sidecar parsed; a 1 MB one SKIPPED by name (over the 256 KB cap); an id that resolves outside the dir refused', small?.agy?.model === 'gemini-4-argon-high' && big === null && out === null && said.some((l) => /w-big\.json is \d+ bytes — over the 262144-byte cap, not read/.test(l)) && said.some((l) => /resolves outside .* — not read/.test(l)), JSON.stringify(said));
-    ok('r4: the hub configures THAT reader (bounded, local-only) over data/session-buffers', /wrapperMetaOf: \(s\) => require\('\.\/stream-wall\.js'\)\.readWrapperSidecar\(path\.join\(rootDir, 'data', 'session-buffers'\), s\)/.test(read('src/server/account-usage-routes.js')) && !/readFileSync\(path\.join\(rootDir, 'data', 'session-buffers'/.test(read('src/server/account-usage-routes.js')));
+    // r6050 (lane hub-loop-stalls, 主开发 r6052): the hub's reader is THE SAME BOUNDS held in memory (stream-wall.js heldWrapperSidecar →
+    // src/server/side-facts.js: read off the loop, never in the wall's synchronous road); readWrapperSidecar above is its bounds' own leg
+    ok('r4: the hub configures THAT reader (bounded, local-only — r6050: held in memory, read off the loop) over data/session-buffers', /wrapperMetaOf: \(s\) => require\('\.\/stream-wall\.js'\)\.heldWrapperSidecar\(path\.join\(rootDir, 'data', 'session-buffers'\), s\)/.test(read('src/server/account-usage-routes.js')) && !/readFileSync\(path\.join\(rootDir, 'data', 'session-buffers'/.test(read('src/server/account-usage-routes.js')));
   }
   SW.configure({ harnessOf: (id) => harnesses.get(id), cacheDir: CACHE, door: null, now: () => clock.t, log: (l) => logs.push(l) });
   // no model fact anywhere ⇒ still no signal, said

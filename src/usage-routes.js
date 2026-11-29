@@ -11,6 +11,7 @@ const UP = require('./usage-predict.js');   // the lanes a screen may draw (usag
 const doorReads = require('./door-reads.js');   // today's reads of an on-demand account, by caller (usage-predict pick 1)
 const { accountLoginState } = require('./login-state.js'); // THE credential-state reader (shared with the pool engine + the repair migration)
 const path = require('path');
+const SIDE_FACTS = require('./server/side-facts.js');   // r6050: a side file held in memory (never a require inside the synchronous summary: the loader's own sync calls)
 const os = require('os');
 const { execFileSync } = require('child_process');
 
@@ -1503,7 +1504,11 @@ app.post('/api/usage/refresh', async (req, res) => {
 function readCodexWrapperRateLimit(sessionId) {
   if (!sessionId) return null;
   try {
-    const meta = JSON.parse(fs.readFileSync(path.join(BUFFERS_DIR, sessionId + '.json'), 'utf-8'));
+    // r6050 (e) (lane hub-loop-stalls, 主开发 r6052): the side file as a FACT HELD IN MEMORY (src/server/side-facts.js) — this summary
+    // is synchronous on every usage read; the file is read off the loop for the next ask, never here (none yet: no snapshot, as an
+    // unreadable side file always gave)
+    const meta = SIDE_FACTS.heldSideFile(path.join(BUFFERS_DIR, sessionId + '.json'));
+    if (!meta) return null;
     const snap = normalizeCodexRateLimit(meta?.rateLimits, meta?.rateLimitsFetchedAt || meta?.startedAt || Date.now());
     // The RUNNING wrapper's own sidecar: the same `rate_limits_updated` push
     // the engine consumes live, read back off disk — one producer, one name
