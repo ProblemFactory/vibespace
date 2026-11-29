@@ -140,12 +140,14 @@ const srv = http.createServer((req, res) => {
     else if (p === '/api/agent/task-backlog' && body.add !== undefined) j = { success: true, item: { id: 'B-1111', text: String(body.add).trim(), status: 'open' }, backlog: [], ...counted(body.add) };
     else if (p === '/api/agent/task-backlog' && body.edit !== undefined) j = { success: true, item: { id: 'B-1111', text: body.text }, backlog: [], ...(body.text !== undefined ? counted(body.text) : {}) };
     else if (p === '/api/agent/group-admin') j = { group: { id: 'T-1', title: 't', sessions: 0 } };
-    else if (p === '/api/agent/channels/reply') j = { ok: true, proposal: { id: 'pr-1', state: 'awaiting-approval', policy: { reasons: [] }, placement: 'chat' }, ...counted(body.text) };
-    else if (p === '/api/agent/channels/compose') j = { ok: true, proposal: { id: 'pr-2', state: 'awaiting-approval', policy: { reasons: [] }, compose: { to: ['a@example.com'] } }, ...counted(body.text) };
+    else if (p === '/api/agent/channels/reply') j = { ok: true, proposal: { id: 'pr-1', state: 'awaiting-approval', policy: { reasons: [] }, placement: 'chat', ...(FAKE.mode === 'plain' ? { plainText: { marks: ['**', '#'] } } : {}) }, ...counted(body.text) };   // r6017: `plain` = a channel whose row carries text plain
+    else if (p === '/api/agent/channels/compose') j = { ok: true, proposal: { id: 'pr-2', state: 'awaiting-approval', policy: { reasons: [] }, compose: { to: ['a@example.com'] }, ...(FAKE.mode === 'plain' ? { plainText: { marks: ['**', '#'] } } : {}) }, ...counted(body.text) };
     else if (p === '/api/agent/channels/request') j = { ok: true, request: { id: 'rq-1' }, ...counted(body.why) };
     else if (p === '/api/agent/channels/react') j = { ok: true, proposal: { id: 'pr-3', state: 'awaiting-approval', reaction: { op: 'add', key: body.key, msg: body.msg } } };
     else if (/^\/api\/agent\/channels\/proposals\/[^/]+\/withdraw$/.test(p)) j = { ok: true, proposal: { id: 'pr-1' } };
     else if (p === '/api/agent/channels/search') j = { ok: true, results: [], covered: 0 };
+    // lane bl-mail (r6017): watch's grammar is the SERVER's — it refuses a flag it does not know by name (src/channel-watch-spec.js)
+    else if (p === '/api/agent/channels/watch' && (body.args || []).includes('--bogus')) { res.statusCode = 400; j = { error: 'unknown flag --bogus — watch takes --mode …', code: 'unknown-flag' }; }
     res.setHeader('Content-Type', 'application/json');
     res.end(JSON.stringify(j));
   });
@@ -267,9 +269,83 @@ for (const row of GUARD) {
   const q = await run(CLI('channels'), ['search', 'two words', '--account', 'lark']);
   ok(q.code === 0 && q.calls.length === 1 && q.calls[0].q.q === 'two words', 'channels search: the words as ONE argument still search', q.err || q.out);
   const x = await run(CLI('channels'), ['reply', 'lark/oc_1', 'hi', '--subject', 'S']);
-  ok(x.code === 2 && x.calls.length === 0 && /"--subject" is not an option of vibespace-channels reply, so the word after it stood alone/.test(x.err), 'channels reply: a word after a flag the verb does not take is refused, naming that flag', x.err);
+  ok(x.code === 2 && x.calls.length === 0 && /"--subject" is not an option of vibespace-channels reply \(its options: /.test(x.err), 'channels reply: (r6017: the flag law answers first) a word after a flag the verb does not take is refused, naming that flag', x.err);
   const y = await run(CLI('msg'), ['send', 'g-1', 'hi', '--loud']);
   ok(y.code === 2 && y.calls.length === 0 && /"--loud" is not an option of vibespace-msg send/.test(y.err), 'msg send: an unknown flag after the text is refused by name (it used to be dropped)', y.err);
+}
+
+console.log('§3b A FLAG THE TOOL DOES NOT KNOW (agent feedback fb-a20a009e99, 主开发 r6017): refused by name, exit 2, nothing sent');
+// THE INCIDENT: `reply <conv> --body-file <path>` — the flag is no option of reply, so the stray scan read the path as the text's
+// place and the CLI took args[2], the flag's own eleven characters, as the message: exit 0, a proposal of «--body-file» on a
+// person's approval card. THE LAW: every verb refuses a flag it does not name — anywhere in its words — before any call.
+{
+  const bodyFile = path.join(ROOT, 'reply-body.md');
+  fs.writeFileSync(bodyFile, 'The **release** is out.\n');
+  const inc = await run(CLI('channels'), ['reply', 'lark/oc_1', '--body-file', bodyFile]);
+  ok(inc.code === 2 && inc.calls.length === 0 && /^vibespace-channels reply: refused — "--body-file" is not an option of vibespace-channels reply \(its options: [^)]*--text-file[^)]*\).*nothing was sent$/m.test(inc.err),
+    'THE INCIDENT: reply <conv> --body-file <path> is REFUSED by name (exit 2), nothing proposed — it proposed «--body-file» and ended 0', inc.err || inc.out);
+  // EVERY verb of the tool, an unknown flag in its words (after its arguments, between them, or alone) — concurrent runs: the
+  // judge is each run's exit + sentence, and the route's call count over all of them
+  const ROWS = [
+    ['list', '--bogus'], ['refresh', 'lark/oc_1', '--bogus'], ['read', 'lark/oc_1', '--bogus', '--limit', '5'], ['attachment', 'lark/oc_1', 'om_1', 'att_1', '--bogus'],
+    ['reply', 'lark/oc_1', 'hi', '--bogus'], ['reply', 'lark/oc_1', '--bogus', 'hi'], ['compose', 'gmail-1', '--to', 'a@example.com', '--subject', 'Hi', 'hello', '--bogus'],
+    ['request', 'lark/oc_1', 'to read the launch thread', '--bogus'], ['react', 'lark/oc_1', 'om_1', 'THUMBSUP', '--bogus'], ['unreact', 'lark/oc_1', 'om_1', 'THUMBSUP', '--bogus'],
+    ['resend', 'pr-1', '--bogus'], ['withdraw', 'pr-1', '--bogus'], ['proposals', '--bogus'], ['recall', 'lark/oc_1', 'om_1', '--bogus'], ['status', '--bogus'],
+    ['search', 'words', '--bogus'], ['watches', '--bogus'], ['watch', 'lark/oc_1', '--show', '--bogus'], ['unwatch', 'lark/oc_1', '--bogus'], ['api', 'creds', '--bogus'], ['connect', 'lark', '--bogus'],
+  ];
+  const c0 = FAKE.calls.length;
+  const runs = await Promise.all(ROWS.map((argv) => run(CLI('channels'), argv)));
+  const wrong = runs.map((r, i) => ({ argv: ROWS[i].join(' '), code: r.code, err: r.err.trim().slice(0, 160) })).filter((x, i) => !(x.code === 2 && new RegExp(`^vibespace-channels ${ROWS[i][0]}: refused — "--bogus" is not an option of vibespace-channels ${ROWS[i][0]} \\(`).test(x.err) && /nothing was sent/.test(runs[i].err)));
+  ok(wrong.length === 0 && FAKE.calls.length === c0, `every verb (${new Set(ROWS.map((r) => r[0])).size} of them, ${ROWS.length} forms) refuses an unknown flag BY NAME, exit 2, and the route got 0 calls (got ${FAKE.calls.length - c0})`, wrong);
+  const eq = await run(CLI('channels'), ['reply', 'lark/oc_1', 'hi', '--why=because']);
+  ok(eq.code === 2 && eq.calls.length === 0 && /"--why=because": give --why's value as its own word \(--why <value>\)/.test(eq.err), 'a known flag in the --x=v form is refused, naming the form it takes (nothing sent)', eq.err);
+  const dash = await run(CLI('channels'), ['reply', 'lark/oc_1', '--note-this']);
+  ok(dash.code === 2 && dash.calls.length === 0 && /a text that begins with -- goes by --text-file <path> or --text -/.test(dash.err), 'a TEXT shaped like a flag is refused with the door that carries it', dash.err);
+  const w = await run(CLI('channels'), ['watch', 'lark/oc_1', '--bogus', 'x']);
+  ok(w.code === 2 && w.calls.length === 1 && /unknown flag --bogus/.test(w.err) && /\[unknown-flag\]/.test(w.err), 'watch: its rule flags are the SERVER grammar\'s — its refusal of an unknown flag (code unknown-flag) exits 2 as well', w.err);
+  // every flag a verb READS still passes the check (a call is made: the route answers or not, the tool did not refuse it)
+  const KNOWN = [
+    ['list', '--all'], ['refresh', 'lark/oc_1', '--thread', 'om_1'], ['read', 'lark/oc_1', '--limit', '5', '--since', '1h', '--thread', 'om_1', '--around', 'om_2', '--versions'],
+    ['attachment', 'lark/oc_1', 'om_1', 'att_1', '--out', path.join(ROOT, 'att.bin'), '--force'], ['reply', 'lark/oc_1', 'hi', '--to', 'om_1', '--why', 'w', '--cc', 'a@example.com', '--replaces', 'pr-0', '--in-thread', '--also-in-chat'],
+    ['compose', 'gmail-1', '--to', 'a@example.com', '--subject', 'Hi', 'hello', '--cc', 'b@example.com', '--why', 'w', '--replaces', 'pr-0'], ['react', 'lark/oc_1', 'om_1', 'THUMBSUP', '--why', 'w'],
+    ['withdraw', 'pr-1', '--why', 'w'], ['recall', 'lark/oc_1', 'om_1', '--why', 'w'], ['proposals', '--all'], ['search', 'words', '--account', 'lark', '--limit', '3', '--full'],
+    ['watch', 'lark/oc_1', '--show'], ['api', 'cred-1', 'GET', '/open-apis/x', '--header', 'a:b', '--host', 'open.example', '--why', 'w', '--json', '{}'],
+  ];
+  const k0 = FAKE.calls.length;
+  const kr = await Promise.all(KNOWN.map((argv) => run(CLI('channels'), argv)));
+  const refusedKnown = kr.map((r, i) => ({ argv: KNOWN[i].join(' '), err: r.err.trim().slice(0, 160) })).filter((x) => /is not an option of|give --[a-z-]+'s value as its own word/.test(x.err));
+  ok(refusedKnown.length === 0 && FAKE.calls.length - k0 >= 1, `every flag the verbs read passes the check — no form drew the law's refusal (${KNOWN.length} forms; the route got ${FAKE.calls.length - k0} calls: each verb's own answer, not judged here)`, refusedKnown);
+  // THE CENSUS: every flag the tool's code READS (flag / valueOf / includes / indexOf / an `args[i] ===`) is in a verb's row —
+  // a flag added to a verb without its row would be refused on its first use
+  const chSrc0 = read('data/bin/vibespace-channels');
+  const readFlags = new Set([...chSrc0.matchAll(/(?:flag|valueOf)\('(--[a-z][a-z-]*)'\)|args\.(?:includes|indexOf)\('(--[a-z][a-z-]*)'\)|args\[i\] (?:===|!==) '(--[a-z][a-z-]*)'/g)].map((m) => m[1] || m[2] || m[3]));
+  const rowsSrc = (chSrc0.match(/const CH_TEXT_SPEC = \{[\s\S]*?\n\};/) || [''])[0] + (chSrc0.match(/const CH_VERB_FLAGS = \{[\s\S]*?\n\};/) || [''])[0];
+  const named = new Set([...rowsSrc.matchAll(/'(--[a-z][a-z-]*)'/g)].map((m) => m[1]));
+  const missing = [...readFlags].filter((f) => !named.has(f) && !['--show', '--spec', '--call-timeout'].includes(f));   // watch's own two (its grammar is the server's), the call helper's
+  ok(readFlags.size >= 25 && rowsSrc.length > 500 && missing.length === 0, `CENSUS: every flag the tool's code reads (${readFlags.size}) is named in its verb's row`, missing);
+  // RED CONTROL: the tool without the check — the incident again (exit 0, ONE proposal whose text is the flag's own word)
+  const Mf = mutantCopies('cli-unknown-flag', REPO);
+  const chOff = Mf.write('data/bin/vibespace-channels', editAnchor(chSrc0, '  const u = own ? unknownFlagOf(args.slice(1), own) : null;', '  const u = null;', 'data/bin/vibespace-channels'), 'no-flag-law');
+  const r0 = await run(chOff, ['reply', 'lark/oc_1', '--body-file', bodyFile]);
+  ok(r0.code === 0 && r0.calls.length === 1 && r0.calls[0].body.text === '--body-file', 'RED CONTROL: without the check the incident reproduces — exit 0, ONE proposal whose text is «--body-file» (red under the legs above)', r0.err || JSON.stringify(r0.calls.map((c) => c.body)));
+}
+
+console.log('§3c the plain-text line (agent feedback fb-5c2d190c69, 主开发 r6017): a channel whose row carries text plain, said in ONE line');
+{
+  const MDT = 'The **release** is out\n# Notes';
+  const LINE = 'note: this channel carries text as plain text — the Markdown marks in it (** #) will reach the reader as typed; it is filed as written, and the person approving it sees exactly that';
+  const lines = (o) => o.split('\n').filter((l) => l.startsWith('note: this channel carries text as plain text'));
+  const rp = await run(CLI('channels'), ['reply', 'lark/oc_1', MDT], { mode: 'plain' });
+  ok(rp.code === 0 && rp.calls.length === 1 && rp.calls[0].body.text === MDT && lines(rp.out).length === 1 && lines(rp.out)[0] === LINE, 'reply on a plain-text channel: FILED as written (the text whole) and ONE line names the marks', rp.out + rp.err);
+  const cp = await run(CLI('channels'), ['compose', 'gmail-1', '--to', 'a@example.com', '--subject', 'Hi', MDT], { mode: 'plain' });
+  ok(cp.code === 0 && cp.calls.length === 1 && lines(cp.out).length === 1, 'compose on a plain-text channel: the same one line', cp.out + cp.err);
+  const rq = await run(CLI('channels'), ['reply', 'lark/oc_1', MDT]);
+  ok(rq.code === 0 && lines(rq.out).length === 0, 'a channel whose answer carries no plainText (its row says nothing, or no marks): no line', rq.out);
+  const chSrcP = read('data/bin/vibespace-channels');
+  const Mp = mutantCopies('cli-plain-line', REPO);
+  const chNoLine = Mp.write('data/bin/vibespace-channels', editAnchor(chSrcP, '    plainLine(p);   // r6017: Markdown marks on a channel that carries text plain\n', '', 'data/bin/vibespace-channels'), 'no-plain-line');
+  const r0 = await run(chNoLine, ['reply', 'lark/oc_1', MDT], { mode: 'plain' });
+  ok(r0.code === 0 && lines(r0.out).length === 0, 'RED CONTROL: the reply without its line (the release\'s) says nothing of it — the agent learns nothing', r0.out);
 }
 
 console.log('§4 the doors: --text-file / --text - / --detail-file');

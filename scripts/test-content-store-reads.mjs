@@ -831,8 +831,9 @@ console.log('FB7–FB9 / DS7 / DX7 [the second half] the readers of a held list'
     const sheet = (x) => x.includes("feedbackHeld = !!r && r.code === 'feedback_unread';") && x.includes("(view.size === 0 ? feedbackHeld ? t('VibeSpace cannot read its feedback reports right now") && x.includes('  const heldNow = readHeld();\n  if (!(await ensureLoaded()))');
     ok(sheet(FS2) && !sheet(anchored(FS2, "feedbackHeld = !!r && r.code === 'feedback_unread';", 'feedbackHeld = false;', 'fb10-sheet-today')), 'FB10 (MUST 5) the owner\'s Agent feedback sheet reads the reply that carries the hold and draws its words where «No reports yet» stood (RED: the sheet as it was, the synced rows only)', null);
     ok(SU.includes("r && r.why === 'labels-unread' ? t('the labels you taught could not be read"), 'DX7 the draft\'s toast words labels-unread (its card sentence, zh / ja)', null);
-    const ho = (x) => x.includes("why: 'designs-unread'") && x.indexOf("why: 'designs-unread'") < x.indexOf('const op = AF.handoverOp(row, { from: fromRef, at });');
-    ok(ho(AR) && !ho(anchored(AR, "why: 'designs-unread'", "why: 'designs-unread-today'", 'ho-today')), 'DS7 a design hand-over while the designs list is held is REFUSED, said — never noted, registered nowhere and marked handed (RED: the hand-over as it was)', null);
+    // r6017 (lane bl-mail): the ask's judge refuses an unregistered design under the same code — the hand-over's OWN refusal is pinned by its line
+    const ho = (x) => x.includes("to: cid, why: 'designs-unread'") && x.indexOf("to: cid, why: 'designs-unread'") < x.indexOf('const op = AF.handoverOp(row, { from: fromRef, at });');
+    ok(ho(AR) && !ho(anchored(AR, "to: cid, why: 'designs-unread'", "to: cid, why: 'designs-unread-today'", 'ho-today')), 'DS7 a design hand-over while the designs list is held is REFUSED, said — never noted, registered nowhere and marked handed (RED: the hand-over as it was)', null);
   }
 }
 

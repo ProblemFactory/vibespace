@@ -130,6 +130,52 @@ const CH_TEXT_SPEC = {
 const CH_SPEC = CH_TEXT_SPEC[verb] || null;
 const DOORS = TX && CH_SPEC && CH_SPEC.doors ? TX.takeDoors(args.slice(1), ['text']) : null;
 if (DOORS) args.splice(1, args.length - 1, ...DOORS.argv);   // the door words leave `args`: flag() / valueOf() read the rest as before
+// lane bl-mail (agent feedback fb-a20a009e99, 主开发 r6017) — A FLAG THIS TOOL DOES NOT KNOW IS REFUSED BY NAME, EXIT 2, NOTHING
+// SENT. An agent ran `reply <conv> --body-file <path>`: the flag is no option of reply, so the stray scan read it as no word and
+// the path as the text's place — and chText(2) took args[2], the flag's own eleven characters, as the message: the command
+// ended 0 and a person's approval card held «--body-file». Every verb's flags are named HERE (the text verbs' are
+// CH_TEXT_SPEC's; their doors --text / --text-file left `args` above); a flag-shaped word a verb does not name — anywhere in
+// its words, `--x=v` too — refuses the command before any call. `watch`'s rule flags are its server grammar's
+// (src/channel-watch-spec.js refuses an unknown one by name, code `unknown-flag`: exit 2 in call() as well); `--call-timeout`
+// is the call helper's (cliStart took it out). A text that BEGINS with -- goes by --text-file / --text -.
+const CH_VERB_FLAGS = {
+  list: { bare: ['--all'] },
+  refresh: { valued: ['--thread'] },
+  read: { valued: ['--limit', '--since', '--thread', '--around'], bare: ['--fresh', '--versions'] },
+  attachment: { valued: ['--out'], bare: ['--force'] },
+  resend: {}, proposals: { bare: ['--all'] }, status: {}, watches: {}, unwatch: {}, connect: {},
+  api: { valued: ['--body', '--header', '--host', '--json', '--out', '--timeout', '--why'], bare: ['--wait'] },
+};
+const FLAG_WORD = /^--[A-Za-z][A-Za-z0-9-]*(=[\s\S]*)?$/;
+/** the first flag-shaped word `spec` does not name → { word, name, known (the `--x=v` form of a flag it does name) } | null */
+function unknownFlagOf(argv, spec) {
+  const valued = new Set(spec.valued || []), optional = new Set(spec.optional || []), bare = new Set(spec.bare || []);
+  const known = (f) => valued.has(f) || optional.has(f) || bare.has(f);
+  for (let i = 0; i < argv.length; i++) {
+    const a = String(argv[i]);
+    if (!FLAG_WORD.test(a)) continue;
+    const name = a.split('=')[0];
+    if (a.includes('=')) return { word: a, name, known: known(name) };
+    if (valued.has(a)) { i++; continue; }
+    if (optional.has(a)) { if (argv[i + 1] !== undefined && !String(argv[i + 1]).startsWith('--')) i++; continue; }
+    if (bare.has(a)) continue;
+    return { word: a, name, known: false };
+  }
+  return null;
+}
+{
+  const own = verb === 'watch' ? (args.includes('--show') ? { bare: ['--show'] } : null) : (CH_VERB_FLAGS[verb] || CH_SPEC || (!verb ? CH_VERB_FLAGS.list : null));
+  const u = own ? unknownFlagOf(args.slice(1), own) : null;
+  if (u) {
+    const tool = `vibespace-channels ${verb || 'list'}`;
+    const doors = CH_SPEC && CH_SPEC.doors ? ['--text', '--text-file'] : [];
+    const all = [...(own.valued || []), ...(own.optional || []), ...(own.bare || []), ...doors];
+    console.error(u.known
+      ? `${tool}: refused — ${JSON.stringify(u.word)}: give ${u.name}'s value as its own word (${u.name} <value>) — nothing was sent`
+      : `${tool}: refused — ${JSON.stringify(u.word)} is not an option of ${tool} (${all.length ? `its options: ${all.join(' ')}` : 'it takes no option'}${doors.length ? '; a text that begins with -- goes by --text-file <path> or --text -' : ''}); run vibespace-channels with no arguments for its usage — nothing was sent`);
+    process.exit(TX ? TX.STRAY_EXIT : 2);
+  }
+}
 /** this verb's ONE text (the argument at index `at` — or, at = 'scan', the verb's last named positional as the scan finds
  *  it — or its door); any stray word ⇒ refused, exit 2, nothing sent */
 function chText(at) {
@@ -160,6 +206,7 @@ async function call(method, p, body, cc = {}) {
   if (res._neterr) { console.error('vibespace-channels: server unreachable (' + res._neterr + ')'); process.exit(3); }
   let j = {};
   try { j = await answerOf(res); } catch { }
+  if (j.error && j.code === 'unknown-flag') { console.error(j.error + ' [unknown-flag]'); process.exit(2); }   // r6017: the server's refusal of a flag it does not know (watch's grammar) exits 2 like the CLI's own
   if (j.error) { console.error(j.error + (j.code ? ' [' + j.code + (/^attachments?-/.test(String(j.why || '')) ? ': ' + j.why : '') + ']' : '')); callerRows(j); placementHint(j); process.exit(1); }
   return j;
 }
@@ -392,6 +439,16 @@ function printMentions(p) {
   if (over.length) console.log(`    plain words, past the 50 mentions a message carries: ${over.join(', ')}`);
 }
 /** The replace half of a reply / compose answer, said by name. */
+// lane bl-mail (agent feedback fb-5c2d190c69, 主开发 r6017): a channel whose CAPABILITY ROW carries text plain (the server's
+// `plainText`: Lark, Gmail) and a text holding Markdown marks — they reach the reader as typed. ONE line; the proposal is filed
+// as written (the person approving it sees the text exactly as it will be sent). Never decided here by an adapter's name.
+function plainLine(p) {
+  const marks = p && p.plainText && Array.isArray(p.plainText.marks) ? p.plainText.marks.filter((m) => typeof m === 'string' && m).slice(0, 8) : [];
+  if (!marks.length) return;
+  console.log(p.state === 'sent'
+    ? `note: this channel carries text as plain text — the Markdown marks in it (${marks.join(' ')}) reached the reader as typed`
+    : `note: this channel carries text as plain text — the Markdown marks in it (${marks.join(' ')}) will reach the reader as typed; it is filed as written, and the person approving it sees exactly that`);
+}
 function printReplaced(r) {
   if (!r || !r.replaces) return;
   if (r.replaced) console.log(`replaced — your earlier proposal ${r.replaces} is WITHDRAWN (the user's approval card for it is gone)`);
@@ -664,6 +721,7 @@ const policyWords = (p) => `${p && p.mode === 'direct' ? 'direct' : 'review'}${p
     else if (p.state === 'awaiting-approval') { console.log(`proposed — proposal ${p.id} is awaiting the user's approval (${(p.policy.reasons || []).join(', ') || 'review'}); the receipt arrives in your next turn`); console.log('  the card is in this chat and in Channels › Outbox'); }   // lane chat-proposal-card: WHERE the card is — the agent's prose stopped inventing a place («Channels 里放了一条…»)
     else console.log(`proposal ${p.id}: ${p.state}${p.reason ? ' — ' + p.reason : ''}`);
     console.log('  ' + TX.sentLine(r, text));   // lane cli-one-text-arg: the route's count — a cut is visible here
+    plainLine(p);   // r6017: Markdown marks on a channel that carries text plain
     // lane bl-msg B-9b9c: another reply to the SAME message is open or sent — said by id (yours or another conversation's); the user's cards are linked
     for (const a of Array.isArray(p.also) ? p.also : []) console.log(`  another reply to this message is ${a.state === 'sent' ? 'already sent' : a.state === 'sending' ? 'being sent' : a.state === 'unknown' ? 'sent with its outcome not known' : 'waiting for approval'}: proposal ${a.id} (${a.mine ? 'yours' : a.byUser ? 'drafted by the user' : 'from another conversation'}) — the user sees both cards linked${a.mine && (a.state === 'proposed' || a.state === 'awaiting-approval') ? `; take one back: vibespace-channels withdraw ${a.id}` : ''}`);
     const attLine = attachmentLine(p);
@@ -833,6 +891,7 @@ const policyWords = (p) => `${p && p.mode === 'direct' ? 'direct' : 'review'}${p
     else if (p.state === 'awaiting-approval') { console.log(`proposed — proposal ${p.id} (a NEW message to ${(p.compose && p.compose.to || []).join(', ')}) is awaiting the user's approval (${(p.policy.reasons || []).join(', ') || 'review'}); the receipt arrives in your next turn`); console.log('  the card is in this chat and in Channels › Outbox'); }
     else console.log(`proposal ${p.id}: ${p.state}${p.reason ? ' — ' + p.reason : ''}`);
     console.log('  ' + TX.sentLine(r, text));   // lane cli-one-text-arg: the route's count
+    plainLine(p);   // r6017
     const attLine = attachmentLine(p);
     if (attLine) console.log(attLine);
     printReplaced(r);

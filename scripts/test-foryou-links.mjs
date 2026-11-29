@@ -157,12 +157,16 @@ fs.writeFileSync(path.join(REPOX, 'secret.md'), 'x'); fs.chmodSync(path.join(REP
 fs.symlinkSync(path.join(REPOX, 'nowhere.md'), path.join(REPOX, 'dangle.md'));
 fs.mkdirSync(path.join(REPOX, 'plain-dir')); fs.writeFileSync(path.join(REPOX, 'plain-dir', 'a.txt'), 'a');
 fs.mkdirSync(path.join(REPOX, 'design-dir')); fs.writeFileSync(path.join(REPOX, 'design-dir', 'design.json'), '{}');
+fs.mkdirSync(path.join(REPOX, 'design-unreg')); fs.writeFileSync(path.join(REPOX, 'design-unreg', 'design.json'), '{}');   // r6017: a design folder the registry does NOT hold
 for (let i = 0; i < 9; i++) fs.writeFileSync(path.join(REPOX, `f${i}.md`), String(i));
 const rootRead = (() => { try { fs.readFileSync(path.join(REPOX, 'secret.md')); return true; } catch { return false; } })();
 const PAGES = { byId: (id) => (id === 'pgaaaaaaaaaa' ? { page: { name: 'Live page', path: '/p/pgaaaaaaaaaa' } } : id === 'pgbbbbbbbbbb' ? { gone: true } : null) };
 const sessL = { name: 'asker', cwd: REPOX, host: 'local', _artifacts: {} };
 const sessR = { name: 'remote-asker', cwd: '/remote', host: 'h1', _artifacts: {} };
-REG.configure({ activeSessions: () => new Map([['s1', sessL], ['s2', sessR]]), pages: () => PAGES, log: { log() { }, warn() { } } });
+// lane bl-mail (feedback fb-91f99029f2, 主开发 r6017): the Design registry's own lookup — `find(host, dir)` (src/server/design-engine.js:
+// the same host + folder the Design window opens by) and the hold's words; design-dir is REGISTERED, design-unreg is not
+const DESIGNS = { held: null, rows: new Set([':' + path.join(REPOX, 'design-dir')]), heldWords() { return this.held; }, find(host, dir) { return this.rows.has((host || '') + ':' + dir) ? { host: host || null, dir } : null; } };
+REG.configure({ activeSessions: () => new Map([['s1', sessL], ['s2', sessR]]), pages: () => PAGES, designs: () => DESIGNS, log: { log() { }, warn() { } } });
 const localCalls = [], remoteCalls = [];
 async function serve(statusModule) {
   const todos = new UserTodoManager({ dataDir: fs.mkdtempSync(path.join(TMP, 'todos-')), onChange: () => { }, expirySweepMs: 0 });
@@ -204,6 +208,29 @@ const S = await serve(path.join(REPO, 'src/agent-routes/status.js'));
     ok(b.status === 422 && b.j.code === 'bad-artifact' && lines.length === 1 && lines[0].why === why && re.test(lines[0].error) && /^nothing was filed/.test(b.j.error) && S.count() === n0, `${what} ⇒ the WHOLE ask refused (422), the line names it and the fix, NOTHING filed`, b.j);
   }
   if (rootRead) ok(true, 'an unreadable file: SKIPPED — this account reads a 000 file (root)');
+  // lane bl-mail (feedback fb-91f99029f2, 主开发 r6017): a design OPENS only as a REGISTERED design — the owner pressed the chip of
+  // a folder holding design.json the registry did not hold, and the Design window said «not a registered design». Its own rule:
+  // each must open NOW or nothing is filed. Unregistered ⇒ refused by name with the recipe; the list HELD ⇒ its words
+  {
+    const un = await S.ask({ text: 'Q unregistered design', artifacts: [path.join(REPOX, 'design-unreg')] });
+    const l0 = (un.j.refused || [])[0] || {};
+    ok(un.status === 422 && un.j.code === 'bad-artifact' && l0.why === 'unregistered-design' && new RegExp(`design-unreg: not a registered design on this machine — open it with the design tool first \\(vibespace-design open ${path.join(REPOX, 'design-unreg').replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\), then run vibespace-ask again`).test(l0.error) && S.count() === n0,
+      'fb-91f99029f2: a design folder the registry does NOT hold ⇒ the WHOLE ask refused (422) by name, with the recipe (open it with the design tool first); nothing filed', un.j);
+    DESIGNS.held = 'VibeSpace cannot read its list of designs right now (designs_unread); it reads it again by itself every few minutes';
+    const hd = await S.ask({ text: 'Q held design list', artifacts: [path.join(REPOX, 'design-dir')] });
+    DESIGNS.held = null;
+    const h0 = (hd.j.refused || [])[0] || {};
+    ok(hd.status === 422 && h0.why === 'designs-unread' && /cannot read its list of designs/.test(h0.error) && !/not a registered design/.test(h0.error) && S.count() === n0,
+      'fb-91f99029f2: while the design list is HELD, even a registered design is refused with the hold\'s words — never «not a registered design»', hd.j);
+    // CONTROL: the release's judge (no registry lookup) FILES the unregistered design — the chip the owner pressed
+    const { mutantCopies: mcD } = await import(path.join(REPO, 'scripts/mutant-copy.mjs'));
+    const ARG_SRC = fs.readFileSync(path.join(REPO, 'src/server/artifact-registry.js'), 'utf8');
+    const RELJ = mcD('fyl-design-release', REPO).load('src/server/artifact-registry.js', editAnchor(ARG_SRC, '      if (!de.find(host || null, p)) { bad.push(', '      if (false) { bad.push(', 'src/server/artifact-registry.js'), 'no-registry-lookup');
+    RELJ.configure({ activeSessions: () => new Map([['s1', sessL]]), pages: () => PAGES, designs: () => DESIGNS, log: { log() { }, warn() { } } });
+    const rj = await RELJ.judgeAsk({ session: sessL, items: [path.join(REPOX, 'design-unreg')], fsCall: async (op, q) => runOp(op, q).result });
+    ok(rj.bad.length === 0 && rj.artifacts.length === 1 && rj.artifacts[0].kind === 'design', 'CONTROL: the release\'s judge (no registry lookup) FILES the unregistered design — RED under the leg above', rj);
+    REG.configure({ activeSessions: () => new Map([['s1', sessL], ['s2', sessR]]), pages: () => PAGES, designs: () => DESIGNS, log: { log() { }, warn() { } } });   // the copy's configure set the normalizers' artifact seams: the real registry takes them back
+  }
   const two = await S.ask({ text: 'Q two bad', artifacts: [path.join(REPOX, 'missing.md'), '/p/pgbbbbbbbbbb'] });
   ok(two.status === 422 && (two.j.refused || []).length === 2, 'ONE LINE PER bad attachment');
   const rem = await S.ask({ text: 'Q remote', artifacts: ['/remote/ok.md'] }, 'R');

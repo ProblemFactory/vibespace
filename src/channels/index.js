@@ -231,6 +231,9 @@ const TITLE_MAX = 200;
  *  record stored before that); and what a conversation's TITLE is — a `name`
  *  (a chat) or a mail `subject` (shown through `cleanSubject`). */
 const RENDER_MODES = Object.freeze(['text', 'blocks']);
+// lane bl-mail (fb-5c2d190c69): how a send's text is carried — `plain` (the characters as typed; Markdown marks reach the reader
+// literally) or absent (the row says nothing); src/channel-caps.js plainTextNote reads it
+const SEND_TEXT = Object.freeze(['plain']);
 const TITLE_FORMS = Object.freeze(['name', 'subject']);
 /** lane dc-channels-blocks (C7): the library glyph a touch row of this adapter wears — closed; absent = `chat`. */
 const GLYPHS = Object.freeze(['chat', 'mail', 'robot']);
@@ -467,6 +470,7 @@ function validateCaps(kind, caps, { channelSettings } = {}) {
     }
   }
   if (c.render !== undefined && !RENDER_MODES.includes(c.render)) bad(`caps.render must be one of ${RENDER_MODES.join('|')}`);
+  if (c.sendText !== undefined && c.sendText !== null && !SEND_TEXT.includes(c.sendText)) bad(`caps.sendText must be one of ${SEND_TEXT.join('|')}, or absent (the row says nothing of how its text is carried)`);
   if (c.titleForm !== undefined && !TITLE_FORMS.includes(c.titleForm)) bad(`caps.titleForm must be one of ${TITLE_FORMS.join('|')}`);
   if (c.glyph !== undefined && !GLYPHS.includes(c.glyph)) bad(`caps.glyph must be one of ${GLYPHS.join('|')}`);
   if (c.vendorName !== undefined && !(typeof c.vendorName === 'string' && c.vendorName.trim() && c.vendorName.length <= 40)) bad('caps.vendorName must be a non-empty string of at most 40 characters (the vendor as the card names it)');

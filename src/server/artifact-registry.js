@@ -490,6 +490,16 @@ async function judgeAsk({ session = null, items = [], fsCall = null, remote = nu
           : { item, why, error: `${item}: its ${ASK_MANIFEST} cannot be opened ${where} (${String((e && e.message) || e).slice(0, 160)}) — run vibespace-ask again` });
         continue;
       }
+      // lane bl-mail (feedback fb-91f99029f2, 主开发 r6017): a design OPENS only as a REGISTERED design — the chip opens the Design
+      // window, which answers «not a registered design» for a folder the registry does not hold (src/server/design-engine.js
+      // find: the same host + folder). So it is judged here by the registry's own lookup: unregistered ⇒ refused by name with the
+      // recipe (the design tool opens — and so registers — it), nothing filed; the list HELD ⇒ its words (never «unregistered»);
+      // no Design engine on this server ⇒ it cannot open here, said so
+      const de = deps.designs && deps.designs();
+      const dhw = de && typeof de.heldWords === 'function' ? de.heldWords() : null;
+      if (dhw) { bad.push({ item, why: 'designs-unread', error: `${item}: ${dhw}` }); continue; }
+      if (!de || typeof de.find !== 'function') { bad.push({ item, why: 'no-designs', error: `${item}: a design folder, but designs do not open on this server — attach a file in it instead` }); continue; }
+      if (!de.find(host || null, p)) { bad.push({ item, why: 'unregistered-design', error: `${item}: not a registered design ${where} — open it with the design tool first (vibespace-design open ${p}), then run vibespace-ask again` }); continue; }
       artifacts.push({ kind: 'design', host, path: p, name: AF.baseName(p) });
     } else artifacts.push({ kind: 'file', host, path: p, name: AF.baseName(p) });
   }

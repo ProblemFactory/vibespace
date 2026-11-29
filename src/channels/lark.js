@@ -426,6 +426,9 @@ const caps = Object.freeze({
   // Gmail's bounds (Lark's own per-file ceilings are higher; a picture over 10 MB goes as a file)
   sendAttachments: Object.freeze({ maxCount: 10, maxTotalBytes: 25e6, withText: true, alone: true }),   // lane composer-file-only-send: a file by itself is a message
   sendAttachmentsWhy: null,
+  // lane bl-mail (fb-5c2d190c69): a reply goes as `msg_type: 'text'` — the characters as typed; Markdown marks reach the reader
+  // literally (the agent's answer and the approval card say so; rendering it as a post is an optimization, parked)
+  sendText: 'plain',
   identityMarking: 'unknown',      // UNVERIFIED until one real send's `sender.sender_type` is read (§21 item 3) — treated as `marked`
   identityMarkingWhere: null,
   identityMarkingText: null,

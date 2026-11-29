@@ -615,6 +615,16 @@ export function renderProposalCard(app, p, { compact = false, line = false, onLi
     hw.appendChild(el('span', '', t('The text carries invisible characters that change how it reads ({list}) — each is shown as a mark and is sent as it is', { list: hiddenMarks.join(', ') })));
     card.appendChild(hw);
   }
+  // lane bl-mail (agent feedback fb-5c2d190c69, 主开发 r6017): the channel's CAPABILITY ROW carries this text plain (the view's
+  // `plainText`, never an adapter's name) and the text holds Markdown marks — the person approving it reads that they reach the
+  // recipient as typed; the body above already shows the text exactly as it will be sent (textContent, never rendered)
+  const plainMarks = !reaction && !recall && p.plainText && Array.isArray(p.plainText.marks) ? p.plainText.marks.filter((m) => typeof m === 'string' && m).slice(0, 8) : [];
+  if (plainMarks.length) {
+    const pw = el('div', 'chan-prop-idwarn chan-prop-plainwarn');
+    pw.appendChild(icon('alert', 11));
+    pw.appendChild(el('span', '', t('This channel sends plain text — the Markdown marks in it ({list}) reach the reader as typed', { list: plainMarks.join(' ') })));
+    card.appendChild(pw);
+  }
   if (p.edited && p.originalText && p.originalText !== p.text) {
     const orig = el('details', 'chan-prop-orig');
     orig.appendChild(el('summary', '', t('Original text (before your edit)')));

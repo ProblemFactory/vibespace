@@ -5093,6 +5093,7 @@ export default {
   "Cc": "Cc",
   "Subject": "件名",
   "New message": "新規メッセージ",
+  "This channel sends plain text — the Markdown marks in it ({list}) reach the reader as typed": "このチャネルはプレーンテキストで送信します — 本文の Markdown 記号({list})はそのまま相手に表示されます",
   "The text carries invisible characters that change how it reads ({list}) — each is shown as a mark and is sent as it is": "本文に読み方を変える不可視の文字が含まれています({list}) — それぞれ記号として表示し、そのまま送信されます",
   "This proposal changed since the card was drawn — nothing was sent; read it again, then decide": "カードの表示後にこの提案が変わりました — 何も送信されていません。もう一度読んでから決めてください",
   "the message this reply answers is no longer a stored message of this conversation — nothing was sent": "この返信が答えるメッセージは、もうこの会話に保存されたメッセージではありません — 何も送信されていません",

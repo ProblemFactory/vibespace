@@ -574,6 +574,28 @@ async function chatReadLegs(ENGmod, name) {
         ok(texts(partly).includes('partly sent') && find(partly, 'chan-prop-state-partly').length === 1 && find(partly, 'chan-prop-reason').some((e) => e._cls.has('chan-warn') && /NOT landed: "report\.md"/.test(e.textContent)) && texts(line).includes('partly sent') && !texts(whole).includes('partly sent') && texts(whole).includes('sent'),
           'lark-upload-preflight: a sent proposal whose file did not land reads "partly sent" on the card and the Outbox row (the NOT-landed part in a warning line); a whole send reads "sent"', JSON.stringify(texts(line).slice(0, 4)));
       }
+      // lane bl-mail (agent feedback fb-5c2d190c69, 主开发 r6017): THE PLAIN-TEXT TRUTH ON THE CARD — the view's `plainText` (the
+      // channel's capability row carries text plain and the text holds Markdown marks) draws ONE line naming the marks; the
+      // body stays the text exactly as it will be sent (its characters as typed, never rendered); without it, none; a reaction
+      // draws none. CONTROL: the card without that line (the release's) ⇒ the person approving it reads nothing of it
+      {
+        const MDT = 'The **release** is out\n# Notes';
+        const pc = { id: 'p-pt1', adapterId: 'lark-1', adapterLabel: 'Lark', convId: 'oc_1', key: 'lark-1/oc_1', state: 'awaiting-approval', text: MDT, draftedBy: { kind: 'agent', id: 'agent-1', name: 'Worker' }, canDecide: true, sendAs: 'user', plainText: { marks: ['**', '#'] } };
+        const said = CO.renderProposalCard(app, pc);
+        const quiet = CO.renderProposalCard(app, { ...pc, id: 'p-pt2', plainText: undefined });
+        const react = CO.renderProposalCard(app, { ...pc, id: 'p-pt3', kind: 'reaction', reaction: { op: 'add', key: 'THUMBSUP', msg: 'om_1' } });
+        const lineOf = (c) => find(c, 'chan-prop-plainwarn');
+        const bodyOf = (c) => find(c, 'chan-prop-text')[0];
+        const WORDS = 'This channel sends plain text — the Markdown marks in it (** #) reach the reader as typed';
+        ok(lineOf(said).length === 1 && lineOf(said)[0].textContent.includes(WORDS) && bodyOf(said) && bodyOf(said).textContent.includes('**release**') && bodyOf(said).textContent.includes('# Notes'),
+          'fb-5c2d190c69 (real card): a plain-text channel\'s card says ONE line naming the marks, and its body is the text as it will be sent (the marks as typed)', JSON.stringify({ line: lineOf(said).map((e) => e.textContent), body: bodyOf(said) && bodyOf(said).textContent }));
+        ok(lineOf(quiet).length === 0 && lineOf(react).length === 0, 'fb-5c2d190c69: a view without plainText draws no line; a reaction\'s card draws none');
+        const oSrcP = fs.readFileSync(path.join(REPO, 'src/lib/channel-outbox.js'), 'utf8');
+        const mOutP = path.join(dir, 'channel-outbox-mpt.mjs');
+        await esbuild.build({ stdin: { contents: editAnchor(oSrcP, '    card.appendChild(pw);\n', '', 'src/lib/channel-outbox.js'), resolveDir: path.join(REPO, 'src/lib'), sourcefile: 'channel-outbox.js', loader: 'js' }, bundle: true, format: 'esm', platform: 'node', target: 'es2022', outfile: mOutP, logLevel: 'silent', loader: { '.css': 'empty' }, plugins: [stubBuildVersion] });
+        const COp = await import(mOutP);
+        ok(lineOf(COp.renderProposalCard(app, { ...pc, id: 'p-pt4' })).length === 0, 'fb-5c2d190c69 CONTROL: the card without its line (the release\'s) ⇒ nothing of it is drawn — RED under the leg above');
+      }
       // lane channel-upload-retry (userW inc-mw35tppf-jrvo): a RETRIED upload is said on the card — the file that landed on a
       // later attempt and the file that failed every attempt, in the outcome line (the engine's reason = partsWords; the
       // parts kept through sendParts, `retried` included)
@@ -2433,6 +2455,52 @@ for (const r of copiesCensusR6(MR6.files, MR6.dir, REPO, { minCopies: 5 })) ok(r
 
 // ── §6 lane channel-threads (spec §5.2 / §5.3): the REACTION proposal kind, the account's reaction row, a reply
 //    INTO a thread — PURE tables, then the real engine over the fake adapter through every transition, then controls ──
+
+// ── lane bl-mail (agent feedback fb-5c2d190c69, 主开发 r6017): THE PLAIN-TEXT TRUTH, from the CAPABILITY ROW ──
+//    A channel whose row says `sendText: 'plain'` (Lark, Gmail: the characters as typed) and a text holding Markdown marks: the
+//    proposal's view carries `plainText: {marks}` — the agent's reply answer and the card read it. Driven by the ROW, never by an
+//    adapter's name: the FAKE vendor's row says plain here, Lark's row without its cell says nothing. CONTROL: the release's rows
+//    (no cell) ⇒ the view carries nothing — the judge below reads red there
+{
+  console.log('§P the plain-text truth: the marks from the capability row (fb-5c2d190c69)');
+  const CAPSM = require(path.join(REPO, 'src/channel-caps.js'));
+  const MDT = 'The **release** is out\n# Notes\nrun `make ship`';
+  const T = [
+    ['plain words, a list\n- one\n- two\n> a quote, 5 * 3', []],
+    [MDT, ['**', '`', '#']],
+    ['__b__ ~~s~~ ```\ncode\n``` [docs](https://example.com/x)', ['__', '~~', '```', '[text](url)']],
+    ['#hashtag and a #3 issue', []],
+  ];
+  const badT = T.filter(([x, want]) => JSON.stringify(CAPSM.markdownMarksOf(x)) !== JSON.stringify(want)).map(([x]) => ({ x, got: CAPSM.markdownMarksOf(x) }));
+  ok(badT.length === 0, `PURE markdownMarksOf: ${T.length} texts → their marks, each once, in order (none for plain words, a list, a quote, a lone *, a #hashtag)`, badT);
+  const larkMod = require(path.join(REPO, 'src/channels/lark.js')), gmailMod = require(path.join(REPO, 'src/channels/gmail.js')), slackMod = require(path.join(REPO, 'src/channels/slack.js'));
+  const base0 = fake.makeFakeAdapter({ kind: 'fake-poll', receive: 'poll', sendAs: ['user'] });
+  const { sendText: _drop, ...larkNoCell } = larkMod.caps;
+  ok(larkMod.caps.sendText === 'plain' && gmailMod.caps.sendText === 'plain' && slackMod.caps.sendText === undefined && base0.caps.sendText === undefined,
+    'the rows: Lark (msg_type text) and Gmail (text/plain) say their text goes plain; Slack (its own mrkdwn) and the fake vendor say nothing', JSON.stringify([larkMod.caps.sendText, gmailMod.caps.sendText, slackMod.caps.sendText, base0.caps.sendText]));
+  ok(JSON.stringify(CAPSM.plainTextNote(larkMod.caps, MDT)) === '{"marks":["**","`","#"]}' && CAPSM.plainTextNote(larkMod.caps, 'plain words') === null && CAPSM.plainTextNote(larkNoCell, MDT) === null && JSON.stringify(CAPSM.plainTextNote({ ...base0.caps, sendText: 'plain' }, MDT)) === '{"marks":["**","`","#"]}',
+    'plainTextNote follows the ROW: Lark\'s row + marks ⇒ the marks; plain words ⇒ none; Lark\'s row WITHOUT its cell ⇒ none (never the name); a fake vendor whose row says plain ⇒ the marks');
+  // the registry's own road (the one the engine's adapters take): a row whose sendText is not `plain` is refused by name
+  let badCell = null; try { CH.createChannelRegistry().register({ ...base0, caps: { ...base0.caps, sendText: 'markdown' } }); } catch (e) { badCell = e.message; }
+  let okCell = 'not run'; try { CH.createChannelRegistry().register({ ...base0, caps: { ...base0.caps, sendText: 'plain' } }); okCell = null; } catch (e) { okCell = e.message; }
+  ok(/caps\.sendText must be one of plain/.test(badCell || '') && okCell === null, 'the registry\'s validator: sendText is `plain` or absent — any other value refuses the adapter by name', { badCell, okCell });
+  const rowReg = (caps) => { const registry = CH.createChannelRegistry(); registry.register({ ...base0, caps }); return registry; };
+  const viewOf = async (caps, name) => {
+    const W = mkEngine({ name, registry: rowReg(caps) }); await prime(W.eng);
+    const pm = await W.eng.propose({ kind: 'user' }, A, C, { text: MDT });
+    const pp = await W.eng.propose({ kind: 'user' }, A, C, { text: 'plain words only' });
+    await W.eng.setAssignment(A, C, { principal: { kind: 'agent', id: 'agent-1', name: 'Worker' }, mode: 'all', authority: 'draft' });
+    const pa = await W.eng.propose(AGENT, A, C, { text: MDT });
+    const list = W.eng.outboxView().proposals;
+    return { owner: list.find((x) => pm.proposal && x.id === pm.proposal.id) || null, plain: list.find((x) => pp.proposal && x.id === pp.proposal.id) || null, agentAnswer: pa && pa.proposal ? pa.proposal : pa };
+  };
+  const V = await viewOf({ ...base0.caps, sendText: 'plain' }, 'fb-plain-row');
+  const marksOf = (v) => JSON.stringify(v && v.plainText ? v.plainText.marks : null);
+  ok(marksOf(V.owner) === '["**","`","#"]' && marksOf(V.agentAnswer) === '["**","`","#"]' && V.plain && !V.plain.plainText,
+    'a real engine: on a row that says plain, the owner\'s view AND the agent\'s propose answer carry the marks; plain words carry none', JSON.stringify({ owner: marksOf(V.owner), agent: marksOf(V.agentAnswer), plain: V.plain && V.plain.plainText }));
+  const R = await viewOf(base0.caps, 'fb-release-row');
+  ok(!(R.owner && R.owner.plainText) && !(R.agentAnswer && R.agentAnswer.plainText), 'CONTROL: the release\'s row (no sendText cell) ⇒ the view says nothing — the leg above reads RED there');
+}
 
 console.log(fail ? `\nFAILED (${pass} passed, ${fail} failed)` : `\nALL PASS (${pass})`);
 process.exit(fail ? 1 : 0);

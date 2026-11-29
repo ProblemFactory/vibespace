@@ -397,6 +397,10 @@ the text is REFUSED by name (exit 2, the first stray word quoted, nothing sent).
 `sent: N characters` — the route's count: check it against what you meant. `react` / `unreact` / `withdraw` / `search`
 refuse a stray word too (a `--why` or a query whose quote closed early) — give each value as ONE argument.
 
+A flag the verb does not know is REFUSED by name, on every verb (exit 2, nothing sent): `reply <conv> --body-file <path>`
+once proposed the eleven characters `--body-file` as the message. A text that begins with `--` goes by `--text-file` /
+`--text -`; a value goes as its own word (`--why "…"`, never `--why=…`).
+
 ## Replying (READ THIS)
 
 - `reply` creates a PROPOSAL. It prints the policy verdict: `sends directly`
@@ -407,6 +411,11 @@ refuse a stray word too (a `--why` or a query whose quote closed early) — give
   configured working hours. An
   assignment that gave you only `draft` authority also forces approval.
 - The user may EDIT your text before sending, or REJECT it with a reason.
+- PLAIN TEXT: Lark and Gmail carry a message's text as PLAIN TEXT — Markdown marks (`**bold**`, `# heading`,
+  `` `code` ``, `[text](url)`, `~~strike~~`) reach the reader exactly as typed. When your text holds them, `reply` /
+  `compose` say so in one line (`note: this channel carries text as plain text — …`); the proposal is still filed as
+  written, and the user's approval card shows the text exactly as it will be sent, with the same note. On these
+  channels write plain sentences. (It follows the channel's capability row, `sendText: plain`.)
   A proposal nobody decides on EXPIRES after 24 h.
 - Changed your mind? `withdraw <proposalId>` takes back a proposal of YOURS
   while it still awaits the user (their approval card disappears); `reply …

@@ -5094,6 +5094,7 @@ export default {
   "Cc": "抄送",
   "Subject": "主题",
   "New message": "新消息",
+  "This channel sends plain text — the Markdown marks in it ({list}) reach the reader as typed": "此渠道以纯文本发送——其中的 Markdown 标记({list})会按原样显示给对方",
   "The text carries invisible characters that change how it reads ({list}) — each is shown as a mark and is sent as it is": "正文含有会改变阅读顺序的不可见字符({list})——每个都显示为一个标记，并会原样发送",
   "This proposal changed since the card was drawn — nothing was sent; read it again, then decide": "这条提议在卡片显示之后发生了变化——没有发送任何内容；请重新阅读后再决定",
   "the message this reply answers is no longer a stored message of this conversation — nothing was sent": "这条回复所回应的消息已不再是本会话中存储的消息——没有发送任何内容",

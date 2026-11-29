@@ -75,7 +75,8 @@ const kind = noticeIdx >= 0 ? (rawArgs.splice(noticeIdx, 1), 'notice') : undefin
 // --artifact <path|/p/id>… (lane foryou-attachments, owner 2026-10-09): what you want the user to OPEN from this item —
 // vibespace-msg's hand-over grammar: every argument after the flag until the next flag (only the first while the question
 // is still to come); a path absolute against this shell's cwd, a /p/<id> page link as is. The server checks that each one
-// OPENS (a readable file, a design folder, a published page; ≤ 8) — any that would not ⇒ NOTHING is filed (exit 2).
+// OPENS (a readable file, a REGISTERED design folder — r6017, fb-91f99029f2 —, a published page; ≤ 8) — any that would not ⇒ NOTHING
+// is filed (exit 2).
 const artifacts = [];
 for (let i = rawArgs.indexOf('--artifact'); i >= 0; i = rawArgs.indexOf('--artifact')) {
   const textIn = rawArgs.slice(0, i).some((a) => !a.startsWith('-'));
@@ -88,7 +89,7 @@ const USAGE = [
   '  vibespace-ask "question or decision needed" [--detail "context, options, your recommendation (up to 8000 chars)"] [--urgency low|normal|high|urgent] [--options "A|B|C"] [--grant browser:<profile>] [--notice] [--artifact <path|/p/id>…]',
   '      --artifact = up to 8 things the user should OPEN from the item (a file you want reviewed, a design folder, a published /p/<id> page) —',
   '                   chips under the question, one press opens each; every path after the flag until the next flag, relative to this shell\'s cwd.',
-  '                   Each must open NOW (exists, readable, a design holds design.json, a page is published) or NOTHING is filed (exit 2) —',
+  '                   Each must open NOW (exists, readable, a design is REGISTERED — vibespace-design open <dir> first —, a page is published) or NOTHING is filed (exit 2) —',
   '                   fix the named attachment and run vibespace-ask again. Paths and links written in the question / --detail are clickable too',
   '      --options = up to 6 one-click answers (≤40 chars each) — the user\'s reply is then exactly one label (each shows as «Reply: <label>»: a reply, never an action)',
   '      --grant browser:<label|id> = you need a browser profile «Who can use it» keeps from you: the item carries the real grant button — one press',

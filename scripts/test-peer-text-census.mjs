@@ -950,6 +950,17 @@ const PRINTS = {
     'x.error': 'judged:msgName — the hand-over refusal sentence (our words around the caller\'s own path and a conversation id)',
   }),
   ...rows('data/bin/vibespace-channels', {
+    // lane bl-mail (agent feedback fb-a20a009e99, 主开发 r6017): THE FLAG LAW's refusal — the agent's OWN typed word (the flag it
+    // gave, and the name before its `=`) quoted back, around the verb's own flag table (CH_VERB_FLAGS / CH_TEXT_SPEC)
+    'JSON.stringify(u.word)': `${O}:the flag word the agent itself typed, quoted back in the refusal`,
+    'u.word': `${O}:the same typed word`, 'u.name': `${O}:the name part (before its =) of the word the agent typed`,
+    'u.known': `${V}:whether the verb's own table names that flag (a boolean)`,
+    'CH_VERB_FLAGS.list': `${V}:the list verb's own flag row (this file's table)`,
+    'own.valued': `${V}:the verb's own flag row (CH_VERB_FLAGS / CH_TEXT_SPEC — this file's words)`, 'own.optional': `${V}:the same`, 'own.bare': `${V}:the same`,
+    'spec.valued': `${V}:the same row, inside unknownFlagOf`, 'spec.optional': `${V}:the same`, 'spec.bare': `${V}:the same`,
+    // fb-5c2d190c69: the plain-text line — the Markdown marks the SERVER found, each one of a fixed list (src/channel-caps.js MD_MARKS)
+    'p.plainText': `${V}:the server's plain-text fact (proposalView: the capability row says plain + marks found)`,
+    'p.plainText.marks': `${V}:the marks found — fixed strings of src/channel-caps.js MD_MARKS, never the text`, 'marks': `${V}:the same marks`,
     // B-f276 family unit 2, the reader table (r3230): mounts.json held — the creds answer's hold words (src/mounts.js unreadWords)
     'r.mountsHeld': `${V}:the mounts' hold words (src/mounts.js unreadWords: our sentence around the store's file name and its code)`,
     // lane lg-store-writes (B-15ac): the close helper's sentence (src/fd-close.js closeFailedWords — our words around the site's name and an errno)
@@ -1335,7 +1346,7 @@ console.log('§2 the census (grep-derived over the tracked tree)');
   }
   // verify r3 F1: the heads are everything that writes a stream; a stream used otherwise is red; a print helper is a head
   ok(fz.misuse.length === 0, 'no CLI uses a stream other than by a direct print call (no alias / bind / apply / destructured console, no code from a string; r4 F3: no globalThis, no bare / indexed process, no createWriteStream, no fs-writer alias, no stream-reaching builtin), no anonymous function prints its own parameter, and (r3 F5) no CLI requires a module of its own', fz.misuse);
-  eq(fz.helpers.sort(), ['data/bin/vibespace-channels :: printProposal(', 'data/bin/vibespace-channels :: printReplaced(', 'data/bin/vibespace-channels :: said(', 'data/bin/vibespace-channels :: showInlineReceipt(', 'data/bin/vibespace-job :: printJob(', 'data/bin/vibespace-job :: readArg(', 'data/bin/vibespace-msg :: oneText(', 'data/bin/vibespace-msg :: refused(', 'data/bin/vibespace-task :: fmtBacklog(', 'data/bin/vibespace-task :: oneText(', 'data/bin/vibespace-task :: printItem(', 'data/bin/vibespace-task :: printNudge(', 'data/bin/vibespace-task :: printPriorityUnrecorded(', 'src/cli-call.js :: cliStart('], 'the print HELPERS the tree has (a named function printing one of its own parameters bare — r4 F4: or a CHAIN on one) — their calls are walked like a print');
+  eq(fz.helpers.sort(), ['data/bin/vibespace-channels :: plainLine(', 'data/bin/vibespace-channels :: printProposal(', 'data/bin/vibespace-channels :: printReplaced(', 'data/bin/vibespace-channels :: said(', 'data/bin/vibespace-channels :: showInlineReceipt(', 'data/bin/vibespace-job :: printJob(', 'data/bin/vibespace-job :: readArg(', 'data/bin/vibespace-msg :: oneText(', 'data/bin/vibespace-msg :: refused(', 'data/bin/vibespace-task :: fmtBacklog(', 'data/bin/vibespace-task :: oneText(', 'data/bin/vibespace-task :: printItem(', 'data/bin/vibespace-task :: printNudge(', 'data/bin/vibespace-task :: printPriorityUnrecorded(', 'src/cli-call.js :: cliStart('], 'the print HELPERS the tree has (a named function printing one of its own parameters bare — r4 F4: or a CHAIN on one) — their calls are walked like a print');
   const plantBad = (file, code) => fences((f) => (f === file ? read(f) + '\n' + code + '\n' : read(f)), files).misuse;
   for (const [i, w] of CONSOLE_WRITERS.filter((x) => x !== 'log' && x !== 'error').entries()) eq(plantCli('data/bin/vibespace-msg', `const r0 = {};\nconsole.${w}(${w === 'assert' ? 'false, ' : ''}r0.peer.words${i});`), [`data/bin/vibespace-msg :: r0.peer.words${i}`], `CONTROL (r3): console.${w} is a print — its chain is caught by name (green on r2's two-spelling set)`);
   eq(plantCli('data/bin/vibespace-msg', 'const r0 = {};\nrequire("fs").writeSync(1, r0.peer.blob);'), ['data/bin/vibespace-msg :: r0.peer.blob'], 'CONTROL (r3): fs.writeSync(1, …) is a print');

@@ -766,6 +766,30 @@ function identityWarning(caps) {
 }
 
 /**
+ * HOW A SEND'S TEXT IS CARRIED (lane bl-mail, agent feedback fb-5c2d190c69, 主开发 r6017) — the capability row's `sendText`:
+ * `plain` = the vendor shows the characters as typed (Lark's msg_type text, Gmail's text/plain), so Markdown marks reach the
+ * reader literally; absent = the row says nothing (no note). Rendering Markdown there is NOT done (an optimization, parked).
+ * `markdownMarksOf(text)` → the marks a reader would see as typed — bold `**` / `__`, strike `~~`, a code fence ```, inline
+ * code `, a heading `#` at a line's start, a `[text](url)` link — each once, in that order (a list's `- ` and a quote's `> `
+ * read the same as plain text: not counted). `plainTextNote(caps, text)` → `{marks}` when the ROW says plain and the text
+ * holds any, else null: driven by the row, never by an adapter's name. The agent's reply / compose answer and the approval
+ * card both say it (the proposal is still filed: the person approving it sees the text exactly as it will be sent).
+ */
+const MD_MARKS = Object.freeze([
+  ['**', /\*\*[^*\n]+\*\*/], ['__', /__[^_\n]+__/], ['~~', /~~[^~\n]+~~/], ['```', /^```/m], ['`', /`[^`\n]+`/],
+  ['#', /^#{1,6}[ \t]+\S/m], ['[text](url)', /\[[^\]\n]+\]\([^)\s]+\)/],
+]);
+function markdownMarksOf(text) {
+  const s = String(text == null ? '' : text);
+  return MD_MARKS.filter(([, re]) => re.test(s)).map(([m]) => m);
+}
+function plainTextNote(caps, text) {
+  if (!caps || caps.sendText !== 'plain') return null;
+  const marks = markdownMarksOf(text);
+  return marks.length ? { marks } : null;
+}
+
+/**
  * WHY SENDING IS NOT OFFERED, in words (P4). The `why` is the adapter's own
  * reason (§4's enum plus `send-scope-not-granted`, the P4 state where the
  * platform can send but the held consent lacks the send permission — the
@@ -1650,6 +1674,7 @@ module.exports = {
   laneState, scanState, convCapsState, offers, authState, recallRowOf,
   SIGNIN_CAUSES, signinDeadOf, signinCauseOf, signinView, signinCauseText, signinLineText, stallSpanOf, STALL_WITNESSES, stallWitnessOf, signinStallOf,   // lane channel-reauth-visible; stallSpanOf …: lane lark-refresh-stall
   identityWarning, identityWarningText, freshnessClaim, freshnessText, humanAge,
+  markdownMarksOf, plainTextNote,   // lane bl-mail (fb-5c2d190c69): how a send's text is carried
   // 2026-09-26: the per-conversation cadence, the override choices, the vendor budget + push remedies
   TIER_DEFAULTS, COLD_MAX_SEC, REFRESH_CHOICES, validRefresh, pollTier, tierUntil, cadenceFor, budgetText, learnedBudgetText, passStateText, firstReadText, pushUnavailableText,
   authWhyText, laneWhyText, errorCodeText, deliveryLaneText, scanSourceText, wakeRefusalText,

@@ -178,6 +178,9 @@ function create(engineCtx) {
       ...(also ? { also } : {}),   // lane bl-msg B-9b9c: the other replies to this message, resolved now
       ...(!restHeldBy(p) && !p.attachmentsGoneAt && restOf(p).length ? { restLeft: restOf(p).length } : {}),   // lane bl-msg B-da74: «Send the rest» is offered
       adapterLabel: rec ? (rec.label || rec.id) : p.adapterId, identityWarning: c ? caps.identityWarning(c) : null, ttlAt, canDecide: p.state === 'awaiting-approval',
+      // lane bl-mail (fb-5c2d190c69, 主开发 r6017): a channel whose ROW says its text goes plain, and a text holding Markdown marks —
+      // the marks, for the agent's answer and the approval card (they reach the reader as typed); never by an adapter's name
+      ...(() => { const pt = c && !reactionKind && !recallKind ? caps.plainTextNote(c, p.text) : null; return pt ? { plainText: pt } : {}; })(),
       convKind: (p.key && store.index.live()[p.key] && store.index.live()[p.key].kind) || null,
       // lane lark-upload-preflight: an awaiting card whose files this account cannot carry WARNS on the chip and its
       // Approve says "Send without the file" (the digest covers it — a card drawn before the change approves nothing)
