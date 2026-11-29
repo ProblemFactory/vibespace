@@ -85,10 +85,10 @@ console.log('③ THE SPAWN — the real create handler: this machine\'s dtach an
   // a paired machine on the dial road, as test-session-spawn-line drives it: the device's hello, the bridge, the agent's folder
   const HOST = { id: 'dial-fc1', name: 'fc one', deviceId: 'fc1', transport: 'dial' };
   const helloDm = { helloInfo: () => ({ nicePath: '/usr/bin/nice', platform: 'linux' }) };
-  async function createWith({ mode = 'chat', backend = 'claude', want, verdict = 'SAME', hostId = null, pipe = false, mod = wsCreate }) {
+  async function createWith({ mode = 'chat', backend = 'claude', want, verdict = 'SAME', hostId = null, pipe = false, mod = wsCreate, resume = null, extra = {} }) {
     const active = new Map(), noop = () => undefined, spawned = [], sent = [], asked = [], capsAsked = [], pipes = [], metas = [];
     const accounts = { _state: { accounts: [], defaultAccountId: null }, resolveForSpawn: () => null, get: () => null, poolMembership: () => [], poolCurrent: () => null,
-      ckptCaps: () => { capsAsked.push(1); return { cli: '2.1.322', verdict, from: verdict ? 'fixture' : null }; }, askCkptMeasure: () => { asked.push(1); } };   // the store's two methods, in its answers' shape
+      ckptCaps: () => { capsAsked.push(1); return { cli: '2.1.322', verdict, from: verdict ? 'fixture' : null, resume }; }, askCkptMeasure: () => { asked.push(1); } };   // the store's two methods, in its answers' shape
     const hosts = hostId
       ? new Proxy({ get: (hid) => (hid === HOST.id ? HOST : null), connectedDevice: () => helloDm }, { get: (t, k) => (k in t ? t[k] : (typeof k === 'string' ? () => undefined : undefined)) })
       : pipe ? { device: async () => ({ openPipeSession: async (spec) => { pipes.push(spec); return { pid: 4343, write() { }, kill() { } }; } }) } : null;
@@ -106,7 +106,7 @@ console.log('③ THE SPAWN — the real create handler: this machine\'s dtach an
     }, { get: (t, k) => (k in t ? t[k] : (typeof k === 'string' && /^[a-z]/.test(k) ? noop : undefined)) });
     const handler = mod.createWsCreateHandler({ ctx, agentEnv: () => ({ PATH: '/usr/bin:/bin', HOME: os.homedir() }), crashLoopRef: { map: new Map() }, noConvoRef: { map: new Map() },
       execFileAsync: async () => ({ stdout: '', stderr: '' }), pickCodexThreadCandidate: () => null, getSessionKey: (s) => `${s.backend}:${s.backendSessionId}`, normalizeComparablePath: (p) => p });
-    await handler({ readyState: 1, send: (t) => sent.push(JSON.parse(t)) }, { type: 'create', mode, backend, cwd: CWD, reqId: 'r1', ...(want !== undefined ? { fileCheckpoints: want } : {}), ...(hostId ? { hostId } : {}) }, new Set());
+    await handler({ readyState: 1, send: (t) => sent.push(JSON.parse(t)) }, { type: 'create', mode, backend, cwd: CWD, reqId: 'r1', ...(want !== undefined ? { fileCheckpoints: want } : {}), ...(hostId ? { hostId } : {}), ...extra }, new Set());
     const [id, s] = [...active.entries()][0] || [];
     let dialCfg = null; if (hostId && id) { try { dialCfg = fs.readFileSync(path.join(DIAL, 'session-' + id + '.json'), 'utf8'); } catch { dialCfg = null; } }
     const sp = spawned.find((x) => x.cmd === '/stub/dtach') || spawned[0] || null;
@@ -135,7 +135,8 @@ console.log('③ THE SPAWN — the real create handler: this machine\'s dtach an
   const CREATED = "            fileCheckpoints: session._fileCheckpoints === true,   // B-437e U1 (r5839 (1)): the creator's window learns its files fact\n";
   // ONE red copy of the create for this section's two reds (each reads only its own effect): the created frame's line gone, a
   // paired start judged by this hub's record
-  const NOC = M.load('src/ws-create.js', anchored(anchored(SRCW, CREATED, '', 'the created frame\'s files fact'), 'const ckptCaps = ckptWant && !data.hostId && accounts', 'const ckptCaps = ckptWant && accounts', 'a paired start judged by this hub'), 'ws-create-reds');
+  const NOC = M.load('src/ws-create.js', anchored(anchored(anchored(SRCW, CREATED, '', 'the created frame\'s files fact'), 'const ckptCaps = ckptWant && !data.hostId && accounts', 'const ckptCaps = ckptWant && accounts', 'a paired start judged by this hub'),
+    " data._ckptFacts = { ...f0, firstAt: Number(ch.firstAt) };", ' { }', 'U1b: the chain\'s facts line'), 'ws-create-reds');
   const r1 = await createWith({ want: true, mod: NOC });
   ok(r1.spawns >= 1 && !!r1.created && !('fileCheckpoints' in r1.created), 'RED CONTROL: a create whose «created» frame drops that line leaves the creator\'s window without its files fact — the leg above is red on it', r1.created && Object.keys(r1.created));
   // BOTH TRANSPORTS of this machine: the R6 daemon pipe (agentd.localPipeSessions) hands the CLI the same one env list
@@ -155,13 +156,31 @@ console.log('③ THE SPAWN — the real create handler: this machine\'s dtach an
   const iRemote = SRCW.indexOf("if (typeof SP.statusline === 'function' && sessionMode === 'terminal' && data.hostId)");
   ok(iList > 0 && iPlan > iList && iPush > iPlan && iRemote > iPush && SRCW.split('ckptPlan.env').length === 3 && SRCW.split(CKPT_SWITCH).length === 1,
     'the variable is pushed ONLY into the spawn\'s one env list, right where it is made — above every remote branch (both transports read it) — and ws-create never spells the variable itself', { iList, iPlan, iPush, iRemote });
+  // U1b (r6144 / r6148): a RESUMED conversation notes this start in its chain — an installed stand-in store holds its earlier start
+  const CHM = require(path.join(REPO, 'src/server/file-checkpoint-chains.js'));
+  const RID = '0e2e0000-0000-4000-8000-000000000401', T1 = Date.now() - 3600e3;
+  const chW = { writes: [], dirty: (f, o) => { chW.writes.push(o); } };
+  const chainStore = () => CHM.install({ dataDir: scratchDir('fc-chain-create'), writer: chW, readFile: async () => J({ v: 1, chains: { [`claude:${RID}`]: { firstAt: T1, lastAt: T1 + 60e3, lastOn: true, keeps: true } } }), log: () => { } });
+  try {
+    await chainStore().read;
+    const rk = await createWith({ want: true, resume: 'RESUME-KEEPS', extra: { resume: true, resumeId: RID } });
+    ok(rk.spawns >= 1 && !!rk.session && rk.carried && rk.session._fileCheckpointsFacts.firstAt === T1 && rk.session._fileCheckpointsFacts.resume === 'RESUME-KEEPS',
+      'U1b: a RESUMED conversation on a build measured RESUME-KEEPS: its start continues the chain — the session\'s facts keep the chain\'s first start (the door may judge by it)', { facts: rk.session && rk.session._fileCheckpointsFacts, errors: rk.errors });
+    await chainStore().read;
+    const ru = await createWith({ want: true, resume: null, extra: { resume: true, resumeId: RID } });
+    ok(ru.spawns >= 1 && !!ru.session && ru.session._fileCheckpointsFacts.firstAt === undefined && ru.session._fileCheckpointsFacts.resume === null,
+      'U1b: the same resume on a build NOT measured RESUME-KEEPS: no first start kept — its facts are U1\'s byte for byte (r6144 (e)), and its start cuts the chain', { facts: ru.session && ru.session._fileCheckpointsFacts });
+    await chainStore().read;
+    const rr = await createWith({ want: true, resume: 'RESUME-KEEPS', extra: { resume: true, resumeId: RID }, mod: NOC });
+    ok(rr.spawns >= 1 && !!rr.session && rr.session._fileCheckpointsFacts.firstAt === undefined, 'RED CONTROL: a create without the chain\'s facts line keeps no first start on a KEEPS build — the first U1b leg is red on it', rr.session && rr.session._fileCheckpointsFacts);
+  } finally { CHM.install(null); }
 }
 
 console.log('④ the facts across a hub restart');
 {
   const f = FC.factsOf(FC.checkpointsPlan({ want: true, filesSwitch: CKPT_SWITCH, mode: 'chat', verdict: 'SAME' }), { now: 1795800000000, version: '2.1.322' });
   const back = FC.factsFromMeta(JSON.parse(J(f)));
-  ok(J(back) === J(f) && back.on === true && back.at === 1795800000000, 'the meta keeps the start\'s facts whole (on, at, the build)', back);
+  ok(J(back) === J({ ...f, firstAt: null, cut: false }) && back.on === true && back.at === 1795800000000, 'the meta keeps the start\'s facts whole (on, at, the build; U1b: its resume verdict, and no chain read back ⇒ firstAt null, cut false)', back);
   ok(FC.factsFromMeta(null) === null && FC.factsFromMeta('on') === null && FC.factsFromMeta({ on: 'yes' }) === null && FC.factsFromMeta({ why: 'made-up' }) === null && FC.factsFromMeta({ on: false, why: 'unmeasured' }).why === 'unmeasured',
     'a missing or malformed meta value is NO fact (off); a known why is kept');
   const BR = fs.readFileSync(path.join(REPO, 'src/server/boot-restore.js'), 'utf8');
@@ -181,10 +200,10 @@ console.log('⑤ before-switch — judged by the hub before anything is asked of
     'a message older than the start ⇒ before-switch (cannot); at or after it ⇒ judged by the CLI as before; a message with no time ⇒ the CLI\'s own dry run decides');
   const D = fs.readFileSync(path.join(REPO, 'src/server/rewind-files-door.js'), 'utf8');
   const conf = D.slice(D.indexOf('async function filesConfirmOf('), D.indexOf('async function pressFiles('));
-  const iB = conf.indexOf("if (F.beforeSwitch(f.msg, session._fileCheckpointsFacts)) return { ...plain, said: 'before-switch', from: session._fileCheckpointsFacts.at };"), iJ = conf.indexOf('const j = await judgeOf(session, f, { hosts, stat, dryMs });');
+  const iB = conf.indexOf("if (F.beforeSwitch(f.msg, session._fileCheckpointsFacts)) return { ...plain, said: F.spansRestarts(session._fileCheckpointsFacts) ? 'before-chain' : 'before-switch', from: F.filesFrom(session._fileCheckpointsFacts) };"), iJ = conf.indexOf('const j = await judgeOf(session, f, { hosts, stat, dryMs });');
   const press = D.slice(D.indexOf('async function pressFiles('));
-  const pB = press.indexOf("if (F.beforeSwitch(f.msg, session._fileCheckpointsFacts)) return { ok: false, reason: 'before-switch'"), pK = press.indexOf('await KD.') , pA = press.indexOf('askCli(');
-  ok(iB > 0 && iJ > iB && pB > 0 && (pK < 0 || pK > pB) && (pA < 0 || pA > pB), 'the confirm says before-switch BEFORE its dry run asks the CLI, and the press refuses it BEFORE anything is kept or asked', { iB, iJ, pB, pK, pA });
+  const pB = press.indexOf("if (F.beforeSwitch(f.msg, session._fileCheckpointsFacts)) { const why = F.spansRestarts(session._fileCheckpointsFacts) ? 'before-chain' : 'before-switch'; return { ok: false, reason: why"), pK = press.indexOf('await KD.') , pA = press.indexOf('askCli(');
+  ok(iB > 0 && iJ > iB && pB > 0 && (pK < 0 || pK > pB) && (pA < 0 || pA > pB), 'the confirm says before-switch (U1b: or before-chain, by filesFrom) BEFORE its dry run asks the CLI, and the press refuses it BEFORE anything is kept or asked', { iB, iJ, pB, pK, pA });
 }
 
 console.log('⑥ THE HUB\'S OWN CHECK of an unmeasured build — the real self-measure over the real store, a stand-in child');
@@ -536,6 +555,77 @@ console.log('⑪ U1b (r6144 (a)): the hub\'s own check measures the resume WITH 
   for (const am of [amK, amP]) am.noteCliVersion('2.1.405 (Claude Code)', { path: '/opt/claude', cmd: '/opt/claude', sha256: SHA, identity: 'i-405' });
   ok(amK.ckptCaps().resume === 'RESUME-KEEPS' && amK.ckptCaps().from === 'fixture' && amP.ckptCaps().resume === null && amP.ckptCaps().verdict === 'SAME',
     '⑪ the shipped fixture: a record\'s resume is the store\'s for that version; a pair-only record reads no resume (today\'s words)', { k: amK.ckptCaps(), p: amP.ckptCaps() });
+}
+
+console.log('⑫ U1b THE CHAIN (r6144 / r6148): the store a conversation, its laws, its notes, the door\'s one judge');
+{
+  const CH = require(path.join(REPO, 'src/server/file-checkpoint-chains.js'));
+  const LC = require(path.join(REPO, 'src/claude-lock-capture.js'));
+  const T0 = 1795900000000;
+  // (a) the chain's rule, PURE
+  const n1 = CH.nextChain(null, { on: true, at: T0, keeps: true }), n2 = CH.nextChain(n1, { on: true, at: T0 + 10, keeps: true });
+  const n3 = CH.nextChain(n2, { on: false, at: T0 + 20, keeps: true }), n4 = CH.nextChain(n3, { on: true, at: T0 + 30, keeps: true });
+  const n5 = CH.nextChain(n2, { on: true, at: T0 + 40, keeps: false });
+  ok(n1.firstAt === T0 && n2.firstAt === T0 && n3.firstAt === null && n3.lastOn === false && n4.firstAt === T0 + 30 && n5.firstAt === T0 + 40 && n5.keeps === false,
+    '⑫ the chain continues ONLY while every start ran with copies on a build measured RESUME-KEEPS: a start without copies ends it, a start on a build not measured KEEPS starts it again at itself', { n1, n2, n3, n4, n5 });
+  // (b) the store's laws: a stand-in writer records each write; the read is the store's own (a stand-in readFile)
+  const writerOf = () => { const w = { writes: [], dirty: (file, o) => { w.writes.push({ file, o }); } }; return w; };
+  const storeOf = (readFile) => { const writer = writerOf(); const st = CH.create({ dataDir: scratchDir('fc-chain'), writer, readFile, log: () => { } }); return { st, writer }; };
+  const ENOENT = Object.assign(new Error('no file'), { code: 'ENOENT' }), EIO = Object.assign(new Error('io'), { code: 'EIO' });
+  const K = 'claude:0e2e0000-0000-4000-8000-000000000201', K2 = 'claude:0e2e0000-0000-4000-8000-000000000202';
+  const miss = storeOf(async () => { throw ENOENT; });
+  const early = miss.st.noteStart({ key: K, on: true, at: T0, keeps: true });   // before the read answered: kept pending, no chain now
+  await miss.st.read;
+  const afterRead = miss.writer.writes.length, s1 = miss.st.state();
+  const c2 = miss.st.noteStart({ key: K, on: true, at: T0 + 10, keeps: true }), again = miss.st.noteStart({ key: K, on: true, at: T0 + 10, keeps: true });
+  const doc = JSON.parse(miss.writer.writes[miss.writer.writes.length - 1].o.produce());
+  ok(early === null && afterRead === 1 && s1.read === true && s1.size === 1 && !!c2 && c2.firstAt === T0 && !!again && again.firstAt === T0 && miss.writer.writes.length === 2
+    && miss.writer.writes[0].o.name === CH.STORE_NAME && miss.writer.writes[0].o.mode === 0o600 && doc.v === 1 && doc.chains[K].firstAt === T0,
+    '⑫ missing ⇒ empty and writable: a start noted before the read is applied on top of it (no chain for that start itself); the next start continues it; the same run noted again writes nothing; each write is the store writer\'s (its name, 0600)', { early, writes: miss.writer.writes.length, doc });
+  const torn = storeOf(async () => '{"v":1,"chains":'), bad = storeOf(async () => { throw EIO; });
+  torn.st.noteStart({ key: K, on: true, at: T0, keeps: true }); bad.st.noteStart({ key: K, on: true, at: T0, keeps: true });
+  await torn.st.read; await bad.st.read;
+  const tNow = torn.st.noteStart({ key: K, on: true, at: T0 + 10, keeps: true }), bNow = bad.st.noteStart({ key: K, on: true, at: T0 + 10, keeps: true });
+  ok(tNow === null && bNow === null && torn.writer.writes.length === 0 && bad.writer.writes.length === 0 && !!torn.st.state().held && !!bad.st.state().held,
+    '⑫ r6148 (1)(2): a TORN store and one that did not read each read as NO chain, and NOTHING is written over them — not the pending start, not a later one', { torn: torn.st.state(), bad: bad.st.state() });
+  const STORE_SRC = fs.readFileSync(path.join(REPO, 'src/server/file-checkpoint-chains.js'), 'utf8');
+  const OVER = M.load('src/server/file-checkpoint-chains.js', anchored(STORE_SRC, '    held = a.why || a.state; pending = [];\n', '    chains = new Map(); held = null;\n', 'a torn store read as empty'), 'chains-over');
+  const ow = writerOf(), os2 = OVER.create({ dataDir: scratchDir('fc-chain-red'), writer: ow, readFile: async () => '{"v":1,"chains":', log: () => { } });
+  await os2.read; os2.noteStart({ key: K, on: true, at: T0 + 10, keeps: true });
+  ok(ow.writes.length === 1, 'RED CONTROL: a store that reads a torn file as empty writes over it at the next start — the leg above is red on it', ow.writes.length);
+  const shaped = storeOf(async () => JSON.stringify({ v: 1, chains: { [K]: { firstAt: T0, lastAt: T0 + 5, lastOn: true, keeps: true }, [K2]: { firstAt: 'x', lastAt: 1 } } }));
+  await shaped.st.read;
+  const sK = shaped.st.noteStart({ key: K, on: true, at: T0 + 10, keeps: true }), sK2 = shaped.st.noteStart({ key: K2, on: true, at: T0 + 10, keeps: true });
+  ok(!!sK && sK.firstAt === T0 && !!sK2 && sK2.firstAt === T0 + 10 && sK2.cut === false,
+    '⑫ a read record continues its chain; a record of another shape is NO chain (its next start begins one at itself) — never a wider span than a read record proves', { sK, sK2 });
+  const many = storeOf(async () => { throw ENOENT; }); await many.st.read;
+  for (let i = 0; i < CH.CONV_MAX + 3; i++) many.st.noteStart({ key: `claude:0e2e0000-0000-4000-8000-${String(i).padStart(12, '0')}`, on: true, at: T0 + i, keeps: true });
+  const before = many.st.state().size, kept = Object.keys(JSON.parse(many.writer.writes[many.writer.writes.length - 1].o.produce()).chains).length;
+  ok(before === CH.CONV_MAX + 3 && kept === CH.CONV_MAX && many.st.state().size === CH.CONV_MAX, '⑫ r6148 (2): the store is pruned only INSIDE one of its own writes (the newest kept), never at a start or on a timer', { before, kept });
+  // (c) the door's ONE judge of the span (src/rewind-files.js filesFrom): the chain only on a build measured RESUME-KEEPS
+  const fK = { on: true, at: T0 + 100, firstAt: T0, resume: 'RESUME-KEEPS' }, fU1 = { on: true, at: T0 + 100, firstAt: T0, resume: null }, fL = { on: true, at: T0 + 100, firstAt: T0, resume: 'RESUME-LOSES' };
+  ok(RF.filesFrom(fK) === T0 && RF.spansRestarts(fK) && RF.filesFrom(fU1) === T0 + 100 && !RF.spansRestarts(fU1) && RF.filesFrom(fL) === T0 + 100
+    && !RF.beforeSwitch({ ts: T0 + 50 }, fK) && RF.beforeSwitch({ ts: T0 - 1 }, fK) && RF.beforeSwitch({ ts: T0 + 50 }, fU1) && RF.FILES_REFUSALS['before-chain'] === 'cannot',
+    '⑫ the door\'s one judge: a message from an earlier run inside the chain may have its files put back only on a build measured RESUME-KEEPS; every other build judges by this run\'s start, as U1 (r6144 (e))');
+  const DOOR = fs.readFileSync(path.join(REPO, 'src/server/rewind-files-door.js'), 'utf8');
+  ok(DOOR.includes("said: F.spansRestarts(session._fileCheckpointsFacts) ? 'before-chain' : 'before-switch', from: F.filesFrom(session._fileCheckpointsFacts) }")
+    && DOOR.includes("const why = F.spansRestarts(session._fileCheckpointsFacts) ? 'before-chain' : 'before-switch'; return { ok: false, reason: why, cls: F.FILES_REFUSALS[why], from: F.filesFrom(session._fileCheckpointsFacts) }; }"),
+    '⑫ the draw and the PRESS both judge by filesFrom (the press judges again: r6144 (c)) and name the span they judged');
+  // (d) a NEW conversation's first start opens its chain when its id is adopted; a hub restart's re-adopt is the same run
+  const NW = writerOf();
+  const inst = CH.install({ dataDir: scratchDir('fc-chain-installed'), writer: NW, readFile: async () => { throw ENOENT; }, log: () => { } });
+  try {
+    await inst.read;
+    const sess = { backend: 'claude', host: null, _fileCheckpointsFacts: { on: true, at: T0 + 200, resume: 'RESUME-KEEPS' } };
+    LC.adoptCapturedId(sess, '0e2e0000-0000-4000-8000-000000000301');
+    LC.adoptCapturedId(sess, '0e2e0000-0000-4000-8000-000000000301');
+    ok(CH.has('claude:0e2e0000-0000-4000-8000-000000000301') && NW.writes.length === 1, '⑫ a NEW conversation\'s id adopted: its first start opens its chain (one write); the same run adopted again writes nothing', NW.writes.length);
+  } finally { CH.install(null); }
+  // (e) the facts keep the chain's first start and the start's build verdict across a hub restart; a malformed one is none
+  const fm = FC.factsFromMeta({ on: true, at: T0 + 100, why: null, verdict: 'SAME', version: '2.1.401', resume: 'RESUME-KEEPS', firstAt: T0, cut: false });
+  const wide = FC.factsFromMeta({ on: true, at: T0 + 100, why: null, resume: 'RESUME-KEEPS', firstAt: T0 + 500 }), odd = FC.factsFromMeta({ on: true, at: T0 + 100, resume: 'MAYBE', firstAt: 'x' });
+  ok(fm.firstAt === T0 && fm.resume === 'RESUME-KEEPS' && wide.firstAt === null && odd.resume === null && odd.firstAt === null,
+    '⑫ the meta keeps the chain\'s first start and the build\'s resume verdict; a first start after this start, or a verdict of no known word, is none (never a wider span)', { fm, wide, odd });
 }
 
 report();

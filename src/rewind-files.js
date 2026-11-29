@@ -153,13 +153,21 @@ const FAILED_PREFIX = 'Failed to rewind';
 // put back»
 const NONE_RESTORED = Object.freeze({ [READ_CLI]: 'No files were restored' });
 // this door's own reasons, each with its class (one of the conversation door's ANSWER_CLASSES)
-const FILES_REFUSALS = Object.freeze({ 'files-off': 'cannot', 'not-a-choice': 'cannot', 'checkpoints-off': 'cannot', 'no-checkpoint': 'cannot', failed: 'failed', 'cli-other': 'other', 'no-answer': 'failed', 'changed-since': 'moved', 'before-switch': 'cannot' });
+const FILES_REFUSALS = Object.freeze({ 'before-chain': 'cannot', 'files-off': 'cannot', 'not-a-choice': 'cannot', 'checkpoints-off': 'cannot', 'no-checkpoint': 'cannot', failed: 'failed', 'cli-other': 'other', 'no-answer': 'failed', 'changed-since': 'moved', 'before-switch': 'cannot' });
 /** B-437e U1 (主开发 r5725): a person's message sent BEFORE the CLI started with file checkpoints has none — judged by the HUB before
  *  anything is asked of the CLI: the message's own time against the start's (`facts.at`, src/file-checkpoints.js). A message with no
  *  time is left to the CLI's own dry run (its `no-checkpoint`, the backstop either way). */
+/** row B-437e U1b: the time from which a conversation's files can be put back — the chain's first start when the session's own
+ *  facts say it spans its restarts (on, a build measured RESUME-KEEPS, a first start before this one); else this run's start (U1).
+ *  THE ONE JUDGE of the span: the door's draw, its press and the confirm's words read it (r6144 (c): never wider) */
+function filesFrom(facts) {
+  const at = Number(facts && facts.at), first = Number(facts && facts.firstAt);
+  return facts && facts.on === true && facts.resume === 'RESUME-KEEPS' && Number.isFinite(first) && first > 0 && first < at ? first : at;
+}
+const spansRestarts = (facts) => { const from = filesFrom(facts); return Number.isFinite(from) && from !== Number(facts && facts.at); };
 function beforeSwitch(msg, facts) {
-  const t = Number(msg && msg.ts), at = Number(facts && facts.at);
-  return Number.isFinite(t) && t > 0 && Number.isFinite(at) && at > 0 && t < at;
+  const t = Number(msg && msg.ts), from = filesFrom(facts);
+  return Number.isFinite(t) && t > 0 && Number.isFinite(from) && from > 0 && t < from;
 }
 // why a file reads «could not be checked» (the confirm words each)
 const UNKNOWN_WHY = Object.freeze(['version-unread', 'helper-worked', 'unknown-tool', 'relative-path', 'case-twins', 'records-cut', 'target-not-found', 'no-edit-known', 'refused-edit', 'edited-before', 'several-edits', 'several-turns', 'unreadable', 'older-time', 'over-bound']);
@@ -370,4 +378,4 @@ function outcomeOf(steps, results, { cli = null } = {}) {
   return { done, failed, notTried, maybePartial };
 }
 
-module.exports = { CHOICES, STEPS, READ_CLI, TABLE_READ_FOR, TOOL_WHY, TOOL_TABLE, TOOL_PREFIXES, EDIT_TOOLS, HELPER_TOOLS, BUILT_IN_COMMANDS, commandOf, commandsOf, normPath, CLI_WORDS, FAILED_PREFIX, NONE_RESTORED, FILES_REFUSALS, beforeSwitch, HIGH_SLACK_MS, LOW_SLACK_MS, UNKNOWN_WHY, MAX_FILES, NO_CHANGE, choicesOf, stepsOf, filesVerdict, filesRequestOf, filesAnswerOf, editsFromMessages, changedAfterOf, defaultChoiceOf, sameDrawOf, outcomeOf };
+module.exports = { CHOICES, STEPS, READ_CLI, TABLE_READ_FOR, TOOL_WHY, TOOL_TABLE, TOOL_PREFIXES, EDIT_TOOLS, HELPER_TOOLS, BUILT_IN_COMMANDS, commandOf, commandsOf, normPath, CLI_WORDS, FAILED_PREFIX, NONE_RESTORED, FILES_REFUSALS, beforeSwitch, HIGH_SLACK_MS, LOW_SLACK_MS, UNKNOWN_WHY, MAX_FILES, NO_CHANGE, choicesOf, stepsOf, filesVerdict, filesRequestOf, filesAnswerOf, editsFromMessages, changedAfterOf, defaultChoiceOf, sameDrawOf, outcomeOf , filesFrom, spansRestarts };

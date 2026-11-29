@@ -75,6 +75,10 @@ const states = (M) => {
   notSame: sm({ s: chatLive({ fileCheckpoints: { on: false, at: AT, why: 'not-same', verdict: 'DIFFERENT', version: '2.1.331' } }), want: true, fmt }),
   runsWithout: sm({ s: chatLive({ fileCheckpoints: null }), want: true, fmt }),
   notOffered: sm({ s: chatLive({ fileCheckpoints: { on: false, at: AT, why: 'not-offered', verdict: null, version: null } }), want: true, fmt }),
+  spansKeeps: sm({ s: chatLive({ fileCheckpoints: { on: true, at: AT, firstAt: AT - 5000, why: null, verdict: 'SAME', version: '2.1.360', resume: 'RESUME-KEEPS' } }), want: true, fmt }),
+  spansU1: sm({ s: chatLive({ fileCheckpoints: { on: true, at: AT, firstAt: AT - 5000, why: null, verdict: 'SAME', version: '2.1.360', resume: null } }), want: true, fmt }),
+  cutKeeps: sm({ s: chatLive({ fileCheckpoints: { on: true, at: AT, why: null, verdict: 'SAME', version: '2.1.360', resume: 'RESUME-KEEPS', cut: true } }), want: true, fmt }),
+  offSpans: sm({ s: chatLive({ fileCheckpoints: { on: true, at: AT, firstAt: AT - 5000, why: null, verdict: 'SAME', version: '2.1.360', resume: 'RESUME-KEEPS' } }), want: false, fmt }),
   notSameAlready: sm({ s: chatLive({ fileCheckpoints: { on: false, at: AT, why: 'not-same', verdict: 'ALREADY-ON', version: '2.1.332' } }), want: true, fmt }),
   notSameNoEffect: sm({ s: chatLive({ fileCheckpoints: { on: false, at: AT, why: 'not-same', verdict: 'NO-EFFECT', version: '2.1.333' } }), want: true, fmt }),
   notSameOther: sm({ s: chatLive({ fileCheckpoints: { on: false, at: AT, why: 'not-same', verdict: 'ODD', version: '2.1.334' } }), want: true, fmt }),
@@ -110,6 +114,12 @@ const states = (M) => {
     && S.notSameOther.stateLine === t('On — this Claude version ({version}) was checked, and the switch is not used with it ({verdict}). Nothing about your files changes.', { version: '2.1.334', verdict: 'ODD' })
     && !/something different/.test(S.notSameAlready.stateLine + S.notSameNoEffect.stateLine) && [S.notSame, S.notSameAlready, S.notSameNoEffect, S.notSameOther].every((m) => m.door === null),
     '① each verdict not SAME has its own true sentence (r5839 (3)): DIFFERENT sends something different; ALREADY-ON keeps copies by itself; NO-EFFECT keeps none — the last two never «sends something different»', { a: S.notSameAlready.stateLine, n: S.notSameNoEffect.stateLine });
+  ok(S.spansKeeps.stateLine === t('On — files can be put back for messages sent since {time}, across the conversation\'s restarts while file copies stayed on. Earlier messages rewind the conversation only.', { time: fmt(AT - 5000) }) && S.spansKeeps.door === null
+    && S.cutKeeps.stateLine === t('On — files can be put back for messages sent since this run of the conversation started with file copies ({time}). An earlier start of it did not keep its copies across restarts, so earlier messages rewind the conversation only.', { time: fmt(AT) })
+    && S.offSpans.stateLine === t('Off — it takes effect when the conversation next starts; until then, files can still be put back for messages sent since {time}, across its restarts while file copies stayed on.', { time: fmt(AT - 5000) }) && S.offSpans.door === 'restart',
+    '① U1b: on a build measured RESUME-KEEPS the row names the chain\'s first start — across the conversation\'s restarts while copies stayed on; a stretch that ended at this start is said where it ends (r6144 (d)); turned off while running, the same span', { a: S.spansKeeps.stateLine, c: S.cutKeeps.stateLine });
+  ok(S.spansU1.stateLine === S.since.stateLine.replace(fmt(AT), fmt(AT)) && S.spansU1.stateLine === t('On — files can be put back for messages sent since this run of the conversation started with file copies ({time}). A restart of the conversation starts it again; earlier messages rewind the conversation only.', { time: fmt(AT) }),
+    '① U1b (r6144 (e)): a build NOT measured RESUME-KEEPS reads U1\'s words byte for byte, whatever its chain says', S.spansU1.stateLine);
   const vp = { version: '2.1.341' };
   ok(S.checkedSame.stateLine === t('On — this Claude version ({version}) has been checked: it takes effect when the conversation next starts; it runs without it now.', vp) && S.checkedSame.door === 'restart'
     && S.checkedDiff.stateLine === t('On — this Claude version ({version}) was checked: with file copies on it sends something different, so VibeSpace starts it without them. Nothing about your files changes.', vp) && S.checkedDiff.door === null,
@@ -128,7 +138,7 @@ const states = (M) => {
   const offered = Object.values(S).filter((m) => m.offered);
   const local = t('Claude keeps a copy of each file it is about to edit, in its own folder on this computer. The copies take disk space, about as much as the files edited, for as long as Claude keeps them. Turning it off stops new copies; copies already kept stay there.');
   const remote = t('Claude keeps a copy of each file it is about to edit, in its own folder on the paired machine. The copies take disk space, about as much as the files edited, for as long as Claude keeps them. Turning it off stops new copies; copies already kept stay there.');
-  ok(offered.length === 24 && offered.every((m) => m.label === t('Rewind files too — keep a copy of each file before the agent edits it') && m.cost === (m === S.paired ? remote : local) && m.where === '~/.claude/file-history' && !/[~/]\.claude/.test(m.cost)),
+  ok(offered.length === 28 && offered.every((m) => m.label === t('Rewind files too — keep a copy of each file before the agent edits it') && m.cost === (m === S.paired ? remote : local) && m.where === '~/.claude/file-history' && !/[~/]\.claude/.test(m.cost)),
     '① WHAT IT COSTS is shown under the switch in every offered state, off included — this computer, or the paired machine; the folder\'s path rides the model for the fold, never the face', { n: offered.length });
   ok(W.beforeSwitchConfirmWords(AT, { fmt }) === t('Files can be put back only for messages sent since this run of the conversation started with file copies ({time}). This one rewinds the conversation only.', { time: fmt(AT) })
     && W.beforeSwitchConfirmWords(0, { fmt }) === null && W.beforeSwitchConfirmWords(AT).includes(stampAt(AT)),
@@ -140,10 +150,11 @@ const states = (M) => {
   const lits = [...WSRC.matchAll(/\bt\('((?:[^'\\]|\\.)*)'/g)].map((m) => m[1].replace(/\\'/g, "'"));
   const press = 'This message was sent before this run of the conversation started with file copies — nothing was put back. Only the conversation can be rewound here.';
   const fold = ['Where Claude keeps them: {path}', 'VibeSpace never removes these copies; Claude itself decides how long they stay.'];
-  const all = [...new Set([...lits, press, ...fold])];
+  const chainPress = 'This message was sent before the stretch of runs that kept its file copies — nothing was put back. Only the conversation can be rewound here.';
+  const all = [...new Set([...lits, press, chainPress, ...fold])];
   const missing = all.flatMap((k) => [ZH[k] ? null : 'zh: ' + k, JA[k] ? null : 'ja: ' + k]).filter(Boolean);
   const holes = all.flatMap((k) => [...(k.match(/\{\w+\}/g) || [])].flatMap((p) => [String(ZH[k] || '').includes(p) ? null : 'zh ' + p + ': ' + k, String(JA[k] || '').includes(p) ? null : 'ja ' + p + ': ' + k])).filter(Boolean);
-  ok(all.length === 28 && !missing.length && !holes.length, `② every sentence of the switch (${all.length}) and the press's refusal stands in zh and in ja, with its {params}`, { missing, holes });
+  ok(all.length === 33 && !missing.length && !holes.length, `② every sentence of the switch (${all.length}) and the press's refusal stands in zh and in ja, with its {params}`, { missing, holes });
 }
 
 // ③ THE CONFIRM through the view's real road (the U3 block, lifted)
@@ -156,7 +167,7 @@ const liftView = (src) => {
     REWIND_LIFE_MS: door.REWIND_LIFE_MS, REWIND_REQUEST_PREFIX: door.REWIND_REQUEST_PREFIX, setTimeout: () => 0, clearTimeout: () => { }, openClock: () => 0, REWIND_FILES_ASK_MS: 20000,
     showToast: (m, o) => { said.push([m, o && o.type]); return { remove() { } }; },
     showConfirmDialog: (o) => { said.push(['confirm', o]); return Promise.resolve(false); },
-    confirmModel: RW.confirmModel, beforeSwitchConfirmWords: W.beforeSwitchConfirmWords };
+    confirmModel: RW.confirmModel, beforeSwitchConfirmWords: W.beforeSwitchConfirmWords, beforeChainConfirmWords: W.beforeChainConfirmWords };
   const names = Object.keys(deps);
   return new Function(...names, `return class { ${src.slice(a, b)} }`)(...names.map((k) => deps[k]));
 };
@@ -185,11 +196,15 @@ const today = t('This message and everything after it are taken back — {n} tur
   const a = await confirmWith(V, { ...plain, said: 'before-switch', from: AT });
   ok(!!a.conf && !a.conf.extra && a.conf.message === today + ' ' + W.beforeSwitchConfirmWords(AT) && a.conf.title === t('Rewind to before this message?'),
     '③ the hub\'s dry answer «before-switch»: today\'s confirm, the conversation only, with ONE sentence naming the start\'s time — what changes on disk is said (nothing)', a.conf && a.conf.message);
+  const ch = await confirmWith(V, { ...plain, said: 'before-chain', from: AT - 5000 });
+  ok(!!ch.conf && !ch.conf.extra && ch.conf.message === today + ' ' + W.beforeChainConfirmWords(AT - 5000) && W.beforeChainConfirmWords(AT - 5000, { fmt }) === t('Files can be put back only for messages sent since {time}, across the conversation\'s restarts while file copies stayed on. This one rewinds the conversation only.', { time: fmt(AT - 5000) }),
+    '③ U1b: the hub\'s dry answer «before-chain»: the conversation only, with ONE sentence naming the chain\'s first start — exactly the span the door judged (r6144 (c))', ch.conf && ch.conf.message);
   const b = await confirmWith(V, plain);
   ok(!!b.conf && !b.conf.extra && b.conf.message === today, '③ a conversation-only answer without it: today\'s confirm word for word', b.conf && b.conf.message);
 }
 
 // ④ THE PRESS's refusal
+ok(RW.pressRefusalWords('before-chain') === t('This message was sent before the stretch of runs that kept its file copies — nothing was put back. Only the conversation can be rewound here.'), '④ U1b: a press on a message from before the chain\'s first start: refused by name `before-chain`, in words', RW.pressRefusalWords('before-chain'));
 ok(RW.pressRefusalWords('before-switch') === t('This message was sent before this run of the conversation started with file copies — nothing was put back. Only the conversation can be rewound here.'),
   '④ a files press on a message from before THIS RUN started with copies: refused by name `before-switch`, in words', RW.pressRefusalWords('before-switch'));
 

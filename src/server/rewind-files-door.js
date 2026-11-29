@@ -172,7 +172,7 @@ async function filesConfirmOf({ session, msgId, by, hosts = null, stat = null, d
   if (!v.ok) return v;
   if (rewindOut(session, now)) return { ok: false, reason: 'pending', cls: REWIND_REFUSALS.pending };   // a rewind of either kind out
   // B-437e U1 (r5725): a message sent BEFORE the CLI started with file checkpoints — the conversation only, said by name, the CLI not asked
-  if (F.beforeSwitch(f.msg, session._fileCheckpointsFacts)) return { ...plain, said: 'before-switch', from: session._fileCheckpointsFacts.at };
+  if (F.beforeSwitch(f.msg, session._fileCheckpointsFacts)) return { ...plain, said: F.spansRestarts(session._fileCheckpointsFacts) ? 'before-chain' : 'before-switch', from: F.filesFrom(session._fileCheckpointsFacts) };   // U1b: the span is filesFrom's, never wider
   const j = await judgeOf(session, f, { hosts, stat, dryMs });
   if (j.ok === false) return { ...plain, said: j.reason };   // the dry run did not answer: the conversation only, and why
   const choices = F.choicesOf({ checkpoints: true, dry: j.dry });
@@ -194,7 +194,7 @@ async function pressFiles({ session, msgId, by, choice, drawn = null, lastSeenUu
     return r.ok ? { ok: true, steps: F.STEPS.conversation, results: { conversation: { ...r, asked: true } }, outcome: F.outcomeOf(F.STEPS.conversation, { conversation: r }) } : { ...r, step: 'conversation' };   // r2245 (10): tier one's refusal, said in its words
   }
   if (session._fileCheckpoints !== true) return { ok: false, reason: 'files-off', cls: F.FILES_REFUSALS['files-off'] };   // the switch off (or the CLI started without it)
-  if (F.beforeSwitch(f.msg, session._fileCheckpointsFacts)) return { ok: false, reason: 'before-switch', cls: F.FILES_REFUSALS['before-switch'], from: session._fileCheckpointsFacts.at };   // B-437e U1: judged here, nothing asked of the CLI
+  if (F.beforeSwitch(f.msg, session._fileCheckpointsFacts)) { const why = F.spansRestarts(session._fileCheckpointsFacts) ? 'before-chain' : 'before-switch'; return { ok: false, reason: why, cls: F.FILES_REFUSALS[why], from: F.filesFrom(session._fileCheckpointsFacts) }; }   // judged again at the press (U1b, r6144 (c))   // B-437e U1: judged here, nothing asked of the CLI
   if (conv == null) return { ok: false, reason: 'not-started', cls: 'cannot' };   // r4423: no addressable id yet (a pending fork) — nothing kept, nothing put back
   if (rewindOut(session, Date.now())) return { ok: false, reason: 'pending', cls: REWIND_REFUSALS.pending };
   if (F.STEPS[choice].includes('conversation')) {   // «both»: the conversation's whole verdict BEFORE anything is written

@@ -57,12 +57,18 @@ export function switchModel({ s = {}, want = false, rewind = null, fmt = (ms) =>
     : t('Claude keeps a copy of each file it is about to edit, in its own folder on this computer. The copies take disk space, about as much as the files edited, for as long as Claude keeps them. Turning it off stops new copies; copies already kept stay there.');
   // the folder itself is a path: it is said in the section's «Technical details» fold (src/lib/plain-words.js techFold), never in the face
   const base = { offered: true, label: t('Rewind files too — keep a copy of each file before the agent edits it'), cost, where: '~/.claude/file-history', door: null };
+  // row B-437e U1b: the span the files door judges (src/rewind-files.js filesFrom — mirrored here, the same three facts): the chain's first
+  // start when it spans restarts on a build measured RESUME-KEEPS; every other build reads U1's words byte for byte (r6144 (e))
+  const spans = !!f && f.on === true && f.resume === 'RESUME-KEEPS' && Number(f.firstAt) > 0 && Number(f.firstAt) < Number(f.at);
   if (want !== true) {
+    if (live && spans) return { ...base, stateLine: t('Off — it takes effect when the conversation next starts; until then, files can still be put back for messages sent since {time}, across its restarts while file copies stayed on.', { time: fmt(Number(f.firstAt)) }), door: 'restart' };
     // turned off while this run still keeps copies (it started with them on): the run keeps them until its next start
     if (live && f && f.on === true && Number(f.at) > 0) return { ...base, stateLine: t('Off — it takes effect when the conversation next starts; until then, files can still be put back for messages sent since this run of the conversation started with file copies ({time}).', { time: fmt(Number(f.at)) }), door: 'restart' };
     return { ...base, stateLine: t('Off — «Rewind to here» puts back the conversation only.') };
   }
   if (!live) return { ...base, stateLine: t('On — it takes effect when the conversation next starts.') };
+  if (spans) return { ...base, stateLine: t('On — files can be put back for messages sent since {time}, across the conversation\'s restarts while file copies stayed on. Earlier messages rewind the conversation only.', { time: fmt(Number(f.firstAt)) }) };   // U1b: since the chain's first start — r6144 (d)
+  if (f && f.on === true && Number(f.at) > 0 && f.resume === 'RESUME-KEEPS' && f.cut === true) return { ...base, stateLine: t('On — files can be put back for messages sent since this run of the conversation started with file copies ({time}). An earlier start of it did not keep its copies across restarts, so earlier messages rewind the conversation only.', { time: fmt(Number(f.at)) }) };   // U1b: a stretch ended at this start — said where it ends
   if (f && f.on === true && Number(f.at) > 0) return { ...base, stateLine: t('On — files can be put back for messages sent since this run of the conversation started with file copies ({time}). A restart of the conversation starts it again; earlier messages rewind the conversation only.', { time: fmt(Number(f.at)) }) };
   if (f && f.why === 'unmeasured') {
     // a paired machine's Claude is never checked by this hub: its own sentence; a local build is told the hub's CURRENT check
@@ -77,6 +83,10 @@ export function switchModel({ s = {}, want = false, rewind = null, fmt = (ms) =>
 /** the door's words (the existing restart in place — chat-view's restartConversationInPlace) */
 export const restartDoorWords = () => t('Restart now to apply (Terminate + Resume)');
 
+/** row B-437e U1b: the confirm's sentence for a message sent before the chain's first start (`from` = the door's filesFrom) */
+export function beforeChainConfirmWords(from, { fmt = (ms) => stampAt(ms) } = {}) {
+  return Number(from) > 0 ? t('Files can be put back only for messages sent since {time}, across the conversation\'s restarts while file copies stayed on. This one rewinds the conversation only.', { time: fmt(Number(from)) }) : null;
+}
 /** the confirm's sentence for a message sent before THIS RUN started with file copies (`from` = this run's start) */
 export function beforeSwitchConfirmWords(from, { fmt = (ms) => stampAt(ms) } = {}) {
   return Number(from) > 0

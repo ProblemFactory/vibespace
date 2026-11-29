@@ -1387,7 +1387,21 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           const ckptPlan = FC.checkpointsPlan({ want: ckptWant, filesSwitch: FC.filesSwitchOf(backend, { filesRoad: !!rewindFilesRoad(backend) }), mode: sessionMode, verdict: ckptCaps ? ckptCaps.verdict : null });
           if (ckptPlan.env) for (const [k, v] of Object.entries(ckptPlan.env)) spawnEnvPairs.push(`${k}=${v}`);
           if (ckptPlan.why === 'unmeasured' && !data.hostId && accounts && typeof accounts.askCkptMeasure === 'function') { try { accounts.askCkptMeasure(); } catch { } }
-          data._ckptFacts = FC.factsOf(ckptPlan, { version: ckptCaps ? ckptCaps.cli : null });
+          data._ckptFacts = FC.factsOf(ckptPlan, { version: ckptCaps ? ckptCaps.cli : null, resume: ckptCaps ? ckptCaps.resume : null });
+          // row B-437e U1b (主开发 r6144 / r6148): a RESUMED chat conversation on this hub whose harness has a files road (the descriptor's
+          // switch: today Claude's; the store keys only `claude:` — another harness reads no chain, as U1) notes this start in its chain (src/server/
+          // file-checkpoint-chains.js) when its switch is on or it has a chain: the files door may then judge by the chain's first start
+          // (only on a build measured RESUME-KEEPS); no chain (not read, held, cut) ⇒ this run's start, as U1. A NEW conversation notes
+          // its first start when its id is adopted (src/claude-lock-capture.js). The note writes off the loop: this start waits on nothing
+          if (data.resume && data.resumeId && !data.fork && !data.hostId && sessionMode === 'chat' && FC.filesSwitchOf(backend, { filesRoad: !!rewindFilesRoad(backend) })) {
+            const CH = require('./server/file-checkpoint-chains.js'), key = `${backend}:${data.resumeId}`;
+            if (ckptWant || CH.has(key)) {
+              const f0 = data._ckptFacts, on = !!(f0 && f0.on === true);
+              const ch = CH.noteStart({ key, on, at: on ? f0.at : Date.now(), keeps: !!(f0 && f0.resume === 'RESUME-KEEPS') });
+              if (ch && on && Number(ch.firstAt) > 0 && Number(ch.firstAt) < Number(f0.at)) data._ckptFacts = { ...f0, firstAt: Number(ch.firstAt) };
+              else if (ch && on && ch.cut) data._ckptFacts = { ...f0, cut: true };
+            }
+          }
           // B-0f13: REMOTE claude terminal sessions get the SAME passive
           // statusline capture local ones have had since 2.60.0 — the script
           // ships with the agent tools (per-spawn tar), the cache lands in

@@ -13,7 +13,7 @@
 // the session meta at a hub restart), server.js (the live row's fact for Session Properties), src/server/rewind-files-door.js
 // (the files tier's gate, `session._fileCheckpoints`). Gate: scripts/test-file-checkpoints.mjs.
 
-const { CKPT_SWITCH } = require('./ckpt-switch.js');
+const { CKPT_SWITCH, RESUME_VERDICTS } = require('./ckpt-switch.js');
 
 // why a conversation whose switch is on runs WITHOUT file checkpoints (the page says each in words)
 const WHY = Object.freeze(['off', 'not-offered', 'not-chat', 'unmeasured', 'not-same']);
@@ -39,9 +39,9 @@ function checkpointsPlan({ want = undefined, filesSwitch = null, mode = 'chat', 
 }
 
 /** The session's facts from a plan at its start (`now` = the start's time) — what the session object and its meta keep. */
-function factsOf(plan, { now = Date.now(), version = null } = {}) {
+function factsOf(plan, { now = Date.now(), version = null, resume = null } = {}) {
   if (!plan || plan.why === 'off') return null;   // never touched (or off): nothing kept, as at 2.369.423
-  return { on: plan.on === true, at: plan.on === true ? Number(now) || null : null, why: plan.on === true ? null : plan.why, verdict: plan.verdict || null, version: typeof version === 'string' && version ? version.slice(0, 40) : null };
+  return { on: plan.on === true, at: plan.on === true ? Number(now) || null : null, why: plan.on === true ? null : plan.why, verdict: plan.verdict || null, version: typeof version === 'string' && version ? version.slice(0, 40) : null, resume: RESUME_VERDICTS.includes(resume) ? resume : null };   // U1b: the start's build resume verdict
 }
 
 /** The facts kept in a session meta → the same shape (a malformed value is no fact: off) */
@@ -49,14 +49,17 @@ function factsFromMeta(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
   const on = raw.on === true, why = WHY.includes(raw.why) ? raw.why : null;
   if (!on && !why) return null;
-  return { on, at: on && Number.isFinite(Number(raw.at)) && Number(raw.at) > 0 ? Number(raw.at) : null, why: on ? null : why, verdict: typeof raw.verdict === 'string' ? raw.verdict.slice(0, 20) : null, version: typeof raw.version === 'string' ? raw.version.slice(0, 40) : null };
+  return { on, at: on && Number.isFinite(Number(raw.at)) && Number(raw.at) > 0 ? Number(raw.at) : null, why: on ? null : why, verdict: typeof raw.verdict === 'string' ? raw.verdict.slice(0, 20) : null, version: typeof raw.version === 'string' ? raw.version.slice(0, 40) : null,
+    // row B-437e U1b: the start's build resume verdict, the chain's first start (≤ this start) and whether an earlier stretch ended here
+    resume: RESUME_VERDICTS.includes(raw.resume) ? raw.resume : null,
+    firstAt: on && Number(raw.firstAt) > 0 && Number(raw.firstAt) <= Number(raw.at) ? Number(raw.firstAt) : null, cut: on && raw.cut === true };
 }
 
 /** A live session → its fact for the page ({on, at, why, verdict, version}) | null (never touched, or not running with it) */
 function liveFactOf(s, accounts = null) {
   const f = factsFromMeta(s && s._fileCheckpointsFacts);   // a fact read back by boot-restore as stored: a malformed one is no fact
   if (!f) return null;
-  const out = { on: s._fileCheckpoints === true && f.on === true, at: f.at, why: f.why, verdict: f.verdict, version: f.version };
+  const out = { on: s._fileCheckpoints === true && f.on === true, at: f.at, why: f.why, verdict: f.verdict, version: f.version, resume: f.resume, firstAt: f.firstAt, cut: f.cut };
   // r5839 (3): a start that found its build unmeasured is told the hub's CURRENT check of the build a next start runs — ONE
   // computation (accounts.ckptCaps, in memory) — so a check that ended is said; a paired machine's start is never this hub's build
   if (f.why === 'unmeasured' && !s.host && accounts && typeof accounts.ckptCaps === 'function') {
