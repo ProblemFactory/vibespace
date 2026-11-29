@@ -65,7 +65,7 @@ export function fileExtras(row) {
   } else if (d && d.derivable === false) box.append(mk('div', 'vw-file-meta', t('Its public half is not in its header — not shown')));
   else if (!d && (f.kind === 'ssh-key' || f.kind === 'pem')) box.append(mk('div', 'vw-file-meta vw-file-old', t('Stored before the vault read a key\'s public facts — they show once it is stored again (Replace file…)')));   // 主开发 r5885: an older entry says why it shows none (an unlock derives nothing)
   const chips = [];
-  if (f.encrypted && !(d && d.publicKey)) box.append(mk('div', 'vw-file-meta vw-file-recipe', t('Only an OpenSSH key is decrypted here — to store this one without its passphrase, convert it on your own machine with ssh-keygen -p -N "" -f followed by the file, then add it again')));   // B-0830 U3a (b), r5838 (4): the refusal teaches the recipe
+  if (f.encrypted && d && !d.publicKey) box.append(mk('div', 'vw-file-meta vw-file-recipe', t('Only an OpenSSH key is decrypted here — to store this one without its passphrase, convert it on your own machine with ssh-keygen -p -N "" -f followed by the file, then add it again')));   // B-0830 U3a (b), r5838 (4): the refusal teaches the recipe
   if (f.encrypted) {
     const c = mk('span', 'vw-chip vw-chip-state vw-file-pass', t('Needs its passphrase'));
     c.dataset.state = 'encrypted';
@@ -165,7 +165,7 @@ export function fileRefusalWords(code) {
   if (code === 'file_in_flight') return t('That file is still being saved — wait for its answer');   // r5813: a second Save while the first seals (it IS under way)
   if (code === 'wrong_passphrase') return t('That passphrase does not open the key — nothing changed');   // B-0830 U3a (b)
   if (code === 'not_encrypted') return t('That file needs no passphrase — there is nothing to decrypt');
-  if (code === 'passphrase_bad') return t('That passphrase cannot be used — at most 4 KB, no NUL character');
+  if (code === 'passphrase_bad') return t('That passphrase cannot be used — at most 4 KB, no NUL character, no line break');
   if (code === 'decrypt_busy') return t('That key is being decrypted right now — wait for that answer');
   if (code === 'decrypt_unsupported') return t('Only an OpenSSH key is decrypted here — to store this one without its passphrase, convert it on your own machine with ssh-keygen -p -N "" -f followed by the file, then add it again');
   if (code === 'decrypt_no_tool') return t('This hub has no ssh-keygen — install OpenSSH\'s client tools (the openssh-client package) on it, then try again');
@@ -259,11 +259,17 @@ function showFileReplaceDialog(row) {
  *  members of «Who may use it…», the run switch), or says nobody. The passphrase is typed once, sent once, and the field is
  *  emptied after every press; 验证是你 first when this page has no window. */
 function whoMayUseWords(row) {
-  const u = (row && row.run && row.run.use) || null;
+  // 主开发 r6082 (r5838 (2) in full): EVERY holder the decrypt makes stronger, wherever the hub keeps the grant — the standing
+  // members of «Who may use it…» AND the live timed approvals (a request allowed once or for 8 hours, a paste's 8 hours, an
+  // 8-hour «always»; the owner's page only) — or it cannot tell; never «nobody» when it cannot read them
+  const r = (row && row.run) || null, u = (r && r.use) || null;
+  if (!r || r.held || (u && u.unknown)) return [t('The vault cannot read who may use it right now — it cannot tell you who would use it with no passphrase after this')];
   const live = ((u && u.to) || []).filter((m) => m && !m.expired && !m.paused);
   const names = live.map((m) => (m.kind === 'everyone' ? t('every agent') : String(m.name || m.key || m.id || '').slice(0, 60))).filter(Boolean);
-  const lines = [names.length ? t('{n} may use it with no card after this: {names}', { n: names.length, names: names.join(', ') }) : t('Nobody may use it with no card yet — a grant you give later uses it with no passphrase.')];
-  if (row && row.run && row.run.open) lines.push(t('«Usable by agent runs» is on: any agent\'s run may use it after this — each new kind of command still shows you its card.'));
+  const timed = (Array.isArray(r.timed) ? r.timed : []).filter((x) => x && Number(x.until) > Date.now());
+  for (const x of timed) names.push(t('{who} (approved until {when})', { who: String(x.who || x.conv || '').slice(0, 60), when: stampAt(Number(x.until), { words: true }) }));
+  const lines = [names.length ? t('{n} may use it after this with no passphrase: {names}', { n: names.length, names: names.join(', ') }) : t('Nobody may use it with no card yet — a grant you give later uses it with no passphrase.')];
+  if (r.open) lines.push(t('«Usable by agent runs» is on: any agent\'s run may use it after this — each new kind of command still shows you its card.'));
   return lines;
 }
 function showDecryptDialog(row) {

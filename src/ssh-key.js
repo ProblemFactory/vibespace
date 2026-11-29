@@ -84,7 +84,8 @@ async function stripPassphrase(dir, kf, pass, { env: baseEnv = null, timeout = n
   const askpass = path.join(dir, 'askpass');
   // SSH_ASKPASS is exec'd with the prompt as its only argv — it must be a bare
   // executable path, hence a real helper FILE. The secret rides the env.
-  fs.writeFileSync(askpass, '#!/bin/sh\nprintf %s "$VIBESPACE_KEY_PASS"\n', { mode: 0o700 });
+  if (baseEnv) await fs.promises.writeFile(askpass, '#!/bin/sh\nprintf %s "$VIBESPACE_KEY_PASS"\n', { mode: 0o700 });   // r6082 (d): the vault's decrypt road writes it off the loop
+  else fs.writeFileSync(askpass, '#!/bin/sh\nprintf %s "$VIBESPACE_KEY_PASS"\n', { mode: 0o700 });   // the import road as it is
   const r = await run('ssh-keygen', ['-p', '-N', '', '-f', kf], {
     env: {
       ...(baseEnv || { PATH: process.env.PATH || '/usr/bin:/bin' }),

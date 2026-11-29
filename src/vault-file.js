@@ -69,7 +69,7 @@ const WORDS = Object.freeze({
   // B-0830 U3a (b): the owner's decrypt-then-store (主开发 r5838 (4): a refusal teaches the recipe — the one command, what to install)
   not_encrypted: 'that file needs no passphrase — there is nothing to decrypt',
   passphrase_required: 'type the key\'s passphrase first',
-  passphrase_bad: 'a passphrase is at most 4 KB with no NUL character — nothing changed',
+  passphrase_bad: 'a passphrase is at most 4 KB with no NUL character and no line break (ssh-keygen reads it up to a line break) — nothing changed',
   wrong_passphrase: 'that passphrase does not open the key — nothing changed',
   decrypt_busy: 'that key is being decrypted right now — wait for that answer',
   decrypt_unsupported: 'only an OpenSSH key is decrypted here — convert it on your own machine with  ssh-keygen -p -N "" -f <the file>  (it asks the old passphrase), then add the file again',

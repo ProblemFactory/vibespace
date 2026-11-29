@@ -617,6 +617,10 @@ function create({ dataDir, signInPassword = () => false, bcast = () => {}, log =
     // the write awaited: a lock (its epoch moved — a lock then an unlock too), or a TEXT entry of this name, may have landed meanwhile
     if (state() !== 'unlocked' || epoch !== ep0) { key.fill(0); shredLater(id); blocked(VB.HUB, secretVerb(name)); noteSecret(); return { ok: false, code: state() === 'unlocked' ? KF.VAULT_LOCKED : lockedCode() }; }
     if (record.entries[name] && !record.entries[name].file) { key.fill(0); shredLater(id); return { ok: false, code: 'not_a_file', words: VF.WORDS.not_a_file }; }   // the sender's digest: what arrived is what was sent
+    // B-0830 U3a (b), 主开发 r6082 (a): THE STORE MEETS THE FILE IT OPENED — a decrypt hands the file id and the unlock's epoch it read
+    // before its open; another file there (a Replace meanwhile) or another unlock stores nothing, and the newer file stays untouched
+    if (expect && expect.epoch != null && epoch !== expect.epoch) { key.fill(0); shredLater(id); return { ok: false, code: state() === 'unlocked' ? KF.VAULT_LOCKED : lockedCode() }; }
+    if (expect && expect.fileId != null) { const cur = record.entries[name]; if (!(cur && cur.file && cur.file.id === expect.fileId)) { key.fill(0); shredLater(id); return { ok: false, code: 'file_moved', words: VF.WORDS.file_moved }; } }
     let derived = null;
     try { derived = VFS.derivedOf(Buffer.isBuffer(bytes) ? bytes : Buffer.from(bytes)); } catch { derived = null; }   // B-0830 U3a: its header's PUBLIC facts — header reads only; a failure derives nothing
     const file = { id, name: fv.name, size: fv.size, lines: fv.lines, kind: fv.kind, encrypted: fv.encrypted, ...(derived ? { derived } : {}) };   // the cure (RULE 5′, test-key-file-law): NO digest of the bytes is kept — vault.json is not sealed field by field, and a short token file's sha256 is a guess away; the sender's digest is checked in memory above, the seal's GCM tag (the id its AAD) proves the bytes
@@ -643,10 +647,11 @@ function create({ dataDir, signInPassword = () => false, bcast = () => {}, log =
     if (!f) return { ok: false, code: 'entry_unknown' };
     if (!f.encrypted) return { ok: false, code: 'not_encrypted', words: VF.WORDS.not_encrypted };
     if (typeof passphrase !== 'string' || !passphrase.length) return { ok: false, code: 'passphrase_required', words: VF.WORDS.passphrase_required };
-    if (Buffer.byteLength(passphrase, 'utf8') > 4096 || passphrase.includes('\0')) return { ok: false, code: 'passphrase_bad', words: VF.WORDS.passphrase_bad };
+    if (Buffer.byteLength(passphrase, 'utf8') > 4096 || /[\0\r\n]/.test(passphrase)) return { ok: false, code: 'passphrase_bad', words: VF.WORDS.passphrase_bad };   // r6082 (e): a line break refused by name (the tool's own read stops at one: a true refusal, never a wrong-words answer)
     if (decrypting.has(name)) return { ok: false, code: 'decrypt_busy', words: VF.WORDS.decrypt_busy };
     decrypting.add(name);
     let opened = null, plain = null;
+    const id0 = f.id, ep0 = epoch;   // r6082 (a): the file and the unlock this act opens — expected again at its store
     try {
       opened = await fileOpen(name);
       if (!opened || !opened.ok) return { ok: false, code: (opened && opened.code) || 'file_unreadable' };
@@ -654,7 +659,7 @@ function create({ dataDir, signInPassword = () => false, bcast = () => {}, log =
       const r = await files.decrypt(opened.bytes, passphrase);
       if (!r.ok) return { ok: false, code: r.code, words: VF.WORDS[r.code] || undefined, ...(r.why ? { why: r.why } : {}) };
       plain = r.plain;
-      const put = await filePut(name, plain, { filename: f.name, keepWords: true });
+      const put = await filePut(name, plain, { filename: f.name, keepWords: true, expect: { fileId: id0, epoch: ep0 } });
       if (!put || !put.ok) return put || { ok: false, code: 'file_not_stored' };
       audit('vault-file-decrypted', { who: who ? String(who).slice(0, 80) : null, ip, entry: String(name), kind: put.file && put.file.kind });   // never the passphrase, never a byte
       contentsChanged();

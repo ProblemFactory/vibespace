@@ -25,7 +25,7 @@ import path from 'node:path';
 import http from 'node:http';
 import crypto from 'node:crypto';
 import { createRequire } from 'node:module';
-import { scratch } from './scratch.mjs';
+import { scratch, anchored } from './scratch.mjs';
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
 const express = require(path.join(REPO, 'node_modules/express'));
@@ -341,6 +341,11 @@ console.log('㉑ THE RUN FIT ON THE FILE ROW (主开发 r4378 (a)(b), B-0830 U1b
     const o1 = oldOf(oldRow), o2 = oldOf({ ...oldRow, file: { ...oldRow.file, derived: { derivable: false } } }), o3 = oldOf({ ...oldRow, file: { ...oldRow.file, kind: 'generic' } });
     ok(o1 && /Stored before the vault read a key's public facts — they show once it is stored again/.test(o1.textContent) && !o2 && !o3,
       'r5885: an OLD key entry (no public facts) says why it shows none and that they come at its next store; one stored since (facts or «not derivable») and a plain file say nothing of it', { o1: o1 && o1.textContent, o2: !!o2, o3: !!o3 });
+    // r6082 (b): the convert-it-yourself recipe only for a file KNOWN not to be OpenSSH — an encrypted key stored before slice (a) (no
+    // facts) keeps the hint it has; one read «not derivable» gets the recipe
+    const recipeOf = (row) => { const b = FR.fileExtras(row).box; return !!(b && b.children.find((c) => /vw-file-recipe/.test(String(c.className || '')))); };
+    const encOld = { ...oldRow, file: { ...oldRow.file, encrypted: true } }, encPem = { ...encOld, file: { ...encOld.file, kind: 'pem', derived: { derivable: false } } };
+    ok(!recipeOf(encOld) && recipeOf(encPem), 'r6082 (b): an encrypted key stored BEFORE slice (a) shows no convert recipe (it may be OpenSSH); one KNOWN not to be OpenSSH does', { old: recipeOf(encOld), pem: recipeOf(encPem) });
   } finally {
     for (const [k, v] of Object.entries(had)) { if (v === undefined) delete globalThis[k]; else globalThis[k] = v; }
   }
@@ -484,8 +489,16 @@ console.log('㉒ THE FILE ROW\'s SMALLS (主开发 r5043): the download is an oc
     // grants (the members of «Who may use it…», the run switch), never typed; nobody when there is none
     const W2 = REAL.whoMayUseWords({ run: { open: true, use: { to: [{ kind: 'conversation', name: 'Deploy helper' }, { kind: 'group', name: 'Ops crew' }, { kind: 'conversation', name: 'Old one', expired: true }, { kind: 'everyone', paused: true }] } } });
     const W0 = REAL.whoMayUseWords({ run: { open: false, use: { to: [] } } });
-    ok(/^2 may use it with no card after this: Deploy helper, Ops crew$/.test(W2[0]) && /Usable by agent runs/.test(W2[1] || '') && W0.length === 1 && /^Nobody may use it with no card yet/.test(W0[0]),
+    ok(/^2 may use it after this with no passphrase: Deploy helper, Ops crew$/.test(W2[0]) && /Usable by agent runs/.test(W2[1] || '') && W0.length === 1 && /^Nobody may use it with no card yet/.test(W0[0]),
       'r5838 (2): the dialog names who may use the key after the decrypt — the live members by name and their count (an expired or paused one not counted), the run switch when it is on; «Nobody … yet» when there is none', { W2, W0 });
+    // 主开发 r6082: EVERY holder the decrypt makes stronger — a live TIMED approval (a request allowed for 8 hours, here) is named with its
+    // end beside the standing members, and «Nobody» is said only when there is none; grants the vault cannot read ⇒ it cannot tell
+    const ROWT = { run: { open: false, use: { to: [] }, timed: [{ conv: 'cid-timed-1', who: 'Night builder', until: Date.now() + 3600e3, kind: '8h' }, { conv: 'cid-old', who: 'Gone one', until: Date.now() - 1000, kind: 'once' }] } };
+    const WT = REAL.whoMayUseWords(ROWT), WU = REAL.whoMayUseWords({ run: { open: false, use: { unknown: true } } }), WH = REAL.whoMayUseWords({ run: { held: true } });
+    ok(/^1 may use it after this with no passphrase: Night builder \(approved until /.test(WT[0]) && !/Gone one/.test(WT[0]) && !/Nobody/.test(WT.join(' ')) && /cannot tell you who/.test(WU[0]) && /cannot tell you who/.test(WH[0]),
+      'r6082: a conversation holding a live TIMED approval is NAMED with its end (an ended one is not), never «Nobody»; grants the vault cannot read ⇒ «cannot tell», never «Nobody»', { WT, WU, WH });
+    const MT = await rowOf(cut(SRC, "  for (const x of timed) names.push(", "  for (const x of []) names.push(", 'the timed holders'));
+    ok(/^Nobody may use it/.test(MT.whoMayUseWords(ROWT)[0]), 'red control: a dialog that reads only the standing members says «Nobody» over a live 8-hour approval (the false sentence the round found)', MT.whoMayUseWords(ROWT));
     const ROW2 = { run: { open: true, use: { to: [{ kind: 'conversation', name: 'Deploy helper' }, { kind: 'group', name: 'Ops crew' }, { kind: 'conversation', name: 'Old one', expired: true }, { kind: 'everyone', paused: true }] } } };
     const MW = await rowOf(cut(SRC, "filter((m) => m && !m.expired && !m.paused)", "filter((m) => m)", 'the live members only'));
     const WR = MW.whoMayUseWords(ROW2);
@@ -608,6 +621,94 @@ console.log('T  B-0830 U3a (b): the owner\'s decrypt-then-store — a memory pla
       const v2 = mk(); await v2.unlock(PW); await v2.filesSettled();
       ok(!!own && !fs.existsSync(mine) && fs.existsSync(sib), 'the start sweep removes the door\'s OWN folder (a dead act in it) by its exact path, and leaves another hub\'s beside it', { own, mineGone: !fs.existsSync(mine), sibling: fs.existsSync(sib) });
       v2.close();
+      // 主开发 r6082 (a) + (g): THE ROADS, each with its red. The strip is held or answered by a stand-in on the ONE ssh-key module (the
+      // engine's vault-files and its mutant copies share it); every red is a copy with ONE named edit
+      const SKm = require(path.join(REPO, 'src/ssh-key.js')), realStrip = SKm.stripPassphrase;
+      const { mutantCopies } = await import('./mutant-copy.mjs');
+      const MCr = mutantCopies('vault-contents-u3b-roads', REPO);
+      const ESRC = fs.readFileSync(path.join(REPO, 'src/server/vault-engine.js'), 'utf8'), FSRC = fs.readFileSync(path.join(REPO, 'src/server/vault-files.js'), 'utf8');
+      const engineCut = (from, to, tag) => MCr.load('src/server/vault-engine.js', anchored(ESRC, from, to, `test-vault-contents T ${tag}`), tag);
+      const filesCut = (from, to, tag) => MCr.load('src/server/vault-files.js', anchored(FSRC, from, to, `test-vault-contents T ${tag}`), tag);
+      const k2dir = fs.mkdtempSync(path.join(ROOT, 'keygen2-'));
+      execFileSync('ssh-keygen', ['-q', '-t', 'ed25519', '-a', '2', '-N', PASS, '-C', 'census2', '-f', path.join(k2dir, 'k')], { stdio: 'ignore' });
+      execFileSync('ssh-keygen', ['-q', '-t', 'ed25519', '-N', '', '-C', 'other', '-f', path.join(k2dir, 'p')], { stdio: 'ignore' });
+      const ENC2 = fs.readFileSync(path.join(k2dir, 'k')), PLAIN_OTHER = fs.readFileSync(path.join(k2dir, 'p')); fs.rmSync(k2dir, { recursive: true, force: true });
+      let n3 = 0;
+      // (a) a Replace while the strip runs, and a lock + unlock in the middle — the store meets the file and the unlock it opened
+      const roadOf = async (E, during) => {
+        const d3 = path.join(ROOT, `file-decrypt-road-${++n3}`); fs.mkdirSync(d3, { recursive: true });
+        const v3 = E.create({ dataDir: d3, kdf: { N: 1024, r: 8, p: 1 }, log, idleTimer: false, register: false });
+        await v3.setup(PW); await v3.filesSettled();
+        await v3.filePut('keyfile:0f0f0f0f0f', ENC, { filename: 'id_ed25519', prov: 'uploaded', label: 'Road key' });
+        let release = null, started = false; const held = new Promise((res) => { release = res; });
+        SKm.stripPassphrase = async (...a) => { started = true; await held; return realStrip(...a); };   // the strip held from its first call
+        let r = null;
+        try {
+          const p = v3.fileDecrypt('keyfile:0f0f0f0f0f', PASS, { who: 'owner' });
+          for (let i = 0; i < 400 && !started; i++) await new Promise((res) => setTimeout(res, 5));
+          await during(v3); release(); r = await p;
+        } finally { SKm.stripPassphrase = realStrip; }
+        const op = await v3.fileOpen('keyfile:0f0f0f0f0f');
+        const out = { code: r && (r.ok ? 'ok' : r.code), isEnc2: !!(op.ok && op.bytes.equals(ENC2)), isEnc: !!(op.ok && op.bytes.equals(ENC)), plain: !!(op.ok && !VFm.encryptedOf(op.bytes)) };
+        if (op.bytes) op.bytes.fill(0); v3.close(); return out;
+      };
+      const replaceDuring = async (v3) => { await v3.filePut('keyfile:0f0f0f0f0f', ENC2, { filename: 'id_ed25519', keepWords: true }); };
+      const rep = await roadOf(VE, replaceDuring);
+      ok(rep.code === 'file_moved' && rep.isEnc2, 'r6082 (a): a REPLACE while the strip runs ⇒ file_moved, and the NEWER file is untouched (it still opens as the replaced one)', rep);
+      const repR = await roadOf(engineCut('    if (expect && expect.fileId != null) {', '    if (false) {', 'the file expectation'), replaceDuring);
+      ok(repR.code === 'ok' && !repR.isEnc2 && repR.plain, 'RED control: without the file expectation the decrypt overwrites the newer file with the older key, plain', repR);
+      const lockDuring = async (v3) => { v3.lock('test'); await v3.unlock(PW); };
+      const lk = await roadOf(VE, lockDuring);
+      ok(/vault_locked/.test(String(lk.code)) && lk.isEnc, 'r6082 (g): a LOCK (then an unlock) in the middle ⇒ the lock\'s refusal, nothing stored (the file still the encrypted one)', lk);
+      const lkR = await roadOf(engineCut('    if (expect && expect.epoch != null && epoch !== expect.epoch) {', '    if (false) {', 'the epoch expectation'), lockDuring);
+      ok(lkR.code === 'ok' && lkR.plain, 'RED control: without the unlock\'s expectation the strip stores across another unlock', lkR);
+      // r6082 (e): typed words with a LINE BREAK are refused by name (ssh-keygen's own read stops at one: a true refusal, never a wrong-words answer)
+      const lineBreak = async (E) => { const d5 = path.join(ROOT, `file-decrypt-nl-${++n3}`); fs.mkdirSync(d5, { recursive: true }); const v5 = E.create({ dataDir: d5, kdf: { N: 1024, r: 8, p: 1 }, log, idleTimer: false, register: false }); await v5.setup(PW); await v5.filePut('keyfile:0a1b2c3d4e', ENC, { filename: 'id_ed25519', prov: 'uploaded', label: 'NL key' }); let calls = 0; SKm.stripPassphrase = async (...x) => { calls++; return realStrip(...x); }; let r; try { r = await v5.fileDecrypt('keyfile:0a1b2c3d4e', PASS + '\nmore', { who: 'owner' }); } finally { SKm.stripPassphrase = realStrip; } v5.close(); return { code: r && (r.ok ? 'ok' : r.code), calls }; };
+      const nl = await lineBreak(VE);
+      ok(nl.code === 'passphrase_bad' && nl.calls === 0 && /line break/.test(VFm.WORDS.passphrase_bad), 'r6082 (e): a passphrase with a LINE BREAK ⇒ passphrase_bad by name, before any child runs', nl);
+      const nlR = await lineBreak(engineCut("|| /[\\0\\r\\n]/.test(passphrase))", "|| /[\\0]/.test(passphrase))", 'the line-break refusal'));
+      ok(nlR.code !== 'passphrase_bad' && nlR.calls === 1, 'RED control: without it the strip runs on words the tool reads only up to the break', nlR);
+      // (g) the roads of the strip itself, through vault-files' decrypt (its act's folder in the memory place, its codes and words)
+      const dir4 = path.join(ROOT, 'file-decrypt-files'); fs.mkdirSync(dir4, { recursive: true });
+      const VFSreal = require(path.join(REPO, 'src/server/vault-files.js'));
+      const stripRoad = async (M, stub) => {
+        const files = M.create({ dataDir: dir4, log });
+        SKm.stripPassphrase = stub;
+        let r = null;
+        try { r = await files.decrypt(ENC, PASS); } finally { SKm.stripPassphrase = realStrip; }
+        if (r && r.plain) r.plain.fill(0);
+        return { code: r && (r.ok ? 'ok' : r.code), acts: actsLeft().length, words: (r && r.code && VFm.WORDS[r.code]) || '' };
+      };
+      const late = async (dir, kf) => { fs.writeFileSync(path.join(dir, 'left.tmp'), 'x'); throw Object.assign(new Error('Unlocking the key timed out'), { code: 'key-unlock-failed' }); };
+      const bound = await stripRoad(VFSreal, late);
+      ok(bound.code === 'decrypt_timeout' && bound.acts === 0, 'r6082 (g): THE BOUND\'s END ⇒ decrypt_timeout, and the act\'s folder is gone from the memory place', bound);
+      const boundR = await stripRoad(filesCut('    finally { if (out) out.fill(0); await removeAct(dir); }', '    finally { if (out) out.fill(0); }', 'the act\'s removal'), late);
+      ok(boundR.code === 'decrypt_timeout' && boundR.acts > 0, 'RED control: without the act\'s removal the folder stays in the memory place', boundR);
+      for (const n of fs.readdirSync(shm)) if (n.startsWith('vs-vault-decrypt-')) for (const a of fs.readdirSync(path.join(shm, n))) fs.rmSync(path.join(shm, n, a), { recursive: true, force: true });
+      const other = async (dir, kf) => { fs.writeFileSync(kf, PLAIN_OTHER); };
+      const judge = await stripRoad(VFSreal, other);
+      ok(judge.code === 'decrypt_failed' && judge.acts === 0, 'r6082 (g): the JUDGE refuses a strip that wrote ANOTHER key (another public half) ⇒ decrypt_failed, nothing handed on', judge);
+      const judgeR = await stripRoad(filesCut('      if (!back || back.publicBlob !== pub.publicBlob || VF.encryptedOf(out)) {', '      if (!back || VF.encryptedOf(out)) {', 'the public half\'s judge'), other);
+      ok(judgeR.code === 'ok', 'RED control: without the public half\'s judge another key would be stored under this entry', judgeR);
+      const noTool = async () => { throw new SKm.KeyError('key-no-ssh-keygen', 'ssh-keygen is not available on this server'); };
+      const nt = await stripRoad(VFSreal, noTool);
+      ok(nt.code === 'decrypt_no_tool' && /openssh-client/.test(nt.words) && nt.acts === 0, 'r6082 (g): NO ssh-keygen ⇒ decrypt_no_tool, its words name what to install (the openssh-client package)', nt);
+      const ntR = await stripRoad(filesCut("c === 'key-no-ssh-keygen' ? 'decrypt_no_tool' : ", '', 'the no-tool word'), noTool);
+      ok(ntR.code === 'decrypt_failed' && !/openssh-client/.test(ntR.words), 'RED control: without its own code the missing tool reads «could not be decrypted» — nothing to install said', ntR);
+      const noExec = async () => { throw new SKm.KeyError('key-unlock-unavailable', 'Could not run the passphrase helper on this server'); };
+      const ne = await stripRoad(VFSreal, noExec);
+      ok(ne.code === 'decrypt_helper_blocked' && /ssh-keygen -p -N/.test(ne.words) && ne.acts === 0, 'r6082 (g): a place that may NOT RUN the helper (noexec) ⇒ decrypt_helper_blocked, with the recipe', ne);
+      const neR = await stripRoad(filesCut("c === 'key-unlock-unavailable' ? 'decrypt_helper_blocked' : ", '', 'the noexec word'), noExec);
+      ok(neR.code === 'decrypt_failed', 'RED control: without its own code the noexec place reads «could not be decrypted» — no recipe', neR);
+      // (g) a RUNTIME FOLDER ON A DISK is no memory place: refused by name before anything is made there
+      const diskRoot = REPO, diskType = fs.statfsSync(diskRoot).type;
+      if (diskType === 0x01021994 || diskType === 0x858458f6) console.log('  ⊘ SKIP T the disk-folder leg: this checkout itself is on a memory file system');
+      else {
+        const dp = await VFSreal.create({ dataDir: dir4, log }).decryptPlace({ root: diskRoot });
+        ok(!dp.ok && dp.code === 'decrypt_no_memory_place' && /not a memory file system/.test(String(dp.why || '')), 'r6082 (g): a runtime folder ON A DISK ⇒ decrypt_no_memory_place, «not a memory file system»', dp);
+        const dpR = await filesCut('    if (!MEM_MAGIC.has(Number(st.type))) return', '    if (false) return', 'the memory place\'s judge').create({ dataDir: dir4, log }).decryptPlace({ root: diskRoot });
+        ok(dpR.ok === true, 'RED control: without the memory judge a disk folder would hold the plain copy', dpR);
+      }
     } finally {
       if (envKeep === undefined) delete process.env.XDG_RUNTIME_DIR; else process.env.XDG_RUNTIME_DIR = envKeep;
       fs.rmSync(shm, { recursive: true, force: true });

@@ -245,9 +245,9 @@ function create({ dataDir, opMs = OP_MS, log = console, randomId = () => crypto.
   /** ONE act's folder inside the door's own (0700 both) → its path; the caller removes it on every road (removeAct). */
   async function actDir(place) {
     await fsp.mkdir(place.dir, { recursive: true, mode: 0o700 });
-    await fsp.chmod(place.dir, 0o700);
-    const lst = await fsp.lstat(place.dir);
+    const lst = await fsp.lstat(place.dir);   // r6082 (c): judged — a folder, never a link — BEFORE its mode is set (a chmod follows a link)
     if (!lst.isDirectory() || lst.isSymbolicLink()) throw err('file_store_unsafe', 'the decrypt place is not a folder');
+    await fsp.chmod(place.dir, 0o700);
     return fsp.mkdtemp(path.join(place.dir, 'act-'));
   }
   const removeAct = async (dir) => { if (dir) { try { await fsp.rm(dir, { recursive: true, force: true }); } catch (e) { log.warn?.(`[vault-files] a decrypt's folder could not be removed: ${(e && e.code) || e}`); } } };
