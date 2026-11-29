@@ -1160,6 +1160,19 @@ async function runPage(c) {
   // lane digit-zero: what this command reads back after the driver answers (a fill / type / keyboard type; never a vault fill,
   // a batch, or a tab under the read fence — its reads are the hub's to judge)
   const readPlan = RB && typeof RB.readBack === 'function' && typeof V.readBackPlan === 'function' && !isVaultFill && !r.scrubOutput && cls.verb !== 'batch' ? V.readBackPlan(cls.argv) : null;
+  // B-346d U2b (主开发 r5980 (2) (i)): THE DAEMON THE ANSWER NAMES is checked right before the driver runs — by its pid AND start time
+  // (this machine's /proc; null where there is none: no check). Gone ⇒ the hub is asked ONCE more (its start brings the browser back
+  // in ITS OWN tree); still gone ⇒ refused by name: the driver's client would start a daemon of its own inside THIS command, ended by
+  // the command's Stop or time-out. A vault fill's ticket is spent by its answer, so it is never asked twice: refused at once.
+  if (r && r.daemon && !startsNothing) {
+    const sameDaemon = (d) => { try { const t = fs.readFileSync(`/proc/${Number(d.pid)}/stat`, 'utf8'); return t.slice(t.lastIndexOf(')') + 2).split(' ')[19] === String(d.starttime); } catch (e) { return e && e.code === 'ENOENT' && fs.existsSync('/proc/self/stat') ? false : null; } };
+    if (sameDaemon(r.daemon) === false) {
+      const again = isVaultFill ? null : await call('POST', '/api/agent/browser/resolve', { handle: handle || '', argv: rest, wrapper: true, ...(vpSet || vpInBatch ? { viewportSet: true } : {}), ...(batchVerbs ? { batchVerbs } : {}) }, { soft: true }).catch(() => null);
+      if (!again || again._failed || !again.daemon || sameDaemon(again.daemon) === false) {
+        refuseLocally({ code: 'browser_daemon_gone', error: `this conversation's browser ended between VibeSpace's answer and this command${isVaultFill ? '' : ', and asking again did not bring it back'} — nothing ran (the browser driver would have started a browser of its own inside this command)`, remedy: 'run the command again' });
+      }
+    }
+  }
   // r5 F1 (b): the binary (and a daemon this spawn starts) runs in the private directory, never this shell's
   const child = spawn(bin.path, argv, { stdio, env, cwd: runCwd.dir });
   if (stdinJson != null) child.stdin.end(stdinJson);

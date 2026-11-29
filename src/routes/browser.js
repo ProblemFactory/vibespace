@@ -1978,7 +1978,8 @@ router.post('/api/agent/browser/resolve', async (req, res) => {
         ensureBindingOnce(f); // lane H: its actions stay findable after the conversation stops
         // B-9584 U3 follow (主开发 r2932 (1)): the record rides as the AGENT's view here too — every agent door through the one view
         // (its census: test-browser-environment-dialog ⑥, by a request)
-        return send({ ok: true, kind: 'ephemeral', shared: false, handle: null, env: isServerVaultFill ? [] : pairs, ...(isServerVaultFill ? {} : envBasis(f, { k, pairs })), profile: B.agentProfileView(e.profile, agentFactsOf(f), { mediated: !!(e.profile && e.profile.mediated) }), browser: agentBrowserOf(e.browser), lease: e.lease, created: e.created, ...(e.startNote ? { notKept: { text: require('../browser-kept.js').startNoteText(e.startNote) } } : {}), handles: v.handles, pinTab: false, at: resolvedAt, ...(await dialogAnswerFor(k, f, e.profile && e.profile.id, { verb, arm: !isServerVaultFill, started: true })), ...displayNoteOf(e.browser, resolvedAt), ...keptAnswerOf(e.kept) });
+        const dcE = require('../browser-daemon-check.js').daemonCheckOf(f.session, e.browser); // B-346d U2b: the daemon the CLI checks before it runs the driver
+        return send({ ok: true, kind: 'ephemeral', shared: false, handle: null, env: isServerVaultFill ? [] : pairs, ...(isServerVaultFill ? {} : envBasis(f, { k, pairs })), profile: B.agentProfileView(e.profile, agentFactsOf(f), { mediated: !!(e.profile && e.profile.mediated) }), browser: agentBrowserOf(e.browser), ...(dcE ? { daemon: dcE } : {}), lease: e.lease, created: e.created, ...(e.startNote ? { notKept: { text: require('../browser-kept.js').startNoteText(e.startNote) } } : {}), handles: v.handles, pinTab: false, at: resolvedAt, ...(await dialogAnswerFor(k, f, e.profile && e.profile.id, { verb, arm: !isServerVaultFill, started: true })), ...displayNoteOf(e.browser, resolvedAt), ...keptAnswerOf(e.kept) });
       }
       stampActive(f, '');
       return send({ ok: true, kind: 'none', shared, handle: null, env: [], ...envBasis(f, { k, pairs: f.session._browserEnv, ephemeral: !shared }), handles: v.handles, pinTab: false, at: resolvedAt });
@@ -2010,7 +2011,8 @@ router.post('/api/agent/browser/resolve', async (req, res) => {
     if (await liveFillRefusal(res, k, f, r.profile && r.profile.id, req, verb)) return;
     stampActive(f, v.attachment.profileId); // the command RUNS on this attachment: that is what the chip calls "last used"
     // r2: an attachment's daemon lives under the keeper's own root (its pairs never carry SOCKET_DIR), whatever the session's spawn pairs say
-    send({ ok: true, kind: 'attachment', handle: v.handle, ...attachAnswer(r, { cdp: req.body?.wrapper === true, agent: agentFactsOf(f) }), ...(isServerVaultFill ? { cdpUrl: undefined, env: [] } : envBasis(f, { k, pairs: r.env, ephemeral: false })), handles: v.handles, isDefault: !!v.attachment.isDefault, at: resolvedAt, ...(await dialogAnswerFor(k, f, r.profile && r.profile.id, { verb, arm: !isServerVaultFill, started: true })), ...displayNoteOf(r.browser, resolvedAt) });
+    const dcA = require('../browser-daemon-check.js').daemonCheckOf(f.session, r.browser); // B-346d U2b: the daemon the CLI checks before it runs the driver
+    send({ ok: true, kind: 'attachment', handle: v.handle, ...attachAnswer(r, { cdp: req.body?.wrapper === true, agent: agentFactsOf(f) }), ...(dcA ? { daemon: dcA } : {}), ...(isServerVaultFill ? { cdpUrl: undefined, env: [] } : envBasis(f, { k, pairs: r.env, ephemeral: false })), handles: v.handles, isDefault: !!v.attachment.isDefault, at: resolvedAt, ...(await dialogAnswerFor(k, f, r.profile && r.profile.id, { verb, arm: !isServerVaultFill, started: true })), ...displayNoteOf(r.browser, resolvedAt) });
   } catch (e) { fail(res, e); }
 });
 /** lane jobs-browser (B-dbc1): a job's command runs in its OWNER conversation's pinned / default profile (the owner's set,
