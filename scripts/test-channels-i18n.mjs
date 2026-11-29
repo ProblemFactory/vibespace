@@ -283,6 +283,19 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const out = scratch('chan-i18n');
   fs.mkdirSync(out, { recursive: true });
   console.log(`② rendering every surface under ${LANGS.join(' + ')} (scripts/dbg-comm-surfaces.mjs → ${out})`);
+  // WHERE THE TIME GOES (lane bl-mail, 主开发 r5685): the driver stamps each of its lines (+N s since its start); each pass's time and
+  // the largest gaps between two of its lines (the line that ENDED each gap: what was waited for) are printed — read, never judged
+  const timeOf = (what, text) => {
+    const rows = [];
+    for (const l of String(text).split('\n')) { const m = /^\[shots\] \+(\d+(?:\.\d+)?)s (.*)$/.exec(l); if (m) rows.push({ t: Number(m[1]), l: m[2] }); }
+    if (!rows.length) { console.log(`  · ⏱ ${what}: the driver printed no time`); return; }
+    const passes = [];
+    for (const r of rows) { if (/^=== (IM )?PASS /.test(r.l)) passes.push({ name: r.l.replace(/^=== |\s*===$/g, ''), t: r.t }); }
+    const end = rows[rows.length - 1].t;
+    console.log(`  · ⏱ ${what}: ${end.toFixed(1)} s of lines — ${passes.map((p, k) => `${p.name} ${((k + 1 < passes.length ? passes[k + 1].t : end) - p.t).toFixed(1)} s`).join(' · ')}${passes.length ? ` (before the first pass ${passes[0].t.toFixed(1)} s)` : ''}`);
+    const gaps = rows.slice(1).map((r, k) => ({ ms: Math.round((r.t - rows[k].t) * 1000), l: r.l })).sort((a, b) => b.ms - a.ms).slice(0, 15);
+    console.log(`  · ⏱ ${what}: the 15 largest gaps — ${gaps.map((x) => `${(x.ms / 1000).toFixed(1)} s → ${x.l.slice(0, 70)}`).join(' | ')}`);
+  };
   const t0 = Date.now();
   const r = spawnSync(process.execPath, [path.join(repo, 'scripts/dbg-comm-surfaces.mjs')], {
     cwd: repo, encoding: 'utf-8', maxBuffer: 64 * 1024 * 1024, timeout: 15 * 60 * 1000,
@@ -290,11 +303,23 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   });
   const log = (r.stdout || '') + (r.stderr || '');
   fs.writeFileSync(path.join(out, 'driver.log'), log);
+  timeOf('② the census passes', log);
   ok(r.status === 0, `the driver exited 0 in ${Math.round((Date.now() - t0) / 1000)}s (log: ${path.join(out, 'driver.log')})`, r.status === 0 ? '' : log.split('\n').slice(-12).join('\n'));
   let index = null;
   try { index = JSON.parse(fs.readFileSync(path.join(out, 'index.json'), 'utf-8')); } catch {}
   ok(!!index, 'the driver wrote its index');
-  const shots = (index && index.shots) || [];
+  // THE SCENES' WITNESSES (主开发 r5727 / r5874): the driver says of each scene it stages whether it FORMED (rows `name: 'SCENE'`); a
+  // scene that did not form is the SUITE's OWN RED, by name — a premise it sets up and cannot reach (sixteen stood unformed while the row
+  // read green); never a pass over a shot that does not hold it
+  const sceneOf = (rows) => rows.filter((s) => s && s.name === 'SCENE');
+  const sayScenes = (what, rows) => {
+    const formed = rows.filter((r) => r.formed), not = rows.filter((r) => !r.formed);
+    console.log(`  · ${what}: ${formed.length} of ${rows.length} scene(s) FORMED, each witnessed — ${[...new Set(formed.map((r) => r.scene))].join(' · ') || 'none'}`);
+    for (const r of not) ok(false, `${r.tag}: the scene did not form — ${r.scene}: ${r.why} (主开发 r5874: a premise the suite sets up and cannot reach is the suite's own red)`);
+    ok(rows.length > 0 && !not.length, `${what}: every scene the driver staged FORMED (${formed.length} of ${rows.length}, each witnessed)`);
+  };
+  const shots = ((index && index.shots) || []).filter((s) => s.name !== 'SCENE');
+  sayScenes('② the census passes', sceneOf((index && index.shots) || []));
   ok(!shots.some((s) => s.name === 'PASS-FAILED'), 'no language pass failed', JSON.stringify(shots.filter((s) => s.name === 'PASS-FAILED')));
 
   // ── ③ every surface, in every language; zero violations ──
@@ -332,10 +357,12 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     });
     const log2 = (r2.stdout || '') + (r2.stderr || '');
     fs.writeFileSync(path.join(imOut, 'driver.log'), log2);
+    timeOf('④ the IM passes', log2);
     ok(r2.status === 0, `the IM pass exited 0 in ${Math.round((Date.now() - t1) / 1000)}s (log: ${path.join(imOut, 'driver.log')})`, r2.status === 0 ? '' : log2.split('\n').slice(-12).join('\n'));
     let idx2 = null;
     try { idx2 = JSON.parse(fs.readFileSync(path.join(imOut, 'index.json'), 'utf-8')); } catch {}
     const imShots = ((idx2 && idx2.shots) || []).filter((x) => x.im);
+    sayScenes('④ the IM passes', sceneOf((idx2 && idx2.shots) || []));
     ok(!((idx2 && idx2.shots) || []).some((x) => x.name === 'PASS-FAILED'), 'no IM pass failed', JSON.stringify(((idx2 && idx2.shots) || []).filter((x) => x.name === 'PASS-FAILED')));
     const want = ['list-focus-200', 'list-focus-260', 'list-focus-340', 'list-focus-500', 'list-all-260', 'accounts-260', 'win-lark', 'win-lark-top', 'win-lark-hover', 'win-gmail', 'win-gmail-open', 'win-readonly', 'm-list-focus', 'm-win-lark', 'm-win-gmail', 'm-win-readonly',
       // the plain-words dialogs (Grant access… with the picker + the authority answers; Notify… as three questions + the preview)

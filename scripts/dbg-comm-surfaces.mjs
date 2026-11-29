@@ -99,7 +99,8 @@ const wt = scratch('comm-shots-wt');
 const fakeHome = scratchHome('comm-shots-home', fs);
 const chromeDir = scratch('comm-shots-chrome');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const log = (...a) => console.log('[shots]', ...a);
+const T0 = Date.now();   // lane bl-mail (主开发 r5685): every line says its time since the start — the census prints where its passes' time goes
+const log = (...a) => console.log('[shots]', `+${((Date.now() - T0) / 1000).toFixed(1)}s`, ...a);
 
 // ── the device-side translator, so the driver can find a button by the words
 //    the device actually shows (the panel's verbs carry no data attributes) ──
@@ -141,6 +142,21 @@ const api = async (method, p, body) => {
   let json = null; try { json = JSON.parse(text); } catch {}
   return { status: r.status, json, text };
 };
+/** A WRITE FROM THE PAGE (lane bl-mail, 主开发 r5727): what the owner sets on this instance's page — a grain's assignment —
+ *  the product's wake guard answers only for the page (src/routes/channels.js wakeRefused: a billed wake is the owner's to set
+ *  on the page; the node-side api() above is refused 403). The driver makes those writes the way a person does. */
+const pageApi = (page, method, p, body) => page.evaljs(`fetch(${JSON.stringify(p)}, { method: ${JSON.stringify(method)}, headers: { 'Content-Type': 'application/json' }${body === undefined ? '' : `, body: ${JSON.stringify(JSON.stringify(body))}`} }).then(async (x) => ({ status: x.status, text: (await x.text()).slice(0, 300) }))`);
+/** THE SCENE's WITNESS (主开发 r5727): a scene the driver stages says whether it FORMED — a row in index.json (`name: 'SCENE'`); the census
+ *  reads a scene that did not form as the SUITE's OWN RED, by name (主开发 r5874), never a pass over a shot that does not hold it. */
+const scene = (tag, what, formed, why = null) => { manifest.push({ tag, name: 'SCENE', scene: what, formed: !!formed, why: formed ? null : String(why || 'not formed').slice(0, 300) }); log(tag, `SCENE ${formed ? 'formed' : 'NOT FORMED'}: ${what}${formed ? '' : ` — ${why}`}`); };
+/** THE FIRST SCREEN SINCE ITS SPLIT (e3a9329c5, lane attention-predicate-shared — 主开发 r5874): 「需要我」 by band over a FOLDED 「相关」;
+ *  a conversation handed to an agent is 「相关」 (src/channel-focus.js RELATED_RULES). A scene that shows it opens the fold as a
+ *  person does — its head's own button (data-attn-section="related") — once the head is drawn. → 'opened' | 'open' | the reason */
+const openRelated = async (page, root) => {
+  if (!(await waitFor(page, `!!document.querySelector(${JSON.stringify(root + ' .chan-attn-head[data-attn-section="related"]')})`, 40))) return 'no 「相关」 head drawn';
+  return page.evaljs(`(() => { const h = document.querySelector(${JSON.stringify(root + ' .chan-attn-head[data-attn-section="related"]')}); if (!h) return 'no 「相关」 head'; if (h.getAttribute('aria-expanded') === 'false') { h.click(); return 'opened'; } return 'open'; })()`);
+};
+const tagsIn = (root) => `JSON.stringify([...document.querySelectorAll(${JSON.stringify(root + ' .chan-grow-tag')})].map((e) => e.dataset.tag))`;
 /** A FRESH data dir per pass: every pass stages the same states from nothing. */
 const resetData = () => { fs.rmSync(path.join(wt, 'data'), { recursive: true, force: true }); };
 const restart = async () => { if (srv) { srv.kill('SIGKILL'); await waitDown(); } srv = bootServer(); if (!(await waitServer())) throw new Error('server did not boot'); };
@@ -459,11 +475,14 @@ async function pass({ lang, viewport, theme }) {
     await sleep(250);
     await capture(page, tag, 'panel-02g-adapter-menu', '.context-menu', { pad: 4 });
     await closeDialogs(page);
-    // R3 (2026-09-26, design §23): THE FIRST SCREEN IS THE ATTENTION LIST — one conversation handed to an
-    // agent wears its tag ("→ Scout", the name a data path) in the default view; "All" is the whole list
-    { const r = await api('PUT', '/api/channels/fake-poll/fake-poll-ops/assignment', { assignment: { principal: { kind: 'agent', id: 'cid-scout', name: 'Scout' }, mode: 'all', notify: 'digest', digestMinutes: 60 } });
-      if (r.status !== 200) log('assignment', 'HTTP', r.status, r.text.slice(0, 120)); }
-    await waitFor(page, `!!document.querySelector('.rail-panel-channels .chan-grow-tag')`, 40);
+    // R3 (2026-09-26, design §23), as the first screen's split made it (e3a9329c5): one conversation handed to an agent wears its
+    // tag («→ Scout», the name a data path) inside 「相关」, opened by its head as a person opens it; "All" is the whole list
+    { const r = await pageApi(page, 'PUT', '/api/channels/fake-poll/fake-poll-ops/assignment', { assignment: { principal: { kind: 'agent', id: 'cid-scout', name: 'Scout' }, mode: 'all', notify: 'digest', digestMinutes: 60 } });   // from the page, as the owner (r5727)
+      if (!r || r.status !== 200) log('assignment', 'HTTP', r && r.status, r && r.text.slice(0, 120));
+      const rel = await openRelated(page, '.rail-panel-channels');
+      const formed = await waitFor(page, `!!document.querySelector('.rail-panel-channels .chan-grow-tag[data-tag="assigned"]')`, 40);
+      const drawn = formed ? null : await page.evaljs(tagsIn('.rail-panel-channels'));
+      scene(tag, 'the first screen: one conversation handed to an agent, under 「相关」 opened, wears its «→ Scout» tag', formed, r && r.status !== 200 ? `the assignment HTTP ${r.status}: ${r.text}` : `no assigned tag (the write answered ${r && r.status}; 「相关」: ${rel}; the tags drawn: ${drawn})`); }
     await page.evaljs(`(() => { for (let n = document.querySelector('.rail-panel-channels .chan-bar'); n; n = n.parentElement) n.scrollTop = 0; return 1; })()`);
     await capture(page, tag, 'panel-02h-first-screen', '#sidebar');
     await page.evaljs(`(() => { const b = document.querySelector('.rail-panel-channels .chan-view-btn[data-view="all"]'); if (b) b.click(); return !!b; })()`);
@@ -471,7 +490,7 @@ async function pass({ lang, viewport, theme }) {
     await page.evaljs(`(() => { for (let n = document.querySelector('.rail-panel-channels .chan-bar'); n; n = n.parentElement) n.scrollTop = 0; return 1; })()`);
     await capture(page, tag, 'panel-02i-first-screen-all', '#sidebar');
     await page.evaljs(`(() => { const b = document.querySelector('.rail-panel-channels .chan-view-btn[data-view="focus"]'); if (b) b.click(); return !!b; })()`);
-    await api('PUT', '/api/channels/fake-poll/fake-poll-ops/assignment', { assignment: null });
+    await pageApi(page, 'PUT', '/api/channels/fake-poll/fake-poll-ops/assignment', { assignment: null });   // undone from the page too
     await sleep(300);
     // DISABLED adapter
     await api('PUT', '/api/channels/adapters/fake-scan', { enabled: false });
@@ -611,7 +630,13 @@ async function pass({ lang, viewport, theme }) {
   await capture(page, tag, 'toast-01-held', '#global-toasts', { pad: 4, keepToasts: true });
   // the "For you" toast the engine's pointer raises on the next pass (a3 r4: the item is filed as
   // STRUCTURE and worded by the device — it used to read "Channels: Proposals awaiting approval in …")
-  const forYou = await waitFor(page, `[...document.querySelectorAll('#global-toasts .global-toast-body')].some((b) => b.textContent.startsWith(${JSON.stringify(L(lang, 'For you'))}))`, 60);
+  // r5727: THE FACT THAT DECIDES IT is the pointer FILED (the engine's pointerSync, on its next pass). Its action open-channel does not
+  // wait (src/foryou-actions.js), so its band is 4 and the attention model raises no arrival toast for it (only bands 1 and 2:
+  // src/attention-model.js TOAST_BANDS) — the wait for a toast ran its 15 s out every pass. The shot below holds the toasts as they are.
+  let pointer = false;
+  for (let i = 0; i < 80 && !pointer; i++) { const d = (await api('GET', '/api/user-todos')).json; pointer = JSON.stringify((d && d.todos) || {}).includes('"type":"open-channel"') && JSON.stringify((d && d.todos) || {}).includes('fake-poll-ops'); if (!pointer) await sleep(250); }
+  scene(tag, 'the held proposal\'s For you pointer, filed (band 4: no arrival toast by the attention model)', pointer, 'no open-channel item for fake-poll-ops in /api/user-todos');
+  const forYou = await waitFor(page, `[...document.querySelectorAll('#global-toasts .global-toast-body')].some((b) => b.textContent.startsWith(${JSON.stringify(L(lang, 'For you'))}))`, 1);   // read once: whether a toast is drawn
   log('for-you toast:', forYou);
   await capture(page, tag, 'toast-02-for-you', '#global-toasts', { pad: 4, keepToasts: true });
   if (p1.id) {
@@ -645,12 +670,16 @@ async function pass({ lang, viewport, theme }) {
   // ── OUTBOX WINDOW ──
   await page.evaljs(`(() => { const w = window.app.openChannelOutbox(); for (const e of document.querySelectorAll('[data-shot="win"]')) delete e.dataset.shot; w.element.dataset.shot = 'win'; return w.id; })()`);
   // B-f467: the Outbox lists one ROW per proposal; the first row is opened so its full card is on screen too
-  await waitFor(page, `document.querySelectorAll('.chan-outbox-list .chan-orow').length >= 4`, 40);
+  // the Outbox opens on 「待审批」, which lists only what waits (src/lib/channel-outbox.js, since e3a9329c5's release); All lists one row per proposal
+  const obRows = () => page.evaljs(`JSON.stringify([...document.querySelectorAll('[data-shot="win"] .chan-outbox-list .chan-orow')].map((e) => String(e.className).replace(/\\s+/g, ' ')))`);
+  { const formed = await waitFor(page, `document.querySelectorAll('[data-shot="win"] .chan-outbox-list .chan-orow-awaiting-approval').length >= 1`, 40);
+    scene(tag, 'the Outbox window opens on 「待审批」 with the draft awaiting approval', formed, `the rows drawn: ${formed ? '' : await obRows()}`); }
   await page.evaljs(`(() => { const r = document.querySelector('[data-shot="win"] .chan-outbox-list > .chan-orow'); if (r) r.click(); return !!r; })()`);
   await sleep(300);
   await capture(page, tag, 'outbox-window', '[data-shot="win"]');
-  await page.evaljs(`(() => { const b = document.querySelector('[data-shot="win"] .chan-seg [data-view="all"]'); if (b) b.click(); return !!b; })()`);
-  await sleep(300);
+  { const pressed = await page.evaljs(`(() => { const b = document.querySelector('[data-shot="win"] .chan-seg [data-view="all"]'); if (b) b.click(); return !!b; })()`);
+    const formed = pressed && await waitFor(page, `document.querySelectorAll('[data-shot="win"] .chan-outbox-list .chan-orow').length >= 4`, 40);
+    scene(tag, 'the Outbox window\'s All lists one row per proposal (at least four)', formed, pressed ? `the rows drawn: ${await obRows()}` : 'no All segment in the Outbox window'); }
   await capture(page, tag, 'outbox-window-all', '[data-shot="win"]');
   await page.evaljs(`(() => { for (const w of [...window.app.wm.windows.values()].filter((x) => x.type === 'channel-outbox')) window.app.wm.closeWindow(w.id); return 1; })()`);
 
@@ -711,20 +740,25 @@ async function pass({ lang, viewport, theme }) {
     await capture(page, tag, 'narrow-dialog-reach', '#chan-reach-dialog .dialog', { fullPage: true });
     await closeDialogs(page);
     if (hasPanel) {
-      await openPanel(page);
-      await tagSections(page);
-      await capture(page, tag, 'narrow-panel-375', '#sidebar', { fullPage: true });
-      await page.evaljs(`(() => { const b = document.querySelector('.rail-panel-channels [data-connect-account]'); if (b) b.click(); return !!b; })()`);
-      await waitFor(page, `!!document.querySelector('.dialog-body[data-chan-dialog="connect"]')`, 20);
-      await sleep(300);
+      // THE 375-px ROAD (主开发 r5874): at 375 px the app is in its phone layout — no rail panel, the sidebar closed (read: openPanel
+      // false, no .rail-panel-channels) — so a person reaches Channels through its window (the phone's road: openChannels, as the
+      // IM pass's phone does), unfolds «Accounts» where it folds by default, and presses Connect / the Lark section's menu THERE
+      const opened = await page.evaljs(`(() => { const w = window.app.openChannels({ forceWindow: true }); return !!w; })()`);
+      const listed = opened && await waitFor(page, `!!document.querySelector('.chan-window [data-part="accounts"]')`, 40);
+      scene(tag, 'narrow (375 px): the Channels list, opened as a person opens it at this width (its window)', listed, opened ? 'the window opened; no «Accounts» part drew in it' : 'openChannels opened no window');
+      await page.evaljs(`(() => { const p = document.querySelector('.chan-window [data-part="accounts"]'); if (p && p.classList.contains('chan-part-collapsed')) p.querySelector('.chan-part-head').click(); return 1; })()`);
+      await capture(page, tag, 'narrow-panel-375', '.chan-window', { fullPage: true });
+      { const clicked = await page.evaljs(`(() => { const b = document.querySelector('.chan-window [data-connect-account]'); if (b) b.click(); return !!b; })()`);
+        const formed = clicked && await waitFor(page, `!!document.querySelector('.dialog-body[data-chan-dialog="connect"]')`, 20);   // r5727: a dialog nothing opened is waited for no more
+        scene(tag, 'narrow (375 px): the connect dialog, from the Channels window', formed, clicked ? 'the button was pressed; no connect dialog drew' : 'no [data-connect-account] button in the Channels window at 375 px'); }
       await capture(page, tag, 'narrow-dialog-connect', '[id^="chan-account-"] .dialog', { fullPage: true });
       await closeDialogs(page);
-      await sleep(300); await tagSections(page);
-      await clickMenu(page, lang, SEC('lark'), 'Options');
-      await waitFor(page, `!!document.querySelector('#chan-options-dialog .chan-opt-input')`, 20);
-      await sleep(300);
+      { const said = await clickMenu(page, lang, '.chan-window .chan-sec[data-adapter="lark"]', 'Options');
+        const formed = said === 'ok' && await waitFor(page, `!!document.querySelector('#chan-options-dialog .chan-opt-input')`, 20);   // r5727: on the menu's own answer
+        scene(tag, 'narrow (375 px): the Lark account\'s Options dialog, from its section menu in the Channels window', formed, said === 'ok' ? 'the menu item was pressed; no options dialog drew' : `the menu answered: ${said}`); }
       await capture(page, tag, 'narrow-dialog-options', '#chan-options-dialog .dialog', { fullPage: true });
       await closeDialogs(page);
+      await page.evaljs(`(() => { for (const w of [...window.app.wm.windows.values()].filter((x) => x.type === 'channels' || (x.element && x.element.classList.contains('chan-window')))) window.app.wm.closeWindow(w.id); return 1; })()`);
     }
     await page.metrics(1200, 800, false);
     await sleep(300);
@@ -1073,9 +1107,10 @@ async function imPass({ lang, viewport, theme }) {
   // THE ATTENTION LIST's rows: one conversation handed to an agent, one mail thread to another,
   // an agent's draft awaiting approval (the fake poll adapter)
   for (let i = 0; i < 80; i++) { const d = (await api('GET', '/api/channels')).json; if (d && (d.conversations || []).some((x) => x.id === 'oc_launch') && (d.conversations || []).some((x) => x.id === 'fake-poll-ops')) break; await sleep(250); }
+  const imWrites = [];
   for (const [a, c, who] of [['lark', 'oc_launch', { kind: 'agent', id: 'cid-scout', name: 'Scout' }], ['gmail', 't_q', { kind: 'agent', id: 'cid-relay', name: 'Relay' }]]) {
-    const r = await api('PUT', `/api/channels/${encodeURIComponent(a)}/${encodeURIComponent(c)}/assignment`, { assignment: { principal: who, mode: 'all', notify: 'digest', digestMinutes: 60 } });
-    if (r.status !== 200) log('IM assignment', a, c, 'HTTP', r.status, r.text.slice(0, 160));
+    const r = await pageApi(page, 'PUT', `/api/channels/${encodeURIComponent(a)}/${encodeURIComponent(c)}/assignment`, { assignment: { principal: who, mode: 'all', notify: 'digest', digestMinutes: 60 } });   // from the page, as the owner (r5727)
+    if (!r || r.status !== 200) { log('IM assignment', a, c, 'HTTP', r && r.status, r && r.text.slice(0, 160)); imWrites.push(`${a}/${c} HTTP ${r && r.status}: ${r && r.text}`); }
   }
   // (from the PAGE, as the classic pass's PROPOSE does — the owner's own request)
   { const r = await page.evaljs(`fetch('/api/channels/fake-poll/fake-poll-ops/propose', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: 'Could someone look at the staging box before 3pm?' }) }).then((x) => x.status)`);
@@ -1086,7 +1121,11 @@ async function imPass({ lang, viewport, theme }) {
   await sleep(1500);
   if (!mobile) {
     await openPanel(page);
-    await waitFor(page, `document.querySelectorAll('.rail-panel-channels .chan-groups .chan-grow').length >= 3`, 60);
+    { const rel = await openRelated(page, '.rail-panel-channels');
+      const want = `(() => { const t = [...document.querySelectorAll('.rail-panel-channels .chan-grow-tag')].map((e) => e.dataset.tag); return t.filter((x) => x === 'assigned').length >= 2 && t.includes('awaiting'); })()`;
+      const formed = await waitFor(page, want, 60);
+      const drawn = formed ? null : await page.evaljs(tagsIn('.rail-panel-channels'));
+      scene(tag, 'the first screen: two conversations handed to agents (under 「相关」 opened) and a draft awaiting approval', formed, imWrites.length ? imWrites.join('; ') : `「相关」: ${rel}; the tags drawn: ${drawn} (both writes answered 200)`); }
     await sleep(500);
     for (const w of [260, 200, 340, 500]) {   // _applySidebarLayoutWidth() reads the width the sidebar HAS: the first-week rail raises the floor 200 → 224 (ci-344-reds)
       await page.evaljs(`(() => { const sb = window.app.sidebar; sb._resizer._setSize(${w}); sb._applySidebarLayoutWidth(); return 1; })()`);
@@ -1112,7 +1151,11 @@ async function imPass({ lang, viewport, theme }) {
     await sleep(300);
   } else {
     await page.evaljs(`(() => { const w = window.app.openChannels({ forceWindow: true }); return !!w; })()`);
-    await waitFor(page, `document.querySelectorAll('.chan-window .chan-groups .chan-grow').length >= 3`, 60);
+    { const rel = await openRelated(page, '.chan-window');
+      const want = `(() => { const t = [...document.querySelectorAll('.chan-window .chan-grow-tag')].map((e) => e.dataset.tag); return t.filter((x) => x === 'assigned').length >= 2 && t.includes('awaiting'); })()`;
+      const formed = await waitFor(page, want, 60);
+      const drawn = formed ? null : await page.evaljs(tagsIn('.chan-window'));
+      scene(tag, 'the first screen (phone): two conversations handed to agents (under 「相关」 opened) and a draft awaiting approval', formed, imWrites.length ? imWrites.join('; ') : `「相关」: ${rel}; the tags drawn: ${drawn} (both writes answered 200)`); }
     await sleep(500);
     await imCapture(page, tag, 'm-list-focus', '.chan-window', IM_PANEL_GROUPS, { clipSel: 'body' });
     await page.evaljs(`(() => { for (const w of [...window.app.wm.windows.values()].filter((x) => x.type === 'channels')) window.app.wm.closeWindow(w.id); return 1; })()`);
