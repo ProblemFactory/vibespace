@@ -236,6 +236,9 @@ slot not on disk holds the next fires), the notify dedupe, a fire that threw. Ea
 now said once a day per job and cause (the journal, the job's event, its owner told by a
 notice that starts no turn: `noWake`), the rest counted on the job's record; a slot
 skipped while the hub runs is caught up once at the next start (`missedSlot`).
+A no-wake delivery is never parked for a retry (the delivery drops its retry); a hold's
+waiting fires are one notice a conversation. The memory budget's and the unread run
+record's skips keep their own roads — «once a day» is not theirs.
 
 ### 6.3b Passive context injection (replaces wake; owner decision)
 

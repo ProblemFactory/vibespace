@@ -2486,6 +2486,10 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     // through the same mechanism. claude's cli-inbox is deferred, not free,
     // so `noWake` never touches rungs 0/1/2.
     const noWake = opts.noWake === true;
+    // B-8228 (主开发 r5935): A NO-WAKE DELIVERY IS NEVER PARKED FOR A RETRY — a park entry keeps no «no wake», and its retry posts at the
+    // lift (or at the next start) as a turn nobody typed. The retry is dropped HERE, at the one door every caller passes: a held gate
+    // answers its refusal (the caller stashes the words for the next turn), and no later caller can hand both again
+    if (noWake && opts.retry) opts = { ...opts, retry: null };
     // THE CEILING (see the header). `spendReason` types the producer for the
     // budget's journal/inbox; jobs pass 'job-notification', agent messaging
     // 'peer-message'. An unknown/absent reason is 'peer-message', the same

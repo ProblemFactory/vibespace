@@ -1532,7 +1532,7 @@ class JobManager {
       // the stash and the DRAIN judges view at the turn that would print it (peekNotifs). An engine wired with no view source
       // (`viewerOf` absent — a test's) delivers as before this lane; the product's wiring always has one (test-jobs-addressed §6).
       const seenSubs = new Set();
-      for (const sub of [...(job.subscribers || []), ...((parent && parent.subscribers) || [])]) {
+      for (const sub of ev && ev.ownerOnly ? [] : [...(job.subscribers || []), ...((parent && parent.subscribers) || [])]) {   // B-8228 (r5935): a notice naming several jobs is the owner's only
         if (!sub.conversationId || sub.conversationId === cid || seenSubs.has(sub.conversationId)) continue;
         seenSubs.add(sub.conversationId);
         // r6: THE PUSH READS THE ONE VERDICT (viewVerdict — the drain and the ladder's retry read the same function)
@@ -4954,9 +4954,10 @@ class JobManager {
     const marked = catchUp && this._slotMissed(job, slotAt, cause);
     const said = job.skipSaid || (job.skipSaid = {}), st = said[cause];
     if (st && Number.isFinite(st.at) && now() >= st.at && now() - st.at < LOSS_SAY_MS) {   // said within the day: counted, once a slot
-      if (st.slot !== slotAt) { st.n = (Number(st.n) || 1) + 1; st.slot = slotAt; }
-      if (marked) this._touch(job);
-      return;
+      const counted = st.slot !== slotAt;
+      if (counted) { st.n = (Number(st.n) || 1) + 1; st.slot = slotAt; }
+      if (counted || marked) this._touch(job);   // r5935: the count is the record's (no write of its own: the next save carries it)
+      return false;
     }
     const more = st && Number(st.n) > 1 ? ` — ${Number(st.n) - 1} more since its last notice ${this._hum(now() - st.at)} ago, counted on the job` : '';
     said[cause] = { at: now(), n: 1, slot: slotAt };
@@ -4965,6 +4966,7 @@ class JobManager {
     if (alarm) this._touch(job, { what: words, alarm: true });   // a fire that FAILED: the alarm, as a missed time
     else this._touch(job, { what: words });   // a skip by the job's own setting, a fire that waits (held) or was folded: a plain fact
     if (tell) this._notifyOwner(job, { what: words, noWake: true, ...(belt ? { agentWhat: true } : {}) });
+    return true;   // said (the caller may tell it itself: the held slot's one notice a conversation)
   }
   /** B-8228: A SLOT SKIPPED WHILE THE HUB RUNS counts as MISSED for the next start's catch-up (catchUp once; none: not kept; a
    *  one-time schedule's skip is said by its own road) — ONE slot kept, the last; a delivered fire drops it (it covers the stretch,
@@ -4994,11 +4996,23 @@ class JobManager {
     return fired ? 'fired' : 'said';
   }
   /** B-8228: THE HELD SLOT — a fired slot not on disk holds every schedule's next fire (the census cure (b)); each fire DUE meanwhile
-   *  is said once a stretch: it waits, and fires once the record lands (the release's own catch-up, at the lift's tick) */
+   *  is said once a day: it waits, and fires once the record lands (the release's own catch-up, at the lift's tick). r5935: ONE notice
+   *  a conversation for one hold — a hold with many due schedules of one owner would fill its stash past what its next turn carries
+   *  inline (and the hand-over that carries the rest is a turn of its own): their journal lines and events are each job's, the owner's
+   *  notice names them together BY ID, and goes to the owner only (a subscriber of one job reads that job's event, never the others) */
   _heldDue(why) {
+    const byOwner = new Map();
     for (const job of this.jobs.values()) {
       if (job.kind !== 'cron' || !job.desiredUp || job.nextFireAt == null || now() < job.nextFireAt) continue;
-      try { this._cronNotDelivered(job, 'held', `its fire due at ${clockOf(job.nextFireAt)} waits — the jobs record is not on disk yet (${why || 'not on disk'}); it fires once the record lands`); } catch { }
+      const what = `its fire due at ${clockOf(job.nextFireAt)} waits — the jobs record is not on disk yet (${why || 'not on disk'}); it fires once the record lands`;
+      try { if (this._cronNotDelivered(job, 'held', what, { tell: false })) { const cid = (job.owner && job.owner.conversation && job.owner.conversation.id) || ''; if (!byOwner.has(cid)) byOwner.set(cid, []); byOwner.get(cid).push({ job, what }); } } catch { }
+    }
+    for (const [, said] of byOwner) {
+      try {
+        if (said.length === 1) { this._notifyOwner(said[0].job, { what: said[0].what, noWake: true }); continue; }
+        const names = said.slice(0, 8).map((x) => x.job.id).join(', ') + (said.length > 8 ? ` and ${said.length - 8} more` : '');   // by ID: a job's name in another job's notice would outlive that job's clear
+        this._notifyOwner(said[0].job, { what: `the fires of ${said.length} of your schedules due meanwhile wait — the jobs record is not on disk yet (${why || 'not on disk'}): ${names}; each fires once the record lands`, noWake: true, ownerOnly: true });
+      } catch { }
     }
   }
   _fireCron(job, trigger) {

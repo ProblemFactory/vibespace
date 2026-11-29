@@ -27,6 +27,7 @@ import { scratch, anchored } from './scratch.mjs';
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const { JobManager } = require('../src/jobs.js');
+const CD = require('../src/server/conversation-deliver.js');
 const { ok, report } = checker();
 const read = (rel) => fs.readFileSync(path.join(REPO, rel), 'utf-8');
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
@@ -61,7 +62,7 @@ function engine(name, JM, before = null, { real = false, deliver = null, park = 
     deliverToConversation: deliver || (async () => ({ ok: true, lane: 'message', peerName: 'x' })), groupNotifyFor: () => null, notifyGlobal: () => true, peerReachable: () => true,
     ...(park ? { parkEndedWake: park } : {}) });
   jm._spawn = (job, trigger) => { E.starts.push({ id: job.id, trigger }); job.runs = job.runs || []; job.runs.push({ startedAt: Date.now(), trigger }); job.state = 'up'; };
-  if (!real) jm._notifyOwner = (job, ev) => { E.told.push({ id: job.id, what: ev && ev.what, wake: ev && ev.wake, noWake: !!(ev && ev.noWake), belted: !!(ev && ev.agentWhat) }); };
+  if (!real) jm._notifyOwner = (job, ev) => { E.told.push({ id: job.id, what: ev && ev.what, wake: ev && ev.wake, noWake: !!(ev && ev.noWake), belted: !!(ev && ev.agentWhat), ownerOnly: !!(ev && ev.ownerOnly) }); };
   if (before) before(jm);
   jm.init(); for (const t of jm._timers || []) clearInterval(t); jm._timers = [];
   E.jm = jm;
@@ -164,9 +165,49 @@ const SCENES = {
     const m = mark(E); r.due = due(cron);
     await E.jm._cronTick(); await E.jm._cronTick();
     Object.assign(r, since(E, m, cron.id));
+    // r5935: a held tick at a NEW slot — counted on the record, which is marked changed (no write of its own: the next save carries it)
+    E.jm._dirty = false; due(cron); await E.jm._cronTick();
+    r.counted = { n: cron.skipSaid && cron.skipSaid.held ? cron.skipSaid.held.n : 0, dirty: E.jm._dirty === true };
     delete E.jm._onDisk;   // the storage answers again
     const m2 = mark(E); await E.jm._cronTick();
     r.lift = { starts: since(E, m2, cron.id).starts.length };
+    E.jm.shutdown();
+    return r;
+  },
+  // HELD MANY (r5935): three schedules of ONE owner due in one hold — their own journal lines and events, ONE owner notice naming them
+  async heldMany(JM) {
+    const E = engine(`heldmany-${++runN}`, JM);
+    const cs = ['digest one', 'digest two', 'digest three'].map((n) => mkCron(E.jm, { name: n, action: TASK }));
+    E.jm._onDisk = () => ({ ok: false, why: HOLD });
+    due(cs[0]); await E.jm._cronTick();   // the first one's slot is not on disk: the next fires are held
+    const held = E.jm._cronHeld;
+    const m = mark(E); for (const c of cs) due(c);
+    await E.jm._cronTick();
+    const ids = new Set(cs.map((c) => c.id));
+    const r = { held, journal: E.journal.slice(m.j).filter((l) => /waits — the jobs record is not on disk yet/.test(l)).length, events: E.jm.events.slice(m.e).filter((e) => ids.has(e.jobId) && /waits — the jobs record/.test(e.what)).length, told: E.told.slice(m.t).filter((x) => ids.has(x.id)), names: cs.map((c) => c.id) };
+    delete E.jm._onDisk; E.jm.shutdown();
+    return r;
+  },
+  // THE REAL DELIVERY (r5935): conversation-deliver's own ladder under the engine's real notifier — its money gate HELD for the live
+  // owner (it cannot judge: another process holds the ledger, a stand-in) and open for an ENDED owner (no session, no inbox: the
+  // ladder's own no-wake refusal); a CLI post or a parked retry would be a turn nobody typed
+  async ladder(JM, CDm = CD) {
+    const dir = path.join(TMP, `cd-${++runN}`); fs.mkdirSync(dir, { recursive: true });
+    const posts = [], ledger = [], wakes = [];
+    let now0 = Date.now();
+    const clock = { now: () => now0, setTimeout: () => ({}), clearTimeout: () => { } };
+    const D = CDm.create({ dataDir: dir, activeSessions: new Map(), serverSetting: () => undefined,
+      peerMsg: { findPeer: () => null, postToPeer: async (p, text) => { posts.push(text); return { ok: true }; }, postChannelEvent: async () => ({ ok: false }) },
+      authorizeSpend: (req) => (req.cid === CID ? { ok: false, why: 'ledger-held-elsewhere', detail: 'another process holds the ledger (a stand-in)' } : { ok: true, hold: 'h' + ledger.length }),
+      noteSpend: (rec) => ledger.push(rec), releaseSpend: () => { }, emitPeerCard: () => { }, log: () => { }, retryClock: clock });
+    const E = engine(`ladder-${runN}`, JM, null, { real: true, deliver: (cid, text, opts) => D.deliverToConversation(cid, text, opts), park: (cid) => { wakes.push(cid); return { ok: true }; } });
+    const a = mkCron(E.jm, { name: 'evening digest', action: TASK }), b = mkCron(E.jm, { name: 'night digest', action: TASK }, OWN_ENDED);
+    for (const c of [a, b]) due(c);
+    await E.jm._cronTick();
+    alive(E, true); for (const c of [a, b]) due(c);
+    await E.jm._cronTick(); await tick(30);
+    const stashed = (cid) => [...((E.jm.pendingNotifs && E.jm.pendingNotifs.get(cid)) || [])].filter((n) => /was not delivered/.test(String(n.text || ''))).length;
+    const r = { parked: D.retryCount(CID) + D.retryCount(ENDED), posts: posts.length, charged: ledger.length, ownerHeld: stashed(CID), endedHeld: stashed(ENDED), wakes: wakes.length };
     E.jm.shutdown();
     return r;
   },
@@ -305,7 +346,7 @@ async function failedOf(JM, action) {
   E.jm.shutdown();
   return r;
 }
-async function scenes(JM, names = Object.keys(SCENES)) { const R = {}; for (const n of names) R[n] = await SCENES[n](JM); return R; }
+async function scenes(JM, names = Object.keys(SCENES), CDm = CD) { const R = {}; for (const n of names) R[n] = n === 'ladder' ? await SCENES[n](JM, CDm) : await SCENES[n](JM); return R; }
 
 // ── THE ROWS: [key, scene, words, check] ──
 const PLANTS = [
@@ -322,6 +363,7 @@ const PLANTS = [
   ['guard', 'PLANT the guard scene: the next start tried the catch-up, and it met its previous run alive (no start; the same slot, counted once)', (r) => r.caught === 1 && r.starts === 0 && r.n === 1],
   ['landing', 'PLANT the landing scene: the next start\'s catch-up fired', (r) => same(r.starts, ['boot'])],
   ['near', 'PLANT the near scene: the first engine kept the slot; the second loaded the regular slot five minutes ahead', (r) => r.kept === true && r.set === true],
+  ['heldMany', 'PLANT the held-many scene: the first slot not on disk — the engine holds the next fires by its own road', (r) => r.held === HOLD],
 ];
 const ROWS = [
   ['alive-said', 'alive', 'a fire beside its previous run still alive: ONE journal line at its minute, naming the slot and the run', (r) => same(r.journal, [`[jobs] ${r.id} ${aliveWords(r.due, r.child, AFTER_ONCE)}`])],
@@ -339,6 +381,10 @@ const ROWS = [
     return same(r.journal, [`[jobs] ${r.id} ${w}`]) && same(r.events, [{ what: w, alarm: false }]) && r.told.length === 1 && r.told[0].what === w && r.told[0].wake === undefined && r.told[0].noWake === true && r.starts.length === 0;
   }],
   ['held-lift', 'held', '…at the lift its fire is delivered', (r) => r.lift.starts === 1],
+  ['held-counted', 'held', '…a held tick at a NEW slot is counted on the record, and the record is marked changed (r5935: no count lost at a stop)', (r) => r.counted.n === 2 && r.counted.dirty === true],
+  ['held-one-notice', 'heldMany', 'r5935 — three schedules of one owner due in one hold: each its journal line and event, and ONE owner notice naming the three by id (the owner only; no turn)', (r) => r.journal === 3 && r.events === 3 && r.told.length === 1 && r.told[0].ownerOnly === true && r.told[0].noWake === true && r.told[0].what.startsWith('the fires of 3 of your schedules due meanwhile wait') && r.names.every((n) => r.told[0].what.includes(n))],
+  ['ladder-no-park', 'ladder', 'r5935 MUST — over the REAL delivery, its money gate unable to judge (held) and the notice handed a retry by the engine: NOTHING parked, nothing posted, nothing charged — the words in the stash for the owner\'s next turn', (r) => r.parked === 0 && r.posts === 0 && r.charged === 0 && r.ownerHeld === 1],
+  ['ladder-ended', 'ladder', '…an ENDED owner, the gate open: the ladder\'s own no-wake refusal (no session, no inbox) — stashed, no wake parked, nothing posted', (r) => r.endedHeld === 1 && r.wakes === 0 && r.posts === 0],
   ['dedupe-said', 'dedupe', 'a notify fire folded into the same reminder within 6 h: said in the journal and as an event (no alarm), NO second notice', (r) => {
     const w = `its fire due at ${hhmm(r.due)} was folded into the same reminder sent 0m ago (a repeat within 6 h is not sent again)`;
     return same(r.journal, [`[jobs] ${r.id} ${w}`]) && same(r.events, [{ what: w, alarm: false }]) && r.told.length === 0 && r.count === 2;
@@ -375,13 +421,15 @@ const COPIES = [
   ['no catch-up of a skipped slot at a start', 'no-catch-up', '        if (job.missedSlot && this._catchUpOwed && this._catchUpOwed.delete(job.id)) {\n', '        if (false) {\n', ['alive'], ['restart-caught', 'restart-once']],
   ['a catch-up beside the regular slot due', 'catch-up-beside', "    if (now() >= job.nextFireAt - CATCH_UP_NEAR_MS) { this._touch(job); return 'due'; }\n", '', ['due', 'near'], ['due-one', 'near-one']],
   ['no margin before the regular slot', 'no-margin', 'if (now() >= job.nextFireAt - CATCH_UP_NEAR_MS) {', 'if (now() >= job.nextFireAt) {', ['due', 'near'], ['near-one']],
-  ['the held slot silent (the release\'s bare return)', 'held-silent', 'if (!L0.ok) { this._heldDue(L0.why); return; }', 'if (!L0.ok) return;', ['held'], ['held-said']],
+  ['the held slot silent (the release\'s bare return)', 'held-silent', 'if (!L0.ok) { this._heldDue(L0.why); return; }', 'if (!L0.ok) return;', ['held'], ['held-said', 'held-counted']],
   ['the dedupe silent (the release\'s bare return)', 'dedupe-silent', /^ {8}this\._cronNotDelivered\(job, 'dedupe', .*\n/m, '', ['dedupe'], ['dedupe-said']],
   ['a thrown fire told to nobody (the release\'s journal line only)', 'failed-untold', /^ {8}try \{ this\._cronNotDelivered\(job, 'failed', .*\n/m, '', ['failed'], ['failed-told']],
-  ['every skip said again (no day)', 'no-day', 'if (st && Number.isFinite(st.at) && now() >= st.at && now() - st.at < LOSS_SAY_MS) {', 'if (false) {', ['alive', 'held', 'failed', 'cycles'], ['alive-stretch', 'held-said', 'failed-told', 'cycles-once', 'cycles-day']],
+  ['every skip said again (no day)', 'no-day', 'if (st && Number.isFinite(st.at) && now() >= st.at && now() - st.at < LOSS_SAY_MS) {', 'if (false) {', ['alive', 'held', 'failed', 'cycles'], ['alive-stretch', 'held-said', 'held-counted', 'failed-told', 'cycles-once', 'cycles-day']],
   ['a delivered fire ends what was said (the first form)', 'delivered-resets', '_cronDelivered(job) { delete job.missedSlot; ', '_cronDelivered(job) { delete job.skipSaid; delete job.missedSlot; ', ['cycles'], ['cycles-once', 'cycles-day']],
   ['a Stop keeps what was said', 'stop-keeps', /^ {4}if \(job\.kind === 'cron'\) delete job\.skipSaid;.*\n/m, '', ['cycles'], ['cycles-act']],
-  ['the notice asks a turn (no noWake on the event)', 'notice-turns', 'this._notifyOwner(job, { what: words, noWake: true, ', 'this._notifyOwner(job, { what: words, ', ['alive', 'held', 'failed', 'notifier'], ['alive-told', 'held-said', 'failed-told', 'notifier-no-turn', 'notifier-waits']],
+  ['the notice asks a turn (no noWake on the event)', 'notice-turns', 'this._notifyOwner(job, { what: words, noWake: true, ', 'this._notifyOwner(job, { what: words, ', ['alive', 'held', 'failed', 'notifier'], ['alive-told', 'failed-told', 'notifier-no-turn', 'notifier-waits']],
+  ['the hold\'s one notice asks a turn', 'held-turns', 'this._notifyOwner(said[0].job, { what: said[0].what, noWake: true });', 'this._notifyOwner(said[0].job, { what: said[0].what });', ['held'], ['held-said']],
+  ['the hold\'s grouped notice asks a turn', 'held-many-turns', ', noWake: true, ownerOnly: true });', ', ownerOnly: true });', ['heldMany'], ['held-one-notice']],
   ['the delivery drops noWake', 'deliver-turns', 'noWake: (ev && ev.noWake === true) || undefined, ', '', ['notifier'], ['notifier-no-turn', 'notifier-waits']],
   ['the thrown words unbelted', 'unbelted', "{ slotAt: slot0, catchUp: true, journal: false, alarm: true, belt: true }", '{ slotAt: slot0, catchUp: true, journal: false, alarm: true }', ['failed'], ['failed-told']],
   ['the budget skip keeps no slot', 'budget-unkept', /^ {8}this\._slotMissed\(job, job\.nextFireAt, 'budget'\);.*\n/m, '', ['budget'], ['budget-kept']],
@@ -390,6 +438,12 @@ const COPIES = [
   ['a catch-up keeps its slot again', 'remarks', 'if (job._catchingUp || (job.catchUp', 'if ((job.catchUp', ['guard'], ['guard-once']],
   ['the start\'s catch-ups not landed', 'unlanded', /^ {4}if \(owedLanding\) \{.*\n/m, '', ['landing'], ['landing-held']],
   ['the notify fire drops no slot', 'notify-keeps', '      this._cronDelivered(job);   // B-8228\n', '', ['failedNotify'], ['failed-notify-ends']],
+  ['each held schedule tells its owner (no one notice a hold)', 'held-each', "if (this._cronNotDelivered(job, 'held', what, { tell: false })) {", "if (this._cronNotDelivered(job, 'held', what, {})) {", ['held', 'heldMany'], ['held-said', 'held-one-notice']],
+  ['a counted skip leaves the record unmarked', 'count-unmarked', 'if (counted || marked) this._touch(job);', 'if (marked) this._touch(job);', ['held'], ['held-counted']],
+];
+// THE DELIVERY's OWN RED (r5935): the release's park — a no-wake call with a retry, its gate held, parked for a retry that posts later
+const CDCOPIES = [
+  ['the delivery parks a no-wake notice (the release)', 'park-keeps', /^ {4}if \(noWake && opts\.retry\) opts = \{ \.\.\.opts, retry: null \};\n/m, '', ['ladder'], ['ladder-no-park']],
 ];
 for (const [what, tag, from, to, run, want] of COPIES) {
   let X = null;
@@ -399,5 +453,14 @@ for (const [what, tag, from, to, run, want] of COPIES) {
   ok(j.plants.length === 0, `CONTROL «${what}»: every plant of its scenes witnessed in the copy`, j.plants);
   ok(same([...j.red].sort(), [...want].sort()), `CONTROL «${what}» (scenes ${run.join(', ')}): exactly ${want.join(', ')} go red`, j.red);
 }
-for (const r of copiesCensus(MJ.files, MJ.dir, REPO, { minCopies: COPIES.length, label: 'B-8228 ' })) ok(r.pass === true, r.name + (r.pass ? '' : ' — ' + r.detail));
+const CDSRC = read('src/server/conversation-deliver.js');
+for (const [what, tag, from, to, run, want] of CDCOPIES) {
+  let X = null;
+  try { X = MJ.load('src/server/conversation-deliver.js', anchored(CDSRC, from, to, what), tag); } catch (e) { ok(false, `CONTROL «${what}»: its copy was built`, e.message); continue; }
+  const R = await scenes(JobManager, run, X);
+  const j = judge(R);
+  ok(j.plants.length === 0, `CONTROL «${what}»: every plant of its scenes witnessed`, j.plants);
+  ok(same([...j.red].sort(), [...want].sort()), `CONTROL «${what}» (scenes ${run.join(', ')}): exactly ${want.join(', ')} go red`, j.red);
+}
+for (const r of copiesCensus(MJ.files, MJ.dir, REPO, { minCopies: COPIES.length + CDCOPIES.length, label: 'B-8228 ' })) ok(r.pass === true, r.name + (r.pass ? '' : ' — ' + r.detail));
 report();
