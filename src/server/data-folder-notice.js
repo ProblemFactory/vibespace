@@ -43,9 +43,14 @@ const INSTALL = i18nKey('The records are the data folder of VibeSpace\'s own fol
 const VIEW = i18nKey('The folder reaches that drive through a {view} view.');
 // B-574d (主开发 r5793 / r5826): THE STORE WRITER REFUSED A FOLDER — the folder at a store's path is not the one read at the start
 // (src/store-writer.js onFolder): ONE For-you item a refusal, resolved by itself when that folder is back (the writer's look). The
-// words name the folder only — never the mount's source
+// words name the folder only — never the mount's source.
+// r5999 (c): THE PERSON IS TOLD ONCE — ONE item for the whole data folder whatever the number of its folders held (the count in it),
+// told from the writer's LIVE state (foldersRefused), resolved once when none is held; a telling that waits for the list's read reads
+// that state at the read (a lift that came first leaves no item). (g): the words say only what the writer holds — the stores that
+// write outside it are a named limit (the kb); after M1 nothing it holds is written at the stop, so the restart they advise is safe
 const TEXT_FOLDER = i18nKey('{folder} is not the folder VibeSpace read when it started — another drive or share is mounted there, or the one it read was taken off');
-const DETAIL_FOLDER = i18nKey('Nothing is written there, so no file in it is replaced by what VibeSpace holds from before. The changes are kept in memory and written by themselves once that folder is back; to use the files that are there now instead, restart VibeSpace.');
+const TEXT_FOLDERS = i18nKey('{count} folders under {folder} are not the ones VibeSpace read when it started — another drive or share is mounted there, or the one it read was taken off');
+const DETAIL_FOLDER = i18nKey('The changes VibeSpace is holding for the files there are kept in memory and are not written there; they are written by themselves once the folder is back. To use the files that are there now instead, restart VibeSpace: what it holds is not written at the stop.');
 const FOLDER_KEY = 'data-folder-changed';   // its own For-you key
 // r5244 (the coordinator's word): a VIEW over a file system that is not a network one — the user-space program IS the view
 // ({type} = fuse.bindfs, never the shown «ext4», which would read as the drive a program serves); the shown file system is said here
@@ -94,7 +99,7 @@ const itemKeyOf = (v) => `data-folder:${v.mount}:${v.type}`;
 
 function create({ dataDir, rootDir = null, getUserTodos = () => null, readMountinfo = () => fs.promises.readFile('/proc/self/mountinfo', 'utf8'),
   lstat = (p) => { try { return { symlink: fs.lstatSync(p).isSymbolicLink() }; } catch (e) { if (e && e.code === 'ENOENT') return null; throw e; } },
-  readlink = (p) => fs.readlinkSync(p), log = (l) => console.warn(l), lookMs = LOOK_MS, boundMs = READ_BOUND_MS, app = null } = {}) {
+  readlink = (p) => fs.readlinkSync(p), log = (l) => console.warn(l), lookMs = LOOK_MS, boundMs = READ_BOUND_MS, app = null, writer = null } = {}) {   // writer: a suite's seam (the hub's one writer by default)
   let last = null;        // the last verdict (null: not looked yet)
   let looking = null;     // the look in flight (one at a time)
   let timer = null;
@@ -158,27 +163,39 @@ function create({ dataDir, rootDir = null, getUserTodos = () => null, readMounti
     return v;
   }
   /** the start's look, LOOK_MS after the listen (an unref'd timer: it never holds the start, nor the exit) */
-  /** the store writer's folder refusal → ONE item a refusal (its own key); its lift → that item resolved (done) */
-  const folderItems = new Map();   // dir → the item's key
-  function folderTold(e) {
+  /** r5999 (c): the store writer's folders held → ONE item (its own key) while any is held, resolved once when none is */
+  const W = () => writer || require('../store-writer.js').storeWriter();
+  const underOf = (dirs) => {   // the data folder when every held folder is in it; else their nearest common folder
+    const home = path.resolve(String(dataDir || '.'));
+    if (dirs.every((d) => d === home || d.startsWith(home + path.sep))) return home;
+    let parts = dirs[0].split(path.sep);
+    for (const d of dirs.slice(1)) { const q = d.split(path.sep); let i = 0; while (i < parts.length && i < q.length && parts[i] === q[i]) i++; parts = parts.slice(0, i); }
+    return parts.join(path.sep) || path.sep;
+  };
+  let folderItem = null, folderWaits = false;
+  function folderTold() {
     try {
-      const t = todos(); if (!e || !e.dir || !t || typeof t.add !== 'function') return;
-      if (typeof t.isHeldUnread === 'function' && t.isHeldUnread()) { if (typeof t.whenRead === 'function') t.whenRead(() => folderTold(e), 'the folder notice'); return; }   // a held list reads empty: the telling waits for its read
-      if (e.kind === 'refused') {
-        if (folderItems.has(e.dir)) return;
-        const key = `${e.dir}@${Date.now()}`, p = { folder: e.dir };
-        folderItems.set(e.dir, key);
-        t.add(FOLDER_KEY, { origin: 'server', kind: 'notice', urgency: 'urgent', by: 'agent', sessionName: 'Storage', text: TEXT_FOLDER.replace('{folder}', e.dir), detail: DETAIL_FOLDER, i18n: { text: { key: TEXT_FOLDER, params: p }, detail: [{ key: DETAIL_FOLDER, params: {} }] }, facts: { folder: e.dir }, itemKey: key });
-      } else if (e.kind === 'lifted') {
-        const key = folderItems.get(e.dir); folderItems.delete(e.dir); if (!key) return;
+      const t = todos(); if (!t || typeof t.add !== 'function') return;
+      if (typeof t.isHeldUnread === 'function' && t.isHeldUnread()) {   // a held list reads empty: told at its read, from what is held THEN
+        if (!folderWaits && typeof t.whenRead === 'function') { folderWaits = true; t.whenRead(() => { folderWaits = false; folderTold(); }, 'the folder notice'); }
+        return;
+      }
+      let held = []; try { held = W().foldersRefused() || []; } catch { held = []; }
+      if (held.length && !folderItem) {
+        const one = held.length === 1, folder = one ? held[0].dir : underOf(held.map((x) => x.dir));
+        const key = `data-folder@${Date.now()}`, text = one ? TEXT_FOLDER : TEXT_FOLDERS, p = one ? { folder } : { folder, count: held.length };
+        folderItem = key;
+        t.add(FOLDER_KEY, { origin: 'server', kind: 'notice', urgency: 'urgent', by: 'agent', sessionName: 'Storage', text: text.replace('{folder}', folder).replace('{count}', String(held.length)), detail: DETAIL_FOLDER, i18n: { text: { key: text, params: p }, detail: [{ key: DETAIL_FOLDER, params: {} }] }, facts: { folder, folders: held.length }, itemKey: key });
+      } else if (!held.length && folderItem) {
+        const key = folderItem; folderItem = null;
         for (const i of (typeof t.forSession === 'function' ? t.forSession([FOLDER_KEY]) : []) || []) if (i && i.itemKey === key && i.status === 'open') t.setStatus(i.id, 'done', 'agent');
-        log(`[data-folder] ${e.dir} is again the folder VibeSpace read at its start — the writes owed there went on; its notice is resolved`);
+        log('[data-folder] the folders VibeSpace read at its start are back — the writes owed there went on; its notice is resolved');
       }
     } catch (err) { log(`[data-folder] the folder notice could not be told: ${(err && err.message) || err}`); }
   }
   let folderOff = null;
   function arm() {
-    if (!folderOff) { try { folderOff = require('../store-writer.js').storeWriter().onFolder(folderTold); } catch { folderOff = null; } }   // B-574d: the writer's refusal told the person
+    if (!folderOff) { try { folderOff = W().onFolder(() => folderTold()); } catch { folderOff = null; } }   // B-574d: the writer's refusal told the person
     if (timer) return;
     timer = setTimeout(() => { timer = null; look().catch((e) => log(`[data-folder] the look failed: ${(e && e.message) || e}`)); }, lookMs);
     timer.unref?.();
@@ -194,4 +211,4 @@ function create({ dataDir, rootDir = null, getUserTodos = () => null, readMounti
   return { arm, look, judge, status, folderTold, stop: () => { if (timer) clearTimeout(timer); timer = null; if (folderOff) { try { folderOff(); } catch { } folderOff = null; } } };
 }
 
-module.exports = { create, verdictOf, wordsOf, viewLinesOf, itemKeyOf, ITEM_KEY, FOLDER_KEY, TEXT_FOLDER, DETAIL_FOLDER, LOOK_MS, NETWORK_FSTYPE, TEXT_NETWORK, TEXT_USER_SPACE, WHY, INSTALL, VIEW, VIEW_LOCAL };
+module.exports = { create, verdictOf, wordsOf, viewLinesOf, itemKeyOf, ITEM_KEY, FOLDER_KEY, TEXT_FOLDER, TEXT_FOLDERS, DETAIL_FOLDER, LOOK_MS, NETWORK_FSTYPE, TEXT_NETWORK, TEXT_USER_SPACE, WHY, INSTALL, VIEW, VIEW_LOCAL };

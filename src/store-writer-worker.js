@@ -28,15 +28,21 @@ const { SYNC_UNSUPPORTED } = require('./fd-close.js');
 // (off the loop) and the folder judged: the same folder mounted again goes on (its new device told to the main thread, ev 'folder');
 // another folder at the path is REFUSED (EFOLDER) — nothing renamed over, nothing appended, the temp removed by the caller
 const SF = require('./store-folder.js');
+const tableOf = (fs) => { try { return typeof fs.readMountinfo === 'function' ? fs.readMountinfo() : FS.readFileSync('/proc/self/mountinfo', 'utf8'); } catch { return null; } };
 function folderCheck(fs, m, fd) {
   const f = m && m.folder;
-  if (!f || f.dev == null || fd == null) return;
+  if (!f || fd == null) return;
   let dev;
   try { dev = String(fs.fstatSync(fd, { bigint: true }).dev); } catch { return; }   // no device read: the write's own error decides it
+  if (f.dev == null) {   // r5999 (f): a folder with NO fact yet (not there at its store's read, or made just now by this job): this job FINDS it
+    let real = f.real || null; if (!real) { try { real = String(fs.realpathSync(f.dir)); } catch { real = f.dir; } }
+    const text = tableOf(fs);
+    m.folderFound = { dev, real, id: text == null ? null : SF.identityOf(text, real) };
+    return;
+  }
   if (dev === String(f.dev)) return;
-  let text = null;
-  try { text = typeof fs.readMountinfo === 'function' ? fs.readMountinfo() : FS.readFileSync('/proc/self/mountinfo', 'utf8'); } catch { text = null; }
-  const v = SF.sameFolder(f.id || null, text == null ? null : SF.identityOf(text, f.dir));
+  const text = tableOf(fs);
+  const v = SF.sameFolder(f.id || null, text == null ? null : SF.identityOf(text, f.real || f.dir));   // r5999 (b): the RESOLVED folder's identity
   if (v.same) { m.folderDev = dev; return; }
   throw Object.assign(new Error(`${f.dir}: ${v.why} — nothing is written there; its stores keep their changes in memory`), { code: 'EFOLDER' });
 }
@@ -356,7 +362,7 @@ function serve(parentPort, S, fs = FS) {   // its port named as the thread's own
       const own = r.done.own || null;   // the piece road: the job's own result alone (r2593 (1))
       const noSync = err ? null : r.done.noSync || null;   // r5010
       settleCells(err, own, noSync);
-      if (m.folderDev && !err) parentPort.postMessage({ ev: 'folder', file: m.file, dev: m.folderDev });   // B-574d: the same folder mounted again — its new device
+      if ((m.folderDev || m.folderFound) && !err) parentPort.postMessage({ ev: 'folder', file: m.file, dev: m.folderDev || null, found: m.folderFound || null });   // B-574d: the same folder mounted again — its new device; r5999 (f): a folder's first fact
       parentPort.postMessage({ ev: 'written', id: m.id, ms: r.done.ms, err, file: m.file, own, ...(r.done.dropped ? { dropped: r.done.dropped } : {}), ...(noSync ? { noSync } : {}) });   // own: as the plain road's (B-f276 1c)
       return;
     }
@@ -371,12 +377,12 @@ function serve(parentPort, S, fs = FS) {   // its port named as the thread's own
     const own = m.ev === 'unlink' ? null : ownNow(m, res && res.own, was);
     const noSync = !err && res && res.noSync ? res.noSync : null;   // r5010: the code of a sync its file system does not do — the writer says it once
     settleCells(err, own, noSync);
-    if (m.folderDev && !err) parentPort.postMessage({ ev: 'folder', file: m.file, dev: m.folderDev });   // B-574d: the same folder mounted again — its new device
+    if ((m.folderDev || m.folderFound) && !err) parentPort.postMessage({ ev: 'folder', file: m.file, dev: m.folderDev || null, found: m.folderFound || null });   // B-574d: the same folder mounted again — its new device; r5999 (f): a folder's first fact
     parentPort.postMessage({ ev: m.ev === 'unlink' ? 'unlinked' : 'written', id: m.id, ms, err, file: m.file, own, ...(noSync ? { noSync } : {}) });   // own: the numbers of the file an own-only store made
   });
 }
 if (parentPort && require.main === module) serve(parentPort, S);   // the thread's own script, over the real fs
 
 module.exports = { writeJob, pieceJob, writeAll, sweepTemps, linkedHere, rewriteJob };
-module.exports.serve = serve;
-module.exports.folderCheck = folderCheck;   // B-574d: a suite's own judge of the thread's check   // r5010: a suite's stand-in thread runs THIS answer over a placed fs
+module.exports.serve = serve;   // r5010: a suite's stand-in thread runs THIS answer over a placed fs
+module.exports.folderCheck = folderCheck;   // B-574d: a suite's own judge of the thread's check

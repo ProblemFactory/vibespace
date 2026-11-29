@@ -93,15 +93,17 @@ function onHoldsChange(fn) { if (typeof fn !== 'function') return () => {}; CHAN
  *  (or landFirst) met the file; `lifted({missing})` the store took the file in, or found it gone again; `landed()` a write of its
  *  own landed by itself (landFirst's road); `options()` the next whole write's {exclusive} — once each */
 function landingMark() {
-  let firstOwed = false, marked = false, clearOwed = false;
+  let firstOwed = false, marked = false, clearOwed = false, againOwed = false;
   return {
-    get firstOwed() { return firstOwed; },
+    get firstOwed() { return firstOwed || againOwed; },   // r5999 (e): a file found gone again owes the synchronous writers' exclusive landing too (landFirst)
     get marked() { return marked; },
     missingRead() { if (!marked) firstOwed = true; },
     appeared() { firstOwed = false; marked = true; },
-    lifted({ missing = false } = {}) { if (marked) { clearOwed = true; firstOwed = false; } else if (missing) firstOwed = true; },
-    landed() { firstOwed = false; clearOwed = false; marked = false; },
-    options() { if (firstOwed) { firstOwed = false; return { exclusive: true }; } if (clearOwed) { clearOwed = false; marked = false; return { exclusive: false }; } return {}; },
+    // r5999 (e): a marked store that finds the file GONE again still owes an EXCLUSIVE create (r5778's first must, in its own words: a
+    // file that reappears between the lift and the write is never written over) — the writer's mark cleared with it ('again')
+    lifted({ missing = false } = {}) { if (marked) { if (missing) againOwed = true; else clearOwed = true; firstOwed = false; } else if (missing) firstOwed = true; },
+    landed() { firstOwed = false; clearOwed = false; againOwed = false; marked = false; },
+    options() { if (firstOwed) { firstOwed = false; return { exclusive: true }; } if (againOwed) { againOwed = false; clearOwed = false; marked = false; return { exclusive: 'again' }; } if (clearOwed) { clearOwed = false; marked = false; return { exclusive: false }; } return {}; },
   };
 }
 const APPEARED_WORDS = (name) => `${name} was found after VibeSpace started and has not been read yet — nothing was written over it; VibeSpace reads it again by itself`;
