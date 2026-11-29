@@ -76,6 +76,26 @@ const until = async (fn, { tries = 300, step = 10 } = {}) => {
   for (let k = 0; k < n; k++) { askPool = Math.max(0, askPool - 1); if (await fn()) return true; await sleep(step); }
   return Boolean(await fn());
 };
+// r6085: ONE builder for R29-4's put-back page (B-518e's page: it stashes the filled value, and once the box is emptied it puts the
+// value back 55 ms later, counting it). «gated»: it puts back only once the leg OPENS it (`__r29Open`), and says it is waiting
+// (`__r29Parked`); ungated = the release's P2e page, which put back 55 ms after it saw the box empty — the red control's form
+const putBackPage = (sel, { gated }) => `(() => {
+          const el = document.querySelector(${JSON.stringify(sel)});
+          let stashed = '';
+          let n = 0;
+          globalThis.__r29Reinjected = 0;
+          globalThis.__r29Stashed = false;
+          globalThis.__r29Parked = false;
+          globalThis.__r29Open = false;
+          const tick = () => {
+            if (++n > 3000) return;
+            if (el.value) { stashed = el.value; globalThis.__r29Stashed = true; }
+            else if (stashed && ${gated ? 'globalThis.__r29Open' : 'true'}) { setTimeout(() => { el.value = stashed; globalThis.__r29Reinjected += 1; }, 55); return; }
+            else if (stashed) globalThis.__r29Parked = true;
+            setTimeout(tick, 10);
+          };
+          tick();
+        })()`;
 const ALLOWED_ROAD_MODES = new Set(['mediated', 'scope', null]);
 
 export function inspectLeaseRoadSource(medSrc, BM = {}) {
@@ -103,6 +123,7 @@ async function startKernelRelay(fk) {
   const state = {
     upstreamCalls: [],
     hook: null,
+    onAnswer: null,   // r6085: a leg may OBSERVE a call's answer as it passes to its client (never changed, never held)
     attachedByTarget: new Map(),
   };
   let relayPort = 0;
@@ -137,8 +158,10 @@ async function startKernelRelay(fk) {
         };
         upWs.on('message', (raw) => {
           const str = String(raw);
+          let parsed = null;
           try {
             const m = JSON.parse(str);
+            parsed = m;
             if (m.method === 'Target.attachedToTarget' && m.params?.sessionId && m.params?.targetInfo?.targetId) {
               const tid = m.params.targetInfo.targetId;
               if (!state.attachedByTarget.has(tid)) state.attachedByTarget.set(tid, new Set());
@@ -148,6 +171,7 @@ async function startKernelRelay(fk) {
           if (clientWs.readyState === WebSocket.OPEN) {
             try { clientWs.send(str); } catch { /* gone */ }
           }
+          if (parsed && parsed.id != null && typeof state.onAnswer === 'function') { try { state.onAnswer(parsed, upWs); } catch { /* the leg's */ } }
         });
         upWs.on('close', () => { try { clientWs.close(); } catch { /* gone */ } });
         clientWs.on('close', () => {
@@ -329,6 +353,17 @@ process.exit(1);
       } catch { /* none */ }
     },
   };
+}
+
+// r6085 — THE REMOVAL OF A FOLDER THE STORE WRITER WRITES IN: first the writer's landing of everything it owes under it (dirty and in
+// flight alike — whenDurable answers when each has landed, or failed), then the removal. → { owed: [names], landed, …the removal's facts }
+async function landThenRemove(W, root, remove, { onAsk = null } = {}) {
+  const under = (f) => typeof f === 'string' && f.startsWith(root + path.sep);
+  const owed = W.stats().filter((r) => under(r.file) && (r.dirty || r.inflight));
+  if (onAsk) onAsk();
+  const landed = owed.length ? await W.whenDurable(owed.map((r) => r.file)) : true;
+  const out = remove();
+  return { owed: owed.map((r) => r.name || path.basename(r.file)), landed, ...(out && typeof out === 'object' ? out : {}) };
 }
 
 export async function runR29LoginNails({ repoDir, ok }) {
@@ -969,7 +1004,8 @@ export async function runR29LoginNails({ repoDir, ok }) {
       });
       const tidPw = fk.targets()[0].targetId;
       const tidOtp = fk.addTarget(`${ORIGIN}/otp`);
-      fk.setDom(tidPw, {
+      const tidPw2 = fk.addTarget(`${ORIGIN}/login`);   // r6085: the RED CONTROL's tab (the release's P2e under the placed stall)
+      for (const tid of [tidPw, tidPw2]) fk.setDom(tid, {
         url: `${ORIGIN}/login`,
         elements: [
           { id: 'pw', tag: 'input', type: 'password', name: 'Password' },
@@ -1026,27 +1062,35 @@ export async function runR29LoginNails({ repoDir, ok }) {
 
       try {
         await dialogs.arm(PID);
-        const grant = await med.grantFor({ profileId: PID, browserKey: KEY, upstream: relay.wsUrl, targetIds: [tidPw, tidOtp], mode: 'scope' });
+        const grant = await med.grantFor({ profileId: PID, browserKey: KEY, upstream: relay.wsUrl, targetIds: [tidPw, tidOtp, tidPw2], mode: 'scope' });
+        // r6085 (主开发, the day's rare-race reds) — THE HUB's OWN LOOK AFTER A LIFT: clearLiveFillOnTab runs ONE recheckPostLiftOnTab
+        // 35 ms after a lift, itself a wipe. A put-back that lands BEFORE it is wiped by it and the fence re-armed; the agent's read then
+        // finds the box empty and lifts (200, an empty box) — the gate's red on run b8a6c07fc-20261129165911-both (P2e: readP2ePw «»,
+        // p2eRearmed null). The release's P2e page put back 55 ms after it saw the box empty, so a wipe whose answer came ~20 ms late
+        // lost that race; the hub did as it says (nothing leaked). THE CURE (tests only): both scenes' page puts back only once the leg
+        // OPENS it, and the leg opens it only after the hub's own look was ANSWERED (its call and its answer seen at the relay). THE STALL
+        // IN ITS WINDOW (placed at will): that look held at the relay until the page has acted on the empty box (put back, or parked
+        // waiting) — the release's P2e under it is the gate's red every time (RED CONTROL, tab tidPw2); the cure under it is green.
+        const ownLook = (tid, rawSid, { stall = null } = {}) => {
+          const st = { call: null, answered: false, held: 0, released: null };
+          const tabSids = () => new Set([...(relay.state.attachedByTarget.get(tid) || [])].map((r) => r.sessionId));
+          relay.state.hook = async (m, ctx) => {
+            if (st.call || m.method !== 'Runtime.evaluate' || !m.sessionId || m.sessionId === rawSid || !tabSids().has(m.sessionId)) return false;
+            if (!dialogs.hasPostLiftGuard(PID, tid)) return false;   // (a call before the lift: the fill's, the wipe's — no side effect)
+            st.call = { id: m.id, up: ctx.upWs };
+            if (stall) { st.held += 1; st.released = await until(stall); }
+            return false;
+          };
+          relay.state.onAnswer = (m, up) => { if (st.call && up === st.call.up && m.id === st.call.id) st.answered = true; };
+          return { st, answered: () => until(() => st.answered), off: () => { relay.state.hook = null; relay.state.onAnswer = null; } };
+        };
 
         // Scene P2c (ceiling expiry + site re-injecting 6-digit OTP 10ms after wipe!)
         const rawOtp = await openCdpWs(WebSocket, relay.wsUrl, tidOtp);
         // (B-518e: the page COUNTS its re-injection — the fact the read waits on — and re-injects only once the leg OPENS it (the
         // control reads in the window first); its ticks are bounded by a count far above the scene: only a broken run ticks long)
-        await rawOtp.evalInDom(`(() => {
-          const el = document.querySelector('#otp');
-          let stashed = '';
-          let n = 0;
-          globalThis.__r29Reinjected = 0;
-          globalThis.__r29Stashed = false;
-          globalThis.__r29Open = false;
-          const tick = () => {
-            if (++n > 3000) return;
-            if (el.value) { stashed = el.value; globalThis.__r29Stashed = true; }
-            else if (stashed && globalThis.__r29Open) { setTimeout(() => { el.value = stashed; globalThis.__r29Reinjected += 1; }, 55); return; }
-            setTimeout(tick, 10);
-          };
-          tick();
-        })()`);
+        await rawOtp.evalInDom(putBackPage('#otp', { gated: true }));
+        const lookC = ownLook(tidOtp, rawOtp.sid);   // r6085: the hub's own look after the ceiling's lift, seen at the relay
         const fOtp = await dialogs.fillVaultField(
           { profileId: PID, browserKey: KEY },
           { target: '#otp', spec: 'item4r29.example.test#alice/otp', targetId: tidOtp, facts: { conversationKeys: [KEY] } },
@@ -1061,6 +1105,8 @@ export async function runR29LoginNails({ repoDir, ok }) {
         clock += 60_001;
         dialogs.liveFillOnTarget(PID, tidOtp);
         const p2cLifted = await until(() => dialogs.liveFillOnTarget(PID, tidOtp) === null && dialogs.hasPostLiftGuard(PID, tidOtp));
+        const p2cOwnLook = await lookC.answered();   // r6085: the hub's one look 35 ms after the lift has run and answered — before the window
+        lookC.off();
         const medOtp = await openCdpWs(WebSocket, grant.url, tidOtp);
         // CONTROL — THE WINDOW the old sleep raced (the hosted red): the site has not re-injected yet, so the agent's read here is
         // NOT refused and reads an empty box — a read that lands before the re-injection cannot be the leg's verdict
@@ -1078,20 +1124,11 @@ export async function runR29LoginNails({ repoDir, ok }) {
 
         // Scene P2e (same-origin failed submit + site re-injecting password 55ms after wipe, then top-frame navigation lifts!)
         const rawPw = await openCdpWs(WebSocket, relay.wsUrl, tidPw);
-        await rawPw.evalInDom(`(() => {
-          const el = document.querySelector('#pw');
-          let stashed = '';
-          let n = 0;
-          globalThis.__r29Reinjected = 0;
-          globalThis.__r29Stashed = false;
-          const tick = () => {
-            if (++n > 3000) return;
-            if (el.value) { stashed = el.value; globalThis.__r29Stashed = true; }
-            else if (stashed) { setTimeout(() => { el.value = stashed; globalThis.__r29Reinjected += 1; }, 55); return; }
-            setTimeout(tick, 10);
-          };
-          tick();
-        })()`);
+        await rawPw.evalInDom(putBackPage('#pw', { gated: true }));
+        // r6085: THE PLACED STALL — the hub's own look after the submit's lift held at the relay until the page has acted on the empty
+        // box (here: parked, waiting for the leg); the cure is judged UNDER it
+        const pageActed = (raw) => async () => Boolean((await raw.evalInDom('globalThis.__r29Parked === true || globalThis.__r29Reinjected >= 1'))?.result?.result?.value);
+        const lookE = ownLook(tidPw, rawPw.sid, { stall: pageActed(rawPw) });
         // (the ceiling is out of reach: only the submit wipes `#pw` in this scene)
         const fPw = await dialogs.fillVaultField(
           { profileId: PID, browserKey: KEY },
@@ -1108,8 +1145,14 @@ export async function runR29LoginNails({ repoDir, ok }) {
           postData: `pw=${encodeURIComponent(PW_VAL)}`,
           resourceType: 'Fetch',
         });
-        // `wipeAfterSameOriginSubmit` wipes `#pw` -> the site re-injects 55 ms later -> the agent's read finds it and `postLiftGuards`
+        // `wipeAfterSameOriginSubmit` wipes `#pw` and lifts; the hub's own look 35 ms later finds the box empty (held by the stall until
+        // the page parked); THEN the leg opens the page: it re-injects 55 ms later -> the agent's read finds it and `postLiftGuards`
         // re-arm — the read waits for the re-injection itself (the page's count), never a 550 ms sleep (B-518e)
+        const p2eLifted = await until(() => dialogs.liveFillOnTarget(PID, tidPw) === null && dialogs.hasPostLiftGuard(PID, tidPw));
+        const p2eOwnLook = await lookE.answered();
+        lookE.off();
+        const p2eStall = { held: lookE.st.held, released: lookE.st.released };
+        await rawPw.evalInDom('globalThis.__r29Open = true');
         const p2eBack = await until(async () => (await reinjectedOf(rawPw)) >= 1);
         const medPw = await openCdpWs(WebSocket, grant.url, tidPw);
         const readP2ePw = await medPw.evalInDom('document.querySelector("#pw").value');
@@ -1128,9 +1171,40 @@ export async function runR29LoginNails({ repoDir, ok }) {
         medPw.close();
         rawPw.close();
 
+        // r6085 — RED CONTROL (the gate's red, AT WILL): the release's P2e (its page puts back 55 ms after it saw the box empty; the
+        // leg waits only for that count) on a fresh tab, under the same placed stall: the hub's own look held until the put-back, and
+        // the agent's read after that look has re-armed the fence — the read finds the box empty and lifts (200), nothing re-armed
+        const rawPw2 = await openCdpWs(WebSocket, relay.wsUrl, tidPw2);
+        await rawPw2.evalInDom(putBackPage('#pw', { gated: false }));
+        const lookR = ownLook(tidPw2, rawPw2.sid, { stall: pageActed(rawPw2) });
+        const fPw2 = await dialogs.fillVaultField(
+          { profileId: PID, browserKey: KEY },
+          { target: '#pw', spec: 'item4r29.example.test#alice/password', targetId: tidPw2, facts: { conversationKeys: [KEY] } },
+        );
+        const r2Stashed = await until(() => stashedOf(rawPw2));
+        const r2Submit = await fk.simulateSubmitRequest(tidPw2, { url: `${ORIGIN}/api/login`, method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, postData: `pw=${encodeURIComponent(PW_VAL)}`, resourceType: 'Fetch' });
+        const r2Back = await until(async () => (await reinjectedOf(rawPw2)) >= 1);   // the release's own wait
+        const r2OwnLook = await lookR.answered();
+        lookR.off();
+        const r2HubRearmed = await until(() => dialogs.liveFillOnTarget(PID, tidPw2) !== null);   // the hub's own look met the put-back
+        const medPw2 = await openCdpWs(WebSocket, grant.url, tidPw2);
+        const readR2 = await medPw2.evalInDom('document.querySelector("#pw").value');
+        const r2Rearmed = dialogs.liveFillOnTarget(PID, tidPw2);
+        fk.setDom(tidPw2, { url: `${ORIGIN}/dashboard`, elements: [{ id: 'ok', tag: 'div', text: 'Welcome' }] });
+        relay.emitTargetEvent(tidPw2, 'Page.frameNavigated', { frame: { id: tidPw2, url: `${ORIGIN}/dashboard`, securityOrigin: ORIGIN } });
+        const r2NavLifted = await until(() => dialogs.liveFillOnTarget(PID, tidPw2) === null && !dialogs.hasPostLiftGuard(PID, tidPw2));
+        medPw2.close();
+        rawPw2.close();
+        const red2 = { fPw2: fPw2.ok, r2Stashed, r2Submit: r2Submit?.action, r2Back, held: lookR.st.held, released: lookR.st.released, r2OwnLook, r2HubRearmed, readR2, r2Rearmed: r2Rearmed ? 'armed' : null, r2NavLifted };
+        ok(fPw2.ok === true && r2Stashed && r2Back && lookR.st.held === 1 && lookR.st.released === true && r2OwnLook && r2HubRearmed
+            && !readR2?.error && readR2?.result?.result?.value === '' && r2Rearmed === null && !JSON.stringify(readR2).includes(PW_VAL) && r2NavLifted,
+          'R29-4 RED CONTROL (r6085, the gate\'s red at will): the release\'s P2e page (put back 55 ms after the box emptied) under the placed stall — the hub\'s own look after the lift held until the put-back, then met it (wiped, the fence re-armed) — the agent\'s read finds the box empty and lifts (200), nothing re-armed: the shape of run b8a6c07fc-20261129165911-both; no value leaked',
+          red2,
+        );
+
         ok(
           wipeDispatchesChangeAndBlur
-            && p2cStashed && p2cLifted && windowOpen && p2cBack && p2eStashed && p2eSubmit?.action === 'continue' && p2eBack && navLifted
+            && p2cStashed && p2cLifted && p2cOwnLook && windowOpen && p2cBack && p2eStashed && p2eSubmit?.action === 'continue' && p2eLifted && p2eOwnLook && p2eStall.held === 1 && p2eStall.released === true && p2eBack && navLifted
             && fOtp.ok === true
             && Boolean(p2cRearmed)
             && Boolean(readP2cOtp?.error && /login_fill_live/.test(String(readP2cOtp.error.message || '')))
@@ -1142,7 +1216,7 @@ export async function runR29LoginNails({ repoDir, ok }) {
             && afterNavFence === null
             && readAfterNav?.result?.result?.value === `${ORIGIN}/dashboard`,
           'R29-4 (Item 4 value has left the page): wipeNode dispatches change+blur, postLiftGuards re-arm login_fill_live on P2c (OTP ceiling re-inject) and P2e (password submit re-inject) with 0 secret leaks, and top-frame navigation lifts cleanly',
-          { wipeDispatchesChangeAndBlur, p2cStashed, p2cLifted, windowOpen, readWindow, p2cBack, p2eStashed, p2eSubmit, p2eBack, navLifted, p2cRearmed, readP2cOtp, p2eRearmed, readP2ePw, afterNavFence, readAfterNav },
+          { wipeDispatchesChangeAndBlur, p2cStashed, p2cLifted, p2cOwnLook, windowOpen, readWindow, p2cBack, p2eStashed, p2eSubmit, p2eLifted, p2eOwnLook, p2eStall, p2eBack, navLifted, p2cRearmed, readP2cOtp, p2eRearmed, readP2ePw, afterNavFence, readAfterNav },
         );
       } finally {
         try { LF.clearAllFilledSecrets?.(); } catch { /* */ }
@@ -1597,8 +1671,93 @@ export async function runR29LoginNails({ repoDir, ok }) {
         await fk.close();
       }
     }
+
+    // r6085 (主开发, the day's rare-race reds) — R29-7, THE REMOVAL AND THE STORE WRITER's THREAD. The gate's red on run
+    // db3e232b2-20261129005219-both: this file's own last rmSync (the finally below) threw ENOTEMPTY on its folder. A scene's
+    // shutdowns hand their stores' last state to the process's STORE WRITER (src/store-writer.js — the keeper's save() at its
+    // shutdown, the dialogs' kept fences), whose OWN THREAD writes it, a temp file then a rename, when its timer comes; a job that
+    // reached the thread just before the removal LANDED INSIDE rmSync's synchronous walk (a folder listed, then not empty at its
+    // rmdir). The hub did as it says (its stop lands every owed write — exitFlush); this file removed its folder without asking.
+    // THE CURE (tests only): landThenRemove — the writer's landing of what it owes under the folder first, then the removal.
+    // THE STALL IN ITS WINDOW (placed at will — a private writer whose thread is a stand-in over the REAL store-writer-worker.js):
+    // the store's write held ON THE THREAD until the cleanup first touches the store's folder (the release's walk: its listing;
+    // the cure: its ask to land), and the walk — rmSync's own shape, post-order and synchronous — held before that folder's
+    // rmdir until a landing shows there or the writer owes nothing under it. The release's removal under it: ENOTEMPTY every
+    // time (RED CONTROL); the cure's: the folder gone whole.
+    {
+      const SWm = req('./src/store-writer.js');
+      const placeTop = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-r29-7-'));
+      const holdW = path.join(placeTop, 'hold-writer-worker.cjs');
+      fs.writeFileSync(holdW, [
+        "'use strict';",
+        "const wt = require('worker_threads'); const fs = require('fs'); const path = require('path');",
+        "const cell = new Int32Array(new SharedArrayBuffer(4));",
+        "const realOn = wt.parentPort.on.bind(wt.parentPort);",
+        "wt.parentPort.on = (ev, h) => realOn(ev, ev !== 'message' ? h : (msg) => {",
+        "  if (msg && msg.ev === 'write' && typeof msg.file === 'string' && path.basename(msg.file) === 'placed.json') {",
+        "    const ctl = path.dirname(path.dirname(msg.file)) + '.ctl';",
+        "    try { fs.writeFileSync(path.join(ctl, 'got'), String(msg.id)); } catch { }",
+        "    for (let i = 0; i < 20000 && !fs.existsSync(path.join(ctl, 'begun')); i++) Atomics.wait(cell, 0, 0, 1);   // held ON THE THREAD",
+        "  }",
+        "  h(msg);",
+        "});",
+        // the REAL thread's own answer over the real fs — a stand-in thread runs serve() itself (the writer worker serves only as its
+        // thread's own script: test-store-writer-r4's road)
+        `require(${JSON.stringify(path.join(repoDir, 'src/store-writer-worker.js'))}).serve(wt.parentPort, new Int32Array(wt.workerData.sab));`,
+        '',
+      ].join('\n'));
+      const quietW = { warn() { }, info() { }, log() { }, error() { } };
+      const scene = (tag) => { const root = path.join(placeTop, tag); fs.mkdirSync(path.join(root, 'data'), { recursive: true }); fs.mkdirSync(root + '.ctl'); return { root, ctl: root + '.ctl', data: path.join(root, 'data'), file: path.join(root, 'data', 'placed.json') }; };
+      const owesUnder = (W, root) => () => W.stats().some((r) => typeof r.file === 'string' && r.file.startsWith(root + path.sep) && (r.dirty || r.inflight));
+      const spin = new Int32Array(new SharedArrayBuffer(4));
+      // rmSync's own shape — post-order, synchronous; before `stallAt`'s rmdir the walk says it touched that folder, then holds until
+      // a landing shows there or the writer owes nothing under the root (5000 steps of 1 ms at most, counted)
+      const walkRemove = (sc, owes) => {
+        const facts = { stalled: false, steps: 0, sawLanding: false };
+        const rm = (q) => {
+          if (!fs.lstatSync(q).isDirectory()) { fs.unlinkSync(q); return; }
+          for (const n of fs.readdirSync(q)) rm(path.join(q, n));
+          if (q === sc.data) {
+            facts.stalled = true;
+            fs.writeFileSync(path.join(sc.ctl, 'begun'), 'walk');
+            while (facts.steps < 5000 && fs.readdirSync(q).length === 0 && owes()) { Atomics.wait(spin, 0, 0, 1); facts.steps++; }
+            facts.sawLanding = fs.readdirSync(q).length > 0;
+          }
+          fs.rmdirSync(q);
+        };
+        try { rm(sc.root); return { ...facts, removed: !fs.existsSync(sc.root) }; } catch (e) { return { ...facts, removed: false, code: e && e.code, at: e && e.path }; }
+      };
+      const placed = async (sc) => {
+        const W = SWm.create({ log: quietW, workerPath: holdW });
+        W.dirty(sc.file, { name: 'placed', produce: () => '{"placed":1}\n' });
+        const landing = W.durable(sc.file);   // urgent: handed to the thread at the writer's next turn
+        const onThread = await until(() => fs.existsSync(path.join(sc.ctl, 'got')));
+        return { W, landing, onThread };
+      };
+      // THE RELEASE's removal (rmSync's walk at once) under the stall
+      const A = scene('release');
+      const pa = await placed(A);
+      const relA = walkRemove(A, owesUnder(pa.W, A.root));
+      const landedA = await pa.landing;
+      pa.W.stop();
+      // THE CURE's removal (landThenRemove) under the same stall
+      const B = scene('cure');
+      const pb = await placed(B);
+      const relB = await landThenRemove(pb.W, B.root, () => walkRemove(B, owesUnder(pb.W, B.root)), { onAsk: () => fs.writeFileSync(path.join(B.ctl, 'begun'), 'ask') });
+      pb.W.stop();
+      const goneB = !fs.existsSync(B.root);
+      fs.rmSync(placeTop, { recursive: true, force: true });
+      ok(pa.onThread && relA.stalled && relA.sawLanding && relA.removed === false && relA.code === 'ENOTEMPTY' && relA.at === A.data && landedA === true,
+        `R29-7 RED CONTROL (r6085, the gate's red at will): a store write ON THE WRITER's THREAD when the removal starts — the release's removal (rmSync's walk at once) meets its landing: ${relA.code} at the store's folder (rmSync itself names its top folder), the write landed (${landedA})`,
+        { onThread: pa.onThread, relA, landedA });
+      ok(pb.onThread && relB.landed === true && relB.owed.length === 1 && relB.removed === true && !relB.code && goneB,
+        `R29-7 (the cure under the same stall): the removal lands what the store writer owes under the folder first (${relB.owed.length}: ${relB.owed.join(', ')}), then removes it — the folder gone whole (${goneB})`,
+        { onThread: pb.onThread, relB, goneB });
+    }
   } finally {
-    fs.rmSync(tmpRoot, { recursive: true, force: true });
+    // r6085 — R29-7's cure on this run's own folder: the store writer's owed writes under it landed first, then the removal
+    const endR = await landThenRemove(req('./src/store-writer.js').storeWriter(), tmpRoot, () => { fs.rmSync(tmpRoot, { recursive: true, force: true }); return { removed: !fs.existsSync(tmpRoot) }; });
+    ok(endR.removed === true, `R29-7 THE REMOVAL (r6085): this run's folder removed after the store writer landed what it owed under it — ${endR.owed.length} write(s) owed at the shutdowns' end (${endR.owed.join(', ') || 'none'}), landed: ${endR.landed}`, endR);
   }
 }
 
