@@ -17,6 +17,9 @@
 //   ⑦ THE CARD (piece 2): the REAL wrapper over the stand-in agy (scripts/fixtures/antigravity-agy `sandboxfail`: a command DONE with
 //      the sandbox's words of the person's report) says ONE card a conversation — the recipe, the machine check's answer — never a
 //      silent tool death; a resume of the same conversation says nothing new; RED: the release's wrapper says nothing;
+//   ⑧ OUR DEFAULT ON A REFUSED MACHINE (piece 3): the CLI's own mode becomes the harness's declared accept-edits (a person's
+//      mode stands; any other answer changes nothing), ws-create asks that ONE rule, the spawn carries --mode accept-edits and the
+//      conversation SAYS it once (the real wrapper); RED: the release's start (the CLI's own mode, its sandbox dying);
 //   ⑥ RED CONTROLS: a check that does not read what failed (any exit «ok», as one that reads only a switch) says «ok» on the
 //      refused machine; a check with no lane gate makes a namespace on a lane or test machine.
 import fs from 'node:fs';
@@ -187,6 +190,42 @@ console.log('⑦ the card: the CLI\'s own words on a failed command, once a conv
   await sleep(200);
   ok(cards(w5).length === 0 && w5.all('update', (r) => r.update?.status === 'failed').length >= 1, 'RED CONTROL (the release\'s wrapper): the same failed command reaches the chat as a failed tool and NOTHING says why — the card leg is RED there');
   await w5.stop();
+  // piece 3, said in the conversation: the hub started it in the declared mode — ONE note, before the CLI's first run; the CLI runs with --mode accept-edits
+  const D6 = fs.mkdtempSync(path.join(ROOT, 'mode-'));
+  const w6 = start({ dir: D6, env: { ...SBX, AGY_WEBUI_MODE: 'accept-edits', AGY_WEBUI_SANDBOX_MODE_SET: '1' } });
+  w6.send('hello there');
+  const notes = () => w6.all('notice', (r) => r.noticeKind === 'sandbox-mode');
+  await w6.until(() => notes().length >= 1 && turns(w6) >= 1);
+  w6.send('hello again');
+  await sleep(300);
+  const argvs = (() => { try { return fs.readFileSync(path.join(D6, 'stub.log'), 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)).filter((x) => Array.isArray(x.argv)).map((x) => x.argv); } catch { return []; } })();
+  ok(notes().length === 1 && /^This conversation started in Accept edits: this machine cannot hold Antigravity's command sandbox \(mount: \/proc: permission denied\.\) — each command asks before it runs\./.test(notes()[0].text) && argvs.length >= 1 && argvs.every((a) => a[a.indexOf('--mode') + 1] === 'accept-edits'),
+    'OUR DEFAULT, SAID: the conversation says ONCE why it runs in Accept edits (the machine check\'s own words), and the CLI runs with --mode accept-edits', JSON.stringify({ notes: notes().map((n) => n.text), argvs }));
+  await w6.stop();
+  const D7 = fs.mkdtempSync(path.join(ROOT, 'mode-chosen-'));
+  const w7 = start({ dir: D7, env: { ...SBX, AGY_WEBUI_MODE: 'plan' } });
+  w7.send('hello there');
+  await w7.until(() => turns(w7) >= 1);
+  ok(w7.all('notice', (r) => r.noticeKind === 'sandbox-mode').length === 0, '…a mode the person chose (Plan) is not ours: nothing said');
+  await w7.stop();
+}
+
+console.log('⑧ our default on a machine the check refuses: accept-edits, said');
+{
+  const agySbx = require(path.join(REPO, 'src/harnesses')).get('antigravity').sandbox;
+  const refused = { state: 'refused', why: 'mount: /proc: permission denied.' };
+  const r1 = MP.sandboxModeFor({ sandbox: agySbx, fact: refused, mode: '' }), r2 = MP.sandboxModeFor({ sandbox: agySbx, fact: refused, mode: 'bypassPermissions' }), r3 = MP.sandboxModeFor({ sandbox: agySbx, fact: { state: 'ok' }, mode: '' }), r4 = MP.sandboxModeFor({ sandbox: agySbx, fact: { state: 'unknown' }, mode: null }), r5 = MP.sandboxModeFor({ sandbox: null, fact: refused, mode: '' });
+  ok(r1.set === true && r1.mode === 'accept-edits' && !r2.set && r2.mode === 'bypassPermissions' && !r3.set && r3.mode === '' && !r4.set && !r5.set,
+    'THE RULE: the CLI\'s own mode on a refused machine ⇒ accept-edits (commands ask, nothing dies); a mode a person chose (even Bypass) stands; ok / unknown / a harness with no declaration change nothing', JSON.stringify([r1, r2, r3, r4, r5]));
+  const WC = read('src/ws-create.js');
+  ok(WC.includes("const sandboxMode = require('./machine-probes').sandboxModeFor({ sandbox: harness && harness.sandbox, fact: sandboxFact, mode: data.permissionMode });") && WC.includes('if (sandboxModeSet) data.permissionMode = sandboxMode.mode;')
+    && WC.indexOf('const sandboxMode = require(') < WC.indexOf('const sessionSpec = adapter.buildSessionArgs({'), 'ws-create asks THAT rule before it builds the spawn (the mode the CLI is started with, the session\'s mode the bar shows)');
+  const { AgyAdapter } = require(path.join(REPO, 'src/adapters/agy.js'));
+  const agy = new AgyAdapter({ command: '/stand-in/agy', chatWrapper: '/w.js', harnessId: 'antigravity' });
+  const spec = agy.buildSessionArgs({ mode: 'chat', permissionMode: 'accept-edits', sandbox: { words: agySbx.failWords, fact: refused, modeSet: true } });
+  const spec0 = agy.buildSessionArgs({ mode: 'chat', permissionMode: '' });
+  ok(spec.env.AGY_WEBUI_MODE === 'accept-edits' && spec.env.AGY_WEBUI_SANDBOX_MODE_SET === '1' && spec.env.AGY_WEBUI_SANDBOX_WORDS === 'connecting to sandbox server' && JSON.parse(spec.env.AGY_WEBUI_SANDBOX_FACT).state === 'refused'
+    && !('AGY_WEBUI_SANDBOX_MODE_SET' in spec0.env) && !('AGY_WEBUI_SANDBOX_WORDS' in spec0.env), 'the chat spawn carries the mode, the card\'s words, the machine\'s fact and the mark that OUR default set the mode — nothing of it without the declaration', JSON.stringify(spec.env));
 }
 
 console.log('⑥ red controls (patched copies outside the tree)');
@@ -202,7 +241,10 @@ console.log('⑥ red controls (patched copies outside the tree)');
   NOGATE.useStarter(() => { asked++; return Promise.resolve({ err: null, stdout: '', stderr: '' }); });
   const r2 = await NOGATE.nestedProcFact({ platform: 'linux', env: { VS_NO_REAL_CLI: '1' } });
   ok(asked === 1 && r2.state === 'ok', 'CONTROL no-lane-gate (the check run on a lane or test machine): a namespace is made there, so ①\'s «never runs» leg is RED', JSON.stringify({ asked, r2 }));
-  for (const c of copiesCensus(M.files, M.dir, REPO, { minCopies: 2 })) ok(c.pass, c.name, c.detail);
+  const NODEF = M.load('src/machine-probes.js', one("  const set = !!(sandbox && sandbox.refusedMode && fact && fact.state === 'refused' && !mode);", '  const set = false;'), 'no-default');
+  const r3 = NODEF.sandboxModeFor({ sandbox: { refusedMode: 'accept-edits' }, fact: { state: 'refused', why: 'x' }, mode: '' });
+  ok(r3.set === false && r3.mode === '', 'CONTROL no-default (the release: the CLI\'s own mode on the refused machine — every command dies in its sandbox): ⑧\'s rule leg is RED', JSON.stringify(r3));
+  for (const c of copiesCensus(M.files, M.dir, REPO, { minCopies: 3 })) ok(c.pass, c.name, c.detail);
 }
 fs.rmSync(ROOT, { recursive: true, force: true });
 report();

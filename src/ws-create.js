@@ -1133,6 +1133,13 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           // machine it runs on before it spawns — this hub's by its check (src/machine-probes.js nestedProcFact, kept per start), a paired
           // machine's by its device op (probe-sandbox, bounded; no answer = no fact). Its card words and the fact ride the spawn.
           const sandboxFact = harness && harness.sandbox ? await sandboxFactFor(hosts, data.hostId) : null;
+          // OUR DEFAULT ON A MACHINE THE CHECK REFUSES (主开发 r5751 line 6): the CLI's own mode ('' — its automatic mode puts every command
+          // in the sandbox that dies here) becomes the harness's declared `refusedMode` (accept-edits: commands ask, nothing dies), and the
+          // conversation SAYS it (the wrapper's notice; the status bar shows the mode). A mode a person chose is never changed, and a
+          // person may still pick Bypass by their own press. It widens nothing against what the CLI's automatic mode did.
+          const sandboxMode = require('./machine-probes').sandboxModeFor({ sandbox: harness && harness.sandbox, fact: sandboxFact, mode: data.permissionMode });
+          const sandboxModeSet = sandboxMode.set;
+          if (sandboxModeSet) data.permissionMode = sandboxMode.mode;
           const sessionSpec = adapter.buildSessionArgs({
             cwd,
             model: commandModel,
@@ -1207,7 +1214,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             // entry label (src/claude-entry-label.js entryNameFor): its requests go to that provider's own address, not the vendor's
             accountKind: (spawnAccount && spawnAccount.kind) || null,
             // lane lg-providers (r5751): the harness's own sandbox words + the machine's fact (the wrapper's card)
-            sandbox: harness && harness.sandbox ? { words: harness.sandbox.failWords || '', fact: sandboxFact } : null,
+            sandbox: harness && harness.sandbox ? { words: harness.sandbox.failWords || '', fact: sandboxFact, modeSet: sandboxModeSet } : null,
           });
           // Resume: the harness's persisted fork chain (store.forkChain → store.forkChainEnv; codex's forked_from).
           // MODEL CONTINUITY (2.369.32) and EFFORT CONTINUITY (B-21e4 item 4)

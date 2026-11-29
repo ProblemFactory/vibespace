@@ -209,6 +209,17 @@ function sandboxCardWords(fact) {
         : fact.state === 'unknown' ? ` The machine check could not tell (${clip(String(fact.why || ''), 200)}).` : '';
   return `Antigravity could not run that command: its command sandbox failed on this machine («${SANDBOX_WORDS}»).${check} What you can do: Accept edits — commands ask before they run, outside the sandbox · Plan — reads and plans, runs nothing · Bypass permissions (your own pick) — commands run unreviewed, with this account's rights · or another harness for command work here.`;
 }
+// …and OUR DEFAULT ON A MACHINE THE CHECK REFUSED (r5751 line 6): the hub started this conversation in the harness's declared mode
+// (AGY_WEBUI_SANDBOX_MODE_SET) instead of the CLI's own — SAID once a conversation, where the person reads the conversation
+let sandboxModeSaid = false;
+function sandboxModeNote() {
+  if (sandboxModeSaid || process.env.AGY_WEBUI_SANDBOX_MODE_SET !== '1') return;
+  sandboxModeSaid = true;
+  const f = convModeFile(resumeId || meta.sessionId), mark = f ? f.replace(/\.json$/, '.sandbox-mode.json') : null;
+  if (mark) { try { if (fs.existsSync(mark)) return; } catch { } try { fs.mkdirSync(CONV_MODES_DIR, { recursive: true, mode: 0o700 }); fs.writeFileSync(mark, JSON.stringify({ at: Date.now() }), { mode: 0o600 }); } catch (e) { log(`the sandbox mode's mark was not kept: ${e.message}`); } }
+  const fact = safeJsonParse(process.env.AGY_WEBUI_SANDBOX_FACT || '', null);
+  notice('info', `This conversation started in Accept edits: this machine cannot hold Antigravity's command sandbox${fact && fact.why ? ` (${clip(String(fact.why), 200)})` : ''} — each command asks before it runs. Pick another mode in the status bar to change it.`, 'sandbox-mode', { sandbox: { mode: state.mode } });
+}
 function sandboxFailed(text) {
   if (!SANDBOX_WORDS || sandboxSaid || !String(text || '').toLowerCase().includes(SANDBOX_WORDS.toLowerCase())) return false;
   sandboxSaid = true;
@@ -256,6 +267,7 @@ function childArgs() {
 }
 
 function startChild() {
+  sandboxModeNote();   // r5751: said once, before the first run of the CLI
   const args = childArgs();
   childRetryBypass = retryBypass && state.mode !== 'bypassPermissions';
   try { child = spawn(cmd, args, { cwd: baseCwd, env: process.env, stdio: ['pipe', 'pipe', 'pipe'] }); }

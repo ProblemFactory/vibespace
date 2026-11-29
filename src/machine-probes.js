@@ -500,7 +500,14 @@ function runNested(bin, argv, ms) {
     } catch (e) { resolve({ code: null, stderr: '', missing: !!(e && e.code === 'ENOENT'), timedOut: false }); }
   });
 }
+/** OUR DEFAULT ON A MACHINE THE CHECK REFUSES (主开发 r5751 line 6) — PURE: a harness that declares `sandbox.refusedMode`, started in
+ *  the CLI's own mode ('' / null) on a machine whose fact is «refused», starts in that mode; any mode a person chose stands, and any
+ *  other answer of the check changes nothing. → { mode, set } */
+function sandboxModeFor({ sandbox = null, fact = null, mode = '' } = {}) {
+  const set = !!(sandbox && sandbox.refusedMode && fact && fact.state === 'refused' && !mode);
+  return { mode: set ? String(sandbox.refusedMode) : (mode || ''), set };
+}
 /** Suites only: forget the machine's fact (a «restart»). */
 function _nestedProcReset() { _nestedProc = null; }
 
-module.exports = { nestedProcFact, nestedProcVerdict, NESTED_PROC_ARGV, _nestedProcReset, useStarter, settingsMergeOp, sweepMergedSettings, SETTINGS_KEEP_MS, SUBS_MAX, EMAIL_MAX, cliFacts, credsFacts, classifyInstall, which, cliVersion, cliBinary, cliBinaryIdentity, cliLevel, _levelReset, _levelInFlight, realCliRefusal, sayNotRun, startHelperFact, forgetLoginDir, useShellsSaid };
+module.exports = { nestedProcFact, nestedProcVerdict, sandboxModeFor, NESTED_PROC_ARGV, _nestedProcReset, useStarter, settingsMergeOp, sweepMergedSettings, SETTINGS_KEEP_MS, SUBS_MAX, EMAIL_MAX, cliFacts, credsFacts, classifyInstall, which, cliVersion, cliBinary, cliBinaryIdentity, cliLevel, _levelReset, _levelInFlight, realCliRefusal, sayNotRun, startHelperFact, forgetLoginDir, useShellsSaid };
