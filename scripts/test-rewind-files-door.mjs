@@ -421,4 +421,29 @@ console.log('— red controls');
     'RED CONTROL (a files press tier one cannot see): with a files press out, tier one\'s press goes out beside it — the real door refuses it pending');
 }
 
+console.log('— U1b (主开发 r6228): the chain\'s span at the door — the CLI\'s own dry run still decides');
+{
+  const NOCOPY = { canRewind: false, error: 'No file checkpoint found for this message.' };
+  const chainOn = (c, { first, id = 'c0nv-00001', spoken = 'c0nv-00001' }) => {
+    const ts = Number((c.mm.messages.find((m) => m && m.id === c.pid) || {}).ts);
+    Object.assign(c.session, { claudeSessionId: spoken, _fileCheckpointsFacts: { on: true, at: ts + 20e3, why: null, verdict: 'SAME', version: '2.1.401', resume: 'RESUME-KEEPS', firstAt: ts + first, cut: false, chainOf: id } });
+    return ts;
+  };
+  const c = conv({ answers: [NOCOPY] }), ts = chainOn(c, { first: -3600e3 });
+  const r = await D.filesConfirmOf({ session: c.session, msgId: c.pid, by: HUMAN, ...KA, stat: stat(MT) });
+  ok(Number.isFinite(ts) && ts > 0 && r.ok && JSON.stringify(r.choices) === '["conversation"]' && r.said === 'no-checkpoint' && c.sent().length === 1,
+    'U1b: a message inside the chain\'s span (after its first start, before this run\'s) is asked of the CLI\'s dry run; the CLI holds no copy for it ⇒ the conversation only, in the CLI\'s words — nothing written', { ts, r });
+  const c2 = conv({ answers: [DRY()] }); chainOn(c2, { first: -3600e3 });
+  const r2 = await D.filesConfirmOf({ session: c2.session, msgId: c2.pid, by: HUMAN, ...KA, stat: stat(MT) });
+  ok(r2.ok && JSON.stringify(r2.choices) === '["conversation","files","both"]', 'U1b: inside the span, a CLI that holds the copy: the files choices are drawn as for this run\'s own messages', r2);
+  const c3 = conv({ answers: [DRY()] }), ts3 = chainOn(c3, { first: 5e3 });
+  const r3 = await D.filesConfirmOf({ session: c3.session, msgId: c3.pid, by: HUMAN, ...KA, stat: stat(MT) });
+  ok(r3.ok && r3.said === 'before-chain' && r3.from === ts3 + 5e3 && c3.sent().length === 0, 'U1b: a message before the chain\'s first start: «before-chain» with exactly the span the door judged, nothing asked of the CLI', r3);
+  const p3 = await D.pressFiles({ session: c3.session, msgId: c3.pid, by: HUMAN, choice: 'files', ...KA, stat: stat(MT) });
+  ok(!p3.ok && p3.reason === 'before-chain' && p3.from === ts3 + 5e3 && c3.sent().length === 0, 'U1b: the PRESS judges again — the same message is refused «before-chain», nothing asked, nothing kept', p3);
+  const c4 = conv({ answers: [DRY()] }), ts4 = chainOn(c4, { first: -3600e3, spoken: 'c0nv-00002' });
+  const r4 = await D.filesConfirmOf({ session: c4.session, msgId: c4.pid, by: HUMAN, ...KA, stat: stat(MT) });
+  ok(r4.ok && r4.said === 'before-switch' && r4.from === ts4 + 20e3 && c4.sent().length === 0, 'U1b: the session now speaks for another conversation (a fork\'s id adopted): the chain does not hold — U1\'s «before-switch» at this run\'s start, nothing asked', r4);
+}
+
 report();

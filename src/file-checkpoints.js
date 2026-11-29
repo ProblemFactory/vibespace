@@ -52,12 +52,23 @@ function factsFromMeta(raw) {
   return { on, at: on && Number.isFinite(Number(raw.at)) && Number(raw.at) > 0 ? Number(raw.at) : null, why: on ? null : why, verdict: typeof raw.verdict === 'string' ? raw.verdict.slice(0, 20) : null, version: typeof raw.version === 'string' ? raw.version.slice(0, 40) : null,
     // row B-437e U1b: the start's build resume verdict, the chain's first start (≤ this start) and whether an earlier stretch ended here
     resume: RESUME_VERDICTS.includes(raw.resume) ? raw.resume : null,
-    firstAt: on && Number(raw.firstAt) > 0 && Number(raw.firstAt) <= Number(raw.at) ? Number(raw.firstAt) : null, cut: on && raw.cut === true };
+    firstAt: on && Number(raw.firstAt) > 0 && Number(raw.firstAt) <= Number(raw.at) ? Number(raw.firstAt) : null, cut: on && raw.cut === true,
+    chainOf: on && typeof raw.chainOf === 'string' && /^[\w-]{8,80}$/.test(raw.chainOf) ? raw.chainOf : null };   // r6228: the conversation the chain was noted for
+}
+
+/** row B-437e U1b (主开发 r6228, M2): a session → its facts with the chain's first start ONLY while the session AND its CLI still speak
+ *  for the conversation the chain was noted for (`chainOf`): a fork, an implicit fork at a resume, a /clear (the CLI reporting another
+ *  conversation id — src/server/stdout/claude-stream-json.js `_cliSaidId`) read as U1 (this run's start). ONE judge for the row and the door */
+function factsHeldOf(s) {
+  const f = factsFromMeta(s && s._fileCheckpointsFacts);
+  if (!f || f.firstAt === null) return f;
+  const id = s.claudeSessionId || null, said = typeof s._cliSaidId === 'string' && s._cliSaidId ? s._cliSaidId : null;
+  return f.chainOf && f.chainOf === id && (!said || said === f.chainOf) ? f : { ...f, firstAt: null };
 }
 
 /** A live session → its fact for the page ({on, at, why, verdict, version}) | null (never touched, or not running with it) */
 function liveFactOf(s, accounts = null) {
-  const f = factsFromMeta(s && s._fileCheckpointsFacts);   // a fact read back by boot-restore as stored: a malformed one is no fact
+  const f = factsHeldOf(s);   // a fact read back by boot-restore as stored: a malformed one is no fact; the chain only while it holds (U1b)
   if (!f) return null;
   const out = { on: s._fileCheckpoints === true && f.on === true, at: f.at, why: f.why, verdict: f.verdict, version: f.version, resume: f.resume, firstAt: f.firstAt, cut: f.cut };
   // r5839 (3): a start that found its build unmeasured is told the hub's CURRENT check of the build a next start runs — ONE
@@ -68,4 +79,4 @@ function liveFactOf(s, accounts = null) {
   return out;
 }
 
-module.exports = { WHY, FILES_SWITCHES, filesSwitchOf, checkpointsPlan, factsOf, factsFromMeta, liveFactOf };
+module.exports = { WHY, FILES_SWITCHES, filesSwitchOf, checkpointsPlan, factsOf, factsFromMeta, factsHeldOf, liveFactOf };

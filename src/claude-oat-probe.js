@@ -46,7 +46,7 @@ const os = require('os');
 const crypto = require('crypto');
 const { spawn, execFileSync } = require('child_process');
 const { OAT_VARIANTS, OAT_IN_FILE_GATE, MINT_VARIANT, cliVersionOf, mintScopesIn } = require('./cli-caps.js');
-const { CKPT_VARIANTS, CKPT_SWITCH, CKPT_DEVICE, systemHeadOf, ckptVerdict, CKPT_RESUME_VARIANT, resumeVerdict } = require('./ckpt-switch.js'); // row B-437e U0: the checkpoint switch's pair + its PURE verdict; U1b: the resume variant
+const { CKPT_VARIANTS, CKPT_SWITCH, CKPT_DEVICE, systemHeadOf, ckptVerdict, CKPT_RESUME_VARIANT, RESUME_FENCE_VOIDS, resumeVerdict } = require('./ckpt-switch.js'); // row B-437e U0: the checkpoint switch's pair + its PURE verdict; U1b: the resume variant
 const { filesAnswerOf } = require('./rewind-files.js'); // row B-437e U1b: the resumed CLI's file-rewind answer read by the files door's own parser
 const { ENTRY_VARIANTS, ENTRY_DEFAULT_NAME, eventShapeOf, entryVerdict } = require('./entry-measure.js'); // 主开发 r4483: the entry label's pair + its PURE verdict
 const { ENTRY_VAR, nameVerdict: entryNameVerdict } = require('./claude-entry-label.js'); // the setting's own naming rule judges the measured name
@@ -1175,10 +1175,10 @@ async function measure(o = {}) {
     const sessionId = init && typeof init.session_id === 'string' && /^[\w-]{8,80}$/.test(init.session_id) ? init.session_id : null;
     const messageId = sessionId ? transcriptMessageOf(home, sessionId) : null;
     // the second process: it resumes THAT conversation and asks the CLI's own file rewind, a dry run, for turn 1's message
-    let reply = null, b = null;
+    let reply = null, b = null, launcherVoid = false;
     if (turnOk && edited && sessionId && messageId && !ESCAPED.length) {
       // the pair's law to the letter: the launcher copy is compared again before this SECOND launch — a difference voids the run
-      if (!launcherAsShipped()) { launcherChanged = name; log(`[measure] VOID: the launcher in the scratch is not the shipped one before ${name}'s resumed process — nothing more starts\n`); } else {
+      if (!launcherAsShipped()) { launcherVoid = true; log(`[measure] VOID: the launcher in the scratch is not the shipped one before ${name}'s resumed process — it does not start; the resume is void (unfinished), the pair's records stand\n`); } else {
         b = startCli({ dir, env, variant: name, extraArgs: ['--resume', sessionId, '--permission-mode', 'acceptEdits'] });
         const resp = await b.control({ subtype: 'rewind_files', user_message_id: messageId, dry_run: true });
         reply = resp ? (resp.subtype === 'error' ? { error: String(resp.error || 'error') } : (resp.response || null)) : null;   // as the hub reads it (src/message-manager.js)
@@ -1201,6 +1201,7 @@ async function measure(o = {}) {
     if (r.foreignTokens || r.guardedReads.length) { r.void = r.foreignTokens ? 'foreign-token' : 'guarded-read'; r.note += ' · VOID: a fence did not hold'; }
     else if (gapped) { r.void = gapped.gap.void; r.traceGap = gapped.gap.why; r.note += ` · VOID: ${gapped.gap.why}`; }
     else if (doors.length) { r.void = 'door'; r.doors = doors; r.note += ` · VOID: a door the trace cannot see through opened (${doors.join(', ')})`; }
+    else if (launcherVoid) { r.void = 'launcher-changed'; r.note += ' · VOID: the launcher in the scratch changed before the resumed process — it did not start'; }
     if (r.void) r.verdict = 'FAIL';   // a void run proves nothing either way
     r.outboundConnects = recs.flatMap((lines) => afterPass(lines));
     return r;
@@ -1397,7 +1398,9 @@ async function measure(o = {}) {
     results.push(r);
     log(JSON.stringify({ variant: r.variant, steps: r.steps.map((s) => [s.step, s.accts.join(' '), s.result?.subtype || s.result]), otel: r.otel.map((o2) => `${o2.phase}:${(o2.org || '').slice(0, 8)}`), oauth: r.oauth.map((o2) => `${o2.phase}:${o2.kind}:${o2.acct}`), fileAfter: r.fileAfter, credSyscalls: r.credSyscalls, events: r.events.length }) + '\n');
   }
-  const voided = VERSION_RUN.void ? { void: VERSION_RUN.void } : launcherChanged ? { void: 'launcher-changed' } : results.find((x) => x.void);
+  // row B-437e U1b (主开发 r6228): the resume's own void is its own (unfinished: the pair stands) — EXCEPT a fence the build broke during it
+  // (src/ckpt-switch.js RESUME_FENCE_VOIDS), a fact about that build with copies on, which voids the run as any variant's would
+  const voided = VERSION_RUN.void ? { void: VERSION_RUN.void } : launcherChanged ? { void: 'launcher-changed' } : results.find((x) => x.void && (x.variant !== CKPT_RESUME_VARIANT || RESUME_FENCE_VOIDS.includes(x.void)));
   const ranGate = OAT_IN_FILE_GATE.every((g) => results.some((x) => x.variant === g));
   const record = {
     measuredAt: new Date().toISOString(), cli: results[0]?.version || version, version, probe: PROBE_VERSION, binary: BINARY, netns: NETNS, ...(LOOPBACK_REAL ? { rung: 'loopback-real' } : {}), proxy: 'loopback-mock', resolver: RESOLVER, loAddrs: LO_ADDRS, gapMs: GAP,

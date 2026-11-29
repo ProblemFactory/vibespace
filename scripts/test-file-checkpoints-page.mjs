@@ -118,7 +118,7 @@ const states = (M) => {
     && S.cutKeeps.stateLine === t('On — files can be put back for messages sent since this run of the conversation started with file copies ({time}). An earlier start of it did not keep its copies across restarts, so earlier messages rewind the conversation only.', { time: fmt(AT) })
     && S.offSpans.stateLine === t('Off — it takes effect when the conversation next starts; until then, files can still be put back for messages sent since {time}, across its restarts while file copies stayed on.', { time: fmt(AT - 5000) }) && S.offSpans.door === 'restart',
     '① U1b: on a build measured RESUME-KEEPS the row names the chain\'s first start — across the conversation\'s restarts while copies stayed on; a stretch that ended at this start is said where it ends (r6144 (d)); turned off while running, the same span', { a: S.spansKeeps.stateLine, c: S.cutKeeps.stateLine });
-  ok(S.spansU1.stateLine === S.since.stateLine.replace(fmt(AT), fmt(AT)) && S.spansU1.stateLine === t('On — files can be put back for messages sent since this run of the conversation started with file copies ({time}). A restart of the conversation starts it again; earlier messages rewind the conversation only.', { time: fmt(AT) }),
+  ok(S.spansU1.stateLine === S.since.stateLine && S.spansU1.stateLine === t('On — files can be put back for messages sent since this run of the conversation started with file copies ({time}). A restart of the conversation starts it again; earlier messages rewind the conversation only.', { time: fmt(AT) }),
     '① U1b (r6144 (e)): a build NOT measured RESUME-KEEPS reads U1\'s words byte for byte, whatever its chain says', S.spansU1.stateLine);
   const vp = { version: '2.1.341' };
   ok(S.checkedSame.stateLine === t('On — this Claude version ({version}) has been checked: it takes effect when the conversation next starts; it runs without it now.', vp) && S.checkedSame.door === 'restart'
@@ -278,6 +278,15 @@ ok(RW.pressRefusalWords('before-switch') === t('This message was sent before thi
   const V3 = liftView(anchored(VSRC, "message: beforeSwitch ? body + ' ' + beforeSwitch : body,", 'message: body,', 'the confirm\'s sentence'));
   const r3 = await confirmWith(V3, { ...plain, said: 'before-switch', from: AT });
   ok(!!r3.conf && r3.conf.message === today, 'RED CONTROL: the confirm\'s sentence gone ⇒ a before-switch message reads today\'s words alone (③ catches it)', r3.conf && r3.conf.message);
+}
+
+console.log('U1b (主开发 r6228 (e)): the page\'s copy of the span judge is the door\'s own, over every shape of fact');
+{
+  const RFJ = (await import('node:module')).createRequire(import.meta.url)(path.join(REPO, 'src/rewind-files.js'));
+  const A = 1795900000000, base = { on: true, at: A, resume: 'RESUME-KEEPS', firstAt: A - 5000 };
+  const facts = [base, { ...base, on: false }, { ...base, resume: null }, { ...base, resume: 'RESUME-LOSES' }, { ...base, firstAt: A }, { ...base, firstAt: A + 1 }, { ...base, firstAt: null }, { ...base, firstAt: 'x' }, { ...base, firstAt: 0 }, { ...base, at: null }, { ...base, at: 'y' }, { ...base, firstAt: String(A - 5000) }, null, {}];
+  const differ = facts.filter((f) => W.spansOf(f) !== RFJ.spansRestarts(f) || (W.spansOf(f) && Number(f.firstAt) !== RFJ.filesFrom(f)));
+  ok(differ.length === 0 && W.spansOf(base) === true, 'the page\'s spansOf and the door\'s spansRestarts / filesFrom agree on every fact (the chain spans, U1, LOSES, off, at the start, after it, none, malformed, empty) — one judge, two copies held together', differ);
 }
 
 report();

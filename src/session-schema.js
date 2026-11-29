@@ -222,6 +222,7 @@ const SESSION_FIELDS = {
   _bornHere:           { owner: 'ws',     persisted: null,      note: 'lane cache-warmth-compact r2: this hub STARTED the conversation (ws-create: no resume, fork or keeper — nothing before its first record). cacheFactsOf answers a stamp-less chat conversation `no-request` («no request yet») only for it; restored / resumed / forked ones are `unseen` (the time of the last request is not known). Never restored: after a restart the hub cannot know' },
   _resumeSpawn:        { owner: 'ws',     persisted: 'meta',    note: 'spawn was a --resume (implicit-fork adoption gate)' },
   _sawFirstId:         { owner: 'stdout', persisted: 'meta',    note: 'first id line consumed (adoption bookkeeping)' },
+  _cliSaidId:          { owner: 'stdout', persisted: null,      note: 'row B-437e U1b (r6228): the conversation id the CLI reported on its latest id-bearing line — a files chain holds only while it is the chain\'s own (src/file-checkpoints.js factsHeldOf)' },
   _resumeSwept:        { owner: 'ws',     persisted: null,      note: 'writer sweep SWEPT: pids for the created reply' },
   _resumeWarning:      { owner: 'ws',     persisted: null,      note: 'non-fatal resume degradation note for the client' },
   _reattachAttempts:   { owner: 'stdout', persisted: null,      note: 'bounded dead-socket re-attach counter' },

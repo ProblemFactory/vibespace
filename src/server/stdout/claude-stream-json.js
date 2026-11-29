@@ -671,6 +671,7 @@ function create({ activeSessions, engine, CLAUDE_STREAM_TYPES, _seenStreamTypes,
           // change on the FIRST id-bearing line of a RESUME spawn is claude
           // telling us the real id — adopt it (mid-stream changes without
           // the fork flag stay vetoed).
+          if (typeof msg.session_id === 'string' && msg.session_id) session._cliSaidId = msg.session_id;   // row B-437e U1b (r6228): the conversation the CLI speaks for NOW — a files chain holds only while it is the chain's own (src/file-checkpoints.js factsHeldOf)
           const implicitFork = session._resumeSpawn && !session._sawFirstId
             && session.backendSessionId && msg.session_id !== session.backendSessionId;
           if (typeof msg.session_id === 'string' && msg.session_id && !session._sawFirstId) {

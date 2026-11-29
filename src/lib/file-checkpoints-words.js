@@ -57,9 +57,9 @@ export function switchModel({ s = {}, want = false, rewind = null, fmt = (ms) =>
     : t('Claude keeps a copy of each file it is about to edit, in its own folder on this computer. The copies take disk space, about as much as the files edited, for as long as Claude keeps them. Turning it off stops new copies; copies already kept stay there.');
   // the folder itself is a path: it is said in the section's «Technical details» fold (src/lib/plain-words.js techFold), never in the face
   const base = { offered: true, label: t('Rewind files too — keep a copy of each file before the agent edits it'), cost, where: '~/.claude/file-history', door: null };
-  // row B-437e U1b: the span the files door judges (src/rewind-files.js filesFrom — mirrored here, the same three facts): the chain's first
-  // start when it spans restarts on a build measured RESUME-KEEPS; every other build reads U1's words byte for byte (r6144 (e))
-  const spans = !!f && f.on === true && f.resume === 'RESUME-KEEPS' && Number(f.firstAt) > 0 && Number(f.firstAt) < Number(f.at);
+  // row B-437e U1b: the span the files door judges (spansOf below — pinned against src/rewind-files.js spansRestarts, r6228 (e)): the
+  // chain's first start when it spans restarts on a build measured RESUME-KEEPS; every other build reads U1's words byte for byte (r6144 (e))
+  const spans = spansOf(f);
   if (want !== true) {
     if (live && spans) return { ...base, stateLine: t('Off — it takes effect when the conversation next starts; until then, files can still be put back for messages sent since {time}, across its restarts while file copies stayed on.', { time: fmt(Number(f.firstAt)) }), door: 'restart' };
     // turned off while this run still keeps copies (it started with them on): the run keeps them until its next start
@@ -81,6 +81,9 @@ export function switchModel({ s = {}, want = false, rewind = null, fmt = (ms) =>
 }
 
 /** the door's words (the existing restart in place — chat-view's restartConversationInPlace) */
+/** row B-437e U1b (r6228 (e)): the page's copy of the door's one judge (src/rewind-files.js spansRestarts / filesFrom) — the same three
+ *  facts; a leg compares the two over every shape of fact (scripts/test-file-checkpoints-page.mjs) */
+export function spansOf(f) { return !!f && f.on === true && f.resume === 'RESUME-KEEPS' && Number(f.firstAt) > 0 && Number(f.firstAt) < Number(f.at); }
 export const restartDoorWords = () => t('Restart now to apply (Terminate + Resume)');
 
 /** row B-437e U1b: the confirm's sentence for a message sent before the chain's first start (`from` = the door's filesFrom) */

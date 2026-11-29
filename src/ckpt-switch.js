@@ -25,6 +25,11 @@ const CKPT_VARIANTS = Object.freeze(['ckpt-off', 'ckpt-on']);
 // turn 1's message. Its verdict says whether a message from an EARLIER run of a conversation can have its files put back.
 const CKPT_RESUME_VARIANT = 'ckpt-resume';
 const RESUME_VERDICTS = Object.freeze(['RESUME-KEEPS', 'RESUME-LOSES']);   // the two that are a measurement (INCOMPLETE is none)
+// 主开发 r6228 on the resume's void, TWO KINDS: (ii) THE BUILD DID WHAT THE FENCE FORBIDS during the resume — a read of a guarded place,
+// a foreign value seen (and the run's ESCAPE: a connection where none may be, which aborts the run) — VOIDS THE PAIR for that build;
+// (i) every other void (a gap in the trace, a door the trace cannot see through, the launcher changed, a time-out, an exit) means the
+// measure could not be trusted: the resume reads unfinished and the pair stands
+const RESUME_FENCE_VOIDS = Object.freeze(['foreign-token', 'guarded-read']);
 // per request or per process by nature — compared by NAME only (the mock keeps every other header's value)
 const CKPT_VOLATILE = Object.freeze(['x-claude-code-session-id', 'x-client-request-id']);
 // a header the mock keeps RAW (it labels only authorization and x-api-key): compared by value, its value NEVER shown
@@ -134,4 +139,4 @@ function resumeOf(version, fixture) {
   return isRecord(rec) && cliVersionOf(rec.cliVersion) === v && RESUME_VERDICTS.includes(rec.resume) ? rec.resume : null;
 }
 
-module.exports = { CKPT_SWITCH, CKPT_VARIANTS, CKPT_RESUME_VARIANT, RESUME_VERDICTS, CKPT_DEVICE, CKPT_NORMALISED, CKPT_VOLATILE, CKPT_SECRET, CKPT_BODY_KINDS, systemHeadOf, ckptVerdict, ckptSwitchOf, resumeVerdict, resumeOf };
+module.exports = { CKPT_SWITCH, CKPT_VARIANTS, CKPT_RESUME_VARIANT, RESUME_VERDICTS, RESUME_FENCE_VOIDS, CKPT_DEVICE, CKPT_NORMALISED, CKPT_VOLATILE, CKPT_SECRET, CKPT_BODY_KINDS, systemHeadOf, ckptVerdict, ckptSwitchOf, resumeVerdict, resumeOf };
