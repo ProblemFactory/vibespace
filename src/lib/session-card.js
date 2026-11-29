@@ -12,7 +12,7 @@ import { browserFactWords } from '../browser-fact.js'; // lane S2: THE browser f
 import { chipWords as stoppedChipWords } from '../stopped-by.js'; // lane auto-resume-bulk: WHY it stopped — the card's mark («因用量停止 · 重置 14:00»)
 import { stashHintChip } from './stash-strip.js'; // 2026-09-27: "N waiting" — what waits for this agent's next turn (the stash fact)
 import { stoppedWhyOf } from './stopped-why.js'; // lane dead-socket-keeps-chat-meta: a stopped row says WHY (its process ended while the server was down)
-import { createBackendIcon, createAgentKindIcon, createModeBackendIcon, getBackendMeta, getAgentKindMeta, getAgentRoleLabel, getAgentRoleShortLabel, getSessionKey, backendFeatureCaps, settingsPrefixFor, billingRow, effortDoorViewFor, effortLabel, uiRow } from './agent-meta.js';
+import { createBackendIcon, createAgentKindIcon, createModeBackendIcon, getBackendMeta, getAgentKindMeta, getAgentRoleLabel, getAgentRoleShortLabel, getSessionKey, backendFeatureCaps, settingsPrefixFor, billingRow, effortDoorViewFor, effortPopoverRow, effortLabel, uiRow } from './agent-meta.js';
 import { badgeTail } from './account-tails.js'; // B-ba7d: the badge carries no key tail — the person's read does (by account id)
 const stopClock = (ms, now) => whenAt(ms, { now });   // the stop mark's time through the ONE formatter (page-time)
 import { wakeGrantDoor, waitingWords } from './wake-grant-rows.js'; // the manager design's piece 7: the person's grant rows in the Terminate confirm; an ended row's «n notices are waiting»
@@ -1019,7 +1019,7 @@ export function renderSessionCard(s, { state, app, settings, expandedCardId, onE
         const effSel = effortRow.querySelector('select.session-config-select');
         if (!effSel) return;
         const was = String(overrides.effort || '');
-        const dv = effortDoorViewFor(backend, { options: (opts.efforts || []).map((o) => ({ value: o.value || o.id || '', label: o.label || o.value || '' })), model: String(overrides.model || defaults.model || ''), effort: was });
+        const dv = effortPopoverRow(backend, { options: (opts.efforts || []).map((o) => ({ value: o.value || o.id || '', label: o.label || o.value || '' })), model: String(overrides.model || defaults.model || ''), effort: was, press });   // r6090: drawn as the start will send
         let fact = effortRow.querySelector('.session-config-fact'), note = effortRow.querySelector('.session-config-note');
         if (!fact) { fact = document.createElement('span'); fact.className = 'session-config-fact'; effSel.after(fact); }
         if (!note) { note = document.createElement('small'); note.className = 'session-config-note'; effortRow.appendChild(note); }
@@ -1035,7 +1035,8 @@ export function renderSessionCard(s, { state, app, settings, expandedCardId, onE
         note.style.display = dv.note ? '' : 'none';
         note.textContent = !dv.note ? '' : dv.note === 'fixed' ? tr('Effort back to automatic: this model sets its own ({level}).', { level: dv.v.fixed })
           : dv.note === 'not-offered' ? tr('Effort back to automatic: «{was}» is not one of this model\'s levels.', { was }) : tr('Effort back to automatic: this model takes no separate effort.');
-        if (dv.value !== was) { effSel.value = dv.value; if (press === true) { overrides.effort = dv.value; persistOverrides(); } }
+        effSel.value = dv.value;
+        if (dv.write) { overrides.effort = dv.value; persistOverrides(); }   // a draw never writes; a person's press writes the mended value
       };
       for (const el of modelRow.querySelectorAll('select, input')) el.addEventListener('change', () => judgeEffort(true));
       judgeEffort(false);

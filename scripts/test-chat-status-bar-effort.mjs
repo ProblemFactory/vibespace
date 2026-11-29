@@ -439,7 +439,7 @@ console.log('— ⑥ MUTANTS: each restores the base shape in a copy ⇒ the leg
   ok(d3.value === 'xhigh' && !d3.note && d3.offered.length === 2, 'claude (its levels the LOCAL --help parse — a paired machine\'s CLI may know more): never judged «not offered», a saved «xhigh» kept', d3);
   const app = read('src/lib/app.js'), card = read('src/lib/session-card.js'), bar = read('src/lib/chat-status-bar.js');
   ok(app.includes('const dv = effortDoorViewFor(be, { options: cfg.efforts, model, row: catRow, effort: was });') && app.includes("effortSel.dispatchEvent(new Event('change'))")
-    && card.includes('const dv = effortDoorViewFor(backend, {') && card.includes("const noCustom = key === 'effort' && !!uiRow(backend).modelEffort;")
+    && card.includes('const dv = effortPopoverRow(backend, {') && card.includes("const noCustom = key === 'effort' && !!uiRow(backend).modelEffort;")
     && app.includes("let effort = this.settings.get(`${prefix}.defaultEffort`) ?? '';") && !app.includes('uiRow(backend).modelEffort ? \'\''),
     'the wiring: New Session and the popover draw THAT view (the footer told by a change event; Custom… effort gone only where a harness\'s models carry their own); the harness\'s default effort STAYS (r5979 (b)) and the view judges it');
   ok(bar.includes("const reEffort = this._statusEffort ? effortVerdictFor(this._backend, { model, effort: this._statusEffort, asHub: true }) : null;") && read('src/lib/session-lifecycle.js').includes('msg.effortDropped'),
@@ -490,8 +490,22 @@ console.log('— ⑦b 主开发 r5979: a page\'s list judges nothing; a saved ch
   const dvRow = MAm.effortDoorViewFor('codex', { options: pageList, model: 'gpt-x', row: { id: 'gpt-x', efforts: ['low', 'medium'] }, effort: 'ultra' });
   ok(dvRow.value === '' && dvRow.note === 'not-offered', '…a model whose OWN held row lacks it is judged «not offered» (the row decides)', { value: dvRow.value, note: dvRow.note });
   const card = read('src/lib/session-card.js');
-  ok(card.includes("if (dv.value !== was) { effSel.value = dv.value; if (press === true) { overrides.effort = dv.value; persistOverrides(); } }") && card.includes("el.addEventListener('change', () => judgeEffort(true))") && card.includes('judgeEffort(false);'),
-    'M1: the parameters popover WRITES a mended effort only on a person\'s model change — its first draw shows the verdict and saves nothing (a saved choice changes only by a press)');
+  ok(card.includes("        if (dv.write) { overrides.effort = dv.value; persistOverrides(); }") && card.includes("el.addEventListener('change', () => judgeEffort(true))") && card.includes('judgeEffort(false);') && card.includes('const dv = effortPopoverRow(backend, {'),
+    'M1: the parameters popover draws THROUGH effortPopoverRow and writes only what it says to write (a press)');
+  // r6090 (3): THE POPOVER OPENED AND CLOSED WITH NOTHING PRESSED — the row's own decision driven, the saved effort read back
+  const held = [{ id: 'gpt-x', efforts: ['low', 'medium'] }];
+  MAm.noteModelCatalog && MAm.noteModelCatalog('codex', held);
+  const pageList2 = [{ value: '' }, { value: 'low' }, { value: 'medium' }, { value: 'high' }, { value: '__custom__' }];
+  const saved = { model: 'gpt-x', effort: 'ultra' };
+  const opened = MAm.effortPopoverRow('codex', { options: pageList2, model: saved.model, effort: saved.effort, press: false });
+  if (opened.write) saved.effort = opened.value;   // the popover's own rule: it writes only what the row says to write
+  ok(saved.effort === 'ultra' && opened.value === 'ultra' && opened.note === null && opened.offered.some((o) => o.value === 'ultra') && !opened.write,
+    'r6090 (3) M1 DRIVEN: a Codex popover opened and closed with nothing pressed — the saved «ultra» is read back UNCHANGED, drawn as SAVED (the select on it), no «back to automatic» sentence', JSON.stringify({ saved, opened: { value: opened.value, note: opened.note } }));
+  const pressed = MAm.effortPopoverRow('codex', { options: pageList2, model: 'gpt-x', effort: 'ultra', press: true });
+  ok(!pressed.write && pressed.value === 'ultra', 'r6090 (2): a Codex level the held row lacks is drawn as the START WILL SEND IT, even after a press (the hub judges no catalogue — the next start sends «ultra»)', JSON.stringify(pressed));
+  const agyDraw = MAm.effortPopoverRow('antigravity', { options: [{ value: '' }, ...FIVE.map((v) => ({ value: v }))], model: 'gemini-4-carbon-high', effort: 'max', press: false });
+  const agyPress = MAm.effortPopoverRow('antigravity', { options: [{ value: '' }, ...FIVE.map((v) => ({ value: v }))], model: 'gemini-4-carbon-high', effort: 'max', press: true });
+  ok(agyDraw.note === 'fixed' && agyDraw.value === '' && !agyDraw.write && agyPress.write && agyPress.value === '', '…the sentence is said only where the HUB will drop the level (agy beside a levelled model): drawn so, written only on a press', JSON.stringify({ agyDraw: [agyDraw.note, agyDraw.write], agyPress: agyPress.write }));
   const app = read('src/lib/app.js');
   ok(app.includes('this._nsEffortBe = be;') && app.includes('this._judgeSessionEffort(this._nsEffortBe, { person: true })') && !app.includes('this._judgeSessionEffort(be, { person: true }); } }); }'),
     'M2: New Session\'s ONE effort listener judges a pick as the harness the dialog holds NOW (driven in the heavy test-new-session-dialog: fill as Claude, switch to Codex, pick)');
@@ -524,6 +538,10 @@ console.log('— ⑦ RED CONTROLS: the release\'s shape restored in a copy ⇒ t
     'RED CONTROL (the release\'s set-model: the effort rides on): the model change (read by the copy: it wrote set-model) leaves «max» beside gemini-4-carbon-medium — the restart the CLI refuses', rm.kinds);
   const vsrc = read('src/effort-verdict.js');
   // r5979 reds: the tip at 02a929e5f restored in copies
+  const amsrc = read('src/lib/agent-meta.js');
+  const drawWrites = await import(pathToFileURL(M.write('src/lib/agent-meta.js', editAnchor(amsrc, "write: press === true && value !== was }", "write: value !== was }", 'src/lib/agent-meta.js'), 'draw-writes')).href);
+  const dw = drawWrites.effortPopoverRow('antigravity', { options: [{ value: '' }, ...FIVE.map((v) => ({ value: v }))], model: 'gemini-4-carbon-high', effort: 'max', press: false });
+  ok(dw.write === true, 'RED CONTROL M1 (02a929e5f: the draw writes): an agy popover opened with nothing pressed WRITES the mended value — the saved choice changed by a draw', JSON.stringify(dw));
   const pageJudges = M.load('src/effort-verdict.js', editAnchor(vsrc, "  const declared = Array.isArray(ui?.effortLevels);", "  const declared = Array.isArray(ui?.effortLevels) || ui?.effortLevels === 'model-catalog';", 'src/effort-verdict.js'), 'page-list-judges');
   const pj = pageJudges.effortDoorView({ ui: H.get('codex').ui, options: [{ value: '' }, { value: 'low' }, { value: 'medium' }, { value: 'high' }], model: 'gpt-typed-by-hand', effort: 'ultra' });
   ok(pj.value === '' && pj.note === 'not-offered', 'RED CONTROL M1 (02a929e5f: the page\'s list judges a Codex model with no row): the saved «ultra» is judged «not offered» — the draw would erase it', { value: pj.value, note: pj.note });

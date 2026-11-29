@@ -515,6 +515,19 @@ export function effortVerdictFor(backend, { model = '', effort = '', levels, row
   const lv = levels !== undefined ? levels : (Array.isArray(ui.effortLevels) ? ui.effortLevels : ui.effortLevels === null ? null : undefined);
   return effortVerdict({ ui, levels: lv, model, effort, row: asHub ? null : (row || catalogRowFor(backend, model)), extras });
 }
+/** THE PARAMETERS POPOVER's EFFORT ROW (主开发 r5749 / r5979 / r6090) — PURE: what the row DRAWS and whether it WRITES. The door's
+ *  view (effortDoorViewFor), read again as the HUB judges a start (asHub): a saved level the hub will still SEND (a Codex level its
+ *  model's held row lacks — the hub judges no catalogue) is drawn as SAVED, the select on it and no «back to automatic» sentence; the
+ *  sentence is said only where the hub will really drop the level. A DRAW never writes; only a person's press writes a mended value.
+ *  → { v, value, offered, fact, note, write } */
+export function effortPopoverRow(backend, { options = [], model = '', row = null, effort = '', press = false } = {}) {
+  const dv = effortDoorViewFor(backend, { options, model, row, effort });
+  const was = String(effort || '');
+  const kept = !!was && dv.note === 'not-offered' && !effortVerdictFor(backend, { model, effort: was, asHub: true }).changed;
+  const offered = kept && !dv.offered.some((o) => o && String(o.value) === was) ? [...dv.offered, { value: was, label: was }] : dv.offered;
+  const value = kept ? was : dv.value;
+  return { v: dv.v, value, offered, fact: dv.fact, note: kept ? null : dv.note, write: press === true && value !== was };
+}
 /** The catalogue's row for a model (its own efforts, when a fetcher of /api/available-models noted them), else null. */
 export function catalogRowFor(backend, model) {
   const r = backend && model ? MODEL_CATALOG.get(`${backend}:${model}`) : null;

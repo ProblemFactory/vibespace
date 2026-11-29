@@ -523,7 +523,24 @@ try {
   await waitFor(`document.getElementById('input-backend').value === 'codex' && document.getElementById('input-effort').options.length > 1`);
   const m2 = JSON.parse(await evalJs(`(() => { const e = document.getElementById('input-effort'); const own = ['low', 'medium', 'high', 'xhigh', 'max', 'ultracode']; const v = [...e.options].map((o) => o.value).find((x) => x && !own.includes(x)) || ''; if (v) { e.value = v; e.dispatchEvent(new Event('change')); } return JSON.stringify({ v, now: e.value, offered: [...e.options].map((o) => o.value) }); })()`));
   if (!m2.v) console.log(`  ⊘ SKIP M2 (r5979): Codex here offers no level Claude lacks (${m2.offered.join(', ')}), so a pick judged as the wrong harness cannot be told apart`);
-  else check('M2 (r5979): filled as Claude, switched to Codex, Codex\'s own «' + m2.v + '» picked — the pick STAYS (judged as the harness the dialog holds now)', m2.now === m2.v, m2);
+  else {
+    check('M2 (r5979): filled as Claude, switched to Codex, Codex\'s own «' + m2.v + '» picked — the pick STAYS (judged as the harness the dialog holds now)', m2.now === m2.v, m2);
+    // r6090 (3): THE EFFORT IN THE CREATED FRAME — the page's own create frame, read as it leaves (the hub's answer is not the point)
+    // the create frame is CAUGHT as it leaves and never reaches the hub (no Codex conversation opens over the page the next scenes
+    // read); the socket's own send is put back at once
+    await evalJs(`(() => { window.__m2Sent = []; window.__m2Orig = WebSocket.prototype.send; const os = window.__m2Orig; WebSocket.prototype.send = function (d) { try { const f = JSON.parse(d); if (f && f.type === 'create') { window.__m2Sent.push(f); return; } } catch { } return os.call(this, d); }; document.getElementById('input-cwd').value = ${JSON.stringify(CWD)}; document.getElementById('input-mode').value = 'chat'; return true; })()`);
+    await realClick('#dialog-new-session .btn-create');
+    await waitFor(`window.__m2Sent.length > 0`, 8000);
+    const sent = JSON.parse(await evalJs(`(() => { WebSocket.prototype.send = window.__m2Orig; return JSON.stringify(window.__m2Sent.slice(-1)[0] || null); })()`));
+    check('M2 (r6090): the CREATE FRAME carries Codex\'s own «' + m2.v + '» — the start sends the pick the dialog shows', !!sent && sent.backend === 'codex' && sent.effort === m2.v, sent && { backend: sent.backend, effort: sent.effort });
+    // ITS RED, kept as a copy in this document: the release's listener judged the pick as the FIRST harness it saw (Claude)
+    await evalJs(`(() => { app.hideDialogs(); app.showNewSessionDialog(); const s = document.getElementById('input-backend'); s.value = 'claude'; s.dispatchEvent(new Event('change')); return true; })()`);
+    await waitFor(`document.getElementById('input-effort').options.length > 1`);
+    await evalJs(`(() => { const s = document.getElementById('input-backend'); s.value = 'codex'; s.dispatchEvent(new Event('change')); return true; })()`);
+    await waitFor(`document.getElementById('input-backend').value === 'codex' && [...document.getElementById('input-effort').options].some((o) => o.value === ${JSON.stringify(m2.v)})`);
+    const red = await evalJs(`(() => { const e = document.getElementById('input-effort'); e.value = ${JSON.stringify(m2.v)}; app._effortJudging = true; app._effortNote = null; app._judgeSessionEffort('claude', { person: true }); app._effortJudging = false; return e.value; })()`);
+    check('RED CONTROL M2 (the release\'s listener: the pick judged as Claude, the first harness): Codex\'s «' + m2.v + '» is LOST — the leg above is red there', red !== m2.v, red);
+  }
   await evalJs(`app.hideDialogs(); true`);
 
   // ═══ C the permission cards ════════════════════════════════════════════
