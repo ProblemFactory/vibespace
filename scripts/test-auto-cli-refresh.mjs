@@ -860,10 +860,19 @@ parentPort.on('message', (m) => {
     // (never a look on a cadence). An error of the FILE SYSTEM (it may heal): the wait starts again, said once a wait. TORN bytes (they
     // never heal): kept aside ONCE, the loop goes on with its memory. The state: MERGED (every stamp the later, every count the larger,
     // every bucket kept). Every fault PLACED: the read's answer through fs.promises (EIO, once), or torn bytes really on disk.
-    const placeAgain = (eio = 0, { hang = false, during = null, late = null } = {}) => { const real = fs.promises.readFile; let n = 0, all = 0, hung = 0, lateDone = false;
+    const STALL32 = new Int32Array(new SharedArrayBuffer(4));   // r6128 (1): a placed slow drive's wait
+    const placeAgain = (eio = 0, { hang = false, during = null, late = null, fresh = null } = {}) => { const real = fs.promises.readFile; let n = 0, all = 0, hung = 0, lateDone = false;
       fs.promises.readFile = function (p, ...a) { if (typeof p === 'string' && p.endsWith(STATE_TAIL)) { all++; if (during) during(); if (hang) { hung++; return new Promise(() => { }); }
         if (late && !lateDone) { lateDone = true; return new Promise((r) => setTimeout(() => r(late.text), late.ms)); }   // r5061 (2): the FIRST read answers late (its own ref'd timer)
-        if (n < eio) { n++; return Promise.reject(Object.assign(new Error('EIO: i/o error, read (placed)'), { code: 'EIO' })); } } return real.call(this, p, ...a); };
+        if (n < eio) { n++; return Promise.reject(Object.assign(new Error('EIO: i/o error, read (placed)'), { code: 'EIO' })); }
+        // 主开发 r6128 (1): `fresh` — the nth read answered AT ONCE with the file's own bytes (read here, whole): a leg that judges what the
+        // loop does with a read's answer under the suite's own short bound never judges the disk's speed (the box red: a real read past 50 ms)
+        // `stallMs`: a SLOW DRIVE placed in that read's window — held in the read itself (the cure: the call answers when its bytes are
+        // read, before the loop's bound starts) or, `real`, in the release's form: the real read answers past the bound (the box red)
+        if (fresh && all === fresh.nth) { fresh.applied = (fresh.applied || 0) + 1;
+          if (fresh.real) return new Promise((r) => setTimeout(r, fresh.stallMs || 0)).then(() => real.call(this, p, ...a));
+          if (fresh.stallMs) Atomics.wait(STALL32, 0, 0, fresh.stallMs);
+          return Promise.resolve(fs.readFileSync(p, 'utf-8')); } } return real.call(this, p, ...a); };
       return { reads: () => all, hung: () => hung, restore: () => { fs.promises.readFile = real; } }; };
     const loopCut = (name, from, to) => { const f = path.join(scratch, name + '.js'); fs.writeFileSync(f, anchored(loopTxt, from, to, name)); return f; };
     const NO_REREAD = loopCut('loop-no-reread', 'else if (now - st.unknownAt >= UNKNOWN_WAIT_MS) { await readAgain(now); now = clock(); } }', 'else if (now - st.unknownAt >= UNKNOWN_WAIT_MS) st.unknownAt = null; }');   // the release: the wait ends with no read (stale-pins: kept — the release's wait end, planted back as the RED)
@@ -968,18 +977,25 @@ parentPort.on('message', (m) => {
       //     clock moved two minutes while it read, placed); the late bytes land at last and go to nobody; the next wait's end reads anew.
       //     RED (3): the wait counted from the clock before the read; RED (2): the read with no bound — the late answer merged
       const OLDER = { v: 1, attempts: { 'sub-bad': T0 - 60 * 60e3 }, fails: { 'sub-bad': 6 }, projReads: {} };
-      const lateRead = async (loopFile, second) => { let w = null; const pa = placeAgain(0, { late: { ms: 200, text: JSON.stringify(OLDER) }, during: () => w.bump(2 * 60e3) });
+      // r6128 (1): the SECOND read (the next wait's end, the real file's bytes) answered at once — under the suite's 50 ms bound a real read
+      // on a busy drive gave up again (the box red, placed at will by a 120 ms stall in that read's window: merged 0 for 1)
+      const lateRead = async (loopFile, second, slow = null) => { let w = null; const FRESH = second ? { nth: 2, ...(slow || {}) } : null; const pa = placeAgain(0, { late: { ms: 200, text: JSON.stringify(OLDER) }, during: () => w.bump(2 * 60e3), fresh: FRESH });
         try { w = placed('eio', { stateFile: STATE, loopFile, readAgainMs: 50 }).w; await w.run(WAIT_MIN + 1);
           const at = { unknownAt: w.mem().unknownAt, fails: w.mem().fails.get('sub-bad') ?? null, attempts: w.mem().attempts.size, calls: w.calls.length, said: saidN(w, STILL) };
           await new Promise((r) => setTimeout(r, 400));   // the late answer lands (its own placed timer)
           const after = { unknownAt: w.mem().unknownAt, fails: w.mem().fails.get('sub-bad') ?? null, attempts: w.mem().attempts.size };
           if (second) await w.run(WAIT_MIN);   // to the next wait's end (counted from the give-up) — a read anew, the real file
-          return { at, after, reads: pa.reads(), merged: saidN(w, MERGED) }; } finally { pa.restore(); } };
+          return { at, after, reads: pa.reads(), merged: saidN(w, MERGED), fresh: FRESH ? FRESH.applied || 0 : null }; } finally { pa.restore(); } };
       const GIVEUP = T0 + (WAIT_MIN + 2) * 60e3;
       const g0 = await lateRead(REAL_LOOP, true);
       ok(g0.at.unknownAt === GIVEUP && g0.at.fails === null && g0.at.attempts === 0 && g0.at.calls === 0 && g0.at.said === 1
-        && g0.after.unknownAt === GIVEUP && g0.after.fails === null && g0.after.attempts === 0 && g0.reads === 2 && g0.merged === 1,
+        && g0.after.unknownAt === GIVEUP && g0.after.fails === null && g0.after.attempts === 0 && g0.reads === 2 && g0.fresh === 1 && g0.merged === 1,
         `§ban-safety r5061 (2)(3): a LATE answer (200 ms past its bound, an older stamp) — nothing merged (no stamp, no count), the unknown mark still set, said once (${g0.at.said}); the wait restarted from the clock AFTER the read gave up (min ${(g0.at.unknownAt - T0) / 60e3}); the late bytes landed and went to nobody; the next wait's end read anew (${g0.reads} reads, merged ${g0.merged})`, g0);
+      // r6128 (1): THE CURE UNDER THE PLACED STALL — the second read's drive held 120 ms (past the suite's 50 ms bound): the leg merges (its
+      // answer is the file's bytes as they are read); RED: the release's form of that read, the real read answering past the bound — merged 0
+      const gS = await lateRead(REAL_LOOP, true, { stallMs: 120 }), gR = await lateRead(REAL_LOOP, true, { stallMs: 120, real: true });
+      ok(gS.fresh === 1 && gS.reads === 2 && gS.merged === 1, `§ban-safety r5061 (2)(3) under a SLOW DRIVE placed in the second read (120 ms, past the suite's 50 ms bound): merged ${gS.merged} — the leg judges the merge, not the drive's speed`, gS);
+      ok(gR.fresh === 1 && gR.reads === 2 && gR.merged === 0, `§ban-safety r5061 (2)(3) RED CONTROL (the release's real read, the same 120 ms): it answers past the bound — merged ${gR.merged} (the box red of f3a16161e, placed at will)`, gR);
       const g1 = await lateRead(NO_GIVEUP_CLOCK, false);
       ok(g1.at.unknownAt === T0 + WAIT_MIN * 60e3, `§ban-safety r5061 (3) RED CONTROL (the wait counted from the clock before the read): it restarts two minutes early (min ${(g1.at.unknownAt - T0) / 60e3})`, g1);
       const g2 = await lateRead(NO_READ_BOUND, false);
