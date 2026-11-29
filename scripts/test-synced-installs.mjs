@@ -381,21 +381,43 @@ try {
     ok(r1.rc === 0 && /VS-AGENTD-INSTALLED fresh/.test(r1.stdout) && r1.order === 'mv -f D/state/incoming.N/token D/state/token · mv -f D/state/incoming.N/agentd.js D/9.9.3/agentd.js' && r1.order !== f1.order,
       `⑧ RED (the release's text, in a copy): the sign-in value and the program moved with NO sync (${r1.order}) — the fresh leg above would go red`, r1);
   }
-  // ⑨ B-bcb8 slice 2: THE MOUNT PROGRAM's CACHED COPY (src/mounts.js fastBinCopyScript, the command MountManager._fastBin runs): its data
-  // synced before it takes the name every later start uses; a failed sync moves nothing. RED: the release's text (no sync)
-  console.log('⑨ the mount program\'s cached copy: its data synced before it takes its name');
+  // ⑨ B-bcb8 slice 2: THE MOUNT PROGRAM's CACHED COPY (src/mounts.js fastBinCopyScript / fastBinCopyArgv, the command MountManager._fastBin
+  // runs): its data synced before it takes the name every later start uses; a failed sync moves nothing. 主开发 r6064's smalls: a copy,
+  // sync or move that fails removes its half-made file; the three paths are the shell's positional words, never its text. REDS: slice
+  // 2's first form without the removal, and the text form (the paths between double quotes in the script), carried here as written
+  console.log('⑨ the mount program\'s cached copy: its data synced before it takes its name; a failed one leaves nothing; its paths never read as shell');
   {
-    const { fastBinCopyScript } = require(path.join(REPO, 'src/mounts.js'));
-    const copy = (script, d, env = {}) => { const r = sh(script, env); const out = { ...r, d, cached: fs.existsSync(path.join(d, 'rclone-1')) ? fs.readFileSync(path.join(d, 'rclone-1'), 'utf8') : null }; out.order = rel(out); return out; };
-    const scene = (env = {}, mk = fastBinCopyScript) => { const d = fs.mkdtempSync(path.join(T0, 'fastbin-')); fs.writeFileSync(path.join(d, 'src-rclone'), '#!/bin/sh\necho rclone\n'); return copy(mk(path.join(d, 'src-rclone'), path.join(d, 'rclone-1.tmp-7'), path.join(d, 'rclone-1')), d, env); };
-    const m1 = scene(), m2 = scene({ SYNC_FAIL_ON: 'rclone-1.tmp-7' }), m3 = scene({ SYNC_OLD: '1' });
-    ok(fastBinCopyScript('a', 'b', 'c').startsWith(IS.SYNC_FILE + '; '), '⑨ ONE SPELLING: the copy carries install-slot\'s ONE line (SYNC_FILE)');
-    ok(m1.rc === 0 && m1.order === 'sync -d -- D/rclone-1.tmp-7 · mv D/rclone-1.tmp-7 D/rclone-1' && m1.cached === '#!/bin/sh\necho rclone\n', `⑨ the copy: its data synced, then moved (${m1.order})`, m1);
-    ok(m2.rc !== 0 && m2.cached === null && !m2.log.some((l) => /^mv /.test(l)), `⑨ its sync FAILED: nothing takes the name (the command fails, the network path stands until the retry) (${m2.order})`, m2);
-    ok(m3.rc === 0 && m3.order === 'mv D/rclone-1.tmp-7 D/rclone-1' && m3.cached !== null, `⑨ a sync with no data form: no sync made (never the machine's), the copy moved (${m3.order})`, m3);
-    const relCopy = (b, tmp, cached) => anchored(fastBinCopyScript(b, tmp, cached), ` && sync_file "${tmp}"`, '', 'the release\'s copy');
-    const r2 = scene({}, relCopy);
-    ok(r2.rc === 0 && r2.order === 'mv D/rclone-1.tmp-7 D/rclone-1', `⑨ RED (the release's text, in a copy): the copy moved with NO sync (${r2.order}) — the leg above would go red`, r2);
+    const { fastBinCopyScript, fastBinCopyArgv } = require(path.join(REPO, 'src/mounts.js'));
+    const shArgv = (argv, env = {}) => { const log = path.join(T0, `log-${Math.random().toString(36).slice(2)}`); fs.writeFileSync(log, ''); const r = cp.spawnSync('sh', argv, { encoding: 'utf8', env: { ...process.env, PATH: `${BIN}:${process.env.PATH}`, LOG: log, ...env } }); return { rc: r.status, out: r.stdout + r.stderr, err: r.stderr, log: fs.readFileSync(log, 'utf8').trim().split('\n').filter(Boolean) }; };
+    const SRC = '#!/bin/sh\necho rclone\n';
+    const scene = (env = {}, mk = fastBinCopyArgv, name = 'src-rclone', write = true) => {
+      const d = fs.mkdtempSync(path.join(T0, 'fastbin-')), from = path.join(d, name), tmp = path.join(d, 'rclone-1.tmp-7'), cached = path.join(d, 'rclone-1');
+      if (write) fs.writeFileSync(from, SRC);
+      const r = shArgv(mk(from, tmp, cached), env), out = { ...r, d, cached: fs.existsSync(cached) ? fs.readFileSync(cached, 'utf8') : null, half: fs.existsSync(tmp) };
+      out.order = rel(out); return out;
+    };
+    const m1 = scene(), m2 = scene({ SYNC_FAIL_ON: 'rclone-1.tmp-7' }), m3 = scene({ SYNC_OLD: '1' }), m4 = scene({ MV_FAIL: '1' }), m5 = scene({}, fastBinCopyArgv, 'src-rclone', false);
+    const A = fastBinCopyArgv('/p/one', '/p/two', '/p/three');
+    ok(fastBinCopyScript().startsWith(IS.SYNC_FILE + '; ') && A[0] === '-c' && A[1] === fastBinCopyScript() && JSON.stringify(A.slice(3)) === JSON.stringify(['/p/one', '/p/two', '/p/three']) && !A[1].includes('/p/'),
+      '⑨ ONE SPELLING (SYNC_FILE), and the three paths ride as the shell\'s positional words — the script holds none of them');
+    ok(m1.rc === 0 && m1.order === 'sync -d -- D/rclone-1.tmp-7 · mv -- D/rclone-1.tmp-7 D/rclone-1' && m1.cached === SRC && !m1.half, `⑨ the copy: its data synced, then moved (${m1.order})`, m1);
+    ok(m2.rc !== 0 && m2.cached === null && !m2.log.some((l) => /^mv /.test(l)) && !m2.half, `⑨ its sync FAILED: nothing takes the name and the half-made copy is REMOVED (r6064 (1)) (${m2.order})`, m2);
+    ok(m4.rc !== 0 && m4.cached === null && !m4.half && m5.rc !== 0 && !m5.half, '⑨ a move or a copy that FAILED: nothing takes the name and no half-made file is left (r6064 (1))', { m4: { rc: m4.rc, half: m4.half }, m5: { rc: m5.rc, half: m5.half } });
+    ok(m3.rc === 0 && m3.order === 'mv -- D/rclone-1.tmp-7 D/rclone-1' && m3.cached !== null, `⑨ a sync with no data form: no sync made (never the machine's), the copy moved (${m3.order})`, m3);
+    const ODD = 'src $(printf INJECTED >&2) "q" `printf INJECTED2 >&2` rclone';   // shell in a path: a command substitution, quotes, backquotes
+    const q1 = scene({}, fastBinCopyArgv, ODD);
+    ok(q1.rc === 0 && q1.cached === SRC && !/INJECTED/.test(q1.err) && !q1.half, '⑨ a path holding shell ($(…), quotes, backquotes): copied byte for byte, and no character of it ran as shell (r6064 (2))', { rc: q1.rc, err: q1.err.slice(0, 300) });
+    // REDS: slice 2's first form, without the removal (a failed sync leaves the half-made copy), and its text form (the paths
+    // between double quotes in the script: the path's command substitution RUNS)
+    const NoRm = (b, tmp, cached) => ['-c', anchored(fastBinCopyScript(), ' || { rm -f -- "$2"; exit 1; }', '', 'slice 2\'s first copy, no removal'), 'vs-fastbin', b, tmp, cached];
+    const r1 = scene({ SYNC_FAIL_ON: 'rclone-1.tmp-7' }, NoRm);
+    ok(r1.rc !== 0 && r1.half === true, '⑨ RED (slice 2\'s first form, in a copy): its failed sync leaves the half-made copy beside the cache — the leg above would go red', { rc: r1.rc, half: r1.half });
+    const TextForm = (b, tmp, cached) => ['-c', `${IS.SYNC_FILE}; cp "${b}" "${tmp}" && chmod 755 "${tmp}" && sync_file "${tmp}" && mv "${tmp}" "${cached}"`];   // stale-pins: kept (c30b2a547's own text, the RED)
+    const r2 = scene({}, TextForm, ODD);
+    ok(/INJECTED/.test(r2.err), '⑨ RED (the text form, as c30b2a547 wrote it): the path\'s command substitution RUNS as shell — the leg above would go red', { rc: r2.rc, err: r2.err.slice(0, 300) });
+    const NoSync = (b, tmp, cached) => ['-c', anchored(fastBinCopyScript(), ' && sync_file "$2"', '', 'the release\'s copy'), 'vs-fastbin', b, tmp, cached];
+    const r3 = scene({}, NoSync);
+    ok(r3.rc === 0 && r3.order === 'mv -- D/rclone-1.tmp-7 D/rclone-1', `⑨ RED (the release's road, no sync, in a copy): the copy moved with NO sync (${r3.order}) — the copy leg above would go red`, r3);
   }
 } finally { fs.rmSync(T0, { recursive: true, force: true }); }
 report();

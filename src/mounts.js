@@ -170,10 +170,15 @@ function writeOnly(out, m) {
  *  synced (install-slot.js SYNC_FILE: that file's data, never the machine's; a machine whose sync has no data-only form makes none,
  *  said) — moved bare, a power loss could leave it EMPTY under the name every later start uses, and the copy is never made again (the
  *  prune runs only after a copy lands): every mount of the person's would fail until the file is removed. A failed sync moves nothing
- *  (the network path stands; the retry after FASTBIN_RETRY_MS, as for a failed copy). PURE: the command line, for sh -c. */
-function fastBinCopyScript(binPath, tmp, cached) {
-  return `${SYNC_FILE}; cp "${binPath}" "${tmp}" && chmod 755 "${tmp}" && sync_file "${tmp}" && mv "${tmp}" "${cached}"`;
+ *  (the network path stands; the retry after FASTBIN_RETRY_MS, as for a failed copy). PURE.
+ *  主开发 r6064's two smalls: (1) a copy, sync or move that FAILS removes its half-made file (else one more stayed beside the cached
+ *  copy for each hub process number); (2) the three paths are never in the script's text — they are the shell's own positional words
+ *  ($1 the program, $2 the half-made copy, $3 the cache name; fastBinCopyArgv), so no character of a path is ever read as shell. */
+function fastBinCopyScript() {
+  return `${SYNC_FILE}; cp -- "$1" "$2" && chmod 755 -- "$2" && sync_file "$2" && mv -- "$2" "$3" || { rm -f -- "$2"; exit 1; }`;
 }
+/** execFile('sh', …)'s argv: the script, its $0, then the three paths as positional words (never written into the script). PURE. */
+function fastBinCopyArgv(binPath, tmp, cached) { return ['-c', fastBinCopyScript(), 'vs-fastbin', String(binPath), String(tmp), String(cached)]; }
 
 class MountManager {
   constructor({ dataDir, broadcast, getSetting, storeWriter = null }) {
@@ -411,7 +416,7 @@ class MountManager {
         // path from this memo (no realpath + /proc/mounts + stat on the loop at each call); its end replaces it
         this._fastBinMemo = { src: binPath, use: binPath, failedAt: Date.now() };
         const tmp = `${cached}.tmp-${process.pid}`;
-        execFile('sh', ['-c', fastBinCopyScript(binPath, tmp, cached)], { timeout: 180000 }, (err) => {
+        execFile('sh', fastBinCopyArgv(binPath, tmp, cached), { timeout: 180000 }, (err) => {   // r6064: the paths as the shell's positional words
           this._fastBinCopying = false;
           if (err) this._fastBinMemo = { src: binPath, use: binPath, failedAt: Date.now() };   // B-323e: a FAILED copy is remembered FASTBIN_RETRY_MS (the network path stands meanwhile) — never redone at every rcloneBin()
           if (!err) {
@@ -3758,4 +3763,4 @@ class MountManager {
   }
 }
 
-module.exports = { MountManager, rowFor, fastBinCopyScript };
+module.exports = { MountManager, rowFor, fastBinCopyScript, fastBinCopyArgv };
