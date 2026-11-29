@@ -349,7 +349,8 @@ export function runReachWords(run, t) {
   const r = run && run.reach;
   if (!r) return '';
   const a = [];
-  if (r.unseen > 0) a.push(t('its stop could not look at {n} process(es) it started — they may still be running', { n: r.unseen }));
+  if (r.unseen === 1) a.push(t('its stop could not look at 1 process it started — it may still be running'));   // r6110 (d): one process, as the journal says it
+  else if (r.unseen > 1) a.push(t('its stop could not look at {n} processes it started — they may still be running', { n: r.unseen }));
   else if (r.walkCut) a.push(t('its stop could not look at every process it started — some may still be running'));
   if (r.lookCut) a.push(t('its stop could not check the whole machine for a process that left it at once'));
   return a.join(' · ');

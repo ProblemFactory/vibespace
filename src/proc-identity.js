@@ -241,7 +241,9 @@ function membersOf({ pgid = 0, since = 0, mark = '', first = [], maxRows = MEMBE
  *  memory (never a mount), it costs THE TREE (a list and a stat a member) — never all of /proc — no thread pool stands between a stop
  *  and its first signal, and the stop's signal stays synchronous; bounded by `maxRows` and `maxMs` all the same. A zombie is no member (its children are re-parented already); nothing that started before `since`.
  *  → {rows: [[pid, starttime, pgid, comm]], cut, pruned} — a CUT walk proves nothing (the caller says so). THE MODEL: it ends what a
- *  MISTAKE left behind; a child that hides ON PURPOSE (a double fork that re-parents before the stop) is outside it, not chased.
+ *  MISTAKE left behind; a child that hides ON PURPOSE (a double fork that re-parents before the stop) is outside THIS walk — the job
+ *  wrapper's record of its tree, kept as the job runs, reaches one that left after a pace (B-1217); one that left at once is the
+ *  machine scan's, the stop's last look.
  *  WHAT THE STOP DOES NOT OWN (cure, MUST A): `exclude` = identities [[pid, starttime]] (starttime 0: that pid, whatever its start)
  *  that are PRUNED — never added AND never walked into: what lives under the hub, another conversation's holder or another job's
  *  wrapper is theirs, however it came to sit under this root (a hub restarted from inside a conversation or a job) */

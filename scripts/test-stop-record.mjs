@@ -7,12 +7,13 @@
 // past its rows, a walk cut at its bound, a cut last look — rides the exit record (`reach`) to the run's own line and the journal,
 // never an alarm, one sentence a cause (en / zh / ja).
 // Fast, real processes: the REAL engine (memoryRungs: [] — the group rung) over a COPY of the real wrapper in a scratch data folder,
-// its record's pace placed at 200 ms (the copy's one anchored line; the product's is 2 s) so a scene takes a second. Each law with
+// its record's pace placed at 100 ms (the copy's one anchored line; the product's is 2 s) so a scene takes a second. Each law with
 // its RED, an anchored copy.
 import './scratch.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { checker } from './lib/check.mjs';
 import { scratch, anchored } from './scratch.mjs';
@@ -32,7 +33,7 @@ process.on('exit', () => { try { fs.rmSync(D, { recursive: true, force: true });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const until = async (fn, ms = 8000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await fn()) return true; await sleep(20); } return !!(await fn()); };
 const WRAP = read('data/bin/job-wrapper.js');
-const PACE = (src) => anchored(src, 'const RECORD = { paceMs: 2000,', 'const RECORD = { paceMs: 200,', 'the record at a 200 ms pace (the suite\'s clock)');
+const PACE = (src) => anchored(src, 'const RECORD = { paceMs: 2000,', 'const RECORD = { paceMs: 100,', 'the record at a 100 ms pace (the suite\'s clock)');
 const caller = { conversationId: 'conv-rec', sessionId: 'sess-rec', sessionCreatedAt: 1, groups: new Set() };
 const owner = { conversation: { backend: 'claude', id: 'conv-rec' }, sessionId: 'sess-rec', sessionCreatedAt: 1, createdBy: 'agent', groupsSnapshot: [] };
 const ours = [];   // identities of the processes the scenes start that may outlive them: ended at the exit, by identity only
@@ -58,42 +59,68 @@ async function run(src, tag, script, ready) {
   return { up, ended, ms: Date.now() - before, run: run0, snap, logs, log };
 }
 
-// ════════ §1 THE RECORD: a double fork that left the tree after one pace, with no environment — ended by the stop ════════
-console.log('§1 the record — what left the tree after one pace, without the job\'s environment, is ended by the stop through the record alone');
-const recordScene = async (src, tag) => {
-  const G = path.join(D, `${tag}.g`), READY = path.join(D, `${tag}.ready`);
-  // A: starts G (its own session, NO environment: neither the job's group nor its mark), lives 0.8 s (four paces), ends — G is
-  // re-parented out of the tree; then the job says READY and waits
-  const script = `( setsid env -i /bin/sh -c 'echo $$ > ${G}; exec sleep 300' & sleep 0.8 ); : > ${READY}; while :; do sleep 0.1; done`;
-  const p = run(src, tag, script, READY);
-  const gotG = await until(() => fs.existsSync(G) && /^\d+\s*$/.test(fs.readFileSync(G, 'utf8')), 8000);
-  const gpid = gotG ? Number(fs.readFileSync(G, 'utf8').trim()) : 0;
-  const g = gpid ? { pid: gpid, starttime: PI.starttimeOf ? PI.starttimeOf(gpid) : Number((fs.readFileSync(`/proc/${gpid}/stat`, 'utf8').split(') ')[1] || '').split(' ')[19]), bootId: PI.bootIdOf() } : null;
-  if (g) ours.push(g);
+// ════════ §1 THE RECORD and ITS KILL LAW ════════
+console.log('§1 the record — what left the tree after one pace, without the job\'s environment, is ended by the stop through the record alone; a stranger that took a recorded number is never signalled; what the stop keeps out never enters the record');
+// THE WITNESSES (r6110's must): two processes the SUITE starts and holds by identity, outside every job; a copy of the wrapper PLANTS two
+// record rows at its stop — A's pid with ANOTHER start (a stranger that took a recorded member's number), B's pid with its TRUE start
+// a witness is NOT this suite's child: the engine runs in this process, so this process is «the hub», and what runs under the hub is
+// never a stop's (its keep-out, rightly) — a shell starts it in its own session in the background and ends: re-parented away from here
+const witness = () => { const out = spawnSync('/bin/sh', ['-c', `setsid "${process.execPath}" -e 'setInterval(() => {}, 1e6)' </dev/null >/dev/null 2>&1 & echo $!`], { encoding: 'utf8' }); const pid = Number(String(out.stdout || '').trim()); const st = pid > 1 ? Number(PI.starttimeOf(pid)) : 0; const id = { pid, starttime: st, bootId: PI.bootIdOf() }; if (pid > 1) ours.push(id); return id; };
+const plant = (src, a, b) => anchored(src, '  for (const r of recordNow()) if (r[2] !== process.pid', `  RECORD.rows.set('plant-a', [${a.pid}, ${a.starttime + 1}, ${a.pid}, 'witness-a']); RECORD.rows.set('plant-b', [${b.pid}, ${b.starttime}, ${b.pid}, 'witness-b']);   /* PLANTED: a stranger with another start; one with its own */\n  for (const r of recordNow()) if (r[2] !== process.pid`, 'the planted record rows');
+// THE HUB's SHAPE (r6110 (a)): `node <checkout>/server.js` — the copy's checkout is this suite's scratch folder; the stand-in starts H
+// (its own session, no environment) and ends after 0.5 s, so H's chain no longer reaches a hub at the stop
+fs.writeFileSync(path.join(D, 'server.js'), "const [h] = process.argv.slice(2); require('child_process').spawn('setsid', ['env', '-i', '/bin/sh', '-c', 'echo $$ > ' + h + '; exec sleep 300'], { stdio: 'ignore' }); setTimeout(() => process.exit(0), 500);\n");
+const idOf = (file) => { if (!fs.existsSync(file) || !/^\d+\s*$/.test(fs.readFileSync(file, 'utf8'))) return null; const pid = Number(fs.readFileSync(file, 'utf8').trim()); const st = Number(PI.starttimeOf(pid)); if (!(st > 0)) return null; const id = { pid, starttime: st, bootId: PI.bootIdOf() }; ours.push(id); return id; };
+const recordScene = async (srcOf, tag) => {
+  const G = path.join(D, `${tag}.g`), H = path.join(D, `${tag}.h`), READY = path.join(D, `${tag}.ready`);
+  const A = witness(), B = witness();
+  // the job: the hub stand-in in the background (H under it); A-subshell starts G (its own session, NO environment) and ends after 0.5 s
+  // (G re-parented out of the tree); then READY
+  const script = `"${process.execPath}" "${path.join(D, 'server.js')}" "${H}" & ( setsid env -i /bin/sh -c 'echo $$ > ${G}; exec sleep 300' & sleep 0.5 ); sleep 0.2; : > ${READY}; while :; do sleep 0.1; done`;
+  const p = run(srcOf(A, B), tag, script, READY);
+  await until(() => fs.existsSync(G) && fs.existsSync(H), 8000);
+  const g = idOf(G), h = idOf(H);
   const r = await p;
-  await sleep(100);
-  return { ...r, g: !!g, gAlive: g ? PI.aliveIdentity(g) === true : null };
+  await sleep(150);
+  const alive = (id) => (id ? PI.aliveIdentity(id) === true : null);
+  return { ...r, g: !!g, h: !!h, gAlive: alive(g), hAlive: alive(h), aAlive: alive(A), bAlive: alive(B), said: r.log.split('\n').filter((l) => /job-wrapper\] stop/.test(l)).slice(0, 8), states: { a: PI.stateOf(A.pid), b: PI.stateOf(B.pid) }, ab: { a: [A.pid, A.starttime], b: [B.pid, B.starttime] } };
 };
-const R1 = await recordScene(PACE(WRAP), 'rec');
-ok(R1.up && R1.ended && R1.g, 'PLANT (its witness): the job ran, G left its tree after one pace (its pid read from its own file), the stop ended the run', { up: R1.up, ended: R1.ended, g: R1.g });
-ok(R1.gAlive === false, 'the stop ENDED G — the record kept it (the same pid AND start read again at the signal); neither the walk at the stop (G had left the tree) nor the machine\'s scan (no mark) could', { gAlive: R1.gAlive, log: R1.log.split('\n').filter((l) => /job-wrapper\] stop/.test(l)).slice(0, 6) });
-const noRecord = anchored(PACE(WRAP), /^ {2}for \(const r of recordNow\(\)\) .*\n/m, '', 'the stop without the record');
-const R1r = await recordScene(noRecord, 'rec-red');
+const REAL = (a, b) => plant(PACE(WRAP), a, b);
+const R1 = await recordScene(REAL, 'rec');
+ok(R1.up && R1.ended && R1.g && R1.h, 'PLANT (its witness): the job ran, G left its tree after one pace and the hub stand-in started H (each pid read from its own file), the stop ended the run', { up: R1.up, ended: R1.ended, g: R1.g, h: R1.h });
+ok(R1.gAlive === false, 'the stop ENDED G — the record kept it (neither the walk at the stop, G having left the tree, nor the machine\'s scan, no mark, could)', { gAlive: R1.gAlive, log: R1.log.split('\n').filter((l) => /job-wrapper\] stop/.test(l)).slice(0, 6) });
+ok(R1.aAlive === true, 'THE KILL LAW (r6110): a record row whose pid a STRANGER now holds — another start — is NEVER signalled: witness A alive with its own start', { aAlive: R1.aAlive, said: R1.said, states: R1.states, ab: R1.ab });
+ok(R1.bAlive === false, '…its CONTROL: the same row with the TRUE start is the record\'s, and the stop ends it (witness B)', { bAlive: R1.bAlive, said: R1.said, states: R1.states, ab: R1.ab });
+ok(R1.hAlive === true, 'r6110 (a): what the stop keeps out never enters the record — H, started under a hub\'s shape, is LEFT ALONE although its chain no longer reaches the hub at the stop', { hAlive: R1.hAlive });
+const R1r = await recordScene((a, b) => anchored(plant(PACE(WRAP), a, b), /^ {2}for \(const r of recordNow\(\)\) .*\n/m, '', 'the stop without the record'), 'rec-red');
 ok(R1r.g && R1r.gAlive === true, 'RED (the stop without the record — the release\'s reach): G is LEFT RUNNING', { gAlive: R1r.gAlive });
+const R1k = await recordScene((a, b) => anchored(plant(PACE(WRAP), a, b), 'if (now && now[1] === r[1]) out.push(', 'if (now) out.push(', 'the record without its start comparison'), 'rec-nocmp');
+ok(R1k.aAlive === false, 'RED (recordNow without its start comparison): the STRANGER is signalled — witness A ended', { aAlive: R1k.aAlive, said: R1k.said, states: R1k.states });
+const R1h = await recordScene((a, b) => anchored(plant(PACE(WRAP), a, b), ' || (kt && kt(r[0]))) continue;', ') continue;', 'the record without the stop\'s keep-out'), 'rec-nokeep');
+ok(R1h.h && R1h.hAlive === false, 'RED (the record without the stop\'s keep-out at record time): H, under a hub\'s shape when it was walked, is ENDED at the stop', { hAlive: R1h.hAlive });
 
 // ════════ §2 WHAT A STOP COULD NOT LOOK AT — the exit record, the run's own line, the journal (never an alarm) ════════
 console.log('§2 what a stop could not look at rides the exit record to the run\'s own line and the journal — one sentence a cause, never an alarm');
 const WORDS = anchored(anchored(PACE(WRAP), 'max: 4096,', 'max: 1,', 'a record that holds one'), '    if (Date.now() - t0 > 250) { out.cut = true; break; }', '    if (true) { out.cut = true; break; }   /* PLACED: the last look cut at once */', 'the last look cut at once');
-// the job lives three paces before READY (0.6 s at the placed 200 ms), so its record has walked its three members (one kept, the rest past)
-const wordsScene = async (src, tag) => { const READY = path.join(D, `${tag}.ready`); return run(src, tag, `sleep 300 & sleep 300 & sleep 0.6; : > ${READY}; wait`, READY); };
+// the job lives ten paces before READY (1 s at the placed 100 ms), so its record has walked its members (one kept, the rest past)
+// (r6110 (b)): the two members past the record's one row are OUTSIDE its group (their own sessions) — what the group's signal does not reach
+const wordsScene = async (src, tag) => {
+  const READY = path.join(D, `${tag}.ready`), S1 = path.join(D, `${tag}.s1`), S2 = path.join(D, `${tag}.s2`);
+  const r = await run(src, tag, `setsid /bin/sh -c 'echo $$ > ${S1}; exec sleep 300' & setsid /bin/sh -c 'echo $$ > ${S2}; exec sleep 300' & sleep 1; : > ${READY}; while :; do sleep 0.1; done`, READY);
+  for (const f of [S1, S2]) idOf(f);   // ours: ended by identity at the suite's end
+  return r;
+};
 const R2 = await wordsScene(WORDS, 'words');
 const re = R2.run.reach || {};
 ok(R2.up && R2.ended, 'PLANT: the job ran with three members (a record that holds one) and was stopped', { up: R2.up, ended: R2.ended });
-ok(re.unseen >= 1 && re.lookCut === true && !re.walkCut, `the run's record carries what its stop could not look at (${re.unseen} past the record's one row; the last look cut)`, re);
+// THE COUNT's LAW is «each once, never once a pace»: the two outside its group past the record's one row, over TEN paces (1 s at the placed
+// 100 ms) — the release form would have counted ten or more; a member forked after the record's last walk is rightly unseen (1 is true
+// on a loaded machine, where a walk past its bound skips its next turn — the box-zone reading of acc2799a8's gate), never more than 2
+ok(re.unseen >= 1 && re.unseen <= 2 && re.lookCut === true && !re.walkCut, `the run's record carries what its stop could not look at — EACH ONCE (r6110 (b)): ${re.unseen} of the two outside its group past the record's one row, over ten paces (never once a pace); the last look cut`, re);
 ok(R2.logs.some((l) => l.includes('its stop could not look at') && l.includes('its stop could not check the whole machine for a process that left it at once')), 'the journal says both, one sentence a cause', R2.logs.filter((l) => /could not/.test(l)));
 ok(R2.snap.run && R2.snap.run.reach && R2.snap.run.reach.lookCut === true && R2.snap.run.reach.unseen === re.unseen, 'the snapshot hands the run\'s line its facts', R2.snap.run && R2.snap.run.reach);
-ok(/\[job-wrapper\] stop: its stop could not look at \d+ process(es)? it started \(its record holds 1\) — they may be left running/.test(R2.log), 'the job\'s own log says the first reach\'s limit', R2.log.split('\n').filter((l) => /could not look/.test(l)));
-const noReach = anchored(WORDS, /, \.\.\.\(stopping && !scoped\(\) && \(RECORD\.past \|\| RECORD\.cut \|\| LAST_LOOK\.cut\) \? \{ reach: [^]*?\} : \{\}\)(?=\}\);)/, '', 'the exit record without its reach');
+ok(/\[job-wrapper\] stop: its stop could not look at (1 process|2 processes) it started \(its record holds 1\) — they may be left running/.test(R2.log), 'the job\'s own log says the first reach\'s limit', R2.log.split('\n').filter((l) => /could not look/.test(l)));
+const noReach = anchored(WORDS, /, \.\.\.\(stopping && !scoped\(\) && \(RECORD\.unseen \|\| RECORD\.cut \|\| LAST_LOOK\.cut\) \? \{ reach: [^]*?\} : \{\}\)(?=\}\);)/, '', 'the exit record without its reach');
 const R2r = await wordsScene(noReach, 'words-red');
 ok(R2r.ended && !R2r.run.reach, 'RED (the exit record without its reach): the run carries nothing of what its stop could not look at', R2r.run.reach || null);
 
@@ -103,7 +130,8 @@ ok(M.reachRecord(null) === null && M.reachRecord({}) === null && M.reachRecord({
 ok(JSON.stringify(M.reachRecord({ unseen: 3, walkCut: true, lookCut: true, other: 'x' })) === JSON.stringify({ unseen: 3, walkCut: true, lookCut: true }), 'its record keeps the three facts only');
 ok(M.reachWords({ unseen: 1 }) === 'its stop could not look at 1 process it started — they may still be running' && M.reachWords({ walkCut: true, lookCut: true }) === 'its stop could not look at every process it started — they may still be running; its stop could not check the whole machine for a process that left it at once', 'the journal\'s sentences', [M.reachWords({ unseen: 1 }), M.reachWords({ walkCut: true, lookCut: true })]);
 const tEn = (s, p) => String(s).replace(/\{(\w+)\}/g, (m, k) => (p && p[k] !== undefined ? String(p[k]) : m));
-const KEYS = ['its stop could not look at {n} process(es) it started — they may still be running', 'its stop could not look at every process it started — some may still be running', 'its stop could not check the whole machine for a process that left it at once'];
-ok(L.runReachWords({ reach: { unseen: 2, lookCut: true } }, tEn) === 'its stop could not look at 2 process(es) it started — they may still be running · its stop could not check the whole machine for a process that left it at once' && L.runReachWords({ reach: { walkCut: true } }, tEn) === KEYS[1] && L.runReachWords({}, tEn) === '', 'the run\'s own line (the panel): one sentence a cause');
-ok(KEYS.every((k) => typeof ZH[k] === 'string' && ZH[k] !== k && typeof JA[k] === 'string' && JA[k] !== k) && ZH[KEYS[0]].includes('{n}') && JA[KEYS[0]].includes('{n}'), 'each sentence has its zh and ja', KEYS.map((k) => [ZH[k], JA[k]]));
+const KEYS = ['its stop could not look at 1 process it started — it may still be running', 'its stop could not look at {n} processes it started — they may still be running', 'its stop could not look at every process it started — some may still be running', 'its stop could not check the whole machine for a process that left it at once'];
+ok(L.runReachWords({ reach: { unseen: 2, lookCut: true } }, tEn) === 'its stop could not look at 2 processes it started — they may still be running · its stop could not check the whole machine for a process that left it at once' && L.runReachWords({ reach: { unseen: 1 } }, tEn) === 'its stop could not look at 1 process it started — it may still be running' && L.runReachWords({ reach: { walkCut: true } }, tEn) === KEYS[2] && L.runReachWords({}, tEn) === '', 'the run\'s own line (the panel): one sentence a cause — one process, two processes (r6110 (d))');
+ok((read('src/lib/jobs-panel.js').match(/runReachWords\(run, t\)/g) || []).length === 2, 'the panel WIRES it: the state line and the run\'s row each call runReachWords (a cut call is red here)');
+ok(KEYS.every((k) => typeof ZH[k] === 'string' && ZH[k] !== k && typeof JA[k] === 'string' && JA[k] !== k) && ZH[KEYS[1]].includes('{n}') && JA[KEYS[1]].includes('{n}'), 'each sentence has its zh and ja', KEYS.map((k) => [ZH[k], JA[k]]));
 report();

@@ -736,7 +736,9 @@ const rowOf = (pid) => { const r = pid ? statOf(pid) : null; return r && r[0] !=
  *  memory (never a mount), it costs THE TREE (a list and a stat a member) — never all of /proc — no thread pool stands between a stop
  *  and its first signal, and the stop's signal stays synchronous; bounded by `maxRows` and `maxMs` all the same. A zombie is no member (its children are re-parented already); nothing that started before `since`.
  *  → {rows: [[pid, starttime, pgid, comm]], cut, pruned} — a CUT walk proves nothing (the caller says so). THE MODEL: it ends what a
- *  MISTAKE left behind; a child that hides ON PURPOSE (a double fork that re-parents before the stop) is outside it, not chased.
+ *  MISTAKE left behind; a child that hides ON PURPOSE (a double fork that re-parents before the stop) is outside THIS walk — the job
+ *  wrapper's record of its tree, kept as the job runs, reaches one that left after a pace (B-1217); one that left at once is the
+ *  machine scan's, the stop's last look.
  *  WHAT THE STOP DOES NOT OWN (cure, MUST A): `exclude` = identities [[pid, starttime]] (starttime 0: that pid, whatever its start)
  *  that are PRUNED — never added AND never walked into: what lives under the hub, another conversation's holder or another job's
  *  wrapper is theirs, however it came to sit under this root (a hub restarted from inside a conversation or a job) */
@@ -970,7 +972,8 @@ function onStop(sig, at, by) {
   const treeCut = tree.cut || fromIntent.cut;
   if (tree.pruned) { sayOwn(`[job-wrapper] stop: its tree walk left alone ${tree.pruned} process${tree.pruned === 1 ? '' : 'es'} it does not own (the hub's, another job's or conversation's)\n`); }   // B-c134 cure 2: said, as the engine's walk says it
   if (stopTree.length || treeCut) { sayOwn(`[job-wrapper] stop: ${stopTree.length} process${stopTree.length === 1 ? '' : 'es'} it started outside its group (${[...new Set(stopTree.map((r) => r[3]))].join(', ') || '—'}) hear${stopTree.length === 1 ? 's' : ''} it from the wrapper${treeHeard < stopTree.length ? ` (${stopTree.length - treeHeard} could not be signalled: gone, or not ours)` : ''}${treeCut ? '; its process tree was read only in part — what it started may be left' : ''}\n`); }
-  if (!scoped() && (RECORD.past || RECORD.cut)) sayOwn(`[job-wrapper] stop: its stop could not look at ${RECORD.past ? `${RECORD.past} process${RECORD.past === 1 ? '' : 'es'}` : 'every process'} it started (${RECORD.past ? `its record holds ${RECORD.max}` : 'its walk was cut at its bound'}) — they may be left running\n`);   // B-1217 (c)
+  RECORD.unseen = [...RECORD.over.values()].filter((r) => { const now = rowOf(r[0]); return !!now && now[1] === r[1] && now[2] !== process.pid; }).length;   // r6110 (b): each one once — the members past its rows alive at the stop OUTSIDE its group (the group's own hear the group's signal)
+  if (!scoped() && (RECORD.unseen || RECORD.cut)) sayOwn(`[job-wrapper] stop: its stop could not look at ${RECORD.unseen ? `${RECORD.unseen} process${RECORD.unseen === 1 ? '' : 'es'}` : 'every process'} it started (${RECORD.unseen ? `its record holds ${RECORD.max}` : 'its walk was cut at its bound'}) — they may be left running\n`);   // B-1217 (c)
   if (scoped() && !listed) scopeTerm(sig);
   const on = mainBy === 'engine' || mainBy === 'wrapper' ? ` on ${sig}` : ''; // «did not end on SIGTERM» only when one reached it
   const left = Math.max(0, at + stopMs - Date.now());
@@ -1139,18 +1142,24 @@ const stopEsc = new Map();   // B-7ca1: this run's escapees the STOP STEP signal
 // FIRST REACH beside the walk at the stop: a process that left the tree after one pace (a double fork) is found by the job's own
 // record, never by the machine's table. The machine's scan (escapedOf) stays the LAST LOOK, for one that left the tree at once.
 const LAST_LOOK = { cut: false };
-const RECORD = { paceMs: 2000, max: 4096, walkMs: 50, rows: new Map(), past: 0, cut: false, skip: false };
+const RECORD = { paceMs: 2000, max: 4096, overMax: 65536, walkMs: 50, rows: new Map(), over: new Map(), cut: false, skip: false };   // over: the members past its rows — EACH ONCE (r6110 (b)), their identities only
 function recordWalk() {
   if (!child || exited || stopping || !rung || rung.by === 'cgroup') return;
   if (RECORD.skip) { RECORD.skip = false; return; }
   const t0 = Date.now();
   const tr = childTreeOf(process.pid, { since: Number(stamp.starttime) || 0, maxRows: 512, maxMs: RECORD.walkMs, exclude: keptOutHere() });
   RECORD.cut = !!tr.cut;
-  for (const r of tr.rows) { const k = termKey(r); if (RECORD.rows.has(k)) continue; if (RECORD.rows.size >= RECORD.max) { RECORD.past++; continue; } RECORD.rows.set(k, r); }
-  for (const [k, r] of RECORD.rows) { if (Date.now() - t0 > 2 * RECORD.walkMs) break; if (!same(r)) RECORD.rows.delete(k); }
+  const kt = keptTest();   // r6110 (a): WHAT THE STOP KEEPS OUT NEVER ENTERS THE RECORD — the same test (a hub's shape and its chain), at record time
+  for (const r of tr.rows) {
+    const k = termKey(r);
+    if (RECORD.rows.has(k) || RECORD.over.has(k) || (kt && kt(r[0]))) continue;
+    if (RECORD.rows.size < RECORD.max) RECORD.rows.set(k, r); else if (RECORD.over.size < RECORD.overMax) RECORD.over.set(k, r);   // past its rows: counted once each
+  }
+  for (const m of [RECORD.rows, RECORD.over]) for (const [k, r] of m) { if (Date.now() - t0 > 2 * RECORD.walkMs) break; if (!same(r)) m.delete(k); }
   if (Date.now() - t0 > 2 * RECORD.walkMs) RECORD.skip = true;
 }
-/** the record's members alive NOW — the same pid and start — each with its group as it is now */
+/** the record's members alive NOW — the same pid AND start (the one comparison between a member and a stranger that took its number:
+ *  the signals' own second read compares the start handed here) — each with its group as it is now */
 function recordNow() { const out = []; for (const r of RECORD.rows.values()) { const now = rowOf(r[0]); if (now && now[1] === r[1]) out.push([now[0], now[1], now[2], r[3]]); } return out; }
 { const t = setInterval(recordWalk, RECORD.paceMs); t.unref?.(); }
 /** B-7ca1 (its read r2, S1): the PARENT CHAIN above each kept-out root — a hub's launcher (a task that restarted the hub with
@@ -1315,7 +1324,7 @@ async function ended(code, signal) {
   }
   drainOwn('end');   // r3732: every own line the drain queued, after what the masker held (its ONE end above)
   sayOwn(`\n[job-wrapper] exit code=${code} signal=${signal || ''}${named}${end}\n`); drainOwn('end');
-  writeExit({ code, signal: signal || null, endedAt: Date.now(), memory, ...(mainWasHub ? { hubMain: true } : {}), ...(stopping ? { stop: stopping, stopBy, ...(mainBy ? { mainBy } : {}) } : {}), ...(forced ? { forced: `stopped by force: ${forced}` } : {}), ...(drained.left ? { left: drained.left } : {}), ...(scoped() ? { scopeEmpty: drained.scopeEmpty, ...(drained.scopeUnread ? { scopeUnread: drained.scopeUnread } : {}) } : {}) , ...(stopping && !scoped() && (RECORD.past || RECORD.cut || LAST_LOOK.cut) ? { reach: { ...(RECORD.past ? { unseen: RECORD.past } : {}), ...(RECORD.cut ? { walkCut: true } : {}), ...(LAST_LOOK.cut ? { lookCut: true } : {}) } } : {})});
+  writeExit({ code, signal: signal || null, endedAt: Date.now(), memory, ...(mainWasHub ? { hubMain: true } : {}), ...(stopping ? { stop: stopping, stopBy, ...(mainBy ? { mainBy } : {}) } : {}), ...(forced ? { forced: `stopped by force: ${forced}` } : {}), ...(drained.left ? { left: drained.left } : {}), ...(scoped() ? { scopeEmpty: drained.scopeEmpty, ...(drained.scopeUnread ? { scopeUnread: drained.scopeUnread } : {}) } : {}) , ...(stopping && !scoped() && (RECORD.unseen || RECORD.cut || LAST_LOOK.cut) ? { reach: { ...(RECORD.unseen ? { unseen: RECORD.unseen } : {}), ...(RECORD.cut ? { walkCut: true } : {}), ...(LAST_LOOK.cut ? { lookCut: true } : {}) } } : {})});
   process.exit(code === null ? 143 : code);
 }
 // THE START (protocol 3): the values first — drained from OUR fd 3 (a socket the hub wrote and ended) on a non-blocking handle

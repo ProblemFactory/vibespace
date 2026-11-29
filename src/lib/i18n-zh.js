@@ -14100,7 +14100,8 @@ export default {
   "left {n} running — stopped at {time}": "留下 {n} 个进程 — 已于 {time} 停止",
   "left {n} running — had already ended by {time}": "留下 {n} 个进程 — 到 {time} 时已自行结束",
   "left {n} running — stopped": "留下 {n} 个进程 — 已停止",
-  "its stop could not look at {n} process(es) it started — they may still be running": "停止时有 {n} 个它启动的进程没能查看——它们可能仍在运行",   // B-1217 (lane bl-jobs): what a run's stop could not look at
+  "its stop could not look at 1 process it started — it may still be running": "停止时有 1 个它启动的进程没能查看——它可能仍在运行",   // B-1217 (lane bl-jobs): what a run's stop could not look at
+  "its stop could not look at {n} processes it started — they may still be running": "停止时有 {n} 个它启动的进程没能查看——它们可能仍在运行",   // B-1217 (lane bl-jobs): what a run's stop could not look at
   "its stop could not look at every process it started — some may still be running": "停止时没能查看它启动的每一个进程——有些可能仍在运行",   // B-1217 (lane bl-jobs): what a run's stop could not look at
   "its stop could not check the whole machine for a process that left it at once": "停止时没能检查整台机器上是否有一启动就脱离它的进程",   // B-1217 (lane bl-jobs): what a run's stop could not look at
   "left {n} running — stopped by force": "留下 {n} 个进程 — 已强制停止",
