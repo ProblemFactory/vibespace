@@ -453,7 +453,7 @@ console.log('— ⑫ B-346d\'s RECORDER (r1228, r1311): ONE journal record at «
   // ONE world: an ephemeral daemon (a stand-in process) seen alive by three ticks, its Chrome (a stand-in naming its user-data-dir),
   // the hub unit's counter (a stand-in memory.events: 3, then 4 before the third tick), then the daemon ENDS and the fourth tick
   // finds it gone 12 s after the last tick that saw it alive
-  const recordOf = async (Km, { chromeCase = 'alive', signal = 'during', oomEnd = 4, tickAlive = true } = {}) => {
+  const recordOf = async (Km, { chromeCase = 'alive', signal = 'during', oomEnd = 4, tickAlive = true, door = null, doorAt = null } = {}) => {
     const dataDir = path.join(ROOT, 'gone-' + (++dirN)); fs.mkdirSync(dataDir, { recursive: true });
     const chromeDir = path.join(dataDir, 'chrome-profile'); fs.mkdirSync(chromeDir, { recursive: true });
     const events = path.join(dataDir, 'memory.events'); fs.writeFileSync(events, evText(3));
@@ -481,6 +481,9 @@ console.log('— ⑫ B-346d\'s RECORDER (r1228, r1311): ONE journal record at «
         clk = CLK0 + 5e3; await k.tick(); await pause(40);                   // alive (the run's first value: 3)
         fs.writeFileSync(events, evText(oomEnd)); clk = CLK0 + 10e3; await k.tick(); await pause(40); // alive (the flight reads oomEnd)
       } else fs.writeFileSync(events, evText(oomEnd));
+      // B-346d U1: a door of ours acts on this run (at the scene's clock, or at `doorAt` — before the run's start) before the daemon ends
+      let doorOk = null;
+      if (door) { const c0 = clk; if (doorAt != null) clk = doorAt; try { doorOk = !!(door(k, id, key) || {}).ok; } catch { doorOk = false; } clk = c0; }
       await ended(daemon); if (chrome && chromeCase === 'gone') await ended(chrome);   // the daemon ENDS (who or what is the record's question)
       clk = CLK0 + 22e3;
       try { await k.tick(); } catch (e) { threw = String(e && e.message); }  // the next tick finds it gone
@@ -493,7 +496,7 @@ console.log('— ⑫ B-346d\'s RECORDER (r1228, r1311): ONE journal record at «
       if (chrome && chromeCase === 'alive' && !threw && !chromeEnded) expired.push('its Chrome ended by the reap');
       if (chromeEnded) await waitFor('the reap\'s own line', () => lines.some((l) => l.includes('ended its own orphaned browser pid')), 5000);
       const rec = k.browserOf(id) || {};
-      return { expired, line: lines.find((l) => l.includes('gone record')) || '', lines, daemon: daemon.pid, chrome: chrome ? chrome.pid : null, state: rec.state, chromeEnded, threw, runs: k.recorderRuns() };
+      return { expired, line: lines.find((l) => l.includes('gone record')) || '', lines, daemon: daemon.pid, chrome: chrome ? chrome.pid : null, state: rec.state, chromeEnded, threw, runs: k.recorderRuns(), doorOk };
     } finally { try { k.shutdown(); } catch { /* none */ } for (const c of [daemon, chrome]) if (c) await ended(c); }
   };
   const iso = (ms) => new Date(ms).toISOString();
@@ -595,6 +598,22 @@ console.log('— ⑫ B-346d\'s RECORDER (r1228, r1311): ONE journal record at «
     'B-346d recorder (r1311 (1)): a recorder that THROWS is fenced — the daemon is still marked gone (stopped), its Chrome still ended, the tick goes on, the journal says why no record was written', { state: fenced.state, chromeEnded: fenced.chromeEnded, threw: fenced.threw });
   ok(!!bare.threw || bare.chromeEnded === false, 'CONTROL (1): the same throw with the fence taken away stops the tick before the reap — the Chrome is NOT ended — RED', { threw: bare.threw, chromeEnded: bare.chromeEnded });
   ok(late.line.includes('by the keeper: its orphaned Chrome') || late.lines.findIndex((l) => l.includes('gone record')) > late.lines.findIndex((l) => l.includes('ended its own orphaned browser pid')), 'CONTROL (2): facts read AFTER the reap carry the reap\'s own signal to its Chrome as the run\'s, written after the reap\'s line — RED', late.line);
+  // ── B-346d U1 (主开发 r5992): THE LAST DOOR OF OURS, or «none of ours»; the two things nobody here can read, «not readable» ──
+  {
+    const close = (k, id, key) => k.resolveFor({ browserKey: key, verb: 'close' });   // the route's own call: the agent's verb, read from its words
+    const [closed, earlier, cutClose] = await Promise.all([
+      recordOf(K, { door: close }),
+      recordOf(K, { door: close, doorAt: CLK0 - 120e3 }),                       // a door before this run's start (60 s before CLK0) is not this run's
+      recordOf(cut("    if (v.ok && verb === 'close') {", "    if (false && verb === 'close') {", 'U1 the agent close unnamed'), { door: close }),
+    ]);
+    ok(all.line.includes(' · the last door of ours: none of ours · its exit status: not readable · its last words: not readable'), 'B-346d U1: a daemon no door of ours acted on says «none of ours», and its exit status and last words «not readable» (no version in the line)', all.line);
+    if (closed.doorOk !== true || cutClose.doorOk !== true) console.log(`  ⊘ SKIP B-346d U1 (the agent's own close): the resolve call did not answer ok (${closed.doorOk} / ${cutClose.doorOk}) — the door's scene did not form`);
+    else {
+      ok(closed.line.includes(`the last door of ours: the agent's own close at ${iso(CLK0 + 10e3)}`), "B-346d U1: the agent's own close (the resolve call's verb) is named on the line of the daemon it closed, with its time", closed.line);
+      ok(cutClose.line.includes('the last door of ours: none of ours'), "CONTROL: a keeper that never names the agent's own close says «none of ours» of a daemon that close ended — RED", cutClose.line);
+    }
+    ok(earlier.doorOk === true && earlier.line.includes('the last door of ours: none of ours'), 'B-346d U1: a door from before this run\'s start is not this run\'s door («none of ours»)', earlier.line);
+  }
   for (const c of kids) await ended(c);
 }
 console.log(fail ? `\nFAILED (${pass} passed, ${fail} failed)` : `\nALL PASS (${pass})`);

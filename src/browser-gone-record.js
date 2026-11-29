@@ -11,8 +11,12 @@
 //   (d) the hub unit's out-of-memory kill counter (its cgroup's memory.events `oom_kill`): the first value read during its run
 //       and the last one read when it was found gone, each with its time — the counter is read in its OWN flight, never
 //       waited on by the tick (r1311): a value that never came back is «not read».
-// (The daemon's own last lines are not here: whether the driver hands its error stream to the daemon is a measure on the real
-// driver, owed to a box run — B-346d (e).)
+//   (e) B-346d U1 (主开发 r5992): THE LAST DOOR OF OURS that acted on this run — its name (the stop with its why, the sweep of leftover
+//       browsers, a hub start's adoption or end, the start's adoption, the agent's own close), when, and the pid it acted on — or «none
+//       of ours»; a daemon the hub did NOT start (the driver's own respawn inside an agent's command) is named as such;
+//   (f) the two things nobody here can read, said «not readable»: its exit status (the hub is not its parent — the driver's client
+//       starts it in a session of its own) and its last words (where they go is the driver's; kb «B-346d U1» holds the measure).
+// THE CAUSE IN A LINE IS WHAT WAS MEASURED OR «NOT KNOWN»: no version, no guess.
 
 const iso = (ms) => (Number(ms) > 0 ? new Date(Number(ms)).toISOString() : 'not recorded');
 const int = (v) => (Number.isInteger(v) && v >= 0 ? v : null);
@@ -23,6 +27,12 @@ function chromeWords(c) {
   if (c && c.state === 'gone') return `already gone (pid ${int(c.pid)})`;
   if (c && c.state === 'other') return `pid ${int(c.pid)} is another process now — left alone`;
   return 'none recorded for this run';
+}
+
+/** (e) the last door of ours in words — or «none of ours». */
+function doorWords(door) {
+  if (!door || !door.name) return 'none of ours';
+  return `${String(door.name).replace(/[\0-\x1f\x7f]/g, ' ').slice(0, 100)} at ${iso(door.at)}${int(door.pid) != null ? ` (pid ${int(door.pid)})` : ''}`;
 }
 
 /** The hub's own signals in words: none (and since when the ledger holds notes), or each — what was sent, to which process, by
@@ -51,7 +61,9 @@ function goneRecordLine(f = {}) {
   const seen = Number(f.seenAliveAt) > 0 ? `${iso(f.seenAliveAt)} (${Math.max(0, Math.round((Number(f.foundGoneAt) - Number(f.seenAliveAt)) / 1000))} s before it was found gone)` : 'never by a tick';
   return `[browser] gone record ${String(f.profileId || '?')}${f.ns ? ` (${String(f.ns)})` : ''}: its daemon pid ${int(f.pid)} · started ${iso(f.startedAt)}`
     + ` · last seen alive ${seen} · found gone ${iso(f.foundGoneAt)} by ${String(f.seenBy || 'the tick')}`
-    + ` · its Chrome: ${chromeWords(f.chrome)} · the hub's own signals: ${signalWords(f.signals, { heldSince: f.ledgerSince, max: f.ledgerMax })} · the hub unit's OOM kills: ${oomWords(f.oomStart, f.oomEnd)}`;
+    + ` · its Chrome: ${chromeWords(f.chrome)} · the hub's own signals: ${signalWords(f.signals, { heldSince: f.ledgerSince, max: f.ledgerMax })} · the hub unit's OOM kills: ${oomWords(f.oomStart, f.oomEnd)}`
+    + `${f.notStartedByHub ? " · this daemon: not started by the hub (the driver's own respawn inside an agent's command — not ours)" : ''}`
+    + ` · the last door of ours: ${doorWords(f.door)} · its exit status: not readable · its last words: not readable`;
 }
 
 /** The hub unit's cgroup memory.events path from /proc/self/cgroup's text (cgroup v2: the `0::<path>` line) — null when none. */
@@ -69,4 +81,4 @@ function oomKillsFrom(eventsText) {
   return m ? Number(m[1]) : null;
 }
 
-module.exports = { goneRecordLine, chromeWords, signalWords, oomWords, memoryEventsPathFrom, oomKillsFrom };
+module.exports = { doorWords, goneRecordLine, chromeWords, signalWords, oomWords, memoryEventsPathFrom, oomKillsFrom };

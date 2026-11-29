@@ -2868,6 +2868,12 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
   // the read is its OWN flight (one at a time; a flight still out is not started again: a held file threadpool holds one read,
   // never the tick); `oomSeen` = the last value that came back, with its time.
   let oomPathP = null, oomSeen = null, oomFlight = null;
+  // B-346d U1 (主开发 r5992): EVERY DOOR OF OURS NAMES ITSELF BESIDE THE RECORD BEFORE IT ACTS — the stop (with its why), the sweep of
+  // leftover browsers, a hub start's adoption or end, the start's adoption, the agent's own close (read from the resolve call's verb).
+  // One row a profile, in memory (a hub start begins with none): its name, when, the pid it acted on. The gone line says the last
+  // door of ours that acted on THAT run (at or after its start), or «none of ours»; a door that is not ours is named as such.
+  const lastDoor = new Map(); // profileId → { name, at, pid }
+  function noteDoor(profileId, name, pid = null) { if (profileId) lastDoor.set(String(profileId), { name: String(name).slice(0, 100), at: now(), pid: Number.isInteger(pid) ? pid : null }); }
   const oomPath = () => oomPathP || (oomPathP = oomEventsPath ? Promise.resolve(oomEventsPath) : fs.promises.readFile('/proc/self/cgroup', 'utf8').then((t) => GR.memoryEventsPathFrom(t), () => null));
   const readOomKills = () => oomPath().then((p) => (p ? fs.promises.readFile(p, 'utf8').then((t) => GR.oomKillsFrom(t), () => null) : null), () => null);
   function refreshOom() {
@@ -2897,7 +2903,8 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     const signals = [...SL.signalsTo(rec.pid, { since }).map((x) => ({ ...x, of: 'daemon', other: other(x, rec.starttime) })), ...(b ? SL.signalsTo(b.pid, { since }).map((x) => ({ ...x, of: 'chrome', other: other(x, b.starttime) })) : [])].sort((x, y) => x.at - y.at);
     const seen = aliveRuns.get(rec.profileId); aliveRuns.delete(rec.profileId);
     const mine = seen && seen.run === since ? seen : null;
-    const facts = { profileId: rec.profileId, ns: rec.ns || null, pid: rec.pid, startedAt: rec.startedAt || null, seenAliveAt: mine ? mine.at : null, foundGoneAt: at, seenBy, chrome, signals,
+    const d0 = lastDoor.get(rec.profileId), door = d0 && d0.at >= since ? { ...d0 } : null; // a door from an earlier run is not this run's
+    const facts = { profileId: rec.profileId, ns: rec.ns || null, pid: rec.pid, startedAt: rec.startedAt || null, seenAliveAt: mine ? mine.at : null, foundGoneAt: at, seenBy, chrome, signals, door, notStartedByHub: rec.notStartedByHub === true,
       ledgerSince: SL.HELD_SINCE, ledgerMax: SL.LEDGER_MAX, oomStart: mine && mine.oom ? { ...mine.oom } : null, oomEnd: oomSeen ? { ...oomSeen } : null };
     log.log?.(GR.goneRecordLine(facts));
     return facts;
@@ -3880,6 +3887,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
   const orphanDirs = () => { const d = [CONFIG_DIR]; try { d.push(fs.realpathSync(CONFIG_DIR)); } catch { /* not yet */ } return d; };
   async function endOrphan(d, v, { rec, p, conversation, idleMs, rowIdleMs = idleMs, seenBy }) {
     const end = endIdentity || ((pid, st) => endProcess(pid, st, { termMs: 5000 })); // SIGTERM, SIGKILL after 5 s
+    noteDoor(rec ? rec.profileId : p ? p.id : null, 'the sweep of leftover browsers', d.pid); // B-346d U1: named BEFORE it acts
     const result = await end(d.pid, d.starttime);
     const xvfb = [], chrome = [];
     // lane browser-daemon-survives-update: a daemon ended because its browser stopped answering takes that Chrome with it
@@ -4082,7 +4090,15 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
       let info = null;
       try { info = await rt.info(null, { extraEnv: env0 }); } catch { info = null; }
       let adopted = false;
-      if (info && info.active && Number.isInteger(info.pid)) adopted = true;
+      if (info && info.active && Number.isInteger(info.pid)) {
+        adopted = true;
+        // B-346d U1: a daemon the hub launched is the one its previous record names (pid AND start time); any other is a daemon the
+        // hub did NOT start — the driver's own respawn inside an agent's command, a door that is not ours — said beside the record
+        const st0 = await launchStart(info.pid);
+        const ours = !!(prev && prev.pid === info.pid && prev.starttime != null && String(prev.starttime) === String(st0));
+        if (!ours) rec.notStartedByHub = true;
+        noteDoor(profileId, ours ? "the start's adoption" : "the start's adoption of a daemon the hub did not start (the driver's own respawn, not ours)", info.pid);
+      }
       else {
         // r2 M1: a rung-C/D ephemeral launches on a DIRECTORY — its lock is judged first (the keeper's own orphan ended, a stranger's refused by name)
         const lk = await clearProfileLock(p, ns, prev);
@@ -6045,6 +6061,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     if (!B.isLiveBrowser(rec)) return browserView(rec);
     if (stopping.has(profileId)) return browserView(rec);
     stopping.add(profileId);
+    noteDoor(profileId, `the stop (${String(why).slice(0, 40)})`, Number.isInteger(rec.pid) ? rec.pid : null); // B-346d U1: named BEFORE it acts
     try {
       const p = profile(profileId);
       const inflight = starting.get(profileId);
@@ -7901,6 +7918,8 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
       const paused = pausedVerdictFor(v.handle, null, { handles: v.handles || [], verb });
       if (paused) { log.log?.(`[browser] ${v.handle}: refused with browser_paused (the user drives this helper's browser)`); return paused; }
     }
+    // B-346d U1: the agent's own close is a door of ours (our CLI hands it to the driver) — named BEFORE it runs, on the browser it closes
+    if (v.ok && verb === 'close') { const e = v.kind === 'attachment' ? { profileId: v.attachment.profileId } : ephemeralFor(v.kind === 'child' ? v.handle : bk); if (e && e.profileId) noteDoor(e.profileId, "the agent's own close"); }
     return v;
   }
   /** A child handle for a sub-agent (§3.7 / D23): `bk-<parent>.<n>`, recorded
@@ -9229,6 +9248,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     const m = rec.endAtBoot; delete rec.endAtBoot; dirty = true;
     const why = String((m && m.why) || 'closed at the update').replace(/[\0-\x1f\x7f]/g, ' ').slice(0, 300);
     const verdict = pidVerdictOf(rec);
+    noteDoor(rec.profileId, 'a hub start: closed at the update', rec.pid); // B-346d U1: named BEFORE it acts
     const result = verdict === 'ours' ? await endProcess(rec.pid, rec.starttime, { termMs: 5000 }) : verdict;
     rec.state = result === 'survived' ? 'failed' : 'stopped'; rec.endedAt = now();
     rec.lastError = `${why} — ended at the update (${result})`; rec.note = O.endedNote({ why, at: now() });
@@ -9277,7 +9297,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
         // running unowned; a machine with no browser CLI to ask keeps the old reading (the record stops, nothing signalled)
         if (cliAsked(i)) {
           own = O.reownVerdict({ daemonAnswered: !!(i && i.ok), active, ask: active ? await askPages(rec) : null });
-          if (own.act === 'end') { own.result = await endProcess(rec.pid, rec.starttime, { termMs: 5000 }); active = false; }
+          if (own.act === 'end') { noteDoor(rec.profileId, 'a hub start: its page did not answer', rec.pid); own.result = await endProcess(rec.pid, rec.starttime, { termMs: 5000 }); active = false; }
           log.log?.(`[browser] ${O.reownLine({ pid: rec.pid, profileId: rec.profileId, label: p ? p.label : '', act: own.act, why: own.why, result: own.result || null })}`);
         }
       }
@@ -9290,7 +9310,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
       if (v.state === 'ready' && p && rec.cdpUrl && agentRoadOf(p).mode && mediator && typeof mediator.adopt === 'function') {   // (lane chrome-157: THE WINDOW's fourth door, W6 — a hub that stopped mid-download left the profile's folder an agent's: put back before this profile's first grant, tried again, said by the mediator when it could not be)
         mediator.adopt(p.id, rec.cdpUrl).catch(() => { });
       }
-      if (v.state === 'ready') { rec.state = 'ready'; rec.adoptedAt = now(); recaptureBrowser(rec, 'boot'); if (rec.closed && rec.closed.code === 'browser_unstable' && rec.closed.unstable === 'failing') bootRejudge.add(rec.profileId); // lane browser-unstable-rejudge
+      if (v.state === 'ready') { noteDoor(rec.profileId, "a hub start's adoption", rec.pid); rec.state = 'ready'; rec.adoptedAt = now(); recaptureBrowser(rec, 'boot'); if (rec.closed && rec.closed.code === 'browser_unstable' && rec.closed.unstable === 'failing') bootRejudge.add(rec.profileId); // lane browser-unstable-rejudge
         log.log?.(`[browser] adopted ${rec.profileId} "${p ? p.label : ''}" (daemon pid ${rec.pid})`); if (isEph(p)) keptNote('start', p); if (p) { const gp = geoPlanFor(p); if (gp && gp.kind === 'place') { try { await armGeo(p, rec, gp, { after: 'restart' }); } catch { /* a restart's arm never throws: refused, it leaves the browser running denied (r1707 (5)) */ } } } }   // B-9584 U2c: a place held again (the stored denial stood while VibeSpace was down); inside the ready block — the release's else stays its own
       else {
         rec.state = v.state; rec.lastError = v.lastError; rec.endedAt = now(); log.warn?.(`[browser] ${rec.profileId} ${v.state} at boot: ${v.lastError}`);
