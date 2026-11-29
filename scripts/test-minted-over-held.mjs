@@ -280,8 +280,38 @@ console.log('THE ROUND\'s SHOULDS (r4721\'s round)');
   if (!r.inForce) skip('K8 the renewal\'s write was never held in flight (no witness from the stand-in writer) — the scene did not form: no verdict');
   else {
     await untilFact(() => !fs.existsSync(r.file), 'the landed renewal\'s file shredded');
+    // 主开发 r6223: the line by the machine's name is said AFTER the shred has CONFIRMED the name gone (secret-file.js shredFile's
+    // last lstat, then shredLanded's warn — a later turn by design): the leg waits on THE LINE's own fact, never on the file's going
+    await untilFact(() => said.slice(r.at).some((l) => /landed after its unpair/.test(l)), 'the line by the machine\'s name, said after the shred');
     const line = said.slice(r.at).find((l) => /landed after its unpair/.test(l)) || '';
     ok(r.goneAtDrop && !fs.existsSync(r.file) && /shredded/.test(line) && /Lab machine/.test(line), 'K8 a renewal\'s write held in flight, the machine UNPAIRED inside that window: the file it lands after the unpair is SHREDDED, said by the machine\'s name (never the token)', { goneAtDrop: r.goneAtDrop, left: fs.existsSync(r.file), line: line.slice(0, 120) });
+  }
+  // K8p (主开发 r6223) THE WINDOW PLACED AT WILL, never load: a stall between the shred and its line — the shred's confirming lstat of
+  // the scene's own file (its name already unlinked) waits on a gate the leg holds. The leg's OLD read (the line looked for at the
+  // file's going) is the RED CONTROL under that stall; the cure's read waits on the line, which comes once the gate lets go.
+  {
+    const realLstat = fs.promises.lstat;
+    let release = null, held = 0;
+    const gate = new Promise((res) => { release = res; });
+    fs.promises.lstat = async function (p, ...a) {
+      const f = String(p);
+      if (f.includes(`${path.sep}tok-k8-placed-`) && f.endsWith('.token') && !fs.existsSync(f)) { held++; await gate; }
+      return realLstat.call(this, p, ...a);
+    };
+    try {
+      const rp = await scene(HT, 'k8-placed');
+      if (!rp.inForce) skip('K8p the renewal\'s write was never held in flight — the placed window did not form: no verdict');
+      else {
+        await untilFact(() => !fs.existsSync(rp.file), 'the placed scene\'s landed renewal file unlinked');
+        await untilFact(() => held > 0, 'the shred\'s confirming lstat reached the placed gate');
+        const oldRead = said.slice(rp.at).find((l) => /landed after its unpair/.test(l)) || '';   // the leg's old form: read at the file's going
+        ok(held > 0 && !fs.existsSync(rp.file) && oldRead === '', 'K8p RED CONTROL: with the shred\'s confirmation held, the file is gone and its line not yet said — the old read (at the file\'s going) finds no line (the UTC red of 808508fe0-20261129223433-both, placed)', { held, oldRead });
+        release();
+        await untilFact(() => said.slice(rp.at).some((l) => /landed after its unpair/.test(l)), 'the placed scene\'s line, said once the gate let go');
+        const line = said.slice(rp.at).find((l) => /landed after its unpair/.test(l)) || '';
+        ok(/shredded/.test(line) && /Lab machine/.test(line) && !/vsht_/.test(line), 'K8p the cure\'s read: the line comes once the shred is confirmed — «shredded», by the machine\'s name, never the token (late by design, never lost)', { line });
+      }
+    } finally { release(); fs.promises.lstat = realLstat; }
   }
   const rr = await scene(K_53A, 'k8-red');
   if (!rr.inForce) skip('K8 RED: the renewal\'s write was never held in flight on the follow\'s form — no verdict');
