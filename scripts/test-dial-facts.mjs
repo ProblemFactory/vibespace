@@ -724,11 +724,28 @@ console.log('naive-user N-refused: the refused row names the CURRENT command and
   try {
     const { pathToFileURL } = await import('node:url');
     const PK = await import(pathToFileURL(path.join(REPO, 'src/lib/dial-address-picker.js')).href);
-    const now = Date.now();
-    const words = PK.dialStateText({ state: 'refused', at: now, n: 4, reason: 'token-mismatch', host: 'x:1', mintedAt: now - 60000, dup: null });
+    // r5924 (lane lg-remote-hardening): THE SCENE's CLOCK IS PLACED — a refusal at 12:00:30 local, its mint a minute before. The
+    // release's leg read the wall clock: in a run whose zone turned midnight inside that minute (194362d03's UTC run, begun 23:54Z),
+    // the mint fell on the day before, which the row rightly writes WITH its day, and the leg expected a bare time
+    const localAt = (h, m, s) => new Date(2026, 5, 15, h, m, s, 0).getTime();   // a fixed local day, as B-8e47 pinned F8's below (hour 24 = the next day's midnight)
+    const placedClock = (t, fn) => { const real = Date.now; Date.now = () => t; try { return fn(); } finally { Date.now = real; } };
+    const now = localAt(12, 0, 30);
+    const words = placedClock(now, () => PK.dialStateText({ state: 'refused', at: now, n: 4, reason: 'token-mismatch', host: 'x:1', mintedAt: now - 60000, dup: null }));
     const hm = (ms) => new Date(ms).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' }); // L-time: the DEVICE's locale (deviceLocale), never the browser's
     ok(words === `最近一次拨号：被拒绝（令牌不匹配），${hm(now)} — 设备上仍是比 ${hm(now - 60000)} 生成的那条更旧的命令：请在设备上运行那一条（已经找不到了再重新生成）`, 'N-refused (zh): "…设备上仍是比 <the mint> 生成的那条更旧的命令：请在设备上运行那一条（已经找不到了再重新生成）" — never a bare "请重新生成" (the rotation loop)', words);
     ok(PK.dialStateText({ state: 'refused', at: now, n: 1, reason: 'token-mismatch', host: '' }).endsWith('请重新生成'), 'a record with no mint instant (from before the lane) keeps the old sentence');
+    // PLACED (red at will, r5924): the same scene 30 s after local midnight — the mint, a minute before, is the DAY BEFORE. A person
+    // reads it with its day («11月28日 23:59»), never a bare 23:59 that reads as today's; the release's leg (a bare time) does not hold
+    // there: the first-try red was the leg's clock, and the words are right. The plant's witness: the two instants on two days;
+    // a scene that does not form is a RED of the suite by name (r5874, 主开发 r5937), never a part left out
+    {
+      const mid = localAt(24, 0, 30), mint = mid - 60000, md = new Date(mint);
+      const mw = placedClock(mid, () => PK.dialStateText({ state: 'refused', at: mid, n: 4, reason: 'token-mismatch', host: 'x:1', mintedAt: mint, dup: null }));
+      const bare = `最近一次拨号：被拒绝（令牌不匹配），${hm(mid)} — 设备上仍是比 ${hm(mint)} 生成的那条更旧的命令：请在设备上运行那一条（已经找不到了再重新生成）`;
+      const dated = new RegExp(`比 (?:\\d+年)?${md.getMonth() + 1}月${md.getDate()}日 ${hm(mint)} 生成的那条更旧的命令`);
+      if (md.getDate() === new Date(mid).getDate()) ok(false, 'MIDNIGHT (r5924, placed): the scene did not form — its mint and its refusal fell on one day, so the midnight words cannot be judged (an unformed plant fails the leg, r5874)', { mint: md.toString(), mid: new Date(mid).toString() });
+      else ok(dated.test(mw) && mw !== bare && mw.startsWith(`最近一次拨号：被拒绝（令牌不匹配），${hm(mid)} — `), 'MIDNIGHT (r5924, placed): a mint from the day before is written WITH its day, never a bare time read as today\'s; the release\'s leg (a bare time) does not hold there — the red of 194362d03\'s UTC run was the leg\'s clock, not the words', { mw, bare });
+    }
     // CONTROL (l): the pre-fix words — the refused state always says "generate a new one"
     const M = mutantCopies('dialwords', REPO);
     const psrc = fs.readFileSync(path.join(REPO, 'src/lib/dial-address-picker.js'), 'utf8');
