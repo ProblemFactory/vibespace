@@ -270,31 +270,47 @@ console.log('§10 THE LOOP\'s LAW (r5294 MUST 3) — one pin a turn of the loop;
   const STALL = 60;
   const I32 = new Int32Array(new SharedArrayBuffer(4));
   const SIDS = ['l-1', 'l-2', 'l-3', 'l-4', 'l-5'];
-  const press = async (Mod) => {
+  // 主开发 r6128 (2): THE LAW IS JUDGED BY THE TURN, never by the drive's speed. The heartbeat counts the loop's turns and each record
+  // write notes the turn it ran in: one pin a turn ⇔ the turns strictly increase (the loop given back between conversations). The
+  // release judged the longest hold against 2 × STALL — wall time that counts every REAL storage call of a pin's turn too (the record's
+  // own symlink and rename, the hot pool's link): the UTC red of bl-windows' gate 044284c83 (255 ms), PLACED AT WILL by one real call held
+  // 200 ms in one turn (267 ms, every pin in its own turn). The longest hold is SAID, not judged. `realStall`: that placement
+  const press = async (Mod, realStall = null) => {
     const w = world(Mod); if (!w) return null;
     for (const sid of SIDS) w.mk(sid);
-    const orig = PR.write; let stalls = 0;
-    PR.write = (...a) => { stalls++; Atomics.wait(I32, 0, 0, STALL); return orig(...a); };   // a placed stall in the record's write: a slow data/ drive
+    const orig = PR.write; let stalls = 0, turn = 0; const turnsOf = [];
+    const symReal = fs.symlinkSync;
+    if (realStall) fs.symlinkSync = function (...a) { if (stalls === realStall.nth && !realStall.applied) { realStall.applied = 1; Atomics.wait(I32, 0, 0, realStall.ms); } return symReal.apply(this, a); };   // one REAL storage call of one pin's turn on a slow drive
+    PR.write = (...a) => { stalls++; turnsOf.push(turn); Atomics.wait(I32, 0, 0, STALL); return orig(...a); };   // a placed stall in the record's write: a slow data/ drive; the turn it runs in
     let last = performance.now(), maxGap = 0, beat = true;
-    const tick = () => { const t = performance.now(); maxGap = Math.max(maxGap, t - last); last = t; if (beat) setImmediate(tick); };
+    const tick = () => { const t = performance.now(); turn++; maxGap = Math.max(maxGap, t - last); last = t; if (beat) setImmediate(tick); };
     try {
       setImmediate(tick); await new Promise((res) => setImmediate(res)); await new Promise((res) => setImmediate(res));
       maxGap = 0; last = performance.now();
       const r = await quietA(() => w.eng.pinAll(w.P, w.B, { by: 'user' }));
       await new Promise((res) => setImmediate(res)); await new Promise((res) => setImmediate(res));   // the heartbeat's next turns read the last hold (a press with no turn resolves before any tick)
-      return { r, stalls, maxGap, w };
-    } finally { beat = false; PR.write = orig; }
+      return { r, stalls, maxGap, turnsOf, w };
+    } finally { beat = false; PR.write = orig; fs.symlinkSync = symReal; }
   };
+  const ownTurns = (t) => t.length > 1 && t.every((x, i) => i === 0 || x > t[i - 1]);   // each write in a LATER turn than the one before
   const real = await press(engMod);
   if (real) {
-    ok(real.stalls === SIDS.length && real.r.ok === true && real.r.now === SIDS.length && real.maxGap < STALL * 2,
-      `the witness: ${real.stalls} record writes each held ${STALL} ms — and the loop's longest hold during the press was ${Math.round(real.maxGap)} ms: ONE write's, not ${SIDS.length}`, { stalls: real.stalls, maxGapMs: Math.round(real.maxGap) });
+    ok(real.stalls === SIDS.length && real.r.ok === true && real.r.now === SIDS.length && ownTurns(real.turnsOf),
+      `the witness: ${real.stalls} record writes each held ${STALL} ms — each in its OWN turn of the loop (turns ${real.turnsOf.join(', ')}): ONE pin a turn, the loop given back between them (its longest hold ${Math.round(real.maxGap)} ms, said)`, { stalls: real.stalls, turns: real.turnsOf, maxGapMs: Math.round(real.maxGap) });
   }
   const NOYIELD = copyOf('one-turn', '      if (i) await pinAllLoopTurn();\n', '      if (false) await pinAllLoopTurn();\n');
   const red = await press(NOYIELD);
   if (red) {
-    ok(red.stalls === SIDS.length && red.maxGap >= STALL * (SIDS.length - 0.5),
-      `RED (witness: ${red.stalls} stalled writes): a press with no turn of the loop between conversations held it ${Math.round(red.maxGap)} ms — all ${SIDS.length} writes in one turn`, { maxGapMs: Math.round(red.maxGap) });
+    ok(red.stalls === SIDS.length && new Set(red.turnsOf).size === 1,
+      `RED (witness: ${red.stalls} stalled writes): a press with no turn of the loop between conversations — all ${SIDS.length} writes in ONE turn (${red.turnsOf.join(', ')}; it held the loop ${Math.round(red.maxGap)} ms)`, { turns: red.turnsOf, maxGapMs: Math.round(red.maxGap) });
+  }
+  { // r6128 (2): UNDER THE PLACEMENT — one real storage call of one pin's turn held 200 ms (a slow drive): the law still holds, every pin in
+    // its own turn; RED: the release's judgment of the same press (its longest hold against 2 × STALL) — red on the drive's speed alone
+    const RS = { nth: 3, ms: 200 }, sp = await press(engMod, RS);
+    if (sp) {
+      ok(RS.applied === 1 && sp.stalls === SIDS.length && ownTurns(sp.turnsOf), `under a slow drive placed in ONE pin's turn (one real storage call held ${RS.ms} ms, applied ${RS.applied || 0}): every pin still in its own turn (${sp.turnsOf.join(', ')})`, { turns: sp.turnsOf, maxGapMs: Math.round(sp.maxGap) });
+      ok(sp.maxGap >= STALL * 2, `RED CONTROL (the release's judgment, the same press): its longest hold ${Math.round(sp.maxGap)} ms against ${STALL * 2} ms — red on the drive's speed though the law held (the UTC red of 044284c83, placed at will)`, { maxGapMs: Math.round(sp.maxGap) });
+    }
   }
   const w = world(engMod);
   if (w) {
