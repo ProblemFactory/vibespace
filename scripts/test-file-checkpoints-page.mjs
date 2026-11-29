@@ -15,7 +15,9 @@
 //   ④ THE PRESS's refusal `before-switch` in words (src/lib/rewind-files-words.js)
 //   ⑤ THE SECTION (src/lib/session-props.js): the LAST of the conversation's settings, after «Agent steps»; the box writes on or
 //      absent (never a stored false), nothing greyed, the restart door is the existing restart in place
-//   RED CONTROLS (anchored copies): the off-while-running branch gone; the mode check gone; the confirm's sentence gone
+//   ⑥ THE MERGE (r5967): the real live-facts table and the real _merge of src/lib/sidebar.js carry the hub's files fact into the row
+//      Session Properties reads (a start with copies ⇒ «since this run»; an unmeasured start whose check ended SAME ⇒ «has been checked»)
+//   RED CONTROLS (anchored copies): the off-while-running branch gone; the mode check gone; the confirm's sentence gone; the merge's row gone
 import './scratch.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -114,13 +116,13 @@ const states = (M) => {
     '① A CHECK THAT ENDED IS SAID (r5839 (3)): the hub\'s current check of the build a next start runs reads SAME ⇒ «checked: it takes effect when the conversation next starts» WITH the restart door; another verdict ⇒ its own sentence, no door', { same: S.checkedSame, diff: S.checkedDiff.stateLine });
   ok(S.checking.stateLine === t('On — this Claude version ({version}) is being checked with file copies now; until it is checked the conversation runs without them. Nothing about your files changes.', vp)
     && S.queued.stateLine === t('On — this Claude version ({version}) is checked with file copies once another check of it ends; until then the conversation runs without them. Nothing about your files changes.', vp)
-    && S.cannotRun.stateLine === t('On — the check of this Claude version ({version}) could not run on this computer ({reason}); it is tried again at a later start. The conversation runs without file copies.', { ...vp, reason: 'void' })
+    && S.cannotRun.stateLine === t('On — the check of this Claude version ({version}) could not run on this computer; it is tried again at a later start. The conversation runs without file copies.', vp) && !/void/.test(S.cannotRun.stateLine)
     && S.settingOff.stateLine === t('On — the setting «Check a new Claude Code version on this machine» is off, so this Claude version ({version}) is not checked here and the conversation runs without file copies.', vp)
     && S.otherSystem.stateLine === t('On — VibeSpace’s own check of a Claude version does not run on this computer’s system, so this version ({version}) is not checked here and the conversation runs without file copies.', vp)
     && S.unreadable.stateLine === t('On — VibeSpace cannot read its record of Claude version checks right now, so this version ({version}) is not checked yet; the conversation runs without file copies.', vp)
     && S.due.stateLine === t('On — waiting: this Claude version ({version}) has not been checked with file copies yet, so the conversation starts without them. Nothing about your files changes.', vp)
     && [S.checking, S.queued, S.cannotRun, S.otherSystem, S.unreadable, S.due].every((m) => m.door === null) && S.settingOff.door === 'setting',
-    '① what is TRUE NOW, by name: being checked; queued behind another check; a run that could not run (its reason, retried at a later start); NOTHING will check it here — the setting off (its door: the setting), a hub of another system; the record unreadable; not checked yet', { cannot: S.cannotRun.stateLine });
+    '① what is TRUE NOW, by name: being checked; queued behind another check; a run that could not run (retried at a later start — no code in the words); NOTHING will check it here — the setting off (its door: the setting), a hub of another system; the record unreadable; not checked yet', { cannot: S.cannotRun.stateLine });
   ok(S.runsWithout.stateLine === t('On — it takes effect when the conversation next starts; it runs without it now.') && S.runsWithout.door === 'restart' && W.restartDoorWords() === t('Restart now to apply (Terminate + Resume)'),
     '① on, but this run started without it: «takes effect when it next starts; runs without it now» with the existing restart door\'s words', S.runsWithout);
   const offered = Object.values(S).filter((m) => m.offered);
@@ -201,12 +203,50 @@ ok(RW.pressRefusalWords('before-switch') === t('This message was sent before thi
   ok(block.includes("filesSwitchModel({ s, want: cfgNow().fileCheckpoints === true, rewind: backendFeatureCaps(s.backend || 'claude').checkpoints })") && block.includes("fileCheckpoints: cb.checked || undefined")
     && block.includes("sidebar.setSessionConfig?.(s, { ...(sidebar.getSessionConfig?.(s) || {}), fileCheckpoints: cb.checked || undefined })") && !/disabled/.test(block),
     '⑤ the box is the session config\'s own `fileCheckpoints`: written on or absent (never a stored false); the harness judged by the rewind door\'s declared row; nothing greyed', block.length);
-  ok(block.includes("if (!fm.offered) line(fm.why);") && block.includes("line(fm.cost);") && block.includes("techFold([t('Where Claude keeps them: {path}', { path: fm.where }), t('VibeSpace never removes these copies; Claude itself decides how long they stay.')])") && block.includes("line(fm.stateLine, 'session-props-files-state');")
+  ok(block.includes("if (!fm.offered) line(fm.why);") && block.includes("line(fm.cost);") && block.includes("techFold([t('Where Claude keeps them: {path}', { path: fm.where }), t('VibeSpace never removes these copies; Claude itself decides how long they stay.')])") && block.includes("where.querySelector('.tech-fold-line')?.classList.add('tech-fold-path')") && block.includes("line(fm.stateLine, 'session-props-files-state');")
     && block.includes("const rb = textBtn(restartDoorWords(), () => app.restartConversationInPlace(s)); rb.prepend(uiIcon('refresh', 12)); fcSec.appendChild(rb);") && !/⟳/.test(block)
     && block.includes("if (fm.door === 'setting') fcSec.appendChild(needLine({ words: fm.stateLine, tone: 'off', doors: [settingsDoor(app, 'accounts.cliSelfMeasure', { label: t('Turn on…') })] }));"),
     '⑤ not offered ⇒ the one sentence; offered ⇒ the box, what it costs (who clears the copies in the fold), the state line, and the restart door = the existing restart in place, with the tree\'s own icon (no glyph)', block.length);
   ok(PSRC.includes("import { switchModel as filesSwitchModel, restartDoorWords } from './file-checkpoints-words.js';") && RWSRC.includes("  'before-switch': t("),
     '⑤ the section draws the words module\'s model; the press words carry before-switch');
+}
+
+// ⑥ THE MERGE (r5967's must): Session Properties reads its row from the side bar's merged list (session-props findSession ⇒
+// sidebar._allSessions), and the merge carries from the hub's rows only the facts of LIVE_SESSION_FACTS — the REAL table and the
+// REAL _merge, lifted out of src/lib/sidebar.js, over hub rows as server.js publishes them; then the page's model reads that row
+{
+  const SB = fs.readFileSync(path.join(REPO, 'src/lib/sidebar.js'), 'utf8');
+  const liftMerge = (src) => {
+    const tA = src.indexOf('const LIVE_SESSION_FACTS = Object.freeze({'), tB = src.indexOf('/** The render-gate projection of one row', tA);
+    const mA = src.indexOf('\n  _merge() {'), END = '\n    this._allSessions = unified;\n  }', mB = src.indexOf(END, mA);
+    if (tA < 0 || tB < 0 || mA < 0 || mB < 0) throw new Error('lift: the live-facts table or _merge not found in src/lib/sidebar.js');
+    return new Function('getSessionKey', 'isSignInRow', `${src.slice(tA, tB)}\nreturn class { ${src.slice(mA, mB + END.length)} }`)((s) => `${s.backend || 'claude'}:${s.backendSessionId || s.sessionId}`, () => false);
+  };
+  const merged = (Lifted) => {
+    const sb = new Lifted();
+    // a conversation the discovery lists (stopped on disk, live on the hub) and one only the hub knows yet (the unmatched branch)
+    sb._systemSessions = [{ backend: 'claude', backendSessionId: U(41), sessionId: U(41), status: 'stopped', cwd: '/w/a' }];
+    sb._webuiSessions = [
+      { id: 'w41', backend: 'claude', backendSessionId: U(41), mode: 'chat', fileCheckpoints: { on: true, at: AT, why: null, verdict: 'SAME', version: '2.1.322' } },
+      { id: 'w42', backend: 'claude', backendSessionId: U(42), mode: 'chat', cwd: '/w/b', fileCheckpoints: { on: false, at: AT, why: 'unmeasured', verdict: null, version: '2.1.350', check: { state: 'measured', verdict: 'SAME', reason: null, cli: '2.1.350' } } },
+    ];
+    sb._merge();
+    const row = (id) => sb._allSessions.find((r) => r.webuiId === id) || null;
+    return { on: row('w41'), checked: row('w42') };
+  };
+  const m = merged(liftMerge(SB));
+  const onM = m.on ? W.switchModel({ s: m.on, want: true, rewind: rowOf('claude'), fmt }) : null, chM = m.checked ? W.switchModel({ s: m.checked, want: true, rewind: rowOf('claude'), fmt }) : null;
+  ok(!!m.on && !!m.on.fileCheckpoints && m.on.fileCheckpoints.on === true && m.on.fileCheckpoints.at === AT && m.on.status === 'live'
+    && onM.stateLine === t('On — files can be put back for messages sent since this run of the conversation started with file copies ({time}). A restart of the conversation starts it again; earlier messages rewind the conversation only.', { time: fmt(AT) }) && onM.door === null,
+    '⑥ THE MERGE: a hub row whose start had file copies reaches the row Session Properties reads — «since this run …», no restart door (the real live-facts table, the real _merge)', { fact: m.on && m.on.fileCheckpoints, line: onM && onM.stateLine });
+  ok(!!m.checked && !!m.checked.fileCheckpoints && m.checked.fileCheckpoints.check && m.checked.fileCheckpoints.check.verdict === 'SAME'
+    && chM.stateLine === t('On — this Claude version ({version}) has been checked: it takes effect when the conversation next starts; it runs without it now.', { version: '2.1.350' }) && chM.door === 'restart',
+    '⑥ THE MERGE: a hub row of a start that was not measured, whose check ended SAME, reaches it too — «has been checked», the restart door', { fact: m.checked && m.checked.fileCheckpoints, line: chM && chM.stateLine });
+  const ROW = "  fileCheckpoints: { digest: null },   // B-437e U1 (r5967): the files fact — CARRIED-ONLY: Session Properties reads the merged row and redraws on every active-sessions frame; no card draws it\n";
+  const r = merged(liftMerge(anchored(SB, ROW, '', 'the live-facts table\'s files row')));
+  const rM = r.on ? W.switchModel({ s: r.on, want: true, rewind: rowOf('claude'), fmt }) : null;
+  ok(!!r.on && (r.on.fileCheckpoints === undefined || r.on.fileCheckpoints === null) && rM && rM.door === 'restart' && !/this run/.test(rM.stateLine),
+    'RED CONTROL: the table without that row — the merged row holds no files fact, and Properties says «it takes effect when the conversation next starts» with its door over a run that has copies (the legs above are red on it)', { fact: r.on && r.on.fileCheckpoints, line: rM && rM.stateLine });
 }
 
 // RED CONTROLS

@@ -978,7 +978,7 @@ export function openSessionProps(app, sessionRef, { syncId, section = null } = {
         lbl.append(cb, txt);
         fcSec.appendChild(lbl);
         line(fm.cost);
-        { const where = techFold([t('Where Claude keeps them: {path}', { path: fm.where }), t('VibeSpace never removes these copies; Claude itself decides how long they stay.')]); if (where) fcSec.appendChild(where); }   // the folder's path and who clears it: in the fold, never in the face (r5839 (7))
+        { const where = techFold([t('Where Claude keeps them: {path}', { path: fm.where }), t('VibeSpace never removes these copies; Claude itself decides how long they stay.')]); if (where) { where.querySelector('.tech-fold-line')?.classList.add('tech-fold-path'); fcSec.appendChild(where); } }   // the folder's path and who clears it: in the fold, never in the face (r5839 (7)); the path in its fixed-width face (r5967 (c))
         if (fm.door === 'setting') fcSec.appendChild(needLine({ words: fm.stateLine, tone: 'off', doors: [settingsDoor(app, 'accounts.cliSelfMeasure', { label: t('Turn on…') })] }));   // r5839 (3): the setting that decides is one press away
         else line(fm.stateLine, 'session-props-files-state');
         if (fm.door === 'restart' && typeof app.restartConversationInPlace === 'function') { const rb = textBtn(restartDoorWords(), () => app.restartConversationInPlace(s)); rb.prepend(uiIcon('refresh', 12)); fcSec.appendChild(rb); }   // the tree's own icon, never a glyph (r5839 (7))

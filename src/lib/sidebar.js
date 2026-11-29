@@ -162,6 +162,7 @@ const LIVE_SESSION_FACTS = Object.freeze({
   autoAllowed: { digest: null },
   // B-460d: the CPU priority the conversation started at (server.js `cpuNice`) — CARRIED-ONLY: Session Properties' row
   cpuNice: { digest: null },
+  fileCheckpoints: { digest: null },   // B-437e U1 (r5967): the files fact — CARRIED-ONLY: Session Properties reads the merged row and redraws on every active-sessions frame; no card draws it
   // lane auto-resume-bulk (.349): WHY the conversation stopped — {kind: 'quota'|'overload', at, resetsAt, said,
   // autoResume} (src/stopped-by.js) — the card's chip («因用量停止 · 重置 14:00» + «自动继续：开/关») and the filter
   // row's «因限额/过载停止 (N)» draw it, so it GATES — on a scalar projection (never the object, the trap above). It
