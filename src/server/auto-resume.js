@@ -484,9 +484,14 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
   const wfOut = new Set();       // every read still OUT — the cap's count (U3 cure 3: a read that has not returned stays counted until it returns, its arm gone or not)
   const wfNotReadSaid = new Set();   // arms held «not read: the folder's storage does not answer» (said once)
   const WF_HUNG_MS = 5 * 60 * 1000, wfHungSaid = new Set();
+  // the follow (r5957): THE LADDER's STATE BESIDE THE STAMP — account → { rung, nextAt, gaveUp, reads, readAt, ids: [[id, scope, model]], at }:
+  // a restarted hub resumes an account's ladder at its rung (or its give-up), never at rung 1 again (a hub restarted more often than a
+  // rung read on without a give-up, about once every 32 min)
+  const ladders = new Map();
   const reads = new Map();   // r5806: account → the instant its last usage read nobody pressed was allowed (the door's stamp, on disk)
   const loadInto = (raw) => {
     for (const [k, v] of Object.entries(raw && raw.reads && typeof raw.reads === 'object' ? raw.reads : {})) { const t = Number(v); if (Number.isFinite(t) && t > (reads.get(k) || 0)) reads.set(k, t); }
+    for (const [k, v] of Object.entries(raw && raw.ladders && typeof raw.ladders === 'object' ? raw.ladders : {})) { if (v && typeof v === 'object' && Number(v.at) > ((ladders.get(k) || {}).at || 0)) ladders.set(k, v); }
     for (const [k, v] of Object.entries(raw && raw.armed ? raw.armed : {})) armed.set(k, v);
     for (const [k, v] of Object.entries(raw && raw.fires ? raw.fires : {})) if (v && typeof v === 'object') fires.set(k, v);
     const d = raw && raw.damaged;   // r3104: a torn lift's fact, kept for the waiting bound
@@ -579,44 +584,68 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
   // F1 (主开发 r4551; said as it is by r5209): ONE REFUSED WAIT A TICK (a landing the storage answers waits its own write) — once a landing of this tick is refused (its bound spent, or its write failed),
   // every further landing refuses at once until the next tick starts (tick() clears it): the other due arms stay as they were. fireNow
   // and the bulk resume, outside a tick, share it until then. `refusedWhy` is the last refusal's code, for the journal
+  // r6130 / r6226 (主开发; THE LAW: ONE TICK's FIRES HOLD THE LOOP FOR STORAGE AT MOST ONE BOUND IN ALL): the tick's context { bound,
+  // held, left } is HANDED through the calls to its own fires' landings (attemptFire → the gate → the stamp; deliver → the record) —
+  // never read from a shared place, so a person's press, a pool's fire and the bulk keep their own bound. Each landing of the tick's
+  // fires gets what is LEFT of the one bound (bound − held: the TIME the loop was held, the writer's own clock — never the clock since
+  // the tick's start: the gate before a continue is asynchronous); refused at once only when the tick's fires have held a whole bound,
+  // and that refusal sets no shared flag. `left` counts what it left for the next tick (said once, by code words)
+  let tickCtx = null;
+  let lastRefusal = null;   // r6226 (e): the reason word of THIS landing's refusal, set where it is made (a stamp's answer reads it)
+  const deferredAt = new Map();
+  // r6130: what the tick's one bound left (a timed fire's record not landed, or its gate's stamp) — first next tick, oldest first; counted for the journal
+  function tickLeft(id, tick, what) { if (!tick) return; if (!deferredAt.has(id)) deferredAt.set(id, Date.now()); if (tick.left) tick.left[what === 'stamp' ? 'stamp' : 'record']++; }   // r6226: only a fire the TICK made (a press passes none)   // r6130 NO STARVING: id → when the bound first left its continue (the next tick takes these first, oldest first)
+  let laneCut = false;   // r6279: the writer's lane is held by a TICK's landing cut short of a whole bound — a fact of that write, never read as a stall
   let landingRefused = false, refusedWhy = null, refusedAtOnce = false;   // refusedAtOnce (r5209): this refusal waited on nothing — the tick's journal says a stall once
-  function landRecord(why) {
+  function landRecord(why, { tick = null, kind = 'record' } = {}) {
     refusedAtOnce = true;
+    lastRefusal = hold.held() ? 'held' : landingRefused ? 'refused-this-tick' : null;
     if (hold.held()) { refusedWhy = 'held'; return false; }   // held: nothing is written over its file (no record, so no continue — r3004 already refuses there)
     if (landingRefused) return false;
     const W = writer();
-    if (typeof W.laneHeld === 'function' && W.laneHeld(file)) { landingRefused = true; refusedWhy = 'lane-held'; return false; }   // F1: the writer already reports that lane held — refused at once, without the wait
+    const wNow = () => (typeof W.flushDeadline === 'function' ? W.flushDeadline(0) : Date.now());
+    const budget = tick ? tick.bound - tick.held : null;
+    if (tick && !(budget > 0)) { lastRefusal = 'tick-bound'; return false; }   // r6226: this tick's fires held a whole bound — refused at once, NO shared flag (r6279: asked BEFORE the lane's mark)
+    if (laneCut && !(typeof W.laneHeld === 'function' && W.laneHeld(file))) laneCut = false;   // r6279: the cut write has settled
+    if (!laneCut && typeof W.laneHeld === 'function' && W.laneHeld(file)) { landingRefused = true; refusedWhy = lastRefusal = 'lane-held'; return false; }   // F1: the writer already reports that lane held — refused at once, without the wait
+    // r6279: a lane held by a TICK's landing cut short of a whole bound is no stall — this landing waits its own bound (the flush settles that write first)
     refusedAtOnce = false;   // from here the landing waits (bounded) or fails on its own write
     const was = saveHeld; saveHeld = 0;   // a bulk flip's batching never holds back the record a delivery waits on
     try { save(); } finally { saveHeld = was; }
     let r = null;
-    try { r = W.flushSync([file], { waitedBy: `auto-resume.json: ${why}` }); } catch (e) { r = { left: [{ file, why: (e && e.message) || 'the writer threw' }] }; }
+    const t0 = wNow();
+    try { r = W.flushSync([file], { waitedBy: `auto-resume.json: ${why}`, ...(budget != null ? { budgetMs: budget } : {}) }); } catch (e) { r = { left: [{ file, why: (e && e.message) || 'the writer threw' }] }; }
+    const waited = Math.max(0, wNow() - t0);
+    if (tick) tick.held += waited;   // r6226: what this landing HELD the loop
     // r4812 REQUIRED 2: LANDED means this store is among the files the flush WROTE — a flush that wrote nothing and left nothing (the
     // save's hand-over threw, the producer gave nothing) is no landing; r5209: AND NOT AMONG THOSE IT LEFT — the flush can write an OLDER
     // job of this file made earlier (parked behind a busy lane) and then leave the CURRENT version at the bound
     const landed = !!r && !r.deferred && Array.isArray(r.written) && r.written.includes('auto-resume.write') && !(r.left || []).some((x) => x && x.file === file);
-    if (!landed) { landingRefused = true; refusedWhy = r && r.deferred ? 'stopping' : 'not-durable'; }
+    // r6226 M2: a landing CUT SHORT — it waited all that was LEFT of its tick's bound and gave up — is the tick's own refusal: no shared flag
+    // (a press, a pool's fire, the bulk keep their own bound); one that had its WHOLE bound and gave up, or whose write FAILED, is a stall (F1)
+    if (!landed && tick && budget < tick.bound && !(r && r.deferred) && waited + 1 >= budget) { lastRefusal = 'tick-bound'; refusedAtOnce = true; tick.held = Math.max(tick.held, tick.bound); laneCut = true; }   // r6279: the tick's later landings refused by its own word
+    else if (!landed) { landingRefused = true; refusedWhy = r && r.deferred ? 'stopping' : 'not-durable'; lastRefusal = refusedWhy; laneCut = false; }   // a landing that WAITED its whole bound and gave up is a stall, said as ever
     if (landed) putBacksOwed = 0;   // r5209 (a should): a landing writes the whole file — every put-back owed before is on disk with it
     return landed;
   }
   // r4812 M2: WHILE THE STORE IS HELD NOTHING TOUCHES THE ARMS OR THE FIRE RECORDS — recordBeforeDelivery refuses before either is
   // touched (an arm taken off there would be remembered as «gone» by the held bookkeeping and deleted from the file at the lift)
-  function recordBeforeDelivery(id, key, kind, origin = null) {
+  function recordBeforeDelivery(id, key, kind, origin = null, tick = null) {
     if (hold.held()) { refusedWhy = 'held'; return null; }
     const arm = armed.has(id) ? armed.get(id) : undefined;
     const fire = fires.has(id) ? JSON.parse(JSON.stringify(fires.get(id))) : undefined;
     const back = () => { if (arm !== undefined) armed.set(id, arm); else armed.delete(id); if (fire !== undefined) fires.set(id, fire); else fires.delete(id); };
     armed.delete(id);
     noteFired(id, key, kind, Date.now(), origin);
-    if (!landRecord(`the continue of ${id}`)) { back(); save(); return null; }
+    if (!landRecord(`the continue of ${id}`, { tick })) { back(); save(); return null; }   // r6226: the tick's own context, handed
     // F2 (主开发 r4551): THE PUT-BACK IS ON DISK, OR SAID — a delivery that failed after a good landing lands the arm and the breaker back
     // by the same bounded road (under F1); when it cannot, the put-back stays queued (the writer writes it again) and ONE journal line
     // says it, a count and a code, no account: a restart before it is written leaves that conversation stopped at its wall (its mark kept)
     return () => {
       back();
-      if (landRecord(`the wait of ${id} put back`)) return;
+      if (landRecord(`the wait of ${id} put back`, { tick })) return;
       save(); putBacksOwed++;
-      log(`[auto-resume] ${putBacksOwed} continue${putBacksOwed === 1 ? '' : 's'} not delivered had the wait put back in memory only (${refusedWhy || 'not-durable'}) — written when the storage answers; a restart before it leaves that conversation stopped at its wall`);
+      log(`[auto-resume] ${putBacksOwed} continue${putBacksOwed === 1 ? '' : 's'} not delivered had the wait put back in memory only (${lastRefusal === 'tick-bound' ? 'tick-bound' : refusedWhy || 'not-durable'}) — written when the storage answers; a restart before it leaves that conversation stopped at its wall`);
     };
   }
   let putBacksOwed = 0;
@@ -628,6 +657,7 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
       // window rolled over and nothing is pending) so the file stays bounded
       const now = Date.now();
       for (const [k, t] of reads) if (now - t > 24 * 3600e3) reads.delete(k);   // r5806: a stamp a day old floors nothing
+      for (const [k, v] of ladders) if (now - (Number(v && v.at) || 0) > 24 * 3600e3) ladders.delete(k);   // a ladder state a day old resumes nothing
       for (const [k, r] of fires) {
         const live = (r.fails || []).some((f) => now - (f.at || 0) < FIRE_QUARANTINE_MS)
           || (r.last && now - (r.last.at || 0) < FIRE_PENDING_MS)
@@ -659,7 +689,7 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
       // a hold never lands (the producer refuses, EHELD). A fire's record is urgent (`landFire`, after its delivery, as before)
       writer().dirty(file, { name: 'auto-resume.write', rank: 0 /* the exit writes it first: a lost fire record could fire again after the start */, produce: () => {
         if (hold.held()) throw Object.assign(new Error('auto-resume.json is held (it could not be read) — nothing is written over it until it reads'), { code: 'EHELD' });
-        return JSON.stringify({ armed: Object.fromEntries(armed), fires: Object.fromEntries(fires), ...(damagedNow() ? { damaged } : {}), ...(reads.size ? { reads: Object.fromEntries(reads) } : {}) }, null, 2);   // r3104: + a torn lift's fact for the waiting bound
+        return JSON.stringify({ armed: Object.fromEntries(armed), fires: Object.fromEntries(fires), ...(damagedNow() ? { damaged } : {}), ...(reads.size ? { reads: Object.fromEntries(reads) } : {}), ...(ladders.size ? { ladders: Object.fromEntries(ladders) } : {}) }, null, 2);   // r3104: + a torn lift's fact for the waiting bound
       } });
     }
     catch (e) { log('[auto-resume] persist failed: ' + e.message); }
@@ -1562,7 +1592,7 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
     }
     return true;
   }
-  function attemptFire(id, session, a, kind, why, cause = null, origin = null, { claim = false, pressed = null, on = null, out = null } = {}) {
+  function attemptFire(id, session, a, kind, why, cause = null, origin = null, { claim = false, pressed = null, on = null, out = null, tick = null } = {}) {
     const now = Date.now();
     // B-9a24 U1: the press's test notes ONE press row (its ask, its charge, its end) — never the single road's counted stamp
     const pressId = pressed ? `rc-${pressed.reqId || 0}-${now.toString(36)}` : null;
@@ -1669,11 +1699,12 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
       // notice survives only where no prompt reached the conversation (the
       // refusal / far-reset sentences, which have no card of their own).
       const carried = { note: note && note.text ? note.text : null };
-      const putBack = recordBeforeDelivery(id, key2, kind, origin);   // R9: the record on disk BEFORE the delivery
-      if (!putBack) { if (!refusedAtOnce) log(`[auto-resume] ${id}: the record of this continue could not be written to auto-resume.json — nothing was sent (tried again later)`); giveBack(); return false; }
+      const putBack = recordBeforeDelivery(id, key2, kind, origin, tick);   // R9: the record on disk BEFORE the delivery
+      if (!putBack) { tickLeft(id, tick, 'record'); if (!refusedAtOnce) log(`[auto-resume] ${id}: the record of this continue could not be written to auto-resume.json — nothing was sent (tried again later)`); giveBack(); return false; }
       try { ok = deliverContinue(session, verb, continuePromptFor(note, label2, freshRun(id, a2)), (s2, text) => sentNoted(s2, text, sendToSession(id, s2, text, { ...carried, byPress: !!pressPaid }))); } // B-fcd6 (r5988 (e)): the send carries the WORD that a person's press asked it — never the press; B-3d90 item 2: the continue's own record — a rebuild still says VibeSpace sent it
       catch (e) { log(`[auto-resume] ${id}: the '${verb.form}' resume verb threw: ${e.message}`); ok = false; }
       if (!ok) { putBack(); log(`[auto-resume] ${id}: could not deliver the continue prompt (will retry)`); giveBack(); return false; }
+      deferredAt.delete(id);   // r6130: delivered — no longer owed a place at the head of the next tick
       if (session._stoppedBy && session._stoppedBy.at) session._stopContinuedAt = session._stoppedBy.at;   // this stop has had its continue (the switch never arms it again)
       // …and the STOP IS OVER at its continue's delivery (U1 cure 2 — 主开发's small one): the fact is cleared and that is
       // persisted, so a restart before the next turn's own start restores no stop a second press could arm again
@@ -1719,7 +1750,7 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
     // (30 s) asks again.
     session._arFiring = true;
     let gate = true;
-    try { gate = on ? (beforeClaim ? beforeClaim(id, session, { claimOn: on }) : false) : beforeFire ? beforeFire(id, session) : true; }   // B-9a24 U1: the press's test is judged by ITS OWN gate (none wired ⇒ not sent)
+    try { gate = on ? (beforeClaim ? beforeClaim(id, session, { claimOn: on }) : false) : beforeFire ? beforeFire(id, session, tick ? { tick } : undefined) : true; }   // r6130: the tick's context rides to the gate's stamp · B-9a24 U1: the press's test is judged by ITS OWN gate (none wired ⇒ not sent)
     catch (e) { gateFailedClosed(id, 'threw', e); gate = false; }
     if (gate && typeof gate.then === 'function') {
       // TWO-ARG `then`, deliberately: the rejection handler must see ONLY the
@@ -1763,18 +1794,20 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
    *  road, as a continue's record lands before its delivery) | { ok: false, why: 'floor' (a read of this account was allowed inside the
    *  last UNPRESSED_READ_FLOOR_MS — on disk, so a restart does not reopen it) | 'held' | 'not-on-disk' (the stamp did not land: no read) }.
    *  A person's ⟳, the login check, the reset claim's test and the auto-cli loop's own door are not asked here. */
-  function askUnpressedRead(key, { now = Date.now() } = {}) {
+  function askUnpressedRead(key, { now = Date.now(), tick = null } = {}) {
     const k = key == null ? '' : String(key);
     if (!k) return { ok: false, why: 'no-account' };
     if (hold.held()) return { ok: false, why: 'held' };
     const at = reads.get(k) || 0;
     if (now - at < UNPRESSED_READ_FLOOR_MS) return { ok: false, why: 'floor', until: at + UNPRESSED_READ_FLOOR_MS };
     reads.set(k, now);
-    if (!landRecord(`the usage-read stamp of ${k}`)) { if (at) reads.set(k, at); else reads.delete(k); save(); return { ok: false, why: 'not-on-disk' }; }
+    if (!landRecord(`the usage-read stamp of ${k}`, { tick, kind: 'stamp' })) { if (at) reads.set(k, at); else reads.delete(k); save(); return { ok: false, why: lastRefusal === 'tick-bound' ? 'tick-bound' : 'not-on-disk' }; }   // r6130: a stamp the tick's bound refused ⇒ NO READ, asked again next tick
     return { ok: true };
   }
   function noteGateRefusal(id, kind, origin) {
     const now = Date.now();
+    // r6130: a gate the tick's bound stopped before its stamp landed is NO refusal of the wall (no read; the arm stands; first next tick)
+    { const s0 = activeSessions.get(id), g = s0 && s0._gateDeferred; if (g && g.why === 'tick-bound') { s0._gateDeferred = null; tickLeft(id, g.tick || null, 'stamp'); return; } }   // r6279 (3): its own tick
     const r = fireRec(id, now);
     let changed = false;
     if (origin && origin.via === 'reading' && origin.wall) { r.edgeHeld = { wall: origin.wall, until: now + EDGE_HOLD_MS }; changed = true; }
@@ -1823,6 +1856,11 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
   /** One tick: fire everything due whose session is alive and idle. */
   function tick(now = Date.now()) {
     landingRefused = false;   // F1: each tick may wait once on a landing
+    // r6130: the LAST tick's bound, said once (how many landings it left for this one, by code words — no account); then THIS
+    // tick's one bound (of time held, r6226), the writer's own
+    if (tickCtx && (tickCtx.left.stamp || tickCtx.left.record)) log(`[auto-resume] the last tick's storage bound left ${tickCtx.left.stamp + tickCtx.left.record} landing(s) for this one (stamp ${tickCtx.left.stamp} · record ${tickCtx.left.record}) — taken first, oldest first`);
+    { let bound = null; try { const W0 = writer(); bound = typeof W0.flushDeadline === 'function' ? W0.flushDeadline() - W0.flushDeadline(0) : null; } catch { bound = null; } tickCtx = Number(bound) > 0 ? { bound, held: 0, startedAt: Date.now(), left: { stamp: 0, record: 0 } } : null; }
+    for (const k of [...deferredAt.keys()]) if (!armed.has(k)) deferredAt.delete(k);   // a dropped arm owes no place
     let fired = 0;
     // B-3437: the Workflow run a usage wall cut short is judged NEAR THE FIRE, never once at the arm (the run goes on after
     // the walled turn — its agents' retries, a hot switch); asked every two minutes in the six minutes before a wall's TIMED
@@ -1849,7 +1887,9 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
         try { Promise.resolve(workflowRunAtWall(id, s1, { fireAt })).then((r) => { settle(); if (wfOf.get(id) !== w || armed.get(id) !== a) return; const had = !!w.run; w.run = r ? { runId: r.runId, unfinished: r.unfinished, resetAt: Number(r.resetAt) || 0 } : null; w.at = Date.now(); if (r && !had) log(`[auto-resume] ${id}: the limit cut a Workflow run short (${r.unfinished} agent(s) unfinished) — its continue names it`); }, settle); } catch { settle(); }
       }
     }
-    for (const [id, a] of due(now)) {
+    // r6130 NO STARVING: what the last tick's bound left goes first, oldest first; then the rest in their own order
+    const dueNow = [...due(now)].map((e, i) => [e, i]).sort((x, y) => { const ax = deferredAt.get(x[0][0]), ay = deferredAt.get(y[0][0]); if (ax != null && ay != null) return ax - ay || x[1] - y[1]; if (ax != null) return -1; if (ay != null) return 1; return x[1] - y[1]; }).map((x) => x[0]);
+    for (const [id, a] of dueNow) {
       const session = activeSessions.get(id);
       // B-9a24 (主开发 r3434 (8)): «not live» is «gone» only once the boot's restore has SETTLED — a conversation restored LATE (a
       // remote orphan re-adopted after hosts.json read, a pipe re-opened) whose reset passed while the hub was down is due at the
@@ -1860,7 +1900,7 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
       // must not hand the loop a fresh budget any more than a deploy may
       if (!enabledFor(session)) { noteRecovered(id, 'disabled', { worked: false }); continue; }
       if (session._isStreaming) { continue; }                        // it is already working — try next tick
-      if (attemptFire(id, session, a, 'timed', null)) fired++;
+      if (attemptFire(id, session, a, 'timed', null, null, null, { tick: tickCtx })) fired++;
     }
     return fired;
   }
@@ -1934,7 +1974,12 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
     refreshStatus: (id) => emit(id), // lane cli-self-measure: a check that ended re-says every armed conversation's status (its chip drops «checking»)
     bulkCounts, setEnabledAll, stoppedPlan, resumeBatch, batchStatus, stopBatch, // lane auto-resume-bulk: the two bulk acts + the plan the dialog shows first
     noteQuotaReading, // the fresh-window edge: a reading that says the wall is gone continues the session NOW
-    askUnpressedRead, UNPRESSED_READ_FLOOR_MS, // r5806: the one on-disk floor of a usage read nobody pressed (the engine's gate, ladder and entry check ask it)
+    askUnpressedRead, UNPRESSED_READ_FLOOR_MS,
+    // the follow (r5957): the ladder's state beside the stamp — the engine notes each change, and reads it back after a restart
+    // r6226 (d): whether the boot's restore has settled (the engine's resumed ladder waits for it before it prunes a conversation not back yet)
+    restoreSettledNow: () => { try { return restoreSettled() !== false; } catch { return true; } },
+    ladderState: (key) => { const v = ladders.get(String(key)); return v ? JSON.parse(JSON.stringify(v)) : null; },
+    noteLadder: (key, st) => { const k = String(key || ''); if (!k || hold.held()) return; if (st == null) { if (ladders.delete(k)) save(); return; } ladders.set(k, { ...st, at: Date.now() }); save(); }, // r5806: the one on-disk floor of a usage read nobody pressed (the engine's gate, ladder and entry check ask it)
     noteFireOutcome, recentFireFailures, canFire, noteNoPoolTarget, // the loop breaker's seams (engine: walled turn ⇒ ok:false; per-session switch ⇒ exclude + its own no-target verdict)
     _armed: armed, _fires: fires, _wfOf: wfOf, _wfPending: wfPending, _wfOut: wfOut, _hold: hold,
   };

@@ -4398,10 +4398,24 @@ const WALL_PROBE_BACKOFF = [0, 1800000, 3600000, 7200000];
 // and the door then refuses that account's unpressed reads until a restart (the release's ladder was one per conversation, reset by every
 // gate, with no floor on its read). `attempt` is the rung a NEW ladder starts at. → the account's ladder (its `nextAt`, `gaveUp`) | null
 const _ladders = new Map();   // probe target → { rung, timer, ids: Map(id → { session, scope, model }), nextAt, gaveUp }
-const WALL_GAVE_UP_CHECK_MS = 2 * 3600e3;
-const LADDER_RESULT_MS = 90e3;   // r5863: a joined wait is armed this long after its rung's instant — after the read's answer (the probe's own bound is 60 s)   // after the give-up: a wait re-checks the FILED reading at this pace (no read: the door refuses)
-function unpressedReadDoor(target, { road = 'ladder', id = null } = {}) {
-  const L0 = _ladders.get(target);
+const WALL_GAVE_UP_CHECK_MS = 2 * 3600e3;   // after the give-up: a wait re-checks the FILED reading at this pace (no read: the door refuses)
+const LADDER_RESULT_MS = 90e3;   // r5863: a joined wait is armed this long after its rung's instant — after the read's answer (the probe's own bound is 60 s)
+// the follow (page V2): a rung's read that never answers is let go after this bound — the reading mark clears, the read counts as
+// asked, and the ladder moves on (its next rung, or its give-up); never a ladder frozen on a read that never returns
+const LADDER_READ_BOUND_MS = 90e3;
+let ladderReadBoundMs = LADDER_READ_BOUND_MS;   // a suite's hook shortens it (_ladderReadBound)
+// r6130 (a) NO READER, NO STAMP: the reader of THIS target's road, asked the way probeQuotaForKey picks it (the CLI panel's probe for a
+// claude-shaped account, a live local chat session for a live-read harness) — none wired ⇒ the door stamps nothing (no read would start)
+function quotaReaderWired(target, session) {
+  try {
+    const backend = quotaBackendFor(target, session), rung = quotaSourceFor(backend).probe;
+    if (rung === 'cli-usage') return !!(typeof getQuotaProbe === 'function' && getQuotaProbe());
+    if (liveReadSource(backend)) return !!pickLiveProbeSession(target, session);
+    return false;
+  } catch { return false; }
+}
+function unpressedReadDoor(target, { road = 'ladder', id = null, session = null, tick = null } = {}) {
+  const L0 = ladderOf(target);
   // r5966: the ladder's state binds ITS OWN conversations and its rungs — never the gate of a conversation that is not on it (one armed
   // to a reset its own limit stated keeps its one read at that reset, through the floor on disk; the reading it files is heard by the
   // ladder like any filed reading)
@@ -4413,12 +4427,39 @@ function unpressedReadDoor(target, { road = 'ladder', id = null } = {}) {
   // A conversation NOT on the ladder (armed to a reset its own limit stated) keeps its one confirming read through the floor on disk:
   // one read a distinct reset, serialized by the stamp (r5957: the money side — never continued on a ladder reading hours old)
   if (road === 'gate' && own && (L0.reading || L0.readAt)) return { ok: false, why: 'ladder-reads' };
+  if (!quotaReaderWired(target, session)) return { ok: false, why: 'no-reader' };   // r6130 (a): no reader, no stamp
   let r;
-  try { const ar = getAutoResume(); r = ar && typeof ar.askUnpressedRead === 'function' ? ar.askUnpressedRead(target) : { ok: false, why: 'no-door' }; } catch { r = { ok: false, why: 'door-threw' }; }   // r5863 (3): no door wired ⇒ NO read, never «no floor»
+  try { const ar = getAutoResume(); r = ar && typeof ar.askUnpressedRead === 'function' ? ar.askUnpressedRead(target, tick ? { tick } : undefined) : { ok: false, why: 'no-door' }; } catch { r = { ok: false, why: 'door-threw' }; }   // r5863 (3): no door wired ⇒ NO read, never «no floor»
   if (r && r.ok && road === 'gate' && L0) L0.readAt = Date.now();
   return r;
 }
 function ladderTargetOf(session, scope) { const a = accounts.get(scope); return a && a.type === 'pooled' ? sessionBillingMember(session, scope).id : scope; }
+// the follow (r5957): THE LADDER's STATE BESIDE THE STAMP — every change of an account's ladder is noted on disk (auto-resume.json, beside
+// its read stamps); a restarted hub resumes the ladder at its rung or its give-up, never at rung 1 again (a hub restarted more often than a
+// rung — the persisted wait is the rung + 90 s — read on without a give-up, about once every 32 min)
+function ladderSaved(target) {
+  try {
+    const ar = getAutoResume(); if (!ar || typeof ar.noteLadder !== 'function') return;
+    const L = _ladders.get(String(target));
+    ar.noteLadder(String(target), L ? { rung: L.rung, nextAt: L.nextAt, gaveUp: !!L.gaveUp, ...(L.reading && L.after ? L.after : {}), reads: L.reads || 0, readAt: L.readAt || 0, ids: [...L.ids].map(([id, x]) => [id, x.scope || null, x.model || null]) } : null);
+  } catch { }
+}
+const LADDER_RESUME_MIN_MS = 60e3;   // a resumed ladder's pending rung waits at least this long after a restart (its conversations come back first)
+function ladderOf(target) {
+  const t = String(target); let L = _ladders.get(t); if (L) return L;
+  let st = null; try { const ar = getAutoResume(); st = ar && typeof ar.ladderState === 'function' ? ar.ladderState(t) : null; } catch { st = null; }
+  if (!st || !Array.isArray(st.ids)) return null;
+  L = { rung: Number(st.rung) || 0, timer: null, ids: new Map(), nextAt: Number(st.nextAt) || 0, gaveUp: !!st.gaveUp, reads: Number(st.reads) || 0, readAt: Number(st.readAt) || 0, resumed: true };
+  for (const e of st.ids) if (Array.isArray(e) && e[0]) L.ids.set(String(e[0]), { session: activeSessions.get(String(e[0])) || null, scope: e[1] || null, model: e[2] || null });
+  _ladders.set(t, L);
+  if (!L.gaveUp) {
+    const wait = Math.max(LADDER_RESUME_MIN_MS, L.nextAt - Date.now());
+    L.nextAt = Date.now() + wait;
+    L.timer = setTimeout(() => { ladderRung(t).catch((e) => console.warn('[wall] probe failed:', e && e.message)); }, wait); if (L.timer.unref) L.timer.unref();
+  }
+  console.log(`[wall] ${nameOf(t)}: its ladder resumed after a restart — ${L.gaveUp ? 'given up (no read until a filed reading changes the verdict)' : `rung ${L.rung}, its read in ${Math.round((L.nextAt - Date.now()) / 60000)} min`}`);
+  return L;
+}
 function scheduleWallProbe(session, scope, model, attempt, { once = false } = {}) {   // `once`: kept for its callers — every join is once now
   const id = session._webuiId;
   { const lh = !machineLoginKey(scope) ? accountsHeld() : null; if (lh) { sayHeldOnce('probe:' + id, lh, `[wall] ${id}: no wall probe — the accounts list could not be read (${lh.code || 'unread'}); the conversation waits`); return { held: 'the accounts list could not be read' }; } }
@@ -4427,41 +4468,61 @@ function scheduleWallProbe(session, scope, model, attempt, { once = false } = {}
   { const a0 = accounts.get(scope); if (a0 && a0.type !== 'pooled' && readRawReading(scope) === usageWrite.UNREAD_READING) { sayHeldOnce('probe-reading:' + id, { code: 'reading-unread' }, `[wall] ${id}: no wall probe — this account's usage reading file could not be read (its write is refused); the conversation waits for its next reading`); return { held: "this account's usage reading file could not be read" }; } }
   const target = ladderTargetOf(session, scope);
   if (!target) return { held: 'no account to probe' };
-  let L = _ladders.get(target);
+  let L = ladderOf(target);
   if (L && (L.timer || L.gaveUp || L.reading)) {   // r5863 MUST: a rung that is READING is a standing ladder too
     const fresh = !L.ids.has(id);
     L.ids.set(id, { session, scope, model }); session._wallProbeTimer = L.timer || null;
-    if (L.gaveUp && fresh) console.log(`[wall] ${id}: this account's probes gave up — it continues when a filed reading says it may, or when a person resumes it`);   // r5863 (2): a joiner is told once
+    if (L.gaveUp && fresh) console.log(`[wall] ${id}: this account's probes gave up — it continues when a filed reading says it may, or when a person resumes it`);
+    if (fresh) ladderSaved(target);   // r5863 (2): a joiner is told once
     return L;
   }   // `_wallProbeTimer`: this conversation's view of its account's pending rung
   if (!L) { L = { rung: attempt, timer: null, ids: new Map(), nextAt: 0, gaveUp: false }; _ladders.set(target, L); }
   L.ids.set(id, { session, scope, model });
-  if (attempt >= WALL_PROBE_BACKOFF.length) { ladderGiveUp(L, attempt); return L; }
+  if (attempt >= WALL_PROBE_BACKOFF.length) { ladderGiveUp(L, attempt); ladderSaved(target); return L; }
   L.rung = attempt;
   L.nextAt = Date.now() + WALL_PROBE_BACKOFF[attempt];
   if (L.timer) clearTimeout(L.timer);   // r5863: every write of the ladder's timer clears the one before
   L.timer = setTimeout(() => { ladderRung(target).catch((e) => console.warn('[wall] probe failed:', e && e.message)); }, WALL_PROBE_BACKOFF[attempt]);
   if (L.timer.unref) L.timer.unref();
-  for (const [, x] of L.ids) x.session._wallProbeTimer = L.timer;
+  for (const [, x] of L.ids) if (x.session) x.session._wallProbeTimer = L.timer;
+  ladderSaved(target);
   return L;
 }
 function ladderGiveUp(L, n) {
   L.gaveUp = true; L.timer = null;
-  for (const [, x] of L.ids) x.session._wallProbeTimer = null;
-  for (const [id] of L.ids) console.log(`[wall] ${id}: no reset time after ${n} probes — giving up (manual resume needed)`);
+  for (const [, x] of L.ids) if (x.session) x.session._wallProbeTimer = null;
+  const asked = Number.isFinite(L.reads) ? L.reads : n;   // the follow (page V6): the reads ASKED, not the rungs counted
+  for (const [id] of L.ids) console.log(asked > 0 ? `[wall] ${id}: no reset time after ${asked} probes — giving up (manual resume needed)` : `[wall] ${id}: no reset time known and no probe could be made — giving up (manual resume needed)`);   // r6226 (e): said true when no read was made
 }
 async function ladderRung(target) {
   const L = _ladders.get(target);
   if (!L || L.gaveUp || L.reading) return;   // r5863: a given-up ladder (or a rung already reading) returns at once
   L.timer = null;
-  for (const [, x] of L.ids) x.session._wallProbeTimer = null;
-  for (const [id, x] of [...L.ids]) if (!activeSessions.has(id) || !getAutoResume()?.enabledFor?.(x.session)) L.ids.delete(id);
-  if (!L.ids.size) { _ladders.delete(target); return; }
-  const door = unpressedReadDoor(target);
-  const session = L.ids.values().next().value.session;
+  for (const [id, x] of L.ids) if (!x.session) x.session = activeSessions.get(id) || null;   // a resumed ladder's conversations, back since
+  for (const [, x] of L.ids) if (x.session) x.session._wallProbeTimer = null;
+  // r6226 (d): a RESUMED ladder never prunes a conversation the boot has not restored yet — until the restore settles it waits (as the
+  // tick does): with none of its conversations back, its rung is re-armed a minute on and nothing is read
+  let settled = true; try { const ar0 = getAutoResume(); settled = !ar0 || typeof ar0.restoreSettledNow !== 'function' || ar0.restoreSettledNow() !== false; } catch { settled = true; }
+  if (L.resumed && !settled && ![...L.ids.keys()].some((id) => activeSessions.has(id))) {
+    L.nextAt = Date.now() + LADDER_RESUME_MIN_MS;
+    L.timer = setTimeout(() => { ladderRung(target).catch((e) => console.warn('[wall] probe failed:', e && e.message)); }, LADDER_RESUME_MIN_MS); if (L.timer.unref) L.timer.unref();
+    return;
+  }
+  for (const [id, x] of [...L.ids]) if (activeSessions.has(id) ? !getAutoResume()?.enabledFor?.(x.session) : (settled || !L.resumed)) L.ids.delete(id);
+  if (!L.ids.size) { _ladders.delete(target); ladderSaved(target); return; }
+  const session = [...L.ids.values()].map((x) => x.session).find(Boolean) || L.ids.values().next().value.session;
+  // r6226 (c): the count and the state are saved when a read STARTS — noted before the door, so the stamp's own landing writes them (no
+  // added write); a restart while the read is out neither repeats the rung uncounted nor reads sooner. The door refusing ⇒ put back
+  const reads0 = L.reads || 0, readAt0 = L.readAt || 0;
+  L.reads = reads0 + 1; L.readAt = Date.now(); L.reading = true;   // r5863 MUST: while its read is out the ladder STANDS (a join reads this mark)
+  // r6279 (1): saved as the ladder WILL stand if this read changes nothing — the NEXT rung at its time (past the read's own bound), or the
+  // give-up after the last rung — so a restart while the read is out never reads sooner than that rung would have (a join keeps it)
+  { const nx = L.rung + 1; L.after = nx < WALL_PROBE_BACKOFF.length ? { rung: nx, nextAt: L.readAt + ladderReadBoundMs + WALL_PROBE_BACKOFF[nx] } : { gaveUp: true }; }
+  ladderSaved(target);
+  const door = unpressedReadDoor(target, { session });
+  if (!door.ok) { L.reads = reads0; L.readAt = readAt0; L.after = null; ladderSaved(target); }   // no read: the count and the mark as they were (the page's V6: reads, never rungs)
   let pr = null;
-  L.reading = true;   // r5863 MUST: while its read is out the ladder STANDS (a join reads this mark)
-  try { if (door.ok) pr = await probeQuotaForKey(target, { session }).catch(() => null); } finally { L.reading = false; if (door.ok) L.readAt = Date.now(); } // caps-routed: never a claude spawn for a codex identity
+  try { if (door.ok) { let bt = null; pr = await Promise.race([probeQuotaForKey(target, { session }).catch(() => null), new Promise((res) => { bt = setTimeout(() => res({ ok: false, reason: 'the read did not answer in time' }), ladderReadBoundMs); if (bt.unref) bt.unref(); })]).finally(() => clearTimeout(bt)); } } finally { L.reading = false; L.after = null; } // caps-routed: never a claude spawn for a codex identity
   // B-5279: the door refused by the row — this ladder asks NO MORE (a known reset still arms the continue below, as ever);
   // with none, the conversation waits for a person and is TOLD, once, in its own view (readsOffStop)
   const readsOff = !!(pr && pr.refused);
@@ -4480,21 +4541,22 @@ async function ladderRung(target) {
       if (readsOff) { readsOffStop(session, scope, pr.refused); L.ids.delete(id); continue; }
     } catch (e) { console.warn('[wall] probe failed:', e.message); }
   }
-  if (!L.ids.size) { _ladders.delete(target); return; }
+  if (!L.ids.size) { _ladders.delete(target); ladderSaved(target); return; }
   const next = L.rung + 1;
-  if (next >= WALL_PROBE_BACKOFF.length) { ladderGiveUp(L, next); return; }
+  if (next >= WALL_PROBE_BACKOFF.length) { ladderGiveUp(L, next); ladderSaved(target); return; }
   L.rung = next;
   L.nextAt = Date.now() + WALL_PROBE_BACKOFF[next];
   if (L.timer) clearTimeout(L.timer);
   L.timer = setTimeout(() => { ladderRung(target).catch((e) => console.warn('[wall] probe failed:', e && e.message)); }, WALL_PROBE_BACKOFF[next]);
   if (L.timer.unref) L.timer.unref();
-  for (const [, x] of L.ids) x.session._wallProbeTimer = L.timer;
+  for (const [, x] of L.ids) if (x.session) x.session._wallProbeTimer = L.timer;
+  ladderSaved(target);
 }
 // r5811: AFTER THE GIVE-UP no read nobody pressed is started for that account UNTIL A FILED READING CHANGES THE VERDICT (a person's ⟳
 // files one too): a filed reading of a given-up account that makes a waiting conversation usable or states its reset ends the give-up and
 // arms each such conversation as the ladder's own rung would have; one that changes nothing leaves it standing
 function ladderHearsFiled({ key } = {}) {
-  const L = key != null ? _ladders.get(String(key)) : null;
+  const L = key != null ? ladderOf(String(key)) : null;
   if (!L || !L.gaveUp) return;
   const ar = getAutoResume();
   let changed = false;
@@ -4502,13 +4564,14 @@ function ladderHearsFiled({ key } = {}) {
     try {
       // r5863 (a should): a conversation gone, switched off, or now billed by another account leaves the given-up ladder (its own wait
       // re-checks on the filed reading and joins that account's ladder)
+      if (!x.session) x.session = activeSessions.get(id) || null;   // a resumed ladder's conversation, back since the restart
       if (!activeSessions.has(id) || (ar && typeof ar.enabledFor === 'function' && !ar.enabledFor(x.session)) || ladderTargetOf(x.session, x.scope) !== String(key)) { L.ids.delete(id); continue; }
       const v = quotaVerdictFor(x.scope, { model: x.model, session: x.session });
       if (v.usable === true && !linkHold(x.session, x.scope, x.model, v, Date.now())) { ar?.armIfEnabled?.(id, x.session, Date.now() + 45000, 'account usable again'); L.ids.delete(id); changed = true; }
       else if (v.blockedUntil > Date.now()) { ar?.armIfEnabled?.(id, x.session, v.blockedUntil, v.reason, { cause: withChecking(armCauseFor(v, null, null, 0), x.session) }); L.ids.delete(id); changed = true; }
     } catch { }
   }
-  if (changed || !L.ids.size) { _ladders.delete(String(key)); if (changed) console.log(`[wall] ${nameOf(String(key))}: a filed reading changed the verdict after the probes gave up — the account's waits are judged again`); }
+  if (changed || !L.ids.size) { _ladders.delete(String(key)); ladderSaved(String(key)); if (changed) console.log(`[wall] ${nameOf(String(key))}: a filed reading changed the verdict after the probes gave up — the account's waits are judged again`); }
 }
 usageWrite.onLanesRead(ladderHearsFiled);   // a SET of listeners (onReading holds ONE: the proof's)
 /** r5806 (law A): A HOLD IS A DECISION WITH A TIME — a gate that refuses a due arm and knows no reset joins the account's ladder (never
@@ -4565,7 +4628,7 @@ function heldWordsLifted() {
 // named spent. The in-flight probe is a PROMISE every gate for that target awaits; the floor still spawns at most one
 // panel per target per minute, and every gate re-decides on the reading after it.
 const _preFireProbe = new Map(); // probe target → {at, pending, done} — the last pre-fire probe (60s floor) and its promise
-function preFireProbe(target, session, { personAsked = false } = {}) {
+function preFireProbe(target, session, { personAsked = false, tick = null } = {}) {
   const p = _preFireProbe.get(target);
   if (p && (p.pending || Date.now() - p.at <= 60e3)) return p.done || Promise.resolve();
   // r5819 / r5879: THE CONTINUE IS THE TEST — onto an account that cannot bill (a fact as young as the wall) no read comes before a
@@ -4573,8 +4636,8 @@ function preFireProbe(target, session, { personAsked = false } = {}) {
   // r6072 (1): NEVER MORE READS THAN THE BASE — the skip only where the wall's own window alone holds the verdict (the cached one says
   // usable: its stated reset is behind it); a far block of another window, or unusable with no time, keeps the base's one read
   if (!personAsked && cannotBillSinceWall(target, session) && quotaVerdictFor(target, { model: sessionModelFor(session), session }).usable === true) { console.log(`[auto-resume] ${session && session._webuiId}: no usage read before this continue — ${nameOf(target)} cannot be charged (its own record says so since the wall); the continue is the test`); return Promise.resolve(); }
-  const door = personAsked ? { ok: true } : unpressedReadDoor(target, { road: 'gate', id: session && session._webuiId });   // r5806 law C: the on-disk floor of a read nobody pressed — refused ⇒ the gate decides on the filed reading
-  if (!door.ok) return Promise.resolve();
+  const door = personAsked ? { ok: true } : unpressedReadDoor(target, { road: 'gate', id: session && session._webuiId, session, tick });   // r5806 law C: the on-disk floor of a read nobody pressed — refused ⇒ the gate decides on the filed reading
+  if (!door.ok) { if (door.why === 'tick-bound' && session) session._gateDeferred = { why: 'tick-bound', tick }; return Promise.resolve(); }   // r6130: a stamp the tick's bound refused ⇒ no read, and the gate asks again next tick (r6279 (3): with the tick it was handed)
   const rec = { at: Date.now(), pending: true, done: null };
   _preFireProbe.set(target, rec);
   let run = null;
@@ -4718,6 +4781,7 @@ async function beforeClaimFire(id, session, { claimOn = null } = {}) {
   }
 }
 async function beforeAutoResumeFire(id, session, { personAsked = false } = {}) {
+  const gateTick = arguments[2] && arguments[2].tick ? arguments[2].tick : null;   // r6226: the TICK's context, handed by a timed fire only (never a press's)
   try {
     // ONE GATE PER TURN (acceptance r4, the burst — repro/accept-r3/skeptic-r3a-gate-burst-fs.mjs): a tick fires every due
     // conversation's gate in ONE macrotask (60 conversations × 14 members: 500–600 ms of decisions in the tick, base and r3
@@ -4747,7 +4811,8 @@ async function beforeAutoResumeFire(id, session, { personAsked = false } = {}) {
     // microseconds ago, and a `claude -p /usage` spawn per hot switch would be
     // a new cost on a path that fires in bursts. The RE-VERDICT below always
     // runs — only the spawn is throttled.
-    if (target) await preFireProbe(target, session, { personAsked });   // r5863 (1): the bulk resume's attended press asks no unpressed door
+    if (target) await preFireProbe(target, session, { personAsked, tick: gateTick });
+    if (session && session._gateDeferred && session._gateDeferred.why === 'tick-bound') return false;   // r6130: no stamp, no read: next tick   // r5863 (1): the bulk resume's attended press asks no unpressed door
     if (target) await gateTurn(); // …and after the shared probe, each in its own turn again (above)
     // THE FRESH READING DECIDES — IN EVERY GATE (acceptance r2 + r3, reproduced: repro/r2/engine-r2.mjs gate,
     // repro/accept-r2/skeptic-gate-two-trace.mjs): the switch above judged the member it moved to on its CACHE; when the
@@ -10765,7 +10830,7 @@ function maybeStopOnFallback(session, id, from, to) {
     repairIdentityAnchors, // B-855a c2: the STANDING identity repair (boot + POST /api/usage/repair-identity)
     oatIdentity, oatIdentityAttach, oatRebind, oatAnswer, tokenSpentBy, tokenGenOf, readingRoad, oatRoadOf, // lane oat-identity-postcheck: the long-lived token's identity post-check (the account routes wire its store hook + the re-bind door + the owner's answer); tokenGenOf = WHICH token a reading was produced with (lane oat-identity-fix)
     noMemberOf: noMemberNow, sessionBillingMember, wallKeyFor, rejectionSlotFor, readingSlotFor, memberLoginState, accountCredentialState, healthyPoolMembers, switchCandidates, poolReadLogin, slotTransitions, nearArmVeto, armCauseFor, fireIdentityFor, demoteWalledAccount, wallCount, sessionWalledMembers,
-    heldWordsLifted, _scheduleWallProbe: scheduleWallProbe, _ladderOf: (t) => _ladders.get(String(t)) || null, _ladderRung: ladderRung, _forgetPreFireFloor: () => _preFireProbe.clear(),   /* r5806: a suite's «restart» of the in-memory floor */ _holdForResetReading: holdForResetReading,   // B-5279: the wall ladder and the reset-credit hold, driven by test-usage-reads-off
+    heldWordsLifted, _scheduleWallProbe: scheduleWallProbe, _ladderOf: (t) => _ladders.get(String(t)) || null, _ladderRung: ladderRung, _forgetLadders: () => { for (const L of _ladders.values()) if (L.timer) clearTimeout(L.timer); _ladders.clear(); }, _ladderReadBound: (ms) => { ladderReadBoundMs = Number(ms) > 0 ? Number(ms) : LADDER_READ_BOUND_MS; }, _forgetPreFireFloor: () => _preFireProbe.clear(),   /* r5806: a suite's «restart» of the in-memory floor */ _holdForResetReading: holdForResetReading,   // B-5279: the wall ladder and the reset-credit hold, driven by test-usage-reads-off
     _wallRing, _sessionWalls, _sessionWallLanes, noteSessionWall, WALL_RING_MS, SESSION_WALL_MS, // wall-ground-truth + token-slot + session-wall seams (test-auto-resume §11, test-auto-resume-loop)
     _poolAutoLast, _poolSwitchAt, _poolEvalAt, _poolGateHeld, _poolKickTrail, poolKickRerun, _poolDecisions, _basisOf, // the gates (10s) + dwell belt (180s) are WALL-CLOCK: a suite winds them back instead of sleeping through them; the held count and the trailing re-run (B-37f9) are what a leg reads
     sessionModelFor, sweepUsageAnchors, usageAnchors, usageCacheKeyFor,

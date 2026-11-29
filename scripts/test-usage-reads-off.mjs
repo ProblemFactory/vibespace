@@ -73,7 +73,7 @@ const CREDS = (id) => JSON.stringify({ claudeAiOauth: { accessToken: 'tok-' + id
  *  CLAUDE_CMD, the read wired as the engine's probe (counted asks); `row` = the usage-refresh row's value; `cache` = the member's
  *  reading; `usage` = a usage-routes module (a red control's copy); `probe` = another probe in place of the read */
 const SETTINGS_HELD = Symbol.for('vibespace.settings-held');
-function world({ row, cache = 'unknown-reset', usage = UR, probe = null, held = false, setting = null, engine = engMod, realAr = false, arDeps = null, arMod = null } = {}) {
+function world({ row, cache = 'unknown-reset', usage = UR, probe = null, held = false, setting = null, engine = engMod, realAr = false, arDeps = null, arMod = null, noReader = false } = {}) {
   const dir = path.join(ROOT, 'w' + (++seq)); fs.mkdirSync(dir, { recursive: true });
   const dataDir = path.join(dir, 'data');
   const am = new AccountManager({ dataDir });
@@ -114,7 +114,7 @@ function world({ row, cache = 'unknown-reset', usage = UR, probe = null, held = 
     getAutoResume: () => liveAr || autoResume,
     // the read, wired as server.js wires it — each ASK counted (a road that never reached the read cannot pass as «no start»)
     usageDoor: () => usage.panelDoorRefusal(serverSetting),   // B-d7c4: the door handed in, as server.js hands it (the engine never requires usage-routes)
-    getQuotaProbe: () => { const real = probe || (u && u.refreshViaCliPanel); if (!real) return null; const f = (k) => { asks.push(k); return real(k); }; if (typeof real.refusal === 'function') f.refusal = real.refusal; return f; },
+    getQuotaProbe: () => { if (noReader) return null; const real = probe || (u && u.refreshViaCliPanel); if (!real) return null; const f = (k) => { asks.push(k); return real(k); }; if (typeof real.refusal === 'function') f.refusal = real.refusal; return f; },
     getSessionMetaStore: () => null,
   });
   const realServeFail = app.locals.noteMemberServeFailure;
@@ -593,7 +593,7 @@ console.log('— ⑥ r5806: a read nobody pressed — one ladder an account, a h
   };
   const f = await fifty(engMod);
   if (f) { ok(f.starts === 1, `L2: fifty conversations stopped at one wall with no reset known ⇒ ${f.starts} read for the account's first rung (one ladder an account)`, f.starts); stopTimers(f.w); }
-  const m2 = MC.load('src/server/usage-pool-engine.js', anchored(anchored(EN, "  let L = _ladders.get(target);\n  if (L && (L.timer || L.gaveUp || L.reading)) {", `  ${PLANT('H2')} let L = null;   // RED CONTROL: a ladder a conversation (the release)\n  if (L && (L.timer || L.gaveUp || L.reading)) {`, 'one ladder a conversation'),
+  const m2 = MC.load('src/server/usage-pool-engine.js', anchored(anchored(EN, "  let L = ladderOf(target);\n  if (L && (L.timer || L.gaveUp || L.reading)) {", `  ${PLANT('H2')} let L = null;   // RED CONTROL: a ladder a conversation (the release)\n  if (L && (L.timer || L.gaveUp || L.reading)) {`, 'one ladder a conversation'),
     "  if (!L || L.gaveUp || L.reading) return;", "  if (!L || L.gaveUp) return;   /* RED CONTROL: each conversation's rung reads */", 'each rung reads'), 'h2');
   plantReset('H2'); const f2 = await fifty(m2);
   if (!f2 || !plantRead('H2')) skip('RED CONTROL L2 (a ladder a conversation): its plant was never read — not judged');
@@ -613,7 +613,7 @@ console.log('— ⑥ r5806: a read nobody pressed — one ladder an account, a h
   };
   const r3 = await restart(engMod);
   if (r3) { ok(r3.before === 1 && r3.after === 1, `L3: a restart inside the floor (its stamp on disk) ⇒ no read (${r3.before} before, ${r3.after} after)`, r3); stopTimers(r3.w); }
-  const m3 = MC.load('src/server/usage-pool-engine.js', anchored(EN, "  const door = personAsked ? { ok: true } : unpressedReadDoor(target, { road: 'gate', id: session && session._webuiId });", `  const door = { ok: true }; ${PLANT('H3')}   // RED CONTROL: the floor in memory only (the release)`, 'the floor in memory'), 'h3');
+  const m3 = MC.load('src/server/usage-pool-engine.js', anchored(EN, "  const door = personAsked ? { ok: true } : unpressedReadDoor(target, { road: 'gate', id: session && session._webuiId, session, tick });", `  const door = { ok: true }; ${PLANT('H3')}   // RED CONTROL: the floor in memory only (the release)`, 'the floor in memory'), 'h3');
   plantReset('H3'); const r3r = await restart(m3);
   if (!r3r || !plantRead('H3')) skip('RED CONTROL L3 (the floor in memory only): its plant was never read — not judged');
   else { ok(r3r.after === r3r.before + 1, `RED L3: the floor in memory only — a restart adds a read (${r3r.before} → ${r3r.after})`, r3r); stopTimers(r3r.w); }
@@ -744,6 +744,80 @@ console.log('— ⑥ r5806: a read nobody pressed — one ladder an account, a h
   plantReset('H8'); const p1r = await pressAll(a1);
   if (!p1r || !plantRead('H8')) skip('RED CONTROL (1) (the press gated as nobody\'s): its plant was never read — not judged');
   else { ok(p1r.stamp !== null, `RED (1): at b7876fbd3 the bulk resume gates the press as nobody's — its read stamps the account's unpressed floor (${p1r.stamp})`, { stamp: p1r.stamp }); stopTimers(p1r.w); }
+}
+
+
+// ── ⑥b THE LADDER-STATE FOLLOW (r5957 / r6022 / r6130): a stamp the tick's bound refuses, no reader no stamp, the read's bound, the
+// give-up's count, and the ladder resumed after a restart — each leg counts the usage door's asks; each RED an anchored copy on its plant
+console.log('— ⑥b the ladder-state follow: one bound a tick, no reader no stamp, a read that never answers, the ladder across a restart');
+{
+  const EN = read('src/server/usage-pool-engine.js'), MC = mutantCopies('usage-reads-off-ladder-state', REPO);
+  const settle = (ms = 40) => new Promise((r) => setTimeout(r, ms));
+  const deadProbe = Object.assign(async () => false, { refusal: () => null });
+  const SWr = require(path.join(REPO, 'src/store-writer.js')).storeWriter();
+  const stampOf = (w) => { try { const raw = JSON.parse(fs.readFileSync(path.join(w.dataDir, 'auto-resume.json'), 'utf8')); return raw && raw.reads ? raw.reads[w.M] || null : null; } catch { return null; } };
+  // (a) r6130: A STAMP THE TICK's BOUND REFUSES ⇒ NO READ, and the gate asks again next tick (no veto, no re-arm)
+  { const w = world({ realAr: true, probe: deadProbe }); if (w) { const q = quiet(); let v = null, asks = null, arms0 = null, arms1 = null;
+      try { const s = w.mkSession('s-dl', { _autoResume: true }); arms0 = w.arms.length; v = await w.eng.beforeAutoResumeFire('s-dl', s, { tick: { bound: 1000, held: 1000, left: { stamp: 0, record: 0 } } }); await settle(); asks = w.asks.length; arms1 = w.arms.length; } finally { q.done(); }
+      ok(v === false && asks === 0 && stampOf(w) === null && arms1 === arms0, `(a) r6130 / r6226: a stamp asked when the tick's fires have held its whole bound lands nothing and starts no read (${asks} asked, no stamp); the gate answers «not now» with no re-arm (the next tick asks again)`, { v, asks, stamp: stampOf(w), arms: arms1 - arms0 }); stopTimers(w); } }
+  // (b) r6130: NO READER, NO STAMP — no reader wired for the account's road: the gate stamps nothing and reads nothing
+  const noReaderRun = async (engine) => { const w = world({ realAr: true, engine, noReader: true }); if (!w) return null; const q = quiet();
+    try { const s = w.mkSession('s-nr', { _autoResume: true }); await w.eng.beforeAutoResumeFire('s-nr', s); await settle(); return { stamp: stampOf(w), w }; } finally { q.done(); } };
+  const nr = await noReaderRun(engMod);
+  if (nr) { ok(nr.stamp === null, '(b) r6130: no reader wired for the account\'s road — the gate\'s door stamps NOTHING (auto-resume.json carries no stamp: no floor taken for a read that cannot start)', nr.stamp); stopTimers(nr.w); }
+  const mNR = MC.load('src/server/usage-pool-engine.js', anchored(EN, "  if (!quotaReaderWired(target, session)) return { ok: false, why: 'no-reader' };", `  ${PLANT('LS1')}   // RED CONTROL: the door stamps before it knows a reader`, 'no reader check'), 'ls1');
+  plantReset('LS1'); const nrr = await noReaderRun(mNR);
+  if (!nrr || !plantRead('LS1')) skip('RED CONTROL (b) (the door stamps before it knows a reader): its plant was never read — not judged');
+  else { ok(nrr.stamp !== null, `RED (b): a door that stamps before it knows a reader takes the account's floor for a read that never starts (${nrr.stamp})`, nrr.stamp); stopTimers(nrr.w); }
+  // (c) THE READ's BOUND (the page's V2): a rung whose read never answers is let go after its bound — the mark clears, the ladder moves on
+  const neverRun = async (engine) => { const never = Object.assign(() => new Promise(() => { }), { refusal: () => null }); const w = world({ engine, probe: never }); if (!w) return null; const q = quiet();
+    try { const s = w.mkSession('s-nv', { _autoResume: true }); w.eng._ladderReadBound && w.eng._ladderReadBound(60); w.eng._scheduleWallProbe(s, w.P, null, 1); const L = w.eng._ladderOf(w.M); clearTimeout(L.timer); L.timer = null;
+      const p = w.eng._ladderRung(w.M); await Promise.race([p, settle(400)]); const L2 = w.eng._ladderOf(w.M); return { reading: !!(L2 && L2.reading), rung: L2 ? L2.rung : null, w }; } finally { w.eng._ladderReadBound && w.eng._ladderReadBound(0); q.done(); } };
+  const nv = await neverRun(engMod);
+  if (nv) { ok(!nv.reading && nv.rung === 2, `(c) a rung whose read never answers is let go after its bound: the reading mark cleared, the ladder at its next rung (${nv.rung})`, { reading: nv.reading, rung: nv.rung }); stopTimers(nv.w); }
+  // (d) THE GIVE-UP COUNTS READS, never rungs (the page's V6): a ladder started at rung 1 by a gate reads 3 times, says «after 3 probes»
+  { const w = world({ probe: deadProbe }); if (w) { const lines = [], o = console.log, ow = console.warn; console.log = (...a) => lines.push(a.join(' ')); console.warn = () => { };
+      try { const s = w.mkSession('s-gw', { _autoResume: true }); w.eng._scheduleWallProbe(s, w.P, null, 1);
+        for (let i = 0; i < 3; i++) { const L = w.eng._ladderOf(w.M); if (!L || L.gaveUp) break; clearTimeout(L.timer); L.timer = null; await w.eng._ladderRung(w.M); await settle(); }
+      } finally { console.log = o; console.warn = ow; }
+      const said = lines.find((l) => /s-gw: no reset time after \d+ probes/.test(l)) || '';
+      ok(/after 3 probes/.test(said), `(d) the give-up counts the reads asked: a ladder from rung 1 read 3 times says «${(said.match(/after \d+ probes/) || [''])[0]}»`, said); stopTimers(w); } }
+  // (e) THE LADDER ACROSS A RESTART (r5957): rung 1 read; the hub restarts (its memory gone, auto-resume read again from disk); the gate
+  // of the ladder's own conversation reads NOTHING and the ladder is RESUMED at rung 2 (never rung 1 again)
+  const restartRun = async (engine) => { const w = world({ realAr: true, engine, probe: deadProbe }); if (!w) return null; const q = quiet();
+    const realNow = Date.now; let t = realNow(); Date.now = () => t;   // the gate comes after the read's floor (60 s): only the ladder can hold it
+    try { const s = w.mkSession('s-rs', { _autoResume: true }); w.eng._scheduleWallProbe(s, w.P, null, 1); const L = w.eng._ladderOf(w.M); clearTimeout(L.timer); L.timer = null; await w.eng._ladderRung(w.M); await settle();
+      const before = w.asks.length; require(path.join(REPO, 'src/store-writer.js')).storeWriter().flushSync([path.join(w.dataDir, 'auto-resume.json')]);
+      w.eng._forgetLadders(); w.restartAr(); w.eng._forgetPreFireFloor?.(); t += 2 * 60e3;
+      await w.eng.beforeAutoResumeFire('s-rs', s); await settle();
+      const L2 = w.eng._ladderOf(w.M); return { gateReads: w.asks.length - before, resumed: !!(L2 && L2.resumed), rung: L2 ? L2.rung : null, w }; } finally { Date.now = realNow; q.done(); } };
+  const rs = await restartRun(engMod);
+  if (rs) { ok(rs.gateReads === 0 && rs.resumed && rs.rung === 2, `(e) across a restart the ladder resumes at its rung (${rs.rung}), and its own conversation's gate reads nothing (${rs.gateReads}) — never rung 1 again`, { gateReads: rs.gateReads, resumed: rs.resumed, rung: rs.rung }); stopTimers(rs.w); }
+  const mRS = MC.load('src/server/usage-pool-engine.js', anchored(EN, "  if (!st || !Array.isArray(st.ids)) return null;", `  ${PLANT('LS2')} return null;   // RED CONTROL: the ladder in memory only (the release)`, 'memory only'), 'ls2');
+  plantReset('LS2'); const rsr = await restartRun(mRS);
+  if (!rsr || !plantRead('LS2')) skip('RED CONTROL (e) (the ladder in memory only): its plant was never read — not judged');
+  else { ok(rsr.gateReads === 1 && !rsr.resumed, `RED (e): with the ladder in memory only a restart reads again (${rsr.gateReads}) and starts a new ladder — about one read every 32 min for a hub restarted that often`, { gateReads: rsr.gateReads, rung: rsr.rung }); stopTimers(rsr.w); }
+  // (f) AFTER THE GIVE-UP, ACROSS A RESTART: the given-up ladder resumes given up — its conversation's gate reads nothing
+  { const w = world({ realAr: true, probe: deadProbe }); if (w) { const q = quiet(); let reads = null;
+      try { const s = w.mkSession('s-rg', { _autoResume: true }); w.eng._scheduleWallProbe(s, w.P, null, 4); require(path.join(REPO, 'src/store-writer.js')).storeWriter().flushSync([path.join(w.dataDir, 'auto-resume.json')]);
+        w.eng._forgetLadders(); w.restartAr(); w.eng._forgetPreFireFloor?.(); const b = w.asks.length; await w.eng.beforeAutoResumeFire('s-rg', s); await settle(); reads = w.asks.length - b; } finally { q.done(); }
+      ok(reads === 0, `(f) a given-up ladder resumes given up after a restart: its own conversation's gate reads nothing (${reads})`, reads); stopTimers(w); } }
+  // (g) r6279 (1): A RESTART WHILE A RUNG's READ IS OUT — at the read's start the ladder is saved as it WILL stand if the read changes
+  // nothing (the next rung at its time): the resumed ladder reads no sooner than that rung would have; its conversation's gate reads nothing
+  const midReadRun = async (engine) => { const never = Object.assign(() => new Promise(() => { }), { refusal: () => null }); const w = world({ realAr: true, engine, probe: never }); if (!w) return null; const q = quiet();
+    const realNow = Date.now; let t = realNow(); Date.now = () => t;
+    try { const s = w.mkSession('s-mr', { _autoResume: true }); w.eng._scheduleWallProbe(s, w.P, null, 1); const L = w.eng._ladderOf(w.M); clearTimeout(L.timer); L.timer = null;
+      t = L.nextAt || t; const t0 = t, a0 = w.asks.length; w.eng._ladderRung(w.M); await settle(); const started = w.asks.length - a0;   // rung 1 at its own time; its read never answers
+      require(path.join(REPO, 'src/store-writer.js')).storeWriter().flushSync([path.join(w.dataDir, 'auto-resume.json')]);
+      w.eng._forgetLadders(); w.restartAr(); w.eng._forgetPreFireFloor?.(); t += 61e3;   // the hub restarts while the read is out
+      const before = w.asks.length; await w.eng.beforeAutoResumeFire('s-mr', s); await settle();
+      const L2 = w.eng._ladderOf(w.M); return { started, gateReads: w.asks.length - before, resumed: !!(L2 && L2.resumed), rung: L2 ? L2.rung : null, readIn: L2 ? L2.nextAt - t : null, sinceRead: L2 ? L2.nextAt - t0 : null, w }; } finally { Date.now = realNow; q.done(); } };
+  const mr = await midReadRun(engMod);
+  if (mr) { ok(mr.started === 1 && mr.gateReads === 0 && mr.resumed && mr.rung === 2 && mr.sinceRead >= 3600e3, `(g) r6279: a restart while rung 1's read is out resumes the ladder at rung 2, its read ${Math.round(mr.sinceRead / 60e3)} min after the one that was out (never sooner than rung 2 would have), and its own conversation's gate reads nothing (${mr.gateReads})`, { started: mr.started, gateReads: mr.gateReads, rung: mr.rung, readIn: mr.readIn, sinceRead: mr.sinceRead }); stopTimers(mr.w); }
+  const mMR = MC.load('src/server/usage-pool-engine.js', anchored(EN, "  { const nx = L.rung + 1; L.after = nx < WALL_PROBE_BACKOFF.length ? { rung: nx, nextAt: L.readAt + ladderReadBoundMs + WALL_PROBE_BACKOFF[nx] } : { gaveUp: true }; }", `  ${PLANT('LS3')}   // RED CONTROL: the rung's own past time saved at the read's start (the tip b1efb2c31)`, 'the read start saves the current rung'), 'ls3');
+  plantReset('LS3'); const mrr = await midReadRun(mMR);
+  if (!mrr || !plantRead('LS3')) skip('RED CONTROL (g) (the read start saves the current rung): its plant was never read — not judged');
+  else { ok(mrr.rung === 1 && mrr.readIn <= 60e3, `RED (g): saved with the rung's own past time, a restart while its read is out reads the SAME rung again ${Math.round(mrr.readIn / 1e3)} s after the boot`, { rung: mrr.rung, readIn: mrr.readIn }); stopTimers(mrr.w); }
 }
 
 
@@ -909,6 +983,5 @@ console.log('— ⑦ r5879: no read before a continue onto an account that canno
   if (!Gr || !plantRead('T6')) skip('RED CONTROL (g) (f05ad846b: a stored reason outlives an allowing status): its plant was never read — not judged');
   else { ok(Gr.atGate === 0, `RED (g): at f05ad846b the old «disabled» looks young after the allowing event — the continue goes blind onto an account that bills (${Gr.atGate} reads)`, Gr.atGate); stopTimers(Gr.w); }
 }
-
 console.log(fail ? `${fail} FAILED (${pass} passed${skipped ? `, ${skipped} SKIPPED` : ''})` : skipped ? `${pass} passed, ${skipped} SKIPPED (named above) — not ALL PASS` : `ALL PASS (${pass})`);
 process.exit(fail ? 1 : 0);

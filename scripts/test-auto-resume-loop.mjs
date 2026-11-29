@@ -105,7 +105,7 @@ ok('PAIR: a run of test-new-member-wake is holding, every patched copy it made s
  *  the engine a wrapper that drops `noteRecovered`'s third argument is exactly
  *  the pre-round-4 call (`noteRecovered(id, why)` — no classification) with
  *  everything else, including both real producers, unchanged. */
-function mkWorld({ dir = null, healthy = true, ignoreWorkedFlag = false, arModule = null, engModule = null } = {}) {
+function mkWorld({ dir = null, healthy = true, ignoreWorkedFlag = false, arModule = null, engModule = null, quotaProbe = null } = {}) {
   const root = dir || fs.mkdtempSync(path.join(os.tmpdir(), 'vs-arloop-'));
   if (!dir) cleanup.push(root);
   const dataDir = path.join(root, 'data');
@@ -152,7 +152,7 @@ function mkWorld({ dir = null, healthy = true, ignoreWorkedFlag = false, arModul
     wss: { clients: new Set() }, WS_OPEN: 1, broadcastToSession() { }, serverNotice: (k, t) => notices.push(t),
     serverSetting: () => undefined, getAccounts: () => am, getHosts: () => null, getUsageHistory: () => null,
     recordUsageAttribution() { }, adapterRegistry: { get() { return null; } },
-    getAutoResume: () => arSeenByEngine, getQuotaProbe: () => null,
+    getAutoResume: () => arSeenByEngine, getQuotaProbe: () => quotaProbe,   // the ladder-state follow: no reader, no stamp — a scene that needs the gate's stamp wires one
   });
   const SID = 'sess-4-1788764794641', CID = 'cid-4';
   const session = { backend: 'claude', mode: 'chat', host: null, _webuiId: SID, claudeSessionId: CID, _accountId: P, _autoResume: true, _servedModel: 'claude-fable-5', _servedModelAt: Date.now(), pty: { write() { } }, name: 'work' };
@@ -1195,14 +1195,16 @@ const fireRecorded = async (ar, sid, ms = 5000) => { const t0 = Date.now(); whil
 {
   // r6018 PLACEMENT, at will (never load): a 60 ms stall PLACED in the store writer's synchronous flush — the fire's gate lands the
   // unpressed-read stamp through it before the fire's record lands (through it too). The OLD fixed 30 ms wait reads BEFORE the record:
-  // the proof's first-try red, formed every run (witness: the stall was hit). Waiting FOR the record holds, and the leg then passes
+  // the proof's first-try red, formed every run (witness: the stall was hit). Waiting FOR the record holds, and the leg then passes.
+  // THE STAMP NEEDS A READER (the ladder-state follow: no reader, no stamp): this world wires a quota reader that answers nothing new,
+  // so the gate lands its stamp through the placed flush before the fire's record — the release's own premise of this placement
   const SWm = require(path.join(REPO, 'src/store-writer.js')).storeWriter();
   const origFlush = SWm.flushSync, sab = new Int32Array(new SharedArrayBuffer(4));
   let stalls = 0;
   SWm.flushSync = function (...a) { stalls++; Atomics.wait(sab, 0, 0, 60); return origFlush.apply(this, a); };
   let early = null, landed = false, remembered = false, cleared = false;
   try {
-    const w = mkWorld();
+    const w = mkWorld({ quotaProbe: async () => false });
     w.ar.armIfEnabled(w.SID, w.session, Date.now() + 60000, 'usage limit');
     w.ar.fireNow(w.SID, 'pool switched');
     await new Promise((r) => setTimeout(r, 30));   // the OLD wait, kept here only as the placement's own read
