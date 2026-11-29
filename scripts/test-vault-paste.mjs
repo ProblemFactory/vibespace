@@ -1190,9 +1190,15 @@ console.log('⑧b2 «Replace file…» (主开发 r5048): new bytes under the SA
   const VF = require(path.join(REPO, 'src/vault-file.js'));
   const pem = (n) => Buffer.from('-----BEGIN CERTIFICATE-----\n' + crypto.randomBytes(n).toString('base64') + '\n-----END CERTIFICATE-----\n');   // built at run time
   const VFSm = require(path.join(REPO, 'src/server/vault-files.js')), realC = VFSm.create;
-  let hold = {};
-  VFSm.create = (o) => { const st = realC(o); return { ...st, write: async (...a) => { const r = await st.write(...a); if (hold.write) await hold.write; return r; }, shred: async (...a) => { if (hold.shred) await hold.shred; return st.shred(...a); } }; };
+  // r6079 (lane bl-vault, the kit's rare-race list): the write's HOLD is the one in force when the write BEGINS (read at its call, never
+  // after the real write — the leg's «death» sets `hold = {}` and a slow folder sync then let the write through: the closed instance
+  // shredded the file it had landed, «never neither» red 1 in 68); `reached` counts the writes that reached their hold — the fact the
+  // crash leg waits on. `oldForm` is the leg as it read before (the hold read AFTER the write), its red placed at will below
+  let hold = {}, reached = 0, oldForm = false, stallSync = null;
+  VFSm.create = (o) => { const st = realC(o); return { ...st, write: async (...a) => { const h = hold.write; const r = await st.write(...a); const hh = oldForm ? hold.write : h; if (hh) { reached++; await hh; } return r; }, shred: async (...a) => { if (hold.shred) await hold.shred; return st.shred(...a); } }; };
   const never = () => new Promise(() => {});
+  const open0 = fs.promises.open;
+  fs.promises.open = async (q, ...a) => { if (stallSync && String(q) === stallSync.dir && a[0] === 'r') await stallSync.gate; return open0.call(fs.promises, q, ...a); };   // r6079: the placed stall's seam (src/server/vault-files.js syncs its folder through fs.promises.open(DIR, 'r'))
   const placeOf = async (E = VE, logTo = log) => {
     const dataDir = path.join(ROOT, `r5048-${crypto.randomBytes(3).toString('hex')}`); fs.mkdirSync(dataDir, { recursive: true });
     const vault = E.create({ dataDir, kdf: { N: 1024, r: 8, p: 1 }, log: logTo, idleTimer: false, bcast: () => {} });
@@ -1239,14 +1245,26 @@ console.log('⑧b2 «Replace file…» (主开发 r5048): new bytes under the SA
     const big = await p2.replaceFile(a2.entry.slice(8), { filename: 'x.pem', bytes: Buffer.alloc(VF.FILE_MAX + 1, 7) });
     ok(!big.ok && !P2.vault.fileOf(a2.entry), 'red control: «a door that drops first and puts after» — a refused replace leaves NEITHER file (the old one gone)', big.code);
     // CRASH (i): the new file landed, the record not written — the next start KEEPS it and says it; the old one opens
-    const crashLanded = async (E) => {
+    const waitFor = async (fact, what) => { for (let n = 0; n < 400; n++) { if (fact()) return true; await new Promise((res) => setTimeout(res, 5)); } console.log(`  harness: «${what}» not seen within 400 turns of 5 ms`); return false; };
+    const crashLanded = async (E, { form = 'fact', stall = false } = {}) => {
       const said = [], cap = { log: () => {}, warn: (m) => said.push(String(m)), error: () => {} };
       const P = await placeOf(E, cap); const ax = await P.paste.addFile({ label: 'Chain', filename: 'c.pem', bytes: OLD }); await P.vault.filesSettled();
-      const before = sealedIn(P.dataDir);
+      const before = sealedIn(P.dataDir), r0 = reached;
+      let release = null;
+      if (stall) stallSync = { dir: path.join(P.dataDir, VF.FILE_DIR), gate: new Promise((res) => { release = res; }) };   // PLACED: the write's folder sync held — the window between the new name and the write's end
+      oldForm = form === 'name';
       hold = { write: never() }; P.paste.replaceFile(ax.entry.slice(8), { filename: 'c2.pem', bytes: NEW });   // its write lands and holds: then the process «dies»
-      for (let n = 0; n < 400 && sealedIn(P.dataDir).length === before.length; n++) await new Promise((res) => setTimeout(res, 5));
+      await waitFor(() => sealedIn(P.dataDir).length > before.length, 'the new file\'s name');
       const landed = sealedIn(P.dataDir).filter((x) => !before.includes(x));
-      hold = {}; P.vault.close();
+      if (form === 'name') {   // the leg as it read before: «dies» at the NAME — inside the window when the sync is slow
+        hold = {}; P.vault.close(); if (release) release();
+        if (stall) await waitFor(() => !landed.length || !sealedIn(P.dataDir).includes(landed[0]), 'the closed instance\'s shred of the file its write could not record');
+      } else {   // THE FACT: the write REACHED its hold (renamed, the folder synced, holding) — only then the «death»
+        if (release) release();
+        await waitFor(() => reached > r0, 'the write reached its hold');
+        hold = {}; P.vault.close();
+      }
+      stallSync = null; oldForm = false;
       const v2 = E.create({ dataDir: P.dataDir, kdf: { N: 1024, r: 8, p: 1 }, log: cap, idleTimer: false, bcast: () => {} });
       await v2.unlock(PW); await v2.filesSettled();
       const o = await v2.fileOpen(ax.entry); const old = !!(o.ok && o.bytes.equals(OLD)); if (o.bytes) o.bytes.fill(0);
@@ -1256,6 +1274,13 @@ console.log('⑧b2 «Replace file…» (主开发 r5048): new bytes under the SA
     };
     const ci = await crashLanded(VE);
     ok(ci.landed === 1 && ci.old && ci.kept && ci.said === 1, 'CRASH (i) after the new file lands, before the record write: the record names the OLD file — it opens; the new one is KEPT and said (files_unnamed), never neither', ci);
+    // r6079 THE WINDOW PLACED AT WILL: the write's folder sync held (a stall, never load) — the leg waits for the write to REACH its hold,
+    // and the scene holds; RED: the leg as it read before (dies at the new NAME, the hold read after the write) — the closed instance
+    // shreds the file it landed: «neither», as the kit read it under load
+    const cis = await crashLanded(VE, { stall: true });
+    ok(cis.landed === 1 && cis.old && cis.kept && cis.said === 1, 'r6079: with the write\'s folder sync HELD (placed), the crash leg still dies only once the write reached its hold — the new file KEPT and said, the old one opens', cis);
+    const cio = await crashLanded(VE, { stall: true, form: 'name' });
+    ok(cio.landed === 1 && cio.old && !cio.kept, 'RED (the leg as it read before, on the placed stall): it «died» at the new name inside the window — the closed instance shredded the file it landed (kept false)', cio);
     const releaseForm = mutant('src/server/vault-engine.js', '    const r = await files.sweep(fileLive, { dropped: fileDropped });', '    const r = await files.sweep(fileLive, { dropped: (id) => !fileLive(id) });');
     const cir = await crashLanded(releaseForm);
     ok(cir.landed === 1 && !cir.kept, 'red control: «the release-form sweep» shreds the landed file the record does not name (r4625\'s law broken)', cir);
@@ -1273,7 +1298,7 @@ console.log('⑧b2 «Replace file…» (主开发 r5048): new bytes under the SA
       ok(rr.ok && stillThere && !sealedIn(P.dataDir).includes(`${oldId}.vfile`) && isNew, 'CRASH (ii) after the record write, before the old file\'s shred: the next start shreds what the record lists dropped; the entry opens the NEW file', { stillThere, isNew });
       v2.close();
     }
-  } finally { VFSm.create = realC; hold = {}; }
+  } finally { VFSm.create = realC; hold = {}; fs.promises.open = open0; stallSync = null; oldForm = false; }
   // THE ROUTE: a person's page only (a bearer ⇒ 403 human_only, no byte back); a person ⇒ 200, the same entry
   const B1 = pem(90), B2 = pem(140);
   const add = await S.hit('/api/vault/files', { body: { filename: 'route.pem', bytes: B1.toString('base64'), size: B1.length } });
