@@ -263,6 +263,34 @@ fs.rmSync(dir, { recursive: true, force: true });
   captureRateLimitEvent({ cacheDir: dir9, key: 'sub-Z', identityIds: ['sub-Z'], ev: allow, now: 3000 });
   const c9b = JSON.parse(fs.readFileSync(path.join(dir9, 'sub-Z.json'), 'utf8'));
   const modeB = require(path.join(REPO, 'src/spend-authorizer.js')).overageState(c9b).mode;
+  // r6104 (2): THE CLEAR REACHES THE SIBLING RECORDS of the same account (the capture writes one merged record to every sibling)
+  { const dS = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-rle-s-'));
+    try {
+    fs.writeFileSync(path.join(dS, 'sub-S2.json'), JSON.stringify({ fetchedAt: 500, fiveHour: { utilization: 0.1 } }));   // the sibling's own record (a capture never creates one)
+    captureRateLimitEvent({ cacheDir: dS, key: 'sub-S', identityIds: ['sub-S', 'sub-S2'], ev: full, now: 1000 });
+    captureRateLimitEvent({ cacheDir: dS, key: 'sub-S', identityIds: ['sub-S', 'sub-S2'], ev: allow, now: 3000 });
+    const rd = (k) => JSON.parse(fs.readFileSync(path.join(dS, k + '.json'), 'utf8')).overage || {};
+    const a = rd('sub-S'), b2 = rd('sub-S2');
+    ok(!a.disabledReason && !a.statusAt && !b2.disabledReason && !b2.statusAt && b2.status === 'allowed', 'r6104: the clear of a younger allowing status reaches the SIBLING record of the same account too', JSON.stringify({ a, b2 }));
+    } finally { try { fs.rmSync(dS, { recursive: true, force: true }); } catch { } } }
+  // r6104 (1): A FIELD THERE BUT EMPTY STATES NOTHING — an empty reason does not stamp, an empty status does not clear (nor overwrite)
+  { const dE = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-rle-e-'));
+    try {
+    captureRateLimitEvent({ cacheDir: dE, key: 'sub-E', identityIds: ['sub-E'], ev: full, now: 1000 });
+    const empty = parseRateLimitEvent({ type: 'rate_limit_event', rate_limit_info: { status: 'allowed', rateLimitType: 'five_hour', used_percentage: 12, isUsingOverage: false } });
+    captureRateLimitEvent({ cacheDir: dE, key: 'sub-E', identityIds: ['sub-E'], ev: { ...empty, overage: { ...(empty.overage || {}), status: '', disabledReason: '' } }, now: 2000 });
+    const e = JSON.parse(fs.readFileSync(path.join(dE, 'sub-E.json'), 'utf8')).overage || {};
+    ok(e.status === 'rejected' && e.disabledReason === 'org_level_disabled_until' && e.statusAt === 1000, 'r6104: an EMPTY status and an EMPTY reason state nothing — no clear, no overwrite, no new stamp (the stored «rejected» and its time stand)', JSON.stringify(e));
+    } finally { try { fs.rmSync(dE, { recursive: true, force: true }); } catch { } } }
+  // r6104 (2): an ALLOWING status stated TOGETHER WITH a reason keeps the reason (the judgment then keeps its read: the status is not the refusing one)
+  { const dR = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-rle-r-'));
+    try {
+    captureRateLimitEvent({ cacheDir: dR, key: 'sub-R', identityIds: ['sub-R'], ev: full, now: 1000 });
+    const both = parseRateLimitEvent({ type: 'rate_limit_event', rate_limit_info: { status: 'allowed', rateLimitType: 'five_hour', used_percentage: 12, overageStatus: 'allowed', overageDisabledReason: 'out_of_credits', isUsingOverage: false } });
+    captureRateLimitEvent({ cacheDir: dR, key: 'sub-R', identityIds: ['sub-R'], ev: both, now: 2000 });
+    const r = JSON.parse(fs.readFileSync(path.join(dR, 'sub-R.json'), 'utf8')).overage || {};
+    ok(r.status === 'allowed' && r.disabledReason === 'out_of_credits', 'r6104: an allowing status stated with a reason keeps the reason', JSON.stringify(r));
+    } finally { try { fs.rmSync(dR, { recursive: true, force: true }); } catch { } } }
   ok(c9b.overage.status === 'allowed' && !c9b.overage.disabledReason && !c9b.overage.statusAt && modeB === 'allowed', `r6072 M1: a younger ALLOWING status with no reason clears the stored reason and its stamp — the record reads «${modeB}», never «disabled» (the pool's words, the press's, the pin's)`, JSON.stringify(c9b.overage));
   try { fs.rmSync(dir9, { recursive: true, force: true }); } catch { }
 }

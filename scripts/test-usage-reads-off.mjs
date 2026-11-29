@@ -692,7 +692,6 @@ console.log('— ⑥ r5806: a read nobody pressed — one ladder an account, a h
 console.log('— ⑦ r5879: no read before a continue onto an account that cannot bill (a fact as young as the wall)');
 {
   const EN = read('src/server/usage-pool-engine.js'), MC = mutantCopies('usage-reads-off-r5879', REPO);
-  const settle = (ms = 40) => new Promise((r) => setTimeout(r, ms));
   const deadProbe = Object.assign(async () => false, { refusal: () => null });
   const DISABLED = { overageStatus: 'rejected', overageDisabledReason: 'org_level_disabled', isUsingOverage: false };
   // r6072 (3): every wait of ⑦ waits FOR its fact, bounded (no fixed sleep)
@@ -828,6 +827,12 @@ console.log('— ⑦ r5879: no read before a continue onto an account that canno
   plantReset('T8'); const Lr = await twoPool(mL);
   if (!Lr || !plantRead('T8')) skip('RED CONTROL (l) (the member before the switch judged): its plant was never read — not judged');
   else { ok(Lr.atGate === 0, `RED (l): judging the member before the switch, the continue onto a member that can be charged goes with no read (${Lr.atGate})`, Lr.atGate); stopTimers(Lr.w); }
+  // (m) r6104 (2): a hub start loads a record with a stored EMPTY reason and a stamp — it reads as nothing: no skip (one read), never «disabled»
+  const Mx = await tryScene(engMod, { plantOverage: { disabledReason: '', statusAt: Date.now(), inUse: false } });
+  if (Mx) { ok(Mx.atGate === 1 && Mx.mode !== 'disabled', `(m) a stored EMPTY reason with a stamp reads as nothing: ${Mx.atGate} read before the continue, the record «${Mx.mode}» (never «disabled»)`, { atGate: Mx.atGate, mode: Mx.mode }); stopTimers(Mx.w); }
+  // (n) r6104 (2): an event stating an ALLOWING status TOGETHER WITH a reason keeps the reason — and the read (the stated status is not the refusing one)
+  const Nx = await tryScene(engMod, { wallOverage: DISABLED, afterWall: { overageStatus: 'allowed', overageDisabledReason: 'org_level_disabled', isUsingOverage: false } });
+  if (Nx) { ok(Nx.atGate === 1, `(n) an allowing status stated with a reason keeps the reason and keeps the read (${Nx.atGate})`, { atGate: Nx.atGate, mode: Nx.mode }); stopTimers(Nx.w); }
   // (g) r6072 M1: «CANNOT BILL» IS WHAT THE YOUNGEST STATEMENT SAYS — the wall states «disabled»; after it the person switches paid usage on
   // (an event states an ALLOWING status, no reason): ONE read before the continue, and the record reads «allowed», never «disabled»
   const G = await tryScene(engMod, { wallOverage: DISABLED, afterWall: { overageStatus: 'allowed', isUsingOverage: false } });
@@ -835,7 +840,7 @@ console.log('— ⑦ r5879: no read before a continue onto an account that canno
   // its RED is f05ad846b: the capture that stamped any status and kept a stored reason, and the gate with no status check — a CLOSED WORLD
   // of two copies (the engine requires the old capture by its path)
   const RL = read('src/rate-limit-capture.js');
-  const rlcOld = MC.write('src/rate-limit-capture.js', anchored(RL, "      if (stSt !== undefined && stSt !== 'rejected') { if (stRe === undefined) o.disabledReason = null; o.statusAt = null; }\n      else if (stSt === 'rejected' || stRe !== undefined) o.statusAt = now;",
+  const rlcOld = MC.write('src/rate-limit-capture.js', anchored(RL, "      if (says(stSt) && stSt !== 'rejected') { if (!says(stRe)) o.disabledReason = null; o.statusAt = null; }\n      else if (stSt === 'rejected' || says(stRe)) o.statusAt = now;",
     `      ${PLANT('T6')} if (ev.overage.status !== undefined || ev.overage.disabledReason !== undefined) o.statusAt = now;   /* RED CONTROL: f05ad846b's merge */`, 'old merge'), 'rlc-old', { name: 'rlc-old' });
   const mG = MC.load('src/server/usage-pool-engine.js', anchored(anchored(EN, "require('../rate-limit-capture.js')", `require(${JSON.stringify(rlcOld)})`, 'the old capture'),
     "    if (ov && ov.status != null && ov.status !== 'rejected') return false;", "    /* RED CONTROL: f05ad846b's gate — no status check */", 'no status check'), 't6');

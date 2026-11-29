@@ -407,16 +407,18 @@ function captureRateLimitEvent({ cacheDir, key, identityIds, ownIds = null, ev, 
       // undefined, and "no status + inUse:false" is exactly the shape that
       // reads as usage credits ALLOWED (B-ad05, `overageState().mode`).
       const o = { ...(cache.overage || {}) };
-      for (const [k, v] of Object.entries(ev.overage)) if (v !== undefined) o[k] = v;
+      // r6104 (1): a status or a reason that is there but EMPTY (or null) states nothing — it neither overwrites, stamps nor clears
+      const says = (v) => v !== undefined && v !== null && v !== '';
+      for (const [k, v] of Object.entries(ev.overage)) if (v !== undefined && ((k !== 'status' && k !== 'disabledReason') || says(v))) o[k] = v;
       // r5879 (1) / r6072 M1: «CANNOT BILL» IS WHAT THE YOUNGEST STATEMENT ITSELF SAYS. `asOf` re-dates the record at ANY stated field (a
       // status-less event, 39 of 125 in 72 h), so it cannot say when «overage rejected / disabled» was itself stated: `statusAt` is that
       // fact's own time, stamped ONLY by an event that itself states it (the refusing status, or a reason). A stated status that is NOT
       // the refusing one, with no reason, CLEARS a stored disabling reason (paid usage switched on, credits bought) and the stamp — as
       // NULLS: the write path merges a limit's flags over the stored ones, so a deleted key would come back. An event that states
       // neither leaves the record as it is. The engine's skip of the read before a continue reads these (cannotBillSinceWall)
-      const stSt = ev.overage.status, stRe = ev.overage.disabledReason;
-      if (stSt !== undefined && stSt !== 'rejected') { if (stRe === undefined) o.disabledReason = null; o.statusAt = null; }
-      else if (stSt === 'rejected' || stRe !== undefined) o.statusAt = now;
+      const stSt = ev.overage.status, stRe = ev.overage.disabledReason;   // the capture and the judgment (overageState) agree word for word
+      if (says(stSt) && stSt !== 'rejected') { if (!says(stRe)) o.disabledReason = null; o.statusAt = null; }
+      else if (stSt === 'rejected' || says(stRe)) o.statusAt = now;
       cache.overage = { ...o, asOf: now };
     }
     return cache; // primary write path consumes the return value
