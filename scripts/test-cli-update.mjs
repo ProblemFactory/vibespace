@@ -253,7 +253,7 @@ const PAGE = { 'sec-fetch-site': 'same-origin' };
   const noPage = await G.call('POST', '/api/cli-update', { backend: 'codex' }, {});
   G.release(); for (let i = 0; i < 200 && !G.pushed.length; i++) await new Promise((r) => setTimeout(r, 10));
   const link2 = fresh();
-  const relHold = M.load('src/server/cli-update.js', anchored(CU_SRC, "    const { since } = start(backend);\n    res.json({ ok: true, started: true, since });", '    const { p } = start(backend);\n    p.then((a) => res.json(a));', 'the release\'s held answer'), 'hold');
+  const relHold = M.load('src/server/cli-update.js', anchored(CU_SRC, "    start(backend, pr, since);\n    res.json({ ok: true, started: true, since });", '    start(backend, pr, since).p.then((a) => res.json(a));', 'the release\'s held answer'), 'hold');
   const H = routeOf(link2, relHold);
   let heldAnswered = false; const heldP = H.call('POST', '/api/cli-update', { backend: 'codex' }, PAGE).then((a) => { heldAnswered = true; return a; });
   for (let i = 0; i < 20; i++) await new Promise((r) => setImmediate(r));
@@ -261,6 +261,39 @@ const PAGE = { 'sec-fetch-site': 'same-origin' };
   H.release(); const held = await heldP;
   ok(noPage.status === 200 && noPage.started === true && G.st.runs.length === 1 && !answeredBeforeEnd && held.outcome === 'updated',
     'RED CONTROLS (each on its witness): the header check alone lets a call with no page START an install (it ran); the held answer does not answer until the update ends — the two legs above would read red on them', { noPage, answeredBeforeEnd, held: held.outcome });
+}
+
+console.log('— ⑤a THE FOLLOW (主开发 r5907): a refusal answered by the press itself; the name judged before the shell is asked');
+{
+  // (1) a refused update answers the PRESS: no «started», no push, nothing started, no slot left
+  const link = fresh(); const other = path.join(HOME, 'opt', 'codex', 'bin', 'codex'); fs.mkdirSync(path.dirname(other), { recursive: true }); fs.writeFileSync(other, '#!/bin/sh\n', { mode: 0o755 }); fs.rmSync(link); fs.symlinkSync(other, link);
+  const R = routeOf(link);
+  const a = await R.call('POST', '/api/cli-update', { backend: 'codex' }, PAGE);
+  await new Promise((r) => setTimeout(r, 30)); R.release();
+  const st = await R.call('GET', '/api/cli-update', {}, PAGE);
+  ok(a.status === 200 && a.ok === false && a.code === 'not-a-package' && !a.started && R.pushed.length === 0 && R.st.runs.length === 0 && st.running.length === 0,
+    'r5907 (1): a refused update (a copy no npm owns) is answered BY THE PRESS ITSELF — its refusal, never «started», no push after it, nothing started, the slot freed', { a, pushed: R.pushed.length });
+  const relPress = M.load('src/server/cli-update.js', anchored(CU_SRC, "    if (!pr.ok) { running.delete(backend); return res.json(pr); }   // r5907 (1): a refusal is answered by the press itself — no «started», no push\n", '', 'the cure\'s press (started before the plan)'), 'press');
+  const RR = routeOf(link, relPress);
+  const ra = await RR.call('POST', '/api/cli-update', { backend: 'codex' }, PAGE);
+  for (let i = 0; i < 200 && !RR.pushed.length; i++) await new Promise((r) => setTimeout(r, 10));
+  ok(ra.started === true && RR.pushed.length === 1 && RR.pushed[0].answer.ok === false,
+    '…RED CONTROL (the cure\'s press in a copy: «started» before the plan): the same refused copy answers «started» and its refusal arrives later by push — two words, the first untrue; the leg above reads it red', { ra, pushed: RR.pushed.map((m) => m.answer && (m.answer.code || m.answer.outcome)) });
+}
+{
+  // (r5855 (6), r5907): the package's NAME is judged before the shell is asked for anything — a folder named «file:x» with no npm
+  const bad = path.join(HOME, 'odd-prefix'); const d = path.join(bad, 'lib', 'node_modules', 'file:x');
+  fs.rmSync(HOME, { recursive: true, force: true }); fs.mkdirSync(path.join(d, 'bin'), { recursive: true });
+  fs.writeFileSync(path.join(d, 'package.json'), JSON.stringify({ name: 'file:x', version: '1.0.0' }) + '\n'); fs.writeFileSync(path.join(d, 'bin', 'x'), '#!/bin/sh\n', { mode: 0o755 });
+  const link = path.join(HOME, '.local', 'bin', 'codex'); fs.mkdirSync(path.dirname(link), { recursive: true }); fs.symlinkSync(path.join(d, 'bin', 'x'), link);
+  let asked = 0; const shellNpm = async () => { asked++; return '/usr/bin/npm'; };
+  const { door, st } = doorOf(link, { shellNpm });
+  const a = await door.update('codex');
+  const relOrder = M.load('src/server/cli-update.js', anchored(CU_SRC, '    let plan = planUpdate({ known: true, ownUpdate: row.ownUpdate, cmdPath, real, facts });\n', '    if (own && !facts.npmUsable) facts.shellNpm = await shellNpm();\n    let plan = planUpdate({ known: true, ownUpdate: row.ownUpdate, cmdPath, real, facts });\n', 'the cure\'s order (the shell first)'), 'order');
+  let asked2 = 0; const { door: d2 } = doorOf(link, { shellNpm: async () => { asked2++; return '/usr/bin/npm'; } }, relOrder);
+  const a2 = await d2.update('codex');
+  ok(a.code === 'package-name' && asked === 0 && st.runs.length === 0 && a2.code === 'package-name' && asked2 === 1,
+    'the NAME first: a folder named «file:x» is refused by name before the login shell is asked anything (asked 0); RED CONTROL: the cure\'s order in a copy asks the shell first (asked 1)', { a: a.code, asked, asked2 });
 }
 
 console.log('— ⑤b THE ROUND\'S LEGS (r5855): the own updater through the door, an odd path, the shell\'s npm, the egress names, the slot');
@@ -359,7 +392,7 @@ console.log('— ⑥ THE PAGE AND THE WIRING');
   ok(keys.length >= 15 && missing.length === 0, `every sentence of the words has its zh and ja entry (${keys.length})`, missing);
   const btn = ma.slice(ma.indexOf("updBtn.textContent = t('Update');"), ma.indexOf('actions.appendChild(updBtn);'));
   ok(/fetchJson\('\/api\/cli-update', \{ method: 'POST'/.test(btn) && /if \(selectedHost && ownUpdate\) \{/.test(btn) && /run\(`\$\{b\.cliName \|\| b\.key\} \$\{ownUpdate\.join\(' '\)\}`\)/.test(btn) && /\} else if \(selectedHost\) \{[^]*run\(undefined\)/.test(btn)
-      && /if \(r && r\.started\) \{ showToast\(cliUpdateWords\(\{ code: 'started' \}/.test(btn) && /\(doorState\.running \|\| \[\]\)\.includes\(b\.key\)/.test(btn) && !/updateCmd|absCmd\(/.test(btn) && !/updateCmd/.test(ma)
+      && /if \(r && r\.started\) \{ this\._cliUpdatePressed = [^;]+; showToast\(cliUpdateWords\(\{ code: 'started' \}/.test(btn) && /\(doorState\.running \|\| \[\]\)\.includes\(b\.key\)/.test(btn) && !/updateCmd|absCmd\(/.test(btn) && !/updateCmd/.test(ma)
       && /_cliUpdateDone\(msg\) \{/.test(ma) && /msg\.type === 'cli-update'\) this\._cliUpdateDone\?\.\(msg\)/.test(read('src/lib/app.js')),
     'the button: this machine posts the door (the answer «started», the outcome by the hub\'s push to every page, «Updating…» on a page opened mid-run); another machine\'s row with an own updater types THAT updater into its login-shell terminal (as at the release, r5855 (1)), one with none opens a terminal with nothing typed; no row keeps an update command of its own', btn.slice(0, 300));
   // THE OWN UPDATER IS DECLARED BY ITS HARNESS (no table keyed by a harness in the door): claude and antigravity declare
@@ -370,6 +403,20 @@ console.log('— ⑥ THE PAGE AND THE WIRING');
   const declared = rows.filter(([, u]) => u != null).map(([id]) => id).sort().join(',');
   ok(rows.length >= 4 && declared === 'antigravity,claude' && rows.every(([, u]) => u == null || (Object.isFrozen(u) && JSON.stringify(u) === '["update"]')),
     'the descriptors declare the own updater: exactly claude and antigravity, each a frozen [«update»]; every other registered harness (codex among them) none', rows.map(([id, u]) => `${id} ${JSON.stringify(u || null)}`).join(' · '));
+  // r5907 (2): A MISSED PUSH NEVER LEAVES «UPDATING» FOR EVER — the page's reconcile, compiled from the page
+  const q0 = ma.indexOf('\nfunction cliUpdatePending('), q1 = ma.indexOf('\n}\n', q0 + 1);
+  const pendSrc = q0 >= 0 && q1 > q0 ? ma.slice(q0 + 1, q1 + 2) : '';
+  const pendOf = (src) => { try { return new Function(`${src}\nreturn cliUpdatePending;`)(); } catch { return null; } };
+  const PEND = pendOf(pendSrc), RELP = pendOf(pendSrc.replace("  return 'unknown';\n", "  return 'running';\n"));
+  const scenes = (f) => f ? [f(null, {}, 'codex'), f(100, { running: ['codex'], last: {} }, 'codex'), f(100, { running: [], last: { codex: { outcome: 'updated', at: 150 } } }, 'codex'), f(100, { running: [], last: { codex: { outcome: 'updated', at: 50 } } }, 'codex'), f(100, { running: [], last: {} }, 'codex')] : [];
+  const sc = scenes(PEND), rc = scenes(RELP);
+  ok(!!PEND && sc[0] === null && sc[1] === 'running' && sc[2] && sc[2].show && sc[2].show.outcome === 'updated' && sc[3] === 'unknown' && sc[4] === 'unknown' && !!RELP && rc[4] === 'running' && pendSrc !== pendSrc.replace("  return 'unknown';\n", "  return 'running';\n"),
+    'r5907 (2): the page that pressed reads the door at its next draw — the door\'s answer newer than the press is shown; «running» only while the door says so; neither (the hub restarted mid-run) is «not known», never «Updating»; RED CONTROL: a reconcile that trusts the press alone says «running» after a restart', { sc, rc4: rc[4] });
+  ok(/this\._cliUpdatePressed = \{ \.\.\.\(this\._cliUpdatePressed \|\| \{\}\), \[b\.key\]: r\.since \}/.test(ma) && /const pend = cliUpdatePending\(\(this\._cliUpdatePressed \|\| \{\}\)\[b\.key\], doorState, b\.key\);/.test(ma) && /if \(pend === 'unknown'\) \{[^]*?rb\.textContent = t\('Re-check'\);/.test(ma)
+      && /_cliUpdateDone\(msg\) \{\n    if \(msg && msg\.backend && this\._cliUpdatePressed\)/.test(ma) && /_cliUpdateLinkBack\(\) \{/.test(ma) && /this\.ws\.onStateChange\(\(connected\) => \{ if \(connected\) this\._cliUpdateLinkBack\?\.\(\); \}\)/.test(read('src/lib/app.js')),
+    'the wiring: a press marks its time; the draw reconciles it (the door\'s answer shown, or «not known» with the Re-check door); the push clears the mark; the link\'s return draws again', null);
+  ok(/The \{cli\} update did not finish within its time, and the program said nothing more/.test(ma) && /lateTimer = setTimeout\(resolve, lateMs\); \}\)\]\); clearTimeout\(lateTimer\);/.test(CU_SRC),
+    'r5907 (3): a timed-out update says the program said nothing more; the wait for its end clears its own timer');
   const sv = read('server.js');
   ok(/require\('\.\/src\/server\/cli-update\.js'\)\.create\(\{ app, cliCmds, starter: require\('\.\/src\/server\/child-starter'\)\.childStarter\(\), broadcast: \(m\) => bcastAll\(m\) \}\)/.test(sv),
     'server.js wires the door: the one resolution (cliCmds), the hub\'s starter, the hub\'s push to every page; its version read is the door\'s own default (versionLineOf)');

@@ -155,7 +155,8 @@ function cliUpdateWords(r, { cli = 'CLI', host = '' } = {}) {
     case 'reads': return t('{cli} now reads {v} — the copy your shell runs ({path}).', { cli, v: c.after, path: at });   // r5855 (5): no read before ⇒ never «updated»
     case 'same': return t('{cli} still reads {v} — nothing newer was installed.', { cli, v: c.after });
     case 'elsewhere': return t('{cli} {v} went to {where}, but your shell runs {path}, which still reads {old} — that copy was not updated.', { cli, v: c.newVersion, where: c.newCopy, path: at, old: c.after });
-    case 'failed': if (c.last) return c.after ? t('The {cli} update did not finish ({why}): «{last}». The copy your shell runs reads {v}.', { cli, why: c.why || '?', last: c.last, v: c.after }) : t('The {cli} update did not finish ({why}): «{last}». Nothing is claimed.', { cli, why: c.why || '?', last: c.last });   // r5855: the program's own last words, as text
+    case 'failed': if (c.why === 'timed out' && !c.last) return c.after ? t('The {cli} update did not finish within its time, and the program said nothing more — the copy your shell runs reads {v}.', { cli, v: c.after }) : t('The {cli} update did not finish within its time, and the program said nothing more — nothing is claimed.', { cli });   // r5907 (3)
+      if (c.last) return c.after ? t('The {cli} update did not finish ({why}): «{last}». The copy your shell runs reads {v}.', { cli, why: c.why || '?', last: c.last, v: c.after }) : t('The {cli} update did not finish ({why}): «{last}». Nothing is claimed.', { cli, why: c.why || '?', last: c.last });   // r5855: the program's own last words, as text
       return c.after ? t('The {cli} update did not finish ({why}) — the copy your shell runs reads {v}.', { cli, why: c.why || '?', v: c.after }) : t('The {cli} update did not finish ({why}) — nothing is claimed.', { cli, why: c.why || '?' });
     case 'unread': return t('The {cli} update ran, but the copy your shell runs could not be read again — nothing is claimed. Press Re-check.', { cli });
     case 'cli-missing': return t('Your login shell finds no {cli} — nothing was installed.', { cli });
@@ -171,6 +172,17 @@ function cliUpdateWords(r, { cli = 'CLI', host = '' } = {}) {
     case 'remote': return t('On {host} the hub cannot read which folder {cli}’s copy belongs to, so it types nothing there. In the terminal that opens, update it with the npm of the node version that copy is in: {command}', { cli, host, command: c.command || '?' });
     default: return t('The {cli} update could not be asked ({why}) — nothing is claimed.', { cli, why: String(c.error || '?') });
   }
+}
+/** r5907 (2): A MISSED PUSH NEVER LEAVES «UPDATING» FOR EVER — what a page that pressed Update shows at its next draw (or when its
+ *  link returns), from the door's own state (GET /api/cli-update): {show: the door's last answer} when one is newer than the press;
+ *  'running' while the door says it runs; 'unknown' when neither (the hub restarted mid-run: its outcome is not known — said with
+ *  the Re-check door, never «Updating»); null when this page pressed nothing */
+function cliUpdatePending(since, door, key) {
+  if (since == null) return null;
+  const last = door && door.last ? door.last[key] : null;
+  if (last && Number(last.at) >= Number(since)) return { show: last };
+  if (door && Array.isArray(door.running) && door.running.includes(key)) return 'running';
+  return 'unknown';
 }
 const acctTypeRank = (x) => (x.pooled || x.type === 'pooled') ? 0 : (x.type === 'subscription' ? 1 : 2);
 /** a paired machine's CLI key «already imported»? Only when its tail is KNOWN and an account's tail matches it (B-ee0a: an unknown tail —
@@ -1780,9 +1792,14 @@ export function installManageAgents(App, ctx = {}) {
   },
   /** r5855 (4): the update door's outcome, pushed by the hub to every open page — its words in a notice, the rows read again */
   _cliUpdateDone(msg) {
+    if (msg && msg.backend && this._cliUpdatePressed) { const { [msg.backend]: _was, ...rest } = this._cliUpdatePressed; this._cliUpdatePressed = rest; }
     const label = (getBackendMeta(msg && msg.backend) || {}).label || String((msg && msg.backend) || '');
     showToast(cliUpdateWords(msg && msg.answer, { cli: label }), { duration: 15000 });
     this._cliRecheckDue = true; this._agentsRefreshHook?.();
+  },
+  /** r5907 (2): the page's link came back — a press whose push may have been missed is read again (the next draw reconciles it) */
+  _cliUpdateLinkBack() {
+    if (Object.keys(this._cliUpdatePressed || {}).length) this._agentsRefreshHook?.();
   },
   // Pool MEMBERS dialog (user request): choose which subscriptions the pool
   // switches over. "All" = members:null in the store — a DYNAMIC default that
@@ -2953,12 +2970,22 @@ export function installManageAgents(App, ctx = {}) {
             updBtn.onclick = () => { showToast(cliUpdateWords({ code: 'remote', command: b.installCmd }, { cli: b.label, host: hostLabel }), { duration: 15000 }); run(undefined); };
           } else {
             updBtn.title = t('Updates the copy your shell runs, with what installed it, then reads its version again');
+            const pend = cliUpdatePending((this._cliUpdatePressed || {})[b.key], doorState, b.key);   // r5907 (2)
+            if (pend && pend !== 'running') { const { [b.key]: _was, ...rest } = this._cliUpdatePressed || {}; this._cliUpdatePressed = rest; }
+            if (pend && pend.show) showToast(cliUpdateWords(pend.show, { cli: b.label }), { duration: 15000 });
+            if (pend === 'unknown') {
+              const note = document.createElement('div'); note.className = 'ob-cli-where ob-cli-where-warn';
+              note.textContent = t('The outcome of the {cli} update is not known — VibeSpace restarted while it ran. Re-check reads the version again.', { cli: b.label });
+              const rb = document.createElement('button'); rb.className = 'agent-btn cli-recheck'; rb.textContent = t('Re-check');
+              rb.onclick = () => { this._cliRecheckDue = true; refresh(); };
+              note.appendChild(rb); left.appendChild(note);
+            }
             if ((doorState.running || []).includes(b.key)) { updBtn.disabled = true; updBtn.textContent = t('Updating…'); }
             updBtn.onclick = async () => {
               updBtn.disabled = true; updBtn.textContent = t('Updating…');
               let r = null;
               try { r = await fetchJson('/api/cli-update', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ backend: b.key }) }); } catch (e) { r = { error: String((e && e.message) || e) }; }
-              if (r && r.started) { showToast(cliUpdateWords({ code: 'started' }, { cli: b.label }), { duration: 8000 }); return; }
+              if (r && r.started) { this._cliUpdatePressed = { ...(this._cliUpdatePressed || {}), [b.key]: r.since }; showToast(cliUpdateWords({ code: 'started' }, { cli: b.label }), { duration: 8000 }); return; }
               showToast(cliUpdateWords(r, { cli: b.label }), { duration: 15000 });
               this._cliRecheckDue = true; refresh();
             };

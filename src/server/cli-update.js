@@ -79,7 +79,10 @@ function create({ app = null, cliCmds, versionOf = versionLineOf, harnessOf = (i
     if (!h || !ids.includes(String(backend))) return false;
     return { ownUpdate: Array.isArray(h.ownUpdate) ? h.ownUpdate : null };
   };
-  async function update(backend) {
+  /** THE PLAN, made before anything starts (r5907 (1): the press makes it and answers a refusal itself) → {ok: true, plan,
+   *  cmdPath} | a refusal by name. The package's name is judged BEFORE the shell is asked for anything (r5855 (6), r5907): the
+   *  login shell is asked for npm only when the plan lacks nothing else but an npm. */
+  async function prepare(backend) {
     const row = served(backend);
     if (!row) return { ok: false, code: 'no-cli' };
     let cmdPath = null; try { cmdPath = await cliCmds.check(backend, { reask: true }); } catch { cmdPath = null; }
@@ -90,9 +93,16 @@ function create({ app = null, cliCmds, versionOf = versionLineOf, harnessOf = (i
       npmUsable: await can(own.npm, fs.constants.X_OK),
       writable: await can(own.nodeModules, fs.constants.W_OK),
     } : {};
-    if (own && !facts.npmUsable) facts.shellNpm = await shellNpm();   // the npm the login shell resolves, with THIS copy's prefix named
-    const plan = planUpdate({ known: true, ownUpdate: row.ownUpdate, cmdPath, real, facts });
+    let plan = planUpdate({ known: true, ownUpdate: row.ownUpdate, cmdPath, real, facts });
+    if (!plan.ok && plan.code === 'no-npm' && own) { facts.shellNpm = await shellNpm(); plan = planUpdate({ known: true, ownUpdate: row.ownUpdate, cmdPath, real, facts }); }   // the npm the login shell resolves, with THIS copy's prefix named
     if (!plan.ok) { log(`[cli-update] ${backend}: refused ${plan.code}${plan.path ? ` (${tilde(plan.path)})` : ''} — nothing started`); return plan; }
+    return { ok: true, plan, cmdPath };
+  }
+  async function update(backend) {
+    const pr = await prepare(backend);
+    return pr.ok ? runPrepared(backend, pr) : pr;
+  }
+  async function runPrepared(backend, { plan, cmdPath }) {
     const before = await versionAt(backend, cmdPath);
     log(`[cli-update] ${backend}: ${plan.kind}${plan.npmBy ? ` (${plan.npmBy}'s npm)` : ''} — ${tilde(plan.start.join(' '))}`);
     // the child's WHOLE env: the lawful builder with the egress names, the npm's folder first on its PATH (r5855's must)
@@ -100,7 +110,7 @@ function create({ app = null, cliCmds, versionOf = versionLineOf, harnessOf = (i
     let ended = () => { }; const endKnown = new Promise((resolve) => { ended = resolve; });
     let r = null;
     try { r = await starter.run(plan.start[0], plan.start.slice(1), { timeoutMs: RUN_MS, termFirst: 5000, maxBuffer: 4 * 1024 * 1024, capture: true, wholeEnv: true, env, onLateExit: () => ended() }); } catch (e) { r = { code: null, error: (e && e.message) || String(e) }; }
-    if (r && r.timedOut) await Promise.race([endKnown, new Promise((resolve) => setTimeout(resolve, lateMs))]);   // the slot frees at the child's known end
+    if (r && r.timedOut) { let lateTimer = null; await Promise.race([endKnown, new Promise((resolve) => { lateTimer = setTimeout(resolve, lateMs); })]); clearTimeout(lateTimer); }   // the slot frees at the child's known end; the wait clears its own timer (r5907 (3))
     const tail = `${String((r && r.stdout) || '')}${String((r && r.stderr) || '')}`.slice(-TAIL_BYTES);
     let afterPath = null; try { afterPath = await cliCmds.check(backend, { reask: true }); } catch { afterPath = null; }
     const after = await versionAt(backend, afterPath);
@@ -111,9 +121,8 @@ function create({ app = null, cliCmds, versionOf = versionLineOf, harnessOf = (i
   }
 
   /** a press: started at once; the answer is pushed to every open page when it is known (r5855 (4)) */
-  function start(backend) {
-    const since = now();
-    const p = update(backend).catch((e) => ({ ok: false, outcome: 'failed', why: (e && e.message) || String(e) })).then((answer) => {
+  function start(backend, prepared = null, since = now()) {
+    const p = (prepared ? runPrepared(backend, prepared) : update(backend)).catch((e) => ({ ok: false, outcome: 'failed', why: (e && e.message) || String(e) })).then((answer) => {
       last.set(backend, { ...answer, at: now() });
       running.delete(backend);
       try { broadcast({ type: 'cli-update', backend, answer }); } catch { }
@@ -134,16 +143,20 @@ function create({ app = null, cliCmds, versionOf = versionLineOf, harnessOf = (i
     if (pressBearer(req.headers)) return res.status(403).json({ error: 'the person\'s page only', code: 'agent_forbidden' });
     res.json(state());
   });
-  if (app) app.post('/api/cli-update', (req, res) => {
+  if (app) app.post('/api/cli-update', async (req, res) => {
     const why = ownerPageWhy(req);   // the tree's ONE verdict of a person's press (a bearer, no page, another site: refused)
     if (why) return res.status(403).json({ ok: false, error: 'the person\'s page only — an update is a person\'s act', code: 'not-the-page', why });
     const backend = String((req.body && req.body.backend) || '');
     if (!served(backend)) return res.status(400).json({ ok: false, error: 'no-cli', code: 'no-cli' });
     if (running.has(backend)) return res.status(409).json({ ok: false, error: 'update-running', code: 'update-running' });
-    const { since } = start(backend);
+    const since = now();
+    running.set(backend, { since, p: null });   // the slot, claimed BEFORE the plan (a second press meanwhile is refused)
+    let pr = null; try { pr = await prepare(backend); } catch (e) { pr = { ok: false, outcome: 'failed', why: (e && e.message) || String(e) }; }
+    if (!pr.ok) { running.delete(backend); return res.json(pr); }   // r5907 (1): a refusal is answered by the press itself — no «started», no push
+    start(backend, pr, since);
     res.json({ ok: true, started: true, since });
   });
-  return { update, start, state, running };
+  return { update, prepare, start, state, running };
 }
 
 module.exports = { create, versionLineOf, shellNpmOf, RUN_MS, LATE_MS };
