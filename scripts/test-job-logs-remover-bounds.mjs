@@ -130,12 +130,26 @@ try {
   console.log('§4 the count file exists from the child\'s start: a cut that removed nothing says zero, not «not known»');
   {
     const D4 = path.join(T, 'd4'), L4 = path.join(D4, 'job-logs'); seedRun(L4, 'jb-0ld000b4', B);
-    const stall = (wp) => { const f = path.join(T, `stall-${path.basename(wp)}.cjs`); fs.writeFileSync(f, `const fs = require('fs'); const rd = fs.readdirSync; const sab = new Int32Array(new SharedArrayBuffer(4)); fs.readdirSync = function (p, ...a) { if (String(p) === ${JSON.stringify(L4)}) Atomics.wait(sab, 0, 0, 3000); return rd.call(this, p, ...a); };\nrequire(${JSON.stringify(wp)});\n`); return f; };
-    const cutZero = (wp) => LS.createRemover({ logsDir: L4, timeoutMs: 400, wedgedMs: 3000, workerPath: stall(wp) }).sweep({ keep: { named: ['jb-0ld000b4'], listed: [], skeleton: [], held: [] }, cutoff: Date.now() - 14 * DAY, max: 1000, orphanDir: D4 });
+    // r5925 (lane bl-jobs, a first-try red under the kit's twelve-lane run, placed by reading): the leg's premise is a child that
+    // reached its stall — PAST its start count write — before the remover's bound cut it. A child slow to START under load was cut
+    // before its first write: the product's answer was right («not known (missing)», its count kept for the next start), the
+    // premise was not met. THE PREMISE IS WITNESSED now: the stall marks the moment the child reaches it; a cut that came before the
+    // mark is not judged — the scene is asked again with a doubled bound, at most four tries, the tries said
+    // ('before' = a stall at the child's FIRST write instead — the red's own road, formed at will: no load)
+    const stall = (wp, mark, where = 'readdir') => { const f = path.join(T, `stall-${path.basename(wp)}-${path.basename(mark)}.cjs`); fs.writeFileSync(f, `const fs = require('fs'); const rd = fs.readdirSync, wf = fs.writeFileSync; const sab = new Int32Array(new SharedArrayBuffer(4)); const hold = () => Atomics.wait(sab, 0, 0, 20000);\n` + (where === 'before' ? `fs.writeFileSync = function (p, ...a) { if (/jobs-remover-orphan-/.test(String(p))) hold(); return wf.call(this, p, ...a); };\n` : `fs.readdirSync = function (p, ...a) { if (String(p) === ${JSON.stringify(L4)}) { try { wf.call(fs, ${JSON.stringify(mark)}, String(Date.now())); } catch { } hold(); } return rd.call(this, p, ...a); };\n`) + `require(${JSON.stringify(wp)});\n`); return f; };
+    let markN = 0;
+    const cutOnce = async (wp, tmo, where) => { const mark = path.join(T, `stall-mark-${++markN}`); const z = await LS.createRemover({ logsDir: L4, timeoutMs: tmo, wedgedMs: 3000, workerPath: stall(wp, mark, where) }).sweep({ keep: { named: ['jb-0ld000b4'], listed: [], skeleton: [], held: [] }, cutoff: Date.now() - 14 * DAY, max: 1000, orphanDir: D4 }); return { ...z, reached: fs.existsSync(mark), tmo }; };
+    const cutZero = async (wp) => { let z = null; for (let n = 1, tmo = 400; n <= 4; n++, tmo *= 2) { z = { ...(await cutOnce(wp, tmo)), tries: n }; if (z.reached) break; } return z; };
     const z = await cutZero(WORKER);
-    ok(z.error && /no answer in/.test(z.error) && z.partial && z.partial.removed === 0 && runsOf(L4, 'jb-0ld000b4').length === 1, 'a sweep cut before its first removal answers ZERO removed (its count file written at its start)', z);
+    ok(z.reached === true, `PLANT (its witness): the child reached its stall PAST its start count write before the cut (try ${z.tries} of 4, its bound ${z.tmo} ms — a child slow to start is asked again, never judged)`, { tries: z.tries, tmo: z.tmo });
+    ok(z.reached && z.error && /no answer in/.test(z.error) && z.partial && z.partial.removed === 0 && runsOf(L4, 'jb-0ld000b4').length === 1, 'a sweep cut before its first removal answers ZERO removed (its count file written at its start)', z);
     const zr = await cutZero(MC.write('src/job-logs-sweep-worker.js', anchored(WKsrc, 'const countAtStart = countWrite({ removed: 0, entries: 0, jobDirs: 0 });', 'const countAtStart = false;', 'red-no-start-count'), 'red-no-start-count'));
-    ok(!zr.partial && /missing/.test(zr.partialUnknown || ''), 'RED: no count at the start — the same cut says «not known (missing)»', zr);
+    ok(zr.reached === true && !zr.partial && /missing/.test(zr.partialUnknown || ''), 'RED: no count at the start — the same cut says «not known (missing)»', zr);
+    // THE RED's ROAD, FORMED AT WILL (no load): a stall at the child's FIRST write (its start count) — the cut finds no count file
+    // and says «not known (missing)» — the product's right answer for a child cut before its first write; the witness says the
+    // premise of the leg above was not met, which is why that leg is never judged on such a cut
+    const zb = await cutOnce(WORKER, 400, 'before');
+    ok(zb.reached === false && !zb.partial && /missing/.test(zb.partialUnknown || '') && /no answer in/.test(zb.error || '') && runsOf(L4, 'jb-0ld000b4').length === 1, 'FORMED AT WILL: a child held before its FIRST write is cut with no count file — «not known (missing)», nothing removed — the release\'s first-try red, by its own road; the witness reads «not reached»', zb);
   }
 
   // ── §5 THE REFUSAL NAMES ITS DOOR (r1283 (4)) ───────────────────────────────────────────────────────────────────────
