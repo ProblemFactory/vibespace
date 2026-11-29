@@ -9590,7 +9590,7 @@ export default {
   "Sent under your hour, and the vendor answered {status}: {what} ({left} min left). Revoke it in {account}'s API access.": "1 時間の許可で送信し、サービスは {status} を返しました：{what}（残り {left} 分）。{account} の API アクセスで取り消せます。",
   "Sent under your hour, but no answer came in time — it may have run: {what} ({left} min left). Revoke it in {account}'s API access.": "1 時間の許可で送信しましたが、時間内に応答がありません — 実行された可能性があります：{what}（残り {left} 分）。{account} の API アクセスで取り消せます。",
   "Sent under your hour; its answer was withheld because the access ended meanwhile: {what}. Revoke it in {account}'s API access.": "1 時間の許可で送信しました。その間にアクセスが終了したため応答は保留されました：{what}。{account} の API アクセスで取り消せます。",
-  "Sent under your hour, but it did not end well: {what} ({left} min left). Revoke it in {account}'s API access.": "1 時間の許可で送信しましたが、正常に終わりませんでした：{what}（残り {left} 分）。{account} の API アクセスで取り消せます。",
+  "This save ended the hour for {class} from {conversation} — taking access away ends it": "この保存で {conversation} の{class}の 1 時間の許可が終了しました — アクセスを外すと終了します",
   "a conversation not open here": "ここで開いていない会話",
   "No call has run under it yet": "まだこの許可で実行された呼び出しはありません",
   "1 call ran under it": "この許可で 1 件実行されました",

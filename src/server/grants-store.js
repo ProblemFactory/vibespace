@@ -152,6 +152,8 @@ function create({ dataDir, wss = { clients: new Set() }, now = () => Date.now(),
   const windowsOfRow = (r) => ((r && Array.isArray(r.to)) ? r.to : []).flatMap((e) => (e && Array.isArray(e.windows) ? e.windows.map((w) => JSON.stringify([GM.principalKey(e), w])) : []));
   /** r5931 M5 / (f): a write ADDS a window when one of its windows is not a stored one (a new window, one stretched or moved); a write
    *  that only leaves windows out ENDS them (a prune, a revoke, access taken away) — ending never grants */
+  /** r5982 (b): the STANDING windows (still live) a write leaves out — {conv, cls, until} each — so its writer's page can say the hour ended */
+  const endedWindows = (was, row, t) => { const kept = new Set(windowsOfRow(row)); return ((was && Array.isArray(was.to)) ? was.to : []).flatMap((e) => (e && Array.isArray(e.windows) ? e.windows.filter((w) => Number(w.until) > t && !kept.has(JSON.stringify([GM.principalKey(e), w]))).map((w) => ({ conv: e.key, cls: w.cls, until: w.until })) : [])); };
   const addsWindow = (was, row) => { const stored = new Set(windowsOfRow(was)); return windowsOfRow(row).some((w) => !stored.has(w)); };
   function plan(door, resource, { to = [], except = [], removeExcept = [], rule = undefined, blocks = undefined, cleared = undefined } = {}, by, at, { named = true, windowDoor = false } = {}) {   // lane lg-group-parents B-526c: + what a channel row carries (GM.rowFieldsOf)
     let v = GM.validateWrite(door, resource, { to, except, rule, blocks, cleared }, { at, by });
@@ -227,9 +229,10 @@ function create({ dataDir, wss = { clients: new Set() }, now = () => Date.now(),
     const p = plan(door, resource, lists, String(by || 'user'), now(), { windowDoor: windowDoor === true });
     if (!p.ok) return p;
     if (!p.change) return { ok: true, row: p.row ? copy(p.row) : null, changed: false, was: p.was ? copy(p.was) : null };
+    const ended = door === 'channel-api' ? endedWindows(p.was, p.row, now()) : [];   // r5982 (b): a write that ENDS a standing hour names it
     const r = land([p.change]);
     if (!r.ok) return r;
-    return { ok: true, row: p.row ? copy(p.row) : null, changed: true, was: p.was ? copy(p.was) : null };
+    return { ok: true, row: p.row ? copy(p.row) : null, changed: true, was: p.was ? copy(p.was) : null, ...(ended.length ? { endedWindows: ended } : {}) };
   };
   /** Several rows in ONE landed write (all or nothing — a machine's two lists, a channel grain's access + watch): each
    *  `{door, resource, to, except, removeExcept?}`. → `{ok:true, changed:[{door, resource}]}` | the first refusal (nothing written). */

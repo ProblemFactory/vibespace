@@ -83,7 +83,7 @@ console.log('④ the revoke');
 }
 
 console.log('⑤ «Allow uploads for 1 hour» on the hub');
-const hubWorld = async () => {
+const hubWorld = async (Orch = ORCH) => {
   const { CG } = fresh();
   const dir = scratchDir('api-window-door'), e = { rows: [] }, sent = [];
   e.apiAccounts = () => [{ id: 'lark-1', kind: 'lark', label: 'Lark · ops' }];
@@ -94,9 +94,9 @@ const hubWorld = async () => {
   e.apiWindows = () => CG.apiWindows();
   e.apiEntryOf = (cred, p) => CG.apiEntryOf(cred, p);
   e.apiCredential = (id) => (id === 'lark-1' ? { id, kind: 'lark', api: LARK.API_ROW, label: 'Lark · ops', source: 'channels', bearer: async () => 'u-TOKEN-W', gate: () => null, charge: () => {}, rateLimited: () => {} } : null);
-  const api = ORCH.create({ dataDir: dir, engine: e, fetchFn: async (url) => { sent.push(String(url)); return new Response('{"code":0}', { status: 200, headers: { 'content-type': 'application/json' } }); }, broadcast: () => {}, writer: landingWriter(), log: { log() {}, info() {}, warn() {}, error() {} } });
+  const api = Orch.create({ dataDir: dir, engine: e, fetchFn: async (url) => { sent.push(String(url)); return new Response('{"code":0}', { status: 200, headers: { 'content-type': 'application/json' } }); }, broadcast: () => {}, writer: landingWriter(), log: { log() {}, info() {}, warn() {}, error() {} } });
   await api.setTiers('lark-1', [{ principal: A, tier: 'write-ask' }], { by: 'user' });
-  return { api, sent, CG };
+  return { api, sent, CG, e };
 };
 {
   const Wd = await hubWorld(), now = Date.now();
@@ -133,9 +133,11 @@ const grant = (who, tier) => F.apiGrant({ principal: who, cred: 'lark-1', tier, 
 const endsRun = (CGMod = CGM) => {
   const R = {}, now = Date.now();
   { const { CG } = fresh(CGMod); CG.setApiWindow('lark-1', A, (e) => WIN.open(e, 'upload', { now, by: 'user' }), { by: 'user' }); const r = CG.setApiRows('lark-1', [], { by: 'user' }); R.removed = !!r.ok && windowsOf(CG, A) === 0 && CG.apiWindows().length === 0;
+    R.named = Array.isArray(r.endedWindows) && r.endedWindows.length === 1 && r.endedWindows[0].cls === 'upload' && r.endedWindows[0].conv === 'conv-A';   // r5982 (b): the save NAMES the standing hour it ended
     const back = CG.setApiRows('lark-1', [grant(A, 'write-ask')], { by: 'user' }); R.notBack = !!back.ok && windowsOf(CG, A) === 0; }
   { const { CG } = fresh(CGMod); CG.setApiWindow('lark-1', A, (e) => WIN.open(e, 'upload', { now, by: 'user' }), { by: 'user' }); const r = CG.setApiRows('lark-1', [grant(A, 'read')], { by: 'user' }); R.lowered = !!r.ok && windowsOf(CG, A) === 0; }
   { const { CG } = fresh(CGMod); CG.setApiWindow('lark-1', B, (e) => WIN.open(e, 'upload', { now, by: 'user' }), { by: 'user' }); const r = CG.setApiRows('lark-1', [], { by: 'user' }); R.windowOnly = !!r.ok && windowsOf(CG, B) === 0; }
+  { const { CG } = fresh(CGMod); CG.setApiWindow('lark-1', B, (e) => WIN.open(e, 'upload', { now, by: 'user' }), { by: 'user' }); const r = CG.setApiRows('lark-1', [grant(A, 'write-ask')], { except: [{ kind: 'agent', id: 'conv-B' }], by: 'user' }); R.exceptAdded = !!r.ok && windowsOf(CG, B) === 0; }   // r5982 (a): an exception ADDED takes the access a window-only entry came by
   { const { CG } = fresh(CGMod); CG.setApiWindow('lark-1', A, (e) => WIN.open(e, 'upload', { now, by: 'user' }), { by: 'user' }); const r = CG.removeAccount('lark-1', { by: 'user' }); R.account = !!r.ok && CG.apiWindows().length === 0 && tierA(CG) === 'write-ask'; }
   { const clock = { t: now - 2 * H }, { CG } = fresh(CGMod, GS, clock);   // opened two hours ago (the clock then), ended an hour ago (the clock now)
     CG.setApiWindow('lark-1', A, (e) => WIN.open(e, 'upload', { now: clock.t, by: 'user' }), { by: 'user' }); const had = windowsOf(CG, A);
@@ -147,7 +149,8 @@ const endsRun = (CGMod = CGM) => {
 };
 {
   const R = endsRun();
-  ok(R.removed && R.notBack, '⑦ a save that REMOVES the conversation\'s tier ends its hour in the same act — and the tier given back inside the hour brings no window back', R);
+  ok(R.removed && R.notBack && R.named, '⑦ a save that REMOVES the conversation\'s tier ends its hour in the same act — its reply NAMES the hour it ended (r5982 (b)) — and the tier given back inside the hour brings no window back', R);
+  ok(R.exceptAdded, '⑦ r5982 (a): an exception ADDED (the conversation left out of the access it came by) ends its window-only hour too', R);
   ok(R.lowered, '⑦ a save that LOWERS it (write-ask → read) ends it too', R);
   ok(R.windowOnly, '⑦ a window-only entry (its tier came another way) ends when the save takes away the access it came by', R);
   ok(R.account, '⑦ the ACCOUNT removed: its windows end with it (its tiers stay as at the release)', R);
@@ -157,6 +160,27 @@ const endsRun = (CGMod = CGM) => {
     "      .map(([k, e]) => [k, { e, windows: e.windows }]));", 'the tier save keeps every window (the release)'), 'keeps');
   const red = endsRun(Keeps);
   ok(!red.removed && !red.lowered && !red.pruneSave, 'RED ⑦ a tier save that keeps every window: the tier removed or lowered keeps its hour, and an ended one stays', red);
+}
+
+// r5982 (a): THE HOUR DOES NOT COME BACK WHEN ACCESS COMES BACK by a road that writes no row (a Task Group left): the first call judged
+// WITHOUT the access ends the conversation's windows; given back inside the hour, the next upload waits for its card
+const lostRun = async (Orch) => {
+  const Wd = await hubWorld(Orch); await Wd.api.openWindow({ conv: 'conv-A', cred: 'lark-1', cls: 'upload', items: [], seen: [], until: Date.now() + 30 * 60e3 });
+  const had = Wd.CG.apiWindows().length;
+  const tiers = Wd.e.rows; Wd.e.rows = [];   // the access gone by another road (the tier list the call road reads: a Task Group left)
+  const gone = await Wd.api.call(A, { cred: 'lark-1', method: 'POST', path: '/open-apis/upload/v1/files', headers: { 'content-type': 'multipart/form-data; boundary=zz' }, body: Buffer.from('--zz\r\nContent-Disposition: form-data; name="file"; filename="a.png"\r\n\r\nPNG\r\n--zz--\r\n') });
+  await new Promise((res) => setImmediate(res));
+  Wd.e.rows = tiers;   // …and given back inside the hour
+  const back = await Wd.api.call(A, { cred: 'lark-1', method: 'POST', path: '/open-apis/upload/v1/files', headers: { 'content-type': 'multipart/form-data; boundary=zz' }, body: Buffer.from('--zz\r\nContent-Disposition: form-data; name="file"; filename="b.png"\r\n\r\nPNG\r\n--zz--\r\n') });
+  return { had, gone, back, left: Wd.CG.apiWindows().length };
+};
+{
+  const L = await lostRun(ORCH);
+  ok(L.had === 1 && L.gone.code === 'api_not_granted' && L.left === 0 && L.back.code === 'api_pending', '⑦ r5982 (a): the first call judged WITHOUT the access ends the hour; the access given back inside the hour, the next upload waits for its card', { had: L.had, gone: L.gone.code, left: L.left, back: L.back.code });
+  const M8 = mutantCopies('api-window-door-lost', ROOT);
+  const Keep = M8.load('src/server/channel-api.js', anchored(fs.readFileSync(path.join(ROOT, 'src/server/channel-api.js'), 'utf8'), '    endHourOf(ctx, cred);   // r5982 (a)', '    // (cut) r5982 (a)', 'the end on a call judged without access cut'), 'keep');
+  const red = await lostRun(Keep);
+  ok(red.left === 1 && red.back.ok === true, 'RED ⑦ the end cut: the hour stays on disk while the access is gone, and comes back ALIVE with it — the upload runs with no card', { left: red.left, back: red.back.code || 'ran' });
 }
 
 console.log('⑧ r5931 M3: the four presses through the real router');
@@ -170,7 +194,7 @@ console.log('⑧ r5931 M3: the four presses through the real router');
     const srv = http.createServer(app); await new Promise((r) => srv.listen(0, '127.0.0.1', r));
     const own = `http://127.0.0.1:${srv.address().port}`;
     const send = async (method, p, headers, body) => { const r = await fetch(own + p, { method, headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body || {}) }); let j = null; try { j = await r.json(); } catch { } return { status: r.status, code: j && j.code, j }; };
-    return { send, mod, close: () => new Promise((r) => srv.close(r)) };
+    return { send, mod, close: () => new Promise((r) => { if (typeof srv.closeAllConnections === 'function') srv.closeAllConnections(); srv.close(r); }) };   // the fetch client's idle keep-alive sockets closed first (else the close waits out their timeout)
   };
   const upload = (i) => ({ cred: 'lark-1', method: 'POST', path: '/open-apis/drive/v1/files/upload_all', headers: { 'content-type': 'multipart/form-data; boundary=zz' }, body: Buffer.from(`--zz\r\nContent-Disposition: form-data; name="file"; filename="p-${i}.png"\r\nContent-Type: image/png\r\n\r\nPNG${i}\r\n--zz--\r\n`) });
   const Wd = await hubWorld();

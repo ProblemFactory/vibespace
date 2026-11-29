@@ -146,6 +146,8 @@ console.log('④ the route: the owner\'s page only, an image and nothing else');
   const refused = [await get(1, { Authorization: 'Bearer vsst_x', 'Sec-Fetch-Site': 'same-origin' }), await get(1, { Authorization: 'Bearer jbt_x' }), await get(1, { 'Sec-Fetch-Site': 'cross-site' }), await get(1, { Origin: 'http://elsewhere.invalid' }), await get(0, { 'Sec-Fetch-Site': 'same-origin' })];
   ok(refused[0].status === 403 && refused[0].code === 'agent-forbidden' && refused[1].status === 403 && refused[1].code === 'agent-forbidden' && refused[2].status === 403 && refused[2].code === 'cross_site' && refused[3].status === 403 && refused[3].code === 'cross_site' && refused[4].status === 404 && refused[4].code === 'not-found' && refused.every((x) => !x.b.equals(PNG)),
     'refused by name: an agent\'s and a job\'s bearer (even claiming this page), another site (by Sec-Fetch-Site or by Origin); a text part is no picture (404)', refused.map((x) => [x.status, x.code]));
+  const unread = await get(1, { Origin: 'null' });
+  ok(unread.status === 403 && unread.code === 'cross_site', 'r5982 (c): an Origin header present but unreadable («null») is FOREIGN — never «no page»', [unread.status, unread.code]);
   const plain = await get(1, {});
   ok(plain.status === 200 && plain.b.equals(PNG), 'r5931 (b): a request with NEITHER Sec-Fetch-Site nor Origin — this hub\'s own page over plain HTTP, where the browser sends neither — gets the picture (a read with no effect, an image that cannot run)', [plain.status, plain.code]);
   // r5931 (j): a part's file name carrying a quote and a path — the header is the builder's, the name its last segment only
@@ -154,7 +156,7 @@ console.log('④ the route: the owner\'s page only, an image and nothing else');
   mod.setup({ getEngine: () => ({ rawApi: Wq.api }) });
   const q2 = await fetch(`${own}/api/channels/api/proposals/${Wq.id}/parts/0`, { headers: { 'Sec-Fetch-Site': 'same-origin' } }), cd = q2.headers.get('content-disposition') || '';
   ok(q.status === 404 && q2.status === 200 && /^inline; filename="weird\.png"; filename\*=UTF-8''we%22ird\.png$/.test(cd) && !/[\r\n]|\.\.|\//.test(cd), 'a file name with a quote and a path: «inline» under its last segment, the quote kept only in the encoded form — no path, no break in the header (a newline cannot be filed: a part\'s header line ends at its CRLF)', cd);
-  await new Promise((r) => srv.close(r));
+  await new Promise((r) => { if (typeof srv.closeAllConnections === 'function') srv.closeAllConnections(); srv.close(r); });   // idle keep-alive sockets first
   for (const x of [W, Wq]) { try { x.api.close(); } catch { } }
 }
 

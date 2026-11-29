@@ -9591,7 +9591,7 @@ export default {
   "Sent under your hour, and the vendor answered {status}: {what} ({left} min left). Revoke it in {account}'s API access.": "已在你的 1 小时许可内发出，服务方回应 {status}：{what}（还剩 {left} 分钟）。可在 {account} 的 API 访问中撤销。",
   "Sent under your hour, but no answer came in time — it may have run: {what} ({left} min left). Revoke it in {account}'s API access.": "已在你的 1 小时许可内发出，但没有及时得到回应——它可能已经执行：{what}（还剩 {left} 分钟）。可在 {account} 的 API 访问中撤销。",
   "Sent under your hour; its answer was withheld because the access ended meanwhile: {what}. Revoke it in {account}'s API access.": "已在你的 1 小时许可内发出；由于期间访问已结束，回应被扣留：{what}。可在 {account} 的 API 访问中撤销。",
-  "Sent under your hour, but it did not end well: {what} ({left} min left). Revoke it in {account}'s API access.": "已在你的 1 小时许可内发出，但没有顺利完成：{what}（还剩 {left} 分钟）。可在 {account} 的 API 访问中撤销。",
+  "This save ended the hour for {class} from {conversation} — taking access away ends it": "这次保存结束了 {conversation} 的{class} 1 小时许可——收回访问权限会结束它",
   "a conversation not open here": "一个没有在这里打开的对话",
   "No call has run under it yet": "还没有请求在它之下执行",
   "1 call ran under it": "有 1 个请求在它之下执行",

@@ -11677,10 +11677,11 @@ never copied from the agent; outside the digest (a view of the frozen request). 
 {n, codes: [{code, n}]}, the most first) — the page says «{n} did not run: {why}» in the code's words (`G.notRunWords`: channels paused, the
 press not recorded, the press stopped, a body unread, decided already, …) and gives the buttons back; a press refused whole says its code's
 words (`G.pressRefusedWords`: the window's refusals, THE person verdict's human_only / cross_site), never the hub's English; a press whose
-answer never arrived says that the card shows what ran (never «nothing was decided»). M2: ONE PRESS, ONE BOUND (store-writer r5156) —
-`approveMany` takes the writer's `flushDeadline()` once and hands it to every flush of every line, gives the loop back between lines
-(setImmediate), and STOPS at the first flush that did not land (the rest `press_stopped`, still waiting); `denyMany` MARKS every covered line
-(`markRejected`) and lands ONCE, its not-on-disk said once. (c) a card offering an hour is drawn again every 30 s while on screen (the hint's end
+answer never arrived says that the card shows what ran (never «nothing was decided»). M2 (as r5982 said it): ONE PRESS HOLDS THE LOOP FOR STORAGE AT MOST ONE BOUND; TIME
+SPENT WAITING ON THE VENDOR IS NOT STORAGE's — every flush of `approveMany` has its own fresh bound (no instant taken at the press: a slow
+vendor on healthy storage would spend it and the press would stop blaming the storage), the loop is given back between lines
+(setImmediate), and the press STOPS at the first flush that did not land (a stalled storage costs one bound and the press ends there; the
+rest `press_stopped`, still waiting); `denyMany` MARKS every covered line (`markRejected`) and lands ONCE, its not-on-disk said once. (c) a card offering an hour is drawn again every 30 s while on screen (the hint's end
 is the end the press sends), and a refusal for an end already past draws it at once.
 
 ### src/channel-api-window.js (PURE) — «Allow <class> for 1 hour» (主开发 r5730 / r5731; the owner's yes r5735 — lane bl-proposals)
@@ -11702,20 +11703,26 @@ conversation, class) RUNS — the vendor's meter and the call budget as ever, it
 Each admitted call is shown on every client by a server notice (channels-wiring hands `serverNotice` as `notice`): calls within
 `hourFoldMs` (5 s) fold into ONE counting notice, each fold its own key — never dropped.
 
-**What ends a window, and what it ran (主开发 r5931).** A window ends at its clock, at its revoke, and when ACCESS IS TAKEN AWAY (M5): a tier
+**What ends a window, and what it ran (主开发 r5931).** A window ends at its clock, at its revoke, and when ACCESS IS TAKEN AWAY (M5; r5982 (a): by ANY road — the access given back inside
+the hour brings no window back): a call judged WITHOUT the access (no tier, or read only — never a tier unknown because Task Groups are held)
+ends the conversation's windows on the account through the window door (`endHourOf`), a tier save that adds an exception ends the window-only
+entries, a tier
 save (src/server/channels-grants.js setApiRows) that removes or lowers the conversation's own tier drops its windows in the same write, a
 window-only entry (its tier came another way) loses them when the save removes or lowers any other entry, and an account's removal
 (removeAccount) drops every window of its row (its tiers stay, as at the release). The grants store's guard now refuses only a write that
 ADDS a window (a new one, one stretched or moved) unless the window door writes it — a write that only leaves windows out ENDS them, and any
-writer may (ending never grants). (f) An ended window leaves at every write of its row (the tier save, the window door's own write: each
+writer may (ending never grants). r5982 (b): the store's reply to a channel-api write NAMES the standing (still live) windows it ended
+(`endedWindows` [{conv, cls, until}]); the tier save carries them to the API access dialog, which says «This save ended the hour for {class}
+from {conversation} — taking access away ends it». (f) An ended window leaves at every write of its row (the tier save, the window door's own write: each
 entry's ended windows, an entry left with nothing leaves the row). Windows are on disk (data/grants.json) and stand across a restart until
 their end (WIN.live bounds each by its own start). A release moved BACK (one without `windows` in ENTRY_FIELDS) reads an account row that
 still carries a window as unreadable and fails closed for that account until a save rewrites the row. (a) Under a window the hour admits
-what its words name: an upload is a body with at least one FILE part (F.bodyPartsOf) or an upload path; any other multipart write waits for
-its card. M4: every call the hour SENT (or may have sent: a timeout) is shown — one that did not end well said at once, alone (never
-folded); only a refusal before the one fetch (the credential unusable, the access gone while its token was read) says nothing. (g) each
+what its words name: an upload is a body with at least one FILE part (F.bodyPartsOf — asked only under a live window, r5982 (d)) or an
+upload path (a path SEGMENT «upload» / «uploads», r5982 (e)); any other multipart write waits for
+its card. M4: every call the hour SENT (or may have sent: a timeout) is shown — one that did not end well (a refusal of run(), or the vendor's
+status ≥ 400) said at once, alone (never folded); «sent» = a status, a withheld answer, or no answer in time (r5982 (e)) — nothing else. (g) each
 hour notice asks `serverNotice(…, { keep: false })`: its key is its own and the sent-notices table never keeps it. (h) the orchestrator
-counts the calls each window sent (`ownerView().windows[].ran`, this process's count); the API access dialog's «Allowed for an hour» row says
+counts the calls each window sent (`ownerView().windows[].ran`, this process's count; an ended window's count leaves at the next count, r5982 (e)); the API access dialog's «Allowed for an hour» row says
 it, names the conversation by its name, and opens the account's API log — the notices reach open pages only, and after a window's end the
 log (lines «by window:<class>») is where its calls are. The fold's timer is a seam (`foldTimer`). Gates: test-channel-api-group-press ⑤ ⑥,
 test-channel-api-window-door ⑦ ⑧ (the four presses through the real routes file), test-channel-api-hour-admit ⑤ ⑥, test-channel-api-parts,

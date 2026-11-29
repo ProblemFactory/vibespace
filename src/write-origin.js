@@ -79,6 +79,9 @@ function crossSiteVerdict({ method = 'GET', headers = {} } = {}, own = '') {
  * instance's own page asks this one instead: Sec-Fetch-Site same-origin, or (a browser that sends no Sec-Fetch-Site) an
  * Origin equal to `own`. → `{ ok, why }` — why ∈ same-origin | origin | same-site | cross-site | none | no-browser.
  */
+/** r5982 (c): a request that carries NEITHER header (this hub's own page over plain HTTP: no secure context, the browser sends none) —
+ *  an Origin header present but unreadable is NOT this; it is foreign */
+function noPageHeaders(headers = {}) { const h = headers || {}; return !h['sec-fetch-site'] && h.origin == null; }
 function pageVerdict(headers = {}, own = '') {
   const h = headers || {};
   const site = String(h['sec-fetch-site'] || '').toLowerCase();
@@ -159,4 +162,4 @@ function foreignPageWhy(headers = {}, own = '') {
   if (h.origin != null) { const offered = normOrigin(String(h.origin)), ours = normOrigin(own); if (!ours || !offered || offered !== ours) return 'origin'; }
   return null;
 }
-module.exports = { crossSiteVerdict, pageVerdict, ownOriginOf, normOrigin, WRITES, pressBearer, pressOf, isPress, pageOfUpgrade, ownerPageWhy, foreignPageWhy };
+module.exports = { crossSiteVerdict, pageVerdict, noPageHeaders, ownOriginOf, normOrigin, WRITES, pressBearer, pressOf, isPress, pageOfUpgrade, ownerPageWhy, foreignPageWhy };

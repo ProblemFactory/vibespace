@@ -246,9 +246,7 @@ const PICTURE_EXT = Object.freeze({ 'image/png': 'png', 'image/jpeg': 'jpg', 'im
 const pictureVerdict = (req) => {
   const who = personVerdict(req);
   if (who.ok || who.code === 'human_only') return who;
-  const { pageVerdict, ownOriginOf } = require('../write-origin.js');   // THE origin rule (test-auth: no second one) — its own «no browser» reason
-  const v = pageVerdict(req.headers || {}, ownOriginOf(req.headers || {}, { encrypted: !!(req.socket && req.socket.encrypted) }));
-  return v.why === 'no-browser' ? { ok: true } : who;
+  return require('../write-origin.js').noPageHeaders(req.headers || {}) ? { ok: true } : who;   // THE origin rule's own test (test-auth: no second one); r5982 (c): an unreadable Origin is foreign
 };
 router.get('/api/channels/api/proposals/:id/parts/:n', async (req, res) => {
   try {

@@ -10659,7 +10659,7 @@ function create(deps = {}) {
     const w = CG.setApiRows(id, rows, { except: except === null ? [] : except, removeExcept, by });   // THE ONE WRITER (lane held-except-doors: + the exceptions the Save names as taken away)
     if (!w.ok) return { ok: false, code: w.code, error: w.error };
     try { store.audit({ kind: 'api-acl', cred: id, rows: rows.map((g) => ({ principal: g.principal, api: g.api })), at: now(), by }); } catch {}
-    return { ok: true, rows: apiGrants().filter((g) => g.scope && g.scope.id === id) };
+    return { ok: true, rows: apiGrants().filter((g) => g.scope && g.scope.id === id), ...(Array.isArray(w.endedWindows) && w.endedWindows.length ? { endedWindows: w.endedWindows } : {}) };   // r5982 (b): the hours this save ended, for the page to say
   }
   /** The tier of a principal on a credential — asked BEFORE and AGAIN after every await of a call (a revoke lands at once). */
   // the chain's cure (E, the U3c read): an agent principal whose conversation RUNS is judged with its groups and lineage NOW — an API

@@ -422,11 +422,10 @@ function create({ dataDir, engine, getMounts = () => null, fetchFn = (typeof fet
     status: 'Sent under your hour, and the vendor answered {status}: {what} ({left} min left). Revoke it in {account}\'s API access.',
     unreachable: 'Sent under your hour, but no answer came in time — it may have run: {what} ({left} min left). Revoke it in {account}\'s API access.',
     withheld: 'Sent under your hour; its answer was withheld because the access ended meanwhile: {what}. Revoke it in {account}\'s API access.',
-    other: 'Sent under your hour, but it did not end well: {what} ({left} min left). Revoke it in {account}\'s API access.',
   });
-  /** r5931 M4: did the call reach (or may it have reached) the vendor? Only a refusal BEFORE the one fetch (the credential could not be
-   *  used, the access gone while its token was read) sent nothing */
-  const sentOf = (r) => !!r && (r.ok || r.status != null || r.withheld === true || !['api_cred_expired', 'api_not_granted'].includes(r.code));
+  /** r5931 M4: did the call reach (or may it have reached) the vendor? A status or a withheld answer: it did; no answer in time: it may
+   *  have; any other refusal of run() came before the one fetch */
+  const sentOf = (r) => !!r && (r.ok || r.status != null || r.withheld === true || r.code === 'api_vendor_unreachable');   // r5982 (e): reached (a status, a withheld answer) or MAY have been (no answer in time) — nothing else
   function hourSaid(ctx, cred, c, req, h, r = { ok: true }) {
     if (typeof notice !== 'function') return;
     const k = `${cred}|${ctx.id}|${h.cls}`, account = (c && c.label) || cred, left = () => Math.max(1, Math.round((h.until - now()) / 60e3));
@@ -435,7 +434,7 @@ function create({ dataDir, engine, getMounts = () => null, fetchFn = (typeof fet
     const w = W.describeCall(c && c.api, { ...req, credLabel: account });
     const what = W.fillWords(w.text ? w.text.en : w.key, w.params || {});
     // a vendor's 4xx / 5xx reaches the agent as data: for the person it did not end well
-    if (!r.ok || Number(r.status) >= 400) { const why = r.withheld ? 'withheld' : r.status ? 'status' : r.code === 'api_vendor_unreachable' ? 'unreachable' : 'other'; say(HOUR_FAILED[why], { what, left: left(), account, ...(why === 'status' ? { status: String(r.status) } : {}) }); return; }
+    if (!r.ok || Number(r.status) >= 400) { const why = r.withheld ? 'withheld' : r.status ? 'status' : 'unreachable'; say(HOUR_FAILED[why], { what, left: left(), account, ...(why === 'status' ? { status: String(r.status) } : {}) }); return; }
     const f = hourFolds.get(k);
     if (f) { f.n++; return; }
     say(HOUR_ONE, { what, left: left(), account });
@@ -443,11 +442,26 @@ function create({ dataDir, engine, getMounts = () => null, fetchFn = (typeof fet
     if (fold.timer && fold.timer.unref) fold.timer.unref();
     hourFolds.set(k, fold);
   }
+  /** r5982 (a): THE HOUR DOES NOT COME BACK WHEN ACCESS COMES BACK, by any road (a Task Group left, an exception added): a call judged
+   *  WITHOUT the access (no tier, or read only) ends this conversation's windows on the account through the window's own door — never on
+   *  a tier that is unknown only because Task Groups are held unread (nothing ends on an unknown) */
+  function endHourOf(ctx, cred) {
+    try {
+      const e = eng();
+      if (!e || typeof e.apiEntryOf !== 'function' || typeof e.setApiWindow !== 'function' || heldTierUnknown(ctx, cred)) return;
+      const ent = e.apiEntryOf(cred, ctx);
+      if (!ent || !Array.isArray(ent.windows) || !ent.windows.length) return;   // the common case: no window, nothing asked
+      const tier = tierNow(ctx, cred).tier;
+      if (tier !== 'none' && tier !== 'read' || !allCreds().some((x) => x.id === cred)) return;
+      Promise.resolve(e.setApiWindow(cred, { kind: 'agent', id: ctx.id }, (entry) => ({ ok: true, entry: G.HOUR.reduce((x, cls) => WIN.close(x, cls), entry) }), { by: 'access-ended' })).catch((err) => log.warn?.('[channel-api] an hour whose access ended did not end:', err && err.message));
+    } catch (err) { log.warn?.('[channel-api] an hour whose access ended did not end:', err && err.message); }
+  }
   async function call(ctx, input = {}) {
     const cred = String(input.cred || '');
     { const pz = pausedOf(cred); if (pz) return { ok: false, code: 'store-blocked', error: pz.error }; }
     const line = (req, extra) => audit(cred, F.auditLine({ at: now(), principal: ctx, conv: ctx.id, cred, req, ...extra }));
     const asked = () => ({ method: String(input.method || '').toUpperCase().slice(0, 8), host: null, path: String(input.path || '').slice(0, 200), query: [] });
+    endHourOf(ctx, cred);   // r5982 (a): the hour of a conversation judged WITHOUT its access ends here (its own statement: the ungranted branch below only logs)
     // a call on a credential this conversation holds no access to is a refused call too — its line in THAT credential's
     // log (the owner sees who asked); an id that names no credential writes nothing (no file for a made-up id), and
     // the agent's answer is the same either way (no existence oracle). The branch only logs (test-vendor-whitelist §14).
@@ -474,8 +488,8 @@ function create({ dataDir, engine, getMounts = () => null, fetchFn = (typeof fet
       const lw = ent ? WIN.live(ent, hcls, now()) : null;
       // r5931 (a): THE HOUR ADMITS WHAT ITS WORDS NAME — «uploads»: a body carrying at least one FILE part, or an upload path; any other
       // multipart write waits for its card as before (the honest call that is not an upload)
-      const uploads = hcls !== 'upload' || /\/upload/i.test(req.path) || (((F.bodyPartsOf(req.headers, req.body) || {}).parts) || []).some((x) => x && x.file != null);
-      if (lw && uploads) underHour = { cls: hcls, until: lw.until, at: lw.at };
+      const uploads = () => hcls !== 'upload' || /(^|\/)uploads?(\/|$)/i.test(req.path) || (((F.bodyPartsOf(req.headers, req.body) || {}).parts) || []).some((x) => x && x.file != null);   // r5982 (d) / (e): asked only under a live window; a path SEGMENT «upload(s)»
+      if (lw && uploads()) underHour = { cls: hcls, until: lw.until, at: lw.at };
     }
     if (vd.action === 'propose' && !underHour && hold.held()) { line(req, { verdict: 'refused', code: 'api_unread' }); return { ...heldRefusal(), touch }; }   // r3005: held — no proposal filed into an unread list
     if (vd.action === 'propose' && !underHour) {
@@ -505,7 +519,7 @@ function create({ dataDir, engine, getMounts = () => null, fetchFn = (typeof fet
     stamps.set(`${cred}|${ctx.id}`, [...bs.stamps, now()]);
     const r = await run(ctx, cred, c, req);
     const trusted = vd.why === 'write-all' && sensitive ? { trust: 'write-all', sensitive } : {};   // 完全信任 · 敏感 on the log line and the chat row
-    if (underHour && sentOf(r)) { const hk = hourKey(cred, ctx.id, underHour.cls, underHour.at); hourRan.set(hk, (hourRan.get(hk) || 0) + 1); hourSaid(ctx, cred, c, req, underHour, r); }   // r5931 M4 / (h): every call it sent, shown and counted
+    if (underHour && sentOf(r)) { const t1 = now(); for (const [k0, v0] of hourRan) if (!(v0.until > t1)) hourRan.delete(k0); const hk = hourKey(cred, ctx.id, underHour.cls, underHour.at); hourRan.set(hk, { n: ((hourRan.get(hk) || {}).n || 0) + 1, until: underHour.until }); hourSaid(ctx, cred, c, req, underHour, r); }   // r5931 M4 / (h): every call it sent, shown and counted; r5982 (e): an ended window's count leaves
     line(req, { verdict: r.ok ? 'ok' : r.withheld ? 'withheld' : 'refused', code: r.ok ? null : r.code, status: r.status || null, bytes: r.bytes || 0, ms: r.ms || 0, bodySha: req.body ? crypto.createHash('sha256').update(req.body).digest('hex') : null, ...trusted, redirect: r.ok ? null : r.to ? { to: r.to, why: r.why } : null, ...(underHour ? { by: `window:${underHour.cls}` } : {}) });   // r5809: a call the hour admitted says so
     if (tierNow(ctx, cred).tier === 'none') return NOT_GRANTED();
     return { ...r, touch: { ...touch, count: r.status || 0, ...(trusted.trust ? { trust: 'write-all' } : {}) } };
@@ -530,7 +544,7 @@ function create({ dataDir, engine, getMounts = () => null, fetchFn = (typeof fet
     // B-f276 family unit 2 (the census's MS1): mounts.json HELD lends no client because it is UNREAD — the view says so (a remover
     // never reads a held store's silence as «the account was removed»)
     const mountsHeld = (() => { try { const m = getMounts(); return !!(m && typeof m.unreadWords === 'function' && m.unreadWords()); } catch { return false; } })();
-    const windows = (() => { try { const t = now(); return (e && typeof e.apiWindows === 'function' ? e.apiWindows() : []).filter((w) => w.until > t).map((w) => { const n = hourRan.get(hourKey(w.cred, w.conv, w.cls, w.at)); return { ...w, ran: n || 0 }; }); } catch { return []; } })();   // r5809: the hour windows still open; r5931 (h): the calls each sent (this process's count)
+    const windows = (() => { try { const t = now(); return (e && typeof e.apiWindows === 'function' ? e.apiWindows() : []).filter((w) => w.until > t).map((w) => { const h = hourRan.get(hourKey(w.cred, w.conv, w.cls, w.at)); return { ...w, ran: (h && h.n) || 0 }; }); } catch { return []; } })();   // r5809: the hour windows still open; r5931 (h): the calls each sent (this process's count)
     return { ...(hold.held() ? { held: hold.words(), code: 'api_unread' } : {}), ok: true, ...(mountsHeld ? { mountsHeld: true } : {}), creds: allCreds().map((c) => ({ ...c, grants: rows.filter((g) => g.scope && g.scope.id === c.id).map((g) => ({ principal: g.principal, tier: g.api, perDay: g.perDay || null })), except: e && typeof e.apiExceptOf === 'function' ? e.apiExceptOf(c.id) : [], shapes: state.shapes.filter((s) => s.cred === c.id), sensitive: (F.vendorRowOf(credentialOf(c.id)) || { sensitive: [] }).sensitive.map((re) => re.source) })), proposals: Object.values(state.proposals).sort((a, b) => b.at - a.at).slice(0, 50).map((p) => proposalView(p)), windows };
   }
   async function setTiers(cred, list, { by = 'user', except = undefined, removeExcept = [] } = {}) {
@@ -772,14 +786,14 @@ function create({ dataDir, engine, getMounts = () => null, fetchFn = (typeof fet
     if (hold.held()) return heldRefusal();
     const j = G.judgeCover(press, coverList());
     const shown = new Map((Array.isArray(press && press.items) ? press.items : []).map((it) => [String((it && it.id) || ''), it && it.shown]));
-    // r5931 M2: ONE PRESS, ONE BOUND — every flush of the press shares one deadline (a stalled storage holds the loop one bound, never one
-    // a line), the loop is given back between lines, and the press STOPS at the first flush that did not land: the rest wait, said
-    const W0 = SW(), deadline = W0 && typeof W0.flushDeadline === 'function' ? W0.flushDeadline() : null;
+    // r5931 M2 / r5982: ONE PRESS HOLDS THE LOOP FOR STORAGE AT MOST ONE BOUND; TIME SPENT WAITING ON THE VENDOR IS NOT STORAGE's — each
+    // flush has its own fresh bound, the loop is given back between lines, and the press STOPS at the first flush that did not land (a
+    // stalled storage costs one bound and the press ends there): the rest wait, said
     const ran = [], notRun = [];
     for (let i = 0; i < j.run.length; i++) {
       const id = j.run[i];
       if (i) await new Promise((res) => setImmediate(res));
-      const r = await approve(id, { by, digest: shown.get(id), deadline });
+      const r = await approve(id, { by, digest: shown.get(id) });
       ran.push({ id, ok: !!(r && r.ok), ...(r && !r.ok ? { code: r.code || null } : {}), ...(r && r.notOnDisk ? { notOnDisk: true } : {}) });
       if (!(r && r.ok)) notRun.push({ id, code: (r && r.code) || 'refused' });
       if (r && (r.notOnDisk || STOPPERS.has(r.code))) { for (const rest of j.run.slice(i + 1)) notRun.push({ id: rest, code: 'press_stopped' }); break; }

@@ -481,7 +481,10 @@ function create({ grants = null, dataDir = null, now = () => Date.now() } = {}) 
     const nextTo = (Array.isArray(rows) ? rows : []).map(entryOfApi).filter(Boolean);
     const nextOf = new Map(nextTo.map((e) => [GM.principalKey(e), e]));
     const shrank = (e) => { const n = nextOf.get(GM.principalKey(e)); return !!(e && e.tier) && (!n || rank(n) < rank(e)); };
-    const othersShrank = storedTo.some((e) => !(Array.isArray(e.windows) && e.windows.length && !e.tier) && shrank(e));
+    // r5982 (a): an exception ADDED takes access away too (a Task Group's or All agents' member left out) — the window-only entries end
+    const storedEx = new Set(rowOf(DOORS.api, cred).except.map((e) => GM.principalKey(e)));
+    const exceptGrew = except !== undefined && exceptEntries(except).some((e) => !storedEx.has(GM.principalKey(e)));
+    const othersShrank = exceptGrew || storedTo.some((e) => !(Array.isArray(e.windows) && e.windows.length && !e.tier) && shrank(e));
     const kept = new Map(storedTo.filter((e) => e && Array.isArray(e.windows) && e.windows.length).map((e) => [GM.principalKey(e), e])
       .map(([k, e]) => [k, { e, windows: (e.tier ? shrank(e) : othersShrank) ? [] : e.windows.filter((w) => Number(w.until) > t0) }]));
     const to = nextTo.map((e) => { const k = GM.principalKey(e), w = kept.get(k); if (!w) return e; kept.delete(k); return w.windows.length ? { ...e, windows: w.windows } : e; });

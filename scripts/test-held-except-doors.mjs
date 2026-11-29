@@ -314,7 +314,7 @@ console.log('② channel API access (channel-api-dialog.js → F.apiGrant → CG
     if (url === `/api/channels/api/${CRED}/grants` && method === 'PUT') {
       const rows = (body.grants || []).filter((r) => r && r.tier && r.tier !== 'none').map((r) => FA.apiGrant({ principal: r.principal, cred: CRED, tier: r.tier, perDay: r.perDay, at: 1, by: 'user', allWrite: r.allWrite === true }));
       const w = CG.setApiRows(CRED, rows, { except: body.except, removeExcept: Array.isArray(body.removeExcept) ? body.removeExcept : [], by: 'user' });
-      return w.ok ? { ok: true } : { ok: false, code: w.code, error: w.error };
+      return w.ok ? { ok: true, ...(w.endedWindows ? { endedWindows: w.endedWindows } : {}) } : { ok: false, code: w.code, error: w.error };   // r5982 (b): the engine hands the page the hours a save ended
     }
     return undefined;
   };
@@ -338,6 +338,12 @@ console.log('② channel API access (channel-api-dialog.js → F.apiGrant → CG
   seed();
   { const before = J(st.rowsFor(DOOR, CRED)); const P = newPage({ routes }); const { removeExcept, ...forged } = dBody || {}; const r = await P.fetch(`/api/channels/api/${CRED}/grants`, { method: 'PUT', body: J(forged) });
     ok(r.code === 'except_unnamed' && J(st.rowsFor(DOOR, CRED)) === before, '(e) that Save with removeExcept stripped is refused except_unnamed — the store as it was', r); }
+  // r5982 (b): A SAVE THAT ENDS A STANDING HOUR SAYS SO — Ada's own tier taken away ends Ada's «Allow uploads for 1 hour», and the dialog says it
+  seed();
+  { const WIN = require(path.join(REPO, 'src/channel-api-window.js'));
+    CG.setApiWindow(CRED, CADA, (e) => WIN.open(e, 'upload', { now: Date.now(), by: 'user' }), { by: 'user' });
+    const { P, pk, save } = await open(); pk.pick(['group:g-team']); await save();
+    ok(!CG.apiWindows().length && P.toasts.some((m) => m === 'This save ended the hour for uploads from Ada — taking access away ends it'), '(f) r5982: a Save that takes Ada\'s access away ENDS that standing hour and SAYS so, naming the class and the conversation', P.toasts); }
 }
 
 // ═══ ③ channel «Grant access…» ════════════════════════════════════════════════════════════════════════════════════════

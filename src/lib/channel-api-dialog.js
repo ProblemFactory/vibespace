@@ -207,12 +207,15 @@ export async function showApiAccessDialog(app, cred) {
     loadLog();
     const foot = el('div', 'dialog-footer');
     // a refused write is SAID and the dialog stays (fetchJson never throws — its answer's error was read as a success)
+    const endedName = (id) => { const x = rosterFromApp(app).find((r0) => r0.kind === 'agent' && String(r0.id) === String(id)); return x ? x.name : t('a conversation not open here'); };
     saveGrants = async () => {
       let r;
       const removeExcept = removedPicks().map((k) => principalOfRow(exRowOf(k))).filter(Boolean).map(pkOf);   // lane held-except-doors: each 除了 taken away, named
       try { r = await fetchJson(`/api/channels/api/${encodeURIComponent(cur.id)}/grants`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ grants: wire(), except: exceptWire(), ...(removeExcept.length ? { removeExcept } : {}) }) }); }
       catch (e) { r = { error: String((e && e.message) || e) }; }
       if (!r || r.error) { const why = r && r.code === 'except_unnamed' ? t('This grant changed while the dialog was open — close it and open it again') : (r && r.error) || t('server unreachable'); showToast(why, { type: 'error' }); return why; }
+      // r5982 (b): a save that ENDED a standing hour says so (taking access away ends the hour)
+      for (const w of (r && Array.isArray(r.endedWindows) ? r.endedWindows : [])) showToast(t('This save ended the hour for {class} from {conversation} — taking access away ends it', { class: w.cls === 'large-body' ? t('large requests') : t('uploads'), conversation: endedName(w.conv) }), { type: 'warn' });
       close();
       return true;
     };

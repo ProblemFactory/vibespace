@@ -24,7 +24,7 @@ const { ok, report } = checker();
 const GS = require(path.join(ROOT, 'src/server/grants-store.js')), CGM = require(path.join(ROOT, 'src/server/channels-grants.js')), F = require(path.join(ROOT, 'src/channel-api.js'));
 const ORCHP = path.join(ROOT, 'src/server/channel-api.js'), ORCH = require(ORCHP), ACL = require(path.join(ROOT, 'src/channel-acl.js')), LARK = require(path.join(ROOT, 'src/channels/lark.js'));
 const A = { kind: 'agent', id: 'conv-A', name: 'Agent A', groups: [] }, B = { kind: 'agent', id: 'conv-B', name: 'Agent B', groups: [] };
-const UP = (i) => ({ cred: 'lark-1', method: 'POST', path: '/open-apis/drive/v1/files/upload_all', headers: { 'content-type': 'multipart/form-data; boundary=zz' }, body: Buffer.from(`--zz\r\nContent-Disposition: form-data; name="file_name"\r\n\r\nphoto-${i}.jpg\r\n--zz--\r\n`) });
+const UP = (i) => ({ cred: 'lark-1', method: 'POST', path: '/open-apis/drive/v1/files/upload_all', headers: { 'content-type': 'multipart/form-data; boundary=zz' }, body: Buffer.from(`--zz\r\nContent-Disposition: form-data; name="file_name"\r\n\r\nphoto-${i}.jpg\r\n--zz\r\nContent-Disposition: form-data; name="file"; filename="photo-${i}.jpg"\r\nContent-Type: image/jpeg\r\n\r\nJPG${i}\r\n--zz--\r\n`) });   // r5982 (e): an upload is a body with a FILE part (upload_all is no «upload» segment)
 const world = async (Orch, { fetch = null, perDay = null, bearerFails = () => false } = {}) => {
   const st = GS.create({ memory: true }), CG = CGM.create({ grants: st });
   const dir = scratchDir('api-hour-admit'), e = { rows: [] }, sent = [], notices = [];
@@ -84,7 +84,7 @@ console.log('③ never under it');
 console.log('④ red control (a patched copy)');
 {
   const M = mutantCopies('api-hour-admit', ROOT);
-  const NoAdmit = M.load('src/server/channel-api.js', anchored(fs.readFileSync(ORCHP, 'utf8'), "      if (lw && uploads) underHour = { cls: hcls, until: lw.until, at: lw.at };\n", '', 'the admission cut'), 'no-admit');
+  const NoAdmit = M.load('src/server/channel-api.js', anchored(fs.readFileSync(ORCHP, 'utf8'), "      if (lw && uploads()) underHour = { cls: hcls, until: lw.until, at: lw.at };\n", '', 'the admission cut'), 'no-admit');
   const { Wd, codes } = await scene(NoAdmit);
   ok(!!(codes.every((c) => c === 'api_pending') && Wd.sent.length === 0), 'RED ① the admission cut: every upload under the hour WAITS again (a card each)', codes);
 }
@@ -119,9 +119,17 @@ const admitRun = async (Orch) => { const Wd = await world(Orch); await opened(Wd
   const { plain, file } = await admitRun(ORCH);
   ok(!!(plain.code === 'api_pending' && file.ok && !file.code), '⑥ under «Allow uploads for 1 hour»: a multipart write with no FILE part to a path that is not an upload\'s waits for its card; with a file part it runs', { plain: plain.code, file: file.code || 'ran' });
   const M6 = mutantCopies('api-hour-admit-a', ROOT);
-  const Wide = M6.load('src/server/channel-api.js', anchored(fs.readFileSync(ORCHP, 'utf8'), '      if (lw && uploads) underHour = ', '      if (lw) underHour = ', 'every multipart write an upload (the judge\'s class alone)'), 'wide');   // stale-pins: kept — the red copy's REPLACEMENT is the release's rule
+  const Wide = M6.load('src/server/channel-api.js', anchored(fs.readFileSync(ORCHP, 'utf8'), '      if (lw && uploads()) underHour = ', '      if (lw) underHour = ', 'every multipart write an upload (the judge\'s class alone)'), 'wide');   // stale-pins: kept — the red copy's REPLACEMENT is the release's rule
   const red = await admitRun(Wide);
   ok(red.plain.ok === true, 'RED ⑥ the judge\'s class alone: the multipart write that carries no file runs with no card', red.plain.code || 'ran');
+  // r5982 (e): an upload PATH is a path segment — «/upload/…» runs with no file part, «/files/upload_status» (the word inside a segment) waits
+  { const Wd = await world(ORCH); await opened(Wd);
+    const seg = await Wd.api.call(A, { ...formOf(false), path: '/open-apis/upload/v1/files' }), inside = await Wd.api.call(A, { ...formOf(false), path: '/open-apis/drive/v1/files/upload_status' });
+    ok(!!(seg.ok && !seg.code && inside.code === 'api_pending'), '⑥ r5982 (e): an upload path is a path SEGMENT («/upload/» runs under the hour), never a path that only contains the word («upload_status» waits)', { seg: seg.code || 'ran', inside: inside.code }); }
+  // r5982 (d): the body's parts are read for the upload check ONLY under a live window
+  { const Wd = await world(ORCH); let parsed = 0; const orig = F.bodyPartsOf; F.bodyPartsOf = (...a) => { parsed++; return orig(...a); };
+    try { await Wd.api.call(A, formOf(true)); await Wd.api.call(A, formOf(false)); } finally { F.bodyPartsOf = orig; }
+    ok(parsed === 2, '⑥ r5982 (d): with no window live, each upload-class call is parsed ONCE — at its filing, for the parts its card draws — never a second pass for the hour\'s check', parsed); }
   const Wd = await world(ORCH, { perDay: 2 }); await opened(Wd);
   const codes = []; for (let i = 0; i < 3; i++) codes.push((await Wd.api.call(A, UP(i))).code || 'ran');
   ok(codes[0] === 'ran' && codes[1] === 'ran' && codes[2] === 'api_budget' && Wd.sent.length === 2, '⑥ (j) a call under the hour still counts against the day\'s budget: perDay 2 ⇒ the third is api_budget, nothing sent', codes);

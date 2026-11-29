@@ -29,7 +29,7 @@ const sub = (tag) => { const d = path.join(root, `${tag}-${++n}`); fs.mkdirSync(
 const A = { kind: 'agent', id: 'conv-A', name: 'Agent A', groups: [] }, B = { kind: 'agent', id: 'conv-B', name: 'Agent B', groups: [] };
 const UPLOAD = { cred: 'lark-1', method: 'POST', path: '/open-apis/drive/v1/files/upload_all', headers: { 'content-type': 'multipart/form-data; boundary=zz' } };
 const bodyOf = (i) => Buffer.from(`--zz\r\nContent-Disposition: form-data; name="file_name"\r\n\r\nphoto-${i}.jpg\r\n--zz--\r\n`);
-const world = async (Orch, { writer = null, paused = null } = {}) => {
+const world = async (Orch, { writer = null, paused = null, onFetch = null } = {}) => {
   const dataDir = sub('d'), e = { rows: [] }, sent = [];
   if (paused) e.pausedState = paused;   // r5931 M1: the channels paused (the engine's own answer: {error})
   e.apiAccounts = () => [{ id: 'lark-1', kind: 'lark', label: 'Lark · ops' }];
@@ -37,7 +37,7 @@ const world = async (Orch, { writer = null, paused = null } = {}) => {
   e.apiTierFor = (ctx, cred) => ACL.effectiveApi(ctx, cred, e.rows);
   e.setApiGrants = async (cred, rows) => { e.rows = [...e.rows.filter((g) => g.scope.id !== cred), ...rows]; return { ok: true, rows }; };
   e.apiCredential = (id) => (id === 'lark-1' ? { id, kind: 'lark', api: LARK.API_ROW, label: 'Lark · ops', source: 'channels', bearer: async () => 'u-TOKEN-9', gate: () => null, charge: () => {}, rateLimited: () => {} } : null);
-  const api = Orch.create({ dataDir, engine: e, fetchFn: async (url, init) => { sent.push(String(url)); return new Response('{"code":0}', { status: 200, headers: { 'content-type': 'application/json' } }); }, broadcast: () => {}, writer: writer || landingWriter(), log: quiet });
+  const api = Orch.create({ dataDir, engine: e, fetchFn: async (url, init) => { sent.push(String(url)); if (onFetch) onFetch(url); return new Response('{"code":0}', { status: 200, headers: { 'content-type': 'application/json' } }); }, broadcast: () => {}, writer: writer || landingWriter(), log: quiet });
   await api.setTiers('lark-1', [{ principal: A, tier: 'write-ask' }, { principal: B, tier: 'write-ask' }], { by: 'user' });
   return { api, sent };
 };
@@ -132,7 +132,17 @@ const stopRun = async (Orch) => { const w = countingWriter(), Wd = await world(O
     '⑥ an approve whose first running mark does not land STOPS there: one flush, nothing sent, the rest still waiting and said (press_stopped)', { flushes: st.w.flushes.length, notRun: st.r.notRun });
   const w = countingWriter(), Wd = await world(ORCH, { writer: w }); const ids = await filed(Wd, 3); w.flushes.length = 0;
   const r = await Wd.api.approveMany(coverOf(Wd, ids));
-  ok(!!(r.ok && Wd.sent.length === 3 && w.flushes.length === 6 && w.flushes.every((x) => x === 4242)), '⑥ every flush of one press shares ONE deadline (the writer\'s flushDeadline, taken once): 3 lines, 6 flushes, one bound', w.flushes);
+  ok(!!(r.ok && Wd.sent.length === 3 && w.flushes.length === 6 && w.flushes.every((x) => x === null)), '⑥ r5982: every flush has its OWN fresh bound (no deadline handed across the vendor\'s waits): 3 lines, 6 flushes', w.flushes);
+  // r5982's MUST, on a MOVING clock: a vendor stand-in slower than the bound, storage healthy — every line runs, nothing stopped, nothing
+  // said about storage; its red is the single instant taken at the press (the cure of r5931 as it was)
+  const clockWriter = () => { const w0 = landingWriter(), c = { t: 0, bound: 100, flushes: 0 }; return { ...w0, c, flushDeadline: () => c.t + c.bound, flushSync: (files, opts = {}) => { c.flushes++; const dl = opts.deadline != null ? opts.deadline : c.t + c.bound; return c.t >= dl ? { written: [], left: (files || []).map((file) => ({ file, why: 'the bound was spent' })) } : { written: files || [], left: [] }; } }; };
+  const slowRun = async (Orch) => { const cw = clockWriter(), Wd = await world(Orch, { writer: cw, onFetch: () => { cw.c.t += 250; } }); const ids = await filed(Wd, 5); const r = await Wd.api.approveMany(coverOf(Wd, ids)); return { Wd, ids, r }; };
+  { const s = await slowRun(ORCH);
+    ok(!!(s.r.ok && s.Wd.sent.length === 5 && !s.r.notRun && !s.r.notOnDisk && s.ids.every((id) => statusOf(s.Wd, id) === 'ran')), '⑥ r5982: a vendor SLOWER than the bound (250 ms a call on a 100 ms bound, the clock moving), storage healthy: all 5 lines run — nothing stopped, nothing said about storage', { notRun: s.r.notRun || null, notOnDisk: !!s.r.notOnDisk });
+    const SRC2 = fs.readFileSync(ORCHP, 'utf8'), M9 = mutantCopies('api-group-press-one-instant', ROOT);
+    const OneInstant = M9.load('src/server/channel-api.js', anchored(anchored(SRC2, '    const ran = [], notRun = [];\n', '    const ran = [], notRun = [], __dl = SW().flushDeadline();\n', 'one instant taken at the press'), '      const r = await approve(id, { by, digest: shown.get(id) });', '      const r = await approve(id, { by, digest: shown.get(id), deadline: __dl });', 'handed to every flush'), 'one-instant');
+    const red = await slowRun(OneInstant);
+    ok(!!(red.r.notRun && red.r.notRun.codes.some((x) => x.code === 'press_stopped') && red.Wd.sent.length < 5), 'RED ⑥ one instant taken at the press and handed to every flush: the vendor\'s time spends it — the press STOPS on healthy storage and blames it', red.r.notRun); }
   const SRC = fs.readFileSync(ORCHP, 'utf8'), M6 = mutantCopies('api-group-press-m2', ROOT);
   const PerLine = M6.load('src/server/channel-api.js', anchored(SRC, "    const denied = j.run.map((id) => { const m = markRejected(id, { reason, by }); return { id, ok: !!m.ok, ...(m.ok ? {} : { code: m.code }) }; });",
     "    const denied = j.run.map((id) => { const m = reject(id, { reason, by }); return { id, ok: !!m.ok, ...(m.ok ? {} : { code: m.code }) }; });", 'the deny landing each line'), 'per-line');
