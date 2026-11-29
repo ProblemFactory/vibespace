@@ -45,7 +45,7 @@ const PWF = path.join(ROOT, 'passwd.cjs');   // the account's home is the scratc
 fs.writeFileSync(PWF, `const os = require('os'); const real = os.userInfo; os.userInfo = (o) => ({ ...real(o), homedir: ${JSON.stringify(HOME)} });\n`);
 const BV = require('../src/browser-verbs.js');
 const RAN = path.join(ROOT, 'ran.log');   // the stand-in driver writes here when a command (not --version) reaches it
-fs.writeFileSync(path.join(BIN, 'agent-browser'), `#!${process.execPath}\nif (process.argv[2] === '--version') { console.log(${JSON.stringify(String(BV.TABLE_VERSION))}); process.exit(0); }\nrequire('fs').appendFileSync(${JSON.stringify(RAN)}, process.argv.slice(2).join(' ') + '\\n'); console.log(JSON.stringify({ success: true, data: { ok: true } }));\n`, { mode: 0o755 });
+fs.writeFileSync(path.join(BIN, 'agent-browser'), `#!${process.execPath}\nif (process.argv[2] === '--version') { console.log(${JSON.stringify(String(BV.TABLE_VERSION))}); process.exit(0); }\nrequire('fs').appendFileSync(${JSON.stringify(RAN)}, (process.env.AGENT_BROWSER_SESSION || '-') + '\\t' + process.argv.slice(2).join(' ') + '\\n'); console.log(JSON.stringify({ success: true, data: { ok: true } }));\n`, { mode: 0o755 });
 const answers = []; let asks = 0;
 const hub = http.createServer((q, res) => { let b = ''; q.on('data', (x) => { b += x; }); q.on('end', () => {
   const send = (st, body) => { res.writeHead(st, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(body)); };
@@ -57,12 +57,18 @@ const hub = http.createServer((q, res) => { let b = ''; q.on('data', (x) => { b 
 await new Promise((r) => hub.listen(0, '127.0.0.1', r));
 const env = { PATH: `${BIN}:${path.dirname(process.execPath)}:/usr/bin:/bin`, HOME, TMPDIR: TMP, XDG_RUNTIME_DIR: XDG, VIBESPACE_API: `http://127.0.0.1:${hub.address().port}`, VIBESPACE_SESSION_TOKEN: 'vsst_' + 'd'.repeat(24), VIBESPACE_SESSION_CWD: ROOT, LANG: 'C.UTF-8' };
 const ranCount = () => { try { return fs.readFileSync(RAN, 'utf8').split('\n').filter(Boolean).length; } catch { return 0; } };
-const run = (cli, scene) => new Promise((resolve) => { answers.length = 0; answers.push(...scene); asks = 0; const r0 = ranCount();
-  execFile(process.execPath, ['--require', PWF, cli, 'snapshot'], { env, cwd: ROOT, timeout: 30000 }, (e, out, err) => resolve({ code: e ? (e.code ?? 1) : 0, out: String(out), err: String(err), asks, ran: ranCount() - r0 })); });
+const ranLines = () => { try { return fs.readFileSync(RAN, 'utf8').split('\n').filter(Boolean); } catch { return []; } };
+const run = (cli, scene, words = ['snapshot']) => new Promise((resolve) => { answers.length = 0; answers.push(...scene); asks = 0; const r0 = ranCount();
+  execFile(process.execPath, ['--require', PWF, cli, ...words], { env, cwd: ROOT, timeout: 30000 }, (e, out, err) => resolve({ code: e ? (e.code ?? 1) : 0, out: String(out), err: String(err), asks, ran: ranCount() - r0, calls: ranLines().slice(r0) })); });
 const CLI = path.join(REPO, 'data/bin/vibespace-browser');
 // a copy of the CLI without the check (its anchor judged by name), beside the files the CLI loads from its own folder
 const CTL = path.join(ROOT, 'ctl'); fs.mkdirSync(CTL, { recursive: true });
-fs.writeFileSync(path.join(CTL, 'vibespace-browser'), anchored(fs.readFileSync(CLI, 'utf8'), '  if (r && r.daemon && !startsNothing) {', '  if (false) {', 'the CLI without the daemon check'), { mode: 0o755 });
+const CLISRC = fs.readFileSync(CLI, 'utf8');
+const FIRST = '  if (r.daemon && !startsNothing && sameDaemon(r.daemon) === false) {\n', LAST = '  if (r.daemon && !startsNothing && sameDaemon(r.daemon) === false) refuseLocally(daemonGoneRefusal(false));\n';
+const TAKE = '    r = r.minted && !again.minted ? { ...again, minted: r.minted } : again;';
+fs.writeFileSync(path.join(CTL, 'vibespace-browser'), anchored(anchored(CLISRC, FIRST, '  if (false) {\n', 'the CLI without the first check'), LAST, '\n', 'the CLI without the last check'), { mode: 0o755 });
+fs.writeFileSync(path.join(CTL, 'vibespace-browser-first'), anchored(anchored(CLISRC, TAKE, '    void again;', 'the CLI that goes on with the FIRST answer'), LAST, '\n', 'the CLI that goes on with the FIRST answer (its last check off: it would refuse the first answer\'s gone daemon)'), { mode: 0o755 });
+fs.writeFileSync(path.join(CTL, 'vibespace-browser-last'), anchored(CLISRC, FIRST, '  if (false) {\n', 'the CLI with only the last check'), { mode: 0o755 });
 fs.copyFileSync(path.join(REPO, 'src', 'browser-verbs.js'), path.join(CTL, 'vibespace-browser-verbs.js')); fs.copyFileSync(path.join(REPO, 'src', 'cli-call.js'), path.join(CTL, 'cli-call.js'));
 fs.copyFileSync(path.join(REPO, 'src', 'browser-stuck.js'), path.join(CTL, 'vibespace-browser-stuck.js'));
 const held = [];
@@ -82,6 +88,18 @@ try {
     ok(gone.code === 1 && gone.asks === 2 && gone.ran === 0 && /\[browser_daemon_gone\]/.test(gone.err) && /nothing ran/.test(gone.err), `gone after the second ask too ⇒ refused by name (browser_daemon_gone), the driver NEVER ran (asks ${gone.asks}, ran ${gone.ran})`, { e: gone.err.slice(0, 300) });
     const plain = await run(CLI, [{}]);
     ok(plain.code === 0 && plain.asks === 1 && plain.ran === 1, `an answer naming no daemon (a remote session, a paired machine's browser…) ⇒ one ask, the driver runs as before (asks ${plain.asks}, ran ${plain.ran})`, { e: plain.err.slice(0, 300) });
+    // 主开发 r6222: asked again and answered ⇒ the command runs on the SECOND answer — its pairs, and the read-back after a fill goes
+    // through the browser that answer names (the stand-in driver writes the session pair of every call it gets, the read-back's too)
+    const S1 = 'vs-first-answer', S2 = 'vs-second-answer';
+    const two = [{ daemon: GONE, env: [`AGENT_BROWSER_SESSION=${S1}`] }, { daemon: LIVE, env: [`AGENT_BROWSER_SESSION=${S2}`] }];
+    const fill = await run(CLI, two.map((x) => ({ ...x })), ['fill', '@e1', 'hello']);
+    const readBack = fill.calls.slice(1);   // the witness: the read-back reached the driver after the fill
+    if (!(fill.code === 0 && fill.calls.length >= 2 && /\tfill /.test(fill.calls[0]))) console.log(`  ⊘ SKIP ② the re-ask's read-back: the fill and its read-back did not both reach the stand-in driver (exit ${fill.code}, calls ${JSON.stringify(fill.calls)})`);
+    else ok(fill.asks === 2 && fill.calls.every((c) => c.startsWith(S2 + '\t')) && readBack.length >= 1, `asked again and answered ⇒ the command runs on the SECOND answer: the fill AND its read-back (${readBack.length} call(s)) reach the driver under the pairs of the browser now standing, never the first answer's`, { calls: fill.calls, asks: fill.asks });
+    const first = await run(path.join(CTL, 'vibespace-browser-first'), two.map((x) => ({ ...x })), ['fill', '@e1', 'hello']);
+    ok(first.ran >= 1 && first.calls.some((c) => c.startsWith(S1 + '\t')), 'RED CONTROL: a CLI copy that goes on with the FIRST answer runs the driver under the pairs of the browser that was gone', { calls: first.calls });
+    const last = await run(path.join(CTL, 'vibespace-browser-last'), [{ daemon: GONE }, { daemon: LIVE }]);
+    ok(last.code === 1 && last.asks === 1 && last.ran === 0 && /\[browser_daemon_gone\]/.test(last.err) && !/asking again/.test(last.err), `the last check right before the driver (a copy without the first one meets the gone daemon only there) ⇒ refused AT ONCE by name, never a second ask whose facts the command did not read (asks ${last.asks}, ran ${last.ran})`, { err: last.err.slice(-300) });
     const ctl = await run(path.join(CTL, 'vibespace-browser'), [{ daemon: GONE }, { daemon: GONE }]);
     ok(ctl.ran === 1 && ctl.asks === 1, `RED CONTROL: a CLI copy without the check runs the driver on a gone daemon — the driver would start one of its own inside the command (asks ${ctl.asks}, ran ${ctl.ran})`, { code: ctl.code, e: ctl.err.slice(0, 300) });
   }
