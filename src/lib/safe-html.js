@@ -102,6 +102,7 @@ export function asideShape(v) {
 export function isLocalSource(v) {
   const s = String(v ?? '').trim();
   if (!s) return false;
+  if (DRIVE_RE.test(s)) return true; // a drive FIRST (r6161 (1)): «C://x.png» is a drive path, never another site
   return !(s.startsWith('//') || REMOTE_RE.test(s) || /^data:/i.test(s));
 }
 const REMOTE_RE = /^[a-z][a-z0-9+.-]*:\/\//i;

@@ -1408,8 +1408,8 @@
 .chat-text .md-image-note.md-image-capped { cursor: pointer; }
 /* r5882 cure (c): a late picture moves nothing — the picture holds a fixed box before it loads (contained in it, its width
    free), and a picture that fails leaves a note of the same height */
-.chat-text img.md-chat-pic { display: block; height: 200px; width: auto; max-width: 100%; object-fit: contain; object-position: left center; }
-.chat-text .md-image-note.md-image-boxed { display: flex; align-items: center; height: 200px; box-sizing: border-box; }
+.chat-text img.md-chat-pic { display: block; height: 200px; width: auto; max-width: 100%; object-fit: scale-down; object-position: left center; } /* r6161 (2): a small picture at its own size inside the box, never enlarged */
+.chat-text .md-image-note.md-image-boxed { display: flex; align-items: center; height: 200px; box-sizing: border-box; max-width: 100%; overflow-wrap: anywhere; overflow: hidden; } /* r6161 (3): a long name wraps inside its box */
 .chat-img {
   max-width: 100%; max-height: 300px; border-radius: var(--radius); margin: 4px 0;
   border: 1px solid var(--border); object-fit: contain; cursor: pointer;

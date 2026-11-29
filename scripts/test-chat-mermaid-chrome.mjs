@@ -96,6 +96,7 @@ for (const [k, f] of Object.entries(PICS)) { fs.mkdirSync(path.dirname(f), { rec
 fs.writeFileSync(path.join(CWD, 'notes.txt'), 'not a picture\n');
 for (let i = 1; i <= 13; i++) { const f = path.join(CWD, 'many', `p${i}.png`); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, pngOf(20, 20, [200, 60 + i * 10, 40])); } // ⑯ the cap
 fs.mkdirSync(path.join(CWD, 'shots'), { recursive: true }); fs.writeFileSync(path.join(CWD, 'shots', 'grow.png'), pngOf(30, 20, [90, 200, 90])); // ⑯ the growing path
+fs.writeFileSync(path.join(CWD, 'held-pic.png'), pngOf(64, 48, [220, 120, 40])); // ⑯ (r6161 (5)): a small picture whose request is held, measured before it loads
 const PICS_MD = ['# A flow with its pictures', '', '![beside](pic.png)', '', '![parent](../shots/b.png)', '', `![absolute](${PICS.absolute})`, '', '![tilde](~/pics/d.png)', '', '![gone](gone.png)', '', '![text](notes.txt)', '',
   '![drive](C:\\shots\\a.png)', '', // r5841 (1): a Windows drive's picture (on this Linux machine: no such file — the words prove the road)
   ...Array.from({ length: 400 }, (_, i) => `Step ${i + 1} of the flow.\n`), '![far](far.png)', ''].join('\n'); // r5841 (2): a picture far below is asked for only once it comes into view
@@ -408,6 +409,9 @@ try {
   // r5841 (1): the Doc window's figure resolves FIRST (safeImageSrc read «C:\\…» as a scheme and refused it): the drive's figure asks the route
   const f15d = await ev(`(() => { const w = [...app.wm.windows.values()].find((x) => x.type === 'doc' && x._filePath === ${JSON.stringify(PMD)}); const f = w && [...w.element.querySelectorAll('figure.doc-fig')].find((x) => x.querySelector('img') && x.querySelector('img').alt === 'drive'); return f ? { src: f.querySelector('img').getAttribute('src') || '', loading: f.querySelector('img').loading } : null; })()`);
   check('⑮ the Doc window\'s drive figure is asked of the files route (the one resolver, not the dashed box at once), at the open — never lazily (r6016)', !!f15d && /^\/api\/file\/raw\?path=C%3A%5Cshots%5Ca\.png$/.test(f15d.src) && f15d.loading !== 'lazy', f15d);
+  // r5948 (2): THE DOC WINDOW SAYS WHY TOO — the same reasons as the preview, in the figure (never a dashed box with no words)
+  const f15w = await until(() => ev(`(() => { const w = [...app.wm.windows.values()].find((x) => x.type === 'doc' && x._filePath === ${JSON.stringify(PMD)}); const whys = w ? [...w.element.querySelectorAll('figure.doc-fig .doc-img-why')].map((n) => n.textContent) : []; return whys.length >= 3 ? whys : null; })()`), 20000);
+  check('⑮ the Doc window SAYS WHY too: a missing file, a text file and the drive\'s picture each name their path and the reason in their figure', !!f15w && f15w.some((x) => x.includes('gone.png') && x.includes(ZH['no such file'])) && f15w.some((x) => x.includes('notes.txt') && x.includes(ZH['that file is not a picture'])) && f15w.some((x) => x.includes('C:\\shots\\a.png') && x.includes(ZH['no such file'])), f15w);
   await ev(`(() => { for (const w of [...app.wm.windows.values()]) if (w.type === 'doc') app.wm.closeWindow(w.id); return true; })()`);
 
   // ════ ⑯ the chat's Markdown shows its pictures (r5721 unit two, 主开发 r5882) ════
@@ -430,6 +434,22 @@ try {
   check('⑯ THE LAW, the cure: a table\'s background, a video\'s poster, a source set and «http:/…» / «https:x.png» (resolved against the hub) ask nothing — the two schemes name no path, said', !!got16 && hubAsked.length === 0 && got16.notes.filter((n) => n.includes(ZH['its address names neither a file nor a picture on another site'])).length === 2, { hubAsked, notes: got16 && got16.notes });
   // r5882 cure (c): A LATE PICTURE MOVES NOTHING — every drawn chat picture holds the same box, loaded or not
   check('⑯ a chat picture holds a fixed box before and after it loads (200 px: a late picture moves nothing)', !!got16 && got16.imgs.length >= 3 && got16.imgs.every((i) => i.h === 200), got16 && got16.imgs);
+  // r6161 (5): THE BOX IS HELD BEFORE THE PICTURE LOADS — the moment the law is about: a picture's request HELD (Fetch, this
+  // suite's own browser), its box measured while asked, then let go and measured again
+  const heldIds = []; const onHeld = (d) => { const m = JSON.parse(d); if (m.method === 'Fetch.requestPaused') heldIds.push(m.params.requestId); };
+  cdp.on('message', onHeld);
+  await S('Fetch.enable', { patterns: [{ urlPattern: '*held-pic.png*', requestStage: 'Request' }] });
+  let held = null;
+  try {
+    await ev(liveMsg('cmm-held', 'Held:\n\n![held](held-pic.png)'));
+    const pausedOk = await until(() => heldIds.length > 0, 10000);
+    const boxOf = () => ev(`(() => { const m = (${WIN}).element.querySelector('${msgSel('cmm-held')}'); const i = m && m.querySelector('img.md-local-img'); return i ? { h: Math.round(i.getBoundingClientRect().height), complete: i.complete, nw: i.naturalWidth } : null; })()`);
+    const before = await boxOf();
+    for (const id of heldIds) await S('Fetch.continueRequest', { requestId: id });
+    const after = await until(async () => { const b = await boxOf(); return b && b.complete && b.nw > 0 ? b : null; }, 10000);
+    held = { pausedOk, before, after };
+  } finally { await S('Fetch.disable').catch(() => { }); cdp.off('message', onHeld); }
+  check('⑯ the box is held BEFORE the picture loads (its request held): 200 px while it is asked, 200 px once it is in — a 64 px picture at its own size inside', !!held && !!held.pausedOk && !!held.before && held.before.h === 200 && !held.before.nw && !!held.after && held.after.h === 200 && held.after.nw === 64, held);
   const MANY = Array.from({ length: 13 }, (_, i) => `![p${i + 1}](many/p${i + 1}.png)`).join('\n\n');
   await ev(liveMsg('cmm-many', MANY));
   const f16b = await until(async () => { const f = await chatFacts('cmm-many'); return f && f.capped === 1 && f.imgs.length === 12 ? f : null; }, 20000);
@@ -441,12 +461,12 @@ try {
   await ev(`(() => { for (const w of [...app.wm.windows.values()]) if (w._openSpec && w._openSpec.path === ${JSON.stringify(P13)}) app.wm.closeWindow(w.id); return true; })()`);
   await ev(`(${VIEW}._onCreateMessage({ id: 'cmm-peer', role: 'user', originKind: 'peer-message', peerFrom: 'lane probe', status: 'complete', content: [{ type: 'text', text: 'A peer wrote:\\n\\n![peerpic](pic.png)' }], ts: Date.now() }), true)`);
   const f16c = await until(async () => { const f = await chatFacts('cmm-peer'); return f && f.notes.length >= 1 ? f : null; }, 15000);
-  check('⑯ a peer\'s message draws none and says why (its folder is not the text\'s to name)', !!f16c && f16c.imgs.length === 0 && f16c.notes.some((n) => n.includes(ZH['a message from another session: no picture on a disk is looked for'])), f16c || await chatFacts('cmm-peer'));
+  check('⑯ a peer\'s message draws none and says why (its folder is not the text\'s to name)', !!f16c && f16c.imgs.length === 0 && f16c.notes.some((n) => n.includes(ZH["pictures on a disk are shown only in this conversation's agent's own messages"])), f16c || await chatFacts('cmm-peer'));
   // r5882 cure (b): ONLY THE CONVERSATION's OWN AGENT's TEXT MOUNTS — a mail body on the person's side, a job's output
   await ev(`(${VIEW}._onCreateMessage({ id: 'cmm-mail', role: 'user', status: 'complete', content: [{ type: 'text', text: 'A mail you were sent:\\n\\n![m](pic.png)' }], ts: Date.now() }), true)`);
   await ev(`(${VIEW}._onCreateMessage({ id: 'cmm-job', role: 'user', originKind: 'peer-message', peerFrom: 'VibeSpace', status: 'complete', content: [{ type: 'text', text: 'A background job ended; its output:\\n\\n![j](pic.png)' }], ts: Date.now() }), true)`);
   const f16m = await until(async () => { const a = await chatFacts('cmm-mail'), b = await chatFacts('cmm-job'); return a && b && a.notes.length && b.notes.length ? { a, b } : null; }, 15000);
-  check('⑯ a mail body on the person\'s side and a job\'s output draw no picture and say why (only the agent\'s own text mounts — the cure\'s (b))', !!f16m && f16m.a.imgs.length === 0 && f16m.b.imgs.length === 0 && f16m.a.notes.some((n) => n.includes(ZH["this text was not written by this conversation's agent: no picture on a disk is looked for"])) && f16m.b.notes.some((n) => n.includes(ZH['a message from another session: no picture on a disk is looked for'])), f16m || { a: await chatFacts('cmm-mail'), b: await chatFacts('cmm-job') });
+  check('⑯ a mail body on the person\'s side and a job\'s output draw no picture and say why (only the agent\'s own text mounts — the cure\'s (b))', !!f16m && f16m.a.imgs.length === 0 && f16m.b.imgs.length === 0 && f16m.a.notes.some((n) => n.includes(ZH["pictures on a disk are shown only in this conversation's agent's own messages"])) && f16m.b.notes.some((n) => n.includes(ZH["pictures on a disk are shown only in this conversation's agent's own messages"])), f16m || { a: await chatFacts('cmm-mail'), b: await chatFacts('cmm-job') });
   // r5882 (5): a source that may be half written is never asked for — a path that grows across frames: ONE request, the whole path
   const askedG = asked.length, growP = path.join(CWD, 'shots', 'grow.png');
   await ev(liveMsg('cmm-grow', 'Look: ![g](sho', 'streaming'));

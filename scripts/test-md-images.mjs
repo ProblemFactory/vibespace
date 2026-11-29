@@ -11,10 +11,11 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import http from 'node:http';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { checker } from './lib/check.mjs';
+import { mutantCopies } from './mutant-copy.mjs'; // r5948: a patched copy of src/remote-fs.js beside its real requires
 
 const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const { ok, report } = checker(); // THE one assertion helper (a swapped call throws)
@@ -153,8 +154,10 @@ ok(M.mdImageTarget('shots/a.png', { folder: '/home/u/proj' }).path === '/home/u/
     const peer = [el('img', { 'data-md-src': 'pic.png' })], other = [el('img', { 'data-md-src': 'pic.png' })];
     M.mountChatPictures(rootOf(peer), { folder: '/home/u/proj', app, t: tt, refuse: 'peer' });
     M.mountChatPictures(rootOf(other), { folder: '/home/u/proj', app, t: tt, refuse: 'not-agent' });
-    ok(!peer[0].src && /a message from another session: no picture on a disk is looked for/.test(peer[0].replacedBy?.textContent || '') && !other[0].src && /was not written by this conversation's agent/.test(other[0].replacedBy?.textContent || ''),
-      'a peer\'s message, and any row the agent did not write, draws none and says why (its folder is not the text\'s to name)', [peer[0].replacedBy?.textContent, other[0].replacedBy?.textContent]);
+    ok(!peer[0].src && /pictures on a disk are shown only in this conversation's agent's own messages/.test(peer[0].replacedBy?.textContent || '') && !other[0].src && /pictures on a disk are shown only in this conversation's agent's own messages/.test(other[0].replacedBy?.textContent || ''),
+      'a peer\'s message, and any row the agent did not write, draws none and says ONE sentence true on every such row (r6161 (4))', [peer[0].replacedBy?.textContent, other[0].replacedBy?.textContent]);
+    ok(SH.isLocalSource('C://x.png') && SH.isLocalSource('c://shots/a.png') && M.mdImageTarget('C://x.png', { filePath: 'C:\\a\\d.md' }).kind === 'local' && M.mdImageTarget('C://x.png', { filePath: 'C:\\a\\d.md' }).path === 'C:\\x.png' && !SH.isLocalSource('https://x.test/a.png'),
+      'r6161 (1): a DRIVE with two slashes (C://x.png) is a drive path in both judges — never another site, never a picture that vanishes with no note');
     ok(['assistant'].every((r) => M.pictureOrigin({ role: r }) === 'agent') && M.pictureOrigin({ role: 'user' }) === 'not-agent' && M.pictureOrigin({ role: 'tool' }) === 'not-agent' && M.pictureOrigin({ role: 'system' }) === 'not-agent'
       && M.pictureOrigin({ role: 'user', originKind: 'peer-message' }) === 'peer' && M.pictureOrigin({ role: 'user', peerFrom: 'VibeSpace' }) === 'peer' && M.pictureOrigin(null) === 'not-agent',
       'r5882 cure (b): PICTURES MOUNT ONLY IN TEXT THE CONVERSATION\'s OWN AGENT WROTE — an assistant row; a peer\'s card or a job\'s report («peer»); the person\'s side (mail, a channel, a job\'s output), a tool\'s output, a system row, no record: «not-agent»');
@@ -262,6 +265,38 @@ try {
   ok(made && rp.status === 415 && /Not a regular file \(a pipe\): pipe\.png/.test(rp.body) && rh.status === 415,
     'a PIPE named as a picture is refused by name (415, «a pipe») from the stat, before anything opens it; a HEAD the same', { made, rp, rh });
   ok(rd.status === 415 && /\(a folder\)/.test(rd.body) && rf.status === 200, 'a folder is refused the same; a regular file is still served (the control: the refusal is the kind\'s, not every path\'s)', { rd, rf: rf.status });
+
+console.log('— a paired machine\'s picture under the tilde is read from THAT machine\'s home, on both roads (r5948 (1))');
+{
+  const { RemoteFs } = require(path.join(REPO, 'src/remote-fs.js'));
+  const RHOME = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-mdimg-home-')), PIC = Buffer.from('89504e470d0a1a0a00007e7e', 'hex');
+  fs.mkdirSync(path.join(RHOME, 'pics')); fs.writeFileSync(path.join(RHOME, 'pics', 'd.png'), PIC);
+  const HOMED = { ...process.env, HOME: RHOME };
+  // the ssh road: `_spawn` runs the same command locally under that machine's HOME (the real road quotes the path whole)
+  const sshOf = (Cls) => { const rf = new Cls({ get: (id) => ({ id, name: 'box', transport: 'ssh' }), dataPlaneOn: () => false, sshArgs: () => [] });
+    rf._spawn = (id, cmd) => { const c = spawn('sh', ['-c', cmd.startsWith('cat ') ? 'exec ' + cmd : cmd], { env: HOMED }); c.on('error', () => { }); return c; };
+    rf._run = async (id, cmd) => execFileSync('sh', ['-c', cmd], { env: HOMED }); return rf; };
+  // the device road: a POSIX device whose runStream runs the command with its argv as given (one argument: no shell, no tilde)
+  const dm = { runStream: (cmd, args, { onData }) => new Promise((resolve) => { const c = spawn(cmd, args, { env: HOMED }); c.stdout.on('data', (b) => onData(b)); c.stderr.on('data', () => { }); c.on('close', (code) => resolve({ code })); }),
+    runCmd: async (cmd, args) => ({ stdout: execFileSync(cmd, args, { env: HOMED }).toString(), code: 0 }) };
+  const dialOf = (Cls) => new Cls({ get: (id) => ({ id, name: 'dev', transport: 'dial' }), dataPlaneOn: () => true, deviceBounded: async () => dm });
+  const app2 = express(); app2.set('env', 'test'); app2.locals.safeFs = POOL; let rfNow = null; app2.locals.getRemoteFs = () => rfNow; app2.use(filesRouter);
+  const srv2 = http.createServer(app2); await new Promise((r) => srv2.listen(0, '127.0.0.1', r));
+  const read2 = async (rf, p) => { rfNow = rf; const ac = new AbortController(), tm = setTimeout(() => ac.abort(), 8000);
+    try { const r = await fetch(`http://127.0.0.1:${srv2.address().port}/api/file/raw?path=${encodeURIComponent(p)}&host=h-7`, { signal: ac.signal }); return { status: r.status, bytes: Buffer.from(await r.arrayBuffer()) }; }
+    catch (e) { return { status: e && e.name === 'AbortError' ? 'no answer' : 'threw ' + String((e && e.message) || e), bytes: Buffer.alloc(0) }; } finally { clearTimeout(tm); } };
+  const RFS = read('src/remote-fs.js'), M2 = mutantCopies('mdimg-tilde', REPO);
+  try {
+    const ssh = await read2(sshOf(RemoteFs), '~/pics/d.png'), dial = await read2(dialOf(RemoteFs), '~/pics/d.png'), abs = await read2(sshOf(RemoteFs), path.join(RHOME, 'pics', 'd.png'));
+    ok(ssh.status === 200 && ssh.bytes.equals(PIC) && dial.status === 200 && dial.bytes.equals(PIC) && abs.status === 200 && abs.bytes.equals(PIC),
+      'a picture under the tilde on a paired machine is FOUND — over ssh (its own $HOME, once) and over the device link (its home by _devAbs) — as its absolute path is', { ssh: ssh.status, dial: dial.status, abs: abs.status });
+    // RED CONTROL: the release's road (the tilde step cut): the ssh road looks in a folder named ~, the device's cat too
+    const { RemoteFs: Pre } = M2.load('src/remote-fs.js', anchored(RFS, 'if (!opts.tildeDone && ', 'if (false && !opts.tildeDone && ', 'the tilde step cut'), 'notilde');
+    const sshPre = await read2(sshOf(Pre), '~/pics/d.png'), dialPre = await read2(dialOf(Pre), '~/pics/d.png');
+    ok(sshPre.status === 404 && dialPre.status === 404, 'RED CONTROL: without the tilde step both roads answer 404 for the same picture (the note said «could not be read»)', { sshPre: sshPre.status, dialPre: dialPre.status });
+  } finally { srv2.closeAllConnections?.(); await new Promise((r) => srv2.close(() => r())); fs.rmSync(RHOME, { recursive: true, force: true }); }
+}
+
 } finally { srv.closeAllConnections?.(); await new Promise((r) => srv.close(() => r())); POOL.close(); fs.rmSync(TR, { recursive: true, force: true }); }
 
 console.log('— the Doc window reads a picture by THE one resolver (r5724: no second copy)');
@@ -270,13 +305,15 @@ ok(DWM.localImagePath('~/x.png', '/home/u/flow/doc.md') === '~/x.png' && DWM.loc
   'the Doc window\'s localImagePath (its reading pane, its export) IS mdImageTarget: a tilde is the tilde\'s now (the release read «~/x.png» as a folder beside the file)', DWM.localImagePath('~/x.png', '/home/u/flow/doc.md'));
 const dwm = read('src/lib/doc-window-model.js'), dwu = read('src/lib/doc-window-ui.js');
 ok(/import \{ mdImageTarget \} from '\.\/md-images\.js';/.test(dwm) && /const tg = mdImageTarget\(src, \{ filePath: docPath \}\);/.test(dwm), 'PIN: localImagePath delegates to the one resolver');
-ok(/import \{ mdImageTarget, mdImageUrl, imgSource \} from '\.\/md-images\.js';/.test(dwu) && /const raw = node\.attrs\.src, tg = raw \? mdImageTarget\(raw, \{ filePath: path \}\) : \{ kind: 'none' \};\n\s+const kept = tg\.kind === 'keep' \? safeImageSrc\(raw\) : null;/.test(dwu) && !/joinRel|const dirOf/.test(dwu) && !/'\/api\/file\/raw/.test(dwu),
+ok(/import \{ mdImageTarget, mdImageUrl, imgSource, whyFailed, mdImageWhy \} from '\.\/md-images\.js';/.test(dwu) && /const raw = node\.attrs\.src, tg = raw \? mdImageTarget\(raw, \{ filePath: path \}\) : \{ kind: 'none' \};\n\s+const kept = tg\.kind === 'keep' \? safeImageSrc\(raw\) : null;/.test(dwu) && !/joinRel|const dirOf/.test(dwu) && !/'\/api\/file\/raw/.test(dwu),
   'PIN: the Doc window\'s figure view resolves by the same resolver FIRST (safeImageSrc only on the remote road: r5841 (1)) and builds every picture\'s address by mdImageUrl (its own joinRel / dirOf copy gone)');
 ok((dwu.match(/querySelectorAll\('img\[src\], img\[data-md-src\]'\)/g) || []).length === 2 && (dwu.match(/localImagePath\(imgSource\(img\), path\)/g) || []).length === 2 && !/\.loading = 'lazy'|setAttribute\('loading', 'lazy'\)/.test(dwu), // stale-pins: kept (the Doc window's lazy lines are asserted GONE — r6016)
   'PIN: the Doc window\'s reading view and its export read a local picture too (the source the one sanitizer set aside); its figure and a raw block\'s picture are asked AT THE OPEN, as at the release (r6016: a late picture moved the text under a click) — the preview alone is lazy');
-ok(/else if \(kept && !kept\.startsWith\('\/\/'\)\) img\.src = kept; else fig\.classList\.add\('doc-img-broken'\);/.test(dwu),
+ok(/else if \(kept && !kept\.startsWith\('\/\/'\)\) img\.src = kept; else \{ fig\.classList\.add\('doc-img-broken'\);/.test(dwu),
   'PIN: the Doc window\'s figure never fetches a protocol-relative picture (//host/x.png: the dashed box, as the release showed it; nothing new from another origin)');
 
+ok(/const say = \(p, reason\) => \{ let w = fig\.querySelector\('\.doc-img-why'\);/.test(dwu) && /whyFailed\(mdImageUrl\(tg\.path, host\), host\)\.then\(\(w\) => \{ if \(fig\.isConnected\) say\(tg\.path, mdImageWhy\(t, w\.why, w\.detail\)\); \}\);/.test(dwu) && /if \(raw\) say\(raw, mdImageWhy\(t, tg\.kind === 'none' \? tg\.why : 'read'\)\);/.test(dwu),
+  'PIN: the Doc window says WHY too (r5948 (2)) — a picture not shown names its path and one reason in its figure, the preview\'s words: at once for nothing to read, by the HEAD when it fails, never another origin asked again');
 console.log('— its words in zh + ja');
 const zh = (await import(pathToFileURL(path.join(REPO, 'src/lib/i18n-zh.js')).href)).default, ja = (await import(pathToFileURL(path.join(REPO, 'src/lib/i18n-ja.js')).href)).default;
 const keys = [...mi.matchAll(/\bt\('((?:[^'\\]|\\.)+)'/g)].map((m) => m[1].replace(/\\'/g, "'"));

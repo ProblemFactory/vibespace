@@ -34,7 +34,7 @@ import { Plugin, NodeSelection } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import M from '../doc-model.js';
 import { fsErrorText, ATTENDED_HEADERS, stillSavingWords } from './file-explorer-ops.js';   // B-23e5: a refused save in the reader's language; a person's save marked
-import { mdImageTarget, mdImageUrl, imgSource } from './md-images.js'; // r5721: THE one resolver of a Markdown picture's path
+import { mdImageTarget, mdImageUrl, imgSource, whyFailed, mdImageWhy } from './md-images.js'; // r5721: THE one resolver of a Markdown picture's path
 import { schema, extensions, loadDoc, saveDoc, sourceLine, docFidelity, safeHref, safeImageSrc } from './doc-markdown.js';
 import { WIDTH_KEY, widthChoice, nextWidth, columnRule, TABLE_CSS, downloadHref, exportName, localImagePath, exportDocument, readingHtml, rawReading, colsBand, rawCommentAnchor, rawCommentTarget, RAW_KIND_WORD, linkBarModel, linkPlan, sendAllLabel, sendWords } from './doc-window-model.js';
 import { attachDictation, voiceField } from './voice-input.js'; // lane voice-everywhere: the microphone on every message box
@@ -105,6 +105,7 @@ const CSS = `
 .doc-page .ProseMirror figure.doc-fig img{display:block;max-width:100%;border-radius:var(--radius-sm)}
 .doc-page .ProseMirror figure.doc-fig figcaption{margin-top:4px;font-size:11px;color:var(--text-dim)}
 .doc-page .ProseMirror figure.doc-img-broken img{min-width:120px;min-height:48px;box-sizing:border-box;border:1px dashed var(--border)}
+.doc-page .ProseMirror figure .doc-img-why{display:block;margin-top:4px;color:var(--text-secondary);font-size:12px}
 ${TABLE_CSS}
 .doc-window[data-width="fit"] .doc-page{max-width:none}
 .doc-page .ProseMirror table{border-collapse:collapse;table-layout:auto;width:max-content;max-width:100%}
@@ -397,8 +398,16 @@ export function mountDocWindow({ root, winInfo, host, path, name, from, signal, 
     // a click and pushes the text under it down (test-doc-window ③); the editor's Markdown PREVIEW keeps lazy (md-images).
     const raw = node.attrs.src, tg = raw ? mdImageTarget(raw, { filePath: path }) : { kind: 'none' };
     const kept = tg.kind === 'keep' ? safeImageSrc(raw) : null;
-    if (tg.kind === 'local') img.src = mdImageUrl(tg.path, host); else if (kept && !kept.startsWith('//')) img.src = kept; else fig.classList.add('doc-img-broken');
-    img.addEventListener('error', () => fig.classList.add('doc-img-broken'), { signal });
+    // r5721 train small (主开发 r5948 (2)): THE DOC WINDOW SAYS WHY TOO — a picture not shown names its path and one reason in
+    // its figure, the preview's own words (md-images mdImageWhy): at once for a source with nothing to read, else when it fails
+    // (this machine's road asks the HEAD of its address; a paired machine's is not asked — its road streams the whole file)
+    const say = (p, reason) => { let w = fig.querySelector('.doc-img-why'); if (!w) { w = mk('span', 'doc-img-why'); fig.appendChild(w); } w.textContent = t('Picture not shown: {path} — {why}', { path: p || '?', why: reason }); };
+    if (tg.kind === 'local') img.src = mdImageUrl(tg.path, host); else if (kept && !kept.startsWith('//')) img.src = kept; else { fig.classList.add('doc-img-broken'); if (raw) say(raw, mdImageWhy(t, tg.kind === 'none' ? tg.why : 'read')); }
+    img.addEventListener('error', () => {
+      fig.classList.add('doc-img-broken');
+      if (tg.kind !== 'local') { say(raw, mdImageWhy(t, 'read')); return; } // another origin: never asked again, here
+      whyFailed(mdImageUrl(tg.path, host), host).then((w) => { if (fig.isConnected) say(tg.path, mdImageWhy(t, w.why, w.detail)); });
+    }, { signal });
     img.alt = node.attrs.alt || ''; if (node.attrs.title) img.title = node.attrs.title;
     fig.appendChild(img); if (node.attrs.alt) fig.appendChild(mk('figcaption', null, node.attrs.alt));
     return { dom: fig, ignoreMutation: () => true };

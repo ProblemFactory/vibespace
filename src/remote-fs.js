@@ -116,6 +116,16 @@ class RemoteFs {
     if (home) this._homes.set(id, home);
     return home;
   }
+  /** A path under the tilde on a paired machine → that machine's own absolute path (unchanged without a tilde; a Windows
+   *  agent with the fs ops keeps it — it expands it itself). The device's home by _devHome, an ssh host's by its $HOME. */
+  async _tildeAbs(id, p) {
+    const s = String(p || '');
+    if (!(s === '~' || s.startsWith('~/'))) return s;
+    if (this._host(id)?.transport === 'dial') { const dm = await this._dev(id); return dm ? this._devAbs(id, dm, s) : s; }
+    if (!this._homes.has(id)) { const h = String(await this._run(id, 'echo "$HOME"', { timeoutMs: 15000 })).trim(); if (h) this._homes.set(id, h); }
+    const home = this._homes.get(id);
+    return home ? (s === '~' ? home : home + s.slice(1)) : s;
+  }
   async _devAbs(id, dm, p) {
     const raw = String(p || '~');
     const info = daemonInfoOf(dm); // lane windows-device-fs: a Windows agent with the fs ops expands `~` itself (verify-r1 F1: an older one is asked `sh`, as before)
@@ -511,7 +521,17 @@ class RemoteFs {
   // 404 with no name on BOTH transports (r2: over ssh it was an empty 200 — the
   // pipe ended the response before cat's exit code arrived — and a Download
   // saved an empty file under the name).
-  downloadTo(id, filePath, res, { attachment = false } = {}) {
+  downloadTo(id, filePath, res, opts = {}) {
+    // r5721 train small (主开发 r5948 (1)): A PATH UNDER THE TILDE IS READ FROM THAT MACHINE's OWN HOME — the ssh road below
+    // quotes a path whole and the device road hands it as one argument, so a «~/pics/d.png» was looked for in a folder
+    // literally named ~ (a Markdown picture under the tilde «could not be read»). It is resolved ONCE here (_tildeAbs: a
+    // device's _devAbs — a Windows agent expands it itself — or an ssh host's own $HOME, cached), then read as before.
+    if (!opts.tildeDone && /^~(?:\/|$)/.test(String(filePath || ''))) {
+      this._tildeAbs(id, filePath).then((abs) => this.downloadTo(id, abs, res, { ...opts, tildeDone: true }),
+        (e) => { if (!res.headersSent) { res.removeHeader('Content-Disposition'); res.status(e && e.status ? e.status : 502).json({ error: String((e && e.message) || e) }); } });
+      return;
+    }
+    const { attachment = false } = opts;
     // the attachment name in BOTH forms, printable ASCII by construction: the raw name used to go into
     // `filename="…"` and any character above U+00FF (every CJK name) made setHeader THROW inside the async
     // route — swallowed, so a remote Download of `截图.png` was never answered (lane raw-filename r2)

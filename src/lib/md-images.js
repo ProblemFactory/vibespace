@@ -52,7 +52,7 @@ export function mdImageTarget(src, { filePath = '', folder = '' } = {}) {
   if (CONTROL.test(s)) return { kind: 'none', why: 'unsafe' };
   // another origin by its REAL shape only (r5882 cure, M2): `//…`, a scheme with its two slashes, `data:`; a scheme with no
   // pair of slashes (`http:x.png` — the browser would resolve it against the hub) or any other scheme names no path: refused
-  if (s.startsWith('//') || /^[a-z][a-z0-9+.-]*:\/\//i.test(s) || /^data:/i.test(s)) return { kind: 'keep' };
+  if (!DRIVE_ANY.test(s) && (s.startsWith('//') || /^[a-z][a-z0-9+.-]*:\/\//i.test(s) || /^data:/i.test(s))) return { kind: 'keep' }; // a drive FIRST (r6161 (1))
   if (SCHEME.test(s) && !DRIVE_ANY.test(s)) return { kind: 'none', why: 'not-a-path' };
   s = s.split(/[?#]/)[0];
   try { s = decodeURI(s); } catch { /* a stray % stays as written */ }
@@ -93,10 +93,9 @@ export function mdImageWhy(t, why, detail = '') {
   if (why === 'device') return t('it names a device, not a file');
   if (why === 'not-picture-name') return t('its name does not end as a picture\'s does (png, jpg, gif, webp, bmp, avif)');
   if (why === 'capped') return t('more pictures than one message draws (12): press to open it');
-  if (why === 'peer') return t('a message from another session: no picture on a disk is looked for');
+  if (why === 'peer' || why === 'not-agent') return t('pictures on a disk are shown only in this conversation\'s agent\'s own messages'); // r6161 (4): true on every row
   if (why === 'machine') return t('the pictures of this message could not be read on that machine');
   if (why === 'not-a-path') return t('its address names neither a file nor a picture on another site');
-  if (why === 'not-agent') return t('this text was not written by this conversation\'s agent: no picture on a disk is looked for');
   return detail ? t('it could not be read: {why}', { why: detail }) : t('it could not be read');
 }
 
