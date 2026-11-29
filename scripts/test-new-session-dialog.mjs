@@ -515,6 +515,17 @@ try {
   const uSet = uArgv ? settingsOfArgv(uArgv) : null;
   check('picking Ultracode spawns the CLI with --effort xhigh + the ultracode settings key (never --effort ultracode)', !!uArgv && uArgv[uArgv.indexOf('--effort') + 1] === 'xhigh' && !uArgv.includes('ultracode') && uSet?.ultracode === true, uArgv);
 
+  // 主开发 r5979 M2 (lane lg-providers): New Session's ONE effort listener judges a pick as the harness the dialog holds NOW — filled as
+  // Claude, switched to Codex, a level only Codex offers picked: it STAYS (at 02a929e5f the listener judged it as Claude and dropped it)
+  await evalJs(`(() => { app.hideDialogs(); app.showNewSessionDialog(); const s = document.getElementById('input-backend'); s.value = 'claude'; s.dispatchEvent(new Event('change')); return true; })()`);
+  await waitFor(`document.getElementById('input-effort').options.length > 1`);
+  await evalJs(`(() => { const s = document.getElementById('input-backend'); s.value = 'codex'; s.dispatchEvent(new Event('change')); return true; })()`);
+  await waitFor(`document.getElementById('input-backend').value === 'codex' && document.getElementById('input-effort').options.length > 1`);
+  const m2 = JSON.parse(await evalJs(`(() => { const e = document.getElementById('input-effort'); const own = ['low', 'medium', 'high', 'xhigh', 'max', 'ultracode']; const v = [...e.options].map((o) => o.value).find((x) => x && !own.includes(x)) || ''; if (v) { e.value = v; e.dispatchEvent(new Event('change')); } return JSON.stringify({ v, now: e.value, offered: [...e.options].map((o) => o.value) }); })()`));
+  if (!m2.v) console.log(`  ⊘ SKIP M2 (r5979): Codex here offers no level Claude lacks (${m2.offered.join(', ')}), so a pick judged as the wrong harness cannot be told apart`);
+  else check('M2 (r5979): filled as Claude, switched to Codex, Codex\'s own «' + m2.v + '» picked — the pick STAYS (judged as the harness the dialog holds now)', m2.now === m2.v, m2);
+  await evalJs(`app.hideDialogs(); true`);
+
   // ═══ C the permission cards ════════════════════════════════════════════
   console.log('C the permission cards (the stub asks like the CLI)');
   const sid = on.sid;

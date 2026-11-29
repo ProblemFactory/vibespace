@@ -193,6 +193,12 @@ const HARNESS_SETTINGS_WORDS = {
         how: t("when a conversation hits a usage wall, and after a stretch of work"),
         options: { ["on"]: t("Automatically"), ["off"]: t("Only when I press Re-check") },
       },
+      defaultEffort: {
+        label: t("Default effort"),
+        description: t("Reasoning effort for new Antigravity sessions (--effort)."),
+        how: '--effort',
+        options: { [""]: t("Default"), ["low"]: "low", ["medium"]: "medium", ["high"]: "high", ["xhigh"]: "xhigh", ["max"]: "max" },
+      },
       defaultPermissionMode: {
         label: t("Default permission mode"),
         description: t("How a new Antigravity session handles tools that need approval. In a chat, Antigravity cannot ask — a tool it would ask about is skipped and said in the chat; “Never ask” runs everything."),

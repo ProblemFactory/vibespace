@@ -12,7 +12,9 @@
 //   ui.modelEffort 'slug-suffix'   the CLI's own model slugs end in their thinking level, `<code>-<level>` with the level one of
 //                                  the CLI's own --effort words (agy's `agy models` rows: «gemini-4-carbon-high» = «Gemini 4
 //                                  Carbon (High)»). Such a model's effort is FIXED: no second control, no --effort sent. A model
-//                                  with no level in its slug (agy's own default, a typed slug) states none: no effort is offered.
+//                                  whose slug names NO level (agy's own default, a typed slug) keeps the release's road (主开发
+//                                  r5979 (a)): no capture shows the CLI refusing an effort there, so the harness's levels are offered
+//                                  and the effort is sent as before.
 //   a catalogue row's `efforts`    that model's own levels (codex's models cache)
 //   otherwise                      the harness's levels (its declared list, or its CLI's --help parse)
 // The verdict never refuses a start: a STORED pair the CLI would refuse is started at the model's own default effort, and the
@@ -46,7 +48,6 @@ function effortVerdict({ ui = null, levels, extras = [], model = '', row = null,
   if (levels === null || (ui && ui.effortLevels === null)) return out('none', { changed: !!was, why: was ? 'none' : null });
   const fixed = modelEffortOf(ui, model, words);
   if (fixed) return out('fixed', { fixed, changed: !!was && was !== fixed, why: was && was !== fixed ? 'fixed' : null });
-  if (ui && ui.modelEffort === 'slug-suffix') return out('none', { changed: !!was, why: was ? 'none' : null });
   const own = row && Array.isArray(row.efforts) && row.efforts.length ? row.efforts.map(String).filter(Boolean) : null;
   const offer = own || (known ? words : null);
   const extraValues = (extras || []).map((x) => (x && typeof x === 'object' ? x.value : x)).filter(Boolean).map(String);
@@ -73,11 +74,12 @@ function effortSaid(v, { model = '', name = 'This conversation' } = {}) {
 const resetsOnModelChange = (v) => !!v && !!v.was && (v.kind !== 'choose' || v.changed);
 /** A CLIENT DOOR's VIEW of the verdict (New Session's effort row, the parameters popover) — PURE, so both draw the same thing and a
  *  suite drives it: `options` = the door's rows [{value,label}] (the '' head first); the harness's --help parse ('cli-help') is the
- *  local CLI's, not a paired machine's — only a declared list or a model's catalogue row is judged «not offered».
+ *  local CLI's, not a paired machine's, and a catalogue harness's page list is not the model's own (主开发 r5979 M1) — ONLY a
+ *  DECLARED list, or the model's own HELD catalogue row, is judged «not offered».
  *  → { v, offered, value, fact: 'fixed'|'none'|null, note: why|null } */
 function effortDoorView({ ui = null, options = [], model = '', row = null, effort = '' } = {}) {
-  const judged = Array.isArray(ui?.effortLevels) || ui?.effortLevels === 'model-catalog';
-  const levels = ui && ui.effortLevels === null ? null : judged ? options.map((o) => o && o.value).filter(Boolean).map(String) : undefined;
+  const declared = Array.isArray(ui?.effortLevels);   // r5979 M1: a page's list judges nothing; the held row is judged inside the verdict
+  const levels = ui && ui.effortLevels === null ? null : declared ? options.map((o) => o && o.value).filter(Boolean).map(String) : undefined;
   const v = effortVerdict({ ui, levels, model, row, effort });
   const offered = options.filter((o) => o && (!o.value || (v.kind === 'choose' && (!v.offer || v.offer.includes(String(o.value))))));
   return { v, offered, value: v.changed || v.kind !== 'choose' ? '' : String(effort || ''), fact: v.kind === 'choose' ? null : v.kind, note: v.changed ? v.why : null };

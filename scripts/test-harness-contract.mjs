@@ -1552,7 +1552,7 @@ console.log('B-82b8 the settings words live apart from the device\'s table');
   const optionLabels = Object.values(HSW.HARNESS_SETTINGS_WORDS).flatMap((w) => Object.values(w.rows).flatMap((r) => Object.entries(r.options || {})));
   const plantedLabel = { ...HSW.HARNESS_SETTINGS_WORDS, codex: { ...HSW.HARNESS_SETTINGS_WORDS.codex, rows: { ...HSW.HARNESS_SETTINGS_WORDS.codex.rows, outputStyle: { ...HSW.HARNESS_SETTINGS_WORDS.codex.rows.outputStyle, options: { ...HSW.HARNESS_SETTINGS_WORDS.codex.rows.outputStyle.options, plantedValue: 'Words of its own nobody translated' } } } } };
   const realFaults = optionFaults(HSW.HARNESS_SETTINGS_WORDS), plantedFaults = optionFaults(plantedLabel);
-  okP(optionLabels.length >= 77 /* r5749: antigravity's defaultEffort row retired with its six options (81 → 77 rows' labels) */ && realFaults.length === 0 && plantedFaults.length === 1 && plantedFaults[0][0] === 'codex.outputStyle' && plantedFaults[0][1] === 'plantedValue',
+  okP(optionLabels.length >= 81 && realFaults.length === 0 && plantedFaults.length === 1 && plantedFaults[0][0] === 'codex.outputStyle' && plantedFaults[0][1] === 'plantedValue',
     `B-82b8 every option label (${optionLabels.length}) is its own value (a name: ${optionLabels.filter(([v, l]) => l === v).length}) or a person's words with a zh AND a ja entry; a planted label in words of its own is named`, { faults: realFaults, planted: plantedFaults });
 }
 

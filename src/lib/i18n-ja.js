@@ -12055,6 +12055,7 @@ export default {
   "Antigravity CLI": "Antigravity CLI",
   "The model slug new Antigravity sessions start on (empty keeps Antigravity's own choice). “agy models” lists what your login may use; an unknown slug is refused by name.": "新しい Antigravity セッションが最初に使うモデルの slug（空欄 = Antigravity 自身の選択）。「agy models」 でログインが使えるモデルを一覧できます。不明な slug は名前を挙げて拒否されます。",
   "Default effort": "既定の推論レベル",
+  "Reasoning effort for new Antigravity sessions (--effort).": "新しい Antigravity セッションの推論レベル（--effort）。",
   "How a new Antigravity session handles tools that need approval. In a chat, Antigravity cannot ask — a tool it would ask about is skipped and said in the chat; “Never ask” runs everything.": "新しい Antigravity セッションが承認の必要なツールをどう扱うか。チャットでは Antigravity は確認できないため、確認が必要なツールはスキップされ、チャットにその旨が表示されます。「確認しない」はすべて実行します。",
   "Extra Antigravity CLI args appended when starting an Antigravity session.": "Antigravity セッションの起動時に追加する Antigravity CLI 引数。",
   "Default (Antigravity’s own setting)": "既定（Antigravity 自身の設定）",

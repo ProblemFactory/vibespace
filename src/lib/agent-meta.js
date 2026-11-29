@@ -507,11 +507,13 @@ export function hasEffortMenu(backend) {
  *  free effort choice started conversations the CLI ended at once). `levels` = the levels this door holds (its menu's answer; the
  *  declared list when omitted), `row` = the model's catalogue row (codex's own efforts). → src/effort-verdict.js's verdict:
  *  kind 'fixed' (the model's slug carries its level: shown as a fact, no second control) · 'none' · 'choose' (offer) — and
- *  `changed` when the asked effort falls to automatic. ONE function for New Session, the status bar and the parameters popover. */
-export function effortVerdictFor(backend, { model = '', effort = '', levels, row = null, extras = [] } = {}) {
+ *  `changed` when the asked effort falls to automatic. ONE function for New Session, the status bar and the parameters popover.
+ *  `asHub` (主开发 r5979 (d)): judged as the HUB judges a switch — the declared list and the model's own level only, never a cached
+ *  catalogue row — so a door clears an effort only where the hub resets it too (the chip never shows what the CLI is not sent). */
+export function effortVerdictFor(backend, { model = '', effort = '', levels, row = null, extras = [], asHub = false } = {}) {
   const ui = uiRow(backend);
   const lv = levels !== undefined ? levels : (Array.isArray(ui.effortLevels) ? ui.effortLevels : ui.effortLevels === null ? null : undefined);
-  return effortVerdict({ ui, levels: lv, model, effort, row: row || catalogRowFor(backend, model), extras });
+  return effortVerdict({ ui, levels: lv, model, effort, row: asHub ? null : (row || catalogRowFor(backend, model)), extras });
 }
 /** The catalogue's row for a model (its own efforts, when a fetcher of /api/available-models noted them), else null. */
 export function catalogRowFor(backend, model) {

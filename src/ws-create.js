@@ -807,7 +807,9 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           // A REASONING EFFORT THE HARNESS'S CLI CANNOT TAKE (lane effort-menu-per-harness) is refused BY NAME before
           // anything spawns — never dropped (agy started a picked «ultracode» as no effort at all, without a word). The
           // adapter names its levels (agy: AGY_EFFORTS); the menus never offer such a value, so this is the fence behind them.
-          const effortNo = typeof adapter.effortRefusal === 'function' ? adapter.effortRefusal(data.effort) : null;
+          // 主开发 r5979 (c): for a harness whose models CARRY their level (ui.modelEffort) the fence runs AFTER the verdict (below): a stored
+          // word of an older release never refuses a resume by name — the verdict drops it and says so, as any other stored pair
+          const effortNo = typeof adapter.effortRefusal === 'function' && !(harness && harness.ui && harness.ui.modelEffort) ? adapter.effortRefusal(data.effort) : null;
           if (effortNo) {
             ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, scope: 'action', code: effortNo.code, effort: effortNo.effort, levels: effortNo.levels, message: effortNo.message }));
             break;
@@ -1111,7 +1113,8 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           const cliLate = !data.hostId && !data.keeperSid && typeof cliConfigGate === 'function' ? await Promise.resolve(cliConfigGate()).catch(() => null) : null;
           // THE MODEL / EFFORT VERDICT (lane lg-providers, 主开发 r5749): NO DOOR SENDS A PAIR THE HARNESS WILL REFUSE. Judged HERE, on the
           // model the CLI is COMMANDED with (after a provider's re-resolve and a pool's re-command — the pair judged is the pair spawned)
-          // and AFTER the word fence (a value the CLI has no such word for is refused by name, never dropped). A model whose own slug
+          // and AFTER the word fence for every other harness (a value its CLI has no such word for is refused by name); for one whose models
+          // carry their level, BEFORE it (r5979 (c): the verdict judges the stored word with the CLI's own levels and drops it). A model whose own slug
           // fixes its effort (agy «gemini-4-carbon-high») starts with NO --effort; a stored pair the CLI would refuse (a resume, a
           // restart, a default carried over) starts at the model's own level — never a conversation that ends at once — and the start
           // SAYS once a conversation what it changed (below) and tells its creator the value it did not send (the saved pair is mended)

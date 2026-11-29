@@ -1014,7 +1014,8 @@ export function renderSessionCard(s, { state, app, settings, expandedCardId, onE
       // THE MODEL / EFFORT VERDICT (lane lg-providers, 主开发 r5749): the effort row FOLLOWS THE MODEL chosen here — a model whose own
       // slug fixes its effort shows that level as a fact (no second control); one that takes none says so; otherwise only the model's
       // own levels are offered, and an effort the model does not take falls to the default (src/effort-verdict.js)
-      const judgeEffort = () => {
+      // 主开发 r5979 M1: A SAVED CHOICE IS CHANGED ONLY BY A PRESS — a draw shows the verdict; only a person's model change writes it
+      const judgeEffort = (press = false) => {
         const effSel = effortRow.querySelector('select.session-config-select');
         if (!effSel) return;
         const was = String(overrides.effort || '');
@@ -1034,10 +1035,10 @@ export function renderSessionCard(s, { state, app, settings, expandedCardId, onE
         note.style.display = dv.note ? '' : 'none';
         note.textContent = !dv.note ? '' : dv.note === 'fixed' ? tr('Effort back to automatic: this model sets its own ({level}).', { level: dv.v.fixed })
           : dv.note === 'not-offered' ? tr('Effort back to automatic: «{was}» is not one of this model\'s levels.', { was }) : tr('Effort back to automatic: this model takes no separate effort.');
-        if (dv.value !== was) { overrides.effort = dv.value; effSel.value = dv.value; persistOverrides(); }
+        if (dv.value !== was) { effSel.value = dv.value; if (press === true) { overrides.effort = dv.value; persistOverrides(); } }
       };
-      for (const el of modelRow.querySelectorAll('select, input')) el.addEventListener('change', judgeEffort);
-      judgeEffort();
+      for (const el of modelRow.querySelectorAll('select, input')) el.addEventListener('change', () => judgeEffort(true));
+      judgeEffort(false);
       pop.appendChild(modelRow);
       pop.appendChild(effortRow);
       pop.appendChild(makeRow(tr('Permission'), opts.permissions, 'permission'));

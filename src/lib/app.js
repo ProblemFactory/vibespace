@@ -1810,9 +1810,9 @@ class App {
     const prefix = settingsPrefixFor(backend);
     const cfg = BACKEND_SESSION_OPTIONS[backend] || BACKEND_SESSION_OPTIONS.claude;
     const legacyEffort = this.settings.get('session.defaultEffort') ?? '';
-    // a harness whose models CARRY their own effort (ui.modelEffort — lane lg-providers, r5749) has no default effort: nothing carried
-    let effort = uiRow(backend).modelEffort ? '' : (this.settings.get(`${prefix}.defaultEffort`) ?? '');
-    if (!uiRow(backend).modelEffort && !effort && !this.settings.isModified(`${prefix}.defaultEffort`) && cfg.efforts.some((opt) => opt.value === legacyEffort)) {
+    // 主开发 r5979 (b): the harness's default effort stands (a model that fixes its own level shows that as a fact; one that names none takes it)
+    let effort = this.settings.get(`${prefix}.defaultEffort`) ?? '';
+    if (!effort && !this.settings.isModified(`${prefix}.defaultEffort`) && cfg.efforts.some((opt) => opt.value === legacyEffort)) {
       effort = legacyEffort;
     }
     return {
@@ -2095,7 +2095,8 @@ class App {
     let fact = row.querySelector('.ns-effort-fact'), note = row.querySelector('.ns-effort-note');
     if (!fact) { fact = document.createElement('span'); fact.className = 'ns-effort-fact'; effortSel.after(fact); }
     if (!note) { note = document.createElement('small'); note.className = 'ns-effort-note'; row.appendChild(note); }
-    if (!effortSel.dataset.judged) { effortSel.dataset.judged = '1'; effortSel.addEventListener('change', () => { if (!this._effortJudging) { this._effortNote = null; this._judgeSessionEffort(be, { person: true }); } }); }
+    this._nsEffortBe = be;   // 主开发 r5979 M2: the ONE listener (bound once) judges a pick as the harness the dialog holds NOW
+    if (!effortSel.dataset.judged) { effortSel.dataset.judged = '1'; effortSel.addEventListener('change', () => { if (!this._effortJudging) { this._effortNote = null; this._judgeSessionEffort(this._nsEffortBe, { person: true }); } }); }
     // the choices: Auto + the model's own levels (a level it does not take is never offered)
     if (effortSel.options.length !== dv.offered.length || dv.offered.some((o, i) => effortSel.options[i]?.value !== o.value)) {
       effortSel.innerHTML = '';

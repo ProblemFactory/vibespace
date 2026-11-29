@@ -2346,7 +2346,7 @@ export class ChatStatusBar {
         // CHANGING THE MODEL JUDGES THE EFFORT AGAIN (lane lg-providers, 主开发 r5749 (3)): an effort the new model does not take falls
         // to automatic here too (the hub drops it before the model reaches the CLI and says why) — the saved pair never carries it
         // into the next resume
-        const reEffort = this._statusEffort ? effortVerdictFor(this._backend, { model, effort: this._statusEffort }) : null;
+        const reEffort = this._statusEffort ? effortVerdictFor(this._backend, { model, effort: this._statusEffort, asHub: true }) : null;   // r5979 (d): cleared only where the hub resets
         if (reEffort && reEffort.changed) { this._statusEffort = ''; this._onConfigChange?.({ effort: null }); }
         this._onConfigChange?.({ model, ...(this._modelLocked ? { lockModel: model, lockContext: contextOf(model) || undefined } : {}) });   // B-6c55: the pick IS the ask — its [1m] (or none) beside the lock, also where no server answers
         // optimistic; the CLI's own confirmation (set_model echo / codex
