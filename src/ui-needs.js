@@ -140,6 +140,19 @@ const INSIDE_SETTINGS = Object.freeze([
     "Only here in Settings",
     "The LLM plugin's own switch, shown here too. It judges the rows ",
   ]);
+// B-dfaf (主开发 r6092 / r6198 (2), lane nl-mounts): what became of a Windows drive, said at the Unmount / re-mount / Unpair toast
+// (src/lib/mount-page-verdicts.js driveFateText), and the Unpair confirm's sentence about the drives — the exact templates
+const DRIVE_FATES = Object.freeze([
+  "This hub did not know which drive on that machine was the removed mount’s, so a drive it mapped there stays; its link no longer opens anything. Remove it there (net use).",
+  "Drive {drive} on that machine now belongs to a newer mount of this hub, so nothing was removed there.",
+  "Drive {drive} on that machine did not name the removed mount’s address (another mapping holds it, or the answer was in a form this hub does not know), so nothing was removed there. If it is that mount’s, its link no longer opens anything: remove it there (net use {drive} /delete).",
+  "Another mount of this hub on that machine has the same address, so this hub cannot tell whose drive {drive} is; nothing was removed there. If it is the removed mount’s, its link no longer opens anything: remove it there (net use {drive} /delete).",
+  "This hub does not hold the removed mount’s tunnel on that machine now, so another mount may use its address; nothing was removed on drive {drive} there. If it is the removed mount’s, its link no longer opens anything: remove it there (net use {drive} /delete).",
+  "That machine did not say what drive {drive} holds, so nothing was removed there. If it is the removed mount’s, its link no longer opens anything: remove it there (net use {drive} /delete).",
+  "Removing drive {drive} on that machine failed, so it stays mapped; its link no longer opens anything. Remove it there (net use {drive} /delete).",
+  "That machine did not answer, so the removed mount may still be mounted there; its link no longer opens anything.",
+  "The drives this hub mapped on it ({drives}) are removed there only where that machine still names this hub’s exact address for them — any file open on them is closed; any other drive is left, and the toast after the Unpair says so.",
+]);
 // B-af94: a mount door's refusal or row words (src/mount-error-words.js — now t() keys, so the need net reads them): said AT the
 // door the person used, which is its way out — the exact templates the net catches
 const MOUNT_REFUSALS = Object.freeze([
@@ -348,7 +361,7 @@ const NOT_NEEDS = Object.freeze([
   { why: 'a synced list lifted from TORN bytes (lane lg-recovery, 主开发 r3262 / r3271): said ONCE at the lift — an outcome (the file was damaged), where its damaged bytes are kept, and the two ways a person has, both their own (add again what is missing where they add it; mend the file by hand and restart) — no door of the page could do either; never «restore that copy»', match: /^\{list\} could not be read: the file was damaged\. Its damaged bytes are kept aside as \{name\} in VibeSpace’s data folder\./ },
   { why: 'a paste\'s failure said at the paste (r1066): the screen\'s clipboard could not be opened, did not take the picture, or could not be asked — an outcome; pasting again is the way — except on a hub with NO display at all, where every paste ends at «could not be opened» (a screen it does not have: no door here)', match: /^Paste failed: (the clipboard (of the screen VibeSpace runs on could not be opened|did not take the picture)|could not ask the clipboard — paste again)$/ },
   { why: 'a mount door\'s refusal or row words, worded by code (src/mount-error-words.js, B-af94): said AT the door the person used — the storage or machine row, the dialog that asked, its toast — and that door is its way out (the dialog\'s own fields, Remount, Re-authorize, Connect)', match: oneOf(MOUNT_REFUSALS) },
-  { why: 'B-dfaf\'s cure round (主开发 r6092 (b), lane nl-mounts): an OUTCOME said at the Unmount / re-mount / Unpair toast — net use was asked to remove the drive and failed (a file open on it, a refusal there); the way out is the machine\'s own net use, named in the sentence: this hub removes no drive it cannot prove is this mount\'s', match: /^Removing drive \{drive\} on that machine failed, so it stays mapped; / },
+  { why: 'B-dfaf (主开发 r6092 / r6198 (2), lane nl-mounts): what became of a push mount\'s machine side — a Windows drive kept, another\'s, not known, failed to go, a newer mount\'s; a machine that did not answer — said at the Unmount / re-mount / Unpair toast: an OUTCOME, nothing for this hub to press (it removes no drive it cannot prove is this mount\'s); where the person has a way, it is named inside (the machine\'s own net use); and the Unpair confirm\'s warning about the drives, said before the press that does it', match: oneOf(DRIVE_FATES) },
   { why: 'says what is NOT needed («no terminal needed») — the Connect button it names is on the same form, above the box (pick 4, storage-1)', match: /^press “Connect[^”]*” — no terminal needed$/ },
   { why: 'an OUTCOME said where the person reads this machine\'s CLI settings (r3462, lane bl-scratch): the helper\'s read of a settings file failed — the line is the state, the next look reads again', match: /^not known now — the read of the file failed$/ },
   { why: 'the need\'s own fields are under it on the same form (the client id and secret boxes) — the form is its door', match: /^Gmail needs your own OAuth client here \(with the gmail\.readonly scope\)\.$/ },

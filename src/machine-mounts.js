@@ -930,14 +930,14 @@ class MachineMounts {
         // now — net use is asked what that letter holds, and the drive is removed ONLY when its answer names the EXACT address this
         // mount mapped (davAddr: scheme, host, port, path — namesAddress); everything else is another's, left and said, never a
         // live drive removed: a newer row of this hub on that letter (drive-newer), another row of this hub with the same address
-        // whose letter may be this one, or one mapping it now (drive-shared), another address or a form this hub does not know
+        // whose letter may be this one (a release-made row of the public road too: no address kept, the same /dav), or one mapping it now (drive-shared), another address or a form this hub does not know
         // (drive-other), this mount's tunnel port not held by this hub now (drive-port), a failed ask that is not the machine's own
         // «not found» (drive-not-said), a delete reached that failed (drive-left)
         const drive = MachineMounts.isDrive(rec.mountpoint) ? rec.mountpoint : null;
         const sib = (x) => x !== rec && x.hostId === rec.hostId && x.dir === 'push' && x.method === 'net-use';
         if (!drive || !rec.davAddr) side = 'drive-unknown';
         else if (this._state.mounts.some((x) => sib(x) && x.mountpoint === drive && (x.mountedAt || 0) > (rec.mountedAt || 0))) side = 'drive-newer';
-        else if (this._state.mounts.some((x) => sib(x) && x.davAddr === rec.davAddr && !MachineMounts.isDrive(x.mountpoint)) || (this._netUseFlight && this._netUseFlight.get(`${rec.hostId} ${rec.davAddr}`))) side = 'drive-shared';
+        else if (this._state.mounts.some((x) => sib(x) && !MachineMounts.isDrive(x.mountpoint) && (x.davAddr ? x.davAddr === rec.davAddr : !x.tunnelPort && !rec.tunnelPort)) || (this._netUseFlight && this._netUseFlight.get(`${rec.hostId} ${rec.davAddr}`))) side = 'drive-shared';
         else {
           const q = await this._run(rec.hostId, 'cmd', ['/c', `net use ${drive}`]);
           if (this._notReached(q)) side = 'not-reached';
@@ -1360,6 +1360,7 @@ class MachineMounts {
   }
   _healLinked(hostId, only = null) {
     for (const rec of this._state.mounts.filter((m) => m.hostId === hostId && (!only || only.has(m.id)))) {
+      if (rec.dir === 'push' && rec.tunnelPort) this._pushTunnelOwned.delete(rec.id);   // B-dfaf's follow (its fresh read's S2): a link that replaced a seat sent no «disconnected» — the mark is set again only by this heal's own re-own
       if (rec.dir === 'pull') {
         if (this._held.has(rec.id)) continue;   // B-844b (read 2): a held record is not healed (said once, by its row)
         const stale = this._live.get(rec.id);
@@ -1589,6 +1590,9 @@ class MachineMounts {
    *  «Transport endpoint is not connected». The record stays; the re-dial heals it (onMachineLinked). Fire-and-forget. */
   onMachineUnlinked(hostId) {
     if (!hostId) return 0;
+    // B-dfaf's follow (主开发 r6198 (1)): a push tunnel this hub held on that machine is not held once its link is gone — the mark goes
+    // now, so the Unmount's port guard (drive-port) holds from the first moment; the link's next start owns it again (_healLinked)
+    for (const rec of this._state.mounts) if (rec.dir === 'push' && rec.hostId === hostId) this._pushTunnelOwned.delete(rec.id);
     let n = 0;
     for (const rec of this._state.mounts.filter((m) => m.dir === 'pull' && m.hostId === hostId)) {
       const live = this._live.get(rec.id);
@@ -1740,7 +1744,7 @@ class MachineMounts {
     // a vanished mount flips the row to "not mounted there" + a remount ↻.
     this._pushDown = this._pushDown || new Set();
     for (const rec of this._state.mounts.filter((m) => m.dir === 'push')) {
-      if (!this._online(rec.hostId)) continue;
+      if (!this._online(rec.hostId)) { if (!this.hosts.held?.()) this._pushTunnelOwned.delete(rec.id); continue; }   // B-dfaf's follow (r6198 (1)): the belt for a missed link close — an offline machine holds no tunnel of this hub (a HELD machines list is no «offline»: its fresh read's S1)
       // B-dfaf (its read's S3): `mount | grep` is no Windows probe — no verdict, never «gone on machine»; ITS CURE ROUND: nor is the tunnel's
       // sh + curl probe one (it read every Windows tunnel dead and churned its ownership) — but a Windows tunnel NOT held is owned again here
       // too, as every push tunnel is (a re-own that failed at the link's start is retried, never left until the next link)

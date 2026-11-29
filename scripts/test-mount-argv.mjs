@@ -732,7 +732,7 @@ try {
       ["          else if (q.code !== 0) side = MachineMounts.freeLetterAnswer(q) ? null : 'drive-not-said';   // (a): only its own «not found» means nothing is left there\n", "          else if (q.code !== 0) side = null;\n"],
       ["side = this._notReached(r) ? 'not-reached' : r.code !== 0 ? 'drive-left' : null; }", "side = this._notReached(r) ? 'not-reached' : null; }"],
       ["(x.mountedAt || 0) > (rec.mountedAt || 0))) side = 'drive-newer';", "(x.mountedAt || 0) > (rec.mountedAt || 0))) side = 'drive-unknown';"],
-      ["this._state.mounts.some((x) => sib(x) && x.davAddr === rec.davAddr && !MachineMounts.isDrive(x.mountpoint)) || ", ''],
+      ["this._state.mounts.some((x) => sib(x) && !MachineMounts.isDrive(x.mountpoint) && (x.davAddr ? x.davAddr === rec.davAddr : !x.tunnelPort && !rec.tunnelPort)) || ", ''],
       ["      const win = rec.method === 'net-use';\n", "      if (rec.method === 'net-use') continue;\n      const win = false;\n"],
       ["  static driveOf(out) { const ls = new Set([...String(out || '').matchAll(/(?:^|[^A-Za-z0-9])([A-Z]):(?![\\w\\\\/])/gm)].map((m) => m[1])); return ls.size === 1 ? [...ls][0] + ':' : null; }", "  static driveOf(out) { const m = /(?:^|[^A-Za-z0-9])([A-Z]):(?![\\w\\\\/])/m.exec(String(out || '')); return m ? m[1] + ':' : null; }"],   // stale-pins: kept — d54c971ad's driveOf (the first of two letters), planted back
     ].reduce((s, [now, was]) => editAnchor(s, now, was, 'src/machine-mounts.js'), fs.readFileSync(MMR, 'utf8')), 'b-dfaf-d54').MachineMounts;   // stale-pins: kept — d54c971ad's lines, planted back as this round's reds
@@ -865,7 +865,7 @@ try {
       '⑬c r6092 (a)–(c): every fate of the drive has its sentence, its letter in it, on the Unmount toast too', JSON.stringify(FATES.map((x) => x.slice(0, 40))));
     // (e) the delete closes the files open on that drive: the kb says it, and the dial Unpair's confirm (the one Unmount that asks) names the drives it removes
     const kb13 = fs.readFileSync(path.join(REPO, 'docs/kb-file-structure.md'), 'utf8');
-    ok(kb13.includes('the delete closes every file open on that drive') && sb13.includes("tr('The drives this hub mapped on it ({drives}) are removed there if they still hold this hub’s folders — any file open on them is closed.', { drives: winDrives.join(', ') })")
+    ok(kb13.includes('the delete closes every file open on that drive') && sb13.includes("tr('The drives this hub mapped on it ({drives}) are removed there only where that machine still names this hub’s exact address for them — any file open on them is closed; any other drive is left, and the toast after the Unpair says so.', { drives: winDrives.join(', ') })")
       && sb13.includes("x.hostId === h.id && x.dir === 'push' && x.method === 'net-use'"),
       '⑬c r6092 (e): the kb says the delete closes every file open on that drive; the Unpair confirm names a Windows machine\'s drives and says so');
     // (f) an answer naming two letters, a lower-case letter, a full-width colon: no letter guessed — said; the row's line has no leading space
@@ -899,6 +899,52 @@ try {
     const ro13 = await reown13(MachineMounts, 'win13rw'), ro13r = await reown13(MMd54, 'win13rwr');
     ok(ro13.before === false && ro13.owned === true && JSON.stringify(ro13.fwd) === '[50001]' && ro13.sh === 0 && ro13.up === true && ro13r.before === false && ro13r.owned === false && ro13r.fwd.length === 0,
       '⑬c its cure round: a Windows tunnel not held (a hub restart) is owned again by the sweep, its own port, no sh asked, the row still «on machine» — RED: d54c971ad skipped the whole sweep for a Windows row, so a re-own that failed at the link\'s start stayed failed', JSON.stringify({ ro13, red: ro13r }));
+    // ── B-dfaf's follow (主开发 r6198): (1) the tunnel's mark goes with the link; (2) the fate sentences in the page's needs table; (3) the
+    // Unpair confirm says what the code does; also (its round's page): a release-made row of the public road counts as same-address ──
+    // the reds, as ab3c33ced judged (ONE copy): the mark kept across an unlink, the offline belt without it, a release-made row not counted
+    const MMfol = MC13.load('src/machine-mounts.js', [
+      ["    for (const rec of this._state.mounts) if (rec.dir === 'push' && rec.hostId === hostId) this._pushTunnelOwned.delete(rec.id);\n", ''],
+      ["      if (!this._online(rec.hostId)) { if (!this.hosts.held?.()) this._pushTunnelOwned.delete(rec.id); continue; }   // B-dfaf's follow (r6198 (1)): the belt for a missed link close — an offline machine holds no tunnel of this hub (a HELD machines list is no «offline»: its fresh read's S1)\n", "      if (!this._online(rec.hostId)) continue;\n"],
+      ["(x.davAddr ? x.davAddr === rec.davAddr : !x.tunnelPort && !rec.tunnelPort)", "x.davAddr === rec.davAddr"],
+    ].reduce((s, [now, was]) => editAnchor(s, now, was, 'src/machine-mounts.js'), fs.readFileSync(MMR, 'utf8')), 'b-dfaf-follow').MachineMounts;   // stale-pins: kept — ab3c33ced's lines, planted back as the follow's reds
+    const unlink13 = async (MMx, folder, how) => {
+      base13 = { base: 'http://127.0.0.1:50001', tunnelPort: 50001 };
+      const w = await push13(MMx, devHosts, 'windows', folder);
+      if (!w.r) { base13 = null; return { err: w.err && w.err.code }; }
+      const before = w.mm._pushTunnelOwned.has(w.r.id);
+      if (how === 'unlink') w.mm.onMachineUnlinked('h13');
+      else await quiet(async () => { try { await w.mm._healthSweep(); } catch { } });   // devHosts: no dial link — the sweep finds the machine offline
+      const after = w.mm._pushTunnelOwned.has(w.r.id);
+      try { return { before, after, ...(await unmount13(w.mm, w.r.id)) }; } finally { base13 = null; }   // the letter names THIS mount's tunnel address (its fresh read's MUST)
+    };
+    const ulk = await unlink13(MachineMounts, 'win13ul', 'unlink'), blt = await unlink13(MachineMounts, 'win13bt', 'sweep');
+    const ulkr = await unlink13(MMfol, 'win13ulr', 'unlink'), bltr = await unlink13(MMfol, 'win13btr', 'sweep');
+    ok(ulk.before === true && ulk.after === false && ulk.side === 'drive-port' && ulk.del.length === 0 && blt.before === true && blt.after === false && blt.side === 'drive-port' && blt.del.length === 0
+      && ulkr.after === true && JSON.stringify(ulkr.del) === D1 && bltr.after === true && JSON.stringify(bltr.del) === D1,
+      '⑬c r6198 (1): the mark that this hub holds a mount\'s tunnel goes when its machine unlinks (and by the sweep\'s belt when it is offline): the port guard holds from the first moment — drive-port, nothing removed — RED: ab3c33ced kept the mark until a failed re-own, the letter naming that port removed', JSON.stringify({ ulk, blt, red: [ulkr, bltr] }));
+    // also (its round's page): a release-made Windows row (a posix path, no address kept) of the public road maps the same /dav
+    const rel13 = async (MMx, folder) => {
+      const old = await push13(MMold, devHosts, 'windows', folder);   // the release's record
+      if (!old.mm) return { err: 'no release row' };
+      const now = new MMx({ dataDir: old.mm.dataDir, hosts: devHosts, mountTokens: { mint: () => ({ raw: PASS, rec: { id: 'tk13rel' } }), revoke: () => { } } });
+      now._ensureRclone = async () => RC13; now._davBase = async () => ({ base: 'https://hub.example.test', tunnelPort: null }); now.detectOS = async () => 'windows';
+      fs.mkdirSync(path.join(D, 'share13', folder + 'n'), { recursive: true });
+      let r = null; await quiet(async () => { try { r = await now.mountPush('h13', { folder: path.join(D, 'share13', folder + 'n'), mode: 'ro' }); } catch { } });
+      if (!r) return { err: 'not mounted' };
+      return { mp: r.mountpoint, ...(await unmount13(now, r.id)) };
+    };
+    const rl = await rel13(MachineMounts, 'win13rl'), rlr = await rel13(MMfol, 'win13rlr');
+    ok(rl.mp === 'Z:' && rl.side === 'drive-shared' && rl.asked === 0 && rl.del.length === 0 && JSON.stringify(rlr.del) === D1,
+      '⑬c its round\'s page: a release-made Windows row of the public road (no address kept, its letter not known) maps the same /dav — the new row\'s Unmount cannot tell whose the letter is: said (drive-shared), nothing asked or removed — RED: ab3c33ced counted only rows that keep an address', JSON.stringify({ rl, red: rlr }));
+    // (2) every fate sentence and the Unpair confirm's are claimed by the page's needs table (its own notNeedOf); (3) the confirm's words
+    const UNR = path.join(REPO, 'src/ui-needs.js'), UN13 = require(UNR);
+    const UPTPL = 'The drives this hub mapped on it ({drives}) are removed there only where that machine still names this hub’s exact address for them — any file open on them is closed; any other drive is left, and the toast after the Unpair says so.';
+    const tpl13 = ['drive-unknown', 'drive-newer', 'drive-other', 'drive-shared', 'drive-port', 'drive-not-said', 'drive-left', 'not-reached'].map((s) => PV.driveFateText(s, '{drive}', (x) => x)).concat([UPTPL]);
+    const UNX = MC13.load('src/ui-needs.js', editAnchor(fs.readFileSync(UNR, 'utf8'), 'match: oneOf(DRIVE_FATES) },', 'match: /^Removing drive \\{drive\\} on that machine failed, so it stays mapped; / },', 'src/ui-needs.js'), 'b-dfaf-needs');   // stale-pins: kept — ab3c33ced's one row
+    const unclaimed = tpl13.filter((s) => !UN13.notNeedOf(s)), unclaimedR = tpl13.filter((s) => !UNX.notNeedOf(s));
+    const sbF = fs.readFileSync(path.join(REPO, 'src/lib/sidebar-mounts.js'), 'utf8');
+    ok(tpl13.length === 9 && tpl13.every((s) => s && !/^\s*$/.test(s)) && unclaimed.length === 0 && unclaimedR.length === 8 && sbF.includes("tr('" + UPTPL + "', { drives: winDrives.join(', ') })"),
+      '⑬c r6198 (2), (3): every fate sentence of a Windows drive and the Unpair confirm\'s are claimed by the page\'s needs table (a non-need: an outcome, its way out inside it); the confirm says a drive goes only where the machine names this hub\'s exact address, the others left and said — RED: ab3c33ced\'s table claimed one of them', JSON.stringify({ unclaimed, red: unclaimedR.length }));
     // (5) the failure words of EVERY road hold no pass: rclone's log tail, net use's own words
     const fail13 = async (MMx) => {
       rcEcho13 = true; const rf = await push13(MMx, devHosts, 'linux', 'lin13f'); rcEcho13 = false;   // the device road: the line's stderr is empty, so the failure words are rclone's log tail (ssh says node's «Command failed: …», which holds no pass)
