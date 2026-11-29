@@ -919,7 +919,7 @@ try {
       // answer), its token revoked and its record dropped as before
       const sideRun = async (MMX, tag, { listed = false, run = null, method = 'rclone-webdav' } = {}) => {   // run: the machine's answer, in the product's real shape (r3982 (1): `_run` RESOLVES, it never throws)
         const d = dirOf(tag); fs.writeFileSync(path.join(d, 'machine-mounts.json'), JSON.stringify({ mounts: [
-          { id: 'mm-push01', dir: 'push', hostId: 'host-made07', folder: '/srv/made', mountpoint: '/mnt/made', mode: 'ro', method, tokenId: 'tok-made07', createdAt: 1 },
+          { id: 'mm-push01', dir: 'push', hostId: 'host-made07', folder: '/srv/made', mountpoint: method === 'net-use' ? 'Z:' : '/mnt/made', ...(method === 'net-use' ? { davHost: 'hub.example.invalid' } : {}), mode: 'ro', method, tokenId: 'tok-made07', createdAt: 1 },   // B-dfaf (law 9): a net use record holds the drive letter net use named and the hub's address it mapped — its unmount asks that letter first (net use Z:), the run these scenes answer
           { id: 'mm-pull01', dir: 'pull', hostId: 'host-made07', remotePath: '/srv/r', mountpoint: path.join(d, 'pulled'), createdAt: 1 }] }));
         const revoked = [];
         // r4039 (g): a machine that does not reply, in the product's OWN shape — a DIAL record whose device is not dialed in: the real `_run`

@@ -1478,7 +1478,7 @@ export function installSidebarMounts(Sidebar) {
           re.innerHTML = MI.retry; re.title = m.online ? tr('Remount now') : tr('Remount (machine is offline — start its daemon first)');
           re.onclick = async (e) => {
             e.stopPropagation(); re.disabled = true;
-            try { const r = await mmApi(`/api/machine-mounts/${encodeURIComponent(m.id)}/remount`, { method: 'POST' }); if (r && r.unconfirmed) showToast(pushSaidText(r.said), { type: 'error' }); else showToast(tr('Mounted')); }   // B-1754 follow: an unconfirmed net use is never «Mounted»
+            try { const r = await mmApi(`/api/machine-mounts/${encodeURIComponent(m.id)}/remount`, { method: 'POST' }); if (r && r.said) showToast(pushSaidText(r.said), r.unconfirmed ? { type: 'error' } : undefined); else if (r && r.undoSide === 'drive-unknown') showToast(tr('Mounted again — this hub did not know which drive on that machine was the old mount’s, so a drive it mapped there stays; its link no longer opens anything. Remove it there (net use)')); else showToast(tr('Mounted')); }   // B-1754 follow: an unconfirmed net use is never «Mounted»
             catch (err) { showToast(err.message, { type: 'error' }); }
             this._renderMounts();
           };
@@ -1519,7 +1519,7 @@ export function installSidebarMounts(Sidebar) {
           re.innerHTML = MI.retry; re.title = tr('Re-mount on the machine');
           re.onclick = async (e) => {
             e.stopPropagation(); re.disabled = true;
-            try { const r = await mmApi(`/api/machine-mounts/${encodeURIComponent(m.id)}/remount`, { method: 'POST' }); if (r && r.unconfirmed) showToast(pushSaidText(r.said), { type: 'error' }); else showToast(tr('Mounted')); }   // B-1754 follow: an unconfirmed net use is never «Mounted»
+            try { const r = await mmApi(`/api/machine-mounts/${encodeURIComponent(m.id)}/remount`, { method: 'POST' }); if (r && r.said) showToast(pushSaidText(r.said), r.unconfirmed ? { type: 'error' } : undefined); else if (r && r.undoSide === 'drive-unknown') showToast(tr('Mounted again — this hub did not know which drive on that machine was the old mount’s, so a drive it mapped there stays; its link no longer opens anything. Remove it there (net use)')); else showToast(tr('Mounted')); }   // B-1754 follow: an unconfirmed net use is never «Mounted»
             catch (err) { showToast(err.message, { type: 'error' }); }
             this._renderMounts();
           };
@@ -1532,7 +1532,7 @@ export function installSidebarMounts(Sidebar) {
       un.title = m.dir === 'pull' ? tr('Unmount') : tr('Unmount from this machine');
       un.onclick = async (e) => {
         e.stopPropagation(); un.disabled = true;
-        try { const r = await mmApi(`/api/machine-mounts/${encodeURIComponent(m.id)}`, { method: 'DELETE' }); showToast(r && r.machineSide === 'not-listed' ? tr('Unmounted here — its machine is not in the list now, so the machine’s side was not reached; its link no longer opens anything') : r && r.machineSide === 'not-reached' ? tr('Unmounted here — its machine did not answer, so the folder may still be mounted on that machine; its link no longer opens anything. Unmount it on that machine once it is back') : tr('Unmounted')); }   // r3813: a push mount's machine side not reached is said
+        try { const r = await mmApi(`/api/machine-mounts/${encodeURIComponent(m.id)}`, { method: 'DELETE' }); showToast(r && r.machineSide === 'not-listed' ? tr('Unmounted here — its machine is not in the list now, so the machine’s side was not reached; its link no longer opens anything') : r && r.machineSide === 'not-reached' ? tr('Unmounted here — its machine did not answer, so the folder may still be mounted on that machine; its link no longer opens anything. Unmount it on that machine once it is back') : r && r.machineSide === 'drive-unknown' ? tr('Unmounted here — this hub does not know which drive on that machine is this mount’s, so a drive it mapped there stays; its link no longer opens anything. Remove it there (net use)') : tr('Unmounted')); }   // r3813: a push mount's machine side not reached is said
         catch (err) { showToast(err.message || 'Failed', { type: 'error' }); }
         this._renderMounts();
       };
@@ -1545,7 +1545,7 @@ export function installSidebarMounts(Sidebar) {
       // were indistinguishable in a bidirectional pair (real report)
       sub.textContent = m.dir === 'pull'
         ? `${h.name}:${m.remotePath} → ${tr('here')}:${m.mountpoint}`
-        : `${tr('here')}:${m.folder} → ${h.name}:${m.mountpoint}`;
+        : `${tr('here')}:${m.folder} → ${h.name}:${m.method === 'net-use' && !/^[A-Z]:$/.test(String(m.mountpoint || '')) ? ' ' + tr('a drive whose letter is not known here') : m.mountpoint}`;   // B-dfaf: a drive's letter, or said unknown — never a path that is not there
       row.append(top, sub);
       const passW = m.dir === 'push' ? pushPassWords(m.method) : '';   // B-1754 (3): the pass in that machine's program's own words, said
       if (m.dir === 'push' && m.said && pushSaidText(m.said)) {   // B-1754 follow (r5828 (1), (3)): the row's own words — a refused re-mount, an unconfirmed net use — with their door on the line
@@ -1593,7 +1593,7 @@ export function installSidebarMounts(Sidebar) {
         const r = await mmApi(`/api/machine-mounts/${v.hostId}`, { method: 'POST', body: JSON.stringify({ dir: 'push', folder: v.folder, mode: v.mode }) }).catch((e) => { throw this._pushRefusalDoor(e, h); });
         close();
         const via = r.via === 'tunnel' ? tr('over the device tunnel') : tr('over the public address');
-        if (r.unconfirmed) showToast(pushSaidText(r.said), { type: 'error' });   // B-1754 follow: the state as it is, never «Mounted»
+        if (r.said) showToast(pushSaidText(r.said), r.unconfirmed ? { type: 'error' } : undefined);   // B-1754 follow + B-dfaf: the state as it is (unconfirmed, a letter not known), never «Mounted at null»
         else showToast(tr('Mounted at {mp} on {name} ({via})', { mp: r.mountpoint, name: h.name, via }));
         this._renderMounts?.();
       }, { id: 'mount-onto-dialog', key: (folder && folder.path) || folder });
@@ -1609,7 +1609,7 @@ export function installSidebarMounts(Sidebar) {
         const r = await mmApi(`/api/machine-mounts/${h.id}`, { method: 'POST', body: JSON.stringify({ dir: 'push', folder: v.folder, mode: v.mode, mountpoint: v.mountpoint || undefined }) }).catch((e) => { throw this._pushRefusalDoor(e, h); });
         close();
         const via = r.via === 'tunnel' ? tr('over the device tunnel') : tr('over the public address');
-        if (r.unconfirmed) showToast(pushSaidText(r.said), { type: 'error' });   // B-1754 follow: the state as it is, never «Mounted»
+        if (r.said) showToast(pushSaidText(r.said), r.unconfirmed ? { type: 'error' } : undefined);   // B-1754 follow + B-dfaf: the state as it is (unconfirmed, a letter not known), never «Mounted at null»
         else showToast(tr('Mounted at {mp} on {name} ({via})', { mp: r.mountpoint, name: h.name, via }));
         this._renderMounts();
       }, { id: 'share-onto-dialog', key: `${h.id}:${(prefillFolder && prefillFolder.path) || prefillFolder || ''}` });   // the machine AND the folder (lane dialog-yield r5: F2 on a one-machine hub raised F1's form and mounted F1)
@@ -1957,7 +1957,7 @@ export function installSidebarMounts(Sidebar) {
     /** B-1754 follow: «try again» on a push row's line — its re-mount, said as it lands (an unconfirmed net use is never «Mounted») */
     _pushRemountDoor(m) {
       return { label: tr('Re-mount on the machine'), kind: 'secondary', door: 'remount:' + m.id, run: async () => {
-        try { const r = await mmApi(`/api/machine-mounts/${encodeURIComponent(m.id)}/remount`, { method: 'POST' }); if (r && r.unconfirmed) showToast(pushSaidText(r.said), { type: 'error' }); else showToast(tr('Mounted')); }
+        try { const r = await mmApi(`/api/machine-mounts/${encodeURIComponent(m.id)}/remount`, { method: 'POST' }); if (r && r.said) showToast(pushSaidText(r.said), r.unconfirmed ? { type: 'error' } : undefined); else if (r && r.undoSide === 'drive-unknown') showToast(tr('Mounted again — this hub did not know which drive on that machine was the old mount’s, so a drive it mapped there stays; its link no longer opens anything. Remove it there (net use)')); else showToast(tr('Mounted')); }
         catch (err) { showToast(err.message, { type: 'error' }); }
         this._renderMounts();
       } };
