@@ -23,6 +23,9 @@
 // rule (①b ②), the helper not counted (①b ③a2), deep never said (①b ③a3), two owners' rules swapped (①a), a rule dropped
 // (② by name), a new file with no row (② by name), the priority rule — the hold does not take the census's ask (③c) / the
 // census asks while a capture runs (③d) — the reset at take (③e).
+// IN THIS SUITE (r6044, the shoulds of round wf_dfd882ab): (e)'s reset of a BUSY hour on a copy whose census halves at every ask —
+// its CONTROL (the product's reset: the next take its own) and its MUTANT (a reset that forgets the halved mark and the asks: red by
+// each clause, by name).
 // CURE r3 (T1, «A FILE THAT HOLDS TWO OWNERS' WORK IS BOOKED UNDER ITS OWN NAME»): ① a sample inside a door file's OWN inline
 // body (the page handler's, the agent routes') books `split:<short>`, never the interface; the walk stops at a split frame as
 // at an owned one; the two real shapes read off the REAL route files (a create under the page handler — its case, the ops
@@ -39,6 +42,8 @@ import os from 'node:os';
 import path from 'node:path';
 import cp from 'node:child_process';
 import { createRequire } from 'node:module';
+import { anchored } from './scratch.mjs';   // r6044: the busy hour's copies, each edit failing by name
+import { mutantCopies } from './mutant-copy.mjs';   // r6044: patched copies live outside the tree (§51)
 
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
@@ -282,7 +287,9 @@ const quiet = { warn: (l) => said.push(String(l)), log() {}, error() {}, info() 
 // the captures' own options (B-518e): handed to every capture as it starts (loop-holds spreads captureOpts into each ask) —
 // (d0) places the cost bound, (d) lifts it
 const CAP = {};
-const W = SFW.create({ rootDir: ROOT, armed: true, readMountinfo: () => '', fresh: true, beatMs: 50, holdMs: 400, noAnswerMs: 50, liveMs: 60000, censusEveryMs: 50, samplingOn: () => samplingOn,
+// r6044 (5): W's own hold and beat — its create and the (c) never clause's bound read the same pair (a change of one is a change of both)
+const HOLD_MS = 400, BEAT_MS = 50;
+const W = SFW.create({ rootDir: ROOT, armed: true, readMountinfo: () => '', fresh: true, beatMs: BEAT_MS, holdMs: HOLD_MS, noAnswerMs: 50, liveMs: 60000, censusEveryMs: 50, samplingOn: () => samplingOn,
   log: quiet, holdsOptions: { eluEveryMs: 50, eluBeforeMs: 500, captureMs: 1500, captureEveryMs: 20, autoCapture: false, captureOpts: CAP } }).start({ installHook: false });
 const sumOf = (t) => Object.values(t.ticks).reduce((s, n) => s + n, 0) + Object.values(t.families).reduce((s, n) => s + n, 0);
 // B-3dbd (r4729, lane bl-chat-b): THE TAKES WAIT ON THE CENSUS'S OWN FACTS. The watchdog thread ticks on a timer of its own that runs late
@@ -301,8 +308,15 @@ const sumUntil = async (w, done, what) => {
   if (!done(acc)) noFact(what, acc);
   return acc;
 };
-/** the most ticks a fresh hour of this take's own length can hold (the census's tick comes every everyMs × 0.5 to 1.5) */
-const maxTicks = (t) => Math.floor((t.toM - t.fromM) / (0.5 * t.everyMs)) + 1;
+/** the most ticks a fresh hour of this take's own length can hold (the census's tick comes every everyMs × 0.5 to 1.5; r6044 (6): a node
+ *  timer fires up to ~1 ms early against the monotonic clock, so the shortest gap is taken 1 ms under its half — the bound true by construction) */
+const maxTicks = (t) => Math.floor((t.toM - t.fromM) / (0.5 * t.everyMs - 1)) + 1;
+/** r6044 (1)+(3) (the shoulds of round wf_dfd882ab): AN HOUR IS ITS OWN FROM ZERO — its halved mark was set by one of ITS asks (no more
+ *  halvings than its asks, the halving ask's own ms within its own largest), and its asks are no more than the ticks they booked (each
+ *  answered ask books ≥ 1 tick into the families or «not sampled»; + 1 for an ask in flight at the take, which closes whole into the hour
+ *  before and answers into this one) — a reset that forgets either is read here (the busy hour's mutant, below) */
+const ownHalved = (t) => t.halved === null || (t.halved.times <= t.asks && t.halved.askMs <= t.askMaxMs + 1e-6);
+const ownAsks = (t) => t.asks <= Object.values(t.families).reduce((a, n) => a + n, 0) + (t.ticks.notSampled || 0) + 1;
 /** a condition of the main side, polled — its expiry a named line */
 const factWithin = async (fn, what, ms = TAKE_MS) => { const t0 = Date.now(); while (!fn() && Date.now() - t0 < ms) await sleep(20); if (!fn()) noFact(what); return fn(); };
 try {
@@ -379,8 +393,7 @@ try {
   // r4747 (the round's should): «exactly ONE hold record» is a never clause — read only after the product could have written another: a
   // hold is a gap past holdMs (400 ms here), seen by the watchdog on its beat (beatMs 50 ms), so a second record of that gap would land
   // within holdMs + two beats of the first (the product's own constants, named — never a guessed span)
-  const HOLD_MS = 400, BEAT_MS = 50;
-  await sleep(HOLD_MS + 2 * BEAT_MS);
+  await sleep(HOLD_MS + 2 * BEAT_MS);   // r6044 (5): W's own pair
   const c = await take(W), held = W.holds().ring().slice(h0);
   ok(c && held.length === 1 && held[0].samples >= 1 && c.ticks.held >= 1 && c.ticks.notSampled >= 1,
     `(c) a 0.8 s synchronous child: ${c && c.ticks.held} ticks held; the HOLD TOOK the census's ask in flight — its first sample «${held[0] && held[0].frame}» — and the census's waiting ticks are not sampled (${c && c.ticks.notSampled})`, { c, held });
@@ -425,7 +438,7 @@ try {
     e2 = await take(W, eEnd - Date.now()); if (e2 && sumOf(e1) > maxTicks(e2)) break;
   }
   if (!(e1 && e2 && sumOf(e1) >= 3 && sumOf(e1) > maxTicks(e2))) noFact('a take of three ticks followed by a shorter one', { e1, e2 });
-  ok(e1 && e2 && e2.fromM === e1.toM && sumOf(e1) >= 3 && sumOf(e2) <= maxTicks(e2) && sumOf(e1) > maxTicks(e2) && e2.asks <= maxTicks(e2) && (e2.halved === null || e2.asks >= 1),
+  ok(e1 && e2 && e2.fromM === e1.toM && sumOf(e1) >= 3 && sumOf(e2) <= maxTicks(e2) && sumOf(e1) > maxTicks(e2) && e2.asks <= maxTicks(e2) && ownHalved(e2) && ownAsks(e2),
     `(e) a take resets the counts: the next starts at its end (${e1 && sumOf(e1)} ticks, then ${e2 && sumOf(e2)} of at most ${e2 && maxTicks(e2)} its own ${e2 ? (e2.toM - e2.fromM).toFixed(0) : '?'} ms hold)`, { e1, e2 });
 } finally { W.stop(); }
 
@@ -435,12 +448,66 @@ try {
 // will. This leg's wait — takes summed on the fact — is (b) above, green on the live census.
 {
   const HK = require(path.join(REPO, 'src/loop-hold.js')).HOOK_KEY, had = Object.getOwnPropertyDescriptor(globalThis, HK);
-  const W2 = SFW.create({ rootDir: ROOT, armed: true, readMountinfo: () => '', fresh: true, beatMs: 50, holdMs: 400, noAnswerMs: 50, liveMs: 60000, censusEveryMs: 4000, samplingOn: () => false, log: quiet }).start({ installHook: false });
-  try {
+  let W2 = null;
+  try {   // r6044 (2): the start inside the try, the hook put back in a try of its own BEFORE the stop — on every road out
+    W2 = SFW.create({ rootDir: ROOT, armed: true, readMountinfo: () => '', fresh: true, beatMs: BEAT_MS, holdMs: HOLD_MS, noAnswerMs: 50, liveMs: 60000, censusEveryMs: 4000, samplingOn: () => false, log: quiet }).start({ installHook: false });
     await take(W2);   // the hour starts here
     await sleep(300); const old = await take(W2);
-    ok(!!old && old.ticks.paused < 3 && maxTicks({ ...old, everyMs: 4000 }) < 3, `PLACED: a census ticking at least 2 s apart counts ${old && old.ticks.paused} paused ticks in the old fixed 300 ms window (three need 4 s) — the old leg's red, made at will; (b)'s summed wait is this leg's`, old && { ticks: old.ticks, span: old.toM - old.fromM });
-  } finally { W2.stop(); try { if (had) Object.defineProperty(globalThis, HK, had); else delete globalThis[HK]; } catch { } }
+    // r6044 (4): a main side stalled past the old leg's own reach (4 s between the two takes) leaves the placement unread — a NAMED harness
+    // line, never a clock-made red of the placement's verdict
+    if (old && maxTicks({ ...old, everyMs: 4000 }) >= 3) noFact('the placement read: its window overran (≥ 4 s between the two takes)', { span: old.toM - old.fromM });
+    else ok(!!old && old.ticks.paused < 3, `PLACED: a census ticking at least 2 s apart counts ${old && old.ticks.paused} paused ticks in the old fixed 300 ms window (three need 4 s) — the old leg's red, made at will; (b)'s summed wait is this leg's`, old && { ticks: old.ticks, span: old.toM - old.fromM });
+  } finally { try { if (had) Object.defineProperty(globalThis, HK, had); else delete globalThis[HK]; } catch { } if (W2) W2.stop(); }
+}
+
+// r6044 (1)+(3): THE RESET OF A BUSY HOUR, each half with its MUTANT red. An idle hour asks nothing (idle ticks are never asked), so (e)
+// cannot see a reset that forgets the halved mark or the asks. Here an hour is made BUSY — a 200 ms burn the census asks inside, its tick
+// every 20 ms — on a watchdog whose census halves at EVERY ask (its loop-census.js's bound lowered to −1 in a copy of the tree: the plant,
+// the same in the control and in the mutant), so the busy hour carries asks and a halved mark at will (its plant witnessed). CONTROL: that
+// copy with the product's reset — the next take is its own (both clauses green); MUTANT: the same copy whose reset forgets the halved
+// mark AND the asks at the take — the next take read red by (1)'s clause and by (3)'s, each by name. The copies (the witness, its
+// worker, loop-census.js) live outside the tree (scripts/mutant-copy.mjs), run after the main watchdog stopped, the hook put back after each
+{
+  const HK = require(path.join(REPO, 'src/loop-hold.js')).HOOK_KEY;
+  // the copies (scripts/mutant-copy.mjs — outside the tree, each require bound to the original's place): loop-census.js with the plant,
+  // the watchdog thread requiring THAT copy (and, for the mutant, a take that forgets the asks and the halved mark), the witness
+  // spawning THAT thread
+  const M = mutantCopies('loop-census-busy', REPO);
+  const TAKE_RESET = 'askMaxMs: s.maxUs / 1000, halved: s.halved };\n    censusReset(s, now);';
+  const treeOf = (name, forget) => {
+    const lc = M.write('src/loop-census.js', anchored(fs.readFileSync(path.join(REPO, 'src/loop-census.js'), 'utf8'), 'const ASK_BOUND_MS = CC.ASK_BOUND_MS;', "const ASK_BOUND_MS = -1;   // the busy hour's plant: every ask halves", 'busy-plant'), name);
+    let w = anchored(fs.readFileSync(path.join(REPO, 'src/server/sync-fs-witness-worker.js'), 'utf8'), "const LC = require('../loop-census.js');", `const LC = require(${JSON.stringify(lc)});`, 'busy-census-copy');
+    if (forget) w = anchored(w, TAKE_RESET, "askMaxMs: s.maxUs / 1000, halved: s.halved };\n    { const kept = { asks: s.asks, halved: s.halved }; censusReset(s, now); s.asks = kept.asks; s.halved = kept.halved; }   // the MUTANT: the take forgets neither", 'busy-mutant-reset');
+    const wf = M.write('src/server/sync-fs-witness-worker.js', w, name);
+    return M.write('src/server/sync-fs-witness.js', anchored(fs.readFileSync(path.join(REPO, 'src/server/sync-fs-witness.js'), 'utf8'), "path.join(__dirname, 'sync-fs-witness-worker.js')", JSON.stringify(wf), 'busy-worker-copy'), name);
+  };
+  const busy = async (tree) => {
+    const had = Object.getOwnPropertyDescriptor(globalThis, HK);
+    let w = null;
+    try {
+      w = require(tree).create({ rootDir: ROOT, armed: true, readMountinfo: () => '', fresh: true, beatMs: BEAT_MS, holdMs: HOLD_MS, noAnswerMs: 50, liveMs: 60000, censusEveryMs: 20, samplingOn: () => true, log: quiet }).start({ installHook: false });
+      await take(w);   // the hour starts here
+      let b1 = null, b2 = null;
+      for (let k = 0; k < 3; k++) {
+        await sleep(60);   // the census ticking
+        B.burn(200);       // the loop held 200 ms (under the hold's bar): the census asks at its ticks, each answered inside the burn
+        await sleep(60);   // the last answer read
+        b1 = await take(w); b2 = await take(w);
+        if (b1 && b2 && b1.asks >= 2 && b1.halved) break;
+      }
+      return { b1, b2, planted: !!(b1 && b2 && b1.asks >= 2 && b1.halved) };
+    } finally { try { if (had) Object.defineProperty(globalThis, HK, had); else delete globalThis[HK]; } catch { } if (w) w.stop(); }
+  };
+  const shown = (x) => x && x.b2 && { b1: { asks: x.b1.asks, halved: x.b1.halved }, b2: { asks: x.b2.asks, halved: x.b2.halved, askMaxMs: x.b2.askMaxMs, families: x.b2.families, notSampled: x.b2.ticks.notSampled } };
+  const ctl = await busy(treeOf('busy-control', false));
+  if (!ctl.planted) noFact('the busy hour (the control): two asks and a halved mark', shown(ctl));
+  else ok(ctl.b2.fromM === ctl.b1.toM && ownHalved(ctl.b2) && ownAsks(ctl.b2), `(e) r6044 CONTROL — a BUSY hour (${ctl.b1.asks} asks, its rate halved ${ctl.b1.halved.times} time(s)), then the next take: its own from zero — ${ctl.b2.asks} asks, halved ${ctl.b2.halved ? ctl.b2.halved.times : 'never'} (both clauses green)`, shown(ctl));
+  const mut = await busy(treeOf('busy-mutant', true));
+  if (!mut.planted) noFact('the busy hour (the mutant): two asks and a halved mark', shown(mut));
+  else {
+    ok(!ownHalved(mut.b2), `(e) r6044 MUTANT (1) — a reset that forgets the halved mark: the next take carries the busy hour's («halved ${mut.b2.halved && mut.b2.halved.times} time(s), its ask ${mut.b2.halved && mut.b2.halved.askMs.toFixed(2)} ms» against its own largest ${mut.b2.askMaxMs.toFixed(2)} ms) — RED by (1)'s clause`, shown(mut));
+    ok(!ownAsks(mut.b2), `(e) r6044 MUTANT (3) — a reset that forgets the asks: the next take carries ${mut.b2.asks} asks against the ticks they booked — RED by (3)'s clause`, shown(mut));
+  }
 }
 
 // ── ④ THE DOORS ───────────────────────────────────────────────────────────────────────────────────────────────────────

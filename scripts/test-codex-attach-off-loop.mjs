@@ -16,6 +16,11 @@
 //   ④ the wiring: the live attach awaits rawAsync before rebuildHistory; the read-only view's prepare() is it; the hooks are async
 //   ⑥ THE CURE ROUND (主开发 23:16Z), P1 — A RE-ATTACH IS AN ATTACH: a re-attach's fresh reader reads off the loop before its chat
 //      status — RED CONTROL: asked at once (d7a0c4b36's road), one parse on the loop of the 104 MB rollout, SAID; and the wiring.
+//      r6018 (the 2.369.425 proof's first-try red, PLACED: the main thread off its CPU): P1 judges the CALL's OWN TURN — its run on
+//      the main thread under the bound, and that it BLOCKS on nothing (the tree's witness of synchronous file calls, src/server/
+//      loop-blame.js, times each one inside it: their time under its run); RED: the release's form (a 5 ms timer over the call and
+//      the 40 ms after it) under an 80 ms stall PLACED after the call (a helper's SIGSTOP / SIGCONT, never load); CONTROLS, each
+//      red: 120 ms of run planted in the call, and a synchronous read planted in it that blocks 120 ms with no CPU.
 //      The rest of L3's legs (the worker's lines, the one-read line, the pages' worker, the acks, a person first, the fallback said,
 //      the page bytes) are test-codex-history-line's; the heap bound is test-codex-history-bound's.
 import fs from 'node:fs';
@@ -23,6 +28,7 @@ import path from 'node:path';
 import v8 from 'node:v8';
 import vm from 'node:vm';
 import crypto from 'node:crypto';
+import cp from 'node:child_process';
 import { createRequire } from 'node:module';
 import { scratch } from './scratch.mjs';
 
@@ -89,6 +95,36 @@ const AR = (() => { try { return require(path.join(REPO, 'src/attach-read.js'));
 let worst = 0, last = performance.now();
 const iv = setInterval(() => { const n = performance.now(); worst = Math.max(worst, n - last - 5); last = n; }, 5);
 const during = async (fn) => { await sleep(40); worst = 0; last = performance.now(); const t0 = performance.now(); const r = await fn(); const ms = performance.now() - t0; await sleep(40); return { r, gap: Math.round(worst), ms: Math.round(ms) }; };
+// r6018: A SYNCHRONOUS CALL's OWN TURN — the main thread's CPU across it (what the call RAN), its wall, its run-queue wait (schedstat's 2nd
+// field; null off Linux). P1's bound is the release's 50 ms, a fifth of the boot law's
+const P1_BOUND_MS = LAW_MS / 5, P1_PLANT_MS = 120, STALL_MS = 80;
+const cpuNow = () => { const c = process.threadCpuUsage(); return (c.user + c.system) / 1000; };
+const schedOf = () => { try { const t = fs.readFileSync('/proc/thread-self/schedstat', 'utf8').trim().split(/\s+/).map(Number); return { run: t[0] / 1e6, wait: t[1] / 1e6 }; } catch { return null; } };
+// r6045 (主开发's condition): the call BLOCKS on nothing — the tree's OWN WITNESS of synchronous file calls (src/server/loop-blame.js: every
+// sync fs call of the main thread, timed at its start and its end, its ONE hook) counts each one made inside the call with its time; a
+// stop of the thread outside such a call (the placed scene) is no file call. Installed at the first use: the wrapper of THIS process
+const LB = require(path.join(REPO, 'src/server/loop-blame.js'));
+let inCall = null, lbOn = false;
+const witnessOn = () => { if (lbOn) return; lbOn = true; LB.install({ root: REPO }); LB.setHook({ before() {}, after(fn, args, ms) { if (inCall) inCall.push({ fn, ms, file: path.basename(String(LB.pathOf(args[0]) || '?')) }); } }); };
+const callOf = (sm) => {
+  witnessOn();
+  const sync = []; inCall = sync;
+  const s0 = schedOf(), c0 = cpuNow(), t0 = performance.now(); let r;
+  try { r = sm.chatStatus(); } finally { inCall = null; }
+  const t1 = performance.now(), c1 = cpuNow(), s1 = schedOf();
+  return { r, wallMs: t1 - t0, cpuMs: c1 - c0, waitMs: s0 && s1 ? s1.wait - s0.wait : null, sync, syncMs: sync.reduce((a, x) => a + x.ms, 0) };
+};
+const syncWords = (c) => (c.sync.length ? c.sync.map((x) => `${x.fn} ${x.file} ${x.ms.toFixed(2)} ms`).join(', ') : 'none');
+// the placed stall: a helper process that, at each line «ms», stops THIS process (SIGSTOP) and resumes it ms later (SIGCONT), then says «cont»
+const stallHelper = path.join(HOME, 'stall-helper.cjs');
+fs.writeFileSync(stallHelper, "const pid = Number(process.argv[2]); let b = ''; process.stdin.on('data', (d) => { b += d; let i; while ((i = b.indexOf('\\n')) >= 0) { const ms = Number(b.slice(0, i)); b = b.slice(i + 1); try { process.kill(pid, 'SIGSTOP'); } catch { } setTimeout(() => { try { process.kill(pid, 'SIGCONT'); } catch { } process.stdout.write('cont\\n'); }, ms); } });\n");
+let stallKid = null, conts = 0, asked = 0;
+const stallFor = async (ms) => {
+  if (!stallKid) { stallKid = cp.spawn(process.execPath, [stallHelper, String(process.pid)], { stdio: ['pipe', 'pipe', 'ignore'] }); stallKid.stdout.on('data', (d) => { conts += String(d).split('\n').filter((l) => l === 'cont').length; }); stallKid.unref(); }
+  asked++; stallKid.stdin.write(ms + '\n');
+  for (let k = 0; k < 200 && conts < asked; k++) await sleep(10);   // its «cont» (the stall over), at most 2 s
+};
+const noStall = (what) => ok(false, `the placed stall never formed: ${what} — a harness line, never the leg's verdict`);
 v8.setFlagsFromString('--expose-gc'); const gc = vm.runInNewContext('gc');
 const heapMB = () => { gc(); return Math.round(process.memoryUsage().heapUsed / 1048576); };
 
@@ -170,8 +206,35 @@ console.log('— ⑥ THE CURE ROUND (主开发 23:16Z): P1 — a re-attach reads
   const loop0 = onLoopOf().count;
   const smR = new S.CodexSessionMessages(sess('re'), 'w-re', { buffersDir });
   await AR.readOffLoop(smR, { label: 'w-re' });
-  const st = await during(async () => smR.chatStatus());
-  ok(onLoopOf().count === loop0 && st.gap <= 50, `P1 a re-attach's fresh reader, read off the loop first, answers its chat status with no parse on the loop and no hold (worst ${st.gap} ms)`);
+  // r6018 (主开发 — 2.369.425's proof 46215684285 read this line red on a first try only, «worst 89 ms» at load 6.3; PLACED by lane
+  // hub-loop-stalls, probe 07c5668ee): the release judged a 5 ms timer over the call AND the 40 ms sleep after it, so a runner taking
+  // the CPU from this thread anywhere in that window read as the product's hold (the call's own walk of the 68 301 records costs the
+  // main thread 3–12 ms of CPU; an 80 ms stall placed after the call or inside it read 75–83 ms). The call is SYNCHRONOUS: the loop
+  // turn it holds is its OWN RUN on the main thread — its CPU across the call, judged; its wall, its run-queue wait and the timer's
+  // window are printed beside (a thread stopped or stolen is booked nowhere, so the wall less what the box took is no fact here)
+  const st = await during(async () => callOf(smR));
+  // THE TWO HALVES OF «no hold» (r6045): its own RUN under the bound, and it BLOCKS on nothing — its synchronous file calls (the tree's
+  // witness) took less than its own run (a bound read from the same call, never a number of ms)
+  ok(onLoopOf().count === loop0 && st.r.cpuMs <= P1_BOUND_MS && st.r.syncMs <= st.r.cpuMs, `P1 a re-attach's fresh reader, read off the loop first, answers its chat status with no parse on the loop and no hold — the call's own run ${st.r.cpuMs.toFixed(1)} ms of the main thread's CPU (bound ${P1_BOUND_MS} ms), its synchronous file calls ${st.r.syncMs.toFixed(2)} ms (${syncWords(st.r)}) under that run; its wall ${st.r.wallMs.toFixed(1)} ms, its run-queue wait ${st.r.waitMs == null ? '?' : st.r.waitMs.toFixed(1) + ' ms'}; the timer over the call and the 40 ms after it ${st.gap} ms, printed`);
+  // RED — the release's form, AT WILL: a stall PLACED in its window, never load — a helper process stops this one STALL_MS after the
+  // call returned (SIGSTOP, then SIGCONT): the timer over the call and the 40 ms after it reads the stall, the call's own run does not
+  { const stalled = await during(async () => { const r = callOf(smR); await stallFor(STALL_MS); return r; });
+    if (!(stalled.gap >= 0.8 * STALL_MS)) noStall(`the placed stall (${STALL_MS} ms) — the timer read ${stalled.gap} ms`);
+    else ok(stalled.gap > P1_BOUND_MS && stalled.r.cpuMs <= P1_BOUND_MS, `RED — the release's form (the 5 ms timer over the call and the 40 ms after it, bound ${P1_BOUND_MS} ms) under a ${STALL_MS} ms stall PLACED after the call: ${stalled.gap} ms, red; the cure's judge, the call's own run, ${stalled.r.cpuMs.toFixed(1)} ms — green`); }
+  // CONTROL — the cure's judge still sees a hold the call MAKES: the same reader with ${P1_PLANT_MS} ms of the main thread's own run planted
+  // in its chatStatus (spun on the thread's CPU clock, so a busy runner only lengthens its wall)
+  { const orig = smR.chatStatus;
+    smR.chatStatus = function () { const c0 = cpuNow(); let x = 0; while (cpuNow() - c0 < P1_PLANT_MS) x += Math.sqrt(x + 1); return orig.call(this); };
+    let planted; try { planted = callOf(smR); } finally { smR.chatStatus = orig; }
+    ok(planted.cpuMs > P1_BOUND_MS, `CONTROL — ${P1_PLANT_MS} ms of run planted in the call: the cure's judge reads ${planted.cpuMs.toFixed(1)} ms of the main thread's CPU (wall ${planted.wallMs.toFixed(1)} ms) — red past ${P1_BOUND_MS} ms`); }
+  // CONTROL — a call that BLOCKS: a synchronous read planted in its chatStatus that waits ${P1_PLANT_MS} ms with no CPU (a FIFO whose writer
+  // opens it ${P1_PLANT_MS} ms later): the run half alone is green there; the witness's half is red
+  { const fifo = path.join(HOME, 'p1-block.fifo'); try { fs.rmSync(fifo, { force: true }); } catch { } cp.execFileSync('mkfifo', [fifo]);
+    const orig = smR.chatStatus;
+    smR.chatStatus = function () { fs.readFileSync(fifo); return orig.call(this); };
+    cp.spawn('sh', ['-c', `sleep ${P1_PLANT_MS / 1000}; printf x > "$0"`, fifo], { stdio: 'ignore' }).unref();
+    let blocked; try { blocked = callOf(smR); } finally { smR.chatStatus = orig; }
+    ok(blocked.cpuMs <= P1_BOUND_MS && blocked.syncMs > blocked.cpuMs, `CONTROL — a synchronous read planted in the call that blocks ${P1_PLANT_MS} ms: the witness reads ${blocked.syncMs.toFixed(1)} ms of synchronous file calls inside it (${syncWords(blocked)}) against its own run ${blocked.cpuMs.toFixed(1)} ms — red by the blocking half (the run half alone reads green)`); }
   const smX = new S.CodexSessionMessages(sess('rx'), 'w-rx', { buffersDir });
   const warned = []; const cw = console.warn; console.warn = (...x) => warned.push(x.join(' '));
   let sx; try { sx = await during(async () => smX.chatStatus()); } finally { console.warn = cw; }
