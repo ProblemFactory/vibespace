@@ -397,14 +397,25 @@ console.log('— B-574d (主开发 r4760): dial-health.json is THE STORE WRITER\
 {
   const MWr = mutantCopies('dhl-writer', REPO);
   const WSRC = fs.readFileSync(path.join(REPO, 'src/server/dial-health-watch.js'), 'utf8');
-  /** the main thread's synchronous writes of the ledger (its temp or the file) while `fn` runs — to its end, its awaits too */
-  const syncWrites = async (file, fn) => { const f = path.resolve(file), real = { w: fs.writeFileSync, r: fs.renameSync }, hits = [];
-    fs.writeFileSync = function (p, ...a) { if (typeof p === 'string' && path.resolve(p).startsWith(f)) hits.push('write ' + path.basename(p)); return real.w.call(this, p, ...a); };
-    fs.renameSync = function (a, b, ...r) { if (typeof b === 'string' && path.resolve(b) === f) hits.push('rename'); return real.r.call(this, a, b, ...r); };
-    try { await fn(); } finally { fs.writeFileSync = real.w; fs.renameSync = real.r; } return hits; };
-  const life = async (Mod) => { const Wd = world(Mod); const a = Wd.mk(); const file = path.join(Wd.dir, 'dial-health.json');
+  /** the main thread's synchronous writes of the ledger (its temp or the file) while `fn` runs — to its end, its awaits too. r5950 (lane
+   *  lg-remote-hardening, the write side's round): EVERY synchronous door that writes or renames, never two calls — a write of the path
+   *  (writeFileSync, appendFileSync, truncateSync), an open of it for writing and that fd's writes, syncs and truncates (openSync →
+   *  writeSync / writevSync / fsyncSync / fdatasyncSync / ftruncateSync), a copy or a rename onto it (copyFileSync, cpSync, renameSync);
+   *  fd-close's renameSynced goes through these. `twoCalls` = the release's watch (writeFileSync + renameSync only), for its red */
+  const syncWrites = async (file, fn, { twoCalls = false } = {}) => { const f = path.resolve(file), real = {}, hits = [], fds = new Set();
+    const ours = (p) => typeof p === 'string' && path.resolve(p).startsWith(f);
+    const forWrite = (fl) => fl !== undefined && fl !== null && (typeof fl === 'number' ? (fl & 3) !== 0 : !['r', 'rs', 'sr'].includes(String(fl)));
+    const byPath = (a) => (ours(a[0]) ? path.basename(a[0]) : typeof a[0] === 'number' && fds.has(a[0]) ? 'its fd' : null);
+    const byFd = (a) => (typeof a[0] === 'number' && fds.has(a[0]) ? 'its fd' : null);
+    const onto = (a) => (ours(a[1]) ? path.basename(a[1]) : null);
+    const DOORS = twoCalls ? { writeFileSync: byPath, renameSync: onto }
+      : { writeFileSync: byPath, appendFileSync: byPath, truncateSync: byPath, writeSync: byFd, writevSync: byFd, fsyncSync: byFd, fdatasyncSync: byFd, ftruncateSync: byFd, copyFileSync: onto, cpSync: onto, renameSync: onto };
+    for (const [k, judge] of Object.entries(DOORS)) { real[k] = fs[k]; fs[k] = function (...a) { const why = judge(a); if (why) hits.push(k + ' ' + why); return real[k].apply(this, a); }; }
+    if (!twoCalls) { real.openSync = fs.openSync; fs.openSync = function (p, fl, ...a) { const fd = real.openSync.call(this, p, fl, ...a); if (ours(p) && forWrite(fl)) { fds.add(fd); hits.push('openSync ' + path.basename(p)); } return fd; }; }
+    try { await fn(); } finally { for (const k of Object.keys(real)) fs[k] = real[k]; } return hits; };
+  const life = async (Mod, watch = {}) => { const Wd = world(Mod); const a = Wd.mk(); const file = path.join(Wd.dir, 'dial-health.json');
     let written = null;   // the main thread watched from the pass to the landing (the writer's own thread writes)
-    const hits = await syncWrites(file, async () => { a.observe(macHost(Wd), { connected: true }); written = await a.whenWritten(); });
+    const hits = await syncWrites(file, async () => { a.observe(macHost(Wd), { connected: true }); written = await a.whenWritten(); }, watch);
     let disk = null; try { disk = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { } a.stop(); return { hits, written, disk, item: Wd.open()[0] && Wd.open()[0].id }; };
   const L = await life(HW);
   const rec = L.disk && L.disk.hosts && L.disk.hosts[`host-dial-Macbook|${DH.SECOND}`];
@@ -412,6 +423,11 @@ console.log('— B-574d (主开发 r4760): dial-health.json is THE STORE WRITER\
   const Rel = MWr.load('src/server/dial-health-watch.js', editAnchor(WSRC, "    try { SW().dirty(file, { name: 'dial-health.write', mode: 0o600, produce: () => JSON.stringify({ version: 1, hosts: ledger }, null, 2) }); }\n", "    try { const tmp = file + '.' + process.pid + '.tmp'; fs.writeFileSync(tmp, JSON.stringify({ version: 1, hosts: ledger }, null, 2), { mode: 0o600 }); fs.renameSync(tmp, file); }\n", 'src/server/dial-health-watch.js'), 'release-save');   // stale-pins: kept (the red copy's own text: the release's save)
   const R = await life(Rel);
   ok(R.hits.length >= 2, 'RED: the release\'s save (an unsynced temp written and renamed ON THE LOOP) — the main thread\'s writes are seen', R.hits);
+  // RED «in-place-on-loop» (r5950): a save that opens the file for writing and writes its fd ON THE LOOP — every door sees it; the
+  // release's two-call watch read it as no write at all
+  const InPlace = MWr.load('src/server/dial-health-watch.js', editAnchor(WSRC, "    try { SW().dirty(file, { name: 'dial-health.write', mode: 0o600, produce: () => JSON.stringify({ version: 1, hosts: ledger }, null, 2) }); }\n", "    try { const fd = fs.openSync(file, 'w', 0o600); try { fs.writeSync(fd, JSON.stringify({ version: 1, hosts: ledger }, null, 2)); } finally { fs.closeSync(fd); } }\n", 'src/server/dial-health-watch.js'), 'in-place-on-loop');   // stale-pins: kept (the red copy's own text)
+  const IP = await life(InPlace), IP2 = await life(InPlace, { twoCalls: true });
+  ok(IP.hits.some((h) => h.startsWith('openSync')) && IP.hits.some((h) => h.startsWith('writeSync')) && IP2.hits.length === 0, 'RED «in-place-on-loop»: a save that opens the ledger for writing and writes its fd on the loop is seen by the doors (openSync, writeSync) — the release\'s two-call watch saw no write', { every: IP.hits, twoCalls: IP2.hits });
   // A SECOND WATCH IN ONE PROCESS (a suite's restart) reads what the writer still OWES the file — a stand-in writer that holds every
   // write (nothing lands); RED: a copy whose read takes the file only
   const restart = (Mod) => { const Wd = world(Mod), owedBy = new Map();

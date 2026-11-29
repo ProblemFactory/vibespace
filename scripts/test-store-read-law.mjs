@@ -1177,5 +1177,7 @@ console.log('§5 job-notifications.json (src/jobs.js) — every job notice still
   }
 }
 
+// r5950 (lane lg-remote-hardening): the device-upgrade watches' ledgers ride the process's store writer — on disk before the folder goes (exit)
+try { await require(path.join(ROOT, 'src/store-writer.js')).storeWriter().whenDurable(fs.readdirSync(D, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => path.join(D, d.name, 'device-upgrades.json'))); } catch { }
 for (const r of copiesCensus(MJ.files, MJ.dir, ROOT, { minCopies: 1, label: 'store-read-law ' })) ok(r.pass, r.name + (r.pass ? '' : ' — ' + r.detail));
 report();

@@ -380,6 +380,8 @@ console.log('— ⑧ the census: every hub act call names who asked');
   ok(cut !== h && m.missing.length === 1 && m.missing[0].method === 'runCmd', 'MUTANT: hosts.js _hostShell run-cmd without by ⇒ RED', m.missing);
 }
 
+// r5950 (lane lg-remote-hardening): the watch's ledger and the alerts' record ride the process's store writer — on disk before the folder goes
+try { await require('../src/store-writer.js').storeWriter().whenDurable(['device-upgrades.json', 'device-alerts.json'].map((f) => path.join(tmp, 'alerts', f))); } catch { }
 try { fs.rmSync(tmp, { recursive: true, force: true }); } catch { }
 console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);
 process.exit(fail ? 1 : 0);

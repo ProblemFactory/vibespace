@@ -775,6 +775,8 @@ try {
   ok(/onUpgradeTrusted: \(from, to, info\) => \{ const h = hosts\.findByDeviceId\(deviceId\); hosts\.onAgentUpgrade\?\.\('trusted'/.test(fs.readFileSync(path.join(REPO, 'src/server/dial-pairing.js'), 'utf8')) && /onUpgradeTrusted: \(from, to, info\) => this\.onAgentUpgrade\?\.\('trusted'/.test(fs.readFileSync(path.join(REPO, 'src/hosts.js'), 'utf8')), 'WIRING (fix r2): a dial device and an ssh host pass a first trust to the same door (the local daemon never trusts on first use: it lands by the local proof)');
 } finally {
   for (const r of roots) { try { endDaemonsAndWait(r); } catch { } }
+  // r5950 (lane lg-remote-hardening): ④'s watch writes its ledger through the process's store writer — on disk before the folder goes
+  try { await require('../src/store-writer.js').storeWriter().whenDurable([path.join(tmp, 'watch', 'device-upgrades.json')]); } catch { }
   fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
 }
 console.log(fail ? `FAIL (${fail})` : `ALL PASS (${pass})`);

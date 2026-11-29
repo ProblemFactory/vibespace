@@ -203,8 +203,8 @@ console.log('— B-f276 (主开发 r4718): device-upgrades.json UNDER THE STORE-
     const f1 = w.refused({ hostKey: 'host-dial-HB4', machine: 'HB4', from: '2.369.199', to: '2.369.201', code: 'bad-signature' });   // r4775's page: a refusal met while held is OWED too
     return { r1, m1, f1 }; };
   const alerted = [];
-  const heldLife2 = (Mod, L, lines = []) => { const pr = placeReads(L.file), bc = { n: 0, row: undefined }; let w = null;
-    try { w = Mod.create({ userTodos: L.todos, dataDir: L.dir, log: (l) => lines.push(l), tickMs: 0, bcast: () => { bc.n++; bc.row = w && w.rowOf('host-dial-HB1'); }, alerts: { file: (kind, f) => alerted.push([kind, f.hostKey]) } }); } finally { pr.restore(); }
+  const heldLife2 = (Mod, L, lines = []) => { const pr = placeReads(L.file), bc = { n: 0, row: undefined, seq: [] }; let w = null;   // seq (r5950): each broadcast, at its place among the log lines
+    try { w = Mod.create({ userTodos: L.todos, dataDir: L.dir, log: (l) => lines.push(l), tickMs: 0, bcast: () => { bc.n++; bc.row = w && w.rowOf('host-dial-HB1'); bc.seq.push({ line: lines.length, row: bc.row }); }, alerts: { file: (kind, f) => alerted.push([kind, f.hostKey]) } }); } finally { pr.restore(); }
     return { w, lines, seen: pr.seen.n, bc }; };
   const a = await lifeOne();
   const h = heldLife2(DW, a); const e = events(h.w);
@@ -213,11 +213,19 @@ console.log('— B-f276 (主开发 r4718): device-upgrades.json UNDER THE STORE-
     'HELD (a placed EIO of the read): every update event changes NOTHING now — the item filed before stays the one open item, the bytes on disk byte for byte after every writer was asked, said once; the row reader answers «held» by name', { open: a.open().map((i) => i.text), row: h.w.rowOf('host-dial-HB1') });
   ok(alerted.length === 1 && alerted[0][0] === 'upgrade-pushed' && alerted[0][1] === 'host-dial-HB3', 'HELD: a push that began files its URGENT alert AT ONCE (its own store, device-alerts) — only its deadline waits for this record', alerted);
   ok(/could not be read/.test(h.w.heldWords() || ''), `HELD: its words name what waits («${h.w.heldWords()}»)`);
+  const n0 = h.bc.seq.length;   // r5950: the broadcasts before the lift are not the lift's
   const lifted = await h.w.readAgain();
   const g = h.w.gone();
   ok(lifted === true && !h.w.held() && a.open().length === 1 && /^HB4 REFUSED an agent update \(2\.369\.199 → 2\.369\.201\)/.test(a.open()[0].text) && a.open()[0].urgency === 'urgent' && !g['host-dial-HB2'] && g['host-dial-HB3'] && g['host-dial-HB3'].pending === true && !h.w.ledger()['host-dial-HB1'] && alerted.length === 1
     && h.lines.some((l) => /the record reads again — 5 event\(s\) that came while it could not be read judged now/.test(l)),
     'LIFTED: the events that came while held are OWED and judged in their order — the newer give-up superseded the old item and the landed update resolved it, the refusal filed its URGENT item (the one item open), the device that answered has no deadline left, the push that began has its deadline (its alert not filed twice)', { open: a.open().length, gone: Object.keys(g), lines: h.lines.filter((l) => /reads again/.test(l)) });
+  // r5950 (lane lg-remote-hardening, the write side's round): THE LIFT's BROADCASTS come AFTER the owed events are judged — each event
+  // judged at the lift may broadcast too, and the lift's own one comes last: no broadcast of the lift comes before the replay's own line
+  // (none reads the record half judged), and the last reads what the replay left
+  const REPLAY5 = /the record reads again — 5 event\(s\) that came while it could not be read judged now/;
+  const afterReplay = (seq, from, lines) => { const at = lines.findIndex((l) => REPLAY5.test(l)), B = seq.slice(from); return { at, n: B.length, ok: at >= 0 && B.length >= 1 && B.every((b) => b.line > at), last: B.length ? B[B.length - 1].row : undefined }; };
+  const ar = afterReplay(h.bc.seq, n0, h.lines);
+  ok(ar.ok && JSON.stringify(ar.last) === JSON.stringify(h.w.rowOf('host-dial-HB1')), 'LIFTED: every broadcast of the lift comes AFTER the owed events are judged (none before the replay\'s own line), and the last one reads what the replay left', ar);
   h.w.stop();
   // RED: a copy that DROPS the owed events (the lift judges nothing that came meanwhile) — the landed update's item stays open for good
   // and the re-dialed device keeps its deadline (it would be told «stopped answering»)
@@ -241,6 +249,13 @@ console.log('— B-f276 (主开发 r4718): device-upgrades.json UNDER THE STORE-
   const qb = await lifeOne(); const qbh = heldLife2(NoB, qb); await qbh.w.readAgain();
   ok(qbh.bc.n === 0, 'RED: a copy whose lift does not broadcast — a lift that owes nothing tells no open page (each row stays without its line)', qbh.bc);
   qbh.w.stop();
+  // RED «lift-before-replay» (r5950): a copy whose lift broadcasts BEFORE it judges the owed events — that broadcast reads the record
+  // as loaded with nothing replayed (an open machines list drawn from it until the next change)
+  const BcFirst = MH.load('src/server/device-upgrade-watch.js', editAnchor(OSRC, 'replayOwed(); try { bcast(); } catch { } } });', 'try { bcast(); } catch { } replayOwed(); } });', 'src/server/device-upgrade-watch.js'), 'lift-before-replay');   // stale-pins: kept (the red copy's own text)
+  const ob = await lifeOne(); const obh = heldLife2(BcFirst, ob); events(obh.w); const ob0 = obh.bc.seq.length; await obh.w.readAgain();
+  const arx = afterReplay(obh.bc.seq, ob0, obh.lines);
+  ok(arx.at >= 0 && !arx.ok, 'RED «lift-before-replay»: a lift that broadcasts before it judges the owed events — a broadcast of the lift comes before the replay\'s line (the LIFTED order leg above would go red)', arx);
+  obh.w.stop();
   // r4775's page (lens three): THE SILENCE COUNTS FROM THE LIFT — a deadline armed before a hold longer than goneAfterMs is not judged
   // on the hold's minutes (a fake clock): the first sweep after the lift files nothing; RED: a copy whose lift leaves the silence's start
   const silence = async (Mod) => { let clock = 2_000_000; const GA = 5 * 60e3, dir = fs.mkdtempSync(path.join(SCR, 'hu-'));
@@ -277,14 +292,25 @@ console.log('— B-574d (主开发 r4760): device-upgrades.json is THE STORE WRI
 {
   const MWr = mutantCopies('dus-writer', REPO);
   const USRC = fs.readFileSync(path.join(REPO, 'src/server/device-upgrade-watch.js'), 'utf8');
-  /** the main thread's synchronous writes of the ledger (its temp or the file) while `fn` runs — to its end, its awaits too */
-  const syncWrites = async (file, fn) => { const f = path.resolve(file), real = { w: fs.writeFileSync, r: fs.renameSync }, hits = [];
-    fs.writeFileSync = function (p, ...a) { if (typeof p === 'string' && path.resolve(p).startsWith(f)) hits.push('write ' + path.basename(p)); return real.w.call(this, p, ...a); };
-    fs.renameSync = function (a, b, ...r) { if (typeof b === 'string' && path.resolve(b) === f) hits.push('rename'); return real.r.call(this, a, b, ...r); };
-    try { await fn(); } finally { fs.writeFileSync = real.w; fs.renameSync = real.r; } return hits; };
-  const life = async (Mod) => { const a = world(Mod); const file = path.join(a.dir, 'device-upgrades.json');
+  /** the main thread's synchronous writes of the ledger (its temp or the file) while `fn` runs — to its end, its awaits too. r5950 (lane
+   *  lg-remote-hardening, the write side's round): EVERY synchronous door that writes or renames, never two calls — a write of the path
+   *  (writeFileSync, appendFileSync, truncateSync), an open of it for writing and that fd's writes, syncs and truncates (openSync →
+   *  writeSync / writevSync / fsyncSync / fdatasyncSync / ftruncateSync), a copy or a rename onto it (copyFileSync, cpSync, renameSync);
+   *  fd-close's renameSynced goes through these. `twoCalls` = the release's watch (writeFileSync + renameSync only), for its red */
+  const syncWrites = async (file, fn, { twoCalls = false } = {}) => { const f = path.resolve(file), real = {}, hits = [], fds = new Set();
+    const ours = (p) => typeof p === 'string' && path.resolve(p).startsWith(f);
+    const forWrite = (fl) => fl !== undefined && fl !== null && (typeof fl === 'number' ? (fl & 3) !== 0 : !['r', 'rs', 'sr'].includes(String(fl)));
+    const byPath = (a) => (ours(a[0]) ? path.basename(a[0]) : typeof a[0] === 'number' && fds.has(a[0]) ? 'its fd' : null);
+    const byFd = (a) => (typeof a[0] === 'number' && fds.has(a[0]) ? 'its fd' : null);
+    const onto = (a) => (ours(a[1]) ? path.basename(a[1]) : null);
+    const DOORS = twoCalls ? { writeFileSync: byPath, renameSync: onto }
+      : { writeFileSync: byPath, appendFileSync: byPath, truncateSync: byPath, writeSync: byFd, writevSync: byFd, fsyncSync: byFd, fdatasyncSync: byFd, ftruncateSync: byFd, copyFileSync: onto, cpSync: onto, renameSync: onto };
+    for (const [k, judge] of Object.entries(DOORS)) { real[k] = fs[k]; fs[k] = function (...a) { const why = judge(a); if (why) hits.push(k + ' ' + why); return real[k].apply(this, a); }; }
+    if (!twoCalls) { real.openSync = fs.openSync; fs.openSync = function (p, fl, ...a) { const fd = real.openSync.call(this, p, fl, ...a); if (ours(p) && forWrite(fl)) { fds.add(fd); hits.push('openSync ' + path.basename(p)); } return fd; }; }
+    try { await fn(); } finally { for (const k of Object.keys(real)) fs[k] = real[k]; } return hits; };
+  const life = async (Mod, watch = {}) => { const a = world(Mod); const file = path.join(a.dir, 'device-upgrades.json');
     let written = null;   // the main thread watched from the events to the landing (the writer's own thread writes)
-    const hits = await syncWrites(file, async () => { a.w.stuck({ hostKey: 'host-dial-WR1', machine: 'WR1', from: '2.369.199', to: '2.369.201', ...WIN }); a.w.begun({ hostKey: 'host-dial-WR2', machine: 'WR2', from: '2.369.199', to: '2.369.201' }); written = await a.w.whenWritten(); });
+    const hits = await syncWrites(file, async () => { a.w.stuck({ hostKey: 'host-dial-WR1', machine: 'WR1', from: '2.369.199', to: '2.369.201', ...WIN }); a.w.begun({ hostKey: 'host-dial-WR2', machine: 'WR2', from: '2.369.199', to: '2.369.201' }); written = await a.w.whenWritten(); }, watch);
     let disk = null; try { disk = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { } a.w.stop(); return { hits, written, disk }; };
   const L = await life(DW);
   ok(L.hits.length === 0 && L.written === true && !!L.disk && L.disk.devices['host-dial-WR1'] && L.disk.devices['host-dial-WR1'].to === '2.369.201' && L.disk.gone['host-dial-WR2'] && L.disk.gone['host-dial-WR2'].pending === true,
@@ -292,6 +318,11 @@ console.log('— B-574d (主开发 r4760): device-upgrades.json is THE STORE WRI
   const Rel = MWr.load('src/server/device-upgrade-watch.js', editAnchor(USRC, "    try { SW().dirty(file, { name: 'device-upgrades.write', mode: 0o600, produce: () => JSON.stringify({ version: 1, devices: ledger, gone }, null, 2) }); }\n", "    try { const tmp = file + '.' + process.pid + '.tmp'; fs.writeFileSync(tmp, JSON.stringify({ version: 1, devices: ledger, gone }, null, 2), { mode: 0o600 }); fs.renameSync(tmp, file); }\n", 'src/server/device-upgrade-watch.js'), 'release-save');   // stale-pins: kept (the red copy's own text: the release's save)
   const R = await life(Rel);
   ok(R.hits.length >= 2, 'RED: the release\'s save (an unsynced temp written and renamed ON THE LOOP) — the main thread\'s writes are seen', R.hits);
+  // RED «in-place-on-loop» (r5950): a save that opens the file for writing and writes its fd ON THE LOOP — no writeFileSync, no rename:
+  // every door sees it; the release's two-call watch read it as no write at all
+  const InPlace = MWr.load('src/server/device-upgrade-watch.js', editAnchor(USRC, "    try { SW().dirty(file, { name: 'device-upgrades.write', mode: 0o600, produce: () => JSON.stringify({ version: 1, devices: ledger, gone }, null, 2) }); }\n", "    try { const fd = fs.openSync(file, 'w', 0o600); try { fs.writeSync(fd, JSON.stringify({ version: 1, devices: ledger, gone }, null, 2)); } finally { fs.closeSync(fd); } }\n", 'src/server/device-upgrade-watch.js'), 'in-place-on-loop');   // stale-pins: kept (the red copy's own text)
+  const IP = await life(InPlace), IP2 = await life(InPlace, { twoCalls: true });
+  ok(IP.hits.some((h) => h.startsWith('openSync')) && IP.hits.some((h) => h.startsWith('writeSync')) && IP2.hits.length === 0, 'RED «in-place-on-loop»: a save that opens the ledger for writing and writes its fd on the loop is seen by the doors (openSync, writeSync) — the release\'s two-call watch saw no write', { every: IP.hits, twoCalls: IP2.hits });
   // A SECOND WATCH IN ONE PROCESS (a suite's restart) reads what the writer still OWES the file — a stand-in writer that holds every
   // write (nothing lands); RED: a copy whose read takes the file only
   const restart = (Mod) => { const dir = fs.mkdtempSync(path.join(SCR, 'rs-')), todos = new UserTodoManager({ dataDir: dir }), owedBy = new Map();
