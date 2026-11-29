@@ -28,10 +28,13 @@ ends and when the conversation ends. Its runs show in the machine's Commands lis
 «name» of <conversation>», and the machine row counts the jobs' uses since VibeSpace started. Refused by
 name: `owner_not_running` (the conversation ended or was archived, or came back from a restart as history
 only — the user resumes it; idle between turns or waiting out a usage wall counts as running), `job_no_owner`,
-`job_not_running`, `job_elsewhere` (a job or its conversation on a paired machine — jobs run on the
-VibeSpace machine), and `ask_needs_person` ("ask me each time" is on: a job cannot wait for an answer —
+`job_not_running`, `job_elsewhere` (a job record tied to a paired machine — jobs run on the VibeSpace
+machine), and `ask_needs_person` ("ask me each time" is on: a job cannot wait for an answer —
 the user turns the ask off for the conversation, or the conversation runs the command itself). `runs` in a
-job lists the job's own runs; a pull lands under the conversation's project, the temp folder or ~/Downloads.
+job lists the job's own runs, and a conversation's own `runs` lists its jobs' runs too (each with its job); a pull
+lands under the conversation's project, the temp folder or ~/Downloads. A job whose conversation runs on a paired
+machine may do exactly what that conversation may: `run`, and never `use`, `pull` or `push` (refused `remote_session`,
+as for the conversation itself).
 
 ## The verbs
 

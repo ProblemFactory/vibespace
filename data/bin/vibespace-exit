@@ -27,7 +27,8 @@
 // machine: this CLI sends the job's own VIBESPACE_JOB_TOKEN when it has no session token, and the hub judges the CONVERSATION's
 // grant at every call (a revoke stops the job's next one). Refused by name: its conversation not running (ended,
 // archived, or history only after a restart), a job of no
-// conversation, a job or conversation on a paired machine, a run grant that asks each time (a job cannot wait for a person).
+// conversation, a job record tied to a paired machine, a run grant that asks each time (a job cannot wait for a person). A job
+// whose conversation runs on a paired machine may do exactly what that conversation may (run; never use / pull / push).
 // Its runs show in the machine's Commands list as «background job «name» of <conversation>».
 // THE SHELL IS THE MACHINE'S (lane-exit-run-output, 2026-10-01): `run` hands the machine ONE line and the machine's
 // agent runs it under the interpreter it has — cmd.exe on Windows (`cmd.exe /d /s /c "<line>"`: one line, join steps

@@ -629,7 +629,7 @@ console.log('⑧ (B) — THE CENSUS: the membership decides a verdict only throu
   ok(gDiff > 1 && eDiff > 1, `…and a list that names a group (in to: ${gDiff} verdicts; in except: ${eDiff}) is decided by the membership — the census sees the difference it guards`);
   const PX = fs.readFileSync(path.join(REPO, 'src/exit-proxy.js'), 'utf8');
   ok(/const namesGroup = !!grantNow && \[\.\.\.\(Array\.isArray\(grantNow\.who\) \? grantNow\.who : \[\]\), \.\.\.\(Array\.isArray\(grantNow\.except\) \? grantNow\.except : \[\]\)\]\.some\(\(e\) => e && e\.kind === 'group'\);/.test(PX)
-    && (PX.match(/this\._ctxAgain\(session, sessionId, /g) || []).length === 2, 'the run\'s two verdicts after the judge ask the membership again exactly when the lists they read name a group (to or except)');
+    && (PX.match(/this\._ctxAgain\(session, sessionId, /g) || []).length === 3, 'the run\'s two verdicts after the judge — and use\'s one after its await (B-36d1, 主开发 r5918 (3)) — ask the membership again exactly when the lists they read name a group (to or except)');
 }
 
 report();

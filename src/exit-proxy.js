@@ -225,6 +225,10 @@ class ExitProxyManager {
    *  nothing is removed on a store's silence, and every call is still judged by its conversation's grant (the door refuses a new
    *  call while held, by the hold's name) */
   _jobLive(jobId) { try { return require('./browser-job-principal.js').jobRunningIn(this._jobsOf(), String(jobId)) !== false; } catch { return true; } }
+  /** 主开发 r5918 (2): THE DOOR AND THE RE-JUDGE AGREE — does the live window `s` a job was judged by still carry the job's OWNER
+   *  conversation (the door's own test: addressableId === the job's owner id)? A window whose conversation changed (a new thread in
+   *  the same session) no longer lends the job anything; a job the engine cannot say keeps (as its liveness) */
+  _ownerStill(jobId, s) { const j = this._jobOf(jobId); if (!j) return true; const cid = require('./browser-job-principal.js').ownerConversationOf(j); return !!cid && !!s && addressableId(s) === cid; }
   /** A job's run ended (the jobs engine's onRunEnded): its pairs go with their connections (the one re-judge). Never throws. */
   onJobEnd(jobId) { if (jobId == null || jobId === '') return null; return this.rejudgeAll('job-ended', { goneJobs: [String(jobId)] }); }
   /** The jobs' successful uses of a machine since this hub started → { n, since } (the row's count; r5861 (6)) */
@@ -564,7 +568,8 @@ class ExitProxyManager {
           const jobId = String(sid).startsWith('job:') ? String(sid).slice(4) : null;
           const cred = jobId && live.bySession && live.creds ? live.creds.get(live.bySession.get(sid)) : null;
           const owner = jobId ? (cred ? cred.sessionId : null) : sid;
-          const s = hostGone || (jobId && (endedJ.has(jobId) || !this._jobLive(jobId))) || owner == null ? null : liveSession(owner);
+          let s = hostGone || (jobId && (endedJ.has(jobId) || !this._jobLive(jobId))) || owner == null ? null : liveSession(owner);
+          if (s && jobId && !this._ownerStill(jobId, s)) s = null;   // r5918 (2): the window no longer carries the job's owner — as the door refuses it
           if (!s || (() => { const c = this.ctxFor(s, owner); return this._endsOn(E.exitVerdict(now, 'use', c), c); })()) { live.users.delete(sid); this._dropCred(live, sid); out.stopped.push({ hostId, sessionId: sid, ...(jobId ? { job: jobId } : {}) }); }
         }
         if (!live.users.size) { out.hosts.push(hostId); stopping.push(this.stop(hostId).catch(() => {})); }
@@ -638,6 +643,16 @@ class ExitProxyManager {
     }
     if (h.transport === 'dial' && !h.online) throw this._refused(session, sessionId, { as, code: 'offline', grant: 'use', h });
     const r = await this._forward(h, { by: this._byOf(session, sessionId, as) });
+    // 主开发 r5918 (3), J1's «again after each await»: the verdict is asked AGAIN once the forward answered, before a holder is added or
+    // a pair minted — for a conversation and a job alike. A revoke (or the caller's end) that landed inside the await is a refusal and
+    // no pair; a forward that nobody holds then closes (the re-judge's own rule)
+    const accU = this.access(h.id), againU = E.exitVerdict(accU, 'use', this._ctxAgain(session, sessionId, j.ctx, accU.use));
+    const goneU = !this._stillLive(session, sessionId, as);
+    if (!againU.ok || goneU) {
+      const lv = this._live.get(h.id);
+      if (lv && !lv.users.size && !(lv.bySession && lv.bySession.size)) this.stop(h.id).catch(() => {});
+      throw this._refused(session, sessionId, { as, code: goneU ? 'conversation_gone' : againU.code, grant: 'use', h, has: j.has });
+    }
     const live = this._live.get(h.id);
     if (live && sessionId) live.users.add(this._holderOf(sessionId, as));
     // THE FORWARD IS A LOOPBACK PORT EVERY LOCAL PROCESS CAN REACH (verify-r1 A3): the list gated only who may OPEN
@@ -678,7 +693,7 @@ class ExitProxyManager {
     const live = this._live.get(hostId);
     const c = live && live.creds && live.creds.get(user);
     if (!c || !safeEq(c.pass, pass)) return false;
-    const s = this.sessionsMap().get(c.sessionId), holder = c.holder || c.sessionId, jobGone = !!c.job && !this._jobLive(c.job);
+    const s = this.sessionsMap().get(c.sessionId), holder = c.holder || c.sessionId, jobGone = !!c.job && (!this._jobLive(c.job) || (!!s && !this._ownerStill(c.job, s)));
     if (!s || jobGone || (() => { const x = this.ctxFor(s, c.sessionId); return this._endsOn(E.exitVerdict(this.access(hostId), 'use', x), x); })()) {   // B-36d1: a job's pair also needs the job running
       this.log(`exit ${hostId}: a connection with ${!s ? 'a dead conversation\'s' : jobGone ? 'an ended job\'s' : 'a revoked conversation\'s'} credentials refused — its pair dropped`);
       this._dropCred(live, holder); live.users.delete(holder);
@@ -697,7 +712,7 @@ class ExitProxyManager {
   }
   /** Is the conversation an ask / a run was started for still the LIVE one (verify-r2 ask-a)? The same object under
    *  the same id — a killed conversation leaves the map, and its id is never reused. */
-  _stillLive(session, sessionId, as = null) { const s = this.sessionsMap().get(sessionId); return !!s && (!session || s === session) && (!as || !as.job || this._jobLive(as.job.id)); }   // B-36d1: a job's call also needs the job running
+  _stillLive(session, sessionId, as = null) { const s = this.sessionsMap().get(sessionId); return !!s && (!session || s === session) && (!as || !as.job || (this._jobLive(as.job.id) && this._ownerStill(as.job.id, s))); }   // B-36d1: a job's call also needs the job running
   async _forward(h, { by } = {}) {
     const existing = this._live.get(h.id);
     if (existing && existing.server.listening) return { machine: h.name || h.id, hostId: h.id, localPort: existing.localPort, url: `socks5h://127.0.0.1:${existing.localPort}` };

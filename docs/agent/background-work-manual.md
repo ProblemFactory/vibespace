@@ -486,9 +486,12 @@ A job may use a paired machine's network or run commands on it **exactly as its 
   a VibeSpace restart as history only, refuses its jobs `owner_not_running` (the user resumes it). Idle between turns
   or waiting out a usage wall is running.
 * "Ask me each time" on the run grant refuses a job `ask_needs_person` — a job cannot wait for a person.
-* A job, or a conversation, on a paired machine is refused `job_elsewhere` (jobs run on the VibeSpace machine).
+* A job record tied to a paired machine is refused `job_elsewhere` (jobs run on the VibeSpace machine). A job
+  whose conversation runs on a paired machine may do exactly what that conversation may: `run`, never `use`,
+  `pull` or `push` (`remote_session`, as for the conversation).
 * `use` gives the job its OWN proxy user and password, dropped when its run ends. Its runs show in the
-  machine's Commands list as «background job «name» of <conversation>»; `runs` lists the job's own.
+  machine's Commands list as «background job «name» of <conversation>»; `runs` lists the job's own, and the
+  conversation's own `runs` lists its jobs' runs too.
 
 ### A job that reads its sibling jobs — `--may-read JOB,JOB` / `--may-read siblings`
 

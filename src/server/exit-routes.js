@@ -77,10 +77,11 @@ function exitCallerOr401(req, res) {
   if (cid) for (const [tid, t] of activeSessions) if (addressableId(t) === cid) { s = t; id = tid; break; }
   const hostName = (hid) => { try { const r = hid ? hosts.get(hid) : null; return r ? (r.name || r.id) : String(hid || ''); } catch { return String(hid || ''); } };
   const jobHost = job.hostId && job.hostId !== '__local__' ? job.hostId : null;
-  const v = E.jobCallerVerdict({ running: PRINCIPAL.isRunningJob(job), ownerId: cid, ownerLive: !!s, jobHost, ownerHost: s && s.host ? s.host : null });
+  // r5918 (1): a job whose CONVERSATION runs on a paired machine is no refusal here — every verb judges it as that conversation
+  const v = E.jobCallerVerdict({ running: PRINCIPAL.isRunningJob(job), ownerId: cid, ownerLive: !!s, jobHost });
   if (!v.ok) {
-    const where = v.code === 'job_elsewhere' ? hostName(v.side === 'job' ? jobHost : s.host) : '';
-    res.status(STATUS[v.code] || 409).json({ error: E.refusalText(v.code, { where, side: v.side || 'remote', owner: '' }), code: v.code });
+    const where = v.code === 'job_elsewhere' ? hostName(jobHost) : '';
+    res.status(STATUS[v.code] || 409).json({ error: E.refusalText(v.code, { where, owner: '' }), code: v.code });
     return null;
   }
   return [id, s, { job: { id: String(job.id) } }];

@@ -326,7 +326,7 @@ try {
     check('CONTROL: without the gate a bare local connection reaches the machine — the pre-verify shape', /EX:[\s\S]*ping/.test(bare2), JSON.stringify(bare2));
     await ex2.stop('host-mac');
     // CONTROL (A3-r2): a copy whose connection judge stops at the pair (r1's check) lets a dead conversation's pair through
-    const pairOnly = editAnchor(src, "    const s = this.sessionsMap().get(c.sessionId), holder = c.holder || c.sessionId, jobGone = !!c.job && !this._jobLive(c.job);\n    if (!s || jobGone || (() => { const x = this.ctxFor(s, c.sessionId); return this._endsOn(E.exitVerdict(this.access(hostId), 'use', x), x); })()) {", "    const s = null, holder = c.holder || c.sessionId, jobGone = false;\n    if (false) {", "src/exit-proxy.js");   // B-36d1: the judge's line carries the job's holder and liveness
+    const pairOnly = editAnchor(src, "    const s = this.sessionsMap().get(c.sessionId), holder = c.holder || c.sessionId, jobGone = !!c.job && (!this._jobLive(c.job) || (!!s && !this._ownerStill(c.job, s)));\n    if (!s || jobGone || (() => { const x = this.ctxFor(s, c.sessionId); return this._endsOn(E.exitVerdict(this.access(hostId), 'use', x), x); })()) {", "    const s = null, holder = c.holder || c.sessionId, jobGone = false;\n    if (false) {", "src/exit-proxy.js");   // B-36d1: the judge's line carries the job's holder and liveness
     check('(the A3-r2 control patch applies)', pairOnly !== src);
     const { ExitProxyManager: EPM3 } = M.load('src/exit-proxy.js', pairOnly, 'paironly');
     const S9 = { name: 'nine', backend: 'claude', claudeSessionId: 'c-9' };

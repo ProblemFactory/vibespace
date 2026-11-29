@@ -21,7 +21,13 @@
 //   ⑩ the REAL CLI with only VIBESPACE_JOB_TOKEN; its way-out lines; no token at all
 //   ⑪ REDS (mutant copies, each turns its leg red): the door lending any live session (a job of an ungranted owner admitted),
 //     the door without the pending-fork rule, the job's liveness cut, the pair keyed to the conversation, the journal without
-//     the job, the ask refusal cut
+//     the job, the ask refusal cut — and the follow's (g) the transfer's ask refusal cut, (h) the transfer's caller dropped from
+//     its between-window check, (i) the re-judge reading a job holder as a session, (j) use's second verdict cut
+//   THE FOLLOW (主开发 r5918): ⑬ a job whose CONVERSATION runs on a paired machine meets that conversation's own verdict (run
+//     allowed; use / pull / push refused remote_session); a job's pair SURVIVES a re-judge that changes nothing for it, and is
+//     dropped when its live window no longer carries its owner (the door's own test); a revoke INSIDE use's await is a refusal
+//     and no pair (a conversation's and a job's); a job's PULL lands under its conversation's project and is fenced there; a job
+//     ended / a grant taken away between the window and the landing keeps nothing ⑫ the page's words (PURE, sliced)
 // Run: node scripts/test-exit-job.mjs
 import { scratch, anchored } from './scratch.mjs';
 import fs from 'node:fs';
@@ -68,6 +74,8 @@ function jobsEngine() {
   return { jm, add, tokens };
 }
 const own = (cid) => ({ conversation: { id: cid } });
+const PROJ_A = path.join(SCR, 'proj-a');   // A's project folder (a pull's landing is its conversation's)
+fs.mkdirSync(PROJ_A, { recursive: true });
 
 function world({ Mgr = ExitProxyManager } = {}) {
   let clock = EPOCH;
@@ -79,9 +87,14 @@ function world({ Mgr = ExitProxyManager } = {}) {
     { id: 'host-box', name: 'Build Box', transport: 'ssh', exit: { use: { mode: 'nobody' }, run: { mode: 'nobody', ask: false } } },
   ];
   const runs = [];
+  const gates = { socks: null, read: null }, seen = { socks: 0, reads: 0 }, waits = { socks: [], read: [] };   // waits: told the moment the call is ENTERED (an event, never a look)
+  const FILES = { '/srv/data.bin': Buffer.from('a background job pulls these bytes\n'.repeat(4)) };
   const dm = {
     runCmd: async (cmd, args, opts) => { runs.push({ cmd, args, opts }); return { code: 0, stdout: 'pong\n', stderr: '', timedOut: false, signal: null }; },
-    serveSocks: async (o) => { runs.push({ socks: true, opts: o }); return { port: 1080 }; }, tcpForward: async () => ({ write() {}, close() {} }), unserveSocks: async () => {},
+    serveSocks: async (o) => { runs.push({ socks: true, opts: o }); seen.socks++; for (const r of waits.socks.splice(0)) r(); if (gates.socks) await gates.socks; return { port: 1080 }; }, tcpForward: async () => ({ write() {}, close() {} }), unserveSocks: async () => {},
+    status: () => ({ info: { capabilities: [], platform: 'linux' } }),
+    fsStat: async (p) => { const b = FILES[p]; if (!b) throw new Error('ENOENT: no such file ' + p); return { stat: { mode: 0o100644, size: b.length, mtimeMs: 1000 } }; },
+    fsReadRange: async (p, pos, n, { sink } = {}) => { seen.reads++; for (const r of waits.read.splice(0)) r(); const b = FILES[p].subarray(pos, pos + n); if (gates.read) await gates.read; if (sink) await sink(b); return { size: FILES[p].length, sent: b.length, sha256: crypto.createHash('sha256').update(b).digest('hex') }; },
   };
   const hosts = {
     list: () => recs.map((h) => (h.transport === 'dial' ? { ...h, online: true } : { ...h })),
@@ -95,7 +108,7 @@ function world({ Mgr = ExitProxyManager } = {}) {
   const todos = new UserTodoManager({ dataDir, expirySweepMs: 0, now: () => clock });
   const grants = GS.create({ dataDir, now: () => clock });
   const sessions = new Map([
-    ['wa', { name: 'kit lane', backend: 'claude', claudeSessionId: 'A', cwd: '/w/a', agentToken: 'vsst_A' }],
+    ['wa', { name: 'kit lane', backend: 'claude', claudeSessionId: 'A', cwd: PROJ_A, agentToken: 'vsst_A' }],
     ['wb', { name: 'Bee', backend: 'claude', claudeSessionId: 'B', cwd: '/w/b', agentToken: 'vsst_B' }],
     ['wd', { name: 'fork of D', backend: 'claude', claudeSessionId: 'D', _forkRequested: true, _forkSourceId: 'D', cwd: '/w/d', agentToken: 'vsst_D' }],
     ['we', { name: 'on the box', backend: 'claude', claudeSessionId: 'E', host: 'host-box', cwd: '/w/e', agentToken: 'vsst_E' }],
@@ -117,7 +130,7 @@ function world({ Mgr = ExitProxyManager } = {}) {
     groupsOf: (s) => (membership[s.claudeSessionId] || []).map((id) => ({ id })) });
   const audit = () => { const out = [], ids = new Set(); let t = ''; try { t = fs.readFileSync(path.join(dataDir, 'exit-audit.jsonl'), 'utf8'); } catch { } for (const l of [...t.split('\n'), ...(mgr._jr ? mgr._jr.pending() : []).map((x) => x.replace(/\n$/, ''))]) { if (!l.trim()) continue; let j = null; try { j = JSON.parse(l); } catch { continue; } if (j && j.id) { if (ids.has(j.id)) continue; ids.add(j.id); } out.push(j); } return out; };
   const grant = async (body) => { const base = mgr.view(HOST).base; return mgr.setAccess(HOST, { ...body, base }); };
-  return { mgr, grants, recs, hosts, runs, dm, todos, sessions, membership, cards, bc, J, audit, grant, advance, clock: () => clock };
+  return { mgr, grants, recs, hosts, runs, dm, todos, sessions, membership, cards, bc, J, audit, grant, advance, clock: () => clock, gates, seen, waits, FILES };
 }
 const ONLY_A = { mode: 'only', who: [{ kind: 'session', id: 'claude:A' }] };
 const NOBODY = { mode: 'nobody' };
@@ -189,10 +202,13 @@ async function managerLegs(Mgr) {
   for (const k of w.mgr.listAsks()) { try { w.mgr.answerAsk(k.askId, { answer: 'deny', by: 'user' }); } catch { } }   // a red copy's waiting ask is answered, never left pending
   const r6 = await p6;
   o.ask.code = r6.e && r6.e.code; o.ask.msg = r6.e && r6.e.message; o.ask.runs = w.runs.length - before;
-  let read = 0;
+  let read = 0, pushItems = 0;
   const src = new Readable({ read() { read++; this.push(null); } });
-  const p7 = await settle(w.mgr.push(A, 'wa', 'Macbook', { remote: '/tmp/x.bin', local: '/w/a/x.bin', size: 3, source: src, as: AS('j1') }));
-  o.ask.push = p7.e && p7.e.code; o.ask.read = read;
+  const p7 = settle(w.mgr.push(A, 'wa', 'Macbook', { remote: '/tmp/x.bin', local: '/w/a/x.bin', size: 3, source: src, as: AS('j1') }));
+  for (let i = 0; i < 6; i++) { await tick(); pushItems = Math.max(pushItems, jobItems(w).length); }
+  for (const k of w.mgr.listAsks()) { try { w.mgr.answerAsk(k.askId, { answer: 'deny', by: 'user' }); } catch { } }   // a red copy's ask is answered, never left pending
+  const r7 = await p7;
+  o.ask.push = r7.e && r7.e.code; o.ask.read = read; o.ask.pushItems = pushItems;
   const p8 = settle(w.mgr.run(A, 'wa', 'Macbook', 'id'));
   await tick(); await tick();
   o.ask.convItems = jobItems(w).length;
@@ -250,16 +266,133 @@ const M0 = await managerLegs(ExitProxyManager);
     '⑧ a job\'s facts read live: its name and its running conversation\'s; no name ⇒ \'\' (a person never reads an id)', o.facts);
 }
 {
-  const POISON = /kit lane|Bee|claude:|SECRET/;
+  // r5918 (4): the OWNER is read (job: true) — the poison rides every parameter a sentence could interpolate; each sentence names
+  // the machine, the job's OWN conversation and the dialog's own words only ("Who can use it", "Ask me each time")
+  const POISON = /SECRET-OTHER|SECRET-GROUP|claude:SECRET|\bj\d\b/;
+  const OWN = 'Own Conv', MAY = new Set(['Macbook', 'Build Box', OWN, 'Who can use it', 'Ask me each time']);
+  const quoted = (t) => [...String(t).matchAll(/"([^"]*)"/g)].map((m) => m[1]);
+  const base = { machine: 'Macbook', where: 'Build Box', job: true, sessionName: 'SECRET-OTHER', groupTitle: 'SECRET-GROUP', key: 'claude:SECRET', name: 'SECRET-OTHER', lineage: '' };
   const leaks = [];
-  for (const code of E.JOB_REFUSALS) for (const side of ['job', 'owner']) {
-    const s = E.refusalText(code, { machine: 'Macbook', where: 'Build Box', side, sessionName: 'SECRET', groupTitle: 'SECRET', key: 'claude:SECRET' });
-    if (!s || POISON.test(s) || /\bj\d\b/.test(s)) leaks.push(`${code}/${side}: ${s}`);
+  for (const code of E.JOB_REFUSALS) for (const owner of ['', OWN]) {   // '' = as the door builds them; OWN = as the manager does
+    const t = E.refusalText(code, { ...base, owner });
+    if (!t || POISON.test(t) || !quoted(t).every((x) => MAY.has(x))) leaks.push(`${code}/${owner || 'door'}: ${t}`);
   }
-  ok(E.JOB_REFUSALS.length === 5 && E.JOB_REFUSALS.every((c) => E.REFUSALS.includes(c)) && !leaks.length, `⑧ the five job refusals are REFUSALS and their words carry no other conversation, group, key or job id (${E.JOB_REFUSALS.length * 2} sentences)`, leaks);
-  eq([E.jobCallerVerdict({ running: false, ownerId: 'A', ownerLive: true }).code, E.jobCallerVerdict({ running: true }).code, E.jobCallerVerdict({ running: true, ownerId: 'A', jobHost: 'h' }).code, E.jobCallerVerdict({ running: true, ownerId: 'A' }).code, E.jobCallerVerdict({ running: true, ownerId: 'A', ownerLive: true, ownerHost: 'h' }).code, E.jobCallerVerdict({ running: true, ownerId: 'A', ownerLive: true }).ok],
-    ['job_not_running', 'job_no_owner', 'job_elsewhere', 'owner_not_running', 'job_elsewhere', true], '⑧ E.jobCallerVerdict (PURE): not running · no owner · tied elsewhere · owner not running · owner elsewhere · ok');
+  const grantWords = ['not_granted', 'excepted'].flatMap((code) => ['run', 'use'].map((grant) => [code, grant, E.refusalText(code, { ...base, owner: OWN, grant })]));
+  for (const [code, grant, t] of grantWords) if (POISON.test(t) || !t.includes(`this job's conversation "${OWN}"`) || !quoted(t).every((x) => MAY.has(x))) leaks.push(`${code}/${grant}: ${t}`);
+  ok(E.JOB_REFUSALS.length === 5 && E.JOB_REFUSALS.every((c) => E.REFUSALS.includes(c)) && !leaks.length,
+    `⑧ the words: the five job refusals (the door's, owner unnamed; the manager's, owner named) and not_granted / excepted for a job name only the job's OWN conversation — no other conversation, group, key or job id (${E.JOB_REFUSALS.length * 2 + grantWords.length} sentences)`, leaks);
+  eq([E.jobCallerVerdict({ running: false, ownerId: 'A', ownerLive: true }).code, E.jobCallerVerdict({ running: true }).code, E.jobCallerVerdict({ running: true, ownerId: 'A', jobHost: 'h' }).code, E.jobCallerVerdict({ running: true, ownerId: 'A' }).code, E.jobCallerVerdict({ running: true, ownerId: 'A', ownerLive: true, ownerHost: 'h' }).ok, E.jobCallerVerdict({ running: true, ownerId: 'A', ownerLive: true }).ok],
+    ['job_not_running', 'job_no_owner', 'job_elsewhere', 'owner_not_running', true, true], '⑧ E.jobCallerVerdict (PURE): not running · no owner · a record tied elsewhere · owner not running · an owner ON a paired machine is no refusal of its own (r5918 (1)) · ok');
   ok(/a Background Work job uses a machine only through vibespace-exit/.test(E.refusalText('session_token_required')), '⑧ session_token_required is restated (the remote audit read): a job uses a machine through vibespace-exit');
+}
+
+// ── ⑬ THE FOLLOW (主开发 r5918) over a manager (the real one, or a red copy) → the facts ──
+async function followLegs(Mgr) {
+  const o = { inAwait: {}, mid: {} };
+  const stopAll = async (w) => { for (const id of [HOST, 'host-box']) { try { await w.mgr.stop(id); } catch { } } };
+  // each middle leg's premise: the call IS inside the device's await — told by the fake device when it is entered (false: the call ended first)
+  { // (1) a job whose conversation runs on a paired machine: exactly that conversation's verdict
+    const w = world({ Mgr }), Ee = w.sessions.get('we'), ONLY_E = { mode: 'only', who: [{ kind: 'session', id: 'claude:E' }] };
+    await w.grant({ use: ONLY_E, run: ONLY_E });
+    const run = await settle(w.mgr.run(Ee, 'we', 'Macbook', 'id', { as: AS('j8') }));
+    const use = await settle(w.mgr.use(Ee, 'we', 'Macbook', AS('j8')));
+    const pull = await settle(w.mgr.pull(Ee, 'we', 'Macbook', { remote: '/srv/data.bin', local: path.join(PROJ_A, 'remote-owner.bin'), as: AS('j8') }));
+    const push = await settle(w.mgr.push(Ee, 'we', 'Macbook', { remote: '/tmp/x.bin', local: '/w/e/x.bin', size: 3, source: Readable.from([]), as: AS('j8') }));
+    o.remote = { run: run.e ? run.e.code : 'ran', by: (w.runs.filter((x) => !x.socks).at(-1) || {}).opts?.by || null, use: use.e && use.e.code, pull: pull.e && pull.e.code, push: push.e && push.e.code, words: (use.e && use.e.message) || '' };
+    await stopAll(w);
+  }
+  { // (2) + (4) a re-judge that changes nothing keeps a granted job's pair; its window carrying ANOTHER conversation drops it
+    const w = world({ Mgr }), A = w.sessions.get('wa');
+    await w.grant({ use: { mode: 'everyone' }, run: { mode: 'everyone' } });
+    const cj = credOf((await settle(w.mgr.use(A, 'wa', 'Macbook', AS('j1')))).v?.url), ca = credOf((await settle(w.mgr.use(A, 'wa', 'Macbook'))).v?.url);
+    const same = w.mgr.rejudgeAll('task-groups');
+    o.survive = { stopped: same.stopped.map((x) => x.sessionId), okJ: !!cj && w.mgr._credOk(HOST, cj.user, cj.pass), okA: !!ca && w.mgr._credOk(HOST, ca.user, ca.pass) };
+    A.claudeSessionId = 'A2';   // the same live window now carries another conversation (a new thread in the session)
+    const moved = w.mgr.rejudgeAll('sessions');
+    o.moved = { stopped: moved.stopped.map((x) => x.sessionId), okJ: !!cj && w.mgr._credOk(HOST, cj.user, cj.pass), okA: !!ca && w.mgr._credOk(HOST, ca.user, ca.pass) };
+    o.moved.run = (await settle(w.mgr.run(A, 'wa', 'Macbook', 'id', { as: AS('j1') }))).e?.code || 'ran';
+    A.claudeSessionId = 'A';
+    const c2 = credOf((await settle(w.mgr.use(A, 'wa', 'Macbook', AS('j1')))).v?.url);
+    A.claudeSessionId = 'A2';
+    o.moved.check = !!c2 && w.mgr._credOk(HOST, c2.user, c2.pass);   // the connection check alone, before any re-judge
+    A.claudeSessionId = 'A';
+    await stopAll(w);
+  }
+  for (const who of ['conversation', 'job']) { // (3) a revoke placed INSIDE use's await
+    const w = world({ Mgr }), A = w.sessions.get('wa');
+    await w.grant({ use: ONLY_A, run: NOBODY });
+    let open = null; w.gates.socks = new Promise((r) => { open = r; });
+    let p = null; const told = new Promise((r) => w.waits.socks.push(() => r(true)));
+    p = settle(w.mgr.use(A, 'wa', 'Macbook', who === 'job' ? AS('j1') : null));
+    const inside = await Promise.race([told, p.then(() => false)]);
+    await w.grant({ use: NOBODY, run: NOBODY });
+    w.gates.socks = null; open();
+    const r = await p;
+    const lv = w.mgr._live.get(HOST);
+    o.inAwait[who] = { inside, code: r.e && r.e.code, url: !!(r.v && r.v.url), pairs: lv && lv.creds ? lv.creds.size : 0, holders: lv ? lv.users.size : 0 };
+    await stopAll(w);
+  }
+  { // (4) a job's PULL: it lands under its CONVERSATION's project and is fenced there; ended / revoked between window and landing
+    const w = world({ Mgr }), A = w.sessions.get('wa');
+    await w.grant({ use: NOBODY, run: ONLY_A });
+    const tgt = path.join(PROJ_A, `pulled-${crypto.randomBytes(3).toString('hex')}.bin`);
+    const p1 = await settle(w.mgr.pull(A, 'wa', 'Macbook', { remote: '/srv/data.bin', local: tgt, as: AS('j1') }));
+    const line = w.audit().find((l) => l.verb === 'pull' && l.ok === true);
+    const fence = await settle(w.mgr.pull(A, 'wa', 'Macbook', { remote: '/srv/data.bin', local: '/etc/vs-exitjob-fence.bin', as: AS('j1') }));
+    o.pull = { err: p1.e ? `${p1.e.code}: ${p1.e.message}` : null, landed: fs.existsSync(tgt) && fs.readFileSync(tgt).equals(w.FILES['/srv/data.bin']), job: line ? line.job : null, cards: w.cards.length, fence: fence.e && fence.e.code, fenceWords: (fence.e && fence.e.message) || '' };
+    for (const k of ['ended', 'revoked']) {
+      const t2 = path.join(PROJ_A, `mid-${k}-${crypto.randomBytes(3).toString('hex')}.bin`);
+      let open = null; w.gates.read = new Promise((r) => { open = r; });
+      const told = new Promise((r) => w.waits.read.push(() => r(true)));
+      const pm = settle(w.mgr.pull(A, 'wa', 'Macbook', { remote: '/srv/data.bin', local: t2, as: AS('j1') }));
+      const inside = await Promise.race([told, pm.then(() => false)]);
+      if (k === 'ended') w.J.jm.jobs.get('j1').state = 'done'; else await w.grant({ use: NOBODY, run: NOBODY });
+      w.gates.read = null; open();
+      const r = await pm;
+      o.mid[k] = { inside, code: r.e ? r.e.code : 'landed', kept: fs.existsSync(t2), parts: fs.readdirSync(PROJ_A).filter((f) => f.startsWith(path.basename(t2)) && f.endsWith('.vs-part')).length };
+      w.J.jm.jobs.get('j1').state = 'up'; await w.grant({ use: NOBODY, run: ONLY_A });
+    }
+    await stopAll(w);
+  }
+  return o;
+}
+console.log('⑬ the follow (主开发 r5918): the paired machine narrowed, the door and the re-judge agree, use asks again, the transfers');
+const F0 = await followLegs(ExitProxyManager);
+{
+  const o = F0;
+  ok(o.remote.run === 'ran' && o.remote.by === 'job:j8' && o.remote.use === 'remote_session' && o.remote.pull === 'remote_session' && o.remote.push === 'remote_session'
+    && /this job's conversation "on the box" runs on "Build Box"/.test(o.remote.words) && /a background job may use exactly what its conversation may/.test(o.remote.words),
+    '⑬ (1) a job whose conversation runs on a paired machine meets THAT conversation\'s verdict: run ran (as the job); use, pull and push refused remote_session as for the conversation — said of its conversation', o.remote);
+  ok(o.survive.stopped.length === 0 && o.survive.okJ === true && o.survive.okA === true, '⑬ (4) a re-judge that changes nothing for a granted job keeps its pair (and the conversation\'s)', o.survive);
+  ok(JSON.stringify(o.moved.stopped) === '["job:j1"]' && o.moved.okJ === false && o.moved.okA === true && o.moved.run === 'conversation_gone' && o.moved.check === false,
+    '⑬ (2) the window no longer carries the job\'s owner ⇒ the re-judge drops the job\'s pair (the conversation\'s, still granted, stays), a call is refused, and the connection check alone refuses — as the door does', o.moved);
+  ok(['conversation', 'job'].every((k) => o.inAwait[k].inside === true && o.inAwait[k].code === 'not_granted' && o.inAwait[k].url === false && o.inAwait[k].pairs === 0 && o.inAwait[k].holders === 0),
+    '⑬ (3) a revoke placed INSIDE use\'s await (the forward\'s answer) ⇒ a refusal and no pair, for a conversation and for a job', o.inAwait);
+  ok(o.pull.err === null && o.pull.landed === true && o.pull.job === 'j1' && o.pull.cards === 0 && o.pull.fence === 'local_path_refused' && /the project directory \([^)]*proj-a\)/.test(o.pull.fenceWords),
+    '⑬ (4) a job\'s PULL lands under its CONVERSATION\'s project (the bytes whole, the journal\'s job, no card); outside it the fence refuses, naming the conversation\'s project', o.pull);
+  ok(o.mid.ended.inside === true && o.mid.ended.code === 'conversation_gone' && o.mid.ended.kept === false && o.mid.ended.parts === 0 && o.mid.revoked.inside === true && o.mid.revoked.code === 'not_granted' && o.mid.revoked.kept === false && o.mid.revoked.parts === 0,
+    '⑬ (4) the job ended, or its conversation\'s grant taken away, between the window and the landing ⇒ refused by name, nothing kept (no file, no part)', o.mid);
+}
+
+// ── ⑫ the page's words (PURE: each function sliced from its page module and run, as test-plain-words reads whoText) ──
+console.log('⑫ the page\'s words — runWho, whoText\'s job branch, exitSummaryText\'s job count');
+{
+  const T = (k, v) => String(k).replace(/\{(\w+)\}/g, (m, n) => (v && v[n] != null ? String(v[n]) : m));
+  const fnOf = (src, head) => { const i = src.indexOf(head); if (i < 0) throw new Error(`GONE: ${head}`); const at = src.startsWith('export ', i) ? i + 'export '.length : i; return src.slice(at, src.indexOf('\n}\n', i) + 2); };
+  const RD = fs.readFileSync(path.join(REPO, 'src/lib/exit-runs-dialog.js'), 'utf8'), DA = fs.readFileSync(path.join(REPO, 'src/lib/device-acts-dialog.js'), 'utf8'), AD = fs.readFileSync(path.join(REPO, 'src/lib/exit-access-dialog.js'), 'utf8');
+  const runWho = new Function('t', fnOf(RD, 'export function runWho(') + '; return runWho;')(T);
+  const kindOf = (by) => { const k = String(by || '').split(':')[0]; return ['human', 'agent', 'job', 'system'].includes(k) ? k : null; };
+  const whoText = new Function('t', 'nameOrGone', 'kindOf', fnOf(DA, 'export function whoText(') + '; return whoText;')(T, (k, id, n) => n || 'gone', kindOf);
+  const summary = new Function('t', 'summaryOf', 'accessOfView', fnOf(AD, 'function grantWords(') + fnOf(AD, 'export function exitSummaryText(') + '; return exitSummaryText;')(T, E.summaryOf, E.accessOfView);
+  const R = [runWho({ name: 'kit lane' }), runWho({ name: 'kit lane', job: 'j1', jobName: 'kit-poller' }), runWho({ name: 'kit lane', job: 'j1', jobName: '' }), runWho({ job: 'j1', jobName: 'kit-poller' })];
+  const W = [whoText('job:j1', () => '', () => ({ name: 'kit-poller', of: 'kit lane' })), whoText('job:j1', () => '', () => ({ name: 'kit-poller', of: '' })), whoText('job:j1', () => '', () => ({ name: '', of: 'kit lane' })), whoText('job:j1', () => '', () => null)];
+  const view = (n) => ({ use: { mode: 'nobody', who: [], except: [] }, run: { mode: 'only', who: [{ kind: 'conversation', key: 'A' }], except: [], ask: false }, ...(n == null ? {} : { jobUses: { n, since: EPOCH } }) });
+  const S = [summary(view(3)), summary(view(0)), summary(view(null))];
+  eq(R, ['kit lane', 'background job «kit-poller» of kit lane', 'a background job of kit lane', 'background job «kit-poller» of ?'], '⑫ runWho: a conversation · a named job of it · an unnamed job («a background job of …») · no conversation name — never an id');
+  eq(W, ['background job «kit-poller» of kit lane', 'background job «kit-poller»', 'a background job of kit lane', 'a job'], '⑫ whoText\'s job branch: name and conversation · name only · conversation only · nothing said by the hub — never an id');
+  ok(S[0].endsWith(' · 3 by background jobs since VibeSpace started') && S[0].startsWith('Exit: network — nobody · commands — ') && !S[1].includes('background jobs') && !S[2].includes('background jobs'),
+    '⑫ exitSummaryText: the row\'s count with its window («since VibeSpace started») — none said at 0 or when the hub sends none', S);
+  ok(![...R, ...W].some((x) => /\bj1\b/.test(x)), '⑫ no page word shows a job\'s id');
 }
 
 // ── ⑨ the door (the REAL exit-routes.js over a tiny express app) ──
@@ -291,11 +424,13 @@ let cliBase = D.base;
   ok(rs.status === 200 && rs.j.runs.length === 1 && rs.j.runs[0].cmd === 'id', '⑨ GET runs with the job\'s token ⇒ its own run', rs);
   const r2 = await D.call('POST', '/api/agent/exit/run', { machine: 'Macbook', cmd: 'id' }, tok.j2);
   ok(r2.status === 403 && r2.j.code === 'not_granted' && /this job's conversation "Bee"/.test(r2.j.error || ''), '⑨ a job of an ungranted conversation ⇒ 403 not_granted, said of its own conversation', r2);
-  const want = { j3: 'owner_not_running', j4: 'owner_not_running', j5: 'job_not_running', j6: 'job_no_owner', j7: 'job_elsewhere', j8: 'job_elsewhere' };
+  const want = { j3: 'owner_not_running', j4: 'owner_not_running', j5: 'job_not_running', j6: 'job_no_owner', j7: 'job_elsewhere' };
   const got = {};
   for (const id of Object.keys(want)) { const r = await D.call('GET', '/api/agent/exit', null, tok[id]); got[id] = [r.status, r.j.code, r.j.error || '']; }
-  ok(Object.keys(want).every((id) => got[id][0] === 409 && got[id][1] === want[id]), '⑨ refused by name, 409: owner not running (C) · a pending fork carrying the owner\'s id is never lent (D) · the job not running · no owner · the job tied to a paired machine · its conversation on one', got);
-  ok(/it ended or was archived, or came back from a VibeSpace restart as history only/.test(got.j3[2]) && /the user resumes that conversation/.test(got.j3[2]) && /"Build Box"/.test(got.j7[2]) && /this job is tied to "Build Box"/.test(got.j7[2]) && /this job's conversation runs on "Build Box"/.test(got.j8[2]),
+  ok(Object.keys(want).every((id) => got[id][0] === 409 && got[id][1] === want[id]), '⑨ refused by name, 409: owner not running (C) · a pending fork carrying the owner\'s id is never lent (D) · the job not running · no owner · the job record tied to a paired machine', got);
+  const r8 = await D.call('GET', '/api/agent/exit', null, tok.j8);
+  ok(r8.status === 200 && Array.isArray(r8.j.exits) && r8.j.exits.length === 0, '⑨ a job whose conversation runs on a paired machine passes the door (r5918 (1)) — its list is that conversation\'s (here: nothing granted)', r8);
+  ok(/it ended or was archived, or came back from a VibeSpace restart as history only/.test(got.j3[2]) && /the user resumes that conversation/.test(got.j3[2]) && /"Build Box"/.test(got.j7[2]) && /this job is tied to "Build Box"/.test(got.j7[2]),
     '⑨ …each refusal says what a person does (resume the conversation; run it from the conversation) and names the machine', got);
   const un = await D.call('GET', '/api/agent/exit', null, 'jbt_nobody_' + 'z'.repeat(20));
   eq([un.status, un.j.code, un.j.error], [401, 'session_token_required', 'unknown job token'], '⑨ an unknown job token ⇒ 401');
@@ -345,13 +480,15 @@ console.log('⑪ red controls (mutant copies)');
 {
   const M = mutantCopies('exitjob', REPO);
   // a copy whose legs THROW is no control: its facts are empty and its check below is red, the throw shown
-  const threw = (e) => ({ threw: String((e && e.stack) || e).slice(0, 600), ended: {}, use: {}, journal: {}, count: {}, ask: {} });
+  const threw = (e) => ({ threw: String((e && e.stack) || e).slice(0, 600), ended: {}, use: {}, journal: {}, count: {}, ask: {}, mid: {}, survive: {}, inAwait: {} });
   const routesSrc = fs.readFileSync(ROUTES, 'utf8');
   // (a) the door lends ANY live session — a job of an ungranted (or absent) owner admitted on another's grant
   const anyLent = anchored(routesSrc, "if (cid) for (const [tid, t] of activeSessions) if (addressableId(t) === cid) { s = t; id = tid; break; }", "for (const [tid, t] of activeSessions) if (addressableId(t)) { s = t; id = tid; break; }", 'any-lent');
   const Da = await doorLegs(M.write('src/server/exit-routes.js', anyLent, 'anylent'));
-  const ra = await Da.call('POST', '/api/agent/exit/run', { machine: 'Macbook', cmd: 'id' }, Da.w.J.tokens.j3);
-  ok(ra.status === 200, 'CONTROL (a): a door lending any live session runs the command of a job whose conversation is not running — the ⑨ owner leg goes red', ra);
+  const ra = await Da.call('GET', '/api/agent/exit', null, Da.w.J.tokens.j3);
+  const rr = await Da.call('POST', '/api/agent/exit/run', { machine: 'Macbook', cmd: 'id' }, Da.w.J.tokens.j3);
+  ok(ra.status === 200 && Array.isArray(ra.j.exits) && ra.j.exits.length === 1 && rr.j.code === 'conversation_gone',
+    'CONTROL (a): a door lending any live session hands a job whose conversation is not running ANOTHER conversation\'s list — the ⑨ owner leg goes red (its run is still stopped by the manager\'s own owner test, r5918 (2))', { list: ra, run: rr.j });
   await Da.close();
   // (b) the door without the pending-fork rule — the fork carrying D's id is lent to D's job
   const noFork = anchored(routesSrc, 'if (addressableId(t) === cid) { s = t; id = tid; break; }', 'if ((t.claudeSessionId || t.backendSessionId) === cid) { s = t; id = tid; break; }', 'no-fork');
@@ -376,7 +513,23 @@ console.log('⑪ red controls (mutant copies)');
   const noAsk = anchored(proxySrc, "    if (j.access.run.ask && as) throw this._refused(session, sessionId, { as, code: 'ask_needs_person', grant: 'run', h, cmd });", '', 'no-ask');
   const Of = await managerLegs(M.load('src/exit-proxy.js', noAsk, 'noask').ExitProxyManager).catch(threw);
   ok(!Of.threw && Of.ask.items === 1 && Of.ask.code !== 'ask_needs_person', 'CONTROL (f): without the refusal the job files an ask a person must answer and waits on it — the ⑥ leg goes red', Of.threw || Of.ask);
-  for (const r of copiesCensus(M.files, M.dir, REPO, { minCopies: 6, label: 'mutant-copy (exitjob): ' })) ok(r.pass, r.name, r.detail);
+  // (g) the transfer's ask refusal cut
+  const noXferAsk = anchored(proxySrc, "    if (j.access.run.ask && as) throw this._refused(session, sessionId, { as, code: 'ask_needs_person', grant: 'run', h, cmd: line0(), verb, line: { path: remote, localPath: local } });", '', 'no-xfer-ask');
+  const Og = await managerLegs(M.load('src/exit-proxy.js', noXferAsk, 'noxferask').ExitProxyManager).catch(threw);
+  ok(!Og.threw && Og.ask.pushItems === 1 && Og.ask.push !== 'ask_needs_person', 'CONTROL (g): without the transfer\'s refusal a job\'s push files an ask a person must answer — the ⑥ push leg goes red', Og.threw || Og.ask);
+  // (h) the transfer's caller dropped from its between-window check
+  const noXferAs = anchored(proxySrc, "      if (!this._stillLive(session, sessionId, as)) throw Object.assign(new Error('the conversation ended'), { code: 'conversation_gone' });", "      if (!this._stillLive(session, sessionId)) throw Object.assign(new Error('the conversation ended'), { code: 'conversation_gone' });", 'no-xfer-as');
+  const Oh = await followLegs(M.load('src/exit-proxy.js', noXferAs, 'noxferas').ExitProxyManager).catch(threw);
+  ok(!Oh.threw && !!Oh.mid && !!Oh.mid.ended && Oh.mid.ended.code === 'landed' && Oh.mid.ended.kept === true, 'CONTROL (h): a transfer that forgets its caller lands a pull its job ended in the middle of — the ⑬ mid-pull leg goes red', Oh.threw || (Oh.mid && Oh.mid.ended));
+  // (i) the re-judge reading a job holder as a session
+  const holderAsSid = anchored(proxySrc, '          const owner = jobId ? (cred ? cred.sessionId : null) : sid;', '          const owner = sid;', 'holder-as-sid');
+  const Oi = await followLegs(M.load('src/exit-proxy.js', holderAsSid, 'holderassid').ExitProxyManager).catch(threw);
+  ok(!Oi.threw && !!Oi.survive && Oi.survive.stopped.includes('job:j1') && Oi.survive.okJ === false, 'CONTROL (i): a re-judge reading job:<id> as a session drops every job\'s pair at the first re-judge — the ⑬ survive leg goes red', Oi.threw || Oi.survive);
+  // (j) use's second verdict cut
+  const noAgainU = anchored(proxySrc, '    if (!againU.ok || goneU) {', '    if (false) {', 'no-again-use');
+  const Oj = await followLegs(M.load('src/exit-proxy.js', noAgainU, 'noagainuse').ExitProxyManager).catch(threw);
+  ok(!Oj.threw && !!Oj.inAwait && !!Oj.inAwait.job && Oj.inAwait.job.url === true && Oj.inAwait.job.pairs === 1, 'CONTROL (j): without use\'s second verdict a revoke inside its await still mints a pair — the ⑬ (3) leg goes red', Oj.threw || Oj.inAwait);
+  for (const r of copiesCensus(M.files, M.dir, REPO, { minCopies: 10, label: 'mutant-copy (exitjob): ' })) ok(r.pass, r.name, r.detail);
 }
 
 report();
