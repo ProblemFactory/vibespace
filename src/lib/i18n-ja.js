@@ -12062,6 +12062,8 @@ export default {
   "Lets this pool move a conversation to another provider by itself from now on, with a line in the conversation each time": "今後このプールは会話を別のプロバイダーへ自動で移し、そのたびに会話に 1 行残します",
   "Moved — this pool now moves a conversation to another provider by itself": "移しました — 今後このプールは会話を別のプロバイダーへ自動で移します",
   "Moved — the conversation restarts on the other provider": "移しました — 会話は別のプロバイダーで再起動します",
+  "Allowed — the conversation moves to the other provider when its restart's turn in line comes": "許可しました——この会話は再起動の順番が来たときに別のプロバイダーへ移ります",   // lane bl-accounts B-87fd r6166 M2: a cross move still in the hub's line
+  "Allowed — this pool now moves a conversation to another provider by itself; this one moves when its restart's turn in line comes": "許可しました——このプールは今後、会話を自動で別のプロバイダーへ移します。この会話は再起動の順番が来たときに移ります",   // lane bl-accounts B-87fd r6166 M2: a cross move still in the hub's line
   "Nothing moved — the conversation is gone": "移していません — 会話はもうありません",
   "Nothing moved — a member of its own provider can take it again": "移していません — 同じプロバイダーのメンバーがまた引き受けられます",
   "Nothing moved — no open page could restart it; the pool asks again": "移していません — 再起動できる開いたページがありません。プールがもう一度尋ねます",

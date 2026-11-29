@@ -4186,10 +4186,12 @@ async function hubStart(poolId, t, road, identity) {
     try { spendGuard.note({ reason: 'pool-restart', session: s, identity, hold: av.hold }); } catch { }
     // (主开发 r6083 (a)) THE WINDOW ENDS AT THE REOPEN's RETURN: a person's end noted while the reopen was in flight is read ONCE MORE here,
     // and the reopened conversation is then ended AS THAT PERSON's END (its record the person's). The restart was made: counted once
+    // (r6166 (1)) only a conversation THIS reopen opened (never a session another road opened in the same seconds), and the note is read —
+    // so used up — only when there is one to end; (2) the end carries what the person's press carried (its tree)
     let late = null;
-    try { late = typeof road.personEnded === 'function' ? await road.personEnded(s, t.serverId, endAt, { keep: false }) : null; } catch { late = null; }
-    if (late && res.sessionId) {
-      try { await road.end({ sessionId: res.sessionId }, late.by || { kind: 'human', actBy: null }, { reply: () => { } }); } catch { }
+    if (res.sessionId && !res.already) { try { late = typeof road.personEnded === 'function' ? await road.personEnded(s, t.serverId, endAt, { keep: false }) : null; } catch { late = null; } }
+    if (late) {
+      try { await road.end({ sessionId: res.sessionId }, late.by || { kind: 'human', actBy: null }, { reply: () => { }, endTree: late.endTree === true }); } catch { }
       console.log(`[pool] restart ${poolId}/${t.serverId}: a person ended it while its reopen was in flight — the reopened conversation is ended as that person's end`);
       return { ok: true, endedBy: 'person' };
     }
@@ -8564,6 +8566,7 @@ function applyCrossMove(poolId, sid, s2, fromId, d, now = Date.now(), { why = 'c
   let prevLink = null;   // where the link points before the move (its undo puts it back)
   if (!toFallback) { try { prevLink = accounts.poolCurrentFor(poolId, sid) || null; } catch { prevLink = null; } }
   let made = null;
+  const pinAt0 = s2._poolPin ? Number(s2._poolPin.at) || 0 : null;   // the person's pin as it stood when the move was decided (r6166 M1)
   // the conversation's last ledger row — HELD (the store-read law: a ledger that cannot be read is never «no other writer») answers LEDGER_HELD
   const LEDGER_HELD = { held: true };
   const lastRowOf = () => { try { const rows = accounts.slotTransitions && typeof accounts.slotTransitions.transitionsFor === 'function' ? accounts.slotTransitions.transitionsFor(sid) : null; return rows && rows.length ? rows[rows.length - 1] : null; } catch (e) { return isLedgerHeld(e) ? LEDGER_HELD : null; } };
@@ -8573,6 +8576,13 @@ function applyCrossMove(poolId, sid, s2, fromId, d, now = Date.now(), { why = 'c
       // (主开发 r6083 (d)) A GO NEVER WRITES OVER A PERSON's PIN: the link must still name what it named when the move was made
       let linkNow = null; try { linkNow = accounts.poolCurrentFor(poolId, sid) || null; } catch { linkNow = null; }
       if (linkNow !== prevLink) { console.log(`[pool] cross-provider ${poolId}/${sid}: ${fromId || '?'} → ${d.to} — its link moved since the move was made (now ${linkNow || 'none'}): not made`); return 'its link moved since the move was made'; }
+    }
+    // (主开发 r6166 M1) …NOR OVER A PERSON's PIN THE LINK DOES NOT SHOW: a pin set or cleared since the move was decided that does not name the
+    // move's member (the member it is already on, or the clear that takes a pending move back) refuses the go — a wait, nothing made
+    { const p = s2._poolPin || null, atNow = p ? Number(p.at) || 0 : null;
+      if (atNow !== pinAt0 && !(p && p.memberId === d.to)) { console.log(`[pool] cross-provider ${poolId}/${sid}: ${fromId || '?'} → ${d.to} — a person ${p ? `pinned it to ${p.memberId}` : 'cleared its pin'} since the move was decided: not made`); return 'a person pinned or cleared it since the move was decided'; }
+    }
+    if (!toFallback) {
       try { accounts.ensureSessionPoolLink(poolId, sid, d.to, { why: why === 'pin' ? 'pin' : 'cross-provider' }); }
       catch (e) { console.warn(`[pool] cross-provider ${poolId}/${sid}: re-point failed:`, e.message); return 'repoint-failed'; }
     }

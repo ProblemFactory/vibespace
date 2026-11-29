@@ -186,9 +186,9 @@ function limitChoices({ accounts = null } = {}) {
 // (personEndDuring): a person's end at or after the hub's own ⇒ nothing is reopened, and the person's record is kept for that stop
 const _goneEnds = new Map();   // backend conversation id → { at, endedBy } — swept by age at each note, at most 256
 const GONE_END_MS = 10 * 60e3;
-function noteGoneEnd(ids, endedBy, by = null, now = Date.now()) {
+function noteGoneEnd(ids, endedBy, by = null, endTree = false, now = Date.now()) {
   for (const [k, v] of _goneEnds) if (now - v.at > GONE_END_MS) _goneEnds.delete(k);
-  const e = { at: now, endedBy, by, keys: [...new Set(ids.filter(Boolean).map(String))] };   // ONE note under EVERY name it came by
+  const e = { at: now, endedBy, by, endTree: endTree === true, keys: [...new Set(ids.filter(Boolean).map(String))] };   // ONE note under EVERY name it came by
   for (const k of e.keys) _goneEnds.set(k, e);
   while (_goneEnds.size > 256) _goneEnds.delete(_goneEnds.keys().next().value);
 }
@@ -406,9 +406,11 @@ function opsOver(getDeps) {
     // (r6039 (1), 主开发 r6083 THE MUST) a PERSON's end, live or not, is noted with its time under EVERY name it came by — the frame's own
     // SERVER id (the page's Terminate sends that alone: the card, the taskbar, a window's close) and the conversation's backend id where it
     // is known — for a pool's restart whose window it falls in. Only a person's: an agent's or an automation's end is not honoured there
-    if (by && by.kind === 'human') {
+    // (主开发 r6166 (3)) …and only an end that came from a PERSON's PAGE (the mark the other person-only doors read: personOfUpgrade's), or the
+    // For-you proposal's press (its proposer named): never any frame on the socket. The press's endTree rides the note (r6166 (2))
+    if (by && by.kind === 'human' && (by.personPage === true || !!(by.proposedBy && by.proposedBy.key))) {
       const ids = [target && (target.sessionId || target.webuiId), target && target.backendSessionId, before && before.meta ? (before.meta.claudeSessionId || before.meta.backendSessionId) : null];
-      if (ids.some(Boolean)) noteGoneEnd(ids, endedByOf(by), { kind: 'human', actBy: typeof by.actBy === 'string' ? by.actBy : null, ...(by.proposedBy && by.proposedBy.key ? { proposedBy: by.proposedBy } : {}) });
+      if (ids.some(Boolean)) noteGoneEnd(ids, endedByOf(by), { kind: 'human', actBy: typeof by.actBy === 'string' ? by.actBy : null, personPage: true, ...(by.proposedBy && by.proposedBy.key ? { proposedBy: by.proposedBy } : {}) }, endTree === true);
     }
     return r;
   }

@@ -3568,6 +3568,19 @@ await (async () => {
       const card = wa.items.find((x) => x.action && x.action.type === 'pool-cross-provider');
       const ans = card ? wa.quiet(() => wa.eng.answerCrossProviderAsk(card.action.askId, { answer: 'once' })) : null;
       ck('(r6083 (f)) an «Allow once» whose restart only took its place in the line answers pending — never moved', !!ans && ans.ok === true && ans.moved === false && ans.pending === true, J(ans));
+    // r6166 M2: WHERE THE PERSON READS IT — the For-you card's own toast (src/lib/user-todos-actions.js, its pool-cross-provider branch) run
+    // over that very answer: «in line», never «Nothing moved»; RED: the release's expression (no pending branch) says «Nothing moved»
+    { const src = fsx.readFileSync(path.resolve('src/lib/user-todos-actions.js'), 'utf8');
+      const at = src.indexOf("showToast(r.state === 'denied' ? t('denied') : r.pending");
+      if (at < 0) throw new Error('ANCHOR GONE: the cross-provider card\'s toast');
+      let i = at + 'showToast('.length, depth = 1, q = null; for (; i < src.length && depth > 0; i++) { const ch = src[i]; if (q) { if (ch === '\\') i++; else if (ch === q) q = null; } else if (ch === "'" || ch === '"' || ch === '`') q = ch; else if (ch === '(') depth++; else if (ch === ')') depth--; }
+      const expr = src.slice(at + 'showToast('.length, i - 1).replace(/\/\*[^]*?\*\//g, '');
+      const toast = (e, r) => new Function('t', 'r', `return ${e}`)((x) => x, r);
+      const said = ans ? toast(expr, ans) : null;
+      const old = expr.replace(/r\.pending \? \(r\.state === 'always' \? t\('[^']*(?:\\'[^']*)*'\) : t\('[^']*(?:\\'[^']*)*'\)\) : /, '');
+      ck('(r6166 M2) the For-you card says the move is IN LINE, never «Nothing moved»: ' + said, !!said && /turn in line comes/.test(said) && !/Nothing moved/.test(said));
+      ck('(r6166 M2) RED: the card without its pending branch tells the person «Nothing moved» while the move goes on: ' + (ans ? toast(old, ans) : '-'), old !== expr && !!ans && /^Nothing moved/.test(toast(old, ans)));
+    }
     }
   }
   const wn = pworld();

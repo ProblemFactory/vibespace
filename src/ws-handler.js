@@ -673,7 +673,7 @@ function registerWsHandler(wss, ctx) {
       broadcastActiveSessions();
     }
   };
-  const byOfWs = (ws) => ({ kind: 'human', actBy: ws && typeof ws._actBy === 'string' ? ws._actBy : null }); // a browser sign-in's subject (device-audit byOfReq)
+  const byOfWs = (ws) => ({ kind: 'human', actBy: ws && typeof ws._actBy === 'string' ? ws._actBy : null, ...(ws && ws._personPage === true ? { personPage: true } : {}) }); // a browser sign-in's subject (device-audit byOfReq); personPage: a person's own page (personOfUpgrade — B-87fd r6166 (3))
   const convOpsOwn = {
     handleCreate, endSession: endSessionBody, activeSessions, getSessionKey, WS_OPEN,
     rename: (data) => ConversationOps.renameSession({ activeSessions, setCustomName, writeSessionMeta, readSessionMeta, broadcastActiveSessions, getSessionKey }, data),

@@ -452,7 +452,7 @@ console.log('⑧b the pool\'s restart and a person\'s end (B-87fd, 主开发 r60
   const lc = fs.readFileSync(path.join(REPO, 'src/lib/session-lifecycle.js'), 'utf8'), km = /\n  killSession\(webuiId, backendSessionId\) \{\n([\s\S]*?)\n  \},\n/.exec(lc);
   if (!km) throw new Error('ANCHOR GONE: the page\'s killSession (src/lib/session-lifecycle.js)');
   const frames = []; new Function('webuiId', 'backendSessionId', km[1]).call({ ws: { send: (f) => frames.push(f), request: (f) => { frames.push(f); return () => { }; } } }, 'sess-pw', undefined, { endTree: true });
-  for (const f of frames) await ops().endConversation(f, { kind: 'human', actBy: 'person@sign-in' });   // the press: nothing live, the frame as ws-handler hands it
+  for (const f of frames) await ops().endConversation(f, { kind: 'human', actBy: 'person@sign-in', personPage: true });   // byOfWs's by on a person's own page (r6166 (3))   // the press: nothing live, the frame as ws-handler hands it
   const o = ops(), first = await o.personEndDuring(sp, 'sess-pw', since), again = await o.personEndDuring(sp, 'sess-pw', since);
   const asPerson = keptOf(META, 'cw-33-1794880000033');
   ok(frames.length === 1 && !('backendSessionId' in frames[0]) && asRestart.stopReason === 'dead-socket-at-boot' && !!first && !again && asPerson.stopReason === 'ended' && asPerson.endedBy.kind === 'person',
