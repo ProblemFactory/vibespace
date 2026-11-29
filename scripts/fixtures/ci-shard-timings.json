@@ -12,7 +12,8 @@
   "6f48d50e7-20261125155924h-box (test-fs-canary-holds only: the FIRST test machine's heavy read, lane artifacts-by-intent, B-7e49, 主开发 r4415 (a) — not a runner time; the next refresh replaces it)",
   "3716e64af-20261125225852h-box (test-attach-hold-chrome only: the FIRST test machine's heavy read, one at a time, lane bl-release, B-a26e, 主开发 r4415 (a) — not a runner time; the next refresh replaces it)",
   "8a664e614-20261129011341h-box (test-cli-env-background only: the FIRST test machine's heavy read, lane bl-tests-a, B-7e49, 主开发 r4415 (a) — not a runner time; the next refresh replaces it)",
-  "cf5c57728-20261129174030h-box (test-browser-tabs-thaw only: the FIRST test machine's heavy read, lane bl-tests-a, B-7e49, 主开发 r4415 (a) — not a runner time; the next refresh replaces it)"
+  "cf5c57728-20261129174030h-box (test-browser-tabs-thaw only: the FIRST test machine's heavy read, lane bl-tests-a, B-7e49, 主开发 r4415 (a) — not a runner time; the next refresh replaces it)",
+  "a4136f1cb-20261129184131h-box (test-cli-config-status-late only: the FIRST test machine's heavy read, lane bl-tests-a, B-7e49, 主开发 r4415 (a) — not a runner time; the next refresh replaces it)"
  ],
  "ms": {
   "test-account-reset-door-controls": 11601,
@@ -154,6 +155,7 @@
   "test-claude-update-needs-nothing-hub": 23708,
   "test-claude-wrapper-queue": 42177,
   "test-cli-cmd-refresh": 6354,
+  "test-cli-config-status-late": 5642,
   "test-cli-env-background": 28307,
   "test-cli-level-op": 3142,
   "test-cli-missing-chrome": 16096,
