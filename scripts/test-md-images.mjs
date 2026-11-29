@@ -181,8 +181,8 @@ const dwm = read('src/lib/doc-window-model.js'), dwu = read('src/lib/doc-window-
 ok(/import \{ mdImageTarget \} from '\.\/md-images\.js';/.test(dwm) && /const tg = mdImageTarget\(src, \{ filePath: docPath \}\);/.test(dwm), 'PIN: localImagePath delegates to the one resolver');
 ok(/import \{ mdImageTarget, mdImageUrl, imgSource \} from '\.\/md-images\.js';/.test(dwu) && /const raw = node\.attrs\.src, tg = raw \? mdImageTarget\(raw, \{ filePath: path \}\) : \{ kind: 'none' \};\n\s+const kept = tg\.kind === 'keep' \? safeImageSrc\(raw\) : null;/.test(dwu) && !/joinRel|const dirOf/.test(dwu) && !/'\/api\/file\/raw/.test(dwu),
   'PIN: the Doc window\'s figure view resolves by the same resolver FIRST (safeImageSrc only on the remote road: r5841 (1)) and builds every picture\'s address by mdImageUrl (its own joinRel / dirOf copy gone)');
-ok((dwu.match(/querySelectorAll\('img\[src\], img\[data-md-drive\]'\)/g) || []).length === 2 && (dwu.match(/localImagePath\(imgSource\(img\), path\)/g) || []).length === 2 && /img\.loading = 'lazy';/.test(dwu),
-  'PIN: the Doc window\'s reading view and its export read a drive picture too (the source the one sanitizer set aside); its figure is asked for lazily');
+ok((dwu.match(/querySelectorAll\('img\[src\], img\[data-md-drive\]'\)/g) || []).length === 2 && (dwu.match(/localImagePath\(imgSource\(img\), path\)/g) || []).length === 2 && !/\.loading = 'lazy'|setAttribute\('loading', 'lazy'\)/.test(dwu), // stale-pins: kept (the Doc window's lazy lines are asserted GONE — r6016)
+  'PIN: the Doc window\'s reading view and its export read a drive picture too (the source the one sanitizer set aside); its figure and a raw block\'s picture are asked AT THE OPEN, as at the release (r6016: a late picture moved the text under a click) — the preview alone is lazy');
 ok(/else if \(kept && !kept\.startsWith\('\/\/'\)\) img\.src = kept; else fig\.classList\.add\('doc-img-broken'\);/.test(dwu),
   'PIN: the Doc window\'s figure never fetches a protocol-relative picture (//host/x.png: the dashed box, as the release showed it; nothing new from another origin)');
 

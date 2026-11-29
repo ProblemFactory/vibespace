@@ -1341,6 +1341,37 @@ try {
       }
       ok(sweep.every((x) => x.ok && x.rowsOk), '② the bar is ONE row at every width (maximized / 760 / 560 / 470 / 390 / 300), folds by priority, the ⋯ menu = the folded items in order', sweep);
       ok(sweep[0].folded === '' && /\braw\b/.test(sweep[sweep.length - 1].folded) && sweep.some((x) => /table/.test(x.folded) && !/bold/.test(x.folded)), '② wide: nothing folded; narrowing folds raw first, then the inserts, B last', sweep.map((x) => x.px + ': ' + x.folded));
+      // ③b (主开发 r6013 / r6016 — the hotfix fault this leg would have caught): A PICTURE THAT ARRIVES LATE NEVER MOVES THE TARGET
+      //    OF A CLICK MADE AFTER THE DOCUMENT IS SHOWN. Its own copy of the sample (LATE.md, a picture of its own name, so no cache
+      //    answers it), the picture's reply HELD 400 ms by a stall placed on it (this suite's own browser: Fetch), the document shown
+      //    and read, the last paragraph aimed at (scrolled to and measured, as ③'s lastP), a reaction later the click: it lands IN
+      //    that paragraph. Red at the candidate cc81aab30 (the figure lazy: asked only when the aim's scroll brought it near, it
+      //    arrived during the reaction and pushed the paragraph down). The witness: the stall was read (its request), and when.
+      {
+        const LATE = path.join(path.dirname(SP), 'LATE.md'), LW = DW(LATE);
+        fs.copyFileSync(path.join(path.dirname(SP), 'img', 'sample.png'), path.join(path.dirname(SP), 'img', 'late.png'));
+        fs.writeFileSync(LATE, SAMPLE.replace('img/sample.png', 'img/late.png'));
+        const paused = [];
+        const onPause = (d) => { const m = JSON.parse(d); if (m.method !== 'Fetch.requestPaused') return; paused.push({ url: m.params.request.url, at: Date.now() }); setTimeout(() => { send('Fetch.continueRequest', { requestId: m.params.requestId }); }, 400); };
+        cdp.on('message', onPause);
+        await call('Fetch.enable', { patterns: [{ urlPattern: '*late.png*', requestStage: 'Request' }] });
+        try {
+          const t0 = Date.now();
+          await ev(`app.openFile(${S(LATE)}, 'LATE.md', {}); return true;`);
+          const upL = await until(() => ev(`const w = ${LW}; const pm = w && w.content.offsetParent && w.content.querySelector('.doc-page .ProseMirror'); return pm && pm.querySelector('table td') && pm.querySelector('img') ? true : null;`), 20000, 200);
+          await sleep(1300); // the document is shown: a person reads it before aiming
+          const inLW = (js) => ev(`const w = ${LW}; const c = w.content; const pm = c.querySelector('.ProseMirror'); const R = (e) => e.getBoundingClientRect(); ${js}`);
+          const aim = await inLW(`const p = [...pm.children].filter((e) => e.tagName === 'P').pop(); p.scrollIntoView({ block: 'center' }); const r = R(p); const img = pm.querySelector('img'); return { x: r.right - 3, y: r.bottom - 8, imgDone: !!img && img.complete && img.naturalWidth > 0 };`);
+          await sleep(900); // the reaction: a picture asked only by the aim's scroll arrives here
+          await click(aim);
+          const hit = await inLW(`const sel = getSelection(); const a = sel && sel.anchorNode; const el = a ? (a.nodeType === 3 ? a.parentElement : a) : null; const blk = el && el.closest('.ProseMirror > *'); const last = [...pm.children].filter((e) => e.tagName === 'P').pop(); return { inLast: !!blk && blk === last, blk: blk ? blk.tagName + ' ' + blk.textContent.slice(0, 30) : null };`);
+          ok(!!upL && paused.length >= 1 && aim.imgDone && hit.inLast, '③b a picture that arrives LATE never moves the target of a click made after the document is shown — its reply held 400 ms, the doc shown, the last paragraph aimed at, a reaction later the click lands IN it (the picture was asked at the open and in before the aim)', { up: !!upL, pausedAtMs: paused.map((x) => x.at - t0), aim, hit });
+        } finally {
+          await call('Fetch.disable').catch(() => { }); cdp.off('message', onPause);
+          await ev(`for (const w of [...app.wm.windows.values()]) if (w._filePath === ${S(LATE)} || (w._openSpec && w._openSpec.path === ${S(LATE)})) app.wm.closeWindow(w.id); return true;`).catch(() => { });
+          await sleep(300);
+        }
+      }
       await inSW(`w.element.style.width = '900px'; return true;`); await sleep(400);
       // ③ THE STATUS STRIP: absent with nothing to say; the save dot while unsaved (Ctrl+S flips it); ONE chip for a
       //    conflict (both acts work from it); ONE chip for comments; the comments side strip closed until asked

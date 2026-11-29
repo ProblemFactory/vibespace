@@ -391,10 +391,11 @@ export function mountDocWindow({ root, winInfo, host, path, name, from, signal, 
     // it), a paired machine's drive (r5841 (1): safeImageSrc read «C:\…» as a scheme and refused it before the resolver saw it);
     // safeImageSrc keeps its own road, the remote / data: picture, as before; nothing to read ⇒ the dashed box at once. A
     // protocol-relative source (//host/x.png) stays the dashed box: the release read it here as a local path and showed the box,
-    // and a picture on another origin is never newly fetched by this unit. Asked when it comes into view (lazy, r5841 (2)).
+    // and a picture on another origin is never newly fetched by this unit. ASKED AT THE OPEN, as at the release (主开发 r6013 /
+    // r6016 — a hotfix fault): in an editor a picture asked only when a scroll brings it near arrives after a person has aimed
+    // a click and pushes the text under it down (test-doc-window ③); the editor's Markdown PREVIEW keeps lazy (md-images).
     const raw = node.attrs.src, tg = raw ? mdImageTarget(raw, { filePath: path }) : { kind: 'none' };
     const kept = tg.kind === 'keep' ? safeImageSrc(raw) : null;
-    img.loading = 'lazy';
     if (tg.kind === 'local') img.src = mdImageUrl(tg.path, host); else if (kept && !kept.startsWith('//')) img.src = kept; else fig.classList.add('doc-img-broken');
     img.addEventListener('error', () => fig.classList.add('doc-img-broken'), { signal });
     img.alt = node.attrs.alt || ''; if (node.attrs.title) img.title = node.attrs.title;
@@ -420,7 +421,7 @@ export function mountDocWindow({ root, winInfo, host, path, name, from, signal, 
       if (!r.rendered) { body.className = 'doc-raw-src'; body.textContent = cur.attrs.source || ''; return; }
       const d = new DOMParser().parseFromString('<!doctype html><body>' + r.html + '</body>', 'text/html'); // an inert document: nothing in it runs
       wrapTables(d);
-      for (const img of d.querySelectorAll('img[src], img[data-md-drive]')) { const p = localImagePath(imgSource(img), path); img.removeAttribute('data-md-drive'); if (p) { img.setAttribute('loading', 'lazy'); img.setAttribute('src', mdImageUrl(p, host)); } } // r5841: a drive picture too (the one sanitizer set its source aside)
+      for (const img of d.querySelectorAll('img[src], img[data-md-drive]')) { const p = localImagePath(imgSource(img), path); img.removeAttribute('data-md-drive'); if (p) img.setAttribute('src', mdImageUrl(p, host)); } // r5841: a drive picture too (the one sanitizer set its source aside)
       body.className = 'doc-raw-read'; body.replaceChildren(...[...d.body.childNodes].map((n) => document.adoptNode(n)));
     };
     const commit = () => {

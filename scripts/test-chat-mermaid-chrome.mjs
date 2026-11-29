@@ -401,7 +401,7 @@ try {
   check('⑮ the Doc window PAINTS «~/pics/d.png» (the release read it as a folder named ~ beside the file: a dashed box)', !!f15 && f15.nw === 64 && !f15.broken && /path=~%2Fpics%2Fd\.png/.test(f15.src), f15);
   // r5841 (1): the Doc window's figure resolves FIRST (safeImageSrc read «C:\\…» as a scheme and refused it): the drive's figure asks the route
   const f15d = await ev(`(() => { const w = [...app.wm.windows.values()].find((x) => x.type === 'doc' && x._filePath === ${JSON.stringify(PMD)}); const f = w && [...w.element.querySelectorAll('figure.doc-fig')].find((x) => x.querySelector('img') && x.querySelector('img').alt === 'drive'); return f ? { src: f.querySelector('img').getAttribute('src') || '', loading: f.querySelector('img').loading } : null; })()`);
-  check('⑮ the Doc window\'s drive figure is asked of the files route (the one resolver, not the dashed box at once), lazily', !!f15d && /^\/api\/file\/raw\?path=C%3A%5Cshots%5Ca\.png$/.test(f15d.src) && f15d.loading === 'lazy', f15d);
+  check('⑮ the Doc window\'s drive figure is asked of the files route (the one resolver, not the dashed box at once), at the open — never lazily (r6016)', !!f15d && /^\/api\/file\/raw\?path=C%3A%5Cshots%5Ca\.png$/.test(f15d.src) && f15d.loading !== 'lazy', f15d);
   await ev(`(() => { for (const w of [...app.wm.windows.values()]) if (w.type === 'doc') app.wm.closeWindow(w.id); return true; })()`);
 
   // ════ ⑩ the light theme ════
