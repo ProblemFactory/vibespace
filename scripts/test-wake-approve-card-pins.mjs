@@ -114,7 +114,12 @@ try {
   // the same press dropped — each key with zh + ja
   const UA = read('src/lib/user-todos-actions.js');
   const KEY = '{n} held messages stay on the card — Deliver again, or Discard them';
-  const stillToast = /const stillWords = still > 0 && r\.delivered \? ' · ' \+ t\('\{n\} held messages stay on the card — Deliver again, or Discard them', \{ n: still \}\) : '';/.test(UA) && /\+ droppedWords \+ stillWords \+ skippedWords/.test(UA) && !/r\.pending/.test(UA);
+  // THE PIN's LAW (this leg, r15 restating r13): the rows a press leaves are said as KEPT ON THE CARD — never r13's «still wait for its next
+  // delivery», which read the delivery answer's `r.pending`. It holds over THE PRESS ROAD whose toast this leg reads (the channel-watch /
+  // held-digest branch of src/lib/user-todos-actions.js) — restated to that branch (B-87fd r6190, law 9): another card's own answer (the
+  // pool's cross-provider ask, «in line») is not this road and may name its own pending
+  const pressRoad = (() => { const a = UA.indexOf("if (rec && rec.action && ['channel-watch-request', 'channel-held-digest'].includes(rec.action.type)) {"); if (a < 0) return ''; const b = UA.indexOf('\n    if (rec && rec.action && ', a + 10); return UA.slice(a, b < 0 ? undefined : b); })();
+  const stillToast = /const stillWords = still > 0 && r\.delivered \? ' · ' \+ t\('\{n\} held messages stay on the card — Deliver again, or Discard them', \{ n: still \}\) : '';/.test(pressRoad) && /\+ droppedWords \+ stillWords \+ skippedWords/.test(pressRoad) && !/r\.pending/.test(pressRoad);
   const notInEffect = /Deliver once it is, or Discard them', \{ agent: r\.agent \|\| '', n: Number\(r\.n\) \|\| 0 \}\)\) \+ droppedWords, \{ type: 'error' \}\)/.test(UA);
   const CARD = read('src/server/channels-access.js');
   ok(stillToast && notInEffect && (KEY in DICT8.zh) && (KEY in JA9) && Z(KEY, { n: 30 }) === '还有 30 条搁置的消息留在卡片上 — 再次投递，或丢弃它们' && /Deliver sends them to \$\{who\} now, as one block \(a billed turn\)/.test(CARD),

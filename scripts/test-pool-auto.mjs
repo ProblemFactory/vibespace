@@ -3571,15 +3571,18 @@ await (async () => {
     // r6166 M2: WHERE THE PERSON READS IT — the For-you card's own toast (src/lib/user-todos-actions.js, its pool-cross-provider branch) run
     // over that very answer: «in line», never «Nothing moved»; RED: the release's expression (no pending branch) says «Nothing moved»
     { const src = fsx.readFileSync(path.resolve('src/lib/user-todos-actions.js'), 'utf8');
-      const at = src.indexOf("showToast(r.state === 'denied' ? t('denied') : r.pending");
-      if (at < 0) throw new Error('ANCHOR GONE: the cross-provider card\'s toast');
-      let i = at + 'showToast('.length, depth = 1, q = null; for (; i < src.length && depth > 0; i++) { const ch = src[i]; if (q) { if (ch === '\\') i++; else if (ch === q) q = null; } else if (ch === "'" || ch === '"' || ch === '`') q = ch; else if (ch === '(') depth++; else if (ch === ')') depth--; }
-      const expr = src.slice(at + 'showToast('.length, i - 1).replace(/\/\*[^]*?\*\//g, '');
-      const toast = (e, r) => new Function('t', 'r', `return ${e}`)((x) => x, r);
+      const HEAD = "showToast(r.state === 'denied' ? t('denied') : r.pending ? (";
+      const a = src.indexOf(HEAD); if (a < 0) throw new Error('ANCHOR GONE: the cross-provider card toast');
+      const line = src.slice(a, src.indexOf('\n', a));
+      let expr = line.slice('showToast('.length, line.lastIndexOf(');'));
+      const c0 = expr.indexOf('/*'), c1 = expr.indexOf('*/'); if (c0 >= 0 && c1 > c0) expr = expr.slice(0, c0) + expr.slice(c1 + 2);   // its comment out
+      const toast = (e, r) => new Function('t', 'r', 'return ' + e)((x) => x, r);
       const said = ans ? toast(expr, ans) : null;
-      const old = expr.replace(/r\.pending \? \(r\.state === 'always' \? t\('[^']*(?:\\'[^']*)*'\) : t\('[^']*(?:\\'[^']*)*'\)\) : /, '');
-      ck('(r6166 M2) the For-you card says the move is IN LINE, never «Nothing moved»: ' + said, !!said && /turn in line comes/.test(said) && !/Nothing moved/.test(said));
-      ck('(r6166 M2) RED: the card without its pending branch tells the person «Nothing moved» while the move goes on: ' + (ans ? toast(old, ans) : '-'), old !== expr && !!ans && /^Nothing moved/.test(toast(old, ans)));
+      const p0 = expr.indexOf('r.pending ? '), p1 = expr.indexOf('r.moved ?');
+      const old = p0 > 0 && p1 > p0 ? expr.slice(0, p0) + expr.slice(p1) : expr;   // the card without its pending branch (the release's)
+      ck('(r6166 M2) the For-you card says the move is IN LINE, never «Nothing moved»: ' + said, !!said && said.indexOf('turn in line comes') > 0 && said.indexOf('Nothing moved') < 0);
+      const oldSaid = ans ? toast(old, ans) : '';
+      ck('(r6166 M2) RED: the card without its pending branch tells the person «Nothing moved» while the move goes on: ' + oldSaid, old !== expr && oldSaid.indexOf('Nothing moved') === 0);
     }
     }
   }

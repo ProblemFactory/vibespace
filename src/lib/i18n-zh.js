@@ -12063,8 +12063,8 @@ export default {
   "Lets this pool move a conversation to another provider by itself from now on, with a line in the conversation each time": "从现在起，这个池可以自己把对话切到另一个提供方，每次都会在对话里留一行",
   "Moved — this pool now moves a conversation to another provider by itself": "已切换——这个池以后会自己把对话切到另一个提供方",
   "Moved — the conversation restarts on the other provider": "已切换——对话会在另一个提供方上重启",
-  "Allowed — the conversation moves to the other provider when its restart's turn in line comes": "已允许——这个对话在其重启轮到时移到另一家服务商",   // lane bl-accounts B-87fd r6166 M2: a cross move still in the hub's line
-  "Allowed — this pool now moves a conversation to another provider by itself; this one moves when its restart's turn in line comes": "已允许——这个池以后会自行把对话移到另一家服务商；这个对话在其重启轮到时移过去",   // lane bl-accounts B-87fd r6166 M2: a cross move still in the hub's line
+  "Allowed — the conversation moves to the other provider when its restart's turn in line comes": "已允许——轮到它重启时，这个对话会切到另一个提供方",   // lane bl-accounts B-87fd r6166 M2: a cross move still in the hub's line
+  "Allowed — this pool now moves a conversation to another provider by itself; this one moves when its restart's turn in line comes": "已允许——这个池以后会自己把对话切到另一个提供方；这个对话轮到它重启时切过去",   // lane bl-accounts B-87fd r6166 M2: a cross move still in the hub's line
   "Nothing moved — the conversation is gone": "没有切换——对话已不在",
   "Nothing moved — a member of its own provider can take it again": "没有切换——同一提供方的成员又能接手了",
   "Nothing moved — no open page could restart it; the pool asks again": "没有切换——没有打开的页面能重启它；号池会再问一次",

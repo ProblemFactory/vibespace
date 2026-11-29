@@ -961,15 +961,15 @@ const asksOf = async (root, fn) => { await macrotask(); counting = { root, n: 0,
     let release = null; holder.road.reopen = (item) => new Promise((res) => { holder.road.reopened.push({ key: item.sessionKey }); release = () => res({ ok: true }); });
     quietSync(() => w.eng.sendColdRestart(w.P, target(a))); await until(() => holder.road.reopened.length === 1);
     const r = quietSync(() => w.eng.applyCrossMove(w.P, b, sb, w.id.D, dX(w)));   // b's move takes its place behind a's
-    w.am.ensureSessionPoolLink(w.P, b, w.id.R, { why: 'pin' }); sb._poolPin = { memberId: w.id.R, at: Date.now(), by: 'user' };   // the person pins b to R meanwhile
+    w.am.ensureSessionPoolLink(w.P, b, w.id.R, { why: 'per-session-switch' });   // ANOTHER writer moves b's link to R meanwhile (the pool's own re-point: no pin — the pin check's legs are M1's)
     release(); await until(() => holder.road.ended.length > 1, 600);
     return { w, b, r, link: w.am.poolCurrentFor(w.P, b), ended: holder.road.ended.slice() }; };
   { const c = await pinWhileWaiting(engMod);
-    ck(`㉔ (r6083 (d)) a person's pin made while the move waited in the line: its go REFUSES — nothing ended for it (the hub ended ${c.ended.join(',')}), the person's link stands (${c.w.tagOf(c.link)})`,
+    ck(`㉔ (r6083 (d), restated r6190) a link another writer moved while the move waited in the line: its go REFUSES — nothing ended for it (the hub ended ${c.ended.join(',')}), that link stands (${c.w.tagOf(c.link)})`,
       c.r.pending === true && !c.ended.includes(c.b) && c.link === c.w.id.R, { r: c.r });
-    const overPin = M.load(ENG_REL, anchored(engText, "      if (linkNow !== prevLink) {", "      if (false) {", 'the go\'s pin check'), 'go-over-pin');
+    const overPin = M.load(ENG_REL, anchored(engText, "      if (linkNow !== prevLink) {", "      if (false) {", 'the go\'s link check'), 'go-over-link');   // the link check ALONE (no pin in this scene: it bites alone)
     const r = await pinWhileWaiting(overPin);
-    ck(`㉔ RED: a go that does not ask the link again writes over the person's pin (the link on ${r.w.tagOf(r.link)})`, r.link === r.w.id.Q, { r: r.r }); }
+    ck(`㉔ RED: a go that does not ask the link again writes over the link another writer set (the link on ${r.w.tagOf(r.link)})`, r.link === r.w.id.Q, { r: r.r }); }
   // 主开发 r6166 M1: …NOR A PERSON's PIN THE LINK DOES NOT SHOW — while the move's place waits, the person pins the member the link already
   // names (it stays where it is), or clears the pin that asked the move: the go refuses, nothing re-pointed, nothing ended for it
   const pinKept = async (E, how) => { const w = cold(E, { road: { maxStarts: 1, perAskerMax: 5 } }), a = 'sess-rs-pk1', b = 'sess-rs-pk2';
