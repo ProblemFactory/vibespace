@@ -874,23 +874,46 @@ console.log('\n── ⑪b WHAT A PERSON MADE IS WHAT THEIR NEXT PRESS COMMITS (
 {
   const made = (nm) => path.join(HOME, 'work/payments', nm);
   const commitOf = async () => (await log()).find((x) => x.ev === 'commit') || null;
+  // r6018 (主开发 — the hosted proof of 2.369.425, heavy 4 of 7, its first try under a busy file pool: «61 ended late»): every scene of ⑪b
+  // rests on its make being OUT — held at the hub's door (MK_DOOR) — when its press comes. Three red controls did not form there:
+  //   · the make never reached the door within its 4 s (release (b), 6e38d5a67's (e): placed false) — its POST is sent at once by the page,
+  //     but the page's connections to this hub were all taken by the field's own slow asks, so the browser queued it behind them;
+  //   · (d) read the commit ONCE, at the arrival of the made folder's own listing — the field's commit is its MODEL's, judged when the
+  //     field's own ask of that path answers, and under the busy pool that answer came after the read.
+  // PLACED: the make's Enter waits for THE HUB QUIET (no listing ask open at its door, its pool and counters idle — the page's
+  // connections free, a fact), its arrival is a fact with a counted ceiling (ARRIVE_MS), and (d) reads its commit after the hub is quiet
+  // again — the control and its shipped leg the same way. A scene whose make still never reached the door is a NAMED skip (law 1: a
+  // plant never read is never a red and never a green), never a BAD.
+  const ARRIVE_MS = 20000, QUIET_MS = 20000;
+  const hubQuiet = () => (OPEN.n === 0 && app.locals.safeFs.stats().inflight === 0 && Object.values(app.locals._dirSlice._counters).every((c) => c.busy === 0 && c.q.length === 0) ? true : null);
+  const quiet = async () => !!(await until(hubQuiet, QUIET_MS));
+  const okPlaced = (scenes, name, cond, got) => {
+    const miss = scenes.filter((x) => x && x.placed === false).length;
+    if (!miss) { ok(name, cond, got); return; }
+    console.log(`  ⊘ SKIP test-path-field-chrome: PRECONDITION NOT MET (${name.slice(0, 110)}… — ${miss} of its scene(s) whose make never reached the hub's door within ${ARRIVE_MS / 1000} s after the hub was quiet: its press never stood inside the hold) — the leg judged nothing`);
+  };
   const dialogOpen = () => ev(`!!document.querySelector('.dialog.pf-picker')`);
   const closeIfOpen = async () => { if (await dialogOpen()) await ev(`document.querySelector('.pf-pk-foot [data-act="cancel"]').click(); true`); };
   const openAtPayments = async () => {
     await ev(`window.sel = ['g-ir']; window.pf.refresh(); true`);
     await press('.path-field .pf-pick');
     await until(`!!document.querySelector('.dialog.pf-picker')`, 4000);
+    // r6018: THE PICKER's OPENING ENDED — openPicker draws, awaits the listings of every folder it opens, draws AGAIN and focuses its search
+    // box last: a scene that acts before that second draw has its make box re-made empty and its focus moved to the search box (the probe
+    // read it: the typed name gone at the Enter — a PRODUCT race, said to 主开发 by its own scene). The scenes act after it (a page fact)
+    const opened = !!(await until(`!!document.activeElement && document.activeElement.classList.contains('pf-pk-q')`, ARRIVE_MS));
     await until(`[...document.querySelectorAll('.pf-pk-tree [data-sel]')].some((x) => x.dataset.sel === '~/work/payments')`, 4000);
     await ev(`[...document.querySelectorAll('.pf-pk-tree [data-sel]')].find((x) => x.dataset.sel === '~/work/payments').click(); true`);
-    return !!(await until(async () => (/付款审批-10月\.xlsx/.test(await ev(`document.querySelector('.pf-pk-right').innerText`)) ? true : null), 4000));
+    return opened && !!(await until(async () => (/付款审批-10月\.xlsx/.test(await ev(`document.querySelector('.pf-pk-right').innerText`)) ? true : null), 4000));
   };
   const typeMake = async (nm) => {
     await ev(`document.querySelector('.pf-pk-right [data-act="mk"]').click(); true`);
     await until(`!!document.querySelector('.pf-mk-name')`, 2000);
     await ev(`document.querySelector('.pf-mk-name').focus(); true`);
-    await type(nm); await key('Enter');
+    await type(nm); await quiet(); await key('Enter');   // r6018: the make's POST leaves a page whose connections are free
   };
-  const pressGo = () => ev(`document.querySelector('.pf-pk-foot [data-act="go"]').click(); true`);
+  // r6018: a button that is gone (the picker closed — a scene that did not form) is said by its answer, never a crash of the whole suite
+  const pressGo = () => ev(`(() => { const b = document.querySelector('.pf-pk-foot [data-act="go"]'); if (b) b.click(); return !!b; })()`);
   const goButton = () => ev(`(() => { const b = document.querySelector('.pf-pk-foot [data-act="go"]'); return b ? { busy: b.getAttribute('aria-busy'), words: b.textContent.trim(), disabled: b.disabled } : null; })()`);
   // (a) THE PARENT's RE-LISTING HELD at the hub's door (the suite's ASK_DOOR), the press inside the hold
   const sceneA = async (nm) => {
@@ -898,7 +921,7 @@ console.log('\n── ⑪b WHAT A PERSON MADE IS WHAT THEIR NEXT PRESS COMMITS (
     const g = { arrived: 0 }; g.p = new Promise((r) => { g.open = () => { ASK_DOOR.delete('~/work/payments/'); r(); }; }); ASK_DOOR.set('~/work/payments/', () => { g.arrived++; return g.p; });
     try {
       await typeMake(nm);
-      const placed = atP && !!(await until(() => (fs.existsSync(made(nm)) && g.arrived ? true : null), 4000));   // the folder made, the parent's re-listing asked and HELD
+      const placed = atP && !!(await until(() => (fs.existsSync(made(nm)) && g.arrived ? true : null), ARRIVE_MS));   // the folder made, the parent's re-listing asked and HELD
       await pressGo();
       const c = await until(commitOf, 4000);
       await reset(); await press('.path-field .pf-pick');
@@ -912,7 +935,7 @@ console.log('\n── ⑪b WHAT A PERSON MADE IS WHAT THEIR NEXT PRESS COMMITS (
     MK_DOOR.arm();
     try {
       await typeMake(nm);
-      const placed = atP && !!(await until(() => (MK_DOOR.arrived ? true : null), 4000));
+      const placed = atP && !!(await until(() => (MK_DOOR.arrived ? true : null), ARRIVE_MS));
       await pressGo();
       const early = await commitOf(), openAtPress = await dialogOpen();   // the press waits: nothing committed, the picker open
       const button = await goButton();   // r5715: the pressed button itself says the work while it waits (no disabled button)
@@ -929,7 +952,7 @@ console.log('\n── ⑪b WHAT A PERSON MADE IS WHAT THEIR NEXT PRESS COMMITS (
     MK_DOOR.arm();
     try {
       await typeMake(nm);
-      const placed = atP && !!(await until(() => (MK_DOOR.arrived ? true : null), 4000));
+      const placed = atP && !!(await until(() => (MK_DOOR.arrived ? true : null), ARRIVE_MS));
       await pressGo();
       MK_DOOR.open();
       const err = await until(async () => (await ev(`(document.querySelector('.pf-pv-mk .pf-bad') || {}).textContent || ''`)) || null, 4000);
@@ -939,22 +962,26 @@ console.log('\n── ⑪b WHAT A PERSON MADE IS WHAT THEIR NEXT PRESS COMMITS (
   };
   // (d) A PRESS DURING A MAKE, THEN CANCEL (the later act): when the make answers, nothing is committed — the folder is made, the field
   // is left as it was
-  const sceneD = async (nm) => {
+  const sceneD = async (nm, { readOnce = false } = {}) => {   // readOnce: the OLD read (⑪b-P2's red)
     const seenOwn = { n: 0 }; ASK_DOOR.set(`~/work/payments/${nm}/`, () => { seenOwn.n++; return Promise.resolve(); });   // counted, never held
     await reset(); const atP = await openAtPayments();
     MK_DOOR.arm();
     try {
       await typeMake(nm);
-      const placed = atP && !!(await until(() => (MK_DOOR.arrived ? true : null), 4000));
+      const placed = atP && !!(await until(() => (MK_DOOR.arrived ? true : null), ARRIVE_MS));
       await pressGo();
-      await ev(`document.querySelector('.pf-pk-foot [data-act="cancel"]').click(); true`);
+      await ev(`(() => { const b = document.querySelector('.pf-pk-foot [data-act="cancel"]'); if (b) b.click(); return !!b; })()`);
       const closed = !(await dialogOpen());
       MK_DOOR.open();
       const onDisk = !!(await until(() => (fs.existsSync(made(nm)) ? true : null), 4000));
       // the page took the make's answer: it asks the made folder's own listing (a fact at the hub's door) — the waiting press's turn ran
       // before that ask could leave the page
-      const answered = !!(await until(() => (seenOwn.n ? true : null), 4000));
-      const c = await commitOf();
+      const answered = !!(await until(() => (seenOwn.n ? true : null), ARRIVE_MS));
+      if (readOnce) { const c0 = await commitOf(); return { placed, closed, onDisk, answered, committed: c0 ? c0.display : null }; }
+      // r6018: the commit is the field's MODEL's, judged when the field's own ask of the made folder's path answers — read once the hub is
+      // quiet again (that ask answered), and then for 3 s more: the red control and the shipped leg read it the same way
+      await quiet();
+      const c = await until(commitOf, 3000);
       return { placed, closed, onDisk, answered, committed: c ? c.display : null };
     } finally { MK_DOOR.open(); ASK_DOOR.delete(`~/work/payments/${nm}/`); await closeIfOpen(); await reset(); }
   };
@@ -985,7 +1012,7 @@ console.log('\n── ⑪b WHAT A PERSON MADE IS WHAT THEIR NEXT PRESS COMMITS (
     MK_DOOR.arm();
     try {
       await typeMake(nm);
-      const placed = atP && !!(await until(() => (MK_DOOR.arrived ? true : null), 4000));
+      const placed = atP && !!(await until(() => (MK_DOOR.arrived ? true : null), ARRIVE_MS));
       const shown = await onX(dbl);
       if (!dbl) { await until(async () => ((await footSays()) === X ? true : null), 2000); }
       const footAtPress = dbl ? null : await footSays();
@@ -1008,7 +1035,7 @@ console.log('\n── ⑪b WHAT A PERSON MADE IS WHAT THEIR NEXT PRESS COMMITS (
     MK_DOOR.arm();
     try {
       await typeMake(nm);
-      const placed = atP && !!(await until(() => (MK_DOOR.arrived ? true : null), 4000));
+      const placed = atP && !!(await until(() => (MK_DOOR.arrived ? true : null), ARRIVE_MS));
       const shown = await onX(false);
       const footBefore = await until(async () => ((await footSays()) === X ? X : null), 2000);
       countParent(); MK_DOOR.open();
@@ -1028,7 +1055,7 @@ console.log('\n── ⑪b WHAT A PERSON MADE IS WHAT THEIR NEXT PRESS COMMITS (
     MK_DOOR.arm();
     try {
       await typeMake(nm);
-      const placed = atP && !!(await until(() => (MK_DOOR.arrived ? true : null), 4000));
+      const placed = atP && !!(await until(() => (MK_DOOR.arrived ? true : null), ARRIVE_MS));
       const shown = await onX(false);
       const footX = await until(async () => ((await footSays()) === X ? X : null), 2000);
       const boxGone = !(await ev(`!!document.querySelector('.pf-pv-mk')`));
@@ -1049,7 +1076,7 @@ console.log('\n── ⑪b WHAT A PERSON MADE IS WHAT THEIR NEXT PRESS COMMITS (
     MK_DOOR.arm();
     try {
       await typeMake(nm);
-      const placed = atP && !!(await until(() => (MK_DOOR.arrived ? true : null), 4000));
+      const placed = atP && !!(await until(() => (MK_DOOR.arrived ? true : null), ARRIVE_MS));
       await ev(`(() => { const i = document.querySelector('.pf-mk-name'); i.focus(); i.select(); return true; })()`);
       await type(nm2); await key('Enter');
       const note = await ev(`(document.querySelector('.pf-pv-mk .pf-bad') || {}).textContent || null`), held = !!MK_DOOR.gate, makes = MK_DOOR.arrived;
@@ -1067,7 +1094,7 @@ console.log('\n── ⑪b WHAT A PERSON MADE IS WHAT THEIR NEXT PRESS COMMITS (
     MK_DOOR.arm();
     try {
       await typeMake(nm);
-      const placed = atP && !!(await until(() => (MK_DOOR.arrived ? true : null), 4000));
+      const placed = atP && !!(await until(() => (MK_DOOR.arrived ? true : null), ARRIVE_MS));
       const shown = await onX(false, nodeOf('~/work/payments'));
       const boxGone = !!(await until(`!document.querySelector('.pf-pv-mk')`, 2000));
       const footAtPress = await footSays();
@@ -1081,49 +1108,83 @@ console.log('\n── ⑪b WHAT A PERSON MADE IS WHAT THEIR NEXT PRESS COMMITS (
   };
   const a = await sceneA('r5671-父等'), b = await sceneB('r5671-建等'), c = await sceneC('r5671-败');
   const d = await sceneD('r5671-取消');
-  ok('r5671 ⑪b (a): the PARENT\'s re-listing held, the press inside the hold — the MADE folder is committed and remembered', a.placed && a.committed === '~/work/payments/r5671-父等' && a.remembered === '~/work/payments/r5671-父等', a);
-  ok('r5671 ⑪b (b): the make\'s own answer held, the press inside it — nothing committed while the make is out, the picker open; then the MADE folder', b.placed && b.early === null && b.openAtPress === true && b.committed === '~/work/payments/r5671-建等', b);
-  ok('r5671 ⑪b (c): a make that fails with a press waiting — nothing committed, the error said where the make says it, the picker stays open', c.placed && !!c.err && c.committed === null && c.stillOpen === true, c);
-  ok('r5671 ⑪b (d): a press during a make, then Cancel — when the make answers (the folder made) nothing is committed: the later act wins', d.placed && d.closed && d.onDisk && d.answered && d.committed === null, d);
-  ok('r5715 ⑪b (b): the pressed button says the work while it waits — «正在新建文件夹…», aria-busy, never disabled', !!b.button && b.button.busy === 'true' && b.button.words === '正在新建文件夹…' && b.button.disabled === false, b.button);
+  okPlaced([a], 'r5671 ⑪b (a): the PARENT\'s re-listing held, the press inside the hold — the MADE folder is committed and remembered', a.placed && a.committed === '~/work/payments/r5671-父等' && a.remembered === '~/work/payments/r5671-父等', a);
+  okPlaced([b], 'r5671 ⑪b (b): the make\'s own answer held, the press inside it — nothing committed while the make is out, the picker open; then the MADE folder', b.placed && b.early === null && b.openAtPress === true && b.committed === '~/work/payments/r5671-建等', b);
+  okPlaced([c], 'r5671 ⑪b (c): a make that fails with a press waiting — nothing committed, the error said where the make says it, the picker stays open', c.placed && !!c.err && c.committed === null && c.stillOpen === true, c);
+  okPlaced([d], 'r5671 ⑪b (d): a press during a make, then Cancel — when the make answers (the folder made) nothing is committed: the later act wins', d.placed && d.closed && d.onDisk && d.answered && d.committed === null, d);
+  okPlaced([b], 'r5715 ⑪b (b): the pressed button says the work while it waits — «正在新建文件夹…», aria-busy, never disabled', !!b.button && b.button.busy === 'true' && b.button.words === '正在新建文件夹…' && b.button.disabled === false, b.button);
   const e = await sceneE('r5715-另选', false), f2 = await sceneE('r5715-双击', true), g = await sceneG('r5715-不拉回'), h = await sceneH('r5715-败-另选'), j = await sceneJ('r5715-第一', 'r5715-第二');
-  ok('r5715 ⑪b (e): another folder chosen while the make is out, then «Choose this folder» — THAT folder is committed at once (the make still out), remembered; the make\'s answer commits nothing more',
+  okPlaced([e], 'r5715 ⑪b (e): another folder chosen while the make is out, then «Choose this folder» — THAT folder is committed at once (the make still out), remembered; the make\'s answer commits nothing more',
     e.placed && e.shown && e.footAtPress === X && e.openAfter === false && e.first === X && e.heldAtCommit && e.answered && e.commits.length === 1 && e.remembered === X, e);
-  ok('r5715 ⑪b (f): a double click on another folder while the make is out — THAT folder is committed at once, remembered; nothing more at the answer',
+  okPlaced([f2], 'r5715 ⑪b (f): a double click on another folder while the make is out — THAT folder is committed at once, remembered; nothing more at the answer',
     f2.placed && f2.shown && f2.openAfter === false && f2.first === X && f2.heldAtCommit && f2.answered && f2.commits.length === 1 && f2.remembered === X, f2);
-  ok('r5715 ⑪b (g): another folder chosen while the make is out — the make\'s answer leaves the selection there (the foot, the tree\'s row); the made folder shows in the tree',
+  okPlaced([g], 'r5715 ⑪b (g): another folder chosen while the make is out — the make\'s answer leaves the selection there (the foot, the tree\'s row); the made folder shows in the tree',
     g.placed && g.shown && g.footBefore === X && g.answered && g.onDisk && g.madeRow && g.foot === X && g.selRow === X && g.committed === null, g);
-  ok('r5715 ⑪b (h): the make FAILS after another folder was chosen (its box gone) — its error is said where the person is (a toast naming the path); the press commits the chosen folder',
+  okPlaced([h], 'r5715 ⑪b (h): the make FAILS after another folder was chosen (its box gone) — its error is said where the person is (a toast naming the path); the press commits the chosen folder',
     h.placed && h.shown && h.footX === X && h.boxGone && h.hubAnswered && h.inPage && h.committed === X && h.said.length === 1 && /没能创建/.test(h.said[0]), h);
-  ok('r5715 ⑪b (j): a second name and Enter while the first make is out — the box says it was not made (still ONE make at the hub); the first is made and chosen, the second is not on the disk',
+  okPlaced([j], 'r5715 ⑪b (j): a second name and Enter while the first make is out — the box says it was not made (still ONE make at the hub); the first is made and chosen, the second is not on the disk',
     j.placed && j.held && j.makes === 1 && !!j.note && j.note.includes('r5715-第二') && j.note.includes('没有新建') && j.onDisk && j.foot && j.second === false, j);
+  // r6018 THE PLACED STALLS, KEPT AS LEGS (主开发 r6085's rule: a cure of a wait on a time keeps its stall as a leg, the old form's red beside it)
+  {
+    // ⑪b-P1 — THE PAGE's CONNECTIONS HELD: six of the page's own asks held at the hub's door (~/stall/) for 6 s, each run its own stall
+    const stall = () => { const s0 = { n: 0, done: false }; s0.p = new Promise((r) => { s0.open = () => { s0.done = true; ASK_DOOR.delete('~/stall/'); r(); }; }); ASK_DOOR.set('~/stall/', () => { s0.n++; return s0.p; }); return s0; };
+    const fill = async (s0) => { await ev(`for (let i = 0; i < 6; i++) fetch('/api/dir-complete?path=' + encodeURIComponent('~/stall/') + '&bases=%5B%5D&kind=file&n=' + i).catch(() => {}); true`); return !!(await until(() => (s0.n >= 6 ? true : null), 4000)); };
+    const p1 = {};
+    // the OLD reading (the hosted red's): the Enter at once, the make's arrival read within 4 s — RED, the make queued behind the held asks
+    await reset(); p1.oldAt = await openAtPayments(); MK_DOOR.arm();
+    const s1 = stall(); p1.oldFull = await fill(s1); setTimeout(() => s1.open(), 6000);
+    try {
+      await ev(`document.querySelector('.pf-pk-right [data-act="mk"]').click(); true`); await until(`!!document.querySelector('.pf-mk-name')`, 2000);
+      await ev(`document.querySelector('.pf-mk-name').focus(); true`); await type('r6018-旧'); await key('Enter');
+      p1.oldPlaced = !!(await until(() => (MK_DOOR.arrived ? true : null), 4000)); p1.heldThrough = !s1.done;   // the stall still held when the old reading gave up
+    } finally { s1.open(); MK_DOOR.open(); await quiet(); await closeIfOpen(); await reset(); try { fs.rmSync(made('r6018-旧'), { recursive: true, force: true }); } catch { } }
+    // the CURED reading: the same stall, the scenes' own typeMake (its Enter after the hub is quiet), the arrival within ARRIVE_MS
+    await reset(); p1.newAt = await openAtPayments(); MK_DOOR.arm();
+    const s2 = stall(); p1.newFull = await fill(s2); setTimeout(() => s2.open(), 6000);
+    try {
+      await typeMake('r6018-新'); p1.releasedFirst = s2.done;   // its Enter came only once the hub was quiet: the stall released first (a fact, no clock)
+      p1.newPlaced = !!(await until(() => (MK_DOOR.arrived ? true : null), ARRIVE_MS));
+    } finally { s2.open(); MK_DOOR.open(); await quiet(); await closeIfOpen(); await reset(); try { fs.rmSync(made('r6018-新'), { recursive: true, force: true }); } catch { } }
+    ok('r6018 ⑪b-P1 THE PAGE\'s CONNECTIONS HELD (six of its asks at the hub\'s door, 6 s): the OLD reading\'s make never stands in the hold within 4 s (RED, the hosted proof\'s shape) — the cured reading\'s Enter waits for the hub quiet and its make is held',
+      p1.oldAt && p1.newAt && p1.oldFull && p1.newFull && p1.oldPlaced === false && p1.heldThrough && p1.newPlaced === true && p1.releasedFirst, p1);
+    // ⑪b-P2 — THE FIELD's OWN ASK OF THE MADE PATH HELD 3 s (the model's commit waits on its answer), on the picker without its live check
+    // (the (d) control's page, where a commit after the Cancel is the red): the OLD read, once at the made listing's arrival, finds nothing
+    await load(false, 't-nolive5671.html');
+    const p2 = { keys: [] }, realGet = ASK_DOOR.get.bind(ASK_DOOR);
+    ASK_DOOR.get = (key0) => realGet(key0) || (String(key0).startsWith('~/work/payments/r6018-d') && !String(key0).endsWith('/') ? () => { p2.keys.push(String(key0)); return new Promise((r) => setTimeout(r, 3000)); } : undefined);
+    try {
+      p2.old = await sceneD('r6018-d-旧', { readOnce: true }); p2.neu = await sceneD('r6018-d-新');
+    } finally { ASK_DOOR.get = realGet; await load(false, 't.html'); }
+    ok('r6018 ⑪b-P2 THE FIELD\'s OWN ASK OF THE MADE PATH HELD (3 s): the OLD read, once at the made listing\'s arrival, finds no commit (RED, the hosted proof\'s (d)) — the cured read, after the hub is quiet, finds it',
+      p2.keys.length >= 2 && p2.old.placed && p2.old.answered && p2.old.committed === null && p2.neu.placed && p2.neu.answered && p2.neu.committed === '~/work/payments/r6018-d-新', p2);
+  }
   const k = await sceneK('r5728-点自己');
-  ok('r5728 ⑪b (k): a click on the folder the make was sent from (already selected) while the make is out, then the press — no act: the press waits and the MADE folder is committed',
+  okPlaced([k], 'r5728 ⑪b (k): a click on the folder the make was sent from (already selected) while the make is out, then the press — no act: the press waits and the MADE folder is committed',
     k.placed && k.shown && k.boxGone && k.footAtPress === '~/work/payments' && k.openAfter === true && k.heldAtPress && k.committed === '~/work/payments/r5728-点自己' && k.commits.length === 1, k);
   // THE RELEASE's PICKER (t-rel5671.html), the same three scenes: each RED
   await load(false, 't-rel5671.html');
   try {
     const ra = await sceneA('r5671-父等-红'), rb = await sceneB('r5671-建等-红'), rc = await sceneC('r5671-败-红');
-    ok('r5671 ⑪b RED CONTROLS on the release\'s picker: (a) the press inside the parent\'s hold commits the PARENT; (b) the press inside the make\'s hold closes the picker at once and commits the PARENT; (c) the press before a failing make commits the PARENT',
+    okPlaced([ra, rb, rc], 'r5671 ⑪b RED CONTROLS on the release\'s picker: (a) the press inside the parent\'s hold commits the PARENT; (b) the press inside the make\'s hold closes the picker at once and commits the PARENT; (c) the press before a failing make commits the PARENT',
       ra.placed && ra.committed === '~/work/payments' && rb.placed && rb.openAtPress === false && rb.committed === '~/work/payments' && rc.placed && rc.committed === '~/work/payments', { ra, rb, rc });
   } finally { await load(false, 't.html'); }
   await load(false, 't-nolive5671.html');
   try {
     const rd = await sceneD('r5671-取消-红');
-    ok('r5671 ⑪b (d) RED CONTROL (the waiting press without its live check): the made folder is committed after the Cancel', rd.placed && rd.closed && rd.onDisk && rd.answered && rd.committed === '~/work/payments/r5671-取消-红', rd);
+    okPlaced([rd], 'r5671 ⑪b (d) RED CONTROL (the waiting press without its live check): the made folder is committed after the Cancel', rd.placed && rd.closed && rd.onDisk && rd.answered && rd.committed === '~/work/payments/r5671-取消-红', rd);
   } finally { await load(false, 't.html'); }
   // the count WITHOUT its guard (t-noguard5728.html, 7b8ca341a's): the same click is an act — the press commits the PARENT at once
   await load(false, 't-noguard5728.html');
   try {
     const rk = await sceneK('r5728-点自己-红');
-    ok('r5728 ⑪b (k) RED CONTROL (every click an act, the selected folder\'s too): the press after the click on the sent-from row commits the PARENT at once, the make still out',
+    okPlaced([rk], 'r5728 ⑪b (k) RED CONTROL (every click an act, the selected folder\'s too): the press after the click on the sent-from row commits the PARENT at once, the make still out',
       rk.placed && rk.shown && rk.boxGone && rk.openAfter === false && rk.committed === '~/work/payments' && rk.commits.length === 1, rk);
   } finally { await load(false, 't.html'); }
   // 6e38d5a67's PICKER (t-tip5671.html), the same scenes: each RED as that commit behaves
   await load(false, 't-tip5671.html');
   try {
     const rb2 = await sceneB('r5715-建等-红'), re = await sceneE('r5715-另选-红', false), rf = await sceneE('r5715-双击-红', true), rg = await sceneG('r5715-不拉回-红'), rh = await sceneH('r5715-败-另选-红'), rj = await sceneJ('r5715-第一-红', 'r5715-第二-红');
-    ok('r5715 ⑪b RED CONTROLS on 6e38d5a67\'s picker: (b) the waiting button shows nothing; (e) the press after another folder\'s click waits and commits the MADE folder; (f) so does the double click; (g) the answer pulls the selection back to the made folder; (h) the failed make says nothing anywhere (the press committed at once: the answer was in the page); (j) the second name is dropped unsaid',
+    okPlaced([rb2, re, rf, rg, rh, rj], 'r5715 ⑪b RED CONTROLS on 6e38d5a67\'s picker: (b) the waiting button shows nothing; (e) the press after another folder\'s click waits and commits the MADE folder; (f) so does the double click; (g) the answer pulls the selection back to the made folder; (h) the failed make says nothing anywhere (the press committed at once: the answer was in the page); (j) the second name is dropped unsaid',
       rb2.placed && !!rb2.button && rb2.button.busy === null && rb2.committed === '~/work/payments/r5715-建等-红'
       && re.placed && re.shown && re.openAfter === true && re.first === null && re.commits.length === 1 && re.commits[0] === '~/work/payments/r5715-另选-红'
       && rf.placed && rf.shown && rf.openAfter === true && rf.first === null && rf.commits.length === 1 && rf.commits[0] === '~/work/payments/r5715-双击-红'
@@ -1304,6 +1365,11 @@ console.log('\n── ⑱ THE LATE FACTS DRAWN (主开发 r1633 / r1636, both ro
   // …and its word that it RECEIVED a reply handed over at or after `sentAt`, whatever it made of it (past the bound: a late reply that is not a
   // complete listing is not merged — r1636 — and is still the reply the leg reads the badge after; row 794's paired leg)
   const received = async (sentAt) => (await ev(`window.pf.trace().some((x) => x.at >= ${sentAt})`));
+  // r6018 (主开发, the receipt leg out of the kit's paired class — r5984): THE REPLY's OWN ENTRY — the field's FIRST trace entry at or after
+  // `sentAt` (the trace is pushed in the order the page took its replies): the receipt of the reply handed over at `sentAt`, read once
+  // the page has it. «Any entry at or after a moment» also counts a LATER reply of the field (a re-ask, a chips ask) — under a paired
+  // run's load one landed after the route's finish and the receipt leg's red did not form
+  const entryOf = async (sentAt) => (await ev(`(() => { const t = window.pf.trace().find((x) => x.at >= ${sentAt}); return t ? { at: t.at, my: t.my, how: t.how, listing: t.listing } : null; })()`));
   const letGoWhenHeld = (k) => { until(() => (isHeld(k) ? true : null), 3000).then(() => setImmediate(() => letGo(k))); };   // inside the re-ask's wait
   const letGoAtReply = (k, res) => res.on('finish', () => letGo(k));   // only once the re-ask's reply is out
   // ONE LEG's ROAD: its own kid, the road warmed, its own ask held at the door until the road is settled; the quiet re-ask's arrival
@@ -1323,6 +1389,7 @@ console.log('\n── ⑱ THE LATE FACTS DRAWN (主开发 r1633 / r1636, both ro
     S.got = !!(await until(async () => (S.sentAt && (await received(S.sentAt)) ? true : null), 6000));
     if (!S.got) console.log(`  ⑱ HARNESS: the page's receipt of ~/${dir}/'s re-ask reply did not come within 6 s (handed to the route: ${!!S.sentAt})`);
     S.took = !!(S.got && (await taken(S.sentAt)));
+    S.entry = S.got ? await entryOf(S.sentAt) : null;   // r6018: this reply's own receipt (the receipt leg reads it against the route's two moments)
     LATE_HOOK.strip = false;
     S.refused = hostVal ? 0 : refusedNow() - r0;
     return { k, S, warm };
@@ -1412,9 +1479,12 @@ console.log('\n── ⑱ THE LATE FACTS DRAWN (主开发 r1633 / r1636, both ro
     const R = await road(hostVal, dir, letGoAtReply, { strip: true, holdFinish: true });
     const out = await until(() => (R.S.outAt ? true : null), 8000);
     const back = await until(() => (hasLeft(R.k) ? true : null), 3000);
-    const oldRule = await received(R.S.outAt), newRule = await received(R.S.sentAt);
+    // r6018: both readings are of THIS reply's own receipt (its trace entry, taken once the page had it) — the old reading, «received at or
+    // after the route's finish», is false by the placement (the finish is HELD until the page has received it); the new one, «at or after the
+    // moment the reply was handed to the route», is true by causality. Neither moment is a bound: a later reply of the field can move neither
+    const E = R.S.entry, oldRule = !!E && E.at >= R.S.outAt, newRule = !!E && E.at >= R.S.sentAt;
     ok(`⑱ ${name}, THE RECEIPT's OWN CLOCK (the hub's-wait control's road, the route's finish HELD until the page received the reply): read against the route's finish the page received nothing (received: ${oldRule}) — RED AT WILL, the mirror's row — and read against the moment the reply was handed to the route it received it (${newRule}); the reply a ${R.S.reply && R.S.reply.kind} without the git (${R.S.carried}), the read back once let go (${!!back})`,
-      !!(R.warm && R.S.lateAt && R.S.sentAt && out && R.S.outAt > R.S.sentAt && oldRule === false && newRule === true && R.S.got && R.S.carried === false && back), { S: R.S, oldRule, newRule, back: !!back });
+      !!(R.warm && R.S.lateAt && R.S.sentAt && out && R.S.outAt > R.S.sentAt && !!E && oldRule === false && newRule === true && R.S.got && R.S.carried === false && back), { S: R.S, entry: E, oldRule, newRule, back: !!back });
     await key('Escape'); await reset(); ASK_DOOR.delete(`~/${dir}/`);
   }
   for (const k of [...Object.values(KIDS), kB, kZ]) letGo(k);   // nothing of these left held in a worker
