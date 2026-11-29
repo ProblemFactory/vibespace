@@ -705,7 +705,8 @@ console.log('⑯ H1 (主开发 r2780 (2), r2869, r2901, r3030): a network home k
       fs.writeFileSync(wf, [
         "const fs = require('fs'); const { parentPort } = require('worker_threads');",
         'parentPort.on(\'message\', ({ id, op }) => {',
-        `  if (op === 'netRead' && fs.existsSync(${J(flag)})) fs.closeSync(fs.openSync(${J(fifo)}, 'r'));   // blocks in the kernel until a writer comes`,
+        // r6085: a thread about to block says its OWN OS thread id first (a file stuck-<tid> beside the FIFO) — the leg judges its exit by it
+        `  if (op === 'netRead' && fs.existsSync(${J(flag)})) { try { fs.writeFileSync(${J(dir)} + '/stuck-' + fs.readlinkSync('/proc/thread-self').split('/').pop(), ''); } catch { } fs.closeSync(fs.openSync(${J(fifo)}, 'r')); }   // blocks in the kernel until a writer comes`,
         `  parentPort.postMessage({ id, ok: true, result: op === 'netRead' ? { file: ${J(path.join(dir, 'signin-x.json'))}, none: true } : {} });`,
         '});', ''].join('\n'));
       const pool = new SafeFs({ workerPath: wf, name: `dc3f-wedge-${tag}`, poolSize: size, hungMs: 0 });
@@ -714,7 +715,7 @@ console.log('⑯ H1 (主开发 r2780 (2), r2869, r2901, r3030): a network home k
       let rw = null;
       const release = () => { fs.rmSync(flag, { force: true }); if (rw === null) rw = fs.openSync(fifo, 'r+'); };
       const done = () => { if (rw !== null) { fs.closeSync(rw); rw = null; } };
-      return { pool, release, done };
+      return { pool, release, done, dir };
     };
     const threads = () => fs.readdirSync('/proc/self/task').length;
     const cfgW = { netBoundMs: 30, netReaskMs: 60, netReaskMaxMs: 120 };
@@ -748,11 +749,30 @@ console.log('⑯ H1 (主开发 r2780 (2), r2869, r2901, r3030): a network home k
       // the red's pool goes first (it keeps ending fresh workers until its home answers); then the fixed pool, whose look is parked:
       // no look of its own is out, so its thread count moves by its stuck threads only
       WR.release(); await until(() => !r.held && WR.pool.stats().ending === 0, 8000);
-      const before = threads(), stuck = sg.ending;
+      // r6085 (主开发, the day's rare-race reds): the gate's red at 3b7f17ffa (UTC zone) read «12 → 11 threads, 2 were stuck» with the
+      // pool's ending at 0 and the look resumed. The pool's ending falls only when terminate() settles — after Node has JOINED the OS
+      // thread — so both stuck threads were gone: ANOTHER thread started inside the window (the red pool's own respawn, 500 ms after its
+      // last deadline kill, is one such), and the process's WHOLE count cannot tell it from a stuck thread that stayed. The leg waited on
+      // a whole-process number; the pool did as it says. THE CURE (tests only): each stuck thread is judged by its OWN OS thread id (the
+      // wedge worker says it before it blocks); the whole count is printed, never judged. THE STALL IN ITS WINDOW (placed at will): as
+      // many threads as were stuck, and one more, started right after the first count and alive through the reading — the release's
+      // measure under it is red every time (RED CONTROL), the cure's is green.
+      const stuckTids = fs.readdirSync(WG.dir).filter((n) => n.startsWith('stuck-')).map((n) => n.slice('stuck-'.length));
+      const liveTid = (t) => fs.existsSync(`/proc/self/task/${t}`);
+      const before = threads(), stuck = sg.ending, wr0 = WR.pool.stats().restarts;
+      const { Worker: TW } = require('worker_threads');
+      const held = [];
+      for (let i = 0; i < stuck + 1; i++) {
+        const w = new TW("const { parentPort } = require('worker_threads'); parentPort.postMessage(require('fs').readlinkSync('/proc/thread-self')); parentPort.on('message', () => { });", { eval: true });
+        held.push({ w, tid: await new Promise((r0) => w.once('message', (m) => r0(String(m).split('/').pop()))) });
+      }
       WG.release();
-      await until(() => WG.pool.stats().ending === 0 && !g.held && before - threads() >= stuck, 8000);
-      const after = threads();
-      ok(WG.pool.stats().ending === 0 && !g.held && !g.passwordEnabled && before - after >= stuck, `the stuck threads EXIT once the kernel lets go (${before} → ${after} threads, ${stuck} were stuck: the pool's count follows the real threads) — and the parked look RESUMES at that exit: the home answers, the instance opens`, { ending: WG.pool.stats().ending, held: g.held && g.held.kind, net: g._net && { parked: g._net.parked, pending: g._net.pending, timer: !!g._net.timer, done: g._net.done }, said: said.slice(-4) });
+      await until(() => WG.pool.stats().ending === 0 && !g.held && stuckTids.length > 0 && stuckTids.every((t) => !liveTid(t)), 8000);
+      const after = threads(), gone = stuckTids.filter((t) => !liveTid(t)), stallLive = held.filter((h) => liveTid(h.tid)).length, wr1 = WR.pool.stats().restarts;
+      const releaseMeasure = before - after >= stuck;   // the release's verdict: the process's whole count fell by the stuck count
+      await Promise.all(held.map((h) => h.w.terminate()));
+      ok(WG.pool.stats().ending === 0 && !g.held && !g.passwordEnabled && stuckTids.length === stuck && gone.length === stuck, `the stuck threads EXIT once the kernel lets go (${gone.length} of ${stuckTids.length} stuck threads gone by their own OS ids, ${stuck} were stuck: the pool's count follows the real threads; the process's whole count ${before} → ${after}, printed only — ${held.length} threads of the leg's stall and ${wr1 - wr0} restart(s) of the red pool inside it) — and the parked look RESUMES at that exit: the home answers, the instance opens`, { ending: WG.pool.stats().ending, held: g.held && g.held.kind, stuckTids, gone, before, after, net: g._net && { parked: g._net.parked, pending: g._net.pending, timer: !!g._net.timer, done: g._net.done }, said: said.slice(-4) });
+      ok(releaseMeasure === false && stallLive === held.length && gone.length === stuck, `RED CONTROL (r6085, the gate's red at will): the release's measure — the process's whole thread count must fall by the stuck count — under the placed stall (${held.length} threads started in its window, alive at the reading): ${before} → ${after}, a fall of ${before - after} < ${stuck}, red while every stuck thread has gone`, { before, after, stuck, stallLive, gone });
     } finally { console.warn = warn0; console.error = err0; WG.release(); WG.pool.close(); WG.done(); if (WR) { WR.release(); WR.pool.close(); WR.done(); } }
   }
   // (10b) r3219 (1): THE WRITE ROADS ASK THE SAME COUNT — past two stuck threads a person's write of the network copy is OWED (the latest
