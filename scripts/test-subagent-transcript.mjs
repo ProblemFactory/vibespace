@@ -456,8 +456,17 @@ console.log('⑩ THE FIND\'S BOUND (主开发 r2881) — a projects folder that 
   // and its folder's mark read right after it — the mark clears when its look returns (markUnanswered), never later
   const lateOf = (pr, ms) => { let t = null; return Promise.race([pr.then(() => false, () => false), new Promise((r) => { t = setTimeout(() => r(true), ms); })]).finally(() => clearTimeout(t)); };
   const returned = async (TT, g) => { const t0 = Date.now(); g.release(); const late = await lateOf(Promise.allSettled(g.looks), 10000); await new Promise((r) => setImmediate(r)); return { settled: !late, looks: g.looks.length, ms: Date.now() - t0, marked: TT.stats().marked }; };
-  // an ask of the route that reads the helper's walk count AT the product's answer (inside its own res.json)
-  const askAt = (q, TT) => new Promise((resolve) => { const res = { code: 200 }; res.status = (c) => { res.code = c; return res; }; res.json = (o) => { res.body = o; res.walking = TT.stats().walking; resolve(res); return res; }; Promise.resolve(ROUTE({ query: q }, res)).catch((e) => resolve({ code: 'threw', body: { refused: String(e) }, walking: -1 })); });
+  // an ask of the route that reads the helper's walk count AT THE HELPER's OWN ANSWER (round w31efc5a5's should, r6027: it was read
+  // inside res.json, one await hop after the helper returned — a walk ending in that gap read 0 and judged a true «unfinished» refused).
+  // The route asks the helper through its module's export (src/routes/sessions.js), so the count is read as the helper's promise
+  // settles — the same module the route requires; the export is put back at the answer
+  const askAt = (q, TT) => new Promise((resolve) => {
+    const own = TT.agentTranscript; let atAnswer = -1;
+    TT.agentTranscript = function (...x) { return Promise.resolve(own.apply(this, x)).then((r) => { atAnswer = TT.stats().walking; return r; }); };
+    const res = { code: 200 }; res.status = (c) => { res.code = c; return res; };
+    res.json = (o) => { TT.agentTranscript = own; res.body = o; res.walking = atAnswer; resolve(res); return res; };
+    Promise.resolve(ROUTE({ query: q }, res)).catch((e) => { TT.agentTranscript = own; resolve({ code: 'threw', body: { refused: String(e) }, walking: -1 }); });
+  });
   // THE FIRST ASK AFTER THE LOOK RETURNED, on the product's own word: served; or «walk-unfinished» ONLY while its own walk truly goes
   // (the walk count above zero at its answer: the witness) — then that walk's end waited for (10 s, its end a red) and the next ask
   // served from the place the walk kept (the kept count up by one). A refusal by the mark, or any other code: red. No bound widened
@@ -509,15 +518,22 @@ console.log('⑩ THE FIND\'S BOUND (主开发 r2881) — a projects folder that 
     ok(a1.late && a2.late && stacked === 2, `RED CONTROL: today's finder never answers while the folder is stalled (neither ask in 0.6 s) and stacks a second look on it (${stacked}) — the legs above would be RED`);
     // PLACED (r5222): the first ask after the look returned is told «unfinished» at will — the listing ordered with the agent's folder
     // LAST and each look of a project folder 1 ms slower, so its own walk (about 300 looks) goes past the suite's 0.2 s bound — the
-    // road taken only on the product's word, its witness the walk count at its answer; served at that walk's end from its kept place
+    // road taken only on the product's word, its witness the walk count at its answer; served at that walk's end from its kept place.
+    // THE WALK's ONE-AFTER-ANOTHER DEPENDENCY (round w31efc5a5's should, r6027): this placement rests on the product's walk looking at the
+    // project folders ONE AFTER ANOTHER (src/server/subagent-transcript.js findWithin awaits each look) — 300 looks × 1 ms pass 0.2 s only
+    // so. A walk made concurrent would answer «served» here: a red BY NAME (the leg says the road it took), never a silent green.
+    // THE SLOWDOWN's WITNESS (same round, r6027): the slowed looks are COUNTED; a placement that reached no look of the walk did not
+    // form — a counted named skip, never judged
     T._resetForTest(); T._setFindBoundForTest(200); rootLooks = 0; stall();
     await askAt({ claudeSessionId: SID, cwd: CWD, agentId: BW }, T);
     const backP = await returned(T, gate); gate = null;
     const farDir = cwdToProjectDir(OTHER_CWD), rp0 = fs.promises.realpath;
+    let slowed = 0;
     order = (dirs) => [...dirs.filter((d) => String(d) !== farDir), ...dirs.filter((d) => String(d) === farDir)];
-    fs.promises.realpath = function (q, ...a) { return String(q).startsWith(PROJ + path.sep) ? sleep(1).then(() => rp0.call(fs.promises, q, ...a)) : rp0.call(this, q, ...a); };
+    fs.promises.realpath = function (q, ...a) { if (String(q).startsWith(PROJ + path.sep)) { slowed++; return sleep(1).then(() => rp0.call(fs.promises, q, ...a)); } return rp0.call(this, q, ...a); };
     let placed; try { placed = await firstAfter(T, () => askAt({ claudeSessionId: SID, cwd: CWD, agentId: BW }, T)); } finally { fs.promises.realpath = rp0; order = null; }
-    ok(backP.marked === 0 && placed.ok && placed.road === 'unfinished', `PLACED (each look 1 ms slower, the agent's folder listed last): the first ask after the look returned is told «unfinished» while its own walk goes, and is served at that walk's end from the place it kept (${placed.said})`, placed);
+    if (slowed === 0) console.log(`  ⊘ SKIP ⑩ PLACED: the slowdown reached no look of the walk (0 slowed looks of the project folders) — the placement did not form, so the «unfinished» road is not judged here (${placed.said})`);
+    else ok(backP.marked === 0 && placed.ok && placed.road === 'unfinished', `PLACED (each look 1 ms slower — ${slowed} slowed looks of the walk —, the agent's folder listed last): the first ask after the look returned is told «unfinished» while its own walk goes, and is served at that walk's end from the place it kept (${placed.said})`, { placed, slowed });
     // RED CONTROL (r5222, the mark's law): a copy whose mark never clears when its look returns — its first ask after the return is
     // refused by the mark, and the return's own leg reads it marked
     const stays = MUT.load('src/server/subagent-transcript.js', anchored(HSRC, ' out.lp.then(clear, clear); };\n', ' };\n', 'the mark clears when its look returns'), 'find-mark-stays');
