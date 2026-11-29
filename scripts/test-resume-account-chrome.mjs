@@ -235,7 +235,8 @@ try {
   // run 45584145109, r4209, had added the aim). Now the press goes through THE STILL DOOR (scratch.mjs stillPresser, B-8b8c): it WAITS ON
   // THE FACT — the tagged window's own Resume button, the same rect on two looks, no running mover, that element under its centre —
   // presses THERE, and its LANDING is the WITNESS (the pointerdown and the click on that very element). The control is judged only on a
-  // press that landed; two presses that never land are a NAMED SKIP, never a red and never a green (r5135 law 1). PLACED first (red at will): a stand-in raised over the button between the
+  // press that landed. A scene that does not form is a RED of the suite by name (r5874; 主开发 r5950 — it was a named skip under r5135 law 1), its line saying
+  // what each try saw and whether a press was sent; a button that stays DISABLED is a fact of the product and its own red. PLACED first (red at will): a stand-in raised over the button between the
   // release's aim and its press, for one press — the release's routine presses the stand-in and records no create.
   const stillPress = stillPresser({ evalJs: D.ev, cdp: (m, prm) => D.S(m, prm) });
   // (PLACED) the release's routine — its aim, then a stand-in over the button (gone after the one press on it), then its press
@@ -247,13 +248,25 @@ try {
   const pressed0 = !!aim0 && aim0.under === 'the button' && placed === true ? await pressIn(SID_RED, '.chat-resume-btn') : false;
   await sleep(1500);
   const missed = await D.ev(`({ hits: window.__radCoverHits || 0, creates: window.__creates.filter((x) => x.resumeId === ${JSON.stringify(SID_RED)}).length, cover: !!document.querySelector('.vs-rad-cover') })`);
-  if (!pressed0 || !missed || missed.hits !== 1) console.log(`  ○ SKIPPED — the placed stand-in over the Resume button was not read by the release's press (its plant not in force), so the miss is not judged: ${JSON.stringify({ aim0, placed, pressed0, missed })}`);
+  const placedWhy = !aim0 ? 'no aim was read, so no press was sent' : aim0.under !== 'the button' ? `the release's aim saw ${aim0.under} under its point, so no press was sent` : placed !== true ? 'the stand-in was not raised, so no press was sent' : !pressed0 ? 'the release\'s press was not sent' : `the release's press was sent and the stand-in counted ${missed ? missed.hits : '?'} hit(s), not one`;
+  if (!pressed0 || !missed || missed.hits !== 1) check(`PLACED (red at will): the scene did not form (r5874, a red by name) — the stand-in over the Resume button was not read by the release's press: ${placedWhy}`, false, { aim0, placed, pressed0, missed });
   else check('PLACED (red at will): a stand-in raised over the Resume button between the release\'s aim and its press — the release\'s routine presses the stand-in and records NO create (the mirror\'s HARNESS line, made at will)', missed.creates === 0 && !missed.cover, { aim0, missed });
   // (THE CURE) through THE still door: the fact waited on, the press at the button's still centre, its landing witnessed on that very element
+  // r5950: the stand-in is removed after its read, whatever the release's routine did with it — a cover no press reached would stand over
+  // the button and spoil the cure's tries with the suite's own plant
+  await D.ev(`(document.querySelectorAll('.vs-rad-cover').forEach((c) => c.remove()), true)`);
   let aim = null, clicked = false, tries = 0;
-  while (tries < 2 && !clicked) { tries++; clicked = await stillPress(RSEL, { timeoutMs: 10000 }); const L = stillPress.last; aim = L && L.look ? { x: L.look.x, y: L.look.y, under: L.look.hits ? 'the button' : L.look.under, verdict: L.verdict, landed: L.landed } : null; }
+  const triesSeen = [];   // r5950: EACH try's look, kept — what the door read, whether a press was sent, where it landed
+  while (tries < 2 && !clicked) {
+    tries++; clicked = await stillPress(RSEL, { timeoutMs: 10000 }); const L = stillPress.last;
+    aim = L && L.look ? { x: L.look.x, y: L.look.y, under: L.look.hits ? 'the button' : L.look.under, verdict: L.verdict, landed: L.landed } : null;
+    triesSeen.push({ verdict: L ? L.verdict : 'gone', sent: !!L && L.verdict === 'press', landed: L && L.landed ? (L.landed.ok ? 'on the button' : L.landed.why) : null, under: L && L.look ? (L.look.hits ? 'the button' : L.look.under) : null, looks: L ? L.looks : 0, waitedMs: L ? L.waitedMs : 0 });
+  }
+  const triesSaid = triesSeen.map((x, i) => `try ${i + 1}: ${x.sent ? `a press was SENT and ${x.landed === 'on the button' ? 'landed on the button' : `did not land (${x.landed})`}` : `NO press was sent — the door read «${x.verdict}» after ${x.looks} look(s), ${x.waitedMs} ms (under its point: ${x.under})`}`).join('; ');
+  const disabledTry = triesSeen.find((x) => x.verdict === 'disabled');
   const went = clicked ? await until(() => D.ev(`(() => { const c = window.__creates.find((x) => x.resumeId === ${JSON.stringify(SID_RED)}); return c ? { reqId: c.reqId, creates: window.__creates.length } : null; })()`), 15000, 100) : null;
-  if (!clicked) console.log(`  ○ SKIPPED — the RED control's scene did not form: ${tries} press(es) at the tagged window's own Resume button never landed on it (the door's landing witness), so its verdict is not judged: ${JSON.stringify({ aim, tries })}`);
+  if (!clicked && disabledTry) check(`RED control: the tagged window's own Resume button stood DISABLED — a fact of the product, not of the scene (a person could not resume here): ${triesSaid}`, false, { tries: triesSeen });
+  else if (!clicked) check(`RED control: the scene did not form (r5874, a red by name) — ${triesSaid}`, false, { aim, tries: triesSeen });
   else if (!went) check('RED control: the press landed on the tagged window\'s own Resume button (the door\'s witness) — with no verdict the page sends the create', false, { aim, tries, creates: await D.ev('window.__creates.length') });
   else {
     const red = await until(() => D.ev(`(() => { const t = window.__toastTexts().find((x) => /Account error/.test(x)); return t ? { toast: t, creates: window.__creates.length } : null; })()`), 30000, 200);
