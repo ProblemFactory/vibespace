@@ -9,7 +9,7 @@ import { isRootRow } from '../task-membership.js'; // PURE: B-06de — a machine
 import { overlayLastRuns } from './mounts-live.js'; // B-06de: a fresh machines list keeps the pushed last runs
 import { openMachinesTab } from './agent-update-door.js'; // B-06de: Manage agents › Machines (its tab key's one writer)
 import { pathField } from './path-field.js'; // lane path-field's component — the Context table's path cells, the export file
-import { personChange, fillHeld, holdFill } from './person-input.js'; // B-b589: a box that commits on change commits only what a person put there
+import { personChange, fillHeld, holdFill, PROSE } from './person-input.js'; // B-b589: a box that commits on change commits only what a person put there
 import { KEY_FILES } from '../task-context.js'; // PURE: the Context table's default key files (the store's rules)
 import { principalPicker, rosterFromApp } from './principal-picker.js'; // lane grants-unify: the «除了» row of the visibility
 import { rowToPick, pickToRow, exceptSaved } from './principal-picker-model.js';
@@ -288,7 +288,7 @@ export function openTaskDetail(app, taskId, { syncId, tab, full } = {}) {
     note.className = 'task-detail-input ctx-note-input';
     note.placeholder = t('What this path is for (one line)');
     note.value = r.note || '';
-    note.onchange = personChange(note, () => { const rows = rowsOf(); rows[i] = { ...rows[i], note: note.value.trim() }; writeRows(rows); });   // B-b589: a fill never commits
+    note.onchange = personChange(note, () => { const rows = rowsOf(); rows[i] = { ...rows[i], note: note.value.trim() }; writeRows(rows); }, PROSE);   // B-b589: a fill never commits (r6188: a note is prose)
     nc.appendChild(note);
     row.appendChild(nc);
     // ③ 告诉 agent — four levels (a file has no separate key-file level)
@@ -408,7 +408,7 @@ export function openTaskDetail(app, taskId, { syncId, tab, full } = {}) {
     note.className = 'task-detail-input ctx-note-input';
     note.placeholder = t('What this group brings (one line)');
     note.value = r.note || '';
-    note.onchange = personChange(note, () => { const rows = rowsOf(); rows[i] = { ...rows[i], note: note.value.trim() }; writeRows(rows); });   // B-b589: a fill never commits
+    note.onchange = personChange(note, () => { const rows = rowsOf(); rows[i] = { ...rows[i], note: note.value.trim() }; writeRows(rows); }, PROSE);   // B-b589: a fill never commits (r6188: a note is prose)
     nc.appendChild(note);
     row.appendChild(nc);
     const tcell = document.createElement('div'); tcell.className = 'ctx-cell ctx-tell';
@@ -508,7 +508,7 @@ export function openTaskDetail(app, taskId, { syncId, tab, full } = {}) {
     title.className = 'task-detail-input task-detail-title';
     title.value = task.title;
     title.title = t('Task Group title');
-    title.onchange = personChange(title, () => { if (title.value.trim() && title.value.trim() !== task.title) patch({ title: title.value.trim() }); });   // B-b589
+    title.onchange = personChange(title, () => { if (title.value.trim() && title.value.trim() !== task.title) patch({ title: title.value.trim() }); }, PROSE);   // B-b589 (r6188: a name written in words is prose)
     nameSec.appendChild(title);
 
     // lane lg-group-parents U5a: 父组 — the groups this one inherits from (the owner's rule ①: several = the union). The store
@@ -564,7 +564,7 @@ export function openTaskDetail(app, taskId, { syncId, tab, full } = {}) {
     // a save that LANDED releases the person's words (the stale page's hold): only when the patch answered with the group, the group
     // stores exactly what was sent (the server cuts an objective at its cap) and the box still holds it — a failed save (the door
     // resolves with nothing) never releases them
-    obj.onchange = personChange(obj, () => { const v = obj.value; Promise.resolve(patch({ objective: v, ...(task.kind !== 'task' ? { kind: 'task' } : {}) })).then((d) => { if (d && d.task && d.task.objective === v && obj.value === v) markLanded(obj); }, () => { }); });   // B-b589
+    obj.onchange = personChange(obj, () => { const v = obj.value; Promise.resolve(patch({ objective: v, ...(task.kind !== 'task' ? { kind: 'task' } : {}) })).then((d) => { if (d && d.task && d.task.objective === v && obj.value === v) markLanded(obj); }, () => { }); }, PROSE);   // B-b589 (r6188: prose)
     objSec.appendChild(obj);
     // lane lg-group-parents U5a: «继承自 X» — each ancestor's standing instructions, read-only here (nearest parent first)
     const inhRules = (Array.isArray(task.ancestors) ? task.ancestors : []).map((id) => groupNow(id)).filter((g) => g && String(g.objective || '').trim());

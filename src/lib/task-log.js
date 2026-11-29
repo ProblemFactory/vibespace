@@ -12,7 +12,7 @@ import { touches, windowVerdict } from '../task-delta.js'; // PURE (lane task-gr
 import { matchSnippet } from '../record-clear.js'; // PURE: why a Find matched a row whose note does not say it (the dialog's line)
 import { enterSubmits } from './chat-enter-keys.js';
 import { afterPointerUp, blurCommits } from './blur-commit.js';
-import { personInput, personPut, fillHeld, holdFill } from './person-input.js';   // B-b589: the add boxes commit on blur only what a person put there (lane task-group-context: they save when left, after the release)
+import { personInput, personPut, fillHeld, holdFill, PROSE } from './person-input.js';   // B-b589: the add boxes commit on blur only what a person put there (lane task-group-context: they save when left, after the release)
 import { whenOn, timeOn, pageZone } from './owner-facts.js'; // B-7960 a: the board's times = the agents' words (the owner's zone, named)
 
 /**
@@ -237,6 +237,7 @@ export function mountTaskLog(app, taskId, root, { tab, embedded = false, signal 
       const progAdd = document.createElement('input');
       progAdd.className = 'task-detail-input task-log-add task-log-progadd';
       progAdd.placeholder = t('+ Add activity note (Enter)');
+      personInput(progAdd, PROSE);   // r6188: a note is prose (wired before blurCommits, which names no list)
       blurCommits(progAdd, async (how) => {
         const note = progAdd.value.trim();
         if (!note) return;
@@ -814,7 +815,9 @@ export function mountTaskLog(app, taskId, root, { tab, embedded = false, signal 
     // takes the row once (backlogWithRow)
     const commit = async (how) => {
       if (state.blAdding || !add.value.trim()) return;
-      const typed = add.value, typedDetail = addDetail.value;
+      // r6191 (a): leaving the box commits the TITLE the person put there; a fill sitting in the detail box stays in it, uncommitted (a
+      // press — Enter — commits the detail as it stands, as before)
+      const typed = add.value, typedDetail = how === 'blur' && !personPut(addDetail) ? '' : addDetail.value;
       const again = state.blAddTry && state.blAddTry.typed === typed && state.blAddTry.detail === typedDetail;
       state.blAddTry = { typed, detail: typedDetail, addedAt: again ? state.blAddTry.addedAt : Date.now() };
       const item = { text: typed.trim(), status: 'open', addedBy: 'user', addedAt: state.blAddTry.addedAt };
@@ -833,11 +836,11 @@ export function mountTaskLog(app, taskId, root, { tab, embedded = false, signal 
     // blur commits (lane task-group-context): leaving the box saves it like Enter; the detail box keeps it open while typed into.
     // B-b589 (主开发 r6115, the owner's find: a row «Vault Password» nobody typed — a browser's saved sign-in fill landed here): leaving
     // it commits ONLY what a person put in these boxes (src/lib/person-input.js); a fill stays in the box, uncommitted; Enter is a press
-    personInput(add); personInput(addDetail);
-    const personsOwn = () => personPut(add) && personPut(addDetail);
+    personInput(add, PROSE); personInput(addDetail, PROSE);   // r6188: prose boxes keep the keyboard's capitals and correction
+    const titleOwn = () => personPut(add);   // r6191 (a): the blur judges the box whose text is committed — the title (a fill in the detail never holds back a typed title, and a typed detail never carries a filled title)
     add.addEventListener('keydown', (e) => { if (enterSubmits(e)) { e.preventDefault(); commit('enter'); } });
-    add.addEventListener('blur', (e) => { if (!state.rerendering && add.value.trim() && personsOwn() && e.relatedTarget !== addDetail && e.relatedTarget !== dToggle) afterPointerUp(() => commit('blur')); });
-    addDetail.addEventListener('blur', (e) => { if (!state.rerendering && add.value.trim() && personsOwn() && e.relatedTarget !== add && e.relatedTarget !== dToggle) afterPointerUp(() => commit('blur')); });
+    add.addEventListener('blur', (e) => { if (!state.rerendering && add.value.trim() && titleOwn() && e.relatedTarget !== addDetail && e.relatedTarget !== dToggle) afterPointerUp(() => commit('blur')); });
+    addDetail.addEventListener('blur', (e) => { if (!state.rerendering && add.value.trim() && titleOwn() && e.relatedTarget !== add && e.relatedTarget !== dToggle) afterPointerUp(() => commit('blur')); });
     addLine.append(add, dToggle);
     addWrap.append(addLine, addDetail);
     body.appendChild(addWrap);

@@ -17,7 +17,7 @@ import { registerMenuItem } from './contributions.js';
 import { UI_ICONS } from './icons.js';
 import { nameHelpers } from './browser-who-dialog.js';
 import { enterSubmits } from './chat-enter-keys.js';
-import { personInput, personPut } from './person-input.js'; // B-b589: a browser's fill never becomes a person's act
+import { personInput, personPut, PROSE } from './person-input.js'; // B-b589: a browser's fill never becomes a person's act
 
 const hostKey = (h) => (!h || h === 'local' ? '' : String(h));
 const mk = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
@@ -182,7 +182,7 @@ export function openDesignHome(app, { syncId } = {}) {
     input.value = d.title || '';
     input.maxLength = 120;
     input.setAttribute('aria-label', t('Rename'));
-    personInput(input);   // B-b589: the «not a sign-in» marks; leaving it renames only with what a person put there
+    personInput(input, PROSE);   // B-b589 (r6188: a rename is prose): the «not a sign-in» marks; leaving it renames only with what a person put there
     f.name.replaceWith(input);
     input.focus();
     input.select();

@@ -21,19 +21,26 @@
  * it for every box it wires; a commit by Enter is a key press, a person's act, and stays as it is.
  */
 export const NOT_SIGN_IN_ATTRS = Object.freeze([['autocomplete', 'off'], ['autocapitalize', 'off'], ['autocorrect', 'off'], ['data-lpignore', 'true'], ['data-1p-ignore', 'true'], ['data-bwignore', 'true'], ['data-form-type', 'other']]);
+/** THE PROSE BOXES' marks (主开发 r6188, a must: the owner writes backlog items and notes on a phone — a prose box that loses the
+ *  keyboard's capitals and its correction is a harm met at the first word): the fill's law, the autocomplete word and the four
+ *  ignore marks of the sign-in stores — NOT the two words that switch off capitals and correction. The secret and name boxes keep
+ *  NOT_SIGN_IN_ATTRS whole (a name, a path, a token, a number is never «corrected»). */
+export const PROSE = 'prose';
+export const PROSE_ATTRS = Object.freeze(NOT_SIGN_IN_ATTRS.filter(([k]) => k !== 'autocapitalize' && k !== 'autocorrect'));
 
-/** The «not a sign-in» marks on `el` (a text box of the chrome that is no sign-in). → el */
-export function notSignIn(el) { for (const [k, v] of NOT_SIGN_IN_ATTRS) el.setAttribute(k, v); return el; }
+/** The «not a sign-in» marks on `el` (a text box of the chrome that is no sign-in): the whole list, or `PROSE`'s. → el */
+export function notSignIn(el, kind) { for (const [k, v] of (kind === PROSE ? PROSE_ATTRS : NOT_SIGN_IN_ATTRS)) el.setAttribute(k, v); return el; }
 
 const ACTS = ['beforeinput', 'paste', 'drop', 'compositionend'];
 const STEP_ACTS = ['keydown', 'wheel'];   // a number box's steps (ArrowUp/Down, the wheel) make no beforeinput
 const SPOKEN = Symbol.for('vibespace.voice.spoken');   // src/lib/voice-input.js marks the person's spoken words' own input event
 const BOX = new WeakMap();   // box → { acted, held, fill: the value a fill left (or null) }
 
-/** The box tells a person's value from a fill's, and wears the «not a sign-in» marks. Idempotent. → box */
-export function personInput(box) {
+/** The box tells a person's value from a fill's, and wears the «not a sign-in» marks (`kind` PROSE: the prose list). Idempotent:
+ *  the FIRST call names the list (a prose box is wired with PROSE before any helper that wires it plainly). → box */
+export function personInput(box, kind) {
   if (!box || BOX.has(box)) return box;
-  notSignIn(box);
+  notSignIn(box, kind);
   const st = { acted: false, held: false, fill: null, turn: 0 };
   BOX.set(box, st);
   const act = (e) => {
@@ -51,10 +58,14 @@ export function personInput(box) {
     box.addEventListener('pointerdown', (e) => {
       if (e && e.isTrusted === false) return;
       st.held = true;
-      const end = () => { st.held = false; };
-      if (typeof document === 'undefined') { box.addEventListener('pointerup', end, { capture: true, once: true }); return; }
-      document.addEventListener('pointerup', end, { capture: true, once: true });
-      document.addEventListener('pointercancel', end, { capture: true, once: true });
+      const stop = typeof AbortController === 'function' ? new AbortController() : null;
+      const end = () => { st.held = false; if (stop) stop.abort(); };   // the hold's listeners go with it
+      const opt = { capture: true, once: true, ...(stop ? { signal: stop.signal } : {}) };
+      if (typeof document === 'undefined') { box.addEventListener('pointerup', end, opt); return; }
+      document.addEventListener('pointerup', end, opt);
+      document.addEventListener('pointercancel', end, opt);
+      // r6191 (b): a release OUTSIDE the page never reaches the document — the window losing the focus ends the hold too
+      if (typeof window !== 'undefined') window.addEventListener('blur', end, opt);
     }, { capture: true });
   }
   box.addEventListener('input', (e) => {
@@ -77,4 +88,4 @@ export function holdFill(box) { if (!box) return; personInput(box); BOX.get(box)
 
 /** A box that commits ON CHANGE: `box.onchange = personChange(box, (e) => …)` — the commit runs only when `personPut(box)` (a fill's
  *  value stays in the box, uncommitted; the person's next act in it makes its next change theirs). → the handler */
-export function personChange(box, fn) { personInput(box); return function onPersonChange(e) { if (!personPut(box)) return undefined; return fn.call(this, e); }; }
+export function personChange(box, fn, kind) { personInput(box, kind); return function onPersonChange(e) { if (!personPut(box)) return undefined; return fn.call(this, e); }; }

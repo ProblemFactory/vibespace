@@ -27,7 +27,7 @@
 //     toolbar's Link and Ctrl/Cmd+K EDIT the link the caret is on, never remove it (linkPlan); read-only: a plain click opens.
 //   · SAVE: the serializer's output through the atomic /api/file/write of THIS window's path only, then
 //     POST /api/doc/edited {summary} — the owning chat's free next-turn note.
-import { personInput, personPut } from './person-input.js'; // B-b589: a browser's fill never becomes a person's act
+import { personInput, personPut, PROSE } from './person-input.js'; // B-b589: a browser's fill never becomes a person's act
 import { Editor, Extension, getMarkRange } from '@tiptap/core';
 import { clockOf } from './page-time.js'; // lane ui-language: the ONE formatter of a time / number a person reads
 import { Plugin, NodeSelection } from '@tiptap/pm/state';
@@ -448,7 +448,7 @@ export function mountDocWindow({ root, winInfo, host, path, name, from, signal, 
         if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); commit(); view.focus(); }
         else if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 's') { e.preventDefault(); e.stopPropagation(); commit(); save(); }
       }, { signal });
-      personInput(ta);   // B-b589: the «not a sign-in» marks; leaving the box writes only what a person put there (Finish is a press)
+      personInput(ta, PROSE);   // B-b589 (r6188: a doc's raw source is prose): the «not a sign-in» marks; leaving the box writes only what a person put there (Finish is a press)
       ta.addEventListener('blur', () => { setTimeout(() => { if (ta && document.activeElement !== ta && personPut(ta)) commit(); }, 0); }, { signal });
       body.className = 'doc-raw-editor'; body.replaceChildren(ta, done); dom.classList.add('doc-raw-editing');
       fit(); ta.focus();

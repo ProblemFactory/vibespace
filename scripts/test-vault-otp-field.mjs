@@ -231,6 +231,68 @@ console.log('⑧ B-b589 (主开发 r6115): A BROWSER\'s FILL NEVER BECOMES A PER
     const v1 = PI.personPut(b);
     await turn(); b.value = 'spoken 2'; b.fire('input', true, { [Symbol.for('vibespace.voice.spoken')]: true });
     ok(v1 && PI.personPut(b), '⑧k the person\'s own WORDS by the chrome\'s voice road (personAct before execCommand; the spoken mark on its input) are the person\'s'); }
+  // ⑧l 主开发 r6188 (a must): TWO LISTS — the PROSE boxes keep the keyboard's capitals and correction (the fill's law, the autocomplete
+  // word and the four ignore marks of the sign-in stores); the secret and name boxes keep every mark. WHICH LIST EACH OF THE 23 WEARS,
+  // pinned at its own site (a prose site names PROSE; a plain site names none — blurCommits / pathField / personChange's whole list)
+  ok(JSON.stringify(PI.PROSE_ATTRS) === JSON.stringify([['autocomplete', 'off'], ['data-lpignore', 'true'], ['data-1p-ignore', 'true'], ['data-bwignore', 'true'], ['data-form-type', 'other']])
+    && PI.NOT_SIGN_IN_ATTRS.some(([k]) => k === 'autocapitalize') && PI.NOT_SIGN_IN_ATTRS.some(([k]) => k === 'autocorrect'),
+    '⑧l the PROSE list keeps autocomplete=off and the four sign-in stores\' ignore marks and NOT autocapitalize / autocorrect; the whole list keeps them');
+  { const pb = PI.personInput(stand(), PI.PROSE), nb = PI.personInput(stand());
+    ok(pb.getAttribute('autocapitalize') === null && pb.getAttribute('autocorrect') === null && pb.getAttribute('autocomplete') === 'off' && pb.getAttribute('data-1p-ignore') === 'true'
+      && nb.getAttribute('autocapitalize') === 'off' && nb.getAttribute('autocorrect') === 'off', '⑧l a box wired PROSE wears the prose list; a box wired plainly, the whole list', { prose: pb.attrs, name: nb.attrs }); }
+  const SITES = [   // [file, the site's own words, its list] — the 23 boxes, the add box first
+    ['src/lib/task-log.js', "personInput(add, PROSE); personInput(addDetail, PROSE);", 'prose ×2: the Backlog add box and its detail'],
+    ['src/lib/task-log.js', "personInput(progAdd, PROSE);   // r6188: a note is prose (wired before blurCommits, which names no list)\n      blurCommits(progAdd,", 'prose: the Activity note'],
+    ['src/lib/task-detail.js', "      blurCommits(add, () => {", 'whole: a Context row\'s key-file name'],
+    ['src/lib/task-detail.js', "note.onchange = personChange(note, () => { const rows = rowsOf(); rows[i] = { ...rows[i], note: note.value.trim() }; writeRows(rows); }, PROSE);", 'prose ×2: the Context notes'],
+    ['src/lib/task-detail.js', "patch({ title: title.value.trim() }); }, PROSE);", 'prose: the group\'s Name'],
+    ['src/lib/task-detail.js', "markLanded(obj); }, () => { }); }, PROSE);", 'prose: the Description'],
+    ['src/lib/path-field.js', "  personInput(input);   // B-b589", 'whole: every path field (the Context rows, «Add a path», the explorer bar)'],
+    ['src/lib/design-home.js', "personInput(input, PROSE);", 'prose: the design rename'],
+    ['src/lib/mounts-dialog.js', "inp.onchange = personChange(inp, () => onPaste(inp.value));", 'whole: the OAuth paste-back'],
+    ['src/lib/sidebar-mounts.js', "inp.onchange = personChange(inp, async () => {", 'whole ×2: Gmail\'s and Drive\'s paste-back'],
+    ['src/lib/settings-ui.js', "input.onchange = personChange(input, input.onchange);", 'whole: a number setting'],
+    ['src/lib/settings-ui.js', "input.onchange = personChange(input, () => { this.settings.set(path, input.value);", 'whole ×2: the custom and the plain text settings'],
+    ['src/lib/settings-ui.js', "textarea.onchange = personChange(textarea, () => {", 'whole: a JSON setting'],
+    ['src/lib/settings-ui.js', "ta.onchange = personChange(ta, saveTyped, PROSE);", 'prose: a long text setting'],
+    ['src/lib/session-card.js', "input.onchange = personChange(input, () => { overrides[key] = input.value;", 'whole: the session\'s custom model / effort'],
+    ['src/lib/terminal.js', "sizeInput.onchange = personChange(sizeInput, () => {", 'whole: the terminal\'s font size'],
+    ['src/lib/doc-window-ui.js', "personInput(ta, PROSE);", 'prose: a doc block\'s raw source'],
+  ];
+  const COUNTS = { 'src/lib/task-log.js': 3, 'src/lib/task-detail.js': 4, 'src/lib/design-home.js': 1, 'src/lib/settings-ui.js': 1, 'src/lib/doc-window-ui.js': 1, 'src/lib/path-field.js': 0, 'src/lib/mounts-dialog.js': 0, 'src/lib/sidebar-mounts.js': 0, 'src/lib/session-card.js': 0, 'src/lib/terminal.js': 0, 'src/lib/blur-commit.js': 0 };
+  const listPins = (texts) => {
+    const bad = SITES.filter(([f, w]) => !texts[f].includes(w)).map(([f, , what]) => `${f}: ${what}`);
+    for (const [f, n] of Object.entries(COUNTS)) { const got = (texts[f].match(/\bPROSE\)/g) || []).length; if (got !== n) bad.push(`${f}: ${got} prose sites, the table says ${n}`); }
+    if ((texts['src/lib/sidebar-mounts.js'].match(/inp\.onchange = personChange\(inp, async \(\) => \{/g) || []).length !== 2) bad.push('src/lib/sidebar-mounts.js: two paste-back boxes');
+    if ((texts['src/lib/task-detail.js'].match(/note\.onchange = personChange\(note, [^\n]*, PROSE\);/g) || []).length !== 2) bad.push('src/lib/task-detail.js: two prose notes');
+    return bad;
+  };
+  const TEXTS = Object.fromEntries(Object.keys(COUNTS).map((f) => [f, read(f)]));
+  const lp = listPins(TEXTS);
+  ok(lp.length === 0, `⑧l WHICH LIST EACH OF THE 23 BOXES WEARS, pinned at its site (${SITES.length} sites; prose: the add box + detail, the Activity note, the two Context notes, the Name, the Description, the rename, a long text setting, a doc's raw source)`, lp);
+  const lpRed = listPins({ ...TEXTS, 'src/lib/task-log.js': anchored(TEXTS['src/lib/task-log.js'], 'personInput(add, PROSE);', 'personInput(add);', 'the add box wired plainly') });
+  ok(lpRed.length === 2 && lpRed.every((x) => x.startsWith('src/lib/task-log.js')), 'RED: the add box wired plainly (the capitals and correction switched off on the owner\'s phone) — caught by its site and by the file\'s count', lpRed);
+  // ⑧m r6191 (b): a NUMBER box's hold ends when the window loses the focus too (a release outside the page never reaches the
+  // document) — and the hold's listeners go with it. Stand-in document / window, restored after.
+  { const was = { d: globalThis.document, w: globalThis.window, hd: 'document' in globalThis, hw: 'window' in globalThis };
+    const evs = () => { const L = {}; return { addEventListener(ev, fn, opt) { const x = { fn, opt }; (L[ev] = L[ev] || []).push(x); if (opt && opt.signal) opt.signal.addEventListener('abort', () => { L[ev] = (L[ev] || []).filter((y) => y !== x); }); },
+      fire(ev) { for (const x of (L[ev] || []).slice()) { if (x.opt && x.opt.once) L[ev] = L[ev].filter((y) => y !== x); x.fn({ type: ev, isTrusted: true }); } }, count: (ev) => (L[ev] || []).length }; };
+    globalThis.document = evs(); globalThis.window = evs();
+    try {
+      const b = PI.personInput(stand('number'));
+      b.fire('pointerdown');
+      const armed = [globalThis.document.count('pointerup'), globalThis.document.count('pointercancel'), globalThis.window.count('blur')].join();
+      globalThis.window.fire('blur'); await turn(); b.value = '17'; b.fire('input');
+      const left = [globalThis.document.count('pointerup'), globalThis.document.count('pointercancel'), globalThis.window.count('blur')].join();
+      ok(armed === '1,1,1' && left === '0,0,0' && !PI.personPut(b), '⑧m a number box\'s HOLD ends when the window loses the focus (a release outside the page): a bare input after it is a fill\'s; the hold\'s three listeners go with it', { armed, left });
+    } finally { if (was.hd) globalThis.document = was.d; else delete globalThis.document; if (was.hw) globalThis.window = was.w; else delete globalThis.window; }
+  }
+  // ⑧n r6191 (a): the add box's blur judges the box whose text is committed — the TITLE; a fill in the detail box is left in it, not
+  // committed with the title (Enter, a press, commits the detail as it stands)
+  { const tl = read('src/lib/task-log.js');
+    ok(/const titleOwn = \(\) => personPut\(add\);/.test(tl) && (tl.match(/add\.value\.trim\(\) && titleOwn\(\) && e\.relatedTarget !== /g) || []).length === 2 && !/personsOwn/.test(tl)
+      && /const typed = add\.value, typedDetail = how === 'blur' && !personPut\(addDetail\) \? '' : addDetail\.value;/.test(tl),
+      '⑧n the Backlog add box: leaving either box commits when the TITLE is the person\'s; a fill in the detail box stays in it, uncommitted, and never holds back the typed title'); }
   // RED: the release's form (2.369.425: blurCommits committed whatever stood in the box when left) — a copy without the helper's word
   const BCSRC = read('src/lib/blur-commit.js');
   const relFrom = "input.addEventListener('blur', () => { if (input.value.trim() && personPut(input)) afterPointerUp(() => commit('blur')); });";

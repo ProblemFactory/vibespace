@@ -1,4 +1,4 @@
-import { personChange } from './person-input.js'; // B-b589: a box that commits on change commits only what a person put there
+import { personChange, PROSE } from './person-input.js'; // B-b589: a box that commits on change commits only what a person put there
 import { SETTINGS_SCHEMA, SETTINGS_CATEGORIES, pluginSectionFor, harnessSectionFor, harnessFileRel, harnessCategory, channelVendorName, orderedCategories, settingsGroupOf, settingsGroups, clampToSchema, pluginCategoryOf } from './settings-schema.js';
 import { settingsViewModel, hiddenAdvancedText, whenClauses, clauseKind, SHOW_ADVANCED_KEY, bindNumberField, inForceOf, saveMarkWords, settingFocusOf, footWords, resetRefusedWords } from './settings-view.js';
 import { budgetLimits } from '../spend-authorizer.js';   // lane owner-press-attended: a Spending row says the number the server USES (the guard's own PURE reader) // PURE: what is drawn — tiers, `when`, search, modified (B-df40 part 2)
@@ -1363,7 +1363,7 @@ class SettingsUI {
         return { ok: true, landed };   // the learn card's toast speaks from the answer: 'landed' / 'failed' / 'other' (null: a store with no save states)
       };
       const saveTyped = () => { const w = save(); if (!w.ok) showToast(t('Not saved — {n} characters, at most {max}', { n: w.chars, max: w.max }), { type: 'error' }); };
-      ta.onchange = personChange(ta, saveTyped);   // B-b589
+      ta.onchange = personChange(ta, saveTyped, PROSE);   // B-b589 (r6188: a long text setting is prose)
       const saveBtn = document.createElement('button');
       saveBtn.className = 'settings-link-btn'; saveBtn.textContent = t('Save'); saveBtn.hidden = true; saveBtn.onclick = saveTyped;
       ta.oninput = () => { saveBtn.hidden = false; };
