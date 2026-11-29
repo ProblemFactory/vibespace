@@ -1129,6 +1129,10 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             if (ev.kind !== 'choose' || ev.changed) { data.effort = ev.effort || undefined; data._effortJudged = true; }   // a model that fixes its effort (or takes none) is sent no --effort at all
             if (ev.changed) data._effortSaid = { v: ev, model: String(judgedModel), key: `${backend}:${data.resumeId || id}:${ev.was}` };
           }
+          // THE COMMAND SANDBOX (lane lg-providers, 主开发 r5749 unit two / r5751): a harness that DECLARES one gets the fact of the
+          // machine it runs on before it spawns — this hub's by its check (src/machine-probes.js nestedProcFact, kept per start), a paired
+          // machine's by its device op (probe-sandbox, bounded; no answer = no fact). Its card words and the fact ride the spawn.
+          const sandboxFact = harness && harness.sandbox ? await sandboxFactFor(hosts, data.hostId) : null;
           const sessionSpec = adapter.buildSessionArgs({
             cwd,
             model: commandModel,
@@ -1202,6 +1206,8 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             // 主开发 r4672 (1): the RESOLVED account's kind, a fact — a third-party provider's conversation ('provider') never carries the
             // entry label (src/claude-entry-label.js entryNameFor): its requests go to that provider's own address, not the vendor's
             accountKind: (spawnAccount && spawnAccount.kind) || null,
+            // lane lg-providers (r5751): the harness's own sandbox words + the machine's fact (the wrapper's card)
+            sandbox: harness && harness.sandbox ? { words: harness.sandbox.failWords || '', fact: sandboxFact } : null,
           });
           // Resume: the harness's persisted fork chain (store.forkChain → store.forkChainEnv; codex's forked_from).
           // MODEL CONTINUITY (2.369.32) and EFFORT CONTINUITY (B-21e4 item 4)
@@ -2350,6 +2356,20 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
     if (data && typeof data === 'object') { data._contextRefused = null; data._effortSaid = null; data._effortJudged = null; }   // the hub's own fields (B-6c55's block, the effort verdict write them): a client's create frame never sets them
     try { return await createBody(ws, data, attachedSessions, held); } finally { try { held.release?.(); } catch { } }
   }, { onClientConnected });
+}
+
+/** THE MACHINE's COMMAND-SANDBOX FACT for a start (lane lg-providers, 主开发 r5751): this hub's own (the check, kept per start), or a
+ *  paired machine's through its device op — bounded by the op's own timeout; an old daemon, a machine not connected, a failed ask =
+ *  null (no fact: the card then says nothing of the check, and the CLI's own default stands). */
+async function sandboxFactFor(hosts, hostId) {
+  if (!hostId) { try { return await require('./machine-probes').nestedProcFact(); } catch { return null; } }
+  try {
+    const dm = hosts && typeof hosts.connectedDevice === 'function' ? hosts.connectedDevice(hostId) : null;
+    if (!dm || typeof dm.probeSandbox !== 'function') return null;
+    const r = await dm.probeSandbox();
+    const f = r && r.facts;
+    return f && typeof f.state === 'string' ? { state: f.state, why: String(f.why || '').slice(0, 200), at: Number(f.at) || null } : null;
+  } catch { return null; }
 }
 
 module.exports = { createWsCreateHandler, resumePoolPin };

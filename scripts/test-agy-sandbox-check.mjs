@@ -14,11 +14,15 @@
 //   ④ THE MACHINE A PARAMETER: a paired machine answers its own fact through the device op `probe-sandbox` (the daemon calls the
 //      same function: parity), classed a read, its answer bounded;
 //   ⑤ where the harness is listed (Manage agents' roster) a refused machine says so in a person's words (en/zh/ja);
+//   ⑦ THE CARD (piece 2): the REAL wrapper over the stand-in agy (scripts/fixtures/antigravity-agy `sandboxfail`: a command DONE with
+//      the sandbox's words of the person's report) says ONE card a conversation — the recipe, the machine check's answer — never a
+//      silent tool death; a resume of the same conversation says nothing new; RED: the release's wrapper says nothing;
 //   ⑥ RED CONTROLS: a check that does not read what failed (any exit «ok», as one that reads only a switch) says «ok» on the
 //      refused machine; a check with no lane gate makes a namespace on a lane or test machine.
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
+import { spawn } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 import { scratch } from './scratch.mjs';
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
@@ -111,6 +115,78 @@ console.log('⑤ where the harness is listed, a refused machine says so');
   const K = "This machine cannot hold {cli}'s command sandbox: a nested process namespace cannot mount its own /proc ({why}). New conversations start in the mode that asks before each command.";
   ok([read('src/lib/i18n-zh.js'), read('src/lib/i18n-ja.js')].every((d) => d.includes(JSON.stringify(K) + ':')), '…in zh and ja too');
   ok(read('src/lib/manage-agents.js').includes("${sandboxNoteHtml(st.sandbox, label)}`;"), '…drawn under the roster of the harness, from its own row of /api/backend-status');
+}
+
+console.log('⑦ the card: the CLI\'s own words on a failed command, once a conversation (the real wrapper, the stand-in agy)');
+{
+  const WRAPPER = path.join(REPO, 'data/bin/agy-wrapper.js'), STUB = path.join(REPO, 'scripts/fixtures/antigravity-agy');
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const start = ({ dir, env = {}, wrapper = WRAPPER }) => {
+    const buf = path.join(dir, 's.buf'), meta = path.join(dir, 's.json');
+    const child = spawn(process.execPath, [wrapper, buf, meta, STUB], { env: { ...process.env, HOME: ROOT, AGY_WEBUI_CWD: dir, AGY_WEBUI_BACKEND: 'antigravity', AGY_STUB_LOG: path.join(dir, 'stub.log'), AGY_WEBUI_AUTH_GRACE_MS: '400', ...env }, stdio: ['pipe', 'pipe', 'pipe'] });
+    const h = { child, records: [], closed: false };
+    let lb = '';
+    child.stdout.setEncoding('utf8');
+    child.stdout.on('data', (d) => { lb += d; let i; while ((i = lb.indexOf('\n')) !== -1) { const l = lb.slice(0, i).trim(); lb = lb.slice(i + 1); if (!l) continue; try { h.records.push(JSON.parse(l)); } catch { } } });
+    child.on('close', () => { h.closed = true; });
+    h.send = (text) => { try { child.stdin.write(JSON.stringify({ type: 'chat-input', text, msgId: 'm-' + Math.random().toString(36).slice(2) }) + '\n'); } catch { } };
+    h.all = (kind, pred = () => true) => h.records.filter((r) => r.type === 'acp' && r.kind === kind && pred(r));
+    h.until = async (pred, ms = 8000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (pred()) return true; await sleep(20); } return false; };
+    h.stop = async () => { try { child.kill('SIGTERM'); } catch { } const t0 = Date.now(); while (!h.closed && Date.now() - t0 < 2000) await sleep(10); };
+    return h;
+  };
+  const SBX = { AGY_WEBUI_SANDBOX_WORDS: 'connecting to sandbox server', AGY_WEBUI_SANDBOX_FACT: JSON.stringify({ state: 'refused', why: 'mount: /proc: permission denied.' }) };
+  const cards = (h) => h.all('notice', (r) => r.noticeKind === 'sandbox-refused');
+  const turns = (h) => h.all('prompt_end').length + h.all('result').length;
+  const D1 = fs.mkdtempSync(path.join(ROOT, 'card-'));
+  const w1 = start({ dir: D1, env: SBX });
+  w1.send('run sandboxfail now');
+  const saw = await w1.until(() => cards(w1).length >= 1);
+  w1.send('run sandboxfail again');
+  await w1.until(() => w1.all('update', (r) => r.update?.sessionUpdate === 'tool_call_update' && r.update?.status === 'failed').length >= 2);
+  await sleep(200);
+  const c = cards(w1);
+  ok(saw && c.length === 1 && c[0].level === 'error', 'a command the CLI\'s OWN sandbox failed ⇒ ONE card (two failed commands, one card a conversation)', JSON.stringify({ n: c.length, kinds: w1.records.map((r) => r.kind).slice(-12) }));
+  ok(c[0] && /could not run that command: its command sandbox failed on this machine \(«connecting to sandbox server»\)/.test(c[0].text) && /The machine check agrees: a nested process namespace cannot mount its own \/proc here \(mount: \/proc: permission denied\.\)/.test(c[0].text)
+    && /Accept edits — commands ask before they run/.test(c[0].text) && /Plan — reads and plans, runs nothing/.test(c[0].text) && /Bypass permissions \(your own pick\) — commands run unreviewed/.test(c[0].text) && /another harness/.test(c[0].text) && c[0].sandbox && c[0].sandbox.fact && c[0].sandbox.fact.state === 'refused',
+    '…the card says the CLI\'s words, the machine check\'s answer, and the recipe — each choice with what it gives up', c[0] && c[0].text);
+  const conv = (w1.records.find((r) => r.type === 'acp' && r.kind === 'session_created') || w1.records.find((r) => r.sessionId) || {}).sessionId || null;
+  await w1.stop();
+  const w2 = start({ dir: D1, env: { ...SBX, ...(conv ? { AGY_WEBUI_RESUME_ID: conv } : {}) } });
+  w2.send('run sandboxfail after the resume');
+  await w2.until(() => w2.all('update', (r) => r.update?.sessionUpdate === 'tool_call_update' && r.update?.status === 'failed').length >= 1);
+  await sleep(200);
+  ok(!!conv && cards(w2).length === 0, '…a RESUME of the same conversation says nothing new (the mark beside the conversation\'s mode record)', JSON.stringify({ conv, n: cards(w2).length }));
+  await w2.stop();
+  const D3 = fs.mkdtempSync(path.join(ROOT, 'card-ok-'));
+  const w3 = start({ dir: D3, env: { ...SBX, AGY_WEBUI_SANDBOX_FACT: JSON.stringify({ state: 'ok', why: 'a nested process namespace mounted its own /proc' }) } });
+  w3.send('run sandboxfail');
+  await w3.until(() => cards(w3).length >= 1);
+  ok(cards(w3).length === 1 && /so this failure is the CLI's own/.test(cards(w3)[0].text), '…where the check found the machine CAN hold it, the card says the failure is the CLI\'s own', cards(w3)[0] && cards(w3)[0].text);
+  await w3.stop();
+  const D4 = fs.mkdtempSync(path.join(ROOT, 'card-none-'));
+  const w4 = start({ dir: D4, env: {} });
+  w4.send('run sandboxfail');
+  await w4.until(() => w4.all('update', (r) => r.update?.sessionUpdate === 'tool_call_update' && r.update?.status === 'failed').length >= 1);
+  await sleep(200);
+  ok(cards(w4).length === 0, '…a harness that declares no sandbox words gets no card (the words are the harness\'s declaration, handed by the hub)');
+  await w4.stop();
+  // RED: the release's wrapper (no card): a copy without the two calls
+  const WSRC = read('data/bin/agy-wrapper.js');
+  // a wrapper COPY lives at <root>/data/bin beside <root>/src → the repo's src (its requires of src/… resolve), as test-agy-harness-wrappers does
+  fs.mkdirSync(path.join(ROOT, 'data', 'bin'), { recursive: true });
+  try { fs.symlinkSync(path.join(REPO, 'src'), path.join(ROOT, 'src')); } catch { }
+  const relW = path.join(ROOT, 'data', 'bin', 'agy-wrapper-release.js');
+  const relSrc = WSRC.split('        sandboxFailed(out);   // r5751: the CLI\'s own words on a command its sandbox failed ⇒ the card, once a conversation\n').join('').split('  sandboxFailed(line);   // r5751: the same words said on stderr\n').join('');
+  fs.writeFileSync(relW, relSrc);
+  ok(relSrc !== WSRC && relSrc.split('sandboxFailed(').length === 2, 'setup: the release copy drops both calls (the function stays, never called)');
+  const D5 = fs.mkdtempSync(path.join(ROOT, 'card-rel-'));
+  const w5 = start({ dir: D5, env: SBX, wrapper: relW });
+  w5.send('run sandboxfail');
+  await w5.until(() => w5.all('update', (r) => r.update?.sessionUpdate === 'tool_call_update' && r.update?.status === 'failed').length >= 1, 8000);
+  await sleep(200);
+  ok(cards(w5).length === 0 && w5.all('update', (r) => r.update?.status === 'failed').length >= 1, 'RED CONTROL (the release\'s wrapper): the same failed command reaches the chat as a failed tool and NOTHING says why — the card leg is RED there');
+  await w5.stop();
 }
 
 console.log('⑥ red controls (patched copies outside the tree)');

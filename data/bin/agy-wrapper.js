@@ -31,7 +31,8 @@
 //         anything else is refused BY NAME before a spawn (commandRefusal below)
 //   env:  AGY_WEBUI_CWD, AGY_WEBUI_MODEL, AGY_WEBUI_EFFORT, AGY_WEBUI_MODE ('' | accept-edits | auto | plan |
 //         bypassPermissions), AGY_WEBUI_RESUME_ID (a conversation id), AGY_WEBUI_SESSION_NAME, AGY_WEBUI_BACKEND
-//         ('antigravity'), VIBESPACE_API / VIBESPACE_SESSION_TOKEN (the task-context prefix + the stop-time nudge).
+//         ('antigravity'), VIBESPACE_API / VIBESPACE_SESSION_TOKEN (the task-context prefix + the stop-time nudge),
+//         AGY_WEBUI_SANDBOX_WORDS / AGY_WEBUI_SANDBOX_FACT (the sandbox card: the CLI's own failing words, the machine check's answer).
 // Program-use billing law: agy runs its OWN login; this wrapper never holds a vendor secret, never calls a vendor API.
 'use strict';
 const fs = require('fs');
@@ -193,6 +194,33 @@ function recordConversationMode() {
   catch (e) { try { fs.unlinkSync(tmp); } catch { } log(`the conversation's mode was not recorded: ${e.message}`); }
 }
 function noteModes() { meta.agentMode = state.mode; meta.modes = modesOf(); scheduleMeta(); recordConversationMode(); }
+
+// THE SANDBOX CARD (lane lg-providers, 主开发 r5749 unit two / r5751): a command the CLI's OWN sandbox failed — its own words (the
+// harness's declared `sandbox.failWords`, AGY_WEBUI_SANDBOX_WORDS) on the tool's answer or on stderr — becomes ONE card a conversation
+// (marked beside the conversation's mode record, so a resume does not say it again), never a silent tool death: the recipe, each
+// choice with what it gives up, and the machine check's answer (AGY_WEBUI_SANDBOX_FACT: the hub's src/machine-probes.js
+// nestedProcFact for the machine this runs on).
+const SANDBOX_WORDS = String(process.env.AGY_WEBUI_SANDBOX_WORDS || '').trim();
+let sandboxSaid = false;
+function sandboxCardWords(fact) {
+  const check = !fact || typeof fact !== 'object' ? ''
+    : fact.state === 'refused' ? ` The machine check agrees: a nested process namespace cannot mount its own /proc here (${clip(String(fact.why || ''), 200)}).`
+      : fact.state === 'ok' ? ' The machine check found this machine can hold the sandbox, so this failure is the CLI\'s own.'
+        : fact.state === 'unknown' ? ` The machine check could not tell (${clip(String(fact.why || ''), 200)}).` : '';
+  return `Antigravity could not run that command: its command sandbox failed on this machine («${SANDBOX_WORDS}»).${check} What you can do: Accept edits — commands ask before they run, outside the sandbox · Plan — reads and plans, runs nothing · Bypass permissions (your own pick) — commands run unreviewed, with this account's rights · or another harness for command work here.`;
+}
+function sandboxFailed(text) {
+  if (!SANDBOX_WORDS || sandboxSaid || !String(text || '').toLowerCase().includes(SANDBOX_WORDS.toLowerCase())) return false;
+  sandboxSaid = true;
+  const f = convModeFile(meta.sessionId), mark = f ? f.replace(/\.json$/, '.sandbox.json') : null;
+  if (mark) {
+    try { if (fs.existsSync(mark)) return true; } catch { }
+    try { fs.mkdirSync(CONV_MODES_DIR, { recursive: true, mode: 0o700 }); fs.writeFileSync(mark, JSON.stringify({ at: Date.now() }), { mode: 0o600 }); } catch (e) { log(`the sandbox card's mark was not kept: ${e.message}`); }
+  }
+  const fact = safeJsonParse(process.env.AGY_WEBUI_SANDBOX_FACT || '', null);
+  notice('error', sandboxCardWords(fact), 'sandbox-refused', { sandbox: { words: SANDBOX_WORDS, fact: fact && typeof fact === 'object' ? { state: String(fact.state || ''), why: String(fact.why || '') } : null } });
+  return true;
+}
 
 // ── the agy child ──
 let child = null, shuttingDown = false, restarting = false, sessionRecorded = false, authFailed = false, childSpokeAt = 0, childStartedAt = 0;
@@ -535,6 +563,7 @@ function handleEvent(line, from = null) {
       if (s.state === 'DONE') {
         const err = ti.error && (ti.error.message || ti.error.type) ? `${ti.error.type ? ti.error.type + ': ' : ''}${ti.error.message || ''}` : '';
         const out = err || (typeof ti.output === 'string' ? ti.output : (ti.output != null ? JSON.stringify(ti.output) : ''));
+        sandboxFailed(out);   // r5751: the CLI's own words on a command its sandbox failed ⇒ the card, once a conversation
         if (lastTurn && lastTurn.tools.has(key)) lastTurn.tools.set(key, !err);
         record('update', { sessionId: sid, update: { sessionUpdate: 'tool_call_update', toolCallId: key, status: err ? 'failed' : 'completed', ...(out ? { content: [{ type: 'content', content: { type: 'text', text: clip(out, 20000) } }] } : {}) } });
       }
@@ -637,7 +666,8 @@ let authUrl = null;
 function handleStderr(line, from = null, { ending: endingIn = false } = {}) {
   const ending = endingIn || (!!from && from === childEnding);   // B-bba6 cure: a WHOLE line read after its process exited is an ending's too
   log(`[stderr] ${clip(line, 2000)}`);
-  if (stoppedChild(from)) { lateError(line, from); return; }   // bug 5: a process asked to stop says nothing to the chat (logged above) — B-bba6: but a late error of one replaced after its turn, once
+  if (stoppedChild(from)) { lateError(line, from); return; }
+  sandboxFailed(line);   // r5751: the same words said on stderr   // bug 5: a process asked to stop says nothing to the chat (logged above) — B-bba6: but a late error of one replaced after its turn, once
   if (AUTH_URL_RE.test(line)) authUrl = line.trim();
   if (AUTH_URL_RE.test(line) || AUTH_HEAD_RE.test(line)) {
     if (authFailed) return;

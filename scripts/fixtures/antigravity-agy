@@ -15,6 +15,7 @@
 //                                 → result ERROR, exit 2 — any other text, one that starts with a path too, is a turn
 //       a non-text content block  → result ERROR, exit 1
 //       text naming `tool`        → a run_command tool step (ACTIVE, then DONE with output)
+//       text naming `sandboxfail` → a run_command step DONE with the sandbox's failure words (the person's report, lane lg-providers r5751)
 //       text naming `deny`        → a soft-deny notice on stderr (the run continues); under --dangerously-skip-permissions
 //                                   the tool runs instead (a run_command step)
 //       text naming `fail`        → result ERROR + an AGY_ERROR line on stderr · `slow` → the turn takes $AGY_STUB_SLOW_MS
@@ -149,6 +150,13 @@ async function turn(text) {
     out({ event: 'step_update', step_update: { conversation_id: cid, step_index: i, state: 'ACTIVE', step_type: 'tool', tool_name: 'run_command', tool_info: { name: 'run_command', parameters: { CommandLine: 'echo hello_headless_demo' } } } });
     await sleep(10);
     out({ event: 'step_update', step_update: { conversation_id: cid, step_index: i, state: 'DONE', step_type: 'tool', tool_name: 'run_command', duration_seconds: 0.07, tool_info: { name: 'run_command', parameters: { CommandLine: 'echo hello_headless_demo' }, output: 'hello_headless_demo\r\n' } } });
+  }
+  if (/\bsandboxfail\b/.test(text)) {   // lane lg-providers (主开发 r5751): a command the CLI's own sandbox failed — the words of the person's report
+    const i = step++;
+    modelCall(i);
+    out({ event: 'step_update', step_update: { conversation_id: cid, step_index: i, state: 'ACTIVE', step_type: 'tool', tool_name: 'run_command', tool_info: { name: 'run_command', parameters: { CommandLine: 'ls' } } } });
+    await sleep(10);
+    out({ event: 'step_update', step_update: { conversation_id: cid, step_index: i, state: 'DONE', step_type: 'tool', tool_name: 'run_command', duration_seconds: 0.03, tool_info: { name: 'run_command', parameters: { CommandLine: 'ls' }, error: { type: 'SandboxError', message: 'connecting to sandbox server: read unix @->/run/sandbox.sock: read: connection reset by peer' } } } });
   }
   if (/\bdeny\b/.test(text) && mode === 'always-proceed') {
     const i = step++;
