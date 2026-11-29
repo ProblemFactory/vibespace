@@ -282,6 +282,14 @@ const fbRow = (n) => ({ id: `fb-00000000${String(n).padStart(2, '0')}`,   // a r
 const outbox = (M, d, writer, more = {}) => M.create({ dataDir: d, writer, target: TARGET, instance: () => ({ name: 'made-up', version: '0' }), backlog: () => [], fetch: async () => { throw new Error('no network in this suite'); }, now: () => 1000, setTimeout: () => ({ unref() { } }), clearTimeout: () => { }, log: () => { }, ...more });
 const noKey = (s) => String(s || '').replace(/"fk_[A-Za-z0-9_-]+"/g, '"KEY"');
 const W_REGS = [
+  // B-574d (lane nl-journals, 主开发 r5834 / r6073 — the derived stores last): THE MACHINE ROWS (desktop-machines.json), rewritten at every
+  // probe landing — a pace: a made-up paired machine with no link probed (machines(): its row lands offline), then a second one
+  { name: 'desktop-machines.write', base: 'desktop-machines.json', rel: 'src/server/desktop-access.js',
+    make: (M, d, writer) => { const list = [{ id: 'h-madeup-1', name: 'Made-up one', transport: 'ssh' }]; const e = M.create({ dataDir: d, writer, install: false, log: quiet, hosts: { list: () => list, connectedDevice: () => null, linkState: () => 'offline' } }); e.madeupList = list; return e; },
+    acts: async (e) => { await e.machines(); }, settle: async () => true,
+    more: async (e) => { e.madeupList.push({ id: 'h-madeup-2', name: 'Made-up two', transport: 'ssh' }); await e.machines(); },
+    norm: (s) => String(s || '').replace(/"(at|ms)": \d+/g, '"$1": 0'),   // each landing's own instant and probe time: the rest byte for byte
+    tip: [["    try { W().dirty(knownFile, { name: 'desktop-machines.write', produce: () => JSON.stringify(MC.toFile(known, new Set(hostList().map((h) => h.id))), (k, v) => (k.startsWith('_') ? undefined : v), 1) }); } catch (e) {", "    try { require('../channel-store.js').writeJsonAtomic(knownFile, MC.toFile(known, new Set(hostList().map((h) => h.id)))); } catch (e) {"]] },   // stale-pins: kept — the release's call: the red control's replacement, never an anchor
   { name: 'designs.write', base: 'designs.json', rel: 'src/server/design-engine.js',
     make: (M, d, writer) => M.create({ dataDir: d, timers, log: () => { }, now: () => 1000, writer }), acts: designActs, settle: (e) => e.flush(),
     more: (e) => e.register({ dir: '/scratch-made-up/design-w3', title: 'Three' }),
@@ -314,8 +322,8 @@ for (const R of W_REGS) {
     const r0 = await mainWrites(R.base, async () => { await R.acts(e0); await R.settle(e0); });
     rel = { seen: r0.seen, marked: fw0.marked.length, onDisk: bytes(path.join(d0, R.base)) };
   } catch (x) { why = x.message; }
-  const made = last ? noIds(last.produce()) : null;
-  const facts = { marks: fw.marked.map((x) => [x.base, x.name]), mainWrites: run.seen, sameBytes: !!rel && made === noIds(rel.onDisk), file: fs.existsSync(path.join(d, R.base)) };
+  const made = last ? noIds(last.produce()) : null, nz = R.norm || ((x) => x);   // `norm`: a store whose rows carry their own instants
+  const facts = { marks: fw.marked.map((x) => [x.base, x.name]), mainWrites: run.seen, sameBytes: !!rel && nz(made) === nz(noIds(rel.onDisk)), file: fs.existsSync(path.join(d, R.base)) };
   console.log(`    ${R.base}: ${JSON.stringify(facts)}`);
   ok(fw.marked.length > 0 && fw.marked.every((x) => x.base === R.base && x.name === R.name) && run.seen.length === 0 && facts.sameBytes && !facts.file,
     `W1 ${R.base} (${R.rel}): every act marks it with THE STORE WRITER as «${R.name}» (store-timing's row); the bytes made at the write are the release's for the same acts; no write of it on the main loop`, facts);
@@ -334,7 +342,7 @@ console.log('W2 over a REAL writer on a stand-in thread: lands; a refused write 
       await R.acts(e);
       const a = await W.durable(f, { timeoutMs: 20000 }), first = bytes(f);
       STAND.failOn(R.base, true);
-      R.more(e);
+      await R.more(e);   // (a store whose change lands after a probe: its write asked before the wait)
       const b = await W.durable(f, { timeoutMs: 20000 }), kept = bytes(f), owed = W.pending ? W.pending(f) : null;
       STAND.failOn(R.base, false);
       const c = await W.durable(f, { timeoutMs: 20000 }), last = bytes(f);

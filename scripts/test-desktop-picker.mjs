@@ -90,6 +90,11 @@ console.log('§II the real access layer + route over fake machines');
   const R = require(path.join(REPO, 'src/routes/desktop-apps.js'));
   const express = require(path.join(REPO, 'node_modules/express'));
   const dir = scratchDir('dpick');
+  // B-574d (lane nl-journals, 主开发 r5834 / r6073): the machine rows go through THE STORE WRITER now (a pace: written at every probe
+  // landing) — the layer is handed this suite's own writer, and a read of the file waits for its landing (never the release's
+  // synchronous write at the landing)
+  const PW = require(path.join(REPO, 'src/store-writer.js')).create({ log: { log() { }, warn() { }, error() { } } });
+  const rowsFile = path.join(dir, 'desktop-machines.json');
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   // a machine's agent: its platform, and its VNC port answering after `greetMs` (null = nothing listens there)
   const fakeDm = (platform, st) => ({
@@ -118,7 +123,7 @@ console.log('§II the real access layer + route over fake machines');
   };
   const lines = [], sent = [];
   const log = { log: (l) => lines.push(['log', String(l)]), warn: (l) => lines.push(['warn', String(l)]) };
-  const access = ACC.create({ hosts: hostsOf(), install: false, log, vncPort: 5900, probeMs: 3000, dataDir: dir, broadcast: (m) => sent.push(m), helloListMs: 10 });
+  const access = ACC.create({ hosts: hostsOf(), install: false, log, vncPort: 5900, probeMs: 3000, dataDir: dir, broadcast: (m) => sent.push(m), helloListMs: 10, writer: PW });
   const app = express(); app.use(express.json()); app.use(R.router);
   const srv = await new Promise((r) => { const s = app.listen(0, '127.0.0.1', () => r(s)); });
   const base = `http://127.0.0.1:${srv.address().port}/api/desktop/machines`;
@@ -151,19 +156,21 @@ console.log('§II the real access layer + route over fake machines');
   ok(J(a4.j.refreshing) === J([]) && st.mac.forwards === 1 && st.win.forwards === 1, `an open within the 10 s floor asks no machine (${a4.ms} ms, nothing refreshing)`);
   const a5 = await get('?fresh=1&host=win');
   ok(a5.by.win.code === 'no_vnc' && st.win.forwards === 2 && st.mac.forwards === 1 && lines.some(([, l]) => /^\[desktop\] win probed in \d+ ms → no_vnc \(recheck\)$/.test(l)), 'Check again (?fresh=1&host=win) probes THAT machine now and waits — the others are not asked');
+  const landed = await PW.durable(rowsFile, { timeoutMs: 20000 });   // the rows' write landed (the store writer's)
   const saved = JSON.parse(fs.readFileSync(path.join(dir, 'desktop-machines.json'), 'utf8'));
-  ok(saved.version === 1 && J(Object.keys(saved.rows).sort()) === J(['lin', 'mac', 'win']) && saved.rows.mac.row.code === 'desktop_ready' && saved.rows.mac.ms >= 2190, 'data/desktop-machines.json keeps each machine\'s last probe (writeJsonAtomic)', Object.keys(saved.rows));
+  ok(landed === true && saved.version === 1 && J(Object.keys(saved.rows).sort()) === J(['lin', 'mac', 'win']) && saved.rows.mac.row.code === 'desktop_ready' && saved.rows.mac.ms >= 2190, 'data/desktop-machines.json keeps each machine\'s last probe (through the store writer: landed ' + landed + ')', Object.keys(saved.rows));
   // the daemon's hello: the machine's row is probed again once its link answers — an open picker hears it
   st.mac.greetMs = 5; const n0 = sent.length;
   for (const h of hooks) h('mac');
   ok(await until(() => sent.length > n0) && sent[sent.length - 1].hostId === 'mac' && lines.some(([, l]) => /^\[desktop\] mac probed in \d+ ms → desktop_ready \(hello\)$/.test(l)), 'the daemon\'s hello re-probes that machine (why: hello) and broadcasts its row');
 
   // a RESTART paints from the file: no machine dialed in yet, the file 2 min old
+  await PW.durable(rowsFile, { timeoutMs: 20000 });   // the hello's landing on disk first — nothing of the writer's lands over the aged copy below
   const aged = JSON.parse(fs.readFileSync(path.join(dir, 'desktop-machines.json'), 'utf8'));
   for (const r of Object.values(aged.rows)) r.at -= 120000;
   fs.writeFileSync(path.join(dir, 'desktop-machines.json'), JSON.stringify(aged));
   const sent2 = [];
-  const access2 = ACC.create({ hosts: hostsOf({ connected: false }), install: false, log: { log() { }, warn() { } }, vncPort: 5900, probeMs: 3000, dataDir: dir, broadcast: (m) => sent2.push(m), helloListMs: 10 });
+  const access2 = ACC.create({ hosts: hostsOf({ connected: false }), install: false, log: { log() { }, warn() { } }, vncPort: 5900, probeMs: 3000, dataDir: dir, broadcast: (m) => sent2.push(m), helloListMs: 10, writer: PW });
   R.setup({ access: access2, vnc: {} });
   const b1 = await get();
   ok(b1.by.mac.code === 'desktop_ready' && b1.by.mac.stale === true && b1.by.mac.ageMs >= 120000 && b1.by.win.code === 'no_vnc' && b1.by.lin.code === 'ready' && b1.j.refreshing.length === 3, `a restart paints from the file (${b1.ms} ms, every refresh still in flight): each machine's last row, stale (2 min old)`, b1.by.mac);

@@ -101,7 +101,7 @@ const INSTALL_LOG_NAME = `~/.vibespace/${SLOT.INSTALL_FILES.log}`; // how a mess
  * @param hosts   HostManager (deviceBounded / get / isLocal) or null (local only)
  * @param local   () => THIS machine's desktop-serve handle (the hub keeper's `machine`)
  */
-function create({ hosts = null, local = null, env = () => process.env, log = console, install = true, connectMs = 8000, installMs = 15 * 60 * 1000, holdMs = 60 * 60 * 1000, pollMs = 15000, vncPort = D.VNC_NATIVE.port, probeMs = 3000, audit = null, installedStore = null, helloListMs = 3000, rdpSetup = null, integrations = null, dataDir = null, broadcast = null } = {}) {
+function create({ hosts = null, local = null, env = () => process.env, log = console, install = true, connectMs = 8000, installMs = 15 * 60 * 1000, holdMs = 60 * 60 * 1000, pollMs = 15000, vncPort = D.VNC_NATIVE.port, probeMs = 3000, audit = null, installedStore = null, helloListMs = 3000, rdpSetup = null, integrations = null, dataDir = null, broadcast = null, writer = null } = {}) {
   const forwards = new Map(); // `${hostId}:${remotePort}` → { server, sockets, localPort, hostId, remotePort, refs }
   const opening = new Map();  // key → the in-flight listen (a concurrent second caller joins it)
   const installs = new Map(); // machine key → { since, running } — THIS hub's follower; the machine's own slot is its pidfile (installState)
@@ -261,9 +261,16 @@ function create({ hosts = null, local = null, env = () => process.env, log = con
     if (slow) log.warn?.(slow);
     return { row: out, ms };
   }
+  // B-574d (主开发 r5834 / r6073 — the exported unsynced writer's callers, the derived stores last): THE MACHINE ROWS ARE A PACE, NOT
+  // AN ACT — rewritten at every probe landing (each machine's; a dialog's open asks them all). They go through THE STORE WRITER
+  // (src/store-writer.js: its own thread, the temp synced before its name, a burst of landings ONE write of the latest rows, the
+  // exit's flush); the release rewrote the whole file on the loop, unsynced, at each landing (src/channel-store.js writeJsonAtomic).
+  // The bytes are the release's, made at the write. A refused write is the writer's own line; the rows stay owed and land when the
+  // storage answers. Derived: a lost write paints «检查中…» until the next probe lands
+  const W = () => writer || require('../store-writer.js').storeWriter();
   function saveKnown() {
     if (!knownFile) return;
-    try { require('../channel-store.js').writeJsonAtomic(knownFile, MC.toFile(known, new Set(hostList().map((h) => h.id)))); } catch (e) { log.warn?.(`[desktop] could not keep the machine rows in ${MC.FILE_NAME}: ${(e && e.message) || e}`); }
+    try { W().dirty(knownFile, { name: 'desktop-machines.write', produce: () => JSON.stringify(MC.toFile(known, new Set(hostList().map((h) => h.id))), (k, v) => (k.startsWith('_') ? undefined : v), 1) }); } catch (e) { log.warn?.(`[desktop] could not keep the machine rows in ${MC.FILE_NAME}: ${(e && e.message) || e}`); }
   }
   /** Refresh ONE machine's row when due (MC.refreshDue — `force`: Check again, the daemon's hello); a probe in flight is
    *  JOINED. The landed row is kept, written and broadcast. → the probe's promise | null (nothing due) */
