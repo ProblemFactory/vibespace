@@ -950,6 +950,14 @@ export function stopWords(code) {
   return code === 'unparsed' ? t('Its automatic usage reads wait until an answer is understood (⋯ Re-check reads once) or the hub restarts.') : t('Its automatic usage reads stay stopped until the hub restarts.');
 }
 
+/** THE COMMAND SANDBOX ON THIS MACHINE (lane lg-providers, 主开发 r5749 unit two / r5751): where a harness is listed, a machine
+ *  whose check refused its sandbox (/api/backend-status `<id>.sandbox`, src/machine-probes.js nestedProcFact) says so — the
+ *  check's own words, and what a new conversation does about it. '' for any other answer. PURE. */
+export function sandboxNoteHtml(fact, label) {
+  if (!fact || fact.state !== 'refused') return '';
+  return `<div class="agents-note ob-warn acct-sandbox-note">${escHtml(t('This machine cannot hold {cli}\'s command sandbox: a nested process namespace cannot mount its own /proc ({why}). New conversations start in the mode that asks before each command.', { cli: label, why: String(fact.why || '?') }))}</div>`;
+}
+
 /** A NAMED ACCOUNT'S ON-DEMAND READING AS ROSTER DONUTS (lane antigravity-card-fixes): the typed limit set a person's
  *  Re-check left (/api/usage `homeAccounts` — antigravity's `agy -p /usage`) → the view the shared renderer
  *  (`_acctUsageHtml`) draws: one donut per window, each limit's 5h before its 7d, as a legacy-shaped bucket
@@ -2738,7 +2746,7 @@ export function installManageAgents(App, ctx = {}) {
         </span></div>`;
     }).join('');
     left.innerHTML = `<div class="acct-list">${globalRow}${lines}</div>
-      <div class="agents-note">${escHtml(t('Each {cli} session can pick its {login} (New Session dialog / card ⚙). Each account is its own isolated login on this machine, switchable per session.', { cli: label, login }))}</div>`;
+      <div class="agents-note">${escHtml(t('Each {cli} session can pick its {login} (New Session dialog / card ⚙). Each account is its own isolated login on this machine, switchable per session.', { cli: label, login }))}</div>${sandboxNoteHtml(st.sandbox, label)}`;
     this._drawKeptFolders(left, accts, be, refresh);   // B-e381 (r4680): a kept sign-in folder's line, only while one is owed
     const head = document.createElement('div'); head.className = 'acct-roster-head btn-bar';
     const title = document.createElement('b'); title.className = 'btn-bar-text'; title.textContent = t('{login} accounts', { login });

@@ -216,7 +216,7 @@ function execFileVia(starter) {
   return (bin, args, { timeout = 8000, maxBuffer = 1024 * 1024 } = {}) => Promise.resolve().then(() => starter.run(bin, args, { timeoutMs: timeout, maxBuffer, capture: true, envAdd: {} })).then((r) => {
     const ok = !!r && r.code === 0 && !r.timedOut && !r.overflow && !r.unknown;
     const why = !r ? 'no answer' : r.unknown ? 'the starter gave no answer' : r.timedOut ? 'timed out' : r.overflow ? `its output passed ${maxBuffer} bytes` : (r.error || `exit ${r.code}`);
-    return { err: ok ? null : Object.assign(new Error(`${bin}: ${why}`), { code: r ? r.code : null, killed: !!(r && r.timedOut) }), stdout: String((r && r.stdout) || '') };
+    return { err: ok ? null : Object.assign(new Error(`${bin}: ${why}`), { code: r ? r.code : null, killed: !!(r && r.timedOut) }), stdout: String((r && r.stdout) || ''), stderr: String((r && r.stderr) || '') };   // stderr: the sandbox check's words (lane lg-providers)
   }, (e) => ({ err: e instanceof Error ? e : new Error(String(e)), stdout: '' }));
 }
 /** a suite's seam: hand the process a starter of its own (null = the default again) */

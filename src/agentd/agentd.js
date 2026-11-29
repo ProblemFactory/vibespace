@@ -3161,6 +3161,12 @@ function serveConnection(sock, { dialed = false, onAuthed = null } = {}) {
           (e) => mux.control({ op: 'probe-result', id: msg.id, error: e.message }));
         return;
       }
+      if (msg.op === 'probe-sandbox') {   // lane lg-providers (主开发 r5751): THIS machine's command-sandbox fact (src/machine-probes.js nestedProcFact)
+        machineProbes.nestedProcFact().then(
+          (facts) => mux.control({ op: 'probe-result', id: msg.id, facts }),
+          (e) => mux.control({ op: 'probe-result', id: msg.id, error: e.message }));
+        return;
+      }
       if (msg.op === 'probe-creds') {
         machineProbes.credsFacts().then(
           (facts) => mux.control({ op: 'probe-result', id: msg.id, facts }),

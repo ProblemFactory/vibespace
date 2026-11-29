@@ -460,4 +460,47 @@ async function cliBinaryIdentity(cmd) {
   try { const real = await fs.promises.realpath(p); const st = await fs.promises.stat(real); return { path: real, cmd: p, size: st.size, identity: `${st.dev}:${st.ino}:${st.size}:${Math.round(st.mtimeMs)}:${Math.round(st.ctimeMs)}` }; } catch { return null; }
 }
 
-module.exports = { useStarter, settingsMergeOp, sweepMergedSettings, SETTINGS_KEEP_MS, SUBS_MAX, EMAIL_MAX, cliFacts, credsFacts, classifyInstall, which, cliVersion, cliBinary, cliBinaryIdentity, cliLevel, _levelReset, _levelInFlight, realCliRefusal, sayNotRun, startHelperFact, forgetLoginDir, useShellsSaid };
+// THE COMMAND SANDBOX CHECK (lane lg-providers, 主开发 r5749 unit two / r5751). A harness that declares `sandbox.needs:
+// 'nested-proc'` (antigravity) runs its agent's commands in a nested PID namespace that mounts its own /proc. The check tries WHAT
+// FAILS, never the switches the vendor reads: ONE throwaway `unshare --user --map-root-user --mount --pid --fork --mount-proc true`
+// (util-linux — no vendor program, no network), as this process's own user, bounded, off the loop (the hub's starter, else
+// execFile). Its answer is a fact of THIS MACHINE, kept until the next start. Under VS_NO_REAL_CLI (every lane and test machine) it
+// never runs — «not checked»; a suite plants its answer through `run`, never a machine's own namespaces.
+const NESTED_PROC_ARGV = Object.freeze(['--user', '--map-root-user', '--mount', '--pid', '--fork', '--mount-proc', 'true']);
+const NESTED_PROC_MS = 5000;
+/** PURE: one run's answer → { state: 'ok' | 'refused' | 'unknown' | 'n/a', why }. */
+function nestedProcVerdict({ platform = process.platform, code = null, stderr = '', missing = false, timedOut = false, notRun = null } = {}) {
+  if (platform !== 'linux') return { state: 'n/a', why: `not Linux (${platform}): no namespace sandbox to check` };
+  if (notRun) return { state: 'unknown', why: String(notRun).slice(0, 200) };
+  if (missing) return { state: 'unknown', why: 'unshare (util-linux) is not on this machine: the check could not run' };
+  if (timedOut) return { state: 'unknown', why: `the check gave no answer within ${NESTED_PROC_MS / 1000} s` };
+  if (code === 0) return { state: 'ok', why: 'a nested process namespace mounted its own /proc' };
+  const line = String(stderr || '').split('\n').map((l) => l.trim()).find(Boolean);
+  return { state: 'refused', why: (line || `unshare exited ${code == null ? '?' : code}`).slice(0, 200) };
+}
+let _nestedProc = null;   // this machine's fact (a promise), kept until the next start
+/** The machine's sandbox fact → a promise of { state, why, at }. `run(bin, argv, ms)` → { code, stderr, missing, timedOut } is a
+ *  suite's planted answer (it is never kept); without it the first call runs the check and every later one answers the same. */
+function nestedProcFact({ run = null, platform = process.platform, env = process.env, now = Date.now } = {}) {
+  if (_nestedProc && !run) return _nestedProc;
+  const at = now();
+  const p = (platform !== 'linux' ? Promise.resolve(nestedProcVerdict({ platform }))
+    : !run && env.VS_NO_REAL_CLI === '1' ? Promise.resolve(nestedProcVerdict({ platform, notRun: 'not checked on a lane or test machine (VS_NO_REAL_CLI)' }))
+      : Promise.resolve().then(() => (run || runNested)('unshare', [...NESTED_PROC_ARGV], NESTED_PROC_MS)).then((r) => nestedProcVerdict({ platform, ...(r || {}) }), (e) => nestedProcVerdict({ platform, notRun: `the check could not start: ${(e && e.message) || e}` })))
+    .then((v) => ({ ...v, at }));
+  if (!run) _nestedProc = p;
+  return p;
+}
+function runNested(bin, argv, ms) {
+  if (versionVia) return versionVia(bin, argv, { timeout: ms, maxBuffer: 64 * 1024 }).then((r) => ({ code: r && !r.err ? 0 : (r && r.err && typeof r.err.code === 'number' ? r.err.code : null), stderr: String((r && r.stderr) || ''), missing: !!(r && r.err && /ENOENT/.test(String(r.err.message || ''))), timedOut: !!(r && r.err && r.err.killed) }), () => ({ code: null, stderr: '', missing: false, timedOut: false }));
+  return new Promise((resolve) => {
+    try {
+      const c = execFile(bin, argv, { encoding: 'utf-8', timeout: ms, windowsHide: true }, (err, stdout, stderr) => resolve({ code: err ? (typeof err.code === 'number' ? err.code : null) : 0, stderr: String(stderr || ''), missing: !!(err && err.code === 'ENOENT'), timedOut: !!(err && err.killed) }));
+      try { if (c.stdin) { c.stdin.on('error', () => { }); c.stdin.end(); } } catch { }
+    } catch (e) { resolve({ code: null, stderr: '', missing: !!(e && e.code === 'ENOENT'), timedOut: false }); }
+  });
+}
+/** Suites only: forget the machine's fact (a «restart»). */
+function _nestedProcReset() { _nestedProc = null; }
+
+module.exports = { nestedProcFact, nestedProcVerdict, NESTED_PROC_ARGV, _nestedProcReset, useStarter, settingsMergeOp, sweepMergedSettings, SETTINGS_KEEP_MS, SUBS_MAX, EMAIL_MAX, cliFacts, credsFacts, classifyInstall, which, cliVersion, cliBinary, cliBinaryIdentity, cliLevel, _levelReset, _levelInFlight, realCliRefusal, sayNotRun, startHelperFact, forgetLoginDir, useShellsSaid };

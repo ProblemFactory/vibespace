@@ -75,6 +75,14 @@ function create({ app, machineProbes, accounts, claudeCmd, codexCmd, cliCmds = n
         if (missing && live[id] == null) { out[id].installed = false; out[id].cmdPath = null; out[id].version = null; }
       }
     } catch {}
+    // THE COMMAND SANDBOX (lane lg-providers, 主开发 r5751): a harness that DECLARES `sandbox` and is installed here (after the census: a CLI the shell did not find is not) carries this
+    // machine's fact (the check runs once, bounded, at the first ask, and is kept until the next start)
+    try {
+      for (const h of require('../harnesses').list()) {
+        if (!h.sandbox || !out[h.id] || out[h.id].installed === false) continue;
+        out[h.id].sandbox = await machineProbes.nestedProcFact();
+      }
+    } catch {}
     res.json(out);
   });
 }
