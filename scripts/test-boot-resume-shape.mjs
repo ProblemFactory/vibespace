@@ -199,7 +199,8 @@ setInterval(save, 250); process.on('SIGTERM', () => { save(); process.exit(0); }
 const SAMPLER = path.join(OUT, 'sampler.cjs');
 fs.writeFileSync(SAMPLER, `const http = require('http'); const fs = require('fs');
 const [port, out, every] = [Number(process.argv[2]), process.argv[3], Number(process.argv[4])]; const rows = [];
-const save = () => { try { fs.writeFileSync(out + '.tmp', JSON.stringify(rows)); fs.renameSync(out + '.tmp', out); } catch { } };
+const saves = [];   // r6514: EACH SAVE's TIME (its sibling file): a stalled sampler shows as a pause between two saves
+const save = () => { saves.push(Date.now()); try { fs.writeFileSync(out + '.tmp', JSON.stringify(rows)); fs.renameSync(out + '.tmp', out); fs.writeFileSync(out + '.saves.tmp', JSON.stringify(saves)); fs.renameSync(out + '.saves.tmp', out + '.saves'); } catch { } };
 const ask = () => { const at = Date.now(), row = { at, ms: null, status: null, err: null }; rows.push(row);
   const req = http.get({ host: '127.0.0.1', port, path: '/login', timeout: 60000, agent: false }, (res) => { row.status = res.statusCode; row.ms = Date.now() - at; res.resume(); });
   req.on('timeout', () => { row.err = 'timeout 60 s'; req.destroy(); }); req.on('error', (e) => { if (row.ms == null) { row.err = e.code || e.message; row.errMs = Date.now() - at; } }); };
@@ -288,7 +289,7 @@ function samplesOver(rows, from, to) {
   const preListen = w.filter((r) => r.ms == null && r.err === 'ECONNREFUSED' && (!firstOk || r.at < firstOk.at));
   const answered = w.filter((r) => r.ms != null), unanswered = w.filter((r) => r.ms == null && !preListen.includes(r));
   const worst = answered.reduce((m, r) => (!m || r.ms > m.ms ? r : m), null);
-  return { n: w.length, preListen: preListen.length, answered: answered.length, unanswered: unanswered.map((r) => ({ at: r.at - from, err: r.err })).slice(0, 5), unansweredN: unanswered.length,
+  return { n: w.length, preListen: preListen.length, answered: answered.length, unanswered: unanswered.map((r) => ({ at: r.at - from, err: r.err })).slice(0, 5), unansweredN: unanswered.length, unansweredRows: unanswered,
     worst: worst ? worst.ms : null, worstAt: worst ? worst.at - from : null, overLaw: answered.filter((r) => r.ms > ANSWER_LAW_MS).length, overProbe: answered.filter((r) => r.ms > PROBE_TIMEOUT_MS).length + unanswered.length };
 }
 /** The hub clock's gaps in [from, to] (absolute ms), each with the control's stall over it: held = ms − max(run-queue wait, control). */
@@ -327,8 +328,28 @@ async function report(tag, from, to, marks, { label = tag, judge = 'law', fromFi
   }
   console.log(`  ${label}: the boot trace's holds ≥ 100 ms, named: ${named.length ? '\n    ' + named.join('\n    ') : 'none'}`);
   const hl = holdLines(tag); console.log(`  ${label}: the hub's [loop-hold] lines: ${hl.length}${hl.length ? '\n    ' + hl.slice(0, 6).join('\n    ') : ''}`);
+  // r6514 (主开发): AN UNANSWERED SAMPLE IS JUDGED OVER ITS OWN WAIT — from its ask to its error, else to the sampler's stop (its last
+  // save) — by the hub's clock (the longest held gap overlapping the wait), the same-box control (its longest stall over it) and the
+  // sampler's own saves (its longest pause between two): the window's clock ends at the window, a wait past it was covered by no reading.
+  // AFTER THE WINDOW the suite, in every scene, waits up to 8 s for every sample asked by then to have its answer or its error
+  // (asksAnswered), THEN stops the sampler and the control (stopAux), THEN reads (here); the hub is stopped only at the NEXT scene's
+  // start. So the last sample races neither stop: unanswered = no reply for 8 s or more, the hub still running
+  const saves = readJson(path.join(OUT, `login-${tag}.json.saves`)) || [];
+  const stopAt = saves.length ? saves[saves.length - 1] : null;
+  const waitOf = (r) => {
+    const end = r.errMs != null ? r.at + r.errMs : (stopAt != null ? stopAt : to);
+    const ctlStall = (at, ms) => ((control && control.gaps) || []).reduce((m, x) => Math.max(m, Math.min(at + ms, x.at + x.ms) - Math.max(at, x.at)), 0);
+    const hub = ((clock && clock.gaps) || []).map((g) => { const abs = clock.origin + g.at; return { abs, ms: g.ms, held: Math.max(0, g.ms - Math.max(g.wait || 0, Math.round(ctlStall(abs, g.ms)))) }; })
+      .filter((g) => g.abs <= end && g.abs + g.ms >= r.at).reduce((m, g) => Math.max(m, g.held), 0);
+    const ctl = ((control && control.gaps) || []).filter((x) => x.at <= end && x.at + x.ms >= r.at).reduce((m, x) => Math.max(m, x.ms), 0);
+    const inWait = saves.filter((x) => x >= r.at && x <= end), pause = inWait.reduce((m, x, i) => (i ? Math.max(m, x - inWait[i - 1]) : m), 0);
+    const why = hub >= HOLD_LAW_MS ? 'the hub held its loop' : ctl >= HOLD_LAW_MS ? 'the box stalled (the control)' : pause >= 1000 ? 'the sampler itself paused (its saves)' : 'no reading explains it — the hub free, the box quiet, the sampler saving';
+    return { sentAt: Math.round(r.at - first), waitMs: Math.round(end - r.at), endedBy: r.errMs != null ? `its error ${r.err}` : stopAt != null ? 'the sampler\'s stop' : 'the window\'s end (no save time)', hubHeld: hub, control: ctl, samplerPause: pause, why };
+  };
+  const waits = (s.unansweredRows || []).map(waitOf);
+  if (waits.length) console.log(`  ${label}: the unanswered samples, each over ITS OWN wait: ${waits.map((x) => `+${(x.sentAt / 1000).toFixed(1)} s, ${x.waitMs} ms to ${x.endedBy}: the hub held ${x.hubHeld} ms at most · the control ${x.control} ms · the sampler's longest pause ${x.samplerPause} ms ⇒ ${x.why}`).join('; ')}`);
   if (judge === 'law') {
-    check(`${label}: THE LAW — /login answered within ${ANSWER_LAW_MS} ms at every ${SAMPLE_MS} ms sample past the listen (worst ${s.worst} ms, N = ${N})`, s.overLaw === 0 && s.unansweredN === 0 && s.answered > 0, s);
+    check(`${label}: THE LAW — /login answered within ${ANSWER_LAW_MS} ms at every ${SAMPLE_MS} ms sample past the listen (worst ${s.worst} ms, N = ${N})${waits.length ? ` — UNANSWERED: ${waits.map((x) => `+${(x.sentAt / 1000).toFixed(1)} s (${x.waitMs} ms, ${x.why})`).join('; ')}` : ''}`, s.overLaw === 0 && s.unansweredN === 0 && s.answered > 0, { ...s, unansweredRows: undefined, waits });
     const lawWords = `${label}: THE LAW — no loop hold ≥ ${HOLD_LAW_MS} ms from the first loop turn (longest ${h.maxHeld} ms, N = ${N})`;
     if (HOSTED) console.log(`  ⊘ SKIP: ${lawWords} — NOT JUDGED on the hosted runner (GITHUB_ACTIONS=true): the clock law is judged on the box only (主开发 r965); its reading is printed`);
     else check(lawWords, h.ok && h.over === 0, h.top);
