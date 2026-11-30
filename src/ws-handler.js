@@ -479,7 +479,11 @@ function registerWsHandler(wss, ctx) {
   // (the page's kill carries endTree: true; the automation archive verb passes it). An end a resume follows (a restart, an account
   // or permission switch, a pool's cold restart), a setup flow's own terminal and the automation end verb keep it, as the release did
   const META_UNREAD_STOP = i18nKey('“{name}” was stopped here, but its record could not be read — if it ran on another machine, its side there may still be running.');   // r3749: its Stop ends the side here; with its record unread the hub cannot know a machine's side (i18n rows: zh / ja)
-  const sayUnreadStop = (s) => { const nm = s._metaUnread.sock, k = META_UNREAD_STOP; try { ctx.serverNotice?.(`meta-unread-stop:${nm}`, k.replace('{name}', nm), { level: 2, i18n: { key: k, params: { name: nm } } }); } catch { } };   // r3245 (1) / r3749: a LISTED conversation whose record could not be read — its Stop alone names its socket (its process ended) and its record (the removal remembered for its read), and tells the person what may still run elsewhere
+  // lane hub-loop-stalls unit 2 of (g) (主开发 r6456): a survivor LISTED while its files are still read (`why: 'files'` — a slow disk past the
+  // start's cap) takes this listing's road with words of its own (i18n rows: zh / ja); it is registered in full once its read lands
+  const FILES_PENDING_STOP = i18nKey('“{name}” was stopped here while its files were still being read — if it ran on another machine, its side there may still be running.');
+  const FILES_PENDING_ACT = i18nKey('“{name}”: its files are still being read — this change is refused until it opens. Stop ends the conversation.');
+  const sayUnreadStop = (s) => { const nm = s._metaUnread.sock, k = s._metaUnread.why === 'files' ? FILES_PENDING_STOP : META_UNREAD_STOP; try { ctx.serverNotice?.(`meta-unread-stop:${nm}`, k.replace('{name}', nm), { level: 2, i18n: { key: k, params: { name: nm } } }); } catch { } };   // r3245 (1) / r3749: a LISTED conversation whose record could not be read — its Stop alone names its socket (its process ended) and its record (the removal remembered for its read), and tells the person what may still run elsewhere
   const META_UNREAD_ACT = i18nKey('“{name}”: its record could not be read — this change is refused, because it would be lost at the next start. Stop ends the conversation.');   // r3920: the words the asking page shows for a refused act (zh / ja rows)
   const META_UNREAD_PASSES = new Set(['attach', 'kill', 'view-close', 'resize', 'size-override']);   // r3749: what a listed unread conversation takes (the attach refuses by name itself) — ws message types, not a signal's argv (listed so the pid census never reads one as an argv)
   const endSessionBody = async (data, { reply, actBy, endTree = false } = {}) => {
@@ -1035,9 +1039,9 @@ function registerWsHandler(wss, ctx) {
       const id = data && (typeof data.sessionId === 'string' ? data.sessionId : typeof data.webuiId === 'string' ? data.webuiId : null);   // (r3920: a rename names its row by webuiId)
       const s = id && activeSessions ? activeSessions.get(id) : null;
       if (!s || !s._metaUnread || META_UNREAD_PASSES.has(data.type)) return false;
-      const nm = s._metaUnread.sock;
-      try { ws.send(JSON.stringify({ type: 'error', sessionId: id, reqId: data.reqId, code: 'session-meta-unread', message: `${nm}: its record could not be read — ${String(data.type).slice(0, 40)} is refused (it would change memory only); Stop ends it` })); } catch { }
-      try { ws.send(JSON.stringify({ type: 'server-notice', key: `meta-unread-act:${nm}:${Date.now()}`, text: META_UNREAD_ACT.replace('{name}', nm), level: 2, i18n: { key: META_UNREAD_ACT, params: { name: nm } } })); } catch { }   // r3920: the asking page SHOWS it (a bare error has no page handler)
+      const nm = s._metaUnread.sock, files = s._metaUnread.why === 'files', ACT = files ? FILES_PENDING_ACT : META_UNREAD_ACT;
+      try { ws.send(JSON.stringify({ type: 'error', sessionId: id, reqId: data.reqId, code: 'session-meta-unread', message: `${nm}: ${files ? 'its files are still being read' : 'its record could not be read'} — ${String(data.type).slice(0, 40)} is refused (it would change memory only); Stop ends it` })); } catch { }
+      try { ws.send(JSON.stringify({ type: 'server-notice', key: `meta-unread-act:${nm}:${Date.now()}`, text: ACT.replace('{name}', nm), level: 2, i18n: { key: ACT, params: { name: nm } } })); } catch { }   // r3920: the asking page SHOWS it (a bare error has no page handler)
       return true;
     }
     async function handleMessage(data) {
@@ -1873,7 +1877,7 @@ function registerWsHandler(wss, ctx) {
           }
           if (attachId != null && ws.__attachLatest && ws.__attachLatest.get(data.sessionId) > attachId) break;   // r4686: a newer attach of this session on this socket owns it
           const session = activeSessions.get(data.sessionId);   // read AFTER the warm: one that ended meanwhile is gone
-          if (session && session._metaUnread) { ws.send(JSON.stringify({ type: 'error', sessionId: data.sessionId, code: 'session-meta-unread', message: `${session._metaUnread.sock}: its record could not be read when the hub started — it keeps running and is not opened here; it opens after the next start once its record reads (Stop ends it)` })); break; }   // r3245 (1): refused BY NAME, never attached
+          if (session && session._metaUnread) { ws.send(JSON.stringify({ type: 'error', sessionId: data.sessionId, code: 'session-meta-unread', message: `${session._metaUnread.sock}: ${session._metaUnread.why === 'files' ? 'its files are still being read (it opens by itself once they are read)' : 'its record could not be read when the hub started'} — it keeps running and is not opened here; it opens after the next start once its record reads (Stop ends it)` })); break; }   // r3245 (1): refused BY NAME, never attached
           if (session) {
             // `caps` (perf lane chunk D): what this client can answer — `op-seq` =
             // it reads `seq`, resumes by `sinceSeq` and re-attaches on `lagged`.

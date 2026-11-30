@@ -128,14 +128,16 @@ const overlapScene = async (W) => {
   const g1 = st.gate; st.gate = deferred(); st.entered = deferred(); g1.open();
   await within(st.entered.p, 1000);   // pass 1 landed, the next pass reads (a pass-per-call copy reads no more: bounded)
   const firstSwap = set.has(2) && !set.has(999) && s1._childPid === 2;
+  const at = {};
+  for (const [k, p] of [['p1', p1], ['p2', p2], ['p3', p3], ['p4', p4]]) p.then(() => { if (at[k] === undefined) at[k] = pass.passes(); });
   st.gate.open();
-  await within(p1, 5000);
-  return { whole, same, firstSwap, passes: pass.passes(), most: st.most, last: set.has(5) && s1._childPid === 5, pass, set };
+  await within(Promise.all([p1, p2, p3, p4]), 5000);
+  return { whole, same, at, firstSwap, passes: pass.passes(), most: st.most, last: set.has(5) && s1._childPid === 5, pass, set };
 };
 {
   const r = await overlapScene(WP);
   ok(r.whole, 'during a pass the set stays WHOLE (the swap is one turn at the pass\'s end; the release cleared and refilled it in one turn)');
-  ok(r.same, 'calls during a pass are answered by the same promise');
+  ok(!!r.at && r.at.p1 === 1 && r.at.p2 === 2 && r.at.p3 === 2 && r.at.p4 === 2, `each call is answered by the pass that answers IT (unit 2 of (g), r6494's said): the first by pass ${r.at && r.at.p1}, the three asked during it by pass ${r.at && r.at.p2}`, r.at);
   ok(r.firstSwap, 'pass 1 swapped in what it read (the same Set object, its child stamped)');
   ok(r.passes === 2 && r.most === 1 && r.last, `three calls during a pass ask EXACTLY ONE more (passes ${r.passes}), never two at once (most reads at once ${r.most}); the promise settled after the pass that began after the calls (it reads the changed file)`);
   const answer = await Promise.race([r.pass.settled().then(() => 'now'), new Promise((res) => setImmediate(() => res('later')))]);
@@ -326,7 +328,7 @@ for (const [c, n, d] of later) ok(c, n, d);
   ok(/await require\('\.\.\/server\/webui-pids\.js'\)\.settled\(\);\s*\n\s*const active = \[\];/.test(sw), 'the sessions sweep (it calls a running claude «external» when its pid is not in the set) awaits the pass before it reads the set and the child pids');
   ok((li.match(/writeSettled\(/g) || []).length >= 4 && /require\('\.\/webui-pids\.js'\)\.settled\(\)/.test(li), 'the person\'s index writes (the boot\'s, a note\'s, the heartbeat\'s) await the pass: no row\'s child older than the release\'s');
   ok(/if \(!pid && require\('\.\/webui-pids\.js'\)\.pending\(\)\) \{ await require\('\.\/webui-pids\.js'\)\.settled\(\);/.test(cf), 'memOf awaits a child the pass is still reading (never «no process» for it)');
-  ok(/const pidsLanded = Promise\.resolve\(refreshWebuiPids\(\)\)/.test(br) && (br.match(/setTimeout\(\(\) => pidsLanded\.then\(/g) || []).length === 2, 'the restore\'s finish starts the pass and BOTH its later readers (the billing backfill, the environment check) await it');
+  ok(/const pidsLanded = typeof seedWebuiPids === 'function' && seeds\.length \? Promise\.resolve\(seedWebuiPids\(seeds\.splice\(0\)\)\)\.catch\(\(\) => \{ \}\) : Promise\.resolve\(refreshWebuiPids\(\)\)/.test(br) && (br.match(/setTimeout\(\(\) => pidsLanded\.then\(/g) || []).length === 2, 'the restore\'s finish seeds the pids from the reads in hand (unit 2 of (g); else it asks the pass) and BOTH its later readers (the billing backfill, the environment check) await that');
   ok(/ad\.config\.pidsPending = \(\) => webuiPidsPass\.pending\(\); ad\.config\.pidsSettled = \(\) => webuiPidsPass\.settled\(\);/.test(srv) && !/fs\.readFileSync\(metaPath/.test(srv.slice(srv.indexOf('const webuiPids = new Set();'), srv.indexOf('const webuiPids = new Set();') + 3000)), 'the hub hands the claude adapter the pass\'s wait, and server.js reads no side file for the set');
 }
 

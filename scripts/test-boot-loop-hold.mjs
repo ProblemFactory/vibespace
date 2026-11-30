@@ -400,10 +400,10 @@ console.log('⑥ RED control: the pre-fix pair (runChild settles only in its cal
   const tlsF = path.join(wt, 'src/server/tls.js'), brF = path.join(wt, 'src/server/boot-restore.js');
   const tlsReal = fs.readFileSync(tlsF, 'utf8'), brReal = fs.readFileSync(brF, 'utf8');
   const rcA = tlsReal.indexOf('function runChild('), rcB = tlsReal.indexOf('\n}\n', rcA) + 3;
-  const RACE = 'await Promise.race([Promise.all([drain(), drain(), drain(), drain()]), new Promise((r) => { cap = setTimeout(() => { out.capped = true; r(); }, capMs); })]);';
-  check('control setup: the copy cuts runChild\'s answering timer and the cap\'s race', rcA > 0 && verdictOf(brReal.includes(RACE)));
+  const RACE = 'await Promise.race([Promise.all([drain(), drain(), drain(), drain(), readsDone]), new Promise((r) => { cap = setTimeout(() => { out.capped = true; r(); }, capMs); })]);';   // unit 2 of (g): the restore's reads before listen ride the same race
+  check('control setup: the copy cuts runChild\'s answering timer and the cap\'s race', rcA > 0 && brReal.includes(RACE));
   fs.writeFileSync(tlsF, tlsReal.slice(0, rcA) + OLD_RUN_CHILD + tlsReal.slice(rcB));
-  fs.writeFileSync(brF, brReal.replace(RACE, 'await Promise.all([drain(), drain(), drain(), drain()]);'));
+  fs.writeFileSync(brF, brReal.replace(RACE, 'await Promise.all([drain(), drain(), drain(), drain(), readsDone]);'));
   fs.writeFileSync(HELD, 'hang');
   boot('held-control', heldEnv, false);
   const t4 = Date.now();

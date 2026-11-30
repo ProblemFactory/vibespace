@@ -602,6 +602,10 @@ export default {
   "Drag windows to edges to snap | Use toolbar for layout presets | Toggle sidebar for sessions": "拖动窗口到边缘吸附 | 工具栏选择布局预设 | 侧栏管理会话",
   "Auto (system)": "自动（跟随系统）",
   "Backend": "后端",
+  "its files are still being read": "文件仍在读取", // lane hub-loop-stalls unit 2 of (g) (主开发 r6456): a survivor LISTED while its files are still read (a slow disk past the start's cap)
+  "This conversation keeps running. VibeSpace is still reading its files from the data folder, so it is not opened here yet; it opens by itself once its files are read. Stop ends it.": "这个对话仍在运行。VibeSpace 仍在从数据文件夹读取它的文件，所以这里还没有打开它；文件读完后会自动打开。「停止」会结束它。", // lane hub-loop-stalls unit 2 of (g) (主开发 r6456): a survivor LISTED while its files are still read (a slow disk past the start's cap)
+  "“{name}” was stopped here while its files were still being read — if it ran on another machine, its side there may still be running.": "“{name}”在它的文件仍在读取时已在这里停止——如果它在另一台机器上运行，那边可能仍在运行。", // lane hub-loop-stalls unit 2 of (g) (主开发 r6456): a survivor LISTED while its files are still read (a slow disk past the start's cap)
+  "“{name}”: its files are still being read — this change is refused until it opens. Stop ends the conversation.": "“{name}”：它的文件仍在读取——在它打开之前，这个更改被拒绝。「停止」会结束这个对话。", // lane hub-loop-stalls unit 2 of (g) (主开发 r6456): a survivor LISTED while its files are still read (a slow disk past the start's cap)
   "its record could not be read": "记录无法读取", // r3749: the session record's words (a listed unread conversation, an owed change)
   "This conversation keeps running, but its record could not be read when VibeSpace started, so it is not opened here. It opens after the next start once its record reads. Stop ends it.": "这个对话仍在运行，但 VibeSpace 启动时它的记录无法读取，所以这里不打开它。下次启动、记录能读取后才会打开。「停止」会结束它。", // r3749: the session record's words (a listed unread conversation, an owed change)
   "“{name}” was stopped here, but its record could not be read — if it ran on another machine, its side there may still be running.": "“{name}”已在这里停止，但它的记录无法读取——如果它在另一台机器上运行，那边可能仍在运行。", // r3749: the session record's words (a listed unread conversation, an owed change)

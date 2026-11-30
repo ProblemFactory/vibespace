@@ -50,7 +50,8 @@ let current = null;   // the hub's one pass (create) — the module's settled() 
 
 /** → { refresh, settled, pending, passes } over the hub's live sessions and its one set. */
 function create({ activeSessions, buffersDir, set, readChildPids = () => [], identityFromToken = null, fsp = fs.promises, readMs = READ_MS, log = console } = {}) {
-  let held = new Map(), inFlight = null, again = false, passes = 0;
+  let held = new Map(), inFlight = null, again = false, passes = 0, asked = 0, answered = 0;
+  const waiters = [];   // unit 2 of (g) (r6494's said): { want, r } — a caller waits for the pass that answers ITS call, never every pass queued after it
   const lateSaid = new Set(), out = new Map();   // out: id → its read still out (raced again, never asked twice)
   const idOf = identityFromToken || ((pid, start, boot) => require('../proc-identity').identityFromToken(pid, start, boot));
   const readOne = (id) => {
@@ -65,20 +66,24 @@ function create({ activeSessions, buffersDir, set, readChildPids = () => [], ide
     const late = new Promise((res) => { t = setTimeout(() => res({ late: true }), readMs); if (t && t.unref) t.unref(); });
     return Promise.race([read, late]).finally(() => clearTimeout(t));
   };
-  async function onePass() {
-    const live = [...activeSessions];
-    const reads = new Map();
-    await Promise.all(live.map(async ([id]) => { reads.set(id, await readOne(id)); }));
-    const folded = foldPass(live, reads, held, (p) => { try { return readChildPids(p) || []; } catch { return []; } });   // never named «out»: that is the reads still out
-    held = folded.held;
-    set.clear();
-    for (const p of folded.pids) set.add(p);   // THE SWAP: one turn, the same Set object
+  const childrenOf = (p) => { try { return readChildPids(p) || []; } catch { return []; } };
+  const stamp = (live, facts) => {
     for (const [id, s] of live) {
-      const f = folded.facts.get(id);
+      const f = facts.get(id);
       if (!f || !s || activeSessions.get(id) !== s) continue;   // replaced or gone while the pass read: a later pass reads the new one
       s._childPid = f.childPid;
       s._childIdentity = f.childStart ? idOf(f.childPid, f.childStart, f.childBoot) : null;   // its birth (B-5ee1); null = a legacy wrapper's record
     }
+  };
+  async function onePass() {
+    const live = [...activeSessions];
+    const reads = new Map();
+    await Promise.all(live.map(async ([id]) => { reads.set(id, await readOne(id)); }));
+    const folded = foldPass(live, reads, held, childrenOf);   // never named «out»: that is the reads still out
+    held = folded.held;
+    set.clear();
+    for (const p of folded.pids) set.add(p);   // THE SWAP: one turn, the same Set object
+    stamp(live, folded.facts);
     for (const [id, r] of reads) {
       if (r && r.late && !lateSaid.has(id)) { lateSaid.add(id); try { log.warn(`[webui-pids] ${id}: its side file was not read within ${readMs} ms — the set keeps what its last read named`); } catch { } }
       else if (r && !r.late) lateSaid.delete(id);
@@ -88,13 +93,38 @@ function create({ activeSessions, buffersDir, set, readChildPids = () => [], ide
     for (const id of [...out.keys()]) if (!liveIds.has(id)) out.delete(id);
     passes++;
   }
+  const wake = () => { for (let i = waiters.length - 1; i >= 0; i--) if (waiters[i].want <= answered) { const w = waiters[i]; waiters.splice(i, 1); w.r(); } };
   async function run() {
-    try { while (again) { again = false; try { await onePass(); } catch (e) { try { log.warn(`[webui-pids] a pass failed: ${(e && e.message) || e}`); } catch { } } } }
-    finally { inFlight = null; }
+    try {
+      while (again) {
+        again = false;
+        const covers = asked;   // this pass answers every call made before it began
+        try { await onePass(); } catch (e) { try { log.warn(`[webui-pids] a pass failed: ${(e && e.message) || e}`); } catch { } }
+        answered = covers; wake();
+      }
+    } finally { inFlight = null; wake(); }
   }
-  /** a pass now — or, during one, ONE more after it; → the promise of the pass that answers this call */
-  function refresh() { again = true; if (!inFlight) inFlight = run(); return inFlight; }
-  const self = { refresh, settled: () => inFlight || Promise.resolve(), pending: () => !!inFlight, passes: () => passes, state: () => ({ said: lateSaid.size, out: out.size }) };
+  /** unit 2 of (g): the pass that answers every call made up to now (none asked or all answered: at once) — under a storm of calls a
+   *  reader waits for the passes asked BEFORE it, never for those asked after it (r6494's said) */
+  const settledFor = (want) => (answered >= want ? Promise.resolve() : new Promise((r) => waiters.push({ want, r })));
+  /** a pass now — or, during one, ONE more after it; → the promise of the pass that answers THIS call */
+  function refresh() { asked++; again = true; if (!inFlight) inFlight = run(); return settledFor(asked); }
+  /** unit 2 of (g) (r6456 (3), r6494's said): FACTS ALREADY IN HAND — a read another made (the restore's registration, before listen):
+   *  [[id, session, side-file record | null]] folded into the set NOW, with no read; a session not live under that id is skipped; the
+   *  children read in this one turn (procfs), as a pass's fold */
+  function seed(entries) {
+    const live = (Array.isArray(entries) ? entries : []).filter(([id, s]) => s && activeSessions.get(id) === s);
+    if (!live.length) return 0;
+    const reads = new Map(live.map(([id, , meta]) => [id, meta && typeof meta === 'object' ? { meta } : { unread: 'not read' }]));
+    const seeded = foldPass(live.map(([id, s]) => [id, s]), reads, held, childrenOf);
+    for (const [id, pids] of seeded.held) held.set(id, pids);
+    for (const id of [...held.keys()]) if (!activeSessions.has(id)) held.delete(id);
+    set.clear();
+    for (const pids of held.values()) for (const p of pids) set.add(p);   // the swap, as a pass's: one turn, the same Set
+    stamp(live, seeded.facts);
+    return live.length;
+  }
+  const self = { refresh, seed, settled: () => settledFor(asked), pending: () => !!inFlight, passes: () => passes, state: () => ({ said: lateSaid.size, out: out.size }) };
   current = self;
   return self;
 }

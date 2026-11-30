@@ -422,8 +422,13 @@ WD.section('⑧');
     const HIST = path.join(BUF, id + '.buf');
     const skipped = async (BRmod) => {
       const rf0 = fs.readFileSync, h0 = rf0.call(fs, HIST); let done = false;
-      fs.readFileSync = function (p, ...a) { const r = rf0.call(this, p, ...a); if (!done && String(p) === HIST) { done = true; fs.writeFileSync(HIST, h0.subarray(0, h0.indexOf(10) + 1)); } return r; };   // a whole rewrite that no longer holds the read's end (its guard): the catch-up skips
-      try { return await reopen(BRmod); } finally { fs.readFileSync = rf0; fs.writeFileSync(HIST, h0); }
+      const rewrite = (p) => { if (!done && String(p) === HIST) { done = true; fs.writeFileSync(HIST, h0.subarray(0, h0.indexOf(10) + 1)); } };   // a whole rewrite that no longer holds the read's end (its guard): the catch-up skips
+      // placed right after THE READ, whichever road it takes: the release's readFileSync, or (lane hub-loop-stalls unit 2 of (g), r6456)
+      // the re-open's read off the loop by fs.promises (wrapperReadOffLoop) — the first read of the history file, then the rewrite
+      const pr0 = fs.promises.readFile;
+      fs.readFileSync = function (p, ...a) { const r = rf0.call(this, p, ...a); rewrite(p); return r; };
+      fs.promises.readFile = async function (p, ...a) { const r = await pr0.call(this, p, ...a); rewrite(p); return r; };
+      try { return await reopen(BRmod); } finally { fs.readFileSync = rf0; fs.promises.readFile = pr0; fs.writeFileSync(HIST, h0); }
     };
     const SK = await skipped(require(path.join(ROOT, BR_REL)));
     ok(SK.opened.length === 1 && typeof SK.opened[0].offset === 'number' && SK.warned.some((x) => x.includes('is not caught up') && x.includes('nothing would join an attach at its end')), `a catch-up NOT CAUGHT UP (the history file rewritten between the read and the catch-up): the release's numeric offset (${SK.opened[0] && SK.opened[0].offset}) — SAID`, { opened: SK.opened, warned: SK.warned });

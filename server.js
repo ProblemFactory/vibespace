@@ -427,6 +427,7 @@ const { migrateLegacyHomeProjects, restoreSessions, restoreAgentdPipeSessions,
   deleteSessionMeta, broadcastToSession,
   broadcastActiveSessions: (...a) => broadcastActiveSessions(...a),
   refreshWebuiPids: (...a) => refreshWebuiPids(...a),
+  seedWebuiPids: (...a) => webuiPidsPass.seed(...a),   // unit 2 of (g): the restore's reads in hand fold into the pid set (no second read)
   getHosts: () => { try { return hosts; } catch { return null; } },
   getDialBridge: () => { try { return dialBridge; } catch { return null; } }, getExitProxy: () => { try { return exitProxy; } catch { return null; } }, note: (line) => bootTrace.note(line), step: (name, fn) => bootTrace.step(name, fn), // B-cd4b unit 3: the later registration batches named in the boot trace · B-92a4: the re-probe un-adopts through the exit proxy's onSessionEnd; its lines ride the boot trace (⚙ Diagnostics)
   agentEnv: (...a) => require('./src/ws-handler').agentEnv(...a), // lane spawn-env-debts: the remote chat re-adopt's transport env (as ws-create's r6Env)

@@ -150,7 +150,7 @@ function create({ rootDir, PORT, BUFFERS_DIR, META_DIR, SOCKETS_DIR, DTACH_CMD,
   NODE_CMD, CHAT_WRAPPER, activeSessions, sessionCounterRef,
   attachToDtach, setupSessionPty, readSessionMeta, writeSessionMeta,
   deleteSessionMeta, broadcastToSession, broadcastActiveSessions,
-  refreshWebuiPids, getHosts, getDialBridge, getExitProxy = () => null, note = () => { }, step = (name, fn) => fn(), agentEnv, retireWaitMs = 5000 }) {   // retireWaitMs: the duplicate retire's bound for the kernel's word (B-b2d3 step 2; a suite's seam)
+  refreshWebuiPids, seedWebuiPids = null, getHosts, getDialBridge, getExitProxy = () => null, note = () => { }, step = (name, fn) => fn(), agentEnv, retireWaitMs = 5000 }) {   // retireWaitMs: the duplicate retire's bound for the kernel's word (B-b2d3 step 2; a suite's seam)
   const hosts = mk(getHosts);
   const dialBridge = mk(getDialBridge);
   const exitProxyRef = mk(getExitProxy); // B-92a4: a session the re-probe un-adopts ends its exit pairs + waiting asks like any ended one
@@ -399,17 +399,43 @@ const starterP = (bin, args, ms) => {
 // all but the first two as «nobody owns it» and a LIVE socket could be retired
 const noAnswer = (r) => !(r.code === 0 || r.code === 1);
 const ownedP = async (sp, rung2, ask = () => { }, own = new Set(), run = runChildP) => { ask('fuser'); const r = await run('fuser', [sp], 2000); if (r.code === 0) return r.out.trim().length > 0; if (!rung2) return noAnswer(r) ? null : false; ask('pgrep'); const g = await run('pgrep', ['-f', sp], 2000); return noAnswer(g) ? null : g.code === 0 && g.out.split('\n').some((x) => x.trim() && !own.has(Number(x))); };
+/** unit 2 of (g): ONE survivor's read, asked (by the start's drains, or at once with `now`) → { start, landed, R } — `R` the fold once it
+ *  landed (a read that failed folds as unread files, as the release's catch), `landed` resolves then; the read keyed by the record's id
+ *  (none recorded: the socket's name — the files are found by the dtach master's argv, as the release's minted id found them) */
+function askedRead(m, sockFile, now) {
+  const d = { R: null, landed: null, start: null };
+  let open = null;
+  d.landed = new Promise((r) => { open = r; });
+  d.start = () => wrapperReadOffLoop((m && m.webuiSessionId) || sockFile, m || {}, path.join(SOCKETS_DIR, sockFile))
+    .then((R) => { d.R = R; }, () => { d.R = wrapperReadFold(m || {}, { buf: null, sidecar: null }, null, null); }).finally(() => open());
+  if (now) d.start();
+  return d;
+}
 let probed = null, probing = null;
 function probeSockets() {
   if (probing) return probing;
   const capMs = Number(process.env.VIBESPACE_PROBE_CAP_MS) || PROBE_CAP_MS;
-  const out = { alive: new Map(), remoteAlive: new Map(), programs: new Map(), unanswered: new Map(), capMs, capped: false };
+  const out = { alive: new Map(), remoteAlive: new Map(), programs: new Map(), unanswered: new Map(), reads: new Map(), capMs, capped: false };
   const asking = new Map(); // sockFile → the question in flight
   let closed = false; // the cap (or the end): a late answer writes nothing, a queued question is never asked
   probing = (async () => {
     let sockets = []; try { sockets = fs.readdirSync(SOCKETS_DIR).filter(f => f.startsWith('cw-')); } catch { }
-    const metas = [];
-    for (const sockFile of sockets) { let m; try { m = readSessionMeta(sockFile); } catch { continue; } if (ownsItsId(m)) metas.push({ sockFile, m }); }
+    const metas = [], records = [];
+    for (const sockFile of sockets) { let m; try { m = readSessionMeta(sockFile); } catch { continue; } records.push({ sockFile, m }); if (ownsItsId(m)) metas.push({ sockFile, m }); }
+    // lane hub-loop-stalls, unit 2 of (g) (主开发 r6456): THE RESTORE's OWN READS BEFORE LISTEN, OFF THE LOOP — each survivor's wrapper
+    // files (whose record reads) by fs.promises, FOUR AT A TIME beside the probes, each folded as it lands (out.reads: sockFile → its
+    // read: `R` once landed, `landed` its promise). The registration takes them in hand and reads nothing; a read still out at the cap
+    // goes on (never asked on the loop) and its survivor is LISTED until it lands (restoreSessions). Measured first (the boot suite's
+    // clock, a side file placed slow as a FIFO): the registration's readFileSync held the restore's turn for the whole read
+    const readQ = [];
+    for (const { sockFile, m } of records) {
+      if (require('./session-meta-verdict.js').isUnread(m)) continue;   // listed as unread at the registration (r3245): nothing to read
+      const d = askedRead(m, sockFile, false);
+      out.reads.set(sockFile, d);
+      readQ.push(d.start);
+    }
+    const readDrain = async () => { for (let a; (a = readQ.shift());) { try { await a(); } catch { } } };   // never stopped by the cap: a read still out lands later
+    const readsDone = Promise.all([readDrain(), readDrain(), readDrain(), readDrain()]);
     const answer = (map, key, v) => { if (!closed) map.set(key, v); };
     const asks = sockets.map((sockFile) => async () => answer(out.alive, sockFile, await ownedP(path.join(SOCKETS_DIR, sockFile), true, (q) => { if (closed) throw new Error('past the cap'); asking.set(sockFile, q); })));
     for (const { sockFile, m } of metas) if (m.host) asks.push(async () => answer(out.remoteAlive, sockFile, await ownedP(path.join(SOCKETS_DIR, sockFile), false)));
@@ -418,7 +444,7 @@ function probeSockets() {
     for (const g of pairs.values()) if (g.length > 1) for (const { sockFile, m } of g) asks.unshift(async () => answer(out.programs, sockFile, await programOf(m.webuiSessionId, path.join(SOCKETS_DIR, sockFile))));
     const drain = async () => { for (let a; !closed && (a = asks.shift());) { try { await a(); } catch { } } };
     let cap = null;
-    await Promise.race([Promise.all([drain(), drain(), drain(), drain()]), new Promise((r) => { cap = setTimeout(() => { out.capped = true; r(); }, capMs); })]);
+    await Promise.race([Promise.all([drain(), drain(), drain(), drain(), readsDone]), new Promise((r) => { cap = setTimeout(() => { out.capped = true; r(); }, capMs); })]);
     clearTimeout(cap); closed = true;
     for (const sockFile of sockets) if (out.alive.get(sockFile) == null) out.unanswered.set(sockFile, asking.get(sockFile) || 'not asked');
     for (const g of pairs.values()) if (g.length > 1) for (const { sockFile } of g) if (!out.programs.has(sockFile) && !out.unanswered.has(sockFile)) out.unanswered.set(sockFile, 'program');   // not read by the cap: unknown (kept)
@@ -1030,6 +1056,26 @@ function drainSurvivorAttaches(queue, { tRestore, tBuilt, regTurns = null }) {
  *  answers). The transport is a parameter: a dtach survivor names its socket (its master's argv finds files moved elsewhere), a
  *  pipe session none. A fresh call a survivor: nothing of one survivor's read reaches the next. → the facts, by the restore's names */
 function wrapperReadAtRestore(id, meta, sockPath) {
+  const wrapperFiles = require('./wrapper-files.js').resolveWrapperFiles(BUFFERS_DIR, id, sockPath);
+  restoredSidecars.set(id, wrapperFiles.sidecar); // the lock capture's pid witness (the wrapper's own pid)
+  let sidecarText = null, raw = null;
+  try { sidecarText = fs.readFileSync(wrapperFiles.sidecar, 'utf-8'); } catch {}
+  try { raw = fs.readFileSync(wrapperFiles.buf); } catch {}
+  return wrapperReadFold(meta, wrapperFiles, sidecarText, raw);
+}
+/** lane hub-loop-stalls, unit 2 of (g) (主开发 r6456): THE SAME READ, OFF THE LOOP — the files resolved (r6050's resolveWrapperFilesAsync:
+ *  the expected side file, else the dtach master's argv by /proc), the side file and the history file read by fs.promises, in the
+ *  release's order, and FOLDED AS IT LANDS: what is kept is the fold (the facts, the text the session keeps as its buffer, the read's
+ *  small end), never the raw bytes — a read in flight holds one file's bytes, as the release's held one at a time */
+async function wrapperReadOffLoop(id, meta, sockPath) {
+  const wrapperFiles = await require('./wrapper-files.js').resolveWrapperFilesAsync(BUFFERS_DIR, id, sockPath);
+  let sidecarText = null, raw = null;
+  try { sidecarText = await fs.promises.readFile(wrapperFiles.sidecar, 'utf-8'); } catch {}
+  try { raw = await fs.promises.readFile(wrapperFiles.buf); } catch {}
+  return wrapperReadFold(meta, wrapperFiles, sidecarText, raw);
+}
+/** PURE over the bytes a read got (a side file's text or null, a history file's bytes or null) → the facts, by the restore's names */
+function wrapperReadFold(meta, wrapperFiles, sidecarText, raw) {
   // Detect mode and streaming state from wrapper metadata
   let sessionMode = meta.mode || 'terminal';
   let wrapperStreaming = false;
@@ -1040,10 +1086,8 @@ function wrapperReadAtRestore(id, meta, sockPath) {
   let wrapperObs = null; // lane conversation-facts: the wrapper's sidecar as read (its observations + its pid), judged at adoption
   let wrapperHeld = null;
   let wrapperTodos = null;   // unit 3's follow (r1050): block-scoped — a sidecar with no todos shows none, never the PREVIOUS survivor's (a `var` carried it)
-  const wrapperFiles = require('./wrapper-files.js').resolveWrapperFiles(BUFFERS_DIR, id, sockPath);
-  restoredSidecars.set(id, wrapperFiles.sidecar); // the lock capture's pid witness (the wrapper's own pid)
   try {
-    const wrapperMeta = JSON.parse(fs.readFileSync(wrapperFiles.sidecar, 'utf-8'));
+    const wrapperMeta = JSON.parse(sidecarText);   // none read (null) throws here: the release's unreadable side file
     if (wrapperMeta.mode === 'chat') sessionMode = 'chat';
     if (wrapperMeta.streaming != null) wrapperStreaming = !!wrapperMeta.streaming;
     wrapperObs = wrapperMeta;
@@ -1078,7 +1122,7 @@ function wrapperReadAtRestore(id, meta, sockPath) {
 
   let savedBuffer = '', restoreBuf = null;
   // B-cd4b (round wzvgb5033): where this read ENDS — the attach that follows in a later batch catches up from it (restoreCatchUp)
-  try { const raw = fs.readFileSync(wrapperFiles.buf); savedBuffer = raw.toString('utf-8'); restoreBuf = restoreBufOf(wrapperFiles.buf, raw); } catch {}
+  if (raw) { try { savedBuffer = raw.toString('utf-8'); restoreBuf = restoreBufOf(wrapperFiles.buf, raw); } catch { savedBuffer = ''; restoreBuf = null; } }
   // B-cd4b (the wrapper's hold): a wrapper that writes every said line before saying it answers a FENCE — its attach then reads what
   // it said between the catch-up and the connect (session-stdout setupSessionPty `fence`); an older wrapper is attached as before
   if (restoreBuf && wrapperObs && wrapperObs.caps && wrapperObs.caps.fence === SJ.FENCE_VERSION) restoreBuf.fence = true;
@@ -1214,8 +1258,9 @@ function restoreSessions() {
   // those 3 s timers are armed inside the attach loop, BEFORE finish() arms the backfill's, so they fire first, and the consumer's
   // cut (750 K → 500 K) can leave the buffer without the ring's last init. Nothing fed after the attach reaches this map
   const billingRead = new Map();   // session → the LAST `apiKeySource` of the ring this restore read for it
-  function* registerEach() {   // B-cd4b unit 3: ONE survivor a step — the batches below take REGISTER_BATCH of them a turn
-  for (const sockFile of sockets) {
+  const seeds = [];   // unit 2 of (g): [id, session, its side file's record] of each survivor registered from a read in hand
+  function* registerEach(list = sockets, queue = attachQueue) {   // B-cd4b unit 3: ONE survivor a step — the batches below take REGISTER_BATCH of them a turn (unit 2 of (g): a late survivor its own list and queue)
+  for (const sockFile of list) {
     const socketPath = path.join(SOCKETS_DIR, sockFile);
     try { fs.statSync(socketPath); } catch { continue; }
 
@@ -1251,7 +1296,14 @@ function restoreSessions() {
     else if (retireSockets.has(sockFile)) { retireDuplicate(sockFile, socketPath, id, meta.claudeSessionId, undefined, null, !meta.host); yield; continue; }   // B-b2d3 step 2: its own ordered road (L1, L2), not awaited by the restore   // counted, as a dead socket's retire
 
     // B-5a4d (lane bl-keys-misc): the wrapper's ONE read at a restore (wrapperReadAtRestore, below) — the daemon pipe re-open takes the same
-    const R = wrapperReadAtRestore(id, meta, path.join(SOCKETS_DIR, sockFile));
+    // unit 2 of (g) (主开发 r6456): the read was made BEFORE LISTEN, off the loop (probeSockets' out.reads) — taken in hand here. One still
+    // out (a slow disk past the probes' cap) is never asked on the loop: the survivor is LISTED until ITS OWN read lands, then registered
+    // in a turn of its own (filesPending). Only a restore asked with no probe phase at all (no reads) reads as the release did
+    const asked = P.reads ? (P.reads.get(sockFile) || (() => { const d = askedRead(meta, sockFile, true); P.reads.set(sockFile, d); return d; })()) : null;
+    if (asked && !asked.R) { filesPending(sockFile, socketPath, meta, asked); yield; continue; }
+    const R = asked ? asked.R : wrapperReadAtRestore(id, meta, path.join(SOCKETS_DIR, sockFile));
+    if (asked) restoredSidecars.set(id, R.wrapperFiles.sidecar);   // the lock capture's pid witness (the wrapper's own pid), as the release's read set it
+    const seedOf = asked ? R.wrapperObs : undefined;   // unit 2 of (g): the read in hand also names the pids (the finish seeds them, no second read)
     const { sessionMode, wrapperStreaming, wrapperGoal, wrapperGoalStatus, wrapperGoalElapsed, wrapperGoalTokens, bareRemote, restoredRemote, wrapperAgentTasks, wrapperTodos, savedBuffer } = R;
 
     PinRecord.restorePin(path.dirname(META_DIR), meta, sockFile, pinAtBoot(sockFile));   // B-526c unit 2 (r1070): the record decides, written back into the meta
@@ -1328,12 +1380,44 @@ function restoreSessions() {
     session._taskRecords = (meta.taskRecords && typeof meta.taskRecords === 'object') ? meta.taskRecords : null; // 2.369.140: the live-only task records survive the restart
     session._artifacts = (meta.artifacts && typeof meta.artifacts === 'object') ? meta.artifacts : null; // lane artifacts-model: the deliverable rows (the user's saves live only here) survive the restart
     session._helperAskedAt = (meta.helperAskedAt && typeof meta.helperAskedAt === 'object') ? meta.helperAskedAt : null; // verify r3: each waiting helper ask's first-seen instant — the 60 s inbox clock survives the restart
-    attachQueue.push([id, socketPath, session]);   // B-cd4b: its pty attach in the bounded batches below (it is in the live set now)
+    queue.push([id, socketPath, session]);   // B-cd4b: its pty attach in the bounded batches below (it is in the live set now)
+    if (seedOf !== undefined) seeds.push([id, session, seedOf]);
     if (open.size) pendingProbes.set(sockFile, { id, session, socketPath, q: open });
 
     console.log(`  ✓ Reconnected: ${session.name} (${session.cwd})`);
     yield;
   }
+  }
+  // unit 2 of (g) (主开发 r6456): A SURVIVOR WHOSE READ IS STILL OUT — LISTED under its socket's name with its words (the record-unread
+  // road's listing, r3245 (1): never attached, every act but Stop refused by name, no sockName so no writer reaches its record; its
+  // reason `files`, the page's chip «its files are still being read»), NOTHING OF IT REMOVED. When ITS OWN read lands, it is registered
+  // in full in a turn of its own (the same registration, its own list and attach queue) — unless a person stopped it meanwhile
+  let backfilled = false;
+  function filesPending(sockFile, socketPath, meta, asked) {
+    const listed = sessionFromMeta({ name: meta.name || sockFile, cwd: meta.cwd }, { mode: 'terminal', pty: null, name: meta.name || sockFile, buffer: '', _remoteState: { state: 'files-reading', at: Date.now() } });
+    listed._metaUnread = { sock: sockFile, socketPath, why: 'files' }; listed._webuiId = sockFile;
+    activeSessions.set(sockFile, listed);
+    broadcastActiveSessions();   // the list's ONE notify point (test-architecture §104a): the listing enters the list
+    console.log(`  ⏳ ${sockFile}: its wrapper's files are still being read (past the probes' ${P.capMs || PROBE_CAP_MS} ms) — LISTED under its socket's name (never attached, nothing of it removed); registered when its own read lands`);
+    asked.landed.then(() => loopTurn(() => step('restore-late', () => lateRegister(sockFile, listed))));
+  }
+  function lateRegister(sockFile, listed) {
+    if (activeSessions.get(sockFile) !== listed) return;   // stopped (or replaced) while its files were read: nothing to register
+    try { exitProxyRef.onSessionEnd?.(listed, sockFile); } catch { }   // the LISTING's id leaves the live map (the exit path's rule: THE ONE re-judge told first); the survivor comes back under its own id
+    activeSessions.delete(sockFile);
+    const queue = [], it = registerEach([sockFile], queue);
+    while (!it.next().done) { }
+    const late = queue.length ? queue[0][2] : null;
+    if (queue.length) drainSurvivorAttaches(queue, { tRestore: performance.now(), tBuilt: performance.now(), regTurns: null });
+    if (late) {
+      // the start's billing backfill already ran: this survivor's source from its own read is written here (r1487's road, one session)
+      const src = billingRead.get(late);
+      if (backfilled && src && !late._apiKeySource) { late._apiKeySource = src; if (late.sockName) { try { writeSessionMeta(late.sockName, { ...(readSessionMeta(late.sockName) || {}), apiKeySource: src }); } catch { } } }
+      if (backfilled) billingRead.delete(late);
+      armRestoredCapture(late._webuiId, late);   // arming twice is a no-op
+      if (typeof seedWebuiPids === 'function' && seeds.length) seedWebuiPids(seeds.splice(0)); else refreshWebuiPids();   // its pids from its own read in hand
+    }
+    broadcastActiveSessions();
   }
   const finish = () => {   // B-cd4b unit 3: after the LAST registration batch (every survivor in the live set): the attaches, the said lines, the timers
   drainSurvivorAttaches(attachQueue, { tRestore, tBuilt: performance.now(), regTurns });
@@ -1349,7 +1433,9 @@ function restoreSessions() {
   // Populate webuiPids cache after all sessions are restored — lane hub-loop-stalls unit 1 of (g) (主开发 r6456): ONE PASS OFF THE LOOP
   // (src/server/webui-pids.js; the release read every survivor's side file again here, in the restore's own turn). Its two readers
   // below (the billing backfill's /proc probe, the 3 s environment check) await THIS pass: the child pid is there when they read
-  const pidsLanded = Promise.resolve(refreshWebuiPids()).catch(() => { });
+  // unit 2 of (g) (r6456 (3), r6494's said): every survivor's pids are IN HAND (the registration's read, made before listen) — SEEDED into
+  // the set now, no second read of any side file; only a restore that read on the loop (no probe phase) asks the pass
+  const pidsLanded = typeof seedWebuiPids === 'function' && seeds.length ? Promise.resolve(seedWebuiPids(seeds.splice(0))).catch(() => { }) : Promise.resolve(refreshWebuiPids()).catch(() => { });
 
   // Backfill billing identity for sessions restored WITHOUT a recorded
   // apiKeySource (spawned before tracking): chat sessions carry the init
@@ -1384,7 +1470,7 @@ function restoreSessions() {
         } catch { }
       }
     }
-    billingRead.clear();
+    billingRead.clear(); backfilled = true;
     if (changed) broadcastActiveSessions();
   }), 3000);
 
@@ -1537,7 +1623,9 @@ function restoreAgentdPipeSessions() {
       const atEnd = typeof dm.pipeAttachEnd === 'function' && await dm.pipeAttachEnd().catch(() => false);
       // r5757 (1): only a wrapper that answers a FENCE closes the window between this read and the daemon's attach at its end (every
       // line it says is in its file before it is said) — a wrapper that answers none keeps the release's road, said
-      const R = atEnd ? wrapperReadAtRestore(id, meta, null) : null;
+      // unit 2 of (g) (主开发 r6456): the pipe re-open's read OFF the loop too (the same fold); the order stays read, catch-up, open
+      const R = atEnd ? await wrapperReadOffLoop(id, meta, null) : null;
+      if (R) restoredSidecars.set(id, R.wrapperFiles.sidecar);   // the lock capture's pid witness, as the release's read set it
       // r5852 (3): THE OFFSET IS CHOSEN AFTER THE CATCH-UP IS KNOWN — the attach at the END only where the read, its catch-up (the SAME turn
       // as the attach below, as on the dtach road) and a FENCE join it; a catch-up skipped, or a wrapper with no fence, keeps the release's
       // numeric offset (never «end» with nothing to join it), said

@@ -145,8 +145,8 @@ try {
   // ── what waits starts first and runs beside the rest: the two controls (each must still be PENDING at its mark) and three probe passes ──
   const oldK = ignorer('old'), oldP = OLD.runChild('sh', oldK.args, 600), oldT0 = Date.now();
   const brSrc = fs.readFileSync(path.join(REPO, 'src/server/boot-restore.js'), 'utf8');
-  const RACE = /await Promise\.race\(\[Promise\.all\(\[drain\(\), drain\(\), drain\(\), drain\(\)\]\), new Promise\(\(r\) => \{ cap = setTimeout\(\(\) => \{ out\.capped = true; r\(\); \}, capMs\); \}\)\]\);/;
-  const NOCAP = require(M.write('src/server/boot-restore.js', editAnchor(brSrc, RACE, 'await Promise.all([drain(), drain(), drain(), drain()]);', "src/server/boot-restore.js"), 'no-cap'));
+  const RACE = /await Promise\.race\(\[Promise\.all\(\[drain\(\), drain\(\), drain\(\), drain\(\), readsDone\]\), new Promise\(\(r\) => \{ cap = setTimeout\(\(\) => \{ out\.capped = true; r\(\); \}, capMs\); \}\)\]\);/;   // unit 2 of (g): the reads ride the same race
+  const NOCAP = require(M.write('src/server/boot-restore.js', editAnchor(brSrc, RACE, 'await Promise.all([drain(), drain(), drain(), drain(), readsDone]);', "src/server/boot-restore.js"), 'no-cap'));
   const B = instance(NOCAP, dataDir('nocap')); for (let i = 31; i <= 42; i++) B.add(i);
   const bP = B.api.probeSockets(), bT0 = Date.now();
   const A = instance(BR, dataDir('cap')); for (let i = 1; i <= 12; i++) A.add(i);

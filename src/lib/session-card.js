@@ -414,6 +414,11 @@ export function renderSessionCard(s, { state, app, settings, expandedCardId, onE
       rchip.innerHTML = `<span class="chip-icon">${UI_ICONS.lock || ''}</span><span class="chip-text">${escHtml(tr('waiting for the vault to be unlocked'))}</span>`;
       rchip.dataset.tip = tr('This session waits for the vault — unlock it with the second password (Unlock… at the top of the page; For you names what is waiting on it); it reconnects by itself and nothing is lost.');
       rchip.addEventListener('click', (e) => { e.stopPropagation(); window.dispatchEvent(new CustomEvent('vs-vault-door')); });
+    } else if (s.remoteState === 'files-reading') {
+      // lane hub-loop-stalls unit 2 of (g) (主开发 r6456): a survivor LISTED while its files are still read (a slow disk past the start's
+      // cap) — the record-unread road's listing (never opened, Stop ends it), registered in full by itself once its read lands
+      rchip.innerHTML = `<span class="chip-icon">⟳</span><span class="chip-text">${escHtml(tr('its files are still being read'))}</span>`;
+      rchip.dataset.tip = tr('This conversation keeps running. VibeSpace is still reading its files from the data folder, so it is not opened here yet; it opens by itself once its files are read. Stop ends it.');
     } else if (s.remoteState === 'record-unread') {
       // r3245 (1): a live conversation whose record could not be read at the hub's start — LISTED by its socket's name, never opened
       // here (its attach is refused by name, its words saying why); Stop ends it (r3749: words of its own, the record's, not «status»)

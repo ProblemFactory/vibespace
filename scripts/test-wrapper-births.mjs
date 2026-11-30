@@ -260,8 +260,9 @@ try {
       return { X, o, w };
     };
     const boot = async (p, between = null, after = null) => { console.log = () => { }; try { await p.X.api.probeSockets(); if (between) await between(); p.X.api.restoreSessions(); if (after) after(); } finally { console.log = log0; } };
-    // a side file's reads from the Nth on answer `rec` (a string, or a function that throws): the probe's read is the first, the pair's
-    // decision on the re-probe's road the second, the retire's record read the third, its recheck (right before the first touch) the fourth
+    // a side file's reads from the Nth on answer `rec` (a string, or a function that throws): the probe's read and the restore's read
+    // BEFORE LISTEN (lane hub-loop-stalls unit 2 of (g), r6456: wrapperReadOffLoop, landed inside the probes) the first two, the pair's
+    // decision on the re-probe's road the third, the retire's record read the fourth, its recheck (right before the first touch) the fifth
     const reads = (side, from, rec, upto = Infinity) => { const n = { k: 0 }, rf0 = fs.promises.readFile; fs.promises.readFile = async (f, ...r) => { if (f === side && ++n.k >= from && n.k <= upto) return typeof rec === 'function' ? rec() : rec; return rf0.call(fs.promises, f, ...r); }; return () => { fs.promises.readFile = rf0; return n.k; }; };
     const childRec = (v) => ({ childPid: v.pid, childStart: birth(v.pid).start, childBoot: birth(v.pid).boot });
     const wrapRec = (v) => ({ pid: v.pid, pidStart: birth(v.pid).start, pidBoot: birth(v.pid).boot });
@@ -306,14 +307,14 @@ try {
     // (its record read and its recheck) ⇒ LEFT — nothing signalled, the card KEPT and judged again
     const sd = await session(), md = sd.m, dl = live();
     const d1 = pair(BR, { ...ended() }, { ...wrapRec(live()), ...childRec(live()) }); holders(d1.o.sock, [md.pid]);
-    const undo1 = reads(d1.o.side, 3, JSON.stringify({ mode: 'terminal', ...wrapRec(sd.w), ...childRec(dl) }));
+    const undo1 = reads(d1.o.side, 4, JSON.stringify({ mode: 'terminal', ...wrapRec(sd.w), ...childRec(dl) }));
     try { await boot(d1); await until(() => said(d1.o.sock).length > 0, 3000); } finally { undo1(); }
     ok(said(d1.o.sock).length === 1 && /no longer proven ended at the retire \(alive\)/.test(said(d1.o.sock)[0]) && termsTo(md.pid) === 0 && fs.existsSync(d1.o.sockPath) && d1.X.activeSessions.has(d1.o.id) && (d1.X.api.probePending().get(d1.o.sock) || []).includes('dedup'),
       'the decision READ AGAIN right before anything is touched: a program alive by then is LEFT — nothing signalled, its socket in place, its CARD KEPT and judged again, said once', { said: said(d1.o.sock), pending: [...d1.X.api.probePending()] });
     const NO_RECHECK = copy('    if (recheck) {', '    if (false) {', 'no-recheck');
     const sd2 = await session(), md2 = sd2.m, dl2 = live();
     const d2 = pair(NO_RECHECK, { ...ended() }, { ...wrapRec(live()), ...childRec(live()) }); holders(d2.o.sock, [md2.pid]);
-    const undo2 = reads(d2.o.side, 3, JSON.stringify({ mode: 'terminal', ...wrapRec(sd2.w), ...childRec(dl2) }));
+    const undo2 = reads(d2.o.side, 4, JSON.stringify({ mode: 'terminal', ...wrapRec(sd2.w), ...childRec(dl2) }));
     try { await boot(d2); await until(() => termsTo(md2.pid) > 0, 3000); } finally { undo2(); }
     ok(termsTo(md2.pid) === 1, 'RED: a retire that trusts the decision SIGTERMs the master of a program alive by then');
     // (e) FUSER'S EXIT 1 WITH WORDS (it could not see the file), its EXIT 2, AN UNREADABLE HOLDER'S BIRTH: each LEAVES
@@ -380,7 +381,7 @@ try {
     // (l) A RECORD THAT CANNOT BE READ AT THE RETIRE (EMFILE; a torn write reads the same): LEFT — no master signalled while a wrapper may be unseen
     const ml = master();
     const l1 = pair(BR, { ...ended() }, { ...wrapRec(live()), ...childRec(live()) });
-    const undoL = reads(l1.o.side, 3, () => { const e = new Error('EMFILE: too many open files'); e.code = 'EMFILE'; throw e; });
+    const undoL = reads(l1.o.side, 4, () => { const e = new Error('EMFILE: too many open files'); e.code = 'EMFILE'; throw e; });
     try { await boot(l1); await until(() => said(l1.o.sock).length > 0, 3000); } finally { undoL(); }
     ok(said(l1.o.sock).length === 1 && /its record could not be read \(EMFILE\)/.test(said(l1.o.sock)[0]) && termsTo(ml.pid) === 0 && l1.X.activeSessions.has(l1.o.id), 'a record that cannot be read at the retire (EMFILE): LEFT — no master signalled while a wrapper may be unseen, its card kept, said once', said(l1.o.sock));
     // (j2) THE SILENT EXIT DRIVEN THROUGH runChild's ROAD (the start-time retire of a REMOTE pair's older transport, L4): nobody — retired, the
@@ -406,7 +407,7 @@ try {
     const RELEASE_CATCH = copy("    catch (e) { if (!(e && e.code === 'ENOENT')) return leave(`its record could not be read (${(e && (e.code || e.name)) || 'unreadable'})`); }", '    catch { }   /* RED: the release\'s read */', 'release-catch');
     const ml2 = master();
     const l2 = pair(RELEASE_CATCH, { ...ended() }, { ...wrapRec(live()), ...childRec(live()) });
-    const undoL2 = reads(l2.o.side, 3, () => { const e = new Error('EMFILE: too many open files'); e.code = 'EMFILE'; throw e; }, 3);
+    const undoL2 = reads(l2.o.side, 4, () => { const e = new Error('EMFILE: too many open files'); e.code = 'EMFILE'; throw e; }, 3);
     try { await boot(l2, async () => { mode(`fuser-${l2.o.sock}`, 'dead'); }); await until(() => !fs.existsSync(l2.o.sockPath), 3000); } finally { undoL2(); }
     ok(!fs.existsSync(l2.o.sockPath) && !fs.existsSync(l2.o.meta) && termsTo(ml2.pid) === 0, 'RED: the release\'s bare catch reads an unreadable record as «no wrapper» and goes on: its socket, files and meta removed while a wrapper may be unseen');
     // (m2) THE GROUPS-ONLY PASS CLEARS WHAT IT ANSWERED: after a deferred pair's retire the surviving member is out of the pending list, and the
