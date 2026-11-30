@@ -410,7 +410,7 @@ export function installExplorerOps(FileExplorer) {
         out = await attempt(true);
       }
       if (out.notes) noted.push(...out.notes);   // B-e0df (S-5): what a merge said, on a failure too
-      if (out.ok) { done++; } else { failed++; if (out.error && out.error !== 'exists' && !out.cancelled) said.push(out.error); }   // B-6821: a failure's words reach the toast
+      if (out.ok) { done++; } else { failed++; if (out.error && out.error !== 'exists' && (!out.cancelled || /^landed \d+ of \d+ in /.test(out.error))) said.push(out.error); }   // B-6821: a failure's words reach the toast — r6399 M2: a Cancel that stopped a merge says how many files already stand, and where
     }
     if (clip.op === 'cut' && done) this.app._fileClipboard = null;
     const noteWords = noted.length ? ' — ' + fsNoteText(noted[0]) + (noted.length > 1 ? ` (+${noted.length - 1})` : '') : '';   // B-e0df (S-5): the first note, and how many more

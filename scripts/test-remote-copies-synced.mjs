@@ -189,7 +189,7 @@ try {
     const o40 = await over(load(PARENT_ONLY, 'parent-only'), {}, { mounted: true });
     ok(PARENT_ONLY !== FILES && o40.res.code === 200 && o40.log.join(' · ') === 'sync -f -- D/into-here/tree/.vs-partial-S · mv -f -- ./x.txt D/into-here/tree/x.txt · sync -f -- D/into-here', `RED (4b0ac057c's merge, the parent alone, in a copy): the mount point's own file system never synced (${o40.log.join(' · ')})`, o40.log);
     const REL = anchored(anchored(anchored(FILES, '\'{ tar -xf - -C "$S" && sync_tree "$S"; } || exit 1\',', '\'{ tar -xf - -C "$S"; } || exit 1\',', 'the stage\'s sync'),
-      'sync_tree "$P" && ${ownFs} || { say "VS-MERGE $n $m"; exit 6; }; ', '', 'the merge\'s sync'), 'mv -- "$S/$B" "$T" || exit 1; sync_tree "$P" || exit 1; say VS-MERGE-NEW', 'mv -- "$S/$B" "$T" || exit 1; say VS-MERGE-NEW', 'a renamed-in copy\'s sync');   // the merge with no sync: as the release synced nothing
+      'sync_tree "$P" && ${ownFs} || { say "VS-MERGE $n $m"; exit 6; }; ', '', 'the merge\'s sync'), 'mv -- "$S/$B" "$T" || exit 1; nw=1; sync_tree "$P" || exit 1; say VS-MERGE-NEW', 'mv -- "$S/$B" "$T" || exit 1; nw=1; say VS-MERGE-NEW', 'a renamed-in copy\'s sync');   // the merge with no sync: as the release synced nothing
     const RO = load(REL, 'release-over'), r1 = await over(RO), r3 = await over(RO, {}, { name: 'renamed', stand: false });
     ok(r1.res.code === 200 && !r1.log.some((l) => l.startsWith('sync')) && r3.res.code === 200 && r3.log.join(' · ') === 'mv -- D/into-here/.vs-partial-S/tree D/into-here/renamed', `RED (the merge's syncs cut, in a copy — the release synced nothing): the merge said done with NO sync; the other name renamed with none (${r3.log.join(' · ')})`, { r1: r1.log, r3: r3.log });
   }

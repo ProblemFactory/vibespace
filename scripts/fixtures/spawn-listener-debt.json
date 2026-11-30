@@ -9,7 +9,7 @@
     { "file": "src/plugins/frp.js", "n": 1, "sites": "the frpc start" },
     { "file": "src/plugins/tailscale.js", "n": 2, "sites": "the tailscaled start, the sign-in" },
     { "file": "src/vnc.js", "n": 1, "sites": "the desktop session's start" },
-    { "file": "src/routes/files.js", "n": 4, "sites": "the clipboard helper, a copy's reader and writer, an archive entry's reader" },
+    { "file": "src/routes/files.js", "n": 3, "sites": "the clipboard helper, a copy's writer, an archive entry's reader (a copy's reader says its own words since B-e0df's cure, r6399)" },
     { "file": "src/remote-fs.js", "n": 1, "sites": "the ssh child its callers land with no listener (_spawn)" },
     { "file": "src/claude-oat-probe.js", "n": 1, "sites": "the probe's tracer" },
     { "file": "src/device-mount.js", "n": 1, "sites": "the pull mount's rclone" }

@@ -294,7 +294,10 @@ try {
         const back = src.slice(Math.max(0, c.at - 300), c.at).split(';').pop(), line = src.slice(0, c.at).split('\n').length, site = `${rel}:${line}`;
         if (/(?:\breturn|=>)\s*$/.test(back) || /[(,]\s*$/.test(back)) { out.push({ site, form: c.form, handed: true, bad: false }); continue; }
         const a = /([A-Za-z_$][\w$]*)\s*=\s*(?:[^;=]*?[?:]\s*)?$/.exec(back), v = a ? a[1] : null;
-        let win = src.slice(c.at, c.at + 4000);
+        // B-e0df round 2's cure (主开发 r6399; lane bl-scratch): the cross-machine copy's catch stands 4.4k characters after its nearest start
+        // (round 3: 5.7k) — 4000 left it outside every start's window (the folder copy catch's control read 0): the window grown to 8000,
+        // still cut at the start's name's next declaration
+        let win = src.slice(c.at, c.at + 8000);
         if (v) { const re = new RegExp(`\\b(?:const|let|var)\\s+${v.replace(/\$/g, '\\$')}\\b`); const k = win.slice(1).search(re); if (k >= 0) win = win.slice(0, k + 1); }   // the start's own scope: up to the name's next declaration
         let lis = -1, first = -1;
         if (v) {

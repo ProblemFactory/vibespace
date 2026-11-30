@@ -1477,7 +1477,7 @@ function folderMergeScript({ rnd, parent, dest, base, shq, shqp = shq, ownFs, sh
   const UNLOCK = `K=$1; p=$2; ${MO}; set -f; set -- $(ls -ld -- "$p" 2>/dev/null); set +f; md=$(mo "\${1-}"); r=\${p#./}; mkdir -p -- "$K/was/$r" && : > "$K/was/$r/.vs-mode-$md" && chmod u+rwx -- "$p"`;
   // the passes (run by find -exec … {} +, any name): pre-order folders — a standing folder is merged into, one that stands nowhere is made
   // (its stage mode recorded, put back after its files: M3); a file / a link standing where the copy has a folder stops the merge, said
-  const DIRS = `T=$1; K=$2; shift 2; [ ! -e "$K/stop" ] || exit 1; ${MO}; for p; do [ "$p" = . ] && continue; r=\${p#./}; q=$T/$r; if [ -d "$q" ] && [ ! -L "$q" ]; then continue; fi; if [ -e "$q" ] || [ -L "$q" ]; then printf "%s\\n" "$r: a file stands there where the copy has a folder" >&2; : > "$K/stop"; exit 1; fi; md=; for f in "$K/was/$r"/.vs-mode-*; do [ -e "$f" ] && md=\${f##*/.vs-mode-}; done; if [ -z "$md" ]; then set -f; set -- $(ls -ld -- "$p" 2>/dev/null); set +f; md=$(mo "\${1-}"); fi; mkdir -- "$q" || { printf "%s\\n" "$r: its folder could not be made" >&2; : > "$K/stop"; exit 1; }; mkdir -p -- "$K/made/$r" && : > "$K/made/$r/.vs-mode-$md"; done`;
+  const DIRS = `T=$1; K=$2; shift 2; [ ! -e "$K/stop" ] || exit 1; ${MO}; for p; do [ "$p" = . ] && continue; r=\${p#./}; q=$T/$r; if [ -d "$q" ] && [ ! -L "$q" ]; then continue; fi; if [ -e "$q" ] || [ -L "$q" ]; then w=file; [ ! -L "$q" ] || w=link; printf "%s\\n" "$r: a $w stands there where the copy has a folder" >&2; : > "$K/stop"; exit 1; fi; md=; for f in "$K/was/$r"/.vs-mode-*; do [ -e "$f" ] && md=\${f##*/.vs-mode-}; done; if [ -z "$md" ]; then set -f; set -- $(ls -ld -- "$p" 2>/dev/null); set +f; md=$(mo "\${1-}"); fi; mkdir -- "$q" || { printf "%s\\n" "$r: its folder could not be made" >&2; : > "$K/stop"; exit 1; }; mkdir -p -- "$K/made/$r" && : > "$K/made/$r/.vs-mode-$md"; done`;
   // r6340 (1): a link at a file's name is removed only when it names a FOLDER (the one case mv would move INTO); a link to a file or a
   // dangling one is replaced by the rename itself, so a mv that fails loses nothing
   const FILES = `T=$1; K=$2; shift 2; [ ! -e "$K/stop" ] || exit 1; for p; do q=$T/\${p#./}; if [ -d "$q" ] && [ ! -L "$q" ]; then printf "%s\\n" "\${p#./}: a folder stands there where the copy has a file" >&2; : > "$K/stop"; exit 1; fi; if [ -L "$q" ] && [ -d "$q" ]; then rm -f -- "$q" || { : > "$K/stop"; exit 1; }; fi; mv -f -- "$p" "$q" || { printf "%s\\n" "\${p#./}: could not be moved into place" >&2; : > "$K/stop"; exit 1; }; printf . >> "$K/landed"; done`;
@@ -1487,7 +1487,8 @@ function folderMergeScript({ rnd, parent, dest, base, shq, shqp = shq, ownFs, sh
     // r6340 (3): every sentence and protocol line that carries a path or a name is printf's (dash and BusyBox echo read backslashes)
     'say() { printf "%s\\n" "$*"; }; said() { printf "%s\\n" "$*" >&2; }',
     // r6340 (4)(c): a signal's trap in the middle says the count before it ends (exit 7: «stopped there before it ended»)
-    'count() { n=0; [ -z "$K" ] || [ ! -f "$K/landed" ] || n=$(wc -c < "$K/landed" | tr -d \' \'); say "VS-MERGE ${n:-0} ${m:-0}"; }',
+    // r6399 (c): what is known — the copy already at its name (nw), nothing landed before the merge's total (m), else the count
+    'nw=; m=; count() { if [ -n "$nw" ]; then say VS-MERGE-NEW; return; fi; if [ -z "$m" ]; then say VS-MERGE-EARLY; return; fi; n=0; [ -z "$K" ] || [ ! -f "$K/landed" ] || n=$(wc -c < "$K/landed" | tr -d \' \'); say "VS-MERGE ${n:-0} $m"; }',
     // (b) the stage removed on EVERY road — an exit, a signal, and a link that closed (PIPE: a Cancel or a dropped link after the
     // extract; the next word to the hub ends the script here, never by the kernel's default); its read-only folders opened first (M-3)
     'rmstage() { [ -z "$S" ] || { chmod -R u+rwx -- "$S" 2>/dev/null; rm -rf -- "$S" 2>/dev/null; }; }',   // quiet: the failing step speaks last; a stage that stays is said by the next merge
@@ -1505,7 +1506,7 @@ function folderMergeScript({ rnd, parent, dest, base, shq, shqp = shq, ownFs, sh
     // (a) EXCLUSIVE: mkdir fails on any name that stands there (a planted link included) — nothing touched
     'mkdir -- "$st" || exit 1; S=$st; K=$S/.vs-keep-$R; mkdir -- "$K" || exit 1',
     '{ tar -xf - -C "$S" && sync_tree "$S"; } || exit 1',
-    'if [ ! -e "$T" ] && [ ! -L "$T" ]; then mv -- "$S/$B" "$T" || exit 1; sync_tree "$P" || exit 1; say VS-MERGE-NEW; exit 0; fi',
+    'if [ ! -e "$T" ] && [ ! -L "$T" ]; then mv -- "$S/$B" "$T" || exit 1; nw=1; sync_tree "$P" || exit 1; say VS-MERGE-NEW; exit 0; fi',
     'tcheck',
     // M1: a LINKED (or non-folder) copy root is never walked on the destination: renamed in where nothing stands, else refused
     'if [ -L "$S/$B" ] || [ ! -d "$S/$B" ]; then said "the copy of $B is a link or a file: it is not merged into the folder $D"; exit 3; fi',
@@ -1576,7 +1577,7 @@ async function localFolderMerge(from, to, notes = [], shown = to, stopIf = () =>
       let qs = null; try { qs = await fsp.lstat(q); } catch { qs = null; }
       if (e.isDirectory()) {
         if (qs && qs.isDirectory()) { await walk(r); continue; }
-        if (qs) throw new Error(`${r}: a file stands there where the copy has a folder`);
+        if (qs) throw new Error(`${r}: a ${qs.isSymbolicLink() ? 'link' : 'file'} stands there where the copy has a folder`);   // r6399 (b): a link said as a link
         const ps = await fsp.stat(p);
         await fsp.mkdir(q); made.push([q, was.has(r) ? was.get(r) : ps.mode & 0o7777]); await walk(r); continue;
       }
@@ -1609,7 +1610,7 @@ async function localFolderMerge(from, to, notes = [], shown = to, stopIf = () =>
 // B-e0df: the merge's words (one word one thing, S-4): a refusal in its own line; a stop «landed N of M in <dest>: <its last line>» as
 // this machine says it; every file landed but its sync failed (exit 6): said so, never «extract failed»
 const lastWords = (t) => String(t || '').split('\n').map((l) => l.trim()).filter(Boolean).pop() || '';
-function mergeWordsOf(c, dstErr, dstOut, destPath, tailWords) { if (c === 3 || c === 5) return lastWords(dstErr); const m = /VS-MERGE (\d+) (\d+)/.exec(dstOut); if (c === 6) return `the copy landed in ${destPath} but its file system could not be synced there: ${tailWords(dstErr) || c}`; if (c === 7) { const m7 = /VS-MERGE (\d+) (\d+)/.exec(dstOut); return `landed ${m7 ? m7[1] : '?'} of ${m7 ? m7[2] : '?'} in ${destPath}: the merge was stopped there before it ended`; } return `landed ${m ? m[1] : '?'} of ${m ? m[2] : '?'} in ${destPath}: ${lastWords(dstErr) || c}`; }
+function mergeWordsOf(c, dstErr, dstOut, destPath, tailWords) { if (c === 3 || c === 5) return lastWords(dstErr); const m = /VS-MERGE (\d+) (\d+)/.exec(dstOut); if (c === 6) return `the copy landed in ${destPath} but its file system could not be synced there: ${tailWords(dstErr) || c}`; if (c === 7) { if (/^VS-MERGE-NEW$/m.test(dstOut)) return `the copy took its name at ${destPath} on that machine and was stopped there before its file system was synced`; if (/^VS-MERGE-EARLY$/m.test(dstOut)) return `the copy was stopped on that machine before its merge began: nothing landed in ${destPath}`; return `landed ${m ? m[1] : '?'} of ${m ? m[2] : '?'} in ${destPath}: the merge was stopped there before it ended`; } return `landed ${m ? m[1] : '?'} of ${m ? m[2] : '?'} in ${destPath}: ${lastWords(dstErr) || c}`; }   // r6399 (c): what is known
 
 async function crossHostTransfer(req, res, { move }) {
   const { src, dest, srcHost, destHost, overwrite } = req.body || {};
@@ -1619,7 +1620,6 @@ async function crossHostTransfer(req, res, { move }) {
   for (const [what, p] of [['source', src], ['destination', dest]]) if (typeof p !== 'string' || !(p.startsWith('/') || p === '~' || p.startsWith('~/'))) return res.status(400).json({ error: `the ${what} «${p}» is neither absolute nor at the home (~): nothing was sent to any machine`, code: 'path_not_rooted' });
   const inst = remoteFsFor(req);
   const op = req._transferOp || null;
-  if (op) op.holdsCancel = true;   // r6340 (4)(b): this road answers whether a Cancel stopped it
   if (op) (srcHost ? remoteDuBytes(inst, srcHost, src) : localDuBytes(safePath(src))).then((b) => { if (b) op.total = b; });
   const count = (stream) => { if (op && stream) stream.on('data', (d) => { op.done += d.length; }); };
   const isDir = async (host, p) => host ? (await inst.info(host, p)).isDirectory : (await fs.promises.stat(safePath(p))).isDirectory();   // r6340 (5): off the hub's loop
@@ -1645,6 +1645,7 @@ async function crossHostTransfer(req, res, { move }) {
   try { stands = await exists(destHost, destPath); } catch (e) { return res.status(400).json(fsErrorBody(e)); }
   if (!overwrite && stands) return res.status(409).json({ error: 'exists', dest: destPath });
   if (dir) {
+    if (op) op.holdsCancel = true;   // r6340 (4)(b): the FOLDER road answers whether a Cancel stopped it — r6399 M3: only it; a file's copy keeps the release's cancel («Cancelled» at once)
     // Folder transfer: tar stream from the source side piped straight into a
     // tar extract on the destination side (through the server) — no temp
     // archive, arbitrary trees, preserves permissions/symlinks.
@@ -1656,7 +1657,11 @@ async function crossHostTransfer(req, res, { move }) {
     // S-12: the folder named as `./<name>` — a name that starts with a dash is never read by tar as an option (its members still land as <name>/…)
     if (srcHost) srcChild = inst._spawn(srcHost, `cd ${shqp(srcParent)} && tar -cf - ${shq('./' + base)}`);
     else { const sp = safePath(src); srcChild = spawn('tar', ['-cf', '-', './' + path.basename(sp)], { cwd: path.dirname(sp) }); }
-    srcChild.on('error', (e) => console.warn(`[files] a copy's reader could not be started: ${(e && e.code) || e}`));   // ckpt61 cure 2: the hub survives a start that fails (the road's own failure words owed: the next unit)
+    let srcStartFailed = null;   // the reader that never started — said by its name (r6399: what is said is what happened), never «extract failed»
+    srcChild.on('error', (e) => { srcStartFailed = e; console.warn(`[files] a copy's reader could not be started: ${(e && e.code) || e}`); });   // ckpt61 cure 2's owed words, said (r6399): the copy's answer names a reader that never started
+    // the source's end listened for from its start (fresh: a close during the awaits below — a small archive read whole under load — is never missed)
+    let srcClosed = false;
+    const srcEnd = new Promise((resolve) => srcChild.on('close', (code) => { srcClosed = true; resolve(code); }));
     let stageLocal = null, destChild = null, merging = false, localMergeTo = null;
     const localNotes = [];   // B-e0df: what THIS machine's merge said (an older stage left / skipped)
     let dstOut = '';   // the remote merge's own lines (its count, what it said)
@@ -1728,15 +1733,24 @@ async function crossHostTransfer(req, res, { move }) {
       if (merging) destChild.stdout?.on('data', d => { dstOut = (dstOut + d).slice(-4096); });   // B-e0df: the merge's count
       const mergeWords = (c) => mergeWordsOf(c, dstErr, dstOut, destPath, tailWords);
       // the merge's own end first (what landed is its word); a side that failed: the source's pipe closed so its read ends there (no signal)
-      const srcEnd = new Promise((resolve) => srcChild.on('close', resolve)), dc = await new Promise((resolve) => destChild.on('close', resolve));
-      if (dc !== 0) { try { srcChild.stdout.destroy(); } catch {} }
+      const dc = await new Promise((resolve) => destChild.on('close', resolve));
+      // r6399 M1: the other machine refused or failed while the source still ran — the hub closes the source's pipe itself, and that end is
+      // the hub's: never said as the source's failure (only a source that had already ended speaks for itself)
+      const cut = dc !== 0 && !srcClosed;
+      if (cut) { try { srcChild.stdout.destroy(); } catch {} }
       const sc = await srcEnd;
       if (sc !== 0 || dc !== 0) {
-        const srcWords = sc !== 0 ? 'source read failed: ' + (tailWords(srcErr) || sc) : '';
+        // r6399 M1: the source's end is the hub's cut only when the source says no more than a failed write (or nothing); a source that failed
+        // on its own (a file it could not read, a reader that never started) is said even when the other machine's end came first
+        const cutsOwn = cut && !srcStartFailed && (!String(srcErr).trim() || /Broken pipe|EPIPE|Connection reset|Cannot write/i.test(String(srcErr)));
+        const srcWords = srcStartFailed ? `the copy's reader could not be started (${srcStartFailed.code || srcStartFailed.message})` : sc !== 0 && !cutsOwn ? 'source read failed: ' + (tailWords(srcErr) || sc) : '';
         const dstWords = dc !== 0 ? (merging && [3, 4, 5, 6, 7].includes(dc) ? mergeWords(dc) : 'extract failed: ' + (tailWords(dstErr) || dc)) : '';
         // r6340 (4)(a): the source's read failing AFTER the other machine merged what came — what landed and where, beside the failure
         const there = sc !== 0 && dc === 0 && merging && /VS-MERGE (\d+) (\d+)/.exec(dstOut);
-        throw new Error(there ? `${srcWords} — landed ${there[1]} of ${there[2]} in ${destPath}` : [srcWords, dstWords].filter(Boolean).join(' · '));
+        // r6399 (a): a rename-in road on the other machine (nothing stood: VS-MERGE-NEW, or the staged copy without Replace) took its name
+        // after a whole archive — the folder stands there with what was read, said; a move keeps its source
+        const named = sc !== 0 && dc === 0 && !!destHost && (!merging || /^VS-MERGE-NEW$/m.test(dstOut)), kept = move ? '; the move kept its source' : '';
+        throw new Error(there ? `${srcWords} — landed ${there[1]} of ${there[2]} in ${destPath}${kept}` : named ? `${srcWords} — the folder now stands at ${destPath} with what was read${kept}` : [srcWords, dstWords].filter(Boolean).join(' · '));
       }
       if (localRename) await fs.promises.rename(localRename.from, localRename.to);
       if (localMergeTo) await localFolderMerge(path.join(stageLocal, base), localMergeTo, localNotes, destPath, () => !!(op && op.cancelAsked));   // B-e0df: counted; a Cancel stops it at the next file (r6340 (4)(b))

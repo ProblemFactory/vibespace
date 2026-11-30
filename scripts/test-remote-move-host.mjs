@@ -225,7 +225,7 @@ try {
     const K1 = '«{name}» already stands there — a move on that machine does not replace it: move or rename it first', K2 = '«{name}» already stands there: nothing was renamed — pick another name, or move or rename the one that stands there first';
     const road = P.indexOf("if (!out.ok && out.error === 'exists' && clip.op === 'cut' && sameHost && here.host) { failed++; stood.push(base); continue; }"), ask = P.indexOf('overwriteAll = await showConfirmDialog(');
     const has = (dict, k) => new RegExp(`^  "${k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}": "[^"]*[\\u3040-\\u30ff\\u4e00-\\u9fff][^"]*",$`, 'm').test(dict);
-    ok(road > 0 && ask > road && P.includes(`t('${K1}', { name: stood[0] }) : said.length ? ' — ' + said[0] : ''`) && P.includes("else { failed++; if (out.error && out.error !== 'exists' && !out.cancelled) said.push(out.error); }") && P.includes(`d.code === 'move_target_stands') return t('${K1}'`) && P.includes(`d.code === 'rename_target_stands') return t('${K2}'`)
+    ok(road > 0 && ask > road && P.includes(`t('${K1}', { name: stood[0] }) : said.length ? ' — ' + said[0] : ''`) && P.includes("else { failed++; if (out.error && out.error !== 'exists' && (!out.cancelled || /^landed \\d+ of \\d+ in /.test(out.error))) said.push(out.error); }") && P.includes(`d.code === 'move_target_stands') return t('${K1}'`) && P.includes(`d.code === 'rename_target_stands') return t('${K2}'`)
       && [zh, ja].every((d) => has(d, K1) && has(d, K2)),
       '(a TEXT pin: the page is not loaded in node) the remote Cut\'s branch stands BEFORE the «Overwrite?» question; the toast carries the standing name or the first failure\'s own words; both refusals worded by code; each sentence in zh and ja', { road, ask });
   }
