@@ -14,7 +14,9 @@
 // the display verdict 'read', never a reset since, never a guess — under 90 %); the wall notice carries them to the chat.
 const fs = require('fs');
 const path = require('path');
-const SIDE_FACTS = require('./side-facts.js');   // r6050: the hub's sidecar reader holds it in memory (loaded once here, never inside the wall's road)
+const SIDE_FACTS = require('./side-facts.js');
+let HARNESSES = null;   // r6398 (b): the harnesses' own limit-signal fact, loaded at the first attach / config / prompt_start (never at this module's load)
+const harnessesOf = () => HARNESSES || (HARNESSES = require('../harnesses'));   // r6050: the hub's sidecar reader holds it in memory (loaded once here, never inside the wall's road)
 const quotaModel = require('../quota-model.js');
 const doorReads = require('../door-reads.js');
 
@@ -23,7 +25,9 @@ const SAME_RESET_S = 60;         // one wall said again (a retry on it, a re-att
 const ROOM_MAX_PCT = 90;         // another group «has room» under this
 const SIDECAR_CAP = 256 * 1024;  // a wrapper sidecar is a few KB; anything bigger is not read (r4: the read is sync)
 // r6160 (2): an OLD wrapper writes its side file at each turn's START, 200 ms after it marks the turn (scheduleMeta) — the first turn of a
-// restarted process has its model on disk by then; the copy is read again this long after that turn's prompt_start
+// restarted process has its model on disk by then; the copy is read again this long after that turn's prompt_start.
+// THE PREMISE (r6398 (c)): the restarted process's agy init — its first words, which set agy.model in the wrapper's memory — comes BEFORE
+// that turn-start write; an init later than it leaves the file on the previous model, which the release's read at the wall read too
 const TURN_WRITE_MS = 400;
 
 /** THE SESSION'S OWN MODEL FACT (r2: the consumer's engine accessor may be absent — a road tested only against a stubbed
@@ -156,9 +160,10 @@ function createStreamWallRoad({ harnessOf, cacheDir, usageWrite = require('../us
    *  during a turn waits for that turn's end), so a wall of the running turn stays the old process's and its copy stands; the NEXT
    *  prompt_start is the restarted process's first turn: the copy is dropped there and read again after the wrapper's turn-start write.
    *  Only for a harness whose walls the stream names (the copy's one reader). */
+  // r6398 (c): while the renewed copy is none (TURN_WRITE_MS after that prompt_start), a refusal falls to the next witness, the pick —
+  // which after a restart IS the restarted process's model (the set-model that restarted it applied it)
   function noteProcess(session, rec) {
-    const quota = quotaOf(session.backend);
-    if (!quota || typeof quota.signalFromStream !== 'function') return;
+    if (!wallsNamed(session)) return;
     if (rec.kind === 'config') { if (typeof rec.source === 'string' && /^(set_|spawn$)/.test(rec.source)) restarted.add(session); return; }
     if (!restarted.has(session)) return;
     restarted.delete(session);
@@ -166,10 +171,18 @@ function createStreamWallRoad({ harnessOf, cacheDir, usageWrite = require('../us
   }
   /** r6160 (2): the hub attaches this conversation's records (the boot's restore, a spawn) — its side file's copy PRIMED off the loop */
   function onAttach(session) {
-    if (!session) return;
-    const quota = quotaOf(session.backend);
-    if (!quota || typeof quota.signalFromStream !== 'function') return;
+    if (!session || !wallsNamed(session)) return;
     try { if (wrapperMetaPrime) wrapperMetaPrime(session); } catch (e) { log(`[stream-wall] the side file's copy was not primed: ${e.message}`); }
+    // r6398 MUST 1: the process behind the primed copy is not known here — a set-model while idle restarts an old wrapper's process at once
+    // and its file names the new model only at the next turn's start, and a hub restart in between never saw that config record — so the
+    // FIRST turn start after ANY attach renews the copy as a restarted one's; a wall inside a turn already running at the attach still
+    // reads the primed copy (that turn's own write)
+    restarted.add(session);
+  }
+  /** r6398 (b): only a harness whose walls the stream names — the harnesses' own «has a limit signal» fact (NULL_QUOTA's agents: none) */
+  function wallsNamed(session) {
+    const quota = quotaOf(session && session.backend);
+    try { return !!quota && harnessesOf().hasLimitSignal(quota); } catch { return false; }
   }
 
   /** One wrapper record of `session` (`modelOf` = the session's model; `say(rec)` = a line into its chat).

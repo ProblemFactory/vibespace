@@ -23,7 +23,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { scratch } from './scratch.mjs';
+import { scratch, anchored } from './scratch.mjs';
+import { mutantCopies } from './mutant-copy.mjs';   // r6398: the tip's road and the latest-read rule's copies, outside the tree (§51)
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
 const read = (f) => fs.readFileSync(path.join(REPO, f), 'utf8');
@@ -419,8 +420,10 @@ console.log('⑨ THE REAL CONSUMER (acp-events) under server.js\'s REAL engine l
   }
   // r6160 (2) (主开发; lane hub-loop-stalls): THE HELD COPY IS THE RUNNING PROCESS's OWN OR NONE. An old wrapper (no servedModel) sets
   // agy.model at its process's init, writes its side file at each turn's START, and restarts its process only BETWEEN turns (a set-model
-  // during a turn waits for that turn's end); it records config at the ask and prompt_start at each turn. The REAL held copy
-  // (src/server/side-facts.js) over real side files in a scratch buffers folder, through the REAL acp-events consumer
+  // during a turn waits for that turn's end; one while idle restarts at once); it records config at the ask and prompt_start at each turn.
+  // The REAL held copy (src/server/side-facts.js) over real side files in a scratch buffers folder, through the REAL acp-events consumer.
+  // r6398 MUST 2: every await below is on the promise the PRODUCT's prime or renew returned (captured at the wiring), never a load of the
+  // suite's own — with the product's prime or renew taken out, the legs go red
   {
     const SF = require(path.join(REPO, 'src/server/side-facts.js'));
     const BUFS = path.join(ROOT, 'wall-buffers'); fs.mkdirSync(BUFS, { recursive: true });
@@ -428,11 +431,13 @@ console.log('⑨ THE REAL CONSUMER (acp-events) under server.js\'s REAL engine l
     // the renew's wait is an UNREF'd timer (a hub never stays up for it): a suite awaiting it holds its own loop open meanwhile
     const alive = async (p) => { const k = setInterval(() => { }, 20); try { return await p; } finally { clearInterval(k); } };
     const side = (id, model) => fs.writeFileSync(sideOf(id), JSON.stringify({ agy: { model } }));
+    const primed = new Map(), renewed = new Map();
     const wire = ({ prime = false, renew = false } = {}) => SW.configure({ harnessOf: (id) => harnesses.get(id), cacheDir: CACHE, door: null, now: () => clock.t, log: (l) => logs.push(l),
       wrapperMetaOf: (x) => SW.heldWrapperSidecar(BUFS, x),
-      ...(prime ? { wrapperMetaPrime: (x) => SW.primeWrapperSidecar(BUFS, x) } : {}),
-      ...(renew ? { wrapperMetaRenew: (x) => SW.renewWrapperSidecar(BUFS, x, { afterMs: 30 }) } : {}) });
-    // the consumer attached once (as session-stdout attaches it at a restore or a spawn); its records fed later, a read awaited between
+      ...(prime ? { wrapperMetaPrime: (x) => { const p = SW.primeWrapperSidecar(BUFS, x); primed.set(x, p); return p; } } : {}),
+      ...(renew ? { wrapperMetaRenew: (x) => { const p = SW.renewWrapperSidecar(BUFS, x, { afterMs: 30 }); renewed.set(x, p); return p; } } : {}) });
+    const theirs = (m, s, what) => { const p = m.get(s); if (!(p instanceof Promise)) throw new Error(`the product's ${what} was not called for this conversation`); m.delete(s); return alive(p); };
+    // the consumer attached once (as session-stdout attaches it at a restore or a spawn); its records fed later, the product's read awaited between
     const attachRoad = (s) => {
       const consumer = AE.create({ engine: engineOf(KEYS), noteHarnessModels() { }, deliverRef: {}, permissionRulesRef: {} });
       const pty = { onData(fn) { this.fn = fn; } };
@@ -444,23 +449,56 @@ console.log('⑨ THE REAL CONSUMER (acp-events) under server.js\'s REAL engine l
     const turn2 = (r) => ({ ...r, ts: new Date(T + 20 * 60e3).toISOString(), ...(r.promptId ? { promptId: 'p40-3287287' } : {}) });
     const lanes = (key) => ({ G: win(disk(key), G, '7d')?.usedPct === 100, C: win(disk(key), C, '7d')?.usedPct === 100 });
     clock.t = T + 50;
-    // (ii) THE FIRST WALL AFTER A HUB START — the process runs Gemini (its side file says so); the conversation's pick moved to Claude
-    // during the turn (the wrapper applies it after the turn): PRIMED at the attach, the wall reads the running process's model
+    // (ii) THE FIRST WALL AFTER A HUB START — a turn already running at the attach: the process runs Gemini (its side file says so); the
+    // conversation's pick moved to Claude during the turn (the wrapper applies it after the turn): PRIMED at the attach, the wall reads it
     {
-      wire({ prime: true });
+      wire({ prime: true, renew: true });
       const s = fresh({ id: 'agy-r6160-ii' }, { _webuiId: 'w-r6160-ii', _pickedModel: 'claude-sonnet-4-6' });
       side('w-r6160-ii', 'gemini-4-argon-high');
       const feed = attachRoad(s);
-      await alive(SF.loadSideFile(sideOf('w-r6160-ii')));   // the prime's read in flight, awaited
+      await theirs(primed, s, 'prime');
       feed([NOTICE, PEND]);
       const l = lanes('agy-r6160-ii');
-      ok('r6160 (ii): the FIRST wall after a hub start — the copy PRIMED when the hub attached the records: the running process\'s model (Gemini written), not the pick that moved during the turn', l.G && !l.C, JSON.stringify(l));
+      ok('r6160 (ii): the FIRST wall after a hub start (a turn running at the attach) — the copy the PRODUCT primed when the hub attached the records: the running process\'s model (Gemini written), not the pick that moved during the turn', l.G && !l.C, JSON.stringify(l));
       wire({});   // RED: the release's form — no prime: the first ask finds none, the next witness is the pick
       const r = fresh({ id: 'agy-r6160-ii-red' }, { _webuiId: 'w-r6160-ii-red', _pickedModel: 'claude-sonnet-4-6' });
       side('w-r6160-ii-red', 'gemini-4-argon-high');
       attachRoad(r)([NOTICE, PEND]);
       const lr = lanes('agy-r6160-ii-red');
       ok('r6160 (ii) RED — the release\'s form (no prime): the first wall after a start finds no copy and is filed on the PICK\'s lane (Claude), the turn ran on Gemini', lr.C && !lr.G, JSON.stringify(lr));
+    }
+    // r6398 MUST 1: A HUB RESTART BETWEEN AN IDLE SET-MODEL AND THE NEXT TURN — the process already restarted on Gemini, its file still
+    // names Claude (an old wrapper writes it only at the next turn's start), the new hub never saw the config record: the attach marks the
+    // conversation, so that first turn's start renews the copy after the wrapper's write — the wall on Gemini's lane
+    {
+      wire({ prime: true, renew: true });
+      const s = fresh({ id: 'agy-r6398-m1' }, { _webuiId: 'w-r6398-m1', _pickedModel: 'gemini-4-argon-high' });
+      side('w-r6398-m1', 'claude-sonnet-4-6');
+      const feed = attachRoad(s);
+      await theirs(primed, s, 'prime');
+      const before = SF.heldSideFile(sideOf('w-r6398-m1'))?.agy?.model;
+      side('w-r6398-m1', 'gemini-4-argon-high');   // the first turn's start: the wrapper writes the running process's model
+      feed([START]);
+      await theirs(renewed, s, 'renew');
+      feed([NOTICE, PEND]);
+      const l = lanes('agy-r6398-m1');
+      ok('r6398 MUST 1: a hub restart between an idle set-model and the next turn (primed on Claude, no config record seen) — the first turn start after the attach renews the copy: the wall on Gemini\'s lane', before === 'claude-sonnet-4-6' && l.G && !l.C, JSON.stringify({ before, ...l }));
+      // RED: the tip (3eb4a7a39) — the attach marks nothing: that turn's start renews nothing and the wall goes to the OLD model's lane
+      const M = mutantCopies('wall-r6398-m1', REPO);
+      const MW = M.load('src/server/stream-wall.js', anchored(read('src/server/stream-wall.js'), "    restarted.add(session);\n  }\n  /** r6398 (b)", "  }\n  /** r6398 (b)", 'the attach\'s mark'), 'no-attach-mark');
+      const rp = new Map(), rr = new Map();
+      const road = MW.createStreamWallRoad({ harnessOf: (id) => harnesses.get(id), cacheDir: CACHE, door: null, now: () => clock.t, log: (l) => logs.push(l),
+        wrapperMetaOf: (x) => MW.heldWrapperSidecar(BUFS, x),
+        wrapperMetaPrime: (x) => { const p = MW.primeWrapperSidecar(BUFS, x); rp.set(x, p); return p; },
+        wrapperMetaRenew: (x) => { const p = MW.renewWrapperSidecar(BUFS, x, { afterMs: 30 }); rr.set(x, p); return p; } });
+      const r = fresh({ id: 'agy-r6398-m1-red' }, { _webuiId: 'w-r6398-m1-red', _pickedModel: 'gemini-4-argon-high' });
+      side('w-r6398-m1-red', 'claude-sonnet-4-6');
+      road.onAttach(r);
+      await theirs(rp, r, 'prime');
+      side('w-r6398-m1-red', 'gemini-4-argon-high');
+      for (const rec of [START, NOTICE, PEND]) road.onRecord(r, rec, { modelOf: () => LADDER(r) });
+      const lr = lanes('agy-r6398-m1-red');
+      ok('r6398 MUST 1 RED — the tip (the attach marks nothing): no renew at that turn\'s start, the wall filed on Claude\'s lane though the process runs Gemini', lr.C && !lr.G && !rr.has(r), JSON.stringify({ ...lr, renewed: rr.has(r) }));
     }
     // (i) THE PROCESS STARTED AGAIN ON ANOTHER MODEL — the copy primed on Claude; a set-model (config), the wrapper restarts between
     // turns and writes Gemini at the next turn's start; that turn's prompt_start RENEWS the copy: the wall reads Gemini
@@ -469,13 +507,13 @@ console.log('⑨ THE REAL CONSUMER (acp-events) under server.js\'s REAL engine l
       const s = fresh({ id: 'agy-r6160-i' }, { _webuiId: 'w-r6160-i', _pickedModel: 'gemini-4-argon-high' });
       side('w-r6160-i', 'claude-sonnet-4-6');
       const feed = attachRoad(s);
-      await alive(SF.loadSideFile(sideOf('w-r6160-i')));
+      await theirs(primed, s, 'prime');
       const before = SF.heldSideFile(sideOf('w-r6160-i'))?.agy?.model;
       feed([CONFIG]);
       side('w-r6160-i', 'gemini-4-argon-high');   // the restarted process's init named Gemini; the wrapper wrote it at the turn's start
       feed([START]);
       const dropped = SF.heldSideFile(sideOf('w-r6160-i'));
-      await alive(SF.loadSideFile(sideOf('w-r6160-i')));   // the renew's read (after its wait), awaited
+      await theirs(renewed, s, 'renew');
       feed([NOTICE, PEND]);
       const l = lanes('agy-r6160-i');
       ok('r6160 (i): a set-model, the process started again on Gemini, then a wall — the copy (Claude) DROPPED at that turn\'s prompt_start and read afresh after the wrapper\'s turn-start write: Gemini written, Claude untouched', before === 'claude-sonnet-4-6' && dropped === null && l.G && !l.C, JSON.stringify({ before, dropped, ...l }));
@@ -483,38 +521,78 @@ console.log('⑨ THE REAL CONSUMER (acp-events) under server.js\'s REAL engine l
       const r = fresh({ id: 'agy-r6160-i-red' }, { _webuiId: 'w-r6160-i-red', _pickedModel: 'gemini-4-argon-high' });
       side('w-r6160-i-red', 'claude-sonnet-4-6');
       const fr = attachRoad(r);
-      await alive(SF.loadSideFile(sideOf('w-r6160-i-red')));
+      await theirs(primed, r, 'prime');
       fr([CONFIG]); side('w-r6160-i-red', 'gemini-4-argon-high'); fr([START]); fr([NOTICE, PEND]);
       const lr = lanes('agy-r6160-i-red');
       ok('r6160 (i) RED — the release\'s form (no renew): the held copy still names the OLD model and the wall is filed on Claude\'s lane, the turn ran on Gemini', lr.C && !lr.G, JSON.stringify(lr));
     }
     // A SET-MODEL DURING A TURN — the wrapper restarts only after it, so that turn's wall is the OLD process's: the copy stands for it;
-    // the next turn's prompt_start renews it
+    // the next turn's prompt_start renews it (the first turn after the attach renews too, r6398: awaited before the turn's records)
     {
       wire({ prime: true, renew: true });
       const s = fresh({ id: 'agy-r6160-d' }, { _webuiId: 'w-r6160-d', _pickedModel: 'gemini-4-argon-high' });
       side('w-r6160-d', 'claude-sonnet-4-6');
       const feed = attachRoad(s);
-      await alive(SF.loadSideFile(sideOf('w-r6160-d')));
-      feed([START, CONFIG, NOTICE, PEND]);   // the turn began, the pick asked during it, the turn's wall
+      await theirs(primed, s, 'prime');
+      feed([START]);
+      await theirs(renewed, s, 'renew');   // the first turn after the attach: renewed after the wrapper's turn-start write (Claude)
+      feed([CONFIG]);
+      const stands = SF.heldSideFile(sideOf('w-r6160-d'))?.agy?.model;
+      feed([NOTICE, PEND]);   // the pick asked during the turn, then the turn's wall
       const l1 = lanes('agy-r6160-d');
       side('w-r6160-d', 'gemini-4-argon-high');   // after the turn: the restart; the next turn's start writes Gemini
       clock.t = T + 20 * 60e3;
       feed([turn2(START)]);
-      await alive(SF.loadSideFile(sideOf('w-r6160-d')));
+      await theirs(renewed, s, 'renew');
       feed([turn2(NOTICE), turn2(PEND)]);
       const l2 = lanes('agy-r6160-d');
       clock.t = T + 50;
-      ok('r6160: a set-model DURING a turn — that turn\'s wall stays on the old process\'s model (Claude), and the next turn\'s wall reads the restarted one (Gemini)', l1.C && !l1.G && l2.G, JSON.stringify({ l1, l2 }));
+      ok('r6160: a set-model DURING a turn — the copy still held right after its config record, that turn\'s wall on the old process\'s model (Claude), and the next turn\'s wall reads the restarted one (Gemini)', stands === 'claude-sonnet-4-6' && l1.C && !l1.G && l2.G, JSON.stringify({ stands, l1, l2 }));
       // CONTROL — the copy dropped at the ASK (the hub's send) instead: the running turn's wall finds none and is filed on the pick's lane
       wire({ prime: true });
       const r = fresh({ id: 'agy-r6160-d-ctl' }, { _webuiId: 'w-r6160-d-ctl', _pickedModel: 'gemini-4-argon-high' });
       side('w-r6160-d-ctl', 'claude-sonnet-4-6');
       const fr = attachRoad(r);
-      await alive(SF.loadSideFile(sideOf('w-r6160-d-ctl')));
+      await theirs(primed, r, 'prime');
       fr([START, CONFIG]); SW.renewWrapperSidecar(BUFS, r, { afterMs: 5000 }); fr([NOTICE, PEND]);
       const lc = lanes('agy-r6160-d-ctl');
       ok('r6160 CONTROL — had the copy been dropped at the ask (during the turn), that turn\'s wall would go to the pick\'s lane (Gemini) though the turn ran on Claude', lc.G && !lc.C, JSON.stringify(lc));
+    }
+    // r6398 (a): ONLY THE LATEST READ COMMITS — a read still in flight when a renew overtakes it lands on nothing (a stand-in file reader
+    // whose first read resolves late, after the renew's own read)
+    {
+      const f = sideOf('w-r6398-tok'); side('w-r6398-tok', 'claude-sonnet-4-6');
+      const late = (Mod) => {
+        let first = true, letGo; const held = new Promise((r) => { letGo = r; });
+        const fsp = { stat: (...x) => fs.promises.stat(...x), readFile: async (...x) => { if (first) { first = false; await held; return JSON.stringify({ agy: { model: 'claude-sonnet-4-6' } }); } return fs.promises.readFile(...x); } };   // the first read: what the file said when it began (Claude), answered late
+        return { facts: Mod.createSideFacts({ fsp }), letGo };
+      };
+      const run = async (Mod) => {
+        side('w-r6398-tok', 'claude-sonnet-4-6');
+        const { facts, letGo } = late(Mod);
+        const p1 = facts.load(f);   // the first read: the file says Claude, its answer held back
+        await alive(new Promise((r) => setTimeout(r, 20)));
+        side('w-r6398-tok', 'gemini-4-argon-high');
+        await alive(facts.renew(f, { afterMs: 0 }));   // the renew's own read: Gemini
+        letGo(); await alive(p1);   // the overtaken read lands now
+        return facts.held(f)?.agy?.model;
+      };
+      const mine = await run(SF);
+      ok('r6398 (a): a read still in flight when a renew overtakes it lands on NOTHING — the copy stays the renew\'s (Gemini)', mine === 'gemini-4-argon-high', String(mine));
+      const M = mutantCopies('wall-r6398-tok', REPO);
+      const MS = M.load('src/server/side-facts.js', anchored(read('src/server/side-facts.js'), '      if (e.tok === tok) { e.meta = meta; e.at = now(); e.reading = null; }', '      { e.meta = meta; e.at = now(); e.reading = null; }', 'the latest-read rule'), 'no-token');
+      const theirsRed = await run(MS);
+      ok('r6398 (a) RED — without the latest-read rule the overtaken read lands last and the copy names the PREVIOUS file\'s model (Claude)', theirsRed === 'claude-sonnet-4-6', String(theirsRed));
+    }
+    // r6398 (b): ONLY A HARNESS WHOSE WALLS THE STREAM NAMES — a conversation of another stream harness (NULL_QUOTA's: an ACP agent with no
+    // limit signal) gets no read: no prime at its attach, no renew at its config and turn start
+    {
+      wire({ prime: true, renew: true });
+      const o = { backend: 'opencode', _accountId: 'opencode-r6398', buffer: '', name: 'wall', _webuiId: 'w-r6398-other' };
+      side('w-r6398-other', 'claude-sonnet-4-6');
+      attachRoad(o)([CONFIG, START]);
+      const q = harnesses.get('opencode').quota;
+      ok('r6398 (b): a conversation of another stream harness (opencode: NULL_QUOTA, no limit signal) gets NO read — no prime at its attach, no renew at its turn start; the tip\'s gate admitted it (its quota carries signalFromStream)', !primed.has(o) && !renewed.has(o) && typeof q.signalFromStream === 'function' && harnesses.hasLimitSignal(q) === false && harnesses.hasLimitSignal(harnesses.get('antigravity').quota) === true, JSON.stringify({ primed: primed.has(o), renewed: renewed.has(o) }));
     }
     ok('r6160 (2) the wiring: the hub configures the prime and the renew over data/session-buffers; the ACP consumer primes at its attach and hands config and prompt_start to the road; the renew waits past the wrapper\'s 200 ms turn-start write',
       /wrapperMetaPrime: \(s\) => require\('\.\/stream-wall\.js'\)\.primeWrapperSidecar\(path\.join\(rootDir, 'data', 'session-buffers'\), s\)/.test(read('src/server/account-usage-routes.js'))
