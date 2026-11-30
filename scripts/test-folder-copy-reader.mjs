@@ -174,7 +174,7 @@ try {
   }
   console.log('㊿ B-e0df cure (主开发 r6493 (2)): a MOVE of a file whose size could not be read is refused before any byte — its source stands; a move removes its source only when the bytes that landed are known whole');
   {
-    const REFUSE = "  if (move && srcSize == null) return res.status(400).json({ error: `the size of ${src} could not be read${probeSaid ? ` (${probeSaid})` : ''}: a move needs it to know the copy whole — nothing was moved` });\n";
+    const REFUSE = "  if (move && srcSize == null) return refuse('move_size_unknown', `the size of ${src} could not be read${probeSaid ? ` (${probeSaid})` : ''}: without it a move cannot know the copy whole — nothing was moved`, { why: probeSaid });\n";   // r6632 (5): the refusal with its code
     // WC_FAIL: the size not read there; CAT_SHORT: the file read short and its reader ending cleanly (the release's #22: a link that died)
     const run = async (cht, tag) => {
       const m = path.join(ROOT, `read-${tag}`), sc = sceneOf({ WC_FAIL: '1', STAT_FAIL: '1', CAT_SHORT: '1', CAT_READ: m }), src = path.join(sc.s.d, 'from', 'kept.txt'), dest = path.join(sc.P, 'kept.txt'); fs.writeFileSync(src, 'a file the person keeps\n');
@@ -184,7 +184,7 @@ try {
     const live = await run(LIVE, 'size-unread'), red = await run(load(anchored(FILES, REFUSE, '', 'a move refused when no size can be read'), 'size-unread-red'), 'size-unread-red');
     const cs = sceneOf({ WC_FAIL: '1', STAT_FAIL: '1' }), csrc = path.join(cs.s.d, 'from', 'copied.txt'), cdest = path.join(cs.P, 'copied.txt'); fs.writeFileSync(csrc, 'a file copied whole\n');
     const copy = await transfer(LIVE, cs.s, { src: csrc, dest: cdest, overwrite: false, hosts: { srcHost: 'h-from', destHost: '' } });   // a COPY with no size: its reader's own end judges
-    ok(live.code === 400 && /^the size of \S+ could not be read \(.*wc: made up: Input\/output error\): a move needs it to know the copy whole — nothing was moved$/.test(live.error) && live.src === 'a file the person keeps\n' && live.dest === null && !live.read
+    ok(live.code === 400 && /^the size of \S+ could not be read \(.*wc: made up: Input\/output error\): without it a move cannot know the copy whole — nothing was moved$/.test(live.error) && live.src === 'a file the person keeps\n' && live.dest === null && !live.read
       && red.code === 200 && red.src === null && red.dest === 'a f' && red.read && copy.code === 200 && read(cdest) === 'a file copied whole\n' && read(csrc) === 'a file copied whole\n',
       `refused («${live.error}»): nothing read, the source stands, nothing at the destination; a COPY with no size lands whole (its reader's own end judges); RED (the refusal cut, in a copy): the move answered done with «${red.dest}» at the destination and its source GONE`, { live, red });
   }

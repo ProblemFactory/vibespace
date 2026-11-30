@@ -124,7 +124,7 @@ function stageCopy(src, dest, tag) {
 // replaced (`mergeRefusal`: the whole walk read first); the folder made or found is read again by lstat before anything goes into it
 const refusal = (d, dest, what) => Object.assign(new Error(`${path.relative(path.dirname(dest), d) || path.basename(d)} is ${what} — nothing was replaced`), { code: what.startsWith('a folder') ? 'EISDIR' : 'ENOTDIR' });
 const standsAs = (l) => (l.isSymbolicLink() ? 'a link, not a folder (a copy never writes through a link)' : 'a file, not a folder');
-function mergeRefusal(src, dest) {
+function mergeRefusal(src, dest, stood = null) {   // stood: the files that stand where the copy writes (r6651 (6): its count said)
   for (const stack = [[src, dest]]; stack.length;) {
     const [s, d] = stack.pop(), sl = fs.lstatSync(s);
     let dl = null;
@@ -134,24 +134,38 @@ function mergeRefusal(src, dest) {
       if (!dl.isDirectory()) return refusal(d, dest, standsAs(dl));
       for (const n of fs.readdirSync(s)) stack.push([path.join(s, n), path.join(d, n)]);
     } else if (dl.isDirectory()) return refusal(d, dest, 'a folder, not a file');
+    else if (stood) stood.add(d);
   }
   return null;
 }
+// 主开发 r6651 (6), handed from lane bl-vault: A SECOND REFUSAL OF A REPLACE SAYS WHAT WAS REPLACED BEFORE IT STOPPED — a link (or a file)
+// that appears at a folder DURING the walk, or a file that does not land, stops the merge after others have landed: its words say how many
+// were replaced and added (never «nothing was replaced»), as the first refusal says its own
+const fileCount = (k) => `${k} file${k === 1 ? '' : 's'}`;
+const landedWords = ({ replaced: r, added: a }) => `the copy stopped there: ${r ? `${fileCount(r)} already replaced${a ? ` and ${a} added` : ''}` : `${fileCount(a)} already added (none replaced)`}, nothing after it`;
+function landedSaid(e, n) {
+  const m = String((e && e.message) || e).replace(/(?: —|,) nothing was replaced$/, '');
+  return Object.assign(e instanceof Error ? e : new Error(m), { message: `${m}${/ — /.test(m) ? ';' : ' —'} ${landedWords(n)}` });
+}
 function mergeOver(src, dest, tag) {
-  const no = mergeRefusal(src, dest);
+  const stood = new Set(), no = mergeRefusal(src, dest, stood);
   if (no) throw no;
-  for (const stack = [[src, dest]]; stack.length;) {
-    const [s, d] = stack.pop(), lst = fs.lstatSync(s);
-    if (lst.isDirectory()) {
-      try { fs.mkdirSync(d, { recursive: d === dest }); } catch (e) { if (e.code !== 'EEXIST') throw e; }
-      const dl = fs.lstatSync(d);
-      if (!dl.isDirectory()) throw refusal(d, dest, standsAs(dl));   // read again: never into a link
-      for (const n of fs.readdirSync(s)) stack.push([path.join(s, n), path.join(d, n)]);
-      continue;
+  const landed = { replaced: 0, added: 0 };
+  try {
+    for (const stack = [[src, dest]]; stack.length;) {
+      const [s, d] = stack.pop(), lst = fs.lstatSync(s);
+      if (lst.isDirectory()) {
+        try { fs.mkdirSync(d, { recursive: d === dest }); } catch (e) { if (e.code !== 'EEXIST') throw e; }
+        const dl = fs.lstatSync(d);
+        if (!dl.isDirectory()) throw refusal(d, dest, standsAs(dl));   // read again: never into a link
+        for (const n of fs.readdirSync(s)) stack.push([path.join(s, n), path.join(d, n)]);
+        continue;
+      }
+      if (!lst.isFile()) fs.cpSync(s, d, { force: true });
+      else stageCopy(s, d, tag);
+      landed[stood.has(d) ? 'replaced' : 'added']++;   // by the merge's first read: what stood there when it read the whole walk
     }
-    if (!lst.isFile()) { fs.cpSync(s, d, { force: true }); continue; }
-    stageCopy(s, d, tag);
-  }
+  } catch (e) { throw landed.replaced || landed.added ? landedSaid(e, landed) : e; }
 }
 // move({overwrite}) onto a destination that STANDS keeps the release's REPLACE, but the destination is never removed FIRST (the release's
 // rmSync before the move lost it to a crash or a failed copy mid-way): a file over a file is ONE rename (it replaces at once); a folder
@@ -164,6 +178,7 @@ function mergeOver(src, dest, tag) {
 const sameDisk = (src, dest) => { try { return fs.lstatSync(src).dev === fs.statSync(path.dirname(dest)).dev; } catch { return true; } };
 function moveOver(src, dest, tag) {
   const dir = fs.lstatSync(dest).isDirectory() || fs.lstatSync(src).isDirectory(), t = tagOf(tag);
+  let kept = null;   // r6651 (7): a set-aside the move could not remove after its replacement landed — returned, told to the person
   const swap = (from) => {
     if (!dir) { fs.renameSync(from, dest); return; }
     const aside = `${dest}.vs-old-${t}`;
@@ -172,12 +187,13 @@ function moveOver(src, dest, tag) {
       try { fs.renameSync(aside, dest); } catch (pe) { throw Object.assign(new Error(`${path.basename(dest)} could not be replaced (${e.code || 'failed'}), and the one that stood could not be put back (${pe.code || 'failed'}): it is kept beside it as ${path.basename(aside)}`), { code: pe.code && pe.code !== 'EXDEV' ? pe.code : 'EIO' }); }   // never EXDEV: no road goes on without the destination
       throw e;
     }
-    try { fs.rmSync(aside, { recursive: true, force: true }); } catch (re) { console.warn(`[safe-fs] ${path.basename(dest)} was replaced; the one it replaced could not be removed (${re.code || 'failed'}) and is kept beside it as ${path.basename(aside)}`); }
+    try { fs.rmSync(aside, { recursive: true, force: true }); } catch (re) { kept = { aside, why: re.code || 'failed' }; console.warn(`[safe-fs] ${path.basename(dest)} was replaced; the one it replaced could not be removed (${re.code || 'failed'}) and is kept beside it as ${path.basename(aside)}`); }
   };
-  if (sameDisk(src, dest)) { try { swap(src); return; } catch (e) { if (e.code !== 'EXDEV') throw e; } }
+  if (sameDisk(src, dest)) { try { swap(src); return kept; } catch (e) { if (e.code !== 'EXDEV') throw e; } }
   const part = stagePart(src, dest, t);
   try { swap(part); } catch (e) { try { fs.rmSync(part, { recursive: true, force: true }); } catch {} throw e; }
   fs.rmSync(src, { recursive: true, force: true });
+  return kept;
 }
 
 // B-32f1: the codes of a disk that makes no hard link (FAT / exFAT, some network and FUSE mounts, protected links): its rename is the test then rename(2)
@@ -494,7 +510,7 @@ const OPS = {
   },
 
   move({ src, dest, overwrite, tag }) {
-    if (overwrite && fs.existsSync(dest)) { moveOver(src, dest, tag); return { result: { success: true } }; }   // B-ddf3: the destination kept until its replacement landed
+    if (overwrite && fs.existsSync(dest)) { const kept = moveOver(src, dest, tag); return { result: { success: true, ...(kept ? { asideKept: kept.aside, asideWhy: kept.why } : {}) } }; }   // B-ddf3: the destination kept until its replacement landed · r6651 (7): a set-aside left, said
     try { fs.renameSync(src, dest); }
     catch (e) {
       if (e.code !== 'EXDEV') throw e;

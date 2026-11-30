@@ -364,7 +364,9 @@ class RemoteFs {
     }
     // size + mtime + type, and a binary sniff via `tr -d '\\0'` (portable
     // across sh/dash/bash — NUL count drops ⇒ binary; $'\\x00' needs bash)
-    const cmd = `f=${shqp(filePath)}; if [ -d "$f" ]; then echo "dir"; stat -c '%s %Y' "$f" 2>/dev/null || stat -f '%z %m' "$f"; else echo "file"; stat -c '%s %Y' "$f" 2>/dev/null || stat -f '%z %m' "$f"; n=$(head -c 8192 "$f" | wc -c); z=$(head -c 8192 "$f" | tr -d '\\000' | wc -c); [ "$n" = "$z" ] && echo TXT || echo BIN; fi`;
+    // 主开发 r6632 (4), the class: the two forms of stat are asked APART and only digits are an answer (on GNU `-f` is the FILE SYSTEM's form —
+    // a failed `-c` fell into it, its text read as the size and every line after it shifted, a binary file read as text); wc the size's fallback
+    const cmd = `f=${shqp(filePath)}; ok2() { case $1 in ""|*[!0-9' ']*) return 1 ;; esac; }; sm() { a=$(stat -c '%s %Y' -- "$1" 2>/dev/null); ok2 "$a" || a=$(stat -f '%z %m' -- "$1" 2>/dev/null); ok2 "$a" || { n=$(wc -c 2>/dev/null < "$1") && a="$(($n)) 0" || a='0 0'; }; echo "$a"; }; if [ -d "$f" ]; then echo "dir"; sm "$f"; else echo "file"; sm "$f"; n=$(head -c 8192 "$f" | wc -c); z=$(head -c 8192 "$f" | tr -d '\\000' | wc -c); [ "$n" = "$z" ] && echo TXT || echo BIN; fi`;
     const out = (await this._run(id, cmd)).toString().trim().split('\n');
     const isDirectory = out[0] === 'dir';
     const [size, mtime] = (out[1] || '0 0').split(' ');
@@ -569,8 +571,10 @@ class RemoteFs {
       } catch (e) { if (this._host(id)?.transport === 'dial') throw e; /* ssh: legacy below */ }
     }
     // GNU stat/du first, BSD (macOS ssh host) fallback; du -sk×1024 is the
-    // POSIX-portable recursive size (the dial fast path above does the same)
-    const cmd = `f=${shqp(target)}; stat -c '%s|%Y|%A|%U|%G|%F' "$f" 2>/dev/null || stat -f '%z|%m|%Sp|%Su|%Sg|%HT' "$f"; ${withDu ? '{ [ -d "$f" ] && { du -sb "$f" 2>/dev/null | cut -f1 || du -sk "$f" 2>/dev/null | cut -f1 | awk \'{print $1*1024}\'; } || echo; }' : 'echo'}`;
+    // POSIX-portable recursive size (the dial fast path above does the same). 主开发 r6632 (4), the class: the two forms asked APART — only an
+    // answer that starts «<digits>|<digits>|» is taken (on GNU `-f` is the FILE SYSTEM's form: a failed `-c` fell into it, its text read as the
+    // size and the du line shifted); wc the size's fallback, one line always (the du line stays the second)
+    const cmd = `f=${shqp(target)}; okp() { case $1 in [0-9]*'|'[0-9]*'|'*) return 0 ;; esac; return 1; }; a=$(stat -c '%s|%Y|%A|%U|%G|%F' -- "$f" 2>/dev/null); okp "$a" || a=$(stat -f '%z|%m|%Sp|%Su|%Sg|%HT' -- "$f" 2>/dev/null); okp "$a" || { n=$(wc -c 2>/dev/null < "$f") && a="$(($n))|0||||" || a='0|0||||'; }; echo "$a"; ${withDu ? '{ [ -d "$f" ] && { du -sb "$f" 2>/dev/null | cut -f1 || du -sk "$f" 2>/dev/null | cut -f1 | awk \'{print $1*1024}\'; } || echo; }' : 'echo'}`;
     const out = (await this._run(id, cmd, { timeoutMs: 30000 })).toString().trim().split('\n');
     const [size, mtime, mode, uid, gid, kind] = (out[0] || '').split('|');
     return { path: target, size: parseInt(size) || 0, modified: (parseInt(mtime) || 0) * 1000, mode, uid, gid, kind, du: withDu ? (parseInt(out[1]) || null) : undefined };

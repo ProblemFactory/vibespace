@@ -1620,12 +1620,15 @@ async function localFolderMerge(from, to, notes = [], shown = to, stopIf = () =>
 const lastWords = (t) => String(t || '').split('\n').map((l) => l.trim()).filter(Boolean).pop() || '';
 function mergeWordsOf(c, dstErr, dstOut, destPath, tailWords) { if (c === 3 || c === 5) return lastWords(dstErr); const m = /VS-MERGE (\d+) (\d+)/.exec(dstOut); if (c === 6) return `the copy landed in ${destPath} but its file system could not be synced there: ${tailWords(dstErr) || c}`; if (c === 7) { if (/^VS-MERGE-NEW$/m.test(dstOut)) return `the copy took its name at ${destPath} on that machine and was stopped there before its file system was synced`; if (/^VS-MERGE-EARLY$/m.test(dstOut)) return `the copy was stopped on that machine before its merge began: nothing landed in ${destPath}`; return `landed ${m ? m[1] : '?'} of ${m ? m[2] : '?'} in ${destPath}: the merge was stopped there before it ended`; } return `landed ${m ? m[1] : '?'} of ${m ? m[2] : '?'} in ${destPath}: ${lastWords(dstErr) || c}`; }   // r6399 (c): what is known
 
+// 主开发 r6632 (4): a file on THIS machine that states its size as 0 — one byte asked of it, off the loop (a file its system writes as
+// it is read gives one); one that cannot be opened reads «no» here: its reader then fails in its own words
+const zeroHasBytes = async (p) => { let h = null; try { h = await fs.promises.open(p, 'r'); return (await h.read(Buffer.alloc(1), 0, 1, null)).bytesRead > 0; } catch { return false; } finally { if (h) { const c = await h.close().then(() => null, (x) => x); if (c) console.warn(`[files] ${p}: its one-byte read did not close (${c.code || c.message})`); } } };
 async function crossHostTransfer(req, res, { move }) {
   const { src, dest, srcHost, destHost, overwrite } = req.body || {};
   if (!src || !dest) return res.status(400).json({ error: 'src and dest required' });
   // r6340 (7): THE DOOR — a path on either machine is absolute or starts at its home (`~`); any other is refused by name before anything
   // is sent to any machine (a relative one would resolve against wherever each command stands)
-  for (const [what, p] of [['source', src], ['destination', dest]]) if (typeof p !== 'string' || !(p.startsWith('/') || p === '~' || p.startsWith('~/'))) return res.status(400).json({ error: `the ${what} «${p}» is neither absolute nor at the home (~): nothing was sent to any machine`, code: 'path_not_rooted' });
+  for (const [what, p] of [['source', src], ['destination', dest]]) if (typeof p !== 'string' || !(p.startsWith('/') || p === '~' || p.startsWith('~/'))) return res.status(400).json({ error: `the ${what} «${p}» is neither absolute nor at the home (~): nothing was sent to any machine`, code: 'path_not_rooted', params: { what, path: String(p) } });
   const inst = remoteFsFor(req);
   const op = req._transferOp || null;
   if (op) (srcHost ? remoteDuBytes(inst, srcHost, src) : localDuBytes(safePath(src))).then((b) => { if (b) op.total = b; });
@@ -1789,22 +1792,29 @@ async function crossHostTransfer(req, res, { move }) {
   let srcSize = null, srcSaid = '', probeSaid = '';
   try {
     if (srcHost) {
-      // under sh whatever that machine's login shell (M-2's road); a folder that may not be entered is «may not be read», never «gone»
-      srcSaid = String(await inst._run(srcHost, `sh -c ${shq('f=$1; if [ -e "$f" ]; then if [ -r "$f" ]; then stat -L -c %s -- "$f" 2>/dev/null || stat -L -f %z -- "$f" 2>/dev/null || wc -c < "$f"; else echo VS-SRC-DENIED; fi; elif [ -L "$f" ]; then echo VS-SRC-DANGLING; elif [ -d "$(dirname -- "$f")" ] && [ ! -x "$(dirname -- "$f")" ]; then echo VS-SRC-DENIED; else echo VS-SRC-GONE; fi')} sh ${shqp(src)}`)).trim();
+      // under sh whatever that machine's login shell (M-2's road); a folder that may not be entered is «may not be read», never «gone».
+      // 主开发 r6632 (4): EACH FORM OF THE SIZE IS ASKED ON ITS OWN and its answer read alone — only digits are a size (on GNU `-f` is the
+      // FILE SYSTEM's form: a failed `-c` fell into it, its text mixed with wc's number, and the size was lost); a file that states its
+      // size as 0 is asked for one byte — a file its system writes as it is read (/proc's kind) gives one: refused by name, never «truncated»
+      srcSaid = String(await inst._run(srcHost, `sh -c ${shq('f=$1; num() { case $1 in ""|*[!0-9]*) return 1 ;; esac; }; if [ -e "$f" ]; then if [ -r "$f" ]; then n=$(stat -L -c %s -- "$f" 2>/dev/null); num "$n" || n=$(stat -L -f %z -- "$f" 2>/dev/null); num "$n" || { n=$(wc -c < "$f") || exit 1; n=$(echo $n); }; if [ "$n" = 0 ] && [ -f "$f" ]; then case $(head -c 1 -- "$f" | wc -c) in *1*) n=VS-SRC-ZERO-BYTES ;; esac; fi; echo "$n"; else echo VS-SRC-DENIED; fi; elif [ -L "$f" ]; then echo VS-SRC-DANGLING; elif [ -d "$(dirname -- "$f")" ] && [ ! -x "$(dirname -- "$f")" ]; then echo VS-SRC-DENIED; else echo VS-SRC-GONE; fi')} sh ${shqp(src)}`)).trim();
       srcSize = parseInt(srcSaid, 10);
-    } else srcSize = (await fs.promises.stat(safePath(src))).size;   // r6340 (5)
+    } else { const st = await fs.promises.stat(safePath(src)); srcSize = st.size; if (srcSize === 0 && st.isFile() && await zeroHasBytes(safePath(src))) srcSaid = 'VS-SRC-ZERO-BYTES'; }   // r6340 (5) · r6632 (4)
     if (!Number.isFinite(srcSize)) srcSize = null;
   } catch (pe) { srcSize = null; probeSaid = tailWords(pe && pe.message); }
   const verb = move ? 'moved' : 'copied';
-  if (srcSaid === 'VS-SRC-GONE') return res.status(400).json({ error: `the file ${src} is no longer there: nothing was ${verb}` });
-  if (srcSaid === 'VS-SRC-DANGLING') return res.status(400).json({ error: `the file ${src} is a link to nothing there: nothing was ${verb}` });
-  if (srcSaid === 'VS-SRC-DENIED') return res.status(400).json({ error: `the file ${src} may not be read there: nothing was ${verb}` });
+  // 主开发 r6632 (5): every refusal of this road carries its CODE and params — the page says it in the reader's language (src/lib/
+  // file-explorer-ops.js fsErrorText); the English `error` beside it stays for logs and older pages
+  const refuse = (code, error, params = {}) => res.status(400).json({ error, code, params: { src, move: !!move, ...params } });
+  if (srcSaid === 'VS-SRC-GONE') return refuse('src_gone', `the file ${src} is no longer there: nothing was ${verb}`);
+  if (srcSaid === 'VS-SRC-DANGLING') return refuse('src_dangling', `the file ${src} is a link to nothing there: nothing was ${verb}`);
+  if (srcSaid === 'VS-SRC-DENIED') return refuse('src_denied', `the file ${src} may not be read there: nothing was ${verb}`);
+  if (srcSaid === 'VS-SRC-ZERO-BYTES') return refuse('size_zero_with_bytes', `the file ${src} states its size as 0 but has bytes (a file its system writes as it is read): nothing was ${verb}`);
   // another machine takes the file's name when its stream ends — only the size tells it the stream was whole: with none, nothing is sent
-  if (destHost && srcSize == null) return res.status(400).json({ error: `the size of ${src} could not be read${probeSaid ? ` (${probeSaid})` : ''}: nothing was ${verb}` });
+  if (destHost && srcSize == null) return refuse('size_unknown', `the size of ${src} could not be read${probeSaid ? ` (${probeSaid})` : ''}: nothing was ${verb}`, { why: probeSaid });
   // 主开发 r6493 (2): A MOVE REMOVES ITS SOURCE ONLY WHEN THE BYTES THAT LANDED ARE KNOWN WHOLE — the size guard compares them with the
   // source's size before they take the name (this machine: the partial's size below; another machine: its write's own `wc -c` test); a
   // move whose source's size could not be read is refused before any byte, its source standing
-  if (move && srcSize == null) return res.status(400).json({ error: `the size of ${src} could not be read${probeSaid ? ` (${probeSaid})` : ''}: a move needs it to know the copy whole — nothing was moved` });
+  if (move && srcSize == null) return refuse('move_size_unknown', `the size of ${src} could not be read${probeSaid ? ` (${probeSaid})` : ''}: without it a move cannot know the copy whole — nothing was moved`, { why: probeSaid });
   // 主开发 r6493 (3), THE READER LAW: THIS machine's checks are awaited BEFORE the reader starts — a reader started before them could flow
   // (a progress row's count) or END (Node resumes a child's untouched output after its exit) before its pipe: its bytes dropped (B-e0df cure)
   let dPath = null;
@@ -1812,9 +1822,9 @@ async function crossHostTransfer(req, res, { move }) {
     try {
       dPath = safePath(destPath);
       // B-e0df M8: a FOLDER standing at the destination is refused by name before any byte (a link there is replaced by the rename)
-      { let dst = null; try { dst = await fs.promises.lstat(dPath); } catch { dst = null; } if (dst && dst.isDirectory()) throw new Error(`a folder stands at ${destPath}: a file is not copied over it`); }
+      { let dst = null; try { dst = await fs.promises.lstat(dPath); } catch { dst = null; } if (dst && dst.isDirectory()) throw Object.assign(new Error(`a folder stands at ${destPath}: a file is not copied over it`), { vsCode: 'dest_is_folder', vsParams: { dest: destPath, move: !!move } }); }
       await fs.promises.mkdir(path.dirname(dPath), { recursive: true });   // r6340 (5)
-    } catch (e) { return res.status(400).json({ error: e.message }); }
+    } catch (e) { return res.status(400).json({ error: e.message, ...(e.vsCode ? { code: e.vsCode, params: e.vsParams } : {}) }); }
   }
   // a Cancel asked while the road read the source's size or made the destination's folder: nothing has started — said so (fresh read S4)
   if (op && op.cancelAsked) return res.status(400).json({ error: 'cancelled before anything was sent', cancelled: true });
@@ -1838,6 +1848,12 @@ async function crossHostTransfer(req, res, { move }) {
   reader.on('error', () => { });   // heard here; the transfer's own promise below answers it
   count(reader);
   if (op) op.cancel = () => { try { reader.destroy(new Error('cancelled')); } catch {} };
+  // 主开发 r6632 (1): THE CANCEL IS A FACT EVERY WAIT ON THE FAR SIDE RACES — the reader's end (its output may be over while its link hangs)
+  // and the far write (stuck after every byte): a Cancel ends the wait; the catch below ends the children by their handles
+  let cancelled = () => { };
+  const cancelAsked = new Promise((resolve) => { cancelled = resolve; });
+  if (op) { const readerCancel = op.cancel; op.cancel = () => { try { readerCancel(); } finally { cancelled(); } }; }
+  const farEnd = () => Promise.race([readerFailed, cancelAsked.then(() => { throw new Error('cancelled'); })]);
   try {
     if (destHost) {
       const h = inst._host(destHost);
@@ -1863,9 +1879,13 @@ async function crossHostTransfer(req, res, { move }) {
       // unit X: a reader that failed has ended its stream (one that never started ends it at once, empty) — the pipe ends the other
       // machine's write UNWHOLE, its own size test refuses it, nothing takes the name; the answer is the reader's own words
       const now = (q) => Promise.race([q, Promise.resolve(null)]);   // the reader's verdict if it is in, never a wait on a reader still running
-      try { await new Promise((resolve, reject) => { w.on('close', c => c === 0 ? resolve() : reject(new Error(wErr ? `the remote write could not be started (${wErr.code || wErr.message})` : c === 3 ? String(wSaid).split('\n').map((l) => l.trim()).filter(Boolean).pop() : `remote write failed${tailWords(wSaid) ? ': ' + tailWords(wSaid) : ''}`))); reader.on('error', reject); }); }   // B-e0df (S-4): a refusal in its own words, as this machine says it
-      catch (we) { const why = await (reader.readableEnded ? readerFailed : now(readerFailed)); throw why ? new Error(why) : we; }   // a reader whose stream ended has its end coming: awaited (its words win); one still running: never waited on
-      { const why = await readerFailed; if (why) throw new Error(why); }   // its stream ended: its end is in
+      // r6632 (1), the far WRITE: a Cancel never waits on a write there that is stuck (its sync or its rename on a hung mount, every byte sent)
+      // — the file there stands whole or not at all; a Cancel while the reader still runs says «cancelled» (its error comes first)
+      try { await new Promise((resolve, reject) => { cancelAsked.then(() => reject(new Error(`cancelled while the other machine was still landing the file: it stands whole at ${destPath} or not at all (its size is tested there before its name)${move ? '; the move kept its source' : ''}`))); w.on('close', c => c === 0 ? resolve() : reject(Object.assign(new Error(wErr ? `the remote write could not be started (${wErr.code || wErr.message})` : c === 3 ? String(wSaid).split('\n').map((l) => l.trim()).filter(Boolean).pop() : `remote write failed${tailWords(wSaid) ? ': ' + tailWords(wSaid) : ''}`), !wErr && c === 3 ? { vsCode: 'dest_is_folder', vsParams: { dest: destPath, move: !!move } } : {}))); reader.on('error', reject); }); }   // B-e0df (S-4): a refusal in its own words, as this machine says it · r6632 (5): its code
+      catch (we) { const why = await (reader.readableEnded && !(op && op.cancelAsked) ? readerFailed : now(readerFailed)); throw why ? new Error(why) : we; }   // a reader whose stream ended has its end coming: awaited (its words win); one still running: never waited on
+      // 主开发 r6632 (2): THE FILE ROAD SAYS WHAT STANDS — here the other machine's write took the name whole (its size test passed): a
+      // reader that then failed is said WITH that fact, as the folder road says it (a move kept its source)
+      { const why = await farEnd(); if (why) throw Object.assign(new Error(`${why} — the file now stands whole at ${destPath} (its size matched)${move ? '; the move kept its source' : ''}`), { vsCode: 'read_failed_after_landed', vsParams: { why, dest: destPath, move: !!move } }); }   // its stream ended: its end is in
     } else {
       // Staged write (#22): stream into .vs-partial, rename only after a clean
       // 'finish' AND a source-size match (a remote `cat` reader that dies
@@ -1875,22 +1895,26 @@ async function crossHostTransfer(req, res, { move }) {
       let w = null;   // the partial's write stream — ended and closed before the partial is removed (r6805, below)
       try {
         await new Promise((resolve, reject) => { w = fs.createWriteStream(part); w.on('error', reject); w.on('finish', resolve); reader.on('error', reject); reader.pipe(w); readerFailed.then((why) => { if (why) { if (w.closed) reject(new Error(why)); else { w.once('close', () => reject(new Error(why))); w.destroy(); } } }); });   // ckpt61 cure 3: the listeners before the pipe
-        { const why = await readerFailed; if (why) throw new Error(why); }   // unit X: the reader's own end judges, its size known or not
-        if (srcSize != null && fs.statSync(part).size !== srcSize) throw new Error('transfer truncated (source changed or connection dropped)');
+        { const why = await farEnd(); if (why) throw new Error(why); }   // unit X: the reader's own end judges, its size known or not
+        // 主开发 r6632 (3): NOTHING SYNCHRONOUS AGAINST THE DESTINATION ON THE LOOP (it may be a storage that hangs): its size, its rename and
+        // its removal awaited, in the same order
+        if (srcSize != null && (await fs.promises.stat(part)).size !== srcSize) throw new Error('transfer truncated (source changed or connection dropped)');
         // B-ddf3 (lane bl-vault, r4361): the copy's bytes are on disk before its name points at them — the partial synced ONCE at its
         // end through the thread pool (never on the hub's loop); a failed sync is a failed copy, said by name (the partial removed below);
         // r4634: a file system that does not do a sync at all lands, said once (src/fd-close.js syncUnsupportedLands); the open its own try
         { let h = null, fault = null; try { h = await fs.promises.open(part, 'r+'); } catch (oe) { fault = oe; } if (h) { try { await h.sync(); } catch (se) { if (!FC.syncUnsupportedLands(se, 'a copy between machines', (l) => console.warn(`[files] ${l}`))) fault = se; } const c = await h.close().then(() => null, (x) => x); if (!fault && c) fault = c; } if (fault) throw new Error(`${path.basename(dPath)} could not be put on disk (${(fault && fault.code) || 'failed'}) — not saved, nothing was replaced`); }
-        fs.renameSync(part, dPath);
+        await fs.promises.rename(part, dPath);
       } catch (e) {
         // r6805 (the hosted proof of 2.369.427): a Cancel can land BEFORE the partial's write stream has opened its file — removed first,
         // the open landing after made it again (an empty `<name>.vs-partial` left in the person's folder): the stream is ended and its
         // close (its open included) awaited BEFORE the partial's removal — r6810: BOUNDED (PARTIAL_CLOSE_MS, this machine's own stream:
         // never a wait on the far side); past the bound the partial is removed now AND once more when the late close lands
         if (w && !w.closed) { const ws = w; let closed = false; await Promise.race([new Promise((z) => { ws.once('close', () => { closed = true; z(); }); ws.destroy(); }), new Promise((z) => { const t = setTimeout(z, PARTIAL_CLOSE_MS); if (t.unref) t.unref(); })]); if (!closed) ws.once('close', () => { fs.promises.rm(part, { force: true }).catch(() => { }); }); }
-        try { fs.rmSync(part, { force: true }); } catch {}
+        await fs.promises.rm(part, { force: true }).catch(() => { });
         // a reader whose stream ended has its end coming: its words win (a write failed by its death — a signal mid-stream — says the reader's, never «write after a stream was destroyed»); one still running: never waited on
-        const why = await (reader.readableEnded || reader.destroyed ? readerFailed : Promise.race([readerFailed, Promise.resolve(null)]));
+        // 主开发 r6632 (1): A CANCEL NEVER WAITS ON THE FAR SIDE — the Cancel destroyed the reader, and a far read that is stuck (a hung mount
+        // there, its link alive) never ends: not awaited (the catch below ends its child by its handle); a reader a signal ended: awaited
+        const why = await ((reader.readableEnded || reader.destroyed) && !(op && op.cancelAsked) ? readerFailed : Promise.race([readerFailed, Promise.resolve(null)]));
         throw why ? new Error(why) : e;
       }
     }
@@ -1901,7 +1925,7 @@ async function crossHostTransfer(req, res, { move }) {
     // 主开发 r6513 (b): BOTH processes this road started end with a failed transfer — a reader left blocked on a full pipe, a writer left with
     // its input open (THE KILL LAW: only a child this request started and holds — a real pid, not yet ended)
     for (const c of [readerChild, writerChild]) { try { if (c && c.pid > 0 && Number.isInteger(c.pid) && c.exitCode === null && c.signalCode === null) c.kill('SIGTERM'); } catch {} }
-    res.status(400).json({ error: e.message });
+    res.status(400).json({ error: e.message, ...(e.vsCode ? { code: e.vsCode, params: e.vsParams } : {}) });   // r6632 (5): a code the page words
   }
 }
 
@@ -1988,8 +2012,10 @@ async function doMove(req, res) {
     const tag = partTag();
     if (op) { localDuBytes(s).then((b) => { if (b) op.total = b; }); stop = attachDuPoll(op, async () => Math.max(await localDuBytes(d), await localDuBytes(`${d}${PARTIAL_SUFFIX}-${tag}`))); }
     // worker `move`: the destination kept until its replacement landed (B-ddf3), the rename or its EXDEV fallback staged and synced
-    await sfs(req).call('move', { src: s, dest: d, overwrite: !!overwrite, tag });
-    res.json({ success: true, dest: d });
+    const moved = await sfs(req).call('move', { src: s, dest: d, overwrite: !!overwrite, tag });
+    // 主开发 r6651 (7), handed from lane bl-vault: A SET-ASIDE THAT COULD NOT BE REMOVED AFTER THE MOVE IS TOLD TO THE PERSON, not only to the
+    // journal — the reply names the folder left and where (a note the page words: src/lib/file-explorer-ops.js fsNoteText)
+    res.json({ success: true, dest: d, ...(moved && moved.asideKept ? { notes: [{ code: 'aside_kept', name: path.basename(d), aside: path.basename(moved.asideKept), dir: path.dirname(moved.asideKept), why: moved.asideWhy || '' }] } : {}) });
   } catch (e) { res.status(e.status || 400).json({ error: e.message }); } finally { stop?.(); }
 }
 router.post('/api/file/move', async (req, res) => {

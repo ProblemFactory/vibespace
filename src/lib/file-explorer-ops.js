@@ -48,6 +48,8 @@ export function fsNoteText(n) {
   if (n && n.code === 'stage_left') return t('another copy\'s unfinished stage stands in «{dest}»: {name} — not part of this copy (a copy still running, or one that stopped)', { dest: n.dest || '', name: n.name || '' });
   if (n && n.code === 'stage_skipped') return t('not copied: {name} — an earlier copy\'s unfinished stage inside the copied folder', { name: n.name || '' });
   if (n && n.code === 'source_kept') return t('the move kept its source «{name}»: it holds what was not copied', { name: n.name || '' });
+  // 主开发 r6651 (7): a move that replaced a folder whose set-aside could not be removed after — which folder is left, and where
+  if (n && n.code === 'aside_kept') return t('«{name}» was replaced, but the one it replaced could not be removed ({why}): it is left as {aside} in {dir}', { name: n.name || '', why: n.why || '?', aside: n.aside || '', dir: n.dir || '' });
   return '';
 }
 export function fsErrorText(d) {
@@ -75,6 +77,16 @@ export function fsErrorText(d) {
   if (d && d.code === 'move_target_stands') return t('«{name}» already stands there — a move on that machine does not replace it: move or rename it first', { name: p.name || '' });
   if (d && d.code === 'rename_case_kept') return t('«{name}» keeps its old case on this disk: nothing was renamed — rename it to another name first, then to the new one', { name: p.name || '' });   // B-32f1 (r6556): a case-blind disk under a Linux hub kept the case
   if (d && d.code === 'rename_target_stands') return t('«{name}» already stands there: nothing was renamed — pick another name, or move or rename the one that stands there first', { name: p.name || '' });
+  // 主开发 r6632 (5): the file road between machines (src/routes/files.js crossHostTransfer) — its refusals by code, in the reader's language
+  if (d && d.code === 'src_gone') return p.move ? t('the file {src} is no longer there: nothing was moved', { src: p.src || '' }) : t('the file {src} is no longer there: nothing was copied', { src: p.src || '' });
+  if (d && d.code === 'src_dangling') return p.move ? t('the file {src} is a link to nothing there: nothing was moved', { src: p.src || '' }) : t('the file {src} is a link to nothing there: nothing was copied', { src: p.src || '' });
+  if (d && d.code === 'src_denied') return p.move ? t('the file {src} may not be read there: nothing was moved', { src: p.src || '' }) : t('the file {src} may not be read there: nothing was copied', { src: p.src || '' });
+  if (d && d.code === 'size_zero_with_bytes') return p.move ? t('the file {src} states its size as 0 but has bytes (a file its system writes as it is read): nothing was moved', { src: p.src || '' }) : t('the file {src} states its size as 0 but has bytes (a file its system writes as it is read): nothing was copied', { src: p.src || '' });
+  if (d && d.code === 'size_unknown') return p.move ? t('the size of {src} could not be read{why}: nothing was moved', { src: p.src || '', why: p.why ? ` (${p.why})` : '' }) : t('the size of {src} could not be read{why}: nothing was copied', { src: p.src || '', why: p.why ? ` (${p.why})` : '' });
+  if (d && d.code === 'move_size_unknown') return t('the size of {src} could not be read{why}: without it a move cannot know the copy whole — nothing was moved', { src: p.src || '', why: p.why ? ` (${p.why})` : '' });
+  if (d && d.code === 'dest_is_folder') return t('a folder stands at {dest}: a file is not copied over it', { dest: p.dest || '' });
+  if (d && d.code === 'path_not_rooted') return p.what === 'source' ? t('the source «{path}» is neither absolute nor at the home (~): nothing was sent to any machine', { path: p.path || '' }) : t('the destination «{path}» is neither absolute nor at the home (~): nothing was sent to any machine', { path: p.path || '' });
+  if (d && d.code === 'read_failed_after_landed') return p.move ? t('{why} — the file now stands whole at {dest} (its size matched); the move kept its source', { why: p.why || '', dest: p.dest || '' }) : t('{why} — the file now stands whole at {dest} (its size matched)', { why: p.why || '', dest: p.dest || '' });
   if (d && d.code === 'file_not_there') return t('there is no such file yet');   // r1733 (6): the looks hold every worker: one press, one worker
   if (d && d.code === 'storage_path_hung') return t('this folder or file did not answer in time — try again in {s} s', { s: (d.params && d.params.s) || 30 });   // B-23e5
   // B-5ce7's cure: a PARKED storage's folder — its name and its doors, in the reader's language (src/routes/files.js storage_parked)
