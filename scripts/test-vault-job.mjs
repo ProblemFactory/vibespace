@@ -1721,7 +1721,10 @@ const HELD = (() => { try { return swap(JOBS_SRC, '    s.end(frame, zero);\n  }'
 // drain begins. The facts print stays (armed / armMs / inDrain / drainMs / stopMs).
 const DRAIN_AT = "    sock.on('close', () => { clearTimeout(timer); if (values) resolve({ values }); }); // the fd is closed now — nothing spawned after this inherits it\n";
 const markDrain = (src) => swap(src, DRAIN_AT, DRAIN_AT + "    try { fs.writeFileSync(path.join(process.argv[2], 'draining.mark'), String(Date.now())); } catch { } // the leg's gate: IN its drain\n");
-const LATE_DRAIN = (() => { try { return markDrain(swap(WRAP_SRC, 'if (VPLAN) drainValues().then(', 'if (VPLAN) new Promise((r) => setTimeout(r, 400)).then(() => drainValues()).then(')); } catch { return null; } })();
+// 主开发 r6393 (B-7fda's CONTROL, a FACT gate — B-3dbd family): the copy's drain WAITS FOR THE LEG's WORD (`drain.go` in its ctl dir,
+// written once the leg has read the handler armed and the drain not begun), never a 400 ms timer a loaded poll can overrun (box zone,
+// load 47–51, kit run 19b4d7a80-20261130084050-both: armed true, inDrainAtArm true — the drain had begun when the leg first read armed)
+const LATE_DRAIN = (() => { try { return markDrain(swap(WRAP_SRC, 'if (VPLAN) drainValues().then(', "if (VPLAN) new Promise((r) => { const go = path.join(process.argv[2], 'drain.go'); const t = setInterval(() => { if (fs.existsSync(go)) { clearInterval(t); r(); } }, 5); }).then(() => drainValues()).then(")); } catch { return null; } })();
 const HELD_LONG = (() => { try { return swap(JOBS_SRC, '    s.end(frame, zero);\n  }', '    setTimeout(() => s.end(frame, zero), 1500);\n  }'); } catch { return null; } })();
 async function legStopDrain(wrap = WRAP_SRC) {
   const rows = [], row = (c, n, e) => rows.push([c, n, e]);
@@ -1750,9 +1753,10 @@ async function legStopDrain(wrap = WRAP_SRC) {
   W.end();
   return rows;
 }
-// int380 seam (B-7fda) — THE CONTROL: a wrapper whose drain starts 400 ms AFTER its SIGTERM handler is installed (the frame held 1.5 s):
+// int380 seam (B-7fda) — THE CONTROL: a wrapper whose drain starts only AFTER its SIGTERM handler is installed AND the leg has read it
+// (r6393: the leg's word `drain.go`, no timer; the frame held 1.5 s):
 // the OLD precondition — the handler armed — holds while the wrapper is NOT in its drain (a stop then lands outside it: the old gate
-// is red by name); the drain marker waits those 400 ms, and the stop lands inside the drain: ONE refused:stopped, the job never ran
+// is red by name); the drain marker waits for the drain the leg let begin, and the stop lands inside it: ONE refused:stopped, the job never ran
 async function legStopDrainLate() {
   if (!LATE_DRAIN || !HELD_LONG) return [false, 'CONTROL (B-7fda) — the late-drain copies could not be built (an anchor is missing)'];
   const W = await world('stopdrainlate', { jobs: HELD_LONG, wrap: LATE_DRAIN }); W.put(SENT('sl')); W.release();
@@ -1762,15 +1766,17 @@ async function legStopDrainLate() {
   const inDrainNow = () => { const c = ctlOf(); return !!c && fs.existsSync(path.join(c, 'draining.mark')); };
   for (let i = 0; i < 100 && !sigCaught(wpid, 15); i++) await nap(10);
   const armed = sigCaught(wpid, 15), inDrainAtArm = inDrainNow();   // what the OLD gate stopped on
+  const ctl = ctlOf(); let go = false;
+  if (ctl) { try { fs.writeFileSync(path.join(ctl, 'drain.go'), '1'); go = true; } catch { } }   // the leg's word, AFTER its read: the drain may begin now
   for (let i = 0; i < 500 && !inDrainNow(); i++) await nap(10);
   const inDrain = inDrainNow();
   W.jm.stop(job);
   await W.until(() => W.uses(job.id).length > 0 && !['up', 'starting'].includes(job.state));
   const u = W.uses(job.id), ran = W.got().length;
   W.end();
-  return [armed && !inDrainAtArm && inDrain && ran === 0 && u.length === 1 && u[0].outcome === 'refused:stopped',
-    'CONTROL (B-7fda) — a drain that starts 400 ms after the handler: the OLD precondition (armed) holds while the wrapper is NOT in its drain (red by name); the drain marker waits for it, and the stop then lands inside: ONE refused:stopped, nothing ran',
-    { armed, inDrainAtArm, inDrain, ran, u: u.map((x) => x.outcome) }];
+  return [armed && !inDrainAtArm && go && inDrain && ran === 0 && u.length === 1 && u[0].outcome === 'refused:stopped',
+    'CONTROL (B-7fda) — a drain held until the leg\'s word (after it read the handler armed): the OLD precondition (armed) holds while the wrapper is NOT in its drain (red by name); the drain marker waits for it, and the stop then lands inside: ONE refused:stopped, nothing ran',
+    { armed, inDrainAtArm, go, inDrain, ran, u: u.map((x) => x.outcome) }];
 }
 const EARLY_ACK = (() => { try { return swap(WRAP_SRC, '      if (stopping) { for (const v of r.values) v.fill(0); stoppedBefore(); }\n', '      try { fs.writeSync(3, Buffer.from([VJ.ACK])); } catch { }\n      if (stopping) { for (const v of r.values) v.fill(0); stoppedBefore(); }\n'); } catch { return null; } })();
 const QUEUED = (() => { try { return swap(JOBS_SRC, '    s.end(frame, zero);\n  }', "    s.end(frame, zero);\n    note('ok');\n  }"); } catch { return null; } })();   // r1's line, written as the frame was queued
