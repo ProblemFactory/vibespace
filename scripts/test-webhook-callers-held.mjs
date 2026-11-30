@@ -74,11 +74,30 @@ const dirOf = (tag) => { const d = path.join(scratch('wh-held'), tag); fs.mkdirS
 const plant = (dir, doc = plantDoc()) => { const f = path.join(dir, WH.CALLERS_FILE || 'callers.json'); fs.writeFileSync(f, JSON.stringify(doc, null, 2), { mode: 0o600 }); return f; };
 const fresh = () => { delete require.cache[require.resolve('../src/channels/webhook.js')]; return require('../src/channels/webhook.js'); };
 const tmpLeft = (dir) => fs.readdirSync(dir).filter((n) => n.includes('.tmp-'));
+/** r6429 (主开发, lane bl-ci, B-3dbd's family): A HELD FILE JUDGED BY ITS IDENTITY, EVERY CLAUSE PRINTED. The kit read ③'s check red once in
+ *  117 (f489691ba-20261130112144-box, load 30) with its two printed facts TRUE: its third clause, «no temp name in the folder», judged a
+ *  folder this store SHARES — the channel store's paced memos live there too (src/channel-store.js peopleWrite: <account>/people.json, owed
+ *  to the store writer 500 ms after the fixture's path, its worker's temp «people.json.tmp-<pid>-w»), so at load the check met one in
+ *  flight. NOTHING WRITTEN OVER a held file = its bytes AND its identity (inode, size, its times to the nanosecond: a write by a temp and a
+ *  rename makes a new file, a write in place moves its times) as they were, and no temp of IT at the check (a write tried over it); another store's temp in the folder is PRINTED, never judged. No clock.
+ *  files: [[label, path, snapOf(path) before]] → { ok, facts } */
+const idOf = (f) => { try { const s = fs.statSync(f, { bigint: true }); return `${s.ino}:${s.size}:${s.mtimeNs}:${s.ctimeNs}`; } catch { return null; } };   // to the nanosecond
+const snapOf = (f) => ({ bytes: onDisk(f), id: idOf(f) });
+function heldFiles(dir, files) {
+  const names = tmpLeft(dir), facts = {}, mine = new Set();
+  for (const [label, f, before] of files) {
+    const now = snapOf(f), temps = names.filter((n) => n.startsWith(path.basename(f) + '.tmp-'));
+    for (const n of temps) mine.add(n);
+    facts[label] = { bytes: now.bytes === before.bytes, id: now.id === before.id, temps };
+  }
+  facts.otherTemps = names.filter((n) => !mine.has(n));   // another store's write in flight: said, never judged
+  return { ok: files.every(([label]) => facts[label].bytes && facts[label].id && facts[label].temps.length === 0), facts };
+}
 const stopAll = (...ss) => { for (const s of ss) { try { s && s.stopHold && s.stopHold(); } catch { } try { s && s.stop && s.stop(); } catch { } } };
 
 console.log('① THE STORE: callers.json held on a failed read — nothing reads «no paths», nothing is written over it');
 {
-  const dir = dirOf('store'); const file = plant(dir); const before = onDisk(file);
+  const dir = dirOf('store'); const file = plant(dir); const before = onDisk(file), snap = snapOf(file);   // r6429: the bytes AND the identity
   const undo = refuse(file);
   const M1 = fresh();
   const S = M1.callersStore(dir, { secrets: box });
@@ -96,7 +115,8 @@ console.log('① THE STORE: callers.json held on a failed read — nothing reads
   ];
   const got = acts.map(([what, fn]) => [what, codeOf(fn)]);
   ok(got.every(([, e]) => e && e.code === CODE && e.status === 503), 'every writer is refused BY NAME before its side effect (a new path, a registration, a rotation, a revocation, a delivery, a pairing, a take-back, a poll count)', got.map(([w, e]) => `${w}: ${e ? e.code : 'WROTE'}`));
-  ok(onDisk(file) === before && tmpLeft(dir).length === 0, 'the file is byte for byte what it was, no temp file left — nothing was written over the unread list', { same: onDisk(file) === before, tmp: tmpLeft(dir) });
+  { const h = heldFiles(dir, [['callers', file, snap]]);   // r6429: one rule for the law — the facts printed are the ones judged
+    ok(h.ok && h.facts.otherTemps.length === 0, 'the file is byte for byte what it was, no temp file left — nothing was written over the unread list', h.facts); }
   const words = typeof S.heldWords === 'function' ? S.heldWords() : null;
   const lens = [TOKEN_A, PT.tokenHash(TOKEN_A), SEALED, dir, 'made-up ci bot'];
   ok(!!words && /webhook callers/.test(words) && /try again later/.test(words) && lens.every((x) => !words.includes(x)) && got.every(([, e]) => e && lens.every((x) => !e.message.includes(x))), 'the hold\'s words name the store plainly and what still holds — no token, hash, sealed field, caller name or folder path in them or in a refusal', words);
@@ -212,7 +232,7 @@ try {
   const code1 = await A.call('POST', '/api/channels/webhook/paths/ci/pair-code', { body: { name: 'made-up hub' } });
   ok(mk.status === 200 && rg.status === 200 && !!tok && first.status === 200 && code1.status === 200 && !!(code1.j && code1.j.code), 'FIXTURE: a path, a Bearer caller and one call taken in; one pairing code pending', [mk.status, rg.status, first.status, code1.status]);
   const cfile = path.join(A.whDir, 'callers.json'), pfile = path.join(A.whDir, WH.PENDING_FILE);
-  const cBefore = onDisk(cfile), pBefore = onDisk(pfile);
+  const pBefore = onDisk(pfile), cSnap = snapOf(cfile), pSnap = snapOf(pfile);   // r6429: each held file's bytes AND identity
   // the next start meets an unreadable callers.json (its doc dropped; the routes' first look reads it again)
   const undoC = refuse(cfile);
   A.store().reset();
@@ -231,7 +251,9 @@ try {
   const join = await A.call('POST', '/api/channels/webhook/join', { body: { code: 'made-up-not-a-code' } });
   const owners = [['the paths list', list], ['a new path', newPath], ['a registration', reg], ['a rotation', rot], ['a pairing code', pc], ['a join', join]];
   ok(owners.every(([, r]) => r.status === 503 && r.j && r.j.code === CODE && /webhook callers/.test(r.j.error)), 'every owner verb is refused BY NAME (503 webhook_callers_unread, the hold\'s words): the paths list, a new path, a registration, a rotation, a pairing code, a join', owners.map(([w, r]) => `${w}: ${r.status} ${r.j && r.j.code}`));
-  ok(onDisk(cfile) === cBefore && onDisk(pfile) === pBefore && tmpLeft(A.whDir).length === 0, 'callers.json and pair-pending.json are byte for byte what they were', { callers: onDisk(cfile) === cBefore, pending: onDisk(pfile) === pBefore });
+  const held = heldFiles(A.whDir, [['callers', cfile, cSnap], ['pending', pfile, pSnap]]);   // r6429: every clause printed; another store's temp said
+  ok(held.ok, 'callers.json and pair-pending.json are byte for byte what they were — the same files, no write tried over them', held.facts);
+  if (held.facts.otherTemps.length) console.log(`    · another store's write in flight in their folder at the check (said, not judged): ${held.facts.otherTemps.join(', ')}`);
   // r3223 (1) + (3): the account's digest row carries the module's note; the engine names the account a hold kept out of its Vault listing
   const dg = A.eng.digest();
   const whRow = ((dg && dg.adapters) || []).find((a) => a.id === 'webhook');
@@ -316,6 +338,22 @@ try {
     'the account section says the list\'s note (the family table\'s held words, or the torn words) and the Vault window says what a hold kept out, in zh and ja — the words module stays DOM-free', { vkey: !!vkey });
 }
 console.log('④ RED CONTROLS');
+// r6429 THE PLACED WINDOW, kept as a leg: the box's red formed at will in a scratch folder — another store's paced write IN FLIGHT at the check
+// (the people memo's own temp shape) is said and never judged; a write tried over a held file (its temp at the check) is red; the same bytes
+// put back by a rename (a new inode) are red. RED CONTROL: the old clause (any temp name in the folder reds) on the in-flight plant reads false
+{ const pd = dirOf('temps'), pf = plant(pd), snap = snapOf(pf), other = path.join(pd, `people.json.tmp-${process.pid}-w`);
+  fs.writeFileSync(other, '{}');
+  const flying = heldFiles(pd, [['callers', pf, snap]]), oldOnFlying = onDisk(pf) === snap.bytes && tmpLeft(pd).length === 0;
+  fs.rmSync(other);
+  const ppf = path.join(pd, WH.PENDING_FILE); fs.writeFileSync(ppf, '{"v":1,"rows":[]}'); const psnap = snapOf(ppf);
+  const half = pf + '.tmp-1-a', phalf = ppf + '.tmp-1-c'; fs.writeFileSync(half, 'made-up half'); fs.writeFileSync(phalf, 'made-up half');
+  const tried = heldFiles(pd, [['callers', pf, snap], ['pending', ppf, psnap]]);
+  fs.rmSync(half); fs.rmSync(phalf);
+  const back = pf + '.tmp-1-b'; fs.writeFileSync(back, onDisk(pf)); fs.renameSync(back, pf);
+  const putBack = heldFiles(pd, [['callers', pf, snap]]);
+  ok(flying.ok && flying.facts.otherTemps.length === 1 && oldOnFlying === false && !tried.ok && tried.facts.callers.temps.length === 1 && tried.facts.pending.temps.length === 1 && tried.facts.otherTemps.length === 0 && !putBack.ok && putBack.facts.callers.bytes === true && putBack.facts.callers.id === false,
+    'THE PLACED WINDOW (主开发 r6429): another store\'s write in flight in a held file\'s folder is said, never judged; a write tried over either held file is red; the same bytes put back by a rename are red — RED CONTROL: the old clause on the in-flight plant reads false',
+    { flying: flying.facts, oldOnFlying, tried: tried.facts, putBack: putBack.facts }); }
 {
   const dir = dirOf('control'); const file = plant(dir); const before = onDisk(file);
   const undo = refuse(file);
