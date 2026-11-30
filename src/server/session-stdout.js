@@ -869,7 +869,7 @@ function writeSessionMeta(sockName, meta, { durable = false, sync = false, prev 
   // A FLAG PATCH skips the identity work (the U2 cure's read: a pooled hub's attribution scans every session with a sync
   // readlink inside): it changes none of the fields the attribution and the binding read
   if (flagOnly && prev && typeof prev === 'object') return done;
-  try { recordUsageAttribution(meta); } catch {} // usage-ledger account-by-time
+  try { recordUsageAttribution(meta, { sockName }); } catch {} // usage-ledger account-by-time (B-87fd (3), r6485: its sockName names the record's key when its process is not found)
   // r6: the id a record may BIND is not always the id it NAMES — a claude/codex
   // fork carries the PARENT's conversation id until the harness announces its
   // own, and binding it here moved the parent onto the fork's browser

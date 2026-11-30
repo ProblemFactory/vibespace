@@ -471,6 +471,18 @@ console.log('(A) FOLLOW (主开发 r6464): the doors, the batch, the held member
   const nr = await run(engOld);
   ck(`(A) r6464 4. / r6490 (c): two readings under one unplacing, then placed and unplaced again with nothing asked between — said once, then again (${n} lines)`, n === 2, n);
   ck(`(A) RED: a memory kept by the conversation alone (the follow's: cleared only when the fact was next asked on a placed conversation) says the second unplacing nothing (${nr})`, nr === 1, nr); }
+{ // r6505 (2): THE DROP TAKES THE MARK THE FACT FOUND — a dropped reading looks at the mark no more than the fact's own check
+  // does (no second stat of the link, no write). RED: the follow's drop, which looked the mark up again
+  const run = async (E) => { const { w, s } = await unplacedWorld({ E }); let looks = 0; const orig = w.am.unplacedOf; w.am.unplacedOf = function (...x) { looks++; return orig.apply(this, x); };
+    const R7 = Math.floor(Date.now() / 1000) + 3 * 86400, ev = { type: 'rate_limit_event', rate_limit_info: { status: 'allowed', rateLimitType: 'seven_day', utilization: 0.3, resets_at: R7 } };
+    const lines = [], ol = console.log; console.log = (...x) => lines.push(x.join(' ')); let road = 0, fact = 0;
+    try { looks = 0; w.eng.recordRateLimitEvent(s, ev); await tick(); road = looks; looks = 0; w.eng.noMemberOf(s); fact = looks; } finally { console.log = ol; w.am.unplacedOf = orig; }
+    return { road, fact, said: lines.filter((l) => /a reading arrived for a conversation with no member/.test(l)).length }; };
+  const now = await run(engX);
+  const engOld = M.load(ENG_REL, withExports(anchored(engText, "  const mark = (fact && fact.mark) || null;", "  const mark = (session._webuiId ? accounts.unplacedOf(session._accountId, session._webuiId) : null) || accounts.unplacedOf(session._accountId, null) || null;", 'the drop that looks the mark up again')), 'drop-mark-base');
+  const red = await run(engOld);
+  ck(`(A) r6505 (2): a reading dropped for a conversation with no member looks at its mark as often as the fact alone does (${now.road} / ${now.fact}) and is said once (${now.said})`, now.fact >= 1 && now.road === now.fact && now.said === 1, now);
+  ck(`(A) RED: the drop that looks the mark up again looks more (${red.road} against the fact's ${red.fact})`, red.road > red.fact && red.said === 1, red); }
 { // r6490 (c): THE CHEAP TEST FIRST — on a pool that carries no unplaced mark the fact walks nothing (the held-member rule is not run), the same answer
   const run = async (E) => { const w = world({})(E), sid = 'sess-a-cheap-' + (++worlds); w.am.ensureSessionPoolLink(w.P, sid, w.id.B, { why: 'spawn' }); await tick(); const s = conv(w, sid);
     let walks = 0; const orig = w.am.poolMemberOfSession; w.am.poolMemberOfSession = function (...x) { walks++; return orig.apply(this, x); };
@@ -487,7 +499,7 @@ console.log('(A) FOLLOW (主开发 r6464): the doors, the batch, the held member
     return { said: lines.filter((l) => /a wall arrived for a conversation with no member/.test(l)).length, filed: fs.readdirSync(cache).sort().join(',') !== f0, first: lines.slice(0, 3) }; };
   const bn = await banner(engX);
   ck(`(A) r6464 5.: a BANNER for a conversation with no member is dropped with one line (${bn.said}), nothing filed`, bn.said === 1 && !bn.filed, bn);
-  const engNoDrop = M.load(ENG_REL, withExports(anchored(engText, "    if (noMemberNow(session)) { noMemberDropped(session, 'wall'); return; }", "    if (false) { noMemberDropped(session, 'wall'); return; }", 'the banner without its drop')), 'banner-base');
+  const engNoDrop = M.load(ENG_REL, withExports(anchored(engText, "if (nmFact) { noMemberDropped(session, 'wall', nmFact); return; }", "if (false) { noMemberDropped(session, 'wall', nmFact); return; }", 'the banner without its drop')), 'banner-base');
   const bnR = await banner(engNoDrop);
   ck(`(A) RED (r6490 (f)): the banner without its drop is not said (${bnR.said} lines${bnR.filed ? ', and filed' : ''})`, bnR.said === 0 || bnR.filed, bnR);
   const run = async (AMC) => { const w2 = world({ AMC })(engX), sidF = 'sess-a-follow-' + (++worlds); const sF = conv(w2, sidF); await tick();
@@ -515,7 +527,7 @@ console.log('(A) FOLLOW (主开发 r6464): the doors, the batch, the held member
   const bf = (() => { const idx = LBold.indexTransitions([{ sessionId: 's-x', poolId: 'p1', from: null, to: 'm-a', at: 100, why: 'spawn' }, { sessionId: 's-x', poolId: 'p1', from: 'm-a', to: 'm-a', at: 200, why: 'unplaced', unplaced: true }]);
     const ctx = { keyMap: new Map([['s-x', [{ key: 's-x', from: 0 }]]]), ledIdx: idx, cleanBySid: new Map() };
     try { return LBold.slotRecordFor({ sid: 's-x', ts: 250, pool: 'p1' }, ctx); } catch (e2) { return { threw: e2.message }; } })();
-  ck(`(A) RED (r6490 (f)): the migration without its refusal answers the reading after the unplaced row with «${bf && (bf.slot || bf.why || bf.threw)}» — never «no member»`, !!bf && !/no member/.test(String(bf.why || '')), bf); }
+  ck(`(A) RED (r6490 (f); r6505 (1): pinned to the slot it re-keys): the migration without its refusal files the reading after the unplaced row under the removed member («${bf && (bf.slot || bf.why || bf.threw)}»)`, !!bf && bf.slot === 'm-a', bf); }
 { // 5. the mark is written ONLY inside the one writer (a third writer of the mark alone goes red)
   const writersOf = (src) => { const out = []; let i = -1; while ((i = src.indexOf('this._markUnplaced(', i + 1)) >= 0) { const head = src.lastIndexOf('\n  _unplace(', i), next = src.lastIndexOf('\n  ', i); out.push(head > 0 && src.indexOf('\n  }\n', head) > i ? '_unplace' : 'elsewhere'); } return out; };
   const now = writersOf(accText);
@@ -532,7 +544,7 @@ console.log('(A) FOLLOW (主开发 r6464): the doors, the batch, the held member
 console.log('THE COST STAGE (r6461): the five cost rows against the one answer, and what the process really bills');
 const COST_ROWS = [];
 for (const m of parityText.matchAll(/^ {2}\['([^']+)', '([^']+)', '([^']+)', '([a-z]+)', (\d+)\]/gm)) if (m[4] === 'cost') COST_ROWS.push({ resolver: m[1], file: m[2], fn: m[3] });
-ck(`the cost stage's rows are read from test-billing-slot-parity's ROWS (${COST_ROWS.length})`, COST_ROWS.length === 5, COST_ROWS);
+ck(`the cost stage's rows are read from test-billing-slot-parity's ROWS (${COST_ROWS.length}: resolveUsageKey's three; the attribution writer's own two left the table with the cure — it reads the one answer, judged below)`, COST_ROWS.length === 3, COST_ROWS);
 const UA = require(path.join(REPO, 'src/server/usage-attribution.js'));
 const MACHINE = 'the machine\'s own login';
 // 主开发 r6511 (i): THE SCENE THE CENSUS LACKED — a PROVIDER member (the release's r1516, row B-d578): a spawn that landed on a provider
@@ -546,10 +558,11 @@ const COST_SCENES = [...SCENES, { key: 'H9', what: 'a hot Claude pool, a spawn t
   const sid = 'sess-diff-h9'; w.am.ensureSessionPoolLink(w.P, sid, w.id.A, { why: 'spawn' }); await tick();
   return { w, s: conv(w, sid, { _heldPoolMember: PROVIDER.id, _heldPoolOrigin: 'provider' }) }; }, W: (AMC) => world({ AMC }) }];
 const holdOfS = (w, s) => { const h = typeof s._heldPoolMember === 'string' ? s._heldPoolMember : null; if (!h) return null; const prov = !w.am.get(h) && w.am.memberProviderOf(h); if (prov && prov.known !== false) return h; return w.backend === 'codex' && w.am.get(h) ? h : null; };
-const lineOf = (w, s, found) => {   // the line recordUsageAttribution writes (a stand-in history captures it; the writer is the product's)
+const lineOf = (w, s, found, { UAm = UA, key = true } = {}) => {   // the line recordUsageAttribution writes (a stand-in history captures it; the writer is the product's)
   const got = [], act = new Map(), cs = `cs-${s._webuiId}-${found ? 'found' : 'lost'}`;
   if (found) { s.claudeSessionId = cs; act.set(s._webuiId, s); }
-  UA.create({ activeSessions: act, accounts: w.am, usageHistory: { recordAttribution: (e) => got.push(e) } }).recordUsageAttribution({ claudeSessionId: cs, accountId: w.P, heldPoolMember: s._heldPoolMember || null });   // the session's own record, as session-stdout hands it (its held field among it)
+  const sockName = key && /^sess-/.test(s._webuiId) ? 'cw-' + s._webuiId.slice('sess-'.length) : null;   // the session-meta writer's own key (ws-create: 'cw-' + id after «sess-»)
+  UAm.create({ activeSessions: act, accounts: w.am, usageHistory: { recordAttribution: (e) => got.push(e) } }).recordUsageAttribution({ claudeSessionId: cs, accountId: w.P, heldPoolMember: s._heldPoolMember || null }, { sockName });   // the session's own record, as session-stdout hands it (its held field among it)
   return got.length ? (got[0].acct == null ? MACHINE : got[0].acct) : 'no line';
 };
 const billsOf = (key, w, s) => {   // read from the start's own lines: the sign-in folder the start hands the process
@@ -563,6 +576,7 @@ const COST = {};
 for (const sc of COST_SCENES) {
   const { w, s } = await sc.make(() => sc.W(AccountManager)(engX));
   let rk = null; await quiet(async () => { try { rk = w.eng.resolveUsageKey(s) ?? null; } catch (e) { rk = 'THREW ' + (e && e.message); } });
+  await tick();   // a held process's memo row lands a turn after its first answer
   const found = await quiet(async () => lineOf(w, s, true)), lost = await quiet(async () => lineOf(w, s, false));
   await tick();
   const one = holdOfS(w, s) || ((w.am.slotTransitions.slotAt(s._webuiId, Date.now(), { poolId: w.P }) || {}).id ?? null);   // r6511: the process's hold first, then the record
@@ -576,24 +590,63 @@ console.log('  scene · one answer · the line (process found) · the line (not 
 for (const sc of COST_SCENES) { const c = COST[sc.key]; console.log(`  ${sc.key} · ${c.w.name(c.one)} · ${nameC(c.w, c.found)} · ${nameC(c.w, c.lost)} · ${c.w.name(c.rk)} · ${c.w.name(c.bills.id)} — ${c.bills.how}`); }
 for (const r of COST_ROWS) for (const sc of COST_SCENES) { const c = COST[sc.key], a = c[costAns[r.resolver]]; if (a !== c.one) { costParts.add(`${r.resolver}|${sc.key}`); console.log(`  ✗ ${r.resolver} | ${r.file} | ${r.fn} — ${sc.key}: it names ${nameC(c.w, a)}, the one answer ${c.w.name(c.one)}; the process really bills ${c.w.name(c.bills.id)}`); } }
 // THE KNOWN PARTINGS (this reading; the cure waits for the coordinator's word): row|scene → what a person is shown wrongly
-const OWED_COST = {
-  'poolMemberOfSession|H6': 'the line written for an unplaced conversation is null, read by the history as the machine\'s own login — while a process running before the unplacing still bills the removed member by the sign-in it holds',
-  'poolCurrentFor|H1': 'a line written while the process is not found names the pool\'s default A; its own link (B) bills',
-  'poolCurrentFor|H2': 'the same, a cold pool',
-  'poolCurrentFor|H4': 'the same, a pin: the default A named where the pinned B bills',
-  'poolCurrentFor|H6': 'names the default A for an unplaced conversation (no one answer)',
-  'poolCurrentFor|H7': 'names the default B; the held process bills A',
-  'poolCurrentFor|H8': 'names the default B; the held process bills A',
-  'poolCurrentFor|H9': 'names the default A for a conversation that holds a provider: the provider bills (r6511, the scene the census lacked)',
-};
+// THE CURE (主开发 r6485): the writer takes the one answer — no parting is left (the reading's eight, H9's among them, are its red below)
+const OWED_COST = {};
 const owedC = new Set(Object.keys(OWED_COST));
 for (const p of [...costParts].sort()) ck(`COST parting ${p}: listed as known (${OWED_COST[p] || 'NOT LISTED: a new parting'})`, owedC.has(p));
 for (const p of [...owedC].sort()) ck(`COST known ${p}: still parts`, costParts.has(p));
 ck('COST: resolveUsageKey\'s three rows (the live estimate) agree with the one answer in every scene (since (A) and (B))', COST_SCENES.every((sc) => COST[sc.key].rk === COST[sc.key].one), Object.fromEntries(COST_SCENES.map((sc) => [sc.key, [COST[sc.key].rk, COST[sc.key].one]])));
 const BILLS = { H1: 'B', H2: 'B', H3: 'B', H4: 'B', H5: 'A', H6: 'A', H7: 'A', H8: 'A', H9: 'R (the provider)' };   // read from each start's own lines (H6: the running process's sign-in in memory)
 ck(`COST: what each process really bills, read from its start's own sign-in folder, is the table's column (${COST_SCENES.map((sc) => sc.key + ' ' + COST[sc.key].w.name(COST[sc.key].bills.id)).join(', ')})`, COST_SCENES.every((sc) => COST[sc.key].w.name(COST[sc.key].bills.id) === BILLS[sc.key]), Object.fromEntries(COST_SCENES.map((sc) => [sc.key, COST[sc.key].w.name(COST[sc.key].bills.id)])));
-ck('COST: where the line parts from the process (what the history would count wrongly), each named: H6 (process found: the machine\'s own login written where the removed member bills); H1 / H2 / H4 / H7 / H8 / H9 (process not found: the pool\'s default written where its own link, its held member or its provider bills)',
-  COST.H6.found === MACHINE && ['H1', 'H2', 'H4', 'H7', 'H8', 'H9'].every((k) => COST[k].lost !== COST[k].bills.id && COST[k].w.name(COST[k].lost) !== COST[k].w.name(COST[k].bills.id)) && ['H1', 'H2', 'H3', 'H4', 'H5', 'H7', 'H8', 'H9'].every((k) => COST[k].found === COST[k].bills.id), Object.fromEntries(COST_SCENES.map((sc) => [sc.key, { found: COST[sc.key].w.name(COST[sc.key].found === MACHINE ? null : COST[sc.key].found), lost: COST[sc.key].w.name(COST[sc.key].lost), bills: COST[sc.key].w.name(COST[sc.key].bills.id) }])));
+ck('COST (the cure): the line, found or not found, names what the process really bills in every scene where the record answers — and the unplaced conversation (H6) gets NO line in either form (the line in force stays: the removed member its running process still bills)',
+  ['H1', 'H2', 'H3', 'H4', 'H5', 'H7', 'H8', 'H9'].every((k) => COST[k].found === COST[k].bills.id && COST[k].lost === COST[k].bills.id) && COST.H6.found === 'no line' && COST.H6.lost === 'no line', Object.fromEntries(COST_SCENES.map((sc) => [sc.key, { found: nameC(COST[sc.key].w, COST[sc.key].found), lost: nameC(COST[sc.key].w, COST[sc.key].lost), bills: COST[sc.key].w.name(COST[sc.key].bills.id) }])));
+{ // THE CURE's RED and its legs (主开发 r6485): the old writer (its own resolution: poolMemberOfSession found, poolCurrentFor not found)
+  const uaText = fs.readFileSync(path.join(REPO, 'src/server/usage-attribution.js'), 'utf8');
+  const CURE = "      const one = oneAnswerFor(acct, sessKey);\n      if (!one.write) return;   // no line: the one in force stays (the record cannot answer, or the conversation has no member)\n      acct = one.id;\n";
+  // the writer BEFORE the cure, whole: the not-found road had no key (the sockName line is the cure's too), then the old line
+  const SOCK = "      // B-87fd (3), the cost stage's cure (主开发 r6485): a process not found is asked by its record's key (its sockName names it)\n      if (!sessKey && typeof sockName === 'string' && sockName.startsWith('cw-')) sessKey = 'sess-' + sockName.slice('cw-'.length);\n";
+  const CURE_END = '      acct = one.id;\n', cureAt = uaText.indexOf(SOCK), CURE_ALL = cureAt >= 0 && uaText.indexOf(CURE_END, cureAt) > cureAt ? uaText.slice(cureAt, uaText.indexOf(CURE_END, cureAt) + CURE_END.length) : SOCK + CURE;   // r6511: the hold's lines sit between them
+  const UAold = M.load('src/server/usage-attribution.js', anchored(uaText, CURE_ALL, "      acct = (live ? accounts.poolMemberOfSession(acct, live, sessKey).id : accounts.poolCurrentFor(acct, sessKey)) || null;\n", 'the writer before the cure'), 'attribution-base');   // stale-pins: kept (the red's own text: the writer before the cure)
+  const parts = [];
+  for (const sc of COST_SCENES) { const { w, s } = await sc.make(() => sc.W(AccountManager)(engX)); await quiet(async () => { try { w.eng.resolveUsageKey(s); } catch { } }); await tick();
+    const one = holdOfS(w, s) || ((w.am.slotTransitions.slotAt(s._webuiId, Date.now(), { poolId: w.P }) || {}).id ?? null);
+    for (const found of [true, false]) { const x = await quiet(async () => lineOf(w, s, found, { UAm: UAold })); const want = one === null ? 'no line' : one; if (x !== want) parts.push(`${sc.key}:${found ? 'found' : 'lost'}`); } }
+  ck(`COST RED: the writer before the cure parts from the one answer where the reading said (${parts.join(', ')})`, ['H1:lost', 'H2:lost', 'H4:lost', 'H6:found', 'H6:lost', 'H7:lost', 'H8:lost', 'H9:lost'].every((p) => parts.includes(p)), parts);
+  // no record to ask: no key (a process not found with no sockName), or a held ledger — NO line (the old writer wrote the default)
+  const { w: w1, s: s1 } = await SCENES.find((x) => x.key === 'H4').make(() => world({})(engX));
+  const noKey = lineOf(w1, s1, false, { key: false }), noKeyOld = lineOf(w1, s1, false, { key: false, UAm: UAold });
+  const { w: w2, s: s2 } = await SCENES.find((x) => x.key === 'H4').make(() => world({})(engX));
+  w2.am.slotTransitions.all = () => { throw Object.assign(new Error('the ledger is held'), { code: LEDGER_HELD }); };
+  const heldL = lineOf(w2, s2, true);
+  ck(`COST: where the record cannot answer — no key to ask it by (${noKey}), or the ledger held (${heldL}) — NO line is written: the line in force stays, and the next write of the live process writes it`, noKey === 'no line' && heldL === 'no line', { noKey, heldL });
+  ck(`COST RED: the writer before the cure wrote the pool's DEFAULT there (${nameC(w1, noKeyOld)})`, noKeyOld === w1.id.A, noKeyOld);
+  // r6511 (ii): A PROVIDER-HELD conversation, its process NOT found — written as the provider, from the held field of the session's own
+  // record the writer is handed. RED: the writer that reads the hold only from a live process names the record's link member (A)
+  { const H9 = COST_SCENES.find((x) => x.key === 'H9');
+    const { w: w9, s: s9 } = await H9.make(() => H9.W(AccountManager)(engX));
+    const UAfresh = M.load('src/server/usage-attribution.js', uaText, 'attribution-fresh', { same: true });   // a copy of its own: the table's run above already wrote this conversation's line (the writer's once-per-account memory)
+    const lost9 = lineOf(w9, s9, false, { UAm: UAfresh });
+    const UAlive = M.load('src/server/usage-attribution.js', anchored(uaText, "      const stamp = live ? (live._heldPoolMember || null) : ((meta && meta.heldPoolMember) || null);", "      const stamp = live ? (live._heldPoolMember || null) : null;", 'the hold read from a live process only'), 'attribution-live-hold');
+    const lost9r = lineOf(w9, s9, false, { UAm: UAlive });
+    ck(`COST r6511 (ii): a provider-held conversation, its process not found, is written as its provider from its own record's held field (${w9.name(lost9)})`, lost9 === PROVIDER.id, lost9);
+    ck(`COST RED: the hold read from a live process only names the record's link member (${w9.name(lost9r)})`, lost9r === w9.id.A, lost9r); }
+  // r6511 (iii): A HOLD THAT NAMES A MEMBER WHICH NO LONGER EXISTS (an account deleted, a provider the store no longer holds) — NO line,
+  // never a deleted name; said once. RED: the hold taken without asking whether its member exists writes the deleted name
+  { const H7 = SCENES.find((x) => x.key === 'H7');
+    const gone = async (UAm) => { const { w, s } = await H7.make(() => H7.W(AccountManager)(engX)); const out = [];
+      for (const stamp of ['cx-deleted-member', 'pv-diff-gone']) { s._heldPoolMember = stamp; out.push(lineOf(w, s, false, { UAm })); }
+      return { out, w }; };
+    const said = [], ol = console.log; console.log = (...x) => said.push(x.join(' '));
+    let now = null; try { now = await gone(UA); await gone(UA); } finally { console.log = ol; }
+    const goneLines = said.filter((l) => /a member that no longer exists — no attribution line written/.test(l));
+    const UAany = M.load('src/server/usage-attribution.js', anchored(uaText, "  if (!acct && !prov) return { gone: true };", "  if (!acct && !prov) return { id: stamp };", 'a hold taken without asking whether its member exists'), 'attribution-any-hold');
+    const red = await quiet(async () => gone(UAany));
+    ck(`COST r6511 (iii): a hold naming a deleted account or a provider the store no longer holds writes NO line (${now.out.join(', ')}), said once each (${goneLines.length} journal lines over two writes of each)`, now.out.every((x) => x === 'no line') && goneLines.length === 2, { out: now.out, said: goneLines });
+    ck(`COST RED: the hold taken without asking whether its member exists writes the deleted names (${red.out.join(', ')})`, red.out[0] === 'cx-deleted-member' && red.out[1] === 'pv-diff-gone', red.out); }
+  // an unplaced conversation: no line; a request its still-running process makes after the unplacing stays under the removed member
+  const UH2 = require(path.join(REPO, 'src/usage-history.js')).UsageHistory, h2 = Object.create(UH2.prototype); h2._resolveAccount = () => null;
+  const tLine = 1_000_000, after = h2._acctAt('s6', tLine + 3_600_000, { s6: [{ ts: tLine, acct: 'm-removed', pool: 'pool-abcdef' }] }, 'pool-abcdef');
+  ck(`COST: no line at the unplacing — a request its still-running process makes after it is counted under the line in force, the removed member (${after}), never the machine's own login`, after === 'm-removed' && COST.H6.found === 'no line', after); }
 { // r6461 (ii): a start AFTER the unplacing — placed on a listed member (a new link) or refused by name; never without a sign-in, never the machine's login
   const { w, s } = await SCENES.find((x) => x.key === 'H6').make(() => world({})(engX));
   let r = null, err = null; try { r = await quiet(async () => w.am.resolveForSpawn(w.P, 'claude', { sessionKey: s._webuiId })); } catch (e) { err = e; }

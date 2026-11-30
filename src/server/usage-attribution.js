@@ -7,12 +7,55 @@
  * server.js's lazy `(...a) => recordUsageAttribution(...a)` wrappers.
  */
 let activeSessions, accounts, usageHistory; // wired once by create()
+const { isLedgerHeld } = require('../slot-transitions.js');
+const { capsOf } = require('../backend-caps.js');
+/** B-87fd (3), THE COST STAGE's CURE (主开发 r6485): the account a pooled conversation's line names is THE ONE ANSWER — the slot ledger's
+ *  own reply for this conversation (its link, its held row, or the default it follows), found or not found; never a resolution of
+ *  the writer's own. NO line where the record cannot answer (no key to ask it by, the ledger held or unread), for a conversation
+ *  with NO member (an unplaced one: the line in force stays — what a process running before the unplacing still bills), and for a
+ *  pool whose harness holds its login while the conversation's own held row is not in the record yet (its next write writes it).
+ *  → { write: true, id } or { write: false, why } */
+function oneAnswerFor(pool, sessKey) {
+  if (!sessKey) return { write: false, why: 'no-key' };
+  let one = null;
+  try { one = accounts.slotTransitions.slotAt(sessKey, Date.now(), { poolId: pool }); } catch (e) { return { write: false, why: isLedgerHeld(e) ? 'ledger-held' : 'ledger-unread' }; }
+  if (!one) return { write: false, why: 'no-row' };
+  if (one.unplaced || !one.id) return { write: false, why: 'no-member' };
+  let held = false; try { const a = accounts.get(pool); held = capsOf((a && a.backend) || 'claude').hotSwitch !== 'verified'; } catch { held = false; }
+  if (held && one.scope !== 'session') return { write: false, why: 'no-held-row' };
+  return { write: true, id: one.id };
+}
+
+/** 主开发 r6511: THE WRITER's ORDER IS THE ONE REPLY's OWN ORDER — THE PROCESS's HOLD FIRST, then the record (oneAnswerFor), else no
+ *  line. `stamp` = the hold of the conversation's process: its live stamp when the process is found, the held field of the session's
+ *  own record the writer is handed when it is not. A PROVIDER member is held whatever the harness (its key rides the process's
+ *  environment: the release's r1516, as accounts.poolMemberOfSession reads it); an account member is held on a harness that holds its
+ *  login (a hot one's process follows its link: the record answers). A hold that names a member which no longer exists writes NO
+ *  line (never a deleted name), said once. → { id } (the hold) · { gone: true } · null (no hold: the record answers) */
+function holdOf(pool, stamp) {
+  if (!stamp || typeof stamp !== 'string') return null;
+  let acct = null, prov = null;
+  try { acct = accounts.get(stamp) || null; prov = acct ? null : ((typeof accounts.memberProviderOf === 'function' && accounts.memberProviderOf(stamp)) || null); } catch { acct = null; prov = null; }
+  if (prov && prov.known === false) prov = null;   // a provider id the store no longer holds: no member exists by it
+  if (!acct && !prov) return { gone: true };
+  if (prov) return { id: stamp };
+  let hot = true; try { const a = accounts.get(pool); hot = capsOf((a && a.backend) || 'claude').hotSwitch === 'verified'; } catch { hot = true; }
+  return hot ? null : { id: stamp };
+}
+const _holdGoneSaid = new Set();
+function holdGoneSaid(sid, stamp) {
+  const k = `${sid}|${stamp}`;
+  if (_holdGoneSaid.has(k)) return;
+  if (_holdGoneSaid.size > 2000) _holdGoneSaid.delete(_holdGoneSaid.values().next().value);
+  _holdGoneSaid.add(k);
+  console.log(`[usage] ${String(sid).slice(0, 80)}: its process holds ${String(stamp).slice(0, 80)}, a member that no longer exists — no attribution line written (never a deleted name; the line in force stays)`);
+}
 
 // Attribution log: dedup'd per (sid,acct) so a resume under a DIFFERENT account
 // is captured with its timestamp (per-request-by-time attribution). Called from
 // writeSessionMeta whenever a session has both a claudeSessionId and account.
 const _lastAttrib = new Map();
-function recordUsageAttribution(meta) {
+function recordUsageAttribution(meta, { sockName = null } = {}) {
   const sid = meta && (meta.claudeSessionId || meta.backendSessionId);
   if (!sid) return;
   let acct = meta.accountId || null;
@@ -38,7 +81,15 @@ function recordUsageAttribution(meta) {
       // were handed) so the per-session choice lands in the ledger; a non-hot pool process (codex) bills the member it HOLDS (reset credits r3 — accounts.poolMemberOfSession).
       let sessKey = null, live = null;
       try { for (const [wid, s2] of activeSessions) if ((s2.claudeSessionId || s2.backendSessionId) === sid && s2._accountId === acct) { sessKey = wid; live = s2; break; } } catch { }
-      acct = (live ? accounts.poolMemberOfSession(acct, live, sessKey).id : accounts.poolCurrentFor(acct, sessKey)) || null;
+      // B-87fd (3), the cost stage's cure (主开发 r6485): a process not found is asked by its record's key (its sockName names it)
+      if (!sessKey && typeof sockName === 'string' && sockName.startsWith('cw-')) sessKey = 'sess-' + sockName.slice('cw-'.length);
+      // r6511: THE PROCESS's HOLD FIRST (its live stamp; the session record's held field when the process is not found), then the record
+      const stamp = live ? (live._heldPoolMember || null) : ((meta && meta.heldPoolMember) || null);
+      const hold = holdOf(acct, stamp);
+      if (hold && hold.gone) { holdGoneSaid(sid, stamp); return; }
+      const one = hold ? { write: true, id: hold.id } : oneAnswerFor(acct, sessKey);
+      if (!one.write) return;   // no line: the one in force stays (the record cannot answer, or the conversation has no member)
+      acct = one.id;
     }
   } catch {}
   const attribKey = (acct || '') + '|' + (pool || '');

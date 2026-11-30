@@ -2323,10 +2323,11 @@ function unplacedOfSession(session, poolId = null) {
     let mark = sid ? accounts.unplacedOf(pid, sid) : null;
     if (!mark) { let linked = false; try { linked = !!sid && RR.entryExists(accounts.sessionPoolLinkPath(pid, sid)); } catch { } if (!linked) mark = accounts.unplacedOf(pid, null); }
     if (!mark) return null;
+    const withMark = (o) => Object.defineProperty(o, 'mark', { value: mark });   // r6505 (2): the mark this one check found rides its answer (not enumerable: never copied, said or sent)
     let one = null;
-    try { one = slotTransitions.slotAt(sid, Date.now(), { poolId: pid }); } catch (e) { return { since: Number(mark.at) || null, by: isLedgerHeld(e) ? 'mark, the ledger held' : 'mark, the ledger unread' }; }   // the record cannot be read: the mark answers
-    if (one && one.unplaced) return { since: Number(one.since) || null, by: 'record' };
-    return { since: Number(mark.at) || null, by: 'mark' };   // an old record (the mark, no row): the mark answers
+    try { one = slotTransitions.slotAt(sid, Date.now(), { poolId: pid }); } catch (e) { return withMark({ since: Number(mark.at) || null, by: isLedgerHeld(e) ? 'mark, the ledger held' : 'mark, the ledger unread' }); }   // the record cannot be read: the mark answers
+    if (one && one.unplaced) return withMark({ since: Number(one.since) || null, by: 'record' });
+    return withMark({ since: Number(mark.at) || null, by: 'mark' });   // an old record (the mark, no row): the mark answers
   } catch { return null; }
 }
 /** B-87fd (3) (A) follow (主开发 r6464 3.): THE ONE HELPER every no-member door asks. r6490 (c): THE CHEAP TEST FIRST — a pool that
@@ -2343,24 +2344,18 @@ function noMemberNow(session) {
     if (heldPoolMemberFor(session, pid)) return null;
     const np = unplacedOfSession(session);
     if (!np) return null;
-    return { ...np, pool: a.name || 'the pool' };
+    return Object.defineProperty({ ...np, pool: a.name || 'the pool' }, 'mark', { value: np.mark || null });   // r6505 (2): its mark handed on (not enumerable)
   } catch { return null; }
 }
 /** r6434 (b): a wall or a reading that arrives for a conversation with NO member is filed nowhere — said ONCE a conversation, kind
  *  and UNPLACING. r6490 (c): the memory is kept ON THE UNPLACING's OWN MARK (the record accounts._unplace writes, its own object): a
  *  placement drops the mark and the memory with it, and a later unplacing is a new mark — said again, whether or not anything
- *  was asked between. A mark that cannot be read says it (never silent). */
+ *  was asked between. r6505 (2): the mark is the one the fact's own check found, handed through (`fact.mark`) — never looked up
+ *  again (no second stat of the link, no write). A fact with no mark says it (never silent). */
 const _noMemberSaid = new WeakMap();   // the unplacing's mark → the «conversation|kind» said under it
-function noMemberMarkOf(session) {
-  try {
-    const pid = session && session._accountId, sid = session && session._webuiId;
-    if (!pid) return null;
-    return (sid ? accounts.unplacedOf(pid, sid) : null) || accounts.unplacedOf(pid, null) || null;
-  } catch { return null; }
-}
-function noMemberDropped(session, what) {
+function noMemberDropped(session, what, fact = null) {
   const k = `${(session && session._webuiId) || '?'}|${what}`;
-  const mark = noMemberMarkOf(session);
+  const mark = (fact && fact.mark) || null;
   const said = mark ? (_noMemberSaid.get(mark) || new Set()) : null;
   if (said && said.has(k)) return;
   if (said) { said.add(k); _noMemberSaid.set(mark, said); }
@@ -4828,7 +4823,7 @@ function recordRateLimitEventNow(session, msg) {
     const sig = quotaSourceFor(session.backend).signalFromStream(msg);
     let ev = sig && sig.source === 'rate_limit_event' ? sig.ev : null;
     if (!ev) return;
-    if (noMemberNow(session)) { noMemberDropped(session, ev.status === 'rejected' ? 'wall' : 'reading'); return; }   // B-87fd (3) (A), r6434 (b); r6464 3.: the held member first
+    { const nmFact = noMemberNow(session); if (nmFact) { noMemberDropped(session, ev.status === 'rejected' ? 'wall' : 'reading', nmFact); return; } }   // B-87fd (3) (A), r6434 (b); r6464 3.: the held member first
     // r3044 (2): NOT FILED while the list is unread — said once a conversation (never under a key no account owns)
     { const lh = session && session._accountId ? accountsHeld() : null; if (lh) { sayHeldOnce('reading:' + (session._webuiId || '?'), lh, `[usage] rate-limit-event: ${session._webuiId || '?'}'s readings are not filed — the accounts list could not be read (${lh.code || 'unread'})`); return; } }
     // THE MODEL-CAP LANE IS NAMED BEFORE ANYTHING READS THE EVENT'S KIND
@@ -7269,7 +7264,7 @@ function markLimitBannerNow(session, text) {
     // TURN-PINNED (r3): the banner is usually the SECOND record of a rejection
     // whose first record already re-pointed the link, so asking for the slot
     // fresh here marked the member the pool had just moved TO.
-    if (noMemberNow(session)) { noMemberDropped(session, 'wall'); return; }   // B-87fd (3) (A), r6434 (b): a banner for a conversation with no member; r6464 3.: the held member first
+    { const nmFact = noMemberNow(session); if (nmFact) { noMemberDropped(session, 'wall', nmFact); return; } }   // B-87fd (3) (A), r6434 (b): a banner for a conversation with no member; r6464 3.: the held member first
     const slot = rejectionSlotFor(session);
     const pinKey = slot.key || readingSlotFor(session).key || usageCacheKeyFor(session);
     // …but the WRITE follows a re-file this turn PROVED (wallRecordTarget). The

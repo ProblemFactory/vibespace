@@ -3718,6 +3718,8 @@ await (async () => {
     // ws-create stamps a pooled spawn that landed on a provider (its process HOLDS it: the key rides the env, no link); usage
     // attribution asks accounts.poolMemberOfSession, which honours that stamp before the link on any harness.
     // RED: the release's accounts read the link first on a hot-switch harness — the provider's rows go to Member A.
+    // B-87fd (3), the cost stage's cure (主开发 r6511), restated by its words: the attribution writer takes THE PROCESS's HOLD FIRST
+    // (a provider whatever the harness), then the record — so its red is a writer that asks the record first, beside the accounts' own.
     {
       const R = { id: 'pv-fixture-router', kind: 'openai-chat', label: 'Router', models: [{ id: 'router-1' }], modelsSource: 'manual' };
       const w = pworld(); const look = (acct) => (acct.id === R.id ? R : acct.id === w.B ? Q : null); w.am.setProviderLookup(look);
@@ -3734,8 +3736,12 @@ await (async () => {
       const csrc = fsx.readFileSync(path.resolve('src/accounts.js'), 'utf8');
       const { AccountManager: AMc } = mcC('pool-c-accounts', path.resolve('.')).load('src/accounts.js', anchoredC(csrc, "    if (stamp && this._providerMemberOf(stamp)) return { id: stamp, held: true, origin: 'provider' };\n", '', 'the release: the link first'), 'release-attribution');
       const amc = new AMc({ dataDir: w.am.dataDir }); amc.setProviderLookup(look);
-      const rc = attr(amc, 'cid-s9');
-      ck('engine: CONTROL — the release\'s accounts read the LINK first on a hot-switch harness: the provider member\'s usage is attributed to Member A (red)', !!rc && rc.acct === w.A, J(rc));
+      const heldC = amc.poolMemberOfSession(w.Pl, s9, 's9');
+      ck('engine: CONTROL — the release\'s accounts read the LINK first on a hot-switch harness: the provider-held conversation is read as Member A (red)', !!heldC && heldC.id === w.A, J(heldC));
+      const uasrc = fsx.readFileSync(path.resolve('src/server/usage-attribution.js'), 'utf8');
+      const UAr = mcC('pool-c-attribution', path.resolve('.')).load('src/server/usage-attribution.js', anchoredC(uasrc, '      const hold = holdOf(acct, stamp);', '      const hold = null;', 'the record first: the hold not asked'), 'record-first');
+      const rr = []; UAr.create({ activeSessions: w.sessions, accounts: w.am, usageHistory: { recordAttribution: (r) => rr.push(r) } }).recordUsageAttribution({ claudeSessionId: 'cid-s9', accountId: w.Pl });
+      ck('engine: CONTROL — a writer that asks the record first (the hold not asked) attributes the provider\'s usage to Member A (red)', !!rr[0] && rr[0].acct === w.A, J(rr[0] || null));
     }
     // Deny: nothing moves, not asked again
     const wd = pworld(); wd.client(); wd.mk('s2'); wd.pass();

@@ -1707,7 +1707,7 @@ export class ChatInput {
     if (miss === 'inbox_not_open') { el.textContent = t('Resumed {when} to deliver: {what} — its agent did not open its inbox within {seconds} s, so the message waits for its next turn: send anything to start it, or end and resume it', q); return; }
     if (miss === 'no_mid_session') { el.textContent = t('Resumed {when} to deliver: {what} — its agent takes no message mid-session, so the message waits for its next turn: send anything to start it', q); return; }
     if (miss === 'inbox_gone') { el.textContent = t('Resumed {when} to deliver: {what} — it ended again before its agent opened its inbox; the message waits: resume it to receive it', q); return; }
-    el.textContent = !ok ? '' : line.refused ? t('Resumed {when} to deliver: {what} — but the hand-over was refused: {why}', { ...p, why: refusalWords(line.refused.code) })
+    el.textContent = !ok ? '' : line.refused ? t('Resumed {when} to deliver: {what} — but the hand-over was refused: {why}', { ...p, why: refusalWords(line.refused.code, line.refused) })
       : line.by && line.by.kind === 'person' ? t('Resumed {when} to deliver: {what} — you allowed it', p)
       : line.by && line.by.kind === 'key' ? t('Resumed {when} to deliver: {what} — allowed by the key «{by}»', { ...p, by: String(line.params.by || '') })
         : t('Resumed {when} to deliver: {what}', p);

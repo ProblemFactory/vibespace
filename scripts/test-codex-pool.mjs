@@ -1028,27 +1028,31 @@ ok('a signed-out target self-heals to a live member at spawn', r2 && am.poolCurr
       ok('R15 r4: the engine hears the failure as a failure (journal), keeps the hold and the pool on A', w.eng._resetCreditPending.has(w.A) && w.current() === w.A && l.some((x) => /the post-reset re-read of Cx Alpha failed \(timeout\) — the pool keeps it on the vendor's word/.test(x)), l.join(' | ').slice(0, 300)); }
   }
   // (16) THE PERMANENT LEDGER bills a held process to the member it HOLDS — the
-  //      PRODUCTION recordUsageAttribution text lifted from src/server/usage-attribution.js (moved out of server.js, lane dc-seams-server)
+  //      PRODUCTION recordUsageAttribution text lifted from src/server/usage-attribution.js (moved out of server.js, lane dc-seams-server).
+  //      B-87fd (3), the cost stage's cure (主开发 r6485), restated by its words: the writer takes THE ONE ANSWER — for a held process,
+  //      the held row its start wrote (ws-create's noteHeldStart, since B-87fd (3) (B)) — so the lift starts at the module's own requires
+  //      (oneAnswerFor and what it reads) and each held process carries its start's row
   {
     const srv = read('src/server/usage-attribution.js');
-    const a0 = srv.indexOf('const _lastAttrib = new Map();');
+    const a0 = srv.indexOf("const { isLedgerHeld } = require('../slot-transitions.js');");
     const endMark = 'usageHistory.recordAttribution({ sid, acct, pool, ts: Date.now() });\n}';
     const b0 = srv.indexOf(endMark, a0);
     const body = a0 > 0 && b0 > a0 ? srv.slice(a0, b0 + endMark.length) : '';
     ok('R16 the production recordUsageAttribution text was found in src/server/usage-attribution.js', !!body);
-    const resolver = (txt, w, rows) => new Function('accounts', 'activeSessions', 'usageHistory', txt + '\nreturn recordUsageAttribution;')(w.wam, w.sessions, { recordAttribution: (r) => rows.push(r) });
+    const resolver = (txt, w, rows) => new Function('accounts', 'activeSessions', 'usageHistory', 'require', txt + '\nreturn recordUsageAttribution;')(w.wam, w.sessions, { recordAttribution: (r) => rows.push(r) }, createRequire(path.join(REPO, 'src/server/usage-attribution.js')));
     const w = world({ mode: 'off', sessions: 2, held: true });
+    for (const s of w.ss) w.wam.noteHeldStart(w.P, s._webuiId, w.A);   // each held process's start wrote its held row (ws-create's one writer)
     quietly(() => w.wall(w.ss[1])); // the default moves A→B
     ok('R16 setup: the default moved to B; the switch re-recorded NO held follower (their process still bills A until the restart)', w.current() === w.B && !w.attrib.some((m) => /thread-[12]/.test(m.claudeSessionId || '')), JSON.stringify(w.attrib));
     const rows = [];
     const rec = resolver(body, w, rows);
     rec({ backendSessionId: 'thread-1', accountId: w.P }); // any later attribution call for the held conversation (a session-meta write)
     ok('R16 the production resolver bills the held process to A (the login it still speaks as), pool-tagged', rows.length === 1 && rows[0].acct === w.A && rows[0].pool === w.P, JSON.stringify(rows));
-    const s3 = w.mk(3); s3._heldPoolMember = w.B;
+    const s3 = w.mk(3); s3._heldPoolMember = w.B; w.wam.noteHeldStart(w.P, s3._webuiId, w.B);   // spawned after the switch: its start's row names B
     rec({ backendSessionId: 'thread-3', accountId: w.P });
     ok('R16 …a conversation spawned after the switch (stamped B) bills B', rows.length === 2 && rows[1].acct === w.B, JSON.stringify(rows));
     ok('R16 the billing badge reads the same rule (sessionAuth poolAuth → accounts.poolMemberOfSession) and it answers A for the held process', /const poolAuth = \(a\) => \{[^\n]*accounts\.poolMemberOfSession\(a\.id, s, s\._webuiId \|\| null\)\.id/.test(read('server.js')) && w.wam.poolMemberOfSession(w.P, w.ss[0]).id === w.A);
-    const oldTxt = body.replace('acct = (live ? accounts.poolMemberOfSession(acct, live, sessKey).id : accounts.poolCurrentFor(acct, sessKey)) || null;', 'acct = accounts.poolCurrentFor(acct, sessKey) || null;');
+    const oldTxt = body.replace('      acct = one.id;\n', '      acct = accounts.poolCurrentFor(acct, sessKey) || null;\n');
     ok('R16 NEGATIVE CONTROL: the patch hit the production text', oldTxt !== body);
     const rowsN = []; resolver(oldTxt, w, rowsN)({ backendSessionId: 'thread-1', accountId: w.P });
     ok('R16 NEGATIVE CONTROL: the pre-r3 resolver bills the held process to B — the leg sees the rule', rowsN.length === 1 && rowsN[0].acct === w.B, JSON.stringify(rowsN));

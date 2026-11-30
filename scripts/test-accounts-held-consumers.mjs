@@ -259,7 +259,10 @@ async function guardScene(engPath, w) {
 // ── F2: the attribution journal records nothing while held ──
 { const w = world('attr'), UAp = 'src/server/usage-attribution.js';
   const red = copy(UAp, [["  if (acct && (() => { try { return typeof accounts.held === 'function' ? (accounts.held() || null) : null; } catch { return { code: 'held-unknown' }; } })()) return;\n", '']], 'the journal never asks (RED)');
-  const scene = (p, am) => { const rec = []; const UA = require(p).create({ activeSessions: new Map(), accounts: am, usageHistory: { recordAttribution: (x) => rec.push(x) } }); UA.recordUsageAttribution({ claudeSessionId: 'c-attr-' + (++n), accountId: w.P || w.A }); return rec; };
+  // B-87fd (3), the cost stage's cure (主开发 r6485), restated by its words: the writer takes the conversation's record, so the
+  // conversation is linked in the pool (its spawn's row) and the writer is handed its sockName, as session-stdout hands it
+  if (w.P) w.am.ensureSessionPoolLink(w.P, 'sess-attr-link', w.A, { why: 'spawn' });
+  const scene = (p, am) => { const rec = []; const UA = require(p).create({ activeSessions: new Map(), accounts: am, usageHistory: { recordAttribution: (x) => rec.push(x) } }); UA.recordUsageAttribution({ claudeSessionId: 'c-attr-' + (++n), accountId: w.P || w.A }, { sockName: 'cw-attr-link' }); return rec; };
   const ctl = scene(path.join(REPO, UAp), w.am);
   ok(ctl.length === 1 && ctl[0].acct && ctl[0].acct !== w.P, 'CONTROL (the list read): a pooled conversation\'s attribution names its member', JSON.stringify(ctl.map((x) => ({ isPool: x.acct === w.P }))));
   const { h, undo } = held(w); let got = null, r = null; try { got = scene(path.join(REPO, UAp), h); if (!red.err) r = scene(red.path, h); } finally { undo(); }

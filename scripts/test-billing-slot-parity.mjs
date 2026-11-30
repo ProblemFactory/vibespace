@@ -47,8 +47,7 @@ export const RESOLVERS = Object.freeze(['fireIdentityFor', 'sessionBillingMember
 export const STAGES = Object.freeze(['spend', 'cost', 'readings', 'pool', 'routes', 'pile']);
 // [resolver, file, enclosing function, stage, calls] — derived by THIS suite's own scan (231 calls in 204 rows: the ten 66, the census cure's nine 80, the cure 2's net 72, the cure 3's handed-on names 7, the product cure's codexKeyOf 4, piece 7's delivery start 2); the census file names each line
 export const ROWS = Object.freeze([
-  ['poolCurrentFor', 'src/server/usage-attribution.js', 'recordUsageAttribution', 'cost', 1],
-  ['poolMemberOfSession', 'src/server/usage-attribution.js', 'recordUsageAttribution', 'cost', 1],
+  // B-87fd (3), the cost stage's cure (主开发 r6485): recordUsageAttribution reads the slot ledger's one answer (no resolver of its own) — its two rows left the table
   ['poolCurrentFor', 'src/accounts.js', 'link', 'pile', 1],   // inside poolMemberOfSession: a resolver calling a resolver
   ['poolCurrentFor', 'src/server/usage-pool-engine.js', 'sessionBillingMember', 'pile', 1],
   ['requestSlotFor', 'src/server/usage-pool-engine.js', 'readingSlotFor', 'pile', 1],
@@ -475,9 +474,10 @@ ok(total >= 60, `the census reads the tree, not nothing (${total} calls)`);
   const dp = diff(census(scope(ENG), planted), want);
   const wantFresh = [`wallSlotFor|${ENG}|plantedConsumer ×1`, `sessionBillingMember|${ENG}|plantedArrow ×1`, `fireIdentityFor|${ENG}|plantedDep ×1`, `requestSlotFor|${ENG}|plantedOuter ×1`];
   ok(dp.fresh.length === 4 && wantFresh.every((x) => dp.fresh.includes(x)) && dp.dead.length === 0, 'CONTROL: planted consumers (a one-line function, a same-line arrow, a wiring row, a call under a closed one-liner and an `if`) are red BY NAME (resolver, file, caller)', dp);
-  const removed = (f) => (f === 'src/server/usage-attribution.js' ? read(f).replace('accounts.poolCurrentFor(', 'accounts.poolCurrentForGone(') : read(f));
-  const dr = diff(census(scope('src/server/usage-attribution.js'), removed), want);
-  ok(dr.dead.length === 1 && /^poolCurrentFor\|src\/server\/usage-attribution\.js\|recordUsageAttribution ×1$/.test(dr.dead[0]), 'CONTROL: a consumer that left (the cost record moved off the link) shows as a dead row until the table says so', dr);
+  // (B-87fd (3) cost cure, r6485: the cost record's own call left for good — the control's consumer is now the permission oracle's one call)
+  const removed = (f) => (f === 'src/server/permission-rules.js' ? read(f).replace('accounts?.resolveForSpawn?.(', 'accounts?.resolveForSpawnGone?.(') : read(f));
+  const dr = diff(census(scope('src/server/permission-rules.js'), removed), want);
+  ok(dr.dead.length === 1 && /^resolveForSpawn\|src\/server\/permission-rules\.js\|runOracle ×1$/.test(dr.dead[0]), 'CONTROL: a consumer that left (the oracle\'s billed check moved off the spawn resolver) shows as a dead row until the table says so', dr);
   // the forms a call takes (主开发 05:27Z): an optional call, call / apply and a bind of a resolver are each a row — red by name
   const formsPlant = '\nfunction plantedForms(s) {\n  const a = wallSlotFor?.(s);\n  const b = poolCurrent.call(null, s._accountId);\n  const c = sessionBillingMember.bind(null, s);\n  return [a, b, c];\n}\n';
   const df = diff(census(scope(ENG), (f) => (f === ENG ? read(f) + formsPlant : read(f))), want);
@@ -655,7 +655,6 @@ export const CONSUMERS = Object.freeze({
   "readOnce": {"file": "src/server/cli-usage-door.js", "fields": ["key"], "why": "Runs one on-demand usage read in resolveForSpawn's spawn env; returns {ok, key, ...} where key echoes its input account id."},
   "recordCodexQuotaSignal": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "Writes codex readings, notes walls and runs credit rungs; poolDefaultOf is only compared around the switch; returns nothing."},
   "recordRateLimitEventNow": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "The slot resolvers pick where a reading or rejection is written and stamp session._turnReadingSlot; returns nothing."},
-  "recordUsageAttribution": {"file": "src/server/usage-attribution.js", "fields": [], "why": "Writes the conversation's resolved member (poolMemberOfSession or poolCurrentFor) into the attribution ledger; returns nothing."},
   "registerProviderModelRoutes": {"file": "src/routes/provider-models.js", "fields": [], "why": "Registers routes whose handlers send accountOfSession's account in the HTTP menu answer (display); the registrar returns nothing."},
   "registerResetCreditRoutes": {"file": "src/routes/reset-credit.js", "fields": [], "why": "Registers the reset-credit routes; resetCreditPreview's and refreshCodexForPerson's answers go out as HTTP JSON; returns nothing."},
   "requestHeldRestart": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "Returns a boolean (a cold restart was asked); heldPoolMemberFor versus poolCurrent only decides whether to send it."},

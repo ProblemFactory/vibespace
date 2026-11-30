@@ -191,6 +191,7 @@ console.log('⑤ the callers: every call of the three doors answers the held ref
     ['src/accounts.js', '  poolMemberOfSession(', 'held: origin unknown — nothing may spend'],
     ['src/accounts.js', '  _heldRowOf(', 'held: no row is read — the stamp answers, as before (B-87fd (3) (B), r6418)'],
     ['src/server/usage-pool-engine.js', 'function unplacedOfSession(', 'held: the removal\'s mark answers «no member» (B-87fd (3) (A), r6434 (d))'],
+    ['src/server/usage-attribution.js', 'function oneAnswerFor(', 'held: no line — the attribution in force stays (B-87fd (3), the cost cure, r6485)'],
     ['src/ledger-slot-backfill.js', 'function backfillLedgerBySlot(', 'a migration: MG1 strict — held is «not run»'],
     ['src/reading-repair.js', 'function repairAttribution(', 'a migration: MG1 strict — held is «not run»'],
   ];
