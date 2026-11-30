@@ -4,7 +4,7 @@ This file is the engineers' record of every release: the lanes, the verification
 
 `CHANGELOG.md` (with `CHANGELOG.zh.md` and `CHANGELOG.ja.md`) is the user's: what changed for the person using VibeSpace, one plain line per change, in the interface's language — the rules are in docs/changelog-style.md. From 2.369.199 on, every release also writes its section here, under the same `## <version> — <date>` heading as its user entry and in the same commit, newest first above the verbatim record.
 
-## 2.369.426 — the train
+## 2.369.426 — 2026-11-29
 
 ### bl-phone-ui — the automation keys ticked at New Session (主开发 r5756 — r5746 unit two; the owner's «可以» to the mock)
 - The owner wanted to give a new conversation an automation key BEFORE it starts. The form's right column drew the keys as a fact

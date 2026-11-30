@@ -2,6 +2,61 @@
 
 What changed for you, newest first. Engineers' notes: docs/changelog-engineering.md.
 
+## 2.369.426 — 2026-11-29
+
+### Added
+- New Session can give automation keys to the new conversation; Session Properties shows the same ticks under What it may use.
+- Where npm installed a CLI under several Node versions, Manage agents lists those copies and the one your shell runs; Use this copy repoints your own link.
+- An agent's API calls through a connected account wait on one card: approve most together, allow uploads for an hour, and see the pictures they upload.
+- A Claude account pool can wait for a quota reset instead of billing when no account with quota left can take the work (Members & placement…).
+- Pinning a conversation to an account that bills past its quota now says first that it will be billed there.
+- In Manage agents, rows that are the same account say so, because they share one usage reading.
+- An agent can ask you for a file in For you: choose one (up to 1 MB) and it goes straight into the Vault; the agent is told where, never its contents.
+- In the Vault, newly stored files show their facts: an OpenSSH key its type, fingerprint and Copy public key; a certificate its subject, issuer and end date.
+- In the Agent browser, the Vault can fill a sign-in in another site's frame (not a frame inside a frame), matched to that site; you press its sign-in yourself.
+- With Rewinding files on in Session Properties, a local Claude chat's Rewind to here puts files back too, from its next start once its Claude version is checked.
+- A chat reply shows the pictures the agent embeds by a file path (png, jpg, gif, webp and the like), up to 12 a message; press one to open it.
+- When you stop a Claude chat on a Mac, it says which processes its command tool left running, and End them ends them.
+- While its conversation runs, a Background Work job can use a paired machine's exit as that conversation may; with Ask me each time on, it is refused, not asked.
+- An agent's Lark or Gmail message awaiting your approval notes when its Markdown marks will reach the reader as typed.
+
+### Changed
+- With Auto-continue on, a chat whose Claude account cannot be charged tries again at the reset without reading usage first; the chip says if that try failed.
+- A chat window you cannot see (another desktop, minimized, a background tab) fills its Artifacts and published-pages chips when first shown, not at page load.
+- Automation keys whose stored values are gone from the Vault are revoked, and For you names them once so you can mint new ones.
+- The agent's message, ask, task and feedback commands refuse an unknown option by name instead of sending it as text.
+- In Files on a connected machine, a Cut or Rename onto a name already there is refused instead of replacing it; move or rename that item first.
+- Unpairing a Windows machine also removes the drives VibeSpace mapped there; the confirm warns that files open on them close.
+
+### Fixed
+- In Files, Cut and paste within one connected machine moves the files on that machine, not the ones at the same paths on the machine VibeSpace runs on.
+- After Stop in a Claude chat, a turn the agent starts by itself, as when a background task ends, is stopped; if the model had answered or counted it, it says so.
+- Antigravity models whose name carries a thinking level show that level in New Session and the chat's status bar instead of an effort choice.
+- In Settings, a setting marked «Not saved» is no longer saved quietly when you change another one, and Reset All resets it too.
+- An automation keys file this version cannot read as its own (a newer version's or a hand edit) is kept as it is, and new keys are refused until it reads.
+- In Files on VibeSpace's own machine, copying or moving with Overwrite keeps each old item until its replacement is whole, and never writes through a link.
+- Publish page in Files shows «Publishing…» while it works and replaces the old page only when the new one is whole.
+- In Files, a copy to another machine that fails now shows that machine's own reason.
+- After a restart, a chat that ends just as it reconnects shows its last lines; with Local sessions via device daemon (R6) on, a queued message stays shown too.
+- If a machine's pairing command is run again on another machine, VibeSpace refuses it, and the machine's row and For you say why and what to do.
+- With a Terminal font size or UI scale (DPI) other than the default, a chat's jumps, search results and minimap land in the right place.
+- A repeating Background Work job that skips a due run says so once a day without starting a turn, and catches it up once after a restart unless set not to.
+- In Channels, when older messages come from the platform but cannot be saved on this computer, the notice now says so instead of «vendor error».
+- Re-mounting a folder shared onto a paired machine keeps its row when the re-mount is refused, and says so if the old mount was already removed.
+- A folder newly mounted on a paired Windows machine shows its drive letter, and Unmount removes that drive or says why it stays.
+- In the Agent browser's Passkeys… panel, a change that could not be saved shows an error instead of looking saved and being undone at the next restart.
+- On a phone, a file viewer that reopens after a reload no longer takes the screen from the window you were in.
+- If another drive is mounted over VibeSpace's data folder while it runs, For you says so, and most of its records wait in memory until the folder is back.
+- On a slow data drive, opening or reconnecting to a chat no longer holds up the rest of VibeSpace while that chat's status file is read.
+- On a Duo with the bar in its own column, notices no longer cover that column.
+- While VibeSpace cannot read its settings, a usage refresh or Mark as reset now says in your language why no usage was read.
+
+### Removed
+- Sharing a folder onto a Windows machine reached by ssh alone is no longer offered; pair that machine with the device agent, as the message says.
+
+### Security
+- A folder mounted onto another machine keeps its pass out of command lines there, except Windows' net use and macOS's mount_webdav, as the mount's row says.
+
 ## 2.369.425 — 2026-11-29
 
 ### Added
