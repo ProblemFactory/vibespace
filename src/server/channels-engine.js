@@ -10188,7 +10188,7 @@ function create(deps = {}) {
     accountGrainOf, patternsOf, patternById, pkOf, legacyConvAssignment, convGrainOf, convFacts, effectiveFor, fanTargets, wakeEffOf,
     storedWatcherFor, itemIs, scopeKeyOf, watcherRef, accessRowView, watcherView, eligibleAboveView, grainView, reachFor, reachWalkOf, groupsOfSession, inheritedOfSession, liveGroupsOf, convFor,
     stillSees, effectiveForAccount, searchFor, readAroundFor, setPolicy, setReach, reachView, request, decideRequest, directoryLists,
-    setAgentDirectory, agentWatch, agentUnwatch, agentWatchesFor, listFor, reachCountFor, signinExpiredFor, readFor, readThreadFor, statusFor, proposalsListFor, setGrain, setAccess, setWatchers, removePattern,
+    setAgentDirectory, agentWatch, agentUnwatch, agentWatchesFor, listFor, reachCountFor, signinExpiredFor, readFor, readForAsync, readThreadFor, statusFor, proposalsListFor, setGrain, setAccess, setWatchers, removePattern,
     setAssignment, setScopeAssignment, accessFor, accessForStats, estimateScope, migrateAggregated, migrateGrants, setFilter, estimateFilter,
     previewRule, membersNow, wakeAdmitOf, expireWatchRequests, withdrawWatchRequest, reconcileAsks, completeGrainActs, healGrainRows, grainActsOwedNow, agentWatchCount, wakeHeldAt, grainReadAt, grainReadLive, heldRead, resurfacePointers, openAccessPointers, holdAside,
   } = Object.assign(engineCtx, ChannelsAccess.create(engineCtx));
@@ -10927,6 +10927,7 @@ function create(deps = {}) {
     carryParked: ['paused', 'sync', 'agent-routes.js:2177 turn hook answer ignored: reads live, starts billedWake stashes channels-engine.js:8542; no-op answer 0'],
     listFor: ['refused', 'sync', 'a person’s / an agent’s read: while paused an empty answer would say «no such conversation» or «nothing» — refused by name (walks an index read channels-access.js:1822; held ⇒ an empty list)'],
     readFor: ['refused', 'sync', 'agent route agent-routes.js:2245; writes the index on its road stampAgentRead channels-access.js:1942 → index.update :1975; held ⇒ a false «not found»'],
+    readForAsync: ['refused', 'async', 'row B-5ab4 unit one: the agent route agent-routes.js read — a page of the stored log OFF THE LOOP (store.readPageAsync); stamps only a read of the tail (readReply → stampAgentRead); held ⇒ a false «not found»'],
     statusFor: ['refused', 'sync', 'a person’s / an agent’s read: while paused an empty answer would say «no such conversation» or «nothing» — refused by name (outbox proposals + stillSees / convFor peeks channels-access.js:2022; held ⇒'],
     proposalsListFor: ['refused', 'sync', 'a person’s / an agent’s read: while paused an empty answer would say «no such conversation» or «nothing» — refused by name (ownProposals + agentProposalView, read-only channels-access.js:2053)'],
     proposeRecall: ['refused', 'async', 'convFor peek; outbox create channels-outbound.js:906 + pointerSync :921; def :883'],
@@ -11108,7 +11109,7 @@ function create(deps = {}) {
     heldPass, membershipChanged: () => { if (heldDigest.size) heldDigestPass(); return heldUnread.size ? track(heldPass()) : Promise.resolve(0); },   // B-43bc cure: the kept deliveries' look (the store's signal; a suite drives heldPass by hand)   // lane judged-watch-state: the owed re-judgment's look (a suite drives it by hand) + the doors' reading of a judged road
     onFresh,   // lane channel-agent-watch: the hit dispatch, driven by test-channel-agent-watch ⑤ with records the store already holds
     carryParked,   // lane stash-pending-live: a member's own turn (the hook's stash drain) carries what its watchers parked
-    listFor, readFor, statusFor,
+    listFor, readFor, readForAsync, statusFor,
     proposalsListFor, proposeRecall,   // lane channels-proposals-recall: the agent's own proposals as a list; a recall of the user's message, proposed
     reachCountFor,   // lane channels-teach: the hook teaches vibespace-channels on this (a count, never a render)
     mayUseFor,   // unit what-it-may-use: the channel doors for ONE conversation, off the prepared rows (Session Properties «What it may use»)

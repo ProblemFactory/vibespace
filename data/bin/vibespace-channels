@@ -139,9 +139,9 @@ if (DOORS) args.splice(1, args.length - 1, ...DOORS.argv);   // the door words l
 // (src/channel-watch-spec.js refuses an unknown one by name, code `unknown-flag`: exit 2 in call() as well); `--call-timeout`
 // is the call helper's (cliStart took it out). A text that BEGINS with -- goes by --text-file / --text -.
 const CH_VERB_FLAGS = {
-  list: { bare: ['--all'] },
+  list: { valued: ['--before', '--before-at'], bare: ['--all'] },
   refresh: { valued: ['--thread'] },
-  read: { valued: ['--limit', '--since', '--thread', '--around'], bare: ['--fresh', '--versions'] },
+  read: { valued: ['--limit', '--since', '--thread', '--around', '--before', '--before-at'], bare: ['--fresh', '--versions'] },
   attachment: { valued: ['--out'], bare: ['--force'] },
   resend: {}, proposals: { bare: ['--all'] }, status: {}, watches: {}, unwatch: {}, connect: {},
   api: { valued: ['--body', '--header', '--host', '--json', '--out', '--timeout', '--why'], bare: ['--wait'] },
@@ -285,10 +285,13 @@ function attachmentLine(p) {
 const when = (ms) => (ms ? new Date(Number(ms)).toISOString().replace('T', ' ').slice(0, 16) + 'Z' : '');
 
 const USAGE = `vibespace-channels — read connected channels, PROPOSE replies (Communication panel)
-  vibespace-channels list [--all]                  ← conversations visible to you (+ send/policy chips), the newest 200 —
-                                                     past that it says how many more (find them with search);
+  vibespace-channels list [--all] [--before <conv> | --before-at <ms>]
+                                                   ← conversations visible to you (+ send/policy chips), the newest 200 a page —
+                                                     past that it says how many more and the --before to page on with;
                                                      --all also lists the titles you may REQUEST (where the user allows it)
-  vibespace-channels read <conv> [--limit N] [--since <ms>] [--fresh] [--thread <msg id>] [--around <msg id>] [--versions]
+  vibespace-channels read <conv> [--limit N] [--since <ms>] [--fresh] [--thread <msg id>] [--around <msg id>] [--versions] [--before <msg id> | --before-at <ms>]
+                                                   ← the newest messages stored (at most 200 a call); --before = the page OLDER than that message
+                                                     (the read says how many older ones are stored and the --before to page on with)
                                                    ← --fresh = refresh first (floor + budget apply); --thread = that thread only (no vendor call)
                                                    ← --around = the vendor's messages around a message --full found (two requests, your share, one per account per 20 s; not saved)
   vibespace-channels attachment <conv> <msg id> <attachment id> [--out <path>] [--force]
@@ -441,7 +444,10 @@ const policyWords = (p) => `${p && p.mode === 'direct' ? 'direct' : 'review'}${p
   if (!verb || verb === 'list') {
     if (!verb) console.log(USAGE + '\n');
     const all = args.includes('--all');
-    const r = await call('GET', '/api/agent/channels/list' + (all ? '?all=1' : ''));
+    const lq = new URLSearchParams();   // row B-5ab4 unit one: the page after a boundary
+    if (flag('--before')) lq.set('before', flag('--before'));
+    if (flag('--before-at')) lq.set('beforeAt', flag('--before-at'));
+    const r = await call('GET', '/api/agent/channels/list' + (all ? '?all=1' : '') + (lq.toString() ? (all ? '&' : '?') + lq : ''));
     const rows0 = r.conversations || [];
     // lane channel-agent-watch W2: the directory's rows (titles you may REQUEST) print after what you can read
     const dir = rows0.filter((c) => c.directory);
@@ -468,7 +474,7 @@ const policyWords = (p) => `${p && p.mode === 'direct' ? 'direct' : 'review'}${p
     // only counted (never a conversation you cannot see) and found by search
     const max = Number(r.max) || 200;
     const more = Number(r.more) || 0, moreReq = Number(r.moreRequestable) || 0;
-    if (more) console.log(`… ${more} more conversation${more === 1 ? '' : 's'} you can see — only the newest ${max} are listed; use search: vibespace-channels search "words" (what is stored) or add --full (the account's own search)`);
+    if (more) console.log(`… ${more} more conversation${more === 1 ? '' : 's'} you can see — only the newest ${max} are listed${r.next ? `; the next page: vibespace-channels list${all ? ' --all' : ''} --before ${r.next}` : ''}; or search: vibespace-channels search "words" (what is stored) or add --full (the account's own search)`);
     if (dir.length) {
       const age = (ms) => { if (!ms) return 'no activity yet'; const m = Math.max(0, Math.round((Date.now() - Number(ms)) / 60000)); return m < 90 ? `${m} min ago` : m < 2880 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} d ago`; };
       console.log(`${rows.length ? '\n' : ''}requestable — you cannot read these yet (titles only):`);
@@ -537,6 +543,8 @@ const policyWords = (p) => `${p && p.mode === 'direct' ? 'direct' : 'review'}${p
     if (flag('--since')) q.set('since', flag('--since'));
     if (flag('--thread')) q.set('thread', flag('--thread'));
     if (flag('--around')) q.set('around', flag('--around'));
+    if (flag('--before')) q.set('before', flag('--before'));
+    if (flag('--before-at')) q.set('beforeAt', flag('--before-at'));
     const r = await call('GET', '/api/agent/channels/read?' + q);
     const recs = r.records || [];
     const th = r.thread || null;
@@ -577,6 +585,8 @@ const policyWords = (p) => `${p && p.mode === 'direct' ? 'direct' : 'review'}${p
       const gone = !!m.recalledAt;
       for (const a of (m.attachments || [])) console.log(`    attachment: ${a.name || a.id}${a.mime ? ` (${a.mime})` : ''}${Number(a.bytes) > 0 ? `, ${a.bytes} bytes` : ''}${gone ? ' — the message was recalled; its attachment is not fetched' : a.id && m.vendorId ? ` — id ${a.id}; fetch: vibespace-channels attachment ${shellWord(r.conversation.key)} ${shellWord(m.vendorId)} ${shellWord(a.id)}` : ''}`);
     }
+    // row B-5ab4 unit one: how many older messages are stored before this page, and the read that pages on (the server's id)
+    if (Number(r.older) > 0) console.log(`(${r.older} older message${Number(r.older) === 1 ? '' : 's'} stored before these${r.nextBefore ? ` — the next page: vibespace-channels read ${conv} --before ${r.nextBefore}` : ''})`);
     return;
   }
   // lane channel-attach-read (B-d6b9, design 005 §2.A): SAVE an attachment of a conversation you may read. The server

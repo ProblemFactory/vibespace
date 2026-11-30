@@ -193,8 +193,13 @@ function compareWorld(Wx, Ox, askers) {
       if (o !== n) badR.push(`${mk().id}@${en.key}: old ${o} new ${n}`);
     }
     const oc = Ox.eng.reachCountFor(mk()), nc = Wx.eng.reachCountFor(mk()); counts.push(nc); if (oc !== nc) badC.push(`${mk().id}: old ${oc} new ${nc}`);
-    const ol = JSON.stringify(Ox.eng.listFor(mk(), { all: true })), nl = JSON.stringify(Wx.eng.listFor(mk(), { all: true }));
+    // row B-5ab4 unit one (主开发 r6561): the tip's list answer adds `next` (the boundary of the next page, while more stand) — the frozen
+    // engine pages nothing: the answers are compared without it, and `next` is judged here (the last readable row listed)
+    const nr = Wx.eng.listFor(mk(), { all: true }), { next, ...nw } = nr || {};
+    const ol = JSON.stringify(Ox.eng.listFor(mk(), { all: true })), nl = JSON.stringify(nw);
     if (ol !== nl) badL.push(`${mk().id}: old ${ol.slice(0, 160)} … new ${nl.slice(0, 160)}`);
+    const lastRead = ((nr && nr.conversations) || []).filter((c) => c.level !== 'requestable').pop();
+    if ((nr && nr.more > 0 && lastRead) ? next !== lastRead.key : next !== undefined) badL.push(`${mk().id}: next ${next} — the last readable row listed ${lastRead && lastRead.key}, more ${nr && nr.more}`);
   }
   return { live: live.length, badR, badC, badL, counts };
 }

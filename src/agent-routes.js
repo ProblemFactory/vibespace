@@ -2231,7 +2231,9 @@ app.get('/api/agent/channels/list', (req, res) => {
   if (!eng) return res.status(503).json({ error: 'Channels are not available on this instance', code: 'unavailable' });
   const [s, id] = hit;
   // lane channel-agent-watch W2: `?all=1` adds the account directories' rows (titles the agent may REQUEST, never read)
-  let r; try { r = eng.listFor(channelPrincipal(s, id), { all: req.query.all === '1' || req.query.all === 'true' }); } catch (e) { return chanFail(res, e); }   // B-f276: a refused (paused) read by name
+  // row B-5ab4 unit one: `before=<conversation key>` / `beforeAt=<ms>` = the next page after a boundary (the list's own order)
+  const lb = req.query.before !== undefined && req.query.before !== '' ? String(req.query.before).slice(0, 600) : null, lba = req.query.beforeAt !== undefined && req.query.beforeAt !== '' ? String(req.query.beforeAt).slice(0, 32) : null;
+  let r; try { r = eng.listFor(channelPrincipal(s, id), { all: req.query.all === '1' || req.query.all === 'true', before: lb, beforeAt: lba }); } catch (e) { return chanFail(res, e); }   // B-f276: a refused (paused) read by name
   // lane pod-oauth-callback: the types no account of which is signed in — the CLI names them with the `connect` verb
   if (r && r.ok && typeof eng.connectOffers === 'function') { try { r.connectable = eng.connectOffers().map((x) => ({ kind: x.kind, label: x.label, accounts: x.accounts })); } catch { } }
   chanAnswer(res, r);
@@ -2272,6 +2274,10 @@ app.get('/api/agent/channels/read', async (req, res) => {
     r = around && typeof eng.readAroundFor === 'function' ? await eng.readAroundFor(channelPrincipal(s, id), key.adapterId, key.convId, around)
     : thread && typeof eng.readThreadFor === 'function'
     ? eng.readThreadFor(channelPrincipal(s, id), key.adapterId, key.convId, thread, { limit: Number(req.query.limit) || 50 })
+    // row B-5ab4 unit one (主开发 r6561): the read pages BACKWARDS through everything stored — `before=<msg id>` / `beforeAt=<ms>`,
+    // still at most 200 a call; read off the loop, and the answer says how many older records stand (`older`, `nextBefore`)
+    : typeof eng.readForAsync === 'function'
+    ? await eng.readForAsync(channelPrincipal(s, id), key.adapterId, key.convId, { limit: Number(req.query.limit) || 50, since: Number.isFinite(since) ? since : null, before: req.query.before !== undefined && req.query.before !== '' ? String(req.query.before).slice(0, 512) : null, beforeAt: req.query.beforeAt !== undefined && req.query.beforeAt !== '' ? String(req.query.beforeAt).slice(0, 32) : null })
     : eng.readFor(channelPrincipal(s, id), key.adapterId, key.convId, { limit: Number(req.query.limit) || 50, since: Number.isFinite(since) ? since : null });
   } catch (e) { return chanFail(res, e); }
   if (r && r.ok) touchChannel(id, [{ op: 'read', adapterId: key.adapterId, convId: key.convId, title: r.conversation && r.conversation.title, count: (r.records || []).length }]);

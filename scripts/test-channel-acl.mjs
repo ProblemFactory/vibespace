@@ -290,6 +290,7 @@ console.log('§2c agents never receive HTML: the agent route census + every agen
   const JUDGED = {
     listFor: 'conversation rows (titles, counts, reach) — no record; driven below',
     readFor: 'records through withoutBlocks (no tree, no role:body attachment); driven below',
+    readForAsync: 'row B-5ab4 unit one: readFor\'s ONE answer (readReply: withView, withoutBlocks) over a page of the stored log read off the loop; driven in §U',
     searchFor: 'hits = {key, title, text ≤ 400, ids}; driven below',
     statusFor: 'proposals — the agent\'s / the owner\'s own words; driven below',
     accessFor: 'grains (ids, modes, authority); driven below',
@@ -517,6 +518,60 @@ console.log('§P accessFor reads a conversation\'s grain only when a row of its 
   const lostAndGained = (b) => b.writes.every(Boolean) && b.t1.includes('Thread 6') && !b.t1.includes('Thread 8') && !b.t2.includes('Thread 6') && b.t2.includes('Thread 8');
   ok(lostAndGained(bn) && JSON.stringify(bn.first) === JSON.stringify(br.first) && JSON.stringify(bn.second) === JSON.stringify(br.second), `§P A REVOKE AND A GRANT BETWEEN TWO CALLS ON ONE ENGINE: the first answer holds «Thread 6», the second has LOST it and holds «Thread 8» (granted between the calls: a line only a rebuilt own-keys set names) — both roads equal on both calls`, { new: [bn.t1, bn.t2], release: [br.t1, br.t2], writes: bn.writes });
   ok(bk.writes.every(Boolean) && !bk.t2.includes('Thread 8'), `§P RED CONTROL: an own-keys set kept across calls — the second answer MISSES «Thread 8» (${JSON.stringify(bk.t2)}) — the leg above would be red by name`, { second: bk.t2 });
+}
+
+// ── row B-5ab4 unit one (主开发 r6561): AN AGENT PAGES BACKWARDS THROUGH EVERYTHING STORED — the read takes a boundary (a stored
+// message's id, or a time), says how many older records stand on disk, and a call still returns 200 at most; the list pages the
+// same way. The grants are unchanged: a conversation the agent may not read is refused at every page ──
+console.log('§U B-5ab4 unit one: an agent reads a conversation from its newest stored message to its first, page by page');
+{
+  const dataDir = path.join(ROOT, 'e-5ab4');
+  const eng = ENG.create({ dataDir, env: { VIBESPACE_CHANNELS_FAKE: '1' }, broadcast: () => {}, log: { log() {}, warn() {}, error() {} }, liveSessions: () => [{ cid: 'agent-1', name: 'Worker', groups: ['g1'] }] });
+  await eng.pass(A, { force: true });
+  await eng.setReach(A, C, { principal: { kind: 'agent', id: 'agent-1', name: 'Worker' }, level: 'visible' });
+  const T0 = Date.now() + 60e3;
+  const stand = Array.from({ length: 1000 }, (_, i) => ({ vendorId: `u5-${String(i).padStart(4, '0')}`, at: T0 + i * 1000, text: `stand-in ${i}`, author: { id: 'p1', name: 'P' } }));
+  for (let i = 0; i < stand.length; i += 250) eng.store.appendRecords(A, C, stand.slice(i, i + 250));
+  const stored = eng.store.readTail(A, C, { limit: 100000 }).map((r) => r.vendorId);
+  // THE WALK: newest page first, then --before the oldest of each page, until no older record stands
+  const seen = [], pages = [];
+  let pg = await eng.readForAsync(AG, A, C, { limit: 200 });
+  for (let guard = 0; pg && pg.ok && guard < 50; guard++) {
+    pages.push({ n: pg.records.length, older: pg.older, next: pg.nextBefore || null });
+    seen.push(...pg.records.map((r) => r.vendorId));
+    if (!pg.nextBefore) break;
+    pg = await eng.readForAsync(AG, A, C, { limit: 200, before: pg.nextBefore });
+  }
+  const dup = seen.length - new Set(seen).size, missing = stored.filter((v) => !seen.includes(v));
+  ok(stored.length >= 1000 && pages.length >= 6 && pages.every((p) => p.n <= 200) && dup === 0 && missing.length === 0 && seen.length === stored.length && pages[pages.length - 1].older === 0 && !pages[pages.length - 1].next
+    && pages[0].older === stored.length - pages[0].n,
+    `§U the agent walks the conversation (${stored.length} stored records) from its newest to its first by pages of at most 200: no record twice, none missing; each page says how many older records stand on disk and the id that asks the next`, { pages: pages.length, first: pages[0], last: pages[pages.length - 1], dup, missing: missing.length });
+  const RED = []; const rel = eng.readFor(AG, A, C, { limit: 200 }); RED.push(...(rel.records || []).map((r) => r.vendorId));
+  ok(RED.length === 200 && stored.length > 200 && !RED.includes(stored[0]) && rel.older === undefined, 'RED CONTROL: the release\'s read (the newest 200 only, no boundary, no count) never reaches the first stored record — the walk above is red on it', { got: RED.length, stored: stored.length });
+  // the grants at EVERY page: a principal that may not read the conversation is refused, byte for byte the not-found of no conversation
+  const AG2 = { kind: 'agent', id: 'agent-9', name: 'Stranger', groups: [], msgLevelFor: () => 'none' };
+  const nowhere = JSON.stringify(await eng.readForAsync(AG2, A, 'no-such-conversation', { limit: 200 }));
+  const refusals = await Promise.all([null, ...pages.map((p) => p.next).filter(Boolean)].map((b) => eng.readForAsync(AG2, A, C, { limit: 200, before: b })));
+  ok(refusals.length === pages.length && refusals.every((r) => JSON.stringify(r) === nowhere && r.code === 'not-found'), '§U a conversation the agent may not read is refused at EVERY page, byte for byte the answer of no conversation (no oracle of its pages)', refusals.map((r) => r.code));
+  const nf = await eng.readForAsync(AG, A, C, { limit: 200, before: 'u5-no-such-id' }), bt = await eng.readForAsync(AG, A, C, { limit: 3, beforeAt: T0 + 3000 });
+  ok(nf.ok === false && nf.code === 'before-not-found' && bt.ok && bt.records.map((r) => r.vendorId).join() === 'u5-0000,u5-0001,u5-0002'.split(',').filter((v) => stored.includes(v)).join() && bt.older === stored.indexOf('u5-0000'),
+    '§U a boundary the log does not hold is refused by name (before-not-found); --before-at reads the records stored before that time', { nf: nf.code, bt: bt.records && bt.records.map((r) => r.vendorId), older: bt.older });
+  const tailStamp = () => ((eng.store.index.peek(KEY) || {}).agentReads || []).find((r) => r.id === 'agent-1');
+  await new Promise((r) => setTimeout(r, 20));
+  const st = tailStamp();
+  const newestAt = Number((eng.store.readTail(A, C, { limit: 1 })[0] || {}).at);
+  ok(!!st && Number(st.upTo) === newestAt && newestAt > 0, '§U only the read of the tail stamps «read up to» (the newest stored record): a page of older records never moves it back', JSON.stringify({ st, newestAt }));
+  // THE LIST pages the same way: a boundary key lists what comes after it in the list's own order; a key the agent may not see is not-found
+  const full = eng.listFor(AG).conversations.map((c) => c.key);
+  const after = full.length ? eng.listFor(AG, { before: full[0] }) : null;
+  const hiddenKey = eng.store.index.live() ? Object.keys(eng.store.index.live()).find((k) => !full.includes(k)) : null;
+  const hb = hiddenKey ? eng.listFor(AG, { before: hiddenKey }) : { code: 'not-found' };
+  ok(full.length >= 1 && after && after.ok && after.conversations.map((c) => c.key).join() === full.slice(1).join() && hb.code === 'not-found',
+    '§U list --before <conv>: the conversations listed after it, in the list\'s own order; a conversation the agent may not see is no boundary (not-found)', { full, after: after && after.conversations.map((c) => c.key), hb: hb.code });
+  // OFF THE LOOP: the page reader reads through a FileHandle — no synchronous call against the data folder
+  const CS = fs.readFileSync(path.join(REPO, 'src/channel-store.js'), 'utf8');
+  const body = CS.slice(CS.indexOf('  async function readPageAsync('), CS.indexOf('\n  }\n', CS.indexOf('  async function readPageAsync(')));
+  ok(body.length > 200 && !/Sync\(/.test(body) && /fs\.promises\.open\(fp, 'r'\)/.test(body), '§U the page reader makes no synchronous call against the data folder (a FileHandle, window by window)');
 }
 
 console.log(fail ? `\nFAILED (${pass} passed, ${fail} failed)` : `\nALL PASS (${pass})`);

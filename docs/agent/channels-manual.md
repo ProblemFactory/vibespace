@@ -35,8 +35,8 @@ account, and nothing in VibeSpace could read or send for them).
 ## Commands
 
 ```
-vibespace-channels list [--all]                  # conversations visible to you (the newest 200, then how many more); --all = + the TITLES you may request
-vibespace-channels read <conv> [--limit N] [--since <ms>] [--fresh] [--thread <msg id>]
+vibespace-channels list [--all] [--before <conv> | --before-at <ms>]   # conversations visible to you (the newest 200 a page, then how many more and the --before of the next page); --all = + the TITLES you may request
+vibespace-channels read <conv> [--limit N] [--since <ms>] [--fresh] [--thread <msg id>] [--before <msg id> | --before-at <ms>]   # at most 200 a call; --before = the page OLDER than that message
 vibespace-channels attachment <conv> <msg id> <attachment id> [--out <path>] [--force]
                                                  # SAVE a picture / file someone sent (read prints this command on each attachment line)
 vibespace-channels refresh <conv> [--thread <msg id>]
@@ -276,9 +276,19 @@ The user gives you two DIFFERENT things, in this order:
   `requestable`, `request <conv> "why"` asks; otherwise ask the user with
   `vibespace-ask`. A chat you cannot see (a single chat with someone, say) is
   the user's grant, not a fault of this tool — do not file feedback for it.
+- **Everything stored, page by page (`read --before`).** `read` gives the
+  newest messages stored (50, at most 200 a call) and ends with ONE line,
+  `(N older messages stored before these — the next page: vibespace-channels
+  read <conv> --before <msg id>)`. Run that line to read the next older page;
+  repeat until no such line is printed: you have read the conversation from
+  its newest stored message to its first, no message twice. `--before-at <ms>`
+  starts at a time instead. Only what VibeSpace has stored is read this way
+  (the conversation's own older history, never fetched, is not in it), and only
+  conversations you may read — the same grants as every read.
 - **A long list (`list`).** `list` names the newest 200 conversations you can
   see (by last activity); past that it ends with ONE line, `… N more
-  conversations you can see — only the newest 200 are listed; use search …`.
+  conversations you can see — only the newest 200 are listed; the next page:
+  vibespace-channels list --before <conv>; …`. Run it for the next 200.
   N counts only conversations you could see anyway (never one hidden from
   you). Find an older one with `search "words"` (the stored copy) or
   `search "words" --full` (the account's own search) — every hit names its

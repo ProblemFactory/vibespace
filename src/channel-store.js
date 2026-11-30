@@ -431,6 +431,9 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
   const wrote = (adapterId, convId, what) => { if (typeof onWrite !== 'function') return; try { onWrite(adapterId, convId, what); } catch (e) { try { (log.warn || console.warn)('[channels] store write hook threw:', (e && e.message) || e); } catch { } } };
   if (!dir) throw new Error('channel-store: dir is required');
   const warn = (...a) => { try { (log.warn || log.log || console.warn).apply(log, a); } catch { } };
+  /** row B-5ab4 unit 2a: a message log's handle that wrote nothing (a read, or the open that begins a log) closed ONCE — a failed close
+   *  is said once (nothing written rides it; its descriptor may stay open), never swallowed (test-fd-close-census) */
+  const sayHandleClose = (where, e) => warn(`[channels] ${where}: a message log's handle could not be closed (${(e && e.code) || 'error'}) — nothing was written through it`);
   // B-574d (lane nl-journals, 主开发 r5680): a file system that does no sync lands a synced replace — said ONCE a store (the door's own words)
   let noSyncSaid = false;
   const saySync = (w) => { if (!noSyncSaid) { noSyncSaid = true; warn(w); } };
@@ -1940,6 +1943,70 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     } finally { try { await fh.close(); } catch {} }
     out.sort(cmpRecord);
     return { records: patched(adapterId, convId, out.slice(-want)), whole: end <= 0 };
+  }
+
+  /** row B-5ab4 unit one (主开发 r6561 — an agent pages backwards through everything stored): ONE PAGE of a conversation's stored
+   *  log, OFF THE LOOP — the newest `limit` records ordering before a boundary (`before` = a time with `beforeId` its vendorId tie,
+   *  as readTail; or `beforeMsg` = a stored message's vendorId, resolved first to its own (at, vendorId)), oldest-first and patched
+   *  as every read; and `older` = how many records are stored BEFORE this page — the lines before it in the log, counted without
+   *  parsing (a log keeps its stored order: appends at the end, older pages prepended), plus the ones this walk read past. Windows
+   *  of TAIL_BYTES through a FileHandle: no synchronous call, each window one slice of the loop. A boundary message the log does
+   *  not hold answers `found: false` (nothing else). → {records, older, found} */
+  async function readPageAsync(adapterId, convId, { limit = 50, before = null, beforeId = null, beforeMsg = null } = {}) {
+    const fp = logPath(adapterId, convId);
+    const want = Math.max(1, limit);
+    let fh;
+    try { fh = await fs.promises.open(fp, 'r'); } catch (e) { if (e && e.code === 'ENOENT') return { records: [], older: 0, found: beforeMsg === null }; throw e; }
+    try {
+      const size = (await fh.stat()).size;
+      // THE BACKWARD WALK (readTail's windows, never half a line): every parsed line to `take`; it ends when `take` answers true
+      // (that window read whole) or at byte 0 → where the last window began, and whether a line began before it
+      const walk = async (take) => {
+        let end = size, carry = Buffer.alloc(0);
+        while (end > 0) {
+          const start = Math.max(0, end - TAIL_BYTES);
+          const buf = Buffer.allocUnsafe(end - start);
+          await fh.read(buf, 0, buf.length, start);
+          let chunk = carry.length ? Buffer.concat([buf, carry]) : buf;
+          if (start > 0) {
+            const nl = chunk.indexOf(0x0a);
+            carry = nl < 0 ? chunk : chunk.subarray(0, nl);
+            chunk = nl < 0 ? Buffer.alloc(0) : chunk.subarray(nl + 1);
+          } else carry = Buffer.alloc(0);
+          let enough = false;
+          for (const line of chunk.toString('utf-8').split('\n')) {
+            if (!line) continue;
+            let r; try { r = JSON.parse(line); } catch { continue; }
+            if (take(r)) enough = true;
+          }
+          end = start;
+          if (enough) return { start, carried: carry.length > 0 };
+        }
+        return { start: 0, carried: false };
+      };
+      if (beforeMsg !== null) {
+        let hit = null;
+        await walk((r) => { if (!hit && r && String(r.vendorId || '') === String(beforeMsg)) hit = r; return !!hit; });
+        if (!hit) return { records: [], older: 0, found: false };
+        before = Number(hit.at) || 0; beforeId = String(hit.vendorId);
+      }
+      const out = [];
+      const last = await walk((r) => { if (before === null || ordersBefore(r, before, beforeId)) out.push(r); return out.length >= want; });
+      out.sort(cmpRecord);
+      const page = out.slice(-want);
+      // stored before the page: what this walk read past, the line its last window began inside, every line before that window
+      let older = out.length - page.length + (last.carried ? 1 : 0);
+      if (last.start > 0) {
+        const nb = Buffer.allocUnsafe(Math.min(TAIL_BYTES, last.start));
+        for (let pos = 0; pos < last.start;) {
+          const n = Math.min(nb.length, last.start - pos);
+          await fh.read(nb, 0, n, pos);
+          for (let i = nb.indexOf(0x0a); i >= 0 && i < n; i = nb.indexOf(0x0a, i + 1)) older++;
+          pos += n;
+        }
+      }
+      return { records: patched(adapterId, convId, page), older, found: true };
+    } finally { try { await fh.close(); } catch (e) { sayHandleClose(`${adapterId}/${convId}`, e); } }
   }
 
   /**
@@ -3828,7 +3895,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     // B-f276: fn({ file, state: 'loaded' | 'reads-again', q }) after a held family read again (the engine's words + start passes)
     onHeldRead: (fn) => { if (typeof fn === 'function') heldHooks.push(fn); },
     startDamagedEmpty,   // B-f276 1b: the damaged family's one door (a person's choice — the engine's route asks it)
-    appendRecords, readTail, readTailAsync, countSince, trim, audit, auditTail, close,
+    appendRecords, readTail, readTailAsync, readPageAsync, countSince, trim, audit, auditTail, close,
     // 2026-09-26 (the aggregated IM): backfill, search, attachments
     searchStats: () => ({ ...searchStats }),   // B-360d found holder 3: the search's own counts (files, rows read, fallbacks, rows passed over)
     prependRecords, oldestRecord, search, attachmentGet, attachmentGetAsync, attachmentPut, attachmentUsage, attachmentLedgerSettled, avatarGet, avatarPut, avatarRefuse, peopleRead, peopleWrite, peopleHeld, peopleUpdate, onPeopleLift,

@@ -1977,15 +1977,36 @@ function create(engineCtx) {
    *  and with `all` the newest LIST_FOR_MAX of the directory titles it may request; the rest is COUNTED (`more`,
    *  `moreRequestable`) — a count of rows this caller could have been listed anyway, so a hidden conversation is never
    *  in it. Reach is asked of every row (the count needs it); only the listed rows are built. */
-  function listFor(ctx, { all = false } = {}) {
+  function listFor(ctx, { all = false, before = null, beforeAt = null } = {}) {
     const t = now();
     const recs = adapterRecords().adapters;
     const byId = new Map(recs.map((r) => [r.id, r]));
     const reachOf = reachWalkOf(ctx);
+    // row B-5ab4 unit one (主开发 r6561): A PAGE AFTER A BOUNDARY — `before` = a conversation's key as the list printed it (the next
+    // page lists what comes after it in the list's own order: newest first, a tie in the index's own order), or `beforeAt` = a
+    // time in ms (only what was last active before it). A key this principal may not see is no boundary: the uniform not-found
+    let after = null;
+    if (before !== null && before !== undefined && String(before) !== '') {
+      const bk = String(before).slice(0, 600), ben = Object.prototype.hasOwnProperty.call(store.index.live(), bk) ? store.index.live()[bk] : null, brec = ben && byId.get(ben.adapterId);
+      if (!ben || !brec || brec.enabled === false) return ACL.notFound();
+      const br = reachOf(brec, ben);
+      if (br.level === 'hidden' && !(all && directoryLists(brec, ben))) return ACL.notFound();
+      after = { L: ben.lastAt || 0, key: bk, met: false, strict: false };
+    } else if (beforeAt !== null && beforeAt !== undefined && String(beforeAt) !== '') {
+      const ms = Number(beforeAt);
+      if (!(Number.isFinite(ms) && ms > 0)) return { ok: false, code: 'bad-request', error: '--before-at takes a time in ms' };
+      after = { L: ms, key: null, met: true, strict: true };
+    }
     let sel = ctx && ctx.kind === 'agent' ? newestSelector(LIST_FOR_MAX, placeBefore) : null;
-    if (!(sel && listByAccount(ctx, byId, all, reachOf, sel))) {   // B-360d item 4: by account — else (the map void) the release's walk
+    if (after) sel = null;   // row B-5ab4 unit one: a page after a boundary takes the release's walk below (its order is the one the boundary continues)
+    if (!(sel && listByAccount(ctx, byId, all, reachOf, sel))) {   // B-360d item 4: by account — else (the map void, or a page after a boundary) the release's walk
       sel = newestSelector(LIST_FOR_MAX);   // a fresh one: nothing was offered to the other (listByAccount offers only once the map is kept)
       for (const en of Object.values(store.index.live())) {   // B-f32b: read-only — the rows are read, never kept or changed
+        if (after) {   // the boundary: never a row listed before it — a newer one, or a tie the walk met before the boundary's own row
+          const at = en.lastAt || 0;
+          if (after.key !== null && en.key === after.key) { after.met = true; continue; }
+          if (at > after.L || (at === after.L && (after.strict || !after.met))) continue;
+        }
         const rec = byId.get(en.adapterId);
         if (!rec || rec.enabled === false) continue;
         const reach = reachOf(rec, en);
@@ -2035,8 +2056,11 @@ function create(engineCtx) {
     const seen = new Set(out.map((c) => c.adapterId));
     const blind = adapterRecords().adapters.filter((r) => seen.has(r.id) && r.namesReadable && r.namesReadable.ok === false).map((r) => r.label || r.id);
     const dead = adapterRecords().adapters.filter((r) => seen.has(r.id) && signinDead(r)).map((r) => r.label || r.id);   // lane channel-reauth-visible
-    if (blind.length || dead.length) return { ok: true, conversations: out, more, moreRequestable, max: LIST_FOR_MAX, ...namesNoteOf(blind), ...signinNoteOf(dead) };
-    return { ok: true, conversations: out, more, moreRequestable, max: LIST_FOR_MAX };
+    // row B-5ab4 unit one: the boundary of the next page — the last conversation listed, while more stand after it
+    const lastListed = out.filter((c) => c.level !== 'requestable').pop();
+    const nextOf = more > 0 && lastListed ? { next: lastListed.key } : {};
+    if (blind.length || dead.length) return { ok: true, conversations: out, more, moreRequestable, max: LIST_FOR_MAX, ...nextOf, ...namesNoteOf(blind), ...signinNoteOf(dead) };
+    return { ok: true, conversations: out, more, moreRequestable, max: LIST_FOR_MAX, ...nextOf };
   }
   /** B-360d item 4: THE LIST's TIE ORDER for the walk by account — a tie of `lastAt` broken by the rows' PLACES in the index's
    *  own order (the store keeps each kept key's place: channel-store keysKept), as the release's walk over every row broke it */
@@ -2190,6 +2214,35 @@ function create(engineCtx) {
     if (!ACL.canSee(reachFor(ctx, rec, en).level)) return ACL.notFound();
     const n = Math.min(200, Math.max(1, Number(limit) || 50));
     let records = store.readTail(adapterId, convId, { limit: n });
+    return readReply(ctx, en, rec, adapterId, convId, records, since, true);
+  }
+  /** row B-5ab4 unit one (主开发 r6561): AN AGENT PAGES BACKWARDS THROUGH EVERYTHING STORED — readFor's answer, read OFF THE LOOP
+   *  (store.readPageAsync), with a boundary: `before` = a stored message's id (as the read prints it), or `beforeAt` = a time in
+   *  ms; still at most 200 records a call (50 by default). The answer adds `older` (how many records are stored before this page)
+   *  and `nextBefore` (the id to ask the next page with, while older ones stand). The grants are asked before the read and again
+   *  after its await; a page of older records never moves the «read up to» stamp (only the read of the tail does). Every
+   *  record's text toward the agent takes the one belt as readFor's (withView). */
+  async function readForAsync(ctx, adapterId, convId, { limit = 50, since = null, before = null, beforeAt = null } = {}) {
+    const c0 = convFor(adapterId, convId);
+    if (!c0.en || !c0.rec || c0.rec.enabled === false) return ACL.notFound();
+    if (!ACL.canSee(reachFor(ctx, c0.rec, c0.en).level)) return ACL.notFound();
+    const n = Math.min(200, Math.max(1, Number(limit) || 50));
+    const msg = before !== null && before !== undefined && String(before) !== '' ? String(before).slice(0, 512) : null;
+    const at = msg === null && beforeAt !== null && beforeAt !== undefined && String(beforeAt) !== '' ? Number(beforeAt) : null;
+    if (at !== null && !(Number.isFinite(at) && at > 0)) return { ok: false, code: 'bad-request', error: '--before-at takes a time in ms' };
+    let pg;
+    try { pg = await store.readPageAsync(adapterId, convId, { limit: n, before: at, beforeMsg: msg }); } catch { return { ok: false, code: 'unreadable', error: 'the stored messages of this conversation could not be read right now' }; }
+    const c = convFor(adapterId, convId);   // the grants again, after the await
+    if (!c.en || !c.rec || c.rec.enabled === false) return ACL.notFound();
+    if (!ACL.canSee(reachFor(ctx, c.rec, c.en).level)) return ACL.notFound();
+    if (!pg.found) return { ok: false, code: 'before-not-found', error: 'no stored message with that id in this conversation (--before takes a message id as the read printed it, --before-at a time in ms)' };
+    const r = readReply(ctx, c.en, c.rec, adapterId, convId, pg.records, since, msg === null && at === null);
+    const oldest = pg.records.length ? pg.records[0] : null;
+    return { ...r, older: pg.older, ...(pg.older > 0 && oldest && oldest.vendorId ? { nextBefore: agentId(String(oldest.vendorId), 512) } : {}) };
+  }
+  /** the ONE answer of a read (readFor, readForAsync): the records through the belt, the drafts apart, the conversation's facts;
+   *  `stamp` = a read of the tail (the agent has now seen up to the newest record) */
+  function readReply(ctx, en, rec, adapterId, convId, records, since, stamp) {
     // the read is of the TAIL: whatever `since` filters out, the agent has now seen up to the newest record
     const upTo = records.length ? Number(records[records.length - 1].at) || 0 : 0;
     if (since !== null && Number.isFinite(Number(since))) records = records.filter((r) => Number(r.at) > Number(since));
@@ -2199,7 +2252,7 @@ function create(engineCtx) {
     records = [...dv.messages, ...dv.drafts];
     // R3 (§23): the first screen lists a conversation an agent just read — stamped AFTER the reach check
     // (a hidden read never stamps: the same uniform not-found, no trace), off the answer's path
-    stampAgentRead(en.key, ctx, upTo);
+    if (stamp) stampAgentRead(en.key, ctx, upTo);
     // §25: an agent reads `text` — the render tree is for the eye only (never a second copy of the body in its context)
     // lane channel-threads (§5.1 / §6.4): the agent's copy — no tree, the place as words, reactions WITHOUT `by`
     // lane webhook-l3-cli-pair: a webhook path's callers ride the read (who a reply can go to — never a key)
@@ -3677,7 +3730,7 @@ function create(engineCtx) {
     statsView, wakeLatencyFor, accountGrainOf, patternsOf, patternById, pkOf, legacyConvAssignment, convGrainOf, convFacts, effectiveFor, fanTargets,
     wakeEffOf, storedWatcherFor, itemIs, scopeKeyOf, watcherRef, accessRowView, watcherView, eligibleAboveView, grainView, reachFor, reachWalkOf, groupsOfSession, inheritedOfSession, liveGroupsOf,
     convFor, stillSees, effectiveForAccount, accountScopeGrants, searchFor, readAroundFor, setPolicy, setReach, reachView, request, decideRequest,
-    directoryLists, setAgentDirectory, agentWatch, agentUnwatch, agentWatchesFor, listFor, reachCountFor, signinExpiredFor, readFor, readThreadFor, statusFor, proposalsListFor, setGrain, setAccess, setWatchers,
+    directoryLists, setAgentDirectory, agentWatch, agentUnwatch, agentWatchesFor, listFor, reachCountFor, signinExpiredFor, readFor, readForAsync, readThreadFor, statusFor, proposalsListFor, setGrain, setAccess, setWatchers,
     removePattern, setAssignment, setScopeAssignment, accessFor, accessForStats, estimateScope, migrateAggregated, migrateGrants, setFilter, estimateFilter,
     previewRule, membersNow, wakeAdmitOf, expireWatchRequests, withdrawWatchRequest, reconcileAsks, completeGrainActs, healGrainRows, grainActsOwedNow, agentWatchCount, wakeHeldAt, grainReadAt, grainReadLive, heldRead, resurfacePointers, openAccessPointers, holdAside,
   };
