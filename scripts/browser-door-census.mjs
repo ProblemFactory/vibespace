@@ -44,7 +44,7 @@ const DOOR_FROM = /['"]\.\/cdp-page-target\.mjs['"]/;
  *  (r6023 (5)) launches through the door's launcher by that road: counted as the door's, and STALE too when its file imports nothing
  *  from the door */
 export const HAND_ROWS = Object.freeze({
-  'scripts/test-tailnet-reach-chrome.mjs': { n: 1, through: true, wait: 'child', why: 'its own wrapper chrome(argv, tag) launches Chrome through the door (launchChrome) with the switch its CALLER hands as a parameter (port 0), and hands the door\'s port-file waiter its child (r6023 (5))', pin: /async function chrome\(argv, tag\) \{\n[^\n]*\n  const c = launchChrome\(CHROME, [^\n]*await waitPortFile\(ud, \{ child: c/ },
+  'scripts/test-tailnet-reach-chrome.mjs': { n: 1, through: true, wait: 'child', why: 'its own wrapper chrome(argv, tag) launches Chrome through the door (launchChrome) with the switch its CALLER hands as a parameter (port 0), and hands the door\'s port-file waiter its child once its own stderr listener stands (r6023 (5), r6402)', pin: /async function chrome\(argv, tag\) \{\n[^\n]*\n  const c = launchChrome\(CHROME, [^\n]*\n[^\n]*\n  let err = ''; c\.stderr\.on\([^\n]*await waitPortFile\(ud, \{ child: c/ },
 });
 /** NAMED BY TEXT, NO PORT LAUNCH (r5779): a file whose text names the switch while every Chrome it starts carries none — each READ,
  *  its `pin` the text that names it; stale the same way */

@@ -148,9 +148,9 @@ const QUIET = ['--disable-background-networking', '--disable-component-update', 
 // ── a headless Chrome over raw CDP ──
 async function chrome(argv, tag) {
   const ud = argv.find((a) => a.startsWith('--user-data-dir=')).slice('--user-data-dir='.length);
-  const c = launchChrome(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', '--no-sandbox', '--disable-gpu', ...QUIET, ...argv.filter((a) => a !== '--ozone-platform=x11')], { stdio: ['ignore', 'ignore', 'pipe'], detached: false }); await waitPortFile(ud, { child: c, polls: 60 });
+  const c = launchChrome(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', '--no-sandbox', '--disable-gpu', ...QUIET, ...argv.filter((a) => a !== '--ozone-platform=x11')], { stdio: ['ignore', 'ignore', 'pipe'], detached: false });
   kids.add(c); roots.add(c.pid);
-  let err = ''; c.stderr.on('data', (d) => { err += d; if (err.length > 20000) err = err.slice(-10000); });
+  let err = ''; c.stderr.on('data', (d) => { err += d; if (err.length > 20000) err = err.slice(-10000); }); await waitPortFile(ud, { child: c, polls: 60 });
   const pf = path.join(ud, 'DevToolsActivePort');
   for (let i = 0; i < 150 && !fs.existsSync(pf); i++) await sleep(100);
   const p = AT.parsePortFile(fs.existsSync(pf) ? fs.readFileSync(pf, 'utf8') : '');
