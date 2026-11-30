@@ -599,9 +599,9 @@ console.log('⑫ a Mac\'s strip (lane stream-mac-stall): the stream\'s display s
   // or a Screen Recording refusal; the hub's settings-open answer by mode (ok · an agent that predates the op)
   const WRAP = `(() => { window.__asked = []; const real = window.fetch.bind(window); const J = (o) => new Response(JSON.stringify(o), { headers: { 'Content-Type': 'application/json' } });
     window.fetch = async (u, o) => { const url = String(u); const body = o && typeof o.body === 'string' ? JSON.parse(o.body) : null;
-      if (/\\/stream\\/start$/.test(url)) { window.__asked.push(body); if (window.__macMode !== 'displays') return J({ take: false, code: 'screen_permission', why: 'Screen Recording is off for vibespace-screen' });
+      if (/\\/stream\\/start$/.test(url)) { window.__asked.push(body); if (/^regrant/.test(window.__macMode || '')) return J({ take: false, code: 'helper_changed_regrant', why: 'the screen helper was updated' }); if (window.__macMode !== 'displays') return J({ take: false, code: 'screen_permission', why: 'Screen Recording is off for vibespace-screen' });
         const j = await (await real(u, o)).json(); if (j.take) j.source = { ...j.source, display: body && body.source ? body.source.id : '3', displays: [{ id: '3', main: true, x: 0, y: 0, w: 1920, h: 1080, name: 'Studio 27 (2)' }, { id: '2', main: false, x: -1920, y: 0, w: 1920, h: 1080, name: 'Studio 27 (1)' }] }; return J(j); }
-      if (/\\/settings-open$/.test(url)) { window.__asked.push(body); return J(window.__macMode === 'tcc-ok' ? { ok: true, pane: body.pane } : { ok: false, code: 'agent_too_old', error: 'the agent predates it' }); }
+      if (/\\/settings-open$/.test(url)) { window.__asked.push(body); if (window.__macMode === 'regrant-ok') return J({ ok: true, pane: body.pane, opened: body.reveal === 'helper' ? ['settings', 'finder'] : ['settings'] }); if (window.__macMode === 'regrant-old') return J({ ok: true, pane: body.pane, opened: ['settings'], reveal: { ok: false, code: 'agent_too_old', have: '0' } }); return J(window.__macMode === 'tcc-ok' ? { ok: true, pane: body.pane } : { ok: false, code: 'agent_too_old', error: 'the agent predates it' }); }
       return real(u, o); };
     Object.defineProperty(navigator, 'clipboard', { value: { writeText: (t) => { window.__copied = t; return Promise.resolve(); } }, configurable: true }); return true; })()`;
   const MM = { ...M, label: 'Macbook', setup: 'darwin' };
@@ -619,6 +619,14 @@ console.log('⑫ a Mac\'s strip (lane stream-mac-stall): the stream\'s display s
   const asked = await p.ev('window.__asked');
   const seg2 = await segOf();
   ok(gateOf(again) && gateOf(same(asked[1].source, { kind: 'display', id: '2' })) && !asked[0].source && seg2.length === 3 && seg2[0][2] === 'true' && seg2[1][2] === 'false', '⑫ a pick restarts the stream ON that display (start {source: {kind: display, id: 2}}) and it plays; the pick is pressed', { asked, seg2 });
+  // B-cef0 U1 (L4): THE GIVE ON A MAC SAYS THE TRUTH — its form says the agent clicks and types and cannot see this Mac's screen yet
+  const vis = (sel) => `(() => { const e = document.querySelector(${JSON.stringify(sel)}); return !!e && !e.hidden && getComputedStyle(e).display !== 'none'; })()`;
+  const giveM = await p.until(vis(`${WIN} .desktop-strip-handover-give`), 5000);
+  if (giveM) await p.ev(`document.querySelector('${WIN} .desktop-strip-handover-give').click()`);
+  const noteM = (await p.until(`!!document.querySelector('.machine-desktop-handover-note')`, 5000)) ? await p.ev(`document.querySelector('.machine-desktop-handover-note').textContent`) : null;
+  if (noteM) await p.shot('mac-give-form.png', '.machine-desktop-handover'); // B-cef0 U1: the picture of a Mac's give form
+  ok(giveM && !!noteM && /还看不到这台 Mac 的屏幕/.test(noteM) && !/它能看到这块屏幕/.test(noteM), 'B-cef0 U1 L4: a Mac\'s give says the truth — the agent clicks, types, presses keys and scrolls and cannot see this Mac\'s screen yet (a Windows machine\'s words stay)', noteM);
+  await p.ev(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); true`).catch(() => null);
   await p.ev("localStorage.removeItem('vibespace.desktopModes')"); // lane desktop-display-modes: the pick is remembered per machine — the later legs open the main display
   await p.close();
   for (const mode of ['tcc-ok', 'tcc-old']) {
@@ -633,6 +641,32 @@ console.log('⑫ a Mac\'s strip (lane stream-mac-stall): the stream\'s display s
       ok(gateOf(door) && gateOf(same(r.asked[1], { host: 'win-a', pane: 'screen' })) && gateOf(/已在 Macbook 上打开系统设置 › 录屏与系统录音/.test(r.toast)) && r.copied === null, '⑫ 「打开系统设置」 opens the pane ON the Mac (POST settings-open {pane: screen}): 已在 Macbook 上打开系统设置 › 录屏与系统录音 — nothing copied', r);
       await p.shot('mac-tcc-door.png', WIN);
     } else ok(gateOf(door) && gateOf(r.asked[1]) && r.asked[1].pane === 'screen' && r.copied === 'x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture' && verdictOf(/已复制/.test(r.toast)), '⑫ an agent that predates it (agent_too_old): the pane\'s link is copied, as before — the fallback only', r);
+    await p.close();
+  }
+  // B-cef0 U1 — THE RE-GRANT ROAD ON THE PAGE (L1 / L2 / L3): the strip says the recipe that works (remove, add again — never «off and on»);
+  // its ONE press posts reveal: helper and the toast names what was opened (Settings AND the helper in Finder); an agent older than
+  // settings-reveal: the path in words, ⌘⇧G, «复制路径»; the picture without the stream still draws 「交给 agent」 and its press says
+  // why in the strip's note, naming the strip's own door — no dialog
+  for (const mode of ['regrant-ok', 'regrant-old']) {
+    p = await page(1280, 800, DESK);
+    await p.ev(WRAP); await p.ev(`window.__macMode = ${JSON.stringify(mode)}`);
+    await p.ev(`window.__open(${JSON.stringify(MM)})`);
+    const door = await p.until(`(() => { const e = document.querySelector('${WIN} .desktop-strip-tcc'); return !!e && !e.hidden && /移除 vibespace-screen/.test(e.textContent); })()`, 10000);
+    const words = await p.ev(`(document.querySelector('${WIN} .desktop-strip-tcc') || {}).textContent || ''`), label = await p.ev(`(document.querySelector('${WIN} .desktop-strip-tcc-open') || {}).textContent || ''`);
+    if (door) await p.ev(`document.querySelector('${WIN} .desktop-strip-tcc-open').click()`);
+    await p.until(`/访达/.test((document.getElementById('global-toasts') || {}).textContent || '')`, 5000);
+    const r = await p.ev(`({ asked: window.__asked, toast: (document.getElementById('global-toasts') || {}).textContent || '' })`);
+    if (mode === 'regrant-ok') {
+      ok(door && !/关掉再打开/.test(words) && /再把它加回去/.test(words) && label === '打开设置和访达' && same(r.asked[1], { host: 'win-a', pane: 'screen', reveal: 'helper' }) && /选中了 vibespace-screen 的访达窗口/.test(r.toast), 'B-cef0 U1: helper_changed_regrant — the strip says the recipe that works (remove vibespace-screen, add it again — never «off and on»), its ONE press «打开设置和访达» posts reveal: helper and the toast names both halves', { words, label, r });
+      await p.shot('mac-regrant-door.png', WIN);
+    } else { await p.shot('mac-regrant-old-agent.png'); ok(door && !!r.asked[1] && r.asked[1].reveal === 'helper' && /~\/\.vibespace\/helpers\/vibespace-screen/.test(r.toast) && /⌘⇧G/.test(r.toast) && /复制路径/.test(r.toast) && /更新它的 agent/.test(r.toast), 'B-cef0 U1: an agent older than settings-reveal — the pane alone was opened and the toast gives the helper\'s path in words, ⌘⇧G, «复制路径» and the old agent\'s door', r); }
+    const vis = (sel) => `(() => { const e = document.querySelector(${JSON.stringify(sel)}); return !!e && !e.hidden && getComputedStyle(e).display !== 'none'; })()`;
+    const giveUp = await p.until(vis(`${WIN} .desktop-strip-handover-give`), 5000);
+    if (giveUp) await p.ev(`document.querySelector('${WIN} .desktop-strip-handover-give').click()`);
+    const said = (await p.until(`/交给 agent 依靠串流/.test((document.querySelector('${WIN} .desktop-strip-note') || {}).textContent || '')`, 3000)) ? await p.ev(`document.querySelector('${WIN} .desktop-strip-note').textContent`) : null;
+    const dlg = await p.ev(`!!document.querySelector('.machine-desktop-handover')`);
+    ok(giveUp && !!said && /「打开设置和访达」/.test(said) && !dlg, 'B-cef0 U1 L3: the picture without the stream still draws 「交给 agent」; its press says why in the strip\'s note (the stream is not playing: the strip\'s own reason) and names the strip\'s own door «打开设置和访达» — no dialog', { giveUp, said, dlg });
+    if (mode === 'regrant-ok') await p.shot('mac-regrant-give.png', WIN);
     await p.close();
   }
 }

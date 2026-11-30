@@ -99,7 +99,7 @@
  *                                     one-window picker — {ok, windows: [{id, title, app, bounds, dpi, minimized…, streaming}]} |
  *                                     agent_too_old; a Mac's too — int304) · POST …/stream/restore {host, window} (a minimized
  *                                     Windows window back, no focus)
- *   POST /api/desktop/machine-desktop/settings-open {host, pane}   lane stream-mac-stall: 「打开系统设置」 — the Mac shows that
+ *   POST /api/desktop/machine-desktop/settings-open {host, pane, reveal?}   lane stream-mac-stall: 「打开系统设置」 — the Mac shows that
  *                                     Settings pane itself (pane: screen | accessibility) — {ok, pane} | not_mac | agent_too_old
  *   GET  /api/desktop/machine-desktop/mic?host=[&force=1]   lane stream-mic-road: the machine's MICROPHONE ROAD — {hostId, facts, state
  *                                     (absent | installed | reboot_owed | inactive | unsupported — where the viewer's voice goes), doors
@@ -649,7 +649,12 @@ router.post('/api/desktop/machine-desktop/settings-open', async (req, res) => {
   if (!ctx.access || typeof ctx.access.settingsOpen !== 'function') return noAccess(res);
   const pane = String((req.body && req.body.pane) || '');
   if (!SPL.SETTINGS_PANES.includes(pane)) { res.status(400).json({ error: `pane is one of ${SPL.SETTINGS_PANES.join(', ')}`, code: 'bad-request' }); return; } // lane machine-needs-at-pairing pick 2: the PURE tables name every pane
-  try { res.json(await ctx.access.settingsOpen(host, pane, { by: actByOfReq(req) })); } catch (e) { fail(res, e); }
+  // B-cef0 U1: `reveal` has ONE value — 'helper' (a Finder window with the Mac's screen helper selected, beside the Screen Recording pane);
+  // any other value, or the field beside another pane, is refused HERE: the machine is never asked
+  const reveal = req.body && Object.prototype.hasOwnProperty.call(req.body, 'reveal') ? req.body.reveal : undefined;
+  if (reveal !== undefined && reveal !== 'helper') { res.status(400).json({ error: 'reveal is "helper" or absent', code: 'bad-request' }); return; }
+  if (reveal === 'helper' && pane !== 'screen') { res.status(400).json({ error: 'reveal goes with the screen pane only', code: 'bad-request' }); return; }
+  try { res.json(await ctx.access.settingsOpen(host, pane, { by: actByOfReq(req), ...(reveal === 'helper' ? { reveal } : {}) })); } catch (e) { fail(res, e); }
 });
 router.post('/api/desktop/machine-desktop/stream/answer', async (req, res) => {
   if (humanOnly(req, res)) return;

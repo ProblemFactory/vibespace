@@ -46,7 +46,7 @@ import { agentUpdateDoor, isAgentOld } from './agent-update-door.js'; // B-bd27 
 import { ffmpegDoor, ffmpegNeedCode } from './ffmpeg-door.js'; // lane machine-needs-at-pairing pick 2: 「取得 FFmpeg …」 on the line that states the need
 import { micDefaultDoors, micRoadWords } from '../mic-model.js'; // lane stream-mic-road: the Machines card's microphone row
 import { HDR_DECODE_QUERY, DYNAMIC_RANGE_QUERY, hdrViewerVerdict, hdrMachineVerdict, HDR_KEY, hdrRemembered, rememberHdr } from '../hdr-viewer.js'; // lane stream-hdr-passthrough: 「HDR 直通」
-import { settingsDoor } from './machine-settings-door.js'; // lane machine-needs-at-pairing pick 2: the settings page's door on the line that states the need
+import { settingsDoor, sayOpened } from './machine-settings-door.js'; // lane machine-needs-at-pairing pick 2: the settings page's door on the line that states the need
 
 /** THE INSTALL DOOR of the machine's one-time setups (lane machine-needs-at-pairing — the owner 2026-11-13: «设置一次：在 dev-… 上安装
  *  TightVNC Server» and no button): the launcher's install dialog, loaded when pressed (the strip's microphone door's way, below) —
@@ -493,12 +493,13 @@ export function openMachineDesktop(app, m, { display, mode: askedMode, streamDis
   const tccEl = el('span'); tccEl.className = 'desktop-strip-tcc'; tccEl.hidden = true;
   const tccText = el('span');
   const tccCopy = el('button', null, t('Open System Settings')); tccCopy.type = 'button'; tccCopy.className = 'file-tool-btn desktop-strip-tcc-open';
-  let tccLink = null, tccPane = null;
+  let tccLink = null, tccPane = null, tccReveal = null;   // B-cef0 U1: tccReveal = 'helper' for the two re-grant codes (Settings AND Finder)
   // lane stream-mac-stall: the Mac shows that pane ITSELF (its agent's `settings-open` op runs `open` on the deep link — no
   // grant needed); copying the link stays only the fallback (an agent that predates the op, or any refusal)
   const PANE_WORDS = { screen: () => t('Screen & System Audio Recording'), accessibility: () => t('Accessibility') };
   tccCopy.onclick = async () => {
-    const r = tccPane ? await post('/api/desktop/machine-desktop/settings-open', { host: m.hostId, pane: tccPane }).catch(() => null) : null;
+    const r = tccPane ? await post('/api/desktop/machine-desktop/settings-open', { host: m.hostId, pane: tccPane, ...(tccReveal ? { reveal: tccReveal } : {}) }).catch(() => null) : null;
+    if (r && r.ok && tccReveal) { sayOpened(r, machine, tccPane, m.hostId); return; } // B-cef0 U1: what was opened, each half by name (the path in words for an older agent)
     if (r && r.ok) { showToast(tccPane === 'clt' ? t('Opened {pane} on {machine}', { pane: t('the Command Line Tools installer'), machine }) : t('Opened System Settings › {pane} on {machine}', { pane: PANE_WORDS[tccPane](), machine })); return; }
     if (tccPane === 'clt') { showToast(t('On {machine}, run: xcode-select --install', { machine }), { type: 'error' }); return; } // lane machine-needs-at-pairing pick 2: no link to copy for a program
     if (tccLink) copyText(tccLink).then(() => showToast(t('Copied — on {machine}, paste it into Safari’s address bar: it opens that Settings pane', { machine })));
@@ -529,9 +530,13 @@ export function openMachineDesktop(app, m, { display, mode: askedMode, streamDis
     if (code === 'accessibility_permission') { tccAt = at || 0; tccBase.clear(); for (const v of tccViews()) tccBase.set(v, ((v.agent() || {}).input || {}).n || 0); }
     const pane = code === 'accessibility_permission' ? 'accessibility' : code === 'no_helper' ? 'clt' : 'screen'; // lane machine-needs-at-pairing pick 2: the helper's own door (M5)
     tccLink = MAC_PANES[pane] || null; tccPane = pane;
-    tccCopy.textContent = pane === 'clt' ? t('Install the Command Line Tools…') : t('Open System Settings');
-    tccText.textContent = code === 'helper_changed_regrant' ? t('The Mac’s screen helper was updated: turn vibespace-screen off and on again under Screen & System Audio Recording')
-      : code === 'helper_signed_regrant' ? t('The Mac’s signed screen helper is in place: turn vibespace-screen off and on under Screen & System Audio Recording — the last time, a signed helper keeps the permission across updates') // lane apple-signing
+    // B-cef0 U1 (the owner, macOS 27.0.1, an ad-hoc helper: off and on did not bring the picture back): THE RECIPE THAT WORKS — the row
+    // removed, the helper added again; the ONE press shows the pane AND a Finder window with the helper selected (its agent's own path)
+    const regrant = code === 'helper_changed_regrant' || code === 'helper_signed_regrant';
+    tccReveal = regrant ? 'helper' : null;
+    tccCopy.textContent = pane === 'clt' ? t('Install the Command Line Tools…') : regrant ? t('Open Settings and Finder') : t('Open System Settings');
+    tccText.textContent = code === 'helper_changed_regrant' ? t('The Mac’s screen helper was updated: in Screen & System Audio Recording, remove vibespace-screen (−), add it again — drag it in from the Finder window this button opens — and switch it on, then try again')
+      : code === 'helper_signed_regrant' ? t('The Mac’s signed screen helper is in place: in Screen & System Audio Recording, remove vibespace-screen (−), add it again — drag it in from the Finder window this button opens — and switch it on; the last time, a signed helper keeps the permission across updates') // lane apple-signing
       : pane === 'clt' ? t('the Mac has no screen helper yet — install the Command Line Tools there (xcode-select --install) or update VibeSpace')
       : pane === 'accessibility' ? t('The Mac takes no keys or clicks until Accessibility is on for vibespace-screen')
         : t('The Mac shows no picture until Screen Recording is on for vibespace-screen');
@@ -563,8 +568,8 @@ export function openMachineDesktop(app, m, { display, mode: askedMode, streamDis
     capture_interrupted: () => t('the machine’s screen capture kept being interrupted'), // lane stream-fallback-never-silent: the source's own restarts ran out
     // lane stream-p3m-build: a Mac's (its screen helper — src/agentd/stream-mac.js)
     no_helper: () => t('the Mac has no screen helper yet — install the Command Line Tools there (xcode-select --install) or update VibeSpace'),
-    screen_permission: () => t('Screen Recording is off for vibespace-screen on the Mac'), helper_changed_regrant: () => t('the Mac’s screen helper was updated and needs its Screen Recording switch again'),
-    helper_signed_regrant: () => t('the Mac’s signed screen helper replaced the old one and needs its Screen Recording switch one last time'), helper_unsigned: () => t('the screen helper the hub offered the Mac was refused: it is not signed by the VibeSpace release team'), // lane apple-signing
+    screen_permission: () => t('Screen Recording is off for vibespace-screen on the Mac'), helper_changed_regrant: () => t('the Mac’s screen helper was updated: its Screen Recording entry has to be removed and the helper added again'), // B-cef0 U1
+    helper_signed_regrant: () => t('the Mac’s signed screen helper replaced the old one: its Screen Recording entry has to be removed and the helper added again, one last time'), helper_unsigned: () => t('the screen helper the hub offered the Mac was refused: it is not signed by the VibeSpace release team'), // lane apple-signing
     window_minimized: () => t('the window is minimized — restore it to stream'), window_gone: () => t('the window it showed is gone'),
     encoder_failed: () => t('the machine’s video encoder stopped'), no_window_source: () => t('the machine’s agent cannot stream one window yet'),
     // lane mac-locked-capture: THE LOCK's bound and the helper's bounded waits (src/agentd/stream-mac.js)
@@ -635,7 +640,9 @@ export function openMachineDesktop(app, m, { display, mode: askedMode, streamDis
         : t('The machine did not take that input ({code})', { code }), null, 8000);
   };
   // lane desktop-handover (src/lib/machine-desktop-handover.js): 「交给 agent」 while the stream plays; the person's own input pauses it
-  const handover = createHandover({ app, hostId: m.hostId, machine, strip, before: chip, pane, streamOf: () => stream });
+  // B-cef0 U1: the platform (a Mac's give says the agent cannot see the screen yet) and the strip's note (a press while the window shows
+  // a picture WITHOUT the stream says why in one sentence, with the strip's own door — handover.blocked(why, door) below)
+  const handover = createHandover({ app, hostId: m.hostId, machine, strip, before: chip, pane, streamOf: () => stream, platform: m.setup || null, say: (text) => note(text, text, 15000) });
   winInfo._handover = handover;
   // lane stream-mic-road (src/lib/stream-mic-strip.js): 「麦克风」 — every stream asks for the microphone's m-line, the first that carries
   // it carries the voice; nothing about it is remembered (a restored window starts it OFF — micStep's `restore`); its door installs
@@ -714,6 +721,9 @@ export function openMachineDesktop(app, m, { display, mode: askedMode, streamDis
     refusedWhy = STREAM_WHY[code] ? streamWords(code, info) : why || streamWords(code); // the page words a known code in its own language; else the machine's sentence
     if (code === 'screen_permission' || code === 'helper_changed_regrant' || code === 'helper_signed_regrant' || (code === 'no_helper' && m.setup === 'darwin')) showTcc(code); // lane stream-p3m-build: which switch on the Mac (lane apple-signing: the signed helper's last one)
     showFf(code, info); // lane machine-needs-at-pairing pick 2: no ffmpeg that passes ⇒ its door on the strip
+    // B-cef0 U1 (L3, the owner: «我没看到交给agent字样»): a picture WITHOUT the stream still draws «Hand to an agent» — its press says why in the
+    // strip's note and names the strip's own door that cures it (the Mac's Settings, the Command Line Tools, ffmpeg); never silently absent
+    handover.blocked(refusedWhy, !tccEl.hidden ? tccCopy : !ffEl.hidden ? ffEl.querySelector('button') : null);
     if (taken && !pressed) note(t('Stream stopped ({why}) — showing the VNC picture', { why: streamWords(code, info) }), why || code);
     chip.title = [scope, t('Not streamed: {why}', { why: refusedWhy })].join('\n');
     if (syncId && !taken && !pressed) { askVnc(t('Not streamed: {why}', { why: refusedWhy })); return; }
@@ -726,6 +736,7 @@ export function openMachineDesktop(app, m, { display, mode: askedMode, streamDis
     showFf(code, info); // lane machine-needs-at-pairing pick 2
     chip.title = [scope, t('Stream interrupted: {why}', { why: words })].join('\n');
     handover.playing(false);
+    handover.blocked(words, !ffEl.hidden ? ffEl.querySelector('button') : null); // B-cef0 U1: the last picture stays; a press says why (its «Try again» is on the picture)
     if (act === 'retry') { note(t('Stream interrupted: {why} — reconnecting…', { why: words }), why || code, 8000); clearTimeout(retryTimer); retryTimer = setTimeout(() => { retryTimer = null; if (!closed && !stream) startStream(src); }, NEVER_SILENT.retryMs); return; }
     if (act === 'main') { note(t('Stream interrupted: {why} — reconnecting…', { why: words }), why || code, 8000); pickedFromMemory = false; streamDisplay = null; remember({ display: null }); startStream(null); return; }
     stats.ended(); clearInterval(tick); tick = null; handover.facts(null); note('');

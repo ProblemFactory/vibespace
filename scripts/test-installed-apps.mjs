@@ -245,7 +245,7 @@ console.log('§8 the dialog: installed list + filter + keyed rows + Examples / R
     './plain-words.js': 'export const techFold = () => null; export const techFoldHtml = () => \'\'; export const nameOrGone = (k, id, n) => n || \'\';', // lane ui-plain-words: the app window\'s command fold
     './picture-shell.js': 'export const pageIsSecure = () => false;', // lane desktop-v2-latency: the strip's keyboard-lock gate (the real one imports utils.js)
     './stream-view.js': 'export const createStreamView = () => ({ connect() {}, dispose() {} });', // lane stream-p1a-transport: the window's WebRTC <video> (node has no RTCPeerConnection: the window takes the VNC view)
-    './machine-desktop-handover.js': 'export const createHandover = () => ({ facts() {}, ownerInput() {}, playing() {}, redraw() {}, dispose() {}, state: null });', // lane desktop-handover: the strip's hand-over (its picker imports the real utils.js)
+    './machine-desktop-handover.js': 'export const createHandover = () => ({ facts() {}, ownerInput() {}, playing() {}, blocked() {}, redraw() {}, dispose() {}, state: null });', // B-cef0 U1: blocked(why, door) // lane desktop-handover: the strip's hand-over (its picker imports the real utils.js)
     './desktop-app-launcher.js': 'export const showInstallDialog = (m, o) => { (globalThis.__installs = globalThis.__installs || []).push({ host: m && m.hostId, what: o && o.what }); };', // lane machine-needs-at-pairing: THE install door the dialog loads when pressed — a press records what it asked
   };
   // (and for src/lib/desktop-picker.js — lane desktop-v2-entry: the strip's machine ▾ opens the Desktop picker)

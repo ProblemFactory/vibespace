@@ -4,7 +4,8 @@
 // POST /api/desktop/machine-desktop/settings-open {host, pane} — the pane BY NAME, src/stream-plan.js MAC_SETTINGS / MAC_DOORS /
 // WIN_SETTINGS); an agent that cannot (an older one, a refusal) ⇒ the words say where to go on that machine by hand.
 import { t } from './i18n.js';
-import { fetchJson, showToast } from './utils.js';
+import { fetchJson, showToast, copyText } from './utils.js';
+import { agentUpdateAction } from './agent-update-door.js'; // B-cef0 U1: «too old to show the helper in Finder» carries the old agent's door (B-bd27 X1)
 
 const PANE_WORDS = {
   sharing: () => t('System Settings › General › Sharing'),
@@ -32,19 +33,51 @@ export function settingsRefusalText(r, machine, pane) {
             : t('{machine} did not open it ({why}).', { machine, why });
   return `${lead} ${byHand}`;
 }
-/** Open `pane` on the machine (its agent shows it on that machine's own screen). → the agent's answer | null */
-export async function openMachineSettings(hostId, machine, pane) {
-  const r = await fetchJson('/api/desktop/machine-desktop/settings-open', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ host: hostId, pane }) });
-  if (r && r.ok) { showToast(t('Opened {pane} on {machine}', { pane: paneWords(pane), machine })); return r; }
+// B-cef0 U1 — THE RE-GRANT ROAD (the owner: «你得同时打开finder窗口让我方便拖动进去，不然我根本找不到bin在哪»): for the two re-grant codes
+// the press asks `reveal: 'helper'` — the Mac shows the Screen Recording pane AND a Finder window with its screen helper selected (its
+// agent's own fixed path). An agent older than that is asked for the pane alone: the words then give the path to paste.
+/** The helper's place on a Mac, IN WORDS (src/stream-plan.js macHelperPaths under the Mac's home) — words to paste, never used to open anything. */
+export const MAC_HELPER_PATH_WORDS = '~/.vibespace/helpers/vibespace-screen';
+const finderWhy = (f) => {
+  const code = f && f.code;
+  if (code === 'no_helper_file') return t('the screen helper is not on the Mac yet');
+  if (code === 'not_mac') return t('a Finder window is a Mac’s');
+  if (code === 'not_tried') return t('the Settings pane did not open first');
+  return t('Finder did not show it ({why})', { why: String((f && (f.error || f.code)) || '?').slice(0, 160) });
+};
+/** What a Settings press opened, in words — each half by name (B-cef0 U1). `r` = an answer with r.ok. → { text, copy? } (copy = the
+ *  helper's path for a «Copy the path» door) */
+export function openedText(r, machine, pane) {
+  const where = paneWords(pane);
+  if (Array.isArray(r && r.opened) && r.opened.includes('finder')) return { text: t('Opened {pane} and a Finder window with vibespace-screen selected on {machine} — drag it into the list', { pane: where, machine }) };
+  const path = t('vibespace-screen is at {path} — a hidden folder: in the + dialog press ⌘⇧G and paste the path', { path: MAC_HELPER_PATH_WORDS });
+  if (r && r.reveal && r.reveal.code === 'agent_too_old') return { text: `${t('Opened {pane} on {machine}; its agent is too old to show the helper in Finder.', { pane: where, machine })} ${path}`, copy: MAC_HELPER_PATH_WORDS };
+  const f = r && r.failed && r.failed.finder;
+  if (f) return { text: `${t('Opened {pane} on {machine}, but not the Finder window: {why}.', { pane: where, machine, why: finderWhy(f) })} ${path}`, copy: MAC_HELPER_PATH_WORDS };
+  return { text: t('Opened {pane} on {machine}', { pane: where, machine }) };
+}
+/** The toast of a press that opened (its «Copy the path» door when the words carry the path; an agent too old for the Finder half
+ *  carries «Update its agent…» too — B-bd27 X1: a sentence that says a machine's agent is too old draws its door). */
+export function sayOpened(r, machine, pane, hostId = null) {
+  const o = openedText(r, machine, pane);
+  const acts = [...(o.copy ? [{ label: t('Copy the path'), run: () => copyText(o.copy).then(() => showToast(t('Copied the helper’s path'))) }] : []), ...(r && r.reveal && r.reveal.code === 'agent_too_old' ? [agentUpdateAction(hostId)] : [])];
+  showToast(o.text, acts.length ? { actions: acts } : {});
+  return o;
+}
+/** Open `pane` on the machine (its agent shows it on that machine's own screen); `reveal: 'helper'` = the Mac's screen helper in Finder
+ *  too (B-cef0 U1 — the two re-grant codes). → the agent's answer | null */
+export async function openMachineSettings(hostId, machine, pane, { reveal = null } = {}) {
+  const r = await fetchJson('/api/desktop/machine-desktop/settings-open', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ host: hostId, pane, ...(reveal === 'helper' ? { reveal } : {}) }) });
+  if (r && r.ok) { sayOpened(r, machine, pane, hostId); return r; }
   showToast(settingsRefusalText(r, machine, pane), { type: 'error' });
   return r;
 }
-/** The button for `pane` of the machine `hostId` (its words name what it opens). */
-export function settingsDoor(hostId, machine, pane, { cls = 'file-tool-btn' } = {}) {
+/** The button for `pane` of the machine `hostId` (its words name what it opens; `reveal: 'helper'` — Settings AND Finder, B-cef0 U1). */
+export function settingsDoor(hostId, machine, pane, { cls = 'file-tool-btn', reveal = null } = {}) {
   const b = document.createElement('button');
   b.type = 'button'; b.className = `${cls} machine-settings-open`; b.dataset.pane = pane;
-  b.textContent = LABELS[pane] ? LABELS[pane]() : t('Open System Settings');
-  b.title = paneWords(pane);
-  b.onclick = async () => { if (b.disabled) return; b.disabled = true; try { await openMachineSettings(hostId, machine, pane); } finally { b.disabled = false; } };
+  b.textContent = reveal === 'helper' ? t('Open Settings and Finder') : LABELS[pane] ? LABELS[pane]() : t('Open System Settings');
+  b.title = reveal === 'helper' ? `${paneWords(pane)} + ${MAC_HELPER_PATH_WORDS}` : paneWords(pane);
+  b.onclick = async () => { if (b.disabled) return; b.disabled = true; try { await openMachineSettings(hostId, machine, pane, { reveal }); } finally { b.disabled = false; } };
   return b;
 }

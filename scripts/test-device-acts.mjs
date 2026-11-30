@@ -213,6 +213,19 @@ function fakeDm() {
   }
 }
 
+// B-cef0 U1 — THE THREE-TOUCH's client half: settings-open's `reveal: 'helper'` goes ONLY to an agent that lists `settings-reveal`; an older
+// one is asked for the pane alone and the answer says the Finder half was not asked (agent_too_old, its version). RED CONTROL: the same
+// call to an agent that lists it sends the field — the gate is what decides. The act's words name the Finder half.
+{
+  const BY = 'system:test-device-acts';
+  const old = fakeDm(); const ro = await old.dm.settingsOpen('screen', { by: BY, reveal: 'helper' }); await sleep(5);
+  const neu = fakeDm(); neu.conn.info.capabilities = [...CAPS, 'settings-reveal']; const rn = await neu.dm.settingsOpen('screen', { by: BY, reveal: 'helper' }); await sleep(5);
+  const so = old.sent.find((m) => m.op === 'settings-open'), sn = neu.sent.find((m) => m.op === 'settings-open');
+  ok(!!so && !Object.prototype.hasOwnProperty.call(so, 'reveal') && !!ro && !!ro.reveal && ro.reveal.code === 'agent_too_old' && ro.reveal.have === '0' && DA.summaryOf(so) === 'Settings → screen',
+    'B-cef0 U1: an agent that does not list settings-reveal is NEVER asked for the Finder half — the pane alone, and the answer says so (agent_too_old, its version)', { so, ro });
+  ok(!!sn && sn.reveal === 'helper' && !!rn && !rn.reveal && DA.summaryOf(sn) === 'Settings → screen + the screen helper in Finder' && neu.lines.length === 1 && neu.lines[0].op === 'settings-open',
+    'B-cef0 U1 RED CONTROL: the agent that lists settings-reveal IS asked (the field sent) — the gate decides; its act line says «+ the screen helper in Finder»', { sn, rn, line: neu.lines[0] });
+}
 console.log('— ④ the device\'s own state/acts.log (a REAL local daemon)');
 {
   const root = path.join(tmp, 'agentd');

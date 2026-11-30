@@ -1804,12 +1804,17 @@ class DeviceManager {
   /** lane stream-mac-stall: 「打开系统设置」 — the Mac shows that Settings pane itself (`screen` | `accessibility`; its agent runs
    *  `open` on the pane's deep link). Capability-gated (`settings-open`): an agent that predates it is never asked —
    *  `host_needs_daemon` + its version (the page then copies the link, as before). → { ok, pane } | { ok: false, code, error } */
-  async settingsOpen(pane, { timeoutMs = 15000, by } = {}) {
+  async settingsOpen(pane, { timeoutMs = 15000, by, reveal = null } = {}) {
     const conn = await this.connect();
     if (!conn.info?.capabilities?.includes?.('settings-open')) { const e = new Error('daemon lacks settings-open (capabilities gate) -- upgrade the agent on this machine'); e.code = 'host_needs_daemon'; e.daemonVersion = conn.info?.daemonVersion || null; throw e; }
-    const r = await this._request({ op: 'settings-open', pane: String(pane || ''), timeoutMs, by });
+    // B-cef0 U1 (THREE-TOUCH): `reveal: 'helper'` goes ONLY to an agent that lists `settings-reveal` — an older one is asked for the pane
+    // alone and the answer says the Finder half was not asked (`reveal: agent_too_old`, its version): the page says the path in words
+    const half = reveal === 'helper';
+    const canReveal = half && !!conn.info?.capabilities?.includes?.('settings-reveal');
+    const r = await this._request({ op: 'settings-open', pane: String(pane || ''), ...(canReveal ? { reveal: 'helper' } : {}), timeoutMs, by });
     if (r.error) throw new Error(r.error);
-    return r.result || { ok: false, code: 'open_failed', error: 'no answer' };
+    const res = r.result || { ok: false, code: 'open_failed', error: 'no answer' };
+    return half && !canReveal ? { ...res, reveal: { ok: false, code: 'agent_too_old', have: conn.info?.daemonVersion || null } } : res;
   }
   /** lane desktop-handover: ONE still of a stream session's display (the `desktop-grab` op — the picture an agent the owner handed
    *  this machine's desktop to reads; the hub decides who may ask). Capability-gated: an agent that predates the op is never

@@ -6,6 +6,11 @@
 // `window_paused`) until 「继续交给它」; 「收回」 ends it, and so does closing the window (no window, no hand-over). The lease's
 // facts ride the stream's long poll (`handover`): the holder, its state, the agent's last point — drawn over the picture as
 // the agent's pointer (browser-live-window's labelled cursor and its CSS). Every name is peer-controlled text: textContent only.
+// B-cef0 U1 (the owner 2026-11-30: «我没看到交给agent字样»): THE DOOR IS NEVER SILENTLY ABSENT — while the window shows a picture WITHOUT
+// the stream (the VNC picture after a refusal, the last picture held through the ladder) 「交给 agent」 is drawn too, and a press says in
+// ONE sentence why a hand-over cannot start now (it rides the stream; the stream is not playing: the strip's own reason) and names the
+// strip's own door that cures it (blocked(why, door)) — no greyed control, no dialog. A MAC's give says the truth: the agent clicks,
+// types, presses keys and scrolls, and cannot see that screen yet (a Mac's still comes with the screen helper's next version).
 import { t } from './i18n.js';
 import { createModalShell, fetchJson, showToast } from './utils.js';
 import { principalPicker, rosterFromApp } from './principal-picker.js';
@@ -16,6 +21,16 @@ const post = (url, body) => fetchJson(url, { method: 'POST', headers: { 'Content
 const mk = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 const button = (cls, text, onclick) => { const b = mk('button', cls, text); b.type = 'button'; b.onclick = onclick; return b; };
 
+/** Why a hand-over cannot start on a picture without the stream (B-cef0 U1) — `door` = the strip's own button that cures it, by its words. */
+export function blockedText(why, door) {
+  const reason = String(why || '').trim() || t('the stream is not playing');
+  return door ? t('A hand-over rides the stream, and the stream is not playing: {why} — «{door}» on this strip cures it', { why: reason, door }) : t('A hand-over rides the stream, and the stream is not playing: {why}', { why: reason });
+}
+/** The give's sentence by the machine's platform (B-cef0 U1: a Mac's agent cannot see the screen until the helper's next version). */
+export function giveNote(platform) {
+  if (platform === 'darwin') return t('It clicks, types, presses keys and scrolls on this display through this window’s stream, but it cannot see this Mac’s screen yet — a Mac’s picture for an agent comes with the screen helper’s next version. Any key, click or scroll of yours here pauses it; Take back ends it — closing this window ends it too.');
+  return t('It sees this display and uses its keyboard and pointer through this window’s stream. Any key, click or scroll of yours here pauses it; Take back ends it — closing this window ends it too.');
+}
 /** A refused give, in words (by the hub's code; its own sentence otherwise). */
 export function giveRefusalText(r, machine) {
   const c = r && r.code;
@@ -41,10 +56,14 @@ export function pictureToElement(p, box, video) {
 
 /**
  * The strip's hand-over controls. `strip` / `before` = where they go; `pane` = the picture's box (the agent's pointer is drawn
- * in it); `streamOf()` = the window's live stream view (its key, its <video>). → { facts(f), ownerInput(), playing(on), dispose() }
+ * in it); `streamOf()` = the window's live stream view (its key, its <video>); `platform` = the machine's (B-cef0 U1: a Mac's give says
+ * the truth); `say(text)` = the strip's note (a press on a picture without the stream). → { facts(f), ownerInput(), playing(on),
+ * blocked(why, door), dispose() }
  */
-export function createHandover({ app, hostId, machine, strip, before = null, pane, streamOf }) {
+export function createHandover({ app, hostId, machine, strip, before = null, pane, streamOf, platform = null, say = null }) {
   let st = null, isPlaying = false, pausing = false, lastEnd = null, disposed = false, switchPaused = false;
+  let blockedBy = null; // B-cef0 U1: { why, door } while the window shows a picture WITHOUT the stream (the give is drawn, its press says why)
+  const shown = () => !st && (isPlaying || !!blockedBy);
   const give = button('desktop-strip-btn desktop-strip-handover-give', t('Hand to an agent'), () => pick());
   give.hidden = true;
   const box = mk('span', 'desktop-strip-handover'); box.hidden = true;
@@ -80,7 +99,7 @@ export function createHandover({ app, hostId, machine, strip, before = null, pan
     if (!live || live.state !== 'rebinding') switchPaused = false;
     const name = (live && live.holder && live.holder.name) || t('The agent');
     box.hidden = !live;
-    give.hidden = !!live || !isPlaying;
+    give.hidden = !shown();
     if (live) {
       who.textContent = live.state === 'user' ? t('Paused — you are using it') : live.state === 'rebinding' ? t('Switching display…') : t('{name} is driving', { name });
       who.title = live.state === 'user' ? t('{name} waits until you let it continue', { name }) : t('{name} drives this desktop — any key, click or scroll of yours pauses it', { name });
@@ -89,12 +108,19 @@ export function createHandover({ app, hostId, machine, strip, before = null, pan
     drawCursor();
   }
   async function pick() {
+    if (!isPlaying && blockedBy) { // B-cef0 U1: one sentence in the strip's note, the strip's own door named (and focused) — no dialog
+      const d = blockedBy.door && blockedBy.door.isConnected && !blockedBy.door.hidden && !(blockedBy.door.closest && blockedBy.door.closest('[hidden]')) ? blockedBy.door : null;
+      const words = blockedText(blockedBy.why, d ? d.textContent : null);
+      if (say) say(words); else showToast(words);
+      if (d) try { d.focus(); } catch { /* the words say it */ }
+      return;
+    }
     const s = streamOf();
     if (!s || !s.key) { showToast(giveRefusalText({ code: 'stream_not_live' }, machine)); return; }
     let chosen = [];
     const { body, close, raised } = createModalShell({ id: 'machine-desktop-handover', key: `${hostId}:${s.key}`, title: t('Hand {machine}’s desktop to an agent', { machine }), dialogClass: 'machine-desktop-handover', escapeToClose: true, kind: 'form' });   // key: the machine its Hand over posts to, then the stream (r6)
     if (raised) return;   // raised: the same subject's form, as it was
-    const note = mk('p', 'machine-desktop-handover-note', t('It sees this display and uses its keyboard and pointer through this window’s stream. Any key, click or scroll of yours here pauses it; Take back ends it — closing this window ends it too.'));
+    const note = mk('p', 'machine-desktop-handover-note', giveNote(platform)); // B-cef0 U1: a Mac's says it cannot see the screen yet
     const why = mk('p', 'machine-desktop-handover-why'); why.hidden = true;
     const whyDoor = mk('div', 'machine-desktop-handover-door'); // B-bd27 X1: the door's own slot
     const ok = button('btn-create', t('Hand over'), async () => {
@@ -126,7 +152,10 @@ export function createHandover({ app, hostId, machine, strip, before = null, pan
       st = { ...st, state: 'user' }; draw(st);
       post(`${BASE}/pause`, { host: hostId, cause: 'owner_input' }).then((r) => { pausing = false; if (r && r.lease) draw({ ...r.lease, state: r.lease.input }); }, () => { pausing = false; });
     },
-    playing(on) { isPlaying = !!on; give.hidden = !!st || !isPlaying; if (!on) cursor.style.display = 'none'; },
+    playing(on) { isPlaying = !!on; if (isPlaying) blockedBy = null; give.hidden = !shown(); if (!on) cursor.style.display = 'none'; },
+    /** B-cef0 U1: the window shows a picture WITHOUT the stream — `why` = the strip's own reason, `door` = its button that cures it (or null);
+     *  blocked(null) = no picture without the stream any more. The give stays drawn; its press says why. */
+    blocked(why, door = null) { blockedBy = why ? { why: String(why), door: door || null } : null; give.hidden = !shown(); },
     redraw: drawCursor,
     get state() { return st; },
     dispose() { disposed = true; give.remove(); box.remove(); cursor.remove(); },

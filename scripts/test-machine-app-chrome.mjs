@@ -396,7 +396,7 @@ console.log('⑧ the Machines card says the sound\'s permission (lane speaker-pa
   const rowOf = (setup) => JSON.stringify({ hostId: 'win-a', label: 'WIN-DESK1', code: 'desktop_ready', auth: 'none', setup, desktop: 'vnc-native', selectable: true });
   const line = async (setup) => { await p.ev(`window.__open(${rowOf(setup)})`); await p.until(`!!document.querySelector('#machine-desktop-dialog .machine-sound-row')`, 5000); return p.ev(`(() => { const r = document.querySelector('#machine-desktop-dialog .machine-sound-row'); return r && !r.hidden && r.getBoundingClientRect().height > 0 ? r.textContent : null; })()`); };
   const win = await line('win32'), mac = await line('darwin');
-  ok(win === '声音：Windows 不需要授权' && mac === '声音用的是同一个“屏幕与系统录音”授权 · 屏幕助手更新后，macOS 需要你再授权一次', '⑧ the card\'s sound line: Windows asks no permission; a Mac\'s sound uses the picture\'s 「屏幕与系统录音」 grant, re-asked once after the helper updates', { win, mac });
+  ok(win === '声音：Windows 不需要授权' && mac === '声音用的是同一个“屏幕与系统录音”授权 · 屏幕助手更新后，要把 vibespace-screen 从那个列表里移除，再重新加进去', '⑧ the card\'s sound line: Windows asks no permission; a Mac\'s sound uses the picture\'s 「屏幕与系统录音」 grant — after the helper updates, the recipe that works: the row removed and the helper added again (B-cef0 U1)', { win, mac });
   await p.ev(`document.getElementById('machine-desktop-dialog')?.remove(); true`);
   p.close();
 }

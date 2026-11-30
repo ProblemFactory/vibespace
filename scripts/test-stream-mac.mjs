@@ -140,7 +140,7 @@ console.log(`[${((Date.now() - T0) / 1000).toFixed(1)} s] ` + '§1 PURE — the 
   const R = (fx, o) => SP.planScreen(fx, o);
   ok(R(facts(), { window: '4343' }).code === 'window_minimized' && R(facts(), { window: '9' }).code === 'window_gone' && R(facts(), { display: '9' }).code === 'display_gone' && R(facts({ displays: [] })).code === 'display_gone', 'refused by name: a minimized window (it sends no picture — restore it), a window or display that is gone');
   const deny = R(facts({ tcc: { screen: 'denied', accessibility: 'granted' } })), regrant = R(facts({ tcc: { screen: 'denied' }, helper: { state: 'ready', bin: '/x', regrant: true } })), none = R(facts({ helper: { state: 'missing', code: 'no_helper', error: 'no compiler' } }));
-  ok(deny.code === 'screen_permission' && deny.settings === SP.MAC_SETTINGS.screen && gateOf(/Screen & System Audio Recording/.test(deny.error)) && regrant.code === 'helper_changed_regrant' && gateOf(/off and on/.test(regrant.error)) && none.code === 'no_helper' && none.error === 'no compiler' && R({ platform: 'darwin' }).code === 'no_helper', 'Screen Recording off ⇒ screen_permission naming the pane + its link; a replaced helper ⇒ helper_changed_regrant; no helper ⇒ no_helper (its own sentence)', { deny, regrant, none });
+  ok(deny.code === 'screen_permission' && deny.settings === SP.MAC_SETTINGS.screen && /Screen & System Audio Recording/.test(deny.error) && regrant.code === 'helper_changed_regrant' && /remove vibespace-screen \(−\), add it again/.test(regrant.error) && !/off and on/.test(regrant.error) && none.code === 'no_helper' && none.error === 'no compiler' && R({ platform: 'darwin' }).code === 'no_helper', 'Screen Recording off ⇒ screen_permission naming the pane + its link; a replaced helper ⇒ helper_changed_regrant; no helper ⇒ no_helper (its own sentence)', { deny, regrant, none });
   ok(R({ platform: 'linux' }).code === 'not_windows' && SP.planScreen({ platform: 'win32', ffmpeg: null, displays: [] }).code === 'no_ffmpeg', 'every other platform keeps its road: Linux not_windows, Windows its ffmpeg verdicts');
   const P = SP.macHelperPaths('/Users/u/');
   ok(P.bin === '/Users/u/.vibespace/helpers/vibespace-screen' && P.version === P.bin + '.version' && P.state === P.bin + '.state.json' && P.incoming('vs-1') === P.bin + '-vs-1', 'THE FIXED PATH: ~/.vibespace/helpers/vibespace-screen, its version and state beside it, a pushed prebuilt named by its version', P);
@@ -480,6 +480,33 @@ const scr = MAC.createMacScreen({ spawn, execFile, env: envS, fs, log: () => { }
   const opens = calls.filter((c) => c[0] === '/usr/bin/open'), reads = calls.filter((c) => c[0] !== '/usr/bin/open');
   ok(gateOf(a.ok) && a.pane === 'accessibility' && gateOf(s.ok) && gateOf(same(opens.slice(0, 2), [['/usr/bin/open', [SP.MAC_SETTINGS.accessibility]], ['/usr/bin/open', [SP.MAC_SETTINGS.screen]]])) && bad.code === 'bad_pane' && opens.length === 3 && gone.code === 'open_failed' && gateOf(/ENOENT/.test(gone.error)) && reads.length === 1 && verdictOf(same(reads[0][1], ['--disclaim', 'facts'])), 'lane stream-mac-stall: 「打开系统设置」 on the Mac = /usr/bin/open on THE pane\'s deep link (SP.MAC_SETTINGS, by name — anything else bad_pane, nothing run); a failed open by name; lane stream-mac-ax-respawn: the Accessibility door re-reads the facts ONCE (a disclaimed `facts` — the injector\'s respawn rule hears it), the Screen Recording pane none', { calls, bad, gone });
 }
+// B-cef0 U1 — THE RE-GRANT's ONE PRESS: `reveal: 'helper'` ALSO shows a Finder window with the helper selected — `/usr/bin/open -R <the
+// agent's OWN fixed path>` as a list of arguments (nothing of the request in it); each half answered BY NAME; a value the hub never
+// sends asks no Finder half. RED CONTROL: a copy of stream-mac.js without the Finder half (the release's road) fails the same check.
+{
+  const calls = []; let openErr = null, revealErr = null;
+  const exe = (file, args, o, cb) => { calls.push([file, args]); setImmediate(() => cb(args[0] === '-R' ? revealErr : openErr, '', '')); };
+  const legs = async (M) => {
+    calls.length = 0; openErr = null; revealErr = null;
+    const so = M.createMacScreen({ spawn, execFile: exe, env: envS, fs, log: () => { } });
+    const both = await so.openSettings('screen', { reveal: 'helper' }), plain = await so.openSettings('screen'), other = await so.openSettings('screen', { reveal: '/tmp/../etc' });
+    revealErr = Object.assign(new Error('open -R exited 1'), { code: 1 }); const half = await so.openSettings('screen', { reveal: 'helper' });
+    revealErr = null; openErr = Object.assign(new Error('spawn /usr/bin/open ENOENT'), { code: 'ENOENT' }); const none = await so.openSettings('screen', { reveal: 'helper' });
+    openErr = null; const soN = M.createMacScreen({ spawn, execFile: exe, env: { HOME: home('smac-reveal-none'), PATH: process.env.PATH }, fs, log: () => { } }); const nofile = await soN.openSettings('screen', { reveal: 'helper' });
+    return { both, plain, other, half, none, nofile, reveals: calls.filter((c) => c[1][0] === '-R'), argvs: calls.map((c) => c[1]).flat() };
+  };
+  const held = (x) => !!x.both.ok && same(x.both.opened, ['settings', 'finder']) && x.reveals.length === 2 && same(x.reveals[0], ['/usr/bin/open', ['-R', FK.bin]]) && x.reveals.every((c) => same(c[1], ['-R', FK.bin]))
+    && x.plain.ok && !x.plain.opened && x.other.ok && !x.other.opened && !x.argvs.some((a) => String(a).includes('/tmp/../etc'))
+    && x.half.ok && same(x.half.opened, ['settings']) && x.half.failed.finder.code === 'reveal_failed' && x.none.code === 'open_failed' && x.none.failed.finder.code === 'not_tried'
+    && x.nofile.ok && same(x.nofile.opened, ['settings']) && x.nofile.failed.finder.code === 'no_helper_file';
+  const now = await legs(MAC);
+  ok(held(now), 'B-cef0 U1: ONE press opens BOTH on the Mac — the Screen Recording pane, then `open -R` on the agent\'s OWN fixed path (argv; a value the hub never sends asks no Finder half, nothing of it reaches an argv); a failed Finder half, a pane that did not open and a Mac with no helper file are each said BY NAME', now);
+  const srcR = fs.readFileSync(path.join(REPO, 'src/agentd/stream-mac.js'), 'utf8');
+  const mutR = editAnchor(srcR, '    if (helperHalf) return openPane(pane)', '    if (false && helperHalf) return openPane(pane)', 'src/agentd/stream-mac.js').replace(/require\('\.\.\/([^']+)'\)/g, (m, f) => `require(${JSON.stringify(path.join(REPO, 'src', f))})`).replace(/require\('\.\/([^']+)'\)/g, (m, f) => `require(${JSON.stringify(path.join(REPO, 'src/agentd', f))})`);
+  const mutRFile = path.join(home('smac-reveal-mut'), 'stream-mac-noreveal.js'); fs.writeFileSync(mutRFile, mutR);
+  const red = await legs(require(mutRFile));
+  ok(mutR !== srcR && !held(red) && red.reveals.length === 0 && red.both.ok && !red.both.opened, 'B-cef0 U1 RED CONTROL: a copy of stream-mac.js without the Finder half (the release\'s road: the pane alone) fails the same check — no `open -R`, no word of a Finder window', { reveals: red.reveals.length, both: red.both });
+}
 const run = async (msg, { want = 40, kbps = 8000 } = {}) => {
   const src = await scr.source(msg, { maxKbps: kbps });
   if (!src.ok) return { src, aus: [], ended: null };
@@ -633,7 +660,7 @@ console.log(`[${((Date.now() - T0) / 1000).toFixed(1)} s] ` + '§4a GONE MEANS G
   const f2 = await sR.facts({ force: true });
   const b = await sR.source({ sourceKind: 'screen' });
   if (b.ok) b.stop();
-  ok(a.code === 'helper_changed_regrant' && gateOf(/off and on/.test(a.error)) && f2.helper.regrant === false && verdictOf(b.ok), 'the agent replaced a GRANTED helper ⇒ helper_changed_regrant (turn it off and on); once the facts see the grant, the stream plays', { a, regrant: f2.helper && f2.helper.regrant });
+  ok(a.code === 'helper_changed_regrant' && /remove vibespace-screen \(−\), add it again/.test(a.error) && !/off and on/.test(a.error) && f2.helper.regrant === false && verdictOf(b.ok), 'the agent replaced a GRANTED helper ⇒ helper_changed_regrant (remove it and add it again — B-cef0 U1); once the facts see the grant, the stream plays', { a, regrant: f2.helper && f2.helper.regrant });
   const hN = home('smac-none');
   const sN = MAC.createMacScreen({ spawn, execFile: fakeExec({}).ef, env: { HOME: hN, PATH: process.env.PATH }, fs });
   const n = await sN.source({ sourceKind: 'screen' });

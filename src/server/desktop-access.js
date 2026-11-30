@@ -882,15 +882,19 @@ function create({ hosts = null, local = null, env = () => process.env, log = con
   }
   /** lane stream-mac-stall: the strip's 「打开系统设置」 — the Mac shows the Settings pane itself (`screen` | `accessibility`)
    *  through its agent (the `settings-open` op). No Mac: not_mac; an agent that predates the op is never asked: `agent_too_old`
-   *  naming the version it has (the page then copies the link, as before). → the agent's answer */
-  async function settingsOpen(hostId, pane, { by = 'system:desktop-access' } = {}) {
+   *  naming the version it has (the page then copies the link, as before). → the agent's answer
+   *  B-cef0 U1: `reveal: 'helper'` (the route lets no other value through) — a Finder window with the Mac's screen helper selected too;
+   *  only a Mac is asked for it (another machine: the pane alone, the Finder half `not_mac`); an agent older than `settings-reveal`
+   *  is asked for the pane alone (the client's gate) and the answer says so (`reveal: agent_too_old`). */
+  async function settingsOpen(hostId, pane, { by = 'system:desktop-access', reveal = null } = {}) {
     if (isLocal(hostId)) throw named('not_desktop_machine', 'this machine\'s own Settings are its own');
     const dm = await deviceOf(hostId);
     const platform = platformOfHandle(dm);
     if (platform !== 'darwin' && platform !== 'win32') return { ok: false, code: 'not_mac', platform, error: `${hostName(hostId)} is neither a Mac nor a Windows machine` }; // lane machine-needs-at-pairing pick 2: a Windows machine's Settings pages too
     const tooOld = (have) => ({ ok: false, code: 'agent_too_old', platform, have: have || null, need: AGENT_VERSION, error: `${hostName(hostId)}'s agent ${have ? `(${have}) ` : ''}cannot open its Settings — it needs version ${AGENT_VERSION} or later` });
     if (typeof dm.settingsOpen !== 'function') return tooOld(null);
-    try { return await dm.settingsOpen(pane, { by }); }
+    const half = reveal === 'helper' && platform === 'darwin';
+    try { const r = await dm.settingsOpen(pane, { by, ...(half ? { reveal: 'helper' } : {}) }); return reveal === 'helper' && !half && r && r.ok ? { ...r, opened: ['settings'], failed: { finder: { code: 'not_mac', error: 'a Finder window is a Mac\'s' } } } : r; }
     catch (e) {
       if (e && e.code === 'host_needs_daemon') return tooOld(e.daemonVersion);
       if (e && e.stage === 'gate') return { ok: false, code: e.code || 'refused', platform, error: String(e.message || e.code) }; // lane machine-needs-at-pairing pick 2 (reader 7): the hub's own refusal at the send point is SAID as a refusal — never «not connected»

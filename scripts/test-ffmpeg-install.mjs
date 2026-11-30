@@ -158,13 +158,13 @@ console.log('⑨ THE HUB\'S SLOT, ITS WORDS, THE ROUTE\'S DOORS (the reader\'s i
   const R = require(path.join(REPO, 'src/routes/desktop-apps.js'));
   const DA = require(path.join(REPO, 'src/server/desktop-access.js'));
   const passing = { path: 'C:\\Users\\u\\AppData\\Local\\vibespace\\ffmpeg\\bin\\ffmpeg.exe', where: '%LOCALAPPDATA%\\vibespace\\ffmpeg\\bin', version: '9.0.2', major: 9, ddagrab: true, encoders: ['h264_nvenc'] };
-  const runs = [], opens = [];
+  const runs = [], opens = [], openOpts = [];
   let runImpl = async () => ({ code: 0 }), facts = { ok: true, platform: 'win32', ffmpeg: passing }, openImpl = async (pane) => ({ ok: true, pane });
   const handle = {
     status: () => ({ connected: true, info: { platform: 'win32', capabilities: ['settings-open'] } }), desktopServe: () => { },
     runStream: async (cmd, args, o) => { runs.push([cmd, args]); return runImpl(o); },
     streamFacts: async () => facts,
-    settingsOpen: async (pane) => { opens.push(pane); return openImpl(pane); },
+    settingsOpen: async (pane, o) => { opens.push(pane); openOpts.push(o || null); return openImpl(pane); },
   };
   const hosts = { deviceBounded: async (h) => (h === 'win-a' ? handle : null), get: (h) => (h === 'win-a' ? { id: h } : null), isLocal: (h) => h === 'local' };
   const access = DA.create({ hosts, log: { log() { }, warn() { } }, installMs: 600, pollMs: 25 });
@@ -209,6 +209,18 @@ console.log('⑨ THE HUB\'S SLOT, ITS WORDS, THE ROUTE\'S DOORS (the reader\'s i
     const bad1 = await post('/api/desktop/machine-desktop/settings-open', { host: 'win-a', pane: 'ms-settings:windowsupdate' });
     const bad2 = await post('/api/desktop/machine-desktop/settings-open', { host: 'win-a', pane: 'constructor' });
     ok(bad1.status === 400 && bad2.status === 400 && opens.length === nO, 'settings-open: an unlisted page (ms-settings:windowsupdate) or a prototype name ⇒ 400, the machine is never asked (M12)');
+    // B-cef0 U1: `reveal` has ONE value ('helper', with the screen pane) — any other is refused BEFORE the machine is asked; a Mac gets the
+    // field, another machine is asked for the pane alone and the answer names the Finder half not_mac
+    const rv1 = await post('/api/desktop/machine-desktop/settings-open', { host: 'win-a', pane: 'screen', reveal: '/Users/x/evil' });
+    const rv2 = await post('/api/desktop/machine-desktop/settings-open', { host: 'win-a', pane: 'screen', reveal: true });
+    const rv3 = await post('/api/desktop/machine-desktop/settings-open', { host: 'win-a', pane: 'sound', reveal: 'helper' });
+    ok(rv1.status === 400 && rv2.status === 400 && rv3.status === 400 && opens.length === nO, 'B-cef0 U1: settings-open\'s reveal other than "helper" (a path, a boolean) or beside another pane ⇒ 400, the machine is never asked');
+    const winR = await (await post('/api/desktop/machine-desktop/settings-open', { host: 'win-a', pane: 'screen', reveal: 'helper' })).json();
+    const winO = openOpts[openOpts.length - 1];
+    const st0 = handle.status; handle.status = () => ({ connected: true, info: { platform: 'darwin', capabilities: ['settings-open', 'settings-reveal'] } });
+    const macR = await (await post('/api/desktop/machine-desktop/settings-open', { host: 'win-a', pane: 'screen', reveal: 'helper' })).json();
+    const macO = openOpts[openOpts.length - 1]; handle.status = st0;
+    ok(winR.ok && !(winO && winO.reveal) && winR.failed && winR.failed.finder.code === 'not_mac' && macR.ok && macO && macO.reveal === 'helper', 'B-cef0 U1: a Mac is asked for the Finder half (reveal: helper reaches its handle); a machine that is no Mac is asked for the pane alone and the answer says the Finder half is a Mac\'s', { winR, winO, macR, macO });
     openImpl = async () => { throw Object.assign(new Error('the user denied it: VibeSpace may not act on "win-a" — nothing was done'), { code: 'hub_act_denied', stage: 'gate' }); };
     const refused = await (await post('/api/desktop/machine-desktop/settings-open', { host: 'win-a', pane: 'sound' })).json();
     openImpl = async () => { throw Object.assign(new Error('connect ECONNREFUSED'), { code: 'ECONNREFUSED', stage: 'connect' }); };

@@ -11275,6 +11275,18 @@ export default {
   "Install the Command Line Tools…": "安装 Command Line Tools…",
   "Open Windows Settings": "打开 Windows 设置",
   "Opened {pane} on {machine}": "已在{machine}上打开{pane}",
+  // B-cef0 U1: the re-grant press opens Settings AND a Finder window with the helper selected; each half said by name
+  "Open Settings and Finder": "打开设置和访达",
+  "the screen helper is not on the Mac yet": "这台 Mac 上还没有屏幕助手",
+  "a Finder window is a Mac’s": "访达窗口只有 Mac 才有",
+  "the Settings pane did not open first": "设置面板没有先打开",
+  "Finder did not show it ({why})": "访达没有显示它（{why}）",
+  "Opened {pane} and a Finder window with vibespace-screen selected on {machine} — drag it into the list": "已在{machine}上打开{pane}，以及选中了 vibespace-screen 的访达窗口——把它拖进列表",
+  "vibespace-screen is at {path} — a hidden folder: in the + dialog press ⌘⇧G and paste the path": "vibespace-screen 在 {path}——这是隐藏文件夹：在 + 打开的文件对话框里按 ⌘⇧G，再粘贴这个路径",
+  "Opened {pane} on {machine}; its agent is too old to show the helper in Finder.": "已在{machine}上打开{pane}；它的 agent 太旧，无法在访达里显示助手。",
+  "Opened {pane} on {machine}, but not the Finder window: {why}.": "已在{machine}上打开{pane}，但没有打开访达窗口：{why}。",
+  "Copy the path": "复制路径",
+  "Copied the helper’s path": "已复制助手的路径",
   "On {machine}, run: xcode-select --install": "请在{machine}上运行：xcode-select --install",
   "On {machine}, open {pane}": "请在{machine}上打开{pane}",
   // lane machine-needs-at-pairing pick 2 (the reader's items 3 + 7): the fetch's sheet before the press; a settings door's reason by its code
@@ -11338,14 +11350,14 @@ export default {
   "Screen & System Audio Recording": "录屏与系统录音",
   "Accessibility": "辅助功能",
   "Copied — on {machine}, paste it into Safari’s address bar: it opens that Settings pane": "已复制 — 在 {machine} 上粘贴到 Safari 的地址栏，就会打开那个设置面板",
-  "The Mac’s screen helper was updated: turn vibespace-screen off and on again under Screen & System Audio Recording": "Mac 的屏幕助手已更新：请在“录屏与系统录音”里把 vibespace-screen 关掉再打开",
+  "The Mac’s screen helper was updated: in Screen & System Audio Recording, remove vibespace-screen (−), add it again — drag it in from the Finder window this button opens — and switch it on, then try again": "Mac 的屏幕助手已更新：请在“录屏与系统录音”里移除 vibespace-screen（−），再把它加回去——从这个按钮打开的访达窗口里拖进去——然后打开开关，再重试", // B-cef0 U1: the recipe that works (the row removed, the helper added again)
   "The Mac takes no keys or clicks until Accessibility is on for vibespace-screen": "在“辅助功能”里打开 vibespace-screen 之前，Mac 不接收按键和点击",
   "The Mac shows no picture until Screen Recording is on for vibespace-screen": "在“录屏”里打开 vibespace-screen 之前，Mac 不出画面",
   "the Mac has no screen helper yet — install the Command Line Tools there (xcode-select --install) or update VibeSpace": "Mac 上还没有屏幕助手 — 在那台 Mac 上安装命令行工具（xcode-select --install），或更新 VibeSpace",
   "Screen Recording is off for vibespace-screen on the Mac": "Mac 上 vibespace-screen 的录屏权限是关着的",
-  "the Mac’s screen helper was updated and needs its Screen Recording switch again": "Mac 的屏幕助手已更新，需要重新打开它的录屏开关",
-  "The Mac’s signed screen helper is in place: turn vibespace-screen off and on under Screen & System Audio Recording — the last time, a signed helper keeps the permission across updates": "Mac 上已换成带开发者签名的屏幕助手：请在“录屏与系统录音”里把 vibespace-screen 关掉再打开——这是最后一次，签名后的助手更新不再重复询问",
-  "the Mac’s signed screen helper replaced the old one and needs its Screen Recording switch one last time": "Mac 的屏幕助手已换成签名版，需要最后一次重新打开它的录屏开关",
+  "the Mac’s screen helper was updated: its Screen Recording entry has to be removed and the helper added again": "Mac 的屏幕助手已更新：需要移除它的录屏条目，再把助手重新加回去", // B-cef0 U1: the recipe that works (the row removed, the helper added again)
+  "The Mac’s signed screen helper is in place: in Screen & System Audio Recording, remove vibespace-screen (−), add it again — drag it in from the Finder window this button opens — and switch it on; the last time, a signed helper keeps the permission across updates": "Mac 上已换成带开发者签名的屏幕助手：请在“录屏与系统录音”里移除 vibespace-screen（−），再把它加回去——从这个按钮打开的访达窗口里拖进去——然后打开开关；这是最后一次，签名后的助手更新不再重复询问", // B-cef0 U1: the recipe that works (the row removed, the helper added again)
+  "the Mac’s signed screen helper replaced the old one: its Screen Recording entry has to be removed and the helper added again, one last time": "Mac 的屏幕助手已换成签名版：需要移除它的录屏条目，再把助手重新加回去——这是最后一次", // B-cef0 U1: the recipe that works (the row removed, the helper added again)
   "the screen helper the hub offered the Mac was refused: it is not signed by the VibeSpace release team": "推送给 Mac 的屏幕助手被拒绝：它不是 VibeSpace 发布团队签名的",
   "the window is minimized — restore it to stream": "这个窗口被最小化了 — 恢复它才能串流",
   "the window it showed is gone": "它显示的窗口已经不在了",
@@ -11423,6 +11435,11 @@ export default {
   "{name} drives this desktop — any key, click or scroll of yours pauses it": "{name} 正在操作这个桌面——你按任何键、点击或滚动都会让它暂停", // lane desktop-handover
   "Hand {machine}’s desktop to an agent": "把 {machine} 的桌面交给 agent", // lane desktop-handover
   "It sees this display and uses its keyboard and pointer through this window’s stream. Any key, click or scroll of yours here pauses it; Take back ends it — closing this window ends it too.": "它能看到这块屏幕，并通过这个窗口的串流使用键盘和指针。你在这里按任何键、点击或滚动都会让它暂停；「收回」随时结束——关掉这个窗口也会结束。", // lane desktop-handover
+  // B-cef0 U1: the give on a picture without the stream says why; a Mac’s give says it cannot see the screen yet
+  "A hand-over rides the stream, and the stream is not playing: {why} — «{door}» on this strip cures it": "交给 agent 依靠串流，而串流现在没有在播放：{why}——这条栏上的「{door}」可以解决",
+  "A hand-over rides the stream, and the stream is not playing: {why}": "交给 agent 依靠串流，而串流现在没有在播放：{why}",
+  "the stream is not playing": "串流没有在播放",
+  "It clicks, types, presses keys and scrolls on this display through this window’s stream, but it cannot see this Mac’s screen yet — a Mac’s picture for an agent comes with the screen helper’s next version. Any key, click or scroll of yours here pauses it; Take back ends it — closing this window ends it too.": "它能通过这个窗口的串流在这块屏幕上点击、输入、按键和滚动，但还看不到这台 Mac 的屏幕——给 agent 的 Mac 画面要等屏幕助手的下一个版本。你在这里按任何键、点击或滚动都会让它暂停；「收回」随时结束——关掉这个窗口也会结束。",
   "Hand over": "交给它", // lane desktop-handover
   "{name} drives {machine}’s desktop — any key or click of yours pauses it": "{name} 正在操作 {machine} 的桌面——你按任何键或点击都会让它暂停", // lane desktop-handover
   "No agent conversation is running — start one, then come back.": "没有正在运行的 agent 会话——先开一个再回来。", // lane desktop-handover
@@ -12406,12 +12423,12 @@ export default {
   "The sound helper did not build on that machine — see the Machines card": "那台电脑上的声音助手没有编译成功——请看机器卡片",
   "That machine has no ffmpeg with an Opus encoder for its sound": "那台电脑没有带 Opus 编码器的 ffmpeg 来编码声音",
   "The Mac needs “Screen & System Audio Recording” for vibespace-screen — the same switch as the picture": "这台 Mac 需要为 vibespace-screen 打开「屏幕与系统录音」——和画面是同一个开关",
-  "The Mac’s screen helper was updated — switch “Screen & System Audio Recording” on for it once more": "这台 Mac 的屏幕助手已更新——请为它再打开一次「屏幕与系统录音」",
+  "The Mac’s screen helper was updated — in “Screen & System Audio Recording”, remove vibespace-screen, add it again and switch it on": "这台 Mac 的屏幕助手已更新——请在「屏幕与系统录音」里移除 vibespace-screen，再把它加回去并打开开关", // B-cef0 U1: the recipe that works (the row removed, the helper added again)
   "That stream ended": "这个串流已结束",
   "The browser kept the sound muted — press 「声音」 again": "浏览器仍然静音——请再按一次「声音」",
   "The machine could not start its sound — press again": "对方电脑没能开始传声音——请再按一次",
   "Sound uses the same “Screen & System Audio Recording” permission": "声音用的是同一个“屏幕与系统录音”授权",
-  "After the screen helper updates, macOS asks you to switch it on once more": "屏幕助手更新后，macOS 需要你再授权一次",
+  "After the screen helper updates, vibespace-screen is removed from that list and added again": "屏幕助手更新后，要把 vibespace-screen 从那个列表里移除，再重新加进去", // B-cef0 U1: the recipe that works
   "Sound: Windows asks for no permission": "声音：Windows 不需要授权",
   "Open this subagent": "打开这个子 agent",
   "This conversation started no subagent with this id that VibeSpace could read": "本对话里没有 VibeSpace 能读到的、使用这个 id 的子 agent",

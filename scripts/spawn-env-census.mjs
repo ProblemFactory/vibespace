@@ -461,7 +461,7 @@ export const ROWS = Object.freeze([
   ['data/bin/vibespace-remote-keeper', 'cmd[0]', 'upstream', 1, REMOTE + ' — the session CLI the keeper holds'],
   ['src/agentd/attach-cli.js', "cfg.sshBin || 'ssh'", 'upstream', 1, "the attach CLI runs as a session's command inside its pty: the env the hub built for that session"],
   ['src/agentd/stream-mac.js', 'file', 'upstream', 1, DAEMON + ' (the Mac helper build / run)'],
-  ['src/agentd/stream-mac.js', "'/usr/bin/open'", 'upstream', 1, DAEMON],
+  ['src/agentd/stream-mac.js', "'/usr/bin/open'", 'upstream', 2, DAEMON + ' (a Settings pane · B-cef0 U1: the helper selected in Finder, open -R)'],
   ['src/agentd/stream-mac.js', 'sp.file', 'upstream', 2, DAEMON + ' (the screen helper)'],
   ['src/agentd/stream-screen.js', 'file', 'upstream', 1, DAEMON],
   ['src/agentd/stream-screen.js', 'plan.ffmpeg', 'upstream', 2, DAEMON + ' (the screen stream ffmpeg)'],

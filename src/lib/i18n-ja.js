@@ -11274,6 +11274,18 @@ export default {
   "Install the Command Line Tools…": "Command Line Tools をインストール…",
   "Open Windows Settings": "Windows の設定を開く",
   "Opened {pane} on {machine}": "{machine} で{pane}を開きました",
+  // B-cef0 U1: the re-grant press opens Settings AND a Finder window with the helper selected; each half said by name
+  "Open Settings and Finder": "設定と Finder を開く",
+  "the screen helper is not on the Mac yet": "この Mac にはまだ画面ヘルパーがありません",
+  "a Finder window is a Mac’s": "Finder のウインドウは Mac だけのものです",
+  "the Settings pane did not open first": "先に設定のパネルが開きませんでした",
+  "Finder did not show it ({why})": "Finder に表示されませんでした（{why}）",
+  "Opened {pane} and a Finder window with vibespace-screen selected on {machine} — drag it into the list": "{machine} で{pane}と、vibespace-screen を選択した Finder のウインドウを開きました——それをリストにドラッグしてください",
+  "vibespace-screen is at {path} — a hidden folder: in the + dialog press ⌘⇧G and paste the path": "vibespace-screen は {path} にあります——隠しフォルダです：+ のダイアログで ⌘⇧G を押してパスを貼り付けてください",
+  "Opened {pane} on {machine}; its agent is too old to show the helper in Finder.": "{machine} で{pane}を開きました。その agent は古いため、Finder でヘルパーを表示できません。",
+  "Opened {pane} on {machine}, but not the Finder window: {why}.": "{machine} で{pane}を開きましたが、Finder のウインドウは開けませんでした：{why}。",
+  "Copy the path": "パスをコピー",
+  "Copied the helper’s path": "ヘルパーのパスをコピーしました",
   "On {machine}, run: xcode-select --install": "{machine} で次を実行してください：xcode-select --install",
   "On {machine}, open {pane}": "{machine} で{pane}を開いてください",
   // lane machine-needs-at-pairing pick 2 (the reader's items 3 + 7): the fetch's sheet before the press; a settings door's reason by its code
@@ -11337,14 +11349,14 @@ export default {
   "Screen & System Audio Recording": "画面収録とシステムオーディオ録音",
   "Accessibility": "アクセシビリティ",
   "Copied — on {machine}, paste it into Safari’s address bar: it opens that Settings pane": "コピーしました — {machine} で Safari のアドレスバーに貼り付けると、その設定画面が開きます",
-  "The Mac’s screen helper was updated: turn vibespace-screen off and on again under Screen & System Audio Recording": "Mac の画面ヘルパーが更新されました：「画面収録とシステムオーディオ録音」で vibespace-screen をいったんオフにしてからオンにしてください",
+  "The Mac’s screen helper was updated: in Screen & System Audio Recording, remove vibespace-screen (−), add it again — drag it in from the Finder window this button opens — and switch it on, then try again": "Mac の画面ヘルパーが更新されました：「画面収録とシステムオーディオ録音」で vibespace-screen を削除し（−）、もう一度追加して——このボタンで開く Finder のウインドウからドラッグして——オンにしてから、もう一度お試しください", // B-cef0 U1: the recipe that works (the row removed, the helper added again)
   "The Mac takes no keys or clicks until Accessibility is on for vibespace-screen": "「アクセシビリティ」で vibespace-screen をオンにするまで、Mac はキーやクリックを受け付けません",
   "The Mac shows no picture until Screen Recording is on for vibespace-screen": "「画面収録」で vibespace-screen をオンにするまで、Mac の画面は表示されません",
   "the Mac has no screen helper yet — install the Command Line Tools there (xcode-select --install) or update VibeSpace": "Mac にまだ画面ヘルパーがありません — その Mac にコマンドラインツールを入れる（xcode-select --install）か、VibeSpace を更新してください",
   "Screen Recording is off for vibespace-screen on the Mac": "Mac で vibespace-screen の画面収録がオフです",
-  "the Mac’s screen helper was updated and needs its Screen Recording switch again": "Mac の画面ヘルパーが更新されたため、画面収録のスイッチをもう一度入れる必要があります",
-  "The Mac’s signed screen helper is in place: turn vibespace-screen off and on under Screen & System Audio Recording — the last time, a signed helper keeps the permission across updates": "Mac に署名済みの画面ヘルパーが入りました：「画面収録とシステムオーディオ録音」で vibespace-screen をいったんオフにしてからオンにしてください——これが最後です。署名済みヘルパーは更新しても許可を保ちます",
-  "the Mac’s signed screen helper replaced the old one and needs its Screen Recording switch one last time": "Mac の画面ヘルパーが署名版に置き換わったため、画面収録のスイッチを最後にもう一度入れる必要があります",
+  "the Mac’s screen helper was updated: its Screen Recording entry has to be removed and the helper added again": "Mac の画面ヘルパーが更新されました：画面収録の項目をいったん削除し、ヘルパーをもう一度追加する必要があります", // B-cef0 U1: the recipe that works (the row removed, the helper added again)
+  "The Mac’s signed screen helper is in place: in Screen & System Audio Recording, remove vibespace-screen (−), add it again — drag it in from the Finder window this button opens — and switch it on; the last time, a signed helper keeps the permission across updates": "Mac に署名済みの画面ヘルパーが入りました：「画面収録とシステムオーディオ録音」で vibespace-screen を削除し（−）、もう一度追加して——このボタンで開く Finder のウインドウからドラッグして——オンにしてください。これが最後です。署名済みヘルパーは更新しても許可を保ちます", // B-cef0 U1: the recipe that works (the row removed, the helper added again)
+  "the Mac’s signed screen helper replaced the old one: its Screen Recording entry has to be removed and the helper added again, one last time": "Mac の画面ヘルパーが署名版に置き換わりました：画面収録の項目をいったん削除し、ヘルパーをもう一度追加する必要があります（これが最後です）", // B-cef0 U1: the recipe that works (the row removed, the helper added again)
   "the screen helper the hub offered the Mac was refused: it is not signed by the VibeSpace release team": "Mac に送られた画面ヘルパーは拒否されました：VibeSpace のリリースチームによる署名がありません",
   "the window is minimized — restore it to stream": "ウィンドウが最小化されています — 元に戻すとストリームできます",
   "the window it showed is gone": "表示していたウィンドウがなくなりました",
@@ -11422,6 +11434,11 @@ export default {
   "{name} drives this desktop — any key, click or scroll of yours pauses it": "{name} がこのデスクトップを操作中 — あなたのキー・クリック・スクロールで一時停止します", // lane desktop-handover
   "Hand {machine}’s desktop to an agent": "{machine} のデスクトップをエージェントに任せる", // lane desktop-handover
   "It sees this display and uses its keyboard and pointer through this window’s stream. Any key, click or scroll of yours here pauses it; Take back ends it — closing this window ends it too.": "このディスプレイが見え、このウィンドウのストリームを通してキーボードとポインターを使います。ここであなたがキーを押す・クリックする・スクロールすると一時停止し、「取り戻す」でいつでも終わります — このウィンドウを閉じても終わります。", // lane desktop-handover
+  // B-cef0 U1: the give on a picture without the stream says why; a Mac’s give says it cannot see the screen yet
+  "A hand-over rides the stream, and the stream is not playing: {why} — «{door}» on this strip cures it": "エージェントへの引き渡しはストリームを使いますが、ストリームは再生されていません：{why}——このバーの「{door}」で解決できます",
+  "A hand-over rides the stream, and the stream is not playing: {why}": "エージェントへの引き渡しはストリームを使いますが、ストリームは再生されていません：{why}",
+  "the stream is not playing": "ストリームは再生されていません",
+  "It clicks, types, presses keys and scrolls on this display through this window’s stream, but it cannot see this Mac’s screen yet — a Mac’s picture for an agent comes with the screen helper’s next version. Any key, click or scroll of yours here pauses it; Take back ends it — closing this window ends it too.": "このウィンドウのストリームを通して、このディスプレイでクリック・入力・キー操作・スクロールができますが、この Mac の画面はまだ見えません——エージェント向けの Mac の画面は画面ヘルパーの次のバージョンで届きます。ここであなたがキーを押す・クリックする・スクロールすると一時停止し、「取り戻す」でいつでも終わります——このウィンドウを閉じても終わります。",
   "Hand over": "任せる", // lane desktop-handover
   "{name} drives {machine}’s desktop — any key or click of yours pauses it": "{name} が {machine} のデスクトップを操作中 — あなたのキー操作やクリックで一時停止します", // lane desktop-handover
   "No agent conversation is running — start one, then come back.": "実行中のエージェントの会話がありません — 始めてから戻ってください。", // lane desktop-handover
@@ -12405,12 +12422,12 @@ export default {
   "The sound helper did not build on that machine — see the Machines card": "そのマシンでサウンドヘルパーをビルドできませんでした——マシンカードを確認してください",
   "That machine has no ffmpeg with an Opus encoder for its sound": "そのマシンには音のための Opus エンコーダー付き ffmpeg がありません",
   "The Mac needs “Screen & System Audio Recording” for vibespace-screen — the same switch as the picture": "この Mac では vibespace-screen に「画面とシステムオーディオの録音」が必要です——画面と同じスイッチです",
-  "The Mac’s screen helper was updated — switch “Screen & System Audio Recording” on for it once more": "Mac の画面ヘルパーが更新されました——もう一度「画面とシステムオーディオの録音」をオンにしてください",
+  "The Mac’s screen helper was updated — in “Screen & System Audio Recording”, remove vibespace-screen, add it again and switch it on": "Mac の画面ヘルパーが更新されました——「画面とシステムオーディオの録音」で vibespace-screen を削除し、もう一度追加してオンにしてください", // B-cef0 U1: the recipe that works (the row removed, the helper added again)
   "That stream ended": "そのストリームは終了しました",
   "The browser kept the sound muted — press 「声音」 again": "ブラウザーがミュートのままにしました——もう一度「サウンド」を押してください",
   "The machine could not start its sound — press again": "マシンの音を開始できませんでした——もう一度押してください",
   "Sound uses the same “Screen & System Audio Recording” permission": "サウンドは同じ「画面とシステムオーディオの録音」の許可を使います",
-  "After the screen helper updates, macOS asks you to switch it on once more": "画面ヘルパーの更新後、macOS でもう一度許可が必要です",
+  "After the screen helper updates, vibespace-screen is removed from that list and added again": "画面ヘルパーの更新後は、そのリストから vibespace-screen を削除してもう一度追加します", // B-cef0 U1: the recipe that works
   "Sound: Windows asks for no permission": "サウンド：Windows では許可は不要です",
   "Open this subagent": "このサブエージェントを開く",
   "This conversation started no subagent with this id that VibeSpace could read": "この会話には、VibeSpace が読めるこの id のサブエージェントがありません",

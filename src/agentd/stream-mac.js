@@ -339,8 +339,27 @@ function createMacScreen({ spawn, execFile, env = process.env, fs = require('fs'
    *  LaunchServices shows System Settings at that pane in the owner's session (measured on the owner's Mac: exit 0 in 77 ms, no
    *  TCC request — `open` needs no grant). The pane BY NAME from SP.MAC_SETTINGS — no text from the hub reaches argv. → { ok, pane }
    *  Lane stream-mac-ax-respawn: the Accessibility pane's door is told to the helper's listeners, and once `open` answers the
-   *  facts are re-read (forced) — THE injector replaces an input child born before the door when that read returns. */
-  function openSettings(pane) {
+   *  facts are re-read (forced) — THE injector replaces an input child born before the door when that read returns.
+   *  B-cef0 U1 (the owner: «你得同时打开finder窗口让我方便拖动进去，不然我根本找不到bin在哪»): `reveal: 'helper'` (its ONE value — the
+   *  hub refuses any other before it asks; capability `settings-reveal`) ALSO shows a Finder window with the helper selected —
+   *  `/usr/bin/open -R <H.paths.bin>`: THIS agent's own fixed path as a list of arguments, nothing from the hub or the page in it,
+   *  no shell. Each half answered BY NAME: { ok, pane, opened: ['settings', 'finder'] } · the pane opened and the Finder half failed
+   *  ({ ok: true, opened: ['settings'], failed: { finder: { code: 'no_helper_file' | 'reveal_failed', error } } }) · a pane that did
+   *  not open is the refusal it always was, the Finder half then not tried (`failed.finder.code: 'not_tried'`). */
+  function openSettings(pane, { reveal = null } = {}) {
+    const helperHalf = reveal === 'helper';
+    if (helperHalf) return openPane(pane).then((r) => (r && r.ok ? revealHelper().then((f) => (f.ok ? { ...r, opened: ['settings', 'finder'] } : { ...r, opened: ['settings'], failed: { finder: f } })) : { ...r, failed: { finder: { code: 'not_tried', error: 'the Settings pane did not open, so the Finder window was not asked' } } }));
+    return openPane(pane);
+  }
+  /** B-cef0 U1: the helper file in a Finder window, selected — `open -R` on the agent's own path (no grant needed: LaunchServices). */
+  function revealHelper() {
+    let isFile = false; try { isFile = fs.statSync(H.paths.bin).isFile(); } catch { /* absent */ }
+    if (!isFile) return Promise.resolve({ code: 'no_helper_file', error: 'the screen helper is not on this Mac yet, so there is nothing to show in Finder' });
+    return new Promise((resolve) => {
+      try { execFile('/usr/bin/open', ['-R', H.paths.bin], { env, timeout: 10000 }, (err) => resolve(err ? { code: 'reveal_failed', error: `open -R did not show it (${err.code || err.message})` } : { ok: true })); } catch (e) { resolve({ code: 'reveal_failed', error: `open -R did not show it (${(e && e.code) || e})` }); }
+    });
+  }
+  function openPane(pane) {
     // lane machine-needs-at-pairing pick 2: a DOOR that is a program (the Command Line Tools' own installer, SP.MAC_DOORS) — by name
     if (Object.prototype.hasOwnProperty.call(SP.MAC_DOORS, pane)) {
       const [file, ...args] = SP.MAC_DOORS[pane];

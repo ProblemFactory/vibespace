@@ -937,8 +937,10 @@ function macRungOf(pw, ph, { quality = null } = {}) {
 const MAC_WHY = Object.freeze({
   no_helper: 'the Mac has no screen helper yet and cannot build one (no Command Line Tools: run `xcode-select --install` on the Mac, or let the hub push its prebuilt helper)',
   screen_permission: 'Screen Recording is off for vibespace-screen — on the Mac: System Settings → Privacy & Security → Screen & System Audio Recording → turn on vibespace-screen',
-  helper_changed_regrant: 'the screen helper was updated, so macOS asks for its permission again — on the Mac: System Settings → Privacy & Security → Screen & System Audio Recording → turn vibespace-screen off and on',
-  helper_signed_regrant: 'the signed screen helper replaced the old one, so macOS asks for its permission ONE LAST time — on the Mac: System Settings → Privacy & Security → Screen & System Audio Recording → turn vibespace-screen off and on (a Developer ID helper keeps the grant from now on)',
+  // B-cef0 U1 (the owner, macOS 27.0.1, an ad-hoc helper: switching the row off and on did not bring the picture back): THE RECIPE THAT
+  // WORKS — the row removed, the helper added again (the agent does not ask for a new row after a removal: rowAsked is once a version)
+  helper_changed_regrant: 'the screen helper was updated, so macOS asks for its permission again — on the Mac: System Settings → Privacy & Security → Screen & System Audio Recording → remove vibespace-screen (−), add it again (+, or drag it in from Finder: ~/.vibespace/helpers/vibespace-screen, a hidden folder — ⌘⇧G in the file dialog) and switch it on',
+  helper_signed_regrant: 'the signed screen helper replaced the old one, so macOS asks for its permission ONE LAST time — on the Mac: System Settings → Privacy & Security → Screen & System Audio Recording → remove vibespace-screen (−), add it again (+, or drag it in from Finder: ~/.vibespace/helpers/vibespace-screen, a hidden folder — ⌘⇧G in the file dialog) and switch it on (a Developer ID helper keeps the grant from now on)',
   helper_unsigned: 'the screen helper the hub pushed was refused: it is not signed by the VibeSpace release team (unsigned, ad-hoc or a foreign signature) — the Mac keeps the helper it has, or builds its own where the Command Line Tools exist',
   accessibility_permission: 'Accessibility is off for vibespace-screen (macOS drops its keys and clicks) — on the Mac: System Settings → Privacy & Security → Accessibility → turn on vibespace-screen',
 });

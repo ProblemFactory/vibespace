@@ -231,8 +231,8 @@ export function windowStreamText(code, { title = '', machine = '', why = '' } = 
   // a Mac's (lane stream-p3m-build — its screen helper; the words of its desktop strip, src/lib/machine-desktop.js)
   if (code === 'no_helper') return t('the Mac has no screen helper yet — install the Command Line Tools there (xcode-select --install) or update VibeSpace');
   if (code === 'screen_permission') return t('Screen Recording is off for vibespace-screen on the Mac');
-  if (code === 'helper_changed_regrant') return t('the Mac’s screen helper was updated and needs its Screen Recording switch again');
-  if (code === 'helper_signed_regrant') return t('the Mac’s signed screen helper replaced the old one and needs its Screen Recording switch one last time'); // lane apple-signing
+  if (code === 'helper_changed_regrant') return t('the Mac’s screen helper was updated: its Screen Recording entry has to be removed and the helper added again'); // B-cef0 U1: off and on did not bring the picture back (macOS 27.0.1, an ad-hoc helper)
+  if (code === 'helper_signed_regrant') return t('the Mac’s signed screen helper replaced the old one: its Screen Recording entry has to be removed and the helper added again, one last time'); // lane apple-signing · B-cef0 U1
   if (code === 'helper_unsigned') return t('the screen helper the hub offered the Mac was refused: it is not signed by the VibeSpace release team');
   if (code === 'screen_locked') return t('the Mac stayed locked too long — unlock it, then try again'); // lane mac-locked-capture
   return t('The stream of “{title}” stopped: {why}', { title, why: why || code || '?' });
@@ -336,7 +336,7 @@ export function openWindowStream(app, m, row, { fp16 = false, openDesktop = null
     if (need && ffmpegNeedCode(need) && m.setup === 'win32') sayActs.append(ffmpegDoor(m.hostId, { machine: nameOf(m), say: (x) => { sayText.textContent = x; }, onDone: () => connect() }));
     // the Mac's switch or its helper (M3 / M5): the right pane — or the Command Line Tools' installer — on the same line
     const macPane = m.setup !== 'darwin' ? null : need === 'no_helper' ? 'clt' : need === 'accessibility_permission' ? 'accessibility' : (need === 'screen_permission' || need === 'helper_changed_regrant' || need === 'helper_signed_regrant') ? 'screen' : null;
-    if (macPane) sayActs.append(settingsDoor(m.hostId, machine, macPane, { cls: 'btn-create' }));
+    if (macPane) sayActs.append(settingsDoor(m.hostId, machine, macPane, { cls: 'btn-create', ...(need === 'helper_changed_regrant' || need === 'helper_signed_regrant' ? { reveal: 'helper' } : {}) })); // B-cef0 U1: the re-grant's ONE press — Settings AND the helper in Finder
     if (again) sayActs.append(btn('btn-create', t('Stream again'), () => connect()));
     if (openDesktop) sayActs.append(btn('file-tool-btn', t('Open its whole desktop'), () => openDesktop()));
     sayActs.append(btn(again ? 'file-tool-btn' : 'btn-create', t('Pick a window…'), () => { app.wm.closeWindow(winInfo.id); openWindowPicker(app, m, { fp16, openDesktop }); }));

@@ -181,7 +181,7 @@ function summaryOf(p) {
     case 'design-fs:write-user': return clean(`design ${(x.params && (x.params.dir || x.params.path)) || ''} · user.json ${size(String((x.params && x.params.text) || '').length)}`);
     case 'peer-post': return clean(`a message into ${x.cid}`) + ` · ${String(x.text || '').length} chars`; // never the text
     case 'pool-orders': return x.orders && typeof x.orders === 'object' && x.orders.clearPool ? clean(`clear pool ${x.orders.clearPool}`) : `sealed pool orders · ${Array.isArray(x.orders) ? x.orders.length : (x.orders && Array.isArray(x.orders.orders) ? x.orders.orders.length : 0)}`;
-    case 'settings-open': return clean(`Settings → ${x.pane}`);
+    case 'settings-open': return clean(`Settings → ${x.pane}${x.reveal === 'helper' ? ' + the screen helper in Finder' : ''}`); // B-cef0 U1
     case 'stream-mic:default': return clean(`default microphone → ${x.to === 'restore' ? 'the one it replaced' : 'the virtual microphone'}`);
     case 'window-pin': return clean(`window ${x.wid} ${x.on ? 'on top' : 'not on top'}`);
     case 'link-token': return clean(`the link token of ${x.hostKey || '?'} → session ${x.sid || '?'} · ${Number(x.status) || 0}`); // never the token
