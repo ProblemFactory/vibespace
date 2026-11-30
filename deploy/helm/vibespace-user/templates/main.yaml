@@ -132,6 +132,17 @@ spec:
     spec:
       # No cluster credentials inside an agent container.
       automountServiceAccountToken: false
+      {{- $userns := and .Values.userNamespace .Values.userNamespace.enabled }}
+      {{- /* row B-51c6: the switch ON is the platform's own user namespace for this pod — and the values the platform
+             refuses beside it (kubernetes.io/docs/concepts/workloads/pods/user-namespaces/, «Limitations»: a host network,
+             IPC or PID; any raw block volume) are refused HERE, by name, never left to the cluster's error */}}
+      {{- if $userns }}
+      {{- range $f := list "hostNetwork" "hostPID" "hostIPC" }}
+      {{- if index $.Values $f }}{{ fail (printf "userNamespace.enabled: %s is refused beside it — the platform does not allow %s: true in a pod with hostUsers: false (kubernetes.io/docs/concepts/workloads/pods/user-namespaces/, Limitations) (B-51c6)" $f $f) }}{{ end }}
+      {{- end }}
+      {{- if eq (toString (.Values.storage.volumeMode | default "")) "Block" }}{{ fail "userNamespace.enabled: storage.volumeMode Block is refused beside it — no container of a pod with hostUsers: false may use volumeDevices, a raw block volume (kubernetes.io/docs/concepts/workloads/pods/user-namespaces/, Limitations) (B-51c6)" }}{{ end }}
+      hostUsers: false
+      {{- end }}
       # The RBD home volume mounts root-owned; fsGroup lets uid/gid 1000 write.
       # OnRootMismatch skips the recursive chown once it's already correct.
       securityContext:
@@ -173,6 +184,16 @@ spec:
             appArmorProfile:
               type: Unconfined
             {{- end }}
+            {{- /* row B-51c6: inside the pod's own user namespace (hostUsers: false above) the capabilities added here are
+                   the POD's, not the node's — «CAP_SYS_ADMIN is limited to the pod's user namespace and invalid outside of
+                   it» (kubernetes.io/docs/concepts/workloads/pods/user-namespaces/). Kept as they are: the switch moves
+                   nothing but its two fields */}}
+            {{- if $userns }}
+            procMount: Unmasked
+            {{- end }}
+          {{- else if $userns }}
+          securityContext:
+            procMount: Unmasked
           {{- end }}
           ports:
             - containerPort: 3456

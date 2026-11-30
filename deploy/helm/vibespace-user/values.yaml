@@ -149,6 +149,19 @@ fuse:
   enabled: false
   resource: "github.com/fuse"
 
+# THE INSTANCE's POD IN ITS OWN USER NAMESPACE (row B-51c6) — default OFF; try it on ONE pod first (deploy/README.md
+# «The instance's pod in its own user namespace»). ON adds exactly two fields and nothing else:
+#   spec.hostUsers: false — the pod's own user namespace: its root is an unprivileged user on the node, and the capabilities
+#     the pod is given (SYS_ADMIN, NET_ADMIN above) are the POD's, not the node's;
+#   the instance container's securityContext.procMount: Unmasked — a CLI's nested sandbox can mount its own /proc
+#     (the platform allows Unmasked only with hostUsers: false).
+# Needs Kubernetes 1.33 or newer (both fields beta and on by default; stable from 1.36), a node kernel whose file systems
+# support idmap mounts for every volume (Linux 6.3+; NFS cannot), containerd 2.0+ or CRI-O 1.25+. Turning it on or off
+# REBUILDS the pod — the conversations running in it end. The platform refuses a host network / PID / IPC and any raw
+# block volume beside it: the chart refuses those values by name at render.
+userNamespace:
+  enabled: false
+
 # Fleet telemetry (optional). forwardUrl/forwardToken make THIS instance ship
 # its anonymous diagnostics batches (error names/stacks/metrics — never
 # content) to a central collector; ingestToken turns THIS instance INTO the

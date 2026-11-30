@@ -783,5 +783,42 @@ const offStep = chartCopy('probes-comment-off', (x) => x.replace('(31 − 1) × 
 ok(saidVerdict(offStep).some((b) => /templates\/main\.yaml: liveness says 25 × 30 s/.test(b)), 'CONTROL: the chart\'s comment out of step with the render (the first cut\'s 25) is RED');
 const offValues = chartCopy('probes-values-comment-off', (x) => x.replace('(31 − 1) × 30 s = 900 s', '(25 − 1) × 30 s = 720 s'), 'values.yaml');
 ok(saidVerdict(offValues).some((b) => /values\.yaml: liveness says 25 × 30 s/.test(b)), 'CONTROL: values.yaml\'s comment out of step with the render is RED');
+console.log('U the instance\'s pod in its own user namespace — a switch, default OFF (row B-51c6)');
+// THE OWNER's WORD (2026-11-30): ON = exactly two fields — spec.hostUsers: false and the instance container's
+// securityContext.procMount: Unmasked — and NOTHING ELSE moves; OFF renders as the release did; the values the platform refuses
+// beside it (a host network / PID / IPC, a raw block volume) are refused BY NAME at render, never left to the cluster's error.
+{
+  const RELEASE_SHA = '1509228d514d814c105cc124955dc6022ac7212e';   // 2.369.426, the release the switch was built on
+  const UON = ['--set', 'userNamespace.enabled=true'];
+  const SHAPES = [['the default', []], ['fuse', ['--set', 'fuse.enabled=true']], ['tun', ['--set', 'tun.enabled=true']], ['the app system', ['--set', 'appSystem.enabled=true']]];
+  const lineDiff = (a, b) => { const A = a.split('\n'), B = b.split('\n'); const ca = new Map(); for (const l of A) ca.set(l, (ca.get(l) || 0) + 1); const added = []; for (const l of B) { const c = ca.get(l) || 0; if (c > 0) ca.set(l, c - 1); else added.push(l); } const removed = [...ca].flatMap(([l, c]) => Array(c).fill(l)); return { added, removed }; };
+  ok(render(CHART, C, ['--set', 'userNamespace.enabled=false']) === render(CHART, C), 'userNamespace.enabled=false renders the same as leaving it out');
+  const have = spawnSync('git', ['-C', REPO, 'cat-file', '-e', `${RELEASE_SHA}^{commit}`], { env: gitEnvFrom(process.env) }).status === 0;
+  if (!have) console.log(`  … SKIP the byte comparison with the release's chart: ${RELEASE_SHA} is not in this checkout's history (a shallow clone)`);
+  else {
+    const relDir = path.join(ROOT, 'rel-userns'); fs.mkdirSync(relDir, { recursive: true });
+    spawnSync('tar', ['-x', '-C', relDir], { input: execFileSync('git', ['-C', REPO, 'archive', RELEASE_SHA, 'deploy/helm/vibespace-user'], { env: gitEnvFrom(process.env), maxBuffer: 16 << 20 }) });
+    const REL = path.join(relDir, 'deploy/helm/vibespace-user');
+    const same = SHAPES.filter(([, x]) => render(REL, C, x) === render(CHART, C, x)).map(([k]) => k);
+    ok(same.length === SHAPES.length && render(REL, A) === render(CHART, A), `OFF renders BYTE-IDENTICAL to the release's chart (${RELEASE_SHA.slice(0, 9)}) — ${same.join(', ')} and the presets release`, JSON.stringify(same));
+  }
+  const want = { 'the default': ['      hostUsers: false', '          securityContext:', '            procMount: Unmasked'], fuse: ['      hostUsers: false', '            procMount: Unmasked'], tun: ['      hostUsers: false', '            procMount: Unmasked'], 'the app system': ['      hostUsers: false', '            procMount: Unmasked'] };
+  const diffs = SHAPES.map(([k, x]) => [k, lineDiff(render(CHART, C, x), render(CHART, C, [...x, ...UON]))]);
+  ok(diffs.every(([k, d]) => !d.removed.length && JSON.stringify(d.added) === JSON.stringify(want[k])), `ON adds EXACTLY the two fields and removes nothing — hostUsers: false on the pod, procMount: Unmasked in the instance container's securityContext (its own block only where the chart rendered none) — for ${SHAPES.map(([k]) => k).join(', ')}`, JSON.stringify(diffs));
+  const onFuse = depOf(render(CHART, C, ['--set', 'fuse.enabled=true', ...UON]));
+  ok(/^ {6}automountServiceAccountToken: false\n {6}hostUsers: false$/m.test(onFuse) && /^ {12}appArmorProfile:\n {14}type: Unconfined\n {12}procMount: Unmasked$/m.test(onFuse) && /capabilities:\n {14}add: \["SYS_ADMIN"\]/.test(onFuse), 'the two fields stand where the platform reads them (the pod spec; the container\'s securityContext beside its capabilities and AppArmor line, which stay)');
+  const renderErrAt = (chart, values) => { const f = path.join(ROOT, `values-${++n}.json`); fs.writeFileSync(f, JSON.stringify(values)); const r = spawnSync('helm', ['template', 'u-' + values.user, chart, '-f', f], { encoding: 'utf-8' }); return r.status === 0 ? null : String(r.stderr || ''); };
+  const REFUSED = [['hostNetwork', { hostNetwork: true }], ['hostPID', { hostPID: true }], ['hostIPC', { hostIPC: true }], ['storage.volumeMode Block', { storage: { volumeMode: 'Block' } }]];
+  const refusals = REFUSED.map(([k, v]) => [k, renderErrAt(CHART, { ...C, ...v, userNamespace: { enabled: true } })]);
+  ok(refusals.every(([k, e]) => e && e.includes(`userNamespace.enabled: ${k} is refused beside it`) && e.includes('(B-51c6)')), `with the switch ON, a host network / PID / IPC and a raw block volume are REFUSED at render, each by name (${refusals.map(([k, e]) => `${k}: ${e ? 'refused' : 'rendered'}`).join(' · ')})`, JSON.stringify(refusals));
+  ok(REFUSED.every(([, v]) => renderErrAt(CHART, { ...C, ...v }) === null && render(CHART, { ...C, ...v }) === render(CHART, C)), 'with the switch OFF the same values render nothing and refuse nothing (the chart renders none of them; the guard is the switch\'s)');
+  const noGuard = chartCopy('userns-no-guard', (x) => x.replace(/ {6}\{\{- range \$f := list "hostNetwork" "hostPID" "hostIPC" \}\}\n[^\n]*\n {6}\{\{- end \}\}\n/, ''));
+  ok(renderErrAt(noGuard, { ...C, hostNetwork: true, userNamespace: { enabled: true } }) === null, 'CONTROL: without the guard the host network renders beside the switch (the cluster would refuse it, unnamed) — the refusal leg above is RED on that copy');
+  const thirdField = chartCopy('userns-third-field', (x) => x.replace(/( {6}hostUsers: false\n)/, '$1      shareProcessNamespace: true\n'));
+  const d3 = lineDiff(render(thirdField, C), render(thirdField, C, UON));
+  ok(JSON.stringify(d3.added) !== JSON.stringify(want['the default']), `CONTROL: a copy that moves a third field with the switch reads RED on the «exactly two fields» leg (it adds ${d3.added.length} lines)`, JSON.stringify(d3.added));
+  const vals = fs.readFileSync(path.join(CHART, 'values.yaml'), 'utf-8');
+  ok(/^userNamespace:\n {2}enabled: false$/m.test(vals) && /Kubernetes 1\.33 or newer/.test(vals) && /REBUILDS the pod/.test(vals), 'values.yaml: the switch OFF by default, with its floor (1.33) and the rebuild said beside it');
+}
 console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);
 process.exit(fail ? 1 : 0);

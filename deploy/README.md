@@ -636,6 +636,58 @@ Turning it off: `--set appSystem.enabled=false`. The rows grey out
 (`not-enabled`); the userland stays on the PVC untouched, and the helper and its
 drop-in are gone with the next pod (they were on the ephemeral rootfs).
 
+## The instance's pod in its own user namespace (optional, default off)
+
+One value, `userNamespace.enabled` (default `false`). Turned on, the instance's pod gets exactly two fields and nothing
+else moves (the added capabilities, the AppArmor line, the volumes and the probes render byte for byte as before):
+
+- `spec.hostUsers: false` — the pod runs in its own user namespace;
+- the instance container's `securityContext.procMount: Unmasked`.
+
+**Why.** Two reasons:
+
+1. **A pod that is broken into no longer holds the node's root.** Without it the instance's root IS the node's root, with
+   `SYS_ADMIN` (and on some releases `NET_ADMIN`) added. The platform's own words
+   (https://kubernetes.io/docs/concepts/workloads/pods/user-namespaces/):
+   «A process running as root in a container can run as a different (non-root) user in the host; in other words, the
+   process has full privileges for operations inside the user namespace, but is unprivileged for operations outside the
+   namespace.» — «`CAP_SYS_ADMIN` is limited to the pod's user namespace and invalid outside of it.» — «Without using a
+   user namespace a container running as root, in the case of a container breakout, has root privileges on the node. And
+   if some capability were granted to the container, the capabilities are valid on the host too. None of this is true
+   when we use user namespaces.»
+2. **An agent CLI's nested sandbox can mount its own `/proc`** (the Antigravity CLI's sandbox needs it). The runtime's
+   default masking of `/proc` stops that mount; `Unmasked` lifts it, and the platform allows it only together with the
+   first field: «Setting `procMount` to Unmasked requires the `spec.hostUsers` value in the pod spec to be `false`.»
+   (https://kubernetes.io/docs/tasks/configure-pod-container/security-context/)
+
+**What a cluster needs** (each from the platform's documentation):
+
+- **The platform's version.** Both fields are behind feature gates
+  (https://kubernetes.io/docs/reference/command-line-tools-reference/feature-gates/): `UserNamespacesSupport` and
+  `ProcMountType` are beta and **on by default from 1.33** (beta and off by default before), and stable from 1.36. On
+  1.33–1.35 a cluster can still have them turned off: the test pod below shows it.
+- **The node's kernel.** «In practice this means you need at least Linux 6.3, as tmpfs started supporting idmap mounts in
+  that version.» (…/concepts/workloads/pods/user-namespaces/)
+- **The container runtime.** «containerd: version 2.0 (and later) supports user namespaces for containers.» — «CRI-O:
+  version 1.25 (and later) supports user namespaces for containers.» — and the low-level runtime: «runc version 1.2 or
+  greater», «crun version 1.9 or greater» (…/concepts/workloads/pods/user-namespaces/)
+- **A volume file system with idmap mounts.** «All the filesystems used in the pod's volumes must support idmap mounts.»
+  — «Some popular filesystems that support idmap mounts in Linux 6.3 are: btrfs, ext4, xfs, fat, tmpfs, overlayfs.» —
+  «NFS volumes cannot be mounted in a user-namespace pod because the Linux NFS client doesn't yet support idmap mounts.»
+  (…/concepts/workloads/pods/user-namespaces/). The home volume's files keep their owners: «the inodes created/read in
+  volumes mounted by the pod will be the same as if the pod wasn't using user namespaces.»
+- **Nothing the platform refuses beside it**: «if you set `hostUsers: false` then you are not allowed to set any of:
+  `hostNetwork: true`, `hostIPC: true`, `hostPID: true`» and «No container can use `volumeDevices` (raw block volumes,
+  like /dev/sda) either.» (…/concepts/workloads/pods/user-namespaces/, «Limitations»). The chart refuses those values
+  BY NAME at render (`hostNetwork`, `hostPID`, `hostIPC`, `storage.volumeMode: Block`), never at the cluster.
+
+**Turning it on (or off) REBUILDS the pod**: the conversations running in it end with it. **Try it on ONE pod first**
+(`helm upgrade <release> deploy/helm/vibespace-user --reuse-values --set userNamespace.enabled=true`), walk the instance's
+functions and the isolation's read-only checks there, and only then on the rest. The way back is the same command with
+`false` — the pod is rebuilt as it was. Things that mount inside the instance (the folder mounts' FUSE program, the files
+service, the app system's mounts, a CephFS kernel mount) and the network tool that needs `NET_ADMIN` are the ones to
+check first: each can behave differently in a user namespace.
+
 ## Public URLs / NAT relay (optional)
 
 To expose a machine's port as a shareable public link — or pair two machines
