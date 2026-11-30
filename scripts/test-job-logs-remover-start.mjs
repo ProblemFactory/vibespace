@@ -392,7 +392,9 @@ try {
     };
     const scene2 = async (L, pidOf) => { let z = null; for (let k = 1, tmo = 100; k <= 4; k++, tmo *= 2) { const pid = pidOf(), mine = pid === process.pid, before = mine || pidAbsent(pid); const r = await unsaid(L, pid, tmo); z = { ...r, pid, tries: k, met: r.wrote && before && (mine || pidAbsent(pid)) }; if (z.met) break; } return z; };
     const verdict2 = (z, name, cond, title) => (z.met ? [!!cond, `${title} (try ${z.tries} of 4)`] : [false, `THE SCENE «${name}» DID NOT FORM in ${z.tries} tries (its premise — the request written within its bound, no cap met${z.pid !== process.pid ? ', the killed child\'s pid gone before and after' : ''} — not met at the last, bound ${z.tmo} ms): the suite's own red, its last reading`]);
-    const judged2 = (z, name, cond, title) => { const [v, t] = verdict2(z, name, cond, title); ok(v, t, z); };
+    // the leg's name travels as `legName`, never as `t`: scripts/wall-clock-census.mjs follows NAMES, `t` is seedRun's clock span
+    // above, and handed to ok() it made ok's `n` a span — then ids' `{ length: n }` made every `.length` one and a COUNT read as a clock
+    const judged2 = (z, name, cond, title) => { const [v, legName] = verdict2(z, name, cond, title); ok(v, legName, z); };
     { const v = verdict2({ met: false, tries: 4, tmo: 800, pid: 7 }, 'x', true, 'its verdict');
       ok(v[0] === false && /^THE SCENE «x» DID NOT FORM in 4 tries .*pid gone before and after .*bound 800 ms\): the suite's own red, its last reading$/.test(v[1]), 'CONTROL (主开发 r6219): a find-2 scene not formed at its last try is judged RED by its own name (the scene, the tries, the bound) where its verdict would pass — never a pass, never a leg left out', v); }
     const gone2 = await scene2(LS, justEnded), live2 = await scene2(LS, () => process.pid);
