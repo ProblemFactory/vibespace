@@ -1461,9 +1461,15 @@ console.log('R  A FILE ENTRY (lane lg-vault-file, B-0830): sealed beside the rec
     const realCreate = VFS.create;
     const gate = () => { let open; const p = new Promise((r) => { open = r; }); return { p, open }; };
     const tick = () => new Promise((r) => setTimeout(r, 5));
+    // B-3dbd (r6533, lane lg-providers): each wait of rounds 3 and 4 ends on its FACT under a generous bound (FACT_MS3) whose expiry is a
+    // NAMED harness line — never a silent read of whatever is there (was: 400 / 200 ticks of 5 ms — 2 s / 1 s — read on as the leg's
+    // verdict). The put's sealed file ON DISK is a promise its write hook resolves (`hold.reached`); a stall before the write
+    // (`hold.before`) places the late fact AT WILL
+    const FACT_MS3 = 20000, LATE = Symbol('late');
+    const factOf = async (p, what) => { let t = null; const r = await Promise.race([p, new Promise((res) => { t = setTimeout(() => res(LATE), FACT_MS3); })]); clearTimeout(t); if (r === LATE) ok(false, `round 3 waited ${FACT_MS3} ms for ${what} — it never came (a harness line, never the leg's verdict)`); return r === LATE ? null : r; };
     let hold = {}, written = null;
     VFS.create = (o) => { const st = realCreate(o); return { ...st,
-      write: async (...a) => { const r = await st.write(...a); written = a[0]; if (hold.write) await hold.write.p; return r; },   // the sealed file ON DISK, the put not answered yet
+      write: async (...a) => { if (hold.before) await hold.before.p; const r = await st.write(...a); written = a[0]; if (hold.reached) hold.reached.open(a[0]); if (hold.write) await hold.write.p; return r; },   // the sealed file ON DISK, the put not answered yet
       read: async (...a) => { if (hold.read) await hold.read.p; return st.read(...a); },
       sweep: async (...a) => { if (hold.sweep) await hold.sweep.p; return st.sweep(...a); } }; };
     const ES3 = fs.readFileSync(path.join(REPO, 'src/server/vault-engine.js'), 'utf8'), SF3 = fs.readFileSync(path.join(REPO, 'src/server/vault-files.js'), 'utf8');
@@ -1471,13 +1477,16 @@ console.log('R  A FILE ENTRY (lane lg-vault-file, B-0830): sealed beside the rec
     const patch = (rel, text, from, to, tag) => MR.load(rel, anchored(text, from, to, tag), tag);   // an anchor gone or found twice THROWS by the control's name (B-0d3e)
     const vfileOf = (id) => path.join(d, 'vault-files', `${id}.vfile`);
     const mk3 = (E) => E.create({ dataDir: d, kdf: CHEAP, log: quiet, idleTimer: false, register: false });
-    /** (a) the boot sweep runs WHILE a put is in flight (its sealed file on disk, its record not written yet) */
-    const flightLeg = async (E) => {
-      hold = { sweep: gate(), write: gate() }; written = null;
+    /** (a) the boot sweep runs WHILE a put is in flight (its sealed file on disk, its record not written yet). `stallMs` holds the write
+     *  that long before it reaches the disk (the late fact, placed at will); `oldTicks` > 0 waits as the release did — that many 5 ms
+     *  ticks, then reads on (the red control of the wait) */
+    const flightLeg = async (E, { stallMs = 0, oldTicks = 0 } = {}) => {
+      hold = { sweep: gate(), write: gate(), reached: gate(), ...(stallMs ? { before: gate() } : {}) }; written = null;
+      if (stallMs) { const b = hold.before; setTimeout(() => b.open(), stallMs); }
       const v = mk3(E);
       await v.unlock(PW);
       const p = v.filePut('keyfile:0a1a2a3a4a', bin, { filename: 'flight.bin', prov: 'uploaded' });
-      for (let k = 0; k < 400 && !written; k++) await tick();
+      if (oldTicks) { for (let k = 0; k < oldTicks && !written; k++) await tick(); } else await factOf(hold.reached.p, 'the put\'s sealed file on disk');
       const id = written, onDisk = !!id && fs.existsSync(vfileOf(id));
       hold.sweep.open();
       await v.filesSettled();
@@ -1512,11 +1521,11 @@ console.log('R  A FILE ENTRY (lane lg-vault-file, B-0830): sealed beside the rec
     };
     /** (c) a put whose write is held across a LOCK and an UNLOCK (the lock epoch moved; the state reads «unlocked» again) */
     const epochLeg = async (E) => {
-      hold = { write: gate() }; written = null;
+      hold = { write: gate(), reached: gate() }; written = null;
       const v = mk3(E);
       await v.unlock(PW); await v.filesSettled();
       const p = v.filePut('keyfile:0c1c2c3c4c', bin, { filename: 'epoch.bin', prov: 'uploaded' });
-      for (let k = 0; k < 400 && !written; k++) await tick();
+      await factOf(hold.reached.p, 'the held put\'s sealed file on disk');
       v.lock('agent'); await v.unlock(PW);
       hold.write.open();
       const r = await p; await v.filesSettled();
@@ -1542,6 +1551,13 @@ console.log('R  A FILE ENTRY (lane lg-vault-file, B-0830): sealed beside the rec
     try {
       const fl = await flightLeg(VE);
       ok(fl.onDisk && fl.kept && fl.put && fl.same, 'round 3: the boot sweep that runs WHILE a put is in flight spares its sealed file BY ITS ID (filesInFlight, added before the write) — the put lands, the file opens', fl);
+      // B-3dbd (r6533): THE LATE FACT PLACED AT WILL — the write held 300 ms before it reaches the disk (a stall in the leg's own window):
+      // the leg waits for that fact and judges the same; the release's wait (a fixed count of ticks — scaled here to 40, 200 ms) reads on
+      // before it and calls the file «not on disk»: the clock's verdict, not the product's
+      const late = await flightLeg(VE, { stallMs: 300 });
+      ok(late.onDisk && late.kept && late.put && late.same, 'B-3dbd (r6533): the same leg with its write held 300 ms (placed at will) — the wait ends on the sealed file on disk, the verdict unchanged', late);
+      const old = await flightLeg(VE, { stallMs: 300, oldTicks: 40 });
+      ok(!old.onDisk, 'CONTROL (the release\'s wait, a fixed count of ticks, under the same stall): it reads on before the fact and calls the sealed file «not on disk» — the leg would go RED by the clock', old);
       // r4625: a sealed file the record says nothing of is KEPT at a start whatever its flight; the in-flight mark is what spares a put
       // under a sweep that WOULD take it — so its red is the release-form sweep (what no entry names goes) with the mark gone
       const mF = MR.load('src/server/vault-engine.js', anchored(anchored(ES3, '    filesInFlight.add(id);\n', '\n', 'noflight'), '    const r = await files.sweep(fileLive, { dropped: fileDropped });', '    const r = await files.sweep(fileLive, { dropped: (id) => !fileLive(id) });', 'noflight-releaseform'), 'noflight');
@@ -1580,8 +1596,11 @@ console.log('R  A FILE ENTRY (lane lg-vault-file, B-0830): sealed beside the rec
           const r2 = await st.read('0f1f2f3f4f', key, { size: bin.length }).then((b) => { b.fill(0); return 'ok'; }, (e) => e.code);
           out.whileStuck = { write: w1, early: out.early, read: r2, fsAsked: opens - o0 };
           rel.open();
+          // the store answers again once the hung one settles — its own answer is the fact (B-3dbd r6533: was 200 ticks, then read on)
           let w3 = 'files_stuck';
-          for (let k = 0; k < 200 && w3 === 'files_stuck'; k++) { await tick(); w3 = await st.write('0e1e2e3e4e', key, bin).then(() => 'ok', (e) => e.code); }   // until the hung one settles
+          const t3 = Date.now();
+          while (w3 === 'files_stuck' && Date.now() - t3 < FACT_MS3) { await tick(); w3 = await st.write('0e1e2e3e4e', key, bin).then(() => 'ok', (e) => e.code); }
+          if (w3 === 'files_stuck') ok(false, `round 4 waited ${FACT_MS3} ms for the hung operation to settle — the store never answered again (a harness line, never the leg's verdict)`);
           out.after = w3;
           key.fill(0);
         } finally { fsp.open = keepOpen; rel.open(); }
