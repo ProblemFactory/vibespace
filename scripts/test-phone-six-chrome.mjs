@@ -374,8 +374,8 @@ try {
     // first measure (box row 702) did not reach, BUILT BY MEASURE: the same conversation's door turned off; a one-glyph name painted
     // and R read — the room the title has at the ladder's FIRST rung (its box plus the bar's free space); the name then set by width to
     // R − 22 px in ONE paint (a run of measured glyphs), so it sits at the first rung with about 22 px to spare; the more control and the
-    // state word unchanged. Only if even one glyph yields at 669 is the regular portrait widened, by the shortfall. If no regular
-    // portrait width gives the first rung any room, the leg SAYS so and stays green (case (1) by measure). RED CONTROL, the same run:
+    // state word unchanged. Only if even one glyph yields at 669 is the regular portrait widened ONCE, to the width that shortfall
+    // names plus a margin (r6376: never a walk); a scene that still does not form is the suite's red by its own name. RED CONTROL, the same run:
     // TODAY's order as the release had it (the head painted, THEN the door) — what a person sees printed; then the cure's order.
     const BUILD3B = (W) => `(async () => {
       const mn = app._mobileNav, nav = document.getElementById('mobile-nav'), el = mn && mn._titleEl, sb = document.getElementById('mobile-nav-search');
@@ -392,12 +392,12 @@ try {
         const last = Math.max(0, ...[...nav.children].filter(shown).map((b) => b.getBoundingClientRect().right)), navR = nav.getBoundingClientRect().right;
         return { rung: nav.dataset.yield || 'first', name, got: r1(got), full: r1(full), need: r1(need), free: r1(navR - last), door: shown(sb), more: shown(document.getElementById('mobile-nav-more')), state: (mn.bar && mn.bar.state && (mn.bar.state.textContent || '').trim()) || '', last: r1(last), navR: r1(navR), nameOk: got + 0.5 >= need, barOk: last <= navR + 1 };
       };
-      const off = async (title) => { chat._search = null; app.wm.setTitle(win.id, title); mn.updateTitle(); await frames(2); return head(); };
+      const off = async (title) => { chat._search = null; app.wm.setTitle(win.id, title); mn.updateTitle(); await frames(2); for (let i = 0; i < 30 && mn._fitRaf; i++) await frames(1); return head(); };   // r6376: read once the bar's own fit pass has run
       try {
         const one = await off('N');
         if (one.rung !== 'first' || !one.nameOk || !one.barOk) {
           // even one glyph yields here: the room the title would have at the first rung is read with the rung forced, and the shortfall said
-          delete nav.dataset.yield; await frames(1);
+          delete nav.dataset.yield;   // r6376: read in the SAME task (the ladder's own way) — a frame between lets the bar's own refit yield again
           const forced = head(), R0 = forced.got + Math.max(0, forced.free), pad = one.got - one.full;
           return { W: ${W}, vc, column, scene: false, noRoom: r1(Math.max(1, one.full + pad + 22 - R0)), one, forced };
         }
@@ -417,12 +417,19 @@ try {
         return { W: ${W}, vc, column, scene: true, pick, today, todayLater, cure };
       } finally { chat._search = search; app.wm.setTitle(win.id, title0); mn.updateTitle(); }
     })()`;
-    let DOOR = null, W3B = 669;
-    for (let tries = 0; tries < 4; tries++) {
-      if (tries) { await phone(W3B, 867); await load(); await settled('regular'); await windowArea(); await sleep(800); }
-      DOOR = await evalJs(BUILD3B(W3B));
-      if (DOOR.scene || DOOR.noRoom == null || DOOR.missing) break;
-      W3B = Math.ceil(W3B + DOOR.noRoom);   // widen by the shortfall: the title's room grows px for px with the width at the same rung
+    // 主开发 r6376 (the release's hosted run 46376211779, ③b red on a first try: the walk widened once, 669 → 735, and ended with no
+    // scene and no new shortfall): THE SCENE IS FORMED BY WILL. Its premises (the conversation on show, its search door, its window,
+    // the bar) are waited as FACTS before each build; the width is CHOSEN from ONE measure — the shortfall read at 669 with the first
+    // rung forced in the same task — plus a margin (the title's room grows px for px with the width at the same rung), never found by
+    // a walk; it stays a regular PORTRAIT (≤ 866 × 867). A scene that still does not form is the suite's red by its own name, its numbers said
+    const PREMISE3B = `(() => { const mn = app._mobileNav, chat = mn && mn._shownChat && mn._shownChat(), win = mn && mn._titleWin && mn._titleWin(); return !!(mn && mn._titleEl && document.getElementById('mobile-nav') && document.getElementById('mobile-nav-search') && chat && chat._search && win); })()`;
+    const MARGIN3B = 30, PORTRAIT_MAX3B = 866;
+    const build3b = async (W) => ((await waitFor(PREMISE3B, 15000)) ? evalJs(BUILD3B(W)) : { W, missing: 'the premises (the conversation on show, its search door, its window, the bar) did not stand within 15 s' });
+    let W3B = 669, DOOR = await build3b(669), FIRST3B = null;
+    if (!DOOR.scene && !DOOR.missing && DOOR.noRoom != null) {
+      FIRST3B = DOOR; W3B = Math.min(PORTRAIT_MAX3B, Math.ceil(669 + DOOR.noRoom + MARGIN3B));
+      await phone(W3B, 867); await load(); await settled('regular'); await windowArea();
+      DOOR = await build3b(W3B);
     }
     // r3887 (1): THE SCENE PRINTED BEFORE IT IS JUDGED — R, the name's width, the spare, the rung, the door, the viewport it ended on
     const P3B = DOOR && DOOR.pick;
@@ -435,8 +442,13 @@ try {
       check(`③b RED CONTROL: TODAY's order (the head painted, then the door) leaves the name under its readable minimum or a button out of the bar (${DOOR.today.got} px of ${DOOR.today.need}, last ${DOOR.today.last} of ${DOOR.today.navR}) — still so after 30 frames`, DOOR.today.door && same(DOOR.today, P3B) && (!DOOR.today.nameOk || !DOOR.today.barOk) && (!DOOR.todayLater.nameOk || !DOOR.todayLater.barOk), DOOR);
       check(`③b THE CURE's order (updateTitle: the door set, then the head painted): the name keeps its readable minimum and every button stays in the bar (${DOOR.cure.got} px of ${DOOR.cure.need}, last ${DOOR.cure.last} of ${DOOR.cure.navR}, the ladder at its ${DOOR.cure.rung} rung)`, same(DOOR.cure, P3B) && DOOR.cure.nameOk && DOOR.cure.barOk, DOOR);
     } else {
-      // case (1) by measure: no regular portrait width this suite reached gives the first rung any room — the road is not a road here
-      check(`③b NO SCENE (case (1) by measure): no regular portrait width tried (ended at ${DOOR && DOOR.W} × 867, ${DOOR && DOOR.vc}${DOOR && DOOR.column ? ', a column' : ''}) gives the ladder's first rung room for even one glyph — the state the door's order matters in does not exist in this page`, !!DOOR && !DOOR.missing && (DOOR.vc !== 'regular' || DOOR.column || DOOR.noRoom != null), DOOR);
+      // r6376: a scene that did not form is the suite's red by its own name (never «no such state»): which premise, and its numbers
+      const why3b = !DOOR ? 'nothing was read' : DOOR.missing ? (typeof DOOR.missing === 'string' ? DOOR.missing : `a premise is missing: ${JSON.stringify(DOOR.missing)}`)
+        : DOOR.vc !== 'regular' || DOOR.column ? `the page at ${DOOR.W} × 867 is ${DOOR.vc}${DOOR.column ? ', a column' : ''}, not the regular portrait bar`
+        : DOOR.noRoom != null ? `at ${DOOR.W} × 867 even one glyph yields (${DOOR.noRoom} px short${FIRST3B ? `; the width chosen from 669's shortfall ${FIRST3B.noRoom} px + ${MARGIN3B}${W3B === PORTRAIT_MAX3B ? `, held at the portrait's ${PORTRAIT_MAX3B}` : ''}` : ''})`
+        : DOOR.pick ? `the built name «${DOOR.pick.name}» read at the ${DOOR.pick.rung} rung, ${DOOR.pick.spare} px to spare (the scene wants the first rung, 0–44), name ${DOOR.pick.nameOk ? 'ok' : 'short'}, bar ${DOOR.pick.barOk ? 'ok' : 'over'}`
+        : `the one-glyph head at ${DOOR.W} × 867: ${JSON.stringify(DOOR.one || null)}`;
+      check(`③b SCENE NOT FORMED: ${why3b}`, false, { DOOR, FIRST3B });
     }
     if (W3B !== 669) { await phone(669, 867); await load(); await settled('regular'); await windowArea(); await sleep(800); }
     await phone(844, 390); await load(); await settled('regular'); await sleep(800);
