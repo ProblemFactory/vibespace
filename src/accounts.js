@@ -3093,6 +3093,49 @@ class AccountManager {
   _noteSlot({ sessionId = null, poolId = null, from = null, to = null, why = null } = {}) {
     try { this.slotTransitions.record({ sessionId, poolId, from, to, at: Date.now(), why }); } catch { }
   }
+  /** B-87fd (3) (B), 主开发 r6417 / r6418: THE RECORD CARRIES THE HOLD. A local process of a pool whose harness cannot switch a login
+   *  while it runs (capsOf(backend).hotSwitch not 'verified': codex) HOLDS the member it started on; that member is written to the
+   *  slot ledger as the conversation's own row (`why` held-start, or held-ledger for a process whose start the default rows name),
+   *  through the ledger's one writer (`record`: a synchronous append of one line, its trim only past MAX_LINES). The row carries the
+   *  member's id only. Refused (nothing written): a hot harness, a member that is not a subscription of the pool's harness, a provider
+   *  member (its own held road, B-d578). `since`: the row is not written again when the conversation's own row at or after it already
+   *  names the member. A write that fails changes no judgement (the stamp answers, as before) and is said ONCE in the journal by its code.
+   *  → the row written, or null */
+  noteHeldStart(poolId, sessKey, memberId, { why = 'held-start', since = 0 } = {}) {
+    try {
+      const pool = this.get(poolId), m = memberId ? this.get(memberId) : null;
+      if (!pool || this._acctType(pool) !== 'pooled' || !sessKey || !m || this._acctType(m) !== 'subscription') return null;
+      const be = this._acctBackend(pool);
+      if (capsOf(be).hotSwitch === 'verified' || this._acctBackend(m) !== be || this._providerMemberOf(memberId)) return null;
+      if (since && this._heldRowOf(poolId, sessKey, since) === memberId) return null;
+      const st = this.slotTransitions;
+      if (st) st.lastWriteFail = null;
+      const row = st ? st.record({ sessionId: sessKey, poolId, from: null, to: memberId, at: Date.now(), why }) : null;   // `from` unknown: a held row is no re-point (no shadow reader takes a row without one)
+      if (!row && st && st.lastWriteFail) this._heldRowUnwritten(st.lastWriteFail.code);
+      return row;
+    } catch (e) { this._heldRowUnwritten((e && e.code) || 'ERROR'); return null; }
+  }
+  _heldRowUnwritten(code) {
+    const said = this._heldRowSaid || (this._heldRowSaid = new Set());
+    if (said.has(code)) return;
+    said.add(code);
+    console.warn(`[pool] a held start's row was not written to the slot ledger (${code}) — the process's stamp answers which member it holds, as before`);
+  }
+  /** The member THIS process holds by the record (r6418): the conversation's own LAST row, when it is a held row written at or after
+   *  the process's start (`start`) and names a member that exists — else null (today's road answers). The rows are read from the end
+   *  back to the start, never further. A held ledger reads no row (the stamp answers). */
+  _heldRowOf(poolId, sessKey, start) {
+    if (!sessKey || !(Number(start) > 0)) return null;
+    let rows = null;
+    try { rows = this.slotTransitions.all(); } catch (e) { if (isLedgerHeld(e)) return null; return null; }   // HELD: no row is read — the stamp answers, as before
+    for (let i = (rows ? rows.length : 0) - 1; i >= 0; i--) {
+      const r = rows[i];
+      if (!r || r.at < start) break;
+      if (r.sessionId !== sessKey || (r.poolId && r.poolId !== poolId)) continue;
+      return /^held-/.test(String(r.why || '')) && this.get(r.to) ? r.to : null;   // its last own row: a held row, or none
+    }
+    return null;
+  }
   /** A re-point THIS SERVER DID NOT MAKE (2026-09-07 r2, reproduced).
    *
    *  The daemon's sealed-orders reflex re-points a pool credential link while
@@ -3181,6 +3224,11 @@ class AccountManager {
     // key rides the spawn's env, no credential link can point at it — so it bills that provider, never the link's member
     if (stamp && this._providerMemberOf(stamp)) return { id: stamp, held: true, origin: 'provider' };
     if (capsOf(a.backend || session.backend || 'claude').hotSwitch === 'verified') return { id: link(), held: false, origin: 'link' };
+    // B-87fd (3) (B), 主开发 r6417 / r6418: THE RECORD FIRST — the held row of THIS process (_heldRowOf: written at or after its start,
+    // naming a member that exists). Where the record and the stamp disagree (two processes of one conversation started close
+    // together) the STAMP wins; without such a row, exactly today's road below
+    const recId = session._heldPoolOrigin === 'no-start' ? null : this._heldRowOf(poolId, key, Number(session.createdAt) || 0);
+    if (recId && (!stamp || stamp === recId)) return { id: recId, held: true, origin: stamp ? (session._heldPoolOrigin === 'ledger' ? 'ledger' : 'stamp') : 'ledger' };
     if (stamp && this.get(stamp)) return { id: stamp, held: true, origin: session._heldPoolOrigin === 'ledger' ? 'ledger' : 'stamp' };
     // a session restored from a meta that never recorded its start (boot-restore
     // fills `createdAt` with the boot instant): the ledger would answer the pool

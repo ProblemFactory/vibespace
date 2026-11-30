@@ -2276,6 +2276,10 @@ function poolMemberOfSessionFor(session, poolId = null) {
       session._heldPoolMember = r.id; session._heldPoolOrigin = 'ledger';
       console.log(`[pool] ${session._webuiId}: no spawn stamp — the slot-transition ledger says this process started on ${nameOf(r.id)} (the pool default at ${new Date(Number(session.createdAt) || 0).toISOString()}); it holds that login until it restarts`);
       persistHeldStamp(session);
+      // B-87fd (3) (B), 主开发 r6417 / r6418: the record learns the hold the ledger's default rows named — once, in the next turn, through
+      // the accounts' one writer (held-ledger; not again when this process's own row already names it)
+      const heldRow = [pid, session._webuiId, r.id, { why: 'held-ledger', since: Number(session.createdAt) || 0 }];
+      if (session._webuiId && typeof accounts.noteHeldStart === 'function') setImmediate(() => { try { accounts.noteHeldStart(...heldRow); } catch { } });
     }
     return r || null;
   } catch { return null; }

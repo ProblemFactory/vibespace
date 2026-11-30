@@ -1923,6 +1923,10 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           // its end record leave only at a turn that RAN well (src/server/boot-restore.js consumeKeptOf, server.js noteTurnEnd) or by
           // the stopped list's live check; never at registration: a resume that fails keeps both (B-a5a4's first round lost them)
           session._webuiId = id;
+          // B-87fd (3) (B), 主开发 r6417 / r6418: THE RECORD CARRIES THE HOLD — the member this local process holds (its stamp, above) is
+          // written to the slot ledger as this conversation's own row by the accounts' one writer, in the turn after this create (the
+          // ledger's append is synchronous: nothing of it runs inside the create's own turn); a refused or failed write changes nothing
+          if (session._heldPoolMember && session._accountId && accounts && typeof accounts.noteHeldStart === 'function') { const held = [session._accountId, id, session._heldPoolMember]; setImmediate(() => { try { accounts.noteHeldStart(...held); } catch { } }); }
           // B-8dcf item two: what the person's own settings file met at this start (the adapter's `settingsNotes`, read off the argv the hub
           // builds — local and remote alike, nothing reads the file) — SAID by name, once per start, where the person looks, with its door;
           // only a start that got this far is told (a refused one says its refusal)

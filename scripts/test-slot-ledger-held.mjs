@@ -189,6 +189,7 @@ console.log('⑤ the callers: every call of the three doors answers the held ref
     ['src/server/usage-pool-engine.js', 'function applyCrossMove(', 'held: the move\'s undo cannot tell who wrote the link last — it leaves the link as it is, said (B-87fd r6083 (d))'],
     ['src/accounts.js', '  noteDeviceRepoint(', 'held: the dedup cannot look — the row appends'],
     ['src/accounts.js', '  poolMemberOfSession(', 'held: origin unknown — nothing may spend'],
+    ['src/accounts.js', '  _heldRowOf(', 'held: no row is read — the stamp answers, as before (B-87fd (3) (B), r6418)'],
     ['src/ledger-slot-backfill.js', 'function backfillLedgerBySlot(', 'a migration: MG1 strict — held is «not run»'],
     ['src/reading-repair.js', 'function repairAttribution(', 'a migration: MG1 strict — held is «not run»'],
   ];

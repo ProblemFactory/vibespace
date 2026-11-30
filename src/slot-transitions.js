@@ -124,7 +124,7 @@ class SlotTransitions {
     try {
       fs.mkdirSync(this.dataDir, { recursive: true });
       fs.appendFileSync(this.file, line);
-    } catch { st.rows = null; st.gen++; return null; }   // a write that FAILED (a part of it may have landed): the next read reads the file
+    } catch (e) { st.rows = null; st.gen++; this.lastWriteFail = { code: (e && e.code) || 'EWRITE', at }; return null; }   // a write that FAILED (a part of it may have landed): the next read reads the file; its code kept for a caller that says it (B-87fd (3) (B), r6418 (b))
     if (counted != null) st.lines = counted + 1;   // …landed: one line more
     this._last.set(k, { to, at });
     // THE WRITE LANDS IN THE KEPT ROWS in this step, exactly as a read would give them (the line parsed back; a row whose `at` is

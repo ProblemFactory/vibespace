@@ -37,6 +37,8 @@ const wakeText = fs.readFileSync(path.join(REPO, 'src/server/delivery-wake.js'),
 const arText = fs.readFileSync(path.join(REPO, 'src/server/auto-resume.js'), 'utf8');
 const parityText = fs.readFileSync(path.join(REPO, 'scripts/test-billing-slot-parity.mjs'), 'utf8');
 const { AccountManager } = require(path.join(REPO, 'src/accounts.js'));
+const { waitEverySave } = require('./lib/accounts-landed.cjs');   // B-574d unit 1 (a): accounts.json is the store writer's — each save waited for (the suite's thread): a second manager over a world's folder (a hub restart) reads what the first one wrote
+waitEverySave(AccountManager);
 const { ClaudeCodeAdapter } = require(path.join(REPO, 'src/adapters/claude-code.js'));
 const M = mutantCopies('billing-slot-differential', REPO);
 // THE ENGINE AS IT IS, with three of its own functions handed out (their text untouched): the resolvers its export list does not carry
@@ -51,12 +53,12 @@ ck(`the spend stage's rows are read from test-billing-slot-parity's ROWS (${ROWS
 
 // ── THE WORLD: one pool P of two members A and B (A its default), the real accounts and engine over a temp data folder ──
 let worlds = 0;
-function world({ backend = 'claude', hot = true } = {}) {
+function world({ backend = 'claude', hot = true, AMC = AccountManager } = {}) {
   const sessions = new Map();
   const root = path.join(scratchDir('billing-slot-differential'), 'w' + (++worlds)), dataDir = path.join(root, 'data'), cacheDir = path.join(dataDir, 'usage-cache');   // scratchDir answers ONE folder a process: each world its own under it
   if (backend === 'codex') process.env.CODEX_HOME = path.join(root, 'shared-codex');   // the codex seeder's shared home: the scratch one, never a real ~/.codex
   fs.mkdirSync(dataDir, { recursive: true });
-  const am = new AccountManager({ dataDir });
+  const am = new AMC({ dataDir });
   const mk = (tag) => {
     if (backend === 'codex') { const { id } = am.createCodexSubscription({ name: 'cx-' + tag }); fs.writeFileSync(path.join(am.codexSubDir(id), 'auth.json'), JSON.stringify({ auth_mode: 'chatgpt', tokens: { access_token: ['tok', tag].join('-') } })); return id; }
     const id = am.createSubscription({ name: 'acct-' + tag }).id; fs.writeFileSync(path.join(am.subDir(id), '.credentials.json'), CREDS(id), { mode: 0o600 }); return id;
@@ -76,24 +78,24 @@ function world({ backend = 'claude', hot = true } = {}) {
       getAutoResume: () => autoResume, getQuotaProbe: () => null, getSessionMetaStore: () => null,
     });
     const name = (x) => (x === P ? 'the pool P' : x === id.A ? 'A' : x === id.B ? 'B' : x == null ? 'nobody' : String(x));
-    return { am, eng, P, id, backend, sessions, name };
+    return { am, eng, P, id, backend, sessions, name, dataDir };
   };
 }
 const conv = (w, sid, extra = {}) => ({ backend: w.backend, mode: 'chat', host: null, _webuiId: sid, _accountId: w.P, pty: { write() { } }, name: sid, createdAt: Date.now(), ...extra });
 
 // ── THE SCENES: each a history written through the accounts' own writers (so the ledger records what they record) ──
 const SCENES = [
-  { key: 'H1', what: 'a hot Claude pool: the conversation\'s own link A, then moved to B', make: async (W) => { const w = W(); const sid = 'sess-diff-h1'; w.am.ensureSessionPoolLink(w.P, sid, w.id.A, { why: 'spawn' }); await tick(); w.am.ensureSessionPoolLink(w.P, sid, w.id.B, { why: 'auto-switch' }); return { w, s: conv(w, sid) }; }, W: () => world({ hot: true }) },
-  { key: 'H2', what: 'a COLD Claude pool, the same moves (its process reads the link: nothing is held)', make: async (W) => { const w = W(); const sid = 'sess-diff-h2'; w.am.ensureSessionPoolLink(w.P, sid, w.id.A, { why: 'spawn' }); await tick(); w.am.ensureSessionPoolLink(w.P, sid, w.id.B, { why: 'auto-switch' }); return { w, s: conv(w, sid) }; }, W: () => world({ hot: false }) },
-  { key: 'H3', what: 'a Claude conversation with no link of its own: the pool\'s default moved A → B', make: async (W) => { const w = W(); const sid = 'sess-diff-h3'; const s = conv(w, sid); await tick(); w.am.setPoolTarget(w.P, w.id.B); return { w, s }; }, W: () => world() },
-  { key: 'H4', what: 'a Claude conversation pinned to B while the default stays A', make: async (W) => { const w = W(); const sid = 'sess-diff-h4'; await tick(); w.am.ensureSessionPoolLink(w.P, sid, w.id.B, { why: 'pin' }); return { w, s: conv(w, sid) }; }, W: () => world() },
-  { key: 'H5', what: 'a Claude conversation moved twice, A → B → A', make: async (W) => { const w = W(); const sid = 'sess-diff-h5'; w.am.ensureSessionPoolLink(w.P, sid, w.id.A, { why: 'spawn' }); await tick(); w.am.ensureSessionPoolLink(w.P, sid, w.id.B, { why: 'auto-switch' }); await tick(); w.am.ensureSessionPoolLink(w.P, sid, w.id.A, { why: 'auto-switch' }); return { w, s: conv(w, sid) }; }, W: () => world() },
+  { key: 'H1', what: 'a hot Claude pool: the conversation\'s own link A, then moved to B', make: async (W) => { const w = W(); const sid = 'sess-diff-h1'; w.am.ensureSessionPoolLink(w.P, sid, w.id.A, { why: 'spawn' }); await tick(); w.am.ensureSessionPoolLink(w.P, sid, w.id.B, { why: 'auto-switch' }); return { w, s: conv(w, sid) }; }, W: (AMC) => world({ hot: true, AMC }) },
+  { key: 'H2', what: 'a COLD Claude pool, the same moves (its process reads the link: nothing is held)', make: async (W) => { const w = W(); const sid = 'sess-diff-h2'; w.am.ensureSessionPoolLink(w.P, sid, w.id.A, { why: 'spawn' }); await tick(); w.am.ensureSessionPoolLink(w.P, sid, w.id.B, { why: 'auto-switch' }); return { w, s: conv(w, sid) }; }, W: (AMC) => world({ hot: false, AMC }) },
+  { key: 'H3', what: 'a Claude conversation with no link of its own: the pool\'s default moved A → B', make: async (W) => { const w = W(); const sid = 'sess-diff-h3'; const s = conv(w, sid); await tick(); w.am.setPoolTarget(w.P, w.id.B); return { w, s }; }, W: (AMC) => world({ AMC }) },
+  { key: 'H4', what: 'a Claude conversation pinned to B while the default stays A', make: async (W) => { const w = W(); const sid = 'sess-diff-h4'; await tick(); w.am.ensureSessionPoolLink(w.P, sid, w.id.B, { why: 'pin' }); return { w, s: conv(w, sid) }; }, W: (AMC) => world({ AMC }) },
+  { key: 'H5', what: 'a Claude conversation moved twice, A → B → A', make: async (W) => { const w = W(); const sid = 'sess-diff-h5'; w.am.ensureSessionPoolLink(w.P, sid, w.id.A, { why: 'spawn' }); await tick(); w.am.ensureSessionPoolLink(w.P, sid, w.id.B, { why: 'auto-switch' }); await tick(); w.am.ensureSessionPoolLink(w.P, sid, w.id.A, { why: 'auto-switch' }); return { w, s: conv(w, sid) }; }, W: (AMC) => world({ AMC }) },
   { key: 'H6', what: 'a Claude conversation left UNPLACED: its link gone and the pool\'s mark set, the state a member removal leaves when no member of its provider can take it (the ledger is told nothing)', make: async (W) => {
     const w = W(); const sid = 'sess-diff-h6'; w.am.ensureSessionPoolLink(w.P, sid, w.id.A, { why: 'spawn' }); await tick();
     fs.unlinkSync(w.am.sessionPoolLinkPath(w.P, sid)); const rec = w.am._state.accounts.find((x) => x.id === w.P); w.am._markUnplaced(rec, sid, w.id.A, null); w.am._save();
-    return { w, s: conv(w, sid) }; }, W: () => world() },
-  { key: 'H7', what: 'a Codex pool (no per-conversation link): the process stamped on A at its spawn, then the default moved A → B', make: async (W) => { const w = W(); const sid = 'sess-diff-h7'; const s = conv(w, sid, { _heldPoolMember: w.id.A, _heldPoolOrigin: 'stamp' }); await tick(); w.am.setPoolTarget(w.P, w.id.B); return { w, s }; }, W: () => world({ backend: 'codex' }) },
-  { key: 'H8', what: 'a Codex pool, a process with no stamp started while A was the default, then the default moved A → B (the ledger names its start)', make: async (W) => { const w = W(); const sid = 'sess-diff-h8'; const s = conv(w, sid); await tick(); w.am.setPoolTarget(w.P, w.id.B); return { w, s }; }, W: () => world({ backend: 'codex' }) },
+    return { w, s: conv(w, sid) }; }, W: (AMC) => world({ AMC }) },
+  { key: 'H7', what: 'a Codex pool (no per-conversation link): the process stamped on A at its spawn and its held row written by the one writer (as ws-create does), then the default moved A → B', make: async (W) => { const w = W(); const sid = 'sess-diff-h7'; const s = conv(w, sid, { _heldPoolMember: w.id.A, _heldPoolOrigin: 'stamp' }); w.am.noteHeldStart(w.P, sid, w.id.A); await tick(); w.am.setPoolTarget(w.P, w.id.B); return { w, s }; }, W: (AMC) => world({ backend: 'codex', AMC }) },
+  { key: 'H8', what: 'a Codex pool, a process with no stamp started while A was the default, then the default moved A → B (the ledger names its start; the engine\'s memo writes its held row at the first answer)', make: async (W) => { const w = W(); const sid = 'sess-diff-h8'; const s = conv(w, sid); await tick(); w.am.setPoolTarget(w.P, w.id.B); return { w, s }; }, W: (AMC) => world({ backend: 'codex', AMC }) },
 ];
 
 // ── THE RESOLVERS: how each is asked for the member a conversation bills (RUN), or whose answer it carries (DERIVED) ──
@@ -140,7 +142,6 @@ ck('RUN authorizeSpend: server.js hands the guard\'s own authorize (its own text
 ck('HANDED delivery-wake: its payer names the account and no conversation (its own text)', wakeText.includes("return { _accountId: accountId, accountId, host: (meta && meta.host) || null, backend: backend || 'claude', webuiId: null, ended: true };"));
 
 // ── THE KNOWN DISAGREEMENTS (the reading of this commit): resolver|scene → what a person is charged or shown wrongly ──
-const RECORD_HOLD = 'the record names the pool\'s default B, but the process HOLDS A (its harness cannot switch a login while it runs) and bills A: here the resolver is right and the record is not — for a pool whose harness holds its login, the transition record (default rows only, no per-conversation row) cannot be the one answer until it carries the hold';
 const UNPLACED_ONE = 'the record still names A (its last own row: the removal writes no row for an UNPLACED conversation), while the conversation bills nobody';
 const OWED = {
   'sessionBillingMember|H6': `${UNPLACED_ONE}; this resolver says nobody — the record is the wrong side`,
@@ -155,18 +156,14 @@ const OWED = {
   'stoppedPlan|H6': `${UNPLACED_ONE}; carries fireIdentityFor's answer (the pool's own id): the bulk resume would count it under the pool's id`,
   'writeResetCredit|H6': `${UNPLACED_ONE}; carries creditIdentityFor's answer (the pool's own id)`,
 };
-for (const sc of ['H7', 'H8']) for (const r of ['sessionBillingMember', 'fireIdentityFor', 'creditIdentityFor', 'heldPoolMemberFor', 'liveQuotaKeyFor', 'poolMemberOfSessionFor', 'spendGuard.authorize', 'authorizeSpend', 'identityFor@src/server/spend-guard.js', 'authorizeSpendBatch', 'identityFor@src/server/auto-resume.js', 'stoppedPlan', 'writeResetCredit']) OWED[`${r}|${sc}`] = RECORD_HOLD;
+// H7 / H8 (a Codex process that holds its login) owe nothing since B-87fd (3) (B) (主开发 r6417 / r6418): the record carries the hold.
+const HELD_PARTS = ['sessionBillingMember', 'fireIdentityFor', 'creditIdentityFor', 'heldPoolMemberFor', 'liveQuotaKeyFor', 'poolMemberOfSessionFor', 'spendGuard.authorize', 'authorizeSpend', 'identityFor@src/server/spend-guard.js', 'authorizeSpendBatch', 'identityFor@src/server/auto-resume.js', 'stoppedPlan', 'writeResetCredit'];
 
 // ── THE MEASURE: every scene, every resolver, against the one answer ──
-async function measure(E = engX) {
+async function measure(E = engX, AMC = AccountManager) {
   const out = { one: {}, dflt: {}, ans: {}, rows: {} };
   for (const sc of SCENES) {
-    const { w, s } = await sc.make(() => sc.W()(E));
-    const now = Date.now();
-    const one = w.am.slotTransitions.slotAt(s._webuiId, now, { poolId: w.P });
-    const dflt = w.am.slotTransitions.slotAt(null, now, { poolId: w.P });
-    out.one[sc.key] = { id: one ? one.id : null, scope: one ? one.scope : null, name: w.name(one ? one.id : null) };
-    out.dflt[sc.key] = { id: dflt ? dflt.id : null, name: w.name(dflt ? dflt.id : null) };
+    const { w, s } = await sc.make(() => sc.W(AMC)(E));
     const ans = {};
     await quiet(async () => {
       for (const [n, f] of Object.entries(RUN)) { try { ans[n] = await f(w, s); } catch (e) { ans[n] = 'THREW ' + (e && e.message); } }
@@ -174,6 +171,12 @@ async function measure(E = engX) {
       for (const [n, f] of Object.entries(DEFAULT)) { try { ans['DEFAULT:' + n] = await f(w); } catch (e) { ans['DEFAULT:' + n] = 'THREW ' + (e && e.message); } }
       try { ans['HANDED:payer'] = (w.eng.fireIdentityFor({ _accountId: w.P, accountId: w.P, host: null, backend: w.backend, webuiId: null, ended: true }) || {}).key ?? null; } catch (e) { ans['HANDED:payer'] = 'THREW ' + (e && e.message); }
     });
+    await tick();   // the record at the instant the resolvers answered: the engine's memo writes a held row a turn after its first answer (r6418)
+    const now = Date.now();
+    const one = w.am.slotTransitions.slotAt(s._webuiId, now, { poolId: w.P });
+    const dflt = w.am.slotTransitions.slotAt(null, now, { poolId: w.P });
+    out.one[sc.key] = { id: one ? one.id : null, scope: one ? one.scope : null, name: w.name(one ? one.id : null), why: one ? one.why : null };
+    out.dflt[sc.key] = { id: dflt ? dflt.id : null, name: w.name(dflt ? dflt.id : null) };
     out.ans[sc.key] = { ans, name: w.name };
   }
   for (const r of ROWS) {
@@ -207,8 +210,8 @@ for (const p of [...owed].sort()) ck(`OWED ${p}: still parts (a cured row leaves
 for (const { r, k, per } of Object.values(OUT.rows)) if (k !== 'HANDED') { const agreeAll = Object.values(per).every((x) => x.v !== 'PARTS'); if (agreeAll) ck(`GUARD ${k} ${r.resolver} | ${r.file} | ${r.fn}: agrees with the ${k === 'DEFAULT' ? 'default' : 'one answer'} (or abstains by its rule) in every scene`, true); }
 const threw = Object.entries(OUT.ans).flatMap(([sc, { ans }]) => Object.entries(ans).filter(([, v]) => typeof v === 'string' && v.startsWith('THREW ')).map(([n, v]) => `${sc} ${n}: ${v}`));
 ck('no resolver threw in any scene', threw.length === 0, threw);
-ck('the scenes are what they say: H1/H2/H4/H5 a conversation row, H3/H7/H8 the default (no row of its own), H6 its last own row', ['H1', 'H2', 'H4', 'H5', 'H6'].every((k) => OUT.one[k].scope === 'session') && ['H3', 'H7', 'H8'].every((k) => OUT.one[k].scope === 'default'), OUT.one);
-ck('H7/H8: the record names B, the held process A (the held-aware resolver says so)', OUT.one.H7.name === 'B' && OUT.ans.H7.ans.heldPoolMemberFor === OUT.ans.H7.ans.sessionBillingMember && OUT.ans.H7.name(OUT.ans.H7.ans.sessionBillingMember) === 'A' && OUT.ans.H8.name(OUT.ans.H8.ans.sessionBillingMember) === 'A');
+ck('the scenes are what they say: H1/H2/H4/H5 a conversation row, H3 the default (no row of its own), H6 its last own row, H7/H8 the HELD row (held-start / held-ledger)', ['H1', 'H2', 'H4', 'H5', 'H6'].every((k) => OUT.one[k].scope === 'session') && OUT.one.H3.scope === 'default' && OUT.one.H7.scope === 'session' && OUT.one.H7.why === 'held-start' && OUT.one.H8.scope === 'session' && OUT.one.H8.why === 'held-ledger', OUT.one);
+ck('H7/H8: the record names A, the member the process holds — the held-aware resolver says the same (no resolver\'s answer moved: A, as before r6418)', OUT.one.H7.name === 'A' && OUT.one.H8.name === 'A' && OUT.ans.H7.ans.heldPoolMemberFor === OUT.ans.H7.ans.sessionBillingMember && OUT.ans.H7.name(OUT.ans.H7.ans.sessionBillingMember) === 'A' && OUT.ans.H8.name(OUT.ans.H8.ans.sessionBillingMember) === 'A');
 
 // RED CONTROL: the default for every conversation — the differential reads the partings OWED does not list
 { const SBM = '  let linkedId = null;\n  try { linkedId = accounts.poolCurrentFor(poolId, session?._webuiId || null) || null; } catch { }\n';
@@ -216,6 +219,76 @@ ck('H7/H8: the record names B, the held process A (the held-aware resolver says 
   const red = partsOf(await measure(mut)), extra = [...red].filter((p) => !owed.has(p));
   ck(`RED CONTROL: a sessionBillingMember that answers the pool's default for every conversation parts where a conversation has its own link — partings OWED does not list (${extra.slice(0, 6).join(', ')})`, extra.includes('sessionBillingMember|H1') && extra.includes('sessionBillingMember|H4') && extra.includes('fireIdentityFor|H4') && extra.includes('spendGuard.authorize|H4'), extra); }
 
-for (const r of copiesCensus(M.files, M.dir, REPO, { minCopies: 2, label: 'billing-slot-differential: ' })) ck(r.name, r.pass);
+// ── (B) THE RECORD CARRIES THE HOLD (B-87fd (3) (B), 主开发 r6417 / r6418): its red in the census, then its legs, each with its red ──
+console.log('(B) THE RECORD CARRIES THE HOLD (主开发 r6417 / r6418): the census\'s red, then the legs');
+const accText = fs.readFileSync(path.join(REPO, 'src/accounts.js'), 'utf8');
+const wsText = fs.readFileSync(path.join(REPO, 'src/ws-create.js'), 'utf8');
+const { LEDGER_HELD } = require(path.join(REPO, 'src/slot-transitions.js'));
+const amCopy = (from, to, what, tag) => waitEverySave(M.load('src/accounts.js', anchored(accText, from, to, what), tag).AccountManager);   // a copy's class is patched by its own call
+ck('(B) ws-create writes the held start\'s row by the one writer, a turn after the create, at the line the conversation takes its id (its own text)',
+  wsText.includes("if (session._heldPoolMember && session._accountId && accounts && typeof accounts.noteHeldStart === 'function') { const held = [session._accountId, id, session._heldPoolMember]; setImmediate(() => { try { accounts.noteHeldStart(...held); } catch { } }); }") && wsText.indexOf('          session._webuiId = id;\n') > 0 && wsText.indexOf('          session._webuiId = id;\n') < wsText.indexOf('accounts.noteHeldStart(...held)'));
+ck('(B) the engine\'s ledger memo writes held-ledger once, a turn after its first answer (its own text)', engText.includes("const heldRow = [pid, session._webuiId, r.id, { why: 'held-ledger', since: Number(session.createdAt) || 0 }];") && engText.includes('setImmediate(() => { try { accounts.noteHeldStart(...heldRow); } catch { } });'));
+{ const NHS = "  noteHeldStart(poolId, sessKey, memberId, { why = 'held-start', since = 0 } = {}) {\n    try {\n";
+  const AMnoWrite = amCopy(NHS, NHS.replace('    try {\n', '    return null;   // the old form: the record is told nothing\n    try {\n'), 'the held-start writer writes nothing', 'held-unwritten');
+  const back = [...partsOf(await measure(engX, AMnoWrite))].filter((p) => !owed.has(p));
+  ck(`RED CONTROL (B): an accounts copy whose held-start writer writes nothing — the Codex partings come back (H7 ${back.filter((p) => p.endsWith('|H7')).length}, H8 ${back.filter((p) => p.endsWith('|H8')).length} resolvers)`, HELD_PARTS.every((r) => back.includes(`${r}|H7`) && back.includes(`${r}|H8`)), back); }
+const AMany = amCopy('      if (!r || r.at < start) break;\n', '      if (!r) break;\n', 'the reader takes any held row', 'held-any-row');
+const AMrecWins = amCopy('    if (recId && (!stamp || stamp === recId)) return', '    if (recId) return', 'the record wins over the stamp', 'held-record-wins');
+const AMthrows = amCopy('    try { rows = this.slotTransitions.all(); } catch (e) { if (isLedgerHeld(e)) return null; return null; }', '    rows = this.slotTransitions.all();', 'a held-row read that throws', 'held-read-throws');
+const AMnoRead = amCopy("    const recId = session._heldPoolOrigin === 'no-start' ? null : this._heldRowOf(poolId, key, Number(session.createdAt) || 0);\n", '    const recId = null;   // the old form: the record is not read\n', 'the reader without the record', 'held-no-read');
+const cx = (AMC = AccountManager) => world({ backend: 'codex', AMC })(engX);
+{ // a restart's new process after an old row; the row carries ids only
+  const run = async (AMC) => { const w = cx(AMC), sid = 'sess-b-l1';
+    const row = w.am.noteHeldStart(w.P, sid, w.id.A); await tick();   // process 1 held A
+    w.am.setPoolTarget(w.P, w.id.B); await tick();                    // the default moved
+    const s2 = conv(w, sid); await tick();                            // process 2 of the same conversation, no stamp, started on B
+    return { row, w, got: w.name(w.am.poolMemberOfSession(w.P, s2).id) }; };
+  const now = await run(AccountManager), red = await run(AMany);
+  ck(`(B) the row carries the member's id and nothing of an account's name or address (${now.row ? Object.keys(now.row).join(',') : 'none'})`, !!now.row && Object.keys(now.row).sort().join(',') === 'at,from,poolId,sessionId,to,why' && now.row.to === now.w.id.A && now.row.why === 'held-start' && Object.values(now.row).every((v) => v === null || typeof v === 'number' || [now.w.id.A, now.w.id.B, now.w.P, 'sess-b-l1', 'held-start'].includes(v)), now.row);
+  ck(`(B) a restart's new process after an old held row: that row is not its process's (written before its start) — today's road names B, the default it started on (${now.got})`, now.got === 'B', now.got);
+  ck(`(B) RED: a reader that takes any held row of the conversation names A, the old process's member (${red.got})`, red.got === 'A', red.got); }
+{ // r6418 (d): two processes of one conversation started close together, the second on another member
+  const run = async (AMC) => { const w = cx(AMC), sid = 'sess-b-l2';
+    conv(w, sid, { _heldPoolMember: w.id.A, _heldPoolOrigin: 'stamp' }); await tick();                 // process 1, on A
+    const s2 = conv(w, sid, { _heldPoolMember: w.id.B, _heldPoolOrigin: 'stamp' }); await tick();      // process 2, close after it, on B
+    w.am.noteHeldStart(w.P, sid, w.id.B); await tick();
+    const agree = w.name(w.am.poolMemberOfSession(w.P, s2).id);
+    w.am.noteHeldStart(w.P, sid, w.id.A); await tick();                                                 // process 1's row lands LATE: after process 2's start
+    return { agree, late: w.name(w.am.poolMemberOfSession(w.P, s2).id) }; };
+  const now = await run(AccountManager), red = await run(AMrecWins);
+  ck(`(B) r6418 (d): two processes of one conversation close together, the second on B — the reader takes ITS process's row (${now.agree}); when the first process's row lands after the second's start, the record and the stamp DISAGREE and the STAMP wins (${now.late})`, now.agree === 'B' && now.late === 'B', now);
+  ck(`(B) RED: a reader where the record wins over the stamp names the late row's A (${red.late})`, red.late === 'A', red); }
+{ // an OLD record without the row
+  const w = cx(), s = conv(w, 'sess-b-l3', { _heldPoolMember: w.id.A, _heldPoolOrigin: 'stamp' }), s0 = conv(w, 'sess-b-l3b'); await tick();
+  w.am.setPoolTarget(w.P, w.id.B); await tick();
+  const a = w.am.poolMemberOfSession(w.P, s), b = w.am.poolMemberOfSession(w.P, s0);
+  ck(`(B) an OLD record without the row answers exactly as today: a stamped process its stamp (${w.name(a.id)}, ${a.origin}), one with no stamp the default its start saw (${w.name(b.id)}, ${b.origin})`, w.name(a.id) === 'A' && a.origin === 'stamp' && w.name(b.id) === 'A' && b.origin === 'ledger', { a, b }); }
+{ // a HELD ledger
+  const mk = (AMC) => { const w = cx(AMC), s = conv(w, 'sess-b-l4', { _heldPoolMember: w.id.A, _heldPoolOrigin: 'stamp' }); w.am.noteHeldStart(w.P, 'sess-b-l4', w.id.A); w.am.slotTransitions.all = () => { throw Object.assign(new Error('the ledger is held'), { code: LEDGER_HELD }); }; return { w, s }; };
+  const a = mk(AccountManager); let got = null, threw = null; try { got = a.w.name(a.w.am.poolMemberOfSession(a.w.P, a.s).id); } catch (e) { threw = (e && e.code) || String(e); }
+  ck(`(B) a HELD ledger: no row is read and the stamp answers, as before (${got}${threw ? ', threw ' + threw : ''})`, got === 'A' && !threw);
+  const b = mk(AMthrows); let threw2 = null; try { b.w.am.poolMemberOfSession(b.w.P, b.s); } catch (e) { threw2 = (e && e.code) || String(e); }
+  ck(`(B) RED: a held-row read that does not answer the hold throws (${threw2})`, threw2 === LEDGER_HELD, threw2); }
+{ // a HUB RESTART: a new manager over the same data
+  const run = async (AMC) => { const w = cx(), sid = 'sess-b-l5', sidP = 'sess-b-l5p';
+    const s = conv(w, sid, { _heldPoolMember: w.id.A, _heldPoolOrigin: 'stamp' }); w.am.noteHeldStart(w.P, sid, w.id.A);
+    const p = conv(w, sidP, { _heldPoolMember: w.id.B, _heldPoolOrigin: 'stamp' }); w.am.noteHeldStart(w.P, sidP, w.id.B);   // a PINNED start on B; the default is A
+    await tick();
+    const am2 = new AMC({ dataDir: w.dataDir });
+    const lost = { ...p, _heldPoolMember: null, _heldPoolOrigin: null }, nostart = { ...p, _heldPoolMember: null, _heldPoolOrigin: 'no-start', createdAt: Date.now() };
+    return { back: w.name(am2.poolMemberOfSession(w.P, { ...s }).id), lost: w.name(am2.poolMemberOfSession(w.P, lost).id), nostart: am2.poolMemberOfSession(w.P, nostart).origin }; };
+  const now = await run(AccountManager), red = await run(AMnoRead);
+  ck(`(B) a HUB RESTART (a new manager over the same data): a restored process reads its held row (${now.back}); a pinned start restored WITHOUT its stamp is named by its row (${now.lost}) — the one reply that changes: today's road named the default its start saw`, now.back === 'A' && now.lost === 'B', now);
+  ck(`(B) a restored conversation whose start was never recorded reads no row: today's answer (${now.nostart})`, now.nostart === 'unknown', now);
+  ck(`(B) RED: the reader without the record names the default for that pinned start (${red.lost}), the member its process does not hold`, red.lost === 'A', red); }
+{ // r6418 (b): a write that fails changes no judgement and is said once by its code
+  const w = cx(), s = conv(w, 'sess-b-l6', { _heldPoolMember: w.id.A, _heldPoolOrigin: 'stamp' });
+  const live = path.join(w.dataDir, 'slot-transitions.jsonl'); fs.rmSync(live, { force: true }); fs.mkdirSync(live);   // the live file cannot take an append (a folder in its place)
+  const warns = [], ow = console.warn; console.warn = (...a) => warns.push(a.join(' '));
+  let r1, r2, bill; try { r1 = w.am.noteHeldStart(w.P, 'sess-b-l6', w.id.A); r2 = w.am.noteHeldStart(w.P, 'sess-b-l6b', w.id.A); bill = w.name((w.eng.sessionBillingMember(s, w.P) || {}).id); } finally { console.warn = ow; }
+  const said = warns.filter((l) => /a held start's row was not written/.test(l));
+  ck(`(B) r6418 (b): a held row that cannot be written changes no judgement — nothing written (${r1}, ${r2}), the stamp answers (${bill}), said ONCE in the journal by its code (${said.length}: ${String(said[0] || '').slice(0, 120)})`, r1 === null && r2 === null && bill === 'A' && said.length === 1 && /\([A-Z]{2,}\)/.test(said[0] || ''), { said, warns: warns.slice(0, 4) }); }
+
+for (const r of copiesCensus(M.files, M.dir, REPO, { minCopies: 7, label: 'billing-slot-differential: ' })) ck(r.name, r.pass);
 console.log(`\n${fail ? 'FAILED' : 'ALL PASS'} (${pass}${fail ? `, ${fail} failed` : ''})`);
 process.exit(fail ? 1 : 0);
