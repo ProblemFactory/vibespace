@@ -243,6 +243,7 @@ console.log('§1 PURE: the sieve\'s strip, the window noun, the mode arithmetic,
   e2.takeover({ handle: 'da-one', viewerId: 'v1' });
   e2.detach('da-one', f1);
   ok(e2.inputStateFor('da-one').input === 'agent' && events.at(-1).kind === 'handback' && events.at(-1).cause === 'detach', 'detaching a taken-over window hands back first (detach — a state change, never a delivery)');
+  await e2.auditWritten();   // B-574d U1: the verbs' audit lines are queued for the store writer — landed before the read
   const audit = fs.readFileSync(e2.auditFile, 'utf8').trim().split('\n').map((l) => JSON.parse(l));
   ok(audit.every((l) => l.origin === 'vibespace'), `every audit line carries origin:'vibespace' (${audit.length} lines)`);
   ok(audit.some((l) => l.verb === 'takeover' && l.by === 'user' && l.viewer === 'v1') && audit.some((l) => l.verb === 'handback' && l.by === 'user' && l.cause === 'idle') && audit.some((l) => l.verb === 'attach' && l.orphanedFrom === 's1') && audit.some((l) => l.verb === 'lease-dropped'), 'the audit names takeover (viewer), handback (cause), the orphaned attach and the dropped lease');
@@ -444,7 +445,7 @@ async function laneE() {
   const textOf = (nodes, re) => (nodes.find((n) => re.test(String(n.text != null ? n.text : '')) || re.test(String(n.name || ''))) || null);
   /** The calculator's display, digits only (GNOME Calculator groups thousands: "77,551"). */
   const displayHas = (nodes, digits) => nodes.some((n) => String(n.text != null ? n.text : '').replace(/[^0-9]/g, '') === digits && /\d/.test(String(n.text || '')));
-  const audit = () => fs.readFileSync(path.join(dataDir, 'window-audit.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+  const audit = async () => { await engine.auditWritten(); return fs.readFileSync(path.join(dataDir, 'window-audit.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l)); };   // B-574d U1: the verbs' audit lines are queued for the store writer — landed before the read
   try {
     // ── the calculator on the xpra rung, launched by the USER (no share) ──
     const calc = await launch({ appId: 'vs-calc', dpr: 2, uiScale: 1 });
@@ -496,7 +497,7 @@ async function laneE() {
     let sj = null; try { sj = JSON.parse(s1.out); } catch { }
     const btn1 = sj && sj.nodes.find((n) => /button/.test(n.role) && n.name === '1');
     ok(s1.code === 0 && sj && sj.nodes.length > 50 && btn1 && btn1.actions && btn1.actions.length, `tree: \`snapshot\` answers the calculator's tree with refs (${sj && sj.nodes.length} nodes; button "1" = ${btn1 && btn1.ref})`);
-    ok(audit().some((l) => l.verb === 'mode-changed' && l.from === 'pixels' && l.to === 'tree' && l.by === 'user' && l.handle === C), 'the switch took effect at the holder\'s NEXT verb — audited mode-changed pixels → tree');
+    ok((await audit()).some((l) => l.verb === 'mode-changed' && l.from === 'pixels' && l.to === 'tree' && l.by === 'user' && l.handle === C), 'the switch took effect at the holder\'s NEXT verb — audited mode-changed pixels → tree');
     // ── xterm: a Task Group joined later; auto resolves to pixels ──
     const xt = await launch({ appId: 'vs-xterm', dpr: 1, uiScale: 1 });
     ok(xt.ready, 'the user launches xterm (its shell is `cat > file`, the injection witness)');
@@ -522,7 +523,7 @@ async function laneE() {
     ok(cross.code === 1 && /\[not_attached\]/.test(cross.err), 'D6: beta acting on alpha\'s window is refused [not_attached] — one holder per window');
     // ── revoke mid-lease: alpha loses the calculator at once ──
     ok((await api('DELETE', `/api/desktop/apps/${C}/reach`, { principal: { kind: 'session', id: 'claude:conv-a' } })).status === 200, 'the user REVOKES alpha while it holds the calculator');
-    ok(!engine.leaseOf(C) && audit().some((l) => l.verb === 'lease-dropped' && l.handle === C && l.by === 'user' && /revoked/.test(l.why)), 'the lease is gone at once (audited by:user)');
+    ok(!engine.leaseOf(C) && (await audit()).some((l) => l.verb === 'lease-dropped' && l.handle === C && l.by === 'user' && /revoked/.test(l.why)), 'the lease is gone at once (audited by:user)');
     const afterRv = await cli('vsst_aaaa', 'snapshot', C);
     ok(afterRv.code === 1 && /\[not_exposed\]/.test(afterRv.err), 'alpha\'s next verb: [not_exposed]');
     // ── the opener exception ──
@@ -839,6 +840,7 @@ async function section3() {
       ok(snapAfter.code === 0 && JSON.parse(snapAfter.out).nodes.length > 5, 'after the restart the CLI snapshots without re-attaching (the persisted lease)');
       const at2b = await cli('vsst_bbbb', 'attach', handle);
       ok(at2b.code === 1 && /window_leased/.test(at2b.err), 'and the second session is still refused');
+      await engine2.auditWritten();
       const audit = fs.readFileSync(engine2.auditFile, 'utf8').trim().split('\n').map((l) => JSON.parse(l));
       ok(audit.some((l) => l.verb === 'takeover' && l.by === 'user' && l.viewer === 'wl-user1' && l.origin === 'vibespace') && audit.some((l) => l.verb === 'handback' && l.cause === 'explicit' && l.origin === 'vibespace') && audit.some((l) => l.verb === 'click' && l.by === 'node' && l.node && l.node.action) && !audit.some((l) => 'text' in l), 'the audit carries the takeover (viewer) and handback (cause) lines with origin, the node click with its action, and never typed text');
       engine2.shutdown();

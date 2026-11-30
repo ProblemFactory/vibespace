@@ -23,14 +23,13 @@
  *   · THE STRIP: hooks.factsOf(streamKey) answers the page's long poll — the holder's name, agent | user | rebinding, the agent's
  *     last point (the window draws it as the agent's pointer); every change nudges that poll
  */
-const fs = require('fs');
-const path = require('path');
 const DH = require('../desktop-handover.js');
 const DA = require('../device-acts.js'); // int315: the act's `by` = the agent holding the lease (lane device-act-audit)
 const SM = require('../stream-model.js'); // STREAM_LIMITS.handoverEventsMax — the daemon's cap on one desktop-input op (fix r2)
 const R = require('../window-reach.js');
 const { addressableId } = require('../claude-lock-capture.js');
 const { capsOf } = require('../backend-caps.js');
+const WA = require('./window-audit.js'); // B-574d U1 (主开发 r6673): the windows' audit through the one appender (the same file, the same journal)
 
 const AUDIT_FILE = 'window-audit.jsonl'; // the windows' audit file (src/server/window-targets-engine.js AUDIT_FILE)
 const ORIGIN = 'machine';
@@ -45,9 +44,10 @@ function create({ dataDir, activeSessions, log = console, now = Date.now, tickMs
   const notices = new Map(); // streamKey → { end, at, name } (the page hears why it ended)
   let webrtc = null;
 
+  const auditJournal = WA.windowAudit({ dataDir, log: (m) => log.warn?.(m) });   // B-574d U1: queued before the step answers, appended off the loop
   function audit(line) {
-    if (!dataDir) return;
-    try { fs.appendFileSync(path.join(dataDir, AUDIT_FILE), JSON.stringify({ at: now(), origin: ORIGIN, ...line }) + '\n'); }
+    if (!auditJournal) return;
+    try { auditJournal.append(JSON.stringify({ at: now(), origin: ORIGIN, ...line }) + '\n'); }
     catch (e) { log.warn?.(`[handover] audit line not written: ${e.message}`); }
   }
   const nudge = (key) => { try { webrtc?.nudge?.(key); } catch { /* the page polls again */ } };
@@ -296,7 +296,8 @@ function create({ dataDir, activeSessions, log = console, now = Date.now, tickMs
   timer?.unref?.();
   function shutdown() { if (timer) clearInterval(timer); }
 
-  return { hooks, setWebrtc: (wr) => { webrtc = wr || null; }, give, pause, resume, revoke, stateOf, rowsFor, screenshot, act, attach, detach, snapshot, watch, tick, shutdown, isMachineHandle: DH.isMachineHandle, ORIGIN };
+  return { hooks, setWebrtc: (wr) => { webrtc = wr || null; }, give, pause, resume, revoke, stateOf, rowsFor, screenshot, act, attach, detach, snapshot, watch, tick, shutdown, isMachineHandle: DH.isMachineHandle, ORIGIN,
+    auditWritten: () => (auditJournal ? auditJournal.whenWritten() : Promise.resolve(true)) };   // B-574d U1: the queued audit lines on disk now (a suite's read; the hub's stop flushes them)
 }
 
 module.exports = { create, AUDIT_FILE, ORIGIN, TICK_MS };

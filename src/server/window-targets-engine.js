@@ -139,6 +139,7 @@ const SR = require('../store-read.js');          // B-f276 slice window-targets 
 const HOLD = require('../store-read-hold.js');   // …and their holds
 const PIN = require('../desktop-pin'); // lane e2b (§E2.2): who may pin a window's pixel size (PURE)
 const DBA = require('../desktop-browser-app'); // lane e2c (§E2.3): which browser families' accessibility switch is measured
+const WA = require('./window-audit.js'); // B-574d U1 (主开发 r6673): the windows' audit through the one appender (the store writer's thread)
 // verify r6 (lane channel-withdraw, 2026-09-27): THE ONE PREDICATE behind "which key does this live session answer to" —
 // a pending fork carries its PARENT's conversation id, so R.sessionKeyOf spelled the PARENT's key for it: a window
 // shared with the fork was granted to the parent (it answered to `claude:<parent>`), and the fork lost the grant the
@@ -373,9 +374,11 @@ function create({ keeper, dataDir, env, activeSessions, log = console, now = Dat
   const sessionLive = (sessionId) => sessionsMap().has(sessionId);
   const sessionName = (sessionId) => { const s = sessionsMap().get(sessionId); return s ? (s.name || s.webuiName || null) : null; };
 
-  // ── the audit line ──
+  // ── the audit line ── B-574d U1 (主开发 r6673): QUEUED, in order, before the verb answers — appended by the store writer's
+  // thread (src/server/window-audit.js: what a hard kill can lose, the ordinary stop's flush); never fails the verb
+  const auditJournal = WA.windowAudit({ dataDir, log: (m) => log.warn?.(m) });
   function audit(line) {
-    try { fs.appendFileSync(path.join(dataDir, AUDIT_FILE), JSON.stringify({ at: now(), origin: ORIGIN, ...line }) + '\n'); }
+    try { auditJournal.append(JSON.stringify({ at: now(), origin: ORIGIN, ...line }) + '\n'); }
     catch (e) { log.warn?.(`[window] audit line not written: ${e.message}`); }
   }
 
@@ -1811,8 +1814,8 @@ function create({ keeper, dataDir, env, activeSessions, log = console, now = Dat
   }
 
   /** The screenshot's re-check: a verb that lost its window while grabbing deletes the image before it refuses. */
-  function heldOrUnlink(rec, facts, file) {
-    try { return stillHeld(rec, facts, 'screenshot'); } catch (e) { try { fs.unlinkSync(file); } catch { /* not written */ } throw e; }
+  async function heldOrUnlink(rec, facts, file) {   // B-574d U1: the image removed off the loop (the road is async)
+    try { return stillHeld(rec, facts, 'screenshot'); } catch (e) { await fs.promises.unlink(file).catch(() => { /* not written */ }); throw e; }
   }
   // ── screenshot (the pixel road's read) ──
   async function screenshot(handle0, facts) {
@@ -1823,7 +1826,7 @@ function create({ keeper, dataDir, env, activeSessions, log = console, now = Dat
     gateMode(rec, lease, 'screenshot', false, who); // always allowed — notes a mode change for the audit
     const xenv = xenvOf(rec);
     const dir = path.join(dataDir, SHOT_DIR);
-    fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+    await fs.promises.mkdir(dir, { recursive: true, mode: 0o700 });   // B-574d U1: the shots' folder made off the loop
     const out = path.join(dir, `${rec.id}-${now()}-${process.pid}.png`);
     // lane E (D7): the app's OWN windows composed by root position — never the root (on the xpra rung the root is
     // composited offscreen and grabs black), never AT-SPI bounds (logical px on GTK4, DIP on Chrome)
@@ -1836,7 +1839,7 @@ function create({ keeper, dataDir, env, activeSessions, log = console, now = Dat
       // the image is answered as blank — a blank image is SAID (`blank`), never passed off as the window
       if (r.ok && r.lit === 0) { await sleep(600); const again = await wt.windowShot({ xenv, out, plan, ...helperOpts() }); if (again.ok) r = again; }
       if (!r.ok) { audit({ ...who, verb: 'screenshot', by: 'pixels', ok: false, code: r.code }); throw namedError(r.code, r.why, { helper: true }); }
-      heldOrUnlink(rec, facts, out); // lane E verify: a revoke during the grab ⇒ the image is deleted, never handed over
+      await heldOrUnlink(rec, facts, out); // lane E verify: a revoke during the grab ⇒ the image is deleted, never handed over
       const unshown = Array.isArray(plan.unshown) ? plan.unshown : [];
       audit({ ...who, verb: 'screenshot', by: 'pixels', ok: true, w: r.w, h: r.h, windows: plan.members.length, lit: r.lit, ...(unshown.length ? { unshown: unshown.length } : {}) });
       return { handle: rec.id, file: out, w: r.w, h: r.h, x: plan.origin.x, y: plan.origin.y, originX: plan.origin.x, originY: plan.origin.y, coords: 'window', scale: Number(rec.scale) || 1, windows: plan.members.length, blank: r.lit === 0, bytes: r.bytes, cropped: true, ...(plan.subject ? { subject: plan.subject } : {}), ...(unshown.length ? { unshown, note: UN.unshownText(unshown, rec.id, { handles: ownsItsDisplay(rec) }) } : {}) };
@@ -1846,7 +1849,7 @@ function create({ keeper, dataDir, env, activeSessions, log = console, now = Dat
     if (lease.refs) for (const e of lease.refs.values()) if ((e.role === 'frame' || e.role === 'window') && e.bounds && e.bounds.w > 0) { bounds = e.bounds; break; }
     const r = await wt.screenshotDisplay({ xenv, out, bounds, ...helperOpts() });
     if (!r.ok) { audit({ ...who, verb: 'screenshot', by: 'pixels', ok: false, code: r.code }); throw namedError(r.code, r.why, { helper: true }); }
-    heldOrUnlink(rec, facts, out);
+    await heldOrUnlink(rec, facts, out);
     audit({ ...who, verb: 'screenshot', by: 'pixels', ok: true, w: r.w, h: r.h });
     return { handle: rec.id, file: out, w: r.w, h: r.h, x: r.x, y: r.y, originX: r.x, originY: r.y, coords: 'display', scale: Number(rec.scale) || 1, bytes: r.bytes, cropped: !!bounds };
   }
@@ -1869,13 +1872,13 @@ function create({ keeper, dataDir, env, activeSessions, log = console, now = Dat
     const v = DESK.captureVerdict({ sessionType: uenv.XDG_SESSION_TYPE || (uenv.WAYLAND_DISPLAY ? 'wayland' : 'x11'), xWindow, ffmpeg: b.ffmpeg || null, portal, display });
     if (!v.ok) { audit({ ...who, ok: false, code: v.code }); throw namedError(v.code, v.why, { class: 'desktop' }); }
     const dir = path.join(dataDir, SHOT_DIR);
-    fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+    await fs.promises.mkdir(dir, { recursive: true, mode: 0o700 });   // B-574d U1: the shots' folder made off the loop
     const out = path.join(dir, `${rec.id}-${now()}-${process.pid}.png`);
     const r = await execP(b.ffmpeg, ['-loglevel', 'error', '-y', '-f', 'x11grab', '-window_id', String(parseInt(xWindow, 10)), '-i', display, '-frames:v', '1', out], { env: uenv, timeout: 10000 });
     if (r.err || !fs.existsSync(out)) { audit({ ...who, ok: false, code: 'screenshot_failed' }); throw namedError('screenshot_failed', `x11grab of window ${xWindow} on ${display} failed: ${(r.stderr || (r.err && r.err.message) || 'no file').trim().split('\n').pop()}`, { class: 'desktop' }); }
     let w = null, h = null;
     if (b.xdotool) { const g = await execP(b.xdotool, ['getwindowgeometry', '--shell', xWindow], { env: uenv, timeout: 5000 }); const mw = /WIDTH=(\d+)/.exec(g.stdout), mh = /HEIGHT=(\d+)/.exec(g.stdout); if (mw) w = Number(mw[1]); if (mh) h = Number(mh[1]); }
-    heldOrUnlink(rec, facts, out); // the user's switch going off / their pause during the grab wins (the same re-check)
+    await heldOrUnlink(rec, facts, out); // the user's switch going off / their pause during the grab wins (the same re-check)
     audit({ ...who, ok: true, w, h, via: 'x11grab' });
     return { handle: rec.id, file: out, w, h, x: 0, y: 0, bytes: fs.statSync(out).size, cropped: true, origin: 'desktop', via: 'x11grab', windowId: xWindow };
   }
@@ -2125,7 +2128,7 @@ function create({ keeper, dataDir, env, activeSessions, log = console, now = Dat
     // lane E: reach + the share mode (the user's side)
     reachOf, reachViews, grantReach, revokeReach, setReachOnly, setReachExcept, setShareMode, shareAtLaunch, endHold, addressable, modeInfo, reachFile, resolvePrincipal, shareAct, [Symbol.for('vibespace:window targets:handed')]: (which) => HANDED.get(which === 'lease' ? leaseFile : reachFile), storesLanded: () => storesLandedNow([leaseFile, reachFile]),   // 5/8 (+ follow 1, suites only — a Symbol key: a file's record, the writer's states staged on it)
     takeover, handback, noteUserInput, inputPolicy, leaseInput, viewerLeft, sweepIdleTakeovers, onInput, setViewerProbe, inputStateFor, inputSummaryFor, takeoverIdleMs, leaseOf,
-    leases: () => allViews(), auditFile: path.join(dataDir, AUDIT_FILE), leaseFile, ORIGIN, storesReadable,
+    leases: () => allViews(), auditFile: path.join(dataDir, AUDIT_FILE), auditWritten: () => auditJournal.whenWritten(), leaseFile, ORIGIN, storesReadable,
     // P10: the other class
     desktopEnabled, enforceConsent, dropDesktopLeases, liveDesktop: (h) => liveDesktop(h, { trustPid: leases.has(String(h || '')) }), desktopLeases: () => allViews().filter((v) => v.origin === 'desktop'), DESKTOP_SETTING: DESK.SETTING_KEY };
 }

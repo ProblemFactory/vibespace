@@ -141,6 +141,7 @@ const ENGINE = require(path.join(REPO, ENGINE_REL));
   ok(rows.length === 1 && rows[0].by === 'self-open' && /w-A|aaaaaaaa/.test(String(rows[0].principal.id)), 'the opener grant: ONE reach row, by self-open, the opener\'s own key', rows);
   const bc = W.sent.filter((m) => m.type === 'desktop-app-opened');
   ok(bc.length === 1 && bc[0].sessionId === 'w-A' && bc[0].appId === 'da-1' && bc[0].origin === 'agent-browser' && Object.keys(bc[0]).sort().join() === 'appId,origin,sessionId,type', 'the broadcast desktop-app-opened {sessionId, appId, origin} — nothing else rides it', bc);
+  await W.engine.auditWritten();   // B-574d U1: the verbs' audit lines are queued for the store writer — landed before the read
   const audit = fs.readFileSync(path.join(W.dir, 'data', ENGINE.AUDIT_FILE), 'utf8').trim().split('\n').map((l) => JSON.parse(l)).filter((l) => l.verb === 'open' && l.ok);
   ok(audit.length === 1 && audit[0].origin === 'agent-browser' && audit[0].backend === 'desktop-app' && audit[0].handle === 'da-1' && audit[0].reach === 'self-open', 'the audit row (this rung\'s action trace): origin agent-browser, backend desktop-app, self-open', audit);
   ok(humanRefused && /--backend desktop-app/.test(human.message), '`vibespace-window open chromium` stays browser_is_human — and its words point at the new door', human && human.message);
@@ -628,6 +629,7 @@ console.log('⑨ B-4be3: the subtree read, the whole-text read, the hidden-text 
     fs.writeFileSync(path.join(dir, 'text-go'), '1');
     const during = await slow;
     W.engine.handback?.({ handle: r0.handle, viewerId: 'viewer-b4be3' });
+    await W.engine.auditWritten();
     const audit = fs.readFileSync(path.join(W.dir, 'data', ENGINE.AUDIT_FILE), 'utf8');
     // r2 (a small): `auto` resolved to PIXELS (the whole window's tree closed) while the lease still holds refs ⇒ --under refused too
     fs.writeFileSync(path.join(dir, 'closed-tree'), '1');

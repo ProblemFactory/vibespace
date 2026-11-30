@@ -501,6 +501,7 @@ console.log('CONTROLS (patched copies)');
     const sh = await EP.screenshot('da-pop', fP);
     ok(sh.windows === 1 && Array.isArray(sh.unshown) && sh.unshown.length === 1 && sh.unshown[0].id === 2 && sh.unshown[0].why === 'outside' && typeof sh.note === 'string' && sh.note.includes('«Sign in – Google Accounts» 500x600 at -600,-400'),
       'the engine\'s screenshot NAMES the popup its image leaves out (unshown + the words) — the image itself unchanged (1 window, the origin the main\'s)', { windows: sh.windows, unshown: sh.unshown, note: sh.note });
+    await EP.auditWritten();   // B-574d U1: the verbs' audit lines are queued for the store writer — landed before the read
     ok(/"verb":"screenshot"[^\n]*"unshown":1/.test(fs.readFileSync(EP.auditFile, 'utf8')), 'audited: the screenshot\'s unshown count');
     // UNIT 2 (r772): the window's OWN handle is the call's subject — its image, its origin, its --at; CONTROL the app's own handle
     const sub = await EP.screenshot('da-pop.w2', fP);
@@ -604,6 +605,7 @@ console.log('CONTROLS (patched copies)');
       ok(none(S.B), 'M3 shape (B): after an aim INTO the popup (its own handle) a key on the main handle sends no window and says nothing — the aim stands', S.B);
       const named = (x) => !!x && !x.code && x.windows.length === 1 && x.windows[0] == null && !!x.note && x.note.includes('`da-pop.w2`') && x.note.includes('«Sign in – Google Accounts»') && /^when this was sent, the keyboard was in /.test(x.note) && x.keyboard && x.keyboard.handle === 'da-pop.w2';
       ok(named(S.C) && named(S.Ct), 'M3 shape (C): the popup OUTSIDE the image holds the keyboard after a click aimed at the main (the box\'s scene) — NOTHING forced (no window sent), and the reply SAYS where the keyboard was, by its title and its own handle, with the two ways on; a key and a text alike', { C: S.C, Ct: S.Ct });
+      await EP.auditWritten();
       const audS = fs.readFileSync(EP.auditFile, 'utf8').trim().split('\n').map((l) => { try { return JSON.parse(l); } catch { return {}; } });
       ok(audS.some((l) => l.verb === 'key' && l.by === 'inject' && l.keyboardIn === 'da-pop.w2') && audS.some((l) => l.verb === 'type' && l.by === 'inject' && l.keyboardIn === 'da-pop.w2'), 'M3 shape (C): the audit names the handle where the keyboard was (keyboardIn)');
       ok(none(S.one) && S.one.calls === 0, 'M3 shape (1): an app with ONE window a person sees (Chrome\'s 15×15 helper aside) — no look made, no extra call', S.one);
@@ -732,6 +734,7 @@ console.log('CONTROLS (patched copies)');
     let fo = null; try { await EP.screenshot('da-pop.w7', fP); } catch (e) { fo = e; }
     ok(!!(fo && fo.code === 'window_gone' && /da-pop\.w7 is gone/.test(fo.message)), 'a window id this app\'s display does not hold (another app\'s, a closed one) is refused window_gone naming THAT handle', fo && [fo.code, fo.message]);
     ok(UN.titleOf({ title: 'Sign\u0007in\u001b[31m\u0085x' }) === 'Sign in [31m x' && UN.titleOf({ cls: 'chromium' }) === 'chromium', 'ONE title helper: every control character (C0, DEL, C1) a space, the class when there is no title', UN.titleOf({ title: 'Sign\u0007in\u001b[31m\u0085x' }));
+    await EP.auditWritten();
     const auditRows = fs.readFileSync(EP.auditFile, 'utf8').split('\n').filter((l) => l.includes('"verb":"key"') && l.includes('"subject":"da-pop.w2"'));
     ok(auditRows.length >= 1, 'the audit row of a call on a chosen window carries its subject (da-pop.w2)', fs.readFileSync(EP.auditFile, 'utf8').split('\n').filter((l) => l.includes('"verb":"key"')).slice(-3));
     // ── r946: THE TABLE, NOT A LIST — every verb the CLI has × every record kind × the subject's state. Each cell is «acted on
@@ -769,10 +772,12 @@ console.log('CONTROLS (patched copies)');
         tableUnreadable = state === 'unreadable';
         if (state === 'launching') recK.state = 'launching';
         const lastOf = { click: clicksP[clicksP.length - 1], key: keysP[keysP.length - 1], type: typedP[typedP.length - 1], scroll: scrollsP[scrollsP.length - 1], screenshot: shotsP[shotsP.length - 1] };
+        await E.auditWritten();
         const before = { inj: clicksP.length + keysP.length + typedP.length + scrollsP.length + shotsP.length, audit: fs.readFileSync(E.auditFile, 'utf8').length };
         let res = null, err = null; try { res = await CALL[verb](E, h); } catch (e) { err = e; }
         tableUnreadable = false; recK.state = 'ready';
         const after = clicksP.length + keysP.length + typedP.length + scrollsP.length + shotsP.length;
+        await E.auditWritten();
         const rows = fs.readFileSync(E.auditFile, 'utf8').slice(before.audit).split('\n').filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean);
         // the door's order (r989): the lease, the record kind, the verb's kind, the record's state, the window (its plan OK)
         const sharedKind = kind === 'desktop' || kind === 'shared';

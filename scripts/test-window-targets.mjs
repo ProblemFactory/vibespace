@@ -808,6 +808,7 @@ console.log('§4 the engine over a fake keeper + the routes');
     ok(shot.file && fs.existsSync(shot.file) && shot.cropped === true && shot.w > 0, 'engine.screenshot writes a PNG of the frame (cropped to the last snapshot\'s frame)');
     try { fs.unlinkSync(shot.file); } catch { }
     // the audit stream
+    await engine.auditWritten();   // B-574d U1: the verbs' audit lines are queued for the store writer — landed before the read
     const lines = fs.readFileSync(engine.auditFile, 'utf8').trim().split('\n').map((l) => JSON.parse(l));
     const clickLine = lines.find((l) => l.verb === 'click' && l.by === 'node' && l.ok);
     const typeLine = lines.find((l) => l.verb === 'type' && l.ok);
@@ -1079,8 +1080,8 @@ console.log('§4 the engine over a fake keeper + the routes');
     ok(rv.revoked.changed && rv.revoked.leaseDropped === true && !e5.leaseOf('da-e1') && rv.rows.length === 1 && rv.rows[0].principal.kind === 'group', 'REVOKE while it holds the lease: its row goes, its lease goes AT ONCE (the group row stays — only its own row)');
     const afterRevoke = await err(() => e5.act('da-e1', b, { verb: 'key', chord: 'Return' }));
     ok(afterRevoke && afterRevoke.code === 'not_exposed', 'the holder\'s next verb: not_exposed');
-    const aud5 = () => fs.readFileSync(e5.auditFile, 'utf8').trim().split('\n').map((l) => JSON.parse(l));
-    ok(aud5().some((l) => l.verb === 'lease-dropped' && l.by === 'user' && /revoked/.test(l.why)) && aud5().some((l) => l.verb === 'reach-revoke' && l.by === 'user'), 'the audit names the revoke and the dropped lease (by:user)');
+    const aud5 = async () => { await e5.auditWritten(); return fs.readFileSync(e5.auditFile, 'utf8').trim().split('\n').map((l) => JSON.parse(l)); };
+    ok((await aud5()).some((l) => l.verb === 'lease-dropped' && l.by === 'user' && /revoked/.test(l.why)) && (await aud5()).some((l) => l.verb === 'reach-revoke' && l.by === 'user'), 'the audit names the revoke and the dropped lease (by:user)');
     // lane grants-unify — «除了»: the window shared with the group, one member LEFT OUT while it holds the lease
     {
       groupsOfMap.s2 = ['task-ops'];
@@ -1115,7 +1116,7 @@ console.log('§4 the engine over a fake keeper + the routes');
     ok(snapPx.code === 'mode_pixels' && snapPx.message === RE.PIXELS_SENTENCE && refPx.code === 'mode_pixels' && typePx.code === 'mode_pixels', 'a PIXEL share refuses snapshot / click @ref / type @ref by the owner\'s sentence — before any helper call');
     const keyPx = await err(() => e5.act('da-e1', a, { verb: 'key', chord: 'Return' }));
     ok(keyPx === null || keyPx.code !== 'mode_pixels', `…while the pixel verbs pass the mode gate (key: ${keyPx ? keyPx.code : 'ok'})`);
-    ok(aud5().some((l) => l.verb === 'mode-changed' && l.from === 'auto' && l.to === 'pixels' && l.by === 'user' && l.sessionId === 's1'), 'the switch took effect at the holder\'s NEXT verb, audited mode-changed auto → pixels (by:user)');
+    ok((await aud5()).some((l) => l.verb === 'mode-changed' && l.from === 'auto' && l.to === 'pixels' && l.by === 'user' && l.sessionId === 's1'), 'the switch took effect at the holder\'s NEXT verb, audited mode-changed auto → pixels (by:user)');
     e5.setShareMode('da-e1', 'auto');
     const am = await e5.attachWithMode('da-e2', b);
     const e2resolved = am.mode.resolved;
@@ -1176,7 +1177,7 @@ console.log('§4 the engine over a fake keeper + the routes');
     records.set('da-rel1', { ...records.get('da-rel1'), state: 'exited', replacedBy: 'da-rel2' });
     records.set('da-rel2', mk('da-rel2', { label: 'Relaunched', startedAt: 2 }));
     const carried = e5.reachOf('da-rel2');
-    ok(carried && carried.mode === 'pixels' && carried.rows.length === 1 && carried.rows[0].principal.id === 'conv-a' && aud5().some((l) => l.verb === 'reach-carried' && l.from === 'da-rel1' && l.handle === 'da-rel2'), 'a relaunched window KEEPS its share: the record follows `replacedBy` to the successor (mode and rows), audited reach-carried');
+    ok(carried && carried.mode === 'pixels' && carried.rows.length === 1 && carried.rows[0].principal.id === 'conv-a' && (await aud5()).some((l) => l.verb === 'reach-carried' && l.from === 'da-rel1' && l.handle === 'da-rel2'), 'a relaunched window KEEPS its share: the record follows `replacedBy` to the successor (mode and rows), audited reach-carried');
     records.set('da-rel3', mk('da-rel3', { label: 'Gone' })); e5.grantReach('da-rel3', { kind: 'session', id: 's1' }); records.set('da-rel3', { ...records.get('da-rel3'), state: 'exited' });
     const rc = e5.reconcile({ graceMs: 60000 });
     e5.storesLanded();   // B-574d browser-stores: the pruned share on disk before the file is read
@@ -1312,11 +1313,13 @@ console.log('§4 the engine over a fake keeper + the routes');
         try { answered = await leg.run(E); } catch (e) { code = e.code || null; did = e.did || null; threw = e; }
         const out = { code, answered, did, acts: [...acts], killed: [...killed], ms: Date.now() - t0, fired: !!(trigger && trigger.fired), shotsBefore, shotsAfter: shotsIn(E), threw: threw && !threw.code ? String(threw.message || threw) : null };
         trigger = null;
+        await E.auditWritten();   // B-574d U1: the leg's audit lines landed before its want reads them (lastAudit)
         return { ...out, pass: out.fired && !!leg.want(out, E) };
       }
       // the REAL engine: every leg green
       const Er = enginesOf(ENGINE, 'real');
       for (const leg of LEGS) { const o = await runLeg(Er, leg); ok(o.pass, leg.name, { code: o.code, acts: o.acts, killed: o.killed, did: o.did, ms: o.ms, fired: o.fired, shots: [o.shotsBefore, o.shotsAfter], threw: o.threw }); }
+      await Er.plain.auditWritten();
       const aud = fs.readFileSync(Er.plain.auditFile, 'utf8').trim().split('\n').map((l) => JSON.parse(l));
       ok(aud.filter((l) => l.code === 'not_exposed' && l.by === 'reach').length >= 8, 'every stopped verb is audited by:reach not_exposed');
       ok(aud.some((l) => l.cancelled === true && l.partial === true && l.by === 'inject' && l.code === 'window_paused') && aud.some((l) => l.cancelled === true && l.partial === true && l.code === 'not_exposed'), 'L5: a cancelled injection is audited by:inject {cancelled, partial} with the refusal that stopped it');
@@ -1329,12 +1332,14 @@ console.log('§4 the engine over a fake keeper + the routes');
       // L4 (r2): the Task Group store THROWS while a group row holds the window — the verb is refused BY NAME, the lease is KEPT
       const l4 = async (E) => {
         await prep(E, { mode: 'tree', via: 'group' });
+        await E.auditWritten();
         const from = fs.readFileSync(E.auditFile, 'utf8').trim().split('\n').length; // judge only this leg's audit lines
         groupsThrow = true;
         let code = null; try { await E.snapshot('da-race', fD); } catch (e) { code = e.code; }
         const kept = !!E.leaseOf('da-race');
         E.grantReach('da-race', { kind: 'session', id: 'codex:someone-else' });
         const rv = E.revokeReach('da-race', { kind: 'session', id: 'codex:someone-else' });
+        await E.auditWritten();
         const a = fs.readFileSync(E.auditFile, 'utf8').trim().split('\n').slice(from).map((l) => JSON.parse(l));
         groupsThrow = false;
         return { code, kept, keptAfterRevoke: !!E.leaseOf('da-race') && rv.revoked.leaseDropped === false, byStore: a.some((l) => l.code === 'reach_unreadable' && l.by === 'store'), byUser: a.some((l) => l.verb === 'lease-dropped' && l.by === 'user' && /revoked/.test(l.why)) };
@@ -1359,13 +1364,13 @@ console.log('§4 the engine over a fake keeper + the routes');
       // UNDECIDED, never "unmatched" (the r2 fold counted the very group the store could not read as nobody's)
       const f5 = async (E) => {
         await prep(E, { mode: 'tree' });
-        const launchOf = () => fs.readFileSync(E.auditFile, 'utf8').trim().split('\n').map((l) => JSON.parse(l)).filter((l) => l.verb === 'reach-launch').pop();
+        const launchOf = async () => (await E.auditWritten(), fs.readFileSync(E.auditFile, 'utf8').trim().split('\n').map((l) => JSON.parse(l)).filter((l) => l.verb === 'reach-launch').pop());
         const share = { principals: [PG, { kind: 'session', id: 'claude:conv-ended', name: 'gone' }], mode: 'auto' };
         groupsThrow = true;
         let view = null; try { view = E.shareAtLaunch('da-race', share); } finally { groupsThrow = false; }
-        const during = launchOf();
+        const during = await launchOf();
         E.shareAtLaunch('da-race', share);
-        const clear = launchOf();
+        const clear = await launchOf();
         const gRow = view && view.rows.find((r) => r.principal.kind === 'group');
         return { during: { unmatched: during.unmatched, undecided: during.undecided }, clear: { unmatched: clear.unmatched, undecided: clear.undecided }, groupRowUndecided: !!(gRow && gRow.undecided) };
       };
@@ -1529,7 +1534,7 @@ console.log('§4 the engine over a fake keeper + the routes');
     e5.grantReach('da-e3', { kind: 'session', id: 's2' });
     e5.attach('da-e3', b);
     const ended = await rq.request({ handle: 'da-e3', sessionId: 's1', endHold: true });
-    ok(ended.endedHold === true && !e5.leaseOf('da-e3') && aud5().some((l) => l.verb === 'lease-dropped' && l.handle === 'da-e3' && /asked alpha to take control/.test(l.why)), 'endHold: the other agent\'s hold ENDS (by:user, audited "the user asked alpha to take control") so the asked agent can attach');
+    ok(ended.endedHold === true && !e5.leaseOf('da-e3') && (await aud5()).some((l) => l.verb === 'lease-dropped' && l.handle === 'da-e3' && /asked alpha to take control/.test(l.why)), 'endHold: the other agent\'s hold ENDS (by:user, audited "the user asked alpha to take control") so the asked agent can attach');
     // THE HUMAN ROUTES (src/routes/desktop-apps.js)
     const DROUTES = require('../src/routes/desktop-apps.js');
     records.set('da-remote', mk('da-remote', { label: 'On the box', hostId: 'box', hostLabel: 'Box' }));
@@ -1562,10 +1567,10 @@ console.log('§4 the engine over a fake keeper + the routes');
     const lnch = await hapi('POST', '/api/desktop/apps', { appId: 'gedit', share: { principals: [{ kind: 'session', id: 'codex:conv-b', name: 'beta' }], mode: 'tree' } });
     if (lnch.status !== 200 || !lnch.j.reach) console.log('    launch answered', lnch.status, JSON.stringify(lnch.j).slice(0, 400));
     ok(lnch.status === 200 && lnch.j.id === 'da-launched' && !('share' in hubLaunches[0].body) && lnch.j.reach && lnch.j.reach.mode === 'tree' && lnch.j.reach.rows.some((r) => r.principal.id === 'conv-b'), 'D2 before launch: the launch\'s share is stripped from the keeper\'s body and applied to the NEW window (mode tree, beta by its key)');
-    const launchAud = () => aud5().filter((l) => l.verb === 'reach-launch').pop();
-    ok(launchAud() && launchAud().unmatched === 0, 'r2 (M2): the launch\'s audit counts the rows nobody answers to now — 0 for a live agent');
+    const launchAud = async () => (await aud5()).filter((l) => l.verb === 'reach-launch').pop();
+    ok((await launchAud()) && (await launchAud()).unmatched === 0, 'r2 (M2): the launch\'s audit counts the rows nobody answers to now — 0 for a live agent');
     const lnchGone = await hapi('POST', '/api/desktop/apps', { appId: 'gedit', share: { principals: [{ kind: 'session', id: 'claude:conv-ended', name: 'gone' }, { kind: 'group', id: 'task-deleted', name: 'Old group' }], mode: 'pixels' } });
-    ok(lnchGone.status === 200 && launchAud().unmatched === 2 && launchAud().principals === 2, `…and ${launchAud() && launchAud().unmatched} for a remembered session that ended + a Task Group nobody is in (the rows are still written — the launcher said so in words)`);
+    ok(lnchGone.status === 200 && (await launchAud()).unmatched === 2 && (await launchAud()).principals === 2, `…and ${(await launchAud()) && (await launchAud()).unmatched} for a remembered session that ended + a Task Group nobody is in (the rows are still written — the launcher said so in words)`);
     const lr = await hapi('POST', '/api/desktop/apps', { appId: 'gedit', host: 'box', share: { principals: [{ kind: 'session', id: 's2' }] } });
     ok(lr.status === 400 && lr.j.code === 'share_local_only' && hubLaunches.length === 2, 'a share on a launch to a PAIRED machine ⇒ 400 share_local_only BEFORE anything starts');
     ok((await hapi('POST', '/api/desktop/apps', { appId: 'gedit', share: { principals: [{ kind: 'nope' }] } })).j.code === 'bad_principal' && hubLaunches.length === 2, 'a bad share ⇒ 400 bad_principal before the launch');
@@ -1783,6 +1788,7 @@ console.log('§DLG an app\'s dialog is part of its window — the plan, the snap
     ok(typed.join() === '@e15', 'type WITHOUT a ref under the dialog lands in the dialog\'s field (@e15) — never JASP\'s focused `document web` (node_not_editable before)', typed);
     await EX.act('da-dlg', fX, { verb: 'key', chord: 'Escape' });
     ok(keys.length === 1 && keys[0].window === 19 && keys[0].focus.x === 62 + 320 && keys[0].focus.y === 240, 'key: X focus to the DIALOG\'s window (windowOfNode) and the pointer inside it — not the main window under it', keys);
+    await EX.auditWritten();
     const audit = fs.readFileSync(EX.auditFile, 'utf8');
     ok(/"verb":"show-window"[^\n]*"ok":true/.test(audit) && /"verb":"key"[^\n]*"focusedBy":"window"/.test(audit), 'audited: show-window (by window) and the key focusedBy:window', audit.split('\n').filter((l) => /show-window|"key"/.test(l)));
   } catch (e) { fail++; console.error('  ✗ §DLG engine threw:', e.stack || e.message); }

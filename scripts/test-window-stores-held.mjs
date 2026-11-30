@@ -195,6 +195,7 @@ console.log('§1b (主开发 r4813) A PERSON\'s REVOKE WHILE THE LEASES ARE HELD
     const w = heldLife(Mod, dir, LEASES); w.pr.restore();
     const rv = tryOf(() => w.engine.revokeReach('da-one', { kind: 'session', id: 'w-A', name: 'agent A' }));
     const lifted = await HOLD.readAgainOf(LEASES);
+    await w.engine.auditWritten();   // B-574d U1: the verbs' audit lines are queued for the store writer — landed before the read
     const out = { rv: rv.v ? rv.v.revoked : rv, lifted, lease: tryOf(() => w.engine.leaseOf('da-one')).v, gate: w.engine.inputPolicy('da-one', 'v-person'),
       disk: Object.keys(JSON.parse(bytesOf(dir, LEASES) || '{}').leases || {}), lists: w.sent.filter((m) => m.type === 'window-leases-updated').map((m) => m.leases.map((l) => l.handle).join(',')),
       audit: (bytesOf(dir, 'window-audit.jsonl') || '').split('\n').filter(Boolean).map((x) => { try { return JSON.parse(x); } catch { return {}; } }) };
@@ -221,6 +222,7 @@ console.log('§1b (主开发 r4813) A PERSON\'s REVOKE WHILE THE LEASES ARE HELD
     const dir = mk(); firstLife(dir);
     const w = heldLife(Mod, dir, LEASES, { grants: gs }); w.pr.restore();
     const lifted = await HOLD.readAgainOf(LEASES);
+    await w.engine.auditWritten();   // B-574d U1: the verbs' audit lines are queued for the store writer — landed before the read
     const out = { lifted, readable: gs.health().readable, lease: tryOf(() => w.engine.leaseOf('da-one')).v, disk: Object.keys(JSON.parse(bytesOf(dir, LEASES) || '{}').leases || {}),
       dropped: (bytesOf(dir, 'window-audit.jsonl') || '').split('\n').filter((x) => x.includes('"lease-dropped"')).length };
     w.engine.shutdown();

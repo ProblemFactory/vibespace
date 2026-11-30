@@ -258,6 +258,7 @@ console.log('§3 THE ENGINE over a fake keeper + a fake helper + the routes, and
   t = engine.handback({ handle: H, viewerId: null, cause: 'explicit' });
   ok(t.ok && (await caught(() => engine.act(H, A, { verb: 'click', ref: '@e3' }))).ok, 'resume ⇒ the agent\'s verbs run again');
   // the audit
+  await engine.auditWritten();   // B-574d U1: the verbs' audit lines are queued for the store writer — landed before the read
   const audit = fs.readFileSync(engine.auditFile, 'utf8').trim().split('\n').map((x) => JSON.parse(x)).filter((x) => x.handle === H);
   ok(audit.length >= 8 && audit.every((x) => x.origin === 'desktop') && ['attach', 'snapshot', 'click', 'type', 'key', 'click-at', 'takeover', 'handback'].every((v) => audit.some((x) => x.verb === v)), `every audit line of the class carries origin:desktop (${audit.length} lines: ${[...new Set(audit.map((x) => x.verb))].join(', ')})`);
   ok(!audit.some((x) => JSON.stringify(x).includes('alice')), 'typed text is never in the audit');
@@ -304,6 +305,7 @@ console.log('§3 THE ENGINE over a fake keeper + a fake helper + the routes, and
   settings[DESK.SETTING_KEY] = false;
   r = await caught(() => engine2.snapshot(H, A));
   ok(!r.ok && r.code === 'desktop_consent_off' && !engine2.leases().some((v) => v.handle === H), 'the switch OFF: the next verb is desktop_consent_off AND the lease is gone');
+  await engine2.auditWritten();
   const audit2 = fs.readFileSync(engine2.auditFile, 'utf8').trim().split('\n').map((x) => JSON.parse(x));
   ok(audit2.some((x) => x.handle === H && x.verb === 'lease-dropped' && x.by === 'consent' && x.origin === 'desktop'), 'the drop is audited by:consent with the class');
   q = await j('GET', '/api/window/desktop');

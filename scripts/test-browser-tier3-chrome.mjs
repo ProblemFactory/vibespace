@@ -173,6 +173,7 @@ async function main() {
   // the argv is STILL clean after everything (nothing we did re-launched or re-flagged the browser)
   const after = readArgv(busPid);
   ok(after.join(' ') === cmdline.join(' ') && !after.some((a) => AUTOMATION_FLAGS.some((f) => a.startsWith(f))), 'the same process, the same argv, still no automation flag — the site saw an ordinary browser throughout');
+  await engine.auditWritten();   // B-574d U1: the verbs' audit lines are queued for the store writer — landed before the read
   const audit = fs.readFileSync(engine.auditFile, 'utf8').trim().split('\n').map((x) => JSON.parse(x));
   ok(audit.length >= 4 && audit.every((x) => x.origin === 'desktop'), `every audit line carries origin:desktop (${audit.length})`);
   engine.shutdown();

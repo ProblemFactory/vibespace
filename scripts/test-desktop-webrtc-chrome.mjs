@@ -970,6 +970,7 @@ console.log('⑭ THE HAND-OVER (lane desktop-handover): the strip gives the stre
   ok(again.ok && asAgent.code === 'human_only' && ho.stateOf('win-a') !== null, '⑭ handed again over the route; the agent\'s own token on the owner\'s revoke ⇒ human_only (the lease stays)');
   await p.close();
   await sleep(500);
+  await ho.auditWritten();   // B-574d U1: the verbs' audit lines are queued for the store writer — landed before the read
   const ends = fs.readFileSync(path.join(hoDir, 'window-audit.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l)).filter((l) => l.verb === 'lease-end').map((l) => l.cause);
   ok(ho.stateOf('win-a') === null && JSON.stringify(ends) === JSON.stringify(['revoked', 'window_closed']), '⑭ the window\'s × ends it (window_closed) — the audit\'s lease ends: revoked, window_closed', ends);
   ho.shutdown(); hoHub.shutdown();

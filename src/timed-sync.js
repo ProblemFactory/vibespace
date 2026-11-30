@@ -86,6 +86,7 @@ const STORES = Object.freeze({
   'vnc.write': row('write', 'vnc', 'src/vnc.js', ['_record']),   // B-574d «doors-small-state» (lane nl-mounts, 主开发 r4867 / r4874): the Desktop's display record, through the store writer on every road (nothing written when only its time changed)
   'device-audit.write': row('write', 'device-audit', 'src/device-audit.js', ['askDevice']),   // B-48a4: the device-act ring's appends, through the store writer (THE ONE APPENDER)
   'exit-audit.write': row('write', 'exit-audit', 'src/exit-proxy.js', ['_auditJournal']),   // B-48a4: the exit ring's appends, through the store writer (THE ONE APPENDER)
+  'window-audit.write': row('write', 'window-audit', 'src/server/window-audit.js', ['askWindowAudit']),   // B-574d U1 (lane bl-windows, 主开发 r6673): the windows' audit (both engines' lines), through the store writer (THE ONE APPENDER, no ring)
   // channel-store-off-loop (commit 1): the field-named doors through the store writer (it records each write's time here)
   'channels-adapters.write': row('write', 'channels/adapters', 'src/channel-store.js', ['adaptersUpdate']),
   'channels-outbox.write': row('write', 'channels/outbox', 'src/channel-store.js', ['outboxUpdate']),

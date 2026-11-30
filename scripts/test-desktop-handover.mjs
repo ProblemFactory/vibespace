@@ -221,7 +221,7 @@ const addStream = (key, sid, extra = {}) => streams.set(key, { key, hostId: 'pc1
 const eng = ENG.create({ dataDir, activeSessions: sessions, tickMs: 0, holderGraceMs: 0, log: { log() { }, warn() { } } });
 eng.setWebrtc(wr);
 const A = factsOf('vsst_alpha'), B = factsOf('vsst_beta');
-const auditLines = () => fs.readFileSync(path.join(dataDir, 'window-audit.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+const auditLines = async () => { await eng.auditWritten(); return fs.readFileSync(path.join(dataDir, 'window-audit.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l)); };   // B-574d U1: the verbs' audit lines are queued for the store writer — landed before the read
 
 console.log('⑥ the engine');
 {
@@ -312,7 +312,7 @@ console.log('⑥ the engine');
   ok(d.ended === 'agent_done' && eng.stateOf('pc1') === null, 'the holder\'s detach hands it back (agent_done)');
   ok(typeof eng.give === 'function' && !('transfer' in eng) && !Object.keys(eng).some((k) => /give.*agent|handTo/i.test(k)), 'no agent-side verb passes a lease on (give is the owner route\'s only)');
   // the audit
-  const lines = auditLines();
+  const lines = await auditLines();
   const verbs = lines.filter((l) => l.origin === 'machine').map((l) => l.verb);
   ok(lines.every((l) => l.origin === 'machine') && ['lease-give', 'screenshot', 'click', 'key', 'type', 'scroll', 'lease-pause', 'lease-resume', 'lease-rebind', 'lease-end'].every((v) => verbs.includes(v)), 'the audit: a line per verb and per lease change, origin machine', verbs);
   const click = lines.find((l) => l.verb === 'click' && l.ok);
@@ -558,12 +558,12 @@ console.log('⑩ fix r2 — the owner\'s input PREEMPTS the agent\'s (verify r1 
   const c1 = await caught(() => eng.act('md-pcX', A, { verb: 'type', text: 'Ab'.repeat(200), keys: true }));
   const sent2 = ch400[0].length + ch400[1].length;
   ok(ch400.length >= 3 && xcalls.length === 2 && c1.code === 'window_paused' && c1.did.partial && c1.did.sent === sent2 && c1.did.of === recs400.length && c1.did.charsTyped === DH.charsTyped(recs400, sent2) && /records went in/.test(c1.message), `a pause landing during chunk 2 ⇒ chunk 3 is never sent (the lease re-asked between chunks); window_paused says ${c1.did && c1.did.sent} of ${recs400.length} records / ${c1.did && c1.did.charsTyped} characters`, { calls: xcalls, c1 });
-  ok(auditLines().some((l) => l.verb === 'type' && l.handle === 'md-pcX' && l.ok === false && l.code === 'window_paused' && l.sent === sent2 && l.events === recs400.length), 'its audit line: ok false, window_paused, sent of events');
+  ok((await auditLines()).some((l) => l.verb === 'type' && l.handle === 'md-pcX' && l.ok === false && l.code === 'window_paused' && l.sent === sent2 && l.events === recs400.length), 'its audit line: ok false, window_paused, sent of events');
   eng.resume('pcX');
   xcalls.length = 0;
   xanswer = (sid, evs) => ({ ok: false, n: 3, refused: [], display: 'D1', partial: true, cancelled: 'owner_input', sent: 3, of: evs.length });
   const c2 = await caught(() => eng.act('md-pcX', A, { verb: 'type', text: 'hello', keys: true }));
-  ok(c2.code === 'window_paused' && c2.did.cancelled === 'owner_input' && c2.did.sent === 3 && c2.did.of === 10 && c2.did.released && c2.did.released.ok === true && eng.stateOf('pcX').input === 'user' && auditLines().some((l) => l.verb === 'lease-pause' && l.handle === 'md-pcX' && l.by === 'machine' && l.cause === 'owner_input'), 'the machine\'s `cancelled: owner_input` ⇒ the lease pauses here too (audited by: machine — the page\'s /pause may still be on its way), window_paused with sent / of / released', c2);
+  ok(c2.code === 'window_paused' && c2.did.cancelled === 'owner_input' && c2.did.sent === 3 && c2.did.of === 10 && c2.did.released && c2.did.released.ok === true && eng.stateOf('pcX').input === 'user' && (await auditLines()).some((l) => l.verb === 'lease-pause' && l.handle === 'md-pcX' && l.by === 'machine' && l.cause === 'owner_input'), 'the machine\'s `cancelled: owner_input` ⇒ the lease pauses here too (audited by: machine — the page\'s /pause may still be on its way), window_paused with sent / of / released', c2);
   eng.resume('pcX');
   xanswer = null;
   ok((await caught(() => eng.act('md-pcX', A, { verb: 'type', text: 'hi' }))).ok.did.clipboard === undefined, 'no put-back from the machine ⇒ no clipboard word in did');
@@ -571,7 +571,7 @@ console.log('⑩ fix r2 — the owner\'s input PREEMPTS the agent\'s (verify r1 
   ok((await caught(() => eng.act('md-pcX', A, { verb: 'type', text: 'hi' }))).ok.did.clipboard === 'restoring', 'the machine\'s put-back ⇒ did.clipboard restoring (the CLI says the clipboard comes back)');
   xanswer = () => ({ ok: false, code: 'not_found', error: 'that stream session ended' });
   const nf = await req('POST', '/api/agent/window/act', { handle: 'md-pcX', verb: 'key', chord: 'a' }, asA);
-  ok(nf.status === 404 && nf.body.code === 'not_found' && eng.stateOf('pcX') === null && auditLines().some((l) => l.verb === 'lease-end' && l.handle === 'md-pcX' && l.cause === 'daemon_gone' && l.by === 'machine'), 'the daemon\'s not_found (its session gone — it restarted) ⇒ HTTP 404 by name, and the lease ENDS daemon_gone (audited)', nf);
+  ok(nf.status === 404 && nf.body.code === 'not_found' && eng.stateOf('pcX') === null && (await auditLines()).some((l) => l.verb === 'lease-end' && l.handle === 'md-pcX' && l.cause === 'daemon_gone' && l.by === 'machine'), 'the daemon\'s not_found (its session gone — it restarted) ⇒ HTTP 404 by name, and the lease ENDS daemon_gone (audited)', nf);
   xanswer = null;
   await eng.give({ hostId: 'pcX', streamKey: 'stX', principal: 'agent:cid-1' });
   xgrab = () => ({ ok: false, code: 'not_found', error: 'that stream session ended' });
@@ -600,6 +600,7 @@ console.log('⑩ fix r2 — the owner\'s input PREEMPTS the agent\'s (verify r1 
   await engS.give({ hostId: 'pcS', streamKey: stS.key, principal: 'agent:cid-1' });
   DA.setup({ handover: engS, webrtc: wrS });
   DA.shutdownStreams();
+  await engS.auditWritten();
   const shutLines = fs.readFileSync(path.join(dataS, 'window-audit.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
   ok(stS.take && engS.stateOf('pcS') === null && shutLines.some((l) => l.verb === 'lease-end' && l.handle === 'md-pcS' && l.by === 'hub' && l.cause === 'stream_ended'), 'desktop-apps shutdownStreams() ⇒ the stream module\'s shutdown ⇒ a lease-end line (by: hub) written before it returns', shutLines.map((l) => [l.verb, l.by, l.cause]));
   const wiring = fs.readFileSync(path.join(REPO, 'src/server/window-live-wiring.js'), 'utf8'), serverJs = fs.readFileSync(path.join(REPO, 'server.js'), 'utf8');
