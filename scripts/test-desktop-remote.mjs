@@ -402,6 +402,9 @@ console.log('§8 the link dies MID-OP, and a long run past its deadline (C2 veri
    *  (the socket closes ⇒ mux.onDead). → { e, ms, pendingBefore } */
   const midOp = async (dmX, ask) => {
     await dmX.connect();
+    // lane lg-providers (主开发 r6359): a fresh link asks the machine's command-sandbox fact at link-up (src/agentd/client.js
+    // probeSandbox) — let that ask SETTLE first, so the cut below holds this op's request alone (the count the legs read)
+    await Promise.race([typeof dmX.probeSandbox === 'function' ? dmX.probeSandbox() : null, sleep(3000)]);
     const pid = daemonPid(home3);
     process.kill(pid, 'SIGSTOP');
     const t = Date.now();
