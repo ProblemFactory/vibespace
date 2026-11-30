@@ -16,8 +16,8 @@
 //      process's file taken. The asks meanwhile read the file, as the release did.
 //   ④ A RESTARTED WRAPPER's FIRST SEND — the pty's birth drops the old process's copy in the same turn: the next ask is judged on the
 //      new process's file. RED: a copy kept across the birth answers the OLD process's caps.
-//   ⑤ A ROAD WITH NO LOCAL WRAPPER (a paired device's session): no local file ever names a live local wrapper — the bound expires,
-//      said by name, and each ask reads the file as the release did; never a held «no side file» (r6428).
+//   ⑤ THE BOUND's SAFETY NET (r6444: every chat road's wrapper runs on this hub — no road is known without one): a file that never
+//      names a live local wrapper expires the bound, said by name, and each ask reads the file as the release did; never a held «no side file».
 //   ⑥ THE END: the session's files removed ⇒ its copy dropped. THE BOUND: a side file that never names a live process ⇒ said by
 //      name, and each ask reads the file, as the release did.
 //   ⑦ THE WIRING: setupSessionPty primes for a chat session before its consumer (ws-create's spawns name a NEW wrapper); the claude
@@ -31,9 +31,13 @@
 //      after the boot write, after the proof) the held answer equals the release's for every caller kind, and through the REAL callers
 //      (the paste over 1 MB, the hand-over, the steer press). RED: the tip's «remote» shortcut holds «no side file» for good.
 //   ⑪ THE CENSUS of every caps write in every wrapper script: the one after a start is proveState's, followed by its publication.
-//   ⑫ THE BOOT's RE-ADOPTION (a new local wrapper, its predecessor's file on disk): never the dead predecessor's (RED: the tip's take).
+//   ⑫ THE RULE A RE-ADOPTION STANDS ON (r6444: it mints a NEW id, so no predecessor's file stands at its path): a dead process's file at
+//      a new wrapper's birth is never taken (RED: the second form's shortcut takes it).
 //   ⑬ THE RENEWAL THROUGH THE REAL CLAUDE CONSUMER: a queue_changed line fed to its stream renews the copy (RED: no call in it).
 //   ⑭ THE BIRTHS: every setupSessionPty call by reading — the ones that START a wrapper carry the new-wrapper mark.
+//   ⑮ A FIRST WRITE LATER THAN THE BOUND (r6444 (2a)): the prime gave up; the wrapper's own verbs record primes it again (RED: none).
+//   ⑯ A HEAL DURING A NEW WRAPPER's PRIME (r6444 (3)): the re-attach keeps the refusal of the previous process (RED: it drops it).
+//   (r6444 (4)) each ask its OWN copy, the caps object too — in ① (RED: a shared caps object).
 import './scratch.mjs';   // FIRST (§113): the re-home before any of this suite's code
 import fs from 'node:fs';
 import os from 'node:os';
@@ -94,8 +98,14 @@ console.log('— ① THE STEADY STATE: a delivery\'s loop over N sessions answer
   const rel = syncIn(() => fresh.map((id) => WF.wrapperCaps(BUF, id, null)));
   const reads = rel.calls.filter((c) => c.fn === 'readFileSync' && /w-release-\d+\.json$/.test(c.file)).length;
   ok(reads === N && rel.calls.length >= 2 * N, `RED — the release (no copy held): ${reads} synchronous reads of ${N} side files on the loop, ${rel.calls.length} synchronous calls in all (each read behind its resolver's existence check)`);
-  const mutated = WF.wrapperCaps(BUF, ids[1], null); mutated.queueVerbs.push('x'); mutated.inputQueue = 'changed';
-  ok(same(WF.wrapperCaps(BUF, ids[1], null), releaseAnswer(ids[1])), 'a caller that changes the answer it got changes nobody else\'s (each ask gets its own copy of the held caps)');
+  const mutated = WF.wrapperCaps(BUF, ids[1], null); mutated.queueVerbs.push('x'); mutated.inputQueue = 'changed'; mutated.caps.queueVerbs.push('y'); mutated.caps.frameFile = 'changed';
+  ok(same(WF.wrapperCaps(BUF, ids[1], null), releaseAnswer(ids[1])), 'a caller that changes the answer it got — its fields, its verbs, the caps object inside it (r6444 (4)) — changes nobody else\'s: each ask its own copy');
+  { const M = mutantCopies('caps-held-shared', REPO);
+    const MW = M.load('src/server/wrapper-files.js', anchored(read('src/server/wrapper-files.js'), 'caps: c.caps == null ? c.caps : structuredClone(c.caps) });', '});', 'the caps clone'), 'shared-caps');
+    const idm = 'w-shared'; side(idm, liveWrapper(), CAPS_B);
+    await alive(MW.primeWrapperCaps(BUF, idm, null, { procDir: PROC, everyMs: 20, boundMs: 2000, log: () => { } }));
+    const a1 = MW.wrapperCaps(BUF, idm, null); a1.caps.frameFile = 'changed';
+    ok(MW.wrapperCaps(BUF, idm, null).caps.frameFile === 'changed', 'RED — the caps object shared between asks (the taken tip\'s copy): one caller\'s change reaches the next ask'); }
 }
 
 console.log('— ② THE GAP: an ask before the copy lands reads the file once, as the release did');
@@ -161,7 +171,7 @@ console.log('— ④ A RESTARTED WRAPPER\'s FIRST SEND is judged on the new proc
   ok(stale.inputQueue === false && !same(stale, releaseAnswer(id2)), 'RED — a copy kept across the birth: the first send is judged on the OLD process\'s caps (no queue) though the running wrapper serves one');
 }
 
-console.log('— ⑤ A ROAD WITH NO LOCAL WRAPPER (a paired device\'s session: its side file on its own machine): never a held «no side file»');
+console.log('— ⑤ THE BOUND\'s SAFETY NET (r6444: every chat road\'s wrapper runs on this hub): a file that never names a live local wrapper');
 {
   const id = 'w-device', sock = null;   // no socket path: the suite never walks the box's own /proc (the release's walk finds nothing either)
   const said = [];
@@ -169,7 +179,7 @@ console.log('— ⑤ A ROAD WITH NO LOCAL WRAPPER (a paired device\'s session: i
   const asks = syncIn(() => [1, 2].map(() => WF.wrapperCaps(BUF, id, sock)));
   const rel = WF.wrapperCaps(BUF, id, sock, { procDir: PROC });
   ok(got === null && said.some((l) => l.includes(`[caps] ${id}: its wrapper's caps were not held within 120 ms (no side file)`)) && asks.r.every((c) => same(c, rel)) && asks.calls.some((c) => c.file.endsWith(id + '.json')),
-    'no local file ever names a live local wrapper: the bound expires, said by name, and each ask reads the file as the release did (the same answer, never a held «no side file»)');
+    'the safety net — a file that never names a live local wrapper (no chat road is known to have none): the bound expires, said by name, and each ask reads the file as the release did (the same answer, never a held «no side file»)');
 }
 
 console.log('— ⑥ THE END and THE BOUND');
@@ -346,22 +356,22 @@ console.log('— ⑪ THE CENSUS: every caps write in every wrapper script');
     'the census by reading: every caps write in the four wrapper scripts is at its start but ONE — chat-wrapper\'s proveState, which writes the side file and THEN publishes queue_changed with its verbs (the renewal\'s fact); a new caps write anywhere goes red here, named', got);
 }
 
-console.log('— ⑫ THE BOOT\'s RE-ADOPTION (r6428): a NEW local wrapper, its predecessor\'s file still on disk');
+console.log('— ⑫ THE RULE A RE-ADOPTION STANDS ON (r6428 / r6444): a dead process\'s file at a new wrapper\'s birth is never taken');
 {
   const id = 'w-readopt', sock = null, dead = deadPid();
-  side(id, dead, capsWith(PROVEN));   // the predecessor's file (it proved, then it died with the hub)
+  side(id, dead, capsWith(PROVEN));   // a dead process's file at the birth's path (the re-adoption mints a NEW id, boot-restore :1579, so its own path is fresh: this is the rule, not its scene)
   const p = WF.primeWrapperCaps(BUF, id, sock, { procDir: PROC, everyMs: 20, boundMs: 4000, log: () => { }, newWrapper: true });
   await sleep(60);
   const meanwhile = syncIn(() => WF.wrapperCaps(BUF, id, sock)), relThen = releaseAnswer(id);
   const w = liveWrapper(); side(id, w, capsWith(HOLD));   // the new wrapper's boot write
   const got = await alive(p);
   ok(same(meanwhile.r, relThen) && meanwhile.r.pid === dead.pid && meanwhile.calls.some((c) => c.fn === 'readFileSync') && got && got.pid === w.pid && !got.queueVerbs.includes('steer'),
-    'the re-adoption\'s birth: the predecessor\'s file (its pid gone) is not taken — the asks read it, as the release did — and the new wrapper\'s own file is taken once written (its hold verbs)');
+    'a new wrapper\'s birth (the re-adoption is one): a dead process\'s file (its pid gone) is not taken — the asks read it, as the release did — and the new wrapper\'s own file is taken once written (its hold verbs)');
   const M = mutantCopies('caps-held-readopt', REPO);
   const MW = M.load('src/server/wrapper-files.js', anchored(read('src/server/wrapper-files.js'), '      if (ident && !sameIdent(ident, retired)) {', '      if (opts.tipRemote || (ident && !sameIdent(ident, retired))) {', 'the take'), 'tip-readopt');
   const idr = 'w-readopt-red', deadR = deadPid(); side(idr, deadR, capsWith(PROVEN));
   const gotR = await alive(MW.primeWrapperCaps(BUF, idr, sock, { procDir: PROC, everyMs: 20, boundMs: 2000, log: () => { }, tipRemote: true }));
-  ok(!!gotR && gotR.pid === deadR.pid, 'RED — the tip (the re-adoption primed as «remote», unmarked): the predecessor\'s file is taken at the first read, its dead process\'s caps held');
+  ok(!!gotR && gotR.pid === deadR.pid, 'RED — the second form (its «remote» shortcut): a dead process\'s file is taken at the first read, its caps held');
 }
 
 console.log('— ⑬ THE RENEWAL THROUGH THE REAL CLAUDE CONSUMER (r6428): a queue_changed line fed to its stream');
@@ -398,6 +408,48 @@ console.log('— ⑭ THE BIRTHS: every setupSessionPty call — the ones that ST
   const FILES = { 'src/ws-create.js': { start: 3, attach: 0 }, 'src/server/boot-restore.js': { start: 1, attach: 1 }, 'src/server/session-stdout.js': { start: 0, attach: 3 }, 'src/ws-handler.js': { start: 0, attach: 1 } };
   const got = Object.fromEntries(Object.keys(FILES).map((f) => { const ls = read(f).split('\n').filter((l) => /\bsetupSessionPty\(session, id, /.test(l) && !/^\s*(\/\/|\*)/.test(l) && !/function setupSessionPty\(/.test(l)); return [f, { start: ls.filter((l) => /newWrapper: true/.test(l)).length, attach: ls.filter((l) => !/newWrapper: true/.test(l)).length }]; }));
   ok(same(got, FILES), 'the births by reading: ws-create\'s three spawns and the boot\'s keeper re-adoption START a wrapper (marked); the pipe re-open, the restore\'s two attach roads, the heal and the tmux attach re-attach one', got);
+}
+
+console.log('— ⑮ A FIRST WRITE LATER THAN THE BOUND (r6444 (2a)): the wrapper\'s own verbs record primes it again');
+{
+  const run = async (Mod, id) => {
+    const said = [];
+    const gaveUp = await alive(Mod.primeWrapperCaps(BUF, id, null, { procDir: PROC, everyMs: 20, boundMs: 100, log: (l) => said.push(l) }));   // a loaded box: no write within the bound
+    const w = liveWrapper(); side(id, w, capsWith(HOLD));   // the wrapper's first write, late
+    const reads = syncIn(() => Mod.wrapperCaps(BUF, id, null)).calls.filter((c) => c.fn === 'readFileSync').length;
+    side(id, w, capsWith(PROVEN));
+    const again = Mod.noteAdvertVerbs(id, PROVEN);   // its first verbs record on the stream
+    if (again) await alive(again);
+    const after = syncIn(() => Mod.wrapperCaps(BUF, id, null));
+    return { gaveUp: gaveUp === null && said.length === 1, reads, again: !!again, heldNow: after.calls.length === 0, steer: after.r.queueVerbs.includes('steer') };
+  };
+  const r = await run(WF, 'w-late');
+  ok(r.gaveUp && r.reads >= 1 && r.again && r.heldNow && r.steer, 'a wrapper whose first write came after the bound: the asks read the file meanwhile (the release\'s road), and its first verbs record primes the copy again — then nothing read on the loop', r);
+  const M = mutantCopies('caps-held-late', REPO);
+  const MW = M.load('src/server/wrapper-files.js', anchored(read('src/server/wrapper-files.js'), "  if (!h && !capsPriming.has(key)) return primeWrapperCaps(args.BUFFERS_DIR, key, args.sockPath, { ...args.opts });", "  if (!h && !capsPriming.has(key)) return false;", 'the prime again'), 'late-tip');   // stale-pins: kept — the RED puts the taken tip's line back
+  const red = await run(MW, 'w-late-red');
+  ok(!red.again && !red.heldNow, 'RED — the taken tip: after the bound gave up nothing primes again; every ask for that conversation reads the file for its whole life', red);
+}
+
+console.log('— ⑯ A HEAL DURING A NEW WRAPPER\'s PRIME (r6444 (3)): the re-attach keeps the refusal of the previous process');
+{
+  const run = async (Mod, id) => {
+    const old = liveWrapper(); side(id, old, capsWith(PROVEN));
+    await alive(Mod.primeWrapperCaps(BUF, id, null, { procDir: PROC, everyMs: 20, boundMs: 3000, log: () => { } }));   // the previous process's copy
+    const create = Mod.primeWrapperCaps(BUF, id, null, { procDir: PROC, everyMs: 20, boundMs: 3000, log: () => { }, newWrapper: true });   // a respawn under the same id; the old process still ends
+    const heal = Mod.primeWrapperCaps(BUF, id, null, { procDir: PROC, everyMs: 20, boundMs: 3000, log: () => { } });   // a heal's re-attach lands meanwhile
+    await sleep(80);
+    const meanwhile = Mod.wrapperCaps(BUF, id, null).pid;
+    const nw = liveWrapper(); side(id, nw, capsWith(HOLD));
+    const got = await alive(heal); await alive(create);
+    return { tookOld: !!got && got.pid === old.pid, tookNew: !!got && got.pid === nw.pid, meanwhile: meanwhile === old.pid };
+  };
+  const r = await run(WF, 'w-heal');
+  ok(r.tookNew && !r.tookOld && r.meanwhile, 'a heal\'s re-attach while a new wrapper\'s prime is in flight: the previous process (still alive, its file still there) is not taken — the asks read the file meanwhile — and the new process\'s file is taken once written', r);
+  const M = mutantCopies('caps-held-heal', REPO);
+  const MW = M.load('src/server/wrapper-files.js', anchored(read('src/server/wrapper-files.js'), "} else if (!renew && !capsPriming.has(key)) capsRetired.delete(key);", "} else if (!renew) capsRetired.delete(key);", 'the refusal kept'), 'heal-tip');   // stale-pins: kept — the RED puts the taken tip's line back
+  const red = await run(MW, 'w-heal-red');
+  ok(red.tookOld, 'RED — the taken tip: the heal\'s re-attach drops the refusal and the previous process\'s file is taken', red);
 }
 
 try { fs.rmSync(TMP, { recursive: true, force: true }); } catch { }
