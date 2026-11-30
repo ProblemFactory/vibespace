@@ -316,7 +316,7 @@ console.log('④ ONE TYPING A PRESS, THE PRESS VERDICT, THE LOCKED VAULT, THE RE
   const blindR = [await err(() => rig(SEEN).e.ask({ sessionId: 's2' }, { handle: 'da-shared', rows: [`${LOGIN}/account`] })), await err(() => rig(SEEN).e.ask({ sessionId: 's2' }, { handle: 'da-rapp', rows: [`${LOGIN}/account`] }))].map((x) => x && x.code);
   ok(blind.join() === 'not_exposed,not_exposed', 'r6326 (3): at the ask the reach is judged before the display — a conversation with no grant gets not_exposed for a shared-Desktop and a RemoteApp window alike', blind);
   ok(blindR.join() === 'fill_ask_shared_desktop,fill_ask_remote', 'RED CONTROL: the display judged first tells a conversation with no grant what kind of window it is', blindR);
-  R.e.ask(f1, { handle: 'da-one', rows: [`${LOGIN}/account`] });
+  const rAsk = R.e.ask(f1, { handle: 'da-one', rows: [`${LOGIN}/account`] });   // its purpose as answered (a refused ask above drew an id too)
   const again = await err(() => R.e.ask(f1, { handle: 'da-one', rows: [`${LOGIN}/account`] }));
   ok(JSON.stringify(codes) === JSON.stringify(['fill_ask_remote', 'fill_ask_real_desktop', 'not_exposed', 'fill_ask_row', 'fill_ask_shared_desktop', 'fill_ask_remote']) && !!again && again.code === 'fill_ask_open',
     'refused BY NAME: a paired machine\'s window, the real desktop, a window not shared with the asker, a row with a value, a window on the shared Desktop and a RemoteApp window (r6256 M3); a second ask while one waits', [...codes, again && again.code]);
@@ -385,7 +385,7 @@ console.log('④ ONE TYPING A PRESS, THE PRESS VERDICT, THE LOCKED VAULT, THE RE
   for (const fn of C2.places.listeners) fn(item, { status: 'dismissed', by: 'user' });
   await until(() => C2.places.announce.length === 1);
   ok(C2.places.listeners.length === 1 && stillOpen && !C2.e.openOn('da-one') && /cleared the ask in For you/.test(C2.places.announce[0].text), 'r6256 (4): the person clearing the For-you card (✓ / ✕ / mark all seen) ends the ask; the fill\'s own close does not', C2.places.announce.map((x) => x.text));
-  const w1 = await R.e.withdraw('wf-abcdef01', 's1');
+  const w1 = await R.e.withdraw(rAsk.purpose, 's1');
   const W = rig(); W.e.ask(f1, { handle: 'da-one', rows: [`${LOGIN}/account`] }); await press(W.e, 'da-one', 'r1');
   const w2 = await W.e.withdraw('wf-abcdef01', 's1');
   ok(w1.ok && w1.how === 'withdrawn' && !w2.ok && w2.code === 'window_paused' && !!W.e.openOn('da-one'), 'the agent may withdraw BEFORE the first press; after it the span is the person\'s — only their Done or their closing ends it', { w1, w2 });
@@ -416,7 +416,7 @@ console.log('④ ONE TYPING A PRESS, THE PRESS VERDICT, THE LOCKED VAULT, THE RE
   ok(sw.withdrew && sw.b === 'wf-abcdef02' && sw.press === 'fill_changed' && sw.add === 'fill_changed' && sw.done === 'fill_changed' && sw.bare === 'fill_changed' && sw.typed === 0 && sw.reads === 0 && sw.open === 'wf-abcdef02' && sw.rowsB === 1,
     'r6462: the person\'s press, add and Done named for fill A while B is open on the window are each refused fill_changed BEFORE anything else — nothing typed, nothing read, B untouched; a post naming no fill is refused the same way', sw);
   const swr = await swap(mutFE("    const fc = fillCheck(h, how); if (fc) return fc;   // r6462: BEFORE the lock, any vault read and any row — another fill's «r1» is never typed\n", '', '④ the press without its fill check'));
-  ok(swr.typed === 1 && swr.press !== 'fill_changed', 'RED CONTROL: a press road without the check types B\'s r1 — another entry\'s value', swr);
+  ok(swr.typed === 2 && swr.press !== 'fill_changed' && swr.bare !== 'fill_changed', 'RED CONTROL: a press road without the check types B\'s r1 — another entry\'s value (and a post naming no fill types it again)', swr);
   // r6467 (e): a new ask never takes the id of the fill that just ended on that window (an old page's post would name it) — the
   // draw that matches is drawn again; RED: a copy without the second draw hands B the ended fill's id
   const sameId = async (EM) => { const X = rig(EM, { randSeq: ['abcdef01', 'abcdef01', 'abcdef09'] }); X.e.ask(f1, { handle: 'da-one', rows: ['secret:lic/value'] }); await X.e.withdraw('wf-abcdef01', 's1'); return X.e.ask(f1, { handle: 'da-one', rows: ['secret:lic/value'] }).purpose; };
