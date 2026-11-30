@@ -298,13 +298,20 @@ try {
   };
   const start = (d, extra = []) => { const c = spawn(process.execPath, [path.join(d.root, 'current', 'agentd.js'), ...extra], { detached: true, stdio: 'ignore', env: { ...process.env, VIBESPACE_AGENTD_ROOT: d.root, VIBESPACE_DEVICE_ROOT: d.root } }); c.unref(); return c; };
   const sockOf = async (d) => until(() => { try { const p = fs.readFileSync(path.join(d.state, 'socket-path'), 'utf8').trim(); return fs.existsSync(p) ? p : null; } catch { return null; } }, 8000);
+  const WAIT_MS = 60000;   // r6391: a real daemon's answer, waited on its fact; the bound only ends a wait that will never come
   const link = (stream, token) => {
     const inbox = []; let waiters = [];
     const mux = new Mux(stream, { onControl: (m) => { inbox.push(m); waiters = waiters.filter((w) => !w(m)); }, onData: () => { }, onDead: () => { } });
-    const wait = (pred, ms = 10000) => new Promise((res) => { const hit = inbox.find(pred); if (hit) { inbox.splice(inbox.indexOf(hit), 1); return res(hit); } const t = setTimeout(() => res({ op: 'TIMEOUT' }), ms); waiters.push((m) => { if (!pred(m)) return false; clearTimeout(t); inbox.splice(inbox.indexOf(m), 1); res(m); return true; }); });
+    // r6391 (B-3dbd, lane bl-tests-a): a wait on a real daemon's answer has a GENEROUS bound (WAIT_MS) and its expiry is a named harness
+    // line, never a verdict — the push's 15 s expired once while that pass ran at load 39 → 50 (run f49d913aa-20261130081022-both, a 33.8 s
+    // pass against 6.8 s at UTC); a waiter that expired is taken out, so a late answer stays in the inbox for the next wait instead of
+    // being swallowed by it
+    const wait = (pred, ms = WAIT_MS) => new Promise((res) => { const hit = inbox.find(pred); if (hit) { inbox.splice(inbox.indexOf(hit), 1); return res(hit); } const w = (m) => { if (!pred(m)) return false; clearTimeout(t); inbox.splice(inbox.indexOf(m), 1); res(m); return true; }; const t = setTimeout(() => { waiters = waiters.filter((x) => x !== w); res({ op: 'TIMEOUT', harness: `HARNESS: the daemon gave no answer within ${ms} ms — the suite's bound, not a verdict` }); }, ms); waiters.push(w); });
     return { mux, wait, hello: () => { mux.control({ op: 'hello', protoVersion: PROTO_VERSION, hostToken: token }); return wait((m) => m.op === 'hello-ack'); } };
   };
-  const push = async (L, bytes, fields) => { L.mux.control({ op: 'upgrade', size: bytes.length, ...fields }); for (let o = 0; o < bytes.length; o += 65536) L.mux.data(1, bytes.subarray(o, Math.min(o + 65536, bytes.length))); return L.wait((m) => m.op === 'upgrade-done' || m.op === 'upgrade-failed', 15000); };
+  // the wait starts FIRST; `holdMs` sends the whole request that long after it (a placed stall in the answer's window — the daemon
+  // judges an unsigned push on its control line alone, so a stall inside the bytes would delay nothing)
+  const push = async (L, bytes, fields, { ms = WAIT_MS, holdMs = 0 } = {}) => { const answer = L.wait((m) => m.op === 'upgrade-done' || m.op === 'upgrade-failed', ms); const send = () => { L.mux.control({ op: 'upgrade', size: bytes.length, ...fields }); for (let o = 0; o < bytes.length; o += 65536) L.mux.data(1, bytes.subarray(o, Math.min(o + 65536, bytes.length))); }; if (holdMs) setTimeout(send, holdMs); else send(); return answer; };
   const sockLink = async (d) => { const s = net.connect(await sockOf(d)); await new Promise((r, j) => { s.on('connect', r); s.on('error', j); }); const L = link(s, d.token); const ack = await L.hello(); return { L, s, ack }; };
 
   // every daemon of ③ is installed and STARTED at once (their boots overlap — the fast row's budget); each leg uses its own
@@ -447,6 +454,16 @@ try {
     const relD = stub(path.join(tmp, 'never-d.json'), '9.9.6');
     const mD = await push(L, relD, { version: '9.9.6', localProof: 'c'.repeat(64) });
     ok(ack.op === 'hello-ack' && mD.op === 'upgrade-failed' && mD.code === 'unsigned' && fs.readFileSync(path.join(D.state, 'upgrade-proof'), 'utf8') === 'c'.repeat(64), 'over a DIAL link a matching local proof is IGNORED (unsigned refused; the proof file not even read)', mD);
+    // r6391 PLACED AT WILL (never by load): the request sent HOLD ms after its wait began — the daemon's answer cannot come before it.
+    // The release's shape — a wait shorter than the answer — reads the expiry as the leg's verdict although the daemon answers (its RED
+    // CONTROL, in miniature: a bound under the hold); under WAIT_MS the same held push is answered — the refusal itself
+    const HOLD = 300;
+    const relH = stub(path.join(tmp, 'never-h.json'), '9.9.7');
+    const short = await push(L, relH, { version: '9.9.7', localProof: 'c'.repeat(64) }, { ms: HOLD / 3, holdMs: HOLD });
+    const late = await L.wait((m) => m.op === 'upgrade-done' || m.op === 'upgrade-failed');
+    ok(short.op === 'TIMEOUT' && late.op === 'upgrade-failed' && late.code === 'unsigned', `RED CONTROL (the release's shape: a wait of ${HOLD / 3} ms on an answer held ${HOLD} ms): the expiry reads as the verdict (${short.op}) while the daemon answers after it (${late.op}${late.code ? ' ' + late.code : ''}) — a clock, not the product`, { short, late });
+    const held = await push(L, stub(path.join(tmp, 'never-h2.json'), '9.9.8'), { version: '9.9.8', localProof: 'c'.repeat(64) }, { holdMs: HOLD });
+    ok(held.op === 'upgrade-failed' && held.code === 'unsigned', `the same push held ${HOLD} ms is answered inside the link's bound (${WAIT_MS} ms): the refusal (unsigned), judged on the daemon's answer`, held);
   }
   hs.close();
 
