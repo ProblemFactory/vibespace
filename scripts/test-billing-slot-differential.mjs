@@ -43,7 +43,7 @@ const { ClaudeCodeAdapter } = require(path.join(REPO, 'src/adapters/claude-code.
 const M = mutantCopies('billing-slot-differential', REPO);
 // THE ENGINE AS IT IS, with three of its own functions handed out (their text untouched): the resolvers its export list does not carry
 const EXPORTS_AT = '    noMemberOf: noMemberNow, sessionBillingMember, wallKeyFor';
-const withExports = (src) => anchored(src, EXPORTS_AT, '    liveQuotaKeyFor, poolMemberOfSessionFor, _wallScope, wallAttributionFor, resolveUsageKey, noMemberOf: noMemberNow, sessionBillingMember, wallKeyFor', 'the engine\'s export list');
+const withExports = (src) => anchored(src, EXPORTS_AT, '    liveQuotaKeyFor, poolMemberOfSessionFor, _wallScope, wallAttributionFor, resolveUsageKey, linkMemberOf, poolDefaultOf, wallSlotFor, noMemberOf: noMemberNow, sessionBillingMember, wallKeyFor', 'the engine\'s export list');
 const engX = M.load(ENG_REL, withExports(engText), 'exports');
 
 // ── THE ROWS: the spend stage of the parity census, read from its own table (never retyped here) ──
@@ -810,6 +810,95 @@ ck('COST (the cure): the line, found or not found, names what the process really
   const T = 10_000_000, attrib = { s1: [{ ts: T, acct: 'm-1', pool: 'pool-abcdef' }] };
   const inGrace = h._acctAt('s1', T - 5 * 60 * 1000, attrib, 'pool-abcdef'), older = h._acctAt('s1', T - 60 * 60 * 1000, attrib, 'pool-abcdef'), noLine = h._acctAt('s2', T, attrib, 'pool-abcdef');
   ck(`COST (item 4's fact): on the release a request before a conversation's FIRST line is counted under that line's account within 10 minutes of it (${inGrace}), else under the machine's own login (${older === null ? 'null' : older}); a conversation with no line at all is counted under the machine's own login (${noLine === null ? 'null' : noLine}) — so «no line» for a process not found moves its requests there unless a later line comes within 10 minutes`, inGrace === 'm-1' && older === null && noLine === null, { inGrace, older, noLine }); }
+
+// ── THE READINGS STAGE (主开发 r6623): THE READING — tests only; no cure here ──
+// The 45 rows of the readings stage, read from the parity table: where a usage reading, a wall or a request is FILED, and the account a
+// live quota probe or a wall's verdict reads. Each row is asked for the live conversation in the nine scenes and set against the one
+// answer (the one reply's own order, r6511: the process's hold first, then the record). A row whose subject is not the live conversation
+// (a person's press for a pool, an ended conversation's payer, an account's probe, a helper) is HANDED: printed, not judged.
+console.log('THE READINGS STAGE (r6623): the 45 rows against the one answer, scene by scene');
+const READ_ROWS = [];
+for (const m of parityText.matchAll(/^ {2}\['([^']+)', '([^']+)', '([^']+)', '([a-z]+)', (\d+)\]/gm)) if (m[4] === 'readings') READ_ROWS.push({ resolver: m[1], file: m[2], fn: m[3], n: Number(m[5]) });
+ck(`the readings stage's rows are read from test-billing-slot-parity's ROWS (${READ_ROWS.length})`, READ_ROWS.length === 45, READ_ROWS.length);
+const RS = (s) => ({ ...s });   // each probe asks its own copy (readingSlotFor stamps the turn's reading slot on the session it is handed)
+const RUN_R = {
+  sessionBillingMember: RUN.sessionBillingMember, creditIdentityFor: RUN.creditIdentityFor, liveQuotaKeyFor: RUN.liveQuotaKeyFor, _wallScope: RUN._wallScope,
+  readingSlotFor: (w, s) => (w.eng.readingSlotFor(RS(s)) || {}).key ?? null,
+  rejectionSlotFor: (w, s) => (w.eng.rejectionSlotFor(RS(s)) || {}).key ?? null,
+  requestSlotFor: (w, s) => (w.eng.requestSlotFor({ ...s, _lastRequestOutAt: Date.now() - 1 }) || {}).key ?? null,   // a request that left just now
+  wallSlotFor: (w, s) => (w.eng.wallSlotFor(RS(s)) || {}).key ?? null,
+  wallKeyFor: (w, s) => w.eng.wallKeyFor(RS(s)) ?? null,
+  usageCacheKeyFor: (w, s) => w.eng.usageCacheKeyFor(RS(s)) ?? null,
+  resolveUsageKey: (w, s) => w.eng.resolveUsageKey(RS(s)) ?? null,
+  linkMemberOf: (w, s) => w.eng.linkMemberOf(RS(s)) ?? null,
+  projectionBillingIndex: (w, s) => { w.sessions.set(s._webuiId, s); try { const m = w.eng.projectionBillingIndex(); for (const [k, list] of (m || new Map())) if ((list || []).some((x) => x === s || x === s._webuiId || (x && x._webuiId === s._webuiId))) return k; return ABSTAIN; } finally { w.sessions.delete(s._webuiId); } },
+};
+const DERIVED_R = {   // the row's answer IS that resolver's, by its own text
+  'poolCurrentFor|liveQuotaKeyFor': { from: 'liveQuotaKeyFor', pin: [engText, 'accounts.poolCurrentFor(key, session._webuiId) || accounts.poolCurrent(key) || key', 'liveQuotaKeyFor answers the link, the default or the pool\'s own id'] },
+  'demoteWalledAccount|onWalledTurn': { from: 'wallKeyFor', pin: [engText, '  const wallKey = (last && last.key) || wallKeyFor(session);', 'demoteWalledAccount demotes the wall\'s key, else wallKeyFor\'s'] },
+  'writeSnap@src/server/usage-pool-engine.js|recordCodexQuotaSignal': { from: 'readingSlotFor', pin: [engText, '    const writeSnap = (snap, source) => writeCodexReading(snap, source, { session });', 'writeSnap files through writeCodexReading with no key: readingSlotFor\'s, else liveQuotaKeyFor\'s'] },
+  'codexKeyOf@src/usage-routes.js|summarizeCodexRateLimits': { from: 'poolMemberOfSessionFor', pin: [fs.readFileSync(path.join(REPO, 'src/usage-routes.js'), 'utf8'), 'accounts.poolMemberOfSession(a.id, session, session._webuiId || null); return (m && m.origin !== \'unknown\' && m.id) || null;', 'codexKeyOf files a live codex reading under poolMemberOfSession\'s member'] },
+  'billingIndex@src/server/auto-cli-loop.js|tick': { from: 'projectionBillingIndex', pin: [fs.readFileSync(path.join(REPO, 'src/server/auto-cli-loop.js'), 'utf8'), "const billingIndex = () => (billing === undefined ? (billing = d.projectionBillingIndex ? d.projectionBillingIndex() : null) : billing);", 'the loop\'s billingIndex is the engine\'s projectionBillingIndex, once a tick'] },
+};
+const RUN_FOR = { poolDefaultOf: 'DEFAULT' };   // compares the pool's default before and after a switch: its answer IS the default
+const HANDED_R = {
+  'poolCurrentFor|refreshCodexForPerson': 'a person\'s press for a pool (the popup\'s key, no conversation): the default chooses the carrier a live probe reads',
+  'poolCurrent|refreshCodexForPerson': 'the same press: the default\'s second fallback',
+  'usageCacheKeyFor|startOne': 'an ENDED conversation\'s payer (the delivery wake builds it from the kept record: the account, no conversation) — the limit scope of its gate',
+  'resolveForSpawn|listOnce': 'a model-list probe spawned under an ACCOUNT id (never a pool, never a conversation)',
+  'resolveForSpawn|readOnce': 'a usage probe spawned under an ACCOUNT id (the account route, a stream wall or an after-turn read hand it)',
+  'writeCodexReading|onResetCreditHelperDone': 'the reset-credit helper\'s reading, filed under the login it ran on (no conversation)',
+  'projectionBillingIndex|projectionRereadFor': 'an ACCOUNT\'s projection (which live conversations bill it): judged through the index row below',
+};
+const kindR = (r) => { const k2 = `${r.resolver}|${r.fn}`; if (HANDED_R[k2]) return 'HANDED'; if (DERIVED_R[k2]) return 'DERIVED'; if (RUN_FOR[r.resolver]) return 'DEFAULT'; if (RUN_R[r.resolver]) return 'RUN'; return null; };
+for (const r of READ_ROWS) ck(`READINGS row ${r.resolver} | ${r.file} | ${r.fn}: it has a kind here (${kindR(r) || 'NONE'})`, kindR(r) !== null);
+for (const [n, d] of Object.entries(DERIVED_R)) ck(`READINGS DERIVED ${n} → ${d.from}: ${d.pin[2]} (its own text)`, d.pin[0].includes(d.pin[1]));
+const RD = {};
+for (const sc of COST_SCENES) {
+  const { w, s } = await sc.make(() => sc.W(AccountManager)(engX));
+  const ans = {};
+  await quiet(async () => { for (const [n, f] of Object.entries(RUN_R)) { try { ans[n] = await f(w, s); } catch (e) { ans[n] = 'THREW ' + (e && e.message); } }
+    try { ans.poolMemberOfSessionFor = await RUN.poolMemberOfSessionFor(w, s); } catch (e) { ans.poolMemberOfSessionFor = 'THREW ' + (e && e.message); }
+    try { ans['DEFAULT:poolDefaultOf'] = w.eng.poolDefaultOf(RS(s)) ?? null; } catch (e) { ans['DEFAULT:poolDefaultOf'] = 'THREW ' + (e && e.message); } });
+  await tick();
+  const one = holdOfS(w, s) || ((w.am.slotTransitions.slotAt(s._webuiId, Date.now(), { poolId: w.P }) || {}).id ?? null);
+  RD[sc.key] = { w, ans, one, dflt: w.am.poolCurrent(w.P) };
+}
+const READ_OUT = {};
+for (const r of READ_ROWS) {
+  const k = kindR(r), per = {};
+  for (const sc of COST_SCENES) {
+    const { w, ans, one, dflt } = RD[sc.key];
+    if (k === 'HANDED') { per[sc.key] = { v: 'handed' }; continue; }
+    const a = k === 'DEFAULT' ? ans['DEFAULT:' + r.resolver] : ans[k === 'DERIVED' ? DERIVED_R[`${r.resolver}|${r.fn}`].from : r.resolver];
+    const want = k === 'DEFAULT' ? dflt : one;
+    per[sc.key] = a === ABSTAIN ? { v: 'abstains' } : (typeof a === 'string' && a.startsWith('THREW ')) ? { v: 'THREW', got: a } : { v: a === want ? 'agrees' : 'PARTS', got: w.name(a), one: w.name(want) };
+  }
+  READ_OUT[`${r.resolver}|${r.file}|${r.fn}`] = { r, k, per };
+}
+console.log('  scene: ' + COST_SCENES.map((sc) => `${sc.key} one ${RD[sc.key].w.name(RD[sc.key].one)} (default ${RD[sc.key].w.name(RD[sc.key].dflt)})`).join(' · '));
+console.log('  row by row (scenes H1…H9: = agrees · ✗ parts · – abstains · h handed · ! threw):');
+for (const { r, k, per } of Object.values(READ_OUT)) console.log(`  ${k.padEnd(7)} ${COST_SCENES.map((sc) => ({ agrees: '=', PARTS: '✗', abstains: '–', handed: 'h', THREW: '!' })[per[sc.key].v]).join('')}  ${r.resolver} | ${r.file} | ${r.fn}`);
+const readParts = new Set();
+for (const { r, per } of Object.values(READ_OUT)) for (const sc of COST_SCENES) { const x = per[sc.key]; if (x.v === 'PARTS' || x.v === 'THREW') { readParts.add(`${r.resolver}|${r.fn}|${sc.key}`); console.log(`  ✗ ${r.resolver} | ${r.file} | ${r.fn} — ${sc.key}: it names ${x.got}, the one answer ${x.one}`); } }
+for (const { r, k } of Object.values(READ_OUT)) if (k === 'HANDED') console.log(`  h ${r.resolver} | ${r.file} | ${r.fn}: ${HANDED_R[`${r.resolver}|${r.fn}`]}`);
+// THE KNOWN PARTINGS (this reading; the cure's order is the coordinator's): row|fn|scene → what a person or the pool then sees
+const OWED_READ = {
+  'linkMemberOf|cacheFactsOf|H7': 'a held Codex process: the prompt cache\'s facts read WHERE THE CACHE LIVES from the link (the default B) while the process holds A — a default move reads as «the cache was lost» though the held process still speaks as A, and its warmth is said for B',
+  'linkMemberOf|cacheFactsOf|H8': 'the same, a held process its start named by the record',
+  'linkMemberOf|cacheFactsOf|H9': 'a provider spawn: the link (A) is read where the provider (R) served — a move of the link reads as «the cache was lost» though the provider holds it',
+  'linkMemberOf|noteModelRequest|H7': 'the member that SERVED the last request (stamped on the session and persisted as its meta\'s lastRequestMember) names the link\'s B where the held process\'s A served',
+  'linkMemberOf|noteModelRequest|H8': 'the same, a held process its start named by the record',
+  'linkMemberOf|noteModelRequest|H9': 'it names the link\'s A where the provider R served',
+};
+const owedR = new Set(Object.keys(OWED_READ));
+for (const p of [...readParts].sort()) ck(`READINGS parting ${p}: listed as known (${OWED_READ[p] || 'NOT LISTED: a new parting'})`, owedR.has(p));
+for (const p of [...owedR].sort()) ck(`READINGS known ${p}: still parts`, readParts.has(p));
+const atZero = Object.values(READ_OUT).filter(({ k, per }) => k !== 'HANDED' && Object.values(per).every((x) => x.v === 'agrees' || x.v === 'abstains'));
+const handedN = Object.values(READ_OUT).filter(({ k }) => k === 'HANDED').length, partingRows = new Set([...readParts].map((p) => p.split('|').slice(0, 2).join('|')));
+const abstainAll = Object.values(READ_OUT).filter(({ k, per }) => k !== 'HANDED' && Object.values(per).every((x) => x.v === 'abstains')).map(({ r }) => `${r.resolver}|${r.fn}`);
+ck(`READINGS: ${atZero.length} rows stand at zero in all nine scenes, ${partingRows.size} part (${[...partingRows].join(', ')}), ${handedN} are handed (not the live conversation); every row is one of the three`, atZero.length + partingRows.size + handedN === READ_ROWS.length && partingRows.size === 2 && handedN === 7, { atZero: atZero.length, parting: [...partingRows], handedN });
+ck(`READINGS: the rows that abstain in every scene are the wall's scope (${abstainAll.join(', ')}): a pool's walls are judged on the pool's own id by design, so they name no member`, abstainAll.length === 2 && abstainAll.every((x) => x.startsWith('_wallScope|')), abstainAll);
 
 for (const r of copiesCensus(M.files, M.dir, REPO, { minCopies: 17, label: 'billing-slot-differential: ' })) ck(r.name, r.pass);
 console.log(`\n${fail ? 'FAILED' : 'ALL PASS'} (${pass}${fail ? `, ${fail} failed` : ''})`);
