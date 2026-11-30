@@ -37,7 +37,7 @@ import { createRequire } from 'node:module';
 import { monitorEventLoopDelay } from 'node:perf_hooks';
 import { fileURLToPath } from 'node:url';
 import { scratch, ONBOARDED_SOURCE, CHROME_STORE, CHROME_QUIET, chromeNames, driverArgs } from './scratch.mjs';
-import { DRIVER } from './scratch.mjs';   // the ONE sentence a driver-less skip begins with (主开发 r2095)
+import { launchChrome, waitPortFile } from './cdp-page-target.mjs'; import { DRIVER } from './scratch.mjs';   // the ONE sentence a driver-less skip begins with (主开发 r2095)
 import { idOf, endId, endChild } from './lib/ends-by-identity.mjs'; // 主开发 r5980: a suite signals a process only by its pid AND its start time
 
 const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -148,7 +148,7 @@ const QUIET = ['--disable-background-networking', '--disable-component-update', 
 // ── a headless Chrome over raw CDP ──
 async function chrome(argv, tag) {
   const ud = argv.find((a) => a.startsWith('--user-data-dir=')).slice('--user-data-dir='.length);
-  const c = spawn(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', '--no-sandbox', '--disable-gpu', ...QUIET, ...argv.filter((a) => a !== '--ozone-platform=x11')], { stdio: ['ignore', 'ignore', 'pipe'], detached: false });
+  const c = launchChrome(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', '--no-sandbox', '--disable-gpu', ...QUIET, ...argv.filter((a) => a !== '--ozone-platform=x11')], { stdio: ['ignore', 'ignore', 'pipe'], detached: false }); await waitPortFile(ud, { child: c, polls: 60 });
   kids.add(c); roots.add(c.pid);
   let err = ''; c.stderr.on('data', (d) => { err += d; if (err.length > 20000) err = err.slice(-10000); });
   const pf = path.join(ud, 'DevToolsActivePort');

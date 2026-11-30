@@ -21,7 +21,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { freePorts, scratch, scratchHome, ONBOARDED_SOURCE, vncEnv, endRootedProcesses, CHROME_QUIET } from './scratch.mjs';
-import { armWatchdog } from './suite-watchdog.mjs';
+import { launchChrome, waitPageTarget } from './cdp-page-target.mjs'; import { armWatchdog } from './suite-watchdog.mjs';
 
 const require = createRequire(import.meta.url);
 const repo = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -83,9 +83,9 @@ check('③ the tree\'s server answers', up, up ? undefined : fs.readFileSync(srv
 if (!up) process.exit(1);
 
 // bare Chrome under a 4 GiB data limit (its own — the hub's workers need more address space than that)
-chrome = spawn('/bin/sh', ['-c', 'ulimit -d 4194304 && exec "$0" "$@"', CHROME, ...CHROME_QUIET, '--headless=new', `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu', '--no-sandbox', '--disable-dev-shm-usage', '--hide-scrollbars',
+chrome = launchChrome('/bin/sh', ['-c', 'ulimit -d 4194304 && exec "$0" "$@"', CHROME, ...CHROME_QUIET, '--headless=new', `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu', '--no-sandbox', '--disable-dev-shm-usage', '--hide-scrollbars',
   '--password-store=basic', '--disable-background-timer-throttling', `--user-data-dir=${path.join(ROOT, 'chrome')}`, 'about:blank'],
-{ stdio: 'ignore', env: { ...process.env, HOME: chromeHome, XDG_RUNTIME_DIR: chromeRun, DISPLAY: '' } });
+{ stdio: 'ignore', env: { ...process.env, HOME: chromeHome, XDG_RUNTIME_DIR: chromeRun, DISPLAY: '' } }); await waitPageTarget(CDP_PORT, { child: chrome, polls: 120 });
 const WebSocket = require('ws');
 let target = null;
 for (let i = 0; i < 120 && !target; i++) { try { target = (await (await fetch(`http://127.0.0.1:${CDP_PORT}/json`)).json()).find((x) => x.type === 'page'); } catch { } if (!target) await sleep(250); }

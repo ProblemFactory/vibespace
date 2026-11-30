@@ -40,9 +40,11 @@ export const WAITS = Object.freeze({
 const DOOR_FROM = /['"]\.\/cdp-page-target\.mjs['"]/;
 /** COUNTED BY HAND (r5779): a file whose Chrome carries a DevTools port by a road the reading cannot follow — each READ, its launches
  *  counted here as OUTSIDE (then judged by the one-way list like any other), its `pin` the road's own text; a row whose pin no longer
- *  holds, whose file no longer names the switch or now reads a port launch, or that is gone, is STALE (red) */
+ *  holds, whose file no longer names the switch or now reads a port launch, or that is gone, is STALE (red). A row marked `through`
+ *  (r6023 (5)) launches through the door's launcher by that road: counted as the door's, and STALE too when its file imports nothing
+ *  from the door */
 export const HAND_ROWS = Object.freeze({
-  'scripts/test-tailnet-reach-chrome.mjs': { n: 1, wait: 'other', why: 'its own wrapper chrome(argv, tag) spawns Chrome with the switch its CALLER hands as a parameter (port 0, the port read back from DevToolsActivePort)', pin: /async function chrome\(argv, tag\)/ },
+  'scripts/test-tailnet-reach-chrome.mjs': { n: 1, through: true, wait: 'child', why: 'its own wrapper chrome(argv, tag) launches Chrome through the door (launchChrome) with the switch its CALLER hands as a parameter (port 0), and hands the door\'s port-file waiter its child (r6023 (5))', pin: /async function chrome\(argv, tag\) \{\n[^\n]*\n  const c = launchChrome\(CHROME, [^\n]*await waitPortFile\(ud, \{ child: c/ },
 });
 /** NAMED BY TEXT, NO PORT LAUNCH (r5779): a file whose text names the switch while every Chrome it starts carries none — each READ,
  *  its `pin` the text that names it; stale the same way */
@@ -122,8 +124,9 @@ export function doorCensus(repo, { store, acorn = null, extra = {}, list = null,
     if (!x0.parsed) { out.unparsed.push(`${f}: ${x0.error}`); return; }
     let x = x0;
     const none = !x.door && !x.outside && !x.unread, hand = hands[f], text = texts[f];
-    if (hand || text) { seenRows.add(f); const row = hand || text; if (!none || !PORT_TEXT.test(src) || !row.pin.test(src)) out.stale.push(`${f} (${!none ? 'it now reads a port launch' : !PORT_TEXT.test(src) ? 'it no longer names the switch' : 'its pin no longer holds'})`); }
-    if (none && hand) { x = { ...x, outside: hand.n, lines: ['(counted by hand: browser-door-census.mjs HAND_ROWS)'], wait: hand.wait, hand: true }; out.hand.push(f); }
+    if (hand || text) { seenRows.add(f); const row = hand || text, noDoor = !!(hand && hand.through && !DOOR_FROM.test(src)); if (!none || !PORT_TEXT.test(src) || !row.pin.test(src) || noDoor) out.stale.push(`${f} (${!none ? 'it now reads a port launch' : !PORT_TEXT.test(src) ? 'it no longer names the switch' : !row.pin.test(src) ? 'its pin no longer holds' : 'it imports nothing from the door'})`); }
+    // a row counted by hand THROUGH the door (r6023 (5)): its launch is the door's launcher, the switch its caller's — counted as the door's
+    if (none && hand) { x = hand.through ? { ...x, door: hand.n, lines: ['(counted by hand through the door: browser-door-census.mjs HAND_ROWS)'], wait: hand.wait, hand: true } : { ...x, outside: hand.n, lines: ['(counted by hand: browser-door-census.mjs HAND_ROWS)'], wait: hand.wait, hand: true }; out.hand.push(f); }
     else if (none && text) { out.text.push(f); return; }
     else if (none) { if (PORT_TEXT.test(src)) out.unseen.push(f); return; }
     out.per[f] = x;
