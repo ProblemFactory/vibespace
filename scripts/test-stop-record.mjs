@@ -17,6 +17,7 @@ import { spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { checker } from './lib/check.mjs';
 import { scratch, anchored } from './scratch.mjs';
+import { endId } from './lib/ends-by-identity.mjs';   // 2.369.426's kill law in a suite: a pid AND its start, read again at the signal
 
 const require = createRequire(import.meta.url);
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -37,7 +38,7 @@ const PACE = (src) => anchored(src, 'const RECORD = { paceMs: 2000,', 'const REC
 const caller = { conversationId: 'conv-rec', sessionId: 'sess-rec', sessionCreatedAt: 1, groups: new Set() };
 const owner = { conversation: { backend: 'claude', id: 'conv-rec' }, sessionId: 'sess-rec', sessionCreatedAt: 1, createdBy: 'agent', groupsSnapshot: [] };
 const ours = [];   // identities of the processes the scenes start that may outlive them: ended at the exit, by identity only
-process.on('exit', () => { for (const id of ours) { try { if (PI.aliveIdentity(id) === true) process.kill(id.pid, 'SIGKILL'); } catch { } } });
+process.on('exit', () => { for (const id of ours) { try { endId(id, 'SIGKILL'); } catch { } } });
 
 /** one task on the real engine over the wrapper `src`: started, READY, stopped, its run judged — what it left and what it said */
 async function run(src, tag, script, ready) {
