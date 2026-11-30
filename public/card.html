@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-7PkenblK1KZ8SEATHETCYnqKWiq5LsZ0S4BPfMO6KTU='; style-src 'sha256-m52yhllLmwtF7DxLG+6xOZ+aW3tRc7USqUFC/gN6ZVk='; connect-src 'self'; img-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-G7nw82V3qncrSYnLkhjWzV+b+9gDymQurnrtDspnBM8='; style-src 'sha256-m52yhllLmwtF7DxLG+6xOZ+aW3tRc7USqUFC/gN6ZVk='; connect-src 'self'; img-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer">
 <link rel="icon" href="data:,"><title>VibeSpace</title>
 <style>:root{color-scheme:dark;--bg:#0f1115;--card:#161a21;--ink:#e2e5ea;--muted:#8a93a3;--line:#262c37;--plain:#3b4252;--accent:#2dd4bf;--on-accent:#042f2a;font:16px/1.45 -apple-system,'Segoe UI',Roboto,system-ui,sans-serif}
@@ -95,8 +95,14 @@ textarea{box-sizing:border-box;width:100%;min-height:5.5em;font:inherit;padding:
   if (!m) { draw(el('p', 'note', w('notCard')), door()); return; }
   const id = m[2], base = '/api/user-todos/' + encodeURIComponent(id);
   let cur = null, busy = false, typed = '', undoable = false, lastSent = null;
-  const KEEP = 'vs-card-reply:' + id;   // r6453 (2): the For-you reply ONLY (never a vault field) — set at «signed out», put back and removed on the return
-  try { const k = sessionStorage.getItem(KEEP); if (k) { typed = k; sessionStorage.removeItem(KEEP); } } catch { }
+  // r6453 (2) + r6458: THE FOR-YOU REPLY KEPT ACROSS THE SIGN-IN — the kind in the name (a vault card never reaches this store), ONE
+  // helper every «signed out» calls (text there ⇒ stored; none ⇒ the copy removed); the copy taken at the start goes only once a
+  // read has answered, and when a reply lands
+  const KEEP = 'vs-card-reply:' + m[1] + ':' + id;
+  const keep = () => { if (m[1] !== 'foryou' || (cur && cur.page !== 'ask')) return; try { if (typed.trim()) sessionStorage.setItem(KEEP, typed); else sessionStorage.removeItem(KEEP); } catch { } };
+  const unkeep = () => { try { sessionStorage.removeItem(KEEP); } catch { } };
+  let restored = false;
+  try { if (m[1] === 'foryou') { const k = sessionStorage.getItem(KEEP); if (k) { typed = k; restored = true; } } } catch { }
   const api = async (path, body) => {
     let r = null, d = {};
     try {
@@ -110,15 +116,16 @@ textarea{box-sizing:border-box;width:100%;min-height:5.5em;font:inherit;padding:
   const signInLink = () => { const a = el('a', 'door main', w('signIn')); a.href = '/login' + location.hash; return a; };
   async function load(note, extra) {
     const r = await api(base);
-    if (r.status === 401) return draw(el('p', 'note', w('signedOut')), signInLink());
+    if (r.status === 401) { keep(); return draw(el('p', 'note', w('signedOut')), ...(typed.trim() ? [el('p', 'detail', typed)] : []), signInLink()); }   // r6458 MUST 1: every «signed out» keeps
     if (r.status === 404) return draw(el('p', 'note', w('gone')), door());
     if (!r.ok) return draw(el('p', 'note', named(r)), btn(w('retry'), () => load()));
+    if (restored) { restored = false; unkeep(); }   // the copy taken at the start goes once a read has answered
     cur = r.d; render(note, extra);
   }
-  function render(note, extra, hold = false) {
+  function render(note, extra, hold = false, out = false) {
     const it = cur.item || {}, parts = [];
     const notice = it.kind === 'notice';
-    if (notice) parts.push(el('p', 'who', it.sessionName ? w('notice', { who: it.sessionName }) : w('noticeAnon')));
+    if (notice) parts.push(el('p', 'who', it.by === 'agent' && it.sessionName ? w('notice', { who: it.sessionName }) : w('noticeAnon')));   // r6458 (d): a notice the tray files itself is anonymous
     else if (it.sessionName) parts.push(el('p', 'who', w('asks', { who: it.sessionName })));
     parts.push(el('h1', null, it.text || ''));
     if (it.detail) parts.push(el('p', 'detail', it.detail));
@@ -132,7 +139,7 @@ textarea{box-sizing:border-box;width:100%;min-height:5.5em;font:inherit;padding:
       const mine = lastSent !== null && it.resolvedBy === 'reply' && !!it.reply && String(it.reply.text || '').trim() === String(lastSent).trim();
       if (mine && String(typed).trim() === String(lastSent).trim()) typed = '';
       // r6453 (1): a closed item says what it IS — «it changed» is for an OPEN item whose words moved; a press's own «Sent.» stays
-      const is = mine ? w('wentThrough') : it.resolvedBy === 'reply' ? w('answered') : it.status === 'done' ? w('markedDone') : it.status === 'dismissed' ? w('dismissed') : it.status === 'expired' ? w('expired') : w('answered');
+      const is = mine ? w('wentThrough') : ['expired', 'ask-expired', 'ask-over', 'no-longer-asked'].includes(it.resolvedBy) ? w('expired') : it.resolvedBy === 'reply' ? w('answered') : it.status === 'done' ? w('markedDone') : it.status === 'dismissed' ? w('dismissed') : w('answered');   // r6458 (b): the store's EXPIRED_BY words first
       if (!note || note === w('changed') || note === w('answered')) note = is;
       parts.push(el('p', 'note', note));
       if (it.reply && it.reply.text) parts.push(el('p', 'note', w('answerGiven')), el('p', 'detail reply', it.reply.text));
@@ -147,7 +154,8 @@ textarea{box-sizing:border-box;width:100%;min-height:5.5em;font:inherit;padding:
     parts.push(box);
     const row = el('div', 'row');
     if (hold) { if (note) parts.push(el('p', 'note', note)); row.append(btn(w('readAgain'), () => load(), 'main')); }   // r6423 MUST 2 / r6453 (4): the sentence first, then «Read it again»
-    else row.append(btn(w('send'), (ev) => press('reply', typed, ev), 'main'), btn(w('done'), (ev) => press('status', 'done', ev)), btn(w('dismiss'), (ev) => press('status', 'dismissed', ev)));
+    else row.append(btn(w('send'), (ev) => press('reply', typed, ev), out ? null : 'main'),   // r6458 (c): signed out, the sign-in link is the one accent
+      btn(w('done'), (ev) => press('status', 'done', ev)), btn(w('dismiss'), (ev) => press('status', 'dismissed', ev)));
     parts.push(row);
     if (note && !hold) parts.push(el('p', 'note', note));
     if (extra) parts.push(extra);
@@ -162,12 +170,12 @@ textarea{box-sizing:border-box;width:100%;min-height:5.5em;font:inherit;padding:
     const r = await api(reply ? base + '/reply' : base, reply ? { text: value, shown: cur.shown } : { status: value, shown: cur.shown });
     busy = false;
     if (r.ok) {
-      if (kind === 'reply') typed = '';
+      if (kind === 'reply') { typed = ''; unkeep(); }   // r6458 MUST 2: a landed reply takes its kept copy with it
       undoable = kind === 'status' && value !== 'open';
       const warn = r.d.written === false && r.d.warning ? ' ' + r.d.warning : '';   // a reply sent but not yet on disk: the hub's warning shown
       return load((reply ? (r.d.reopened ? w('resumed') : w('sent')) : value === 'done' ? w('markedDone') : value === 'dismissed' ? w('dismissed') : w('reopened')) + warn);
     }
-    if (r.status === 401) { try { if (typed.trim()) sessionStorage.setItem(KEEP, typed); } catch { } return render(w('signedOut'), signInLink()); }
+    if (r.status === 401) { keep(); return render(w('signedOut'), signInLink(), false, true); }
     if (r.status === 404) return draw(el('p', 'note', w('gone')), door());
     if (r.status === 409 && r.d.code === 'changed_since_shown') return load(w('changed'));
     if (r.status === 409 && r.d.code === 'reply_in_flight') return render(w('reply_in_flight'), null, true);

@@ -46,7 +46,7 @@ const HTML = read('public/card.html');
 const SCRIPT = (HTML.match(/<script>([\s\S]*)<\/script>/) || [])[1] || '';
 const STYLE = (HTML.match(/<style>([\s\S]*)<\/style>/) || [])[1] || '';
 /** THE BUDGET (item 7): the RAW file's bytes — U1's measure; a later unit raises it only by a named line in its commit */
-const RAW_MAX = 18700;   // r6423's cure: + four words and its branches (14 464 raw); r6440's: «mine» in the closed draw, the cut press held (15 109 raw); r6453's: the closed states, the reply kept across the sign-in, the look (18 6xx raw)
+const RAW_MAX = 19800;   // r6423's cure: + four words and its branches (14 464 raw); r6440's: «mine» in the closed draw, the cut press held (15 109 raw); r6453's: the closed states, the reply kept across the sign-in, the look (18 590 raw); r6458's: one keep helper, the copy's lifetime, the smalls (19 645 raw)
 /** THE BUDGET AS FETCHED (主开发 r6439): the whole page, every card kind, gzip at its highest level — judged at 24 KB (inside a fresh connection's second flight); ONE file */
 const GZIP_MAX = 24 * 1024;
 
@@ -211,14 +211,14 @@ console.log('③ the page in a stand-in browser (items 1, 4, 5, 9, 10, 11)');
   const session = new Map();
   const P = await page({ session, answers: (pth, o) => (o.method === 'POST' ? { status: 401, body: {} } : readOf(ITEM())) });
   await P.wait(); await P.type('typed before the cookie ran out'); await P.click(P.button('Send'));
-  const kept = session.get('vs-card-reply:ut-abc');
+  const kept = session.get('vs-card-reply:foryou:ut-abc');
   const B = await page({ session, answers: () => readOf(ITEM()) });
-  ok(kept === 'typed before the cookie ran out' && B.box().value === 'typed before the cookie ran out' && !session.has('vs-card-reply:ut-abc'), 'r6453 (2): signed out with a typed reply ⇒ kept in this tab\'s session storage under the item\'s id; back from the sign-in ⇒ put back in the box and removed', { kept, box: B.box() && B.box().value });
-  const tip = anchored(SCRIPT, "if (typed.trim()) sessionStorage.setItem(KEEP, typed);", "", 'the keep cut (the tip)');
+  ok(kept === 'typed before the cookie ran out' && B.box().value === 'typed before the cookie ran out' && !session.has('vs-card-reply:foryou:ut-abc'), 'r6453 (2): signed out with a typed reply ⇒ kept in this tab\'s session storage under its kind and id; back from the sign-in, once the read answers ⇒ put back in the box and the copy removed', { kept, box: B.box() && B.box().value });
+  const tip = anchored(SCRIPT, "    if (r.status === 401) { keep(); return render(", "    if (r.status === 401) { return render(", 'the press\'s keep cut');
   const s2 = new Map(), T = await page({ script: tip, session: s2, answers: (pth, o) => (o.method === 'POST' ? { status: 401, body: {} } : readOf(ITEM())) });
   await T.wait(); await T.type('lost at the sign-in'); await T.click(T.button('Send'));
   const T2 = await page({ script: tip, session: s2, answers: () => readOf(ITEM()) });
-  ok(T2.box().value === '', 'RED (the tip): back from the sign-in, the box is empty');
+  ok(T2.box().value === '', 'RED (the press\'s keep cut): back from the sign-in, the box is empty');
   // (3) the arming note goes when the buttons wake
   const A = await page({ answers: () => readOf(ITEM()) });
   await A.click(A.button('Send'));
@@ -230,7 +230,7 @@ console.log('③ the page in a stand-in browser (items 1, 4, 5, 9, 10, 11)');
   const order = H.root.children.map((n) => (n.tagName === 'DIV' ? 'row' : n.className));
   ok(order.indexOf('note') >= 0 && order.lastIndexOf('note') < order.lastIndexOf('row') && H.button('Read it again').className === 'main', 'r6453 (4): the hold says its sentence FIRST, «Read it again» under it — the main action', order);
   // (5) a notice is headed as a notice and simply shown with the door
-  const N = await page({ answers: () => readOf(ITEM({ kind: 'notice', text: 'The nightly run finished.' }), { page: 'door', chips: [] }) });
+  const N = await page({ answers: () => readOf(ITEM({ kind: 'notice', by: 'agent', text: 'The nightly run finished.' }), { page: 'door', chips: [] }) });
   ok(/A notice from Builder/.test(N.text()) && !/Builder asks/.test(N.text()) && !/This kind of item is answered in VibeSpace/.test(N.text()) && N.links().some((l) => l.href === '/'), 'r6453 (5): a notice is headed «A notice from NAME» and shown with the door — not «asks», not «this kind is handled in VibeSpace»');
   // (6) the look: ONE main action per state; the app's own ground by the launch ground's strict rule, the ink by its luminance
   const M = await page({ answers: () => readOf(ITEM()) });
@@ -242,6 +242,70 @@ console.log('③ the page in a stand-in browser (items 1, 4, 5, 9, 10, 11)');
   const cookies = ['vs_ground=%23fff', 'vs_ground=%23FFFFFF', 'vs_ground=rgb(10%2C20%2C30)', 'vs_ground=rgba(255%2C255%2C255%2C0.5)', 'vs_ground=%23fff%0A', 'vs_ground=red', 'vs_ground=%22%3E%3Cx', 'vs_ground=url(x)', 'vs_ground=%23ggg', 'x=1', 'vs_ground=%20%20%23123456%09', 'vs_ground=rgb(256%2C0%2C0)'];
   const diff = cookies.filter((c) => { const a = twin.groundOf(c), b = LG.groundOf(c); return a !== b || (a && twin.onLight(a) !== LG.lightGround(a)); });
   ok(!diff.length, `the page's twin of the launch ground's rule (src/launch-ground.js groundOf / lightGround) answers as it does over ${cookies.length} cookies — the quote, the newline, the url() and the out-of-range channel refused alike`, diff);
+}
+// r6458: the kept reply's two musts and the smalls
+const holdThenOut = async (script) => {
+  const session = new Map(); let mode = 'hold';
+  const P = await page({ script, session, answers: (pth, o) => (o.method === 'POST' ? { status: 409, body: { code: 'reply_in_flight' } } : mode === 'out' ? { status: 401, body: {} } : readOf(ITEM())) });
+  await P.wait(); await P.type('typed before the hold'); await P.click(P.button('Send'));
+  mode = 'out'; await P.wait(); await P.click(P.button('Read it again'));
+  const out = P.text();
+  const R = await page({ script, session, answers: () => readOf(ITEM()) });
+  return { out, box: R.box() && R.box().value };
+};
+{
+  const g = await holdThenOut(SCRIPT);
+  ok(/Signed out/.test(g.out) && g.out.includes('typed before the hold') && g.box === 'typed before the hold', 'r6458 MUST 1: a READ that meets «signed out» (the hold\'s «Read it again») keeps the typed text too — shown under the sentence, and back in the box after the return');
+  const r = await holdThenOut(anchored(SCRIPT, "    if (r.status === 401) { keep(); return draw(", "    if (r.status === 401) { return draw(", 'the read\'s keep cut'));
+  ok(r.box === '', 'RED (the helper cut from the read\'s branch): the text typed before the hold is gone after the return');
+  // the return itself through a refused read: the copy taken at the start stays until a read answers
+  const ret = async (script) => {
+    const session = new Map([['vs-card-reply:foryou:ut-abc', 'kept across two sign-ins']]);
+    const P = await page({ script, session, answers: () => ({ status: 401, body: {} }) });
+    const R = await page({ script, session, answers: () => readOf(ITEM()) });
+    return { mid: session.has('vs-card-reply:foryou:ut-abc') || R.box().value === 'kept across two sign-ins', box: R.box().value, said: P.text() };
+  };
+  const a = await ret(SCRIPT);
+  ok(a.box === 'kept across two sign-ins' && a.said.includes('kept across two sign-ins'), 'r6458 MUST 1: the RETURN refused as signed out (Back from the sign-in page, a reload while out) keeps the copy — the text is in the box after the next return');
+  const tipStart = anchored(anchored(SCRIPT, "if (k) { typed = k; restored = true; }", "if (k) { typed = k; sessionStorage.removeItem(KEEP); }", 'the start removing at once (the tip)'), "    if (r.status === 401) { keep(); return draw(", "    if (r.status === 401) { return draw(", 'the read\'s keep cut (the tip)');
+  const b = await ret(tipStart);
+  ok(b.box === '', 'RED (the tip: the start removed the copy before its read was known to work): lost at the next return');
+  // MUST 2: a landed reply takes its kept copy with it
+  const landed = async (script) => {
+    const session = new Map(); let mode = 'out', item = ITEM();
+    const P = await page({ script, session, answers: (pth, o) => {
+      if (o.method === 'POST') { if (mode === 'out') return { status: 401, body: {} }; item = { ...item, status: 'done', resolvedBy: 'reply', reply: { text: JSON.parse(o.body).text } }; return { status: 200, body: { ok: true } }; }
+      return readOf(item);
+    } });
+    await P.wait(); await P.type('the reply that landed later'); await P.click(P.button('Send'));
+    mode = 'in'; await P.wait(); await P.click(P.button('Send'));
+    const R = await page({ script, session, answers: () => readOf(item) });   // a later reload of this tab
+    return R.text();
+  };
+  const l = await landed(SCRIPT);
+  ok(/Answered elsewhere\./.test(l) && !l.includes('What you typed, not sent'), 'r6458 MUST 2: refused as signed out (the text kept), then the reply LANDS, then a reload: no «not sent» block about the page\'s own landed reply');
+  const lr = await landed(anchored(SCRIPT, "      if (kind === 'reply') { typed = ''; unkeep(); }", "      if (kind === 'reply') { typed = ''; }", 'the removal at a landed send cut'));
+  ok(lr.includes('What you typed, not sent'), 'RED (the removal cut): the reload calls the landed reply «not sent»');
+  // (b) an expired ask says so — the store closes it as done with its own word
+  const E = await page({ answers: () => readOf(ITEM({ status: 'done', resolvedBy: 'expired' })) });
+  ok(/It expired unanswered\./.test(E.text()) && !/Marked done/.test(E.text()), 'r6458 (b): an expired ask (status done, resolved-by «expired») reads «It expired unanswered.»');
+  // (c) ONE accent action in the refused press's state: the sign-in link
+  const C = await page({ answers: (pth, o) => (o.method === 'POST' ? { status: 401, body: {} } : readOf(ITEM())) });
+  await C.wait(); await C.type('x'); await C.click(C.button('Send'));
+  const mains = C.nodes().filter((n) => String(n.className).split(' ').includes('main')).map((n) => n.textContent);
+  ok(JSON.stringify(mains) === JSON.stringify(['Sign in']), 'r6458 (c): signed out after a press, the ONE accent action is «Sign in» (Send plain)', mains);
+  // (d) a notice the tray itself files is anonymous
+  const T = await page({ answers: () => readOf(ITEM({ kind: 'notice', by: 'system', sessionName: 'For you', text: 'A sync finished.' }), { page: 'door', chips: [] }) });
+  ok(/A notice/.test(T.text()) && !/A notice from/.test(T.text()), 'r6458 (d): a notice the tray files itself is headed «A notice», never «A notice from For you»');
+  // (e) «Dismissed.» and the arming note's red twin
+  let di = ITEM();
+  const Ds = await page({ answers: (pth, o) => { if (o.method === 'POST') { di = { ...di, status: JSON.parse(o.body).status, resolvedBy: 'user' }; return { status: 200, body: { success: true } }; } return readOf(di); } });
+  await Ds.wait(); await Ds.click(Ds.button('Dismiss'));
+  ok(Ds.posts()[0].body.status === 'dismissed' && /Dismissed\./.test(Ds.text()) && !!Ds.button('Undo'), 'r6458 (e): Dismiss draws «Dismissed.» with Undo');
+  const noRemove = anchored(SCRIPT, "const a = root.querySelector('.armnote'); if (a) a.remove();", '', 'the arming note\'s removal cut');
+  const A2 = await page({ script: noRemove, answers: () => readOf(ITEM()) });
+  await A2.click(A2.button('Send')); await A2.wait();
+  ok(/Just appeared/.test(A2.text()), 'RED twin (r6458 (e)): with the removal cut, «Just appeared» stays after the buttons wake');
 }
 // r6440 THE MUST: the page's OWN landed reply is never called «not sent» — «mine» is judged in the one closed draw both roads reach
 const mineRoad = async (script, road) => {
