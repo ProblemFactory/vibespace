@@ -72,7 +72,12 @@ const check = (n, c, e) => { if (typeof n !== 'string') throw new TypeError('che
 // ── the guard: the machine said, a container or too little memory refused in one line ──
 const pid1 = (() => { try { return fs.readFileSync('/proc/1/comm', 'utf8').trim(); } catch { return '?'; } })();
 const memAvailGiB = (() => { try { return Number(/MemAvailable:\s+(\d+)/.exec(fs.readFileSync('/proc/meminfo', 'utf8'))[1]) / 1048576; } catch { return 0; } })();
-const NEED_GIB = 4 + N * 0.05;   // measured on the first test machine: ~2.8 GiB with the 80 live, ~4.6 GiB at the end (setup → DEAD → SURVIVE → the controls)
+const NEED_GIB = 4 + N * 0.05;
+// r6550 (主开发): THE RED-ATTACH SCENE ALONE IS MADE LARGE ENOUGH TO BREAK THE LAW ON THE FASTEST GATE MACHINE — its planted one turn at
+// least TWICE the bound there, by arithmetic from the first machine's own readings of that control at N = 80: 218, 262 and 223 ms on three
+// first tries, the fastest 2.73 ms a conversation ⇒ N_RED = ⌈2 × 250 ms ÷ 2.73 ms⌉ = 184. The green scenes keep N; the extra
+// conversations live for that one scene (made before it, ended after it); the law's number stays the judge   // measured on the first test machine: ~2.8 GiB with the 80 live, ~4.6 GiB at the end (setup → DEAD → SURVIVE → the controls)
+const RED_ATTACH_MS_A_CONV = 2.725, N_RED = Math.max(N, Math.ceil((2 * HOLD_LAW_MS) / RED_ATTACH_MS_A_CONV));
 const memGiB = () => { try { return Number(/MemAvailable:\s+(\d+)/.exec(fs.readFileSync('/proc/meminfo', 'utf8'))[1]) / 1048576; } catch { return 0; } };
 console.log(`machine: ${os.cpus().length} cores (${(os.cpus()[0] || {}).model || '?'}), ${Math.round(os.totalmem() / 2 ** 30)} GiB, ${memAvailGiB.toFixed(1)} GiB available, load ${os.loadavg().map((x) => x.toFixed(1)).join(' ')}, PID 1 «${pid1}», node ${process.version}`);
 console.log(`N = ${N} · mix ${MIX} (count x MB of transcript) · shapes ${SHAPES.join(', ')} · pages ${PAGES} · boot-shape scale ${SCALE}`);
@@ -356,7 +361,7 @@ async function report(tag, from, to, marks, { label = tag, judge = 'law', fromFi
   } else if (judge === 'red') {
     // TIED TO ITS PLANT: a hold ≥ the law that the boot trace names by the planted code (its step, or the sites its samples stood in)
     const tied = trace && Array.isArray(trace.holds) ? trace.holds.filter((x) => (x.ms || 0) >= HOLD_LAW_MS && !!plant && plant.re.test([x.name || '', ...(x.sites || []).map((y) => y.what), ...(x.faint || []).map((y) => y.what)].join(' · '))) : [];
-    const redWords = `${label}: RED as it must be — the law breaks in this window BY ITS PLANT: a loop hold ≥ ${HOLD_LAW_MS} ms named by ${plant ? plant.what : '?'} (${tied.length ? tied.map((x) => `${x.ms} ms: ${holdName(x)}`).join('; ') : 'none'}; the longest hold ${h.maxHeld} ms, N = ${N})`;
+    const redWords = `${label}: RED as it must be — the law breaks in this window BY ITS PLANT: a loop hold ≥ ${HOLD_LAW_MS} ms named by ${plant ? plant.what : '?'} (${tied.length ? tied.map((x) => `${x.ms} ms: ${holdName(x)}`).join('; ') : 'none'}; the longest hold ${h.maxHeld} ms, N = ${liveIds.size}${liveIds.size !== N ? ` (the green scenes' ${N})` : ''}, ${(h.maxHeld / Math.max(1, liveIds.size)).toFixed(2)} ms a conversation)`;
     // 主开发 r2955 (the candidate's hosted red on Node 22: the release's one pass of 80 survivors held that runner 211–214 ms): a red
     // control's CLOCK is judged where its law is — on the box. On the hosted runner it is the law's named skip, its reading printed,
     // and the control is judged there by what it PLANTS: its structure checks below (the one batch; the release's backfill verbatim,
@@ -619,9 +624,38 @@ console.log(`  memory: ${memGiB().toFixed(1)} GiB available now (${memAvailGiB.t
 if (REDS && SHAPES.includes('survive') && !hubDied && left() > 260000) {
   check('SCENE rewritten-ring: planted (a placed write before each attach in the copy)', plant('rewritten-ring'));
   await surviveShape('ring', { scene: 'rewritten-ring' });
+  // r6550: the red-attach scene ALONE at N_RED — its extra conversations made live now (the same road as the setup's: a resume on
+  // the stand-in; each buffer is filled to the ring by the scene like every survivor's), ended right after it: the next scenes keep N
+  const addLive = async (k) => {
+    if (k <= 0) return [];
+    const need = k * 0.05 + 1;   // NEED_GIB's own rate a conversation, and one GiB of room
+    if (memGiB() < need) { check(`RED one-pass-attach: its scene formed at N = ${N_RED} — ${memGiB().toFixed(1)} GiB available, under the ${need.toFixed(1)} GiB its ${k} extra conversations need`, false); return null; }
+    const c = await socket(), out = [], t = Date.now();
+    for (let j = 0; j < k; j++) {
+      if (hubDied) break;
+      const i = N + j, cwd = CWDS[i % CWDS.length], sid = crypto.randomUUID(), dir = path.join(HOME, '.claude', 'projects', cwdDir(cwd));
+      fs.mkdirSync(dir, { recursive: true });
+      writeTranscript(path.join(dir, sid + '.jsonl'), sid, cwd, 0.5e6);
+      const m = await c.create(resumeFrame({ i, sid, cwd, mb: 0.5, name: `extra ${j + 1}` }, 'extra-' + i), 120000);
+      if (m.type === 'created') { liveIds.add(m.sessionId); out.push(m.sessionId); }
+    }
+    c.ws.close();
+    check(`RED one-pass-attach: its scene made large enough — ${out.length} of ${k} extra conversations live (N = ${liveIds.size}, the green scenes' ${N}; ${RED_ATTACH_MS_A_CONV} ms a conversation × ${N_RED} ≥ 2 × ${HOLD_LAW_MS} ms), ${((Date.now() - t) / 1000).toFixed(1)} s`, out.length === k);
+    return out;
+  };
+  const endLive = async (ids) => {
+    if (!ids || !ids.length) return;
+    const c = await socket();
+    for (const id of ids) { try { c.ws.send(JSON.stringify({ type: 'kill', sessionId: id })); } catch { } liveIds.delete(id); }
+    const gone = await until(() => ids.every((id) => !fs.existsSync(path.join(BUF, id + '.buf'))), 30000, 250);   // the hub's end removes each one's wrapper files
+    c.ws.close();
+    check(`RED one-pass-attach: its ${ids.length} extra conversations ended after its scene (each one's wrapper files gone); the next scenes restore N = ${liveIds.size}`, !!gone && liveIds.size === N);
+  };
+  const extras = await addLive(N_RED - liveIds.size);
   check('RED one-pass-attach: planted (the restore\'s ATTACH_BATCH = Infinity + the release\'s pid read in server.js — the release\'s turn whole)', plant('one-pass-attach'));
   const r1 = await surviveShape('red-attach', { red: 'one-pass-attach' });
   check('RED one-pass-attach: the restore says it attached every survivor in ONE batch — the release\'s pass', !!r1 && r1.batches === 1 && r1.n === liveIds.size, r1);
+  await endLive(extras);
   check('RED forking-backfill: planted (the release\'s backfill, verbatim)', plant('forking-backfill'));
   const r2 = await surviveShape('red-fork', { red: 'forking-backfill' });
   check('RED forking-backfill: the restore\'s own registration turns and batches stay under the bound — the break is the backfill\'s', !!r2 && r2.batches > 1 && r2.longest < HOLD_LAW_MS && r2.regLongest < HOLD_LAW_MS, r2);
