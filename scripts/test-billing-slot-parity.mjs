@@ -109,7 +109,8 @@ export const ROWS = Object.freeze([
   ['fireIdentityFor', 'src/server/usage-pool-engine.js', 'onMemberReadingFresh', 'spend', 2],
   ['fireIdentityFor', 'src/server/usage-pool-engine.js', 'lands', 'spend', 2],   // B-9a24 U1: the press's gate and its one test ask where a conversation's continue lands
   ['fireIdentityFor', 'src/server/usage-pool-engine.js', 'noteTurnEnd', 'pool', 1],   // B-87fd (1) r5584 (s5): a standing pool-waits stop is kept while the gate's fact of now holds — asked of the gate's own member
-  ['fireIdentityFor', 'src/server/usage-pool-engine.js', 'offerWalk', 'spend', 1],   // B-9a24 U2: an offered reading goes only to the conversations whose continue lands on its account
+  ['fireIdentityFor', 'src/server/usage-pool-engine.js', 'offerWalk', 'spend', 1],
+  ['fireIdentityFor', 'src/server/usage-pool-engine.js', 'askQueued', 'spend', 1],   // B-9a24 U2b: a queued wake is dropped at its turn when its continue would land on another account   // B-9a24 U2: an offered reading goes only to the conversations whose continue lands on its account
   ['sessionBillingMember', 'src/server/usage-pool-engine.js', 'beforeAutoResumeFire', 'spend', 2],
   // ── the census cure (主开发 2026-11-19 04:09Z): the nine names the list lacked, every call a row (derived by this suite's scan) ──
   ['accountOfSession', 'src/routes/provider-models.js', 'cliTarget', 'routes', 1],
@@ -230,6 +231,7 @@ export const ROWS = Object.freeze([
   ['identityFor@src/server/auto-resume.js', 'src/server/auto-resume.js', 'attemptFire', 'spend', 1],
   ['identityFor@src/server/auto-resume.js', 'src/server/auto-resume.js', 'deliver', 'spend', 1],
   ['identityFor@src/server/auto-resume.js', 'src/server/auto-resume.js', 'fireNowOnClaim', 'spend', 1],   // B-9a24 U1 follow (r5474): the press's test asks the breaker its own reason on the identity it lands on
+  ['identityFor@src/server/auto-resume.js', 'src/server/auto-resume.js', 'breakerSays', 'spend', 1],   // B-9a24 U2b: the queue asks the breaker its word on the identity a continue lands on before it queues it
   ['identityFor@src/server/auto-resume.js', 'src/server/auto-resume.js', 'resumeBatch', 'spend', 2],
   ['identityFor@src/server/auto-resume.js', 'src/server/auto-resume.js', 'stoppedRows', 'pile', 1],
   ['identityFor@src/server/spend-guard.js', 'src/server/spend-guard.js', 'authorize', 'pile', 1],
@@ -595,6 +597,7 @@ export const CONSUMERS = Object.freeze({
   "beforeClaimFire": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "B-9a24 U1: the press's own gate: _wallScope names the scope of the marked account's own verdict; it returns only a boolean go/no-go."},
   "lands": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "B-9a24 U1: the press's gate and its one test ask fireIdentityFor where a conversation's continue lands, only to compare it with the marked account; nothing is returned as an account."},
   "offerWalk": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "B-9a24 U2: the offer's walk asks fireIdentityFor where each armed conversation's continue lands, only to compare it with the account the reading is of; it queues ids, never returns an account."},
+  "askQueued": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "B-9a24 U2b: a queued wake asks fireIdentityFor where its continue lands at its turn, only to compare it with the account it was queued for; it starts or drops the entry, never returns an account."},
   "pressSpend": {"file": "src/server/auto-resume.js", "fields": [], "why": "B-9a24 U1: the press's one test asks the bulk resume's attended door (authorizeSpendBatch) for one conversation; it returns only a boolean and the door's refusal code for the reply."},
   "beforeAutoResumeFire": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "Pre-fire gate: sessionBillingMember and _wallScope pick the probe target and the verdict scope; it returns only a boolean go/no-go."},
   "gateOnFiled": {"file": "src/server/usage-pool-engine.js", "fields": ["why"], "why": "r5798: the pre-fire gate's judgement on the FILED reading for the offer road (no read, no schedule); _wallScope names the verdict scope; it returns ok and the verdict's reason words (`why`), which may name a member as the verdict does."},
@@ -610,6 +613,7 @@ export const CONSUMERS = Object.freeze({
   "crossVerdictNow": {"file": "src/server/usage-pool-engine.js", "fields": ["curFor"], "why": "B-d578 F2: the ONE re-judgement under allow of a conversation (the cross card's answer through crossMoveNow, the fallback queue's move through fallbackJudge): sessionBillingMember/poolCurrentFor give its currentId, returned as curFor beside the verdict so the caller moves FROM that member."},
   "deliver": {"file": "src/server/auto-resume.js", "fields": [], "why": "attemptFire's post-gate closure: re-resolves identityFor, authorizes and charges the continue inside; returns only a boolean delivered."},
   "fireNowOnClaim": {"file": "src/server/auto-resume.js", "fields": [], "why": "B-9a24 U1 follow: the press's one test; resolves identityFor only to ask the loop breaker (canFire) its own reason before attemptFire, and returns sent / why / the breaker's reason word, never an account."},
+  "breakerSays": {"file": "src/server/auto-resume.js", "fields": [], "why": "B-9a24 U2b: resolves identityFor only to ask the loop breaker (canFire) its word on an immediate continue now, so the one queue never holds a continue the breaker refuses; returns the breaker's answer, never an account."},
   "deliverToConversation": {"file": "src/server/conversation-deliver.js", "fields": ["identity"], "why": "delivers a message after the spend check; a refusal's object echoes the verdict's identity for the refusal's words and the stash"},
   "dispatch": {"file": "src/server/worker-dispatch.js", "fields": [], "why": "the worker dispatch's spend check before it sends; returns {ok, code, error} — no account in its return"},
   "askOwedCompaction": {"file": "src/server/worker-dispatch.js", "fields": [], "why": "B-ef83 unit 1 (i): the compaction a held gate refused, asked ONCE at that hold's lift — the same peer-compact check before it compacts; returns nothing (its end is the ledger's row and the journal)"},

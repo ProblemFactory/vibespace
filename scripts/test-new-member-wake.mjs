@@ -1003,8 +1003,12 @@ console.log('\n§8 half ② fires only the conversations nothing could move (r2)
       // (lane pool-silent-members acceptance r3) the pre-fire gate's LAST CHECK — the link's member on the reading at the
       // fire — now holds this very continue on its own (a belt below the wake's filter): the pre-fix copy takes it out too
       ["    const lv = pooled && !v.held ? linkHold(session, scope, model, v, at) : null;", "    const lv = null; // PRE-FIX"],
+      // B-9a24 U2b-1: the wake's continue is judged by the gate's OFFERED branch (gateOnFiled, its own link hold) — the pre-fix world had none
+      ["  const lv = pooled && !v.held ? linkHold(session, scope, model, v, now) : null;", "  const lv = null; // PRE-FIX"],
+      // …and U2b's at-turn landing check (a queued wake dropped when it lands on another account): the pre-fix world had no landing filter
+      ["on !== q.member ? 'it lands on another account now'", "false ? 'it lands on another account now'"],
     ]);
-    ok('control setup: the PRE-FIX copy applied all four replacements', mut.hits === 4, JSON.stringify(mut));
+    ok('control setup: the PRE-FIX copy applied all six replacements', mut.hits === 6, JSON.stringify(mut));
     const w2 = await walled({ auto: false }, mut.mod);
     const r2 = w2.eng.onMemberReadingFresh(w2.NEW, 'manual refresh (cli-panel)');
     await landed(w2, r2.fired, 'the pre-fix copy');

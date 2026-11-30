@@ -1986,6 +1986,12 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
    *  `_armed`: "who is waiting" is a question this module should answer, and a
    *  caller holding the map would also be able to mutate it. */
   function armedIds() { return [...armed.keys()]; }
+  // B-9a24 U2b (主开发 r6397 (b)): the WAIT a queued continue was asked for — its arm's own instant; a person's press spends it, a person's
+  // message ends it, a new arm is another — so a queued entry starts no second continue
+  function armStamp(id) { const a = armed.get(id); return a && !a.fired ? (Number(a.at) || 0) : null; }
+  // …and the breaker's own word on an immediate continue NOW (canFire, as fireNowOnClaim asks it before a press): the release's wake fire
+  // was refused at once there, so a queue never holds a continue the breaker refuses
+  function breakerSays(id) { const s = activeSessions.get(id); if (!s) return { ok: false, reason: 'gone' }; const ib = identityFor(id, s); return canFire(id, ib ? ib.key : null, 'now', Date.now()); }
 
   function start() {
     if (timer) return;
@@ -1995,7 +2001,7 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
   const stop = () => { if (timer) { clearInterval(timer); timer = null; } hold.stop(); };
 
   return {
-    armIfEnabled, noteRecovered, forget, setEnabled, statusFor, enabledFor, firesOutOn, firePendingMs: FIRE_PENDING_MS, fireNow, fireNowOnClaim, armedIds, tick, start, stop, CONTINUE_PROMPT, continuePromptFor,
+    armIfEnabled, noteRecovered, forget, setEnabled, statusFor, enabledFor, firesOutOn, firePendingMs: FIRE_PENDING_MS, fireNow, fireNowOnClaim, armedIds, armStamp, breakerSays, tick, start, stop, CONTINUE_PROMPT, continuePromptFor,
     refreshStatus: (id) => emit(id), // lane cli-self-measure: a check that ended re-says every armed conversation's status (its chip drops «checking»)
     bulkCounts, setEnabledAll, stoppedPlan, resumeBatch, batchStatus, stopBatch, // lane auto-resume-bulk: the two bulk acts + the plan the dialog shows first
     noteQuotaReading, // the fresh-window edge: a reading that says the wall is gone continues the session NOW

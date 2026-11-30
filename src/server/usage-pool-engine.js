@@ -887,6 +887,34 @@ function offerWalk(member) {
   if (n) console.log(`[auto-resume] a reading of an account was filed: ${n} conversation(s) waiting on it are offered it, one at a time`);
   offerNext();
 }
+// B-9a24 U2b (主开发 r6397): THE ONE QUEUE carries every continue nobody typed that a «quota came back» road asks at once — the offers
+// (U2a), the member wake's second half (U2b-1) — in the release's own order of those fires; one at a time, paced; each asked inside the
+// offer's mark, so its pre-fire gate is the OFFERED branch (judged on what is filed: no pool pass, no probe, no re-arm, no ladder). An
+// entry holds the WAIT it was queued for (auto-resume armStamp): a person's press spends that wait and a person's message ends it, so
+// at its turn it is dropped and never starts a second continue. Nothing waits on disk: a restart drops the queue (each wait's own timed
+// continue stands). → true when queued (or a queued entry took this newest occasion)
+function paceContinue(id, member, kind, why, cause) {
+  const ar = getAutoResume();
+  let stamp = null; try { stamp = ar && typeof ar.armStamp === 'function' ? ar.armStamp(id) : null; } catch { stamp = null; }
+  if (stamp == null) return false;
+  { const s0 = activeSessions.get(id); if (s0 && s0._arFiring) return false; }   // its continue is in flight now: nothing to queue (attemptFire's own interlock)
+  { let b = null; try { b = typeof ar.breakerSays === 'function' ? ar.breakerSays(id) : null; } catch { b = null; } if (b && !b.ok) return false; }   // the breaker refuses it now: the release's fire was refused at once
+  const q = _offerQueue.find((x) => x.id === id);
+  if (q) { Object.assign(q, { kind, member: String(member), why, cause, stamp, rows: null }); return true; }   // already queued: the newest occasion, never twice
+  _offerQueue.push({ id, kind, member: String(member), why, cause, stamp });
+  return true;
+}
+// r6397 (c): a queued wake is JUDGED AT ITS TURN — its wait not the one it was queued for (a person pressed or wrote, or it was armed
+// again), the conversation moved to another account, or streaming ⇒ dropped, said in the journal, nothing started
+function askQueued(q, s) {
+  const ar = getAutoResume();
+  if (!ar || typeof ar.fireNow !== 'function') return null;
+  let stamp = null; try { stamp = typeof ar.armStamp === 'function' ? ar.armStamp(q.id) : null; } catch { stamp = null; }
+  let on = null; try { const f = fireIdentityFor(s); on = f && f.key ? String(f.key) : null; } catch { on = null; }
+  const drop = stamp == null || stamp !== q.stamp ? 'its wait is not the one it was queued for' : s._isStreaming ? 'it is running a turn' : on !== q.member ? 'it lands on another account now' : null;
+  if (drop) { console.log(`[auto-resume] ${q.id}: its queued continue was dropped at its turn (${drop})`); return null; }
+  return { fired: !!ar.fireNow(q.id, q.why, { cause: q.cause }) };
+}
 function offerNext() {
   if (_offerBusy) return;
   const q = _offerQueue.shift();
@@ -898,16 +926,18 @@ function offerNext() {
   // verdict on what is filed only for what is left — asked by the edge just before it fires (r5798: never walked to a gate that would refuse it)
   if (s) {
     _offerGates.add(q.id);
-    try { r = getAutoResume()?.noteLanesOffered?.(q.id, q.rows, { member: q.member, hotPct: OFFER_HOT, onFiled: () => gateOnFiled(s) }); } catch { r = null; } finally { _offerGates.delete(q.id); }
+    try { r = q.kind === 'wake' ? askQueued(q, s) : getAutoResume()?.noteLanesOffered?.(q.id, q.rows, { member: q.member, hotPct: OFFER_HOT, onFiled: () => gateOnFiled(s) }); } catch { r = null; } finally { _offerGates.delete(q.id); }
   }
+  const asked = { id: q.id, fired: !!(r && r.fired) };   // U2b: what the entry asked NOW answered (the wake reports its first entry by it)
   const done = () => { _offerBusy = false; setImmediate(offerNext); };   // r6332 (1): a turn of the loop between entries (the gate's own rule, gateTurn)
-  if (!r || !r.fired) { done(); return; }   // nothing was asked: the next at once
+  if (!r || !r.fired) { done(); return asked; }   // nothing was asked: the next at once
   const started = Date.now();
   const left = () => {
     if (s && s._arFiring && Date.now() - started < OFFER_GATE_WAIT_MS) { const t = setTimeout(left, OFFER_POLL_MS); if (t.unref) t.unref(); return; }
     const t = setTimeout(done, OFFER_PACE_MS); if (t.unref) t.unref();
   };
   left();
+  return asked;
 }
 usageWrite.onLanesRead(offerFiled);
 // THE engine's login reader (2026-09-07). ONE memoized read per tick per
@@ -7850,16 +7880,16 @@ function onMemberReadingFresh(memberId, why = 'reading', { at = Date.now(), plac
       const cold = !!(pa && pa.type === 'pooled' && !(pa.hot && capsOf(pa.backend).hotSwitch === 'verified'));
       const why2 = landsOn !== memberId ? 'lands-elsewhere' : before !== memberId ? 'the wake moved it' : cold ? 'cold pool — it restarts instead' : null;
       if (why2) { out.skipped.push({ id, landsOn, before, why: why2 }); continue; }
-      try {
-        // B-9a24 U1 (主开发 r5330 (3)): no claim branch — a wake serves on the member's own reading; the claim's one door is the press's
-        if (ar.fireNow(id, `${nameOf(memberId)} 已恢复可用`, { cause: 'member-usable' })) out.fired.push(id);
-      } catch (e) { console.warn('[auto-resume] wake fire failed:', e.message); }
+      // B-9a24 U1 (主开发 r5330 (3)): no claim branch — a wake serves on the member's own reading; the claim's one door is the press's
+      // B-9a24 U2b-1 (主开发 r6397): through the ONE queue, in this loop's own order, paced; the first is asked at once
+      try { if (paceContinue(id, memberId, 'wake', `${nameOf(memberId)} 已恢复可用`, 'member-usable')) out.fired.push(id); } catch (e) { console.warn('[auto-resume] wake fire failed:', e.message); }
     }
+    if (out.fired.length) { const r0 = offerNext(); if (r0 && !r0.fired) out.fired = out.fired.filter((x) => x !== r0.id); }   // the first is asked at once: one its gate or the breaker refused at once is not «continued»
     for (const k of out.skipped) {
       console.log(`[pool] member wake ${nameOf(memberId)}: left ${k.id} alone (${k.why}) — a continue there would have landed on ${nameOf(k.landsOn) || 'nobody'}`);
     }
     if (out.pools.length || out.fired.length) {
-      console.log(`[pool] member wake ${nameOf(memberId)} (${why}): re-decided ${out.pools.length} pool(s), continued ${out.fired.length} waiting conversation(s)`);
+      console.log(`[pool] member wake ${nameOf(memberId)} (${why}): re-decided ${out.pools.length} pool(s), continued ${out.fired.length} waiting conversation(s), one at a time`);
     }
     global.__vsEvent?.('member-wake', `${memberId}:${why}:${out.fired.length}`);
     return out;
