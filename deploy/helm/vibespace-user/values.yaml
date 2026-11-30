@@ -158,7 +158,9 @@ fuse:
 # Needs Kubernetes 1.33 or newer (both fields beta and on by default; stable from 1.36), a node kernel whose file systems
 # support idmap mounts for every volume (Linux 6.3+; NFS cannot), containerd 2.0+ or CRI-O 1.25+. Turning it on or off
 # REBUILDS the pod — the conversations running in it end. The platform refuses a host network / PID / IPC and any raw
-# block volume beside it: the chart refuses those values by name at render.
+# block volume beside it; this chart asks none of them. NOT MEASURED yet, so checked on the one test pod first: a kernel
+# CephFS mount made inside the pod (cephfs.mons; the operations log's own, opslog) and the tun device (tun.enabled) — each
+# likely refused in a user namespace; a release that needs one keeps the switch off until the trial has measured it.
 userNamespace:
   enabled: false
 

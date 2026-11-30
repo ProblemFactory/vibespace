@@ -660,12 +660,16 @@ else moves (the added capabilities, the AppArmor line, the volumes and the probe
    first field: «Setting `procMount` to Unmasked requires the `spec.hostUsers` value in the pod spec to be `false`.»
    (https://kubernetes.io/docs/tasks/configure-pod-container/security-context/)
 
+**What the switch does not do.** The container still runs with no seccomp profile and with AppArmor unconfined, as
+before, and the kernel is shared: a kernel fault is still a road to the node. The gain is that the pod's wide capability
+holds inside its own namespace and its root is not the node's root.
+
 **What a cluster needs** (each from the platform's documentation):
 
 - **The platform's version.** Both fields are behind feature gates
   (https://kubernetes.io/docs/reference/command-line-tools-reference/feature-gates/): `UserNamespacesSupport` and
-  `ProcMountType` are beta and **on by default from 1.33** (beta and off by default before), and stable from 1.36. On
-  1.33–1.35 a cluster can still have them turned off: the test pod below shows it.
+  `ProcMountType` are beta and **on by default from 1.33**, and stable from 1.36 — «This is a stable feature in
+  Kubernetes, and has been since version v1.36.» (…/concepts/workloads/pods/user-namespaces/)
 - **The node's kernel.** «In practice this means you need at least Linux 6.3, as tmpfs started supporting idmap mounts in
   that version.» (…/concepts/workloads/pods/user-namespaces/)
 - **The container runtime.** «containerd: version 2.0 (and later) supports user namespaces for containers.» — «CRI-O:
@@ -678,15 +682,19 @@ else moves (the added capabilities, the AppArmor line, the volumes and the probe
   volumes mounted by the pod will be the same as if the pod wasn't using user namespaces.»
 - **Nothing the platform refuses beside it**: «if you set `hostUsers: false` then you are not allowed to set any of:
   `hostNetwork: true`, `hostIPC: true`, `hostPID: true`» and «No container can use `volumeDevices` (raw block volumes,
-  like /dev/sda) either.» (…/concepts/workloads/pods/user-namespaces/, «Limitations»). The chart refuses those values
-  BY NAME at render (`hostNetwork`, `hostPID`, `hostIPC`, `storage.volumeMode: Block`), never at the cluster.
+  like /dev/sda) either.» (…/concepts/workloads/pods/user-namespaces/, «Limitations»). This chart asks none of them.
 
 **Turning it on (or off) REBUILDS the pod**: the conversations running in it end with it. **Try it on ONE pod first**
 (`helm upgrade <release> deploy/helm/vibespace-user --reuse-values --set userNamespace.enabled=true`), walk the instance's
 functions and the isolation's read-only checks there, and only then on the rest. The way back is the same command with
-`false` — the pod is rebuilt as it was. Things that mount inside the instance (the folder mounts' FUSE program, the files
-service, the app system's mounts, a CephFS kernel mount) and the network tool that needs `NET_ADMIN` are the ones to
-check first: each can behave differently in a user namespace.
+`false` — the pod is rebuilt as it was.
+
+**Measured on the test pod, never guessed in the chart.** Each of these is LIKELY refused inside a user namespace and is
+NOT MEASURED yet: a kernel CephFS mount the instance makes inside the pod — a person's storage (`cephfs.mons`) and the
+operations log's own mount (`opslog`, which warns once and turns itself off for good when its mount is refused) — and the
+tunnel device of a `tun` release (kernel-mode Tailscale with `NET_ADMIN`). If one is refused on the test pod, the switch
+stays OFF for every release that needs it; the chart refuses a combination by name only once the trial has measured it.
+The folder mounts' FUSE program, the files service and the app system's own mounts are checked there too.
 
 ## Public URLs / NAT relay (optional)
 
