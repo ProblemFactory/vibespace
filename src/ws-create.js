@@ -1390,7 +1390,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           // a build the hub's OWN row reads SAME with no resume (measured before U1b, or left unfinished): askCkpt answers «measured» and
           // starts no run unless that resume is due (its retry bound), so the wider ask starts nothing more
           if ((ckptPlan.why === 'unmeasured' || (ckptWant && ckptCaps && ckptCaps.from === 'hub' && ckptCaps.verdict === 'SAME' && !ckptCaps.resume)) && !data.hostId && accounts && typeof accounts.askCkptMeasure === 'function') { try { accounts.askCkptMeasure(); } catch { } }
-          data._ckptFacts = FC.factsOf(ckptPlan, { version: ckptCaps ? ckptCaps.cli : null, resume: ckptCaps ? ckptCaps.resume : null });
+          data._ckptFacts = FC.factsOf(ckptPlan, { version: ckptCaps ? ckptCaps.cli : null, resume: ckptCaps ? ckptCaps.resume : null, build: ckptCaps && ckptCaps.cli && ckptCaps.sha256 ? `${ckptCaps.cli}@${ckptCaps.sha256}` : null });   // r6294 (2): the build is its bytes
           // row B-437e U1b (主开发 r6144 / r6148 / r6228): a RESUMED conversation of a harness with a files road (the descriptor's switch:
           // today Claude's; the store keys only `claude:` — another harness reads no chain, as U1) notes this start in its chain (src/server/
           // file-checkpoint-chains.js) when its switch is on, it has a chain, or the store's boot read is still out (then it is queued): the
@@ -1403,7 +1403,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             const CH = require('./server/file-checkpoint-chains.js'), key = `${backend}:${data.resumeId}`;
             if (ckptWant || CH.has(key) || !CH.isRead()) {
               const f0 = data._ckptFacts, on = !data.hostId && sessionMode === 'chat' && !!(f0 && f0.on === true);
-              const ch = CH.noteStart({ key, on, at: on ? f0.at : Date.now(), keeps: on && f0.resume === 'RESUME-KEEPS', build: on ? f0.version : null });
+              const ch = CH.noteStart({ key, on, at: on ? f0.at : Date.now(), keeps: on && f0.resume === 'RESUME-KEEPS', build: on ? f0.build : null });
               if (ch && on && Number(ch.firstAt) > 0 && Number(ch.firstAt) < Number(f0.at)) data._ckptFacts = { ...f0, firstAt: Number(ch.firstAt), chainOf: data.resumeId };
               else if (ch && on && ch.cut) data._ckptFacts = { ...f0, cut: true };
             }

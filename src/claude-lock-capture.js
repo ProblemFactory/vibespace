@@ -295,7 +295,7 @@ function adoptCapturedId(session, sessionId) {
   session.claudeSessionId = sessionId;
   session.backendSessionId = sessionId;
   if (session._forkRequested) session._forkRequested = false;
-  try { const f = session._fileCheckpointsFacts; if (f && !session.host && f.why !== 'not-offered' && f.why !== 'not-chat') require('./server/file-checkpoint-chains.js').noteStart({ key: `claude:${sessionId}`, on: f.on === true, at: f.on === true ? f.at : Date.now(), keeps: f.resume === 'RESUME-KEEPS', build: f.on === true ? f.version : null }); } catch { }   // row B-437e U1b (this capture is Claude's own; a terminal or a harness without a files road notes nothing): a NEW conversation's first start opens its chain (a resume notes its start at its create; a hub restart's re-adopt is the same run: no-op)
+  try { const f = session._fileCheckpointsFacts; if (f && !session.host && f.why !== 'not-offered' && f.why !== 'not-chat') require('./server/file-checkpoint-chains.js').noteStart({ key: `claude:${sessionId}`, on: f.on === true, at: f.on === true ? f.at : Date.now(), keeps: f.resume === 'RESUME-KEEPS', build: f.on === true ? f.build : null }); } catch { }   // row B-437e U1b (this capture is Claude's own; a terminal or a harness without a files road notes nothing): a NEW conversation's first start opens its chain (a resume notes its start at its create; a hub restart's re-adopt is the same run: no-op)
   require('./server/sent-record.js').adoptFor(session);   // B-9a2e part 2: an id report (both callers: the create's capture, the boot's) — the sends made before the first one follow it
   return {
     backendSessionId: sessionId,

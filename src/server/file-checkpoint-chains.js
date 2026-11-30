@@ -16,7 +16,10 @@
 //       a lost last write costs only a chain that starts again at the next start (today's span), never a wider one.
 //   (4) A CHAIN CONTINUES ONLY ACROSS RUNS OF ONE BUILD WITH COPIES ON (r6228 (a) (b)): a start this hub makes without copies — the
 //       switch off, a terminal-mode run, a run on a paired machine — ends it; a start on another build begins it again at itself
-//       (each build was measured only against itself); a record without its build (another shape) is no chain.
+//       (each build was measured only against itself); a record without its build (another shape) is no chain. ONE BUILD MEANS THE
+//       BYTES (r6294 (2)): the build is keyed as the hub's own row is — the version and the binary's sha256 (`<version>@<sha256>`).
+//   (5) AN IMPLICIT FORK AT A RESUME IS NOT THE PARENT's RUN (r6294 (1)): when the CLI resumed the conversation under another id, the
+//       parent's note for that start is made «off» (forkTookRun) — a gap: the parent's chain ends there.
 //   NOT SEEN HERE: a person's own `claude --resume` outside VibeSpace never reaches this store; the CLI's own dry run — the files door
 //   asks it before anything is written — is what refuses a copy the CLI does not hold.
 const fs = require('fs');
@@ -28,10 +31,10 @@ const STORE_NAME = 'file-checkpoint-chains.write';
 const CONV_MAX = 2000;   // the newest conversations kept — pruned only inside a write (law 2)
 const PENDING_MAX = 2000;   // the starts kept before the boot read answers (law 2): one more holds the store
 const KEY = /^claude:[\w-]{8,80}$/;
-const buildOf = (b) => (typeof b === 'string' && b ? b.slice(0, 40) : null);
+const buildOf = (b) => (typeof b === 'string' && b ? b.slice(0, 120) : null);   // `<version>@<sha256>` (r6294 (2))
 const isRec = (r) => !!r && typeof r === 'object' && !Array.isArray(r) && Number.isFinite(Number(r.lastAt)) && Number(r.lastAt) > 0 && typeof r.lastOn === 'boolean'
   && (r.firstAt === null || (Number.isFinite(Number(r.firstAt)) && Number(r.firstAt) > 0 && Number(r.firstAt) <= Number(r.lastAt)))
-  && (r.build === undefined || r.build === null || (typeof r.build === 'string' && r.build.length <= 40));
+  && (r.build === undefined || r.build === null || (typeof r.build === 'string' && r.build.length <= 120));
 const SHAPE = (j) => !!j && typeof j === 'object' && !Array.isArray(j) && j.v === 1 && !!j.chains && typeof j.chains === 'object' && !Array.isArray(j.chains);
 
 /** PURE — one start of a conversation → its next record. `on` = this start ran with file copies (on this hub's machine, in a chat);
@@ -67,6 +70,7 @@ function create({ dataDir, writer = null, readFile = null, log = () => { } } = {
       let wrote = 0;
       for (const n of p) {
         const prev = chains.get(n.key);
+        if (n.end) { if (prev && prev.lastOn === true && Number(prev.lastAt) === Number(n.at)) { chains.set(n.key, { firstAt: null, lastAt: Number(n.at), lastOn: false, keeps: false, build: null }); wrote++; } continue; }   // r6294 (1): an implicit fork's run, queued
         if (!n.on && !prev) continue;   // a start without copies of a conversation with no record: nothing to end
         if (prev && Number(prev.lastAt) === Number(n.at)) continue;   // this same run noted again (a boot re-adopt): nothing new
         apply(n); wrote++;
@@ -95,16 +99,40 @@ function create({ dataDir, writer = null, readFile = null, log = () => { } } = {
     save();
     return next.lastOn ? { firstAt: next.firstAt, cut: !!prev && next.firstAt === Number(at) } : null;
   }
+  /** r6294 (1): the start at `at` of conversation `key` was NOT its run (an implicit fork at its resume took another id): that start is
+   *  made «off» — a gap, the chain ends there. Before the read it is queued with the start it ends (the same bound) */
+  function endRun({ key, at }) {
+    if (!KEY.test(String(key || '')) || !(Number(at) > 0)) return false;
+    if (chains === null) {
+      if (held === null) {
+        if (pending.length >= PENDING_MAX) { held = 'too-many-starts-before-the-read'; pending = []; log(`[file-checkpoint-chains] ${file}: more than ${PENDING_MAX} starts before its read answered — held: no chain for this hub's life`); }
+        else pending.push({ key, on: false, at: Number(at), keeps: false, build: null, end: true });
+      }
+      return false;
+    }
+    const prev = chains.get(key);
+    if (!prev || prev.lastOn !== true || Number(prev.lastAt) !== Number(at)) return false;
+    chains.set(key, { firstAt: null, lastAt: Number(at), lastOn: false, keeps: false, build: null });
+    save();
+    return true;
+  }
   const has = (key) => !!(chains && chains.has(key));
-  return { noteStart, has, read, state: () => ({ read: chains !== null, held, size: chains ? chains.size : 0, pending: pending.length }) };
+  return { noteStart, endRun, has, read, state: () => ({ read: chains !== null, held, size: chains ? chains.size : 0, pending: pending.length }) };
 }
 
 let installed = null;
 function install(opts) { installed = opts ? create(opts) : null; return installed; }
 const noteStart = (o) => (installed ? installed.noteStart(o) : null);
+/** r6294 (1): the stream parser adopted an IMPLICIT FORK at this resume (src/server/stdout/claude-stream-json.js) — called BEFORE the
+ *  session takes the new id: the parent's note for this run's start (its facts' `at`) is made «off» */
+function forkTookRun(session) {
+  const f = session && session._fileCheckpointsFacts;
+  if (!installed || !f || f.on !== true || !session.backendSessionId) return false;
+  return installed.endRun({ key: `claude:${session.backendSessionId}`, at: f.at });
+}
 const has = (key) => !!(installed && installed.has(key));
 const isInstalled = () => !!installed;
 /** the boot read answered (data or missing): until then a resume's start — even one without copies — is queued (r6228 (a)) */
 const isRead = () => !!(installed && installed.state().read);
 
-module.exports = { create, install, isInstalled, isRead, noteStart, has, nextChain, FILE, STORE_NAME, CONV_MAX, PENDING_MAX };
+module.exports = { create, install, isInstalled, isRead, noteStart, forkTookRun, has, nextChain, FILE, STORE_NAME, CONV_MAX, PENDING_MAX };

@@ -80,10 +80,10 @@ export function switchModel({ s = {}, want = false, rewind = null, fmt = (ms) =>
   return { ...base, stateLine: t('On — it takes effect when the conversation next starts; it runs without it now.'), door: 'restart' };
 }
 
-/** the door's words (the existing restart in place — chat-view's restartConversationInPlace) */
 /** row B-437e U1b (r6228 (e)): the page's copy of the door's one judge (src/rewind-files.js spansRestarts / filesFrom) — the same three
  *  facts; a leg compares the two over every shape of fact (scripts/test-file-checkpoints-page.mjs) */
 export function spansOf(f) { return !!f && f.on === true && f.resume === 'RESUME-KEEPS' && Number(f.firstAt) > 0 && Number(f.firstAt) < Number(f.at); }
+/** the door's words (the existing restart in place — chat-view's restartConversationInPlace) */
 export const restartDoorWords = () => t('Restart now to apply (Terminate + Resume)');
 
 /** row B-437e U1b: the confirm's sentence for a message sent before the chain's first start (`from` = the door's filesFrom) */

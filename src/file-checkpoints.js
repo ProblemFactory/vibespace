@@ -39,9 +39,9 @@ function checkpointsPlan({ want = undefined, filesSwitch = null, mode = 'chat', 
 }
 
 /** The session's facts from a plan at its start (`now` = the start's time) — what the session object and its meta keep. */
-function factsOf(plan, { now = Date.now(), version = null, resume = null } = {}) {
+function factsOf(plan, { now = Date.now(), version = null, resume = null, build = null } = {}) {
   if (!plan || plan.why === 'off') return null;   // never touched (or off): nothing kept, as at 2.369.423
-  return { on: plan.on === true, at: plan.on === true ? Number(now) || null : null, why: plan.on === true ? null : plan.why, verdict: plan.verdict || null, version: typeof version === 'string' && version ? version.slice(0, 40) : null, resume: RESUME_VERDICTS.includes(resume) ? resume : null };   // U1b: the start's build resume verdict
+  return { on: plan.on === true, at: plan.on === true ? Number(now) || null : null, why: plan.on === true ? null : plan.why, verdict: plan.verdict || null, version: typeof version === 'string' && version ? version.slice(0, 40) : null, resume: RESUME_VERDICTS.includes(resume) ? resume : null, ...(typeof build === 'string' && build ? { build: build.slice(0, 120) } : {}) };   // U1b: the start's build resume verdict; its bytes (r6294 (2): `<version>@<sha256>`)
 }
 
 /** The facts kept in a session meta → the same shape (a malformed value is no fact: off) */
@@ -51,7 +51,7 @@ function factsFromMeta(raw) {
   if (!on && !why) return null;
   return { on, at: on && Number.isFinite(Number(raw.at)) && Number(raw.at) > 0 ? Number(raw.at) : null, why: on ? null : why, verdict: typeof raw.verdict === 'string' ? raw.verdict.slice(0, 20) : null, version: typeof raw.version === 'string' ? raw.version.slice(0, 40) : null,
     // row B-437e U1b: the start's build resume verdict, the chain's first start (≤ this start) and whether an earlier stretch ended here
-    resume: RESUME_VERDICTS.includes(raw.resume) ? raw.resume : null,
+    resume: RESUME_VERDICTS.includes(raw.resume) ? raw.resume : null, ...(typeof raw.build === 'string' && raw.build ? { build: raw.build.slice(0, 120) } : {}),
     firstAt: on && Number(raw.firstAt) > 0 && Number(raw.firstAt) <= Number(raw.at) ? Number(raw.firstAt) : null, cut: on && raw.cut === true,
     chainOf: on && typeof raw.chainOf === 'string' && /^[\w-]{8,80}$/.test(raw.chainOf) ? raw.chainOf : null };   // r6228: the conversation the chain was noted for
 }

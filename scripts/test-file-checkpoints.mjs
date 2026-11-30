@@ -85,10 +85,10 @@ console.log('③ THE SPAWN — the real create handler: this machine\'s dtach an
   // a paired machine on the dial road, as test-session-spawn-line drives it: the device's hello, the bridge, the agent's folder
   const HOST = { id: 'dial-fc1', name: 'fc one', deviceId: 'fc1', transport: 'dial' };
   const helloDm = { helloInfo: () => ({ nicePath: '/usr/bin/nice', platform: 'linux' }) };
-  async function createWith({ mode = 'chat', backend = 'claude', want, verdict = 'SAME', hostId = null, pipe = false, mod = wsCreate, resume = null, extra = {}, from = undefined }) {
+  async function createWith({ mode = 'chat', backend = 'claude', want, verdict = 'SAME', hostId = null, pipe = false, mod = wsCreate, resume = null, extra = {}, from = undefined, sha = 'a'.repeat(64) }) {
     const active = new Map(), noop = () => undefined, spawned = [], sent = [], asked = [], capsAsked = [], pipes = [], metas = [];
     const accounts = { _state: { accounts: [], defaultAccountId: null }, resolveForSpawn: () => null, get: () => null, poolMembership: () => [], poolCurrent: () => null,
-      ckptCaps: () => { capsAsked.push(1); return { cli: '2.1.322', verdict, from: from !== undefined ? from : (verdict ? 'fixture' : null), resume }; }, askCkptMeasure: () => { asked.push(1); } };   // the store's two methods, in its answers' shape
+      ckptCaps: () => { capsAsked.push(1); return { cli: '2.1.322', verdict, from: from !== undefined ? from : (verdict ? 'fixture' : null), resume, sha256: sha }; }, askCkptMeasure: () => { asked.push(1); } };   // the store's two methods, in its answers' shape
     const hosts = hostId
       ? new Proxy({ get: (hid) => (hid === HOST.id ? HOST : null), connectedDevice: () => helloDm }, { get: (t, k) => (k in t ? t[k] : (typeof k === 'string' ? () => undefined : undefined)) })
       : pipe ? { device: async () => ({ openPipeSession: async (spec) => { pipes.push(spec); return { pid: 4343, write() { }, kill() { } }; } }) } : null;
@@ -160,7 +160,8 @@ console.log('③ THE SPAWN — the real create handler: this machine\'s dtach an
   const CHM = require(path.join(REPO, 'src/server/file-checkpoint-chains.js'));
   const RID = '0e2e0000-0000-4000-8000-000000000401', KR = `claude:${RID}`, T1 = Date.now() - 3600e3;
   const chW = { writes: [], dirty: (f, o) => { chW.writes.push(o); } };
-  const KEEP_REC = { firstAt: T1, lastAt: T1 + 60e3, lastOn: true, keeps: true, build: '2.1.322' };
+  const BUILD = `2.1.322@${'a'.repeat(64)}`;   // r6294 (2): the build is its bytes — the version and the binary's sha256
+  const KEEP_REC = { firstAt: T1, lastAt: T1 + 60e3, lastOn: true, keeps: true, build: BUILD };
   const chainStore = (rec = KEEP_REC) => { chW.writes.length = 0; return CHM.install({ dataDir: scratchDir('fc-chain-create'), writer: chW, readFile: async () => J({ v: 1, chains: { [KR]: rec } }), log: () => { } }); };
   const lastRec = () => { const w = chW.writes[chW.writes.length - 1]; return w ? (JSON.parse(w.produce()).chains[KR] || null) : null; };
   const RES = { resume: true, resumeId: RID };
@@ -183,8 +184,16 @@ console.log('③ THE SPAWN — the real create handler: this machine\'s dtach an
     await chainStore({ ...KEEP_REC, build: '2.1.300' }).read;
     const rb = await createWith({ want: true, resume: 'RESUME-KEEPS', extra: RES });
     const rbRec = lastRec();
-    ok(!!rb.session && rb.session._fileCheckpointsFacts.firstAt === undefined && rb.session._fileCheckpointsFacts.cut === true && !!rbRec && rbRec.build === '2.1.322' && rbRec.firstAt === rb.session._fileCheckpointsFacts.at,
+    ok(!!rb.session && rb.session._fileCheckpointsFacts.firstAt === undefined && rb.session._fileCheckpointsFacts.cut === true && !!rbRec && rbRec.build === BUILD && rbRec.firstAt === rb.session._fileCheckpointsFacts.at,
       'U1b r6228 (b): a resume on ANOTHER build (both read RESUME-KEEPS) does not continue the chain: it begins again at this start, said as cut', { facts: rb.session && rb.session._fileCheckpointsFacts, rec: rbRec });
+    // r6294 (2): ONE BUILD MEANS THE BYTES — the same version text, another binary (another sha256): the chain begins again
+    await chainStore({ ...KEEP_REC, build: `2.1.322@${'b'.repeat(64)}` }).read;
+    const rv = await createWith({ want: true, resume: 'RESUME-KEEPS', extra: RES });
+    ok(!!rv.session && rv.session._fileCheckpointsFacts.firstAt === undefined && rv.session._fileCheckpointsFacts.cut === true && rv.session._fileCheckpointsFacts.build === BUILD,
+      'U1b r6294 (2): a resume on the SAME version text but another binary (another sha256) does not continue the chain — one build is its bytes, keyed as the hub\'s own row is: it begins again, said as cut', rv.session && rv.session._fileCheckpointsFacts);
+    await chainStore({ ...KEEP_REC, build: '2.1.322' }).read;
+    const rvX = await createWith({ want: true, resume: 'RESUME-KEEPS', extra: RES, mod: redOf("build: ckptCaps && ckptCaps.cli && ckptCaps.sha256 ? `${ckptCaps.cli}@${ckptCaps.sha256}` : null })", "build: ckptCaps && ckptCaps.cli ? ckptCaps.cli : null })", 'a build keyed by its version text alone', 'fc-red-bytes') });
+    ok(!!rvX.session && rvX.session._fileCheckpointsFacts.firstAt === T1, 'RED CONTROL: a build keyed by its version text alone continues one chain across two binaries of that version — the leg above is red on it', rvX.session && rvX.session._fileCheckpointsFacts);
     // M2 (1) + r6228 (a): a resume with the switch OFF of a conversation with a chain notes a start without copies — the gap ENDS it
     await chainStore().read;
     const ro = await createWith({ want: false, extra: RES });
@@ -595,6 +604,19 @@ console.log('⑪ U1b (r6144 (a)): the hub\'s own check measures the resume WITH 
   ok(!!b2.row() && b2.row().state === 'cannot-run' && b2.row().reason.code === 'resume-fence' && b2.am.ckptCaps().verdict === null,
     '⑪ r6228 (ii): a resume during which the build broke a fence (a guarded read — src/ckpt-switch.js RESUME_FENCE_VOIDS) voids the pair for that build: «could not run», the switch never set on it', b2.row());
   b2.o.stop();
+  // (b3) 主开发 r6294 (3): the launcher found changed before the resume's second process is the FENCE's kind — it voids the pair
+  const d2c = scratchDir('fc-u1b-b3'), b3 = world(d2c); await b3.o.tick();
+  b3.am.askCkptMeasure(); await forked(b3.forks, 1);
+  b3.forks[0].c.emit('message', REC('SAME', RES('RESUME-KEEPS', { void: 'launcher-changed' })));
+  ok(!!b3.row() && b3.row().state === 'cannot-run' && b3.row().reason.code === 'resume-fence' && b3.am.ckptCaps().verdict === null,
+    '⑪ r6294 (3): the launcher found changed before the resume\'s second process voids the pair for that build (a build that rewrites the launcher it is measured through keeps no verdict made through it)', b3.row());
+  b3.o.stop();
+  const OLDTWO = M.load('src/server/cli-self-measure.js', anchored(SMSRC_B, "      const breach = !!(rs && RESUME_FENCE_VOIDS.includes(rs.void));\n", "      const breach = !!(rs && ['foreign-token', 'guarded-read'].includes(rs.void));\n", 'the launcher left out of the fence kind'), 'u1b-old-two');
+  const d2cx = scratchDir('fc-u1b-b3x'), b3x = world(d2cx, { Mod: OLDTWO }); await b3x.o.tick();
+  b3x.am.askCkptMeasure(); await forked(b3x.forks, 1);
+  b3x.forks[0].c.emit('message', REC('SAME', RES('RESUME-KEEPS', { void: 'launcher-changed' })));
+  ok(!!b3x.row() && b3x.row().state === 'measured', 'RED CONTROL: a fence kind without the launcher keeps the pair after the launcher was found changed — the leg above is red on it', b3x.row());
+  b3x.o.stop();
   const NOFENCE = M.load('src/server/cli-self-measure.js', anchored(SMSRC_B, "      const breach = !!(rs && RESUME_FENCE_VOIDS.includes(rs.void));\n", "      const breach = false;\n", 'the fence kind'), 'u1b-no-fence');
   const d2x = scratchDir('fc-u1b-b2x'), b2x = world(d2x, { Mod: NOFENCE }); await b2x.o.tick();
   b2x.am.askCkptMeasure(); await forked(b2x.forks, 1);
@@ -768,6 +790,38 @@ console.log('⑫ U1b THE CHAIN (r6144 / r6148): the store a conversation, its la
   const wide = FC.factsFromMeta({ on: true, at: T0 + 100, why: null, resume: 'RESUME-KEEPS', firstAt: T0 + 500 }), odd = FC.factsFromMeta({ on: true, at: T0 + 100, resume: 'MAYBE', firstAt: 'x', chainOf: 'not an id!' });
   ok(fm.firstAt === T0 && fm.resume === 'RESUME-KEEPS' && fm.chainOf === 'c0nv-00001' && wide.firstAt === null && odd.resume === null && odd.firstAt === null && odd.chainOf === null,
     '⑫ the meta keeps the chain\'s first start, the conversation it was noted for and the build\'s resume verdict; a first start after this start, a verdict of no known word, or a conversation that is no id is none (never a wider span)', { fm, wide, odd });
+  // (g) r6294 (1): AN IMPLICIT FORK AT A RESUME IS NOT THE PARENT's RUN — when the parser adopts it, the parent's note for that start is «off»
+  const PK = 'claude:0e2e0000-0000-4000-8000-000000000501', PID = PK.slice('claude:'.length), TS = T0 + 900;
+  const parentRec = { firstAt: T0, lastAt: TS, lastOn: true, keeps: true, build: B1 };
+  const fkW = writerOf();
+  const fkSt = CH.install({ dataDir: scratchDir('fc-chain-fork'), writer: fkW, readFile: async () => J({ v: 1, chains: { [PK]: parentRec } }), log: () => { } });
+  let fkRec = null, fkOff = null;
+  try {
+    await fkSt.read;
+    const offRun = CH.forkTookRun({ backendSessionId: PID, _fileCheckpointsFacts: { on: false, why: 'unmeasured' } });
+    fkOff = fkW.writes.length;
+    const took = CH.forkTookRun({ backendSessionId: PID, _fileCheckpointsFacts: { on: true, at: TS } });
+    fkRec = JSON.parse(fkW.writes[fkW.writes.length - 1].o.produce()).chains[PK];
+    ok(offRun === false && fkOff === 0 && took === true && fkRec.lastOn === false && fkRec.firstAt === null && fkRec.lastAt === TS,
+      '⑫ r6294 (1): an implicit fork adopted at a resume makes the PARENT\'s note for that start «off» — a gap, its chain ends there (a run without copies noted nothing to end)', fkRec);
+  } finally { CH.install(null); }
+  let openF = null; const hangF = new Promise((r) => { openF = r; });
+  const qW = writerOf(), qSt = CH.install({ dataDir: scratchDir('fc-chain-fork-q'), writer: qW, readFile: () => hangF, log: () => { } });
+  try {
+    qSt.noteStart({ key: PK, on: true, at: TS + 50, keeps: true, build: B1 });
+    CH.forkTookRun({ backendSessionId: PID, _fileCheckpointsFacts: { on: true, at: TS + 50 } });
+    openF(J({ v: 1, chains: { [PK]: parentRec } })); await qSt.read;
+    const qRec = JSON.parse(qW.writes[qW.writes.length - 1].o.produce()).chains[PK];
+    ok(qRec.lastOn === false && qRec.lastAt === TS + 50, '⑫ r6294 (1): the same, queued before the boot read: the start and its end are applied in order — the parent\'s chain ends there', qRec);
+  } finally { CH.install(null); }
+  const NOEND = M.load('src/server/file-checkpoint-chains.js', anchored(CHSRC, "    chains.set(key, { firstAt: null, lastAt: Number(at), lastOn: false, keeps: false, build: null });\n    save();\n    return true;\n", "    return false;\n", 'the fork\'s gap'), 'chains-no-end');
+  const xW = writerOf(), xSt = NOEND.install({ dataDir: scratchDir('fc-chain-fork-red'), writer: xW, readFile: async () => J({ v: 1, chains: { [PK]: parentRec } }), log: () => { } });
+  await xSt.read; NOEND.forkTookRun({ backendSessionId: PID, _fileCheckpointsFacts: { on: true, at: TS } });
+  ok(xW.writes.length === 0, 'RED CONTROL: a store that never makes the forked start «off» leaves the parent\'s chain standing across the fork\'s run — the leg above is red on it', xW.writes.length);
+  NOEND.install(null);
+  const SJF = fs.readFileSync(path.join(REPO, 'src/server/stdout/claude-stream-json.js'), 'utf8');
+  const iAdopt = SJF.indexOf('&& (!session.backendSessionId || ((session._forkRequested || implicitFork) && session.backendSessionId !== msg.session_id))) {'), iEnd = SJF.indexOf("if (implicitFork) { try { require('../file-checkpoint-chains.js').forkTookRun(session); } catch { } }"), iTake = SJF.indexOf('session.backendSessionId = msg.session_id;', iAdopt);
+  ok(iAdopt > 0 && iEnd > iAdopt && iTake > iEnd && SJF.split('forkTookRun(').length === 2, '⑫ r6294 (1): the stream parser asks forkTookRun inside the implicit-fork adoption, BEFORE the session takes the new id (the parent\'s id is the one ended)', { iAdopt, iEnd, iTake });
   // (f) r6228: THE CHAIN HELD only while the session and its CLI speak for the conversation it was noted for
   const heldS = { _fileCheckpoints: true, claudeSessionId: 'c0nv-00001', _fileCheckpointsFacts: { on: true, at: T0 + 100, why: null, verdict: 'SAME', version: B1, resume: 'RESUME-KEEPS', firstAt: T0, cut: false, chainOf: 'c0nv-00001' } };
   const forkedS = { ...heldS, claudeSessionId: 'c0nv-00002' }, clearedS = { ...heldS, _cliSaidId: 'c0nv-00003' }, saidS = { ...heldS, _cliSaidId: 'c0nv-00001' }, noOfS = { ...heldS, _fileCheckpointsFacts: { ...heldS._fileCheckpointsFacts, chainOf: null } };

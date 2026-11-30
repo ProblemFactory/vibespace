@@ -26,10 +26,11 @@ const CKPT_VARIANTS = Object.freeze(['ckpt-off', 'ckpt-on']);
 const CKPT_RESUME_VARIANT = 'ckpt-resume';
 const RESUME_VERDICTS = Object.freeze(['RESUME-KEEPS', 'RESUME-LOSES']);   // the two that are a measurement (INCOMPLETE is none)
 // 主开发 r6228 on the resume's void, TWO KINDS: (ii) THE BUILD DID WHAT THE FENCE FORBIDS during the resume — a read of a guarded place,
-// a foreign value seen (and the run's ESCAPE: a connection where none may be, which aborts the run) — VOIDS THE PAIR for that build;
-// (i) every other void (a gap in the trace, a door the trace cannot see through, the launcher changed, a time-out, an exit) means the
-// measure could not be trusted: the resume reads unfinished and the pair stands
-const RESUME_FENCE_VOIDS = Object.freeze(['foreign-token', 'guarded-read']);
+// a foreign value seen, the launcher found changed before its second process (r6294 (3): a build that rewrites the launcher it is
+// measured through keeps no verdict made through it, and no later variant checks it again) — and the run's ESCAPE (a connection where
+// none may be, which aborts the run): each VOIDS THE PAIR for that build; (i) every other void (a gap in the trace, a door the trace
+// cannot see through, a time-out, an exit) means the measure could not be trusted: the resume reads unfinished and the pair stands
+const RESUME_FENCE_VOIDS = Object.freeze(['foreign-token', 'guarded-read', 'launcher-changed']);
 // per request or per process by nature — compared by NAME only (the mock keeps every other header's value)
 const CKPT_VOLATILE = Object.freeze(['x-claude-code-session-id', 'x-client-request-id']);
 // a header the mock keeps RAW (it labels only authorization and x-api-key): compared by value, its value NEVER shown

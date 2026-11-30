@@ -684,6 +684,7 @@ function create({ activeSessions, engine, CLAUDE_STREAM_TYPES, _seenStreamTypes,
           }
           if (typeof msg.session_id === 'string' && msg.session_id
               && (!session.backendSessionId || ((session._forkRequested || implicitFork) && session.backendSessionId !== msg.session_id))) {
+            if (implicitFork) { try { require('../file-checkpoint-chains.js').forkTookRun(session); } catch { } }   // row B-437e U1b (r6294 (1)): this run was not the parent's — its note for this start is made «off» (the parent's files chain ends here)
             if (session.backendSessionId) {
               const prev = session.forkedFrom || [];
               if (!prev.includes(session.backendSessionId)) prev.push(session.backendSessionId);

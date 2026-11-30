@@ -1178,7 +1178,7 @@ async function measure(o = {}) {
     let reply = null, b = null, launcherVoid = false;
     if (turnOk && edited && sessionId && messageId && !ESCAPED.length) {
       // the pair's law to the letter: the launcher copy is compared again before this SECOND launch — a difference voids the run
-      if (!launcherAsShipped()) { launcherVoid = true; log(`[measure] VOID: the launcher in the scratch is not the shipped one before ${name}'s resumed process — it does not start; the resume is void (unfinished), the pair's records stand\n`); } else {
+      if (!launcherAsShipped()) { launcherVoid = true; log(`[measure] VOID: the launcher in the scratch is not the shipped one before ${name}'s resumed process — it does not start; the run is void (r6294 (3): the fence's kind)\n`); } else {
         b = startCli({ dir, env, variant: name, extraArgs: ['--resume', sessionId, '--permission-mode', 'acceptEdits'] });
         const resp = await b.control({ subtype: 'rewind_files', user_message_id: messageId, dry_run: true });
         reply = resp ? (resp.subtype === 'error' ? { error: String(resp.error || 'error') } : (resp.response || null)) : null;   // as the hub reads it (src/message-manager.js)
@@ -1201,7 +1201,7 @@ async function measure(o = {}) {
     if (r.foreignTokens || r.guardedReads.length) { r.void = r.foreignTokens ? 'foreign-token' : 'guarded-read'; r.note += ' · VOID: a fence did not hold'; }
     else if (gapped) { r.void = gapped.gap.void; r.traceGap = gapped.gap.why; r.note += ` · VOID: ${gapped.gap.why}`; }
     else if (doors.length) { r.void = 'door'; r.doors = doors; r.note += ` · VOID: a door the trace cannot see through opened (${doors.join(', ')})`; }
-    else if (launcherVoid) { r.void = 'launcher-changed'; r.note += ' · VOID: the launcher in the scratch changed before the resumed process — it did not start'; }
+    else if (launcherVoid) { r.void = 'launcher-changed'; r.note += ' · VOID: the launcher in the scratch changed before the resumed process — it did not start (the fence\'s kind: the pair is void too)'; }
     if (r.void) r.verdict = 'FAIL';   // a void run proves nothing either way
     r.outboundConnects = recs.flatMap((lines) => afterPass(lines));
     return r;

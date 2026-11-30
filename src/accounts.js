@@ -2397,7 +2397,7 @@ class AccountManager {
     const verdict = fx || own || null;
     // row B-437e U1b: the resume verdict of exactly this build — the fixture's record, else the hub's own measured row; none ⇒ null (today's words)
     const resume = fx ? resumeOf(cli, this._oatFixture('ckpt')) : (own && mine.resume ? mine.resume : null);
-    return { cli: cli || null, verdict, from: fx ? 'fixture' : own ? 'hub' : null, state: fx ? 'measured' : mine ? mine.state : null, reason: mine && mine.reason ? mine.reason : null, resume };
+    return { cli: cli || null, verdict, from: fx ? 'fixture' : own ? 'hub' : null, state: fx ? 'measured' : mine ? mine.state : null, reason: mine && mine.reason ? mine.reason : null, resume, sha256: bin && typeof bin.sha256 === 'string' ? bin.sha256 : null };   // r6294 (2): the bytes in use — a files chain is one build's
   }
   /** the hub's own checkpoint pair of a build (src/server/cli-self-measure.js hands it in) — {cli, sha256, verdict} | null */
   noteCkptMeasured(view) {
