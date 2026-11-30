@@ -520,25 +520,6 @@ try {
       && (red.code !== 400 || red.body.code !== 'path_not_rooted') && (b.s.kids || []).length > 0,
       `«${res2.body && res2.body.error}», nothing started; RED (the door cut, in a copy): the relative path SENT to that machine`, { res: res.body, res2: res2.body });
   }
-  console.log('㊱ r6340 (9): a writer that refuses before any byte (exit 3) never ends the hub — its EPIPE heard (the folder road and the file road)');
-  {
-    const run = async (text, tag, file) => {
-      const m = path.join(ROOT, `said-${tag}`), sc = sceneOf(file ? { CAT_SAID: m, SSH_AFTER: m, SSH_LINGER: '1' } : {}), site = path.join(sc.P, 'site');   // the file road: the writer starts after the read began (its EPIPE never by timing)
-      let src = sc.src; if (file) { src = path.join(sc.s.d, 'from', 'big.bin'); fs.writeFileSync(src, BIG); fs.mkdirSync(site); } else { fs.writeFileSync(path.join(sc.src, 'big.bin'), BIG); fs.writeFileSync(site, 'a file the person keeps\n'); }
-      let res = null; const seen = await uncaught(async () => { res = await transfer(load(text, tag), sc.s, { src, dest: site }); }, text === FILES ? 2 : 40);   // a RED's EPIPE may come late: heard here
-      return { res, seen };
-    };
-    const folder = await run(FILES, 'epipe-folder', false), file = await run(FILES, 'epipe-file', true);
-    const DEAF_F = anchored(FILES, "      destChild.stdin.on('error', () => { });   // B-e0df (S-2): an early refusal's EPIPE heard; its close answers\n", '', 'the folder road\'s writer heard');
-    const DEAF_W = anchored(FILES, "      w.stdin.on('error', () => { });   // B-e0df (S-2): a writer that refused before any byte (exit 3) — its EPIPE heard here, its close answers\n", '', 'the file road\'s writer heard');
-    const rf = await run(DEAF_F, 'epipe-folder-deaf', false), rw = await run(DEAF_W, 'epipe-file-deaf', true);
-    // r6399 M1: the hub closed the source's pipe itself (the other machine refused before reading): the refusal's own sentence ALONE
-    const OWN = /^a file stands at \S*\/site: a folder is not copied over it$/;
-    const SAYS_CUT = anchored(FILES, "sc !== 0 && !cutsOwn ? 'source read failed: '", "sc !== 0 ? 'source read failed: '", 'the hub\'s own cut never said as the source\'s failure');
-    const rc = await run(SAYS_CUT, 'epipe-folder-cut-said', false);
-    ok(folder.res.code === 400 && !folder.seen.length && file.res.code === 400 && !file.seen.length && rf.seen.includes('EPIPE') && rw.seen.includes('EPIPE') && OWN.test(folder.res.body.error || '') && rc.res.code === 400 && /^source read failed: /.test(rc.res.body.error || ''),
-      `both refused by name («${folder.res.body.error}»: the refusal alone), nothing unheard; RED (each listener cut, in a copy): an EPIPE no listener heard (${rf.seen.join(',')} / ${rw.seen.join(',')}) — the hub's process ends on it; RED (the cut said, the follow's line): «${rc.res.body && rc.res.body.error}»`, { folder: folder.res.body, file: file.res.body, cutSaid: rc.res.body });
-  }
   console.log('㊲ r6340 (9): a file copy the other machine refuses closes its reader — the source machine\'s cat ends, never left blocked');
   {
     const run = async (text, tag, ceiling) => {
@@ -550,7 +531,7 @@ try {
       return { res, ended, reader: !!reader };
     };
     const live = await run(FILES, 'reader-live', 200);   // a ceiling, never the judge: it ends at once
-    const KEEP = anchored(FILES, "  } catch (e) { try { reader.destroy(); } catch {} res.status(400).json({ error: e.message }); }", "  } catch (e) { res.status(400).json({ error: e.message }); }", 'the refused copy\'s reader closed');
+    const KEEP = anchored(FILES, /    try \{ reader\.destroy\(\); \} catch \{\}   \/\/ B-e0df \(S-3\)[^\n]*\n(?:    \/\/[^\n]*\n)*    for \(const c of \[readerChild, writerChild\]\)[^\n]*\n/, '', 'the refused copy\'s reader closed and ended');   // stale-pins: kept — the RED keeps the reader open
     const red = await run(KEEP, 'reader-kept', 40);   // still blocked after 1 s: kept open
     ok(live.res.code === 400 && live.reader && live.ended && red.reader && !red.ended,
       `refused («${live.res.body && live.res.body.error}»), the source's cat ended; RED (the reader kept open, in a copy): the cat still BLOCKED after 1 s (ended by the suite)`, live.res.body);

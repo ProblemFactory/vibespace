@@ -87,7 +87,7 @@ export const ROWS = Object.freeze([
   ['src/routes/files.js', "'bash'", 'long', 1, 'the clipboard holder of a pasted picture'],
   ['src/routes/files.js', 'cmd', 'press', 3, 'an archive made, an entry / an archive extracted'],
   ['src/routes/files.js', "'unzip'", 'press', 1, 'an archive listed'],
-  ['src/routes/files.js', "'tar'", 'press', 4, 'an archive listed, a folder copied or moved'],
+  ['src/routes/files.js', "'tar'", 'press', 3, 'an archive listed, a folder copied or moved'],
   ['src/routes/files.js', "type === 'zip' ? 'unzip' : 'tar'", 'press', 2, 'an archive extracted with progress'],
   ['src/routes/files.js', "'ssh'", 'press', 3, 'a copy / move to or from a machine'],
   ['src/routes/files.js', "'zip'", 'press', 1, 'a folder downloaded as zip'], ['src/routes/files.js', "'du'", 'press', 1, 'a folder\'s Properties'],

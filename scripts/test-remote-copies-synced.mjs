@@ -39,14 +39,14 @@ stub('sync', 'if [ -n "$SYNC_BSD" ]; then echo "WHOLE-MACHINE sync $*" >> "$LOG"
 stub('uname', `if [ -n "$UNAME" ]; then echo "$UNAME"; else exec ${real('uname')} "$@"; fi`);
 stub('mv', `echo "mv $*" >> "$LOG"; exec ${real('mv')} "$@"`);
 // 主开发 r5816: a stat that names ONE folder a mount point (MOUNTED: its device another than its parent's), else the machine's own
-stub('stat', `if [ -n "$MOUNTED" ] && [ "$1" = -L ] && [ "$2" = -c ] && [ "$3" = %d ] && [ "$5" = "$MOUNTED" ]; then echo 4242; else exec ${real('stat')} "$@"; fi`);
+stub('stat', `if [ -n "\${STAT_FAIL-}" ]; then echo 'stat: made up' >&2; exit 1; fi; if [ -n "$MOUNTED" ] && [ "$1" = -L ] && [ "$2" = -c ] && [ "$3" = %d ] && [ "$5" = "$MOUNTED" ]; then echo 4242; else exec ${real('stat')} "$@"; fi`);
 // …and a tar that speaks first (TAR_NOISE: 250 characters of warnings before it extracts), so the failing step's own words come LAST
 stub('tar', `if [ -n "$TAR_NOISE" ]; then i=0; while [ $i -lt 5 ]; do echo "tar: a warning of the stand-in, fifty characters long" >&2; i=$((i+1)); done; fi; exec ${real('tar')} "$@"`);
 // the other machine: ssh's options up to «--», then the remote command run by a POSIX shell here (its text logged)
 stub('ssh', 'while [ $# -gt 0 ] && [ "$1" != -- ]; do shift; done; shift; printf \'%s\\n\' "$1" >> "$CMDS"; exec /bin/sh -c "$1"');
 // B-e0df unit X: WC_FAIL — a file's size that cannot be read there; CAT_FAIL — a reader that fails on its file, in its own words
-stub('wc', `if [ -n "\${WC_FAIL-}" ]; then echo 'wc: made up: Input/output error' >&2; exit 1; fi; exec ${real('wc')} "$@"`);
-stub('cat', `if [ -n "\${CAT_FAIL-}" ] && [ $# -gt 0 ]; then echo 'cat: made up: Input/output error' >&2; exit 1; fi; exec ${real('cat')} "$@"`);
+stub('wc', `if [ -n "\${WC_HANG-}" ]; then case "$(readlink /proc/$$/fd/0 2>/dev/null)" in */from/*) i=0; while [ "$i" -lt 40 ]; do sleep 0.05; i=$((i+1)); done ;; esac; fi; if [ -n "\${WC_FAIL-}" ]; then echo 'wc: made up: Input/output error' >&2; exit 1; fi; exec ${real('wc')} "$@"`);
+stub('cat', `if [ -n "\${CAT_FAIL-}" ] && [ $# -gt 0 ]; then echo 'cat: made up: Input/output error' >&2; exit 1; fi; if [ -n "\${CAT_LATE-}" ] && [ $# -gt 0 ]; then ${real('cat')} "$@"; echo 'cat: made up: a read error at its end' >&2; exit 1; fi; if [ -n "\${CAT_DROP-}" ] && [ $# -gt 0 ]; then ${real('head')} -c 3 "$1"; echo 'Connection to h-from closed by remote host.' >&2; exit 255; fi; if [ -n "\${CAT_SLOW-}" ] && [ $# -gt 0 ]; then ${real('head')} -c 3 "$1"; exec sleep 5; fi; exec ${real('cat')} "$@"`);
 let seq = 0;
 const scene = (env = {}) => {
   const d = path.join(ROOT, `s-${++seq}`); fs.mkdirSync(d, { recursive: true });
@@ -216,43 +216,58 @@ try {
   console.log('⑥ B-e0df unit X (主开发 r6497): THE FILE ROAD READS ITS SOURCE — a file no longer there, a link to nothing, or one that may not be read there is refused by its name before anything is written; a reader that fails or never starts fails the copy in its own words: nothing takes the name, a standing file stays, a move keeps its source; a readable file still lands (on THIS machine and on another)');
   {
     const RFS = require(path.join(REPO, 'src/remote-fs.js')).RemoteFs;
-    const BYTES = 'the person\'s file\n', OLD = 'the file that stood there\n';
+    const BYTES = 'the person\'s file\n', OLD = 'the file that stood there\n', BIG = 'x'.repeat(2 * 1024 * 1024);   // BIG: over a pipe's buffer (a reader still running when the other machine refuses)
     // RED: the release's road, in a copy — no refusal before any byte, the reader's end never heard
-    const RELEASE = anchored(anchored(FILES, /  if \(srcSaid === 'VS-SRC-GONE'\)[^\n]*\n  if \(srcSaid === 'VS-SRC-DANGLING'\)[^\n]*\n  if \(srcSaid === 'VS-SRC-DENIED'\)[^\n]*\n(?:  \/\/[^\n]*\n)*  if \(destHost && srcSize == null\)[^\n]*\n/, '', 'the refusals before any byte'),
+    const RELEASE = anchored(anchored(anchored(FILES, /  if \(move && srcSize == null\)[^\n]*\n/, '', 'the race cure\'s move refusal (主开发 r6493 (2))'), /  if \(srcSaid === 'VS-SRC-GONE'\)[^\n]*\n  if \(srcSaid === 'VS-SRC-DANGLING'\)[^\n]*\n  if \(srcSaid === 'VS-SRC-DENIED'\)[^\n]*\n(?:  \/\/[^\n]*\n)*  if \(destHost && srcSize == null\)[^\n]*\n/, '', 'the refusals before any byte'),
       /    readerFailed = new Promise\(\(resolve\) => rc\.on\('close'[^\n]*\n/, '', 'the reader\'s end heard');   // stale-pins: kept — the RED restores the release's road
     const go = async (cht, here, o = {}) => {
-      const s = scene(o.env || {}), src = path.join(s.d, 'from', 'a.txt'), dest = path.join(s.d, 'to', 'b.txt'); fs.mkdirSync(path.dirname(src)); fs.mkdirSync(path.dirname(dest));
+      const s = scene(o.env || {}), src = o.folderGone ? path.join(s.d, 'from', 'gone-folder', 'a.txt') : path.join(s.d, 'from', 'a.txt'), dest = path.join(s.d, 'to', 'b.txt'); fs.mkdirSync(path.join(s.d, 'from')); fs.mkdirSync(path.dirname(dest));
       if (o.dangling) fs.symlinkSync(path.join(s.d, 'from', 'nothing-there'), src);
-      else if (!o.gone) fs.writeFileSync(src, BYTES);
+      else if (!o.gone && !o.folderGone) fs.writeFileSync(src, o.big ? BIG : BYTES);
+      if (o.standDir) fs.mkdirSync(dest);
       let planted = true;   // the plant witnessed: a file this runner cannot read (never assumed from the user id)
       if (o.unreadable) { fs.chmodSync(src, 0o000); try { fs.accessSync(src, fs.constants.R_OK); planted = false; } catch { } }
       if (o.stand) fs.writeFileSync(dest, OLD);
-      const run = (h, cmd) => new Promise((resolve, reject) => cp.execFile('sh', ['-c', cmd], { env: s.e, encoding: 'utf8' }, (e, out, err) => (e ? reject(new Error(String(err || e.message).trim())) : resolve(out))));
+      const run = (h, cmd) => new Promise((resolve, reject) => cp.execFile('sh', ['-c', cmd], { env: s.e, encoding: 'utf8', ...(o.bound ? { timeout: o.bound } : {}) }, (e, out, err) => (e ? reject(new Error(String(err || e.message).trim() || 'timed out')) : resolve(out))));   // o.bound: the machine's own bound on a probe
+      const kids = { reader: null, writer: null }, spawn0 = cp.spawn;
+      cp.spawn = function (c, a, ...x) { const k = spawn0.call(this, c, a, ...x); if (c === 'ssh') kids.writer = k; return k; };   // the other machine's write, the road's own start
       // the stand-in machine answers its listing and its names as the real one does (RemoteFs's own info / standsAt: «a file» for a missing path too)
       const inst = { info: RFS.prototype.info, standsAt: RFS.prototype.standsAt, _run: run, _win: async () => null, _dev: async () => null, _host: (id) => ({ id }), hosts: { sshArgs: () => ['-o', 'BatchMode=yes', 'made-up-host'], sshEnv: () => s.e },
-        _spawn: (h, cmd) => (o.dead ? cp.spawn(path.join(s.d, 'no-such-ssh'), [], { env: s.e }) : cp.spawn('sh', ['-c', cmd], { env: s.e })), remove: async (h, p) => { fs.rmSync(p, { force: true }); } };
+        _spawn: (h, cmd) => { const c = o.dead ? spawn0(path.join(s.d, 'no-such-ssh'), [], { env: s.e }) : o.signal ? spawn0(path.join(BIN, 'cat'), [src], { env: s.e }) : spawn0('sh', ['-c', cmd], { env: s.e }); kids.reader = c; if (o.signal) c.stdout.once('data', () => c.kill('SIGTERM')); return c; }, remove: async (h, p) => { fs.rmSync(p, { force: true }); } };
       const res = { code: 200, body: null, status(c) { this.code = c; return this; }, json(x) { this.body = x; return this; } };
-      await cht({ body: { src, dest, srcHost: 'h-from', destHost: here ? '' : 'h-to', overwrite: !!o.stand }, app: { locals: { getRemoteFs: () => inst } } }, res, { move: !!o.move });
+      try { await cht({ body: { src, dest, srcHost: o.localSrc ? '' : 'h-from', destHost: here ? '' : 'h-to', overwrite: !!(o.stand || o.standDir) }, app: { locals: { getRemoteFs: () => inst } } }, res, { move: !!o.move }); } finally { cp.spawn = spawn0; }
+      const ended = (k) => (k ? k.killed || k.exitCode !== null || k.signalCode !== null : null);   // a fact at the answer: ended, or signalled by the road
+      const kidsAt = { reader: kids.reader && kids.reader.killed, writer: kids.writer && kids.writer.killed, readerEnded: ended(kids.reader), writerEnded: ended(kids.writer) };
+      for (const k of [kids.reader, kids.writer]) { try { if (k && k.exitCode === null && k.signalCode === null) k.kill('SIGKILL'); } catch { } }   // the scene's own cleanup, after the fact is read
       if (o.unreadable && fs.existsSync(src)) fs.chmodSync(src, 0o600);
-      const at = (f) => (fs.existsSync(f) && !fs.lstatSync(f).isSymbolicLink() ? fs.readFileSync(f, 'utf8') : null);
-      return { planted, code: res.code, error: (res.body && res.body.error) || '', src: at(src), dest: at(dest), parts: left(path.dirname(dest), /\.vs-partial/) };
+      const at = (f) => (fs.existsSync(f) && fs.lstatSync(f).isFile() ? fs.readFileSync(f, 'utf8') : null);   // a file's bytes; a link, a folder: null
+      return { planted, kids: kidsAt, code: res.code, error: (res.body && res.body.error) || '', src: at(src), dest: at(dest), parts: left(path.dirname(dest), /\.vs-partial/) };
     };
     const none = (r) => r.dest === null && !r.parts.length;
-    const NOSIZE = { WC_FAIL: '1' }, FAILS = { CAT_FAIL: '1' }, BOTH = { WC_FAIL: '1', CAT_FAIL: '1' };
+    const NOSIZE = { WC_FAIL: '1', STAT_FAIL: '1' }, FAILS = { CAT_FAIL: '1' }, BOTH = { WC_FAIL: '1', STAT_FAIL: '1', CAT_FAIL: '1' };
     for (const here of [true, false]) {
       const where = here ? 'THIS machine' : 'another machine';
       const A = await go(LIVE, here, { unreadable: true }), rA = await go(load(RELEASE, `ux-unread-${here}`), here, { unreadable: true });
-      ok(!A.planted || (A.code === 400 && /^the file \S+ may not be read there: nothing was copied$/.test(A.error) && none(A) && rA.code === 200 && rA.dest === ''),
-        `${where}: a file that may not be read there — refused by its name («${A.error}»), nothing written; RED (the release's road, in a copy): success, an EMPTY file under the name${A.planted ? '' : ' — SKIPPED: this runner reads a 000 file (the plant did not take)'}`, { A, rA });
+      if (!A.planted) console.log(`  ⚠ SKIP ${where}: a file that may not be read there — this runner reads a 000 file (the plant did not take)`); else ok((A.code === 400 && /^the file \S+ may not be read there: nothing was copied$/.test(A.error) && none(A) && rA.code === 200 && rA.dest === ''),
+        `${where}: a file that may not be read there — refused by its name («${A.error}»), nothing written; RED (the release's road, in a copy): success, an EMPTY file under the name`, { A, rA });
       const B = await go(LIVE, here, { gone: true, stand: true }), rB = await go(load(RELEASE, `ux-gone-${here}`), here, { gone: true, stand: true });
       ok(B.code === 400 && /^the file \S+ is no longer there: nothing was copied$/.test(B.error) && B.dest === OLD && !B.parts.length && rB.code === 200 && rB.dest === '',
         `${where}: a file gone since the listing, with Replace onto a standing file — refused («${B.error}»), the standing file byte for byte; RED: success, the standing file replaced by an EMPTY one`, { B, rB });
       const C = await go(LIVE, here, { unreadable: true, move: true }), rC = await go(load(RELEASE, `ux-move-${here}`), here, { unreadable: true, move: true });
-      ok(!C.planted || (C.code === 400 && /^the file \S+ may not be read there: nothing was moved$/.test(C.error) && C.src === BYTES && none(C) && rC.code === 200 && rC.src === null && rC.dest === ''),
-        `${where}: a MOVE of a file that may be removed but not read — refused, the source stands; RED: success, an EMPTY file there and the source GONE${C.planted ? '' : ' — SKIPPED: the plant did not take'}`, { C, rC });
+      if (!C.planted) console.log(`  ⚠ SKIP ${where}: a MOVE of a file that may be removed but not read — the plant did not take`); else ok((C.code === 400 && /^the file \S+ may not be read there: nothing was moved$/.test(C.error) && C.src === BYTES && none(C) && rC.code === 200 && rC.src === null && rC.dest === ''),
+        `${where}: a MOVE of a file that may be removed but not read — refused, the source stands; RED: success, an EMPTY file there and the source GONE`, { C, rC });
       const H = await go(LIVE, here, { dangling: true }), rH = await go(load(RELEASE, `ux-dangling-${here}`), here, { dangling: true });
       ok(H.code === 400 && /^the file \S+ is a link to nothing there: nothing was copied$/.test(H.error) && none(H) && rH.code === 200 && rH.dest === '',
         `${where}: a link to nothing — said as such («${H.error}»), nothing written; RED: success, an EMPTY file under the name`, { H, rH });
+      // r6513 (c): a file whose whole folder is gone says «no longer there» — RED: the probe's folder test as unit X took it («may not be read»)
+      const OLD_DIR = anchored(FILES, 'elif [ -d "$(dirname -- "$f")" ] && [ ! -x "$(dirname -- "$f")" ]; then echo VS-SRC-DENIED; else echo VS-SRC-GONE; fi', 'elif [ -x "$(dirname -- "$f")" ]; then echo VS-SRC-GONE; else echo VS-SRC-DENIED; fi', 'the folder test as taken');   // stale-pins: kept — the RED restores unit X's test
+      const Gf = await go(LIVE, here, { folderGone: true }), rGf = await go(load(OLD_DIR, `ux-folder-gone-${here}`), here, { folderGone: true });
+      ok(Gf.code === 400 && /^the file \S+ is no longer there: nothing was copied$/.test(Gf.error) && none(Gf) && rGf.code === 400 && /may not be read there/.test(rGf.error),
+        `${where}: a file whose whole folder is gone — «${Gf.error}»; RED (the folder test as taken): «${rGf.error}»`, { Gf, rGf });
+      // r6513 (e): a reader ended by a signal — its own end judges («… SIGTERM»), nothing takes the name; RED: the reader's end cut (other words)
+      const Sg = await go(LIVE, here, { signal: true, env: { CAT_SLOW: '1' } }), rSg = await go(load(RELEASE, `ux-signal-${here}`), here, { signal: true, env: { CAT_SLOW: '1' } });
+      ok(Sg.code === 400 && /could not be read: SIGTERM$/.test(Sg.error) && none(Sg) && rSg.code === 400 && !/SIGTERM/.test(rSg.error),
+        `${where}: a reader ended by a signal — «${Sg.error}», nothing takes the name; RED: «${rSg.error}»`, { Sg, rSg });
       const D = await go(LIVE, here, { dead: true });
       ok(D.code === 400 && /^the copy's reader could not be started \(ENOENT\)$/.test(D.error) && none(D),
         `${where}: a reader that never started (its size read) fails the copy in its own words («${D.error}»), nothing takes the name`, D);
@@ -266,6 +281,31 @@ try {
       ok(F.code === 200 && F.dest === BYTES && !F.parts.length && Fm.code === 200 && Fm.dest === BYTES && Fm.src === null && (!Fn || (Fn.code === 200 && Fn.dest === BYTES)),
         `${where}: a readable file lands whole; a move of it lands and removes its source${here ? '; with no size read, a copy lands whole by its reader\'s clean end' : ''} — a witness: nothing to cut`, { F, Fm, Fn });
     }
+    // r6513 (a): the size by the file system's own reply first — a wc that never returns on the source (a small system's wc reads the whole
+    // file) still sends the file to ANOTHER machine; RED: the probe by wc only (stat cut, in a copy), under the machine's own probe bound
+    const WC_ONLY = anchored(FILES, 'then stat -L -c %s -- "$f" 2>/dev/null || stat -L -f %z -- "$f" 2>/dev/null || wc -c < "$f"; else', 'then wc -c < "$f"; else', 'the size by stat first');   // stale-pins: kept — the RED restores the wc-only probe
+    const Wh = await go(LIVE, false, { env: { WC_HANG: '1' }, bound: 1000 }), rWh = await go(load(WC_ONLY, 'ux-wc-hang'), false, { env: { WC_HANG: '1' }, bound: 1000 });
+    ok(Wh.code === 200 && Wh.dest === BYTES && rWh.code === 400 && /^the size of \S+ could not be read/.test(rWh.error) && none(rWh),
+      `another machine: a wc that never returns on the source — the size read by stat, the file lands whole; RED (the probe by wc only): «${rWh.error}»`, { Wh, rWh });
+    // r6513 (b): BOTH children end with a failed transfer, by their handles — the other machine refuses (a folder stands there) while the reader
+    // still runs on a big file: the reader ended; a source on THIS machine that fails on its way out: the far writer ended. RED: the kill cut
+    const NO_KILL = anchored(FILES, /    for \(const c of \[readerChild, writerChild\]\)[^\n]*\n/, '', 'both children ended');   // stale-pins: kept — the RED cuts the ends
+    const Kr = await go(LIVE, false, { big: true, standDir: true }), rKr = await go(load(NO_KILL, 'ux-kill-reader'), false, { big: true, standDir: true });
+    const Kw = await go(LIVE, false, { localSrc: true, unreadable: true }), rKw = await go(load(NO_KILL, 'ux-kill-writer'), false, { localSrc: true, unreadable: true });
+    ok(Kr.code === 400 && Kr.kids.reader === true && rKr.code === 400 && rKr.kids.reader === false,
+      `the other machine refused while the reader still ran: the reader ended by its handle (${JSON.stringify(Kr.kids)}); RED (the end cut): the reader left running (${JSON.stringify(rKr.kids)})`, { Kr, rKr });
+    if (!Kw.planted) console.log('  ⚠ SKIP a source on THIS machine that fails on its way out — this runner reads a 000 file (the plant did not take)');
+    else ok(Kw.code === 400 && Kw.kids.writer === true && rKw.code === 400 && rKw.kids.writer === false,
+      `a source on THIS machine that failed on its way out («${Kw.error}»): the far writer ended by its handle; RED (the end cut): the writer left with its input open`, { Kw, rKw });
+    // r6513 (e): a reader that fails AFTER the other machine's write took the name whole — the page says failed, the file is whole there, a MOVE
+    // keeps its source; RED: the reader's end cut (success, the source GONE)
+    const Lt = await go(LIVE, false, { move: true, env: { CAT_LATE: '1' } }), rLt = await go(load(RELEASE, 'ux-late'), false, { move: true, env: { CAT_LATE: '1' } });
+    ok(Lt.code === 400 && /could not be read: cat: made up: a read error at its end$/.test(Lt.error) && Lt.dest === BYTES && Lt.src === BYTES && rLt.code === 200 && rLt.src === null,
+      `a reader that failed after the other machine's write took the name whole: «${Lt.error}», the file whole there, the move's source KEPT; RED: success, the source GONE`, { Lt, rLt });
+    // r6513 (e): a link that drops in the middle on the way to THIS machine, no size known — its own end judges; RED: a short file under the name
+    const Dr = await go(LIVE, true, { env: { ...NOSIZE, CAT_DROP: '1' } }), rDr = await go(load(RELEASE, 'ux-drop'), true, { env: { ...NOSIZE, CAT_DROP: '1' } });
+    ok(Dr.code === 400 && /could not be read: Connection to h-from closed by remote host\.$/.test(Dr.error) && none(Dr) && rDr.code === 200 && rDr.dest === BYTES.slice(0, 3),
+      `THIS machine, no size: a link that dropped after 3 bytes — «${Dr.error}», nothing takes the name; RED: success, a SHORT file («${rDr.dest}») under the name`, { Dr, rDr });
     const Dn = await go(LIVE, true, { dead: true, env: NOSIZE }), rDn = await go(load(RELEASE, 'ux-dead-nosize'), true, { dead: true, env: NOSIZE });
     ok(Dn.code === 400 && /^the copy's reader could not be started \(ENOENT\)$/.test(Dn.error) && none(Dn) && rDn.code === 200 && rDn.dest === '',
       `THIS machine: a reader that never started, no size read — its own words («${Dn.error}»), nothing takes the name; RED (the release's road): success, an EMPTY file under the name (its stream ends at once, empty)`, { Dn, rDn });

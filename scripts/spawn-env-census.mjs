@@ -494,7 +494,7 @@ export const ROWS = Object.freeze([
   ['src/routes/files.js', "'find'", 'probe', 1, PROBE],
   ['src/routes/files.js', 'cmd', 'probe', 3, PROBE + ' (archive extract / list streams)'],
   ['src/routes/files.js', "'unzip'", 'probe', 1, PROBE],
-  ['src/routes/files.js', "'tar'", 'probe', 4, PROBE + ' (archive list, the copy streams)'],
+  ['src/routes/files.js', "'tar'", 'probe', 3, PROBE + ' (archive list, the copy streams)'],
   ['src/routes/files.js', "type === 'zip' ? 'unzip' : 'tar'", 'probe', 1, PROBE + ' (an archive listing)'],
   ['src/routes/files.js', "'zip'", 'probe', 1, PROBE + ' (a folder download stream)'],
   ['src/routes/files.js', "'du'", 'probe', 1, PROBE + ' (15 s)'],
