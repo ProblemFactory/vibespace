@@ -3124,7 +3124,8 @@ class AccountManager {
   /** The member THIS process holds by the record (r6418): the conversation's own LAST row, when it is a held row written at or after
    *  the process's start (`start`) and names a member that exists — else null (today's road answers). The rows are read from the end
    *  back to the start, never further. A held ledger reads no row (the stamp answers). */
-  _heldRowOf(poolId, sessKey, start) {
+  // r6435 (4): `row` hands the row itself (its why: held-start, held-pin, held-ledger)
+  _heldRowOf(poolId, sessKey, start, { row = false } = {}) {
     if (!sessKey || !(Number(start) > 0)) return null;
     let rows = null;
     try { rows = this.slotTransitions.all(); } catch (e) { if (isLedgerHeld(e)) return null; return null; }   // HELD: no row is read — the stamp answers, as before
@@ -3132,7 +3133,7 @@ class AccountManager {
       const r = rows[i];
       if (!r || r.at < start) break;
       if (r.sessionId !== sessKey || (r.poolId && r.poolId !== poolId)) continue;
-      return /^held-/.test(String(r.why || '')) && this.get(r.to) ? r.to : null;   // its last own row: a held row, or none
+      return /^held-/.test(String(r.why || '')) && this.get(r.to) ? (row ? r : r.to) : null;   // its last own row: a held row, or none
     }
     return null;
   }
@@ -3227,8 +3228,8 @@ class AccountManager {
     // B-87fd (3) (B), 主开发 r6417 / r6418: THE RECORD FIRST — the held row of THIS process (_heldRowOf: written at or after its start,
     // naming a member that exists). Where the record and the stamp disagree (two processes of one conversation started close
     // together) the STAMP wins; without such a row, exactly today's road below
-    const recId = session._heldPoolOrigin === 'no-start' ? null : this._heldRowOf(poolId, key, Number(session.createdAt) || 0);
-    if (recId && (!stamp || stamp === recId)) return { id: recId, held: true, origin: stamp ? (session._heldPoolOrigin === 'ledger' ? 'ledger' : 'stamp') : 'ledger' };
+    const rec = session._heldPoolOrigin === 'no-start' ? null : this._heldRowOf(poolId, key, Number(session.createdAt) || 0, { row: true }), recId = rec ? rec.to : null;
+    if (recId && (!stamp || stamp === recId)) return { id: recId, held: true, origin: stamp ? (session._heldPoolOrigin === 'ledger' ? 'ledger' : 'stamp') : 'ledger', row: String(rec.why || '') };
     if (stamp && this.get(stamp)) return { id: stamp, held: true, origin: session._heldPoolOrigin === 'ledger' ? 'ledger' : 'stamp' };
     // a session restored from a meta that never recorded its start (boot-restore
     // fills `createdAt` with the boot instant): the ledger would answer the pool

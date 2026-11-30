@@ -43,7 +43,7 @@ const { ClaudeCodeAdapter } = require(path.join(REPO, 'src/adapters/claude-code.
 const M = mutantCopies('billing-slot-differential', REPO);
 // THE ENGINE AS IT IS, with three of its own functions handed out (their text untouched): the resolvers its export list does not carry
 const EXPORTS_AT = '    sessionBillingMember, wallKeyFor';
-const withExports = (src) => anchored(src, EXPORTS_AT, '    liveQuotaKeyFor, poolMemberOfSessionFor, _wallScope, sessionBillingMember, wallKeyFor', 'the engine\'s export list');
+const withExports = (src) => anchored(src, EXPORTS_AT, '    liveQuotaKeyFor, poolMemberOfSessionFor, _wallScope, wallAttributionFor, sessionBillingMember, wallKeyFor', 'the engine\'s export list');
 const engX = M.load(ENG_REL, withExports(engText), 'exports');
 
 // ── THE ROWS: the spend stage of the parity census, read from its own table (never retyped here) ──
@@ -226,7 +226,7 @@ const wsText = fs.readFileSync(path.join(REPO, 'src/ws-create.js'), 'utf8');
 const { LEDGER_HELD } = require(path.join(REPO, 'src/slot-transitions.js'));
 const amCopy = (from, to, what, tag) => waitEverySave(M.load('src/accounts.js', anchored(accText, from, to, what), tag).AccountManager);   // a copy's class is patched by its own call
 ck('(B) ws-create writes the held start\'s row by the one writer, a turn after the create, at the line the conversation takes its id (its own text)',
-  wsText.includes("if (session._heldPoolMember && session._accountId && accounts && typeof accounts.noteHeldStart === 'function') { const held = [session._accountId, id, session._heldPoolMember]; setImmediate(() => { try { accounts.noteHeldStart(...held); } catch { } }); }") && wsText.indexOf('          session._webuiId = id;\n') > 0 && wsText.indexOf('          session._webuiId = id;\n') < wsText.indexOf('accounts.noteHeldStart(...held)'));
+  wsText.includes("if (session._heldPoolMember && session._accountId && accounts && typeof accounts.noteHeldStart === 'function') { const held = [session._accountId, id, session._heldPoolMember, { why: spawnAccount && spawnAccount.pinnedMember && spawnAccount.pinnedMember === session._heldPoolMember ? 'held-pin' : 'held-start' }]; setImmediate(() => { try { accounts.noteHeldStart(...held); } catch { } }); }") && wsText.indexOf('          session._webuiId = id;\n') > 0 && wsText.indexOf('          session._webuiId = id;\n') < wsText.indexOf('accounts.noteHeldStart(...held)'));
 ck('(B) the engine\'s ledger memo writes held-ledger once, a turn after its first answer (its own text)', engText.includes("const heldRow = [pid, session._webuiId, r.id, { why: 'held-ledger', since: Number(session.createdAt) || 0 }];") && engText.includes('setImmediate(() => { try { accounts.noteHeldStart(...heldRow); } catch { } });'));
 { const NHS = "  noteHeldStart(poolId, sessKey, memberId, { why = 'held-start', since = 0 } = {}) {\n    try {\n";
   const AMnoWrite = amCopy(NHS, NHS.replace('    try {\n', '    return null;   // the old form: the record is told nothing\n    try {\n'), 'the held-start writer writes nothing', 'held-unwritten');
@@ -235,13 +235,15 @@ ck('(B) the engine\'s ledger memo writes held-ledger once, a turn after its firs
 const AMany = amCopy('      if (!r || r.at < start) break;\n', '      if (!r) break;\n', 'the reader takes any held row', 'held-any-row');
 const AMrecWins = amCopy('    if (recId && (!stamp || stamp === recId)) return', '    if (recId) return', 'the record wins over the stamp', 'held-record-wins');
 const AMthrows = amCopy('    try { rows = this.slotTransitions.all(); } catch (e) { if (isLedgerHeld(e)) return null; return null; }', '    rows = this.slotTransitions.all();', 'a held-row read that throws', 'held-read-throws');
-const AMnoRead = amCopy("    const recId = session._heldPoolOrigin === 'no-start' ? null : this._heldRowOf(poolId, key, Number(session.createdAt) || 0);\n", '    const recId = null;   // the old form: the record is not read\n', 'the reader without the record', 'held-no-read');
+const AMnoRead = amCopy("    const rec = session._heldPoolOrigin === 'no-start' ? null : this._heldRowOf(poolId, key, Number(session.createdAt) || 0, { row: true }), recId = rec ? rec.to : null;\n", '    const rec = null, recId = null;   // the old form: the record is not read\n', 'the reader without the record', 'held-no-read');
 const cx = (AMC = AccountManager) => world({ backend: 'codex', AMC })(engX);
+const now0 = (w, row) => Math.max(Date.now(), (row && Number(row.at) || 0) + 1);   // a start strictly after a row, by the row's own time
+const firstRowAt = (w) => { const r = w.am.slotTransitions.all(); return r.length ? r[0].at : Date.now(); };
 { // a restart's new process after an old row; the row carries ids only
   const run = async (AMC) => { const w = cx(AMC), sid = 'sess-b-l1';
     const row = w.am.noteHeldStart(w.P, sid, w.id.A); await tick();   // process 1 held A
     w.am.setPoolTarget(w.P, w.id.B); await tick();                    // the default moved
-    const s2 = conv(w, sid); await tick();                            // process 2 of the same conversation, no stamp, started on B
+    const s2 = conv(w, sid, { createdAt: now0(w, row) }); await tick(); // process 2 of the same conversation, no stamp, started on B — AFTER the old row by the row's own time (r6435 (3): a fact, not the clock)
     return { row, w, got: w.name(w.am.poolMemberOfSession(w.P, s2).id) }; };
   const now = await run(AccountManager), red = await run(AMany);
   ck(`(B) the row carries the member's id and nothing of an account's name or address (${now.row ? Object.keys(now.row).join(',') : 'none'})`, !!now.row && Object.keys(now.row).sort().join(',') === 'at,from,poolId,sessionId,to,why' && now.row.to === now.w.id.A && now.row.why === 'held-start' && Object.values(now.row).every((v) => v === null || typeof v === 'number' || [now.w.id.A, now.w.id.B, now.w.P, 'sess-b-l1', 'held-start'].includes(v)), now.row);
@@ -276,11 +278,61 @@ const cx = (AMC = AccountManager) => world({ backend: 'codex', AMC })(engX);
     await tick();
     const am2 = new AMC({ dataDir: w.dataDir });
     const lost = { ...p, _heldPoolMember: null, _heldPoolOrigin: null }, nostart = { ...p, _heldPoolMember: null, _heldPoolOrigin: 'no-start', createdAt: Date.now() };
-    return { back: w.name(am2.poolMemberOfSession(w.P, { ...s }).id), lost: w.name(am2.poolMemberOfSession(w.P, lost).id), nostart: am2.poolMemberOfSession(w.P, nostart).origin }; };
+    const back = { ...s, _heldPoolMember: null, _heldPoolOrigin: null, createdAt: firstRowAt(w) - 1000 };   // r6435 (1): restored WITHOUT its stamp, its start before the ledger recorded: the default rows cannot name it
+    const b = am2.poolMemberOfSession(w.P, back);
+    return { back: w.name(b.id), backOrigin: b.origin, backHeld: b.held, lost: w.name(am2.poolMemberOfSession(w.P, lost).id), nostart: am2.poolMemberOfSession(w.P, nostart).origin }; };
   const now = await run(AccountManager), red = await run(AMnoRead);
-  ck(`(B) a HUB RESTART (a new manager over the same data): a restored process reads its held row (${now.back}); a pinned start restored WITHOUT its stamp is named by its row (${now.lost}) — the one reply that changes: today's road named the default its start saw`, now.back === 'A' && now.lost === 'B', now);
+  ck(`(B) r6435 (1) THE SECOND CHANGED REPLY: a process restored WITHOUT its stamp and without a pin, whose start the pool's default rows cannot name (not recording then): the base answered unknown (${red.backOrigin}: nothing may spend); the tip names its row's member (${now.back}, held ${now.backHeld}, ${now.backOrigin})`, now.back === 'A' && now.backHeld === true && red.backOrigin === 'unknown', { now, red });
+  ck(`(B) a HUB RESTART (a new manager over the same data): a pinned start restored WITHOUT its stamp is named by its row (${now.lost}) — today's road named the default its start saw`, now.lost === 'B', now);
   ck(`(B) a restored conversation whose start was never recorded reads no row: today's answer (${now.nostart})`, now.nostart === 'unknown', now);
   ck(`(B) RED: the reader without the record names the default for that pinned start (${red.lost}), the member its process does not hold`, red.lost === 'A', red); }
+{ // r6435 (1): the second changed reply, at the guard — an unattended turn for that process is asked under ITS row's member
+  const run = async (AMC) => { const w = cx(AMC), sid = 'sess-b-l7'; const s = conv(w, sid, { createdAt: firstRowAt(w) - 1000 }); w.am.noteHeldStart(w.P, sid, w.id.A); await tick();
+    const r = w.eng.poolMemberOfSessionFor(s, w.P) || {}; await tick();
+    const v = w.eng.spendGuard.authorize({ reason: 'auto-resume', session: s, hold: false }) || {};
+    return { origin: r.origin, held: r.held, member: w.name(r.id), guard: w.name((v.identity || {}).key) }; };
+  const now = await run(AccountManager), red = await run(AMnoRead);
+  ck(`(B) r6435 (1): that process's unattended turn is now asked of the guard under ITS row's member (${now.guard}; held ${now.held}, ${now.origin}) — the guard's own verdict then stands as for any conversation of that member; the base held it unknown (${red.origin}: nothing may spend)`, now.guard === 'A' && now.held === true && red.origin === 'unknown', { now, red }); }
+{ // r6435 (3): what the one writer REFUSES, each; and «not written again»
+  const w = cx(), ca = world({})(engX), sid = 'sess-b-l8';
+  const rows = (ww) => ww.am.slotTransitions.all().filter((r) => r.sessionId === sid).length;
+  const hot = ca.am.noteHeldStart(ca.P, sid, ca.id.A);
+  const foreign = w.am.noteHeldStart(w.P, sid, ca.id.A);
+  const provider = w.am.noteHeldStart(w.P, sid, 'pv-diff-provider');
+  ck(`(B) r6435 (3): the one writer REFUSES a hot harness (a Claude pool: ${hot}), a member of another harness (a Claude member offered to a Codex pool: ${foreign}) and a provider member (${provider}) — no row for any`, hot === null && foreign === null && provider === null && rows(ca) === 0 && rows(w) === 0);
+  const s = conv(w, sid, { createdAt: Date.now() - 1 }); const first = w.am.noteHeldStart(w.P, sid, w.id.A, { why: 'held-ledger', since: s.createdAt });
+  w.am.slotTransitions._last.clear();   // past the ledger's own one-minute same-row rule (a hub restart, or a minute later): only the writer's rule stands
+  const again = w.am.noteHeldStart(w.P, sid, w.id.A, { why: 'held-ledger', since: s.createdAt });
+  const NS = "      if (since && this._heldRowOf(poolId, sessKey, since) === memberId) return null;\n";
+  const AMnoSince = amCopy(NS, '', 'the writer without its «not written again» rule', 'held-no-since');
+  const wr = cx(AMnoSince), s2 = conv(wr, sid, { createdAt: Date.now() - 1 });
+  wr.am.noteHeldStart(wr.P, sid, wr.id.A, { why: 'held-ledger', since: s2.createdAt }); wr.am.slotTransitions._last.clear(); const again2 = wr.am.noteHeldStart(wr.P, sid, wr.id.A, { why: 'held-ledger', since: s2.createdAt });
+  ck(`(B) r6435 (3): «not written again» — the process's own row already names the member: nothing written (${again}); one row (${rows(w)})`, !!first && again === null && rows(w) === 1);
+  ck(`(B) RED: a writer without that rule, past the ledger's one-minute same-row rule, writes it again (${again2 ? 'written' : 'refused'})`, !!again2, { again2 }); }
+{ // r6435 (3): the create's OWN turn writes nothing — ws-create's statement run as it stands (its text), with a stand-in writer
+  const LINE0 = "          if (session._heldPoolMember && session._accountId && accounts && typeof accounts.noteHeldStart === 'function') {";
+  const i = wsText.indexOf(LINE0), j = wsText.indexOf('   // r6435 (4)', i);
+  const stmt = i > 0 && j > i ? wsText.slice(i, j) : '';
+  const runIt = async (code, pinned) => { const calls = []; const fn = new Function('session', 'id', 'accounts', 'spawnAccount', code);
+    fn({ _heldPoolMember: 'm-a', _accountId: 'pool-x' }, 'sess-x', { noteHeldStart: (...a) => calls.push(a) }, pinned ? { pinnedMember: 'm-a' } : { pinnedMember: null });
+    const sameTurn = calls.length; await new Promise((r) => setImmediate(r)); return { sameTurn, after: calls.length, why: calls[0] && calls[0][3] && calls[0][3].why }; };
+  const a = stmt ? await runIt(stmt, false) : null, p = stmt ? await runIt(stmt, true) : null;
+  const sync = stmt ? await runIt(stmt.replace('setImmediate(() => { try { accounts.noteHeldStart(...held); } catch { } });', 'try { accounts.noteHeldStart(...held); } catch { }'), false) : null;
+  ck(`(B) r6435 (3): the create's OWN turn writes nothing — ws-create's own statement (its text, run with a stand-in writer) calls the writer 0 times in its turn and once after it (${a && a.sameTurn}/${a && a.after}); a pinned start's row says held-pin (${p && p.why}), an unpinned one held-start (${a && a.why})`, !!a && a.sameTurn === 0 && a.after === 1 && a.why === 'held-start' && p.why === 'held-pin', { a, p });
+  ck(`(B) RED: the same statement without its deferral calls the writer inside the create's turn (${sync && sync.sameTurn})`, !!sync && sync.sameTurn === 1, sync); }
+{ // r6435 (2): what a wall for a held Codex conversation is filed under, on the base (no held row) and at the tip, in the census's Codex scenes
+  const NHS2 = "  noteHeldStart(poolId, sessKey, memberId, { why = 'held-start', since = 0 } = {}) {\n    try {\n";
+  const AMbase = amCopy(NHS2, NHS2.replace('    try {\n', '    return null;   // the base: the record is told nothing\n    try {\n'), 'the base: no held row', 'held-base-wall');
+  const scene = async (AMC, key) => { const w = cx(AMC), sid = 'sess-b-w' + key;
+    const s = key === 'H7' ? conv(w, sid, { _heldPoolMember: w.id.A, _heldPoolOrigin: 'stamp' }) : conv(w, sid);
+    if (key === 'H7') w.am.noteHeldStart(w.P, sid, w.id.A);
+    await tick(); w.am.setPoolTarget(w.P, w.id.B); await tick();
+    const pin = (w.eng.poolMemberOfSessionFor(s, w.P) || {}).id; await tick();
+    const d = w.eng.wallAttributionFor(s, w.P, { kind: 'sevenDay', resetsAtMs: Date.now() + 3 * 3600e3, atMs: Date.now() }, pin) || {};
+    return { action: d.action || null, key: w.name(d.key), reason: String(d.reason || '').slice(0, 120) }; };
+  const out = {};
+  for (const k of ['H7', 'H8']) { out[k] = { base: await scene(AMbase, k), tip: await scene(AccountManager, k) }; console.log(`  (B) r6435 (2) ${k}: a wall is filed — base: ${out[k].base.action} ${out[k].base.key} («${out[k].base.reason}») · tip: ${out[k].tip.action} ${out[k].tip.key} («${out[k].tip.reason}»)`); }
+  ck('(B) r6435 (2): a wall for a held Codex conversation is filed under the same member by the same action on the base and at the tip, in both Codex scenes (each printed above, its reason with it)', ['H7', 'H8'].every((k) => out[k].base.action === out[k].tip.action && out[k].base.key === out[k].tip.key), out); }
 { // r6418 (b): a write that fails changes no judgement and is said once by its code
   const w = cx(), s = conv(w, 'sess-b-l6', { _heldPoolMember: w.id.A, _heldPoolOrigin: 'stamp' });
   const live = path.join(w.dataDir, 'slot-transitions.jsonl'); fs.rmSync(live, { force: true }); fs.mkdirSync(live);   // the live file cannot take an append (a folder in its place)
