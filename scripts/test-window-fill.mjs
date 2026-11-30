@@ -198,7 +198,7 @@ function stores({ locked = false, lockedState = false, stateName = null } = {}) 
 /** The fill engine over stand-ins — every place a value could go, recorded. `windows` overrides the stand-in doors (the real
  *  window engine's, in ⑤); `disp` overrides da-one's display facts at the moment they are read; `live` = the live sessions. */
 function rig(EM = FE, { randSeq = null, locked = false, lockedState = false, stateName = null, typeResults = [], windows: over = {}, disp = {}, live = null } = {}) {
-  const places = { log: [], broadcast: [], todos: [], resolved: [], announce: [], uses: null, reads: null, typed: [], spans: [], listeners: [] };
+  const places = { log: [], broadcast: [], todos: [], resolved: [], resolvedBy: [], announce: [], uses: null, reads: null, typed: [], spans: [], listeners: [] };
   const st = stores({ locked, lockedState, stateName });
   places.uses = st.uses; places.reads = st.reads;
   const windows = {
@@ -210,7 +210,7 @@ function rig(EM = FE, { randSeq = null, locked = false, lockedState = false, sta
     typeValue: async (h, text) => { places.typed.push(text); return typeResults.length ? typeResults.shift() : { ok: true, did: { verb: 'type' } }; },
     ...over,
   };
-  const todos = { add: (key, item) => { places.todos.push({ key, item }); return { id: 'u1' }; }, get: (id) => (places.resolved.includes(id) ? { status: 'done' } : { status: 'open' }), setStatus: (id) => places.resolved.push(id), onStatus: (fn) => { places.listeners.push(fn); return () => { }; } };
+  const todos = { add: (key, item) => { places.todos.push({ key, item }); return { id: 'u1' }; }, get: (id) => (places.resolved.includes(id) ? { status: 'done' } : { status: 'open' }), setStatus: (id, _st, by) => { places.resolved.push(id); places.resolvedBy.push(by); }, onStatus: (fn) => { places.listeners.push(fn); return () => { }; } };
   const e = EM.create({ windows, vault: st.vault, logins: { recordOf: BL.recordOf }, totp: st.totp, todos, keyOf: (sid) => `sess-key-${sid}`, sessionLive: live ? (sid) => live.has(sid) : null, announce: (sid, text) => places.announce.push({ sid, text }), broadcast: (m) => places.broadcast.push(m), log: { log: (l) => places.log.push(String(l)), warn: (l) => places.log.push(String(l)) }, now: () => 1765200000000, rand: randSeq ? (() => { let i = 0; return () => randSeq[Math.min(i++, randSeq.length - 1)]; })() : (() => { let n = 0; return () => (0xabcdef01 + n++).toString(16); })(), sweepMs: 0 });
   return { e, places };
 }
@@ -423,6 +423,25 @@ console.log('④ ONE TYPING A PRESS, THE PRESS VERDICT, THE LOCKED VAULT, THE RE
   const sid = await sameId(FE), sidr = await sameId(mutFE("    if (lastId.get(h) === id) id = `wf-${rand()}`;   // r6467 (e): never the id of the fill that just ended here (an old page's post would name it)\n", '', '④ the ask without its second draw'));
   ok(sid === 'wf-abcdef09', `r6467 (e): the new ask on the window drew the ended fill's id and drew again — ${sid}`, sid);
   ok(sidr === 'wf-abcdef01', 'RED CONTROL: without the second draw the new fill takes the ended one\'s id', sidr);
+  // r6487 (2): the For-you card is resolved BY the fill's end — whose act it was: the person's Done or close, the agent's withdraw;
+  // the row's declared end words say each in the owner's language. RED: the taken form (every end resolved «by the agent»)
+  const whose = async (EM) => {
+    const out = {};
+    for (const how of ['done', 'closed']) { const X = rig(EM); X.e.ask(f1, { handle: 'da-one', rows: [`${LOGIN}/account`] }); await press(X.e, 'da-one', 'r1'); await X.e.personEnd('da-one', how, { byPress: true, fill: 'wf-abcdef01' }); out[how] = X.places.resolvedBy.join(); }
+    const X = rig(EM); X.e.ask(f1, { handle: 'da-one', rows: [`${LOGIN}/account`] }); await X.e.withdraw('wf-abcdef01', 's1'); out.withdrawn = X.places.resolvedBy.join();
+    return out;
+  };
+  const wh = await whose(FE), whr = await whose(mutFE("todos.setStatus(rec.itemId, 'done', F.HOWS.includes(how) ? how : 'done'); }", "todos.setStatus(rec.itemId, 'done', 'agent'); }", '④ every end resolved by the agent'));   // stale-pins: kept (the taken form, a RED CONTROL's text)
+  const ew = require('../src/foryou-actions.js').endWordsOf(F.ACTION_TYPE) || {}, ZH = SRC('src/lib/i18n-zh.js'), JA = SRC('src/lib/i18n-ja.js');
+  const unsaid = F.HOWS.filter((h) => h !== 'cleared' && !(typeof ew[h] === 'string' && ZH.includes(`${JSON.stringify(ew[h])}:`) && JA.includes(`${JSON.stringify(ew[h])}:`)));
+  ok(wh.done === 'done' && wh.closed === 'closed' && wh.withdrawn === 'withdrawn' && unsaid.length === 0, `r6487 (2): the For-you card is resolved BY the fill's end — the person's Done «${ew.done}», the person's close «${ew.closed}», the agent's withdraw «${ew.withdrawn}»; every end the engine writes has its words in en / zh / ja`, { wh, unsaid });
+  ok(whr.closed === 'agent' && whr.done === 'agent', 'RED CONTROL: the taken form resolves the person\'s own Done and close «by the agent»', whr);
+  // …and the engine's own write (BY an end) reaching its listener is never taken for the person clearing the card. RED: a listener
+  // that ignores only «agent» ends an open fill as «cleared»
+  const ownWrite = (EM) => { const X = rig(EM); X.e.ask(f1, { handle: 'da-one', rows: [`${LOGIN}/account`] }); for (const fn of X.places.listeners) fn({ id: 'u1', action: { type: F.ACTION_TYPE, handle: 'da-one', purpose: 'wf-abcdef01' } }, { status: 'done', by: 'closed' }); return !!X.e.openOn('da-one'); };
+  const ow = ownWrite(FE), owr = ownWrite(mutFE(" || ev.by === 'agent' || F.HOWS.includes(ev.by)) return;", " || ev.by === 'agent') return;", '④ the listener without the end codes'));   // stale-pins: kept (the taken form, a RED CONTROL's text)
+  ok(ow === true, 'r6487 (2): a status written BY an end code (the engine\'s own) never ends an open fill as the person\'s clearing', ow);
+  ok(owr === false, 'RED CONTROL: a listener that ignores only «agent» ends the open fill as cleared', owr);
   const C = rig(); C.e.ask(f1, { handle: 'da-one', rows: [`${LOGIN}/account`] }); await press(C.e, 'da-one', 'r1');
   const cl = await C.e.viewerClosed('da-one');
   ok(cl.ok && cl.how === 'closed' && C.places.spans.some((s) => s[0] === 'end') && /closed the fill panel/.test(C.places.announce[0].text), 'the panel or the window closed without Done ends the fill THE SAME WAY: the pause lifts, the sentence says how many rows', C.places.announce[0].text);

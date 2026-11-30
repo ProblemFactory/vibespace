@@ -16,7 +16,9 @@
 //       (the page's vault-state broadcast the window hands it — that hand-off is pinned by TEXT in test-window-fill ⑥, not driven
 //       by a real broadcast here: the leg calls the panel's vaultState as the window would); r6457: with NO fill shown the change
 //       drops the list, so the next fill reads it; (b) a fill that ends takes the add form's words with it — and a read that
-//       FAILED clears nothing (the same fill comes back with the person's words);
+//       FAILED clears nothing; r6487 (1): the panel STAYS with its rows, says in one line that it could not read them and reads
+//       again by itself (the words and the fold kept); when its three tries fail too it offers its own «Read again»;
+//   (9) r6487 (3): every control of the panel (its buttons, the picker, the plain-row boxes) wears the app's own font;
 //   (7) r6462: a press made on fill A after the agent swapped it for B (the page's read not landed yet) is refused by the hub; the
 //       panel reads again and says in one line that the rows changed and nothing was done; r6467 (a): that line stays over the
 //       refusal's own read alone — the read of another fill (C, asked before any press) and a Done that went through hide it;
@@ -25,7 +27,9 @@
 // RED CONTROLS (each must turn ITS leg red): (1) the row rule as ae0509635 shipped it (the grid of 7 columns); (2) the stylesheet
 // without the panel's room (it lies over the view again); (3) the taken redraw (every part of the panel re-made: the fold comes
 // back closed, a typed row lost); (4) the taken naming (the raw entry's id after the field); (7) a panel taking the refusal as a
-// mere error; (7, r6467 (a)) a panel whose line only a later press hides.
+// mere error; (7, r6467 (a)) a panel whose line only a later press hides; (6b2, r6487 (1)) ac297705e's panel, gone on one failed
+// read without a word; (6b3) a panel that tries for ever and never offers its own «Read again»; (9) the stylesheet without the
+// panel's font rule.
 // PNGs: the scratch dir (removed at the end).
 import fs from 'node:fs';
 import os from 'node:os';
@@ -57,8 +61,11 @@ const REDRAW_TAKEN = "    patchPicker();\n    for (const k of [...root.children]
 const NAME_AT = "const nameOf = (r) => (r.kind === 'plain' ? r.label : `${labels.get(r.entry) || entryFallbackName(r.entry)} · ${fieldWord(r.field)}`);";
 const VSTATE_AT = 'function vaultState() { entries = null; loading = null; loadSeq++; if (!view) { labels = new Map(); return; } loadEntries(); }';
 const VSTATE_543 = 'function vaultState() { if (!view) return; entries = null; loading = null; loadEntries(); }';   // the taken form at 543f77c5a: nothing dropped while no fill is shown — stale-pins: kept (the RED CONTROL's text)
-const FAIL_AT = 'if (r && !r.error) answered(r.fill || null); else view = null;';
-const FAIL_543 = 'if (r && !r.error) answered(r.fill || null); else answered(null);';   // the taken form at 543f77c5a: a failed read cleared the form
+const FAIL_AT = 'if (r && !r.error) { readOk(); answered(r.fill || null); } else readFailed();';
+const FAIL_543 = 'if (r && !r.error) { readOk(); answered(r.fill || null); } else answered(null);';   // the taken form at 543f77c5a: a failed read cleared the form
+const FAIL_GONE = 'if (r && !r.error) { readOk(); answered(r.fill || null); } else view = null;';   // the taken form at ac297705e: the panel gone without a word, never read again — stale-pins: kept (the RED CONTROL's text)
+const GIVEUP_AT = 'const more = readFails <= READ_RETRY_MS.length;';
+const FONT_RULE = '.window-fill-panel button, .window-fill-panel select, .window-fill-panel input { font-family: inherit; }';
 const VSTATE_TAKEN = 'function vaultState() { }';   // the taken form: the list read once, kept for the panel\'s life
 const RESET_AT = "function resetForm() { plainLabel.value = ''; plainValue.value = ''; sel.value = ''; fold.open = false; }";
 const CHANGED_AT = "const changedAnswer = (r) => !!r && r.code === 'fill_changed';";
@@ -80,7 +87,7 @@ const ROWS0 = () => [
   { id: 'r3', kind: 'login', entry: LOGIN, field: 'code', label: 'two-step code', secret: true, shown: null, by: 'agent', state: 'typed', why: null },
   { id: 'r4', kind: 'plain', entry: null, field: null, label: 'Server', secret: false, shown: 'imap.example.test', by: 'agent', state: 'waiting', why: null },
 ];
-let rows = ROWS0(), nextRow = 5, vaultSt = 'unlocked', fillOn = true, fillId = 'wf-0a1b2c3d', newN = 0, served = 0, failNext = false, typedPresses = 0;
+let rows = ROWS0(), nextRow = 5, vaultSt = 'unlocked', fillOn = true, fillId = 'wf-0a1b2c3d', newN = 0, served = 0, failReads = 0, readsFailed = 0, readsAll = 0, typedPresses = 0;
 const viewOf = () => ({ id: fillId, handle: 'da-one', label: 'ExampleMail - Add account', app: 'examplemail', why: `ExampleMail asks for its server, the account, the secret word, then a code (stand-in ${fillId})`, state: 'open', rows });   // the id in the agent's words: the page's fact that a read of THAT fill was drawn
 let chrome = null, srv = null;
 try {
@@ -111,7 +118,7 @@ window.ready = true;`;
     const r = await esbuild.build({ stdin: { contents: entry, resolveDir: path.join(REPO, 'src/lib'), sourcefile: 'fill-panel-entry.js' }, bundle: true, format: 'iife', platform: 'browser', target: 'es2022', outfile: path.join(dir, 'www', name + '.js'), plugins: [stub, ...(text ? [panelAs(text)] : [])], logLevel: 'silent' });
     return r;
   };
-  ok(PANEL.includes(REDRAW_AT) && PANEL.includes(NAME_AT) && PANEL.includes(VSTATE_AT) && PANEL.includes(RESET_AT) && PANEL.includes(FAIL_AT) && PANEL.includes(CHANGED_AT) && PANEL.includes(HIDE_AT1) && PANEL.includes(HIDE_AT2), 'CONTROL setup: the panel holds the eight lines the redraw, naming, vault-state and form controls replace (each found once)');
+  ok(PANEL.includes(REDRAW_AT) && PANEL.includes(NAME_AT) && PANEL.includes(VSTATE_AT) && PANEL.includes(RESET_AT) && PANEL.includes(FAIL_AT) && PANEL.includes(CHANGED_AT) && PANEL.includes(HIDE_AT1) && PANEL.includes(HIDE_AT2) && PANEL.includes(GIVEUP_AT), 'CONTROL setup: the panel holds the nine lines the redraw, naming, vault-state and form controls replace (each found once)');
   await bundle('cure', null);
   await bundle('redraw', PANEL.replace(REDRAW_AT, REDRAW_TAKEN));
   await bundle('rawname', PANEL.replace(NAME_AT, NAME_TAKEN));
@@ -119,23 +126,27 @@ window.ready = true;`;
   await bundle('noreset', PANEL.replace(RESET_AT, RESET_TAKEN));
   await bundle('vstate543', PANEL.replace(VSTATE_AT, VSTATE_543));
   await bundle('fail543', PANEL.replace(FAIL_AT, FAIL_543));
+  await bundle('failgone', PANEL.replace(FAIL_AT, FAIL_GONE));
+  await bundle('nogiveup', PANEL.replace(GIVEUP_AT, 'const more = true;'));   // tries for ever, never its own «Read again»
   await bundle('nochanged', PANEL.replace(CHANGED_AT, CHANGED_TAKEN));
   await bundle('nohide', PANEL.replace(HIDE_AT1, 'if (formFor !== null && fid !== formFor) resetForm();').replace(HIDE_AT2, 'answered(null); render();'));   // the eighth's first form: the line hidden by a later press alone (stale-pins: kept — a red control)
   fs.writeFileSync(path.join(dir, 'www/cure.css'), CSS);
-  ok(ROW_RULE.test(CSS) && ROOM_RULES.test(CSS), 'CONTROL setup: the stylesheet holds the row rule and the panel\'s room rules the controls take out');
+  ok(ROW_RULE.test(CSS) && ROOM_RULES.test(CSS) && CSS.includes(FONT_RULE), 'CONTROL setup: the stylesheet holds the row rule, the panel\'s room rules and its font rule the controls take out');
   fs.writeFileSync(path.join(dir, 'www/rowrule.css'), CSS.replace(ROW_RULE, SHIPPED_ROW_RULE));
   fs.writeFileSync(path.join(dir, 'www/noroom.css'), CSS.replace(ROOM_RULES, ''));
-  const JS_OF = { cure: 'cure', rowrule: 'cure', noroom: 'cure', redraw: 'redraw', rawname: 'rawname', novstate: 'novstate', noreset: 'noreset', vstate543: 'vstate543', fail543: 'fail543', nochanged: 'nochanged', nohide: 'nohide' };
-  const CSS_OF = { cure: 'cure', rowrule: 'rowrule', noroom: 'noroom', redraw: 'cure', rawname: 'cure', novstate: 'cure', noreset: 'cure', vstate543: 'cure', fail543: 'cure', nochanged: 'cure', nohide: 'cure' };
+  fs.writeFileSync(path.join(dir, 'www/nofont.css'), CSS.replace(FONT_RULE, ''));
+  const JS_OF = { cure: 'cure', rowrule: 'cure', noroom: 'cure', redraw: 'redraw', rawname: 'rawname', novstate: 'novstate', noreset: 'noreset', vstate543: 'vstate543', fail543: 'fail543', nochanged: 'nochanged', nohide: 'nohide', failgone: 'failgone', nogiveup: 'nogiveup', nofont: 'cure' };
+  const CSS_OF = { cure: 'cure', rowrule: 'rowrule', noroom: 'noroom', redraw: 'cure', rawname: 'cure', novstate: 'cure', noreset: 'cure', vstate543: 'cure', fail543: 'cure', nochanged: 'cure', nohide: 'cure', failgone: 'cure', nogiveup: 'cure', nofont: 'nofont' };
   const html = (variant, lang) => `<!doctype html><html data-theme="dark"><head><meta charset="utf-8"><link rel="stylesheet" href="/${CSS_OF[variant]}.css"><style>body{background:var(--bg-window);margin:0}</style></head><body>
 <script>localStorage.setItem("vibespace.lang", ${JSON.stringify(lang)})</` + `script><script src="/${JS_OF[variant]}.js"></` + `script></body></html>`;
   const body = (q) => new Promise((r) => { let b = ''; q.on('data', (d) => { b += d; }); q.on('end', () => { try { r(JSON.parse(b || '{}')); } catch { r({}); } }); });
   const json = (r, o) => { r.writeHead(200, { 'content-type': 'application/json' }); r.end(JSON.stringify(o)); };
   srv = http.createServer(async (q, r) => {
     const u = new URL(q.url, 'http://x');
-    const m = /^\/page\/(cure|rowrule|noroom|redraw|rawname|novstate|noreset|vstate543|fail543|nochanged|nohide)\/(en|zh)$/.exec(u.pathname);
-    if (m) { rows = ROWS0(); nextRow = 5; vaultSt = 'unlocked'; fillOn = true; fillId = 'wf-0a1b2c3d'; newN = 0; served = 0; failNext = false; typedPresses = 0; r.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); r.end(html(m[1], m[2])); return; }
-    if (u.pathname === '/ctl/fill/fail') { failNext = true; return json(r, { ok: true }); }   // the NEXT read of the fill fails (no answer)
+    const m = /^\/page\/(cure|rowrule|noroom|redraw|rawname|novstate|noreset|vstate543|fail543|nochanged|nohide|failgone|nogiveup|nofont)\/(en|zh)$/.exec(u.pathname);
+    if (m) { rows = ROWS0(); nextRow = 5; vaultSt = 'unlocked'; fillOn = true; fillId = 'wf-0a1b2c3d'; newN = 0; served = 0; failReads = 0; readsFailed = 0; readsAll = 0; typedPresses = 0; r.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); r.end(html(m[1], m[2])); return; }
+    if (u.pathname === '/ctl/fill/fail') { failReads = Number(u.searchParams.get('n')) || 1; readsFailed = 0; readsAll = 0; return json(r, { ok: true }); }   // the NEXT n reads of the fill fail (no answer); the counts start again
+    if (u.pathname === '/ctl/reads') return json(r, { failed: readsFailed, all: readsAll });   // the fill's reads since the last «fail» (a fact to wait on)
     const ctl = /^\/ctl\/(vault|fill)\/(locked|unlocked|end|new)$/.exec(u.pathname);   // the stand-in hub's own switches (the leg's placed scene)
     if (u.pathname === '/ctl/served') return json(r, { n: served });
     if (u.pathname === '/ctl/typed') return json(r, { n: typedPresses });   // how many presses the hub TYPED
@@ -145,8 +156,8 @@ window.ready = true;`;
     if (u.pathname === '/api/desktop/apps/da-one/fill/press' && q.method === 'POST') { const op = await body(q); if (changed(op)) return refuseChanged(); typedPresses++; rows = rows.map((x) => (x.id === op.row ? { ...x, state: 'typed' } : x)); return json(r, { ok: true, fill: viewOf(), result: { state: 'typed', code: null } }); }
     if (u.pathname === '/api/desktop/apps/da-one/fill/done' && q.method === 'POST') { const op = await body(q); if (changed(op)) return refuseChanged(); fillOn = false; return json(r, { ok: true, how: 'done', typed: typedPresses }); }   // how many contents answers have LANDED (a fact to wait on)
     if (ctl) { if (ctl[1] === 'vault') vaultSt = ctl[2]; else if (ctl[2] === 'end') fillOn = false; else { fillOn = true; fillId = `wf-9e8d7c${(0x6b + newN++).toString(16)}`; rows = ROWS0(); } return json(r, { ok: true, id: fillId }); }   // each new fill its own id (B, C, D …)
-    if (u.pathname === '/api/desktop/apps/da-one/fill' && q.method === 'GET' && failNext) { failNext = false; r.writeHead(502, { 'content-type': 'text/plain' }); r.end('bad gateway (test)'); return; }
-    if (u.pathname === '/api/desktop/apps/da-one/fill' && q.method === 'GET') return json(r, { ok: true, fill: fillOn ? viewOf() : null });
+    if (u.pathname === '/api/desktop/apps/da-one/fill' && q.method === 'GET' && failReads > 0) { failReads--; readsFailed++; readsAll++; r.writeHead(502, { 'content-type': 'text/plain' }); r.end('bad gateway (test)'); return; }
+    if (u.pathname === '/api/desktop/apps/da-one/fill' && q.method === 'GET') { readsAll++; return json(r, { ok: true, fill: fillOn ? viewOf() : null }); }
     if (u.pathname === '/api/vault/contents') { await sleep(150); served++; return json(r, vaultSt === 'unlocked' ? { ok: true, state: 'unlocked', rows: CONTENTS } : { ok: true, state: vaultSt, stores: [], rows: [] }); }   // the entries arrive AFTER the fold opened (the redraw the taken panel lost it to)
     if (u.pathname === '/api/desktop/apps/da-one/fill/rows' && q.method === 'POST') {
       const op = await body(q);
@@ -278,19 +289,54 @@ window.ready = true;`;
   const v2 = await V2('cure'), v2r = await V2('vstate543');
   ok(v2.hidden === true && v2.options === 6, `(6a2) r6457: a locked fill closed, the vault unlocked while NO fill was shown, a second fill — its picker has the names (${v2.options} options)`, v2);
   ok(v2r.options === 1, 'RED CONTROL (6a2): 543f77c5a\'s vaultState (nothing dropped while no fill is shown) leaves the second fill an empty picker', v2r);
-  // (6b2) r6457: a read of the fill that FAILS in the middle of typing — the panel hides, and the same fill comes back with the words
+  // (6b2) r6457 / r6487 (1): a read of the fill that FAILS in the middle of typing — the panel STAYS with its rows, says in one
+  // line that it could not read them and reads again by itself (its first try): the line goes; the words and the fold are there
+  const HALF = "(() => { document.querySelector('.window-fill-add summary').click(); document.querySelector('.window-fill-plain-label').value = 'Tenant'; document.querySelector('.window-fill-plain-value').value = 'acme-half'; return true; })()";
+  const READ_SAID = "(() => { const l = document.querySelector('.window-fill-read'); return l && l.style.display !== 'none' ? l.textContent : ''; })()";
+  const READS = "fetch('/ctl/reads').then((x) => x.json())";
+  const WORDS = "(() => ({ open: document.querySelector('.window-fill-add').open, label: document.querySelector('.window-fill-plain-label').value, value: document.querySelector('.window-fill-plain-value').value }))()";
+  const PANEL_ON = "document.querySelector('.window-fill-panel').style.display !== 'none'";
   const F2 = async (variant) => {
     const up = await open(variant, 'en', 1000, 640);
-    await ev("(() => { document.querySelector('.window-fill-add summary').click(); document.querySelector('.window-fill-plain-label').value = 'Tenant'; document.querySelector('.window-fill-plain-value').value = 'acme-half'; return true; })()");
-    await ev("fetch('/ctl/fill/fail').then(() => window.__panel.refresh()).then(() => true)");
-    const hidden = await ev("document.querySelector('.window-fill-panel').style.display === 'none'");
-    await ev('window.__panel.refresh().then(() => true)');
-    await until("document.querySelector('.window-fill-panel').style.display !== 'none'", 3000);
-    return { up, hidden, ...(await ev("(() => ({ open: document.querySelector('.window-fill-add').open, label: document.querySelector('.window-fill-plain-label').value, value: document.querySelector('.window-fill-plain-value').value }))()")) };
+    await ev(HALF);
+    await ev("fetch('/ctl/fill/fail?n=1').then(() => window.__panel.refresh()).then(() => true)");
+    const stays = await ev(PANEL_ON), said = await ev(READ_SAID);
+    // its own next read is a fact at the stand-in (the 2nd read since the failure), then its answer drawn: the line gone
+    const back = said ? (await until(`${READS}.then((j) => j.all >= 2)`, 4000)) && (await until(`${READ_SAID} === ''`, 2000)) : false;
+    await ev('window.__panel.refresh().then(() => true)');   // a taken form that hid the panel shows it again (the cure: one more read, nothing changes)
+    await until(PANEL_ON, 3000);
+    return { up, stays, said, back, ...(await ev(WORDS)) };
   };
-  const f2 = await F2('cure'), f2r = await F2('fail543');
-  ok(f2.up && f2.hidden === true && f2.open === true && f2.label === 'Tenant' && f2.value === 'acme-half', '(6b2) r6457: a read of the fill that FAILED mid-typing hid the panel and cleared nothing — the same fill came back with the half-typed words and the fold open', f2);
+  const f2 = await F2('cure'), f2r = await F2('fail543'), f2g = await F2('failgone');
+  ok(f2.up && f2.stays === true && /Could not read the rows — reading again/.test(f2.said) && f2.back === true && f2.open === true && f2.label === 'Tenant' && f2.value === 'acme-half', `(6b2) r6487 (1): a read of the fill that FAILED mid-typing kept the panel and its rows and said «${f2.said}»; the panel read again by itself and the line went — the half-typed words and the open fold were there throughout`, f2);
   ok(f2r.label === '' && f2r.value === '', 'RED CONTROL (6b2): 543f77c5a\'s form (a failed read taken as «the fill is gone») wiped the half-typed row', f2r);
+  ok(f2g.stays === false && f2g.said === '', 'RED CONTROL (6b2, r6487 (1)): ac297705e\'s panel is gone on one failed read without a word', f2g);
+  // (6b3) r6487 (1): the read and its three tries all fail — the line offers the panel's own «Read again»; one press reads the rows
+  // (the link is back): the line goes, the words stay. Judged by the stand-in's count of reads, never by waiting for nothing
+  const F3 = async (variant) => {
+    const up = await open(variant, 'en', 1000, 640);
+    await ev(HALF);
+    await ev("fetch('/ctl/fill/fail?n=4').then(() => window.__panel.refresh()).then(() => true)");
+    const spent = await until(`${READS}.then((j) => j.failed >= 4)`, 12000);
+    // the fourth failure drawn: its own button offered (the cure) — or a fifth read already made by itself (a panel that never gives up)
+    await until(`(async () => { const b = document.querySelector('.window-fill-read-btn'); if (b && b.style.display !== 'none') return true; return (await ${READS}).all >= 5; })()`, 3000);
+    const offered = await ev("(() => { const b = document.querySelector('.window-fill-read-btn'); return !!b && b.style.display !== 'none'; })()");
+    const said = await ev(READ_SAID), stays = await ev(PANEL_ON), reads = await ev(READS);
+    let back = false;
+    if (offered) { await ev("(() => { document.querySelector('.window-fill-read-btn').click(); return true; })()"); back = (await until(`${READS}.then((j) => j.all >= 5)`, 3000)) && (await until(`${READ_SAID} === ''`, 2000)); }
+    return { up, spent, offered, said, stays, reads, back, ...(await ev(WORDS)) };
+  };
+  const f3 = await F3('cure'), f3r = await F3('nogiveup');
+  ok(f3.up && f3.spent && f3.offered && f3.stays && /check the connection/.test(f3.said) && f3.reads.failed === 4 && f3.reads.all === 4 && f3.back === true && f3.label === 'Tenant' && f3.value === 'acme-half', `(6b3) r6487 (1): the read and its three tries failed (4 reads, none by a press) — the panel stayed and said «${f3.said}» with its own «Read again»; one press read the rows, the line went, the words stayed`, f3);
+  ok(f3r.offered === false && f3r.reads.all >= 5, 'RED CONTROL (6b3): a panel that tries for ever never offers its own «Read again» (it read a fifth time by itself)', f3r);
+  // (9) r6487 (3): every control of the panel wears the app's own font — never the browser's own button font
+  const FONT = async (variant) => {
+    await open(variant, 'en', 1000, 640);
+    return ev("(() => { const want = getComputedStyle(document.querySelector('.window-fill-panel')).fontFamily; const all = [...document.querySelectorAll('.window-fill-panel button, .window-fill-panel select, .window-fill-panel input')]; return { want, n: all.length, odd: all.map((e) => [e.className || e.tagName, getComputedStyle(e).fontFamily]).filter(([, f]) => f !== want) }; })()");
+  };
+  const fo = await FONT('cure'), fon = await FONT('nofont');
+  ok(fo.n >= 8 && fo.odd.length === 0, `(9) r6487 (3): every control of the panel — its buttons, the picker and the plain-row boxes (${fo.n}) — wears the app's own font`, fo);
+  ok(fon.odd.length > 0, 'RED CONTROL (9): the stylesheet without the panel\'s font rule leaves its controls in the browser\'s own font', fon.odd.slice(0, 3));
   // (7) r6462: the agent swapped fill A for B on the window and the page's read has not landed; the person presses A's r1
   const SWAP = async (variant, whole = true) => {
     const up = await open(variant, 'en', 1000, 640);

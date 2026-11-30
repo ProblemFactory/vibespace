@@ -254,7 +254,7 @@ function create({ windows, vault, logins, totp, todos = null, keyOf = () => null
         if (out && out.result) cur = F.afterPress(cur, t.rowId, out.result, { at: now(), shown: out.shown });
       }
       await lift();   // r6256 M1: UNCONDITIONAL — here, before the sentence says the agent's verbs run again
-      if (rec.itemId && todos && typeof todos.get === 'function') { try { const it = todos.get(rec.itemId); if (it && it.status === 'open') todos.setStatus(rec.itemId, 'done', 'agent'); } catch { /* the person cleared it */ } }
+      if (rec.itemId && todos && typeof todos.get === 'function') { try { const it = todos.get(rec.itemId); if (it && it.status === 'open') todos.setStatus(rec.itemId, 'done', F.HOWS.includes(how) ? how : 'done'); } catch { /* the person cleared it */ } }   // r6487 (2): resolved BY its end — whose act it was (the row's end words say it)
       const fin = F.endRecord(cur, how, { at: now() });
       const sentence = F.sentenceOf(fin);
       ended.set(rec.id, { sessionId: rec.sessionId, sentence });
@@ -301,7 +301,7 @@ function create({ windows, vault, logins, totp, todos = null, keyOf = () => null
   if (todos && typeof todos.onStatus === 'function') {
     todos.onStatus((it, ev) => {
       try {
-        if (!it || !it.action || it.action.type !== F.ACTION_TYPE || !ev || ev.status === 'open' || ev.by === 'agent') return;
+        if (!it || !it.action || it.action.type !== F.ACTION_TYPE || !ev || ev.status === 'open' || ev.by === 'agent' || F.HOWS.includes(ev.by)) return;   // r6487 (2): the engine's own end write (by its end) is no person's clearing
         for (const [h, rec] of fills) if (rec.itemId && rec.itemId === it.id) { void end(h, 'cleared'); return; }
       } catch { /* a listener never throws into the store */ }
     });

@@ -10558,6 +10558,8 @@ html[data-standalone] #main-wrapper { position: fixed; top: 0; right: 0; bottom:
 .window-content.fill-below > .window-fill-panel { left: 0; right: 0; bottom: 0; height: var(--fill-room, 300px); border-top: 1px solid var(--border-active); }
 .window-fill-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
 .window-fill-notice { color: var(--yellow); border-left: 2px solid var(--yellow); padding-left: 8px; margin: 4px 0; font-size: 12px; }   /* r6462: the rows changed — nothing was done */
+.window-fill-read { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; color: var(--yellow); border-left: 2px solid var(--yellow); padding-left: 8px; margin: 4px 0; font-size: 12px; }   /* r6487 (1): a failed read, said — then the panel's own «Read again» */
+.window-fill-read-words { flex: 1 1 160px; min-width: 0; overflow-wrap: anywhere; }
 .window-fill-claim { color: var(--text-secondary); font-size: 11.5px; margin: 2px 0; overflow-wrap: anywhere; }
 .window-fill-rows { margin: 8px 0; display: flex; flex-direction: column; gap: 6px; }
 .window-fill-row { display: flex; flex-direction: column; gap: 4px; padding: 6px 8px; background: var(--bg-input); border: 1px solid var(--border); border-radius: var(--radius-sm); }
@@ -10586,3 +10588,4 @@ html[data-standalone] #main-wrapper { position: fixed; top: 0; right: 0; bottom:
 .window-fill-add-btn:hover { background: var(--accent); color: var(--accent-fg); }
 .window-fill-bar { display: flex; justify-content: flex-end; margin-top: 8px; }
 .window-fill-done { background: transparent; color: var(--text); border: 1px solid var(--border-active); border-radius: var(--radius-sm); padding: 5px 14px; font-weight: 600; cursor: pointer; }
+.window-fill-panel button, .window-fill-panel select, .window-fill-panel input { font-family: inherit; }   /* r6487 (3): the app's own font on every control of the panel (a button falls to the browser's own otherwise) */

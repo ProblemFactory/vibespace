@@ -15,6 +15,9 @@ const SVG = (d) => `<svg width="12" height="12" viewBox="0 0 12 12" aria-hidden=
 const ICON = { up: SVG('M3 7.5 L6 4.5 L9 7.5'), down: SVG('M3 4.5 L6 7.5 L9 4.5'), remove: SVG('M3.5 3.5 L8.5 8.5 M8.5 3.5 L3.5 8.5') };
 const ENTRY_RE = /^(web-login|totp|secret):/;
 const FIELDS = { 'web-login': ['account', 'secret', 'code'], totp: ['code'], secret: ['value'] };
+/** 主开发 r6487 (1): a read of the fill that FAILED is said in one line and tried again by itself, spaced (ms after the 1st, 2nd,
+ *  3rd failure) — then the panel's own «Read again». */
+export const READ_RETRY_MS = Object.freeze([1000, 2000, 4000]);
 // the panel's own room (r6436 (2)): BESIDE the view when the window is wide enough to keep a useful picture, else BELOW it
 export const FILL_ROOM = Object.freeze({ sideFrom: 720, sideMin: 300, sideMax: 420, sideShare: 0.38, belowMin: 220, belowMax: 380, belowShare: 0.45 });
 const fieldWord = (f) => (f === 'account' ? t('account name') : f === 'secret' ? t('secret word') : f === 'code' ? t('two-step code') : t('value'));
@@ -69,6 +72,12 @@ export function mountFillPanel(host, id, live = null) {
   head.appendChild(close);
   const claimWhy = el('div', 'window-fill-claim'), claimTitle = el('div', 'window-fill-claim');
   const notice = el('div', 'window-fill-notice'); notice.style.display = 'none';   // r6462: «the rows changed — nothing was done», one line
+  // r6487 (1): a failed read, said in one line — «reading again…» while the panel tries by itself, then its own «Read again»
+  const readLine = el('div', 'window-fill-read'); readLine.style.display = 'none';
+  const readWords = el('span', 'window-fill-read-words');
+  const readAgain = el('button', 'window-fill-add-btn window-fill-read-btn', t('Read again')); readAgain.type = 'button'; readAgain.style.display = 'none';
+  readAgain.onclick = () => { readFails = 0; clearRetry(); setText(readWords, t('Could not read the rows — reading again…')); show(readAgain, false); refresh(); };
+  readLine.append(readWords, readAgain);
   const take = el('div', 'window-fill-take');
   take.appendChild(el('span', 'window-fill-take-why', t('An agent holds this window, so your clicks reach it only after you take it over — to click into the box the row will be typed into.')));
   const takeBtn = el('button', 'window-fill-take-btn', t('Take over'));
@@ -98,7 +107,7 @@ export function mountFillPanel(host, id, live = null) {
   const done = el('button', 'window-fill-done', t('Done — hand back'));
   done.type = 'button'; done.onclick = () => end('done');
   bar.appendChild(done);
-  root.append(head, notice, claimWhy, claimTitle, take, list, warn1, warn2, fold, bar);
+  root.append(head, readLine, notice, claimWhy, claimTitle, take, list, warn1, warn2, fold, bar);
   host.appendChild(root);
 
   // ── THE PANEL's OWN ROOM (r6436 (2)): the window's content keeps a margin the panel's size, so the live view fits beside it ──
@@ -118,7 +127,8 @@ export function mountFillPanel(host, id, live = null) {
   const offLive = live && typeof live.onChange === 'function' ? live.onChange(() => { if (view) render(); }) : null;
 
   /** r6457: a read that ANSWERED — the fill shown now, or none. Only an answer that the fill is gone or is ANOTHER clears the
-   *  add form; a read that FAILED (no answer) only hides the panel and clears nothing (the same fill comes back with its words). */
+   *  add form; a read that FAILED (no answer) clears nothing — r6487 (1): the panel stays with the rows it showed, says so in one
+   *  line and reads again by itself (READ_RETRY_MS), then offers its own «Read again». */
   let afterRefusal = false;   // r6467 (a): the read that follows the refusal itself keeps the «rows changed» line
   function answered(next) {
     const fid = next ? next.id : null;
@@ -126,9 +136,20 @@ export function mountFillPanel(host, id, live = null) {
     formFor = fid;
     view = next;
   }
+  let readFails = 0, retryTimer = null;
+  const clearRetry = () => { if (retryTimer) { clearTimeout(retryTimer); retryTimer = null; } };
+  function readOk() { readFails = 0; clearRetry(); show(readLine, false); }
+  function readFailed() {
+    readFails++;
+    const more = readFails <= READ_RETRY_MS.length;
+    if (more && !retryTimer) retryTimer = setTimeout(() => { retryTimer = null; refresh(); }, READ_RETRY_MS[readFails - 1]);
+    setText(readWords, more ? t('Could not read the rows — reading again…') : t('Could not read the rows — check the connection, then read again.'));
+    show(readAgain, !more);
+    show(readLine, !!view);   // no fill shown: nothing to say it over (every window's view mounts a panel) — the tries still run
+  }
   async function refresh() {
     const r = await fetchJson(url());
-    if (r && !r.error) answered(r.fill || null); else view = null;   // r6457: a failed read is no answer
+    if (r && !r.error) { readOk(); answered(r.fill || null); } else readFailed();   // r6457: a failed read is no answer; r6487 (1): said, and read again
     if (view && entries == null) loadEntries();   // the Vault window's labels name the rows (r6436 (1), (4))
     render();
   }
@@ -253,5 +274,5 @@ export function mountFillPanel(host, id, live = null) {
   /** r6451 (a): the vault's state changed by ANY road (the page's own vault-state broadcast) — the entries and their names are read again */
   function vaultState() { entries = null; loading = null; loadSeq++; if (!view) { labels = new Map(); return; } loadEntries(); }   // r6457: no fill shown — the list is DROPPED (no read now): the next fill reads
   refresh();
-  return { refresh, vaultState, destroy: () => { try { offLive?.(); } catch { /* */ } try { ro?.disconnect(); } catch { /* */ } view = null; room(); root.remove(); } };
+  return { refresh, vaultState, destroy: () => { clearRetry(); try { offLive?.(); } catch { /* */ } try { ro?.disconnect(); } catch { /* */ } view = null; room(); root.remove(); } };
 }

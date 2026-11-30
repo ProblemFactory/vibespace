@@ -16657,6 +16657,13 @@ export default {
   "A secret typed into a box that shows its text stays readable in the window after Done — clear it or sign in first.": "文字が表示される入力欄に入力した秘密は、完了後もウィンドウ内で読める状態のままです — 先に消すか、サインインしてください。",   // B-47aa U1: the window fill panel
   "An agent holds this window, so your clicks reach it only after you take it over — to click into the box the row will be typed into.": "エージェントがこのウィンドウを保持しているため、引き継ぐまでクリックは届きません — この行を入力する入力欄をクリックするために引き継ぎます。",   // B-47aa U1 (r6321): the fill panel's own Take over — why it is there
   "Done — hand back": "完了 — 返す",   // B-47aa U1: the window fill panel
+  "Could not read the rows — reading again…": "行を読み込めませんでした — 再読み込みしています…",   // B-47aa U1 follow (r6487): the fill panel — a failed read, said
+  "Could not read the rows — check the connection, then read again.": "行を読み込めませんでした — 接続を確認してから、もう一度読み込んでください。",   // B-47aa U1 follow (r6487): the fill panel — a failed read, said
+  "Read again": "再読み込み",   // B-47aa U1 follow (r6487): the fill panel — a failed read, said
+  "you pressed Done": "「完了」を押しました",   // B-47aa U1 follow (r6487): the For-you row of a fill — whose end it was
+  "closed by you": "あなたが閉じました",   // B-47aa U1 follow (r6487): the For-you row of a fill — whose end it was
+  "the conversation that asked ended": "依頼した会話が終了しました",   // B-47aa U1 follow (r6487): the For-you row of a fill — whose end it was
+  "the window closed": "ウィンドウが閉じました",   // B-47aa U1 follow (r6487): the For-you row of a fill — whose end it was
   "Open the window": "ウィンドウを開く",   // B-47aa U1: the window fill card's door
   "Open the window to type into it from the vault, one press a row": "このウィンドウを開き、保管庫から1回押すごとに1行ずつ入力します",   // B-47aa U1: the window fill card's door
 };
