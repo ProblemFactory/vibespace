@@ -26,6 +26,10 @@
 //      release's road reads the whole log on the loop); a call appended while it streams is in the log after it, once; nothing to
 //      change renames nothing (red: a store that renames anyway — a new inode); at the door, a clear another writer met clears
 //      nothing and is answered «failed» (red: a door that does not ask — «cleared» while the words stand).
+//   ⑨ WHAT WAS CLEARED STAYS CLEARED ON THE PAGE TOO (the chain's follow, 主开发 r6836 (1)): a clear PLACED between two windows of one
+//      page (its new file renamed in while the page's walk holds the old one) — the person's page (readTailSettled) and the agents'
+//      (readPageAsync) are read once more from the file that stands: the answer carries no cleared word (red: the page read once,
+//      the tip before the follow — the words from before the clear; a store whose agents' page asks nothing).
 // Run: node scripts/test-channel-log-rewrites.mjs
 import fs from 'node:fs';
 import path from 'node:path';
@@ -106,7 +110,7 @@ console.log('② THE MUST (r6567 (3)): a record appended WHILE the log is rewrit
 console.log('②b–②f THE CURE (主开发 r6752): the streamed rewrite never shares a temp with a synchronous rewriter; an abandoned rewrite leaves the log as the other writer left it');
 {
   // the store's placed stall runs `act` between window 1 and window 2 of a trim's rewrite, once
-  const withPause = async (Smod, act, { setup = null } = {}) => {
+  const withPause = async (Smod, act, { setup = null, check = null } = {}) => {
     const box = { fired: false, after: null };
     box.o = open({ rewritePause: async ({ phase, window }) => { if (phase === 'rewrite' && window === 1 && !box.fired) { box.fired = true; await act(box); } } }, Smod);
     fill(box.o, 6200, T);
@@ -115,6 +119,7 @@ console.log('②b–②f THE CURE (主开发 r6752): the streamed rewrite never 
     const lf = logOf(box.o), d = path.dirname(lf);
     box.bytes = fs.existsSync(lf) ? fs.readFileSync(lf) : null;
     box.temps = fs.existsSync(d) ? fs.readdirSync(d).filter((n) => n.includes('.tmp-')) : [];
+    if (check) box.checked = await check(box);
     shut(box.o);
     return box;
   };
@@ -122,7 +127,7 @@ console.log('②b–②f THE CURE (主开发 r6752): the streamed rewrite never 
   const clearedWords = (buf) => !!buf && CLEAR_IDS.some((id) => buf.toString('utf8').includes(`message ${Number(id.slice(1))} tok`));
   const clearAct = (box) => { box.o.st.rewriteRecords(A, C, CLEAR_IDS, (r) => ({ ...r, text: 'CLEARED' })); box.after = fs.readFileSync(logOf(box.o)); };
   const b = await withPause(S, clearAct);
-  ok(b.fired && b.got.abandoned === true && !!b.after && !!b.bytes && b.bytes.equals(b.after) && !clearedWords(b.bytes) && b.temps.length === 0,
+  ok(b.fired && b.got.abandoned === true && b.got.why === 'replaced' && !!b.after && !!b.bytes && b.bytes.equals(b.after) && !clearedWords(b.bytes) && b.temps.length === 0,
     '②b a CLEAR (rewriteRecords, the synchronous rewriter) run between two windows of a trim: the trim abandons, the log is BYTE FOR BYTE the clear\'s, the cleared words nowhere, no temp left (the streamed temp is its own name, made exclusively)', { got: b.got, temps: b.temps });
   const SHARED = MB.load('src/channel-store.js', anchored(SRC, 'FC.renameSyncedStreamed(own, fp, {', 'FC.renameSyncedStreamed(`${fp}.tmp-${process.pid}`, fp, {', 'the shared temp name (the release\'s, before the cure)'), 'shared-temp');
   const br = await withPause(SHARED, clearAct);
@@ -133,19 +138,21 @@ console.log('②b–②f THE CURE (主开发 r6752): the streamed rewrite never 
   ok(t2.got.abandoned === true && !!t2.bytes && t2.bytes.equals(t2.after) && p2.got.abandoned === true && !!p2.bytes && p2.bytes.equals(p2.after) && t2.temps.length === 0 && p2.temps.length === 0,
     '②c the synchronous trim and the synchronous prepend run between two windows: the streamed trim abandons and the log is byte for byte what they left');
   // a torn last line at the rewrite's start, sealed by an append during it
-  const td = await withPause(S, (box) => { box.o.st.appendRecords(A, C, [rec(999998, T + 120e3)]); }, { setup: (box) => fs.appendFileSync(logOf(box.o), '{"vendorId":"torn') });
+  const td = await withPause(S, (box) => { box.o.st.appendRecords(A, C, [rec(999998, T + 120e3)]); }, { setup: (box) => fs.appendFileSync(logOf(box.o), '{"vendorId":"torn'),
+    // r6783 (4): the sealed torn tail leaves an empty line; every reader drops it — the tail reader and the page reader answer records only
+    check: async (box) => { const t = box.o.st.readTail(A, C, { limit: 50 }); const pg = await box.o.st.readPageAsync(A, C, { limit: 50 }); return { blankTail: t.some((r) => !r || !r.vendorId), blankPage: pg.records.some((r) => !r || !r.vendorId), raw: fs.readFileSync(logOf(box.o), 'utf8').includes('\n\n') }; } });
   const tl = td.bytes ? td.bytes.toString('utf8').split('\n').filter(Boolean) : [];
   // the torn line counts as one of the 5 000 kept (the release's own count: a line that does not parse is kept, and counted) — 1 201 go
-  ok(td.got.removed === 1201 && tl.length === 5001 && tl.filter((l) => l === '{"vendorId":"torn').length === 1 && tl.filter((l) => l.includes('"vendorId":"m999998"')).length === 1 && tl.filter((l) => { try { JSON.parse(l); return false; } catch { return true; } }).length === 1,
-    '②d a log whose last line was TORN when the rewrite began, sealed by an append during it: the torn line kept once in its place, the appended record once, every other line whole', { removed: td.got.removed, lines: tl.length });
+  ok(!!td.checked && td.checked.raw === true && td.checked.blankTail === false && td.checked.blankPage === false && td.got.removed === 1201 && tl.length === 5001 && tl.filter((l) => l === '{"vendorId":"torn').length === 1 && tl.filter((l) => l.includes('"vendorId":"m999998"')).length === 1 && tl.filter((l) => { try { JSON.parse(l); return false; } catch { return true; } }).length === 1,
+    '②d a log whose last line was TORN when the rewrite began, sealed by an append during it: the torn line kept once in its place, the appended record once, every other line whole; the EMPTY line the seal leaves is in the file and every reader drops it (the tail reader, the page reader)', { removed: td.got.removed, lines: tl.length });
   // an account purged during the rewrite: the abandon by the failed stat — no log written back, no temp left
   const pg = await withPause(S, async (box) => { try { await box.o.st.purgeAccount(A); } catch (e) { box.err = e; } });
-  ok(!pg.err && pg.got.abandoned === true && pg.bytes === null && pg.temps.length === 0, '②e the account PURGED during the rewrite: the rewrite abandons (its stat fails) — nothing is written back, the log stays gone, no temp left', { got: pg.got, temps: pg.temps });
+  ok(!pg.err && pg.got.abandoned === true && pg.got.why === 'removed' && pg.bytes === null && pg.temps.length === 0, '②e the account PURGED during the rewrite: the rewrite abandons (its stat fails) — nothing is written back, the log stays gone, no temp left', { got: pg.got, temps: pg.temps });
   // more than the short step's bound appended during the rewrite: abandoned, said, the log whole
   const many = Array.from({ length: 10000 }, (_, i) => rec(700000 + i, T + 200e3 + i));
   const tb = await withPause(S, (box) => { for (let i = 0; i < many.length; i += 1000) box.o.st.appendRecords(A, C, many.slice(i, i + 1000)); });
   const tbl = tb.bytes ? tb.bytes.toString('utf8').split('\n').filter(Boolean).length : 0;
-  ok(tb.got.abandoned === true && tbl === 16200 && tb.temps.length === 0, `②f more than ${4} MiB appended during the rewrite (10 000 records): the short step's bound abandons it — every message stays in the log (${tbl} lines), the next trim tries again`, { got: tb.got, lines: tbl });
+  ok(tb.got.abandoned === true && tb.got.why === 'tail' && tbl === 16200 && tb.temps.length === 0, `②f more than ${4} MiB appended during the rewrite (10 000 records): the short step's bound abandons it — every message stays in the log (${tbl} lines), the next trim tries again`, { got: tb.got, lines: tbl });
 }
 
 console.log('③ the prepend off the loop: a new head with the old bytes behind it; its overlap judged at the log\'s head, beyond the dedup window');
@@ -308,5 +315,39 @@ console.log('⑧ THE WEBHOOK CLEAR OFF THE LOOP (row B-5ab4 unit 2b cure, 主开
   for (const x of [o, t, rr, n]) shut(x);
   shut(box.o);
 }
-for (const r of copiesCensus(MB.files, MB.dir, REPO, { minCopies: 6, label: 'B-5ab4 unit 2a + 2b\'s cure ' })) ok(r.pass, r.name, r.pass ? undefined : r.detail);
+console.log('⑨ WHAT WAS CLEARED STAYS CLEARED ON THE PAGE TOO (the chain\'s follow, 主开发 r6836 (1)): a clear placed between two windows of one page');
+{
+  const CLR = ['m000060', 'm000061', 'm000062', 'm000063', 'm000064'];   // inside the page asked (the 50 before m000100)
+  const wordsOf = (recs) => (recs || []).filter((r) => CLR.includes(r.vendorId)).map((r) => r.text);
+  // the stall PLACED: the second read of a handle the page opened on the log runs the clear (the synchronous rewriter: its new
+  // file renamed over the log while the page's walk holds the old one), once
+  const placed = (o) => {
+    const O0 = fs.promises.open, file = logOf(o), box = { fired: false };
+    fs.promises.open = async function (pth, ...x) {
+      const fh = await O0.call(this, pth, ...x);
+      if (path.resolve(String(pth)) !== path.resolve(file)) return fh;
+      let reads = 0;
+      return new Proxy(fh, { get(t, k) {
+        if (k === 'read') return async (...a) => { if (++reads === 2 && !box.fired) { box.fired = true; o.st.rewriteRecords(A, C, CLR, (r) => ({ ...r, text: 'CLEARED' })); } return t.read(...a); };
+        const v = t[k]; return typeof v === 'function' ? v.bind(t) : v;
+      } });
+    };
+    box.restore = () => { fs.promises.open = O0; };
+    return box;
+  };
+  const pageOf = async (st, fn) => { const o = open({}, st); const recs = fill(o, 6200, T); const b = placed(o); let r; try { r = await fn(o, recs); } finally { b.restore(); } const after = fs.readFileSync(logOf(o), 'utf8'); shut(o); return { r, fired: b.fired, cleared: CLR.every((id) => after.includes(`"vendorId":"${id}"`)) && !after.includes('message 60 tok60z') }; };
+  const edge = (recs) => ({ before: recs[100].at, beforeId: recs[100].vendorId, limit: 50 });
+  const pw = await pageOf(S, (o, recs) => o.st.readTailSettled(A, C, edge(recs)));
+  ok(pw.fired && pw.cleared && !pw.r.stale && pw.r.records.length === 50 && wordsOf(pw.r.records).length === 5 && wordsOf(pw.r.records).every((x) => x === 'CLEARED'),
+    '⑨ the person\'s page (readTailSettled, the window\'s road): a clear renamed in between two of its windows — read once more from the file that stands: the 50 records, the five cleared ones CLEARED, no word from before the clear', { fired: pw.fired, words: wordsOf(pw.r.records).map((x) => x.slice(0, 16)) });
+  const tip = await pageOf(S, (o, recs) => o.st.readTailAsync(A, C, edge(recs)));
+  ok(tip.fired && tip.r.stale === true && wordsOf(tip.r.records).some((x) => /tok6[0-4]z/.test(x)), 'RED CONTROL (the tip before the follow: the page read once): it answers the words from before the clear — the leg above is red on it', { words: wordsOf(tip.r.records).map((x) => x.slice(0, 16)) });
+  const pa = await pageOf(S, (o) => o.st.readPageAsync(A, C, { limit: 50, beforeMsg: 'm000100' }));
+  ok(pa.fired && pa.r.records.length === 50 && wordsOf(pa.r.records).length === 5 && wordsOf(pa.r.records).every((x) => x === 'CLEARED') && pa.r.stale === undefined,
+    '⑨ the agents\' page (readPageAsync, unit 2a\'s road): the same clear between two of its windows — read once more: no word from before the clear', { words: wordsOf(pa.r.records).map((x) => x.slice(0, 16)) });
+  const NOASKP = MB.load('src/channel-store.js', anchored(SRC, '    const settled = async (v) => ((await sameFile(fh, fp)) ? v : { ...v, stale: true });', '    const settled = async (v) => v;   // RED: the file not asked', 'the agents\' page that asks nothing'), 'page-asks-nothing');
+  const pr = await pageOf(NOASKP, (o) => o.st.readPageAsync(A, C, { limit: 50, beforeMsg: 'm000100' }));
+  ok(pr.fired && wordsOf(pr.r.records).some((x) => /tok6[0-4]z/.test(x)), 'RED CONTROL: an agents\' page that does not ask which file it read answers the words from before the clear — the leg above is red on it');
+}
+for (const r of copiesCensus(MB.files, MB.dir, REPO, { minCopies: 7, label: 'B-5ab4 unit 2a + 2b\'s cure + the chain\'s follow ' })) ok(r.pass, r.name, r.pass ? undefined : r.detail);
 report();

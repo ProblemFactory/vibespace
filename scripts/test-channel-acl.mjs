@@ -17,6 +17,8 @@
 //      several windows paged near its head — the route's messagesAsync and loadOlder (its local page, and the page after a vendor's
 //      records landed) read NOT ONE byte of it synchronously, the release's answer; RED: an engine whose page reader is the
 //      synchronous readTail (the walk from the end, on the loop). §U-keep also: a REACTION keeps the kept line count (r6814 (c)).
+//      The chain's follow (主开发 r6836): §W a page that could not be read is a NAMED failure on both roads, said once by the window
+//      (red: the empty page); §D a full disk is said as this computer's disk (red: «vendor-error»).
 //   §P (B-dfa4 r5450, hold (i); its follow r5495) accessFor reads a conversation's grain only when a row of its own names it: PARITY with the
 //      release's whole walk over every kind and asker, the grains read counted; RED: a kind left out of the own-keys set.
 import fs from 'node:fs';
@@ -850,11 +852,11 @@ console.log('§W row B-5ab4 unit 2b cure (主开发 r6814 MUST 1): the person\'s
     return { done: () => { fs.openSync = o0; fs.readSync = r0s; fs.readFileSync = f0; return bytes; } };
   };
   // a world: the fake conversation, then 9 000 stand-in records (≈ 6.6 MB, past three of the reader's 2 MiB windows) stored after it
-  const world = async (E, tag) => {
+  const world = async (E, tag, N = 9000) => {
     const eng = E.create({ dataDir: path.join(ROOT, `e-5ab4-win-${tag}`), env: { VIBESPACE_CHANNELS_FAKE: '1' }, broadcast: () => {}, log: { log() {}, warn() {}, error() {} }, liveSessions: () => [] });
     await eng.pass(A, { force: true });
     const TW = Date.now() + 120e3;
-    const stand = Array.from({ length: 9000 }, (_, i) => ({ vendorId: `w5-${String(i).padStart(5, '0')}`, at: TW + i * 1000, text: `window ${i} ${'w'.repeat(700)}`, author: { id: 'p1', name: 'P' } }));
+    const stand = Array.from({ length: N }, (_, i) => ({ vendorId: `w5-${String(i).padStart(5, '0')}`, at: TW + i * 1000, text: `window ${i} ${'w'.repeat(700)}`, author: { id: 'p1', name: 'P' } }));
     for (let i = 0; i < stand.length; i += 1000) eng.store.appendRecords(A, C, stand.slice(i, i + 1000));
     return { eng, stand, file: path.resolve(eng.store.logPath(A, C)) };
   };
@@ -886,15 +888,63 @@ console.log('§W row B-5ab4 unit 2b cure (主开发 r6814 MUST 1): the person\'s
   const routeSrc = fs.readFileSync(path.join(REPO, 'src/routes/channels.js'), 'utf8');
   ok(/router\.get\('\/api\/channels\/:adapterId\/:convId\/messages', async \(req, res\) =>/.test(routeSrc) && routeSrc.includes('const records = await engine().messagesAsync(req.params.adapterId, req.params.convId, { before, beforeId, limit });'), 'the window\'s route awaits messagesAsync (the page off the loop)');
   // RED: an engine whose page reader is the synchronous walk (the release's readTail) reads the log on the loop at the same pages
-  const SYNCPAGE = MU.load('src/server/channels-engine.js', editAnchor(ESRC_W, '    try { return (await store.readTailAsync(adapterId, convId, opts)).records; }', '    try { return store.readTail(adapterId, convId, opts); }   // RED: the synchronous walk', 'src/server/channels-engine.js'), 'sync-page');
+  const SYNCPAGE = MU.load('src/server/channels-engine.js', editAnchor(ESRC_W, "    try { const r = await store.readTailSettled(adapterId, convId, opts); if (!r.stale) return { records: r.records }; err = Object.assign(new Error('the log was rewritten under both reads of the page'), { code: 'ECHANGED' }); } catch (e) { err = e; }", '    return { records: store.readTail(adapterId, convId, opts) };   // RED: the synchronous walk', 'src/server/channels-engine.js'), 'sync-page');
   const Wr = await world(SYNCPAGE, 'red');
   const cr = countSync(Wr.file);
   const rp = await Wr.eng.messagesAsync(A, C, { before: edge.at, beforeId: edge.vendorId, limit: 50 });
   const rb = cr.done();
   ok(ids(rp) === want && rb >= fs.statSync(Wr.file).size - 60 * 800 - 2 * 1048576, `RED CONTROL: an engine whose page reader is the synchronous readTail answers the same page and reads ${rb} bytes of the log on the loop — the legs above are red on it`, { rb });
-  for (const x of [W, Wr]) { try { x.eng.stop(); } catch { } }
+  // the chain's follow (主开发 r6836 (2)): A PAGE THAT COULD NOT BE READ SAYS SO — a named failure, never an empty page that looks like
+  // the beginning of the conversation (the window says it once and marks no start)
+  const unreadable = async (eng, file) => {
+    const O0 = fs.promises.open;
+    fs.promises.open = async function (p, ...a) { if (path.resolve(String(p)) === file) throw Object.assign(new Error('EIO: i/o error, open'), { code: 'EIO' }); return O0.call(this, p, ...a); };
+    try { return { m: await eng.messagesAsync(A, C, { before: edge.at, beforeId: edge.vendorId, limit: 50 }), o: await eng.loadOlder(A, C, { before: edge.at, beforeId: edge.vendorId, limit: 50 }) }; } finally { fs.promises.open = O0; }
+  };
+  const u = await unreadable(W.eng, W.file);
+  ok(!!u.m && u.m.ok === false && u.m.code === 'page-unreadable' && !!u.o && u.o.ok === false && u.o.code === 'page-unreadable' && !Array.isArray(u.m),
+    '§W r6836 (2): a page that could not be read (EIO) is a NAMED failure on both roads — messagesAsync and loadOlder answer «page-unreadable», never an empty page', { m: u.m, o: u.o && { ok: u.o.ok, code: u.o.code } });
+  const EMPTYPAGE = MU.load('src/server/channels-engine.js', editAnchor(ESRC_W, "    return { failed: true, error: `this page of the conversation could not be read on this computer (${(err && err.code) || 'error'}) — read it again` };", '    return { records: [] };   // RED: an empty page (the cure as first lined)', 'src/server/channels-engine.js'), 'empty-page');
+  const We = await world(EMPTYPAGE, 'empty', 200), ue = await unreadable(We.eng, We.file);
+  ok(Array.isArray(ue.m) && ue.m.length === 0, 'RED CONTROL: an engine whose unread page is an empty one answers [] — what looks like the start of the conversation — the leg above is red on it', { m: ue.m });
+  const routeW = fs.readFileSync(path.join(REPO, 'src/routes/channels.js'), 'utf8'), winW = fs.readFileSync(path.join(REPO, 'src/lib/channel-window.js'), 'utf8'), wordsW = fs.readFileSync(path.join(REPO, 'src/lib/channel-words.js'), 'utf8');
+  const PG = await import(path.join(REPO, 'src/lib/channel-paging.js'));
+  ok(PG.pageFailSay({ code: 'page-unreadable', said: false }) === true && PG.pageFailSay({ code: 'page-unreadable', said: true }) === false && PG.pageFailSay({ code: 'not-found', said: false }) === false,
+    '§W r6836 (2): the window says an unread page ONCE until a page lands (pageFailSay: said → silent; another code → not this sentence)');
+  ok(routeW.includes("if (records && records.ok === false) return bad(res, 503, records.error, { code: records.code });") && /code === 'page-unreadable' \|\| code === 'disk-full' \? 503/.test(routeW)
+    && /if \(pageFailSay\(\{ code: r && r\.code, said: unreadSaid \}\)\) \{ unreadSaid = true; showToast\(routeErrorText\(r\), \{ type: 'warn' \}\); \}\n      return 0;/.test(winW) && winW.includes('    unreadSaid = false;   // a page landed')
+    && wordsW.includes("case 'page-unreadable': return t('Older messages could not be read just now — scroll up again to try once more');"),
+    '§W r6836 (2): the route answers 503 by the code; the window says it (the words: «Older messages could not be read just now — scroll up again to try once more») and returns no rows — no start marked');
+  for (const x of [W, Wr, We]) { try { x.eng.stop(); } catch { } }
 }
-for (const x of copiesU(MU.files, MU.dir, REPO, { minCopies: 12, label: 'B-5ab4 unit one follow + 2b + its cure ' })) ok(verdictOf(x.pass), x.name, x.pass ? undefined : x.detail);
+
+console.log('§D the chain\'s follow (主开发 r6836 (3)): a full disk is said as a full disk — never «vendor error»');
+{
+  const ESRC_D = fs.readFileSync(path.join(REPO, 'src/server/channels-engine.js'), 'utf8');
+  const zh = fs.readFileSync(path.join(REPO, 'src/lib/i18n-zh.js'), 'utf8'), ja = fs.readFileSync(path.join(REPO, 'src/lib/i18n-ja.js'), 'utf8');
+  const has = (d, k) => d.includes(JSON.stringify(k) + ':');
+  const diskWorld = async (E, tag) => {
+    const items = [];
+    const userTodos = { add: (key, it) => { items.push(it); return { id: `it-${items.length}` }; }, get: () => null, setStatus: () => { } };
+    const eng = E.create({ dataDir: path.join(ROOT, `e-disk-${tag}`), env: { VIBESPACE_CHANNELS_FAKE: '1' }, broadcast: () => {}, log: { log() {}, warn() {}, error() {} }, liveSessions: () => [], userTodos });
+    eng.store.appendRecords = () => { throw Object.assign(new Error('ENOSPC: no space left on device, write'), { code: 'ENOSPC' }); };   // this computer's disk is full
+    const answers = [];
+    for (let i = 0; i < 3; i++) answers.push(await eng.pass(A, { force: true }));
+    const rec = eng.store.adapters.live().adapters.find((x) => x.id === A) || {};
+    try { eng.stop(); } catch { }
+    return { items, answers, last: rec.lastPass || null };
+  };
+  const d = await diskWorld(ENG, 'kept');
+  const it = d.items[d.items.length - 1] || {};
+  const head = it.i18n && it.i18n.text && it.i18n.text.key, lines = ((it.i18n && it.i18n.detail) || []).map((x) => x.key);
+  ok(d.items.length === 1 && /this computer's disk is full — no message was deleted; fetching waits until there is room/.test(it.text || '') && !/vendor/.test(it.text || '') && !!d.last && d.last.code === 'disk-full'
+    && lines.length === 3 && /channels folder of its data folder/.test(lines[0]) && /Keep channel messages/.test(lines[1]) && [head, ...lines].every((k) => has(zh, k) && has(ja, k)),
+    `§D three passes that could not store for want of room: ONE item naming THIS COMPUTER's disk («${it.text}»), saying nothing was deleted and fetching waits, its lines at the data folder and at the setting — every line in zh and ja; the account's code «disk-full»`, { items: d.items.length, code: d.last && d.last.code, answers: d.answers.map((a) => a && (a.code || a.ok)) });
+  const VENDORWORD = MU.load('src/server/channels-engine.js', editAnchor(ESRC_D, "const code = err instanceof ChannelError ? err.code : diskFullOf(err) ? 'disk-full' : 'vendor-error';", "const code = err instanceof ChannelError ? err.code : 'vendor-error';   // RED: the cure's word", 'src/server/channels-engine.js'), 'vendor-word');
+  const dr = await diskWorld(VENDORWORD, 'red');
+  ok(dr.items.length === 1 && /consecutive failed passes \(vendor-error\)/.test(dr.items[0].text || ''), `RED CONTROL: an engine that names no full disk files «${(dr.items[0] || {}).text}» — the leg above is red on it`);
+}
+for (const x of copiesU(MU.files, MU.dir, REPO, { minCopies: 14, label: 'B-5ab4 unit one follow + 2b + its cure + the chain\'s follow ' })) ok(verdictOf(x.pass), x.name, x.pass ? undefined : x.detail);
 
 console.log('§R8831 an access request is ANSWERED ON ITS ITEM (主开发 r8831 — the owner: «没看到哪里能 approve 这个»): its own row, its words, a press on a request decided or gone, a pointer filed before the row');
 {

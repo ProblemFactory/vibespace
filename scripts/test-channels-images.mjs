@@ -451,7 +451,13 @@ async function chargeLeg(engineMod, name) {
   const noCharge = cut('agent-no-charge', "spendAs(agent ? 'agent' : 'owner', () => vendor(", 'spendAs(null, () => vendor(');
   const dc = await chargeLeg(noCharge, 'ctl-agent-charge');
   ok(dc === 0 && (await chargeLeg(ENG, 'agent-charge-again')) === 1, `CONTROL: an engine that never attributes the fetch charges the agents' share ${dc} — the CHARGED TO THE AGENTS leg reddens on it (the product: 1)`);
-  const noReask = cut('agent-no-reask', 'if (!stillSees(ctx, adapterId, convId)) return ACL.notFound();\n    if (!r || !r.ok) return r;', 'if (!r || !r.ok) return r;');
+  // row B-5ab4's chain follow (主开发 r6748 (4)): the reach is asked again after the fetch AND after the awaited lookup — the control drops both
+  // the second re-ask's line is spelled word for word in channels-access's readAroundFor too: anchored with its own neighbour (the awaited
+  // carrier lookup), as test-architecture §65 does
+  const STORED = '    const stored = msg ? await findStored(adapterId, convId, String(msg)) : null;\n';
+  const REASK2 = STORED + '    if (!stillSees(ctx, adapterId, convId)) return ACL.notFound();   // the reach again, after the lookup\'s await\n';
+  ok(ESRC.split(REASK2).length === 2, 'CONTROL agent-no-reask: the second re-ask is spelled once in the engine');
+  const noReask = MUT.load('src/server/channels-engine.js', editAnchor(editAnchor(ESRC, 'if (!stillSees(ctx, adapterId, convId)) return ACL.notFound();\n    if (!r || !r.ok) return r;', 'if (!r || !r.ok) return r;', 'src/server/channels-engine.js'), REASK2, STORED, 'src/server/channels-engine.js'), 'agent-no-reask');
   const rv = await revokeLeg(noReask, 'ctl-agent-revoke');
   ok(rv.r.status === 200, `CONTROL: an engine that does not ask reach again after the fetch hands the revoked agent the picture (${rv.r.status}) — the revoke leg reddens on it`);
   // ③c (verify r1): a Gmail part id repeats per mail (`part:1` = g0's formatted BODY and g1's PDF) — the cache, the flight
@@ -615,7 +621,7 @@ console.log('④ negative controls (patched copies in this run\'s scratch dir)')
   const AttNoCache = MUT.load('src/channel-attachments.js', editAnchor(ATT_SRC, "  if (f.cached) return { act: 'serve', from: 'cache' };\n", '', "src/channel-attachments.js"), 'no-cache');
   ok(verdictOf(verdictRows(AttNoCache).some(([, p]) => !p)), 'CONTROL: a verdict that does not serve the cache first reddens the verdict table');
   // (f) an owner lookup that only reads the newest 5000 records (the pre-R3 engine)
-  const FIND = '    if (msg) {\n      const byMsg = typeof store.findRecord === \'function\' ? store.findRecord(adapterId, convId, String(msg)) : null;';
+  const FIND = '    if (msg) {\n      const byMsg = await findStored(adapterId, convId, String(msg));';   // row B-5ab4's chain follow (主开发 r6748 (4)): the awaiting lookup (any depth)
   ok(verdictOf(ENGINE_SRC.includes(FIND)), 'CONTROL setup: the by-message lookup is spelled once');
   const noFind = MUT.load('src/server/channels-engine.js', ENGINE_SRC.replace(FIND, '    if (false) {\n      const byMsg = null;'), 'no-find');
   const st = await deepLeg(noFind, 'ctl-deep');

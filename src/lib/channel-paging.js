@@ -194,6 +194,10 @@ export function pageUpVerdict({ cause = 'scroll', scrollTop = 0, prepending = fa
 }
 
 /** At the tail = within TAIL_PX of the bottom (a list that fits its pane is at its tail). */
+/** PURE (row B-5ab4's chain follow, 主开发 r6836 (2)): A PAGE THIS COMPUTER COULD NOT READ IS SAID — ONCE until a page lands (the
+ *  person scrolling up meets the words, never what looks like the beginning of the conversation; scrolling again asks again).
+ *  → true when the window should say it now. */
+export function pageFailSay({ code = null, said = false } = {}) { return code === 'page-unreadable' && !said; }
 export function atTail({ scrollHeight = 0, scrollTop = 0, clientHeight = 0 } = {}) {
   return (Number(scrollHeight) - Number(scrollTop) - Number(clientHeight)) < TAIL_PX;
 }

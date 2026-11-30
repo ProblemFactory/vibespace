@@ -490,7 +490,7 @@ const ROWS = [
   { id: 'outbox', surface: 'the channel outbox card — Approve / Reject an agent\'s reply or compose',
     doors: [['C', 'src/lib/channel-outbox.js', /^\/api\/channels\/outbox\/.*\/(approve|reject)$/], ['S', 'src/routes/channels.js', /^\/api\/channels\/outbox\/:id\/(approve|reject)$/]],
     a: [pin('src/lib/channel-outbox.js', /shown: P\.shownDigest\(p\)/, 'Approve carries the digest of the card it was pressed on')],
-    b: [pin('src/server/channels-outbound.js', /code: 'changed-since-shown'/, 'a proposal that is no longer that record ⇒ refused, nothing sent'), pin('src/server/channels-outbound.js', /const targetWhy = p\.compose \? null : replyRecheck\(p, rec\);/, 'the reply anchor re-judged at the send (O1)')],
+    b: [pin('src/server/channels-outbound.js', /code: 'changed-since-shown'/, 'a proposal that is no longer that record ⇒ refused, nothing sent'), pin('src/server/channels-outbound.js', /const targetWhy = p\.compose \? null : await replyRecheck\(p, rec\);/, 'the reply anchor re-judged at the send (O1)')],
     c: [decl('an agent\'s --replaces makes a NEW proposal id; the card is armed 700 ms after it appears or moves (O4); the reply anchor must be a stored message of the SAME conversation (O1); Gmail recipients fixed at propose (O2)')],
     d: [pin('src/channel-policy.js', /const HC = require\('\.\/hidden-chars\.js'\);/, 'addresses / subject / replyTo refuse hidden characters, the text marks them (O5, Z2)')],
     gate: [['scripts/test-channel-outbox-card.mjs', 'no-shown-check'], ['scripts/test-channel-outbox-card.mjs', 'no-anchor-gate']] },

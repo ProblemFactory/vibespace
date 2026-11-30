@@ -2000,6 +2000,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     let fh;
     try { fh = await fs.promises.open(fp, 'r'); } catch (e) { if (e && e.code === 'ENOENT') return { records: [], whole: true }; throw e; }
     let end = 0;
+    let stale = false;   // the chain's follow (主开发 r6836 (1)): a clear or a fold renamed a new file in during the walk
     try {
       end = (await fh.stat()).size;
       let carry = Buffer.alloc(0), read = 0;
@@ -2023,9 +2024,22 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
         }
         end = start;
       }
+      stale = !(await sameFile(fh, fp));   // asked while the handle is open: its inode cannot have come back
     } finally { try { await fh.close(); } catch {} }
     out.sort(cmpRecord);
-    return { records: patched(adapterId, convId, out.slice(-want)), whole: end <= 0 };
+    return { records: patched(adapterId, convId, out.slice(-want)), whole: end <= 0, ...(stale ? { stale: true } : {}) };
+  }
+  /** the chain's follow (主开发 r6836 (1)): THE FILE A PAGE READ IS THE FILE THAT STANDS — compared after the walk through its own
+   *  handle (the old inode still open, so its number cannot be reused): a clear or a fold that renamed its new file in meanwhile is
+   *  seen, and the page is read again. */
+  async function sameFile(fh, fp) { try { const [a, b] = await Promise.all([fh.stat(), fs.promises.stat(fp)]); return a.ino === b.ino && a.dev === b.dev; } catch { return false; } }
+  /** the chain's follow (主开发 r6836 (1)): readTailAsync until the page is read from the file that stands — AT MOST TWO READS (a
+   *  second one when a rename landed under the first, or the first came back short); a log rewritten under both answers `stale`
+   *  (its caller says the page could not be read, by name — never the words from before a clear). */
+  async function readTailSettled(adapterId, convId, opts = {}) {
+    let r;
+    try { r = await readTailAsync(adapterId, convId, opts); } catch (e) { if (!e || e.code !== 'ECHANGED') throw e; r = { stale: true }; }
+    return r.stale ? readTailAsync(adapterId, convId, opts) : r;
   }
 
   /** row B-5ab4 unit one follow (主开发 r6617 R3): THE KEPT COUNT of a log's newlines — counted ONCE (a pass off the loop), then moved
@@ -2084,7 +2098,10 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     const sig = opts && opts.signal;
     const run = (pageChains.get(key) || Promise.resolve()).catch(() => { }).then(() => {
       if (sig && sig.aborted) throw Object.assign(new Error('the page\'s caller is gone'), { code: 'EGONE' });   // a waiting walk whose caller left is never run
-      return readPageNow(adapterId, convId, opts);
+      return readPageNow(adapterId, convId, opts).then((r) => (r && r.stale ? readPageNow(adapterId, convId, opts) : r)).then((r) => {   // r6836 (1): read again once
+        if (r && r.stale) throw logChanged();   // rewritten under both reads: said (the agents' road answers «unreadable», asked again)
+        return r;
+      });
     });
     pageChains.set(key, run);
     const done = () => { const m = (pageWaiting.get(key) || 1) - 1; if (m > 0) pageWaiting.set(key, m); else pageWaiting.delete(key); if (pageChains.get(key) === run) pageChains.delete(key); };
@@ -2112,6 +2129,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     const win = Math.max(1, Number(windowBytes) || TAIL_BYTES);
     let fh;
     try { fh = await fs.promises.open(fp, 'r'); } catch (e) { if (e && e.code === 'ENOENT') return { records: [], older: 0, found: beforeMsg === null, firstAt: -1 }; throw e; }
+    const settled = async (v) => ((await sameFile(fh, fp)) ? v : { ...v, stale: true });   // the chain's follow (r6836 (1)): the agents' road too
     try {
       const st = await fh.stat();
       const size = st.size;
@@ -2167,7 +2185,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
         }
         if (byTime && timeHits.length >= want) done = true;   // that window read whole (readTail's rule)
       }
-      if (!found) return { records: [], older: 0, found: false, firstAt: -1 };
+      if (!found) return settled({ records: [], older: 0, found: false, firstAt: -1 });
       if (byTime) {
         timeHits.sort((x, y) => cmpRecord(x.r, y.r));
         const tp = timeHits.slice(-want);
@@ -2175,12 +2193,12 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
         // one when that window did not begin at the first byte), and every line ended before that window — the kept count less the
         // newlines the walk read
         const older = (timeHits.length - tp.length) + (lastStart > 0 ? 1 : 0) + (nlTotal - nlWalked);
-        return { records: patched(adapterId, convId, tp.map((x) => x.r)), older, found: true, firstAt: tp.length ? tp[0].so : -1 };
+        return settled({ records: patched(adapterId, convId, tp.map((x) => x.r)), older, found: true, firstAt: tp.length ? tp[0].so : -1 });
       }
       page.reverse();   // the log's own order
       // the newlines from the page's first line to the end = the segments counted to it, less one (k newlines bound k + 1 segments)
       const older = page.length ? Math.max(0, nlTotal - (pageFirstSegs - 1)) : 0;
-      return { records: patched(adapterId, convId, page), older, found: true, firstAt };
+      return settled({ records: patched(adapterId, convId, page), older, found: true, firstAt });
     } finally { try { await fh.close(); } catch (e) { sayHandleClose(`${adapterId}/${convId}`, e); } }
   }
 
@@ -2514,7 +2532,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
         if (out.length) await write(out.join('\n') + '\n');
       }, 'rewrite');
     });
-    if (!r.renamed) return { removed: 0, kept: keep ? null : ats.length, side: null, folded: 0, ...(r.abandoned ? { abandoned: true } : {}) };
+    if (!r.renamed) return { removed: 0, kept: keep ? null : ats.length, side: null, folded: 0, ...(r.abandoned ? { abandoned: true, why: r.why } : {}) };   // r6783 (2): which end it met rides the answer
     for (const id of r.tailIds) liveIds.add(id);
     dropDedup(`${adapterId}/${convId}`);
     let side = null;
@@ -2622,7 +2640,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
       }, 'rewrite');
       if (fi < page.length) await write(page.slice(fi).map((x) => JSON.stringify(x)).join('\n') + '\n');   // ordering after every stored record
     });
-    if (!r.renamed) return { appended: 0, duplicates, widened, ...(r.abandoned ? { abandoned: true } : {}) };
+    if (!r.renamed) return { appended: 0, duplicates, widened, ...(r.abandoned ? { abandoned: true, why: r.why } : {}) };   // r6783 (2): which end it met rides the answer
     for (const x of fresh) rememberVendorId(set, x.vendorId);
     { const bp = basePlaces.get(`${adapterId}/${convId}`); if (bp) for (const x of fresh) notePlace(bp, x); }
     wrote(adapterId, convId, { kind: 'prepend', fresh });
@@ -4540,6 +4558,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     // R3 (§23): one record by its vendorId (the attachment's owner), the LRU ledger's coalesced flush
     findRecord, rewriteRecords, lruFlush, trimAsync,
     rewriteRecordsAsync,   // row B-5ab4 unit 2b cure (主开发 r6814): the webhook clear off the loop
+    readTailSettled,   // the chain's follow (主开发 r6836 (1)): a page read from the file that stands (the person's window)
     // lane channel-threads: the side log (invariant 8) + which conversation holds a message
     rewriteTake,   // r5834 (1): the one pace of the unasked synced rewrites (the engine's retention trim takes it)
     appendSide, readSide, trimSide, sidePath, locateMessage,

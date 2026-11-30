@@ -83,7 +83,7 @@ import { track } from './telemetry-client.js';
 import { renderBlocks, placedAttachments, blocksOfRecord } from './channel-blocks-view.js';
 import { renderFacts } from './channel-facts-view.js';   // lane message-facts (B-f066): a message's facts — the summary line, chips, details
 // verify round 3: THE UPWARD PAGE'S VERDICT — a scroll event is displacement; the person's input is intent (PURE)
-import { pageUpVerdict, isGutterPress, isUpKey, isTypingTarget, wheelTowardOlder, nestedScrollTop, holdUntilAfter, atTail, anchorDelta, PULL_PX } from './channel-paging.js';
+import { pageUpVerdict, pageFailSay, isGutterPress, isUpKey, isTypingTarget, wheelTowardOlder, nestedScrollTop, holdUntilAfter, atTail, anchorDelta, PULL_PX } from './channel-paging.js';
 // §25: the read-only footer's Re-authorize is the account's own re-auth dialog
 import { showReauthAccountDialog, accountEnableDoor } from './channel-account-dialogs.js';
 // PURE, bundled directly (the task-color-seq / quota-model pattern): the
@@ -1521,6 +1521,7 @@ export function openChannelWindow(app, adapterId, convId, opts = {}) {
   /** Past the local log's start: nothing older here AND the vendor said so. */
   let historyExhausted = false;
   let olderInFlight = false;
+  let unreadSaid = false;   // row B-5ab4's chain follow (r6836 (2)): «older messages could not be read» said once until a page lands
   // ONE LIST, ONE WRITER (mirror-193, measured on a starved box; the .195 merge kept ONE mechanism): render() is
   // re-entered by the open, by every broadcast naming this conversation (the watch beat's fetch and the open's
   // mark-read each send one) and by a reconnect; each cleared the list and then awaited its page, so two renders in
@@ -1537,7 +1538,12 @@ export function openChannelWindow(app, adapterId, convId, opts = {}) {
       if (oldestId) q.set('beforeId', String(oldestId));
     }
     let r = await fetchJson(`${base}/messages?${q}`);
-    if (!r || r.error) return 0;
+    if (!r || r.error) {
+      // row B-5ab4's chain follow (主开发 r6836 (2)): a page this computer could not read is SAID (once until a page lands) — never an
+      // end that is not the end: nothing is marked, scrolling again asks again
+      if (pageFailSay({ code: r && r.code, said: unreadSaid })) { unreadSaid = true; showToast(routeErrorText(r), { type: 'warn' }); }
+      return 0;
+    }
     let recs = r.records || [];
     // HISTORY ON DEMAND (2026-09-26): the local log ran out while scrolling up
     // ⇒ ask the vendor for the page before it (prepended to the log server-side)
@@ -1553,9 +1559,10 @@ export function openChannelWindow(app, adapterId, convId, opts = {}) {
         // would ask again; the refusal is said ONCE per hold, in plain words (the engine's sentence is the agent's)
         const h = holdUntilAfter({ now: Date.now(), refused: o.refused || null, retryAfterMs: o.retryAfterMs, retryAfterSec: o.retryAfterSec, landed: recs.length, exhausted: !!o.exhausted });
         if (h) { holdUntil = h; if (o.refused && !recs.length) showToast(t('Loading older messages is paused for a moment'), { type: 'warn' }); }   // (a refusal that still carries rows — a joiner's short page — shows the rows, not a pause)
-      } else if (o && o.error) showToast(routeErrorText(o), { type: 'error' });
+      } else if (o && o.error && (o.code !== 'page-unreadable' || pageFailSay({ code: o.code, said: unreadSaid }))) { if (o.code === 'page-unreadable') unreadSaid = true; showToast(routeErrorText(o), { type: o.code === 'page-unreadable' ? 'warn' : 'error' }); }
     }
     if (!recs.length) return 0;
+    unreadSaid = false;   // a page landed: a later failure is said again
     // The page arrives oldest-first in the SAME order the store pages by, so
     // its first element IS the boundary for the next page up.
     const head = recs[0];

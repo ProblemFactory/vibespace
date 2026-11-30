@@ -497,10 +497,10 @@ function create(engineCtx) {
   // and again at approval / send. An adapter whose reply's RECIPIENTS follow from the message it answers
   // (`caps.replyEnvelope` — Gmail) resolves them NOW, for the anchor the engine picked (the one named, else the
   // conversation's newest STORED message) — never at send time from whatever the thread's newest message is then.
-  function storedRecord(adapterId, convId, vendorId) {
+  async function storedRecord(adapterId, convId, vendorId) {
     if (!store.index.live()[`${adapterId}/${convId}`]) return null;   // the .197 integration: a KNOWN conversation's log only (the clear census)
     if (vendorId === null || vendorId === undefined || vendorId === '') return null;
-    try { return typeof store.findRecord === 'function' ? store.findRecord(adapterId, convId, String(vendorId)) : null; } catch { return null; }
+    try { return typeof store.findRecordAsync === 'function' ? await store.findRecordAsync(adapterId, convId, String(vendorId)) : (typeof store.findRecord === 'function' ? store.findRecord(adapterId, convId, String(vendorId)) : null); } catch { return null; }   // the chain follow (r6748 (4)): awaited — at any depth
   }
   function newestStored(adapterId, convId) {
     if (!store.index.live()[`${adapterId}/${convId}`]) return null;   // the .197 integration: a KNOWN conversation's log only (the clear census)
@@ -515,7 +515,7 @@ function create(engineCtx) {
     if ((all === true || addCc) && !wantsEnvelope) return { ok: false, answer: { ok: false, code: 'bad-proposal', why: all === true ? 'replyAll' : 'cc', error: `${all === true ? 'reply-all' : 'an added Cc'} is offered only on mail (a channel whose reply goes to the people on the message it answers) — nothing was created` } };
     let record = null;
     if (replyTo !== null && replyTo !== undefined) {
-      record = storedRecord(adapterId, convId, replyTo);
+      record = await storedRecord(adapterId, convId, replyTo);
       const av = P.replyAnchorVerdict({ replyTo, convId, record });
       if (!av.ok) return { ok: false, answer: { ok: false, code: 'bad-proposal', why: av.code, error: av.why } };
     } else if (wantsEnvelope) {
@@ -542,20 +542,20 @@ function create(engineCtx) {
     return { ok: true, anchor, envelope: ev.envelope };
   }
   /** The approval / send re-judge of a reply's target: null = still what the card showed, else the refusal's why. */
-  function replyRecheck(p, rec) {
+  async function replyRecheck(p, rec) {
     if (!p || p.compose || !p.convId) return null;
     const c = rec ? registry.capsOf(rec.kind) : {};
     if (c.replyEnvelope === true && !(p.replyEnvelope && p.replyEnvelope.to && (p.replyEnvelope.anchorId || p.replyEnvelope.pinned === true))) return 'reply-envelope-missing';
     const anchorId = p.replyTo || (p.replyEnvelope && p.replyEnvelope.anchorId) || null;
     if (!anchorId) return null;
-    const record = storedRecord(p.adapterId, p.convId, anchorId);
+    const record = await storedRecord(p.adapterId, p.convId, anchorId);
     return P.replyAnchorVerdict({ replyTo: anchorId, convId: p.convId, record }).ok ? null : 'reply-anchor-gone';
   }
   /** What the adapter is handed about the message a reply answers: the STORED record's facts (its own `raw`). */
-  function anchorFactsOf(p) {
+  async function anchorFactsOf(p) {
     const anchorId = p && (p.replyTo || (p.replyEnvelope && p.replyEnvelope.anchorId));
     if (!anchorId || !p.convId) return null;
-    const r = storedRecord(p.adapterId, p.convId, anchorId);
+    const r = await storedRecord(p.adapterId, p.convId, anchorId);
     return r ? { vendorId: String(r.vendorId), convId: String(r.convId || p.convId), raw: r.raw || null } : null;
   }
 
@@ -695,7 +695,7 @@ function create(engineCtx) {
     // the card's "Reply in thread — under {author}: "{quote}"" / "Quoted reply — to {author}: …" (spec §5.2): the
     // answered message's own text, one line, ≤ 120 (`threadQuote` kept beside it for a thread reply — the alias)
     let replyQuote = null;
-    if (placement !== 'chat') { try { const par = store.findRecord(adapterId, convId, String(v.proposal.replyTo)); replyQuote = par ? P.reactionQuote(par) : null; } catch { replyQuote = null; } }
+    if (placement !== 'chat') { try { const par = await storedRecord(adapterId, convId, v.proposal.replyTo); replyQuote = par ? P.reactionQuote(par) : null; } catch { replyQuote = null; } }
     // design 012 (Slack S1, D21): WHAT THIS TEXT WILL DO, decided ONCE — an adapter that declares `prepareSend` resolves
     // each @Name to the vendor's id NOW (two people answering one name ⇒ refused, nothing created; a name nobody answers
     // stays words and notifies nobody); stored on the proposal, shown on the card, handed to the send verbatim. And WHO
@@ -846,7 +846,7 @@ function create(engineCtx) {
     if (!set && e.rxSetFlight) { try { await e.rxSetFlight; } catch { } set = e.rxSet && e.rxSet.set; }
     const v = P.validateReaction({ ...input, op }, set || { keys: [] });
     if (!v.ok) return { ok: false, code: v.code, why: v.why, error: v.error };
-    const target = store.findRecord(adapterId, convId, v.proposal.msg);
+    const target = await storedRecord(adapterId, convId, v.proposal.msg);
     if (!target) return { ok: false, code: 'not-found', error: 'no such message in this conversation (read it first — the id is the one `read` prints)' };
     const now0 = (reactionsFor(rec, convId, [v.proposal.msg], { e }).get(v.proposal.msg) || []).find((x) => x.key === v.proposal.key);
     if (op === 'add' && now0 && now0.mine) return { ok: false, code: 'already-reacted', error: 'the account owner already reacted with that' };
@@ -910,7 +910,7 @@ function create(engineCtx) {
     const row = caps.recallRowOf(registry.capsOf(rec.kind));
     if (!row) return { ok: false, code: 'unsupported', error: `${rec.label || rec.id} cannot take a message back (its channel declares no recall) — nothing was proposed` };
     const msg = String((input && input.msg) || '').slice(0, 512);
-    const target = msg ? store.findRecord(adapterId, convId, msg) : null;
+    const target = msg ? await storedRecord(adapterId, convId, msg) : null;
     const recalledAt = target ? Rev.recalledAtOf(store.readSide(adapterId, convId, { msgs: new Set([msg]) }).filter((x) => x && x.k === 'fx')) : null;
     const v = P.recallVerdict({ record: target, row, recalledAt, now: now() });
     if (!v.ok) return { ...v, error: `${v.error} — nothing was proposed` };
@@ -1225,7 +1225,7 @@ function create(engineCtx) {
         : !!(rec && en && cc && c && caps.offers(c, cc, p0.sendAs === 'bot' ? 'send-as-bot' : 'send-as-user', t).offered);
     // r6 verify F1 / F3: the reply's target re-judged — the answered message must still be a STORED message of this
     // conversation, and an envelope adapter's recipients must be the ones resolved (and shown) at propose
-    const targetWhy = stillOffered && !composing ? replyRecheck(p0, rec) : null;
+    const targetWhy = stillOffered && !composing ? await replyRecheck(p0, rec) : null;
     if (!stillOffered || targetWhy) {
       const why = targetWhy || (!rec ? 'adapter no longer exists' : ccErr ? `convCaps could not be resolved (${ccErr})` : (cc && cc.why) || 'not-offered');
       await transition(id, 'failed', 'recheck', (p) => {
@@ -1595,8 +1595,8 @@ function create(engineCtx) {
       const onHandle = async (h) => { await store.outbox.update((ob) => { const q = ob.proposals[id]; if (q) q.sendHandle = h; }); };
       // r6 verify F1 (the belt at the send itself): a reply whose answered message is not a stored message of
       // this conversation any more is refused here too, before the adapter is called
-      const targetWhy = p.compose ? null : replyRecheck(p, rec);
-      const anchor = p.compose ? null : anchorFactsOf(p);
+      const targetWhy = p.compose ? null : await replyRecheck(p, rec);
+      const anchor = p.compose ? null : await anchorFactsOf(p);
       // B-6acc: a COMPOSED message starts a NEW conversation through the
       // adapter's declared `compose` (the same idempotency key, the same
       // handle / lost-answer rules as a reply)
@@ -2093,7 +2093,7 @@ function create(engineCtx) {
     let answer;
     try {
       const e = adapterFor(rec);
-      const anchorR = p.compose ? null : anchorFactsOf(p);
+      const anchorR = p.compose ? null : await anchorFactsOf(p);
       answer = await e.adapter.reconcile(p.convId, { idemKey: p.id, sentAt: p.attemptAt || p.updatedAt || p.at, text: (p.wire && p.wire.text) || p.text, replyTo: p.replyTo, as: p.sendAs, handle: p.sendHandle || null, ...(p.compose ? { compose: p.compose } : {}), ...(anchorR ? { replyAnchor: anchorR } : {}), ...(p.replyEnvelope ? { envelope: p.replyEnvelope } : {}), ...(p.inThread ? { inThread: true, threadKey: p.threadKey || null } : {}), ...(p.prepared ? { prepared: p.prepared } : {}) });   // B-82c2 round wwb543hm7: the decided mentions ride the reconcile (its re-issue, its scan)
     } catch (err) {
       // verify r3: a RATE refusal inside the reconcile is thrown by the adapter now (never an `unknown` that invited the next

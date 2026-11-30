@@ -908,7 +908,8 @@ function create(engineCtx) {
     if (!en || !rec || rec.enabled === false) return ACL.notFound();
     if (!ACL.canSee(reachFor(ctx, rec, en).level)) return ACL.notFound();
     const vid = String(msg || '').slice(0, 512);
-    const own = store.findRecord(adapterId, convId, vid);
+    const own = typeof store.findRecordAsync === 'function' ? await store.findRecordAsync(adapterId, convId, vid) : store.findRecord(adapterId, convId, vid);   // the chain follow (r6748 (4)): a stored message at any depth
+    if (!stillSees(ctx, adapterId, convId)) return ACL.notFound();   // the reach again, after the lookup's await
     const at = own ? Number(own.at) : agentHitAt.get(`${ctx.id}\0${adapterId}\0${convId}\0${vid}`);
     if (!(Number(at) > 0)) return { ok: false, code: 'not-found', error: 'that message is not one you were shown — find it first: vibespace-channels search "words" --full' };
     const e = adapterFor(rec);

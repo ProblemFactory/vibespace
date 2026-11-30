@@ -114,7 +114,7 @@ const newestIn = (eng, conv, n = 1) => eng.store.readTail(A, conv, { limit: n })
   eng.stop();
   // CONTROLS (patched copies in scratch, never src/)
   const PROP = '    if (!ra.ok) return ra.answer;\n';
-  const RECHK = '  function replyRecheck(p, rec) {\n';
+  const RECHK = '  async function replyRecheck(p, rec) {\n';   // row B-5ab4's chain follow (主开发 r6748 (4)): the re-judge awaits the stored anchor
   ok(ESRC_R6.split(PROP).length === 2 && ESRC_R6.split(RECHK).length === 2, 'the propose-time gate and the re-judge are each present once (the controls remove exactly them)');
   const E1 = MR6.load('src/server/channels-engine.js', ESRC_R6.replace(PROP, '    // (control) no propose-time gate\n'), 'no-anchor-gate');
   const c1 = spyRegistryR6(); const W1 = mkEngine({ name: 'r6-f1-ctl1', registry: c1.registry, engine: E1 }); await prime(W1.eng);

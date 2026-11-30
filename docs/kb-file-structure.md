@@ -12514,7 +12514,9 @@ stall placed by the store's `rewritePause`). A log another writer replaced meanw
 purged), or that took more than TAIL_COPY_MAX (4 MiB) of new lines is not renamed over: the rewrite is abandoned, says which end it met,
 and removes only its own temp — the log stands byte for byte as it was left. 4 MiB: the short step is one synchronous turn of the loop,
 and 4 MiB (two of the readers' windows) copies in tens of milliseconds on a local disk; past it the next trim tries again. A leftover
-temp of a crash is never read as the log, never removed on a timer and never written over. One rewrite of a conversation at a time (a per-conversation chain).
+temp of a crash is never read as the log, never removed on a timer and never written over. WHAT THEY ARE (主开发 r6783 (3)): a file
+`<conversation>.ndjson.tmp-<pid>.r<n><8 hex>` beside a message log in data/channels/msgs/<account>/ is a rewrite the hub did not finish
+(it stopped mid-rewrite); nothing reads it and nothing removes it — a person may delete it; the log beside it is whole. One rewrite of a conversation at a time (a per-conversation chain).
 WHAT STAYS WITHIN THE NEWEST RECORDS (unchanged, said): the engine's lookups that read `readTail(limit 5 000)` — a picture's owner
 record (`ownerRecordOf`: the message's own record by the bounded `findRecord` first, then the newest 5 000), the attachment route's
 carriers (`attachment`), a message's details (`messageFacts`), a stored record by id (`storedOf`: the bounded `findRecord`, then the
@@ -12540,7 +12542,14 @@ THE PERSON's WINDOW PAGES OFF THE LOOP (law D2: no reader takes a whole log on t
 (`GET /api/channels/:adapterId/:convId/messages`) awaits the engine's `messagesAsync`, and `loadOlder` reads its local page and
 the page the vendor's records landed in front of through `pageBefore` — the store's `readTailAsync` with readTail's own boundary
 (`before` / `beforeId`, `ordersBefore`): the same backward walk, order and patches through a FileHandle, an await between
-windows, no synchronous read (a log that cannot be read answers an empty page, said, as readTail did). The synchronous
+windows, no synchronous read. THE CHAIN's FOLLOW (主开发 r6836 (1)(2)): a page is read from the file that STANDS — after its walk,
+while its handle is open, the store compares the file it read with the file at the path (`sameFile`); a clear or a fold that
+renamed its new file in meanwhile makes it read once more (`readTailSettled`: at most two reads), so a page never answers the
+words from before a clear; the agents' page reader (`readPageAsync`) reads again the same way and, rewritten under both reads,
+answers «unreadable» (asked again). A page that still cannot be read (an error, a short read, a log rewritten under both reads)
+is a NAMED failure, `page-unreadable` (HTTP 503 on the messages route and on `older`): the window says once «Older messages
+could not be read just now — scroll up again to try once more» (`pageFailSay`, src/lib/channel-paging.js) and marks no start —
+never an end that is not the end. The synchronous
 `messages()` serves only the newest page; asked for a page before a boundary it throws `EPAGEASYNC`. The engine's other
 synchronous tail reads are bounded by a count (the newest 1 to 5 000 records), never by a boundary deep in the log. THE WORDS:
 the setting's face says where the kept messages are (the channels folder of the data folder), that the disk they take only
@@ -12565,8 +12574,10 @@ anchor does not move, so the next pass offers the same records again (nothing is
 pushed batch that fails is not acknowledged as stored. The person is told on the account: at the third failed pass in a row
 (`FAILURES_BEFORE_LOUD`) a «For you» item «Channel <name>: 3 consecutive failed passes (vendor-error)» is filed, retracted at
 the first pass that lands, and Settings → Channels shows «3 failed passes (vendor error) — ENOSPC: no space left on device…»
-beside the account. The code reads «vendor error» although the cause is this computer's disk (found in this cure, not changed
-here). A rewrite (a fold, a prepend, a clear) that meets a full disk fails, its own temp removed and the log as it was.
+beside the account. THE CHAIN's FOLLOW (主开发 r6836 (3)): such a pass's code is `disk-full` (`diskFullOf`: ENOSPC / EDQUOT —
+never «vendor error»), its item «Channel <name>: this computer's disk is full — no message was deleted; fetching waits until
+there is room», its lines pointing at the disk (the channels folder of the data folder) and at the setting (the bound removes
+older messages, not restored), the account's row «this computer's disk is full»; en / zh / ja. A rewrite (a fold, a prepend, a clear) that meets a full disk fails, its own temp removed and the log as it was.
 
 **Row B-5ab4 unit 2c (lane lg-rewind, 2026-11-30, 主开发 r6567 (6) / r6615) — THE GROUPS ENGINE NEVER READS A GROUP's WHOLE LOG** (a group
 log is never trimmed). The store's `findRecordsAsync(adapterId, convId, ids)` is ONE backward walk by 2 MiB windows for a SET of ids: a

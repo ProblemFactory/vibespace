@@ -169,6 +169,10 @@ export function routeErrorText(r, { fallback = null, ruleLabel = (k) => k } = {}
     case 'reactions-floor': return t('These reactions were checked a moment ago');
     case 'policy-off': return chanCaps.reactWhyText('policy-off', { t });
     case 'older-floor': return t('Loading older messages is paused for a moment');
+    // row B-5ab4's chain follow (主开发 r6836 (2)(3)): a page this computer could not read is said — never an end that is not the end;
+    // a full disk is this computer's, by name
+    case 'page-unreadable': return t('Older messages could not be read just now — scroll up again to try once more');
+    case 'disk-full': return t('This computer\'s disk is full — no message was deleted; fetching waits until there is room');
     case 'older-not-saved': return t('Older messages came from the platform but could not be saved on this computer — nothing was kept; try again');   // B-574d (r5834 (4)): a refused write, named as a write
     // R4 (2026-09-27): access and notification — two operations, access first
     case 'bad-access': case 'bad-watcher': { const w = assignmentRefusalText(r.why); if (w) return w; return raw ? t('The request was refused: {error}', { error: raw }) : t('The request was refused'); }

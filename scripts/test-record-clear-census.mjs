@@ -135,7 +135,7 @@ console.log('§A file ownership: a store\'s data file is named by its owner modu
 // ═══════════════════════════════════════════════════════════════════════════════════════════════════
 // §B THE GROUP LOG (append-only): every store read is folded, the clear's own, or gated off the groups adapter
 // ═══════════════════════════════════════════════════════════════════════════════════════════════════
-const LOG_READ_RE = /\bstore\.(readTail|findRecord|countSince|search|oldestRecord)\s*\(/;
+const LOG_READ_RE = /\bstore\.(readTail|findRecord|findRecordAsync|countSince|search|oldestRecord)\s*\(/;   // row B-5ab4 chain follow (r6748): + the awaiting lookup by id
 // lane dc-channels-seams: the engine's three family files (moved VERBATIM out of its create() — access, outbound, auth)
 // answer to the engine's rows: one owner, four files
 const ENGINE_FAMILY = new Set(['src/server/channels-access.js', 'src/server/channels-outbound.js', 'src/server/channels-auth.js']);
@@ -166,6 +166,8 @@ const CHANNELS_GATES = {
   vendorSearch: 'store.index.has(',                     // design 010 S6 (lane channels-followups): the `storedAt` hint — an index row first, then the id's stored instant (no text)
   readAroundFor: 'ACL.canSee(',                         // design 010: the agent's --around — reach before the instant's look-up
   ownerRecordOf: { callers: ['attachment'] },           // a helper: every call site sits inside a gated function (attachment: known( before the call)
+  // row B-5ab4 chain follow (主开发 r6748 (4)): THE AWAITING LOOKUP by id — a helper; each of its call sites sits inside a gated reader
+  findStored: { callers: ['adapterFor', 'onPushEvent', 'ownerRecordOf', 'agentAttachmentAnswer', 'attachment', 'storedOf', 'react', 'unreact', 'recallMessage'] },
   attachment: 'known(',                                 // reads through ownerRecordOf (and, for an agent, the named message's record) after it
   agentAttachmentAnswer: 'stillSees(',                  // lane channel-attach-read: the agent's attachment answer — reach re-asked before the named message is read
   storedOf: { callers: ['messageFacts'] },              // lane message-facts: a helper — its one call site sits inside messageFacts, after known(
@@ -196,8 +198,7 @@ const CHANNELS_GATES = {
   // adapter's prepare step, never a served record
   knownPeopleOf: { callers: ['propose', 'prepareEdit'] },
   prepareEdit: 'adapterRecords().adapters.find',
-  proposeReaction: 'convFor(',
-  proposeRecall: 'convFor(',                            // lane channels-proposals-recall: a recall's quote — a KNOWN conversation the caller sees, its own stored message
+  // row B-5ab4 chain follow: proposeReaction and proposeRecall read the stored message through storedRecord (its own gate: an index row) — no row of their own
   recallMessage: 'convOr404(',                          // …and the approved recall: the conversation known first, then the message it takes back
   // lane lark-threads: "does the log hold this message" — a boolean, never a served record; asked by the change feed's
   // by-id fetch and rule 22's recheck, each over a conversation with an index row (the groups adapter has no feed and no

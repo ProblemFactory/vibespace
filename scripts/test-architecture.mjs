@@ -4152,6 +4152,7 @@ await section(async () => {
     fileHeldCard: 'the owner\'s For-you DECISION for a held digest too old to deliver by itself (lane wake-approve-card r6: Deliver / Discard — the owner decides; nothing reaches an agent from it until a person\'s Deliver; r9: filed from the REQUEST ROW — by holdAside, and again by the boot reconcile when its card was lost)',
     speakPartial: 'the owner\'s For-you item for a partly sent proposal (a file that did not land — lane lark-upload-preflight)',
     speakFailure: 'the owner\'s For-you item for a failing account',
+    speakDiskFull: 'the owner\'s For-you item when an account\'s passes could not store for want of room — this computer\'s disk, nothing deleted, the setting (row B-5ab4\'s chain follow, 主开发 r6836 (3))',
     speakSlowed: 'the owner\'s For-you item when the vendor refused an account\'s quota twice in a day (lane gmail-quota-share)',
     speakNames: 'the owner\'s For-you item when an account\'s sign-in cannot read people\'s profiles, once per sign-in (lane channel-names-readable)',
     clientSwapCheckNow: 'the owner\'s For-you item when a company preset names another OAuth client: how many accounts still hold a token of the old one, once per swap (B-166e part 2)',
@@ -4220,7 +4221,7 @@ await section(async () => {
     ['the agent\'s walk without its re-ask', cut(esrc, "    if (!stillSees(ctx, adapterId, convId)) return ACL.notFound();\n    // a thread this conversation never named", "    // a thread this conversation never named"), /\(A2\) agentThreadRefresh/],
     ['the reaction digest without mayHear', cut(esrc, '      if (!mayHear(cid)) continue;\n', ''), null],
     ['a new owner surface', esrc.replace('  function reactionDigest(', '  function nudgeOwner(x) { return broadcast({ type: \'x\', x }); }\n  function reactionDigest('), /\(C\) nudgeOwner/],
-    ['the attachment answer without its re-ask', cut(esrc, '    if (!stillSees(ctx, adapterId, convId)) return ACL.notFound();\n    if (!r || !r.ok) return r;', '    if (!r || !r.ok) return r;'), /\(A1\) agentAttachmentAnswer never asks reach/],   // lane channel-attach-read (appended: controls[3] is patched by index below)
+    ['the attachment answer without its re-ask', cut(cut(esrc, '    if (!stillSees(ctx, adapterId, convId)) return ACL.notFound();\n    if (!r || !r.ok) return r;', '    if (!r || !r.ok) return r;'), '    const stored = msg ? await findStored(adapterId, convId, String(msg)) : null;\n    if (!stillSees(ctx, adapterId, convId)) return ACL.notFound();   // the reach again, after the lookup\'s await\n', '    const stored = msg ? await findStored(adapterId, convId, String(msg)) : null;\n'), /\(A1\) agentAttachmentAnswer never asks reach/],   // row B-5ab4 chain follow: both re-asks cut (before and after the awaited lookup)   // lane channel-attach-read (appended: controls[3] is patched by index below)
   ];
   // (the digest control: mayHear's declaration stays, so the census's (B) still finds a gate token — the RUNTIME leg,
   // test-channels-engine ⑱ (c), is that producer's control; here a digest with NO gate token at all)

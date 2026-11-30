@@ -613,6 +613,10 @@ async function outsideThePass(ENGmod, label) {
   const dirO = path.join(ROOT, `outside-${label}`);
   seedAccounts(dirO, [['po', 'po']]);
   const { eng: eo } = mkEngine(`outside-${label}`, { kinds: [ko], now: () => Date.now(), dataDir: dirO, mod: ENGmod });
+  // row B-5ab4's chain follow (主开发 r6748 (4)): the attachment road AWAITS its stored lookup (findStored — a file walk at any depth),
+  // and that I/O spreads the six arrivals over turns of the loop, which MASKS the race this scene is about; the lookup is answered
+  // here in ONE microtask (the store's own synchronous answer) for the product and its control alike, so the six judge the pace together
+  eo.store.findRecordAsync = (...a) => Promise.resolve(eo.store.findRecord(...a));
   await eo.pass('po', { force: true });
   await sleep(1100);
   const t0 = performance.now(); const b0 = Wo.sends.length;

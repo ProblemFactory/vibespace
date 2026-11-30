@@ -375,6 +375,9 @@ const ENGINE_BOUNDS = {
 const SETTING_BOUNDS = Object.freeze({ ...ENGINE_BOUNDS, ...ChannelSettings.boundsOf(ChannelSettings.CHANNEL_SETTINGS) });
 /** Consecutive failures before the adapter row goes amber and says so. */
 const FAILURES_BEFORE_LOUD = 3;
+/** the chain's follow (主开发 r6836 (3), design D5): a pass that could not STORE what it fetched for want of room — this computer's
+ *  disk is full (ENOSPC) or the account's quota is used up (EDQUOT): never a vendor's error. */
+const diskFullOf = (err) => !!err && (err.code === 'ENOSPC' || err.code === 'EDQUOT');
 /** lane lark-threads (A2): the recent-roots recheck's page (the chat's newest messages, newest first). */
 const RECHECK_PAGE = 50;
 /** lane lark-threads (A4): feed hits the chat read did not find, read BY ID — at most this many per feed tick per
@@ -933,7 +936,7 @@ function create(deps = {}) {
       const adapterDeps = { fetch: fetchFn, log, tokens: tokensFor(rec), state: stateFor(rec), people: { read: () => store.peopleRead(rec.id), write: (m) => store.peopleWrite(rec.id, m), held: () => !!(store.peopleHeld && store.peopleHeld(rec.id)), onLift: (fn) => { const off = store.onPeopleLift ? store.onPeopleLift(rec.id, fn) : () => { }; const l = liftOffs.get(rec.id) || []; l.push(off); liftOffs.set(rec.id, l); return off; } }, oauth: flows, consent: consentDepsOf(rec.kind), onAuthDone: (adapterId, r) => onAuthDone(adapterId, r), deliver, liveSessions, credentialKey: rec.credentialKey || null, meter: (units) => { const x = live.get(rec.id) || paceCarry.get(rec.id); if (x) charge(x, units); }, pace: (units) => paceWait(rec.id, units, rec), named: (convId) => { const en = store.index.entry(rec.id, String(convId), { create: false }); return !!(en && en.named === true); }, held: (convId) => !!store.index.entry(rec.id, String(convId), { create: false }),   /* B-2f6c: the row exists (a lost cursor reads it once) */
         // lane webhook-l1-server: the account's OWN data directory (data/channels/<id>/), the channels secret-box, a stored
         // record by its vendor id, an instance setting — handed to every adapter, read by the ones that need them
-        ownDir: path.join(dataDir, 'channels', String(rec.id)), secrets: { seal: (v) => box.enc(v), open: (v) => box.dec(v) }, findRecord: (convId, vendorId) => (store.index.entry(rec.id, String(convId), { create: false }) ? store.findRecord(rec.id, String(convId), String(vendorId)) : null), setting: (key) => { try { return serverSetting(key); } catch { return undefined; } },
+        ownDir: path.join(dataDir, 'channels', String(rec.id)), secrets: { seal: (v) => box.enc(v), open: (v) => box.dec(v) }, findRecord: async (convId, vendorId) => (store.index.entry(rec.id, String(convId), { create: false }) ? await findStored(rec.id, String(convId), String(vendorId)) : null), setting: (key) => { try { return serverSetting(key); } catch { return undefined; } },
         // lane lark-refresh-stall r2: the hub's witness of a stall — what loop-blame timed over that window ('disk' or null);
         // r3: over the HOLD's own windows (the request's live clock measured them), none ⇒ null
         loopWitness: (heldMs, windows) => { const ws = (Array.isArray(windows) ? windows : []).filter((w) => w && Number.isFinite(w.from) && Number.isFinite(w.to)); return ws.length ? caps.stallWitnessOf(LoopBlame.blame(Math.min(...ws.map((w) => w.from)), Math.max(...ws.map((w) => w.to)), { k: LoopBlame.KEPT }), { heldMs: Number(heldMs) || 0, windows: ws }) : null; } };
@@ -2900,7 +2903,7 @@ function create(deps = {}) {
         // verify r5: a failure that lands AFTER the entry ended (a disconnect / remove / rebuild under the vendor call) is not
         // a fact about the account — no stamp on the record, no ladder step, no "For you" item; the pass ends as the abort it is
         if (outlived(rec, e)) return { ok: false, code: stopped ? 'stopped' : 'account-changed', error: 'the refresh was cut short (the engine stopped or the account changed) — refresh again', polledAt: null };
-        const code = err instanceof ChannelError ? err.code : 'vendor-error';
+        const code = err instanceof ChannelError ? err.code : diskFullOf(err) ? 'disk-full' : 'vendor-error';   // the chain's follow (r6836 (3)): this computer's disk, by name
         // lane lark-refresh-stall r3 (acceptance r2): a vault LOCKED under a vendor call (a lock landing while a token refresh
         // was in flight) is the vault's state, never the account's failure — no ladder step, no back-off, no item (the lock's
         // own notice names it); the pass's waiters hear `vault-locked` by name, as a pass that began locked answers them
@@ -5342,7 +5345,7 @@ function create(deps = {}) {
       // a conversation the event NAMES still holds only messages it stored: an unknown message's side line would be
       // a line about nothing (folded onto nothing, compacted onto nothing — a storm of them is unbounded growth)
       if (located.convId && ev.convId != null && msgConv.get(`${rec.id}\u0000${v.side.msg}`) !== located.convId) {
-        if (store.findRecord(rec.id, located.convId, v.side.msg)) noteMsgConv(rec.id, located.convId, v.side.msg);
+        if (await findStored(rec.id, located.convId, v.side.msg)) noteMsgConv(rec.id, located.convId, v.side.msg);
         else located.convId = null, located.why = 'not-in-conversation';
       }
       const sideConv = located.convId;
@@ -5832,10 +5835,14 @@ function create(deps = {}) {
    *  log — the newest, or BEFORE a boundary — read OFF THE LOOP through the store's readTailAsync: readTail's own backward walk,
    *  order and patches through a FileHandle, an await between windows, no synchronous read. Under «keep» a log has no bound, and
    *  the synchronous walk from the end back to a boundary near the head read the whole log in one turn (twice a vendor page in
-   *  loadOlder). A log that cannot be read answers an empty page, as readTail did — said, once a read. */
+   *  loadOlder). → {records} | {failed: true, error} (the chain's follow, r6836 (2): its callers answer `page-unreadable` by name). */
   async function pageBefore(adapterId, convId, opts) {
-    try { return (await store.readTailAsync(adapterId, convId, opts)).records; }
-    catch (err) { console.warn(`[channels] ${adapterId}/${convId}: a page of its log could not be read (${(err && err.code) || (err && err.message) || err}) — answered empty`); return []; }
+    // the chain's follow (主开发 r6836 (1)(2)): read from the file that stands (at most twice — a clear or a fold renamed in under the
+    // first walk); a page that still cannot be read is a NAMED failure the window says — never an empty page that looks like the start
+    let err = null;
+    try { const r = await store.readTailSettled(adapterId, convId, opts); if (!r.stale) return { records: r.records }; err = Object.assign(new Error('the log was rewritten under both reads of the page'), { code: 'ECHANGED' }); } catch (e) { err = e; }
+    console.warn(`[channels] ${adapterId}/${convId}: a page of its log could not be read (${(err && err.code) || (err && err.message) || err}) — answered by name (page-unreadable)`);
+    return { failed: true, error: `this page of the conversation could not be read on this computer (${(err && err.code) || 'error'}) — read it again` };
   }
   async function loadOlder(adapterId, convId, { before = null, beforeId = null, limit = null } = {}) {
     const rec = adapterRecords().adapters.find((r) => r.id === adapterId);
@@ -5844,7 +5851,9 @@ function create(deps = {}) {
     const key = `${adapterId}/${convId}`;
     let joined = false;
     for (;;) {
-      const local = await pageBefore(adapterId, convId, { before, beforeId, limit: n });   // row B-5ab4 unit 2b cure (主开发 r6814 MUST 1): off the loop
+      const lp = await pageBefore(adapterId, convId, { before, beforeId, limit: n });   // row B-5ab4 unit 2b cure (主开发 r6814 MUST 1): off the loop
+      if (lp.failed) return { ok: false, code: 'page-unreadable', error: lp.error };   // the chain's follow (r6836 (2)): never an end that is not the end
+      const local = lp.records;
       if (local.length >= n) return { ok: true, records: withView(rec, local, { convId }), source: joined ? 'joined' : 'local', fetched: 0, exhausted: false };
       const c = registry.capsOf(rec.kind);
       if (c.olderHistory !== 'page' || rec.enabled === false) return { ok: true, records: withView(rec, local, { convId }), source: 'local', fetched: 0, exhausted: true, vendorHasNoOlder: c.olderHistory !== 'page' };
@@ -5876,7 +5885,7 @@ function create(deps = {}) {
           // as «vendor-error»; this refusal is this computer's own, marked for the flight's catch below)
           // row B-5ab4 unit 2a (主开发 r6567): the page lands OFF THE LOOP (prependRecordsAsync: streamed, the old bytes behind a new head;
           // an append during it kept, once)
-          try { w = typeof store.prependRecordsAsync === 'function' ? await store.prependRecordsAsync(adapterId, convId, r.records || []) : store.prependRecords(adapterId, convId, r.records || []); } catch (err) { throw Object.assign(new Error(`the older messages came from the platform but could not be saved here (${(err && err.code) || (err && err.message) || err}) — nothing was kept`), { olderNotSaved: true }); }
+          try { w = typeof store.prependRecordsAsync === 'function' ? await store.prependRecordsAsync(adapterId, convId, r.records || []) : store.prependRecords(adapterId, convId, r.records || []); if (w && w.abandoned) throw Object.assign(new Error('the log was rewritten while the page was written'), { code: 'EABANDONED' }); } catch (err) { throw Object.assign(new Error(`the older messages came from the platform but could not be saved here (${(err && err.code) || (err && err.message) || err}) — nothing was kept`), { olderNotSaved: true }); }
           e.older.set(convId, Drain.olderApply(olderMemOf(e, convId), { type: 'landed', exhausted: !!r.exhausted }, now()));
           return { r, w };
         } catch (err) { e.older.set(convId, Drain.olderApply(olderMemOf(e, convId), 'failed', now())); throw err; }   // the flight ended without an answer: nothing remembered, the floor's clock kept
@@ -5887,7 +5896,9 @@ function create(deps = {}) {
       catch (err) { return { ok: false, code: err && err.olderNotSaved ? 'older-not-saved' : err instanceof ChannelError ? err.code : 'vendor-error', error: String((err && err.message) || err), records: local }; }   // r5834 (4): a refused save is named as a write
       finally { if (olderFlights.get(key) === flight) olderFlights.delete(key); }
       const { r, w } = landed;
-      const again = await pageBefore(adapterId, convId, { before, beforeId, limit: n });   // the page the vendor's records landed in front of — off the loop
+      const ag = await pageBefore(adapterId, convId, { before, beforeId, limit: n });   // the page the vendor's records landed in front of — off the loop
+      if (ag.failed) return { ok: false, code: 'page-unreadable', error: ag.error, fetched: (r.records || []).length, appended: w.appended };   // landed, then not read: said
+      const again = ag.records;
       const cutoff = retentionOpts().keep ? -Infinity : now() - 90 * 86400e3;   // row B-5ab4 unit 2b: «truncated» = the trim will cut it — never under «keep»
       return { ok: true, records: withView(rec, again, { convId }), source: 'vendor', fetched: (r.records || []).length, appended: w.appended, exhausted: !!r.exhausted, truncated: (r.records || []).some((x) => Number(x.at) < cutoff) };
     }
@@ -5948,13 +5959,16 @@ function create(deps = {}) {
     const r = msg ? shownOutside.get(`${adapterId}\0${convId}\0${String(msg)}`) : null;
     return r && r.attachments.some((a) => String(a.id) === String(attId)) ? r : null;
   }
+  /** row B-5ab4 chain follow (主开发 r6748 (4)): THE AWAITING LOOKUP of one stored record by id — the store's findRecordAsync (any depth,
+   *  2 MiB windows off the loop) — every caller gated before it (test-record-clear-census: a helper row) */
+  const findStored = (adapterId, convId, vid) => store.findRecordAsync(adapterId, convId, String(vid));
   /** The two not-founds an attachment road can end on, each naming where it looked. */
   const NOT_IN_EITHER = 'that message is not in the saved copy, and no read --around showed it in this conversation — find it first: vibespace-channels search "words" --full, then vibespace-channels read <conv> --around <msg id>';
   const VENDOR_HAS_NONE = 'that message is not in the saved copy, and the vendor has no such message (or no such file on it) any more — nothing fetched';
-  function ownerRecordOf(adapterId, convId, attId, msg) {
+  async function ownerRecordOf(adapterId, convId, attId, msg) {
     const has = (r) => r && Array.isArray(r.attachments) && r.attachments.some((a) => a && String(a.id) === String(attId));
     if (msg) {
-      const byMsg = typeof store.findRecord === 'function' ? store.findRecord(adapterId, convId, String(msg)) : null;
+      const byMsg = await findStored(adapterId, convId, String(msg));
       if (byMsg && has(byMsg)) return byMsg;
     }
     const recs = store.readTail(adapterId, convId, { limit: 5000 });
@@ -5992,11 +6006,12 @@ function create(deps = {}) {
    *  type the vendor said; each a line piece through the belt (a peer's name, a title and a mail part's Content-Type are
    *  the peer's words). REACH IS ASKED AGAIN here: the fetch / the join awaited, and the owner's revoke may have landed
    *  inside it (the read route's rule — `stillSees`); a refusal passes through as it is. */
-  function agentAttachmentAnswer(ctx, adapterId, convId, attId, msg, r) {
+  async function agentAttachmentAnswer(ctx, adapterId, convId, attId, msg, r) {
     if (!stillSees(ctx, adapterId, convId)) return ACL.notFound();
     if (!r || !r.ok) return r;
     const { en, rec } = convFor(adapterId, convId);
-    const stored = msg && typeof store.findRecord === 'function' ? store.findRecord(adapterId, convId, String(msg)) : null;
+    const stored = msg ? await findStored(adapterId, convId, String(msg)) : null;
+    if (!stillSees(ctx, adapterId, convId)) return ACL.notFound();   // the reach again, after the lookup's await
     const inStore = !!(stored && Array.isArray(stored.attachments) && stored.attachments.some((a) => a && String(a.id) === String(attId)));
     const carrier = inStore ? stored : shownCarrier(adapterId, convId, attId, msg);   // B-5f20: or the message a vendor read showed
     const seen = carrier ? viewsOf(rec, [carrier]).map(agentCopy)[0] : null;
@@ -6020,7 +6035,7 @@ function create(deps = {}) {
     // cached file of this conversation by an id no message it names carries — both the same not-found as no attachment
     if (agent) {
       // B-5f20: the archive FIRST; a message the saved copy does not hold, once a vendor read SHOWED it here (never body)
-      const carrier = (msg && typeof store.findRecord === 'function' ? store.findRecord(adapterId, convId, String(msg)) : null) || shownCarrier(adapterId, convId, attId, msg);
+      const carrier = (msg ? await findStored(adapterId, convId, String(msg)) : null) || shownCarrier(adapterId, convId, attId, msg);
       if (!carrier) return { ok: false, code: 'not-found', error: NOT_IN_EITHER };
       const part = carrier && Array.isArray(carrier.attachments) ? carrier.attachments.find((a) => a && String(a.id) === String(attId)) : null;
       if (!part || part.role === 'body') return { ok: false, code: 'not-found', error: 'no message in this conversation carries that attachment' };
@@ -6075,7 +6090,7 @@ function create(deps = {}) {
     if (v.act === 'serve') return answer({ ok: true, file: hit.file, meta: hit.meta, cached: true });
     if (v.act === 'refuse') return { ok: false, code: v.code, error: remembered.error, retryAfterSec: remembered.retryAfterSec ? Math.max(1, Math.ceil((remembered.until - t) / 1000)) : undefined, remembered: true };
     if (retry) attRefused.delete(k);
-    const owner = ownerRecordOf(adapterId, convId, attId, msg);
+    const owner = await ownerRecordOf(adapterId, convId, attId, msg);
     const e = adapterFor(rec);
     const c = registry.capsOf(rec.kind);
     // lane channel-rich: a body the adapter still HOLDS from its ingest (zero vendor units) — written, then served
@@ -6097,7 +6112,7 @@ function create(deps = {}) {
       case 'join': return attInflight.get(k);
       case 'fetch': break;
       default:
-        if (v.code === 'not-found') return { ok: false, code: 'not-found', error: msg && !(typeof store.findRecord === 'function' && store.findRecord(adapterId, convId, String(msg))) ? NOT_IN_EITHER : 'no message in this conversation carries that attachment' };
+        if (v.code === 'not-found') return { ok: false, code: 'not-found', error: msg && !(await findStored(adapterId, convId, String(msg))) ? NOT_IN_EITHER : 'no message in this conversation carries that attachment' };
         if (v.code === 'not-supported') return { ok: false, code: 'not-supported', error: `${rec.label || rec.id} can list attachments but not fetch them` };
         if (v.code === 'disabled') return { ok: false, code: 'disabled', account: rec.id, error: `${rec.label || rec.id} is disabled` };   // B-7aef: the account's id — the page's «Enable this account» door
         if (v.code === 'backoff') {
@@ -6178,7 +6193,7 @@ function create(deps = {}) {
       return { ok: true, file: put.file, meta: put.meta, cached: false, evicted: put.evicted.length, source: owner.shown ? 'vendor' : 'archive' };
     })();
     attInflight.set(k, run);
-    try { return answer(await run); } finally { attInflight.delete(k); }
+    try { return await answer(await run); } finally { attInflight.delete(k); }
   }
 
   /** B-5ab4 step 3 part B unit 1 (lane nl-mounts, r6592 A3): a page's records with each attachment's KEPT FILE's finds — `keptState`
@@ -6210,8 +6225,8 @@ function create(deps = {}) {
   // (any message of that thread) is a side hit, served free. Only the owner's route asks: ingest never backfills, an
   // agent's read prints what is stored.
   const factsFlights = new Map();   // `${adapterId}/${convId}` → the ONE thread read in flight
-  function storedOf(adapterId, convId, vid) {
-    const hit = typeof store.findRecord === 'function' ? store.findRecord(adapterId, convId, vid) : null;
+  async function storedOf(adapterId, convId, vid) {
+    const hit = await findStored(adapterId, convId, vid);   // the chain follow (r6748 (4)): the awaiting lookup — a stored message is findable at any depth
     if (hit) return hit;
     return store.readTail(adapterId, convId, { limit: 5000 }).find((r) => String(r.vendorId) === vid) || null;
   }
@@ -6222,7 +6237,7 @@ function create(deps = {}) {
     if (!vid || vid.length > 512 || /[\u0000-\u001f\u007f]/.test(vid)) return { ok: false, code: 'bad-request', error: 'msg is required (a message id of this conversation, at most 512 characters)' };
     const c = registry.capsOf(rec.kind);
     if (!(Array.isArray(c.facts) && c.facts.length)) return { ok: false, code: 'not-supported', error: `${rec.label || rec.id} declares no message facts` };
-    const owner = storedOf(adapterId, convId, vid);
+    const owner = await storedOf(adapterId, convId, vid);
     if (!owner) return { ok: false, code: 'not-found', error: 'no message of this conversation has that id' };
     const fxOf = () => store.readSide(adapterId, convId, { msgs: new Set([vid]) }).filter((x) => x && x.k === 'fx');
     const fx0 = fxOf();
@@ -7608,7 +7623,7 @@ function create(deps = {}) {
     if (!offer.offered) return { ok: false, code: 'react-not-available', error: `reactions cannot be added here (${offer.why})`, why: offer.why };
     if (!(await keyAllowed(rec, e, String(key || '')))) return { ok: false, code: 'bad-emoji', error: 'that emoji is not one this channel allows' };
     const id = String(msg || '');
-    if (!id || !store.findRecord(adapterId, convId, id)) return { ok: false, code: 'not-found', error: 'no such message in this conversation' };
+    if (!id || !(await findStored(adapterId, convId, id))) return { ok: false, code: 'not-found', error: 'no such message in this conversation' };
     if (inBackoff(e)) return backoffRefusal(rec, e);
     if (!affordable(rec, e)) return budgetRefusal(rec, e);
     let r;
@@ -7636,7 +7651,7 @@ function create(deps = {}) {
     if (!offer.offered) return { ok: false, code: 'react-not-available', error: `reactions cannot be removed here (${offer.why})`, why: offer.why };
     if (!Rx.reactionKeyOf(String(key || ''))) return { ok: false, code: 'bad-emoji', error: 'that is not a reaction' };
     const id = String(msg || '');
-    if (!id || !store.findRecord(adapterId, convId, id)) return { ok: false, code: 'not-found', error: 'no such message in this conversation' };
+    if (!id || !(await findStored(adapterId, convId, id))) return { ok: false, code: 'not-found', error: 'no such message in this conversation' };
     if (inBackoff(e)) return backoffRefusal(rec, e);
     if (!affordable(rec, e)) return budgetRefusal(rec, e);
     const ck = `${adapterId}/${convId}`;
@@ -7688,7 +7703,8 @@ function create(deps = {}) {
     if (offer && !offer.offered) return { ok: false, code: 'recall-not-available', why: offer.why, error: `a message cannot be taken back here (${offer.why})` };
     const id = String(msg || '');
     const recalledAt = () => Rev.recalledAtOf(store.readSide(adapterId, convId, { msgs: new Set([id]) }).filter((x) => x && x.k === 'fx'));
-    const v = P.recallVerdict({ record: id ? store.findRecord(adapterId, convId, id) : null, row, recalledAt: id ? recalledAt() : null, now: now() });
+    const recalledRec = id ? await findStored(adapterId, convId, id) : null;   // the chain follow (r6748 (4)): awaited — a message at any depth
+    const v = P.recallVerdict({ record: recalledRec, row, recalledAt: id ? recalledAt() : null, now: now() });
     if (!v.ok) return v;
     if (inBackoff(e)) return backoffRefusal(rec, e);
     if (!affordable(rec, e)) return budgetRefusal(rec, e);
@@ -8620,7 +8636,9 @@ function create(deps = {}) {
   async function messagesAsync(adapterId, convId, { before = null, beforeId = null, limit = 50 } = {}) {
     if (!known(adapterId, convId)) return null;   // messagesAsync's gate — the same as messages' (row B-5ab4 unit 2b cure)
     const rec = adapterRecords().adapters.find((r) => r.id === adapterId) || null;
-    return withView(rec, await pageBefore(adapterId, convId, { before, beforeId, limit }), { convId });
+    const pg = await pageBefore(adapterId, convId, { before, beforeId, limit });
+    if (pg.failed) return { ok: false, code: 'page-unreadable', error: pg.error };   // the chain's follow (r6836 (2)): the route says it by name
+    return withView(rec, pg.records, { convId });
   }
 
   // ── failures SPOKEN and RETRACTED by the same producer (fence 8) ─────────
@@ -8683,6 +8701,7 @@ function create(deps = {}) {
     // its own detail promising a retraction. The standing item is retracted as
     // SUPERSEDED before this one is filed; the first good pass retracts this one.
     if (rec.failureItem) await retractFailure(rec, 'superseded');
+    if (code === 'disk-full') return speakDiskFull(rec, err);   // the chain's follow (r6836 (3)): a full disk is said as a full disk
     const text = `Channel ${rec.label || rec.id}: ${n} consecutive failed passes (${code})`;
     const vendorWords = String((err && err.message) || err || '').slice(0, 600);
     try {
@@ -8697,6 +8716,30 @@ function create(deps = {}) {
       });
       if (item && item.id) await store.adapters.update(() => { rec.failureItem = { id: item.id, text, code, at: now() }; });
     } catch (e) { log.warn(`[channels] ${rec.id}: could not file the failure in the inbox: ${(e && e.message) || e}`); }
+  }
+  /** the chain's follow (主开发 r6836 (3), design D5): A FULL DISK IS SAID AS A FULL DISK — the failure ladder's item for passes that
+   *  could not store what they fetched for want of room: it names THIS COMPUTER's disk (never «vendor error»), says that nothing was
+   *  deleted and that fetching waits, and points at the setting; its words in three languages (the i18n lines). Retracted by the first
+   *  pass that lands, as every failure item (`rec.failureItem`). */
+  async function speakDiskFull(rec, err) {
+    const label = rec.label || rec.id;
+    const HEAD = i18nKey('Channel {label}: this computer\'s disk is full — no message was deleted; fetching waits until there is room');
+    const LINES = [
+      i18nKey('Free space on this computer\'s disk: VibeSpace keeps channel messages in the channels folder of its data folder, and with «Every message» they only grow.'),
+      i18nKey('Or choose «The last 90 days or 5,000 per conversation» under Settings → Channels → Keep channel messages: older messages are then removed, and are not restored.'),
+      i18nKey('Fetching tries again by itself; this item goes away when a pass lands.'),
+    ];
+    const text = HEAD.replace('{label}', label);
+    const sysWords = String((err && err.message) || err || '').slice(0, 300);
+    try {
+      const item = userTodos.add(INBOX_KEY, {
+        origin: 'channels', text,
+        detail: `${LINES.join('\n')}\n\nAdapter: ${label} (${rec.kind})\nThe system said: ${sysWords}`,
+        urgency: 'high', by: 'agent', sessionName: 'Channels',
+        i18n: { text: { key: HEAD, params: { label } }, detail: LINES.map((key) => ({ key })), source: INBOX_SOURCE },
+      });
+      if (item && item.id) await store.adapters.update(() => { rec.failureItem = { id: item.id, text, code: 'disk-full', at: now() }; });
+    } catch (e) { log.warn(`[channels] ${rec.id}: could not file the full disk in the inbox: ${(e && e.message) || e}`); }
   }
   /** lane gmail-quota-share: the vendor refused this account's quota TWICE today, so its polling slowed itself
    *  (src/channel-budget.js) — ONE "For you" item per (account, day), retracted when the ceiling is back at the setting. */
@@ -11004,6 +11047,7 @@ function create(deps = {}) {
     pass: ['paused', 'async', 'the account pass: vendor reads + index writes channels-engine.js:2386; todays own refusals {ok:false,why}; the INNER pass is also reached by kick timers, setOptions, o…'],
     refreshConvCaps: ['refused', 'async', 'vendor e.adapter.convCaps BEFORE index.update, no known gate channels-engine.js:7310: a vendor call while held today'],
     markRead: ['refused', 'async', 'index.update readAt/unread durable channels-engine.js:7427; known false while held ⇒ false today'],
+    messagesAsync: ['refused', 'async', 'row B-5ab4 unit 2b cure (主开发 r6814): the window route’s page — the store’s readTailSettled off the loop (pageBefore) through withView; while paused an empty answer would say «no such conversation» or «nothing» — refused by name'],
     messages: ['refused', 'sync', 'a person’s / an agent’s read: while paused an empty answer would say «no such conversation» or «nothing» — refused by name (readTail through withView channels-engine.js:7457; known false ⇒ null ⇒ rout'],
     noteHandedOver: ['paused', 'async', 'stash-handover.js:506 hook answer ignored, .catch stamps handedOverAt by an index write channels-engine.js:3811, 3820; no-op answer []'],
     retryConvCaps: ['refused', 'async', 'owner Retry → refreshConvCaps vendor ask channels-engine.js:7375, known gate first'],

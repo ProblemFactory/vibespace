@@ -440,7 +440,7 @@ function create(record = {}, deps = {}) {
      *  engine chose the newest record itself (`implicit`); several ⇒ `ambiguous-caller` (nothing proposed). */
     async replyEnvelope(convId, { anchorId, implicit = false } = {}) {
       const st = need();
-      const anchor = anchorId ? findRecord(convId, anchorId) : null;
+      const anchor = anchorId ? await findRecord(convId, anchorId) : null;   // row B-5ab4 chain follow: the engine's awaiting lookup
       const r = RP.replyTarget({ anchor, anchorId, convId, callers: st.callersRaw(convId), implicit: implicit === true });
       if (!r.ok) throw refusal(r);
       // the anchor names its own caller only on an explicit --to; an implicit reply answers the one caller's newest call
@@ -468,7 +468,7 @@ function create(record = {}, deps = {}) {
       // is this same id, so X-In-Reply-To → record.replyTo and reply-to-sent still correlate)
       const replyId = `${c.id}:${hmacHex(st.keyOf(c) || c.id, `reply:${String(idemKey || clock())}`).slice(0, 16)}`;
       let inReplyTo = null;
-      if (envelope && envelope.inReplyTo) { const key = st.keyOf(c); const anchor = findRecord(convId, envelope.inReplyTo); if (key && anchor && anchor.id) inReplyTo = hmacHex(key, anchor.id).slice(0, 16); }
+      if (envelope && envelope.inReplyTo) { const key = st.keyOf(c); const anchor = await findRecord(convId, envelope.inReplyTo); if (key && anchor && anchor.id) inReplyTo = hmacHex(key, anchor.id).slice(0, 16); }
       return deliverTo(convId, c, { text: String(text == null ? '' : text), replyId, inReplyTo, budgetMs });
     },
     /** A composed message (no anchor): `to` = [callerId], `convId` = the path. */

@@ -1040,6 +1040,7 @@ router.get('/api/channels/:adapterId/:convId/messages', async (req, res) => {   
     const before = req.query.before ? Number(req.query.before) : null;
     const beforeId = req.query.beforeId ? String(req.query.beforeId) : null;
     const records = await engine().messagesAsync(req.params.adapterId, req.params.convId, { before, beforeId, limit });
+    if (records && records.ok === false) return bad(res, 503, records.error, { code: records.code });   // the chain's follow (主开发 r6836 (2)): a page that could not be read, by name
     if (!records) return bad(res, 404, 'No such conversation'); // a conversation the engine does not know (an agent group's log is read by its OWN route, folded)
     // B-5ab4 unit 1: each attachment with its kept file's finds (the tile's «no longer served»), read off the loop
     const withKept = typeof engine().keptStates === 'function' ? await engine().keptStates(req.params.adapterId, req.params.convId, records) : records;
@@ -1069,7 +1070,7 @@ function readerAnswer(res, r) {
   // r5: `refresh-queue-full` (the request set's cap) is a 429 with its wait; `account-changed` (the account rebuilt / removed while the refresh waited) a 409 like `disabled`; `stopped` (the engine stopping) a 503
   // R3: a vendor's own rate limit on an attachment is a 429 with its wait too (the thumbnail retries after it)
   // B-fbac: an attachment of a RECALLED message is gone, by name (410)
-  const status = code === 'not-found' ? 404 : code === 'recalled' ? 410 : code === 'rate-limited' || code === 'refresh-queue-full' || code === 'vendor-budget' || code === 'refresh-floor' || code === 'backoff' ? 429 : code === 'not-supported' ? 501 : code === 'too-large' ? 413 : code === 'bad-request' ? 400 : code === 'disabled' || code === 'account-changed' || code === 'kept-name-stands' ? 409 : code === 'stopped' || code === 'older-not-saved' || code === 'store-error' || code === 'disk-low' ? 503 : 502;   // B-574d (r5834 (4)): a page this computer could not save — never a vendor's 502; B-5ab4 unit 1: nor a kept file this computer could not keep (store-error, disk-low: 503), nor a name of another (409)
+  const status = code === 'not-found' ? 404 : code === 'recalled' ? 410 : code === 'rate-limited' || code === 'refresh-queue-full' || code === 'vendor-budget' || code === 'refresh-floor' || code === 'backoff' ? 429 : code === 'not-supported' ? 501 : code === 'too-large' ? 413 : code === 'bad-request' ? 400 : code === 'disabled' || code === 'account-changed' || code === 'kept-name-stands' ? 409 : code === 'stopped' || code === 'older-not-saved' || code === 'store-error' || code === 'disk-low' || code === 'page-unreadable' || code === 'disk-full' ? 503 : 502;   // B-574d (r5834 (4)): a page this computer could not save — never a vendor's 502; B-5ab4 unit 1: nor a kept file this computer could not keep (store-error, disk-low: 503), nor a name of another (409)
   if (r && r.retryAfterSec) res.setHeader('Retry-After', String(r.retryAfterSec));
   return res.status(status).json({ ...(r && typeof r === 'object' ? r : {}), error: (r && r.error) || 'refused', code });
 }

@@ -222,6 +222,7 @@ const LEFT_ALONE = [
   ['not', 'a still-tab code of the keeper\'s digest field `paint` (the idle-paint watch: a page that did not answer its wake) — the live view words it in its own line (src/lib/browser-display-words.js paintLineOf); no route answers it, no list hold', ['thaw-unread']],
   // r7308 (the short-read law, lane card-door-in-chat): a usage walk's own drop word
   ['not', 'a usage walk dropped because a shard\'s tail could not be read whole on the cold ledger — the walk\'s own result word (src/usage-history.js scan `dropped`, beside cursors-reloaded), walked again at the next scan; no route answers it, no list hold', ['tail-unread']],
+  ['own', 'row B-5ab4\'s chain follow (主开发 r6836 (2)): a page of a conversation\'s message log that could not be read (an error, a short read, a log rewritten under both reads) — the window\'s own sentence words it once («Older messages could not be read just now — scroll up again to try once more», src/lib/channel-words.js) and marks no start; no list is held (the next scroll reads again)', ['page-unreadable']],
 ];
 const LEFT = new Map(LEFT_ALONE.flatMap(([kind, why, codes]) => codes.map((c) => [c, { kind, why }])));
 function endingsOf(sources, pattern) {

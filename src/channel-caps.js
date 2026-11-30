@@ -1228,6 +1228,7 @@ function errorCodeText(code, { t = defaultT } = {}) {
     case 'forbidden': return t('forbidden');
     case 'transport': return t('transport failure');
     case 'vendor-error': return t('vendor error');
+    case 'disk-full': return t('this computer\'s disk is full');   // the chain's follow (主开发 r6836 (3)): never «vendor error»
     case 'too-large': return t('too large');
     case 'send-not-available': return t('sending not available');
     case 'not-supported': return t('not supported');

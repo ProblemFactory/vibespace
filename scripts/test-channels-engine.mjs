@@ -3248,7 +3248,10 @@ console.log('\n⑭ the server belt under /older: one flight, the floor, the reme
     const b = B.boundary('flat');
     const [x1, x2] = await Promise.all([B.post('flat', b), B.post('flat', b)]);
     B.world.delayMs = 0;
-    ok(x1.status === 502 && x1.json.ok === false && x1.json.code === 'vendor-error' && gateOf(x2.json.ok) && x2.json.refused === 'older-floor' && gateOf(Array.isArray(x2.json.records)) && B.world.older === calls0 + 1, `⑥ a flight that failed: the asker gets the error, the joiner (whose local page is still short) the floor's refusal — no second call (${B.world.older - calls0})`, JSON.stringify({ x1: x1.json, x2: { ok: x2.json.ok, refused: x2.json.refused, recs: Array.isArray(x2.json.records) ? x2.json.records.length : x2.json.records }, calls: B.world.older - calls0 }));
+    // row B-5ab4's chain follow (lane lg-providers' fact at 2b's cure): loadOlder reads its local page OFF THE LOOP before its verdict
+    // files the flight, so of the two posts sent at once the one whose page read answers first is the asker — judged by ROLE
+    const asker = [x1, x2].find((x) => x.status === 502), joiner = [x1, x2].find((x) => x !== asker);
+    ok(!!asker && !!joiner && asker.json.ok === false && asker.json.code === 'vendor-error' && gateOf(joiner.json.ok) && joiner.json.refused === 'older-floor' && gateOf(Array.isArray(joiner.json.records)) && B.world.older === calls0 + 1, `⑥ a flight that failed: the asker gets the error, the joiner (whose local page is still short) the floor's refusal — no second call (${B.world.older - calls0})`, JSON.stringify({ x1: x1.json, x2: { ok: x2.json.ok, refused: x2.json.refused, recs: Array.isArray(x2.json.records) ? x2.json.records.length : x2.json.records }, calls: B.world.older - calls0 }));
     B.tick(2000); const x3 = await B.post('flat', b);
     ok(x3.json.source === 'vendor' && x3.json.exhausted === true && B.world.older === calls0 + 2, '⑥ …nothing was remembered: the next ask past the floor reaches the vendor'); }
   // ⑥b B-574d (主开发 r5834 (4)): a page that CAME but could not be SAVED (the store's refused write: a read, a sync, a rename) is named as
@@ -3267,11 +3270,28 @@ console.log('\n⑭ the server belt under /older: one flight, the floor, the reme
     const u = await unsaved(T); T.close();
     ok(u.asked === 1, '⑥b PLANT: the store\'s prepend of the page was asked (its gate)', JSON.stringify(u));
     ok(u.status === 503 && u.ok === false && u.code === 'older-not-saved' && verdictOf(u.kept), `⑥b a page that came but could not be saved: 503 «older-not-saved» (${u.status} ${u.code}), nothing kept — never a vendor's error`, JSON.stringify(u)); }
-  { const NOSAVE = "          try { w = typeof store.prependRecordsAsync === 'function' ? await store.prependRecordsAsync(adapterId, convId, r.records || []) : store.prependRecords(adapterId, convId, r.records || []); } catch (err) { throw Object.assign(new Error(`the older messages came from the platform but could not be saved here (${(err && err.code) || (err && err.message) || err}) — nothing was kept`), { olderNotSaved: true }); }";
+  { const NOSAVE = "          try { w = typeof store.prependRecordsAsync === 'function' ? await store.prependRecordsAsync(adapterId, convId, r.records || []) : store.prependRecords(adapterId, convId, r.records || []); if (w && w.abandoned) throw Object.assign(new Error('the log was rewritten while the page was written'), { code: 'EABANDONED' }); } catch (err) { throw Object.assign(new Error(`the older messages came from the platform but could not be saved here (${(err && err.code) || (err && err.message) || err}) — nothing was kept`), { olderNotSaved: true }); }";
     const U = await belt('belt-unsaved-red', { engineEdits: [[NOSAVE, "          w = typeof store.prependRecordsAsync === 'function' ? await store.prependRecordsAsync(adapterId, convId, r.records || []) : store.prependRecords(adapterId, convId, r.records || []);"]] });
     const ur = await unsaved(U);
     ok(gateOf(U.setup) && ur.asked === 1 && ur.code === 'vendor-error' && ur.status === 502, 'RED CONTROL (the release: the refused write taken for the vendor\'s) — 502 «vendor-error»: ⑥b would redden', JSON.stringify(ur));
     U.close(); }
+  // ⑥c row B-5ab4 chain follow (主开发 r6748 (1)): AN ABANDONED PREPEND (the log rewritten between two windows of the page's write — the
+  // webhook clear's rewrite) answers «older-not-saved», and the page is never recorded as landed (it was never stored)
+  const abandoned = async (BB) => {
+    BB.tick(2000);
+    const real = BB.eng.store.prependRecordsAsync; let asked = 0;
+    BB.eng.store.prependRecordsAsync = async () => { asked++; return { appended: 0, duplicates: 0, widened: [], abandoned: true }; };
+    const n0 = BB.localCount('deep'), b = BB.boundary('deep');
+    let x; try { x = await BB.post('deep', b); } finally { BB.eng.store.prependRecordsAsync = real; }
+    return { asked, status: x.status, code: x.json.code, ok: x.json.ok, kept: BB.localCount('deep') === n0 };
+  };
+  { const T = await belt('belt-abandoned'); const a = await abandoned(T); T.close();
+    ok(a.asked === 1 && a.status === 503 && a.ok === false && a.code === 'older-not-saved' && a.kept, `⑥c an ABANDONED prepend (the log rewritten meanwhile): 503 «older-not-saved» (${a.status} ${a.code}), nothing kept, never recorded as landed`, JSON.stringify(a)); }
+  { const ABN = "if (w && w.abandoned) throw Object.assign(new Error('the log was rewritten while the page was written'), { code: 'EABANDONED' }); ";
+    const U2 = await belt('belt-abandoned-red', { engineEdits: [[ABN, '']] });
+    const ar = await abandoned(U2);
+    ok(U2.setup && ar.asked === 1 && ar.ok === true, 'RED CONTROL: an engine that takes an abandoned prepend for a landed page answers ok (the vendor\'s page fetched, never stored) — ⑥c would redden', JSON.stringify(ar));
+    U2.close(); }
   // ⑦ RULE 9 STAYS THE OUTER CAP: the budget is judged after the belt — a joined / remembered answer costs no unit
   { const view = B.eng.accountView ? null : null; const cardBefore = (B.eng.status?.() || {}); ok(true, `⑦ (the budget leg is test-channels-aggregate ⑦: rule 9 after rule 19 — a remembered answer is metered nothing: ${B.world.older} vendor calls in all, every one a page or the dawn)`); void view; void cardBefore; }
   B.close();
