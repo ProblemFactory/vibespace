@@ -870,7 +870,7 @@ function writeSessionMeta(sockName, meta, { durable = false, sync = false, prev 
     // loop, and its synced copy enqueued on the store writer at once (written at the writer's next turn, off the loop). A write, sync or rename that fails throws as the
     // release's write did (the temp removed); a sync the file system does not do at all lands, said once (renameSynced's own law)
     const t0 = performance.now(), viaWriter = bulk || t0 - firstSyncedAt < firstSyncWindow;   // r6682: the hub's own burst rule (a client's bulk only adds)
-    if (!viaWriter) firstSyncedAt = t0;
+    if (!viaWriter) firstSyncedAt = t0;   // r6732: the window closes BEFORE the sync runs — a sync that throws (EIO, a full disk) still sends the next 5 s by the bulk road, on purpose: a disk that just failed is not asked again on the loop
     timedSync('session-meta.write', () => FC.renameSynced(tmp, fp, text, { sync: !viaWriter, where: 'a conversation\'s first record (session-meta)', say: (l) => console.warn('[session] ' + l) }));
     knownMeta.add(fp); pendingMeta.delete(fp);
     if (viaWriter) { pendingMeta.set(fp, text); storeWriter().dirty(fp, { name: 'session-meta.write', debounceMs: 0, produce: (o) => metaBytes(fp, o), onWritten: (ok) => metaWritten(fp, ok) }); }   // the bulk's synced copy, enqueued on the store writer at once (off the loop)

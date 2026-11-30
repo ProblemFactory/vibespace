@@ -19,6 +19,15 @@
 //   S6 five first records in ONE turn: one sync on the loop, four synced copies handed to the store writer (RED: d31541c4d's rule)
 //   S7 five 15 ms apart inside the window: one sync. S8 a single start after a quiet time: synced at its moment (RED: all made bulk)
 //   S4's second red: the bulk without its hand-off (never handed: unsynced for ever)
+//   S9 (主开发 r6732) a first record whose sync THROWS closes the window too: the next first record inside it takes the bulk road (a disk
+//      that just failed is not asked again on the loop)
+//   S10 the window's declaration stands at create()'s head, before every statement that can reach the writer (writeSessionMeta is
+//      create()'s own: a declaration further down is in its dead zone — 119f66bb4 threw at every create(); every other leg calls after
+//      create() returned, so only this pin reads a move). REDS: the declaration moved beside writeSessionMeta; a call planted before it;
+//      the constant moved below create()
+//   S11 THE CALLERS CENSUS, parsed: every call of writeSessionMeta in server.js and src/ — exactly two hand the bulk word (the resume's
+//      create with both words, the boot's readopt), and none hands an options object the census cannot read. REDS: a third bulk caller
+//      planted, an options variable planted, the resume's create without its resume word
 // Run: node scripts/test-session-meta-synced.mjs
 import './scratch.mjs';
 import fs from 'node:fs';
@@ -165,6 +174,86 @@ console.log('S8 a single start after a quiet time — synced at its moment');
   const s8x = await burst(M8, 's8x', { n: 1, win: 100 }); await sleep(150);
   const pdx = placeDir(s8x.dir); try { s8x.s.writeSessionMeta('vs-sms-s8x-late', RECORD()); } finally { pdx.restore(); }
   redIf((PLANTS.get('S8') || 0) > 0, `the copy's rule ran ${PLANTS.get('S8') || 0} time(s)`, s8x.syncs === 0 && pdx.asked.length === 0, 'S8 RED CONTROL (everything made bulk): a person\'s single start is never synced at its moment', { first: s8x.syncs, late: pdx.asked.length });
+}
+
+// ── 主开发 r6732: the window's three follow-ups ─────────────────────────────────────────────────────────────────────────────────────────
+console.log('S9 a first record whose sync throws closes the window too');
+{
+  const d = dirOf('s9'), s = mk(REAL, d, 5000), dir = path.join(d, 'session-meta'), FA = path.join(dir, 'vs-sms-s9-a.json'), FB = path.join(dir, 'vs-sms-s9-b.json');
+  const said = [], warn = console.warn; console.warn = (...a) => { said.push(a.map(String).join(' ')); };
+  const pa = placeSync(FA, 'EIO'); let threw = null;
+  try { try { s.writeSessionMeta('vs-sms-s9-a', RECORD()); } catch (e) { threw = (e && e.code) || String(e); } } finally { pa.restore(); console.warn = warn; }
+  const pb = placeDir(dir); try { s.writeSessionMeta('vs-sms-s9-b', RECORD()); } finally { pb.restore(); }
+  const handed = !!SW().pending(FB); let name = null; try { name = JSON.parse(bytes(FB)).name; } catch { name = null; }
+  ok(threw === 'EIO' && pa.asked.length === 1 && pb.asked.length === 0 && handed && name === 'A conversation',
+    `S9 A SYNC THAT THROWS CLOSES THE WINDOW (on purpose): the first record's sync refused (${threw}), the next one inside the window takes the bulk road — no sync on the loop (${pb.asked.length}), on disk at its moment (${name ? 'whole' : 'missing'}), its synced copy handed (${handed})`, { threw, first: pa.asked.length, next: pb.asked.length, handed });
+}
+
+/** S10's verdict over a text of session-stdout.js: FIRST_SYNC_WINDOW_MS declared above `function create(`, and in create()'s body nothing
+ *  but comments and lazy refs (`const x = mk(param);` — src/server/lazy.js: a getter, it reaches nothing) before the window's `let` */
+const windowFirst = (code) => {
+  const c = code.indexOf('\nfunction create({'), k = code.indexOf('\nconst FIRST_SYNC_WINDOW_MS = ');
+  if (c < 0) return { ok: false, why: 'no create() found' };
+  if (k < 0 || k > c) return { ok: false, why: 'FIRST_SYNC_WINDOW_MS is not declared above create()' };
+  const before = [];
+  for (const l of code.slice(code.indexOf('\n', code.indexOf('}) {', c)) + 1).split('\n')) {
+    if (/^\s*let firstSyncWindow = /.test(l)) return before.length ? { ok: false, why: 'before the window: ' + before.join(' | ') } : { ok: true, why: 'the window is create()\'s first statement after its lazy refs' };
+    if (/^\s*(\/\/.*)?$/.test(l) || /^\s*const \w+ = mk\(\w+\);/.test(l)) continue;
+    before.push(l.trim().slice(0, 60));
+    if (before.length > 2) return { ok: false, why: 'before the window: ' + before.join(' | ') + ' …' };
+  }
+  return { ok: false, why: 'no window declared in create()' };
+};
+console.log('S10 the window is declared before anything in create() that can reach the writer');
+{
+  const code = srcOf(SSP), tip = windowFirst(code);
+  ok(tip.ok, `S10 THE WINDOW AT create()'s HEAD: ${tip.why}`, tip);
+  const DECL = code.split('\n').find((l) => /^\s*let firstSyncWindow = /.test(l)) + '\n';
+  const moved = anchored(anchored(code, DECL, '', 'S10 the declaration'), '\nfunction writeSessionMeta(', '\n' + DECL.trim() + '\nfunction writeSessionMeta(', 'S10 beside the writer');
+  const callFirst = anchored(code, '  const hosts = mk(getHosts);\n', '  const hosts = mk(getHosts);\n  sweepAtStart();\n', 'S10 a call before it');
+  const kLine = code.split('\n').find((l) => l.startsWith('const FIRST_SYNC_WINDOW_MS = ')) + '\n';
+  const constBelow = anchored(anchored(code, kLine, '', 'S10 the constant'), '\nmodule.exports = { create };', '\n' + kLine + 'module.exports = { create };', 'S10 the constant below');
+  const reds = { moved: windowFirst(moved), callFirst: windowFirst(callFirst), constBelow: windowFirst(constBelow) };
+  ok(!reds.moved.ok && !reds.callFirst.ok && !reds.constBelow.ok, `S10 RED CONTROLS (planted texts): the declaration beside writeSessionMeta (119f66bb4's place) — ${reds.moved.why}; a call before it — ${reds.callFirst.why}; the constant below create() — ${reds.constBelow.why}`, reds);
+}
+
+/** S11: every call of writeSessionMeta in the hub's code, PARSED (acorn): its file, line and options argument */
+const acorn = require('acorn');
+const walkN = (n, fn) => { if (!n || typeof n.type !== 'string') return; fn(n); for (const k in n) { if (k === 'loc') continue; const v = n[k]; if (Array.isArray(v)) { for (const x of v) if (x && typeof x.type === 'string') walkN(x, fn); } else if (v && typeof v.type === 'string') walkN(v, fn); } };
+const parseOpts = (sourceType) => ({ ecmaVersion: 'latest', sourceType, allowHashBang: true, locations: true, allowReturnOutsideFunction: sourceType === 'script', allowAwaitOutsideFunction: true });
+function metaCalls(files) {
+  const calls = [], bad = [];
+  for (const [f, text] of files) {
+    if (!text.includes('writeSessionMeta')) continue;
+    let ast = null;
+    try { ast = acorn.parse(text, parseOpts('script')); } catch { try { ast = acorn.parse(text, parseOpts('module')); } catch (e) { bad.push(`${f}: ${e.message}`); continue; } }
+    walkN(ast, (n) => {
+      if (n.type !== 'CallExpression') return;
+      const c = n.callee;
+      if (!((c.type === 'Identifier' && c.name === 'writeSessionMeta') || (c.type === 'MemberExpression' && !c.computed && c.property.name === 'writeSessionMeta'))) return;
+      const o = n.arguments[2], keys = o && o.type === 'ObjectExpression' ? o.properties.map((p) => (p.type === 'SpreadElement' ? '...' : p.key && (p.key.name || p.key.value))) : null;
+      calls.push({ f, line: n.loc.start.line, bulk: !!keys && keys.includes('bulk'), opaque: !!o && (keys === null || keys.includes('...')), text: o ? text.slice(o.start, o.end) : '' });
+    });
+  }
+  return { calls, bad };
+}
+const callerVerdict = ({ calls, bad }) => {
+  const bulk = calls.filter((c) => c.bulk), opaque = calls.filter((c) => c.opaque);
+  const resume = bulk.filter((c) => c.f === 'src/ws-create.js' && c.text === '{ bulk: !!(data.resume && data.bulk === true) }').length;
+  const readopt = bulk.filter((c) => c.f === 'src/server/boot-restore.js' && c.text === '{ bulk: true }').length;
+  return { ok: bad.length === 0 && calls.length > bulk.length && bulk.length === 2 && resume === 1 && readopt === 1 && opaque.length === 0, calls: calls.length, bulk: bulk.map((c) => `${c.f}:${c.line} ${c.text}`), opaque: opaque.map((c) => `${c.f}:${c.line} ${c.text}`), bad };
+};
+console.log('S11 the callers census: who hands the bulk word');
+{
+  const rels = ['server.js', ...fs.readdirSync(path.join(REPO, 'src'), { recursive: true }).map((f) => 'src/' + String(f).split(path.sep).join('/')).filter((f) => /\.(c|m)?js$/.test(f) && fs.statSync(path.join(REPO, f)).isFile())];
+  const files = rels.map((f) => [f, srcOf(f)]);
+  const tip = callerVerdict(metaCalls(files));
+  ok(tip.ok, `S11 THE CALLERS CENSUS (parsed, ${rels.length} files): ${tip.calls} calls of writeSessionMeta; exactly two hand the bulk word — ${tip.bulk.join(' · ')}; none hands an options object the census cannot read (${tip.opaque.length})`, tip);
+  const plant = (f, edit) => files.map(([g, text]) => [g, g === f ? edit(text) : text]);
+  const third = callerVerdict(metaCalls(plant('src/server/conversation-ops.js', (t) => t + '\nfunction plantedStart(sock, rec) { return writeSessionMeta(sock, rec, { bulk: true }); }\n')));
+  const optVar = callerVerdict(metaCalls(plant('src/server/conversation-ops.js', (t) => t + '\nfunction plantedForward(sock, rec, o) { return deps.writeSessionMeta(sock, rec, o); }\n')));
+  const noResume = callerVerdict(metaCalls(plant('src/ws-create.js', (t) => anchored(t, '{ bulk: !!(data.resume && data.bulk === true) }', '{ bulk: !!(data.bulk === true) }', 'S11 the resume word'))));
+  ok(!third.ok && third.bulk.length === 3 && !optVar.ok && optVar.opaque.length === 1 && !noResume.ok, `S11 RED CONTROLS (planted texts): a third caller handing bulk (${third.bulk.length} bulk callers), a forwarded options variable (${optVar.opaque.length} unread), the resume's create without its resume word (${noResume.ok ? 'missed' : 'caught'})`, { third: third.bulk, optVar: optVar.opaque });
 }
 
 report();
