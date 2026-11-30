@@ -26,11 +26,13 @@
 //      is refused `nothing-to-remind`.
 // Heavy: chrome + a worktree server; free ports, per-pid scratch paths only.
 import fs from 'node:fs';
+import http from 'node:http';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { spawn, execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { scratch, scratchHome, freePort, ONBOARDED_SOURCE, vncEnv, deadPort, CHROME_STORE, CHROME_QUIET } from './scratch.mjs';
+import { waitPageTarget } from './cdp-page-target.mjs';   // THE ONE PAGE-TARGET WAITER: a miss always waits, the browser's exit ends the wait at once
 const DEAD_CDP = await deadPort(); // the fake's cdp-url: a port the kernel just released, never a fixed one (§81)
 const VNC_ENV = await vncEnv(); // per-run singleton-Desktop display + port for every server this suite boots (never the machine-global :7/5901 — test-architecture §57)
 const require = createRequire(import.meta.url);
@@ -89,7 +91,7 @@ if (a === 'close' && b === '--all') { const s = read(); if (s && alive(s.pid)) {
 if (a === 'set' && b === 'viewport') { out({ success: true, data: {} }); process.exit(0); } // lane S4: the live view sizes the page to its pane (\`set viewport W H\`) — the fake answers it; its frames keep their size (the view letterboxes, as before)
 out({ success: false, error: 'fake agent-browser: unknown verb ' + process.argv.slice(2).join(' ') }); process.exit(1);
 `, { mode: 0o755 });
-const PORT = await freePort(), CDP = await freePort();
+const PORT = await freePort();   // the DevTools port is picked right before each launch (formChrome below), never seconds ahead
 execFileSync('git', ['-C', repo, 'worktree', 'add', '--detach', wt, 'HEAD'], { stdio: 'ignore' }); worktrees.add(wt);
 for (const f of ['src', 'public', 'server.js', 'package.json']) { execFileSync('rm', ['-rf', path.join(wt, f)]); execFileSync('cp', ['-r', path.join(repo, f), path.join(wt, f)]); }
 fs.symlinkSync(path.join(repo, 'node_modules'), path.join(wt, 'node_modules'));
@@ -128,13 +130,42 @@ r = await j('POST', '/api/browser/nudge', { sessionId });
 ok(r.status === 409 && r.json.code === 'nothing-to-remind', 'before the agent has used anything, the nudge is refused `nothing-to-remind` (a click never queues an empty sentence)');
 
 // ── chrome ──
-const chromeLog = [];
-const chrome = spawn(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${CDP}`, '--no-first-run', '--disable-gpu', '--no-sandbox', '--disable-dev-shm-usage', `--user-data-dir=${path.join(ROOT, 'chrome')}`, '--window-size=1280,900', 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
-procs.add(chrome);
-chrome.stderr.on('data', (d) => { if (chromeLog.length < 40) chromeLog.push(d.toString()); });
-let target = null;
-for (let i = 0; i < 120 && !target; i++) { try { target = (await (await fetch(`http://127.0.0.1:${CDP}/json`)).json()).find((t) => t.type === 'page'); } catch { } if (!target) await sleep(250); }
-if (!ok(!!target, 'chrome exposed a CDP page target', chromeLog.join('').slice(0, 800))) done();
+// r6288 (2.369.426's hosted proof 46332870630, heavy 1/7, load ~6): «chrome exposed a CDP page target» was RED on the first try and
+// green on the retry. The old wait (120 polls 250 ms apart) ran out with no page, and its red line said only the FIRST 800 characters
+// of the browser's stderr (the runner's routine bus lines), never its last words; nothing read whether the browser had ended, and
+// its DevTools port was picked at the top, seconds before the launch, and left unbound meanwhile.
+// THE LAUNCH IS RE-FORMED, BOUNDED, before the scene is called unformed: at most LAUNCHES launches, each on a DevTools port picked
+// right before it and with a profile of its own. Each waits through THE ONE waiter handed the child (scripts/cdp-page-target.mjs),
+// and a launch that lists no page is ended by its handle. A scene that still did not form says each launch's LAST words in its red
+// line: its exit (or that it still lived), what the endpoint answered, and the tail of its stderr.
+const LAUNCHES = 2;
+let launchSeq = 0;
+const lastWordsOf = (launches) => launches.map((l) => `launch ${l.launch} (port ${l.port}${l.held ? ', held by this suite' : ''}): ${l.lives ? 'it still lived, ended by its handle' : `it ended (code ${l.exit}, signal ${l.signal})`}; the endpoint: ${l.seen || 'nothing said'}; its last words: ${l.last.length ? l.last.map((x) => x.slice(0, 160)).join(' ⏎ ') : '(none)'}`).join(' ‖ ');
+/** → { child, target, launches } (`launches` = the record of every launch that listed no page). `hold`: THE PLANT of the control
+ *  below — the first launch's DevTools port is taken first by a listener of this suite (it answers 404), so that launch lists no page. */
+const formChrome = async ({ hold = false, firstPolls = 80 } = {}) => {
+  const launches = [];
+  for (let n = 1; n <= LAUNCHES; n++) {
+    const port = await freePort();
+    let held = null;
+    if (hold && n === 1) { held = http.createServer((q, r2) => { r2.writeHead(404); r2.end(); }); await new Promise((res) => held.listen(port, '127.0.0.1', res)); }
+    let tail = '';
+    const child = spawn(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${port}`, '--no-first-run', '--disable-gpu', '--no-sandbox', '--disable-dev-shm-usage', `--user-data-dir=${path.join(ROOT, 'chrome-' + (++launchSeq))}`, '--window-size=1280,900', 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
+    procs.add(child);
+    child.stderr.on('data', (d) => { tail = (tail + d).slice(-4000); });
+    const found = await waitPageTarget(port, { polls: n === 1 ? firstPolls : 80, everyMs: 250, child });
+    if (held) held.close();
+    if (found) return { child, target: found, launches };
+    const lives = (child.exitCode === null || child.exitCode === undefined) && !child.signalCode;
+    launches.push({ launch: n, port, held: !!held, exit: child.exitCode, signal: child.signalCode, lives, seen: waitPageTarget.lastSeen, last: tail.split('\n').map((x) => x.trim()).filter(Boolean).slice(-6) });
+    if (lives) { try { child.kill('SIGKILL'); } catch { } }
+  }
+  return { child: null, target: null, launches };
+};
+const formed = await formChrome();
+const chrome = formed.child, target = formed.target;
+if (target && formed.launches.length) console.log(`  · the first launch listed no page and was re-formed — ${lastWordsOf(formed.launches)}`);
+if (!ok(!!target, 'chrome exposed a CDP page target', lastWordsOf(formed.launches))) { console.error(`    [every launch, whole] ${JSON.stringify(formed.launches)}`); done(); }
 const cdp = new WebSocket(target.webSocketDebuggerUrl, { maxPayload: 64 * 1024 * 1024 });
 await new Promise((r2) => cdp.on('open', r2));
 let seq = 0; const pend = new Map();
@@ -218,6 +249,12 @@ if (r.status === 409 && r.json.code === 'profile_changed') r = await agent('POST
 ok(r.status === 200 && r.json.kind === 'ephemeral' && r.json.handle === null && /^\(ephemeral\) /.test(r.json.profile?.label || ''), 'with no attachment the agent\'s command resolves to its own MANAGED ephemeral browser (kind ephemeral, the `(ephemeral) <session>` record)', JSON.stringify(r).slice(0, 400));
 ok(await until(async () => { const c = await chipState(); return c && !c.amber && /no profile \(temporary browser\)/.test(c.text); }, 10000, 200), 'the chip names the conversation\'s own browser in plain words — "no profile (temporary browser)", neutral (nothing pinned, nothing else used; lane S2: never "ephemeral")');
 
+// THE RE-FORM, PLACED AT WILL (r6288): a first launch whose DevTools port this suite holds (the plant: a listener answering 404) lists
+// no page; the launch is re-formed on a fresh port and its page comes. The first launch's record says its exit or life, what the
+// endpoint answered and its last words — the words a red line of an unformed scene carries.
+const rf = await formChrome({ hold: true, firstPolls: 12 });
+ok(!!rf.target && rf.launches.length === 1 && rf.launches[0].launch === 1 && rf.launches[0].held === true && !!rf.launches[0].seen && Array.isArray(rf.launches[0].last), 'THE RE-FORM, placed at will: a first launch on a DevTools port this suite holds lists no page; the launch is re-formed on a fresh port and its page comes, and the first launch\'s record says its exit or life, what the endpoint answered and its last words', lastWordsOf(rf.launches) || 'no launch was recorded');
+try { if (rf.child) rf.child.kill('SIGKILL'); } catch { }
 try { cdp.close(); } catch { }
 try { chrome.kill('SIGKILL'); } catch { }
 try { wsMain.close(); } catch { }
