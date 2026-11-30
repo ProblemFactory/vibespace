@@ -1588,7 +1588,7 @@ await (async () => {
       wss: { clients: new Set([client]) }, WS_OPEN: 1, broadcastToSession() { }, serverNotice: (k, t, o) => notices.push({ k, t, o }), serverSetting: () => undefined, getAccounts: () => am,
       getHosts: () => ({ device: async () => ({ poolOrders: async () => { }, ackPoolOrdersLog() { } }) }),
       getUsageHistory: () => ({ _cost: () => 0, ingestRemoteEvents() { } }), recordUsageAttribution() { }, adapterRegistry: { get: () => ClaudeCodeAdapter },
-      getAutoResume: () => ({ armIfEnabled() { }, noteFireOutcome() { }, noteRecovered() { }, noteNoPoolTarget() { }, statusFor: () => null, enabledFor: () => false, fireNow: (sid) => { fires.push(sid); return false; }, armedIds: () => [] }),
+      getAutoResume: () => ({ armIfEnabled() { }, noteFireOutcome() { }, noteRecovered() { }, noteNoPoolTarget() { }, statusFor: () => null, enabledFor: () => false, armStamp: () => 1, fireNow: (sid) => { fires.push(sid); return false; }, armedIds: () => [] }),
       getQuotaProbe: () => null, getSessionMetaStore: () => null,
     });
     eng.usageEstimator.burnFor = () => ({});
@@ -2022,7 +2022,7 @@ await (async () => {
       wss: { clients: new Set([{ readyState: 1, send: (x) => sent.push(JSON.parse(x)) }]) }, WS_OPEN: 1, broadcastToSession() { }, serverNotice: (k, t, o) => notices.push({ k, t, o }), serverSetting: () => undefined, getAccounts: () => am,
       getHosts: () => ({ device: async () => ({ poolOrders: async () => { }, ackPoolOrdersLog() { } }) }),
       getUsageHistory: () => ({ _cost: () => 0, ingestRemoteEvents() { } }), recordUsageAttribution() { }, adapterRegistry: { get: () => ClaudeCodeAdapter },
-      getAutoResume: () => ({ armIfEnabled() { }, noteFireOutcome() { }, noteRecovered() { }, noteNoPoolTarget() { }, statusFor: () => null, enabledFor: () => false, fireNow: (sid) => { fires.push(sid); return false; }, armedIds: () => [] }),
+      getAutoResume: () => ({ armIfEnabled() { }, noteFireOutcome() { }, noteRecovered() { }, noteNoPoolTarget() { }, statusFor: () => null, enabledFor: () => false, armStamp: () => 1, fireNow: (sid) => { fires.push(sid); return false; }, armedIds: () => [] }),
       getQuotaProbe: () => null, getSessionMetaStore: () => null,
     });
     eng.usageEstimator.burnFor = () => ({});
@@ -2217,7 +2217,7 @@ await (async () => {
       wss: { clients: new Set(client ? [{ readyState: 1, send: (p) => { try { const m = JSON.parse(p); if (m.type === 'pool-auto-switched') asked.push(...(m.affected || []).map((x) => x.serverId)); } catch { } } }] : []) }, WS_OPEN: 1, broadcastToSession() { }, serverNotice: (k, t, o) => notices.push({ k, t, o }), serverSetting: () => undefined, getAccounts: () => am,
       getHosts: () => ({ device: async () => ({ poolOrders: async () => { }, ackPoolOrdersLog() { } }) }),
       getUsageHistory: () => ({ _cost: () => 0, ingestRemoteEvents() { } }), recordUsageAttribution() { }, adapterRegistry: { get: () => ClaudeCodeAdapter },
-      getAutoResume: () => ({ armIfEnabled() { }, noteFireOutcome() { }, noteRecovered() { }, noteNoPoolTarget() { }, statusFor: () => null, enabledFor: () => false, fireNow: (sid) => { fires.push(sid); return false; }, armedIds: () => [] }),
+      getAutoResume: () => ({ armIfEnabled() { }, noteFireOutcome() { }, noteRecovered() { }, noteNoPoolTarget() { }, statusFor: () => null, enabledFor: () => false, armStamp: () => 1, fireNow: (sid) => { fires.push(sid); return false; }, armedIds: () => [] }),
       getQuotaProbe: () => null,
       getSessionMetaStore: () => ({ readSessionMeta: (k) => metas.get(k) || {}, writeSessionMeta: (k, v) => metas.set(k, v) }),
     });

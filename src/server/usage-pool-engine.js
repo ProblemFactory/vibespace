@@ -880,7 +880,12 @@ function offerWalk(member) {
     try { const f = fireIdentityFor(s); on = f && f.key ? String(f.key) : null; } catch { on = null; }
     if (on !== member) continue;
     const q = _offerQueue.find((x) => x.id === id);
-    if (q) { Object.assign(q, { kind: 'offer', rows, member, why: null, cause: null }); continue; }   // still queued: it takes the newest reading (a queued wake or move becomes this offer: its words, its lane test)
+    if (q) {   // still queued: it takes the newest reading (a queued wake or move becomes this offer: its words, its lane test)
+      // r6466 (e): an entry queued for ANOTHER account (a move's target, a wake's member) whose conversation lands HERE now becomes this
+      // reading's offer SAID — the old target is named, never lost in silence (at its turn it could only have been dropped: it lands here)
+      if (q.member !== member) console.log(`[auto-resume] ${id}: its queued ${q.kind === 'move' ? 'move onto' : q.kind === 'wake' ? 'continue on' : 'offer of'} ${nameOf(q.member)} became the offer of ${nameOf(member)}'s reading — it lands on ${nameOf(member)} now`);
+      Object.assign(q, { kind: 'offer', rows, member, why: null, cause: null }); delete q.stamp; continue;   // the round's should: an offer holds no wait stamp
+    }
     _offerQueue.push({ id, member, rows });
     n++;
   }
@@ -888,7 +893,7 @@ function offerWalk(member) {
   offerNext();
 }
 // B-9a24 U2b (主开发 r6397): THE ONE QUEUE carries every continue nobody typed that a «quota came back» road asks at once — the offers
-// (U2a), the member wake's second half (U2b-1) — in the release's own order of those fires; one at a time, paced; each asked inside the
+// (U2a), the member wake's second half (U2b-1), the pool pass's hot fires after a move (U2b-2) — in the release's own order of those fires; one at a time, paced; each asked inside the
 // offer's mark, so its pre-fire gate is the OFFERED branch (judged on what is filed: no pool pass, no probe, no re-arm, no ladder). An
 // entry holds the WAIT it was queued for (auto-resume armStamp): a person's press spends that wait and a person's message ends it, so
 // at its turn it is dropped and never starts a second continue. Nothing waits on disk: a restart drops the queue (each wait's own timed
@@ -907,7 +912,7 @@ function paceContinue(id, member, kind, why, cause) {
   _offerQueue.push({ id, kind, member: String(member), why, cause, stamp });
   return true;
 }
-// r6397 (c): a queued wake is JUDGED AT ITS TURN — its wait not the one it was queued for (a person pressed or wrote, or it was armed
+// r6397 (c): a queued wake or move is JUDGED AT ITS TURN — its wait not the one it was queued for (a person pressed or wrote, or it was armed
 // again), the conversation moved to another account, or streaming ⇒ dropped, said in the journal, nothing started. r6466 (a): and a
 // continue of it ALREADY IN FLIGHT (a person's press, its gate still running) ⇒ dropped WITH that line, never consumed in silence: if
 // that press's gate then refuses, the journal says where the wake's continue went (its wait and its timed continue stand)
@@ -916,7 +921,8 @@ function askQueued(q, s) {
   if (!ar || typeof ar.fireNow !== 'function') return null;
   let stamp = null; try { stamp = typeof ar.armStamp === 'function' ? ar.armStamp(q.id) : null; } catch { stamp = null; }
   let on = null; try { const f = fireIdentityFor(s); on = f && f.key ? String(f.key) : null; } catch { on = null; }
-  const drop = stamp == null || stamp !== q.stamp ? 'its wait is not the one it was queued for' : s._isStreaming ? 'it is running a turn' : s._arFiring ? 'a continue of it is already in flight — if that one is refused, its wait and its timed continue stand' : on !== q.member ? 'it lands on another account now' : null;
+  const pa = s._accountId ? accounts.get(s._accountId) : null, cold = !!(pa && pa.type === 'pooled' && !(pa.hot && capsOf(pa.backend).hotSwitch === 'verified'));   // U2b-2 (the round's should): the wake's own cold test, again at the turn
+  const drop = stamp == null || stamp !== q.stamp ? 'its wait is not the one it was queued for' : s._isStreaming ? 'it is running a turn' : s._arFiring ? 'a continue of it is already in flight — if that one is refused, its wait and its timed continue stand' : on !== q.member ? 'it lands on another account now' : cold ? 'its pool is cold now — it restarts instead' : null;
   if (drop) { console.log(`[auto-resume] ${q.id}: its queued continue was dropped at its turn (${drop})`); return null; }
   return { fired: !!ar.fireNow(q.id, q.why, { cause: q.cause }) };
 }
@@ -931,7 +937,7 @@ function offerNext() {
   // verdict on what is filed only for what is left — asked by the edge just before it fires (r5798: never walked to a gate that would refuse it)
   if (s) {
     _offerGates.add(q.id);
-    try { r = q.kind === 'wake' ? askQueued(q, s) : getAutoResume()?.noteLanesOffered?.(q.id, q.rows, { member: q.member, hotPct: OFFER_HOT, onFiled: () => gateOnFiled(s) }); } catch { r = null; } finally { _offerGates.delete(q.id); }
+    try { r = q.kind === 'wake' || q.kind === 'move' ? askQueued(q, s) : getAutoResume()?.noteLanesOffered?.(q.id, q.rows, { member: q.member, hotPct: OFFER_HOT, onFiled: () => gateOnFiled(s) }); } catch { r = null; } finally { _offerGates.delete(q.id); }
   }
   const asked = { id: q.id, fired: !!(r && r.fired) };   // U2b: what the entry asked NOW answered (the wake reports its first entry by it)
   const done = () => { _offerBusy = false; setImmediate(offerNext); };   // r6332 (1): a turn of the loop between entries (the gate's own rule, gateTurn)
@@ -10710,7 +10716,8 @@ function maybePoolAutoSwitchForPool(poolId, { force = false, now: nowIn = null, 
         // restarts the conversation through the client instead.
         // …never for a REMOVED member's eviction (2026-09-28): a removal starts no turn, on
         // this path exactly as through memberRemoved — the arm's own timer re-decides it
-        if (a.hot && ds.reason !== 'not-a-member') { try { getAutoResume()?.fireNow?.(sid, `账号池已切换到 ${toName}`); } catch { } }
+        // B-9a24 U2b-2 (主开发 r6397): through the ONE queue, in this pass's own order, paced — the first asked at once (offerNext idle)
+        if (a.hot && ds.reason !== 'not-a-member') { try { if (paceContinue(sid, ds.to, 'move', `账号池已切换到 ${toName}`, null)) offerNext(); } catch { } }
         if (!a.hot) {
           sendColdRestart(poolId, [{ serverId: sid, backend: s2.backend || 'claude', backendSessionId: s2.claudeSessionId || s2.backendSessionId || null, cwd: s2.cwd || null, name: s2.name || null, host: s2.host || null, to: ds.to }], now);
         }
@@ -10870,7 +10877,7 @@ function maybePoolAutoSwitchForPool(poolId, { force = false, now: nowIn = null, 
     // default-link sessions on a HOT switch: same c1206711 rule as the
     // per-session pass — an ARMED (limit-blocked, idle) session must be
     // nudged, a re-point alone never moves it.
-    if (hot) for (const t of affected) { try { getAutoResume()?.fireNow?.(t.serverId, `账号池已切换到 ${d.toName || d.to}`); } catch { } }
+    if (hot) for (const t of affected) { try { if (paceContinue(t.serverId, d.to, 'move', `账号池已切换到 ${d.toName || d.to}`, null)) offerNext(); } catch { } }   // B-9a24 U2b-2: the pool default's moved conversations, one at a time
   } catch (e) { console.warn('[pool] auto-switch check failed:', e.message); }
 }
 // Alias-tolerant model compare (server twin of the client's _modelMismatch):

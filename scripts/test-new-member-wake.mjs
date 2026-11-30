@@ -1043,8 +1043,9 @@ console.log('\n§8 half ② fires only the conversations nothing could move (r2)
     // NEGATIVE CONTROL: ONLY the cold clause removed — one mechanism, one control
     const mut = mutantEngine([
       ["      const cold = !!(pa && pa.type === 'pooled' && !(pa.hot && capsOf(pa.backend).hotSwitch === 'verified'));", "      const cold = false; // MUTANT: no cold gate"],
+      [" : cold ? 'its pool is cold now — it restarts instead' : null;", " : null; // PRE-FIX: no cold test at the queue's turn (B-9a24 U2b-2)"],
     ]);
-    ok('control setup: the no-cold-gate copy applied its replacement', mut.hits === 1, JSON.stringify(mut));
+    ok('control setup: the no-cold-gate copy applied its replacements (the wake\'s and the queue\'s turn)', mut.hits === 2, JSON.stringify(mut));
     const w2 = await walled({ hot: false }, mut.mod);
     const r2 = w2.eng.onMemberReadingFresh(w2.NEW, 'manual refresh (cli-panel)');
     await landed(w2, r2.fired, 'the no-cold-gate copy');
@@ -1150,8 +1151,9 @@ console.log('\n§8 half ② fires only the conversations nothing could move (r2)
     const mutC = mutantEngine([
       ["      const cold = !!(pa && pa.type === 'pooled' && !(pa.hot && capsOf(pa.backend).hotSwitch === 'verified'));",
         "      const cold = !!(pa && pa.type === 'pooled' && !pa.hot); // PRE-FIX: the RAW flag"],
+      [" : cold ? 'its pool is cold now — it restarts instead' : null;", " : null; // PRE-FIX: no cold test at the queue's turn (B-9a24 U2b-2)"],
     ]);
-    ok('control setup: the raw-flag copy applied its replacement', mutC.hits === 1, JSON.stringify(mutC));
+    ok('control setup: the raw-flag copy applied its replacements (the wake\'s and the queue\'s turn)', mutC.hits === 2, JSON.stringify(mutC));
     const w2 = await codexWalled(mutC.mod);
     const r2 = await w2.wake('manual refresh (cli-panel)');
     ok('NEGATIVE CONTROL (raw flag): the same world DELIVERS a continue into a codex CLI that cannot re-read credentials, while the pool was restarting that very conversation',
@@ -1251,7 +1253,8 @@ console.log('\n§8 half ② fires only the conversations nothing could move (r2)
       C({ kind: 'now', armReason: 'account usable again', label: 'X' }) === '账号池已切换到 X，已自动继续这个任务。');
     ok('…and the engine really writes both halves of that pair (drift pin: the near-arm reason and a kind:\'now\' switch fire)',
       /armIfEnabled\?\.\(id, session, Date\.now\(\) \+ 45000, 'account usable again'\)/.test(engSrc0)
-      && /if \(a\.hot( && ds\.reason !== 'not-a-member')?\) \{ try \{ getAutoResume\(\)\?\.fireNow\?\.\(sid, `账号池已切换到 \$\{toName\}`\)/.test(engSrc0)); // 2026-09-28: a REMOVED member's eviction never fires the continue (it starts no turn)
+      && /if \(a\.hot( && ds\.reason !== 'not-a-member')?\) \{ try \{ if \(paceContinue\(sid, ds\.to, 'move', `账号池已切换到 \$\{toName\}`, null\)\) offerNext\(\); \} catch \{ \} \}/.test(engSrc0)
+      && /return \{ fired: !!ar\.fireNow\(q\.id, q\.why, \{ cause: q\.cause \}\) \};/.test(engSrc0)); // 2026-09-28: a REMOVED member's eviction never fires the continue (it starts no turn); B-9a24 U2b-2: the switch's continue queued, then fired as kind 'now' with its words
     ok('the account that came back BY ITSELF (timed path) still reads as a recovery',
       C({ kind: 'timed', armReason: 'account usable again', label: 'X' }) === '账号 X 已恢复可用，已自动继续这个任务。');
     ok('the WAKE names the member that became usable', C({ kind: 'now', armReason: 'usage limit', label: 'X', cause: 'member-usable' }) === '账号 X 已恢复可用，已自动继续这个任务。');
