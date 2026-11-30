@@ -207,6 +207,7 @@ const PURE = new Set(['src/read-stood-whole.js' /* r7522 (lane card-door-in-chat
   'src/claude-entry-label.js', // 主开发 r4483: the entry label's PURE rule (the vendor's naming rule, the stored value read) — imports nothing; the Claude adapter (so the device bundle) and the Settings words read it, and it holds no word of a person's
   'src/entry-measure.js', // 主开发 r4483: the entry pair's PURE verdict — imports only the PURE ckpt-switch.js and claude-entry-label.js; the probe and the release road's script read it, nothing on a device
   'src/rewind-kept.js', // row B-437e, the files tier (lane lg-rewind): the kept copy's PURE decisions (bounds, kinds, read-back, sweep, put-back plan) — imports nothing
+  'src/attachment-auto.js', // row B-5ab4 part B unit 2 (lane bl-vault): a channel message's files fetched by themselves — the size's steps, a file's verdict, the byte bound, the finds, the queue's overflow — imports nothing
   'src/cli-caps.js', // lane pool-oat-measure (q-035): oatInFile(version, fixture) — a measured CLI version gates a long-lived token in a pool member's creds file
   'src/upload-progress.js', // B-bf17 (lane bl-scratch, 主开发 r8013 / r8019): an upload's line — samples in, the percent, speed, time left, stall and files out; the chat window, the file explorer and test-upload-progress share it — imports nothing
   // lane dc-browser-backends: every browser backend file (and the folder's registration list) is PURE — the folder is
