@@ -14,7 +14,8 @@
   "8a664e614-20261129011341h-box (test-cli-env-background only: the FIRST test machine's heavy read, lane bl-tests-a, B-7e49, 主开发 r4415 (a) — not a runner time; the next refresh replaces it)",
   "cf5c57728-20261129174030h-box (test-browser-tabs-thaw only: the FIRST test machine's heavy read, lane bl-tests-a, B-7e49, 主开发 r4415 (a) — not a runner time; the next refresh replaces it)",
   "a4136f1cb-20261129184131h-box (test-cli-config-status-late only: the FIRST test machine's heavy read, lane bl-tests-a, B-7e49, 主开发 r4415 (a) — not a runner time; the next refresh replaces it)",
-  "c899a2641-20261128091351h-box (test-notify-retry-stalls only: the FIRST test machine's heavy read, lane bl-chat-b, B-7e49, 主开发 r4415 (a) — not a runner time; the next refresh replaces it)"
+  "c899a2641-20261128091351h-box (test-notify-retry-stalls only: the FIRST test machine's heavy read, lane bl-chat-b, B-7e49, 主开发 r4415 (a) — not a runner time; the next refresh replaces it)",
+  "ac4675f2d-20261130080018h-box (test-mount-store-writes-refused only: the FIRST test machine's heavy read, lane bl-tests-a, B-7e49, 主开发 r4415 (a) — not a runner time; the next refresh replaces it)"
  ],
  "ms": {
   "test-account-reset-door-controls": 11601,
@@ -287,6 +288,7 @@
   "test-mobile-gaps": 151342,
   "test-mobile-select": 42525,
   "test-mount-starting": 22374,
+  "test-mount-store-writes-refused": 8234,
   "test-mounts-dialog-extract": 25837,
   "test-mux": 461,
   "test-new-session-dialog": 115005,

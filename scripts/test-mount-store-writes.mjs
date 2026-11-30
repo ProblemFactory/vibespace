@@ -54,6 +54,8 @@
 //      L  plugins.json's loud migration write THROWS a failed sync (run again at the next start); RED: the release's body
 //      K  the relay's sealing: a plugin's quiet save is on disk when it returns (the clear value gone from the file); RED: deferred
 // Run: node scripts/test-mount-store-writes.mjs
+//   W2, W4 and W5 (three acts whose landing the real writer refuses: each waits its retry) moved VERBATIM to the heavy twin
+//      scripts/test-mount-store-writes-refused.mjs (B-7e49, lane bl-tests-a, 主开发 r6109); §T pins that the twin holds them.
 import './scratch.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -162,33 +164,6 @@ try {
     ok(!!red && red.atReturn === false && red.later === true, `W1 RED CONTROL ${R.base}: the act's save without \`now\` is NOT on disk at its return (owed to the writer's next turn), it lands later`, red || why);
   }
 
-  console.log('W2 mounts.json: a person\'s act whose landing FAILS throws not-durable; a save no person pressed never throws');
-  {
-    const scene = async (M) => {
-      const w = mountsWorld(M, RW);
-      w.m.add(s3(1));
-      const old = bytes(w.file), s0 = SAID.length;
-      STAND.failOn('mounts.json', true);
-      let threw = null, sweepThrew = null;
-      try {
-        try { w.m.add(s3(2)); } catch (e) { threw = e; }
-        try { w.m._state.mounts[0].desired = 'mounted'; w.m._save(); } catch (e) { sweepThrew = e; }   // the watchdog's road: a save no person pressed
-      } finally { STAND.failOn('mounts.json', false); }
-      const kept = bytes(w.file) === old, said = SAID.slice(s0).some((l) => l.includes('mounts.write not written'));
-      const lands = await landed(w.file), doc = bytes(w.file) || '';
-      return { threw: threw ? { code: threw.code, sentence: threw.message === NOT_DURABLE } : null, sweepThrew: sweepThrew ? sweepThrew.code || sweepThrew.message : null, kept, said, later: lands && doc.includes('made-up-bucket-2') && doc.includes('"desired": "mounted"') };
-    };
-    const t = await scene(require(path.join(REPO, MO)));
-    ok(!!t.threw && t.threw.code === 'not-durable' && t.threw.sentence && !t.sweepThrew && t.kept && t.said && t.later === true,
-      'W2 mounts.json: the refused landing of a person\'s act throws not-durable with law F\'s one sentence, the old file stands, the writer said it, a save no person pressed under the same refusal throws nothing, and both land once the storage answers', t);
-    let r1 = null, y1 = null;
-    try { r1 = await scene(copyOf(MO, [["    if (miss) throw Object.assign(new Error('Saved, but not on disk yet — the storage has not written it (it is slow or failing). It stays in memory and is written when the storage can; a restart before then loses it.'), { code: 'not-durable', status: 503, why: `${why}: ${miss.why || 'the write failed'}` });", "    if (miss) { }"]], 'w2-no-throw')); } catch (e) { y1 = e.message; }
-    ok(!!r1 && r1.threw === null, 'W2 RED CONTROL (the throw taken out): the person\'s act answers as if saved while nothing is on disk', r1 || y1);
-    let r2 = null, y2 = null;
-    try { r2 = await scene(copyOf(MO, [["    if (!now) return true;\n", ""]], 'w2-every-save-waits')); } catch (e) { y2 = e.message; }
-    ok(!!r2 && !!r2.sweepThrew, 'W2 RED CONTROL (the `now` gate taken out): the sweep\'s save waits on the storage and throws into its road', r2 || y2);
-  }
-
   console.log('W3 mounts.json and machine-mounts.json keep 0600 through the writer');
   for (const [rel, base, mk, act, edit] of [[MO, 'mounts.json', (M) => mountsWorld(M, RW), (w) => w.m.add(s3(1)), ["    W.dirty(this._file, { name: 'mounts.write', mode: 0o600, produce: () => {", "    W.dirty(this._file, { name: 'mounts.write', produce: () => {"]],
     [MM, 'machine-mounts.json', (M) => machineWorld(M, RW, (d) => [pull(1, d), pull(2, d)]), (w) => w.m.unmount('mm-made1', { now: true }), ["      W.dirty(this._file, { name: 'machine-mounts.write', mode: 0o600, produce: () => {", "      W.dirty(this._file, { name: 'machine-mounts.write', produce: () => {"]]]) {
@@ -200,48 +175,6 @@ try {
     ok(red !== null && (red & 0o077) !== 0, `W3 RED CONTROL ${base}: the writer asked without the mode leaves the file readable by others`, { mode: red !== null ? red.toString(8) : why });
   }
 
-  console.log('W4 a FAILED landing, then an UNCHANGED state: the owed write is still written once the storage answers');
-  {
-    const scene = async (M) => {
-      const w = mountsWorld(M, RW);
-      w.m.add(s3(1));
-      STAND.failOn('mounts.json', true);
-      let threw = null; try { w.m.add(s3(2)); } catch (e) { threw = e && e.code; } finally { STAND.failOn('mounts.json', false); }
-      w.m._save();   // nothing changed since the failed landing: asks nothing
-      const lands = await landed(w.file), doc = bytes(w.file) || '';
-      return { threw, lands, written: doc.includes('made-up-bucket-2') };
-    };
-    const t = await scene(require(path.join(REPO, MO)));
-    ok(t.threw === 'not-durable' && t.lands === true && t.written === true, 'W4 mounts.json: the person\'s act whose landing failed, followed by an unchanged state (its save asks nothing), is still WRITTEN once the storage answers (the writer keeps it owed)', t);
-    let red = null, why = null;
-    try { red = await scene(copyOf(MO, [["      const j = JSON.stringify(this._state, null, 2); this._asked = j; return j;\n", "      const j = JSON.stringify(this._state, null, 2); if (j === this._asked) return null; this._asked = j; return j;\n"]], 'w4-null-when-handed')); } catch (e) { why = e.message; }
-    ok(!!red && red.written === false, 'W4 RED CONTROL (a producer that answers «nothing to write» for bytes it already handed): the failed change is never written', red || why);
-  }
-
-  console.log('W5 a person\'s DISCONNECT is done first; its record lands after; a failed landing answers detached + notOnDisk');
-  {
-    const GM = { id: 'mnt-gm1', name: 'made-up mail', type: 'gmail', origin: 'manual', mode: 'rw', customPath: null, expiresAt: null, desired: 'mounted', createdAt: 1, email: 'made-up@example.test' };
-    const scene = async (M) => {
-      const d = dirOf('disconnect'), file = path.join(d, 'mounts.json');
-      fs.writeFileSync(file, JSON.stringify({ mounts: [GM], shares: [] }, null, 2));
-      const m = new M.MountManager({ dataDir: d, broadcast: () => { }, storeWriter: RW });
-      const stops = []; m.gmail.stop = (id) => { stops.push(id); };   // its row's own unmount: the sync worker stopped (in-process)
-      STAND.failOn('mounts.json', true);
-      let ok1 = null, threw = null;
-      try { ok1 = await m.unmount(GM.id, { press: true }); } catch (e) { threw = (e && e.code) || String(e); } finally { STAND.failOn('mounts.json', false); }
-      const disk0 = JSON.parse(bytes(file) || '{}'), nd = !!(m.unmountNotOnDisk && m.unmountNotOnDisk(GM.id));
-      const lands = await landed(file), disk1 = JSON.parse(bytes(file) || '{}');
-      const desiredOf = (j) => ((j.mounts || []).find((x) => x.id === GM.id) || {}).desired || null;
-      return { ok: ok1, threw, detached: stops.includes(GM.id), memory: m._state.mounts.find((x) => x.id === GM.id).desired, notOnDisk: nd, diskAtAnswer: desiredOf(disk0), lands, diskLater: desiredOf(disk1) };
-    };
-    const t = await scene(require(path.join(REPO, MO)));
-    const route = srcOf('src/server/mounts-plugins-wiring.js').includes("res.json({ success: ok, ...(mounts.unmountNotOnDisk?.(req.params.id) ? { notOnDisk: true } : {}) });");
-    ok(t.ok === true && !t.threw && t.detached && t.memory === 'unmounted' && t.notOnDisk && t.diskAtAnswer === 'mounted' && t.lands === true && t.diskLater === 'unmounted' && route,
-      'W5 a Disconnect whose landing fails: DETACHED first, answered with notOnDisk (the route says it — the page\'s sayNotOnDisk), the old record still on disk at the answer, the new one landed once the storage answers', { ...t, route });
-    let red = null, why = null;
-    try { red = await scene(copyOf(MO, [["      this._save();   // B-574d (r4827): the Disconnect's record rides the writer — the act is DONE first; a person's press lands it after its detach (unmount)", "      this._save({ now: true, why: 'a Disconnect' });"], ["    road = road.then((ok) => { if (this._save({ now: true, why: 'a Disconnect', quiet: true }) === false) (this._unmountNotOnDisk = this._unmountNotOnDisk || new Set()).add(id); return ok; });\n", ""]], 'w5-landing-first')); } catch (e) { why = e.message; }   // stale-pins: kept — the release-shaped text, compiled back in as the red control
-    ok(!!red && (red.threw === 'not-durable' || !red.detached), 'W5 RED CONTROL (the landing asked before the detach, as at dd2e53e79): the press throws «not on disk» while the mount was never detached', red || why);
-  }
   console.log('W6 r5036: a machine\'s REMOVAL by a person — one synchronous landing a removal, none for a machine with no forward (nothing owed)');
   {
     const w = portsWorld(require(path.join(REPO, PF)), RW, [fwd(1), fwd(2), fwd(3, { hostId: 'host-made1' })]);
@@ -583,6 +516,25 @@ console.log('K the relay\'s sealing: a plugin\'s quiet save is on disk when it r
   try { red = seal(copyOf(PL, [[R.tip, "      { const bytes = JSON.stringify(this._state, null, 2); setImmediate(() => require('./fd-close.js').renameSynced(this._file + '.tmp', this._file, bytes, { mode: 0o600, where: 'plugins.json' })); }\n    } catch (e) { if (loud) throw e; console.warn(`[plugins] plugins.json not written (${(e && e.code) || 'error'}) — the old file stands on disk`); }"]], 'k-deferred')); } catch (e) { why = e.message; }
   ok(!!red && !(red.atReturn && !red.atReturn.clear && red.atReturn.sealed), 'K RED CONTROL (the save deferred a turn): at the return the file does not hold the sealed record yet', red ? red.atReturn : why);
   await tick(20);   // the red's deferred writes land in their own folder before the run ends
+}
+
+// ── §T THE TWIN HOLDS W2, W4 AND W5 (B-7e49, lane bl-tests-a, 主开发 r6109: a leg cannot fall between the two files) ──────
+// W2, W4 and W5 (three acts on mounts.json whose landing the real writer refuses) moved VERBATIM to the heavy twin
+// scripts/test-mount-store-writes-refused.mjs: each waits for the REAL writer's retry after the refusal (store-pace's 1 s floor, a
+// module constant), 8.1 of this file's 10.5 s in the profile 1c0186721. This file runs none of them (each line below is here once: in this list).
+console.log('§T the heavy twin holds W2, W4 and W5');
+{
+  const twinRel = 'scripts/test-mount-store-writes-refused.mjs';
+  const twin = fs.existsSync(path.join(REPO, twinRel)) ? fs.readFileSync(path.join(REPO, twinRel), 'utf8') : '';
+  const here = fs.readFileSync(fileURLToPath(import.meta.url), 'utf8');
+  const MOVED = ["'w2-every-save-waits'", "'W2 RED CONTROL (the throw taken out)", "ok(!!red && red.written === false, 'W4 RED CONTROL", "ok(!!red && (red.threw === 'not-durable' || !red.detached), 'W5 RED CONTROL"];
+  const holds = (t) => MOVED.every((h) => t.split(h).length === 2);
+  ok(holds(twin) && MOVED.every((h) => here.split(h).length === 2), '§T the heavy twin holds W2, W4 and W5 — W2\'s two RED CONTROLS, W4\'s RED CONTROL, W5\'s RED CONTROL — and this file runs none of them',
+    MOVED.map((h) => `${twin.split(h).length - 1} in the twin, ${here.split(h).length - 1} here: ${h.slice(0, 50)}`).join(' | '));
+  ok(/\{ name: 'test-mount-store-writes-refused', tier: 'heavy',/.test(srcOf('scripts/ci.mjs')), '§T the twin is a HEAVY row of the tier');
+  const planted = twin.replace(MOVED[2], '');   // RED CONTROL, judged on its witness (r5135 law 1): the plant is in force only if it took the line out
+  if (planted === twin) ok(false, '§T RED CONTROL: its plant took W4\'s RED CONTROL out of the twin', 'the plant was not in force — the twin holds no such line; nothing judged');
+  else ok(!holds(planted), 'RED CONTROL — a twin without W4\'s RED CONTROL is no longer the moved W4: §T goes red');
 }
 
 for (const x of MADE) { try { clearInterval(x._sweep); clearInterval(x._watch); } catch { /* none */ } }
