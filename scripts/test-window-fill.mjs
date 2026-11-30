@@ -63,7 +63,8 @@ const QUIET = { log() { }, warn() { }, error() { } };
 // THE PERSON's PRESS — judged at the person's door (write-origin ownerPageWhy: no bearer, the strict page verdict — ⑥ reads it
 // over the real routes); the engine takes that door's word, `byPress: true` (r6256 (1): no press is minted — test-spend-paths §2b)
 const PAGE = { headers: { 'sec-fetch-site': 'same-origin' } };
-const press = (e, h, row) => e.typeRow(h, row, { byPress: true });
+// r6462: every post names the fill its panel showed — the one open on the window (or, once none is, the rig's first purpose)
+const press = (e, h, row) => e.typeRow(h, row, { byPress: true, fill: (e.openOn(h) || {}).purpose || 'wf-abcdef01' });
 const flush = async (n = 12) => { for (let i = 0; i < n; i++) await new Promise((r) => setImmediate(r)); };
 /** wait for a judged fact (a ceiling names a miss — never a sleep standing in for the fact) */
 const until = async (pred, ms = 8000) => { const end = Date.now() + ms; while (Date.now() < end) { if (pred()) return true; await new Promise((r) => setTimeout(r, 10)); } return !!pred(); };
@@ -210,7 +211,7 @@ function rig(EM = FE, { locked = false, lockedState = false, stateName = null, t
     ...over,
   };
   const todos = { add: (key, item) => { places.todos.push({ key, item }); return { id: 'u1' }; }, get: (id) => (places.resolved.includes(id) ? { status: 'done' } : { status: 'open' }), setStatus: (id) => places.resolved.push(id), onStatus: (fn) => { places.listeners.push(fn); return () => { }; } };
-  const e = EM.create({ windows, vault: st.vault, logins: { recordOf: BL.recordOf }, totp: st.totp, todos, keyOf: (sid) => `sess-key-${sid}`, sessionLive: live ? (sid) => live.has(sid) : null, announce: (sid, text) => places.announce.push({ sid, text }), broadcast: (m) => places.broadcast.push(m), log: { log: (l) => places.log.push(String(l)), warn: (l) => places.log.push(String(l)) }, now: () => 1765200000000, rand: () => 'abcdef01', sweepMs: 0 });
+  const e = EM.create({ windows, vault: st.vault, logins: { recordOf: BL.recordOf }, totp: st.totp, todos, keyOf: (sid) => `sess-key-${sid}`, sessionLive: live ? (sid) => live.has(sid) : null, announce: (sid, text) => places.announce.push({ sid, text }), broadcast: (m) => places.broadcast.push(m), log: { log: (l) => places.log.push(String(l)), warn: (l) => places.log.push(String(l)) }, now: () => 1765200000000, rand: (() => { let n = 0; return () => (0xabcdef01 + n++).toString(16); })(), sweepMs: 0 });
   return { e, places };
 }
 const f1 = { sessionId: 's1', browserKey: 'bk-1', conversationKey: 'conv-1' };
@@ -269,12 +270,12 @@ console.log('④ ONE TYPING A PRESS, THE PRESS VERDICT, THE LOCKED VAULT, THE RE
   const np = [await P.e.typeRow('da-one', 'r1', {}), await P.e.typeRow('da-one', 'r1', { byPress: false }), await P.e.typeRow('da-one', 'r1', { byPress: 'yes' }), P.e.edit('da-one', { op: 'remove', row: 'r1' }, {}), await P.e.personEnd('da-one', 'done', { byPress: 1 })];
   ok(np.every((x) => !x.ok && x.code === 'not_pressed') && P.places.typed.length === 0 && !!P.e.openOn('da-one') && P.e.state('da-one').rows.length === 1,
     'r6256 (1): a type, an edit or a Done the person\'s door did not judge a press (no word, false, a truthy non-true) is refused not_pressed — nothing typed, nothing changed', np.map((x) => x.code));
-  const ep = P.e.edit('da-one', { op: 'remove', row: 'r1' }, { byPress: true });
+  const ep = P.e.edit('da-one', { op: 'remove', row: 'r1' }, { byPress: true, fill: 'wf-abcdef01' });
   ok(ep.ok && ep.view.rows.length === 0, 'the person\'s own press edits the rows', ep.view);
   const NOPRESS = mutFE("    if (!byTheirPress(how)) return { ok: false, code: 'not_pressed', why: NOT_PRESSED };   // r6256 (1): the door's verdict, its word\n", '', '④ the press verdict cut');
   const NP = rig(NOPRESS);
   NP.e.ask(f1, { handle: 'da-one', rows: [`${LOGIN}/secret`] });
-  await NP.e.typeRow('da-one', 'r1', {});
+  await NP.e.typeRow('da-one', 'r1', { fill: 'wf-abcdef01' });
   ok(NP.places.typed.length === 1, 'RED CONTROL: without the verdict a request that is no press types the row', NP.places.typed.length);
   // r6256 (7): TWO PRESSES AT ONCE — one typing; the other is fill_busy
   const typed2 = [], g2 = held();
@@ -390,12 +391,32 @@ console.log('④ ONE TYPING A PRESS, THE PRESS VERDICT, THE LOCKED VAULT, THE RE
   ok(w1.ok && w1.how === 'withdrawn' && !w2.ok && w2.code === 'window_paused' && !!W.e.openOn('da-one'), 'the agent may withdraw BEFORE the first press; after it the span is the person\'s — only their Done or their closing ends it', { w1, w2 });
   // r6326 (4): TWO Dones at once (two devices) — both answered as done, the second «already»; a later one too (RED: a copy that
   // answers no fill as fill_done — the device reads «Could not end the fill» for a fill that ended)
-  const twoDone = async (EM) => { const X = rig(EM); X.e.ask(f1, { handle: 'da-one', rows: [`${LOGIN}/account`] }); await press(X.e, 'da-one', 'r1'); const [a, b] = await Promise.all([X.e.personEnd('da-one', 'done', { byPress: true }), X.e.personEnd('da-one', 'done', { byPress: true })]); const c = await X.e.personEnd('da-one', 'closed', { byPress: true }); return { a, b, c, announced: X.places.announce.length }; };
+  const twoDone = async (EM) => { const X = rig(EM); X.e.ask(f1, { handle: 'da-one', rows: [`${LOGIN}/account`] }); await press(X.e, 'da-one', 'r1'); const by = { byPress: true, fill: 'wf-abcdef01' }; const [a, b] = await Promise.all([X.e.personEnd('da-one', 'done', by), X.e.personEnd('da-one', 'done', by)]); const c = await X.e.personEnd('da-one', 'closed', by); return { a, b, c, announced: X.places.announce.length }; };
   const td = await twoDone(FE);
   ok(td.a.ok && td.a.how === 'done' && td.a.typed === 1 && td.b.ok && td.b.already === true && td.b.how === 'done' && td.b.typed === 1 && td.c.ok && td.c.already === true && td.announced === 1, 'r6326 (4): two Dones at once — the fill ends ONCE (one sentence); the second Done, and a later Close, are answered as that end (already)', td);
   const ONEDONE = mutFE("    if (!openOn(h)) {\n", '    if (false) {\n', '④ the second Done not answered');
   const tdr = await twoDone(ONEDONE);
   ok(!tdr.b.ok && tdr.b.code === 'fill_done', 'RED CONTROL: without it the second device is told fill_done for a fill that ended', tdr.b);
+  // r6462: A PRESS TYPES A ROW OF THE FILL THE PERSON WAS SHOWN, OR NOTHING — the panel read fill A; the agent withdrew it and asked B
+  // on the same window; the person's press names A's r1: refused fill_changed before the lock, any read or any row — nothing typed;
+  // an add and a Done named for A are refused the same way and B stands; a post naming no fill is refused, never guessed. RED: a
+  // copy without the press's check types B's r1
+  const swap = async (EM) => {
+    const X = rig(EM);
+    X.e.ask(f1, { handle: 'da-one', rows: ['secret:lic/value'] });
+    const wA = await X.e.withdraw('wf-abcdef01', 's1');
+    const B = X.e.ask(f1, { handle: 'da-one', rows: [`${LOGIN}/secret`] });
+    const p = await X.e.typeRow('da-one', 'r1', { byPress: true, fill: 'wf-abcdef01' });
+    const add = X.e.edit('da-one', { op: 'add', plain: { label: 'Tenant', value: 'acme' } }, { byPress: true, fill: 'wf-abcdef01' });
+    const d = await X.e.personEnd('da-one', 'done', { byPress: true, fill: 'wf-abcdef01' });
+    const bare = await X.e.typeRow('da-one', 'r1', { byPress: true });
+    return { withdrew: wA.ok, b: B.purpose, press: p.code, add: add.code, done: d.code, bare: bare.code, typed: X.places.typed.length, reads: X.places.reads.length, open: (X.e.openOn('da-one') || {}).purpose, rowsB: X.e.state('da-one') && X.e.state('da-one').rows.length };
+  };
+  const sw = await swap(FE);
+  ok(sw.withdrew && sw.b === 'wf-abcdef02' && sw.press === 'fill_changed' && sw.add === 'fill_changed' && sw.done === 'fill_changed' && sw.bare === 'fill_changed' && sw.typed === 0 && sw.reads === 0 && sw.open === 'wf-abcdef02' && sw.rowsB === 1,
+    'r6462: the person\'s press, add and Done named for fill A while B is open on the window are each refused fill_changed BEFORE anything else — nothing typed, nothing read, B untouched; a post naming no fill is refused the same way', sw);
+  const swr = await swap(mutFE("    const fc = fillCheck(h, how); if (fc) return fc;   // r6462: BEFORE the lock, any vault read and any row — another fill's «r1» is never typed\n", '', '④ the press without its fill check'));
+  ok(swr.typed === 1 && swr.press !== 'fill_changed', 'RED CONTROL: a press road without the check types B\'s r1 — another entry\'s value', swr);
   const C = rig(); C.e.ask(f1, { handle: 'da-one', rows: [`${LOGIN}/account`] }); await press(C.e, 'da-one', 'r1');
   const cl = await C.e.viewerClosed('da-one');
   ok(cl.ok && cl.how === 'closed' && C.places.spans.some((s) => s[0] === 'end') && /closed the fill panel/.test(C.places.announce[0].text), 'the panel or the window closed without Done ends the fill THE SAME WAY: the pause lifts, the sentence says how many rows', C.places.announce[0].text);
@@ -594,10 +615,11 @@ console.log('⑥ THE DOORS — the person\'s panel refuses every bearer and a re
   const look = await call('GET', '/api/desktop/apps/da-one/fill');
   ok(look.status === 200 && !!look.json && !!look.json.fill && look.json.fill.rows.length === 2 && !carriesValue(look.raw) && look.raw.includes(PLAIN), 'the person\'s panel reads its rows — the plain row shown, a secret never on the wire', look.json && look.json.fill && look.json.fill.rows.map((r) => r.state));
   const bare = [await call('POST', '/api/desktop/apps/da-one/fill/press', { row: 'r2' }), await call('POST', '/api/desktop/apps/da-one/fill/rows', { op: 'remove', row: 'r2' }), await call('POST', '/api/desktop/apps/da-one/fill/done', {})];
-  const pg = await call('POST', '/api/desktop/apps/da-one/fill/press', { row: 'r2' }, PG);
-  const [done, done2] = await Promise.all([call('POST', '/api/desktop/apps/da-one/fill/done', {}, PG), call('POST', '/api/desktop/apps/da-one/fill/done', {}, PG)]);
+  const pg = await call('POST', '/api/desktop/apps/da-one/fill/press', { row: 'r2', fill: 'wf-abcdef01' }, PG);
+  const noId = await call('POST', '/api/desktop/apps/da-one/fill/press', { row: 'r2' }, PG);   // r6462: an older page's post (no fill named) — refused, never guessed
+  const [done, done2] = await Promise.all([call('POST', '/api/desktop/apps/da-one/fill/done', { fill: 'wf-abcdef01' }, PG), call('POST', '/api/desktop/apps/da-one/fill/done', { fill: 'wf-abcdef01' }, PG)]);
   const dd = [done, done2].sort((x, y) => (x.json && x.json.already ? 1 : 0) - (y.json && y.json.already ? 1 : 0));
-  ok(bare.every((d) => d.status === 403 && !!d.json && d.json.code === 'not_pressed') && pg.status === 200 && !!pg.json && pg.json.result.state === 'typed' && dd.every((d) => d.status === 200 && !!d.json && d.json.how === 'done' && d.json.typed === 1) && !dd[0].json.already && dd[1].json.already === true,
+  ok(bare.every((d) => d.status === 403 && !!d.json && d.json.code === 'not_pressed') && pg.status === 200 && !!pg.json && pg.json.result.state === 'typed' && dd.every((d) => d.status === 200 && !!d.json && d.json.how === 'done' && d.json.typed === 1) && !dd[0].json.already && dd[1].json.already === true && noId.status === 409 && !!noId.json && noId.json.code === 'fill_changed',
     'r6256 (1): a request with no page verdict (a header-less local call, no bearer) is refused not_pressed at the press, the rows and Done; the page\'s own press types, its Done answers once the pause lifted — and r6326 (4): a second Done at the same moment (another device) answers 200 done too, «already»', { bare: bare.map((d) => d.status), pg: pg.status, done: dd.map((d) => d.json) });
   // r6321 (THE PANEL CARRIES THE DOOR): the panel's Take over IS the live view's own — the window hands its own takeover / hand back
   // handlers in, the panel calls them and sends no request of its own to a takeover door (nothing new behind it)

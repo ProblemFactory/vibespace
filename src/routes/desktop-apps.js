@@ -1022,6 +1022,8 @@ function fillDoor(req, res) {
 // r6256 (1): a type, an edit or a Done is the PERSON's press — the tree's one verdict of it, write-origin ownerPageWhy (no bearer,
 // the strict page verdict: a header-less local request is none); no press is minted here (none reaches an attended site — §2b)
 const FILL_NOT_PRESSED = 'a row is typed, edited and handed back only by your own press on the window\'s fill panel';
+// r6462: the fill the panel showed (its purpose) rides every person's post — the engine judges it before anything else
+const fillOfPost = (req) => String((req.body && req.body.fill) || '').slice(0, 40);
 function fillPress(req, res) { const why = ownerPageWhy(req); if (!why) return true; res.status(403).json({ error: FILL_NOT_PRESSED, code: 'not_pressed', why }); return false; }
 router.get('/api/desktop/apps/:id/fill', (req, res) => {
   if (pressBearer(req.headers)) return fail(res, { code: 'agent_forbidden', message: PRESS_IS_USERS });   // every bearer refused FIRST: a type door is the person's
@@ -1034,8 +1036,8 @@ router.post('/api/desktop/apps/:id/fill/rows', (req, res) => {
   if (!fillPress(req, res)) return;
   const b = req.body || {};
   const op = { op: String(b.op || ''), row: FILL_ROW_RE.test(String(b.row || '')) ? String(b.row) : null, spec: b.spec != null ? String(b.spec) : null, plain: b.plain && typeof b.plain === 'object' ? { label: b.plain.label, value: b.plain.value } : null };
-  const r = fill.edit(req.params.id, op, { byPress: true });   // r6256 (1): judged above — the engine takes the door's word
-  if (!r.ok) return res.status(r.code === 'not_pressed' ? 403 : r.code === 'fill_done' || r.code === 'no_row' ? 409 : 400).json({ error: r.why, code: r.code });
+  const r = fill.edit(req.params.id, op, { byPress: true, fill: fillOfPost(req) });   // r6256 (1): judged above — the engine takes the door's word
+  if (!r.ok) return res.status(r.code === 'not_pressed' ? 403 : r.code === 'fill_done' || r.code === 'no_row' || r.code === 'fill_changed' ? 409 : 400).json({ error: r.why, code: r.code });
   res.json({ ok: true, fill: r.view });
 });
 router.post('/api/desktop/apps/:id/fill/press', async (req, res) => {
@@ -1045,7 +1047,7 @@ router.post('/api/desktop/apps/:id/fill/press', async (req, res) => {
   const row = String(req.body?.row || '');
   if (!FILL_ROW_RE.test(row)) return res.status(400).json({ error: 'row required', code: 'bad-request' });
   try {
-    const r = await fill.typeRow(req.params.id, row, { byPress: true });   // r6256 (1): judged above — the engine takes the door's word
+    const r = await fill.typeRow(req.params.id, row, { byPress: true, fill: fillOfPost(req) });   // r6256 (1): judged above — the engine takes the door's word
     if (!r.ok) return res.status(r.code === 'not_pressed' ? 403 : 409).json({ error: r.why, code: r.code });
     res.json({ ok: true, fill: r.view, result: r.result });
   } catch (e) { fail(res, e); }
@@ -1055,7 +1057,7 @@ router.post('/api/desktop/apps/:id/fill/done', async (req, res) => {
   const fill = fillDoor(req, res); if (!fill) return;
   if (!fillPress(req, res)) return;
   const how = req.body?.how === 'closed' ? 'closed' : 'done';
-  const r = await fill.personEnd(req.params.id, how, { byPress: true });   // r6256 (1)+(2): judged above; answered once the pause lifted
+  const r = await fill.personEnd(req.params.id, how, { byPress: true, fill: fillOfPost(req) });   // r6256 (1)+(2): judged above; answered once the pause lifted
   if (!r.ok) return res.status(r.code === 'not_pressed' ? 403 : 409).json({ error: r.why, code: r.code });
   res.json({ ok: true, how: r.how, typed: r.typed, ...(r.already ? { already: true } : {}) });   // r6326 (4): a second Done is answered as done
 });

@@ -17,6 +17,8 @@
 //       by a real broadcast here: the leg calls the panel's vaultState as the window would); r6457: with NO fill shown the change
 //       drops the list, so the next fill reads it; (b) a fill that ends takes the add form's words with it — and a read that
 //       FAILED clears nothing (the same fill comes back with the person's words);
+//   (7) r6462: a press made on fill A after the agent swapped it for B (the page's read not landed yet) is refused by the hub; the
+//       panel reads again and says in one line that the rows changed and nothing was typed; its next press names B;
 //   (5) in zh the panel's own words are Chinese (no English word in them), the vault is «保险库», a typed row says «已输入到输入框»,
 //       and the For-you card's sentence is said in zh.
 // RED CONTROLS (each must turn ITS leg red): (1) the row rule as ae0509635 shipped it (the grid of 7 columns); (2) the stylesheet
@@ -57,6 +59,8 @@ const FAIL_AT = 'if (r && !r.error) answered(r.fill || null); else view = null;'
 const FAIL_543 = 'if (r && !r.error) answered(r.fill || null); else answered(null);';   // the taken form at 543f77c5a: a failed read cleared the form
 const VSTATE_TAKEN = 'function vaultState() { }';   // the taken form: the list read once, kept for the panel\'s life
 const RESET_AT = "function resetForm() { plainLabel.value = ''; plainValue.value = ''; sel.value = ''; fold.open = false; }";
+const CHANGED_AT = "const changedAnswer = (r) => !!r && r.code === 'fill_changed';";
+const CHANGED_TAKEN = 'const changedAnswer = () => false;';   // the taken panel: a refused post is a toast, nothing read again, nothing said
 const RESET_TAKEN = 'function resetForm() { }';   // the taken form: the add form keeps the last fill\'s words
 const NAME_TAKEN = "const nameOf = (r) => (r.kind === 'plain' ? r.label : `${fieldWord(r.field)} · ${String(r.entry || '').replace(/^(web-login|totp|secret):/, '')}`);";
 // the stand-in hub's made-up world
@@ -72,7 +76,7 @@ const ROWS0 = () => [
   { id: 'r3', kind: 'login', entry: LOGIN, field: 'code', label: 'two-step code', secret: true, shown: null, by: 'agent', state: 'typed', why: null },
   { id: 'r4', kind: 'plain', entry: null, field: null, label: 'Server', secret: false, shown: 'imap.example.test', by: 'agent', state: 'waiting', why: null },
 ];
-let rows = ROWS0(), nextRow = 5, vaultSt = 'unlocked', fillOn = true, fillId = 'wf-0a1b2c3d', served = 0, failNext = false;
+let rows = ROWS0(), nextRow = 5, vaultSt = 'unlocked', fillOn = true, fillId = 'wf-0a1b2c3d', served = 0, failNext = false, typedPresses = 0;
 const viewOf = () => ({ id: fillId, handle: 'da-one', label: 'ExampleMail - Add account', app: 'examplemail', why: 'ExampleMail asks for its server, the account, the secret word, then a code', state: 'open', rows });
 let chrome = null, srv = null;
 try {
@@ -103,7 +107,7 @@ window.ready = true;`;
     const r = await esbuild.build({ stdin: { contents: entry, resolveDir: path.join(REPO, 'src/lib'), sourcefile: 'fill-panel-entry.js' }, bundle: true, format: 'iife', platform: 'browser', target: 'es2022', outfile: path.join(dir, 'www', name + '.js'), plugins: [stub, ...(text ? [panelAs(text)] : [])], logLevel: 'silent' });
     return r;
   };
-  ok(PANEL.includes(REDRAW_AT) && PANEL.includes(NAME_AT) && PANEL.includes(VSTATE_AT) && PANEL.includes(RESET_AT) && PANEL.includes(FAIL_AT), 'CONTROL setup: the panel holds the five lines the redraw, naming, vault-state and form controls replace (each found once)');
+  ok(PANEL.includes(REDRAW_AT) && PANEL.includes(NAME_AT) && PANEL.includes(VSTATE_AT) && PANEL.includes(RESET_AT) && PANEL.includes(FAIL_AT) && PANEL.includes(CHANGED_AT), 'CONTROL setup: the panel holds the six lines the redraw, naming, vault-state and form controls replace (each found once)');
   await bundle('cure', null);
   await bundle('redraw', PANEL.replace(REDRAW_AT, REDRAW_TAKEN));
   await bundle('rawname', PANEL.replace(NAME_AT, NAME_TAKEN));
@@ -111,29 +115,37 @@ window.ready = true;`;
   await bundle('noreset', PANEL.replace(RESET_AT, RESET_TAKEN));
   await bundle('vstate543', PANEL.replace(VSTATE_AT, VSTATE_543));
   await bundle('fail543', PANEL.replace(FAIL_AT, FAIL_543));
+  await bundle('nochanged', PANEL.replace(CHANGED_AT, CHANGED_TAKEN));
   fs.writeFileSync(path.join(dir, 'www/cure.css'), CSS);
   ok(ROW_RULE.test(CSS) && ROOM_RULES.test(CSS), 'CONTROL setup: the stylesheet holds the row rule and the panel\'s room rules the controls take out');
   fs.writeFileSync(path.join(dir, 'www/rowrule.css'), CSS.replace(ROW_RULE, SHIPPED_ROW_RULE));
   fs.writeFileSync(path.join(dir, 'www/noroom.css'), CSS.replace(ROOM_RULES, ''));
-  const JS_OF = { cure: 'cure', rowrule: 'cure', noroom: 'cure', redraw: 'redraw', rawname: 'rawname', novstate: 'novstate', noreset: 'noreset', vstate543: 'vstate543', fail543: 'fail543' };
-  const CSS_OF = { cure: 'cure', rowrule: 'rowrule', noroom: 'noroom', redraw: 'cure', rawname: 'cure', novstate: 'cure', noreset: 'cure', vstate543: 'cure', fail543: 'cure' };
+  const JS_OF = { cure: 'cure', rowrule: 'cure', noroom: 'cure', redraw: 'redraw', rawname: 'rawname', novstate: 'novstate', noreset: 'noreset', vstate543: 'vstate543', fail543: 'fail543', nochanged: 'nochanged' };
+  const CSS_OF = { cure: 'cure', rowrule: 'rowrule', noroom: 'noroom', redraw: 'cure', rawname: 'cure', novstate: 'cure', noreset: 'cure', vstate543: 'cure', fail543: 'cure', nochanged: 'cure' };
   const html = (variant, lang) => `<!doctype html><html data-theme="dark"><head><meta charset="utf-8"><link rel="stylesheet" href="/${CSS_OF[variant]}.css"><style>body{background:var(--bg-window);margin:0}</style></head><body>
 <script>localStorage.setItem("vibespace.lang", ${JSON.stringify(lang)})</` + `script><script src="/${JS_OF[variant]}.js"></` + `script></body></html>`;
   const body = (q) => new Promise((r) => { let b = ''; q.on('data', (d) => { b += d; }); q.on('end', () => { try { r(JSON.parse(b || '{}')); } catch { r({}); } }); });
   const json = (r, o) => { r.writeHead(200, { 'content-type': 'application/json' }); r.end(JSON.stringify(o)); };
   srv = http.createServer(async (q, r) => {
     const u = new URL(q.url, 'http://x');
-    const m = /^\/page\/(cure|rowrule|noroom|redraw|rawname|novstate|noreset|vstate543|fail543)\/(en|zh)$/.exec(u.pathname);
-    if (m) { rows = ROWS0(); nextRow = 5; vaultSt = 'unlocked'; fillOn = true; fillId = 'wf-0a1b2c3d'; served = 0; failNext = false; r.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); r.end(html(m[1], m[2])); return; }
+    const m = /^\/page\/(cure|rowrule|noroom|redraw|rawname|novstate|noreset|vstate543|fail543|nochanged)\/(en|zh)$/.exec(u.pathname);
+    if (m) { rows = ROWS0(); nextRow = 5; vaultSt = 'unlocked'; fillOn = true; fillId = 'wf-0a1b2c3d'; served = 0; failNext = false; typedPresses = 0; r.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); r.end(html(m[1], m[2])); return; }
     if (u.pathname === '/ctl/fill/fail') { failNext = true; return json(r, { ok: true }); }   // the NEXT read of the fill fails (no answer)
     const ctl = /^\/ctl\/(vault|fill)\/(locked|unlocked|end|new)$/.exec(u.pathname);   // the stand-in hub's own switches (the leg's placed scene)
-    if (u.pathname === '/ctl/served') return json(r, { n: served });   // how many contents answers have LANDED (a fact to wait on)
+    if (u.pathname === '/ctl/served') return json(r, { n: served });
+    if (u.pathname === '/ctl/typed') return json(r, { n: typedPresses });   // how many presses the hub TYPED
+    // r6462: the stand-in judges a person's post as the engine does — the fill it names must be the one open, else fill_changed
+    const changed = (op) => !fillOn || !op || op.fill !== fillId;
+    const refuseChanged = () => { r.writeHead(409, { 'content-type': 'application/json' }); r.end(JSON.stringify({ error: 'the rows changed (stand-in)', code: 'fill_changed' })); };
+    if (u.pathname === '/api/desktop/apps/da-one/fill/press' && q.method === 'POST') { const op = await body(q); if (changed(op)) return refuseChanged(); typedPresses++; rows = rows.map((x) => (x.id === op.row ? { ...x, state: 'typed' } : x)); return json(r, { ok: true, fill: viewOf(), result: { state: 'typed', code: null } }); }
+    if (u.pathname === '/api/desktop/apps/da-one/fill/done' && q.method === 'POST') { const op = await body(q); if (changed(op)) return refuseChanged(); fillOn = false; return json(r, { ok: true, how: 'done', typed: typedPresses }); }   // how many contents answers have LANDED (a fact to wait on)
     if (ctl) { if (ctl[1] === 'vault') vaultSt = ctl[2]; else if (ctl[2] === 'end') fillOn = false; else { fillOn = true; fillId = 'wf-9e8d7c6b'; rows = ROWS0(); } return json(r, { ok: true }); }
     if (u.pathname === '/api/desktop/apps/da-one/fill' && q.method === 'GET' && failNext) { failNext = false; r.writeHead(502, { 'content-type': 'text/plain' }); r.end('bad gateway (test)'); return; }
     if (u.pathname === '/api/desktop/apps/da-one/fill' && q.method === 'GET') return json(r, { ok: true, fill: fillOn ? viewOf() : null });
     if (u.pathname === '/api/vault/contents') { await sleep(150); served++; return json(r, vaultSt === 'unlocked' ? { ok: true, state: 'unlocked', rows: CONTENTS } : { ok: true, state: vaultSt, stores: [], rows: [] }); }   // the entries arrive AFTER the fold opened (the redraw the taken panel lost it to)
     if (u.pathname === '/api/desktop/apps/da-one/fill/rows' && q.method === 'POST') {
       const op = await body(q);
+      if (changed(op)) return refuseChanged();
       if (op.op === 'add' && op.spec) {
         const cut = op.spec.lastIndexOf('/'), entry = op.spec.slice(0, cut), field = op.spec.slice(cut + 1), kind = entry.split(':')[0] === 'secret' ? 'secret' : entry.startsWith('totp:') ? 'code' : 'login';
         rows = [...rows, { id: 'r' + nextRow++, kind, entry, field, label: field, secret: field !== 'account', shown: null, by: 'person', state: 'waiting', why: null }];
@@ -274,6 +286,22 @@ window.ready = true;`;
   const f2 = await F2('cure'), f2r = await F2('fail543');
   ok(f2.up && f2.hidden === true && f2.open === true && f2.label === 'Tenant' && f2.value === 'acme-half', '(6b2) r6457: a read of the fill that FAILED mid-typing hid the panel and cleared nothing — the same fill came back with the half-typed words and the fold open', f2);
   ok(f2r.label === '' && f2r.value === '', 'RED CONTROL (6b2): 543f77c5a\'s form (a failed read taken as «the fill is gone») wiped the half-typed row', f2r);
+  // (7) r6462: the agent swapped fill A for B on the window and the page's read has not landed; the person presses A's r1
+  const SWAP = async (variant) => {
+    const up = await open(variant, 'en', 1000, 640);
+    await ev("fetch('/ctl/fill/new').then(() => true)");   // B is open now — the panel still shows A (no read yet)
+    await ev("(() => { document.querySelectorAll('.window-fill-row .window-fill-press')[0].click(); return true; })()");
+    await until("document.querySelector('.window-fill-notice') && document.querySelector('.window-fill-notice').style.display !== 'none'", 3000);
+    const typed1 = await ev("fetch('/ctl/typed').then((x) => x.json()).then((j) => j.n)");
+    const line = await ev("(document.querySelector('.window-fill-notice') || {}).textContent || ''");
+    const shown = await ev("!!document.querySelector('.window-fill-notice') && document.querySelector('.window-fill-notice').style.display !== 'none'");
+    await ev("(() => { document.querySelectorAll('.window-fill-row .window-fill-press')[0].click(); return true; })()");   // its next press names B
+    await until("fetch('/ctl/typed').then((x) => x.json()).then((j) => j.n === 1)", 3000);
+    return { up, typed1, line, shown, typed2: await ev("fetch('/ctl/typed').then((x) => x.json()).then((j) => j.n)") };
+  };
+  const sw = await SWAP('cure'), swr = await SWAP('nochanged');
+  ok(sw.up && sw.typed1 === 0 && sw.shown === true && /nothing was typed/.test(sw.line) && sw.typed2 === 1, `(7) r6462: a press on fill A after the swap typed NOTHING (the hub refused it), the panel read B and said «${sw.line}»; its next press named B and typed`, sw);
+  ok(swr.shown === false, 'RED CONTROL (7): a panel that takes the refusal as a mere error never says the rows changed and that nothing was typed (a toast of the hub\'s words at most)', swr);
   // (5) zh: the panel's own words, the vault's word, the typed row, the card's sentence
   const zhUp = await open('cure', 'zh', 1000, 640);
   await shoot('cure-zh.png');

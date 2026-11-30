@@ -68,6 +68,7 @@ export function mountFillPanel(host, id, live = null) {
   const close = iconBtn('remove', t('Close the fill (the agent is told how many rows were typed)')); close.onclick = () => end('closed');
   head.appendChild(close);
   const claimWhy = el('div', 'window-fill-claim'), claimTitle = el('div', 'window-fill-claim');
+  const notice = el('div', 'window-fill-notice'); notice.style.display = 'none';   // r6462: «the rows changed — nothing was typed», one line
   const take = el('div', 'window-fill-take');
   take.appendChild(el('span', 'window-fill-take-why', t('An agent holds this window, so your clicks reach it only after you take it over — to click into the box the row will be typed into.')));
   const takeBtn = el('button', 'window-fill-take-btn', t('Take over'));
@@ -97,7 +98,7 @@ export function mountFillPanel(host, id, live = null) {
   const done = el('button', 'window-fill-done', t('Done — hand back'));
   done.type = 'button'; done.onclick = () => end('done');
   bar.appendChild(done);
-  root.append(head, claimWhy, claimTitle, take, list, warn1, warn2, fold, bar);
+  root.append(head, notice, claimWhy, claimTitle, take, list, warn1, warn2, fold, bar);
   host.appendChild(root);
 
   // ── THE PANEL's OWN ROOM (r6436 (2)): the window's content keeps a margin the panel's size, so the live view fits beside it ──
@@ -130,8 +131,15 @@ export function mountFillPanel(host, id, live = null) {
     if (view && entries == null) loadEntries();   // the Vault window's labels name the rows (r6436 (1), (4))
     render();
   }
+  /** r6462: the hub refused a post named for the fill this panel showed — another is open now (the agent asked again): nothing
+   *  was done; the panel reads the rows again and says so in one line */
+  const changedAnswer = (r) => !!r && r.code === 'fill_changed';
+  async function rowsChanged() { setText(notice, t('The rows changed — the agent asked again, so nothing was typed. Look at the rows, then press again.')); show(notice, true); await refresh(); }
+  const showing = () => (view ? view.id : '');   // the fill this panel shows — every post names it (r6462)
   async function edit(op) {
-    const r = await post('/rows', op);
+    const r = await post('/rows', { ...op, fill: showing() });
+    if (changedAnswer(r)) { await rowsChanged(); return false; }
+    show(notice, false);
     if (!r || r.error) { showToast(r?.error || t('Could not change the rows'), { type: 'error' }); return false; }
     answered(r.fill || null); render();
     return true;
@@ -139,14 +147,17 @@ export function mountFillPanel(host, id, live = null) {
   async function press(row) {
     if (busy) return;
     busy = true; render();
-    const r = await post('/press', { row: row.id });
+    const r = await post('/press', { row: row.id, fill: showing() });
     busy = false;
+    if (changedAnswer(r)) { await rowsChanged(); return; }
+    show(notice, false);
     if (!r || r.error) { showToast(r?.error || t('Could not type the row'), { type: 'error' }); await refresh(); return; }
     answered(r.fill || null); render();
     if (r.result && r.result.code === 'vault_locked') showUnlock({ then: () => { entries = null; refresh(); } });
   }
   async function end(how) {
-    const r = await post('/done', { how });
+    const r = await post('/done', { how, fill: showing() });
+    if (changedAnswer(r)) { await rowsChanged(); return; }
     if (!r || r.error) { showToast(r?.error || t('Could not end the fill'), { type: 'error' }); return; }
     answered(null); render();
     // r6321: where the panel's own Take over took the window, its Done / Close hands it back — as a takeover's end does

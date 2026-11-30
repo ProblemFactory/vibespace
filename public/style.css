@@ -10557,6 +10557,7 @@ html[data-standalone] #main-wrapper { position: fixed; top: 0; right: 0; bottom:
 .window-content.fill-side > .window-fill-panel { top: 0; right: 0; bottom: 0; width: var(--fill-room, 360px); border-left: 1px solid var(--border-active); }
 .window-content.fill-below > .window-fill-panel { left: 0; right: 0; bottom: 0; height: var(--fill-room, 300px); border-top: 1px solid var(--border-active); }
 .window-fill-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
+.window-fill-notice { color: var(--yellow); border-left: 2px solid var(--yellow); padding-left: 8px; margin: 4px 0; font-size: 12px; }   /* r6462: the rows changed — nothing was typed */
 .window-fill-claim { color: var(--text-secondary); font-size: 11.5px; margin: 2px 0; overflow-wrap: anywhere; }
 .window-fill-rows { margin: 8px 0; display: flex; flex-direction: column; gap: 6px; }
 .window-fill-row { display: flex; flex-direction: column; gap: 4px; padding: 6px 8px; background: var(--bg-input); border: 1px solid var(--border); border-radius: var(--radius-sm); }

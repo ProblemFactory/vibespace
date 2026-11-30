@@ -34,7 +34,8 @@ const CARD_ONE = i18nKey('Type into «{label}» from the vault? 1 row proposed')
 const CARD_MANY = i18nKey('Type into «{label}» from the vault? {n} rows proposed');
 const SWEEP_MS = 5000;
 const NOT_PRESSED = 'a row is typed, edited and handed back only by the person\'s own press on the fill panel — this request is not one';
-const byTheirPress = (o) => !!o && o.byPress === true;   // the person's door judged the press (ownerPageWhy) and says so — a word, never a press
+const byTheirPress = (o) => !!o && o.byPress === true;
+const FILL_CHANGED = 'the window\'s fill is not the one the panel showed (the agent asked again, or the page is older) — nothing was done; the panel reads the rows again';   // the person's door judged the press (ownerPageWhy) and says so — a word, never a press
 
 function create({ windows, vault, logins, totp, todos = null, keyOf = () => null, sessionLive = null, announce = () => {}, broadcast = null, log = console, now = Date.now, rand = () => crypto.randomBytes(4).toString('hex'), sweepMs = SWEEP_MS } = {}) {
   const fills = new Map();    // handle → the open record (one a window)
@@ -86,9 +87,20 @@ function create({ windows, vault, logins, totp, todos = null, keyOf = () => null
   }
   /** The person's panel. */
   function state(handle) { const rec = fills.get(String(handle || '')); return rec && F.isOpen(rec) ? F.personView(rec) : null; }
+  /** 主开发 r6462 — A PRESS TYPES A ROW OF THE FILL THE PERSON WAS SHOWN, OR NOTHING: every person's post names the fill its panel
+   *  showed; judged BEFORE anything else (the lock, any vault read, any row) — another fill open on the window, or no id at all
+   *  (an older page still open), is refused fill_changed, never guessed. No fill open: the road's own answer (fill_done) stands. */
+  function fillCheck(h, how) {
+    const want = how && typeof how.fill === 'string' ? how.fill : '';
+    if (!F.ID_RE.test(want)) return { ok: false, code: 'fill_changed', why: FILL_CHANGED };
+    const rec = fills.get(h);
+    if (rec && F.isOpen(rec) && rec.id !== want) return { ok: false, code: 'fill_changed', why: FILL_CHANGED };
+    return null;
+  }
   function edit(handle, op, how = {}) {
     if (!byTheirPress(how)) return { ok: false, code: 'not_pressed', why: NOT_PRESSED };
     const h = String(handle || '');
+    const fc = fillCheck(h, how); if (fc) return fc;   // r6462: an add / a move typed for another fill is refused — nothing changes
     const r = F.editRows(fills.get(h), op || {});
     if (!r.ok) return r;
     fills.set(h, r.rec);
@@ -180,6 +192,7 @@ function create({ windows, vault, logins, totp, todos = null, keyOf = () => null
   async function typeRow(handle, rowId, how = {}) {
     if (!byTheirPress(how)) return { ok: false, code: 'not_pressed', why: NOT_PRESSED };   // r6256 (1): the door's verdict, its word
     const h = String(handle || '');
+    const fc = fillCheck(h, how); if (fc) return fc;   // r6462: BEFORE the lock, any vault read and any row — another fill's «r1» is never typed
     let rec = fills.get(h);
     const v = F.pressVerdict(rec, rowId);
     if (!v.ok) return v;
@@ -246,7 +259,7 @@ function create({ windows, vault, logins, totp, todos = null, keyOf = () => null
       say(`[window-fill] ${h}: the fill ended (${fin.how}) with ${F.typedCount(fin)} row(s) typed (purpose ${rec.id})`);
       changed(h);
       answer = { ok: true, how: fin.how, typed: F.typedCount(fin) };
-      lastEnd.set(h, answer);
+      lastEnd.set(h, { ...answer, purpose: rec.id });
       return answer;
     } catch (e) {
       say(`[window-fill] ${h}: the fill's end stopped part-way — ${e && e.message} (purpose ${rec.id})`);
@@ -258,11 +271,12 @@ function create({ windows, vault, logins, totp, todos = null, keyOf = () => null
   const personEnd = async (handle, how, by = {}) => {
     if (!byTheirPress(by)) return { ok: false, code: 'not_pressed', why: NOT_PRESSED };
     const h = String(handle || '');
+    const fc = fillCheck(h, by); if (fc) return fc;   // r6462: a Done pressed on another fill's panel never ends this one
     if (!openOn(h)) {
       const c = closing.get(h);
-      if (c && c.done) { const r = await c.done; return r && r.ok ? { ...r, already: true } : r; }
+      if (c && c.done && c.purpose === by.fill) { const r = await c.done; return r && r.ok ? { ...r, already: true } : r; }
       const last = lastEnd.get(h);
-      if (last) return { ...last, already: true };
+      if (last && last.purpose === by.fill) { const { purpose: _p, ...said } = last; return { ...said, already: true }; }
     }
     return end(h, how === 'closed' ? 'closed' : 'done');
   };

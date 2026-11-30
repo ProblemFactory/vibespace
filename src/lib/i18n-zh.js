@@ -16634,6 +16634,7 @@ export default {
   "not typed ({code})": "未输入（{code}）",   // B-47aa U1: the window fill panel
   "not typed — the stored value holds a tab, a line break or a control character; type it yourself": "未输入 — 保存的值含有制表符、换行或控制字符；请自己输入",   // B-47aa U1 (r6256): the window fill panel — a press refused by name
   "not typed — no such entry in the vault": "未输入 — 保险库中没有这个条目",   // B-47aa U1 (r6256): the window fill panel — a press refused by name
+  "The rows changed — the agent asked again, so nothing was typed. Look at the rows, then press again.": "这些行已经变了 — Agent 重新提了请求，所以什么都没有输入。请看一下这些行，然后再按一次。",   // B-47aa U1 (r6462): the fill panel — a press named for another fill was refused
   "not typed — no vault is set up on this VibeSpace; set one up in the Vault window, then press again": "未输入 — 这个 VibeSpace 还没有设置保险库；请先在保险库窗口里设置，然后再按一次",   // B-47aa U1 (r6451 (c)): the fill panel — a vault never set up, said by its own name
   "not typed — this app is on the shared Desktop, where keys go to whatever holds its focus; type it there yourself": "未输入 — 这个应用在共享桌面上，按键会进入当前拥有焦点的窗口；请在那里自己输入",   // B-47aa U1 (r6256): the window fill panel — a press refused by name
   "not typed — this app runs on a paired machine; type it there yourself": "未输入 — 这个应用运行在配对的机器上；请在那里自己输入",   // B-47aa U1 (r6256): the window fill panel — a press refused by name

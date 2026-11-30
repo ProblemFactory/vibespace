@@ -10103,7 +10103,10 @@ road, any app); U2 adds the boxes the app shows and their pairing, U3 the steps.
   broadcast, handed in by the window; the newest read wins); a fill that ends takes the add form's words with it; a vault
   never set up is said by its own name (vault_not_set_up), never «locked: unlock». r6457: a vault change while NO fill is
   shown drops the list (no read then — the next fill reads it); the add form is cleared only when a read ANSWERED that the fill
-  is gone or is another — a read that failed only hides the panel.
+  is gone or is another — a read that failed only hides the panel. r6462: A PRESS TYPES A ROW OF THE FILL THE PERSON WAS
+  SHOWN, OR NOTHING — the panel's three posts (rows, press, done) name the fill it shows; the engine compares it with the
+  window's open fill BEFORE anything else (the lock, any vault read, any row) and refuses another — or none named (an older
+  page) — fill_changed; the panel reads again and says «the rows changed — nothing was typed» in one line.
 - **The panel carries the door** (主开发 r6321): while an agent holds the window the live view only watches, so the panel shows
   the live view's OWN Take over as its button (the window hands its takeover / hand-back handlers in — no new relay, the same
   door and laws), with one line why; a window the panel's button took is handed back at Done / Close.
