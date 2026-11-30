@@ -475,7 +475,15 @@ WD.section('⑧');
     WATCH.add('xterm');   // the session's last resort: the spy answers it (nothing real starts)
     const srv = require('net').createServer().listen(0, '127.0.0.1'); await new Promise((r) => srv.once('listening', r)); const vport = srv.address().port;
     const startOf = (pid) => { try { const t = fs.readFileSync(`/proc/${pid}/stat`, 'latin1'); return t.slice(t.lastIndexOf(')') + 2).split(' ')[19] || null; } catch { return null; } };
-    const NO_PID = 4194000 + (process.pid % 300);   // above every pid_max a box sets: no such process (its start reads null)
+    // 主开发 r6245 (lane bl-jobs — the class of test-pid-identity's race, r6173): «our X server died» handed the FIXED 4194000 plus a
+    // remainder, «above every pid_max a box sets» — it is not: this machine's pid_max is 4194304, so a live process can hold it, read
+    // as our X server alive (its start read at record time), and the scene's premise fails. THE PREMISE IS WITNESSED now: the dead X
+    // server's pid is a just-ended child's (spawnSync reaps it before it returns), read absent before the scene and after it; a pid
+    // present at either is asked again with another child, at most four tries, the tries said; a scene still not formed after its
+    // last try is the suite's red BY ITS OWN NAME (主开发 r6219), judged by a pure control
+    const pidAbsent = (p) => !fs.existsSync(`/proc/${p}`);
+    const justEnded = () => cp.spawnSync('true').pid;
+    const unformedX = (z) => `THE SCENE «our X server died» DID NOT FORM in ${z.tries} tries (each just-ended child's pid present before or after the scene — the counter reached it): the suite's own red, its last reading (${z.pid})`;
     const noReplyAll = (cmd) => (cmd === 'which' ? { unknown: true } : { started: true, code: 0, stdout: '' });
     const xtermOnly = (cmd, args) => (cmd === 'which' ? (args[0] === 'xterm' ? { started: true, code: 0, stdout: '/usr/bin/xterm\n' } : { started: true, code: 1, stdout: '' }) : { started: true, code: 0, stdout: '' });
     let vdirs = 0; const vdir = () => { const d = path.join(TMP, 'vnc-' + (++vdirs)); fs.mkdirSync(d, { recursive: true }); return d; };
@@ -503,9 +511,10 @@ WD.section('⑧');
     ok(ro.first === 'no-reply' && ro.again === 'no-reply' && ro.third === null && ro.started === 1 && ro.after === 1 && ro.mark === null && ro.fourth === null && roRel.again === undefined && roRel.started === 0 && part.session === 'partial' && JSON.stringify(part.sessionNoReply) === '["dbus-launch"]',
       'a Desktop REOPENED on our display whose session got no reply runs the lookups again: a second no-reply is said again, a reply starts the session there (once: the next open adopts it); the bus helper alone is said (`partial`) — RED: today\'s adoption returns the bare display silently, nothing started', { ro, roRel: { again: roRel.again, started: roRel.started }, part: part.session });
     // (1) our X server DIED (another took the display): adopted as before, no session started on a display not ours
-    const deadRun = async (mod) => { const { m } = await firstStart(mod, vdir(), NO_PID); answer = xtermOnly; const x0 = directOf('xterm'); const r = await m.ensureRunning(); return { session: r.session || null, started: directOf('xterm') - x0 }; };
-    const dead = await deadRun(V);
-    const deadRel = await deadRun(require(M.write('src/vnc.js', anchored(VSRC2, "      if (this._noReplyMark() && this._ourX()) return this._sessionOn(await this._startSession());\n", "      if (this._sessionNoReply && this._own) return this._sessionOn(await this._startSession());   // MUTANT: r2262's check (set once, never alive)\n", 'own-set'), 'own-set')));
+    const deadRun = async (mod, xpid) => { const { m } = await firstStart(mod, vdir(), xpid); answer = xtermOnly; const x0 = directOf('xterm'); const r = await m.ensureRunning(); return { session: r.session || null, started: directOf('xterm') - x0 }; };
+    const VOWN = require(M.write('src/vnc.js', anchored(VSRC2, "      if (this._noReplyMark() && this._ourX()) return this._sessionOn(await this._startSession());\n", "      if (this._sessionNoReply && this._own) return this._sessionOn(await this._startSession());   // MUTANT: r2262's check (set once, never alive)\n", 'own-set'), 'own-set'));
+    let ds = null, dead = null, deadRel = null;
+    for (let k = 1; k <= 4; k++) { const pid = justEnded(), before = pidAbsent(pid); dead = await deadRun(V, pid); deadRel = await deadRun(VOWN, pid); ds = { pid, tries: k, met: before && pidAbsent(pid) }; if (ds.met) break; }
     // (2) A HUB RESTART between the toast and the reopen: the mark is kept beside the display's record, honoured while its X server is still that one
     const restartRun = async (mod) => {
       const dir = vdir(); await firstStart(V, dir, process.pid);   // the hub before the restart (the real module) marked the display
@@ -520,8 +529,10 @@ WD.section('⑧');
     const rs = await restartRun(V);
     const rsRel = await restartRun(require(M.write('src/vnc.js', anchored(VSRC2, "    const r = recordedDisplay(this._stateFile, this.port, { whole: true });\n    return r && Array.isArray(r.sessionNoReply) && r.sessionNoReply.length ? r.sessionNoReply : null;\n", '    return null;   // MUTANT: the mark in memory only\n', 'mark-in-memory'), 'mark-in-memory')));
     srv.close();
-    ok(dead.started === 0 && dead.session === null && deadRel.started === 1 && rs.display === ':93' && rs.started === 1 && rs.markLeft === false && rsRel.started === 0,
-      'the retry asks that our X server is STILL the same process: dead or replaced, the display is adopted as before (nothing started there) — RED: r2262\'s check starts a session on a display not ours; and a HUB RESTART between the toast and the reopen keeps the mark beside the display\'s record: the reopen starts the session, the mark cleared — RED: a mark in memory only adopts the bare display', { dead, deadRel, rs, rsRel });
+    ok(/^THE SCENE «our X server died» DID NOT FORM in 4 tries .*: the suite's own red, its last reading \(7\)$/.test(unformedX({ tries: 4, pid: 7 })), 'CONTROL (主开发 r6219): «our X server died» not formed at its last try is judged RED by its own name — the scene, the tries, the last reading');
+    if (!ds.met) ok(false, unformedX(ds), { dead, deadRel, ds });
+    ok((!ds.met || (dead.started === 0 && dead.session === null && deadRel.started === 1)) && rs.display === ':93' && rs.started === 1 && rs.markLeft === false && rsRel.started === 0,
+      `the retry asks that our X server is STILL the same process: dead or replaced, the display is adopted as before (nothing started there) — RED: r2262's check starts a session on a display not ours; and a HUB RESTART between the toast and the reopen keeps the mark beside the display's record: the reopen starts the session, the mark cleared — RED: a mark in memory only adopts the bare display (the dead X server's pid a just-ended child's, absent before and after, try ${ds.tries} of 4)`, { dead, deadRel, rs, rsRel, ds });
 
     // (e) 主开发 r2262 MUST 2 + r2489 (3) — the fallback's walk along PATH never stats a folder on the hub's loop, and keeps PATH order:
     // a stall placed in one folder
@@ -951,7 +962,19 @@ WD.section('⑪b');
 {
   // FENCE (r4379): no real sudo, no mount — a stand-in PARENT (sh) that relays SIGTERM to its child (a sleep), as sudo relays it
   const PARENT = path.join(TMP, 'vs-standin-relay');
-  fs.writeFileSync(PARENT, '#!/bin/sh\nsleep 30 &\nkid=$!\necho "$$ $kid" > "$1"\ntrap \'kill -TERM "$kid" 2>/dev/null; exit 143\' TERM\nwait "$kid"\n', { mode: 0o755 });
+  // 主开发 r6254 (lane bl-jobs; a first-try red in a candidate's whole tier on Node 22, the first test machine, placed by reading): on the
+  // starter's road the stand-in WAS started and ended at its bound (timed out, SIGTERM — the starter's own answer for a child it
+  // started), but the 150 ms bound came before the shell had written its pids: «the stand-in's pids — not seen in 5000 ms», the
+  // relay never judged. The product was right; the scene's premise (the stand-in ready — its relay set, its pids written — before
+  // the bound) was not met. THE PREMISE IS WITNESSED now: the stand-in sets its relay FIRST and writes its pids LAST, so pids written
+  // mean the relay is in place; the pids are read the moment its run answers (written before its exit, or never); a run that
+  // answered with no pids did not form — asked again with a doubled bound, at most four tries, the try said; a scene still not
+  // formed after its last try is the suite's red BY ITS OWN NAME (主开发 r6219). FORMED AT WILL below: a stand-in held before its
+  // write (a stall in its own script, no load) — the starter starts it and ends it at its bound, and no pids exist: the gate's reading
+  fs.writeFileSync(PARENT, '#!/bin/sh\ntrap \'kill -TERM "$kid" 2>/dev/null; exit 143\' TERM\nsleep 30 &\nkid=$!\necho "$$ $kid" > "$1"\nwait "$kid"\n', { mode: 0o755 });
+  const unformed11 = (road, term, tries, last, r) => `THE SCENE «${road}, ${term ? 'termFirst' : 'SIGKILL at the bound'}» DID NOT FORM in ${tries} tries (the stand-in's pids not written before its bound — the last bound ${last} ms, its run: ${r && r.timedOut ? 'timed out' : 'not timed out'}, ${r && r.signal}): the suite's own red, its last reading`;
+  const STALLED = path.join(TMP, 'vs-standin-relay-stalled');   // the red's road: held before its write (its bound ends it there)
+  fs.writeFileSync(STALLED, '#!/bin/sh\nsleep 1\necho "$$ 0" > "$1"\n', { mode: 0o755 });   // its bound (150 ms, from the start) always comes first
   const alive = (pid) => { if (!(pid > 1)) return false; try { process.kill(pid, 0); } catch (e) { return e.code === 'EPERM'; } try { const st = fs.readFileSync(`/proc/${pid}/stat`, 'utf8'); return st.slice(st.lastIndexOf(')') + 2).split(' ')[0] !== 'Z'; } catch { return false; } };
   const waitFor = async (what, pred, ms) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (pred()) return true; await new Promise((r) => setTimeout(r, 15)); } throw new Error(`⑪b HARNESS: ${what} — not seen in ${ms} ms`); };   // r4340 law 1: on the fact, a named expiry
   const pidsOf = (f) => { try { const [p, k] = fs.readFileSync(f, 'utf8').trim().split(/\s+/).map(Number); return { parent: p || 0, kid: k || 0 }; } catch { return { parent: 0, kid: 0 }; } };
@@ -963,19 +986,30 @@ WD.section('⑪b');
   const roads = [], strays = [];
   for (const [road, S] of [['the starter', realStarter], ['the direct road', directStarter]]) {
     for (const term of [150, 0]) {
-      const pf = path.join(TMP, `relay-${roads.length}.pids`);
-      const r = await S.run(PARENT, [pf], { timeoutMs: 150, ...(term ? { termFirst: term } : {}) });
-      let p = { parent: 0, kid: 0 }, ended = null, stillRuns = null, harness = null;
+      let r = null, pf = null, tries = 0, last = 0, p = { parent: 0, kid: 0 };
+      for (let k = 1, bound = 150; k <= 4; k++, bound *= 2) {
+        pf = path.join(TMP, `relay-${roads.length}-${k}.pids`); tries = k;
+        r = await S.run(PARENT, [pf], { timeoutMs: bound, ...(term ? { termFirst: term } : {}) });
+        last = bound;
+        if ((p = pidsOf(pf)).kid > 0) break;   // the premise, read the moment its run answers: its pids written (its relay set) before its exit
+      }
+      let ended = null, stillRuns = null, harness = null;
       try {
-        await waitFor(`${road}: the stand-in's pids`, () => (p = pidsOf(pf)).kid > 0, 5000);
+        if (!(p.kid > 0)) throw new Error(unformed11(road, term, tries, last, r));
         if (term) ended = await waitFor(`${road}: the child ended after the relayed SIGTERM`, () => !alive(p.kid), 10000);
         else { await waitFor(`${road}: the parent gone (SIGKILL)`, () => !alive(p.parent), 10000); stillRuns = alive(p.kid); }
       } catch (e) { harness = String(e && e.message || e); }
       if (alive(p.kid)) strays.push(p.kid);
-      roads.push({ road, term, timedOut: !!(r && r.timedOut), signal: r && r.signal, ended, stillRuns, harness });
+      roads.push({ road, term, timedOut: !!(r && r.timedOut), signal: r && r.signal, ended, stillRuns, harness, tries });
     }
   }
   for (const k of strays) { try { process.kill(k, 'SIGKILL'); } catch { } }   // the red's orphans, ended by this suite
+  for (const x of roads) if (/DID NOT FORM/.test(x.harness || '')) ok(false, x.harness, x);   // 主开发 r6219: the scene's own red, one line by its own name
+  // THE RED's ROAD (r6254), FORMED AT WILL: the stand-in held before its write — the starter STARTS it and ends it at its bound
+  // (timed out, SIGTERM), and no pids were written: the gate's reading, with the starter's road shown to start it
+  { const pf = path.join(TMP, 'relay-stalled.pids'); const r = await realStarter.run(STALLED, [pf], { timeoutMs: 150, termFirst: 150 });
+    ok(!!(r && r.timedOut) && r.signal === 'SIGTERM' && !(pidsOf(pf).parent > 0), `FORMED AT WILL: a stand-in held before its write is STARTED by the starter and ended at its 150 ms bound (timed out, ${r && r.signal}) with no pids written — the gate's reading; its witness says «not formed», so no leg judges it`, r); }
+  ok(/^THE SCENE «the starter, termFirst» DID NOT FORM in 4 tries \(the stand-in's pids not written before its bound — the last bound 1200 ms, its run: timed out, SIGTERM\): the suite's own red, its last reading$/.test(unformed11('the starter', 150, 4, 1200, { timedOut: true, signal: 'SIGTERM' })), 'CONTROL (主开发 r6219): a ⑪b scene not formed at its last try is the suite\'s red by its own name (the scene, the tries, the last bound, its run) — carried in its row, never a pass');
   try { realStarter.closePipe(); } catch { } try { directStarter.closePipe(); } catch { }
   const withT = roads.filter((x) => x.term), without = roads.filter((x) => !x.term);
   ok(onDirect && withT.length === 2 && withT.every((x) => x.timedOut && x.signal === 'SIGTERM' && x.ended === true && !x.harness),
