@@ -14,8 +14,11 @@
 //      — its red: the reference copy is the release's own loop, so a window that dropped its carried line would differ.
 //   ⑤ findRecordAsync: the lookup by id for ANY stored message (the log's first record of a long log), the sync one's answer where
 //      both reach; the sync one BOUNDED (a copy with a small bound answers null past it, the awaiting one still finds it).
-//   ⑥ THE TEMP: every rewrite goes through the shared synced door to `<log>.tmp-<pid>`; a leftover temp of an earlier crash (another
-//      pid) is never read as the log and is left as it is.
+//   ⑥ THE TEMP: every rewrite goes through the shared synced door to its OWN temp `<log>.tmp-<pid>.r<seq><random>`, made exclusively;
+//      a leftover temp of an earlier crash (another pid) is never read as the log and is left as it is.
+//   ②b–②f THE CURE (主开发 r6752): a clear (the synchronous rewriter), the synchronous trim and prepend run between two windows — the
+//      log is byte for byte theirs (red: the shared temp name tears it and brings the cleared words back); a torn last line sealed by
+//      an append; an account purged; more than the short step's bound appended — each abandons, saying which, the log as left.
 // Run: node scripts/test-channel-log-rewrites.mjs
 import fs from 'node:fs';
 import path from 'node:path';
@@ -93,6 +96,51 @@ console.log('② THE MUST (r6567 (3)): a record appended WHILE the log is rewrit
   ok(red.stalled && red.n === 0, 'RED CONTROL: a rewrite whose last step copies no tail LOSES the record appended during it — the leg above is red on it', red);
 }
 
+console.log('②b–②f THE CURE (主开发 r6752): the streamed rewrite never shares a temp with a synchronous rewriter; an abandoned rewrite leaves the log as the other writer left it');
+{
+  // the store's placed stall runs `act` between window 1 and window 2 of a trim's rewrite, once
+  const withPause = async (Smod, act, { setup = null } = {}) => {
+    const box = { fired: false, after: null };
+    box.o = open({ rewritePause: async ({ phase, window }) => { if (phase === 'rewrite' && window === 1 && !box.fired) { box.fired = true; await act(box); } } }, Smod);
+    fill(box.o, 6200, T);
+    if (setup) setup(box);
+    box.got = await box.o.st.trimAsync(A, C);
+    const lf = logOf(box.o), d = path.dirname(lf);
+    box.bytes = fs.existsSync(lf) ? fs.readFileSync(lf) : null;
+    box.temps = fs.existsSync(d) ? fs.readdirSync(d).filter((n) => n.includes('.tmp-')) : [];
+    shut(box.o);
+    return box;
+  };
+  const CLEAR_IDS = Array.from({ length: 10 }, (_, i) => `m${String(5000 + i).padStart(6, '0')}`);
+  const clearedWords = (buf) => !!buf && CLEAR_IDS.some((id) => buf.toString('utf8').includes(`message ${Number(id.slice(1))} tok`));
+  const clearAct = (box) => { box.o.st.rewriteRecords(A, C, CLEAR_IDS, (r) => ({ ...r, text: 'CLEARED' })); box.after = fs.readFileSync(logOf(box.o)); };
+  const b = await withPause(S, clearAct);
+  ok(b.fired && b.got.abandoned === true && !!b.after && !!b.bytes && b.bytes.equals(b.after) && !clearedWords(b.bytes) && b.temps.length === 0,
+    '②b a CLEAR (rewriteRecords, the synchronous rewriter) run between two windows of a trim: the trim abandons, the log is BYTE FOR BYTE the clear\'s, the cleared words nowhere, no temp left (the streamed temp is its own name, made exclusively)', { got: b.got, temps: b.temps });
+  const SHARED = MB.load('src/channel-store.js', anchored(SRC, 'FC.renameSyncedStreamed(own, fp, {', 'FC.renameSyncedStreamed(`${fp}.tmp-${process.pid}`, fp, {', 'the shared temp name (the release\'s, before the cure)'), 'shared-temp');
+  const br = await withPause(SHARED, clearAct);
+  ok(br.fired && (!br.bytes || !br.after || !br.bytes.equals(br.after) || clearedWords(br.bytes)), 'RED CONTROL: with the SHARED temp name the clear empties and renames the stream\'s own file onto the log and the stream writes the old bytes into it — the log is not the clear\'s (torn, the cleared words back) — the leg above is red on it', { same: !!(br.bytes && br.after && br.bytes.equals(br.after)), words: clearedWords(br.bytes) });
+  // the synchronous trim and prepend, where a caller can still reach them, under the same pause
+  const t2 = await withPause(S, (box) => { box.o.st.trim(A, C, { maxRecords: 3000, floorDays: 0 }); box.after = fs.readFileSync(logOf(box.o)); });
+  const p2 = await withPause(S, (box) => { box.o.st.prependRecords(A, C, [rec(800000, T - 999 * DAY)]); box.after = fs.readFileSync(logOf(box.o)); });
+  ok(t2.got.abandoned === true && !!t2.bytes && t2.bytes.equals(t2.after) && p2.got.abandoned === true && !!p2.bytes && p2.bytes.equals(p2.after) && t2.temps.length === 0 && p2.temps.length === 0,
+    '②c the synchronous trim and the synchronous prepend run between two windows: the streamed trim abandons and the log is byte for byte what they left');
+  // a torn last line at the rewrite's start, sealed by an append during it
+  const td = await withPause(S, (box) => { box.o.st.appendRecords(A, C, [rec(999998, T + 120e3)]); }, { setup: (box) => fs.appendFileSync(logOf(box.o), '{"vendorId":"torn') });
+  const tl = td.bytes ? td.bytes.toString('utf8').split('\n').filter(Boolean) : [];
+  // the torn line counts as one of the 5 000 kept (the release's own count: a line that does not parse is kept, and counted) — 1 201 go
+  ok(td.got.removed === 1201 && tl.length === 5001 && tl.filter((l) => l === '{"vendorId":"torn').length === 1 && tl.filter((l) => l.includes('"vendorId":"m999998"')).length === 1 && tl.filter((l) => { try { JSON.parse(l); return false; } catch { return true; } }).length === 1,
+    '②d a log whose last line was TORN when the rewrite began, sealed by an append during it: the torn line kept once in its place, the appended record once, every other line whole', { removed: td.got.removed, lines: tl.length });
+  // an account purged during the rewrite: the abandon by the failed stat — no log written back, no temp left
+  const pg = await withPause(S, async (box) => { try { await box.o.st.purgeAccount(A); } catch (e) { box.err = e; } });
+  ok(!pg.err && pg.got.abandoned === true && pg.bytes === null && pg.temps.length === 0, '②e the account PURGED during the rewrite: the rewrite abandons (its stat fails) — nothing is written back, the log stays gone, no temp left', { got: pg.got, temps: pg.temps });
+  // more than the short step's bound appended during the rewrite: abandoned, said, the log whole
+  const many = Array.from({ length: 10000 }, (_, i) => rec(700000 + i, T + 200e3 + i));
+  const tb = await withPause(S, (box) => { for (let i = 0; i < many.length; i += 1000) box.o.st.appendRecords(A, C, many.slice(i, i + 1000)); });
+  const tbl = tb.bytes ? tb.bytes.toString('utf8').split('\n').filter(Boolean).length : 0;
+  ok(tb.got.abandoned === true && tbl === 16200 && tb.temps.length === 0, `②f more than ${4} MiB appended during the rewrite (10 000 records): the short step's bound abandons it — every message stays in the log (${tbl} lines), the next trim tries again`, { got: tb.got, lines: tbl });
+}
+
 console.log('③ the prepend off the loop: a new head with the old bytes behind it; its overlap judged at the log\'s head, beyond the dedup window');
 {
   const o = open(); const recs = fill(o, 9000, T);   // past DEDUP_MAX (8 000): the log's head is outside the dedup set
@@ -167,9 +215,10 @@ console.log('⑥ the temp: the shared synced door, `<log>.tmp-<pid>`; a leftover
   fs.writeFileSync(left, 'a crash left these bytes\n');
   await o.st.trimAsync(A, C);
   const tail = o.st.readTail(A, C, { limit: 2 });
-  ok(fs.readFileSync(left, 'utf8') === 'a crash left these bytes\n' && tail.length === 2 && tail.every((r) => /^m\d{6}$/.test(r.vendorId)) && !fs.existsSync(`${logOf(o)}.tmp-${process.pid}`)
-    && SRC.includes('const renamed = await FC.renameSyncedStreamed(`${fp}.tmp-${process.pid}`, fp, {'),
-    '⑥ every off-loop rewrite takes its name through the shared synced door (fd-close renameSyncedStreamed) from `<log>.tmp-<pid>`; a leftover temp of another pid is left whole, never read as the log; no temp of this rewrite remains');
+  const ownLeft = fs.readdirSync(path.dirname(logOf(o))).filter((n) => n.startsWith(`${path.basename(logOf(o))}.tmp-${process.pid}`));
+  ok(fs.readFileSync(left, 'utf8') === 'a crash left these bytes\n' && tail.length === 2 && tail.every((r) => /^m\d{6}$/.test(r.vendorId)) && ownLeft.length === 0
+    && SRC.includes('const own = `${fp}.tmp-${process.pid}.r${++rewriteSeq}${crypto.randomBytes(4).toString(\'hex\')}`;') && SRC.includes('const renamed = await FC.renameSyncedStreamed(own, fp, {') && fs.readFileSync(path.join(REPO, 'src/fd-close.js'), 'utf8').includes("const fh = await fsp.open(tmp, 'wx',"),
+    '⑥ every off-loop rewrite takes its name through the shared synced door (fd-close renameSyncedStreamed) from its OWN temp `<log>.tmp-<pid>.r<seq><random>`, made exclusively (主开发 r6752); a leftover temp of another pid is left whole, never read as the log; no temp of this rewrite remains');
   shut(o);
 }
 

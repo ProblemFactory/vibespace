@@ -12503,13 +12503,16 @@ leg against the release's own loop). (4) `findRecordAsync(adapterId, convId, ven
 COST: the bytes between the log's end and the message, read in 2 MiB windows off the loop (one window for a message in the newest
 2 MiB, the whole log for its first), only the line whose bytes name the id parsed. The synchronous `findRecord` stays and is BOUNDED
 to the newest `FIND_SYNC_BYTES` (64 MiB) of a log: an older message answers null there.
-THE DOOR: every rewrite is a REPLACE through the shared synced door, `src/fd-close.js renameSyncedStreamed`: the temp `<log>.tmp-<pid>`
-beside the log is filled off the loop and synced; then ONE SHORT SYNCHRONOUS STEP copies the lines appended to the old log since the
+THE DOOR: every rewrite is a REPLACE through the shared synced door, `src/fd-close.js renameSyncedStreamed`: the rewrite's OWN temp
+`<log>.tmp-<pid>.r<seq><4 random bytes>` beside the log, made EXCLUSIVELY (主开发 r6752: never the synchronous rewriters' `<log>.tmp-<pid>` —
+rewriteRecords, the webhook clear, can run between two windows; a name that stands is never opened for writing), is filled off the loop and synced; then ONE SHORT SYNCHRONOUS STEP copies the lines appended to the old log since the
 rewrite began (an append opens the log by its path each time, so it lands in the old file meanwhile), syncs again and renames — nothing
 awaits between that copy and the name, so AN APPEND DURING A REWRITE IS IN THE LOG AFTER IT, ONCE (test-channel-log-rewrites ②, the
-stall placed by the store's `rewritePause`). A log another writer replaced meanwhile (its inode moved) is not renamed over: the
-rewrite is abandoned and said. A leftover temp of a crash (another pid) is never read as the log and never removed on a timer; a later
-rewrite under the same pid writes it over. One rewrite of a conversation at a time (a per-conversation chain).
+stall placed by the store's `rewritePause`). A log another writer replaced meanwhile (its inode moved), cut back, removed (an account
+purged), or that took more than TAIL_COPY_MAX (4 MiB) of new lines is not renamed over: the rewrite is abandoned, says which end it met,
+and removes only its own temp — the log stands byte for byte as it was left. 4 MiB: the short step is one synchronous turn of the loop,
+and 4 MiB (two of the readers' windows) copies in tens of milliseconds on a local disk; past it the next trim tries again. A leftover
+temp of a crash is never read as the log, never removed on a timer and never written over. One rewrite of a conversation at a time (a per-conversation chain).
 WHAT STAYS WITHIN THE NEWEST RECORDS (unchanged, said): the engine's lookups that read `readTail(limit 5 000)` — a picture's owner
 record (`ownerRecordOf`: the message's own record by the bounded `findRecord` first, then the newest 5 000), the attachment route's
 carriers (`attachment`), a message's details (`messageFacts`), a stored record by id (`storedOf`: the bounded `findRecord`, then the

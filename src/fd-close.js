@@ -124,7 +124,9 @@ async function renameSyncedAsync(tmp, final, bytes, { mode, where, say, sync = t
  *  not do at all (SYNC_UNSUPPORTED) is said once and the file lands. → true (renamed) | false (abandoned) */
 async function renameSyncedStreamed(tmp, final, { fill, last = () => true, mode, where, say } = {}) {
   const fsp = fs.promises;
-  const fh = await fsp.open(tmp, 'w', mode === undefined ? 0o666 : mode);
+  // 主开发 r6752 (L-a): the temp is the caller's OWN name, made EXCLUSIVELY — a name that already stands is never opened for writing
+  // (another rewriter's temp, a crash's leftover): the rewrite fails by name (EEXIST) and nothing is touched
+  const fh = await fsp.open(tmp, 'wx', mode === undefined ? 0o666 : mode);
   let failed = null, renamed = false, go = false;
   try {
     await fill(fh);

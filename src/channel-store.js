@@ -2298,14 +2298,23 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     }
   }
   /** ONE REWRITE OF A CONVERSATION's LOG AT A TIME (each conversation its own chain), through THE SHARED SYNCED DOOR
-   *  (fd-close renameSyncedStreamed): the temp `<log>.tmp-<pid>` (the release's name — a leftover of an earlier crash under another
-   *  pid is never read as the log and never removed on a timer; a later rewrite under the same pid writes it over) is filled by
+   *  (fd-close renameSyncedStreamed): its OWN temp `<log>.tmp-<pid>.r<seq><random>` made exclusively (主开发 r6752: never the synchronous
+   *  rewriters' `<log>.tmp-<pid>`; a leftover of an earlier crash is never read as the log, never removed on a timer and never written
+   *  over — each rewrite's name is new) is filled by
    *  `emit({size, write})` from the OLD log as it stood when the rewrite began (its size `n0`), synced; then THE SHORT SYNCHRONOUS STEP
    *  copies every line APPENDED to the log after `n0` (the live sync never waits for a rewrite: its lines are re-read from the old
    *  file there — no await between their copy and the name — so an append during the rewrite is in the log after it, once), synced
-   *  again and renamed. A log another writer replaced meanwhile (its inode moved) is not renamed over: the rewrite is abandoned and
-   *  said. → {renamed, tailIds: the appended lines' vendorIds, abandoned?} */
+   *  again and renamed. A log another writer replaced meanwhile (its inode moved), cut back, removed, or that took more than
+   *  TAIL_COPY_MAX of new lines is not renamed over: the rewrite is abandoned, said by which end it met, and only its own temp removed
+   *  — the log stands byte for byte as it was left (主开发 r6752). → {renamed, tailIds: the appended lines' vendorIds, abandoned?, why?} */
   const rewriteChains = new Map();
+  // 主开发 r6752: the streamed rewrite's temp is ITS OWN — `<log>.tmp-<pid>.r<seq><4 random bytes>`, made exclusively (the synchronous
+  // rewriters — rewriteRecords, trim, prependRecords — write `<log>.tmp-<pid>`; the two never hold one file)
+  let rewriteSeq = 0;
+  // 主开发 r6752 (1): THE SHORT STEP's TAIL COPY IS BOUNDED — past TAIL_COPY_MAX appended while a log was rewritten the rewrite is
+  // abandoned (said; the next trim tries again): the copy is one synchronous turn of the loop, and 4 MiB (two of the readers'
+  // windows) is tens of milliseconds on a local disk
+  const TAIL_COPY_MAX = 4 * 1024 * 1024;
   function rewriteLog(adapterId, convId, where, emit) {
     const key = `${adapterId}/${convId}`;
     const run = (rewriteChains.get(key) || Promise.resolve()).catch(() => { }).then(() => rewriteNow(adapterId, convId, where, emit));
@@ -2318,30 +2327,38 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     let src;
     try { src = await fs.promises.open(fp, 'r'); } catch (e) { if (e && e.code === 'ENOENT') return { renamed: false, missing: true, tailIds: [] }; throw e; }
     const tailIds = [];
-    let abandoned = false;
+    let abandoned = false, abandonWhy = null;
     try {
       const st0 = await src.stat();
       const n0 = st0.size, ino0 = st0.ino;
-      const renamed = await FC.renameSyncedStreamed(`${fp}.tmp-${process.pid}`, fp, {
+      const own = `${fp}.tmp-${process.pid}.r${++rewriteSeq}${crypto.randomBytes(4).toString('hex')}`;   // r6752 (L-a): its own name
+      const renamed = await FC.renameSyncedStreamed(own, fp, {
         mode: 0o600, where: `[channels] a message log (${where})`, say: saySync,
         fill: async (out) => {
           const write = async (b) => { const buf = Buffer.isBuffer(b) ? b : Buffer.from(String(b), 'utf-8'); for (let o = 0; o < buf.length;) { const { bytesWritten } = await out.write(buf, o, buf.length - o); if (!(bytesWritten > 0)) throw Object.assign(new Error('a short write'), { code: 'ESHORT' }); o += bytesWritten; } };
           await emit({ src, size: n0, write });
         },
         last: (outFd) => {
-          let st; try { st = fs.statSync(fp); } catch { abandoned = true; return false; }
-          if (st.ino !== ino0 || st.size < n0) { abandoned = true; return false; }   // replaced (or cut) by another writer meanwhile
+          // r6752 (L-b, L-c): an abandoned rewrite touched nothing but its own temp — the log stands as the other writer left it, and the
+          // words say which of the three ends it met
+          let st; try { st = fs.statSync(fp); } catch { abandoned = true; abandonWhy = 'removed'; return false; }   // gone (an account purged)
+          if (st.ino !== ino0) { abandoned = true; abandonWhy = 'replaced'; return false; }   // another writer renamed its own file onto the log
+          if (st.size < n0) { abandoned = true; abandonWhy = 'cut'; return false; }   // cut back under it
+          if (st.size - n0 > TAIL_COPY_MAX) { abandoned = true; abandonWhy = 'tail'; return false; }   // r6752 (1): too much appended for one turn
           if (st.size > n0) {
             const tail = Buffer.allocUnsafe(st.size - n0);
-            for (let o = 0; o < tail.length;) { const r = fs.readSync(src.fd, tail, o, tail.length - o, n0 + o); if (!(r > 0)) break; o += r; }
+            for (let o = 0; o < tail.length;) { const r = fs.readSync(src.fd, tail, o, tail.length - o, n0 + o); if (!(r > 0)) { abandoned = true; abandonWhy = 'cut'; return false; } o += r; }   // a short read: never copied
             for (let o = 0; o < tail.length;) { const w = fs.writeSync(outFd, tail, o, tail.length - o); if (!(w > 0)) throw Object.assign(new Error('a short write'), { code: 'ESHORT' }); o += w; }
             for (const l of tail.toString('utf-8').split('\n')) { const id = l ? recVendorId(l) : null; if (id) tailIds.push(id); }
           }
           return true;
         },
       });
-      if (abandoned) warn(`[channels] ${adapterId}/${convId}: its message log was replaced while it was rewritten (${where}) — that rewrite was not kept; the log stands as the other writer left it`);
-      return { renamed, tailIds, ...(abandoned ? { abandoned: true } : {}) };
+      if (abandoned) {
+        const how = abandonWhy === 'removed' ? 'was removed while it was rewritten' : abandonWhy === 'cut' ? 'was cut back while it was rewritten' : abandonWhy === 'tail' ? `took more than ${TAIL_COPY_MAX / 1048576} MiB of new messages while it was rewritten` : 'was replaced by another writer while it was rewritten';
+        warn(`[channels] ${adapterId}/${convId}: its message log ${how} (${where}) — that rewrite was not kept; ${abandonWhy === 'removed' ? 'nothing was written back' : abandonWhy === 'tail' ? 'the log stands as it is, every message in it, and the next trim tries again' : 'the log stands as the other writer left it'}`);
+      }
+      return { renamed, tailIds, ...(abandoned ? { abandoned: true, why: abandonWhy } : {}) };
     } finally { try { await src.close(); } catch (e) { sayHandleClose(`${adapterId}/${convId}`, e); } }
   }
   /** the retention cutoff over the lines' times (recAtKept per line, in file order) — `retentionCutoff`'s own rule, read off the loop */
