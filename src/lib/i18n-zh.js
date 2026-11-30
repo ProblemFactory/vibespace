@@ -5141,7 +5141,7 @@ export default {
   "Sent": "已发送",
   "Sent directly: the channel policy is \"direct\" and no guard applied.": "已直接发送: 这个频道的策略是“直接发送”且没有护栏触发。",
   "The outbox is not available.": "发件箱不可用。",
-  "This send is never retried automatically. Check the conversation on the platform before proposing it again.": "这次发送不会被自动重试。再次提议之前, 先去平台上看一眼这个对话。",
+  "This send is never retried automatically. Check the conversation on the platform before proposing it again.": "这次发送不会被自动重试。再次提议之前，先去平台上看一眼这个对话。",
   "Who can see this conversation": "谁能看见这个对话",
   "Why: {ref}": "起因: {ref}",
   "Will send as {who}": "将以 {who} 的身份发送",
@@ -5393,11 +5393,11 @@ export default {
   "this channel is read-only — nothing was ever sent through it": "这个频道是只读的 —— 从未通过它发送过任何东西",
   "this channel declares no way to look a message up — only a person can check the platform": "这个频道没有声明查找消息的方法 —— 只能由人到平台上核对",
   "the channel no longer exists": "这个频道已经不存在了",
-  "Outcome unknown: the server stopped between the attempt and the answer.": "结果未知: 服务器在发送与回应之间停止了。",
-  "Outcome unknown: the channel threw while sending ({detail}).": "结果未知: 频道在发送途中出错({detail})。",
-  "Outcome unknown: the channel threw while sending.": "结果未知: 频道在发送途中出错。",
-  "Outcome unknown: the request left and the answer was lost ({detail}).": "结果未知: 请求已发出但回应丢失({detail})。",
-  "Outcome unknown: the request left and the answer was lost.": "结果未知: 请求已发出但回应丢失。",
+  "Outcome unknown: the server stopped between the attempt and the answer.": "结果未知：服务器在发送与回应之间停止了。",
+  "Outcome unknown: the channel threw while sending ({detail}).": "结果未知：频道在发送途中出错（{detail}）。",
+  "Outcome unknown: the channel threw while sending.": "结果未知：频道在发送途中出错。",
+  "Outcome unknown: the request left and the answer was lost ({detail}).": "结果未知：请求已发出但回应丢失（{detail}）。",
+  "Outcome unknown: the request left and the answer was lost.": "结果未知：请求已发出但回应丢失。",
   "Not sent: sending was not available at approval time ({detail}).": "未发送: 批准时已不能发送({detail})。",
   "Not sent: the platform holds no such message.": "未发送: 平台上没有这条消息。",
   "Refused by the channel ({code}): {detail}": "被频道拒绝({code}): {detail}",
@@ -12639,6 +12639,8 @@ export default {
   "this change cannot be pressed here — change it on the row": "这项更改不能在这里按——请到那一行修改", // lane setting-doors pick 2 (the check)
   "{label}: changed to {value} until {time} — but the agent could not be told: {why}": "{label}：已改为 {value}，到 {time} 为止——但没能告诉 agent：{why}", // lane setting-doors pick 2 (the check)
   "{label}: changed to {value} — but the agent could not be told: {why}": "{label}：已改为 {value}——但没能告诉 agent：{why}", // lane setting-doors pick 2 (the check)
+  "{label}: changed to {value} — the agent may have been told: look at the conversation before telling it again.": "{label}：已改为 {value}——agent 可能已收到通知：再次通知前，请先看一眼对话。",
+  "{label}: changed to {value} until {time} — the agent may have been told: look at the conversation before telling it again.": "{label}：已改为 {value}，直到 {time}——agent 可能已收到通知：再次通知前，请先看一眼对话。",
   "the settings file could not be written — it stays at {value}": "设置文件无法写入——它仍是 {value}", // lane setting-doors pick 2 (the check)
   "You had changed it by hand, so the hold had already ended — it stays at {value}": "你已经亲手改过它，所以保持早已结束——它仍是 {value}", // lane setting-doors pick 2 (the check)
   "{label} could not go back: it stays at {value}": "{label}没能改回：它仍是 {value}", // lane setting-doors pick 2 (the check)

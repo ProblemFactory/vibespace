@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-UNpNMrK5hGimBsiQh6RV5319IlnzfgYj581A0TCd6FE='; style-src 'sha256-pKK+5KLFSV4Kylj5q0JNmP5SPBcDOcZXOjf5G9L//J8='; connect-src 'self'; img-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-zua7HhkZmo7kQIpTXTO7JJ10oXPgSZfcgkclDqzi4uU='; style-src 'sha256-pKK+5KLFSV4Kylj5q0JNmP5SPBcDOcZXOjf5G9L//J8='; connect-src 'self'; img-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer">
 <link rel="icon" href="data:,"><title>VibeSpace</title>
 <style>:root{--err:#f87171;color-scheme:dark;--bg:#0f1115;--card:#161a21;--ink:#e2e5ea;--muted:#8a93a3;--line:#262c37;--plain:#3b4252;--accent:#2dd4bf;--on-accent:#042f2a;font:16px/1.45 -apple-system,'Segoe UI',Roboto,system-ui,sans-serif}
@@ -72,7 +72,7 @@ input.secret{box-sizing:border-box;width:100%;font:inherit;padding:8px;border-ra
     serverStatus: { en: 'The server answered with an error ({why}) — it may or may not have been done. Read it again before anything else.', zh: '服务器返回了错误（{why}）— 可能已经处理，也可能没有。请先再读一遍，再做别的。', ja: 'サーバーがエラーを返しました（{why}）— 処理されたかどうかわかりません。ほかのことをする前に、もう一度読んでください。' },
     pressAgainStatus: { en: 'Not done — press again when ready.', zh: '未处理 — 准备好后再按一次。', ja: '処理されていません — 準備ができたらもう一度押してください。' },
     o_platform: { en: "The platform", zh: "平台", ja: "プラットフォーム" },
-    o_expiredV: { en: "Expired: not approved within 24 h.", zh: "已过期: 24 小时内未获批准。", ja: "期限切れ: 24 時間以内に承認されませんでした。" },
+    o_expiredV: { en: "Expired: not approved within 24 h.", zh: "已过期：24 小时内未获批准。", ja: "期限切れ: 24 時間以内に承認されませんでした。" },
     o_seenBy: { en: "Seen by", zh: "谁会看到", ja: "閲覧できる人" },
     a_dm: { en: "only the person in this direct message", zh: "仅这条私信里的那个人", ja: "このダイレクトメッセージの相手のみ" },
     a_members: { en: "its {n} members", zh: "它的 {n} 位成员", ja: "メンバー {n} 人" },
@@ -84,9 +84,9 @@ input.secret{box-sizing:border-box;width:100%;font:inherit;padding:8px;border-ra
     o_filesOnly: { en: 'This draft is only its files, and this account cannot send files: without them nothing is left to send. Reject it, or re-authorize the account in VibeSpace and approve again.', zh: '这份草稿只有文件，而这个账户无法发送文件：去掉文件就没有可发送的内容了。拒绝它，或在 VibeSpace 中重新授权账户后再批准。', ja: 'この下書きはファイルだけで、このアカウントはファイルを送信できません。ファイルを除くと送るものが残りません。却下するか、VibeSpace でアカウントを再認可してからもう一度承認してください。' },
     o_sendingNow: { en: 'Approved — it is being sent.', zh: '已批准 — 正在发送。', ja: '承認しました — 送信中です。' },
     cleared: { en: "[cleared at the user's request]", zh: '[已按用户要求清除]', ja: '[ユーザーの要請により消去済み]' },
-    o_idMarked: { en: "The recipient sees this as sent by the app, not by you.", zh: "收件人看到的是这条消息由应用发出, 而不是你本人。", ja: "受信者にはアプリからの送信として表示され、あなた本人としては表示されません。" },
-    o_idUnknown: { en: "It is not verified whose name the recipient sees on this message.", zh: "收件人在这条消息上看到的是谁的名字, 尚未经过验证。", ja: "このメッセージで受信者に誰の名前が表示されるかは未検証です。" },
-    o_hiddenWarn: { en: "The text carries invisible characters that change how it reads ({list}) — each is shown as a mark and is sent as it is", zh: "正文含有会改变阅读顺序的不可见字符({list})——每个都显示为一个标记，并会原样发送", ja: "本文に読み方を変える不可視の文字が含まれています({list}) — それぞれ記号として表示し、そのまま送信されます" },
+    o_idMarked: { en: "The recipient sees this as sent by the app, not by you.", zh: "收件人看到的是这条消息由应用发出，而不是你本人。", ja: "受信者にはアプリからの送信として表示され、あなた本人としては表示されません。" },
+    o_idUnknown: { en: "It is not verified whose name the recipient sees on this message.", zh: "收件人在这条消息上看到的是谁的名字，尚未经过验证。", ja: "このメッセージで受信者に誰の名前が表示されるかは未検証です。" },
+    o_hiddenWarn: { en: "The text carries invisible characters that change how it reads ({list}) — each is shown as a mark and is sent as it is", zh: "正文含有会改变阅读顺序的不可见字符（{list}）——每个都显示为一个标记，并会原样发送", ja: "本文に読み方を変える不可視の文字が含まれています({list}) — それぞれ記号として表示し、そのまま送信されます" },
     o_wakesConv: { en: 'Approving wakes {name} now: a billed turn', zh: '批准会立刻唤醒 {name}：1 次计费回合', ja: '承認すると {name} を今すぐ起こします: 課金ターン 1 回' },
     o_draftedBy: { en: 'Drafted by {name}', zh: '起草者：{name}', ja: '下書きした人: {name}' },
     o_wentOut: { en: 'What went out:', zh: '发出去的内容：', ja: '送信された内容：' },
@@ -104,18 +104,37 @@ input.secret{box-sizing:border-box;width:100%;font:inherit;padding:8px;border-ra
     o_back: { en: 'Back', zh: '返回', ja: '戻る' },
     o_thisConv: { en: 'this conversation', zh: '这个会话', ja: 'この会話' },
     o_gone: { en: 'This draft is gone — decided and cleared, or never here.', zh: '这份草稿已不在 — 已决定并清除，或从未存在。', ja: 'この下書きはもうありません — 決定済みで消去されたか、最初からありません。' },
-    "Outcome unknown: the server stopped between the attempt and the answer.": { en: "Outcome unknown: the server stopped between the attempt and the answer.", zh: "结果未知: 服务器在发送与回应之间停止了。", ja: "結果不明: 送信と応答の間にサーバーが停止しました。" },
-    "Outcome unknown: the channel threw while sending ({detail}).": { en: "Outcome unknown: the channel threw while sending ({detail}).", zh: "结果未知: 频道在发送途中出错({detail})。", ja: "結果不明: チャンネルが送信中にエラーになりました({detail})。" },
-    "Outcome unknown: the channel threw while sending.": { en: "Outcome unknown: the channel threw while sending.", zh: "结果未知: 频道在发送途中出错。", ja: "結果不明: チャンネルが送信中にエラーになりました。" },
-    "Outcome unknown: the request left and the answer was lost ({detail}).": { en: "Outcome unknown: the request left and the answer was lost ({detail}).", zh: "结果未知: 请求已发出但回应丢失({detail})。", ja: "結果不明: リクエストは出ましたが応答が失われました({detail})。" },
-    "Outcome unknown: the request left and the answer was lost.": { en: "Outcome unknown: the request left and the answer was lost.", zh: "结果未知: 请求已发出但回应丢失。", ja: "結果不明: リクエストは出ましたが応答が失われました。" },
-    "This send is never retried automatically. Check the conversation on the platform before proposing it again.": { en: "This send is never retried automatically. Check the conversation on the platform before proposing it again.", zh: "这次发送不会被自动重试。再次提议之前, 先去平台上看一眼这个对话。", ja: "この送信は自動では再試行されません。再提案する前にプラットフォーム上の会話を確認してください。" },
+    "Outcome unknown: the server stopped between the attempt and the answer.": { en: "Outcome unknown: the server stopped between the attempt and the answer.", zh: "结果未知：服务器在发送与回应之间停止了。", ja: "結果不明: 送信と応答の間にサーバーが停止しました。" },
+    "Outcome unknown: the channel threw while sending ({detail}).": { en: "Outcome unknown: the channel threw while sending ({detail}).", zh: "结果未知：频道在发送途中出错（{detail}）。", ja: "結果不明: チャンネルが送信中にエラーになりました({detail})。" },
+    "Outcome unknown: the channel threw while sending.": { en: "Outcome unknown: the channel threw while sending.", zh: "结果未知：频道在发送途中出错。", ja: "結果不明: チャンネルが送信中にエラーになりました。" },
+    "Outcome unknown: the request left and the answer was lost ({detail}).": { en: "Outcome unknown: the request left and the answer was lost ({detail}).", zh: "结果未知：请求已发出但回应丢失（{detail}）。", ja: "結果不明: リクエストは出ましたが応答が失われました({detail})。" },
+    "Outcome unknown: the request left and the answer was lost.": { en: "Outcome unknown: the request left and the answer was lost.", zh: "结果未知：请求已发出但回应丢失。", ja: "結果不明: リクエストは出ましたが応答が失われました。" },
+    "This send is never retried automatically. Check the conversation on the platform before proposing it again.": { en: "This send is never retried automatically. Check the conversation on the platform before proposing it again.", zh: "这次发送不会被自动重试。再次提议之前，先去平台上看一眼这个对话。", ja: "この送信は自動では再試行されません。再提案する前にプラットフォーム上の会話を確認してください。" },
     "{agent} wants to react {glyph} to {author}: \"{quote}\"": { en: "{agent} wants to react {glyph} to {author}: \"{quote}\"", zh: "{agent} 想用 {glyph} 回应 {author}：“{quote}”", ja: "{agent} が {author} に {glyph} でリアクションしようとしています：「{quote}」" },
     "{agent} wants to remove the reaction {glyph} from {author}: \"{quote}\"": { en: "{agent} wants to remove the reaction {glyph} from {author}: \"{quote}\"", zh: "{agent} 想移除对 {author} 的表情回应 {glyph}：“{quote}”", ja: "{agent} が {author} へのリアクション {glyph} を削除しようとしています：「{quote}」" },
     "{agent} wants to take back your message: \"{quote}\"": { en: "{agent} wants to take back your message: \"{quote}\"", zh: "{agent} 想撤回你的这条消息：“{quote}”", ja: "{agent} があなたのメッセージの送信を取り消そうとしています：「{quote}」" },
     "The receiving agent sees this as a message posted through VibeSpace on your behalf — a peer-message card naming you as the sender and VibeSpace as the carrier.": { en: "The receiving agent sees this as a message posted through VibeSpace on your behalf — a peer-message card naming you as the sender and VibeSpace as the carrier.", zh: "接收方 agent 看到的是一条由 VibeSpace 代你发出的消息 — 一张写明你是发送者、VibeSpace 是转交方的同伴消息卡片。", ja: "受信側のエージェントには、VibeSpace があなたに代わって投稿したメッセージとして表示されます — 送信者はあなた、運び手は VibeSpace と書かれたピアメッセージのカードです。" },
     "Mail sent through the Gmail API carries a Received: header naming gmailapi.google.com — invisible in mail clients, visible in \"Show original\".": { en: "Mail sent through the Gmail API carries a Received: header naming gmailapi.google.com — invisible in mail clients, visible in \"Show original\".", zh: "通过 Gmail API 发出的邮件带有一行写明 gmailapi.google.com 的 Received: 头 — 在邮件客户端里看不到，在「显示原始邮件」里看得到。", ja: "Gmail API で送ったメールには gmailapi.google.com を示す Received: ヘッダーが付きます — メールソフトでは見えませんが、「メッセージのソースを表示」では見えます。" },
     "the caller sees from: {name: <the path's replyName>} — never an agent": { en: "the caller sees from: {name: <the path's replyName>} — never an agent", zh: "调用方看到的是 from: {name: <该路径的 replyName>} — 绝不会是某个 agent", ja: "呼び出し側には from: {name: <そのパスの replyName>} と表示されます — エージェントとして表示されることはありません" },
+    o_keptEdit: { en: 'Your edit:', zh: '你的编辑：', ja: 'あなたの編集：' },
+    o_keptReason: { en: 'Your reason for rejecting:', zh: '你写的拒绝理由：', ja: '却下の理由：' },
+    o_editKept: { en: 'Your edit is kept — Back returns to it.', zh: '你的编辑已保留——按「返回」回到编辑。', ja: '編集は残っています — 「戻る」で編集に戻ります。' },
+    o_reactDone: { en: '{agent} reacted {glyph} to {author}: "{quote}"', zh: '{agent} 已用 {glyph} 回应 {author}：“{quote}”', ja: '{agent} が {author} に {glyph} でリアクションしました：「{quote}」' },
+    o_unreactDone: { en: '{agent} removed the reaction {glyph} from {author}: "{quote}"', zh: '{agent} 已移除对 {author} 的表情回应 {glyph}：“{quote}”', ja: '{agent} が {author} へのリアクション {glyph} を削除しました：「{quote}」' },
+    o_recallDone: { en: '{agent} took back your message: "{quote}"', zh: '{agent} 已撤回你的这条消息：“{quote}”', ja: '{agent} があなたのメッセージの送信を取り消しました：「{quote}」' },
+    o_reactWanted: { en: '{agent} wanted to react {glyph} to {author}: "{quote}"', zh: '{agent} 曾想用 {glyph} 回应 {author}：“{quote}”', ja: '{agent} は {author} に {glyph} でリアクションしようとしていました：「{quote}」' },
+    o_unreactWanted: { en: '{agent} wanted to remove the reaction {glyph} from {author}: "{quote}"', zh: '{agent} 曾想移除对 {author} 的表情回应 {glyph}：“{quote}”', ja: '{agent} は {author} へのリアクション {glyph} を削除しようとしていました：「{quote}」' },
+    o_recallWanted: { en: '{agent} wanted to take back your message: "{quote}"', zh: '{agent} 曾想撤回你的这条消息：“{quote}”', ja: '{agent} はあなたのメッセージの送信を取り消そうとしていました：「{quote}」' },
+    "login expired": { en: "login expired", zh: "登录已过期", ja: "ログイン期限切れ" },
+    "rate limited": { en: "rate limited", zh: "触发限速", ja: "レート制限" },
+    "not found": { en: "not found", zh: "未找到", ja: "見つかりません" },
+    "forbidden": { en: "forbidden", zh: "被禁止", ja: "禁止" },
+    "transport failure": { en: "transport failure", zh: "传输失败", ja: "通信失敗" },
+    "vendor error": { en: "vendor error", zh: "供应商错误", ja: "ベンダーエラー" },
+    "too large": { en: "too large", zh: "过大", ja: "大きすぎます" },
+    "sending not available": { en: "sending not available", zh: "不能发送", ja: "送信不可" },
+    "not supported": { en: "not supported", zh: "不支持", ja: "非対応" },
+    "lost at restart": { en: "lost at restart", zh: "重启时丢失", ja: "再起動時に失われました" },
     readUnread: { en: 'The tray cannot be read right now — try again in a moment.', zh: '现在读不到待办列表 — 请稍后再试。', ja: '今はトレイを読めません — 少ししてからもう一度お試しください。' },
     reply_in_flight: { en: 'A reply to this is still being sent — read it again in a moment.', zh: '对这一项的回复仍在发送中 — 稍后再读一遍。', ja: 'この項目への返信はまだ送信中です — 少ししてからもう一度読んでください。' },
     readAgain: { en: 'Read it again', zh: '再读一遍', ja: 'もう一度読む' },
@@ -132,8 +151,8 @@ input.secret{box-sizing:border-box;width:100%;font:inherit;padding:8px;border-ra
     o_inReply: { en: "In reply to", zh: "回复的是", ja: "返信先" },
     o_you: { en: "you", zh: "你", ja: "あなた" },
     o_bot: { en: "the bot", zh: "机器人", ja: "ボット" },
-    o_sendAs: { en: "Will send as {who}", zh: "将以 {who} 的身份发送", ja: "{who} として送信します" },
-    o_honesty: { en: "A sender line will be appended (this channel's option is on):", zh: "将附加一行发件人说明(这个渠道的选项已打开):", ja: "送信者の一行が追加されます(このチャンネルのオプションがオン):" },
+    o_sendAs: { en: "Will send as {who}", zh: "将以{who}的身份发送", ja: "{who} として送信します" },
+    o_honesty: { en: "A sender line will be appended (this channel's option is on):", zh: "将附加一行发件人说明（这个渠道的选项已打开）：", ja: "送信者の一行が追加されます(このチャンネルのオプションがオン):" },
     o_quote: { en: "Quoted reply, shown in the chat", zh: "引用回复，显示在聊天中", ja: "引用返信（チャットに表示）" },
     o_thread: { en: "Reply in thread", zh: "在话题中回复", ja: "スレッドで返信" },
     o_threadChat: { en: "Reply in thread, also shown in the chat", zh: "在话题中回复，并同时显示在聊天中", ja: "スレッドで返信し、チャットにも表示" },
@@ -165,12 +184,12 @@ input.secret{box-sizing:border-box;width:100%;font:inherit;padding:8px;border-ra
     o_edit: { en: "Edit…", zh: "编辑…", ja: "編集…" },
     o_reject: { en: "Reject…", zh: "拒绝…", ja: "却下…" },
     o_rejectGo: { en: "Reject", zh: "拒绝", ja: "却下" },
-    o_reason: { en: "Reason (the agent reads it)", zh: "理由(agent 会读到)", ja: "理由(エージェントが読みます)" },
+    o_reason: { en: "Reason (the agent reads it)", zh: "理由（agent 会读到）", ja: "理由(エージェントが読みます)" },
     o_sent: { en: "Sent", zh: "已发送", ja: "送信しました" },
-    o_notSent: { en: "Not sent: {why}", zh: "未发送: {why}", ja: "未送信: {why}" },
+    o_notSent: { en: "Not sent: {why}", zh: "未发送：{why}", ja: "未送信: {why}" },
     o_rejected: { en: "Rejected", zh: "已拒绝", ja: "却下しました" },
     o_agent: { en: "an agent", zh: "一个 agent", ja: "エージェント" },
-    o_plainText: { en: "This channel sends plain text — the Markdown marks in it ({list}) reach the reader as typed", zh: "此渠道以纯文本发送——其中的 Markdown 标记({list})会按原样显示给对方", ja: "このチャネルはプレーンテキストで送信します — 本文の Markdown 記号({list})はそのまま相手に表示されます" },
+    o_plainText: { en: "This channel sends plain text — the Markdown marks in it ({list}) reach the reader as typed", zh: "此渠道以纯文本发送——其中的 Markdown 标记（{list}）会按原样显示给对方", ja: "このチャネルはプレーンテキストで送信します — 本文の Markdown 記号({list})はそのまま相手に表示されます" },
     'mentions-changed': { en: "Who this message notifies changed — nothing was sent; the card shows it now: read it, then approve again", zh: "这条消息会通知的人变了 —— 没有发送；卡片上现在写着新的结果：看一下，再批准一次", ja: "このメッセージが通知する相手が変わりました —— 送信していません。カードに今の内容が表示されています：確認してから、もう一度承認してください" },
     'changed-since-shown': { en: "This proposal changed since the card was drawn — nothing was sent; read it again, then decide", zh: "这条提议在卡片显示之后发生了变化——没有发送任何内容；请重新阅读后再决定", ja: "カードの表示後にこの提案が変わりました — 何も送信されていません。もう一度読んでから決めてください" },
     o_withdrawn: { en: "The agent withdrew this proposal — there is nothing to decide", zh: "agent 已撤回这条提议 —— 没有需要决定的了", ja: "エージェントがこの提案を取り下げました —— 決めることはありません" },
@@ -308,7 +327,7 @@ input.secret{box-sizing:border-box;width:100%;font:inherit;padding:8px;border-ra
   const KEEP = 'vs-card-reply:' + m[1] + ':' + id;
   mirror = () => {
     if (m[1] === 'outbox') {   // r6481 (h): the edit and a Reject's reason ride the sign-in — kept while the draft awaits, gone when it closes or returns to its own text
-      try { const p = cur && cur.proposal; if (!p) return; const e = editing !== null && editing !== p.text ? String(editing) : '', rs = String(reason || ''); if (p.state === 'awaiting-approval' && (e.trim() || rs.trim())) sessionStorage.setItem(KEEP, JSON.stringify({ edit: e, reason: rs })); else sessionStorage.removeItem(KEEP); } catch { }
+      try { const p = cur && cur.proposal; if (!p) return; const e = editing !== null && editing !== p.text ? String(editing) : '', rs = String(reason || ''); if (p.state === 'awaiting-approval' && (e.trim() || rs.trim())) sessionStorage.setItem(KEEP, JSON.stringify({ edit: e, reason: rs, ...(outDraw && rejecting ? { step: 'reject' } : {}) })); else sessionStorage.removeItem(KEEP); } catch { }
       return;
     }
     if (m[1] !== 'foryou') return; try { if (typed.trim() && (!cur || cur.page === 'ask')) sessionStorage.setItem(KEEP, typed); else sessionStorage.removeItem(KEEP); } catch { } };
@@ -533,7 +552,7 @@ input.secret{box-sizing:border-box;width:100%;font:inherit;padding:8px;border-ra
     if (!r.net && VAULT_NOTHING_MOVED.includes(r.d.code)) { vpaceAt = 0; renderVault(vsaid(r), null, false, true); if (vpaceAt) vcount(); return; }   // r6578 (6): a pace's line counts down
     return renderVault(r.net ? w('va_holdNet', { what: w('va_mayUnlocked') }) : w('va_holdServer', { why: r.d.words || r.d.error || r.d.code || r.status, what: w('va_mayUnlocked') }), null, true);   // r6520 (3): the UNLOCK's fate unknown — its own words
   }
-  function say(text, cls = 'note say') { const k = '.' + cls.split(' ').pop(); let n = root.querySelector(k); if (!n) { n = el('p', cls); root.append(n); } n.textContent = text; }
+  function say(text, cls = 'note say') { const k = '.' + cls.split(' ').pop(); let n = root.querySelector(k); if (!n) { n = el('p', cls); (root.querySelector('.act') || root).append(n); } n.textContent = text; }   // r6635 S8: a press's word stands in the card's sticky row
   // ── U1b: THE OUTBOX DRAFT (r6400 items 13 to 17): every field the shown digest covers is drawn, or no Approve (DOORS) ──
   const DRAWS = ['id', 'adapterId', 'convId', 'text', 'replyTo', 'replyAnchor', 'replyEnvelope', 'compose', 'sendAs', 'honestyLine', 'placement', 'attachments', 'filesBlocked', 'prepared'];
   const DOORS = ['reaction', 'recall'];
@@ -567,29 +586,37 @@ input.secret{box-sizing:border-box;width:100%;font:inherit;padding:8px;border-ra
     const first = note ? [el('p', 'note', note)] : [], held = [edit, reason].filter((x) => x != null && String(x).trim()).map((x) => el('p', 'detail kept', String(x)));
     if (r.status === 401) return draw(...first, el('p', 'note', w(held.length ? 'signedOut' : 'signedOutBare')), ...held, signInLink());
     if (r.status === 404) return draw(...first, el('p', 'note', w('o_gone')), ...(held.length ? [el('p', 'note', w('typedHead'))] : []), ...held, door());
-    if (!r.ok && cur && cur.proposal) { if (!lastHold) lastHold = note; return renderO([lastHold, r.net ? w('readOffline') : named(r)].filter(Boolean).join(' '), null, true); }   // r6508 (3): the card held, its fate still said
+    if (!r.ok && cur && cur.proposal) return renderO([lastHold || note, r.net ? w('readOffline') : named(r)].filter(Boolean).join(' '), null, true);   // r6597 S7: only a hold's own sentence is kept   // r6508 (3): the card held, its fate still said
     if (!r.ok) return draw(...first, el('p', 'note', r.net ? w('readOffline') : named(r)), ...(held.length ? [el('p', 'note', w('typedHead'))] : []), ...held, btn(w('retry'), () => loadO(note, edit)));
     cur = r.d; editing = edit == null ? null : String(edit); lastHold = null;
     const p0 = cur.proposal || {};
     if (keptO) { if (keptO.edit && editing === null) editing = String(keptO.edit); if (keptO.reason && !String(reason).trim()) reason = String(keptO.reason); }   // r6481 (h) + r6502 (a): back from the sign-in, whatever the state
-    keptO = null; rejecting = p0.state === 'awaiting-approval' && !!String(reason).trim(); renderO(note);
+    const back = !!(keptO && keptO.step === 'reject'); keptO = null; rejecting = p0.state === 'awaiting-approval' && (rejecting || back); renderO(note);   // r6597 S7: never at a later fresh open
   }
   const heldWordsOf = (oc) => w('o_heldApproved', { vendor: oc.vendor || w('o_platform'), when: oc.until ? new Date(oc.until).toLocaleString(LANG, { weekday: 'short', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '' });   // r6508 (6)
   let lastHold = null;   // r6508 (3): the hold's own sentence, kept when «Read it again» meets no connection
+  let outDraw = false;   // r6597 S7: the signed-out draw is on screen — the mirror marks a Reject step to come back to after the sign-in
   // r6552 M1: a closed send's end in the app card's own words (src/channel-policy.js outcomeText: a failed one «Not sent» and the hub's reason;
   // a lost one its kind of unknown), the rows copied with their zh and ja
   const LOST = { boot: ['Outcome unknown: the server stopped between the attempt and the answer.'], threw: ['Outcome unknown: the channel threw while sending ({detail}).', 'Outcome unknown: the channel threw while sending.'], lost: ['Outcome unknown: the request left and the answer was lost ({detail}).', 'Outcome unknown: the request left and the answer was lost.'] };
   const lostWords = (oc) => { const k = LOST[oc.kind]; return k ? w(oc.detail && k.length > 1 ? k[0] : k[k.length - 1], { detail: oc.detail || '' }) : w('unknown'); };
-  const endOf = (p, oc) => (p.state === 'failed' ? w('o_notSent', { why: p.reason || oc.detail || oc.code || w('failed') }) : p.state === 'unknown' ? lostWords(oc) : null);
+  // r6597 S1: a FAILED send's bold line in the person's language — the app card's word for its code (src/channel-caps.js errorCodeText, the
+  // rows copied with zh and ja); the hub's own sentence is the small line under it
+  const CODE_WORDS = { 'auth-expired': 'login expired', 'rate-limited': 'rate limited', 'not-found': 'not found', forbidden: 'forbidden', transport: 'transport failure', 'vendor-error': 'vendor error', 'too-large': 'too large', 'send-not-available': 'sending not available', 'not-supported': 'not supported', 'lost-at-boot': 'lost at restart' };
+  const endOf = (p, oc) => (p.state === 'failed' ? w('o_notSent', { why: CODE_WORDS[oc.code] ? w(CODE_WORDS[oc.code]) : w('failed') }) : p.state === 'unknown' ? lostWords(oc) : null);
   // r6552 M3: a reaction's and a recall's sentence as the app's card says it (src/lib/channel-outbox.js reactionCardText, recallCardText)
+  const ACT_RE = ['{agent} wants to react {glyph} to {author}: "{quote}"', 'o_reactDone', 'o_reactWanted'], ACT_RM = ['{agent} wants to remove the reaction {glyph} from {author}: "{quote}"', 'o_unreactDone', 'o_unreactWanted'], ACT_RC = ['{agent} wants to take back your message: "{quote}"', 'o_recallDone', 'o_recallWanted'];
   const actSays = (p) => {
     const d = p.draftedBy || {}, agent = d.kind === 'agent' ? (d.name || d.id || w('o_agent')) : w('o_you'), x = p.reaction, q = (x || p.recall || {}).quote || {};
-    if (p.kind === 'reaction' && x) return w(x.op === 'remove' ? '{agent} wants to remove the reaction {glyph} from {author}: "{quote}"' : '{agent} wants to react {glyph} to {author}: "{quote}"', { agent, glyph: x.glyph || ':' + (x.key || '?') + ':', author: q.author || '?', quote: q.text || '' });
-    return p.kind === 'recall' && p.recall ? w('{agent} wants to take back your message: "{quote}"', { agent, quote: q.text || '' }) : null;
+    const tense = p.state === 'sent' ? 1 : p.state === 'awaiting-approval' || p.state === 'sending' ? 0 : 2;   // r6597 S4: the tense of its end — wants, did, wanted
+    const words = p.kind === 'reaction' && x ? (x.op === 'remove' ? ACT_RM : ACT_RE) : p.kind === 'recall' && p.recall ? ACT_RC : null;
+    return words ? w(words[tense], { agent, glyph: x ? x.glyph || ':' + (x.key || '?') + ':' : '', author: q.author || '?', quote: q.text || '' }) : null;
   };
   const marked = (cls, s) => { const n = el('p', cls); revealInto(n, s); return n; };
   const inLang = (s) => (W[s] ? w(s) : String(s));   // r6552 (5): an adapter's own sentence in the page's language (every adapter's is a row: the census)
+  const lookAt = () => { const b = root.querySelector('textarea'); if (b && b.scrollIntoView) try { b.scrollIntoView({ block: 'nearest' }); } catch { } };   // r6663 (3): the box a press opened, in view
   function renderO(note, extra, hold = false, out = false) {
+    outDraw = out;
     const p = cur.proposal || {}, parts = [], open = p.state === 'awaiting-approval';
     parts.push(marked('who', (p.adapterLabel || p.adapterId || '') + ' · ' + (p.compose ? w('o_new') : (p.title || p.convId || ''))));   // r6552 (6): the head marked like every string
     const dby = p.draftedBy && (p.draftedBy.name || p.draftedBy.id);
@@ -598,6 +625,7 @@ input.secret{box-sizing:border-box;width:100%;font:inherit;padding:8px;border-ra
       const oc = p.outcome || {}, heldO = p.state === 'sending' && oc.kind === 'held' ? heldWordsOf(oc) : null;
       const isO = heldO ? heldO : p.state === 'sending' ? w('o_sendingNow') : p.state === 'sent' ? w('o_sent') : endOf(p, oc) || (p.state === 'expired' ? w('o_expiredV') : p.state === 'rejected' ? w('o_rejected') : p.state === 'withdrawn' ? w('o_withdrawn') : w('o_noLonger'));
       parts.push(marked('note end', isO));   // r6552 (2): the end is the card's loudest line — M1: a failed send «Not sent» and the hub's own reason
+      if (p.state === 'failed' && (p.reason || oc.detail)) parts.push(marked('note', String(p.reason || oc.detail)));   // r6597 S1: the hub's own sentence, small, under the end
       if (p.state === 'unknown') parts.push(el('p', 'note', w('This send is never retried automatically. Check the conversation on the platform before proposing it again.')));
       if (note && note !== isO && ![w('changed'), w('changed-since-shown'), w('answered'), w('o_noLonger'), w('o_withdrawn'), w('o_sent')].includes(note)) parts.push(el('p', 'note', note));
       if (p.state === 'rejected' && oc.userReason) parts.push(el('p', 'note', w('o_reasonGiven')), marked('detail body', oc.userReason));   // r6552 (1)
@@ -650,18 +678,19 @@ input.secret{box-sizing:border-box;width:100%;font:inherit;padding:8px;border-ra
     const idw = p.identityWarning;   // r6502 THE MUST: the identity warning DRAWN as the app's card draws it (a line, while deciding) — the buttons stay
     if (idw && idw.level === 'warn') parts.push(el('p', 'note', idw.verbatim ? inLang(idw.verbatim) : w(idw.marking === 'marked' ? 'o_idMarked' : 'o_idUnknown')));
     parts.push(el('p', 'note', w('o_sendAs', { who: p.sendAs === 'bot' ? w('o_bot') : w('o_you') })));
-    if (p.wakes) parts.push(marked('note', w('o_wakesConv', { name: p.title && p.title !== p.convId ? p.title : w('o_thisConv') })));   // r6508 MUST A: the RECEIVING conversation is woken (the send is delivered there), never the drafter — r6552 (6): no name ⇒ «this conversation», never a raw id
+    if (p.wakes && !step && !(p.filesBlocked && !String(editing !== null ? editing : p.text || '').trim())) parts.push(marked('note', w('o_wakesConv', { name: p.title && p.title !== p.convId ? p.title : w('o_thisConv') })));   // r6508 MUST A: the RECEIVING conversation is woken (the send is delivered there), never the drafter — r6552 (6): no name ⇒ «this conversation», never a raw id
     if (p.honestyLine) parts.push(el('p', 'note', w('o_honesty') + ' ' + p.honestyLine));
-    if (out) { if (note) parts.push(el('p', 'note', note)); parts.push(...[editing !== null && editing !== p.text ? editing : null, reason].filter((x) => x != null && String(x).trim()).map((x) => el('p', 'detail kept', String(x)))); if (extra) parts.push(extra); return draw(...parts); }   // r6552 (3): signed out, the sign-in door ALONE — what was typed shown, said kept by the sentence
-    if (hold) { if (note) parts.push(el('p', 'note', note)); const hh = [editing !== null && editing !== p.text ? editing : null, reason].filter((x) => x != null && String(x).trim()); if (hh.length) parts.push(el('p', 'note', w('typedHead')), ...hh.map((x) => el('p', 'detail kept', String(x)))); parts.push(btn(w('readAgain'), () => loadO(null, editing), 'main')); return draw(...parts); }   // r6502 (d)
-    const acts = el('div', 'row'), noFile = !!p.filesBlocked;
+    if (out) { if (editing !== null && editing !== p.text && String(editing).trim()) parts.push(el('p', 'note', w('o_keptEdit')), el('p', 'detail kept', String(editing))); if (String(reason).trim()) parts.push(el('p', 'note', w('o_keptReason')), el('p', 'detail kept', String(reason))); const orow = el('div', 'row act'); if (note) orow.append(el('p', 'note', note)); if (extra) orow.append(extra); parts.push(orow); return draw(...parts); }   // r6635 S8: the signed-out sentence and the sign-in, ONE sticky row under what was kept   // r6597 S2: each kept text under its own head   // r6552 (3): signed out, the sign-in door ALONE — what was typed shown, said kept by the sentence
+    if (hold) { const hh = [editing !== null && editing !== p.text ? editing : null, reason].filter((x) => x != null && String(x).trim()); if (hh.length) parts.push(el('p', 'note', w('typedHead')), ...hh.map((x) => el('p', 'detail kept', String(x)))); const hrow = el('div', 'row act'); if (note) hrow.append(el('p', 'note', note)); hrow.append(btn(w('readAgain'), () => loadO(null, editing), 'main')); parts.push(hrow); return draw(...parts); }   // r6635 S8: the hold's sentence and «Read it again», ONE sticky row   // r6502 (d)
+    const acts = el('div', 'row act'), noFile = !!p.filesBlocked;   // r6635 S8: the action row in view (sticky at the screen's lower edge)
     const filesOnly = noFile && !String(editing !== null ? editing : p.text || '').trim();   // r6481 (e): no greyed control — no send, one line why
     const ap = filesOnly ? null : btn(noFile ? w('o_noFile') : editing !== null ? w('o_approveEdited') : w('o_approve'), (ev) => approveO(ev), out || rejecting ? null : 'main');   // r6508 (2)(4): one accent per state
     if (filesOnly) parts.push(el('p', 'note', w('o_filesOnly')));
+    if (rejecting && editing !== null && editing !== p.text && String(editing).trim()) parts.push(el('p', 'note', w('o_editKept')));   // r6597 S3
     if (rejecting) { const inp = el('textarea'); inp.placeholder = w('o_reason'); inp.value = reason; inp.addEventListener('input', () => { reason = inp.value; mirror(); }); parts.push(inp); acts.append(btn(w('o_rejectGo'), (ev) => rejectO(ev, inp.value), 'main'), btn(w('o_back'), () => { rejecting = false; renderO(); })); }   // r6552 (4): the Reject step shows «Reject» and «Back» only
-    else { acts.append(btn(w('o_reject'), () => { rejecting = true; renderO(); })); if (editing === null) acts.append(btn(w('o_edit'), () => { editing = p.text || ''; renderO(); })); if (ap) acts.append(ap); }
+    else { acts.append(btn(w('o_reject'), () => { rejecting = true; renderO(); lookAt(); })); if (editing === null) acts.append(btn(w('o_edit'), () => { editing = p.text || ''; renderO(); lookAt(); })); if (ap) acts.append(ap); }
+    if (note) acts.append(el('p', 'note', note));   // r6635 S8: the answer line inside the row, under its buttons (as the plain ask's)
     parts.push(acts);
-    if (note) parts.push(el('p', 'note', note));
     if (extra) parts.push(extra);
     draw(...parts);
   }

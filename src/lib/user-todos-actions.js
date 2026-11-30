@@ -402,7 +402,7 @@ export function inboxModel(app) {
     // B-3dc8 r6502 (g): the route could not place the failure (the send was called; its fate unknown) — never «could not reply», which
     // invites a second send: the app's own words, look at the conversation first; the box keeps the text
     // r6552 (8): the caller's own failure words carry it (a press that changed something says so), and the box's note keeps it after the toast
-    if (r && r.mayHaveSent) { const may = t('It may have been sent — look at the conversation before sending again.'); replyFailures.set(id, { code: 'may_have_sent', why: may }); showToast(failWords ? failWords(may) : may, { type: 'warn', duration: 12000 }); return false; }
+    if (r && r.mayHaveSent) { const may = t('It may have been sent — look at the conversation before sending again.'); replyFailures.set(id, { code: 'may_have_sent', why: may }); showToast(failWords ? failWords(may, { mayHaveSent: true }) : may, { type: 'warn', duration: 12000 }); return false; }
     const why = r && r.code === 'bad_image' && r.picture ? pictureRefusalText([r.picture], t) : r && r.words && r.words.key ? t(r.words.key, r.words.params || {}) : r && r.i18n && r.i18n.key ? t(r.i18n.key, i18nParams(r.i18n)) : r && r.error ? t(r.error) : t('server unreachable');   // B-a5a4 follow-up r2: a refusal naming an account (its i18n); batch 20's: a picture by its harness's numbers, a reopen's words
     replyFailures.set(id, { code: (r && r.code) || 'unreachable', why });
     if (r && r.reopened && r.sessionId) openReopened(r, at); // reopened, but the reply did not go: the conversation is open — show it
@@ -492,7 +492,10 @@ export function inboxModel(app) {
       sentToast: untilAt != null ? t('{label}: {value} until {time}, then {back} — the agent was told', { label: card.label, value, time: untilClock(untilAt, t), back })
         : t('{label}: {value} from now on — the agent was told', { label: card.label, value }),
       // the row DID change: a reply that failed says both (the check's words-8), never a plain failure
-      failWords: (why) => (untilAt != null ? t('{label}: changed to {value} until {time} — but the agent could not be told: {why}', { label: card.label, value, time: untilClock(untilAt, t), why })
+      // B-3dc8 r6597 S7: a reply whose fate is unknown is said as such — never «could not be told» beside «may have been sent»
+      failWords: (why, o) => (o && o.mayHaveSent ? (untilAt != null ? t('{label}: changed to {value} until {time} — the agent may have been told: look at the conversation before telling it again.', { label: card.label, value, time: untilClock(untilAt, t) })
+        : t('{label}: changed to {value} — the agent may have been told: look at the conversation before telling it again.', { label: card.label, value }))
+        : untilAt != null ? t('{label}: changed to {value} until {time} — but the agent could not be told: {why}', { label: card.label, value, time: untilClock(untilAt, t), why })
         : t('{label}: changed to {value} — but the agent could not be told: {why}', { label: card.label, value, why })),
     });
   };

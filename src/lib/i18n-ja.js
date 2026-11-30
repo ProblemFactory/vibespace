@@ -12638,6 +12638,8 @@ export default {
   "this change cannot be pressed here — change it on the row": "この変更はここでは押せません — その行で変更してください", // lane setting-doors pick 2 (the check)
   "{label}: changed to {value} until {time} — but the agent could not be told: {why}": "{label}：{time} まで {value} に変更しました — ただし agent に伝えられませんでした：{why}", // lane setting-doors pick 2 (the check)
   "{label}: changed to {value} — but the agent could not be told: {why}": "{label}：{value} に変更しました — ただし agent に伝えられませんでした：{why}", // lane setting-doors pick 2 (the check)
+  "{label}: changed to {value} — the agent may have been told: look at the conversation before telling it again.": "{label}: {value} に変更しました — エージェントには伝わったかもしれません: もう一度伝える前に会話を確認してください。",
+  "{label}: changed to {value} until {time} — the agent may have been told: look at the conversation before telling it again.": "{label}: {time} まで {value} に変更しました — エージェントには伝わったかもしれません: もう一度伝える前に会話を確認してください。",
   "the settings file could not be written — it stays at {value}": "設定ファイルを書き込めませんでした — {value} のままです", // lane setting-doors pick 2 (the check)
   "You had changed it by hand, so the hold had already ended — it stays at {value}": "あなたが手で変更したため、保持はすでに終わっています — {value} のままです", // lane setting-doors pick 2 (the check)
   "{label} could not go back: it stays at {value}": "{label}を元に戻せませんでした：{value} のままです", // lane setting-doors pick 2 (the check)

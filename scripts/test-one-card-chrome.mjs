@@ -43,7 +43,7 @@ fs.mkdirSync(path.join(wt, 'data'), { recursive: true });
 fs.writeFileSync(path.join(wt, 'data', 'user-todos.json'), JSON.stringify({ items: [{ id: ID, sessionKey: 'claude:one-card-asker', text: 'Ship the release <b>tonight</b>?', detail: 'The gate is green.\nThe notes are written.', urgency: 'normal', kind: 'action', status: 'open', by: 'agent', sessionName: 'Builder', jobId: null, i18n: null, action: null, expiresAt: null, options: ['Yes', 'Not yet'], reply: null, origin: 'agent', via: 'ask', createdAt: Date.now(), resolvedAt: null, resolvedBy: null }] }));
 // U1b: ONE outbox draft awaiting the person, in the store's own file (no account behind it: the read and the drawing are this leg's)
 fs.mkdirSync(path.join(wt, 'data', 'channels'), { recursive: true });
-fs.writeFileSync(path.join(wt, 'data', 'channels', 'outbox.json'), JSON.stringify({ v: 1, seq: 1, proposals: { [PID]: { id: PID, adapterId: 'agents', convId: 'c-1', key: 'agents/c-1', title: 'Quarterly', state: 'awaiting-approval', text: 'Thanks <b>all</b> — the numbers are in.', at: Date.now(), updatedAt: Date.now(), draftedBy: { kind: 'agent', id: 'agent-1', name: 'Builder' }, sendAs: 'user', policy: { mode: 'review', reasons: ['channel-policy'] }, replyEnvelope: { to: 'dana@x.example', subject: 'Re: Q' } }, [PID2]: { id: PID2, adapterId: 'agents', convId: 'c-1', key: 'agents/c-1', title: 'Quarterly', state: 'awaiting-approval', text: 'A second draft to reject.', at: Date.now(), updatedAt: Date.now(), draftedBy: { kind: 'agent', id: 'agent-1', name: 'Builder' }, sendAs: 'user', policy: { mode: 'review', reasons: ['channel-policy'] }, replyEnvelope: { to: 'dana@x.example', subject: 'Re: Q' } } } }));
+fs.writeFileSync(path.join(wt, 'data', 'channels', 'outbox.json'), JSON.stringify({ v: 1, seq: 1, proposals: { [PID]: { id: PID, adapterId: 'agents', convId: 'c-1', key: 'agents/c-1', title: 'Quarterly', state: 'awaiting-approval', text: 'Thanks <b>all</b> — the numbers are in.', at: Date.now(), updatedAt: Date.now(), draftedBy: { kind: 'agent', id: 'agent-1', name: 'Builder' }, sendAs: 'user', policy: { mode: 'review', reasons: ['channel-policy'] }, replyEnvelope: { to: 'dana@x.example', subject: 'Re: Q' } }, [PID2]: { id: PID2, adapterId: 'agents', convId: 'c-1', key: 'agents/c-1', title: 'Quarterly', state: 'awaiting-approval', text: 'A second draft to reject.' + '\nand one more line of it, so the card is taller than the screen'.repeat(70), at: Date.now(), updatedAt: Date.now(), draftedBy: { kind: 'agent', id: 'agent-1', name: 'Builder' }, sendAs: 'user', policy: { mode: 'review', reasons: ['channel-policy'] }, replyEnvelope: { to: 'dana@x.example', subject: 'Re: Q' } } } }));
 const hub = startHub({ root, tree: wt, port: PORT, env: { ...strippedEnv(), ...VNC_ENV, HOME, VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: SIGN_IN } });
 const { child: chrome, target } = await startChrome(CHROME, [...CHROME_QUIET, '--headless=new', `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu', '--no-sandbox', '--disable-dev-shm-usage', '--password-store=basic',
   '--window-size=420,860', '--disable-background-timer-throttling', `--user-data-dir=${PROFILE}`, 'about:blank'], { env: { ...process.env, HOME: chromeHome }, suite: 'test-one-card-chrome' });
@@ -149,8 +149,21 @@ try {
   // r6481: REJECT over the REAL route, on a second draft — ONE reject request with the reason, the card read again: «Rejected»
   await cdp('Page.navigate', { url: `${URL_}/card.html#outbox/${PID2}` });
   await until(`document.body.innerText.includes('A second draft to reject.')`, { timeout: 15000 });
+  // r6635 S8 (the real height): a draft taller than the screen — the action row at the screen's lower edge from the first draw; the editor a
+  // person focuses scrolls clear of it (never under the row); the Reject step's «Reject» and «Back» in view
+  const rowAt = (what) => `(() => { const a = document.querySelector('.act'); if (!a) return null; const r = a.getBoundingClientRect(); return { tall: document.documentElement.scrollHeight > innerHeight + 50, top: r.top, bottom: r.bottom, h: innerHeight, buttons: [...a.querySelectorAll('button')].map((b) => b.textContent)${what} }; })()`;
+  const s8a = await evalJs(rowAt(''));
+  ok(!!s8a && s8a.tall && s8a.bottom <= s8a.h + 1 && s8a.top < s8a.h && s8a.buttons.includes('Approve'), 'r6635 S8 (the real height): a draft taller than the screen — its action row stands at the screen\'s lower edge from the first draw, Approve in view', s8a);
+  await armedNow();
+  ok(await press('Edit…') === true, 'a person\'s press on Edit… (the tall draft)', realClick.lastMiss);
+  await until(`!!document.querySelector('textarea')`, { timeout: 15000 });
+  const boxAt = ", box: (() => { const t = document.querySelector('textarea').getBoundingClientRect(); return { top: t.top, bottom: t.bottom }; })()";
+  const s8b = await evalJs(rowAt(boxAt));
+  ok(!!s8b && s8b.box.bottom <= s8b.top + 1 && s8b.box.top >= 0 && s8b.bottom <= s8b.h + 1, 'r6635 S8 + r6663 (3) (the real height): the editor the press opened on a tall draft stands in view at once, clear of the action row — never under it, no scroll of the person\'s own', s8b);
   await armedNow();
   ok(await press('Reject…') === true, 'a person\'s press on «Reject…»', realClick.lastMiss);
+  const s8c = await evalJs(rowAt(boxAt));
+  ok(!!s8c && s8c.bottom <= s8c.h + 1 && s8c.top < s8c.h && s8c.buttons.join() === 'Reject,Back' && s8c.box.top >= 0 && s8c.box.bottom <= s8c.top + 1, 'r6635 S8 (the real height): the Reject step\'s «Reject» and «Back» stand in view on the tall draft', s8c);
   await evalJs(`(() => { const t = document.querySelector('textarea'); t.value = 'not this week'; t.dispatchEvent(new Event('input')); return true; })()`);
   await armedNow();
   const rj0 = reqs.length;
