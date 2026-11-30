@@ -60,6 +60,8 @@ const caps = {
   revisions: Object.freeze({ recall: false, edit: false, how: 'none' }),   // lane channel-record-revisions: nothing is ever rechecked
   attachments: 'none', sendAttachments: null, sendAttachmentsWhy: 'a webhook reply carries text only (phase 2: attachments by URL + sha256)',
   avatars: null, avatarsWhy: 'a caller is a system; it has no picture',
+  // B-5ab4 step 3A U2: no walk — a call lands here as it is made; the card says so in one line, no control drawn
+  walkWhy: 'made-here',
   facts: ['sender', 'subject', 'event', 'fields'],   // the per-path declared keys ride ONE `fields` fact (a party per key)
   readReceipts: false, editSent: false, retention: 'keep', tosRisk: 'none',
   // no settingKey: webhook is no vendor of the manifest list, so it has no settings table row (L1 as-built)

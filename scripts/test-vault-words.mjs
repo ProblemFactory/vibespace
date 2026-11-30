@@ -152,6 +152,7 @@ const ROWS = {
   'src/lib/sidebar-rail.js': [[K1N, 'person', 'THE RELAY CARD on the rail (place 6): Public URLs while the relay\'s token is sealed', { count: 2 }]],
   'src/lib/channels-panel.js': [[K1N, 'person', 'THE CHANNELS CARD (place 7): an account whose sign-in the locked vault keeps closed (its Unlock button beside it)', { count: 2 }]],
   'src/channel-caps.js': [
+    ['the vault is locked — For you names what waits on it; Unlock… there', 'person', 'B-5ab4 step 3A U2 (lane lg-providers): the account card says why the earlier-messages walk waits — For you names it, Unlock… there (zh / ja)'],
     [K1N, 'person', 'the channels card\'s reply line and its health words (place 7)', { count: 2 }],
     ['vault locked', 'label', 'the account header\'s two-word state chip — its card line (the row above) says the facts'],
   ],

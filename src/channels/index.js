@@ -416,6 +416,9 @@ function validateCaps(kind, caps, { channelSettings } = {}) {
   if (c.olderHistory !== undefined && !OLDER_HISTORY.includes(c.olderHistory)) bad(`caps.olderHistory must be one of ${OLDER_HISTORY.join('|')}`);
   if (c.walk !== undefined && !WALK_KINDS.includes(c.walk)) bad(`caps.walk must be one of ${WALK_KINDS.join('|')} or absent (no walk)`);
   if (c.walk === 'older-pager' && c.olderHistory !== 'page') bad("caps.walk 'older-pager' loops the older pager — it needs caps.olderHistory: 'page'");
+  // U2: WHY there is no walk, said on the card in one line: 'made-here' = nothing earlier exists at a vendor; 'all-mail-later' = the
+  // whole-mail walk is not here yet (主开发 r6606: a sentence, never a greyed control); absent = nothing said
+  if (c.walkWhy !== undefined && (c.walk !== undefined || !['made-here', 'all-mail-later'].includes(c.walkWhy))) bad("caps.walkWhy is 'made-here' or 'all-mail-later' on an adapter with no walk, or absent");
   if (c.compose !== undefined && typeof c.compose !== 'boolean') bad('caps.compose must be a boolean (true = the adapter can start a NEW conversation)');
   if (c.replyEnvelope !== undefined && typeof c.replyEnvelope !== 'boolean') bad('caps.replyEnvelope must be a boolean (true = a reply\'s recipients follow from the message it answers, resolved when it is proposed)');
   if (c.replyEnvelope === true && !(Array.isArray(c.sendAs) && c.sendAs.length)) bad('caps.replyEnvelope on a read-only adapter (caps.sendAs is empty)');

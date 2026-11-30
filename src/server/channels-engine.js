@@ -4868,6 +4868,9 @@ function create(deps = {}) {
       // census, the attachment cache and the account / pattern grains — all
       // STRUCTURE the card words
       budget: budgetView(rec, live.get(rec.id) || paceCarry.get(rec.id) || null, t),
+      // B-5ab4 step 3A U2: THE EARLIER-MESSAGES WALK as the card words it (channel-caps walkLines): the adapter's walk or why none,
+      // the hub's keeping (bounded ⇒ no control), the person's record, the account's logs' size on disk (read off the loop)
+      walkKind: registry.capsOf(rec.kind).walk || null, walkWhy: registry.capsOf(rec.kind).walkWhy || null, walkBounded: !historyKept(), walk: walkView(rec), walkLogBytes: walkLogBytesOf(rec),
       scheduler: schedulerView(rec, t),
       attachments: { ...store.attachmentUsage(rec.id), budgetBytes: attachmentBudgetBytes(), fetch: registry.capsOf(rec.kind).attachments === 'fetch' },
       linkedAt: rec.linkedAt || null,
@@ -5993,6 +5996,18 @@ function create(deps = {}) {
   const walkQueues = new Map();   // adapterId -> the scope's conversations, newest first (a cache: rebuilt from the index, its counts recounted)
   const walkHeadOut = new Map();  // `${adapterId}/${convId}` -> the head read still out: never a second beside it (r7267 (E))
   const walkSaidAt = new Map();   // adapterId -> the last progress broadcast
+  const walkLogs = new Map();     // adapterId -> {bytes, at, p} — the account's logs' size, read off the loop (U2: the card's line)
+  const WALK_LOGS_MS = 5 * 60e3;
+  /** The account's logs' size as the card says it (null = not read yet); a stale or missing reading of an account that HAS a walk
+   *  record is asked off the loop — its landing says itself through the next broadcast. */
+  function walkLogBytesOf(rec) {
+    const m = walkLogs.get(rec.id);
+    if (rec.walk && typeof store.logBytes === 'function' && !(m && m.p) && (!m || now() - m.at >= WALK_LOGS_MS)) {
+      const p = store.logBytes(rec.id).then((r) => { const was = walkLogs.get(rec.id); walkLogs.set(rec.id, { bytes: r.bytes, at: now(), p: null }); if (!was || was.bytes !== r.bytes) notify([]); }, () => { walkLogs.set(rec.id, { bytes: m ? m.bytes : null, at: now(), p: null }); });
+      walkLogs.set(rec.id, { bytes: m ? m.bytes : null, at: m ? m.at : 0, p });
+    }
+    return m && Number.isFinite(m.bytes) ? m.bytes : null;
+  }
   /** Does this hub KEEP history? Lane lg-rewind's unit 2b's reader (`retentionOpts`, read at each trim): only the stored word
    *  «bounds» trims by age or count — there the next trim would delete what a walk fetched, so no walk (r6571 (2)). */
   const historyKept = () => !!retentionOpts().keep;
@@ -6128,7 +6143,7 @@ function create(deps = {}) {
   /** U1's cure (主开发 r7111): a REMOVED account's walk leaves nothing behind (its next look, its queue, its handles). */
   function walkForget(adapterId) {
     const h = walkTimers.get(adapterId); if (h) clearTimeout(h);
-    walkTimers.delete(adapterId); walkQueues.delete(adapterId); walkSaidAt.delete(adapterId); walkKick.delete(adapterId); walkForeignSaid.delete(adapterId);
+    walkTimers.delete(adapterId); walkQueues.delete(adapterId); walkSaidAt.delete(adapterId); walkKick.delete(adapterId); walkForeignSaid.delete(adapterId); walkLogs.delete(adapterId);   // U2: the logs' size too
     const pre = `${adapterId}/`;
     for (const k of [...walkHeadOut.keys()]) if (k.startsWith(pre)) walkHeadOut.delete(k);
   }

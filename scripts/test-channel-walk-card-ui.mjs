@@ -1,0 +1,215 @@
+#!/usr/bin/env node
+// B-5ab4 step 3A U2 (lane lg-providers) — HEAVY (chrome, zero vendor calls, no product server): WHAT A PERSON SEES OF THE
+// EARLIER-MESSAGES WALK on the account card. The REAL renderChannelsPanel (an esbuild iife of the tree — the
+// test-channel-reauth-line harness) in headless chrome over a stub HTTP server, TWELVE accounts, one a scene: never started,
+// fetching, a wait, a HOLD (the one writer's own phase, 主开发 r7394 (1): «paused», never «fetching»), stopped (with the logs'
+// size), done, done with conversations ended early, the writer's own end («counters-full»), the hub keeping history bounded, a record of another shape held in place (主开发 r7509),
+// nothing earlier at a vendor (agents) and the mail account's «not here yet». ① each card (opened by its head: a healthy account folds by default) — its walk lines and its switch, in en
+// and zh, desk (1100 px) and phone (390 px): the words, the one switch where a walk can run, none where it cannot, no
+// percentage, nothing wider than the screen, a 36 px target on the phone; ② the switch presses the walk's own route (start on
+// the never-started card, stop on the fetching one) and nothing else; ③ CONTROL (the bundle rebuilt without the walk's
+// lines): ① is red. VS_UI_SHOTS_DIR=<dir> (the kit's --shots) writes, in its test-channel-walk-card-ui folder, desk-en.png, desk-zh.png, phone-en.png and phone-zh.png (the pictures of the line,
+// 主开发 r7403 (1)).
+import fs from 'node:fs';
+import http from 'node:http';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
+import { freePort, scratch, ONBOARDED_SOURCE, CHROME_STORE, CHROME_QUIET } from './scratch.mjs';
+import { checker } from './lib/check.mjs';
+import { startChrome } from './cdp-page-target.mjs';
+
+const require = createRequire(import.meta.url);
+const repo = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
+const SHOTS = process.env.VS_UI_SHOTS_DIR ? path.join(process.env.VS_UI_SHOTS_DIR, 'test-channel-walk-card-ui') : '';   // the kit's --shots (主开发 r7094) hands VS_UI_SHOTS_DIR
+const CHROME = ['/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium', '/usr/bin/chromium-browser'].find((p) => fs.existsSync(p));
+if (!CHROME) { console.log('SKIP: no chrome/chromium'); process.exit(0); }
+const { ok, report } = checker();
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// ── the bundle: the REAL panel of the tree (patch = {from, to} rewrites channels-panel.js for the control)
+const esbuild = require(path.join(repo, 'node_modules/esbuild'));
+const dir = scratch('chan-walk-card');
+async function bundle(name, patch = null) {
+  const entry = `import { renderChannelsPanel } from ${JSON.stringify(path.join(repo, 'src/lib/channels-panel.js'))};
+const hs = new Set();
+const app = { ws: { onGlobal: (h) => { hs.add(h); return () => hs.delete(h); }, offGlobal: (h) => hs.delete(h), onStateChange() {}, offStateChange() {} },
+  wm: { windows: new Map(), createWindow() { throw new Error('no wm in this harness'); } }, openChannel: (a, id) => { window.__opened = [a, id]; } };
+renderChannelsPanel(app, document.getElementById('host'));`;
+  const plugins = patch ? [{ name: 'patch', setup(b) { b.onLoad({ filter: /channels-panel\.js$/ }, (a) => { const s = fs.readFileSync(a.path, 'utf8'); if (!s.includes(patch.from)) throw new Error('patch anchor missing'); return { contents: s.replace(patch.from, patch.to), loader: 'js' }; }); } }] : [];
+  await esbuild.build({ stdin: { contents: entry, resolveDir: repo, loader: 'js' }, bundle: true, format: 'iife', platform: 'browser', target: 'es2020', outfile: path.join(dir, name), loader: { '.css': 'empty' }, logLevel: 'error', plugins });
+}
+await bundle('after.js');
+await bundle('nowalk.js', { from: '    const wl = chanCaps.walkLines(a, {', to: '    const wl = { lines: [], verb: null } || chanCaps.walkLines(a, {' }).catch((e) => ok(false, 'CONTROL bundle (no walk lines)', e.message));
+
+// ── the stub server (synthesized — never anyone's data)
+const NOW = Date.now(), H = 3600e3, DAY = 86400e3, MB = 1048576;
+const OLDEST = NOW - 400 * DAY;
+const acct = (id, kind, label, extra = {}) => ({ id, kind, label, connectable: true, enabled: true, auth: { state: 'connected', user: 'Member' }, authState: 'ok', authCause: null, authSince: null, presets: [], credentials: [], walkKind: 'older-pager', walkWhy: null, walkBounded: false, walk: null, walkLogBytes: null, ...extra });
+const view = (extra) => ({ on: true, by: 'owner', at: NOW - 2 * H, scope: 'account', phase: 'running', convs: { done: 3, all: 12, failed: 0 }, oldestAt: OLDEST, fetched: 420, waitingSince: null, waitingWhy: null, waitingUntil: null, waitingFacts: null, limit: null, doneAt: null, endedAt: null, ...extra });
+const SCENES = [
+  acct('slack:never', 'slack', 'Slack never'),
+  acct('slack:run', 'slack', 'Slack run', { walk: view({}) }),
+  acct('slack:wait', 'slack', 'Slack wait', { walk: view({ phase: 'wait', waitingSince: NOW - 60e3, waitingWhy: 'vendor-limit', waitingUntil: NOW + 30 * 60e3 }) }),
+  acct('slack:held', 'slack', 'Slack held', { walk: view({ phase: 'hold', waitingSince: NOW - 60e3, waitingWhy: 'index-held' }) }),
+  acct('slack:stopped', 'slack', 'Slack stopped', { walk: view({ on: false, phase: 'stopped', endedAt: NOW - H }), walkLogBytes: 3 * MB }),
+  acct('slack:done', 'slack', 'Slack done', { walk: view({ on: false, phase: 'done', convs: { done: 12, all: 12, failed: 0 }, fetched: 1800, doneAt: NOW - H }) }),
+  acct('slack:early', 'slack', 'Slack early', { walk: view({ on: false, phase: 'done', convs: { done: 12, all: 12, failed: 2 }, fetched: 1500, doneAt: NOW - H }) }),
+  acct('slack:full', 'slack', 'Slack full', { walk: view({ on: false, phase: 'ended', limit: { code: 'counters-full', words: 'more than 64 conversations carry a pending count at once — the walk ended there; fetching again starts it anew', at: NOW - H }, endedAt: NOW - H }) }),
+  acct('slack:bounded', 'slack', 'Slack bounded', { walkBounded: true }),
+  acct('slack:foreign', 'slack', 'Slack foreign', { walk: view({ on: false, phase: 'hold', foreign: true, waitingWhy: 'record-unknown', convs: { done: 0, all: 0, failed: 0 }, fetched: 0, oldestAt: null }) }),
+  acct('agents:a', 'agents', 'Agents', { walkKind: null, walkWhy: 'made-here' }),
+  acct('gmail:a', 'gmail', 'Gmail', { walkKind: null, walkWhy: 'all-mail-later' }),
+];
+const adapters = SCENES;
+const rowsOf = (id, n) => Array.from({ length: n }, (_, i) => ({ key: `${id}/c${i}`, adapterId: id, id: 'c' + i, title: `Room ${i + 1}`, kind: 'group', lastAt: NOW - (i + 1) * 0.7 * H, lastText: `note ${i + 1}`, unread: 0, freshness: { state: 'live', seconds: 30 } }));
+const convs = adapters.flatMap((a) => rowsOf(a.id, 2));
+const digestNow = () => ({ adapters, kinds: [], counts: { all: convs.length, byAdapter: Object.fromEntries(adapters.map((a) => [a.id, 2])) }, heads: Object.fromEntries(adapters.map((a) => [a.id, convs.filter((c) => c.adapterId === a.id).map((c) => c.key)])), conversations: convs });
+const files = { '/style.css': [path.join(repo, 'public/style.css'), 'text/css'] };
+const posts = [];   // every write the page made: [method, path]
+const srv = http.createServer((req, res) => {
+  const u = new URL(req.url, 'http://x');
+  const json = (o, st = 200) => { res.writeHead(st, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(o)); };
+  if (u.pathname === '/') { const lang = u.searchParams.get('lang') === 'zh' ? 'zh' : 'en'; res.writeHead(200, { 'Content-Type': 'text/html' }); res.end(`<!doctype html><html data-theme="light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><link rel="stylesheet" href="/style.css"><style>body{margin:0;background:var(--bg-root)} #win{background:var(--bg-window);width:${u.searchParams.get('w') || '520px'};min-height:100vh;box-sizing:border-box;padding:10px 8px}</style><script>try{localStorage.setItem('vibespace.lang',${JSON.stringify(lang)})}catch{}</script></head><body><div id="win"><div id="host" class="rail-panel rail-panel-channels chan-window"></div></div><script src="/${u.searchParams.get('b') || 'after.js'}"></script></body></html>`); return; }
+  if (/^\/[a-z]+\.js$/.test(u.pathname) && fs.existsSync(path.join(dir, u.pathname.slice(1)))) { res.writeHead(200, { 'Content-Type': 'text/javascript' }); res.end(fs.readFileSync(path.join(dir, u.pathname.slice(1)))); return; }
+  if (files[u.pathname]) { res.writeHead(200, { 'Content-Type': files[u.pathname][1] }); res.end(fs.readFileSync(files[u.pathname][0])); return; }
+  if (u.pathname === '/api/channels') return json(digestNow());
+  if (u.pathname === '/api/channels/rows') { const ad = u.searchParams.get('adapter') || u.searchParams.get('adapterId') || ''; const rows = convs.filter((c) => !ad || c.adapterId === ad); return json({ rows, next: null, total: rows.length }); }
+  if (u.pathname === '/api/channel-groups') return json({ groups: [] });
+  if (u.pathname === '/api/user-state') { if (req.method === 'GET') return json({}); req.on('data', () => {}); req.on('end', () => json({ ok: true })); return; }
+  const wk = /^\/api\/channels\/([^/]+)\/walk(\/stop)?$/.exec(u.pathname);
+  if (wk && req.method === 'POST') { posts.push([req.method, u.pathname]); req.on('data', () => {}); req.on('end', () => json({ walk: { ...view({}), on: !wk[2] } })); return; }
+  if (req.method !== 'GET') posts.push([req.method, u.pathname]);
+  json({ error: 'not in this harness' }, 404);
+});
+const PORT = await freePort();
+await new Promise((r) => srv.listen(PORT, '127.0.0.1', r));
+const CDP_PORT = await freePort();
+const chromeDir = scratch('chan-walk-card-chrome');
+const { child: chrome } = await startChrome(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu', '--no-sandbox', '--disable-dev-shm-usage', '--hide-scrollbars', '--font-render-hinting=none', `--user-data-dir=${chromeDir}`, 'about:blank'], { wait: 'browser', suite: 'test-channel-walk-card-ui' });   // the browser door (test-architecture §47h)
+const cleanup = () => { try { chrome.kill('SIGKILL'); } catch {} try { srv.close(); } catch {} for (const d of [chromeDir, dir]) { try { fs.rmSync(d, { recursive: true, force: true }); } catch {} } };
+process.on('exit', cleanup);
+for (const sig of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.on(sig, () => { cleanup(); process.exit(143); });
+const WebSocket = require(path.join(repo, 'node_modules/ws'));
+async function page(w, h, query) {
+  const tg = await (await fetch(`http://127.0.0.1:${CDP_PORT}/json/new?about:blank`, { method: 'PUT' })).json();
+  const ws = new WebSocket(tg.webSocketDebuggerUrl, { maxPayload: 64 * 1024 * 1024 });
+  await new Promise((r) => ws.on('open', r));
+  let seq = 0; const pend = new Map();
+  ws.on('message', (d) => { const m = JSON.parse(d); if (m.id && pend.has(m.id)) { pend.get(m.id)(m); pend.delete(m.id); } });
+  const cdp = (method, params = {}) => new Promise((r) => { const id = ++seq; pend.set(id, r); ws.send(JSON.stringify({ id, method, params })); });
+  await cdp('Runtime.enable'); await cdp('Page.enable');
+  await cdp('Page.addScriptToEvaluateOnNewDocument', { source: ONBOARDED_SOURCE });
+  await cdp('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 2, mobile: w < 600 });
+  const ev = async (expr) => { const r = await cdp('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true }); if (r.result?.exceptionDetails) throw new Error('page threw: ' + JSON.stringify(r.result.exceptionDetails).slice(0, 600)); return r.result?.result?.value; };
+  await cdp('Page.navigate', { url: `http://127.0.0.1:${PORT}/?${query}` });
+  // the page's own fact: every account's section drawn (a wait on what the page says, never a count of turns)
+  for (let i = 0; i < 80; i++) { await sleep(150); if (await ev(`document.querySelectorAll('.chan-account[data-adapter]').length === ${adapters.length}`).catch(() => false)) break; }
+  await sleep(300);
+  // nothing here needs the person, so the Accounts band and each healthy account's section are FOLDED by default (lane
+  // channels-fold-default) — the person opens the band, then the account, by their heads; the walk's lines live under them
+  const OPENALL = `(() => { const pa = document.querySelector('[data-part="accounts"].chan-part-collapsed > .chan-part-head'); if (pa) pa.click(); for (const h of document.querySelectorAll('.chan-account.chan-collapsed[data-adapter] > .chan-sec-head')) h.click(); return (document.querySelector('[data-part="accounts"].chan-part-collapsed') ? 1 : 0) + document.querySelectorAll('.chan-account.chan-collapsed[data-adapter]').length; })()`;
+  for (let i = 0; i < 20; i++) { if ((await ev(OPENALL)) === 0) break; await sleep(150); }
+  await sleep(200);
+  const shot = async (file) => {
+    if (!SHOTS) return;
+    fs.mkdirSync(SHOTS, { recursive: true });
+    const [ww, hh] = await ev(`(() => { const b = document.getElementById('win').getBoundingClientRect(); return [Math.ceil(b.width), Math.ceil(b.height)]; })()`);
+    // the WHOLE page painted (a capture past the viewport leaves the cards below it unpainted — the first pictures showed four of
+    // twelve): the viewport made as tall as the page for the shot, two frames waited, then the size of the scene given back
+    await cdp('Page.bringToFront');   // a picture is of the page in front (test-ci-gate §2o): every scene's page is a tab of its own
+    await cdp('Emulation.setDeviceMetricsOverride', { width: w, height: Math.max(h, hh), deviceScaleFactor: 2, mobile: w < 600 });
+    await ev('new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(1))))');
+    const r = await cdp('Page.captureScreenshot', { format: 'png', clip: { x: 0, y: 0, width: ww, height: hh, scale: 1 } });
+    fs.writeFileSync(path.join(SHOTS, file), Buffer.from(r.result.data, 'base64'));
+    await cdp('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 2, mobile: w < 600 });
+  };
+  return { ev, shot, close: () => { try { ws.close(); } catch {} } };
+}
+
+// every account section's walk lines as drawn: their words, the switch (its words, its verb, its size), the widths
+const CARDS = `(() => {
+  const out = {};
+  for (const s of document.querySelectorAll('.chan-account[data-adapter]')) {
+    const ls = [...s.querySelectorAll('[data-chan-walk]')];
+    const v = s.querySelector('[data-chan-walk-verb]');
+    out[s.dataset.adapter] = {
+      lines: ls.map((n) => { const c = n.cloneNode(true); for (const b of c.querySelectorAll('button')) b.remove(); return c.textContent.trim(); }),
+      shown: ls.every((n) => n.getBoundingClientRect().height > 0), right: Math.max(0, ...ls.map((n) => Math.round(n.getBoundingClientRect().right))),
+      verb: v ? v.dataset.chanWalkVerb : null, btn: v ? v.textContent.trim() : null, btnH: v ? Math.round(v.getBoundingClientRect().height) : 0, btnRight: v ? Math.round(v.getBoundingClientRect().right) : 0,
+    };
+  }
+  return { cards: out, vw: document.documentElement.clientWidth, sw: document.documentElement.scrollWidth };
+})()`;
+// THE WORDS, per language (en = the keys; zh = the tree's dictionary, quoted here as the person reads them)
+const W = {
+  en: { never: /^Earlier messages are fetched only as you scroll up\.$/, start: 'Fetch all earlier messages', stop: 'Stop',
+    run: /^Fetching earlier messages — 3 of 12 conversations done, 420 messages fetched · oldest day reached .+?$/,
+    wait: /^Fetching earlier messages — 3 of 12 conversations done, 420 messages fetched · oldest day reached .+? — the vendor said its limit — waiting the time it asked$/,
+    held: /^Fetching earlier messages is paused — 3 of 12 conversations done, 420 messages fetched · oldest day reached .+? — the channels are paused on this hub$/,
+    stopped: [/^Fetching earlier messages stopped — 3 of 12 conversations done, 420 messages fetched · oldest day reached .+?$/, /^3 MB of messages kept on this hub for this account$/],
+    done: /^All earlier messages are here \(as far as the vendor serves them\) — 12 of 12 conversations done, 1800 messages fetched/,
+    early: /^Fetching earlier messages finished — some conversations ended early — 12 of 12 conversations done \(2 ended early\), 1500 messages fetched/,
+    full: /^Fetching earlier messages ended: too many conversations waited at once — fetching again starts anew$/,
+    bounded: /^Keeping is bounded on this hub, so earlier messages are not fetched/, made: /made here/, mail: /^Fetching all earlier mail is not here yet\.$/,
+    foreign: /^This account's earlier-messages record is of a kind this version does not read — it is kept as it is, and nothing is fetched\.$/ },
+  zh: { never: /^更早的消息只在你向上滚动时抓取。$/, start: '抓取全部更早的消息', stop: '停止',
+    run: /^正在抓取更早的消息 — 12 个会话中已完成 3 个，已抓取 420 条消息/,
+    wait: /^正在抓取更早的消息 — 12 个会话中已完成 3 个，已抓取 420 条消息.* — 平台说到了上限——按它要求的时间等待$/,
+    held: /^抓取更早的消息已暂停 — 12 个会话中已完成 3 个，已抓取 420 条消息.* — 本实例的频道已暂停$/,
+    stopped: [/^已停止抓取更早的消息 — 12 个会话中已完成 3 个/, /3 MB/],
+    done: /^更早的消息已全部抓到（以平台提供的为限） — /, early: /^\S.* — 12 个会话中已完成 12 个/,
+    full: /^抓取更早的消息已结束：同时等待的会话太多——再次抓取会重新开始$/,
+    bounded: /^本实例的保存有上限/, made: /\S/, mail: /\S/, foreign: /^这个账号抓取更早消息的记录是这个版本读不懂的格式——原样保留，不会抓取任何消息。$/ },
+};
+const judge = (S, lang, label) => {
+  const w = W[lang], C = S.cards, one = (id) => C[id] || { lines: [] };
+  const line0 = (id) => one(id).lines[0] || '';
+  const rows = [
+    ['slack:never', w.never, 'start'], ['slack:run', w.run, 'stop'], ['slack:wait', w.wait, 'stop'], ['slack:held', w.held, 'stop'],
+    ['slack:stopped', w.stopped[0], 'start'], ['slack:done', w.done, 'start'], ['slack:early', w.early, 'start'], ['slack:full', w.full, 'start'],
+    ['slack:bounded', w.bounded, null], ['slack:foreign', w.foreign, null], ['agents:a', w.made, null], ['gmail:a', w.mail, null],
+  ];
+  const bad = rows.filter(([id, re, verb]) => !(re.test(line0(id)) && one(id).verb === verb && one(id).shown && (verb ? one(id).btn === (verb === 'stop' ? w.stop : w.start) : one(id).btn === null)));
+  ok(bad.length === 0, `${label} ① every card says its walk in its own words, with ONE switch where a walk can run and none where it cannot (${rows.length} cards)`, JSON.stringify(bad.map(([id]) => [id, one(id)])));
+  ok(w.stopped[1].test(one('slack:stopped').lines[1] || '') && one('slack:bounded').lines.length === 1 && one('agents:a').lines.length === 1 && one('gmail:a').lines.length === 1, `${label} ① a stopped walk says the logs' size under it; bounded, agents and the mail account say ONE line`, JSON.stringify([one('slack:stopped'), one('slack:bounded').lines, one('agents:a').lines, one('gmail:a').lines]));
+  ok(!/^正在抓取|^Fetching earlier messages —/.test(line0('slack:held')), `${label} ① the HOLD never reads «fetching» (主开发 r7394 (1)): «${line0('slack:held')}»`, line0('slack:held'));
+  const all = Object.values(C).flatMap((c) => c.lines);
+  ok(all.length >= 13 && !all.some((x) => /%/.test(x)), `${label} ① no line words a percentage (r6571)`, JSON.stringify(all));
+  ok(S.sw <= S.vw && Object.values(C).every((c) => c.right <= S.vw && c.btnRight <= S.vw), `${label} nothing wider than the screen (${S.sw} ≤ ${S.vw})`, JSON.stringify({ vw: S.vw, sw: S.sw }));
+};
+
+for (const lang of ['en', 'zh']) {
+  console.log(`§1 desk (1100 px, ${lang}, light): every scene's card`);
+  const d = await page(1100, 900, `b=after.js&lang=${lang}`);
+  judge(await d.ev(CARDS), lang, `desk ${lang}`);
+  await d.shot(`desk-${lang}.png`);
+  if (lang === 'en') {
+    console.log('§2 the switch presses the walk\'s own route — start on the never-started card, stop on the fetching one');
+    posts.length = 0;
+    await d.ev(`(() => { document.querySelector('.chan-account[data-adapter="slack:never"] [data-chan-walk-verb]').click(); return 1; })()`);
+    for (let i = 0; i < 20 && posts.length < 1; i++) await sleep(100);
+    await d.ev(`(() => { document.querySelector('.chan-account[data-adapter="slack:run"] [data-chan-walk-verb]').click(); return 1; })()`);
+    for (let i = 0; i < 20 && posts.length < 2; i++) await sleep(100);
+    ok(JSON.stringify(posts) === JSON.stringify([['POST', '/api/channels/slack%3Anever/walk'], ['POST', '/api/channels/slack%3Arun/walk/stop']]), '② «Fetch all earlier messages» posts the account\'s walk; «Stop» posts its stop — no other write', JSON.stringify(posts));
+  }
+  d.close();
+  console.log(`§1 phone (390 px, ${lang}): the same cards, stacked`);
+  const ph = await page(390, 844, `b=after.js&lang=${lang}&w=100%25`);
+  const P = await ph.ev(CARDS);
+  judge(P, lang, `phone ${lang}`);
+  const verbs = Object.values(P.cards).filter((c) => c.verb);
+  ok(verbs.length === 8 && verbs.every((c) => c.btnH >= 36), `phone ${lang} ① every switch is a 36 px target (${verbs.map((c) => c.btnH).join(' ')})`, JSON.stringify(verbs));
+  await ph.shot(`phone-${lang}.png`);
+  ph.close();
+}
+
+console.log('§3 CONTROL: the bundle rebuilt without the walk\'s lines');
+if (fs.existsSync(path.join(dir, 'nowalk.js'))) {
+  const c = await page(1100, 900, 'b=nowalk.js&lang=en');
+  const X = await c.ev(CARDS);
+  const n = Object.values(X.cards).filter((k) => k.lines.length === 0 && !k.verb).length;
+  ok(n === adapters.length, `CONTROL: without them no card says its walk (${n} of ${adapters.length} silent) — leg ① would be red`, JSON.stringify(X.cards['slack:held']));
+  c.close();
+}
+report();

@@ -1060,5 +1060,87 @@ console.log("⑦f the cure round's smalls (r7581): the step that chose a call is
 }
 
 clearInterval(keepAlive);
+// ── ⑧ U2: WHAT A PERSON SEES — the account row's facts and the card's words (channel-caps walkLines, PURE) ────────────────
+console.log('⑧ U2: the account row says the walk; the card\'s words for each state — never a percentage; no control where none may be drawn');
+{
+  const CC = require(path.join(REPO, 'src/channel-caps.js'));
+  const W = await mkWorld();
+  const row0 = (W.eng.digest().adapters || []).find((a) => a.id === 'wk'), nw = (W.eng.digest().adapters || []).find((a) => a.id === 'nw');
+  ok(row0 && row0.walkKind === 'older-pager' && row0.walkBounded === false && row0.walk === null && nw && nw.walkKind === null && nw.walkWhy === null, 'the account row carries the walk\'s facts: its kind, the hub\'s keeping, the record (none yet); an adapter with no walk says none', { wk: row0 && { k: row0.walkKind, b: row0.walkBounded, w: row0.walk }, nw: nw && { k: nw.walkKind, why: nw.walkWhy } });
+  await W.eng.walkStart('wk', 'account', { by: 'owner' }); await W.settle();
+  const row1 = (W.eng.digest().adapters || []).find((a) => a.id === 'wk');
+  ok(row1.walk && row1.walk.on === true && row1.walk.scope === 'account' && row1.walk.fetched === 50, 'after the press the row carries the record: on, the account, the messages fetched so far', row1.walk);
+  await W.drive();
+  const row2 = (W.eng.digest().adapters || []).find((a) => a.id === 'wk');
+  W.SS['channels.retention'] = 'bounds';
+  const row3 = (W.eng.digest().adapters || []).find((a) => a.id === 'wk');
+  W.SS['channels.retention'] = 'keep';
+  const day = (ms) => new Date(ms).toISOString().slice(0, 10), size = (b) => `${Math.round(b / 1048576)} MB`;
+  const words = (a) => CC.walkLines(a, { stamp: day, size });
+  const base = { walkKind: 'older-pager', walkBounded: false };
+  const off = words({ ...base, walk: null });
+  const on = words({ ...base, walk: { on: true, scope: 'account', convs: { done: 1, all: 4 }, fetched: 120, oldestAt: Date.UTC(2024, 0, 2), waitingWhy: 'live' } });
+  const done = words(row2), bounded = words(row3), limit = words({ ...base, walk: { on: false, limit: { code: 'missing-scope', words: 'slack: missing_scope (needs channels:history)' }, convs: { done: 0, all: 2 }, fetched: 0 } });
+  const stopped = words({ ...base, walk: { on: false, endedAt: 1, convs: { done: 1, all: 2 }, fetched: 50 }, walkLogBytes: 3 * 1048576 });
+  const made = words({ walkKind: null, walkWhy: 'made-here' }), mail = words({ walkKind: null, walkWhy: 'all-mail-later' }), notYet = words({ walkKind: null, walkWhy: null });
+  const disk = words({ ...base, walk: { on: true, scope: 'account', convs: { done: 0, all: 2 }, fetched: 0, waitingWhy: 'disk', waitingFacts: { free: 1 * GB, floor: 5 * GB } } });
+  const unread = words({ ...base, walk: { on: true, scope: 'account', convs: { done: 0, all: 2 }, fetched: 0, waitingWhy: 'disk', waitingFacts: { unread: true } } });
+  ok(/the disk is nearly full — 1024 MB free, under the floor of 5120 MB$/.test(disk.lines[0].text) && /the disk's free space could not be read$/.test(unread.lines[0].text), 'the by-itself floor\'s pause says BOTH numbers (free, the floor); an unread disk is said as unread', [disk.lines[0].text, unread.lines[0].text]);
+  const all = [off, on, done, bounded, limit, stopped, made, notYet].flatMap((x) => x.lines.map((l) => l.text));
+  ok(off.verb === 'start' && /only as you scroll up/.test(off.lines[0].text), 'never started: one line, the switch «Fetch all earlier messages»', off);
+  ok(on.verb === 'stop' && /^Fetching earlier messages — 1 of 4 conversations done, 120 messages fetched · oldest day reached 2024-01-02 — the live sync first$/.test(on.lines[0].text), 'ON: «fetching earlier messages», the conversations done, the messages fetched, the oldest day, why it waits — and the press to stop', on.lines[0].text);
+  ok(done.verb === 'start' && /^All earlier messages are here \(as far as the vendor serves them\) — 2 of 2 conversations done, 210 messages fetched/.test(done.lines[0].text), 'DONE (the real row after the walk): «all earlier messages are here (as far as the vendor serves them)»', done.lines[0] && done.lines[0].text);
+  ok(bounded.verb === null && bounded.lines.length === 1 && /Keeping is bounded on this hub/.test(bounded.lines[0].text), 'r6571 (2): the hub keeping history BOUNDED (the real row) — the control NOT drawn, one line says why', bounded);
+  ok(limit.lines[0].warn === true && /ended: slack: missing_scope/.test(limit.lines[0].text) && limit.verb === 'start', 'a vendor\'s LIMIT is said by its own words (a warning line)', limit.lines[0].text);
+  ok(/^Fetching earlier messages stopped — 1 of 2 conversations done, 50 messages fetched$/.test(stopped.lines[0].text) && /^3 MB of messages kept on this hub for this account$/.test(stopped.lines[1].text), 'STOPPED: its counts kept; the account\'s logs\' size on disk', stopped.lines.map((l) => l.text));
+  ok(made.verb === null && made.lines.length === 1 && /made here/.test(made.lines[0].text) && mail.verb === null && mail.lines.length === 1 && /^Fetching all earlier mail is not here yet\.$/.test(mail.lines[0].text) && notYet.lines.length === 0 && notYet.verb === null, 'nothing earlier at a vendor (agents, a webhook): one line, no control; a mail account (r6606): «the whole-mail walk is not here yet», one line, no control; no reason declared: nothing drawn — never a greyed control', { made, mail, notYet });
+  const GM = require(path.join(REPO, 'src/channels/gmail.js'));
+  const gcaps = (GM.caps || (GM.default && GM.default.caps) || {});
+  ok(gcaps.walkWhy === 'all-mail-later' && gcaps.walk === undefined, 'the mail adapter declares its walk is not here yet (by its capability row, never by an id)', { walk: gcaps.walk, walkWhy: gcaps.walkWhy });
+  ok(all.length >= 9 && !all.some((x) => /%/.test(x)), 'no line words a percentage (r6571)', all);
+  let threw = null; try { CH.validateCaps('x', { ...fake.fakePoll.caps, walkWhy: 'made-here' }); } catch (e) { threw = e.message; }
+  ok(/caps\.walkWhy/.test(threw || ''), 'the registry refuses a «nothing earlier» reason on an adapter that declares a walk', threw);
+  const store = W.eng.store;
+  const lb = await store.logBytes('wk');
+  ok(lb.files === 2 && lb.bytes > 0 && lb.partial === false, 'the store reads the account\'s logs\' size off the loop (two logs)', lb);
+  // U1's CURE's STATES on the card (主开发 r7111 (1) (4) (5)): every why the hold or a step writes on the record has its words, and a walk
+  // that FINISHED with conversations ended early never says «all earlier messages are here»
+  // since the walk's ONE WRITER (主开发 r7394 / r7395) the whys are written by two hands: the engine's hold (walkHoldOfRecord, walkHold)
+  // and the step (src/walk-step.js: its waits, its holds, the account's waits, the head's two words) — plus the pump's own «error»
+  const WS = ENGINE_SRC.slice(ENGINE_SRC.indexOf('  function walkHoldOfRecord('), ENGINE_SRC.indexOf('  function walkWanted('));
+  const NOTREC = "const code = notRec ? 'log-not-messages' : 'log-unread';";   // the step's two head words, read from this line
+  const PUMP_ERR = "answer: { why: 'error', ms: 60e3 }";   // the pump's hold after a throw, read from its line
+  const codes = new Set([...WS.matchAll(/why: '([a-z-]+)'/g)].map((m) => m[1])
+    .concat([...STEP_SRC.matchAll(/setWait\(s, t, '([a-z-]+)'/g)].map((m) => m[1]), STEP.HOLD_WHYS, STEP.ACCOUNT_WAITS, [STEP.FOREIGN_WHY])
+    .concat(STEP_SRC.includes(NOTREC) ? ['log-not-messages', 'log-unread'] : [], ENGINE_SRC.includes(PUMP_ERR) ? ['error'] : []));
+  const unworded = (fn) => [...codes].filter((c) => !fn(c, {}));
+  ok(WS.length > 500 && STEP_SRC.includes(NOTREC) && ENGINE_SRC.includes(PUMP_ERR) && codes.size >= 21 && unworded(CC.walkWaitText).length === 0, `every why the walk writes on its record has its words on the card (${codes.size}: ${[...codes].join(' ')})`, { unworded: unworded(CC.walkWaitText) });
+  // the one writer (r7394 (1)): a HOLD is its own phase — «paused» and why, never «fetching»; its own three ends in the person's words
+  const held = words({ ...base, walk: { on: true, phase: 'hold', scope: 'account', convs: { done: 0, all: 2 }, fetched: 0, waitingWhy: 'index-held' } });
+  const full = words({ ...base, walk: { on: false, phase: 'ended', limit: { code: 'counters-full', words: 'more than 64 conversations carry a pending count at once' }, convs: { done: 3, all: 9 }, fetched: 7 } });
+  const foreign = words({ ...base, walk: { on: false, phase: 'hold', foreign: true, waitingWhy: 'record-unknown', convs: { done: 0, all: 0 }, fetched: 0 } });
+  ok(foreign.verb === null && foreign.lines.length === 1 && foreign.lines[0].warn === true && /^This account's earlier-messages record is of a kind this version does not read — it is kept as it is, and nothing is fetched\.$/.test(foreign.lines[0].text), 'a record of another shape, HELD in place (r7509): one warning line, no switch', foreign);
+  ok(held.verb === 'stop' && /^Fetching earlier messages is paused — 0 of 2 conversations done, 0 messages fetched — the channels are paused on this hub$/.test(held.lines[0].text), 'a HOLD says «paused» and why — never «fetching earlier messages» while nothing is asked', held.lines[0].text);
+  ok(full.lines[0].warn === true && /^Fetching earlier messages ended: too many conversations waited at once — fetching again starts anew$/.test(full.lines[0].text) && /ended: slack: missing_scope/.test(limit.lines[0].text), 'the step\'s own end («counters-full») in the person\'s words; a vendor\'s end keeps the vendor\'s', full.lines[0].text);
+  const CCSRC = fs.readFileSync(path.join(REPO, 'src/channel-caps.js'), 'utf-8');
+  const cutWhy = "    case 'not-supported': return t('this account no longer offers its earlier messages');\n";
+  const CCw = MUTE.load('src/channel-caps.js', anchored(CCSRC, cutWhy, '', 'caps-unworded'), 'caps-unworded');
+  ok(!!(CCw && unworded(CCw.walkWaitText).join() === 'not-supported'), 'RED CONTROL: a card without the words of one why (not-supported) is found by the leg above', CCw && unworded(CCw.walkWaitText));
+  const CCh = MUTE.load('src/channel-caps.js', anchored(CCSRC, "${w.phase === 'hold' ? t('Fetching earlier messages is paused') : t('Fetching earlier messages')}", "${t('Fetching earlier messages')}", 'caps-hold-fetching'), 'caps-hold-fetching');
+  const heldRed = CCh && CCh.walkLines({ ...base, walk: { on: true, phase: 'hold', scope: 'account', convs: { done: 0, all: 2 }, fetched: 0, waitingWhy: 'index-held' } }, { stamp: day, size });
+  ok(!!(heldRed && /^Fetching earlier messages — /.test(heldRed.lines[0].text)), 'RED CONTROL: a card that reads no phase words a hold «fetching earlier messages» — the leg above would go red', heldRed && heldRed.lines[0].text);
+  const F = await mkWorld();
+  F.world.stuck = new Set(['deep']);
+  await F.eng.walkStart('wk', 'account', { by: 'owner' }); await F.drive({ max: 40 });
+  const rowF = (F.eng.digest().adapters || []).find((a) => a.id === 'wk');
+  const fw = words(rowF), fon = words({ ...base, walk: { on: true, scope: 'account', convs: { done: 2, all: 4, failed: 1 }, fetched: 10 } });
+  ok(!!(rowF.walk && rowF.walk.doneAt && rowF.walk.convs.failed === 1 && fw.lines[0].warn === true && /^Fetching earlier messages finished — some conversations ended early — 2 of 2 conversations done \(1 ended early\)/.test(fw.lines[0].text)), 'r7111 (5): a walk that FINISHED with a conversation ended early (its pages brought nothing older) says so — a warning with the count of those ended early, never «all earlier messages are here»', { walk: rowF.walk, line: fw.lines[0] });
+  ok(/^Fetching earlier messages — 2 of 4 conversations done \(1 ended early\), 10 messages fetched$/.test(fon.lines[0].text), 'while it runs the count says the conversations ended early apart', fon.lines[0].text);
+  const cutDone = CCSRC.split('\n').find((l) => l.startsWith('  else if (w.doneAt && failedOf(w) > 0) lines.push(')) || null;
+  const CCd = cutDone ? MUTE.load('src/channel-caps.js', anchored(CCSRC, cutDone + '\n', '', 'caps-all-here'), 'caps-all-here') : null;
+  const fwRed = CCd && CCd.walkLines(rowF, { stamp: day, size });
+  ok(!!(fwRed && /^All earlier messages are here/.test(fwRed.lines[0].text)), 'RED CONTROL: a card without the «ended early» line words that finished walk «all earlier messages are here» — the leg above would go red', fwRed && fwRed.lines[0].text);
+}
+
 for (const e of engines) { try { e.stop(); } catch { } }
 report();

@@ -1264,6 +1264,7 @@ const CACHES = {
   'src/lib/channel-window.js|rowH': 'lane reaction-strip-anchor (B-59ff): a list row element → its last measured height (a number; a WeakMap — gone with the row, never words)',
   'src/lib/channels-panel.js|COLLAPSED': 'folded section keys',
   'src/lib/channels-panel.js|EXPANDED': 'expanded section keys',
+  'src/lib/channels-panel.js|walkState': 'B-5ab4 step 3A U2: each account\'s earlier-messages walk as the latest digest said it (its kind, bounded, the record\'s view: counts, phase, its why, an end\'s own words) — read by the window\'s menu, replaced at every digest',
   'src/lib/channels-panel.js|NEEDS_OPEN': 'lane attention-predicate-shared: the 「需要我」 band numbers the person opened (numbers — no words)',
   'src/lib/channels-panel.js|INFO_OPEN': 'lane channel-row-notices: the account ids whose ⓘ fold the person opened (ids — no words)',
   'src/lib/channels-panel.js|ends': 'list name → its end element (a sentinel / skeleton row — no words of a row)',

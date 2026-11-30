@@ -193,6 +193,26 @@ async function api(pathname, init) {
 
 function rowMenuCtx(app, conv) { return { app, conv }; }
 
+// ── B-5ab4 step 3A U2 (lane lg-providers): THE EARLIER-MESSAGES WALK — the person's switch on the account card and in the
+// window's menu. Every word is channel-caps walkLines' (PURE); the state is the latest digest's account rows (`walkKind`,
+// `walkBounded`, `walk`), kept here for the window's menu, which is drawn from a conversation alone.
+const walkState = new Map();   // adapterId -> {kind, bounded, walk}
+const sizeWords = (b) => (b >= 1073741824 ? `${(b / 1073741824).toFixed(1)} GB` : `${Math.max(1, Math.round(b / 1048576))} MB`);
+/** A conversation inside a running walk: the account's, or this one's own (the window's switch). */
+function walkCovers(ws, convId) {
+  const w = ws && ws.walk;
+  if (!w || !w.on) return null;
+  if (w.scope === 'account') return 'account';
+  return w.scope && Array.isArray(w.scope.convs) && w.scope.convs.includes(String(convId)) ? 'own' : null;
+}
+/** The press: start or stop — the account's (`convId` null) or one conversation's; the answer's refusal is said by its words. */
+async function walkPress(adapterId, convId, act) {
+  const base = `/api/channels/${encodeURIComponent(adapterId)}${convId ? `/${encodeURIComponent(convId)}` : ''}/walk${act === 'stop' ? '/stop' : ''}`;
+  const r = await api(base, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+  if (!r || r.error) { showToast(routeErrorText(r), { type: 'error' }); return; }   // a refusal is said as one (not saved, a record held, …), never «fetching»
+  if (r.walk) showToast(r.walk.on ? t('Fetching earlier messages') : t('Fetching earlier messages stopped'));
+}
+
 // ── P1a: the adapter's own controls (design §10.1, §13, §14.5) ────────────
 // The account card, the search, options, push. Every control reads a
 // FACT the digest carries (`kinds[]`, `adapter.auth`, `adapter.credential`,
@@ -509,6 +529,15 @@ function accountLines(app, a, kinds) {
     // lane gmail-quota-share: the vendor refused, so polling slowed itself — the ceiling, when, the shared-bucket possibility, back by
     const lb = a.budget ? chanCaps.learnedBudgetText(a.budget, { t, vendor: a.vendor ? t(a.vendor) : '' }) : '';
     if (lb) out.push(noteLine('chan-sec-note', lb, { warn: true }));
+    // B-5ab4 step 3A U2: the earlier-messages walk — its record in plain words and the person's switch (no control where the hub
+    // keeps history bounded, none where nothing earlier exists at a vendor — that said in one line)
+    const wl = chanCaps.walkLines(a, { t, stamp: (ms) => dateOf(ms), size: sizeWords });
+    wl.lines.forEach((l, i) => {
+      const n = noteLine('chan-sec-note', l.text, { warn: l.warn });
+      n.dataset.chanWalk = a.id;
+      if (i === 0 && wl.verb) { const v = btn(wl.verb === 'stop' ? t('Stop') : t('Fetch all earlier messages'), () => walkPress(a.id, null, wl.verb)); v.classList.add('chan-sec-verb'); v.dataset.chanWalkVerb = wl.verb; n.appendChild(v); }
+      out.push(n);
+    });
     // a failing pass BEFORE the third failure (the "For you" line below takes over from there)
     if (ps.note && !(a.consecutiveFailures >= 3)) out.push(noteLine('chan-sec-note', ps.note, { warn: true }));
   } else if (auth.state === 'expired') {
@@ -1182,6 +1211,19 @@ export function registerChannelsMenus() {
       if (r) showToast(r.pending ? t('Refresh still running — the conversation updates when it lands') : r.appended ? t('{n} new message(s)', { n: r.appended }) : t('Up to date'));
     },
   });
+  // B-5ab4 step 3A U2: the WINDOW's switch — this conversation's earlier messages, all of them (inside its account's walk: no item — the account's card says it)
+  registerMenuItem({
+    menu: M, group: '2_state', order: 25,
+    when: (c) => { const ws = walkState.get(String(c.conv.adapterId)); return !!(ws && ws.kind && !ws.bounded && !walkCovers(ws, c.conv.id)); },
+    label: () => t('Fetch all earlier messages'),
+    run: (c) => walkPress(c.conv.adapterId, c.conv.id, 'start'),
+  });
+  registerMenuItem({
+    menu: M, group: '2_state', order: 26,
+    when: (c) => walkCovers(walkState.get(String(c.conv.adapterId)), c.conv.id) === 'own',
+    label: () => t('Stop fetching earlier messages'),
+    run: (c) => walkPress(c.conv.adapterId, c.conv.id, 'stop'),
+  });
   // THE OWNER'S OVERRIDE ("Refresh every ▸", design §6.2): persisted, broadcast,
   // the checked row is the conversation's current choice
   registerMenuItem({
@@ -1652,6 +1694,7 @@ export function renderChannelsPanel(app, c) {
     const top = [];
     const into = { appendChild: (x) => { top.push(x); return x; } };
     const adapters = (d && d.adapters) || [];
+    walkState.clear(); for (const a of adapters) if (a && a.id) walkState.set(String(a.id), { kind: a.walkKind || null, bounded: !!a.walkBounded, walk: a.walk || null });   // B-5ab4 step 3A U2: the window's menu reads it
     const badges = accountBadges(adapters);   // lane channels-badges: this build's ONE map — the rows and the cards read it
     curBadges = badges;   // lane channels-list-polish: the per-account rows wear their account's badge too
     curSystems = new Set(adapters.filter(offersPaths).map((a) => a.id));   // lane webhook-l2-ui: their rows wear the robot, muted

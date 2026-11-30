@@ -3271,6 +3271,21 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
       }
     } catch (e) { return { unread: (e && e.code) || 'read' }; } finally { try { await fh.close(); } catch (e) { sayHandleClose(`${adapterId}/${convId}`, e); } }
   }
+  /** B-5ab4 step 3A U2 (lane lg-providers): THE SIZE ON DISK OF ONE ACCOUNT's MESSAGE LOGS — the card's line beside the walk. OFF the
+   *  loop: one readdir of the account's folder, then fs.promises.stat of each log, 16 at a time, at most LOG_BYTES_FILES_MAX files
+   *  (past it `partial: true`); an unreadable folder is `{bytes: 0, files: 0}`. */
+  const LOG_BYTES_FILES_MAX = 50000;
+  async function logBytes(adapterId) {
+    const dirOf = path.join(msgsDir, safeSeg(adapterId));
+    let names = [];
+    try { names = (await fs.promises.readdir(dirOf, { withFileTypes: true })).filter((d) => d.isFile() && d.name.endsWith('.ndjson')).map((d) => d.name); } catch { return { bytes: 0, files: 0, partial: false }; }
+    const partial = names.length > LOG_BYTES_FILES_MAX;
+    if (partial) names = names.slice(0, LOG_BYTES_FILES_MAX);
+    let bytes = 0, i = 0;
+    const lane = async () => { while (i < names.length) { const n = names[i++]; try { bytes += (await fs.promises.stat(path.join(dirOf, n))).size; } catch { } } };
+    await Promise.all(Array.from({ length: Math.min(16, names.length) }, lane));
+    return { bytes, files: names.length, partial };
+  }
   /** The oldest stored record of a conversation (the backfill boundary). */
   function oldestRecord(adapterId, convId) {
     const fp = logPath(adapterId, convId);
@@ -4804,6 +4819,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     rewriteRecordsAsync,   // row B-5ab4 unit 2b cure (主开发 r6814): the webhook clear off the loop
     readTailSettled,   // the chain's follow (主开发 r6836 (1)): a page read from the file that stands (the person's window)
     // lane channel-threads: the side log (invariant 8) + which conversation holds a message
+    logBytes,    // B-5ab4 step 3A U2: one account's message logs' size on disk, off the loop (the card's line)
     rewriteTake,   // r5834 (1): the one pace of the unasked synced rewrites (the engine's retention trim takes it)
     appendSide, readSide, trimSide, sidePath, locateMessage,
     // lane lark-threads (A1): THE PLACE DOOR (widen-only) + the folded patches a reader applies

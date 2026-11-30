@@ -1066,6 +1066,88 @@ function learnedBudgetText(budget, { t = defaultT, vendor = '' } = {}) {
   return t('Polling at {n} of {m} {unit}/min · back to {m} by {back}', args);
 }
 
+/** B-5ab4 step 3A U2 (lane lg-providers, 主开发 r6564 / r6571): THE EARLIER-MESSAGES WALK on the account card — PURE words over the
+ *  account row's `walkKind`, `walkWhy`, `walkBounded`, `walk` (the engine's walkView) and `walkLogBytes`. → `{lines: [{text, warn}],
+ *  verb: 'start'|'stop'|null}`; no `walkKind` and no `walkWhy` ⇒ nothing (a walk of its own still to come); `walkWhy` ⇒ its one
+ *  line, no control; the hub keeping history bounded ⇒ its one line, the control NOT drawn (r6571 (2)). The words: on = «fetching
+ *  earlier messages»; done = «all earlier messages are here (as far as the vendor serves them)», or, when a failure or a refusal
+ *  ended some conversations, «finished — some conversations ended early» (a warning; r7111 (5)); a vendor's limit by its own words;
+ *  never a percentage (r6571). `stamp(ms)` words an instant as a day; `size(bytes)` words a size. */
+/** A held walk's why, in the person's words (literal keys: the dictionaries and the extractor read each). */
+function walkWaitText(code, { t = defaultT, facts = null, size = (b) => `${Math.round(b / 1048576)} MB` } = {}) {
+  switch (code) {
+    case 'budget': case 'share': return t("waiting for the vendor's budget");
+    case 'live': return t('the live sync first');
+    case 'backoff': return t('the vendor asked to slow down');
+    case 'vault-locked': return t('the vault is locked — For you names what waits on it; Unlock… there');   // the vault-words law: told, and where to unlock
+    case 'disk':   // the by-itself floor (主开发 r6592): both numbers when it pauses; an unread disk said as unread
+      if (facts && facts.unread) return t("the disk's free space could not be read");
+      if (facts && Number(facts.free) >= 0 && Number(facts.floor) > 0) return t('the disk is nearly full — {free} free, under the floor of {floor}', { free: size(Number(facts.free)), floor: size(Number(facts.floor)) });
+      return t('the disk is nearly full');
+    case 'disabled': return t('the account is turned off');
+    case 'bounds': return t('keeping is bounded on this hub');
+    case 'failed': return t('the vendor did not answer — trying again later');
+    // U1's cure (主开发 r7111 (1) (4)): every wait a step or the hold now writes on the record has its words
+    case 'vendor-limit': return t('the vendor said its limit — waiting the time it asked');
+    case 'sign-in': return t('the sign-in expired — sign in again on this account');
+    case 'account-changed': return t('the account changed while a page was fetched — asking again');
+    case 'live-sync': return t('waiting for the live sync to read these conversations first');
+    case 'not-supported': return t('this account no longer offers its earlier messages');
+    // U1's second cure (主开发 r7267) and its readers: the store's pause, an unread log, a page still being saved, a page not saved, an error
+    case 'index-held': return t('the channels are paused on this hub');
+    case 'log-unread': return t("this conversation's stored messages could not be read — nothing is asked");
+    case 'log-not-messages': return t("this conversation's oldest stored line is not a message — nothing is asked");
+    case 'record-unknown': return t('its record is of a kind this version does not read — kept as it is');   // the one writer's cure (r7509): a record of another shape, held   // the one writer (r7395): a head that parses but is no message
+    case 'page-landing': return t('a page is still being saved');
+    case 'not-saved': return t('a page came but could not be saved on this computer — waiting before trying again');
+    case 'error': return t('the walk met an error — it looks again in a minute');
+    default: return '';
+  }
+}
+/** The words of a walk's END the one writer names (src/walk-step.js): its own three in the person's language; any other (a
+ *  vendor's refusal, «missing-scope») keeps the words the record carries. */
+function walkEndText(limit, { t = defaultT } = {}) {
+  const l = limit || {};
+  switch (l.code) {
+    case 'counters-full': return t('too many conversations waited at once — fetching again starts anew');
+    case 'sign-in': return t('the sign-in expired three times in a row — sign in again, then fetch again');
+    case 'not-saved': return t('pages could not be saved on this computer, four times in a row — fetch again later');
+    default: return String(l.words || l.code || '');
+  }
+}
+function walkLines(a, { t = defaultT, stamp = (ms) => new Date(ms).toISOString().slice(0, 10), size = (b) => `${Math.round(b / 1048576)} MB` } = {}) {
+  const x = a || {};
+  if (!x.walkKind) {
+    if (x.walkWhy === 'made-here') return { lines: [{ text: t('Nothing earlier exists at a vendor to fetch — these messages are made here.'), warn: false }], verb: null };
+    if (x.walkWhy === 'all-mail-later') return { lines: [{ text: t('Fetching all earlier mail is not here yet.'), warn: false }], verb: null };   // 主开发 r6606
+    return { lines: [], verb: null };
+  }
+  if (x.walkBounded) return { lines: [{ text: t('Keeping is bounded on this hub, so earlier messages are not fetched — the next trim would delete them.'), warn: false }], verb: null };
+  const w = x.walk || null;
+  const lines = [];
+  const failedOf = (w0) => Number(w0.convs && w0.convs.failed) || 0;   // U1's cure (r7111 (5)): the conversations a failure or a refusal ended, counted apart
+  const counts = (w0) => (failedOf(w0) > 0
+    ? t('{done} of {all} conversations done ({failed} ended early), {n} messages fetched', { done: Number(w0.convs && w0.convs.done) || 0, all: Number(w0.convs && w0.convs.all) || 0, failed: failedOf(w0), n: Number(w0.fetched) || 0 })
+    : t('{done} of {all} conversations done, {n} messages fetched', { done: Number(w0.convs && w0.convs.done) || 0, all: Number(w0.convs && w0.convs.all) || 0, n: Number(w0.fetched) || 0 }));
+  const oldest = (w0) => (Number(w0.oldestAt) > 0 ? t('oldest day reached {date}', { date: stamp(Number(w0.oldestAt)) }) : '');
+  const tail = (w0) => [counts(w0), oldest(w0)].filter(Boolean).join(' · ');
+  let verb = 'start';
+  if (!w) lines.push({ text: t('Earlier messages are fetched only as you scroll up.'), warn: false });
+  else if (w.foreign) return { lines: [{ text: t("This account's earlier-messages record is of a kind this version does not read — it is kept as it is, and nothing is fetched."), warn: true }], verb: null };   // r7509: held in place, no switch
+  else if (w.on) {
+    const ww = walkWaitText(w.waitingWhy, { t, facts: w.waitingFacts || null, size });
+    const wait = ww ? ` — ${ww}` : '';
+    // the one writer (主开发 r7394 (1)): a hold is its own phase — the card says «paused» and why, never «fetching»
+    lines.push({ text: `${w.phase === 'hold' ? t('Fetching earlier messages is paused') : t('Fetching earlier messages')} — ${tail(w)}${wait}`, warn: false });
+    verb = 'stop';
+  } else if (w.limit) lines.push({ text: t('Fetching earlier messages ended: {words}', { words: walkEndText(w.limit, { t }) }), warn: true });
+  else if (w.doneAt && failedOf(w) > 0) lines.push({ text: `${t('Fetching earlier messages finished — some conversations ended early')} — ${tail(w)}`, warn: true });   // r7111 (5): never «all here» over a failure
+  else if (w.doneAt) lines.push({ text: `${t('All earlier messages are here (as far as the vendor serves them)')} — ${tail(w)}`, warn: false });
+  else lines.push({ text: `${t('Fetching earlier messages stopped')} — ${tail(w)}`, warn: false });
+  if (Number(x.walkLogBytes) > 0) lines.push({ text: t('{size} of messages kept on this hub for this account', { size: size(Number(x.walkLogBytes)) }), warn: false });
+  return { lines, verb };
+}
+
 /** THE VENDOR BUDGET SENTENCE (§6.2) — `{unit, limit, exhausted, waiting,
  *  resetInSeconds}` from the account row; empty while the budget holds. */
 function budgetText(budget, { t = defaultT } = {}) {
@@ -1677,6 +1759,7 @@ module.exports = {
   identityWarning, identityWarningText, freshnessClaim, freshnessText, humanAge,
   markdownMarksOf, plainTextNote,   // lane bl-mail (fb-5c2d190c69): how a send's text is carried
   // 2026-09-26: the per-conversation cadence, the override choices, the vendor budget + push remedies
+  walkLines, walkWaitText, walkEndText,   // B-5ab4 step 3A U2: the earlier-messages walk's card words
   TIER_DEFAULTS, COLD_MAX_SEC, REFRESH_CHOICES, validRefresh, pollTier, tierUntil, cadenceFor, budgetText, learnedBudgetText, passStateText, firstReadText, pushUnavailableText,
   authWhyText, laneWhyText, errorCodeText, deliveryLaneText, scanSourceText, wakeRefusalText,
   pushWindow, pushSamplesAdd, pushMissRate, pushDemotionVerdict, pushLaneText,

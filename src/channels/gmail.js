@@ -356,6 +356,8 @@ const caps = Object.freeze({
   // lane bl-mail (fb-5c2d190c69): a mail goes as text/plain — the characters as typed; Markdown marks reach the reader literally
   sendText: 'plain',
   olderHistory: 'none',
+  // B-5ab4 step 3A U2 (主开发 r6606): the whole-mail walk waits for the index's own unit — the card says so where the walk would be offered
+  walkWhy: 'all-mail-later',
   budget: { unit: 'quota-unit', metered: true, ...budgetOf(MANIFEST.settings) },
   // lane R5 (2026-09-26, the owner: "gmail一直被限速 你可能要控制下gmail默认的读
   // 取速度"): the vendor refused whole passes that stayed under the minute's
