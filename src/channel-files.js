@@ -114,6 +114,8 @@ function createChannelFiles({ root, purged = () => false, say = () => {}, roomEv
     const bound = s.bound == null ? Infinity : Number(s.bound);
     const account = String(s.account);
     if (purged(account)) return { gone: true };
+    const prior = await get(s);
+    if (prior && prior.file) { try { if (s.stream && typeof s.stream.destroy === 'function') s.stream.destroy(); } catch (e) { say(`${where}: a body not needed could not be ended (${(e && e.code) || 'failed'})`); } return { landed: true, file: prior.file, bytes: prior.record.kept.bytes, record: prior.record, already: true }; }
     await folders(L, s);
     const tmp = path.join(L.msgDir, `.part-${process.pid}-${++seq}`);
     const fh = await fs.promises.open(tmp, 'wx', 0o600);
@@ -171,10 +173,18 @@ function createChannelFiles({ root, purged = () => false, say = () => {}, roomEv
     const L = layoutOf(root, s);
     const record = await readRecord(L.record);
     if (!record) return null;
-    if (record.kept) { try { await fs.promises.stat(L.file); return { file: L.file, record }; } catch (e) { if (!e || e.code !== 'ENOENT') throw e; } }
+    const at = record.rel && /^[a-z0-9.\/-]+$/.test(record.rel) && !record.rel.includes('..') ? path.join(root, record.rel) : L.file;   // where it LANDED (its record's own path)
+    if (record.kept) { try { await fs.promises.stat(at); return { file: at, record }; } catch (e) { if (!e || e.code !== 'ENOENT') throw e; } }
     return { file: null, record };
   }
-  return { root, layoutOf: (s) => layoutOf(root, s), put, mark, recordOf, get };
+  /** An account's kept folders (its purge's), by the account's own hash — whatever kind its folder was made under. */
+  async function accountDirs(account) {
+    const tail = `-${hex(account, 12)}`;
+    let names = [];
+    try { names = await fs.promises.readdir(root); } catch (e) { if (e && e.code === 'ENOENT') return []; throw e; }
+    return names.filter((n) => n.endsWith(tail) && /^[a-z][a-z0-9]{0,15}-[0-9a-f]{12}$/.test(n)).map((n) => path.join(root, n));
+  }
+  return { root, layoutOf: (s) => layoutOf(root, s), put, mark, recordOf, get, accountDirs };
 }
 
 module.exports = { createChannelFiles, layoutOf, extOf, monthOf, kindOf, MIME_EXT, NO_HARD_LINK, ROOM_EVERY };

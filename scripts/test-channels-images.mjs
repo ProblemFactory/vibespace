@@ -275,17 +275,15 @@ async function rig(name, { engineMod = ENG, budgetDefault = 100, more = null } =
   const dis = await R2.get('pic-5');
   ok(dis.status === 409 && dis.json.code === 'disabled' && !R2.W.calls.attach.includes('pic-5'), 'a DISABLED account fetches nothing (409 disabled, no call)');
   await R2.eng.setEnabled('pics', true);
-  // THE LRU LEDGER: a hit no longer rewrites it
+  // THE LRU LEDGER, restated by B-5ab4 step 3 part B unit 1 (lane nl-mounts, r6592 — law 9): a fetched picture is KEPT FOR GOOD under the
+  // layout the hub names (src/channel-files.js) — no recency ledger is written at all, and a hit writes NOTHING (each kept record's
+  // inode stands across ten hits); the old cache's ledger is not made
   const lruPath = path.join(R.dataDir, 'channels', 'attachments', 'pics', 'lru.json');
-  await SWR.storeWriter().durable(lruPath);   // the puts' owed ledger landed (the store writer's thread writes it)
-  const ino0 = lruPath ? fs.statSync(lruPath).ino : null;
+  const keptRecs = () => { const out = []; const walk = (d) => { let names = []; try { names = fs.readdirSync(d); } catch { return; } for (const n of names) { const q = path.join(d, n); if (fs.lstatSync(q).isDirectory()) walk(q); else if (n.endsWith('.json') && n !== '_about.json') out.push(q); } }; walk(path.join(R.dataDir, 'channels', 'files')); return out.sort(); };
+  const ino0 = keptRecs().map((q) => `${q}:${fs.statSync(q).ino}`).join();
   for (let k = 0; k < 10; k++) await R.get('pic-0');
-  const ino1 = lruPath ? fs.statSync(lruPath).ino : null;
-  ok(lruPath && ino0 === ino1, 'COALESCED: ten cache hits in a row write the LRU ledger ZERO times (it was one sync atomic write per thumbnail)', String(lruPath));
-  R.eng.store.lruFlush();
-  await SWR.storeWriter().durable(lruPath);   // the coalesced flush owes it to the writer: on disk once it landed
-  const led = JSON.parse(fs.readFileSync(lruPath, 'utf-8'));
-  ok(fs.statSync(lruPath).ino !== ino0 && Object.values(led.items).some((x) => x.usedAt === clock), '…and the recency the hits moved is on disk after the coalesced flush');
+  const ino1 = keptRecs().map((q) => `${q}:${fs.statSync(q).ino}`).join();
+  ok(keptRecs().length > 0 && ino0 === ino1 && !fs.existsSync(lruPath), `KEPT FOR GOOD: ten hits in a row write nothing (${keptRecs().length} kept records, each inode unchanged) and no recency ledger is made (the old cache's lru.json: ${fs.existsSync(lruPath)})`, ino1.slice(0, 200));
   // a picture older than the newest 5000 records
   const R3 = await rig('deep');
   // 5100 newer records written straight into the REAL store (fixture seeding — the log is what the route reads)
@@ -471,7 +469,11 @@ async function chargeLeg(engineMod, name) {
   };
   const pl = await partLeg(ENG, 'agent-part-scope');
   ok(pl.agentPdf && pl.ownerHtml && pl.calls === 2, `ONE PART ID, TWO MAILS: the agent asking g1's part:1 gets g1's PDF — never g0's formatted body the window cached under the same id — and the window still draws g0's body (vendor calls: ${pl.calls})`, JSON.stringify(pl));
-  const plc = await partLeg(cut('agent-no-scope', 'const scope = msg ? String(msg) : null;', 'const scope = null;'), 'ctl-agent-part-scope');
+  // restated by B-5ab4 unit 1 (law 9): the KEPT file's key names the message too (src/channel-files.js) — the control cuts both: the
+  // old cache's scope AND the kept key's message (one constant), so two mails' `part:1` meet at one place again
+  ok(ESRC.split('const scope = msg ? String(msg) : null;').length === 2 && ESRC.split("msg: String(r0.vendorId), msgAt: r0.at,").length === 2, 'CONTROL agent-no-scope: both anchors spelled once in the engine');
+  const noScope = MUT.load('src/server/channels-engine.js', editAnchor(editAnchor(ESRC, 'const scope = msg ? String(msg) : null;', 'const scope = null;', 'src/server/channels-engine.js'), "msg: String(r0.vendorId), msgAt: r0.at,", "msg: 'one-key', msgAt: r0.at,", 'src/server/channels-engine.js'), 'agent-no-scope');
+  const plc = await partLeg(noScope, 'ctl-agent-part-scope');
   ok(!plc.agentPdf, `CONTROL: an engine whose cache key does not name the message hands the agent g0's HTML body for g1's part:1 — the leg reddens on it (${JSON.stringify(plc)})`);
   // ③c (verify r2): THE UPGRADE PATH — a file cached under the BARE id (written before the key named the message; the
   // route asked without `msg` still writes one) is the window's only while ONE message of the conversation carries that
@@ -479,7 +481,11 @@ async function chargeLeg(engineMod, name) {
   const bareLeg = async (engineMod, name) => {
     clock += 61e3;
     const R = await agentRig(name, { engineMod, more: (W) => { W.add('g0', [{ id: 'part:1', name: 'message.html', mime: 'text/html', role: 'body' }]); W.add('g1', [{ id: 'part:1', name: 'invoice.pdf', mime: 'application/pdf' }]); W.byMsg = { g0: { data: HTML, mime: 'text/html', name: null }, g1: { data: PDF, mime: 'application/pdf', name: 'invoice.pdf' } }; } });
-    const bare = await R.eng.attachment('pics', 'room', 'part:1');   // no message named: the bare id — g0's body, the first carrier
+    // restated by B-5ab4 unit 1 (law 9): an ask without a message no longer WRITES a bare-id file (it is kept under the message that
+    // carries it); a bare-id file can still stand from BEFORE the scoping (until the old cache moves), so the leg PLANTS one there —
+    // g0's body under the bare id — and the old cache's guard is what the window meets
+    const planted = await R.eng.store.attachmentPut('pics', 'room', 'part:1', { msg: null, data: HTML, name: 'message.html', mime: 'text/html' }, { budgetBytes: 1e12 });
+    const bare = { ok: !!planted, file: planted && planted.file };
     await R.eng.attachment('pics', 'room', 'pic-3');
     const n = R.W.calls.attach.length;
     const pdf = await R.eng.attachment('pics', 'room', 'part:1', { msg: 'g1' });
@@ -581,21 +587,21 @@ console.log('④ negative controls (patched copies in this run\'s scratch dir)')
   await B.get('pic-3'); await B.get('pic-3');
   ok(B.W.calls.attach.filter((x) => x === 'pic-3').length === 2, 'CONTROL: an engine that never remembers asks the vendor again for a refused picture — the remembered leg reddens on it');
   B.server.close(); B.eng.stop();
-  // (c) the ledger written on every hit (the pre-R3 store)
-  const OLD_HIT = "    if (l.items[k]) { l.items[k].usedAt = now(); try { lruSave(adapterId); } catch (e) { warn('[channels] attachment LRU write failed:', (e && e.message) || e); } }";
-  const NEW_HIT = '    if (l.items[k]) { l.items[k].usedAt = now(); lruTouch(adapterId); }';
-  ok(STORE_SRC.includes(NEW_HIT), 'CONTROL setup: the coalesced hit is spelled once in the store');
-  const oldStorePath = MUT.write('src/channel-store.js', editAnchor(STORE_SRC, NEW_HIT, OLD_HIT, "src/channel-store.js"), null, { esm: false, name: `store-oldhit-${process.pid}` });
-  const engOld = MUT.load('src/server/channels-engine.js', ENGINE_SRC.replace("const { createChannelStore, pauseDoorsOf } = require('../channel-store.js');", `const { createChannelStore, pauseDoorsOf } = require(${JSON.stringify(oldStorePath)});`), 'old-hit');
-  const C = await rig('ctl-lru', { engineMod: engOld });
+  // (c) restated by B-5ab4 unit 1 (law 9): a KEPT store whose hit rewrites the file's record — the «a hit writes nothing» leg reddens on it
+  const FILES_SRC = fs.readFileSync(path.join(REPO, 'src/channel-files.js'), 'utf-8');
+  const HIT = '    if (record.kept) { try { await fs.promises.stat(at); return { file: at, record }; }';
+  ok(FILES_SRC.split(HIT).length === 2 && STORE_SRC.split("require('./channel-files.js')").length === 2, 'CONTROL setup: the kept hit and the store\'s require of the kept files are spelled once');
+  const hitWrites = MUT.write('src/channel-files.js', editAnchor(FILES_SRC, HIT, '    if (record.kept) { try { await fs.promises.stat(at); await writeSmall(L.record, { ...record, usedAt: Date.now() }); return { file: at, record }; }', 'src/channel-files.js'), null, { esm: false, name: `files-hitwrites-${process.pid}` });
+  const storeHit = MUT.write('src/channel-store.js', editAnchor(STORE_SRC, "require('./channel-files.js')", `require(${JSON.stringify(hitWrites)})`, 'src/channel-store.js'), null, { esm: false, name: `store-hitwrites-${process.pid}` });
+  const engHit = MUT.load('src/server/channels-engine.js', ENGINE_SRC.replace("const { createChannelStore, pauseDoorsOf } = require('../channel-store.js');", `const { createChannelStore, pauseDoorsOf } = require(${JSON.stringify(storeHit)});`), 'eng-hitwrites');
+  const C = await rig('ctl-kept-hit', { engineMod: engHit });
   await C.get('pic-0');
-  const dir = path.join(C.dataDir, 'channels', 'attachments', 'pics');
-  const lp = path.join(dir, 'lru.json');
-  await SWR.storeWriter().durable(lp);
-  const i0 = fs.statSync(lp).ino;
+  const keptOf = (d) => { const out = []; const walk = (x) => { let names = []; try { names = fs.readdirSync(x); } catch { return; } for (const n of names) { const q = path.join(x, n); if (fs.lstatSync(q).isDirectory()) walk(q); else if (n.endsWith('.json') && n !== '_about.json') out.push(q); } }; walk(path.join(d, 'channels', 'files')); return out.sort(); };
+  const inos = () => keptOf(C.dataDir).map((q) => fs.statSync(q).ino).join();
+  const i0 = inos();
   let changes = 0;
-  for (let k = 0; k < 5; k++) { await C.get('pic-0'); await SWR.storeWriter().durable(lp); const ik = fs.statSync(lp).ino; if (ik !== i0) changes++; }
-  ok(changes >= 1, `CONTROL: the pre-R3 store rewrites the ledger on the hits (${changes} of 5 changed its inode) — the coalesced leg reddens on it`);
+  for (let k = 0; k < 5; k++) { await C.get('pic-0'); if (inos() !== i0) changes++; }
+  ok(keptOf(C.dataDir).length > 0 && changes >= 1, `CONTROL: a kept store whose hit rewrites the record (${changes} of 5 hits changed it) — the «a hit writes nothing» leg reddens on it`);
   C.server.close(); C.eng.stop();
   // (d) a thumbnail verdict with no retry limit
   const LIMIT = 'if (TRANSIENT.includes(code) && attempt < AUTO_RETRIES) {';

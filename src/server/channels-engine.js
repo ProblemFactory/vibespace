@@ -94,6 +94,7 @@ const OF = require('./owner-facts.js');   // lane wake-approve-card r6: a held d
  * user's panel.
  */
 const path = require('path');
+const { Readable } = require('stream');   // B-5ab4 unit 1: a body handed to the kept files' door as a stream
 const crypto = require('crypto');
 const { AsyncLocalStorage } = require('async_hooks');
 const { createChannelStore, pauseDoorsOf } = require('../channel-store.js');
@@ -5976,7 +5977,7 @@ function create(deps = {}) {
       mime: meta.mime ? agentText(meta.mime, { kind: 'line', max: 128 }) : null, from: who ? agentText(who, { kind: 'line', max: 200 }) : null, conversation: { key: agentId(en.key), adapterId, id: agentId(convId), title: agentTitle(en, convId) },
     };
   }
-  async function attachment(adapterId, convId, attId, { msg = null, retry = false, by = 'owner', principal: ctx = null } = {}) {
+  async function attachment(adapterId, convId, attId, { msg = null, retry = false, by = 'owner', principal: ctx = null, bound = Infinity, room = null, gate = null } = {}) {
     // lane channel-attach-read (B-d6b9): AN AGENT'S FETCH is the read route's reach FIRST — a conversation it may not
     // read (hidden, requestable, a disabled account, none at all) is the uniform not-found, before the cache is asked
     const agent = by === 'agent';
@@ -5996,6 +5997,22 @@ function create(deps = {}) {
     }
     const scope = msg ? String(msg) : null;
     const k = `${adapterId}/${convId}/${scope || ''}/${attId}`;
+    // B-5ab4 step 3 part B unit 1 (lane nl-mounts, 主开发 r6565 / r6592 / r6654): A FILE KEPT FOR GOOD under the layout the hub names
+    // (store.files, src/channel-files.js) is served FIRST — found by the record the vendor's message names (its own time: the month
+    // level; its part: the display name), never by a vendor's text in a path; what is fetched lands through the streamed door
+    const specOf = (r0) => { const part = r0 && Array.isArray(r0.attachments) ? r0.attachments.find((a) => a && String(a.id) === String(attId)) : null; return part && store.files ? { account: adapterId, kind: rec.kind, conv: convId, msg: String(r0.vendorId), msgAt: r0.at, att: String(attId), name: peerName(part.name, 256) || null, mime: part.mime || null, stated: Number.isFinite(Number(part.bytes)) && part.bytes != null ? Number(part.bytes) : null, author: r0.author && r0.author.name } : null; };
+    const keptSpec = scope ? specOf((typeof store.findRecord === 'function' ? store.findRecord(adapterId, convId, scope) : null) || shownCarrier(adapterId, convId, attId, msg)) : null;   // the saved copy, else what a vendor read SHOWED (B-5f20)
+    const kept = keptSpec ? await store.files.get(keptSpec) : null;
+    if (kept && kept.file) return answer({ ok: true, file: kept.file, meta: { id: String(attId), msg: scope, name: kept.record.name, mime: kept.record.mime, bytes: kept.record.kept && kept.record.kept.bytes, at: kept.record.at }, cached: true, kept: true });
+    // the door's answers, worded as this route's (a cut by the caller's bound; a held room — the disk; a purge meanwhile; a name of another)
+    const keepInto = async (spec, stream, source) => {
+      const L = await store.files.put({ ...spec, stream, bound, room });
+      if (L.gone) return { ok: false, code: 'account-changed', error: 'the account changed while the attachment was fetched — nothing was kept' };
+      if (L.cut) return { ok: false, code: 'too-large', cut: L.cut, error: `the attachment is larger than ${Math.round(L.cut.bound / 1048576)} MB — nothing was kept` };
+      if (L.held) return { ok: false, code: 'disk-low', error: 'the disk is nearly full — the attachment was not kept' };
+      if (L.stands) return { ok: false, code: 'kept-name-stands', error: 'another file holds this attachment\'s place — nothing was replaced' };
+      return { ok: true, file: L.file, meta: { id: String(attId), msg: String(spec.msg), name: L.record.name, mime: L.record.mime, bytes: L.bytes, at: L.record.at }, cached: false, kept: true, source };
+    };
     // a file cached under the bare id before the key named the message is the owner's window's still (it opens what it
     // drew); an agent is never handed one — it cannot tell which mail of the thread wrote it. verify r2: and the window only
     // while ONE message of the conversation carries that id — a Gmail `part:N` repeats in every mail of a thread, so a bare
@@ -6020,6 +6037,8 @@ function create(deps = {}) {
     const held = owner && e && e.adapter && typeof e.adapter.heldAttachment === 'function' ? e.adapter.heldAttachment(owner.vendorId, attId) : null;
     if (held && held.data) {
       const hatt = owner.attachments.find((a) => String(a.id) === String(attId)) || {};
+      const hspec = specOf(owner);
+      if (hspec) return answer(await keepInto({ ...hspec, mime: held.mime || hspec.mime || null }, Readable.from([Buffer.isBuffer(held.data) ? held.data : Buffer.from(held.data)]), owner.shown ? 'vendor' : 'archive'));
       const put = await store.attachmentPut(adapterId, convId, attId, { msg: scope, data: held.data, name: peerName(hatt.name, 256) || null, mime: held.mime || hatt.mime || null }, { budgetBytes: attachmentBudgetBytes() });
       if (!put) return answer({ ok: false, code: 'account-changed', error: 'the account changed while the attachment was fetched — nothing was kept' });   // 主开发 r2878 (a): the store refused a purged account's write
       return answer({ ok: true, file: put.file, meta: put.meta, cached: false, held: true, source: owner.shown ? 'vendor' : 'archive' });
@@ -6046,6 +6065,7 @@ function create(deps = {}) {
     // THE AGENTS' SHARE (B-d6b9): an agent's fetch is an agent refresh's door — past `channels.agentBudgetSharePct` of
     // the account's minute it is refused by name with the wait, and what it spends is charged to the agents' share
     if (agent) { const sh = agentShareRefusal(rec, e); if (sh) return sh; }
+    if (typeof gate === 'function') { const g = gate(rec, e); if (g) return g; }   // B-5ab4 unit 2's share and hold (its caller's gate)
     const att = owner.attachments.find((a) => String(a.id) === String(attId));
     const run = (async () => {
       let r;
@@ -6076,6 +6096,8 @@ function create(deps = {}) {
           }
           return { ok: false, code: 'recalled', error };
         }
+        // B-5ab4 unit 1 (r6592 A3): the vendor NO LONGER SERVES it — remembered on the kept file's record (what was kept stays)
+        if (!ended && code === 'not-found' && owner.shown !== false) { const gspec = specOf(owner); if (gspec) { try { await store.files.mark(gspec, { gone: { status: code } }); } catch (e3) { log.warn(`[channels] ${rec.id}/${convId}: «no longer served» could not be remembered: ${(e3 && e3.code) || e3}`); } } }
         if (ttl && !ended) attRefused.set(k, { code, error, retryAfterSec: Att.TRANSIENT.includes(code) || code === 'vendor-error' ? Math.ceil(ttl / 1000) : null, until: now() + ttl });
         // a rate limit is the ACCOUNT's, not this picture's: the other thumbnails of the render wait it out too
         if (code === 'rate-limited' && !ended) e.attBackoffUntil = now() + (ttl || Att.NEGATIVE_TTL.transient);
@@ -6087,6 +6109,8 @@ function create(deps = {}) {
         attRefused.set(k, { code: 'too-large', error: 'too large', retryAfterSec: null, until: now() + Att.negativeTtlMs('too-large') });
         return { ok: false, code: 'too-large', error: `the attachment is ${Math.round(data.length / 1048576)} MB — larger than ${ATTACHMENT_MAX_BYTES / 1048576} MB` };
       }
+      const fspec = specOf(owner);
+      if (fspec) return keepInto({ ...fspec, name: fspec.name || peerName(r && r.name, 256) || null, mime: (r && r.mime) || fspec.mime || null }, r && r.stream ? r.stream : Readable.from([data]), owner.shown ? 'vendor' : 'archive');
       const put = await store.attachmentPut(adapterId, convId, attId, { msg: scope, data, name: peerName(att.name, 256) || peerName(r && r.name, 256) || null, mime: (r && r.mime) || att.mime || null }, { budgetBytes: attachmentBudgetBytes() });
       if (!put) return { ok: false, code: 'account-changed', error: 'the account changed while the attachment was fetched — nothing was kept' };   // r2878 (a)
       if (put.evicted.length) log.log(`[channels] ${adapterId}: attachment cache over ${Math.round(attachmentBudgetBytes() / 1048576)} MB — evicted ${put.evicted.length} least-recently-used file(s)`);

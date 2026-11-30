@@ -5,7 +5,8 @@
 //  ① every name the HUB makes (account, conversation, month, message, file): a peer's name with separators, dots, a device name,
 //     10 000 characters, a NUL, an RTL mark, a look-alike extension never reaches a path — RED (the display name as the file's
 //     name): the path leaves its folder / holds the peer's text
-//  ② a stream LANDS: its bytes, 0600 in a 0700 folder, the record's identity; the same file again ⇒ «already», nothing replaced
+//  ② a stream LANDS: its bytes, 0600 in a 0700 folder, the record's identity; the same file again ⇒ «already», nothing replaced;
+//     ②b its extension decided once: a lookup by another mime finds it by its record's path — RED: a second name made
 //  ③ a stream over its BOUND is cut: the temp removed, nothing lands — RED (no bound): the whole stream landed
 //  ④ the caller's ROOM: asked before the first byte and every `roomEvery`; «no» ⇒ held, the temp removed, nothing lands
 //  ⑤ a name another identity holds is REFUSED (link(2)), its bytes untouched — RED (rename(2) as the final step): replaced
@@ -59,6 +60,14 @@ ok(a2.landed && a2.bytes === 11 && fs.readFileSync(L2.file, 'utf8') === 'hello w
   && a2.record.id === 'file_v1' && a2.record.msg === 'om_1' && a2.record.name === 'report.pdf' && a2.record.stated === 11 && a2.record.kept.bytes === 11 && a2.record.over === null
   && a2b.landed && a2b.already && fs.readFileSync(L2.file, 'utf8') === 'hello world' && !partsIn(r2).some((n) => n.startsWith('.part-')),
   `② «report.pdf» landed (${a2.bytes} bytes, 0600 in a 0700 folder; the record names its identity and keeps «report.pdf» as its display name); the same file again: «already», nothing replaced; no part left`, JSON.stringify({ a2: { ...a2, record: undefined }, a2b: { ...a2b, record: undefined } }));
+
+// ②b (its gate's find): the extension is decided ONCE, at the landing (the adapter's mime) — a later lookup whose record says another
+// mime (a vendor's «image/*») finds the SAME file by its record's own path, and a second landing makes no second name
+const COMPUTED = require(MC.write(REL, anchored(SRC, "    if (record.kept) { try { await fs.promises.stat(at); return { file: at, record }; }", "    if (record.kept) { try { await fs.promises.stat(L.file); return { file: L.file, record }; }", 'the lookup by the computed path'), 'computed'));
+const extScene = async (M) => { const r = scene(), F = M.createChannelFiles({ root: r }); const S = { ...ID, att: 'pic_1', name: null }; await F.put({ ...S, mime: 'image/png', stream: chunks(['PNG']) }); const g = await F.get({ ...S, mime: 'image/*' }); const again = await F.put({ ...S, mime: 'image/*', stream: chunks(['PNG']) }); return { found: !!(g && g.file && g.file.endsWith('.png')), already: !!again.already, names: partsIn(r).filter((n) => n.startsWith('f-') && !n.endsWith('.json')) }; };
+const e2 = await extScene(CF), e2r = await extScene(COMPUTED);
+ok(e2.found && e2.already && e2.names.length === 1 && !e2r.found && e2r.names.length === 2,
+  `②b landed as «.png» (the adapter's mime), asked with the record's «image/*»: found by its record's own path, a second landing «already» — ONE file (${e2.names.join(', ')}) — RED (the lookup by the computed path): not found, a second name made (${e2r.names.join(', ')})`, JSON.stringify({ e2, e2r }));
 
 console.log('③ a stream over its bound');
 const NO_BOUND = require(MC.write(REL, anchored(SRC, "          if (bytes + b.length > bound) { out = { cut: { bound, bytes: bytes + b.length } }; break; }   // the iterator is returned: the body ends\n", '', 'no bound'), 'no-bound'));

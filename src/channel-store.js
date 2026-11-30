@@ -420,7 +420,7 @@ function readIndexFamily(dir) {
 
 /** B-92fc follow (主开发 r3021 (1)): THE STORE's OWN FOLDERS under data/channels — ONE list, and every one of them is made from it
  *  (never an account's id: a purge mark naming one is a bad id, L6). The staged outbox files' folder is its module's own name, pinned equal. */
-const OWN_FOLDERS = Object.freeze({ msgs: 'msgs', archive: 'archive', attachments: 'attachments', outboxFiles: 'outbox-files' });   // outboxFiles = src/channel-outbox-files.js DIR (a SHARED store imports no such module: test-channel-store-forget ⑫ pins them equal)
+const OWN_FOLDERS = Object.freeze({ msgs: 'msgs', archive: 'archive', attachments: 'attachments', outboxFiles: 'outbox-files', files: 'files' });   // outboxFiles = src/channel-outbox-files.js DIR (a SHARED store imports no such module: test-channel-store-forget ⑫ pins them equal)
 function createChannelStore({ dir, now = () => Date.now(), log = console, onWrite = null, writer = null, actsMaxBytes = 8 * 1024 * 1024, stampsBound = STAMPS_BOUND, stampsSlice = STAMPS_SLICE, stampsDebounceMs = undefined, walk = null, heldRetry = null } = {}) {
   // lane hub-loop-stalls commit 2: the index reaches the disk through THE STORE WRITER (its own thread; a pace stated for
   // the index's size) — a 21.7 MB index's rename held the owner's main loop 1.3 s median, 58 times in six hours
@@ -2717,6 +2717,9 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
 
   // ── ATTACHMENTS, fetched on demand, LRU per ACCOUNT (2026-09-26) ─────────
   const attRoot = path.join(dir, OWN_FOLDERS.attachments);
+  // B-5ab4 step 3 part B unit 1 (lane nl-mounts, 主开发 r6654): a channel message's files KEPT FOR GOOD under ONE layout the hub names
+  // (src/channel-files.js) — `files.put` (the streamed door), `get`, `mark`, `recordOf`; an account purged in this process makes nothing
+  const files = require('./channel-files.js').createChannelFiles({ root: path.join(dir, OWN_FOLDERS.files), purged: (id) => goneAccounts.has(String(id)), say: (l) => console.warn(l) });
   const attHash = (id) => crypto.createHash('sha1').update(String(id)).digest('hex');
   const attDir = (adapterId, convId) => path.join(attRoot, safeSeg(adapterId), safeSeg(convId));
   const lruFile = (adapterId) => path.join(attRoot, safeSeg(adapterId), 'lru.json');
@@ -3867,6 +3870,8 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     };
     const own = path.join(dir, seg);
     const folders = { logs: path.join(msgsDir, seg), files: path.join(attRoot, seg), own };
+    // B-5ab4 unit 1: the account's KEPT files go with it — the same declared purge (its folders found by the account's own hash)
+    try { (await files.accountDirs(adapterId)).forEach((q, i) => { folders[`kept${i}`] = q; }); } catch (e) { console.warn(`[channels] ${adapterId}: its kept files' folders could not be read for the purge (${(e && e.code) || 'failed'})`); }
     const r = {};
     for (const [k, q] of Object.entries(folders)) r[k] = await removeOne(q);
     // THE SETTLE: a write of the own folder — or of the account's ATTACHMENTS folder (its ledger, owed to the writer since B-0248 row 5:
@@ -3911,6 +3916,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
   return {
     rootClosed,   // the root closed to other accounts: resolves true once it is (or already was), false when the filesystem refused (said once)
     dir, indexFile, adaptersFile, auditFile, archiveDir, outboxFile, groupsFile, aliasesFile, logPath, purgeAccount, purgeBegin, purgeNotBegun, pendingList, joinedOf, purgeRunning,
+    files,   // B-5ab4 step 3 part B unit 1: the kept files (src/channel-files.js)
     // `blocked()` = the refusal sentence while a family's file could not be set aside (null = writable)
     index: {
       // B-526c × B-360d unit 1 (主开发 r1765): a row has LANDED exactly when its own change is on disk by the road that carries it —
