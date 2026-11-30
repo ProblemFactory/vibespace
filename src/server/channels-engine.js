@@ -131,6 +131,7 @@ const { deliveryVerdict, markFrom } = require('./channels-verdict.js');   // B-1
 const webhook = require('../channels/webhook.js');   // lane webhook-l1-server: the built-in inbound door (seeded like agents)
 // lane R2 verify r9: THE DRAIN'S SCHEDULING DECISION is PURE — every "what next, who is answered, when does the pass end" (src/channel-drain.js); this engine only drives it
 const Drain = require('../channel-drain.js');
+const DiskFree = require('../disk-free.js');   // B-5ab4 step 3A: the by-itself floor (one rule, one reader)
 const Budget = require('../channel-budget.js');   // lane gmail-quota-share: the per-account vendor budget is LEARNED from the vendor's refusals (AIMD, PURE)
 const ChannelSettings = require('../channel-settings.js');   // B-df40 part 3: the vendor budget / pace rows SETTING_BOUNDS derives
 // R3 (2026-09-26, "lark图像不能预览吗？"): THE ONE ORDER an attachment request is
@@ -352,6 +353,8 @@ const ENGINE_BOUNDS = {
   'channels.warmRecentHours': { dflt: 24, min: 1, max: 168 },
   'channels.agentRefreshFloorSec': { dflt: 20, min: 5, max: 900 },
   'channels.agentBudgetSharePct': { dflt: 25, min: 5, max: 100 },
+  // B-5ab4 step 3A (lane lg-providers): the background walk's share of each account's minute (the owner: «slowly, never in the way»)
+  'channels.walkBudgetSharePct': { dflt: 25, min: 5, max: 50 },
   'channels.historyPageSize': { dflt: 50, min: 10, max: 200 },
   // B-5ab4 unit 1 (r6592 A6; the fresh read's MUST 1): the person's storage limit — NONE by default and at 0 (nothing is ever
   // removed); the schema's row says the same (a 5120 / 64 row here clamped a typed 0 to 64 MB and removed the kept files beyond it)
@@ -532,6 +535,12 @@ function create(deps = {}) {
     // pace clock its `sleep` advances) so pacing is exact and instantaneous.
     paceClock = () => performance.now(),
     sleep: sleepImpl = null,
+    // B-5ab4 step 3A: the earlier-messages walk's NEXT LOOK — `(adapterId, ms, run)`; default a real unref'd timer. A suite injects
+    // its own (it advances its clock by `ms` and awaits `run()`), so a walk of many pages runs at once and in order.
+    walkLater: walkLaterImpl = null,
+    // B-5ab4 step 3A: the by-itself floor's READ of the channels folder's disk — default src/disk-free.js diskFree (statfs off the
+    // loop, one read in flight); a suite injects `() => ({free, total} | null)` to place a disk at will
+    diskRead: diskReadImpl = null,
     // 2.369.195: THE STORAGE MOUNTS' OWN OAUTH CLIENTS an account may borrow
     // (`{ list(vendor), of(mountId) }` over src/mounts.js's
     // `oauthClientsFor` / `oauthClientOf`). `of` hands back the DECRYPTED
@@ -1063,6 +1072,7 @@ function create(deps = {}) {
   const retentionOpts = () => { let v; try { v = serverSetting('channels.retention'); } catch { v = undefined; } return v === 'bounds' ? {} : { keep: true }; };
   const agentRefreshFloorSec = () => setting('channels.agentRefreshFloorSec');
   const agentBudgetSharePct = () => setting('channels.agentBudgetSharePct');
+  const walkBudgetSharePct = () => setting('channels.walkBudgetSharePct');   // B-5ab4 step 3A: the earlier-messages walk's share
   // B-5ab4 unit 1 (r6592 A6): THE PERSON's STORAGE LIMIT — none by default (0 / unset): nothing is ever removed; a number removes the
   // least recently opened beyond it (the old cache's ledger and the kept files alike)
   const attachmentBudgetBytes = () => { const mb = Number(setting('channels.attachmentBudgetMB')); return mb > 0 ? Math.round(mb * 1024 * 1024) : Infinity; };
@@ -1229,7 +1239,7 @@ function create(deps = {}) {
     return { unitsPerSec: Math.round(d.unitsPerSec * 100) / 100, perSec: d.perSec, burst: Math.round(d.burst * 100) / 100, unit: budgetDecl(rec).unit, settingKey: d.settingKey, spentLastSec: Math.round(recent.reduce((a, x) => a + x.n, 0)), fetchUnits: d.cost.fetch };
   }
   /** The current minute window (reset once 60 s have passed). */
-  function win(e) { const t = now(); if (!e.win || t - e.win.at >= 60e3) e.win = { at: t, spent: 0, by: { timer: 0, agent: 0, owner: 0 } }; return e.win; }
+  function win(e) { const t = now(); if (!e.win || t - e.win.at >= 60e3) e.win = { at: t, spent: 0, by: { timer: 0, agent: 0, owner: 0, walk: 0 } }; return e.win; }   // B-5ab4 step 3A: + the background walk's class
   /** Charge the minute, attributed to WHO is spending it (2026-09-26, lane
    *  R2 verify): the pass in flight names its spender (`e.chargeBy` — a
    *  timer / kick / push pass is the timer's, an agent's refresh the agent's,
@@ -1295,7 +1305,7 @@ function create(deps = {}) {
     const pd = paceDecl(rec);   // lane R5: the per-second figure the budget sentence names beside the minute's
     // verify r3 (T2 ②): the minute's meter is a FIXED window; the per-second bucket (`burst` at once, then `perSec`) is what
     // bounds a SLIDING minute — at most limit + burst (the day walk measured 64 under 60 + 5): the card names the burst
-    return { unit: b.unit, limit: b.limit, spent: Math.round(w.spent), spentBy: { timer: Math.round(by.timer || 0), agent: Math.round(by.agent || 0), owner: Math.round(by.owner || 0) }, exhausted, waiting: exhausted ? (e.waiting || 0) : 0, resetInSeconds: exhausted ? Math.max(0, Math.ceil((w.at + 60e3 - t) / 1000)) : 0, setting: b.setting, learned: learnedView(rec, b, t), settingKey: b.settingKey, perSec: pd ? Math.round(pd.unitsPerSec * 100) / 100 : null, burst: pd ? Math.round(pd.burst * 100) / 100 : null };
+    return { unit: b.unit, limit: b.limit, spent: Math.round(w.spent), spentBy: { timer: Math.round(by.timer || 0), agent: Math.round(by.agent || 0), owner: Math.round(by.owner || 0), walk: Math.round(by.walk || 0) }, exhausted, waiting: exhausted ? (e.waiting || 0) : 0, resetInSeconds: exhausted ? Math.max(0, Math.ceil((w.at + 60e3 - t) / 1000)) : 0, setting: b.setting, learned: learnedView(rec, b, t), settingKey: b.settingKey, perSec: pd ? Math.round(pd.unitsPerSec * 100) / 100 : null, burst: pd ? Math.round(pd.burst * 100) / 100 : null };
   }
   /** lane gmail-quota-share: the learned ceiling as the card words it (null = polling at the setting). */
   function learnedView(rec, b, t = now()) {
@@ -5852,6 +5862,32 @@ function create(deps = {}) {
     console.warn(`[channels] ${adapterId}/${convId}: a page of its log could not be read (${(err && err.code) || (err && err.message) || err}) — answered by name (page-unreadable)`);
     return { failed: true, error: `this page of the conversation could not be read on this computer (${(err && err.code) || 'error'}) — read it again` };
   }
+  /** THE VENDOR PART OF AN OLDER PAGE — split out of loadOlder unchanged (B-5ab4 step 3A, lane lg-providers): the memory says
+   *  `ask` in the same synchronous step the flight is filed (a second caller in that instant sees `inflight` and joins); the
+   *  page is prepended (`prependRecords` — no consumer of the append road); the memory learns `landed` or `failed`. TWO callers:
+   *  loadOlder (a person's scroll) and walkStep (the background walk) — each judged the one-flight rule, the floor and the
+   *  budget BEFORE it. `oldest` = the boundary `{at, vendorId}` (null = the newest page); `want` = the records asked. */
+  function olderFlight(rec, e, convId, oldest, want) {
+    const key = `${rec.id}/${convId}`;
+    e.older.set(convId, Drain.olderApply(olderMemOf(e, convId), 'ask', now()));
+    const flight = (async () => {
+      try {
+        const r = await vendor(rec, e, () => e.adapter.older(convId, { before: oldest, limit: want }));
+        if (outlived(rec, e)) throw new ChannelError('account-changed', 'the account changed while the page was fetched — nothing was kept', { retryable: true });
+        // B-574d (主开发 r5834 (4)): a refused write (a read, a sync, a rename) is named as what it is — the page came, it was not saved
+        let w;
+        // (not a ChannelError: that class is the VENDORS' closed set — src/channels/index.js CHANNEL_ERROR_CODES — and answers any other code
+        // as «vendor-error»; this refusal is this computer's own, marked for the flight's catch below)
+        // row B-5ab4 unit 2a (主开发 r6567): the page lands OFF THE LOOP (prependRecordsAsync: streamed, the old bytes behind a new head;
+        // an append during it kept, once)
+        try { w = typeof store.prependRecordsAsync === 'function' ? await store.prependRecordsAsync(rec.id, convId, r.records || []) : store.prependRecords(rec.id, convId, r.records || []); if (w && w.abandoned) throw Object.assign(new Error(`${abandonWords(w.why)} (${w.why || 'abandoned'})`), { code: 'EABANDONED', why: w.why || null }); } catch (err) { throw Object.assign(new Error(`the older messages came from the platform but could not be saved here (${(err && err.code === 'EABANDONED' && err.message) || (err && err.code) || (err && err.message) || err}) — nothing was kept`), { olderNotSaved: true, storeWhy: err && err.code === 'EABANDONED' ? (err.why || 'abandoned') : null }); }
+        e.older.set(convId, Drain.olderApply(olderMemOf(e, convId), { type: 'landed', exhausted: !!r.exhausted }, now()));
+        return { r, w };
+      } catch (err) { e.older.set(convId, Drain.olderApply(olderMemOf(e, convId), 'failed', now())); throw err; }   // the flight ended without an answer: nothing remembered, the floor's clock kept
+    })();
+    olderFlights.set(key, flight);
+    return flight.finally(() => { if (olderFlights.get(key) === flight) olderFlights.delete(key); });
+  }
   async function loadOlder(adapterId, convId, { before = null, beforeId = null, limit = null } = {}) {
     const rec = adapterRecords().adapters.find((r) => r.id === adapterId);
     if (!rec || !known(adapterId, convId)) return { ok: false, code: 'not-found', error: 'No such conversation' };
@@ -5882,32 +5918,12 @@ function create(deps = {}) {
       // r7290 (3)(a): the boundary is NEVER «the oldest» of a log not read whole — the page says it could not be read (no vendor ask from no boundary)
       let oldest;
       try { oldest = local.length ? local[0] : (before !== null && before !== undefined ? { at: Number(before), vendorId: beforeId || null } : store.oldestRecord(adapterId, convId)); } catch (err) { if (err && err.code === 'ECHANGED') return { ok: false, code: 'page-unreadable', error: 'this conversation\'s saved messages could not be read whole just now — nothing was asked; try again' }; throw err; }
-      // THE FLIGHT: the memory says `ask` in the same synchronous step the promise is filed — a second caller in
-      // this instant sees `inflight` and joins
-      e.older.set(convId, Drain.olderApply(olderMemOf(e, convId), 'ask', now()));
-      const flight = (async () => {
-        try {
-          const r = await vendor(rec, e, () => e.adapter.older(convId, { before: oldest ? { at: Number(oldest.at), vendorId: oldest.vendorId || null } : null, limit: n - local.length }));
-          if (outlived(rec, e)) throw new ChannelError('account-changed', 'the account changed while the page was fetched — nothing was kept', { retryable: true });
-          // B-574d (主开发 r5834 (4)): a refused write (a read, a sync, a rename) is named as what it is — the page came, it was not saved
-          let w;
-          // (not a ChannelError: that class is the VENDORS' closed set — src/channels/index.js CHANNEL_ERROR_CODES — and answers any other code
-          // as «vendor-error»; this refusal is this computer's own, marked for the flight's catch below)
-          // row B-5ab4 unit 2a (主开发 r6567): the page lands OFF THE LOOP (prependRecordsAsync: streamed, the old bytes behind a new head;
-          // an append during it kept, once)
-          try { w = typeof store.prependRecordsAsync === 'function' ? await store.prependRecordsAsync(adapterId, convId, r.records || []) : store.prependRecords(adapterId, convId, r.records || []); if (w && w.abandoned) throw Object.assign(new Error(`${abandonWords(w.why)} (${w.why || 'abandoned'})`), { code: 'EABANDONED', why: w.why || null }); } catch (err) { throw Object.assign(new Error(`the older messages came from the platform but could not be saved here (${(err && err.code === 'EABANDONED' && err.message) || (err && err.code) || (err && err.message) || err}) — nothing was kept`), { olderNotSaved: true, storeWhy: err && err.code === 'EABANDONED' ? (err.why || 'abandoned') : null }); }
-          e.older.set(convId, Drain.olderApply(olderMemOf(e, convId), { type: 'landed', exhausted: !!r.exhausted }, now()));
-          return { r, w };
-        } catch (err) { e.older.set(convId, Drain.olderApply(olderMemOf(e, convId), 'failed', now())); throw err; }   // the flight ended without an answer: nothing remembered, the floor's clock kept
-      })();
-      olderFlights.set(key, flight);
       let landed;
-      try { landed = await flight; }
+      try { landed = await olderFlight(rec, e, convId, oldest ? { at: Number(oldest.at), vendorId: oldest.vendorId || null } : null, n - local.length); }
       catch (err) {
         if (err && err.olderNotSaved) log.warn && log.warn(`[channels] ${adapterId}/${convId}: ${(err && err.message) || err}`);   // r7092 (b): the journal says the why too (store words only, no message's)
         return { ok: false, code: err && err.olderNotSaved ? 'older-not-saved' : err instanceof ChannelError ? err.code : 'vendor-error', ...(err && err.storeWhy ? abandonWhyWord(err.storeWhy) : {}), error: String((err && err.message) || err), records: local };
       }   // r5834 (4): a refused save is named as a write
-      finally { if (olderFlights.get(key) === flight) olderFlights.delete(key); }
       const { r, w } = landed;
       const ag = await pageBefore(adapterId, convId, { before, beforeId, limit: n });   // the page the vendor's records landed in front of — off the loop
       if (ag.failed) return { ok: false, code: 'page-unreadable', error: ag.error, fetched: (r.records || []).length, appended: w.appended };   // landed, then not read: said
@@ -5915,6 +5931,306 @@ function create(deps = {}) {
       const cutoff = retentionOpts().keep ? -Infinity : now() - 90 * 86400e3;   // row B-5ab4 unit 2b: «truncated» = the trim will cut it — never under «keep»
       return { ok: true, records: withView(rec, again, { convId }), source: 'vendor', fetched: (r.records || []).length, appended: w.appended, exhausted: !!r.exhausted, truncated: (r.records || []).some((x) => Number(x.at) < cutoff) };
     }
+  }
+
+  // ── THE BACKGROUND WALK: ALL EARLIER MESSAGES (B-5ab4 step 3 part A, lane lg-providers, 主开发 r6564 / r6571) ──────────
+  // A PERSON's function, never the hub's (the owner's card: «后台缓慢抓取 … 实例不会自己擅自开始»): «fetch all earlier
+  // messages» of an account, or of one conversation, turned on by a person's press at one of TWO doors (src/routes/channels.js
+  // POST /api/channels/:adapterId/walk and …/:convId/walk) and kept as a RECORD of that act on the account's row (`walk`:
+  // on, by, at, scope, convs {done, all}, oldestAt, fetched, waitingSince, waitingWhy, limit). After a restart the walk
+  // continues ONLY where a person wrote that record (`walkResume`: by 'owner'); no default, no setting and no timer starts
+  // one. Each step pages ONE conversation older through loadOlder's own vendor part (`olderFlight`: the same flight, the
+  // same floor and «nothing older» memory, the same prepend), from the log's OWN oldest record (the log is the cursor),
+  // one conversation at a time an account, spending at most `channels.walkBudgetSharePct` of the account's minute (the
+  // minute's spender class `walk`, beside timer / agent / owner). It HOLDS — no vendor call, said by its why — while the
+  // account's live work is owed (a pass running or due, a request waiting, a push batch, the change feed's page or
+  // catch-up), the minute or the walk's share is spent, the vendor said slow down (the back-off), the vault is locked,
+  // the disk's free space is under the floor (ONE floor with lane nl-mounts' attachment fetches, r6571 (1)), or the hub
+  // keeps history BOUNDED (the retention trim would delete what the walk fetched, r6571 (2): the walk is refused by name).
+  // What it lands reaches NONE of the append road's consumers — the prepend calls none: no unread, no order, no preview,
+  // no wake, no stats — and before a conversation's first walked page an unset `readAt` is set below its oldest held
+  // record (a later recount never counts history as unread). A vendor's own limit is said BY NAME and ends the walk
+  // there: a conversation's (`olderEnd.code`: not a member, gone) or the account's (`walk.limit`: a missing scope);
+  // a transient failure pauses 1 min, 5 min, 30 min, then ends the conversation, said — nothing is retried in a loop.
+  /** THE BY-ITSELF FLOOR (主开发 r6592): src/disk-free.js's one rule over the store's one reader — min(5 GiB, a tenth of the disk);
+   *  an unread disk holds. */
+  /** A hold looks again after this, or after the wait its refusal names (the shorter). */
+  const WALK_HOLD_MS = 15e3;
+  /** A transient failure's pauses on one conversation; past the last the conversation's walk ends, said by its code. */
+  const WALK_FAIL_PAUSES = Object.freeze([60e3, 5 * 60e3, 30 * 60e3]);
+  /** The conversations one walk record names by id (a window's switch adds one; the account's switch names none). */
+  const WALK_SCOPE_MAX = 200;
+  /** The digest's progress broadcast: at most one a this long while counts move (a state change says itself at once). */
+  const WALK_NOTIFY_MS = 30e3;
+  /** The walk's queue is built in slices of this many rows (an account of 20 000 conversations never holds a turn). */
+  const WALK_QUEUE_SLICE = 2000;
+  /** THE SEAM (r6571 (3)): lane nl-mounts' ONE door for a landed record's files — that lane's unit 2 sets it to its
+   *  `attachmentsAuto(adapterId, convId, records, {by})` (null until then: the walk lands descriptions only, and the keep pass
+   *  takes the files later). */
+  let attachmentsDoor = null;
+  const walkTimers = new Map();   // adapterId -> the pump's next look (ONE per account)
+  const walkBusy = new Set();     // adapterId: a step in flight (one conversation at a time)
+  const walkQueues = new Map();   // adapterId -> { keys, at } — the scope's conversations, newest first, built in slices
+  const walkFails = new Map();    // `${adapterId}/${convId}` -> consecutive transient failures
+  const walkSaidAt = new Map();   // adapterId -> the last progress broadcast
+  /** Does this hub KEEP history? Lane lg-rewind's unit 2b's reader (`retentionOpts`, read at each trim): only the stored word
+   *  «bounds» trims by age or count — there the next trim would delete what a walk fetched, so no walk (r6571 (2)). */
+  const historyKept = () => !!retentionOpts().keep;
+  /** The disk's free bytes under the data folder — the STORE's read (fs.promises.statfs off the loop, bounded, remembered 60 s);
+   *  null (unread, past its bound, a platform without statfs) HOLDS, never read as enough. */
+  const walkDiskRead = () => (diskReadImpl ? Promise.resolve(diskReadImpl()) : DiskFree.diskFree(path.join(dataDir, 'channels')));
+  /** THE WALK'S SHARE of the account's minute (`channels.walkBudgetSharePct`): null = within it, else the refusal with its wait. */
+  function walkShareRefusal(rec, e) {
+    const pct = walkBudgetSharePct();
+    const b = budgetDecl(rec);
+    const w = win(e);
+    const share = Math.max(1, Math.floor((b.limit * pct) / 100));
+    const spent = Number(w.by && w.by.walk) || 0;
+    if (spent < share) return null;
+    const s = Math.max(1, Math.ceil((w.at + 60e3 - now()) / 1000));
+    return { ok: false, code: 'vendor-budget', retryAfterSec: s, share: { pct, limit: share, spent: Math.round(spent), of: b.limit, unit: b.unit } };
+  }
+  /** Is the account's LIVE work owed now? The walk is behind every bit of it. */
+  function walkLiveOwed(rec, e) {
+    if (e.passing || e.timerDue || e.kickAfter || e.drainAfter || e.pushBatch) return true;
+    if (e.dueNow && e.dueNow.size) return true;
+    if (Number(e.dueBeyond) > 0) return true;
+    if (e.dq && Array.isArray(e.dq.requests) && e.dq.requests.length) return true;
+    try { if (feedDue(rec, e, now())) return true; } catch { }
+    return false;
+  }
+  /** THE HOLD: null = a step may ask the vendor now, else `{why, ms}` (no vendor call; the why is said on the record). */
+  async function walkHold(rec, e) {
+    const t = now();
+    if (rec.enabled === false) return { why: 'disabled', ms: 60e3 };
+    if (!historyKept()) return { why: 'bounds', ms: 60e3 };
+    if (e.authState && e.authState.state === 'vault-locked') return { why: 'vault-locked', ms: 60e3 };
+    if (inBackoff(e)) return { why: 'backoff', ms: Math.max(1000, e.nextAt - t) };
+    const w = win(e);
+    if (w.spent >= budgetDecl(rec).limit) return { why: 'budget', ms: Math.max(1000, w.at + 60e3 - t) };
+    const sh = walkShareRefusal(rec, e);
+    if (sh) return { why: 'share', ms: sh.retryAfterSec * 1000 };
+    if (walkLiveOwed(rec, e)) return { why: 'live', ms: WALK_HOLD_MS };
+    const dh = DiskFree.byItselfHold(await walkDiskRead());
+    if (dh) return { why: 'disk', ms: 60e3, facts: dh.why === 'unread' ? { unread: true } : { free: dh.free, floor: dh.floor } };
+    return null;
+  }
+  /** The pace between two steps: the walk's share spread over the minute (Lark 60/min at 25 % ⇒ 15 pages ⇒ one every 4 s), never under the floor. */
+  function walkGapMs(rec) {
+    const b = budgetDecl(rec);
+    const share = Math.max(1, Math.floor((b.limit * walkBudgetSharePct()) / 100));
+    return Math.max(Drain.OLDER_FLOOR_MS, Math.ceil(60e3 / share));
+  }
+  /** The record as the card and the routes read it (never a token, never a conversation's title). */
+  function walkView(rec) {
+    const w = rec && rec.walk;
+    if (!w) return null;
+    return {
+      on: !!w.on, by: w.by || null, at: Number(w.at) || null, scope: w.scope === 'account' ? 'account' : { convs: Array.isArray(w.scope && w.scope.convs) ? w.scope.convs.slice() : [] },
+      convs: { done: Number(w.convs && w.convs.done) || 0, all: Number(w.convs && w.convs.all) || 0 }, oldestAt: Number(w.oldestAt) || null, fetched: Number(w.fetched) || 0,
+      waitingSince: Number(w.waitingSince) || null, waitingWhy: w.waitingWhy || null,   // a code: the card words it (channel-caps)
+      waitingFacts: w.waitingFacts && typeof w.waitingFacts === 'object' ? { free: Number(w.waitingFacts.free) || null, floor: Number(w.waitingFacts.floor) || null, unread: !!w.waitingFacts.unread } : null,
+      limit: w.limit ? { code: w.limit.code, words: w.limit.words, at: w.limit.at } : null, doneAt: Number(w.doneAt) || null, endedAt: Number(w.endedAt) || null,
+    };
+  }
+  /** May this account be walked at all? null, or the refusal by name. */
+  function walkRefusal(rec) {
+    const c = registry.capsOf(rec.kind);
+    if (c.walk !== 'older-pager') return { ok: false, code: 'not-supported', error: c.olderHistory === 'page' ? 'this account cannot fetch all earlier messages yet' : 'nothing earlier exists at this vendor to fetch — this account has no earlier history to walk' };
+    if (rec.enabled === false) return { ok: false, code: 'disabled', error: 'this account is turned off — turn it on to fetch its earlier messages' };
+    if (!historyKept()) return { ok: false, code: 'history-bounded', error: 'keeping is bounded on this hub: the retention trim deletes messages past 90 days or 5 000 a conversation, so fetching all earlier messages would fetch what the next trim deletes' };
+    return null;
+  }
+  /** A PERSON's start (one of the two doors): the account (`scope` 'account') or ONE conversation (`scope` {convId}). */
+  async function walkStart(adapterId, scope, { by = null } = {}) {
+    if (by !== 'owner') return { ok: false, code: 'forbidden', error: "fetching all earlier messages is the person's own act — only the owner's press starts it" };
+    const rec = adapterRecords().adapters.find((r) => r.id === adapterId);
+    if (!rec) return { ok: false, code: 'not-found', error: 'No such account' };
+    const no = walkRefusal(rec);
+    if (no) return no;
+    const convId = scope && typeof scope === 'object' && scope.convId ? String(scope.convId) : null;
+    if (convId && !known(adapterId, convId)) return { ok: false, code: 'not-found', error: 'No such conversation' };
+    const t = now();
+    await store.adapters.update(() => {
+      const w0 = rec.walk && typeof rec.walk === 'object' ? rec.walk : null;
+      const was = w0 && w0.on ? w0 : null;
+      let sc;
+      if (!convId || (was && was.scope === 'account')) sc = 'account';
+      else { const prev = was && was.scope && Array.isArray(was.scope.convs) ? was.scope.convs : []; sc = { convs: [...new Set([...prev, convId])].slice(-WALK_SCOPE_MAX) }; }
+      rec.walk = { on: true, by: 'owner', at: was ? Number(was.at) || t : t, scope: sc, convs: { done: was ? Number(was.convs && was.convs.done) || 0 : 0, all: was ? Number(was.convs && was.convs.all) || 0 : 0 }, oldestAt: was ? Number(was.oldestAt) || null : null, fetched: was ? Number(was.fetched) || 0 : 0, waitingSince: null, waitingWhy: null, limit: null, doneAt: null, endedAt: null };
+    });
+    walkQueues.delete(adapterId);
+    notify([]);
+    walkPump(adapterId).catch((err) => log.warn(`[channels] ${adapterId}: the earlier-messages walk failed: ${(err && err.message) || err}`));
+    return { ok: true, walk: walkView(rec) };
+  }
+  /** A PERSON's stop: the counts are kept, nothing more is fetched. A conversation's stop leaves the account's walk (and the others) as they are. */
+  async function walkStop(adapterId, scope, { by = null } = {}) {
+    if (by !== 'owner') return { ok: false, code: 'forbidden', error: "stopping the earlier-messages walk is the person's own act" };
+    const rec = adapterRecords().adapters.find((r) => r.id === adapterId);
+    if (!rec) return { ok: false, code: 'not-found', error: 'No such account' };
+    const convId = scope && typeof scope === 'object' && scope.convId ? String(scope.convId) : null;
+    const w0 = rec.walk;
+    if (!w0 || !w0.on) return { ok: true, walk: walkView(rec) };
+    if (convId && w0.scope === 'account') return { ok: false, code: 'account-walk', error: "this conversation is fetched by its account's walk — stop it on the account's card", walk: walkView(rec) };
+    await store.adapters.update(() => {
+      const w = rec.walk;
+      if (convId && w.scope && Array.isArray(w.scope.convs)) {
+        w.scope = { convs: w.scope.convs.filter((x) => x !== convId) };
+        if (w.scope.convs.length) return;   // the other windows' conversations go on
+      }
+      w.on = false; w.endedAt = now(); w.waitingSince = null; w.waitingWhy = null;
+    });
+    if (!rec.walk.on) { const h = walkTimers.get(adapterId); if (h) { clearTimeout(h); walkTimers.delete(adapterId); } walkQueues.delete(adapterId); }
+    notify([]);
+    return { ok: true, walk: walkView(rec) };
+  }
+  /** At the start: the walks a PERSON turned on continue (only a record a person wrote — `by: 'owner'`; anything else is left as it is). */
+  function walkResume() {
+    for (const rec of adapterRecords().adapters) {
+      const w = rec.walk;
+      if (!w || w.on !== true || w.by !== 'owner') continue;
+      walkPump(rec.id).catch((err) => log.warn(`[channels] ${rec.id}: the earlier-messages walk failed: ${(err && err.message) || err}`));
+    }
+  }
+  /** The pump's next look, ONE timer an account. */
+  function walkLater(adapterId, ms) {
+    if (stopped) return;
+    const h0 = walkTimers.get(adapterId);
+    if (h0) { clearTimeout(h0); walkTimers.delete(adapterId); }
+    const run = () => { walkTimers.delete(adapterId); return walkPump(adapterId).catch((err) => log.warn(`[channels] ${adapterId}: the earlier-messages walk failed: ${(err && err.message) || err}`)); };
+    const wait = Math.max(0, Math.round(ms));
+    if (walkLaterImpl) { walkLaterImpl(adapterId, wait, run); return; }
+    const h = setTimeout(run, wait);
+    if (h.unref) h.unref();
+    walkTimers.set(adapterId, h);
+  }
+  /** Is a conversation still to walk? Never ended — or ended by a refusal or a failure BEFORE this walk began (a person's new
+   *  start asks it again, once); one the vendor said has nothing older stays done. */
+  const walkOpen = (en, w) => !en.olderEnd || (!!en.olderEnd.code && Number(en.olderEnd.at) < Number(w.at));
+  /** The scope's conversations not yet ended, newest conversation first — built ONCE a round, in slices. */
+  async function walkQueueOf(rec) {
+    const q = walkQueues.get(rec.id);
+    if (q && q.keys.length) return q;
+    const w = rec.walk;
+    const ix = store.index.live();
+    const rows = [];
+    if (w.scope === 'account') {
+      let n = 0;
+      for (const k of store.index.keysOf(rec.id)) {
+        const en = ix[k];
+        if (en && en.adapterId === rec.id && walkOpen(en, w)) rows.push([k, Number(en.lastAt) || 0]);
+        if (++n % WALK_QUEUE_SLICE === 0) await new Promise((r) => setImmediate(r));
+      }
+    } else for (const id of (w.scope && w.scope.convs) || []) { const k = `${rec.id}/${id}`; const en = ix[k]; if (en && walkOpen(en, w)) rows.push([k, Number(en.lastAt) || 0]); }
+    rows.sort((a, b) => b[1] - a[1]);
+    const out = { keys: rows.map((r) => r[0]), at: now() };
+    walkQueues.set(rec.id, out);
+    return out;
+  }
+  /** Write the record's moving parts (a paced write: the person's act was the start; these are its counts). */
+  async function walkNote(rec, patch, { say = false } = {}) {
+    await store.adapters.update(() => { if (rec.walk) Object.assign(rec.walk, patch); }, { paced: true });
+    const t = now();
+    if (say || t - (walkSaidAt.get(rec.id) || 0) >= WALK_NOTIFY_MS) { walkSaidAt.set(rec.id, t); notify([]); }
+  }
+  /** THE PUMP: one look — the hold, the next conversation, ONE step, the next look. */
+  async function walkPump(adapterId) {
+    if (stopped || walkBusy.has(adapterId)) return;
+    const rec = adapterRecords().adapters.find((r) => r.id === adapterId);
+    const w = rec && rec.walk;
+    if (!w || w.on !== true || w.by !== 'owner') return;
+    walkBusy.add(adapterId);
+    try {
+      const e = adapterFor(rec);
+      const hold = await walkHold(rec, e);
+      if (hold) {
+        if (w.waitingWhy !== hold.why || JSON.stringify(w.waitingFacts || null) !== JSON.stringify(hold.facts || null)) await walkNote(rec, { waitingSince: w.waitingWhy === hold.why ? w.waitingSince : now(), waitingWhy: hold.why, waitingFacts: hold.facts || null }, { say: w.waitingWhy !== hold.why });
+        return walkLater(adapterId, Math.min(Math.max(1000, hold.ms), 5 * 60e3));
+      }
+      const q = await walkQueueOf(rec);
+      if (!rec.walk || rec.walk.on !== true) return;   // stopped while the queue was built
+      const all = Math.max(Number(w.convs && w.convs.all) || 0, q.keys.length + (Number(w.convs && w.convs.done) || 0));
+      const key = q.keys[0];
+      if (!key) {
+        // every conversation of the scope is done (the queue was just rebuilt: none born meanwhile is left) — the walk is complete
+        await walkNote(rec, { on: false, doneAt: now(), waitingSince: null, waitingWhy: null, convs: { done: Number(w.convs && w.convs.done) || 0, all } }, { say: true });
+        return;
+      }
+      const convId = key.slice(adapterId.length + 1);
+      const out = await walkStep(rec, e, convId);
+      if (!rec.walk || rec.walk.on !== true) return;
+      const patch = { waitingSince: null, waitingWhy: null, waitingFacts: null, convs: { done: Number(rec.walk.convs && rec.walk.convs.done) || 0, all } };
+      if (out.fetched) patch.fetched = (Number(rec.walk.fetched) || 0) + out.fetched;
+      if (out.oldestAt && (!rec.walk.oldestAt || out.oldestAt < rec.walk.oldestAt)) patch.oldestAt = out.oldestAt;
+      let say = !!w.waitingWhy;
+      if (out.ended) {
+        q.keys.shift();
+        patch.convs = { done: patch.convs.done + 1, all };
+        say = true;
+      }
+      if (out.limit) { patch.on = false; patch.limit = out.limit; patch.endedAt = now(); say = true; }
+      if (out.paused) { patch.waitingSince = now(); patch.waitingWhy = 'failed'; say = true; }
+      await walkNote(rec, patch, { say });
+      if (out.limit) return;
+      walkLater(adapterId, out.paused ? out.paused : out.nextMs !== undefined ? out.nextMs : walkGapMs(rec));
+    } finally { walkBusy.delete(adapterId); }
+  }
+  /** THE STEP: one page of ONE conversation, older than its log's oldest record, through loadOlder's own vendor part. */
+  async function walkStep(rec, e, convId) {
+    const key = `${rec.id}/${convId}`;
+    const en = store.index.live()[key];
+    if (!en) return { ended: 'gone', nextMs: 0 };
+    // the live sync first: a conversation the poll never walked has no log to page back from yet (its first walk lands the newest page)
+    if (!en.anchor && !en.walkedAt) {
+      const q = walkQueues.get(rec.id);
+      if (q && q.keys[0] === key) { q.keys.push(q.keys.shift()); q.skips = (q.skips || 0) + 1; }
+      return { nextMs: q && q.skips >= q.keys.length ? (q.skips = 0, WALK_HOLD_MS) : 0 };   // every one left unwalked: the live sync first
+    }
+    { const q = walkQueues.get(rec.id); if (q) q.skips = 0; }
+    const v = Drain.olderVerdict(olderMemOf(e, convId), now());
+    if (v.act === 'join') return { nextMs: Drain.OLDER_FLOOR_MS };   // a person's scroll is fetching this page: let it land
+    if (v.act === 'floor') return { nextMs: Math.max(250, v.retryAfterMs) };
+    if (v.act === 'exhausted') { await walkEnd(rec, convId, null); return { ended: 'exhausted', nextMs: 0 }; }
+    const oldest = store.oldestRecord(rec.id, convId);
+    // THE BELT: an unset readAt is set below the oldest held record before the first walked page — nothing fetched is ever unread
+    if (!(Number(en.readAt) > 0)) await store.index.update(() => { const x = store.index.entry(rec.id, convId, { create: false }); if (x && !(Number(x.readAt) > 0)) x.readAt = oldest ? Math.max(0, Number(oldest.at) - 1) : now(); });
+    let landed;
+    try { landed = await spendAs('walk', () => olderFlight(rec, e, convId, oldest ? { at: Number(oldest.at), vendorId: oldest.vendorId || null } : null, historyPageSize())); }
+    catch (err) { return walkFailed(rec, convId, err); }
+    walkFails.delete(key);
+    const { r, w } = landed;
+    const recs = Array.isArray(r.records) ? r.records : [];
+    // THE SEAM (r6571 (3)): each landed record that names an attachment goes to lane nl-mounts' ONE door (descriptions only here; its
+    // fetches ride behind the live work) — called only while that door exists
+    const withFiles = recs.filter((x) => x && Array.isArray(x.attachments) && x.attachments.some((a) => a && a.id && a.role !== 'body'));
+    if (withFiles.length && typeof attachmentsDoor === 'function') { try { attachmentsDoor(rec.id, convId, withFiles, { by: 'walk' }); }   // lane nl-mounts' door: declared in this factory by that lane's unit 2 (until then `typeof` answers 'undefined')
+     catch (err) { log.warn(`[channels] ${rec.id}: the attachment door refused a walked page: ${(err && err.message) || err}`); } }
+    let oldestAt = null;
+    for (const x of recs) { const at = Number(x && x.at); if (Number.isFinite(at) && at > 0 && (oldestAt === null || at < oldestAt)) oldestAt = at; }
+    if (r.exhausted) { await walkEnd(rec, convId, null); return { ended: 'exhausted', fetched: w.appended || 0, oldestAt }; }
+    return { fetched: w.appended || 0, oldestAt };
+  }
+  /** A conversation's walk ENDED: the vendor has nothing older (`code` null), or said a limit of this conversation (its code + words). */
+  async function walkEnd(rec, convId, limit) {
+    await store.index.update(() => { const x = store.index.entry(rec.id, convId, { create: false }); if (x) x.olderEnd = limit ? { at: now(), code: limit.code, words: limit.words } : { at: now() }; });
+  }
+  /** A step's failure, read BY NAME: the account's limit (a missing scope) ends the walk; a conversation's (not a member, gone) ends
+   *  that conversation; a rate limit / the sign-in / the vault hold; anything else pauses 1 min, 5 min, 30 min, then ends it, said. */
+  async function walkFailed(rec, convId, err) {
+    const code = err && err.olderNotSaved ? 'older-not-saved' : err instanceof ChannelError ? err.code : 'vendor-error';
+    const d = (err && err.detail) || {};
+    const words = String((err && err.message) || err).slice(0, 300);
+    if (code === 'forbidden' && ((Array.isArray(d.requiredScopes) && d.requiredScopes.length) || d.error === 'missing_scope' || d.why === 'scope')) return { limit: { code: 'missing-scope', words, at: now() } };
+    if (code === 'forbidden' || code === 'not-found') { await walkEnd(rec, convId, { code, words }); return { ended: code, nextMs: 0 }; }
+    if (code === 'rate-limited') return { nextMs: Math.max(WALK_HOLD_MS, (Number(d.retryAfterSec) || 0) * 1000) };   // the vendor's own wait (Retry-After), never sooner
+    if (code === 'auth-expired' || code === 'vault-locked' || code === 'account-changed') return { nextMs: WALK_HOLD_MS };   // the account's own ladder says it; the hold reads it next
+    const k = `${rec.id}/${convId}`;
+    const n = (walkFails.get(k) || 0) + 1;
+    walkFails.set(k, n);
+    if (n > WALK_FAIL_PAUSES.length) { walkFails.delete(k); await walkEnd(rec, convId, { code, words }); return { ended: code, nextMs: 0 }; }
+    log.warn(`[channels] ${rec.id}: an earlier-messages page of one conversation failed (${code}) — the walk pauses ${Math.round(WALK_FAIL_PAUSES[n - 1] / 60e3)} min (${n} of ${WALK_FAIL_PAUSES.length})`);
+    return { paused: WALK_FAIL_PAUSES[n - 1] };
   }
 
   /**
@@ -10924,6 +11240,7 @@ function create(deps = {}) {
     // "not sent" — and never re-sent.
     sweepSending().catch((err) => log.warn(`[channels] boot outbox sweep failed: ${(err && err.message) || err}`));
     sweepReplaces().catch((err) => log.warn(`[channels] boot replace sweep failed: ${(err && err.message) || err}`));   // verify r2: a replace the previous process died inside
+    walkResume();   // B-5ab4 step 3A: the earlier-messages walks a PERSON turned on continue (only theirs)
   }
   function stop() {
     stopped = true;
@@ -10935,6 +11252,8 @@ function create(deps = {}) {
     if (offStashGate) { try { offStashGate(); } catch {} offStashGate = null; }   // verify r3: the stash gate
     if (offSwapReopen) { try { offSwapReopen(); } catch {} }   // B-166e: the client-swap item's reopen listener
     if (timer) { clearInterval(timer); timer = null; }
+    for (const h of walkTimers.values()) clearTimeout(h);   // B-5ab4 step 3A: the walks' next looks
+    walkTimers.clear();
     if (heldDigestTimer) { clearInterval(heldDigestTimer); heldDigestTimer = null; }
     for (const f of Object.values(forgot)) if (f.timer) { clearTimeout(f.timer); f.timer = null; }   // B-43bc smalls: the mark's forget lines
     for (const w of [...takeWaits]) { try { w(); } catch { } }   // B-1ca5 follow-up (3): every wait in progress settles at stop
@@ -11072,6 +11391,8 @@ function create(deps = {}) {
     refresh: ['refused', 'async', 'owner/window Refresh → requestRefresh → the drains vendor pass channels-engine.js:4746; known = not-found while held today'],
     agentRefresh: ['refused', 'async', 'agent refresh → requestRefresh vendor fetch channels-engine.js:4924; convFor peek = not-found while held'],
     watch: ['refused', 'async', 'window heartbeat: marks watched/due + fires refresh and refreshConvCaps vendor asks channels-engine.js:4938; known not-found today'],
+    walkStart: ['refused', 'async', 'B-5ab4 step 3A: a person starts the earlier-messages walk — writes the account row and pages older from the vendor (olderFlight → prependRecords): refused by name while held'],
+    walkStop: ['refused', 'async', 'B-5ab4 step 3A: a person stops the earlier-messages walk — writes the account row: refused by name while held'],
     loadOlder: ['refused', 'async', 'vendor e.adapter.older + the store’s prependRecords channels-engine.js:5034; known index.has, :4715 answers not-found while held today'],
     keptStates: ['allow', 'async', 'B-5ab4 unit 1: the attachments of a page with the finds of their kept files — the kept records only (fs.promises), never a vendor or a held file; it answers the records it was handed'],
     attachment: ['refused', 'async', 'cache miss falls back to vendor e.adapter.fetchAttachment + the store’s attachmentPut channels-engine.js:5241'],
@@ -11310,6 +11631,7 @@ function create(deps = {}) {
     // 2026-09-26: the aggregated IM — the reader surface, the scheduler's
     // override, the agent refresh, the three assignment grains, the migration
     conversationView, setRefresh, refresh, agentRefresh, watch, loadOlder, attachment, search, keptStates,
+    walkStart, walkStop,   // B-5ab4 step 3A: the person's two doors of the earlier-messages walk
     // design 010: the vendor's own search (the owner's press / scroll), a hit in context, the agent's `--around`
     searchVendor, aroundOwner, readAroundFor, forgetSearchMemo,
     conversationName,   // B-c127: THE NAME LADDER by key (the touches store names a touch by it)

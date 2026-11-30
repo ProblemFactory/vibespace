@@ -578,6 +578,17 @@ question about another machine is the failure the rule exists to stop.
     local page first, else the vendor page before the oldest stored record
     (`caps.olderHistory`), PREPENDED, never a wake (a spent budget answers the
     local page with `refused:'vendor-budget'`).
+  - `POST /api/channels/:a/walk` · `POST /api/channels/:a/walk/stop` · `POST
+    /api/channels/:a/:c/walk` · `POST /api/channels/:a/:c/walk/stop` (B-5ab4 step
+    3A) → `{ok, walk}` — THE EARLIER-MESSAGES WALK, a person's act: the account's
+    switch and the window's. Every bearer is refused 403 `agent-forbidden`; the
+    engine refuses by name `not-supported` (no `caps.walk`), `disabled`,
+    `history-bounded` (the hub keeps history bounded: the trim would delete what
+    it fetched), `not-found`, `forbidden` (not the person's press), and a
+    window's stop inside the account's walk `account-walk`. `walk` = `{on, by,
+    at, scope: 'account'|{convs}, convs: {done, all}, oldestAt, fetched,
+    waitingSince, waitingWhy, waitingWords, limit: {code, words, at}|null,
+    doneAt, endedAt}`.
   - `GET /api/channels/:a/:c/attachment/:id?msg=<vendorId>[&inline=1]` — cache
     first, else the adapter's `fetchAttachment` (charged); `X-Content-Type-
     Options: nosniff`, `Content-Security-Policy: default-src 'none'; sandbox`,

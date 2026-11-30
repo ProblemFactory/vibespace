@@ -1441,6 +1441,43 @@ console.log('§FS the full search: the call sites (a press, an explicit --full �
   ok(tickSpot > 0 && gateOf(jp.vendorSearch.includes('feedDue')) && keyed !== PANEL && jk.keystroke === true && jk.askCalls === 5, 'CONTROL: a vendor search planted in the feed\'s tick, and a keystroke listener in the dialog, are each caught by name', JSON.stringify({ tick: jp.vendorSearch, keystroke: jk.keystroke }));
 }
 
+// §WALK B-5ab4 step 3A (lane lg-providers, 主开发 r6564 / r6571): THE EARLIER-MESSAGES WALK IS A PERSON'S ACT. Its vendor road is
+// loadOlder's own (`olderFlight` → `e.adapter.older(`), reached from the person's scroll (`loadOlder`) and the walk's step
+// (`walkStep`) only; `walkStep` from `walkPump` only; `walkPump` from `walkStart` (the two person doors), `walkResume` (the start:
+// a record a PERSON wrote) and its own next look (`walkLater`) only; `walkStart` / `walkStop` from the four routes only, each
+// refusing every bearer. No timer, no ingest, no feed tick starts one. A derived census over the function bodies; CONTROLS: a
+// walkStart planted in the feed's tick, and a resume that drops the person's mark, are each caught by name.
+console.log('§WALK the earlier-messages walk: a person\'s press starts it — never a timer, an ingest, a feed tick');
+{
+  const read = (rel) => fs.readFileSync(path.join(REPO, rel), 'utf-8');
+  const bodies = (src) => { const out = new Map(); let cur = null, buf = []; for (const l of src.split('\n')) { const m = /^  (?:async\s+)?function\s+(\w+)\s*\(/.exec(l); if (m) { if (cur) out.set(cur, buf.join('\n')); cur = m[1]; buf = [l]; } else if (cur) buf.push(l); } if (cur) out.set(cur, buf.join('\n')); return out; };
+  const code = (x) => x.split('\n').filter((l) => !/^\s*(?:\/\/|\*|\/\*\*)/.test(l)).join('\n');
+  const callers = (b, re, self) => [...b].filter(([n, x]) => n !== self && re.test(code(x))).map(([n]) => n).sort().join();
+  const judge = (eng) => {
+    const b = bodies(eng);
+    const resume = code(b.get('walkResume') || ''), pump = code(b.get('walkPump') || '');
+    return {
+      adapterOlder: callers(b, /e\.adapter\.older\(/), olderFlight: callers(b, /\bolderFlight\(/, 'olderFlight'), walkStep: callers(b, /\bwalkStep\(/, 'walkStep'),
+      walkPump: callers(b, /\bwalkPump\(/, 'walkPump'), walkLater: callers(b, /\bwalkLater\(/, 'walkLater'), walkStart: callers(b, /\bwalkStart\(/, 'walkStart'), walkResume: callers(b, /\bwalkResume\(/, 'walkResume'),
+      personMarkResume: /w\.by !== 'owner'/.test(resume), personMarkPump: /w\.by !== 'owner'/.test(pump),
+    };
+  };
+  const want = { adapterOlder: 'olderFlight', olderFlight: 'loadOlder,walkStep', walkStep: 'walkPump', walkPump: 'walkLater,walkResume,walkStart', walkLater: 'walkPump', walkStart: '', walkResume: 'start', personMarkResume: true, personMarkPump: true };
+  const ENGS = engineSource(REPO);
+  const j = judge(ENGS);
+  ok(JSON.stringify(j) === JSON.stringify(want), 'the walk\'s vendor road (olderFlight → e.adapter.older) is reached only from the person\'s scroll and the walk\'s step; the step only from the pump; the pump only from the person\'s start, the start\'s resume of a PERSON\'s record and its own next look', JSON.stringify(j));
+  const rc = read('src/routes/channels.js');
+  const doors = (rc.match(/engine\(\)\.walk(?:Start|Stop)\(/g) || []).length;
+  const guarded = (rc.match(/if \(refuseAgentBearer\(req, res, WALK_IS_OWNERS\)\) return; readerAnswer\(res, await engine\(\)\.walk(?:Start|Stop)\(/g) || []).length;
+  const elsewhere = trackedFiles(REPO, 'src').filter((f) => /^src\/.*\.(?:js|mjs|cjs)$/.test(f) && f !== 'src/server/channels-engine.js' && f !== 'src/routes/channels.js' && /\.walk(?:Start|Stop)\(|\bwalkStart\(/.test(read(f)));
+  ok(doors === 4 && guarded === 4 && elsewhere.length === 0, 'the four person routes (start / stop, the account\'s and the window\'s) are the only doors, each refusing every bearer; no other src file names the verbs', JSON.stringify({ doors, guarded, elsewhere }));
+  const tickSpot = ENGS.indexOf('  function feedDue(rec, e, t = now()) {');
+  const planted = ENGS.slice(0, tickSpot) + "  function feedDue(rec, e, t = now()) {\n    walkStart(rec.id, 'account', { by: 'owner' });" + ENGS.slice(tickSpot + '  function feedDue(rec, e, t = now()) {'.length);
+  const unmarked = ENGS.replace("      if (!w || w.on !== true || w.by !== 'owner') continue;", "      if (!w || w.on !== true) continue;");
+  const jp = judge(planted), ju = judge(unmarked);
+  ok(tickSpot > 0 && jp.walkStart === 'feedDue' && unmarked !== ENGS && ju.personMarkResume === false, 'CONTROL: a walkStart planted in the feed\'s tick is caught by name, and a resume that drops the person\'s mark is caught', JSON.stringify({ tick: jp.walkStart, resumeMark: ju.personMarkResume }));
+}
+
 // §FS-G design 010 S6 (lane channels-followups): GMAIL'S FULL SEARCH IS ASKED ONLY THROUGH ITS `search` / `around`. The
 // engine half is §FS above (the adapter's `search` reached only from the owner's press route and the agent's --full,
 // `around` only from the sheet and --around). Here the adapter half, over src/channels/gmail.js's own units (the

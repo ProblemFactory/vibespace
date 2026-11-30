@@ -1109,6 +1109,23 @@ router.post('/api/channels/:adapterId/:convId/older', async (req, res) => {
     readerAnswer(res, await engine().loadOlder(req.params.adapterId, req.params.convId, { before: Number.isFinite(before) ? before : null, beforeId: b.beforeId ? String(b.beforeId) : null, limit: Number(b.limit) || null }));
   } catch (e) { fail(res, e); }
 });
+/** B-5ab4 step 3A (lane lg-providers): THE EARLIER-MESSAGES WALK — a PERSON's function at TWO doors, the account card's switch
+ *  and the window's: start (`…/walk`) and stop (`…/walk/stop`). The owner's alone: every bearer (an agent, a job, an automation
+ *  key) is refused by name; the cookie rides the write-origin gate; the engine refuses a locked vault, an account turned off,
+ *  an adapter with no walk and a hub that keeps history bounded, each by name. Nothing else starts a walk. */
+const WALK_IS_OWNERS = 'fetching all earlier messages is the owner\'s act — an agent token may not start or stop it';
+router.post('/api/channels/:adapterId/walk', async (req, res) => {
+  try { forHost(req); if (refuseAgentBearer(req, res, WALK_IS_OWNERS)) return; readerAnswer(res, await engine().walkStart(req.params.adapterId, 'account', { by: 'owner' })); } catch (e) { fail(res, e); }
+});
+router.post('/api/channels/:adapterId/walk/stop', async (req, res) => {
+  try { forHost(req); if (refuseAgentBearer(req, res, WALK_IS_OWNERS)) return; readerAnswer(res, await engine().walkStop(req.params.adapterId, 'account', { by: 'owner' })); } catch (e) { fail(res, e); }
+});
+router.post('/api/channels/:adapterId/:convId/walk', async (req, res) => {
+  try { forHost(req); if (refuseAgentBearer(req, res, WALK_IS_OWNERS)) return; readerAnswer(res, await engine().walkStart(req.params.adapterId, { convId: req.params.convId }, { by: 'owner' })); } catch (e) { fail(res, e); }
+});
+router.post('/api/channels/:adapterId/:convId/walk/stop', async (req, res) => {
+  try { forHost(req); if (refuseAgentBearer(req, res, WALK_IS_OWNERS)) return; readerAnswer(res, await engine().walkStop(req.params.adapterId, { convId: req.params.convId }, { by: 'owner' })); } catch (e) { fail(res, e); }
+});
 /** A FOUND MESSAGE IN CONTEXT (design 010): `?msg=<vendor id>&at=<ms>` — the vendor's history around its instant
  *  (two metered requests, the owner's), drawn by the window's own row renderer and NEVER stored (F8). */
 router.get('/api/channels/:adapterId/:convId/around', async (req, res) => {

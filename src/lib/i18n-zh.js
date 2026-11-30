@@ -6534,6 +6534,8 @@ export default {
   "The account changed while the refresh waited — refresh again": "刷新等待期间账号发生了变化 —— 请再刷新一次",
   "The server is restarting — refresh again in a moment": "服务器正在重启 —— 稍后再刷新",
   "Refresh still running — the conversation updates when it lands": "刷新仍在进行 —— 完成后会话会自动更新",
+  "Fetching earlier messages may use at most (% of an account's requests per minute)": "后台抓取更早消息最多可用（占账号每分钟请求额度的 %）",
+  "Fetching all earlier messages runs slowly in the background and uses at most this share of each account's per-minute limit, so new messages and your own reading always come first.": "在后台慢慢抓取全部更早的消息，每分钟最多用账号额度的这个比例，新消息和你自己的浏览始终优先。",
   "Agent refreshes may use at most (% of an account's vendor budget per minute)": "agent 主动刷新最多可用（占账号每分钟平台额度的 %）",
   "Every \"vibespace-channels refresh\" counts against the account's vendor budget. Agents together may spend at most this share of each minute, so the conversations you watch keep their refresh cadence; past it an agent's refresh is refused with the wait. 100 = no separate limit.": "每次「vibespace-channels refresh」都计入账号的平台额度。所有 agent 加起来每分钟最多用掉这个比例，保证你正在看的会话按原节奏刷新；超过后 agent 的刷新会被拒绝并告知要等多久。100 = 不单独限制。",
   "{label}: kept at the maximum, {value}": "{label}：已按最大值 {value} 保存",

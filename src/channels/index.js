@@ -175,6 +175,10 @@ const TOS_RISK = Object.freeze(['none', 'stated', 'prohibited']);
 /** 2026-09-26: how an adapter pages BACK past the local log (`older()`), and
  *  the unit its per-account budget is counted in (`caps.budget.unit`). */
 const OLDER_HISTORY = Object.freeze(['page', 'none']);
+/** B-5ab4 step 3A (lane lg-providers): THE BACKGROUND WALK of all earlier messages, a person's function — `caps.walk`:
+ *  'older-pager' = the older pager looped (needs `olderHistory: 'page'`); 'all-mail' = a mailbox's own walk (its own unit);
+ *  absent = no walk, and the card draws no control (nothing earlier exists at the vendor to fetch). */
+const WALK_KINDS = Object.freeze(['older-pager', 'all-mail']);
 const BUDGET_UNITS = Object.freeze(['request', 'quota-unit']);
 /** design 012 (Slack S1): what happens to the LOCAL copy when the account is removed — `keep` (the default: the logs
  *  stay on disk, archive-never-destroy) or `purge-on-remove` (the vendor's terms ask the copy to go with the app —
@@ -410,6 +414,8 @@ function validateCaps(kind, caps, { channelSettings } = {}) {
   if (c.avatarKinds !== undefined && !(Array.isArray(c.avatarKinds) && c.avatarKinds.length && c.avatarKinds.every((k) => ['person', 'chat', 'bot'].includes(k)))) bad(`caps.avatarKinds must list 'person' / 'chat' / 'bot' (got ${JSON.stringify(c.avatarKinds)})`);
   if (Array.isArray(c.avatarKinds) && c.avatarKinds.length < 3 && !(typeof c.avatarKindsWhy === 'string' && c.avatarKindsWhy.trim())) bad('caps.avatarKinds leaves a kind out without caps.avatarKindsWhy (why a bot / a group shows its glyph is said by name)');
   if (c.olderHistory !== undefined && !OLDER_HISTORY.includes(c.olderHistory)) bad(`caps.olderHistory must be one of ${OLDER_HISTORY.join('|')}`);
+  if (c.walk !== undefined && !WALK_KINDS.includes(c.walk)) bad(`caps.walk must be one of ${WALK_KINDS.join('|')} or absent (no walk)`);
+  if (c.walk === 'older-pager' && c.olderHistory !== 'page') bad("caps.walk 'older-pager' loops the older pager — it needs caps.olderHistory: 'page'");
   if (c.compose !== undefined && typeof c.compose !== 'boolean') bad('caps.compose must be a boolean (true = the adapter can start a NEW conversation)');
   if (c.replyEnvelope !== undefined && typeof c.replyEnvelope !== 'boolean') bad('caps.replyEnvelope must be a boolean (true = a reply\'s recipients follow from the message it answers, resolved when it is proposed)');
   if (c.replyEnvelope === true && !(Array.isArray(c.sendAs) && c.sendAs.length)) bad('caps.replyEnvelope on a read-only adapter (caps.sendAs is empty)');
@@ -1319,7 +1325,7 @@ function bodyChunks(r, what) {
 
 module.exports = {
   createChannelRegistry, ChannelError, bodyChunks, notConnectedError, vaultLockedWhy, validateCaps, validateMethods, validateApi, API_ROW_KEYS,
-  CHANNEL_ERROR_CODES, RETENTION_MODES, AUDIENCE_KINDS, RECEIVE_MODES, SCAN_SOURCES, HISTORY_MODES, SEND_IDENTITIES, IDENTITY_MARKING, TOS_RISK, METHOD_GATES, OLDER_HISTORY, BUDGET_UNITS, PACE_COSTS, RENDER_MODES, GLYPHS, TITLE_FORMS, FEED_METHODS, BY_ID_KINDS,
+  CHANNEL_ERROR_CODES, RETENTION_MODES, AUDIENCE_KINDS, RECEIVE_MODES, SCAN_SOURCES, HISTORY_MODES, SEND_IDENTITIES, IDENTITY_MARKING, TOS_RISK, METHOD_GATES, OLDER_HISTORY, WALK_KINDS, BUDGET_UNITS, PACE_COSTS, RENDER_MODES, GLYPHS, TITLE_FORMS, FEED_METHODS, BY_ID_KINDS,
   SEARCH_METHODS, SEARCH_HIT_FIELDS, searchRowOf,
   peerName,
   THREAD_READ, THREAD_LISTING, REACTION_READ, REACTION_REMOVE, REACTION_VOCABULARY, REACTION_CUSTOM, NO_THREADS, NO_REACTIONS, THREAD_REACTION_METHODS, threadsOf, reactionsOf, REVISION_HOW, REVISION_STATES, NO_REVISIONS, revisionsOf,

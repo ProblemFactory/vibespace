@@ -6533,6 +6533,8 @@ export default {
   "The account changed while the refresh waited — refresh again": "更新の待機中にアカウントが変わりました —— もう一度更新してください",
   "The server is restarting — refresh again in a moment": "サーバーを再起動しています —— しばらくしてからもう一度更新してください",
   "Refresh still running — the conversation updates when it lands": "更新はまだ実行中です —— 完了すると会話が更新されます",
+  "Fetching earlier messages may use at most (% of an account's requests per minute)": "過去のメッセージの取得に使える上限（アカウントの 1 分あたりのリクエスト上限に対する %）",
+  "Fetching all earlier messages runs slowly in the background and uses at most this share of each account's per-minute limit, so new messages and your own reading always come first.": "過去のメッセージをすべてバックグラウンドでゆっくり取得します。各アカウントの 1 分あたりの上限のうちこの割合までしか使わないため、新しいメッセージとあなた自身の閲覧が常に優先されます。",
   "Agent refreshes may use at most (% of an account's vendor budget per minute)": "エージェントの更新が使える上限（アカウントの 1 分あたりベンダー予算に対する %）",
   "Every \"vibespace-channels refresh\" counts against the account's vendor budget. Agents together may spend at most this share of each minute, so the conversations you watch keep their refresh cadence; past it an agent's refresh is refused with the wait. 100 = no separate limit.": "「vibespace-channels refresh」は毎回アカウントのベンダー予算に計上されます。エージェント全体で各 1 分のうちこの割合までしか使えないため、あなたが見ている会話の更新間隔は保たれます。超えるとエージェントの更新は待ち時間付きで拒否されます。100 = 個別の上限なし。",
   "{label}: kept at the maximum, {value}": "{label}：上限の {value} で保存しました",

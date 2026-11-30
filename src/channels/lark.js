@@ -455,6 +455,7 @@ const caps = Object.freeze({
   avatarKinds: ['person', 'chat'],
   avatarKindsWhy: 'a Lark bot\'s picture is its app\'s avatar, which no user sign-in can read (the application API takes the tenant token) — a bot keeps its robot glyph',
   olderHistory: 'page',
+  walk: 'older-pager',   // B-5ab4 step 3A: a person's «fetch all earlier messages» loops the older pager
   budget: { unit: 'request', metered: true, ...budgetOf(MANIFEST.settings) },
   // lane R5 (2026-09-26): PACED PER SECOND as well (drain rule 18). The
   // vendor's frequency tiers are per API, per app, per TENANT — the chat /

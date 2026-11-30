@@ -725,7 +725,8 @@ console.log('③g (v) THE EXIT CENSUS: live.delete has ONE site (dropLive) and e
 /** Every lifecycle end of an account's right to call the vendor takes the ONE exit (`dropLive`): a grep over the
  *  engine's CODE (comments stripped). `live.delete(` / `live.set(` have one site each; every listed verb's body
  *  (its indent-2 block) carries its `dropLive(` (stop: the flag + the wake); every `dropLive(` CALL lies inside a
- *  listed verb; every vendor-then-write path (ingest / discover / loadOlder / attachment) carries `outlived(rec, e)`. */
+ *  listed verb; every vendor-then-write path (ingest / discover / olderFlight — loadOlder's vendor part, B-5ab4 step 3A — / attachment) carries
+ *  `outlived(rec, e)`. */
 function exitCensus(src) {
   const lines = src.split('\n'); const code = (l) => l.replace(/\/\/.*$/, ''); const isComment = (l) => /^\s*(\*|\/\/|\/\*)/.test(l);
   const problems = [];
@@ -737,7 +738,7 @@ function exitCensus(src) {
   const blocks = {};
   for (const [fn, re] of Object.entries(EXITS)) { const b = block(fn); blocks[fn] = b; if (!b) problems.push(`no function ${fn}()`); else if (!re.test(b.text)) problems.push(`${fn}() does not take the exit (${re.source.slice(0, 48)})`); }
   lines.forEach((l, i) => { if (isComment(l) || !/\bdropLive\(/.test(code(l)) || /function dropLive\(/.test(l)) return; if (!Object.values(blocks).some((b) => b && i >= b.from && i <= b.to)) problems.push(`line ${i + 1}: a dropLive( call outside every listed verb (a new lifecycle end must be listed)`); });
-  for (const fn of ['ingest', 'discover', 'loadOlder', 'attachment']) { const b = block(fn); if (!b || !/outlived\(rec, e\)/.test(b.text)) problems.push(`${fn}() has no outlived(rec, e) guard after its vendor call`); }
+  for (const fn of ['ingest', 'discover', 'olderFlight', 'attachment']) { const b = block(fn); if (!b || !/outlived\(rec, e\)/.test(b.text)) problems.push(`${fn}() has no outlived(rec, e) guard after its vendor call`); }
   if (!/const outlived = \(rec, e\) => stopped \|\| live\.get\(rec\.id\) !== e;/.test(src)) problems.push('outlived is not the one rule (stopped || the entry changed)');
   if (!/live\.get\(rec\.id\) \|\| paceCarry\.get\(rec\.id\)/.test(src)) problems.push('the meter dep does not charge the ghost of a dropped entry');
   return problems;

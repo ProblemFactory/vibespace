@@ -91,7 +91,7 @@ const OWNERS = Object.freeze([
   { id: 'channels', words: 'the channels: mail and chat sign-ins, the index and message logs, the scheduler, vendor calls, the outbox, webhooks, the OAuth landing',
     rules: [dir('channels'), lead('channels'), but('channel-', 'groups(?:-[\\w.-]*)?'),
       lead('webhook|gmail-sync|mail-frame|oauth-loopback|oauth-doors|consent-road|roster-pass|api-call-words'), name('api-call-words\\.generated'),
-      name('peer-text')] },   // cure r3: the channel record's belt — it requires src/channel-record.js and runs its frame rule at every call
+      name('peer-text'), name('disk-free')] },   // B-5ab4 step 3A: the by-itself floor's one reader (the walk, attachments by themselves, a person's open of a channel file) — cure r3: the channel record's belt — it requires src/channel-record.js and runs its frame rule at every call
   { id: 'money', words: 'accounts and money: the pool, usage and readings, the spend guard, auto-resume, the delivery ladder (stash, retry, wakes)',
     // run-reads (B-403e): KEPT, with its reason (follow-up 5) — src/loop-hold.js instrumentTrim passes the helper's frames when a
     // caller follows (INSTRUMENT_FILES), so a hold is booked on its CALLER (the pass, a record, a broadcast, a store's write); it

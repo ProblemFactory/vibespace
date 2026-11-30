@@ -205,6 +205,7 @@ const caps = Object.freeze({
   // lane channel-avatars (B-5fe1): a person's picture from `users.info` (`avatarImage`)
   avatars: 'fetch',
   olderHistory: 'page',
+  walk: 'older-pager',   // B-5ab4 step 3A: a person's «fetch all earlier messages» loops the older pager
   budget: { unit: 'request', metered: true, ...budgetOf(MANIFEST.settings) },
   pace: { ...paceOf(MANIFEST.settings), cost: { fetch: 1, discover: 1 } },
   vendorName: i18nKey('Slack'),

@@ -49,6 +49,7 @@ const NOT_OF_THESE_KINDS = Object.freeze({
   'chat.showStopHookErrorNotice': 'a view row',
   'chat.hideEmptyHooks': 'a view row',
   'channels.agentBudgetSharePct': "a share of a channel's own API rate (no money billed)",
+  'channels.walkBudgetSharePct': "a share of a channel's own API rate for the person's earlier-messages walk (no money billed; a held view only bounds it)",
   'channels.attachmentBudgetMB': 'a person\'s storage limit for kept attachments (its default, none, removes nothing while the settings are held)',
   'pool.reserveFloorPct': "the share of a pool kept free (its default is the shipped floor; no account is billed by it)",
 });

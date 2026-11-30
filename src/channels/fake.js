@@ -457,6 +457,7 @@ function makeFakeAdapter({ kind, receive, sendAs = ['user'], now = () => Date.no
     // call is metered one request against a generous fixture budget
     attachments: receive === 'scan' ? 'metadata' : 'fetch',
     olderHistory: receive === 'scan' ? 'none' : 'page',
+    ...(receive === 'scan' ? {} : { walk: 'older-pager' }),   // B-5ab4 step 3A: the walk loops the fake's older pager
     // lane channel-avatars: a fake person's picture (Ada, Brook — Cass has none: her initials stay)
     avatars: receive === 'scan' ? null : 'fetch',
     ...(receive === 'scan' ? { avatarsWhy: 'a scanned host has no profile pictures' } : {}),
