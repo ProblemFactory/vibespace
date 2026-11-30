@@ -1646,7 +1646,7 @@ async function readoptOrphanKeeperSessions() {
     session._taskRecords = (meta.taskRecords && typeof meta.taskRecords === 'object') ? meta.taskRecords : null; // 2.369.140: the live-only task records survive the restart
     session._artifacts = (meta.artifacts && typeof meta.artifacts === 'object') ? meta.artifacts : null; // lane artifacts-model: the deliverable rows (the user's saves live only here) survive the restart
     session._helperAskedAt = (meta.helperAskedAt && typeof meta.helperAskedAt === 'object') ? meta.helperAskedAt : null; // verify r3: each waiting helper ask's first-seen instant — the 60 s inbox clock survives the restart
-    setupSessionPty(session, id, ptyProc);
+    setupSessionPty(session, id, ptyProc, { newWrapper: true });   // (f) r6428: the re-adoption STARTS a new local wrapper (its predecessor's file may still be on disk)
     writeSessionMeta(sockName, { ...meta, orphanedAt: undefined, readoptedAt: Date.now(), webuiSessionId: id, mode: 'chat' });
     try { fs.unlinkSync(path.join(META_DIR, f)); } catch { }
     adopted++;

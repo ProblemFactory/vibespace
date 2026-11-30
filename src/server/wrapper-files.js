@@ -182,16 +182,19 @@ function capsOfMeta(m) {
  *  process still ending); RENEWED when the stream's own publication of the verbs differs from the copy's (noteAdvertVerbs, from the claude
  *  consumer's queue_changed — the file is written before it); DROPPED with the session's files (removeWrapperFiles). NO JUDGEMENT CHANGES
  *  (r6367 (1)): an ask before the copy lands reads the file ONCE, as the release did — never «missing» for a file that is there — counted,
- *  and said in the journal by name. A paired machine's session (its side file on its own machine) holds the release's own answer for a
- *  file not on this hub, without a /proc walk per ask. ONE KEY: the session's id (the activeSessions key = _webuiId = setupSessionPty's id),
- *  the id every caller asks with. */
+ *  and said in the journal by name (once per birth). r6428: THERE IS NO «REMOTE» KIND OF COPY — a conversation of a machine reached by ssh
+ *  runs its wrapper on THIS hub (ws-create: «the wrapper, always local»), which writes this hub's side file; every conversation is primed
+ *  the same way, its file's wrapper judged alive by pid and start on THIS machine; where no local file ever names a live local wrapper (a
+ *  road with no local wrapper), the bound expires and each ask reads the file as the release did — never a held «no side file». ONE KEY: the
+ *  session's id (the activeSessions key = _webuiId = setupSessionPty's id), the id every caller asks with. */
 const CAPS_PRIME_EVERY_MS = 200;
 const CAPS_PRIME_BOUND_MS = 10000;
-const heldCaps = new Map();   // session id → { dir, caps, remote, ident }
+const heldCaps = new Map();   // session id → { dir, caps, ident }
 const capsPriming = new Map();   // session id → the latest prime's token (a newer prime overtakes an older one)
 const capsPrimeArgs = new Map();   // session id → the last prime's arguments (a renewal primes again with them)
 const capsRetired = new Map();   // session id → the identity a new wrapper's birth refuses (the previous process)
-const capsGap = { reads: 0, said: new WeakSet() };
+const capsGap = { reads: 0, said: new WeakSet() };   // said: once per BIRTH (a renewal keeps its birth)
+const capsBirth = new Map();   // session id → the birth its prime belongs to (the gap's journal line, once)
 const copyOfCaps = (c) => ({ ...c, queueVerbs: c.queueVerbs.slice() });
 /** r6410 (a): THE SIDE FILE's PROCESS, LIVE, BY ITS PID AND ITS START — /proc/<pid>/stat's start (field 22) equals the file's pidStart
  *  ('l' + it, src/proc-identity.js startToken's form), not a zombie, the same boot (pidBoot), its command line a *-wrapper.js. A file with
@@ -209,26 +212,28 @@ async function liveWrapperOf(m, { procDir, fsp }) {
 }
 const sameIdent = (a, b) => !!a && !!b && a.pid === b.pid && a.start === b.start;
 function primeWrapperCaps(BUFFERS_DIR, id, sockPath, opts = {}) {
-  const { remote = false, newWrapper = false, renew = false, procDir = '/proc', fsp = fs.promises, everyMs = CAPS_PRIME_EVERY_MS, boundMs = CAPS_PRIME_BOUND_MS, now = Date.now, log = (l) => console.warn(l) } = opts;
+  const { newWrapper = false, renew = false, procDir = '/proc', fsp = fs.promises, everyMs = CAPS_PRIME_EVERY_MS, boundMs = CAPS_PRIME_BOUND_MS, now = Date.now, log = (l) => console.warn(l), t0: t0In = null, birth: birthIn = null } = opts;
   const key = String(id), dir = path.resolve(String(BUFFERS_DIR));
   const before = heldCaps.get(key);
   // a NEW wrapper's birth refuses the identity last taken (the previous process, maybe still ending); a renewal keeps what is refused
   if (newWrapper) { const old = (before && before.ident) || (capsRetired.get(key) || null); if (old) capsRetired.set(key, old); } else if (!renew) capsRetired.delete(key);
   heldCaps.delete(key);   // in THIS turn: no judgement after this pty's birth reads the previous process's copy
-  capsPrimeArgs.set(key, { BUFFERS_DIR, sockPath, opts: { ...opts, newWrapper: false, renew: true } });
+  // r6428: a renewal of a prime still in flight keeps its bound (t0) and its birth (the gap said once); a held copy renewed starts afresh
+  const t0 = Number.isFinite(t0In) ? t0In : now(), birth = birthIn || {};
+  capsPrimeArgs.set(key, { BUFFERS_DIR, sockPath, t0, opts: { ...opts, newWrapper: false, renew: true, birth, t0: null } });
+  capsBirth.set(key, birth);
   const tok = {}; capsPriming.set(key, tok);
   const mine = () => capsPriming.get(key) === tok;
-  const t0 = now();
   return (async () => {
     for (;;) {
       let m = null;
-      try { const wf = await resolveWrapperFilesAsync(BUFFERS_DIR, key, remote ? null : sockPath, { procDir, fsp }); m = JSON.parse(await fsp.readFile(wf.sidecar, 'utf-8')); } catch { m = null; }
+      try { const wf = await resolveWrapperFilesAsync(BUFFERS_DIR, key, sockPath, { procDir, fsp }); m = JSON.parse(await fsp.readFile(wf.sidecar, 'utf-8')); } catch { m = null; }
       if (!mine()) return null;
-      const ident = remote ? null : (m ? await liveWrapperOf(m, { procDir, fsp }) : null);
+      const ident = m ? await liveWrapperOf(m, { procDir, fsp }) : null;
       if (!mine()) return null;
       const retired = capsRetired.get(key);
-      if (remote || (ident && !sameIdent(ident, retired))) {
-        heldCaps.set(key, { dir, caps: capsOfMeta(m), remote: !!remote, ident });
+      if (ident && !sameIdent(ident, retired)) {
+        heldCaps.set(key, { dir, caps: capsOfMeta(m), ident });
         capsPriming.delete(key); capsRetired.delete(key);
         return copyOfCaps(heldCaps.get(key).caps);
       }
@@ -240,21 +245,22 @@ function primeWrapperCaps(BUFFERS_DIR, id, sockPath, opts = {}) {
 }
 /** r6410: THE ADVERT MOVED — the stream's own publication of a wrapper's verbs (the claude consumer's queue_changed `verbs`, written to the
  *  side file before it). A difference from the held verbs drops the copy and primes again; a prime still in flight starts again (its read
- *  may predate the write). The gap rule stands: an ask before the new copy lands reads the file once. A paired machine's copy is the
- *  release's own «no file here» answer, whatever its stream says. → the renewal's promise when it renewed, else false */
+ *  may predate the write; it keeps its bound, so a busy queue in the first ms restarts it but never past CAPS_PRIME_BOUND_MS). The gap rule
+ *  stands: an ask before the new copy lands reads the file once. A prime that gave up at its bound is not started again (each ask reads the
+ *  file, as the release did). → the renewal's promise when it renewed, else false */
 function noteAdvertVerbs(id, verbs) {
   const key = String(id), h = heldCaps.get(key), args = capsPrimeArgs.get(key);
-  if (!Array.isArray(verbs) || !args || (h && h.remote)) return false;
+  if (!Array.isArray(verbs) || !args) return false;
   if (h && JSON.stringify(verbs.map(String)) === JSON.stringify(h.caps.queueVerbs)) return false;
   if (!h && !capsPriming.has(key)) return false;
-  return primeWrapperCaps(args.BUFFERS_DIR, key, args.sockPath, args.opts);   // the renewal's promise (truthy)
+  return primeWrapperCaps(args.BUFFERS_DIR, key, args.sockPath, h ? args.opts : { ...args.opts, t0: args.t0 });   // the renewal's promise (truthy)
 }
-function dropWrapperCaps(id) { const k = String(id); heldCaps.delete(k); capsPriming.delete(k); capsPrimeArgs.delete(k); capsRetired.delete(k); }
+function dropWrapperCaps(id) { const k = String(id); heldCaps.delete(k); capsPriming.delete(k); capsPrimeArgs.delete(k); capsRetired.delete(k); capsBirth.delete(k); }
 function wrapperCaps(BUFFERS_DIR, id, sockPath, opts) {
   const key = String(id);
   if (!opts) { const h = heldCaps.get(key); if (h && h.dir === path.resolve(String(BUFFERS_DIR))) return copyOfCaps(h.caps); }
   // the release's own read: no copy held (the few ms after a pty's birth; a wrapper whose file named no live process; a suite's own folder)
-  if (!opts) { const tok = capsPriming.get(key); if (tok) { capsGap.reads++; if (!capsGap.said.has(tok)) { capsGap.said.add(tok); console.log(`[caps] ${key}: asked before its wrapper's caps were held — read from its side file, as the release did`); } } }
+  if (!opts) { const tok = capsPriming.get(key), birth = capsBirth.get(key); if (tok) { capsGap.reads++; if (birth && !capsGap.said.has(birth)) { capsGap.said.add(birth); console.log(`[caps] ${key}: asked before its wrapper's caps were held — read from its side file, as the release did`); } } }
   const { sidecar } = resolveWrapperFiles(BUFFERS_DIR, id, sockPath, opts);
   let m;
   try { m = JSON.parse(fs.readFileSync(sidecar, 'utf-8')); } catch { return capsOfMeta(null); }

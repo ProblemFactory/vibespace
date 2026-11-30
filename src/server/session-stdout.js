@@ -151,8 +151,9 @@ function setupSessionPty(session, id, ptyProcess, { cleanupOnExit = true, catchU
   // (f) (lane hub-loop-stalls, 主开发 r6367): A PTY's BIRTH IS A NEW — OR RE-ATTACHED — WRAPPER PROCESS (a spawn, a restore, a re-attach,
   // a resume's new session, a restart under the same id): its caps' held copy is DROPPED here, in this turn, and PRIMED off the loop
   // (src/server/wrapper-files.js primeWrapperCaps); until it lands an ask reads the side file once, as the release did
-  // r6410 (a): a birth that STARTS a new wrapper (ws-create's spawns say so) refuses the identity last taken for this session
-  if (session.mode === 'chat') { try { WF.primeWrapperCaps(BUFFERS_DIR, id, session.socketPath, { remote: !!session.host, newWrapper: !!newWrapper }); } catch (e) { console.warn(`[caps] ${id}: the wrapper's caps were not primed: ${e.message}`); } }
+  // r6410 (a): a birth that STARTS a new wrapper (ws-create's spawns and the boot's keeper re-adoption say so) refuses the identity last
+  // taken for this session; r6428: every conversation the same — a machine reached by ssh runs its wrapper here, its side file is ours
+  if (session.mode === 'chat') { try { WF.primeWrapperCaps(BUFFERS_DIR, id, session.socketPath, { newWrapper: !!newWrapper }); } catch (e) { console.warn(`[caps] ${id}: the wrapper's caps were not primed: ${e.message}`); } }
   if (session.mode === 'chat') {
     // Dispatch by DECLARED protocol (P4 → S5): the harness descriptor's caps
     // row NAMES the stream protocol (capsOf() IS that row — harness-contract
