@@ -4345,7 +4345,7 @@ async function hubStart(poolId, t, road, identity) {
   // (r5961 (c)) it LANDS where it is judged and charged: a member the pool no longer lists (nor its fallback) is caught here — nothing done
   { const listed = poolMembershipOf(poolId), fb = poolFallbackSet(accounts.get(poolId)) || new Set();
     if (landsNow && Array.isArray(listed) && listed.length > 0 && !listed.includes(landsNow) && !fb.has(landsNow)) { try { s._heldRestartAskedAt = 0; } catch { } restartWait(poolId, Object.assign({}, t, { to: landsNow }), s, 'waitsLeft', 'left-the-pool'); waited('left-the-pool'); return { ok: false, why: 'its member left the pool' }; } }
-  if (landsNow) identity = { key: wallKeyFor({ _accountId: landsNow, backend: t.backend || 'claude', _webuiId: t.serverId }), name: nameOf(landsNow) };
+  identity = landsNow ? { key: wallKeyFor({ _accountId: landsNow, backend: t.backend || 'claude', _webuiId: t.serverId }), name: nameOf(landsNow) } : null;   // r6721: the handed member is where it lands NOW — nothing lands, nothing is handed (the guard's «no member» then stands; nothing ended, it waits)
   const tl = landsNow ? { ...t, to: landsNow } : t;   // its lines name the member it is judged and charged on
   let av = null;
   try { av = spendGuard.authorize({ reason: 'pool-restart', session: s, sessionId: t.serverId, sessionName: s.name || null, identity }); } catch { av = { ok: false, why: 'guard-threw' }; }

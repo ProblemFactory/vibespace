@@ -680,7 +680,7 @@ function create({ dataDir, serverSetting = () => undefined, identityOf = null, l
       overage: overageFor(key), overagePolicy: overagePolicy(),
       credential: credentialFor(key), spendControl: spendControlFor(key),
       pending, ledger: ledgerFact(), now,
-      noMember: noMemberFact(session),   // B-87fd (3) (A): refused by name before any identity is asked (a refusal ADDED: nothing else moves)
+      noMember: reason === 'pool-restart' && identityHint && identityHint.key ? null : noMemberFact(session),   // B-87fd (3) (A): refused by name before any identity is asked — EXCEPT the pool's restart, judged under the member it HANDS: the landing member of that moment (r6716 / r6721: the move's target, else the conversation's live link — none for an unplaced conversation, so nothing is handed and «no member» stands; its resume is carried there)
       poolWaits: waitsAsked(reason) && poolWaitsOf(session, identity),   // B-87fd (1), the pool's own setting (r5584 P2): of the member named above, after its reading and sign-in were read — no other file
     });
     // r3060 / r3088: THE ACCOUNTS LIST UNREAD — the engine names NO identity (never a pool's own id as a fresh name whose counts

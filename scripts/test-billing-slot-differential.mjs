@@ -132,6 +132,12 @@ const DEFAULT = {   // no conversation: the pool's default, or where a NEW start
 const HANDED = {   // the row's site hands something other than the live conversation (resolver|file|fn), with what it hands
   'spendGuard.authorize|src/server/delivery-wake.js|startOne': 'an ENDED conversation\'s reopen: the payer it builds names the account and no conversation (webuiId null) — so it is the pool\'s default',
   'spendGuard.authorize|src/server/conversation-ops.js|openConversation': 'an automation key\'s NEW conversation: no account and no conversation yet',
+  // the restart form's cold restart (主开发 r6708 / r6721): its identity is WHERE THE RESTART LANDS at that moment — the move's own target, else
+  // the conversation's live link (none for an unplaced conversation: nothing is handed); wallKeyFor is asked of a stand-in naming that member
+  'linkMemberOf|src/server/usage-pool-engine.js|sendColdRestart': 'the restart\'s landing: the move\'s own target, else the link a cold restart reads (a restarted process reads its link)',
+  'wallKeyFor|src/server/usage-pool-engine.js|sendColdRestart': 'asked of a stand-in session naming where the restart lands: the identity the guard judges the restart under',
+  'linkMemberOf|src/server/usage-pool-engine.js|hubStart': 'the hub road\'s landing, as the page road\'s: the move\'s target, else the link a cold restart reads',
+  'wallKeyFor|src/server/usage-pool-engine.js|hubStart': 'asked of a stand-in session naming where the hub\'s restart lands',
   'spendGuard.authorize|src/server/usage-pool-engine.js|writeResetCreditViaHelper': 'the reset helper\'s own login, handed as the identity (no conversation)',
   'writeCodexReading|src/server/usage-pool-engine.js|writeResetCreditViaHelper': 'the reset helper\'s reading, filed under the login it ran on (no conversation)',
 };
@@ -445,6 +451,21 @@ console.log('(A) FOLLOW (主开发 r6464): the doors, the batch, the held member
   const red = await run(engOld);
   ck(`(A) r6464 2.: a batch holding an unplaced item that arrives with the removed member's identity, among a named one — gated: refused WHOLE by name (${now.gated.why}: the named one is not continued by this batch); a press batch: that item skipped by name (${now.skipped.join(',')}), the named one goes on (${now.held} hold)`, now.gated.ok === false && now.gated.why === 'no-member' && now.skipped.includes('no-member') && now.held === 1, now);
   ck(`(A) RED: the fact asked only for the unnamed — the item passes under the removed member's name (gated ${red.gated.ok === false ? red.gated.why : 'ok'}, press skipped ${red.skipped.join(',') || 'none'})`, red.gated.ok !== false && !red.skipped.includes('no-member'), red); }
+{ // r6721 (3): THE NARROWNESS of the pool restart's clause — an unplaced conversation with a handed member for any OTHER reason is refused
+  // «no member»; the pool's restart with NO member handed is refused «no member»; only the pool's restart WITH its landing member is judged
+  // under that member. RED: a guard without the reason clause (any handed member skips the fact)
+  const sgText = fs.readFileSync(path.join(REPO, 'src/server/spend-guard.js'), 'utf8');
+  const run = async (E) => { const { w, s } = await unplacedWorld({ E }); const g = w.eng.spendGuard;
+    const other = g.authorize({ reason: 'auto-resume', session: s, identity: { key: w.id.B, name: 'B' }, hold: false }) || {};
+    const bare = g.authorize({ reason: 'pool-restart', session: s, hold: false }) || {};
+    const handed = g.authorize({ reason: 'pool-restart', session: s, identity: { key: w.id.B, name: 'B' }, hold: false }) || {};
+    return { other: other.ok ? 'ok' : other.why, bare: bare.ok ? 'ok' : bare.why, handed: handed.ok ? 'ok' : handed.why }; };
+  const now = await run(engX);
+  const SGany = M.write('src/server/spend-guard.js', anchored(sgText, "      noMember: reason === 'pool-restart' && identityHint && identityHint.key ? null : noMemberFact(session),", "      noMember: identityHint && identityHint.key ? null : noMemberFact(session),", 'a guard without the reason clause'));
+  const engAny = M.load(ENG_REL, withExports(engText.split("require('./spend-guard.js')").join(`require(${JSON.stringify(SGany)})`)), 'any-handed-base');
+  const red = await run(engAny);
+  ck(`(A) r6721: an unplaced conversation — another reason with a handed member is refused «${now.other}», the pool's restart with none handed «${now.bare}», the pool's restart with its landing member is judged under it (${now.handed})`, now.other === 'no-member' && now.bare === 'no-member' && now.handed !== 'no-member', now);
+  ck(`(A) RED: a guard without the reason clause lets another reason's handed member through (${red.other})`, red.other !== 'no-member', red); }
 { // 3. THE HELD MEMBER ANSWERS FIRST at the guard's fact and the two drop sites
   const run = async (E) => { const w = world({ backend: 'codex' })(E), sid = 'sess-a-held-' + (++worlds);
     const s = conv(w, sid, { _heldPoolMember: w.id.A, _heldPoolOrigin: 'stamp' }); w.am.noteHeldStart(w.P, sid, w.id.A); await tick();

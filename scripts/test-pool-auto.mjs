@@ -3819,7 +3819,7 @@ await (async () => {
     // THE REAL ENGINE + STORE: a world of members with their providers (the provider store's lookup per ACCOUNT)
     const R = { id: 'pv-openrouter', kind: 'openrouter', label: 'OpenRouter', models: [{ id: 'deepseek-chat' }] };
     const live = (fetched = Date.now() - 60000) => { const nowS = Math.floor(Date.now() / 1000); return { fetchedAt: fetched, source: 'on-demand', fiveHour: { utilization: 0.1, resetsAt: nowS + 7200 }, sevenDay: { utilization: 0.3, resetsAt: nowS + 3 * 86400 } }; };
-    const lworld = ({ members, def = 0, cross = null, AM = AccountManager }) => {
+    const lworld = ({ members, def = 0, cross = null, AM = AccountManager, E = null }) => {   // E: an engine module (a red's copy)
       const root = fsx.mkdtempSync(path.join(scr, 'l-'));
       const dataDir = path.join(root, 'data');
       const am = new AM({ dataDir });
@@ -3839,7 +3839,7 @@ await (async () => {
         setStatus(id, status, by) { const it = items.find((x) => x.id === id); if (it) { it.status = status; it.by = by; } return it; },
         openItems() { return items.filter((x) => x.status === 'open'); }, onStatus() { },
       };
-      const eng = require(path.resolve('src/server/usage-pool-engine.js')).create({
+      const eng = (E || require(path.resolve('src/server/usage-pool-engine.js'))).create({
         app: { get() { }, post() { }, put() { }, delete() { }, use() { }, locals: {} }, rootDir: root, USAGE_CACHE_DIR: cacheDir, activeSessions: sessions,
         wss: { clients }, WS_OPEN: 1, broadcastToSession() { }, serverNotice: (k, t, o) => notices.push({ t, o }), serverSetting: () => undefined, getAccounts: () => am,
         getHosts: () => ({ device: async () => ({ poolOrders: async (o) => { orders.push(JSON.parse(JSON.stringify(o))); }, ackPoolOrdersLog() { } }) }),
@@ -3914,6 +3914,30 @@ await (async () => {
       const ans = w2._ans;
       ck('M2 engine: Allow once ⇒ the COLD move onto OpenRouter (link → B, ONE restart request naming deepseek-chat), the mark cleared, the line owed naming the deleted member and both providers',
         ans && ans.moved === true && w2.on('t') === 'B' && w2.sent.length === 1 && w2.sent[0].affected[0].model === 'deepseek-chat' && !w2.am.unplacedOf(w2.Pl, 't') && w2.eng._crossLinesOwed.get('cid-t')?.text === 'Switched from Member A (DeepSeek) to Member B (OpenRouter) — model deepseek-chat → deepseek-chat', J({ ans, sent: w2.sent, owed: [...w2.eng._crossLinesOwed], yes: yes.slice(0, 3) }));
+      // B-87fd (3) (A) × the restart form (主开发 r6708 / r6716): THE MEETING — the pool's restart HANDS the guard the member it lands on (the
+      // move's target), and the guard reads that member before its «no member» reply; the restart form's order stands (the guard, the hold,
+      // the go, the page, the count). K1: the guard asked ONCE for the restart's turn, under the member that bills it. RED (the meeting
+      // itself): the guard that answers «no member» first refuses the restart, and the conversation stays on the deleted member
+      {
+        const { mutantCopies: mcM } = await import('./mutant-copy.mjs');
+        const { anchored: anchoredM } = await import('./scratch.mjs');
+        const MM = mcM('pool-meeting', path.resolve('.'));
+        const gsrc = fsx.readFileSync(path.resolve('src/server/spend-guard.js'), 'utf8'), esrc = fsx.readFileSync(path.resolve('src/server/usage-pool-engine.js'), 'utf8');
+        const Gred = MM.write('src/server/spend-guard.js', anchoredM(gsrc, "      noMember: reason === 'pool-restart' && identityHint && identityHint.key ? null : noMemberFact(session),", '      noMember: noMemberFact(session),', 'the guard\'s «no member» first, for every reason'), 'guard-no-member-first');   // stale-pins: kept (the red's own text: the guard's «no member» first)
+        const Ered = MM.load('src/server/usage-pool-engine.js', anchoredM(esrc, "require('./spend-guard.js')", `require(${JSON.stringify(Gred)})`, 'the engine on the red guard'), 'engine-on-the-red-guard');
+        const scene = (E) => { const w = lworld({ members: [['Member A', Q], ['Member B', R], ['Member C', null]], def: 2, E }); const [Ax, Bx] = w.ids;
+          w.mk('t', Ax, 'deepseek-chat'); w.quietly(() => w.del(Ax)); w.quietly(() => w.pass());
+          const c = w.items.find((x) => x.action && x.action.type === 'pool-cross-provider');
+          const asks = [], notes = []; const g = w.eng.spendGuard, orig = g.authorize, origNote = g.note;
+          g.authorize = (q) => { const v = orig.call(g, q); if (q && q.reason === 'pool-restart') asks.push({ key: q.identity && q.identity.key, ok: !!(v && v.ok), why: v && v.why }); return v; };
+          g.note = (q) => { if (q && q.reason === 'pool-restart') notes.push((q.identity && q.identity.key) || null); return origNote.call(g, q); };   // r6721 (4): the count too
+          w.client(); let ans = null; w.quietly(() => { ans = c ? w.eng.answerCrossProviderAsk(c.action.askId, { answer: 'once' }) : null; });
+          return { card: !!c, moved: !!(ans && ans.moved), on: w.on('t'), sent: w.sent.length, unplaced: !!w.am.unplacedOf(w.Pl, 't'), asks, notes, B: Bx }; };
+        const now = scene(null);
+        ck('M2 r6716 K1: the restart of the conversation the person allowed is judged ONCE and counted ONCE, both under the member it lands on (B, handed by the restart), and ONE restart is sent', now.card && now.moved && now.on === 'B' && !now.unplaced && now.sent === 1 && now.asks.length === 1 && now.asks[0].ok === true && now.asks[0].key === now.B && now.notes.length === 1 && now.notes[0] === now.B, J(now));
+        const red = scene(Ered);
+        ck('M2 RED (the meeting itself): the guard that answers «no member» first refuses the restart, and the conversation stays on the deleted member, nothing sent', red.on === 'none' && red.unplaced && red.sent === 0 && red.asks.length >= 1 && red.asks.every((a) => a.ok === false && a.why === 'no-member'), J(red));
+      }
       // no other provider serves its model: the card says so, without answers — ONCE (the mark keeps it across a restart)
       const w3 = lworld({ members: [['Member A', Q], ['Member B', { ...R, models: [{ id: 'other/model' }] }], ['Member C', null]], def: 2 });
       const [A3] = w3.ids;
