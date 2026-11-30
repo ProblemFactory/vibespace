@@ -16,6 +16,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import http from 'node:http';
 import { createRequire } from 'node:module';
+import { spawn } from 'node:child_process'; // B-346d U2a's form: its stand-in of the driver's own restart (a held child)
 import { scratch, anchored } from './scratch.mjs';
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import { checker } from './lib/check.mjs';
@@ -366,6 +367,105 @@ console.log('⑯ the browser registry held: the stop and the list refuse BY NAME
   const heldK = { stopRows: () => { throw heldErr(); } }, lb = listOf(CF, heldK), lbR = listOf(CF_CUT, heldK);
   ok(!!lb && !Array.isArray(lb) && /could not be read/.test(lb.why || ''), '⑯ the LIST\'s browsers while held: UNKNOWN by name (the keeper\'s words), never «none runs»', lb);
   ok(!!lbR && /did not answer/.test(lbR.why || '') && !/could not be read/.test(lbR.why || ''), '⑯ RED CONTROL (the name cut, in a copy): the list says only «the browser keeper did not answer»', lbR);
+}
+
+
+// ── B-346d U2a's FORM (主开发 r6265 / r6266): A DAEMON THAT IS NOT THE PROCESS THE HUB RECORDED IS ADOPTED, MARKED, NEVER CLOSED ──
+// The driver 0.38.2 ends and starts its own daemon in ordinary use (ensure_daemon: none answering, another version, other options; a
+// command that finds it gone respawns it), so «not the recorded number and start» is no fact of another program: a rule that closed
+// on it closed a conversation's pages, one that refused on it ended its browser (box row 1566). The plant goes through what the driver
+// does: the hub's daemon ends (by its recorded identity) and a held process of this suite's is written as the session's daemon in the
+// stand-in driver's own state. The next start ADOPTS it as the release did — no close, no signal, no launch over it — and the record
+// and the door carry the MARK only. RED: a keeper copy that closes on that fact (U2a's lined rule) ends it. Through a FRESH keeper (a
+// hub restart reading a stopped record from the disk): the same pid and start ⇒ adopted, no mark; the start not written ⇒ adopted,
+// «could not be told»; RED: a copy that reads an unknown start as «not the recorded process» says what it does not know.
+console.log('— B-346d U2a\'s form: a daemon that is not the process the hub recorded is adopted and marked — never closed, never refused');
+{
+  const PI = require('../src/proc-identity.js'), SLm = require('../src/server/signal-ledger.js'), GR = require('../src/browser-gone-record.js');
+  const MUT2 = mutantCopies('browser-stop-verb-u2', path.resolve(path.dirname(new URL(import.meta.url).pathname), '..'));
+  const keeperSrcU2 = fs.readFileSync(path.resolve(path.dirname(new URL(import.meta.url).pathname), '..', 'src', 'server', 'browser-keeper.js'), 'utf8');   // its own name: suite-files-parse counts edits by the source's name
+  const MARK_AT = "        else if (prev.pid !== info.pid || String(prev.starttime) !== String(st0)) rec.notStartedByHub = true;\n";
+  const KCLOSE = MUT2.load('src/server/browser-keeper.js', anchored(keeperSrcU2, MARK_AT, MARK_AT + "        if (rec.notStartedByHub) { try { await rt.closeAll(null, { extraEnv: env0 }); } catch { } }   // RED: U2a's lined rule — close on the fact\n", 'u2-close-on-difference'), 'u2-close-on-difference');
+  const owned = [];
+  let nU2 = 0;
+  const scene = async (Km, tag) => {
+    const dataDir = path.join(ROOT, 'u2-' + tag); fs.mkdirSync(dataDir, { recursive: true });
+    const key = 'bk-0000e' + (0x10 + nU2++).toString(16).padStart(3, '0');
+    const be = BE.create({ dataDir, homeDir: HOME, serverSetting: (x) => settings[x], log: quiet, socketDirBase: path.join(ROOT, 'sock-u2-' + tag) });
+    const env = be.envFor({ browserKey: key, cwd: HOME });
+    const lines = [], log = { log: (l) => lines.push(String(l)), warn: (l) => lines.push(String(l)), error() { }, info() { } };
+    const k = Km.create({ dataDir, homeDir: HOME, env: () => rtEnv, serverSetting: (x) => settings[x], liveKeys: () => new Set([key]), runtime: F.createBrowserRuntime({ env: rtEnv }), facts: F.createBrowserFacts({ env: rtEnv }), limits: { ...LIMITS, CONCURRENT_CAP: 8 }, log, tickMs: 3600e3, install: false });
+    keepers.push(k);
+    const go = () => k.ensureEphemeral({ browserKey: key, sessionId: 'sess-u2-' + tag, envPairs: env.pairs, sessionName: 'U2 ' + tag, variant: env.variant });
+    const e1 = await go(), id = e1.profile.id, r1 = { ...k.browserOf(id) };
+    // the stand-in driver's state of THIS session: the file whose daemon is the hub's record
+    const stFile = fs.readdirSync(AB_STATE).filter((n) => n.endsWith('.json')).map((n) => path.join(AB_STATE, n)).find((p) => { try { return JSON.parse(fs.readFileSync(p, 'utf8')).pid === r1.pid; } catch { return false; } });
+    if (!stFile || !Number.isInteger(r1.pid)) return { formed: false, why: 'the first start left no stand-in state naming its daemon' };
+    PI.signalIdentity({ pid: r1.pid, starttime: r1.starttime }, 'SIGKILL');   // the hub's daemon ends (by its recorded identity)
+    await until(() => !PI.aliveIdentity({ pid: r1.pid, starttime: r1.starttime }), 3000);
+    const other = spawn('sleep', ['120'], { stdio: 'ignore' }); owned.push(other);   // the driver's own restart, stood in
+    await until(() => !!PI.identityOf(other.pid), 2000);
+    const st = JSON.parse(fs.readFileSync(stFile, 'utf8')); st.pid = other.pid; fs.writeFileSync(stFile, JSON.stringify(st));
+    const opens0 = launches().length;
+    let err = null; try { await go(); } catch (x) { err = x; }
+    await sleep(150);   // a close (the control's) ends the stand-in's daemon inside its own call; this is the look after it
+    const r2 = { ...(k.browserOf(id) || {}) };
+    return { formed: true, lines, r1, r2, err, otherPid: other.pid, otherLived: other.exitCode === null && other.signalCode === null && PI.identityOf(other.pid) !== null, opens: launches().length - opens0, signalled: SLm.signalsTo(other.pid).length };
+  };
+  try {
+    const [ad, ctl] = [await scene(K, 'adopt'), await scene(KCLOSE, 'close-control')];
+    if (!ad.formed || !ctl.formed) console.log(`  ⊘ SKIP B-346d U2a's form: the scene did not form (${[ad, ctl].map((x) => x.why || 'formed').join(' / ')})`);
+    else {
+      ok(!ad.err && ad.r2.pid === ad.otherPid && ad.r2.state === 'ready' && ad.r2.notStartedByHub === true && !ad.r2.adoptedUntold && ad.otherLived && ad.signalled === 0 && ad.opens === 0,
+        `B-346d U2a's form: a daemon that is not the process the hub recorded (pid ${ad.otherPid}) is ADOPTED as the release did — no close, no signal, no launch over it — and MARKED on the record`, { r2: { pid: ad.r2.pid, state: ad.r2.state, mark: ad.r2.notStartedByHub, untold: ad.r2.adoptedUntold }, lived: ad.otherLived, signalled: ad.signalled, opens: ad.opens });
+      ok(ad.lines.some((l) => l.includes('ADOPTED (a daemon was already running under its pairs)')) && !ad.lines.some((l) => /closed through the driver|foreign/.test(l)), 'B-346d U2a\'s form: the start\'s own line says ADOPTED, nothing of a close or a stranger', ad.lines.slice(-4));
+      ok(!ctl.otherLived && ctl.r2.notStartedByHub === true, `RED CONTROL: a keeper copy that closes on that fact (U2a's lined rule) ENDS the daemon it adopted (pid ${ctl.otherPid}) — a conversation's pages with it`, { lived: ctl.otherLived });
+    }
+  } finally { for (const c of owned) { try { c.kill('SIGKILL'); } catch { } } }
+  const line = GR.goneRecordLine({ profileId: 'p1', pid: 4242, notStartedByHub: true }), lineU = GR.goneRecordLine({ profileId: 'p1', pid: 4242, adoptedUntold: true });
+  ok(line.includes('this daemon: not the process the hub recorded (the driver\'s own restart or another program: not told)') && !/not started by the hub|respawn inside/.test(line) && lineU.includes('whether it is the process the hub recorded could not be told'), 'B-346d U2a\'s form: the gone line says the mark as the hub knows it — whose daemon is not told; an unread start «could not be told»', { line: line.slice(-160), lineU: lineU.slice(-140) });
+  const KOLD = MUT2.load('src/server/browser-keeper.js', anchored(keeperSrcU2, '        if (!(prevKnown && nowKnown)) rec.adoptedUntold = true;\n', '        if (false) rec.adoptedUntold = true;\n', 'u2-unknown-as-other'), 'u2-unknown-as-other');
+  const restartScene = async (Km, tag, { dropStart = false } = {}) => {
+    const dataDir = path.join(ROOT, 'u2r-' + tag); fs.mkdirSync(dataDir, { recursive: true });
+    const key = 'bk-0000f' + (0x10 + nU2++).toString(16).padStart(3, '0');
+    const be = BE.create({ dataDir, homeDir: HOME, serverSetting: (x) => settings[x], log: quiet, socketDirBase: path.join(ROOT, 'sock-u2r-' + tag) });
+    const env = be.envFor({ browserKey: key, cwd: HOME });
+    const mk = (K0) => { const lines = [], log = { log: (l) => lines.push(String(l)), warn: (l) => lines.push(String(l)), error() { }, info() { } }; const k = K0.create({ dataDir, homeDir: HOME, env: () => rtEnv, serverSetting: (x) => settings[x], liveKeys: () => new Set([key]), runtime: F.createBrowserRuntime({ env: rtEnv }), facts: F.createBrowserFacts({ env: rtEnv }), limits: { ...LIMITS, CONCURRENT_CAP: 8 }, log, tickMs: 3600e3, install: false }); keepers.push(k); return { k, lines }; };
+    const go = (k) => k.ensureEphemeral({ browserKey: key, sessionId: 'sess-u2r-' + tag, envPairs: env.pairs, sessionName: 'U2r ' + tag, variant: env.variant });
+    const A = mk(K), e1 = await go(A.k), id = e1.profile.id, r1 = { ...A.k.browserOf(id) };
+    try { A.k.shutdown(); } catch { }
+    // what a boot that could not adopt it leaves on disk (an older build's record: no start written): the record stopped, the daemon running
+    const regFile = path.join(dataDir, 'browser-profiles.json');
+    let reg = null; for (let i = 0; i < 50 && !(reg && reg.browsers && reg.browsers[id]); i++) { try { reg = JSON.parse(fs.readFileSync(regFile, 'utf8')); } catch { reg = null; } if (!(reg && reg.browsers && reg.browsers[id])) await sleep(40); }
+    if (!reg || !reg.browsers || !reg.browsers[id] || !Number.isInteger(r1.pid) || !PI.aliveIdentity({ pid: r1.pid, starttime: r1.starttime })) return { formed: false, why: 'the first start left no record on disk naming a live daemon' };
+    // the keeper that wrote it may still flush after its shutdown (its writer is off the thread): the edit is written until it reads back as written twice, 200 ms apart
+    const planted = (r) => !!(r && r.browsers && r.browsers[id] && r.browsers[id].state === 'stopped' && (!dropStart || r.browsers[id].starttime == null));
+    for (let i = 0, steady = 0; i < 16 && steady < 2; i++) {
+      let cur = null; try { cur = JSON.parse(fs.readFileSync(regFile, 'utf8')); } catch { cur = null; }
+      if (i > 0 && planted(cur)) steady++;
+      else {
+        steady = 0; const base = cur && cur.browsers && cur.browsers[id] ? cur : reg;
+        Object.assign(base.browsers[id], { state: 'stopped', endedAt: Date.now(), lastError: 'a boot that could not adopt it' }); if (dropStart) base.browsers[id].starttime = null;
+        fs.writeFileSync(regFile, JSON.stringify(base));
+      }
+      await sleep(200);
+    }
+    let onDisk = null; try { onDisk = JSON.parse(fs.readFileSync(regFile, 'utf8')); } catch { onDisk = null; }
+    if (!planted(onDisk)) return { formed: false, why: 'the stopped record (as a boot that could not adopt it leaves it) did not stay on the disk' };
+    const B2 = mk(Km); let err = null; try { await go(B2.k); } catch (x) { err = x; }
+    const r2 = { ...(B2.k.browserOf(id) || {}) };
+    const adoptedAtStart = B2.lines.some((l) => l.includes('ADOPTED (a daemon was already running under its pairs)'));   // the witness: the START's adoption ran
+    return { formed: true, r1, r2, err, kept: PI.aliveIdentity({ pid: r1.pid, starttime: r1.starttime }) === true, lines: B2.lines, adoptedAtStart };
+  };
+  try {
+    const [same, unk, unkOld] = await Promise.all([restartScene(K, 'same'), restartScene(K, 'unknown', { dropStart: true }), restartScene(KOLD, 'unknown-old', { dropStart: true })]);   // independent: each its own folder, key and session
+    if (!same.formed || !unk.formed || !unkOld.formed) console.log(`  ⊘ SKIP B-346d U2a's form: the restart scene did not form (${[same, unk, unkOld].map((x) => x.why || 'formed').join(' / ')})`);
+    else {
+      ok(!same.err && same.adoptedAtStart && same.kept && same.r2.pid === same.r1.pid && same.r2.state === 'ready' && !same.r2.notStartedByHub && !same.r2.adoptedUntold, `the hub's OWN daemon found at a start through a fresh keeper — pid and start from the disk equal the start read now — is ADOPTED, no mark (pid ${same.r1.pid} lives on)`, { r2: { pid: same.r2.pid, state: same.r2.state, mark: same.r2.notStartedByHub }, kept: same.kept });
+      ok(!unk.err && unk.adoptedAtStart && unk.kept && unk.r2.pid === unk.r1.pid && unk.r2.adoptedUntold === true && !unk.r2.notStartedByHub, 'a start time NOT written (unknown) ⇒ ADOPTED, marked «could not be told» and never «not the process the hub recorded»', { r2: { pid: unk.r2.pid, untold: unk.r2.adoptedUntold, mark: unk.r2.notStartedByHub }, kept: unk.kept });
+      ok(unkOld.r2.notStartedByHub === true && unkOld.kept, `RED CONTROL: a copy that reads an unknown start as «not the recorded process» says what it does not know (the daemon still adopted)`, { mark: unkOld.r2.notStartedByHub, kept: unkOld.kept });
+    }
+  } finally { for (const c of owned) { try { c.kill('SIGKILL'); } catch { } } }
 }
 
 report();

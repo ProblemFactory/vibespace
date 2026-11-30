@@ -62,7 +62,8 @@ function goneRecordLine(f = {}) {
   return `[browser] gone record ${String(f.profileId || '?')}${f.ns ? ` (${String(f.ns)})` : ''}: its daemon pid ${int(f.pid)} · started ${iso(f.startedAt)}`
     + ` · last seen alive ${seen} · found gone ${iso(f.foundGoneAt)} by ${String(f.seenBy || 'the tick')}`
     + ` · its Chrome: ${chromeWords(f.chrome)} · the hub's own signals: ${signalWords(f.signals, { heldSince: f.ledgerSince, max: f.ledgerMax })} · the hub unit's OOM kills: ${oomWords(f.oomStart, f.oomEnd)}`
-    + `${f.notStartedByHub ? " · this daemon: not started by the hub (the driver's own respawn inside an agent's command — not ours)" : ''}`
+    + `${f.notStartedByHub ? ' · this daemon: not the process the hub recorded (the driver\'s own restart or another program: not told)' : ''}`
+    + `${f.adoptedUntold ? ' · this daemon: adopted at a start; whether it is the process the hub recorded could not be told (a start time was not read)' : ''}`
     + ` · the last door of ours: ${doorWords(f.door)} · its exit status: not readable · its last words: not readable`;
 }
 

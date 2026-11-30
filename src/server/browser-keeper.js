@@ -2915,7 +2915,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     const seen = aliveRuns.get(rec.profileId); aliveRuns.delete(rec.profileId);
     const mine = seen && seen.run === since ? seen : null;
     const d0 = lastDoor.get(rec.profileId), door = d0 && d0.at >= since ? { ...d0 } : null; // a door from an earlier run is not this run's
-    const facts = { profileId: rec.profileId, ns: rec.ns || null, pid: rec.pid, startedAt: rec.startedAt || null, seenAliveAt: mine ? mine.at : null, foundGoneAt: at, seenBy, chrome, signals, door, notStartedByHub: rec.notStartedByHub === true,
+    const facts = { profileId: rec.profileId, ns: rec.ns || null, pid: rec.pid, startedAt: rec.startedAt || null, seenAliveAt: mine ? mine.at : null, foundGoneAt: at, seenBy, chrome, signals, door, notStartedByHub: rec.notStartedByHub === true, adoptedUntold: rec.adoptedUntold === true,
       ledgerSince: SL.HELD_SINCE, ledgerMax: SL.LEDGER_MAX, oomStart: mine && mine.oom ? { ...mine.oom } : null, oomEnd: oomSeen ? { ...oomSeen } : null };
     log.log?.(GR.goneRecordLine(facts));
     return facts;
@@ -4103,12 +4103,18 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
       let adopted = false;
       if (info && info.active && Number.isInteger(info.pid)) {
         adopted = true;
-        // B-346d U1: a daemon the hub launched is the one its previous record names (pid AND start time); any other is a daemon the
-        // hub did NOT start — the driver's own respawn inside an agent's command, a door that is not ours — said beside the record
+        // B-346d U2a's form (主开发 r6265 / r6266): the driver ENDS AND STARTS its own daemon in ordinary use (0.38.2's ensure_daemon: none
+        // answering, another version, other options; a command that finds it gone respawns it), so a number and start that are not the
+        // previous record's are no fact of another program: the daemon is ADOPTED as the release did — never closed, never refused — and
+        // the record, the door and the gone line carry the MARK only («not the process the hub recorded», whose not told); a start that
+        // cannot be read on either side (no record, a hub that reads none, a failed read) is «could not be told». The field keeps U1's
+        // name (notStartedByHub): records on disk carry it
         const st0 = await launchStart(info.pid);
-        const ours = !!(prev && prev.pid === info.pid && prev.starttime != null && String(prev.starttime) === String(st0));
-        if (!ours) rec.notStartedByHub = true;
-        noteDoor(profileId, ours ? "the start's adoption" : "the start's adoption of a daemon the hub did not start (the driver's own respawn, not ours)", info.pid);
+        const prevKnown = !!(prev && Number.isInteger(prev.pid) && prev.starttime != null && String(prev.starttime) !== '');
+        const nowKnown = st0 != null && String(st0) !== '';
+        if (!(prevKnown && nowKnown)) rec.adoptedUntold = true;
+        else if (prev.pid !== info.pid || String(prev.starttime) !== String(st0)) rec.notStartedByHub = true;
+        noteDoor(profileId, rec.notStartedByHub ? "the start's adoption of a daemon that is not the process the hub recorded (the driver's own restart or another program: not told)" : rec.adoptedUntold ? "the start's adoption (whether it is the process the hub recorded could not be told: a start time was not read)" : "the start's adoption", info.pid);
       }
       else {
         // r2 M1: a rung-C/D ephemeral launches on a DIRECTORY — its lock is judged first (the keeper's own orphan ended, a stranger's refused by name)
