@@ -13,6 +13,8 @@
 //   T3 «not there» right after the unread answer only arms the next try; not there TWICE ⇒ this run's value is the file's, 0600
 //      (RED: «not there» believed at once ⇒ written over a file that IS there)
 //   T4 torn bytes at the start ⇒ kept aside ONCE (the same bytes, 0600), then this run's value is the file's
+//   T4h (主开发 r6253) T4's token write HELD on the writer's thread (formed at will, never by load): the file is read once its write
+//      LANDED (the writer's fact), never at the end of a bounded wait whose answer is not read (RED: the release's wait reads early)
 //   T5 an EMPTY file ⇒ read once more before it is torn (a second rung), then as T4
 //   T6 «not there» at the start ⇒ minted and written before any session is handed it (a new instance, as the release)
 //   T7 a read again that HANGS ⇒ the press answers by the bound, a read that waits is said, the late answer lifts it
@@ -62,6 +64,12 @@ const O = require(path.join(repo, 'src/server/otel-ingest.js'));
 const HL = require(path.join(repo, 'src/server/held-lists.js'));
 const W = () => require(path.join(repo, 'src/store-writer.js')).storeWriter();
 const settled = async (files, ms = 3000) => { for (const end = Date.now() + ms; Date.now() < end;) { if (!files.some((f) => W().pending(f))) return true; await sleep(10); } return false; };
+// 主开发 r6253 — A FILE IS READ ONCE ITS WRITE LANDED, AS A FACT: the writer owes nothing for it (no change unwritten, nothing out).
+// The candidate of 2.369.426 read T4 red once: settled() gave up at 3 s, its answer unread, and the file was read 0.6 s before a
+// write that took 3.1 s on a loaded disk. The bound is generous and a wait that ends without the landing is said BY ITS OWN NAME.
+const LAND_MS = 30000;
+const landed = async (files, ms = LAND_MS) => { const t0 = Date.now(); for (const end = t0 + ms; Date.now() < end;) { if (!files.some((f) => W().pending(f))) return { ok: true, ms: Date.now() - t0 }; await sleep(10); } return { ok: !files.some((f) => W().pending(f)), ms: Date.now() - t0 }; };
+const landedOk = (l, what) => ok(!!(l && l.ok), `${what}: its write LANDED before the file was read (${l && l.ok ? `${l.ms} ms` : `NOT in ${LAND_MS / 1000} s: the file is not read as if it had`})`, l);
 
 const ROOT = scratch('otel-token-held'); fs.mkdirSync(ROOT, { recursive: true }); endScratchAtExit(ROOT);
 let seq = 0;
@@ -126,30 +134,66 @@ try {
     placed.delete(w.file); plans.set(w.file, ['enoent']);
     const first = await o.readTokenAgain(), afterFirst = bytes(w.file), heldAfterFirst = !!o.stats().tokenHeld;
     let second = null;
-    if (heldAfterFirst) { fs.unlinkSync(w.file); second = await o.readTokenAgain(); await settled([w.file]); }
-    else await settled([w.file]);
+    let land = null;
+    if (heldAfterFirst) { fs.unlinkSync(w.file); second = await o.readTokenAgain(); land = await landed([w.file]); }
+    else land = await landed([w.file]);
     plans.delete(w.file);
-    return { first, afterFirst: afterFirst === OLD, heldAfterFirst, second, file: bytes(w.file), v, mode: modeOf(w.file) };
+    return { first, afterFirst: afterFirst === OLD, heldAfterFirst, second, file: bytes(w.file), v, mode: modeOf(w.file), land };
   };
   const g3 = await run3(O, 't3');
+  landedOk(g3.land, 'T3 not there twice');
   ok(g3.first === false && g3.afterFirst && g3.heldAfterFirst && g3.second === true && g3.file === g3.v && g3.mode === '600',
     `a «not there» right after the unread answer only arms the next try (still held, the file untouched); not there TWICE ⇒ this run's value is the file's (0${g3.mode}, written through the store writer)`, { ...g3, file: g3.file === g3.v, v: undefined });
   const r3 = await run3(copyOf([["      if (a.state === 'missing' && !tMissingAt) { tMissingAt = Date.now(); return false; }", '']], 'missing-at-once'), 't3r');
+  landedOk(r3.land, 'RED T3\'s copy («not there» believed at once)');
   ok(r3.first === true && r3.file === r3.v && r3.file !== OLD, 'RED: «not there» believed at once ⇒ this run\'s value written over a file that IS there', { first: r3.first, over: r3.file !== OLD });
 
   console.log('— T4 torn bytes at the start');
   const TORN = '\u0000\u0001';
   const w4 = world('t4', TORN); const o4 = w4.make(); const v4 = valueOf(o4);
-  await until(() => !o4.stats().tokenHeld); await settled([w4.file]);
+  await until(() => !o4.stats().tokenHeld); const land4 = await landed([w4.file]);
+  landedOk(land4, 'T4 torn bytes kept aside');
   const copies4 = fs.readdirSync(path.dirname(w4.file)).filter((f) => f.startsWith('otel-token.corrupt-'));
   const kept4 = copies4.length === 1 && bytes(path.join(path.dirname(w4.file), copies4[0])) === TORN && modeOf(path.join(path.dirname(w4.file), copies4[0])) === '600';
   ok(kept4 && bytes(w4.file) === v4 && door(o4, v4) === 200, `torn bytes KEPT ASIDE once (${copies4.length} copy, the same bytes, 0600), then this run's value is the file's (let in: ${door(o4, v4)})`, { copies4, file: bytes(w4.file) === v4 });
+
+  console.log('— T4h the token\'s write HELD on the writer\'s thread (主开发 r6253: formed at will, never by load)');
+  // a writer whose thread holds THIS scene's token rename for HOLD_MS: the real worker over a placed fs. The module and this suite reach it
+  // through the store writer module's own storeWriter (read at each call), put back after. Without the hold the write lands about
+  // 0.5 s after its hand-off (its debounce), inside OLD_WAIT_MS; held, it lands past it.
+  const SWmod = require(path.join(repo, 'src/store-writer.js'));
+  const HOLD_MS = 1200, OLD_WAIT_MS = 1000;
+  const WRAP = path.join(ROOT, 'hold-worker.cjs');
+  fs.writeFileSync(WRAP, `'use strict';
+const { parentPort, workerData } = require('worker_threads');
+const FS = require('fs');
+const W = require(${JSON.stringify(path.join(repo, 'src/store-writer-worker.js'))});
+const S = workerData && workerData.sab ? new Int32Array(workerData.sab) : null;
+const wrap = Object.create(FS);
+wrap.renameSync = (a, b) => { if (/\\/t4h-\\d+\\/usage-history\\/otel-token$/.test(String(b))) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ${HOLD_MS}); return FS.renameSync(a, b); };
+W.serve(parentPort, S, wrap);
+`);
+  const hw = SWmod.create({ workerPath: WRAP }), realSW = SWmod.storeWriter;
+  SWmod.storeWriter = () => hw;
+  let h = null;
+  try {
+    const w = world('t4h', TORN); const o = w.make(); const v = valueOf(o);
+    await until(() => !o.stats().tokenHeld); const t0 = Date.now();
+    const oldWait = await settled([w.file], OLD_WAIT_MS);   // the release's form: a bounded wait whose answer is not read
+    const oldRead = bytes(w.file) === v;
+    const l = await landed([w.file]);
+    h = { oldWait, oldRead, landed: l.ok, afterMs: Date.now() - t0, file: bytes(w.file) === v };
+  } finally { SWmod.storeWriter = realSW; try { hw.stop(); } catch { } }
+  ok(h.afterMs >= HOLD_MS, `T4h THE SCENE FORMED: the token's write landed ${h.afterMs} ms after its hand-off, past its hold on the writer's thread (${HOLD_MS} ms); a scene that does not form is red by this name`, h);
+  ok(h.landed && h.file, `T4h the wait on the LANDING reads the file after its write: this run's value is the file's (${h.afterMs} ms)`, h);
+  ok(!h.oldWait && !h.oldRead, `RED: the release's wait (bounded at ${OLD_WAIT_MS} ms here, its answer not read) under the same hold reads the file BEFORE the landing (this run's value there: ${h.oldRead})`, h);
 
   console.log('— T5 an EMPTY file');
   const w5 = world('t5', ''); const o5 = w5.make();
   await until(() => /empty/.test(String((o5.stats().tokenHeld || {}).code)));
   const once = o5.stats().tokenHeld ? o5.stats().tokenHeld.code : null;
-  const lifted5 = await o5.readTokenAgain(); await settled([w5.file]);
+  const lifted5 = await o5.readTokenAgain(); const land5 = await landed([w5.file]);
+  landedOk(land5, 'T5 an empty file replaced');
   const copies5 = fs.readdirSync(path.dirname(w5.file)).filter((f) => f.startsWith('otel-token.corrupt-'));
   ok(once === 'empty, read once more' && lifted5 === true && copies5.length === 1 && bytes(w5.file) === valueOf(o5), `an empty file is read once more first («${once}»), then kept aside and replaced by this run's value`, { once, lifted5, copies5 });
 
