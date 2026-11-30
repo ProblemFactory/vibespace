@@ -670,6 +670,50 @@ ck('COST (the cure): the line, found or not found, names what the process really
     const red = await quiet(async () => lag(UAtrust));
     ck(`COST r6570 1.: a move whose row did not land (the link on ${now.link}) — NO line, found (${now.before}) or not (${now.before2}), said once (${lagLines}); a row of it landed: ${now.after}`, now.link === 'B' && now.before === 'no line' && now.before2 === 'no line' && lagLines === 1 && now.after === 'B' && !now.failed, now);
     ck(`COST RED: the writer that trusts the record past a failed write names ${red.before}, the member the process no longer bills`, red.before === 'A', red); }
+  // r6627: A CONVERSATION's OWN MOVE THAT DID NOT LAND is never answered by the pool default's later row — the conversation follows the
+  // default (no row of its own), its own move to B fails to land (its link is on B), then the default moves A → B → A and both rows land:
+  // the reply writes NO line; once a row of its own lands, the line is B. RED: the follow's comparison (a failure older than the row the
+  // record answers with is not lagging) names A, the default, where the process bills B
+  const OLD_LAG = "  const at = one ? Number(one.at) || 0 : 0;\n  for (const f of [st.failedFor(sessKey, pool), st.failedFor(null, pool)]) if (f && Number(f.at) > at && (!f.poolId || f.poolId === pool)) return f;\n  return null;\n}";   // stale-pins: kept (the red's own text: the follow's rule by time alone)
+  const NEW_LAG_AT = uaText.indexOf('  const mine = (f) => f && (!f.poolId || f.poolId === pool);'), NEW_LAG_END = uaText.indexOf('\n}', NEW_LAG_AT) + 2;
+  const UAlag0 = M.load('src/server/usage-attribution.js', anchored(uaText, uaText.slice(NEW_LAG_AT, NEW_LAG_END), OLD_LAG, 'the follow\'s comparison by time alone'), 'attribution-lag-by-time');
+  const failOnce = (w, fn) => { const st = w.am.slotTransitions, file0 = st.file, dir = path.join(w.dataDir, 'not-a-file-' + (++worlds)); fs.mkdirSync(dir, { recursive: true }); st.file = dir; try { fn(); } finally { st.file = file0; } };
+  { const ownFails = async (UAm) => { const H1 = SCENES.find((x) => x.key === 'H1'); const w = H1.W(AccountManager)(engX), sid = 'sess-diff-own-fail';
+      const s = conv(w, sid); await tick();
+      failOnce(w, () => w.am.ensureSessionPoolLink(w.P, sid, w.id.B, { why: 'auto-switch' })); await tick();   // its own move does not land
+      w.am.setPoolTarget(w.P, w.id.B); await tick(); w.am.setPoolTarget(w.P, w.id.A); await tick();          // the default's two moves land
+      const link = path.basename(fs.realpathSync(w.am.sessionPoolLinkPath(w.P, sid)));
+      const ans = w.am.slotTransitions.latestAt(sid, { poolId: w.P }) || {};
+      const found = lineOf(w, s, true, { UAm }), lost = lineOf(w, s, false, { UAm });
+      w.am.ensureSessionPoolLink(w.P, sid, w.id.B, { why: 'auto-switch' }); await tick();   // a row of its own lands
+      const after = lineOf(w, Object.assign(conv(w, sid), { _webuiId: sid }), true, { UAm });
+      return { link: w.name(link), record: `${w.name(ans.id)} (${ans.scope})`, found: nameC(w, found), lost: nameC(w, lost), after: nameC(w, after) }; };
+    const now = await quiet(async () => ownFails(M.load('src/server/usage-attribution.js', uaText, 'attribution-own-fail', { same: true })));
+    const red = await quiet(async () => ownFails(UAlag0));
+    ck(`COST r6627: its own move did not land (the link on ${now.link}), the default's later rows did (the record answers ${now.record}) — NO line, found (${now.found}) or not (${now.lost}); a row of its own landed: ${now.after}`, now.link === 'B' && now.record === 'A (default)' && now.found === 'no line' && now.lost === 'no line' && now.after === 'B', now);
+    ck(`COST RED: the follow's comparison names ${red.found} (the default) where the process bills B`, red.found === 'A', red); }
+  // r6627, the narrowing: A POOL DEFAULT's FAILED WRITE stands only against an answer taken from the default — a conversation that answers
+  // from its OWN landed row still gets its line. RED: the follow's wide check writes none
+  { const dfltFails = async (UAm) => { const H1 = SCENES.find((x) => x.key === 'H1'); const w = H1.W(AccountManager)(engX), sid = 'sess-diff-own-landed';
+      w.am.ensureSessionPoolLink(w.P, sid, w.id.B, { why: 'spawn' }); await tick();   // its own row lands (B)
+      failOnce(w, () => w.am.setPoolTarget(w.P, w.id.B)); await tick();             // the default's move does not land
+      const s = conv(w, sid); const found = lineOf(w, s, true, { UAm }), lost = lineOf(w, s, false, { UAm });
+      return { found: nameC(w, found), lost: nameC(w, lost), failed: !!w.am.slotTransitions.failedFor(null, w.P) }; };
+    const now = await quiet(async () => dfltFails(M.load('src/server/usage-attribution.js', uaText, 'attribution-dflt-fail', { same: true })));
+    const red = await quiet(async () => dfltFails(UAlag0));
+    ck(`COST r6627: a default's failed write leaves a conversation that answers from its own landed row its line (${now.found}, ${now.lost})`, now.failed && now.found === 'B' && now.lost === 'B', now);
+    ck(`COST RED: the follow's wide check writes none for it (${red.found}, ${red.lost})`, red.found === 'no line' && red.lost === 'no line', red); }
+  // r6627: A DEFAULT LINK NAMING A MEMBER THAT IS GONE, in a pool with no rows — NO line, never a gone name. RED: a fallback that reads the
+  // link's name without asking whether its member exists names the gone member
+  { const goneDefault = async (UAm) => { const w = world({})(engX), sid = 'sess-diff-gone-default', st = w.am.slotTransitions;
+      fs.writeFileSync(st.file, ''); st._cache = null;   // no row of the pool at all
+      w.am._state.accounts = w.am._state.accounts.filter((a) => a.id !== w.id.A);   // the default's member is gone; its link still names it
+      const s = conv(w, sid); return { found: nameC(w, lineOf(w, s, true, { UAm })), lost: nameC(w, lineOf(w, s, false, { UAm })), link: path.basename(fs.readlinkSync(w.am._poolLinkDir(w.am.get(w.P)))) === w.id.A }; };
+    const now = await quiet(async () => goneDefault(M.load('src/server/usage-attribution.js', uaText, 'attribution-gone-default', { same: true })));
+    const UAlinkName = M.load('src/server/usage-attribution.js', anchored(uaText, '    let d = null; try { d = accounts.poolCurrentFor(pool, sessKey) || null; } catch { d = null; }', "    let d = null; try { d = require('path').basename(require('fs').readlinkSync(accounts._poolLinkDir(accounts.get(pool)))) || null; } catch { d = null; }", 'a fallback that reads the link\'s name'), 'attribution-link-name');
+    const red = await quiet(async () => goneDefault(UAlinkName));
+    ck(`COST r6627: a default link naming a member that is gone, in a pool with no rows — NO line (${now.found}, ${now.lost})`, now.link && now.found === 'no line' && now.lost === 'no line', now);
+    ck(`COST RED: a fallback that reads the link's name names the gone member (${red.found})`, red.found === 'A' && red.lost === 'A', red); }
   // r6570 2.: A DEFAULT FOLLOWER IN A POOL WHOSE DEFAULT HAS NO ROW (a pool older than the record, never moved): the line names the default
   // member, as the release wrote it — never «no line», which the history reads as the machine's own login. RED: the cure before this follow
   { const follower = async (UAm) => { const w = world({})(engX), sid = 'sess-diff-old-pool'; const st = w.am.slotTransitions;

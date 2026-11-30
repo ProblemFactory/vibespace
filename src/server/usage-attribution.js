@@ -39,11 +39,17 @@ function oneAnswerFor(pool, sessKey) {
   return { write: true, id: one.id };
 }
 
-/** r6570 1.: the failed write (of this conversation's row, or of the pool default's) later than the row the record would answer with */
+/** r6570 1., r6627: THE RECORD LAGS a name whose write FAILED and has no landed row of that name since (failedFor keeps it until one lands).
+ *  A CONVERSATION's OWN failed write stands against EVERY reply of the record that is not a landed row of that same conversation — the pool
+ *  default's row, however late, never answers for a conversation whose own move did not land. A POOL DEFAULT's failed write stands ONLY
+ *  against an answer taken from the default (or none at all), never against a conversation that answers from its own landed row. */
 function laggingWrite(st, pool, sessKey, one) {
   if (!st || typeof st.failedFor !== 'function') return null;
-  const at = one ? Number(one.at) || 0 : 0;
-  for (const f of [st.failedFor(sessKey, pool), st.failedFor(null, pool)]) if (f && Number(f.at) > at && (!f.poolId || f.poolId === pool)) return f;
+  const mine = (f) => f && (!f.poolId || f.poolId === pool);
+  const own = st.failedFor(sessKey, pool);
+  if (mine(own) && (!one || one.scope !== 'session' || Number(own.at) > (Number(one.at) || 0))) return own;
+  const dflt = st.failedFor(null, pool);
+  if (mine(dflt) && (!one || one.scope === 'default') && Number(dflt.at) > (one ? Number(one.at) || 0 : 0)) return dflt;
   return null;
 }
 const _lagSaid = new Set();
@@ -53,7 +59,7 @@ function lagSaid(pool, sessKey, f) {
   if (_lagSaid.size > 2000) _lagSaid.delete(_lagSaid.values().next().value);
   _lagSaid.add(k);
   const whose = f.sessionId ? `conversation ${String(f.sessionId).slice(0, 80)}` : 'the pool\'s default';
-  console.log(`[usage] a move's row for ${whose} (pool ${String(f.poolId || pool).slice(0, 80)}) did not land in the slot record (${f.code}) — no attribution line is written from the record for it until a row of it lands (the line in force stays)`);
+  console.log(`[usage] a move's row for ${whose} (pool ${String(f.poolId || pool).slice(0, 80)}) did not land in the slot record (${f.code}) — no attribution line is written from the record for it until a row of it lands (the line in force stays). This is kept in memory only: after a restart the record answers its last landed row until a row of that name lands again`);   // r6627: true words of the restart
 }
 
 /** 主开发 r6511: THE WRITER's ORDER IS THE ONE REPLY's OWN ORDER — THE PROCESS's HOLD FIRST, then the record (oneAnswerFor), else no
