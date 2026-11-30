@@ -25,8 +25,13 @@
 //      the terminal window is told the same words as the chat window (its own line, in the person's language).
 //   §7 (r6587 (4)) THE EXCLUSIONS, each with its red: an ssh session (`host`) and a daemon pipe session (`agentdPipe`) never ask this
 //      machine's rungs; an attach ended BY A SIGNAL is not the attach program's own exit — never asked. REDS: a copy without each clause.
-//   §8 (r6587 (2)) A RE-ATTACH THAT COULD NOT START (its socket file gone at the timer) is a FAILED attach of the run, never «gone»:
-//      after its tries the run stops BY NAME and the «reconnecting» mark ends; never a mark that stands for good.
+//   §8 (r6587 (2) / r6660) A RE-ATTACH THAT COULD NOT START is a FAILED attach of the run, never «gone» — its three ways, each counted
+//      ONCE through the one next step, each with its red (a step that does not count — (a) the release's silent return, (b) and (c)
+//      a catch that swallows: the mark stands for good): (a) the socket file
+//      gone at the timer; (b) the local road's spawn THROWS (a placed fault at the attach's start, agentEnv); (c) the device road's OWN
+//      local fallback fails to start (the device refuses the open, its fallback's start throws — attachToDtach's onNotStarted). Each
+//      run is WALKED for real from its first try to its stop by name (the ladder's own 1–5 s steps run ×50 for the leg, restored
+//      after — the clock-scale fixture's way), never reaching «gone»: no rung is asked for a start that never began.
 import './scratch.mjs';   // FIRST (B-ba47): a temp home of its own before any of this suite's code
 import fs from 'node:fs';
 import path from 'node:path';
@@ -66,6 +71,15 @@ const SSX = read(SSF);
 const noHost = require(MUT.write(SSF, editAnchor(SSX, '!!session.socketPath && !session.host && !session._dialDeviceId', '!!session.socketPath && !session._dialDeviceId', SSF), 'no-host'));
 const noPipe = require(MUT.write(SSF, editAnchor(SSX, ' && !session._dialDeviceId && !session.agentdPipe;', ' && !session._dialDeviceId;', SSF), 'no-pipe'));
 const noSignal = require(MUT.write(SSF, editAnchor(SSX, ' && c !== -1 && !(ev && ev.signal) ? c : null;', ' && c !== -1 ? c : null;', SSF), 'no-signal'));
+const noCountTimer = require(MUT.write(SSF, editAnchor(SSX, '{ try { attachToDtach(id, session.socketPath, session, { repaint: true, onNotStarted: notStarted }); began = true; } catch { } }', '{ try { attachToDtach(id, session.socketPath, session, { repaint: true, onNotStarted: notStarted }); began = true; } catch { began = true; } }', SSF), 'catch-not-counted'));
+const noCountGone = require(MUT.write(SSF, editAnchor(SSX, '        if (!began) notStarted();\n', '        if (!began) return;   // the release\'s silent return\n', SSF), 'gone-not-counted'));
+const noCountFallback = require(MUT.write(SSF, editAnchor(SSX, "try { localAttach(); } catch (e2) { if (typeof onNotStarted !== 'function') throw e2; console.warn(`[device] ${id}: the local pty fallback could not start (${e2.message})`); onNotStarted(e2); }", 'try { localAttach(); } catch (e2) { }', SSF), 'fallback-not-counted'));
+/** the ladder's OWN steps (1–5 s, whole seconds) ×50 for a leg — the clock-scale fixture's way, in process; restored after */
+const ladderClock = async (fn) => {
+  const real = globalThis.setTimeout;
+  globalThis.setTimeout = (f, ms, ...a) => real(f, Number.isInteger(ms) && ms >= 1000 && ms <= 5000 && ms % 1000 === 0 ? ms / 50 : ms, ...a);
+  try { return await fn(); } finally { globalThis.setTimeout = real; }
+};
 const PD = require(path.join(REPO, 'src/pty-duck.js'));
 /** an attach-shaped duck the leg drives itself (no device, no process): its own bytes, then its own end */
 const duckOf = () => { const data = PD.ptyListeners(), exits = PD.ptyListeners(); return { pid: 7777, onData: (cb) => data.on(cb), onExit: (cb) => exits.on(cb), write() { }, resize() { }, kill() { }, say: (x) => data.emit(x), end: (e) => exits.emit(e) }; };
@@ -87,7 +101,8 @@ async function deviceOf(script) {
       if (m.op !== 'open-session') return;
       dev.opens++;
       const how = dev.script.length > 1 ? dev.script.shift() : dev.script[0];
-      D.control({ op: 'session-open', chan: m.chan, pid: 4600 + dev.opens });
+      if (how !== 'error') D.control({ op: 'session-open', chan: m.chan, pid: 4600 + dev.opens });
+      if (how === 'error') { D.control({ op: 'session-error', chan: m.chan, error: 'the device refused the open' }); return; }
       if (how === 'refuse') { D.data(m.chan, Buffer.from(REFUSAL)); D.control({ op: 'session-exit', chan: m.chan, code: 1 }); }
       else if (how === 'link') { D.control({ op: 'session-exit', chan: m.chan, code: -1 }); }
       else D.data(m.chan, Buffer.from(PREAMBLE + 'hello from a live session\r\n'));
@@ -101,6 +116,7 @@ async function deviceOf(script) {
 /** One world: an engine of `mod` (the real module or the copy), the stood-in parts, a session on the device road. */
 async function world(mod, { script, verdict = false, seed = null, session: extra = {} }) {
   const D = await deviceOf(script);
+  const ctl = { useDevice: true, failStart: false, failedStarts: 0 };   // §8: the road the timer's re-attach takes, and a placed fault at its start
   const frames = [], sessions = new Map(), events = [], judged = [], kept = [];
   OPS.provide({
     socketOwnedNow: async (sp) => { judged.push(sp); events.push('judge'); return typeof verdict === 'function' ? verdict(judged.length) : verdict; },
@@ -111,8 +127,8 @@ async function world(mod, { script, verdict = false, seed = null, session: extra
     CLAUDE_STREAM_TYPES: new Set(), _seenStreamTypes: new Set(), activeSessions: sessions, engine: {}, checkClaudeGoalStatus: () => { },
     broadcastToSession: (s, id, m) => { frames.push({ id, ...m }); if (m && m.type === 'exited') events.push('exited'); }, broadcastActiveSessions: () => { events.push('list'); },
     noteModelSeen: () => { }, noteHarnessModels: () => { }, recordUsageAttribution: () => { },
-    daemonPtyShim: dial.daemonPtyShim, agentEnv: () => process.env, sbSeenFirst: () => { },
-    getDeviceMgr: () => D.dm, getHosts: () => null, getUsageHistory: () => null, getTelemetry: () => null, getNoConvoRef: () => null,
+    daemonPtyShim: dial.daemonPtyShim, agentEnv: () => { if (ctl.failStart) { ctl.failedStarts++; throw new Error('a placed fault: the attach could not start'); } return process.env; }, sbSeenFirst: () => { },
+    getDeviceMgr: () => (ctl.useDevice ? D.dm : null), getHosts: () => null, getUsageHistory: () => null, getTelemetry: () => null, getNoConvoRef: () => null,
     getDeliver: () => ({ noteProcessGone: (cid) => events.push('handback:' + cid) }), getPages: () => null, getPermissionRules: () => null,
     getExitProxy: () => ({ onSessionEnd: (s, id) => events.push('exitpairs:' + id) }),
   });
@@ -124,7 +140,7 @@ async function world(mod, { script, verdict = false, seed = null, session: extra
   const adapterRegistry = { get: () => ({ formatChatInput: (t) => ({ stdinPayload: JSON.stringify({ type: 'user', text: t }), userMsg: null }) }) };
   const send = UI.createUserInputSender({ activeSessions: sessions, adapterRegistry, BUFFERS_DIR: path.join(ROOT, 'buffers'), broadcastToSession() { }, feedLive() { }, autoResume: null,
     reattachLocalPty: () => { }, ptyQuietSince: eng.ptyQuietSince, writeSessionInput: eng.writeSessionInput, log() { } }).send;
-  const W = { D, eng, id, sock, session, sessions, frames, events, judged, kept, send };
+  const W = { D, ctl, eng, id, sock, session, sessions, frames, events, judged, kept, send };
   W.attach = () => eng.attachToDtach(id, sock, session);
   W.exited = () => frames.filter((f) => f.id === id && f.type === 'exited');
   W.end = () => { sessions.delete(id); D.end(); };
@@ -258,18 +274,31 @@ for (const [label, extra, endEv, redMod, redLabel] of [
   }
 }
 
-console.log('§8 (r6587 (2)) A RE-ATTACH THAT COULD NOT START is a failed attach of the run — after its tries the run stops BY NAME, the «reconnecting» mark ends');
-{
-  const W = await world(realSS, { script: ['refuse'], verdict: true, seed: () => ({ _reattachAttempts: 0, _ladder: { gone: 0 } }) });
-  W.attach();
-  await settled(W, () => W.judged.length > 0 && !W.session.pty);   // refused, owned: the ladder's own re-attach is due in 1 s (tries 1)
-  fs.rmSync(W.sock, { force: true });   // the socket file is GONE when the timer fires: the re-attach cannot start
-  W.session._reattachAttempts = 5;      // SEEDED: as if four more tries had failed meanwhile (each the same step) — this failed start is the sixth
-  const stopped = await until(() => W.session._ladder && W.session._ladder.stopped, 4000);
-  const r = W.send(W.id, 'anyone');
-  ok(`a re-attach whose socket file was gone at the timer is a FAILED attach (tries ${W.session._reattachAttempts}): the run STOPS by name («${W.session._ladder && W.session._ladder.stopped}»), never «gone» (${W.exited().length} exited), and a send says why — not «reconnecting» for good`,
-    stopped && W.session._reattachAttempts === 6 && W.exited().length === 0 && /could not start/.test(W.session._ladder.stopped) && r.ok === false && r.code === 'attach_failed' && /re-attach could not start/.test(r.error || ''), { ladder: W.session._ladder, r });
-  W.end();
+console.log('§8 (r6587 (2) / r6660) A RE-ATTACH THAT COULD NOT START — its three ways, each counted once, each run walked for real to its stop by name');
+for (const [way, setup, redMod] of [
+  ['(a) its socket file GONE when the timer fires', (W) => { W.ctl.useDevice = false; fs.rmSync(W.sock, { force: true }); }, noCountGone],
+  ['(b) the local road\'s spawn THROWS (a placed fault at the attach\'s start)', (W) => { W.ctl.useDevice = false; W.ctl.failStart = true; }, noCountTimer],
+  ['(c) the device road\'s OWN local fallback fails to start (the device refuses the open, the fallback throws)', (W) => { W.ctl.useDevice = true; W.ctl.failStart = true; }, noCountFallback],
+]) {
+  for (const [mod, want] of [[realSS, true], [redMod, false]]) {
+    const W = await world(mod, { script: ['error'], verdict: true });
+    await ladderClock(async () => {
+      const d = duckOf();
+      W.eng.setupSessionPty(W.session, W.id, d);
+      d.say(REFUSAL); d.end({ exitCode: 1 });   // the run's FIRST try: an attach refused (its master owned: never gone)
+      await settled(W, () => W.judged.length === 1 && W.session._reattachAttempts === 1);
+      setup(W);
+      if (want) await until(() => !!(W.session._ladder && W.session._ladder.stopped), 3000);
+      else await sleep(400);   // the cure's whole walk takes ~300 ms on this clock: an absence (the red's stuck mark) is read after it
+    });
+    const L = W.session._ladder, r = W.send(W.id, 'anyone there');
+    const starts = W.ctl.failStart ? W.ctl.failedStarts : null;
+    if (want) ok(`${way}: each failed start is ONE failed attach of the run (${starts === null ? 'its socket file absent at every step' : starts + ' starts thrown'}; tries ${W.session._reattachAttempts}), the run walked to its STOP by name («${L && L.stopped}»), NEVER «gone» (no rung asked for a start that never began: ${W.judged.length} asked, ${W.exited().length} exited), and a send says why`,
+      !!L && /could not start/.test(L.stopped || '') && W.session._reattachAttempts === 6 && (starts === null || starts === 5) && W.judged.length === 1 && W.exited().length === 0 && W.kept.length === 0 && r.code === 'attach_failed', { tries: W.session._reattachAttempts, starts, ladder: L, r });
+    else ok(`RED CONTROL (${mod === noCountGone ? 'the release\'s silent return at a missing socket file' : mod === noCountTimer ? 'the timer\'s catch that does not count' : 'the device fallback\'s catch that does not count'}) — ${way}: the failed start is NOT counted (tries ${W.session._reattachAttempts}) and the mark STANDS for good: no stop, a send is answered «${r.code}»`,
+      !!L && !L.stopped && W.session._reattachAttempts === 1 && r.code === 'reconnecting', { tries: W.session._reattachAttempts, ladder: L, r });
+    W.end();
+  }
 }
 
 OPS.provide({ socketOwnedNow: undefined, keepGoneStopped: undefined });
