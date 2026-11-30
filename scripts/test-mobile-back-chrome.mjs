@@ -469,7 +469,11 @@ try {
     await boot(); await touch382(); await evalJs('app.openFileExplorer(); true'); await sleep(900);
     const disc = await discardAndShow(DIMS); console.log(`    discarded: ${disc.discarded}, shown again and loaded: ${disc.loaded}`);
     if (disc.loaded) {
-      await settle();
+      // 主开发 r6376 (the release's hosted run 46376211779, G1 red on a first try: ONE Alt+Left moved three entries, 33 → 30, onto the
+      // page before VibeSpace): the person touches the RESTORED page as on every other road — an untouched document's sentinel is
+      // pushed without an activation, and Chrome's back-button intervention may then skip the page's own entries (the back key's
+      // own activation races the browser's back). The touch is a FACT the leg reads before its back: the page's sticky activation
+      await settle(); await touch382(); const touched = await evalJs('!!(navigator.userActivation && navigator.userActivation.hasBeenActive)');
       const dBoot = (await diary()).filter((r) => r.k === 'boot').at(-1);
       await evalJs('if (app.sidebar.isOpen) app.sidebar.toggle(false); app.openFileExplorer(); true'); await sleep(900);
       const i0 = (await incidents()).length;
@@ -480,7 +484,7 @@ try {
       await sleep(1500);
       const dRows = await diary();
       const said = (await evalJs(`JSON.parse(localStorage.getItem('vibespace.toastHistory') || '[]').map((x) => x.m)`)).filter((m) => /back press reloaded the page/.test(m)).length; // the toast history: the capture's toast may be gone from the screen already
-      R.discard = { disc, setting, boot: dBoot, back: db, after: dAfter, cost: dRows.filter((r) => r.k === 'cost').length, incidents: (await incidents()).length - i0, said };
+      R.discard = { disc, touched, setting, boot: dBoot, back: db, after: dAfter, cost: dRows.filter((r) => r.k === 'cost').length, incidents: (await incidents()).length - i0, said };
     } else R.discard = { disc, back: {}, after: {} };
     console.log(`  · ${tag}: the renderer-kill road`);
     await boot(); await touch382(); await evalJs('app.openFileExplorer(); true'); await sleep(900);
@@ -519,6 +523,9 @@ try {
   const keptDoc = !!RED && /\bdiscarded\b/.test(RED.discard.disc.row || '') && !/\bunloaded\b/.test(RED.discard.disc.row || '') && /\bloaded\b/.test(RED.discard.disc.row || '');
   if (RED) console.log(`  · G1 RED's discard on this Chrome: ${keptDoc ? 'it KEEPS the document (row «loaded» — Chrome 156+): the pre-fix back has no dead entry to load' : 'it UNLOADS the document (row «unloaded»): the pre-fix back loads the dead entry'}`);
   check('G1 RED (the pre-fix wiring): a discarded tab shown again — where Chrome\'s discard unloads the document, its FIRST back (a window on show) LOADS the page (the owner\'s splash) and the diary\'s cost row + ONE automatic incident in the back\'s own words say so; where it keeps the document, the back stays same-document, no cost row, no incident', !!RED && RED.discard.disc.discarded && RED.discard.disc.loaded && (keptDoc ? !RED.discard.back.loaded && RED.discard.back.onApp && RED.discard.cost === 0 && RED.discard.incidents === 0 : RED.discard.back.loaded && RED.discard.cost >= 1 && RED.discard.incidents === 1 && RED.discard.said >= 1), RED?.discard);
+  // r6376: the scene's premise — the restored page holds the person's activation before its first back — read on each wiring; one
+  // that does not hold it is the suite's own red by name, never a verdict on the wiring
+  for (const [tag, X] of [['RED', RED], ['GREEN', GREEN]]) if (X && X.discard.disc.loaded && X.discard.touched !== true) check(`G1 SCENE NOT FORMED (${tag}): the restored page was touched but holds no activation (navigator.userActivation.hasBeenActive is not true) — its first back would race Chrome's back-button intervention`, false, X.discard);
   check('G1 the shipped wiring: the discarded tab\'s boot REBUILDS (diary: back_forward, rebuild, disc 1) and its first back closes the window — same document, back on the sentinel, no incident', GREEN.discard.disc.discarded && GREEN.discard.disc.loaded && GREEN.discard.boot?.type === 'back_forward' && GREEN.discard.boot?.step === 'rebuild' && GREEN.discard.boot?.disc === 1 && !GREEN.discard.back.loaded && GREEN.discard.back.onApp && GREEN.discard.after.st?.vs === 1 && GREEN.discard.after.sb && GREEN.discard.incidents === 0, GREEN.discard);
   check('G2 RED: a renderer killed + reloaded (diary: reload, push, state null) — the 「再返回一次退出」 exit LOADS the older VibeSpace entry', !!RED && RED.crash.boot?.type === 'reload' && RED.crash.boot?.st === 'null' && RED.crash.armed && RED.crash.exit.loaded && RED.crash.exit.onApp, RED?.crash);
   check('G2 the shipped wiring: the window back stays same-document; the exit lands on the page before VibeSpace — no VibeSpace load', GREEN.crash.boot?.st === 'null' && !GREEN.crash.window.loaded && GREEN.crash.window.onApp && GREEN.crash.armed && !GREEN.crash.exit.onApp && GREEN.crash.exit.url.startsWith('data:'), GREEN.crash);
