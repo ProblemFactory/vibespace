@@ -46,7 +46,7 @@ exec \${SSH_LOGIN:-/bin/sh} -c "$1"`);
 // TAR_C_MODE: an ARCHIVE whose members carry that mode change (GNU tar --mode) — a copy read by a more privileged user, its folders
 // unreadable to their owner on the destination
 // TAR_C_FAKE: head's own words never pass (a head that ignores SIGPIPE says its own English broken pipe): the stand-in's line is the only one
-stub('tar', `if [ -n "\${TAR_C_FAKE-}" ]; then case " $* " in *" -cf "*) if [ "$TAR_C_FAKE" = own ]; then printf '%s\\n' 'tar: ./tree/secret.txt: Cannot open: Permission denied' >&2; fi; [ -z "\${TAR_C_SAID-}" ] || : > "$TAR_C_SAID"; if ! head -c 4000000 /dev/zero 2>/dev/null; then if [ "$TAR_C_FAKE" = fr ]; then printf '%s\\n' 'tar: - : écriture impossible: Tube cassé' >&2; else printf '%s\\n' 'tar: -: Cannot write: Broken pipe' >&2; fi; exit 2; fi; exit 0 ;; esac; fi; if [ -n "\${TAR_C_EXIT-}" ]; then case " $* " in *" -cf "*) ${real('tar')} "$@"; exit "$TAR_C_EXIT" ;; esac; fi; if [ -n "\${TAR_C_MODE-}" ]; then case " $* " in *" -cf "*) exec ${real('tar')} --mode="$TAR_C_MODE" "$@" ;; esac; fi; if [ -n "\${TAR_HOLD-}" ]; then case " $* " in *" -xf "*) ${real('tar')} "$@" || exit $?; : > "$TAR_HOLD.held"; i=0; while [ ! -e "$TAR_HOLD.go" ] && [ "$i" -lt 400 ]; do sleep 0.05; i=$((i+1)); done; exit 0 ;; esac; fi; exec ${real('tar')} "$@"`);
+stub('tar', `if [ -n "\${TAR_C_FAKE-}" ]; then case " $* " in *" -cf "*) if [ "$TAR_C_FAKE" = own ]; then printf '%s\\n' 'tar: ./tree/secret.txt: Cannot open: Permission denied' >&2; fi; [ -z "\${TAR_C_SAID-}" ] || : > "$TAR_C_SAID"; if ! head -c 4000000 /dev/zero 2>/dev/null; then if [ "$TAR_C_FAKE" = fr ]; then printf '%s\\n' 'tar: - : écriture impossible: Tube cassé' >&2; else printf '%s\\n' 'tar: -: Cannot write: Broken pipe' >&2; fi; exit 2; fi; exit 0 ;; esac; fi; if [ -n "\${TAR_C_DONE-}" ]; then case " $* " in *" -cf "*) ${real('tar')} "$@"; r=$?; : > "$TAR_C_DONE"; exit "$r" ;; esac; fi; if [ -n "\${TAR_C_EXIT-}" ]; then case " $* " in *" -cf "*) ${real('tar')} "$@"; exit "$TAR_C_EXIT" ;; esac; fi; if [ -n "\${TAR_C_MODE-}" ]; then case " $* " in *" -cf "*) exec ${real('tar')} --mode="$TAR_C_MODE" "$@" ;; esac; fi; if [ -n "\${TAR_HOLD-}" ]; then case " $* " in *" -xf "*) ${real('tar')} "$@" || exit $?; : > "$TAR_HOLD.held"; i=0; while [ ! -e "$TAR_HOLD.go" ] && [ "$i" -lt 400 ]; do sleep 0.05; i=$((i+1)); done; exit 0 ;; esac; fi; exec ${real('tar')} "$@"`);
 // r6399: TAR_C_EXIT=<n> (the tar stub above) — an ARCHIVE written whole, then its tar ends <n> (as GNU tar's «file changed as we read it»
 // ends 1): the source ends badly AFTER a whole archive. CAT_HOLD=<mark> — a FILE's read (its cat) holds until <mark> (counted 50 ms
 // turns, a ceiling never the judge): the Cancel leg's copy is in flight when the Cancel comes. CAT_SAID=<mark> (the cat stub) + SSH_AFTER=<mark> (the
@@ -54,12 +54,16 @@ stub('tar', `if [ -n "\${TAR_C_FAKE-}" ]; then case " $* " in *" -cf "*) if [ "$
 // already on their way. SSH_LINGER=1 (the ssh stub): when the command ends the channel's input closes and the client lingers 0.5 s before it
 // exits — the hub's next write meets the closed pipe (EPIPE) while the child still lives (Node destroys a child's stdin at its exit, which
 // cancels a pending write with no EPIPE: without the linger the RED's EPIPE came only by timing)
+// law (B) (r6341): FAKE_IDS="<host>=<id> …" — each stand-in machine's own identity (a host not named, or FAKE_IDS=none: it cannot say; no
+// boot id either); STAT_SAME=1 — every device:inode the probe asks is 7:7 (two different folders with equal numbers); SSH_AFTER + TAR_C_DONE
+// (the ssh and tar stubs above): the source's archive read whole before the other machine's merge starts (the REDs' order, never a race)
 // r6846: CAT_FAIL=1 — a file's read (its cat, given a file) that fails after its first 3 bytes, in its own words: its partial MADE, then the copy failed
-stub('cat', `if [ -n "\${CAT_SAID-}" ]; then : > "$CAT_SAID"; fi; if [ -n "\${CAT_HOLD-}" ]; then i=0; while [ ! -e "$CAT_HOLD" ] && [ "$i" -lt 400 ]; do sleep 0.05; i=$((i+1)); done; fi; if [ -n "\${CAT_FAIL-}" ] && [ $# -gt 0 ]; then ${real('head')} -c 3 "$1"; echo 'cat: made up: Input/output error' >&2; exit 1; fi; exec ${real('cat')} "$@"`);
+stub('cat', `if [ -n "\${CAT_SAID-}" ]; then : > "$CAT_SAID"; fi; if [ -n "\${CAT_HOLD-}" ]; then i=0; while [ ! -e "$CAT_HOLD" ] && [ "$i" -lt 400 ]; do sleep 0.05; i=$((i+1)); done; fi; if [ -n "\${FAKE_IDS-}" ]; then case "$1" in /etc/machine-id) for kv in $FAKE_IDS; do case "$kv" in "$VS_HOST="*) printf '%s\\n' "\${kv#*=}"; exit 0 ;; esac; done; exit 1 ;; /proc/sys/kernel/random/boot_id) exit 1 ;; esac; fi; if [ -n "\${CAT_FAIL-}" ] && [ $# -gt 0 ]; then ${real('head')} -c 3 "$1"; echo 'cat: made up: Input/output error' >&2; exit 1; fi; exec ${real('cat')} "$@"`);
 // r6805: FIND_ORDER — a find whose listing order is PLACED (parent | child: a record before its folder's children, or after), for the
 // `find … -type f -name P -exec CMD {} +` form only; any other find is the machine's own. find walks a folder in its own listing order —
 // on ext4 a hash order fixed per file system — so an order a leg leans on is formed here, never left to the disk of the day
 stub('find', `if [ -n "\${FIND_ORDER-}" ] && [ "$2" = -type ] && [ "$6" = -exec ]; then d=$1; pat=$5; shift 6; first=1; for a; do if [ -n "$first" ]; then set --; first=; fi; [ "$a" = '{}' ] && break; set -- "$@" "$a"; done; if [ "$FIND_ORDER" = parent ]; then o=-n; else o=-rn; fi; ${real('find')} "$d" -type f -name "$pat" | awk -F/ '{ print NF "\\t" $0 }' | sort -s $o -k1,1 | cut -f2- | tr '\\n' '\\0' | xargs -0 "$@"; exit 0; fi; exec ${real('find')} "$@"`);
+stub('stat', `if [ -n "\${STAT_SAME-}" ]; then case " $* " in *" -c %d:%i "*) echo 7:7; exit 0 ;; esac; fi; exec ${real('stat')} "$@"`);
 const ZSH = real('zsh'), GNU_TAR = /GNU tar/.test(cp.spawnSync(real('tar') || 'tar', ['--version'], { encoding: 'utf8' }).stdout || '');
 const ROOTED = typeof process.getuid === 'function' && process.getuid() === 0;   // root writes any folder: the permission legs have no meaning there
 let seq = 0;
@@ -83,7 +87,7 @@ const PROBE = /^(?:sh -c 'if \[ -e |\[ -e )/;   // the probe's own text (standsA
 const transfer = async (cht, s, { src, dest, overwrite = true, move = false, local = false, hosts = null, op = null, penv = {}, W = W_LIVE, P = null }) => {
   const run = (h, cmd) => (s.e.PROBE_FAIL && PROBE.test(cmd) ? Promise.reject(new Error('ssh: connect to host made-up-host port 22: Connection refused'))
     : s.e.PROBE_HOLD && PROBE.test(cmd) && !fs.existsSync(s.e.PROBE_HOLD + '.go') ? (async () => { fs.writeFileSync(s.e.PROBE_HOLD + '.held', ''); let i = 0; while (!fs.existsSync(s.e.PROBE_HOLD + '.go') && i < 1200) { await turn(); i++; } return run(h, cmd); })()   // r6470 (1): the check held (a ceiling, never the judge)
-    : new Promise((resolve, reject) => cp.execFile('sh', ['-c', cmd], { env: s.e, encoding: 'utf8' }, (e, out) => (e ? reject(e) : resolve(out)))));
+    : new Promise((resolve, reject) => cp.execFile('sh', ['-c', cmd], { env: { ...s.e, VS_HOST: h || '' }, encoding: 'utf8' }, (e, out) => (e ? reject(e) : resolve(out)))));
   // the stand-in machine's info: `~` is that machine's home, as its own shell reads it
   const inst = { info: async (h, p) => ({ isDirectory: fs.statSync(String(p).replace(/^~(?=\/|$)/, s.e.HOME)).isDirectory() }), _run: run, _spawn: (h, cmd) => { const c = cp.spawn('sh', ['-c', cmd], { env: s.e }); (s.kids = s.kids || []).push(c); return c; },
     _win: async () => null, standsAt: RFS.prototype.standsAt,   // the machine's own answer — the real probe over the stand-in
@@ -767,6 +771,53 @@ try {
     ok(fr.code === 400 && REFUSAL.test(fr.error) && own.code === 400 && /^source read failed: tar: \.\/tree\/secret\.txt: Cannot open: Permission denied · a file stands at \S*\/site: a folder is not copied over it$/.test(own.error)
       && /^source read failed: .*Tube cassé/.test(rfr.error) && REFUSAL.test(rown.error),
       `the cut in French: «${fr.error}» (the refusal alone); its own failure: «${own.error}»; RED (the cure's English list, in a copy): «${rfr.error}» — the French broken pipe said as the source's failure; «${rown.error}» — its own failure unsaid`, { fr, own, rfr, rown });
+  }
+  // law (B) (主开发 r6341): A MOVE NEVER REMOVES A SOURCE ITS OWN DESTINATION STANDS IN — the stand-in's two machines are this one under two
+  // names; FAKE_IDS gives each its own identity (one folder seen from two machines: shared storage)
+  let oc = 0; const ordered = (env = {}) => { const m = path.join(ROOT, `c-done-${++oc}`); return sceneOf({ ...env, SSH_AFTER: m, TAR_C_DONE: m }); };
+  const intoWords = (r, verb) => !!r.body && r.code === 400 && r.body.code === 'into_itself' && new RegExp(`is the folder being ${verb}, or stands inside it: nothing was ${verb}$`).test(r.body.error || '');
+  const whole = (src) => read(path.join(src, 'x.txt')) === 'new x\n' && read(path.join(src, 'sub/y.txt')) === 'new y\n' && !stages(src).length;
+  const kept = (r) => !/[0-9a-f]{64}|\bID\b/.test(JSON.stringify(r.body));   // no identity, no digest, in the answer
+  console.log('㊳ law (B): ONE MACHINE UNDER TWO NAMES — a move with Replace onto itself, or onto a folder inside itself, refused by name before any byte (each identity salted, compared in memory; the source among the destination\'s folders); a copy the same; THIS machine to itself under a name');
+  {
+    const NO_B = anchored(FILES, /  \/\/ law \(B\): [^\n]*\n(?:  \/\/ [^\n]*\n)*  if \(move \|\| dir \|\| \(overwrite && stands\)\) \{ let no = null;[^\n]*\n/, '', 'law (B) asked before any byte');
+    const NO_ID = anchored(FILES, '  if ((a.id === b.id) && a.di[0] && b.di.includes(a.di[0])) return words;', '', 'the same machine (or neither can say), the source in the chain');
+    const a = sceneOf(), onto = await transfer(LIVE, a.s, { src: a.src, dest: a.src, move: true });
+    const b = sceneOf(), inner = path.join(b.src, 'inner'); tree(inner, { 'z.txt': 'inner z\n' }); const into = await transfer(LIVE, b.s, { src: b.src, dest: inner, move: true });
+    const c = sceneOf(), copy = await transfer(LIVE, c.s, { src: c.src, dest: c.src });
+    const m = sceneOf(), minner = path.join(m.src, 'inner'); tree(minner, { 'z.txt': 'inner z\n' }); const mixed = await transfer(LIVE, m.s, { src: m.src, dest: minner, move: true, hosts: { srcHost: '', destHost: 'h-to' } });
+    const ra = ordered(), redOnto = await transfer(load(NO_B, 'no-law-b'), ra.s, { src: ra.src, dest: ra.src, move: true });
+    const rb = ordered(), rinner = path.join(rb.src, 'inner'); tree(rinner, { 'z.txt': 'inner z\n' }); const redInto = await transfer(load(NO_ID, 'no-identity'), rb.s, { src: rb.src, dest: rinner, move: true });
+    // fresh read 3 (M3): a FRESH name inside the source (no Replace, nothing stands there) — asked too; (S9) a FILE onto itself said as a file
+    const f = sceneOf(), fresh = path.join(f.src, 'sub', 'tree'), fresh0 = await transfer(LIVE, f.s, { src: f.src, dest: fresh, move: true, overwrite: false });
+    const GATE = anchored(FILES, "  if (move || dir || (overwrite && stands)) { let no = null;", "  if (overwrite && stands) { let no = null;", 'law (B) asked of every move (the commit\'s first gate: Replace onto a standing name only)');
+    const rf = ordered(), rfresh = path.join(rf.src, 'sub', 'tree'), redFresh = await transfer(load(GATE, 'gate-standing'), rf.s, { src: rf.src, dest: rfresh, move: true, overwrite: false });
+    const fl = sceneOf(), one = path.join(fl.s.d, 'from', 'note.txt'); fs.writeFileSync(one, 'a note\n'); const fileSelf = await transfer(LIVE, fl.s, { src: one, dest: one, move: true });
+    ok(intoWords(fresh0, 'moved') && whole(f.src) && !fs.existsSync(fresh) && !fs.existsSync(path.join(rf.src, 'x.txt')) && redFresh.code === 200
+      && fileSelf.code === 400 && fileSelf.body.code === 'into_itself' && /is the file being moved: nothing was moved$/.test(String(fileSelf.body.error)) && read(one) === 'a note\n'
+      && intoWords(onto, 'moved') && whole(a.src) && !(a.s.kids || []).length && intoWords(into, 'moved') && whole(b.src) && read(path.join(inner, 'z.txt')) === 'inner z\n' && !stages(inner).length
+      && intoWords(copy, 'copied') && whole(c.src) && !(c.s.kids || []).length && intoWords(mixed, 'moved') && whole(m.src) && !stages(minner).length && [onto, into, copy, mixed].every(kept)
+      && !fs.existsSync(path.join(ra.src, 'x.txt')) && !fs.existsSync(path.join(rb.src, 'x.txt')) && !fs.existsSync(path.join(rinner, 'z.txt')),
+      `«${onto.body && onto.body.error}» — onto itself, into a folder inside it, a copy, and from THIS machine to itself under a name: nothing read, no identity in the answer; RED (law (B) cut, in a copy): the move merged the folder into itself and REMOVED it (${redOnto.code}); RED (the identity test cut): into itself, the folder and its inner folder gone (${redInto.code})`, { onto: onto.body, into: into.body, copy: copy.body, mixed: mixed.body, redOnto: redOnto.body, redInto: redInto.body });
+  }
+  console.log('㊴ law (B): ONE FOLDER SEEN FROM TWO MACHINES (shared storage, each machine its own identity) — a move with Replace onto it refused by the mark: an empty folder of the stage\'s form made inside the destination, seen directly inside the source, removed by its exact name');
+  {
+    const NO_MARK = anchored(FILES, '  if (!destIsDir) return null;\n', '  return null;\n', 'the shared-storage mark');
+    const IDS = { FAKE_IDS: 'h-from=1111 h-to=2222' };
+    const a = sceneOf(IDS), res = await transfer(LIVE, a.s, { src: a.src, dest: a.src, move: true });
+    const r = ordered(IDS), red = await transfer(load(NO_MARK, 'no-mark'), r.s, { src: r.src, dest: r.src, move: true });
+    ok(intoWords(res, 'moved') && whole(a.src) && !(a.s.kids || []).length && kept(res) && !fs.existsSync(path.join(r.src, 'x.txt')),
+      `«${res.body && res.body.error}», nothing read, the mark gone; RED (the mark cut, in a copy): two identities, the move merged the shared folder into itself and REMOVED it (${red.code})`, { res: res.body, red: red.body });
+  }
+  console.log('㊵ law (B): two different folders with EQUAL device:inode numbers on machines of different identities — NOT refused (merged, the source removed after); one that can say and one that cannot are two machines; neither can say: refused only on that match');
+  {
+    const at = (env) => { const sc = sceneOf({ STAT_SAME: '1', ...env }), site = path.join(sc.P, 'site'); tree(site, { 'keep.txt': 'kept\n' }); return { ...sc, site }; };
+    const two = at({ FAKE_IDS: 'h-from=1111 h-to=2222' }), res = await transfer(LIVE, two.s, { src: two.src, dest: two.site, move: true });
+    const one = at({ FAKE_IDS: 'h-from=1111' }), res1 = await transfer(LIVE, one.s, { src: one.src, dest: one.site, move: true });
+    const none = at({ FAKE_IDS: 'none' }), res0 = await transfer(LIVE, none.s, { src: none.src, dest: none.site, move: true });
+    const merged = (x, r) => r.code === 200 && read(path.join(x.site, 'x.txt')) === 'new x\n' && read(path.join(x.site, 'sub/y.txt')) === 'new y\n' && read(path.join(x.site, 'keep.txt')) === 'kept\n' && !fs.existsSync(x.src) && !stages(x.site).length;
+    ok(merged(two, res) && merged(one, res1) && intoWords(res0, 'moved') && whole(none.src) && read(path.join(none.site, 'keep.txt')) === 'kept\n' && !stages(none.site).length,
+      `two identities and one that cannot say: merged, the source removed after; the control (neither can say, the same numbers): «${res0.body && res0.body.error}»`, { res: res.body, res1: res1.body, res0: res0.body });
   }
   console.log('⑲ the page says ONE thing before the press (B-e0df round 3: every road that asks merges — round 2\'s per-road choice retired with its pure module) — en / zh / ja; the notes worded');
   {

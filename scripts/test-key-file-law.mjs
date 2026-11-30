@@ -855,6 +855,7 @@ try {
     'src/user-todos.js', 'src/webdav.js',
     'src/signin-witness.js', // B-dc3f (1): the sha256 of the ROOT's path names the sign-in witness file (the CLI index's own digest) — no secret is digested; the file holds a fact and a path
     'src/signin-witness-worker.js', // B-dc3f (1) H1 (r3030 (b)): the sha256 of the MACHINE id keys the network home's witness copy (two machines at one path never read each other's) — no secret is digested
+    'src/routes/files.js', // B-e0df round 3, law (B) (r6341): the sha256 is a MACHINE identity's digest salted with one ask's random word (a move with Replace onto itself under two names), compared in memory and kept nowhere — no secret is digested; the file's writers are the person's own files
     'src/usage-hold-road.js', // lane lg-remote-hardening (B-5278 unit 2): the sha256 is the DIGEST of a machine's usage cursor map (transcript paths, byte offsets, request ids) — no secret is digested; it is kept to compare and in that map's own record
   ]);
   const WRITE_NAMES_KFL = new Set(['writeFileSync', 'writeFile', 'appendFileSync', 'appendFile', 'replaceShredding', 'replaceShreddingAsync' /* the separation's B3b-1: the interface's sign-in table writer */, 'writeJsonAtomic', '_save', 'saveRegistry']);

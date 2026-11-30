@@ -77,7 +77,7 @@ try {
     const sc = scene(), m = machine(sc);
     const ask = await call(LIVE.__doCopy, { host: 'm1', src: sc.from, dest: sc.site }, { rfs: m });
     const res = await call(LIVE.__doCopy, { host: 'm1', src: sc.from, dest: sc.site, overwrite: true }, { rfs: m });
-    const CP_RN = anchored(FILES, "      if (await R.fs.standsAt(R.host, to)) {\n        { const no = sameHostDoor(from, to, false); if (no) return res.status(no.status).json(no.body); }   // fresh read 3 (M1, S10): the door before the question\n        if (!req.body.overwrite) return res.status(409).json({ error: 'exists', dest: to });\n        const m = await sameHostMerge(R, { from, to, move: false, op });\n        return res.status(m.status).json(m.body);\n      }\n", '', 'the ssh copy asked and merged');
+    const CP_RN = anchored(FILES, "      if (await R.fs.standsAt(R.host, to)) {\n        { const no = sameHostDoor(from, to, false); if (no) return res.status(no.status).json(no.body); }   // fresh read 3 (M1, S10): the door before the question\n        { const no = await sameHostChain(R, from, to, false, await R.fs.info(R.host, from).then((i) => i.isDirectory, () => true)); if (no) return res.status(400).json(no); }   // law (B): the machine's own answer (a source info cannot read: worded as a folder)\n        if (!req.body.overwrite) return res.status(409).json({ error: 'exists', dest: to });\n        const m = await sameHostMerge(R, { from, to, move: false, op });\n        return res.status(m.status).json(m.body);\n      }\n", '', 'the ssh copy asked and merged');
     const r = scene(), red = await call(routes(CP_RN, 'cp-rn').__doCopy, { host: 'm1', src: r.from, dest: r.site, overwrite: true }, { rfs: machine(r) });
     ok(ask.code === 409 && ask.body.error === 'exists' && res.code === 200 && read(path.join(sc.site, 'x.txt')) === 'new x\n' && read(path.join(sc.site, 'sub/y.txt')) === 'new y\n' && read(path.join(sc.site, 'keep.txt')) === 'kept\n' && !fs.existsSync(path.join(sc.site, 'proj')) && fs.existsSync(sc.from) && !stages(sc.site).length
       && red.code === 200 && read(path.join(r.site, 'proj', 'x.txt')) === 'new x\n' && read(path.join(r.site, 'x.txt')) === 'old x\n',
@@ -152,7 +152,8 @@ try {
     const rel = await call(LIVE.__doMove, { host: 'm1', src: 'proj', dest: sc.site, overwrite: true }, { rfs: m });
     const merged = sc.calls.some((c) => /tar -cf/.test(c));
     // RED: the door cut, the merge a recorder (a plant: nothing is merged into itself here) — the move into itself WENT to the merge
-    const RECORD = anchored(anchored(FILES, "        { const no = sameHostDoor(remotePath(req.body.src), to, true); if (no) return res.status(no.status).json(no.body); }   // fresh read 3 (M1, S10): the door before the question\n", '', 'the move\'s door'),
+    const RECORD = anchored(anchored(anchored(FILES, "        { const no = sameHostDoor(remotePath(req.body.src), to, true); if (no) return res.status(no.status).json(no.body); }   // fresh read 3 (M1, S10): the door before the question\n", '', 'the move\'s door'),
+      "        { const no = await sameHostChain(R, remotePath(req.body.src), to, true, await R.fs.info(R.host, remotePath(req.body.src)).then((i) => i.isDirectory, () => true)); if (no) return res.status(400).json(no); }   // law (B): the machine's own answer (a source info cannot read: worded as a folder)\n", '', 'the move\'s chain (law (B))'),
       'async function sameHostMerge(R, { from, to, move, op }) {', 'async function sameHostMerge(R, { from, to, move, op }) { return { status: 299, body: { merged: to } };', 'the merge a recorder (a plant)');
     const r = scene(), rinner = path.join(r.from, 'inner', 'proj'); tree(rinner, { 'z.txt': 'inner z\n' });
     const red = await call(routes(RECORD, 'no-door').__doMove, { host: 'm1', src: r.from, dest: rinner, overwrite: true }, { rfs: machine(r) });
@@ -203,6 +204,18 @@ try {
     ok(res.code === 200 && read(path.join(sc.from, 'late.log')) === 'written meanwhile\n' && !fs.existsSync(path.join(sc.from, 'sub')) && read(path.join(sc.site, 'sub/y.txt')) === 'new y\n' && Array.isArray(res.body.notes) && res.body.notes.some((n) => n.code === 'source_kept')
       && red.code === 200 && !fs.existsSync(path.join(r.from, 'late.log')),
       `merged; late.log KEPT in the source (its emptied folders gone), said («source_kept»); RED (the source removed whole, in a copy): late.log gone`, { res: res.body, red: red.body });
+  }
+  console.log('⑮ ONE ssh machine, law (B) (fresh read 3, M1): a destination inside the source named another way (`~` beside an absolute path) — the machine\'s own device:inode chain refuses it, nothing read');
+  {
+    const sc = scene(), m = machine(sc), inner = path.join(sc.from, 'inner', 'proj'); tree(inner, { 'z.txt': 'inner z\n' });
+    const res = await call(LIVE.__doMove, { host: 'm1', src: '~/proj', dest: inner, overwrite: true }, { rfs: m });
+    const CUT = anchored(anchored(FILES, "        { const no = await sameHostChain(R, remotePath(req.body.src), to, true, await R.fs.info(R.host, remotePath(req.body.src)).then((i) => i.isDirectory, () => true)); if (no) return res.status(400).json(no); }   // law (B): the machine's own answer (a source info cannot read: worded as a folder)\n", '', 'the move\'s chain (law (B))'),
+      'async function sameHostMerge(R, { from, to, move, op }) {', 'async function sameHostMerge(R, { from, to, move, op }) { return { status: 299, body: { merged: to } };', 'the merge a recorder (a plant)');
+    const r = scene(), rinner = path.join(r.from, 'inner', 'proj'); tree(rinner, { 'z.txt': 'inner z\n' });
+    const red = await call(routes(CUT, 'no-chain').__doMove, { host: 'm1', src: '~/proj', dest: rinner, overwrite: true }, { rfs: machine(r) });
+    ok(res.code === 400 && res.body.code === 'into_itself' && /is the folder being moved, or stands inside it: nothing was moved$/.test(String(res.body.error)) && !sc.calls.some((c) => /tar -cf/.test(c)) && read(path.join(sc.from, 'x.txt')) === 'new x\n' && read(path.join(inner, 'z.txt')) === 'inner z\n'
+      && red.code === 299,
+      `«${res.body && res.body.error}», nothing read; RED (the chain cut, in a copy): the string door let «~/proj» into itself through to the merge (${red.code})`, { res: res.body });
   }
 } finally { fs.rmSync(ROOT, { recursive: true, force: true }); }
 report();

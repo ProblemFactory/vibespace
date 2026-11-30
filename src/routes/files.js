@@ -1660,6 +1660,46 @@ async function sameHostMerge(R, { from, to, move, op }) {
   return { status: 200, body: withNotes({ success: true, dest: to }) };
 }
 
+/** B-e0df round 3, law (B) (主开发 r6341): A MOVE NEVER REMOVES A SOURCE ITS OWN DESTINATION STANDS IN. Before any byte of a move with Replace
+ *  onto a name that stands (a COPY with Replace too: its archive would read the stage it writes): (i) ONE MACHINE UNDER TWO NAMES — each
+ *  machine asked once, read-only, its identity (/etc/machine-id, else its boot id — the same two on this machine and over ssh; neither: it
+ *  «cannot say») handed back as a DIGEST salted with this ask's random word (where it has sha256sum / shasum; none: it «cannot
+ *  say»), compared here in memory and kept nowhere, and the device:inode of the source and of the destination and each folder above it:
+ *  the same identity (or neither can say) with the source among the destination's chain is refused; one that can say and one that cannot
+ *  are two machines. (ii) ONE FOLDER SEEN FROM TWO MACHINES over shared storage — onto a standing FOLDER: an empty folder of the stage's
+ *  form made exclusively inside it (one command there), looked for DIRECTLY inside the source from the source's machine (one read), removed
+ *  by its exact name on every road. → the refusal's words (what is known), or null. Unreached, said: over shared storage between two
+ *  identities, a destination INSIDE the source (not the source itself): the mark is looked for directly inside the source only. */
+async function moveIntoItself({ inst, srcHost, src, destHost, destPath, destIsDir, shq, shqp, verb = 'moved', noun = 'folder' }) {
+  const salt = require('crypto').randomBytes(8).toString('hex'), R = require('crypto').randomBytes(6).toString('hex');
+  const digest = (raw) => (raw ? require('crypto').createHash('sha256').update(salt + raw).digest('hex') : '');
+  const PROBE = `i=$(cat /etc/machine-id 2>/dev/null); [ -n "$i" ] || i=$(cat /proc/sys/kernel/random/boot_id 2>/dev/null); h=; [ -z "$i" ] || h=$( { printf '%s' "$2$i" | sha256sum 2>/dev/null || printf '%s' "$2$i" | shasum -a 256 2>/dev/null; } | cut -c1-64); printf 'ID %s\\n' "$h"; d() { stat -L -c '%d:%i' -- "$1" 2>/dev/null || stat -L -f '%d:%i' -- "$1" 2>/dev/null; }; p=$1; while :; do [ ! -e "$p" ] || printf 'DI %s\\n' "$(d "$p")"; [ "$3" = chain ] || break; case $p in /|.) break ;; esac; p=$(dirname -- "$p"); done`;   // dirname: no comment opening in this string (a census's stripper reads one)
+  const ask = async (host, p, chain) => {
+    if (host) { const out = String(await inst._run(host, `sh -c ${shq(PROBE)} sh ${shqp(p)} ${shq(salt)} ${chain ? 'chain' : 'one'}`)); return { id: ((/^ID (\S*)$/m.exec(out) || [])[1]) || '', di: [...out.matchAll(/^DI (\d+:\d+)$/gm)].map((m) => m[1]) }; }
+    let raw = ''; for (const f of ['/etc/machine-id', '/proc/sys/kernel/random/boot_id']) { try { raw = (await fs.promises.readFile(f, 'utf8')).trim(); if (raw) break; } catch { } }
+    const di = []; let q = safePath(p);
+    for (;;) { try { const st = await fs.promises.stat(q, { bigint: true }); di.push(`${st.dev}:${st.ino}`); } catch { } if (!chain || q === path.dirname(q)) break; q = path.dirname(q); }   // bigint: a 64-bit inode exact, as stat prints it
+    return { id: digest(raw), di };
+  };
+  const words = `the destination ${destPath} is the ${noun} being ${verb}${noun === 'folder' ? ', or stands inside it' : ''}: nothing was ${verb}`;   // fresh read 3 (S9): a file is said as a file
+  const [a, b] = await Promise.all([ask(srcHost, src, false), ask(destHost, destPath, true)]);
+  if ((a.id === b.id) && a.di[0] && b.di.includes(a.di[0])) return words;   // the same machine (or neither can say), the source in the chain
+  if (!destIsDir) return null;
+  const mark = `${destPath.replace(/\/+$/, '')}/${PARTIAL_SUFFIX}-${R}`, seen = `${src.replace(/\/+$/, '')}/${PARTIAL_SUFFIX}-${R}`;
+  const make = () => (destHost ? inst._run(destHost, `mkdir -- ${shqp(mark)}`) : fs.promises.mkdir(safePath(mark)));
+  const drop = () => (destHost ? inst._run(destHost, `rmdir -- ${shqp(mark)}`) : fs.promises.rmdir(safePath(mark))).catch(() => { });
+  // fresh read 3 (S8): only a destination that may not be written lets the move go on without the mark (the merge refuses it by name);
+  // any other failure to make it (a link that dropped, a probe out of time) is this move's failure, said — never «not refused»
+  try { await make(); } catch (me) { if ((me && /^(EACCES|EPERM|EROFS)$/.test(me.code || '')) || /Permission denied|Read-only file system/.test(String(me && me.message))) return null; throw me; }   // nothing made (a folder that may not be written: the merge refuses it by name)
+  try {
+    const there = srcHost ? /^seen$/m.test(String(await inst._run(srcHost, `if [ -d ${shqp(seen)} ]; then echo seen; else echo not-seen; fi`))) : await fs.promises.lstat(safePath(seen)).then((st) => st.isDirectory(), () => false);
+    return there ? words : null;
+  } finally { await drop(); }
+}
+
+/** law (B) on ONE ssh machine (fresh read 3, M1): the door's string test cannot see a destination reached through a link or named by `~`
+ *  beside an absolute path — the machine's own device:inode chain answers (one machine: no identity question, no mark). → body | null */
+const sameHostChain = async (R, from, to, move, dir) => { const no = await moveIntoItself({ inst: R.fs, srcHost: R.host, src: from, destHost: R.host, destPath: to, destIsDir: false, shq: sqm, shqp: sqpm, verb: move ? 'moved' : 'copied', noun: dir ? 'folder' : 'file' }); return no ? { error: no, code: 'into_itself' } : null; };
 async function crossHostTransfer(req, res, { move }) {
   const { src, dest, srcHost, destHost, overwrite } = req.body || {};
   if (!src || !dest) return res.status(400).json({ error: 'src and dest required' });
@@ -1693,6 +1733,10 @@ async function crossHostTransfer(req, res, { move }) {
   let stands;
   try { stands = await exists(destHost, destPath); } catch (e) { return res.status(400).json(fsErrorBody(e)); }
   if (!overwrite && stands) return res.status(409).json({ error: 'exists', dest: destPath });
+  // law (B): a move never removes a source its own destination stands in (a folder's copy never reads the stage it writes) — asked before
+  // any byte of EVERY move between machines and every folder's copy (fresh read 3, M3: a fresh name inside the source too, with or without
+  // Replace), and of a file's copy with Replace onto a name that stands; the shared-storage mark only onto a standing folder
+  if (move || dir || (overwrite && stands)) { let no = null; try { const dIs = stands && (destHost ? (await inst.info(destHost, destPath)).isDirectory : (await fs.promises.lstat(safePath(destPath))).isDirectory()); no = await moveIntoItself({ inst, srcHost, src, destHost, destPath, destIsDir: dIs, shq: shqName, shqp: shqPath, verb: move ? 'moved' : 'copied', noun: dir ? 'folder' : 'file' }); } catch (e) { return res.status(400).json(fsErrorBody(e)); } if (no) return res.status(400).json({ error: no, code: 'into_itself' }); }
   if (dir) {
     // r6470 (1): a Cancel asked during the checks (the source's kind, the name standing there, law (B)'s probes) ends the road here — nothing
     // was started, the source stands, and «Cancelled» is then true
@@ -2027,6 +2071,7 @@ async function doCopy(req, res) {
       }
       if (await R.fs.standsAt(R.host, to)) {
         { const no = sameHostDoor(from, to, false); if (no) return res.status(no.status).json(no.body); }   // fresh read 3 (M1, S10): the door before the question
+        { const no = await sameHostChain(R, from, to, false, await R.fs.info(R.host, from).then((i) => i.isDirectory, () => true)); if (no) return res.status(400).json(no); }   // law (B): the machine's own answer (a source info cannot read: worded as a folder)
         if (!req.body.overwrite) return res.status(409).json({ error: 'exists', dest: to });
         const m = await sameHostMerge(R, { from, to, move: false, op });
         return res.status(m.status).json(m.body);
@@ -2077,6 +2122,7 @@ async function doMove(req, res) {
       if (await R.fs.standsAt(R.host, to)) {
         if (await deviceRoad(R)) { const keeps = await winRoad(R); return res.status(400).json({ error: `«${name}» already stands there — a move on that machine does not replace it: rename or remove the one standing there first${keeps ? ', or copy it without Replace, which adds the new files and keeps those standing' : ''}`, code: 'move_target_stands', params: { name, keeps } }); }   // fresh read 3 (M4)
         { const no = sameHostDoor(remotePath(req.body.src), to, true); if (no) return res.status(no.status).json(no.body); }   // fresh read 3 (M1, S10): the door before the question
+        { const no = await sameHostChain(R, remotePath(req.body.src), to, true, await R.fs.info(R.host, remotePath(req.body.src)).then((i) => i.isDirectory, () => true)); if (no) return res.status(400).json(no); }   // law (B): the machine's own answer (a source info cannot read: worded as a folder)
         if (!req.body.overwrite) return res.status(409).json({ error: 'exists', dest: to });
         const m = await sameHostMerge(R, { from: remotePath(req.body.src), to, move: true, op });
         return res.status(m.status).json(m.body);
