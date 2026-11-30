@@ -3,6 +3,7 @@
 Moved VERBATIM out of CLAUDE.md (tier-2 pass). Each `### path` section is that file's full operating essay — invariants, incidents, gotchas. **READ the entry BEFORE modifying the file; UPDATE it in the same commit when behavior changes.**
 
 ## INDEX (one line per file; the essay is below)
+src/lib/paste-question.js (NEW — B-e0df, r6340 (9)) — overwriteSays: which words the paste's «Overwrite?» says on each road (a Cut on this machine replaces a standing folder; every other road that asks merges), pure, the page's one choice; held by a behaviour leg (test-folder-copy-merge ⑲)
 src/routes/files.js doMove / rename + src/remote-fs.js standsAt (B-6821) — a move on ONE remote machine runs THERE (since v2.23.0 it ran on this machine's worker); a standing name asked (409) or refused by name, never nested; the machines agree ⇒ essay «A MOVE ON ONE REMOTE MACHINE»
 scripts/test-remote-move-host.mjs (NEW, fast — B-6821) — the real doMove / rename / transfer op over the REAL RemoteFs, its command road a real `sh` (the remote's tree at the real paths, this machine's under a stand-in pool); REDs: the release's routing, the probe's guards cut
 scripts/test-ci-gate-scripts.mjs (NEW, fast — B-54a9, r4734) — the gate's own gate, part 9/9: §2e, the wall-clock census over the fast tier, on its own parse of the fast suites (moved from test-ci-gate; the pass it shared stays there for §2k / §2m / §2p)

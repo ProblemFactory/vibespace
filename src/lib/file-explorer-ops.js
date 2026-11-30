@@ -1,3 +1,4 @@
+import { overwriteSays } from './paste-question.js';
 import { showToast, showInputDialog, showConfirmDialog, copyText, formatSize, createModalShell, freshKey, attachPopoverClose, placeMenu, absUrl as absUrlShared, hostsHeldWords, heldWordsOf, pagesHeldWords } from './utils.js';
 import { t, resolveLang } from './i18n.js';
 import { wordsFor as mountWords } from '../mount-error-words.js'; // B-02f6: a pull folder's hold worded by its code (the row's own words)
@@ -402,7 +403,7 @@ export function installExplorerOps(FileExplorer) {
         if (overwriteAll === null) {
           // B-e0df (r6076 (2)): the words say what THIS road does — a Cut on this machine REPLACES a standing folder (the worker's
           // moveOver: set aside, renamed in, removed); a copy here, and every paste across machines, MERGES (same-name files replaced)
-          const replaces = clip.op === 'cut' && sameHost && !here.host;
+          const replaces = overwriteSays({ op: clip.op, sameHost, destHost: here.host }) === 'replaced';   // r6340 (9): the one pure choice (src/lib/paste-question.js)
           overwriteAll = await showConfirmDialog({ title: t('Overwrite?'), message: replaces ? t('"{name}" already exists here. Overwrite existing item(s)? A folder is replaced: the one standing here is removed once the moved one has landed.', { name: base }) : t('"{name}" already exists here. Overwrite existing item(s)? A folder is merged: files with the same name are replaced; every other file in it stays.', { name: base }), confirmText: t('Overwrite'), danger: true });
         }
         if (!overwriteAll) { failed++; continue; }
