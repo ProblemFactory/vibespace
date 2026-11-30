@@ -20,6 +20,8 @@
 //     target | list } — the launch, then this waiter handed the child (the port is the one its argv's port switch names)
 //   waitBrowserTarget(port, { … }) → the /json/version answer once it names the browser's own socket, or null (the 53 that ask
 //     /json/version or open a tab with /json/new)
+//   waitPortFile(dir, { child, … }) → { port, path, target }: a Chrome whose port switch asks 0 writes its port to the profile's
+//     DevToolsActivePort — this waits for that file (written after the spawn), then for the browser target on its port (r6023 (5))
 // THE LAW (test-toolbar-resize 9a759dff3, 主开发 r5665; its reach r5779) is the WAITER's wherever it is handed a child it can read (a
 // pid): every answer prints the time from the browser's spawn to its target (a bound is set from that number, never a guess). On a
 // miss, FOR A RUN THAT HAS JUDGED NOTHING YET (no ✓ and no ✗ line said by this process since the door's import — the door counts
@@ -160,7 +162,43 @@ async function judged(r, kind, o = {}) {
 export async function waitPageList(port, opts) { const r = await untilTarget(port, { who: 'waitPageList', ...opts, kind: 'page' }); waitPageList.lastSeen = r.seen; return (await judged(r, 'page', opts)).found; }
 export async function waitPageTarget(port, opts) { const r = await untilTarget(port, { ...opts, kind: 'page' }); waitPageTarget.lastSeen = r.seen; const l = (await judged(r, 'page', opts)).found; return l ? l.find(isPage) : null; }
 export async function waitBrowserTarget(port, opts) { const r = await untilTarget(port, { who: 'waitBrowserTarget', ...opts, kind: 'browser' }); waitBrowserTarget.lastSeen = r.seen; return (await judged(r, 'browser', opts)).found; }
-waitPageTarget.lastSeen = null; waitPageList.lastSeen = null; waitBrowserTarget.lastSeen = null;
+/** THE PORT FILE (主开发 r6023 (5), lane bl-tests-chrome, 2026-11-30): a Chrome started with the port switch at 0 chooses its own
+ *  DevTools port and writes it to `DevToolsActivePort` in its profile (line 1 the port, line 2 the browser socket's path). This waits
+ *  for THAT file — one written after the browser's spawn (an older one is a previous browser's, never this one's; a second's grace
+ *  for a file system whose clock keeps whole seconds) — then for the
+ *  browser target on the port it names (waitBrowserTarget, the same law: a miss with the child is the law's skip or red, its
+ *  «it last saw» naming the port file). `polls` asks `everyMs` apart for each of the two waits; `read` is the file's reader (a
+ *  stand-in's) → { port, path, target } or null */
+export async function waitPortFile(dir, opts = {}) {
+  const { polls = 80, everyMs = 250, child = null, sleep = realSleep, now = Date.now, read = readPortFile, quiet = false } = opts;
+  const file = path.join(String(dir), 'DevToolsActivePort');
+  const ms = child && typeof child.pid === 'number' ? sinceSpawn(child, opts) : null, bornAt = ms === null ? null : now() - ms;
+  let seen = 'no DevToolsActivePort in the profile', asks = 0, got = null;
+  for (let i = 0; i < polls; i++) {
+    if (child && ended(child)) { seen = `the browser exited (code ${child.exitCode}, signal ${child.signalCode}) before its port file`; break; }
+    asks++;
+    const r = read(file);
+    if (r && r.port) { if (bornAt === null || r.mtimeMs >= bornAt - 1000) { got = r; break; } seen = `the profile's DevToolsActivePort is older than the browser's spawn (a previous browser's)`; }
+    else if (r) seen = 'the profile\'s DevToolsActivePort holds no port yet';
+    if (i < polls - 1) await sleep(everyMs);
+  }
+  waitPortFile.lastSeen = got ? 'the port file' : seen;
+  if (!got) {
+    if (!quiet) console.error(`  waitPortFile: no port file in ${dir} after ${asks} ask(s) ${everyMs} ms apart — ${seen}`);
+    await judged({ found: null, seen: `the port file: ${seen}`, asks }, 'browser', opts);
+    return null;
+  }
+  const target = await waitBrowserTarget(got.port, { ...opts, who: 'waitPortFile' });
+  return target ? { port: got.port, path: got.path, target } : null;
+}
+/** the port file's reader: → { port, path, mtimeMs } (port null while its first line is not a port yet), or null when absent */
+export function readPortFile(file) {
+  try {
+    const st = fs.statSync(file), [p = '', w = ''] = fs.readFileSync(file, 'utf8').split('\n');
+    return { port: /^[1-9]\d*$/.test(p.trim()) ? Number(p.trim()) : null, path: w.trim(), mtimeMs: st.mtimeMs };
+  } catch { return null; }
+}
+waitPageTarget.lastSeen = null; waitPageList.lastSeen = null; waitBrowserTarget.lastSeen = null; waitPortFile.lastSeen = null;
 
 /** THE LAUNCH AND THE WAIT in one: → { child, port, target } (`wait: 'list'` → { …, list }; `wait: 'browser'` → the browser target). */
 export async function startChrome(bin, args, opts = {}) {

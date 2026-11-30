@@ -2187,8 +2187,8 @@ await section(async () => {
       '§47c r528 CONTROL: a launch through /bin/sh with the spread BEFORE Chrome\'s element reads LOUD, after it quiet; every wrapped launch of the tree has its spread after Chrome', JSON.stringify({ loud: wrapLoud.wrapped && wrapLoud.quiet, quiet: wrapQuiet.quiet, tree: c.wrapped }));
     // r528 MUST 2: the EXEMPT row is the store's only — its file is still read for the quiet switches (planted without its spread: loud)
     const EXF = Object.keys(CS.EXEMPT)[0], exSrc = fs.readFileSync(EXF, 'utf8');
-    const exLoud = CS.census(process.cwd(), { acorn, patch: { [EXF]: exSrc.replace('spawn(CHROME, [...CHROME_QUIET, ', 'spawn(CHROME, [') } });
-    ok(exSrc.includes('spawn(CHROME, [...CHROME_QUIET, ') && exLoud.loud.some((l) => l.file === EXF) && !c.loud.some((l) => l.file === EXF),
+    const exLoud = CS.census(process.cwd(), { acorn, patch: { [EXF]: exSrc.replace('launchChrome(CHROME, [...CHROME_QUIET, ', 'launchChrome(CHROME, [') } });
+    ok(exSrc.includes('launchChrome(CHROME, [...CHROME_QUIET, ') && exLoud.loud.some((l) => l.file === EXF) && !c.loud.some((l) => l.file === EXF),
       `§47c r528 CONTROL: the EXEMPT file (${EXF}) is read for the quiet switches too — without its spread it reads LOUD; at the tip it carries it`, JSON.stringify(exLoud.loud.filter((l) => l.file === EXF)));
   }
   // 47d. B-9dd0 (主开发 r3727, after the measure 55394096f: every suite Chrome reached Google's background services in spite of 47c's
@@ -2429,6 +2429,24 @@ await section(async () => {
     ok(!!ans.v && ans.v.id === 'p1' && ans.codes === '' && /^\s*· chrome's page target answered \d+ ms after its spawn \(ask 3 of 40, 250 ms apart\)/.test(ans.lines[0] || '') && !!ver.v && /devtools\/browser/.test(ver.v.webSocketDebuggerUrl) && /^\s*· chrome's browser target answered/.test(ver.lines[0] || '')
       && off.v === null && off.codes === '' && off.lines.length === 0 && noPid.v === null && noPid.codes === '' && noPid.lines.length === 0 && noPid.killed === '',
       '§47h THE TIME: an answer prints the time from the spawn to the target and ends nothing; `verdict: false`, and a stand-in with no pid, keep the old answer (null, nothing said or ended)', [ans.lines, ver.lines, off.lines, noPid.lines]);
+    // r6023 (5): THE PORT FILE — a Chrome whose port switch asks 0 writes its port to the profile's DevToolsActivePort: the waiter takes
+    // a file written after the spawn, then the browser target on its port; a file older than the spawn is a previous browser's; every
+    // miss meets the same law, its «it last saw» naming the port file. Its reader over a real file (absent, half written, whole)
+    let pfAsk = 0; const pfLate = () => (++pfAsk < 3 ? null : { port: 4242, path: '/devtools/browser/x', mtimeMs: 900 });
+    const verOk = async (port) => ({ Browser: 'HeadlessChrome/158', webSocketDebuggerUrl: `ws://127.0.0.1:${port}/devtools/browser/x` });
+    const pf1 = await say(() => W.waitPortFile('/p', { ...io, polls: 5, everyMs: 50, child: kid(), read: pfLate, version: verOk }));
+    const pfOld = await say(() => W.waitPortFile('/p', { ...io, polls: 3, everyMs: 50, child: kid({ spawnedAt: 50000 }), read: () => ({ port: 4242, path: '/devtools/browser/x', mtimeMs: 100 }), version: verOk, stat: st('S'), judged: 0, quiet: true }));
+    const pfEnd = await say(() => W.waitPortFile('/p', { ...io, polls: 3, everyMs: 50, child: kid({ exitCode: 1 }), read: () => null, stat: st(null), judged: 0, quiet: true }));
+    const pfMid = await say(() => W.waitPortFile('/p', { ...io, polls: 3, everyMs: 50, child: kid(), read: () => ({ port: null, path: '', mtimeMs: 900 }), stat: st('S'), judged: 2, quiet: true }));
+    const PF = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-door-portfile-')), pff = path.join(PF, 'DevToolsActivePort');
+    const pr0 = W.readPortFile(pff); fs.writeFileSync(pff, '42'); const pr1 = W.readPortFile(pff); fs.writeFileSync(pff, 'x\n'); const pr2 = W.readPortFile(pff);
+    fs.writeFileSync(pff, '4242\n/devtools/browser/abc\n'); const pr3 = W.readPortFile(pff); fs.rmSync(PF, { recursive: true, force: true });
+    ok(!!pf1.v && pf1.v.port === 4242 && pf1.v.path === '/devtools/browser/x' && /devtools\/browser/.test(pf1.v.target.webSocketDebuggerUrl) && pfAsk === 3 && pf1.codes === '' && /^\s*· chrome's browser target answered/.test(pf1.lines[0] || '')
+      && pfOld.v === null && pfOld.codes === '0' && pfOld.killed === '777' && !!G.wholeSkipOf(pfOld.lines[0] || '') && /the port file: the profile's DevToolsActivePort is older than the browser's spawn/.test(pfOld.lines[0] || '')
+      && pfEnd.v === null && pfEnd.codes === '1' && pfEnd.killed === '' && /^\s*✗ /.test(pfEnd.lines[0] || '') && /exited \(code 1, signal [^)]*\) before its port file/.test(pfEnd.lines[0] || '')
+      && pfMid.v === null && pfMid.codes === '' && pfMid.killed === '' && /keeps its own verdict/.test(pfMid.lines[0] || '') && /holds no port yet/.test(pfMid.lines[0] || '')
+      && pr0 === null && pr1 && pr1.port === 42 && pr1.path === '' && pr2 && pr2.port === null && pr3 && pr3.port === 4242 && pr3.path === '/devtools/browser/abc' && pr3.mtimeMs > 0,
+      '§47h THE PORT FILE (r6023 (5)): the file written after the spawn, then the browser target on its port, its time said; a file older than the spawn is a previous browser\'s (the law\'s skip while it lives); the browser ended before its file ⇒ the ✗; legs judged ⇒ the suite\'s own road; the reader: absent null, a first line that is no port null, the port and the socket\'s path', [pf1, pfOld, pfEnd, pfMid].map((x) => ({ v: x.v && x.v.port, lines: x.lines, codes: x.codes, killed: x.killed })).concat([pr0, pr1, pr2, pr3]));
     const m1 = W.countMarks('  ✓ a leg\n  ✗ a red\n✓ flush\nnot ✓ a leg\n  · a note');
     ok(m1.ticks === 2 && m1.crosses === 1 && typeof W.judgedSoFar() === 'number', `§47h THE TAP: a leg line is one that opens, after spaces, with ✓ or ✗ and a space — counted from the door's import on (${JSON.stringify(m1)}; this run so far: ${W.judgedSoFar()})`);
     const { EventEmitter } = await import('node:events');

@@ -106,7 +106,7 @@ import { DRIVER } from './scratch.mjs';   // the ONE sentence a driver-less skip
 import { idOf, endId, endIds, endChild, procIds } from './lib/ends-by-identity.mjs'; // 主开发 r5980: a suite signals a process only by its pid AND its start time
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import { gitEnvFrom } from './git-env.mjs';
-import { markTimedOut } from './lib/timed-out.mjs';   // a wait that runs out says so: THE ONE MARK (test-ci-gate §2p)
+import { launchChrome as doorLaunchChrome, waitPortFile } from './cdp-page-target.mjs'; import { markTimedOut } from './lib/timed-out.mjs';   // a wait that runs out says so: THE ONE MARK (test-ci-gate §2p)
 const DEAD_CDP = await deadPort(); // the fake's cdp-url: a port the kernel just released, never a fixed one (§81)
 const VNC_ENV = await vncEnv(); // per-run singleton-Desktop display + port for every server this suite boots (never the machine-global :7/5901 — test-architecture §57)
 const require = createRequire(import.meta.url);
@@ -1140,7 +1140,7 @@ async function launchChrome({ userDataDir, args = [], deadlineMs = 30000, stdio 
   fs.mkdirSync(userDataDir, { recursive: true });
   const apf = path.join(userDataDir, 'DevToolsActivePort');
   try { fs.unlinkSync(apf); } catch { }
-  const proc = spawn(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', '--remote-debugging-port=0', '--no-first-run', '--disable-gpu', '--no-sandbox', '--disable-dev-shm-usage', `--user-data-dir=${userDataDir}`, ...args, 'about:blank'], { stdio });
+  const proc = doorLaunchChrome(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', '--remote-debugging-port=0', '--no-first-run', '--disable-gpu', '--no-sandbox', '--disable-dev-shm-usage', `--user-data-dir=${userDataDir}`, ...args, 'about:blank'], { stdio }); await waitPortFile(userDataDir, { child: proc, polls: Math.ceil(deadlineMs / 250) });
   const tail = []; let tailLen = 0;
   if (proc.stderr) proc.stderr.on('data', (d) => { const s = d.toString(); tail.push(s); tailLen += s.length; while (tail.length > 1 && tailLen > 4000) tailLen -= tail.shift().length; });
   let exited = null; proc.on('exit', (code, signal) => { exited = { code, signal }; });

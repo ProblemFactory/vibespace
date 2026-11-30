@@ -32,7 +32,7 @@ import { createRequire } from 'node:module';
 import { scratch, freePort, endRootedProcesses, CHROME_QUIET, driverArgs } from './scratch.mjs';
 import { endChild } from './lib/ends-by-identity.mjs'; // 主开发 r5980: a suite signals a process only by its pid AND its start time
 import { DRIVER } from './scratch.mjs';   // the ONE sentence a driver-less skip begins with (主开发 r2095)
-import { mutantCopies } from './mutant-copy.mjs';
+import { launchChrome, waitPortFile } from './cdp-page-target.mjs'; import { mutantCopies } from './mutant-copy.mjs';
 const require = createRequire(import.meta.url);
 const REPO = new URL('..', import.meta.url).pathname.replace(/\/$/, '');
 const express = require('express');
@@ -107,7 +107,7 @@ window.reg=(name)=>navigator.credentials.create({publicKey:{challenge:ch(),rp:{i
 window.signin=(cond)=>navigator.credentials.get({publicKey:{challenge:ch(),rpId:'localhost',userVerification:'preferred',timeout:8000},...(cond?{mediation:'conditional'}:{})}).then(()=>'ok',(e)=>e.name);
 </script>`); });
   await new Promise((r) => pg.listen(0, '127.0.0.1', r)); const PAGE = `http://localhost:${pg.address().port}/`;
-  const ch = spawn(CHROME, [...CHROME_QUIET, `--user-data-dir=${path.join(S, 'prof')}`, '--remote-debugging-port=0', '--no-first-run', '--no-default-browser-check', '--password-store=basic', '--disable-gpu', 'about:blank'], { env: { ...BASE_ENV, DISPLAY: disp, HOME: path.join(S, 'home') }, stdio: 'ignore', detached: true }); kids.push(ch);
+  const ch = launchChrome(CHROME, [...CHROME_QUIET, `--user-data-dir=${path.join(S, 'prof')}`, '--remote-debugging-port=0', '--no-first-run', '--no-default-browser-check', '--password-store=basic', '--disable-gpu', 'about:blank'], { env: { ...BASE_ENV, DISPLAY: disp, HOME: path.join(S, 'home') }, stdio: 'ignore', detached: true }); kids.push(ch); await waitPortFile(path.join(S, 'prof'), { child: ch, polls: 60 });
   const portFile = path.join(S, 'prof', 'DevToolsActivePort');
   const pf = await until(() => fs.existsSync(portFile) && fs.readFileSync(portFile, 'utf8').split('\n').length >= 2 && fs.readFileSync(portFile, 'utf8'), 15000);
   const end = () => { for (const k of kids) endChild(k, 'SIGKILL', { group: true }); try { pg.close(); } catch { } }; // its own spawns, by the handle

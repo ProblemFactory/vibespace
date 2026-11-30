@@ -12,7 +12,7 @@
 import { createRequire } from 'module';
 import fs from 'fs'; import os from 'os'; import path from 'path'; import http from 'http';
 import { spawn, spawnSync } from 'child_process';
-import { CHROME_QUIET } from './scratch.mjs';   // B-9dd0 unit 2: a suite's Chrome starts with its background network roads off
+import { CHROME_QUIET } from './scratch.mjs'; import { launchChrome, waitPortFile } from './cdp-page-target.mjs';   // B-9dd0 unit 2: a suite's Chrome starts with its background network roads off
 const require = createRequire(import.meta.url);
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 const M = require(path.join(ROOT, 'src/desktop-apps.js')), D = require(path.join(ROOT, 'src/desktop-display.js'));
@@ -66,7 +66,7 @@ async function cdp(prof) { // DevToolsActivePort → the browser target's websoc
 let chromeChild = null; // lane display-secret-fd: the running app, for the environ census
 async function chromeRun(appDir, plan, prof, fn) {
   try { fs.unlinkSync(path.join(prof, 'DevToolsActivePort')); } catch { /* first run */ }
-  const c = spawn(CHROME, [...CHROME_QUIET, `--user-data-dir=${prof}`, '--no-first-run', '--no-default-browser-check', '--remote-debugging-port=0', '--disable-features=ChromeWhatsNewUI', 'about:blank'], { env: { ...env, DISPLAY: DISP, DBUS_SESSION_BUS_ADDRESS: plan.address, XDG_CURRENT_DESKTOP: 'GNOME' }, stdio: 'ignore' });
+  const c = launchChrome(CHROME, [...CHROME_QUIET, `--user-data-dir=${prof}`, '--no-first-run', '--no-default-browser-check', '--remote-debugging-port=0', '--disable-features=ChromeWhatsNewUI', 'about:blank'], { env: { ...env, DISPLAY: DISP, DBUS_SESSION_BUS_ADDRESS: plan.address, XDG_CURRENT_DESKTOP: 'GNOME' }, stdio: 'ignore' }); await waitPortFile(prof, { child: c, polls: 40 });
   kids.push(c); chromeChild = c;
   const b = await cdp(prof);
   const out = await fn(b);

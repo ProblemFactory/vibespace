@@ -25,7 +25,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { scratch, freePort, CHROME_QUIET, CHROME_STORE, endRootedProcesses, anchored, ONBOARDED_SOURCE } from './scratch.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
-import { checker } from './lib/check.mjs';
+import { launchChrome, waitPortFile } from './cdp-page-target.mjs'; import { checker } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
 const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const WS = require('ws');
@@ -96,7 +96,7 @@ async function chrome({ stored = true, grant = true } = {}) {
   fs.mkdirSync(path.join(udd, 'Default'), { recursive: true, mode: 0o700 }); fs.mkdirSync(home, { recursive: true, mode: 0o700 });
   const before = { profile: { content_settings: { exceptions: { geolocation: { [`${ORIGIN},*`]: { last_modified: '13377777777000000', setting: 1 } } } } } };
   fs.writeFileSync(path.join(udd, 'Default', 'Preferences'), J(stored ? ENVm.geoStoredDenial(before).prefs : before));
-  const child = spawn(CHROME, ['--headless=new', `--user-data-dir=${udd}`, '--remote-debugging-port=0', '--disable-popup-blocking', '--no-first-run', ...CHROME_QUIET, ...CHROME_STORE, PROXY, 'about:blank'], { env: { ...BASE_ENV, HOME: home, TMPDIR: home }, stdio: 'ignore' });
+  const child = launchChrome(CHROME, ['--headless=new', `--user-data-dir=${udd}`, '--remote-debugging-port=0', '--disable-popup-blocking', '--no-first-run', ...CHROME_QUIET, ...CHROME_STORE, PROXY, 'about:blank'], { env: { ...BASE_ENV, HOME: home, TMPDIR: home }, stdio: 'ignore' }); await waitPortFile(udd, { child, polls: 60 });
   const pf = path.join(udd, 'DevToolsActivePort');
   for (let i = 0; i < 300 && !ATL.readPortFile(pf).text; i++) await sleep(50);
   const txt = ATL.readPortFile(pf).text;

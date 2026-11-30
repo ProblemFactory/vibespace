@@ -25,7 +25,7 @@ import { spawn, execFile, execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { scratch, freePort, CHROME_QUIET, CHROME_STORE, endRootedProcesses, driverArgs } from './scratch.mjs';
 import { DRIVER } from './scratch.mjs';   // the ONE sentence a driver-less skip begins with (主开发 r2095)
-import { checker } from './lib/check.mjs';
+import { launchChrome, waitPortFile } from './cdp-page-target.mjs'; import { checker } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
 const WS = require('ws');
 const Ff = require('../src/browser-facts.js');
@@ -84,7 +84,7 @@ async function chrome(tag, args = []) {
   const udd = path.join(ROOT, tag), home = path.join(ROOT, `${tag}-home`);
   fs.mkdirSync(udd, { recursive: true, mode: 0o700 }); fs.mkdirSync(home, { recursive: true, mode: 0o700 });
   const pf = path.join(udd, 'DevToolsActivePort'); try { fs.rmSync(pf, { force: true }); } catch { /* none */ }
-  const child = spawn(CHROME, ['--headless=new', `--user-data-dir=${udd}`, '--remote-debugging-port=0', '--disable-popup-blocking', ...CHROME_QUIET, ...CHROME_STORE, PROXY, ...args, 'about:blank'], { env: { ...BASE_ENV, HOME: home, TMPDIR: home }, stdio: 'ignore' });
+  const child = launchChrome(CHROME, ['--headless=new', `--user-data-dir=${udd}`, '--remote-debugging-port=0', '--disable-popup-blocking', ...CHROME_QUIET, ...CHROME_STORE, PROXY, ...args, 'about:blank'], { env: { ...BASE_ENV, HOME: home, TMPDIR: home }, stdio: 'ignore' }); await waitPortFile(udd, { child, polls: 60 });
   for (let i = 0; i < 300 && !ATL.readPortFile(pf).text; i++) await sleep(50);
   const txt = ATL.readPortFile(pf).text;
   if (!txt) { try { child.kill('SIGKILL'); } catch { /* gone */ } throw new Error(`${tag}: Chrome wrote no DevToolsActivePort in 15 s`); }

@@ -77,6 +77,9 @@ export function launchesOf(src, { acorn }) {
   const isSp = (x) => !!x && ((x.type === 'Identifier' && (SPAWNERS.has(x.name) || aliases.has(x.name))) || (x.type === 'MemberExpression' && SPAWNERS.has(nameOf(x))));
   for (let pass = 0; pass < 3; pass++) walk(ast, (n) => {
     if (n.type === 'ImportSpecifier' && n.imported && SPAWNERS.has(n.imported.name || n.imported.value)) aliases.add(n.local.name);
+    // r6023 (5): the door's launchers (scripts/cdp-page-target.mjs launchChrome / startChrome) under any name the file binds from it —
+    // they spawn the program their CALLER names with the caller's argv (a parameter `bin`, a /bin/sh wrap), read like spawn itself
+    if (n.type === 'ImportDeclaration' && /(^|\/)cdp-page-target\.mjs$/.test(String(n.source.value))) for (const sp of n.specifiers) if (sp.type === 'ImportSpecifier' && ['launchChrome', 'startChrome'].includes(sp.imported.name || sp.imported.value)) aliases.add(sp.local.name);
     if (n.type === 'VariableDeclarator' && n.id.type === 'ObjectPattern') for (const pr of n.id.properties) if (pr.type === 'Property' && !pr.computed && SPAWNERS.has(pr.key.name || pr.key.value) && pr.value.type === 'Identifier') aliases.add(pr.value.name);
     if (n.type === 'VariableDeclarator' && n.id.type === 'Identifier' && n.init) {
       const i = n.init;
@@ -302,8 +305,8 @@ export const HOME_ROWS = Object.freeze({
     "const e = { __bin: extra.__bin || AB, PATH: process.env.PATH, HOME, TMPDIR: path.join(S, 'tmp'), XDG_RUNTIME_DIR: XDG, LANG: 'C.UTF-8', AGENT_BROWSER_SESSION: n",
   ], why: 'the driver\'s line rides AGENT_BROWSER_ARGS built by driverArgs at each run (quietLeg) and an explicit config file: its home holds none on purpose (the pin)', pin: /quietLeg\('bspd', driverArgs\([\s\S]*quietLeg\('bspc', BE\.withQuietLogging\(driverArgs\(/ },
   'scripts/test-browser-x-picture.mjs': { sites: [
-    "const ch = spawn(bin, [...CHROME_QUIET, '--headless=new', '--remote-debugging-port=0', `--user-data-dir=${ud}`, '--no-first-run', '--no-default-browser-check', ",
-  ], why: 'the VIEWER Chrome the suite spawns itself (launchChrome(bin): §47\'s launch census judges it)' },
+    "const ch = doorLaunchChrome(bin, [...CHROME_QUIET, '--headless=new', '--remote-debugging-port=0', `--user-data-dir=${ud}`, '--no-first-run', '--no-default-brows",
+  ], why: 'the VIEWER Chrome the suite spawns itself through the door (its own launchChrome(bin) calls the door\'s, doorLaunchChrome: §47\'s launch census judges it)' },
   'scripts/test-home-verdict.mjs': { sites: [
     "HOME: H, PATH: `/home/u/.local/bin:${NODE_DIR}:/run/user/1/fnm_multishells/9/bin:/usr/local/bin:/opt/tools/bin::rel/bin:/usr/bin:/bin`, CLAUDE_CONFIG_DIR: H + '",
     "const r = HV.rehomeEnv({ HOME: home, PATH: `${shims}:${inst}:/usr/bin:/bin` }, { oldHome: home, newHome: nh, platform: process.platform, resolve: SM.resolveFs }",
