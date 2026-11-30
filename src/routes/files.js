@@ -753,7 +753,7 @@ router.post('/api/upload/check', async (req, res) => {
   const tops = uploadTops(b.names);
   // its round (r6657 4): at most CHECK_MAX top names a call — the page asks a bigger batch in slices (src/lib/upload-ask.js)
   const { CHECK_MAX } = require('../upload-plan.js');
-  if (tops.length > CHECK_MAX) return res.status(400).json({ error: `more than ${CHECK_MAX} names in one check`, code: 'check_too_many', params: { max: CHECK_MAX } });
+  if (tops.length > CHECK_MAX) return res.status(400).json({ error: `more than ${CHECK_MAX} names in one check — upload fewer at a time`, code: 'check_too_many', params: { max: CHECK_MAX } });
   const conv = b.sessionId ? String(b.sessionId) : '';
   const keepWithConv = String(b.uploadDirSet || '') !== '1' && CA.convOk(conv);   // the upload route's own rule
   const destDir = b.destDir || os.homedir();

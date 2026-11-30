@@ -2351,6 +2351,7 @@ export default {
   "«{name}» already stands there: not uploaded — upload it again to be asked whether to replace it": "“{name}”已在那里：没有上传——再上传一次，会先问你要不要替换它",
   "{names} already exist here. Overwrite existing item(s)?": "{names} 已在这里。要覆盖已有的项目吗？",
   "Not uploaded (already here): {names}": "没有上传（已在这里）：{names}",
+  "more than {max} names in one check — upload fewer at a time": "一次检查超过 {max} 个名字——请分几次上传",
   "{names}: there now — the first send may have placed them; nothing was replaced": "{names}：现在已在那里——第一次发送可能已经放好了；没有替换任何东西",
   "the folder could not be checked — nothing was uploaded": "无法检查这个文件夹——什么都没有上传",
   "Paste failed — server unreachable": "粘贴失败——无法连接服务器",

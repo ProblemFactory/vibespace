@@ -249,5 +249,27 @@ try {
       && [zh, ja].every((d) => has(d, K1) && has(d, K2)),
       '(a TEXT pin: the page is not loaded in node) the remote Cut\'s branch stands BEFORE the «Overwrite?» question; the toast carries the standing name or the first failure\'s own words; both refusals worded by code; each sentence in zh and ja', { road, ask });
   }
+
+  console.log('⑧ (B-1db4\'s last round, r6726 2) a move BETWEEN machines onto a name a dangling link holds: the question, on both halves');
+  {
+    // restated in the 427 form (law 9): the transfer's test is lane bl-scratch's B-e0df form there (standsAt probes `[ -e ] || [ -L ]`, quoted;
+    // this machine's async lstat follows no link) — the same law as B-1db4's; the red keeps its meaning (the release's test, following the link)
+    const BETWEEN0 = load(anchored(FILES, "  const exists = async (host, p) => (host ? inst.standsAt(host, p) : fs.promises.lstat(safePath(p)).then(() => true, (e) => { if (e && e.code === 'ENOENT') return false; throw e; }));", "  const exists = async (host, p) => host ? await inst._run(host, `[ -e ${shq(p)} ]`).then(() => true, () => false) : fs.existsSync(safePath(p));", 'the release\'s test, following the link on both halves'), 'between0');   // stale-pins: kept — the release's test, the RED
+    const between = async (fns) => {
+      const sc = scene(), m = machine(RemoteFs, sc);
+      m.info = async () => ({ isDirectory: false });   // the source's kind on m1 (this leg reads no bytes there: the question comes first)
+      // there: the hub's file (a real file: the transfer reads its kind first) onto m1's «dl», a link to nothing
+      const mine = path.join(sc.d, 'mine.txt'); fs.writeFileSync(mine, 'the hub\'s file\n'); fs.symlinkSync('nowhere', path.join(sc.home, 'dl'));
+      const there = await call(fns.move, sc, m, { src: mine, dest: path.join(sc.home, 'dl'), srcHost: '', destHost: 'm1', overwrite: false });
+      // here: m1's file onto the hub's «dh», a link to nothing (an async lstat — never a synchronous test on the hub's loop)
+      fs.mkdirSync(path.dirname(sc.onHub(path.join(sc.home, 'dh'))), { recursive: true }); fs.symlinkSync('nowhere', sc.onHub(path.join(sc.home, 'dh')));
+      const here = await call(fns.move, sc, m, { src: path.join(sc.home, 'proj/a.txt'), dest: path.join(sc.home, 'dh'), srcHost: 'm1', destHost: '', overwrite: false });
+      let thereLink = null, hereLink = null; try { thereLink = fs.readlinkSync(path.join(sc.home, 'dl')); } catch { } try { hereLink = fs.readlinkSync(sc.onHub(path.join(sc.home, 'dh'))); } catch { }
+      return { there: there.code, thereErr: there.body && there.body.error, here: here.code, hereErr: here.body && here.body.error, thereLink, hereLink, stood: sc.calls.pool.some((c) => c.op === 'standing') };
+    };
+    const b8 = await between(LIVE), b8r = await between(BETWEEN0);
+    ok(b8.there === 409 && b8.thereErr === 'exists' && b8.thereLink === 'nowhere' && b8.here === 409 && b8.hereErr === 'exists' && b8.hereLink === 'nowhere' && !(b8r.there === 409 && b8r.here === 409),
+      `a move from the hub to m1 onto m1's «dl», and from m1 to the hub onto the hub's «dh» — each a link to nothing: the 409 the page asks its question from, both links kept (the hub's half by an async lstat that follows no link, the 427 form) — RED (the release's test, following the link): there ${b8r.there}, here ${b8r.here}`, { b8, b8r });
+  }
 } finally { fs.rmSync(ROOT, { recursive: true, force: true }); }
 report();

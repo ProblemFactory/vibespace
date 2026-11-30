@@ -26,6 +26,12 @@
 //  ⑭ THE EXPLORER's RETRY ARITHMETIC (PURE retryAfter, run for real) — REDs: an index off by one drops or repeats a file
 //  ⑮ the check when the other machine's probe answers SHORT: refused by code, never a short «stand» — RED (the count unchecked)
 //  ⑯ a paste or a move onto a name a DANGLING link holds: the 409 question — RED (a test following the link): raw words
+//  ⑰ (r6726 1) a FOLDER moved with Overwrite onto a dangling link's name goes the move-over road — RED (a test following the link):
+//     a plain rename, raw words
+//  ⑱ (r6726 3) an upload with Overwrite onto a name that is a link to a FILE OUTSIDE the folder: the link replaced, the outside file
+//     untouched — RED (a copy that writes through the link): the outside file overwritten
+//  ⑲ (r6726 3) the Windows agent's batch of 8: answers arriving out of order keep their names; a stat that errors once refuses the
+//     check by code — RED (answers kept in arrival order): the names swapped
 import './scratch.mjs';   // FIRST (B-ba47): a temp home of its own before any of its code
 import fs from 'node:fs';
 import path from 'node:path';
@@ -141,12 +147,12 @@ ok(Object.values(wires).every(Boolean), `⑧ every upload road asks BEFORE it se
 
 console.log('⑨ the words, in en, zh and ja');
 const zh = src('src/lib/i18n-zh.js'), ja = src('src/lib/i18n-ja.js'), OPS = src('src/lib/file-explorer-ops.js');
-const KEYS = ['«{name}» already stands there: not uploaded — upload it again to be asked whether to replace it', '{names} already exist here. Overwrite existing item(s)?', 'Not uploaded (already here): {names}', 'the folder could not be checked — nothing was uploaded', '{names}: there now — the first send may have placed them; nothing was replaced'];
+const KEYS = ['«{name}» already stands there: not uploaded — upload it again to be asked whether to replace it', '{names} already exist here. Overwrite existing item(s)?', 'Not uploaded (already here): {names}', 'the folder could not be checked — nothing was uploaded', '{names}: there now — the first send may have placed them; nothing was replaced', 'more than {max} names in one check — upload fewer at a time'];
 const valueOf = (dict, key) => { const row = dict.split('\n').find((l) => l.startsWith('  ' + JSON.stringify(key) + ':')) || ''; const at = row.indexOf('": "'); return at < 0 ? '' : row.slice(at + 4).replace(/",\s*$/, ''); };
 const CJK = /[぀-ヿ一-鿿]/;
 ok(OPS.includes(`if (d && d.code === 'upload_target_stands') return t('${KEYS[0]}', { name: p.name || '' });`) && f1.body.error === KEYS[0].replace('{name}', 'b.txt')
   && KEYS.every((k) => [zh, ja].every((dict) => CJK.test(valueOf(dict, k)) && (k.includes('{name}') ? valueOf(dict, k).includes('{name}') : !k.includes('{names}') || valueOf(dict, k).includes('{names}')))),
-  `⑨ the refusal worded by its code on the page, the hub's body the same sentence; the five sentences in zh («${valueOf(zh, KEYS[1])}») and ja («${valueOf(ja, KEYS[1])}»)`);
+  `⑨ the refusal worded by its code on the page, the hub's body the same sentence; the six sentences (the check's bound too) in zh («${valueOf(zh, KEYS[1])}») and ja («${valueOf(ja, KEYS[1])}»)`);
 
 console.log('⑩ ALSO: a move across devices without the word');
 const MOVE_NO_KEEP = require(MC.write(WORKER_REL, anchored(src(WORKER_REL), "      stageCopy(src, dest, tag, !overwrite);", "      stageCopy(src, dest, tag);", 'the move\'s staged copy renamed'), 'move-no-keep'));   // stale-pins: kept — the release's move, the RED
@@ -240,6 +246,36 @@ const dangling = async (R, which) => { const d = scene(), a = path.join(d, 'up',
 const c16 = await dangling(LIVE, 'copy'), m16 = await dangling(LIVE, 'move'), c16r = await dangling(FOLLOWS, 'copy');
 ok(c16.code === 409 && c16.error === 'exists' && c16.link === 'nowhere' && m16.code === 409 && m16.error === 'exists' && m16.link === 'nowhere' && c16r.code === 400 && /EEXIST/.test(String(c16r.error)),
   `⑯ a paste (copy) and a move onto «b.txt», a link to nothing: the 409 the page asks its «Overwrite?» from, the link kept — RED (the release's test, following the link): ${c16r.code} «${String(c16r.error).slice(0, 40)}…», raw words and no question`, JSON.stringify({ c16, m16, c16r }));
+
+console.log('⑰ a folder moved with Overwrite onto a dangling link\'s name');
+const MOVE_FOLLOWS = require(MC.write(WORKER_REL, anchored(src(WORKER_REL), "    if (overwrite) { try { fs.lstatSync(dest); held = true; } catch (e) { if (!e || e.code !== 'ENOENT') throw e; } }", "    if (overwrite && fs.existsSync(dest)) held = true;", 'a test following the link'), 'move-follows'));
+const moveOverLink = async (Wx) => { const d = scene(), a = path.join(d, 'up', 'proj'), b = path.join(d, 'dest', 'proj'); fs.mkdirSync(a); fs.writeFileSync(path.join(a, 'x.txt'), 'X\n'); fs.symlinkSync('nowhere', b); const res = answer(); await LIVE.move({ body: { src: a, dest: b, overwrite: true }, query: {}, headers: {}, socket: {}, app: { locals: locals(Wx) } }, res); let isLink = false; try { isLink = fs.lstatSync(b).isSymbolicLink(); } catch { } return { code: res.code, error: res.body && res.body.error, x: read(path.join(b, 'x.txt')), isLink }; };
+const f17 = await moveOverLink(W), f17r = await moveOverLink(MOVE_FOLLOWS);
+ok(f17.code === 200 && f17.x === 'X\n' && !f17.isLink && f17r.code === 400 && f17r.isLink,
+  `⑰ «proj» (a folder) moved with Overwrite onto «proj», a link to nothing: the move-over road — the link set aside, the folder in its place (${f17.code}) — RED (a test following the link): a plain rename, ${f17r.code} «${String(f17r.error).slice(0, 40)}…», the link kept`, JSON.stringify({ f17, f17r }));
+
+console.log('⑱ Overwrite onto a link to a file outside the folder');
+const THROUGH = require(MC.write(WORKER_REL, anchored(src(WORKER_REL), "    stageCopy(s, d, tag);", "    fs.copyFileSync(s, d);", 'a copy that writes through the link'), 'through'));
+const outside = async (Wx) => { const d = scene(), out = path.join(d, 'outside.txt'), b = path.join(d, 'dest', 'b.txt'); fs.writeFileSync(out, 'OUTSIDE, untouched\n'); fs.symlinkSync(out, b); const res = await upload(LIVE.upload, Wx, d, [['b.txt', 'the upload\n']], { overwrite: true }); let isLink = false; try { isLink = fs.lstatSync(b).isSymbolicLink(); } catch { } return { code: res.code, out: read(out), b: read(b), isLink }; };
+const f18 = await outside(W), f18r = await outside(THROUGH);
+ok(f18.code === 200 && f18.out === 'OUTSIDE, untouched\n' && !f18.isLink && f18.b === 'the upload\n' && f18r.out === 'the upload\n',
+  `⑱ «b.txt», a link to a file OUTSIDE the folder, uploaded over with the word: the link itself replaced by the upload, the outside file untouched — RED (a copy that writes through the link): the outside file overwritten`, JSON.stringify({ f18, f18r }));
+
+console.log('⑲ the Windows agent\'s batch of 8');
+const RFS_CLS = require(path.join(REPO, 'src/remote-fs.js')).RemoteFs;
+const ARRIVAL = require(MC.write('src/remote-fs.js', anchored(src('src/remote-fs.js'), "const got = await Promise.all(part.map(one)); got.forEach((v, j) => { out[i + j] = v; });", "const got = []; await Promise.all(part.map(async (p) => { got.push(await one(p)); })); got.forEach((v, j) => { out[i + j] = v; });", 'answers kept in arrival order'), 'arrival')).RemoteFs;
+const winRun = async (Cls, { failOn = null } = {}) => {
+  const m = new Cls({ get: () => ({ id: 'm1', name: 'm1', transport: 'ssh' }), dataPlaneOn: () => false });
+  const stands = new Set(['C:/w/a.txt', 'C:/w/c.txt', 'C:/w/j.txt']);
+  const names = 'abcdefghij'.split('').map((x) => `C:/w/${x}.txt`);
+  const win = { status: () => ({ info: { platform: 'win32', capabilities: ['fs-portable'] } }), fsStat: async (p) => { const i = names.indexOf(p); await new Promise((r) => setTimeout(r, (10 - i) * 3)); if (p === failOn) throw new Error('EIO: the device could not read it'); if (!stands.has(p)) throw new Error(`ENOENT: no such file or directory, stat '${p}'`); return { stat: {} }; } };
+  m._win = async () => win;
+  try { return { flags: await m.standsMany('m1', names) }; } catch (e) { return { threw: String(e && e.message) }; }
+};
+const w19 = await winRun(RFS_CLS), w19e = await winRun(RFS_CLS, { failOn: 'C:/w/e.txt' }), w19r = await winRun(ARRIVAL);
+const want19 = [true, false, true, false, false, false, false, false, false, true];
+ok(JSON.stringify(w19.flags) === JSON.stringify(want19) && /EIO/.test(String(w19e.threw)) && JSON.stringify(w19r.flags) !== JSON.stringify(want19),
+  `⑲ ten names asked 8 at a time, each answer arriving LATER the earlier it was asked: every answer in its own name's place (a, c, j stand); a stat that errors refuses the whole check (thrown: «${String(w19e.threw).slice(0, 40)}») — RED (answers kept in arrival order): ${JSON.stringify(w19r.flags)}`, JSON.stringify({ w19, w19e, w19r }));
 
 try { fs.rmSync(ROOT, { recursive: true, force: true }); } catch { }
 report();

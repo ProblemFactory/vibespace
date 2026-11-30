@@ -19,6 +19,9 @@ import { fileURLToPath } from 'node:url';
 import { checker } from './lib/check.mjs';
 import { scratch, anchored } from './scratch.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
+// B-1db4's last round (主开发 r6726 2, law 9): the transfer's hub half asks the file pool by lstat (`standing`) — never a synchronous
+// test on the hub's loop; this suite's requests carry a pool that answers that one question (any other op is refused loudly)
+const STANDING_POOL = { call: async (op, x) => { if (op !== 'standing') throw new Error(`the suite: an unexpected pool op ${op}`); return { stands: ((x && x.paths) || []).map((q) => { try { fs.lstatSync(q); return true; } catch { return false; } }) }; } };
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);
@@ -120,7 +123,7 @@ try {
       _host: (id) => ({ id }), hosts: { sshArgs: () => ['-o', 'BatchMode=yes', 'made-up-host'], sshEnv: () => s.e },
     };
     const res = { code: 200, body: null, status(c) { this.code = c; return this; }, json(o) { this.body = o; return this; } };
-    await cht({ body: { src, dest, srcHost: 'h-from', destHost: 'h-to', overwrite }, app: { locals: { getRemoteFs: () => inst } } }, res, { move: false });
+    await cht({ body: { src, dest, srcHost: 'h-from', destHost: 'h-to', overwrite }, app: { locals: { safeFs: STANDING_POOL, getRemoteFs: () => inst } } }, res, { move: false });
     return res;
   };
   const left = (dir, re) => (fs.existsSync(dir) ? fs.readdirSync(dir).filter((x) => re.test(x)) : []);

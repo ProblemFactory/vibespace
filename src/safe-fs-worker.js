@@ -525,7 +525,11 @@ const OPS = {
   },
 
   move({ src, dest, overwrite, tag }) {
-    if (overwrite && fs.existsSync(dest)) { const kept = moveOver(src, dest, tag); return { result: { success: true, ...(kept ? { asideKept: kept.aside, asideWhy: kept.why } : {}) } }; }   // B-ddf3: the destination kept until its replacement landed · r6651 (7): a set-aside left, said
+    // B-1db4's last round (r6726 1): a name a DANGLING link holds stands too — lstat, so the person's «Overwrite» goes through the
+    // move-over road (the link set aside, the item in its place), never a plain rename that fails in raw words for a folder
+    let held = false;
+    if (overwrite) { try { fs.lstatSync(dest); held = true; } catch (e) { if (!e || e.code !== 'ENOENT') throw e; } }
+    if (held) { const kept = moveOver(src, dest, tag); return { result: { success: true, ...(kept ? { asideKept: kept.aside, asideWhy: kept.why } : {}) } }; }   // B-ddf3: the destination kept until its replacement landed · r6651 (7): a set-aside left, said · the 427 form: B-1db4's held test and B-e0df's set-aside in ONE line
     try { fs.renameSync(src, dest); }
     catch (e) {
       if (e.code !== 'EXDEV') throw e;

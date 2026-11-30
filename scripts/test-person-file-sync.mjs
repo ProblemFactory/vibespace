@@ -34,6 +34,9 @@ import { fileURLToPath } from 'node:url';
 import { checker } from './lib/check.mjs';
 import { scratch, anchored } from './scratch.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
+// B-1db4's last round (主开发 r6726 2, law 9): the transfer's hub half asks the file pool by lstat (`standing`) — never a synchronous
+// test on the hub's loop; this suite's requests carry a pool that answers that one question (any other op is refused loudly)
+const STANDING_POOL = { call: async (op, x) => { if (op !== 'standing') throw new Error(`the suite: an unexpected pool op ${op}`); return { stands: ((x && x.paths) || []).map((q) => { try { fs.lstatSync(q); return true; } catch { return false; } }) }; } };
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);
@@ -269,7 +272,7 @@ async function chtRun(modPath, fail, { stand = null } = {}) {
   const stand_ = { info: async () => ({ isDirectory: false }), _run: async () => `${buf.length}\n`, _spawn: () => { const c = new (require('node:events'))(); c.stdout = Readable.from([buf]); c.stdout.once('end', () => setImmediate(() => c.emit('close', 0, null))); return c; } };   // the other machine: a stand-in of the suite's own — a child's shape, its end said after its stream (B-e0df unit X hears a reader's end)
   const cht = require(modPath).__crossHostTransfer;
   const res = { code: 200, body: null, status(c) { this.code = c; return this; }, json(o) { this.body = o; return this; } };
-  const out = await recorded(() => cht({ body: { src: '/made-up/source.txt', dest, srcHost: 'h-made-up', overwrite: !!stand }, app: { locals: { getRemoteFs: () => stand_ } } }, res, { move: false }), fail);
+  const out = await recorded(() => cht({ body: { src: '/made-up/source.txt', dest, srcHost: 'h-made-up', overwrite: !!stand }, app: { locals: { safeFs: STANDING_POOL, getRemoteFs: () => stand_ } } }, res, { move: false }), fail);
   return { ...out, res, dest, buf, dir, now: fs.existsSync(dest) ? fs.readFileSync(dest) : null };
 }
 {
@@ -426,7 +429,9 @@ async function owRun(modPath, op, fail, { exdev = false, kind = 'file', finalFai
   const relCopy = anchored(SFW, "    if (overwrite) { mergeOver(src, dest, tag); return { result: { success: true } }; }\n", "    if (overwrite) { fs.cpSync(src, dest, { recursive: true, force: true }); return { result: { success: true } }; }\n", 'the release: a copy with overwrite written over the old one in place');
   const r1 = await owRun(MC.write(SFW_REL, withOps(relCopy), 'sfw-ow-copy-release'), 'copy', atPartial);
   ok(!r1.err && same(r1.at, NEW) && !r1.log.some((x) => x.startsWith('fsyncSync')) && !r1.log.some((x) => x.startsWith('rename')), 'RED (the release\'s copy with overwrite): written over the person\'s file IN PLACE, no partial, nothing synced, a failing disk never asked', r1.log.join(' → '));
-  const relMove = anchored(SFW, /    if \(overwrite && fs\.existsSync\(dest\)\) \{ const kept = moveOver\(src, dest, tag\);[^\n]*\n/, "    if (overwrite) { try { if (fs.existsSync(dest)) fs.rmSync(dest, { recursive: true, force: true }); } catch {} }\n", 'the release: a move with overwrite removes the destination first');
+    // restated by B-1db4's last round (r6726 1, law 9) and the 427 form: the move tests the destination by lstat (`held`) and says a set-aside
+    // left (r6651 (7)) in the same line; the red keeps its meaning (the release: a move with overwrite removes the destination first)
+    const relMove = anchored(SFW, /    if \(held\) \{ const kept = moveOver\(src, dest, tag\);[^\n]*\n/, "    if (held) { try { fs.rmSync(dest, { recursive: true, force: true }); } catch {} }\n", 'the release: a move with overwrite removes the destination first');
   const r2 = await owRun(MC.write(SFW_REL, withOps(relMove), 'sfw-ow-move-release'), 'move', atPartial, { exdev: true });
   ok(!!r2.err && r2.at === null, 'RED (the release\'s move with overwrite): the destination REMOVED FIRST — after the failed copy across devices the person\'s file is GONE', r2.err ? r2.err.message : 'NO ERROR');
   // ④c THE ROUND's MUST AND SHOULDS (主开发 r5732, round w8d746f98). THE LAW: A SYMBOLIC LINK AT THE DESTINATION IS NEVER FOLLOWED — a

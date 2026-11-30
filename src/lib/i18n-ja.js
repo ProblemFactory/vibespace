@@ -2351,6 +2351,7 @@ export default {
   "«{name}» already stands there: not uploaded — upload it again to be asked whether to replace it": "「{name}」はすでにそこにあります。アップロードしていません。もう一度アップロードすると、置き換えるかどうかを確認します",
   "{names} already exist here. Overwrite existing item(s)?": "{names} はすでにここにあります。既存の項目を上書きしますか？",
   "Not uploaded (already here): {names}": "アップロードしていません（すでにここにあります）：{names}",
+  "more than {max} names in one check — upload fewer at a time": "1 回の確認で {max} 個を超える名前です。何回かに分けてアップロードしてください",
   "{names}: there now — the first send may have placed them; nothing was replaced": "{names}：今はそこにあります。最初の送信で置かれた可能性があります。何も置き換えていません",
   "the folder could not be checked — nothing was uploaded": "フォルダーを確認できませんでした。何もアップロードしていません",
   "Paste failed — server unreachable": "貼り付けに失敗しました——サーバーに接続できません",
