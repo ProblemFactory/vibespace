@@ -1,4 +1,3 @@
-import { overwriteSays } from './paste-question.js';
 import { standsWords, notPastedWords, pasteIntoWords } from './upload-ask.js';   // r6992: the ONE wording of «already here», and a Cancel's own words
 import { showToast, showInputDialog, showConfirmDialog, copyText, formatSize, createModalShell, freshKey, attachPopoverClose, placeMenu, absUrl as absUrlShared, hostsHeldWords, heldWordsOf, pagesHeldWords } from './utils.js';
 import { t, resolveLang } from './i18n.js';
@@ -82,7 +81,8 @@ export function fsErrorText(d) {
   if (d && d.code === 'check_too_many') return t('more than {max} names in one check — upload fewer at a time', { max: p.max || 2000 });   // B-1db4's last round (r6726 4): the check's bound, worded (a caller that does not slice)
   if (d && d.code === 'upload_target_stands') return t('«{name}» already stands there: not uploaded — upload it again to be asked whether to replace it', { name: p.name || '' });   // B-1db4: an upload without the person's word, a name that stands (an old tab, a race) — never replaced
   // B-6821: a move / a rename on another machine onto a name that stands there — refused by name (src/routes/files.js), in the reader's language
-  if (d && d.code === 'move_target_stands') return t('«{name}» already stands there — a move on that machine does not replace it: move or rename it first', { name: p.name || '' });
+  if (d && d.code === 'move_target_stands') return p.keeps === false ? t('«{name}» already stands there — a move on that machine does not replace it: rename or remove the one standing there first', { name: p.name || '' }) : t('«{name}» already stands there — a move on that machine does not replace it: rename or remove the one standing there first, or copy it without Replace, which adds the new files and keeps those standing', { name: p.name || '' });   // B-e0df round 3 (r6339 (2)): a machine served by its device agent — what can be done there
+  if (d && d.code === 'replace_not_here') return p.keeps === false ? t('«{name}» already stands there — that machine does not merge a copy into it yet: rename or remove the one standing there first', { name: p.name || '' }) : t('«{name}» already stands there — that machine does not merge a copy into it yet: rename or remove the one standing there first, or copy without Replace, which adds the new files and keeps those standing', { name: p.name || '' });   // fresh read 3 (M4): a dialled machine's copy nests — no advice it would betray
   if (d && d.code === 'rename_case_kept') return t('«{name}» keeps its old case on this disk: nothing was renamed — rename it to another name first, then to the new one', { name: p.name || '' });   // B-32f1 (r6556): a case-blind disk under a Linux hub kept the case
   if (d && d.code === 'rename_target_stands') return t('«{name}» already stands there: nothing was renamed — pick another name, or move or rename the one that stands there first', { name: p.name || '' });
   // 主开发 r6632 (5): the file road between machines (src/routes/files.js crossHostTransfer) — its refusals by code, in the reader's language
@@ -422,7 +422,7 @@ export function installExplorerOps(FileExplorer) {
     const srcHost = clip.host || '', destHost = here.host;
     const sameHost = srcHost === destHost;
     let overwriteAll = null, done = 0, failed = 0;
-    const stood = [], said = [], noted = [], declined = [];   // declined: names the person's own Cancel left out (r6992 (b): never a failure) · noted: what a folder merge SAID (B-e0df)   // B-6821: names a move on one remote machine found standing (no «Overwrite?» there); a failure's own words
+    const said = [], noted = [], declined = [];   // declined: names the person's own Cancel left out (r6992 (b): never a failure) · noted: what a folder merge SAID (B-e0df); said: a failure's own words (B-6821)
     // progress:1 → the server answers with an opId immediately and the copy
     // runs as a polled op (2.215.0 — a big/cross-machine paste used to hold
     // the request with ZERO feedback). The progress row only renders if the
@@ -448,17 +448,14 @@ export function installExplorerOps(FileExplorer) {
         return { ok: true };
       };
       let out = await attempt(false);
-      // B-6821: a move on ONE remote machine does not replace what stands there (its `mv -n` would move the item INSIDE a standing
-      // folder; the hub refuses Overwrite there by name until the merge reaches that road) — no «Overwrite?» it cannot keep: said
-      if (!out.ok && out.error === 'exists' && clip.op === 'cut' && sameHost && here.host) { failed++; stood.push(base); continue; }
       if (!out.ok && out.error === 'exists') {
         if (overwriteAll === null) {
-          // B-e0df (r6076 (2)): the words say what THIS road does — a Cut on this machine REPLACES a standing folder (the worker's
-          // moveOver: set aside, renamed in, removed); a copy here, and every paste across machines, MERGES (same-name files replaced)
-          const replaces = overwriteSays({ op: clip.op, sameHost, destHost: here.host }) === 'replaced';   // r6340 (9): the one pure choice (src/lib/paste-question.js)
-          // r6992 (c): ONE wording of «already here» on every road (the upload's); the road's own second sentence only for a FOLDER
+          // B-e0df round 3 (r6076 (2)): ONE word on every road that asks — a folder is MERGED (same-name files replaced, every other file
+          // stays): this machine's copy and move, one ssh machine's copy and move, every paste across machines; a machine served by its
+          // device agent never asks (its copy keeps the release's, its move refuses at once, r6339 (3))
+          // r6992 (c): ONE wording of «already here» on every road (the upload's); the merge sentence only for a FOLDER
           const folder = (clip.dirs || []).includes(src);
-          overwriteAll = await showConfirmDialog({ title: t('Overwrite?'), message: standsWords([dest.split('/').pop()]) + (folder ? (/^(zh|ja)/.test(resolveLang()) ? '' : ' ') + (replaces ? t('A folder is replaced: the one standing here is removed once the moved one has landed.') : t('A folder is merged: files with the same name are replaced; every other file in it stays.')) : ''), confirmText: t('Overwrite'), danger: true });
+          overwriteAll = await showConfirmDialog({ title: t('Overwrite?'), message: standsWords([dest.split('/').pop()]) + (folder ? (/^(zh|ja)/.test(resolveLang()) ? '' : ' ') + t('A folder is merged: files with the same name are replaced; every other file in it stays.') : ''), confirmText: t('Overwrite'), danger: true });
         }
         if (!overwriteAll) { declined.push(dest.split('/').pop()); continue; }   // r7421 (2): the Cancel names the file the question named   // the person's own Cancel: left out and said so, never a failure
         out = await attempt(true);
@@ -470,7 +467,7 @@ export function installExplorerOps(FileExplorer) {
     if (clip.op === 'cut' && done && this.app._fileClipboard === clip) { this.app._fileClipboard = null; clipboardMoved(); }   // only THIS Cut's clipboard: a Copy made while it ran stays
     const noteWords = noted.length ? ' — ' + fsNoteText(noted[0]) + (noted.length > 1 ? ` (+${noted.length - 1})` : '') : '';   // B-e0df (S-5): the first note, and how many more
     const declinedWords = declined.length ? notPastedWords(declined) : '';   // r6992 (b): what the person's Cancel left out, in the upload's own words
-    if (failed) showToast(t('Pasted {done}, failed {failed}', { done, failed }) + (stood.length ? ' — ' + t('«{name}» already stands there — a move on that machine does not replace it: move or rename it first', { name: stood[0] }) : said.length ? ' — ' + said[0] : '') + (declinedWords ? ' — ' + declinedWords : '') + noteWords, { type: 'error' });
+    if (failed) showToast(t('Pasted {done}, failed {failed}', { done, failed }) + (said.length ? ' — ' + said[0] : '') + (declinedWords ? ' — ' + declinedWords : '') + noteWords, { type: 'error' });
     const pastedWords = done === 1 ? t('Pasted 1 item') : t('Pasted {n} items', { n: done });   // r7042: one item takes the singular
     if (!failed && declined.length) showToast((done ? pastedWords + ' — ' : '') + declinedWords + noteWords);
     else if (!failed) showToast(pastedWords + noteWords);

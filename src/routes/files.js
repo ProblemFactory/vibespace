@@ -1586,81 +1586,9 @@ function folderMergeScript({ rnd, parent, dest, base, shq, shqp = shq, ownFs, sh
   ].join('\n');
 }
 
-/** B-e0df: a stage removed on every road (r6076 (1)(b)) — a read-only folder of the copy (M2) opened first, so nothing of it stays */
-async function rmStage(d) {
-  const fsp = fs.promises;
-  try { await fsp.rm(d, { recursive: true, force: true }); return; } catch { /* a folder its owner may not write: opened below */ }
-  const open = async (x) => { let st = null; try { st = await fsp.lstat(x); } catch { return; } if (!st.isDirectory()) return; try { await fsp.chmod(x, (st.mode & 0o7777) | 0o700); } catch { } let names = []; try { names = await fsp.readdir(x); } catch { } for (const n of names) await open(path.join(x, n)); };
-  await open(d);
-  try { await fsp.rm(d, { recursive: true, force: true }); } catch { /* still standing: the next merge into that folder says it */ }
-}
-
-/** B-e0df: THIS machine's merge (the release REFUSED it: renameSync onto a folder that is not empty) — the same law as the remote
- *  road's, async (fs.promises: never a walk on the hub's loop): the copy read whole first (a folder its owner may not read, write or
- *  enter opened IN THE STAGE, its mode recorded: M2 / M7), then pre-order, a folder made where none stands (the copy's mode back after
- *  its files: M3), a file renamed over its name (its bytes synced first; a link there replaced by the rename itself, never removed
- *  first; across file systems copied beside its name, synced, renamed over it), counted. → { landed, total }; a failure throws
- *  «landed N of M in <shown>: <name>: <why>» with `landed` / `total`. */
-async function localFolderMerge(from, to, notes = [], shown = to, stopIf = () => false) {
-  const fsp = fs.promises, stageName = (rel, n) => rel === '' && n.startsWith(PARTIAL_SUFFIX + '-');
-  const ts = await fsp.lstat(to);   // M-4: still a real folder now (the front check was before the archive was read)
-  if (!ts.isDirectory() || ts.isSymbolicLink()) throw Object.assign(new Error(`a ${ts.isSymbolicLink() ? 'link' : 'file'} stands at ${shown}: a folder is not copied over it`), { landed: 0, total: 0 });
-  if ((await fsp.lstat(from)).isSymbolicLink()) throw Object.assign(new Error(`the copy of ${path.basename(from)} is a link or a file: it is not merged into the folder ${shown}`), { landed: 0, total: 0 });   // M1: the remote road's words
-  const was = new Map();   // a stage folder's own mode before it was opened (M2 / M7)
-  const countFiles = async (dir, rel) => {
-    const st = await fsp.stat(dir);
-    if ((st.mode & 0o700) !== 0o700) { was.set(rel, st.mode & 0o7777); await fsp.chmod(dir, (st.mode & 0o7777) | 0o700); }
-    let n = 0;
-    for (const e of await fsp.readdir(dir, { withFileTypes: true })) { if (stageName(rel, e.name)) { notes.push({ code: 'stage_skipped', name: e.name, dest: shown }); continue; } n += e.isDirectory() ? await countFiles(path.join(dir, e.name), path.join(rel, e.name)) : 1; }   // r6076 (1)(c)
-    return n;
-  };
-  const total = await countFiles(from, '');
-  let landed = 0;
-  const made = [];   // [folder, mode]: a folder the merge MADE gets its copy's mode back after its files (M3)
-  const walk = async (rel) => {
-    // its bytes on the disk BEFORE its name moves (tar wrote them unsynced), as the remote road's sync_tree of its stage and B-ddf3's file
-    // road (the pool, never the loop): a failed sync or close stops the merge, said; a file system that does not do a sync at all lands,
-    // said once (src/fd-close.js syncUnsupportedLands)
-    // a file its owner may not read (an archive read by a more privileged user) is lent the read IN THE STAGE for its sync, its mode put back
-    const opened = async (f) => { try { return await fsp.open(f, 'r'); } catch (oe) { if (!oe || oe.code !== 'EACCES') throw oe; const m = (await fsp.stat(f)).mode & 0o7777; await fsp.chmod(f, m | 0o400); try { return await fsp.open(f, 'r'); } finally { await fsp.chmod(f, m); } } };
-    const synced = async (f) => { let h = null, fault = null; try { h = await opened(f); } catch (oe) { fault = oe; } if (h) { try { await h.sync(); } catch (se) { if (!FC.syncUnsupportedLands(se, 'a folder merged from another machine', (l) => console.warn(`[files] ${l}`))) fault = se; } const c = await h.close().then(() => null, (x) => x); if (!fault && c) fault = c; } if (fault) throw fault; };
-    const here = path.join(from, rel);
-    for (const e of await fsp.readdir(here, { withFileTypes: true })) {
-      if (stageName(rel, e.name)) continue;
-      if (stopIf()) throw new Error('cancelled');   // r6340 (4)(b): a Cancel stops the merge at the next file, its count said
-      const r = path.join(rel, e.name), p = path.join(from, r), q = path.join(to, r);
-      let qs = null; try { qs = await fsp.lstat(q); } catch { qs = null; }
-      if (e.isDirectory()) {
-        if (qs && qs.isDirectory()) { await walk(r); continue; }
-        if (qs) throw new Error(`${r}: a ${qs.isSymbolicLink() ? 'link' : 'file'} stands there where the copy has a folder`);   // r6399 (b): a link said as a link
-        const ps = await fsp.stat(p);
-        await fsp.mkdir(q); made.push([q, was.has(r) ? was.get(r) : ps.mode & 0o7777]); await walk(r); continue;
-      }
-      if (qs && qs.isDirectory()) throw new Error(`${r}: a folder stands there where the copy has a file`);
-      // a regular file only is synced (a link's target is not the copy's, a pipe's open waits)
-      if (e.isFile()) { try { await synced(p); } catch (err) { throw new Error(`${r}: ${(err && err.message) || err}`); } }
-      try { await fsp.rename(p, q); } catch (err) {
-        if (!err || err.code !== 'EXDEV') throw new Error(`${r}: could not be moved into place (${(err && err.code) || err})`);
-        // M-6: across file systems (a mount inside the standing folder) — copied BESIDE its name, synced, renamed over it: the person's file
-        // at that name stands until the new one has landed whole (never removed first); a link copied as a link; any other kind refused
-        if (!e.isFile() && !e.isSymbolicLink()) throw new Error(`${r}: not a file or a link: it is not copied across file systems`);
-        const tmp = path.join(path.dirname(q), `${PARTIAL_SUFFIX}-${require('crypto').randomBytes(6).toString('hex')}`);
-        try {
-          if (e.isSymbolicLink()) await fsp.symlink(await fsp.readlink(p), tmp);
-          else {
-            await fsp.copyFile(p, tmp, fs.constants.COPYFILE_EXCL); const ps = await fsp.stat(p); await fsp.utimes(tmp, ps.atime, ps.mtime);
-            const th = await opened(tmp); let tf = null; try { await th.sync(); } catch (se) { if (!FC.syncUnsupportedLands(se, 'a folder merged from another machine', (l) => console.warn(`[files] ${l}`))) tf = se; } const tc = await th.close().then(() => null, (x) => x); if (tf || tc) throw tf || tc;   // its copy synced before it takes the name
-          }
-          await fsp.rename(tmp, q);
-        } catch (ce) { await fsp.rm(tmp, { force: true }).catch(() => { }); throw new Error(`${r}: could not be moved into place (${(ce && ce.code) || ce})`); }
-        await fsp.rm(p, { force: true });
-      }
-      landed++;
-    }
-  };
-  try { await walk(''); } catch (e) { throw Object.assign(new Error(`landed ${landed} of ${total} in ${shown}: ${e.message}`), { landed, total }); } finally { for (const [q, m] of made.reverse()) { try { await fsp.chmod(q, m); } catch { } } }
-  return { landed, total };
-}
+// r6340 law (A): THIS machine's landing of a folder copied from another machine is the WORKER's one merge (src/safe-fs-worker.js
+// landStage: the folder's older stages said, the copy read whole and opened in the stage, each file synced before its rename, counted,
+// a Cancel heard through a mark, the stage removed whole) — never a walk of a person's folder in the hub's own pool
 
 // B-e0df: the merge's words (one word one thing, S-4): a refusal in its own line; a stop «landed N of M in <dest>: <its last line>» as
 // this machine says it; every file landed but its sync failed (exit 6): said so, never «extract failed»
@@ -1670,6 +1598,68 @@ function mergeWordsOf(c, dstErr, dstOut, destPath, tailWords) { if (c === 3 || c
 // 主开发 r6632 (4): a file on THIS machine that states its size as 0 — one byte asked of it, off the loop (a file its system writes as
 // it is read gives one); one that cannot be opened reads «no» here: its reader then fails in its own words
 const zeroHasBytes = async (p) => { let h = null; try { h = await fs.promises.open(p, 'r'); return (await h.read(Buffer.alloc(1), 0, 1, null)).bytesRead > 0; } catch { return false; } finally { if (h) { const c = await h.close().then(() => null, (x) => x); if (c) console.warn(`[files] ${p}: its one-byte read did not close (${c.code || c.message})`); } } };
+/** B-e0df round 3 (r6076 (2): the same-host roads, their own commit): Replace onto a FOLDER that stands on ONE ssh machine is the same counted
+ *  merge as every road's — round 2's own script (folderMergeScript: its stage inside the folder, removed on every road, the copy read
+ *  whole, the destination checked again, the modes kept, the notes), its stdin a tar of the source made ON that machine; a FILE onto a
+ *  file there is replaced whole (a partial, synced, renamed — a move: one rename), a folder standing where a file goes refused by name.
+ *  The source's tar failing is said (its words) and a MOVE then keeps its source, as it does after any stop or skip; a MOVE removes its
+ *  source only after every file landed. A Cancel closes the hub's end of the link (the other machine's script ends at its next word,
+ *  PIPE), never a signal. → { status, body }. */
+const deviceRoad = async (R) => !!(await R.fs._win(R.host)) || (R.fs._host && R.fs._host(R.host)?.transport === 'dial');   // B-e0df round 3 (r6339)
+const sqm = shqName, sqpm = shqPath;   // r6340 (6): the one quoting pair, from src/remote-fs.js
+const LAND_MS = 600000;   // the pool's deadline for a landing (src/safe-fs.js DEFAULT_TIMEOUTS.landStage)
+const winRoad = async (R) => !!(await R.fs._win(R.host));   // fresh read 3 (M4): a Windows agent's own fs ops — its copy keeps every same-name file (cpSync, force: false); a dialled machine's copy is `cp -rn` (it nests)
+const rootedPath = (p) => typeof p === 'string' && (p.startsWith('/') || p === '~' || p.startsWith('~/'));
+/** fresh read 3 (M1, S10): THE DOOR before a merge on ONE ssh machine — a path neither absolute nor at the home refused by name (r6340 (7)'s,
+ *  as between machines); a destination AT or INSIDE the source refused before any question (the merge there would read the stage it writes,
+ *  and a move would remove what landed), in this machine's own words; a move onto itself is nothing to do. → { status, body } | null */
+const sameHostDoor = (from, to, move) => {
+  for (const [what, p] of [['source', from], ['destination', to]]) if (!rootedPath(p)) return { status: 400, body: { error: `the ${what} «${p}» is neither absolute nor at the home (~): nothing was sent to any machine`, code: 'path_not_rooted' } };
+  const f = from.replace(/\/+$/, ''), t = to.replace(/\/+$/, '');
+  if (t === f) return move ? { status: 200, body: { success: true, dest: to } } : { status: 400, body: { error: 'source and destination are the same' } };
+  return t.startsWith(f + '/') ? { status: 400, body: { error: `cannot ${move ? 'move' : 'copy'} a folder into itself` } } : null;
+};
+const tailOf = (t) => { const w = String(t || '').split('\n').map((l) => l.trim()).filter(Boolean).join(' · '); return w.length > 200 ? '…' + w.slice(-199) : w; };
+async function sameHostMerge(R, { from, to, move, op }) {
+  let dir; try { dir = (await R.fs.info(R.host, from)).isDirectory; } catch (e) { return { status: 400, body: { error: 'source not found: ' + e.message } }; }
+  if (!dir) {
+    const part = `${to}${PARTIAL_SUFFIX}-${require('crypto').randomBytes(6).toString('hex')}`, folderThere = `if [ -d ${sqpm(to)} ] && [ ! -L ${sqpm(to)} ]; then echo ${sqm(move ? `${path.posix.basename(to)} is a folder, not a file — nothing was replaced` : `a folder stands at ${to}: a file is not copied over it`)} >&2; exit 3; fi`;   // fresh read 3 (S3): a move's refusal in this machine's words
+    const linkDir = `{ [ ! -L ${sqpm(to)} ] || [ ! -d ${sqpm(to)} ] || rm -f -- ${sqpm(to)}; }`;   // fresh read 3 (S3): only a link naming a FOLDER removed first (mv would move INTO it); a link to a file is replaced by the rename itself
+    const cmd = move ? `${folderThere}\n${linkDir} && mv -f -- ${sqpm(from)} ${sqpm(to)}`
+      : `${SYNC_FILE}\n${folderThere}\n{ cp -p -- ${sqpm(from)} ${sqpm(part)} && sync_file ${sqpm(part)} && ${linkDir} && mv -f -- ${sqpm(part)} ${sqpm(to)}; } || { rm -f -- ${sqpm(part)}; exit 1; }`;
+    try { await R.fs._run(R.host, `sh -c ${sqm(cmd)}`, { timeoutMs: 120000 }); return { status: 200, body: { success: true, dest: to } }; }
+    catch (e) { return { status: 400, body: { error: lastWords(e && e.message) || String(e) } }; }
+  }
+  const base = path.posix.basename(from.replace(/\/+$/, '')), parent = path.posix.dirname(to);
+  const ownFs = (q) => `{ [ "$(stat -L -c %d -- ${sqpm(q)} 2>/dev/null)" = "$(stat -L -c %d -- ${sqpm(parent)} 2>/dev/null)" ] || sync_tree ${sqpm(q)}; }`;
+  const rnd = require('crypto').randomBytes(6).toString('hex');
+  const script = `${SYNC_TREE}\n${folderMergeScript({ rnd, parent, dest: to, base, shq: sqm, shqp: sqpm, ownFs: ownFs(to), shown: to })}`;
+  const reader = `{ sh -c 'cd "$1" && exec tar -cf - "./$2"' sh ${sqpm(path.posix.dirname(from.replace(/\/+$/, '')))} ${sqm(base)} || echo "VS-SRC-FAILED $?" >&2; }`;
+  const child = R.fs._spawn(R.host, `sh -c ${sqm(`${reader} | sh -c ${sqm(script)}`)}`);   // one sh whatever the login shell (M-2)
+  child.on('error', () => { });   // heard here; its close answers (RemoteFs._spawn says a start that failed)
+  if (!child.stdout || !child.stderr) return { status: 400, body: { error: 'the merge could not be started on that machine' } };
+  // fresh read 3 (S2): a Cancel writes the merge's own STOP MARK on that machine (its book K: the DIRS / FILES passes stop at their next
+  // batch, the count said, exit 4) — the road holds its cancel and answers it; before the book exists (the extract) the link is closed
+  // (the archive cut: the extract fails, the stage removed), never a signal
+  const book = `${to.replace(/\/+$/, '')}/${PARTIAL_SUFFIX}-${rnd}/.vs-keep-${rnd}`;
+  if (op) { op.holdsCancel = true; op.cancel = () => { R.fs._run(R.host, `[ -d ${sqpm(book)} ] && : > ${sqpm(book + '/stop')}`).catch(() => { for (const x of [child.stdin, child.stdout, child.stderr]) { try { x && x.destroy(); } catch { } } }); }; }
+  let out = '', err = '';
+  child.stdout.on('data', (d) => { out = (out + d).slice(-8192); });
+  child.stderr.on('data', (d) => { err = (err + d).slice(-8192); });
+  const code = await new Promise((resolve) => child.on('close', (c) => resolve(c)));
+  const notes = [...out.matchAll(/^VS-MERGE-(LEFT|SKIPPED) (.+)$/gm)].map((m) => ({ code: m[1] === 'LEFT' ? 'stage_left' : 'stage_skipped', name: m[2], dest: to }));
+  const srcFailed = /VS-SRC-FAILED (\d+)/.exec(err);
+  const withNotes = (body) => (notes.length ? { ...body, notes } : body);
+  const stopped = op && op.cancelAsked && code === 4 ? { cancelled: true } : {};   // S2: the Cancel's own stop, its count said
+  // fresh read 3 (S1): the source's failure is said only when the merge TOOK the archive (exit 0, 4, 6) — a refusal before it read (3, 5),
+  // a failed extract or a stop ends the archive's reader itself: the merge's own words alone
+  if (srcFailed && [0, 4, 6].includes(code) && !stopped.cancelled) return { status: 400, body: withNotes({ error: `the source could not be read whole on that machine (${tailOf(err.replace(/VS-SRC-FAILED \d+/g, '')) || srcFailed[1]}); ${move ? 'the move kept its source' : 'what landed stays'}` }) };
+  if (code !== 0) return { status: 400, body: withNotes({ error: stopped.cancelled ? `landed ${(/VS-MERGE (\d+) (\d+)/.exec(out) || [])[1] || '?'} of ${(/VS-MERGE (\d+) (\d+)/.exec(out) || [])[2] || '?'} in ${to}: cancelled` : [3, 4, 5, 6, 7].includes(code) ? mergeWordsOf(code, err.replace(/^VS-SRC-FAILED \d+$/gm, ''), out, to, tailOf) : 'the merge failed on that machine: ' + (tailOf(err) || code), ...stopped }) };
+  if (move && notes.some((n) => n.code === 'stage_skipped')) notes.push({ code: 'source_kept', name: base, dest: to });
+  else if (move) { try { await R.fs.remove(R.host, from); } catch (e) { return { status: 400, body: withNotes({ error: `merged into ${to}, but the source could not be removed there: ${e.message}` }) }; } }
+  return { status: 200, body: withNotes({ success: true, dest: to }) };
+}
+
 async function crossHostTransfer(req, res, { move }) {
   const { src, dest, srcHost, destHost, overwrite } = req.body || {};
   if (!src || !dest) return res.status(400).json({ error: 'src and dest required' });
@@ -1678,6 +1668,7 @@ async function crossHostTransfer(req, res, { move }) {
   for (const [what, p] of [['source', src], ['destination', dest]]) if (typeof p !== 'string' || !(p.startsWith('/') || p === '~' || p.startsWith('~/'))) return res.status(400).json({ error: `the ${what} «${p}» is neither absolute nor at the home (~): nothing was sent to any machine`, code: 'path_not_rooted', params: { what, path: String(p) } });
   const inst = remoteFsFor(req);
   const op = req._transferOp || null;
+  if (op) op.holdsCancel = true;   // r6470 (1): held from the road's start — a Cancel pressed during the checks over the link is answered by the road, never «Cancelled» while it runs on
   if (op) (srcHost ? remoteDuBytes(inst, srcHost, src) : localDuBytes(safePath(src))).then((b) => { if (b) op.total = b; });
   const count = (stream) => { if (op && stream) stream.on('data', (d) => { op.done += d.length; }); };
   const isDir = async (host, p) => host ? (await inst.info(host, p)).isDirectory : (await fs.promises.stat(safePath(p))).isDirectory();   // r6340 (5): off the hub's loop
@@ -1703,7 +1694,9 @@ async function crossHostTransfer(req, res, { move }) {
   try { stands = await exists(destHost, destPath); } catch (e) { return res.status(400).json(fsErrorBody(e)); }
   if (!overwrite && stands) return res.status(409).json({ error: 'exists', dest: destPath });
   if (dir) {
-    if (op) op.holdsCancel = true;   // r6340 (4)(b): the FOLDER road answers whether a Cancel stopped it — r6399 M3: only it; a file's copy keeps the release's cancel («Cancelled» at once)
+    // r6470 (1): a Cancel asked during the checks (the source's kind, the name standing there, law (B)'s probes) ends the road here — nothing
+    // was started, the source stands, and «Cancelled» is then true
+    if (op && op.cancelAsked) return res.status(400).json({ error: 'cancelled before anything was sent', cancelled: true });
     // Folder transfer: tar stream from the source side piped straight into a
     // tar extract on the destination side (through the server) — no temp
     // archive, arbitrary trees, preserves permissions/symlinks.
@@ -1757,7 +1750,7 @@ async function crossHostTransfer(req, res, { move }) {
           if (ds && (!ds.isDirectory() || ds.isSymbolicLink())) throw new Error(`a ${ds.isSymbolicLink() ? 'link' : 'file'} stands at ${destPath}: a folder is not copied over it`);   // r6340 (3): a link said as a link
           if (ds) {
             try { await fs.promises.access(dp, fs.constants.W_OK | fs.constants.X_OK); } catch { throw new Error(`the folder ${destPath} may not be written here: nothing was copied`); }   // r6076 (1)(e)
-            for (const n of await fs.promises.readdir(dp)) if (n.startsWith(PARTIAL_SUFFIX + '-')) localNotes.push({ code: 'stage_left', name: n, dest: destPath });   // (b): said, never swept
+            for (const n of await fs.promises.readdir(dp)) if (n.startsWith(PARTIAL_SUFFIX + '-')) localNotes.push({ code: 'stage_left', name: n, dest: destPath });   // (b): said on every road — an extract that fails too (fresh read 3, S5) — never swept
           }
           // r6076 (1): the stage INSIDE the standing folder (its renames on its own file system), beside it only when none stands; (a)
           // mkdtemp makes it exclusively under a random name (never a planted link followed)
@@ -1787,7 +1780,8 @@ async function crossHostTransfer(req, res, { move }) {
       if (!srcChild.stdout || !destChild.stdin) throw new Error('the copy could not be started');
       destChild.stdin.on('error', () => { });   // B-e0df (S-2): an early refusal's EPIPE heard; its close answers
       count(srcChild.stdout);
-      if (op) op.cancel = () => { try { srcChild.kill('SIGTERM'); } catch {} try { destChild.kill('SIGTERM'); } catch {} };
+      const cancelMark = stageLocal ? path.join(stageLocal, `.vs-cancel-${require('crypto').randomBytes(6).toString('hex')}`) : null;
+      if (op) op.cancel = () => { try { srcChild.kill('SIGTERM'); } catch {} try { destChild.kill('SIGTERM'); } catch {} if (cancelMark) fs.promises.writeFile(cancelMark, '').catch(() => { }); };   // law (A): the worker's merge hears a Cancel by this mark
       srcChild.stdout.pipe(destChild.stdin);
       let srcErr = '', dstErr = '';
       srcChild.stderr?.on('data', d => { srcErr += d; });
@@ -1799,13 +1793,17 @@ async function crossHostTransfer(req, res, { move }) {
       // r6399 M1: the other machine refused or failed while the source still ran — the hub closes the source's pipe itself, and that end is
       // the hub's: never said as the source's failure (only a source that had already ended speaks for itself)
       const cut = dc !== 0 && !srcClosed;
+      const saidAtCut = cut ? String(srcErr).length : null;   // r6470 (2): what the source had said when the hub cut its pipe — its own words; anything after is the cut's
       if (cut) { try { srcChild.stdout.destroy(); } catch {} }
       const sc = await srcEnd;
       if (sc !== 0 || dc !== 0) {
         // r6399 M1: the source's end is the hub's cut only when the source says no more than a failed write (or nothing); a source that failed
         // on its own (a file it could not read, a reader that never started) is said even when the other machine's end came first
-        const cutsOwn = cut && !srcStartFailed && (!String(srcErr).trim() || /Broken pipe|EPIPE|Connection reset|Cannot write/i.test(String(srcErr)));
-        const srcWords = srcStartFailed ? `the copy's reader could not be started (${srcStartFailed.code || srcStartFailed.message})` : sc !== 0 && !cutsOwn ? 'source read failed: ' + (tailWords(srcErr) || sc) : '';
+        // r6470 (2): judged by what the hub knows, in any language — a source that had said nothing when the hub cut it ended by the cut; one that
+        // had said something failed on its own, and only that is said (the broken pipe that followed is the cut's)
+        const ownWords = cut ? String(srcErr).slice(0, saidAtCut) : String(srcErr);
+        const cutsOwn = cut && !srcStartFailed && !ownWords.trim();
+        const srcWords = srcStartFailed ? `the copy's reader could not be started (${srcStartFailed.code || srcStartFailed.message})` : sc !== 0 && !cutsOwn ? 'source read failed: ' + (tailWords(ownWords) || sc) : '';
         const dstWords = dc !== 0 ? (merging && [3, 4, 5, 6, 7].includes(dc) ? mergeWords(dc) : 'extract failed: ' + (tailWords(dstErr) || dc)) : '';
         // r6340 (4)(a): the source's read failing AFTER the other machine merged what came — what landed and where, beside the failure
         const there = sc !== 0 && dc === 0 && merging && /VS-MERGE (\d+) (\d+)/.exec(dstOut);
@@ -1815,8 +1813,19 @@ async function crossHostTransfer(req, res, { move }) {
         throw new Error(there ? `${srcWords} — landed ${there[1]} of ${there[2]} in ${destPath}${kept}` : named ? `${srcWords} — the folder now stands at ${destPath} with what was read${kept}` : [srcWords, dstWords].filter(Boolean).join(' · '));
       }
       if (localRename) await fs.promises.rename(localRename.from, localRename.to);
-      if (localMergeTo) await localFolderMerge(path.join(stageLocal, base), localMergeTo, localNotes, destPath, () => !!(op && op.cancelAsked));   // B-e0df: counted; a Cancel stops it at the next file (r6340 (4)(b))
-      if (stageLocal) await rmStage(stageLocal);
+      if (localMergeTo) {
+        if (op && op.cancelAsked) await fs.promises.writeFile(cancelMark, '').catch(() => { });   // a Cancel asked before the merge began
+        try { const r = await sfs(req).call('landStage', { stage: stageLocal, base, dest: localMergeTo, shown: destPath, tag: partTag(), cancel: cancelMark }); localNotes.push(...((r && r.notes) || [])); stageLocal = null; }   // counted; a Cancel stops it at the next file (r6340 (4)(b))
+        catch (le) {
+          localNotes.push(...((le && le.notes) || []));
+          // fresh read 3 (M2): a landing that outran its deadline ended with its worker — what landed stays, its stage is removed here (a new
+          // worker) and the stop is said as a stop whose count is not known, never as storage that does not answer; any other end: the worker
+          // removed its stage itself
+          if (le && le.deadline) throw new Error(`the merge into ${destPath} did not end within ${Math.round(LAND_MS / 60000)} minutes and was stopped: the files it had landed stay there, the rest of the copy was removed${move ? '; the move kept its source' : ''}`);
+          stageLocal = null; throw le;
+        }
+      }
+      if (stageLocal) await sfs(req).call('removeStage', { stage: stageLocal }).catch(() => { });
       const notes = mergeNotes();
       if (move && notes.some((n) => n.code === 'stage_skipped')) notes.push({ code: 'source_kept', name: base, dest: destPath });
       else if (move) { if (srcHost) await inst.remove(srcHost, src); else await fs.promises.rm(safePath(src), { recursive: true, force: true }); }   // r6340 (5): off the hub's loop
@@ -1826,11 +1835,14 @@ async function crossHostTransfer(req, res, { move }) {
       // and holds is signalled: a real pid beside the two codes (a start that failed in this same tick has none yet: its kill went to
       // whatever that slot held — 0 is the hub's own process group)
       for (const c of [srcChild, destChild]) { try { if (c && Number.isInteger(c.pid) && c.pid > 0 && c.exitCode === null && c.signalCode === null) c.kill('SIGTERM'); } catch {} }
-      if (stageLocal) await rmStage(stageLocal);   // r6076 (1)(b): removed on every failure road
+      if (stageLocal) await sfs(req).call('removeStage', { stage: stageLocal }).catch(() => { });   // r6076 (1)(b): removed on every failure road (the worker's own removal: its read-only folders opened)
       const notes = mergeNotes();   // S-5: what the merge said rides a failure too
       return res.status(400).json({ error: e.message, ...(op && op.cancelAsked ? { cancelled: true } : {}), ...(notes.length ? { notes } : {}) });
     }
   }
+  // r6470 (1): the FILE road — a Cancel asked during the checks ends it here (nothing started); from here a Cancel is the release's («Cancelled» at
+  // once, r6399 M3), and one asked before the reader exists is applied the moment it does
+  if (op) { if (op.cancelAsked) return res.status(400).json({ error: 'cancelled before anything was sent', cancelled: true }); op.holdsCancel = false; }
   // Source byte count for the staged-write size guard below (#22): `cat` ends
   // CLEANLY on a dead pipe's EOF (server death mid-copy), so byte-count
   // equality is the only truncation signal either side has.
@@ -1999,13 +2011,28 @@ async function doCopy(req, res) {
   const R = rfs(req) || (srcHost ? { fs: remoteFsFor(req), host: srcHost } : null);
   if (R) {
     if (!req.body.src || !req.body.dest) return res.status(400).json({ error: 'src and dest required' });   // B-6821: never `~` (the home) for a missing one
+    const from = remotePath(req.body.src), to = remotePath(req.body.dest), name = path.posix.basename(to);
     let stop = null;
     if (op) {
       remoteDuBytes(R.fs, R.host, req.body.src).then((b) => { if (b) op.total = b; });
       stop = attachDuPoll(op, () => remoteDuBytes(R.fs, R.host, req.body.dest));
     }
-    try { return res.json(await R.fs.copy(R.host, remotePath(req.body.src), remotePath(req.body.dest))); }
-    catch (e) { return res.status(400).json(fsErrorBody(e)); }
+    try {
+      // B-e0df round 3 (r6076 (2); r6339): a machine served by its device agent (a Windows machine's own fs ops, or one reached only by its
+      // device link) keeps the release's copy — no question (it adds the new files and keeps every one standing) — and a Replace sent there
+      // onto a standing name is REFUSED BY NAME, teaching what can be done; an ssh machine ASKS first (409, as its move does) and merges
+      if (await deviceRoad(R)) {
+        if (req.body.overwrite && await R.fs.standsAt(R.host, to)) { const keeps = await winRoad(R); return res.status(400).json({ error: `«${name}» already stands there — that machine does not merge a copy into it yet: rename or remove the one standing there first${keeps ? ', or copy without Replace, which adds the new files and keeps those standing' : ''}`, code: 'replace_not_here', params: { name, keeps } }); }   // fresh read 3 (M4): the copy-without-Replace advice only where that copy keeps what stands
+        return res.json(await R.fs.copy(R.host, from, to));
+      }
+      if (await R.fs.standsAt(R.host, to)) {
+        { const no = sameHostDoor(from, to, false); if (no) return res.status(no.status).json(no.body); }   // fresh read 3 (M1, S10): the door before the question
+        if (!req.body.overwrite) return res.status(409).json({ error: 'exists', dest: to });
+        const m = await sameHostMerge(R, { from, to, move: false, op });
+        return res.status(m.status).json(m.body);
+      }
+      return res.json(await R.fs.copy(R.host, from, to));
+    } catch (e) { return res.status(400).json(fsErrorBody(e)); }
     finally { stop?.(); }
   }
   const { src, dest, overwrite } = req.body || {};
@@ -2042,13 +2069,17 @@ async function doMove(req, res) {
   if (R) {
     if (!req.body.src || !req.body.dest) return res.status(400).json({ error: 'src and dest required' });   // never `~` (the home) for a missing one
     const to = remotePath(req.body.dest), name = path.posix.basename(to);
-    // a destination that stands there: asked first (409), as this machine's road asks; `mv -n` onto a standing folder would move the
-    // source INSIDE it — so with Overwrite it is refused by name until the merge reaches this road (its own commit, r6076). Only the
-    // machine's own «not there» lets the move go on: a probe that could not run is this move's failure, said (standsAt)
+    // a destination that stands there: asked first (409), as this machine's road asks — and with Overwrite ONE counted merge on that
+    // machine (B-e0df round 3), the source removed only after every file landed. A machine served by its device agent keeps its move's
+    // own refusal of a standing name (r6339 (1)), said at once — never a question it would then refuse — and teaching what can be done
+    // (r6339 (2)). Only the machine's own «not there» lets the move go on: a probe that could not run is this move's failure, said
     try {
       if (await R.fs.standsAt(R.host, to)) {
+        if (await deviceRoad(R)) { const keeps = await winRoad(R); return res.status(400).json({ error: `«${name}» already stands there — a move on that machine does not replace it: rename or remove the one standing there first${keeps ? ', or copy it without Replace, which adds the new files and keeps those standing' : ''}`, code: 'move_target_stands', params: { name, keeps } }); }   // fresh read 3 (M4)
+        { const no = sameHostDoor(remotePath(req.body.src), to, true); if (no) return res.status(no.status).json(no.body); }   // fresh read 3 (M1, S10): the door before the question
         if (!req.body.overwrite) return res.status(409).json({ error: 'exists', dest: to });
-        return res.status(400).json({ error: `«${name}» stands on that machine: a move there does not replace it — move or rename it first`, code: 'move_target_stands', params: { name } });
+        const m = await sameHostMerge(R, { from: remotePath(req.body.src), to, move: true, op });
+        return res.status(m.status).json(m.body);
       }
       return res.json(await R.fs.move(R.host, remotePath(req.body.src), to));
     } catch (e) { return res.status(400).json(fsErrorBody(e)); }
@@ -2071,7 +2102,9 @@ async function doMove(req, res) {
     const moved = await sfs(req).call('move', { src: s, dest: d, overwrite: !!overwrite, tag });
     // 主开发 r6651 (7), handed from lane bl-vault: A SET-ASIDE THAT COULD NOT BE REMOVED AFTER THE MOVE IS TOLD TO THE PERSON, not only to the
     // journal — the reply names the folder left and where (a note the page words: src/lib/file-explorer-ops.js fsNoteText)
-    res.json({ success: true, dest: d, ...(moved && moved.asideKept ? { notes: [{ code: 'aside_kept', name: path.basename(d), aside: path.basename(moved.asideKept), dir: path.dirname(moved.asideKept), why: moved.asideWhy || '' }] } : {}) });
+    // B-e0df round 3 (fresh read 3, S7): a merge's source that kept files written into it while it moved, said — beside r6651 (7)'s set-aside
+    const notes = [...(moved && Array.isArray(moved.notes) ? moved.notes : []), ...(moved && moved.asideKept ? [{ code: 'aside_kept', name: path.basename(d), aside: path.basename(moved.asideKept), dir: path.dirname(moved.asideKept), why: moved.asideWhy || '' }] : [])];
+    res.json({ success: true, dest: d, ...(notes.length ? { notes } : {}) });
   } catch (e) { if (!overwrite && e && e.code === 'EEXIST') return res.status(409).json({ error: 'exists', dest: d }); res.status(e.status || 400).json({ error: e.message }); } finally { stop?.(); }   // a name made during the copy (the worker's link landing refused it): the page's question, never raw words
 }
 router.post('/api/file/move', async (req, res) => {

@@ -254,7 +254,7 @@ console.log('①b the memory\'s shape: what it refuses, and what it never does')
     await pool._noteHung({ path: '/scratch-b23e5/full/a.txt' }, 'stat', 10000);
     ok(at('/scratch-b23e5/full/a.txt', 'stat', 15000) && !at('/scratch-b23e5/full/a.txt', 'stat', 15001), 'a full 10 s end refuses a 15 s caller and asks a 15.001 s one (1.5 ×)');
     // (its read 3 S2) an op whose end can come from SIZE on a healthy storage — a copy, a move, a removal — is never remembered
-    for (const op of ['copy', 'move', 'remove', 'unlink', 'contextFiles', 'folderCensus']) await pool._noteHung({ src: '/scratch-b23e5/big/project', dest: '/scratch-b23e5/nas2/project', path: '/scratch-b23e5/big/project' }, op, 120000);
+    for (const op of ['copy', 'move', 'remove', 'unlink', 'contextFiles', 'folderCensus', 'landStage', 'removeStage']) await pool._noteHung({ src: '/scratch-b23e5/big/project', dest: '/scratch-b23e5/nas2/project', path: '/scratch-b23e5/big/project' }, op, 120000);
     ok(!at('/scratch-b23e5/big/project', 'listDir') && !at('/scratch-b23e5/big/project/x') && !at('/scratch-b23e5/nas2/project', 'listDir'), 'a copy / move / removal / context walk / census that ran out its deadline leaves no memory (a healthy, slow, big tree is asked again)');
     // (its read 3 NITs) a plain stat is not a Properties stat; two exact ops on one folder are both kept; an EARLY end never names a folder
     ok(!at('/scratch-b23e5/props', 'stat'), 'a hung Properties stat never refuses a plain stat of the folder');

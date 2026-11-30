@@ -10,7 +10,7 @@
 import './scratch.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
-import { execFile } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { checker } from './lib/check.mjs';
@@ -72,6 +72,8 @@ const machine = (Cls, sc, { refuse = null, win = null } = {}) => {
   if (win) m._win = async () => win;
   return m;
 };
+// B-e0df round 3: that machine able to MERGE — its streamed command a real sh here too (HOME = the remote's home), its reads its own
+const merger = (Cls, sc) => { const m = machine(Cls, sc); m._spawn = (id, cmd) => { sc.calls.started.push(cmd); return spawn('sh', ['-c', cmd], { env: { PATH: process.env.PATH || '/usr/bin:/bin', HOME: sc.home } }); }; m.info = async (id, p) => ({ isDirectory: fs.statSync(p).isDirectory() }); return m; };
 const answer = () => ({ code: 200, body: null, status(c) { this.code = c; return this; }, json(o) { this.body = o; return this; } });
 const reqOf = (sc, rfs, body) => ({ body, query: {}, headers: {}, socket: {}, app: { locals: { getRemoteFs: () => rfs, safeFs: sc.pool } } });
 const call = async (fn, sc, rfs, body) => { const res = answer(); try { await fn(reqOf(sc, rfs, body), res); } catch (e) { res.threw = e.message; } return res; };
@@ -112,16 +114,16 @@ try {
       && res0.code === 200 && r0.calls.pool.some((c) => c.op === 'move') && !r0.calls.remote.length && read(r0.onHub(path.join(r0.home, 'moved/a.txt'))) === 'THIS machine\'s own file\n' && read(path.join(r0.home, 'proj/a.txt')) === 'the remote file\n',
       'the remote machine\'s own move made, THIS machine\'s worker never asked, its files where they were; RED (the release\'s routing, in a copy): THIS machine\'s worker moved the hub machine\'s OWN files, the remote untouched', { res: res.body, calls: sc.calls, red: r0.calls });
   }
-  console.log('② the destination stands on the remote: asked first (409) — and with Overwrite refused by name, never a move INSIDE it; this machine untouched');
+  console.log('② the destination stands on the remote: asked first (409) — and with Overwrite ONE merge THERE (B-e0df round 3), never a move INSIDE it; this machine untouched');
   {
     const sc = scene(), from = path.join(sc.home, 'proj'), dest = path.join(sc.home, 'site'); standing(sc, [sc.home, sc.onHub(sc.home)]);
-    const ask = await paste(LIVE, sc, machine(RemoteFs, sc), pasteBody(from, dest, false, 'm1')), over = await paste(LIVE, sc, machine(RemoteFs, sc), pasteBody(from, dest, true, 'm1'));
+    const ask = await paste(LIVE, sc, machine(RemoteFs, sc), pasteBody(from, dest, false, 'm1')), over = await paste(LIVE, sc, merger(RemoteFs, sc), pasteBody(from, dest, true, 'm1'));
     const r0 = scene(); standing(r0, [r0.home, r0.onHub(r0.home)]);
     await paste(RELEASE, r0, machine(RemoteFs, r0), pasteBody(path.join(r0.home, 'proj'), path.join(r0.home, 'site'), true, 'm1'));
-    ok(ask.code === 409 && ask.body.error === 'exists' && over.code === 400 && over.body.code === 'move_target_stands' && over.body.params.name === 'site' && /«site» stands on that machine: a move there does not replace it/.test(String(over.body.error)) && !sc.calls.pool.length
-      && read(path.join(dest, 'keep.txt')) === 'kept\n' && !fs.existsSync(path.join(dest, 'proj')) && read(path.join(from, 'a.txt')) === 'the remote file\n' && read(sc.onHub(path.join(dest, 'keep.txt'))) === 'kept\n'
+    ok(ask.code === 409 && ask.body.error === 'exists' && over.code === 200 && !sc.calls.pool.length
+      && read(path.join(dest, 'keep.txt')) === 'kept\n' && read(path.join(dest, 'a.txt')) === 'the remote file\n' && !fs.existsSync(path.join(dest, 'proj')) && !fs.existsSync(from) && read(sc.onHub(path.join(dest, 'keep.txt'))) === 'kept\n'
       && read(r0.onHub(path.join(r0.home, 'site/keep.txt'))) === null,
-      `409 first; with Overwrite «${over.body && over.body.error}» — nothing moved on either machine; RED (the release's routing with Overwrite, in a copy): THIS machine's standing «site» REMOVED`, { ask: ask.body, over: over.body });
+      `409 first; with Overwrite merged THERE (keep.txt stays, a.txt landed, the source gone after) — THIS machine untouched; RED (the release's routing with Overwrite, in a copy): THIS machine's standing «site» REMOVED`, { ask: ask.body, over: over.body });
   }
   console.log('③ `~` paths (an API caller\'s body — the page sends the absolute paths it lists): the probe asks about the SAME path the move moves — that machine\'s home');
   {
@@ -144,7 +146,7 @@ try {
       && read(path.join(r0.home, 'site/proj/a.txt')) === 'the remote file\n',
       `400 «${res.body && res.body.error}», no move sent; RED (a failed probe read as absent, in a copy): the move went on and nested «proj» INSIDE the standing folder`, res.body);
   }
-  console.log('⑤ a Windows agent (the fs ops): its own stat answers — standing asked, absent moved, any other failure said');
+  console.log('⑤ a Windows agent (the fs ops): its own stat answers — standing refused by name at once, absent moved, any other failure said');
   {
     const sc = scene(), seen = [];
     const statOf = (p) => { try { fs.statSync(p); } catch { throw new Error(`ENOENT: no such file or directory, stat '${p}'`); } return { stat: {} }; };
@@ -155,10 +157,10 @@ try {
     const off = await paste(LIVE, sc, machine(RemoteFs, sc, { win: agent(true) }), pasteBody(from, path.join(sc.home, 'moved'), false, 'm1'));
     const fine = await paste(LIVE, sc, machine(RemoteFs, sc, { win: agent(false) }), pasteBody(from, path.join(sc.home, 'moved'), false, 'm1'));
     const r0 = scene(), off0 = await paste(LIVE, r0, machine(WINOPEN, r0, { win: agent(true) }), pasteBody(path.join(r0.home, 'proj'), path.join(r0.home, 'moved'), false, 'm1'));
-    ok(ask.code === 409 && off.code === 400 && /offline/.test(JSON.stringify(off.body)) && fine.code === 200 && read(path.join(sc.home, 'moved/a.txt')) === 'the remote file\n'
+    ok(ask.code === 400 && ask.body.code === 'move_target_stands' && off.code === 400 && /offline/.test(JSON.stringify(off.body)) && fine.code === 200 && read(path.join(sc.home, 'moved/a.txt')) === 'the remote file\n'
       && seen.filter((c) => c[0] === 'move').length === 2 && !sc.calls.remote.length && !sc.calls.pool.length
       && off0.code === 200 && read(path.join(r0.home, 'moved/a.txt')) === 'the remote file\n',
-      'standing → 409; the agent\'s stat failing → 400 said, no move sent; absent → the agent\'s own move; no sh line, this machine\'s worker never asked; RED (a failed stat read as absent, in a copy): the move was sent unasked', { ask: ask.body, off: off.body, seen });
+      'standing → refused at once by name (B-e0df round 3, r6339: no question that road would refuse); the agent\'s stat failing → 400 said, no move sent; absent → the agent\'s own move; no sh line, this machine\'s worker never asked; RED (a failed stat read as absent, in a copy): the move was sent unasked', { ask: ask.body, off: off.body, seen });
   }
   console.log('⑥ a rename on the remote onto a name that stands there: refused by name, never moved INSIDE it; the same item under a new case is not «another»');
   {
@@ -239,15 +241,19 @@ try {
       && remoteTouches === 0 && here.end && here.end.status === 'done' && localTouches === 1 && red.end && red.end.status === 'done' && touched.length === 1,
       'a standing name: the op ends «exists» (the page asks); the move made there; no pull folder of THIS machine touched by a move on m1; CONTROL: a move on this machine touches once; RED (the after-step reading srcHost alone, in a copy): m1\'s path touched as this machine\'s', { q: q.end, mv: mv.end, here: here.end, red: touched.slice() });
   }
-  console.log('⑩ the page: a Cut on one remote machine that finds the name standing says so — no «Overwrite?» that road cannot keep; the words in zh / ja');
+  console.log('⑩ the page (B-e0df round 3): every road that asks merges — one «Overwrite?» with the merge words; a machine served by its device agent never asked, its refusals worded by code (teaching what can be done); zh / ja');
   {
     const P = src('src/lib/file-explorer-ops.js'), zh = src('src/lib/i18n-zh.js'), ja = src('src/lib/i18n-ja.js');
-    const K1 = '«{name}» already stands there — a move on that machine does not replace it: move or rename it first', K2 = '«{name}» already stands there: nothing was renamed — pick another name, or move or rename the one that stands there first';
-    const road = P.indexOf("if (!out.ok && out.error === 'exists' && clip.op === 'cut' && sameHost && here.host) { failed++; stood.push(base); continue; }"), ask = P.indexOf('overwriteAll = await showConfirmDialog(');
+    const K1 = '«{name}» already stands there — a move on that machine does not replace it: rename or remove the one standing there first, or copy it without Replace, which adds the new files and keeps those standing';
+    const K2 = '«{name}» already stands there: nothing was renamed — pick another name, or move or rename the one that stands there first';   // B-32f1 (r6556), the form's sentence
+    const K3 = '«{name}» already stands there — that machine does not merge a copy into it yet: rename or remove the one standing there first, or copy without Replace, which adds the new files and keeps those standing';
+    const K1S = '«{name}» already stands there — a move on that machine does not replace it: rename or remove the one standing there first', K3S = '«{name}» already stands there — that machine does not merge a copy into it yet: rename or remove the one standing there first';   // fresh read 3 (M4): a dialled machine's own words (its copy nests)
+    const OLD = "if (!out.ok && out.error === 'exists' && clip.op === 'cut' && sameHost && here.host) { failed++; stood.push(base); continue; }";   // stale-pins: kept — an absence check: the remote Cut's short-cut is gone
     const has = (dict, k) => new RegExp(`^  "${k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}": "[^"]*[\\u3040-\\u30ff\\u4e00-\\u9fff][^"]*",$`, 'm').test(dict);
-    ok(road > 0 && ask > road && P.includes(`t('${K1}', { name: stood[0] }) : said.length ? ' — ' + said[0] : ''`) && P.includes("else { failed++; if (out.error && out.error !== 'exists' && (!out.cancelled || /^landed \\d+ of \\d+ in /.test(out.error))) said.push(out.error); }") && P.includes(`d.code === 'move_target_stands') return t('${K1}'`) && P.includes(`d.code === 'rename_target_stands') return t('${K2}'`)
-      && [zh, ja].every((d) => has(d, K1) && has(d, K2)),
-      '(a TEXT pin: the page is not loaded in node) the remote Cut\'s branch stands BEFORE the «Overwrite?» question; the toast carries the standing name or the first failure\'s own words; both refusals worded by code; each sentence in zh and ja', { road, ask });
+    ok(!P.includes(OLD) && !/\bstood\b/.test(P.slice(P.indexOf('const said = [], noted = [];'), P.indexOf('this.refresh();', P.indexOf('const said = [], noted = [];')))) && P.includes("(said.length ? ' — ' + said[0] : '')") && P.includes("else { failed++; if (out.error && out.error !== 'exists' && (!out.cancelled || /^landed \\d+ of \\d+ in /.test(out.error))) said.push(out.error); }")
+      && P.includes(`d.code === 'move_target_stands') return p.keeps === false ? t('${K1S}', { name: p.name || '' }) : t('${K1}'`) && P.includes(`d.code === 'replace_not_here') return p.keeps === false ? t('${K3S}', { name: p.name || '' }) : t('${K3}'`) && P.includes(`d.code === 'rename_target_stands') return t('${K2}'`)
+      && [zh, ja].every((d) => has(d, K1) && has(d, K2) && has(d, K3) && has(d, K1S) && has(d, K3S)),
+      '(a TEXT pin: the page is not loaded in node) the remote Cut\'s short-cut gone (an ssh machine asks and merges); the toast carries the first failure\'s own words; the device road\'s refusals worded by code; each sentence in zh and ja');
   }
 
   console.log('⑧ (B-1db4\'s last round, r6726 2) a move BETWEEN machines onto a name a dangling link holds: the question, on both halves');

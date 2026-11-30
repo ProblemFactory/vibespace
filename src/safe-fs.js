@@ -93,7 +93,7 @@ const mountRowsOf = (text) => {
 };
 // an op whose deadline end can come from SIZE on a healthy storage (a long copy, a big tree removed, a deep walk) proves no dead path:
 // never noted (it still asks the memory before it runs)
-const SIZE_OPS = new Set(['copy', 'move', 'remove', 'unlink', 'contextFiles', 'folderCensus']);
+const SIZE_OPS = new Set(['copy', 'move', 'remove', 'unlink', 'contextFiles', 'folderCensus', 'landStage', 'removeStage']);   // B-e0df round 3 (fresh read 3, M2): a landing's merge and its stage's removal end by SIZE too
 // an exact entry refuses the same op again — a stat with entryCount (Properties) is its own op, never a plain stat
 const opKeyOf = (op, payload) => (op === 'stat' && payload && payload.entryCount ? 'stat+entryCount' : String(op || ''));
 /** an exact entry's ops → whether it refuses this call: the same op within its own bound; a listing within the largest listing's bound */
@@ -142,6 +142,7 @@ const DEFAULT_TIMEOUTS = {
   readFile: 30000, xlsxSheets: 60000, // lane file-preview-mount: a preview's ≤ 20 MB read; a workbook's read + parse (a deadline also ends a runaway parse)
   writeFile: 30000, mkdir: 15000, rename: 15000, remove: 20000, unlink: 20000,
   copy: 120000, move: 120000,
+  landStage: 600000, removeStage: 120000,   // B-e0df round 3 (fresh read 3, M2): a folder copied from another machine merged here, each file synced — round 2's walk had no deadline
   __sleep: 30000,
 };
 
@@ -269,6 +270,7 @@ class SafeFs {
     if (msg.error?.code) e.code = msg.error.code;
     if (msg.error?.size != null) e.size = msg.error.size;
     if (msg.error?.status) e.status = msg.error.status;
+    if (Array.isArray(msg.error?.notes)) e.notes = msg.error.notes;   // B-e0df law (A): what a landing said, on its failure too
     call.reject(e);
   }
 

@@ -1,0 +1,208 @@
+#!/usr/bin/env node
+// test-same-host-merge — B-e0df round 3 (lane bl-scratch, 主开发 r6076 (2) / r6335 / r6339): THE SAME-HOST ROADS, their own commit — «Replace»
+// is ONE counted merge on this machine and on one ssh machine too (same-name files replaced, every other file stays, a stop says «landed N
+// of M», a move removes its source only after every file landed); a machine served by its device agent keeps its copy without Replace as
+// the release's, refuses Replace by name teaching what can be done, and is never asked a question it would refuse (r6339). FAST: the real
+// files routes (doCopy / doMove, through a handle on a copy of src/routes/files.js) over THIS machine's real worker (src/safe-fs-worker.js,
+// its pool a direct call) and a real RemoteFs whose command road is a real sh here (HOME = that machine's home); a Windows agent a stand-in
+// with the device's own copy (cpSync, force: false) and move. Each leg has its RED — the round-2 form or the release's road run the same
+// way, or one guard cut (a copy) — or says it is a witness.
+// Run: node scripts/test-same-host-merge.mjs
+import './scratch.mjs';
+import fs from 'node:fs';
+import path from 'node:path';
+import { execFile, spawn } from 'node:child_process';
+import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
+import { checker } from './lib/check.mjs';
+import { scratch, anchored } from './scratch.mjs';
+import { mutantCopies } from './mutant-copy.mjs';
+
+const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const require = createRequire(import.meta.url);
+const { ok, report } = checker();
+const MC = mutantCopies('same-host-merge', REPO);
+const ROOT = scratch('same-host-merge');
+const ROOTED = typeof process.getuid === 'function' && process.getuid() === 0;   // root reads any file: the unreadable-source legs have no meaning there
+const FILES_REL = 'src/routes/files.js', FILES = fs.readFileSync(path.join(REPO, FILES_REL), 'utf8');
+const SFW_REL = 'src/safe-fs-worker.js', SFW = fs.readFileSync(path.join(REPO, SFW_REL), 'utf8');
+const routes = (text, tag) => require(MC.write(FILES_REL, text + '\nmodule.exports.__doCopy = doCopy; module.exports.__doMove = doMove;   // the suite\'s own handles (this copy only)\n', tag));
+const worker = (text, tag) => require(MC.write(SFW_REL, text, tag, text === SFW ? { same: true } : {}));   // the live copy: unpatched, said
+const LIVE = routes(FILES, 'live'), W_LIVE = worker(SFW, 'w-live');
+const { RemoteFs } = require(path.join(REPO, 'src/remote-fs.js'));
+let seq = 0;
+const tree = (root, files) => { for (const [rel, body] of Object.entries(files)) { const p = path.join(root, rel); fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, body); } };
+const read = (p) => (fs.existsSync(p) && fs.statSync(p).isFile() ? fs.readFileSync(p, 'utf8') : null);
+const stages = (dir) => (fs.existsSync(dir) ? fs.readdirSync(dir).filter((x) => x.startsWith('.vs-partial')) : []);
+const scene = () => { const d = path.join(ROOT, `s-${++seq}`), home = path.join(d, 'home'); fs.mkdirSync(home, { recursive: true }); tree(home, { 'proj/x.txt': 'new x\n', 'proj/sub/y.txt': 'new y\n', 'site/x.txt': 'old x\n', 'site/keep.txt': 'kept\n' }); return { d, home, from: path.join(home, 'proj'), site: path.join(home, 'site'), calls: [] }; };
+const env = (sc) => ({ PATH: process.env.PATH || '/usr/bin:/bin', HOME: sc.home });
+// one ssh machine: the real RemoteFs, its command road a real sh here; `win`: a Windows agent with the device's own fs ops instead
+const machine = (sc, { win = null, transport = 'ssh' } = {}) => {
+  const m = new RemoteFs({ get: () => ({ id: 'm1', name: 'm1', transport }), dataPlaneOn: () => false });
+  m._run = (id, cmd) => new Promise((resolve, reject) => { sc.calls.push(cmd); execFile('sh', ['-c', cmd], { env: env(sc), encoding: 'buffer', timeout: 20000 }, (err, out, e) => (err ? reject(new Error(String(e || '').trim() || err.message)) : resolve(out))); });
+  m._spawn = (id, cmd) => { sc.calls.push(cmd); return spawn('sh', ['-c', cmd], { env: env(sc) }); };
+  m.info = async (id, p) => ({ isDirectory: fs.statSync(p).isDirectory() });
+  m._win = async () => win;
+  return m;
+};
+const agent = (sc) => ({ status: () => ({ info: { platform: 'win32', capabilities: ['fs-portable'] } }),
+  fsStat: async (p) => { sc.calls.push(`stat ${p}`); if (!fs.existsSync(p)) throw new Error(`ENOENT: no such file or directory, stat '${p}'`); return { stat: {} }; },
+  fsCopy: async (p, to) => { sc.calls.push(`device copy ${p} ${to}`); fs.cpSync(p, to, { recursive: true, force: false, errorOnExist: false }); return {}; },   // the device's own copy (src/agentd/agentd.js fs-portable)
+  fsMove: async (p, to) => { sc.calls.push(`device move ${p} ${to}`); if (fs.existsSync(to)) throw Object.assign(new Error('already exists: ' + to), { code: 'EEXIST' }); fs.renameSync(p, to); return {}; } });
+const pool = (W) => ({ call: async (op, x) => W.runOp(op, x).result });
+const answer = () => ({ code: 200, body: null, status(c) { this.code = c; return this; }, json(o) { this.body = o; return this; } });
+const call = async (fn, body, { rfs = null, W = W_LIVE } = {}) => { const res = answer(); try { await fn({ body, query: {}, headers: {}, socket: {}, app: { locals: { getRemoteFs: () => rfs, safeFs: pool(W) } } }, res); } catch (e) { res.threw = e.message; } return res; };
+try {
+  console.log('① THIS machine: a FOLDER moved with Overwrite onto one that stands — ONE merge (what only the destination holds STAYS), the source gone after');
+  {
+    const sc = scene(), res = await call(LIVE.__doMove, { src: sc.from, dest: sc.site, overwrite: true });
+    const REPLACE = anchored(SFW, '{ const r = moveMerge(src, dest, tag); return', '{ fs.rmSync(dest, { recursive: true, force: true }); fs.renameSync(src, dest); const r = { kept: [] }; return', 'the folder replaced (the round-2 form\'s word)');
+    const r = scene(); await call(LIVE.__doMove, { src: r.from, dest: r.site, overwrite: true }, { W: worker(REPLACE, 'w-replace') });
+    ok(res.code === 200 && read(path.join(sc.site, 'x.txt')) === 'new x\n' && read(path.join(sc.site, 'sub/y.txt')) === 'new y\n' && read(path.join(sc.site, 'keep.txt')) === 'kept\n' && !fs.existsSync(sc.from) && !fs.readdirSync(sc.home).some((n) => /\.vs-/.test(n))
+      && read(path.join(r.site, 'keep.txt')) === null,
+      `merged: x.txt replaced, sub/y.txt added, keep.txt STAYS, the source gone, nothing left beside it; RED (the folder replaced, in a copy): keep.txt GONE`, res.body);
+  }
+  console.log('② THIS machine: a FILE moved with Overwrite onto a folder — refused by name before anything moved, the source kept');
+  {
+    const sc = scene(), f = path.join(sc.home, 'note.txt'); fs.writeFileSync(f, 'a note\n');
+    const res = await call(LIVE.__doMove, { src: f, dest: sc.site, overwrite: true });
+    ok(res.code === 400 && /site is a folder, not a file — nothing was replaced/.test(String(res.body && res.body.error)) && read(f) === 'a note\n' && read(path.join(sc.site, 'keep.txt')) === 'kept\n', `«${res.body && res.body.error}» (a witness: the merge's own refusal, read before anything)`, res.body);
+  }
+  // ③ (主开发 r7001 (1)): THIS machine's copy with Replace that stops in the middle says what had landed in lane bl-vault's words (r6651 (6):
+  // «… — the copy stopped there: N files already replaced and M added, nothing after it»), never round 3's recount: its legs and its RED
+  // are test-person-file-sync's (midRun: a link appearing mid-merge, a second file's sync failing — placed, so the order is the scene's own)
+  console.log('③ THIS machine: a copy with Overwrite that stops in the middle says what had landed — lane bl-vault\'s words (r6651 (6), r7001 (1)): its legs are test-person-file-sync\'s midRun');
+  console.log('④ ONE ssh machine: a folder copied onto one that stands — ASKED first (409); with Overwrite merged THERE, never nested');
+  {
+    const sc = scene(), m = machine(sc);
+    const ask = await call(LIVE.__doCopy, { host: 'm1', src: sc.from, dest: sc.site }, { rfs: m });
+    const res = await call(LIVE.__doCopy, { host: 'm1', src: sc.from, dest: sc.site, overwrite: true }, { rfs: m });
+    const CP_RN = anchored(FILES, "      if (await R.fs.standsAt(R.host, to)) {\n        { const no = sameHostDoor(from, to, false); if (no) return res.status(no.status).json(no.body); }   // fresh read 3 (M1, S10): the door before the question\n        if (!req.body.overwrite) return res.status(409).json({ error: 'exists', dest: to });\n        const m = await sameHostMerge(R, { from, to, move: false, op });\n        return res.status(m.status).json(m.body);\n      }\n", '', 'the ssh copy asked and merged');
+    const r = scene(), red = await call(routes(CP_RN, 'cp-rn').__doCopy, { host: 'm1', src: r.from, dest: r.site, overwrite: true }, { rfs: machine(r) });
+    ok(ask.code === 409 && ask.body.error === 'exists' && res.code === 200 && read(path.join(sc.site, 'x.txt')) === 'new x\n' && read(path.join(sc.site, 'sub/y.txt')) === 'new y\n' && read(path.join(sc.site, 'keep.txt')) === 'kept\n' && !fs.existsSync(path.join(sc.site, 'proj')) && fs.existsSync(sc.from) && !stages(sc.site).length
+      && red.code === 200 && read(path.join(r.site, 'proj', 'x.txt')) === 'new x\n' && read(path.join(r.site, 'x.txt')) === 'old x\n',
+      `409, then merged there (x.txt replaced, keep.txt stays, no «proj» inside, the source kept: a copy), no stage left; RED (the release's cp -rn, in a copy): NESTED as site/proj, x.txt not replaced`, { ask: ask.body, res: res.body });
+  }
+  console.log('⑤ ONE ssh machine: a FILE copied with Overwrite — onto a file, replaced whole; onto a folder, refused by name');
+  {
+    const sc = scene(), m = machine(sc), f = path.join(sc.home, 'note.txt'), g = path.join(sc.home, 'other.txt'); fs.writeFileSync(f, 'the new note\n'); fs.writeFileSync(g, 'the old note\n');
+    const a = await call(LIVE.__doCopy, { host: 'm1', src: f, dest: g, overwrite: true }, { rfs: m }), b = await call(LIVE.__doCopy, { host: 'm1', src: f, dest: sc.site, overwrite: true }, { rfs: m });
+    ok(a.code === 200 && read(g) === 'the new note\n' && read(f) === 'the new note\n' && !fs.readdirSync(sc.home).some((n) => /\.vs-partial/.test(n)) && b.code === 400 && /a folder stands at .*site: a file is not copied over it/.test(String(b.body && b.body.error)) && read(path.join(sc.site, 'keep.txt')) === 'kept\n',
+      `replaced whole (no partial left); onto a folder «${b.body && b.body.error}» (a witness: the file road's own check)`, { a: a.body, b: b.body });
+  }
+  console.log('⑥ ONE ssh machine: a folder MOVED with Overwrite onto one that stands — merged THERE, the source removed only after; a skipped earlier stage keeps it, said');
+  {
+    const sc = scene(), m = machine(sc), res = await call(LIVE.__doMove, { host: 'm1', src: sc.from, dest: sc.site, overwrite: true }, { rfs: m });
+    const MV_N = anchored(FILES, "        if (!req.body.overwrite) return res.status(409).json({ error: 'exists', dest: to });\n        const m = await sameHostMerge(R, { from: remotePath(req.body.src), to, move: true, op });\n        return res.status(m.status).json(m.body);\n      }\n", "      }\n", 'the ssh move merged');
+    const r = scene(), red = await call(routes(MV_N, 'mv-n').__doMove, { host: 'm1', src: r.from, dest: r.site, overwrite: true }, { rfs: machine(r) });
+    const k = scene(); tree(k.from, { '.vs-partial-x/g.txt': 'not content\n' });
+    const kept = await call(LIVE.__doMove, { host: 'm1', src: k.from, dest: k.site, overwrite: true }, { rfs: machine(k) });
+    const SWEEP = anchored(FILES, "  if (move && notes.some((n) => n.code === 'stage_skipped')) notes.push({ code: 'source_kept', name: base, dest: to });\n  else if (move)", '  if (move)', 'a move that skipped keeps its source');
+    const k0 = scene(); tree(k0.from, { '.vs-partial-x/g.txt': 'not content\n' });
+    await call(routes(SWEEP, 'sweep').__doMove, { host: 'm1', src: k0.from, dest: k0.site, overwrite: true }, { rfs: machine(k0) });
+    const said = kept.body && Array.isArray(kept.body.notes) && kept.body.notes.find((n) => n.code === 'source_kept');
+    ok(res.code === 200 && read(path.join(sc.site, 'x.txt')) === 'new x\n' && read(path.join(sc.site, 'keep.txt')) === 'kept\n' && !fs.existsSync(sc.from) && !fs.existsSync(path.join(sc.site, 'proj'))
+      && red.code === 200 && fs.existsSync(path.join(r.site, 'proj', 'x.txt'))
+      && kept.code === 200 && !!said && read(path.join(k.from, '.vs-partial-x', 'g.txt')) === 'not content\n' && !fs.existsSync(k0.from),
+      `merged there, the source gone after; RED (B-6821's road without its refusal: mv -n, in a copy): moved INSIDE as site/proj; a skipped stage: the source KEPT, said (${JSON.stringify(said)}); RED (the keep cut): the source removed — the skipped entry LOST`, { res: res.body, kept: kept.body });
+  }
+  console.log('⑦ ONE ssh machine: a MOVE whose source cannot be read whole there — said, and the source KEPT (never a move that lost a file)');
+  if (ROOTED) console.log('    · ⑦ SKIP — run as root, a file its owner may not read is read all the same');
+  else {
+    const sc = scene(), m = machine(sc), bad = path.join(sc.from, 'sub', 'y.txt'); fs.chmodSync(bad, 0o000);
+    const res = await call(LIVE.__doMove, { host: 'm1', src: sc.from, dest: sc.site, overwrite: true }, { rfs: m });
+    const NO_SRC = anchored(FILES, ' || echo "VS-SRC-FAILED $?" >&2; }`;', '; }`;', 'the source tar\'s failure said');
+    const r = scene(), rb = path.join(r.from, 'sub', 'y.txt'); fs.chmodSync(rb, 0o000);
+    const red = await call(routes(NO_SRC, 'no-src').__doMove, { host: 'm1', src: r.from, dest: r.site, overwrite: true }, { rfs: machine(r) });
+    const keptY = fs.existsSync(bad); if (keptY) fs.chmodSync(bad, 0o644);
+    ok(res.code === 400 && /the source could not be read whole on that machine .*the move kept its source/.test(String(res.body && res.body.error)) && keptY && fs.existsSync(sc.from)
+      && red.code === 200 && !fs.existsSync(r.from) && !fs.existsSync(path.join(r.site, 'sub', 'y.txt')),
+      `«${res.body && res.body.error}», y.txt still in the source; RED (the source tar's failure unsaid, in a copy): «done», the source removed — y.txt LOST`, { res: res.body, red: red.body });
+  }
+  console.log('⑧ a machine served by its DEVICE AGENT (a Windows machine\'s own fs ops; r6339): its copy without Replace stays the release\'s (no question); Replace refused by name, teaching; its move refused at once, never asked');
+  {
+    const sc = scene(), a = agent(sc), m = machine(sc, { win: a });
+    const plain = await call(LIVE.__doCopy, { host: 'm1', src: sc.from, dest: sc.site }, { rfs: m });
+    const s2 = scene(), m2 = machine(s2, { win: agent(s2) }), rep = await call(LIVE.__doCopy, { host: 'm1', src: s2.from, dest: s2.site, overwrite: true }, { rfs: m2 });
+    const s3 = scene(), m3 = machine(s3, { win: agent(s3) }), mv = await call(LIVE.__doMove, { host: 'm1', src: s3.from, dest: s3.site }, { rfs: m3 });
+    const NO_REFUSAL = anchored(FILES, "        if (req.body.overwrite && await R.fs.standsAt(R.host, to)) { const keeps = await winRoad(R); return res.status(400).json(", "        if (false) { const keeps = await winRoad(R); return res.status(400).json(", 'the device road\'s Replace refused');
+    const r = scene(), red = await call(routes(NO_REFUSAL, 'no-refusal').__doCopy, { host: 'm1', src: r.from, dest: r.site, overwrite: true }, { rfs: machine(r, { win: agent(r) }) });
+    const teaches = (b) => /rename or remove the one standing there first, or copy (it )?without Replace, which adds the new files and keeps those standing/.test(String(b && b.error));
+    ok(plain.code === 200 && sc.calls.some((c) => c.startsWith('device copy')) && read(path.join(sc.site, 'x.txt')) === 'old x\n' && read(path.join(sc.site, 'sub/y.txt')) === 'new y\n'
+      && rep.code === 400 && rep.body.code === 'replace_not_here' && teaches(rep.body) && !s2.calls.some((c) => c.startsWith('device copy')) && read(path.join(s2.site, 'x.txt')) === 'old x\n'
+      && mv.code === 400 && mv.body.code === 'move_target_stands' && teaches(mv.body) && !s3.calls.some((c) => c.startsWith('device move'))
+      && red.code === 200 && read(path.join(r.site, 'x.txt')) === 'old x\n',
+      `without Replace: the device's own copy (adds the new, keeps x.txt), no question; with Replace: «${rep.body && rep.body.error}», nothing sent; a move: refused at once (no 409); RED (the refusal cut, in a copy): «Replace» answered DONE with x.txt NOT replaced — the word untrue`, { plain: plain.body, rep: rep.body, mv: mv.body });
+  }
+  console.log('⑨ the page: ONE «Overwrite?» with the merge words on every road that asks; the replace words retired; the device road\'s two refusals worded by code — en / zh / ja');
+  {
+    const OPS = fs.readFileSync(path.join(REPO, 'src/lib/file-explorer-ops.js'), 'utf8'), zh = fs.readFileSync(path.join(REPO, 'src/lib/i18n-zh.js'), 'utf8'), ja = fs.readFileSync(path.join(REPO, 'src/lib/i18n-ja.js'), 'utf8');
+    const MERGE_W = 'A folder is merged: files with the same name are replaced; every other file in it stays.';   // the pick form (主开发 r8132): the sentence alone, after the ONE shared half (src/lib/upload-ask.js standsWords)
+    const REPLACE_W = 'A folder is replaced: the one standing here is removed once the moved one has landed.';   // stale-pins: kept — an absence check: the replace words are retired
+    const keyed = (d, w) => d.includes(`${JSON.stringify(w)}: "`);
+    ok(OPS.includes(`message: standsWords([dest.split('/').pop()]) + (folder ? (/^(zh|ja)/.test(resolveLang()) ? '' : ' ') + t('${MERGE_W}') : '')`) && !OPS.includes(REPLACE_W) && !zh.includes(REPLACE_W) && !ja.includes(REPLACE_W) && !OPS.includes('const replaces =') && keyed(zh, MERGE_W) && keyed(ja, MERGE_W),   // stale-pins: kept — an absence check: the retired module, its words
+      'one question, the merge words; the replace words gone from the page and both dictionaries (the device road\'s refusal words: test-remote-move-host ⑩)');
+  }
+  console.log('⑩ ONE ssh machine (fresh read 3, M1 / S10): a destination AT or INSIDE the source refused before any question; a path neither absolute nor at the home refused by name; a move onto itself is nothing to do');
+  {
+    const sc = scene(), m = machine(sc), inner = path.join(sc.from, 'inner', 'proj'); tree(inner, { 'z.txt': 'inner z\n' });
+    const mv = await call(LIVE.__doMove, { host: 'm1', src: sc.from, dest: inner, overwrite: true }, { rfs: m });
+    const cp = await call(LIVE.__doCopy, { host: 'm1', src: sc.from, dest: inner, overwrite: true }, { rfs: m });
+    const same = await call(LIVE.__doMove, { host: 'm1', src: sc.from, dest: sc.from + '/', overwrite: true }, { rfs: m });
+    const rel = await call(LIVE.__doMove, { host: 'm1', src: 'proj', dest: sc.site, overwrite: true }, { rfs: m });
+    const merged = sc.calls.some((c) => /tar -cf/.test(c));
+    // RED: the door cut, the merge a recorder (a plant: nothing is merged into itself here) — the move into itself WENT to the merge
+    const RECORD = anchored(anchored(FILES, "        { const no = sameHostDoor(remotePath(req.body.src), to, true); if (no) return res.status(no.status).json(no.body); }   // fresh read 3 (M1, S10): the door before the question\n", '', 'the move\'s door'),
+      'async function sameHostMerge(R, { from, to, move, op }) {', 'async function sameHostMerge(R, { from, to, move, op }) { return { status: 299, body: { merged: to } };', 'the merge a recorder (a plant)');
+    const r = scene(), rinner = path.join(r.from, 'inner', 'proj'); tree(rinner, { 'z.txt': 'inner z\n' });
+    const red = await call(routes(RECORD, 'no-door').__doMove, { host: 'm1', src: r.from, dest: rinner, overwrite: true }, { rfs: machine(r) });
+    ok(mv.code === 400 && mv.body.error === 'cannot move a folder into itself' && cp.code === 400 && cp.body.error === 'cannot copy a folder into itself' && same.code === 200 && rel.code === 400 && rel.body.code === 'path_not_rooted'
+      && !merged && read(path.join(sc.from, 'x.txt')) === 'new x\n' && read(path.join(inner, 'z.txt')) === 'inner z\n' && !stages(inner).length && red.code === 299,
+      `«${mv.body && mv.body.error}» / «${cp.body && cp.body.error}», nothing read or moved; onto itself: nothing to do; «${rel.body && rel.body.error}»; RED (the door cut, in a copy): the move into itself went to the merge (${red.code})`, { mv: mv.body, cp: cp.body, same: same.body, rel: rel.body });
+  }
+  console.log('⑪ a DIALLED machine (fresh read 3, M4): Replace refused by name WITHOUT the copy-without-Replace advice (its copy is `cp -rn`: onto a folder it nests) — the copy and the move');
+  {
+    const sc = scene(), m = machine(sc, { transport: 'dial' });
+    const rep = await call(LIVE.__doCopy, { host: 'm1', src: sc.from, dest: sc.site, overwrite: true }, { rfs: m });
+    const s2 = scene(), mv = await call(LIVE.__doMove, { host: 'm1', src: s2.from, dest: s2.site }, { rfs: machine(s2, { transport: 'dial' }) });
+    const ADVISE = anchored(FILES, "first${keeps ? ', or copy without Replace, which adds the new files and keeps those standing' : ''}`", "first, or copy without Replace, which adds the new files and keeps those standing`", 'the copy advice only where it is true');
+    const r = scene(), red = await call(routes(ADVISE, 'advise').__doCopy, { host: 'm1', src: r.from, dest: r.site, overwrite: true }, { rfs: machine(r, { transport: 'dial' }) });
+    const bare = (b) => /rename or remove the one standing there first$/.test(String(b && b.error)) && b.params && b.params.keeps === false;
+    ok(rep.code === 400 && rep.body.code === 'replace_not_here' && bare(rep.body) && mv.code === 400 && mv.body.code === 'move_target_stands' && bare(mv.body) && read(path.join(sc.site, 'x.txt')) === 'old x\n'
+      && red.code === 400 && /copy without Replace/.test(String(red.body && red.body.error)),
+      `«${rep.body && rep.body.error}» / «${mv.body && mv.body.error}» (keeps: false — the page words it without the advice); RED (the advice everywhere, in a copy): «${red.body && red.body.error}» — untrue there`, { rep: rep.body, mv: mv.body });
+  }
+  console.log('⑫ ONE ssh machine (fresh read 3, S1): a folder bigger than a pipe copied with Replace onto a FILE — the merge\'s own refusal alone, never «the source could not be read»');
+  {
+    const big = Buffer.alloc(2 * 1024 * 1024, 120), run = async (text, tag) => { const sc = scene(), to = path.join(sc.home, 'flat'); fs.writeFileSync(to, 'a file the person keeps\n'); fs.writeFileSync(path.join(sc.from, 'big.bin'), big); const res = await call(routes(text, tag).__doCopy, { host: 'm1', src: sc.from, dest: to, overwrite: true }, { rfs: machine(sc) }); return { res, kept: read(to) === 'a file the person keeps\n' }; };
+    const live = await run(FILES, 'own-words');
+    const FIRST = anchored(FILES, "if (srcFailed && [0, 4, 6].includes(code) && !stopped.cancelled) return", "if (srcFailed) return", 'the source said only when the merge took the archive');
+    const red = await run(FIRST, 'src-first');
+    ok(live.res.code === 400 && /^a file stands at \S*\/flat: a folder is not copied over it$/.test(String(live.res.body && live.res.body.error)) && live.kept && red.res.code === 400 && /^the source could not be read whole/.test(String(red.res.body && red.res.body.error)),
+      `«${live.res.body && live.res.body.error}», the file kept; RED (the source read first, in a copy): «${red.res.body && red.res.body.error}» — blamed the source, «what landed stays» with nothing landed`, { live: live.res.body, red: red.res.body });
+  }
+  console.log('⑬ THIS machine (fresh read 3, S6): a folder moved onto a folder ABOVE it that it holds again (x/x/x) — refused by name, nothing moved; never a file landed inside the folder then removed');
+  {
+    const sc = scene(), a = path.join(sc.home, 'x'), src = path.join(a, 'x'); tree(src, { 'x/g.txt': 'g\n', 'h.txt': 'h\n' });
+    const res = await call(LIVE.__doMove, { src, dest: a, overwrite: true });
+    const OPEN = anchored(anchored(SFW, "if (again) throw Object.assign(", "if (false) throw Object.assign(", 'a destination above that the walk reaches the source through'),
+      "  if (!o.keepSource) { const drop = ", "  if (!o.keepSource) { fs.rmSync(src, { recursive: true, force: true }); } if (false) { const drop = ", 'the source removed whole (the round-3 form, before its rmdir-only removal)');
+    const r = scene(), ra = path.join(r.home, 'x'), rsrc = path.join(ra, 'x'); tree(rsrc, { 'x/g.txt': 'g\n', 'h.txt': 'h\n' });
+    const red = await call(LIVE.__doMove, { src: rsrc, dest: ra, overwrite: true }, { W: worker(OPEN, 'w-above') });
+    const gone = (root) => !fs.readdirSync(root, { recursive: true }).some((n) => String(n).endsWith('g.txt'));
+    ok(res.code === 400 && /holds x again: the merge would land files inside the folder it removes — nothing was moved$/.test(String(res.body && res.body.error)) && read(path.join(src, 'x', 'g.txt')) === 'g\n' && read(path.join(src, 'h.txt')) === 'h\n'
+      && gone(ra),
+      `«${res.body && res.body.error}»; RED (the guard cut and the round-3 removal, in a copy): g.txt landed inside the source and was removed with it (${red.code})`, { res: res.body, red: red.body });
+  }
+  console.log('⑭ THIS machine (fresh read 3, S7): a file written into the source WHILE it moved (a plant after the walk) is kept and said — the source\'s emptied folders go one by one, never a recursive removal');
+  {
+    const PLANT = (text) => anchored(text, '  try { walk(src, dest); } finally {', "  try { walk(src, dest); if (!o.keepSource) fs.writeFileSync(path.join(src, 'late.log'), 'written meanwhile\\n'); } finally {", 'a file written into the source after the walk (a plant)');
+    const sc = scene(), res = await call(LIVE.__doMove, { src: sc.from, dest: sc.site, overwrite: true }, { W: worker(PLANT(SFW), 'w-late') });
+    const RM = anchored(PLANT(SFW), "  if (!o.keepSource) { const drop = ", "  if (!o.keepSource) { fs.rmSync(src, { recursive: true, force: true }); } if (false) { const drop = ", 'the source removed whole (the round-3 form)');
+    const r = scene(), red = await call(LIVE.__doMove, { src: r.from, dest: r.site, overwrite: true }, { W: worker(RM, 'w-rm') });
+    ok(res.code === 200 && read(path.join(sc.from, 'late.log')) === 'written meanwhile\n' && !fs.existsSync(path.join(sc.from, 'sub')) && read(path.join(sc.site, 'sub/y.txt')) === 'new y\n' && Array.isArray(res.body.notes) && res.body.notes.some((n) => n.code === 'source_kept')
+      && red.code === 200 && !fs.existsSync(path.join(r.from, 'late.log')),
+      `merged; late.log KEPT in the source (its emptied folders gone), said («source_kept»); RED (the source removed whole, in a copy): late.log gone`, { res: res.body, red: red.body });
+  }
+} finally { fs.rmSync(ROOT, { recursive: true, force: true }); }
+report();
