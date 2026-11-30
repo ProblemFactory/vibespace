@@ -105,15 +105,29 @@ console.log('§2 what a stop could not look at rides the exit record to the run\
 const WORDS = anchored(anchored(PACE(WRAP), 'max: 4096,', 'max: 1,', 'a record that holds one'), '    if (Date.now() - t0 > 250) { out.cut = true; break; }', '    if (true) { out.cut = true; break; }   /* PLACED: the last look cut at once */', 'the last look cut at once');
 // the job lives ten paces before READY (1 s at the placed 100 ms), so its record has walked its members (one kept, the rest past)
 // (r6110 (b)): the two members past the record's one row are OUTSIDE its group (their own sessions) — what the group's signal does not reach
-const wordsScene = async (src, tag) => {
-  const READY = path.join(D, `${tag}.ready`), S1 = path.join(D, `${tag}.s1`), S2 = path.join(D, `${tag}.s2`);
-  const r = await run(src, tag, `setsid /bin/sh -c 'echo $$ > ${S1}; exec sleep 300' & setsid /bin/sh -c 'echo $$ > ${S2}; exec sleep 300' & sleep 1; : > ${READY}; while :; do sleep 0.1; done`, READY);
+// THE SCENE's PREMISE IS WITNESSED (the form's alone reading on 2.369.426, UTC zone ONCE at a load near 40, placed by reading: «0 of the
+// two» — no member stood past the record's one row at the stop, so the record had nothing to count; the product counted right what its
+// walks held): the suite's copy of the wrapper says, at each walk, which pids stand past the record's rows; a scene whose last walk
+// before the stop held NO member there did not form — asked again with the job's life doubled (1, 2, 4, 8 s: more paces), at most four
+// tries, the try said; a scene still not formed after its last try is the suite's red BY ITS OWN NAME (主开发 r6219), judged by a
+// pure control. FORMED AT WILL below: a record that never walks before the stop (its pace placed past the scene) — the gate's reading
+const WALK_END = '  if (Date.now() - t0 > 2 * RECORD.walkMs) RECORD.skip = true;\n';
+const pidIn = (f) => { try { return Number(fs.readFileSync(f, 'utf8').trim()) || 0; } catch { return 0; } };
+const wordsScene = async (src, tag, life = 1) => {
+  const READY = path.join(D, `${tag}.ready`), S1 = path.join(D, `${tag}.s1`), S2 = path.join(D, `${tag}.s2`), PAST = path.join(D, `${tag}.past`);
+  const seen = anchored(src, WALK_END, WALK_END + `  try { require('fs').writeFileSync(${JSON.stringify(PAST)}, JSON.stringify([...RECORD.over.values()].map((r) => r[0]))); } catch { }   /* the suite's witness: who stands past the rows */\n`, 'the walk says who stands past the record\'s rows');
+  const r = await run(seen, tag, `setsid /bin/sh -c 'echo $$ > ${S1}; exec sleep 300' & setsid /bin/sh -c 'echo $$ > ${S2}; exec sleep 300' & sleep ${life}; : > ${READY}; while :; do sleep 0.1; done`, READY);
   for (const f of [S1, S2]) idOf(f);   // ours: ended by identity at the suite's end
-  return r;
+  let past = []; try { past = JSON.parse(fs.readFileSync(PAST, 'utf8')); } catch { }
+  const members = [pidIn(S1), pidIn(S2)].filter((n) => n > 1);
+  return { ...r, past, met: members.some((n) => past.includes(n)), life };
 };
-const R2 = await wordsScene(WORDS, 'words');
+const unformedRec = (z) => `THE SCENE «two members outside the group, a record of one» DID NOT FORM in ${z.tries} tries (no member past the record's row at its last walk before the stop — the job's life last ${z.life} s): the suite's own red, its last reading (${JSON.stringify(z.past)})`;
+let R2 = null; for (let k = 1, life = 1; k <= 4; k++, life *= 2) { R2 = { ...(await wordsScene(WORDS, `words-${k}`, life)), tries: k }; if (R2.met) break; }
+ok(/^THE SCENE «two members outside the group, a record of one» DID NOT FORM in 4 tries .*the job's life last 8 s\): the suite's own red, its last reading \(\[\]\)$/.test(unformedRec({ tries: 4, life: 8, past: [] })), 'CONTROL (主开发 r6219): a scene not formed at its last try is the suite\'s red by its own name (the scene, the tries, the last reading)');
+if (!R2.met) ok(false, unformedRec(R2), { past: R2.past, reach: R2.run.reach });
 const re = R2.run.reach || {};
-ok(R2.up && R2.ended, 'PLANT: the job ran with three members (a record that holds one) and was stopped', { up: R2.up, ended: R2.ended });
+ok(R2.up && R2.ended, `PLANT: the job ran with three members (a record that holds one) and was stopped — a member past the record's row at its last walk (try ${R2.tries} of 4, the job's life ${R2.life} s)`, { up: R2.up, ended: R2.ended, past: R2.past });
 // THE COUNT's LAW is «each once, never once a pace»: the two outside its group past the record's one row, over TEN paces (1 s at the placed
 // 100 ms) — the release form would have counted ten or more; a member forked after the record's last walk is rightly unseen (1 is true
 // on a loaded machine, where a walk past its bound skips its next turn — the box-zone reading of acc2799a8's gate), never more than 2
@@ -124,6 +138,12 @@ ok(/\[job-wrapper\] stop: its stop could not look at (1 process|2 processes) it 
 const noReach = anchored(WORDS, /, \.\.\.\(stopping && !scoped\(\) && \(RECORD\.unseen \|\| RECORD\.cut \|\| LAST_LOOK\.cut\) \? \{ reach: [^]*?\} : \{\}\)(?=\}\);)/, '', 'the exit record without its reach');
 const R2r = await wordsScene(noReach, 'words-red');
 ok(R2r.ended && !R2r.run.reach, 'RED (the exit record without its reach): the run carries nothing of what its stop could not look at', R2r.run.reach || null);
+// THE RED's ROAD, FORMED AT WILL (no load, no signal): a record that never walks before the stop (its pace placed past the scene) —
+// no member past its rows, «0 of the two» with the last look cut: the gate's reading; its witness says «not formed», so no leg judges it
+const FROZEN = anchored(WORDS, 'const RECORD = { paceMs: 100,', 'const RECORD = { paceMs: 600000,', 'a record that never walks before the stop');
+const R2f = await wordsScene(FROZEN, 'words-frozen');
+const ref = R2f.run.reach || {};
+ok(R2f.ended && !R2f.met && !(ref.unseen > 0) && ref.lookCut === true && !ref.walkCut, `FORMED AT WILL: a record that never walks before the stop holds no member past its row — ${ref.unseen || 0} of the two, the last look cut (the gate's reading); its witness says «not formed»`, { reach: R2f.run.reach, past: R2f.past });
 
 // ════════ §3 THE WORDS — PURE: the record's shape, the journal's sentence, the person's line in en / zh / ja ════════
 console.log('§3 the words — one sentence a cause; the person\'s in en / zh / ja');
