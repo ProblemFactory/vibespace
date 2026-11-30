@@ -244,8 +244,10 @@ function sandboxFailed(text) {
   notice('error', sandboxCardWords(fact), 'sandbox-refused', { sandbox: { words: SANDBOX_WORDS, fact: fact && typeof fact === 'object' ? { state: String(fact.state || ''), why: String(fact.why || '') } : null } });
   return true;
 }
-/** r6378 (b): a command tool's output up to «Command output:» (the CLI's own head: its times and whether the command ran). */
-function commandHead(raw) { const s = String(raw || ''), m = /(^|\n)Command output:/.exec(s); return m ? s.slice(0, m.index) : s; }
+/** r6378 (b): a command tool's output up to «Command output:» (the CLI's own head: its times and whether the command ran) — read on
+ *  a BOUNDED slice (r6411: the measured head is two time lines and the head line, well under a kilobyte). */
+const COMMAND_HEAD_MAX = 1024;
+function commandHead(raw) { const s = String(raw || '').slice(0, COMMAND_HEAD_MAX), m = /(^|\n)Command output:/.exec(s); return m ? s.slice(0, m.index) : s; }
 // r6378 (d): THE CLI's OWN SENTENCE when the mode a person asked is not available (measured, CLI 1.5.20, on stderr before its init:
 // «warning: --mode auto is not available for this account; continuing in the default mode.») — said to the person ONCE a conversation,
 // quoted, and nothing else changes: no mode is rewritten, no default touched. A mark beside the conversation's mode record, synced.
@@ -614,7 +616,8 @@ function handleEvent(line, from = null) {
         const raw = typeof ti.output === 'string' ? ti.output : (ti.output != null ? JSON.stringify(ti.output) : '');
         // r6378 (b): the command tool's OWN head line says whether its command ran (measured, CLI 1.5.20): «Command failed to run: …» —
         // it never ran — against «Command exited with code N.», after which «Command output:» holds the command's own print
-        const head = commandHead(raw), failedToRun = /^Command failed to run:/m.test(head);
+        const isCommand = name === 'run_command';   // r6411 (1): the head-line rule is the COMMAND tool's alone (a file view quoting the line is no failure)
+        const head = isCommand ? commandHead(raw) : '', failedToRun = isCommand && /^Command failed to run:/m.test(head);
         const failed = !!err || failedToRun || s.state === 'ERROR';
         const out = err || raw;
         if (err || failedToRun) sandboxFailed([err, failedToRun ? head : ''].filter(Boolean).join('\n'));   // r5751 / r6378: the CLI's sandbox words in a step's error OR in the head of an output that says «Command failed to run:» ⇒ the card, once a conversation — never words after «Command output:» of a command that ran

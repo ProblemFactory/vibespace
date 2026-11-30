@@ -141,9 +141,6 @@ function flattenSelect(opt) {
   return out;
 }
 
-/** A USAGE WALL's room sentence (lane agy-wall-signal: src/server/stream-wall.js read it from the account's reading),
- *  carried by whichever record carried the wall first — the facts only (a name, a whole percent); the client says the
- *  sentence in the UI's language. Anything malformed ⇒ null. */
 /** lane lg-providers (主开发 r6384): an agy wrapper's sandbox card (noticeKind 'sandbox-refused') carries its structure — the CLI's
  *  failing words and the machine check's fact — so the page words the card in its own language (src/lib/notice-words.js). Bounded. */
 function sandboxOfNotice(rec) {
@@ -152,6 +149,9 @@ function sandboxOfNotice(rec) {
   const f = s.fact && typeof s.fact === 'object' ? { state: String(s.fact.state || '').slice(0, 40), why: String(s.fact.why || '').slice(0, 300) } : null;
   return { words: String(s.words || '').slice(0, 200), fact: f };
 }
+/** A USAGE WALL's room sentence (lane agy-wall-signal: src/server/stream-wall.js read it from the account's reading),
+ *  carried by whichever record carried the wall first — the facts only (a name, a whole percent); the client says the
+ *  sentence in the UI's language. Anything malformed ⇒ null. */
 function wallRoomOf(rec) {
   const r = rec && rec.wallRoom && typeof rec.wallRoom === 'object' ? rec.wallRoom : null;
   return r && typeof r.name === 'string' && r.name && Number.isFinite(Number(r.usedPct)) ? { name: r.name.slice(0, 80), usedPct: Math.max(0, Math.min(100, Math.round(Number(r.usedPct)))) } : null;

@@ -2167,7 +2167,6 @@ class ChatRenderers {
       el.innerHTML = `<span class="chat-system-text">${UI_ICONS.pullRequest || ''} <b>${escHtml(head)}</b>${action}${repo}${branch}</span>${link ? `<div class="chat-code-change-url">${link}</div>` : ''}`;
       return { el, sideEffect: null };
     }
-    // THE BACKSTOP SPOKE (lane claude-steer-inject r5): a window the CLI owed a turn never answered — the held messages go now
     // THE COMMAND SANDBOX CARD (lane lg-providers, 主开发 r6384): worded HERE, in the reader's language, from the wrapper's structured
     // record (the CLI's words, the machine check's fact) — src/lib/notice-words.js sandboxCardWords; the record's English text is the same
     if (msg.noticeKind === 'sandbox-refused' && msg.content?.[0]?.sandbox) {
@@ -2176,6 +2175,7 @@ class ChatRenderers {
       el.innerHTML = `<span class="chat-system-text">${UI_ICONS.alert} ${escHtml(sandboxCardWords(msg.content[0].sandbox, t))}</span>`;
       return { el, sideEffect: null };
     }
+    // THE BACKSTOP SPOKE (lane claude-steer-inject r5): a window the CLI owed a turn never answered — the held messages go now
     if (msg.noticeKind === 'queue-backstop') {
       const el = document.createElement('div');
       el.className = 'chat-msg chat-msg-system chat-system-notification';

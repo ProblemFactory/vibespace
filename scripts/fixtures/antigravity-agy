@@ -23,6 +23,8 @@
 //       text naming `sandboxread` → the MEASURED shape of a command that RAN («Command exited with code 0.», then «Command output:»)
 //                                   whose own print holds the sandbox's words — no failure
 //       text naming `sandboxstderr` → the sandbox's words on stderr alone (the step itself succeeds)
+//       text naming `sandboxview` → a view_file step DONE whose text QUOTES the measured «Command failed to run: connecting to sandbox
+//                                   server: …» line (r6411: a file view is no failed command)
 //       text naming `permdeny`    → the MEASURED permission refusal: a run_command step that ends in state ERROR (a TOOL_ERROR
 //                                   object) and jetski's «no output produced …» line on stderr
 //     $AGY_STUB_AUTO_UNAVAILABLE=1 with --mode auto: the MEASURED stderr line before init, «warning: --mode auto is not available
@@ -181,6 +183,13 @@ async function turn(text) {
     out({ event: 'step_update', step_update: { conversation_id: cid, step_index: i, state: 'ACTIVE', step_type: 'tool', tool_name: 'run_command', tool_info: { name: 'run_command', parameters: { CommandLine: 'cat notes.txt' } } } });
     await sleep(10);
     out({ event: 'step_update', step_update: { conversation_id: cid, step_index: i, state: 'DONE', step_type: 'tool', tool_name: 'run_command', duration_seconds: 1.991330702, tool_info: { name: 'run_command', parameters: { CommandLine: 'cat notes.txt' }, output: 'Created At: 2026-11-30T08:43:16Z\nCompleted At: 2026-11-30T08:43:18Z\nCommand exited with code 0.\n\nCommand output:\nCommand failed to run: connecting to sandbox server: read unix @->@: recvmsg: connection reset by peer.\r\n' } } });
+  }
+  if (/\bsandboxview\b/.test(text)) {   // r6411 (1): a FILE VIEW whose text quotes the measured line — the tool worked; no command ran
+    const i = step++;
+    modelCall(i);
+    out({ event: 'step_update', step_update: { conversation_id: cid, step_index: i, state: 'ACTIVE', step_type: 'tool', tool_name: 'view_file', tool_info: { name: 'view_file', parameters: { AbsolutePath: '/work/MEASURED.md' } } } });
+    await sleep(10);
+    out({ event: 'step_update', step_update: { conversation_id: cid, step_index: i, state: 'DONE', step_type: 'tool', tool_name: 'view_file', duration_seconds: 0.01, tool_info: { name: 'view_file', parameters: { AbsolutePath: '/work/MEASURED.md' }, output: 'Created At: 2026-11-30T08:43:13Z\nCompleted At: 2026-11-30T08:43:14Z\nCommand failed to run: connecting to sandbox server: read unix @->@: recvmsg: connection reset by peer.\n\nNo output from the command.' } } });
   }
   if (/\bsandboxstderr\b/.test(text)) process.stderr.write('connecting to sandbox server: read unix @->/run/sandbox.sock: read: connection reset by peer\n');   // r6246 (D): the words on stderr alone
   if (/\bpermdeny\b/.test(text)) {   // r6378 (c): the MEASURED permission refusal — the step ends in state ERROR, jetski says why on stderr

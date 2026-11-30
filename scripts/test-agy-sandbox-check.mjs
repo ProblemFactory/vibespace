@@ -405,6 +405,9 @@ console.log('⑦ the card: the CLI\'s own words on a FAILED command, once a conv
   ok(keys.size === 13 && missing.length === 0 && read('src/lib/chat-renderers.js').includes("if (msg.noticeKind === 'sandbox-refused' && msg.content?.[0]?.sandbox) {") && read('src/lib/chat-renderers.js').includes('escHtml(sandboxCardWords(msg.content[0].sandbox, t))')
     && read('src/acp-message-manager.js').includes('...(sandbox ? { sandbox } : {})'),
     `…in THREE languages: its ${keys.size} sentences each have their zh and ja rows; the chat draws the card through that wording (escaped) from the structure the message manager carries`, JSON.stringify(missing));
+  // r6411 (1): THE HEAD-LINE RULE IS THE COMMAND TOOL's ALONE — a file view whose text quotes the measured line worked: completed, no card
+  const view = await once({ tag: 'card-view', text: 'run sandboxview', wantCard: false });
+  ok(view.cards.length === 0 && view.completed === 1 && view.failed === 0, '(r6411) a FILE VIEW whose text quotes «Command failed to run: connecting to sandbox server: …» ⇒ the tool completed, NO card (the head line is the command tool\'s own)', JSON.stringify(view));
   // r6384: THE MEASURED Turn 3 — every tool approved at the start («Never ask»): the first command RAN — no failure, no card
   const never = await once({ tag: 'never-ask', env: { ...SBX, AGY_WEBUI_MODE: 'bypassPermissions' }, text: 'run sandboxfail', wantCard: false });
   ok(never.cards.length === 0 && never.completed === 1 && never.failed === 0, '«Never ask» (the stand-in speaks the measured Turn 3: «Command exited with code 0.» at once) ⇒ the command ran, NO card', JSON.stringify(never));
@@ -430,6 +433,9 @@ console.log('⑦ the card: the CLI\'s own words on a FAILED command, once a conv
   const noStderr = copy('no-stderr', '  sandboxFailed(line);   // r5751: the same words said on stderr\n', '');
   const anyOut = copy('any-output', CALL, '        sandboxFailed(raw); if (false) sandboxFailed(');
   const doneOnly = copy('done-only', "      if (s.state === 'DONE' || s.state === 'ERROR') {", "      if (s.state === 'DONE') {");
+  const anyTool = copy('any-tool', "        const isCommand = name === 'run_command';", '        const isCommand = true;');
+  const rv = await once({ tag: 'red-view', text: 'run sandboxview', wrapper: anyTool });
+  ok(rv.cards.length === 1 && rv.failed === 1, 'RED CONTROL any-tool (the eighth commit as taken: the head line read for every tool): the file view closes FAILED and raises the card — the (r6411) leg is RED there', JSON.stringify(rv));
   const [r1, r1t, r2, r3, r4] = await Promise.all([once({ tag: 'red-tool', text: 'run sandboxerr', wrapper: noTool, wantCard: false }), once({ tag: 'red-tip', text: 'run sandboxfail', wrapper: tipReader, wantCard: false }),
     once({ tag: 'red-stderr', text: 'run sandboxstderr', wrapper: noStderr, wantCard: false }), once({ tag: 'red-any', text: 'run sandboxread', wrapper: anyOut }), once({ tag: 'red-done', env: {}, text: 'run permdeny', wrapper: doneOnly, wantCard: false })]);
   ok(r1.cards.length === 0 && r1.failed >= 1, 'RED CONTROL (the tool road cut — the release\'s wrapper): the failed command reaches the chat as a failed tool and NOTHING says why — the card leg is RED there', JSON.stringify(r1));
@@ -459,6 +465,31 @@ console.log('⑦ the card: the CLI\'s own words on a FAILED command, once a conv
   await sleep(150);
   ok(!!mconv && modeNotes(wm2).length === 0, '…a RESUME of that conversation says nothing new (the mark beside its mode record)', JSON.stringify({ mconv, n: modeNotes(wm2).length }));
   await wm2.stop();
+  // r6411 (2): ACROSS A RESTART of the child inside ONE conversation (a set-model restarts it; the CLI prints its warning again) — still
+  // said once
+  const DR = fs.mkdtempSync(path.join(ROOT, 'mode-restart-'));
+  const restartScene = async (wrapper) => {
+    const dir = fs.mkdtempSync(path.join(DR, 'w-'));
+    const w = start({ dir, env: AUTO, wrapper });
+    w.send('hello there');
+    await w.until(() => turns(w) >= 1);
+    try { w.child.stdin.write(JSON.stringify({ type: 'set-model', model: 'gemini-3.8-flash-low' }) + '\n'); } catch { }
+    await sleep(300);
+    w.send('hello again');
+    await w.until(() => turns(w) >= 2);
+    await sleep(150);
+    const starts = (() => { try { return fs.readFileSync(path.join(dir, 'stub.log'), 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)).filter((x) => Array.isArray(x.argv) && x.argv.includes('--input-format')).map((x) => x.argv); } catch { return []; } })();
+    const r = { notes: modeNotes(w).length, starts: starts.length, auto: starts.every((a) => a[a.indexOf('--mode') + 1] === 'auto') };
+    await w.stop();
+    return r;
+  };
+  const rs = await restartScene(undefined);
+  ok(rs.starts === 2 && rs.auto && rs.notes === 1, '(r6411) a RESTART of the child inside one conversation (a set-model; the CLI says its warning again at the second start) ⇒ still ONE notice', JSON.stringify(rs));
+  const unguarded = copy('mode-warning-unguarded', '  if (!m || modeWarnSaid) return false;', '  if (!m) return false;');
+  const unguarded2 = path.join(ROOT, 'data', 'bin', 'agy-wrapper-mode-warning-unguarded2.js');
+  fs.writeFileSync(unguarded2, anchored(fs.readFileSync(unguarded, 'utf8'), '  if (mark) { try { if (fs.existsSync(mark)) return true; } catch { } keepModeWarnMark(id); }', '  if (mark) keepModeWarnMark(id);', 'data/bin/agy-wrapper.js (mode-warning-unguarded)'));
+  const ru = await restartScene(unguarded2);
+  ok(ru.starts === 2 && ru.notes === 2, 'RED CONTROL mode-warning-unguarded (no once guard, no mark read): the restart says it TWICE — the restart leg is RED there', JSON.stringify(ru));
   const noWarn = copy('no-mode-warning', '  modeUnavailable(line);   // r6378 (d): the CLI\'s own «--mode X is not available» sentence, once a conversation\n', '');
   const DM3 = fs.mkdtempSync(path.join(ROOT, 'mode-auto-red-'));
   const wm3 = start({ dir: DM3, env: AUTO, wrapper: noWarn });
