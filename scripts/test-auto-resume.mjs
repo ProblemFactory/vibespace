@@ -2386,15 +2386,15 @@ await (async () => {
   ];
   for (const [n, c] of tbl) ok('18b. PURE: ' + n, c);
   // THE MODULE: an arm at the plan's reset, the stop fact a model's cap three hours on; the gate may move the conversation
-  const scene = (mod, { member = 'A', model = 'claude-opus-5-5', gateMovesTo = null, capAt = T + 3 * 3600e3, doors = false, offers = false, armBucket = 'scoped', offerOwnFirst = false } = {}) => {
+  const scene = (mod, { member = 'A', model = 'claude-opus-5-5', gateMovesTo = null, capAt = T + 3 * 3600e3, doors = false, offers = false, armBucket = 'scoped', offerOwnFirst = false, capName = 'opus' } = {}) => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-ar-mcap-')), sent = [], logs = [], lists = [], sessions = new Map();
     let on = member;
     const ar = mod.create({ dataDir: dir, activeSessions: sessions, serverSetting: () => true, log: (l) => logs.push(String(l)), onListChange: () => lists.push(1),
       sendToSession: (id) => { sent.push(id); return true; }, fireIdentity: () => ({ key: on, name: on }), modelOf: () => model,
       beforeFire: () => { if (gateMovesTo) on = gateMovesTo; return true; } });
-    sessions.set('m', sess({ _stoppedBy: { ...cap, resetsAt: capAt } }));
+    sessions.set('m', sess({ _stoppedBy: { ...cap, resetsAt: capAt, scopedName: capName } }));
     const plan = T + 3600e3;
-    ar.armIfEnabled('m', sessions.get('m'), plan, 'usage limit', armBucket === 'scoped' ? { bucket: 'scoped', scopedName: 'opus' } : { bucket: armBucket });
+    ar.armIfEnabled('m', sessions.get('m'), plan, 'usage limit', armBucket === 'scoped' ? { bucket: 'scoped', scopedName: capName } : { bucket: armBucket });
     const pre = {};
     if (offerOwnFirst && typeof ar.noteLanesOffered === 'function') {   // r5798: ITS account's 5h reading offered while the wait is still the plan's (before its reset)
       ar.noteLanesOffered('m', [{ lane: 'plan:5h', at: Date.now() + 1, usedPct: 2, resetsAt: Math.floor(Date.now() / 1000) + 3600, mark: false }], { member: 'A', hotPct: { 'plan:5h': 10, 'plan:7d': 5, model: 5 } });
@@ -2409,13 +2409,13 @@ await (async () => {
       out.sentDoors = sent.length; out.saidDoors = logs.filter((l) => /m: the wall was the opus cap/.test(l)).length; out.stillAt = (ar._armed.get('m') || {}).resetsAt;
     }
     if (offers && a && !sent.length) {   // B-9a24 U2 (r5330 (5)): the cap's hold is lifted only by the READING EDGE's own origin, and only on its account
-      const capRow = armBucket === 'scoped' ? { lane: QM.scopedLimitId('opus'), at: Date.now() + 1, usedPct: 2, resetsAt: Math.floor(Date.now() / 1000) + 86400, mark: false }
+      const capRow = armBucket === 'scoped' ? { lane: QM.scopedLimitId(capName), at: Date.now() + 1, usedPct: 2, resetsAt: Math.floor(Date.now() / 1000) + 86400, mark: false }
         : { lane: 'plan:5h', at: Date.now() + 1, usedPct: 2, resetsAt: Math.floor(Date.now() / 1000) + 3600, mark: false };   // r5798: a wait on the PLAN window, stopped by the cap
       ar.fireNow('m', 'a plain origin handed in', { via: 'reading', wall: 'x' }); out.plain = sent.length;
       if (typeof ar.noteLanesOffered === 'function') {
         const HOT = { 'plan:5h': 10, 'plan:7d': 5, model: 5 };   // the engine hands the pool's hot line (none = a refusal, r5798)
         ar.noteLanesOffered('m', [capRow], { member: 'B', hotPct: HOT }); out.otherMember = sent.length;   // a reading of ANOTHER account: the hold stands
-        ar.noteLanesOffered('m', [capRow], { member: 'A', hotPct: HOT }); out.ownMember = sent.length;     // a reading of ITS account stating the cap open: continued
+        const own = ar.noteLanesOffered('m', [capRow], { member: 'A', hotPct: HOT }); out.ownMember = sent.length; out.ownWhy = own && own.why;     // a reading of ITS account stating the cap open: continued
       }
     }
     if (a && !sent.length) {   // the cap's reset comes and LANDS (the fact's own reset now a minute behind the clock): the wait ends
@@ -2457,6 +2457,13 @@ await (async () => {
   const mF = mutantAr([[NEEDLE, "      if (!(origin && origin.via === READING_EDGE && (!origin.member || origin.member === key2)) && capHeld(id, session, key2)) return false;   /* the tip before r5798 */"]]);
   const rFr = mF.mod ? scene(mF.mod, { offerOwnFirst: true, armBucket: 'fiveHour' }) : null;
   ok('18b. RED: the exemption before r5798 (any offered reading of its own account) lifts the cap\'s hold for a 5-hour wait — sent into the cap', mF.hits === 1 && !!rFr && rFr.ownFirst === 1, mF.err || JSON.stringify(rFr));
+  // r6332 (2): A PLACEHOLDER CAP ARM is never offered — the two lane names the engine's wallLaneOf refuses as naming no cap for sure: an
+  // offered reading never lifts the cap's hold for an arm whose cap is not known
+  const rPh = scene(real, { offers: true, capName: 'Model cap' });
+  ok('18b. r6332: a wait on a PLACEHOLDER cap («Model cap») is not offered — its own account\'s reading lifts nothing (cap-not-known), nothing sent', rPh.ownMember === 0 && rPh.ownWhy === 'cap-not-known', JSON.stringify(rPh));
+  const mPh = mutantAr([["    if (lane === MODEL_CAP_PLACEHOLDER.limitId || lane === 'model:overage-included') return { open: false, why: 'cap-not-known', fired: false };\n", '']]);
+  const rPhr = mPh.mod ? scene(mPh.mod, { offers: true, capName: 'Model cap' }) : null;
+  ok('18b. RED: without the refusal an offered reading lifts the cap\'s hold for a placeholder cap arm — sent into a cap nobody named', mPh.hits === 1 && !!rPhr && rPhr.ownMember === 1, mPh.err || JSON.stringify(rPhr));
 }
 
 // ── 19. r3004 THE STORE-READ LAW (lane bl-loop-b): a failed read of data/auto-resume.json HOLDS the waits and the loop-breaker ──

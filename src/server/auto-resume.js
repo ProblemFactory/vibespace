@@ -46,7 +46,7 @@ const HOLD = require('../store-read-hold.js');   // r3004 (lane bl-loop-b): data
 const AR_OBJ = (o) => o === undefined || (!!o && typeof o === 'object' && !Array.isArray(o));
 const AR_SHAPE = (v) => !!v && typeof v === 'object' && !Array.isArray(v) && AR_OBJ(v.armed) && AR_OBJ(v.fires);
 const { windowOpened, offerSnapshot } = require('../auto-resume-signal.js'); // PURE: does this reading say the wall is gone? (and, B-9a24 U2, the snapshot an OFFERED reading hands the edge)
-const { scopedLimitId } = require('../quota-model.js');   // PURE: a cap's lane key from its name — THE one spelling (B-9a24 U2: an offer opens a cap only where it spells the row's own lane)
+const { scopedLimitId, MODEL_CAP_PLACEHOLDER } = require('../quota-model.js');   // PURE: a cap's lane key from its name — THE one spelling (B-9a24 U2: an offer opens a cap only where it spells the row's own lane)
 /** B-9a24 U2 (主开发 r5330 (5)): THE READING EDGE's ORIGIN — a token only noteQuotaReading makes (never a string a caller may hand in):
  *  it alone lifts the model cap's hold, spends the edge's shot and holds a vetoed wall. */
 const READING_EDGE = Symbol('the reading edge');
@@ -1404,7 +1404,7 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
    *  Harness-neutral by construction: the caller hands over the harness's OWN
    *  normalized snapshot and PURE `windowOpened` reads it.
    *  Returns the verdict's `why` so the caller can journal it. */
-  function noteQuotaReading(id, snapshot, why = 'quota reading', { member = null } = {}) {
+  function noteQuotaReading(id, snapshot, why = 'quota reading', { member = null, onFiled = null } = {}) {
     const a = armed.get(id);
     if (!a || a.fired) return { open: false, why: 'not-armed', fired: false };
     const v = windowOpened({ snapshot, armedLane: a.lane || null, armedBucket: a.bucket || null, armedScopedName: a.scopedName || null });
@@ -1469,6 +1469,8 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
     if (r0 && r0.edgeHeld && r0.edgeHeld.wall === wall && Date.now() < r0.edgeHeld.until) {
       return { ...v, open: false, why: 'gate-held', wallOpen: true, fired: false };
     }
+    // r6332 (1): an OFFER asks the gate's whole verdict on what is filed only here, after every cheap refusal above (r5798's companion)
+    if (typeof onFiled === 'function') { let g = null; try { g = onFiled(); } catch { g = null; } if (!g || !g.ok) return { ...v, open: false, why: 'filed-refuses', wallOpen: true, fired: false }; }
     // THE LINE THAT ANNOUNCES A CONTINUE IS WRITTEN BY THE CODE THAT DELIVERS
     // ONE (r3). Round 2 moved it after the attempt and read `attemptFire`'s
     // return value — but that value is `true` for a gate that is merely IN
@@ -1496,14 +1498,17 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
    *  (PURE offerSnapshot: the plan windows and the armed cap only). Then the reading edge judges it as every reading: the edge's shot,
    *  its gate hold, the breaker, the gate and the spend authorizer all as for the conversation's own reading. A harness whose wait
    *  names a limit lane (codex) is not offered: its writes measure no lane (r5330 (7)). → the edge's verdict { open, why, fired }. */
-  function noteLanesOffered(id, rows, { member = null, hotPct = null } = {}) {
+  function noteLanesOffered(id, rows, { member = null, hotPct = null, onFiled = null } = {}) {
     const a = armed.get(id);
     if (!a || a.fired) return { open: false, why: 'not-armed', fired: false };
     if (a.lane) return { open: false, why: 'other-harness', fired: false };
     const lane = a.bucket === 'fiveHour' ? 'plan:5h' : a.bucket === 'sevenDay' ? 'plan:7d' : a.bucket === 'scoped' && a.scopedName ? scopedLimitId(a.scopedName) : null;
+    // r6332 (2): a PLACEHOLDER cap arm (the two lane names the engine's wallLaneOf refuses as naming no cap for sure) is never offered — an
+    // offered reading never lifts the cap's hold for an arm whose cap is not known
+    if (lane === MODEL_CAP_PLACEHOLDER.limitId || lane === 'model:overage-included') return { open: false, why: 'cap-not-known', fired: false };
     const o = offerSnapshot({ rows, armBucket: a.bucket || null, armLane: lane, armScopedName: a.scopedName || null, armedAt: Number(a.at) || 0, hotPct });
     if (!o.snapshot) return { open: false, why: o.why, fired: false };
-    return noteQuotaReading(id, o.snapshot, 'a reading of its account, offered', { member });
+    return noteQuotaReading(id, o.snapshot, 'a reading of its account, offered', { member, onFiled });
   }
 
   /** THE SPEND CEILING, asked. Returns true when the turn may be paid for.

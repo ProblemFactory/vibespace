@@ -844,6 +844,7 @@ const _offerGates = new Set();
  *  asks anyone and the offered gate answers with: the conversation's account's verdict (quotaVerdictFor: every bucket under its hot line,
  *  the model's own cap, the pool's member refusals; a verdict «held» and not usable refuses) and, in a pool, the member its link names. */
 function gateOnFiled(session) {
+  if (accountsHeld()) return { ok: false, why: 'the accounts list could not be read' };   // r6332 (5): the store held refuses here, so the ask and the gate use one function
   const now = Date.now(), model = sessionModelFor(session), scope = _wallScope(session), a = accounts.get(scope), pooled = !!a && a.type === 'pooled';
   const v = quotaVerdictFor(scope, { model, session, now });
   if (!v || v.usable === false || (v.held && v.usable !== true)) return { ok: false, why: String((v && v.reason) || 'not usable on the filed reading').slice(0, 200) };
@@ -893,13 +894,13 @@ function offerNext() {
   _offerBusy = true;
   const s = activeSessions.get(q.id);
   let r = null;
-  let filed = null;
-  try { filed = s ? gateOnFiled(s) : null; } catch { filed = null; }   // r5798: never walked to a gate that would refuse it on this reading
-  if (filed && filed.ok) {
+  // r6332 (1): THE CHEAP REFUSALS FIRST (not armed, another harness, the lane's own test, the edge spent or held), then the gate's whole
+  // verdict on what is filed only for what is left — asked by the edge just before it fires (r5798: never walked to a gate that would refuse it)
+  if (s) {
     _offerGates.add(q.id);
-    try { r = getAutoResume()?.noteLanesOffered?.(q.id, q.rows, { member: q.member, hotPct: OFFER_HOT }); } catch { r = null; } finally { _offerGates.delete(q.id); }
+    try { r = getAutoResume()?.noteLanesOffered?.(q.id, q.rows, { member: q.member, hotPct: OFFER_HOT, onFiled: () => gateOnFiled(s) }); } catch { r = null; } finally { _offerGates.delete(q.id); }
   }
-  const done = () => { _offerBusy = false; offerNext(); };
+  const done = () => { _offerBusy = false; setImmediate(offerNext); };   // r6332 (1): a turn of the loop between entries (the gate's own rule, gateTurn)
   if (!r || !r.fired) { done(); return; }   // nothing was asked: the next at once
   const started = Date.now();
   const left = () => {
@@ -4875,7 +4876,7 @@ async function beforeAutoResumeFire(id, session, { personAsked = false } = {}) {
   const gateTick = arguments[2] && arguments[2].tick ? arguments[2].tick : null;   // r6226: the TICK's context, handed by a timed fire only (never a press's)
   const offered = _offerGates.has(id);   // r5798: read before the first await — the offer road's mark is set only around its synchronous ask
   try {
-    if (offered) { await gateTurn(); return !accountsHeld() && gateOnFiled(session).ok; }   // no pool pass, no probe, no re-arm, no wall ladder
+    if (offered) { await gateTurn(); return gateOnFiled(session).ok; }   // no pool pass, no probe, no re-arm, no wall ladder
     // ONE GATE PER TURN (acceptance r4, the burst — repro/accept-r3/skeptic-r3a-gate-burst-fs.mjs): a tick fires every due
     // conversation's gate in ONE macrotask (60 conversations × 14 members: 500–600 ms of decisions in the tick, base and r3
     // alike), and every gate awaiting one probe resumed in ONE microtask drain — each gate now decides in its own turn

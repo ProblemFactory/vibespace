@@ -64,6 +64,22 @@ function engineCopyOf(T, from, to, tag) {
   fs.writeFileSync(path.join(M, 'src/server/usage-pool-engine.js'), mut);
   return { M, planted: pairs.every(([f, t]) => mut.includes(t) && !mut.includes(f)) };
 }
+// r6332 (3): the same for ANY one product file of the tree (auto-resume's reds: around the spend authorizer, around the breaker)
+function fileCopyOf(T, rel, pairs, tag) {
+  const SRC = fs.readFileSync(path.join(T, rel), 'utf8'), M = fs.mkdtempSync(path.join(ROOT, tag + '-'));
+  const parts = rel.split('/'), mirror = (dir, depth) => {
+    for (const e of fs.readdirSync(path.join(T, dir))) {
+      const r0 = dir ? path.join(dir, e) : e;
+      if (depth < parts.length - 1 && e === parts[depth]) { fs.mkdirSync(path.join(M, r0), { recursive: true }); mirror(r0, depth + 1); }
+      else if (r0 !== rel) { try { fs.symlinkSync(path.join(T, r0), path.join(M, r0)); } catch { } }
+    }
+  };
+  mirror('', 0);
+  let mut = SRC;
+  for (const [f, t] of pairs) mut = editAnchor(mut, f, t, rel);
+  fs.writeFileSync(path.join(M, rel), mut);
+  return { M, planted: pairs.every(([f, t]) => mut.includes(t) && !mut.includes(f)) };
+}
 function editAnchor(text, from, to, file, mode = 'one') {
   const t = String(text), re = from instanceof RegExp, many = mode !== 'one' || (re && from.global);
   const n = re ? [...t.matchAll(new RegExp(from.source, from.flags.replace(/[gy]/g, '') + 'g'))].length : t.split(String(from)).length - 1;
@@ -156,26 +172,34 @@ const capState = (q, v) => { const b = capOf(q, v); return b ? q.windowDisplay(b
 // data folder), then ONE reading of A filed by a refresh's write. Options: the gate ('real' = the engine's own beforeAutoResumeFire with a
 // usage probe that COUNTS its starts; 'veto' = a gate that refuses), the spend authorizer's answer, a continue already pending on one
 // conversation (the breaker's fire-pending), the week's use on A, and an account that walls again after the k-th continue
-async function offerScene(tree, { n = 3, gate = 'real', spend = true, pending = null, weekly = 0.08, rewallAfter = 0, second = true, waitMs = 2000 } = {}) {
+async function offerScene(tree, { n = 3, gate = 'real', spend = true, pending = null, weekly = 0.08, rewallAfter = 0, second = true, waitMs = 2000, armWith = { bucket: 'fiveHour' }, vetoAfterAsk = false, moveTo = null, wallB = false } = {}) {
   const r = reqOf(tree), AR = r('./src/server/auto-resume.js'), W = r('./src/usage-cache-write.js'), SW = r('./src/store-writer.js');
-  let real = null, probes = 0, gates = 0, spendAsked = 0;
+  let real = null, probes = 0, gates = 0, spendAsked = 0, filedAsks = 0, turn = 0, ticking = false, vetoed = false, movedTo = null, rewall = () => { };
+  const turns = [];   // r6332 (1): the loop turn of each whole-verdict ask (a setImmediate ticker counts the turns)
   const probe = Object.assign(async () => { probes++; return false; }, { refusal: () => null });
   const x = engineWorld(tree, { probe, offerTiming: { paceMs: 5, gateWaitMs: 2000, floorMs: 0, pollMs: 2 },
-    ar: { armedIds: () => real.armedIds(), statusFor: (id) => real.statusFor(id), noteQuotaReading: (...a) => real.noteQuotaReading(...a), noteLanesOffered: (...a) => (typeof real.noteLanesOffered === 'function' ? real.noteLanesOffered(...a) : undefined) } });
+    ar: { armedIds: () => real.armedIds(), statusFor: (id) => real.statusFor(id), noteQuotaReading: (...a) => real.noteQuotaReading(...a), noteLanesOffered: (id, rows, o = {}) => {
+      if (typeof real.noteLanesOffered !== 'function') return undefined;
+      const o2 = { ...o }; if (typeof o.onFiled === 'function') o2.onFiled = () => { filedAsks++; turns.push(turn); return o.onFiled(); };
+      const r0 = real.noteLanesOffered(id, rows, o2);
+      if (vetoAfterAsk && !vetoed && r0 && r0.fired) { vetoed = true; rewall(); }   // r6332 (3): the account walls again between the ask and the gate's own turn
+      return r0;
+    } } });
   const raw = JSON.parse(fs.readFileSync(path.join(x.cacheDir, x.id.A + '.json'), 'utf8'));
   fs.writeFileSync(path.join(x.cacheDir, x.id.A + '.json'), JSON.stringify({ ...raw, fiveHour: { ...raw.fiveHour, utilization: 1.0 }, scopedWeekly: [{ ...raw.scopedWeekly[0], utilization: 0.1 }] }));
   const ids = Array.from({ length: n }, (_, i) => 's' + (i + 1)), ss = ids.map((sid) => x.mkSession(sid, 'A'));
   const sB = x.mkSession('sB', 'B');
   for (const s0 of [...ss, sB]) s0._autoResume = true;
   const dataDir = fs.mkdtempSync(path.join(ROOT, 'arn-')), sent = [], at = [];
-  const rewall = () => { const t = Date.now(); muted(() => W.writeCacheObject({ cacheDir: x.cacheDir, key: x.id.A, obj: { ...raw, fetchedAt: t, source: 'on-demand', fiveHour: { utilization: 1.0, resetsAt: S + 5 * 3600 }, sevenDay: { ...raw.sevenDay, utilization: weekly }, scopedWeekly: [{ ...raw.scopedWeekly[0], utilization: 0.1 }] }, measuredAt: t, source: 'on-demand', backend: 'claude' })); };
+  if (wallB) { const rb = JSON.parse(fs.readFileSync(path.join(x.cacheDir, x.id.B + '.json'), 'utf8')); fs.writeFileSync(path.join(x.cacheDir, x.id.B + '.json'), JSON.stringify({ ...rb, fiveHour: { ...rb.fiveHour, utilization: 1.0 } })); }
+  rewall = () => { const t = Date.now(); muted(() => W.writeCacheObject({ cacheDir: x.cacheDir, key: x.id.A, obj: { ...raw, fetchedAt: t, source: 'on-demand', fiveHour: { utilization: 1.0, resetsAt: S + 5 * 3600 }, sevenDay: { ...raw.sevenDay, utilization: weekly }, scopedWeekly: [{ ...raw.scopedWeekly[0], utilization: 0.1 }] }, measuredAt: t, source: 'on-demand', backend: 'claude' })); };
   const mkAR = () => AR.create({ dataDir, activeSessions: x.sessions, serverSetting: () => true, log: () => { },
     sendToSession: (id) => { sent.push(id); at.push(Date.now()); if (rewallAfter && sent.length === rewallAfter) rewall(); return true; },
     fireIdentity: (id, s0) => { try { return x.eng.fireIdentityFor(s0); } catch { return null; } },
     beforeFire: gate === 'real' ? (id, s0) => { gates++; return x.eng.beforeAutoResumeFire(id, s0); } : () => { gates++; return gate !== 'veto'; },
     authorizeSpend: () => { spendAsked++; return spend ? { ok: true } : { ok: false, why: 'day-cap' }; }, noteSpend() { } });
   real = mkAR();
-  for (const [i, sid] of [...ids, 'sB'].entries()) real.armIfEnabled(sid, [...ss, sB][i], Date.now() + 3600e3, '5h limit', { bucket: 'fiveHour' });
+  for (const [i, sid] of [...ids, 'sB'].entries()) real.armIfEnabled(sid, [...ss, sB][i], Date.now() + 3600e3, '5h limit', { ...armWith });
   if (pending) {   // a continue delivered and not answered yet (the breaker's «fire-pending»), then the conversation armed again
     const g0 = gates; real.fireNow(pending, 'a continue still out', {}); gates = g0;
     for (let i = 0; i < 50 && !sent.includes(pending); i++) await new Promise((res) => setTimeout(res, 2));
@@ -187,8 +211,10 @@ async function offerScene(tree, { n = 3, gate = 'real', spend = true, pending = 
   const armedAfter = real.armedIds().length;
   const spelling = ss.every((s0) => { try { return String(x.eng.fireIdentityFor(s0).key) === String(x.id.A); } catch { return false; } });
   await new Promise((res) => setTimeout(res, 5));
+  ticking = true; { const tick = () => { turn++; if (ticking) setImmediate(tick); }; setImmediate(tick); }
   const now = Date.now();
   muted(() => W.writeCacheObject({ cacheDir: x.cacheDir, key: x.id.A, obj: { ...raw, fetchedAt: now, source: 'on-demand', fiveHour: { utilization: 0.03, resetsAt: S + 5 * 3600 }, sevenDay: { ...raw.sevenDay, utilization: weekly }, scopedWeekly: [{ ...raw.scopedWeekly[0], utilization: 0.1 }] }, measuredAt: now, source: 'on-demand', backend: 'claude' }));
+  if (moveTo) { x.am.ensureSessionPoolLink(x.P, moveTo, x.id.B, { why: 'moved after the walk' }); movedTo = x.linkOf(moveTo); }   // r6332 (5): its link moves between the walk and its ask
   const until = Date.now() + waitMs;
   while (sent.length < Math.min(n, rewallAfter || n) && Date.now() < until) await new Promise((res) => setTimeout(res, 5));
   await new Promise((res) => setTimeout(res, 60));
@@ -196,7 +222,8 @@ async function offerScene(tree, { n = 3, gate = 'real', spend = true, pending = 
   if (second) muted(() => W.writeCacheObject({ cacheDir: x.cacheDir, key: x.id.A, obj: { ...raw, fetchedAt: now + 50, source: 'on-demand', fiveHour: { utilization: 0.04, resetsAt: S + 5 * 3600 }, sevenDay: { ...raw.sevenDay, utilization: weekly }, scopedWeekly: [{ ...raw.scopedWeekly[0], utilization: 0.1 }] }, measuredAt: now + 50, source: 'on-demand', backend: 'claude' }));
   await new Promise((res) => setTimeout(res, 80));
   const gaps = at.slice(1).map((t, i) => t - at[i]);
-  return { first, all: sent.slice(), armedAfter, spelling, gaps, probes, gates, spendAsked };
+  ticking = false;
+  return { first, all: sent.slice(), armedAfter, spelling, gaps, probes, gates, spendAsked, filedAsks, turns: turns.slice(), movedTo };
 }
 const offerSaid = (z) => `after the restart ${z.armedAfter} waits on disk · the event's account and the fire's identity one spelling: ${z.spelling} · one reading of A filed by a refresh ⇒ continued ${z.first.join(',') || 'nobody'} (gaps ${z.gaps.join('/') || '-'} ms; usage door starts ${z.probes}) · a second reading ⇒ ${z.all.length - z.first.length} more`;
 function engineWorld(T, { def = 'B', fableA = 1.0, fableB = 1.0, ar = null, probe = null, offerTiming = null } = {}) {
@@ -966,8 +993,8 @@ const LEGS = {
     const said = `continued ${a.all.length}, usage door starts ${a.probes} · the week at 97 %: continued ${k.all.length}, gates ${k.gates}, usage door starts ${k.probes}`;
     if (path.resolve(T) !== REPO) return { ok: okA, detail: said };
     const cp = engineCopyOf(T, [
-      ['  if (filed && filed.ok) {\n', '  if (true) {   // the plant: no gate rule before the ask (5280555dc)\n'],
-      ['    if (offered) { await gateTurn(); return !accountsHeld() && gateOnFiled(session).ok; }', '    if (false) { }   // the plant: the gate probes on the offer road (5280555dc)'],
+      ['onFiled: () => gateOnFiled(s) }', 'onFiled: null }   /* the plant: no gate rule before the ask (5280555dc) */'],
+      ['    if (offered) { await gateTurn(); return gateOnFiled(session).ok; }', '    if (false) { }   // the plant: the gate probes on the offer road (5280555dc)'],
     ], 'reads');
     const b = cp.planted ? await offerScene(cp.M, { weekly: 0.97, waitMs: 400 }) : null;
     if (!b) { skip('offer-reads RED CONTROL (the tip as it stood): its plant was not in force — not judged'); return { ok: okA, detail: said }; }
@@ -976,11 +1003,48 @@ const LEGS = {
   },
   // r5798: AN OFFERED CONTINUE IS STOPPED BY EACH DOOR ALONE — the pre-fire gate, the spend authorizer, the breaker (a continue still
   // pending on the conversation) — and AN ACCOUNT THAT WALLS AGAIN AFTER THE THIRD CONTINUE stops the rest (five armed, three sent)
+  // r6332 (3): the gate's veto is the ENGINE's offered branch (the account walls again between the ask and the gate's own turn), and each
+  // stop has its red on the real road: a copy that delivers around that one stop
   async 'offer-stops'(T) {
-    const g = await offerScene(T, { gate: 'veto', waitMs: 300 }), sp = await offerScene(T, { spend: false, waitMs: 300 }), br = await offerScene(T, { pending: 's1', gate: 'pass', waitMs: 400 });
+    const g = await offerScene(T, { vetoAfterAsk: true, second: false, waitMs: 300 }), sp = await offerScene(T, { spend: false, waitMs: 300 }), br = await offerScene(T, { pending: 's1', gate: 'pass', waitMs: 400 });
     const rw = await offerScene(T, { n: 5, rewallAfter: 3, second: false, waitMs: 800 });
-    const ok = g.all.length === 0 && g.gates >= 1 && sp.all.length === 0 && sp.spendAsked >= 1 && !br.all.includes('s1') && br.all.length === 2 && rw.all.length === 3;
-    return { ok, detail: `the gate alone vetoes ⇒ continued ${g.all.length} (gates ${g.gates}) · the spend authorizer alone refuses ⇒ ${sp.all.length} (asked ${sp.spendAsked}) · s1's continue still pending (the breaker) ⇒ s1 not sent again: ${!br.all.includes('s1')}, the others ${br.all.join(',') || 'none'} · five armed, the account walls again after the third ⇒ ${rw.all.length} sent` };
+    const ok = g.all.length === 0 && g.gates >= 1 && g.probes === 0 && sp.all.length === 0 && sp.spendAsked >= 1 && !br.all.includes('s1') && br.all.length === 2 && rw.all.length === 3;
+    const said = `the engine's offered gate vetoes (walled again after the ask) ⇒ continued ${g.all.length} (gates ${g.gates}, usage door starts ${g.probes}) · the spend authorizer alone refuses ⇒ ${sp.all.length} (asked ${sp.spendAsked}) · s1's continue still pending (the breaker) ⇒ s1 not sent again: ${!br.all.includes('s1')}, the others ${br.all.join(',') || 'none'} · five armed, the account walls again after the third ⇒ ${rw.all.length} sent`;
+    if (path.resolve(T) !== REPO) return { ok, detail: said };
+    const cg = engineCopyOf(T, [['onFiled: () => gateOnFiled(s) }', 'onFiled: null }   /* the plant: around the filed judgement */'], ['    if (offered) { await gateTurn(); return gateOnFiled(session).ok; }', '    if (offered) { await gateTurn(); return true; }   // the plant: the offered gate delivers around the filed judgement']], 'stops-gate');
+    const cs = fileCopyOf(T, 'src/server/auto-resume.js', [['  function spendOk(id, session, ident, kind, out = null, { hold = true } = {}) {\n    if (!authorizeSpend) return true;\n', '  function spendOk(id, session, ident, kind, out = null, { hold = true } = {}) {\n    return true;   // the plant: around the spend authorizer\n']], 'stops-spend');
+    const cb = fileCopyOf(T, 'src/server/auto-resume.js', [['  function canFire(id, key, kind, now) {\n    const r = fireRec(id, now);\n', '  function canFire(id, key, kind, now) {\n    return { ok: true };   // the plant: around the breaker\n    const r = fireRec(id, now);\n']], 'stops-breaker');
+    const cr = engineCopyOf(T, [['onFiled: () => gateOnFiled(s) }', 'onFiled: null }   /* the plant: around the filed judgement */'], ['    if (offered) { await gateTurn(); return gateOnFiled(session).ok; }', '    if (offered) { await gateTurn(); return true; }   // the plant: the offered gate delivers around the filed judgement'], ['    if (q) { q.rows = rows; q.member = member; continue; }', '    if (q) { continue; }   // the plant: a queued wait keeps the reading it was walked with']], 'stops-rewall');
+    if (!cg.planted || !cr.planted || !cs.planted || !cb.planted) { skip('offer-stops RED CONTROLS (around the gate / the spend authorizer / the breaker): a plant was not in force — not judged'); return { ok, detail: said }; }
+    const gr = await offerScene(cg.M, { vetoAfterAsk: true, second: false, waitMs: 300 }), rwr = await offerScene(cr.M, { n: 5, rewallAfter: 3, second: false, waitMs: 800 });
+    const spr = await offerScene(cs.M, { spend: false, waitMs: 300 }), brr = await offerScene(cb.M, { pending: 's1', gate: 'pass', waitMs: 400 });
+    const redOk = gr.all.length >= 1 && rwr.all.length === 5 && spr.all.length >= 1 && brr.all.includes('s1');
+    return { ok: ok && redOk, detail: `${said} || RED CONTROLS, each around its one stop: the gate ⇒ ${gr.all.length} sent, the wall after the third (around the newest reading on the queue and the filed judgement) ⇒ ${rwr.all.length} of 5, the spend authorizer ⇒ ${spr.all.length}, the breaker ⇒ s1 sent again: ${brr.all.includes('s1')} (${redOk ? 'each stop was the one that held' : 'NOT each stop\'s answer'})` };
+  },
+  // r6332 (1): THE CHEAP REFUSALS FIRST, AND A TURN OF THE LOOP BETWEEN ENTRIES. Conversations whose wait the lane test refuses (a cap this
+  // reading does not measure) cost no whole verdict; ten that pass it with the week at 97 % are judged on what is filed, each in its own
+  // turn of the loop, and none is sent. REDS: the order of 0430b5b79 (the whole verdict before the ask) and no turn between entries
+  async 'offer-order'(T) {
+    const lane = { armWith: { bucket: 'scoped', scopedName: 'NoSuchCap' }, waitMs: 200 }, hot = { n: 10, weekly: 0.97, second: false, waitMs: 400 };
+    const c = await offerScene(T, lane), t = await offerScene(T, hot);
+    const turnsT = new Set(t.turns).size;
+    const ok = c.all.length === 0 && c.filedAsks === 0 && t.all.length === 0 && t.filedAsks === 10 && turnsT === 10 && t.probes === 0 && t.gates === 0;
+    const said = `waits on a cap the reading does not measure ⇒ whole verdicts asked ${c.filedAsks}, sent ${c.all.length} · ten waits, the week at 97 % ⇒ whole verdicts ${t.filedAsks} in ${turnsT} turn(s) of the loop, sent ${t.all.length}, gates ${t.gates}, usage door starts ${t.probes}`;
+    if (path.resolve(T) !== REPO) return { ok, detail: said };
+    const cpre = engineCopyOf(T, '  if (s) {\n    _offerGates.add(q.id);', '  if (s && (globalThis.__offerPre = (globalThis.__offerPre || 0) + 1) && gateOnFiled(s).ok) {   // the plant: the whole verdict before the cheap refusals (0430b5b79)\n    _offerGates.add(q.id);', 'order-pre');
+    const cturn = engineCopyOf(T, '  const done = () => { _offerBusy = false; setImmediate(offerNext); };', '  const done = () => { _offerBusy = false; offerNext(); };   // the plant: no turn between entries (0430b5b79)', 'order-turn');
+    if (!cpre.planted || !cturn.planted) { skip('offer-order RED CONTROLS: a plant was not in force — not judged'); return { ok, detail: said }; }
+    globalThis.__offerPre = 0; await offerScene(cpre.M, lane); const pre = globalThis.__offerPre;
+    const tr = await offerScene(cturn.M, hot), turnsR = new Set(tr.turns).size;
+    const redOk = pre >= 3 && tr.filedAsks === 10 && turnsR === 1;
+    return { ok: ok && redOk, detail: `${said} || RED CONTROLS: the whole verdict first ⇒ asked ${pre} time(s) for waits the lane test refuses · no turn between ⇒ ${tr.filedAsks} verdicts in ${turnsR} turn(s) (${redOk ? 'each red' : 'NOT the reds'})` };
+  },
+  // r6332 (5): A POOL WHOSE LINK MOVED BETWEEN THE WALK AND THE ASK — s2 queued on A's reading, then its link moved to B (walled): the ask
+  // judges the member its link names NOW (gateOnFiled / linkHold) and sends nothing for it; the others continue; no usage read
+  async 'offer-link-moved'(T) {
+    const m = await offerScene(T, { moveTo: 's2', wallB: true, waitMs: 600 });
+    const ok = m.movedTo === 'B' && m.all.slice().sort().join(',') === 's1,s3' && m.probes === 0;
+    return { ok, detail: `s2's link moved to ${m.movedTo} (walled) after the walk ⇒ continued ${m.all.slice().sort().join(',') || 'nobody'}, usage door starts ${m.probes}` };
   },
   // THE LANE TEST (PURE offerSnapshot): an offer opens only the wait's OWN lane, measured after the wait was armed, not a refusal, under the
   // pool's hot line; a cap only where the ONE spelling gives the row's own lane (a family name that differs from the display name opens
@@ -1020,13 +1084,15 @@ const LEGS = {
       directSaid: /fn\(\{ key, cacheDir, lanes: statedNow, direct: true \}\)/.test(W) && n(W, /direct: true/g) === 1,
       directSkipped: /function offerFiled\(e\) \{\n  if \(!e \|\| e\.direct \|\|/.test(E),
       oneListener: n(E, /usageWrite\.onLanesRead\(offerFiled\)/g) === 1 && /\nusageWrite\.onLanesRead\(offerFiled\);\n/.test(E),   // the offer's ONE listener (the release's ladder hears the same event: ladderHearsFiled)
-      throughTheEdge: n(E, /noteLanesOffered/g) === 3 && /getAutoResume\(\)\?\.noteLanesOffered\?\.\(q\.id, q\.rows, \{ member: q\.member, hotPct: OFFER_HOT \}\)/.test(E),   // noteLanesOffered three times: the comment, the walk's guard, the one ask
+      throughTheEdge: n(E, /noteLanesOffered/g) === 3 && /getAutoResume\(\)\?\.noteLanesOffered\?\.\(q\.id, q\.rows, \{ member: q\.member, hotPct: OFFER_HOT, onFiled: \(\) => gateOnFiled\(s\) \}\)/.test(E),   // noteLanesOffered three times: the comment, the walk's guard, the one ask   // noteLanesOffered three times: the comment, the walk's guard, the one ask
       shapePace: /Number\(OT\.paceMs \?\? 2500\), OFFER_GATE_WAIT_MS = Number\(OT\.gateWaitMs \?\? 90e3\), OFFER_WALK_FLOOR_MS = Number\(OT\.floorMs \?\? 20e3\)/.test(E),
       token: /const READING_EDGE = Symbol\(/.test(A) && !/via === 'reading'|via: 'reading'/.test(A) && n(A, /via: READING_EDGE/g) === 1,   // stale-pins: kept (an absence check: the release's string origin)
       capOnItsMember: /origin\.via === READING_EDGE && \(!origin\.member \|\| \(origin\.member === key2 && a2 && a2\.bucket === 'scoped'\)\)\) && capHeld\(id, session, key2\)/.test(A),
       // r5798: the offer road's gate judges on what is filed — no pool pass, no probe, no re-arm, no ladder — and the offer asks it first
-      offerRoadReadsNothing: /const offered = _offerGates\.has\(id\);/.test(E) && /if \(offered\) \{ await gateTurn\(\); return !accountsHeld\(\) && gateOnFiled\(session\)\.ok; \}/.test(E)
-        && /filed = s \? gateOnFiled\(s\) : null;/.test(E) && /_offerGates\.add\(q\.id\);/.test(E) && n(E, /_offerGates\.add\(/g) === 1,
+      offerRoadReadsNothing: /const offered = _offerGates\.has\(id\);/.test(E) && /if \(offered\) \{ await gateTurn\(\); return gateOnFiled\(session\)\.ok; \}/.test(E)
+        && /_offerGates\.add\(q\.id\);/.test(E) && n(E, /_offerGates\.add\(/g) === 1 && /if \(accountsHeld\(\)\) return \{ ok: false, why: 'the accounts list could not be read' \};/.test(E),   // r6332 (5): one function
+      // r6332 (1): the edge asks the whole verdict after its cheap refusals; a turn of the loop between entries
+      filedLast: /if \(typeof onFiled === 'function'\) \{ let g = null; try \{ g = onFiled\(\); \}/.test(A) && A.indexOf("why: 'gate-held'") < A.indexOf('if (typeof onFiled === \'function\')') && /const done = \(\) => \{ _offerBusy = false; setImmediate\(offerNext\); \};/.test(E),
     };
     const bad = Object.entries(pins).filter(([, v]) => !v).map(([k]) => k);
     return { ok: !bad.length, detail: bad.length ? `pins gone: ${bad.join(', ')}` : `${Object.keys(pins).length} pins: ${Object.keys(pins).join(', ')}` };
