@@ -122,6 +122,11 @@ class Sim {
     const ev = this.pressEv({ via: 'helper' }); const before = this.e();
     const r = this.d.quietly(() => this.w.call('POST', this.w.A, { body: { expect: { resetsAtSec: ev.resetsAtSec } } }));
     const after = this.e(); if (after && after !== before) ev.idemKey = after.idempotencyKey;
+    // 主开发 r6085 (S34, red on a first try in the hotfix's hosted proof 46287784888): a world that shortens the ack window (S34's
+    // 120 ms, so the AUTO rung's untold wall turns unknown at once) put it UNDER the helper's own start — the engine stamped the
+    // helper's attempt «not sent» before its read and the scene was judged on that stamp. The product's order is kept for the
+    // helper's own attempt: its wall (30 s) ends inside the ack window (90 s), so here its ack timer is taken off and its wall ends it
+    if (r.code === 200 && after && after !== before && this.ackMs < wallMs) clearTimeout(after.ackTimer);
     const st = this.tableSees(r) ? this.step(ev) : { effects: {} };
     if (r.code === 200 && mode === 'hang-read') { await this.d.until(() => rpc().some((x) => x.method === 'account/rateLimits/read'), waitMs); this.helperConsumes += 0; } // parked in its read-first: the record stays open, the table gets nothing
     else if (r.code === 200) {

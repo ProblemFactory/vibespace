@@ -1187,6 +1187,33 @@ console.log('\n§3 the route over the real engine');
         } finally { HMh.consumeResetCreditViaAppServer = holdOrig; }
         ok('r4316 RED (line 936\'s wait, the helper\'s result HELD 1.5 s): S26 is judged on the pre-consume read\'s notice, before the engine handled the consume — «used» not said yet', !!held936 && !held936.agree.engine && held936.why.some((w) => /engine never said/.test(w)), held936 ? held936.why.join('; ') + ' | chain ' + held936.chain : (OLD && OLD.err) || 'no copy');
         ok('r4316: S26 under the SAME hold, waiting on the chain\'s own record — engine, table and oracle agree; «reset credit used on Cx Alpha» said once the result is handled (the product never loses it)', !!heldCured && heldCured.agree.engine && heldCured.agree.table && heldCured.agree.oracle, heldCured ? heldCured.why.join('; ') + ' | chain ' + heldCured.chain : 'no row'); }
+      // ── 主开发 r6085: S34'S RACE PLACED BY A HOLD (the hotfix's hosted proof 46287784888, red on try 1: «engine ledger 1≠2 …
+      // chain not-sent:not-sent:-:- | unsettled:unknown:C:-»). S34's world shortens the ack window to 120 ms; the helper's START is
+      // HELD 600 ms (five windows) before its child is spawned. As the harness was, the engine's ack timer stamps the helper's own
+      // attempt «not sent» inside the hold and the scene is judged on that stamp, before the helper's child exists: RED at will. The
+      // cure keeps the product's order (the helper's 30 s wall ends inside the 90 s ack window) for the helper's own attempt ⇒ green
+      // through the same hold. The held helper of the red run is waited out before the next run (its child would write the same log) ──
+      { const HMs = require(path.join(REPO, 'src/codex-reset-helper.js')), startOrig = HMs.consumeResetCreditViaAppServer, START_MS = 600;
+        const rcsSrc34 = fs.readFileSync(path.join(REPO, 'scripts/reset-credit-scenarios.mjs'), 'utf8');
+        const CURED34 = '    if (r.code === 200 && after && after !== before && this.ackMs < wallMs) clearTimeout(after.ackTimer);\n';
+        let OLD34 = null; try { OLD34 = await import(MUTRC.write('scripts/reset-credit-scenarios.mjs', editAnchor(rcsSrc34, CURED34, '', 'scripts/reset-credit-scenarios.mjs'), 'ack34', { esm: true })); } catch (e) { OLD34 = { err: String((e && e.message) || e).slice(0, 160) }; }
+        const holds = [];
+        HMs.consumeResetCreditViaAppServer = (o) => { const h = { at: Date.now(), end: 0, done: null }; holds.push(h); h.done = new Promise((res) => setTimeout(res, START_MS)).then(() => { h.end = Date.now(); return startOrig(o); }); return h.done; };
+        const run34 = async (mod) => { const row = (await mod.runScenarios(depsFor(), { only: ['S34'] }))[0] || null; const judgedAt = Date.now(), hs = holds.splice(0); for (const h of hs) await Promise.race([h.done.catch(() => { }), sleep(35000)]); return { row, judgedAt, hs }; };
+        const holdSaid = (x) => x.hs.map((h) => `held ${h.end ? h.end - h.at : 'still'} ms, judged ${x.judgedAt - h.at} ms after the hold began`).join(', ') || 'no hold ran';
+        let old34 = null, cured34 = null;
+        try {
+          if (OLD34 && typeof OLD34.runScenarios === 'function') old34 = await run34(OLD34);
+          cured34 = await run34({ runScenarios });
+        } finally { HMs.consumeResetCreditViaAppServer = startOrig; }
+        const r34o = old34 && old34.row, r34c = cured34 && cured34.row;
+        // the WITNESS: the hold ran once, and the red scene was judged INSIDE it (before the helper's child was spawned) — the ack's stamp
+        ok('r6085 RED (the harness as it was, the helper\'s start HELD 600 ms past S34\'s 120 ms ack window): the engine stamps the helper\'s own attempt «not sent» inside the hold and the scene is judged on that stamp — ledger 1, the prior unsettled',
+          !!r34o && old34.hs.length === 1 && old34.judgedAt - old34.hs[0].at < START_MS && !r34o.agree.engine && r34o.why.some((w) => /engine ledger 1≠2/.test(w)) && /^not-sent:not-sent:/.test(r34o.chain),
+          r34o ? holdSaid(old34) + ' | ' + r34o.why.join('; ') + ' | chain ' + r34o.chain : (OLD34 && OLD34.err) || 'no copy');
+        ok('r6085: S34 under the SAME hold with the cure (the helper\'s own attempt keeps the product\'s order: its wall inside the ack window) — the hold ran its whole span, the scene judged after it, and engine, table and oracle agree',
+          !!r34c && cured34.hs.length === 1 && cured34.hs[0].end - cured34.hs[0].at >= START_MS && cured34.judgedAt > cured34.hs[0].end && r34c.agree.engine && r34c.agree.table && r34c.agree.oracle,
+          r34c ? holdSaid(cured34) + ' | ' + (r34c.why.join('; ') || 'agreed') + ' | chain ' + r34c.chain : 'no row'); }
       const agreed = rows.filter((r) => r.agree.engine && r.agree.table && r.agree.oracle).length;
       // verify r5: ≥ 44 — thirteen scenarios from the pool's reality (a grant between the send and the reading, the carried cache
       // file, a late record, a pool move, a lagging slot, keys crossing, the read-first seam, a replayed answer)
