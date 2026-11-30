@@ -51,6 +51,7 @@ const S = JSON.stringify;
 const HL_FROM = 'const stopHeldLine = (f) => ', HL_TO = 'const addLine = (el, text, cls) => ';
 const HL_NOW = 'const heldLines = (h) => [stopHeldWokeLine(h), h.late ? stopHeldLateLine(h.late) : stopHeldUnknownLine()];\n';
 const HL_REL = 'const heldLines = (h) => (h.late ? [stopHeldWokeLine(h), stopHeldLateLine(h.late)] : [stopHeldLine(h)]);\n';   // stale-pins: kept — the red copy's planted text (the release's heldLines), not a pin
+const HL_DEAF = 'const heldLines = (h) => [stopHeldWokeLine(h), stopHeldUnknownLine()];\n';   // stale-pins: kept — the second red copy's planted text (deaf to the late fact), not a pin
 const read = (rel) => fs.readFileSync(path.join(REPO, rel), 'utf8');
 /** A section that THROWS (an older tree has no such method) is one red line naming it — the sections after it still run. */
 const guard = async (name, fn) => { try { await fn(); } catch (e) { ok(false, `${name} threw`, String(e && e.stack || e).split('\n').slice(0, 3).join(' | ')); } };
@@ -1214,15 +1215,16 @@ await guard('§8d', async () => {
   const tw = (k, v) => (v ? k.replace(/\{(\w+)\}/g, (m, n) => (n in v ? String(v[n]) : m)) : k);
   const linesBy = (src) => { try { return new Function('t', src + '\nreturn heldLines;')(tw); } catch { return null; } };   // eslint-disable-line no-new-func
   const hlOne = !!hlSlice && hlSlice.split(HL_NOW).length === 2;
-  const HLN = hlOne ? linesBy(hlSlice) : null, HLR = hlOne ? linesBy(hlSlice.replace(HL_NOW, HL_REL)) : null;
+  const HLN = hlOne ? linesBy(hlSlice) : null, HLR = hlOne ? linesBy(hlSlice.replace(HL_NOW, HL_REL)) : null, HLD = hlOne ? linesBy(hlSlice.replace(HL_NOW, HL_DEAF)) : null;
   const drawn = (fn, rs) => (fn ? rs.map((x) => fn(x)) : null);
-  const fbRows = rows(FB, FB.beforeNext.n), lateDrawn = drawn(HLN, lRows.filter((x) => x.late)) || [];
+  const fbRows = rows(FB, FB.beforeNext.n), lateDrawn = drawn(HLN, lRows.filter((x) => x.late)) || [], deafDrawn = drawn(HLD, lRows.filter((x) => x.late)) || [];
   ok(S(drawn(HLN, cRows)) === S([['After your Stop, the agent began a turn for the message it still held', UNK], [`After your Stop, a background task finished (${TASK}) and the agent began a turn for it`, UNK]])
     && S(drawn(HLN, fbRows)) === S([[FB_PRE + 'the agent began a turn for the message it still held', UNK], [FB_PRE + `a background task finished (${TASK}) and the agent began a turn for it`, UNK]])
     && lateDrawn.length === 1 && lateDrawn[0].length === 2 && /^After your Stop, a background task finished/.test(lateDrawn[0][0]) && lateDrawn[0][1] === 'Its request had already gone to the model before the Stop reached it — it was answered, and it is billed'
-    && S(drawn(HLR, cRows)) === S([['After your Stop, the agent did not run the message it still held — it goes with your next message'], [`After your Stop, a background task finished (${TASK}) — no turn was run for it; its notice goes with your next message`]]),
-    '§8d (B-5d6c) THE TWO WAYS, ON THE PAGE (the renderer\'s own functions over the rows this replay drew): KNOWN GONE says what woke the turn and its late fact, as the release says it; every other held turn says what woke it and NEITHER known («stopped as it began; its request may already have reached the model») — the person\'s Stop and VibeSpace\'s own alike. RED CONTROL: the release\'s heldLines (a copy) gives the two recorded turns the calm words («did not run», «no turn was run»)',
-    { now: drawn(HLN, cRows), fallback: drawn(HLN, fbRows), late: lateDrawn, release: drawn(HLR, cRows) });
+    && S(drawn(HLR, cRows)) === S([['After your Stop, the agent did not run the message it still held — it goes with your next message'], [`After your Stop, a background task finished (${TASK}) — no turn was run for it; its notice goes with your next message`]])
+    && deafDrawn.length === 1 && deafDrawn[0].length === 2 && deafDrawn[0][1] === UNK,
+    '§8d (B-5d6c) THE TWO WAYS, ON THE PAGE (the renderer\'s own functions over the rows this replay drew): KNOWN GONE says what woke the turn and its late fact, as the release says it; every other held turn says what woke it and NEITHER known («stopped as it began; its request may already have reached the model») — the person\'s Stop and VibeSpace\'s own alike. RED CONTROLS (copies): the release\'s heldLines gives the two recorded turns the calm words («did not run», «no turn was run»); a heldLines deaf to the late fact gives the gone turn «neither known» instead of «answered, and it is billed»',
+    { now: drawn(HLN, cRows), fallback: drawn(HLN, fbRows), late: lateDrawn, release: drawn(HLR, cRows), deaf: deafDrawn });
   const OLDT = ['a notice that wakes it', 'after a Stop the agent starts no turn of its own before yours'];   // stale-pins: kept — an absence check: the retired titles' words stay gone
   ok(![CR, ZH, JA].some((t) => OLDT.some((o) => t.includes(o))) && CR.includes("t('Stop came before the agent read it. It stays in the conversation, and the next request the agent sends carries it — so there is no need to send it again')"),
     '§8d (r5988 (b)) the «kept» chip\'s title promises no more than the code does: the next request the agent sends carries it (yours, a frame VibeSpace writes, or a CLI that states no turn word) — the two retired titles left the renderer and both dictionaries');
