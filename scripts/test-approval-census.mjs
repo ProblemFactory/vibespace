@@ -636,7 +636,7 @@ const ROWS = [
     b: [pin('src/channel-store.js', /if \(!fam \|\| !h \|\| h\.kind !== 'damaged'\) return \{ ok: true, state: 'none' \};/, 'the press asks the hold once more: a file that is not damaged now is never moved — «nothing to set aside»')],
     c: [pin('src/foryou-actions.js', /\{ type: 'channel-store-damaged', identity: 'file', producer: 'src\/server\/channels-engine\.js',/, 'THE registry row: one producer, one door (a check: Start it empty)')],
     d: [decl('no agent wrote words here to be read and approved: the item names a file of the hub\'s own data folder in fixed sentences')],
-    gate: [['scripts/test-channel-groups.mjs', 'the door (Start it empty) sets the bytes aside under a dated name — intact, never deleted — and the family starts empty']] },
+    gate: [['scripts/test-channel-groups-held.mjs', 'the door (Start it empty) sets the bytes aside under a dated name — intact, never deleted — and the family starts empty']] },   // B-7e49 (lane bl-tests-a, 主开发 r6517): test-channel-groups' §2b moved to its heavy twin
 ];
 function approvalRows(read) {
   const hits = doorHits(read), unclaimed = [], wrong = [];
