@@ -16633,6 +16633,7 @@ export default {
   "not typed ({code})": "入力されませんでした（{code}）",   // B-47aa U1: the window fill panel
   "not typed — the stored value holds a tab, a line break or a control character; type it yourself": "入力されませんでした — 保存された値にタブ・改行・制御文字が含まれています。ご自身で入力してください",   // B-47aa U1 (r6256): the window fill panel — a press refused by name
   "not typed — no such entry in the vault": "入力されませんでした — 保管庫にこの項目はありません",   // B-47aa U1 (r6256): the window fill panel — a press refused by name
+  "not typed — no vault is set up on this VibeSpace; set one up in the Vault window, then press again": "入力されませんでした — この VibeSpace には保管庫が設定されていません。保管庫ウィンドウで設定してから、もう一度押してください",   // B-47aa U1 (r6451 (c)): the fill panel — a vault never set up, said by its own name
   "not typed — this app is on the shared Desktop, where keys go to whatever holds its focus; type it there yourself": "入力されませんでした — このアプリは共有デスクトップ上にあり、キーはフォーカスを持つウィンドウに入ります。そちらでご自身で入力してください",   // B-47aa U1 (r6256): the window fill panel — a press refused by name
   "not typed — this app runs on a paired machine; type it there yourself": "入力されませんでした — このアプリはペアリングしたマシンで動いています。そちらでご自身で入力してください",   // B-47aa U1 (r6256): the window fill panel — a press refused by name
   "Could not change the rows": "行を変更できませんでした",   // B-47aa U1: the window fill panel

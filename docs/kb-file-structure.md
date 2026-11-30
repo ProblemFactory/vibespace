@@ -10098,7 +10098,10 @@ road, any app); U2 adds the boxes the app shows and their pairing, U3 the steps.
   fits its whole picture beside it; the rows are PATCHED by their id and the add form is made once (keyed-row
   reconciliation — the fold and a half-typed plain row survive every redraw); every word in the person's language (the
   card's sentence filed as words; the vault is «保险库» in zh; a typed row «typed into the box»). Gate:
-  scripts/test-window-fill-panel-chrome.mjs (heavy) measures each on a real page with its red control.
+  scripts/test-window-fill-panel-chrome.mjs (heavy) measures each on a real page with its red control. r6451: the entries
+  (and so the names and the picker) are read again whenever the vault's state changes by any road (the page's vault-state
+  broadcast, handed in by the window; the newest read wins); a fill that ends takes the add form's words with it; a vault
+  never set up is said by its own name (vault_not_set_up), never «locked: unlock».
 - **The panel carries the door** (主开发 r6321): while an agent holds the window the live view only watches, so the panel shows
   the live view's OWN Take over as its button (the window hands its takeover / hand-back handlers in — no new relay, the same
   door and laws), with one line why; a window the panel's button took is handed back at Done / Close.

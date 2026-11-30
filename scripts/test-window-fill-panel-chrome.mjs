@@ -12,6 +12,8 @@
 //   (3) the «+ Add a row» fold opened stays open while its entries load and through every redraw, and a plain row half typed keeps
 //       its words and its very input elements;
 //   (4) a row the person adds from the picker is named as the picker named it;
+//   (6) r6451 (a): opened while the vault is locked, the panel reads its entries again when the vault's state changes by ANY road
+//       (the page's vault-state broadcast the window hands it); (b) a fill that ends takes the add form's words with it;
 //   (5) in zh the panel's own words are Chinese (no English word in them), the vault is «保险库», a typed row says «已输入到输入框»,
 //       and the For-you card's sentence is said in zh.
 // RED CONTROLS (each must turn ITS leg red): (1) the row rule as ae0509635 shipped it (the grid of 7 columns); (2) the stylesheet
@@ -43,9 +45,13 @@ const PANEL = fs.readFileSync(path.join(REPO, 'src/lib/window-fill-panel.js'), '
 const ROW_RULE = /\.window-fill-row \{ display: flex; flex-direction: column;[^}]*\}/;
 const SHIPPED_ROW_RULE = '.window-fill-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(120px, 1fr) minmax(80px, auto) auto auto auto auto; align-items: center; gap: 6px; padding: 5px 8px; background: var(--bg-input); border: 1px solid var(--border); border-radius: var(--radius-sm); }';   // stale-pins: kept — the RED CONTROL's text: the row rule as ae0509635 shipped it, gone from the product on purpose
 const ROOM_RULES = /\.window-content\.window-fill-open\.fill-side \{[^}]*\}[^\n]*\n\.window-content\.window-fill-open\.fill-below \{[^}]*\}\n/;
-const REDRAW_AT = '    patchPicker();\n  }\n  refresh();';
-const REDRAW_TAKEN = "    patchPicker();\n    for (const k of [...root.children]) { const c = k.cloneNode(true); if (c.tagName === 'DETAILS') c.removeAttribute('open'); k.replaceWith(c); }   // the taken redraw: every part re-made\n  }\n  refresh();";
+const REDRAW_AT = '    patchPicker();\n  }\n  /** r6451 (a)';
+const REDRAW_TAKEN = "    patchPicker();\n    for (const k of [...root.children]) { const c = k.cloneNode(true); if (c.tagName === 'DETAILS') c.removeAttribute('open'); k.replaceWith(c); }   // the taken redraw: every part re-made\n  }\n  /** r6451 (a)";
 const NAME_AT = "const nameOf = (r) => (r.kind === 'plain' ? r.label : `${labels.get(r.entry) || entryFallbackName(r.entry)} · ${fieldWord(r.field)}`);";
+const VSTATE_AT = 'function vaultState() { if (!view) return; entries = null; loading = null; loadEntries(); }';
+const VSTATE_TAKEN = 'function vaultState() { }';   // the taken form: the list read once, kept for the panel\'s life
+const RESET_AT = "function resetForm() { plainLabel.value = ''; plainValue.value = ''; sel.value = ''; fold.open = false; }";
+const RESET_TAKEN = 'function resetForm() { }';   // the taken form: the add form keeps the last fill\'s words
 const NAME_TAKEN = "const nameOf = (r) => (r.kind === 'plain' ? r.label : `${fieldWord(r.field)} · ${String(r.entry || '').replace(/^(web-login|totp|secret):/, '')}`);";
 // the stand-in hub's made-up world
 const LOGIN = 'web-login:https://mail.example.test#me@example.test';
@@ -60,8 +66,8 @@ const ROWS0 = () => [
   { id: 'r3', kind: 'login', entry: LOGIN, field: 'code', label: 'two-step code', secret: true, shown: null, by: 'agent', state: 'typed', why: null },
   { id: 'r4', kind: 'plain', entry: null, field: null, label: 'Server', secret: false, shown: 'imap.example.test', by: 'agent', state: 'waiting', why: null },
 ];
-let rows = ROWS0(), nextRow = 5;
-const viewOf = () => ({ id: 'wf-0a1b2c3d', handle: 'da-one', label: 'ExampleMail - Add account', app: 'examplemail', why: 'ExampleMail asks for its server, the account, the secret word, then a code', state: 'open', rows });
+let rows = ROWS0(), nextRow = 5, vaultSt = 'unlocked', fillOn = true, fillId = 'wf-0a1b2c3d', served = 0;
+const viewOf = () => ({ id: fillId, handle: 'da-one', label: 'ExampleMail - Add account', app: 'examplemail', why: 'ExampleMail asks for its server, the account, the secret word, then a code', state: 'open', rows });
 let chrome = null, srv = null;
 try {
   const stub = { name: 'stub', setup(b) {
@@ -91,26 +97,31 @@ window.ready = true;`;
     const r = await esbuild.build({ stdin: { contents: entry, resolveDir: path.join(REPO, 'src/lib'), sourcefile: 'fill-panel-entry.js' }, bundle: true, format: 'iife', platform: 'browser', target: 'es2022', outfile: path.join(dir, 'www', name + '.js'), plugins: [stub, ...(text ? [panelAs(text)] : [])], logLevel: 'silent' });
     return r;
   };
-  ok(PANEL.includes(REDRAW_AT) && PANEL.includes(NAME_AT), 'CONTROL setup: the panel holds the two lines the redraw and naming controls replace (each found once)');
+  ok(PANEL.includes(REDRAW_AT) && PANEL.includes(NAME_AT) && PANEL.includes(VSTATE_AT) && PANEL.includes(RESET_AT), 'CONTROL setup: the panel holds the four lines the redraw, naming, vault-state and form controls replace (each found once)');
   await bundle('cure', null);
   await bundle('redraw', PANEL.replace(REDRAW_AT, REDRAW_TAKEN));
   await bundle('rawname', PANEL.replace(NAME_AT, NAME_TAKEN));
+  await bundle('novstate', PANEL.replace(VSTATE_AT, VSTATE_TAKEN));
+  await bundle('noreset', PANEL.replace(RESET_AT, RESET_TAKEN));
   fs.writeFileSync(path.join(dir, 'www/cure.css'), CSS);
   ok(ROW_RULE.test(CSS) && ROOM_RULES.test(CSS), 'CONTROL setup: the stylesheet holds the row rule and the panel\'s room rules the controls take out');
   fs.writeFileSync(path.join(dir, 'www/rowrule.css'), CSS.replace(ROW_RULE, SHIPPED_ROW_RULE));
   fs.writeFileSync(path.join(dir, 'www/noroom.css'), CSS.replace(ROOM_RULES, ''));
-  const JS_OF = { cure: 'cure', rowrule: 'cure', noroom: 'cure', redraw: 'redraw', rawname: 'rawname' };
-  const CSS_OF = { cure: 'cure', rowrule: 'rowrule', noroom: 'noroom', redraw: 'cure', rawname: 'cure' };
+  const JS_OF = { cure: 'cure', rowrule: 'cure', noroom: 'cure', redraw: 'redraw', rawname: 'rawname', novstate: 'novstate', noreset: 'noreset' };
+  const CSS_OF = { cure: 'cure', rowrule: 'rowrule', noroom: 'noroom', redraw: 'cure', rawname: 'cure', novstate: 'cure', noreset: 'cure' };
   const html = (variant, lang) => `<!doctype html><html data-theme="dark"><head><meta charset="utf-8"><link rel="stylesheet" href="/${CSS_OF[variant]}.css"><style>body{background:var(--bg-window);margin:0}</style></head><body>
 <script>localStorage.setItem("vibespace.lang", ${JSON.stringify(lang)})</` + `script><script src="/${JS_OF[variant]}.js"></` + `script></body></html>`;
   const body = (q) => new Promise((r) => { let b = ''; q.on('data', (d) => { b += d; }); q.on('end', () => { try { r(JSON.parse(b || '{}')); } catch { r({}); } }); });
   const json = (r, o) => { r.writeHead(200, { 'content-type': 'application/json' }); r.end(JSON.stringify(o)); };
   srv = http.createServer(async (q, r) => {
     const u = new URL(q.url, 'http://x');
-    const m = /^\/page\/(cure|rowrule|noroom|redraw|rawname)\/(en|zh)$/.exec(u.pathname);
-    if (m) { rows = ROWS0(); nextRow = 5; r.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); r.end(html(m[1], m[2])); return; }
-    if (u.pathname === '/api/desktop/apps/da-one/fill' && q.method === 'GET') return json(r, { ok: true, fill: viewOf() });
-    if (u.pathname === '/api/vault/contents') { await sleep(150); return json(r, { ok: true, state: 'unlocked', rows: CONTENTS }); }   // the entries arrive AFTER the fold opened (the redraw the taken panel lost it to)
+    const m = /^\/page\/(cure|rowrule|noroom|redraw|rawname|novstate|noreset)\/(en|zh)$/.exec(u.pathname);
+    if (m) { rows = ROWS0(); nextRow = 5; vaultSt = 'unlocked'; fillOn = true; fillId = 'wf-0a1b2c3d'; served = 0; r.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); r.end(html(m[1], m[2])); return; }
+    const ctl = /^\/ctl\/(vault|fill)\/(locked|unlocked|end|new)$/.exec(u.pathname);   // the stand-in hub's own switches (the leg's placed scene)
+    if (u.pathname === '/ctl/served') return json(r, { n: served });   // how many contents answers have LANDED (a fact to wait on)
+    if (ctl) { if (ctl[1] === 'vault') vaultSt = ctl[2]; else if (ctl[2] === 'end') fillOn = false; else { fillOn = true; fillId = 'wf-9e8d7c6b'; rows = ROWS0(); } return json(r, { ok: true }); }
+    if (u.pathname === '/api/desktop/apps/da-one/fill' && q.method === 'GET') return json(r, { ok: true, fill: fillOn ? viewOf() : null });
+    if (u.pathname === '/api/vault/contents') { await sleep(150); served++; return json(r, vaultSt === 'unlocked' ? { ok: true, state: 'unlocked', rows: CONTENTS } : { ok: true, state: vaultSt, stores: [], rows: [] }); }   // the entries arrive AFTER the fold opened (the redraw the taken panel lost it to)
     if (u.pathname === '/api/desktop/apps/da-one/fill/rows' && q.method === 'POST') {
       const op = await body(q);
       if (op.op === 'add' && op.spec) {
@@ -194,6 +205,35 @@ window.ready = true;`;
   const ac = await ADD('cure'), ar = await ADD('rawname');
   ok(ac.up && ac.pick === 'ExampleCAD licence · value' && ac.name === ac.pick, `(4) the row the person added is named as the picker named it: «${ac.name}»`, ac);
   ok(ar.name !== ar.pick, `RED CONTROL (4): the taken naming draws the entry's id («${ar.name}»), not the picker's label`, ar);
+  // (6a) r6451: opened while the vault is LOCKED (an empty picker), then unlocked by another road — the window hands the page's
+  // vault-state broadcast to the panel, which reads its entries again
+  const VST = async (variant) => {
+    await cdp('Page.navigate', { url: `${ORIGIN}/page/${variant}/en` }); await until('window.ready === true');
+    await ev("fetch('/ctl/vault/locked').then(() => true)");
+    await ev('window.mountAt(1000, 640)');
+    await until("document.querySelectorAll('.window-fill-row').length >= 4");
+    await until("fetch('/ctl/served').then((x) => x.json()).then((j) => j.n >= 1)", 3000); await until('true');   // the contents' answer (locked, empty) has landed — then one more turn for the panel to draw it
+    const before = await ev("document.querySelector('.window-fill-entry').options.length");
+    await ev("fetch('/ctl/vault/unlocked').then(() => { window.__panel.vaultState('unlocked'); return true; })");
+    await until("document.querySelector('.window-fill-entry').options.length > 1", 3000);
+    return { before, after: await ev("document.querySelector('.window-fill-entry').options.length"), licence: await ev("[...document.querySelector('.window-fill-entry').options].some((o) => o.textContent === 'ExampleCAD licence · value')") };
+  };
+  const vs = await VST('cure'), vsr = await VST('novstate');
+  ok(vs.before === 1 && vs.after === 6 && vs.licence === true, `(6a) r6451: opened while the vault is locked (picker ${vs.before} option), unlocked by another road — the panel reads its entries again (${vs.after} options, «ExampleCAD licence · value»)`, vs);
+  ok(vsr.after === 1, 'RED CONTROL (6a): a panel that reads its list once keeps the empty picker after the unlock', vsr);
+  // (6b) r6451: a fill that ends takes the add form's words with it — the next fill's panel finds it empty and folded
+  const RST = async (variant) => {
+    const up = await open(variant, 'en', 1000, 640);
+    await ev("(() => { document.querySelector('.window-fill-add summary').click(); document.querySelector('.window-fill-plain-label').value = 'Tenant'; document.querySelector('.window-fill-plain-value').value = 'acme-half'; return true; })()");
+    await ev("fetch('/ctl/fill/end').then(() => window.__panel.refresh()).then(() => true)");
+    const hidden = await ev("document.querySelector('.window-fill-panel').style.display === 'none'");
+    await ev("fetch('/ctl/fill/new').then(() => window.__panel.refresh()).then(() => true)");
+    await until("document.querySelector('.window-fill-panel').style.display !== 'none'", 3000);
+    return { up, hidden, ...(await ev("(() => ({ open: document.querySelector('.window-fill-add').open, label: document.querySelector('.window-fill-plain-label').value, value: document.querySelector('.window-fill-plain-value').value }))()")) };
+  };
+  const rs = await RST('cure'), rsr = await RST('noreset');
+  ok(rs.up && rs.hidden && rs.open === false && rs.label === '' && rs.value === '', '(6b) r6451: the fill ended (the panel hid) and the next one opened — its add form is empty and folded (the last fill\'s half-typed row gone)', rs);
+  ok(rsr.label === 'Tenant' || rsr.value === 'acme-half', 'RED CONTROL (6b): a panel that keeps the add form shows the last fill\'s half-typed words to the next one', rsr);
   // (5) zh: the panel's own words, the vault's word, the typed row, the card's sentence
   const zhUp = await open('cure', 'zh', 1000, 640);
   await shoot('cure-zh.png');

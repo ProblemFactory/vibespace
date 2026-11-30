@@ -51,6 +51,7 @@ function create({ windows, vault, logins, totp, todos = null, keyOf = () => null
   // r6256 (4): the asker's conversation ENDED — known only as «not live» (an unanswerable look is live: nothing ends on unknown)
   const askerGone = (rec) => { if (typeof sessionLive !== 'function' || !rec || !rec.sessionId) return false; try { return sessionLive(rec.sessionId) === false; } catch { return false; } };
   const vaultLocked = () => { try { return typeof vault.state === 'function' && vault.state() !== 'unlocked'; } catch { return false; } };
+  const vaultNotSetUp = () => { try { return typeof vault.state === 'function' && vault.state() === 'not_set_up'; } catch { return false; } };
   const displayRefusal = (h) => { const info = windows.infoOf(h); return info ? F.displayVerdict(h, info) : { code: 'not-found', why: `no window ${h}` }; };
 
   /** THE AGENT ASKS. → `{ok, purpose, answer}`; a refusal by name (thrown) with its recipe. */
@@ -100,6 +101,7 @@ function create({ windows, vault, logins, totp, todos = null, keyOf = () => null
     if (row.kind === 'plain') return { ok: true, value: Buffer.from(String(row.value), 'utf8') };
     // 主开发 r6441 (A): the lock is checked FIRST — no vault read, so no hub notice (the panel says it in the person's language and
     // opens the unlock right there)
+    if (vaultNotSetUp()) return { ok: false, code: 'vault_not_set_up' };   // r6451 (c): said by its own name, never «locked: unlock»
     if (vaultLocked()) return { ok: false, code: 'vault_locked' };
     if (row.kind === 'code' || (row.kind === 'login' && row.field === 'code')) {
       let name = row.kind === 'code' ? row.entry.slice('totp:'.length) : null;

@@ -23,6 +23,7 @@ const stateWord = (r) => {
   if (r.state === 'unknown') return t('not known whether it was typed — look at the window, then press again if it is not there');
   if (r.state === 'failed') {
     if (r.why === 'vault_locked') return t('the vault is locked — Unlock… in the dialog that opened, then press again')   /* r6441 (A): the fill's read files no hub notice — this line IS the telling */;
+    if (r.why === 'vault_not_set_up') return t('not typed — no vault is set up on this VibeSpace; set one up in the Vault window, then press again');   // r6451 (c)
     if (r.why === 'value_has_control') return t('not typed — the stored value holds a tab, a line break or a control character; type it yourself');   // r6256 M4
     if (r.why === 'not_found') return t('not typed — no such entry in the vault');   // r6256 M5
     if (r.why === 'fill_ask_shared_desktop') return t('not typed — this app is on the shared Desktop, where keys go to whatever holds its focus; type it there yourself');   // r6256 M3
@@ -53,6 +54,7 @@ const show = (e, on) => { const v = on ? '' : 'none'; if (e.style.display !== v)
  *  Close, as a takeover's end does. A plain button, no tabindex or key handler (the input-surface census reads no surface). */
 export function mountFillPanel(host, id, live = null) {
   let view = null, busy = false, entries = null, labels = new Map(), tookHere = false, loading = null;   // tookHere: the panel's own Take over took the window
+  let formFor = null;   // r6451 (b): the fill (its purpose) the add form's words belong to — another fill, or none, finds it empty
   const modeNow = () => { try { return live && typeof live.mode === 'function' ? live.mode() : null; } catch { return null; } };
   const url = (p = '') => `/api/desktop/apps/${encodeURIComponent(id)}/fill${p}`;
   const post = (p, body) => fetchJson(url(p), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) });
@@ -143,10 +145,13 @@ export function mountFillPanel(host, id, live = null) {
     if (tookHere) { tookHere = false; const m = modeNow(); if (m && m.mine && typeof live.handBack === 'function') { try { await live.handBack(); } catch { /* the live view says why */ } } }
     showToast(how === 'done' ? t('Done — the agent is told how many rows were typed, never which') : t('Closed — the agent is told how many rows were typed'), { duration: 3500 });
   }
+  let loadSeq = 0;   // r6451 (a): the newest read wins — an answer asked before the vault's state changed is dropped
   function loadEntries() {
     if (loading) return loading;
+    const seq = ++loadSeq;
     loading = (async () => {
       const r = await fetchJson('/api/vault/contents');
+      if (seq !== loadSeq) return;   // stale: a newer read is on its way
       const rows = r && !r.error && Array.isArray(r.rows) ? r.rows.filter((x) => x && ENTRY_RE.test(String(x.entry || ''))) : null;
       entries = rows ? [...new Map(rows.map((x) => [x.entry, x])).values()] : (entries || null);
       if (rows) labels = new Map(entries.filter((x) => x.label).map((x) => [x.entry, String(x.label)]));
@@ -205,7 +210,11 @@ export function mountFillPanel(host, id, live = null) {
     for (const [v, l] of want) sel.appendChild(new Option(l, v));
     if (want.some(([v]) => v === keep)) sel.value = keep;
   }
+  /** r6451 (b): a fill ended (Done, Close, a withdraw) or another began — the add form forgets what was typed for the last one */
+  function resetForm() { plainLabel.value = ''; plainValue.value = ''; sel.value = ''; fold.open = false; }
   function render() {
+    const fid = view ? view.id : null;
+    if (fid !== formFor) { if (formFor !== null) resetForm(); formFor = fid; }
     show(root, !!view);
     room();
     if (!view) return;
@@ -223,6 +232,8 @@ export function mountFillPanel(host, id, live = null) {
     });
     patchPicker();
   }
+  /** r6451 (a): the vault's state changed by ANY road (the page's own vault-state broadcast) — the entries and their names are read again */
+  function vaultState() { if (!view) return; entries = null; loading = null; loadEntries(); }
   refresh();
-  return { refresh, destroy: () => { try { offLive?.(); } catch { /* */ } try { ro?.disconnect(); } catch { /* */ } view = null; room(); root.remove(); } };
+  return { refresh, vaultState, destroy: () => { try { offLive?.(); } catch { /* */ } try { ro?.disconnect(); } catch { /* */ } view = null; room(); root.remove(); } };
 }

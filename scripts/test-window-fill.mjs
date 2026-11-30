@@ -176,11 +176,11 @@ console.log('② THE STDIN ROAD — the value on xdotool\'s stdin, never its arg
 }
 
 /** the stand-in vault (made-up values) and the owner's two-step code road */
-function stores({ locked = false, lockedState = false } = {}) {
+function stores({ locked = false, lockedState = false, stateName = null } = {}) {
   const uses = [], reads = [];
   const loginRec = JSON.stringify({ v: 1, schema: 2, origin: ORIGIN, username: ACCOUNT, current: { password: SECRET }, totpName: 'mailcode' });
   const vault = {
-    ...(lockedState ? { state: () => 'locked' } : {}),
+    ...(stateName ? { state: () => stateName } : lockedState ? { state: () => 'locked' } : {}),
     secretGet: (name) => {
       reads.push(name);
       if (locked) return { ok: false, code: 'key-unreadable:vault_locked' };
@@ -196,9 +196,9 @@ function stores({ locked = false, lockedState = false } = {}) {
 }
 /** The fill engine over stand-ins — every place a value could go, recorded. `windows` overrides the stand-in doors (the real
  *  window engine's, in ⑤); `disp` overrides da-one's display facts at the moment they are read; `live` = the live sessions. */
-function rig(EM = FE, { locked = false, lockedState = false, typeResults = [], windows: over = {}, disp = {}, live = null } = {}) {
+function rig(EM = FE, { locked = false, lockedState = false, stateName = null, typeResults = [], windows: over = {}, disp = {}, live = null } = {}) {
   const places = { log: [], broadcast: [], todos: [], resolved: [], announce: [], uses: null, reads: null, typed: [], spans: [], listeners: [] };
-  const st = stores({ locked, lockedState });
+  const st = stores({ locked, lockedState, stateName });
   places.uses = st.uses; places.reads = st.reads;
   const windows = {
     infoOf: (h) => (['da-one', 'da-shared', 'da-rapp'].includes(h) ? { id: h, label: 'Sign in — ExampleMail', app: 'examplemail', ownsDisplay: h !== 'da-shared', remote: h === 'da-rapp' ? 'rdp-loopback' : null, ...(h === 'da-one' ? disp : {}) } : null),
@@ -296,6 +296,11 @@ console.log('④ ONE TYPING A PRESS, THE PRESS VERDICT, THE LOCKED VAULT, THE RE
   ok(lf.codes.join() === 'vault_locked,vault_locked' && lf.reads === 0 && lf.typed === 0, 'r6441 (A): the vault says it is locked — the fill refuses vault_locked WITHOUT reading it (no read, so no hub notice), nothing typed', lf);
   const lfr = await lockFirst(mutFE("    if (vaultLocked()) return { ok: false, code: 'vault_locked' };\n", '', '④ the lock not checked first'));
   ok(lfr.reads > 0, 'RED CONTROL: a copy that does not check the lock first reads the locked vault (the hub would file its notice)', lfr);
+  // r6451 (c): a vault NEVER SET UP is said by its own name — never «locked: unlock» (RED: a copy without that line says vault_locked)
+  const notSetUp = async (EM) => { const X = rig(EM, { stateName: 'not_set_up' }); X.e.ask(f1, { handle: 'da-one', rows: ['secret:lic/value'] }); const a = await press(X.e, 'da-one', 'r1'); return { code: a.result && a.result.code, reads: X.places.reads.length, typed: X.places.typed.length }; };
+  const ns = await notSetUp(FE), nsr = await notSetUp(mutFE("    if (vaultNotSetUp()) return { ok: false, code: 'vault_not_set_up' };   // r6451 (c): said by its own name, never «locked: unlock»\n", '', '④ the vault never set up not named'));
+  ok(ns.code === 'vault_not_set_up' && ns.reads === 0 && ns.typed === 0, 'r6451 (c): a vault never set up is refused by its own name (vault_not_set_up) — nothing read, nothing typed', ns);
+  ok(nsr.code === 'vault_locked', 'RED CONTROL: without that line a vault never set up is called locked (the panel would ask an unlock)', nsr);
   const starts = L.places.spans.filter((x) => x[0] === 'start').length;   // (the withdraw's own end lifts unconditionally: an «end» is no span)
   ok(pl.ok && pl.result.state === 'failed' && pl.result.code === 'vault_locked' && L.places.typed.length === 0 && starts === 0 && lw.ok && lw.how === 'withdrawn',
     'the vault locked: nothing is typed, the row says vault_locked (the panel asks the unlock there; the person presses again) — and r6326 (5): the value is judged BEFORE the record opens, so that first press started no span and the agent may still withdraw', { result: pl.result, starts, withdraw: lw.code || lw.how });
@@ -597,7 +602,7 @@ console.log('⑥ THE DOORS — the person\'s panel refuses every bearer and a re
   // r6321 (THE PANEL CARRIES THE DOOR): the panel's Take over IS the live view's own — the window hands its own takeover / hand back
   // handlers in, the panel calls them and sends no request of its own to a takeover door (nothing new behind it)
   const panelSrc = SRC('src/lib/window-fill-panel.js'), winSrc = SRC('src/lib/desktop-app-window.js');
-  ok(/mountFillPanel\(winInfo\.content, id, \{ mode: \(\) => windowLiveMode\(\{ lease, viewerTag: myTag \}\), takeOver: \(\) => takeBtn\.onclick\(\), handBack: \(\) => handBtn\.onclick\(\),/.test(winSrc) && !/\/takeover|\/handback/.test(panelSrc) && /await live\.takeOver\(\)/.test(panelSrc) && /if \(tookHere\) \{ tookHere = false;/.test(panelSrc) && /show\(take, !!\(lm && lm\.leased && !lm\.mine/.test(panelSrc),
+  ok(/mountFillPanel\(winInfo\.content, id, \{ mode: \(\) => windowLiveMode\(\{ lease, viewerTag: myTag \}\), takeOver: \(\) => takeBtn\.onclick\(\), handBack: \(\) => handBtn\.onclick\(\),/.test(winSrc) && !/\/takeover|\/handback/.test(panelSrc) && /await live\.takeOver\(\)/.test(panelSrc) && /if \(tookHere\) \{ tookHere = false;/.test(panelSrc) && /show\(take, !!\(lm && lm\.leased && !lm\.mine/.test(panelSrc) && /if \(m\.type === 'vault-state'\) \{ fillPanel\.vaultState\(m\.state\); return; \}/.test(winSrc),
     'r6321: the panel\'s Take over is the live view\'s own (its takeover and hand-back handlers handed in; no takeover request of the panel\'s own), shown only while the view watches, and handed back at Done / Close when the panel took the window');
   await new Promise((r) => srv.close(r));
   DA.setup(null); WR.setup(null);

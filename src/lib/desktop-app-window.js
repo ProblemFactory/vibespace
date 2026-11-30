@@ -1228,6 +1228,7 @@ export function openDesktopApp(app, id, { syncId, wid = 0, title = '', intoChain
     if (m.type === 'browser-profiles-updated') { if (browserDisplay()) askBrowserSeat(); return; } // lane desktop-x-seat-browser: a holder came or went — this socket's seat is asked again (and the door's words)
     if (m.type === 'desktop-app-notify') { if (m.id === id) showAppNote(m); return; } // lane app-display-notify-sink
     if (m.type === 'window-fill-updated') { if (m.handle === id) fillPanel.refresh(); return; } // B-47aa U1: the handle only — the rows come by the person's door
+    if (m.type === 'vault-state') { fillPanel.vaultState(m.state); return; } // B-47aa U1 (r6451 (a)): unlocked or locked by ANY road — the fill panel reads its entries' names again
     if (m.type === 'window-leases-updated') { const l = (m.leases || []).find((x) => x && x.handle === id) || null; if ((l && !lease) || (!l && lease) || (l && lease && (l.input !== lease.input || l.sessionId !== lease.sessionId || (l.takenBy && l.takenBy.viewerId) !== (lease.takenBy && lease.takenBy.viewerId)))) applyLease(l); else lease = l; return; }
     if (m.type !== 'desktop-apps-updated') return;
     const r = (m.apps || []).find((a) => a.id === id);
