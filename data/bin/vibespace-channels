@@ -970,6 +970,7 @@ const policyWords = (p) => `${p && p.mode === 'direct' ? 'direct' : 'review'}${p
     else console.log(`watching ${r.target}${r.title ? ` (${r.title})` : ''} — ${on} rides your NEXT turn (free; nothing wakes you)${r.replaced ? '; your earlier watch here was replaced' : ''}. Read back: vibespace-channels watch --show ${r.target} · undo: vibespace-channels unwatch ${r.target}`);
     if (r.proposed && r.what && !r.already) console.log(`asked for: ${r.what}`);   // B-5740: the rule's words on the billed road too
     for (const kwNote of Array.isArray(r.warnings) ? r.warnings : []) console.log(`note: ${kwNote}`);   // B-5740: a keyword that matches nearly everything, said
+    if (r.proposed) cardLine(r);   // B-3dc8 U2: a wake ask filed as a request — its own one-card page
     if (r.judged) console.log(r.judged);   // lane judged-watch-state: the answer's LAST line — the judged rule's road (saved either way; exit 0)
     return;
   }
@@ -1063,6 +1064,7 @@ const policyWords = (p) => `${p && p.mode === 'direct' ? 'direct' : 'review'}${p
     else if (r.filed) { console.log(`requested — the user sees "${why}" and decides; approval grants YOU visibility on this ONE conversation.`); console.log(r.filed); }   // lane chat-needs-you-card: the hub's line (the card + the tray)
     else console.log(`requested — the user sees "${why}" in their For-you inbox and decides; approval grants YOU visibility on this ONE conversation (request ${r.request.id}).`);
     if (!r.already) console.log('  ' + TX.sentLine(r, why));   // lane cli-one-text-arg
+    if (!r.level) cardLine(r);   // B-3dc8 U2: the request's own one-card page (the hub answers it while the request is open)
     return;
   }
   console.log(USAGE);

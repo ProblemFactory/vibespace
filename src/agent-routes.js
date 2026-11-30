@@ -2357,6 +2357,17 @@ app.post('/api/agent/channels/:adapterId/:convId/refresh', async (req, res) => {
 });
 // B-3dc8 U1b (主开发 r6400 item 12): an outbox draft awaiting the person carries its one-card page's address in the answer — the
 // instance's own address record (the published pages' publicUrl), NEVER the request's Host; else the relative path, said
+// B-3dc8 U2 (r6400 item 18, r6483): THE ONE DOOR for an open reach (rq-) or wake (wr-) request — its own one-card page, from the
+// instance's own record (never a request's Host), inside its own guard (a throw costs only the card, never the agent's answer)
+const requestCard = (r) => {
+  const rq = r && r.ok && r.request && typeof r.request.id === 'string' && /^(rq|wr)-/.test(r.request.id) && r.request.status === 'open' ? r.request : null;
+  if (!rq) return;
+  try {
+    const pp = getPublishedPages();
+    const card = require('./card-address.js').cardUrlOf(pp && typeof pp.publicBase === 'function' ? pp.publicBase() : '', 'request', rq.id);
+    if (card) r.card = card;
+  } catch { }
+};
 const outboxCard = (r) => {
   if (!r || !r.ok || !r.proposal || r.proposal.state !== 'awaiting-approval') return;
   try {   // r6481 (g): inside its own guard, as the For-you door's (a throw here must not turn a stored proposal's answer into an error)
@@ -2651,6 +2662,7 @@ app.post('/api/agent/channels/request', async (req, res) => {
     const r = await eng.request(channelPrincipal(s, id), key.adapterId, key.convId, b.why);
     if (r && r.ok) touchChannel(id, [{ op: 'request', adapterId: key.adapterId, convId: key.convId }]);   // §26 (B-099e)
     if (r && r.ok) r.chars = cliText.chars(b.why);   // lane cli-one-text-arg: the reason, counted
+    requestCard(r);   // B-3dc8 U2: THE ONE DOOR — the request's own one-card page
     chanAnswer(res, r);
   }
   catch (e) { chanFail(res, e); }
@@ -2678,6 +2690,7 @@ const watchVerb = async (verb, req, res) => {
       ? await eng.agentWatch(ctx, b.target, b)   // lane agent-watch-parity: the body WHOLE to the engine's one grammar (src/channel-watch-spec.js) — no schema here
       : await eng.agentUnwatch(ctx, b.target);
     const key = splitConvKey(b.target);
+    if (verb === 'watch') requestCard(r);   // B-3dc8 U2: a wake ask filed as a request carries its one-card page
     chanAnswer(res, r);
     return r && r.ok && key ? { id, touches: [{ op: verb, adapterId: key.adapterId, convId: key.convId }] } : null;
   } catch (e) { chanFail(res, e); return null; }

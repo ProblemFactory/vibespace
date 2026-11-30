@@ -47,16 +47,16 @@ const HTML = read('public/card.html');
 const SCRIPT = (HTML.match(/<script>([\s\S]*)<\/script>/) || [])[1] || '';
 const STYLE = (HTML.match(/<style>([\s\S]*)<\/style>/) || [])[1] || '';
 /** THE BUDGET (item 7): the RAW file's bytes — U1's measure; a later unit raises it only by a named line in its commit */
-const RAW_MAX = 109500;   // r6423's cure: + four words and its branches (14 464 raw); r6440's: «mine» in the closed draw, the cut press held (15 109 raw); r6453's: the closed states, the reply kept across the sign-in, the look (18 590 raw); r6458's: one keep helper, the copy's lifetime, the smalls (19 645 raw); r6468's: the copy the text's mirror, the text shown on every draw that holds it (19 803 raw); r6474's: the law about words — four words in three languages (a read's own, a heading that claims nothing, an unknown server error, a bare «Signed out.»), the press's outcome kept before a failed read (21 639 raw); U1b: + the outbox card (r6474's law on it: a read's own word, an unnamed error held, the reason and the in-flight edit kept) — its 65 rows of words in en / zh / ja copied from the app's own dictionaries (no person's words cut for size, r6439), its draw, its cut-press hold and the reload on a fragment change (44 678 raw, gzip 15 396); U1b's follow (r6479): four words in three languages (a Done's «done» twice, «Not done», the unread tray's read word) and the kept reply read whatever closed it (46 445 raw, gzip 15 671); and r6481 + r6488 in the same follow: the closed lists of codes that prove nothing moved, the outbox card's held text and its mirror, its warnings («Seen by», the doors for hidden characters and the identity warning), the held send and every end said, the cleared item's word, the card kept under a failed read (55 352 raw, gzip 18 551); r6502's cure: the app's marks and identity line drawn, the ridden text kept whatever the state (57 394 raw, gzip 19 445); r6508: the closed draw's end first, who drafted, the receiver woken, the held line approved, the message and files told apart, the way back from an edit (59 506 raw, gzip 20 088); r6552: the failed and lost ends in the app's own words with the text, the held send's «what will go out», the reaction's and the recall's sentence, the twelve sentences copied with their zh and ja (the unknown ends, the never-retried line, the reaction lines, every adapter's identity sentence), one step at a time, the sign-in door alone (69 789 raw, gzip 22 858) — U1b's ratchet 70000; B-3dc8 U3 (lane bl-vault, a named line), FORMED on U1b's follow f21f7ea5c (主开发 r6598): + the vault's paste card, its cure (r6520, r6531) and its follow (r6578) — 57 093 raw on U1 alone; the whole page 105 177 raw; r6597's smalls under U2: a failed send's bold line in the person's language (eleven of the app's code words copied with zh and ja), each kept text under its own head, the Reject step's line about the kept edit, a closed reaction's sentence in the tense of its end (six rows), the Chinese rows' full-width marks (74 495 raw on U1b alone, gzip 24 074) — and S8 (r6635): the draft card's answer line and action row in the vault form's own sticky row; on this form (bl-vault's small commit 371c9bf00 under it) the whole page 109 385 raw, gzip 33 881
+const RAW_MAX = 123700;   // r6423's cure: + four words and its branches (14 464 raw); r6440's: «mine» in the closed draw, the cut press held (15 109 raw); r6453's: the closed states, the reply kept across the sign-in, the look (18 590 raw); r6458's: one keep helper, the copy's lifetime, the smalls (19 645 raw); r6468's: the copy the text's mirror, the text shown on every draw that holds it (19 803 raw); r6474's: the law about words — four words in three languages (a read's own, a heading that claims nothing, an unknown server error, a bare «Signed out.»), the press's outcome kept before a failed read (21 639 raw); U1b: + the outbox card (r6474's law on it: a read's own word, an unnamed error held, the reason and the in-flight edit kept) — its 65 rows of words in en / zh / ja copied from the app's own dictionaries (no person's words cut for size, r6439), its draw, its cut-press hold and the reload on a fragment change (44 678 raw, gzip 15 396); U1b's follow (r6479): four words in three languages (a Done's «done» twice, «Not done», the unread tray's read word) and the kept reply read whatever closed it (46 445 raw, gzip 15 671); and r6481 + r6488 in the same follow: the closed lists of codes that prove nothing moved, the outbox card's held text and its mirror, its warnings («Seen by», the doors for hidden characters and the identity warning), the held send and every end said, the cleared item's word, the card kept under a failed read (55 352 raw, gzip 18 551); r6502's cure: the app's marks and identity line drawn, the ridden text kept whatever the state (57 394 raw, gzip 19 445); r6508: the closed draw's end first, who drafted, the receiver woken, the held line approved, the message and files told apart, the way back from an edit (59 506 raw, gzip 20 088); r6552: the failed and lost ends in the app's own words with the text, the held send's «what will go out», the reaction's and the recall's sentence, the twelve sentences copied with their zh and ja (the unknown ends, the never-retried line, the reaction lines, every adapter's identity sentence), one step at a time, the sign-in door alone (69 789 raw, gzip 22 858) — U1b's ratchet 70000; B-3dc8 U3 (lane bl-vault, a named line), FORMED on U1b's follow f21f7ea5c (主开发 r6598): + the vault's paste card, its cure (r6520, r6531) and its follow (r6578) — 57 093 raw on U1 alone; the whole page 105 177 raw; r6597's smalls under U2: a failed send's bold line in the person's language (eleven of the app's code words copied with zh and ja), each kept text under its own head, the Reject step's line about the kept edit, a closed reaction's sentence in the tense of its end (six rows), the Chinese rows' full-width marks (74 495 raw on U1b alone, gzip 24 074) — and S8 (r6635): the draft card's answer line and action row in the vault form's own sticky row; on this form (bl-vault's small commit 371c9bf00 under it) the whole page 109 385 raw, gzip 33 881; U2 (r6483): + the reach and wake request cards — their read, their words copied with zh and ja from the app's dictionaries, Approve / Deny, the ends (on the vault card's form 371c9bf00 with the smalls and S8: the whole page 121 378 raw, gzip 37 074); r6663: the item drawn by its own named card, the closed request's loud end and no stale line, the page's own words for «already», the asker by name, the account and the counts worded (the whole page 123 671 raw, gzip 37 749)
 /** THE BUDGET AS FETCHED (主开发 r6439): the whole page, every card kind, gzip at its highest level — judged at 24 KB, headroom inside a fresh connection's SECOND flight (~43 KB); ONE file stays */
-const GZIP_MAX = 40 * 1024;   // 主开发 r6489 (4): the WHOLE page with every kind, 40 KB as fetched (it moved r6439's 24 KB); B-3dc8 U3 restates it
+const GZIP_MAX = 40 * 1024;   // 主开发 r6489 (4): the WHOLE page with every kind, 40 KB as fetched (it moved r6439's 24 KB); B-3dc8 U3 restates it; U2 (主开发 r6483): the same 40 KB as fetched, from U2 on
 
 console.log('① the address (item 1): one closed list, one pattern');
 {
-  const rows = [['#foryou/ut-0123456789', '/card.html#foryou/ut-0123456789'], ['#foryou/a_B-9', '/card.html#foryou/a_B-9'], ['#outbox/p-1', '/card.html#outbox/p-1'], ['#request/rq-1', null], ['#vault/x', null],
+  const rows = [['#foryou/ut-0123456789', '/card.html#foryou/ut-0123456789'], ['#foryou/a_B-9', '/card.html#foryou/a_B-9'], ['#outbox/p-1', '/card.html#outbox/p-1'], ['#request/rq-1', '/card.html#request/rq-1'], ['#request/wr-1', '/card.html#request/wr-1'], ['#vault/x', null],
     ['#foryou/', null], ['#foryou/' + 'a'.repeat(81), null], ['#foryou/a/b', null], ['#foryou/a?x=1', null], ['#foryou/a%2Fb', null], ['foryou/a', null], ['', null], [null, null], ['#FORYOU/a', null]];
   const bad = rows.filter(([h, want]) => CA.cardReturnOf(h) !== want).map(([h]) => h);
-  ok(!bad.length && JSON.stringify(CA.CARD_KINDS) === JSON.stringify(['foryou', 'outbox']), `cardReturnOf: a card's fragment returns to /card.html + it, anything else nothing (${rows.length} rows; U1's foryou and U1b's outbox)`, bad);
+  ok(!bad.length && JSON.stringify(CA.CARD_KINDS) === JSON.stringify(['foryou', 'outbox', 'request']), `cardReturnOf: a card's fragment returns to /card.html + it, anything else nothing (${rows.length} rows; U1's foryou, U1b's outbox, U2's request)`, bad);
   const u = [CA.cardUrlOf('https://hub.example', 'foryou', 'ut-1'), CA.cardUrlOf('https://hub.example/', 'foryou', 'ut-1'), CA.cardUrlOf('', 'foryou', 'ut-1'), CA.cardUrlOf(null, 'foryou', 'ut-1'),
     CA.cardUrlOf('javascript:alert(1)', 'foryou', 'ut-1'), CA.cardUrlOf('https://hub.example/sub', 'foryou', 'ut-1'), CA.cardUrlOf('https://hub.example', 'outbox', 'p'), CA.cardUrlOf('https://hub.example', 'foryou', 'a b'),
     CA.cardUrlOf('https://u:pw@hub.example', 'foryou', 'ut-1'), CA.cardUrlOf('https://u@hub.example/sub', 'foryou', 'ut-1')];
@@ -85,7 +85,7 @@ console.log('② the file (items 2, 6, 7): its policy, its census, its budget, i
   ok(!found.length && HTML.split(ATTRS_LINE).length === 2, `no bundle, no socket, no markup sink, no native dialog in the page's text (${sinks.length} needles; the vault's one attribute writer, its named row, once)`, found);
   ok(sunk(HTML.replace('  function say(', "  const x = (n) => n.setAttribute('onclick', 'y');\n  function say(")).join() === 'setAttribute(', 'RED: a second setAttribute( beside the named writer is found');
   const fetches = (SCRIPT.match(/\bfetch\(/g) || []).length, paths = [...new Set([...SCRIPT.matchAll(/'(\/[^']*)'/g)].map((x) => x[1]))];
-  ok(fetches === 1 && JSON.stringify(paths.sort()) === JSON.stringify(['/', '/api/channels/outbox/', '/api/user-todos/', '/approve', '/login', '/reject', '/reply', '/api/vault/', '/answer'].sort())   /* B-3dc8 U3 (law 9): + the vault's prefix and the paste's tail — test-one-card-vault pins each vault road */, 'ONE fetch in the page; its only paths: the For-you item routes (/api/user-todos/<id>, its /reply), the outbox draft\'s (/api/channels/outbox/<id>, its /approve and /reject), /login (the sign-in link) and / (the door)', { fetches, paths });
+  ok(fetches === 1 && JSON.stringify(paths.sort()) === JSON.stringify(['/', '/api/channels/outbox/', '/api/channels/reach-requests/', '/api/user-todos/', '/approve', '/login', '/reject', '/reply', '/api/vault/', '/answer'].sort())   /* B-3dc8 U3 (law 9): + the vault's prefix and the paste's tail — test-one-card-vault pins each vault road */, 'ONE fetch in the page (U2: + the request read and decide, /api/channels/reach-requests/<id> and its /approve | /deny); its only paths: the For-you item routes (/api/user-todos/<id>, its /reply), the outbox draft\'s (/api/channels/outbox/<id>, its /approve and /reject), /login (the sign-in link) and / (the door)', { fetches, paths });
   const raw = Buffer.byteLength(HTML), gz = zlib.gzipSync(Buffer.from(HTML), { level: 9 }).length;
   const asFetched = { gzip: zlib.gzipSync(Buffer.from(HTML)).length, br: zlib.brotliCompressSync(Buffer.from(HTML), { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 4 } }).length };   // r6597: as the hub's compression() serves it
   ok(raw <= RAW_MAX && gz <= GZIP_MAX, `THE BUDGET: as fetched (gzip, level 9) ${gz} ≤ ${GZIP_MAX} bytes (r6439: the whole page, every card kind, within the second flight) — and the RAW bytes ${raw} ≤ ${RAW_MAX} (item 7's deterministic ratchet) — as this hub serves it (compression(): gzip at its default level ${asFetched.gzip}, br at quality 4 ${asFetched.br})`, { raw, gz, asFetched });
@@ -116,6 +116,10 @@ class Node0 {
   all() { return [this, ...this.children.flatMap((c) => c.all())]; }
   querySelector(sel) { if (!sel.startsWith('.')) return this.all().slice(1).find((n) => n.tagName === sel.toUpperCase()) || null; const c = sel.slice(1); return this.all().slice(1).find((n) => n.classList.contains(c)) || null; }   // r6663 (3): a bare name is a tag
   scrollIntoView() { (this.doc.looked = this.doc.looked || []).push(this); }   // r6663 (3): what the page brought into view, in order
+  setAttribute(k, v) { (this.attrs = this.attrs || {})[k] = String(v); }   // r6663: the vault form drawn here too (the every-kind leg), as the vault suite's own stand-in
+  getAttribute(k) { return this.attrs && Object.prototype.hasOwnProperty.call(this.attrs, k) ? this.attrs[k] : null; }
+  get dataset() { return this._ds || (this._ds = {}); }
+  get isConnected() { let n = this; while (n.parent) n = n.parent; return n.tagName === 'MAIN'; }
 }
 const flush = async () => { for (let i = 0; i < 8; i++) await new Promise((r) => setImmediate(r)); };
 /** One page: `answers(path, opts)` → {status, body} | 'reject'. */
@@ -153,7 +157,7 @@ const readOf = (item, o = {}) => ({ status: 200, body: { item, shown: 'S-' + ite
 
 console.log('③ the page in a stand-in browser (items 1, 4, 5, 9, 10, 11)');
 {
-  const P = await page({ hash: '#request/rq-1', answers: () => ({ status: 500, body: {} }) });
+  const P = await page({ hash: '#vault/x', answers: () => ({ status: 500, body: {} }) });   // U2 made request a kind: a kind still outside the list
   const Q = await page({ hash: '#foryou/../x', answers: () => ({ status: 500, body: {} }) });
   ok(/This address is not a card\./.test(P.text()) && JSON.stringify(P.links()) === JSON.stringify([{ text: 'Open it in VibeSpace', href: '/' }]) && !P.calls.length && /not a card/.test(Q.text()) && !Q.calls.length,
     'a kind outside the list or a malformed id: «not a card» and the door to / — nothing is asked', { p: P.text(), calls: P.calls.length });
@@ -486,6 +490,14 @@ const typedInFlight = async (script) => {   // words typed while the Send was in
     ["if (p.state === 'sending' && idw0 && idw0.level === 'warn') parts.push(", "draws none: the identity warning's sentences, while a held send waits"],
     ["if (editing !== null && editing !== p.text && String(editing).trim()) parts.push(el('p', 'note', w('o_typedNotSent'))", "(i) r6552 (2): a CLOSED draft whose record holds what went (or that nothing went) — an edit typed here that is not its text did not go"],
     ["const vsaid = (r) => (W[r.d.code] ? w(r.d.code)", "draws none of «not sent» (B-3dc8 U3): a vault code on VAULT_NOTHING_MOVED only — vrefused and vunlock call it after that list, and no «not sent» word is a vault code"],
+    // U2, the request cards
+    ["    request: ['human_only',", "draws none: the request card's closed list (U2) — each code a row of the STOOD census"],
+    ["const lineOf = (l) => (l && typeof l.key === 'string' && W[l.key] ? w(l.key, l.params || {}) : null);", "draws only a hub key the page's table holds — the request words, copied from the app's dictionaries (none says «not sent»)"],
+    ["el('p', 'note', r.net ? w('readOffline') : named(r)), btn(w('retry'), () => loadR(note))", "a READ's own words: the request read answers human_only, cross_site, not-found — none says «not sent»"],
+    ["w(q.kind === 'held' ? 'r_heldDoor' : 'r_manyDoor')", "draws none: the two doors"],
+    ["if (stood(r) && r.status < 500) return loadR(named(r));", "(ii) a code on the request card's closed list: the request read again, as it stands"],
+    ["return renderR(r0.net ? w('offlineStatus') : w('serverStatus', { why: W[r0.d.code] ? w(r0.d.code)", "draws none: the hold's «may or may not», the hub's own words inside"],
+    ["const why = elsewhereR ? w(q.status === 'approved' ? 'r_alreadyApproved'", "draws none of «not sent» (r6663 (6)): the page's own words for a request decided elsewhere — already approved, denied or ended"],
   ];
   const census = (script) => {
     const T = new Function(`return ${(script.match(/const W = (\{[\s\S]*?\n {2}\});/) || [])[1] || 'null'};`)();
@@ -576,6 +588,15 @@ const typedInFlight = async (script) => {   // words typed while the Send was in
     ['foryou', 'decision_final', 'src/user-todos.js', "{ code: 'decision_final',"],
     ['foryou', 'too_large', 'src/server/user-input.js', "return { ok: false, code: 'too_large', error: refusal"],
     ['foryou', 'input_rejected', 'src/server/user-input.js', "return { ok: false, code: 'input_rejected', error: e.message };"],
+    ['request', 'human_only', 'src/routes/channels.js', "if (!who.ok) return bad(res, 403, DECIDE_REFUSED[who.code] || DECIDE_REFUSED.cross_site, { code: who.code });"],
+    ['request', 'cross_site', 'src/routes/channels.js', "if (!who.ok) return bad(res, 403, DECIDE_REFUSED[who.code] || DECIDE_REFUSED.cross_site, { code: who.code });"],
+    ['request', 'bad-request', 'src/routes/channels.js', "if (v !== 'approve' && v !== 'deny') return bad(res, 400, 'verdict must be approve or deny', { code: 'bad-request' });"],
+    ['request', 'host-not-served', 'src/routes/channels.js', "e.status = 501; e.code = 'host-not-served';"],
+    ['request', 'unavailable', 'src/routes/channels.js', "err.status = 503; err.code = 'unavailable';"],
+    ['request', 'not-found', 'src/server/channels-access.js', "if (!en) return { ok: false, code: 'not-found', error: 'No such request' };"],
+    ['request', 'bad-state', 'src/server/channels-access.js', "if (req.status !== 'open') return { ok: false, code: 'bad-state', error: `request already ${req.status}` };"],
+    ['request', 'expired', 'src/server/channels-access.js', "const expiredRefusal = (r) => { const end = askEndOf(r); return { ok: false, code: 'expired'"],
+    ['request', 'bad-grant', 'src/server/channels-access.js', "{ ok: false, code: 'bad-grant', error: v.error }"],
     ['outbox', 'not-found', 'src/server/channels-outbound.js', "if (!p0) return { ok: false, code: 'not-found', error: 'no such proposal' };"],
     ['outbox', 'bad-state', 'src/server/channels-outbound.js', "code: 'bad-state', error: `proposal is ${p0.state}, not awaiting approval`"],
     ['outbox', 'page-outdated', 'src/server/channels-outbound.js', "return { ok: false, code: 'page-outdated'"],
@@ -1286,6 +1307,136 @@ const readO = (proposal, v = '') => ({ status: 200, body: { proposal, shown: 'O-
   ok(!l3r.edOk && !l3r.rjOk, 'RED (the tip): the opened box stays far below the screen and nothing moves', l3r);
 }
 
+console.log('③c U2: THE REACH AND WAKE REQUEST CARDS (r6400 item 18, r6483): the record\'s fixed facts, the item\'s own lines, the app\'s press');
+const REACH = (o = {}) => ({ kind: 'reach', id: 'rq-1', status: 'open', principal: { kind: 'agent', id: 'agent-A', name: 'Alpha' }, why: 'to answer the customer', at: 1, where: { adapterId: 'slack-x', adapterLabel: 'Slack', convId: 'C1', key: 'slack-x/C1', title: '#support' }, ...o });
+const WAKE = (o = {}) => ({ kind: 'watch', id: 'wr-1', status: 'open', principal: { kind: 'agent', id: 'agent-A', name: 'Alpha' }, why: 'deploys', at: 1, expiresAt: 9e12, where: { adapterId: 'slack-x', adapterLabel: 'Slack', convId: 'C2', key: 'slack-x/C2', title: '#ops' },
+  lines: { text: { key: '{agent} asks to be woken by {where}', params: { agent: 'Alpha', where: '#ops' } }, detail: [
+    { key: 'Approve writes: wake {agent} now (a billed turn) on every new message in {where}, at most {cap} wakes a day.', params: { agent: 'Alpha', where: '#ops', cap: 20 } },
+    { key: 'Reason: {reason}', params: { reason: 'deploys' } },
+    { key: 'Deny changes nothing. Without it, the agent can still ask for the news on its next turn (free).' },
+    { key: 'Unanswered, it expires in {n} days — the agent can ask again.', params: { n: 7 } }] }, ...o });
+const readR = (q) => ({ status: 200, body: { request: q } });
+{
+  // the REACH card: the record's own facts — who, which conversation (its label, and the id the grant binds), why; it starts no turn
+  const R1 = await page({ hash: '#request/rq-1', answers: () => readR(REACH()) });
+  const t1 = R1.text();
+  ok(t1.includes('Alpha requests access to #support') && t1.includes('Slack · #support') && !t1.includes('agent-A') && t1.includes('Reason: to answer the customer') && t1.includes('The grant binds this one conversation: slack-x/C1.') && /It starts no turn\./.test(t1) && !!R1.button('Deny') && R1.button('Approve').className === 'main' && R1.calls[0].path === '/api/channels/reach-requests/rq-1',
+    'U2 the REACH card: who asks, which conversation — its label AND the id the grant binds —, the reason, what Approve grants and that it starts no turn; Deny / «Approve» (r6663 (8): the card\'s lines already say «this one conversation»)', t1.slice(0, 300));
+  // the WAKE card: the item's own lines (one item per request), worded from the page's table — the billed turn said BEFORE the press
+  const W1 = await page({ hash: '#request/wr-1', answers: () => readR(WAKE()) });
+  const t2 = W1.text();
+  ok(t2.includes('Alpha asks to be woken by #ops') && t2.includes('Approve writes: wake Alpha now (a billed turn) on every new message in #ops, at most 20 wakes a day.') && t2.includes('Deny changes nothing.') && t2.includes('it expires in 7 days') && !!W1.button('Approve') && !!W1.button('Deny'),
+    'U2 the WAKE card: every line the app\'s card draws for it — who is woken, on which messages, where, at most N a day, each a BILLED turn (said before the press), the reason, what Deny does, when it expires', t2.slice(0, 300));
+  const Wz = await page({ hash: '#request/wr-1', lang: 'zh', answers: () => readR(WAKE()) });
+  ok(!/asks to be woken/.test(Wz.text()) && Wz.text().includes('Alpha') && Wz.text().includes('#ops') && Wz.buttons().length === 2, 'U2 on a Chinese page the wake card is worded from the page\'s own table (the app\'s zh rows)', Wz.text().slice(0, 160));
+  const Wx = await page({ hash: '#request/wr-1', answers: () => readR(WAKE({ lines: { text: { key: '{agent} asks to be woken by {where}', params: {} }, detail: [{ key: 'A sentence this page does not hold' }] } })) });
+  ok(!Wx.button('Approve') && /This request is decided in VibeSpace\./.test(Wx.text()) && Wx.links().some((l) => l.href === '/'), 'U2 a wake line whose key the page\'s table lacks: door-only (the build word\'s item 6), never a card with a line missing');
+  const H = await page({ hash: '#request/wr-9', answers: () => readR({ kind: 'held', id: 'wr-9' }) }), M = await page({ hash: '#foryou/ut-m', answers: (pth) => (pth.startsWith('/api/user-todos/') ? readOf(ITEM({ id: 'ut-m', action: { type: 'open-channel', adapterId: 'slack-x', convId: 'C1', key: 'slack-x/C1' } }), { page: AS.askPageView(ITEM({ id: 'ut-m', via: 'channels', action: { type: 'open-channel', adapterId: 'slack-x', convId: 'C1', key: 'slack-x/C1' } })).page, chips: [] }) : readR({ kind: 'many', todoId: 'ut-m' })) });
+  ok(!H.button('Approve') && /held digest/.test(H.text()) && !M.button('Approve') && /More than one request waits on this item/.test(M.text()), 'U2 a held digest (its Deliver starts a billed turn) and an item two open requests share: door-only, each said (r6483 (6))');
+  // THE PRESS: the app's own route and body; the arming; the ends
+  let st = 'open';
+  const P = await page({ hash: '#request/rq-1', answers: (pth, o) => { if (o.method === 'POST') { st = 'approved'; return { status: 200, body: { ok: true } }; } return readR(REACH({ status: st })); } });
+  await P.click(P.button('Approve'));
+  const held = !P.posts().length && /Just appeared/.test(P.text());
+  await P.wait(); await P.click(P.button('Approve'));
+  ok(held && P.posts().length === 1 && P.posts()[0].path === '/api/channels/reach-requests/rq-1/approve' && JSON.stringify(P.posts()[0].body) === '{}' && /Approved/.test(P.text()) && !P.button('Deny'), 'U2 Approve: held inside the arming window, then ONE POST to the app\'s own decide route with the app\'s body ({}); read again: «Approved», no button', P.posts());
+  let st2 = 'open';
+  const D = await page({ hash: '#request/wr-1', answers: (pth, o) => { if (o.method === 'POST') { st2 = 'denied'; return { status: 200, body: { ok: true } }; } return readR(WAKE({ status: st2 })); } });
+  await D.wait(); await D.click(D.button('Deny'));
+  ok(D.posts()[0].path === '/api/channels/reach-requests/wr-1/deny' && /Denied — nothing changed/.test(D.text()), 'U2 Deny: the decide route\'s deny, then «Denied — nothing changed»');
+  const ends = {};
+  for (const x of ['expired', 'withdrawn']) ends[x] = (await page({ hash: '#request/wr-1', answers: () => readR(WAKE({ status: x })) })).text();
+  ok(/It expired unanswered\./.test(ends.expired) && /The agent took its ask back\./.test(ends.withdrawn), 'U2 a closed request says which end it met (expired, withdrawn)', ends);
+  const closedOrder = async (script) => { const P = await page({ hash: '#request/rq-1', script, answers: () => readR(REACH({ status: 'denied' })) }); return P.nodes().filter((n) => n.tagName === 'P' || n.tagName === 'H1').map((n) => n.textContent); };
+  const P_H1 = (co) => co.some((t) => t.includes('Alpha requests access to'));
+  const co = await closedOrder(SCRIPT);
+  ok(co[0] === 'Denied — nothing changed' && P_H1(co), 'r6532 on the request card: a closed request says ITS END first, then the facts', co.slice(0, 3));
+  const coR = await closedOrder(anchored(SCRIPT, '    if (!open && q.status) {   // r6532', '    if (false) {   // r6532', 'the end said after the facts (the tip)'));
+  ok(coR[0] !== 'Denied — nothing changed', 'RED (the end after the facts, the tip): the closed request opens with its facts', coR.slice(0, 2));
+  // the refusals: signed out; decided elsewhere (a code on the closed list) read again; a code off the list: the hold
+  const O = await page({ hash: '#request/rq-1', answers: (pth, o) => (o.method === 'POST' ? { status: 401, body: {} } : readR(REACH())) });
+  await O.wait(); await O.click(O.button('Deny'));
+  ok(/Signed out\./.test(O.text()) && O.links().some((l) => l.text === 'Sign in' && l.href === '/login#request/rq-1'), 'U2 a press refused as signed out: «Signed out.» and «Sign in» back to THIS card');
+  let st3 = 'open';
+  const B = await page({ hash: '#request/rq-1', answers: (pth, o) => { if (o.method === 'POST') { st3 = 'denied'; return { status: 409, body: { code: 'bad-state', error: 'request already denied' } }; } return readR(REACH({ status: st3 })); } });
+  await B.wait(); await B.click(B.button('Approve'));
+  ok(/Denied — nothing changed/.test(B.text()) && !B.button('Approve'), 'U2 decided elsewhere (409 bad-state, on the closed list): the request read again — it says which end it met');
+  const unk = async (script) => { const Q = await page({ hash: '#request/rq-1', script, answers: (pth, o) => (o.method === 'POST' ? { status: 409, body: { code: 'brand-new-code', error: 'something new' } } : readR(REACH())) }); await Q.wait(); await Q.click(Q.button('Approve')); return { again: !!Q.button('Read it again'), approve: !!Q.button('Approve'), text: Q.text() }; };
+  const u1 = await unk(SCRIPT);
+  ok(u1.again && !u1.approve && /may or may not have been done/.test(u1.text), 'U2 a code the closed list lacks: the hold («it may or may not have been done», only «Read it again»)', u1);
+  const u1r = await unk(anchored(SCRIPT, 'if (stood(r) && r.status < 500) return loadR(named(r));', 'if (r.status < 500) return loadR(named(r));', 'any code taken as a refusal, on the request card'));
+  ok(!u1r.again && u1r.approve, 'RED (any code taken as a refusal): the card stays open with Approve armed after a fate the page cannot know');
+  // the For-you item of a request is drawn as its request card (read by the item's id); an item no request answers keeps the door
+  const F1 = await page({ hash: '#foryou/ut-w', answers: (pth) => (pth.startsWith('/api/user-todos/') ? readOf(ITEM({ id: 'ut-w', action: { type: 'channel-watch-request', id: 'wr-1' } }), { page: AS.askPageView(ITEM({ id: 'ut-w', via: 'channels', action: { type: 'channel-watch-request', id: 'wr-1' } })).page, chips: [] }) : readR(WAKE())) });
+  ok(F1.calls.map((c) => c.path).join() === '/api/user-todos/ut-w,/api/channels/reach-requests/ut-w' && F1.text().includes('Alpha asks to be woken by #ops') && !!F1.button('Approve'), 'U2 a For-you wake item: the page reads its request BY THE ITEM\'s id and draws the wake card', F1.calls.map((c) => c.path));
+  const F2 = await page({ hash: '#foryou/ut-o', answers: (pth) => (pth.startsWith('/api/user-todos/') ? readOf(ITEM({ id: 'ut-o', text: 'An outbox pointer', action: { type: 'open-channel', adapterId: 'x', convId: 'y', key: 'x/y' } }), { page: AS.askPageView(ITEM({ id: 'ut-o', via: 'channels', action: { type: 'open-channel', adapterId: 'x', convId: 'y', key: 'x/y' } })).page, chips: [] }) : { status: 404, body: { code: 'not-found' } }) });
+  ok(F2.text().includes('An outbox pointer') && F2.links().some((l) => l.href === '/') && !F2.button('Approve'), 'U2 an open-channel item no request answers (the Outbox pointer shares the type): its words and the door');
+}
+{
+  // THE COPIED WORDS (r6483 (3), item 6): every row keyed by the app's own English sentence carries the app's zh and ja rows exactly
+  const T = new Function(`return ${(SCRIPT.match(/const W = (\{[\s\S]*?\n {2}\});/) || [])[1] || 'null'};`)();
+  const dict = (f) => { const out = {}; for (const m of read(f).matchAll(/^\s*("(?:[^"\\]|\\.)*")\s*:\s*("(?:[^"\\]|\\.)*"),?\s*$/gm)) { try { out[JSON.parse(m[1])] = JSON.parse(m[2]); } catch { } } return out; };
+  const ZH = dict('src/lib/i18n-zh.js'), JA = dict('src/lib/i18n-ja.js');
+  const copied = (tbl) => Object.keys(tbl).filter((k) => tbl[k].en === k && k.length > 6);
+  const parted = (tbl) => copied(tbl).filter((k) => ZH[k] !== tbl[k].zh || JA[k] !== tbl[k].ja);
+  const c = copied(T);
+  ok(c.length >= 15 && !parted(T).length, `U2 the request cards' ${c.length} sentences copied from the app's dictionaries are equal to its zh and ja rows (a row that parts is red)`, parted(T));
+  const planted = { ...T, 'Denied — nothing changed': { ...T['Denied — nothing changed'], zh: '已拒绝' } };
+  ok(parted(planted).join() === 'Denied — nothing changed', 'RED (a copied row whose zh parted from the app\'s): named', parted(planted));
+}
+{
+  // ── r6663 THE LAW: a For-you item is drawn by the card of ITS OWN KIND, NAMED by the hub's read (the real askPageView over the real rows) —
+  // never by a shared mark; a field that takes a secret only for the vault's own kinds; every kind marked as having a card, drawn and read ──
+  const FA7 = require(path.join(REPO, 'src/foryou-actions.js'));
+  const kindItem = { 'secret-request': { type: 'secret-request', requestId: 'sr-1', kind: 'password', name: 'db-password' }, 'channel-watch-request': { type: 'channel-watch-request', id: 'wr-1' }, 'open-channel': { type: 'open-channel', adapterId: 'slack-x', convId: 'C1', key: 'slack-x/C1' } };
+  const drawnAs = async (view, type) => {
+    const item = ITEM({ id: 'ut-k', via: 'channels', action: kindItem[type] }), v = view(item);
+    const P = await page({ hash: '#foryou/ut-k', answers: (pth) => (pth.startsWith('/api/user-todos/') ? { status: 200, body: { item, ...v } } : readR(type === 'channel-watch-request' ? WAKE() : REACH())) });
+    return { page: v.page, vault: !!P.button('Save to vault') || P.nodes().some((n) => n.tagName === 'INPUT'), request: P.calls.some((c) => c.path.startsWith('/api/channels/reach-requests/')) && !!P.button('Approve') };
+  };
+  const seen = [];
+  for (const t of FA7.PAGE_TYPES) seen.push({ t, card: FA7.pageCardOf(t), formed: !!kindItem[t], ...(kindItem[t] ? await drawnAs(AS.askPageView, t) : {}) });
+  ok(seen.length >= 3 && seen.every((x) => x.formed && x.page === x.card && (x.card === 'vault' ? x.vault && !x.request : x.request && !x.vault)), 'r6663 THE LAW: an item of EVERY kind that has a page card is drawn by ITS OWN named card — the vault\'s paste request as the vault form, a reach request\'s and a wake request\'s item and the Outbox pointer as the request card (read by the item\'s id); no secret field on a request', seen);
+  const MFA = mutantCopies('one-card-shared-mark', REPO).load('src/foryou-actions.js', anchored(read('src/foryou-actions.js'), "  if (pageCardOf(a.type) !== 'vault' ||", "  if (!PAGE_TYPES.includes(a.type) ||", 'the shared mark (the trial 6171660a3)'));
+  const viaShared = (item) => { const v = AS.askPageView(item), c = MFA.vaultCardOf(item); return c ? { ...v, page: 'vault', vault: { id: String((item.action || {}).requestId || ''), ...c } } : v; };
+  const red = await drawnAs(viaShared, 'channel-watch-request');
+  ok(red.vault && !red.request, 'RED (the shared mark, as at the trial): a wake request\'s item drawn as the vault\'s paste form — a secret field, «Save to vault», no Approve', red);
+}
+{
+  // ── r6663 smalls (4)–(8) on the request cards ──
+  const pOf = (P) => P.nodes().filter((n) => n.tagName === 'P' || n.tagName === 'H1');
+  // (4) a closed request's end is its loudest line
+  const end4 = async (script) => { const P = await page({ hash: '#request/rq-1', script, answers: () => readR(REACH({ status: 'denied' })) }); return (pOf(P)[0] || {}).className; };
+  ok(await end4(SCRIPT) === 'note end', 'r6663 (4): a closed request says its end as the card\'s loudest line (`.note.end`, as the draft card and the plain ask)');
+  ok(await end4(anchored(SCRIPT, "      parts.push(el('p', 'note end', end));   // r6663 (4)", "      parts.push(el('p', 'note', end));   // r6663 (4)", 'the end in the smallest grey')) === 'note', 'RED (the end in the smallest grey type, the tip)');
+  // (5) a closed request draws no line that no longer applies
+  const lines5 = async (script) => { const r = (await page({ hash: '#request/rq-1', script, answers: () => readR(REACH({ status: 'approved' })) })).text(), wk = (await page({ hash: '#request/wr-1', script, answers: () => readR(WAKE({ status: 'denied' })) })).text(); return { r, wk }; };
+  const l5 = await lines5(SCRIPT), open5 = (await page({ hash: '#request/rq-1', answers: () => readR(REACH()) })).text();
+  ok(!/The grant binds|It starts no turn|Approving grants/.test(l5.r) && !/Deny changes nothing|it expires in/.test(l5.wk) && /The grant binds/.test(open5), 'r6663 (5): a closed reach card drops «the grant binds…» and what Approve grants; a closed wake card drops what Deny does and when it expires — an open card keeps them', l5);
+  const l5r = await lines5(anchored(anchored(SCRIPT, "      if (open) parts.push(el('p', 'note', w('r_bound',", "      if (true) parts.push(el('p', 'note', w('r_bound',", 'the reach lines kept'), ".filter((l) => open || !R_OPEN_ONLY.includes(l.key))", ".filter((l) => true)", 'the wake lines kept'));
+  ok(/The grant binds/.test(l5r.r) && /Deny changes nothing/.test(l5r.wk), 'RED (the tip): a closed card still tells how to decide it');
+  // (6) decided elsewhere: the page's own words under the end, never the hub's raw sentence
+  const else6 = async (script) => { let st = 'open'; const P = await page({ hash: '#request/rq-1', script, answers: (pth, o) => { if (o.method === 'POST') { st = 'denied'; return { status: 409, body: { code: 'bad-state', error: 'request already denied' } }; } return readR(REACH({ status: st })); } }); await P.wait(); await P.click(P.button('Approve')); return P.text(); };
+  const e6 = await else6(SCRIPT), e6zh = await (async () => { let st = 'open'; const P = await page({ hash: '#request/wr-1', lang: 'zh', answers: (pth, o) => { if (o.method === 'POST') { st = 'approved'; return { status: 409, body: { code: 'bad-state', error: 'request already approved' } }; } return readR(WAKE({ status: st })); } }); await P.wait(); await P.click(P.buttons().find((b) => b.className === 'main')); return P.text(); })();
+  ok(e6.includes('It had already been denied — nothing more was done here.') && !/Refused|already denied$/.test(e6) && e6zh.includes('它已经被批准了——这里没有再做任何事。') && !/request already/.test(e6zh), 'r6663 (6): decided elsewhere — under the end, the page\'s own words for «already denied» / «already approved», in the page\'s language', { e6: e6.slice(0, 160), e6zh: e6zh.slice(0, 120) });
+  ok(/Refused/.test(await else6(anchored(SCRIPT, "    if (r.d.code === 'bad-state') { elsewhereR = true; return loadR(null); }", '', 'the hub\'s raw sentence (the tip)'))), 'RED (the tip): «Refused: request already denied» under the end');
+  // (7) the card's main line names the asker by name; no id a person cannot read
+  const main7 = async (script) => { const R = await page({ hash: '#request/rq-1', script, answers: () => readR(REACH()) }), Wk = await page({ hash: '#request/wr-1', script, answers: () => readR(WAKE()) }); const h = (P) => (P.nodes().find((n) => n.tagName === 'H1') || {}).textContent; return { r: h(R), w: h(Wk), id: R.text().includes('agent-A') }; };
+  const m7 = await main7(SCRIPT);
+  ok(m7.r === 'Alpha requests access to #support' && m7.w === 'Alpha asks to be woken by #ops' && !m7.id, 'r6663 (7): the card\'s main line names the asker by its name (the reach card and the wake card); the conversation\'s long id is nowhere', m7);
+  ok(!(await main7(anchored(SCRIPT, "      const h1 = el('h1'); revealInto(h1,", "      const h1 = el('p', 'who'); revealInto(h1,", 'the asker in the small grey line (the tip)'))).r, 'RED (the tip): the asker in the small grey line');
+  // (8) the words: one word for the asker in Chinese; the whole account worded by the page; the counts without a plural slip; the reach buttons in one row
+  const acct = WAKE({ where: { adapterId: 'slack-x', adapterLabel: 'Slack', convId: null, key: null, title: null }, lines: { text: { key: '{agent} asks to be woken by {where}', params: { agent: 'Alpha', where: 'the whole account Slack' } }, detail: [
+    { key: 'Approve writes: wake {agent} now (a billed turn) on every new message in {where}, at most {cap} wakes a day.', params: { agent: 'Alpha', where: 'the whole account Slack', cap: 40 } },
+    { key: 'Unanswered, it expires in {n} days — the agent can ask again.', params: { n: 7 } },
+    { key: 'It already has {n} notifications of its own and {m} wake asks waiting.', params: { n: 1, m: 0 } }] } });
+  const words8 = async (script) => { const zh = (await page({ hash: '#request/wr-1', lang: 'zh', script, answers: () => readR(acct) })).text(), en = (await page({ hash: '#request/wr-1', script, answers: () => readR(acct) })).text(), R = await page({ hash: '#request/rq-1', script, answers: () => readR(REACH()) }); return { zh, en, buttons: R.buttons().map((b) => b.textContent) }; };
+  const w8 = await words8(SCRIPT);
+  ok(!w8.zh.includes('助手') && w8.zh.includes('agent 可以再次请求') && w8.zh.includes('整个账户 Slack') && !w8.zh.includes('the whole account') && w8.en.includes('Its own notifications already: 1 · wake asks waiting: 0.') && !/1 notifications/.test(w8.en) && JSON.stringify(w8.buttons) === JSON.stringify(['Deny', 'Approve']), 'r6663 (8): one word for the asker on the Chinese card; «the whole account» said by the page in its language; the counts with no plural slip; the reach card\'s two buttons «Deny» · «Approve» in one row', { buttons: w8.buttons, zh: w8.zh.slice(0, 200) });
+  const w8r = await words8(anchored(SCRIPT, "  const wordedR = (l, q) => {", "  const wordedR = (l, q) => l, wordedR0 = (l, q) => {", 'the hub\'s English place and plural (the tip)'));
+  ok(w8r.zh.includes('the whole account') && /1 notifications/.test(w8r.en), 'RED (the tip): «the whole account Slack» inside a Chinese line, «1 notifications»');
+}
+
 console.log('④ the digest and the chips on the real routes (items 9, 10, 11)');
 {
   const UT = require(path.join(REPO, 'src/user-todos.js'));
@@ -1405,7 +1556,7 @@ console.log('⑥ the sign-in return (item 8): back to the card only for a card\'
   const page = LP.loginHtml({ passwordEnabled: true, nonce: 'n', lang: 'en' });
   const homeSrc = (page.match(/const HOME = [^\n]+\n\s*const home = [^\n]+/) || [''])[0];
   const homeOf = (hash) => new Function('location', `${homeSrc}\nreturn home();`)({ hash });
-  const rows = [['#foryou/ut-1', '/card.html#foryou/ut-1'], ['', '/'], ['#outbox/p-1', '/card.html#outbox/p-1'], ['#request/rq-1', '/'], ['#foryou/a/../../x', '/'], ['#//evil.example', '/'], ['#foryou/ut-1#x', '/'], ['#foryou/' + 'b'.repeat(81), '/']];
+  const rows = [['#foryou/ut-1', '/card.html#foryou/ut-1'], ['', '/'], ['#outbox/p-1', '/card.html#outbox/p-1'], ['#request/rq-1', '/card.html#request/rq-1'], ['#vault/x', '/'], ['#foryou/a/../../x', '/'], ['#//evil.example', '/'], ['#foryou/ut-1#x', '/'], ['#foryou/' + 'b'.repeat(81), '/']];
   const bad = rows.filter(([h, want]) => homeOf(h) !== want);
   ok(!!homeSrc && !bad.length, `the rendered sign-in page's return: /card.html + the fragment ONLY for a card's, else / (${rows.length} rows) — never a URL from the address`, bad);
   ok((page.match(/location\.href = home\(\)/g) || []).length === 1 && !/location\.href = '\/'/.test(page), 'the password road goes home() (the SSO exchange too, when single sign-on is on)');   // stale-pins: kept (a deliberate absence check: the release's «go to /» is gone from both roads)

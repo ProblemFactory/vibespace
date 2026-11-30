@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-zua7HhkZmo7kQIpTXTO7JJ10oXPgSZfcgkclDqzi4uU='; style-src 'sha256-pKK+5KLFSV4Kylj5q0JNmP5SPBcDOcZXOjf5G9L//J8='; connect-src 'self'; img-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-0AL72IMUAZaX14Dx4k+yhZqh5kobZV5zbMXY5ygI8c4='; style-src 'sha256-pKK+5KLFSV4Kylj5q0JNmP5SPBcDOcZXOjf5G9L//J8='; connect-src 'self'; img-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer">
 <link rel="icon" href="data:,"><title>VibeSpace</title>
 <style>:root{--err:#f87171;color-scheme:dark;--bg:#0f1115;--card:#161a21;--ink:#e2e5ea;--muted:#8a93a3;--line:#262c37;--plain:#3b4252;--accent:#2dd4bf;--on-accent:#042f2a;font:16px/1.45 -apple-system,'Segoe UI',Roboto,system-ui,sans-serif}
@@ -135,6 +135,33 @@ input.secret{box-sizing:border-box;width:100%;font:inherit;padding:8px;border-ra
     "sending not available": { en: "sending not available", zh: "不能发送", ja: "送信不可" },
     "not supported": { en: "not supported", zh: "不支持", ja: "非対応" },
     "lost at restart": { en: "lost at restart", zh: "重启时丢失", ja: "再起動時に失われました" },
+    "{agent} requests access to {title}": { en: "{agent} requests access to {title}", zh: "{agent} 请求访问 {title}", ja: "{agent} が {title} へのアクセスを求めています" },
+    "Reason: {reason}": { en: "Reason: {reason}", zh: "理由：{reason}", ja: "理由: {reason}" },
+    "{agent} asks to be woken by {where}": { en: "{agent} asks to be woken by {where}", zh: "{agent} 请求在 {where} 有新消息时被唤醒", ja: "{agent} が {where} の新着で起こされることを求めています" },
+    "Approve writes: wake {agent} now (a billed turn) on messages with: {words} — in {where}, at most {cap} wakes a day.": { en: "Approve writes: wake {agent} now (a billed turn) on messages with: {words} — in {where}, at most {cap} wakes a day.", zh: "批准后写入：在 {where} 中出现包含 {words} 的消息时立刻唤醒 {agent}（计费的一回合），每天最多 {cap} 次。", ja: "承認すると書き込まれます：{where} で {words} を含むメッセージが来たら {agent} を今すぐ起こす（課金されるターン）、1 日最大 {cap} 回。" },
+    "Approve writes: wake {agent} now (a billed turn) on every new message in {where}, at most {cap} wakes a day.": { en: "Approve writes: wake {agent} now (a billed turn) on every new message in {where}, at most {cap} wakes a day.", zh: "批准后写入：{where} 中每条新消息都立刻唤醒 {agent}（计费的一回合），每天最多 {cap} 次。", ja: "承認すると書き込まれます：{where} の新着メッセージごとに {agent} を今すぐ起こす（課金されるターン）、1 日最大 {cap} 回。" },
+    "As a digest: one billed turn every {n} minutes at most.": { en: "As a digest: one billed turn every {n} minutes at most.", zh: "按摘要送达：每 {n} 分钟最多一次计费回合。", ja: "ダイジェストとして：{n} 分ごとに課金ターンは最大 1 回です。" },
+    "Deny changes nothing. Without it, the agent can still ask for the news on its next turn (free).": { en: "Deny changes nothing. Without it, the agent can still ask for the news on its next turn (free).", zh: "拒绝不会改变任何东西。即使不批准，agent 仍然可以在下一回合得知消息（免费）。", ja: "拒否しても何も変わりません。承認しなくても、エージェントは次のターンで知らせを受け取れます（無料）。" },
+    "Unanswered, it expires in {n} days — the agent can ask again.": { en: "Unanswered, it expires in {n} days — the agent can ask again.", zh: "无人回答时，{n} 天后过期——agent 可以再次请求。", ja: "回答がなければ {n} 日後に失効します — エージェントは再度依頼できます。" },
+    "It already has {n} notifications of its own and {m} wake asks waiting.": { en: "It already has {n} notifications of its own and {m} wake asks waiting.", zh: "它已经自己设置了 {n} 条通知，另有 {m} 个唤醒请求在等待。", ja: "すでに自分で {n} 件の通知を設定し、{m} 件の起こす要求が待っています。" },
+    "Approved — the agent is woken by it from now on": { en: "Approved — the agent is woken by it from now on", zh: "已批准——从现在起它会唤醒这个 agent", ja: "承認しました——今後これでエージェントが起こされます" },
+    "Denied — nothing changed": { en: "Denied — nothing changed", zh: "已拒绝——没有任何改动", ja: "拒否しました——何も変わっていません" },
+    "Approve": { en: "Approve", zh: "批准", ja: "承認" },
+    "Deny": { en: "Deny", zh: "拒绝", ja: "拒否" },
+    "Approved": { en: "Approved", zh: "已批准", ja: "承認しました" },
+    "{who} asks: {why}": { en: "{who} asks: {why}", zh: "{who} 请求：{why}", ja: "{who} の要求: {why}" },
+    r_bound: { en: 'The grant binds this one conversation: {key}.', zh: '授权只绑定这一个会话：{key}。', ja: '許可はこの 1 つの会話だけに結び付きます: {key}。' },
+    r_grants: { en: 'Approving grants that ONE session visibility on that ONE conversation; group defaults are untouched. It starts no turn.', zh: '批准只让这一个会话看到这一个会话；群组默认设置不变。不会启动任何回合。', ja: '承認すると、その 1 つのセッションにその 1 つの会話が見えるようになります。グループの既定は変わりません。ターンは始まりません。' },
+    r_heldDoor: { en: 'A held digest — its Deliver starts a billed turn: decide it in VibeSpace.', zh: '一份暂存的摘要 — 投递它会启动一次计费回合：请在 VibeSpace 中决定。', ja: '保留中のダイジェスト — 配信すると課金ターンが始まります: VibeSpace で決めてください。' },
+    r_manyDoor: { en: 'More than one request waits on this item — decide them in VibeSpace.', zh: '这一项上有不止一个请求在等待 — 请在 VibeSpace 中逐个决定。', ja: 'この項目には複数のリクエストが待っています — VibeSpace で決めてください。' },
+    r_wordsDoor: { en: 'This request is decided in VibeSpace.', zh: '这个请求要在 VibeSpace 中决定。', ja: 'このリクエストは VibeSpace で決めます。' },
+    r_withdrawn: { en: 'The agent took its ask back.', zh: 'agent 撤回了这个请求。', ja: 'エージェントがリクエストを取り下げました。' },
+    r_noLonger: { en: 'This request can no longer be decided.', zh: '这个请求已无法再决定。', ja: 'このリクエストはもう決められません。' },
+    r_alreadyApproved: { en: 'It had already been approved — nothing more was done here.', zh: '它已经被批准了——这里没有再做任何事。', ja: 'すでに承認されていました — ここでは何もしていません。' },
+    r_alreadyDenied: { en: 'It had already been denied — nothing more was done here.', zh: '它已经被拒绝了——这里没有再做任何事。', ja: 'すでに拒否されていました — ここでは何もしていません。' },
+    r_alreadyEnded: { en: 'It had already ended — nothing more was done here.', zh: '它已经结束了——这里没有再做任何事。', ja: 'すでに終わっていました — ここでは何もしていません。' },
+    r_wholeAccount: { en: 'the whole account {account}', zh: '整个账户 {account}', ja: 'アカウント全体 {account}' },
+    r_counts: { en: 'Its own notifications already: {n} · wake asks waiting: {m}.', zh: '它自己的通知已有 {n} 条 · 等待中的唤醒请求 {m} 个。', ja: '自分の通知: {n} 件 · 待っている起こす要求: {m} 件。' },
     readUnread: { en: 'The tray cannot be read right now — try again in a moment.', zh: '现在读不到待办列表 — 请稍后再试。', ja: '今はトレイを読めません — 少ししてからもう一度お試しください。' },
     reply_in_flight: { en: 'A reply to this is still being sent — read it again in a moment.', zh: '对这一项的回复仍在发送中 — 稍后再读一遍。', ja: 'この項目への返信はまだ送信中です — 少ししてからもう一度読んでください。' },
     readAgain: { en: 'Read it again', zh: '再读一遍', ja: 'もう一度読む' },
@@ -296,7 +323,7 @@ input.secret{box-sizing:border-box;width:100%;font:inherit;padding:8px;border-ra
     return t.replace(/\{(\w+)\}/g, (mm, n) => { const v = l.params && l.params[n]; return v == null ? mm : typeof v === 'object' ? vw(v) : String(v); }); };
   const ARM_MS = 700;
   const armVerdict = ({ armedAt = 0, now = Date.now(), trusted = true } = {}) => { const wait = Math.max(0, (Number(armedAt) || 0) - (Number(now) || 0)); return trusted ? { armed: wait === 0, waitMs: wait } : { armed: true, waitMs: 0 }; };
-  const CARD_RE = /^#(foryou|outbox)\/([A-Za-z0-9_-]{1,80})$/;
+  const CARD_RE = /^#(foryou|outbox|request)\/([A-Za-z0-9_-]{1,80})$/;
   const root = document.getElementById('c');
   document.documentElement.lang = LANG === 'zh' ? 'zh-CN' : LANG;
   document.title = w('title');
@@ -319,7 +346,7 @@ input.secret{box-sizing:border-box;width:100%;font:inherit;padding:8px;border-ra
   };
   const m = CARD_RE.exec(location.hash);
   if (!m) { draw(el('p', 'note', w('notCard')), door()); return; }
-  const kind = m[1], id = m[2], base = (kind === 'outbox' ? '/api/channels/outbox/' : '/api/user-todos/') + encodeURIComponent(id);
+  const kind = m[1], id = m[2], base = (kind === 'outbox' ? '/api/channels/outbox/' : kind === 'request' ? '/api/channels/reach-requests/' : '/api/user-todos/') + encodeURIComponent(id);
   let cur = null, busy = false, typed = '', undoable = false, lastSent = null;
   // r6453 (2) → r6468: THE FOR-YOU REPLY IN THIS TAB's STORAGE IS THE TEXT's MIRROR, ONE WRITER — text there ⇒ stored, none ⇒ removed; called at
   // every input of the box and at the end of every draw, NOTHING ELSE sets or removes it; For-you only, the kind in the name (a vault card never
@@ -349,6 +376,7 @@ input.secret{box-sizing:border-box;width:100%;font:inherit;padding:8px;border-ra
   // with its route line in test-one-card); only those are followed by «not sent» and a live button: every other answer is THE HOLD
   const STOOD = {
     foryou: ['agent_forbidden', 'todos-unread', 'not_found', 'changed_since_shown', 'reply_in_flight', 'bad_image', 'empty', 'too_long', 'no_live_session', 'not_chat', 'send_failed', 'resume_failed', 'decision_row', 'decision_final', 'too_large', 'input_rejected'],
+    request: ['human_only', 'cross_site', 'bad-request', 'host-not-served', 'unavailable', 'not-found', 'bad-state', 'expired', 'bad-grant'],   // U2: the decide route's
     outbox: ['not-found', 'bad-state', 'page-outdated', 'changed-since-shown', 'bad-proposal', 'wake-count-mismatch', 'rate-floor', 'mentions-changed', 'send-not-available', 'placement-not-offered', 'attachments-not-sendable', 'bad-request', 'host-not-served', 'unavailable'],
   };
   const stood = (r) => !r.net && (STOOD[m[1]] || []).includes(r.d.code);
@@ -390,6 +418,7 @@ input.secret{box-sizing:border-box;width:100%;font:inherit;padding:8px;border-ra
     if (cur.page === 'vault' || vlast) return renderVault(note, extra, hold);   // B-3dc8 U3 — the vault block below
     const it = cur.item || {};
     const notice = it.kind === 'notice', ask = cur.page === 'ask', closed = it.status !== 'open';
+    if (cur.page === 'request') return loadR(null, it.id);   // r6663 THE LAW: the item's own card, NAMED by the hub's read (src/foryou-actions.js page: 'request') — never a shared mark
     if (closed && ask) {   // r6531 A: the page looks whether the item is CLOSED before it draws a door or a form
       // r6440 THE MUST: «mine» is judged HERE, in the one closed draw every road reaches — the answer given is the text this page sent, or the
       // text it still holds (r6468: a cut press's hold, then a tab the phone discarded); that text is cleared, and the draw's mirror takes the copy
@@ -738,8 +767,71 @@ input.secret{box-sizing:border-box;width:100%;font:inherit;padding:8px;border-ra
     if (r.net || r.status >= 500 || !stood(r)) return recheckO(r, true);   // r6481: a fate the page cannot know holds
     renderO(named(r));
   }
+  // ── U2: THE REACH AND WAKE REQUEST CARDS (r6400 item 18, r6483): ONE read — by the request's id, or by the For-you item it filed — of
+  // the facts fixed for that id by the record's own law; Approve / Deny over the app's own route and body ({}): the person's own press ──
+  let curR = null, rid = id, fromItem = false, elsewhereR = false;   // r6663 (6): the press met a request decided elsewhere
+  const rbase = () => '/api/channels/reach-requests/' + encodeURIComponent(rid);
+  // r6663 (5): the lines a CLOSED wake card no longer draws; (8) the place of an account-wide ask worded by the page, the counts in a line of its own
+  const R_OPEN_ONLY = ['Deny changes nothing. Without it, the agent can still ask for the news on its next turn (free).', 'Unanswered, it expires in {n} days — the agent can ask again.', 'It already has {n} notifications of its own and {m} wake asks waiting.'];
+  const wordedR = (l, q) => { const wh = q.where || {}; if (!l || typeof l !== 'object') return l; if (l.key === 'It already has {n} notifications of its own and {m} wake asks waiting.') return { key: 'r_counts', params: l.params || {} }; return l.params && 'where' in l.params && !wh.key ? { ...l, params: { ...l.params, where: w('r_wholeAccount', { account: wh.adapterLabel || wh.adapterId || '' }) } } : l; };
+  const lineOf = (l) => (l && typeof l.key === 'string' && W[l.key] ? w(l.key, l.params || {}) : null);   // a hub key the page's table words; null: not this page's
+  async function loadR(note, viaItem) {
+    if (viaItem) { rid = viaItem; fromItem = true; }
+    const r = await api(rbase());
+    const noteR = note ? [el('p', 'note', note)] : [];
+    if (r.status === 401) return draw(...noteR, el('p', 'note', w('signedOutBare')), signInLink());
+    if (r.status === 404) return fromItem && cur ? draw(...headOf(cur.item || {}), el('p', 'note', w('doorWhy')), door()) : draw(...noteR, el('p', 'note', w('gone')), door());
+    if (!r.ok) return draw(...noteR, el('p', 'note', r.net ? w('readOffline') : named(r)), btn(w('retry'), () => loadR(note)));
+    curR = r.d.request || {}; if (curR.id) rid = curR.id;
+    renderR(note);
+  }
+  function renderR(note, extra, hold = false) {
+    const q = curR || {}, parts = [], open = q.status === 'open';
+    if (!open && q.status) {   // r6532: a closed request says ITS END first, in the page's language, before any fact or door
+      const end = q.status === 'approved' ? (q.kind === 'watch' ? w('Approved — the agent is woken by it from now on') : w('Approved')) : q.status === 'denied' ? w('Denied — nothing changed') : q.status === 'expired' ? w('expired') : q.status === 'withdrawn' ? w('r_withdrawn') : w('r_noLonger');
+      parts.push(el('p', 'note end', end));   // r6663 (4): the end is the card's loudest line, as on the draft card and the plain ask
+      const why = elsewhereR ? w(q.status === 'approved' ? 'r_alreadyApproved' : q.status === 'denied' ? 'r_alreadyDenied' : 'r_alreadyEnded') : note; elsewhereR = false;   // r6663 (6)
+      if (why && why !== end) parts.push(el('p', 'note', why));
+    }
+    if (q.kind === 'held' || q.kind === 'many') { parts.push(el('p', 'note', w(q.kind === 'held' ? 'r_heldDoor' : 'r_manyDoor')), door()); return draw(...parts); }   // r6483 (6)
+    if (q.kind === 'reach') {   // the RECORD's facts (fixed per id); the title is a label, the bound id said beside it
+      const p = q.principal || {}, wh = q.where || {};
+      const h1 = el('h1'); revealInto(h1, w('{agent} requests access to {title}', { agent: p.name || p.id || '', title: wh.title || wh.convId || '' }));   // r6663 (7): the asker BY NAME, the main line — no id a person cannot read
+      parts.push(h1, marked('who', (wh.adapterLabel || wh.adapterId || '') + ' · ' + (wh.title || wh.convId || '')));
+      if (q.why) parts.push(el('p', 'detail', w('Reason: {reason}', { reason: q.why })));
+      if (open) parts.push(el('p', 'note', w('r_bound', { key: wh.key || '' })), el('p', 'note', w('r_grants')));   // r6663 (5): a closed card draws no line that no longer applies
+    } else if (q.kind === 'watch') {   // the item's own lines (one item per request: the app's card draws exactly these) — the billed turn said before the press
+      const L = q.lines || {}, ls = [L.text, ...(Array.isArray(L.detail) ? L.detail : [])].filter(Boolean).filter((l) => open || !R_OPEN_ONLY.includes(l.key)), said = ls.map((l) => lineOf(wordedR(l, q)));   // r6663 (5)(8)
+      if (!ls.length || said.some((x) => x === null)) { parts.push(el('p', 'note', w('r_wordsDoor')), door()); return draw(...parts); }   // a key the table lacks: the door (item 6)
+      const h1w = el('h1'); revealInto(h1w, said[0]); parts.push(h1w, ...said.slice(1).map((x) => el('p', 'detail', x)));   // r6663 (7): who asks, the main line
+    } else { parts.push(el('p', 'note', w('r_wordsDoor')), door()); return draw(...parts); }
+    if (!open) { parts.push(door()); return draw(...parts); }   // its end stands first (above); the facts under it
+    if (hold || extra) { const rrow = el('div', 'row act'); if (note) rrow.append(el('p', 'note', note)); rrow.append(hold ? btn(w('readAgain'), () => loadR(), 'main') : extra); parts.push(rrow); return draw(...parts); }   // r6635 S8: the hold's «Read it again», or the sign-in alone, ONE sticky row with its sentence
+    const row = el('div', 'row act');   // r6635 S8 / r6581: the action row in view
+    row.append(btn(w('Deny'), (ev) => pressR('deny', ev)), btn(w('Approve'), (ev) => pressR('approve', ev), 'main'));
+    if (note) row.append(el('p', 'note', note));
+    parts.push(row);
+    draw(...parts);
+  }
+  async function pressR(v, ev) {
+    if (busy || !curR) return;
+    if (!armed(ev)) return say(w('arming'), 'note armnote');
+    busy = true;
+    const r = await api('/api/channels/reach-requests/' + encodeURIComponent(curR.id) + '/' + v, {});   // the app's own route and body
+    busy = false;
+    if (r.ok) return loadR(v === 'approve' ? (curR.kind === 'watch' ? w('Approved — the agent is woken by it from now on') : w('Approved')) : w('Denied — nothing changed'));
+    if (r.status === 401) return renderR(w('signedOutBare'), signInLink());
+    if (r.d.code === 'bad-state') { elsewhereR = true; return loadR(null); }   // r6663 (6): decided elsewhere — the page's own words for the end the read finds
+    if (stood(r) && r.status < 500) return loadR(named(r));   // a refusal the hub named before any effect: read again, as it stands
+    return recheckR(r);   // a fate the page cannot know: the hold
+  }
+  async function recheckR(r0) {
+    const r = await api(rbase());
+    if (r.ok) { curR = r.d.request || {}; if (curR.status !== 'open') return renderR(); }
+    return renderR(r0.net ? w('offlineStatus') : w('serverStatus', { why: W[r0.d.code] ? w(r0.d.code) : r0.d.error || r0.d.code || r0.status }), null, true);
+  }
   draw(el('p', 'note', w('loading')));
-  if (kind === 'outbox') loadO(null, keptO && keptO.edit ? keptO.edit : null); else load();
+  if (kind === 'outbox') loadO(null, keptO && keptO.edit ? keptO.edit : null); else if (kind === 'request') loadR(); else load();
 })();
 </script>
 </body></html>

@@ -192,10 +192,36 @@ console.log('④ W1: the agent\'s own watch');
   const all = typeof userTodos.all === 'function' ? userTodos.all() : null;
   const todo = item || (Array.isArray(all) ? all.find((i) => i.action && i.action.type === 'channel-watch-request') : null) || (eng.store.index.table('watchRequests') || []).map((r) => r.todoId && userTodos.get(r.todoId)).find(Boolean);
   ok(todo && todo.action && todo.action.type === 'channel-watch-request' && todo.action.id === wk.request.id && /at most 5 wakes a day/.test(todo.detail) && /outage/.test(todo.detail), 'ONE For-you item carries the action and says exactly what Approve writes (the words, the cap)', todo && todo.detail);
+  // B-3dc8 U2 (r6400 item 18, r6483): THE ONE READ over the real engine and the real route — by the request's id AND by the For-you item
+  // it filed; every agent credential and another site refused before anything is read; a second decide after an ok one refused by name
+  const rv = eng.requestView(wk.request.id), rvItem = eng.requestView(todo.id);
+  ok(rv && rv.kind === 'watch' && rv.status === 'open' && rv.why === 'on call' && rv.principal && rv.lines && rv.lines.text && rv.lines.text.key === '{agent} asks to be woken by {where}' && rv.lines.detail.some((l) => /at most \{cap\} wakes a day/.test(l.key) && l.params && l.params.cap === 5) && rvItem && rvItem.id === wk.request.id,
+    'U2: the request read answers the wake request\'s own record and its item\'s word keys — by the request\'s id and by the For-you item\'s', rv);
+  const CR = require(path.join(REPO, 'src/routes/channels.js'));
+  CR.setup({ getEngine: () => eng, authEnabled: () => true });
+  const routeOf = (method, url) => CR.router.stack.find((l) => l.route && l.route.path === url && l.route.methods[method]);
+  const call = (method, url, params, headers = {}) => new Promise((resolve) => {
+    const req = { method: method.toUpperCase(), url, params, query: {}, body: {}, headers };
+    const res = { statusCode: 200, status(c) { this.statusCode = c; return this; }, json(b) { resolve({ status: this.statusCode, body: b }); return this; }, setHeader() {} };
+    Promise.resolve(routeOf(method, url).route.stack[0].handle(req, res, () => resolve({ status: 0 }))).catch((e) => resolve({ status: 500, body: { error: String(e && e.message) } }));
+  });
+  const PAGE = { 'sec-fetch-site': 'same-origin' };
+  const order = CR.router.stack.filter((l) => l.route).map((l) => l.route.path);
+  ok(order.indexOf('/api/channels/reach-requests/:id') >= 0 && order.indexOf('/api/channels/reach-requests/:id') < order.indexOf('/api/channels/:adapterId/:convId'), 'U2: the request read is mounted BEFORE /api/channels/:adapterId/:convId (which would take reach-requests/<id> as a conversation: a real hub answered «gone»)', order.slice(0, 10));
+  const readOk = await call('get', '/api/channels/reach-requests/:id', { id: todo.id }, PAGE);
+  const bearers = [];
+  for (const tok of ['vsst_' + 'a'.repeat(32), 'jbt_' + 'b'.repeat(32), 'vsak_' + 'C'.repeat(43)]) bearers.push(await call('get', '/api/channels/reach-requests/:id', { id: wk.request.id }, { ...PAGE, authorization: 'Bearer ' + tok }));
+  const bare = await call('get', '/api/channels/reach-requests/:id', { id: wk.request.id }, {});
+  const proto = await call('get', '/api/channels/reach-requests/:id', { id: '__proto__' }, PAGE), none = await call('get', '/api/channels/reach-requests/:id', { id: 'wr-none-1' }, PAGE);
+  ok(readOk.status === 200 && readOk.body.request.id === wk.request.id && bearers.every((r) => r.status === 403 && r.body.code === 'human_only' && !r.body.request) && bare.status === 403 && bare.body.code === 'cross_site' && proto.status === 404 && none.status === 404,
+    'U2: GET /api/channels/reach-requests/:id answers the person\'s page by the item\'s id; an agent\'s vsst_, a job\'s jbt_ and an automation key are refused human_only and another site cross_site BEFORE anything is read; __proto__ and an unknown id 404', { readOk: readOk.status, bearers: bearers.map((r) => r.status + ':' + r.body.code), bare: bare.body.code, proto: proto.status, none: none.status });
+  const decide = (id, v) => call('post', '/api/channels/reach-requests/:id/:verdict', { id, verdict: v }, PAGE);
   const ap = await eng.decideRequest(wk.request.id, true, 'user');
   ok(ap.ok && row() && row().delivery === 'wake' && row().origin === 'agent' && row().dailyWakeCap === 5 && row().mode === 'filtered', 'the owner\'s Approve (the access request\'s decide route) writes EXACTLY the frozen row', JSON.stringify({ ap: ap.ok, row: row() }));
   const ap2 = await eng.decideRequest(wk.request.id, true, 'user');
   ok(ap2.code === 'bad-state' && userTodos.get(todo.id).status !== 'open', 'decided once; the For-you item is resolved');
+  const secondDecide = await decide(wk.request.id, 'approve');
+  ok(secondDecide.status === 409 && secondDecide.body.code === 'bad-state' && eng.requestView(wk.request.id).status === 'approved', 'U2: a second decide after an ok one is refused at the route by its name (409 bad-state); the read says approved', secondDecide);
 }
 
 console.log('④b THE ITEM AND THE REQUEST ARE ONE STATE (lane wake-approve-card): a wake request\'s item closed by ✓ / ✕ settles it');

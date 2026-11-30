@@ -976,6 +976,19 @@ router.get('/api/channels/outbox/:id', (req, res) => {
     res.json({ proposal: p, shown: require('../channel-policy.js').shownDigest(p) });   // r6502: the page marks hidden characters itself, as the app's card does
   } catch (e) { fail(res, e); }
 });
+/** B-3dc8 U2 (r6400 item 18): THE ONE READ of one reach (`rq-`) or wake (`wr-`) request — by its id, or by the For-you item it filed
+ *  (a reach request's item names no request id) — for the one-card page; refused by the decide route's own person verdict BEFORE
+ *  anything is read; mounted HERE, before /api/channels/:adapterId/:convId (which would take reach-requests/<id> as a conversation) (every bearer, a body or query token: human_only; another site: cross_site); 404 for none. */
+router.get('/api/channels/reach-requests/:id', (req, res) => {
+  try {
+    const asker = personVerdict(req);   // the decide route's own verdict (its two lines stay that route's, once — test-wake-approve-card ④)
+    if (!asker.ok) return bad(res, 403, DECIDE_REFUSED[asker.code] || DECIDE_REFUSED.cross_site, { code: asker.code });
+    forHost(req);
+    const v = engine().requestView(String(req.params.id));
+    if (!v) return bad(res, 404, 'No such request', { code: 'not-found' });
+    res.json({ request: v });
+  } catch (e) { fail(res, e); }
+});
 /** OPEN — ONE conversation's FULL view (2026-09-26: the digest rows are slim;
  *  the window's bar, the editors and the reach dialog read this) + its
  *  adapter row. Never a full digest per request. */

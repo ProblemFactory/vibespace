@@ -38,7 +38,7 @@ function isPagePlainAsk(item) {
 }
 // B-3dc8 U3 (主开发 r6400 items 19–23, lane bl-vault): THE VAULT's CARDS the page draws — their rule lives with the types' owner
 // (src/foryou-actions.js vaultCardOf: the paste request of a value — the one vault page row; its answers Save / Refuse)
-const { vaultCardOf, endOf } = require('./foryou-actions.js');
+const { vaultCardOf, pageCardOf, endOf } = require('./foryou-actions.js');
 const { cardLinesOf } = require('./vault-paste.js');   // r6520 / r6531 B: the lines a card draws — never «… below» where nothing is below
 /** What the one-card page's read answers beside the item: its digest, its chips (a plain ask's only), its kind, and (a vault card)
  *  the ids its press sends, the answers it offers and (`vaultState`, the owner's read) whether the vault is locked — a state, never a
@@ -50,7 +50,7 @@ function askPageView(item, { vaultState = null } = {}) {
   const end = closed ? (e && e.by && !e.unknown ? String(e.by) : String((item && item.resolvedBy) || '')) : null;
   let locked = null; if (live && typeof vaultState === 'function') { try { locked = vaultState() === 'locked'; } catch { locked = null; } }
   return {
-    shown: askShownDigest(item), chips: plain ? askOptions(item, item && item.detail) : [], page: plain ? 'ask' : card ? 'vault' : 'door',
+    shown: askShownDigest(item), chips: plain ? askOptions(item, item && item.detail) : [], page: plain ? 'ask' : card ? 'vault' : pageCardOf(a.type) === 'request' ? 'request' : 'door',   // r6663: the item's card NAMED by its own row
     ...(card ? { vault: { id: String(a.requestId || ''), ...card, ...(locked === null ? {} : { locked }) } } : {}),
     ...(plain ? {} : { lines: cardLinesOf(item, { answerable: live, end }) }),
     ...(closed ? { end } : {}),

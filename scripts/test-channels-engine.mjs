@@ -1758,6 +1758,41 @@ const esrc2 = engineSource(REPO);
       `r6481: the REAL compose route — when it stores an awaiting draft, its answer carries the card the same way (compose answered ${withBase.compose.status}${withBase.compose.awaiting ? ', awaiting' : ', no awaiting draft from this fake account'})`, withBase.compose);
     ok(throwing.reply.status === 200 && !!throwing.reply.id && !throwing.reply.card && throwing.stored >= 1, 'r6481 (g): a publicBase that THROWS costs only the card — the draft is stored and answered ok (the agent never drafts it again)', throwing.reply);
   }
+  // B-3dc8 U2 (r6483): THE REQUEST DOOR ON THE REAL ROUTE — an agent's reach request answers its one-card page in the answer the agent reads,
+  // from the instance's own record under a hostile Host; a throwing publicBase costs only the card
+  async function requestDoorLeg(ARmod, name, pp) {
+    const e = mk(ENG, name);
+    await e.pass(A, { force: true });
+    await e.setAccess(A, { kind: 'account' }, []).catch(() => null);
+    await e.setReach(A, LOUNGE, { principal: AL, level: 'requestable' });
+    const sessions = new Map([['w-A', { agentToken: 'vsst_A', claudeSessionId: 'agent-A', name: 'Alpha', cwd: '/tmp', _toolsIntroSeen: true, _mgrIntroSeen: true }]]);
+    const handlers = {};
+    const app = { get: (p0, h) => { handlers['GET ' + p0] = h; }, post: (p0, h) => { handlers['POST ' + p0] = h; }, put() {}, delete() {}, use() {} };
+    ARmod.setupAgentRoutes({
+      app, activeSessions: sessions,
+      tasks: { groupsForSession: () => [], _persistRescueLine: () => '', backlogNudgeFor: () => '' },
+      sessionStatus: { consumeNotices: () => [], get: () => null, rekey() {} }, SessionStatusManager: { renderNotices: () => '' },
+      userTodos: {}, sessionStatusKey: (x) => 'claude:' + (x.claudeSessionId || 'none'), serverSetting: () => undefined,
+      integrationEnabled: () => true, scheduleCtxSync() {}, remoteCtxBaseFor: () => null, readUserState: () => ({}), getJobs: () => null, deliver: null,
+      getChannels: () => e, getGroups: () => null, getPublishedPages: () => pp,
+    });
+    const r = await new Promise((resolve) => {
+      const req = { headers: { authorization: 'Bearer vsst_A', host: 'evil.example:9', 'x-forwarded-host': 'evil.example' }, body: { conv: `${A}/${LOUNGE}`, why: 'the door leg' }, params: {}, query: {} };
+      const res = { statusCode: 200, status(c) { this.statusCode = c; return this; }, json(o) { resolve({ status: this.statusCode, body: o }); return this; }, setHeader() {} };
+      Promise.resolve(handlers['POST /api/agent/channels/request'](req, res)).catch((err) => resolve({ status: 500, body: { error: String(err && err.message) } }));
+    });
+    e.stop();
+    return { status: r.status, id: r.body && r.body.request && r.body.request.id, card: r.body && r.body.card, all: JSON.stringify(r.body || {}) };
+  }
+  {
+    const AR = require(path.join(REPO, 'src/agent-routes.js'));
+    const withBase = await requestDoorLeg(AR, 'u2-door-base', { publicBase: () => 'https://hub.example' });
+    const noBase = await requestDoorLeg(AR, 'u2-door-none', null);
+    const throwing = await requestDoorLeg(AR, 'u2-door-throws', { publicBase: () => { throw new Error('the address record broke'); } });
+    ok(withBase.status === 200 && /^rq-/.test(withBase.id || '') && JSON.stringify(withBase.card) === JSON.stringify({ url: `https://hub.example/card.html#request/${withBase.id}`, relative: false }) && JSON.stringify(noBase.card) === JSON.stringify({ url: `/card.html#request/${noBase.id}`, relative: true }) && !withBase.all.includes('evil.example'),
+      'U2: the REAL request route answers the request\'s one-card page in the answer the agent reads — the instance\'s own address, or the relative path — and the request\'s Host (evil.example) is nowhere in it', { withBase, noBase });
+    ok(throwing.status === 200 && /^rq-/.test(throwing.id || '') && !throwing.card, 'U2: a publicBase that THROWS costs only the card — the request is filed and answered ok', throwing);
+  }
   {
     const AR = require(path.join(REPO, 'src/agent-routes.js'));
     const g2 = await agentRouteLeg(AR, 'r4-agentroutes');

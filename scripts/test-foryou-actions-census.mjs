@@ -15,7 +15,7 @@
 //   ⑥ bandDoorsOf's types (src/vault-inventory.js) are rows; every row's fields are from their closed sets; a `filed` cli
 //     prints the hub's line, a `wait` cli's note names the card
 //   ⑦ THE RATCHET — scripts/id-branch-census.mjs counts the `foryou` family (the registry is its owner) and the baseline holds it
-//   ⑧ THE ONE-CARD PAGE (row B-3dc8): every `page: true` row has its `type ===` branch in public/card.html and every branch there
+//   ⑧ THE ONE-CARD PAGE (row B-3dc8, r6663): every page row NAMES its card (PAGE_CARDS) with its `cur.page ===` branch in public/card.html, every branch there
 //     is such a row (RED: a marked row with no branch; a branch with no marked row)
 //   RED COPIES: a row removed ⇒ the census names the orphan type (a literal one, a constant one, a client-only one)
 // Run: node scripts/test-foryou-actions-census.mjs
@@ -363,20 +363,26 @@ console.log('⑦ THE RATCHET — the foryou family in the literal-id branch cens
   ok(!!base.foryou && !j.rises.length, `the baseline holds the family (${IB.total(base.foryou)} branch lines) and nothing rose (${IB.total(now)} now) — test-architecture §78 keeps it falling only`, j.rises);
 }
 
-console.log('⑧ THE ONE-CARD PAGE (row B-3dc8, r6400 item 11) — every `page` row has its branch in public/card.html, every branch there is a row');
+console.log('⑧ THE ONE-CARD PAGE (row B-3dc8, r6400 item 11; r6663 THE LAW) — every page row NAMES its card, every card has its branch in public/card.html, every branch there is a card');
 {
   const PAGE = read('public/card.html');
-  const branchesOf = (html) => new Set([...code(html).matchAll(/\btype === '([a-z][a-z0-9-]*)'/g)].map((x) => x[1]));
-  const pageCensus = (rows, html) => {
-    const want = rows.filter((r) => r.page === true).map((r) => r.type), got = branchesOf(html), out = [];
-    for (const t of want) if (!got.has(t)) out.push(`row '${t}' says page: true but public/card.html has no \`type === '${t}'\` branch`);
-    for (const t of got) if (!want.includes(t)) out.push(`public/card.html branches on '${t}' but its row does not say page: true`);
+  const cardBranches = (html) => new Set([...code(html).matchAll(/\bcur\.page === '([a-z][a-z0-9-]*)'/g)].map((x) => x[1]).filter((c) => c !== 'ask'));   // 'ask' = the plain ask (U1), no row
+  const typeBranches = (html) => new Set([...code(html).matchAll(/\btype === '([a-z][a-z0-9-]*)'/g)].map((x) => x[1]));
+  const pageCensus = (rows, html, cards = FA.PAGE_CARDS) => {
+    const out = [], got = cardBranches(html), types = typeBranches(html);
+    for (const r of rows) if (r.page !== undefined && !cards.includes(r.page)) out.push(`row '${r.type}' says page: ${JSON.stringify(r.page)} — name its card (${cards.join(', ')}); a shared mark draws every kind as one card`);
+    for (const c of cards) if (!got.has(c)) out.push(`the card '${c}' has no \`cur.page === '${c}'\` branch in public/card.html`);
+    for (const c of got) if (!cards.includes(c)) out.push(`public/card.html branches on the card '${c}' that no row names`);
+    for (const t of types) { const r = rows.find((x) => x.type === t); if (!r || !cards.includes(r.page)) out.push(`public/card.html branches on the type '${t}' whose row names no card`); }
     return out;
   };
   const now = pageCensus(FA.ROWS, PAGE);
-  ok(!now.length && JSON.stringify(FA.PAGE_TYPES) === JSON.stringify(FA.ROWS.filter((r) => r.page === true).map((r) => r.type)), `the page draws exactly the page rows (${FA.PAGE_TYPES.length} today — U1 draws the plain ask; U3 the vault's paste request — the one vault page row (r6520 8); any other item gets its words and the door)`, now);
-  ok(pageCensus([...FA.ROWS.filter((r) => r.type !== 'channel-watch-request'), { ...FA.ROW_OF['channel-watch-request'], page: true }], PAGE).some((x) => /row 'channel-watch-request' says page: true/.test(x)), 'RED: a row marked page: true with no branch in the page is named');   // B-3dc8 U3 (law 9): the vault\'s paste request is a page row now — a type the page does not draw
-  ok(pageCensus(FA.ROWS, PAGE.replace('<script>', "<script>if (it.action && it.action.type === 'channel-watch-request') {}\n")).some((x) => /branches on 'channel-watch-request'/.test(x)), 'RED: a branch in the page with no page row is named');
+  ok(!now.length && JSON.stringify(FA.PAGE_TYPES) === JSON.stringify(FA.ROWS.filter((r) => FA.PAGE_CARDS.includes(r.page)).map((r) => r.type)) && FA.PAGE_TYPES.every((t) => FA.pageCardOf(t) === FA.ROW_OF[t].page),
+    `the page draws each page row by its NAMED card (${FA.PAGE_TYPES.map((t) => t + ' → ' + FA.pageCardOf(t)).join(', ')}); any other item gets its words and the door`, now);
+  ok(pageCensus([...FA.ROWS.filter((r) => r.type !== 'channel-watch-request'), { ...FA.ROW_OF['channel-watch-request'], page: true }], PAGE).some((x) => /row 'channel-watch-request' says page: true — name its card/.test(x)), 'RED (r6663: the shared mark): a row marked page: true names no card — named');
+  ok(pageCensus(FA.ROWS, PAGE.replace('<script>', "<script>if (cur.page === 'zzz') {}\n")).some((x) => /branches on the card 'zzz'/.test(x)), 'RED: a branch in the page for a card no row names is named');
+  const nopage = FA.ROWS.find((r) => r.page === undefined).type;
+  ok(pageCensus(FA.ROWS, PAGE.replace('<script>', `<script>if (a.type === '${nopage}') {}\n`)).some((x) => x.includes(`the type '${nopage}' whose row names no card`)), 'RED: a type branch in the page for a row with no card is named');
 }
 
 console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);

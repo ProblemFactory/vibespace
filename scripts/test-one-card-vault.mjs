@@ -70,7 +70,7 @@ console.log('① the server\'s view: the paste request of a value is the vault c
   ok(lk('locked').locked === true && lk('unlocked').locked === false && Object.keys(lk('locked')).sort().join() === 'answers,id,locked' && AS.askPageView(it({ type: 'secret-request', requestId: 'sr-3', kind: 'password' }, { status: 'done' }), { vaultState: () => 'locked' }).vault.locked === undefined,
     'r6531 D: the owner\'s read of an OPEN paste card says whether the vault is locked — a state, never a value (a closed card: nothing)', lk('locked'));
   ok(Object.keys(paste.vault).sort().join() === 'answers,id', 'THE USE LAW: the read hands the page the request id and the answers only — no value', Object.keys(paste.vault));
-  ok(JSON.stringify(FA.PAGE_TYPES) === '["secret-request"]' && FA.vaultCardOf(it({ type: 'channel-watch-request', id: 'x' })) === null, 'the one vault page row is the paste request; its rule lives with the types\' owner (vaultCardOf, test-architecture §78)', FA.PAGE_TYPES);
+  ok(JSON.stringify(FA.ROWS.filter((r) => r.page === 'vault').map((r) => r.type)) === '["secret-request"]' && FA.pageCardOf('secret-request') === 'vault' && FA.vaultCardOf(it({ type: 'channel-watch-request', id: 'x' })) === null && FA.vaultCardOf(it({ type: 'open-channel', key: 'x/y' })) === null, 'the one vault page row is the paste request, NAMED (r6663: page: \'vault\'); no other kind is a vault card — the request kinds name their own; its rule lives with the types\' owner (vaultCardOf, test-architecture §78)', FA.PAGE_TYPES);
 }
 
 console.log('② the markup (item 21): the app\'s ONE list of marks, the vault form\'s account field');
@@ -410,8 +410,8 @@ console.log('⑨ 主开发 r6578: the locked card\'s own words, the action row i
   // (2) THE ANSWER LINE AND THE ACTION ROW, in view: one sticky row on every kind of card (the page-wide rule; the real height is the heavy leg's)
   const css = (HTML.match(/<style>([\s\S]*?)<\/style>/) || [])[1] || '';
   const P = await page({ answers: () => lockedRead(pasteItem()) }), a = P.act();
-  ok(/\.act\{position:sticky;bottom:0;[^}]*background:var\(--card\)/.test(css) && /main>\.door\{position:sticky;/.test(css) && !!a && a.children[0].classList.contains('answer') && a.children.slice(1).every((n) => n.tagName === 'BUTTON') && (SCRIPT.match(/el\('div', 'row act'\)/g) || []).length === 6 && /row\.append\(el\('p', 'note', note\)\)/.test(SCRIPT),
-    'r6578 (2): the answer line and the action row are ONE sticky row (the card\'s own ground behind it) — the vault card\'s, the plain ask\'s open and closed rows, and (r6635 S8, the meeting) the outbox card\'s three: its actions, its hold, its sign-in (its answer under its buttons, inside the row: unchanged where it fits); a lone door sticky the same', a && a.children.map((n) => n.className || n.tagName));
+  ok(/\.act\{position:sticky;bottom:0;[^}]*background:var\(--card\)/.test(css) && /main>\.door\{position:sticky;/.test(css) && !!a && a.children[0].classList.contains('answer') && a.children.slice(1).every((n) => n.tagName === 'BUTTON') && (SCRIPT.match(/el\('div', 'row act'\)/g) || []).length === 8 && /row\.append\(el\('p', 'note', note\)\)/.test(SCRIPT),
+    'r6578 (2): the answer line and the action row are ONE sticky row (the card\'s own ground behind it) — the vault card\'s, the plain ask\'s open and closed rows, and (r6635 S8, the meeting) the outbox card\'s three (its actions, its hold, its sign-in) and U2\'s request card\'s two (its actions; its hold or its sign-in) (its answer under its buttons, inside the row: unchanged where it fits); a lone door sticky the same', a && a.children.map((n) => n.className || n.tagName));
 }
 {
   // (4) signed out at THE ONE PRESS on a locked card — the red: the 401 line cut (the unlock's hold, as at e6681db3a)

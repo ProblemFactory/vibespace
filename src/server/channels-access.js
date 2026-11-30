@@ -1031,6 +1031,38 @@ function create(engineCtx) {
   /** `person` (lane wake-approve-card r2): the decide route asked THE person verdict first — the request records
    *  `decidedBy: 'person'` + the time, and its item carries the same mark (`resolvedFact`), the only record that may
    *  say «approved by you · 09:41»; any other caller's decision keeps its plain words. */
+  /** B-3dc8 U2 (r6400 item 18 — the one read the one-card page asks): ONE reach (`rq-`) or wake (`wr-`) request as the owner sees
+   *  it, by its id OR by the For-you item it filed (`todoId`: a reach request's item names no request id). Own entries only. A reach
+   *  request answers ITS record's facts (fixed per id: only the status moves) and the conversation it binds (the title is a label, the
+   *  key is the bound id); a wake request also answers its item's own word keys (the item is one per request — the app's card draws
+   *  exactly those lines). `{kind:'many'}` = an item two open reach requests share (the item merges by conversation); `{kind:'held'}` =
+   *  a held digest (its Deliver starts a billed turn: not this page's); null = none. */
+  function requestView(id) {
+    const key = String(id == null ? '' : id);
+    if (!key) return null;
+    const principal = (p) => (p ? { kind: p.kind || null, id: p.id || null, name: p.name || null } : null);
+    const whereOf = (adapterId, convId) => {
+      const { en, rec } = convId ? convFor(adapterId, convId) : { en: null, rec: adapterRecords().adapters.find((r) => r.id === adapterId) || null };
+      return { adapterId, adapterLabel: (rec && (rec.label || rec.id)) || adapterId, convId: convId || null, key: convId ? `${adapterId}/${convId}` : null, title: convId ? String((rec && en && humanNameOf(rec, en)) || convId) : null };
+    };
+    const live = store.index.live(), reach = [];
+    for (const k in live) { const x = live[k]; for (const r of (x && Array.isArray(x.reachRequests) ? x.reachRequests : [])) if (r && (r.id === key || r.todoId === key)) reach.push({ r, x }); }
+    const direct = reach.find(({ r }) => r.id === key);
+    const viaItem = reach.filter(({ r }) => r.todoId === key);
+    if (!direct && viaItem.filter(({ r }) => r.status === 'open').length > 1) return { kind: 'many', todoId: key };
+    const hit = direct || viaItem.find(({ r }) => r.status === 'open') || viaItem[viaItem.length - 1];
+    if (hit) {
+      const { r, x } = hit;
+      return { kind: 'reach', id: r.id, status: r.status, principal: principal(r.principal), why: r.why || '', at: r.at || null, decidedAt: r.decidedAt || null, decidedBy: r.decidedBy || null, todoId: r.todoId || null, where: whereOf(x.adapterId, x.id) };
+    }
+    const w = (store.index.table('watchRequests') || []).find((q) => q && (q.id === key || q.todoId === key));
+    if (!w) return null;
+    if (w.kind === 'held') return { kind: 'held', id: w.id };
+    const convId = w.scope && w.scope.kind === 'conversation' && typeof w.scope.id === 'string' ? w.scope.id.slice(String(w.adapterId).length + 1) : null;
+    const it = w.todoId && userTodos && typeof userTodos.get === 'function' ? userTodos.get(w.todoId) : null;   // a held tray answers by its own name through the route
+    const lines = it && it.i18n && it.i18n.text ? { text: it.i18n.text, detail: Array.isArray(it.i18n.detail) ? it.i18n.detail : [] } : null;
+    return { kind: 'watch', id: w.id, status: w.status, principal: principal(w.principal), why: w.why || '', at: w.at || null, expiresAt: askEndOf(w), decidedAt: w.decidedAt || null, decidedBy: w.decidedBy || null, todoId: w.todoId || null, where: whereOf(w.adapterId, convId), watch: w.watch ? { ...w.watch } : null, lines };
+  }
   async function decideRequest(requestId, approve, by = 'user', { person = false } = {}) {
     // B-f32b: the scan reads the live rows; only the row holding the request is copied
     const live = store.index.live();
@@ -3733,7 +3765,7 @@ function create(engineCtx) {
     policyFor, policyRequiresReview, authorityCapsFor, healP2, rotationsOf, filterFor, assignmentView, pendingOf, clearCarried, elidedTotal,
     statsView, wakeLatencyFor, accountGrainOf, patternsOf, patternById, pkOf, legacyConvAssignment, convGrainOf, convFacts, effectiveFor, fanTargets,
     wakeEffOf, storedWatcherFor, itemIs, scopeKeyOf, watcherRef, accessRowView, watcherView, eligibleAboveView, grainView, reachFor, reachWalkOf, groupsOfSession, inheritedOfSession, liveGroupsOf,
-    convFor, stillSees, effectiveForAccount, accountScopeGrants, searchFor, readAroundFor, setPolicy, setReach, reachView, request, decideRequest,
+    convFor, stillSees, effectiveForAccount, accountScopeGrants, searchFor, readAroundFor, setPolicy, setReach, reachView, request, requestView, decideRequest,
     directoryLists, setAgentDirectory, agentWatch, agentUnwatch, agentWatchesFor, listFor, reachCountFor, signinExpiredFor, readFor, readForAsync, readThreadFor, statusFor, proposalsListFor, setGrain, setAccess, setWatchers,
     removePattern, setAssignment, setScopeAssignment, accessFor, accessForStats, estimateScope, migrateAggregated, migrateGrants, setFilter, estimateFilter,
     previewRule, membersNow, wakeAdmitOf, expireWatchRequests, withdrawWatchRequest, reconcileAsks, completeGrainActs, healGrainRows, grainActsOwedNow, agentWatchCount, wakeHeldAt, grainReadAt, grainReadLive, heldRead, resurfacePointers, openAccessPointers, holdAside,

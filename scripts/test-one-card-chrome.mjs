@@ -34,6 +34,7 @@ const { ok, report } = checker();
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const SIGN_IN = 'one-card-sign-in-4';
 const ID = 'ut-0c0c0c0c0c', PID = 'p-onecard-1', PID2 = 'p-onecard-2';   // r6481: a second draft for the Reject road
+const RQA = 'rq-onecard-a', RQD = 'rq-onecard-d';   // U2: two open reach requests — one to Approve, one to Deny
 
 execSync(`git worktree add --detach ${wt} HEAD`, { cwd: repo, stdio: 'ignore' });
 for (const f of ['src', 'public', 'server.js', 'package.json']) execSync(`rm -rf ${wt}/${f} && cp -r ${repo}/${f} ${wt}/${f}`);
@@ -44,6 +45,12 @@ fs.writeFileSync(path.join(wt, 'data', 'user-todos.json'), JSON.stringify({ item
 // U1b: ONE outbox draft awaiting the person, in the store's own file (no account behind it: the read and the drawing are this leg's)
 fs.mkdirSync(path.join(wt, 'data', 'channels'), { recursive: true });
 fs.writeFileSync(path.join(wt, 'data', 'channels', 'outbox.json'), JSON.stringify({ v: 1, seq: 1, proposals: { [PID]: { id: PID, adapterId: 'agents', convId: 'c-1', key: 'agents/c-1', title: 'Quarterly', state: 'awaiting-approval', text: 'Thanks <b>all</b> — the numbers are in.', at: Date.now(), updatedAt: Date.now(), draftedBy: { kind: 'agent', id: 'agent-1', name: 'Builder' }, sendAs: 'user', policy: { mode: 'review', reasons: ['channel-policy'] }, replyEnvelope: { to: 'dana@x.example', subject: 'Re: Q' } }, [PID2]: { id: PID2, adapterId: 'agents', convId: 'c-1', key: 'agents/c-1', title: 'Quarterly', state: 'awaiting-approval', text: 'A second draft to reject.' + '\nand one more line of it, so the card is taller than the screen'.repeat(70), at: Date.now(), updatedAt: Date.now(), draftedBy: { kind: 'agent', id: 'agent-1', name: 'Builder' }, sendAs: 'user', policy: { mode: 'review', reasons: ['channel-policy'] }, replyEnvelope: { to: 'dana@x.example', subject: 'Re: Q' } } } }));
+// U2 (r6483 (5)): the channels index the hub loads at its first start (written before it, so never «appeared»): ONE conversation row
+// carrying two open reach requests — a reach card draws its RECORD's facts (no item needed)
+{
+  const rq = (id, why) => ({ id, principal: { kind: 'agent', id: 'agent-1', name: 'Builder' }, scope: { kind: 'conversation', id: 'mail-x/c-1' }, why, at: Date.now(), status: 'open', todoId: null, decidedAt: null });
+  fs.writeFileSync(path.join(wt, 'data', 'channels', 'index.json'), JSON.stringify({ v: 1, conversations: { 'mail-x/c-1': { key: 'mail-x/c-1', id: 'c-1', adapterId: 'mail-x', vendorId: 'c-1', title: 'Quarterly', kind: 'group', access: [], watchers: [], lastAt: null, unread: 0, readAt: 0, createdAt: 0, reachRequests: [rq(RQA, 'to answer the customer'), rq(RQD, 'to read the thread')] } }, updatedAt: 0 }));
+}
 const hub = startHub({ root, tree: wt, port: PORT, env: { ...strippedEnv(), ...VNC_ENV, HOME, VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: SIGN_IN } });
 const { child: chrome, target } = await startChrome(CHROME, [...CHROME_QUIET, '--headless=new', `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu', '--no-sandbox', '--disable-dev-shm-usage', '--password-store=basic',
   '--window-size=420,860', '--disable-background-timer-throttling', `--user-data-dir=${PROFILE}`, 'about:blank'], { env: { ...process.env, HOME: chromeHome }, suite: 'test-one-card-chrome' });
@@ -171,6 +178,26 @@ try {
   const rejected = await until(`document.body.innerText.includes('Rejected')`, { timeout: 15000 });
   const rjSeen = reqs.slice(rj0).filter((r) => r.path !== 'data:').map((r) => `${r.method} ${r.path}`);
   ok(rejected === true && JSON.stringify(rjSeen) === JSON.stringify([`POST /api/channels/outbox/${PID2}/reject`, `GET /api/channels/outbox/${PID2}`]), 'REJECT over the real route: ONE reject request, then ONE read — drawn «Rejected»', { rjSeen, text: await bodyText() });
+  // U2 ⑥ (r6483 (5)): THE REQUEST CARD over the real routes — Approve AND Deny pressed by a person, the requests counted
+  console.log('⑥ U2: THE REACH REQUEST CARD — its record\'s facts, Approve and Deny over the real decide route, the requests counted');
+  await cdp('Page.navigate', { url: `${URL_}/card.html#request/${RQA}` });
+  const drawnA = await until(`document.body.innerText.includes('Builder requests access to') && [...document.querySelectorAll('button')].some((b) => b.textContent === 'Approve')`, { timeout: 15000 });
+  ok(drawnA === true, 'the reach card drawn from the request\'s record: who asks, the conversation, Deny / Approve', await bodyText());
+  const ra0 = reqs.length;
+  await armedNow();
+  ok(await press('Approve') === true, 'a person\'s press on «Approve» (r6663 (8): the short label; the card says «this one conversation»)', realClick.lastMiss);
+  await until(`document.body.innerText.includes('Approved') || document.body.innerText.includes('Read it again')`, { timeout: 15000 });
+  await new Promise((r) => setTimeout(r, 600));
+  const raSeen = reqs.slice(ra0).filter((r) => r.path !== 'data:').map((r) => `${r.method} ${r.path}`);
+  ok(raSeen.filter((x) => x === `POST /api/channels/reach-requests/${RQA}/approve`).length === 1 && raSeen.every((x) => x === `POST /api/channels/reach-requests/${RQA}/approve` || x === `GET /api/channels/reach-requests/${RQA}`), 'APPROVE over the real decide route: exactly ONE request, then only this card\'s reads — never a second press of the page\'s own', { raSeen, text: await bodyText() });
+  await cdp('Page.navigate', { url: `${URL_}/card.html#request/${RQD}` });
+  await until(`document.body.innerText.includes('to read the thread')`, { timeout: 15000 });
+  await armedNow();
+  const rd0 = reqs.length;
+  ok(await press('Deny') === true, 'a person\'s press on «Deny»', realClick.lastMiss);
+  const denied = await until(`document.body.innerText.includes('Denied — nothing changed')`, { timeout: 15000 });
+  const rdSeen = reqs.slice(rd0).filter((r) => r.path !== 'data:').map((r) => `${r.method} ${r.path}`);
+  ok(denied === true && JSON.stringify(rdSeen) === JSON.stringify([`POST /api/channels/reach-requests/${RQD}/deny`, `GET /api/channels/reach-requests/${RQD}`]), 'DENY over the real decide route: ONE deny request, then ONE read — drawn «Denied — nothing changed»', { rdSeen, text: await bodyText() });
 } catch (e) {
   ok(false, 'the run threw', String((e && e.stack) || e));
 }

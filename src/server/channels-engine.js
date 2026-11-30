@@ -10388,7 +10388,7 @@ function create(deps = {}) {
     policyFor, authorityCapsFor, healP2, rotationsOf, filterFor, assignmentView, pendingOf, clearCarried, elidedTotal, statsView, wakeLatencyFor,
     accountGrainOf, patternsOf, patternById, pkOf, legacyConvAssignment, convGrainOf, convFacts, effectiveFor, fanTargets, wakeEffOf,
     storedWatcherFor, itemIs, scopeKeyOf, watcherRef, accessRowView, watcherView, eligibleAboveView, grainView, reachFor, reachWalkOf, groupsOfSession, inheritedOfSession, liveGroupsOf, convFor,
-    stillSees, effectiveForAccount, searchFor, readAroundFor, setPolicy, setReach, reachView, request, decideRequest, directoryLists,
+    stillSees, effectiveForAccount, searchFor, readAroundFor, setPolicy, setReach, reachView, request, requestView, decideRequest, directoryLists,
     setAgentDirectory, agentWatch, agentUnwatch, agentWatchesFor, listFor, reachCountFor, signinExpiredFor, readFor, readForAsync, readThreadFor, statusFor, proposalsListFor, setGrain, setAccess, setWatchers, removePattern,
     setAssignment, setScopeAssignment, accessFor, accessForStats, estimateScope, migrateAggregated, migrateGrants, setFilter, estimateFilter,
     previewRule, membersNow, wakeAdmitOf, expireWatchRequests, withdrawWatchRequest, reconcileAsks, completeGrainActs, healGrainRows, grainActsOwedNow, agentWatchCount, wakeHeldAt, grainReadAt, grainReadLive, heldRead, resurfacePointers, openAccessPointers, holdAside,
@@ -11120,6 +11120,7 @@ function create(deps = {}) {
     reachFor: ['refused', 'sync', 'a person’s / an agent’s read: while paused an empty answer would say «no such conversation» or «nothing» — refused by name (over the passed en; derivesFromRule reads the index table patternAssignments'],
     reachWalkOf: ['refused', 'sync', 'one walk’s reader of reach (B-360d, the rule walk): the reader it makes reads the rules that hold a row and each account’s own answer from the index — while paused that answer would say «nothing reaches» to every conversation a walk asks, so the door is refused by name before a reader is made; the engine’s own walks call the access module’s reader, never this door'],
     request: ['refused', 'async', 'agent door: files a For-you item userTodos.add channels-access.js:849 then index.update :869'],
+    requestView: ['refused', 'sync', 'the one-card page’s read (B-3dc8 U2, routes/channels.js GET reach-requests/:id): while paused an empty answer would say «no such request» — refused by name (store.index.live rows + the watchRequests table; userTodos.get for a wake item’s words)'],
     decideRequest: ['refused', 'async', 'owner decide route routes/channels.js:1382: index.update + CG.setLevel channels-access.js:902, 915'],
     expireWatchRequests: ['paused', 'async', 'minute sweep / boot: index.update channels-access.js:1696; no-op answer [] callers read .length'],
     withdrawWatchRequest: ['refused', 'async', 'agent route agent-routes.js:2478: index.update channels-access.js:1678'],
@@ -11317,7 +11318,7 @@ function create(deps = {}) {
     // P4: reconcile / the boot sweep / the per-channel honesty switch
     reconcile: (id, o) => onProposal(id, () => reconcile(id, o)), sweepSending, sweepReplaces, releaseHeld, setSenderHonesty, honestyLineFor, deprecatedReceiptWakes,   // verify r2: two Check-outcome presses ask the adapter ONCE
     collectReceipt,   // lane channel-direct-send-sync: the drafting CLI reads a direct send's receipt inline (GET status?id&collect=1)
-    setPolicy, policyFor, setReach, reachView, reachFor, reachWalkOf, request, decideRequest,
+    setPolicy, policyFor, setReach, reachView, reachFor, reachWalkOf, request, requestView, decideRequest,
     expireWatchRequests, withdrawWatchRequest, reconcileAsks,   // lane bl-msg B-ae13: the asker takes its own wake request back; lane wake-approve-card r3: a wake ask's lifetime + the asks' boot reconcile (suites drive them)
     wakeHeldAt,   // lane wake-approve-card r4: does this grain hold a wake? (the routes ask it before EVERY grain write — wakeRefused)
     grainReadAt,   // r5: THE one reader of a grain (the access above it included; every stored row, active or inert) — «held» reads it

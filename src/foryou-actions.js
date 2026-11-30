@@ -53,9 +53,10 @@
  *             window draw it and the jump opens it off this row (doorOf) — never a branch per type; absent = no such button
  *   opens     the page's DIALOG the item opens for its subject (OPENS — 'host-key-dialog': that machine's Host key…; opensOf):
  *             the jump's ONE declared-dialog door reads it (lane lg-remote-hardening, 主开发's verdict of 2026-11-18)
- *   page      true = the ONE-CARD PAGE (public/card.html, row B-3dc8 — 主开发 r6400 item 11) draws this type's own card; absent =
- *             the page draws the item's words and the door «open it in VibeSpace» (U1: no row; U3 marks the vault's). The census
- *             holds every `page` row to its branch in the page and every branch there to a `page` row (PAGE_TYPES)
+ *   page      the ONE-CARD PAGE's card for this type, NAMED (public/card.html, row B-3dc8 — 主开发 r6400 item 11; r6663 THE LAW: an item
+ *             is drawn by the card of its own kind, never by a shared mark): 'vault' the vault's paste card (U3), 'request' the request
+ *             card (U2) — one of PAGE_CARDS; absent = the page draws the item's words and the door «open it in VibeSpace». The census
+ *             holds every named card to its branch in the page (`cur.page === '<card>'`) and every branch there to a card
  * Every older table is DERIVED here (ACTION_IDENTITY · WAIT_ACTIONS · CARD_ACTION_TYPES · ANSWER_ACTION_TYPES);
  * scripts/test-foryou-actions-census.mjs fails on a type a producer files with no row, a row nobody files, a `handled` row
  * with no branch, a `card: 'row'` row the row does not draw, a `chat` row the card does not draw.
@@ -143,7 +144,7 @@ const ROWS = Object.freeze([
   { type: 'automation-ask', identity: 'askId', producer: 'src/server/automation-engine.js', waits: false, answer: 'buttons', card: 'row', handled: true, chat: true, kind: 'approval', cli: C('vibespace-api', 'an automation key\'s first use', 'own'), scope: 'conversation' },
   { type: 'vault-run-ask', identity: 'askId', producer: 'src/server/vault-run-door.js', waits: false, answer: 'buttons', card: 'row', handled: true, chat: true, kind: 'approval', cli: C('vibespace-vault', 'run', 'wait'), scope: 'conversation', localizeDetail: true, decide: 'person', ends: ['allowed', 'always', 'denied', 'expired', 'ask-expired', 'ask-over', 'ask-changed', 'vault_locked', 'conversation-gone'], stamp: 'allow' },   // r7c (the owner's ruling «A»): past its 60 s the command is refused and the card stays answerable — an Allow then lets the agent's next run of that command through once (r8: the door marks it `action.late`; the client never infers it from its own clock)   // int361: + vault-agent-own r25's late-card end (conversation-gone) and vault-use-grants r7's localizeDetail (its plain detail lines through t())
   { type: 'vault-grant-ask', identity: 'askId', producer: 'src/server/vault-run-door.js', waits: false, answer: 'buttons', card: 'row', handled: true, chat: true, kind: 'approval', cli: C('vibespace-vault', 'request <vault://…>', 'filed'), scope: 'conversation', decide: 'person', ends: ['granted', 'denied', 'vault_locked', 'ask-changed', 'ask-over'], stamp: 'grant' },   // r4: Allow once / For 8 hours / Deny are its three verbs (+ a lock, a changed card, an ask that is over); r6: a grant is `granted` (every reader knows it) + `resolvedFact.grantedFor` — its life: grantLifeOf
-  { type: 'secret-request', identity: 'requestId', page: true, producer: 'src/server/vault-paste-door.js', waits: false, answer: 'buttons', card: 'row', handled: true, chat: true, kind: 'secret', cli: C('vibespace-vault', 'request "<what>"', 'filed'), scope: 'conversation', decide: 'person', ends: ['stored', 'denied', 'vault_locked', 'ask-over', 'expired'], stamp: 'store' },
+  { type: 'secret-request', identity: 'requestId', page: 'vault', producer: 'src/server/vault-paste-door.js', waits: false, answer: 'buttons', card: 'row', handled: true, chat: true, kind: 'secret', cli: C('vibespace-vault', 'request "<what>"', 'filed'), scope: 'conversation', decide: 'person', ends: ['stored', 'denied', 'vault_locked', 'ask-over', 'expired'], stamp: 'store' },
   // lane vault-entry-description: an agent's proposal of an entry's new name / description — 允许 / 拒绝 (it waits for the owner; a lock withdraws it)
   { type: 'vault-words-ask', identity: 'askId', producer: 'src/server/vault-paste-door.js', waits: false, answer: 'buttons', card: 'row', handled: true, chat: true, kind: 'approval', cli: C('vibespace-vault', 'describe <vault://…>', 'filed'), scope: 'conversation', decide: 'person', ends: ['allowed', 'denied', 'vault_locked', 'ask-over'], stamp: 'allow' },
   // lane vault-job-approval (design-vault-service-secret L1b): a Background job's use of stored secrets — ONE card per JOB naming its entries (stage L3's F1),
@@ -224,9 +225,9 @@ const ROWS = Object.freeze([
   { type: 'browser-surface', identity: null, producer: 'src/server/browser-dialogs.js', waits: false, answer: 'reply', card: 'row', handled: true, chat: true, kind: 'browser', scope: 'group' },
   { type: 'save-login', identity: null, producer: 'src/server/browser-logins.js', waits: false, answer: 'reply', card: 'row', handled: true, chat: true, kind: 'approval', scope: 'group' },
   // ── channels ──
-  { type: 'channel-watch-request', identity: 'id', producer: 'src/server/channels-access.js', waits: false, answer: 'reply', card: 'row', handled: true, chat: true, kind: 'approval', cli: C('vibespace-channels', 'watch --mode wake', 'filed'), scope: 'about', decide: 'person', ends: ['allowed', 'denied', 'expired', 'agent'], showsExpiry: true },   // lane bl-msg B-ae13: + 'agent' — the asker withdrew it («withdrawn by the agent»)
+  { type: 'channel-watch-request', identity: 'id', page: 'request', producer: 'src/server/channels-access.js', waits: false, answer: 'reply', card: 'row', handled: true, chat: true, kind: 'approval', cli: C('vibespace-channels', 'watch --mode wake', 'filed'), scope: 'about', decide: 'person', ends: ['allowed', 'denied', 'expired', 'agent'], showsExpiry: true },   // lane bl-msg B-ae13: + 'agent' — the asker withdrew it («withdrawn by the agent»)
   { type: 'channel-held-digest', identity: 'id', producer: 'src/server/channels-access.js', waits: false, answer: 'buttons', card: 'row', handled: true, chat: true, kind: 'approval', scope: 'group', decide: 'person', ends: ['delivered', 'discarded', 'expired'], stamp: 'deliver', showsExpiry: true, verbs: Object.freeze({ approve: i18nKey('Deliver'), reject: i18nKey('Discard'), title: i18nKey('Sends them now, as one block — a billed turn') }) },   // lane wake-approve-card r6: hits a boot found held longer than their window × 24 — Deliver (a billed turn) / Discard, never sent by themselves
-  { type: 'open-channel', identity: 'key', producer: 'src/server/channels-access.js', waits: false, answer: 'reply', card: 'none', handled: true, chat: true, kind: 'approval', cli: C('vibespace-channels', 'request', 'filed'), scope: 'about', decide: 'person', closer: 'hide' },
+  { type: 'open-channel', identity: 'key', page: 'request', producer: 'src/server/channels-access.js', waits: false, answer: 'reply', card: 'none', handled: true, chat: true, kind: 'approval', cli: C('vibespace-channels', 'request', 'filed'), scope: 'about', decide: 'person', closer: 'hide' },
   // lane ui-needs-a-button pick 6: an ACCOUNT's pointer to its COMPOSED messages awaiting approval («New messages awaiting approval
   // on …» — a composed message has no conversation to open): one item per account (its adapterId); its door is THE Outbox
   { type: 'open-outbox', identity: 'adapterId', producer: 'src/server/channels-outbound.js', waits: false, answer: 'reply', card: 'none', handled: true, chat: true, kind: 'approval', scope: 'group', door: Object.freeze({ opens: 'outbox', verb: i18nKey('Open the Outbox'), title: i18nKey('Approve, edit or reject each message there') }) },
@@ -319,8 +320,12 @@ const WAIT_ACTIONS = typesWhere((r) => r.waits);
 const CARD_ACTION_TYPES = typesWhere((r) => r.answer === 'card');
 /** DERIVED — answered by its own buttons, never by a typed reply (src/inbox-reply.js `exit_ask`). */
 const ANSWER_ACTION_TYPES = typesWhere((r) => r.answer === 'buttons');
-/** B-3dc8: the types whose own card the one-card page draws (`page: true`) — U3 (lane bl-vault): the vault's paste request */
-const PAGE_TYPES = typesWhere((r) => r.page === true);
+/** B-3dc8 (r6663 THE LAW): the one-card page's cards, NAMED — 'vault' the vault's paste card (U3, lane bl-vault), 'request' the request card
+ *  (U2: a reach request's and a wake request's; the page reads the request by the item's id). A row names ONE of them; no shared mark */
+const PAGE_CARDS = Object.freeze(['vault', 'request']);
+/** the types the page draws a card of their own for, each by its row's NAMED card (pageCardOf) */
+const PAGE_TYPES = typesWhere((r) => PAGE_CARDS.includes(r.page));
+const pageCardOf = (type) => { const r = ROW_OF[String(type || '')]; return r && PAGE_CARDS.includes(r.page) ? r.page : null; };
 /** B-3dc8 U3 (主开发 r6400 item 20, r6489, lane bl-vault): the vault card the one-card page draws for an item — the PASTE request of a
  *  value (an entry's or an Integrations field's): open, its answers Save / Refuse; closed, no answer and the END its record met (r6520). null for every other item: the file, login and two-step
  *  pastes, and the three use approvals (run, request, job) keep the door — the app draws those through its facts model (runCardOf),
@@ -328,7 +333,7 @@ const PAGE_TYPES = typesWhere((r) => r.page === true);
 const PASTE_DOOR_KINDS = Object.freeze(['file', 'login', 'totp']);
 function vaultCardOf(item) {
   const i = item || {}, a = i.action || {};
-  if (!PAGE_TYPES.includes(a.type) || PASTE_DOOR_KINDS.includes(String(a.kind || ''))) return null;
+  if (pageCardOf(a.type) !== 'vault' || PASTE_DOOR_KINDS.includes(String(a.kind || ''))) return null;   // r6663: the vault's OWN rows only — a field that takes a secret for no other kind
   return { answers: i.status === 'open' ? ['store', 'deny'] : [] };   // closed: no answer — the page says the END its record met (r6520; src/ask-shown.js)
 }
 /** The CLI regex a row's tool-card anchor looks for (placementOf's 'tool' rung). */
@@ -1433,5 +1438,5 @@ function headWordOf(name, t) { return typeof name === 'string' && Object.prototy
 module.exports = {
   receiptWords,   // r5176 (4)
   arrivalWords,
-  PAGE_TYPES, vaultCardOf, PARKED_ASK_TYPES, isParkedAsk, FORYOU_HEADS, headWordOf, buttonsOf, buttonsNoteOf, OPENS, opensOf, endWordsOf, ROWS, ROW_OF, CHECK_AGAIN_TYPES, ANSWERS, CARDS, ACTION_IDENTITY, WAIT_ACTIONS, CARD_ACTION_TYPES, ANSWER_ACTION_TYPES, KINDS, KIND_WORDS: ONE, SURFACES, BY_TYPE, BY_ORIGIN, IDENTITY_FIELDS, SKEW_MS, FILED_WINDOW_MS, needOf, needsOf, recordsOf, placementOf, flowPlan, drawnAt, filingIndex, dockWords, dockOf, newestFirst, announceWords, settledWords, surfaceOf, FILED, filedLine, PERSON_DECIDES, DECISION_ROWS, DECISION_ENDS, endsOf, STAMPS, isDecisionRow, offersClosers, CLOSERS, HIDDEN_BY, POINTER_ROWS, isPointer, isHidden, closersOf, expiryWords, VIEWERS, VIEWER_ROLE, canDecide, clockWords, clockWordsPattern, decidedStamp, decisionCard, grantLifeOf, grantWords, verbsOf, runCardOf, standingCardOf, runStripOf, RUN_STRIP_MAX, factsDroppedWords, FACTS_DROPPED_WORDS, RUN_ALWAYS_WHY, RUN_WHY_AGAIN, RUN_HOSTS_WHY, RUN_MASKING, RUN_SHAPE, RUN_CMD_BODY_MAX, RUN_CMD_MAX, deadlineOf, DEADLINE_WORDS, DEADLINE_LIVE_MS, DEADLINE_WARN_MS, OUTCOME_ENDS, endOf, ruledOf, doorOf, STORED_WORDS_LEGACY
+  PAGE_TYPES, PAGE_CARDS, pageCardOf, vaultCardOf, PARKED_ASK_TYPES, isParkedAsk, FORYOU_HEADS, headWordOf, buttonsOf, buttonsNoteOf, OPENS, opensOf, endWordsOf, ROWS, ROW_OF, CHECK_AGAIN_TYPES, ANSWERS, CARDS, ACTION_IDENTITY, WAIT_ACTIONS, CARD_ACTION_TYPES, ANSWER_ACTION_TYPES, KINDS, KIND_WORDS: ONE, SURFACES, BY_TYPE, BY_ORIGIN, IDENTITY_FIELDS, SKEW_MS, FILED_WINDOW_MS, needOf, needsOf, recordsOf, placementOf, flowPlan, drawnAt, filingIndex, dockWords, dockOf, newestFirst, announceWords, settledWords, surfaceOf, FILED, filedLine, PERSON_DECIDES, DECISION_ROWS, DECISION_ENDS, endsOf, STAMPS, isDecisionRow, offersClosers, CLOSERS, HIDDEN_BY, POINTER_ROWS, isPointer, isHidden, closersOf, expiryWords, VIEWERS, VIEWER_ROLE, canDecide, clockWords, clockWordsPattern, decidedStamp, decisionCard, grantLifeOf, grantWords, verbsOf, runCardOf, standingCardOf, runStripOf, RUN_STRIP_MAX, factsDroppedWords, FACTS_DROPPED_WORDS, RUN_ALWAYS_WHY, RUN_WHY_AGAIN, RUN_HOSTS_WHY, RUN_MASKING, RUN_SHAPE, RUN_CMD_BODY_MAX, RUN_CMD_MAX, deadlineOf, DEADLINE_WORDS, DEADLINE_LIVE_MS, DEADLINE_WARN_MS, OUTCOME_ENDS, endOf, ruledOf, doorOf, STORED_WORDS_LEGACY
 };

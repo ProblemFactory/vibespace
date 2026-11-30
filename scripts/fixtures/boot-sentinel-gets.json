@@ -160,6 +160,7 @@
   "/api/channels/oauth/status",
   "/api/channels/outbox",
   "/api/channels/outbox/:id",
+  "/api/channels/reach-requests/:id",
   "/api/channels/outbox/:id/attachment/:n",
   "/api/channels/rows",
   "/api/channels/search",
