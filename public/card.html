@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-OgFdRBbvZJl0g+FmJUY7jg2dYlJ/CbBTO2UlhYW0qac='; style-src 'sha256-m52yhllLmwtF7DxLG+6xOZ+aW3tRc7USqUFC/gN6ZVk='; connect-src 'self'; img-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-PEZGge8fQyIJM5OMXiOz4Dmo9OutKjusj0UX5AVyiS0='; style-src 'sha256-m52yhllLmwtF7DxLG+6xOZ+aW3tRc7USqUFC/gN6ZVk='; connect-src 'self'; img-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer">
 <link rel="icon" href="data:,"><title>VibeSpace</title>
 <style>:root{color-scheme:dark;--bg:#0f1115;--card:#161a21;--ink:#e2e5ea;--muted:#8a93a3;--line:#262c37;--plain:#3b4252;--accent:#2dd4bf;--on-accent:#042f2a;font:16px/1.45 -apple-system,'Segoe UI',Roboto,system-ui,sans-serif}
@@ -40,14 +40,15 @@ textarea{box-sizing:border-box;width:100%;min-height:5.5em;font:inherit;padding:
     markedDone: { en: 'Marked done.', zh: '已标为完成。', ja: '完了にしました。' },
     dismissed: { en: 'Dismissed.', zh: '已忽略。', ja: '閉じました。' },
     reopened: { en: 'Open again.', zh: '已重新打开。', ja: 'もう一度開きました。' },
-    answered: { en: 'Answered elsewhere.', zh: '已在别处回答。', ja: 'ほかの場所で回答済みです。' },
+    answered: { en: 'Answered.', zh: '已回答。', ja: '回答済みです。' },
     wentThrough: { en: 'It went through.', zh: '已经送达。', ja: '届きました。' },
     pressAgain: { en: 'Not sent — press again when ready.', zh: '未发送 — 准备好后再按一次。', ja: '送信されていません — 準備ができたらもう一度押してください。' },
     changed: { en: 'It changed since you saw it — read it again.', zh: '你看到之后它变了 — 请再读一遍。', ja: '表示した後に変わりました — もう一度読んでください。' },
     arming: { en: 'Just appeared — read it first, then press.', zh: '刚出现 — 先读完再按。', ja: '表示されたばかりです — 読んでから押してください。' },
     signedOut: { en: 'Signed out — what you typed is still here.', zh: '已退出登录 — 你输入的内容还在。', ja: 'サインアウトしました — 入力した内容は残っています。' },
+    signedOutBare: { en: 'Signed out.', zh: '已退出登录。', ja: 'サインアウトしました。' },
     signIn: { en: 'Sign in', zh: '登录', ja: 'サインイン' },
-    offline: { en: 'No connection — nothing was sent.', zh: '没有连接 — 什么都没有发送。', ja: '接続がありません — 何も送信されていません。' },
+    readOffline: { en: 'No connection — it could not be read. Try again.', zh: '没有连接 — 无法读取。请重试。', ja: '接続がありません — 読み込めませんでした。もう一度お試しください。' },
     retry: { en: 'Try again', zh: '重试', ja: 'もう一度' },
     refused: { en: 'Refused: {why}', zh: '被拒绝：{why}', ja: '拒否されました：{why}' },
     'todos-unread': { en: 'The tray cannot be read right now — nothing changed.', zh: '现在读不到待办列表 — 什么都没有改变。', ja: '今はトレイを読めません — 何も変わっていません。' },
@@ -59,7 +60,9 @@ textarea{box-sizing:border-box;width:100%;min-height:5.5em;font:inherit;padding:
     host_unreachable: { en: 'Its machine cannot be reached right now.', zh: '现在连不上它所在的机器。', ja: '今はそのマシンに接続できません。' },
     send_failed: { en: 'Not sent.', zh: '未发送。', ja: '送信されていません。' },
     unsent: { en: 'What you typed, not sent:', zh: '你输入但未发送的内容：', ja: '入力したが送信されていない内容：' },
+    typedHead: { en: 'What you typed:', zh: '你输入的内容：', ja: '入力した内容：' },
     offlinePress: { en: 'No connection — it may or may not have been sent. Read it again before anything else.', zh: '没有连接 — 可能已经发送，也可能没有。请先再读一遍，再做别的。', ja: '接続がありません — 送信されたかどうかわかりません。ほかのことをする前に、もう一度読んでください。' },
+    serverPress: { en: 'The server answered with an error ({why}) — it may or may not have been sent. Read it again before anything else.', zh: '服务器返回了错误（{why}）— 可能已经发送，也可能没有。请先再读一遍，再做别的。', ja: 'サーバーがエラーを返しました（{why}）— 送信されたかどうかわかりません。ほかのことをする前に、もう一度読んでください。' },
     reply_in_flight: { en: 'A reply to this is still being sent — read it again in a moment.', zh: '对这一项的回复仍在发送中 — 稍后再读一遍。', ja: 'この項目への返信はまだ送信中です — 少ししてからもう一度読んでください。' },
     readAgain: { en: 'Read it again', zh: '再读一遍', ja: 'もう一度読む' },
     answerGiven: { en: 'The answer given:', zh: '给出的回答：', ja: '返された回答：' },
@@ -102,7 +105,10 @@ textarea{box-sizing:border-box;width:100%;min-height:5.5em;font:inherit;padding:
   const KEEP = 'vs-card-reply:' + m[1] + ':' + id;
   mirror = () => { if (m[1] !== 'foryou') return; try { if (typed.trim() && (!cur || cur.page === 'ask')) sessionStorage.setItem(KEEP, typed); else sessionStorage.removeItem(KEEP); } catch { } };
   try { if (m[1] === 'foryou') typed = sessionStorage.getItem(KEEP) || ''; } catch { }
-  const kept = () => (typed.trim() ? [el('p', 'note', w('unsent')), el('p', 'detail kept', typed)] : []);   // a draw that holds text shows it (item 4)
+  // a draw that holds text shows it (item 4); r6474 THE LAW: «not sent» only where the page KNOWS — (i) the closed draw, beside a held text
+  // that is not the answer given; (ii) a refusal the hub NAMED. Elsewhere the text stands under a heading that claims nothing
+  const kept = (head) => (typed.trim() ? [...(head ? [el('p', 'note', w(head))] : []), el('p', 'detail kept', typed)] : []);
+  const outWord = () => w(typed.trim() ? 'signedOut' : 'signedOutBare');   // (8): the sentence says the text is here, once
   const api = async (path, body) => {
     let r = null, d = {};
     try {
@@ -112,13 +118,14 @@ textarea{box-sizing:border-box;width:100%;min-height:5.5em;font:inherit;padding:
     try { d = (await r.json()) || {}; } catch {}
     return { net: false, status: r.status, ok: r.ok && d.ok !== false && d.success !== false, d };
   };
-  const named = (r) => (r.net ? w('offline') : W[r.d.code] ? w(r.d.code) : w('refused', { why: r.d.error || r.d.code || r.status }));
+  const named = (r) => (W[r.d.code] ? w(r.d.code) : w('refused', { why: r.d.error || r.d.code || r.status }));   // the hub's answer by its name (a cut request is said at its own site)
   const signInLink = () => { const a = el('a', 'door main', w('signIn')); a.href = '/login' + location.hash; return a; };
   async function load(note, extra) {
     const r = await api(base);
-    if (r.status === 401) return draw(el('p', 'note', w('signedOut')), ...kept(), signInLink());
-    if (r.status === 404) return draw(el('p', 'note', w('gone')), ...kept(), door());
-    if (!r.ok) return draw(el('p', 'note', named(r)), ...kept(), btn(w('retry'), () => load()));
+    const first = note ? [el('p', 'note', note)] : [];   // r6474 (3): a press's own outcome («Sent.») is not dropped by the read that follows
+    if (r.status === 401) return draw(...first, el('p', 'note', outWord()), ...kept(null), signInLink());
+    if (r.status === 404) return draw(...first, el('p', 'note', w('gone')), ...kept('typedHead'), door());
+    if (!r.ok) return draw(...first, el('p', 'note', r.net ? w('readOffline') : named(r)), ...kept('typedHead'), btn(w('retry'), () => load(note, extra)));   // (2): a read's own word
     cur = r.d; render(note, extra);
   }
   function render(note, extra, hold = false, out = false) {
@@ -132,7 +139,7 @@ textarea{box-sizing:border-box;width:100%;min-height:5.5em;font:inherit;padding:
       parts.push(el('p', 'who', w('attached')));
       for (const a of it.artifacts) parts.push(el('p', 'detail', (a && (a.name || a.path || a.url)) || ''));
     }
-    if (cur.page !== 'ask') { if (!notice) parts.push(el('p', 'note', w('doorWhy'))); parts.push(door()); return draw(...parts); }
+    if (cur.page !== 'ask') { if (!notice) parts.push(el('p', 'note', w('doorWhy'))); parts.push(...kept('typedHead'), door()); return draw(...parts); }   // r6474 (5): the held text shown, not dropped
     if (it.status !== 'open') {
       // r6440 THE MUST: «mine» is judged HERE, in the one closed draw every road reaches — the answer given is the text this page sent, or the
       // text it still holds (r6468: a cut press's hold, then a tab the phone discarded); that text is cleared, and the draw's mirror takes the copy
@@ -144,7 +151,7 @@ textarea{box-sizing:border-box;width:100%;min-height:5.5em;font:inherit;padding:
       if (!note || note === w('changed') || note === w('answered')) note = is;
       parts.push(el('p', 'note', note));
       if (it.reply && it.reply.text) parts.push(el('p', 'note', w('answerGiven')), el('p', 'detail reply', it.reply.text));
-      parts.push(...kept());   // r6423 MUST 1: what was typed and not sent stays on screen
+      parts.push(...kept('unsent'));   // r6423 MUST 1: what was typed and not sent stays on screen — r6474 (i): the one draw that KNOWS
       const row = el('div', 'row');
       if (undoable) row.append(btn(w('undo'), (ev) => press('status', 'open', ev)));
       row.append(door()); parts.push(row);
@@ -171,13 +178,13 @@ textarea{box-sizing:border-box;width:100%;min-height:5.5em;font:inherit;padding:
     const r = await api(reply ? base + '/reply' : base, reply ? { text: value, shown: cur.shown } : { status: value, shown: cur.shown });
     busy = false;
     if (r.ok) {
-      if (kind === 'reply') typed = '';   // the draw that follows takes the copy (r6468)
+      if (kind === 'reply' && String(typed).trim() === String(value).trim()) typed = '';   // r6474 (6): only what was sent — words typed in flight stay; the draw that follows mirrors it
       undoable = kind === 'status' && value !== 'open';
       const warn = r.d.written === false && r.d.warning ? ' ' + r.d.warning : '';   // a reply sent but not yet on disk: the hub's warning shown
       return load((reply ? (r.d.reopened ? w('resumed') : w('sent')) : value === 'done' ? w('markedDone') : value === 'dismissed' ? w('dismissed') : w('reopened')) + warn);
     }
-    if (r.status === 401) return render(w('signedOut'), signInLink(), false, true);
-    if (r.status === 404) return draw(el('p', 'note', w('gone')), ...kept(), door());
+    if (r.status === 401) return render(outWord(), signInLink(), false, true);
+    if (r.status === 404) return draw(el('p', 'note', w('gone')), ...kept('typedHead'), door());
     if (r.status === 409 && r.d.code === 'changed_since_shown') return load(w('changed'));
     if (r.status === 409 && r.d.code === 'reply_in_flight') return render(w('reply_in_flight'), null, true);
     if (!reply && r.d.code === 'todos-not-on-disk') { undoable = true; return load(r.d.error || named(r)); }   // the person's own press, not on disk yet: the hub's words
@@ -186,10 +193,12 @@ textarea{box-sizing:border-box;width:100%;min-height:5.5em;font:inherit;padding:
   }
   async function recheck(r0, reply) {
     const shown = cur.shown, r = await api(base);
-    // r6440 (1): a request CUT on the way may have landed — one honest sentence, and «Read it again» before any second Send
-    if (r0.net && (!r.ok || ((r.d.item || {}).status === 'open' && r.d.shown === shown))) { if (r.ok) cur = r.d; return render(w('offlinePress'), null, true); }
-    const said = r0.net ? '' : r0.d.code === 'send_failed' ? '' : named(r0), and = (x) => (said ? said + ' ' + x : x);
-    if (!r.ok) return render(and(w('pressAgain')));
+    // r6440 (1) + r6474 (4): a press whose fate is UNKNOWN — cut on the way, or a server error the hub did not name — may have landed: one
+    // honest sentence, and «Read it again» before any second press; «Not sent» only after a refusal the hub NAMED (ii)
+    const known = !r0.net && !!r0.d.code;
+    if (!known && (!r.ok || ((r.d.item || {}).status === 'open' && r.d.shown === shown))) { if (r.ok) cur = r.d; return render(r0.net ? w('offlinePress') : w('serverPress', { why: r0.d.error || r0.status }), null, true); }
+    const said = r0.net || r0.d.code === 'send_failed' ? '' : named(r0), and = (x) => (said ? said + ' ' + x : x);
+    if (!r.ok) return render(and(w('pressAgain')));   // (ii): named
     cur = r.d;
     const it = cur.item || {};
     if (it.status !== 'open') { undoable = false; return render(); }   // the closed draw judges «mine» (r6440)

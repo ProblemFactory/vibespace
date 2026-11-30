@@ -46,7 +46,7 @@ const HTML = read('public/card.html');
 const SCRIPT = (HTML.match(/<script>([\s\S]*)<\/script>/) || [])[1] || '';
 const STYLE = (HTML.match(/<style>([\s\S]*)<\/style>/) || [])[1] || '';
 /** THE BUDGET (item 7): the RAW file's bytes — U1's measure; a later unit raises it only by a named line in its commit */
-const RAW_MAX = 19900;   // r6423's cure: + four words and its branches (14 464 raw); r6440's: «mine» in the closed draw, the cut press held (15 109 raw); r6453's: the closed states, the reply kept across the sign-in, the look (18 590 raw); r6458's: one keep helper, the copy's lifetime, the smalls (19 645 raw); r6468's: the copy the text's mirror, the text shown on every draw that holds it (19 803 raw)
+const RAW_MAX = 21800;   // r6423's cure: + four words and its branches (14 464 raw); r6440's: «mine» in the closed draw, the cut press held (15 109 raw); r6453's: the closed states, the reply kept across the sign-in, the look (18 590 raw); r6458's: one keep helper, the copy's lifetime, the smalls (19 645 raw); r6468's: the copy the text's mirror, the text shown on every draw that holds it (19 803 raw); r6474's: the law about words — four words in three languages (a read's own, a heading that claims nothing, an unknown server error, a bare «Signed out.»), the press's outcome kept before a failed read (21 639 raw)
 /** THE BUDGET AS FETCHED (主开发 r6439): the whole page, every card kind, gzip at its highest level — judged at 24 KB (inside a fresh connection's second flight); ONE file */
 const GZIP_MAX = 24 * 1024;
 
@@ -319,7 +319,7 @@ const mirrorScenes = async (script) => {
   ok(g.facts.Bsaid && !g.facts.B.includes('What you typed, not sent'), 'r6468 THE MUST: refused with X stored, a cut press that LANDED says «It went through.»; a reload calls nothing «not sent»', g.facts.B.slice(-200));
   ok(g.facts.Chold && /It went through\./.test(g.facts.C) && !g.facts.C.includes('What you typed, not sent'), 'r6468 (the same family, the hold): a cut press held, the tab discarded while the reply landed — the reload finds the answer given IS the text it holds: «It went through.», nothing «not sent»', g.facts.C.slice(-200));
   ok(JSON.stringify(g.facts.D) === JSON.stringify(['kept across a failed read', 'kept across a failed read', 'kept across a failed read']), 'r6468: the return whose first read fails (no connection, a 500, signed out), then a reload — the text is back in the box', g.facts.D);
-  ok(/Sent\./.test(g.facts.E) === false && !g.facts.E.includes('What you typed, not sent') && /Answered elsewhere\./.test(g.facts.E), 'a reply landed by the press\'s own answer: a reload calls nothing «not sent» (the page cannot know it was this tab: «Answered elsewhere.»)', g.facts.E.slice(-200));
+  ok(/Sent\./.test(g.facts.E) === false && !g.facts.E.includes('What you typed, not sent') && /Answered\./.test(g.facts.E) && !/elsewhere/.test(g.facts.E), 'a reply landed by the press\'s own answer: a reload calls nothing «not sent» and says «Answered.» (r6474 7: it cannot know «elsewhere»)', g.facts.E.slice(-200));
   ok(/Marked done\./.test(g.facts.H) && g.facts.H.includes('What you typed, not sent:') && g.facts.H.includes('typed, then Done'), 'Done with text in the box: the text was not sent — it stays on screen, kept', g.facts.H.slice(-200));
   ok(/Signed out/.test(g.facts.Iout) && g.facts.Iout.includes('typed before the hold') && g.facts.I === 'typed before the hold', 'a READ that meets «signed out» (the hold\'s «Read it again») shows the text under its sentence; back in the box after the return', g.facts.I);
   const r1 = await mirrorScenes(anchored(SCRIPT, 'typed = box.value; mirror(); ', 'typed = box.value; ', 'the mirror cut from the input'));
@@ -330,6 +330,123 @@ const mirrorScenes = async (script) => {
   ok(r3.facts.C.includes('What you typed, not sent'), 'RED (the held text not judged against the answer given): the reload after the hold calls the landed reply «not sent»', r3.facts.C.slice(-200));
   const r4 = await mirrorScenes(anchored(SCRIPT, "(!cur || cur.page === 'ask')", "(cur && cur.page === 'ask')", 'the copy removed before the page is known'));
   ok(r4.facts.D.every((x) => x === '') && r4.broken.some((b) => b.startsWith("D @ the return's read")), 'RED (the copy removed before a read has answered): the return whose read fails loses the text at the reload', r4.facts.D);
+}
+// r6474 THE LAW ABOUT WORDS: the page says «not sent» / «nothing was sent» ONLY where it KNOWS — (i) the closed draw, beside a held text that
+// is not the answer given; (ii) a refusal the hub NAMED (a code of its own). Each numbered item a leg with a red able to fail, then the census
+const NOT_SENT = /not sent|nothing was sent/i;
+const landedAs = (item, text) => ({ ...item, status: 'done', resolvedBy: 'reply', reply: { text } });
+const holdThen = async (script, after) => {   // a cut press that LANDED, held (its re-read cut too); then «Read it again» meets `after`
+  let item = ITEM(), mode = 'first';
+  const P = await page({ script, answers: (pth, o) => { if (o.method === 'POST') { item = landedAs(item, JSON.parse(o.body).text); return 'reject'; } return mode === 'first' ? readOf(item) : mode === 'cut' ? 'reject' : after; } });
+  await P.wait(); await P.type('landed while the signal went'); mode = 'cut'; await P.click(P.button('Send'));
+  const held = /may or may not have been sent/.test(P.text()) && !!P.button('Read it again');
+  mode = 'after'; await P.wait(); await P.click(P.button('Read it again'));
+  return { held, text: P.text() };
+};
+{
+  // 1. THE MUST: the hold's «Read it again» meeting no connection, a 500, signed out — the text shown, nothing said about sending
+  const roads = [['no connection', 'reject'], ['a 500', { status: 500, body: { error: 'boom' } }], ['signed out', { status: 401, body: {} }]];
+  const seen = [];
+  for (const [name, after] of roads) seen.push({ name, ...(await holdThen(SCRIPT, after)) });
+  ok(seen.every((x) => x.held && !NOT_SENT.test(x.text) && x.text.includes('landed while the signal went')), 'r6474 1 (THE MUST): a cut press that LANDED, held, then «Read it again» meets no connection, a 500 or signed out — the text on screen, and nothing says «not sent»', seen.filter((x) => !x.held || NOT_SENT.test(x.text)).map((x) => x.name + ': ' + x.text.slice(-160)));
+  ok(/What you typed:/.test(seen[0].text) && /What you typed:/.test(seen[1].text), 'r6474 1: on the failed-read draws the held text stands under «What you typed:» — a heading that claims nothing');
+  const red = await holdThen(anchored(SCRIPT, "...kept('typedHead'), btn(w('retry')", "...kept('unsent'), btn(w('retry')", 'the failed read\'s heading put back to «not sent»'), 'reject');
+  ok(NOT_SENT.test(red.text), 'RED (the failed read heads the text «not sent», the cure\'s own must): the landed reply is called «not sent»');
+  // 8. the signed-out draw says it once: its own sentence, the text under no heading; «Signed out.» alone when nothing is held
+  ok(/Signed out — what you typed is still here\./.test(seen[2].text) && !/What you typed/.test(seen[2].text), 'r6474 8: the signed-out draw says the text is here ONCE (its sentence; the text under no heading)', seen[2].text.slice(-160));
+  const red8 = await holdThen(anchored(SCRIPT, "...kept(null), signInLink());", "...kept('typedHead'), signInLink());", 'the signed-out draw heads the text again'), { status: 401, body: {} });
+  ok(/What you typed:/.test(red8.text), 'RED (a heading on the signed-out draw): it says the same thing twice');
+}
+{
+  // 2. A READ's failure never speaks about sending: no connection at the first read is the read's own word
+  const R0 = await page({ answers: () => 'reject' });
+  ok(/No connection — it could not be read\. Try again\./.test(R0.text()) && !NOT_SENT.test(R0.text()) && !!R0.button('Try again'), 'r6474 2: a READ with no connection says its own word («it could not be read»), never «nothing was sent»', R0.text());
+  const R1 = await page({ script: anchored(SCRIPT, "r.net ? w('readOffline') : named(r)", "r.net ? w('pressAgain') : named(r)", 'a press\'s word on the read'), answers: () => 'reject' });
+  ok(NOT_SENT.test(R1.text()), 'RED (a press\'s word on the read): the read speaks about sending');
+}
+const okThenRead = async (script, read) => {   // a Send the hub answered ok; the read right after it meets `read`
+  let item = ITEM(), after = false;
+  const P = await page({ script, answers: (pth, o) => { if (o.method === 'POST') { item = landedAs(item, JSON.parse(o.body).text); after = true; return { status: 200, body: { ok: true } }; } return after ? read : readOf(item); } });
+  await P.wait(); await P.type('it landed, then the signal went'); await P.click(P.button('Send'));
+  return P.text();
+};
+{
+  // 3. A press's outcome is not dropped by the read that follows: «Sent.» first, then the read's word
+  const a = await okThenRead(SCRIPT, 'reject'), b = await okThenRead(SCRIPT, { status: 401, body: {} });
+  ok(a.indexOf('Sent.') >= 0 && a.indexOf('Sent.') < a.indexOf('No connection — it could not be read.') && !NOT_SENT.test(a) && b.indexOf('Sent.') >= 0 && b.indexOf('Sent.') < b.indexOf('Signed out.') && !/what you typed/.test(b), 'r6474 3: an ok Send whose read fails says «Sent.» FIRST, then the read\'s own word (no connection; signed out — «Signed out.» alone, nothing is held)', { a, b });
+  const r = await okThenRead(anchored(SCRIPT, "const first = note ? [el('p', 'note', note)] : [];", 'const first = [];', 'the press\'s outcome dropped by the read'), 'reject');
+  ok(!r.includes('Sent.'), 'RED (the outcome dropped): the «Sent.» is gone behind the read\'s failure');
+}
+const serverError = async (script, read) => {   // a press the hub answered 502 with no code of its own; the fresh read meets `read`
+  let mode = 'first';
+  const P = await page({ script, answers: (pth, o) => (o.method === 'POST' ? { status: 502, body: {} } : mode === 'first' ? readOf(ITEM()) : read) });
+  await P.wait(); await P.type('a server error, its fate unknown'); mode = 'after'; await P.click(P.button('Send'));
+  return { text: P.text(), send: !!P.button('Send'), again: !!P.button('Read it again'), box: P.box() && P.box().value };
+};
+{
+  // 4. A server error the hub did not NAME, whose fresh read fails (or still shows it open as shown): its fate is unknown — the hold
+  const a = await serverError(SCRIPT, 'reject'), b = await serverError(SCRIPT, readOf(ITEM()));
+  ok([a, b].every((x) => /The server answered with an error \(502\) — it may or may not have been sent\./.test(x.text) && !NOT_SENT.test(x.text) && !x.send && x.again && x.box === 'a server error, its fate unknown'), 'r6474 4: an unnamed server error — the read failing, or open as shown — holds: the honest sentence, «Read it again», no Send, the text kept', { a, b });
+  const r = await serverError(anchored(SCRIPT, 'const known = !r0.net && !!r0.d.code;', 'const known = !r0.net;', 'an unnamed error taken as named'), 'reject');
+  ok(NOT_SENT.test(r.text) && r.send, 'RED (an unnamed server error taken as a named refusal): «Not sent — press again» with Send live');
+}
+const clearedWhileTyped = async (script) => {   // an ask cleared while a person typed: the 409 re-read finds it a door page
+  let item = ITEM(), v = '';
+  const P = await page({ script, answers: (pth, o) => { if (o.method === 'POST') { item = { ...item, clearedAt: 9 }; v = '-cleared'; return { status: 409, body: { code: 'changed_since_shown' } }; } return v ? readOf(item, { v, page: 'door', chips: [] }) : readOf(item); } });
+  await P.wait(); await P.type('typed while it was cleared'); await P.click(P.button('Send'));
+  return P;
+};
+{
+  // 5. THE DOOR DRAW: the held text shown there, not dropped
+  const P = await clearedWhileTyped(SCRIPT);
+  ok(P.text().includes('What you typed:') && P.text().includes('typed while it was cleared') && !NOT_SENT.test(P.text()) && P.links().some((l) => l.href === '/'), 'r6474 5: an ask cleared while a person typed becomes a door page — the held text shown there under «What you typed:», the door beside it', P.text().slice(-200));
+  const R = await clearedWhileTyped(anchored(SCRIPT, "parts.push(...kept('typedHead'), door()); return draw(...parts); }", 'parts.push(door()); return draw(...parts); }', 'the door draw drops the text'));
+  ok(!R.text().includes('typed while it was cleared'), 'RED (the door draw without the held text): the text is gone from the screen');
+}
+const typedInFlight = async (script) => {   // words typed while the Send was in flight, then the hub answers ok
+  let item = ITEM(), P = null;
+  P = await page({ script, answers: (pth, o) => { if (o.method !== 'POST') return readOf(item); P.type('sent words, and more typed in flight'); item = landedAs(item, JSON.parse(o.body).text); return { status: 200, body: { ok: true } }; } });
+  await P.wait(); await P.type('sent words'); await P.click(P.button('Send'));
+  return P.text();
+};
+{
+  // 6. An ok reply clears only what was sent: words typed in flight stay (and the closed draw says them, truthfully, as not sent)
+  const t = await typedInFlight(SCRIPT);
+  ok(/Sent\./.test(t) && t.includes('The answer given:') && t.includes('What you typed, not sent:') && t.includes('sent words, and more typed in flight'), 'r6474 6: words typed while the Send was in flight stay — the closed draw shows them as not sent, beside the answer given', t.slice(-220));
+  const r = await typedInFlight(anchored(SCRIPT, "if (kind === 'reply' && String(typed).trim() === String(value).trim()) typed = '';", "if (kind === 'reply') typed = '';", 'every ok reply clears the whole text'));
+  ok(!r.includes('more typed in flight'), 'RED (an ok reply clears the whole text): the words typed in flight are lost');
+}
+{
+  // 7. «Answered.» — after a reload the page cannot know its own earlier reply from another device's
+  const item = landedAs(ITEM(), 'an earlier reply');
+  const P = await page({ answers: () => readOf(item) });
+  ok(/Answered\./.test(P.text()) && !/elsewhere/.test(P.text()), 'r6474 7: an item answered by a reply the page did not send in this life reads «Answered.», never «elsewhere»', P.text().slice(-160));
+  const R = await page({ script: anchored(SCRIPT, "answered: { en: 'Answered.'", "answered: { en: 'Answered elsewhere.'", 'the word back to «elsewhere»'), answers: () => readOf(item) });
+  ok(/elsewhere/.test(R.text()), 'RED (the old word): «Answered elsewhere.» about a reply it cannot place');
+}
+{
+  // THE CENSUS (r6474): every word of the page's table that says «not sent» / «nothing was sent», every line of the script that writes its key,
+  // and every line that draws a word by a key it does not write — each a row naming (i), (ii) or why it draws none; a new site without a row is red
+  const lawRows = [
+    ["parts.push(...kept('unsent'));", "(i) the closed draw: the held text is not the answer given — the same text is cleared as «mine» just above"],
+    ["if (!r.ok) return render(and(w('pressAgain')));", "(ii) the re-read failed after a refusal the hub NAMED — an unknown fate holds just above"],
+    ["render(cur.shown === shown ? and(w('pressAgain')) : w('changed'));", "(ii) still open as shown after a refusal the hub NAMED"],
+    ["const said = r0.net || r0.d.code === 'send_failed' ? '' : named(r0)", "draws none: the hub's own «Not sent.» gives way to «press again»"],
+    ["const named = (r) => (W[r.d.code] ? w(r.d.code)", "(ii) a word by the hub's own code — a cut request is said at its own site"],
+    ["const kept = (head) => (typed.trim() ? [...(head ? [el('p', 'note', w(head))]", "the heading its caller writes — each call a line of this census"],
+    ["const outWord = () => w(typed.trim() ? 'signedOut' : 'signedOutBare');", "draws none: two signed-out sentences"],
+  ];
+  const census = (script) => {
+    const T = new Function(`return ${(script.match(/const W = (\{[\s\S]*?\n {2}\});/) || [])[1] || 'null'};`)();
+    const says = Object.keys(T).filter((k) => NOT_SENT.test(T[k].en));
+    const body = script.slice(script.indexOf('\n  };', script.indexOf('const W = {')) + 4);
+    const sites = body.split('\n').filter((l) => says.some((k) => l.includes(`'${k}'`)) || /\bw\((?!['"])/.test(l));
+    return { says, sites: sites.length, unrowed: sites.filter((l) => !lawRows.some(([a]) => l.includes(a))).map((l) => l.trim().slice(0, 140)), stale: lawRows.filter(([a]) => !script.includes(a)).map(([a]) => a) };
+  };
+  const c = census(SCRIPT);
+  ok(c.says.length >= 3 && c.sites >= lawRows.length && !c.unrowed.length && !c.stale.length, `r6474 THE CENSUS: the ${c.says.length} words that say «not sent» (${c.says.join(', ')}) and the ${c.sites} lines that can draw them are rows of (i), (ii) or none`, c);
+  const planted = census(SCRIPT.replace('  function say(', "  const lost = () => say(w('unsent'));\n  function say("));
+  ok(planted.unrowed.length === 1 && planted.unrowed[0].includes("say(w('unsent'))"), 'RED (a planted line drawing «not sent» with no row): named by the census', planted.unrowed);
 }
 // r6458's smalls (b)–(e), as r6468 left them
 {
@@ -393,7 +510,7 @@ const changedThenResolved = async (script) => {
 {
   const P = await changedThenResolved(SCRIPT);
   ok(/Marked done\./.test(P.text()) && !/It changed since you saw it/.test(P.text()) && P.text().includes('What you typed, not sent:') && P.text().includes('a long reply typed on the bus') && !P.box(), 'MUST 1: a «changed» whose fresh read finds the item closed elsewhere — it says what it IS («Marked done.», r6453 (1)) and the typed reply STAYS ON SCREEN under «What you typed, not sent:», beside the door');
-  const tip = anchored(SCRIPT, "      parts.push(...kept());   // r6423 MUST 1: what was typed and not sent stays on screen\n", '', 'the unsent text taken out (the tip)');
+  const tip = anchored(SCRIPT, "      parts.push(...kept('unsent'));   // r6423 MUST 1: what was typed and not sent stays on screen — r6474 (i): the one draw that KNOWS\n", '', 'the unsent text taken out (the tip)');
   const R = await changedThenResolved(tip);
   ok(!R.text().includes('a long reply typed on the bus'), 'RED (the tip\'s draw): the same «changed» — the typed reply is gone from the screen');
 }
@@ -427,7 +544,7 @@ const redrawArming = async (script) => {
   mode = 'moved'; await P.wait(); await P.click(P.button('Send'));
   ok(/It changed since you saw it/.test(P.text()) && P.box().value === 'my answer', 'the re-read finds the digest MOVED: «it changed», the text back in the box');
   mode = 'other'; await P.wait(); await P.click(P.button('Send'));
-  ok(/Answered elsewhere\./.test(P.text()) && P.text().includes('The answer given:') && !/It went through/.test(P.text()) && P.text().includes('my answer') && P.text().includes('another device said no'), 'the re-read finds ANOTHER device\'s reply: «answered elsewhere» (r6423 (c): «it went through» only for the text this page sent) — the typed text still on screen');
+  ok(/Answered\./.test(P.text()) && P.text().includes('The answer given:') && !/It went through/.test(P.text()) && P.text().includes('my answer') && P.text().includes('another device said no'), 'the re-read finds ANOTHER device\'s reply: «answered elsewhere» (r6423 (c): «it went through» only for the text this page sent) — the typed text still on screen');
 }
 {
   const P = await page({ answers: (p, o) => (o.method === 'POST' ? { status: 409, body: { code: 'reply_in_flight', error: 'still sending' } } : readOf(ITEM())) });
@@ -439,7 +556,7 @@ const redrawArming = async (script) => {
   let item = ITEM();
   const D = await page({ answers: (p, o) => { if (o.method === 'POST') { item = { ...item, status: 'done', resolvedBy: 'user' }; return { status: 503, body: { code: 'todos-not-on-disk', error: 'The change is made, but it is not saved to disk yet.' } }; } return readOf(item); } });
   await D.wait(); await D.click(D.button('Done'));
-  ok(/The change is made, but it is not saved to disk yet\./.test(D.text()) && !/Answered elsewhere/.test(D.text()) && !!D.button('Undo'), 'the person\'s own Done answered «not on disk yet» (r6423 (a)): the hub\'s own words and Undo — never «answered elsewhere»');
+  ok(/The change is made, but it is not saved to disk yet\./.test(D.text()) && !/Answered\./.test(D.text()) && !!D.button('Undo'), 'the person\'s own Done answered «not on disk yet» (r6423 (a)): the hub\'s own words and Undo — never «answered elsewhere»');
   let it2 = ITEM();
   const S = await page({ answers: (p, o) => { if (o.method === 'POST') { it2 = { ...it2, status: 'done', resolvedBy: 'reply', reply: { text: 'ok' } }; return { status: 200, body: { ok: true, written: false, warning: 'Sent, but not on disk yet.' } }; } return readOf(it2); } });
   await S.wait(); await S.type('ok'); await S.click(S.button('Send'));
