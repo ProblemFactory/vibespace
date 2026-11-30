@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-G7nw82V3qncrSYnLkhjWzV+b+9gDymQurnrtDspnBM8='; style-src 'sha256-m52yhllLmwtF7DxLG+6xOZ+aW3tRc7USqUFC/gN6ZVk='; connect-src 'self'; img-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-OgFdRBbvZJl0g+FmJUY7jg2dYlJ/CbBTO2UlhYW0qac='; style-src 'sha256-m52yhllLmwtF7DxLG+6xOZ+aW3tRc7USqUFC/gN6ZVk='; connect-src 'self'; img-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer">
 <link rel="icon" href="data:,"><title>VibeSpace</title>
 <style>:root{color-scheme:dark;--bg:#0f1115;--card:#161a21;--ink:#e2e5ea;--muted:#8a93a3;--line:#262c37;--plain:#3b4252;--accent:#2dd4bf;--on-accent:#042f2a;font:16px/1.45 -apple-system,'Segoe UI',Roboto,system-ui,sans-serif}
@@ -85,24 +85,24 @@ textarea{box-sizing:border-box;width:100%;min-height:5.5em;font:inherit;padding:
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = String(text); return e; };
   const btn = (text, run, cls = null) => { const b = el('button', cls, text); b.type = 'button'; b.addEventListener('click', (ev) => run(ev)); return b; };
   const door = () => { const a = el('a', 'door', w('door')); a.href = '/'; return a; };
-  let armedAt = 0;
+  let armedAt = 0, mirror = null;
   const draw = (...nodes) => {
     root.replaceChildren(...nodes);
     armedAt = Date.now() + ARM_MS; root.classList.add('arming');
     setTimeout(() => { if (Date.now() >= armedAt) { root.classList.remove('arming'); const a = root.querySelector('.armnote'); if (a) a.remove(); } }, ARM_MS + 30);   // r6453 (3)
+    if (mirror) mirror();   // r6468: the stored copy follows the text at the end of EVERY draw
   };
   const m = CARD_RE.exec(location.hash);
   if (!m) { draw(el('p', 'note', w('notCard')), door()); return; }
   const id = m[2], base = '/api/user-todos/' + encodeURIComponent(id);
   let cur = null, busy = false, typed = '', undoable = false, lastSent = null;
-  // r6453 (2) + r6458: THE FOR-YOU REPLY KEPT ACROSS THE SIGN-IN — the kind in the name (a vault card never reaches this store), ONE
-  // helper every «signed out» calls (text there ⇒ stored; none ⇒ the copy removed); the copy taken at the start goes only once a
-  // read has answered, and when a reply lands
+  // r6453 (2) → r6468: THE FOR-YOU REPLY IN THIS TAB's STORAGE IS THE TEXT's MIRROR, ONE WRITER — text there ⇒ stored, none ⇒ removed; called at
+  // every input of the box and at the end of every draw, NOTHING ELSE sets or removes it; For-you only, the kind in the name (a vault card never
+  // reaches this store), a plain ask only. The start takes the text back from it.
   const KEEP = 'vs-card-reply:' + m[1] + ':' + id;
-  const keep = () => { if (m[1] !== 'foryou' || (cur && cur.page !== 'ask')) return; try { if (typed.trim()) sessionStorage.setItem(KEEP, typed); else sessionStorage.removeItem(KEEP); } catch { } };
-  const unkeep = () => { try { sessionStorage.removeItem(KEEP); } catch { } };
-  let restored = false;
-  try { if (m[1] === 'foryou') { const k = sessionStorage.getItem(KEEP); if (k) { typed = k; restored = true; } } } catch { }
+  mirror = () => { if (m[1] !== 'foryou') return; try { if (typed.trim() && (!cur || cur.page === 'ask')) sessionStorage.setItem(KEEP, typed); else sessionStorage.removeItem(KEEP); } catch { } };
+  try { if (m[1] === 'foryou') typed = sessionStorage.getItem(KEEP) || ''; } catch { }
+  const kept = () => (typed.trim() ? [el('p', 'note', w('unsent')), el('p', 'detail kept', typed)] : []);   // a draw that holds text shows it (item 4)
   const api = async (path, body) => {
     let r = null, d = {};
     try {
@@ -116,16 +116,15 @@ textarea{box-sizing:border-box;width:100%;min-height:5.5em;font:inherit;padding:
   const signInLink = () => { const a = el('a', 'door main', w('signIn')); a.href = '/login' + location.hash; return a; };
   async function load(note, extra) {
     const r = await api(base);
-    if (r.status === 401) { keep(); return draw(el('p', 'note', w('signedOut')), ...(typed.trim() ? [el('p', 'detail', typed)] : []), signInLink()); }   // r6458 MUST 1: every «signed out» keeps
-    if (r.status === 404) return draw(el('p', 'note', w('gone')), door());
-    if (!r.ok) return draw(el('p', 'note', named(r)), btn(w('retry'), () => load()));
-    if (restored) { restored = false; unkeep(); }   // the copy taken at the start goes once a read has answered
+    if (r.status === 401) return draw(el('p', 'note', w('signedOut')), ...kept(), signInLink());
+    if (r.status === 404) return draw(el('p', 'note', w('gone')), ...kept(), door());
+    if (!r.ok) return draw(el('p', 'note', named(r)), ...kept(), btn(w('retry'), () => load()));
     cur = r.d; render(note, extra);
   }
   function render(note, extra, hold = false, out = false) {
     const it = cur.item || {}, parts = [];
     const notice = it.kind === 'notice';
-    if (notice) parts.push(el('p', 'who', it.by === 'agent' && it.sessionName ? w('notice', { who: it.sessionName }) : w('noticeAnon')));   // r6458 (d): a notice the tray files itself is anonymous
+    if (notice) parts.push(el('p', 'who', it.sessionName && it.sessionName !== 'For you' ? w('notice', { who: it.sessionName }) : w('noticeAnon')));   // r6468 (d): anonymous only under the tray's own name (src/user-todos.js)
     else if (it.sessionName) parts.push(el('p', 'who', w('asks', { who: it.sessionName })));
     parts.push(el('h1', null, it.text || ''));
     if (it.detail) parts.push(el('p', 'detail', it.detail));
@@ -135,22 +134,24 @@ textarea{box-sizing:border-box;width:100%;min-height:5.5em;font:inherit;padding:
     }
     if (cur.page !== 'ask') { if (!notice) parts.push(el('p', 'note', w('doorWhy'))); parts.push(door()); return draw(...parts); }
     if (it.status !== 'open') {
-      // r6440 THE MUST: «mine» is judged HERE, in the one closed draw every road reaches — the kept reply is the text this page sent
-      const mine = lastSent !== null && it.resolvedBy === 'reply' && !!it.reply && String(it.reply.text || '').trim() === String(lastSent).trim();
-      if (mine && String(typed).trim() === String(lastSent).trim()) typed = '';
+      // r6440 THE MUST: «mine» is judged HERE, in the one closed draw every road reaches — the answer given is the text this page sent, or the
+      // text it still holds (r6468: a cut press's hold, then a tab the phone discarded); that text is cleared, and the draw's mirror takes the copy
+      const given = it.resolvedBy === 'reply' && it.reply ? String(it.reply.text || '').trim() : '';
+      const mine = !!given && ((lastSent !== null && String(lastSent).trim() === given) || String(typed).trim() === given);
+      if (mine && String(typed).trim() === given) typed = '';
       // r6453 (1): a closed item says what it IS — «it changed» is for an OPEN item whose words moved; a press's own «Sent.» stays
       const is = mine ? w('wentThrough') : ['expired', 'ask-expired', 'ask-over', 'no-longer-asked'].includes(it.resolvedBy) ? w('expired') : it.resolvedBy === 'reply' ? w('answered') : it.status === 'done' ? w('markedDone') : it.status === 'dismissed' ? w('dismissed') : w('answered');   // r6458 (b): the store's EXPIRED_BY words first
       if (!note || note === w('changed') || note === w('answered')) note = is;
       parts.push(el('p', 'note', note));
       if (it.reply && it.reply.text) parts.push(el('p', 'note', w('answerGiven')), el('p', 'detail reply', it.reply.text));
-      if (typed.trim()) parts.push(el('p', 'note', w('unsent')), el('p', 'detail', typed));   // r6423 MUST 1: what was typed and not sent stays on screen
+      parts.push(...kept());   // r6423 MUST 1: what was typed and not sent stays on screen
       const row = el('div', 'row');
       if (undoable) row.append(btn(w('undo'), (ev) => press('status', 'open', ev)));
       row.append(door()); parts.push(row);
       return draw(...parts);
     }
     if (cur.chips && cur.chips.length && !hold) { const row = el('div', 'row'); for (const c of cur.chips) row.append(btn(c, (ev) => press('chip', c, ev))); parts.push(row); }
-    const box = el('textarea'); box.placeholder = w('reply'); box.value = typed; box.addEventListener('input', () => { typed = box.value; });
+    const box = el('textarea'); box.placeholder = w('reply'); box.value = typed; box.addEventListener('input', () => { typed = box.value; mirror(); });
     parts.push(box);
     const row = el('div', 'row');
     if (hold) { if (note) parts.push(el('p', 'note', note)); row.append(btn(w('readAgain'), () => load(), 'main')); }   // r6423 MUST 2 / r6453 (4): the sentence first, then «Read it again»
@@ -170,13 +171,13 @@ textarea{box-sizing:border-box;width:100%;min-height:5.5em;font:inherit;padding:
     const r = await api(reply ? base + '/reply' : base, reply ? { text: value, shown: cur.shown } : { status: value, shown: cur.shown });
     busy = false;
     if (r.ok) {
-      if (kind === 'reply') { typed = ''; unkeep(); }   // r6458 MUST 2: a landed reply takes its kept copy with it
+      if (kind === 'reply') typed = '';   // the draw that follows takes the copy (r6468)
       undoable = kind === 'status' && value !== 'open';
       const warn = r.d.written === false && r.d.warning ? ' ' + r.d.warning : '';   // a reply sent but not yet on disk: the hub's warning shown
       return load((reply ? (r.d.reopened ? w('resumed') : w('sent')) : value === 'done' ? w('markedDone') : value === 'dismissed' ? w('dismissed') : w('reopened')) + warn);
     }
-    if (r.status === 401) { keep(); return render(w('signedOut'), signInLink(), false, true); }
-    if (r.status === 404) return draw(el('p', 'note', w('gone')), door());
+    if (r.status === 401) return render(w('signedOut'), signInLink(), false, true);
+    if (r.status === 404) return draw(el('p', 'note', w('gone')), ...kept(), door());
     if (r.status === 409 && r.d.code === 'changed_since_shown') return load(w('changed'));
     if (r.status === 409 && r.d.code === 'reply_in_flight') return render(w('reply_in_flight'), null, true);
     if (!reply && r.d.code === 'todos-not-on-disk') { undoable = true; return load(r.d.error || named(r)); }   // the person's own press, not on disk yet: the hub's words

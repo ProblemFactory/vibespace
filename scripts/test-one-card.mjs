@@ -46,7 +46,7 @@ const HTML = read('public/card.html');
 const SCRIPT = (HTML.match(/<script>([\s\S]*)<\/script>/) || [])[1] || '';
 const STYLE = (HTML.match(/<style>([\s\S]*)<\/style>/) || [])[1] || '';
 /** THE BUDGET (item 7): the RAW file's bytes — U1's measure; a later unit raises it only by a named line in its commit */
-const RAW_MAX = 19800;   // r6423's cure: + four words and its branches (14 464 raw); r6440's: «mine» in the closed draw, the cut press held (15 109 raw); r6453's: the closed states, the reply kept across the sign-in, the look (18 590 raw); r6458's: one keep helper, the copy's lifetime, the smalls (19 645 raw)
+const RAW_MAX = 19900;   // r6423's cure: + four words and its branches (14 464 raw); r6440's: «mine» in the closed draw, the cut press held (15 109 raw); r6453's: the closed states, the reply kept across the sign-in, the look (18 590 raw); r6458's: one keep helper, the copy's lifetime, the smalls (19 645 raw); r6468's: the copy the text's mirror, the text shown on every draw that holds it (19 803 raw)
 /** THE BUDGET AS FETCHED (主开发 r6439): the whole page, every card kind, gzip at its highest level — judged at 24 KB (inside a fresh connection's second flight); ONE file */
 const GZIP_MAX = 24 * 1024;
 
@@ -213,12 +213,7 @@ console.log('③ the page in a stand-in browser (items 1, 4, 5, 9, 10, 11)');
   await P.wait(); await P.type('typed before the cookie ran out'); await P.click(P.button('Send'));
   const kept = session.get('vs-card-reply:foryou:ut-abc');
   const B = await page({ session, answers: () => readOf(ITEM()) });
-  ok(kept === 'typed before the cookie ran out' && B.box().value === 'typed before the cookie ran out' && !session.has('vs-card-reply:foryou:ut-abc'), 'r6453 (2): signed out with a typed reply ⇒ kept in this tab\'s session storage under its kind and id; back from the sign-in, once the read answers ⇒ put back in the box and the copy removed', { kept, box: B.box() && B.box().value });
-  const tip = anchored(SCRIPT, "    if (r.status === 401) { keep(); return render(", "    if (r.status === 401) { return render(", 'the press\'s keep cut');
-  const s2 = new Map(), T = await page({ script: tip, session: s2, answers: (pth, o) => (o.method === 'POST' ? { status: 401, body: {} } : readOf(ITEM())) });
-  await T.wait(); await T.type('lost at the sign-in'); await T.click(T.button('Send'));
-  const T2 = await page({ script: tip, session: s2, answers: () => readOf(ITEM()) });
-  ok(T2.box().value === '', 'RED (the press\'s keep cut): back from the sign-in, the box is empty');
+  ok(kept === 'typed before the cookie ran out' && B.box().value === 'typed before the cookie ran out' && session.get('vs-card-reply:foryou:ut-abc') === B.box().value, 'r6453 (2) / r6468: signed out with a typed reply ⇒ kept in this tab\'s session storage under its kind and id; back from the sign-in ⇒ in the box, the copy its mirror', { kept, box: B.box() && B.box().value });
   // (3) the arming note goes when the buttons wake
   const A = await page({ answers: () => readOf(ITEM()) });
   await A.click(A.button('Send'));
@@ -243,49 +238,101 @@ console.log('③ the page in a stand-in browser (items 1, 4, 5, 9, 10, 11)');
   const diff = cookies.filter((c) => { const a = twin.groundOf(c), b = LG.groundOf(c); return a !== b || (a && twin.onLight(a) !== LG.lightGround(a)); });
   ok(!diff.length, `the page's twin of the launch ground's rule (src/launch-ground.js groundOf / lightGround) answers as it does over ${cookies.length} cookies — the quote, the newline, the url() and the out-of-range channel refused alike`, diff);
 }
-// r6458: the kept reply's two musts and the smalls
-const holdThenOut = async (script) => {
-  const session = new Map(); let mode = 'hold';
-  const P = await page({ script, session, answers: (pth, o) => (o.method === 'POST' ? { status: 409, body: { code: 'reply_in_flight' } } : mode === 'out' ? { status: 401, body: {} } : readOf(ITEM())) });
-  await P.wait(); await P.type('typed before the hold'); await P.click(P.button('Send'));
-  mode = 'out'; await P.wait(); await P.click(P.button('Read it again'));
-  const out = P.text();
-  const R = await page({ script, session, answers: () => readOf(ITEM()) });
-  return { out, box: R.box() && R.box().value };
+// r6468 THE MIRROR (the shape that replaced r6453 (2) / r6458's per-road calls): the stored copy IS the text — ONE invariant read after EVERY
+// step of every scene: the copy equals the text the page holds (the box, or the kept lines of a draw without one), or is absent when that
+// text is empty or the page is not the plain ask
+const KEY = 'vs-card-reply:foryou:ut-abc';
+const textOf = (P) => { if (P.box()) return P.box().value; const k = P.nodes().find((n) => String(n.className).split(' ').includes('kept')); return k ? k.textContent : ''; };
+const mirrorScenes = async (script) => {
+  const broken = [], facts = {}, steps = [];
+  const step = (P, scene, at, plain = true) => { steps.push(scene + ' @ ' + at); const t = textOf(P), c = P.session.has(KEY) ? P.session.get(KEY) : null; if (t.trim() && plain ? c !== t : c !== null) broken.push(`${scene} @ ${at}: text ${JSON.stringify(t)}, copy ${JSON.stringify(c)}`); };
+  const answered = (item, text) => ({ ...item, status: 'done', resolvedBy: 'reply', reply: { text } });
+  { // A: the loss r6468 found — text typed AFTER a refusal rides the sign-in
+    const session = new Map(), P = await page({ script, session, answers: (pth, o) => (o.method === 'POST' ? { status: 401, body: {} } : readOf(ITEM())) });
+    await P.wait(); step(P, 'A', 'open');
+    await P.type('X'); step(P, 'A', 'typed');
+    await P.click(P.button('Send')); step(P, 'A', 'refused as signed out');
+    await P.type('X, and more typed after the refusal'); step(P, 'A', 'typed after the refusal');
+    const R = await page({ script, session, answers: () => readOf(ITEM()) }); step(R, 'A', 'back from the sign-in');
+    facts.A = R.box() ? R.box().value : null;
+  }
+  { // B: THE MUST — refused with X stored, signed in elsewhere, a cut press that LANDED, «It went through.», a reload
+    const session = new Map(); let mode = 'out', item = ITEM();
+    const P = await page({ script, session, answers: (pth, o) => { if (o.method !== 'POST') return readOf(item); if (mode === 'out') return { status: 401, body: {} }; item = answered(item, JSON.parse(o.body).text); return 'reject'; } });
+    await P.wait(); await P.type('landed through a cut'); await P.click(P.button('Send')); step(P, 'B', 'refused as signed out');
+    mode = 'in'; await P.wait(); await P.click(P.button('Send')); step(P, 'B', 'the cut press that landed');
+    facts.Bsaid = /It went through\./.test(P.text());
+    const R = await page({ script, session, answers: () => readOf(item) }); step(R, 'B', 'a reload');
+    facts.B = R.text();
+  }
+  { // C: a cut press HELD (the hub still sending), the tab then discarded by the phone while the reply landed: the reload
+    const session = new Map(); let item = ITEM();
+    const P = await page({ script, session, answers: (pth, o) => (o.method === 'POST' ? 'reject' : readOf(item)) });
+    await P.wait(); await P.type('held, then landed'); await P.click(P.button('Send')); step(P, 'C', 'the hold');
+    facts.Chold = /may or may not have been sent/.test(P.text()) && !!P.button('Read it again');
+    item = answered(item, 'held, then landed');
+    const R = await page({ script, session, answers: () => readOf(item) }); step(R, 'C', 'the reload');
+    facts.C = R.text();
+  }
+  for (const [name, fail] of [['no connection', 'reject'], ['a 500', { status: 500, body: { error: 'boom' } }], ['signed out', { status: 401, body: {} }]]) { // D: the return whose first read fails, then a reload
+    const session = new Map([[KEY, 'kept across a failed read']]);
+    const P = await page({ script, session, answers: () => fail }); step(P, 'D', `the return's read: ${name}`);
+    const R = await page({ script, session, answers: () => readOf(ITEM()) }); step(R, 'D', `a reload after ${name}`);
+    (facts.D = facts.D || []).push(R.box() ? R.box().value : null);
+  }
+  { // E: a reply landed by the press's own answer
+    const session = new Map(); let item = ITEM();
+    const P = await page({ script, session, answers: (pth, o) => { if (o.method !== 'POST') return readOf(item); item = answered(item, JSON.parse(o.body).text); return { status: 200, body: { ok: true } }; } });
+    await P.wait(); await P.type('sent at once'); step(P, 'E', 'typed'); await P.click(P.button('Send')); step(P, 'E', 'sent');
+    const R = await page({ script, session, answers: () => readOf(item) }); step(R, 'E', 'a reload');
+    facts.E = R.text();
+  }
+  { // F: an item that is no plain ask — the copy goes, whatever was kept
+    const session = new Map([[KEY, 'kept for an item that is no plain ask']]);
+    const P = await page({ script, session, answers: () => readOf(ITEM({ action: { type: 'x' } }), { page: 'door', chips: [] }) }); step(P, 'F', 'the door', false);
+  }
+  { // G: typed, then cleared
+    const session = new Map(), P = await page({ script, session, answers: () => readOf(ITEM()) });
+    await P.wait(); await P.type('second thoughts'); step(P, 'G', 'typed'); await P.type(''); step(P, 'G', 'cleared');
+  }
+  { // H: Done with text in the box — the text was not sent, it stays (on screen and kept)
+    const session = new Map(); let item = ITEM();
+    const P = await page({ script, session, answers: (pth, o) => { if (o.method !== 'POST') return readOf(item); item = { ...item, status: JSON.parse(o.body).status }; return { status: 200, body: { ok: true } }; } });
+    await P.wait(); await P.type('typed, then Done'); await P.click(P.button('Done')); step(P, 'H', 'marked done with text');
+    facts.H = P.text();
+  }
+  { // I: the hold, then «Read it again» meets «signed out», then the return
+    const session = new Map(); let mode = 'hold';
+    const P = await page({ script, session, answers: (pth, o) => (o.method === 'POST' ? { status: 409, body: { code: 'reply_in_flight' } } : mode === 'out' ? { status: 401, body: {} } : readOf(ITEM())) });
+    await P.wait(); await P.type('typed before the hold'); await P.click(P.button('Send')); step(P, 'I', 'the hold');
+    mode = 'out'; await P.wait(); await P.click(P.button('Read it again')); step(P, 'I', 'the read signed out');
+    facts.Iout = P.text();
+    const R = await page({ script, session, answers: () => readOf(ITEM()) }); step(R, 'I', 'back');
+    facts.I = R.box() ? R.box().value : null;
+  }
+  return { broken, facts, steps };
 };
 {
-  const g = await holdThenOut(SCRIPT);
-  ok(/Signed out/.test(g.out) && g.out.includes('typed before the hold') && g.box === 'typed before the hold', 'r6458 MUST 1: a READ that meets «signed out» (the hold\'s «Read it again») keeps the typed text too — shown under the sentence, and back in the box after the return');
-  const r = await holdThenOut(anchored(SCRIPT, "    if (r.status === 401) { keep(); return draw(", "    if (r.status === 401) { return draw(", 'the read\'s keep cut'));
-  ok(r.box === '', 'RED (the helper cut from the read\'s branch): the text typed before the hold is gone after the return');
-  // the return itself through a refused read: the copy taken at the start stays until a read answers
-  const ret = async (script) => {
-    const session = new Map([['vs-card-reply:foryou:ut-abc', 'kept across two sign-ins']]);
-    const P = await page({ script, session, answers: () => ({ status: 401, body: {} }) });
-    const R = await page({ script, session, answers: () => readOf(ITEM()) });
-    return { mid: session.has('vs-card-reply:foryou:ut-abc') || R.box().value === 'kept across two sign-ins', box: R.box().value, said: P.text() };
-  };
-  const a = await ret(SCRIPT);
-  ok(a.box === 'kept across two sign-ins' && a.said.includes('kept across two sign-ins'), 'r6458 MUST 1: the RETURN refused as signed out (Back from the sign-in page, a reload while out) keeps the copy — the text is in the box after the next return');
-  const tipStart = anchored(anchored(SCRIPT, "if (k) { typed = k; restored = true; }", "if (k) { typed = k; sessionStorage.removeItem(KEEP); }", 'the start removing at once (the tip)'), "    if (r.status === 401) { keep(); return draw(", "    if (r.status === 401) { return draw(", 'the read\'s keep cut (the tip)');
-  const b = await ret(tipStart);
-  ok(b.box === '', 'RED (the tip: the start removed the copy before its read was known to work): lost at the next return');
-  // MUST 2: a landed reply takes its kept copy with it
-  const landed = async (script) => {
-    const session = new Map(); let mode = 'out', item = ITEM();
-    const P = await page({ script, session, answers: (pth, o) => {
-      if (o.method === 'POST') { if (mode === 'out') return { status: 401, body: {} }; item = { ...item, status: 'done', resolvedBy: 'reply', reply: { text: JSON.parse(o.body).text } }; return { status: 200, body: { ok: true } }; }
-      return readOf(item);
-    } });
-    await P.wait(); await P.type('the reply that landed later'); await P.click(P.button('Send'));
-    mode = 'in'; await P.wait(); await P.click(P.button('Send'));
-    const R = await page({ script, session, answers: () => readOf(item) });   // a later reload of this tab
-    return R.text();
-  };
-  const l = await landed(SCRIPT);
-  ok(/Answered elsewhere\./.test(l) && !l.includes('What you typed, not sent'), 'r6458 MUST 2: refused as signed out (the text kept), then the reply LANDS, then a reload: no «not sent» block about the page\'s own landed reply');
-  const lr = await landed(anchored(SCRIPT, "      if (kind === 'reply') { typed = ''; unkeep(); }", "      if (kind === 'reply') { typed = ''; }", 'the removal at a landed send cut'));
-  ok(lr.includes('What you typed, not sent'), 'RED (the removal cut): the reload calls the landed reply «not sent»');
+  const g = await mirrorScenes(SCRIPT);
+  ok(!g.broken.length && g.steps.length >= 25, `r6468 THE MIRROR: after each of the ${g.steps.length} steps of nine scenes the stored copy IS the text the page holds (or absent: no text, or no plain ask)`, g.broken);
+  ok(g.facts.A === 'X, and more typed after the refusal', 'r6468 (the loss): the text typed AFTER a refusal rides the sign-in, every word', g.facts.A);
+  ok(g.facts.Bsaid && !g.facts.B.includes('What you typed, not sent'), 'r6468 THE MUST: refused with X stored, a cut press that LANDED says «It went through.»; a reload calls nothing «not sent»', g.facts.B.slice(-200));
+  ok(g.facts.Chold && /It went through\./.test(g.facts.C) && !g.facts.C.includes('What you typed, not sent'), 'r6468 (the same family, the hold): a cut press held, the tab discarded while the reply landed — the reload finds the answer given IS the text it holds: «It went through.», nothing «not sent»', g.facts.C.slice(-200));
+  ok(JSON.stringify(g.facts.D) === JSON.stringify(['kept across a failed read', 'kept across a failed read', 'kept across a failed read']), 'r6468: the return whose first read fails (no connection, a 500, signed out), then a reload — the text is back in the box', g.facts.D);
+  ok(/Sent\./.test(g.facts.E) === false && !g.facts.E.includes('What you typed, not sent') && /Answered elsewhere\./.test(g.facts.E), 'a reply landed by the press\'s own answer: a reload calls nothing «not sent» (the page cannot know it was this tab: «Answered elsewhere.»)', g.facts.E.slice(-200));
+  ok(/Marked done\./.test(g.facts.H) && g.facts.H.includes('What you typed, not sent:') && g.facts.H.includes('typed, then Done'), 'Done with text in the box: the text was not sent — it stays on screen, kept', g.facts.H.slice(-200));
+  ok(/Signed out/.test(g.facts.Iout) && g.facts.Iout.includes('typed before the hold') && g.facts.I === 'typed before the hold', 'a READ that meets «signed out» (the hold\'s «Read it again») shows the text under its sentence; back in the box after the return', g.facts.I);
+  const r1 = await mirrorScenes(anchored(SCRIPT, 'typed = box.value; mirror(); ', 'typed = box.value; ', 'the mirror cut from the input'));
+  ok(r1.broken.some((b) => b.startsWith('A @ typed after the refusal')) && r1.facts.A === 'X', 'RED (the mirror cut from the input): the invariant breaks at the typing, and the sign-in brings back only the text AT the refusal (r6468\'s loss)', r1.broken);
+  const r2 = await mirrorScenes(anchored(SCRIPT, '    if (mirror) mirror();   // r6468: the stored copy follows the text at the end of EVERY draw\n', '', 'the mirror cut from the draw'));
+  ok(r2.broken.some((b) => b.startsWith('B @ the cut press that landed')), 'RED (the mirror cut from the draw): the must\'s scene — «It went through.» cleared the text, the copy stayed', r2.broken);
+  const r3 = await mirrorScenes(anchored(SCRIPT, ' || String(typed).trim() === given);', ');', 'the held text judged against the answer given cut'));
+  ok(r3.facts.C.includes('What you typed, not sent'), 'RED (the held text not judged against the answer given): the reload after the hold calls the landed reply «not sent»', r3.facts.C.slice(-200));
+  const r4 = await mirrorScenes(anchored(SCRIPT, "(!cur || cur.page === 'ask')", "(cur && cur.page === 'ask')", 'the copy removed before the page is known'));
+  ok(r4.facts.D.every((x) => x === '') && r4.broken.some((b) => b.startsWith("D @ the return's read")), 'RED (the copy removed before a read has answered): the return whose read fails loses the text at the reload', r4.facts.D);
+}
+// r6458's smalls (b)–(e), as r6468 left them
+{
   // (b) an expired ask says so — the store closes it as done with its own word
   const E = await page({ answers: () => readOf(ITEM({ status: 'done', resolvedBy: 'expired' })) });
   ok(/It expired unanswered\./.test(E.text()) && !/Marked done/.test(E.text()), 'r6458 (b): an expired ask (status done, resolved-by «expired») reads «It expired unanswered.»');
@@ -296,7 +343,9 @@ const holdThenOut = async (script) => {
   ok(JSON.stringify(mains) === JSON.stringify(['Sign in']), 'r6458 (c): signed out after a press, the ONE accent action is «Sign in» (Send plain)', mains);
   // (d) a notice the tray itself files is anonymous
   const T = await page({ answers: () => readOf(ITEM({ kind: 'notice', by: 'system', sessionName: 'For you', text: 'A sync finished.' }), { page: 'door', chips: [] }) });
-  ok(/A notice/.test(T.text()) && !/A notice from/.test(T.text()), 'r6458 (d): a notice the tray files itself is headed «A notice», never «A notice from For you»');
+  const V = await page({ answers: () => readOf(ITEM({ kind: 'notice', by: 'system', sessionName: 'Vault', text: 'A key was used.' }), { page: 'door', chips: [] }) });
+  const own = (read('src/user-todos.js').match(/kind: 'notice', urgency: 'high', by: 'system', sessionName: '([^']+)'/) || [])[1];
+  ok(/A notice/.test(T.text()) && !/A notice from/.test(T.text()) && /A notice from Vault/.test(V.text()) && own === 'For you' && SCRIPT.includes("it.sessionName !== 'For you'"), 'r6458 (d) as r6468 narrowed it: anonymous ONLY under the tray\'s own name (the store files its own notice as «For you», read from src/user-todos.js); every other part keeps its name («A notice from Vault»)', own);
   // (e) «Dismissed.» and the arming note's red twin
   let di = ITEM();
   const Ds = await page({ answers: (pth, o) => { if (o.method === 'POST') { di = { ...di, status: JSON.parse(o.body).status, resolvedBy: 'user' }; return { status: 200, body: { success: true } }; } return readOf(di); } });
@@ -324,7 +373,7 @@ const mineRoad = async (script, road) => {
   const cut = await mineRoad(SCRIPT, 'cut'), changed = await mineRoad(SCRIPT, 'changed');
   ok(/It went through\./.test(cut.text()) && !cut.text().includes('What you typed, not sent') && /It went through\./.test(changed.text()) && !changed.text().includes('What you typed, not sent'),
     'r6440 THE MUST: a cut press, the hold, «Read it again» finding the item answered by THIS page\'s text ⇒ «It went through.», no «not sent» block — and the «changed» road (the first send landed) the same', { cut: cut.text().slice(-160), changed: changed.text().slice(-160) });
-  const tip = anchored(anchored(SCRIPT, "      if (mine && String(typed).trim() === String(lastSent).trim()) typed = '';\n", '', 'the closed draw\'s clear of the sent text cut'), "const is = mine ? w('wentThrough') : ", 'const is = ', 'the closed draw\'s «mine» cut (the tip before cure 2)');
+  const tip = anchored(anchored(SCRIPT, "      if (mine && String(typed).trim() === given) typed = '';\n", '', 'the closed draw\'s clear of the sent text cut'), "const is = mine ? w('wentThrough') : ", 'const is = ', 'the closed draw\'s «mine» cut (the tip before cure 2)');
   const R = await mineRoad(tip, 'changed');
   ok(R.text().includes('What you typed, not sent') && !/It went through/.test(R.text()), 'RED (the tip\'s draw): the same «changed» road calls the page\'s own landed reply «not sent»');
 }
@@ -344,7 +393,7 @@ const changedThenResolved = async (script) => {
 {
   const P = await changedThenResolved(SCRIPT);
   ok(/Marked done\./.test(P.text()) && !/It changed since you saw it/.test(P.text()) && P.text().includes('What you typed, not sent:') && P.text().includes('a long reply typed on the bus') && !P.box(), 'MUST 1: a «changed» whose fresh read finds the item closed elsewhere — it says what it IS («Marked done.», r6453 (1)) and the typed reply STAYS ON SCREEN under «What you typed, not sent:», beside the door');
-  const tip = anchored(SCRIPT, "      if (typed.trim()) parts.push(el('p', 'note', w('unsent')), el('p', 'detail', typed));   // r6423 MUST 1: what was typed and not sent stays on screen\n", '', 'the unsent text taken out (the tip)');
+  const tip = anchored(SCRIPT, "      parts.push(...kept());   // r6423 MUST 1: what was typed and not sent stays on screen\n", '', 'the unsent text taken out (the tip)');
   const R = await changedThenResolved(tip);
   ok(!R.text().includes('a long reply typed on the bus'), 'RED (the tip\'s draw): the same «changed» — the typed reply is gone from the screen');
 }
