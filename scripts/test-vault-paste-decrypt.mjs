@@ -271,7 +271,7 @@ console.log('⑧e B-0830 U3b (主开发 r6077) — AN AGENT ASKS THE OWNER TO DE
       '../inbox-origin.js': 'export const fieldWhole = () => true;',
       './foryou-links.js': 'export const linkedHtml = (x) => String(x); export const maskedLinkNote = () => "";',
       './vault-totp-row.js': 'export const showTotpAddDialog = () => {}; export const totpFields = () => ({ nodes: [], wipe() {}, doSave: async () => false });',
-      './vault-file-row.js': 'export const filePickEl = () => ({ el: null }); export const fileRefusalWords = () => ""; export const whoMayUseWords = () => [];',   // the form on 2.369.426: U2\'s file box (the box imports its picker from the row)
+      './vault-file-row.js': 'export const filePickEl = () => ({ el: null });',   // the form on 2.369.426: U2\'s file box (the box imports its picker from the row)
     };
     const BSRC = fs.readFileSync(path.join(REPO, 'src/lib/vault-paste-box.js'), 'utf8');
     let nb = 0;

@@ -55,7 +55,8 @@
 //   ⑦ RED CONTROL (saved by Enter in the box): a mutant hub whose paste door logs the value and files it on an item ⇒ the same checks find it in the server
 //      log, the DOM and a WebSocket frame (they see a leak when there is one)
 //   ⑦b RED CONTROL OF THE ANSWER's WITNESS (r6407 (3)): an answer the page sends and the hub never answers — HELD by CDP Fetch at its
-//      request stage ⇒ the witness says «the request was sent and no reply came in 30 s», never «the press never left the page»
+//      request stage ⇒ the witness says «the request was sent and no reply came» (measured: sent, held, no reply — no number, r6427),
+//      never «the press never left the page»; on the hub ⑦ started with its mutant door (the held answer never reaches it)
 // THE RELOAD (lane vp393 — the .393 prep mirror's ⑥b red, 3 of 6 runs on the runner's Node 22 at 2 cores, with fable and without):
 //   `Page.navigate` + «no splash» passed on the NEW document before its parser reached the splash (readyState 'loading', no app),
 //   and a vault door pressed then was never heard. A reload (reload()) is over only when a NEW document (its performance.timeOrigin
@@ -169,17 +170,18 @@ const tap = async (sel) => { const p = await centerOf(sel); if (!p || !p.hits) r
 const visible = (sel) => `(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) return false; const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; })()`;
 /** r6407: A PRESS's FATE, read from the answer's witness — never from a clock: no send ⇒ the press never left the page (the suite's
  *  own); a send with no reply ⇒ the product's; a reply ⇒ its status and the code its body names (the reply route's own answer —
- *  {ok, code}, never a value) */
+ *  {ok, code}, never a value). `waitedMs` is the span the caller REALLY waited for the store (0 = none waited: the name then states
+ *  no number, r6427 (2)) */
 const ANSWER_CEIL = 30000;
 const PRESS_NEVER_LEFT = 'the press never left the page';
-const SENT_NO_REPLY = (s) => `the request was sent and no reply came in ${s} s`;
+const SENT_NO_REPLY = (s) => (s ? `the request was sent and no reply came in ${s} s` : 'the request was sent and no reply came');   // r6427 (2): a number only for a span that was waited
 const answersOf = (reqId) => [...ANSWER_SENDS.values()].filter((x) => x.req === reqId);
 const untilHere = async (fn, timeout, step = 100) => { const t0 = Date.now(); for (;;) { const v = fn(); if (v) return v; if (Date.now() - t0 > timeout) return null; await sleep(step); } };
-const answerFate = async (reqId, from, ceilMs) => {
+const answerFate = async (reqId, from, waitedMs) => {
   const sends = answersOf(reqId).slice(from);
   for (const x of sends) if (x.status && x.code === undefined) { try { const b = await cdp('Network.getResponseBody', { requestId: x.id }); const j = JSON.parse(b.body); x.code = j.ok ? 'ok' : String(j.code || '?'); } catch { x.code = '?'; } }
   const r = sends.find((x) => x.status);
-  const name = !sends.length ? PRESS_NEVER_LEFT : r ? `the request was sent and its reply came (HTTP ${r.status}, ${r.code}) — no store in ${ceilMs / 1000} s` : SENT_NO_REPLY(ceilMs / 1000);
+  const name = !sends.length ? PRESS_NEVER_LEFT : r ? `the request was sent and its reply came (HTTP ${r.status}, ${r.code}) — no store${waitedMs ? ` in ${waitedMs / 1000} s` : ''}` : SENT_NO_REPLY(waitedMs / 1000);
   return { name, whose: sends.length ? "the product's" : "the suite's own", sends: sends.map(({ id, ...x }) => x) };
 };
 const pageApi = (method, p, body) => evalJs(`fetch(${JSON.stringify(p)}, { method: ${JSON.stringify(method)}, headers: { 'Content-Type': 'application/json' }${body ? `, body: ${JSON.stringify(JSON.stringify(body))}` : ''} }).then(async (r) => ({ status: r.status, json: await r.json().catch(() => ({})) }))`);
@@ -723,15 +725,17 @@ try {
     // leg reads ITS OWN WITNESS that the page SENT the answer (ANSWER_SENDS). No send under the ceiling ⇒ «the press never left the page»,
     // the suite's own: said, and pressed again ONCE by its name. A send and no store ⇒ the product's: named, its scene printed whole
     const SAVE9 = boxOf(l2.id) + ' .ut-secret-save', sent9 = answersOf(l2.id).length;
+    // r6427 (1): EVERY value the suite planted before this line is masked in the red's log tail, by what it is (never the value)
+    const PLANTED9 = [['the vault\'s second password', SECOND], ['the judge key', V_FIELD], ['the phone secret', V_ENTRY], ['the mutant value', V_RED], ['a two-step seed', SEED8], ['a two-step seed', SEED10], ['a login password', V_LOGIN], ['a login password', V_LOGIN2]];
     const pressSent9 = async () => ((await firmPress(SAVE9, true)) > 0) && !!(await untilHere(() => answersOf(l2.id).length > sent9, STORE_CEIL));
     let left9 = await pressSent9();
     if (!left9) { console.log(`    ↻ ${SAVE9} — «${PRESS_NEVER_LEFT}» (the suite's own: its firm press ${JSON.stringify(PRESSES[PRESSES.length - 1])}, no POST …/answer of ${l2.id} inside ${STORE_CEIL / 1000} s) — pressed again ONCE`); left9 = await pressSent9(); }
     check('a tap on Save only (the firm press) — and the page SENT its answer (the leg\'s own witness)', left9, left9 ? undefined : `«${PRESS_NEVER_LEFT}» — pressed again once, and again no send (the suite's own): ${JSON.stringify(PRESSES.slice(-2))}`);
     const gone9 = await until(`!document.querySelector(${JSON.stringify(boxOf(l2.id))})`, { timeout: STORE_CEIL });   // lane vp393: on a red, what the card held when the wait ended (the password as its length only) — hosted try 1 of the .393 prep mirror
-    const fate9 = gone9 ? null : await answerFate(l2.id, sent9, STORE_CEIL);
+    const fate9 = gone9 ? null : await answerFate(l2.id, sent9, STORE_CEIL);   // gone9 waited the whole STORE_CEIL after the send was seen
     const scene9 = gone9 ? null : await evalJs(`(() => { let c = null; try { c = ${C(l2.id)}; } catch (e) { c = { err: String(e) }; } if (c && 'pw' in c) c.pw = 'len ' + String(c.pw || '').length; const b = document.querySelector(${JSON.stringify(boxOf(l2.id))}); const sv = b && b.querySelector('.ut-secret-save'); return { at: new Date().toISOString(), card: c, save: sv ? { text: sv.textContent, disabled: sv.disabled, hidden: sv.hidden } : null, busy: b ? b.dataset.busy || null : null, error: b ? b.dataset.error || null : null, toasts: [...document.querySelectorAll('.global-toast, .toast')].map((x) => x.textContent).slice(-6) }; })()`);
     check('stored ⇒ the phone\'s card resolved', !!gone9, gone9 ? undefined : { red: fate9.name, whose: fate9.whose, sends: fate9.sends, scene: scene9 });
-    if (fate9) console.log(`    ↳ r6407: the red is «${fate9.name}» — ${fate9.whose}; its scene, whole: ${JSON.stringify({ sends: fate9.sends, scene: scene9, log: fs.readFileSync(LOG, 'utf8').split('\n').slice(-12).map((l) => [...formsOf(V_LOGIN), ...formsOf(V_LOGIN2)].reduce((t, f) => t.split(f).join('«a password»'), l)) })}`);   // r5380: a red says where, never the value
+    if (fate9) console.log(`    ↳ r6407: the red is «${fate9.name}» — ${fate9.whose}; its scene, whole: ${JSON.stringify({ sends: fate9.sends, scene: scene9, log: fs.readFileSync(LOG, 'utf8').split('\n').slice(-12).map((l) => PLANTED9.reduce((t, [n, v]) => formsOf(v).reduce((u, f) => u.split(f).join(`«${n}»`), t), l)) })}`);   // r5380: a red says where, never the value — whatever the hub logs
     check('…and the SECOND client\'s card resolved LIVE (no reload)', !!(await until2(`!document.querySelector(${JSON.stringify(boxOf(l2.id))})`, STORE_CEIL)));
     let e2 = null;   // THE STORE's WITNESS: its own entry, read back by the list the page reads (waited on, the same ceiling)
     for (const t0 = Date.now(); ;) { const wl2 = await pageApi('GET', '/api/vault/web-logins'); e2 = ((wl2.json && wl2.json.entries) || []).find((e) => e.name === 'web-login:https://forum.example.test#forum-user') || null; if (e2 || Date.now() - t0 > STORE_CEIL) break; await sleep(250); }
@@ -821,7 +825,11 @@ try {
   fs.writeFileSync(doorFile, src);
   // ⑦b r6407 (3): THE WITNESS's RED CONTROL — an answer the page SENDS and the hub never answers: the request HELD by CDP Fetch (paused
   // at its request stage, never let through, then failed) ⇒ the witness names the SECOND name, the product's — never «the press never
-  // left the page» (a witness that missed a sent request, or that called a held one answered, is red here)
+  // left the page» (a witness that missed a sent request, or that called a held one answered, is red here). r6427 (2): a control of
+  // the NAMING, not of a timing — the fate is read as soon as the hold and the send are both seen (at most 10 s), so its name states
+  // only what was measured (sent, held, no reply) and no number. It runs on the hub ⑦ STARTED WITH THE MUTANT DOOR: the file is
+  // restored on disk above, the process is not restarted. The held answer never reaches that hub, and the closing Refuse is not the
+  // mutated settle line.
   const aW = await ask(['a held answer', '--purpose', 'the witness red control', '--kind', 'secret'], TOKEN);
   if (await trayOpen()) await realClick('#taskbar-user-todos');
   await realClick('#taskbar-user-todos');
@@ -833,11 +841,11 @@ try {
   await cdp('Fetch.enable', { patterns: [{ urlPattern: `*/api/vault/secret-requests/${aW.id}/answer`, requestStage: 'Request' }] });
   const pressW = (await realClick(boxOf(aW.id) + ' .ut-secret-save')) === true;
   const seenW = !!(await untilHere(() => !!heldOf() && answersOf(aW.id).length > sentW, 10000));
-  const fateW = await answerFate(aW.id, sentW, ANSWER_CEIL);
+  const fateW = await answerFate(aW.id, sentW, 0);   // no store wait: read at once
   const heldW = heldOf();
   if (heldW) { try { await cdp('Fetch.failRequest', { requestId: heldW.requestId, errorReason: 'BlockedByClient' }); } catch { } }
   await cdp('Fetch.disable');
-  check(`⑦b RED CONTROL (r6407 (3)): an answer HELD by CDP Fetch — sent by the page, never answered ⇒ the witness says «${SENT_NO_REPLY(ANSWER_CEIL / 1000)}» (the product's), never «${PRESS_NEVER_LEFT}»`, boxW && pressW && seenW && fateW.name === SENT_NO_REPLY(ANSWER_CEIL / 1000) && fateW.whose === "the product's", { boxW, pressW, held: !!heldW, seenW, fate: fateW });
+  check(`⑦b RED CONTROL (r6407 (3), on the hub still started with ⑦'s mutant door): an answer HELD by CDP Fetch — measured: sent (the witness), held (Fetch paused it), no reply (none while held) ⇒ the witness says «${SENT_NO_REPLY(0)}» (the product's), never «${PRESS_NEVER_LEFT}»`, boxW && pressW && seenW && !!heldW && fateW.name === SENT_NO_REPLY(0) && fateW.whose === "the product's" && fateW.sends.length > 0 && fateW.sends.every((x) => !x.status), { boxW, pressW, held: !!heldW, seenW, fate: fateW });
   await pageApi('POST', `/api/vault/secret-requests/${aW.id}/answer`, { answer: 'deny' });
 } catch (e) {
   check('the run did not throw', false, e && e.stack);

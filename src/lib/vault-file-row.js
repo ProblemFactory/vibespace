@@ -8,7 +8,6 @@ import { t } from './i18n.js';
 import { createModalShell, fetchJson, showToast, showConfirmDialog, copyText } from './utils.js';
 import { revealValue, revealWords, revealLeftMs, revealHeaders, askRevealPassword, noteRevealLeft, forgetReveal } from './vault-reveal.js';
 import { stampAt } from './page-time.js';   // lane ui-language: the ONE formatter of a time a person reads
-import { wordsRefusalWords } from './vault-paste-box.js';   // the name / description rule's refusals in their own words
 import { whoMayUseWords, fileRefusalWords } from './vault-file-words.js';   // B-0830 U3b: the decrypt's words, ONE module the agent's decrypt card reads too (主开发 r6077 (d))
 export { whoMayUseWords, fileRefusalWords };
 import { FILE_MAX, RUN_FILE_BYTES_MAX } from '../vault-file.js';   // THE cap (the owner's D1, 2026-11-03) — the page refuses a bigger file before reading a byte of it
