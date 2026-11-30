@@ -35,8 +35,11 @@ const TOKENS_SHAPE = (v) => !!v && typeof v === 'object' && !Array.isArray(v) &&
 const LINK_PREFIX = 'vibespace-mount:v1:';
 
 class MountTokens {
-  constructor({ dataDir, log }) {
+  constructor({ dataDir, log, markQuietMs = 5000, markMaxMs = 60000 }) {
     this._file = path.join(dataDir, 'mount-tokens.json');
+    // 主开发 r6559 (1): the last-used mark's save — a quiet 5 s after a use, never more than 60 s after the first unsaved one (under constant
+    // use it still lands); `_gen` counts every save that LANDED, so the mark's own road never renames an older snapshot over a newer one
+    this._markQuietMs = markQuietMs; this._markMaxMs = markMaxMs; this._markSince = 0; this._markP = null; this._markAgain = false; this._gen = 0;
     this._state = { tokens: [] };
     this._say = log || ((s) => console.warn('[mount-tokens] ' + s));   // B-574d (lane lg-store-writes, 主开发 r5680): a failed write is said
     this._failSaid = new Set();
@@ -74,6 +77,7 @@ class MountTokens {
       if (!this._failSaid.has(code)) { this._failSaid.add(code); this._say(`a change of the folder links could not be written to mount-tokens.json (${code}) — the file keeps its last state`); }
       throw e;
     }
+    this._gen++;   // 主开发 r6559 (1): a save LANDED — a last-used mark's snapshot taken before it never goes over it
   }
 
   static _hash(raw) { return crypto.createHash('sha256').update(raw).digest('hex'); }
@@ -112,6 +116,17 @@ class MountTokens {
     this._state.tokens = was.filter(t => t.id !== id);
     if (this._state.tokens.length === was.length) throw new Error('token not found');
     try { this._save(); } catch (e) { this._state.tokens = was; throw e; }   // B-574d: a revoke not on disk is not done — never revoked in memory alone, back after a restart
+  }
+
+  /** 主开发 r6559 (2): MANY revokes, ONE save (the boot's orphan sweep, src/machine-mounts.js gcOrphanTokens): the ids found are dropped
+   *  together and written once; a save that fails puts them all back (none revoked in memory alone) and throws → the count revoked */
+  revokeMany(ids) {
+    this._hold.refuse('revoking folder links');
+    const want = new Set(ids || []), was = this._state.tokens, next = was.filter((t) => !want.has(t.id));
+    if (next.length === was.length) return 0;
+    this._state.tokens = next;
+    try { this._save(); } catch (err) { this._state.tokens = was; throw err; }   // all put back
+    return was.length - next.length;
   }
 
   list() {
@@ -154,10 +169,41 @@ class MountTokens {
     return t || null;
   }
 
-  _saveSoon() { // lastUsedAt is telemetry — debounce writes
+  /** lastUsedAt is telemetry, never a person's act (主开发 r6559 (1)): its save waits a quiet `markQuietMs` after a use, but never more
+   *  than `markMaxMs` after the first unsaved use (the release's pure debounce never saved under constant use), and it goes OFF THE LOOP */
+  _saveSoon() {
+    const now = Date.now();
+    if (!this._markSince) this._markSince = now;
     clearTimeout(this._saveTimer);
-    this._saveTimer = setTimeout(() => { try { this._save(); } catch {} }, 5000);
+    this._saveTimer = setTimeout(() => { this._saveTimer = null; this._saveMark(); }, Math.max(0, Math.min(this._markQuietMs, this._markSince + this._markMaxMs - now)));
     this._saveTimer.unref?.();
+  }
+
+  /** THE LAST-USED MARK's SAVE (主开发 r6559 (1)): its bytes written to its OWN temp and synced OFF THE LOOP (fs.promises), its mode set on
+   *  the descriptor; then the RENAME on the loop (a step with no sync) only if no save landed meanwhile — a person's mint or revoke writes
+   *  the whole store synchronously, and an older snapshot never goes over it (not the shared door's asynchronous form: its rename cannot
+   *  be withheld). A failure is said once a cause and never thrown out of the timer; the temp is removed; the file keeps its last state */
+  _saveMark() {
+    if (this._markP) { this._markAgain = true; return this._markP; }
+    if (!this._hold.writable('the folder links\' last-used marks')) { this._markSince = 0; return Promise.resolve(false); }
+    const gen = this._gen, bytes = JSON.stringify(this._state, null, 2), tmp = this._file + '.tmp-mark', fsp = fs.promises;
+    this._markSince = 0;
+    const where = 'the folder links\' last-used marks (mount-tokens.json)';
+    this._markP = (async () => {
+      let fh = null, failed = null, landed = false;
+      try {
+        fh = await fsp.open(tmp, 'w', 0o600);
+        await fh.chmod(0o600);
+        await fh.writeFile(bytes);
+        try { await fh.sync(); } catch (e) { if (!FC.syncUnsupportedLands(e, where, (l) => this._say(l))) throw e; }
+      } catch (e) { failed = e; }
+      try { if (fh) await fh.close(); } catch (e) { if (!failed) failed = e; }
+      if (!failed && this._gen === gen && this._hold.writable('the folder links\' last-used marks')) { try { fs.renameSync(tmp, this._file); this._gen++; landed = true; } catch (e) { failed = e; } }
+      if (!landed) { try { await fsp.unlink(tmp); } catch { /* gone already */ } }
+      if (failed) { const code = 'mark:' + ((failed && failed.code) || 'a write error'); if (!this._failSaid.has(code)) { this._failSaid.add(code); this._say(`the folder links' last-used marks could not be written to mount-tokens.json (${code.slice(5)}) — the file keeps its last state; the marks stay in memory`); } }
+      return landed;
+    })().catch(() => false).finally(() => { this._markP = null; if (this._markAgain) { this._markAgain = false; this._saveSoon(); } });
+    return this._markP;
   }
 
   buildLink({ url, raw, rec }) {

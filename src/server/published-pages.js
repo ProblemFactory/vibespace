@@ -149,7 +149,13 @@ function create({ dataDir, requestAuthed = () => true, publicUrl = () => null, l
   // B-574d (lane lg-store-writes, 主开发 r5680): THE SYNCED REPLACE (src/fd-close.js renameSynced) — the list's temp is synced once before
   // its rename, so a power loss never leaves published-pages.json empty or torn (every share link a person gave out answering 404);
   // a write that fails is said as before, the file keeping its last state
-  const save = () => { if (!hold.writable('a page change')) return; try { FC.renameSynced(storeFile + '.tmp', storeFile, JSON.stringify(store, null, 2), { where: 'the published pages list (published-pages.json)', say: (l) => log('[pages] ' + l) }); } catch (e) { log('[pages] store save failed:', e.message); } };   // held: nothing written over it
+  const save = () => { if (!hold.writable('a page change')) return 'held'; try { FC.renameSynced(storeFile + '.tmp', storeFile, JSON.stringify(store, null, 2), { where: 'the published pages list (published-pages.json)', say: (l) => log('[pages] ' + l) }); } catch (e) { log('[pages] store save failed:', e.message); return (e && e.code) || 'a write error'; } return null; };   // held: nothing written over it
+  // 主开发 r6559 (4): A LIST WRITE THAT FAILED is answered to the person BY NAME and memory is put back as the disk has it (the release
+  // answered «published» / «removed» and the change was gone at a restart: a share link answering 404, a page taken down coming back)
+  const listFailed = (code, what) => (code === 'held' ? heldAnswer() : { error: `the published pages list could not be written (${code}) — ${what}; try again` });
+  const fieldsOf = (rec, keys) => Object.fromEntries(keys.map((k) => [k, rec[k]]));
+  const putFields = (rec, was) => { for (const [k, v] of Object.entries(was)) { if (v === undefined) delete rec[k]; else rec[k] = v; } };
+  const KEPT = ['name', 'public', 'size', 'updatedAt', 'mediaType', 'sessionId', 'conversationId'];
   const mintId = () => 'pg' + Array.from({ length: 10 }, () => 'abcdefghijklmnopqrstuvwxyz0123456789'[Math.floor(Math.random() * 36)]).join('');
   // An absolute share URL needs an origin the server does NOT know by itself.
   // Exactly two sources are legitimate:
@@ -202,13 +208,14 @@ function create({ dataDir, requestAuthed = () => true, publicUrl = () => null, l
     const landed = await landPage({ key: srcKey, rec: rec0, draft, ext: '.html', file: abs });
     if (!landed.ok) return landed.answer;
     let { rec } = landed; const { replaced } = landed;
+    const added = !rec, was = rec ? fieldsOf(rec, KEPT) : null;
     if (!rec) { rec = draft; store.pages.push(rec); }
     delete rec.mediaType;   // the person's Publish is an .html page (a page that was binary content keeps no stale kind: landPage removed its twin)
     rec.name = String(name || rec.name || path.basename(abs, path.extname(abs))).slice(0, 120);
     if (makePublic !== undefined) rec.public = !!makePublic;
     rec.size = landed.size;   // r5760 (c): the LANDED file's bytes, never a size read before the copy
     rec.updatedAt = Date.now();
-    save();
+    { const failed = save(); if (failed) { if (added) store.pages.splice(store.pages.indexOf(rec), 1); else putFields(rec, was); return listFailed(failed, added ? 'the page is not published' : 'its listing is unchanged (its new content is already in place)'); } }
     notify(pub(rec), { replaced });
     return { page: { ...pub(rec, req), replaced } };
   }
@@ -324,6 +331,7 @@ function create({ dataDir, requestAuthed = () => true, publicUrl = () => null, l
     const landed = await landPage({ key, rec, draft, ext: mt ? '.bin' : '.html', buf });
     if (!landed.ok) return landed.answer;
     rec = landed.rec; replaced = landed.replaced;
+    const added = !rec, was = rec ? fieldsOf(rec, KEPT) : null;
     if (!rec) { rec = draft; store.pages.push(rec); }
     if (mt) rec.mediaType = mt; else delete rec.mediaType;
     rec.name = String(name || rec.name || path.basename(rec.srcPath || 'page', path.extname(rec.srcPath || ''))).slice(0, 120);
@@ -332,7 +340,7 @@ function create({ dataDir, requestAuthed = () => true, publicUrl = () => null, l
     rec.updatedAt = Date.now();
     if (sessionId) rec.sessionId = sessionId;
     if (conversationId) rec.conversationId = conversationId;
-    save();
+    { const failed = save(); if (failed) { if (added) store.pages.splice(store.pages.indexOf(rec), 1); else putFields(rec, was); return listFailed(failed, added ? 'the page is not published' : 'its listing is unchanged (its new content is already in place)'); } }
     notify(pub(rec), { replaced });
     return { page: { ...pub(rec, req), replaced } };
   }
@@ -341,10 +349,11 @@ function create({ dataDir, requestAuthed = () => true, publicUrl = () => null, l
     if (hold.held()) return heldAnswer();
     const rec = store.pages.find((p) => p.id === id);
     if (!rec) return { error: 'no such page' };
+    const was = fieldsOf(rec, ['public', 'name', 'updatedAt']);
     if (makePublic !== undefined) rec.public = !!makePublic;
     if (name !== undefined) rec.name = String(name).slice(0, 120);
     rec.updatedAt = Date.now();
-    save();
+    { const failed = save(); if (failed) { putFields(rec, was); return listFailed(failed, 'its name and visibility are unchanged'); } }
     notify(pub(rec), { changed: 'flags' }); // visibility/name changes reach every client (multi-client law)
     return { page: pub(rec, req) };
   }
@@ -354,11 +363,11 @@ function create({ dataDir, requestAuthed = () => true, publicUrl = () => null, l
     const i = store.pages.findIndex((p) => p.id === id);
     if (i < 0) return { error: 'no such page' };
     const [rec] = store.pages.splice(i, 1);
-    const snap = { ...pub(rec), removed: true };
+    const snap = { ...pub(rec), removed: true }, goneWas = store.gone.slice();
     store.gone.push({ id: rec.id, at: Date.now() });
     if (store.gone.length > GONE_MAX) store.gone.splice(0, store.gone.length - GONE_MAX);
+    { const failed = save(); if (failed) { store.pages.splice(i, 0, rec); store.gone = goneWas; return listFailed(failed, 'the page is still published'); } }   // r6559 (4): its file goes only once the list landed
     try { fs.unlinkSync(path.join(pagesDir, rec.id + snapExt(rec))); } catch { }
-    save();
     notify(snap, { removed: true }); // an unpublished page must leave every client's list
     return { ok: true };
   }

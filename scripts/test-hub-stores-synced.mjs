@@ -21,6 +21,11 @@
 //      T1 the record a pass writes: the temp's sync asked; the record whole. RED: the release's saveState (no sync asked)
 //      T2 a sync that FAILS (a new domain's write): the record keeps its last state byte for byte, no temp left, «state not saved» said.
 //         RED: the release's saveState (no sync: the new domain takes the name)
+//   F  (主开发 r6559, the follow) F1 the sync RECORDED before the rename (RED: the door with its sync after it); F2 a temp left by a crash
+//      at 0644 — the tokens' store lands 0600 (RED: the door without its chmod); F3 the last-used mark OFF the loop (its own temp synced on
+//      its handle), saved under constant use (RED: the release's pure debounce), a failed save said once and never thrown, a revoke during
+//      its write kept on disk (RED: the mark without its generation check); F4 the boot sweep's revokes in ONE save; F5 a publish or a
+//      take-down whose list write fails answered by name, memory put back (RED: the release's publish)
 // Run: node scripts/test-hub-stores-synced.mjs
 import './scratch.mjs';
 import fs from 'node:fs';
@@ -192,6 +197,129 @@ console.log('T tls/state.json — the synced replace');
   PLANTS.clear();
   const t2x = await pass2(copyOf(TL, [[T_NEW, T_OLD(MARK('T2'))]], 'the release saveState'));
   redIf((PLANTS.get('T2') || 0) > 0, `the copy's release saveState ran ${PLANTS.get('T2') || 0} time(s)`, !t2x.kept && t2x.domain === 'other.tail0000.ts.net', 'T2 RED CONTROL (the release\'s saveState planted back): no sync — the new domain takes the name though the storage refused', t2x);
+}
+
+// ── 主开发 r6559: THE FOLLOW — the order as recorded, the leftover temp's mode, the last-used mark off the loop, the sweep's one save, the
+// pages' failed write answered ──────────────────────────────────────────────────────────────────────────────────────────────────────
+console.log('F the follow (r6559)');
+{
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const share = (d) => { const s = path.join(d, 'share'); fs.mkdirSync(s, { recursive: true }); return s; };
+  const mkT = (M, d, lines, o = {}) => new M.MountTokens({ dataDir: d, log: (l) => lines.push(String(l)), ...o });
+  /** THE ORDER, RECORDED: every open, fsync and rename of the store's own temp, in the order they ran */
+  const recordOrder = (file) => {
+    const o = fs.openSync, s = fs.fsyncSync, r = fs.renameSync, fds = new Set(), seq = [];
+    fs.openSync = function (p, ...a) { const fd = o.call(this, p, ...a); if (typeof p === 'string' && p.startsWith(file + '.') && p.includes('tmp')) { fds.add(fd); seq.push('open'); } return fd; };
+    fs.fsyncSync = function (fd, ...a) { if (fds.has(fd)) seq.push('sync'); return s.call(this, fd, ...a); };
+    fs.renameSync = function (a, b, ...x) { if (String(b) === file && String(a).startsWith(file + '.')) seq.push('rename'); return r.call(this, a, b, ...x); };
+    return { seq, restore: () => { fs.openSync = o; fs.fsyncSync = s; fs.renameSync = r; } };
+  };
+  const syncFirst = (seq) => seq.indexOf('sync') >= 0 && seq.indexOf('rename') > seq.indexOf('sync');
+  // F1 — the tokens' and the pages' saves: the sync RECORDED before the rename
+  const RW = require(path.join(REPO, WD)), RP = require(path.join(REPO, PP));
+  const fw = (() => { const d = dirOf('f1w'), F = path.join(d, 'mount-tokens.json'), t = mkT(RW, d, []), rec = recordOrder(F); try { t.mint({ name: 'a link', root: share(d), mode: 'ro' }); } finally { rec.restore(); } return rec.seq.join(' '); })();
+  const fp = await (async () => { const d = dirOf('f1p'), F = path.join(d, 'published-pages.json'), src = path.join(d, 'a.html'); fs.writeFileSync(src, '<!doctype html><title>a</title>'); const p = RP.create({ dataDir: d, log: () => { } }), rec = recordOrder(F); try { await p.publish({ srcPath: src, name: 'A' }); } finally { rec.restore(); } return rec.seq.join(' '); })();
+  ok(syncFirst(fw.split(' ')) && syncFirst(fp.split(' ')), `F1 THE ORDER, RECORDED: the tokens' save «${fw}», the list's save «${fp}» — each temp synced BEFORE its rename`, { fw, fp });
+  // its red: the shared door with its sync moved after the rename — the same record reads it
+  const FCSRC = srcOf('src/fd-close.js');
+  const SYNC_LINE = "    if (sync) { try { fs.fsyncSync(fd); } catch (e) { if (!syncUnsupportedLands(e, where, say)) throw e; /* THE one cadence (主开发 r4675): said through the once-door, once a site */ } }";
+  const RENAME_LINE = "  try { fs.renameSync(tmp, final); } catch (e) { try { fs.unlinkSync(tmp); } catch { /* gone already */ } throw e; }";
+  const LATE = asModule('src/fd-close.js', anchored(anchored(FCSRC, SYNC_LINE, '    ' + MARK('F1'), 'no sync before'), RENAME_LINE, "  try { fs.renameSync(tmp, final); } catch (e) { try { fs.unlinkSync(tmp); } catch { /* gone already */ } throw e; }\n  { const fd2 = fs.openSync(final, 'r+'); try { fs.fsyncSync(fd2); } finally { fs.closeSync(fd2); } }", 'the sync after the rename'));
+  PLANTS.clear();
+  const fx = (() => { const d = dirOf('f1x'), F = path.join(d, 'x.json'), rec = recordOrder(F); try { LATE.renameSynced(F + '.tmp', F, '{}', { where: 'a red', say: () => { } }); } finally { rec.restore(); } return rec.seq; })();
+  redIf((PLANTS.get('F1') || 0) > 0, `the copy's door ran ${PLANTS.get('F1') || 0} time(s)`, !syncFirst(fx), `F1 RED CONTROL (the door with its sync after the rename): the record reads «${fx.join(' ')}» — not synced before its rename`, fx);
+
+  // F2 — A TEMP LEFT BY AN EARLIER CRASH keeps its old mode unless the door sets it: the tokens' store stays 0600
+  const CHMOD_LINE = "    if (mode !== undefined) fs.fchmodSync(fd, mode);";
+  const leftover = (M) => { const d = dirOf('f2'), F = path.join(d, 'mount-tokens.json'); fs.writeFileSync(F + '.tmp', 'left by a crash', { mode: 0o644 }); fs.chmodSync(F + '.tmp', 0o644); const t = mkT(M, d, []); t.mint({ name: 'a link', root: share(d), mode: 'ro' }); return { mode: (modeOf(F) || 0).toString(8), temps: temps(d, 'mount-tokens.json').length }; };
+  const f2 = leftover(RW);
+  ok(f2.mode === '600' && f2.temps === 0, `F2 A LEFTOVER TEMP at 0644: the tokens' store lands 0600 (${f2.mode}) — its mode set on the descriptor before a byte`, f2);
+  PLANTS.clear();
+  globalThis.__hsNoChmod = asModule('src/fd-close.js', anchored(FCSRC, CHMOD_LINE, '    ' + MARK('F2'), 'the door without its chmod'));
+  const f2x = leftover(copyOf(WD, [["const FC = require('./fd-close.js');", 'const FC = globalThis.__hsNoChmod;']], 'the tokens over the door without its chmod'));
+  redIf((PLANTS.get('F2') || 0) > 0, `the copy's door ran ${PLANTS.get('F2') || 0} time(s)`, f2x.mode === '644', `F2 RED CONTROL (the door without its chmod): the leftover temp's 0644 carried onto the tokens' store (${f2x.mode})`, f2x);
+
+  // F3 — THE LAST-USED MARK: off the loop, saved under constant use, a failed save said once and never thrown, and never over a newer save
+  const FHP = await (async () => { const d = dirOf('fhp'), f = path.join(d, 'x'); fs.writeFileSync(f, 'x'); const h = await fs.promises.open(f, 'r'); const proto = Object.getPrototypeOf(h); await h.close(); return proto; })();
+  /** the mark temp's FileHandle sync: counted, answered `code`, or HELD until released */
+  const placeMark = (file, code, hold = null) => {
+    const po = fs.promises.open, ps = FHP.sync, fs0 = fs.fsyncSync, fds = new Set(), asked = []; let loopSyncs = 0;
+    fs.promises.open = async function (p, ...a) { const h = await po.call(this, p, ...a); if (String(p) === file + '.tmp-mark') fds.add(h.fd); return h; };
+    FHP.sync = async function (...a) { if (fds.has(this.fd)) { asked.push(this.fd); if (hold) await hold; if (code) throw Object.assign(new Error(`a placed ${code} at the sync`), { code }); } return ps.call(this, ...a); };
+    fs.fsyncSync = function (...a) { loopSyncs++; return fs0.call(this, ...a); };
+    return { asked, loopSyncs: () => loopSyncs, restore: () => { fs.promises.open = po; FHP.sync = ps; fs.fsyncSync = fs0; } };
+  };
+  { // F3a — off the loop: a use's mark lands through its own temp, its sync on the FileHandle, no synchronous sync
+    const d = dirOf('f3a'), F = path.join(d, 'mount-tokens.json'), t = mkT(RW, d, [], { markQuietMs: 20, markMaxMs: 100 });
+    const one = t.mint({ name: 'a link', root: share(d), mode: 'ro' });
+    const pm = placeMark(F, null); let used = null;
+    try { t.resolve(one.raw); await sleep(60); for (let i = 0; i < 50 && t._markP; i++) await sleep(10); used = (JSON.parse(bytes(F)).tokens[0] || {}).lastUsedAt; } finally { pm.restore(); }
+    ok(Number.isFinite(used) && pm.asked.length === 1 && pm.loopSyncs() === 0 && temps(d, 'mount-tokens.json').length === 0, `F3a THE MARK OFF THE LOOP: a use's last-used mark lands (${used ? 'on disk' : 'missing'}), synced on its own temp's handle (${pm.asked.length}), no synchronous sync on the loop (${pm.loopSyncs()})`, { used, asked: pm.asked.length, loop: pm.loopSyncs() });
+  }
+  const steady = async (M) => { // F3b — constant use: a use every 10 ms for 300 ms, a quiet of 50 ms and a longest wait of 100 ms
+    const d = dirOf('f3b'), F = path.join(d, 'mount-tokens.json'), t = mkT(M, d, [], { markQuietMs: 50, markMaxMs: 100 });
+    const one = t.mint({ name: 'a link', root: share(d), mode: 'ro' });
+    let seen = false; for (let i = 0; i < 30; i++) { t.resolve(one.raw); await sleep(10); if (!seen) seen = Number.isFinite((JSON.parse(bytes(F)).tokens[0] || {}).lastUsedAt); }
+    for (let i = 0; i < 50 && t._markP; i++) await sleep(10);
+    return { seenWhileUsed: seen };
+  };
+  const f3b = await steady(RW);
+  ok(f3b.seenWhileUsed, 'F3b CONSTANT USE: the mark lands while the link is still used (its longest wait), never only after the uses stop', f3b);
+  PLANTS.clear();
+  const f3bx = await steady(copyOf(WD, [["    this._saveTimer = setTimeout(() => { this._saveTimer = null; this._saveMark(); }, Math.max(0, Math.min(this._markQuietMs, this._markSince + this._markMaxMs - now)));", "    " + MARK('F3b') + "this._saveTimer = setTimeout(() => { this._saveTimer = null; this._saveMark(); }, this._markQuietMs);"]], 'the release debounce'));
+  redIf((PLANTS.get('F3b') || 0) > 0, `the copy's debounce ran ${PLANTS.get('F3b') || 0} time(s)`, !f3bx.seenWhileUsed, 'F3b RED CONTROL (the release\'s pure debounce): under constant use the mark is never saved', f3bx);
+  { // F3c — a failed mark save: said once over two failures, never thrown out of the timer, the file as it was, no temp left
+    const d = dirOf('f3c'), lines = [], F = path.join(d, 'mount-tokens.json'), t = mkT(RW, d, lines, { markQuietMs: 10, markMaxMs: 50 });
+    const one = t.mint({ name: 'a link', root: share(d), mode: 'ro' }); const before = bytes(F);
+    let unhandled = 0; const onU = () => { unhandled++; }; process.on('unhandledRejection', onU);
+    const pm = placeMark(F, 'EIO'); let landed = [];
+    let kept = false;
+    try { for (let k = 0; k < 2; k++) { t.resolve(one.raw); landed.push(await t._saveMark()); } await sleep(20); kept = bytes(F) === before; clearTimeout(t._saveTimer); t._markAgain = false; } finally { pm.restore(); process.off('unhandledRejection', onU); }
+    const said = lines.filter((l) => /last-used marks could not be written to mount-tokens\.json \(EIO\)/.test(l)).length;
+    ok(landed.join() === 'false,false' && said === 1 && unhandled === 0 && kept && !fs.existsSync(F + '.tmp-mark'), `F3c A FAILED MARK SAVE (EIO twice): said once (${said}), never thrown (${unhandled} unhandled), the file as it was, no temp left`, { landed, said, unhandled });
+  }
+  const race = async (M) => { // F3d — a person's revoke lands while the mark's write is held: the older snapshot never goes over it
+    const d = dirOf('f3d'), F = path.join(d, 'mount-tokens.json'), t = mkT(M, d, [], { markQuietMs: 10, markMaxMs: 50 });
+    const root = share(d), keep = t.mint({ name: 'kept', root, mode: 'ro' }), gone = t.mint({ name: 'revoked', root, mode: 'ro' });
+    let release; const hold = new Promise((r) => { release = r; });
+    const pm = placeMark(F, null, hold); let p;
+    try { t.resolve(keep.raw); p = t._saveMark(); await sleep(20); t.revoke(gone.rec.id); release(); await p; clearTimeout(t._saveTimer); t._markAgain = false; } finally { pm.restore(); }
+    const names = (JSON.parse(bytes(F)).tokens || []).map((x) => x.name);
+    return { held: pm.asked.length, names };
+  };
+  const f3d = await race(RW);
+  ok(f3d.held === 1 && f3d.names.join() === 'kept', `F3d A REVOKE DURING THE MARK's WRITE: the disk keeps the revoke (${f3d.names.join() || 'none'}) — the mark's older snapshot is not renamed over it`, f3d);
+  PLANTS.clear();
+  const f3dx = await race(copyOf(WD, [["      if (!failed && this._gen === gen && this._hold.writable(", "      " + MARK('F3d') + "if (!failed && this._hold.writable("]], 'the mark without its generation check'));
+  redIf((PLANTS.get('F3d') || 0) > 0, `the copy's mark ran ${PLANTS.get('F3d') || 0} time(s)`, f3dx.names.includes('revoked'), 'F3d RED CONTROL (the mark without its generation check): its older snapshot goes over the revoke — the revoked link is back on disk', f3dx);
+
+  // F4 — THE BOOT's SWEEP: many revokes, ONE save; a failed save revokes none
+  { const d = dirOf('f4'), F = path.join(d, 'mount-tokens.json'), lines = [], t = mkT(RW, d, lines), root = share(d);
+    const a = t.mint({ name: 'o1', root, mode: 'ro', kind: 'reverse-mount', owner: 'h' }), b = t.mint({ name: 'o2', root, mode: 'ro', kind: 'reverse-mount', owner: 'h' }), c = t.mint({ name: 'o3', root, mode: 'ro', kind: 'reverse-mount', owner: 'h' });
+    const before = bytes(F); let threw = null;
+    under(F, 'EIO', () => { try { t.revokeMany([a.rec.id, b.rec.id]); } catch (e) { threw = e.code; } });
+    const afterFail = t.list().length, kept = bytes(F) === before;
+    const u = under(F, null, () => t.revokeMany([a.rec.id, b.rec.id, c.rec.id]));
+    const again = mkT(RW, d, []);
+    const mmSrc = srcOf('src/machine-mounts.js');
+    ok(threw === 'EIO' && afterFail === 3 && kept && u.r === 3 && u.asked === 1 && again.list().length === 0 && /this\.mountTokens\.revokeMany\(orphans\)/.test(mmSrc) && !/this\.mountTokens\.revoke\?\.\(t\.id\)/.test(mmSrc),
+      `F4 THE SWEEP's ONE SAVE: three orphans revoked by one synced write (${u.asked}); a failed save puts all back (${afterFail} listed, the file as it was); the boot's sweep calls revokeMany`, { threw, afterFail, kept, n: u.r, asked: u.asked }); }
+
+  // F5 — A PERSON's PUBLISH OR TAKE-DOWN WHOSE LIST WRITE FAILED: answered by name, memory put back (the page not listed / still listed)
+  const pages = async (M) => {
+    const d = dirOf('f5'), F = path.join(d, 'published-pages.json'), src = path.join(d, 'p.html'); fs.writeFileSync(src, '<!doctype html><title>p</title>');
+    const p = M.create({ dataDir: d, log: () => { } }), first = await p.publish({ srcPath: src, name: 'First' });
+    const src2 = path.join(d, 'q.html'); fs.writeFileSync(src2, '<!doctype html><title>q</title>');
+    const pub2 = (await underAsync(F, 'EIO', () => p.publish({ srcPath: src2, name: 'Second' }))).r;
+    const gone = under(F, 'EIO', () => p.remove(first.page.id)).r;
+    return { pubErr: pub2 && pub2.error || null, listed: p.list().map((x) => x.name).sort().join(), goneErr: gone && gone.error || null };
+  };
+  const f5 = await pages(RP);
+  ok(/published pages list could not be written \(EIO\) — the page is not published/.test(f5.pubErr || '') && /could not be written \(EIO\) — the page is still published/.test(f5.goneErr || '') && f5.listed === 'First',
+    `F5 A FAILED LIST WRITE ANSWERED: a publish «${f5.pubErr}», a take-down «${f5.goneErr}»; memory as the disk has it (${f5.listed})`, f5);
+  PLANTS.clear();
+  const f5x = await pages(copyOf(PP, [["    { const failed = save(); if (failed) { if (added) store.pages.splice(store.pages.indexOf(rec), 1); else putFields(rec, was); return listFailed(failed, added ? 'the page is not published' : 'its listing is unchanged (its new content is already in place)'); } }\n    notify(pub(rec), { replaced });\n    return { page: { ...pub(rec, req), replaced } };\n  }\n\n  // THE PAGE's LANDING", "    " + MARK('F5') + "save();\n    notify(pub(rec), { replaced });\n    return { page: { ...pub(rec, req), replaced } };\n  }\n\n  // THE PAGE's LANDING"]], 'the release publish'));
+  redIf((PLANTS.get('F5') || 0) > 0, `the copy's release publish ran ${PLANTS.get('F5') || 0} time(s)`, !f5x.pubErr && f5x.listed === 'First,Second', 'F5 RED CONTROL (the release\'s publish): answered «published» and the page kept in memory though the list was not written', f5x);
 }
 
 report();

@@ -66,6 +66,7 @@ function renameSynced(tmp, final, bytes, { mode, where, say, sync = true } = {})
   const b = Buffer.isBuffer(bytes) ? bytes : Buffer.from(String(bytes));
   let fd = fs.openSync(tmp, 'w', mode === undefined ? 0o666 : mode), failed = null;
   try {
+    if (mode !== undefined) fs.fchmodSync(fd, mode);   // 主开发 r6559 (3): a temp left by an earlier crash keeps its OLD mode (the open's mode applies only to a file it makes) — set on the descriptor before a byte is written, so the rename never carries it onto the store
     for (let o = 0; o < b.length;) { const n = fs.writeSync(fd, b, o, b.length - o); if (!(n > 0)) throw Object.assign(new Error('a short write'), { code: 'ESHORT' }); o += n; }
     if (sync) { try { fs.fsyncSync(fd); } catch (e) { if (!syncUnsupportedLands(e, where, say)) throw e; /* THE one cadence (主开发 r4675): said through the once-door, once a site */ } }   // r4563: `sync: false` — a caller's named choice (a buffer)
   } catch (e) { failed = e; }
@@ -83,14 +84,14 @@ function renameSynced(tmp, final, bytes, { mode, where, say, sync = true } = {})
  *  queue: its bound, its slow word). THE SAME LAW as renameSynced: a write, sync or close that FAILS is a failed write — the temp
  *  removed, the error thrown, the OLD file stands; a rename that fails removes the temp too and throws; ONLY a sync the file system
  *  does not do at all (SYNC_UNSUPPORTED) is SAID (the site's name, the code — no path) and the file lands. → Promise(undefined)
- *  主开发 r5124: its removals of the temp go through `step` as its other calls do (the caller's bound, its slow word). ONE POINT ON
- *  WHICH THE TWO DOORS DIFFER: a refused rename — this twin removes its temp; renameSynced leaves it, as the release's writeFileSync
- *  + renameSync did. */
+ *  主开发 r5124: its removals of the temp go through `step` as its other calls do (the caller's bound, its slow word). A refused
+ *  rename removes the temp in BOTH doors (renameSynced too since r4938 — these words said otherwise until r6559's round). */
 async function renameSyncedAsync(tmp, final, bytes, { mode, where, say, sync = true, step = (p) => p } = {}) {
   const fsp = fs.promises, b = Buffer.isBuffer(bytes) ? bytes : Buffer.from(String(bytes));
   const fh = await step(fsp.open(tmp, 'w', mode === undefined ? 0o666 : mode));
   let failed = null;
   try {
+    if (mode !== undefined) await step(fh.chmod(mode));   // 主开发 r6559 (3): the leftover temp's old mode, as renameSynced
     await step(fh.writeFile(b));
     if (sync) { try { await step(fh.sync()); } catch (e) { if (!syncUnsupportedLands(e, where, say)) throw e; /* THE one cadence (主开发 r4675): said through the once-door, once a site */ } }
   } catch (e) { failed = e; }

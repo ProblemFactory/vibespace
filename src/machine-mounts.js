@@ -1617,6 +1617,7 @@ class MachineMounts {
       const referenced = new Set(this._state.mounts.filter((m) => m.dir === 'push').map((m) => m.tokenId));
       const tornAt = Number(this._state.tornAt) || 0;   // B-f276 family unit 2 (r3081): the list came from torn bytes at this time
       let unknown = 0;
+      const orphans = [];
       for (const t of this.mountTokens.list?.() || []) {
         // structured kind (not a name-prefix hack): only reverse-mount tokens
         // with no backing push record are orphans; user 'share' tokens are
@@ -1624,8 +1625,12 @@ class MachineMounts {
         if (t.kind === 'reverse-mount' && !referenced.has(t.id)) {
           if (tornAt && !(Number(t.createdAt) > tornAt)) { unknown++; continue; }   // minted before the torn lift: its record is UNKNOWN — kept
           if (this._copies().names(t.id)) { unknown++; continue; }   // 主开发 r3115 (2): A REMOVER NEVER REMOVES WHAT A KEPT COPY OF TORN BYTES STILL NAMES — the restart-proof half (the mark above is this run's fast road)
-          try { this.mountTokens.revoke?.(t.id); n++; } catch { }
+          orphans.push(t.id);   // 主开发 r6559 (2): collected — ONE save for the whole sweep below, never one synced write an orphan
         }
+      }
+      if (orphans.length) {
+        if (typeof this.mountTokens.revokeMany === 'function') { try { n = this.mountTokens.revokeMany(orphans); } catch { n = 0; } }   // a save that fails revokes none (put back), as one revoke's did
+        else for (const id of orphans) { try { this.mountTokens.revoke?.(id); n++; } catch { } }   // a tokens' store without the batch (a suite's stand-in)
       }
       if (n) this.log(`revoked ${n} orphan reverse-mount token(s) (no matching mount record)`);
       if (unknown && !this._tornSaid) { this._tornSaid = true; this.log(`${unknown} reverse-mount token(s) minted before machine-mounts.json's torn bytes are KEPT — the list that would name them is unknown; removing a machine revokes its own`); }

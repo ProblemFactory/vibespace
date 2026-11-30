@@ -506,7 +506,7 @@ const DELETION_CALLS = Object.freeze({
   'src/signin-witness.js': 2, 'src/spawn/ssh.js': 1, 'src/ssh-key.js': 1, 'src/store-hold.js': 6,
   'src/store-read-hold.js': 9, /* lane lg-store-writes, the first landing r3691: +3 — landFirst's removals of its temp (a link that failed, a second name, the set-aside) */ 'src/store-writer-worker.js': 6, 'src/store-writer.js': 2, 'src/task-groups.js': 2,
   'src/transcript-service.js': 3, 'src/usage-cache-write.js': 1, 'src/usage-hold-road.js': 1, 'src/usage-ledger-dedup.js': 4,
-  'src/user-todos.js': 1, 'src/vnc.js': 1, 'src/webdav.js': 6, 'src/ws-create.js': 2,
+  'src/user-todos.js': 1, 'src/vnc.js': 1, 'src/webdav.js': 7, 'src/ws-create.js': 2,
   'src/ws-handler.js': 4,
 });
 
