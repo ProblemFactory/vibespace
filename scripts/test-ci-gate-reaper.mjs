@@ -605,6 +605,7 @@ console.log('\n§9d the directory sweep (B-60d2)');
       'vs-stop-hold-': 'an interrupt\'s request id (data/bin/chat-wrapper.js, B-fcd6: the held Stop handed on), not a path — the twin of the entry above',
       'vs-fastbin': 'the name src/mounts.js hands a shell script as its own name (fastBinCopyArgv, B-bcb8 slice 2): an argument word, never a path',
       'vs-wire-probe-': 'src/fixture-guard.js\'s table of a TEST tool\'s HOME prefix it guards by name — a folder the product never makes',
+      'vs-vault-decrypt-': 'the vault decrypt\'s memory place under $XDG_RUNTIME_DIR (src/server/vault-files.js placeNameOf, B-0830 U3a (b)) — never a folder of the temp root; its start sweep removes that exact path (the file\'s temp token is the act\'s mkdtemp INSIDE that place)',
     });
     const TMP_TOKEN = /os2?\.tmpdir\(\)|\btmpdir\(\)|['"`]\/tmp\b|\/tmp\/vs-|\btmpBase\b|\bTMP_BASE\b|\bTMPDIR\b|\brunRoot\(\)|mkdtemp/;
     const VS_TOKEN = /(?<=['"`/])vs-[a-z][a-z0-9]*(?:-[a-z0-9]+)*-?/g;

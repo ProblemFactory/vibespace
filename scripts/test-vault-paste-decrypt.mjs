@@ -271,12 +271,13 @@ console.log('⑧e B-0830 U3b (主开发 r6077) — AN AGENT ASKS THE OWNER TO DE
       '../inbox-origin.js': 'export const fieldWhole = () => true;',
       './foryou-links.js': 'export const linkedHtml = (x) => String(x); export const maskedLinkNote = () => "";',
       './vault-totp-row.js': 'export const showTotpAddDialog = () => {}; export const totpFields = () => ({ nodes: [], wipe() {}, doSave: async () => false });',
+      './vault-file-row.js': 'export const filePickEl = () => ({ el: null }); export const fileRefusalWords = () => ""; export const whoMayUseWords = () => [];',   // the form on 2.369.426: U2\'s file box (the box imports its picker from the row)
     };
     const BSRC = fs.readFileSync(path.join(REPO, 'src/lib/vault-paste-box.js'), 'utf8');
     let nb = 0;
     const boxOf = async (src) => {
       const out = await esbuild.build({ stdin: { contents: src, resolveDir: path.join(REPO, 'src/lib'), sourcefile: 'vault-paste-box.js', loader: 'js' }, bundle: true, format: 'cjs', platform: 'node', write: false, logLevel: 'silent',
-        plugins: [{ name: 'vpd', setup(b) { b.onResolve({ filter: /^(\.\/(i18n|utils|vault-unlock|vault-login-row|use-login-words|foryou-links|vault-totp-row|vault-reveal)\.js|\.\.\/inbox-origin\.js)$/ }, (a) => ({ path: a.path, namespace: 'vpd' })); b.onLoad({ filter: /.*/, namespace: 'vpd' }, (a) => ({ contents: STUBS[a.path], loader: 'js' })); } }] });
+        plugins: [{ name: 'vpd', setup(b) { b.onResolve({ filter: /^(\.\/(i18n|utils|vault-unlock|vault-login-row|use-login-words|foryou-links|vault-totp-row|vault-reveal|vault-file-row)\.js|\.\.\/inbox-origin\.js)$/ }, (a) => ({ path: a.path, namespace: 'vpd' })); b.onLoad({ filter: /.*/, namespace: 'vpd' }, (a) => ({ contents: STUBS[a.path], loader: 'js' })); } }] });
       const f = path.join(JDIR, `box-${++nb}.cjs`); fs.writeFileSync(f, out.outputFiles[0].text); return require(f);
     };
     // the small DOM: classes, attributes, a textContent that clears (and counts each clear), selectors by their last compound
