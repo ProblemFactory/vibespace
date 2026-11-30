@@ -11640,6 +11640,9 @@ function create(deps = {}) {
   // (async ⇒ a rejected promise, sync ⇒ a throw: the store's code store-blocked, the routes' 503), `read` answers from the empty
   // held list, `none` never touches the index. Row = [class, 'async' | 'sync' | 'const', why].
   const HELD_DOORS = {
+    attachmentsAuto: ['allow', 'sync', 'B-5ab4 unit 2 (lane bl-vault): only QUEUES a stored message\'s files — no store read, no vendor call; its worker fetches through attachment(), refused while held'],
+    keepPassStart: ['allow', 'sync', 'B-5ab4 unit 2: marks the account\'s keep pass owed on its record (adapters.json, not the index); the pass reads through its seam and queues through attachmentsAuto'],
+    autoView: ['allow', 'sync', 'B-5ab4 unit 2: the card\'s view of the fetch by itself (memory and the account record) — reads no family'],
     startedCount: ['allow', 'sync', 'how many times the start ran — a counter, reads no family'],
     grantsUnread: ['allow', 'sync', 'r3059: whether the grants store could not read its file — a fact the removers ask first (unknown removes nothing); reads no channel family'],
     pausedState: ['allow', 'sync', 'the pause itself: the held families by name — never a verdict on what they hold'],

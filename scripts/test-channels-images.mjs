@@ -478,7 +478,7 @@ async function chargeLeg(engineMod, name) {
   const noShare = cut('agent-no-share', 'if (agent) { const sh = agentShareRefusal(rec, e); if (sh) return sh; }');
   const ns = await shareLeg(noShare, 'ctl-agent-share');
   ok(ns.three.status === 200, `CONTROL: an engine without the agents' share fetches past it (${ns.three.status}) — the share leg reddens on it`);
-  const noCharge = cut('agent-no-charge', "spendAs(agent ? 'agent' : 'owner', () => vendor(", 'spendAs(null, () => vendor(');
+  const noCharge = cut('agent-no-charge', "spendAs(agent ? 'agent' : by === 'auto' ? 'auto' : 'owner', () => vendor(", 'spendAs(null, () => vendor(');   // law 9 (B-5ab4 unit 2): the spender line names the fetch by itself
   const dc = await chargeLeg(noCharge, 'ctl-agent-charge');
   ok(dc === 0 && (await chargeLeg(ENG, 'agent-charge-again')) === 1, `CONTROL: an engine that never attributes the fetch charges the agents' share ${dc} — the CHARGED TO THE AGENTS leg reddens on it (the product: 1)`);
   // row B-5ab4's chain follow (主开发 r6748 (4)): the reach is asked again after the fetch AND after the awaited lookup — the control drops both
@@ -577,8 +577,8 @@ async function chargeLeg(engineMod, name) {
   };
   const sp = await spenderLeg(ENG, 'agent-spender');
   ok(sp.during.agent === 1 && sp.during.owner === 1 && sp.late === 200 && sp.lateAgent === 1 && gateOf(sp.inRefresh.held) && sp.inRefresh.status === 200 && sp.inRefresh.owner === 1 && sp.inRefresh.agent === 0, `THE SPENDER IS THE CALL'S (the owner's window inside an agent refresh's await: owner +${sp.inRefresh.owner}, agents +${sp.inRefresh.agent}): an owner fetch inside an agent fetch's await is the owner's (agents +${sp.during.agent}, owner +${sp.during.owner}); a pass inside an agent fetch that meters late leaves it on the agents' share (+${sp.lateAgent})`, JSON.stringify(sp));
-  const spc = await spenderLeg(cut('agent-no-spender', "spendAs(agent ? 'agent' : 'owner', () => vendor(", 'spendAs(null, () => vendor('), 'ctl-agent-spender');
-  const spo = await spenderLeg(cut('owner-no-spender', "spendAs(agent ? 'agent' : 'owner', () => vendor(", "spendAs(agent ? 'agent' : null, () => vendor("), 'ctl-owner-spender');
+  const spc = await spenderLeg(cut('agent-no-spender', "spendAs(agent ? 'agent' : by === 'auto' ? 'auto' : 'owner', () => vendor(", 'spendAs(null, () => vendor('), 'ctl-agent-spender');
+  const spo = await spenderLeg(cut('owner-no-spender', "spendAs(agent ? 'agent' : by === 'auto' ? 'auto' : 'owner', () => vendor(", "spendAs(agent ? 'agent' : by === 'auto' ? 'auto' : null, () => vendor("), 'ctl-owner-spender');
   ok(gateOf(spo.inRefresh.held) && spo.inRefresh.agent === 1 && spo.inRefresh.owner === 0, `CONTROL: an engine whose owner fetch does not name its spender puts the owner's picture on the agents' share inside an agent refresh — the leg reddens on it (${JSON.stringify(spo.inRefresh)})`);
   ok(spc.during.agent === 0 && spc.lateAgent === 0, `CONTROL: an engine that does not name the agent as the call's spender charges the agents' share nothing — the leg reddens on it (${JSON.stringify(spc)})`);
 }

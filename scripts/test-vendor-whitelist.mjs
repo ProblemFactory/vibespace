@@ -1038,7 +1038,7 @@ ok(gateOf(/get_usage/.test(adapter)) && !VENDOR.test(adapter), 'claude-code adap
   ok(verdictOf(second.some((n) => /ON-DEMAND/.test(n))), `§7 CONTROL: a copy whose INGEST fetches every picture is RED (${second.join(' | ')})`);
   // r-verify: the two callers the first census missed — an INTERNAL prefetch at ingest, a wiring file's own receiver name
   const prefetch = mutEngine('ingest-prefetch', 'if (freshRecs.length) en.authors = mergeAuthors(en.authors, freshRecs);', 'if (freshRecs.length) en.authors = mergeAuthors(en.authors, freshRecs); for (const x of freshRecs) for (const at of x.attachments || []) setTimeout(() => attachment(rec.id, convId, at.id).catch(() => {}), 0);');
-  ok(verdictOf(prefetch.some((n) => /never INVOKED/.test(n))), `§7 CONTROL: a copy whose INGEST prefetches every picture through the engine's OWN attachment() is RED (${prefetch.join(' | ')})`);
+  ok(verdictOf(prefetch.some((n) => /invoked ONCE beside its definition/.test(n))), `§7 CONTROL: a copy whose INGEST prefetches every picture through the engine's OWN attachment() is RED (${prefetch.join(' | ')})`);
   const wiringRel = 'src/server/channels-wiring.js';
   ok(typeof serverTexts[wiringRel] === 'string', '§7 CONTROL wiring-prefetch: the wiring file is in the census');
   const wf = MUT.write(wiringRel, serverTexts[wiringRel] + '\nfunction prefetchPictures(engine, rows) { for (const r of rows) engine.attachment(r.adapterId, r.id, r.attId).catch(() => {}); }\n', 'wiring-prefetch');

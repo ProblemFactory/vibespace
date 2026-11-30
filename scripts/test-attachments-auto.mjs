@@ -157,7 +157,7 @@ console.log('⑥ THE ENGINE: the door queues and answers at once; the worker fet
     const R = await rig('open', files, { seams: OPEN });
     await settle(() => R.W.calls.length >= 2);
     await new Promise((r) => setTimeout(r, 60));
-    const spec = (i) => ({ account: 'pics', kind: 'pics', conv: 'room', msg: `m${i}`, att: `f${i}` });
+    const spec = (i) => ({ account: 'pics', kind: 'pics', conv: 'room', msg: `m${i}`, msgAt: Date.UTC(2026, 10, 30, 12, 0, i), att: `f${i}` });   // the layout's month: the message's own time
     const g0 = await R.eng.store.files.get(spec(0)), r1 = await R.eng.store.files.recordOf(spec(1));
     ok(JSON.stringify(R.W.calls.slice().sort()) === '["f0","f2"]' && g0 && g0.file && r1 && r1.over && r1.over.by === 'length' && r1.over.size === 200 * MB,
       'the live sync\'s stored message: the 10 MB file and the size-less one FETCHED BY THEMSELVES and kept; the 300 MB one NOT fetched — remembered over by its length', { calls: R.W.calls, over: r1 && r1.over });
@@ -175,7 +175,7 @@ console.log('⑥ THE ENGINE: the door queues and answers at once; the worker fet
     // the bound cut on an unstated size (A7): a 1 MB setting is not a step a person picks — the stored number still works as itself
     const R = await rig('bound', [{ name: 'lark.bin', stated: null, real: 3 * MB }], { mb: 1, seams: OPEN });
     await settle(() => R.W.calls.length >= 1); await new Promise((r) => setTimeout(r, 80));
-    const spec = { account: 'pics', kind: 'pics', conv: 'room', msg: 'm0', att: 'f0' };
+    const spec = { account: 'pics', kind: 'pics', conv: 'room', msg: 'm0', msgAt: Date.UTC(2026, 10, 30, 12, 0, 0), att: 'f0' };
     const g = await R.eng.store.files.get(spec), rc = await R.eng.store.files.recordOf(spec);
     ok(R.W.calls.length === 1 && (!g || !g.file) && rc && rc.over && rc.over.by === 'cut' && rc.over.size === MB, 'an UNSTATED size (A7): its stream cut at the size — nothing lands by itself, remembered over by the cut', { rc: rc && rc.over });
   }
@@ -186,9 +186,10 @@ console.log('⑥ THE ENGINE: the door queues and answers at once; the worker fet
     ok(R.W.calls.length === 1 && v.waiting && v.waiting.sec > 0 && v.queued === 1, 'the vendor\'s «slow down» (429) is obeyed for its stated time — the file stays queued, the card says waiting', v);
   }
   {
-    const R = await rig('door', files, { seams: { ...OPEN, floorHold: () => new Promise(() => {}) } });   // a floor read that never answers
-    const t0 = Date.now(), a = R.eng.attachmentsAuto('pics', 'room', R.eng.store.readTail('pics', 'room', { limit: 10 }), { by: 'walk' });
-    ok(a && typeof a.queued === 'number' && !(a instanceof Promise) && Date.now() - t0 < 50, 'the DOOR answers at once (a count, never a promise) — even while the worker waits on a floor read that never answers', a);
+    let asked = 0; const R = await rig('door', files, { seams: { ...OPEN, floorHold: () => { asked++; return new Promise(() => {}); } } });   // a floor read that never answers
+    const before = asked, a = R.eng.attachmentsAuto('pics', 'room', R.eng.store.readTail('pics', 'room', { limit: 10 }), { by: 'walk' }), during = asked;
+    ok(a && typeof a.queued === 'number' && !(a instanceof Promise) && typeof a.then !== 'function' && during === before,   // answered before its worker even asked the floor (no clock: the order of the facts)
+ 'the DOOR answers at once — a count, never a promise, given back before its worker asks the floor (a floor read that never answers stops nothing of the door)', { a, before, during });
   }
   {
     const R = await rig('keep', files, { seams: { ...OPEN, olderPage: async () => ({ records: [], done: true }) } });
