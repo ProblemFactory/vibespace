@@ -898,22 +898,25 @@ function paceContinue(id, member, kind, why, cause) {
   let stamp = null; try { stamp = ar && typeof ar.armStamp === 'function' ? ar.armStamp(id) : null; } catch { stamp = null; }
   if (stamp == null) return false;
   { const s0 = activeSessions.get(id); if (s0 && s0._arFiring) return false; }   // its continue is in flight now: nothing to queue (attemptFire's own interlock)
-  // the breaker refuses it now: the release's fire was refused at once — and SAID (r6432 (1)): fireNow refuses it at canFire, before any
-  // gate, read or spend, through the same naming (the journal line; once a window the conversation's own line)
-  { let b = null; try { b = typeof ar.breakerSays === 'function' ? ar.breakerSays(id) : null; } catch { b = null; } if (b && !b.ok) { try { ar.fireNow(id, why, { cause }); } catch { } return false; } }
+  // the breaker refuses it now: the release's fire was refused at once — and SAID (r6432 (1)) through the fire road's own naming (the
+  // journal line; once a window the conversation's own line), by THIS one judgement (r6465): sayRefusal hands the road this verdict, so
+  // it can only say it — never fireNow, which would ask the breaker again and could start a continue around the queue
+  { let b = null; try { b = typeof ar.breakerSays === 'function' ? ar.breakerSays(id) : null; } catch { b = null; } if (b && !b.ok) { try { if (typeof ar.sayRefusal === 'function') ar.sayRefusal(id, why, b, { cause }); } catch { } return false; } }
   const q = _offerQueue.find((x) => x.id === id);
   if (q) { Object.assign(q, { kind, member: String(member), why, cause, stamp, rows: null }); return true; }   // already queued: the newest occasion, never twice
   _offerQueue.push({ id, kind, member: String(member), why, cause, stamp });
   return true;
 }
 // r6397 (c): a queued wake is JUDGED AT ITS TURN — its wait not the one it was queued for (a person pressed or wrote, or it was armed
-// again), the conversation moved to another account, or streaming ⇒ dropped, said in the journal, nothing started
+// again), the conversation moved to another account, or streaming ⇒ dropped, said in the journal, nothing started. r6466 (a): and a
+// continue of it ALREADY IN FLIGHT (a person's press, its gate still running) ⇒ dropped WITH that line, never consumed in silence: if
+// that press's gate then refuses, the journal says where the wake's continue went (its wait and its timed continue stand)
 function askQueued(q, s) {
   const ar = getAutoResume();
   if (!ar || typeof ar.fireNow !== 'function') return null;
   let stamp = null; try { stamp = typeof ar.armStamp === 'function' ? ar.armStamp(q.id) : null; } catch { stamp = null; }
   let on = null; try { const f = fireIdentityFor(s); on = f && f.key ? String(f.key) : null; } catch { on = null; }
-  const drop = stamp == null || stamp !== q.stamp ? 'its wait is not the one it was queued for' : s._isStreaming ? 'it is running a turn' : on !== q.member ? 'it lands on another account now' : null;
+  const drop = stamp == null || stamp !== q.stamp ? 'its wait is not the one it was queued for' : s._isStreaming ? 'it is running a turn' : s._arFiring ? 'a continue of it is already in flight — if that one is refused, its wait and its timed continue stand' : on !== q.member ? 'it lands on another account now' : null;
   if (drop) { console.log(`[auto-resume] ${q.id}: its queued continue was dropped at its turn (${drop})`); return null; }
   return { fired: !!ar.fireNow(q.id, q.why, { cause: q.cause }) };
 }
@@ -10942,7 +10945,7 @@ function maybeStopOnFallback(session, id, from, to) {
     maybeRepinLockedModel, maybeStopOnFallback, modelsMatch, noteServedModel, noteModelFallback, servedDefinesModel, projectionFamilyFor, rerouteAnnouncedBy, // the two stdout-fed model facts + the fallback predicate + the PROJECTION family + THE REROUTE THIS RECORD ANNOUNCES (2026-09-13: one implementation for the parse AND the device feed; r2: one rule for "which cap can refuse this turn"; r4: the fact is placed BEFORE its readers, at both feeds)
     poolChooserForModel, poolReadCache, probeUsageForAccountKey,
     noteSessionProduced, noteTurnEnd, noteWallSignal, beforeAutoResumeFire, beforeClaimFire,
-    _offerIdle: () => !_offerBusy && !_offerQueue.length,   // r6432 (2): the one queue's own empty mark (a leg waits on the fact that it drained)
+    _offerIdle: () => !_offerBusy && !_offerQueue.length && !_offerWalkTimer.size,   // r6432 (2): the one queue's own empty mark (a leg waits on the fact that it drained) — r6466 (c): an offer walk waiting out its floor counts too
     noteStoppedBy, clearStoppedBy, noteTurnRunning, noteTurnStart, noteTurnError, sessionWallVerdict, // lane auto-resume-bulk: WHY a session stopped — the fact's writer/clearer, the turn-start + typed-error hooks the stdout consumers call, and the pool's live answer the bulk resume skips by
     noteStreamRecord, recordIsLate, liveFactVerdict, // a LATE record is not a live fact (lane-hot-switch): both feeds show every record to noteStreamRecord first
     laneIsProvisional, laneFromBanner, laneByEvidence, settleTurnLane, pendingLaneDeferrals, deferTurnLane, // the per-turn LANE decision (2026-09-13): a model-cap rejection arrives on the unscoped weekly lane (r3 exports `deferTurnLane` so its CAP — which drops a wall — can be driven; see the reachability note at LANE_DEFER_MAX)

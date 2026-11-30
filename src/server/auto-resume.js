@@ -1617,7 +1617,7 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
     }
     return true;
   }
-  function attemptFire(id, session, a, kind, why, cause = null, origin = null, { claim = false, pressed = null, on = null, out = null, tick = null } = {}) {
+  function attemptFire(id, session, a, kind, why, cause = null, origin = null, { claim = false, pressed = null, on = null, out = null, tick = null, refused = null } = {}) {
     const now = Date.now();
     // B-9a24 U1: the press's test notes ONE press row (its ask, its charge, its end) — never the single road's counted stamp
     const pressId = pressed ? `rc-${pressed.reqId || 0}-${now.toString(36)}` : null;
@@ -1642,7 +1642,7 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
     const ident = identityFor(id, session);
     const key = ident ? ident.key : null;
     const label = ident ? ident.name : null;
-    const chk = canFire(id, key, kind, now);
+    const chk = refused ? { ...refused, ok: false } : canFire(id, key, kind, now);   // r6465: a refusal HANDED IN (sayRefusal) is the one judgement — never asked again, never passed
     if (!chk.ok) { logRefusal(id, session, key, label, chk, kind); return false; }
     // THE CEILING, asked BEFORE the gate as well as after it (same shape as
     // canFire/chk2): the pre-fire gate probes quota and can re-point the link,
@@ -1992,6 +1992,21 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
   // …and the breaker's own word on an immediate continue NOW (canFire, as fireNowOnClaim asks it before a press): the release's wake fire
   // was refused at once there, so a queue never holds a continue the breaker refuses
   function breakerSays(id) { const s = activeSessions.get(id); if (!s) return { ok: false, reason: 'gone' }; const ib = identityFor(id, s); return canFire(id, ib ? ib.key : null, 'now', Date.now()); }
+  // B-9a24 U2b-1 cure (主开发 r6465): a continue the breaker REFUSED (the caller's own breakerSays answer) is SAID through the fire road
+  // exactly as fireNow says a refusal — its checks in its order, logRefusal, the notice once a window — by THAT ONE judgement: the road
+  // is handed the verdict and never asks canFire again, so a clock read between the two (a backoff, a quarantine, the hour ending at
+  // that instant) can never START a continue around the queue. fireNow stays as it was. → always false (nothing is ever started)
+  function sayRefusal(id, why, verdict, { cause = null } = {}) {
+    try {
+      if (!verdict || verdict.ok) return false;
+      const a = armed.get(id);
+      if (!a || a.fired) return false;
+      const session = activeSessions.get(id);
+      if (!session || !enabledFor(session) || session._isStreaming) return false;
+      attemptFire(id, session, a, 'now', why, cause, null, { refused: verdict });
+      return false;
+    } catch (e) { log('[auto-resume] sayRefusal failed: ' + e.message); return false; }
+  }
 
   function start() {
     if (timer) return;
@@ -2001,7 +2016,7 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
   const stop = () => { if (timer) { clearInterval(timer); timer = null; } hold.stop(); };
 
   return {
-    armIfEnabled, noteRecovered, forget, setEnabled, statusFor, enabledFor, firesOutOn, firePendingMs: FIRE_PENDING_MS, fireNow, fireNowOnClaim, armedIds, armStamp, breakerSays, tick, start, stop, CONTINUE_PROMPT, continuePromptFor,
+    armIfEnabled, noteRecovered, forget, setEnabled, statusFor, enabledFor, firesOutOn, firePendingMs: FIRE_PENDING_MS, fireNow, fireNowOnClaim, armedIds, armStamp, breakerSays, sayRefusal, tick, start, stop, CONTINUE_PROMPT, continuePromptFor,
     refreshStatus: (id) => emit(id), // lane cli-self-measure: a check that ended re-says every armed conversation's status (its chip drops «checking»)
     bulkCounts, setEnabledAll, stoppedPlan, resumeBatch, batchStatus, stopBatch, // lane auto-resume-bulk: the two bulk acts + the plan the dialog shows first
     noteQuotaReading, // the fresh-window edge: a reading that says the wall is gone continues the session NOW
