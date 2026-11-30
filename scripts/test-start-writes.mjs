@@ -16,8 +16,11 @@
 //      start's sweep of the record it read writes nothing. RED: the release's producer (every sweep writes)
 //   CM cli-model-catalog.json — a start that notes nothing new writes nothing (a missing ledger, a read one); a new binary's entry writes.
 //      RED: the release's producer
-//   KR browser-profiles.json (src/server/browser-keeper.js): its key is the registry's content, its host stamp and keys' order aside, and
-//      its load tells the writer what it read (by text here; its behaviour in T)
+//   KR browser-profiles.json (src/server/browser-keeper.js): its key is the registry's content WITH its host stamp (keys' order aside), and
+//      its load tells the writer what it read (a missing file: the empty registry under this machine's name) — by text here; its behaviour in
+//      KH and T
+//   KH (主开发 r6305) the writer's name is a fact a later judgement reads: a file naming THIS machine — the start writes nothing; naming
+//      ANOTHER machine — the start writes it, this machine its writer. RED: the candidate's key (its host stamp aside) writes nothing
 //   T THE TABLE (r6005), every store above: changed (its write out), changed again, its producer called from outside, the older write
 //      landed, the writer's next turn — the disk holds the last change. RED: the tip's single slot (a landing records what was handed last)
 //   W THE WRITER (r6005): a real writer, a write held out on its thread — the same order, the disk holds the last change. RED: a copy whose
@@ -28,6 +31,7 @@
 import './scratch.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
+import os from 'node:os';
 import Module, { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { scratchDir, anchored } from './scratch.mjs';
@@ -151,9 +155,53 @@ console.log('KR browser-profiles.json — the keeper\'s key and its read (by tex
 {
   const K = srcOf('src/server/browser-keeper.js');
   ok(K.includes("return JSON.stringify(diskObj(), null, 2); }, keyOf: () => regKey(diskObj()),")
-    && /const regKey = \(o\) => \{ try \{ return JSON\.stringify\(canonOf\(\{ \.\.\.o, host: undefined \}\)\); \}/.test(K)
-    && K.includes("if (!heldReg && owedText == null) { try { if (read.text != null) k = regKey(JSON.parse(read.text)); else if (read.error && read.error.code === 'ENOENT') k = regKey({ ...diskObj(), humans: humansForDisk() }); } catch { k = null; } } try { const w = writerOf(); if (typeof w.landedRead === 'function') w.landedRead(storeKey, k); } catch { } }"),
-    'KR the registry hands its content\'s key (its host stamp and keys\' order aside) and tells the writer what its load read — a missing file the empty registry with no holder, a held read nothing');
+    && K.includes('const regKey = (o) => { try { return JSON.stringify(canonOf(o)); } catch { return null; } };   // keys\' order aside; the host stamp KEPT (r6305)')
+    && K.includes("if (!heldReg && owedText == null) { try { if (read.text != null) k = regKey(JSON.parse(read.text)); else if (read.error && read.error.code === 'ENOENT') k = regKey({ ...diskObj(), humans: humansForDisk(), host: os.hostname() }); } catch { k = null; } } try { const w = writerOf(); if (typeof w.landedRead === 'function') w.landedRead(storeKey, k); } catch { } }"),
+    'KR the registry hands its content\'s key (WITH its host stamp, keys\' order aside — 主开发 r6305) and tells the writer what its load read — a missing file the empty registry with no holder under this machine\'s name, a held read nothing');
+}
+
+// 主开发 r6305 / r6308 — THE WRITER's NAME IS A FACT A LATER JUDGEMENT READS. browser-profiles.json's `host` stamp names the machine that
+// wrote it (the next pod's legacy witness: the keeper judges whose a kept folder is by it). The candidate of 2.369.426 put it aside in the
+// registry's key, so a start on ANOTHER machine that changed nothing else was answered «equal to the disk» and the file kept naming the old
+// pod (test-browser-share-model S58c: taken over where it must refuse). THE REAL KEEPER over the modelled writer, its seed the registry AS
+// ITS STORE MAKES IT (the boot's own producer) with the host stamp each scene names.
+console.log('KH browser-profiles.json — the writer\'s name (主开发 r6305): a start on another machine writes it, on this one nothing');
+{
+  const SWk = require(path.join(REPO, 'src/store-writer.js')).storeWriter();
+  const BINk = dirOf('kh-bin'); fs.writeFileSync(path.join(BINk, 'agent-browser'), '#!/bin/sh\nif [ "$1" = "--version" ]; then echo "agent-browser 0.38.1"; exit 0; fi\necho \'{"success":true,"data":{}}\'\nexit 0\n', { mode: 0o755 });
+  const kenvK = { PATH: `${BINk}:/usr/bin:/bin`, HOME: BINk };
+  const BFk = require(path.join(REPO, 'src/browser-facts.js'));
+  const bootK = async (K, d, R) => {
+    const F = path.join(d, 'browser-profiles.json');
+    const keep = {}; for (const m of ['dirty', 'pending', 'flushSync', 'owed', 'landedRead', 'durable']) keep[m] = SWk[m];   // the keeper's writer is the hub's one: its file's calls go to the model
+    SWk.dirty = (f, o) => (f === F ? R.W.dirty(f, o) : keep.dirty(f, o)); SWk.pending = (f) => (f === F ? false : keep.pending(f)); SWk.owed = (f) => (f === F ? null : keep.owed(f));
+    SWk.landedRead = (f, k) => (f === F ? R.W.landedRead(f, k) : keep.landedRead(f, k)); SWk.durable = (f, o) => (f === F ? Promise.resolve(true) : keep.durable(f, o));
+    const execFileImpl = (bin, args, opts, cb) => { const c = typeof opts === 'function' ? opts : cb; setImmediate(() => c(null, '{"success":true,"data":{}}', '')); return { on() { }, kill() { } }; };
+    const k = K.create({ dataDir: d, homeDir: d, env: () => kenvK, runtime: BFk.createBrowserRuntime({ env: kenvK, execFileImpl }), liveKeys: () => new Set(), install: false, log: quiet, broadcast: () => { }, tickMs: 3600e3 });
+    try { await k.boot(); } catch { }
+    return { F, stop: () => { try { k.shutdown(); } catch { } for (const m of Object.keys(keep)) SWk[m] = keep[m]; } };
+  };
+  const KREAL = require(path.join(REPO, 'src/server/browser-keeper.js'));
+  const seedOf = async (host) => {
+    const d = dirOf('kh'), R = recorder(), b = await bootK(KREAL, d, R); let text = null;
+    try { const h = R.handed.filter((x) => x.f === b.F).pop(); const o = h ? JSON.parse(h.o.produce()) : null; if (o) { o.host = host; text = JSON.stringify(o, null, 2); } } catch { text = null; } finally { b.stop(); }
+    if (text != null) fs.writeFileSync(b.F, text);
+    return { d, text };
+  };
+  const startOn = async (K, host) => {
+    const s = await seedOf(host); const R = recorder(); const b = await bootK(K, s.d, R); let w = { handed: false, bytes: null };
+    try { w = R.would(b.F); } finally { b.stop(); }
+    let wrote = null; try { wrote = typeof w.bytes === 'string' ? JSON.parse(w.bytes).host : null; } catch { wrote = null; }
+    return { seeded: s.text != null, handed: w.handed, written: typeof w.bytes === 'string', wrote };
+  };
+  const ME = os.hostname(), OTHER = `pod-old-${ME}`;
+  const same = await startOn(KREAL, ME);
+  ok(same.seeded && same.handed && !same.written, 'KH a file naming THIS machine: the start reaches its save and writes NOTHING (a start that only read)', same);
+  const other = await startOn(KREAL, OTHER);
+  ok(other.seeded && other.handed && other.written && other.wrote === ME, `KH a file naming ANOTHER machine: the start WRITES it, this machine its writer (${other.wrote === ME ? 'this machine' : other.wrote})`, other);
+  const KASIDE = copyOf('src/server/browser-keeper.js', "const regKey = (o) => { try { return JSON.stringify(canonOf(o)); } catch { return null; } };", "const regKey = (o) => { try { return JSON.stringify(canonOf({ ...o, host: undefined })); } catch { return null; } };", 'the candidate key (its host stamp aside)');
+  const red = await startOn(KASIDE, OTHER);
+  ok(red.seeded && red.handed && !red.written, 'KH RED: the candidate\'s key (its host stamp aside) writes NOTHING over another machine\'s name — the file keeps naming the old pod', red);
 }
 
 // ── 主开发 r6005: A LANDING RECORDS WHAT THAT WRITE CARRIED — every store this commit paces, ONE table ───────────────────────────────
