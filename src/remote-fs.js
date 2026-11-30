@@ -583,14 +583,14 @@ class RemoteFs {
   // copy/move WITHIN the same host (cross-host relay handled in files.js)
   async copy(id, from, to) { const w = await this._win(id); if (w) { await w.fsCopy(from, to, { by: this._actBy }); return { success: true }; } await this._run(id, `cp -rn ${shqp(from)} ${shqp(to)}`, { timeoutMs: 120000 }); return { success: true }; }
   async move(id, from, to) { const w = await this._win(id); if (w) { await w.fsMove(from, to, { by: this._actBy }); return { success: true }; } await this._run(id, `mv -n ${shqp(from)} ${shqp(to)}`, { timeoutMs: 120000 }); return { success: true }; }
+  /** 主开发 r6586: is machine `id` reached through a Windows agent (its fs ops; a case-blind disk that reads no `besides`)? */
+  async isWindowsAgent(id) { return !!(await this._win(id)); }
   /** B-6821: does `p` stand on machine `id` (a link too)? The machine's OWN answer — true / false; a probe that could not run THROWS
    *  (never read as «absent»). The path is read as move() reads it: `~` = that machine's home (shqp); a Windows agent with the fs
    *  ops answers by its own stat (its `~` expanded there, as every verb of it). `besides`: the entry itself standing under `p` (a
    *  change of case on a case-blind disk) is not «another» — `-ef` (the same file: device AND inode; false when either is not
    *  there) answers false. ONE `sh -c` whatever the login shell (a fish or csh login reads the line too): the probe's text is
    *  fixed, the names are its arguments; the answer is its LAST line (a login file that prints on stdout says nothing here). */
-  /** 主开发 r6586: is machine `id` reached through a Windows agent (its fs ops; a case-blind disk that reads no `besides`)? */
-  async isWindowsAgent(id) { return !!(await this._win(id)); }
   async standsAt(id, p, { besides = null } = {}) {
     const w = await this._win(id);
     if (w) { try { await w.fsStat(await this._devAbs(id, w, p)); return true; } catch (e) { if (/^ENOENT: no such file or directory, stat /.test(String(e && e.message))) return false; throw e; } }
@@ -609,8 +609,12 @@ class RemoteFs {
     const list = (paths || []).map(String);
     const w = await this._win(id);
     if (w) {
-      const out = [];
-      for (const p of list) { try { await w.fsStat(await this._devAbs(id, w, p)); out.push(true); } catch (e) { if (/^ENOENT: no such file or directory, stat /.test(String(e && e.message))) out.push(false); else throw e; } }
+      // its round (r6657 3): the agent answers ONE stat a call — asked 8 at a time (bounded: never a flood of the device link), so a
+      // batch of N costs about N / 8 round trips there (the kb says it); a failure other than «not there» throws (never «absent»)
+      const ABSENT = /^ENOENT: no such file or directory, stat /;   // the agent's own «not there» (standsAt's same reading)
+      const one = async (p) => { try { await w.fsStat(await this._devAbs(id, w, p)); return true; } catch (e) { if (ABSENT.test(String(e && e.message))) return false; throw e; } };
+      const out = new Array(list.length);
+      for (let i = 0; i < list.length; i += 8) { const part = list.slice(i, i + 8); const got = await Promise.all(part.map(one)); got.forEach((v, j) => { out[i + j] = v; }); }
       return out;
     }
     // its marks on their own lines: a login file's text without a newline never merges into the first answer (its second read's NIT)

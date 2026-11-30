@@ -18,6 +18,14 @@
 //  ⑩ ALSO: a move across devices without the word lands the same way — a name made during its copy kept — RED: replaced
 //  ⑪ the page's batched upload after a send whose outcome is UNKNOWN (no answer of the hub's): a name the hub then refuses as
 //     standing is `there` (most likely this upload's own placing), never «not uploaded» — RED: reported as failed
+//  ⑫ (its round, r6657) ONE NAME TWICE in a batch: the second refused on both roads — REDs: the release (replaced), the other
+//     machine's guard cut (replaced)
+//  ⑬ the page's ASK run for real (src/lib/upload-ask.js in a vm): a check that cannot answer sends nothing (a throw, a 404 page);
+//     nothing standing ⇒ no question; Cancel ⇒ the rest, the standing said; Overwrite ⇒ every file with the word; 2 500 names ⇒ two
+//     checks — RED (a failed check read as «nothing stands»): every file sent
+//  ⑭ THE EXPLORER's RETRY ARITHMETIC (PURE retryAfter, run for real) — REDs: an index off by one drops or repeats a file
+//  ⑮ the check when the other machine's probe answers SHORT: refused by code, never a short «stand» — RED (the count unchecked)
+//  ⑯ a paste or a move onto a name a DANGLING link holds: the 409 question — RED (a test following the link): raw words
 import './scratch.mjs';   // FIRST (B-ba47): a temp home of its own before any of its code
 import fs from 'node:fs';
 import path from 'node:path';
@@ -36,7 +44,7 @@ const ROOT = scratch('upload-stands');
 const src = (rel) => fs.readFileSync(path.join(REPO, rel), 'utf8');
 const FILES_REL = 'src/routes/files.js', WORKER_REL = 'src/safe-fs-worker.js';
 const routeOf = (r, p, last = true) => { const st = r.stack.find((l) => l.route && l.route.path === p && l.route.methods.post).route.stack; return st[last ? st.length - 1 : 0].handle; };
-const routesOf = (r) => ({ upload: routeOf(r, '/api/upload'), check: routeOf(r, '/api/upload/check') });
+const routesOf = (r) => ({ upload: routeOf(r, '/api/upload'), check: routeOf(r, '/api/upload/check'), copy: routeOf(r, '/api/file/copy'), move: routeOf(r, '/api/file/move') });
 const LIVE = routesOf(require(path.join(REPO, FILES_REL)));
 // the release's upload road: every file copied with overwrite true; another machine's write unasked
 const RELEASE = routesOf(require(MC.write(FILES_REL, anchored(anchored(src(FILES_REL),
@@ -118,7 +126,11 @@ const before = (text, a, b) => { const i = text.indexOf(a), j = text.indexOf(b, 
 const wires = {
   explorerAsksFirst: before(EX, 'const asked = await askUploadStands(picked,', 'const fd = new FormData();'),
   explorerWord: EX.includes("if (overwrite) fd.append('overwrite', '1');"),
-  explorerRetryRest: EX.includes('uploadFilesBatched(files.slice(landed.length + refused.length), {') && EX.includes('destDir, preservePaths: isFolder, host: host || undefined, overwrite, afterUnknown: !upload.answered,'),
+  explorerRetryRest: EX.includes('upload.retry = retryAfter(files.length, d, names);') && EX.includes('uploadFilesBatched(files.slice(plan.from), {') && EX.includes('destDir, preservePaths: isFolder, host: host || undefined, overwrite, afterUnknown: !plan.answered,'),
+  explorerUnanswered: EX.includes("if (asked.error) { showToast(t('Upload failed: {msg}', { msg: asked.error }), { type: 'error' }); return; }"),
+  explorerCancelSaid: EX.includes("if (asked.skipped.length) showToast(skippedWords(asked.skipped), { type: 'error' });"),
+  chatUnanswered: CI.includes("if (asked.error) { this._uploadToast(t('Upload failed: {msg}', { msg: asked.error }), true); return; }"),
+  chatCancelSaid: CI.includes("if (asked.skipped.length) showToast(skippedWords(asked.skipped), { type: 'error' });"),
   chatAsksFirst: before(CI, 'const asked = await askUploadStands(files,', 'await uploadFilesBatched(files, {'),
   chatWord: CI.includes('overwrite: asked.overwrite,'),
   batchedWord: UT.includes("if (overwrite) fd.append('overwrite', '1');"),
@@ -129,12 +141,12 @@ ok(Object.values(wires).every(Boolean), `⑧ every upload road asks BEFORE it se
 
 console.log('⑨ the words, in en, zh and ja');
 const zh = src('src/lib/i18n-zh.js'), ja = src('src/lib/i18n-ja.js'), OPS = src('src/lib/file-explorer-ops.js');
-const KEYS = ['«{name}» already stands there: not uploaded — upload it again to be asked whether to replace it', '{names} already exist here. Overwrite existing item(s)?', 'Not uploaded (already here): {names}', 'the folder could not be checked — nothing was uploaded'];
+const KEYS = ['«{name}» already stands there: not uploaded — upload it again to be asked whether to replace it', '{names} already exist here. Overwrite existing item(s)?', 'Not uploaded (already here): {names}', 'the folder could not be checked — nothing was uploaded', '{names}: there now — the first send may have placed them; nothing was replaced'];
 const valueOf = (dict, key) => { const row = dict.split('\n').find((l) => l.startsWith('  ' + JSON.stringify(key) + ':')) || ''; const at = row.indexOf('": "'); return at < 0 ? '' : row.slice(at + 4).replace(/",\s*$/, ''); };
 const CJK = /[぀-ヿ一-鿿]/;
 ok(OPS.includes(`if (d && d.code === 'upload_target_stands') return t('${KEYS[0]}', { name: p.name || '' });`) && f1.body.error === KEYS[0].replace('{name}', 'b.txt')
   && KEYS.every((k) => [zh, ja].every((dict) => CJK.test(valueOf(dict, k)) && (k.includes('{name}') ? valueOf(dict, k).includes('{name}') : !k.includes('{names}') || valueOf(dict, k).includes('{names}')))),
-  `⑨ the refusal worded by its code on the page, the hub's body the same sentence; the four sentences in zh («${valueOf(zh, KEYS[1])}») and ja («${valueOf(ja, KEYS[1])}»)`);
+  `⑨ the refusal worded by its code on the page, the hub's body the same sentence; the five sentences in zh («${valueOf(zh, KEYS[1])}») and ja («${valueOf(ja, KEYS[1])}»)`);
 
 console.log('⑩ ALSO: a move across devices without the word');
 const MOVE_NO_KEEP = require(MC.write(WORKER_REL, anchored(src(WORKER_REL), "      stageCopy(src, dest, tag, !overwrite);", "      stageCopy(src, dest, tag);", 'the move\'s staged copy renamed'), 'move-no-keep'));   // stale-pins: kept — the release's move, the RED
@@ -159,6 +171,75 @@ const runBatched = async (code) => {
 const f11 = await runBatched(batched), f11r = await runBatched(NO_THERE);
 ok(f11.there === 'one.txt,two.txt' && f11.failed === '' && f11.posts === 3 && f11r.failed === 'one.txt,two.txt',
   `⑪ a chunk whose send got no answer of the hub's, then each file refused as standing alone: «${f11.there}» are \`there\` (said «there now — the first send may have placed them»), none «not uploaded» — RED (every refusal reported as failed): «${f11r.failed}» said not uploaded while the hub had placed them`, JSON.stringify({ f11, f11r }));
+
+console.log('⑫ one name twice in a batch');
+const twiceLocal = async (R) => { const d = scene(); const res = await upload(R.upload, W, d, [['a.txt', 'first\n'], ['a.txt', 'second\n']]); return { code: res.code, bodyCode: res.body && res.body.code, landed: res.body && res.body.landed && res.body.landed.length, a: read(path.join(d, 'dest', 'a.txt')) }; };
+const NO_GUARD = routesOf(require(MC.write(FILES_REL, anchored(src(FILES_REL), "        if (standing[i] || (!keptFrom && !overwrite && placedHere.has(dest))) throw uploadStands(name);", "        if (standing[i]) throw uploadStands(name);", 'the other machine\'s one-name guard cut'), 'no-guard')));
+const twiceRemote = async (R) => { const d = scene(), mroot = path.join(d, 'm1'); fs.mkdirSync(path.join(mroot, 'work'), { recursive: true }); const m = machine(mroot); const res = await upload(R.upload, W, d, [['a.txt', 'first\n'], ['a.txt', 'second\n']], { host: 'm1', remote: m.fs, destDir: '/work' }); return { code: res.code, bodyCode: res.body && res.body.code, wrote: m.calls.filter((c) => c[0] === 'write').length, a: read(path.join(mroot, 'work', 'a.txt')) }; };
+const t12l = await twiceLocal(LIVE), t12lr = await twiceLocal(RELEASE), t12r = await twiceRemote(LIVE), t12rr = await twiceRemote(NO_GUARD);
+ok(t12l.code === 409 && t12l.bodyCode === 'upload_target_stands' && t12l.landed === 1 && t12l.a === 'first\n' && t12lr.a === 'second\n'
+  && t12r.code === 409 && t12r.bodyCode === 'upload_target_stands' && t12r.wrote === 1 && t12r.a === 'first\n' && t12rr.wrote === 2 && t12rr.a === 'second\n',
+  `⑫ «a.txt» twice in ONE batch, no word: this machine refuses the second (the first landed and says so) — RED (the release): the second replaced the first; another machine refuses it too (${t12r.wrote} write) — RED (its one-name guard cut): ${t12rr.wrote} writes, the first replaced`, JSON.stringify({ t12l, t12lr, t12r, t12rr }));
+
+console.log('⑬ the page\'s ask run for real');
+const ASK_SRC = src('src/lib/upload-ask.js');
+const askCode = (text) => text.replace(/^import .*$/gm, '').replace(/export async function/g, 'async function').replace(/export function/g, 'function');
+const PLAN = require(path.join(REPO, 'src/upload-plan.js'));
+const runAsk = async (text, { answer, stand = [], fail = null, confirm = true, files = ['report.docx', 'proj/a.js', 'new.txt'] } = {}) => {
+  const asks = [], dialogs = [];
+  const fetchStub = async (url, o) => { const b = JSON.parse(o.body); asks.push(b.names.length); if (fail === 'throw') throw new TypeError('Failed to fetch'); if (fail === '404') return { ok: false, status: 404, json: async () => { throw new Error('not json'); } }; return { ok: true, status: 200, json: async () => ({ kept: false, stand: b.names.filter((n) => stand.includes(n)) }) }; };
+  const ctx = vm.createContext({ fetch: fetchStub, JSON, Array, Set, Math, showConfirmDialog: async (o) => { dialogs.push(o.message); return confirm; }, t: (k, p) => k.replace(/\{(\w+)\}/g, (_, x) => (p && p[x] != null ? p[x] : `{${x}}`)), fsErrorText: (d) => d.error, topsOf: PLAN.topsOf, planUpload: PLAN.planUpload, listNames: PLAN.listNames, CHECK_MAX: PLAN.CHECK_MAX, console });
+  vm.runInContext(askCode(text) + '\nglobalThis.__ask = askUploadStands;', ctx);
+  const list = files.map((n) => ({ name: n.split('/').pop(), _relPath: n.includes('/') ? n : '' }));
+  const r = await ctx.__ask(list, { destDir: '/d', rel: (f) => f._relPath || f.name });
+  return { r: r.error ? { error: r.error } : { sent: r.files.map((f) => f._relPath || f.name), overwrite: r.overwrite, skipped: r.skipped }, asks, dialogs: dialogs.length };
+};
+const SENDS_ANYWAY = anchored(ASK_SRC, "    if (!r || !r.ok || !d || !Array.isArray(d.stand)) return { error: (d && d.error && fsErrorText(d)) || t('the folder could not be checked — nothing was uploaded') };", "    if (!r || !r.ok || !d || !Array.isArray(d.stand)) d = { stand: [] };", 'a failed check read as «nothing stands»');
+const k1 = await runAsk(ASK_SRC, { fail: 'throw' }), k2 = await runAsk(ASK_SRC, { fail: '404' }), k3 = await runAsk(ASK_SRC, {}), k4 = await runAsk(ASK_SRC, { stand: ['report.docx', 'proj'], confirm: false }), k5 = await runAsk(ASK_SRC, { stand: ['report.docx'], confirm: true });
+const big = Array.from({ length: 2500 }, (_, i) => `f${i}.txt`); const k6 = await runAsk(ASK_SRC, { files: big });
+const k1r = await runAsk(SENDS_ANYWAY, { fail: 'throw' });
+ok(k1.r.error === 'the folder could not be checked — nothing was uploaded' && k1.dialogs === 0 && k2.r.error && k3.r.sent.length === 3 && k3.dialogs === 0 && k3.r.overwrite === false
+  && JSON.stringify(k4.r) === JSON.stringify({ sent: ['new.txt'], overwrite: false, skipped: ['report.docx', 'proj'] }) && k4.dialogs === 1 && k5.r.overwrite === true && k5.r.sent.length === 3
+  && JSON.stringify(k6.asks) === JSON.stringify([2000, 500]) && k6.r.sent.length === 2500 && k1r.r.sent && k1r.r.sent.length === 3,
+  `⑬ the ask itself: a check that throws or answers a 404 page ⇒ «${k1.r.error}», nothing sent, no question; nothing standing ⇒ no question, every file; Cancel ⇒ «${(k4.r.skipped || []).join('», «')}» left out, «new.txt» sent; Overwrite ⇒ every file with the word; 2 500 names ⇒ checks of ${k6.asks.join(' + ')} — RED (a failed check read as «nothing stands»): ${k1r.r.sent && k1r.r.sent.length} files sent unasked`, JSON.stringify({ k1, k2: k2.r, k4: k4.r, k6: k6.asks }));
+
+console.log('⑭ the explorer\'s retry arithmetic');
+const NAMES = ['one.txt', 'two.txt', 'three.txt', 'four.txt'];
+const cases = [
+  [null, { from: 0, landed: 0, refused: null, answered: false }],
+  [{ landed: [{ name: 'one.txt' }], landedOf: 4, code: 'upload_target_stands', error: 'stands' }, { from: 2, landed: 1, refused: 'two.txt', answered: true }],
+  [{ code: 'upload_target_stands', error: 'stands' }, { from: 1, landed: 0, refused: 'one.txt', answered: true }],
+  [{ landed: [{ name: 'one.txt' }, { name: 'two.txt' }], landedOf: 4, code: 'no-worker', error: 'x' }, { from: 2, landed: 2, refused: null, answered: true }],
+  [{ landed: [{ name: 'one.txt' }], landedOf: 9, code: 'upload_target_stands', error: 'stands' }, { from: 0, landed: 0, refused: null, answered: true }],
+];
+const judge = (fn) => cases.every(([d, want]) => { const g = fn(4, d, NAMES); return g.from === want.from && g.landed.length === want.landed && (g.refused ? g.refused.name : null) === want.refused && g.answered === want.answered; });
+const PLAN_SRC = src('src/upload-plan.js');
+const planCopy = (text, tag) => require(MC.write('src/upload-plan.js', text, tag)).retryAfter;
+const OFF_BY_ONE = planCopy(anchored(PLAN_SRC, "  return { answered, landed, refused, from: landed.length + (refused ? 1 : 0) };", "  return { answered, landed, refused, from: landed.length + 1 };", 'the next file always skipped'), 'retry-skip');
+const WRONG_NAME = planCopy(anchored(PLAN_SRC, "    ? { name: (names || [])[landed.length], error: d.error, code: d.code, params: d.params } : null;", "    ? { name: (names || [])[landed.length + 1], error: d.error, code: d.code, params: d.params } : null;", 'the refused name one further'), 'retry-name');
+ok(judge(PLAN.retryAfter) && !judge(OFF_BY_ONE) && !judge(WRONG_NAME),
+  '⑭ the explorer\'s retry from the hub\'s answer, run for real: no answer ⇒ every file again; 1 landed + «two.txt» refused by name ⇒ from file 3; refused at file 1 ⇒ from file 2; 2 landed, another refusal ⇒ from file 3; a count of another request ⇒ every file — REDs (an index off by one): a file dropped silently, the wrong name said refused');
+
+console.log('⑮ the check when the other machine\'s probe answers short');
+const RFS_REL = 'src/remote-fs.js';
+const realMachine = (Cls, answer) => { const m = new Cls({ get: () => ({ id: 'm1', name: 'm1', transport: 'ssh' }), dataPlaneOn: () => false }); m._run = async () => Buffer.from(answer); return m; };
+const RFS = require(path.join(REPO, RFS_REL)).RemoteFs || require(path.join(REPO, RFS_REL));
+const UNCOUNTED = require(MC.write(RFS_REL, anchored(src(RFS_REL), "      if (ans.length !== part.length || ans.some((x) => x !== '0' && x !== '1')) throw new Error(", "      if (false) throw new Error(", 'the answer\'s count unchecked'), 'uncounted'));
+const shortCheck = async (Cls) => { const m = realMachine(Cls.RemoteFs || Cls, 'banner\nstands-start\n1\nstands-end\n'); const res = await check(LIVE.check, W, { destDir: '/work', names: ['a.txt', 'b.txt'] }, { host: 'm1', remote: m }); return { code: res.code, stand: res.body && res.body.stand }; };
+const s15 = await shortCheck(RFS), s15r = await shortCheck(UNCOUNTED);
+ok(s15.code === 400 && !Array.isArray(s15.stand) && s15r.code === 200 && Array.isArray(s15r.stand) && s15r.stand.length < 2,
+  `⑮ two names asked, ONE answer back (a banner before the marks): the check refused (${s15.code}) — the page sends nothing — RED (the count unchecked): answered ${s15r.code} with «${(s15r.stand || []).join('», «')}», the unanswered name read as free`, JSON.stringify({ s15, s15r }));
+
+console.log('⑯ a paste or a move onto a dangling link\'s name');
+const FOLLOWS = routesOf(require(MC.write(FILES_REL, anchored(anchored(src(FILES_REL),
+  "    if (!overwrite && (await sfs(req).call('standing', { paths: [d] })).stands[0]) return res.status(409).json({ error: 'exists', dest: d });",
+  "    if (!overwrite && (await sfs(req).call('exists', { path: d })).exists) return res.status(409).json({ error: 'exists', dest: d });", 'the release\'s test, following the link', { count: 2 }),   // stale-pins: kept — the release's test, the RED
+  "  } catch (e) { if (!overwrite && e && e.code === 'EEXIST') return res.status(409).json({ error: 'exists', dest: d }); res.status(e.status || 400).json({ error: e.message }); } finally { stop?.(); }",
+  "  } catch (e) { res.status(e.status || 400).json({ error: e.message }); } finally { stop?.(); }", 'the release\'s catch', { count: 2 }), 'follows')));   // stale-pins: kept — the release's catch, the RED
+const dangling = async (R, which) => { const d = scene(), a = path.join(d, 'up', 'a.txt'), b = path.join(d, 'dest', 'b.txt'); fs.writeFileSync(a, 'A\n'); fs.symlinkSync('nowhere', b); const res = answer(); await R[which]({ body: { src: a, dest: b, overwrite: false }, query: {}, headers: {}, socket: {}, app: { locals: locals(W) } }, res); let link = null; try { link = fs.readlinkSync(b); } catch { } return { code: res.code, error: res.body && res.body.error, link }; };
+const c16 = await dangling(LIVE, 'copy'), m16 = await dangling(LIVE, 'move'), c16r = await dangling(FOLLOWS, 'copy');
+ok(c16.code === 409 && c16.error === 'exists' && c16.link === 'nowhere' && m16.code === 409 && m16.error === 'exists' && m16.link === 'nowhere' && c16r.code === 400 && /EEXIST/.test(String(c16r.error)),
+  `⑯ a paste (copy) and a move onto «b.txt», a link to nothing: the 409 the page asks its «Overwrite?» from, the link kept — RED (the release's test, following the link): ${c16r.code} «${String(c16r.error).slice(0, 40)}…», raw words and no question`, JSON.stringify({ c16, m16, c16r }));
 
 try { fs.rmSync(ROOT, { recursive: true, force: true }); } catch { }
 report();

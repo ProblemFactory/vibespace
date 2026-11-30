@@ -751,6 +751,9 @@ const uploadTops = (names) => [...new Set((Array.isArray(names) ? names : []).ma
 router.post('/api/upload/check', async (req, res) => {
   const b = req.body || {};
   const tops = uploadTops(b.names);
+  // its round (r6657 4): at most CHECK_MAX top names a call — the page asks a bigger batch in slices (src/lib/upload-ask.js)
+  const { CHECK_MAX } = require('../upload-plan.js');
+  if (tops.length > CHECK_MAX) return res.status(400).json({ error: `more than ${CHECK_MAX} names in one check`, code: 'check_too_many', params: { max: CHECK_MAX } });
   const conv = b.sessionId ? String(b.sessionId) : '';
   const keepWithConv = String(b.uploadDirSet || '') !== '1' && CA.convOk(conv);   // the upload route's own rule
   const destDir = b.destDir || os.homedir();
@@ -2008,12 +2011,14 @@ async function doCopy(req, res) {
   if (d.startsWith(s + '/')) return res.status(400).json({ error: 'cannot copy a folder into itself' });
   let stop = null;
   try {
-    if (!overwrite && (await sfs(req).call('exists', { path: d })).exists) return res.status(409).json({ error: 'exists', dest: d });
+    // B-1db4's round (主开发 r6657 1): a name held by a DANGLING link stands too — lstat (the worker's `standing`), never a test that
+    // follows the link: the page asks its question instead of the worker refusing in raw words
+    if (!overwrite && (await sfs(req).call('standing', { paths: [d] })).stands[0]) return res.status(409).json({ error: 'exists', dest: d });
     const tag = partTag();
     if (op) { localDuBytes(s).then((b) => { if (b) op.total = b; }); stop = attachDuPoll(op, async () => Math.max(await localDuBytes(d), await localDuBytes(`${d}${PARTIAL_SUFFIX}-${tag}`))); }
     await sfs(req).call('copy', { src: s, dest: d, overwrite: !!overwrite, tag });
     res.json({ success: true, dest: d });
-  } catch (e) { res.status(e.status || 400).json({ error: e.message }); } finally { stop?.(); }
+  } catch (e) { if (!overwrite && e && e.code === 'EEXIST') return res.status(409).json({ error: 'exists', dest: d }); res.status(e.status || 400).json({ error: e.message }); } finally { stop?.(); }   // a name made during the copy (the worker's link landing refused it): the page's question, never raw words
 }
 router.post('/api/file/copy', async (req, res) => {
   if (req.body?.progress) return startTransferOp(req, res, doCopy);
@@ -2051,7 +2056,9 @@ async function doMove(req, res) {
   if (d.startsWith(s + '/')) return res.status(400).json({ error: 'cannot move a folder into itself' });
   let stop = null;
   try {
-    if (!overwrite && (await sfs(req).call('exists', { path: d })).exists) return res.status(409).json({ error: 'exists', dest: d });
+    // B-1db4's round (主开发 r6657 1): a name held by a DANGLING link stands too — lstat (the worker's `standing`), never a test that
+    // follows the link: the page asks its question instead of the worker refusing in raw words
+    if (!overwrite && (await sfs(req).call('standing', { paths: [d] })).stands[0]) return res.status(409).json({ error: 'exists', dest: d });
     // same-device rename is instant — the poll only matters on the EXDEV
     // copy+rm fallback, where dest grows measurably
     const tag = partTag();
@@ -2061,7 +2068,7 @@ async function doMove(req, res) {
     // 主开发 r6651 (7), handed from lane bl-vault: A SET-ASIDE THAT COULD NOT BE REMOVED AFTER THE MOVE IS TOLD TO THE PERSON, not only to the
     // journal — the reply names the folder left and where (a note the page words: src/lib/file-explorer-ops.js fsNoteText)
     res.json({ success: true, dest: d, ...(moved && moved.asideKept ? { notes: [{ code: 'aside_kept', name: path.basename(d), aside: path.basename(moved.asideKept), dir: path.dirname(moved.asideKept), why: moved.asideWhy || '' }] } : {}) });
-  } catch (e) { res.status(e.status || 400).json({ error: e.message }); } finally { stop?.(); }
+  } catch (e) { if (!overwrite && e && e.code === 'EEXIST') return res.status(409).json({ error: 'exists', dest: d }); res.status(e.status || 400).json({ error: e.message }); } finally { stop?.(); }   // a name made during the copy (the worker's link landing refused it): the page's question, never raw words
 }
 router.post('/api/file/move', async (req, res) => {
   if (req.body?.progress) return startTransferOp(req, res, doMove);

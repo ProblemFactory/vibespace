@@ -516,7 +516,10 @@ const OPS = {
   // attempt (each file rewritten whole) — each file now landed through its own synced partial (mergeOver, B-ddf3's overwrite road)
   copy({ src, dest, overwrite, tag }) {
     if (overwrite) { mergeOver(src, dest, tag); return { result: { success: true } }; }
-    if (fs.existsSync(dest)) { const e = new Error(`EEXIST: dest exists: ${dest}`); e.code = 'EEXIST'; throw e; }
+    // B-1db4's round (r6657 1): a dangling link stands too — lstat, never a test that follows the link
+    let held = true;
+    try { fs.lstatSync(dest); } catch (e) { if (e && e.code === 'ENOENT') held = false; else throw e; }
+    if (held) { const e = new Error(`EEXIST: dest exists: ${dest}`); e.code = 'EEXIST'; throw e; }
     stageCopy(src, dest, tag, true);   // staged through `.vs-partial-<tag>`, synced, then its name taken by link(2): never over a name made meanwhile (B-1db4)
     return { result: { success: true } };
   },

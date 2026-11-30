@@ -56,7 +56,7 @@ const scene = () => {
   const put = (p, body) => { fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, body); };
   const onHub = (p) => path.join(hub, p), calls = { remote: [], pool: [], started: [] };
   put(path.join(home, 'proj/a.txt'), 'the remote file\n'); put(onHub(path.join(home, 'proj/a.txt')), 'THIS machine\'s own file\n');
-  const pool = { call: async (op, x) => { calls.pool.push({ op, x }); if (op === 'exists') return { exists: fs.existsSync(onHub(x.path)) }; if (op === 'move') { if (x.overwrite) fs.rmSync(onHub(x.dest), { recursive: true, force: true }); fs.renameSync(onHub(x.src), onHub(x.dest)); } return {}; } };
+  const pool = { call: async (op, x) => { calls.pool.push({ op, x }); if (op === 'exists') return { exists: fs.existsSync(onHub(x.path)) }; if (op === 'standing') return { stands: (x.paths || []).map((q) => { try { fs.lstatSync(onHub(q)); return true; } catch { return false; } }) };   /* B-1db4's round (r6657 1): the move route asks by lstat now */ if (op === 'move') { if (x.overwrite) fs.rmSync(onHub(x.dest), { recursive: true, force: true }); fs.renameSync(onHub(x.src), onHub(x.dest)); } return {}; } };
   return { d, home, hub, put, onHub, pool, calls };
 };
 // that machine: the real RemoteFs; its command road = a real sh here (HOME = the remote's home); `refuse` = commands that fail as a dropped link does
@@ -182,14 +182,14 @@ try {
     // B-1db4 (its second read's S): the upload's ONE probe a batch, the REAL RemoteFs.standsMany over the real `sh` — a file, a missing
     // name, a dangling link (it stands), a name with a space and a quote, `~` (that machine's home), 250 names (two chunks), and none
     {
-      const s = scene(), mm = machine(RemoteFs, s); s.put(path.join(s.home, 'here.txt'), 'x\n'); fs.symlinkSync('nowhere', path.join(s.home, 'dangling')); s.put(path.join(s.home, "it's a name.txt"), 'x\n');
-      const ps = [path.join(s.home, 'here.txt'), path.join(s.home, 'missing.txt'), path.join(s.home, 'dangling'), path.join(s.home, "it's a name.txt"), '~/here.txt', '~/missing.txt'];
+      const s = scene(), mm = machine(RemoteFs, s); s.put(path.join(s.home, 'here.txt'), 'x\n'); fs.symlinkSync('nowhere', path.join(s.home, 'dangling')); s.put(path.join(s.home, "it's a name.txt"), 'x\n'); s.put(path.join(s.home, '-dash.txt'), 'x\n'); s.put(path.join(s.home, 'new\nline.txt'), 'x\n');
+      const ps = [path.join(s.home, 'here.txt'), path.join(s.home, 'missing.txt'), path.join(s.home, 'dangling'), path.join(s.home, "it's a name.txt"), '~/here.txt', '~/missing.txt', path.join(s.home, '-dash.txt'), path.join(s.home, 'new\nline.txt'), path.join(s.home, 'new\nmissing.txt')];   // its round (r6657 5): a newline and a leading dash too
       const got = await mm.standsMany('m1', ps);
       const many = Array.from({ length: 250 }, (_, i) => path.join(s.home, i % 2 ? 'here.txt' : `none-${i}`));
       const before = s.calls.remote.length; const gotMany = await mm.standsMany('m1', many); const probes = s.calls.remote.length - before;
       const before0 = s.calls.remote.length; const none = await mm.standsMany('m1', []); const probes0 = s.calls.remote.length - before0;
-      ok(JSON.stringify(got) === JSON.stringify([true, false, true, true, true, false]) && gotMany.length === 250 && gotMany.every((v, i) => v === (i % 2 === 1)) && probes === 2 && none.length === 0 && probes0 === 0,
-        `B-1db4: the upload's probe over the real sh: ${JSON.stringify(got)} (a file, a missing name, a dangling link stands, a name with a quote, ~ = that machine's home); 250 names in ${probes} probes, each answer in its place; none ⇒ no probe (${probes0})`, { got, probes, probes0 });
+      ok(JSON.stringify(got) === JSON.stringify([true, false, true, true, true, false, true, true, false]) && gotMany.length === 250 && gotMany.every((v, i) => v === (i % 2 === 1)) && probes === 2 && none.length === 0 && probes0 === 0,
+        `B-1db4: the upload's probe over the real sh: ${JSON.stringify(got)} (a file, a missing name, a dangling link stands, a name with a quote, ~ = that machine's home, a leading dash, a name with a newline — one quoted argument each); 250 names in ${probes} probes, each answer in its place; none ⇒ no probe (${probes0})`, { got, probes, probes0 });
     }
     const wc = await winCase(LIVE.rename), wc0 = await winCase(WINCASE0.rename);
     ok(wc.code === 400 && wc.bodyCode === 'rename_case_kept' && wc.name === 'w1.txt' && wc.moved === 0 && wc0.bodyCode === 'rename_target_stands' && wc0.moved === 0,

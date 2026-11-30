@@ -639,7 +639,8 @@ export class ChatInput {
       const { uploaded, failed } = res;
       // B-1db4 (its second read's S): a name standing after an UNKNOWN outcome is `there` (this upload's own earlier placing, most
       // likely: the check found it free) — its path goes in the box like a landed one, and it is said as that, never «not uploaded»
-      const there = (res.there || []).map((f) => ({ name: f.name, path: (destDir.endsWith('/') ? destDir : destDir + '/') + f.name }));
+      // (its round's S: a folder upload's `there` rows name its TOP, as a landed folder upload's paths do — never each file's path)
+      const there = [...new Set((res.there || []).map((f) => String(f.name).split('/')[0]))].map((n) => ({ name: n, path: (destDir.endsWith('/') ? destDir : destDir + '/') + n }));
       if (there.length) showToast(t('{names}: there now — the first send may have placed them; nothing was replaced', { names: listNames(there.map((f) => f.name)) }), { duration: 8000 });
       if (uploaded.length || there.length) this._insertUploadedPaths(destDir, [...uploaded, ...there], upAt);
       const kept = uploaded.find((f) => f && f.keptDir);   // lane chat-attachments-persist: said, never silent

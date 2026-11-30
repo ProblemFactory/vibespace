@@ -1,6 +1,6 @@
 import { escHtml, createPopover, formatSize, uploadFilesBatched, getStateSync, showToast } from './utils.js';
 import { askUploadStands, skippedWords } from './upload-ask.js';   // B-1db4: asked before anything is sent
-import { listNames } from '../upload-plan.js';
+import { listNames, retryAfter } from '../upload-plan.js';
 import { fsErrorText } from './file-explorer-ops.js';   // B-1db4: a refusal by code in the reader's language
 import { getFileIcon } from './file-types.js';
 import { FILE_ICONS, UI_ICONS } from './icons.js';
@@ -202,14 +202,10 @@ export function installExplorerUploads(FileExplorer) {
       // onload fires for ANY completed response — a 4xx/5xx (disk full,
       // permission denied) used to record 'ok' and play the done animation
       if (xhr.status < 200 || xhr.status >= 300) {
-        // B-1db4: what LANDED before a refusal (B-422c's `landed`, files 1..k−1) is never sent again — under the guard a landed file
-        // would be refused as «standing»; the retry takes the rest only
-        try {
-          const d = JSON.parse(xhr.responseText); upload.answered = true;   // the hub's own answer (a proxy's page is not)
-          if (Array.isArray(d.landed) && d.landedOf === files.length && d.landed.length < files.length) upload.landed = d.landed;
-          // its read's NIT: the file refused BY NAME is final — never sent again (it is file k, after the landed 1..k−1)
-          if (d.code === 'upload_target_stands') upload.refused = { name: names[(upload.landed || []).length], error: d.error, code: d.code, params: d.params };
-        } catch { }
+        // B-1db4: what LANDED before a refusal (B-422c's `landed`, files 1..k−1) is never sent again, nor the file the hub refused BY
+        // NAME (final) — the arithmetic is the PURE retryAfter (src/upload-plan.js; the round's leg runs it)
+        let d = null; try { d = JSON.parse(xhr.responseText); } catch { }
+        upload.retry = retryAfter(files.length, d, names);
         xhr.onerror(); return;
       }
       let resultFiles = files.map((f, i) => ({ name: names[i], size: f.size, destPath: destDir + '/' + names[i] }));
@@ -236,11 +232,12 @@ export function installExplorerUploads(FileExplorer) {
       // (chunked + per-file) so the readable files still land; only the
       // unreadable ones are reported as failed.
       for (const ref of upload.domRefs.values()) ref.pctLabel.textContent = t('Retrying…');
-      const landed = upload.landed || [], refused = upload.refused ? [upload.refused] : [];   // B-1db4: never sent twice
-      const salvaged = await uploadFilesBatched(files.slice(landed.length + refused.length), {
+      const plan = upload.retry || retryAfter(files.length, null, names);   // a network error: no answer of the hub's
+      const landed = plan.landed, refused = plan.refused ? [plan.refused] : [];   // B-1db4: never sent twice
+      const salvaged = await uploadFilesBatched(files.slice(plan.from), {
         // host MUST survive the retry — dropping it sent the salvaged files to
         // the LOCAL server at the remote path (silent wrong-machine landing)
-        destDir, preservePaths: isFolder, host: host || undefined, overwrite, afterUnknown: !upload.answered,   // B-1db4: the first send's outcome unknown ⇒ a name standing now is `there`
+        destDir, preservePaths: isFolder, host: host || undefined, overwrite, afterUnknown: !plan.answered,   // B-1db4: the first send's outcome unknown ⇒ a name standing now is `there`
         onProgress: (d, total) => {
           const p = Math.round(d / total * 100);
           for (const ref of upload.domRefs.values()) { ref.fill.style.width = p + '%'; ref.pctLabel.textContent = p + '%'; }

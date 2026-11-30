@@ -6,7 +6,7 @@
 import { showConfirmDialog } from './utils.js';
 import { t } from './i18n.js';
 import { fsErrorText } from './file-explorer-ops.js';
-import { topsOf, planUpload, listNames } from '../upload-plan.js';
+import { topsOf, planUpload, listNames, CHECK_MAX } from '../upload-plan.js';
 
 const nameOf = (f) => f._relPath || f.webkitRelativePath || f.name;
 
@@ -15,12 +15,18 @@ export async function askUploadStands(files, { destDir, host, sessionId = '', up
   const list = (files || []).filter(Boolean);
   const names = list.map(rel);
   const url = host ? `/api/upload/check?host=${encodeURIComponent(host)}` : '/api/upload/check';
-  let r = null, d = null;
-  try {
-    r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ destDir, names: topsOf(names), ...(sessionId ? { sessionId } : {}), ...(uploadDirSet ? { uploadDirSet: '1' } : {}) }) });
-    d = await r.json().catch(() => null);
-  } catch { }
-  if (!r || !r.ok || !d || !Array.isArray(d.stand)) return { error: (d && d.error && fsErrorText(d)) || t('the folder could not be checked — nothing was uploaded') };
+  // the hub asks at most CHECK_MAX top names a call (its row's bound): a bigger batch is asked in slices, ONE answer each
+  const tops = topsOf(names), stand = [];
+  for (let i = 0; i < Math.max(tops.length, 1); i += CHECK_MAX) {
+    let r = null, d = null;
+    try {
+      r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ destDir, names: tops.slice(i, i + CHECK_MAX), ...(sessionId ? { sessionId } : {}), ...(uploadDirSet ? { uploadDirSet: '1' } : {}) }) });
+      d = await r.json().catch(() => null);
+    } catch { }
+    if (!r || !r.ok || !d || !Array.isArray(d.stand)) return { error: (d && d.error && fsErrorText(d)) || t('the folder could not be checked — nothing was uploaded') };
+    stand.push(...d.stand);
+  }
+  const d = { stand };
   let word = false;
   if (d.stand.length) word = await showConfirmDialog({ title: t('Overwrite?'), message: t('{names} already exist here. Overwrite existing item(s)?', { names: listNames(d.stand) }), confirmText: t('Overwrite'), danger: true });
   const plan = planUpload(names, d.stand, !!word);

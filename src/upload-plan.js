@@ -24,4 +24,17 @@ function listNames(names, max = 5) {
   const shown = all.slice(0, max).map((n) => `«${n}»`).join(', ');
   return all.length > max ? `${shown} +${all.length - max}` : shown;
 }
-module.exports = { topOf, topsOf, planUpload, listNames };
+/** B-1db4's round (主开发 r6657 2): THE EXPLORER's RETRY after its one request failed, from the hub's answer `d` (null when the hub
+ *  did not answer: a proxy's page, a cut connection). `landed` = the files 1..k−1 that LANDED (B-422c: taken only when the answer
+ *  counted THIS request and lists fewer than all); `refused` = file k when the hub refused it BY NAME (final, never sent again);
+ *  `from` = the first file the retry sends. PURE, so a leg runs the arithmetic itself (an index off by one drops a file silently). */
+function retryAfter(n, d, names) {
+  const answered = !!(d && typeof d === 'object');
+  const landed = answered && Array.isArray(d.landed) && d.landedOf === n && d.landed.length < n ? d.landed : [];
+  const refused = answered && d.code === 'upload_target_stands' && (landed.length || !(Array.isArray(d.landed) && d.landed.length))
+    ? { name: (names || [])[landed.length], error: d.error, code: d.code, params: d.params } : null;
+  return { answered, landed, refused, from: landed.length + (refused ? 1 : 0) };
+}
+/** The most top names one check asks about (the hub refuses more: `check_too_many`); the page asks in slices of it. */
+const CHECK_MAX = 2000;
+module.exports = { topOf, topsOf, planUpload, listNames, retryAfter, CHECK_MAX };
