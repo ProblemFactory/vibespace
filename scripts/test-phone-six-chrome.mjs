@@ -390,7 +390,7 @@ try {
         const name = (win.title || '').trim(), min = name.length > 12 ? name.slice(0, 12).trimEnd() + '…' : name;   // the release's readable minimum (twelve Latin glyphs + «…»)
         const full = width(name), need = Math.min(full, width(min)), got = el.getBoundingClientRect().width;
         const last = Math.max(0, ...[...nav.children].filter(shown).map((b) => b.getBoundingClientRect().right)), navR = nav.getBoundingClientRect().right;
-        return { rung: nav.dataset.yield || 'first', name, got: r1(got), full: r1(full), need: r1(need), free: r1(navR - last), door: shown(sb), more: shown(document.getElementById('mobile-nav-more')), state: (mn.bar && mn.bar.state && (mn.bar.state.textContent || '').trim()) || '', last: r1(last), navR: r1(navR), nameOk: got + 0.5 >= need, barOk: last <= navR + 1 };
+        return { rung: nav.dataset.yield || 'first', name, got: r1(got), full: r1(full), need: r1(need), free: r1(navR - last), door: shown(sb), more: shown(document.getElementById('mobile-nav-more')), state: (mn.bar && mn.bar.state && (mn.bar.state.textContent || '').trim()) || '', form: (mn.bar && mn.bar.state && mn.bar.state.dataset.form) || '', last: r1(last), navR: r1(navR), nameOk: got + 0.5 >= need, barOk: last <= navR + 1 };
       };
       const off = async (title) => { chat._search = null; app.wm.setTitle(win.id, title); mn.updateTitle(); await frames(2); for (let i = 0; i < 30 && mn._fitRaf; i++) await frames(1); return head(); };   // r6376: read once the bar's own fit pass has run
       try {
@@ -410,7 +410,9 @@ try {
         const name = 'N' + 'n'.repeat(k);
         const pick = await off(name);
         pick.R = r1(R); pick.spare = r1(R - (pick.full + pad)); pick.W = ${W};
-        if (pick.rung !== 'first' || !pick.nameOk || !pick.barOk || !(pick.spare >= 0 && pick.spare < 44)) return { W: ${W}, vc, column, scene: false, one, pick };
+        // r6376 (read on the kit at b3c4868b7, 777 × 867): a state word drawn WHOLE gives the door its own box's room (the bar stood
+        // unchanged, 6 px free, the door shown) — the scene wants the bar with no slack: the word at its DOT (or none)
+        if (pick.rung !== 'first' || !pick.nameOk || !pick.barOk || !(pick.spare >= 0 && pick.spare < 44) || (pick.state && pick.form !== 'dot')) return { W: ${W}, vc, column, scene: false, one, pick };
         // TODAY's ORDER (the RED control): the door's conversation again, the head painted FIRST, the door set after
         chat._search = search; mn._paintHead(); sb.classList.toggle('on', !app.phoneHome?.shown?.() && !!mn._shownChat()?._search); await frames(2);
         const today = head(); await frames(30); const todayLater = head();
@@ -426,7 +428,7 @@ try {
     // rung forced in the same task — plus a margin (the title's room grows px for px with the width at the same rung), never found by
     // a walk; it stays a regular PORTRAIT (≤ 866 × 867). A scene that still does not form is the suite's red by its own name, its numbers said
     const PREMISE3B = `(() => { const mn = app._mobileNav, chat = mn && mn._shownChat && mn._shownChat(), win = mn && mn._titleWin && mn._titleWin(); return !!(mn && mn._titleEl && document.getElementById('mobile-nav') && document.getElementById('mobile-nav-search') && chat && chat._search && win); })()`;
-    const MARGIN3B = 30, PORTRAIT_MAX3B = 866;
+    const MARGIN3B = 4, PORTRAIT_MAX3B = 866;   // r6376: 4 px over the measured shortfall — 30 gave the state word the room to stand whole (the kit at 777)
     const build3b = async (W) => ((await waitFor(PREMISE3B, 15000)) ? evalJs(BUILD3B(W)) : { W, missing: 'the premises (the conversation on show, its search door, its window, the bar) did not stand within 15 s' });
     let W3B = 669, DOOR = await build3b(669), FIRST3B = null;
     if (!DOOR.scene && !DOOR.missing && DOOR.noRoom != null) {
@@ -449,6 +451,7 @@ try {
       const why3b = !DOOR ? 'nothing was read' : DOOR.missing ? (typeof DOOR.missing === 'string' ? DOOR.missing : `a premise is missing: ${JSON.stringify(DOOR.missing)}`)
         : DOOR.vc !== 'regular' || DOOR.column ? `the page at ${DOOR.W} × 867 is ${DOOR.vc}${DOOR.column ? ', a column' : ''}, not the regular portrait bar`
         : DOOR.noRoom != null ? `at ${DOOR.W} × 867 even one glyph yields (${DOOR.noRoom} px short${FIRST3B ? `; the width chosen from 669's shortfall ${FIRST3B.noRoom} px + ${MARGIN3B}${W3B === PORTRAIT_MAX3B ? `, held at the portrait's ${PORTRAIT_MAX3B}` : ''}` : ''})`
+        : DOOR.pick && DOOR.pick.state && DOOR.pick.form !== 'dot' ? `at ${DOOR.W} × 867 the state word «${DOOR.pick.state}» stood WHOLE at the pick (form «${DOOR.pick.form || 'whole'}»): the door's 44 px would come out of its box, never out of the bar — the scene wants it at its dot`
         : DOOR.pick ? `the built name «${DOOR.pick.name}» read at the ${DOOR.pick.rung} rung, ${DOOR.pick.spare} px to spare (the scene wants the first rung, 0–44), name ${DOOR.pick.nameOk ? 'ok' : 'short'}, bar ${DOOR.pick.barOk ? 'ok' : 'over'}`
         : `the one-glyph head at ${DOOR.W} × 867: ${JSON.stringify(DOOR.one || null)}`;
       check(`③b SCENE NOT FORMED: ${why3b}`, false, { DOOR, FIRST3B });
