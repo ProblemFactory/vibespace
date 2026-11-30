@@ -89,6 +89,8 @@ function answerOf(own, dflt, namedSize) {
       ...(!own && named.size ? { ownLinkUnknown: true } : {}),
   };
 }
+/** r6642 (1): a kept failure's key — the conversation (or the pool's default) AND its pool, so a row landing in another pool never drops it */
+const failKey = (sessionId, poolId) => `${sessionId || '__default__'}\u0000${poolId || ''}`;
 /** the latest-row index's key (r6570 4.): a conversation's rows by its name and pool (a pool null: a row written before rows named one) */
 const latestKey = (sessionId, poolId) => `${sessionId || ''}\u0000${poolId || ''}`;
 
@@ -142,10 +144,10 @@ class SlotTransitions {
     try {
       fs.mkdirSync(this.dataDir, { recursive: true });
       fs.appendFileSync(this.file, line);
-    } catch (e) { st.rows = null; st.gen++; this.lastWriteFail = { code: (e && e.code) || 'EWRITE', at }; (this._failed || (this._failed = new Map())).set(k, { code: (e && e.code) || 'EWRITE', at, sessionId: sessionId || null, poolId: poolId || null }); return null; }   // a write that FAILED (a part of it may have landed): the next read reads the file; its code kept for a caller that says it (B-87fd (3) (B), r6418 (b))
+    } catch (e) { st.rows = null; st.gen++; this.lastWriteFail = { code: (e && e.code) || 'EWRITE', at }; { const F = this._failed || (this._failed = new Map()), fk = failKey(sessionId, poolId); if (!F.has(fk)) F.set(fk, { code: (e && e.code) || 'EWRITE', at, sessionId: sessionId || null, poolId: poolId || null }); } return null; }   // r6642 (1): kept by the name AND its pool, the FIRST failure kept (the record lags since then)   // a write that FAILED (a part of it may have landed): the next read reads the file; its code kept for a caller that says it (B-87fd (3) (B), r6418 (b))
     if (counted != null) st.lines = counted + 1;   // …landed: one line more
     this._last.set(k, { to, at, ...(unplaced ? { unplaced: true } : {}) });
-    if (this._failed) this._failed.delete(k);   // r6570 1.: a row of this key landed — its earlier failed write is behind it
+    if (this._failed) this._failed.delete(failKey(sessionId, poolId));   // r6570 1., r6642 (1): a row of this name IN THIS POOL landed — its earlier failed write is behind it
     // THE WRITE LANDS IN THE KEPT ROWS in this step, exactly as a read would give them (the line parsed back; a row whose `at` is
     // not finite is one a read drops; the order is the read's stable sort by `at`). Only on a file whose last line was whole: a
     // line glued onto a partial one is read as the file holds it, so then the next read reads the file
@@ -315,7 +317,7 @@ class SlotTransitions {
   }
   /** r6570 1.: the write of this conversation's row (or, sessionId null, of the pool's default row) that FAILED and has no row of its
    *  key landed after it → { code, at } or null */
-  failedFor(sessionId, poolId = null) { return (this._failed && this._failed.get(this._key(sessionId, poolId))) || null; }
+  failedFor(sessionId, poolId = null) { return (this._failed && this._failed.get(failKey(sessionId, poolId))) || null; }
 
   /** Every transition of one conversation (oldest first) — the migration walks
    *  these to place a reading between two re-points. */

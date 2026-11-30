@@ -3367,7 +3367,35 @@ class AccountManager {
     let cleared = false;
     for (const p of this._state.accounts) for (const k of Object.keys((p && p.unplaced && p.unplaced.links) || {})) if (!liveKeys.has(k)) cleared = this._clearUnplaced(p.id, k) || cleared;
     if (cleared) this._save();
+    this._linksAgainstRecord();   // B-87fd (3), r6642 (2): the check at a start
     return dropped;
+  }
+  /** B-87fd (3), 主开发 r6642 (2): THE CHECK AT A START. The slot record's kept failures live in memory only, so after a restart the
+   *  record answers its last landed row even where a move's row did not land. At the start's link sweep each pool's DEFAULT link and each
+   *  conversation's OWN link that remains is compared with the record's latest row of that name in that pool; where they differ (or the
+   *  record has no row of it), the link's row is written now (why `start-check`). A held ledger writes nothing (said once: the next start
+   *  checks again). → the rows written */
+  _linksAgainstRecord() {
+    const st = this.slotTransitions;
+    if (!st || typeof st.latestAt !== 'function') return 0;
+    let wrote = 0;
+    try {
+      for (const p of this._state.accounts) {
+        if (!p || p.type !== 'pooled') continue;
+        const dflt = this.poolCurrent(p.id);
+        if (dflt) { const row = st.latestAt(null, { poolId: p.id }); if (!row || row.unplaced || row.id !== dflt) { if (st.record({ sessionId: null, poolId: p.id, from: row && !row.unplaced ? row.id : null, to: dflt, at: Date.now(), why: 'start-check' })) wrote++; } }
+        const dir = path.dirname(this.sessionPoolLinkPath(p.id, 'x'));
+        let keys = []; try { keys = fs.readdirSync(dir); } catch { keys = []; }
+        for (const k of keys) {
+          let to = null; try { to = path.basename(fs.readlinkSync(path.join(dir, k))); } catch { to = null; }
+          if (!to || !this.get(to)) continue;
+          const row = st.latestAt(k, { poolId: p.id });
+          if (!row || row.scope !== 'session' || row.unplaced || row.id !== to) { if (st.record({ sessionId: k, poolId: p.id, from: row && row.scope === 'session' && !row.unplaced ? row.id : null, to, at: Date.now(), why: 'start-check' })) wrote++; }
+        }
+      }
+    } catch (e) { if (isLedgerHeld(e)) { console.warn('[pool] the start\'s link check wrote nothing: the slot ledger is held (the next start checks again)'); return wrote; } }
+    if (wrote) console.log(`[pool] the start's link check wrote ${wrote} row(s) where a link and the slot record differed`);
+    return wrote;
   }
   /** Every live link path of a pool (sealed orders carry these so the daemon
    *  can match a banner to the RIGHT link; old daemons ignore the field and

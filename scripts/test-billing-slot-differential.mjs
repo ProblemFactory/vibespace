@@ -735,6 +735,36 @@ ck('COST (the cure): the line, found or not found, names what the process really
     const red = await quiet(async () => goneDefault(UAlinkName));
     ck(`COST r6627: a default link naming a member that is gone, in a pool with no rows — NO line (${now.found}, ${now.lost})`, now.link && now.found === 'no line' && now.lost === 'no line', now);
     ck(`COST RED: a fallback that reads the link's name names the gone member (${red.found})`, red.found === 'A' && red.lost === 'A', red); }
+  // r6642 (1): A KEPT FAILURE IS NAMED BY THE CONVERSATION AND ITS POOL, and the FIRST one is kept — a row of the same conversation
+  // landing in ANOTHER pool never drops it, and a second failure never moves its time. RED: kept by the conversation alone, written over
+  { const stText = fs.readFileSync(path.join(REPO, 'src/slot-transitions.js'), 'utf8');
+    const kept = (STm) => { const dir = path.join(scratchDir('billing-slot-differential'), 'kept-fail-' + (++worlds)); fs.mkdirSync(dir, { recursive: true });
+      const st = new STm.SlotTransitions({ dataDir: dir }), file0 = st.file, nf = path.join(dir, 'not-a-file'); fs.mkdirSync(nf, { recursive: true });
+      st.file = nf; try { st.record({ sessionId: 'sess-kf', poolId: 'pool-1', to: 'm-a', at: 1000, why: 'auto-switch' }); st.record({ sessionId: 'sess-kf', poolId: 'pool-1', to: 'm-b', at: 2000, why: 'auto-switch' }); } finally { st.file = file0; }
+      st.record({ sessionId: 'sess-kf', poolId: 'pool-2', to: 'm-a', at: 3000, why: 'spawn' });   // the same conversation's row lands in ANOTHER pool
+      const f = st.failedFor('sess-kf', 'pool-1'); return { kept: !!f, at: f ? f.at : null }; };
+    const now = kept(require(path.join(REPO, 'src/slot-transitions.js')));
+    const STone = M.load('src/slot-transitions.js', anchored(anchored(stText, "const failKey = (sessionId, poolId) => `${sessionId || '__default__'}\\u0000${poolId || ''}`;", "const failKey = (sessionId, poolId) => `${sessionId || '__default__'}`;", 'kept by the conversation alone'), 'if (!F.has(fk)) F.set(fk,', 'F.set(fk,', 'a second failure written over the first'), 'slot-failkey-base');
+    const red = kept(STone);
+    ck(`COST r6642 (1): a conversation's failed write in one pool stays kept when its row lands in another pool (${now.kept}), its FIRST failure's time kept (${now.at})`, now.kept && now.at === 1000, now);
+    ck(`COST RED: kept by the conversation alone, a row in another pool drops it (${red.kept})`, red.kept === false, red); }
+  // r6642 (2): THE CHECK AT A START — a hot pool's move to B (the conversation's own) and a move of the default whose rows did not land; the
+  // hub restarts (its kept failures were in memory); the start's link sweep writes the links' rows, and the writer names B. RED: the
+  // sweep without the check leaves the record on A, and the writer names A where the process bills B
+  { const restart = async (AMC) => { const H1 = SCENES.find((x) => x.key === 'H1'); const w = H1.W(AccountManager)(engX), sid = 'sess-diff-restart';
+      w.am.ensureSessionPoolLink(w.P, sid, w.id.A, { why: 'spawn' }); await tick();
+      failOnce(w, () => { w.am.ensureSessionPoolLink(w.P, sid, w.id.B, { why: 'auto-switch' }); w.am.setPoolTarget(w.P, w.id.B); }); await tick();
+      const am2 = new AMC({ dataDir: w.dataDir }); w.am = am2; await tick();   // the restart: a new manager over the same folder, no kept failure
+      const before = am2.slotTransitions.latestAt(sid, { poolId: w.P }) || {};
+      am2.sweepSessionPoolLinks(new Set([sid])); await tick();
+      const after = am2.slotTransitions.latestAt(sid, { poolId: w.P }) || {}, dRow = am2.slotTransitions.latestAt(null, { poolId: w.P }) || {};
+      const line = lineOf(w, conv(w, sid), false, { UAm: M.load('src/server/usage-attribution.js', uaText, 'attribution-restart-' + (++worlds), { same: true }) });
+      return { before: w.name(before.id), after: `${w.name(after.id)} (${after.scope}, ${after.why})`, dflt: `${w.name(dRow.id)} (${dRow.why})`, line: nameC(w, line) }; };
+    const now = await quiet(async () => restart(AccountManager));
+    const AMnoCheck = amCopy('    this._linksAgainstRecord();   // B-87fd (3), r6642 (2): the check at a start\n', '', 'the start\'s sweep without the check', 'no-start-check');
+    const red = await quiet(async () => restart(AMnoCheck));
+    ck(`COST r6642 (2): after a restart the record answered ${now.before}; the start's check wrote the links' rows — its own ${now.after}, the default ${now.dflt} — and the writer names ${now.line}`, now.before === 'A' && now.after === 'B (session, start-check)' && now.dflt === 'B (start-check)' && now.line === 'B', now);
+    ck(`COST RED: the start's sweep without the check leaves the record on ${red.after.split(' ')[0]}, and the writer names ${red.line} where the process bills B`, red.line === 'A', red); }
   // r6570 2.: A DEFAULT FOLLOWER IN A POOL WHOSE DEFAULT HAS NO ROW (a pool older than the record, never moved): the line names the default
   // member, as the release wrote it — never «no line», which the history reads as the machine's own login. RED: the cure before this follow
   { const follower = async (UAm) => { const w = world({})(engX), sid = 'sess-diff-old-pool'; const st = w.am.slotTransitions;

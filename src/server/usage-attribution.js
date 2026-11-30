@@ -59,7 +59,7 @@ function lagSaid(pool, sessKey, f) {
   if (_lagSaid.size > 2000) _lagSaid.delete(_lagSaid.values().next().value);
   _lagSaid.add(k);
   const whose = f.sessionId ? `conversation ${String(f.sessionId).slice(0, 80)}` : 'the pool\'s default';
-  console.log(`[usage] a move's row for ${whose} (pool ${String(f.poolId || pool).slice(0, 80)}) did not land in the slot record (${f.code}) — no attribution line is written from the record for it until a row of it lands (the line in force stays). This is kept in memory only: after a restart the record answers its last landed row until a row of that name lands again`);   // r6627: true words of the restart
+  console.log(`[usage] a move's row for ${whose} (pool ${String(f.poolId || pool).slice(0, 80)}) did not land in the slot record (${f.code}) — no attribution line is written from the record for it until a row of it lands (the line in force stays). This is kept in memory only: a restart's link check writes the link's row where it differs from the record (r6642)`);   // r6627 / r6642: true words of the restart
 }
 
 /** 主开发 r6511: THE WRITER's ORDER IS THE ONE REPLY's OWN ORDER — THE PROCESS's HOLD FIRST, then the record (oneAnswerFor), else no
