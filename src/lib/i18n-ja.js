@@ -15384,6 +15384,7 @@ export default {
   "{who} asks you to decrypt a key in the vault: {label}": "{who} が保管庫の鍵の復号を頼んでいます：{label}",
   "The key: «{label}» ({ref}) — a private key protected by its passphrase": "鍵：「{label}」（{ref}）— パスフレーズで保護された秘密鍵",
   "Decrypt a key in the vault": "保管庫の鍵を復号する",
+  "decrypted — a Refuse came while it ran": "復号済み — 復号中に「拒否」が押されました",
   "It is that conversation's own key.": "その会話自身の鍵です。",
   "Type its passphrase in the box and press Decrypt and store: the vault keeps the key without its passphrase from now on and keeps no passphrase; the agent never sees it. Refuse keeps the key as it is.": "枠にパスフレーズを入力して「復号して保存」を押すと、保管庫は以後パスフレーズなしで鍵を保管し、パスフレーズは残しません。エージェントには見えません。「拒否」なら鍵はそのままです。",
   "{name} (the conversation that stored it)": "{name}（それを保存した会話）",

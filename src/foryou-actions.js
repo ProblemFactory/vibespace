@@ -870,6 +870,7 @@ function grantLifeOf(item, now = Date.now()) {
 }
 /** A row's own two verbs (`verbs` — the held digest's Deliver / Discard), or null (Approve / Deny). */
 const verbsOf = (type) => (ROW_OF[type] && ROW_OF[type].verbs) || null;
+const DECRYPTED_AFTER = i18nKey('decrypted — a Refuse came while it ran');   // B-0830 U3b r6282 (2)
 const GRANT_VERB = Object.freeze({ '8h': i18nKey('allowed for 8 hours'), once: i18nKey('allowed once'), always: i18nKey('always allowed'), standing: i18nKey('allowed until revoked'), window: i18nKey('allowed this conversation for 1 hour') });
 /** r7: a LIVE 1-hour window's record says its end and where it is taken back — the SAME words in the chat card, the tray and
  *  the For-you window (decidedStamp / settledWords both read grantWords) */
@@ -894,6 +895,9 @@ function decidedStamp(item, { t = fmt, now = Date.now() } = {}) {
   const gw = by === 'granted' || by === 'always' ? grantWords(item, { t, now }) : null;
   if (gw && gw.state !== 'live') return { verb: gw.verb, time: gw.when, text: gw.text, denied: false, ended: gw.state };
   if (gw && gw.window) return { verb: gw.verb, time: gw.when, text: gw.text, denied: false };   // r7: a live 1-hour window — its end and where to take it back, whoever pressed
+  // B-0830 U3b (主开发 r6282 (2)): a DECRYPT card refused while its decrypt still ran — the decrypt landed after, and its asker was told
+  // DECRYPTED: the person's own card reads what the agent was told (the end the paste door writes, endedBy 'decrypted')
+  if (item.action.type === 'secret-request' && item.action.kind === 'decrypt' && fact && fact.endedBy === 'decrypted' && Number(fact.endedAt) > 0) { const verb = t(DECRYPTED_AFTER); const time = clockWords(Number(fact.endedAt), now); return { verb, time, text: `${verb} · ${time}`, denied: false }; }
   const kind = ROW_OF[item.action.type].stamp, words = (kind === 'store' && item.action.update ? STAMPS.storeUpdate : STAMPS[kind]) || STAMPS.approve;   // B-ab6c: an update ask's own words
   const key = by === 'granted' && fact && (fact.grantedFor === 'once' || fact.grantedFor === '8h' || fact.grantedFor === 'standing') ? `granted:${fact.grantedFor}` : by === 'allowed' && fact && fact.late === true ? 'allowed:late' : by;
   if (!Object.prototype.hasOwnProperty.call(words, key)) return null;

@@ -457,6 +457,7 @@ export async function submitSecretBox(model, item, box, answer) {
   if (box.dataset.target === 'file') return submitFileBox(model, item, box, answer);   // lane lg-vault-file
   if (box.dataset.target === 'totp' && answer === 'store') return submitTotpBox(model, item, box);   // lane totp-request-card
   if (box.dataset.target === 'decrypt' && answer === 'store') return submitDecryptBox(model, item, box);   // B-0830 U3b
+  if (box.dataset.target === 'decrypt' && box._decrypt) box._decrypt.pass.value = '';   // r6282 (1): a Refuse empties the box BEFORE its request goes out, as a Decrypt press does — never on the page while it is out, nor after a call that throws
   const input = box.querySelector('input.ut-secret-input');
   const value = answer === 'store' && input ? input.value : null;
   const nameEl = box.querySelector('input.ut-secret-name'), descEl = box.querySelector('textarea.ut-secret-desc');   // lane vault-entry-description: the owner's words (a new entry only)

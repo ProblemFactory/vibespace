@@ -324,6 +324,8 @@ function create({ vault, integrations = null, userTodos = null, deliver = null, 
       quiet.delete(`${q.conv}\n${q.place}`);
       audit('vault-secret-stored', { by: 'user', conv: q.scope, requestId: q.requestId, place: `decrypt:${q.target.entry}`, receipt: null, after: q.outcome });
       tell(q, { outcome: 'stored' });
+      q.outcome = 'stored';   // r6282 (2): the later fact is the door's own «once» — told, and recorded as told
+      if (userTodos && q.todoId && typeof userTodos.noteFact === 'function') { try { userTodos.noteFact(q.todoId, { endedAt: now(), endedBy: 'decrypted' }); } catch (e) { log(`${q.who}: the later DECRYPTED of ${q.requestId} could not be written on its card's record (${e.message}) — the agent was told`); } }   // the person's own card reads what the agent was told (src/foryou-actions.js decidedStamp)
     }
     return { ok: true, outcome: 'stored', leftMs: r.leftMs, ended: r.ended };
   }

@@ -15385,6 +15385,7 @@ export default {
   "{who} asks you to decrypt a key in the vault: {label}": "{who} 请你解密保险库里的一个密钥：{label}",
   "The key: «{label}» ({ref}) — a private key protected by its passphrase": "密钥：「{label}」（{ref}）——一个受口令保护的私钥",
   "Decrypt a key in the vault": "解密保险库里的一个密钥",
+  "decrypted — a Refuse came while it ran": "已解密——解密进行中时按了「拒绝」",
   "It is that conversation's own key.": "这是那个对话自己的密钥。",
   "Type its passphrase in the box and press Decrypt and store: the vault keeps the key without its passphrase from now on and keeps no passphrase; the agent never sees it. Refuse keeps the key as it is.": "在框里输入它的口令并按「解密并保存」：保险库此后保存去掉口令的密钥，不保留口令；智能体看不到它。「拒绝」则保持密钥原样。",
   "{name} (the conversation that stored it)": "{name}（存入它的那个对话）",

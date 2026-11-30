@@ -189,6 +189,7 @@ console.log('⑧e B-0830 U3b (主开发 r6077) — AN AGENT ASKS THE OWNER TO DE
   // r6252 (3) THE ROAD CHOSEN — the later fact sent as well: a Refuse (another device) lands while a Decrypt is running
   ok((await wa.vault.agentFilePut('agent:cid-asker-1/race-key', shapeOf(true), { filename: 'id_race', actor: 'Lane asker' })).ok, '⑧e r6252 (3): one more own key');
   const rk = await ask(sa, wa.SESSION_TOKEN, 'vault://agent:cid-asker-1/race-key');
+  const rkTodo = (cardsOf(wa).find((i) => i.action.requestId === rk.json.requestId) || {}).id;
   let releaseR = null, entered = false; const gateR = new Promise((r) => { releaseR = r; });
   wa.vault.fileDecrypt = async (name) => { entered = true; await gateR; return { ok: true, name, file: {} }; };
   STASH.length = 0;
@@ -198,9 +199,10 @@ console.log('⑧e B-0830 U3b (主开发 r6077) — AN AGENT ASKS THE OWNER TO DE
   const refusedR = await ansOf(rk.json.requestId, { answer: 'deny' }, WIN);
   releaseR(); const pressedR = await pressing;
   const raceTexts = STASH.filter((e) => e.cid === 'cid-asker-1').map((e) => String(e.text || ''));
+  const rkRec = rkTodo ? wa.userTodos.get(rkTodo) : null, rkStamp = rkRec ? require(path.join(REPO, 'src/foryou-actions.js')).decidedStamp(rkRec) : null;   // r6282 (2): the person's own card
   const raceAgain = await ask(sa, wa.SESSION_TOKEN, 'vault://agent:cid-asker-1/race-key');
-  okF(entered && refusedR.json.outcome === 'refused' && pressedR.json.outcome === 'stored' && raceTexts.length === 2 && /REFUSED/.test(raceTexts[0]) && /DECRYPTED/.test(raceTexts[1]) && raceAgain.json.code !== 'request_quiet',
-    '⑧e r6252 (3) THE ROAD CHOSEN: a Refuse lands while a Decrypt runs — the decrypt lands, so the conversation is told DECRYPTED AFTER its REFUSED (never left with «stays as it is»), and the refusal\'s quiet is lifted', { refused: refusedR.json.outcome, pressed: pressedR.json.outcome || pressedR.json.code, receipts: raceTexts.map((x) => x.slice(0, 60)), again: raceAgain.json.code || 'filed' });
+  okF(entered && refusedR.json.outcome === 'refused' && pressedR.json.outcome === 'stored' && raceTexts.length === 2 && /REFUSED/.test(raceTexts[0]) && /DECRYPTED/.test(raceTexts[1]) && raceAgain.json.code !== 'request_quiet' && rkRec && rkRec.resolvedFact && rkRec.resolvedFact.endedBy === 'decrypted' && rkStamp && /^decrypted — a Refuse came while it ran · /.test(rkStamp.text),
+    '⑧e r6252 (3) THE ROAD CHOSEN: a Refuse lands while a Decrypt runs — the decrypt lands, so the conversation is told DECRYPTED AFTER its REFUSED (never left with «stays as it is»), and the refusal\'s quiet is lifted; the person\'s own card reads what the agent was told (r6282 (2): «decrypted — a Refuse came while it ran»)', { stamp: rkStamp && rkStamp.text, refused: refusedR.json.outcome, pressed: pressedR.json.outcome || pressedR.json.code, receipts: raceTexts.map((x) => x.slice(0, 60)), again: raceAgain.json.code || 'filed' });
   wa.vault.fileDecrypt = keepDecrypt;
   // Refuse ⇒ quiet ten minutes; a lock withdraws an open card (r6077 (g))
   ok((await wa.vault.agentFilePut('agent:cid-asker-1/third-key', shapeOf(true), { filename: 'id_third', actor: 'Lane asker' })).ok, '⑧e one more own key (the second was stored above)');
@@ -327,6 +329,9 @@ console.log('⑧e B-0830 U3b (主开发 r6077) — AN AGENT ASKS THE OWNER TO DE
       model.runAction = async (it, answer, o) => { calls.push({ answer, value: o ? o.value : undefined }); return false; };   // a Refuse that FAILS (the connection lost)
       pass.value = 'typed words'; await B.submitSecretBox(model, item, box, 'deny');
       const refuse = { empty: pass.value === '', sentValue: calls[calls.length - 1].value };
+      model.runAction = async () => { throw new Error('the page lost its connection'); };   // r6282 (1): a Refuse whose call THROWS
+      pass.value = 'typed words'; try { await B.submitSecretBox(model, item, box, 'deny'); } catch { }
+      refuse.emptyOnThrow = pass.value === '';
       // the card as a dialog: its own title, every field emptied on discard, the first focus on the box
       let shellOpts = null; globalThis.__vpd.shell = (o) => { shellOpts = o; return { dialog: el('div'), body: el('div'), close() {}, raised: false }; };
       const D = B.showSecretPasteDialog({ runAction: async () => false }, item, { words: 'w', detail: 'd' });
@@ -342,7 +347,7 @@ console.log('⑧e B-0830 U3b (主开发 r6077) — AN AGENT ASKS THE OWNER TO DE
       '⑧e r6252 THE MUST: the card\'s box is THE masked field (an input of type password, no autocomplete, the three password managers told to ignore it) — no reply box, so never a draft; it reads the holders door for its key when drawn', R.shape);
     okF(R.presses.every((p) => p.empty) && R.presses.every((p) => p.asked === (p.noWindow ? 1 : 0)) && R.presses.map((p) => p.draws).join() === '0,1,0,0' && R.presses[2].threw && R.calls.every((c) => c.passphrase === 'typed words') && R.calls[0].sig === 'own:cid-asker-1' && R.calls[2].sig === 'group:g-ops' && R.lines.some((l) => /Ops crew/.test(l)),
       '⑧e r6252 THE MUST: four presses against a stand-in model (a wrong passphrase, a CHANGED list with its new list, a throw, stored) — after EACH the box is empty; the list is drawn ONCE, with the refusal\'s list, and the next press carries it; the verify is asked exactly when the page has no window', { presses: R.presses, sigs: R.calls.map((c) => c.sig) });
-    okF(R.cancelled.empty && R.cancelled.noCall && R.refuse.empty && R.refuse.sentValue === null, '⑧e r6252 (1): a verify the person closes sends nothing and the box is empty; a Refuse that FAILS (the connection lost) leaves no typed words on the page — the passphrase never rides a Refuse', { cancelled: R.cancelled, refuse: R.refuse });
+    okF(R.cancelled.empty && R.cancelled.noCall && R.refuse.empty && R.refuse.sentValue === null && R.refuse.emptyOnThrow, '⑧e r6252 (1): a verify the person closes sends nothing and the box is empty; a Refuse that FAILS (the connection lost) leaves no typed words on the page, nor one whose call THROWS (the box is emptied before the request goes out, r6282 (1)) — the passphrase never rides a Refuse', { cancelled: R.cancelled, refuse: R.refuse });
     okF(R.dialog.title === 'Decrypt a key in the vault' && R.dialog.dirty === true && R.dialog.emptied && R.dialog.focused, '⑧e r6252 (1): the card shown as a dialog has its own title, asks before a close over typed words, empties EVERY field on discard, and puts the first focus in its box', R.dialog);
     const EMPTY = "  h.pass.value = '';   // emptied after EVERY press — the typed passphrase never stays on the page\n";
     if (BSRC.split(EMPTY).length !== 2) throw new Error('the emptying line is not in vault-paste-box.js once');
@@ -362,7 +367,12 @@ console.log('⑧e B-0830 U3b (主开发 r6077) — AN AGENT ASKS THE OWNER TO DE
       fs.writeFileSync(path.join(fake, 'ssh-keygen'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
       const noTool = await files.decryptReady({ root: mem, pathDirs: [empty] }), withTool = await files.decryptReady({ root: mem, pathDirs: [fake] });
       const r1 = await files.decryptReady({ root: mem }), r2 = await files.decryptReady({ root: mem });
-      okF(noTool.code === 'decrypt_no_tool' && withTool.ok === true && !withTool.cached && (r1.ok ? r1.cached !== true && r2.cached === true : r2.cached !== true), '⑧e r6252 (7): the REAL readiness — a PATH with no ssh-keygen ⇒ decrypt_no_tool; one with it ⇒ ready; the service PATH\'s ready answer is kept for the hub\'s life (the second ask walks nothing — cached), a not-ready one is asked again', { noTool: noTool.code, withTool: withTool.ok, r1, r2 });
+      // r6282 (3): a kept answer still asks that the memory place stands — a runtime folder gone after a ready answer files no card
+      const sub = fs.mkdtempSync(path.join(mem, 'vs-vault-paste-ready-'));
+      const k1 = await files.decryptReady({ root: sub }), k2 = await files.decryptReady({ root: sub });
+      fs.rmSync(sub, { recursive: true, force: true });
+      const k3 = await files.decryptReady({ root: sub }), k4 = await files.decryptReady({ root: sub });
+      okF(noTool.code === 'decrypt_no_tool' && withTool.ok === true && !withTool.cached && (r1.ok ? r1.cached !== true && r2.cached === true : r2.cached !== true) && (k1.ok ? k2.cached === true && k3.code === 'decrypt_no_memory_place' && k4.code === 'decrypt_no_memory_place' && !k4.cached : true), '⑧e r6252 (7): the REAL readiness — a PATH with no ssh-keygen ⇒ decrypt_no_tool; one with it ⇒ ready; the service PATH\'s ready answer is kept for the hub\'s life (the second ask walks nothing — cached), a not-ready one is asked again; r6282 (3): a KEPT answer still asks that its memory place stands — gone, it answers decrypt_no_memory_place (and keeps nothing)', { noTool: noTool.code, withTool: withTool.ok, r1, r2, k3: k3.code, k4: k4.code });
     }
   }
   // ── THE REAL ROAD AND ITS LEAK REDS (the real ssh-keygen, a memory place where its helper may run — else a named skip)

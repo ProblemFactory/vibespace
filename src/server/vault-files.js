@@ -249,7 +249,7 @@ function create({ dataDir, opMs = OP_MS, log = console, randomId = () => crypto.
   // folders again; a not-ready one is asked again at the next ask (a tool installed meanwhile counts)
   const readyRoots = new Set();
   async function decryptReady({ root = process.env.XDG_RUNTIME_DIR || null, pathDirs = null } = {}) {   // pathDirs: a leg's own folders (else the service PATH)
-    if (!pathDirs && readyRoots.has(String(root))) return { ok: true, cached: true };
+    if (!pathDirs && readyRoots.has(String(root))) { const kept = await decryptPlace({ root }); if (kept.ok) return { ok: true, cached: true }; readyRoots.delete(String(root)); return kept; }   // r6282 (3): a kept answer still asks the one cheap fact — the memory place stands (its statfs); a hub that lost it files no card
     const pl = await decryptPlace({ root });
     if (!pl.ok) return pl;
     const dirs = (Array.isArray(pathDirs) ? pathDirs : String(AE.serviceEnv(process.env).PATH || '').split(path.delimiter)).filter((d) => d && path.isAbsolute(d));
