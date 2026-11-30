@@ -125,6 +125,10 @@ export const acks = (S0) => S0.frames.filter((f) => f.type === 'layout-sync-ack'
 // ── the real client classes over a fake app (test-layout-stopped-window's world), the socket wired to a hub or a fake server ──
 export const RealDM = (await import(pathToFileURL(path.join(LIB, 'desktop-manager.js')).href)).DesktopManager;
 export const RealLM = (await import(pathToFileURL(path.join(LIB, 'layout.js')).href)).LayoutManager;
+// B-cfe6 follow (r6396 (3)): this world loads layout.js without the owner pages, so it registers the PRODUCT's own window rows
+// (src/lib/window-layout-rows.js) on the same registry, as the page does — a viewer record restores through the file open again
+{ const WT = await import(pathToFileURL(path.join(LIB, 'window-types.js')).href), { LAYOUT_ROWS } = await import(pathToFileURL(path.join(LIB, 'window-layout-rows.js')).href);
+  for (const [type, row] of Object.entries(LAYOUT_ROWS)) if (!WT.getWindowType(type)) WT.registerWindowType({ type, label: type, ...row }); }   // once a registry (a world loaded twice)
 let minted = 0;
 export function world({ records, active = 'desk-x', DM = RealDM, LM = RealLM, H = null, refuseAll = null, extra = {}, attachMs = 500 } = {}) {
   const sent = [], handlers = [], closed = [], ops = [], stateFns = [], queued = [];

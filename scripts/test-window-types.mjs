@@ -524,6 +524,29 @@ console.log('the layout rows of a window kind (B-cfe6)');
   const v1 = LAYOUT_ROWS.viewer.restore(vApp, { type: 'viewer', filePath: '/d/e.txt', left: 7 }, () => { }), v2 = LAYOUT_ROWS['hex-viewer'].restore(vApp, { type: 'hex-viewer', filePath: '/d/f.bin', fileName: 'f.bin', left: 8 }, () => { });
   ok(v1 === true && v2 === true && vOpen.length === 2 && vOpen[0][1] === 'e.txt' && vOpen[0][2].restored === true && vOpen[0][2].hex === false && vOpen[1][2].hex === true && vOpen[1][2].restored === true,
     'the viewer and hex viewer rows reopen through openFile as the restore\'s own open (B-b35b: restored: true — a window built late yields a phone\'s window on show)', JSON.stringify(vOpen.map((x) => [x[0], x[1], x[2]])));
+  // r6396 (1): A LEG A KIND — each capture row against the release's own saved shape (the keys, their order, a missing name dropped)
+  const RELEASE_SHAPE = [
+    ['files', { _explorerPath: '/x/a', _explorerHost: 'h1' }, '{"explorerPath":"/x/a","explorerHost":"h1"}'], ['files', { _explorerPath: '/x/a' }, '{"explorerPath":"/x/a"}'], ['files', {}, 'null'],
+    ['editor', { _filePath: '/p/a.md', _fileName: 'a.md' }, '{"filePath":"/p/a.md","fileName":"a.md"}'], ['editor', { _filePath: '/p/a.md' }, '{"filePath":"/p/a.md"}'], ['editor', {}, 'null'],
+    ['viewer', { _filePath: '/p/b.txt', _fileName: 'b.txt' }, '{"filePath":"/p/b.txt","fileName":"b.txt"}'], ['viewer', { _filePath: '/p/b.txt' }, '{"filePath":"/p/b.txt"}'], ['viewer', {}, 'null'],
+    ['hex-viewer', { _filePath: '/p/c.bin', _fileName: 'c.bin' }, '{"filePath":"/p/c.bin","fileName":"c.bin"}'], ['hex-viewer', { _filePath: '/p/c.bin' }, '{"filePath":"/p/c.bin"}'], ['hex-viewer', {}, 'null'],
+    ['browser', { _browserUrl: 'https://x.test/' }, '{"browserUrl":"https://x.test/"}'], ['browser', {}, 'null'],
+  ];
+  const shapeOff = (rows, pre) => { for (const k of Object.keys(rows)) if (!wt.getWindowType(pre + k)) wt.registerWindowType({ type: pre + k, label: 'x', ...rows[k] });
+    return RELEASE_SHAPE.filter(([k, w, want]) => JSON.stringify(wt.windowTypeCapture({ type: pre + k, ...w })) !== want).map(([k, w]) => `${k} ${JSON.stringify(w)} ⇒ ${JSON.stringify(wt.windowTypeCapture({ type: pre + k, ...w }))}`); };
+  const offNow = shapeOff(LAYOUT_ROWS, 'cfe6-cap-');
+  ok(!offNow.length, 'each kind\'s capture row saves the release\'s own shape — the explorer, the editor, the viewer, the hex viewer, the web view: the keys, their order, a missing name dropped', offNow.join(' · '));
+  // RED: the same compare over a copy of the rows module with the web view's key renamed and the editor's name dropped
+  const RSRC = read('src/lib/window-layout-rows.js'), RED_EDITOR = "  editor: Object.freeze({\n    capture: (win) => (win._filePath ? { filePath: win._filePath, fileName: win._fileName } : null),";
+  const redSrc = RSRC.includes(RED_EDITOR) && RSRC.split('{ browserUrl: win._browserUrl }').length === 2 ? RSRC.replace('{ browserUrl: win._browserUrl }', '{ browserURL: win._browserUrl }').replace(RED_EDITOR, "  editor: Object.freeze({\n    capture: (win) => (win._filePath ? { filePath: win._filePath } : null),") : null;
+  const RED_ROWS = redSrc ? (await import('data:text/javascript;base64,' + Buffer.from(redSrc).toString('base64'))).LAYOUT_ROWS : null;
+  const offRed = RED_ROWS ? shapeOff(RED_ROWS, 'cfe6-red-') : null;
+  ok(!!offRed && offRed.some((x) => x.startsWith('browser ')) && offRed.some((x) => x.startsWith('editor {"_filePath":"/p/a.md","_fileName"')), 'RED CONTROL: a copy of the rows with the web view\'s key renamed (browserURL) and the editor\'s name dropped fails the same compare, by kind', offRed ? offRed.join(' · ') : 'the anchors are not in the rows module once');
+  // r6396 (2): NO SILENT LOSS — a capture row that throws saves the window without its fields and SAYS so, once a kind
+  wt.registerWindowType({ type: 'cfe6-throws', label: 'x', capture: () => { throw new Error('a row that throws'); } });
+  const warned = [], ow = console.warn; console.warn = (...a0) => warned.push(a0.join(' '));
+  let t1, t2; try { t1 = wt.windowTypeCapture({ type: 'cfe6-throws' }); t2 = wt.windowTypeCapture({ type: 'cfe6-throws' }); } finally { console.warn = ow; }
+  ok(t1 === null && t2 === null && warned.length === 1 && /the cfe6-throws window's capture row threw/.test(warned[0]) && /a row that throws/.test(warned[0]), 'a capture row that throws: the window is saved without its own fields, and ONE warning names the kind (never a silent loss)', JSON.stringify({ t1, t2, warned }));
   wt.registerWindowType({ type: 'cfe6-files', label: 'x', ...LAYOUT_ROWS.files });
   const c1 = wt.windowTypeCapture({ type: 'cfe6-files', _explorerPath: '/a' }), c2 = wt.windowTypeCapture({ type: 'cfe6-files', _explorerPath: '/a', _explorerHost: 'h1' }), c0 = wt.windowTypeCapture({ type: 'cfe6-files' });
   ok(JSON.stringify(c1) === '{"explorerPath":"/a"}' && JSON.stringify(c2) === '{"explorerPath":"/a","explorerHost":"h1"}' && c0 === null && !Object.prototype.hasOwnProperty.call(c1, 'explorerHost'),

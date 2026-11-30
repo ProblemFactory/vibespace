@@ -345,6 +345,9 @@ console.log('— ⑦ THE HELD CHAIN ACT (stage-blank verify r5: a record that pr
   const { WindowManager } = await import(path.join(REPO, 'src/lib/window.js'));
   const { installTabGroupMixin } = await import(path.join(REPO, 'src/lib/tab-group.js'));
   const { LayoutManager } = await import(path.join(REPO, 'src/lib/layout.js'));
+  // B-cfe6 follow (r6396 (3)): the product's own window rows on the same registry, as the page registers them
+  { const WT = await import(path.join(REPO, 'src/lib/window-types.js')), { LAYOUT_ROWS } = await import(path.join(REPO, 'src/lib/window-layout-rows.js'));
+    for (const [type, row] of Object.entries(LAYOUT_ROWS)) if (!WT.getWindowType(type)) WT.registerWindowType({ type, label: type, ...row }); }   // once a registry (a world loaded twice)
   const tick = (ms = 0) => new Promise((r) => setTimeout(r, ms));
   const cls = () => { const s = new Set(); return { contains: (n) => s.has(n), add: (...n) => n.forEach((x) => s.add(x)), remove: (...n) => n.forEach((x) => s.delete(x)), toggle: (n, on) => { if (on === undefined ? !s.has(n) : on) s.add(n); else s.delete(n); } }; };
   const fakeEl = () => { const kids = new Set(); return { style: { zIndex: '', display: '', left: '', top: '', width: '', height: '', visibility: '', pointerEvents: '', contentVisibility: '' }, box: null, classList: cls(), getAttribute: () => null, setAttribute() { }, removeAttribute() { }, appendChild: (c) => kids.add(c), removeChild: (c) => kids.delete(c), contains: (c) => kids.has(c), remove() { }, querySelector: () => null, querySelectorAll: () => [] }; };
@@ -487,6 +490,9 @@ console.log('— ⑦ THE HELD CHAIN ACT (stage-blank verify r5: a record that pr
 console.log('— ⑧ A SAVE WAITS FOR THE DROP (stage-blank verify r5: a tab torn off and held past the debounce went out on its old host\'s box)');
 {
   const { LayoutManager } = await import(path.join(REPO, 'src/lib/layout.js'));
+  // B-cfe6 follow (r6396 (3)): the product's own window rows on the same registry, as the page registers them
+  { const WT = await import(path.join(REPO, 'src/lib/window-types.js')), { LAYOUT_ROWS } = await import(path.join(REPO, 'src/lib/window-layout-rows.js'));
+    for (const [type, row] of Object.entries(LAYOUT_ROWS)) if (!WT.getWindowType(type)) WT.registerWindowType({ type, label: type, ...row }); }   // once a registry (a world loaded twice)
   const tick = (ms = 0) => new Promise((r) => setTimeout(r, ms));
   const mkLm = (LM) => {
     const sent = [];

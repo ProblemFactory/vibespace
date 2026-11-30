@@ -405,7 +405,7 @@ const { LayoutManager: RealLM } = await import('../src/lib/layout.js');
 // B-cfe6: the five core kinds' layout rows are their registrations' (app.js, file-viewer.js, browser-window.js); this world loads layout.js
 // without those pages, so it registers the PRODUCT's own rows (src/lib/window-layout-rows.js) on the same registry, as the page does
 { const WT = await import('../src/lib/window-types.js'), { LAYOUT_ROWS } = await import('../src/lib/window-layout-rows.js');
-  for (const [type, row] of Object.entries(LAYOUT_ROWS)) WT.registerWindowType({ type, label: type, ...row }); }
+  for (const [type, row] of Object.entries(LAYOUT_ROWS)) if (!WT.getWindowType(type)) WT.registerWindowType({ type, label: type, ...row }); }   // once a registry (a world loaded twice)
 
 /** Two desktops, the page booted on `active` with its windows BUILT (as the boot restore builds them); the other
  *  desktop's record lives only in the held cache (lazy — never opened). */
