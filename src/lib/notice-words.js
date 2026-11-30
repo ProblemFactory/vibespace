@@ -32,3 +32,31 @@ export function noticeWords(msg, t) {
   const then = [].concat(m.i18n.then || []).filter((x) => x && typeof x.key === 'string' && x.key);
   return [t(m.i18n.key, said(m.i18n.params)), ...then.map((x) => t(x.key, said(x.params)))].join(' ');
 }
+
+/** THE COMMAND SANDBOX CARD in the reader's language (lane lg-providers, 主开发 r5751 / r6248 / r6378 / r6384): the card an
+ *  Antigravity conversation shows when a command dies in the CLI's own sandbox, worded from the wrapper's structured record
+ *  (`sandbox`: the CLI's failing words, the machine check's fact) — the SAME sentences, in English, as data/bin/agy-wrapper.js
+ *  writes into the record's text (a suite holds the two equal). Only what is known, each with where it comes from: the CLI's
+ *  Settings page's own sentence; the coordinator's measured runs on a machine of the report's kind (CLI 1.5.20, docs/kb-features.md):
+ *  the default mode failed the first command and the agent's own second ask ran; «Never ask» ran it at once, with its plain cost;
+ *  another harness; and, for whoever runs the machine, the check's answer. Never a mode offered as a cure, never a default.
+ *  → one line. PURE: `t` is the page's own. */
+export function sandboxCardWords(sandbox, t) {
+  const s = sandbox || {}, f = s.fact && typeof s.fact === 'object' ? s.fact : null, why = String((f && f.why) || '').slice(0, 300);
+  const check = !f || !f.state ? t('The machine check has no answer yet.')
+    : f.state === 'refused' ? t('The machine check: a user namespace is granted here, but a nested process namespace cannot mount its own /proc ({why}).', { why })
+      : f.state === 'userns-closed' ? t('The machine check\'s first step was refused: {why}; its nested /proc step was not tried.', { why })
+        : f.state === 'ok' ? t('The machine check: a nested process namespace mounts its own /proc here, so this failure is not the one it checks.')
+          : f.state === 'n/a' ? t('The machine check does not apply here ({why}).', { why })
+            : f.state === 'no-check' ? t('No machine check is possible on this machine: {why}.', { why })
+              : t('The machine check could not tell ({why}).', { why });
+  return [
+    t('Antigravity could not run that command: its command sandbox failed on this machine («{words}»).', { words: String(s.words || '').slice(0, 200) }),
+    t('What is known: the CLI\'s Settings page says its automatic mode «runs terminal commands inside the terminal sandbox by default», and does not say what its other modes do.'),
+    t('In a measured run on a machine like this one, the CLI\'s default mode failed the first command, and the agent\'s own second ask ran.'),
+    t('In a measured run on such a machine, the mode «Never ask» ran the command at once — every tool is then approved without asking, with this account\'s rights.'),
+    t('Another harness can do the command work here.'),
+    t('For whoever runs this machine:'),
+    check,
+  ].join(' ');
+}

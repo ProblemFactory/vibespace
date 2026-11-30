@@ -196,20 +196,24 @@ function recordConversationMode() {
 function noteModes() { meta.agentMode = state.mode; meta.modes = modesOf(); scheduleMeta(); recordConversationMode(); }
 
 // THE SANDBOX CARD (lane lg-providers, 主开发 r5749 unit two / r5751 / r6246 / r6248): a command the CLI's OWN sandbox failed — its
-// own words (the harness's declared `sandbox.failWords`, AGY_WEBUI_SANDBOX_WORDS) in a FAILED command's error or output, or on
+// own words (the harness's declared `sandbox.failWords`, AGY_WEBUI_SANDBOX_WORDS) in a step's error, or in the head of an output
+// that says «Command failed to run:» (the REAL shape, measured on CLI 1.5.20: a DONE step with no error object — 主开发 r6378), or on
 // stderr — becomes ONE card a conversation (a mark beside the conversation's mode record, temp + rename and synced through the
-// wrappers' one door, so a resume does not say it again), never a silent tool death. A command that SUCCEEDED and merely printed the words is no
-// failure. The card says ONLY what is known, each with where it comes from (r6248): the CLI's Settings page's own sentence on its
+// wrappers' one door, so a resume does not say it again), never a silent tool death. Words after «Command output:» are the print of
+// a command that RAN: never a card. The card says ONLY what is known, each with where it comes from (r6248): the CLI's Settings page's own sentence on its
 // automatic mode (docs/kb-features.md quotes it, with the page's title and the day it was read) and that the page does not say what
-// the other modes do; what the person's report saw on such a machine (Bypass permissions, picked by the person); another harness;
+// the other modes do; the coordinator's measured runs on such a machine (r6378 / r6384: the default mode failed the first command and
+// the agent's own second ask ran; «Never ask» ran it at once, its plain cost said beside it); another harness;
 // and, for whoever runs the machine, the machine check's answer (AGY_WEBUI_SANDBOX_FACT: the hub's src/machine-probes.js
 // nestedProcFact for the machine this runs on — none yet ⇒ «no answer yet»; a refused FIRST step, «userns-closed», is said as the
 // step refused, never as the machine's fault nor the CLI's own).
 const SANDBOX_WORDS = String(process.env.AGY_WEBUI_SANDBOX_WORDS || '').trim();
 let sandboxSaid = false;
+// THE SAME SENTENCES as src/lib/notice-words.js sandboxCardWords (the page words the card in its reader's language from the record's
+// `sandbox`; this English text is the record's own, and a suite holds the two equal) — 主开发 r6384: the measured recipe named
 function sandboxCheckWords(fact) {
   if (!fact || typeof fact !== 'object' || !fact.state) return 'The machine check has no answer yet.';
-  const why = clip(String(fact.why || ''), 200);
+  const why = String(fact.why || '').slice(0, 300);
   if (fact.state === 'refused') return `The machine check: a user namespace is granted here, but a nested process namespace cannot mount its own /proc (${why}).`;
   if (fact.state === 'userns-closed') return `The machine check's first step was refused: ${why}; its nested /proc step was not tried.`;
   if (fact.state === 'ok') return 'The machine check: a nested process namespace mounts its own /proc here, so this failure is not the one it checks.';
@@ -218,7 +222,13 @@ function sandboxCheckWords(fact) {
   return `The machine check could not tell (${why}).`;
 }
 function sandboxCardWords(fact) {
-  return `Antigravity could not run that command: its command sandbox failed on this machine («${SANDBOX_WORDS}»). What is known: the CLI's Settings page says its automatic mode «runs terminal commands inside the terminal sandbox by default», and does not say what its other modes do. On a machine like this one, a person who picked Bypass permissions saw commands run — every command then runs unreviewed, with this account's rights. Another harness can do the command work here. For whoever runs this machine: ${sandboxCheckWords(fact)}`;
+  return [`Antigravity could not run that command: its command sandbox failed on this machine («${SANDBOX_WORDS.slice(0, 200)}»).`,
+    'What is known: the CLI\'s Settings page says its automatic mode «runs terminal commands inside the terminal sandbox by default», and does not say what its other modes do.',
+    'In a measured run on a machine like this one, the CLI\'s default mode failed the first command, and the agent\'s own second ask ran.',
+    'In a measured run on such a machine, the mode «Never ask» ran the command at once — every tool is then approved without asking, with this account\'s rights.',
+    'Another harness can do the command work here.',
+    'For whoever runs this machine:',
+    sandboxCheckWords(fact)].join(' ');
 }
 function sandboxFailed(text) {
   if (!SANDBOX_WORDS || sandboxSaid || !String(text || '').toLowerCase().includes(SANDBOX_WORDS.toLowerCase())) return false;
@@ -232,6 +242,31 @@ function sandboxFailed(text) {
   }
   const fact = safeJsonParse(process.env.AGY_WEBUI_SANDBOX_FACT || '', null);
   notice('error', sandboxCardWords(fact), 'sandbox-refused', { sandbox: { words: SANDBOX_WORDS, fact: fact && typeof fact === 'object' ? { state: String(fact.state || ''), why: String(fact.why || '') } : null } });
+  return true;
+}
+/** r6378 (b): a command tool's output up to «Command output:» (the CLI's own head: its times and whether the command ran). */
+function commandHead(raw) { const s = String(raw || ''), m = /(^|\n)Command output:/.exec(s); return m ? s.slice(0, m.index) : s; }
+// r6378 (d): THE CLI's OWN SENTENCE when the mode a person asked is not available (measured, CLI 1.5.20, on stderr before its init:
+// «warning: --mode auto is not available for this account; continuing in the default mode.») — said to the person ONCE a conversation,
+// quoted, and nothing else changes: no mode is rewritten, no default touched. A mark beside the conversation's mode record, synced.
+const MODE_UNAVAILABLE_RE = /^warning: --mode (\S+) is not available for this account; continuing in the default mode\.$/;
+let modeWarnSaid = false, modeWarnMarkOwed = false;
+const modeWarnMark = (id) => { const f = convModeFile(id); return f ? f.replace(/\.json$/, '.mode-unavailable.json') : null; };
+function keepModeWarnMark(id) {
+  const mark = modeWarnMark(id);
+  if (!mark) return;
+  const tmp = `${mark}.${process.pid}.tmp`;
+  try { fs.mkdirSync(CONV_MODES_DIR, { recursive: true, mode: 0o700 }); renameSynced(tmp, mark, JSON.stringify({ at: Date.now() }), { mode: 0o600, where: "the mode warning's mark", say: log }); }
+  catch (e) { try { fs.unlinkSync(tmp); } catch { } log(`the mode warning's mark was not kept: ${e.message}`); }
+}
+function modeUnavailable(line) {
+  const m = MODE_UNAVAILABLE_RE.exec(String(line || '').trim());
+  if (!m || modeWarnSaid) return false;
+  modeWarnSaid = true;
+  const id = meta.sessionId || resumeId || '', mark = id ? modeWarnMark(id) : null;
+  if (mark) { try { if (fs.existsSync(mark)) return true; } catch { } keepModeWarnMark(id); }
+  else modeWarnMarkOwed = true;   // a NEW conversation: its id comes with the CLI's init, after this line
+  notice('info', `Antigravity says: «${m[0]}»`, 'mode-unavailable', { mode: m[1] });
   return true;
 }
 
@@ -517,6 +552,7 @@ function adoptConversation(id, how) {
   if (!id || typeof id !== 'string') return;
   if (meta.sessionId === id && sessionRecorded) return;
   meta.sessionId = id; sessionRecorded = true; scheduleMeta();
+  if (modeWarnMarkOwed) { modeWarnMarkOwed = false; keepModeWarnMark(id); }   // r6378 (d): the warning said before the id was known
   recordConversationMode();   // a NEW conversation's mode (or a resumed one's) is its own from here — the Resume reads it
   record('session', { sessionId: id, cwd: baseCwd, how, sessionName: sessionName || null, agentInfo: meta.acp.agentInfo, capabilities: meta.acp.capabilities, protocolVersion: null, authMethods: [], ...configSnapshot() });
 }
@@ -573,13 +609,17 @@ function handleEvent(line, from = null) {
       }
       if (name === 'invoke_subagent') noteSpawn(key, s.step_index, ti);   // THE CARD (above): the row looks for its sub
       else if (name === 'send_message' && ti.parameters && typeof ti.parameters === 'object') noteSendTo(ti.parameters.Recipient);
-      if (s.state === 'DONE') {
+      if (s.state === 'DONE' || s.state === 'ERROR') {   // r6378 (c): a step the CLI ends in state ERROR (a permission refused, measured) closes as FAILED — never «in progress» for good
         const err = ti.error && (ti.error.message || ti.error.type) ? `${ti.error.type ? ti.error.type + ': ' : ''}${ti.error.message || ''}` : '';
         const raw = typeof ti.output === 'string' ? ti.output : (ti.output != null ? JSON.stringify(ti.output) : '');
+        // r6378 (b): the command tool's OWN head line says whether its command ran (measured, CLI 1.5.20): «Command failed to run: …» —
+        // it never ran — against «Command exited with code N.», after which «Command output:» holds the command's own print
+        const head = commandHead(raw), failedToRun = /^Command failed to run:/m.test(head);
+        const failed = !!err || failedToRun || s.state === 'ERROR';
         const out = err || raw;
-        if (err) sandboxFailed(`${err}\n${raw}`);   // r5751 / r6246 (D): a FAILED command whose error OR output holds the CLI's sandbox words ⇒ the card, once a conversation (a command that succeeded and printed them is no failure)
-        if (lastTurn && lastTurn.tools.has(key)) lastTurn.tools.set(key, !err);
-        record('update', { sessionId: sid, update: { sessionUpdate: 'tool_call_update', toolCallId: key, status: err ? 'failed' : 'completed', ...(out ? { content: [{ type: 'content', content: { type: 'text', text: clip(out, 20000) } }] } : {}) } });
+        if (err || failedToRun) sandboxFailed([err, failedToRun ? head : ''].filter(Boolean).join('\n'));   // r5751 / r6378: the CLI's sandbox words in a step's error OR in the head of an output that says «Command failed to run:» ⇒ the card, once a conversation — never words after «Command output:» of a command that ran
+        if (lastTurn && lastTurn.tools.has(key)) lastTurn.tools.set(key, !failed);
+        record('update', { sessionId: sid, update: { sessionUpdate: 'tool_call_update', toolCallId: key, status: failed ? 'failed' : 'completed', ...(out ? { content: [{ type: 'content', content: { type: 'text', text: clip(out, 20000) } }] } : {}) } });
       }
     } else if (Array.isArray(s.subagent_info?.subagents) || Array.isArray(s.subagent_info)) {
       const started = asArray(s.subagent_info?.subagents || s.subagent_info);
@@ -682,6 +722,7 @@ function handleStderr(line, from = null, { ending: endingIn = false } = {}) {
   log(`[stderr] ${clip(line, 2000)}`);
   if (stoppedChild(from)) { lateError(line, from); return; }   // bug 5: a process asked to stop says nothing to the chat (logged above) — B-bba6: but a late error of one replaced after its turn, once
   sandboxFailed(line);   // r5751: the same words said on stderr
+  modeUnavailable(line);   // r6378 (d): the CLI's own «--mode X is not available» sentence, once a conversation
   if (AUTH_URL_RE.test(line)) authUrl = line.trim();
   if (AUTH_URL_RE.test(line) || AUTH_HEAD_RE.test(line)) {
     if (authFailed) return;

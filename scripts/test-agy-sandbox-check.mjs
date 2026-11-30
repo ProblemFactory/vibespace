@@ -349,15 +349,17 @@ console.log('⑦ the card: the CLI\'s own words on a FAILED command, once a conv
   await w1.until(() => toolDone(w1, 'failed') >= 2);
   await sleep(200);
   const c = cards(w1);
-  ok(saw && c.length === 1 && c[0].level === 'error', 'a command the CLI\'s OWN sandbox failed ⇒ ONE card (two failed commands, one card a conversation)', JSON.stringify({ n: c.length, kinds: w1.records.map((r) => r.kind).slice(-12) }));
+  const failedUpdates = w1.all('update', (r) => r.update?.sessionUpdate === 'tool_call_update' && r.update?.status === 'failed');
+  ok(saw && c.length === 1 && c[0].level === 'error' && failedUpdates.length >= 2 && /Command failed to run: connecting to sandbox server/.test(JSON.stringify(failedUpdates[0])),
+    'THE REAL SCENE (r6378 (b): the MEASURED line of CLI 1.5.20 — a step DONE with NO error object, its output\'s head «Command failed to run: connecting to sandbox server: …») ⇒ ONE card (two such commands, one card a conversation), and each tool card closes FAILED (the command never ran)', JSON.stringify({ n: c.length, failed: failedUpdates.length, kinds: w1.records.map((r) => r.kind).slice(-12) }));
   const t0 = (c[0] && c[0].text) || '';
   ok(/^Antigravity could not run that command: its command sandbox failed on this machine \(«connecting to sandbox server»\)\./.test(t0)
-    && t0.includes('What is known: the CLI\'s Settings page says its automatic mode «runs terminal commands inside the terminal sandbox by default», and does not say what its other modes do.')
-    && t0.includes('On a machine like this one, a person who picked Bypass permissions saw commands run — every command then runs unreviewed, with this account\'s rights.')
+    && t0.includes('What is known: the CLI\'s Settings page says its automatic mode «runs terminal commands inside the terminal sandbox by default», and does not say what its other modes do. In a measured run on a machine like this one, the CLI\'s default mode failed the first command, and the agent\'s own second ask ran.')
+    && t0.includes('In a measured run on such a machine, the mode «Never ask» ran the command at once — every tool is then approved without asking, with this account\'s rights.')
     && t0.includes('Another harness can do the command work here.')
     && t0.endsWith('For whoever runs this machine: The machine check: a user namespace is granted here, but a nested process namespace cannot mount its own /proc (mount: /proc: permission denied.).')
     && !/Accept edits|Plan —|enableTerminalSandbox|Sandbox Mode/.test(t0) && c[0].sandbox && c[0].sandbox.fact && c[0].sandbox.fact.state === 'refused',
-    '…the card says ONLY what is known, each with where it comes from (r6248): the page\'s own sentence, what the person\'s report saw (Bypass, picked by the person, with what it gives up), another harness, the check\'s answer — never a mode offered as a cure, never a setting the page does not explain', t0);
+    '…the card says ONLY what is known, each with where it comes from (r6248 / r6384): the page\'s own sentence; the measured runs — the default mode failed the first command and the agent\'s own second ask ran; «Never ask» ran it at once, its plain cost in the same sentence; another harness; the check\'s answer — never a mode switched or offered as a default, never a setting the page does not explain', t0);
   const conv = (w1.records.find((r) => r.type === 'acp' && r.kind === 'session_created') || w1.records.find((r) => r.sessionId) || {}).sessionId || null;
   await w1.stop();
   const MODES = path.join(D1, 'agy-conversation-modes'), marks = (() => { try { return fs.readdirSync(MODES); } catch { return []; } })();
@@ -386,24 +388,85 @@ console.log('⑦ the card: the CLI\'s own words on a FAILED command, once a conv
     && sUs.endsWith('The machine check\'s first step was refused: the user namespace is not open here (unshare: write failed /proc/self/uid_map: Operation not permitted); its nested /proc step was not tried.') && !/CLI's own|cannot hold|cannot mount|agrees/.test(sUs)
     && sNone.endsWith('The machine check has no answer yet.') && sNo.endsWith('No machine check is possible on this machine: no device agent is linked to this machine, so its check cannot be asked.') && sUnk.endsWith('The machine check could not tell (unshare (util-linux) is not on this machine: the check could not run).'),
     '…the check\'s answer for each state: ok · the FIRST step refused (which step, the machine\'s words — no fault named, r6244) · no answer yet (a create hands none: r6246 (B)) · no check possible (r6325 (2b)) · could not tell', JSON.stringify({ sOk, sUs, sNone, sUnk }).slice(0, 900));
+  // r6384: THE CARD IN THE READER's LANGUAGE — the page words it from the record's structure (src/lib/notice-words.js sandboxCardWords);
+  // the wrapper's English text is the SAME sentence by sentence (held here for every state), and each sentence has its zh and ja rows
+  const NW = await import(pathToFileURL(path.join(REPO, 'src/lib/notice-words.js')).href);
+  const idT = (k, p) => String(k).replace(/\{(\w+)\}/g, (m, n) => (p && n in p ? String(p[n]) : m));
+  const W0 = 'connecting to sandbox server';
+  const pairs = [[t0, { state: 'refused', why: 'mount: /proc: permission denied.' }], [sOk, { state: 'ok', why: 'a user namespace was granted and a nested process namespace mounted its own /proc' }],
+    [sUs, { state: 'userns-closed', why: 'the user namespace is not open here (unshare: write failed /proc/self/uid_map: Operation not permitted)' }], [sNone, null],
+    [sUnk, { state: 'unknown', why: 'unshare (util-linux) is not on this machine: the check could not run' }], [sNo, { state: 'no-check', why: 'no device agent is linked to this machine, so its check cannot be asked' }]];
+  const differ = pairs.filter(([txt, fact]) => NW.sandboxCardWords({ words: W0, fact }, idT) !== txt);
+  ok(differ.length === 0, 'THE PAGE\'s WORDS ARE THE WRAPPER\'s: for every state the card read in English through the page\'s own wording equals the record\'s text', JSON.stringify(differ.map(([txt, f]) => ({ state: f && f.state, page: NW.sandboxCardWords({ words: W0, fact: f }, idT).slice(-160), wrapper: String(txt).slice(-160) }))));
+  const keys = new Set();
+  for (const f of [{ state: 'refused' }, { state: 'userns-closed' }, { state: 'ok' }, { state: 'n/a' }, { state: 'no-check' }, { state: 'unknown' }, null]) NW.sandboxCardWords({ words: W0, fact: f }, (k, p) => { keys.add(k); return idT(k, p); });
+  const ZH = read('src/lib/i18n-zh.js'), JA = read('src/lib/i18n-ja.js');
+  const missing = [...keys].filter((k) => !ZH.includes(JSON.stringify(k) + ':') || !JA.includes(JSON.stringify(k) + ':'));
+  ok(keys.size === 13 && missing.length === 0 && read('src/lib/chat-renderers.js').includes("if (msg.noticeKind === 'sandbox-refused' && msg.content?.[0]?.sandbox) {") && read('src/lib/chat-renderers.js').includes('escHtml(sandboxCardWords(msg.content[0].sandbox, t))')
+    && read('src/acp-message-manager.js').includes('...(sandbox ? { sandbox } : {})'),
+    `…in THREE languages: its ${keys.size} sentences each have their zh and ja rows; the chat draws the card through that wording (escaped) from the structure the message manager carries`, JSON.stringify(missing));
+  // r6384: THE MEASURED Turn 3 — every tool approved at the start («Never ask»): the first command RAN — no failure, no card
+  const never = await once({ tag: 'never-ask', env: { ...SBX, AGY_WEBUI_MODE: 'bypassPermissions' }, text: 'run sandboxfail', wantCard: false });
+  ok(never.cards.length === 0 && never.completed === 1 && never.failed === 0, '«Never ask» (the stand-in speaks the measured Turn 3: «Command exited with code 0.» at once) ⇒ the command ran, NO card', JSON.stringify(never));
   const noWords = await once({ tag: 'card-nowords', env: {}, text: 'run sandboxfail', wantCard: false });
   ok(noWords.cards.length === 0 && noWords.failed >= 1, '…a harness that declares no sandbox words gets no card (the words are the harness\'s declaration, handed by the hub)');
-  // r6246 (D): THE MATCH — a FAILED command's error OR output, or stderr; never a command that succeeded
-  const [outFail, readOk, errLine] = await Promise.all([once({ tag: 'card-out', text: 'run sandboxout' }), once({ tag: 'card-read', text: 'run sandboxread', wantCard: false }), once({ tag: 'card-stderr', text: 'run sandboxstderr' })]);
-  ok(outFail.cards.length === 1 && outFail.failed === 1, '(D) a FAILED command whose OUTPUT holds the words (its error plain) ⇒ the card', JSON.stringify(outFail));
-  ok(readOk.cards.length === 0 && readOk.completed === 1, '(D) a command that SUCCEEDED and merely printed the words ⇒ no card (no failure)', JSON.stringify(readOk));
+  // r6246 (D) / r6378 (b): THE MATCH — the words in a step's error, or in the head of an output that says «Command failed to run:», or on
+  // stderr; never the print of a command that RAN («Command exited with code N.», then «Command output:» — the measured shape)
+  const [errObj, readOk, errLine] = await Promise.all([once({ tag: 'card-err', text: 'run sandboxerr' }), once({ tag: 'card-read', text: 'run sandboxread', wantCard: false }), once({ tag: 'card-stderr', text: 'run sandboxstderr' })]);
+  ok(errObj.cards.length === 1 && errObj.failed === 1, '(D) the words in a step\'s ERROR object ⇒ the card', JSON.stringify(errObj));
+  ok(readOk.cards.length === 0 && readOk.completed === 1 && readOk.failed === 0, '(D) a command that RAN («Command exited with code 0.») whose own print, after «Command output:», holds even «Command failed to run: connecting to sandbox server» ⇒ no card, the tool completed', JSON.stringify(readOk));
   ok(errLine.cards.length === 1, '(D) the words on stderr alone ⇒ the card (the stderr road, a leg of its own)', JSON.stringify(errLine));
+  // r6378 (c): THE STEP's STATE «ERROR» (the MEASURED permission refusal): its tool card closes FAILED with the CLI's words — the
+  // release's wrapper closed only a DONE step, and left this one «in progress» for good
+  const perm = await once({ tag: 'perm', env: {}, text: 'run permdeny', wantCard: false });
+  ok(perm.failed === 1 && perm.completed === 0 && perm.cards.length === 0, '(c) a tool step the CLI ends in state ERROR (a permission refused) ⇒ its card closes FAILED, never left in progress; no sandbox card (the words are not the sandbox\'s)', JSON.stringify(perm));
   // THE REDS, each road its own: wrapper COPIES at <root>/data/bin beside <root>/src → the repo's src (as test-agy-harness-wrappers does)
   fs.mkdirSync(path.join(ROOT, 'data', 'bin'), { recursive: true });
   try { fs.symlinkSync(path.join(REPO, 'src'), path.join(ROOT, 'src')); } catch { }
   const copy = (name, from, to) => { const f = path.join(ROOT, 'data', 'bin', `agy-wrapper-${name}.js`); fs.writeFileSync(f, anchored(WSRC, from, to, `data/bin/agy-wrapper.js (${name})`)); return f; };
-  const noTool = copy('no-tool', '        if (err) sandboxFailed(', '        if (false) sandboxFailed(');
+  const CALL = '        if (err || failedToRun) sandboxFailed(';
+  const noTool = copy('no-tool', CALL, '        if (false) sandboxFailed(');
+  const tipReader = copy('tip-reader', CALL, '        if (err) sandboxFailed(err); if (false) sandboxFailed(');
   const noStderr = copy('no-stderr', '  sandboxFailed(line);   // r5751: the same words said on stderr\n', '');
-  const anyOut = copy('any-output', '        if (err) sandboxFailed(', '        if (true) sandboxFailed(');
-  const [r1, r2, r3] = await Promise.all([once({ tag: 'red-tool', text: 'run sandboxfail', wrapper: noTool, wantCard: false }), once({ tag: 'red-stderr', text: 'run sandboxstderr', wrapper: noStderr, wantCard: false }), once({ tag: 'red-any', text: 'run sandboxread', wrapper: anyOut })]);
+  const anyOut = copy('any-output', CALL, '        sandboxFailed(raw); if (false) sandboxFailed(');
+  const doneOnly = copy('done-only', "      if (s.state === 'DONE' || s.state === 'ERROR') {", "      if (s.state === 'DONE') {");
+  const [r1, r1t, r2, r3, r4] = await Promise.all([once({ tag: 'red-tool', text: 'run sandboxerr', wrapper: noTool, wantCard: false }), once({ tag: 'red-tip', text: 'run sandboxfail', wrapper: tipReader, wantCard: false }),
+    once({ tag: 'red-stderr', text: 'run sandboxstderr', wrapper: noStderr, wantCard: false }), once({ tag: 'red-any', text: 'run sandboxread', wrapper: anyOut }), once({ tag: 'red-done', env: {}, text: 'run permdeny', wrapper: doneOnly, wantCard: false })]);
   ok(r1.cards.length === 0 && r1.failed >= 1, 'RED CONTROL (the tool road cut — the release\'s wrapper): the failed command reaches the chat as a failed tool and NOTHING says why — the card leg is RED there', JSON.stringify(r1));
+  ok(r1t.cards.length === 0, 'RED CONTROL tip-reader (r6378: the tip read only a step\'s error object): the REAL line — DONE, no error, «Command failed to run: …» — gives NO card — the real-scene leg is RED there', JSON.stringify(r1t));
   ok(r2.cards.length === 0, 'RED CONTROL (the stderr road cut, the tool road kept): the words on stderr say nothing — the stderr leg is RED there', JSON.stringify(r2));
-  ok(r3.cards.length === 1, 'RED CONTROL (a match on any output): a command that succeeded shows the card — the «no card» leg is RED there', JSON.stringify(r3));
+  ok(r3.cards.length === 1, 'RED CONTROL (a match on any output): a command that RAN shows the card — the «no card» leg is RED there', JSON.stringify(r3));
+  ok(r4.failed === 0 && r4.completed === 0, 'RED CONTROL done-only (the release: only a DONE step closes): the ERROR step is never closed — its card stays «in progress» — the (c) leg is RED there', JSON.stringify(r4));
+  // r6378 (d): THE CLI's OWN «--mode auto is not available for this account; continuing in the default mode.» (MEASURED, on stderr
+  // before its init) is said to the person ONCE a conversation, quoted — nothing else changes; a resume of that conversation says nothing
+  const AUTO = { AGY_WEBUI_MODE: 'auto', AGY_STUB_AUTO_UNAVAILABLE: '1' };
+  const modeNotes = (h) => h.all('notice', (r) => r.noticeKind === 'mode-unavailable');
+  const DM = fs.mkdtempSync(path.join(ROOT, 'mode-auto-'));
+  const wm = start({ dir: DM, env: AUTO });
+  wm.send('hello there');
+  await wm.until(() => turns(wm) >= 1);
+  wm.send('hello again');
+  await wm.until(() => turns(wm) >= 2);
+  await sleep(150);
+  const mn = modeNotes(wm), mconv = (wm.records.find((r) => r.type === 'acp' && r.kind === 'session_created') || wm.records.find((r) => r.sessionId) || {}).sessionId || null;
+  const stubArgs = (() => { try { return fs.readFileSync(path.join(DM, 'stub.log'), 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)).filter((x) => Array.isArray(x.argv) && x.argv.includes('--input-format')).map((x) => x.argv); } catch { return []; } })();
+  ok(mn.length === 1 && mn[0].text === 'Antigravity says: «warning: --mode auto is not available for this account; continuing in the default mode.»' && stubArgs.length >= 1 && stubArgs.every((a) => a[a.indexOf('--mode') + 1] === 'auto'),
+    '(d) the CLI\'s own sentence, QUOTED, once a conversation (two turns, one notice) — and the mode the person picked is still what the CLI is handed (nothing rewritten)', JSON.stringify({ notes: mn.map((n) => n.text), stubArgs }));
+  await wm.stop();
+  const wm2 = start({ dir: DM, env: { ...AUTO, ...(mconv ? { AGY_WEBUI_RESUME_ID: mconv } : {}) } });
+  wm2.send('after the resume');
+  await wm2.until(() => turns(wm2) >= 1);
+  await sleep(150);
+  ok(!!mconv && modeNotes(wm2).length === 0, '…a RESUME of that conversation says nothing new (the mark beside its mode record)', JSON.stringify({ mconv, n: modeNotes(wm2).length }));
+  await wm2.stop();
+  const noWarn = copy('no-mode-warning', '  modeUnavailable(line);   // r6378 (d): the CLI\'s own «--mode X is not available» sentence, once a conversation\n', '');
+  const DM3 = fs.mkdtempSync(path.join(ROOT, 'mode-auto-red-'));
+  const wm3 = start({ dir: DM3, env: AUTO, wrapper: noWarn });
+  wm3.send('hello there');
+  await wm3.until(() => turns(wm3) >= 1);
+  await sleep(150);
+  ok(modeNotes(wm3).length === 0, 'RED CONTROL (the release\'s wrapper): the CLI\'s sentence reaches no one — the (d) leg is RED there');
+  await wm3.stop();
   ok(!WSRC.includes('sandboxModeNote') && !WSRC.includes('AGY_WEBUI_SANDBOX_MODE_SET') && !read('src/adapters/agy.js').includes('AGY_WEBUI_SANDBOX_MODE_SET'), 'PIECE 3 LEFT THIS UNIT (r6248): no default mode, no note saying one — nothing of it in the wrapper or the adapter');
 }
 

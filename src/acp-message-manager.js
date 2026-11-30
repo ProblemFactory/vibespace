@@ -144,6 +144,14 @@ function flattenSelect(opt) {
 /** A USAGE WALL's room sentence (lane agy-wall-signal: src/server/stream-wall.js read it from the account's reading),
  *  carried by whichever record carried the wall first — the facts only (a name, a whole percent); the client says the
  *  sentence in the UI's language. Anything malformed ⇒ null. */
+/** lane lg-providers (主开发 r6384): an agy wrapper's sandbox card (noticeKind 'sandbox-refused') carries its structure — the CLI's
+ *  failing words and the machine check's fact — so the page words the card in its own language (src/lib/notice-words.js). Bounded. */
+function sandboxOfNotice(rec) {
+  const s = rec && rec.noticeKind === 'sandbox-refused' && rec.sandbox && typeof rec.sandbox === 'object' ? rec.sandbox : null;
+  if (!s) return null;
+  const f = s.fact && typeof s.fact === 'object' ? { state: String(s.fact.state || '').slice(0, 40), why: String(s.fact.why || '').slice(0, 300) } : null;
+  return { words: String(s.words || '').slice(0, 200), fact: f };
+}
 function wallRoomOf(rec) {
   const r = rec && rec.wallRoom && typeof rec.wallRoom === 'object' ? rec.wallRoom : null;
   return r && typeof r.name === 'string' && r.name && Number.isFinite(Number(r.usedPct)) ? { name: r.name.slice(0, 80), usedPct: Math.max(0, Math.min(100, Math.round(Number(r.usedPct)))) } : null;
@@ -488,7 +496,8 @@ class AcpMessageManager extends MessageWindow {
     if (!text) return;
     const isErr = rec.level === 'error';
     const wallRoom = wallRoomOf(rec);
-    const msg = this._create({ role: 'system', status: isErr ? 'error' : 'complete', content: [{ type: 'system_info', text: isErr ? `Error: ${text}` : text, ...(wallRoom ? { wallRoom } : {}) }], noticeKind: rec.noticeKind || 'notice' });
+    const sandbox = sandboxOfNotice(rec);   // lane lg-providers (r6384): the sandbox card's structure, worded by the page in its own language
+    const msg = this._create({ role: 'system', status: isErr ? 'error' : 'complete', content: [{ type: 'system_info', text: isErr ? `Error: ${text}` : text, ...(wallRoom ? { wallRoom } : {}), ...(sandbox ? { sandbox } : {}) }], noticeKind: rec.noticeKind || 'notice' });
     if (emit) this._emit({ op: 'create', message: msg });
   }
 
