@@ -19,6 +19,8 @@
  *       empty / too_long / input_rejected / too_large 400 ·
  *       no_session / job_item / card_item / exit_ask / no_live_session / not_chat / attach_failed / host_unreachable 409 ·
  *       send_failed 500. A refusal resolves nothing.
+ *     B-3dc8 (the one-card page): changed_since_shown 409 — the press carried a `shown` that is not the item as it stands (judged
+ *       before any send or reopen); reply_in_flight 409 — a reply to this item is still being sent (one at a time; r6423 MUST 2).
  *     A CONVERSATION THAT ENDED IS REOPENED (lane inbox-reply-dead-session, userW inc-mvfuzlom-nwav 2026-10-19:
  *       「在 inbox 里面回复 session 的时候, 如果那个 session 已经挂了, 就回不了了.」): with the `reopen` dep wired
  *       (src/server/inbox-reopen.js) a reply whose verdict is `no_live_session` RESUMES the item's conversation by
@@ -65,6 +67,7 @@ const STATUS = Object.freeze({
   no_session: 409, job_item: 409, card_item: 409, exit_ask: 409, no_live_session: 409, not_chat: 409, attach_failed: 409, host_unreachable: 409,   // B-cd4b: a restored survivor whose attach threw
   resume_failed: 409, rewind_out: 409, send_failed: 500,
   changed_since_shown: 409,   // B-3dc8 U1 (r6400 item 9): the card that pressed showed another item than stands now — nothing sent
+  reply_in_flight: 409,   // B-3dc8 U1 cure (r6423 MUST 2): a reply to this item is still being sent (a reopen takes seconds) — a second is refused
 });
 // who pressed it (a sign-in's handle, never the cookie) — the act a reopen starts on a device names it (src/device-audit.js)
 const byOf = (req) => { try { return require('../device-audit.js').byOfReq(req); } catch { return null; } };
@@ -147,6 +150,12 @@ function registerUserTodoReplyRoutes(app, { userTodos, activeSessions, sendUserI
     const body = { ok: true, reopened: true, sessionId: o.sessionId, conversation: o.conversation || null, msgId: r.msgId, item: updated };
     return answerDurable(res, body, { sent: true });
   }).catch((e) => { if (!res.headersSent) fail(res, 'resume_failed', 'the conversation could not be reopened: ' + e.message); });
+  // B-3dc8 U1 cure (主开发 r6423 MUST 2): ONE REPLY TO AN ITEM AT A TIME — the item is resolved only after its send lands, and a send
+  // through a reopen takes seconds: a phone whose request was cut while the hub went on re-read an item still open with the same
+  // digest and pressed again — the same words typed twice into the conversation. An item with a reply in flight refuses a second by
+  // its own code; the mark is set once the digest holds and lifted when that request's send has ended, either way (memory only:
+  // a restart ends every send it could hold)
+  const replying = new Set();
   app.post('/api/user-todos/:id/reply', (req, res) => {
     try {
       if (isAgentBearer(req)) return fail(res, 'agent_forbidden', 'a reply is the user\'s own message — an agent token cannot send one');
@@ -156,6 +165,10 @@ function registerUserTodoReplyRoutes(app, { userTodos, activeSessions, sendUserI
       // B-3dc8 U1 (r6400 item 9): a press that carries `shown` (the one-card page: always) is judged against the item as it stands —
       // BEFORE any send or reopen; this route never refuses on status, so the digest is what stops a reply to an item answered elsewhere
       if (!shownHolds(item, req.body && req.body.shown)) return fail(res, 'changed_since_shown', 'what this card showed is not this item as it stands now (answered, refiled or changed) — read it again; nothing was sent');
+      if (replying.has(item.id)) return fail(res, 'reply_in_flight', 'a reply to this item is still being sent — read it again in a moment; nothing more was sent');
+      replying.add(item.id);
+      let later = false;   // the reopen road ends its send in a promise: the mark is lifted there
+      try {
       // the conversation the reply goes to — FIRST, so its pictures are judged with ITS harness (the live one's, else the one the
       // reopen would resume: its key names it); a conversation nobody can name has no numbers (the reopen refuses it anyway)
       const hit = sessionForItem(item, activeSessions, sessionStatusKey);
@@ -171,7 +184,7 @@ function registerUserTodoReplyRoutes(app, { userTodos, activeSessions, sendUserI
       const quoted = composeReply(item, t.text, { now: now() });
       const frame = pics.blocks.length ? JSON.stringify({ type: 'user', message: { role: 'user', content: [...pics.blocks, { type: 'text', text: quoted }] } }) : quoted;
       const v = replyVerdict({ item, session: s ? { live: true, mode: s.mode || 'terminal', remoteState: (s._remoteState && s._remoteState.state !== 'connected') ? s._remoteState.state : null } : null });
-      if (!v.ok && v.code === 'no_live_session' && typeof reopen === 'function') return reopenAndSend(req, res, item, t.text, frame, pics.blocks.length);
+      if (!v.ok && v.code === 'no_live_session' && typeof reopen === 'function') { later = true; return Promise.resolve(reopenAndSend(req, res, item, t.text, frame, pics.blocks.length)).finally(() => replying.delete(item.id)); }
       if (!v.ok) return fail(res, v.code, v.why);
       const r = sendUserInput(hit[0], frame, { msgId: Date.now() + '-reply', origin: 'inbox-reply', door: 'enter' });   // the conversation's own Enter door (lane reply-door-follows-enter)
       if (!r || !r.ok) {
@@ -180,6 +193,7 @@ function registerUserTodoReplyRoutes(app, { userTodos, activeSessions, sendUserI
       }
       const updated = userTodos.resolveByReply(item.id, t.text, undefined, { pictures: pics.blocks.length });   // B-51dd: the reply keeps how many pictures it carried
       return answerDurable(res, { ok: true, msgId: r.msgId, item: updated }, { sent: true });
+      } finally { if (!later) replying.delete(item.id); }
     } catch (e) { res.status(500).json({ error: e.message, code: 'send_failed' }); }
   });
 }

@@ -22,13 +22,14 @@ function cardReturnOf(hash) {
 }
 
 /** THE DOOR's ADDRESS (item 12): the instance's own address record + the card's path — `{url, relative}`; with no address
- *  known (`base` empty or not an http(s) origin), the relative path and `relative: true`. NEVER built from a request's Host:
- *  the caller hands the instance's own record (the published pages' `publicUrl`). → null when the card has no address. */
+ *  known (`base` empty, or not an http(s) address — an origin, or one carrying a path: r6423's should), the relative path and
+ *  `relative: true`. NEVER built from a request's Host: the caller hands the instance's own record (the published pages'
+ *  `publicUrl`). → null when the card has no address. */
 function cardUrlOf(base, kind, id) {
   const p = cardPath(kind, id);
   if (!p) return null;
   const b = String(base == null ? '' : base).trim().replace(/\/+$/, '');
-  return /^https?:\/\/[^\s/?#]+$/i.test(b) ? { url: b + p, relative: false } : { url: p, relative: true };
+  return /^https?:\/\/[^\s/?#]+(?:\/[^\s?#]*)?$/i.test(b) ? { url: b + p, relative: false } : { url: p, relative: true };
 }
 
 module.exports = { CARD_KINDS, CARD_ID_RE, CARD_PAGE, CARD_HASH_RE, cardPath, cardReturnOf, cardUrlOf };

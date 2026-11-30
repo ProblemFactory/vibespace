@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-3CY7RrqaKkK1m3pGXL846ZDRThUUS9v/m3VmA9alMf8='; style-src 'sha256-G2uhfKe0J8BGy8GEhwUsCTZXDDZp1J/HoD12kjiHTIw='; connect-src 'self'; img-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-WA0uwuqdPFgO8zwvN075uuIpay+RTmBrb61vq5NeqoI='; style-src 'sha256-G2uhfKe0J8BGy8GEhwUsCTZXDDZp1J/HoD12kjiHTIw='; connect-src 'self'; img-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer">
 <link rel="icon" href="data:,"><title>VibeSpace</title>
 <style>:root{color-scheme:light dark;font:16px/1.45 system-ui,sans-serif}
@@ -56,6 +56,10 @@ textarea{box-sizing:border-box;width:100%;min-height:5.5em;font:inherit;padding:
     not_chat: { en: 'That conversation is a terminal — answer it in VibeSpace.', zh: '那个会话是终端 — 请在 VibeSpace 里回答。', ja: 'その会話はターミナルです — VibeSpace で回答してください。' },
     host_unreachable: { en: 'Its machine cannot be reached right now.', zh: '现在连不上它所在的机器。', ja: '今はそのマシンに接続できません。' },
     send_failed: { en: 'Not sent.', zh: '未发送。', ja: '送信されていません。' },
+    unsent: { en: 'What you typed, not sent:', zh: '你输入但未发送的内容：', ja: '入力したが送信されていない内容：' },
+    offlinePress: { en: 'No connection — it may not have been sent.', zh: '没有连接 — 可能没有发送出去。', ja: '接続がありません — 送信されていない可能性があります。' },
+    reply_in_flight: { en: 'A reply to this is still being sent — read it again in a moment.', zh: '对这一项的回复仍在发送中 — 稍后再读一遍。', ja: 'この項目への返信はまだ送信中です — 少ししてからもう一度読んでください。' },
+    readAgain: { en: 'Read it again', zh: '再读一遍', ja: 'もう一度読む' },
   };
   const LANG = (() => { let p = null; try { p = localStorage.getItem('vibespace.lang'); } catch {} const n = (navigator.language || '').toLowerCase();
     return p && p !== 'auto' && ['en', 'zh', 'ja'].includes(p) ? p : n.startsWith('zh') ? 'zh' : n.startsWith('ja') ? 'ja' : 'en'; })();
@@ -79,7 +83,7 @@ textarea{box-sizing:border-box;width:100%;min-height:5.5em;font:inherit;padding:
   const m = CARD_RE.exec(location.hash);
   if (!m) { draw(el('p', 'note', w('notCard')), door()); return; }
   const id = m[2], base = '/api/user-todos/' + encodeURIComponent(id);
-  let cur = null, busy = false, typed = '', undoable = false;
+  let cur = null, busy = false, typed = '', undoable = false, lastSent = null;
   const api = async (path, body) => {
     let r = null, d = {};
     try {
@@ -98,7 +102,7 @@ textarea{box-sizing:border-box;width:100%;min-height:5.5em;font:inherit;padding:
     if (!r.ok) return draw(el('p', 'note', named(r)), btn(w('retry'), () => load()));
     cur = r.d; render(note, extra);
   }
-  function render(note, extra) {
+  function render(note, extra, hold = false) {
     const it = cur.item || {}, parts = [];
     if (it.sessionName) parts.push(el('p', 'who', w('asks', { who: it.sessionName })));
     parts.push(el('h1', null, it.text || ''));
@@ -111,16 +115,18 @@ textarea{box-sizing:border-box;width:100%;min-height:5.5em;font:inherit;padding:
     if (it.status !== 'open') {
       if (it.reply && it.reply.text) parts.push(el('p', 'detail reply', it.reply.text));
       parts.push(el('p', 'note', note || w('answered')));
+      if (typed.trim()) parts.push(el('p', 'note', w('unsent')), el('p', 'detail', typed));   // r6423 MUST 1: what was typed and not sent stays on screen
       const row = el('div', 'row');
       if (undoable) row.append(btn(w('undo'), (ev) => press('status', 'open', ev)));
       row.append(door()); parts.push(row);
       return draw(...parts);
     }
-    if (cur.chips && cur.chips.length) { const row = el('div', 'row'); for (const c of cur.chips) row.append(btn(c, (ev) => press('chip', c, ev))); parts.push(row); }
+    if (cur.chips && cur.chips.length && !hold) { const row = el('div', 'row'); for (const c of cur.chips) row.append(btn(c, (ev) => press('chip', c, ev))); parts.push(row); }
     const box = el('textarea'); box.placeholder = w('reply'); box.value = typed; box.addEventListener('input', () => { typed = box.value; });
     parts.push(box);
     const row = el('div', 'row');
-    row.append(btn(w('send'), (ev) => press('reply', typed, ev)), btn(w('done'), (ev) => press('status', 'done', ev)), btn(w('dismiss'), (ev) => press('status', 'dismissed', ev)));
+    if (hold) row.append(btn(w('readAgain'), () => load()));   // r6423 MUST 2: a reply still in flight — nothing to press until a fresh read
+    else row.append(btn(w('send'), (ev) => press('reply', typed, ev)), btn(w('done'), (ev) => press('status', 'done', ev)), btn(w('dismiss'), (ev) => press('status', 'dismissed', ev)));
     parts.push(row);
     if (note) parts.push(el('p', 'note', note));
     if (extra) parts.push(extra);
@@ -131,25 +137,36 @@ textarea{box-sizing:border-box;width:100%;min-height:5.5em;font:inherit;padding:
     if (!armVerdict({ armedAt, now: Date.now(), trusted: !(ev && ev.isTrusted === false) }).armed) return say(w('arming'));
     busy = true;
     const reply = kind !== 'status';
+    if (reply) lastSent = value;
     const r = await api(reply ? base + '/reply' : base, reply ? { text: value, shown: cur.shown } : { status: value, shown: cur.shown });
     busy = false;
     if (r.ok) {
       if (kind === 'reply') typed = '';
       undoable = kind === 'status' && value !== 'open';
-      return load(reply ? (r.d.reopened ? w('resumed') : w('sent')) : value === 'done' ? w('markedDone') : value === 'dismissed' ? w('dismissed') : w('reopened'));
+      const warn = r.d.written === false && r.d.warning ? ' ' + r.d.warning : '';   // a reply sent but not yet on disk: the hub's warning shown
+      return load((reply ? (r.d.reopened ? w('resumed') : w('sent')) : value === 'done' ? w('markedDone') : value === 'dismissed' ? w('dismissed') : w('reopened')) + warn);
     }
     if (r.status === 401) return render(w('signedOut'), signInLink());
+    if (r.status === 404) return draw(el('p', 'note', w('gone')), door());
     if (r.status === 409 && r.d.code === 'changed_since_shown') return load(w('changed'));
+    if (r.status === 409 && r.d.code === 'reply_in_flight') return render(w('reply_in_flight'), null, true);
+    if (!reply && r.d.code === 'todos-not-on-disk') { undoable = true; return load(r.d.error || named(r)); }   // the person's own press, not on disk yet: the hub's words
     if (r.net || r.status >= 500) return recheck(r, reply);
     render(named(r));
   }
   async function recheck(r0, reply) {
     const shown = cur.shown, r = await api(base);
-    if (!r.ok) return render(named(r0) + ' ' + w('pressAgain'));
+    const said = r0.net ? w('offlinePress') : r0.d.code === 'send_failed' ? '' : named(r0), and = (x) => (said ? said + ' ' + x : x);
+    if (!r.ok) return render(and(w('pressAgain')));
     cur = r.d;
     const it = cur.item || {};
-    if (it.status !== 'open') { undoable = false; return render(reply && it.resolvedBy === 'reply' ? w('wentThrough') : w('answered')); }
-    render(cur.shown === shown ? named(r0) + ' ' + w('pressAgain') : w('changed'));
+    if (it.status !== 'open') {
+      undoable = false;
+      const mine = reply && it.resolvedBy === 'reply' && it.reply && String(it.reply.text || '').trim() === String(lastSent || '').trim();   // r6423 (c): only the text THIS page sent
+      if (mine && String(typed).trim() === String(lastSent || '').trim()) typed = '';
+      return render(mine ? w('wentThrough') : w('answered'));
+    }
+    render(cur.shown === shown ? and(w('pressAgain')) : w('changed'));
   }
   function say(text) { let n = root.querySelector('.say'); if (!n) { n = el('p', 'note say'); root.append(n); } n.textContent = text; }
   draw(el('p', 'note', w('loading')));

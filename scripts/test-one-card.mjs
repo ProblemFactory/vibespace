@@ -27,6 +27,8 @@ import crypto from 'node:crypto';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { checker } from './lib/check.mjs';   // THE one assertion helper: the condition first, a boolean
+import { anchored } from './scratch.mjs';   // a red control's edit, by its anchor
+import { mutantCopies } from './mutant-copy.mjs';   // a patched copy of a route beside its real requires
 
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -44,7 +46,7 @@ const HTML = read('public/card.html');
 const SCRIPT = (HTML.match(/<script>([\s\S]*)<\/script>/) || [])[1] || '';
 const STYLE = (HTML.match(/<style>([\s\S]*)<\/style>/) || [])[1] || '';
 /** THE BUDGET (item 7): the RAW file's bytes — U1's measure; a later unit raises it only by a named line in its commit */
-const RAW_MAX = 12600;
+const RAW_MAX = 14600;   // r6423's cure: + four words (unsent, a cut press, a reply in flight, read again) and the cure's branches — 14 464 raw
 
 console.log('① the address (item 1): one closed list, one pattern');
 {
@@ -54,8 +56,8 @@ console.log('① the address (item 1): one closed list, one pattern');
   ok(!bad.length && JSON.stringify(CA.CARD_KINDS) === JSON.stringify(['foryou']), `cardReturnOf: a card's fragment returns to /card.html + it, anything else nothing (${rows.length} rows; U1's one kind: foryou)`, bad);
   const u = [CA.cardUrlOf('https://hub.example', 'foryou', 'ut-1'), CA.cardUrlOf('https://hub.example/', 'foryou', 'ut-1'), CA.cardUrlOf('', 'foryou', 'ut-1'), CA.cardUrlOf(null, 'foryou', 'ut-1'),
     CA.cardUrlOf('javascript:alert(1)', 'foryou', 'ut-1'), CA.cardUrlOf('https://hub.example/sub', 'foryou', 'ut-1'), CA.cardUrlOf('https://hub.example', 'outbox', 'p'), CA.cardUrlOf('https://hub.example', 'foryou', 'a b')];
-  ok(u[0].url === 'https://hub.example/card.html#foryou/ut-1' && !u[0].relative && u[1].url === u[0].url && u[2].url === '/card.html#foryou/ut-1' && u[2].relative && u[3].relative && u[4].relative && u[4].url === '/card.html#foryou/ut-1' && u[5].relative && u[6] === null && u[7] === null,
-    'cardUrlOf: the instance\'s own origin + the card\'s path; no origin (or one that is not a bare http(s) origin) ⇒ the relative path, said; no address for a kind or id outside the rule', u);
+  ok(u[0].url === 'https://hub.example/card.html#foryou/ut-1' && !u[0].relative && u[1].url === u[0].url && u[2].url === '/card.html#foryou/ut-1' && u[2].relative && u[3].relative && u[4].relative && u[4].url === '/card.html#foryou/ut-1' && u[5].url === 'https://hub.example/sub/card.html#foryou/ut-1' && !u[5].relative && u[6] === null && u[7] === null,
+    'cardUrlOf: the instance\'s own address (an origin, or one with a path) + the card\'s path; none, or one that is not http(s) ⇒ the relative path, said; no address for a kind or id outside the rule', u);
   const lit = (SCRIPT.match(/const CARD_RE = \/(.+)\/;/) || [])[1];
   ok(!!lit && new RegExp(lit).source === CA.CARD_HASH_RE.source, 'the page\'s CARD_RE literal is the module\'s one pattern (the sign-in page writes the module\'s own source)', { page: lit, module: CA.CARD_HASH_RE.source });
 }
@@ -105,7 +107,7 @@ class Node0 {
 }
 const flush = async () => { for (let i = 0; i < 8; i++) await new Promise((r) => setImmediate(r)); };
 /** One page: `answers(path, opts)` → {status, body} | 'reject'. */
-async function page({ hash = '#foryou/ut-abc', answers, lang = null, framed = false, nav = 'en-US' }) {
+async function page({ hash = '#foryou/ut-abc', answers, lang = null, framed = false, nav = 'en-US', script = SCRIPT }) {
   const doc = { created: [], documentElement: { lang: '' }, title: '' };
   const root = new Node0('main', doc);
   doc.getElementById = (id) => (id === 'c' ? root : null);
@@ -114,7 +116,7 @@ async function page({ hash = '#foryou/ut-abc', answers, lang = null, framed = fa
   const win = {}; win.self = win; win.top = framed ? {} : win;
   const fetchStub = async (p, o) => { calls.push({ path: p, method: (o && o.method) || 'GET', body: o && o.body ? JSON.parse(o.body) : null, cred: o && o.credentials }); const a = answers(p, o || {}, calls); if (a === 'reject') throw new TypeError('Failed to fetch'); return { ok: a.status >= 200 && a.status < 300, status: a.status, json: async () => a.body }; };
   const ls = { getItem: (k) => (k === 'vibespace.lang' ? lang : null) };
-  new Function('document', 'window', 'location', 'fetch', 'localStorage', 'navigator', 'setTimeout', 'Date', SCRIPT)(doc, win, { hash }, fetchStub, ls, { language: nav }, (f, ms) => timers.push({ f, at: clock.t + ms }), { now: () => clock.t });
+  new Function('document', 'window', 'location', 'fetch', 'localStorage', 'navigator', 'setTimeout', 'Date', script)(doc, win, { hash }, fetchStub, ls, { language: nav }, (f, ms) => timers.push({ f, at: clock.t + ms }), { now: () => clock.t });
   await flush();
   const P = {
     root, doc, calls, clock,
@@ -179,9 +181,9 @@ console.log('③ the page in a stand-in browser (items 1, 4, 5, 9, 10, 11)');
   await P.wait(); await P.click(P.button('Send'));
   ok(/The tray cannot be read right now — nothing changed\./.test(P.text()) && P.box().value === 'my long typed reply', '503 todos-unread (item 4): said by name, the text kept');
   await P.wait(); const gets0 = P.calls.filter((c) => c.method === 'GET').length; await P.click(P.button('Send'));
-  ok(/Not sent\. Not sent — press again when ready\./.test(P.text()) && P.box().value === 'my long typed reply' && P.calls.filter((c) => c.method === 'GET').length === gets0 + 1, '500 (item 4): ONE fresh read; still open with the same digest ⇒ the words and «press again», the text kept, no second send by itself');
+  ok(P.text().includes('Not sent — press again when ready.') && !P.text().includes('Not sent. Not sent') && P.box().value === 'my long typed reply' && P.calls.filter((c) => c.method === 'GET').length === gets0 + 1, '500 send_failed (item 4): ONE fresh read; still open with the same digest ⇒ «press again» said ONCE (r6423 (e)), the text kept, no second send by itself');
   await P.wait(); const posts0 = P.posts().length; await P.click(P.button('Send'));
-  ok(/No connection — nothing was sent\./.test(P.text()) && P.box().value === 'my long typed reply' && P.posts().length === posts0 + 1, 'a rejected fetch (item 4): said, the text kept, nothing sent again by itself');
+  ok(/No connection — it may not have been sent\. Not sent — press again when ready\./.test(P.text()) && P.box().value === 'my long typed reply' && P.posts().length === posts0 + 1, 'a rejected press (item 4; r6423 MUST 2): «it may not have been sent» — never «nothing was sent» — the text kept, nothing sent again by itself');
 }
 {
   let item = ITEM();
@@ -197,6 +199,68 @@ console.log('③ the page in a stand-in browser (items 1, 4, 5, 9, 10, 11)');
   await P.wait(); await P.click(P.button('Undo'));
   ok(P.posts()[1].body.status === 'open' && P.posts()[1].body.shown === 'S-done' && /Open again\./.test(P.text()) && !!P.box(), 'Undo reopens it with the digest of the card it pressed; the open card is back');
 }
+// r6423's cure: the legs the round found missing, each red where a red can be planted
+const changedThenResolved = async (script) => {
+  let item = ITEM();
+  const P = await page({ script, answers: (p, o) => { if (o.method !== 'POST') return readOf(item); item = { ...item, status: 'done', resolvedBy: 'agent' }; return { status: 409, body: { code: 'changed_since_shown' } }; } });
+  await P.wait(); await P.type('a long reply typed on the bus'); await P.click(P.button('Send'));
+  return P;
+};
+{
+  const P = await changedThenResolved(SCRIPT);
+  ok(/It changed since you saw it/.test(P.text()) && P.text().includes('What you typed, not sent:') && P.text().includes('a long reply typed on the bus') && !P.box(), 'MUST 1: a «changed» whose fresh read finds the item answered elsewhere — the typed reply STAYS ON SCREEN (read-only, selectable) under «What you typed, not sent:», beside the door');
+  const tip = anchored(SCRIPT, "      if (typed.trim()) parts.push(el('p', 'note', w('unsent')), el('p', 'detail', typed));   // r6423 MUST 1: what was typed and not sent stays on screen\n", '', 'the unsent text taken out (the tip)');
+  const R = await changedThenResolved(tip);
+  ok(!R.text().includes('a long reply typed on the bus'), 'RED (the tip\'s draw): the same «changed» — the typed reply is gone from the screen');
+}
+const redrawArming = async (script) => {
+  let v = '';
+  const P = await page({ script, answers: (p, o) => { if (o.method !== 'POST') return readOf(ITEM(), { v }); if (!v) { v = '-v2'; return { status: 409, body: { code: 'changed_since_shown' } }; } return { status: 200, body: { ok: true } }; } });
+  await P.wait(); await P.type('x'); await P.click(P.button('Send'));
+  const before = P.posts().length; await P.click(P.button('Send'));
+  return { P, held: P.posts().length === before && /Just appeared/.test(P.text()) };
+};
+{
+  const a = await redrawArming(SCRIPT);
+  ok(a.held, 'item 5: a press straight after the «it changed» REDRAW is held (the arming runs after EVERY draw, not only the first)');
+  const once = anchored(SCRIPT, 'armedAt = Date.now() + ARM_MS;', 'armedAt = armedAt || Date.now() + ARM_MS;', 'a draw that arms only once');
+  const b = await redrawArming(once);
+  ok(!b.held, 'RED (a draw that arms only once): the same press after the redraw is sent');
+}
+{
+  const G = await page({ answers: () => ({ status: 401, body: { error: 'unauthorized' } }) });
+  ok(/Signed out/.test(G.text()) && G.links().some((l) => l.href === '/login#foryou/ut-abc'), 'a 401 on the FIRST read: «signed out» and a sign-in link back to this card');
+  let item = ITEM(), mode = 'fail';
+  const P = await page({ answers: (p, o) => {
+    if (o.method === 'POST') return { status: 500, body: { code: 'send_failed', error: 'boom' } };
+    if (mode === 'readfail') return { status: 503, body: { code: 'todos-unread', error: 'held' } };
+    if (mode === 'other') return readOf({ ...item, status: 'done', resolvedBy: 'reply', reply: { text: 'another device said no' } });
+    if (mode === 'moved') return readOf(item, { v: '-moved' });
+    return readOf(item);
+  } });
+  await P.wait(); await P.type('my answer'); mode = 'readfail'; await P.click(P.button('Send'));
+  ok(P.text().includes('Not sent — press again when ready.') && P.box().value === 'my answer', 'the re-read FAILS after a 500: «press again», the card and the text kept');
+  mode = 'moved'; await P.wait(); await P.click(P.button('Send'));
+  ok(/It changed since you saw it/.test(P.text()) && P.box().value === 'my answer', 'the re-read finds the digest MOVED: «it changed», the text back in the box');
+  mode = 'other'; await P.wait(); await P.click(P.button('Send'));
+  ok(/Answered elsewhere\./.test(P.text()) && !/It went through/.test(P.text()) && P.text().includes('my answer') && P.text().includes('another device said no'), 'the re-read finds ANOTHER device\'s reply: «answered elsewhere» (r6423 (c): «it went through» only for the text this page sent) — the typed text still on screen');
+}
+{
+  const P = await page({ answers: (p, o) => (o.method === 'POST' ? { status: 409, body: { code: 'reply_in_flight', error: 'still sending' } } : readOf(ITEM())) });
+  await P.wait(); await P.type('the same words'); await P.click(P.button('Send'));
+  ok(/A reply to this is still being sent — read it again in a moment\./.test(P.text()) && !P.button('Send') && !P.button('Yes') && !!P.button('Read it again') && P.box().value === 'the same words', 'MUST 2: a reply still in flight — said by its word, NOTHING to press but «Read it again» (no Send, no chip), the text kept');
+  const N = await page({ answers: (p, o) => (o.method === 'POST' ? { status: 404, body: { code: 'not_found' } } : readOf(ITEM())) });
+  await N.wait(); await N.click(N.button('Done'));
+  ok(/This item is gone/.test(N.text()) && !N.button('Send') && N.links().some((l) => l.href === '/'), 'a press answered 404 not found (r6423 (b)): «gone» and the door — no live Send over a stale card');
+  let item = ITEM();
+  const D = await page({ answers: (p, o) => { if (o.method === 'POST') { item = { ...item, status: 'done', resolvedBy: 'user' }; return { status: 503, body: { code: 'todos-not-on-disk', error: 'The change is made, but it is not saved to disk yet.' } }; } return readOf(item); } });
+  await D.wait(); await D.click(D.button('Done'));
+  ok(/The change is made, but it is not saved to disk yet\./.test(D.text()) && !/Answered elsewhere/.test(D.text()) && !!D.button('Undo'), 'the person\'s own Done answered «not on disk yet» (r6423 (a)): the hub\'s own words and Undo — never «answered elsewhere»');
+  let it2 = ITEM();
+  const S = await page({ answers: (p, o) => { if (o.method === 'POST') { it2 = { ...it2, status: 'done', resolvedBy: 'reply', reply: { text: 'ok' } }; return { status: 200, body: { ok: true, written: false, warning: 'Sent, but not on disk yet.' } }; } return readOf(it2); } });
+  await S.wait(); await S.type('ok'); await S.click(S.button('Send'));
+  ok(/Sent\. Sent, but not on disk yet\./.test(S.text()), 'a reply sent with the hub\'s warning (written: false): the warning is shown beside «Sent.»');
+}
 {
   const P = await page({ answers: () => readOf(ITEM({ action: { type: 'vault-run-ask' } }), { page: 'door', chips: [] }) });
   ok(/This kind of item is answered in VibeSpace\./.test(P.text()) && !P.buttons().length && !P.box() && P.links().some((l) => l.href === '/'), 'any other kind of item (item 11): its words and the door to /, no press');
@@ -210,6 +274,7 @@ console.log('④ the digest and the chips on the real routes (items 9, 10, 11)')
 {
   const UT = require(path.join(REPO, 'src/user-todos.js'));
   const R = require(path.join(REPO, 'src/routes/user-todos-reply.js'));
+  fs.mkdirSync(path.join(TMP, 'todos'), { recursive: true });   // the store's own folder (its writes land: a reply's answer is then written, never «not on disk»)
   const store = new UT.UserTodoManager({ dataDir: path.join(TMP, 'todos'), onChange: () => { } });
   const plain = store.add('claude:s1', { text: 'Which one?', detail: 'Yes / No', by: 'agent', origin: 'agent', via: 'ask' });
   const opts = store.add('claude:s1', { text: 'Pick', detail: 'd', by: 'agent', origin: 'agent', via: 'ask', options: ['Red', 'Blue'] });
@@ -231,6 +296,33 @@ console.log('④ the digest and the chips on the real routes (items 9, 10, 11)')
   const appCard = await call(`/api/user-todos/${opts.id}/reply`, { text: 'Red' });
   ok(appCard.status === 200 && sent.length === 2, 'a reply with NO `shown` (the app\'s own card) takes its road unchanged');
   srv.close();
+  // r6423 MUST 2: ONE REPLY TO AN ITEM AT A TIME — the conversation stopped, so the reply reopens it (held here by a placed gate);
+  // the phone's request is cut while the hub goes on; the second press passes the digest (the item is still open) and is refused
+  const inFlight = async (Routes) => {
+    const sdir = path.join(TMP, 'todos-' + Math.random().toString(16).slice(2)); fs.mkdirSync(sdir, { recursive: true });
+    const st = new UT.UserTodoManager({ dataDir: sdir, onChange: () => { } });
+    const it = st.add('claude:stopped', { text: 'Go ahead?', detail: 'd', by: 'agent', origin: 'agent', via: 'ask' });
+    const sends = []; let release = null; const gate = new Promise((r) => { release = r; });
+    const a2 = express(); a2.use(express.json());
+    Routes.registerItemReadRoute(a2, { userTodos: st });
+    Routes.registerUserTodoReplyRoutes(a2, { userTodos: st, activeSessions: new Map(), sessionStatusKey: (x, id) => 'claude:' + id, reopen: () => gate.then(() => ({ ok: true, sessionId: 's-re' })), sendUserInput: (id, frame) => { sends.push(frame); return { ok: true, msgId: 'm' + sends.length }; } });
+    const s2 = await new Promise((r) => { const x = a2.listen(0, '127.0.0.1', () => r(x)); });
+    const port = s2.address().port;
+    const ask = (pth, body, { cut = false } = {}) => new Promise((resolve) => { const b = body ? JSON.stringify(body) : null; const rq = http.request({ host: '127.0.0.1', port, path: pth, method: b ? 'POST' : 'GET', headers: b ? { 'content-type': 'application/json', 'content-length': Buffer.byteLength(b) } : {} }, (x) => { let d = ''; x.on('data', (c) => d += c); x.on('end', () => resolve({ status: x.statusCode, json: JSON.parse(d || '{}') })); }); rq.on('error', () => resolve({ status: 0, cut: true })); rq.end(b || undefined); if (cut) setTimeout(() => { rq.destroy(); }, 60); });
+    const shown = (await ask('/api/user-todos/' + it.id)).json.shown;
+    const first = ask(`/api/user-todos/${it.id}/reply`, { text: 'yes, go', shown }, { cut: true });
+    await new Promise((r) => setTimeout(r, 150));
+    const secondP = ask(`/api/user-todos/${it.id}/reply`, { text: 'yes, go', shown });
+    await new Promise((r) => setTimeout(r, 150));
+    release(); const second = await secondP; await first; await new Promise((r) => setTimeout(r, 200));
+    s2.closeAllConnections?.(); s2.close();
+    return { second, sends: sends.length, status: st.get(it.id).status };
+  };
+  const g = await inFlight(R);
+  ok(g.second.status === 409 && g.second.json.code === 'reply_in_flight' && g.sends === 1 && g.status !== 'open', 'MUST 2 on the real route: the first reply held in its reopen, its request CUT; the second press (same digest) refused reply_in_flight; ONE reply reaches the conversation, the item resolved by it', g);
+  const tipRoute = mutantCopies('one-card-reply', REPO).load('src/routes/user-todos-reply.js', anchored(read('src/routes/user-todos-reply.js'), 'if (replying.has(item.id)) return fail(', 'if (false) return fail(', 'the in-flight guard cut (the tip)'), 'noguard');
+  const gr = await inFlight(tipRoute);
+  ok(gr.sends === 2, 'RED (the tip\'s route, no guard): the same two presses type the reply TWICE into the conversation', gr);
   const one = store.add('claude:s1', { text: 'Status?', detail: 'x', by: 'agent', origin: 'agent', via: 'ask' });
   let threw = null; try { store.setStatus(one.id, 'done', 'user', { shown: 'q1:0:0' }); } catch (e) { threw = e; }
   const before = store.get(one.id).status;
@@ -241,7 +333,7 @@ console.log('④ the digest and the chips on the real routes (items 9, 10, 11)')
   const base = { id: 'ut-1', text: 't', detail: 'd', options: ['a'], status: 'open', createdAt: 1 };
   const moves = ['id', 'text', 'detail', 'options', 'status', 'createdAt'].filter((k) => AS.askShownDigest({ ...base, [k]: k === 'options' ? ['b'] : k === 'createdAt' ? 2 : 'z' }) === AS.askShownDigest(base));
   ok(!moves.length && AS.askShownDigest(base) === AS.askShownDigest({ ...base, urgency: 'high', reply: null }), 'askShownDigest moves with each shown field (id, text, detail, options, status, createdAt) and with nothing else', moves);
-  const kinds = [[{ via: 'ask' }, true], [{ via: 'ask', action: { type: 'x' } }, false], [{ via: 'ask', i18n: { text: { key: 'k' } } }, false], [{ via: 'ask', jobId: 'j' }, false], [{ via: 'ask', card: {} }, false], [{ via: 'ask', kind: 'notice' }, false], [{ origin: 'agent' }, false], [{ via: 'ask', open: { kind: 'x' } }, false]];
+  const kinds = [[{ via: 'ask' }, true], [{ via: 'ask', action: { type: 'x' } }, false], [{ via: 'ask', i18n: { text: { key: 'k' } } }, false], [{ via: 'ask', jobId: 'j' }, false], [{ via: 'ask', card: {} }, false], [{ via: 'ask', kind: 'notice' }, false], [{ origin: 'agent' }, false], [{ via: 'ask', open: { kind: 'x' } }, false], [{ via: 'ask', facts: { a: 1 } }, false], [{ via: 'ask', clearedAt: 5 }, false]];
   ok(kinds.every(([i, want]) => AS.isPagePlainAsk(i) === want), 'the page\'s kind (item 11): an agent\'s own ask with no action, keys, card, job, notice kind or open target is a plain ask; anything else the door');
 }
 
@@ -280,6 +372,26 @@ console.log('⑦ the one door (item 12): the filing\'s answer carries the card\'
     'the ack builds the card from cardBase() (never from the request)');
   ok(/cardBase: \(\) => \{ const pp = getPublishedPages\(\); return pp && typeof pp\.publicBase === 'function' \? pp\.publicBase\(\) : ''; \}/.test(AR) && /const publicBase = \(\) => String\(publicUrl\(\) \|\| ''\)/.test(PP),
     'cardBase is the published pages\' own publicUrl — the instance\'s address record (server.js hands it instanceUrl.url()), no Host anywhere on the road');
+  // r6423 (d): THE DOOR RUN — the real filing route (src/agent-routes/status.js register) over the real store, a stand-in
+  // conversation; one base set, one empty; a hostile Host header on the request never enters the address
+  const regPath = require.resolve(path.join(REPO, 'src/server/artifact-registry.js'));
+  require.cache[regPath] = { id: regPath, filename: regPath, loaded: true, exports: { presentAsk() { } } };   // the conversation's Artifacts list: not this leg's
+  const STR = require(path.join(REPO, 'src/agent-routes/status.js'));
+  const fileWith = async (base) => {
+    const dir = path.join(TMP, 'door-' + Math.random().toString(16).slice(2)); fs.mkdirSync(dir, { recursive: true });   // the store's own folder, as the hub's data/ is
+    const st = new (require(path.join(REPO, 'src/user-todos.js')).UserTodoManager)({ dataDir: dir, onChange: () => { } });
+    const a3 = express(); a3.use(express.json());
+    STR.register(a3, { activeSessions: new Map(), sessionStatus: { snapshot: () => ({}) }, userTodos: st, sessionStatusKey: (x, id) => 'claude:' + id, clearAsAgent: () => { }, agentSession: () => [{ name: 'Builder' }, 'sid-door'], toolOn: () => true, toolDisabled: () => { }, bookkept: () => { }, handoverItems: () => [], serverSetting: () => undefined, cardBase: () => base });
+    const s3 = await new Promise((r) => { const x = a3.listen(0, '127.0.0.1', () => r(x)); });
+    const b = JSON.stringify({ add: { text: 'Ship it?' } });
+    const out = await new Promise((resolve) => { const rq = http.request({ host: '127.0.0.1', port: s3.address().port, path: '/api/agent/user-todo', method: 'POST', headers: { host: 'evil.example:9', 'content-type': 'application/json', 'content-length': Buffer.byteLength(b) } }, (x) => { let d = ''; x.on('data', (c) => d += c); x.on('end', () => resolve({ status: x.statusCode, json: JSON.parse(d || '{}') })); }); rq.end(b); });
+    s3.close(); return out;
+  };
+  const withBase = await fileWith('https://hub.example'), noBase = await fileWith('');
+  const idA = withBase.json.item && withBase.json.item.id, idB = noBase.json.item && noBase.json.item.id;
+  ok(withBase.status === 200 && !!idA && JSON.stringify(withBase.json.card) === JSON.stringify({ url: `https://hub.example/card.html#foryou/${idA}`, relative: false }) && noBase.status === 200 && JSON.stringify(noBase.json.card) === JSON.stringify({ url: `/card.html#foryou/${idB}`, relative: true }) && !JSON.stringify([withBase.json, noBase.json]).includes('evil.example'),
+    'THE DOOR RUN (r6423 (d)): the real filing route answers card — the instance\'s own address + the path, or the relative path, said — and the request\'s Host (evil.example) is nowhere in it', { a: withBase.json.card, b: noBase.json.card, status: [withBase.status, noBase.status] });
+  delete require.cache[regPath];
   const runAsk = (answer) => { const out = []; const line = (ASK.match(/ {2}if \(answer\.card && answer\.card\.url\)[^\n]+/) || [''])[0]; new Function('answer', 'console', line)(answer, { log: (s) => out.push(s) }); return out; };
   const abs = runAsk({ card: { url: 'https://hub.example/card.html#foryou/ut-1', relative: false } }), rel = runAsk({ card: { url: '/card.html#foryou/ut-1', relative: true } }), none = runAsk({});
   ok(/on a phone: https:\/\/hub\.example\/card\.html#foryou\/ut-1 {2}\(the card alone/.test(abs[0] || '') && /on a phone: \/card\.html#foryou\/ut-1 {2}\(a path on this hub: the instance has no public address set/.test(rel[0] || '') && !none.length,

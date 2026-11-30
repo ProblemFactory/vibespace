@@ -65,6 +65,8 @@ const realClick = realClicker({ evalJs, cdp });
 /** A PERSON's press on the button that reads `label` (the still door: real Input events, isTrusted — the arm verdict holds these). */
 const press = (label) => realClick(`([...document.querySelectorAll('button')].find((b) => b.textContent === ${JSON.stringify(label)}) || null)`);
 const bodyText = () => evalJs('document.body.innerText');
+/** the card's own arming window over (r6423 (f)): the page drops `.arming` once ARM_MS has passed since its last draw — waited for, never slept */
+const armedNow = () => until(`!document.getElementById('c').classList.contains('arming')`, { timeout: 5000 });
 const URL_ = hub.url();
 
 try {
@@ -82,7 +84,7 @@ try {
   ok(back === true, 'the password sign-in goes back to THAT card (not to the app)', await evalJs('location.href'));
 
   console.log('② the card (items 2, 3, 9)');
-  await sleep(900);
+  await armedNow();
   const drawn = await evalJs(`({ h1: document.querySelector('h1').textContent, b: document.querySelectorAll('b').length, imgs: document.querySelectorAll('img').length, buttons: [...document.querySelectorAll('button')].map((x) => x.textContent), box: !!document.querySelector('textarea') })`);
   ok(drawn.h1 === 'Ship the release <b>tonight</b>?' && drawn.b === 0 && drawn.imgs === 0 && JSON.stringify(drawn.buttons) === JSON.stringify(['Yes', 'Not yet', 'Send', 'Done', 'Dismiss']) && drawn.box === true, 'the ask is drawn as TEXT (its <b> stays letters), its chips, a reply box, Send / Done / Dismiss', drawn);
   const docReq = reqs.slice(mark).find((r) => r.path === '/card.html' && r.type === 'Document');
@@ -95,11 +97,10 @@ try {
   ok(done === true, 'after ARM_MS the press marks it done, drawn from a fresh read, with Undo', await bodyText());
 
   console.log('③ the real requests counted (item 7)');
-  await sleep(300);
   const after = reqs.slice(loadAt), seen = after.filter((r) => r.path !== 'data:').map((r) => `${r.method} ${r.path}`), dataUrls = after.filter((r) => r.path === 'data:').length;   // a data: address is no request on the wire
   const want = ['GET /card.html', `GET /api/user-todos/${ID}`, `POST /api/user-todos/${ID}`, `GET /api/user-todos/${ID}`];
   ok(loadAt >= 0 && JSON.stringify(seen) === JSON.stringify(want), `from the card's own load: exactly the page, the read, the press and the fresh read — no bundle, no socket, no favicon (${seen.length} requests on the wire; ${dataUrls} data: address)`, seen);
-  await sleep(900);
+  await armedNow();
   ok(await press('Undo') === true, 'a person\'s press on Undo', realClick.lastMiss);
   const reopened = await until(`document.body.innerText.includes('Open again.') && !!document.querySelector('textarea')`, { timeout: 10000 });
   ok(reopened === true, 'Undo reopens it: the open card is back', await bodyText());
@@ -107,7 +108,7 @@ try {
   console.log('④ signed out while the card is open (item 4)');
   await evalJs(`(() => { const t = document.querySelector('textarea'); t.value = 'ship it after the notes'; t.dispatchEvent(new Event('input')); return true; })()`);
   const out = await evalJs(`fetch('/api/logout', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }).then((r) => r.status)`);
-  await sleep(900);
+  await armedNow();
   ok(await press('Send') === true, 'a person\'s press on Send', realClick.lastMiss);
   const so = await until(`document.body.innerText.includes('Signed out — what you typed is still here.')`, { timeout: 10000 });
   const st = await evalJs(`({ box: document.querySelector('textarea') && document.querySelector('textarea').value, link: [...document.querySelectorAll('a')].map((a) => a.getAttribute('href')) })`);
