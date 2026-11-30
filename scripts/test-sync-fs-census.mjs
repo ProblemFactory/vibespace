@@ -41,7 +41,6 @@ const PROOFS = new Set(['local-only', 'via-safefs', 'guarded']);
 const ROWS = [
   ["server.js", "<module>", 6, "local-only", "GET / reads <checkout>/public/index.html + its asset stats; the 30 s boot sweep walks data/agentd, data/chat-frames (data/session-buffers' walk is src/server/wrapper-files.js sweepAgedWrapperFiles since ci358-reds round 2)."],
   ["server.js", "ensureDir", 2, "local-only", "callers pass only data dirs: USAGE_CACHE_FILE's dir (usage-routes), SOCKETS_DIR/BUFFERS_DIR (ws-create), AGENTD_DIR (spawn/ssh, spawn/dial)."],
-  ["server.js", "refreshWebuiPids", 1, "local-only", "metaPath = BUFFERS_DIR/<session id>.json; BUFFERS_DIR = <checkout>/data/session-buffers."],
   ["server.js", "checkAgentHookHealth", 1, "local-only", "HOOK_CMD = <checkout>/data/bin/vibespace-hook.mjs (agent-tool-generators.js). B-f276 (s1126): the opt-out mark is asked through the generators' optOutMarkNow (its stat on <checkout>/data/.agent-hooks-optout, a constant there) — hooksWanted has no sync site of its own since."],
   ["src/account-material.js", "repointPoolSymlink", 4, "local-only", "linkPath/creds under <dataDir>/subs (accounts.js pool/session links) or data/browser-env/<key>.profile; targetDir is only symlink text."],
   ["src/account-material.js", "writePrivateFile", 4, "local-only", "dest = files of an account dir <dataDir>/<subsDirName>/<id> (accounts.js L678/L753/L760 _acctDir/subCredsPath)."],

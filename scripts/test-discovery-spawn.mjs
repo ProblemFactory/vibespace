@@ -417,11 +417,14 @@ const hasTmux = !!require(path.join(REPO, 'src/session-store.js')).tmuxOnPath();
     }
     return null;
   };
-  const headSrc = sliceFn(fs.readFileSync(path.join(REPO, 'server.js'), 'utf8'), 'refreshWebuiPids');
-  ok(!!headSrc && /activeSessions/.test(headSrc) && headSrc.endsWith('}'),
-    `the shipped refreshWebuiPids() sliced out of server.js (${headSrc ? headSrc.length + ' chars' : 'NOT FOUND'})`);
-  ok(!!headSrc && !/pgrep/.test(headSrc) && /readChildPids\(meta\.childPid\)/.test(headSrc),
-    'the shipped copy asks THE process reader and carries no `pgrep`');
+  // unit 1 of (g) (lane hub-loop-stalls, 主开发 r6456): the shipped refreshWebuiPids is ONE PASS OFF THE LOOP (src/server/webui-pids.js) —
+  // server.js hands the pass THE process reader; the head arm runs that pass over the same fixture and awaits it
+  const srvText = fs.readFileSync(path.join(REPO, 'server.js'), 'utf8'), wpText = fs.readFileSync(path.join(REPO, 'src/server/webui-pids.js'), 'utf8');
+  const headSrc = sliceFn(srvText, 'refreshWebuiPids');
+  ok(!!headSrc && /webuiPidsPass\.refresh\(\)/.test(headSrc) && /webui-pids\.js'\)\.create\(\{[^}]*\breadChildPids\b/.test(srvText),
+    `the shipped refreshWebuiPids() is the pass's refresh, handed THE process reader (${headSrc ? headSrc.length + ' chars' : 'NOT FOUND'})`);
+  ok(!!headSrc && !/pgrep/.test(headSrc) && !/pgrep/.test(wpText) && /readChildPids\(p\)/.test(wpText),
+    'the shipped pass asks THE process reader and carries no `pgrep`');
 
   // THE FIXTURE: N pty-wrapper stand-ins, each with TWO real children — the
   // "claude forks from the node-pty spawn" shape the function exists to catch.
@@ -479,7 +482,21 @@ const hasTmux = !!require(path.join(REPO, 'src/session-store.js')).tmuxOnPath();
     return { ms: +ms.toFixed(1), spawns: tally.spawns, byCmd: tally.byCmd, set, stamped: [...sessions.values()].filter((s) => s._childPid).length };
   };
 
-  const head = runRefresher(headSrc);
+  // the SHIPPED pass over the same fixture (its reads by fs.promises, awaited — the census counts what it starts meanwhile)
+  const runPass = async () => {
+    const set = new Set();
+    const sessions = new Map([...webuiSessions.keys()].map((id) => [id, {}]));
+    let pass;
+    try { pass = require(path.join(REPO, 'src/server/webui-pids.js')).create({ activeSessions: sessions, buffersDir: BUFS, set, readChildPids: ident.readChildPids }); }
+    catch (e) { return { error: `could not build the shipped pass: ${e.message}` }; }
+    censusStart();
+    const t0 = process.hrtime.bigint();
+    await pass.refresh();
+    const ms = Number(process.hrtime.bigint() - t0) / 1e6;
+    const tally = censusStop();
+    return { ms: +ms.toFixed(1), spawns: tally.spawns, byCmd: tally.byCmd, set, stamped: [...sessions.values()].filter((s) => s._childPid).length };
+  };
+  const head = await runPass();
   console.log(`  · refreshWebuiPids, SHIPPED, ${WEBUI_N} live sessions at ${Math.round(process.memoryUsage().rss / 1048576)} MB RSS: ${JSON.stringify(head.error ? head : { ms: head.ms, spawns: head.spawns, pids: head.set.size })}`);
   ok(!head.error, `the shipped copy runs (${head.error || 'ok'})`);
   ok(head.spawns === 0,

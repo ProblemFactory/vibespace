@@ -1857,8 +1857,12 @@ await section(async () => {
     const srv = read('server.js');
     const srvCode = srv.split('\n').filter((l) => !isSpawnComment(l)).join('\n');
     ok(!/pgrep/.test(srvCode), '(a) no `pgrep` survives in server.js code (refreshWebuiPids was the last one)');
-    ok(/readChildPids\(meta\.childPid\)/.test(srvCode) && /require\('\.\/src\/cli-identity'\)/.test(srvCode),
-      '(a) refreshWebuiPids asks THE process reader for the wrapper\'s children');
+    // unit 1 of (g) (lane hub-loop-stalls, 主开发 r6456): refreshWebuiPids is ONE PASS off the loop (src/server/webui-pids.js) — server.js
+    // hands it THE process reader; the pass's fold asks it for the wrapper's children
+    const wpSrc45 = read('src/server/webui-pids.js');
+    ok(/webui-pids\.js'\)\.create\(\{[^}]*\breadChildPids\b/.test(srvCode) && /require\('\.\/src\/cli-identity'\)/.test(srvCode)
+      && /childrenOf\(meta\.childPid\)/.test(wpSrc45) && /readChildPids\(p\)/.test(wpSrc45) && !/pgrep/.test(wpSrc45),
+      '(a) refreshWebuiPids\' pass (src/server/webui-pids.js) asks THE process reader for the wrapper\'s children');
     // …and `scripts/` really is out of the product's path, which is the only
     // thing that makes excluding it from the scope honest.
     const productRequiresScripts = tracked.filter((f) => /require\(['"][^'"]*\/scripts\//.test(read(f)));
@@ -1940,7 +1944,7 @@ await section(async () => {
   // control describes what IT added and nothing else — on a tree somebody has
   // already broken, an absolute count would go red for a reason that is not
   // this control's subject and would say the wrong thing about why.
-  const ANCHOR45 = 'for (const p of readChildPids(meta.childPid)) webuiPids.add(p);';
+  const ANCHOR45 = 'const webuiPids = new Set();';   // unit 1 of (g): the per-session loop moved to src/server/webui-pids.js — the splice needs only a line of server.js
   const srvText = read('server.js');
   ok(srvText.includes(ANCHOR45), 'NEGATIVE CONTROL setup: the splice anchor exists in server.js (a control that cannot be built proves nothing)');
   const strayCount = (text, pidOnly, allow) => spawnSites(text, { pidOnly })
