@@ -16,7 +16,7 @@
  *     (round 2): `ok` (used) when the wrapper acknowledged the frame (VJ.ACK — it holds the values; whether the program reads
  *     them is the program's), else `refused:<the wrapper's code>` (VJ.refusedOutcome — not used, no «last used», never counted
  *     as the actor's failure: src/vault-use.js counts).
- *   · `blocked(actor)` — the lock's ONE helper (`vault.blocked`): the lock's one For-you item names the job (never a new item).
+ *   · `blocked(label)` — the lock's ONE helper (`vault.blocked`): the lock's one For-you item names the job by its label (never a new item).
  *   · `onChange(fn)` — fn(why) after an unlock (`vault-unlocked`) and after a `vault-job` row changed (`vault-approved`): the
  *     engine re-judges every waiting job (src/jobs.js vaultChanged).
  *   · THE APPROVAL CARD (lane vault-job-approval, design-vault-service-secret L1b — the owner's decisions ① ②; stage L3's F1,
@@ -52,6 +52,7 @@ const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const VJ = require('../vault-job.js');
+const VB = require('../vault-blocked.js');   // B-627b: the lock's KINDS OF WAIT (PURE)
 const VR = require('../vault-run.js');
 const VI = require('../vault-inventory.js');
 const SS = require('../secret-shapes.js');   // the card's command, folder and paths are the agent's: a secret SHAPE an agent pasted there by accident is masked (the card is an accident road)
@@ -261,7 +262,7 @@ function create({ vault, grants = () => null, log = () => { }, userTodos = null,
     return receipt;
   }
 
-  function blocked(actor) { try { return vault.blocked(actor, 'start'); } catch { return false; } }
+  function blocked(label) { try { return vault.blocked(VB.actorOf(label), VB.wait('job-start')); } catch { return false; } }   // B-627b: the job's label as its name, the kind «a background job waits to start»
   /** stage L3's F3 (design D9: «批准、拒绝、撤销、等待各记一条 vault-job 审计行»): a start that ENTERS its wait for a locked vault —
    *  ONE `wait` line (the job, the references it waits with) — once a wait (the engine calls it at the wait's start), never a sweep */
   function waited(job, why = 'vault') {

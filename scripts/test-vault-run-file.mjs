@@ -107,7 +107,7 @@ console.log('⑳ A FILE ENTRY (lane lg-vault-file, B-0830): a run gets it as a 0
     wl.vault.fileOpen = keepOpen;
     const bs = wl.vault.blockedSummary();
     console.log(`    judged (the lock's blocked list): ${JSON.stringify((bs.actors || []).map((x) => x.verbs))}`);   // r111 (b): what the leg read, green or red
-    ok(rl.code === 'vault_locked' && !rl.killed && runDirs(wl).length === 0 && (bs.actors || []).some((x) => (x.verbs || []).includes('vibespace-vault run')),
+    ok(rl.code === 'vault_locked' && !rl.killed && runDirs(wl).length === 0 && (bs.actors || []).some((x) => (x.verbs || []).some((v) => v && v.wait === 'vault-run')),
       'round 4: a lock the file\'s read met ⇒ vault_locked (nothing ran) and the run is NAMED in the lock\'s blocked list', { code: rl.code, actors: (bs.actors || []).map((x) => x.verbs) });
     wl.door.closeAll && wl.door.closeAll();
   }

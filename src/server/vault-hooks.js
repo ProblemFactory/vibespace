@@ -48,7 +48,12 @@ const VAULT_ITEM_TEXT = 'The vault is locked — enter the second password to un
 const BLOCKED_TEXT = i18nKey('The vault is locked — waiting on it: {who}. Enter the second password to unlock.');
 const NOTHING_YET = i18nKey('Nothing has been refused yet — whatever the lock stops is named here as it happens.');
 const ROW_LINE = i18nKey('{who} — {what}');
-const MORE_LINE = i18nKey('…and {n} more, refused while it is locked');   // n = the further callers listed; `N+` once some fell past the list's 50 (counted, not named)
+const MORE_LINE = i18nKey('…and {n} more, refused while it is locked');
+// B-627b (主开发 r6629, the flat form): the head once the lock has stopped someone — then ONE LINE A WAITER (src/vault-blocked.js WAITS:
+// each kind of wait its own word, its params strings only), then «…and N more». BLOCKED_TEXT / ROW_LINE stay for a notice stored before
+// (its joined strings still draw as they are)
+const WAITING_TEXT = i18nKey('The vault is locked — what waits on it is listed below. Enter the second password to unlock.');
+const MORE_PLUS = i18nKey('…and at least {n} more, refused while it is locked');   // a verb past a row's table or a caller past the list counted once   // n = the further callers listed; `N+` once some fell past the list's 50 (counted, not named)
 // lane vault-use-law (design q-043 D7): THE DAILY-FAILURE CARD's words — {who} = the actor's name (a conversation, a job,
 // «someone at <address>»), {what} = the entry in words (VU.entryLabel), {n} = the failures in the day
 const FAILING_TEXT = 'Failed vault uses in a day';   // + « — <who>: <what>» = THE row's identity (the store dedupes by bucket + text + action)
@@ -58,6 +63,14 @@ const FAILING_DOOR = i18nKey('Through {door}; the last answer was {code}.');
 const FAILING_ONCE = i18nKey('Filed once a day for this caller and this entry — mark it done when you have looked.');
 const FAILING_PW_HINT = i18nKey('If it was not you: lock the vault and change the sign-in password.');
 
+/** B-627b (主开发 r6522 / r6629): THE LOCKED ITEM's WORDS from the epoch's blocked summary — PURE (the filing below and the suites read
+ *  it). Lines of ONE level: the head, ONE LINE A WAITER (src/vault-blocked.js itemWords — a flat word each, its params strings only:
+ *  the For-you store's law), then «…and N more»; `detail` = the plain English record (THE one filler, VB.english). */
+function blockedItemWords(summary) {
+  const w = summary && summary.count ? VB.itemWords(summary) : null;
+  const lines = w ? [...w.lines, ...(w.more ? [{ key: w.plus ? MORE_PLUS : MORE_LINE, params: { n: w.more } }] : [])] : [{ key: NOTHING_YET }];
+  return { w, detail: lines.map(VB.english).join('\n'), i18n: { text: { key: w ? WAITING_TEXT : LOCKED_TEXT }, detail: lines } };
+}
 function wireVaultHooks({ vault, auth = null, wss = null, hostTokens = null, plugins = null, sealed = [], integrations = null, redial = null, userTodos = null, log = console }) {
   const rederive = () => {
     if (integrations && typeof integrations.vaultChanged === 'function') { try { integrations.vaultChanged(); } catch (e) { log.warn?.(`[vault] the integrations rows were not re-derived: ${(e && e.message) || e}`); } }
@@ -87,16 +100,14 @@ function wireVaultHooks({ vault, auth = null, wss = null, hostTokens = null, plu
   let itemId = null;
   const isVaultItem = (it) => !!it && it.sessionKey === VAULT_INBOX_KEY && !!it.action && it.action.type === 'vault-unlock';
   function fileItem(summary = null) {
-    const w = summary && summary.count ? VB.itemWords(summary) : null;
+    const { w, detail, i18n } = blockedItemWords(summary);   // B-627b: THE item's lines (PURE, above)
     // the owner set it aside during THIS lock epoch (dismissed / done — not the unlock's own resolve) ⇒ quiet until the next
     const prev = itemId ? userTodos.get(itemId) : null;
     const since = (vault.facts() || {}).lockedSince || 0;
     if (w && prev && prev.status !== 'open' && prev.resolvedBy !== 'vault' && (Number(prev.resolvedAt) || 0) >= since) return;
-    const lines = w ? [...w.lines.map((l) => ({ key: ROW_LINE, params: { who: l.who, what: l.what } })), ...(w.moreActors || w.moreRefusals ? [{ key: MORE_LINE, params: { n: w.moreRefusals ? `${w.moreActors}+` : w.moreActors } }] : [])] : [{ key: NOTHING_YET }];
-    const detail = lines.map((l) => l.key.replace(/\{(\w+)\}/g, (m, k) => (l.params && l.params[k] != null ? String(l.params[k]) : m))).join('\n');
     try {
       const r = userTodos.add(VAULT_INBOX_KEY, { origin: 'vault', kind: 'action', urgency: 'urgent', by: 'agent', sessionName: 'Vault', text: VAULT_ITEM_TEXT, detail,
-        i18n: { text: w ? { key: BLOCKED_TEXT, params: { who: w.who } } : { key: LOCKED_TEXT }, detail: lines }, action: { type: 'vault-unlock' } });
+        i18n, action: { type: 'vault-unlock' } });
       if (r && r.id) itemId = r.id;
     } catch (e) { log.warn?.(`[vault] the vault's For-you item was not filed: ${(e && e.message) || e}`); }
   }
@@ -186,5 +197,5 @@ function createVaultAttention({ userTodos = null, now = () => Date.now(), log = 
   return { useFailed, agentPut, keysRevoked, _hours: hours };
 }
 
-module.exports = { wireVaultHooks, createVaultAttention, SIGNED_OUT_CODE, VAULT_INBOX_KEY, RELOCK_TEXT, LOCKED_TEXT, VAULT_ITEM_TEXT, BLOCKED_TEXT, NOTHING_YET, ROW_LINE, MORE_LINE,
+module.exports = { wireVaultHooks, blockedItemWords, WAITING_TEXT, MORE_PLUS, createVaultAttention, SIGNED_OUT_CODE, VAULT_INBOX_KEY, RELOCK_TEXT, LOCKED_TEXT, VAULT_ITEM_TEXT, BLOCKED_TEXT, NOTHING_YET, ROW_LINE, MORE_LINE,
   FAILING_TEXT, FAILING_LINE, FAILING_PW_LINE, FAILING_DOOR, FAILING_ONCE, FAILING_PW_HINT };   // lane vault-use-law: the daily-failure card

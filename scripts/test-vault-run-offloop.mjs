@@ -367,9 +367,9 @@ console.log('THE SCAN OFF THE LOOP — one scrubber worker a run (主开发 r150
     for (let k = 0; k < 300 && w.door.scrubThreads() < 1; k++) await sleep(5);
     const started = w.door.scrubThreads() >= 1; w.vault.lock('test');
     const { r } = await p;
-    return { started, code: r && r.code, blocked: w.vault.blockedSummary().actors.some((a) => a.verbs.includes('vibespace-vault run')) };
+    return { started, code: r && r.code, blocked: w.vault.blockedSummary().actors.some((a) => a.verbs.some((v) => v && v.wait === 'vault-run')) };
   };
-  const ls1 = await lockStartLeg(DOOR), ls0 = await lockStartLeg(doorCopy("if (lockGen !== lg0 || vaultState() !== 'unlocked') { try { vault.blocked(VB.actorName(caller.name, 'a conversation'), 'vibespace-vault run'); } catch { } note('vault_locked', head); return named('vault_locked'); } note('spawn_failed'", "if (lockGen !== lg0 || vaultState() !== 'unlocked') { note('vault_locked', head); return named('vault_locked'); } note('spawn_failed'", 'the refused start under a lock records no block'));   // stale-pins: kept (the replacement IS the release's branch)
+  const ls1 = await lockStartLeg(DOOR), ls0 = await lockStartLeg(doorCopy("if (lockGen !== lg0 || vaultState() !== 'unlocked') { try { vault.blocked(VB.actorOf(caller.name), VB.wait('vault-run')); } catch { } note('vault_locked', head); return named('vault_locked'); } note('spawn_failed'", "if (lockGen !== lg0 || vaultState() !== 'unlocked') { note('vault_locked', head); return named('vault_locked'); } note('spawn_failed'", 'the refused start under a lock records no block'));   // stale-pins: kept (the replacement IS the release's branch)
   ok(ls1.started && ls1.code === 'vault_locked' && ls1.blocked && ls0.started && ls0.code === 'vault_locked' && !ls0.blocked, `r2161 (e) A START REFUSED WHILE THE VAULT LOCKS answers vault_locked and writes the blocked record (the owner's list of who the lock stopped names the run); red control: «the refused start under a lock records no block»`, { ls1, ls0 });
   // r1919 (3): THE CLI SAYS THE COMMAND RAN when its output is withheld — the words from its ONE table (data/bin/vibespace-vault
   // RUN_SAID), a cause it does not know yet said without it; red control: the release's sentence (it never said the command ran)

@@ -131,9 +131,9 @@ async function itemLegs(H) {
   clock.t += 1000; v.lock('door');
   const act = vaultRows(t);
   out.lockAct = act.map((i) => ({ id: i.id, band: band(i), line: i.i18n && i.i18n.text && i.i18n.text.key }));
-  clock.t += 1000; v.blocked('Worker one', 'vibespace-api conversations.rename');
+  clock.t += 1000; v.blocked('Worker one', R('src/vault-blocked.js').wait('api'));   // B-627b: the automation door's kind of wait
   const named = vaultRows(t);
-  out.named = named.map((i) => ({ id: i.id, band: band(i), who: i.i18n && i.i18n.text && i.i18n.text.params && i.i18n.text.params.who }));
+  out.named = named.map((i) => ({ id: i.id, band: band(i), head: i.i18n && i.i18n.text && i.i18n.text.key, lines: i.i18n && i.i18n.detail }));   // B-627b: the head, then ONE LINE A WAITER
   clock.t += 1000; await v.unlock(PW, {});
   await v.setIdleLock(1);
   clock.t += 2 * 3600e3; v.idleTick();
@@ -150,7 +150,7 @@ const H = R('src/server/vault-hooks.js');
   ok(o.boot.length === 1 && o.boot[0].band === 1 && o.badge === 1, 'it is band 1 of the attention list (urgent) — the red badge counts it (the base\'s notice was band 0: never in the badge)', { band: o.boot[0] && o.boot[0].band, badge: o.badge });
   ok(o.afterUnlock === 0 && o.resolvedBy === 'vault', 'the UNLOCK resolves it (resolvedBy vault — nobody answers it by hand)', o);
   ok(o.lockAct.length === 1 && o.lockAct[0].id === o.boot[0].id && o.lockAct[0].band === 1 && o.lockAct[0].line === H.LOCKED_TEXT, 'a LOCK ACT files it again AT ONCE — the same row reopened, urgent — before anybody is refused', o.lockAct);
-  ok(o.named.length === 1 && o.named[0].id === o.boot[0].id && o.named[0].band === 1 && o.named[0].who === 'Worker one (vibespace-api conversations.rename)', 'a refusal then names who on the SAME row (the .326 detail stays; still urgent)', o.named);
+  ok(o.named.length === 1 && o.named[0].id === o.boot[0].id && o.named[0].band === 1 && o.named[0].head === H.WAITING_TEXT && JSON.stringify(o.named[0].lines) === JSON.stringify([{ key: R('src/vault-blocked.js').WAITS.api.named, params: { who: 'Worker one' } }]), 'a refusal then names who on the SAME row — its head, then ONE LINE A WAITER (B-627b; the .326 detail stays; still urgent)', o.named);
   ok(o.idleState === 'locked' && o.idle.length === 1 && o.idle[0].id === o.boot[0].id && o.idle[0].band === 1, 'the IDLE LOCK files it too, at the moment it locks', o);
   ok(o.rows === 1, 'one row, ever (every filing is the same id)', o.rows);
 }

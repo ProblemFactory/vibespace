@@ -16740,4 +16740,43 @@ export default {
   "That link could not be proven — nothing was done": "そのリンクを証明できませんでした — 何もしていません",   // row B-98ea r6970: this side's own refusals, in its own words
   "The link could not be recorded — nothing was done; try again": "リンクを記録できませんでした — 何もしていません。もう一度試してください",   // row B-98ea r6970: this side's own refusals, in its own words
   "That ask is not offered by that linked VibeSpace": "その依頼はリンク先の VibeSpace では提供されていません",   // row B-98ea r6970: this side's own refusals, in its own words
+  "VibeSpace waits to open the accounts store": "VibeSpace がアカウントのストアを開くのを待っています", // B-627b (r6629): the vault's locked notice, one line a waiter
+  "VibeSpace waits to open the mounts store": "VibeSpace がマウントのストアを開くのを待っています", // B-627b (r6629): the vault's locked notice, one line a waiter
+  "VibeSpace waits to open the integrations store": "VibeSpace が連携のストアを開くのを待っています", // B-627b (r6629): the vault's locked notice, one line a waiter
+  "VibeSpace waits to open the channels store": "VibeSpace がチャネルのストアを開くのを待っています", // B-627b (r6629): the vault's locked notice, one line a waiter
+  "VibeSpace waits to open the app secrets store": "VibeSpace がアプリのシークレットのストアを開くのを待っています", // B-627b (r6629): the vault's locked notice, one line a waiter
+  "VibeSpace waits to open the passkeys store": "VibeSpace がパスキーのストアを開くのを待っています", // B-627b (r6629): the vault's locked notice, one line a waiter
+  "VibeSpace waits to open the store {thing}": "VibeSpace がストア {thing} を開くのを待っています", // B-627b (r6629): the vault's locked notice, one line a waiter
+  "VibeSpace waits to read a device link token": "VibeSpace がデバイスリンクのトークンを読むのを待っています", // B-627b (r6629): the vault's locked notice, one line a waiter
+  "VibeSpace waits to read an automation key": "VibeSpace が自動化キーを読むのを待っています", // B-627b (r6629): the vault's locked notice, one line a waiter
+  "VibeSpace waits to read the sealed file {thing}": "VibeSpace が封印されたファイル {thing} を読むのを待っています", // B-627b (r6629): the vault's locked notice, one line a waiter
+  "VibeSpace waits to read a stored file": "VibeSpace が保存されたファイルを読むのを待っています", // B-627b (r6629): the vault's locked notice, one line a waiter
+  "VibeSpace waits to read an agent secret": "VibeSpace がエージェントのシークレットを読むのを待っています", // B-627b (r6629): the vault's locked notice, one line a waiter
+  "VibeSpace waits to read a stored password or key": "VibeSpace が保存されたパスワードまたはキーを読むのを待っています", // B-627b (r6629): the vault's locked notice, one line a waiter
+  "VibeSpace waits to read a website login": "VibeSpace がウェブサイトのログインを読むのを待っています", // B-627b (r6629): the vault's locked notice, one line a waiter
+  "VibeSpace waits to read a model provider's key": "VibeSpace がモデルプロバイダーのキーを読むのを待っています", // B-627b (r6629): the vault's locked notice, one line a waiter
+  "VibeSpace waits to read the stored secret {thing}": "VibeSpace が保存されたシークレット {thing} を読むのを待っています", // B-627b (r6629): the vault's locked notice, one line a waiter
+  "The relay waits to set its token": "リレーがトークンの設定を待っています", // B-627b (r6629): the vault's locked notice, one line a waiter
+  "The relay waits to start": "リレーが起動を待っています", // B-627b (r6629): the vault's locked notice, one line a waiter
+  "The relay waits to publish a public URL": "リレーが公開 URL の公開を待っています", // B-627b (r6629): the vault's locked notice, one line a waiter
+  "Conversation “{who}” waits for its link to {thing}": "会話「{who}」が {thing} へのリンクを待っています", // B-627b (r6629): the vault's locked notice, one line a waiter
+  "A conversation waits for its link to {thing}": "ある会話が {thing} へのリンクを待っています", // B-627b (r6629): the vault's locked notice, one line a waiter
+  "Conversation “{who}” waits for its link to a paired machine": "会話「{who}」がペアリング済みのマシンへのリンクを待っています", // B-627b (r6629): the vault's locked notice, one line a waiter
+  "A conversation waits for its link to a paired machine": "ある会話がペアリング済みのマシンへのリンクを待っています", // B-627b (r6629): the vault's locked notice, one line a waiter
+  "Conversation “{who}” waits to use an automation key": "会話「{who}」が自動化キーの使用を待っています", // B-627b (r6629): the vault's locked notice, one line a waiter
+  "A conversation waits to use an automation key": "ある会話が自動化キーの使用を待っています", // B-627b (r6629): the vault's locked notice, one line a waiter
+  "Conversation “{who}” waits to ask you for a value": "会話「{who}」があなたに値を求めるのを待っています", // B-627b (r6629): the vault's locked notice, one line a waiter
+  "A conversation waits to ask you for a value": "ある会話があなたに値を求めるのを待っています", // B-627b (r6629): the vault's locked notice, one line a waiter
+  "Conversation “{who}” waits to run a command with its secrets": "会話「{who}」がシークレットを使ってコマンドを実行するのを待っています", // B-627b (r6629): the vault's locked notice, one line a waiter
+  "A conversation waits to run a command with its secrets": "ある会話がシークレットを使ってコマンドを実行するのを待っています", // B-627b (r6629): the vault's locked notice, one line a waiter
+  "Machine “{who}” waits for its device link": "マシン「{who}」がデバイスリンクを待っています", // B-627b (r6629): the vault's locked notice, one line a waiter
+  "A paired machine waits for its device link": "ペアリング済みのマシンがデバイスリンクを待っています", // B-627b (r6629): the vault's locked notice, one line a waiter
+  "Channel account “{who}” waits to sign in": "チャネルのアカウント「{who}」がサインインを待っています", // B-627b (r6629): the vault's locked notice, one line a waiter
+  "A channel account waits to sign in": "チャネルのアカウントがサインインを待っています", // B-627b (r6629): the vault's locked notice, one line a waiter
+  "Background job “{who}” waits to start": "バックグラウンドジョブ「{who}」が起動を待っています", // B-627b (r6629): the vault's locked notice, one line a waiter
+  "A background job waits to start": "バックグラウンドジョブが起動を待っています", // B-627b (r6629): the vault's locked notice, one line a waiter
+  "“{who}” waits on the vault": "「{who}」が保管庫を待っています", // B-627b (r6629): the vault's locked notice, one line a waiter
+  "Something waits on the vault": "保管庫を待っているものがあります", // B-627b (r6629): the vault's locked notice, one line a waiter
+  "The vault is locked — what waits on it is listed below. Enter the second password to unlock.": "保管庫はロック中 — 待っているものを下に示します。第二パスワードを入力して解除してください", // B-627b (r6629): the vault's locked notice, one line a waiter
+  "…and at least {n} more, refused while it is locked": "…ほか少なくとも {n} 件がロック中に拒否されました", // B-627b (r6629): the vault's locked notice, one line a waiter
 };

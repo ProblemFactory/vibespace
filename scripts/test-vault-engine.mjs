@@ -398,11 +398,11 @@ console.log('M  A REFUSAL IS THE SIGNAL (lane vault-locked-refusal-notice) — w
   const vf = []; for (let i = 0; i < 11; i++) vf.push(V9.note({ actor: 'one', verb: `verb ${i}`, epoch: 1 }).fresh);
   ok(V9.summary().actors[0].verbs.length === VB.MAX_VERBS && V9.summary().actors[0].moreVerbs === 3 && vf.filter(Boolean).length === VB.MAX_VERBS + 1, `≤ ${VB.MAX_VERBS} verbs a row, the rest a count (one fresh note past the bound)`);
   const W = VB.createBlocked();
-  W.note({ actor: VB.HUB, verb: 'the accounts store', epoch: 1 });
-  for (const a of ['Lane A', 'Lane B', 'mac-mini', 'Lark — Inbox', 'Lane E']) W.note({ actor: a, verb: 'v', epoch: 1 });
+  W.note({ actor: VB.HUB, verb: VB.storeWait('accounts'), epoch: 1 });   // B-627b: a door's KIND OF WAIT
+  for (const a of ['Lane A', 'Lane B', 'mac-mini', 'Lark — Inbox', 'Lane E']) W.note({ actor: a, verb: VB.wait('vault-run'), epoch: 1 });
   const iw = VB.itemWords(W.summary());
-  ok(iw.who.startsWith('Lane A (v) · Lane B (v) · mac-mini (v) · Lark — Inbox (v)') && iw.who.endsWith(' · …') && iw.lines.length === 6 && iw.lines[5].who === VB.HUB, 'the item’s words: the named callers first (≤ 4 on its line, then …), VibeSpace’s own reads last; one detail line each', JSON.stringify(iw));
-  ok(VB.itemWords(bs).lines.length === VB.DETAIL_ROWS && VB.itemWords(bs).moreActors === VB.MAX_ACTORS - VB.DETAIL_ROWS && VB.itemWords(bs).moreRefusals === 10, '… bounded too: ≤ 11 detail lines, the rest counted (the store keeps ≤ 12 i18n lines)');
+  ok(iw.lines.length === 6 && JSON.stringify(iw.lines[0]) === JSON.stringify({ key: VB.WAITS['vault-run'].named, params: { who: 'Lane A' } }) && iw.lines.slice(0, 5).map((l) => l.params.who).join() === 'Lane A,Lane B,mac-mini,Lark — Inbox,Lane E' && JSON.stringify(iw.lines[5]) === JSON.stringify({ key: VB.WAITS['store-accounts'].anon }) && iw.more === 0 && iw.lines.every((l) => !l.params || Object.values(l.params).every((v) => typeof v === 'string')), 'the item’s words (B-627b, the flat form): ONE LINE A WAITER — the named callers first, VibeSpace’s own reads last, each its kind’s own word, its params strings only (the store’s law)', JSON.stringify(iw));
+  ok(VB.itemWords(bs).lines.length === VB.WAIT_LINES_MAX && VB.itemWords(bs).more === VB.MAX_ACTORS - VB.WAIT_LINES_MAX + 10 && VB.itemWords(bs).plus === true, '… bounded too: ≤ 8 waiter lines, the rest ONE «…and at least N more» (the callers past the list counted once each)');
   ok(/the user has already been told/.test(VB.AGENT_WORDS) && /do not ask them to unlock it or for its password/.test(VB.AGENT_WORDS) && VB.agentWords('x waits').startsWith('the vault is locked — x waits; the user has already been told'), 'THE words toward an agent: the user was already told — never ask them to unlock');
 
   // the engine
@@ -419,11 +419,11 @@ console.log('M  A REFUSAL IS THE SIGNAL (lane vault-locked-refusal-notice) — w
   const box = boxOf(dir, '.accounts-key');
   const err = refusalOf(() => box.dec(SB.encWith(crypto.randomBytes(32), 'x')));
   const s1 = e.blockedSummary();
-  ok(err && err.reason === KF.VAULT_LOCKED && s1.count === 1 && s1.actors[0].actor === VB.HUB && s1.actors[0].verbs.join() === 'the accounts store', 'THE STORE-KEY ROAD notes itself: a store’s key read refused while locked ⇒ actor «VibeSpace», the store as the verb (nothing read — the lock law unchanged)', JSON.stringify(s1));
+  ok(err && err.reason === KF.VAULT_LOCKED && s1.count === 1 && s1.actors[0].actor === VB.HUB && JSON.stringify(s1.actors[0].verbs) === JSON.stringify([VB.storeWait('accounts')]), 'THE STORE-KEY ROAD notes itself: a store’s key read refused while locked ⇒ actor «VibeSpace», the store as the verb (nothing read — the lock law unchanged)', JSON.stringify(s1));
   ok(e.facts().blocked === 1 && sent.some((m) => m.type === 'vault-state' && m.blocked === 1) && runs.length === 1 && runs[0].count === 1, 'a fresh note re-announces the facts (blocked = 1, the strip’s count) and runs onBlocked ONCE with the summary');
   refusalOf(() => box.dec('x')); refusalOf(() => box.enc('y'));
   ok(runs.length === 1 && e.blockedSummary().actors[0].n === 3, 'the same store refused again ⇒ counted, no hook, no broadcast storm');
-  ok(e.secretGet('host:host-0123456789abcdef').code === KF.VAULT_LOCKED && e.blockedSummary().actors[0].verbs.includes('a device link token') && !JSON.stringify(e.blockedSummary()).includes('0123456789abcdef'), 'a secret refused while locked ⇒ noted by its kind («a device link token») — never the machine’s id');
+  ok(e.secretGet('host:host-0123456789abcdef').code === KF.VAULT_LOCKED && e.blockedSummary().actors[0].verbs.some((v) => v && v.wait === 'secret-host') && !JSON.stringify(e.blockedSummary()).includes('0123456789abcdef'), 'a secret refused while locked ⇒ noted by its kind («a device link token») — never the machine’s id');
   ok(e.blocked('Worker one', 'vibespace-api conversations.rename') === true && runs.length === 3 && e.facts().blocked === 2, 'a door’s own note (the ONE helper) ⇒ a second actor, the hook runs');
   ok(e.state() === 'locked' && !fs.existsSync(path.join(dir, '.accounts-key')), 'the lock law is unchanged: still locked, no key file written by any note');
   await e.unlock(PW);
@@ -798,7 +798,7 @@ console.log('Q  A FREE ENTRY (lane vault-paste-request — the owner: 「我压�
   ok(!rec.includes(VAL) && /"label": "Router admin"/.test(rec), 'the record holds the label in the clear and the value only wrapped');
   v.lock('door');
   const lk = v.secretPut('secret:0b1b2c3d4e', VAL, { label: 'x' });
-  ok(!lk.ok && lk.code === 'key-unreadable:vault_locked' && v.blockedSummary().count >= 1 && /a stored password or key/.test(JSON.stringify(v.blockedSummary())), 'LOCKED ⇒ refused by name, and the refusal names what it stopped in words («a stored password or key» — never the id)', { lk, b: v.blockedSummary() });
+  ok(!lk.ok && lk.code === 'key-unreadable:vault_locked' && v.blockedSummary().count >= 1 && /"wait":"secret-secret"/.test(JSON.stringify(v.blockedSummary())), 'LOCKED ⇒ refused by name, and the refusal names what it stopped in words («a stored password or key» — never the id)', { lk, b: v.blockedSummary() });
   ok(v.secretDrop('secret:0a1b2c3d4e').ok && !v.secretNames().some((x) => x.name === 'secret:0a1b2c3d4e'), 'its delete door forgets it — a locked vault forgets too (no key needed)');
   ok(!frames.some((f) => f.includes(VAL)), 'no broadcast frame holds the value');
   v.close();

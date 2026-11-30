@@ -682,8 +682,8 @@ const items9 = ((((await api('GET', '/api/user-todos')).json || {}).todos || {})
 // The law itself is held in process by scripts/test-vault-loud.mjs («a LOCK ACT files it again AT ONCE», with its red «the base
 // files NOTHING at a lock act»).
 const LOCK_WORDS9 = 'The vault is locked — agents that need a credential will be refused until you unlock it. Enter the second password to unlock.';
-const WAIT_WORDS9 = 'The vault is locked — waiting on it: {who}. Enter the second password to unlock.';
-const LOCK_ACT_OWN9 = { actor: 'VibeSpace', verbs: ['the integrations store'] };   // what the lock act itself reads (the probe's placing)
+const WAIT_WORDS9 = 'The vault is locked — what waits on it is listed below. Enter the second password to unlock.';   // B-627b (主开发 r6629): the head, then ONE LINE A WAITER
+const LOCK_ACT_OWN9 = 'VibeSpace waits to open the integrations store';   // what the lock act itself reads (the probe's placing) — its line (src/vault-blocked.js WAITS store-integrations)
 /** → { shape, road, read, first } over the vault's open rows of one read. shape: ONE row, an action, urgent. road: 'seen' (the lock's
  *  own words) · 'unseen' (a later refusal's words: the callers beyond the lock act's own in `first`) · 'red' (anything else) */
 const judge9L = (rows) => {
@@ -693,15 +693,11 @@ const judge9L = (rows) => {
   const key = r.i18n && r.i18n.text && r.i18n.text.key;
   if (key === LOCK_WORDS9) return { shape, road: 'seen', read: 'the lock’s own words' };
   if (key !== WAIT_WORDS9) return { shape, road: 'red', read: `other words: ${String(key).slice(0, 90)}` };
-  const who = String((r.i18n.text.params && r.i18n.text.params.who) || '');
-  // the words' callers, each «actor (verb, verb)» (src/vault-blocked.js itemWords), the lock act's own read taken out; «…» = more callers
-  const first = who.split(' · ').map((part) => {
-    const m = /^(.*) \((.*)\)$/.exec(part);
-    if (!m) return part;
-    const verbs = m[2].split(', ').filter((v) => !(m[1] === LOCK_ACT_OWN9.actor && LOCK_ACT_OWN9.verbs.includes(v)));
-    return verbs.length ? `${m[1]} (${verbs.join(', ')})` : null;
-  }).filter(Boolean);
-  return first.length ? { shape, road: 'unseen', read: `a later refusal’s words: ${who}`, first: first.join(' · ') } : { shape, road: 'red', read: `the lock act’s own refusal alone: ${who || '(no one named)'}` };
+  const lines = Array.isArray(r.i18n.detail) ? r.i18n.detail : [];
+  const said = (l) => String((l && l.key) || '').replace(/\{(\w+)\}/g, (m, x) => (l.params && l.params[x] != null ? String(l.params[x]) : m));
+  // the waiter lines (src/vault-blocked.js itemWords — one a waiter, a flat word), the lock act's own read taken out, and the «…and N more» line
+  const all = lines.map(said), first = lines.filter((l) => l.key !== LOCK_ACT_OWN9 && !/^…and /.test(String(l.key || ''))).map(said);
+  return first.length ? { shape, road: 'unseen', read: `a later refusal’s lines: ${all.join(' | ')}`, first: first.join(' | ') } : { shape, road: 'red', read: `the lock act’s own refusal alone: ${all.join(' | ') || '(no one named)'}` };
 };
 const j9 = judge9L(items9);
 const rows9 = items9.map((i) => ({ kind: i.kind, urgency: i.urgency, i18n: i.i18n }));
@@ -711,9 +707,9 @@ if (j9.road === 'unseen') skip('⑨L the lock’s own words', `not observable in
 else check('⑨L … in the lock’s own words: the law seen (a later refusal’s words are a named skip; the lock act’s own refusal alone or any other words: red)', j9.road === 'seen', { read: j9.read, rows: rows9 });
 // the judge's three roads, each fed the row it names: the slow box's reading (the probe's words, 20 s after the sign-in) is the
 // not-observable road, never a pass; the row a lock act that filed nothing leaves at once is refused; the lock's own words are the law seen
-const row9 = (key, who) => [{ kind: 'action', urgency: 'urgent', i18n: { text: { key, ...(who ? { params: { who } } : {}) } } }];
-const late9 = judge9L(row9(WAIT_WORDS9, 'VibeSpace (the integrations store, the accounts store)'));
-check('⑨L … the judge sends the slow box’s reading to the not-observable road, naming who came first (the accounts store), never to a pass', late9.road === 'unseen' && late9.first === 'VibeSpace (the accounts store)', late9);
+const row9 = (key, lines) => [{ kind: 'action', urgency: 'urgent', i18n: { text: { key }, detail: lines || [] } }];   // B-627b: the head, then ONE LINE A WAITER
+const late9 = judge9L(row9(WAIT_WORDS9, [{ key: 'VibeSpace waits to open the integrations store' }, { key: 'VibeSpace waits to open the accounts store' }]));
+check('⑨L … the judge sends the slow box’s reading to the not-observable road, naming who came first (the accounts store), never to a pass', late9.road === 'unseen' && late9.first === 'VibeSpace waits to open the accounts store', late9);
 const seen9 = judge9L(row9(LOCK_WORDS9));
 check('⑨L … the judge takes the lock’s own words as the law seen', seen9.road === 'seen' && seen9.shape === true, seen9);
 const ctl9 = judge9L(row9(WAIT_WORDS9, 'VibeSpace (the integrations store)'));

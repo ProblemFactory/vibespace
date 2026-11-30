@@ -1898,7 +1898,7 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
     if (!scope || !caller.conversationId) return named('unauthorized');
     const st = vaultState();
     if (st === 'not_set_up') return named('vault_not_set_up');
-    if (st !== 'unlocked') { try { vault.blocked(VB.actorName(caller.name, 'a conversation'), 'vibespace-vault request'); } catch { } return named('vault_locked'); }
+    if (st !== 'unlocked') { try { vault.blocked(VB.actorOf(caller.name), VB.wait('vault-request')); } catch { } return named('vault_locked'); }
     if (caller.remote) return named('device_road_later');
     const raw = String(entry == null ? '' : entry).trim(), why0 = String(purpose == null ? '' : purpose);
     if (raw.length > 1024 || why0.length > 4 * PURPOSE_MAX) return named('request_too_large');
@@ -2579,7 +2579,7 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
     if (!caller.conversationId) return named('unauthorized');
     const st = vaultState();
     if (st === 'not_set_up') return named('vault_not_set_up');
-    if (st !== 'unlocked') { try { vault.blocked(VB.actorName(caller.name, 'a conversation'), 'vibespace-vault run'); } catch { } note('vault_locked'); return named('vault_locked'); }
+    if (st !== 'unlocked') { try { vault.blocked(VB.actorOf(caller.name), VB.wait('vault-run')); } catch { } note('vault_locked'); return named('vault_locked'); }
     if (!Array.isArray(args) || args.reduce((n, x) => n + String(x).length, 0) > ARGS_MAX || String(cwd || '').length > CWD_MAX) return named('request_too_large');
     const pr = VR.parseRunArgs(args);
     if (!pr.ok) return pr;
@@ -2732,7 +2732,7 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
         const got = await digestOf(toolFd, tstat);   // memoised per (dev,ino,size,mtime,ctime): concurrent callers share ONE hash, a repeat run of an unchanged tool re-hashes nothing
         driftNote(spec.tool, tstat, got, head, toolName);   // the DRIFT RECORD — records + audits a changed root-owned tool; NEVER refuses
         if (!hasProcFd) closeTool();   // a sealed (root-owned) inode is unswappable by path — exec by path where /proc/<pid>/fd is absent (not Linux)
-        if (vaultState() !== 'unlocked') { try { vault.blocked(VB.actorName(caller.name, 'a conversation'), 'vibespace-vault run'); } catch { } note('vault_locked', { ...head }); return named('vault_locked'); }
+        if (vaultState() !== 'unlocked') { try { vault.blocked(VB.actorOf(caller.name), VB.wait('vault-run')); } catch { } note('vault_locked', { ...head }); return named('vault_locked'); }
         if (signal && signal.aborted) { note('caller_gone', head); return named('caller_gone'); }
       }
       // round 15 (MINOR): only the gh verbs that DRIVE git (repo clone/fork/sync, pr checkout, pr merge --delete-branch, repo
@@ -2906,7 +2906,7 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
         verdict = VR.runVerdict({ state: vaultState(), plan: spec, shape, entries: again, granted, remembered: { until: null }, seen: true, instance: instanceKind(), policy: 'allow', passes: [...passes(), ...answered], now: now() });
         if (verdict.ok) verdict = { ok: true, by: asked === 'always' ? (a.window ? 'window' : 'always') : 'once' };   // r7: the run the «Allow for 1 hour» press let through
       }
-      if (!verdict.ok) { if (verdict.code === 'vault_locked') { try { vault.blocked(VB.actorName(caller.name, 'a conversation'), 'vibespace-vault run'); } catch { } } note(verdict.code, { ...head, askId }); return verdict; }
+      if (!verdict.ok) { if (verdict.code === 'vault_locked') { try { vault.blocked(VB.actorOf(caller.name), VB.wait('vault-run')); } catch { } } note(verdict.code, { ...head, askId }); return verdict; }
       // THE SCAN OFF THE LOOP (主开发 r1573; the read's BLOCKER): the run's scrubber worker starts HERE, before the caller, the caps
       // and the once-grant are asked — so no await sits between the cap check below and runs.add, and a refusal after it spends no
       // grant. It starts without the values: spawnRun hands them over, once, right before the child spawns. One that cannot start
@@ -2918,10 +2918,10 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
       startingBy.set(sconv, (startingBy.get(sconv) || 0) + 1); startingAll++;
       let scrub;
       try { scrub = await startScrub(); } finally { const n = (startingBy.get(sconv) || 1) - 1; if (n > 0) startingBy.set(sconv, n); else startingBy.delete(sconv); startingAll--; }
-      if (scrub.refused) { giveBackLate(); if (signal && signal.aborted) { note('caller_gone', head); return named('caller_gone'); } if (lockGen !== lg0 || vaultState() !== 'unlocked') { try { vault.blocked(VB.actorName(caller.name, 'a conversation'), 'vibespace-vault run'); } catch { } note('vault_locked', head); return named('vault_locked'); } note('spawn_failed', { ...head, why: `the scrubber (${scrub.refused})` }); return named('spawn_failed', { why: 'the scrubber could not start' }); }   // the caller gone first (the read's #22)
+      if (scrub.refused) { giveBackLate(); if (signal && signal.aborted) { note('caller_gone', head); return named('caller_gone'); } if (lockGen !== lg0 || vaultState() !== 'unlocked') { try { vault.blocked(VB.actorOf(caller.name), VB.wait('vault-run')); } catch { } note('vault_locked', head); return named('vault_locked'); } note('spawn_failed', { ...head, why: `the scrubber (${scrub.refused})` }); return named('spawn_failed', { why: 'the scrubber could not start' }); }   // the caller gone first (the read's #22)
       scrubOfRun = scrub;   // r1919 (5): a started worker only (a refused start is no scrubber: its worker already ended)
       const unscrub = (r) => { scrub.close(); return r; };
-      if (lockGen !== lg0 || vaultState() !== 'unlocked') { try { vault.blocked(VB.actorName(caller.name, 'a conversation'), 'vibespace-vault run'); } catch { } note('vault_locked', head); return unscrub(named('vault_locked')); }
+      if (lockGen !== lg0 || vaultState() !== 'unlocked') { try { vault.blocked(VB.actorOf(caller.name), VB.wait('vault-run')); } catch { } note('vault_locked', head); return unscrub(named('vault_locked')); }
       if (signal && signal.aborted) { giveBackLate(); note('caller_gone', head); return unscrub(named('caller_gone')); }
       if (callerRuns(caller.conversationId) >= RUNS_PER_CALLER || runs.size + holds.size >= RUNS_MAX) { giveBackLate(); return unscrub(named('too_many_runs')); }
       // A ONCE-GRANT IS SPENT BEFORE THE RUN (a grant never runs twice): still the very row the verdict read — a lock, the switch
@@ -2991,7 +2991,7 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
       try { v = fileFactsOf(r) ? await fileBytesRaced(r, signal) : valueOf(r); } catch (e) {
         const c0 = String((e && e.code) || 'unreadable'), c = /vault_locked/.test(c0) ? 'vault_locked' : c0;
         dropValues(); closeTool();
-        if (c === 'vault_locked') { try { vault.blocked(VB.actorName(caller.name, 'a conversation'), 'vibespace-vault run'); } catch { } }   // round 3: a lock the read met names the run, as every other lock refusal of the door does
+        if (c === 'vault_locked') { try { vault.blocked(VB.actorOf(caller.name), VB.wait('vault-run')); } catch { } }   // round 3: a lock the read met names the run, as every other lock refusal of the door does
         // the cure: a sealed file that cannot be opened (or a lock while it was read) is said by its OWN name, with its door
         if (STATUS[c]) { note(c, { ...head, ref: r.ref }); return named(c, { ref: r.ref }); }
         note('entry_unknown', { ...head, ref: r.ref, why: c.slice(0, 60) }); return named('entry_unknown', { ref: r.ref });
@@ -3006,7 +3006,7 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
     // never a masker of its own (the cure's index and stepper are gone: one scrubber cannot disagree with itself), never on the loop.
     // A lock (its epoch moved) or the caller gone while the file was read stops it HERE: nothing spawns, never spawn-then-stop.
     const stopIf = () => { if (lockGen !== lg0 || vaultState() !== 'unlocked') throw Object.assign(new Error('locked'), { code: 'vault_locked' }); if (signal && signal.aborted) throw Object.assign(new Error('gone'), { code: 'caller_gone' }); };
-    const stopped = (e) => { dropValues(); closeTool(); if (e.code === 'vault_locked') { try { vault.blocked(VB.actorName(caller.name, 'a conversation'), 'vibespace-vault run'); } catch { } } note(e.code, { ...head }); return named(e.code); };
+    const stopped = (e) => { dropValues(); closeTool(); if (e.code === 'vault_locked') { try { vault.blocked(VB.actorOf(caller.name), VB.wait('vault-run')); } catch { } } note(e.code, { ...head }); return named(e.code); };
     try { stopIf(); } catch (e) { return stopped(e); }
     // 主开发 r4625 (1): THE CHECKS ASKED AGAIN AFTER THE READ — an entry re-put under the same name while the run waited (its scan
     // worker, a card, the read) can turn a text reference into a file, or a file past the figure; refused by the same names, nothing
@@ -3091,7 +3091,7 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
           // the run's RECEIPT (minted at the run's start): the agent's answer, its audit line and each entry's use line carry the same one (design D1: a use + a receipt)
           const line = { ...head, receipt, allowedBy: verdict.by, askId, exit: Number.isInteger(code) ? code : null, signal: sig || null, ms, timedOut: stoppedBy === 'timeout', truncated, tailDropped: false, strays, scrubbed, redacted: outT.redacted + errT.redacted, stdout: utf8Head(outT.text), stderr: utf8Head(errT.text) };
           if (spawnErr) { const { receipt: _r, ...noRun } = line; note('spawn_failed', { ...noRun, why: spawnErr }); resolve(named('spawn_failed', { why: spawnErr })); return; }   // no child ran: no receipt, no use
-          if (stoppedBy === 'lock') { const ranFirst = stoppedAt !== 'lock'; note('vault_locked', { ...line, killed: !ranFirst, ...(ranFirst ? { ran: true } : {}) }); try { vault.blocked(VB.actorName(caller.name, 'a conversation'), 'vibespace-vault run'); } catch { } resolve(ranFirst ? { ...named('vault_locked', { killed: false, ran: true, receipt }), words: LOCKED_AFTER_RAN[stoppedAt === 'timeout' || stoppedAt === 'gone' ? stoppedAt : 'end'] } : named('vault_locked', { killed: true })); return; }   // r2161 (c): a child that FINISHED before the lock — its words (and the CLI) say the command RAN
+          if (stoppedBy === 'lock') { const ranFirst = stoppedAt !== 'lock'; note('vault_locked', { ...line, killed: !ranFirst, ...(ranFirst ? { ran: true } : {}) }); try { vault.blocked(VB.actorOf(caller.name), VB.wait('vault-run')); } catch { } resolve(ranFirst ? { ...named('vault_locked', { killed: false, ran: true, receipt }), words: LOCKED_AFTER_RAN[stoppedAt === 'timeout' || stoppedAt === 'gone' ? stoppedAt : 'end'] } : named('vault_locked', { killed: true })); return; }   // r2161 (c): a child that FINISHED before the lock — its words (and the CLI) say the command RAN
           if (stoppedBy === 'gone') { note('caller_gone', { ...line, killed: true }); resolve(named('caller_gone', { killed: true })); return; }   // the cure's round 3: a child RAN — `killed`, so restoreOnce ends its once-grant as used (caller_gone is BURNED only when nothing ran)
           note('ran', line);
           resolve({ ok: true, exit: line.exit, signal: line.signal, timedOut: line.timedOut, truncated, ms, stdout: outT.text, stderr: errT.text, scrubbed: { hits: scrubbed.hits, bytes: scrubbed.bytes, ...(scrubbed.withheld ? { withheld: scrubbed.withheld } : {}) }, redacted: line.redacted, by: verdict.by, shapeId: head.shapeId, receipt });

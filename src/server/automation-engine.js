@@ -873,7 +873,7 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
     const subject = caller && caller.conversationId ? `session:${caller.conversationId}` : null;
     const done = (r, keyId = null, extra = {}) => {
       // lane vault-locked-refusal-notice: a LOCKED refusal is the signal — the vault's ONE helper notes the conversation by its NAME and the verb
-      if (r && r.code === 'vault_locked' && typeof vault.blocked === 'function') { try { vault.blocked(VB.actorName(caller && caller.name, 'a conversation'), `vibespace-api ${verb}`); } catch { } }
+      if (r && r.code === 'vault_locked' && typeof vault.blocked === 'function') { try { vault.blocked(VB.actorOf(caller && caller.name), VB.wait('api'));   /* B-627b: a kind of wait (its words name no verb id) */ } catch { } }
       audit({ keyId, subject: subject || 'unknown', verb, args: r.args || extra.args || null, ok: r.ok, code: r.code, ...(extra.ask ? { ask: extra.ask } : {}), ...(extra.once ? { once: extra.once } : {}) });
       // lane vault-window-v2 (design q-047 §3.4): a refusal the owner can act on (locked / not granted / expired) is a 「使用失败」
       // notice in For you — ONE per key per hour (src/server/vault-hooks.js createVaultAttention; the rule PURE in vault-inventory)

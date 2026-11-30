@@ -830,8 +830,8 @@ function create({ dataDir, signInPassword = () => false, bcast = () => {}, log =
     return { ok: true, value: want };
   }
   // ── A REFUSAL IS THE SIGNAL (lane vault-locked-refusal-notice) ──
-  const storeVerb = (name) => { const k = STORE_KEYS.find((x) => x.name === name); return k ? `the ${k.store} store` : name; };
-  const secretVerb = (name) => { const n = String(name), kind = n.split(':')[0]; return kind === 'host' ? 'a device link token' : kind === 'apikey' ? 'an automation key' : kind === 'file' ? `the sealed file ${n.slice(5)}` : kind === 'keyfile' ? 'a stored file' : kind === 'agent' ? 'an agent secret' : kind === 'secret' ? 'a stored password or key' : kind === 'web-login' ? 'a website login' : kind === 'provider' ? 'a model provider\'s key' : `the stored secret ${n}`; };   // a machine's / a key's id (and an agent entry's scope) is never the words
+  const storeVerb = (name) => { const k = STORE_KEYS.find((x) => x.name === name); return k ? VB.storeWait(k.store) : VB.wait('store-other', name); };   // B-627b: a KIND OF WAIT (src/vault-blocked.js WAITS — the page words it)
+  const secretVerb = (name) => VB.secretWait(name);   // B-627b: a KIND OF WAIT by the entry's kind (a machine's / a key's id is never the words)
   /** THE ONE HELPER a door calls when it refuses `vault_locked`: `actor` = WHO it stopped (a NAME a person reads — the door
    *  passes the conversation's / the machine's / the account's name, never an id), `verb` = WHAT. Only while LOCKED (a
    *  not-set-up vault refuses nothing by this code). A note that changes what the owner reads re-announces the facts and

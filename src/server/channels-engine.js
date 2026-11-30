@@ -684,7 +684,7 @@ function create(deps = {}) {
   const vaultLocked = () => { try { const r = box.refusal(); return !!(r && r.code === VAULT_LOCKED_CODE); } catch { return false; } };
   /** lane vault-locked-refusal-notice: a sign-in the LOCKED vault keeps closed is noted by the account's label (the vault's
    *  ONE helper — the owner's For-you item names it; the store road noted «VibeSpace — the channels store» beside it) */
-  const noteLocked = (rec) => { try { const v = vaultForDir(dataDir); if (v && typeof v.blocked === 'function') v.blocked(VB.actorName(rec && rec.label, 'a channel account'), 'its sign-in'); } catch { } };
+  const noteLocked = (rec) => { try { const v = vaultForDir(dataDir); if (v && typeof v.blocked === 'function') v.blocked(VB.actorOf(rec && rec.label), VB.wait('channel-signin'));   /* B-627b: a kind of wait */ } catch { } };
   const flows = oauth || createOAuthLoopback({ now, log });
   // design 018 → lane dc-channels-consent: THE ONE CONSENT MACHINE — a per-boot HMAC key signs each redirect consent's
   // state (a restart ends every flow anyway). The state's SHAPE, the landing page and the relay setting are the

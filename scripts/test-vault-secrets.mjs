@@ -768,7 +768,7 @@ console.log('⑧ THE MIGRATION TABLE — a production-shaped data dir, every r2 
 console.log('\u2468 THE RESTART\u2019S FOR-YOU ITEM (lane vault-relock-door) \u2014 a boot over a SET UP + LOCKED vault files ONE tray notice; a second boot keeps ONE; unlock resolves it; not set up files nothing \u2014 lane vault-locked-refusal-notice: it is THE item \u2014 a refusal refreshes it (who and what), one row ever, a dismissal holds for the lock epoch, an upgrade\u2019s old row gives way, bounded; RED: the pre-fix engine files nothing');
 {
   const { UserTodoManager } = R('src/user-todos.js');
-  const { VAULT_INBOX_KEY, RELOCK_TEXT, LOCKED_TEXT, VAULT_ITEM_TEXT, BLOCKED_TEXT, NOTHING_YET, ROW_LINE, MORE_LINE } = R('src/server/vault-hooks.js');
+  const { VAULT_INBOX_KEY, RELOCK_TEXT, LOCKED_TEXT, VAULT_ITEM_TEXT, BLOCKED_TEXT, NOTHING_YET, ROW_LINE, MORE_LINE, WAITING_TEXT, MORE_PLUS } = R('src/server/vault-hooks.js');
   const mkTodos = (d) => new UserTodoManager({ dataDir: d, onChange: () => {}, expirySweepMs: 0 });
   const relocks = (t) => t.forSession(VAULT_INBOX_KEY).filter((i) => i.action && i.action.type === 'vault-unlock');
   // NOT SET UP \u21d2 nothing (the migration window asks at page load, never a tray row)
@@ -820,16 +820,16 @@ console.log('\u2468 THE RESTART\u2019S FOR-YOU ITEM (lane vault-relock-door) \u2
     clock.t += 1000;
     let e1 = null; try { ht.tokenFor('host-0123abcd'); } catch (e) { e1 = e; }
     const a = relocks(t);
-    ok(e1 && e1.code === 'vault_locked' && a.length === 1 && a[0].id === id0 && a[0].i18n.text.key === BLOCKED_TEXT && a[0].i18n.text.params.who === 'mac-mini (device link)' && a[0].detail === 'mac-mini — device link · 1×',
+    ok(e1 && e1.code === 'vault_locked' && a.length === 1 && a[0].id === id0 && a[0].i18n.text.key === WAITING_TEXT && JSON.stringify(a[0].i18n.detail) === JSON.stringify([{ key: VB.WAITS['device-link'].named, params: { who: 'mac-mini' } }]) && a[0].detail === 'Machine “mac-mini” waits for its device link',
       'a REFUSAL (a device link, the real host-tokens door) refreshes THE SAME item: its line names the machine by NAME and what it was refused', a.map((i) => ({ id: i.id, i18n: i.i18n, detail: i.detail })));
     const c0 = changes();
     try { ht.tokenFor('host-0123abcd'); } catch { }
-    ok(changes() === c0 && relocks(t)[0].i18n.text.params.who === 'mac-mini (device link)', 'the same refusal again changes nothing the owner reads (no store write, no broadcast)', { before: c0, after: changes() });
+    ok(changes() === c0 && JSON.stringify(relocks(t)[0].i18n.detail) === JSON.stringify([{ key: VB.WAITS['device-link'].named, params: { who: 'mac-mini' } }]), 'the same refusal again changes nothing the owner reads (no store write, no broadcast)', { before: c0, after: changes() });
     clock.t += 1000;
-    v1.blocked('Worker one', 'vibespace-api conversations.rename');
+    v1.blocked('Worker one', VB.wait('api'));   // B-627b: the automation door's kind of wait
     SB.lawfulKey(path.join(d, '.accounts-key'), { hasCiphertext: () => false });   // the store-key road: noted by the engine itself
     const b = relocks(t);
-    ok(b.length === 1 && b[0].id === id0 && allVault(t).length === 1 && b[0].i18n.text.params.who === 'mac-mini (device link) · Worker one (vibespace-api conversations.rename) · VibeSpace (the accounts store)' && b[0].i18n.detail.length === 3 && b[0].i18n.detail.every((l) => l.key === ROW_LINE),
+    ok(b.length === 1 && b[0].id === id0 && allVault(t).length === 1 && b[0].i18n.detail.map(VB.english).join(' | ') === 'Machine “mac-mini” waits for its device link | Conversation “Worker one” waits to use an automation key | VibeSpace waits to open the accounts store' && b[0].i18n.detail.length === 3 && b[0].i18n.detail.every((l) => !l.params || Object.values(l.params).every((v) => typeof v === 'string')),   // B-627b: ONE LINE A WAITER, its params strings only
       'a second caller and the store-key road ⇒ STILL ONE item (one row ever): the named callers first, VibeSpace’s own read last; one detail line each', b.map((i) => i.i18n));
     ok(v1.facts().blocked === 3, 'facts().blocked = 3 (what the lock strip counts)');
     // the owner sets it aside: a later refusal THIS lock epoch refiles nothing
@@ -845,9 +845,9 @@ console.log('\u2468 THE RESTART\u2019S FOR-YOU ITEM (lane vault-relock-door) \u2
     v1.lock('door');   // a lock ACT: lane vault-locked-loud — the item is filed AT ONCE (never first at a refusal)
     ok(relocks(t).length === 1 && relocks(t)[0].id === id0 && relocks(t)[0].i18n.text.key === LOCKED_TEXT && relocks(t)[0].urgency === 'urgent', 'lane vault-locked-loud: a LOCK ACT files THE item at once — the same row reopened, urgent, before anybody is refused', relocks(t).map((i) => i.i18n));
     clock.t += 1000;
-    v1.blocked('Worker one', 'vibespace-api conversations.rename');
+    v1.blocked('Worker one', VB.wait('api'));   // B-627b: the automation door's kind of wait
     const c = relocks(t);
-    ok(c.length === 1 && c[0].id === id0 && allVault(t).length === 1 && c[0].i18n.text.params.who === 'Worker one (vibespace-api conversations.rename)',
+    ok(c.length === 1 && c[0].id === id0 && allVault(t).length === 1 && JSON.stringify(c[0].i18n.detail) === JSON.stringify([{ key: VB.WAITS.api.named, params: { who: 'Worker one' } }]),
       'the FIRST refusal of the new lock epoch REOPENS the same row (same id — one row, ever), naming only who this lock stopped', c.map((i) => ({ id: i.id, who: i.i18n.text.params })));
     clock.t += 1000;
     await v1.unlock(PW, {});
@@ -874,11 +874,11 @@ console.log('\u2468 THE RESTART\u2019S FOR-YOU ITEM (lane vault-relock-door) \u2
     const v0 = mkVault(d); await v0.setup(PW, {}); v0.lock('close', { quiet: true });
     const v1 = mkVault(d); const t1 = mkTodos(d);
     wireVaultHooks({ vault: v1, userTodos: t1, log: quiet });
-    for (let i = 0; i < 60; i++) v1.blocked(`Lane ${i}`, 'device link');
+    for (let i = 0; i < 60; i++) v1.blocked(`Lane ${i}`, VB.wait('device-link'));
     const it = relocks(t1)[0];
     const last = it.i18n.detail[it.i18n.detail.length - 1];
-    ok(it.i18n.detail.length === 12 && last.key === MORE_LINE && last.params.n === `${VB.MAX_ACTORS - VB.DETAIL_ROWS}+` && it.i18n.text.params.who.endsWith(' · …') && v1.facts().blocked === VB.MAX_ACTORS,
-      `BOUNDED: 60 callers \u21d2 ${VB.DETAIL_ROWS} detail lines + one \u00ab\u2026and ${VB.MAX_ACTORS - VB.DETAIL_ROWS}+ more\u00bb line (the + = some fell past the list: counted, not named), the item\u2019s line ends \u2026; the list holds ${VB.MAX_ACTORS}`, { lines: it.i18n.detail.length, last, blocked: v1.facts().blocked });
+    ok(it.i18n.detail.length === VB.WAIT_LINES_MAX + 1 && last.key === MORE_PLUS && last.params.n === VB.MAX_ACTORS - VB.WAIT_LINES_MAX + 1 && it.i18n.text.key === WAITING_TEXT && v1.facts().blocked === VB.MAX_ACTORS,
+      `BOUNDED (B-627b): 60 callers \u21d2 ${VB.WAIT_LINES_MAX} waiter lines + one \u00ab\u2026and at least ${VB.MAX_ACTORS - VB.WAIT_LINES_MAX + 1} more\u00bb line — the item is refiled at the FIRST caller past the list (the later ones change nothing the owner reads, so «at least»); the list holds ${VB.MAX_ACTORS}`, { lines: it.i18n.detail.length, last, blocked: v1.facts().blocked });
     t1.stop();
   }
   // RED CONTROL: a PATCHED COPY of the PRE-FIX engine (a scratch dir, never the tree) — its refusals note nothing ⇒ a lock act
@@ -898,13 +898,13 @@ console.log('\u2468 THE RESTART\u2019S FOR-YOU ITEM (lane vault-relock-door) \u2
       v.lock('door');
       let code = null; try { SB.secretBox(path.join(d, '.accounts-key'), { hasCiphertext: () => false }).enc('x'); } catch (e) { code = e.reason; }
       const items = relocks(t); t.stop(); v.close();
-      return { code, items: items.length, who: items[0] ? items[0].i18n.text.params : null };
+      return { code, items: items.length, lines: items[0] ? items[0].i18n.detail : null };   // B-627b: one line a waiter
     };
     const pre = await run(VEpre, 'blocked-red-pre'), fixed = await run(VE, 'blocked-red-fixed');
     // lane vault-locked-loud: the lock act itself files THE item now, so the pre-fix engine's miss is the NAME — its row says
     // the lock, never who it stopped
-    ok(pre.code === KF.VAULT_LOCKED && pre.items === 1 && !(pre.who && pre.who.who), 'RED: the pre-fix engine — a store read refused vault_locked after a lock act names NOBODY on the item (the lock act filed it; the refusal noted nothing)', pre);
-    ok(fixed.code === KF.VAULT_LOCKED && fixed.items === 1 && fixed.who && fixed.who.who === 'VibeSpace (the accounts store)', 'the shipped engine — the same refusal files ONE item naming it', fixed);
+    ok(pre.code === KF.VAULT_LOCKED && pre.items === 1 && !(pre.lines && pre.lines.some((l) => l.key === VB.WAITS['store-accounts'].anon)), 'RED: the pre-fix engine — a store read refused vault_locked after a lock act names NOBODY on the item (the lock act filed it; the refusal noted nothing)', pre);
+    ok(fixed.code === KF.VAULT_LOCKED && fixed.items === 1 && JSON.stringify(fixed.lines) === JSON.stringify([{ key: VB.WAITS['store-accounts'].anon }]), 'the shipped engine — the same refusal files ONE item naming it', fixed);
   }
 }
 

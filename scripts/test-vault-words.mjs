@@ -80,6 +80,7 @@ const ROWS = {
   // lane wake-approve-card r8: a DECIDED card's end in words — a vault ask the lock settled (resolvedBy 'vault_locked') reads its
   // outcome on its record; the lock itself is told by the vault's own For-you item and strip (their rows), so this is a LABEL
   'src/foryou-actions.js': [
+    ['The vault is locked — waiting on it: {who}', 'foryou', 'the LEGACY row of the For-you item a hub up to 2.369.426 filed (STORED_WORDS_LEGACY — B-627b, 主开发 r6629): the page still draws an item stored before the flat form; the item IS the telling and says where to unlock'],
     ['the vault locked before it was answered', 'label', 'a settled card\'s outcome words (settledWords — resolvedBy vault_locked): the record of an ask the lock ended, never a refusal sentence; the lock\'s own For-you item says who was told and where to unlock'],
   ],
   'src/lib/user-todos-row.js': [
@@ -123,7 +124,8 @@ const ROWS = {
     ['The vault locked after a restart', 'foryou', 'THE FOR-YOU ITEM after a restart (place 2) — the item IS the telling'],
     ['The vault is locked — agents that need a credential will be refused until you unlock it', 'foryou', 'THE FOR-YOU ITEM the moment it locks (lane vault-locked-loud, int332) — the item IS the telling; the door sentence follows'],
     ['The vault is locked — enter the second password to unlock.', 'foryou', 'THE FOR-YOU ITEM\'s stable text (place 2)'],
-    ['The vault is locked — waiting on it: {who}', 'foryou', 'THE FOR-YOU ITEM naming who the lock stopped (place 2)'],
+    ['The vault is locked — waiting on it: {who}', 'foryou', 'THE FOR-YOU ITEM naming who the lock stopped (place 2) — the sentence a hub up to 2.369.426 filed (B-627b: its legacy row)'],
+    ['The vault is locked — what waits on it is listed below', 'foryou', 'THE FOR-YOU ITEM\'s head since B-627b (主开发 r6629): one line a waiter below it — the item IS the telling; where to unlock follows'],
     ['signed out: the vault was locked', 'label', 'a WebSocket close reason — the page goes to its sign-in, a person never reads it'],
   ],
   'data/bin/vibespace-vault': [['LOCKED — every stored credential stays sealed', 'agent', 'THE CLI EXIT TEXT (place 3): `vibespace-vault status` while locked']],

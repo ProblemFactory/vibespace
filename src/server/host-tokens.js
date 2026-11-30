@@ -119,9 +119,9 @@ function create({ dataDir, agentdDir = path.join(dataDir, 'agentd'), mint = () =
    *  the conversation `who.actor` whose link to it waits. → the error to throw. */
   function refused(hostId, who) {
     let named = null; try { named = nameOf(hostId); } catch { named = null; }
-    const machine = VB.actorName(named, 'a paired machine');
+    const machine = VB.actorOf(named);   // B-627b: the machine's name, or none
     const v = SB.vaultForDir(dataDir);
-    try { if (v && typeof v.blocked === 'function') { if (who && who.actor) v.blocked(VB.actorName(who.actor, 'a conversation'), `its link to ${machine}`); else v.blocked(machine, 'device link'); } } catch { }
+    try { if (v && typeof v.blocked === 'function') { if (who && who.actor) v.blocked(VB.actorOf(who.actor), machine ? VB.wait('link', machine) : VB.wait('link-any')); else v.blocked(machine, VB.wait('device-link')); } } catch { }   // B-627b: kinds of wait
     return lockedError(hostId);
   }
   /** THE token of a machine (`host-<hex>` for an ssh machine, `dial-<deviceId>` for a dialed one) — throws `vault_locked`.

@@ -1060,7 +1060,7 @@ console.log('⑩ THE REQUEST AND ITS GRANT (lane vault-manual-and-lock — desig
     ok(aO.grantedFor === 'once' && a8b.grantedFor === '8h' && ((wo.userTodos.get(i8bid) || {}).resolvedFact || {}).grantedFor === '8h', 'r6: the duration is ADDITIVE — the answer\'s and the record\'s `grantedFor` (once / 8h)', { aO, a8b });
   }
   const lockedReq = (w.vault.lock('agent'), w.door.request({ caller, entry: M1, purpose: PURPOSE }));
-  ok(lockedReq.code === 'vault_locked' && /already been told/.test(lockedReq.words) && w.vault.blockedSummary().actors.some((a) => a.verbs.includes('vibespace-vault request')), 'a LOCKED vault refuses a request first (the told words) and notes who it stopped', lockedReq);
+  ok(lockedReq.code === 'vault_locked' && /already been told/.test(lockedReq.words) && w.vault.blockedSummary().actors.some((a) => a.verbs.some((v) => v && v.wait === 'vault-request')), 'a LOCKED vault refuses a request first (the told words) and notes who it stopped', lockedReq);
   await w.vault.unlock(PW);
   // THE REVIEW'S USE-LINE LEGS: one receipt for every entry of a refused run; a child that RAN is a use whatever ended it;
   // the owner's silence / the hub's tray / the agent's own cancel never count toward the daily-failure card

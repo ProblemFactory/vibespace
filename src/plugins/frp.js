@@ -11,6 +11,7 @@ const { replaceShredding } = require('../secret-file.js');   // lane vault-e2e-p
 const os = require('os');
 const crypto = require('crypto');
 const { hubIdOf } = require('../dial-facts.js');   // B-73c4: the hub id's PURE rule (the owner mark of a proxy file)
+const VB = require('../vault-blocked.js');   // B-627b: the lock's KINDS OF WAIT (PURE)
 const RT = require('../relay-token.js');   // lane relay-token-per-instance (design q-051): THE instance's own relay token (PURE)
 
 // frp (B-0b60 public port exposure): the frps RELAY server is shared fleet
@@ -159,7 +160,7 @@ module.exports = {
     };
     const lockedWords = 'the vault is locked — the relay token opens after the owner unlocks it with the second password (the relay does not start until then)';
     // lane vault-locked-refusal-notice: the refusal, NOTED (the vault's ONE helper) — «the relay» and what it was refused
-    const lockedRefusal = (verb) => { const v = vaultOf(); try { if (v && typeof v.blocked === 'function') v.blocked('the relay', verb); } catch { } return Object.assign(new Error(lockedWords), { code: 'vault_locked' }); };
+    const lockedRefusal = (verb) => { const v = vaultOf(); try { if (v && typeof v.blocked === 'function') v.blocked(null, verb);   /* B-627b: the relay's own lines name it (WAITS relay-*) */ } catch { } return Object.assign(new Error(lockedWords), { code: 'vault_locked' }); };
     /** THE KNOCK (lane relay-token-per-instance): the shared token frpc still sends as frps's own auth.token — until this
      *  relay proved it no longer asks (a frpc started without it ran a proxy — lane frp-token-proof: never a login) or the owner said so
      *  (「中继已升级」). An instance with no identity of its own always knocks (the old relay). */
@@ -634,7 +635,7 @@ module.exports = {
           // written); not set up ⇒ plugins.json as before (the next setup / unlock seals it)
           const v = vaultOf();
           const st = v ? v.state() : (typeof h.sealedDir === 'function' && h.sealedDir() ? 'locked' : 'not_set_up');
-          if (st === 'locked') throw lockedRefusal('set its token');
+          if (st === 'locked') throw lockedRefusal(VB.wait('relay-token'));
           if (st === 'unlocked') {
             const r = s ? v.secretPut(FRP_ENTRY, s) : v.secretDrop(FRP_ENTRY);
             if (!r.ok) throw Object.assign(new Error(`the relay token could not be sealed into the vault (${r.code})`), { code: r.code });
@@ -733,7 +734,7 @@ module.exports = {
         // and is refused BY NAME (its round, 主开发 r2175 (2)) — never a silent «running»; the card offers the person's own take-over
         { const hn = heldNow(); if (hn.any) { if (hn.own) return { running: true }; throw heldRefusal(); } }
         let cfg = frpCfg();
-        if (cfg.vaultLocked) throw lockedRefusal('start');
+        if (cfg.vaultLocked) throw lockedRefusal(VB.wait('relay-start'));
         if (cfg.ident.kind === 'revoked') throw Object.assign(new Error(revokedWords), { code: 'relay_revoked' });   // fail closed: never the shared token in its place
         // the first start of a relay configured the shared way mints this instance's own identity (design q-051 §3)
         if (cfg.ident.kind === 'none' && cfg.token && cfg.serverAddr && relayRead().state === 'none') { mintRecord(); cfg = frpCfg(); }
@@ -805,7 +806,7 @@ module.exports = {
        *  frpc — as its refusal, or null (the take-over asks it BEFORE ending anything) */
       canStart() {
         const cfg = frpCfg();
-        if (cfg.vaultLocked) return lockedRefusal('start');
+        if (cfg.vaultLocked) return lockedRefusal(VB.wait('relay-start'));
         if (cfg.ident.kind === 'revoked') return Object.assign(new Error(revokedWords), { code: 'relay_revoked' });
         if (!frpConfigured()) return new Error('the frp relay is not configured on this instance (set VIBESPACE_FRPS_ADDR/TOKEN)');
         if (!frpBin()) return new Error('frpc not installed — run install first');
@@ -854,7 +855,7 @@ module.exports = {
        *  on collision — the relay is fleet-shared). name = a stable proxy name. */
       async publish(name, localPort, { preferPort = 0, preferSub = '', proto: protoHint = '' } = {}) {
         const cfg0 = frpCfg();
-        if (cfg0.vaultLocked) throw lockedRefusal('publish a public URL');
+        if (cfg0.vaultLocked) throw lockedRefusal(VB.wait('relay-publish'));
         if (cfg0.ident.kind === 'revoked') throw Object.assign(new Error(revokedWords), { code: 'relay_revoked' });
         if (!frpConfigured()) throw new Error('public URLs are not available — the frp relay is not configured on this instance');
         if (heldElsewhere()) throw heldRefusal();   // B-1217: never another instance's client (its proxies folder, its reload)

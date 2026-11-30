@@ -39,6 +39,7 @@ const KF = require('../key-file.js');
 const { replaceShredding, replaceShreddingAsync, shredFile } = require('../secret-file.js');
 const HOLD = require('../store-read-hold.js');   // r3334 unit 2: the store-read law's hold (its read again, the torn bytes' copy)
 const SR = require('../store-read.js');
+const VB = require('../vault-blocked.js');   // B-627b: the lock's KINDS OF WAIT (PURE)
 
 const MARK = 'vault-v1';
 /** The refusal every reader words as is (the store's file name, the door). */
@@ -70,7 +71,7 @@ function sealedJson(file, { dataDir = path.dirname(file), hold = null } = {}) {
   const stateOf = () => { const v = vault(); return v ? v.state() : (SB.sealedDir(dataDir) ? 'locked' : 'not_set_up'); };
   const epochOf = () => { const v = vault(); return `${stateOf()}:${v ? v.epoch() : 0}`; };
   /** lane vault-locked-refusal-notice: the refusal, NOTED (the vault's ONE helper — «VibeSpace», this file) → the error */
-  const lockedRefusal = () => { const v = vault(); try { if (v && typeof v.blocked === 'function') v.blocked('VibeSpace', `the sealed file ${base}`); } catch { } return lockedError(base); };
+  const lockedRefusal = () => { const v = vault(); try { if (v && typeof v.blocked === 'function') v.blocked(VB.HUB, VB.wait('sealed-file', base));   /* B-627b: a kind of wait, the file's name its thing */ } catch { } return lockedError(base); };
   function readRaw() { try { return fs.readFileSync(file, 'utf8'); } catch (e) { if (e && e.code === 'ENOENT') return null; throw e; } }
   /** this file's key — minted INTO the vault at the first sealed write; LOCKED ⇒ refused by name */
   function keyOf({ mint = false } = {}) {

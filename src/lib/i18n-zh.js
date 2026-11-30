@@ -16741,4 +16741,43 @@ export default {
   "That link could not be proven — nothing was done": "无法证明这个关联 — 什么都没做",   // row B-98ea r6970: this side's own refusals, in its own words
   "The link could not be recorded — nothing was done; try again": "无法记录这个关联 — 什么都没做；请再试一次",   // row B-98ea r6970: this side's own refusals, in its own words
   "That ask is not offered by that linked VibeSpace": "那个关联的 VibeSpace 不提供这个请求",   // row B-98ea r6970: this side's own refusals, in its own words
+  "VibeSpace waits to open the accounts store": "VibeSpace 等着打开账号存储", // B-627b (r6629): the vault's locked notice, one line a waiter
+  "VibeSpace waits to open the mounts store": "VibeSpace 等着打开挂载存储", // B-627b (r6629): the vault's locked notice, one line a waiter
+  "VibeSpace waits to open the integrations store": "VibeSpace 等着打开集成存储", // B-627b (r6629): the vault's locked notice, one line a waiter
+  "VibeSpace waits to open the channels store": "VibeSpace 等着打开渠道存储", // B-627b (r6629): the vault's locked notice, one line a waiter
+  "VibeSpace waits to open the app secrets store": "VibeSpace 等着打开应用机密存储", // B-627b (r6629): the vault's locked notice, one line a waiter
+  "VibeSpace waits to open the passkeys store": "VibeSpace 等着打开通行密钥存储", // B-627b (r6629): the vault's locked notice, one line a waiter
+  "VibeSpace waits to open the store {thing}": "VibeSpace 等着打开存储 {thing}", // B-627b (r6629): the vault's locked notice, one line a waiter
+  "VibeSpace waits to read a device link token": "VibeSpace 等着读取一个设备链路令牌", // B-627b (r6629): the vault's locked notice, one line a waiter
+  "VibeSpace waits to read an automation key": "VibeSpace 等着读取一个自动化密钥", // B-627b (r6629): the vault's locked notice, one line a waiter
+  "VibeSpace waits to read the sealed file {thing}": "VibeSpace 等着读取加密文件 {thing}", // B-627b (r6629): the vault's locked notice, one line a waiter
+  "VibeSpace waits to read a stored file": "VibeSpace 等着读取一个已存的文件", // B-627b (r6629): the vault's locked notice, one line a waiter
+  "VibeSpace waits to read an agent secret": "VibeSpace 等着读取一个 agent 的机密", // B-627b (r6629): the vault's locked notice, one line a waiter
+  "VibeSpace waits to read a stored password or key": "VibeSpace 等着读取一个已存的密码或密钥", // B-627b (r6629): the vault's locked notice, one line a waiter
+  "VibeSpace waits to read a website login": "VibeSpace 等着读取一个网站登录", // B-627b (r6629): the vault's locked notice, one line a waiter
+  "VibeSpace waits to read a model provider's key": "VibeSpace 等着读取一个模型服务商的密钥", // B-627b (r6629): the vault's locked notice, one line a waiter
+  "VibeSpace waits to read the stored secret {thing}": "VibeSpace 等着读取已存的机密 {thing}", // B-627b (r6629): the vault's locked notice, one line a waiter
+  "The relay waits to set its token": "中继等着设置它的令牌", // B-627b (r6629): the vault's locked notice, one line a waiter
+  "The relay waits to start": "中继等着启动", // B-627b (r6629): the vault's locked notice, one line a waiter
+  "The relay waits to publish a public URL": "中继等着发布一个公开网址", // B-627b (r6629): the vault's locked notice, one line a waiter
+  "Conversation “{who}” waits for its link to {thing}": "对话「{who}」等着它到 {thing} 的链路", // B-627b (r6629): the vault's locked notice, one line a waiter
+  "A conversation waits for its link to {thing}": "一个对话等着它到 {thing} 的链路", // B-627b (r6629): the vault's locked notice, one line a waiter
+  "Conversation “{who}” waits for its link to a paired machine": "对话「{who}」等着它到一台已配对机器的链路", // B-627b (r6629): the vault's locked notice, one line a waiter
+  "A conversation waits for its link to a paired machine": "一个对话等着它到一台已配对机器的链路", // B-627b (r6629): the vault's locked notice, one line a waiter
+  "Conversation “{who}” waits to use an automation key": "对话「{who}」等着使用一个自动化密钥", // B-627b (r6629): the vault's locked notice, one line a waiter
+  "A conversation waits to use an automation key": "一个对话等着使用一个自动化密钥", // B-627b (r6629): the vault's locked notice, one line a waiter
+  "Conversation “{who}” waits to ask you for a value": "对话「{who}」等着向你要一个值", // B-627b (r6629): the vault's locked notice, one line a waiter
+  "A conversation waits to ask you for a value": "一个对话等着向你要一个值", // B-627b (r6629): the vault's locked notice, one line a waiter
+  "Conversation “{who}” waits to run a command with its secrets": "对话「{who}」等着带着它的机密运行一个命令", // B-627b (r6629): the vault's locked notice, one line a waiter
+  "A conversation waits to run a command with its secrets": "一个对话等着带着它的机密运行一个命令", // B-627b (r6629): the vault's locked notice, one line a waiter
+  "Machine “{who}” waits for its device link": "机器「{who}」等着它的设备链路", // B-627b (r6629): the vault's locked notice, one line a waiter
+  "A paired machine waits for its device link": "一台已配对的机器等着它的设备链路", // B-627b (r6629): the vault's locked notice, one line a waiter
+  "Channel account “{who}” waits to sign in": "渠道账号「{who}」等着登录", // B-627b (r6629): the vault's locked notice, one line a waiter
+  "A channel account waits to sign in": "一个渠道账号等着登录", // B-627b (r6629): the vault's locked notice, one line a waiter
+  "Background job “{who}” waits to start": "后台任务「{who}」等着启动", // B-627b (r6629): the vault's locked notice, one line a waiter
+  "A background job waits to start": "一个后台任务等着启动", // B-627b (r6629): the vault's locked notice, one line a waiter
+  "“{who}” waits on the vault": "「{who}」在等保险库", // B-627b (r6629): the vault's locked notice, one line a waiter
+  "Something waits on the vault": "有东西在等保险库", // B-627b (r6629): the vault's locked notice, one line a waiter
+  "The vault is locked — what waits on it is listed below. Enter the second password to unlock.": "保险库未解锁 — 在等它的列在下面。输入第二密码解锁", // B-627b (r6629): the vault's locked notice, one line a waiter
+  "…and at least {n} more, refused while it is locked": "……另有至少 {n} 项在锁定期间被拒绝", // B-627b (r6629): the vault's locked notice, one line a waiter
 };

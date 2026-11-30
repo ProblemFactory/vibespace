@@ -3405,7 +3405,7 @@ class JobManager {
   _waitFor(job, why, door) {
     const again = job.state === 'waiting' && job.waitFor === why;
     job.state = 'waiting'; job.waitFor = why; job.proc = null;
-    if (why === 'vault' && door) { door.blocked(`Background job ${this.labelOf(job)}`); if (!again && typeof door.waited === 'function') door.waited(job, why); }   // stage L3's F3: the wait's ONE audit line — at its start, never a sweep
+    if (why === 'vault' && door) { door.blocked(this.labelOf(job));   /* B-627b: the job's label — the door's line says «Background job “<label>” waits to start» */ if (!again && typeof door.waited === 'function') door.waited(job, why); }   // stage L3's F3: the wait's ONE audit line — at its start, never a sweep
     this._touch(job, again ? undefined : { what: VJ.waitWords(why) });
     this._save();
   }
