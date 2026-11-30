@@ -67,6 +67,9 @@ const claudeNamed = NO_REAL_CLI ? null : handedCliNamed('claude');   // the run 
 const usableClaude = (c) => { try { const real = fs.realpathSync(c); if (fs.statSync(real).isFile() && fs.statSync(real).size > 10 * 1048576) return real; } catch { } return null; };
 const claudeBin = fencedProgram({ off: NO_REAL_CLI, named: claudeNamed, candidates: claudeCands, usable: usableClaude });
 // the checks the real CLI would have run, counted off this file's own block — a skip says its leg count, never a pass
+// B-fcd6 (主开发 r6290): the Stop hold's branch at a turn's init (holdTurn), cut in ②'s control copy — spelled OUT HERE, where legsOf's
+// brace count never reads it (its «}» would end §A's block early and the skip would say too few checks)
+const STOP_HOLD = '      } else if (stopHold && !opened && !cliOwesTurn) {\n', STOP_HOLD_OFF = '      } else if (false) {\n';
 const legsOf = (marker) => { const t = fs.readFileSync(new URL(import.meta.url), 'utf8'), i = t.indexOf(marker), j = t.indexOf('else {', i) + 6; let d = 1, k = j; while (d && k < t.length) { const c = t[k++]; if (c === '{') d++; else if (c === '}') d--; } return (t.slice(j, k).match(/(?<![\w.])ok\(/g) || []).length; };
 const skips = [];
 const fenced = fencedVerdict({ off: NO_REAL_CLI, named: claudeNamed, found: claudeBin });   // ONE verdict for both fenced suites (scripts/scratch.mjs)
@@ -165,9 +168,8 @@ if (fenced.act === 'red') {
   // Stop hold: B-fcd6, 主开发 r6290 — that hold stops the very turn this control exists to see), each cut by its named line
   const cwSrc = fs.readFileSync(LANE, 'utf8');
   const HOLD = 'if (!(turnBusy || cliOwesTurn || stopping) || !opensTurn(o)) { forwardUser(line, o, buffered); return; }';   // the gate line (2.369.361 adds the CLI-owes-a-turn clause, lane claude-steer-inject — and the Stop window, its acceptance r2)
-  const STOP_HOLD = '      } else if (stopHold && !opened && !cliOwesTurn) {\n';   // B-fcd6: the Stop hold's branch at a turn's init (holdTurn)
   const gateOff = anchored(cwSrc, HOLD, '{ forwardUser(line, o, buffered); return; }', 'the .354 gate');
-  const ctlSrc = anchored(gateOff, STOP_HOLD, '      } else if (false) {\n', 'the Stop hold\'s branch');
+  const ctlSrc = anchored(gateOff, STOP_HOLD, STOP_HOLD_OFF, 'the Stop hold\'s branch');
   const treeOf = (name, src) => {
     const d = scratchDir(name);
     fs.mkdirSync(path.join(d, 'data', 'bin'), { recursive: true });
