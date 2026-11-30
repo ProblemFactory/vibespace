@@ -1028,6 +1028,14 @@ console.log('㉕ B-87fd (3) (A) follow\'s cure (主开发 r6490): a wake refused
   const DWred = MW.load('src/server/delivery-wake.js', anchored(dwText, '    if (nm && (verdict || { ok: true }).ok && (ended || D.endedRule(null)).ok) return {', '    if (nm) return {', 'the fact before the gate\'s first two answers'));   // stale-pins: kept (the red's own text: the follow's order)
   const arR = await scene('no-member-archived-red', { archiveInLine: true, rigOpts: { mod: DWred } }), epR = await scene('no-member-on-purpose-red', { kept: PERSON, rigOpts: { mod: DWred } });
   ok(!!arR.w && !!epR.w && arR.w.code === 'no-member' && epR.w.code === 'no-member', `r6490 (b) RED: the follow's order (the fact first) reads «${arR.w && arR.w.code}» / «${epR.w && epR.w.code}»`, { ar: arR.w, ep: epR.w });
+  // B-87fd (3), the cost cure's follow (主开发 r6570 5.): THE RESUMED LINE's REFUSAL names its pool — the chat's own stopped line hands the
+  // reply's facts to the row's words (r6505 (3)). RED: the call without its facts says «?» for the pool
+  const ciText = fs.readFileSync(path.join(REPO, 'src/lib/chat-input.js'), 'utf8');
+  const callNow = /refusalWords\(line\.refused\.code, line\.refused\)/.test(ciText), callOld = /refusalWords\(line\.refused\.code\)\s*\}\)/.test(ciText);
+  const refused = { code: 'no-member', pool: 'Team pool' };
+  const wNow = WG.refusalWords(refused.code, refused), wOld = WG.refusalWords(refused.code);
+  ok(callNow && !callOld && /place it in pool «Team pool»/.test(wNow), `r6570 5.: the resumed line hands its reply's facts to the words — «${wNow}»`, { callNow, callOld, wNow });
+  ok(/«\?»/.test(wOld) && !/Team pool/.test(wOld), `r6570 5. RED: the call without its facts says «${wOld}»`, wOld);
 }
 
 console.log(`\n${counts.pass} passed, ${counts.fail} failed`);

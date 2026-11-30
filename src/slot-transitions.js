@@ -76,6 +76,22 @@ function fileState(file) {
   return st;
 }
 
+
+/** slotAt's ANSWER from the rows it found (the conversation's own last row, the pool default's last row) — one shape for slotAt and
+ *  latestAt (r6570 4.). `namedSize` = how many conversation names were asked */
+function answerOf(own, dflt, namedSize) {
+  const hit = own || dflt;
+  if (!hit) return null;
+  const named = { size: namedSize };
+  return {
+      // B-87fd (3) (A): an UNPLACED row answers NO member (id null) and since when — never the removed member its `to` keeps
+      id: hit.unplaced ? null : hit.to, at: hit.at, scope: own ? 'session' : 'default', why: hit.why || null, ...(hit.unplaced ? { unplaced: true, since: hit.at } : {}),
+      ...(!own && named.size ? { ownLinkUnknown: true } : {}),
+  };
+}
+/** the latest-row index's key (r6570 4.): a conversation's rows by its name and pool (a pool null: a row written before rows named one) */
+const latestKey = (sessionId, poolId) => `${sessionId || ''}\u0000${poolId || ''}`;
+
 class SlotTransitions {
   constructor({ dataDir, max = MAX_LINES } = {}) {
     this.dataDir = dataDir;
@@ -126,9 +142,10 @@ class SlotTransitions {
     try {
       fs.mkdirSync(this.dataDir, { recursive: true });
       fs.appendFileSync(this.file, line);
-    } catch (e) { st.rows = null; st.gen++; this.lastWriteFail = { code: (e && e.code) || 'EWRITE', at }; return null; }   // a write that FAILED (a part of it may have landed): the next read reads the file; its code kept for a caller that says it (B-87fd (3) (B), r6418 (b))
+    } catch (e) { st.rows = null; st.gen++; this.lastWriteFail = { code: (e && e.code) || 'EWRITE', at }; (this._failed || (this._failed = new Map())).set(k, { code: (e && e.code) || 'EWRITE', at, sessionId: sessionId || null, poolId: poolId || null }); return null; }   // a write that FAILED (a part of it may have landed): the next read reads the file; its code kept for a caller that says it (B-87fd (3) (B), r6418 (b))
     if (counted != null) st.lines = counted + 1;   // …landed: one line more
     this._last.set(k, { to, at, ...(unplaced ? { unplaced: true } : {}) });
+    if (this._failed) this._failed.delete(k);   // r6570 1.: a row of this key landed — its earlier failed write is behind it
     // THE WRITE LANDS IN THE KEPT ROWS in this step, exactly as a read would give them (the line parsed back; a row whose `at` is
     // not finite is one a read drops; the order is the read's stable sort by `at`). Only on a file whose last line was whole: a
     // line glued onto a partial one is read as the file holds it, so then the next read reads the file
@@ -136,9 +153,13 @@ class SlotTransitions {
     if (st.rows && st.clean) {
       const back = JSON.parse(line);
       if (back && back.to && Number.isFinite(back.at)) {
-        const next = st.rows.concat([Object.freeze(back)]);   // copy on write: an array a caller holds never changes under it
-        if (next.length > 1 && next[next.length - 2].at > back.at) next.sort((a, b) => a.at - b.at);
+        const fb = Object.freeze(back), prevRows = st.rows;
+        const next = st.rows.concat([fb]);   // copy on write: an array a caller holds never changes under it
+        let sorted = false;
+        if (next.length > 1 && next[next.length - 2].at > back.at) { next.sort((a, b) => a.at - b.at); sorted = true; }
         st.rows = Object.freeze(next);
+        // r6570 4.: THE LATEST-ROW INDEX KEPT AS THE ROW LANDS (in order: one entry set; out of order: built again at the next ask)
+        if (!sorted && st.latest && st.latestRows === prevRows) { st.latest.set(latestKey(fb.sessionId, fb.poolId), { r: fb, i: next.length - 1 }); st.latestRows = st.rows; }
       }
       st.bytes = Math.max(0, st.bytes) + Buffer.byteLength(line);
     } else st.rows = null;
@@ -274,14 +295,27 @@ class SlotTransitions {
       if (r.sessionId && named.has(r.sessionId)) own = r;
       else if (!r.sessionId) dflt = r;
     }
-    const hit = own || dflt;
-    if (!hit) return null;
-    return {
-      // B-87fd (3) (A): an UNPLACED row answers NO member (id null) and since when — never the removed member its `to` keeps
-      id: hit.unplaced ? null : hit.to, at: hit.at, scope: own ? 'session' : 'default', why: hit.why || null, ...(hit.unplaced ? { unplaced: true, since: hit.at } : {}),
-      ...(!own && named.size ? { ownLinkUnknown: true } : {}),
-    };
+    return answerOf(own, dflt, named.size);
   }
+
+  /** B-87fd (3), the cost cure's follow (主开发 r6570 4.): slotAt's answer for NOW, from an index of the kept rows — the latest row of
+   *  each conversation and of each pool's default (by its pool, and the rows written before rows named a pool), built once from the
+   *  rows a read keeps and kept as each row lands (record), so a writer that asks it at every session-meta write walks no row. The
+   *  SAME answer as slotAt(sessionId, Date.now(), { poolId }) (a leg holds it so). Asked with no pool, or when the row it would answer
+   *  with is stamped later than now (a clock that stepped back), slotAt answers. Held: refused by name, as slotAt. */
+  latestAt(sessionId, { poolId = null, now = Date.now() } = {}) {
+    if (!poolId || Array.isArray(sessionId)) return this.slotAt(sessionId, now, { poolId });
+    const rows = this.all(), st = this._st;
+    if (!st.latest || st.latestRows !== rows) { const m = new Map(); rows.forEach((r, i) => m.set(latestKey(r.sessionId, r.poolId), { r, i })); st.latest = m; st.latestRows = rows; st.latestBuilds = (st.latestBuilds || 0) + 1; }
+    const later = (a, b) => (a && b ? (b.i > a.i ? b : a) : a || b);   // the later in the kept order — slotAt's own «the last row wins»
+    const own = sessionId ? later(st.latest.get(latestKey(sessionId, null)), st.latest.get(latestKey(sessionId, poolId))) : null;
+    const dflt = later(st.latest.get(latestKey(null, null)), st.latest.get(latestKey(null, poolId)));
+    if ((own && own.r.at > now) || (dflt && dflt.r.at > now)) return this.slotAt(sessionId, now, { poolId });
+    return answerOf(own ? own.r : null, dflt ? dflt.r : null, sessionId ? 1 : 0);
+  }
+  /** r6570 1.: the write of this conversation's row (or, sessionId null, of the pool's default row) that FAILED and has no row of its
+   *  key landed after it → { code, at } or null */
+  failedFor(sessionId, poolId = null) { return (this._failed && this._failed.get(this._key(sessionId, poolId))) || null; }
 
   /** Every transition of one conversation (oldest first) — the migration walks
    *  these to place a reading between two re-points. */

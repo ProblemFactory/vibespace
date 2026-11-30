@@ -544,7 +544,7 @@ console.log('(A) FOLLOW (主开发 r6464): the doors, the batch, the held member
 console.log('THE COST STAGE (r6461): the five cost rows against the one answer, and what the process really bills');
 const COST_ROWS = [];
 for (const m of parityText.matchAll(/^ {2}\['([^']+)', '([^']+)', '([^']+)', '([a-z]+)', (\d+)\]/gm)) if (m[4] === 'cost') COST_ROWS.push({ resolver: m[1], file: m[2], fn: m[3] });
-ck(`the cost stage's rows are read from test-billing-slot-parity's ROWS (${COST_ROWS.length}: resolveUsageKey's three; the attribution writer's own two left the table with the cure — it reads the one answer, judged below)`, COST_ROWS.length === 3, COST_ROWS);
+ck(`the cost stage's rows are read from test-billing-slot-parity's ROWS (${COST_ROWS.length}: resolveUsageKey's three, and the attribution writer's one: its default-member answer where the pool's default has no row, r6570 2., judged by the line it writes)`, COST_ROWS.length === 4 && COST_ROWS.filter((r) => /usage-attribution\.js$/.test(r.file)).length === 1, COST_ROWS);
 const UA = require(path.join(REPO, 'src/server/usage-attribution.js'));
 const MACHINE = 'the machine\'s own login';
 // 主开发 r6511 (i): THE SCENE THE CENSUS LACKED — a PROVIDER member (the release's r1516, row B-d578): a spawn that landed on a provider
@@ -588,7 +588,8 @@ const costAns = { 'poolMemberOfSession': 'found', 'poolCurrentFor': 'lost', 'res
 const costParts = new Set();
 console.log('  scene · one answer · the line (process found) · the line (not found) · resolveUsageKey · WHAT THE PROCESS REALLY BILLS (its start\'s own lines)');
 for (const sc of COST_SCENES) { const c = COST[sc.key]; console.log(`  ${sc.key} · ${c.w.name(c.one)} · ${nameC(c.w, c.found)} · ${nameC(c.w, c.lost)} · ${c.w.name(c.rk)} · ${c.w.name(c.bills.id)} — ${c.bills.how}`); }
-for (const r of COST_ROWS) for (const sc of COST_SCENES) { const c = COST[sc.key], a = c[costAns[r.resolver]]; if (a !== c.one) { costParts.add(`${r.resolver}|${sc.key}`); console.log(`  ✗ ${r.resolver} | ${r.file} | ${r.fn} — ${sc.key}: it names ${nameC(c.w, a)}, the one answer ${c.w.name(c.one)}; the process really bills ${c.w.name(c.bills.id)}`); } }
+// the writer's row (r6570 2.) is judged by the line it writes: «no line» where there is no member
+for (const r of COST_ROWS) for (const sc of COST_SCENES) { const c = COST[sc.key], a = c[costAns[r.resolver]], want = /usage-attribution\.js$/.test(r.file) && c.one === null ? 'no line' : c.one; if (a !== want) { costParts.add(`${r.resolver}|${sc.key}`); console.log(`  ✗ ${r.resolver} | ${r.file} | ${r.fn} — ${sc.key}: it names ${nameC(c.w, a)}, the one answer ${c.w.name(c.one)}; the process really bills ${c.w.name(c.bills.id)}`); } }
 // THE KNOWN PARTINGS (this reading; the cure waits for the coordinator's word): row|scene → what a person is shown wrongly
 // THE CURE (主开发 r6485): the writer takes the one answer — no parting is left (the reading's eight, H9's among them, are its red below)
 const OWED_COST = {};
@@ -642,7 +643,92 @@ ck('COST (the cure): the line, found or not found, names what the process really
     const UAany = M.load('src/server/usage-attribution.js', anchored(uaText, "  if (!acct && !prov) return { gone: true };", "  if (!acct && !prov) return { id: stamp };", 'a hold taken without asking whether its member exists'), 'attribution-any-hold');
     const red = await quiet(async () => gone(UAany));
     ck(`COST r6511 (iii): a hold naming a deleted account or a provider the store no longer holds writes NO line (${now.out.join(', ')}), said once each (${goneLines.length} journal lines over two writes of each)`, now.out.every((x) => x === 'no line') && goneLines.length === 2, { out: now.out, said: goneLines });
-    ck(`COST RED: the hold taken without asking whether its member exists writes the deleted names (${red.out.join(', ')})`, red.out[0] === 'cx-deleted-member' && red.out[1] === 'pv-diff-gone', red.out); }
+    ck(`COST RED: the hold taken without asking whether its member exists writes the deleted names (${red.out.join(', ')})`, red.out[0] === 'cx-deleted-member' && red.out[1] === 'pv-diff-gone', red.out);
+    // r6570 5.: the said-once memory's RED — a writer that says it at every write says it four times over the same two runs (the premise:
+    // H7's conversation name is the same fixed id in both runs, so the two runs ask the same conversation and stamp)
+    const UAevery = M.load('src/server/usage-attribution.js', anchored(uaText, '  if (_holdGoneSaid.has(k)) return;', '  if (false) return;', 'a gone hold said at every write'), 'attribution-said-every');
+    const said2 = []; console.log = (...x) => said2.push(x.join(' '));
+    try { await gone(UAevery); await gone(UAevery); } finally { console.log = ol; }
+    const every = said2.filter((l) => /a member that no longer exists — no attribution line written/.test(l)).length;
+    ck(`COST RED (r6570 5.): a gone hold said at every write is said ${every} times over the same four writes`, every === 4, every);
+    ck('COST (r6570 3.): the gone hold\'s one journal line says where that cost shows in the Usage window — the line in force (a removed account\'s row) or, with none, the machine\'s own login («Claude CLI login» / «Codex CLI login»)', goneLines.length > 0 && /under the line in force \(a removed account's row: «history kept»\), or, with none, under «Claude CLI login» \/ «Codex CLI login», the machine's own login/.test(goneLines[0]), goneLines[0]); }
+  // r6570 1.: THE RECORD LAGS THE LINK — a move whose row did NOT land (the record's write failed): a hot process follows its link to B
+  // while the record keeps A. No line (as for a record that cannot be read), said once; once a row of it lands, the line is B again.
+  // RED: the writer that trusts the record past a failed write names A, the member the process no longer bills
+  { const lag = async (UAm) => { const H1 = SCENES.find((x) => x.key === 'H1'); const w = H1.W(AccountManager)(engX), sid = 'sess-diff-lag'; w.am.ensureSessionPoolLink(w.P, sid, w.id.A, { why: 'spawn' }); await tick();
+      const s = conv(w, sid), st = w.am.slotTransitions, file0 = st.file, dir = path.join(w.dataDir, 'not-a-file-' + (++worlds)); fs.mkdirSync(dir, { recursive: true });
+      st.file = dir; try { w.am.ensureSessionPoolLink(w.P, sid, w.id.B, { why: 'auto-switch' }); } finally { st.file = file0; }   // the row's write fails (a folder where the file is)
+      await tick(); const link = path.basename(fs.realpathSync(w.am.sessionPoolLinkPath(w.P, sid)));
+      const before = lineOf(w, s, true, { UAm }), before2 = lineOf(w, s, false, { UAm });
+      w.am.ensureSessionPoolLink(w.P, sid, w.id.B, { why: 'auto-switch' }); await tick();   // a row of it lands
+      const after = lineOf(w, Object.assign(conv(w, sid), { _webuiId: sid }), true, { UAm });
+      return { w, link: w.name(link), before: nameC(w, before), before2: nameC(w, before2), after: nameC(w, after), failed: !!st.failedFor(sid, w.P) }; };
+    const said = [], ol = console.log; console.log = (...x) => said.push(x.join(' '));
+    let now = null; try { now = await lag(M.load('src/server/usage-attribution.js', uaText, 'attribution-lag', { same: true })); } finally { console.log = ol; }
+    const lagLines = said.filter((l) => /did not land in the slot record/.test(l)).length;
+    const UAtrust = M.load('src/server/usage-attribution.js', anchored(uaText, "  if (lag) { lagSaid(pool, sessKey, lag); return { write: false, why: 'record-lagging' }; }", "  if (false) { lagSaid(pool, sessKey, lag); return { write: false, why: 'record-lagging' }; }", 'the writer that trusts the record past a failed write'), 'attribution-trust');
+    const red = await quiet(async () => lag(UAtrust));
+    ck(`COST r6570 1.: a move whose row did not land (the link on ${now.link}) — NO line, found (${now.before}) or not (${now.before2}), said once (${lagLines}); a row of it landed: ${now.after}`, now.link === 'B' && now.before === 'no line' && now.before2 === 'no line' && lagLines === 1 && now.after === 'B' && !now.failed, now);
+    ck(`COST RED: the writer that trusts the record past a failed write names ${red.before}, the member the process no longer bills`, red.before === 'A', red); }
+  // r6570 2.: A DEFAULT FOLLOWER IN A POOL WHOSE DEFAULT HAS NO ROW (a pool older than the record, never moved): the line names the default
+  // member, as the release wrote it — never «no line», which the history reads as the machine's own login. RED: the cure before this follow
+  { const follower = async (UAm) => { const w = world({})(engX), sid = 'sess-diff-old-pool'; const st = w.am.slotTransitions;
+      fs.writeFileSync(st.file, ''); st._cache = null;   // the pool and its default are older than the record: no row of it at all
+      const s = conv(w, sid); const found = lineOf(w, s, true, { UAm }), lost = lineOf(w, s, false, { UAm });
+      return { found: nameC(w, found), lost: nameC(w, lost), dflt: w.name(w.am.poolCurrent(w.P)), rows: st.all().filter((r) => r.poolId === w.P).length }; };
+    const now = await quiet(async () => follower(M.load('src/server/usage-attribution.js', uaText, 'attribution-old-pool', { same: true })));
+    const UAnone = M.load('src/server/usage-attribution.js', anchored(uaText, "    return d ? { write: true, id: d, why: 'no-row-default' } : { write: false, why: 'no-row' };", "    return { write: false, why: 'no-row' };", 'the cure before this follow: no row, no line'), 'attribution-no-row');
+    const red = await quiet(async () => follower(UAnone));
+    const UH3 = require(path.join(REPO, 'src/usage-history.js')).UsageHistory, h3 = Object.create(UH3.prototype); h3._resolveAccount = () => null;
+    const machine = h3._acctAt('s-old', 5_000_000, {}, 'pool-abcdef');
+    ck(`COST r6570 2.: a default follower in a pool whose default has no row (${now.rows} rows of it) is written as the default member, found (${now.found}) and not found (${now.lost})`, now.rows === 0 && now.found === now.dflt && now.lost === now.dflt && now.dflt === 'A', now);
+    ck(`COST RED: the cure before this follow writes no line there (${red.found}, ${red.lost}), and a conversation with no line is counted under the machine's own login (${machine === null ? 'null' : machine})`, red.found === 'no line' && red.lost === 'no line' && machine === null, { red, machine }); }
+  // r6570 4.: THE RECORD's READ IS NOT A WRITE — the writer asks the latest-row index; the same answer as slotAt in every scene, and on a
+  // long stand-in (20000 rows) the index is built once and kept as a row lands (no row walked a write). RED: an index not kept as a row lands
+  { const STm = require(path.join(REPO, 'src/slot-transitions.js'));
+    const same = [];
+    for (const sc of COST_SCENES) { const { w, s } = await sc.make(() => sc.W(AccountManager)(engX)); await tick(); const st = w.am.slotTransitions;
+      const a = st.latestAt(s._webuiId, { poolId: w.P }), b = st.slotAt(s._webuiId, Date.now(), { poolId: w.P }); if (JSON.stringify(a) !== JSON.stringify(b)) same.push(`${sc.key}: ${JSON.stringify(a)} ≠ ${JSON.stringify(b)}`); }
+    ck(`COST r6570 4.: the latest-row index answers as slotAt in all nine scenes (${same.length ? same.join('; ') : 'the same'})`, same.length === 0, same);
+    const long = (ST) => { const dir = path.join(scratchDir('billing-slot-differential'), 'long-ledger-' + (++worlds)); fs.mkdirSync(dir, { recursive: true }); const N = 20000, T0 = Date.now() - N * 10;
+      fs.writeFileSync(path.join(dir, 'slot-transitions.jsonl'), Array.from({ length: N }, (_, i) => JSON.stringify({ sessionId: i % 4 ? `sess-long-${i % 500}` : null, poolId: 'pool-long', from: null, to: i % 2 ? 'm-a' : 'm-b', at: T0 + i * 10, why: 'spawn' })).join('\n') + '\n');
+      const st = new ST({ dataDir: dir, max: 1e9 }); const ask = () => st.latestAt('sess-long-7', { poolId: 'pool-long' });
+      const a1 = ask(), b0 = st._st.latestBuilds; st.record({ sessionId: 'sess-long-7', poolId: 'pool-long', from: 'm-b', to: 'm-c', at: Date.now(), why: 'auto-switch' });
+      const a2 = ask(), b1 = st._st.latestBuilds, ref = st.slotAt('sess-long-7', Date.now(), { poolId: 'pool-long' });
+      return { rows: st.all().length, first: a1 && a1.id, after: a2 && a2.id, builds: b1 - b0 + 1, same: JSON.stringify(a2) === JSON.stringify(ref) }; };
+    const now = long(STm.SlotTransitions);
+    const stText = fs.readFileSync(path.join(REPO, 'src/slot-transitions.js'), 'utf8');
+    const STold = M.load('src/slot-transitions.js', anchored(stText, "        if (!sorted && st.latest && st.latestRows === prevRows) {", "        if (false) {", 'an index not kept as a row lands'), 'slot-index-base');
+    const red = long(STold.SlotTransitions);
+    ck(`COST r6570 4.: on a long stand-in (${now.rows} rows) the index is built ${now.builds} time over a first ask, a row landing and a second ask (${now.first} → ${now.after}), slotAt's own answer`, now.rows === 20001 && now.builds === 1 && now.after === 'm-c' && now.same, now);
+    ck(`COST RED: an index not kept as a row lands is built again (${red.builds} times)`, red.builds === 2 && red.after === 'm-c', red); }
+  // r6570 5.: A CONVERSATION MOVED BETWEEN TWO REPLIES — the first line on the old member, the second on the new, and the history counts each
+  // request by its time. RED: a writer that remembers the conversation and not its account writes no second line
+  { const moved = async (UAm) => { const H1 = SCENES.find((x) => x.key === 'H1'); const w = H1.W(AccountManager)(engX), sid = 'sess-diff-moved'; w.am.ensureSessionPoolLink(w.P, sid, w.id.A, { why: 'spawn' }); await tick();
+      const got = [], s = conv(w, sid); s.claudeSessionId = 'cs-moved'; const act = new Map([[sid, s]]);
+      const W = UAm.create({ activeSessions: act, accounts: w.am, usageHistory: { recordAttribution: (e) => got.push(e) } });
+      W.recordUsageAttribution({ claudeSessionId: 'cs-moved', accountId: w.P }, { sockName: 'cw-diff-moved' }); await tick();
+      w.am.ensureSessionPoolLink(w.P, sid, w.id.B, { why: 'auto-switch' }); await tick();
+      W.recordUsageAttribution({ claudeSessionId: 'cs-moved', accountId: w.P }, { sockName: 'cw-diff-moved' });
+      return { w, lines: got.map((e) => w.name(e.acct)), got }; };
+    const now = await quiet(async () => moved(M.load('src/server/usage-attribution.js', uaText, 'attribution-moved', { same: true })));
+    const UH4 = require(path.join(REPO, 'src/usage-history.js')).UsageHistory, h4 = Object.create(UH4.prototype); h4._resolveAccount = () => null;
+    const attrib = { 'cs-moved': now.got.map((e) => ({ ts: e.ts, acct: e.acct, pool: e.pool })) };
+    const t1 = now.got[0] && now.got[0].ts, t2 = now.got[1] && now.got[1].ts;
+    const between = t1 ? h4._acctAt('cs-moved', t1 + Math.max(0, Math.floor((t2 - t1) / 2)), attrib, now.got[0].pool) : null, later = t2 ? h4._acctAt('cs-moved', t2 + 1000, attrib, now.got[0].pool) : null;
+    const UAconv = M.load('src/server/usage-attribution.js', anchored(uaText, "  const attribKey = (acct || '') + '|' + (pool || '');", "  const attribKey = 'the conversation';", 'a writer that remembers the conversation, not its account'), 'attribution-conv-memory');
+    const red = await quiet(async () => moved(UAconv));
+    ck(`COST r6570 5.: a conversation moved between two replies — the first line names ${now.lines[0]}, the second ${now.lines[1]}; a request between them counts under ${now.w.name(between)}, one after under ${now.w.name(later)}`, now.lines.join() === 'A,B' && between === now.w.id.A && later === now.w.id.B, { lines: now.lines, between, later });
+    ck(`COST RED: a writer that remembers the conversation and not its account writes one line (${red.lines.join(',')})`, red.lines.join() === 'A', red.lines); }
+  // r6570 5.: THE CONVERSATION's OWN STDOUT ROAD hands its socket name to the writer, and the writer's rule back to the record's name is the
+  // start's own rule (ws-create names the socket from the conversation's id). RED: the call without its socket name; a start that names it otherwise
+  { const ssText = fs.readFileSync(path.join(REPO, 'src/server/session-stdout.js'), 'utf8'), wcText = fs.readFileSync(path.join(REPO, 'src/ws-create.js'), 'utf8');
+    const hands = (txt) => /recordUsageAttribution\(meta, \{ sockName \}\)/.test(txt);
+    const tie = (wc, ua) => { const m = /const sockName = '([^']+)' \+ id\.slice\('([^']+)'\.length\);/.exec(wc); return !!m && ua.includes(`'${m[2]}' + sockName.slice('${m[1]}'.length)`) && ua.includes(`sockName.startsWith('${m[1]}')`); };
+    ck('COST r6570 5.: session-stdout hands the conversation\'s socket name to the writer (its own call line)', hands(ssText));
+    ck('COST RED: the call without its socket name is caught (every not-found write would become «no line»)', !hands(ssText.replace('recordUsageAttribution(meta, { sockName })', 'recordUsageAttribution(meta)')));
+    ck('COST r6570 5.: the writer\'s rule from a socket name back to the record\'s name is the inverse of the start\'s own rule (ws-create)', tie(wcText, uaText));
+    ck('COST RED: a start that names its socket otherwise is caught', !tie(wcText.replace("const sockName = 'cw-' + id.slice('sess-'.length);", "const sockName = 'cx-' + id.slice('sess-'.length);"), uaText)); }
   // an unplaced conversation: no line; a request its still-running process makes after the unplacing stays under the removed member
   const UH2 = require(path.join(REPO, 'src/usage-history.js')).UsageHistory, h2 = Object.create(UH2.prototype); h2._resolveAccount = () => null;
   const tLine = 1_000_000, after = h2._acctAt('s6', tLine + 3_600_000, { s6: [{ ts: tLine, acct: 'm-removed', pool: 'pool-abcdef' }] }, 'pool-abcdef');

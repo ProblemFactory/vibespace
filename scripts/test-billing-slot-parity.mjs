@@ -48,6 +48,7 @@ export const STAGES = Object.freeze(['spend', 'cost', 'readings', 'pool', 'route
 // [resolver, file, enclosing function, stage, calls] — derived by THIS suite's own scan (231 calls in 204 rows: the ten 66, the census cure's nine 80, the cure 2's net 72, the cure 3's handed-on names 7, the product cure's codexKeyOf 4, piece 7's delivery start 2); the census file names each line
 export const ROWS = Object.freeze([
   // B-87fd (3), the cost stage's cure (主开发 r6485): recordUsageAttribution reads the slot ledger's one answer (no resolver of its own) — its two rows left the table
+  ['poolCurrentFor', 'src/server/usage-attribution.js', 'oneAnswerFor', 'cost', 1],   // the cure's follow (r6570 2.): a default follower of a pool whose default has NO row (older than the record) — the default member's answer, as the release wrote it
   ['poolCurrentFor', 'src/accounts.js', 'link', 'pile', 1],   // inside poolMemberOfSession: a resolver calling a resolver
   ['poolCurrentFor', 'src/server/usage-pool-engine.js', 'sessionBillingMember', 'pile', 1],
   ['requestSlotFor', 'src/server/usage-pool-engine.js', 'readingSlotFor', 'pile', 1],
@@ -638,6 +639,7 @@ export const CONSUMERS = Object.freeze({
   "maybePoolAutoSwitchForPool": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "Decides and applies a pool's per-conversation and default switches from the resolved current members; returns nothing."},
   "memberRemoved": {"file": "src/server/usage-pool-engine.js", "fields": ["pool", "removed", "moved", "stayed", "held", "defaultMoved"], "why": "Evicts conversations off removed members; its report echoes each one's member (moved[].from, stayed[].on, held[].on) for the route and suites."},
   "migrateManualPools": {"file": "src/accounts.js", "fields": ["id", "name", "priority"], "why": "One-shot reshape: returns [{id, name, priority}] with poolCurrent seeded first in each new priority order, an ordering not a spend's account."},
+  "oneAnswerFor": {"file": "src/server/usage-attribution.js", "fields": ["id"], "why": "The attribution writer's answer from the slot record (B-87fd (3), the cost stage): where the record has no row of the pool's default, it answers the default member (poolCurrentFor) as {write, id}; recordUsageAttribution writes that id into the attribution ledger."},
   "note": {"file": "src/server/spend-guard.js", "fields": ["identity"], "why": "Records a spend under identityFor's slot in the ledger; returns only the budget warning, which echoes that identity for the notice."},
   "noteLateFact": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "Stores usageCacheKeyFor(session) on a held late fact so its replay can compare readings, a write; returns nothing."},
   "noteModelRequest": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "Writes linkMemberOf(session) to session._lastRequestMember (where the prompt cache lives), a write; returns nothing."},

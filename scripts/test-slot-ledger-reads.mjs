@@ -98,7 +98,7 @@ const moneyScene = (mod) => {
 {
   const cure = moneyScene(copyOf());
   const noLand = moneyScene(copyOf(anchored(SRC, '        st.rows = Object.freeze(next);\n', '', 'the write not landed'), 'no-land'));
-  const keepOnFail = moneyScene(copyOf(anchored(SRC, "    } catch (e) { st.rows = null; st.gen++; this.lastWriteFail = { code: (e && e.code) || 'EWRITE', at }; return null; }", '    } catch { return null; }', 'a failed write keeps the rows'), 'keep-on-fail'));
+  const keepOnFail = moneyScene(copyOf(anchored(SRC, "    } catch (e) { st.rows = null; st.gen++; this.lastWriteFail = { code: (e && e.code) || 'EWRITE', at }; (this._failed || (this._failed = new Map())).set(k, { code: (e && e.code) || 'EWRITE', at, sessionId: sessionId || null, poolId: poolId || null }); return null; }", '    } catch { return null; }', 'a failed write keeps the rows'), 'keep-on-fail'));
   const judgeMove = (x) => x.moved.n === 0 && x.moved.last && x.moved.last.to === 'b' && x.moved.eqFile && x.back.eqFile;
   const judgeFail = (x) => x.afterFail.returned === null && x.afterFail.eqFile && x.afterGlue.eqFile && x.afterGlue.hasE === x.afterGlue.fileHasE && x.later.eqFile && x.later.hasF;
   ok(!!(judgeMove(cure)), 'the writer\'s move is in the reader\'s NEXT read with nothing between (no file call), and a write behind the newest sits where a read of the file puts it', cure.moved);

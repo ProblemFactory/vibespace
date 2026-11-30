@@ -17,13 +17,43 @@ const { capsOf } = require('../backend-caps.js');
  *  → { write: true, id } or { write: false, why } */
 function oneAnswerFor(pool, sessKey) {
   if (!sessKey) return { write: false, why: 'no-key' };
+  const st = accounts.slotTransitions;
   let one = null;
-  try { one = accounts.slotTransitions.slotAt(sessKey, Date.now(), { poolId: pool }); } catch (e) { return { write: false, why: isLedgerHeld(e) ? 'ledger-held' : 'ledger-unread' }; }
-  if (!one) return { write: false, why: 'no-row' };
+  // r6570 4.: asked from the record's latest-row index (kept as rows land) — the same answer as slotAt now, no row walked a write
+  try { one = typeof st.latestAt === 'function' ? st.latestAt(sessKey, { poolId: pool }) : st.slotAt(sessKey, Date.now(), { poolId: pool }); } catch (e) { return { write: false, why: isLedgerHeld(e) ? 'ledger-held' : 'ledger-unread' }; }
+  // r6570 1.: THE RECORD LAGS THE LINK — the write of this conversation's row (or of the pool default's) FAILED later than the row it
+  // would answer with: the link may have moved where the record did not. No line (as for a record that cannot be read), said once
+  const lag = laggingWrite(st, pool, sessKey, one);
+  if (lag) { lagSaid(pool, sessKey, lag); return { write: false, why: 'record-lagging' }; }
+  if (!one) {
+    // r6570 2.: A DEFAULT FOLLOWER IN A POOL WHOSE DEFAULT HAS NO ROW (a pool older than the record, never moved): the default member's
+    // answer, as the release wrote it — never «no line», which the usage history reads as the machine's own login. An unplaced one has none
+    let unplaced = false; try { unplaced = !!(accounts.unplacedOf(pool, sessKey) || accounts.unplacedOf(pool, null)); } catch { unplaced = true; }
+    if (unplaced) return { write: false, why: 'no-member' };
+    let d = null; try { d = accounts.poolCurrentFor(pool, sessKey) || null; } catch { d = null; }
+    return d ? { write: true, id: d, why: 'no-row-default' } : { write: false, why: 'no-row' };
+  }
   if (one.unplaced || !one.id) return { write: false, why: 'no-member' };
   let held = false; try { const a = accounts.get(pool); held = capsOf((a && a.backend) || 'claude').hotSwitch !== 'verified'; } catch { held = false; }
   if (held && one.scope !== 'session') return { write: false, why: 'no-held-row' };
   return { write: true, id: one.id };
+}
+
+/** r6570 1.: the failed write (of this conversation's row, or of the pool default's) later than the row the record would answer with */
+function laggingWrite(st, pool, sessKey, one) {
+  if (!st || typeof st.failedFor !== 'function') return null;
+  const at = one ? Number(one.at) || 0 : 0;
+  for (const f of [st.failedFor(sessKey, pool), st.failedFor(null, pool)]) if (f && Number(f.at) > at && (!f.poolId || f.poolId === pool)) return f;
+  return null;
+}
+const _lagSaid = new Set();
+function lagSaid(pool, sessKey, f) {
+  const k = `${f.sessionId || 'default'}|${f.poolId || pool}|${f.at}`;
+  if (_lagSaid.has(k)) return;
+  if (_lagSaid.size > 2000) _lagSaid.delete(_lagSaid.values().next().value);
+  _lagSaid.add(k);
+  const whose = f.sessionId ? `conversation ${String(f.sessionId).slice(0, 80)}` : 'the pool\'s default';
+  console.log(`[usage] a move's row for ${whose} (pool ${String(f.poolId || pool).slice(0, 80)}) did not land in the slot record (${f.code}) — no attribution line is written from the record for it until a row of it lands (the line in force stays)`);
 }
 
 /** 主开发 r6511: THE WRITER's ORDER IS THE ONE REPLY's OWN ORDER — THE PROCESS's HOLD FIRST, then the record (oneAnswerFor), else no
@@ -48,7 +78,7 @@ function holdGoneSaid(sid, stamp) {
   if (_holdGoneSaid.has(k)) return;
   if (_holdGoneSaid.size > 2000) _holdGoneSaid.delete(_holdGoneSaid.values().next().value);
   _holdGoneSaid.add(k);
-  console.log(`[usage] ${String(sid).slice(0, 80)}: its process holds ${String(stamp).slice(0, 80)}, a member that no longer exists — no attribution line written (never a deleted name; the line in force stays)`);
+  console.log(`[usage] ${String(sid).slice(0, 80)}: its process holds ${String(stamp).slice(0, 80)}, a member that no longer exists — no attribution line written (never a deleted name): in the Usage window its requests count under the line in force (a removed account's row: «history kept»), or, with none, under «Claude CLI login» / «Codex CLI login», the machine's own login`);   // r6570 3.: where that cost shows
 }
 
 // Attribution log: dedup'd per (sid,acct) so a resume under a DIFFERENT account
