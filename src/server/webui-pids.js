@@ -13,7 +13,11 @@
 // read again at the signal (proc-identity's signalIdentity).
 // THE BOUND (READ_MS): a read not landed by then is NOT evidence — the session keeps what its last landed read put in the set
 // (none on its first pass), said once by name; an unreadable or unparsable side file contributes nothing, as the release's catch.
-// The /proc children of a child (readChildPids) stay procfs reads, made as each read lands — not the data folder.
+// The /proc children of a child (readChildPids) stay procfs reads, made in the fold's ONE turn at the pass's end (every session's,
+// as the release's procfs part) — not the data folder.
+// r6494 (a): A SIDE FILE THAT HANGS FOR GOOD is read ONCE: a read still out is raced again by the next pass, never asked twice (each
+// read waits on a worker thread of the program's small pool — four by default: a new read a pass would take all four, and every
+// asynchronous file call of the hub would wait). (b) What is said once, and the reads still out, are pruned to the live conversations
 const fs = require('fs');
 const path = require('path');
 
@@ -47,12 +51,17 @@ let current = null;   // the hub's one pass (create) — the module's settled() 
 /** → { refresh, settled, pending, passes } over the hub's live sessions and its one set. */
 function create({ activeSessions, buffersDir, set, readChildPids = () => [], identityFromToken = null, fsp = fs.promises, readMs = READ_MS, log = console } = {}) {
   let held = new Map(), inFlight = null, again = false, passes = 0;
-  const lateSaid = new Set();
+  const lateSaid = new Set(), out = new Map();   // out: id → its read still out (raced again, never asked twice)
   const idOf = identityFromToken || ((pid, start, boot) => require('../proc-identity').identityFromToken(pid, start, boot));
   const readOne = (id) => {
-    let t = null;
-    const read = fsp.readFile(path.join(buffersDir, id + '.json'), 'utf-8')
-      .then((text) => { try { return { meta: JSON.parse(text) }; } catch { return { unread: 'unparsable' }; } }, () => ({ unread: 'unreadable' }));
+    let t = null, read = out.get(id);
+    if (!read) {
+      read = fsp.readFile(path.join(buffersDir, id + '.json'), 'utf-8')
+        .then((text) => { try { return { meta: JSON.parse(text) }; } catch { return { unread: 'unparsable' }; } }, () => ({ unread: 'unreadable' }));
+      out.set(id, read);
+      const mine = read;
+      read.then(() => { if (out.get(id) === mine) out.delete(id); });   // landed: the next pass reads afresh
+    }
     const late = new Promise((res) => { t = setTimeout(() => res({ late: true }), readMs); if (t && t.unref) t.unref(); });
     return Promise.race([read, late]).finally(() => clearTimeout(t));
   };
@@ -60,12 +69,12 @@ function create({ activeSessions, buffersDir, set, readChildPids = () => [], ide
     const live = [...activeSessions];
     const reads = new Map();
     await Promise.all(live.map(async ([id]) => { reads.set(id, await readOne(id)); }));
-    const out = foldPass(live, reads, held, (p) => { try { return readChildPids(p) || []; } catch { return []; } });
-    held = out.held;
+    const folded = foldPass(live, reads, held, (p) => { try { return readChildPids(p) || []; } catch { return []; } });   // never named «out»: that is the reads still out
+    held = folded.held;
     set.clear();
-    for (const p of out.pids) set.add(p);   // THE SWAP: one turn, the same Set object
+    for (const p of folded.pids) set.add(p);   // THE SWAP: one turn, the same Set object
     for (const [id, s] of live) {
-      const f = out.facts.get(id);
+      const f = folded.facts.get(id);
       if (!f || !s || activeSessions.get(id) !== s) continue;   // replaced or gone while the pass read: a later pass reads the new one
       s._childPid = f.childPid;
       s._childIdentity = f.childStart ? idOf(f.childPid, f.childStart, f.childBoot) : null;   // its birth (B-5ee1); null = a legacy wrapper's record
@@ -74,6 +83,9 @@ function create({ activeSessions, buffersDir, set, readChildPids = () => [], ide
       if (r && r.late && !lateSaid.has(id)) { lateSaid.add(id); try { log.warn(`[webui-pids] ${id}: its side file was not read within ${readMs} ms — the set keeps what its last read named`); } catch { } }
       else if (r && !r.late) lateSaid.delete(id);
     }
+    const liveIds = new Set(live.map(([id]) => id));   // r6494 (b): nothing kept for a conversation that has left
+    for (const id of [...lateSaid]) if (!liveIds.has(id)) lateSaid.delete(id);
+    for (const id of [...out.keys()]) if (!liveIds.has(id)) out.delete(id);
     passes++;
   }
   async function run() {
@@ -82,7 +94,7 @@ function create({ activeSessions, buffersDir, set, readChildPids = () => [], ide
   }
   /** a pass now — or, during one, ONE more after it; → the promise of the pass that answers this call */
   function refresh() { again = true; if (!inFlight) inFlight = run(); return inFlight; }
-  const self = { refresh, settled: () => inFlight || Promise.resolve(), pending: () => !!inFlight, passes: () => passes };
+  const self = { refresh, settled: () => inFlight || Promise.resolve(), pending: () => !!inFlight, passes: () => passes, state: () => ({ said: lateSaid.size, out: out.size }) };
   current = self;
   return self;
 }

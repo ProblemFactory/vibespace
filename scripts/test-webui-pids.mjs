@@ -12,14 +12,19 @@
 //      pass that began after the calls; the set is the same object and whole until the swap; a session replaced under its id gets
 //      no fact from the old read; the bound ends a pass whose read did not land, keeps the last landed pids and says it once.
 //      RED: a refresh that starts a pass at every call runs two at once.
+//      r6494: (a) a side file that hangs for good is read ONCE over three passes (RED: a new read a pass); (b) what is said once is
+//      pruned to the live conversations (RED: kept for good); the replaced-under-its-id guard and the bound each with a RED.
 //   ④ THE READERS FIND THE CHILD WHERE THE RELEASE DID (r6456 (2)): (a) the 3 s environment check after a start, on the REAL
 //      boot-restore over scratch folders, with a REAL pass whose read lands at 3.4 s: it names the survivor whose CLI carries
 //      CLAUDE_CODE_CHILD_SESSION=1. RED: the release's check (no await) finds no child. (b) the Stop's fallback on the REAL claude
 //      adapter while a pass is in flight: armed, then a SIGINT by the child's birth once the pass lands (the signal stubbed: nothing
 //      is signalled). RED: the release's guard arms nothing. (c) the wiring: every reader that judges awaits the pass.
+//   ⑤ r6494 (c): THE THREE WAITS BY BEHAVIOUR, each with its RED (the wait taken out): the sessions sweep's snapshot (the REAL route, its
+//      worker's payload) names the child a pass in flight was reading; the person's index (the REAL writer) writes the child; memOf
+//      (the REAL sources) answers the child's memory, never «no process».
 import fs from 'node:fs';
 import path from 'node:path';
-import { spawn, spawnSync } from 'node:child_process';
+import { spawn, spawnSync, execFileSync } from 'node:child_process';
 import { Worker } from 'node:worker_threads';
 import { performance } from 'node:perf_hooks';
 import { fileURLToPath } from 'node:url';
@@ -139,7 +144,7 @@ const overlapScene = async (W) => {
   const src = fs.readFileSync(path.join(REPO, 'src/server/webui-pids.js'), 'utf8');
   const Wo = require(M.write('src/server/webui-pids.js', anchored(src, 'if (!inFlight) inFlight = run();', 'inFlight = run();', 'a pass per call'), 'overlap'));
   const o = await overlapScene(Wo);
-  ok(o.most >= 2, `RED (a pass at every call): ${o.most} reads of one file at once — passes overlapping`);
+  ok(o.passes >= 3, `RED (a pass at every call): ${o.passes} passes for four calls, run at once (each racing the one read still out, r6494 (a)) — passes overlapping, where the tip ran 2`);
 }
 {
   const content = { x: { pid: 10, childPid: 11 } };
@@ -173,6 +178,64 @@ const overlapScene = async (W) => {
   ok(set2.size === 0, 'an unreadable side file names nothing (the release\'s catch), and the swap leaves nothing of the old set');
 }
 
+{
+  // r6494 (a): A SIDE FILE THAT HANGS FOR GOOD — three passes over it, ONE read issued (each read holds a worker thread of the pool)
+  const hung = async (W) => {
+    let reads = 0;
+    const fsp = { readFile: async () => { reads++; return new Promise(() => { }); } };
+    const pass = W.create({ activeSessions: new Map([['h', {}]]), buffersDir: '/nowhere', set: new Set(), fsp, readMs: 40, log: quiet });
+    for (let i = 0; i < 3; i++) await within(pass.refresh(), 3000);
+    return { reads, state: pass.state ? pass.state() : null };
+  };
+  const h1 = await hung(WP);
+  ok(h1.reads === 1 && !!h1.state && h1.state.out === 1, `r6494 (a): a side file that hangs for good — three passes, ONE read issued (${h1.reads}); the read still out is raced again, never asked twice`, h1);
+  const srcA = fs.readFileSync(path.join(REPO, 'src/server/webui-pids.js'), 'utf8');
+  const Wa = require(M.write('src/server/webui-pids.js', anchored(srcA, '    let t = null, read = out.get(id);', '    let t = null, read = null;', 'a new read every pass'), 'hung'));
+  const h2 = await hung(Wa);
+  ok(h2.reads === 3, `RED (a new read every pass): ${h2.reads} reads of one hung file in three passes — each one more worker thread held`);
+  // r6494 (b): what is said once is pruned to the live conversations
+  const pruned = async (W) => {
+    const sessions = new Map([['gone', {}]]);
+    const fsp = { readFile: async () => new Promise(() => { }) };
+    const pass = W.create({ activeSessions: sessions, buffersDir: '/nowhere', set: new Set(), fsp, readMs: 40, log: quiet });
+    await within(pass.refresh(), 3000);
+    const before = pass.state().said;
+    sessions.delete('gone');
+    await within(pass.refresh(), 3000);
+    return { before, after: pass.state().said, out: pass.state().out };
+  };
+  const p1 = await pruned(WP);
+  ok(p1.before === 1 && p1.after === 0 && p1.out === 0, `r6494 (b): a conversation that went late and left — nothing kept of it at the next pass (said ${p1.before} → ${p1.after}, reads out ${p1.out})`, p1);
+  const Wb = require(M.write('src/server/webui-pids.js', anchored(srcA, "    for (const id of [...lateSaid]) if (!liveIds.has(id)) lateSaid.delete(id);\n", '', 'said kept for good'), 'pruned'));
+  const p2 = await pruned(Wb);
+  ok(p2.after === 1, `RED (no prune): the left conversation's id stays said for good (${p2.after})`);
+  // the replaced-under-its-id guard, by its RED
+  const replaced = async (W) => {
+    const content = { x: { pid: 10, childPid: 11 } }, st = fakeFs(content), sx = {}, sessions = new Map([['x', sx]]);
+    const pass = W.create({ activeSessions: sessions, buffersDir: '/nowhere', set: new Set(), fsp: st.fsp, readMs: 60000, log: quiet });
+    const p = pass.refresh();
+    await st.entered.p;
+    sessions.set('x', {});
+    st.gate.open();
+    await within(p, 5000);
+    return sx._childPid;
+  };
+  const Wc = require(M.write('src/server/webui-pids.js', anchored(srcA, "if (!f || !s || activeSessions.get(id) !== s) continue;", 'if (!f || !s) continue;', 'no replaced guard'), 'replaced'));
+  const rc = await replaced(Wc);
+  ok(rc === 11, `RED (no guard): the old object of a session replaced under its id is stamped from the old read (child ${rc}) — the guard carries the leg above`);
+  // the bound's «keeps its last landed pids», by its RED
+  const kept = async (W) => {
+    let hang = false;
+    const fsp = { readFile: async () => (hang ? new Promise(() => { }) : JSON.stringify({ pid: 20, childPid: 21 })) };
+    const set = new Set(), pass = W.create({ activeSessions: new Map([['h', {}]]), buffersDir: '/nowhere', set, fsp, readMs: 40, log: quiet });
+    await within(pass.refresh(), 3000);
+    hang = true;
+    await within(pass.refresh(), 3000);
+    return set.has(21);
+  };
+  const Wd = require(M.write('src/server/webui-pids.js', anchored(srcA, '    if (!r || r.late) { if (held.has(id)) next.set(id, held.get(id)); continue; }', '    if (!r || r.late) continue;', 'a late read keeps nothing'), 'bound'));
+  ok((await kept(Wd)) === false, 'RED (a late read keeps nothing): the session\'s last landed pids leave the set at a read that did not answer');
+}
 console.log('④ the readers find the child where the release did');
 // (b) runs BESIDE (a) (two product timers, 2 s and 3 s, read at once): its verdicts are said after (a)'s
 const later = [];
@@ -265,5 +328,74 @@ for (const [c, n, d] of later) ok(c, n, d);
   ok(/if \(!pid && require\('\.\/webui-pids\.js'\)\.pending\(\)\) \{ await require\('\.\/webui-pids\.js'\)\.settled\(\);/.test(cf), 'memOf awaits a child the pass is still reading (never «no process» for it)');
   ok(/const pidsLanded = Promise\.resolve\(refreshWebuiPids\(\)\)/.test(br) && (br.match(/setTimeout\(\(\) => pidsLanded\.then\(/g) || []).length === 2, 'the restore\'s finish starts the pass and BOTH its later readers (the billing backfill, the environment check) await it');
   ok(/ad\.config\.pidsPending = \(\) => webuiPidsPass\.pending\(\); ad\.config\.pidsSettled = \(\) => webuiPidsPass\.settled\(\);/.test(srv) && !/fs\.readFileSync\(metaPath/.test(srv.slice(srv.indexOf('const webuiPids = new Set();'), srv.indexOf('const webuiPids = new Set();') + 3000)), 'the hub hands the claude adapter the pass\'s wait, and server.js reads no side file for the set');
+}
+
+console.log('⑤ r6494 (c): the three waits by behaviour, each with its RED');
+// each scene: ONE conversation whose side file the pass reads in 300 ms (a slow fake read of the real file); the reader asked while
+// that pass is in flight must answer from the pass that landed
+const sceneDir = (tag) => { const d = path.join(DIR, 'wait-' + tag); fs.mkdirSync(d, { recursive: true }); fs.writeFileSync(path.join(d, 'sess-w.json'), JSON.stringify({ pid: 777101, childPid: 777102 })); return d; };
+const slow300 = { readFile: (f, enc) => new Promise((res, rej) => { setTimeout(() => fs.promises.readFile(f, enc).then(res, rej), 300); }) };
+{
+  // (i) THE SESSIONS SWEEP — the REAL route (src/routes/sessions.js), its worker's payload: the set and the child pids it hands over
+  const R_REL = 'src/routes/sessions.js', R_SRC = fs.readFileSync(path.join(REPO, R_REL), 'utf8');
+  const sweepScene = async (Mod, tag) => {
+    const BUF = sceneDir('sweep-' + tag), session = { claudeSessionId: 'c0ffee00-0000-4000-8000-0000000000a1', mode: 'chat', backend: 'claude', name: 'w', cwd: BUF };
+    const ctx = { activeSessions: new Map([['sess-w', session]]), webuiPids: new Set(), refreshWebuiPids: () => { }, createSessionMessages: () => ({}), BUFFERS_DIR: BUF, PERMISSION_MODES: [], execFileSync, hosts: { device: async () => null }, accounts: null, sessionAuth: () => ({}), serverSetting: () => undefined };
+    Mod._sweepTestSeam({ pollWaitMs: 1, cacheTtlMs: 0 });
+    Mod.setup(ctx);
+    const layer = Mod.router.stack.find((l) => l.route && l.route.path === '/api/sessions');
+    const get = (query = {}) => new Promise((resolve, reject) => { const res = { status: () => res, type: () => res, set: () => res, json: (b) => resolve(b), send: (b) => resolve(b) }; Promise.resolve(layer.route.stack[0].handle({ query }, res)).catch(reject); });
+    await within(get(), 20000);   // a first whole list (its first sweep may take the in-thread road once)
+    const pool = Mod.sweepPool(), call0 = pool.call.bind(pool), seen = [];
+    pool.call = (name, payload, o) => { seen.push(payload); return call0(name, payload, o); };
+    const pass = WP.create({ activeSessions: ctx.activeSessions, buffersDir: BUF, set: ctx.webuiPids, fsp: slow300, readMs: 60000, log: quiet });
+    pass.refresh();
+    try { await within(get({ rebuild: '1' }), 20000); } finally { pool.call = call0; Mod._sweepTestSeam({}); }
+    const pl = seen[seen.length - 1] || null;
+    return { calls: seen.length, pids: pl ? pl.webuiPids : null, child: pl && pl.active && pl.active[0] ? pl.active[0][1]._childPid : null };
+  };
+  const tip = await sweepScene(require(path.join(REPO, R_REL)), 'tip');
+  ok(tip.calls >= 1 && Array.isArray(tip.pids) && tip.pids.includes(777102) && tip.child === 777102, `(i) THE SWEEP asked while a pass reads awaits it: its worker is handed the set with the child (${JSON.stringify(tip.pids)}) and the conversation's child ${tip.child}`, tip);
+  const redSw = M.load(R_REL, anchored(R_SRC, "    await require('../server/webui-pids.js').settled();\n", '', 'the sweep reads without the wait'), 'sweep-nowait');
+  const red = await sweepScene(redSw, 'red');
+  ok(red.calls >= 1 && Array.isArray(red.pids) && !red.pids.includes(777102) && !red.child, `RED (the sweep without the wait): its worker is handed a set without the child (${JSON.stringify(red.pids)}) — that claude would be listed «external»`, red);
+}
+{
+  // (ii) THE PERSON's INDEX — the REAL writer (src/server/local-index.js): its boot write names the child the pass was reading
+  const LI_REL = 'src/server/local-index.js', LI_SRC = fs.readFileSync(path.join(REPO, LI_REL), 'utf8');
+  const indexScene = async (W, tag) => {
+    const BUF = sceneDir('index-' + tag), home = path.join(BUF, 'home'), root = path.join(BUF, 'root');
+    fs.mkdirSync(path.join(root, 'data', 'bin'), { recursive: true }); fs.mkdirSync(path.join(root, 'src'), { recursive: true });
+    fs.writeFileSync(path.join(root, 'data', 'bin', 'vibespace'), '#!/usr/bin/env node\n'); fs.copyFileSync(path.join(REPO, 'src', 'local-index.js'), path.join(root, 'src', 'local-index.js'));
+    const session = { mode: 'terminal', backend: 'shell', name: 'w', cwd: BUF, socketPath: path.join(BUF, 'cw-w'), createdAt: 1, clients: new Map() }, live = new Map([['sess-w', session]]);
+    const pass = WP.create({ activeSessions: live, buffersDir: BUF, set: new Set(), fsp: slow300, readMs: 60000, log: quiet });
+    pass.refresh();
+    W._reset();
+    W.configure({ rootDir: root, port: 4567, version: '9.9.9', sessions: () => live, buffersDir: BUF, dataDir: path.join(root, 'data'), log: quiet, home, mountinfo: '', heartbeatMs: 3600000, varTmp: path.join(BUF, 'vt'), xdgRuntimeDir: path.join(BUF, 'run') });
+    await within(W.ready(), 10000);
+    let doc = null; try { doc = JSON.parse(fs.readFileSync(W.fileOf(), 'utf8')); } catch { }
+    const row = doc && Array.isArray(doc.sessions) ? doc.sessions[0] : null;
+    try { W.stop(); } catch { }
+    return { child: row && row.child ? row.child.pid : null };
+  };
+  const tip = await indexScene(require(path.join(REPO, LI_REL)), 'tip');
+  ok(tip.child === 777102, `(ii) THE INDEX's boot write awaits the pass: its row names the child ${tip.child}`, tip);
+  const red = await indexScene(M.load(LI_REL, anchored(LI_SRC, "  const ok = await writeSettled('boot');", "  const ok = await write('boot');", 'the boot write without the wait'), 'index-nowait'), 'red');
+  ok(red.child === null, `RED (the boot write without the wait): its row names no child (${red.child}) — another hub's sweep counts it as none running`, red);
+}
+{
+  // (iii) memOf — the REAL sources (src/server/conversation-facts.js): the child's memory, never «no process» while the pass reads it
+  const CF_REL = 'src/server/conversation-facts.js', CF_SRC = fs.readFileSync(path.join(REPO, CF_REL), 'utf8');
+  const memScene = async (CF, tag) => {
+    const BUF = sceneDir('mem-' + tag), session = {};
+    const pass = WP.create({ activeSessions: new Map([['sess-w', session]]), buffersDir: BUF, set: new Set(), fsp: slow300, readMs: 60000, log: quiet });
+    pass.refresh();
+    const src = CF.sourcesFrom({ treeUsage: async (pid) => (pid === 777102 ? { memBytes: 4096 } : null) });
+    return within(src.memOf(session), 5000);
+  };
+  const tip = await memScene(require(path.join(REPO, CF_REL)), 'tip');
+  ok(tip === 4096, `(iii) memOf asked while the pass reads the child awaits it: ${JSON.stringify(tip)} bytes`);
+  const red = await memScene(M.load(CF_REL, anchored(CF_SRC, " if (!pid && require('./webui-pids.js').pending()) { await require('./webui-pids.js').settled(); pid = s && s._childPid; }", '', 'memOf without the wait'), 'mem-nowait'), 'red');
+  ok(!!red && typeof red === 'object' && !!red.why, `RED (memOf without the wait): «${red && red.why}» for a child the pass was still reading`, red);
 }
 report();

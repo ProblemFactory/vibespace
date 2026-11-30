@@ -409,8 +409,14 @@ const restoreLine = (log) => { const m = RESTORE_RE.exec(log); if (!m) return nu
 // is said and its control is red: a control that cannot be planted proves nothing ──
 const RESTORE = path.join(wt, 'src', 'server', 'boot-restore.js');
 const GREEN_RESTORE = fs.readFileSync(RESTORE, 'utf8');
+// r6494 (the read of this suite at unit 1 of (g)'s tip): «one-pass-attach» is the RELEASE's turn WHOLE — every survivor attached in it AND
+// the release's pid read (server.js refreshWebuiPids: every survivor's side file read in a row, in that same turn). Unit 1 of (g) took that
+// read off the loop; the attach alone measured 218 ms at N = 80 on its first try (the law 250): the control lost its margin, so its plant
+// puts the release's read back in the scratch tree's server.js too (never this tree); plant(null) puts the green file back
+const SERVER = path.join(wt, 'server.js'), GREEN_SERVER = fs.readFileSync(SERVER, 'utf8');
+const RELEASE_PID_READ = "function refreshWebuiPids() {\n  webuiPids.clear();\n  for (const [id, s] of activeSessions) {\n    try {\n      const metaPath = path.join(BUFFERS_DIR, id + '.json');\n      const meta = JSON.parse(fs.readFileSync(metaPath, 'utf-8'));\n      if (meta.childPid) {\n        webuiPids.add(meta.childPid);\n        s._childPid = meta.childPid; s._childIdentity = meta.childStart ? require('./src/proc-identity').identityFromToken(meta.childPid, meta.childStart, meta.childBoot) : null; // its birth (B-5ee1); null = a legacy wrapper's meta\n        for (const p of readChildPids(meta.childPid)) webuiPids.add(p);  // claude forks from the node-pty spawn\n      }\n      if (meta.pid) { webuiPids.add(meta.pid); }\n    } catch {}\n  }\n}";   // stale-pins: kept — the release's refreshWebuiPids, verbatim: the one-pass control's second half
 const RELEASE_BACKFILL = fs.readFileSync(path.join(repo, 'scripts', 'fixtures', 'boot-restore-backfill-release.txt'), 'utf8');
-const BACKFILL_FROM = '  // Backfill billing identity for sessions restored WITHOUT a recorded\n', BACKFILL_TO = '\n  }, 3000);\n';
+const BACKFILL_FROM = '  // Backfill billing identity for sessions restored WITHOUT a recorded\n', BACKFILL_TO = '\n  }), 3000);\n';   // r6494: the backfill's end since unit 1 of (g) (its callback awaits the pid pass) — the SAME release text planted in its place
 const once = (t, x) => t.split(x).length === 2;
 const SCENE_ADD = '{"type":"result","subtype":"success","result":"written in the window"}\n{"type":"system","subtype":"session_state_changed","state":"idle"}\n';
 const PLANTS = {
@@ -437,6 +443,13 @@ const plant = (name) => {
     PLANT_NAMES[name].re = { test: (x) => [...String(x).matchAll(/boot-restore\.js:(\d+)/g)].some((m) => Number(m[1]) >= lo && Number(m[1]) <= hi) };
     PLANT_NAMES[name].what = `the planted backfill's own lines (boot-restore.js:${lo}–${hi} of the copy)`;
   }
+  let srv = GREEN_SERVER;
+  if (name === 'one-pass-attach') {   // r6494: the release's pid read in the same turn (server.js) — a plant whose anchor is gone is red by name
+    const at = 'function refreshWebuiPids() { return webuiPidsPass.refresh(); }';
+    if (!once(GREEN_SERVER, at)) return false;
+    srv = GREEN_SERVER.replace(at, RELEASE_PID_READ);
+  }
+  fs.writeFileSync(SERVER, srv);
   fs.writeFileSync(RESTORE, t); return true;
 };
 
@@ -585,7 +598,7 @@ console.log(`  memory: ${memGiB().toFixed(1)} GiB available now (${memAvailGiB.t
 if (REDS && SHAPES.includes('survive') && !hubDied && left() > 260000) {
   check('SCENE rewritten-ring: planted (a placed write before each attach in the copy)', plant('rewritten-ring'));
   await surviveShape('ring', { scene: 'rewritten-ring' });
-  check('RED one-pass-attach: planted (the restore\'s ATTACH_BATCH = Infinity)', plant('one-pass-attach'));
+  check('RED one-pass-attach: planted (the restore\'s ATTACH_BATCH = Infinity + the release\'s pid read in server.js — the release\'s turn whole)', plant('one-pass-attach'));
   const r1 = await surviveShape('red-attach', { red: 'one-pass-attach' });
   check('RED one-pass-attach: the restore says it attached every survivor in ONE batch — the release\'s pass', !!r1 && r1.batches === 1 && r1.n === liveIds.size, r1);
   check('RED forking-backfill: planted (the release\'s backfill, verbatim)', plant('forking-backfill'));
