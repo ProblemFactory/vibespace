@@ -25,6 +25,31 @@ export const fmtBytes = (b) => (b >= 1 << 30 ? `${(b / (1 << 30)).toFixed(1)} GB
  *  sweepDue is PURE: due at a `boundary` (a tier's end, the heavy launch, `--reap`), once `pace.ms` passed since the last
  *  sweep (none yet = due), or once `pace.rows` rows RAN since it. A skipped row is never counted: its caller never asks. */
 export const SWEEP_PACE = { ms: 60 * 1000, rows: 20 };
+
+/** THE REAPER's COUNT (row B-ee63, lane bl-jobs; 主开发 r6548): the snap-home suites' mount points still in a mount-table TEXT (/proc/<pid>/mountinfo's form) — under each
+ *  root, <root>/vs-deskapp-snap-home-<pid>/run/{doc,gvfs} and the control's vs-deskapp-snap-ctl-home-<pid> → [{ point, fstype,
+ *  folder, pid }]. PURE: the text is handed; it unmounts nothing. */
+export function snapHomeMounts(mountinfo, { roots = ['/tmp'] } = {}) {
+  const out = [], unesc = (s) => s.replace(/\\([0-7]{3})/g, (_, o) => String.fromCharCode(parseInt(o, 8)));
+  for (const line of String(mountinfo || '').split('\n')) {
+    const f = line.split(' '), dash = f.indexOf('-');
+    if (f.length < 10 || dash < 6) continue;
+    const point = unesc(f[4]), fstype = f[dash + 1] || '';
+    for (const root of roots) {
+      const rel = point.startsWith(root + '/') ? point.slice(root.length + 1) : null;
+      const m = rel && /^(vs-deskapp-snap(?:-ctl)?-home-(\d+))\/run\/(doc|gvfs)$/.exec(rel);
+      if (m) { out.push({ point, fstype, folder: path.join(root, m[1]), pid: Number(m[2]) }); break; }
+    }
+  }
+  return out;
+}
+
+/** ONE line naming them (the first three points and how many more) — the sweep never unmounts: no tool of the gate changes the
+ *  box's mount table by itself; a run ended without its exit hook leaves its mounts named here, and they are cleared by hand. PURE. */
+export function snapMountsLine(rows) {
+  const folders = new Set(rows.map((r) => r.folder)).size;
+  return `[ci] dir sweep: ${rows.length} leftover snap-home mount(s) in ${folders} run folder(s) — named, never unmounted by the sweep (cleared by hand): ${rows.slice(0, 3).map((r) => `${r.point} (${r.fstype})`).join(', ')}${rows.length > 3 ? ` and ${rows.length - 3} more` : ''}`;
+}
 export function sweepDue({ lastSweepAt, ranSinceSweep = 0, now, boundary = false, pace = SWEEP_PACE } = {}) {
   if (boundary) return { due: true, why: 'boundary' };
   const since = Number.isFinite(lastSweepAt) ? now - lastSweepAt : Infinity;
@@ -102,8 +127,8 @@ export function removeUnit(p, { prefixes = SCRATCH_SWEEP.prefixes, rm = fs.rmSyn
 
 /** THE DRIVER: judge every unit under the declared roots, reap the ones the verdict names (unless `dryRun`), ONE line
  *  per reaped root and a summary. `liveRoots` comes from the caller (ci.mjs liveScratchPaths over /proc). */
-export function sweepScratchDirs({ liveRoots = [], now = Date.now(), dryRun = false, log = console.log, prefixes = SCRATCH_SWEEP.prefixes, production = SCRATCH_SWEEP.production, keepList = [], staleMs = DIR_STALE_MS, readOwner = (d) => { const r = readRunRecord(d); return r ? runOwnerState(r) : null; }, rm, lstat, verbose = false } = {}) {
-  const res = { reaped: [], kept: [], failed: [], bytes: 0 };
+export function sweepScratchDirs({ mountinfo = null, liveRoots = [], now = Date.now(), dryRun = false, log = console.log, prefixes = SCRATCH_SWEEP.prefixes, production = SCRATCH_SWEEP.production, keepList = [], staleMs = DIR_STALE_MS, readOwner = (d) => { const r = readRunRecord(d); return r ? runOwnerState(r) : null; }, rm, lstat, verbose = false } = {}) {
+  const res = { reaped: [], kept: [], failed: [], bytes: 0, snapMounts: [] };
   for (const u of prefixes) {
     let names = [];
     try { names = fs.readdirSync(u.under); } catch { continue; }
@@ -133,6 +158,8 @@ export function sweepScratchDirs({ liveRoots = [], now = Date.now(), dryRun = fa
   // r5870: a class the sweep CANNOT remove is ONE line with its count (the first folder and its reason) — never a line a folder
   const fails = new Map(); for (const f of res.failed) { const g = fails.get(f.family || familyOf(path.basename(f.path))) || []; g.push(f); fails.set(f.family || familyOf(path.basename(f.path)), g); }
   for (const [fam, g] of fails) log(`[ci] dir sweep: could not reap ${g.length} ${fam} dir(s) — ${g[0].why} (the first: ${g[0].path})`);
+  // row B-ee63 (主开发 r6548): leftover snap-home mounts COUNTED and NAMED from the mount-table text the caller hands — never unmounted
+  if (typeof mountinfo === 'string') { res.snapMounts = snapHomeMounts(mountinfo, { roots: [...new Set(prefixes.map((u) => u.under))] }); if (res.snapMounts.length) log(snapMountsLine(res.snapMounts)); }
   log(sweepSummary(res, { dryRun }));
   return res;
 }

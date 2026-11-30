@@ -78,7 +78,6 @@
 "scripts/test-desktop-app-keeper.mjs": 13,
 "scripts/test-desktop-app-notify.mjs": 1,
 "scripts/test-desktop-app-rung-chrome.mjs": 2,
-"scripts/test-desktop-app-snap.mjs": 2,
 "scripts/test-desktop-app-window.mjs": 4,
 "scripts/test-desktop-display.mjs": 9,
 "scripts/test-desktop-keepalive-chrome.mjs": 3,

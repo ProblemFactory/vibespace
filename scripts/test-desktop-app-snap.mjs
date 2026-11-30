@@ -52,6 +52,8 @@ import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { freePorts, scratch, scratchHome, vncEnv, ONBOARDED_SOURCE, CHROME_STORE, CHROME_QUIET } from './scratch.mjs';
 import { markTimedOut } from './lib/timed-out.mjs';   // a wait that runs out says so: THE ONE MARK (test-ci-gate §2p)
+import { endId } from './lib/ends-by-identity.mjs';   // the kill law in a suite: a pid AND its start, read again at the signal
+import { sessionMembers, endSession, unmountKnown } from './lib/snap-teardown.mjs';   // row B-ee63: the private session's teardown
 
 const require = createRequire(import.meta.url);
 const repo = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -81,15 +83,6 @@ const mkTree = (name) => {
   return wt;
 };
 const appsOf = (w) => { try { return Object.values(JSON.parse(fs.readFileSync(path.join(w, 'data/desktop-apps.json'), 'utf8')).apps).map((a) => ({ ...a, _wt: w })); } catch { return []; } };
-const markerSweep = () => {
-  const apps = worktrees.flatMap(appsOf).filter((a) => a.id);
-  const needles = [...apps.map((a) => `VIBESPACE_DESKTOP_APP=${a.id}`), ...apps.map((a) => `XAUTHORITY=${path.join(a._wt, 'data', 'desktop-apps', a.id, 'Xauthority')}`), ...homes.map((h) => `HOME=${h}`)];
-  const hit = [];
-  if (!needles.length) return hit;
-  for (const d of fs.readdirSync('/proc')) { if (!/^\d+$/.test(d) || Number(d) === process.pid) continue; if (needles.some((n) => D.environHas(Number(d), n))) hit.push(Number(d)); }
-  for (const p of hit) { try { process.kill(p, 'SIGKILL'); } catch {} }
-  return hit;
-};
 let chrome = null;
 const CHROME_DIR = scratch('deskapp-snap-chrome');
 // 2.369.198: the witness for the runtime-dir rule below — the invoking user's accessibility-bus socket file (when there is
@@ -101,13 +94,20 @@ let cleaned = false;
 const cleanup = () => {
   if (cleaned) return; cleaned = true;
   if (chrome) { try { process.kill(-chrome.pid, 'SIGKILL'); } catch {} try { chrome.kill('SIGKILL'); } catch {} }
-  for (const s of servers) { try { process.kill(-s.pid, 'SIGKILL'); } catch {} try { s.kill('SIGKILL'); } catch {} }
-  for (const p of worktrees.flatMap(appsOf).flatMap((a) => Object.values(a.pids || {})).filter(Boolean)) { try { process.kill(p, 'SIGKILL'); } catch {} }
-  const swept = markerSweep();
-  if (swept.length) console.log(`  (exit sweep reaped ${swept.length} process(es) carrying this run's marker / HOME: ${swept.join(', ')})`);
+  // ROW B-ee63 (主开发 r6548): the PRIVATE SESSION each server's own DETACHED spawn made (its session id = that spawn's pid) —
+  // its members found by their stat's session field (never a name, a pattern, a parent link or an environ), TERM by identity
+  // first (the document portal and the files service's FUSE daemon unmount themselves on TERM), a bounded wait on their end
+  // as a fact, then KILL by identity what stands (scripts/lib/snap-teardown.mjs endSession)
+  for (const s of servers) { const r = endSession(sessionMembers(s.pid)); if (r.stood.length) console.log(`  (the private session ${s.pid}: ${r.stood.length} member(s) still alive after KILL — ${r.stood.map((m) => m.pid).join(', ')})`); }
+  // the apps the product RECORDED (data/desktop-apps.json: each part's pid AND its start, the keeper's own record) — by identity
+  for (const a of worktrees.flatMap(appsOf)) for (const [part, pid] of Object.entries(a.pids || {})) if (pid) endId({ pid, starttime: (a.starts || {})[part] }, 'SIGKILL');
+  // the KNOWN mount points of each home this run made (<home>/run/doc, <home>/run/gvfs) — never read from a mount table, each
+  // asked of the unmount program once, never lazily: «not mounted» silent, «busy» said by name and its home left
+  { const um = unmountKnown(homes); for (const l of um.lines) console.log(`  (${l})`); }
   for (const w of worktrees) { try { execSync(`git worktree remove --force ${w}`, { cwd: repo, stdio: 'ignore' }); } catch {} }
-  for (const h of homes) { try { fs.rmSync(h, { recursive: true, force: true }); } catch {} }
   try { fs.rmSync(CHROME_DIR, { recursive: true, force: true }); } catch {}
+  // the homes go by the scratch closer at the run's end (scripts/scratch.mjs removeOwnTree): it never enters a mount, and a home
+  // a busy point kept is left and said there
 };
 process.on('exit', cleanup);
 for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => { cleanup(); process.exit(1); });
