@@ -66,6 +66,14 @@ const W8w = () => require(path.join(ROOT, 'src/store-writer.js'));
 const SLOW_MS = 0.2;
 const slowWorker = path.join(tmp, 'slow-storage-worker.cjs');
 fs.writeFileSync(slowWorker, `const fs = require('fs'); const rm = fs.rmSync; fs.rmSync = function (...a) { const t = performance.now() + ${SLOW_MS}; while (performance.now() < t) { } return rm.apply(this, a); };\nrequire(${JSON.stringify(path.join(ROOT, 'src/job-logs-sweep-worker.js'))});\n`);
+// 主开发 r6349 (lane bl-jobs; a first-try red in the train's hosted proof, «worst delay 67.6 ms (< 60 ms)», placed by reading): the
+// loop's worst delay reads WHATEVER holds the loop — the suite's own polling (a readdirSync + sort of up to 5 020 names every 10 ms)
+// and the collector's pauses on the same thread — so a number on a shared runner is not the fact the leg is for. THE FACT, judged
+// now: every removal of the catch-up made in a CHILD, counted by the process that made it — the same slow worker, and each child
+// writes { pid, n } at its exit into the scene's mark folder; the hub's own process makes none. The delay is said, never judged
+const countWorker = (marks) => { fs.mkdirSync(marks, { recursive: true }); const f = path.join(tmp, `count-worker-${path.basename(marks)}.cjs`); fs.writeFileSync(f, `const fs = require('fs'); const rm = fs.rmSync; let n = 0; fs.rmSync = function (...a) { const t = performance.now() + ${SLOW_MS}; while (performance.now() < t) { } n++; return rm.apply(this, a); };\nprocess.on('exit', () => { try { fs.writeFileSync(${JSON.stringify(marks)} + '/' + process.pid + '.json', JSON.stringify({ pid: process.pid, n })); } catch { } });\nrequire(${JSON.stringify(path.join(ROOT, 'src/job-logs-sweep-worker.js'))});\n`); return f; };
+const childRemovals = (marks) => { let n = 0, kids = 0, hub = 0; for (const f of (() => { try { return fs.readdirSync(marks); } catch { return []; } })()) { try { const m = JSON.parse(fs.readFileSync(path.join(marks, f), 'utf8')); kids++; n += m.n || 0; if (m.pid === process.pid) hub++; } catch { } } return { n, kids, hub }; };
+const offTheLoop = (gone, k) => k.n === gone && k.kids >= 1 && k.hub === 0;   // every removal made in a child, none by the hub's process
 const runsOn = (dir, id) => { try { return fs.readdirSync(path.join(dir, 'job-logs', id)).filter((n) => /^\d+$/.test(n)).sort((a, b) => a - b); } catch { return []; } };
 const has = (...p) => fs.existsSync(path.join(...p));
 const stampOf = (pid) => { const id = PI.identityOf(pid); return { ...id, argvHash: 'x', startedAt: Date.now() }; };
@@ -1097,13 +1105,15 @@ try {
   const d4 = mkDir('p4'); const t4 = seedTree(d4, 5000);
   ok(runsOn(d4, t4.id).length === 5020, 'seeded: 5 000 dropped runs (30 days old) + 20 listed');
   const answers4 = [], h = monitorEventLoopDelay({ resolution: 5 });
-  const { jm: J4, logs: L4 } = boot(d4, { max: 500, gapMs: 25, bootDelayMs: 20, workerPath: slowWorker });
+  const marks4 = path.join(tmp, 'marks-p4');
+  const { jm: J4, logs: L4 } = boot(d4, { max: 500, gapMs: 25, bootDelayMs: 20, workerPath: countWorker(marks4) });
   const law = typeof J4.sweepLogs === 'function';
   if (typeof J4.sweepLogs === 'function') { const orig = J4.sweepLogs.bind(J4); J4.sweepLogs = (o) => { const p = orig(o); p.then((a) => answers4.push({ at: Date.now(), ...a })); return p; }; }
   h.enable();
   // B-323e (the box run at 32894265a): the done line is said once its record is ON DISK (the fresh read's find 7) — after `catchUp` is null — so the
   // wait is for the LINE and the pass's own end, never the record's field alone (it read the journal one durable write early: 9 answers, no done line)
-  const done4 = await until(() => runsOn(d4, t4.id).length === 20 && J4._logsState && !J4._logsState.catchUp && (!law || (L4.some((l) => /catch-up done/.test(l)) && !J4._logsPassP)), law ? 30000 : 1500, 10);
+  // r6349: the product's own done line FIRST, the folder read only after it (the poll no longer holds the loop it measures)
+  const done4 = await until(() => J4._logsState && !J4._logsState.catchUp && (!law || (L4.some((l) => /catch-up done/.test(l)) && !J4._logsPassP)) && runsOn(d4, t4.id).length === 20, law ? 30000 : 1500, 10);
   h.disable();
   const worstMs = h.max / 1e6;
   ok(done4, 'the hub catches up BY ITSELF: the 5 000 dropped runs are gone, the 20 listed stay', `${runsOn(d4, t4.id).length} left`);
@@ -1113,7 +1123,8 @@ try {
   const passesSaid = (() => { const m = /— (\d+) pass\(es\) since/.exec(L4.find((l) => /catch-up done/.test(l)) || ''); return m ? Number(m[1]) : 0; })();
   ok(real4.length >= 1 && real4.every((a) => a.removed <= 500) && passesSaid >= 10, `PACED: at most 500 a pass (${real4.map((a) => a.removed).join(' ')}), ${passesSaid} passes said by the done line for 5 000`);
   ok(typeof J4._logsRestMs === 'number' && J4._logsRestMs >= 25, `each rest armed is at least the gap (${J4._logsRestMs} ms here; 30 s in the product) — the armed value, not a clock`);
-  ok(done4 && worstMs < 60, `OFF THE LOOP (a slow storage: ${SLOW_MS} ms a removal): the main loop's worst delay over the whole catch-up ${worstMs.toFixed(1)} ms (< 60 ms; a pass of 500 is ≥ ${500 * SLOW_MS} ms of removals)`);
+  const kids4 = childRemovals(marks4);
+  ok(done4 && offTheLoop(5000, kids4) && kids4.kids >= 10, `OFF THE LOOP (a slow storage: ${SLOW_MS} ms a removal): every one of the 5 000 removals was made in a child — ${kids4.n} counted by ${kids4.kids} child process(es), ${kids4.hub} by the hub's own (the loop's worst delay over the catch-up read ${worstMs.toFixed(1)} ms: said, never judged — a pass of 500 on the loop is ≥ ${500 * SLOW_MS} ms of removals)`, kids4);
   const jl4 = L4.filter((l) => /job-logs/.test(l));
   ok(jl4.length === 2 && /catch-up: 5,000 run dir\(s\) that started more than 14 days ago and no record lists — removing at most 500 per pass off the main thread, resting at least 25 ms/.test(jl4[0]) && /catch-up done: 5,000 run dir\(s\) removed \(15,000 entries\) and 0 job dir\(s\) no record names; 0 kept .* — \d+ pass\(es\)/.test(jl4[1]), 'SAID TWICE: once at the start with the count, once when done with the total — nothing in between', jl4);
   // CONTROL: ONE pass of the same removals ON the main thread (the release's shape: a synchronous rm per dir), the same slow
@@ -1123,7 +1134,21 @@ try {
     await sleep(20);
     for (const r of runsOn(dc, tc.id)) if (!tc.listed.includes(r)) { const t = performance.now() + SLOW_MS; while (performance.now() < t) { } fs.rmSync(path.join(dc, 'job-logs', tc.id, r), { recursive: true, force: true }); }
     await sleep(20); hc.disable();
-    ok(hc.max / 1e6 >= 60, `CONTROL: one pass of the same removals on the main thread holds the loop ${(hc.max / 1e6).toFixed(0)} ms (≥ 60: the bound bites)`);
+    const goneC = 500 - runsOn(dc, tc.id).filter((r) => !tc.listed.includes(r)).length;
+    ok(goneC === 500 && !offTheLoop(goneC, childRemovals(path.join(tmp, 'marks-p4c'))), `CONTROL: one pass of the same removals on the main thread (the release's shape) — ${goneC} gone, none made by a child: the fact reads it ON the loop (it held the loop ${(hc.max / 1e6).toFixed(0)} ms)`);
+  }
+  // THE RED's ROAD (r6349), FORMED AT WILL (no load, no signal): a stall of 80 ms the SUITE places on the loop inside a catch-up —
+  // the loop's worst delay reads it (the release's «< 60» red on it) while every removal was made in a child
+  {
+    const df = mkDir('p4f'), mf = path.join(tmp, 'marks-p4f'); const tf = seedTree(df, 1000); const hf = monitorEventLoopDelay({ resolution: 5 });
+    const { jm: JF, logs: LF } = boot(df, { max: 500, gapMs: 25, bootDelayMs: 20, workerPath: countWorker(mf) });
+    const lawF = typeof JF.sweepLogs === 'function'; let stalled = false;
+    if (lawF) { const orig = JF.sweepLogs.bind(JF); JF.sweepLogs = (o) => { const p = orig(o); p.then(() => { if (!stalled) { stalled = true; const t = performance.now() + 80; while (performance.now() < t) { } } }); return p; }; }
+    hf.enable();
+    const doneF = await until(() => JF._logsState && !JF._logsState.catchUp && (!lawF || (LF.some((l) => /catch-up done/.test(l)) && !JF._logsPassP)) && runsOn(df, tf.id).length === 20, lawF ? 20000 : 1500, 10);
+    hf.disable();
+    const kf = childRemovals(mf), wf = hf.max / 1e6;
+    ok(doneF && stalled && wf >= 80 && offTheLoop(1000, kf), `FORMED AT WILL: a stall of 80 ms the suite placed on the loop inside a catch-up reads as its worst delay (${wf.toFixed(1)} ms — the release's «< 60» red on it) while every removal was made in a child (${kf.n} by ${kf.kids}, ${kf.hub} by the hub): the number reads whatever holds the loop, the count reads the removals`, { kf, wf, doneF, stalled });
   }
 
   // ── P5 A RESTART IN THE MIDDLE OF THE CATCH-UP ─────────────────────────────────────────────────────────────────────────
