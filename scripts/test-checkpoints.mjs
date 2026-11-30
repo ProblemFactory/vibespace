@@ -857,7 +857,9 @@ say('— §9 the page\'s door');
   const reqs = [];
   const view = new V();
   // the real ChatInput.putBack, lifted, over a fake textarea
-  const CI = lift('src/lib/chat-input.js', '  putBack(text) {', '  setDisconnected(disconnected) {', {});
+  // row B-437e (r6527): the refused words' landing is the Stop put-back's own (src/queue-putback.js); a draft save is recorded
+  const QPB = require(path.join(REPO, 'src/queue-putback.js')), drafts = [];
+  const CI = lift('src/lib/chat-input.js', '  putBack(text) {', '  setDisconnected(disconnected) {', { landDraftPrepend: QPB.landDraftPrepend, PUTBACK_SEP: QPB.PUTBACK_SEP, saveDraft: (k, id, v) => drafts.push(v) });
   const box = new CI(); box._textarea = { value: '', dispatchEvent() { } }; box.isStreaming = false; box.focus = () => { };
   Object.assign(view, { sessionId: 'sess-1', _readOnly: false, _disposed: false, _yes: true, _chatInput: box,
     _getSessionIds: () => ({ backend: 'claude' }),
@@ -1040,9 +1042,18 @@ say('— §9 the page\'s door');
   box.sentLanded('m-other');                         // ANOTHER message's op landed between the send and the refusal: m42 is still kept
   view._sayRefusedSend(box.refusedSend('m42'), 42);
   if (box._textarea.value !== 'my next ask' || box._pendingSend || box._sentAwaiting.has('m42') || !said.some((x) => /^A rewind is on its way — your message was not sent; it is back in the box\. Send it after the rewind answers \(in 42 s at the latest\), or stop the conversation\.$/.test(x[0]))) bad.push(`view:a-refused-send-comes-back-with-its-door (${said.map((x) => x[0])})`);
-  box._textarea.value = 'typing'; box._sentAwaiting.set('m7', { text: 'other', attachments: [] }); said.length = 0;
-  view._sayRefusedSend(box.refusedSend('m7'), 7);
-  if (box._textarea.value !== 'typing' || !said.some((x) => /box already had text, so it was left alone\)\. Send it after the rewind answers \(in 7 s at the latest\)/.test(x[0]))) bad.push('view:a-refused-send-never-overwrites');
+  // r6527: a box holding words typed SINCE takes the refused words IN FRONT, a blank line between (the Stop put-back's landing):
+  // every typed character kept, the caret on the person's own text, one save
+  box._textarea = { value: 'typing', selectionStart: 3, selectionEnd: 6, dispatchEvent() { }, setSelectionRange(a, b) { this.selectionStart = a; this.selectionEnd = b; } };
+  box._sentAwaiting.set('m7', { text: 'other', attachments: [] }); said.length = 0; drafts.length = 0;
+  view._giveRefusedBack({ code: 'rewind-out', msgId: 'm7', left: 7 });
+  if (box._textarea.value !== 'other\n\ntyping' || box._textarea.selectionStart !== 10 || box._textarea.selectionEnd !== 13 || drafts[drafts.length - 1] !== 'other\n\ntyping'
+    || !said.some((x) => /^A rewind is on its way — your message was not sent; it is back in the box, in front of what you typed since\. Send it after the rewind answers \(in 7 s at the latest\)/.test(x[0]))) bad.push('view:a-refused-send-goes-in-front-of-new-typing');
+  // its RED CONTROL: the release's road (putBack alone — an occupied box answers «kept»): the refused words are gone
+  { const rel = new CI(); rel._textarea = { value: 'typing', dispatchEvent() { } }; rel._sentAwaiting = new Map([['m7', { text: 'other', attachments: [] }]]); rel._attachments = []; rel._renderAttachments = () => { };
+    rel._wordsBack = function (text) { return this.putBack(text); };
+    if (!(rel.refusedSend('m7') === 'kept' && rel._textarea.value === 'typing')) bad.push('view:RED CONTROL the release road did not lose the words — the leg above proves nothing'); }
+  box._textarea = { value: '', dispatchEvent() { } };
   // ITS words by its msgId: a later send's words never stand in for a refused earlier one; a pictures-only send's pictures come back
   box._textarea.value = ''; box._attachments = []; box._renderAttachments = () => { };
   box._sentAwaiting.set('mB', { text: 'B words', attachments: [] }); said.length = 0;
@@ -1053,10 +1064,32 @@ say('— §9 the page\'s door');
   box._sentAwaiting.set('mP', { text: '', attachments: [{ mediaType: 'image/png', base64: 'AAAA' }] }); said.length = 0;
   view._sayRefusedSend(box.refusedSend('mP'), 9);
   if (box._attachments.length !== 1 || !said.some((x) => /it is back in the box/.test(x[0]))) bad.push('view:a-refused-send-brings-its-pictures-back');
-  box._attachments = []; box._textarea.value = 'new typing'; box._sentAwaiting.set('mQ', { text: 'old words', attachments: [{ mediaType: 'image/png', base64: 'BBBB' }] }); said.length = 0;
+  box._attachments = [{ mediaType: 'image/png', base64: 'NEW1' }]; box._textarea.value = 'new typing'; box._sentAwaiting.set('mQ', { text: 'old words', attachments: [{ mediaType: 'image/png', base64: 'BBBB' }] }); said.length = 0;
   view._sayRefusedSend(box.refusedSend('mQ'), 9);
-  if (box._attachments.length !== 0 || box._textarea.value !== 'new typing') bad.push('view:a-refused-send-pictures-never-join-new-typing');
+  if (box._attachments.length !== 2 || box._attachments[0].base64 !== 'NEW1' || box._attachments[1].base64 !== 'BBBB' || box._textarea.value !== 'old words\n\nnew typing') bad.push('view:a-refused-send-pictures-come-back-after-the-new-ones');
   box._attachments = []; box._textarea.value = '';
+  // r6527: a queued message open for editing owns the box — the refused words go in front of the draft the edit hands back, and into the store
+  box._editingQueueId = 'q-1'; box._editDraftBefore = 'my draft'; box._textarea.value = 'the queued text'; box._sentAwaiting.set('mE', { text: 'E words', attachments: [] }); said.length = 0; drafts.length = 0;
+  view._giveRefusedBack({ code: 'rewind-out', msgId: 'mE', left: 5 });
+  if (box._textarea.value !== 'the queued text' || box._editDraftBefore !== 'E words\n\nmy draft' || drafts[drafts.length - 1] !== 'E words\n\nmy draft'
+    || !said.some((x) => /it is in your draft, not in the queued message you are editing\. Send it after the rewind answers \(in 5 s at the latest\)/.test(x[0]))) bad.push('view:a-refused-send-during-a-queue-edit-goes-to-its-draft');
+  { const rel = new CI(); rel._editingQueueId = 'q-1'; rel._editDraftBefore = 'my draft'; rel._textarea = { value: 'the queued text', dispatchEvent() { } }; rel._sentAwaiting = new Map([['mE', { text: 'E words', attachments: [] }]]); rel._attachments = []; rel._renderAttachments = () => { };
+    rel._wordsBack = function (text) { return this.putBack(text); };
+    if (!(rel.refusedSend('mE') === 'kept' && rel._editDraftBefore === 'my draft')) bad.push('view:RED CONTROL the release road kept the words out of the edit\'s draft — the leg above proves nothing'); }
+  box._editingQueueId = null; box._editDraftBefore = null; box._textarea.value = '';
+  // r6527: input-rejected (the hub's refusal BY NAME of a send it cannot take) carries THAT send's id: its words come back, said beside the hub's own line
+  box._sentAwaiting.set('mR', { text: 'too long words', attachments: [] }); said.length = 0;
+  const putR = view._giveRefusedBack({ code: 'input-rejected', msgId: 'mR' });
+  if (putR !== 'restored' || box._textarea.value !== 'too long words' || !said.some((x) => /^Your message was not sent; it is back in the box\.$/.test(x[0]))) bad.push('view:an-input-rejected-send-gives-its-words-back');
+  box._textarea.value = ''; box._sentAwaiting.set('mR2', { text: 'again', attachments: [] }); said.length = 0;
+  if (view._giveRefusedBack({ code: 'input-rejected', msgId: null }) !== null || box._textarea.value !== '' || said.length) bad.push('view:RED CONTROL the release\'s frame (no id) gave something back — the leg above proves nothing');
+  box._sentAwaiting.delete('mR2');
+  // the guard leg's RED (the release keeps by id since 94d583b39): a landing of ANOTHER message that cleared every kept send loses m42's words
+  { const rel = new CI(); rel._textarea = { value: '', dispatchEvent() { } }; rel._attachments = []; rel._renderAttachments = () => { };
+    rel._sentAwaiting = new Map([['m42', { text: 'my next ask', attachments: [] }], ['m-other', { text: 'x', attachments: [] }]]);
+    rel.sentLanded = function () { this._sentAwaiting.clear(); };
+    rel.sentLanded('m-other');
+    if (!(rel.refusedSend('m42') === null && rel._textarea.value === '')) bad.push('view:RED CONTROL a landing that clears every kept send still gave m42 back — the guard leg proves nothing'); }
   // A REFUSED ACTION (Compact now) IS SAID AND GIVES ITS BUTTON BACK: its entry keeps EMPTY words (nothing into the box)
   const actionLaw = (entry) => {
     const out = [], cbtn = { disabled: true };
@@ -1100,7 +1133,7 @@ say('— §9 the page\'s door');
   const wires = [
     ['the renderer draws the door with the other message buttons', /this\.addForkBtn\(el, msg\);\n    this\.addRewindBtn\(el, msg\);/.test(cr)],
     ['the view hands the renderer its click and its live gate', /onRewind: \(msg\) => this\._rewindFromMessage\(msg\)/.test(cv) && /canRewind: \(\) => !this\._readOnly/.test(cv)],
-    ['a send the hub refused while a rewind is out comes back to the box (ITS words, by its msgId) with the seconds left — said only by the box that sent it', /if \(msg\.code === 'rewind-out'\) \{ const put = this\._chatInput\?\.refusedSend\?\.\(msg\.msgId\); if \(put\) this\._sayRefusedSend\(put, msg\.left\); if \(put === 'action'\) this\._giveActionsBack\(\); return; \}/.test(cv)],
+    ['a send the hub refused BY NAME (rewind-out with the seconds left; input-rejected with its id — r6527) comes back to the box (ITS words, by its msgId) — said only by the box that sent it', /if \(msg\.code === 'rewind-out'\) \{ this\._giveRefusedBack\(msg\); return; \}\n      if \(msg\.code === 'input-rejected' && msg\.msgId\) this\._giveRefusedBack\(msg\);/.test(cv) && /code: 'input-rejected', sessionId: data\.sessionId, msgId: data\.msgId \?\? null,/.test(read('src/ws-handler.js'))],
     ['the composer keeps each send\'s words and pictures by its id until the hub draws THAT message', /this\._sentAwaiting\.set\(msgId, \{ text, attachments: this\._attachments\.slice\(\) \}\);/.test(read('src/lib/chat-input.js')) && /if \(msg\.op === 'create' && msg\.message && msg\.message\.webuiMsgId\) this\._chatInput\?\.sentLanded\?\.\(msg\.message\.webuiMsgId\);/.test(cv)],
     ['a conversation that EXITED drops the tab\'s waiting presses (a re-attach timeout or a sign-in wall keeps them)', /\} else if \(msg\.type === 'exited' && msg\.sessionId === sessionId\) \{\n        this\._hideTyping\(\);\n        try \{ sessionStorage\.removeItem\('vs-rewind:' \+ sessionId\); \} catch \{ \}/.test(cv) && !/_setReadOnly\(\) \{[^}]*sessionStorage/.test(cv)],
     ['an ACTION\'s own text (Compact now) is kept with EMPTY words — never given back, its refusal said, its button given back', /if \(sent && !carriesUserText && this\._sentAwaiting && this\._sentAwaiting\.has\(this\._lastSentId\)\) this\._sentAwaiting\.set\(this\._lastSentId, \{ text: '', attachments: \[\], action: true \}\);/.test(read('src/lib/chat-input.js')) && /this\._lastSentId = msgId; this\._pendingSend\.msgId = msgId;/.test(read('src/lib/chat-input.js')) && /if \(put === 'action'\) this\._giveActionsBack\(\);/.test(cv)],

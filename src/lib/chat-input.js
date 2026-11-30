@@ -12,7 +12,7 @@ import { keyboardOwned, keyboardYielded, onKeyboardChange } from './keyboard-own
 import { EnterGuard, imeOwnsKey, IME_HINT_MS, sendKeyName } from './chat-enter-keys.js'; // lane chat-enter-ime: an Enter meant for the input method never sends
 import { createVoiceInput } from './voice-input.js'; // Dropline voice input (q-029 P0): the microphone beside attach
 import { createStashStrip } from './stash-strip.js'; // 2026-09-27: what waits for this agent's next turn + Hand over now
-import { landDraft, PUTBACK_SEP } from '../queue-putback.js'; // PURE (lane stop-refills-composer): a Stop put-back lands as a prefix over the live box; lane draft-focus-guard: landDraft = THE verdict for every draft another client saved
+import { landDraft, landDraftPrepend, PUTBACK_SEP } from '../queue-putback.js'; // PURE (lane stop-refills-composer): a Stop put-back lands as a prefix over the live box; lane draft-focus-guard: landDraft = THE verdict for every draft another client saved
 import { createAgentCards } from './agent-card.js'; // lane agent-window-no-pop: the card an agent's window leaves where nothing opened
 import { VC_PHONE_MEDIA } from '../viewport-class.js'; // lane duo-build-1: the phone paths' ONE media list (compact ∪ regular)
 import { createImageDoor, refusalText, heldOf } from './image-attach.js'; // B-c9ed: THE picture door — every picture judged by THE rule when it is handed
@@ -1189,11 +1189,38 @@ export class ChatInput {
     this._sentAwaiting.delete(msgId);
     if (this._pendingSend && this._pendingSend.msgId === msgId) this._pendingSend = null;
     if (p.action) return 'action';            // an action (Compact now): nothing goes back into the box; the view says it
-    const put = this.putBack(p ? p.text : '');
-    // the pictures come back WITH the words (never beside someone else's new text — the next Enter would send them)
-    const pics = put !== 'kept' && !!(p && p.attachments && p.attachments.length && !(this._attachments && this._attachments.length));
-    if (pics) { this._attachments = p.attachments; this._renderAttachments(); }
+    const put = this._wordsBack(p ? p.text : '');
+    // the pictures come back WITH the words, after any the person added since — none of theirs removed (主开发 r6527); an open queue
+    // edit refuses pictures, so they wait in the tray for the box's next send, as a person's own picked ones would
+    const pics = !!(p && p.attachments && p.attachments.length);
+    if (pics) { this._attachments = [...(this._attachments || []), ...p.attachments]; this._renderAttachments(); }
     return put === 'none' && pics ? 'restored' : put;
+  }
+
+  /** A REFUSED SEND's WORDS COME BACK, WHATEVER THE BOX HOLDS NOW (row B-437e, 主开发 r6527 — a send refused by name gives its words
+   *  back): an empty box takes them (putBack); a box holding words typed since takes them IN FRONT, a blank line between — the Stop
+   *  put-back's own landing (src/queue-putback.js landDraftPrepend: every typed character kept, the caret with the person's own text),
+   *  one save; a queued message open for editing owns the box, so they go in front of the draft the edit hands back, and into the
+   *  draft store (the road an upload's paths take then). Never over a person's words. Answers restored · prefixed · stashed · none */
+  _wordsBack(text) {
+    if (!text) return 'none';
+    if (this._editingQueueId || this._pendingEdit) {
+      const before = (prev) => { const s = typeof prev === 'string' ? prev : ''; return s.trim() ? text + PUTBACK_SEP + s : text; };
+      if (this._pendingEdit) this._pendingEdit.draftBefore = before(this._pendingEdit.draftBefore);
+      else this._editDraftBefore = before(this._editDraftBefore);
+      saveDraft('chat', this._sessionId, this._pendingEdit ? this._pendingEdit.draftBefore : this._editDraftBefore);
+      return 'stashed';
+    }
+    const put = this.putBack(text);
+    if (put !== 'kept' || !this._textarea) return put === 'kept' ? 'none' : put;
+    const prefix = text + PUTBACK_SEP;
+    const r = landDraftPrepend({ current: this._textarea.value, selStart: this._textarea.selectionStart, selEnd: this._textarea.selectionEnd, value: prefix, prepended: prefix.length });
+    clearTimeout(this._draftTimer); this._draftTimer = null;   // no pending autosave writes back the box it read before
+    this._textarea.value = r.value;
+    try { if (typeof this._textarea.setSelectionRange === 'function') this._textarea.setSelectionRange(r.selStart, r.selEnd); } catch { }
+    this._autoSize?.();
+    saveDraft('chat', this._sessionId, r.value);
+    return 'prefixed';
   }
 
   /** The hub drew this send's message (its own id): nothing to give back for it any more. */
@@ -1415,6 +1442,11 @@ export class ChatInput {
   //     With no editor open any other value lands only where nobody is typing
   //     (lane draft-focus-guard, landDraft): a focused box or unsaved typing
   //     HOLDS it until the box lets go.
+  //   · a REFUSED SEND's words (`refusedSend` → `_wordsBack`, row B-437e,
+  //     主开发 r6527) — the editor guard comes FIRST: while a queued message is
+  //     open they go on the STASH (and the store), never into the box; else an
+  //     empty box takes them (`putBack`) and a box with words typed since takes
+  //     them as Stop's put-back does, a PREFIX in front (nothing replaced).
   //   · `_insertUploadedPaths` (upload button, folder picker, ChatView's
   //     drag-drop) — the writer that lands LATE (round-6 verifier): it runs
   //     after an await, so the editor it must respect may have been opened

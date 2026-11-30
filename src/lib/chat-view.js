@@ -2530,8 +2530,22 @@ class ChatView {
   _sayRefusedSend(put, left) {
     const s = Math.max(1, Math.ceil(Number(left) || 60));   // the seconds the fence has left (the hub says them)
     showToast(put === 'restored' ? t('A rewind is on its way — your message was not sent; it is back in the box. Send it after the rewind answers (in {s} s at the latest), or stop the conversation.', { s })
-      : put === 'kept' ? t('A rewind is on its way — your message was not sent (the box already had text, so it was left alone). Send it after the rewind answers (in {s} s at the latest), or stop the conversation.', { s })
+      : put === 'prefixed' ? t('A rewind is on its way — your message was not sent; it is back in the box, in front of what you typed since. Send it after the rewind answers (in {s} s at the latest), or stop the conversation.', { s })
+      : put === 'stashed' ? t('A rewind is on its way — your message was not sent; it is in your draft, not in the queued message you are editing. Send it after the rewind answers (in {s} s at the latest), or stop the conversation.', { s })
         : t('A rewind is on its way — your message was not sent. Send it after the rewind answers (in {s} s at the latest), or stop the conversation.', { s }), { type: 'error' });
+  }
+
+  /** A SEND THE HUB REFUSED BY NAME GIVES ITS WORDS BACK, WHATEVER ARRIVED IN BETWEEN (row B-437e, 主开发 r6527): THAT send's words
+   *  (by its own msgId — another message's delivery never takes them) come back through the composer (ChatInput.refusedSend: an empty
+   *  box, in front of words typed since, or the open edit's draft) and are said: `rewind-out` with the seconds left, `input-rejected`
+   *  beside the hub's own error line. Said only by the box that sent it; a refused action gives its button back */
+  _giveRefusedBack(msg) {
+    const put = this._chatInput?.refusedSend?.(msg && msg.msgId);
+    if (!put) return null;
+    if (msg.code === 'rewind-out') this._sayRefusedSend(put, msg.left);
+    else if (put === 'restored' || put === 'prefixed' || put === 'stashed') showToast(put === 'restored' ? t('Your message was not sent; it is back in the box.') : put === 'prefixed' ? t('Your message was not sent; it is back in the box, in front of what you typed since.') : t('Your message was not sent; it is in your draft, not in the queued message you are editing.'), { type: 'error' });
+    if (put === 'action') this._giveActionsBack();
+    return put;
   }
 
   /** A refused GOAL PRESS (B-437e, 主开发 r2682): the hub changed no goal while a rewind is out — the typed /goal is back in the box
@@ -7865,7 +7879,8 @@ class ChatView {
       this._hideTyping();
       // B-437e: a send the hub refused while a rewind is out — the words back in the box, said once (no ✗ line)
       if (msg.code === 'rewind-out' && msg.scope === 'goal') { this._sayRefusedGoal(this._chatInput?.refusedGoal?.() || null, msg.left); return; }   // B-437e (r2682): a goal press waits on a rewind out
-      if (msg.code === 'rewind-out') { const put = this._chatInput?.refusedSend?.(msg.msgId); if (put) this._sayRefusedSend(put, msg.left); if (put === 'action') this._giveActionsBack(); return; }
+      if (msg.code === 'rewind-out') { this._giveRefusedBack(msg); return; }
+      if (msg.code === 'input-rejected' && msg.msgId) this._giveRefusedBack(msg);   // row B-437e (r6527): refused by name ⇒ its words back; the hub's own line below says why
       // A refused LIVE style switch can be a FACT about this session: only
       // 'style-wrapper-old' means THIS wrapper will never serve the verb, so
       // only it flips the flag — the chip's menu then offers the restart row

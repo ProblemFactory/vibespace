@@ -1231,7 +1231,7 @@ function registerWsHandler(wss, ctx) {
           // `steer` = the person's door (.361): hand it to the running turn — only `true` counts
           const r = sendUserInput(data.sessionId, data.text, { msgId: data.msgId, origin: 'ws', steer: data.steer === true });
           if (!r.ok && (r.code === 'input_rejected' || r.code === 'too_large')) {
-            try { ws.send(JSON.stringify({ type: 'error', code: 'input-rejected', sessionId: data.sessionId, error: r.error, message: r.error })); } catch { }
+            try { ws.send(JSON.stringify({ type: 'error', code: 'input-rejected', sessionId: data.sessionId, msgId: data.msgId ?? null, error: r.error, message: r.error })); } catch { }   // row B-437e (r6527): with THAT send's id — its words come back
           }
           if (!r.ok && r.code === 'rewind_out') { try { ws.send(JSON.stringify({ type: 'error', code: 'rewind-out', scope: 'action', sessionId: data.sessionId, msgId: data.msgId ?? null, left: r.left, error: r.error, message: r.error })); } catch { } } // B-437e: the words come back to the box
           break;
