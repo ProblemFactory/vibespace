@@ -4670,7 +4670,9 @@ await section(async () => {
   ok(got.join() === planted.map(([, n]) => n).join(), `§72 NEGATIVE CONTROLS: unwrapped / wrong name / beside the span caught, a wrapped write passes (${got.join()})`);
   // lane lg-store-writes U4: jobs.js's save moved onto the store writer, and B-0248 (lane bl-loop-b, r3320) the For-you list's —
   // the control reads a store that still times its own synchronous write (session-meta's FIRST version, writeSessionMeta)
-  const metaBare = strip72(read('src/server/session-stdout.js')).replace("timedSync('session-meta.write', () => { fs.writeFileSync(tmp, text); fs.renameSync(tmp, fp); });", 'fs.writeFileSync(tmp, text); fs.renameSync(tmp, fp);');
+  // law 9 (B-574d, lane lg-store-writes, 主开发 r6516 / r6559): the first write is now the synced replace inside timedSync — the control plants
+  // the release's bare write in its place and §72 must print it
+  const metaBare = strip72(read('src/server/session-stdout.js')).replace("timedSync('session-meta.write', () => FC.renameSynced(tmp, fp, text, { sync: !bulk, where: 'a conversation\\'s first record (session-meta)', say: (l) => console.warn('[session] ' + l) }));", 'fs.writeFileSync(tmp, text); fs.renameSync(tmp, fp);');
   const hit = unwrapped72(body72(metaBare, 'writeSessionMeta').text, ['session-meta.write']);
   ok(hit.length === 1 && /fs\.writeFileSync\(tmp, text\)/.test(hit[0]), `§72 CONTROL: the real session-stdout.js writeSessionMeta with its first write unwrapped is printed (${hit.join(' | ')})`);
 });

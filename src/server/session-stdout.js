@@ -19,6 +19,7 @@ const fs = require('fs');
 const WF = require('./wrapper-files.js');   // (f): the wrapper's caps held per process — dropped and primed at each pty's birth
 const { noteTurnFlight } = require('../turn-state.js'); // PURE: the turn's send instant (lane cache-warmth-tiles r3)
 const { timedSync } = require('../timed-sync.js'); // PURE: the store-write clock (design 011 lane 1, store-timing)
+const FC = require('../fd-close.js');   // B-574d (lane lg-store-writes, 主开发 r6516): a conversation's FIRST record by the synced replace
 const SJ = require('../said-journal.js'); // B-cd4b: the fence's words and its gap (PURE fenceGap) — the restore's last gap
 const FENCE_WAIT_MS = 3000, FENCE_HELD_MAX = 4 * 1024 * 1024;   // B-cd4b: the fence's bounds (a wrapper answers within its next stdin read)
 const path = require('path');
@@ -808,7 +809,7 @@ const keptNoteJoin = (key, sid) => { try { require('./browser-kept-note.js').joi
  *  — a caller that renames / reads the file itself right after (boot-restore's retireDeadSocket): written here, now.
  *  Everything else (stamps, caches, rings re-derived) is paced. Census ⑦ (scripts/test-store-write-census.mjs) pins every
  *  call by scope. */
-function writeSessionMeta(sockName, meta, { durable = false, sync = false, prev = undefined, flagOnly = false, whole = false } = {}) {
+function writeSessionMeta(sockName, meta, { durable = false, sync = false, prev = undefined, flagOnly = false, whole = false, bulk = false } = {}) {
   if (_metaTombstones.has(sockName)) return Promise.resolve(true);
   // r3141: a WHOLE record from the live conversation (`whole`: the five writers that restate every key the session holds) restates a
   // TORN record — the mark ends, the changes that waited ride under it; keys the live conversation does not list come from nowhere
@@ -848,8 +849,15 @@ function writeSessionMeta(sockName, meta, { durable = false, sync = false, prev 
   const firstVersion = !sync && !knownOnDisk(META_DIR, fp);
   if (sync || firstVersion) ensureDir(META_DIR);   // ONE call, only where THIS thread writes (a paced write is a file known on disk — no sync call; lg-recovery cure)
   if (firstVersion) {   // its FIRST version (a socket being born — never a live socket without its meta after a kill): here, now   // only where THIS thread writes (a paced write — a file known on disk — makes no sync call)
-    timedSync('session-meta.write', () => { fs.writeFileSync(tmp, text); fs.renameSync(tmp, fp); });
+    // B-574d (lane lg-store-writes, 主开发 r6516 / r6559): THE SYNCED REPLACE (src/fd-close.js renameSynced) — here and now as before (its
+    // order and its moment unchanged: a start never loses its record). A PERSON's (or an agent's) single start: its temp SYNCED before its
+    // rename, so a power loss never leaves a born conversation with an empty or torn record held as damaged. A BULK moment (a paced
+    // resume-all's create, the boot's readopt of orphans): the same door with NO sync on the loop (never one sync a conversation of a
+    // bulk), and its synced copy handed to the store writer at once (off the loop). A write, sync or rename that fails throws as the
+    // release's write did (the temp removed); a sync the file system does not do at all lands, said once (renameSynced's own law)
+    timedSync('session-meta.write', () => FC.renameSynced(tmp, fp, text, { sync: !bulk, where: 'a conversation\'s first record (session-meta)', say: (l) => console.warn('[session] ' + l) }));
     knownMeta.add(fp); pendingMeta.delete(fp);
+    if (bulk) { pendingMeta.set(fp, text); storeWriter().dirty(fp, { name: 'session-meta.write', debounceMs: 0, produce: (o) => metaBytes(fp, o), onWritten: (ok) => metaWritten(fp, ok) }); }   // the bulk's synced copy, off the loop
   } else if (sync) {
     // round 3 (law 3): a caller that renames / reads the file right after (boot-restore's retireDeadSocket) — this version
     // SUPERSEDES a paced one in flight: that write lands first, then this one, on the writer's thread, waited for here

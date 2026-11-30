@@ -2150,7 +2150,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             // r4099 / r4145 (4): a key handed past the kept reconcile's bound is NOT KEPT — in no record (no binding: the conversation's place
             // stays empty), and its environment pairs go with it (a restart restores no half of that browser)
             ...(spawnKeyNotKept ? { browserKey: undefined, browserKeyFor: undefined, browserEnv: undefined } : {}),
-          });
+          }, { bulk: !!(data.resume && data.bulk === true) });   // 主开发 r6559: a PACED BULK RESUME's create (src/lib/resume-pacer.js: bulk) — its first record unsynced here, its synced copy by the store writer
 
           // Capture claudeSessionId from lock file for new (non-resume) Claude sessions.
           // LOCAL sessions only (2.156.2, trace finding): a REMOTE session's

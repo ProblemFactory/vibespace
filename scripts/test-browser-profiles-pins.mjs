@@ -130,7 +130,7 @@ console.log('\n⑳ r5: the floor notice latches on DELIVERY · the conversation 
   // wiring: the ONE meta choke point records; the two deleters still unlink (the reason the store exists)
   const ss = read('src/server/session-stdout.js');
   const wsm = ss.slice(ss.indexOf('function writeSessionMeta('), ss.indexOf('function deleteSessionMeta('));
-  ok(/fs\.renameSync\(tmp, fp\);[\s\S]*b\.record\(sid, meta\.browserKey\)/.test(wsm), 'session-stdout.writeSessionMeta records the binding AFTER the meta write');
+  ok(/FC\.renameSynced\(tmp, fp, text,[\s\S]*b\.record\(sid, meta\.browserKey\)/.test(wsm), 'session-stdout.writeSessionMeta records the binding AFTER the meta write');   // law 9 (B-574d, r6516): the first record by the synced replace
   ok(/const sid = b\.bindableIdOf\(meta\); if \(sid\) b\.record\(sid, meta\.browserKey\)/.test(wsm) && !/b\.conversationIdOf\(meta\)/.test(wsm), 'r6: through the store\'s own bindableIdOf (the id a record may BIND), never conversationIdOf (the id it NAMES) — the round-5 shape');
   ok(/browserBindings\(\)/.test(wsm) && /require\('\.\/browser-bindings\.js'\)\.create\(\{ dataDir: path\.dirname\(META_DIR\) \}\)/.test(ss), 'lazily, against the same data dir');
   // .396 seam (lane hub-loop-stalls, commit 2 — the store writer): the body grew past any fixed length (it names the file

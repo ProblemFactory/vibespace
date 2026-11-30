@@ -354,7 +354,7 @@ parentPort.on('message', (m) => {
     fs.writeFileSync = realW; fs.renameSync = realR;
     w.flushSync(); w.stop();
     const all = [...Array(20)].every((_, k) => JSON.parse(fs.readFileSync(path.join(dir, `cw-${k}.json`), 'utf8')).v === 1);
-    ok(updates === 0 && born === 2 && all, `law 3: a restart over 20 existing metas, one update of each — ${updates} synchronous store writes on the main thread (the directory listed once); a socket being born — its first version written here (${born} calls: the temp and its rename); every update on disk through the writer`, { updates, born });
+    ok(updates === 0 && born === 1 && all, `law 3: a restart over 20 existing metas, one update of each — ${updates} synchronous store writes on the main thread (the directory listed once); a socket being born — its first version written here (${born} call: the synced replace's rename, its temp written and synced through its descriptor — B-574d, r6516, law 9); every update on disk through the writer`, { updates, born });
     // (ii) {sync: true} over an in-flight PACED write of the same meta: the file holds the sync version, and STAYS
     process.env.VS_R3_DELAY = '300';
     const dir2 = path.join(T, 'meta-b'); fs.mkdirSync(dir2, { recursive: true }); realW.call(fs, path.join(dir2, 'cw-x.json'), '{"v":0}');
