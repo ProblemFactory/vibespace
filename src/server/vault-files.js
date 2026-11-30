@@ -245,11 +245,15 @@ function create({ dataDir, opMs = OP_MS, log = console, randomId = () => crypto.
   /** B-0830 U3b (主开发 r6077 (b)): CAN THIS HUB DECRYPT AT ALL — a memory place, and ssh-keygen on the service PATH (the one the
    *  strip's child gets, src/agent-env.js serviceEnv)? An agent's ask is refused here, AT THE ASK, with the recipe — never a
    *  card the person cannot answer. → { ok: true } | { ok: false, code: decrypt_no_memory_place | decrypt_no_tool, why? } */
-  async function decryptReady({ root = process.env.XDG_RUNTIME_DIR || null } = {}) {
+  // r6252 (7): a READY answer is kept for the hub's life (per runtime folder) — a conversation that keeps asking never walks the PATH
+  // folders again; a not-ready one is asked again at the next ask (a tool installed meanwhile counts)
+  const readyRoots = new Set();
+  async function decryptReady({ root = process.env.XDG_RUNTIME_DIR || null, pathDirs = null } = {}) {   // pathDirs: a leg's own folders (else the service PATH)
+    if (!pathDirs && readyRoots.has(String(root))) return { ok: true, cached: true };
     const pl = await decryptPlace({ root });
     if (!pl.ok) return pl;
-    const dirs = String(AE.serviceEnv(process.env).PATH || '').split(path.delimiter).filter((d) => d && path.isAbsolute(d));
-    for (const d of dirs) { try { await fsp.access(path.join(d, 'ssh-keygen'), fs.constants.X_OK); return { ok: true }; } catch { } }
+    const dirs = (Array.isArray(pathDirs) ? pathDirs : String(AE.serviceEnv(process.env).PATH || '').split(path.delimiter)).filter((d) => d && path.isAbsolute(d));
+    for (const d of dirs) { try { await fsp.access(path.join(d, 'ssh-keygen'), fs.constants.X_OK); if (!pathDirs) readyRoots.add(String(root)); return { ok: true }; } catch { } }
     return { ok: false, code: 'decrypt_no_tool' };
   }
   /** ONE act's folder inside the door's own (0700 both) → its path; the caller removes it on every road (removeAct). */

@@ -97,7 +97,7 @@ const MORE_WORDS = Object.freeze({
 });
 const STATUS = Object.freeze({
   unauthorized: 401, job_no_use: 403, 'todos-unread': 503, request_quiet: 429, too_many_requests: 429, unfiled: 503, ask_unknown: 404, ask_settled: 409, login_update_open: 409,
-  use_not_granted: 403, decrypt_asked: 409, decrypt_no_door: 409, not_encrypted: 409, decrypt_unsupported: 400, decrypt_no_tool: 501, decrypt_no_memory_place: 501, decrypt_reference: 400,   // B-0830 U3b
+  use_not_granted: 403, not_a_file: 409, decrypt_asked: 409, decrypt_no_door: 409, not_encrypted: 409, decrypt_unsupported: 400, decrypt_no_tool: 501, decrypt_no_memory_place: 501, decrypt_reference: 400,   // B-0830 U3b
   bad_answer: 400, vault_use_marks_unread: 503, vault_grants_unread: 503, vault_locked: 423, vault_not_set_up: 409, invalid_value: 400, store_failed: 500, value_required: 400, value_too_long: 400, entry_unknown_id: 404,
   entry_unknown: 404, words_not_here: 400, words_same: 409, words_pending: 409,   // lane vault-entry-description
   totp_no_door: 409, file_in_flight: 409, totp_bad_name: 400, totp_words: 400, totp_host: 400, exists: 409, bad_uri: 400, hotp_unsupported: 400, bad_seed: 400, seed_too_short: 400, bad_digits: 400, bad_period: 400, bad_algorithm: 400, bad_text: 400, bad_name: 400, name_required: 400, bad_way: 400,   // lane totp-request-card (the two-step add door's own codes)
@@ -206,6 +206,7 @@ function create({ vault, integrations = null, userTodos = null, deliver = null, 
   }
   /** Close the item by THIS door (its resolution word = the outcome), forget the request, tell the agent. */
   function settle(q, outcome, extra = {}) {
+    q.outcome = outcome;   // B-0830 U3b r6252 (3): how it ended — a decrypt that lands after a Refuse tells the later fact
     forget(q);
     if (outcome === 'refused') { quiet.set(`${q.conv}\n${q.place}`, now() + P.QUIET_MS); for (const [k, u] of quiet) if (!(u > now())) quiet.delete(k); }
     if (userTodos && q.todoId) {
@@ -284,18 +285,19 @@ function create({ vault, integrations = null, userTodos = null, deliver = null, 
     if (st !== 'unlocked') return named(st === 'locked' ? 'vault_locked' : 'vault_not_set_up');
     const dec = (r) => { try { return decodeURIComponent(String(r || '')); } catch { return String(r || ''); } };
     let mine = false;
-    try { const l = vaultRun && typeof vaultRun.runnableFor === 'function' ? vaultRun.runnableFor({ conversationId: caller.conversationId, scope: caller.scope, sessionKey: caller.sessionKey, name: caller.name, ...(caller.conv !== undefined ? { conv: caller.conv } : {}) }) : null; mine = !!(l && Array.isArray(l.entries) && l.entries.some((e) => e && dec(e.ref) === dec(v.target.ref))); } catch { mine = false; }
-    const f = mine && typeof vault.fileOf === 'function' ? vault.fileOf(v.target.entry) : null;
-    if (!f) return named('use_not_granted');
+    try { const l = vaultRun && typeof vaultRun.runnableFor === 'function' ? vaultRun.runnableFor({ conversationId: caller.conversationId, scope: caller.scope, sessionKey: caller.sessionKey, name: caller.name, ...(caller.conv !== undefined ? { conv: caller.conv } : {}) }) : null; mine = !!(l && Array.isArray(l.entries) && l.entries.some((e) => e && !e.paused && dec(e.ref) === dec(v.target.ref))); } catch { mine = false; }   // r6252 (2): «may use NOW» — a paused grant is the closed entry's one answer
+    if (!mine) return named('use_not_granted');
+    const f = typeof vault.fileOf === 'function' ? vault.fileOf(v.target.entry) : null;
+    if (!f) return { ok: false, code: 'not_a_file', words: VF.WORDS.not_a_file };   // an entry this conversation may use that is no file (the page's should — truer than «not one you may use»)
     if (!f.encrypted) return { ok: false, code: 'not_encrypted', words: VF.WORDS.not_encrypted };
     if (!(f.derived && f.derived.publicKey)) return { ok: false, code: 'decrypt_unsupported', words: VF.WORDS.decrypt_unsupported };
     if (!contents || typeof contents.decryptFile !== 'function') return named('decrypt_no_door');
+    index();   // r6252 (7): the open ask and the other conversation's ask are judged BEFORE the readiness walks the PATH folders
+    const conv = String(caller.conversationId);
+    for (const q of open.values()) if (q.target && q.target.kind === P.DECRYPT_KIND && q.target.entry === v.target.entry) return q.conv === conv ? { ok: true, already: 'open', requestId: q.requestId, target: publicTarget(v.target) } : named('decrypt_asked');
     let rd = null;
     try { rd = typeof vault.fileDecryptReady === 'function' ? await vault.fileDecryptReady() : null; } catch { rd = null; }
     if (!rd || !rd.ok) { const c = (rd && rd.code) || 'decrypt_no_tool'; return { ok: false, code: c, words: VF.WORDS[c] || c, ...(rd && rd.why ? { why: rd.why } : {}) }; }
-    index();
-    const conv = String(caller.conversationId);
-    for (const q of open.values()) if (q.target && q.target.kind === P.DECRYPT_KIND && q.target.entry === v.target.entry && q.conv !== conv) return named('decrypt_asked');
     let sn = null; try { sn = (vault.secretNames() || []).find((x) => x && x.name === v.target.entry) || null; } catch { sn = null; }
     return request({ ...o, judged: { ...v.target, label: String((sn && sn.label) || f.name || v.target.entry).slice(0, 80) } });
   }
@@ -318,6 +320,11 @@ function create({ vault, integrations = null, userTodos = null, deliver = null, 
     finally { if (!(r && r.ok)) q.fact = was; }
     if (!r || !r.ok) return r || named('store_failed');
     if (open.has(id)) decryptedElsewhere(q.target.entry);   // (the contents door answered it already when wired)
+    if (q.outcome && q.outcome !== 'stored') {   // r6252 (3), THE ROAD CHOSEN — the later fact sent as well: a Refuse (another device) or a lock settled this card while the strip ran; the key IS decrypted now, so the conversation is told DECRYPTED after it, and the refusal's quiet is lifted
+      quiet.delete(`${q.conv}\n${q.place}`);
+      audit('vault-secret-stored', { by: 'user', conv: q.scope, requestId: q.requestId, place: `decrypt:${q.target.entry}`, receipt: null, after: q.outcome });
+      tell(q, { outcome: 'stored' });
+    }
     return { ok: true, outcome: 'stored', leftMs: r.leftMs, ended: r.ended };
   }
 
@@ -812,7 +819,7 @@ function create({ vault, integrations = null, userTodos = null, deliver = null, 
   function proposalsOpen() { index(); return [...wopen.values()].map((w) => ({ proposalId: w.proposalId, entry: w.entry, todoId: w.todoId })); }
 
   /** The open requests of ONE conversation (`vibespace-vault uses` — words, places, times; never a value). */
-  function openFor(conv) { index(); return [...open.values()].filter((q) => q.conv === String(conv || '') || q.scope === String(conv || '')).map((q) => ({ requestId: q.requestId, words: q.words, purpose: q.purpose, place: q.target ? (q.target.kind === 'field' ? P.intoOf(q.target) : q.target.kind === P.LOGIN_KIND ? `a website login on ${q.target.origin}` : `a new ${q.target.entryKind} entry «${q.target.label}»`) : null })); }
+  function openFor(conv) { index(); return [...open.values()].filter((q) => q.conv === String(conv || '') || q.scope === String(conv || '')).map((q) => ({ requestId: q.requestId, words: q.words, purpose: q.purpose, place: q.target ? (q.target.kind === 'field' ? P.intoOf(q.target) : q.target.kind === P.LOGIN_KIND ? `a website login on ${q.target.origin}` : q.target.kind === P.DECRYPT_KIND ? `the decrypt of ${q.target.ref}` : `a new ${q.target.entryKind} entry «${q.target.label}»`) : null })); }   // decrypt: B-0830 U3b r6252 (3)
 
   return { request, answer, decryptedElsewhere, addEntry, dropEntry, dropAgentEntry, addFile, replaceFile, dropFile, openFor, statusOf, words: (code) => MORE_WORDS[code] || P.WORDS[code] || code, propose, answerWords, ownerWords, proposalsOpen, setLoginChannel };
 }

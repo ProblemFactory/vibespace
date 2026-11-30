@@ -390,7 +390,7 @@ function decryptBoxEl(item) {
   const entry = String(item.action.entry || '');
   if (entry) fetchJson(`/api/vault/files/${encodeURIComponent(entry)}/holders`).then((h) => draw(h && h.ok ? h : { unknown: true }), () => draw({ unknown: true }));
   else draw({ unknown: true });
-  const pass = secretInput(t('Its passphrase')); pass.classList.add('ut-decrypt-pass');
+  const pass = secretInput(t('Its passphrase')); pass.classList.add('ut-decrypt-pass', 'ut-secret-input');   // r6252 (1): ut-secret-input — the tray's and the dialog's Enter, the dialog's first focus and its discard read it; a Refuse press empties it (the generic deny road)
   const row = mk('div', 'ut-secret-row');
   const save = btn(t('Decrypt and store'), 'ut-act ut-secret-save'), deny = btn(t('Refuse'), 'ut-act ut-secret-deny');
   row.append(pass, save, deny);
@@ -611,8 +611,8 @@ export function showSecretPasteDialog(model, item, { words = '', detail = '', pl
   const press = async (answer) => { if (await submitSecretBox(model, item, box, answer)) close(); };
   const fieldOf = () => box.querySelector('input.ut-secret-input');
   // r3 (law C): the unsaved question covers EVERYTHING a person typed into the box (boxTyped), not the password alone
-  const { dialog, body, close, raised } = createModalShell({ id: 'vault-paste-dialog', key: item && item.id, beside: true, title: isLoginAsk(item) ? t('A website login for the vault') : isFileAsk(item) ? t('A file for the vault') : t('Paste a secret into the vault'), dialogClass: 'vault-paste-dialog', escapeToClose: true,
-    unsaved: { isDirty: () => boxTyped(box), save: () => press('store'), discard: () => { const f = fieldOf(); if (f) f.value = ''; } }, kind: 'form' });
+  const { dialog, body, close, raised } = createModalShell({ id: 'vault-paste-dialog', key: item && item.id, beside: true, title: isLoginAsk(item) ? t('A website login for the vault') : isFileAsk(item) ? t('A file for the vault') : isDecryptAsk(item) ? t('Decrypt a key in the vault') : t('Paste a secret into the vault'),   /* decrypt: B-0830 U3b r6252 (1) */ dialogClass: 'vault-paste-dialog', escapeToClose: true,
+    unsaved: { isDirty: () => boxTyped(box), save: () => press('store'), discard: () => { for (const f of box.querySelectorAll('input, textarea')) if (f.type !== 'checkbox') f.value = ''; } }, kind: 'form' });   // r6252 (1): EVERY typed field is emptied on discard (the decrypt box's passphrase too) — what is typed never stays
   if (raised) return null;   // raised: the same subject's form, as it was   // a pasted value never vanishes without a word — nor stays in a closed dialog
   const planEl = plan || mk('div', null);
   if (!plan) planEl.innerHTML = linkedHtml(String(detail || ''), { escape: escHtml, note: (g) => maskedLinkNote(g, t), whole: fieldWhole(item, 'detail', detail) });   // r3: THE item's words renderer (the tray's wordsHtml) — a masked link = its words + THE note, inline in the prose
