@@ -1543,6 +1543,10 @@ ok(hs && hs.browserKey === HL && hs.open && hs.recorded === true && hs.count >= 
       // B-9584 U3 (lane cli-update-needs-nothing): a profile's time zone, language and place are the PERSON's setting — «Environment…»
       // saves through the keeper's one door (ENV_IS_USERS); derived since U3, walked from its follow (this heavy suite was red without it)
       ['POST', '/api/browser/profiles/:id/environment', `/api/browser/profiles/${liveP.id}/environment`, { environment: { timezone: { mode: 'value', value: 'Asia/Tokyo' } } }],
+      // B-5f2e (the frame-fill unit, r5723 MUST 1 — the person's Stop): the person's Clear on the live view's line of a frame's sign-in
+      // (FRAME_CLEAR_IS_USERS) — derived since that unit, walked from 主开发 r6285 (2.369.426's candidate was red here without it); the
+      // body names a tab the route's own check accepts, so only its guard stands between a token and the clear
+      ['POST', '/api/browser/profiles/:id/frame-fill/clear', `/api/browser/profiles/${liveP.id}/frame-fill/clear`, { targetId: '0123456789ABCDEF' }],
     ];
     const table = WALK_H.map(([m, p]) => m + ' ' + p).sort();
     ok(J(derived) === J(table), `the human-route census: the routes that serve HIS browsing, derived from the routers (${derived.length}), are exactly the walk's table — a new one is RED until it is walked`, { derived, table });
@@ -1588,6 +1592,19 @@ ok(hs && hs.browserKey === HL && hs.open && hs.recorded === true && hs.count >= 
     const Xex = await serveW([Rex.router]);
     const tEx = await hit(Xex, 'POST', `/api/browser/profiles/${liveP.id}/exit-check`, {}, 'vsst_' + 'w'.repeat(24));
     ok(tEx.status === 409 && tEx.code === 'exit_no_proxy', 'CONTROL: the routes without the exit check\'s guard hand an agent\'s token to the keeper (409 exit_no_proxy, not 403) — the walk above is red on it', tEx);
+    // THE FRAME CLEAR (主开发 r6285 — B-5f2e's route, derived and not walked: the candidate's hosted red). The walk above refused it to
+    // either token, nothing moved; the PERSON's press (no bearer) reaches the route's own verdict (this world has no frame-fill engine:
+    // 400 «which tab» — never agent_forbidden); a copy of the routes without its guard hands an agent's token that same 400, not 403 —
+    // the walk can go red on it. The edit goes through anchored() (the guard found exactly once), the copy exactly that line shorter
+    const fcP = await hit(W, 'POST', `/api/browser/profiles/${liveP.id}/frame-fill/clear`, { targetId: '0123456789ABCDEF' });
+    const FCG = '  if (refuseAgentBearer(req, res, FRAME_CLEAR_IS_USERS)) return;\n';
+    const fcMut = anchored(rb, FCG, '', 'frame-clear guard gone');
+    ok(!fcMut.includes(FCG) && fcMut.length === rb.length - FCG.length, 'CONTROL setup: the frame clear route\'s guard is found once (anchored), and the copy is exactly that line shorter');
+    const Rfc = M.load('src/routes/browser.js', fcMut, 'frame-clear-guard-gone'); Rfc.setup({ keeper: kb, activeSessions: activeB, notice: () => { }, tasksForSession: () => [] });
+    const Xfc = await serveW([Rfc.router]);
+    const tFc = await hit(Xfc, 'POST', `/api/browser/profiles/${liveP.id}/frame-fill/clear`, { targetId: '0123456789ABCDEF' }, 'vsst_' + 'w'.repeat(24));
+    ok(fcP.status === 400 && fcP.code === 'bad-request', '…the frame clear (B-5f2e): the PERSON\'s press (no bearer) reaches the route\'s own verdict — no frame-fill engine in this world: 400 «which tab», never agent_forbidden', fcP);
+    ok(tFc.status === 400 && tFc.code === 'bad-request', 'CONTROL: the routes without the frame clear\'s guard hand an agent\'s token to the route (400 «which tab», not 403) — the walk above is red on it', tFc);
     const mine = await hit(W, 'GET', `/api/browser/actions/${clickE.id}`), frame = await fetch(`${W}/api/browser/actions/${clickE.id}/frame/before`);
     ok(mine.status === 200 && frame.status === 200 && /image\/jpeg/.test(frame.headers.get('content-type') || ''), '…the cookie path (no bearer) reads his entry and its frame as before', { entry: mine.status, frame: frame.status });
     // CONTROLS: a trace-routes copy whose guard is blind (the pre-r1 routes) answers his entry + frame to an agent token; a
