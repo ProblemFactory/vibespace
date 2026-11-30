@@ -77,7 +77,6 @@
   "test-interface-rejoin",
   "test-interface-relay",
   "test-lark-refresh-stall-pins",
-  "test-late-focus",
   "test-layout-history-pins",
   "test-lazy",
   "test-locate-verdict",
@@ -111,7 +110,6 @@
   "test-stale-watch",
   "test-stream-hdr",
   "test-stream-stats",
-  "test-strip-table",
   "test-task-detail-body",
   "test-task-scan",
   "test-task-wakeup-card",
@@ -141,8 +139,6 @@
   "test-interface-backpressure": "one child, `openssl req -x509` (a local cert, no network): not node, so counted «other» and never shimmed",
   "test-interface-rejoin": "one child, `openssl req -x509` (a local cert, no network): not node, so counted «other» and never shimmed",
   "test-interface-relay": "`openssl req -x509` (counted «other») + one child on the running node (execFileSync(process.execPath, [child, …])): carried, so the shim follows it and a reach past the box is red by host",
-  "test-late-focus": "in-process, no child: the reader stays in its own process; nothing to carry",
-  "test-phone-surface-fit": "in-process, no child: the reader stays in its own process; nothing to carry",
-  "test-strip-table": "in-process, no child (its exec( calls are RegExp.exec): the reader stays in its own process; nothing to carry"
+  "test-phone-surface-fit": "in-process, no child: the reader stays in its own process; nothing to carry"
  }
 }
