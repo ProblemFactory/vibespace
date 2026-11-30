@@ -1813,9 +1813,13 @@ function create({ keeper, dataDir, env, activeSessions, log = console, now = Dat
     return null;
   }
 
-  /** The screenshot's re-check: a verb that lost its window while grabbing deletes the image before it refuses. */
-  async function heldOrUnlink(rec, facts, file) {   // B-574d U1: the image removed off the loop (the road is async)
-    try { return stillHeld(rec, facts, 'screenshot'); } catch (e) { await fs.promises.unlink(file).catch(() => { /* not written */ }); throw e; }
+  /** The screenshot's re-check: a verb that lost its window while grabbing deletes the image before it refuses.
+   *  B-574d U1 (its cure, 主开发 r6741's hard point): HELD ⇒ null, SYNCHRONOUSLY — each caller answers in the same turn as the
+   *  re-check (`if (lost) await lost` awaits nothing on this road), so no revoke can land between the re-check and the answer, as
+   *  with the release's synchronous re-check; LOST ⇒ a promise that removes the image off the loop, then rejects with the refusal
+   *  (the image gone before the refusal answers). */
+  function heldOrUnlink(rec, facts, file) {
+    try { stillHeld(rec, facts, 'screenshot'); return null; } catch (e) { return fs.promises.unlink(file).catch(() => { /* not written */ }).then(() => { throw e; }); }
   }
   // ── screenshot (the pixel road's read) ──
   async function screenshot(handle0, facts) {
@@ -1839,7 +1843,7 @@ function create({ keeper, dataDir, env, activeSessions, log = console, now = Dat
       // the image is answered as blank — a blank image is SAID (`blank`), never passed off as the window
       if (r.ok && r.lit === 0) { await sleep(600); const again = await wt.windowShot({ xenv, out, plan, ...helperOpts() }); if (again.ok) r = again; }
       if (!r.ok) { audit({ ...who, verb: 'screenshot', by: 'pixels', ok: false, code: r.code }); throw namedError(r.code, r.why, { helper: true }); }
-      await heldOrUnlink(rec, facts, out); // lane E verify: a revoke during the grab ⇒ the image is deleted, never handed over
+      { const lost = heldOrUnlink(rec, facts, out); if (lost) await lost; } // lane E verify: a revoke during the grab ⇒ the image is deleted, never handed over
       const unshown = Array.isArray(plan.unshown) ? plan.unshown : [];
       audit({ ...who, verb: 'screenshot', by: 'pixels', ok: true, w: r.w, h: r.h, windows: plan.members.length, lit: r.lit, ...(unshown.length ? { unshown: unshown.length } : {}) });
       return { handle: rec.id, file: out, w: r.w, h: r.h, x: plan.origin.x, y: plan.origin.y, originX: plan.origin.x, originY: plan.origin.y, coords: 'window', scale: Number(rec.scale) || 1, windows: plan.members.length, blank: r.lit === 0, bytes: r.bytes, cropped: true, ...(plan.subject ? { subject: plan.subject } : {}), ...(unshown.length ? { unshown, note: UN.unshownText(unshown, rec.id, { handles: ownsItsDisplay(rec) }) } : {}) };
@@ -1849,7 +1853,7 @@ function create({ keeper, dataDir, env, activeSessions, log = console, now = Dat
     if (lease.refs) for (const e of lease.refs.values()) if ((e.role === 'frame' || e.role === 'window') && e.bounds && e.bounds.w > 0) { bounds = e.bounds; break; }
     const r = await wt.screenshotDisplay({ xenv, out, bounds, ...helperOpts() });
     if (!r.ok) { audit({ ...who, verb: 'screenshot', by: 'pixels', ok: false, code: r.code }); throw namedError(r.code, r.why, { helper: true }); }
-    await heldOrUnlink(rec, facts, out);
+    { const lost = heldOrUnlink(rec, facts, out); if (lost) await lost; }
     audit({ ...who, verb: 'screenshot', by: 'pixels', ok: true, w: r.w, h: r.h });
     return { handle: rec.id, file: out, w: r.w, h: r.h, x: r.x, y: r.y, originX: r.x, originY: r.y, coords: 'display', scale: Number(rec.scale) || 1, bytes: r.bytes, cropped: !!bounds };
   }
@@ -1878,7 +1882,7 @@ function create({ keeper, dataDir, env, activeSessions, log = console, now = Dat
     if (r.err || !fs.existsSync(out)) { audit({ ...who, ok: false, code: 'screenshot_failed' }); throw namedError('screenshot_failed', `x11grab of window ${xWindow} on ${display} failed: ${(r.stderr || (r.err && r.err.message) || 'no file').trim().split('\n').pop()}`, { class: 'desktop' }); }
     let w = null, h = null;
     if (b.xdotool) { const g = await execP(b.xdotool, ['getwindowgeometry', '--shell', xWindow], { env: uenv, timeout: 5000 }); const mw = /WIDTH=(\d+)/.exec(g.stdout), mh = /HEIGHT=(\d+)/.exec(g.stdout); if (mw) w = Number(mw[1]); if (mh) h = Number(mh[1]); }
-    await heldOrUnlink(rec, facts, out); // the user's switch going off / their pause during the grab wins (the same re-check)
+    { const lost = heldOrUnlink(rec, facts, out); if (lost) await lost; } // the user's switch going off / their pause during the grab wins (the same re-check)
     audit({ ...who, ok: true, w, h, via: 'x11grab' });
     return { handle: rec.id, file: out, w, h, x: 0, y: 0, bytes: fs.statSync(out).size, cropped: true, origin: 'desktop', via: 'x11grab', windowId: xWindow };
   }

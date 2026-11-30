@@ -11,6 +11,7 @@
 //   §3 a FAILED append (the file's path a folder: EISDIR) — the verbs answer; the writer says the failure once; the lines stay
 //      queued, in order, and the retry lands them all once the storage is back
 //   §4 the hub's ordinary stop writes what is queued: the store writer's synchronous flush (the exit's) lands every queued line
+//   §5 (主开发 r6741) the screenshot road's re-check answers in the same turn: held ⇒ nothing awaited between it and the answer
 // Run: node scripts/test-window-audit-appender.mjs
 import fs from 'node:fs';
 import path from 'node:path';
@@ -164,6 +165,25 @@ console.log('§4 the hub\'s ordinary stop writes what is queued (the store write
   const onDisk = verbsOf(textOf(w.file).slice(disk0.length));
   ok(queued === 40 && onDisk.length === 40 && w.J.pending().length === 0 && onDisk.every((v, i) => v === (i % 2 ? 'lease-resume' : 'lease-pause')), `the stop's one flush writes every queued line (${onDisk.length} of ${queued}), in order, none left queued`, { written: f.written, left: f.left });
   w.end();
+}
+
+console.log('§5 the screenshot road\'s re-check answers in the SAME TURN (主开发 r6741\'s hard point: no revoke between the re-check and the picture)');
+{
+  // the release re-checked and answered in one synchronous run; U1's first form awaited heldOrUnlink on EVERY road — one microtask hop
+  // between the re-check and the answer, where a revoke already queued in that turn's microtasks could end the grant and the picture
+  // still be answered. The cure: HELD ⇒ null synchronously (nothing awaited), LOST ⇒ a promise that removes the image, then refuses.
+  const judge = (src) => {
+    const body = (/\n  function heldOrUnlink\(rec, facts, file\) \{\n([\s\S]*?)\n  \}/.exec(src) || [])[1] || '';
+    const sites = (src.match(/\{ const lost = heldOrUnlink\(rec, facts, out\); if \(lost\) await lost; \}/g) || []).length;
+    const awaited = (src.match(/await heldOrUnlink\(/g) || []).length;   // stale-pins: kept (U1's first form, an absence check / its red)
+    return { syncHeld: /try \{ stillHeld\(rec, facts, 'screenshot'\); return null; \} catch \(e\) \{ return fs\.promises\.unlink\(file\)\.catch\(\(\) => \{ \/\* not written \*\/ \}\)\.then\(\(\) => \{ throw e; \}\); \}/.test(body), sites, awaited };
+  };
+  const SRC = fs.readFileSync(path.join(REPO, WTE_REL), 'utf8');
+  const tip = judge(SRC);
+  ok(tip.syncHeld && tip.sites === 3 && tip.awaited === 0, 'the re-check answers null synchronously when the window is held; its three calls await only a LOST window\'s promise (the image removed, then the refusal)', tip);
+  const U1 = SRC.replace(/\{ const lost = heldOrUnlink\(rec, facts, out\); if \(lost\) await lost; \}/g, 'await heldOrUnlink(rec, facts, out);');   // stale-pins: kept (U1's first form, an absence check / its red)
+  const red = judge(U1);
+  ok(red.awaited === 3 && red.sites === 0, 'RED (U1\'s first form: every call awaited — a microtask hop between the re-check and the answer): the pin fails on it', red);
 }
 
 for (const d of dirs) { try { fs.rmSync(d, { recursive: true, force: true }); } catch { } }
