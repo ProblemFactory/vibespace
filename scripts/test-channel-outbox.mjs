@@ -1947,6 +1947,21 @@ console.log('§B-3dc8 the one-card page\'s single read of one outbox proposal (t
   const gone = await hit('get', '/api/channels/outbox/:id', { id: 'p-nope-1' });
   const bearer = await hit('get', '/api/channels/outbox/:id', { id: pr.proposal.id }, { headers: { authorization: 'Bearer vsst_' + 'a'.repeat(32) } });
   ok(gone.status === 404 && gone.body.code === 'not-found' && bearer.status === 403 && bearer.body.code === 'agent-forbidden', 'an unknown id answers 404 not-found; a bearer is refused by name (agent-forbidden)', { gone, bearer });
+  // r6481: all three kinds of agent credential refused at the read (a job's, an automation key — the shared press-bearer verdict)
+  const job = await hit('get', '/api/channels/outbox/:id', { id: pr.proposal.id }, { headers: { authorization: 'Bearer jbt_' + 'b'.repeat(32) } });
+  const auto = await hit('get', '/api/channels/outbox/:id', { id: pr.proposal.id }, { headers: { authorization: 'Bearer vsak_' + 'c'.repeat(32) } });
+  ok(job.status === 403 && job.body.code === 'agent-forbidden' && auto.status === 403 && auto.body.code === 'agent-forbidden' && !job.body.proposal && !auto.body.proposal, 'r6481: a job\'s token (jbt_) and an automation key (vsak_) are refused at the read by name too, before anything is read', { job, auto });
+  // r6481 (g): an id that is a built-in name of the store's object answers not-found, never an error
+  const proto = await hit('get', '/api/channels/outbox/:id', { id: '__proto__' }), ctor = await hit('get', '/api/channels/outbox/:id', { id: 'constructor' });
+  ok(proto.status === 404 && proto.body.code === 'not-found' && ctor.status === 404 && ctor.body.code === 'not-found', 'r6481 (g): «__proto__» and «constructor» answer 404 not-found (own entries only)', { proto, ctor });
+  // r6481: a SECOND Approve after an ok one is refused at the hub by its name — the engine never sends twice
+  const again = await hit('post', '/api/channels/outbox/:id/approve', { id: pr.proposal.id }, { body: { shown: one.body.shown, expectWakes: 0 } });
+  ok(again.status === 409 && again.body.code === 'bad-state', 'r6481: a second Approve of the same proposal after an ok one is refused 409 bad-state — nothing sent again', { status: again.status, code: again.body && again.body.code });
+  // r6481 (a): the read names every invisible character the view's strings carry (the app card's own revealSegments), so the page can be door-only
+  const hidP = await eng.propose(AGENT, A, C, { text: 'pay to \u202Eevil' });
+  const hidR = await hit('get', '/api/channels/outbox/:id', { id: hidP.proposal.id });
+  const plainR = await hit('get', '/api/channels/outbox/:id', { id: pr.proposal.id });
+  ok(hidR.status === 200 && Array.isArray(hidR.body.hidden) && hidR.body.hidden.includes('U+202E') && Array.isArray(plainR.body.hidden) && plainR.body.hidden.length === 0, 'r6481 (a): the read answers `hidden` — the invisible characters by name (U+202E here); none for a plain draft', { hidden: hidR.body.hidden, plain: plainR.body.hidden });
 }
 
 console.log(fail ? `\nFAILED (${pass} passed, ${fail} failed)` : `\nALL PASS (${pass})`);

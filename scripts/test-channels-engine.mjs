@@ -1715,6 +1715,49 @@ const esrc2 = engineSource(REPO);
       fork: [forkWithdraw, forkReply, forkCompose].map((r) => `${r.status}:${r.body.code}`), forkSentence: forkWithdraw.body.error, stateAfterFork, madeBeforeCodex, forkArray: `${forkArray.status}:${forkArray.body.code}`, codex: `${codex.status}:${codex.body.code || (codex.body.proposal && codex.body.proposal.state)}`,
       request: [forkRequest, noCidRequest, ownRequest].map((r) => `${r.status}:${r.body.code || 'ok'}`), requestSentence: forkRequest.body.error, requests };
   }
+  // B-3dc8 U1b r6481: THE OUTBOX DOOR ON THE REAL ROUTES — an awaiting draft's answer carries its one-card address from the instance's
+  // own record (published pages' publicBase), never the request's Host (a hostile one here), placed IN the answer the agent reads; a
+  // publicBase that throws costs only the card (the draft is stored and answered: the agent never drafts it again)
+  async function outboxDoorLeg(ARmod, name, pp) {
+    const e = mk(ENG, name);
+    await e.pass(A, { force: true });
+    await e.setAccess(A, OPSC, [{ principal: AL, authority: 'draft' }]);
+    await e.setAccess(A, { kind: 'account' }, [{ principal: AL, authority: 'draft' }]).catch(() => null);
+    const sessions = new Map([['w-A', { agentToken: 'vsst_A', claudeSessionId: 'agent-A', name: 'Alpha', cwd: '/tmp', _toolsIntroSeen: true, _mgrIntroSeen: true }]]);
+    const handlers = {};
+    const app = { get: (p0, h) => { handlers['GET ' + p0] = h; }, post: (p0, h) => { handlers['POST ' + p0] = h; }, put() {}, delete() {}, use() {} };
+    ARmod.setupAgentRoutes({
+      app, activeSessions: sessions,
+      tasks: { groupsForSession: () => [], _persistRescueLine: () => '', backlogNudgeFor: () => '' },
+      sessionStatus: { consumeNotices: () => [], get: () => null, rekey() {} }, SessionStatusManager: { renderNotices: () => '' },
+      userTodos: {}, sessionStatusKey: (x) => 'claude:' + (x.claudeSessionId || 'none'), serverSetting: () => undefined,
+      integrationEnabled: () => true, scheduleCtxSync() {}, remoteCtxBaseFor: () => null, readUserState: () => ({}), getJobs: () => null, deliver: null,
+      getChannels: () => e, getGroups: () => null, getPublishedPages: () => pp,
+    });
+    const call = (key, body) => new Promise((resolve) => {
+      const req = { headers: { authorization: 'Bearer vsst_A', host: 'evil.example:9', 'x-forwarded-host': 'evil.example' }, body, params: {}, query: {} };
+      const res = { statusCode: 200, status(c) { this.statusCode = c; return this; }, json(o) { resolve({ status: this.statusCode, body: o }); return this; }, setHeader() {} };
+      Promise.resolve(handlers[key](req, res)).catch((err) => resolve({ status: 500, body: { error: String(err && err.message) } }));
+    });
+    const n0 = Object.keys(e.store.outbox.snapshot().proposals).length;
+    const reply = await call('POST /api/agent/channels/reply', { conv: `${A}/${OPS}`, text: 'the door leg' });
+    const compose = await call('POST /api/agent/channels/compose', { account: A, to: ['x@example.com'], subject: 's', text: 'the door leg, composed' });
+    const stored = Object.keys(e.store.outbox.snapshot().proposals).length - n0;
+    e.stop();
+    const cardsOf = (b) => [b && b.card, ...((b && b.proposals) || []).map((x) => x && x.card)].filter(Boolean);
+    return { reply: { status: reply.status, id: reply.body && reply.body.proposal && reply.body.proposal.id, card: reply.body && reply.body.card, all: JSON.stringify(reply.body || {}) }, compose: { status: compose.status, cards: cardsOf(compose.body), awaiting: compose.status === 200 && (((compose.body && compose.body.proposal) || {}).state === 'awaiting-approval' || ((compose.body && compose.body.proposals) || []).some((x) => x && x.state === 'awaiting-approval')), all: JSON.stringify(compose.body || {}) }, stored };
+  }
+  {
+    const AR = require(path.join(REPO, 'src/agent-routes.js'));
+    const withBase = await outboxDoorLeg(AR, 'u1b-door-base', { publicBase: () => 'https://hub.example' });
+    const noBase = await outboxDoorLeg(AR, 'u1b-door-none', null);
+    const throwing = await outboxDoorLeg(AR, 'u1b-door-throws', { publicBase: () => { throw new Error('the address record broke'); } });
+    ok(withBase.reply.status === 200 && !!withBase.reply.id && JSON.stringify(withBase.reply.card) === JSON.stringify({ url: `https://hub.example/card.html#outbox/${withBase.reply.id}`, relative: false }) && JSON.stringify(noBase.reply.card) === JSON.stringify({ url: `/card.html#outbox/${noBase.reply.id}`, relative: true }) && !withBase.reply.all.includes('evil.example') && !noBase.reply.all.includes('evil.example'),
+      'r6481: the REAL reply route answers the draft\'s card in the answer the agent reads — the instance\'s own address, or the relative path — and the request\'s Host (evil.example) is nowhere in it', { withBase: withBase.reply, noBase: noBase.reply });
+    ok(!withBase.compose.awaiting || (withBase.compose.cards.length > 0 && withBase.compose.cards.every((c) => /^https:\/\/hub\.example\/card\.html#outbox\//.test(c.url)) && !withBase.compose.all.includes('evil.example')),
+      `r6481: the REAL compose route — when it stores an awaiting draft, its answer carries the card the same way (compose answered ${withBase.compose.status}${withBase.compose.awaiting ? ', awaiting' : ', no awaiting draft from this fake account'})`, withBase.compose);
+    ok(throwing.reply.status === 200 && !!throwing.reply.id && !throwing.reply.card && throwing.stored >= 1, 'r6481 (g): a publicBase that THROWS costs only the card — the draft is stored and answered ok (the agent never drafts it again)', throwing.reply);
+  }
   {
     const AR = require(path.join(REPO, 'src/agent-routes.js'));
     const g2 = await agentRouteLeg(AR, 'r4-agentroutes');

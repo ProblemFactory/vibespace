@@ -136,12 +136,14 @@ function registerUserTodoReplyRoutes(app, { userTodos, activeSessions, sendUserI
     }
     return sendUserInput(sessionId, frame, { msgId: Date.now() + '-reply', origin: 'inbox-reply', door: 'enter' });   // the conversation's own Enter door (lane reply-door-follows-enter)
   };
-  const reopenAndSend = (req, res, item, text, frame, pictures) => Promise.resolve(reopen(item, { by: byOf(req) })).then(async (o) => {
+  // B-3dc8 r6479 (b): a failure AFTER the send landed answers with NO code of its own — a named code tells a page «nothing was sent»
+  const reopenAndSend = (req, res, item, text, frame, pictures, sent = { done: false }) => Promise.resolve(reopen(item, { by: byOf(req) })).then(async (o) => {
     if (!o || !o.ok) return fail(res, 'resume_failed', (o && o.why) || 'the conversation could not be reopened', o && o.i18n ? { i18n: o.i18n } : null);
     // NOT AN UNATTENDED SPEND: this first turn is the PERSON's — the reply they typed and pressed Send on (owner-only,
     // agent tokens refused above), exactly the turn the composer would send after a hand Resume; the resume itself
     // sends nothing. So it rides THE typing path (no authorizer, no ladder — src/server/user-input.js says why) and
     // the spend census excuses it with this file's typed-send row (scripts/test-spend-paths.mjs).
+    sent.done = true;   // r6481: from the send's call on, a throw may come after the frame was typed in (a refusal it RETURNS is still named)
     const r = await sendWhenReady(o.sessionId, frame);   // ONE send, once the fresh wrapper can take a big frame
     // (batch 20 cure: the frame the just-started conversation cannot take yet is ALSO said as words the page translates)
     const tooLarge = r && r.code === 'too_large' && r.reason === 'no-sidecar' ? { words: { key: REPLY_WORDS.reopenTooLarge, params: { mb: (frame.length / 1048576).toFixed(1) } } } : {};   // only «still starting» is a wait (an old wrapper needs Terminate + Resume: its English stays)
@@ -149,7 +151,7 @@ function registerUserTodoReplyRoutes(app, { userTodos, activeSessions, sendUserI
     const updated = userTodos.resolveByReply(item.id, text, undefined, { pictures });
     const body = { ok: true, reopened: true, sessionId: o.sessionId, conversation: o.conversation || null, msgId: r.msgId, item: updated };
     return answerDurable(res, body, { sent: true });
-  }).catch((e) => { if (!res.headersSent) fail(res, 'resume_failed', 'the conversation could not be reopened: ' + e.message); });
+  }).catch((e) => { if (res.headersSent) return; if (sent.done) res.status(500).json({ error: 'the reply may have been sent to the reopened conversation, then: ' + e.message, reopened: true }); else fail(res, 'resume_failed', 'the conversation could not be reopened: ' + e.message); });
   // B-3dc8 U1 cure (主开发 r6423 MUST 2): ONE REPLY TO AN ITEM AT A TIME — the item is resolved only after its send lands, and a send
   // through a reopen takes seconds: a phone whose request was cut while the hub went on re-read an item still open with the same
   // digest and pressed again — the same words typed twice into the conversation. An item with a reply in flight refuses a second by
@@ -157,6 +159,7 @@ function registerUserTodoReplyRoutes(app, { userTodos, activeSessions, sendUserI
   // a restart ends every send it could hold)
   const replying = new Set();
   app.post('/api/user-todos/:id/reply', (req, res) => {
+    const sent = { done: false };   // r6479 (b): set once the reply is in the conversation
     try {
       if (isAgentBearer(req)) return fail(res, 'agent_forbidden', 'a reply is the user\'s own message — an agent token cannot send one');
       if (userTodos.isHeldUnread?.()) return fail(res, 'todos-unread', userTodos.unreadRefusal('a reply'));   // B-44f3: before any send — nothing is sent for an item the list cannot read
@@ -184,8 +187,9 @@ function registerUserTodoReplyRoutes(app, { userTodos, activeSessions, sendUserI
       const quoted = composeReply(item, t.text, { now: now() });
       const frame = pics.blocks.length ? JSON.stringify({ type: 'user', message: { role: 'user', content: [...pics.blocks, { type: 'text', text: quoted }] } }) : quoted;
       const v = replyVerdict({ item, session: s ? { live: true, mode: s.mode || 'terminal', remoteState: (s._remoteState && s._remoteState.state !== 'connected') ? s._remoteState.state : null } : null });
-      if (!v.ok && v.code === 'no_live_session' && typeof reopen === 'function') { later = true; return Promise.resolve(reopenAndSend(req, res, item, t.text, frame, pics.blocks.length)).finally(() => replying.delete(item.id)); }
+      if (!v.ok && v.code === 'no_live_session' && typeof reopen === 'function') { later = true; return Promise.resolve(reopenAndSend(req, res, item, t.text, frame, pics.blocks.length, sent)).finally(() => replying.delete(item.id)); }
       if (!v.ok) return fail(res, v.code, v.why);
+      sent.done = true;   // r6481: a throw from here on may come after the frame was typed in — answered with no code (a returned refusal stays named)
       const r = sendUserInput(hit[0], frame, { msgId: Date.now() + '-reply', origin: 'inbox-reply', door: 'enter' });   // the conversation's own Enter door (lane reply-door-follows-enter)
       if (!r || !r.ok) {
         const code = r && r.code === 'no_session' ? 'no_live_session' : (r && r.code) || 'send_failed';
@@ -194,7 +198,7 @@ function registerUserTodoReplyRoutes(app, { userTodos, activeSessions, sendUserI
       const updated = userTodos.resolveByReply(item.id, t.text, undefined, { pictures: pics.blocks.length });   // B-51dd: the reply keeps how many pictures it carried
       return answerDurable(res, { ok: true, msgId: r.msgId, item: updated }, { sent: true });
       } finally { if (!later) replying.delete(item.id); }
-    } catch (e) { res.status(500).json({ error: e.message, code: 'send_failed' }); }
+    } catch (e) { if (res.headersSent) return; res.status(500).json(sent.done ? { error: 'the reply may have been sent, then: ' + e.message } : { error: e.message, code: 'send_failed' }); }
   });
 }
 

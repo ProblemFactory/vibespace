@@ -33,7 +33,7 @@ for (const d of [HOME, PROFILE, chromeHome]) fs.mkdirSync(d, { recursive: true }
 const { ok, report } = checker();
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const SIGN_IN = 'one-card-sign-in-4';
-const ID = 'ut-0c0c0c0c0c', PID = 'p-onecard-1';
+const ID = 'ut-0c0c0c0c0c', PID = 'p-onecard-1', PID2 = 'p-onecard-2';   // r6481: a second draft for the Reject road
 
 execSync(`git worktree add --detach ${wt} HEAD`, { cwd: repo, stdio: 'ignore' });
 for (const f of ['src', 'public', 'server.js', 'package.json']) execSync(`rm -rf ${wt}/${f} && cp -r ${repo}/${f} ${wt}/${f}`);
@@ -43,7 +43,7 @@ fs.mkdirSync(path.join(wt, 'data'), { recursive: true });
 fs.writeFileSync(path.join(wt, 'data', 'user-todos.json'), JSON.stringify({ items: [{ id: ID, sessionKey: 'claude:one-card-asker', text: 'Ship the release <b>tonight</b>?', detail: 'The gate is green.\nThe notes are written.', urgency: 'normal', kind: 'action', status: 'open', by: 'agent', sessionName: 'Builder', jobId: null, i18n: null, action: null, expiresAt: null, options: ['Yes', 'Not yet'], reply: null, origin: 'agent', via: 'ask', createdAt: Date.now(), resolvedAt: null, resolvedBy: null }] }));
 // U1b: ONE outbox draft awaiting the person, in the store's own file (no account behind it: the read and the drawing are this leg's)
 fs.mkdirSync(path.join(wt, 'data', 'channels'), { recursive: true });
-fs.writeFileSync(path.join(wt, 'data', 'channels', 'outbox.json'), JSON.stringify({ v: 1, seq: 1, proposals: { [PID]: { id: PID, adapterId: 'mail-x', convId: 'c-1', key: 'mail-x/c-1', title: 'Quarterly', state: 'awaiting-approval', text: 'Thanks <b>all</b> — the numbers are in.', at: Date.now(), updatedAt: Date.now(), draftedBy: { kind: 'agent', id: 'agent-1', name: 'Builder' }, sendAs: 'user', policy: { mode: 'review', reasons: ['channel-policy'] }, replyEnvelope: { to: 'dana@x.example', subject: 'Re: Q' } } } }));
+fs.writeFileSync(path.join(wt, 'data', 'channels', 'outbox.json'), JSON.stringify({ v: 1, seq: 1, proposals: { [PID]: { id: PID, adapterId: 'mail-x', convId: 'c-1', key: 'mail-x/c-1', title: 'Quarterly', state: 'awaiting-approval', text: 'Thanks <b>all</b> — the numbers are in.', at: Date.now(), updatedAt: Date.now(), draftedBy: { kind: 'agent', id: 'agent-1', name: 'Builder' }, sendAs: 'user', policy: { mode: 'review', reasons: ['channel-policy'] }, replyEnvelope: { to: 'dana@x.example', subject: 'Re: Q' } }, [PID2]: { id: PID2, adapterId: 'mail-x', convId: 'c-1', key: 'mail-x/c-1', title: 'Quarterly', state: 'awaiting-approval', text: 'A second draft to reject.', at: Date.now(), updatedAt: Date.now(), draftedBy: { kind: 'agent', id: 'agent-1', name: 'Builder' }, sendAs: 'user', policy: { mode: 'review', reasons: ['channel-policy'] }, replyEnvelope: { to: 'dana@x.example', subject: 'Re: Q' } } } }));
 const hub = startHub({ root, tree: wt, port: PORT, env: { ...strippedEnv(), ...VNC_ENV, HOME, VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: SIGN_IN } });
 const { child: chrome, target } = await startChrome(CHROME, [...CHROME_QUIET, '--headless=new', `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu', '--no-sandbox', '--disable-dev-shm-usage', '--password-store=basic',
   '--window-size=420,860', '--disable-background-timer-throttling', `--user-data-dir=${PROFILE}`, 'about:blank'], { env: { ...process.env, HOME: chromeHome }, suite: 'test-one-card-chrome' });
@@ -136,6 +136,27 @@ try {
   const doc2 = reqs.slice(mark2).find((r) => r.path === '/card.html' && r.type === 'Document');
   const seen2 = reqs.slice(reqs.indexOf(doc2)).filter((r) => r.path !== 'data:').map((r) => `${r.method} ${r.path}`);
   ok(!!doc2 && JSON.stringify(seen2) === JSON.stringify(['GET /card.html', `GET /api/channels/outbox/${PID}`]), `from the outbox card's own load: exactly the page and its one read — no bundle, no socket, nothing else (${seen2.length})`, seen2);
+  // r6481: APPROVE over the REAL route — ONE request to the approve route, whatever the hub answers (this stand-in account cannot send),
+  // then only reads; never a second press of its own
+  await armedNow();
+  const ap0 = reqs.length;
+  ok(await press('Approve edited') === true, 'a person\'s press on «Approve edited»', realClick.lastMiss);
+  await until(`!document.body.innerText.includes('Approve edited') || document.body.innerText.includes('Read it again')`, { timeout: 15000 });
+  await new Promise((r) => setTimeout(r, 600));
+  const apSeen = reqs.slice(ap0).filter((r) => r.path !== 'data:').map((r) => `${r.method} ${r.path}`);
+  ok(apSeen.filter((x) => x === `POST /api/channels/outbox/${PID}/approve`).length === 1 && apSeen.every((x) => x === `POST /api/channels/outbox/${PID}/approve` || x === `GET /api/channels/outbox/${PID}`), 'APPROVE over the real route: exactly ONE approve request, then only this card\'s reads — never a second send of the page\'s own', { apSeen, text: await bodyText() });
+  // r6481: REJECT over the REAL route, on a second draft — ONE reject request with the reason, the card read again: «Rejected»
+  await cdp('Page.navigate', { url: `${URL_}/card.html#outbox/${PID2}` });
+  await until(`document.body.innerText.includes('A second draft to reject.')`, { timeout: 15000 });
+  await armedNow();
+  ok(await press('Reject…') === true, 'a person\'s press on «Reject…»', realClick.lastMiss);
+  await evalJs(`(() => { const t = document.querySelector('textarea'); t.value = 'not this week'; t.dispatchEvent(new Event('input')); return true; })()`);
+  await armedNow();
+  const rj0 = reqs.length;
+  ok(await press('Reject') === true, 'a person\'s press on «Reject»', realClick.lastMiss);
+  const rejected = await until(`document.body.innerText.includes('Rejected')`, { timeout: 15000 });
+  const rjSeen = reqs.slice(rj0).filter((r) => r.path !== 'data:').map((r) => `${r.method} ${r.path}`);
+  ok(rejected === true && JSON.stringify(rjSeen) === JSON.stringify([`POST /api/channels/outbox/${PID2}/reject`, `GET /api/channels/outbox/${PID2}`]), 'REJECT over the real route: ONE reject request, then ONE read — drawn «Rejected»', { rjSeen, text: await bodyText() });
 } catch (e) {
   ok(false, 'the run threw', String((e && e.stack) || e));
 }

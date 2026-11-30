@@ -2350,9 +2350,11 @@ app.post('/api/agent/channels/:adapterId/:convId/refresh', async (req, res) => {
 // instance's own address record (the published pages' publicUrl), NEVER the request's Host; else the relative path, said
 const outboxCard = (r) => {
   if (!r || !r.ok || !r.proposal || r.proposal.state !== 'awaiting-approval') return;
-  const pp = getPublishedPages();
-  const card = require('./card-address.js').cardUrlOf(pp && typeof pp.publicBase === 'function' ? pp.publicBase() : '', 'outbox', r.proposal.id);
-  if (card) r.card = card;
+  try {   // r6481 (g): inside its own guard, as the For-you door's (a throw here must not turn a stored proposal's answer into an error)
+    const pp = getPublishedPages();
+    const card = require('./card-address.js').cardUrlOf(pp && typeof pp.publicBase === 'function' ? pp.publicBase() : '', 'outbox', r.proposal.id);
+    if (card) r.card = card;
+  } catch { }
 };
 app.post('/api/agent/channels/reply', async (req, res) => {
   const hit = agentSession(req, res);
