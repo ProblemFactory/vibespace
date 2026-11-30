@@ -116,16 +116,24 @@ export function mountFillPanel(host, id, live = null) {
   if (ro) ro.observe(host);
   const offLive = live && typeof live.onChange === 'function' ? live.onChange(() => { if (view) render(); }) : null;
 
+  /** r6457: a read that ANSWERED — the fill shown now, or none. Only an answer that the fill is gone or is ANOTHER clears the
+   *  add form; a read that FAILED (no answer) only hides the panel and clears nothing (the same fill comes back with its words). */
+  function answered(next) {
+    const fid = next ? next.id : null;
+    if (formFor !== null && fid !== formFor) resetForm();
+    formFor = fid;
+    view = next;
+  }
   async function refresh() {
     const r = await fetchJson(url());
-    view = r && !r.error ? r.fill : null;
+    if (r && !r.error) answered(r.fill || null); else view = null;   // r6457: a failed read is no answer
     if (view && entries == null) loadEntries();   // the Vault window's labels name the rows (r6436 (1), (4))
     render();
   }
   async function edit(op) {
     const r = await post('/rows', op);
     if (!r || r.error) { showToast(r?.error || t('Could not change the rows'), { type: 'error' }); return false; }
-    view = r.fill; render();
+    answered(r.fill || null); render();
     return true;
   }
   async function press(row) {
@@ -134,13 +142,13 @@ export function mountFillPanel(host, id, live = null) {
     const r = await post('/press', { row: row.id });
     busy = false;
     if (!r || r.error) { showToast(r?.error || t('Could not type the row'), { type: 'error' }); await refresh(); return; }
-    view = r.fill; render();
+    answered(r.fill || null); render();
     if (r.result && r.result.code === 'vault_locked') showUnlock({ then: () => { entries = null; refresh(); } });
   }
   async function end(how) {
     const r = await post('/done', { how });
     if (!r || r.error) { showToast(r?.error || t('Could not end the fill'), { type: 'error' }); return; }
-    view = null; render();
+    answered(null); render();
     // r6321: where the panel's own Take over took the window, its Done / Close hands it back — as a takeover's end does
     if (tookHere) { tookHere = false; const m = modeNow(); if (m && m.mine && typeof live.handBack === 'function') { try { await live.handBack(); } catch { /* the live view says why */ } } }
     showToast(how === 'done' ? t('Done — the agent is told how many rows were typed, never which') : t('Closed — the agent is told how many rows were typed'), { duration: 3500 });
@@ -213,8 +221,6 @@ export function mountFillPanel(host, id, live = null) {
   /** r6451 (b): a fill ended (Done, Close, a withdraw) or another began — the add form forgets what was typed for the last one */
   function resetForm() { plainLabel.value = ''; plainValue.value = ''; sel.value = ''; fold.open = false; }
   function render() {
-    const fid = view ? view.id : null;
-    if (fid !== formFor) { if (formFor !== null) resetForm(); formFor = fid; }
     show(root, !!view);
     room();
     if (!view) return;
@@ -233,7 +239,7 @@ export function mountFillPanel(host, id, live = null) {
     patchPicker();
   }
   /** r6451 (a): the vault's state changed by ANY road (the page's own vault-state broadcast) — the entries and their names are read again */
-  function vaultState() { if (!view) return; entries = null; loading = null; loadEntries(); }
+  function vaultState() { entries = null; loading = null; loadSeq++; if (!view) { labels = new Map(); return; } loadEntries(); }   // r6457: no fill shown — the list is DROPPED (no read now): the next fill reads
   refresh();
   return { refresh, vaultState, destroy: () => { try { offLive?.(); } catch { /* */ } try { ro?.disconnect(); } catch { /* */ } view = null; room(); root.remove(); } };
 }
