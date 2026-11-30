@@ -407,7 +407,7 @@ try {
     const RELEASE_CATCH = copy("    catch (e) { if (!(e && e.code === 'ENOENT')) return leave(`its record could not be read (${(e && (e.code || e.name)) || 'unreadable'})`); }", '    catch { }   /* RED: the release\'s read */', 'release-catch');
     const ml2 = master();
     const l2 = pair(RELEASE_CATCH, { ...ended() }, { ...wrapRec(live()), ...childRec(live()) });
-    const undoL2 = reads(l2.o.side, 4, () => { const e = new Error('EMFILE: too many open files'); e.code = 'EMFILE'; throw e; }, 3);
+    const undoL2 = reads(l2.o.side, 4, () => { const e = new Error('EMFILE: too many open files'); e.code = 'EMFILE'; throw e; }, 4);   // the retire's record read ALONE fails (the fourth since unit 2 of (g); r6695 (2): an upto below the from injected nothing)
     try { await boot(l2, async () => { mode(`fuser-${l2.o.sock}`, 'dead'); }); await until(() => !fs.existsSync(l2.o.sockPath), 3000); } finally { undoL2(); }
     ok(!fs.existsSync(l2.o.sockPath) && !fs.existsSync(l2.o.meta) && termsTo(ml2.pid) === 0, 'RED: the release\'s bare catch reads an unreadable record as «no wrapper» and goes on: its socket, files and meta removed while a wrapper may be unseen');
     // (m2) THE GROUPS-ONLY PASS CLEARS WHAT IT ANSWERED: after a deferred pair's retire the surviving member is out of the pending list, and the

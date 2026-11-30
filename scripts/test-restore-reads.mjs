@@ -18,6 +18,9 @@
 //   ⑤ ONE CALL, ITS OWN PASS: a reader asking during a storm of passes waits for the passes asked before it, never for one asked
 //      after it. RED: a reader that waits for every pass queued.
 //   ⑥ THE WORDS: the listed survivor's chip, tip, refused act and stop, in en / zh / ja, picked by its reason.
+// THE FOLLOW (主开发 r6695): ③b a Stop while listed (in flight, and done) then its read lands; a read that never lands; a read landing
+// between the cap and its batch; THE LATE REGISTRATION READS NOTHING SYNCHRONOUSLY ON THE RUNNING LOOP (its record placed slow) — each
+// with its RED. ④ a seed made while a pass reads is kept by that pass's swap. ① a survivor with no side file and one with no history.
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -38,6 +41,7 @@ const WP = require(path.join(REPO, 'src/server/webui-pids.js'));
 const quiet = { warn() { }, log() { } };
 // a bound that HOLDS the loop (a ref'd timer, cleared once the race is decided): an unref'd one beside a top-level await is exit 13
 const within = (p, ms, late = 'late') => { let t = null; const bound = new Promise((r) => { t = setTimeout(() => r(late), ms); }); return Promise.race([p, bound]).finally(() => clearTimeout(t)); };
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const until = async (fn, ms) => { const end = Date.now() + ms; for (;;) { const v = fn(); if (v || Date.now() > end) return v; await new Promise((r) => setTimeout(r, 10)); } };
 
 /** a scene: N survivors (socket files the fake fuser owns, each one's record, side file and history) and a REAL boot-restore over the folders */
@@ -49,7 +53,7 @@ const sceneOf = (tag, survivors, { mod = path.join(REPO, BR_REL), seed = null } 
   survivors.forEach((sv, i) => {
     const n = i + 1, sock = `cw-${n}-${1793300000000 + n}`, id = 'sess-' + sock.slice(3);
     fs.writeFileSync(path.join(SOCK, sock), '');
-    fs.writeFileSync(path.join(META, sock + '.json'), JSON.stringify({ webuiSessionId: id, createdAt: 1793300000000, cwd: d, backend: 'shell', mode: sv.mode || 'terminal', name: `${tag}-${n}` }));
+    fs.writeFileSync(path.join(META, sock + '.json'), JSON.stringify({ webuiSessionId: id, createdAt: 1793300000000, cwd: d, backend: 'shell', mode: sv.mode || 'terminal', name: `${tag}-${n}`, ...(sv.meta || {}) }));
     if (sv.side !== undefined && !sv.fifo) fs.writeFileSync(path.join(BUF, id + '.json'), typeof sv.side === 'string' ? sv.side : JSON.stringify(sv.side));
     if (sv.fifo) spawnSync('mkfifo', [path.join(BUF, id + '.json')]);
     if (sv.buf !== undefined) fs.writeFileSync(path.join(BUF, id + '.buf'), sv.buf);
@@ -87,16 +91,18 @@ const SURVIVORS = [
   { side: { pid: 201, childPid: 202 }, buf: 'a terminal screen\n$ ' },
   { side: '{ not json', buf: 'an unparsable side file\n' },
 ];
+// r6695 (8): the fold's two «none read» roads beside them — a survivor with NO side file and one with NO history
+const PARITY = [...SURVIVORS, { buf: 'a survivor with no side file\n' }, { side: { pid: 701, childPid: 702 } }];
 
 console.log('① parity with the release\'s road; no synchronous read of the data folder at the registration');
 {
-  const tip = sceneOf('parity-tip', SURVIVORS), rel = sceneOf('parity-release', SURVIVORS);
+  const tip = sceneOf('parity-tip', PARITY), rel = sceneOf('parity-release', PARITY);
   const t = await restore(tip, { countSync: true }), r = await restore(rel, { reads: false, countSync: true });
   const same = tip.ids.every(({ id }, i) => JSON.stringify(factsOf(tip.active.get(id))) === JSON.stringify(factsOf(rel.active.get(rel.ids[i].id))));
-  ok(tip.ids.every(({ id }) => tip.active.has(id)) && same, 'every survivor is registered with the release road\'s facts for the same files (mode, history, the read\'s end, its steps, streaming)', tip.ids.map(({ id }, i) => [factsOf(tip.active.get(id)), factsOf(rel.active.get(rel.ids[i].id))]));
+  ok(tip.ids.every(({ id }) => tip.active.has(id)) && same, 'every survivor is registered with the release road\'s facts for the same files (mode, history, the read\'s end, its steps, streaming): a chat side file, a terminal one, an unparsable one, NONE, and a survivor with no history', tip.ids.map(({ id }, i) => [factsOf(tip.active.get(id)), factsOf(rel.active.get(rel.ids[i].id))]));
   ok(t.sync === 0, `THE REGISTRATION READS NOTHING of the data folder on the loop: ${t.sync} synchronous reads (its reads were made before listen, off the loop; the attach's catch-up read stays — unit 3's)`);
   ok(r.sync >= 6, `RED (the release's road, no read before listen): ${r.sync} synchronous reads of side files and histories in the registration's turn`);
-  ok(tip.attached.length === 3, `each survivor attached once (${tip.attached.length})`);
+  ok(tip.attached.length === PARITY.length, `each survivor attached once (${tip.attached.length} of ${PARITY.length})`);
 }
 
 console.log('② four at a time, folded as each lands');
@@ -120,18 +126,34 @@ console.log('② four at a time, folded as each lands');
   };
   const tip = await run(path.join(REPO, BR_REL), 'four-tip');
   ok(tip.most <= 4 && tip.most >= 2 && tip.registered === 10, `ten survivors' histories read at most FOUR at once (${tip.most}), every one registered (${tip.registered})`);
-  ok(tip.big.length === 0, `what waits for the registration is the FOLD: no raw bytes over 1 KB held (${tip.big.join(', ') || 'none'}) — a read in flight holds one file's bytes`);
+  ok(tip.big.length === 0, `what waits for the registration is the FOLD: no raw Buffer over 1 KB is held (${tip.big.join(', ') || 'none'}); each fold keeps its history as TEXT, the bytes the session takes as its buffer (the release's session held the same text after its own read) — a read in flight holds one file's bytes`);
+  const rawKept = M.write(BR_REL, anchored(BR_SRC, '  return { sessionMode, wrapperStreaming, wrapperGoal, wrapperGoalStatus, wrapperGoalElapsed, wrapperGoalTokens, bareRemote, restoredRemote, wrapperAgentTasks, wrapperObs, wrapperHeld, wrapperTodos, wrapperFiles, savedBuffer, restoreBuf };', '  return { sessionMode, wrapperStreaming, wrapperGoal, wrapperGoalStatus, wrapperGoalElapsed, wrapperGoalTokens, bareRemote, restoredRemote, wrapperAgentTasks, wrapperObs, wrapperHeld, wrapperTodos, wrapperFiles, savedBuffer, restoreBuf, raw };', 'a fold that keeps the raw bytes'), 'raw-kept');
+  const rk = await run(rawKept, 'four-raw');
+  ok(rk.big.length >= 10, `RED (a fold that keeps the raw bytes): ${rk.big.length} raw Buffers over 1 KB wait for the registration`);
   const eight = M.write(BR_REL, anchored(BR_SRC, '    const readsDone = Promise.all([readDrain(), readDrain(), readDrain(), readDrain()]);', '    const readsDone = Promise.all([readDrain(), readDrain(), readDrain(), readDrain(), readDrain(), readDrain(), readDrain(), readDrain()]);', 'eight readers'), 'eight');
   const red = await run(eight, 'four-red');
   ok(red.most > 4, `RED (eight readers): ${red.most} histories' bytes in flight at once`);
 }
 
-console.log('③ past the cap: listed, registered when its own read lands; a restart while listed loses nothing');
-{
-  const FIFO_SERVER = "const { workerData, parentPort } = require('worker_threads'); const fs = require('fs'); let busy = false, rest = 0, served = 0;"
+// a FIFO's only writer (a worker): it opens once a reader waits in it (O_WRONLY|O_NONBLOCK succeeds only then), holds D ms, writes,
+// closes, rests 100 ms (a reader's end-of-file read must never meet a second writer); it posts how many it served
+const FIFO_SERVER = "const { workerData, parentPort } = require('worker_threads'); const fs = require('fs'); let busy = false, rest = 0, served = 0;"
     + " const t = setInterval(() => { if (busy || Date.now() < rest) return; let fd; try { fd = fs.openSync(workerData.file, fs.constants.O_WRONLY | fs.constants.O_NONBLOCK); } catch { return; }"
     + " busy = true; setTimeout(() => { try { fs.writeSync(fd, workerData.text); } catch { } try { fs.closeSync(fd); } catch { } busy = false; rest = Date.now() + 100; served++; parentPort.postMessage(served); }, workerData.D); }, 5);"
     + " parentPort.on('message', (m) => { if (m === 'stop') { clearInterval(t); parentPort.close(); } });";
+/** a scene's FIFO at its end: every reader still waiting in it is answered (`text`), then a regular file holding `text` takes its place */
+const settleFifo = async (file, text) => {
+  for (let i = 0; i < 50; i++) {
+    let fd = null;
+    try { fd = fs.openSync(file, fs.constants.O_WRONLY | fs.constants.O_NONBLOCK); } catch { break; }   // ENXIO: nobody waits in it
+    try { fs.writeSync(fd, text); } catch { } try { fs.closeSync(fd); } catch { }
+    await sleep(120);
+  }
+  try { fs.unlinkSync(file); } catch { }
+  try { fs.writeFileSync(file, text); } catch { }
+};
+console.log('③ past the cap: listed, registered when its own read lands; a restart while listed loses nothing');
+{
   const cap0 = process.env.VIBESPACE_PROBE_CAP_MS;
   process.env.VIBESPACE_PROBE_CAP_MS = '200';
   const SLOW_MS = 700;   // the FIFO's hold, past the cap
@@ -145,6 +167,7 @@ console.log('③ past the cap: listed, registered when its own read lands; a res
     const sock = one.ids[0].sock, listed = one.active.get(sock);
     ok(!!listed && !!listed._metaUnread && listed._metaUnread.why === 'files' && listed._remoteState && listed._remoteState.state === 'files-reading' && !one.active.has(one.ids[0].id) && one.active.has(one.ids[1].id),
       'a survivor whose read is still out at the cap is LISTED under its socket\'s name, its reason «files» (the page: «its files are still being read»); the fast one is registered', [...one.active.keys()]);
+    ok(listed && listed._metaUnread.id === one.ids[0].id && listed._metaUnread.name === 'cap-one-1' && listed._metaUnread.remote === false, 'its record WAS read: the listing carries the id its own wrapper files are named by, its name and where it ran (r6695 (3) (6))', listed && listed._metaUnread);
     ok(!one.attached.includes(sock) && !one.attached.includes(one.ids[0].id) && one.attached.length === 1, `the listed survivor is NEVER attached while it is read (attaches: ${one.attached.join(', ')})`);
     const kept = () => fs.existsSync(path.join(one.SOCK, sock)) && fs.existsSync(path.join(one.META, sock + '.json')) && fs.existsSync(fifo) && fs.existsSync(path.join(one.BUF, one.ids[0].id + '.buf'));
     ok(kept(), 'NOTHING OF IT REMOVED: its socket, its record, its side file and its history all stay');
@@ -161,6 +184,125 @@ console.log('③ past the cap: listed, registered when its own read lands; a res
     const regTwo = await until(() => two.active.has(one.ids[0].id), 5000);
     ok(regTwo && kept(), 'A RESTART WHILE IT WAS LISTED LOSES NOTHING: the second start registers it in full (its files all there)', [...two.active.keys()]);
     w.postMessage('stop');
+    await settleFifo(fifo, JSON.stringify({ pid: 601, childPid: 602 }));
+  } finally { if (cap0 === undefined) delete process.env.VIBESPACE_PROBE_CAP_MS; else process.env.VIBESPACE_PROBE_CAP_MS = cap0; }
+}
+
+console.log('③b a Stop while listed; a read that never lands; a read landing between the cap and its batch; the late registration on the running loop');
+{
+  const cap0 = process.env.VIBESPACE_PROBE_CAP_MS;
+  process.env.VIBESPACE_PROBE_CAP_MS = '200';
+  const servedBy = (w) => { const st = { n: 0 }; w.on('message', (n) => { st.n = n; }); return st; };
+  const LR = '    if (activeSessions.get(sockFile) !== listed || listed._exitAsked) return;';
+  try {
+    // A STOP WHILE LISTED, THEN ITS READ LANDS: never registered — its end in flight (the end awaits the process reader before the
+    // listing leaves the live map: _exitAsked marked) and its end done (the listing gone)
+    const stopScene = async (tag, mod, mark) => {
+      const sc = sceneOf(tag, [{ fifo: true, buf: 'stopped while listed\n' }], { mod });
+      const fifo = path.join(sc.BUF, sc.ids[0].id + '.json');
+      await restore(sc);
+      const sock = sc.ids[0].sock, listed = sc.active.get(sock);
+      if (listed) mark(sc, sock, listed);
+      const w = new Worker(FIFO_SERVER, { eval: true, workerData: { file: fifo, D: 50, text: JSON.stringify({ pid: 801, childPid: 802 }) } });
+      const st = servedBy(w);
+      await until(() => st.n > 0, 3000);
+      await sleep(300);   // its read landed; its late turn ran (or found nothing to do)
+      w.postMessage('stop');
+      await settleFifo(fifo, JSON.stringify({ pid: 801, childPid: 802 }));
+      return { listedNow: !!listed, registered: sc.active.has(sc.ids[0].id), attached: sc.attached.length, served: st.n };
+    };
+    const inFlight = (sc, sock, l) => { l._exitAsked = { by: 'terminate', at: Date.now() }; };
+    const ended = (sc, sock, l) => { l._exitAsked = { by: 'terminate', at: Date.now() }; sc.active.delete(sock); };
+    const a1 = await stopScene('stop-flight', path.join(REPO, BR_REL), inFlight);
+    ok(a1.listedNow && a1.served > 0 && !a1.registered && a1.attached === 0, `A STOP IN FLIGHT while it was listed (its end awaiting the process reader, the listing still in the map): its read landed (${a1.served} served) and it is NOT registered, never attached`, a1);
+    const a2 = await stopScene('stop-done', path.join(REPO, BR_REL), ended);
+    ok(a2.listedNow && a2.served > 0 && !a2.registered && a2.attached === 0, 'A STOP DONE while it was listed: its late read lands and nothing comes back', a2);
+    const r1 = await stopScene('stop-flight-red', M.write(BR_REL, anchored(BR_SRC, LR, '    if (activeSessions.get(sockFile) !== listed) return;', 'the guard without the Stop in flight'), 'stop-flight-red'), inFlight);   // stale-pins: kept — unit 2's guard (the Stop in flight not read), planted back as the RED
+    ok(r1.registered, 'RED (unit 2\'s guard, the Stop in flight not read): the stopped survivor is registered when its read lands', r1);
+    const r2 = await stopScene('stop-done-red', M.write(BR_REL, anchored(BR_SRC, LR, '    if (false) return;', 'no guard'), 'stop-done-red'), ended);
+    ok(r2.registered, 'RED (no guard): a survivor stopped while listed comes back running when its read lands', r2);
+
+    // A READ THAT NEVER LANDS (a dead mount): the start and the other survivors finish whole; it stays listed
+    {
+      const sc = sceneOf('never', [{ fifo: true, buf: 'on a dead mount\n' }, { side: { pid: 811, childPid: 812 }, buf: 'fast one\n' }, { side: { pid: 821, childPid: 822 }, buf: 'fast two\n' }]);
+      await restore(sc);
+      await sleep(400);
+      const sock = sc.ids[0].sock, l = sc.active.get(sock);
+      ok(!!l && !!l._metaUnread && l._metaUnread.why === 'files' && sc.active.has(sc.ids[1].id) && sc.active.has(sc.ids[2].id) && sc.attached.length === 2 && !sc.attached.includes(sc.ids[0].id),
+        'A READ THAT NEVER LANDS: the start finishes whole (the other survivors registered and attached once each, the finish run) and the one on the dead mount stays LISTED, nothing of it removed', { keys: [...sc.active.keys()], attached: sc.attached });
+      sc.active.delete(sock);   // the suite frees its reader (the listing taken out first: nothing registers)
+      await settleFifo(path.join(sc.BUF, sc.ids[0].id + '.json'), '{}');
+    }
+
+    // A READ LANDING BETWEEN THE CAP AND ITS BATCH: out at the cap, in hand at its registration — registered from it, never listed
+    {
+      const sc = sceneOf('between', [{ fifo: true, buf: 'landed after the cap\n' }]);
+      const w = new Worker(FIFO_SERVER, { eval: true, workerData: { file: path.join(sc.BUF, sc.ids[0].id + '.json'), D: 300, text: JSON.stringify({ pid: 831, childPid: 832 }) } });
+      const p0 = process.env.PATH, l0 = console.log, w0 = console.warn;
+      process.env.PATH = sc.bin + ':' + p0;
+      try {
+        const P = await sc.api.probeSockets();   // it returns at the cap, the read still out
+        const out = P.reads && P.reads.get(sc.ids[0].sock), outAtCap = !!out && !out.R;
+        await until(() => out && out.R, 3000);   // it lands before the registration reaches it
+        console.log = console.warn = () => { };
+        sc.api.restoreSessions();
+        console.log = l0; console.warn = w0;
+        const s1 = sc.active.get(sc.ids[0].id);
+        ok(outAtCap && !!s1 && !sc.active.has(sc.ids[0].sock) && sc.attached.filter((x) => x === sc.ids[0].id).length === 1 && s1.buffer === 'landed after the cap\n',
+          'A READ LANDING BETWEEN THE CAP AND ITS BATCH: out at the cap, in hand at its registration — registered from it, never listed, attached once', { outAtCap, keys: [...sc.active.keys()] });
+      } finally { console.log = l0; console.warn = w0; process.env.PATH = p0; w.postMessage('stop'); }
+      await settleFifo(path.join(sc.BUF, sc.ids[0].id + '.json'), JSON.stringify({ pid: 831, childPid: 832 }));
+    }
+
+    // THE LATE ROAD's PIN (r6695 (1)): its record read off the loop and decided by restorePin's own rule — the same pin, written back
+    // into the meta the same, as the registration's road gives it
+    const pinned = async (tag, late) => {
+      const sc = sceneOf(tag, [{ fifo: late, side: late ? undefined : { pid: 861, childPid: 862 }, buf: 'pinned\n', meta: { accountId: 'pool-1' } }]);
+      require(path.join(REPO, 'src/pool-pin-record.js')).write(path.dirname(sc.META), 'pool-1', sc.ids[0].sock, { memberId: 'member-2', at: 1793300000500, by: 'user' });
+      await restore(sc);
+      const listed = !!sc.active.get(sc.ids[0].sock);
+      const w = late ? new Worker(FIFO_SERVER, { eval: true, workerData: { file: path.join(sc.BUF, sc.ids[0].id + '.json'), D: 50, text: JSON.stringify({ pid: 861, childPid: 862 }) } }) : null;
+      await until(() => sc.active.has(sc.ids[0].id), 3000);
+      await sleep(50);
+      if (w) { w.postMessage('stop'); await settleFifo(path.join(sc.BUF, sc.ids[0].id + '.json'), JSON.stringify({ pid: 861, childPid: 862 })); }
+      const s1 = sc.active.get(sc.ids[0].id);
+      let rec = null; try { rec = JSON.parse(fs.readFileSync(path.join(sc.META, sc.ids[0].sock + '.json'), 'utf8')); } catch { }
+      return { listed, pin: s1 ? s1._poolPin : null, metaPin: rec ? rec.poolPin : null };
+    };
+    const onTime = await pinned('pin-ontime', false), lateP = await pinned('pin-late', true);
+    ok(!onTime.listed && lateP.listed && !!lateP.pin && lateP.pin.memberId === 'member-2' && JSON.stringify(lateP.pin) === JSON.stringify(onTime.pin) && JSON.stringify(lateP.metaPin) === JSON.stringify(onTime.metaPin),
+      `THE LATE ROAD's PIN is the registration road's: the record decides (${lateP.pin && lateP.pin.memberId}), written back into the meta the same (${JSON.stringify(lateP.metaPin)})`, { onTime, lateP });
+
+    // r6695 (1): THE LATE REGISTRATION READS NOTHING SYNCHRONOUSLY ON THE RUNNING LOOP — the slow disk placed under its RECORD as well
+    // (a read of it waits 400 ms, a worker answers it), the running loop's longest turn read by the suite's own clock
+    // THE SLOW DISK PLACED IN PROCESS: every synchronous file call under the folders the late REGISTRATION reaches — its record, its
+    // socket, its pin record — waits REC_MS (the clock blocked, as a slow storage blocks it) and is counted, then answers what the disk
+    // holds. The history's catch-up at its ATTACH (restoreCatchUp: one open of the .buf, in the attach's own turn as every survivor's —
+    // S3, the piece unit 3 of (g) takes, r6456) is counted apart and named, never slowed here
+    const REC_MS = 400;   // a turn that makes one such call holds at least this; one that makes none stays under half of it
+    const SYNC_OPS = ['readFileSync', 'statSync', 'lstatSync', 'existsSync', 'openSync', 'readSync', 'readlinkSync', 'readdirSync', 'fstatSync'];
+    const late = async (tag, mod) => {
+      const sc = sceneOf(tag, [{ fifo: true, buf: 'late on a slow disk\n' }], { mod });
+      const fifo = path.join(sc.BUF, sc.ids[0].id + '.json'), root = path.dirname(sc.META), bufDir = sc.BUF + path.sep;
+      await restore(sc);
+      const listed = !!sc.active.get(sc.ids[0].sock);
+      const real = {}, wait = new Int32Array(new SharedArrayBuffer(4));
+      let calls = 0, attachReads = 0;
+      for (const op of SYNC_OPS) { real[op] = fs[op]; fs[op] = function (f, ...a) { if (typeof f === 'string' && f.startsWith(root)) { if (f.startsWith(bufDir)) attachReads++; else { calls++; Atomics.wait(wait, 0, 0, REC_MS); } } return real[op].call(this, f, ...a); }; }
+      let worst = 0, last = performance.now();
+      const clock = setInterval(() => { const t = performance.now(); worst = Math.max(worst, t - last); last = t; }, 10);
+      const ws = new Worker(FIFO_SERVER, { eval: true, workerData: { file: fifo, D: 50, text: JSON.stringify({ pid: 841, childPid: 842 }) } });
+      let reg = null;
+      try { reg = await until(() => sc.active.has(sc.ids[0].id), 4000); await sleep(100); }
+      finally { clearInterval(clock); for (const op of SYNC_OPS) fs[op] = real[op]; ws.postMessage('stop'); }
+      await settleFifo(fifo, JSON.stringify({ pid: 841, childPid: 842 }));
+      return { listed, reg: !!reg, worst: Math.round(worst), calls, attachReads };
+    };
+    const lt = await late('late-loop', path.join(REPO, BR_REL));
+    ok(lt.listed && lt.reg && lt.calls === 0 && lt.worst < REC_MS / 2, `THE LATE REGISTRATION READS NOTHING SYNCHRONOUSLY ON THE RUNNING LOOP (r6695 (1)): on a slow disk under its record, its socket and its pin record (each synchronous call waits ${REC_MS} ms) it is registered when its read lands with ${lt.calls} synchronous calls there, and the running loop's longest turn meanwhile is ${lt.worst} ms`, lt);
+    ok(lt.attachReads === 1, `NAMED, NOT CURED HERE: its ATTACH's catch-up opens the history once (${lt.attachReads}), in the attach's own turn as every survivor's — S3, unit 3 of (g)'s (r6456)`, lt);
+    const lr = await late('late-loop-red', M.write(BR_REL, anchored(BR_SRC, 'it = registerEach([sockFile], queue, inHand);', 'it = registerEach([sockFile], queue);', 'the late road\'s ordinary registration'), 'late-red'));   // stale-pins: kept — unit 2's late road (the ordinary registration after the listen), planted back as the RED
+    ok(lr.reg && lr.calls >= 2 && lr.worst >= REC_MS * 0.85, `RED (unit 2's late road: the ordinary registration again after the listen): ${lr.calls} synchronous calls on the slow disk (its socket's look, its record's read) held the running loop ${lr.worst} ms`, lr);
   } finally { if (cap0 === undefined) delete process.env.VIBESPACE_PROBE_CAP_MS; else process.env.VIBESPACE_PROBE_CAP_MS = cap0; }
 }
 
@@ -179,6 +321,26 @@ console.log('④ the seed: the finish folds the pids in hand, no second read');
   ok(tip.has && tip.child === 102 && tip.reads === 0 && tip.readsAfter === 0, `THE FINISH SEEDS the set from the reads in hand: every survivor's pids there at once (the child stamped ${tip.child}), ${tip.readsAfter} side files read again`, tip);
   const red = await run('seed-red', false);
   ok(!red.has && red.readsAfter >= 3, `RED (no seed — unit 1's finish): the set is empty at the finish and a pass reads ${red.readsAfter} side files again`, red);
+  // r6695 (4): A SEED MADE WHILE A PASS READS is kept by that pass's swap
+  const inflight = async (W) => {
+    let release = null; const gate = new Promise((r) => { release = r; });
+    const active = new Map([['a', { tag: 'a' }]]), set = new Set();
+    const fsp = { readFile: async () => { await gate; return JSON.stringify({ pid: 11, childPid: 12 }); } };
+    const pass = W.create({ activeSessions: active, buffersDir: '/nowhere', set, fsp, readMs: 60000, log: quiet });
+    const p = pass.refresh();   // its snapshot: «a» alone
+    await sleep(20);
+    const x = { tag: 'x' }; active.set('x', x);
+    pass.seed([['x', x, { pid: 21, childPid: 22 }]]);   // the late registration's seed, while the pass reads
+    const seededNow = set.has(21) && set.has(22);
+    release(); await within(p, 2000);
+    return { seededNow, kept: set.has(21) && set.has(22), a: set.has(11) && set.has(12) };
+  };
+  const t4 = await inflight(WP);
+  ok(t4.seededNow && t4.kept && t4.a, 'A SEED MADE WHILE A PASS READS is kept by that pass\'s swap: the seeded session\'s pids stay beside the pass\'s own', t4);
+  const srcW = fs.readFileSync(path.join(REPO, 'src/server/webui-pids.js'), 'utf8');
+  const swapAlone = require(M.write('src/server/webui-pids.js', anchored(srcW, '    for (const [id, pids] of held) if (!inSnap.has(id) && activeSessions.has(id)) folded.held.set(id, pids);\n', '', 'the swap over its snapshot alone'), 'seed-swap'));
+  const r4 = await inflight(swapAlone);
+  ok(r4.seededNow && !r4.kept, 'RED (unit 2\'s swap, its snapshot alone): the seeded session\'s pids leave the set when the pass lands', r4);
 }
 
 console.log('⑤ one call, its own pass');
@@ -210,14 +372,30 @@ console.log('⑤ one call, its own pass');
   ok(red === null, `RED (a reader that waits for every pass queued): still waiting at the bound while the later pass reads (${red})`);
 }
 
-console.log('⑥ the words, by reason, in en / zh / ja');
+console.log('⑥ the words, by reason, in en / zh / ja; the icon; what a late survivor gets');
 {
   const rd = (f) => fs.readFileSync(path.join(REPO, f), 'utf8');
-  const EN = ['its files are still being read', 'This conversation keeps running. VibeSpace is still reading its files from the data folder, so it is not opened here yet; it opens by itself once its files are read. Stop ends it.',
-    '“{name}” was stopped here while its files were still being read — if it ran on another machine, its side there may still be running.', '“{name}”: its files are still being read — this change is refused until it opens. Stop ends the conversation.'];
-  const zh = rd('src/lib/i18n-zh.js'), ja = rd('src/lib/i18n-ja.js'), card = rd('src/lib/session-card.js'), wsh = rd('src/ws-handler.js');
-  ok(EN.every((k) => zh.includes(JSON.stringify(k).slice(0, -1) + '":') && ja.includes(JSON.stringify(k).slice(0, -1) + '":')), 'the four words of a listed survivor each have a zh row and a ja row');
+  const TIP = 'This conversation keeps running. VibeSpace is still reading its files from the data folder, so it is not opened here yet; it opens by itself once its files are read. Stop ends it.';
+  // r6695 (3): the notices name the CONVERSATION with its socket beside; «another machine» only of one that ran there
+  const EN = ['its files are still being read', TIP,
+    '“{name}” ({sock}) was stopped here while its files were still being read.',
+    '“{name}” ({sock}) was stopped here while its files were still being read — it ran on another machine, and its side there may still be running.',
+    '“{name}” ({sock}): its files are still being read — this change is refused until it opens. Stop ends the conversation.'];
+  const zh = rd('src/lib/i18n-zh.js'), ja = rd('src/lib/i18n-ja.js'), card = rd('src/lib/session-card.js'), wsh = rd('src/ws-handler.js'), life = rd('src/lib/session-lifecycle.js'), br = rd(BR_REL);
+  ok(EN.every((k) => zh.includes(JSON.stringify(k).slice(0, -1) + '":') && ja.includes(JSON.stringify(k).slice(0, -1) + '":')), 'the five words of a listed survivor each have a zh row and a ja row');
   ok(card.includes("s.remoteState === 'files-reading'") && card.includes(`tr('${EN[0]}')`) && card.includes(`tr('${EN[1]}')`), 'the card shows its chip and its tip for the reason «files»');
-  ok(/files = s\._metaUnread\.why === 'files', ACT = files \? FILES_PENDING_ACT : META_UNREAD_ACT/.test(wsh) && /k = s\._metaUnread\.why === 'files' \? FILES_PENDING_STOP : META_UNREAD_STOP/.test(wsh), 'a refused act and a Stop say the words of its reason (an unread record keeps its own)');
+  const chip = card.slice(card.indexOf("s.remoteState === 'files-reading'"), card.indexOf("s.remoteState === 'record-unread'"));
+  ok(chip.includes('${UI_ICONS.refresh') && !/[←-⯿]/.test(chip.replace(/\/\/[^\n]*/g, '')), 'its chip\'s icon is one of the page\'s own drawn icons (UI_ICONS.refresh), never a glyph (r6695 (7))');
+  ok(/files = s\._metaUnread\.why === 'files', w = files \? filesWords\(FILES_PENDING_ACT, s\._metaUnread\)/.test(wsh) && /files \? filesWords\(s\._metaUnread\.remote \? FILES_PENDING_STOP_REMOTE : FILES_PENDING_STOP, s\._metaUnread\)/.test(wsh)
+    && wsh.includes("params: { name: mu.name || mu.sock, sock: mu.sock }"), 'a refused act and a Stop say the words of its reason, naming the conversation with its socket beside; «another machine» only for a survivor of one (an unread record keeps its own words)');
+  ok(wsh.includes("code: 'session-meta-unread', why: session._metaUnread.why || null,") && /msg\.why === 'files'[^\n]*\n\s+\? t\('This conversation keeps running\. VibeSpace is still reading its files/.test(life),
+    'OPENING a listed row says the words of its reason: one whose files are still being read opens by itself once they are read — never «after the next start» (r6695 (3), the lane\'s find 1)');
+  ok(wsh.includes('if (session._metaUnread && session._metaUnread.id) removeWrapperFiles(BUFFERS_DIR, session._metaUnread.id);'), 'a Stop of a listed survivor removes ITS OWN wrapper files, named by the id its record names (its listing carries only its socket\'s name) (r6695 (6))');
+  // r6695 (5) and (8): wiring of what the late road takes — its own seed (the finish's are never taken by it: the late turn is queued
+  // behind every registration batch, each queued FIRST, so it runs after the finish; its own seed holds by construction either way)
+  // and the finish's one-time arms when it lands after the finish
+  ok(br.includes('if (typeof seedWebuiPids === \'function\' && own.length) seedWebuiPids(own); else refreshWebuiPids();') && br.includes('(inHand ? inHand.seeds : seeds).push([id, session, seedOf]);')
+    && br.includes('if (finished) lateArms(late._webuiId, sockFile);') && /function lateArms\(id, sockFile\) \{\n\s+if \(pendingProbes\.has\(sockFile\)\) armReprobe\(\);[^\n]*\n\s+setTimeout\(\(\) => rearmSubagentWatchers\(true, id\), 5000\);\n\s+setTimeout\(\(\) => rearmSubagentWatchers\(false, id\), 20000\);\n\s+setTimeout\(\(\) => recaptureIds\(5, id\), 4000\);/.test(br),
+    'a late survivor seeds its OWN pids (the seeds in hand are never thrown away) and, landing after the finish, takes the re-probe arm, its sub-conversation watchers and the other harness\'s id recapture (r6695 (5) (8))');
 }
 report();

@@ -417,7 +417,7 @@ export function renderSessionCard(s, { state, app, settings, expandedCardId, onE
     } else if (s.remoteState === 'files-reading') {
       // lane hub-loop-stalls unit 2 of (g) (主开发 r6456): a survivor LISTED while its files are still read (a slow disk past the start's
       // cap) — the record-unread road's listing (never opened, Stop ends it), registered in full by itself once its read lands
-      rchip.innerHTML = `<span class="chip-icon">⟳</span><span class="chip-text">${escHtml(tr('its files are still being read'))}</span>`;
+      rchip.innerHTML = `<span class="chip-icon">${UI_ICONS.refresh || ''}</span><span class="chip-text">${escHtml(tr('its files are still being read'))}</span>`;   // r6695 (7): one of the page's own drawn icons
       rchip.dataset.tip = tr('This conversation keeps running. VibeSpace is still reading its files from the data folder, so it is not opened here yet; it opens by itself once its files are read. Stop ends it.');
     } else if (s.remoteState === 'record-unread') {
       // r3245 (1): a live conversation whose record could not be read at the hub's start — LISTED by its socket's name, never opened

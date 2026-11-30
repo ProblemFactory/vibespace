@@ -223,7 +223,11 @@ console.log('① PURE: the record says both, the record decides, the bound, the 
   const timed = /'pool-pin\.write': row\('write'/.test(ts) && /'pool-pin\.read': row\('read'/.test(ts) && (pr.match(/timedSync\('pool-pin\.(write|read)'/g) || []).length >= 4 && !/\bfs\.unlinkSync\(file\)/.test(pr);
   console.log('    the wiring: ' + J({ sites: w, onePinExpression: one, helper, writer, timed }));
   ok(!!(J(w) === J([true, true, false]) && one && helper && writer && timed), 'WIRING: the two LOCAL restore sites restore through the record right before the ONE pin expression (each pool listed once, the write-back through the meta writer, an unreadable record said); the pin\'s door writes the record first — a clear\'s mark too, never a removal — and the meta\'s copy is paced; the record\'s calls on the timed wrapper', { w, one, helper, writer, timed });
-  const cut = wiring(anchored(br, '    PinRecord.restorePin(path.dirname(META_DIR), meta, sockFile, pinAtBoot(sockFile));   // B-526c unit 2 (r1070): the record decides, written back into the meta\n    const session = sessionFromMeta(meta, {', '    const session = sessionFromMeta(meta, {', 'a local site without the record', { count: 2 }));
+  // lane hub-loop-stalls unit 2 of (g), follow (主开发 r6695 (1)): the registration's site also takes the LATE road (a survivor whose files
+  // were read past the start's cap: its pin record read off the loop, decided by the same rule) — each local site cut by its own line
+  const SESS = '    const session = sessionFromMeta(meta, {';
+  const cut = wiring(anchored(anchored(br, '    if (inHand) pinFromHand(meta, sockFile, inHand); else PinRecord.restorePin(path.dirname(META_DIR), meta, sockFile, pinAtBoot(sockFile));   // B-526c unit 2 (r1070): the record decides, written back into the meta (the late road: read off the loop, r6695 (1))\n' + SESS, SESS, 'the registration without the record'),
+    '    PinRecord.restorePin(path.dirname(META_DIR), meta, sockFile, pinAtBoot(sockFile));   // B-526c unit 2 (r1070): the record decides, written back into the meta\n' + SESS, SESS, 'the re-open without the record'));
   ok(!!(J(cut) === J([false, false, false])), 'RED «a restore site without the record»: the wiring leg reads it by name', cut);
 }
 

@@ -159,6 +159,28 @@ function create({ rootDir, PORT, BUFFERS_DIR, META_DIR, SOCKETS_DIR, DTACH_CMD,
   // written back into the meta (paced: the record stays); a record that cannot be read said by name
   const pinListings = new Map();
   const pinAtBoot = (sockFile) => ({ listing: pinListings, write: PinRecord.writeBack({ readSessionMeta, writeSessionMeta }, sockFile), say: (line) => console.warn(line) });
+  // unit 2 of (g), follow (主开发 r6695 (1)): THE LATE REGISTRATION's PIN, READ OFF THE LOOP — the record's text (a link) and, for a
+  // meta whose pin is a bare clear, the two files' times — decided by restorePin's own pure rule (PinRecord.decide / copyOf) and
+  // written back by the store writer over the record in hand: the survivor known to stand on a slow disk is read on no running turn
+  const pinInHand = async (meta, sockFile) => {
+    if (!meta || !meta.accountId) return null;
+    const rp = PinRecord.recordPath(path.dirname(META_DIR), meta.accountId, sockFile);
+    let rec = null, error = null, metaAfter = false;
+    try { rec = PinRecord.pinOf(await fs.promises.readlink(rp)); if (!rec) error = 'unreadable text'; } catch (e) { if (!(e && e.code === 'ENOENT')) error = (e && e.code) || 'EIO'; }
+    if (rec && meta.poolPin === null) { try { const [m, r] = await Promise.all([fs.promises.stat(path.join(META_DIR, sockFile + '.json')), fs.promises.lstat(rp)]); metaAfter = m.mtimeMs > r.mtimeMs; } catch { /* no time: the record decides */ } }
+    return { rec, error, metaAfter };
+  };
+  const pinFromHand = (meta, sockFile, inHand) => {
+    const pin = inHand.pre && inHand.pre.pin;
+    if (!pin) return;
+    if (pin.error) console.warn(`[pool] the pin record of ${sockFile} could not be read (${pin.error}) — the session meta's pin is used`);
+    if (!pin.rec) return;
+    const mp = meta.poolPin === undefined ? undefined : meta.poolPin;
+    if (PinRecord.decide(pin.rec, mp, { metaAfter: pin.metaAfter }) === 'meta') return;
+    const copy = PinRecord.copyOf(pin.rec), same = JSON.stringify(mp) === JSON.stringify(copy);
+    meta.poolPin = copy;
+    if (!same) { inHand.patch.poolPin = copy; try { writeSessionMeta(sockFile, { ...inHand.meta, ...inHand.patch }); } catch (e) { console.warn(`[pool] the pin of ${sockFile} could not be written back into its meta (${(e && e.code) || (e && e.message) || e})`); } }
+  };
   // THE CLASSIFIER REROUTE SURVIVES A RESTART (2026-09-13 r3 §7). The stamp
   // says "the CLI is answering with a model we did not ask for"; it is
   // announced ONCE and `scope:"session"`, so it can never be re-learned from
@@ -1259,10 +1281,10 @@ function restoreSessions() {
   // cut (750 K → 500 K) can leave the buffer without the ring's last init. Nothing fed after the attach reaches this map
   const billingRead = new Map();   // session → the LAST `apiKeySource` of the ring this restore read for it
   const seeds = [];   // unit 2 of (g): [id, session, its side file's record] of each survivor registered from a read in hand
-  function* registerEach(list = sockets, queue = attachQueue) {   // B-cd4b unit 3: ONE survivor a step — the batches below take REGISTER_BATCH of them a turn (unit 2 of (g): a late survivor its own list and queue)
+  function* registerEach(list = sockets, queue = attachQueue, inHand = null) {   // B-cd4b unit 3: ONE survivor a step — the batches below take REGISTER_BATCH of them a turn (unit 2 of (g): a late survivor its own list and queue, and `inHand`: what its road read off the loop — r6695 (1))
   for (const sockFile of list) {
     const socketPath = path.join(SOCKETS_DIR, sockFile);
-    try { fs.statSync(socketPath); } catch { continue; }
+    if (!inHand) { try { fs.statSync(socketPath); } catch { continue; } }   // the late road looked at its socket off the loop (lateInHand)
 
     // Verify socket is live — the probes' answer (fuser, else pgrep: asked before listen, as children). NO ANSWER
     // (B-92a4) is not "dead": the socket is adopted ALIVE, probe-pending, and the re-probe after listen settles it.
@@ -1272,7 +1294,7 @@ function restoreSessions() {
 
     if (!socketAlive) { retireDeadSocket(sockFile, socketPath); yield; continue; }   // unit 3's follow (r1050): a retire is real work (a sync meta write, a rename) — counted in its batch
 
-    const meta = readSessionMeta(sockFile);
+    const meta = inHand ? inHand.meta : readSessionMeta(sockFile);   // r6695 (1): the late road's record is the one read at its registration (no writer reaches it while it is listed)
     // r3137 (2): a live socket whose record is UNREAD is NOT re-adopted under a new id (its pool link, its attach config and its
     // browser would be swept as another's): nothing of it is removed, and it is adopted at the next start once it reads.
     // r3245 (1): a person sees and stops what runs — it is LISTED under its SOCKET's name (never a minted id) with the words that its
@@ -1286,7 +1308,8 @@ function restoreSessions() {
       console.log(`  ⏸ ${sockFile}: its record could not be read — LISTED under its socket's name (Stop ends it; never attached, no new id, nothing of it removed; adopted at the next start once it reads)`); yield; continue;
     }
     const id = meta.webuiSessionId || ('sess-' + (++sessionCounterRef.value) + '-' + Date.now());
-    persistNoStart(sockFile, meta, { readSessionMeta, writeSessionMeta }); // r5: before any writer persists the boot instant as its createdAt
+    if (inHand) { if (persistNoStart(sockFile, meta, { readSessionMeta: () => ({ ...inHand.meta, ...inHand.patch }), writeSessionMeta })) inHand.patch.heldPoolOrigin = 'no-start'; }   // the late road: over the record in hand (r6695 (1))
+    else persistNoStart(sockFile, meta, { readSessionMeta, writeSessionMeta }); // r5: before any writer persists the boot instant as its createdAt
 
     // stale duplicate of a conversation another socket owns — do NOT adopt (two
     // cards); retire the husk so it can't double-write the JSONL (retireDuplicate).
@@ -1306,7 +1329,7 @@ function restoreSessions() {
     const seedOf = asked ? R.wrapperObs : undefined;   // unit 2 of (g): the read in hand also names the pids (the finish seeds them, no second read)
     const { sessionMode, wrapperStreaming, wrapperGoal, wrapperGoalStatus, wrapperGoalElapsed, wrapperGoalTokens, bareRemote, restoredRemote, wrapperAgentTasks, wrapperTodos, savedBuffer } = R;
 
-    PinRecord.restorePin(path.dirname(META_DIR), meta, sockFile, pinAtBoot(sockFile));   // B-526c unit 2 (r1070): the record decides, written back into the meta
+    if (inHand) pinFromHand(meta, sockFile, inHand); else PinRecord.restorePin(path.dirname(META_DIR), meta, sockFile, pinAtBoot(sockFile));   // B-526c unit 2 (r1070): the record decides, written back into the meta (the late road: read off the loop, r6695 (1))
     const session = sessionFromMeta(meta, { // transport-only + per-path facts (win over the shared ones)
       mode: sessionMode,
       pty: null,
@@ -1381,7 +1404,7 @@ function restoreSessions() {
     session._artifacts = (meta.artifacts && typeof meta.artifacts === 'object') ? meta.artifacts : null; // lane artifacts-model: the deliverable rows (the user's saves live only here) survive the restart
     session._helperAskedAt = (meta.helperAskedAt && typeof meta.helperAskedAt === 'object') ? meta.helperAskedAt : null; // verify r3: each waiting helper ask's first-seen instant — the 60 s inbox clock survives the restart
     queue.push([id, socketPath, session]);   // B-cd4b: its pty attach in the bounded batches below (it is in the live set now)
-    if (seedOf !== undefined) seeds.push([id, session, seedOf]);
+    if (seedOf !== undefined) (inHand ? inHand.seeds : seeds).push([id, session, seedOf]);   // r6695 (8): a late survivor's seed is its own (the finish's are never taken by it)
     if (open.size) pendingProbes.set(sockFile, { id, session, socketPath, q: open });
 
     console.log(`  ✓ Reconnected: ${session.name} (${session.cwd})`);
@@ -1395,31 +1418,97 @@ function restoreSessions() {
   let backfilled = false;
   function filesPending(sockFile, socketPath, meta, asked) {
     const listed = sessionFromMeta({ name: meta.name || sockFile, cwd: meta.cwd }, { mode: 'terminal', pty: null, name: meta.name || sockFile, buffer: '', _remoteState: { state: 'files-reading', at: Date.now() } });
-    listed._metaUnread = { sock: sockFile, socketPath, why: 'files' }; listed._webuiId = sockFile;
+    listed._metaUnread = { sock: sockFile, socketPath, why: 'files', id: meta.webuiSessionId || null, name: meta.name || null, remote: !!meta.host }; listed._webuiId = sockFile;   // r6695 (3) (6): its record WAS read — its name, where it ran and the id its own wrapper files carry
     activeSessions.set(sockFile, listed);
     broadcastActiveSessions();   // the list's ONE notify point (test-architecture §104a): the listing enters the list
     console.log(`  ⏳ ${sockFile}: its wrapper's files are still being read (past the probes' ${P.capMs || PROBE_CAP_MS} ms) — LISTED under its socket's name (never attached, nothing of it removed); registered when its own read lands`);
-    asked.landed.then(() => loopTurn(() => step('restore-late', () => lateRegister(sockFile, listed))));
+    asked.landed.then(() => lateInHand(socketPath, meta, sockFile)).then((pre) => loopTurn(() => step('restore-late', () => lateRegister(sockFile, listed, meta, pre))));
   }
-  function lateRegister(sockFile, listed) {
-    if (activeSessions.get(sockFile) !== listed) return;   // stopped (or replaced) while its files were read: nothing to register
+  // r6695 (1): what the late registration needs besides the read that landed, read OFF the loop: the socket's look and the pin record
+  async function lateInHand(socketPath, meta, sockFile) {
+    let sockOk = true; try { await fs.promises.stat(socketPath); } catch { sockOk = false; }
+    let pin = null; try { pin = await pinInHand(meta, sockFile); } catch { pin = null; }
+    return { sockOk, pin };
+  }
+  function lateRegister(sockFile, listed, meta, pre) {
+    if (activeSessions.get(sockFile) !== listed || listed._exitAsked) return;   // stopped (or replaced) while its files were read — a Stop in flight too (its end awaits the process reader before the listing leaves): nothing to register
     try { exitProxyRef.onSessionEnd?.(listed, sockFile); } catch { }   // the LISTING's id leaves the live map (the exit path's rule: THE ONE re-judge told first); the survivor comes back under its own id
     activeSessions.delete(sockFile);
-    const queue = [], it = registerEach([sockFile], queue);
+    if (!pre || !pre.sockOk) {   // its socket went while its files were read: the conversation ended while listed — nothing to register (the release skips a gone socket at its registration)
+      console.log(`  ✗ ${sockFile}: its socket is gone now that its files were read — it ended while it was listed; nothing registered`);
+      broadcastActiveSessions();
+      return;
+    }
+    // r6695 (1): THE LATE REGISTRATION READS NOTHING SYNCHRONOUSLY ON THE RUNNING LOOP — the socket's look and the pin record came off
+    // the loop (lateInHand), the record is the one in hand, and its writes go by the store writer over it
+    const queue = [], own = [], inHand = { meta, pre, patch: {}, seeds: own }, it = registerEach([sockFile], queue, inHand);
     while (!it.next().done) { }
     const late = queue.length ? queue[0][2] : null;
     if (queue.length) drainSurvivorAttaches(queue, { tRestore: performance.now(), tBuilt: performance.now(), regTurns: null });
     if (late) {
-      // the start's billing backfill already ran: this survivor's source from its own read is written here (r1487's road, one session)
+      // the start's billing backfill already ran: this survivor's source from its own read is written here (r1487's road, one session),
+      // over the record in hand (r6695 (1): no read of it on the loop)
       const src = billingRead.get(late);
-      if (backfilled && src && !late._apiKeySource) { late._apiKeySource = src; if (late.sockName) { try { writeSessionMeta(late.sockName, { ...(readSessionMeta(late.sockName) || {}), apiKeySource: src }); } catch { } } }
+      if (backfilled && src && !late._apiKeySource) { late._apiKeySource = src; if (late.sockName) { try { writeSessionMeta(late.sockName, { ...inHand.meta, ...inHand.patch, apiKeySource: src }); } catch { } } }
       if (backfilled) billingRead.delete(late);
       armRestoredCapture(late._webuiId, late);   // arming twice is a no-op
-      if (typeof seedWebuiPids === 'function' && seeds.length) seedWebuiPids(seeds.splice(0)); else refreshWebuiPids();   // its pids from its own read in hand
+      // r6695 (8): ITS OWN pids from its own read in hand — the seeds the finish has not taken yet stay for the finish
+      if (typeof seedWebuiPids === 'function' && own.length) seedWebuiPids(own); else refreshWebuiPids();
+      if (finished) lateArms(late._webuiId, sockFile);
     }
     broadcastActiveSessions();
   }
+  // r6695 (5): A LATE SURVIVOR GETS WHAT EVERY SURVIVOR GETS from the finish's one-time arms — the re-probe ladder when its own probe
+  // stayed open, its sub-conversation watchers, the other harness's id recapture (a survivor registered before the finish takes them there)
+  let finished = false;
+  function lateArms(id, sockFile) {
+    if (pendingProbes.has(sockFile)) armReprobe();   // idempotent: a ladder already armed or running takes it at its next pass
+    setTimeout(() => rearmSubagentWatchers(true, id), 5000);
+    setTimeout(() => rearmSubagentWatchers(false, id), 20000);
+    setTimeout(() => recaptureIds(5, id), 4000);
+  }
+  const rearmSubagentWatchers = (retry, only = null) => {   // r6695 (5): `only` — a late survivor's own
+    for (const [sid, s] of activeSessions) {
+      if (only && sid !== only) continue;
+      const tasks = s._restoreAgentTasks;
+      if (!tasks || !tasks.length) continue;
+      if (typeof s._startSubagentWatcher !== 'function') { if (!retry) s._restoreAgentTasks = null; continue; }
+      s._restoreAgentTasks = null;
+      // THE HELPER WATCH (incident hotfix H3): a restore's re-arm starts at each transcript's END — its earlier records are counted (off
+      // the loop) and told as one count, never read into the heap and told again to every page of the parent
+      for (const t of tasks) { try { s._startSubagentWatcher(t.tuid, t.agentId, 0, undefined, { fromEnd: true }); } catch {} }
+    }
+  };
+  const recaptureIds = (attempts, only = null) => {   // r6695 (5): `only` — a late survivor's own
+    let changed = false, missing = false;
+    for (const [id, s] of activeSessions) {
+      if (only && id !== only) continue;
+      if (s.host) continue;
+      if (s.backend === 'codex' && !s.backendSessionId) {
+        try {
+          const matched = pickCodexThreadCandidate({ activeSessions, webuiSessionId: id, cwd: s.cwd, createdAt: s.createdAt, baselineThreadIds: null, pathLib: path });
+          // no create-time baseline here — refuse clearly-stale threads (the
+          // same startedAt window the claude lock guard uses)
+          if (matched && (Number(matched.startedAt) || 0) > (s.createdAt || 0) - 5000) {
+            s.backendSessionId = matched.backendSessionId || matched.sessionId || null;
+            s.claudeSessionId = null;
+            require('./sent-record.js').adoptFor(s);   // B-9a2e part 2: an id report — a send made before the thread was matched follows it
+            if (matched.name) s.name = matched.name;
+            if (matched.cwd) s.cwd = matched.cwd;
+            if (s.backendSessionId && s.sockName) {
+              try { writeSessionMeta(s.sockName, { ...(readSessionMeta(s.sockName) || {}), name: s.name, cwd: s.cwd, backendSessionId: s.backendSessionId, claudeSessionId: null }, { durable: true }); } catch {}
+              changed = true;
+            }
+          }
+        } catch {}
+        if (!s.backendSessionId) missing = true;
+      }
+    }
+    if (changed) broadcastActiveSessions();
+    if (missing && attempts > 1) setTimeout(() => recaptureIds(attempts - 1, only), 2000);
+  };
   const finish = () => {   // B-cd4b unit 3: after the LAST registration batch (every survivor in the live set): the attaches, the said lines, the timers
+  finished = true;   // r6695 (5): a survivor registered after this takes the arms below on its own (lateArms)
   drainSurvivorAttaches(attachQueue, { tRestore, tBuilt: performance.now(), regTurns });
   sayDead();
   if (pendingProbes.size) {
@@ -1480,17 +1569,6 @@ function restoreSessions() {
   // the task_started stream parse. The handle lands on the session when
   // setupSessionPty runs — async for agentd-restored sessions, hence the
   // delayed pass + one late retry.
-  const rearmSubagentWatchers = (retry) => {
-    for (const [, s] of activeSessions) {
-      const tasks = s._restoreAgentTasks;
-      if (!tasks || !tasks.length) continue;
-      if (typeof s._startSubagentWatcher !== 'function') { if (!retry) s._restoreAgentTasks = null; continue; }
-      s._restoreAgentTasks = null;
-      // THE HELPER WATCH (incident hotfix H3): a restore's re-arm starts at each transcript's END — its earlier records are counted (off
-      // the loop) and told as one count, never read into the heap and told again to every page of the parent
-      for (const t of tasks) { try { s._startSubagentWatcher(t.tuid, t.agentId, 0, undefined, { fromEnd: true }); } catch {} }
-    }
-  };
   setTimeout(() => rearmSubagentWatchers(true), 5000);
   setTimeout(() => rearmSubagentWatchers(false), 20000);
 
@@ -1508,33 +1586,6 @@ function restoreSessions() {
   setTimeout(() => { for (const [id, s] of activeSessions) armRestoredCapture(id, s); }, 2000);
   // CODEX: no lock file to witness — the thread candidate pick keeps its own
   // bounded re-arm.
-  const recaptureIds = (attempts) => {
-    let changed = false, missing = false;
-    for (const [id, s] of activeSessions) {
-      if (s.host) continue;
-      if (s.backend === 'codex' && !s.backendSessionId) {
-        try {
-          const matched = pickCodexThreadCandidate({ activeSessions, webuiSessionId: id, cwd: s.cwd, createdAt: s.createdAt, baselineThreadIds: null, pathLib: path });
-          // no create-time baseline here — refuse clearly-stale threads (the
-          // same startedAt window the claude lock guard uses)
-          if (matched && (Number(matched.startedAt) || 0) > (s.createdAt || 0) - 5000) {
-            s.backendSessionId = matched.backendSessionId || matched.sessionId || null;
-            s.claudeSessionId = null;
-            require('./sent-record.js').adoptFor(s);   // B-9a2e part 2: an id report — a send made before the thread was matched follows it
-            if (matched.name) s.name = matched.name;
-            if (matched.cwd) s.cwd = matched.cwd;
-            if (s.backendSessionId && s.sockName) {
-              try { writeSessionMeta(s.sockName, { ...(readSessionMeta(s.sockName) || {}), name: s.name, cwd: s.cwd, backendSessionId: s.backendSessionId, claudeSessionId: null }, { durable: true }); } catch {}
-              changed = true;
-            }
-          }
-        } catch {}
-        if (!s.backendSessionId) missing = true;
-      }
-    }
-    if (changed) broadcastActiveSessions();
-    if (missing && attempts > 1) setTimeout(() => recaptureIds(attempts - 1), 2000);
-  };
   setTimeout(() => recaptureIds(5), 4000);
 
   // Warn about surviving sessions whose CLI is still running in child-session

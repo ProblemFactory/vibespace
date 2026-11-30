@@ -80,9 +80,13 @@ function create({ activeSessions, buffersDir, set, readChildPids = () => [], ide
     const reads = new Map();
     await Promise.all(live.map(async ([id]) => { reads.set(id, await readOne(id)); }));
     const folded = foldPass(live, reads, held, childrenOf);   // never named «out»: that is the reads still out
+    // unit 2 of (g), follow (主开发 r6695 (4)): A SEED MADE WHILE THIS PASS READ is not dropped by its swap — a session live now that was
+    // not in this pass's snapshot keeps what the seed folded (the late registration's, the finish's); the next pass reads it as any other
+    const inSnap = new Set(live.map(([id]) => id));
+    for (const [id, pids] of held) if (!inSnap.has(id) && activeSessions.has(id)) folded.held.set(id, pids);
     held = folded.held;
     set.clear();
-    for (const p of folded.pids) set.add(p);   // THE SWAP: one turn, the same Set object
+    for (const pids of held.values()) for (const p of pids) set.add(p);   // THE SWAP: one turn, the same Set object
     stamp(live, folded.facts);
     for (const [id, r] of reads) {
       if (r && r.late && !lateSaid.has(id)) { lateSaid.add(id); try { log.warn(`[webui-pids] ${id}: its side file was not read within ${readMs} ms — the set keeps what its last read named`); } catch { } }

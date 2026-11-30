@@ -1066,7 +1066,9 @@ export function installSessionLifecycle(App, ctx = {}) {
           // placeholder without this leaves the same anonymous blank shell the
           // rescue exists to prevent — state the failure in the window.
           this._windowPending(winInfo, msg.code === 'session-meta-unread'   // r3749: a listed conversation whose record could not be read — its own words, no «resume» advice
-            ? t('This conversation keeps running, but its record could not be read when VibeSpace started, so it is not opened here. It opens after the next start once its record reads. Stop ends it.')
+            ? (msg.why === 'files'   // lane hub-loop-stalls unit 2 of (g), follow (主开发 r6695 (3)): one whose files are still being read opens BY ITSELF once they are read — no next start
+              ? t('This conversation keeps running. VibeSpace is still reading its files from the data folder, so it is not opened here yet; it opens by itself once its files are read. Stop ends it.')
+              : t('This conversation keeps running, but its record could not be read when VibeSpace started, so it is not opened here. It opens after the next start once its record reads. Stop ends it.'))
             : (msg.message || t('Session not found.')) + '\n\n' + t('Resume it from the sidebar.'));
         }
         return true;

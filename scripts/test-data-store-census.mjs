@@ -511,7 +511,7 @@ const DELETION_CALLS = Object.freeze({
   'src/store-read-hold.js': 9, /* lane lg-store-writes, the first landing r3691: +3 — landFirst's removals of its temp (a link that failed, a second name, the set-aside) */ 'src/store-writer-worker.js': 6, 'src/store-writer.js': 2, 'src/task-groups.js': 2,
   'src/transcript-service.js': 3, 'src/usage-cache-write.js': 1, 'src/usage-hold-road.js': 1, 'src/usage-ledger-dedup.js': 4,
   'src/user-todos.js': 1, 'src/vnc.js': 1, 'src/webdav.js': 7, 'src/ws-create.js': 2,
-  'src/ws-handler.js': 4,
+  'src/ws-handler.js': 5,   /* lane hub-loop-stalls unit 2 of (g), follow (主开发 r6695 (6)): + a Stop of a survivor listed while its files were read removes its OWN wrapper files (the id its record names) — THE ONE LIST (wrapper-files.js), as the kill's own call */
 });
 
 // ── the tree ───────────────────────────────────────────────────────────────────────────────────────────────────────
