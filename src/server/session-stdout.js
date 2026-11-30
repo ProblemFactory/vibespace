@@ -16,6 +16,7 @@ const { capsOf } = require('../backend-caps.js'); // streamProtocol picks the pa
 const { createStdoutRegistry } = require('./stdout/index.js'); // protocol → consumer (S5)
 const { exitFacts, tombExpired, awaitsWrapper, WRAPPER_SETTLE_MS, WRAPPER_SETTLE_STEP_MS } = require('../exit-facts.js'); // PURE: the exit record's facts (B-3052)
 const fs = require('fs');
+const WF = require('./wrapper-files.js');   // (f): the wrapper's caps held per process — dropped and primed at each pty's birth
 const { noteTurnFlight } = require('../turn-state.js'); // PURE: the turn's send instant (lane cache-warmth-tiles r3)
 const { timedSync } = require('../timed-sync.js'); // PURE: the store-write clock (design 011 lane 1, store-timing)
 const SJ = require('../said-journal.js'); // B-cd4b: the fence's words and its gap (PURE fenceGap) — the restore's last gap
@@ -147,6 +148,10 @@ function setupSessionPty(session, id, ptyProcess, { cleanupOnExit = true, catchU
     if (gate) { gate.cbs.push(cb); return { dispose() { const i = gate.cbs.indexOf(cb); if (i >= 0) gate.cbs.splice(i, 1); } }; }
     return realOn.call(ptyProcess, cb);
   } });
+  // (f) (lane hub-loop-stalls, 主开发 r6367): A PTY's BIRTH IS A NEW — OR RE-ATTACHED — WRAPPER PROCESS (a spawn, a restore, a re-attach,
+  // a resume's new session, a restart under the same id): its caps' held copy is DROPPED here, in this turn, and PRIMED off the loop
+  // (src/server/wrapper-files.js primeWrapperCaps); until it lands an ask reads the side file once, as the release did
+  if (session.mode === 'chat') { try { WF.primeWrapperCaps(BUFFERS_DIR, id, session.socketPath, { remote: !!session.host }); } catch (e) { console.warn(`[caps] ${id}: the wrapper's caps were not primed: ${e.message}`); } }
   if (session.mode === 'chat') {
     // Dispatch by DECLARED protocol (P4 → S5): the harness descriptor's caps
     // row NAMES the stream protocol (capsOf() IS that row — harness-contract

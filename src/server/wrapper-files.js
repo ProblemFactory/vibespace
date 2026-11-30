@@ -156,10 +156,9 @@ const QUEUE_OP_MAX_BYTES = 64 * 1024;
  *  turn) and says `notificationSteer: false`, so its verb list can never make
  *  a mid-turn notification look free. A sidecar without the field (every codex
  *  build) keeps the derived rule above. */
-function wrapperCaps(BUFFERS_DIR, id, sockPath, opts) {
-  const { sidecar } = resolveWrapperFiles(BUFFERS_DIR, id, sockPath, opts);
-  let m;
-  try { m = JSON.parse(fs.readFileSync(sidecar, 'utf-8')); } catch { return { frameFile: false, peerMessage: false, inputQueue: false, queueVerbs: [], notificationSteer: false, queueResync: false, responseStyle: false, permissionRules: false, caps: null, reason: 'no-sidecar', startedAt: null, pid: null }; }
+/** THE CAPS a wrapper's side file states (its meta object, or null: no side file) — the one parse both roads below answer by */
+function capsOfMeta(m) {
+  if (!m) return { frameFile: false, peerMessage: false, inputQueue: false, queueVerbs: [], notificationSteer: false, queueResync: false, responseStyle: false, permissionRules: false, caps: null, reason: 'no-sidecar', startedAt: null, pid: null };
   const caps = (m && m.caps && typeof m.caps === 'object') ? m.caps : null;
   const inputQueue = !!(caps && caps.inputQueue);
   const queueVerbs = Array.isArray(caps && caps.queueVerbs)
@@ -168,6 +167,59 @@ function wrapperCaps(BUFFERS_DIR, id, sockPath, opts) {
   const notificationSteer = caps && typeof caps.notificationSteer === 'boolean' ? caps.notificationSteer
     : !!(caps && Array.isArray(caps.queueVerbs) && caps.queueVerbs.map((v) => String(v)).includes('steer'));
   return { frameFile: !!(caps && caps.frameFile), peerMessage: !!(caps && caps.peerMessage), inputQueue, queueVerbs, notificationSteer, queueResync: !!(caps && caps.queueResync), responseStyle: !!(caps && caps.responseStyle), permissionRules: !!(caps && caps.permissionRules), caps, reason: caps ? 'ok' : 'no-caps', startedAt: (m && m.startedAt) || null, pid: (m && m.pid) || null };
+}
+
+/** (f) (lane hub-loop-stalls, 主开发 r6052 / r6367): A WRAPPER's CAPS ARE A FACT OF ITS PROCESS, HELD IN MEMORY. Every wrapper sets
+ *  meta.caps ONCE at the top of its script (chat-wrapper, codex-chat-wrapper, acp-wrapper, agy-wrapper), so the caps a running wrapper
+ *  adverts never change while it runs. The thirteen synchronous callers (a delivery's routing — one of them over EVERY session —, the
+ *  permission rules, the pool, a person's send, ws-handler) read them HERE: from the copy when one is held, NEVER a second await in a
+ *  judgement. THE COPY: dropped and PRIMED whenever a session gets a pty (session-stdout setupSessionPty: a spawn, a restore, a
+ *  re-attach — every road by which a session gets a new wrapper process passes there), read off the loop (resolveWrapperFilesAsync,
+ *  fs.promises) and TAKEN only when the side file names a LIVE wrapper process (its pid's cmdline names a *-wrapper.js: a file the
+ *  previous process left is read again, every CAPS_PRIME_EVERY_MS, bounded); DROPPED with the session's files (removeWrapperFiles).
+ *  NO JUDGEMENT CHANGES (r6367 (1)): an ask before the copy lands reads the file ONCE, as the release did — never «missing» for a file
+ *  that is there — counted, and said in the journal by name. A paired machine's session (its side file on its own machine) holds the
+ *  release's own answer for a file not on this hub, without a /proc walk per ask. */
+const CAPS_PRIME_EVERY_MS = 200;
+const CAPS_PRIME_BOUND_MS = 10000;
+const heldCaps = new Map();   // session id → { dir, caps }
+const capsPriming = new Map();   // session id → the latest prime's token (a newer prime overtakes an older one)
+const capsGap = { reads: 0, said: new WeakSet() };
+const copyOfCaps = (c) => ({ ...c, queueVerbs: c.queueVerbs.slice() });
+async function liveWrapperPid(pid, { procDir, fsp }) {
+  if (!Number.isInteger(Number(pid)) || Number(pid) <= 0) return false;
+  try { return /-wrapper\.js/.test(await fsp.readFile(path.join(procDir, String(Number(pid)), 'cmdline'), 'utf-8')); } catch { return false; }
+}
+function primeWrapperCaps(BUFFERS_DIR, id, sockPath, { remote = false, procDir = '/proc', fsp = fs.promises, everyMs = CAPS_PRIME_EVERY_MS, boundMs = CAPS_PRIME_BOUND_MS, now = Date.now, log = (l) => console.warn(l) } = {}) {
+  const key = String(id), dir = path.resolve(String(BUFFERS_DIR));
+  heldCaps.delete(key);   // in THIS turn: no judgement after this pty's birth reads the previous process's copy
+  const tok = {}; capsPriming.set(key, tok);
+  const mine = () => capsPriming.get(key) === tok;
+  const t0 = now();
+  return (async () => {
+    for (;;) {
+      let m = null;
+      try { const wf = await resolveWrapperFilesAsync(BUFFERS_DIR, key, remote ? null : sockPath, { procDir, fsp }); m = JSON.parse(await fsp.readFile(wf.sidecar, 'utf-8')); } catch { m = null; }
+      if (!mine()) return null;
+      const taken = remote || (m && await liveWrapperPid(m.pid, { procDir, fsp }));
+      if (!mine()) return null;
+      if (taken) { heldCaps.set(key, { dir, caps: capsOfMeta(m) }); capsPriming.delete(key); return copyOfCaps(heldCaps.get(key).caps); }
+      if (now() - t0 >= boundMs) { capsPriming.delete(key); log(`[caps] ${key}: its wrapper's caps were not held within ${boundMs} ms (${m ? 'its side file names no live wrapper process' : 'no side file'}) — each ask reads the file, as the release did`); return null; }
+      await new Promise((r) => { const t = setTimeout(r, everyMs); if (t.unref) t.unref(); });
+      if (!mine()) return null;
+    }
+  })();
+}
+function dropWrapperCaps(id) { heldCaps.delete(String(id)); capsPriming.delete(String(id)); }
+function wrapperCaps(BUFFERS_DIR, id, sockPath, opts) {
+  const key = String(id);
+  if (!opts) { const h = heldCaps.get(key); if (h && h.dir === path.resolve(String(BUFFERS_DIR))) return copyOfCaps(h.caps); }
+  // the release's own read: no copy held (the few ms after a pty's birth; a wrapper whose file named no live process; a suite's own folder)
+  if (!opts) { const tok = capsPriming.get(key); if (tok) { capsGap.reads++; if (!capsGap.said.has(tok)) { capsGap.said.add(tok); console.log(`[caps] ${key}: asked before its wrapper's caps were held — read from its side file, as the release did`); } } }
+  const { sidecar } = resolveWrapperFiles(BUFFERS_DIR, id, sockPath, opts);
+  let m;
+  try { m = JSON.parse(fs.readFileSync(sidecar, 'utf-8')); } catch { return capsOfMeta(null); }
+  return capsOfMeta(m);
 }
 
 /** The attach payload's answer to "does THIS session's wrapper steer
@@ -191,6 +243,7 @@ const SAME_BREATH = new Set(['buf', 'json']);   // removed at once, as every end
 /** A session's wrapper files go with it: the buffer and the sidecar at once, every other kind OFF THE LOOP (`fs.rm` with
  *  a callback — a file or a folder alike); one already gone is no error. */
 function removeWrapperFiles(BUFFERS_DIR, id) {
+  dropWrapperCaps(id);   // (f): the held caps go with the session's files
   for (const k of WRAPPER_FILE_KINDS) {
     const f = path.join(BUFFERS_DIR, `${id}.${k}`);
     if (SAME_BREATH.has(k)) { try { fs.unlinkSync(f); } catch { } } else fs.rm(f, { recursive: true, force: true }, () => { });
@@ -218,4 +271,4 @@ function sweepAgedWrapperFiles(BUFFERS_DIR, { cutoff, isActive = () => false } =
   return swept;
 }
 
-module.exports = { resolveWrapperFiles, resolveWrapperFilesAsync, readSidecarFacts, SIDECAR_FACTS_MS, wrapperCaps, notificationSteerOf, sweepAgedWrapperFiles, LEGACY_QUEUE_VERBS, QUEUE_EDIT_MAX_CHARS, QUEUE_OP_MAX_BYTES, WRAPPER_FILE_KINDS, AGED_WRAPPER_FILE, removeWrapperFiles };
+module.exports = { resolveWrapperFiles, resolveWrapperFilesAsync, readSidecarFacts, SIDECAR_FACTS_MS, wrapperCaps, capsOfMeta, primeWrapperCaps, dropWrapperCaps, capsGapReads: () => capsGap.reads, CAPS_PRIME_EVERY_MS, CAPS_PRIME_BOUND_MS, notificationSteerOf, sweepAgedWrapperFiles, LEGACY_QUEUE_VERBS, QUEUE_EDIT_MAX_CHARS, QUEUE_OP_MAX_BYTES, WRAPPER_FILE_KINDS, AGED_WRAPPER_FILE, removeWrapperFiles };
