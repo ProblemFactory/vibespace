@@ -880,7 +880,7 @@ function offerWalk(member) {
     try { const f = fireIdentityFor(s); on = f && f.key ? String(f.key) : null; } catch { on = null; }
     if (on !== member) continue;
     const q = _offerQueue.find((x) => x.id === id);
-    if (q) { q.rows = rows; q.member = member; continue; }   // still queued: it takes the newest reading
+    if (q) { Object.assign(q, { kind: 'offer', rows, member, why: null, cause: null }); continue; }   // still queued: it takes the newest reading (a queued wake or move becomes this offer: its words, its lane test)
     _offerQueue.push({ id, member, rows });
     n++;
   }
@@ -898,7 +898,9 @@ function paceContinue(id, member, kind, why, cause) {
   let stamp = null; try { stamp = ar && typeof ar.armStamp === 'function' ? ar.armStamp(id) : null; } catch { stamp = null; }
   if (stamp == null) return false;
   { const s0 = activeSessions.get(id); if (s0 && s0._arFiring) return false; }   // its continue is in flight now: nothing to queue (attemptFire's own interlock)
-  { let b = null; try { b = typeof ar.breakerSays === 'function' ? ar.breakerSays(id) : null; } catch { b = null; } if (b && !b.ok) return false; }   // the breaker refuses it now: the release's fire was refused at once
+  // the breaker refuses it now: the release's fire was refused at once — and SAID (r6432 (1)): fireNow refuses it at canFire, before any
+  // gate, read or spend, through the same naming (the journal line; once a window the conversation's own line)
+  { let b = null; try { b = typeof ar.breakerSays === 'function' ? ar.breakerSays(id) : null; } catch { b = null; } if (b && !b.ok) { try { ar.fireNow(id, why, { cause }); } catch { } return false; } }
   const q = _offerQueue.find((x) => x.id === id);
   if (q) { Object.assign(q, { kind, member: String(member), why, cause, stamp, rows: null }); return true; }   // already queued: the newest occasion, never twice
   _offerQueue.push({ id, kind, member: String(member), why, cause, stamp });
@@ -7889,7 +7891,7 @@ function onMemberReadingFresh(memberId, why = 'reading', { at = Date.now(), plac
       console.log(`[pool] member wake ${nameOf(memberId)}: left ${k.id} alone (${k.why}) — a continue there would have landed on ${nameOf(k.landsOn) || 'nobody'}`);
     }
     if (out.pools.length || out.fired.length) {
-      console.log(`[pool] member wake ${nameOf(memberId)} (${why}): re-decided ${out.pools.length} pool(s), continued ${out.fired.length} waiting conversation(s), one at a time`);
+      console.log(`[pool] member wake ${nameOf(memberId)} (${why}): re-decided ${out.pools.length} pool(s), ${out.fired.length} waiting conversation(s) queued to continue, one at a time`);
     }
     global.__vsEvent?.('member-wake', `${memberId}:${why}:${out.fired.length}`);
     return out;
@@ -10940,6 +10942,7 @@ function maybeStopOnFallback(session, id, from, to) {
     maybeRepinLockedModel, maybeStopOnFallback, modelsMatch, noteServedModel, noteModelFallback, servedDefinesModel, projectionFamilyFor, rerouteAnnouncedBy, // the two stdout-fed model facts + the fallback predicate + the PROJECTION family + THE REROUTE THIS RECORD ANNOUNCES (2026-09-13: one implementation for the parse AND the device feed; r2: one rule for "which cap can refuse this turn"; r4: the fact is placed BEFORE its readers, at both feeds)
     poolChooserForModel, poolReadCache, probeUsageForAccountKey,
     noteSessionProduced, noteTurnEnd, noteWallSignal, beforeAutoResumeFire, beforeClaimFire,
+    _offerIdle: () => !_offerBusy && !_offerQueue.length,   // r6432 (2): the one queue's own empty mark (a leg waits on the fact that it drained)
     noteStoppedBy, clearStoppedBy, noteTurnRunning, noteTurnStart, noteTurnError, sessionWallVerdict, // lane auto-resume-bulk: WHY a session stopped — the fact's writer/clearer, the turn-start + typed-error hooks the stdout consumers call, and the pool's live answer the bulk resume skips by
     noteStreamRecord, recordIsLate, liveFactVerdict, // a LATE record is not a live fact (lane-hot-switch): both feeds show every record to noteStreamRecord first
     laneIsProvisional, laneFromBanner, laneByEvidence, settleTurnLane, pendingLaneDeferrals, deferTurnLane, // the per-turn LANE decision (2026-09-13): a model-cap rejection arrives on the unscoped weekly lane (r3 exports `deferTurnLane` so its CAP — which drops a wall — can be driven; see the reachability note at LANE_DEFER_MAX)

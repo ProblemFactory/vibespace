@@ -64,6 +64,11 @@ function engineCopyOf(T, from, to, tag) {
   fs.writeFileSync(path.join(M, 'src/server/usage-pool-engine.js'), mut);
   return { M, planted: pairs.every(([f, t]) => mut.includes(t) && !mut.includes(f)) };
 }
+// the release's burst: the member wake fires every waiting conversation at once (wake-paced's red control, and wake-press-door's)
+function wakeBurstCopy(T) {
+  return engineCopyOf(T, "      try { if (paceContinue(id, memberId, 'wake', `${nameOf(memberId)} 已恢复可用`, 'member-usable')) out.fired.push(id); } catch (e) { console.warn('[auto-resume] wake fire failed:', e.message); }",
+    "      try { if (ar.fireNow(id, `${nameOf(memberId)} 已恢复可用`, { cause: 'member-usable' })) out.fired.push(id); } catch (e) { console.warn('[auto-resume] wake fire failed:', e.message); }   // the plant: the release's burst", 'wake-burst');
+}
 // r6332 (3): the same for ANY one product file of the tree (auto-resume's reds: around the spend authorizer, around the breaker)
 function fileCopyOf(T, rel, pairs, tag) {
   const SRC = fs.readFileSync(path.join(T, rel), 'utf8'), M = fs.mkdtempSync(path.join(ROOT, tag + '-'));
@@ -172,11 +177,11 @@ const capState = (q, v) => { const b = capOf(q, v); return b ? q.windowDisplay(b
 // data folder), then ONE reading of A filed by a refresh's write. Options: the gate ('real' = the engine's own beforeAutoResumeFire with a
 // usage probe that COUNTS its starts; 'veto' = a gate that refuses), the spend authorizer's answer, a continue already pending on one
 // conversation (the breaker's fire-pending), the week's use on A, and an account that walls again after the k-th continue
-async function offerScene(tree, { n = 3, gate = 'real', spend = true, pending = null, weekly = 0.08, rewallAfter = 0, second = true, waitMs = 2000, armWith = { bucket: 'fiveHour' }, vetoAfterAsk = false, moveTo = null, wallB = false, road = 'offer', paceMs = 5, spendCap = null, during = null, exitAfter = 0 } = {}) {
+async function offerScene(tree, { n = 3, gate = 'real', spend = true, pending = null, weekly = 0.08, rewallAfter = 0, second = true, waitMs = 2000, armWith = { bucket: 'fiveHour' }, vetoAfterAsk = false, moveTo = null, wallB = false, road = 'offer', paceMs = 5, spendCap = null, during = null, exitAfter = 0, rejectPending = false } = {}) {
   const r = reqOf(tree), AR = r('./src/server/auto-resume.js'), W = r('./src/usage-cache-write.js'), SW = r('./src/store-writer.js');
   let real = null, probes = 0, gates = 0, spendAsked = 0, filedAsks = 0, turn = 0, ticking = false, vetoed = false, movedTo = null, rewall = () => { };
   const turns = [];   // r6332 (1): the loop turn of each whole-verdict ask (a setImmediate ticker counts the turns)
-  const gateTurns = [], approved = new Set();   // U2b: the loop turn each gate was entered in; the conversations the guard let through
+  const gateTurns = [], approved = new Set(), arLogs = [], notices = [];   // r6432: auto-resume's journal and the lines said in a conversation   // U2b: the loop turn each gate was entered in; the conversations the guard let through
   const W2 = exitAfter ? SW.create({ log: { log() { }, warn() { }, error() { } } }) : null;   // U2b: a writer of the scene's own, so a stop of it touches no other leg
   const probe = Object.assign(async () => { probes++; return false; }, { refusal: () => null });
   const x = engineWorld(tree, { probe, offerTiming: { paceMs, gateWaitMs: 2000, floorMs: 0, pollMs: 2 },
@@ -195,7 +200,9 @@ async function offerScene(tree, { n = 3, gate = 'real', spend = true, pending = 
   const dataDir = fs.mkdtempSync(path.join(ROOT, 'arn-')), sent = [], at = [];
   if (wallB) { const rb = JSON.parse(fs.readFileSync(path.join(x.cacheDir, x.id.B + '.json'), 'utf8')); fs.writeFileSync(path.join(x.cacheDir, x.id.B + '.json'), JSON.stringify({ ...rb, fiveHour: { ...rb.fiveHour, utilization: 1.0 } })); }
   rewall = () => { const t = Date.now(); muted(() => W.writeCacheObject({ cacheDir: x.cacheDir, key: x.id.A, obj: { ...raw, fetchedAt: t, source: 'on-demand', fiveHour: { utilization: 1.0, resetsAt: S + 5 * 3600 }, sevenDay: { ...raw.sevenDay, utilization: weekly }, scopedWeekly: [{ ...raw.scopedWeekly[0], utilization: 0.1 }] }, measuredAt: t, source: 'on-demand', backend: 'claude' })); };
-  const mkAR = () => AR.create({ dataDir, activeSessions: x.sessions, serverSetting: () => true, log: () => { },
+  const mkAR = () => AR.create({ dataDir, activeSessions: x.sessions, serverSetting: () => true, log: (l) => arLogs.push(String(l)), notify: (nid, s0, text) => notices.push({ id: nid, text: String(text) }),
+    ...(road !== 'offer' ? { beforeClaim: (cid, s0, o) => x.eng.beforeClaimFire(cid, s0, o),   // the press's own gate, as server.js wires it
+      authorizeSpendBatch: (items) => ({ ok: true, attended: true, holds: items.map((it) => ({ sessionId: it.id, identity: it.identity, hold: 'hp-' + it.id })) }), releaseSpend() { }, renewSpend() { }, noteBatchSpend() { } } : {}),   // …and the press's attended door
     sendToSession: (id) => { sent.push(id); at.push(Date.now()); if (rewallAfter && sent.length === rewallAfter) rewall(); if (exitAfter && sent.length === exitAfter) W2.beginExit(); return true; },
     fireIdentity: (id, s0) => { try { return x.eng.fireIdentityFor(s0); } catch { return null; } },
     beforeFire: gate === 'real' ? (id, s0) => { gates++; gateTurns.push(turn); return x.eng.beforeAutoResumeFire(id, s0); } : () => { gates++; gateTurns.push(turn); return gate !== 'veto'; },
@@ -205,8 +212,9 @@ async function offerScene(tree, { n = 3, gate = 'real', spend = true, pending = 
   for (const [i, sid] of [...ids, 'sB'].entries()) if (road !== 'wake' || sid !== 'sB') real.armIfEnabled(sid, [...ss, sB][i], Date.now() + 3600e3, '5h limit', { ...armWith });   // the wake road: B's wait unarmed (the wake's own pool pass would move and fire it at once, U2b-2's road)
   if (pending) {   // a continue delivered and not answered yet (the breaker's «fire-pending»), then the conversation armed again
     const g0 = gates; real.fireNow(pending, 'a continue still out', {}); gates = g0;
-    for (let i = 0; i < 50 && !sent.includes(pending); i++) await new Promise((res) => setTimeout(res, 2));
+    for (let i = 0; i < 1500 && !sent.includes(pending); i++) await new Promise((res) => setTimeout(res, 2));   // r6432: on the FACT that it landed (the real gate takes its turns), bounded 3 s
     sent.length = 0; at.length = 0;
+    if (rejectPending) real.noteFireOutcome(pending, false, 'usage limit');   // r6432 (1): the account rejected it — the breaker's same-identity quarantine
     real.armIfEnabled(pending, ss[ids.indexOf(pending)], Date.now() + 3600e3, '5h limit', { bucket: 'fiveHour' });
   }
   try { (W2 || SW.storeWriter()).flushSync([path.join(dataDir, 'auto-resume.json')]); } catch { }
@@ -219,11 +227,14 @@ async function offerScene(tree, { n = 3, gate = 'real', spend = true, pending = 
   if (road === 'wake') {   // U2b: the reading lands with NO event (the offer road stays out) and the member wake runs, as a refresh calls it
     fs.writeFileSync(path.join(x.cacheDir, x.id.A + '.json'), JSON.stringify({ ...raw, fetchedAt: now, source: 'on-demand', fiveHour: { utilization: 0.03, resetsAt: S + 5 * 3600 }, sevenDay: { ...raw.sevenDay, utilization: weekly }, scopedWeekly: [{ ...raw.scopedWeekly[0], utilization: 0.1 }] }));
     muted(() => x.eng.onMemberReadingFresh(x.id.A, 'a refresh of the account', { at: now }));
-    if (during) during({ real, x, ss });
+    if (during) during({ real, x, ss, r, tree });
   } else muted(() => W.writeCacheObject({ cacheDir: x.cacheDir, key: x.id.A, obj: { ...raw, fetchedAt: now, source: 'on-demand', fiveHour: { utilization: 0.03, resetsAt: S + 5 * 3600 }, sevenDay: { ...raw.sevenDay, utilization: weekly }, scopedWeekly: [{ ...raw.scopedWeekly[0], utilization: 0.1 }] }, measuredAt: now, source: 'on-demand', backend: 'claude' }));
   if (moveTo) { x.am.ensureSessionPoolLink(x.P, moveTo, x.id.B, { why: 'moved after the walk' }); movedTo = x.linkOf(moveTo); }   // r6332 (5): its link moves between the walk and its ask
   const until = Date.now() + waitMs;
-  while (sent.length < Math.min(n, rewallAfter || n) && Date.now() < until) await new Promise((res) => setTimeout(res, 5));
+  // r6432 (2): the wake road judges on the FACT that the queue drained (its own empty mark) and no continue is in flight — never a window
+  const drained = () => !!(x.eng._offerIdle && x.eng._offerIdle()) && ss.every((s0) => !s0._arFiring);
+  if (road !== 'offer') { while (!drained() && Date.now() < until) await new Promise((res) => setTimeout(res, 5)); }
+  else while (sent.length < Math.min(n, rewallAfter || n) && Date.now() < until) await new Promise((res) => setTimeout(res, 5));
   await new Promise((res) => setTimeout(res, 60));
   const first = sent.slice();
   if (second) muted(() => W.writeCacheObject({ cacheDir: x.cacheDir, key: x.id.A, obj: { ...raw, fetchedAt: now + 50, source: 'on-demand', fiveHour: { utilization: 0.04, resetsAt: S + 5 * 3600 }, sevenDay: { ...raw.sevenDay, utilization: weekly }, scopedWeekly: [{ ...raw.scopedWeekly[0], utilization: 0.1 }] }, measuredAt: now + 50, source: 'on-demand', backend: 'claude' }));
@@ -231,7 +242,7 @@ async function offerScene(tree, { n = 3, gate = 'real', spend = true, pending = 
   const gaps = at.slice(1).map((t, i) => t - at[i]);
   ticking = false;
   const left = ids.filter((sid) => { try { return !!real.statusFor(sid).armed; } catch { return false; } });
-  return { first, all: sent.slice(), armedAfter, spelling, gaps, probes, gates, spendAsked, filedAsks, turns: turns.slice(), movedTo, gateTurns: gateTurns.slice(), left };
+  return { first, all: sent.slice(), armedAfter, spelling, gaps, probes, gates, spendAsked, filedAsks, turns: turns.slice(), movedTo, gateTurns: gateTurns.slice(), left, arLogs: arLogs.slice(), notices: notices.slice(), drainedAt: road !== 'offer' ? drained() : null };
 }
 const offerSaid = (z) => `after the restart ${z.armedAfter} waits on disk · the event's account and the fire's identity one spelling: ${z.spelling} · one reading of A filed by a refresh ⇒ continued ${z.first.join(',') || 'nobody'} (gaps ${z.gaps.join('/') || '-'} ms; usage door starts ${z.probes}) · a second reading ⇒ ${z.all.length - z.first.length} more`;
 function engineWorld(T, { def = 'B', fableA = 1.0, fableB = 1.0, ar = null, probe = null, offerTiming = null } = {}) {
@@ -1022,7 +1033,7 @@ const LEGS = {
     const cg = engineCopyOf(T, [['onFiled: () => gateOnFiled(s) }', 'onFiled: null }   /* the plant: around the filed judgement */'], ['    if (offered) { await gateTurn(); return gateOnFiled(session).ok; }', '    if (offered) { await gateTurn(); return true; }   // the plant: the offered gate delivers around the filed judgement']], 'stops-gate');
     const cs = fileCopyOf(T, 'src/server/auto-resume.js', [['  function spendOk(id, session, ident, kind, out = null, { hold = true } = {}) {\n    if (!authorizeSpend) return true;\n', '  function spendOk(id, session, ident, kind, out = null, { hold = true } = {}) {\n    return true;   // the plant: around the spend authorizer\n']], 'stops-spend');
     const cb = fileCopyOf(T, 'src/server/auto-resume.js', [['  function canFire(id, key, kind, now) {\n    const r = fireRec(id, now);\n', '  function canFire(id, key, kind, now) {\n    return { ok: true };   // the plant: around the breaker\n    const r = fireRec(id, now);\n']], 'stops-breaker');
-    const cr = engineCopyOf(T, [['onFiled: () => gateOnFiled(s) }', 'onFiled: null }   /* the plant: around the filed judgement */'], ['    if (offered) { await gateTurn(); return gateOnFiled(session).ok; }', '    if (offered) { await gateTurn(); return true; }   // the plant: the offered gate delivers around the filed judgement'], ['    if (q) { q.rows = rows; q.member = member; continue; }', '    if (q) { continue; }   // the plant: a queued wait keeps the reading it was walked with']], 'stops-rewall');
+    const cr = engineCopyOf(T, [['onFiled: () => gateOnFiled(s) }', 'onFiled: null }   /* the plant: around the filed judgement */'], ['    if (offered) { await gateTurn(); return gateOnFiled(session).ok; }', '    if (offered) { await gateTurn(); return true; }   // the plant: the offered gate delivers around the filed judgement'], ["    if (q) { Object.assign(q, { kind: 'offer', rows, member, why: null, cause: null }); continue; }", '    if (q) { continue; }   // the plant: a queued wait keeps the reading it was walked with']], 'stops-rewall');
     if (!cg.planted || !cr.planted || !cs.planted || !cb.planted) { skip('offer-stops RED CONTROLS (around the gate / the spend authorizer / the breaker): a plant was not in force — not judged'); return { ok, detail: said }; }
     const gr = await offerScene(cg.M, { vetoAfterAsk: true, second: false, waitMs: 300 }), rwr = await offerScene(cr.M, { n: 5, rewallAfter: 3, second: false, waitMs: 800 });
     const spr = await offerScene(cs.M, { spend: false, waitMs: 300 }), brr = await offerScene(cb.M, { pending: 's1', gate: 'pass', waitMs: 400 });
@@ -1055,15 +1066,82 @@ const LEGS = {
     const w = { road: 'wake', n: 4, paceMs: 40, second: false, waitMs: 1500 };
     const a = await offerScene(T, w);
     const turnsA = new Set(a.gateTurns).size, minGap = a.gaps.length ? Math.min(...a.gaps) : 0;
-    const okA = a.all.slice().sort().join(',') === 's1,s2,s3,s4' && a.all.length === 4 && a.gates === 4 && turnsA === 4 && minGap >= 40 && a.probes === 0;
+    const okA = a.all.slice().sort().join(',') === 's1,s2,s3,s4' && a.all.length === 4 && a.gates === 4 && turnsA === 4 && minGap >= 39 && a.probes === 0;   // r6432 (2): the timer's own 1 ms
     const said = `one wake of A, four waiting ⇒ continued ${a.all.join(',') || 'nobody'} (gates ${a.gates} in ${turnsA} turn(s), the smallest gap ${minGap} ms against a pace of 40, usage door starts ${a.probes})`;
     if (path.resolve(T) !== REPO) return { ok: okA, detail: said };
-    const cb = engineCopyOf(T, "      try { if (paceContinue(id, memberId, 'wake', `${nameOf(memberId)} 已恢复可用`, 'member-usable')) out.fired.push(id); } catch (e) { console.warn('[auto-resume] wake fire failed:', e.message); }",
-      "      try { if (ar.fireNow(id, `${nameOf(memberId)} 已恢复可用`, { cause: 'member-usable' })) out.fired.push(id); } catch (e) { console.warn('[auto-resume] wake fire failed:', e.message); }   // the plant: the release's burst", 'wake-burst');
+    const cb = wakeBurstCopy(T);
     if (!cb.planted) { skip('wake-paced RED CONTROL (the release\'s burst): its plant was not in force — not judged'); return { ok: okA, detail: said }; }
     const b = await offerScene(cb.M, w), turnsB = new Set(b.gateTurns).size;
     const redOk = b.gates === 4 && turnsB === 1 && b.probes >= 1;
     return { ok: okA && redOk, detail: `${said} || RED CONTROL, the release's burst: gates ${b.gates} in ${turnsB} turn(s), usage door starts ${b.probes} (${redOk ? 'all at once, and a read' : 'NOT the release\'s answer'})` };
+  },
+  // r6432 (1): A REFUSAL IS SAID AS ON THE RELEASE — s1's continue was rejected by A (the breaker's same-identity quarantine) and it waits
+  // again; A comes back: the queue does not hold it, and the refusal is NAMED through the release's own road (fireNow refuses at canFire,
+  // before any gate, read or spend): the journal line, and once a window the conversation's own line. RED: the tip's silence (a69148ec7)
+  async 'wake-refused-said'(T) {
+    const w = { road: 'wake', n: 3, pending: 's1', rejectPending: true, gate: 'pass', paceMs: 30, second: false, waitMs: 1500 };   // the stand-in gate lets the first continue land on the walled A (the breaker refuses before any gate)
+    const a = await offerScene(T, w);
+    const said = (z) => z.arLogs.filter((l) => /s1: refused an immediate continue/.test(l)).length, told = (z) => z.notices.filter((x) => x.id === 's1').length;
+    const okA = !a.all.includes('s1') && said(a) >= 1 && told(a) === 1 && a.all.slice().sort().join(',') === 's2,s3' && a.drainedAt === true;
+    const detail = `s1 rejected by A, A back ⇒ s1 sent ${a.all.includes('s1') ? 'yes' : 'no'}, the journal named it ${said(a)} time(s), its conversation told ${told(a)} time(s) (${(a.notices.find((x) => x.id === 's1') || {}).text || '-'}), the others ${a.all.join(',')}`;
+    if (path.resolve(T) !== REPO) return { ok: okA, detail };
+    const cs = engineCopyOf(T, "if (b && !b.ok) { try { ar.fireNow(id, why, { cause }); } catch { } return false; } }", "if (b && !b.ok) return false; }   // the plant: the tip's silence (a69148ec7)", 'refused-silent');
+    if (!cs.planted) { skip('wake-refused-said RED CONTROL (the tip\'s silence): its plant was not in force — not judged'); return { ok: okA, detail }; }
+    const b = await offerScene(cs.M, w);
+    const redOk = !b.all.includes('s1') && said(b) === 0 && told(b) === 0;
+    return { ok: okA && redOk, detail: `${detail} || RED CONTROL, the tip's silence: named ${said(b)}, told ${told(b)} (${redOk ? 'nothing said' : 'NOT the tip\'s answer'})` };
+  },
+  // r6432 (3): THE PERSON's OWN ROAD — s3 queued and not in flight; a person's claim press through the press's own door (fireNowOnClaim, a
+  // press minted in its own async context, the claim gate wired as server.js wires it): served at once, its queued entry gone, one start
+  async 'wake-press-door'(T) {
+    const pressScene = async (tree0) => {
+      let answer = null;
+      const sc = await offerScene(tree0, { road: 'wake', n: 4, paceMs: 40, second: false, waitMs: 3000, during: ({ real, x, r, tree }) => setImmediate(() => {
+        try {   // a tree without the press's door (an older one, the controls' master) answers by what it threw — never a crash of the run
+          const WO = r('./src/write-origin.js'); try { x.claim('A', [K(tree).five]); } catch { }
+          answer = real.fireNowOnClaim('s3', 'a person pressed', { cause: 'claim-test', pressed: WO.pressOf({ headers: { 'sec-fetch-site': 'same-origin' } }), on: x.id.A });
+        } catch (e) { answer = { threw: String((e && e.message) || e).slice(0, 160) }; }
+      }) });
+      return { sc, answer, n3: sc.all.filter((x) => x === 's3').length };
+    };
+    const { sc: p, answer: pressAnswer, n3 } = await pressScene(T), idx = p.all.indexOf('s3');
+    // the FACT judged at the press: the press is answered «sent» there and then — never paced, never refused for the queue; where its
+    // delivery falls among the others is its own read and gate's time (a person's press reads the account), not the queue's
+    const ok = !!pressAnswer && pressAnswer.sent === true && n3 === 1 && p.all.length === 4 && new Set(p.all).size === 4 && !p.left.includes('s3') && p.drainedAt === true;
+    const detail = `s3 queued, then a person's press through fireNowOnClaim (it answered ${JSON.stringify(pressAnswer)}) ⇒ s3 sent ${n3} time(s), at place ${idx + 1} (the queue would have reached it third), all ${p.all.join(',')}`;
+    if (path.resolve(T) !== REPO) return { ok, detail };
+    // RED CONTROL, the release's burst (wake-paced's plant): the wake starts s3 at once, so the same press is not what serves it
+    const cb = wakeBurstCopy(T);
+    if (!cb.planted) { skip('wake-press-door RED CONTROL (the release\'s burst): its plant was not in force — not judged'); return { ok, detail }; }
+    const b = await pressScene(cb.M);
+    const redOk = !(b.answer && b.answer.sent === true) && b.n3 === 1;
+    return { ok: ok && redOk, detail: `${detail} || RED CONTROL, the release's burst: the same press answered ${JSON.stringify(b.answer)}, s3 sent ${b.n3} time(s) (${redOk ? 'the burst had started it — the press did not serve it' : 'NOT the release\'s answer'})` };
+  },
+  // r6432 (4): EACH DROP AT A TURN, ITS HOLDER JUDGED. The wait drop's own scene: s3 queued, then armed again for a LATER wall (a new wait)
+  // before its turn ⇒ dropped, never sooner than that wait. RED: a copy without the wait test (only «not armed») fires it at its turn
+  async 'wake-rearmed'(T) {
+    const w = { road: 'wake', n: 4, paceMs: 30, second: false, waitMs: 1500, during: ({ real, ss }) => real.armIfEnabled('s3', ss[2], Date.now() + 7200e3, 'a later wall', { bucket: 'fiveHour' }) };
+    const a = await offerScene(T, w);
+    const okA = !a.all.includes('s3') && a.all.length === 3 && a.left.includes('s3') && a.drainedAt === true;
+    const detail = `s3 queued, then armed again two hours on ⇒ s3 sent ${a.all.includes('s3') ? 'yes' : 'no'}, still armed ${a.left.join(',') || 'none'}, the others ${a.all.join(',')}`;
+    if (path.resolve(T) !== REPO) return { ok: okA, detail };
+    const cw = engineCopyOf(T, "  const drop = stamp == null || stamp !== q.stamp ? 'its wait is not the one it was queued for'", "  const drop = stamp == null ? 'its wait is not the one it was queued for'   /* the plant: no wait test */", 'no-wait-test');
+    if (!cw.planted) { skip('wake-rearmed RED CONTROL (no wait test): its plant was not in force — not judged'); return { ok: okA, detail }; }
+    const b = await offerScene(cw.M, w);
+    const redOk = b.all.includes('s3');
+    return { ok: okA && redOk, detail: `${detail} || RED CONTROL, no wait test: s3 sent ${b.all.includes('s3') ? 'yes — two hours before its own wait' : 'no'} (${redOk ? 'the drop was the law\'s holder' : 'NOT red'})` };
+  },
+  // r6432 (4): the other two drops have a LOWER HOLDER, judged here: a copy WITHOUT askQueued's «running a turn» and «lands on another
+  // account» drops — the conversation running a turn is still refused by auto-resume's own fireNow (it refuses a streaming conversation),
+  // and the one moved to the walled B by the gate's offered judgement (gateOnFiled's link hold): nothing is sent for s3 in either scene
+  async 'wake-drops-holders'(T) {
+    if (path.resolve(T) !== REPO) return { ok: false, detail: 'judged on this tree only' };
+    const ch = engineCopyOf(T, " : s._isStreaming ? 'it is running a turn' : on !== q.member ? 'it lands on another account now' : null;", " : null;   /* the plant: only the wait drop */", 'holders');
+    if (!ch.planted) return { ok: false, detail: 'the plant (askQueued without its two drops) was not in force' };
+    const mv = await offerScene(ch.M, { road: 'wake', n: 4, paceMs: 30, second: false, waitMs: 1000, wallB: true, during: ({ x }) => x.am.ensureSessionPoolLink(x.P, 's3', x.id.B, { why: 'moved while queued' }) });
+    const st = await offerScene(ch.M, { road: 'wake', n: 4, paceMs: 30, second: false, waitMs: 1000, during: ({ ss }) => { ss[2]._isStreaming = true; } });
+    const ok = !mv.all.includes('s3') && mv.all.length === 3 && !st.all.includes('s3') && st.all.length === 3;
+    return { ok, detail: `askQueued's two drops removed: s3 moved to a walled B ⇒ sent ${mv.all.join(',')} (gateOnFiled's link hold holds) · s3 running a turn ⇒ sent ${st.all.join(',')} (fireNow's own streaming refusal holds)` };
   },
   // r6397 (a): THE GUARD IS ASKED BEFORE ANY GATE, each counted once, no number moved — the guard lets two of four through (its hour's
   // count reached), the other two are refused by the guard with no gate and stay armed (their own reset or a press continues them)
@@ -1888,9 +1966,16 @@ const LEGS = {
 
 const T0 = performance.now(), legMs = {};
 const run = async (name, T) => { const t = performance.now(); try { return await LEGS[name](T); } catch (e) { return { ok: false, detail: `threw: ${(e && e.message) || e}` }; } finally { legMs[name] = (legMs[name] || 0) + (performance.now() - t); } };
-say('this tree');
-for (const leg of Object.keys(LEGS)) { const r = await run(leg, REPO); ok(r.ok, `${leg}: ${r.detail}`); }
 const CONTROLS = process.env.RESET_DOOR_CONTROLS === '1';
+// THE QUEUE's SCENE LEGS ARE HEAVY (r6224 (3), 主开发 r6432 (2)): every leg that runs offerScene (B-9a24 U2a / U2b — the real auto-resume
+// and engine through the offer's one queue, most with a red control on a copy) is slow for the fast tier: this whole file read alone and
+// quiet on the first machine was 14.2 s (b6742a09d-20261130130823-both). They run in the heavy row test-account-reset-door-controls
+// (this file with RESET_DOOR_CONTROLS=1), on this tree first and then on master; this file names them and runs the rest. The set is
+// what a leg does, never a list: a new leg that runs the scene is heavy by the same rule.
+const QUEUE_LEGS = Object.keys(LEGS).filter((n) => /\bofferScene\(/.test(String(LEGS[n])));
+say('this tree');
+for (const leg of Object.keys(LEGS)) { if (!CONTROLS && QUEUE_LEGS.includes(leg)) continue; const r = await run(leg, REPO); ok(r.ok, `${leg}: ${r.detail}`); }
+if (!CONTROLS) say(`THE QUEUE's SCENE LEGS — ${QUEUE_LEGS.length}, run by the heavy row test-account-reset-door-controls (slow for the fast tier, r6224): ${QUEUE_LEGS.join(' ')}`);
 // THE RED TREES COME FROM WHAT THE REPOSITORY HAS (r4): master, always; the lane's rounds 1 and 2 only on its own explicit
 // switch (RESET_DOOR_ROUNDS=1 — they are not in any clone but the lane's); a control that cannot run is a COUNTED skip
 const ROUNDS = process.env.RESET_DOOR_ROUNDS === '1';
