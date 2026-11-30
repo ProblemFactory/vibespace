@@ -411,17 +411,32 @@ const OPS = {
   // then rename(2). THE WINDOW LEFT: an entry made at that name between the two is replaced only where rename(2) replaces (a file
   // over a file, a folder over an EMPTY folder; a full folder or a file in a folder's way fails it). Not closed FROM NODE: it gives no
   // renameat2(RENAME_NOREPLACE) (Linux) nor renamex_np(RENAME_EXCL) (macOS); a child process (GNU mv -n) would close it at the cost
-  // of a start per rename. Two names already of one inode renamed one onto the other: answered done, nothing changed (rename(2)'s
-  // own rule). The generic `rename` above stays the replacing one (a temp file renamed over its target: the shared folder's mirror)
+  // of a start per rename; the same entry's case change goes by the test then rename(2) too. TWO NAMES OF ONE INODE ARE TWO ENTRIES
+  // (r6556): a hard-link sibling, or both names left by a stop between the link and the unlink — rename(2) does nothing there, so the
+  // old name still in its folder's LISTING after the act is the «stands» refusal (read by the listing, never by nlink: not every FUSE
+  // disk tells it truly; a case change leaves the old spelling out of the listing). Neither spelling's change taken — the old name
+  // listed, the new one not, one folder — is a case-blind disk that KEPT the old case (Linux's rename(2) does nothing when both
+  // names find one inode: a vfat or cifs mount under a Linux hub): said as that (rename_case_kept), with its way on — never «stands»,
+  // which would point at the item itself. A listing that cannot be read after the act: done (the release's answer; its fresh
+  // read's S: never «failed» after a rename that landed). Its own path: done, nothing to change (the release's answer). The generic `rename` above stays the replacing one (a temp file renamed over its target: the shared folder's mirror)
   renameEntry({ oldPath, newPath }) {
-    const stands = () => Object.assign(new Error(`«${path.basename(newPath)}» already stands there: nothing was renamed`), { code: 'rename_target_stands' });
+    const stands = () => Object.assign(new Error(`«${path.basename(newPath)}» already stands there: nothing was renamed — pick another name, or move or rename the one that stands there first`), { code: 'rename_target_stands' });
+    const caseKept = () => Object.assign(new Error(`«${path.basename(oldPath)}» keeps its old case on this disk: nothing was renamed — rename it to another name first, then to the new one`), { code: 'rename_case_kept' });
     const idOf = (p) => { try { return fs.lstatSync(p, { bigint: true }); } catch (e) { if (e.code === 'ENOENT') return null; throw e; } };
     const same = (a, b) => !!a && !!b && a.dev === b.dev && a.ino === b.ino;
     const src = fs.lstatSync(oldPath, { bigint: true });
     const dst = idOf(newPath);
     if (dst) {
       if (!same(dst, src)) throw stands();
+      if (path.resolve(oldPath) === path.resolve(newPath)) return { result: { success: true } };   // its own name: nothing to change (the release's answer)
       fs.renameSync(oldPath, newPath);   // the same entry: its name's case changed on a case-blind disk
+      let names;
+      try { names = fs.readdirSync(path.dirname(oldPath)); } catch { return { result: { success: true } }; }   // unread after the act: done (the release's answer)
+      if (names.includes(path.basename(oldPath))) {   // r6556: the old name still listed — rename(2) did nothing
+        const caseOnly = path.dirname(path.resolve(oldPath)) === path.dirname(path.resolve(newPath)) && path.basename(oldPath).toLowerCase() === path.basename(newPath).toLowerCase();
+        if (caseOnly && !names.includes(path.basename(newPath))) throw caseKept();   // a change of case alone, the new spelling not listed either: the disk kept the case (its second read's S: never for another name)
+        throw stands();   // a SECOND entry of one inode (a hard-link sibling): refused, both names stand
+      }
       return { result: { success: true } };
     }
     if (src.isFile()) {

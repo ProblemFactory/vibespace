@@ -63,7 +63,8 @@ export function fsErrorText(d) {
   if (d && d.code === 'write_never_started') return t('it never started');
   // B-6821: a move / a rename on another machine onto a name that stands there — refused by name (src/routes/files.js), in the reader's language
   if (d && d.code === 'move_target_stands') return t('«{name}» already stands there — a move on that machine does not replace it: move or rename it first', { name: p.name || '' });
-  if (d && d.code === 'rename_target_stands') return t('«{name}» already stands there: nothing was renamed', { name: p.name || '' });
+  if (d && d.code === 'rename_case_kept') return t('«{name}» keeps its old case on this disk: nothing was renamed — rename it to another name first, then to the new one', { name: p.name || '' });   // B-32f1 (r6556): a case-blind disk under a Linux hub kept the case
+  if (d && d.code === 'rename_target_stands') return t('«{name}» already stands there: nothing was renamed — pick another name, or move or rename the one that stands there first', { name: p.name || '' });
   if (d && d.code === 'file_not_there') return t('there is no such file yet');   // r1733 (6): the looks hold every worker: one press, one worker
   if (d && d.code === 'storage_path_hung') return t('this folder or file did not answer in time — try again in {s} s', { s: (d.params && d.params.s) || 30 });   // B-23e5
   // B-5ce7's cure: a PARKED storage's folder — its name and its doors, in the reader's language (src/routes/files.js storage_parked)

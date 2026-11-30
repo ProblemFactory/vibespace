@@ -657,7 +657,10 @@ router.post('/api/rename', async (req, res) => {
       // B-6821 (also cured): that machine's `mv -n` onto a name that stands there moved the item INSIDE a standing folder and said
       // success — refused by name; the item itself under the new name (a change of case on a case-blind disk) is not another one:
       // that rename reaches that machine, its own `mv` answers it, as at the release
-      if (await R.fs.standsAt(R.host, to, { besides: from })) return res.status(400).json({ error: `«${name}» already stands there: nothing was renamed`, code: 'rename_target_stands', params: { name } });
+      // r6556 (its fresh read's MUST): two names of ONE inode are two ENTRIES — the item itself is «not another» only for a change of
+      // case in its own folder; a second hard link under another name stands (the probe's `-ef` alone said «same»)
+      const caseOnly = path.posix.dirname(from) === path.posix.dirname(to) && path.posix.basename(from).toLowerCase() === name.toLowerCase();
+      if (await R.fs.standsAt(R.host, to, caseOnly ? { besides: from } : {})) return res.status(400).json({ error: `«${name}» already stands there: nothing was renamed — pick another name, or move or rename the one that stands there first`, code: 'rename_target_stands', params: { name } });
       return res.json(await R.fs.rename(R.host, from, to));
     } catch (e) { return res.status(400).json(fsErrorBody(e)); }
   }
@@ -666,6 +669,7 @@ router.post('/api/rename', async (req, res) => {
   try { await sfs(req).call('renameEntry', { oldPath: safePath(req.body.oldPath), newPath: safePath(req.body.newPath) }); res.json({ success: true }); }
   catch (err) {
     if (err && err.code === 'rename_target_stands') return res.status(400).json({ error: err.message, code: 'rename_target_stands', params: { name: path.basename(safePath(req.body.newPath)) } });   // its read's NIT: the name from the path the worker judged (one source)
+    if (err && err.code === 'rename_case_kept') return res.status(400).json({ error: err.message, code: 'rename_case_kept', params: { name: path.basename(safePath(req.body.oldPath)) } });   // r6556: a case-blind disk kept the old case — the name is the OLD one
     res.status(err.status || 400).json({ error: err.message + roMountHint(req, req.body.oldPath, err) });
   }
 });

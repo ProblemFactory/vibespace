@@ -58,7 +58,7 @@ Moved VERBATIM out of CLAUDE.md (tier-2 pass).
 - `POST /api/file/write` — write file
 - `POST /api/file/temp` — `{ name, content }` → `{ success, path }`: a temp file the HUB names, in its own temp folder (src/server/hub-tmp.js, `<tmp>/vibespace-<uid>-<data hash>/editor`) — «open in editor» on a chat block (B-3767); a plain file name only (400 `bad_name`), a folder it cannot use = 500 `hub_tmp_refused` with the path and why
 - `POST /api/mkdir` — create directory (r4927: drops the folder field's kept listing above the folder made — src/dir-collect.js `folderMade`; a paired machine's agent drops its own)
-- `POST /api/rename` — rename. On another machine (`host`): a name that stands there (another entry than the item itself) → 400 `rename_target_stands` {params.name}, never a move INSIDE a standing folder; no oldPath / newPath → 400 (B-6821)
+- `POST /api/rename` — rename. On another machine (`host`): a name that stands there (another entry than the item itself) → 400 `rename_target_stands` {params.name}, never a move INSIDE a standing folder; no oldPath / newPath → 400 (B-6821). On THIS machine the same (B-32f1): judged in the worker's `renameEntry` — the same entry under another case allowed (device + inode), a second hard link of it refused on both roads (r6556); a case-blind disk that kept the old case → 400 `rename_case_kept` {params.name: the old name}
 - `DELETE /api/file?path=` — delete
 - `POST /api/archive` — create archive from same-parent paths[] (`.zip`/`.tar[.gz|.bz2|.xz]`, execFile zip/tar, 409 on existing dest unless overwrite)
 - `GET /api/archive/list?path=` — archive contents (unzip -l / tar -tvf parse; 20k entry cap)

@@ -32,6 +32,9 @@ const ROUTE = '  // machine\'s own files (and with Overwrite first removed its s
 const RELEASE = load(anchored(FILES, ROUTE, '  // (the release\'s routing)\n  const R = srcHost ? { fs: remoteFsFor(req), host: srcHost } : null;', 'the release\'s routing'), 'release');   // stale-pins: kept (the release's line, the RED)
 // the release's rename road (one line), the machines' agreement cut, the transfer op's after-step reading srcHost alone
 const RN0 = FILES.indexOf('  if (R) {\n    if (!req.body.oldPath'), RN1 = FILES.indexOf('    } catch (e) { return res.status(400).json(fsErrorBody(e)); }\n  }\n', RN0) + '    } catch (e) { return res.status(400).json(fsErrorBody(e)); }\n  }\n'.length;
+// r6556 (B-32f1 follow, its fresh read's MUST): the unit's form — every second name of the same inode read as the item itself
+const SIBLING0 = load(anchored(FILES, 'caseOnly ? { besides: from } : {}', '{ besides: from }', 'any same inode read as the item itself'), 'sibling0');
+const CASE0 = load(anchored(FILES, 'caseOnly ? { besides: from } : {}', '{}', 'no exception for the item itself'), 'case0');
 const RENAME0 = load(anchored(FILES, FILES.slice(RN0, RN1), '  if (R) { try { return res.json(await R.fs.rename(R.host, remotePath(req.body.oldPath), remotePath(req.body.newPath))); } catch (e) { return res.status(400).json(fsErrorBody(e)); } }\n', 'the release\'s rename road'), 'rename0');   // stale-pins: kept (the release's text, the RED)
 // the agreement cut (move) — and its cross-machine relay replaced by a recorder (299), so no relay child ever starts here
 const AGREE0 = load(anchored(FILES, '  const op = req._transferOp || null;\n  if (machinesDisagree(req)) return res.status(400).json(MACHINES_DISAGREE);\n  if ((srcHost || destHost) && srcHost !== destHost) return crossHostTransfer(req, res, { move: true });', '  const op = req._transferOp || null;\n  if ((srcHost || destHost) && srcHost !== destHost) return res.status(299).json({ cross: true });   // the suite: the relay FROM this machine, recorded', 'the machines\' agreement cut (move)'), 'agree0');
@@ -163,6 +166,16 @@ try {
     // the same entry under another name (a case-blind disk's change of case; here a second hard link): not «another» — a different entry is
     sc.put(path.join(sc.home, 'f1.txt'), 'one entry\n'); fs.linkSync(path.join(sc.home, 'f1.txt'), path.join(sc.home, 'F1.txt'));
     const same = await m.standsAt('m1', path.join(sc.home, 'F1.txt'), { besides: path.join(sc.home, 'f1.txt') }), other = await m.standsAt('m1', path.join(sc.home, 'F1.txt'), { besides: path.join(sc.home, 'renamed') });
+    // r6556: a SECOND hard link under another name is another entry — refused by name, both names stand (the case-only exception above stays)
+    const sibOf = async (fn) => { const s = scene(); s.put(path.join(s.home, 'g1.txt'), 'two names\n'); fs.linkSync(path.join(s.home, 'g1.txt'), path.join(s.home, 'h1.txt')); const r = await call(fn, s, machine(RemoteFs, s), renameBody(path.join(s.home, 'g1.txt'), path.join(s.home, 'h1.txt'), 'm1')); return { code: r.code, bodyCode: r.body && r.body.code, g: read(path.join(s.home, 'g1.txt')), h: read(path.join(s.home, 'h1.txt')), mv: s.calls.remote.some((c) => /\bmv -n /.test(c)) }; };
+    const sib = await sibOf(LIVE.rename), sib0 = await sibOf(SIBLING0.rename);
+    ok(sib.code === 400 && sib.bodyCode === 'rename_target_stands' && sib.g === 'two names\n' && sib.h === 'two names\n' && !sib.mv && sib0.bodyCode !== 'rename_target_stands' && sib0.mv && sib0.h === 'two names\n',
+      `r6556: g1.txt renamed onto h1.txt, a SECOND hard link of it on that machine: refused by name (${sib.bodyCode}), both names stand — RED (the unit's form, any same inode read as the item itself): not refused by name, the act handed to that machine's mv (answered ${sib0.code})`, { sib, sib0 });
+    // its second read's NIT: the case-only arm at the route — the item itself under a new case reaches that machine's mv, as at the release
+    const caseOf = async (fn) => { const s = scene(); s.put(path.join(s.home, 'k1.txt'), 'one entry\n'); fs.linkSync(path.join(s.home, 'k1.txt'), path.join(s.home, 'K1.txt')); const r = await call(fn, s, machine(RemoteFs, s), renameBody(path.join(s.home, 'k1.txt'), path.join(s.home, 'K1.txt'), 'm1')); return { code: r.code, bodyCode: r.body && r.body.code, mv: s.calls.remote.some((c) => /\bmv -n /.test(c)) }; };
+    const cs = await caseOf(LIVE.rename), cs0 = await caseOf(CASE0.rename);
+    ok(cs.bodyCode !== 'rename_target_stands' && cs.mv && cs0.code === 400 && cs0.bodyCode === 'rename_target_stands' && !cs0.mv,
+      `the case-only arm: k1.txt renamed to K1.txt, the same item (stood in by a second name of its inode): not refused by name, the act reaches that machine's mv (${cs.code}), as at the release — RED (no exception for the item itself): «${cs0.bodyCode}», pointing at the item itself`, { cs, cs0 });
     const r0 = scene(); standing(r0, [r0.home]);
     const res0 = await call(RENAME0.rename, r0, machine(RemoteFs, r0), renameBody(path.join(r0.home, 'proj'), path.join(r0.home, 'site'), 'm1'));
     ok(res.code === 400 && res.body.code === 'rename_target_stands' && res.body.params.name === 'site' && !fs.existsSync(path.join(sc.home, 'site/proj')) && fine.code === 200 && read(path.join(sc.home, 'renamed/a.txt')) === 'the remote file\n' && same === false && other === true && !sc.calls.pool.length
@@ -209,7 +222,7 @@ try {
   console.log('⑩ the page: a Cut on one remote machine that finds the name standing says so — no «Overwrite?» that road cannot keep; the words in zh / ja');
   {
     const P = src('src/lib/file-explorer-ops.js'), zh = src('src/lib/i18n-zh.js'), ja = src('src/lib/i18n-ja.js');
-    const K1 = '«{name}» already stands there — a move on that machine does not replace it: move or rename it first', K2 = '«{name}» already stands there: nothing was renamed';
+    const K1 = '«{name}» already stands there — a move on that machine does not replace it: move or rename it first', K2 = '«{name}» already stands there: nothing was renamed — pick another name, or move or rename the one that stands there first';
     const road = P.indexOf("if (!out.ok && out.error === 'exists' && clip.op === 'cut' && sameHost && here.host) { failed++; stood.push(base); continue; }"), ask = P.indexOf('overwriteAll = await showConfirmDialog(');
     const has = (dict, k) => new RegExp(`^  "${k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}": "[^"]*[\\u3040-\\u30ff\\u4e00-\\u9fff][^"]*",$`, 'm').test(dict);
     ok(road > 0 && ask > road && P.includes(`t('${K1}', { name: stood[0] }) : said.length ? ' — ' + said[0] : ''`) && P.includes("else { failed++; if (out.error && out.error !== 'exists' && !out.cancelled) said.push(out.error); }") && P.includes(`d.code === 'move_target_stands') return t('${K1}'`) && P.includes(`d.code === 'rename_target_stands') return t('${K2}'`)
