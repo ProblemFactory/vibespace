@@ -2361,13 +2361,15 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
 
 // THE MACHINE's COMMAND-SANDBOX FACT for a create (lane lg-providers, 主开发 r5751 / r6246 (B)) — read, never awaited: this hub's own
 // (machine-probes' peek: the kept fact, else null while the check runs — it starts it), or a paired machine's (the answer its link
-// holds: DeviceManager.sandboxFactNow). No machine, an old agent, no answer yet = null: no fact. Line comments ON PURPOSE: a block
+// holds: DeviceManager.sandboxFactNow). A machine with no device agent linked (reached by ssh alone, or its link down) and one whose
+// agent is too old cannot be checked: said so (r6325 (2b)); no answer yet = null. Line comments ON PURPOSE: a block
 // comment's close here would pair with the `/api/agent/*` text far above for the suites' comment strippers (test-fork-flag).
 function sandboxFactNow(hosts, hostId) {
   try {
     if (!hostId) return require('./machine-probes').nestedProcPeek();
     const dm = hosts && typeof hosts.connectedDevice === 'function' ? hosts.connectedDevice(hostId) : null;
-    const f = dm && typeof dm.sandboxFactNow === 'function' ? dm.sandboxFactNow() : null;
+    if (!dm) return { state: 'no-check', why: 'no device agent is linked to this machine, so its check cannot be asked', at: null };
+    const f = typeof dm.sandboxFactNow === 'function' ? dm.sandboxFactNow() : null;
     return f && typeof f.state === 'string' ? { state: f.state, why: String(f.why || '').slice(0, 200), at: Number(f.at) || null } : null;
   } catch { return null; }
 }

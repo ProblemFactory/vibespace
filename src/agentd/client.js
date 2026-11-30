@@ -1336,9 +1336,11 @@ class DeviceManager {
     this._sandboxFact = st;
     return st.p;
   }
-  /** …what a create reads (r6246 (B)): the answer this link holds, else null — NEVER a wait; a re-ask whose pause ended starts here. */
+  /** …what a create reads (r6246 (B)): the answer this link holds, else null — NEVER a wait; a re-ask whose pause ended starts here.
+   *  An agent too old to know the check can never answer it: said so (r6325 (2b)), never «no answer yet» for good. */
   sandboxFactNow() {
     const info = this.helloInfo(), s = this._sandboxFact && this._sandboxFact.info === info ? this._sandboxFact : null;
+    if (info && !(Array.isArray(info.capabilities) && info.capabilities.includes('probe-sandbox'))) return { state: 'no-check', why: 'its device agent is too old to know the check' };
     if (info && (!s || (!s.p && !s.kept && this._clock() >= s.retryAt))) this.probeSandbox();
     const r = s && (s.kept || s.answer);
     return r && r.facts && typeof r.facts === 'object' ? r.facts : null;

@@ -403,7 +403,7 @@ console.log(JSON.stringify({ procs: (r.procs || []).length, ok: (r.procs || []).
   const none = await Promise.race([dm.probeSandbox(), new Promise((res) => setTimeout(() => res('hung'), 1000))]);
   const nowRead = dm.sandboxFactNow();
   dm.helloInfo = hello0; dm._request = req0;
-  ok(none === null && nowRead === null && asked === 0 && (real.capabilities || []).includes('probe-sandbox'), `r6246 (H): an agent whose hello lacks the word is never asked — null at once, no request (${JSON.stringify({ none, nowRead, asked })})`);
+  ok(none === null && !!nowRead && nowRead.state === 'no-check' && asked === 0 && (real.capabilities || []).includes('probe-sandbox'), `r6246 (H): an agent whose hello lacks the word is never asked — null at once, no request; a create reads that no check is possible there (r6325) (${JSON.stringify({ none, nowRead, asked })})`);
 }
 
 try { await dm.stop?.(); } catch { }

@@ -1241,7 +1241,7 @@ function deviceProof(nonceH) {
 
 log(`vibespace-device ${VERSION} starting (proto ${PROTO_VERSION}, pid ${process.pid})`);
 fs.writeFileSync(path.join(STATE, 'agentd.pid'), String(process.pid));
-machineProbes.armSandboxCheck({ agentHome: os.homedir() });   // lane lg-providers (主开发 r6246 (A)): the command-sandbox check runs only in an agent started as one — never on a suite's or a lane's temp home
+machineProbes.armSandboxCheck();   // lane lg-providers (主开发 r6246 (A) / r6325): the command-sandbox check runs only in an agent started as one — never on a suite's or a lane's temp home (the rule reads this process's own home)
 // TOFU (design q-042 D2): the first start of an install pins the release keys shipped IN this bundle
 if (!fs.existsSync(TRUST_FILE) && RK.RELEASE_KEYS.length) { try { pinTrust(RK.RELEASE_KEYS, 'bundle'); log(`release keys pinned: ${RK.RELEASE_KEYS.map((k) => k.keyId).join(', ')} (the first start of this install)`); } catch (e) { log(`release keys NOT pinned: ${e.message}`); } }
 // THE FLOOR (fix r2, verify-r1 RED-1): the newest version this install ever ran — a release older than it lands only as

@@ -472,11 +472,12 @@ async function cliBinaryIdentity(cmd) {
 // The answer is a fact of THIS MACHINE, kept until the next start: ok, refused, userns-closed, n/a, and a missing unshare (no
 // program to ask is a fact too). An answer that never came (no answer in time, a run that never reached one) is NOT kept, and is
 // not asked again at every read either (主开发 r6246 (C)): the next run waits SANDBOX_RETRY_MS, doubling to SANDBOX_RETRY_MAX_MS.
-// THE REAL RUN happens only in a hub or a device agent STARTED AS ONE (主开发 r6246 (A)), never in a process a suite made: the hub
-// arms it at its boot unless its root is throwaway (server.js — the ONE test, src/server/throwaway-root.js: every suite's scratch
-// hub is one), the device agent at its start unless its home lies under a temp root (everything a suite starts runs on a temp
-// home: scripts/scratch.mjs). Unarmed — a suite's in-process require, a create a suite drives — and under VS_NO_REAL_CLI (every lane
-// and test machine) it never runs: «not checked». A suite plants each step's answer through `run` (or a planted starter).
+// THE REAL RUN happens only in a hub or a device agent STARTED AS ONE (主开发 r6246 (A) / r6325 (1)), never in a process a suite made:
+// ONE RULE for both (sandboxArmFor over the process's own home) — a home under a temp root is never armed (every process a suite
+// starts runs on a temp home: scripts/scratch.mjs's one re-home verdict, a hub on a CI runner's plain clone too); the hub asks its
+// throwaway test besides (server.js — src/server/throwaway-root.js, the ONE test). Unarmed — a suite's in-process require, a create a
+// suite drives, a copy run from a linked work tree or on a temporary home — and under VS_NO_REAL_CLI (every lane and test machine)
+// it never runs: «not checked here». A suite plants each step's answer through `run` (or a planted starter).
 const USERNS_ARGV = Object.freeze(['--user', '--map-root-user', 'true']);
 const NESTED_PROC_ARGV = Object.freeze(['--user', '--map-root-user', '--mount', '--pid', '--fork', '--mount-proc', 'true']);
 const NESTED_PROC_MS = 4000;   // each step's bound: both steps fit the device op's own 9 s (src/agentd/client.js probeSandbox)
@@ -484,17 +485,18 @@ const SANDBOX_RETRY_MS = 60 * 1000, SANDBOX_RETRY_MAX_MS = 30 * 60 * 1000;
 /** PURE (r6246 (C)): the pause before the next ask after an answer that never came — the first SANDBOX_RETRY_MS, then double the last,
  *  never past SANDBOX_RETRY_MAX_MS. The hub's link to a paired machine paces its re-ask by the same rule. */
 const nextSandboxPause = (lastMs) => (Number(lastMs) > 0 ? Math.min(Number(lastMs) * 2, SANDBOX_RETRY_MAX_MS) : SANDBOX_RETRY_MS);
-/** PURE (r6246 (A)): may THIS process run the real check — a device agent's home under a temp root (a suite's or a lane's scratch
- *  home) may not; `agentHome` null = the hub's call, already judged by its throwaway test. */
-function sandboxArmFor({ agentHome = null, tmpdir = null } = {}) {
-  if (agentHome == null) return true;
-  const h = path.resolve(String(agentHome));
+/** PURE (r6246 (A) / r6325 (1)): may THIS process run the real check — ONE rule for the hub and the device agent: a process whose
+ *  own home lies under a temp root (a suite's or a lane's scratch home) may not; no home to judge, never. */
+function sandboxArmFor({ processHome = null, tmpdir = null } = {}) {
+  if (!processHome) return false;
+  const h = path.resolve(String(processHome));
   const roots = [tmpdir || os.tmpdir(), '/tmp', '/var/tmp'].filter((t) => typeof t === 'string' && t.startsWith('/')).map((t) => path.resolve(t));
   return !roots.some((r) => r !== '/' && (h === r || h.startsWith(r + '/')));
 }
 let _sandboxArmed = false;
-/** The real entry points arm the check: server.js (a hub not throwaway), src/agentd/agentd.js (its own home). → armed? */
-function armSandboxCheck({ agentHome = null } = {}) { _sandboxArmed = sandboxArmFor({ agentHome }); return _sandboxArmed; }
+/** The real entry points arm the check: server.js (a hub not throwaway), src/agentd/agentd.js — the rule reads THIS process's own home at
+ *  the call (a default parameter: server.js captures no home when it loads — test-architecture §113's line-1 census). → armed? */
+function armSandboxCheck({ processHome = os.homedir() } = {}) { _sandboxArmed = sandboxArmFor({ processHome }); return _sandboxArmed; }
 /** PURE: one step's run → null (it ended 0) | { ended: true, line } (unshare's OWN refusal: an exit code it chose, its first line) |
  *  { v } (no answer of the machine: unshare missing — kept —, no answer in time, a run that never reached one — transient). */
 function sandboxStep(r) {
@@ -530,7 +532,7 @@ function nestedProcFact({ run = null, platform = process.platform, env = process
   const step = (argv) => Promise.resolve().then(() => (run || runNested)('unshare', [...argv], NESTED_PROC_MS)).then((r) => r || {}, () => ({ failed: true }));
   const p = (platform !== 'linux' ? Promise.resolve(nestedProcVerdict({ platform }))
     : !run && env.VS_NO_REAL_CLI === '1' ? Promise.resolve(nestedProcVerdict({ platform, notRun: 'not checked on a lane or test machine (VS_NO_REAL_CLI)' }))
-      : !run && !_sandboxArmed ? Promise.resolve(nestedProcVerdict({ platform, notRun: 'not checked: this process was not started as a hub or a device agent' }))
+      : !run && !_sandboxArmed ? Promise.resolve(nestedProcVerdict({ platform, notRun: 'not checked here: this copy runs on a temporary home or from a linked work tree' }))
         : step(USERNS_ARGV).then((userns) => (userns.code === 0 ? step(NESTED_PROC_ARGV).then((nested) => nestedProcVerdict({ platform, userns, nested })) : nestedProcVerdict({ platform, userns }))))
     .then(({ transient, ...v }) => {
       if (run) return { ...v, at };

@@ -214,6 +214,7 @@ function sandboxCheckWords(fact) {
   if (fact.state === 'userns-closed') return `The machine check's first step was refused: ${why}; its nested /proc step was not tried.`;
   if (fact.state === 'ok') return 'The machine check: a nested process namespace mounts its own /proc here, so this failure is not the one it checks.';
   if (fact.state === 'n/a') return `The machine check does not apply here (${why}).`;
+  if (fact.state === 'no-check') return `No machine check is possible on this machine: ${why}.`;   // r6325 (2b): an ssh-only machine, an agent too old
   return `The machine check could not tell (${why}).`;
 }
 function sandboxCardWords(fact) {

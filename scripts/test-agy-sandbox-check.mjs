@@ -31,6 +31,7 @@
 //      stand-in machine handle — never a promise; the spawn carries the words and the fact; RED: the tip's awaited read;
 //   ⑥ RED CONTROLS (patched copies outside the tree).
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { spawn, spawnSync } from 'node:child_process';
@@ -105,9 +106,9 @@ console.log('① the verdict over planted answers, in two steps');
 
 console.log('②a the arm: the real run only in a hub or a device agent started as one (r6246 (A))');
 {
-  const arm = (agentHome, tmpdir = '/tmp') => MP.sandboxArmFor({ agentHome, tmpdir });
-  ok(arm(null) === true && arm('/home/u') === true && arm('/tmpfoo/x') === true && arm('/tmp/vs-rehome-123') === false && arm('/var/tmp/vibespace-lanes/x/.home') === false && arm('/scratch/t/h', '/scratch/t') === false && arm('/tmp') === false,
-    'THE ARM\'s VERDICT (PURE): the hub\'s call (judged by its throwaway test) arms; a device agent on a home under a temp root — a suite\'s or a lane\'s scratch home, the temp variable\'s folder too — does not', '');
+  const arm = (processHome, tmpdir = '/tmp') => MP.sandboxArmFor({ processHome, tmpdir });
+  ok(arm(null) === false && arm('') === false && arm('/home/u') === true && arm('/tmpfoo/x') === true && arm('/tmp/vs-rehome-123') === false && arm('/var/tmp/vibespace-lanes/x/.home') === false && arm('/scratch/t/h', '/scratch/t') === false && arm('/tmp') === false,
+    'THE ARM\'s VERDICT (PURE) — ONE rule for the hub and the device agent (r6325 (1)): a process on a home under a temp root — a suite\'s or a lane\'s scratch home, the temp variable\'s folder too — is never armed; no home to judge, never', '');
   MP._nestedProcReset();
   let spawned = 0;
   MP.useStarter(() => { spawned++; return Promise.resolve(starterAnswer('ok')); });
@@ -117,7 +118,7 @@ console.log('②a the arm: the real run only in a hub or a device agent started 
   const peek1 = MP.nestedProcPeek({ platform: 'linux', env: {} });
   const WC = require(path.join(REPO, 'src/ws-create.js'));
   const create = WC.sandboxFactNow(null, undefined);
-  ok(spawned === 0 && inProc.state === 'unknown' && /not started as a hub or a device agent/.test(inProc.why) && peek0 === null && peek1 && peek1.state === 'unknown' && create && create.state === 'unknown',
+  ok(spawned === 0 && inProc.state === 'unknown' && /^not checked here: this copy runs on a temporary home or from a linked work tree$/.test(inProc.why) && peek0 === null && peek1 && peek1.state === 'unknown' && create && create.state === 'unknown',
     'UNARMED — a suite\'s process, the switch VS_NO_REAL_CLI unset (the hosted job, the box rows): the check, the route\'s peek and an in-process create run NOTHING — «not checked»', JSON.stringify({ spawned, inProc, peek1, create }));
   MP.useStarter(null); MP._nestedProcReset();
   // THE CENSUS of the arm's callers over the tracked tree: the definition; the hub's line behind its throwaway test (every suite's
@@ -126,7 +127,7 @@ console.log('②a the arm: the real run only in a hub or a device agent started 
   const ARM = 'armSandbox' + 'Check(';
   const allowed = (r) => (r.file === 'src/machine-probes.js' && r.text.includes('function ' + ARM))
     || (r.file === 'server.js' && r.text.includes('if (!throwawayRoot) machineProbes.' + ARM + ');'))
-    || (r.file === 'src/agentd/agentd.js' && r.text.includes('machineProbes.' + ARM + '{ agentHome: os.homedir() });'))
+    || (r.file === 'src/agentd/agentd.js' && r.text.includes('machineProbes.' + ARM + ');'))
     || (r.file === 'scripts/test-agy-sandbox-check.mjs' && r.text.includes('useStarter('));
   const armCensus = (rows) => ({ bad: rows.filter((r) => !allowed(r)), hub: rows.filter((r) => r.file === 'server.js').length, agent: rows.filter((r) => r.file === 'src/agentd/agentd.js').length });
   const g = spawnSync('git', ['-C', REPO, '-c', 'grep.threads=2', 'grep', '-n', '-F', ARM, '--', 'src', 'server.js', 'data', 'scripts'], { encoding: 'utf8' });
@@ -135,6 +136,22 @@ console.log('②a the arm: the real run only in a hub or a device agent started 
   ok(g.status === 0 && c.bad.length === 0 && c.hub === 1 && c.agent === 1 && rows.length >= 4, `THE ARM's CALLERS (printed): ${rows.map((r) => `${r.file}:${r.line}`).join(' · ')} — the hub behind its throwaway test, the agent behind its home, this suite only beside a planted starter`, JSON.stringify(c.bad));
   const planted1 = armCensus([...rows, { file: 'scripts/test-other.mjs', line: 9, text: 'MP.' + ARM + ');' }, { file: 'server.js', line: 2, text: 'machineProbes.' + ARM + ');' }]);
   ok(planted1.bad.length === 2 && planted1.hub === 2, 'CONTROL: a planted caller (another suite\'s, an unguarded hub line) is judged red by name', JSON.stringify(planted1.bad));
+  // r6325 (1): THE HUB's ARM asks its own home by the same rule — a hub a suite starts on a CI runner's PLAIN CLONE (not throwaway, so
+  // past its throwaway test) runs on a temp home and is never armed. The hub's line, called as server.js writes it, in THIS process —
+  // a suite's, on its scratch home under a temp root (scripts/scratch.mjs): the rule reads the process's own home at the call
+  const HUB_LINE = 'if (!throwawayRoot) machineProbes.' + ARM + ');';
+  let nh = 0;
+  MP._nestedProcReset();
+  MP.useStarter(() => { nh++; return Promise.resolve(starterAnswer('ok')); }); const hubArmed = MP.armSandboxCheck();
+  const hv = await MP.nestedProcFact({ platform: 'linux', env: {} });
+  ok(read('server.js').includes(HUB_LINE) && /\bfunction armSandboxCheck\(\{ processHome = os\.homedir\(\) \} = \{\}\)/.test(SRC_MP) && hubArmed === false && nh === 0 && /^not checked here/.test(hv.why),
+    `THE HUB ON A PLAIN CLONE WITH A TEMP HOME (the hosted job\'s, no switch set): its line, as written, judged by its own home (${os.homedir()}) — never armed, nothing run`, JSON.stringify({ hubArmed, nh, hv }));
+  MP.useStarter(null); MP._nestedProcReset();
+  const TIPARM = mpCopy('{ _sandboxArmed = sandboxArmFor({ processHome }); return _sandboxArmed; }', '{ _sandboxArmed = true; return _sandboxArmed; }', 'hub-armed-no-home');
+  let nt = 0;
+  TIPARM.useStarter(() => { nt++; return Promise.resolve(starterAnswer('ok')); }); TIPARM.armSandboxCheck();
+  const tv = await TIPARM.nestedProcFact({ platform: 'linux', env: {} });
+  ok(nt === 2 && tv.state === 'ok', 'CONTROL hub-armed-no-home (the tip\'s hub line: armed behind its throwaway test alone, its home not asked): on that plain clone the starter runs — the leg above is RED there', JSON.stringify({ nt, tv }));
   // RED: a copy armed by default — the same in-process ask runs the starter in a suite's process
   const ARMED = mpCopy('let _sandboxArmed = false;', 'let _sandboxArmed = true;', 'armed-by-default');
   let spawned2 = 0;
@@ -146,29 +163,29 @@ console.log('②a the arm: the real run only in a hub or a device agent started 
 console.log('② a fact of the machine, kept until the next start (through the hub\'s starter); an answer that never came is paced (r6246 (C))');
 {
   const asks = [];
-  MP.useStarter((bin, argv, o) => { asks.push({ bin, argv, o }); return Promise.resolve(isFull(argv) ? starterAnswer('mount: /proc: permission denied.\n') : starterAnswer('ok')); }); MP.armSandboxCheck({ agentHome: STAND_IN_HOME });
+  MP.useStarter((bin, argv, o) => { asks.push({ bin, argv, o }); return Promise.resolve(isFull(argv) ? starterAnswer('mount: /proc: permission denied.\n') : starterAnswer('ok')); }); MP.armSandboxCheck({ processHome: STAND_IN_HOME });
   const a = await MP.nestedProcFact({ platform: 'linux', env: {} }), b = await MP.nestedProcFact({ platform: 'linux', env: {} });
   ok(a.state === 'refused' && a.why === 'mount: /proc: permission denied.' && b === a && asks.length === 2 && asks.every((x) => x.bin === 'unshare' && x.o.timeout === 4000),
     'the first ask runs the check (its two steps) through the hub\'s starter (never a fork of the hub); every later ask answers the SAME fact, nothing run again', JSON.stringify({ a, asks: asks.length }));
   MP._nestedProcReset();
-  MP.useStarter((bin, argv, o) => { asks.push({ bin, argv, o }); return Promise.resolve(isFull(argv) ? starterAnswer('mount: /proc: permission denied.\n') : starterAnswer('ok')); }); MP.armSandboxCheck({ agentHome: STAND_IN_HOME });
+  MP.useStarter((bin, argv, o) => { asks.push({ bin, argv, o }); return Promise.resolve(isFull(argv) ? starterAnswer('mount: /proc: permission denied.\n') : starterAnswer('ok')); }); MP.armSandboxCheck({ processHome: STAND_IN_HOME });
   const c = await MP.nestedProcFact({ platform: 'linux', env: {} });
   ok(asks.length === 4 && c.state === 'refused', '…a new start (the memo forgotten) checks again, once');
   MP._nestedProcReset();
   let nS = 0;
-  MP.useStarter(() => { nS++; return Promise.resolve(starterAnswer(NO_USERNS.stderr)); }); MP.armSandboxCheck({ agentHome: STAND_IN_HOME });
+  MP.useStarter(() => { nS++; return Promise.resolve(starterAnswer(NO_USERNS.stderr)); }); MP.armSandboxCheck({ processHome: STAND_IN_HOME });
   const u1 = await MP.nestedProcFact({ platform: 'linux', env: {} }), u2 = await MP.nestedProcFact({ platform: 'linux', env: {} });
   ok(u1.state === 'userns-closed' && u2 === u1 && nS === 1, '…«userns-closed» is a fact of the machine kept like ok: one step run, every later ask the same answer', JSON.stringify({ u1, nS }));
   MP._nestedProcReset();
   let nM = 0;
-  MP.useStarter(() => { nM++; return Promise.resolve({ err: Object.assign(new Error('spawn unshare ENOENT'), { code: 'ENOENT', killed: false }), stdout: '', stderr: '' }); }); MP.armSandboxCheck({ agentHome: STAND_IN_HOME });
+  MP.useStarter(() => { nM++; return Promise.resolve({ err: Object.assign(new Error('spawn unshare ENOENT'), { code: 'ENOENT', killed: false }), stdout: '', stderr: '' }); }); MP.armSandboxCheck({ processHome: STAND_IN_HOME });
   const m1 = await MP.nestedProcFact({ platform: 'linux', env: {} }), m2 = await MP.nestedProcFact({ platform: 'linux', env: {} });
   ok(m1.state === 'unknown' && /not on this machine/.test(m1.why) && m2 === m1 && nM === 1, '…a MISSING unshare (the starter\'s ENOENT) is a fact of the machine too: kept, not asked again (no program to ask)', JSON.stringify({ m1, nM }));
   MP._nestedProcReset();
   // (C) THE PACE: no answer (the starter gave none) — kept for no one, asked again only after 60 s, then 120 s … never past 30 min
   let n2 = 0, T = 1000000;
   const clock = () => T;
-  MP.useStarter(() => { n2++; return Promise.resolve(starterAnswer('none')); }); MP.armSandboxCheck({ agentHome: STAND_IN_HOME });
+  MP.useStarter(() => { n2++; return Promise.resolve(starterAnswer('none')); }); MP.armSandboxCheck({ processHome: STAND_IN_HOME });
   const t1 = await MP.nestedProcFact({ platform: 'linux', env: {}, now: clock });
   const t2 = await MP.nestedProcFact({ platform: 'linux', env: {}, now: clock });
   const p2 = MP.nestedProcPeek({ platform: 'linux', env: {}, now: clock });
@@ -190,12 +207,12 @@ console.log('② a fact of the machine, kept until the next start (through the h
   // RED: a copy with no pace — every ask runs again
   const NOPACE = mpCopy('  if (_nestedPaused && !run && now() < _nestedPaused.until) return Promise.resolve(_nestedPaused.answer);\n', '', 'no-pace');
   let n3 = 0;
-  NOPACE.useStarter(() => { n3++; return Promise.resolve(starterAnswer('none')); }); NOPACE.armSandboxCheck({ agentHome: STAND_IN_HOME });
+  NOPACE.useStarter(() => { n3++; return Promise.resolve(starterAnswer('none')); }); NOPACE.armSandboxCheck({ processHome: STAND_IN_HOME });
   await NOPACE.nestedProcFact({ platform: 'linux', env: {}, now: () => 5 }); await NOPACE.nestedProcFact({ platform: 'linux', env: {}, now: () => 6 });
   ok(n3 === 2, 'CONTROL no-pace (the tip: no answer, asked again at once): two reads, two runs — the pace leg is RED there', JSON.stringify({ n3 }));
   // THE PEEK a route and a create use never waits
   let n4 = 0;
-  MP.useStarter(() => { n4++; return Promise.resolve(starterAnswer('ok')); }); MP.armSandboxCheck({ agentHome: STAND_IN_HOME });
+  MP.useStarter(() => { n4++; return Promise.resolve(starterAnswer('ok')); }); MP.armSandboxCheck({ processHome: STAND_IN_HOME });
   const k0 = MP.nestedProcPeek({ platform: 'linux', env: {} });
   await sleep(20);
   const k1 = MP.nestedProcPeek({ platform: 'linux', env: {} });
@@ -245,8 +262,8 @@ console.log('④ the machine a parameter: a paired machine answers its own fact 
   const old = handle({ _clock: Date.now, helloInfo: () => ({ capabilities: ['probe'] }), _request: () => { req++; return new Promise(() => { }); } });
   const a0 = proto ? await Promise.race([proto.probeSandbox.call(old), sleep(400).then(() => 'hung')]) : 'no method';
   const a0now = proto ? proto.sandboxFactNow.call(old) : 'no method';
-  ok(a0 === null && a0now === null && req === 0,
-    'an OLDER agent (no `probe-sandbox` in its hello) is never asked — null at once, raced against a timer (a removed gate is RED by name, never a hang)', JSON.stringify({ a0, a0now, req }));
+  ok(a0 === null && a0now && a0now.state === 'no-check' && a0now.why === 'its device agent is too old to know the check' && req === 0,
+    'an OLDER agent (no `probe-sandbox` in its hello) is never asked — null at once, raced against a timer (a removed gate is RED by name, never a hang); a create reads that NO check is possible there, and why (r6325 (2b)) — never «no answer yet» for good', JSON.stringify({ a0, a0now, req }));
   let T = 1000;
   const info = { capabilities: ['probe', 'probe-sandbox'] };
   const neu = handle({ _clock: () => T, helloInfo: () => info, _request: (m) => { req++; return Promise.resolve({ facts: { state: 'refused', why: 'w', at: 3 }, op: m.op }); } });
@@ -318,7 +335,7 @@ console.log('⑦ the card: the CLI\'s own words on a FAILED command, once a conv
     const dir = fs.mkdtempSync(path.join(ROOT, tag + '-'));
     const w = start({ dir, env, wrapper });
     w.send(text);
-    if (wantCard) await w.until(() => cards(w).length >= 1);
+    if (wantCard) { await w.until(() => cards(w).length >= 1); await w.until(() => turns(w) >= 1, 4000); }   // the card comes BEFORE its tool's record: read both
     else { await w.until(() => turns(w) >= 1); await sleep(150); }
     const out = { dir, cards: cards(w), failed: toolDone(w, 'failed'), completed: toolDone(w, 'completed') };
     await w.stop();
@@ -340,7 +357,7 @@ console.log('⑦ the card: the CLI\'s own words on a FAILED command, once a conv
     && t0.includes('Another harness can do the command work here.')
     && t0.endsWith('For whoever runs this machine: The machine check: a user namespace is granted here, but a nested process namespace cannot mount its own /proc (mount: /proc: permission denied.).')
     && !/Accept edits|Plan —|enableTerminalSandbox|Sandbox Mode/.test(t0) && c[0].sandbox && c[0].sandbox.fact && c[0].sandbox.fact.state === 'refused',
-    '…the card says ONLY what is known, each with where it comes from (r6248): the page\'s own sentence, what the person\'s report saw (Bypass, their own pick, with what it gives up), another harness, the check\'s answer — never a mode offered as a cure, never a setting the page does not explain', t0);
+    '…the card says ONLY what is known, each with where it comes from (r6248): the page\'s own sentence, what the person\'s report saw (Bypass, picked by the person, with what it gives up), another harness, the check\'s answer — never a mode offered as a cure, never a setting the page does not explain', t0);
   const conv = (w1.records.find((r) => r.type === 'acp' && r.kind === 'session_created') || w1.records.find((r) => r.sessionId) || {}).sessionId || null;
   await w1.stop();
   const MODES = path.join(D1, 'agy-conversation-modes'), marks = (() => { try { return fs.readdirSync(MODES); } catch { return []; } })();
@@ -364,10 +381,11 @@ console.log('⑦ the card: the CLI\'s own words on a FAILED command, once a conv
     said('card-userns', { state: 'userns-closed', why: 'the user namespace is not open here (unshare: write failed /proc/self/uid_map: Operation not permitted)' }),
     said('card-none', null),
     said('card-unk', { state: 'unknown', why: 'unshare (util-linux) is not on this machine: the check could not run' })]);
+  const sNo = await said('card-nocheck', { state: 'no-check', why: 'no device agent is linked to this machine, so its check cannot be asked' });
   ok(sOk.endsWith('The machine check: a nested process namespace mounts its own /proc here, so this failure is not the one it checks.')
     && sUs.endsWith('The machine check\'s first step was refused: the user namespace is not open here (unshare: write failed /proc/self/uid_map: Operation not permitted); its nested /proc step was not tried.') && !/CLI's own|cannot hold|cannot mount|agrees/.test(sUs)
-    && sNone.endsWith('The machine check has no answer yet.') && sUnk.endsWith('The machine check could not tell (unshare (util-linux) is not on this machine: the check could not run).'),
-    '…the check\'s answer for each state: ok · the FIRST step refused (which step, the machine\'s words — no fault named, r6244) · no answer yet (a create hands none: r6246 (B)) · could not tell', JSON.stringify({ sOk, sUs, sNone, sUnk }).slice(0, 900));
+    && sNone.endsWith('The machine check has no answer yet.') && sNo.endsWith('No machine check is possible on this machine: no device agent is linked to this machine, so its check cannot be asked.') && sUnk.endsWith('The machine check could not tell (unshare (util-linux) is not on this machine: the check could not run).'),
+    '…the check\'s answer for each state: ok · the FIRST step refused (which step, the machine\'s words — no fault named, r6244) · no answer yet (a create hands none: r6246 (B)) · no check possible (r6325 (2b)) · could not tell', JSON.stringify({ sOk, sUs, sNone, sUnk }).slice(0, 900));
   const noWords = await once({ tag: 'card-nowords', env: {}, text: 'run sandboxfail', wantCard: false });
   ok(noWords.cards.length === 0 && noWords.failed >= 1, '…a harness that declares no sandbox words gets no card (the words are the harness\'s declaration, handed by the hub)');
   // r6246 (D): THE MATCH — a FAILED command's error OR output, or stderr; never a command that succeeded
@@ -397,7 +415,7 @@ console.log('⑧ the create never waits: the hub\'s fact or a paired machine\'s,
   // the create reads with the hub's own env: the lanes' switch is lifted for this leg only — the starter is PLANTED, nothing real runs
   const laneSwitch = process.env.VS_NO_REAL_CLI;
   delete process.env.VS_NO_REAL_CLI;
-  MP.useStarter(() => sleep(60).then(() => starterAnswer('ok'))); MP.armSandboxCheck({ agentHome: STAND_IN_HOME });
+  MP.useStarter(() => sleep(60).then(() => starterAnswer('ok'))); MP.armSandboxCheck({ processHome: STAND_IN_HOME });
   const h0 = WC.sandboxFactNow(null, undefined);
   await sleep(250);
   const h1 = WC.sandboxFactNow(null, undefined);
@@ -412,8 +430,8 @@ console.log('⑧ the create never waits: the hub\'s fact or a paired machine\'s,
   const p3 = WC.sandboxFactNow(hosts({}), 'h-1');
   const p4 = WC.sandboxFactNow(hosts(dmOf({ state: 'ok' })), 'h-2');
   const p5 = WC.sandboxFactNow({ connectedDevice: () => { throw new Error('boom'); } }, 'h-1');
-  ok(p1 && p1.state === 'refused' && p1.why.length === 200 && p1.at === 7 && !('extra' in p1) && p2 === null && p3 === null && p4 === null && p5 === null && asked === 2 && ![p1, p2, p3, p4, p5].some(thenable),
-    'A PAIRED MACHINE (a stand-in machine handle): the answer its link holds, reshaped and bounded — none yet, an old agent, no link, a throw: null; never a promise', JSON.stringify({ p1, asked }));
+  ok(p1 && p1.state === 'refused' && p1.why.length === 200 && p1.at === 7 && !('extra' in p1) && p2 === null && p3 === null && p4 && p4.state === 'no-check' && p4.why === 'no device agent is linked to this machine, so its check cannot be asked' && p5 === null && asked === 2 && ![p1, p2, p3, p4, p5].some(thenable),
+    'A PAIRED MACHINE (a stand-in machine handle): the answer its link holds, reshaped and bounded — none yet or a throw: null; NO device agent linked (reached by ssh alone, or its link down): no check possible, and why (r6325 (2b)); never a promise', JSON.stringify({ p1, p4, asked }));
   const WCS = read('src/ws-create.js');
   const needle = "const sandboxFact = harness && harness.sandbox && harness.sandbox.needs === 'nested-proc' ? sandboxFactNow(hosts, data.hostId) : null;";
   const at = WCS.indexOf(needle), specAt = WCS.indexOf('const sessionSpec = adapter.buildSessionArgs({', at);
@@ -440,14 +458,14 @@ console.log('⑥ red controls (patched copies outside the tree)');
   ok(r1.state === 'ok', 'CONTROL any-exit-ok (a check that does not read what failed — like one that reads only a switch): the refused machine reads «ok», so ① is RED there', JSON.stringify(r1));
   const NOGATE = mpCopy("    : !run && env.VS_NO_REAL_CLI === '1' ?", '    : false ?', 'no-lane-gate');
   let asked = 0;
-  NOGATE.useStarter(() => { asked++; return Promise.resolve(starterAnswer('ok')); }); NOGATE.armSandboxCheck({ agentHome: STAND_IN_HOME });
+  NOGATE.useStarter(() => { asked++; return Promise.resolve(starterAnswer('ok')); }); NOGATE.armSandboxCheck({ processHome: STAND_IN_HOME });
   const r2 = await NOGATE.nestedProcFact({ platform: 'linux', env: { VS_NO_REAL_CLI: '1' } });
   ok(asked === 2 && r2.state === 'ok', 'CONTROL no-lane-gate (the check run on a lane or test machine): namespaces are made there (both steps), so ①\'s «never runs» leg is RED', JSON.stringify({ asked, r2 }));
   // THE TIP's SINGLE STEP (主开发 r6244 (5)): only the full command, any exit above 0 «refused» — the first-step-refused host
   const ONE = mpCopy('step(USERNS_ARGV).then(', 'Promise.resolve({ code: 0 }).then(', 'single-step');
   const r4 = await ONE.nestedProcFact({ run: () => Promise.resolve(NO_USERNS), platform: 'linux', env: {} });
   ok(r4.state === 'refused', 'CONTROL single-step (the tip\'s verdict: the full command alone): a host whose user namespace itself is refused reads «refused» — the roster would alarm on the most common desktop Linux — so ①\'s «userns-closed» leg is RED there', JSON.stringify(r4));
-  for (const c of copiesCensus(M.files, M.dir, REPO, { minCopies: 6 })) ok(c.pass, c.name, c.detail);
+  for (const c of copiesCensus(M.files, M.dir, REPO, { minCopies: 7 })) ok(c.pass, c.name, c.detail);
 }
 MP.useStarter(null); MP._nestedProcReset();
 fs.rmSync(ROOT, { recursive: true, force: true });
