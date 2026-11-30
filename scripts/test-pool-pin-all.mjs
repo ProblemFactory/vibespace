@@ -59,7 +59,8 @@ function world(Mod, { hot = true, readingOf = null } = {}) {
     wss: { clients: new Set() }, WS_OPEN: 1, broadcastToSession() { }, serverNotice: (k, t, o) => { notices.push(String(t)); noticeKeys.push(String(k)); noticeI18n.push((o && o.i18n) || null); }, serverSetting: () => undefined, getAccounts: () => am,
     getHosts: () => ({ device: async () => ({ poolOrders: async () => { }, ackPoolOrdersLog() { } }) }),
     getUsageHistory: () => ({ _cost: () => 0, ingestRemoteEvents() { } }), recordUsageAttribution() { }, adapterRegistry: { get: () => ClaudeCodeAdapter },
-    getAutoResume: () => ({ armIfEnabled() { }, noteFireOutcome() { }, noteRecovered() { }, noteNoPoolTarget() { }, statusFor: () => null, enabledFor: () => false, fireNow() { } }),
+    // B-9a24 U2b-2 follow (r6484 (1)): the stand-in names a wait (armStamp), so a move's continue takes the queue's real road here (queued, asked)
+    getAutoResume: () => ({ armIfEnabled() { }, noteFireOutcome() { }, noteRecovered() { }, noteNoPoolTarget() { }, statusFor: () => null, enabledFor: () => false, armStamp: () => 1, fireNow() { } }),
     getQuotaProbe: () => null, getSessionMetaStore: () => null,
   });
   const writes = [];

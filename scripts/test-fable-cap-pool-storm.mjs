@@ -175,7 +175,7 @@ function mkWorld({ sameDeadline = false, engineModule = engMod, roster = MEMBERS
     armIfEnabled: (sid, s, until, why, wall) => arms.push({ sid, until, why, wall }),
     noteFireOutcome() { }, noteRecovered() { },
     noteNoPoolTarget(sid, n, reason) { arms.push({ noPoolTarget: reason, sid }); },
-    statusFor: () => null, enabledFor: () => false, fireNow() { },
+    statusFor: () => null, enabledFor: () => false, armStamp: () => 1, fireNow() { },   // armStamp (B-9a24 U2b-2 follow, r6484 (1)): a move's continue takes the queue's real road
   };
   const eng = engineModule.create({
     app, rootDir: root, USAGE_CACHE_DIR: cacheDir, activeSessions: sessions,

@@ -177,14 +177,14 @@ const capState = (q, v) => { const b = capOf(q, v); return b ? q.windowDisplay(b
 // data folder), then ONE reading of A filed by a refresh's write. Options: the gate ('real' = the engine's own beforeAutoResumeFire with a
 // usage probe that COUNTS its starts; 'veto' = a gate that refuses), the spend authorizer's answer, a continue already pending on one
 // conversation (the breaker's fire-pending), the week's use on A, and an account that walls again after the k-th continue
-async function offerScene(tree, { n = 3, gate = 'real', spend = true, pending = null, weekly = 0.08, rewallAfter = 0, second = true, waitMs = 2000, armWith = { bucket: 'fiveHour' }, vetoAfterAsk = false, moveTo = null, wallB = false, road = 'offer', paceMs = 5, spendCap = null, during = null, exitAfter = 0, rejectPending = false, breakerSplit = null, claimGate = null, backToA = null } = {}) {
+async function offerScene(tree, { n = 3, gate = 'real', spend = true, pending = null, weekly = 0.08, rewallAfter = 0, second = true, waitMs = 2000, armWith = { bucket: 'fiveHour' }, vetoAfterAsk = false, moveTo = null, wallB = false, road = 'offer', paceMs = 5, spendCap = null, during = null, exitAfter = 0, rejectPending = false, breakerSplit = null, claimGate = null, backToA = null, followDefault = false, remote = null } = {}) {
   const r = reqOf(tree), AR = r('./src/server/auto-resume.js'), W = r('./src/usage-cache-write.js'), SW = r('./src/store-writer.js');
   let real = null, probes = 0, gates = 0, spendAsked = 0, filedAsks = 0, turn = 0, ticking = false, vetoed = false, movedTo = null, rewall = () => { };
   const turns = [];   // r6332 (1): the loop turn of each whole-verdict ask (a setImmediate ticker counts the turns)
   const gateTurns = [], approved = new Set(), arLogs = [], notices = [];   // r6432: auto-resume's journal and the lines said in a conversation   // U2b: the loop turn each gate was entered in; the conversations the guard let through
   const W2 = exitAfter ? SW.create({ log: { log() { }, warn() { }, error() { } } }) : null;   // U2b: a writer of the scene's own, so a stop of it touches no other leg
   const probe = Object.assign(async () => { probes++; return false; }, { refusal: () => null });
-  const x = engineWorld(tree, { probe, offerTiming: { paceMs, gateWaitMs: 2000, floorMs: 0, pollMs: 2 },
+  const x = engineWorld(tree, { def: followDefault ? 'A' : 'B', probe, offerTiming: { paceMs, gateWaitMs: 2000, floorMs: 0, pollMs: 2 },   // r6484 (2): a default on the walled A
     ar: { ...(road !== 'offer' ? { fireNow: (...a) => real.fireNow(...a), armStamp: (id) => (typeof real.armStamp === 'function' ? real.armStamp(id) : null), breakerSays: (id) => (id === breakerSplit ? { ok: false, reason: 'backoff', key: null, retryAt: Date.now() } : typeof real.breakerSays === 'function' ? real.breakerSays(id) : null),   // r6465: the split placed — the breaker's own clock read an instant before its retryAt
       sayRefusal: (...a) => (typeof real.sayRefusal === 'function' ? real.sayRefusal(...a) : false), enabledFor: (s0) => real.enabledFor(s0) } : {}), armedIds: () => real.armedIds(), statusFor: (id) => real.statusFor(id), noteQuotaReading: (...a) => real.noteQuotaReading(...a), noteLanesOffered: (id, rows, o = {}) => {
       if (typeof real.noteLanesOffered !== 'function') return undefined;
@@ -196,6 +196,8 @@ async function offerScene(tree, { n = 3, gate = 'real', spend = true, pending = 
   const raw = JSON.parse(fs.readFileSync(path.join(x.cacheDir, x.id.A + '.json'), 'utf8'));
   fs.writeFileSync(path.join(x.cacheDir, x.id.A + '.json'), JSON.stringify({ ...raw, fiveHour: { ...raw.fiveHour, utilization: 1.0 }, scopedWeekly: [{ ...raw.scopedWeekly[0], utilization: 0.1 }] }));
   const ids = Array.from({ length: n }, (_, i) => 's' + (i + 1)), ss = ids.map((sid) => x.mkSession(sid, 'A'));
+  if (followDefault) for (const sid of ids) { try { x.am.dropSessionPoolLink(x.P, sid); } catch { } }   // r6484 (2): they follow the pool default (A), no own link
+  if (remote) { const i = ids.indexOf(remote); if (i >= 0) ss[i].host = 'h-remote'; }   // r6484 (2): one follower runs on another device
   const sB = x.mkSession('sB', 'B');
   for (const s0 of [...ss, sB]) s0._autoResume = true;
   const dataDir = fs.mkdtempSync(path.join(ROOT, 'arn-')), sent = [], at = [];
@@ -1198,7 +1200,7 @@ const LEGS = {
   // USABLE member would be continued there under the wake's words naming A, so for that case askQueued's own drop is the only holder
   async 'wake-drops-holders'(T) {
     if (path.resolve(T) !== REPO) return { ok: false, detail: 'judged on this tree only' };
-    const ch = engineCopyOf(T, " : s._isStreaming ? 'it is running a turn' : s._arFiring ? 'a continue of it is already in flight — if that one is refused, its wait and its timed continue stand' : on !== q.member ? 'it lands on another account now' : cold ? 'its pool is cold now — it restarts instead' : null;", " : s._arFiring ? 'a continue of it is already in flight — if that one is refused, its wait and its timed continue stand' : cold ? 'its pool is cold now — it restarts instead' : null;   /* the plant: the two drops removed */", 'holders');
+    const ch = engineCopyOf(T, " : s._isStreaming ? 'it is running a turn' : s._arFiring ? 'a continue of it is already in flight — if that one is refused, its wait and its timed continue stand' : on !== q.member ? 'it lands on another account now' : cold ? 'its pool is cold now — its wait and its timed continue stand' : null;", " : s._arFiring ? 'a continue of it is already in flight — if that one is refused, its wait and its timed continue stand' : cold ? 'its pool is cold now — its wait and its timed continue stand' : null;   /* the plant: the two drops removed */", 'holders');
     if (!ch.planted) return { ok: false, detail: 'the plant (askQueued without its two drops) was not in force' };
     const mv = await offerScene(ch.M, { road: 'wake', n: 4, paceMs: 30, second: false, waitMs: 1000, wallB: true, during: ({ x }) => x.am.ensureSessionPoolLink(x.P, 's3', x.id.B, { why: 'moved while queued' }) });
     const st = await offerScene(ch.M, { road: 'wake', n: 4, paceMs: 30, second: false, waitMs: 1000, during: ({ ss }) => { ss[2]._isStreaming = true; } });
@@ -1263,7 +1265,7 @@ const LEGS = {
     const detail = `the hub stops after the first ⇒ continued ${z.all.join(',') || 'nobody'}, still armed ${z.left.join(',') || 'none'}`;
     if (path.resolve(T) !== REPO) return { ok, detail };
     // r6476: ITS OWN RED, the holder of «nothing late»: a copy of auto-resume whose continue is delivered though its record did not land
-    const cr = fileCopyOf(T, 'src/server/auto-resume.js', [["    if (!landRecord(`the continue of ${id}`)) { back(); save(); return null; }\n", "    landRecord(`the continue of ${id}`);   // the plant: a record not landed still delivers\n"]], 'stop-unlanded');
+    const cr = fileCopyOf(T, 'src/server/auto-resume.js', [["    if (!landRecord(`the continue of ${id}`, { tick })) { back(); save(); return null; }   // r6226: the tick's own context, handed\n", "    landRecord(`the continue of ${id}`, { tick });   // the plant: a record not landed still delivers\n"]], 'stop-unlanded');
     if (!cr.planted) { skip('wake-stop RED CONTROL (a record not landed still delivers): its plant was not in force — not judged'); return { ok, detail }; }
     const b = await offerScene(cr.M, { road: 'wake', n: 4, paceMs: 20, second: false, waitMs: 600, exitAfter: 1 });
     const redOk = b.all.length > 1;
@@ -1295,7 +1297,7 @@ const LEGS = {
     const okA = a.all.join(',') === 's1' && a.left.slice().sort().join(',') === 's2,s3,s4' && a.drainedAt === true;
     const detail = `four moved onto B and queued, then the pool turned cold ⇒ continued ${a.all.join(',') || 'nobody'}, still armed ${a.left.join(',') || 'none'}`;
     if (path.resolve(T) !== REPO) return { ok: okA, detail };
-    const cc = engineCopyOf(T, " : cold ? 'its pool is cold now — it restarts instead' : null;", " : null;   /* the plant: no cold test at the turn */", 'no-cold-test');
+    const cc = engineCopyOf(T, " : cold ? 'its pool is cold now — its wait and its timed continue stand' : null;", " : null;   /* the plant: no cold test at the turn */", 'no-cold-test');
     if (!cc.planted) { skip('move-cold RED CONTROL (no cold test): its plant was not in force — not judged'); return { ok: okA, detail }; }
     const b = await offerScene(cc.M, w);
     const redOk = b.all.length >= 2;
@@ -1323,7 +1325,40 @@ const LEGS = {
     if (!cs.planted) { skip('move-reading RED CONTROL (the silent conversion): its plant was not in force — not judged'); return { ok: okA, detail }; }
     const b = await scene(cs.M);
     const redOk = seen(b.lines) === 0;
-    return { ok: okA && redOk, detail: `${detail} || RED CONTROL, the tip's silent conversion: said ${seen(b.lines)} time(s) (${redOk ? 'the target B lost in silence' : 'NOT red'})` };
+    // r6484 (3): and a red for the CONVERSION itself — a copy whose walk leaves a queued entry as it was (a move stays a move onto B):
+    // at its turn it lands on A, so it is dropped and s3 is not continued
+    const cv = engineCopyOf(T, "      Object.assign(q, { kind: 'offer', rows, member, why: null, cause: null }); delete q.stamp; continue;", "      continue;   /* the plant: no conversion — the queued move stays a move */", 'no-conversion');
+    if (!cv.planted) { skip('move-reading RED CONTROL (no conversion): its plant was not in force — not judged'); return { ok: okA && redOk, detail }; }
+    const c = await scene(cv.M), nc = c.sc.all.filter((x) => x === 's3').length;
+    const redOk2 = nc === 0;
+    return { ok: okA && redOk && redOk2, detail: `${detail} || RED CONTROL, the tip's silent conversion: said ${seen(b.lines)} time(s) (${redOk ? 'the target B lost in silence' : 'NOT red'}) || RED CONTROL, no conversion: s3 sent ${nc} time(s) (${redOk2 ? 'dropped at its turn — it lands on A' : 'NOT red'})` };
+  },
+  // r6484 (2): THE POOL DEFAULT's SITE — four conversations FOLLOW the pool default (no own link), the default on the walled A; B comes
+  // back (its reading, its wake): the pool's default switches to B and its moved conversations' continues are queued in the pass's
+  // order, the first at once, each gate in its own turn, no usage read. One of them (s4) runs on ANOTHER DEVICE (a remote follower):
+  // its member is the pool's link whatever else (accounts.poolMemberOfSession: a session on another host reads the link), so at its
+  // turn it lands on the new default and is continued, paced, like the others — never dropped as landing elsewhere (MEASURED: the
+  // round expected that drop; it holds only for a follower whose link moved again before its turn, wake-drops' scene).
+  // RED: the release's fire at once at the default's site — every gate in one turn, and a read.
+  async 'move-default'(T) {
+    const w = { road: 'move', n: 4, paceMs: 40, second: false, waitMs: 3000, followDefault: true, remote: 's4' };
+    const lineOf = (lines, sid) => (lines.find((l) => new RegExp(`${sid}: its queued continue was dropped at its turn`).test(l)) || '').replace(/^\[auto-resume\] /, '').slice(0, 160);
+    const scene = async (tree0) => {
+      const lines = [], cl = console.log;
+      console.log = (...a) => { lines.push(a.map(String).join(' ')); };
+      try { return { sc: await offerScene(tree0, w), lines }; } finally { console.log = cl; }
+    };
+    const a = await scene(T), turnsA = new Set(a.sc.gateTurns).size, minGap = a.sc.gaps.length ? Math.min(...a.sc.gaps) : 0;
+    const n4 = a.sc.all.filter((x) => x === 's4').length, drop4 = lineOf(a.lines, 's4');
+    const okA = ['s1', 's2', 's3', 's4'].every((sid) => a.sc.all.filter((x) => x === sid).length === 1) && a.sc.gates === 4 && turnsA === 4 && minGap >= 39 && a.sc.probes === 0 && a.sc.drainedAt === true && !drop4;
+    const detail = `the default A→B, four followers (s4 on another device) ⇒ continued ${a.sc.all.join(',') || 'nobody'} (gates ${a.sc.gates} in ${turnsA} turn(s), the smallest gap ${minGap} ms against a pace of 40, usage door starts ${a.sc.probes}); the remote s4 sent ${n4} time(s), its turn dropped it: ${drop4 ? `«${drop4}»` : 'no'}`;
+    if (path.resolve(T) !== REPO) return { ok: okA, detail };
+    const cd = engineCopyOf(T, "    if (hot) for (const t of affected) { try { if (paceContinue(t.serverId, d.to, 'move', `账号池已切换到 ${d.toName || d.to}`, null)) offerNext(); } catch { } }",
+      "    if (hot) for (const t of affected) { try { getAutoResume()?.fireNow?.(t.serverId, `账号池已切换到 ${d.toName || d.to}`); } catch { } }   // the plant: the release's fire at once", 'default-burst');
+    if (!cd.planted) { skip('move-default RED CONTROL (the release\'s fire at once at the default\'s site): its plant was not in force — not judged'); return { ok: okA, detail }; }
+    const b = await scene(cd.M), turnsB = new Set(b.sc.gateTurns).size;
+    const redOk = b.sc.gates >= 3 && turnsB === 1 && b.sc.probes >= 1;
+    return { ok: okA && redOk, detail: `${detail} || RED CONTROL, the release's fire at once at the default's site: gates ${b.sc.gates} in ${turnsB} turn(s), usage door starts ${b.sc.probes}, continued ${b.sc.all.join(',') || 'nobody'} (${redOk ? 'all at once, and a read' : 'NOT red'})` };
   },
   async 'move-person'(T) {
     const m = await offerScene(T, { road: 'move', n: 4, paceMs: 30, second: false, waitMs: 1000, during: ({ real }) => real.noteRecovered('s3', 'user sent a prompt') });
@@ -2153,7 +2188,7 @@ const R3 = ['view', 'refusal-contradicts', 'rejection-is-a-mark', 'twin-not-meas
 // r6476: and the queue legs whose red on master is master's burst, not their own subject (the guard, a person's act, a drop at the turn,
 // a stop, the cold test): each has its own red at this tree now. wake-paced and move-paced STAY on master: their subject IS the release's
 // burst (every gate in one turn, a usage read), the very answer master gives and their own copy gives
-const MASTER_PROVES_NOTHING = ['wake-refused-said', 'wake-press-door', 'wake-rearmed', 'wake-drops-holders', 'wake-refused-split', 'wake-press-inflight', 'move-reading', 'wake-guard', 'wake-person', 'wake-drops', 'wake-stop', 'move-person', 'move-cold'];
+const MASTER_PROVES_NOTHING = ['wake-refused-said', 'wake-press-door', 'wake-rearmed', 'wake-drops-holders', 'wake-refused-split', 'wake-press-inflight', 'move-reading', 'wake-guard', 'wake-person', 'wake-drops', 'wake-stop', 'move-person', 'move-cold', 'move-default'];
 let notOnMaster = 0;
 if (CONTROLS) { notOnMaster = MASTER_PROVES_NOTHING.filter((l) => LEGS[l]).length; say(`NOT RUN ON MASTER ${BASE} — ${notOnMaster} legs whose red there would be by construction or master's burst, not their own subject (no queue, no empty mark, no press door); each one's own copy is its red: ${MASTER_PROVES_NOTHING.filter((l) => LEGS[l]).join(' ')}`); }
 for (const [rev, tag, legs] of CONTROLS ? [[BASE, 'base', Object.keys(LEGS).filter((l) => !MASTER_PROVES_NOTHING.includes(l))], [MERGED397, 'merged397', ['one-basis', 'basis-flip']], [K1R1, 'k1r1', ['pool-own']], [REL397, 'rel397', ['claims-file', 'route', 'page-k3', 'wiring']], ...(ROUNDS ? [[ROUND1, 'round1', Object.keys(LEGS).filter((l) => l !== 'unlock')], [ROUND2, 'round2', R3], [ROUND3, 'round3', R4], [ROUND4, 'round4', R5]] : [])] : []) {

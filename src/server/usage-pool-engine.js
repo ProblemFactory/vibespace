@@ -676,7 +676,7 @@ function sayBasisFlip(pid, raw, byPass) {
   } catch { }
 }
 // a flip another reader found: the pool's conversations were decided on the other basis — a forced pass decides them on this
-// one in the next turn (a hot pool's move fires its armed continue at once — fireNow), said once per flip
+// one in the next turn (a hot pool's move queues its armed continue on the one queue, paced — B-9a24 U2b-2), said once per flip
 function redecideOnBasis(pid, raw) {
   try {
     const p = accounts.get(pid); if (!p || p.type !== 'pooled' || !p.auto) return;
@@ -922,7 +922,7 @@ function askQueued(q, s) {
   let stamp = null; try { stamp = typeof ar.armStamp === 'function' ? ar.armStamp(q.id) : null; } catch { stamp = null; }
   let on = null; try { const f = fireIdentityFor(s); on = f && f.key ? String(f.key) : null; } catch { on = null; }
   const pa = s._accountId ? accounts.get(s._accountId) : null, cold = !!(pa && pa.type === 'pooled' && !(pa.hot && capsOf(pa.backend).hotSwitch === 'verified'));   // U2b-2 (the round's should): the wake's own cold test, again at the turn
-  const drop = stamp == null || stamp !== q.stamp ? 'its wait is not the one it was queued for' : s._isStreaming ? 'it is running a turn' : s._arFiring ? 'a continue of it is already in flight — if that one is refused, its wait and its timed continue stand' : on !== q.member ? 'it lands on another account now' : cold ? 'its pool is cold now — it restarts instead' : null;
+  const drop = stamp == null || stamp !== q.stamp ? 'its wait is not the one it was queued for' : s._isStreaming ? 'it is running a turn' : s._arFiring ? 'a continue of it is already in flight — if that one is refused, its wait and its timed continue stand' : on !== q.member ? 'it lands on another account now' : cold ? 'its pool is cold now — its wait and its timed continue stand' : null;   // r6484 (4): a pool turned cold AFTER the move gets no cold restart — its own timed continue stays its road
   if (drop) { console.log(`[auto-resume] ${q.id}: its queued continue was dropped at its turn (${drop})`); return null; }
   return { fired: !!ar.fireNow(q.id, q.why, { cause: q.cause }) };
 }
@@ -3595,7 +3595,7 @@ function noteTurnEnd(session, rec = null) {
   if (sigs.length && workAfter <= 1) {
     // BLOCKED entry owns this turn's pool evaluation (B-2c9b): it runs AFTER
     // the demotion + the arm, so the link moves in the same tick and a hot
-    // switch's fireNow() finds the session armed
+    // switch's queued continue (paceContinue, B-9a24 U2b-2) finds the session armed
     try { onWalledTurn(session, sigs, closingLine); } catch (e) { console.warn('[wall] blocked-entry failed:', e.message); }
     clearRefile();
     return;
@@ -4103,7 +4103,7 @@ function onWalledTurn(session, sigs, said = null) {
       // move it — a NEAR fire re-enters work through the normal machinery
       // (pre-fire gate re-verifies; the delayed announcement outlives this,
       // so a quick success stays silent). The pool eval in `finally` runs
-      // with the session ARMED, so a hot switch's fireNow() continues it now.
+      // with the session ARMED, so a hot switch queues its continue (the one queue, paced — B-9a24 U2b-2).
       // ASSERTION, NOT PROTECTION (r3 — see nearArmVeto). The near-arm is kept
       // off the rejector by noteSessionWall + the verdict's walled override,
       // both of which have already run; this re-reads that same store so a
@@ -4148,7 +4148,7 @@ function onWalledTurn(session, sigs, said = null) {
     // the per-turn pool evaluation, AFTER the demotion and the arm: the link
     // moves in this same tick (the demoted member reads dead; the decision is
     // taken FROM the member whose credentials the CLI reads) and a hot
-    // switch's fireNow() continues the armed session — through the breaker,
+    // switch queues the armed session's continue (the one queue, paced — B-9a24 U2b-2) — through the breaker,
     // which refuses a second continue onto an identity that just rejected it
     maybePoolAutoSwitch(session);
     // a HELD process whose pool has moved on is left out of the continue path

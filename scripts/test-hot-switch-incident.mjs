@@ -199,7 +199,7 @@ function mkWorld({ engineModule = engMod } = {}) {
   const autoResume = {
     armIfEnabled: (sid, s, until, why) => arms.push({ sid, until, why }),
     noteFireOutcome() { }, noteRecovered: (sid, why) => recovered.push({ sid, why }),
-    noteNoPoolTarget() { }, statusFor: () => null, enabledFor: () => false, fireNow() { }, recentFireFailures: () => [],
+    noteNoPoolTarget() { }, statusFor: () => null, enabledFor: () => false, armStamp: () => 1, fireNow() { }, recentFireFailures: () => [],   // armStamp (B-9a24 U2b-2 follow, r6484 (1)): a move's continue takes the queue's real road
   };
   const eng = engineModule.create({
     app: { get() { }, post() { }, put() { }, delete() { }, use() { }, locals: {} }, rootDir: root, USAGE_CACHE_DIR: cacheDir, activeSessions: sessions,

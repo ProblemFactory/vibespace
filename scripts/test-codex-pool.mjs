@@ -311,7 +311,7 @@ ok('a signed-out target self-heals to a live member at spawn', r2 && am.poolCurr
     const wsClients = new Set(); for (let i = 0; i < clients; i++) wsClients.add({ readyState: 1, send: (x) => sentWs.push(JSON.parse(x)) });
     let arRef = null;
     const recovered = [];   // B-87fd: the idle-wake feed an unknown holder's fresh reading still reaches
-    const stubAr = { armIfEnabled: (sid, s2, until, why) => arms.push({ sid, until, why }), noteRecovered: (id, why) => recovered.push({ id, why }), noteFireOutcome() { }, noteNoPoolTarget() { }, statusFor: () => null, enabledFor: () => false, fireNow() { } };
+    const stubAr = { armIfEnabled: (sid, s2, until, why) => arms.push({ sid, until, why }), noteRecovered: (id, why) => recovered.push({ id, why }), noteFireOutcome() { }, noteNoPoolTarget() { }, statusFor: () => null, enabledFor: () => false, armStamp: () => 1, fireNow() { } };   // armStamp (B-9a24 U2b-2 follow, r6484 (1)): a move's continue takes the queue's real road
     const todos = { add: (key, item) => { const it = { id: 'ut-' + (inbox.length + 1), key, status: 'open', ...item }; inbox.push(it); return it; }, snapshot: () => ({ open: inbox.filter((x) => x.status === 'open'), resolved: [] }), setStatus: (id, st, by) => { const it = inbox.find((x) => x.id === id); if (it) { it.status = st; it.resolvedBy = by; } return it; } };
     const deps = {
       app, rootDir: root, USAGE_CACHE_DIR: cacheDir, activeSessions: sessions,

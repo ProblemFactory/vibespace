@@ -1043,7 +1043,7 @@ console.log('\n§8 half ② fires only the conversations nothing could move (r2)
     // NEGATIVE CONTROL: ONLY the cold clause removed — one mechanism, one control
     const mut = mutantEngine([
       ["      const cold = !!(pa && pa.type === 'pooled' && !(pa.hot && capsOf(pa.backend).hotSwitch === 'verified'));", "      const cold = false; // MUTANT: no cold gate"],
-      [" : cold ? 'its pool is cold now — it restarts instead' : null;", " : null; // PRE-FIX: no cold test at the queue's turn (B-9a24 U2b-2)"],
+      [" : cold ? 'its pool is cold now — its wait and its timed continue stand' : null;", " : null; // PRE-FIX: no cold test at the queue's turn (B-9a24 U2b-2)"],
     ]);
     ok('control setup: the no-cold-gate copy applied its replacements (the wake\'s and the queue\'s turn)', mut.hits === 2, JSON.stringify(mut));
     const w2 = await walled({ hot: false }, mut.mod);
@@ -1151,7 +1151,7 @@ console.log('\n§8 half ② fires only the conversations nothing could move (r2)
     const mutC = mutantEngine([
       ["      const cold = !!(pa && pa.type === 'pooled' && !(pa.hot && capsOf(pa.backend).hotSwitch === 'verified'));",
         "      const cold = !!(pa && pa.type === 'pooled' && !pa.hot); // PRE-FIX: the RAW flag"],
-      [" : cold ? 'its pool is cold now — it restarts instead' : null;", " : null; // PRE-FIX: no cold test at the queue's turn (B-9a24 U2b-2)"],
+      [" : cold ? 'its pool is cold now — its wait and its timed continue stand' : null;", " : null; // PRE-FIX: no cold test at the queue's turn (B-9a24 U2b-2)"],
     ]);
     ok('control setup: the raw-flag copy applied its replacements (the wake\'s and the queue\'s turn)', mutC.hits === 2, JSON.stringify(mutC));
     const w2 = await codexWalled(mutC.mod);
