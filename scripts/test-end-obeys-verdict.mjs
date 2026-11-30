@@ -484,6 +484,10 @@ console.log('⑧b the pool\'s restart and a person\'s end (B-87fd, 主开发 r60
   const M9 = path.join(ROOT, 'meta9'), CIDQ = 'e2e00000-0000-4000-8000-0000000000fc';
   const revScene = async (Mx, dir) => { seed(dir, [['cw-38-1794880000038', PERSON]], CIDQ); const inst = mk2(Mx, dir);
     const k = await inst.keepEnded('cw-39-1794880000039', { backend: 'claude', backendSessionId: CIDQ, name: 'Pool first', cwd: '/tmp', mode: 'chat' }, { kind: 'restart', actorId: 'pool-restart', name: null });
+    // 主开发 r6626: THE ORDER A FACT, never a race. The pool's own copy is set aside before the load: the load skips this boot's own copy
+    // anyway (it is in the kept map), while a copy whose rank drops it (the red's) unlinks it through the store writer — an unlink still
+    // in flight let the same load read that copy again and put it back, so under load the red read «the pool's record stays»
+    try { fs.renameSync(path.join(dir, 'cw-39-1794880000039.json.stopped'), path.join(dir, 'cw-39-1794880000039.json.aside')); } catch { }
     const row = (await inst.stoppedSessions()).find((r) => r.backendSessionId === CIDQ) || {};
     return { ...row, staged: !!k && k.stopReason === 'dead-socket-at-boot' }; };   // staged: the pool's record kept BEFORE the load read the older copy
   const rev = await revScene(BR, M9);
