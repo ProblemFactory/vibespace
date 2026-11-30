@@ -161,7 +161,13 @@ const { UserTodoManager } = require('../src/user-todos.js');
 const { adoptCapturedId } = require('../src/claude-lock-capture.js');
 const GM = require('../src/grant-model.js');
 const GS = require('../src/server/grants-store.js');
-const echoPort = await new Promise((r) => { const s = net.createServer((c) => c.on('data', (d) => c.write(Buffer.concat([Buffer.from('EX:'), d])))); s.listen(0, '127.0.0.1', () => r(s.address().port)); s.unref(); });
+// B-3dbd (r6533, lane lg-providers): every wait of this suite ends on its FACT under a generous bound (FACT_MS) whose expiry is a NAMED
+// harness line, never a silent read of whatever is there — the echo of the bytes, the close of a cut, the judgement an event wired, the
+// ask's settle (was: a write, sleep 120, read; a 1000 ms close; the ask raced against sleep(1000)). `echoDelay` places a late echo AT WILL
+const FACT_MS = 20000;
+let echoDelay = 0;
+const harness = (what) => ok(false, `the suite waited ${FACT_MS} ms for ${what} — it never came (a harness line, never the leg's verdict)`);
+const echoPort = await new Promise((r) => { const s = net.createServer((c) => c.on('data', (d) => { const out = Buffer.concat([Buffer.from('EX:'), d]); if (echoDelay) setTimeout(() => { try { c.write(out); } catch { } }, echoDelay); else c.write(out); })); s.listen(0, '127.0.0.1', () => r(s.address().port)); s.unref(); });
 let runs = 0;
 const mkDevice = () => ({
   async serveSocks() { return { port: echoPort }; },
@@ -170,9 +176,21 @@ const mkDevice = () => ({
   async runCmd() { runs++; return { code: 0, stdout: 'ran', stderr: '', truncated: false, timedOut: false }; },
 });
 const credsOf = (url) => { const m = /^socks5h:\/\/([^:]+):([^@]+)@127\.0\.0\.1:(\d+)$/.exec(url); return m && { user: m[1], pass: m[2], port: Number(m[3]) }; };
-const openConn = (port, c) => new Promise((resolve) => { const s = net.connect(port, '127.0.0.1', () => s.write(Buffer.from([0x05, 1, 0x02]))); let st = 0, got = ''; s.on('data', (d) => { if (st === 0) { st = 1; s.write(Buffer.concat([Buffer.from([0x01, c.user.length]), Buffer.from(c.user), Buffer.from([c.pass.length]), Buffer.from(c.pass)])); } else if (st === 1) { st = 2; resolve({ s, got: () => got }); } else got += d; }); s.on('error', () => {}); setTimeout(() => resolve({ s, got: () => got }), 2000); });
-const talk = async (o, msg) => { if (o.s.destroyed) return ''; o.s.write(msg); await sleep(120); return o.s.destroyed ? '' : o.got(); };
-const closed = (o, ms = 1000) => new Promise((res) => { if (o.s.destroyed) return res(true); o.s.once('close', () => res(true)); setTimeout(() => res(false), ms); });
+const openConn = (port, c) => new Promise((resolve) => { const s = net.connect(port, '127.0.0.1', () => s.write(Buffer.from([0x05, 1, 0x02]))); let st = 0, got = ''; s.on('data', (d) => { if (st === 0) { st = 1; s.write(Buffer.concat([Buffer.from([0x01, c.user.length]), Buffer.from(c.user), Buffer.from([c.pass.length]), Buffer.from(c.pass)])); } else if (st === 1) { st = 2; resolve({ s, got: () => got }); } else got += d; }); s.on('error', () => {}); const t = setTimeout(() => { if (st < 2) harness('the SOCKS pair\'s greeting'); resolve({ s, got: () => got }); }, FACT_MS); if (t.unref) t.unref(); });
+/** The bytes' FACT: `msg` written, then its echo (the connection carried it) OR the connection's close (it did not) — whichever comes. */
+const echoOrClose = (o, msg) => new Promise((res) => {
+  if (o.s.destroyed) return res('closed');
+  let t = null;
+  const done = (v) => { clearTimeout(t); o.s.off('data', onData); o.s.off('close', onClose); res(v); };
+  const onData = () => { if (o.got().includes('EX:' + msg)) done('echo'); }, onClose = () => done('closed');
+  o.s.on('data', onData); o.s.once('close', onClose);
+  t = setTimeout(() => done('late'), FACT_MS);
+  try { o.s.write(msg); } catch { done('closed'); }
+});
+const talk = async (o, msg) => { const v = await echoOrClose(o, msg); if (v === 'late') harness(`the echo of «${msg}» or the connection's close`); return v === 'echo' ? o.got() : ''; };
+/** The release's talk (a write, sleep 120, read) — kept for the control of the late echo only */
+const talkByClock = async (o, msg) => { if (o.s.destroyed) return ''; o.s.write(msg); await sleep(120); return o.s.destroyed ? '' : o.got(); };
+const closed = (o, what = 'the connection\'s close') => new Promise((res) => { if (o.s.destroyed) return res(true); let t = null; o.s.once('close', () => { clearTimeout(t); res(true); }); t = setTimeout(() => { harness(what); res(false); }, FACT_MS); });
 const auth = (port, c) => new Promise((resolve) => { const s = net.connect(port, '127.0.0.1', () => s.write(Buffer.from([0x05, 1, 0x02]))); let st = 0; s.on('data', (d) => { if (st === 0) { st = 1; s.write(Buffer.concat([Buffer.from([0x01, c.user.length]), Buffer.from(c.user), Buffer.from([c.pass.length]), Buffer.from(c.pass)])); } else { s.destroy(); resolve(d[1]); } }); s.on('error', () => resolve(-1)); setTimeout(() => { s.destroy(); resolve(-2); }, 1500); });
 
 /** A world wired EXACTLY as server.js wires it. */
@@ -188,6 +206,10 @@ function world(Mgr = ExitProxyManager, dir = path.join(SCR, `w${++wn}`)) {
   const grants = GS.create({ dataDir: dir });   // lane grants-unify: THE store the lists live in
   const sessionStatusKey = (s, id) => { const b = s?.backendSessionId || s?.claudeSessionId; return b ? `${s.backend || 'claude'}:${b}` : `webui:${id}`; };
   ex = new Mgr({ hosts, grants, userTodos: todos, sessionsMap: () => sessions, log: () => {}, groupsOf: (s, id) => tasks.memberIds({ sessionKey: sessionStatusKey(s, id), cwd: s.cwd, hostId: s.host || null, initialGroupId: s._initialGroupId, initialGroupIds: s._initialGroupIds }), lineageOf: (ids) => tasks.grantGroupsOf(ids).inherited });   // + the lineage, as server.js wires it (lane lg-group-parents U3a)
+  // B-3dbd (r6533): THE JUDGEMENT AN EVENT WIRED is a fact — every road (the hooks below, onSessionEnd, onMachineUnpaired, setAccess)
+  // goes through rejudgeAll; each call's `done` is kept, so a leg waits for the judgement after its event, never a clock
+  const judge0 = ex.rejudgeAll.bind(ex); ex._judged = [];
+  ex.rejudgeAll = (...a) => { const o = judge0(...a); ex._judged.push(o && o.done ? o.done : Promise.resolve()); return o; };
   hosts.onReachChange = (why) => ex.rejudgeAll(`hosts-${why}`);          // server.js (A-r3a)
   grants.onChange(({ door }) => { if (door === 'exit') { try { ex.rejudgeAll('grants'); } catch { } } });   // server.js (lane grants-unify)
   const broadcastActiveSessions = () => { try { ex.rejudgeAll('sessions'); } catch { } }; // server.js (the census's C4)
@@ -205,33 +227,47 @@ async function arm(w, hid, id, { ask = true } = {}) {
   const o = await openConn(r.localPort, cr);
   const carried = (await talk(o, 'one')).includes('EX:one');
   let p = null, item = null;
+  const box = {};   // the ask's settle, read after the judgement (B-3dbd r6533: was raced against sleep(1000))
   if (ask) {
-    p = w.ex.run(S, id, 'Box', 'id').then((v) => ({ v }), (e) => ({ e }));
-    await sleep(20);
-    const k = w.ex.listAsks().find((a) => a.sessionId === id);
+    p = w.ex.run(S, id, 'Box', 'id').then((v) => (box.r = { v }), (e) => (box.r = { e }));
+    let k = null; const t0 = Date.now();
+    while (!(k = w.ex.listAsks().find((a) => a.sessionId === id)) && Date.now() - t0 < FACT_MS) await sleep(5);   // the ask FILED — its fact
+    if (!k) harness('the ask to be filed');
     item = k && (w.todos.snapshot().open || []).find((it) => it.action && it.action.askId === k.askId);
   }
-  return { o, cr, port: r.localPort, carried, p, item };
+  return { o, cr, port: r.localPort, carried, p, item, box };
 }
 /** What the leg saw after the event. */
-async function outcome(w, hid, id, a, waitMs = 1000) {
-  const cut = await closed(a.o, waitMs);
-  const after = await talk(a.o, 'two');
-  const r = a.p ? await Promise.race([a.p, sleep(waitMs).then(() => ({ waiting: true }))]) : null;
+async function outcome(w, hid, id, a, { mark = 0, expect = 'withdrawn' } = {}) {
+  // B-3dbd (r6533): the judgement the event wired — a withdrawal REQUIRES one (its fact, bounded and named); a kept leg's event may
+  // wire none (a re-pair writes no reach), so it awaits one only if it started — then the bytes' fact: the echo, or the close of a cut
+  await new Promise((r) => setImmediate(r));
+  if (expect === 'withdrawn') {
+    const t0 = Date.now();
+    while (w.ex._judged.length <= mark && Date.now() - t0 < FACT_MS) await sleep(5);
+    if (w.ex._judged.length <= mark) harness('the judgement the event wired (no re-judge ran after it)');
+  }
+  await Promise.all(w.ex._judged.slice(mark));
+  await new Promise((r) => setImmediate(r));   // the settles the judgement made reach their handlers
+  const v = await echoOrClose(a.o, 'two');
+  if (v === 'late') harness('the echo of «two» or the connection\'s close');
+  const cut = v === 'closed', after = v === 'echo' ? a.o.got() : '';
+  const r = a.p ? (a.box.r || { waiting: true }) : null;
   const it = a.item ? w.todos.get(a.item.id) : null;
   let usedBy = null; try { usedBy = w.ex.view(hid).usedBy; } catch { usedBy = { use: [], run: [], gone: true }; }
   const pair = await auth(a.port, a.cr);
   return { cut, bytes: after.includes('EX:two'), code: r ? (r.e ? r.e.code : r.waiting ? 'waiting' : 'ran') : null, resolvedBy: it ? it.resolvedBy : null, listed: usedBy.use.some((u) => u.sessionId === id), asks: usedBy.run.filter((k) => k.sessionId === id).length, pair };
 }
 const withdrawn = (x, askCode, resolvedBy) => x.cut && !x.bytes && (askCode === null || (x.code === askCode && x.resolvedBy === resolvedBy)) && !x.listed && x.asks === 0 && x.pair !== 0;
-async function leg(name, { setup, event, askCode = 'not_granted', resolvedBy = 'revoked', ask = true, Mgr, expect = 'withdrawn', waitMs = 1000 }) {
+async function leg(name, { setup, event, askCode = 'not_granted', resolvedBy = 'revoked', ask = true, Mgr, expect = 'withdrawn' }) {
   const w = world(Mgr);
   const hid = w.hosts.add({ name: 'Box', user: 'u', host: 'box.invalid' });
   const id = await setup(w, hid);
   const a = await arm(w, hid, id, { ask });
   const pre = a.carried && (!ask || !!a.item);
+  const mark = w.ex._judged.length;
   await event(w, hid, id);
-  const x = await outcome(w, hid, id, a, expect === 'withdrawn' ? waitMs : 300);
+  const x = await outcome(w, hid, id, a, { mark, expect });
   const res = expect === 'withdrawn' ? pre && withdrawn(x, ask ? askCode : null, resolvedBy) : pre && !x.cut && x.bytes && x.listed;
   try { a.o.s.destroy(); } catch { }
   for (const k of w.ex.listAsks()) { try { w.ex.answerAsk(k.askId, { answer: 'deny', by: 'user' }); } catch { } }
@@ -290,6 +326,19 @@ for (const [name, spec] of EVENTS) {
   const r = await leg(name, spec);
   ok(r.ok, `${name} ⇒ the open connection stops carrying bytes, ${spec.ask === false ? '' : `the ask settles ${spec.askCode || 'not_granted'} (item ${spec.resolvedBy || 'revoked'}), `}the row no longer lists it, its pair is refused`, r);
 }
+// B-3dbd (r6533): THE LATE ECHO PLACED AT WILL — the machine's end answers 200 ms late (a stall in the talk's own window): the leg's talk
+// waits for that fact; the release's talk (a write, sleep 120, read) reads on before it and calls a live connection dead — the clock's verdict
+{
+  echoDelay = 200;
+  const w = world(ExitProxyManager);
+  const hid = w.hosts.add({ name: 'Box', user: 'u', host: 'box.invalid' });
+  w.sessions.set('w1', S('c1')); grantBoth(w, hid, [{ kind: 'session', id: 'claude:c1' }]);
+  const a = await arm(w, hid, 'w1', { ask: false });
+  const byClock = (await talkByClock(a.o, 'three')).includes('EX:three');
+  echoDelay = 0;
+  ok(a.carried && !byClock, 'B-3dbd (r6533): an echo placed 200 ms late — the leg\'s talk waits for it and reads the connection LIVE; CONTROL: the release\'s talk (a write, sleep 120, read) reads on before it and calls the same live connection dead', { carried: a.carried, byClock });
+  a.o.s.destroy(); for (const [k] of w.ex._live) await w.ex.stop(k); w.todos.stop();
+}
 // the events that must NOT withdraw
 {
   const r = await leg('a re-pair of the machine (a rotated dial token)', { expect: 'kept', ask: false,
@@ -313,7 +362,7 @@ for (const [name, spec] of EVENTS) {
   w.sessions.set('w1', S('c1')); grantBoth(w, hid, [{ kind: 'session', id: 'claude:c1' }]);
   const a = await arm(w, hid, 'w1');
   for (const fn of [...timers.values()]) fn();
-  const x = await Promise.race([a.p, sleep(1000).then(() => ({ waiting: true }))]);
+  let tx = null; const x = await Promise.race([a.p, new Promise((r) => { tx = setTimeout(() => { harness('the expired ask\'s settle'); r({ waiting: true }); }, FACT_MS); })]); clearTimeout(tx);
   ok(x.e && x.e.code === 'ask_expired' && w.todos.get(a.item.id).resolvedBy === 'ask-expired' && w.ex.view(hid).usedBy.run.length === 0, 'the ask\'s own 60 s expiry settles it (ask_expired, the item resolved ask-expired, the row lists no ask)', { code: x.e && x.e.code, by: w.todos.get(a.item.id).resolvedBy });
   a.o.s.destroy(); for (const [k] of w.ex._live) await w.ex.stop(k); w.todos.stop();
 }
@@ -349,7 +398,7 @@ for (const [name, spec] of EVENTS) {
   const live = w.ex._live.get(hid); for (const s of live.sockets) s.destroy(); live.server.close();
   for (const k of w.ex._asks.values()) { try { w.ex.timers.clear(k.timer); } catch { } }
   w.todos.stop();
-  const cut = await closed(a.o);
+  const cut = await closed(a.o, 'the dead process\'s connection to close');
   // the new process over the SAME data dir; restoreSessions brings w1 back under the same id
   const w2 = world(ExitProxyManager, dir);
   w2.sessions.set('w1', S('c1'));
@@ -389,7 +438,7 @@ console.log('③ control (a patched copy)');
   const { ExitProxyManager: Dead } = M.load('src/exit-proxy.js', patched, 'judgesnobody');
   const picks = EVENTS.filter(([n]) => /cwd moves|codex thread change|Import config narrowing|Task Group DELETE/.test(n));
   for (const [name, spec] of picks) {
-    const r = await leg(name, { ...spec, Mgr: Dead, waitMs: 300 });
+    const r = await leg(name, { ...spec, Mgr: Dead });
     ok(!r.ok && r.x.bytes, `CONTROL: with a re-judge that judges nobody "${name}" leaves the open connection carrying bytes — the leg above goes red`, r);
   }
 }
