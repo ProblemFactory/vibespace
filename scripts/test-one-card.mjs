@@ -46,7 +46,7 @@ const HTML = read('public/card.html');
 const SCRIPT = (HTML.match(/<script>([\s\S]*)<\/script>/) || [])[1] || '';
 const STYLE = (HTML.match(/<style>([\s\S]*)<\/style>/) || [])[1] || '';
 /** THE BUDGET (item 7): the RAW file's bytes — U1's measure; a later unit raises it only by a named line in its commit */
-const RAW_MAX = 15200;   // r6423's cure: + four words and its branches (14 464 raw); r6440's: «mine» in the closed draw (a press's own «Sent.» kept), the cut press held (15 109 raw)
+const RAW_MAX = 18700;   // r6423's cure: + four words and its branches (14 464 raw); r6440's: «mine» in the closed draw, the cut press held (15 109 raw); r6453's: the closed states, the reply kept across the sign-in, the look (18 6xx raw)
 /** THE BUDGET AS FETCHED (主开发 r6439): the whole page, every card kind, gzip at its highest level — judged at 24 KB (inside a fresh connection's second flight); ONE file */
 const GZIP_MAX = 24 * 1024;
 
@@ -98,11 +98,12 @@ console.log('② the file (items 2, 6, 7): its policy, its census, its budget, i
 
 // ── ③ the page in a stand-in browser ──
 class Node0 {
-  constructor(tag, doc) { this.tagName = String(tag).toUpperCase(); this.doc = doc; this.children = []; this.className = ''; this._t = ''; this.on = {}; this.value = ''; this.placeholder = ''; this.type = ''; this.href = ''; }
+  constructor(tag, doc) { this.tagName = String(tag).toUpperCase(); this.doc = doc; this.children = []; this.className = ''; this._t = ''; this.on = {}; this.value = ''; this.placeholder = ''; this.type = ''; this.href = ''; this.parent = null; }
+  remove() { if (this.parent) this.parent.children = this.parent.children.filter((c) => c !== this); this.parent = null; }
   set textContent(v) { this._t = String(v); this.children = []; }
   get textContent() { return this._t + this.children.map((c) => c.textContent).join(''); }
-  append(...n) { this.children.push(...n); }
-  replaceChildren(...n) { this.children = [...n]; this._t = ''; }
+  append(...n) { for (const c of n) c.parent = this; this.children.push(...n); }
+  replaceChildren(...n) { for (const c of n) c.parent = this; this.children = [...n]; this._t = ''; }
   addEventListener(t, f) { (this.on[t] = this.on[t] || []).push(f); }
   get classList() { const me = this; const set = () => new Set(me.className.split(/\s+/).filter(Boolean)); return { add(c) { const s = set(); s.add(c); me.className = [...s].join(' '); }, remove(c) { const s = set(); s.delete(c); me.className = [...s].join(' '); }, contains(c) { return set().has(c); } }; }
   all() { return [this, ...this.children.flatMap((c) => c.all())]; }
@@ -110,8 +111,9 @@ class Node0 {
 }
 const flush = async () => { for (let i = 0; i < 8; i++) await new Promise((r) => setImmediate(r)); };
 /** One page: `answers(path, opts)` → {status, body} | 'reject'. */
-async function page({ hash = '#foryou/ut-abc', answers, lang = null, framed = false, nav = 'en-US', script = SCRIPT }) {
-  const doc = { created: [], documentElement: { lang: '' }, title: '' };
+async function page({ hash = '#foryou/ut-abc', answers, lang = null, framed = false, nav = 'en-US', script = SCRIPT, cookie = '', session = new Map() }) {
+  const styleSet = {};
+  const doc = { created: [], documentElement: { lang: '', style: { setProperty: (k, v) => { styleSet[k] = v; }, colorScheme: '' } }, title: '', cookie };
   const root = new Node0('main', doc);
   doc.getElementById = (id) => (id === 'c' ? root : null);
   doc.createElement = (t) => { doc.created.push(String(t).toLowerCase()); return new Node0(t, doc); };
@@ -119,10 +121,11 @@ async function page({ hash = '#foryou/ut-abc', answers, lang = null, framed = fa
   const win = {}; win.self = win; win.top = framed ? {} : win;
   const fetchStub = async (p, o) => { calls.push({ path: p, method: (o && o.method) || 'GET', body: o && o.body ? JSON.parse(o.body) : null, cred: o && o.credentials }); const a = answers(p, o || {}, calls); if (a === 'reject') throw new TypeError('Failed to fetch'); return { ok: a.status >= 200 && a.status < 300, status: a.status, json: async () => a.body }; };
   const ls = { getItem: (k) => (k === 'vibespace.lang' ? lang : null) };
-  new Function('document', 'window', 'location', 'fetch', 'localStorage', 'navigator', 'setTimeout', 'Date', script)(doc, win, { hash }, fetchStub, ls, { language: nav }, (f, ms) => timers.push({ f, at: clock.t + ms }), { now: () => clock.t });
+  const ss = { getItem: (k) => (session.has(k) ? session.get(k) : null), setItem: (k, v) => session.set(k, String(v)), removeItem: (k) => session.delete(k) };
+  new Function('document', 'window', 'location', 'fetch', 'localStorage', 'navigator', 'setTimeout', 'Date', 'sessionStorage', script)(doc, win, { hash }, fetchStub, ls, { language: nav }, (f, ms) => timers.push({ f, at: clock.t + ms }), { now: () => clock.t }, ss);
   await flush();
   const P = {
-    root, doc, calls, clock,
+    root, doc, calls, clock, styleSet, session,
     text: () => root.textContent,
     nodes: () => root.all(),
     buttons: () => root.all().filter((n) => n.tagName === 'BUTTON'),
@@ -202,6 +205,44 @@ console.log('③ the page in a stand-in browser (items 1, 4, 5, 9, 10, 11)');
   await P.wait(); await P.click(P.button('Undo'));
   ok(P.posts()[1].body.status === 'open' && P.posts()[1].body.shown === 'S-done' && /Open again\./.test(P.text()) && !!P.box(), 'Undo reopens it with the digest of the card it pressed; the open card is back');
 }
+// r6453 (the pictures): what a person meets
+{
+  // (2) the For-you reply rides the sign-in round trip in this tab's session storage, under the item's id
+  const session = new Map();
+  const P = await page({ session, answers: (pth, o) => (o.method === 'POST' ? { status: 401, body: {} } : readOf(ITEM())) });
+  await P.wait(); await P.type('typed before the cookie ran out'); await P.click(P.button('Send'));
+  const kept = session.get('vs-card-reply:ut-abc');
+  const B = await page({ session, answers: () => readOf(ITEM()) });
+  ok(kept === 'typed before the cookie ran out' && B.box().value === 'typed before the cookie ran out' && !session.has('vs-card-reply:ut-abc'), 'r6453 (2): signed out with a typed reply ⇒ kept in this tab\'s session storage under the item\'s id; back from the sign-in ⇒ put back in the box and removed', { kept, box: B.box() && B.box().value });
+  const tip = anchored(SCRIPT, "if (typed.trim()) sessionStorage.setItem(KEEP, typed);", "", 'the keep cut (the tip)');
+  const s2 = new Map(), T = await page({ script: tip, session: s2, answers: (pth, o) => (o.method === 'POST' ? { status: 401, body: {} } : readOf(ITEM())) });
+  await T.wait(); await T.type('lost at the sign-in'); await T.click(T.button('Send'));
+  const T2 = await page({ script: tip, session: s2, answers: () => readOf(ITEM()) });
+  ok(T2.box().value === '', 'RED (the tip): back from the sign-in, the box is empty');
+  // (3) the arming note goes when the buttons wake
+  const A = await page({ answers: () => readOf(ITEM()) });
+  await A.click(A.button('Send'));
+  const said = /Just appeared/.test(A.text()); await A.wait();
+  ok(said && !/Just appeared/.test(A.text()), 'r6453 (3): «Just appeared — read it first» is said for a held press and GOES when the buttons wake');
+  // (4) the hold: the sentence first, the button under it
+  const H = await page({ answers: (pth, o) => (o.method === 'POST' ? { status: 409, body: { code: 'reply_in_flight' } } : readOf(ITEM())) });
+  await H.wait(); await H.type('x'); await H.click(H.button('Send'));
+  const order = H.root.children.map((n) => (n.tagName === 'DIV' ? 'row' : n.className));
+  ok(order.indexOf('note') >= 0 && order.lastIndexOf('note') < order.lastIndexOf('row') && H.button('Read it again').className === 'main', 'r6453 (4): the hold says its sentence FIRST, «Read it again» under it — the main action', order);
+  // (5) a notice is headed as a notice and simply shown with the door
+  const N = await page({ answers: () => readOf(ITEM({ kind: 'notice', text: 'The nightly run finished.' }), { page: 'door', chips: [] }) });
+  ok(/A notice from Builder/.test(N.text()) && !/Builder asks/.test(N.text()) && !/This kind of item is answered in VibeSpace/.test(N.text()) && N.links().some((l) => l.href === '/'), 'r6453 (5): a notice is headed «A notice from NAME» and shown with the door — not «asks», not «this kind is handled in VibeSpace»');
+  // (6) the look: ONE main action per state; the app's own ground by the launch ground's strict rule, the ink by its luminance
+  const M = await page({ answers: () => readOf(ITEM()) });
+  ok(M.buttons().filter((b) => b.className === 'main').map((b) => b.textContent).join() === 'Send', 'r6453 (6): one main action on the open card (Send); the others plain');
+  const L = await page({ cookie: 'a=1; vs_ground=%23f5f5f5', answers: () => readOf(ITEM()) }), Dk = await page({ cookie: 'vs_ground=%23101820', answers: () => readOf(ITEM()) }), X = await page({ cookie: 'vs_ground=red;x', answers: () => readOf(ITEM()) });
+  ok(L.styleSet['--bg'] === '#f5f5f5' && L.styleSet['--ink'] === '#1e293b' && Dk.styleSet['--bg'] === '#101820' && !Dk.styleSet['--ink'] && !X.styleSet['--bg'], 'r6453 (6): the app\'s own ground (vs_ground) as the page\'s, a light one with the launch\'s dark ink; a word that is no colour changes nothing', { L: L.styleSet, Dk: Dk.styleSet, X: X.styleSet });
+  const LG = require(path.join(REPO, 'src/launch-ground.js'));
+  const twin = new Function(`${(SCRIPT.match(/  const GROUND_RE = [^\n]+\n  const groundOf = [^\n]+\n  const rgbOf = [^\n]+\n  const onLight = [^\n]+/) || [''])[0]}\nreturn { groundOf, onLight };`)();
+  const cookies = ['vs_ground=%23fff', 'vs_ground=%23FFFFFF', 'vs_ground=rgb(10%2C20%2C30)', 'vs_ground=rgba(255%2C255%2C255%2C0.5)', 'vs_ground=%23fff%0A', 'vs_ground=red', 'vs_ground=%22%3E%3Cx', 'vs_ground=url(x)', 'vs_ground=%23ggg', 'x=1', 'vs_ground=%20%20%23123456%09', 'vs_ground=rgb(256%2C0%2C0)'];
+  const diff = cookies.filter((c) => { const a = twin.groundOf(c), b = LG.groundOf(c); return a !== b || (a && twin.onLight(a) !== LG.lightGround(a)); });
+  ok(!diff.length, `the page's twin of the launch ground's rule (src/launch-ground.js groundOf / lightGround) answers as it does over ${cookies.length} cookies — the quote, the newline, the url() and the out-of-range channel refused alike`, diff);
+}
 // r6440 THE MUST: the page's OWN landed reply is never called «not sent» — «mine» is judged in the one closed draw both roads reach
 const mineRoad = async (script, road) => {
   let item = ITEM(), gets = 0, posted = false;
@@ -219,7 +260,7 @@ const mineRoad = async (script, road) => {
   const cut = await mineRoad(SCRIPT, 'cut'), changed = await mineRoad(SCRIPT, 'changed');
   ok(/It went through\./.test(cut.text()) && !cut.text().includes('What you typed, not sent') && /It went through\./.test(changed.text()) && !changed.text().includes('What you typed, not sent'),
     'r6440 THE MUST: a cut press, the hold, «Read it again» finding the item answered by THIS page\'s text ⇒ «It went through.», no «not sent» block — and the «changed» road (the first send landed) the same', { cut: cut.text().slice(-160), changed: changed.text().slice(-160) });
-  const tip = anchored(SCRIPT, "      if (mine) { if (String(typed).trim() === String(lastSent).trim()) typed = ''; if (!note || note === w('changed') || note === w('answered')) note = w('wentThrough'); }   // a press's own «Sent.» stays\n", '', 'the closed draw\'s «mine» cut (the tip)');
+  const tip = anchored(anchored(SCRIPT, "      if (mine && String(typed).trim() === String(lastSent).trim()) typed = '';\n", '', 'the closed draw\'s clear of the sent text cut'), "const is = mine ? w('wentThrough') : ", 'const is = ', 'the closed draw\'s «mine» cut (the tip before cure 2)');
   const R = await mineRoad(tip, 'changed');
   ok(R.text().includes('What you typed, not sent') && !/It went through/.test(R.text()), 'RED (the tip\'s draw): the same «changed» road calls the page\'s own landed reply «not sent»');
 }
@@ -238,7 +279,7 @@ const changedThenResolved = async (script) => {
 };
 {
   const P = await changedThenResolved(SCRIPT);
-  ok(/It changed since you saw it/.test(P.text()) && P.text().includes('What you typed, not sent:') && P.text().includes('a long reply typed on the bus') && !P.box(), 'MUST 1: a «changed» whose fresh read finds the item answered elsewhere — the typed reply STAYS ON SCREEN (read-only, selectable) under «What you typed, not sent:», beside the door');
+  ok(/Marked done\./.test(P.text()) && !/It changed since you saw it/.test(P.text()) && P.text().includes('What you typed, not sent:') && P.text().includes('a long reply typed on the bus') && !P.box(), 'MUST 1: a «changed» whose fresh read finds the item closed elsewhere — it says what it IS («Marked done.», r6453 (1)) and the typed reply STAYS ON SCREEN under «What you typed, not sent:», beside the door');
   const tip = anchored(SCRIPT, "      if (typed.trim()) parts.push(el('p', 'note', w('unsent')), el('p', 'detail', typed));   // r6423 MUST 1: what was typed and not sent stays on screen\n", '', 'the unsent text taken out (the tip)');
   const R = await changedThenResolved(tip);
   ok(!R.text().includes('a long reply typed on the bus'), 'RED (the tip\'s draw): the same «changed» — the typed reply is gone from the screen');
@@ -273,7 +314,7 @@ const redrawArming = async (script) => {
   mode = 'moved'; await P.wait(); await P.click(P.button('Send'));
   ok(/It changed since you saw it/.test(P.text()) && P.box().value === 'my answer', 'the re-read finds the digest MOVED: «it changed», the text back in the box');
   mode = 'other'; await P.wait(); await P.click(P.button('Send'));
-  ok(/Answered elsewhere\./.test(P.text()) && !/It went through/.test(P.text()) && P.text().includes('my answer') && P.text().includes('another device said no'), 'the re-read finds ANOTHER device\'s reply: «answered elsewhere» (r6423 (c): «it went through» only for the text this page sent) — the typed text still on screen');
+  ok(/Answered elsewhere\./.test(P.text()) && P.text().includes('The answer given:') && !/It went through/.test(P.text()) && P.text().includes('my answer') && P.text().includes('another device said no'), 'the re-read finds ANOTHER device\'s reply: «answered elsewhere» (r6423 (c): «it went through» only for the text this page sent) — the typed text still on screen');
 }
 {
   const P = await page({ answers: (p, o) => (o.method === 'POST' ? { status: 409, body: { code: 'reply_in_flight', error: 'still sending' } } : readOf(ITEM())) });
