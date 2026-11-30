@@ -86,13 +86,13 @@ const pages = http.createServer((req, res) => {
 const U = (p) => `http://127.0.0.1:${PORT}${p}`;
 
 const MUT = mutantCopies('sreset-chrome', REPO);
-async function world(tag, { Dmod = D, ephemeral = true, second = false } = {}) {
+async function world(tag, { Dmod = D, ephemeral = true, second = false, noIdlePairs = false } = {}) {
   const W = path.join(ROOT, tag);
   const KH = path.join(W, 'h'), KXD = path.join(W, 'x');
   for (const d of [path.join(KH, '.agent-browser'), KXD]) fs.mkdirSync(d, { recursive: true, mode: 0o700 });
   driverHome(KH);   // B-8695 follow (r4974 (1)): the driver's line in this home from its first launch
   const kenv = { ...BASE_ENV, HOME: KH, XDG_RUNTIME_DIR: KXD };
-  const KEY = { eph: 'bk-00005ea1', ctl: 'bk-00005ec1', shared: 'bk-00005ed1' }[tag] || 'bk-00005ef1';
+  const KEY = { eph: 'bk-00005ea1', ctl: 'bk-00005ec1', shared: 'bk-00005ed1', nidl: 'bk-00005e1d' }[tag] || 'bk-00005ef1';
   const live = new Set([KEY]);
   const kk = Kk.create({ dataDir: path.join(W, 'data'), homeDir: KH, env: () => kenv, serverSetting: HEADLESS_SETTING, liveKeys: () => live, runtime: Ff.createBrowserRuntime({ env: kenv }), facts: Ff.createBrowserFacts({ env: kenv }), log: { log() { }, warn() { }, error() { } }, install: false, tickMs: 3600e3, conversationFacts: () => ({ turn: 'idle' }) }); // verify r2: a conversation's turn is over once its command returns — the other may drive the shared browser at once (the ruling's one-driver rule, not this suite's subject)
   const Bp = require('../src/browser-profiles.js');
@@ -102,7 +102,10 @@ async function world(tag, { Dmod = D, ephemeral = true, second = false } = {}) {
   if (ephemeral) {
     const cfg = path.join(W, 'spawn-config.json');
     fs.writeFileSync(cfg, JSON.stringify(Bp.generatedConfigParts({ userConfig: { args: driverArgs() }, headed: false, mark: KEY, holdDialogs: true }).config, null, 2), { mode: 0o600 });
-    pairs = [`AGENT_BROWSER_SESSION=vs-${KEY}`, `AGENT_BROWSER_NAMESPACE=vs-${KEY}`, `AGENT_BROWSER_CONFIG=${cfg}`];
+    // 主开发 r6408: the pairs as production makes them (browserEnvFor names the idle), so the keeper's launch and the CLI's driver calls
+    // agree and the driver never restarts its daemon at the first command; `noIdlePairs` keeps the hand-written form WITHOUT the idle on
+    // purpose, for the one scene that reads the adopt road at the driver's own restart (box row 1566, probe row 1748)
+    pairs = noIdlePairs ? [`AGENT_BROWSER_SESSION=vs-${KEY}`, `AGENT_BROWSER_NAMESPACE=vs-${KEY}`, `AGENT_BROWSER_CONFIG=${cfg}`] : Bp.browserEnvFor({ browserKey: KEY, variant: Bp.VARIANTS.D, configPath: cfg });
   }
   const sessions = new Map([['sess-' + tag, { agentToken: TOKEN, _browserKey: KEY, _browserVariant: 'D', _browserEnv: pairs, name: 'Chat ' + tag, cwd: W }]]);
   const KEY_B = 'bk-00005eb2', TOKEN_B = TOKEN + '_b';
@@ -153,7 +156,7 @@ async function world(tag, { Dmod = D, ephemeral = true, second = false } = {}) {
   };
   const cliB = (args, o = {}) => cli(args, { ...o, token: TOKEN_B });
   const post = (p, body) => new Promise((resolve) => { const req = http.request({ host: '127.0.0.1', port, path: p, method: 'POST', headers: { 'content-type': 'application/json' } }, (res) => { let b = ''; res.on('data', (c) => { b += c; }); res.on('end', () => { let j = null; try { j = JSON.parse(b); } catch { j = null; } resolve({ status: res.statusCode, body: j }); }); }); req.on('error', () => resolve({ status: 0, body: null })); req.end(JSON.stringify(body || {})); });
-  return { get kk() { return world.kk; }, get dialogs() { return world.dialogs; }, get propose() { return world.propose; }, prof, cli, cliB, events, close, restart, KEY, KEY_B, sessions, port, ephemeral, W, cards, told, bcasts, post };
+  return { kenv, pairs, get kk() { return world.kk; }, get dialogs() { return world.dialogs; }, get propose() { return world.propose; }, prof, cli, cliB, events, close, restart, KEY, KEY_B, sessions, port, ephemeral, W, cards, told, bcasts, post };
 }
 const LOOP_HEAD = 'The page keeps navigating by itself and will not settle — ';
 const pid = new URL(U('/')).host;
@@ -401,6 +404,49 @@ try {
     r = await s2.cli(['stop']);
     ok(r.code === 0 && /^stopped the page \(it was in a navigation loop\)/.test(r.out), '⑪ …and A\'s `stop` lands on it', r);
     await s2.close();
+  }
+  // 主开发 r6408 / r6442 — ON PURPOSE: the session's pairs written WITHOUT the idle (this suite's hand-written form before the follow),
+  // and the driver's own restart FORMED BY WILL, never left to the order of the clients. Every client under those pairs carries no
+  // idle while the keeper's launch carries the setting's, so the first of them (our CLI, or the hub's own CDP-address call — keeper
+  // withCdpUrl) restarts the launch, before or after the keeper reads its pid (probe row 1748: after; box row 1782: no change read).
+  // Here, after the first command, ONE direct driver call under the session's pairs adds AGENT_BROWSER_DEFAULT_TIMEOUT — one of the six
+  // options of the driver's fingerprint (0.38.2 connection.rs daemon_config_fingerprint) that neither the hub nor the CLI ever sets (the
+  // CLI drops it from a caller's environment): by the driver's own rule (ensure_daemon: an options fingerprint that differs ⇒ a graceful
+  // restart) it restarts the daemon, witnessed by the driver's own pid file for the session (in the socket folder the keeper names). The
+  // next start ADOPTS the daemon that stands, as the release does, a MARK only (B-346d's form) — never closed, never refused (U2a's lined
+  // rule refused here: box row 1566). A restart that does not happen is this scene's red by its own name.
+  console.log('— r6408 ON PURPOSE: pairs without the idle; the driver restarts its daemon BY WILL (one call with another option); the next start adopts it, marked');
+  {
+    let wn = null; try { wn = await world('nidl', { noIdlePairs: true }); } catch (e) { ok(false, `ON PURPOSE: the keeper could not start a browser here (${e && e.message})`); }
+    if (wn) {
+      const SS = require('../src/browser-stream.js');
+      const recOf = () => { const e = wn.kk.ephemeralFor(wn.KEY); return e ? { ...(wn.kk.browserOf(e.profileId) || {}) } : {}; };
+      const sess = 'vs-' + wn.KEY, pidFile = path.join(wn.kk.socketRootOf(wn.pairs).socketDir, 'namespaces', sess, 'run', sess + '.pid');
+      const pidNow = () => { try { const n = Number(fs.readFileSync(pidFile, 'utf8').trim()); return Number.isInteger(n) && n > 1 ? n : null; } catch { return null; } };
+      const a = await wn.cli(['open', U('/probe')]);
+      const r1 = recOf(), p1 = pidNow();   // the record and the driver's own pid file after the first command (whichever restart came first)
+      let byWill = null; try { execFileSync(REAL_AB, ['get', 'url'], { env: { ...wn.kenv, ...SS.pairsToEnv(wn.pairs), AGENT_BROWSER_DEFAULT_TIMEOUT: '31000' }, cwd: wn.W, timeout: 60000, stdio: 'ignore' }); byWill = 'ran'; } catch (e) { byWill = String(e && e.message).slice(0, 160); }
+      const p2 = pidNow();
+      ok(a.code === 0 && Number.isInteger(p1) && Number.isInteger(p2) && p2 !== p1, `ON PURPOSE (the scene formed BY WILL): one driver call under the session's pairs with another options fingerprint (a default timeout) restarted the daemon — the driver's pid file named ${p1}, then ${p2} (the record then named ${r1.pid})`, { p1, p2, record: r1.pid, byWill, a: a.code });
+      if (Number.isInteger(p1) && Number.isInteger(p2) && p2 !== p1) {
+        // THE PID HISTORY, by the driver's own rule (主开发 r6448: judged against the daemon the pid file names AT THE JUDGEMENT, with
+        // its start): P0 the hub's launch (idle = the setting); P1 = P0, or its restart by the first idle-less client of the first command
+        // (the CLI's call or the hub's own address call; before or after the keeper's read) — p1 here; P2 the suite's call above (a default
+        // timeout) — p2; then the second command's own CLI call (no default timeout) differs from P2 and restarts it: P3 — and a start of the
+        // hub's after that reads P3; from then every client of the pairs carries P3's options: no further restart
+        const startOf = (pid) => { try { const t = fs.readFileSync(`/proc/${pid}/stat`, 'utf8'); return t.slice(t.lastIndexOf(')') + 2).split(' ')[19]; } catch { return null; } };   // of the pid this run's own pid file names
+        const whose = (pid) => (pid === p1 ? 'P1 (the first command\'s daemon)' : pid === p2 ? 'P2 (the suite\'s direct call)' : 'P3 (the second command\'s own CLI call restarted P2: no default timeout)');
+        const b = await wn.cli(['get', 'title']);
+        const pB = pidNow(), sB = Number.isInteger(pB) ? startOf(pB) : null, r2 = recOf();
+        ok(b.code === 0 && Number.isInteger(pB) && pB !== p1 && r2.pid === pB && sB != null && String(r2.starttime) === String(sB) && r2.state === 'ready' && r2.notStartedByHub === true && !/foreign_daemon/.test(a.err + b.err),
+          `ON PURPOSE: the second command — the record names the daemon the driver's pid file names at the judgement (pid ${pB}, ${whose(pB)}; its start the same), not the first command's (${p1}), marked «not the process the hub recorded»; nothing closed or refused, the command answered`, { b: b.code, pidFile: pB, start: sB, record: r2.pid, recStart: r2.starttime, state: r2.state, mark: r2.notStartedByHub, p1, p2, err: (a.err + b.err).slice(-240) });
+        const c = await wn.cli(['get', 'url']);
+        const pC = pidNow(), sC = Number.isInteger(pC) ? startOf(pC) : null, r3 = recOf();
+        ok(c.code === 0 && Number.isInteger(pC) && r3.pid === pC && sC != null && String(r3.starttime) === String(sC) && r3.state === 'ready' && !/foreign_daemon/.test(c.err),
+          `ON PURPOSE: the third command — the record names the daemon the pid file names then (pid ${pC}, ${pC === pB ? 'the same as after the second: the CLI\'s options now match it, no restart' : whose(pC) + ', restarted again'}); never refused, the command answered`, { c: c.code, pidFile: pC, start: sC, record: r3.pid, recStart: r3.starttime, mark: r3.notStartedByHub, pB, err: c.err.slice(-200) });
+      }
+      await wn.close();
+    }
   }
   // CONTROL: the pre-lane watch (it judges no loop) — the same `open` sits out the browser CLI's own 25 s timeout
   console.log('— CONTROL: a watch that judges no loop (the pre-lane shape)');

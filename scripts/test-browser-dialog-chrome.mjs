@@ -91,7 +91,9 @@ async function world(tag, { Kmod = Kk, ephemeral = false, second = false } = {})
   if (ephemeral) {
     const cfg = path.join(W, 'spawn-config.json');
     fs.writeFileSync(cfg, JSON.stringify(Bp.generatedConfigParts({ userConfig: { args: driverArgs() }, headed: false, mark: KEY, holdDialogs: true }).config, null, 2), { mode: 0o600 });
-    pairs = [`AGENT_BROWSER_SESSION=vs-${KEY}`, `AGENT_BROWSER_NAMESPACE=vs-${KEY}`, `AGENT_BROWSER_CONFIG=${cfg}`];
+    // 主开发 r6408: the pairs as production makes them (browserEnvFor names the idle): the keeper's launch and the CLI's driver calls
+    // then carry the same idle option, so the driver never restarts its daemon at the first command (pairs written by hand without it did)
+    pairs = Bp.browserEnvFor({ browserKey: KEY, variant: Bp.VARIANTS.D, configPath: cfg });
   }
   const sessions = new Map([['sess-' + tag, { agentToken: TOKEN, _browserKey: KEY, _browserVariant: 'D', _browserEnv: pairs, name: 'Chat ' + tag, cwd: W }]]);
   // verify r2 #3: a SECOND conversation on the same named profile (its own key, token and lease)
