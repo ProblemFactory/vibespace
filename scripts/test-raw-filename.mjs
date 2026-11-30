@@ -313,6 +313,19 @@ try {
       ok(r.pass, `${JSON.stringify(f.name)}: 200, the bytes, inline; filename="${f.ascii}"; filename*= the name`, r.detail);
     }
   }
+  {
+    // r6604 (the train smalls' follow): A HOME-RELATIVE PATH (~/…) is resolved once and enters the same download AGAIN with the absolute path —
+    // its answer is named as the absolute path's, an ASCII and a non-ASCII name, inline and attachment (the fake host's home is seeded in the
+    // real RemoteFs's own cache as the fixtures' folder: no home lookup leaves the suite)
+    realSshFs._homes.set('box', DIR);
+    const same = [];
+    for (const route of ['/api/file/raw', '/api/download']) for (const f of [FIXTURES[0], FIXTURES[1]]) {
+      const a = await get(realSsh.base, route, path.join(DIR, f.name), { host: 'box' }), t = await get(realSsh.base, route, '~/' + f.name, { host: 'box' });
+      same.push({ route, name: f.name, abs: [a.status, a.cd], tilde: [t.status, t.cd], bytes: t.body.equals(f.bytes) });
+    }
+    ok(same.length === 4 && same.every((x) => x.tilde[0] === 200 && !!x.tilde[1] && x.tilde[1] === x.abs[1] && x.bytes) && same.some((x) => x.name === FIXTURES[1].name && formsOf(x.tilde[1]).star === FIXTURES[1].star),
+      'r6604: a home-relative path (~/…) on an ssh machine enters the same download again — the same Content-Disposition as the absolute path\'s (inline and attachment, an ASCII and a non-ASCII name), the same bytes', same);
+  }
   console.log('③b a missing file / folder, an empty file, a failed spawn, a viewer that leaves');
   for (const [label, srv, host] of [['ssh', realSsh, 'box'], ['dial', realDial, 'dev']]) {
     const r = await get(srv.base, '/api/file/raw', MISSING, { host }), d = await get(srv.base, '/api/download', MISSING, { host }), z = await get(srv.base, '/api/download-zip', MISSING_DIR, { host });
@@ -432,6 +445,7 @@ const CENSUS = [
   { file: 'src/routes/chat-attachments.js', has: 'rs.pipe(base64Decoder()).pipe(res);', route: 'GET /api/chat-picture/:tx/:key/:n', verdict: 'declared', why: 'a picture drawn by <img src> in the chat, read from the record it came in (lane chat-attachments-persist, the cut) — never a download; nosniff, a picture type from the closed table' },
   { file: 'src/routes/files.js', has: "res.sendFile(filePath);\n", route: 'GET /api/file/serve/*', verdict: 'declared', why: 'path-addressed: the URL ENDS in the file\'s own name (the HTML preview\'s <base href> assets), so a save is named by it' },
   { file: 'src/remote-fs.js', has: 'child.stdout.pipe(res, { end: false });', route: 'RemoteFs._streamChild (the ssh downloads)', verdict: 'named', how: 'the caller\'s name: attachment set by downloadTo / downloadZipTo, inline through beforeBody; withdrawn on a 404 / 502' },
+  { file: 'src/remote-fs.js', has: 'this._tildeAbs(id, filePath).then((abs) => this.downloadTo(id, abs, res, { ...opts, tildeDone: true })', route: 'RemoteFs.downloadTo — a home-relative path (~/…), r5948 (1)', verdict: 'named', how: 'resolved once (_tildeAbs), then it enters downloadTo AGAIN with the absolute path and the same opts: THAT handler names the file (attachment set by downloadTo, inline through beforeBody) — the census reads the re-entry in this span; the r6604 leg (③) shows the same header as the absolute path\'s' },
   { file: 'src/agent-routes.js', has: 'st.pipe(res);', route: 'GET /api/agent/channels/attachment', verdict: 'declared', why: 'an AGENT bearer only, never a browser: the CLI writes the bytes to the path it chose (`vibespace-channels attachment … --out`), so no save is named by a header — the bare `attachment` keeps a stray page from rendering it (lane channel-attach-read, classified at the 2.369.203 integration)' },
   { file: 'src/routes/channels.js', has: 'st.pipe(res);', route: 'GET /api/channels/…/attachment/:id', verdict: 'named', how: 'inline (raster) / attachment, both forms' },
   { file: 'src/routes/channels.js', has: 'rs.pipe(res);', route: 'GET /api/channels/avatar', verdict: 'declared', why: 'a person\'s profile picture an <img> draws in the Channels surfaces (lane channel-avatars: sandbox CSP, nosniff, ≤ 256 KiB) — never offered to the user as a file to save' },
