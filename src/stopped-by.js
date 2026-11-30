@@ -202,6 +202,7 @@ const SKIP_KEYS = Object.freeze({
   refused: 'the spend guard refused it now',   // U2 cure (law 1): the authorizer re-asked before THIS continue said no
   'account-refused': 'left stopped',            // form two (主开发 2026-11-18 16:20Z): the press is refused on ITS account — named
   'no-slot': 'its billing account could not be named',   // the cure's should: said before the press, never the whole press refused
+  'no-member': 'it has no account — place it in pool «{pool}»: Manage Agents → «Members & placement…»',   // B-87fd (3) (A) follow (主开发 r6464 1.(a)(b)): no account — its pool and its door
 });
 /** The authorizer's OWN reasons (src/spend-authorizer.js `why`) in a person's words — a skipped row says WHICH rule refused
  *  it (U2 cure, law 1). A reason not listed says the skip alone (never a raw code). */
@@ -244,7 +245,7 @@ function refusedWords(why, tIn) { const k = REFUSED_KEYS[why]; return k ? tOf(tI
 /** One skipped row's words: «仍在限额内，至 14:00». */
 function skipWords(s, tIn, { now = Date.now(), clock = isoClock } = {}) {
   const t = tOf(tIn);
-  let why = t(SKIP_KEYS[s && s.why] || 'skipped');
+  let why = t(SKIP_KEYS[s && s.why] || 'skipped', s && s.why === 'no-member' ? { pool: String(s.pool || '?') } : undefined);
   const named = s && s.member && s.reason ? REFUSED_NAMED_KEYS[s.reason] : null;   // the account BY NAME (form two)
   const r = s && s.reason ? REFUSED_KEYS[s.reason] : null;
   if (named) why = t('{why} ({reason})', { why, reason: t(named, { member: memberWords(s.member, t) }) });
@@ -258,9 +259,9 @@ function skipGroups(rows, tIn) {
   const by = new Map();
   for (const x of Array.isArray(rows) ? rows : []) {
     if (!x) continue;
-    const key = `${x.why || ''}|${x.reason || ''}|${x.member || ''}`;   // one group per refused ACCOUNT (form two)
+    const key = `${x.why || ''}|${x.reason || ''}|${x.member || ''}|${x.pool || ''}`;   // one group per refused ACCOUNT (form two), per pool with no account
     let g = by.get(key);
-    if (!g) { g = { key, words: skipWords({ why: x.why, reason: x.reason, member: x.member }, t), rows: [] }; by.set(key, g); }
+    if (!g) { g = { key, words: skipWords({ why: x.why, reason: x.reason, member: x.member, pool: x.pool }, t), rows: [] }; by.set(key, g); }
     g.rows.push(x);
   }
   return [...by.values()].map((g) => ({ ...g, n: g.rows.length, head: t('{why} — {n}', { why: g.words, n: g.rows.length }) }));

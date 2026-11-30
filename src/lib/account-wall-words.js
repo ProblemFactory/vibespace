@@ -133,6 +133,7 @@ export function claimTestWords(test, { t = id, when = clockOf } = {}) {
     case 'paying-unknown': return t('Nothing was sent: whether this account would pay for a test cannot be read. Only a conversation\'s own limit report on this account can say that it cannot bill, and none has said so yet. Wait for the reset time shown.');
     case 'refused': {   // the attended door's own refusals (spend-authorizer.js: a press still never pays overage, nor buys a refused request)
       const w = String((test && test.why) || '');
+      if (w === 'no-member') return t('Nothing was sent: this conversation has no account — place it in pool «{pool}» (Manage Agents → «Members & placement…»).', { pool: String((test && test.pool) || '?').slice(0, 80) });   // B-87fd (3) (A) follow (r6464 1.(e)): the place sentence
       const why = w === 'identity-cannot-serve' ? t('its sign-in cannot serve a request right now') : w === 'spend-control-reached' ? t('the account has reached its spend control') : w === 'overage-in-use' ? t('the account is billing paid overage, and a press never opts in to paying it') : w === 'identity-unknown' ? t('the account a continue would bill could not be told') : t('it could not be authorized right now');
       return t('Nothing was sent: {why}.', { why });
     }

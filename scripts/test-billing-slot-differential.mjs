@@ -22,7 +22,7 @@ import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 let pass = 0, fail = 0;
@@ -42,8 +42,8 @@ waitEverySave(AccountManager);
 const { ClaudeCodeAdapter } = require(path.join(REPO, 'src/adapters/claude-code.js'));
 const M = mutantCopies('billing-slot-differential', REPO);
 // THE ENGINE AS IT IS, with three of its own functions handed out (their text untouched): the resolvers its export list does not carry
-const EXPORTS_AT = '    sessionBillingMember, wallKeyFor';
-const withExports = (src) => anchored(src, EXPORTS_AT, '    liveQuotaKeyFor, poolMemberOfSessionFor, _wallScope, wallAttributionFor, sessionBillingMember, wallKeyFor', 'the engine\'s export list');
+const EXPORTS_AT = '    noMemberOf: noMemberNow, sessionBillingMember, wallKeyFor';
+const withExports = (src) => anchored(src, EXPORTS_AT, '    liveQuotaKeyFor, poolMemberOfSessionFor, _wallScope, wallAttributionFor, noMemberOf: noMemberNow, sessionBillingMember, wallKeyFor', 'the engine\'s export list');
 const engX = M.load(ENG_REL, withExports(engText), 'exports');
 
 // ── THE ROWS: the spend stage of the parity census, read from its own table (never retyped here) ──
@@ -348,21 +348,24 @@ const unplacedWorld = async ({ AMC = AccountManager, E = engX, row = true } = {}
 const answers = (w, s) => ({ bill: (w.eng.sessionBillingMember(s, w.P) || {}).id ?? null, fire: (w.eng.fireIdentityFor(s) || {}).key ?? null, credit: (w.eng.creditIdentityFor(s) || {}).key ?? null, live: w.eng.liveQuotaKeyFor(s) ?? null });
 { // the guard: a turn nobody typed refused BY NAME, counted nowhere; RED the base's road (asked under the pool's own id)
   const { w, s } = await unplacedWorld();
-  const before = JSON.stringify(w.eng.spendGuard.authorize({ reason: 'auto-resume', session: null, identity: { key: w.id.B, name: 'B' }, hold: false }).counts || {});
-  const v = w.eng.spendGuard.authorize({ reason: 'auto-resume', session: s, hold: false }) || {};
-  const after = JSON.stringify(w.eng.spendGuard.authorize({ reason: 'auto-resume', session: null, identity: { key: w.id.B, name: 'B' }, hold: false }).counts || {});
+  const poolCount = (ww) => { const x = ww.eng.spendGuard.authorize({ reason: 'auto-resume', session: null, identity: { key: ww.P, name: 'P' }, hold: false }) || {}; return (Number((x.counts || {}).hour) || 0) + (Number((x.inFlight || {}).identity) || 0) + (Number((x.inFlight || {}).instance) || 0); };
+  const before = poolCount(w);
+  const v = w.eng.spendGuard.authorize({ reason: 'auto-resume', session: s }) || {};   // a CHARGING ask (it would hold a slot)
+  const after = poolCount(w);
   const words = A.refusalI18n({ ...v, reason: 'auto-resume' }, { sessionName: 'demo' }) || {};
   const doorLine = (words.detail || []).find((d) => d && d.params && d.params.pool !== undefined) || null;
   ck(`(A) a turn nobody typed for a conversation with NO member is REFUSED BY NAME (${v.why}), asked under no identity (${v.identity && v.identity.key}), its words name the pool and the door (${words.text && words.text.key && words.text.params.pool}, ${words.door})`, v.ok === false && v.why === 'no-member' && !(v.identity && v.identity.key) && !!words.text && /no account/.test(words.text.key) && words.text.params.pool === 'pool-diff' && words.door === 'place' && !!doorLine && /Members & placement/.test(doorLine.key), { v: { why: v.why, detail: v.detail }, words });
-  ck('(A) …and nothing was counted: the ceiling\'s counts are those before it', before === after, { before, after });
+  ck(`(A) …and nothing was counted under the pool's own id by a charging ask (${before} → ${after})`, before === after, { before, after });
   const bv = w.eng.spendGuard.authorizeBatch({ reason: 'auto-resume', items: [{ session: s, sessionId: s._webuiId, sessionName: s.name }] }) || {};
   ck(`(A) the gated batch holding it is refused by the same name (${bv.why})`, bv.ok === false && bv.why === 'no-member', { why: bv.why });
   const WS = "      return { key: b.id || (b.slotReason === 'unplaced' ? null : poolId), slotOk: !!b.slotOk && !!b.id, slotReason: b.slotReason };";
-  const NMO = "  noMemberOf: (session) => {";
-  const engBase = M.load(ENG_REL, withExports(anchored(anchored(engText, WS, '      return { key: b.id || poolId, slotOk: !!b.slotOk && !!b.id, slotReason: b.slotReason };', 'wallSlotFor\'s old fallback'), NMO, '  noMemberOfGone: (session) => {', 'the guard told nothing')), 'unplaced-base-guard');   // stale-pins: kept — the base's own text, the red's road
+  const NMO = "  noMemberOf: (session) => noMemberNow(session),";
+  const engBase = M.load(ENG_REL, withExports(anchored(anchored(engText, WS, '      return { key: b.id || poolId, slotOk: !!b.slotOk && !!b.id, slotReason: b.slotReason };', 'wallSlotFor\'s old fallback'), NMO, '  noMemberOfGone: (session) => noMemberNow(session),', 'the guard told nothing')), 'unplaced-base-guard');   // stale-pins: kept — the base's own text, the red's road
   const rb = await unplacedWorld({ E: engBase });
   const vb = rb.w.eng.spendGuard.authorize({ reason: 'auto-resume', session: rb.s, hold: false }) || {};
-  ck(`(A) RED: the base's road asks the guard under THE POOL's OWN ID (${vb.identity && vb.identity.key === rb.w.P ? 'the pool P' : vb.identity && vb.identity.key}) — never by name`, !!vb.identity && vb.identity.key === rb.w.P && vb.why !== 'no-member', { why: vb.why, id: vb.identity }); }
+  ck(`(A) RED: the base's road asks the guard under THE POOL's OWN ID (${vb.identity && vb.identity.key === rb.w.P ? 'the pool P' : vb.identity && vb.identity.key}) — never by name`, !!vb.identity && vb.identity.key === rb.w.P && vb.why !== 'no-member', { why: vb.why, id: vb.identity });
+  const rb2 = await unplacedWorld({ E: engBase }); const b0 = poolCount(rb2.w); rb2.w.eng.spendGuard.authorize({ reason: 'auto-resume', session: rb2.s }); const b1 = poolCount(rb2.w);
+  ck(`(A) RED: the base's charging ask MOVES the pool's own count (${b0} → ${b1}) — the count the leg above reads`, b1 > b0, { b0, b1 }); }
 { // every resolver «no member»; an OLD record (the mark, no row) and a HELD ledger answered by the mark — never the pool's id, never the default
   const cur = await unplacedWorld(), old = await unplacedWorld({ row: false }), hl = await unplacedWorld();
   hl.w.eng.slotTransitions.all = () => { throw Object.assign(new Error('the ledger is held'), { code: LEDGER_HELD }); };
@@ -401,6 +404,102 @@ const answers = (w, s) => ({ bill: (w.eng.sessionBillingMember(s, w.P) || {}).id
   ck(`(A) r6435: an unplaced row after a held row is the conversation's LAST row and not a held one — the held reader names no member (${r})`, r === null, r);
   ck(`(A) RED: a reader that walks past a later row to an earlier held one names the removed member (${w2.name(r2)})`, w2.name(r2) === 'A', r2); }
 
-for (const r of copiesCensus(M.files, M.dir, REPO, { minCopies: 10, label: 'billing-slot-differential: ' })) ck(r.name, r.pass);
+// ── (A) FOLLOW (主开发 r6464): the words at the doors, the batch, the held member first, «said once», the legs the round named ──
+console.log('(A) FOLLOW (主开发 r6464): the doors, the batch, the held member first, «said once», and the legs the round named');
+{ // 1. THE WORDS AT THE DOORS, en / zh / ja: the place sentence with its pool and door — never a raw code, never «left stopped»
+  const SB = require(path.join(REPO, 'src/stopped-by.js')), SS = require(path.join(REPO, 'src/stash-summary.js'));
+  const AW = await import(pathToFileURL(path.join(REPO, 'src/lib/account-wall-words.js')).href);
+  const zh = await import(pathToFileURL(path.join(REPO, 'src/lib/i18n-zh.js')).href), ja = await import(pathToFileURL(path.join(REPO, 'src/lib/i18n-ja.js')).href);
+  const dictOf = (m) => m.default || m.ZH || m.JA || m.dict || m;
+  const tr = (d) => (k, p) => { let x = (d && typeof d[k] === 'string') ? d[k] : k; for (const [a, b] of Object.entries(p || {})) x = x.split('{' + a + '}').join(String(b)); return x; };
+  const T = { en: tr(null), zh: tr(dictOf(zh)), ja: tr(dictOf(ja)) };
+  const out = {};
+  for (const [lang, t] of Object.entries(T)) {
+    const skip = SB.skipWords({ why: 'no-member', pool: 'Team pool' }, t);
+    const groups = SB.skipGroups([{ why: 'no-member', pool: 'Team pool' }, { why: 'no-member', pool: 'Other pool' }], t);
+    const toast = (SS.handOverRefusalWords({ ok: false, code: 'spend_refused', why: 'no-member', pool: 'Team pool' }, t) || {}).text || '';
+    const test = AW.claimTestWords({ code: 'refused', why: 'no-member', pool: 'Team pool' }, { t });
+    out[lang] = { skip, groups: groups.length, toast, test };
+  }
+  const good = (x) => /Team pool/.test(x) && !/no-member|left stopped|spend ceiling/.test(x);
+  ck(`(A) r6464 1.(a)(b)(d)(e): the bulk-resume skip, the race road's row, the «send now» toast and the reset test press say the place sentence with the pool, in en / zh / ja (${out.en.skip.slice(0, 60)} · ${out.zh.toast.slice(0, 30)} · ${out.ja.test.slice(0, 30)}), one group a pool (${out.en.groups})`,
+    ['en', 'zh', 'ja'].every((l) => good(out[l].skip) && good(out[l].toast) && good(out[l].test)) && /Members & placement/.test(out.en.skip) && /成员与分配方式/.test(out.zh.toast) && /メンバーと割り当て/.test(out.ja.test) && out.en.groups === 2, out);
+  const ssText = fs.readFileSync(path.join(REPO, 'src/stash-summary.js'), 'utf8');
+  const SSold = M.load('src/stash-summary.js', anchored(ssText, "    if (why === 'no-member') return", "    if (false) return", 'the toast without its place sentence'), 'toast-base');
+  const red = (SSold.handOverRefusalWords({ ok: false, code: 'spend_refused', why: 'no-member', pool: 'Team pool' }, T.en) || {}).text || '';
+  ck(`(A) RED: the toast without its branch says a raw code and the wrong noun («${red.slice(0, 70)}»)`, /no-member/.test(red) && /spend ceiling/.test(red), red);
+  const arText = fs.readFileSync(path.join(REPO, 'src/server/auto-resume.js'), 'utf8'), shText = fs.readFileSync(path.join(REPO, 'src/server/stash-handover.js'), 'utf8'), dwText = fs.readFileSync(path.join(REPO, 'src/server/delivery-wake.js'), 'utf8');
+  ck('(A) r6464 1.(a)(b)(c)(f): the plan and the race road write the no-member row with its pool; the group hand-over says the place sentence; the wake asks the fact FIRST and answers by that name (their own text)',
+    arText.includes("why: 'no-member', pool: String(nm.pool || '').slice(0, 80), until: null }") && arText.includes("x.why === 'no-member' ? { id: e.id, name: e.name, kind: e.kind, at: e.at, why: 'no-member', pool: x.pool || null, until: null }") && shText.includes("v.why === 'no-member' ? `this conversation has no account: place it") && dwText.indexOf("noMemberOf(payer)") > 0 && dwText.indexOf("noMemberOf(payer)") < dwText.indexOf('identity = typeof identityOf'));
+  ck('(A) r6464 1.: server.js hands the one fact to auto-resume and to the wake through its existing lines (no new line)', serverText.includes("noMemberOf: (s) => { try { return noMemberOf(s); } catch { return null; } }, ") && serverText.includes('deliveryWakeDeps: () => ({ spendGuard, identityOf: fireIdentityFor, noMemberOf, ') && serverText.includes('fireIdentityFor, noMemberOf, memberLoginState,')); }
+{ // 2. THE BATCH ASKS THE FACT FOR EVERY ITEM: an item that arrives with an earlier identity (the removed member's) among named ones
+  const sgText = fs.readFileSync(path.join(REPO, 'src/server/spend-guard.js'), 'utf8');
+  const PRESS = Object.entries(A.SPEND_REASONS).find(([, x]) => x && x.attended === true)[0];
+  const run = async (E) => { const { w, s } = await unplacedWorld({ E }); const s2 = conv(w, 'sess-a-named-' + (++worlds)); w.am.ensureSessionPoolLink(w.P, s2._webuiId, w.id.B, { why: 'spawn' }); await tick();
+    const items = [{ session: s, sessionId: s._webuiId, sessionName: 'gone', identity: { key: w.id.A, name: 'A' } }, { session: s2, sessionId: s2._webuiId, sessionName: 'named' }];
+    const gated = w.eng.spendGuard.authorizeBatch({ reason: 'auto-resume', items }) || {}, press = w.eng.spendGuard.authorizeBatch({ reason: PRESS, items }) || {};
+    return { gated: { ok: gated.ok, why: gated.why }, pressOk: press.ok, skipped: (press.skipped || []).map((x) => x.why), held: (press.holds || []).length }; };
+  const now = await run(engX);
+  const SGold = M.write('src/server/spend-guard.js', anchored(sgText, "return { ...it, nm, identity: nm ? null : identityFor(it.session || null, it.identity || null) }; });", "return { ...it, nm: it.identity ? null : nm, identity: it.identity ? identityFor(it.session || null, it.identity) : (nm ? null : identityFor(it.session || null, null)) }; });", 'the fact asked only for the unnamed'), 'batch-base');
+  const engOld = M.load(ENG_REL, withExports(engText.split("require('./spend-guard.js')").join(`require(${JSON.stringify(SGold)})`)), 'batch-base-eng');
+  const red = await run(engOld);
+  ck(`(A) r6464 2.: a batch holding an unplaced item that arrives with the removed member's identity, among a named one — gated: refused WHOLE by name (${now.gated.why}: the named one is not continued by this batch); a press batch: that item skipped by name (${now.skipped.join(',')}), the named one goes on (${now.held} hold)`, now.gated.ok === false && now.gated.why === 'no-member' && now.skipped.includes('no-member') && now.held === 1, now);
+  ck(`(A) RED: the fact asked only for the unnamed — the item passes under the removed member's name (gated ${red.gated.ok === false ? red.gated.why : 'ok'}, press skipped ${red.skipped.join(',') || 'none'})`, red.gated.ok !== false && !red.skipped.includes('no-member'), red); }
+{ // 3. THE HELD MEMBER ANSWERS FIRST at the guard's fact and the two drop sites
+  const run = async (E) => { const w = world({ backend: 'codex' })(E), sid = 'sess-a-held-' + (++worlds);
+    const s = conv(w, sid, { _heldPoolMember: w.id.A, _heldPoolOrigin: 'stamp' }); w.am.noteHeldStart(w.P, sid, w.id.A); await tick();
+    w.am.setPoolTarget(w.P, w.id.B); w.am.updatePool(w.P, { members: [w.id.B] }); await tick();   // A left the pool's list (its account stays); the default is B
+    const rec = w.am._state.accounts.find((x) => x.id === w.P); try { fs.unlinkSync(w.am._poolLinkDir(rec)); } catch { } w.am._unplace(rec, null, w.id.B, null); w.am._save(); await tick();   // then the default left unplaced
+    const v = w.eng.spendGuard.authorize({ reason: 'auto-resume', session: s, hold: false }) || {};
+    return { why: v.why || (v.ok ? 'ok' : '?'), on: w.name((v.identity || {}).key) }; };
+  const now = await run(engX);
+  const engOld = M.load(ENG_REL, withExports(anchored(engText, "    if (session && session._accountId && heldPoolMemberFor(session, session._accountId)) return null;\n", '', 'the helper without the held member')), 'held-first-base');
+  const red = await run(engOld);
+  ck(`(A) r6464 3.: a Codex process that holds a member that still exists (it left the list; the default then unplaced) is asked under ITS member (${now.on}, ${now.why}) — never refused «no member»`, now.why !== 'no-member' && now.on === 'A', now);
+  ck(`(A) RED: the helper without the held member refuses it by «no member» (${red.why})`, red.why === 'no-member', red); }
+{ // 4. «said once» is cleared at a placement: unplaced again later, said again
+  const run = async (E) => { const { w, s, sid } = await unplacedWorld({ E }); const lines = [], ol = console.log; console.log = (...x) => lines.push(x.join(' '));
+    const R7 = Math.floor(Date.now() / 1000) + 3 * 86400, ev = { type: 'rate_limit_event', rate_limit_info: { status: 'allowed', rateLimitType: 'seven_day', utilization: 0.3, resets_at: R7 } };
+    try { w.eng.recordRateLimitEvent(s, ev); await tick();
+      w.am.ensureSessionPoolLink(w.P, sid, w.id.B, { why: 'session-link' }); await tick(); w.eng.recordRateLimitEvent(s, ev); await tick();   // placed: no drop, its mark cleared
+      fs.unlinkSync(w.am.sessionPoolLinkPath(w.P, sid)); const rec = w.am._state.accounts.find((x) => x.id === w.P); w.am._unplace(rec, sid, w.id.B, null); w.am._save(); await tick();
+      w.eng.recordRateLimitEvent(s, ev); await tick(); } finally { console.log = ol; }
+    return lines.filter((l) => /a reading arrived for a conversation with no member/.test(l)).length; };
+  const n = await run(engX);
+  const engOld = M.load(ENG_REL, withExports(anchored(engText, "    if (!np) { if (_noMemberSaid.size && session && session._webuiId) { _noMemberSaid.delete(`${session._webuiId}|reading`); _noMemberSaid.delete(`${session._webuiId}|wall`); } return null; }\n", '    if (!np) return null;\n', 'no clearing at a placement')), 'said-once-base');
+  const nr = await run(engOld);
+  ck(`(A) r6464 4.: unplaced, placed, unplaced again — said again (${n} lines)`, n === 2, n);
+  ck(`(A) RED: without the clearing the second unplacing is not said (${nr})`, nr === 1, nr); }
+{ // 5. the banner's drop; the default left unplaced with its followers; the default rows naming no member
+  const { w, s } = await unplacedWorld(); const cache = path.join(w.dataDir, 'usage-cache'), f0 = fs.readdirSync(cache).sort().join(',');
+  const lines = [], ol = console.log; console.log = (...x) => lines.push(x.join(' ')); try { w.eng.markLimitBanner(s, "You've reached your 5-hour limit"); await tick(); } finally { console.log = ol; }
+  ck(`(A) r6464 5.: a BANNER for a conversation with no member is dropped with one line (${lines.filter((l) => /a wall arrived for a conversation with no member/.test(l)).length}), nothing filed`, lines.filter((l) => /a wall arrived for a conversation with no member/.test(l)).length === 1 && fs.readdirSync(cache).sort().join(',') === f0, lines.slice(0, 3));
+  const run = async (AMC) => { const w2 = world({ AMC })(engX), sidF = 'sess-a-follow-' + (++worlds); const sF = conv(w2, sidF); await tick();
+    const rec = w2.am._state.accounts.find((x) => x.id === w2.P); try { fs.unlinkSync(w2.am._poolLinkDir(rec)); } catch { } w2.am._unplace(rec, null, w2.id.A, null); w2.am._save(); await tick();
+    const one = w2.am.slotTransitions.slotAt(sidF, Date.now(), { poolId: w2.P }) || {};
+    const cx2 = world({ backend: 'codex', AMC })(engX), recC = cx2.am._state.accounts.find((x) => x.id === cx2.P);
+    try { fs.unlinkSync(cx2.am._poolLinkDir(recC)); } catch { } cx2.am._unplace(recC, null, cx2.id.A, null); cx2.am._save(); await tick();
+    const late = conv(cx2, 'sess-a-late-' + (++worlds), { createdAt: Date.now() + 1 }); await tick();
+    const d = cx2.am.poolMemberOfSession(cx2.P, late);
+    return { follower: answers(w2, sF), one: one.id ?? null, unplaced: !!one.unplaced, derived: cx2.name(d.id), origin: d.origin }; };
+  const now = await run(AccountManager);
+  ck(`(A) r6464 5.: a pool's DEFAULT left unplaced — its follower (no link of its own) answers «no member» everywhere (${JSON.stringify(now.follower)}), the one answer no member (${now.one}, unplaced ${now.unplaced}); a held process started after it is named by no default row (${now.derived}, ${now.origin})`, Object.values(now.follower).every((x) => x === null) && now.one === null && now.unplaced && now.derived === 'nobody' && now.origin === 'unknown', now);
+  const AMder = amCopy("        if (before) id = before.unplaced ? null : (after && after.from && after.from !== before.to ? null : before.to);", "        if (before) id = after && after.from && after.from !== before.to ? null : before.to;", 'the derivation taking the removed member', 'derive-base');
+  const red = await run(AMder);
+  ck(`(A) RED: a derivation that takes an unplaced default row's member names the removed member (${red.derived})`, red.derived === 'A', red); }
+{ // 5. the backfill refuses the unplaced row WHILE THE OTHER ROWS STILL MIGRATE
+  const LB = require(path.join(REPO, 'src/ledger-slot-backfill.js'));
+  const idx = LB.indexTransitions([{ sessionId: 's-x', poolId: 'p1', from: null, to: 'm-a', at: 100, why: 'spawn' }, { sessionId: 's-x', poolId: 'p1', from: 'm-a', to: 'm-a', at: 200, why: 'unplaced', unplaced: true }, { sessionId: 's-y', poolId: 'p1', from: null, to: 'm-b', at: 100, why: 'spawn' }]);
+  const keyMap = { get: () => null }; const ctx = { keyMap: new Map([['s-x', [{ key: 's-x', from: 0 }]], ['s-y', [{ key: 's-y', from: 0 }]]]), ledIdx: idx, cleanBySid: new Map() };
+  let a = null, b = null, c = null; try { a = LB.slotRecordFor({ sid: 's-x', ts: 250, pool: 'p1' }, ctx); b = LB.slotRecordFor({ sid: 's-x', ts: 150, pool: 'p1' }, ctx); c = LB.slotRecordFor({ sid: 's-y', ts: 250, pool: 'p1' }, ctx); } catch (e) { a = { threw: e.message }; }
+  ck(`(A) r6464 5.: the backfill refuses a reading after the unplaced row by name (${a && (a.why || a.slot || a.threw)}) while a reading before it (${b && (b.slot || b.why)}) and another conversation's (${c && (c.slot || c.why)}) still migrate`, !!a && !a.slot && /no member/.test(String(a.why || '')) && !!b && b.slot === 'm-a' && !!c && c.slot === 'm-b', { a, b, c }); }
+{ // 5. the mark is written ONLY inside the one writer (a third writer of the mark alone goes red)
+  const writersOf = (src) => { const out = []; let i = -1; while ((i = src.indexOf('this._markUnplaced(', i + 1)) >= 0) { const head = src.lastIndexOf('\n  _unplace(', i), next = src.lastIndexOf('\n  ', i); out.push(head > 0 && src.indexOf('\n  }\n', head) > i ? '_unplace' : 'elsewhere'); } return out; };
+  const now = writersOf(accText);
+  const planted = writersOf(accText.replace('  dropSessionPoolLink(poolId, sessKey) {', '  dropSessionPoolLink(poolId, sessKey) { this._markUnplaced(this.get(poolId), sessKey, null, null);'));
+  ck(`(A) r6464 5.: the mark is written only inside the one writer (${now.join(',')})`, now.length === 1 && now[0] === '_unplace', now);
+  ck(`(A) RED: a third writer of the mark alone is caught (${planted.join(',')})`, planted.includes('elsewhere'), planted); }
+
+for (const r of copiesCensus(M.files, M.dir, REPO, { minCopies: 17, label: 'billing-slot-differential: ' })) ck(r.name, r.pass);
 console.log(`\n${fail ? 'FAILED' : 'ALL PASS'} (${pass}${fail ? `, ${fail} failed` : ''})`);
 process.exit(fail ? 1 : 0);

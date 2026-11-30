@@ -794,14 +794,16 @@ function create({ dataDir, serverSetting = () => undefined, identityOf = null, l
   function authorizeBatch({ reason, items = [], now = Date.now() } = {}) {
     sweepHolds(now);
     const list = Array.isArray(items) ? items.filter(Boolean) : [];
-    const resolved = list.map((it) => ({ ...it, identity: identityFor(it.session || null, it.identity || null) }));
+    // B-87fd (3) (A) follow (主开发 r6464 2.): THE FACT FOR EVERY ITEM, before the named and unnamed split — an item that arrives with an
+    // earlier identity (a bulk resume's re-ask falls back to its press-time identity) is never passed under a member its conversation has lost
+    const resolved = list.map((it) => { const nm = noMemberFact(it.session || null); return { ...it, nm, identity: nm ? null : identityFor(it.session || null, it.identity || null) }; });
     const unnamed = resolved.find((it) => !(it.identity && it.identity.key));
     // A CONVERSATION WITH NO BILLING SLOT never refuses the whole PRESS (the cure's should): an attended batch skips it by
     // name and goes on with the named ones; a gated batch (the twin) still fails closed whole
     const pressBatch = !!(A.SPEND_REASONS[reason] && A.SPEND_REASONS[reason].attended === true);
     const named = resolved.filter((it) => it.identity && it.identity.key);
     if (!list.length || (unnamed && (!pressBatch || !named.length))) {
-      const nmU = unnamed ? noMemberFact(unnamed.session || null) : null;   // B-87fd (3) (A): a conversation with no member is refused by its own name
+      const nmU = unnamed ? unnamed.nm || null : null;   // B-87fd (3) (A): a conversation with no member is refused by its own name
       const v = { ok: false, why: list.length ? (nmU ? 'no-member' : 'identity-unknown') : 'empty-batch', detail: list.length ? (nmU ? `this conversation has no account: place it — pick an account for it in pool "${String(nmU.pool || 'the pool').slice(0, 80)}"` : `the credential slot ${(unnamed && unnamed.sessionName) || 'one conversation'} would bill could not be resolved`) : 'the batch names no turn to authorize', ...(nmU ? { pool: String(nmU.pool || '').slice(0, 80) } : {}), retryAfter: 0, identity: null, reason, n: list.length, groups: [], counts: { hour: 0, day: 0, instanceDay: 0 }, limits: limits() };
       heldWords(v);   // 主开发 r3197: an unnamed slot while the accounts list is unread says so, as the single turn's refusal does
       if (list.length) sayRefusal({ reason, sessionId: unnamed && unnamed.sessionId, sessionName: unnamed && unnamed.sessionName, identity: null, key: null, v, now, inbox: false });
@@ -834,7 +836,7 @@ function create({ dataDir, serverSetting = () => undefined, identityOf = null, l
       for (const r of off.values()) log(`[spend] bulk-resume: ${r.n} on ${r.identity.name || r.identity.key} left stopped — ${r.why}: ${r.detail || ''}`);
       return { ...v, holds: named.filter((it) => !off.has(it.identity.key)).map((it) => ({ sessionId: it.sessionId || null, identity: it.identity, hold: null })),
         skipped: [...named.filter((it) => off.has(it.identity.key)).map((it) => ({ sessionId: it.sessionId || null, identity: it.identity, why: off.get(it.identity.key).why })),
-          ...resolved.filter((it) => !(it.identity && it.identity.key)).map((it) => ({ sessionId: it.sessionId || null, identity: null, why: noMemberFact(it.session || null) ? 'no-member' : 'identity-unknown' }))] };
+          ...resolved.filter((it) => !(it.identity && it.identity.key)).map((it) => ({ sessionId: it.sessionId || null, identity: null, why: it.nm ? 'no-member' : 'identity-unknown', ...(it.nm ? { pool: String(it.nm.pool || '').slice(0, 80) } : {}) }))] };
     }
     const holds = named.map((it) => {
       const hold = `h${++holdSeq}`;

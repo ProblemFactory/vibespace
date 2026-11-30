@@ -5505,15 +5505,17 @@ console.log('\n§10r the For-you spend notice, rendered in en / zh / ja: every f
   ok('§10r THE TABLE IS WHOLE: every why has its row; the toast and the notice share it (a refusal with no account never says «the limit is reached» unless it WAS a cap)',
     ['hour-cap', 'day-cap', 'instance-cap', 'identity-cannot-serve', 'spend-control-reached', 'identity-unknown', 'overage-in-use', 'no-member', 'unknown-reason'].every((w) => A.REFUSAL_WORDS[w] && A.REFUSAL_WORDS[w].length === 2) && A.REFUSAL_WORDS['switched-off'] && A.REFUSAL_WORDS.other);
   // B-87fd (3) (A), 主开发 r6417 / r6434 (c): A CONVERSATION WITH NO MEMBER — a refusal ADDED, by its own name, before any identity is asked;
-  // its words name the pool and its door in three languages; no count is said. RED: the base's road (no fact handed, the pool's own id as
-  // the identity) asks the same turn under THE POOL's OWN ID
+  // its words name the pool and its door in three languages; no count is said. RED: with no fact handed, only identity-unknown
   { const nmv = A.authorizeUnattendedSpend({ reason: 'auto-resume', identity: null, state: null, noMember: { pool: 'Team pool' }, now });
     const nmi = A.refusalI18n(nmv, { sessionName: 'nightly' });
     const o6 = Object.fromEntries(['en', 'zh', 'ja'].map((l) => [l, render(l, { i18n: nmi })]));
     ok(`§10r B-87fd (3) (A) no-member: refused BY NAME before any identity (${nmv.why}), the pool and the door named in three languages, no count said`,
       nmv.ok === false && nmv.why === 'no-member' && nmi.door === 'place' && has(o6.en, /nightly/) && has(o6.en, /has no account/) && has(o6.en, /Team pool/) && has(o6.en, /Members & placement/) && has(o6.zh, /没有账号/) && has(o6.zh, /Team pool/) && has(o6.ja, /アカウントがありません/) && has(o6.ja, /Team pool/) && !has(o6.en, /this hour/), o6.en.text);
-    const base = A.authorizeUnattendedSpend({ reason: 'auto-resume', identity: { key: 'pool-xyz', name: 'Team pool' }, state: null, now });
-    ok(`§10r RED (the base's road): with no fact handed the same turn is asked under THE POOL's OWN ID (${base.identity && base.identity.key}), never refused by name`, base.why !== 'no-member' && !!base.identity && base.identity.key === 'pool-xyz', base.why); }
+    // r6464 5.: the leg once called «RED (the base's road)» passed with or without the change (no red): removed. The red of this refusal is its
+    // absence — without the authorizer's no-member line an identity-less turn answers identity-unknown — read here, and the engine's road in
+    // scripts/test-billing-slot-differential.mjs (A) (the base asks under the pool's own id)
+    const without = A.authorizeUnattendedSpend({ reason: 'auto-resume', identity: null, state: null, now });
+    ok(`§10r RED: with no fact handed, the same identity-less turn is refused only as ${without.why} — never named, no door`, without.why === 'identity-unknown', without.why); }
   // CONTROL — the r1 renderer's input (b8d2d98e's refusalI18n, recreated): one generic sentence, no producer, no counts
   const r1 = { text: { key: '{account} has used its {cap} turns nobody typed this hour — VibeSpace held the next one. The next frees at {time}.', params: { account: 'acct-1', cap: 30, time: { at: Date.parse('2026-10-28T08:21:33Z') } } }, detail: [{ key: 'Turns you type, and the buttons you press that say «starts a turn», are never counted. Change the limits in Settings → Spending.' }] };
   const r1o = render('en', { i18n: r1 });

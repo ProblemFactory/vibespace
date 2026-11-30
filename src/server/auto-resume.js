@@ -439,7 +439,7 @@ function armNoticeFor(armReason, resetsAtMs, nowMs, cause) {
  *        the loop a constant.
  * @param deps.onListChange () => void — ONE list broadcast per bulk act (never one per session).
  */
-function create({ dataDir, activeSessions, sendToSession, serverSetting, broadcast = () => { }, notify = null, beforeFire = null, fireIdentity = null, resumeVerb = null, authorizeSpend = null, noteSpend = null, releaseSpend = null, resetCreditOffer = null, notifyDelayMs = 90000, log = () => { },
+function create({ dataDir, activeSessions, sendToSession, serverSetting, broadcast = () => { }, notify = null, beforeFire = null, fireIdentity = null, noMemberOf = null, resumeVerb = null, authorizeSpend = null, noteSpend = null, releaseSpend = null, resetCreditOffer = null, notifyDelayMs = 90000, log = () => { },
   modelOf = null, beforeClaim = null, previewSpendBatch = null, notePress = null, notePressEnd = null, workflowRunAtWall = null, restoreSettled = () => true, authorizeSpendBatch = null, noteBatchSpend = null, renewSpend = null, wallVerdict = null, clearStopped = null, persistFlag = null, onListChange = null, bulkPaceMs = BULK_PACE_MS, bulkGateWaitMs = BULK_GATE_WAIT_MS, bulkGateHoldMs = BULK_GATE_HOLD_MS, storeWriter = null }) {   // clearStopped: the engine's clear of the stop fact (at a continue's delivery — U1 restack cure; the bulk resume's too)
   const file = path.join(dataDir, 'auto-resume.json');
   // r3004 (lane bl-loop-b): THE STORE-READ LAW (src/store-read-hold.js). The release read ANY failure of this file as «nothing armed,
@@ -835,7 +835,9 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
     // one, BY NAME, so the dialog's N, its cost and its list are what the press will do; the press asks the guard again
     // a conversation with no billing slot is said BEFORE the press too (the cure's should): skipped by name, never the press
     if (plan.eligible.some((e) => !(e.identity && e.identity.key))) {
-      plan.skipped.push(...plan.eligible.filter((e) => !(e.identity && e.identity.key)).map((e) => ({ id: e.id, name: e.name, kind: e.kind, at: e.at, why: 'no-slot', until: null })));
+      // B-87fd (3) (A) follow (主开发 r6464 1.(a)): a conversation with NO member is said as itself — «no account: place it in pool X», its door
+      const nmOf = (e) => { try { const s0 = activeSessions.get(e.id); return s0 && typeof noMemberOf === 'function' ? noMemberOf(s0) : null; } catch { return null; } };
+      plan.skipped.push(...plan.eligible.filter((e) => !(e.identity && e.identity.key)).map((e) => { const nm = nmOf(e); return nm ? { id: e.id, name: e.name, kind: e.kind, at: e.at, why: 'no-member', pool: String(nm.pool || '').slice(0, 80), until: null } : { id: e.id, name: e.name, kind: e.kind, at: e.at, why: 'no-slot', until: null }; }));
       plan.eligible = plan.eligible.filter((e) => e.identity && e.identity.key);
     }
     plan.overage = null;
@@ -894,7 +896,7 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
         const ix = chosen.findIndex((e) => e.id === String(x.sessionId));
         if (ix < 0) continue;
         const [e] = chosen.splice(ix, 1);
-        rec.skipped.push(x.why === 'identity-unknown' ? { id: e.id, name: e.name, kind: e.kind, at: e.at, why: 'no-slot', until: null } : accountSkip(e, { why: x.why, identity: x.identity }));
+        rec.skipped.push(x.why === 'identity-unknown' ? { id: e.id, name: e.name, kind: e.kind, at: e.at, why: 'no-slot', until: null } : x.why === 'no-member' ? { id: e.id, name: e.name, kind: e.kind, at: e.at, why: 'no-member', pool: x.pool || null, until: null } : accountSkip(e, { why: x.why, identity: x.identity }));   // r6464 1.(b): the race road says it as itself
       }
       rec.planned = chosen.length;
       rec.planSkipped += preSkip.length;   // skipped before the run, like the plan's: the not-reached count subtracts them ONCE (the cure's should)
@@ -1551,7 +1553,7 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
     if (!v || v.ok === false || skipped || v.attended !== true) {
       if (v && Array.isArray(v.holds) && releaseSpend) for (const h of v.holds) { try { releaseSpend(h.sessionId, null, h.hold); } catch { } }
       const why = (skipped && skipped.why) || (v && v.why) || 'refused';
-      if (out) { out.why = 'spend'; out.spendWhy = why; }
+      if (out) { out.why = 'spend'; out.spendWhy = why; out.spendPool = (skipped && skipped.pool) || (v && v.pool) || null; }   // B-87fd (3) (A) follow (r6464 1.(e)): no-member names its pool
       log(`[auto-resume] ${id}: the press's test is not sent — the attended door refused it (${why})`);
       return false;
     }
@@ -1898,7 +1900,7 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
       if (!chk.ok) return { sent: false, why: 'breaker', chkWhy: chk.reason || null };
       const out = {};
       const sent = attemptFire(id, session, a, 'now', why, cause, null, { claim: true, pressed, on, out });
-      return sent ? { sent: true } : { sent: false, why: out.why || 'refused', spendWhy: out.spendWhy || null };
+      return sent ? { sent: true } : { sent: false, why: out.why || 'refused', spendWhy: out.spendWhy || null, spendPool: out.spendPool || null };
     } catch (e) { log('[auto-resume] fireNowOnClaim failed: ' + e.message); return { sent: false, why: 'refused' }; }
   }
   /** B-9a24 U1: the continues onto `key` recorded and not answered yet (a fire's `last` inside FIRE_PENDING_MS) → [{ id, at }] */

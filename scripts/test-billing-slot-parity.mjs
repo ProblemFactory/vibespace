@@ -122,6 +122,7 @@ export const ROWS = Object.freeze([
   ['heldPoolMemberFor', 'src/server/usage-pool-engine.js', 'creditIdentityFor', 'pile', 1],
   ['heldPoolMemberFor', 'src/server/usage-pool-engine.js', 'holdRemoved', 'pool', 1],
   ['heldPoolMemberFor', 'src/server/usage-pool-engine.js', 'leavingTo', 'pool', 1],
+  ['heldPoolMemberFor', 'src/server/usage-pool-engine.js', 'noMemberNow', 'spend', 1],   // B-87fd (3) (A) follow (主开发 r6464 3.): the one no-member fact asks the held member first
   ['heldPoolMemberFor', 'src/server/usage-pool-engine.js', 'liveQuotaKeyFor', 'pile', 1],
   ['heldPoolMemberFor', 'src/server/usage-pool-engine.js', 'maybePoolAutoSwitchForPool', 'pool', 1],
   ['heldPoolMemberFor', 'src/server/usage-pool-engine.js', 'memberRemoved', 'pool', 1],
@@ -618,6 +619,7 @@ export const CONSUMERS = Object.freeze({
   "clearPinsTo": {"file": "src/server/usage-pool-engine.js", "fields": ["member"], "why": "B-2083 unit B: «Back to automatic» — clears every pin to the member through the one writer; returns how many and the member the person pressed, echoed to the page only."},
   "handOverGroups": {"file": "src/server/stash-handover.js", "fields": [], "why": "the group hand-over's spend check per group; returns {ok, code, error} and counts — the verdict's identity is said in words only"},
   "handleResetCreditResult": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "Settles a reset-credit answer; liveQuotaKeyFor names the attempt's key for the lookup and the ladder walk; returns nothing."},
+  "noMemberNow": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "B-87fd (3) (A) follow (r6464 3.): the one no-member fact the guard, the drop sites, auto-resume and the wake ask — heldPoolMemberFor only says the process HOLDS a member (then there is no fact); returns {since, by, pool} or null, never a member"},
   "heldPoolUnknown": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "Returns a boolean (the held member's origin is unknown): a gate that refuses money moves and (B-87fd) files no reading, never the member itself."},
   "judgeFallbackReturns": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "B-d578 F3a: after a pass, each conversation held by a fallback (heldPoolMemberFor) is judged for coming back (fallbackBackTarget): said or queued; returns nothing."},
   "holdRemoved": {"file": "src/server/usage-pool-engine.js", "fields": ["to"], "why": "Parks a removed member's conversation; heldPoolMemberFor/poolCurrent/_wallScope only gate the act; to is the verdict's parking target."},

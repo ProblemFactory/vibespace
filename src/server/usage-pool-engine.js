@@ -890,7 +890,7 @@ const spendGuard = require('./spend-guard.js').create({
   serverSetting,
   identityOf: (session) => fireIdentityFor(session),
   // B-87fd (3) (A), 主开发 r6434 (c): a conversation with NO member — refused by name before any identity (its pool named for the door)
-  noMemberOf: (session) => { const np = unplacedOfSession(session); if (!np) return null; let a = null; try { a = accounts.get(session._accountId); } catch { } return { pool: (a && a.name) || 'the pool', since: np.since }; },
+  noMemberOf: (session) => noMemberNow(session),   // r6464 3.: the one helper, the held member first
   listHeld: () => accountsHeld(),   // r3088: a refusal while the accounts list is unread names that cause
   readCacheFor: (key) => readRawReading(key),   // r3136: the guard reads the UNREAD mark as «overage unknown by name»
   readingItemOpen: (key, kind) => usageReadingForYou.noteHeld(key, kind),   // r3285 (1): the producer's item, truly OPEN (filed when not)
@@ -2325,9 +2325,23 @@ function unplacedOfSession(session, poolId = null) {
     if (!mark) { let linked = false; try { linked = !!sid && RR.entryExists(accounts.sessionPoolLinkPath(pid, sid)); } catch { } if (!linked) mark = accounts.unplacedOf(pid, null); }
     if (!mark) return null;
     let one = null;
-    try { one = slotTransitions.slotAt(sid, Date.now(), { poolId: pid }); } catch (e) { if (isLedgerHeld(e)) return { since: Number(mark.at) || null, by: 'mark' }; return { since: Number(mark.at) || null, by: 'mark' }; }   // HELD: the mark answers
+    try { one = slotTransitions.slotAt(sid, Date.now(), { poolId: pid }); } catch (e) { return { since: Number(mark.at) || null, by: isLedgerHeld(e) ? 'mark, the ledger held' : 'mark, the ledger unread' }; }   // the record cannot be read: the mark answers
     if (one && one.unplaced) return { since: Number(one.since) || null, by: 'record' };
     return { since: Number(mark.at) || null, by: 'mark' };   // an old record (the mark, no row): the mark answers
+  } catch { return null; }
+}
+/** B-87fd (3) (A) follow (主开发 r6464 3.): THE ONE HELPER every no-member door asks, in sessionBillingMember's own order — the HELD
+ *  member answers first (a process that holds a member that still exists bills it), then the unplaced check. With no member its
+ *  pool is named for the door. A conversation that has a member again (placed) drops its «said once» marks (r6464 4.), so a later
+ *  unplacing is said again. A fact that throws answers null: the release's own road (the pool's own id), never a closed one.
+ *  → { since, by, pool } or null */
+function noMemberNow(session) {
+  try {
+    if (session && session._accountId && heldPoolMemberFor(session, session._accountId)) return null;
+    const np = unplacedOfSession(session);
+    if (!np) { if (_noMemberSaid.size && session && session._webuiId) { _noMemberSaid.delete(`${session._webuiId}|reading`); _noMemberSaid.delete(`${session._webuiId}|wall`); } return null; }
+    let a = null; try { a = accounts.get(session._accountId); } catch { }
+    return { ...np, pool: (a && a.name) || 'the pool' };
   } catch { return null; }
 }
 /** r6434 (b): a wall or a reading that arrives for a conversation with NO member is filed nowhere — said ONCE a conversation and kind */
@@ -4674,7 +4688,7 @@ function claimPressTest(key, lanes, { pressed = null } = {}) {
     if (r && r.why === 'breaker') held.push(r.chkWhy || null);
     if (r && r.sent) { console.log(`[reset-claim] a person's mark: ${id} is checked, then tried on it (one of ${open.length} waiting) — its reading confirms or refutes the reset`); return { code: 'tried', n: open.length }; }
     if (r && r.why === 'not-pressed') return { code: 'not-pressed' };
-    if (r && r.why === 'spend') return { code: 'refused', why: r.spendWhy || null };
+    if (r && r.why === 'spend') return { code: 'refused', why: r.spendWhy || null, ...(r.spendPool ? { pool: r.spendPool } : {}) };   // r6464 1.(e): its pool for the place sentence
   }
   const by = (w) => held.filter((x) => x === w).length;
   if (held.length && by('same-identity') === held.length) return { code: 'quarantined', n: open.length };
@@ -4800,7 +4814,7 @@ function recordRateLimitEventNow(session, msg) {
     const sig = quotaSourceFor(session.backend).signalFromStream(msg);
     let ev = sig && sig.source === 'rate_limit_event' ? sig.ev : null;
     if (!ev) return;
-    if (unplacedOfSession(session)) { noMemberDropped(session, ev.status === 'rejected' ? 'wall' : 'reading'); return; }   // B-87fd (3) (A), r6434 (b)
+    if (noMemberNow(session)) { noMemberDropped(session, ev.status === 'rejected' ? 'wall' : 'reading'); return; }   // B-87fd (3) (A), r6434 (b); r6464 3.: the held member first
     // r3044 (2): NOT FILED while the list is unread — said once a conversation (never under a key no account owns)
     { const lh = session && session._accountId ? accountsHeld() : null; if (lh) { sayHeldOnce('reading:' + (session._webuiId || '?'), lh, `[usage] rate-limit-event: ${session._webuiId || '?'}'s readings are not filed — the accounts list could not be read (${lh.code || 'unread'})`); return; } }
     // THE MODEL-CAP LANE IS NAMED BEFORE ANYTHING READS THE EVENT'S KIND
@@ -7241,7 +7255,7 @@ function markLimitBannerNow(session, text) {
     // TURN-PINNED (r3): the banner is usually the SECOND record of a rejection
     // whose first record already re-pointed the link, so asking for the slot
     // fresh here marked the member the pool had just moved TO.
-    if (unplacedOfSession(session)) { noMemberDropped(session, 'wall'); return; }   // B-87fd (3) (A), r6434 (b): a banner for a conversation with no member
+    if (noMemberNow(session)) { noMemberDropped(session, 'wall'); return; }   // B-87fd (3) (A), r6434 (b): a banner for a conversation with no member; r6464 3.: the held member first
     const slot = rejectionSlotFor(session);
     const pinKey = slot.key || readingSlotFor(session).key || usageCacheKeyFor(session);
     // …but the WRITE follows a re-file this turn PROVED (wallRecordTarget). The
@@ -10741,7 +10755,7 @@ function maybeStopOnFallback(session, id, from, to) {
     apiDerivedWindow, noteApiDerivedWindow, apiWitnessEligibility, API_WITNESS_K, establishedWindows, inLagShadow, recentRepointRow, lastRepointRow, // B-855a: the two identity witnesses the panel probe is checked against (the API one a ring of K eligible readings) + the ⟳ control-rung eligibility test
     repairIdentityAnchors, // B-855a c2: the STANDING identity repair (boot + POST /api/usage/repair-identity)
     oatIdentity, oatIdentityAttach, oatRebind, oatAnswer, tokenSpentBy, tokenGenOf, readingRoad, oatRoadOf, // lane oat-identity-postcheck: the long-lived token's identity post-check (the account routes wire its store hook + the re-bind door + the owner's answer); tokenGenOf = WHICH token a reading was produced with (lane oat-identity-fix)
-    sessionBillingMember, wallKeyFor, rejectionSlotFor, readingSlotFor, memberLoginState, accountCredentialState, healthyPoolMembers, switchCandidates, poolReadLogin, slotTransitions, nearArmVeto, armCauseFor, fireIdentityFor, demoteWalledAccount, wallCount, sessionWalledMembers,
+    noMemberOf: noMemberNow, sessionBillingMember, wallKeyFor, rejectionSlotFor, readingSlotFor, memberLoginState, accountCredentialState, healthyPoolMembers, switchCandidates, poolReadLogin, slotTransitions, nearArmVeto, armCauseFor, fireIdentityFor, demoteWalledAccount, wallCount, sessionWalledMembers,
     heldWordsLifted, _scheduleWallProbe: scheduleWallProbe, _ladderOf: (t) => _ladders.get(String(t)) || null, _ladderRung: ladderRung, _forgetPreFireFloor: () => _preFireProbe.clear(),   /* r5806: a suite's «restart» of the in-memory floor */ _holdForResetReading: holdForResetReading,   // B-5279: the wall ladder and the reset-credit hold, driven by test-usage-reads-off
     _wallRing, _sessionWalls, _sessionWallLanes, noteSessionWall, WALL_RING_MS, SESSION_WALL_MS, // wall-ground-truth + token-slot + session-wall seams (test-auto-resume §11, test-auto-resume-loop)
     _poolAutoLast, _poolSwitchAt, _poolEvalAt, _poolGateHeld, _poolKickTrail, poolKickRerun, _poolDecisions, _basisOf, // the gates (10s) + dwell belt (180s) are WALL-CLOCK: a suite winds them back instead of sleeping through them; the held count and the trailing re-run (B-37f9) are what a leg reads

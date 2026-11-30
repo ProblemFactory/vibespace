@@ -30,7 +30,7 @@ const D = require('../delivery-wake.js');
 const { agentSpendWords } = require('../spend-words.js');   // B-ef83 unit 2 (r4696): THE ONE DOOR for a verdict's words to a caller that is not a person
 const BY = 'system:deliveries';   // the resume's actor in the activity log: «VibeSpace, by itself» (device-acts-dialog whoText) — never a person
 
-function create({ resumeLine, seams, getStashHandover, spendGuard = null, identityOf = null, quotaVerdictFor = null, usageCacheKeyFor = null, isPoolScope = () => false, jobGrantOf = () => false, now = () => Date.now(), sleep = (ms) => new Promise((r) => setTimeout(r, ms)), log = () => { } } = {}) {
+function create({ resumeLine, seams, getStashHandover, spendGuard = null, identityOf = null, quotaVerdictFor = null, usageCacheKeyFor = null, isPoolScope = () => false, jobGrantOf = () => false, noMemberOf = null, now = () => Date.now(), sleep = (ms) => new Promise((r) => setTimeout(r, ms)), log = () => { } } = {}) {
   /** The facts object the guard and the pool engine read for an ENDED conversation: the fields a RESTORED session carries
    *  (boot-restore: `_accountId: meta.accountId`, `host`, `backend`) — read off the KEPT RECORD's meta, nothing invented. */
   function payerOf(meta, backend, stated = null) {
@@ -99,6 +99,10 @@ function create({ resumeLine, seams, getStashHandover, spendGuard = null, identi
     if (!stated && !(meta && meta.accountId)) { try { held = typeof seams.heldAccountOf === 'function' ? seams.heldAccountOf(key) : null; } catch { held = null; } }
     if (held && held.refuse) return { ok: false, outcome: 'refused', code: 'account_unknown', why: String(held.refuse).slice(0, 300) };
     const payer = payerOf(meta, backend, stated || (held && held.accountId) || null);
+    // B-87fd (3) (A) follow (主开发 r6464 1.(f)): THE FACT FIRST — a conversation whose pool has no member to take it is refused BY THAT
+    // NAME, with its door, before any identity or the guard is asked (never «the account … cannot be named»)
+    let nm = null; try { nm = typeof noMemberOf === 'function' ? noMemberOf(payer) : null; } catch { nm = null; }
+    if (nm) return { ok: false, outcome: 'refused', code: 'no-member', why: `this conversation has no account: place it — pick an account for it in pool "${String(nm.pool || 'the pool').slice(0, 80)}" (Manage Agents → «Members & placement…»)`, pool: String(nm.pool || '').slice(0, 80), ended: how.kind, by: how.by || null };
     let identity = null;
     try { identity = typeof identityOf === 'function' ? identityOf(payer) : null; } catch { identity = null; }   // the guard's OWN identity road (the pool engine's fireIdentityFor)
     let limit = null;
