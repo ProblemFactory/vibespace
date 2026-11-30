@@ -607,11 +607,15 @@ function registerWsHandler(wss, ctx) {
               // double-writer precursor). Tell the user when we could not
               // confirm; the sidebar re-discovery then shows the truth.
               hosts.deviceBounded(session.host, 8000).then(async (dm) => {
-                let killed = false;
-                try { await dm.killPipeSession(sidSafe); killed = true; } catch (e) { console.warn('[dial] kill-pipe-session failed:', e.message); }
+                // B-0bd4 U0: an agent that says 'kill-result' ANSWERS (PI.killAnswerOutcome): a refusal for a record with no birth is
+                // said by name, never «stopped»; an unread birth, no answer or a lost link: it may run on (the unconfirmed words); an
+                // older agent answers nothing — as before
+                let outcome = 'unconfirmed';
+                try { outcome = PI.killAnswerOutcome(await dm.killPipeSession(sidSafe)); } catch (e) { console.warn('[dial] kill-pipe-session failed:', e.message); }
                 try { await dm.runCmd('sh', ['-c', `rm -f "$HOME/.vibespace/bin/.tok-${sidSafe}"`], { timeoutMs: 10000, by: actBy || 'system:session-end' }); } catch {}
                 try { hosts.invalidateDiscovery(session.host); } catch {}
-                if (!killed) notifyKillUnconfirmed(h.name);
+                if (outcome === 'no-birth') { console.warn(`[dial] kill-pipe-session ${sidSafe} on ${h.name}: refused — its record has no birth, not signalled`); notifyKillNoBirth(session.name || sidSafe, h.name); }
+                else if (outcome !== 'stopped') notifyKillUnconfirmed(h.name);
               }).catch((e) => { console.warn('[dial] terminate teardown unreachable:', e.message); notifyKillUnconfirmed(h.name); });
             } else {
               setTimeout(() => { try { hosts.invalidateDiscovery(session.host); } catch {} }, 2000);
@@ -715,6 +719,13 @@ function registerWsHandler(wss, ctx) {
         `The session «${name}» on ${hostName} was not stopped — VibeSpace could not read its paired machines, and so many actions waited for them that its stop was let go. It may still be running there: stop it again once the machines read.`,
         { level: 'warn', i18n: { key: i18nKey('The session «{name}» on {machine} was not stopped — VibeSpace could not read its paired machines, and so many actions waited for them that its stop was let go. It may still be running there: stop it again once the machines read.'), params: { name: String(name), machine: String(hostName) } } });
     } catch { }
+  };
+  // B-0bd4 U0 (主开发 r6722 / r6725): a device REFUSED the kill — the conversation's process has no recorded birth (started by an
+  // older VibeSpace, or on a Windows machine before its birth reader), so it is never signalled. One plain sentence: what was not done,
+  // why, the one thing to do — never «stopped»
+  const notifyKillNoBirth = (name, hostName) => {
+    const w = PI.noBirthWords(name, hostName);
+    try { ctx.serverNotice?.(`kill-no-birth:${hostName}:${name}`, w.text, { level: 'warn', i18n: w.i18n }); } catch { }
   };
   const notifyKillUnconfirmed = (hostName) => {
     try {

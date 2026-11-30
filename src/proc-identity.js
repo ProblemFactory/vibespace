@@ -89,9 +89,37 @@ function psOf(pid, opts) {
   return { ran: true, state: out.slice(0, sp), lstart: out.slice(sp + 1).trim().replace(/\s+/g, ' ') };
 }
 
+// B-0bd4 U0 (主开发 r6722 / r6725 — the coordinator's reading on a real Windows build 26300: no wmic; Get-Process answers a process's
+// own creation time to 100 ns, the CIM road the SAME process two ticks lower): A WINDOWS MACHINE HAS NO /proc AND NO ps, so it had NO
+// birth reader — every record a Windows agent wrote was birthless, and its own kill (B-1cc6) never signalled one: a Windows device's
+// conversation was never stopped by that road, said only in the agent's log. THE ONE ROAD, at the spawn AND at the signal (never one of
+// each): `Get-Process -Id <pid>` StartTime as a FILETIME (UTC, 100 ns) — token 'w' + its digits. A fresh powershell costs about half a
+// second (measured 478 ms): read ONCE at a spawn and ONCE at a signal, never in a loop or a poll (liveness polls stay on `kill 0`).
+const WIN_BIRTH_MS = 8000;
+const isWin = (opts) => ((opts && opts.platform) || process.platform) === 'win32';
+/** One read of a Windows process's birth → { ran, filetime: '<digits>' | null, gone }. `opts.winBirth(pid)` stands in for suites;
+ *  `opts.run` for spawnSync (a suite reads the command and feeds the answer). Anything but digits or 'gone' is NOT READ (never «gone»). */
+function winBirthOf(pid, opts) {
+  if (!pidOk(pid)) return { ran: true, filetime: null, gone: true };
+  if (opts && typeof opts.winBirth === 'function') return opts.winBirth(Number(pid));
+  const cmd = `$p = Get-Process -Id ${Number(pid)} -ErrorAction SilentlyContinue; if ($p) { $p.StartTime.ToFileTimeUtc() } else { 'gone' }`;
+  const r = ((opts && opts.run) || spawnSync)('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', cmd], { encoding: 'utf8', timeout: WIN_BIRTH_MS, windowsHide: true });
+  if (r.error || r.status !== 0) return { ran: false, filetime: null, gone: false };
+  const out = String(r.stdout || '').trim();
+  if (out === 'gone') return { ran: true, filetime: null, gone: true };
+  return /^\d{12,20}$/.test(out) ? { ran: true, filetime: out, gone: false } : { ran: false, filetime: null, gone: false };
+}
+/** The BIRTH a writer records at the spawn and a signal proves — Windows: 'w' + FILETIME (one read); elsewhere startToken's. */
+function birthToken(pid, opts) {
+  if (!isWin(opts)) return startToken(pid);
+  const b = winBirthOf(pid, opts);
+  return b.filetime ? 'w' + b.filetime : '';
+}
+
 /** {pid, starttime, bootId} of a LIVE pid now (record it at spawn), or null. */
 function identityOf(pid, opts) {
   if (!pidOk(pid)) return null;
+  if (isWin(opts)) { const b = winBirthOf(pid, opts); return b.filetime ? { pid: Number(pid), starttime: null, filetime: b.filetime, bootId: '' } : null; }   // B-0bd4 U0
   if (hasProc(opts)) {
     const starttime = starttimeOf(pid, opts);
     return starttime == null ? null : { pid: Number(pid), starttime, bootId: bootIdOf(opts) };
@@ -104,6 +132,12 @@ function identityOf(pid, opts) {
 function judge(identity, opts) {
   const rec = identity || {};
   if (!pidOk(rec.pid)) return { verdict: 'unknown-identity', cur: null };
+  if (rec.filetime) {   // B-0bd4 U0: a Windows birth, read again by the SAME road (one read at the signal)
+    const b = winBirthOf(rec.pid, opts);
+    if (!b.ran) return { verdict: 'unknown', cur: null };
+    if (b.gone || !b.filetime) return { verdict: 'gone', cur: null };
+    return b.filetime === String(rec.filetime) ? { verdict: 'same', cur: b.filetime } : { verdict: 'pid-recycled', cur: b.filetime };
+  }
   if (hasProc(opts)) {
     if (rec.starttime == null || rec.starttime === '' || !Number.isFinite(Number(rec.starttime))) return { verdict: 'unknown-identity', cur: null };
     const boot = bootIdOf(opts);
@@ -138,12 +172,13 @@ const _reported = new Set();
 /** ONE line per (why, pid, start) — the journal hears a refusal once, not every tick. */
 function reportOnce(why, identity, opts, cur) {
   const rec = identity || {};
-  const key = `${why}:${rec.pid}:${rec.starttime != null ? rec.starttime : rec.lstart || ''}`;
+  const born = rec.starttime != null ? rec.starttime : rec.lstart || rec.filetime || '';   // B-0bd4 U0: a Windows birth too
+  const key = `${why}:${rec.pid}:${born}`;
   if (_reported.has(key)) return null;
   _reported.add(key);
   const what = (opts && opts.what) || 'a recorded process';
   const line = why === 'pid-recycled'
-    ? `[proc-identity] pid ${rec.pid} (${what}) now names ANOTHER process (start ${cur} ≠ recorded ${rec.starttime != null ? rec.starttime : rec.lstart}) — pid-recycled, not signalled`
+    ? `[proc-identity] pid ${rec.pid} (${what}) now names ANOTHER process (start ${cur} ≠ recorded ${born}) — pid-recycled, not signalled`
     : `[proc-identity] pid ${rec.pid} (${what}): ${UNPROVABLE} — not signalled`;
   const say = (opts && opts.say) || ((l) => console.warn(l));
   try { say(line); } catch { }
@@ -518,6 +553,7 @@ function identityFromToken(pid, token, bootId) {
   const t = String(token || '');
   if (t[0] === 'l' && /^\d+$/.test(t.slice(1))) return { pid: Number(pid), starttime: Number(t.slice(1)), bootId: bootId || '' };
   if (t[0] === 'p' && t.length > 1) return { pid: Number(pid), starttime: null, lstart: t.slice(1), bootId: '' };
+  if (t[0] === 'w' && /^\d{12,20}$/.test(t.slice(1))) return { pid: Number(pid), starttime: null, filetime: t.slice(1), bootId: '' };   // B-0bd4 U0: a Windows birth
   return { pid: Number(pid), starttime: null, bootId: '' };
 }
 
@@ -557,6 +593,25 @@ const WITHHELD_KEY = i18nKey("{name}'s process was not stopped: pid {pid} now be
 function withheldWords(name, pid, when) {
   const params = { name: String(name || 'VibeSpace'), pid: String(pid), when: String(when || 'earlier') };
   return { text: WITHHELD_KEY.replace(/\{(\w+)\}/g, (m, k) => params[k]), i18n: { key: WITHHELD_KEY, params } };
+}
+/** B-0bd4 U0 (主开发 r6725): the words of a stop REFUSED because the record holds no birth (an older VibeSpace started it, or a
+ *  Windows machine before its birth reader) — what was not done, why, the one thing to do; the same sentence at every door of
+ *  that road. `machine` = where it runs. */
+const NO_BIRTH_KEY = i18nKey('«{name}» was not stopped on {machine}: its start was never recorded — end it on that machine.');
+function noBirthWords(name, machine) {
+  const params = { name: String(name || 'VibeSpace'), machine: String(machine || 'this machine') };
+  return { text: NO_BIRTH_KEY.replace(/\{(\w+)\}/g, (m, k) => params[k]), i18n: { key: NO_BIRTH_KEY, params } };
+}
+/** B-0bd4 U0: a device agent's ANSWER to a kill (agentd's kill-pipe-session asked with an id) → what the person who pressed is told:
+ *  'stopped' — it ended, or nothing of it runs there (gone / that pid is another process now / no such session); 'no-birth' — REFUSED:
+ *  its record holds no birth, never signalled (noBirthWords); 'unconfirmed' — its birth could not be read now, no answer, the link
+ *  lost, an error: it may run on. An older agent answers nothing ({ok: null}, no why): 'stopped' — the frame went, as before. */
+function killAnswerOutcome(r) {
+  const a = r || {};
+  if (a.ok === true) return 'stopped';
+  if (a.ok !== false) return a.why ? 'unconfirmed' : 'stopped';
+  if (a.why === 'unprovable') return 'no-birth';
+  return ['gone', 'recycled', 'no-session'].includes(a.why) ? 'stopped' : 'unconfirmed';
 }
 /** The legacy rung's ONE line per record (B-5ee1 rung 3, retire 2026-12-01): a record an older build wrote carries no birth. */
 const LEGACY_LINE = 'legacy pid record, cmdline-only — re-recorded at its next start';
@@ -605,7 +660,7 @@ module.exports = {
   childTreeOf, keptByChain, hubChain, treeOf, endTree, treeLine, treeNotice, TREE_NOTICE, keepOut, keptOut,
   PROC_ROOT, UNPROVABLE, WITHHELD_KEY, LEGACY_LINE,
   hasProc, bootIdOf, starttimeOf, stateOf, pgidOf, ppidOf, statOf, identityOf, judge, sameProcess, aliveIdentity, signalIdentity, membersOf, walkWords, reportOnce, startToken,
-  bootToken, tokenVerdict, tokenVerdicts, processListing, identityFromToken, procIdentityShellFns, withheldWords, legacyOnce,
-  wallStartOf, birthReading,
+  bootToken, tokenVerdict, tokenVerdicts, processListing, identityFromToken, procIdentityShellFns, withheldWords, noBirthWords, killAnswerOutcome, legacyOnce,
+  wallStartOf, birthReading, winBirthOf, birthToken, WIN_BIRTH_MS,
   _resetReported: () => { _reported.clear(); _legacySaid.clear(); },
 };

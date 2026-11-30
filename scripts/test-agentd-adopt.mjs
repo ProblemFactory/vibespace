@@ -86,8 +86,30 @@ let childA;
 
 console.log('— kill-pipe-session actually kills an ADOPTED child (terminate path) —');
 {
-  await dm.killPipeSession('adopt-a');
-  check('adopted child killed by kill-pipe-session', await until(() => !alive(childA), 6000), String(childA));
+  const ka = await dm.killPipeSession('adopt-a');
+  check('adopted child killed by kill-pipe-session — and the kill ANSWERS it (B-0bd4 U0: ok)', ka.ok === true && await until(() => !alive(childA), 6000), `${childA} ${JSON.stringify(ka)}`);
+}
+
+// B-0bd4 U0 (主开发 r6725): a record with NO birth is never signalled — and the hub that asked is TOLD (kill-result), so the person's
+// Terminate says «not stopped» by name instead of nothing. The same child, its birth put back: proven, signalled, ended (the agent ends
+// its own child: nothing here signals it)
+console.log('— a kill ANSWERS: a record with no birth is refused and said, never signalled —');
+{
+  const h = await dm.openPipeSession({ sid: 'adopt-d', cmd: 'sh', args: ['-lc', 'exec sleep 300'], cwd: tmp, env: {} });
+  const { pid } = await h.ready;
+  const mf = sessFile('adopt-d', '.json');
+  const meta = JSON.parse(fs.readFileSync(mf, 'utf8'));
+  const birth = meta.startTime;
+  delete meta.startTime;   // an older agent's record: no birth
+  fs.writeFileSync(mf, JSON.stringify(meta));
+  const r1 = await dm.killPipeSession('adopt-d');
+  await sleep(300);
+  check('a birthless record: the kill is REFUSED and answered (unprovable, its pid) — the child lives', !!birth && r1.ok === false && r1.why === 'unprovable' && r1.pid === pid && alive(pid), `${pid} ${JSON.stringify(r1)}`);
+  fs.writeFileSync(mf, JSON.stringify({ ...meta, startTime: birth }));
+  const r2 = await dm.killPipeSession('adopt-d');
+  check('its birth back: the kill is answered ok and the child ends', r2.ok === true && await until(() => !alive(pid), 6000), `${pid} ${JSON.stringify(r2)}`);
+  const r3 = await dm.killPipeSession('no-such-sid');
+  check('a sid with no record: answered no-session (nothing of it runs there)', r3.ok === false && r3.why === 'no-session', JSON.stringify(r3));
 }
 
 console.log('— adopted-child watcher writes the exit sentinel (no wait() possible) —');

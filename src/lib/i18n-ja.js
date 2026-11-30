@@ -16805,4 +16805,5 @@ export default {
   "Could not take it back: {why}": "取り消せませんでした：{why}",   // B-1bdf unit 1 (lane bl-windows, cure r6943): What it may use — the sign-in notice's «Always», taken back
   "Allowed once — the agent's next try goes through": "一度だけ許可しました — エージェントの次の試みは通ります",   // B-1bdf unit 1 (lane bl-windows, 主开发 r6856): the sign-in notice's card
   "Refused — the agent is told on its next try": "拒否しました — エージェントには次の試みで伝えられます",   // B-1bdf unit 1 (lane bl-windows, 主开发 r6856): the sign-in notice's card
+  '«{name}» was not stopped on {machine}: its start was never recorded — end it on that machine.': '「{name}」は {machine} で停止されていません：起動が記録されていません — そのマシンで終了してください。',   // B-0bd4 U0 (lane bl-chat-c, r6725): a stop refused — the record holds no birth
 };

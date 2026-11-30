@@ -143,7 +143,7 @@ export const ROWS = [
 // the persisted pids — each record and what its signal proves (a record with no starttime cannot be signalled by proof)
 export const RECORDS = [
   ['jobs pid.json', 'data/bin/job-wrapper.js', 'bootId: bootId()', 'pid+starttime+bootId'],
-  ['agentd session meta childPid', AG, 'startTime: pidStartTime(', 'start token (l<ticks> | p<lstart>)'],
+  ['agentd session meta childPid', AG, 'startTime: PI.birthToken(', 'birth token (l<ticks> | p<lstart> | w<FILETIME>: B-0bd4 U0, the Windows birth)'],
   ['browser-profiles.json browsers{} (keeper)', 'src/server/browser-keeper.js', 'starttime', 'pid+starttime'],
   ['desktop serve record pids/starts', 'src/desktop-serve.js', 'rec.starts[part]', 'pid+starttime'],
   ['vnc own', 'src/vnc.js', 'own.start', 'pid+start'],

@@ -1635,16 +1635,27 @@ const pipeSessions = {
   _meta(sid) { try { return JSON.parse(fs.readFileSync(this._paths(sid).meta, 'utf-8')); } catch { return null; } },
   _own: new Set(), // pids WE spawned this incarnation (have a real exit waiter)
   _adoptWatch: new Map(), // sid → liveness poll timer for adopted children
+  // B-0bd4 U0: what the looks at ONE meta object found — the pid answered (kill 0) / the birth read at the signal — so a refused kill
+  // says WHY without a second read; kept beside the object, never written into its file
+  _answered: new WeakSet(), _birthRead: new WeakMap(),
   _childProven(m) { // the identity a signal needs: the start token recorded at spawn, equal now (B-1cc6)
-    return !!(m && m.childPid > 1 && m.startTime && pidStartTime(m.childPid) === m.startTime);
+    // B-0bd4 U0: the BIRTH road (PI.birthToken) — on Windows one read of the process's own creation time; elsewhere startToken's, as before
+    if (!(m && m.childPid > 1 && m.startTime)) return false;
+    const birth = PI.birthToken(m.childPid);
+    this._birthRead.set(m, birth);
+    return birth === m.startTime;
   },
   _childAlive(m) {
     if (!m || !m.childPid) return false;
     try { process.kill(m.childPid, 0); } catch { return false; }
+    this._answered.add(m);
     // identity check (pid reuse): prefer the exec-proof start time recorded at
     // spawn — see pidStartTime. The old argv0-vs-cmdline substring check is
     // kept only for legacy metas, widened to the known agent CLIs a shell
     // wrapper exec's into (`sh -lc '… exec env … claude'` leaves no 'sh').
+    // B-0bd4 U0: a Windows birth ('w') is read ONLY at a spawn and at a signal (one powershell is half a second): this liveness
+    // check — polled by the adopt watcher, the sweep, the listing — is the pid's own (kill 0 above); a signal proves the birth
+    if (String(m.startTime || '')[0] === 'w') return true;
     if (m.startTime) {
       const cur = pidStartTime(m.childPid);
       if (cur) return cur === m.startTime;
@@ -1738,7 +1749,7 @@ const pipeSessions = {
       return { pid: null, existing: false };
     }
     this._own.add(child.pid);
-    fs.writeFileSync(P2.meta, JSON.stringify({ childPid: child.pid, startedAt: Date.now(), cmd: [cmd, ...(args || [])], startTime: pidStartTime(child.pid) }));
+    fs.writeFileSync(P2.meta, JSON.stringify({ childPid: child.pid, startedAt: Date.now(), cmd: [cmd, ...(args || [])], startTime: PI.birthToken(child.pid) }));   // B-0bd4 U0: its BIRTH by the one road (Windows: its creation time)
     // we CAN wait on our own detached child — write the real exit sentinel
     // (code, signal) — B-3052 r2: a killed CLI is `code null` + the signal;
     // `code ?? 0` stays the exit every reader acts on, `signal` is ADDED so the
@@ -1793,16 +1804,23 @@ const pipeSessions = {
     for (const t of tails.values()) { clearInterval(t.timer); t.close(); }
     this._tails.delete(mux);
   },
+  // → { ok, why?, pid? } (B-0bd4 U0: the hub that asks with an id is TOLD — a refused kill is said where the person pressed). why:
+  // 'no-session' / 'gone' (nothing of it runs) · 'recycled' (that pid is another process now) · 'unprovable' (its record holds no
+  // birth: never signalled) · 'unread' (its birth could not be read now: it may run on)
   kill(sid) {
     const m = this._meta(sid);
-    if (!m) return;
-    if (this._childAlive(m)) {
+    if (!m) return { ok: false, why: 'no-session' };
+    let out = { ok: false, why: 'gone' };
+    // B-0bd4 U0: the pid ANSWERS (kill 0 — even where the legacy cmdline rung says «not ours»): then its birth alone decides, and a
+    // refusal is never answered «gone» while that pid lives
+    if (this._childAlive(m) || this._answered.has(m)) {
       // B-1cc6: _childAlive may answer from a legacy cmdline match or "cannot verify — assume"; a SIGNAL needs the
       // spawn-recorded start token to match NOW. A meta without one (an older daemon wrote it) is reported, never killed.
-      if (!this._childProven(m)) log('kill ' + sid + ': pid ' + m.childPid + ' — ' + PI.UNPROVABLE + ' — not signalled');
+      if (!this._childProven(m)) { const b = this._birthRead.get(m); log('kill ' + sid + ': pid ' + m.childPid + ' — ' + PI.UNPROVABLE + ' — not signalled'); out = { ok: false, why: !m.startTime ? 'unprovable' : b ? 'recycled' : 'unread', pid: m.childPid }; }
       else {
-        try { process.kill(m.childPid, 'SIGTERM'); } catch { }
-        setTimeout(() => { try { if (this._childProven(m)) process.kill(m.childPid, 'SIGKILL'); } catch { } }, 2500);
+        try { process.kill(m.childPid, 'SIGTERM'); out = { ok: true }; } catch { out = { ok: false, why: 'gone' }; }
+        // the second step only while that pid still lives (its liveness first: no second birth read for a process already gone)
+        setTimeout(() => { try { let up = false; try { process.kill(m.childPid, 0); up = true; } catch { } if (!up) return; if (this._childProven(m)) process.kill(m.childPid, 'SIGKILL'); } catch { } }, 2500);
       }
     }
     // File GC once the child is really gone (the exit waiter/adopt watcher has
@@ -1812,6 +1830,7 @@ const pipeSessions = {
     // survivor — invariant #1).
     const t = setTimeout(() => { try { const cur = this._meta(sid); if (cur && !this._childAlive(cur)) this._gcFiles(sid); } catch { } }, 15000);
     if (t.unref) t.unref();
+    return out;
   },
   _gcFiles(sid) {
     const P2 = this._paths(sid);
@@ -2360,7 +2379,7 @@ function serveConnection(sock, { dialed = false, onAuthed = null } = {}) {
           // per-op capability gating (three-tier design): consumers check the
           // capability, NEVER parse daemonVersion — unknown ops on an old
           // daemon get no reply and hang the request until its timeout
-          capabilities: ['probe', 'transcript-op', 'transcript-picture', 'pipe-detach' /* B-beaf: a CLOSE on a pipe session's channel ends its tail */, 'pipe-attach-end' /* B-5a4d: attach-pipe-session's offset 'end' = its file's end at the attach (a hub that read the history from the wrapper's own file) */, 'device-key', 'hub-key', 'answer-bounds' /* lane lg-remote-hardening (q-042 D8): an over-long answer or push is refused by name, the link kept */, 'producer-bounds' /* B-5278 unit 2: each producer bounded by construction — the hub lowers its caps for this agent (answer-caps BOUNDED_CAPS) */, 'probe-sandbox' /* lane lg-providers (r5751): this machine's command-sandbox fact */, 'usage-scan', 'usage-scan-hub-cursor', 'discovery-claims', 'place-secret', 'quota-refresh', 'quota-refresh-bearer-law' /* B-5e0d: this agent's quota-refresh never sends a long-lived token */, 'usage-events', 'pool-orders', 'sysinfo', 'dir-collect' /* r1636: the folder field's facts collected HERE (src/dir-collect.js; the hub plans and shapes) — an agent without it is asked nothing (the hub keeps the sh road) */, 'design-fs', 'session-events', 'proc-list', 'left-behind' /* B-69a7: a READ of what a stopped turn's tool left (pid, name, start only) */, 'left-behind-end' /* B-69a7 (b): a person's press on that line, ended HERE (each row re-proven) */, 'settings-merge' /* B-e7c0: a subscription pick's merge of the person's own settings file, made HERE */, 'peer-post', 'opencode-serve', 'browser-serve', 'browser-builds', 'browser-remove', 'browser-end-daemon', 'browser-stop-facts' /* B-e799: the stop answers its outcome in fields */, 'desktop-serve', 'window-track', 'window-pin', 'dial-status', 'run-shell', 'app-install', 'fs-portable', 'fs-write-stream', 'desktop-apps-list', 'display-facts', 'remoteapp-facts', 'cli-level' /* B-24e2: probe-cli answers `level` for the build a conversation runs (an agent without it is asked nothing) — placed before the stream run: suites pin the list's head, its last twelve and its tail */, 'peer-state' /* B-95fc U1: is a conversation running here and its inbox open (an agent without it is asked nothing) */, 'peer-post-wait' /* B-95fc U2: peer-post's waitMs — the machine waits for its own registry record, then posts */, 'sent-rows' /* B-9a2e: a transcript op's params may carry {id: rows} — what VibeSpace sent, held for that op's reads */, 'stream-offer', 'input-events', 'stream-facts', 'stream-screen', 'stream-mac', 'stream-window', 'stream-windows', 'settings-open', 'desktop-grab', 'desktop-input', 'stream-mic', 'stream-audio'],
+          capabilities: ['probe', 'transcript-op', 'transcript-picture', 'pipe-detach' /* B-beaf: a CLOSE on a pipe session's channel ends its tail */, 'pipe-attach-end' /* B-5a4d: attach-pipe-session's offset 'end' = its file's end at the attach (a hub that read the history from the wrapper's own file) */, 'device-key', 'hub-key', 'answer-bounds' /* lane lg-remote-hardening (q-042 D8): an over-long answer or push is refused by name, the link kept */, 'producer-bounds' /* B-5278 unit 2: each producer bounded by construction — the hub lowers its caps for this agent (answer-caps BOUNDED_CAPS) */, 'probe-sandbox' /* lane lg-providers (r5751): this machine's command-sandbox fact */, 'kill-result' /* B-0bd4 U0: kill-pipe-session asked with an id answers its outcome — a kill refused (no birth) is said where the person pressed */, 'usage-scan', 'usage-scan-hub-cursor', 'discovery-claims', 'place-secret', 'quota-refresh', 'quota-refresh-bearer-law' /* B-5e0d: this agent's quota-refresh never sends a long-lived token */, 'usage-events', 'pool-orders', 'sysinfo', 'dir-collect' /* r1636: the folder field's facts collected HERE (src/dir-collect.js; the hub plans and shapes) — an agent without it is asked nothing (the hub keeps the sh road) */, 'design-fs', 'session-events', 'proc-list', 'left-behind' /* B-69a7: a READ of what a stopped turn's tool left (pid, name, start only) */, 'left-behind-end' /* B-69a7 (b): a person's press on that line, ended HERE (each row re-proven) */, 'settings-merge' /* B-e7c0: a subscription pick's merge of the person's own settings file, made HERE */, 'peer-post', 'opencode-serve', 'browser-serve', 'browser-builds', 'browser-remove', 'browser-end-daemon', 'browser-stop-facts' /* B-e799: the stop answers its outcome in fields */, 'desktop-serve', 'window-track', 'window-pin', 'dial-status', 'run-shell', 'app-install', 'fs-portable', 'fs-write-stream', 'desktop-apps-list', 'display-facts', 'remoteapp-facts', 'cli-level' /* B-24e2: probe-cli answers `level` for the build a conversation runs (an agent without it is asked nothing) — placed before the stream run: suites pin the list's head, its last twelve and its tail */, 'peer-state' /* B-95fc U1: is a conversation running here and its inbox open (an agent without it is asked nothing) */, 'peer-post-wait' /* B-95fc U2: peer-post's waitMs — the machine waits for its own registry record, then posts */, 'sent-rows' /* B-9a2e: a transcript op's params may carry {id: rows} — what VibeSpace sent, held for that op's reads */, 'stream-offer', 'input-events', 'stream-facts', 'stream-screen', 'stream-mac', 'stream-window', 'stream-windows', 'settings-open', 'desktop-grab', 'desktop-input', 'stream-mic', 'stream-audio'],
         }));
         return;
       }
@@ -2408,7 +2427,7 @@ function serveConnection(sock, { dialed = false, onAuthed = null } = {}) {
         } catch (e) { mux.control({ op: 'session-error', chan: msg.chan, error: e.message }); }
         return;
       }
-      if (msg.op === 'kill-pipe-session') { try { pipeSessions.kill(msg.sid); } catch { } return; }
+      if (msg.op === 'kill-pipe-session') { let r = { ok: false, why: 'error' }; try { r = pipeSessions.kill(msg.sid) || r; } catch { } if (msg.id != null) mux.control({ op: 'kill-result', id: msg.id, ...r }); return; }   // B-0bd4 U0: asked with an id, it ANSWERS (kill-result)
       // ── M3: fs ops (mechanical; large payloads ride byte channels) ──
       if (msg.op === 'fs-op') {
         (async () => {
