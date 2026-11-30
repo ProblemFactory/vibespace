@@ -245,6 +245,11 @@ const startOf = async (ED) => { if (typeof ED.beforeStart === 'function') return
 const noNext = ({ R, plan }) => { const f = path.join(R, 'browser-engines.json'); const j = JSON.parse(fs.readFileSync(f, 'utf8')); delete j.engines[EID].next; fs.writeFileSync(f, JSON.stringify(j)); fs.rmSync(plan.nextDir, { recursive: true, force: true }); };
 const later = []; // work a leg leaves running (a slowed landing) — awaited before the suite ends
 const LAND_WAIT_MS = 30000; // the product's bound for a start's whole ask (its default), handed to it — the legs' controls read it
+// r6337: A LANDING'S ANSWER IS A FACT. It is waited for under the product's own landing bound (LAND_WAIT_MS), never under the scenes'
+// 1 s askers' bound (LAND_WAIT_MS / 30). A landing's tail after its place is whole (the previous kernel's delete, its record) has no
+// bound in the product and needs none. On the kit's box zone at load 17.6 (2.369.426's fourth candidate) that tail ran past 1 s while
+// K3 already stood in its place. An answer still owed at the ceiling is { hung, ceilingMs }: a red in the leg's own words.
+const landingAnswer = (p) => Promise.race([p, sleep(LAND_WAIT_MS).then(() => ({ hung: true, ceilingMs: LAND_WAIT_MS }))]);
 const trustedAt = (ref) => ({ row: { trusted: true, trustedBy: 'fleet' }, inst: { sha: ref, ref }, fleet: { relayUrl: '', browserEngine: engineAt(ref, { preinstall: true }) } });
 // a program run FROM the kernel's place (the in-use check reads its /proc/<pid>/exe) — a copy of `sleep` named `sleep` (a multicall
 // coreutils dispatches on argv[0]'s basename)
@@ -386,6 +391,8 @@ ok(stagedLine === `The cluster's plugin ${EID}: new kernel ${VER.k3} downloaded 
 ok(card === `Fixture Browser Engine · measured ${VER.k2} · new kernel ${VER.k3} downloaded — it serves the next browser start`, `the engine card reads «${card}»`);
 ok((await P.ED.landNext?.(EID)) === false && P.receiptSha() === KSHA.k2, 'a start while a browser still runs K2 ⇒ the waiting kernel does not land');
 const snapC = snapshot(P, 'staged'); // ⑨–⑪'s fixture: K2 in its place, K3 waiting (planned: shaC, trusted by the cluster)
+const tail32b = landingTailScene();   // r6337 ㉜b: started as soon as its fixture exists, beside ⑨–㉜ (its own folder); judged after ㉜
+tail32b.catch(() => { });   // its throw is the leg's (judged at ㉜b)
 P.use.now = false;
 const landed = await P.ED.landNext?.(EID);
 ok(landed === true && P.receiptSha() === KSHA.k3 && !fs.existsSync(nextDir) && !P.ED.kernelFact(EID).next && P.ED.kernelFact(EID).sha256 === KSHA.k3 && P.ED.fleetView().kernel?.state === 'ready' && hits.filter((h) => h === '/k3.tar.zst').length === 1,
@@ -1028,7 +1035,7 @@ async function stepsAside(EDM, only = null) {
   const i = !asks('install') ? null : await bounded(L.ED.installKernel(EID, { by: 'fleet' }).then(() => ({ started: true }), (e) => ({ threw: e && e.code })));
   const failure = L.rec().failure ? L.rec().failure.code : null, todos = L.todos.length, failedLine = L.journal.filter((l) => /kernel download failed/.test(l)).length;
   const stillTorn = !fs.existsSync(L.plan.targetDir);
-  hang(); const a = await bounded(A);
+  hang(); const a = await landingAnswer(A);   // r6337: the landing's answer, the fact
   return { torn, stillTorn, m, ran, measured, b: { threw: b.threw, hung: b.hung, out: b.out ? b.out.map((x) => x.id + (x.restored ? ':restored' : '')) : null }, second, secondAsked, saidRunsOn, i, failure, todos, failedLine, a, place: L.receipt() === KSHA.k3 ? 'K3' : L.receipt() };
 }
 await leg('㉕ every step-aside', async () => {
@@ -1123,7 +1130,7 @@ async function putBackScene(EDM, only = null, { hold = 'rename', holdSecond = fa
   const { saidRunsOn, backNow, second } = await secondLanding(L, p2, { asked: () => secondAsked, out: b.out, release: letSecond }); // still before EID's hang ends
   const failure = L.rec().failure ? L.rec().failure.code : null, todos = L.todos.length, failedLine = L.journal.filter((l) => /kernel download failed/.test(l)).length;
   const stillEmpty = !fs.existsSync(L.plan.targetDir);
-  hang(); const a = await bounded(A);
+  hang(); const a = await landingAnswer(A);   // r6337: the landing's answer, the fact
   return { hold, inPutBack, stillEmpty, s: s0, m, ran, measured, b: { threw: b.threw, hung: b.hung, out: b.out ? b.out.map((x) => x.id + (x.restored ? ':restored' : '')) : null }, second, secondAsked, saidRunsOn, backNow, i, failure, todos, failedLine, a, place: L.receipt() === KSHA.k3 ? 'K3' : L.receipt() === KSHA.k2 ? 'K2' : L.receipt() };
 }
 await leg('㉗ the put-back is a rename of the place', async () => {
@@ -1285,6 +1292,26 @@ async function unreadPlace(EDM, how, { eios = 1 } = {}) {
   out.then = { m: m && (m.ok ? 'ok' : m.code), place: at(N.receipt()), kernel: rec2.kernel ? at(rec2.kernel.sha256) : null, aside: !!rec2.aside, removing: fs.existsSync(N.plan.removingDir), back: N.journal.some((l) => l.includes('previous kernel was put back in its place')) };
   return out;
 }
+// ── ㉜b (r6337) A LANDING'S TAIL IS PAST ITS PLACE BEING WHOLE: its answer is the fact. The kit's box-zone red at 2.369.426's fourth
+//    candidate read "a":{"hung":true} while the place already held K3: the scenes judged the landing's answer within their 1 s askers'
+//    bound. PLACED AT WILL: the landing's delete of the previous kernel (the tail, after the place is whole) is HELD in the scene's own
+//    window. The old judgment (the answer within 1 s) reads hung while K3 stands; the cure's (landingAnswer, the product's own landing
+//    bound) reads the landing's answer once the delete is let go. The scene STARTS as soon as its fixture exists (snapC, above ⑨) and
+//    runs beside the legs ⑨–㉜, its own distribution folder, so its old judgment's 1 s overlaps them and the fast row does not grow by
+//    it; it is judged after ㉜.
+async function landingTailScene() {
+  let tailAsked = false, letTail = null; const tailGate = new Promise((r) => { letTail = r; });
+  const io = { rm: async (f, o) => { if (String(f).endsWith(`/${EID}/kernel/.removing-linux-x64`)) { tailAsked = true; await tailGate; } return fs.promises.rm(f, o); } };
+  const L = light(snapC, { io });   // K2 in its place, K3 waiting: the landing moves K2 aside, puts K3 in, then deletes K2 (the tail)
+  await L.ED.ready;
+  const A = L.ED.landNext(EID);
+  const asked = !!(await until(() => tailAsked, 6000));
+  const at = () => (L.receipt() === KSHA.k3 ? 'K3' : L.receipt() === KSHA.k2 ? 'K2' : String(L.receipt()));
+  const old = await Promise.race([A, sleep(LAND_WAIT_MS / 30).then(() => ({ hung: true }))]), placeAtOld = at();   // the old judgment: the answer within the askers' 1 s
+  letTail();
+  const a = await landingAnswer(A);
+  return { asked, old, placeAtOld, a, place: at() };
+}
 await leg('㉜ the put-back\'s three answers on the landing road', async () => {
   const xs = await Promise.all([['eio', 2], ['untrust', 1], ['stale', 1]].map(([how, eios]) => unreadPlace(undefined, how, { eios })));
   for (const x of xs) {
@@ -1292,6 +1319,12 @@ await leg('㉜ the put-back\'s three answers on the landing road', async () => {
       && x.then.place === 'K2' && x.then.kernel === 'K2' && !x.then.aside && !x.then.removing && x.then.back,
       `the landing's put-back cannot read the EMPTY place (EIO${x.eios > 1 ? ` at ${x.eios} starts` : ''}${x.how === 'untrust' ? ', the trust withdrawn in that stat' : x.how === 'stale' ? ', the plan moved to K2 in that stat' : ''}) ⇒ NOTHING lands, moves or is deleted — .removing-<tag> byte for byte, rec.aside K2, rec.next ${VER.k3}, ONE line; the next readable run (a measure) puts K2 back`, x);
   }
+});
+console.log('— ㉜b (r6337) a landing\'s tail is past its place being whole — its answer is the fact');
+await leg('㉜b the landing\'s answer is waited for as the fact', async () => {
+  const x = await tail32b;
+  ok(x.asked && !!x.old && x.old.hung === true && x.placeAtOld === 'K3', 'RED AT WILL (r6337): the landing\'s delete of the previous kernel HELD after its place is whole ⇒ the old judgment (its answer within the scenes\' 1 s) reads {hung:true} while K3 already stands in its place, the kit\'s box-zone signature', { asked: x.asked, old: x.old, placeAtOld: x.placeAtOld });
+  ok(x.a === true && x.place === 'K3', 'the cure: the landing\'s ANSWER waited for as the fact under the product\'s own landing bound, true once the delete is let go, K3 in its place', { a: x.a, place: x.place });
 });
 
 console.log('— ㉝ (r8 s2) the sweep keeps a name only while it cannot tell');
