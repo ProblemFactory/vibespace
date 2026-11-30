@@ -633,22 +633,25 @@ await guarded('⑪', async () => {
         const handler = (method, p) => { const l = P.router.stack.find((x) => x.route && x.route.path === p && x.route.methods[method]); return l.route.stack[0].handle; };
         const call = async (method, p, body) => { let status = 200, o = null; const res = { status(c) { status = c; return res; }, json(x) { o = x; return res; }, set() { return res; }, setHeader() { } }; try { await handler(method, p)({ body, query: {}, params: {}, headers: {} }, res, (e) => { status = 500; o = { error: String(e && e.message || e) }; }); } catch (e) { status = 500; o = { error: String(e && e.message || e) }; } return { status, code: o && o.code, held: o && o.held };
         };
-        const ex = fs.existsSync, mk = fs.mkdirSync;
+        // a stale data mount refuses the settings file's own read (B-574d U2: no folder is made at a read — the hold's read IS the start
+        // read) and a folder made there (the control below puts the release's folder check back)
+        const ex = fs.existsSync, mk = fs.mkdirSync, rf = fs.readFileSync, stale = () => Object.assign(new Error('ESTALE: a stand-in stale data mount'), { code: 'ESTALE' });
         fs.existsSync = function (q, ...a) { if (String(q) === d) return false; return ex.call(this, q, ...a); };
-        fs.mkdirSync = function (q, ...a) { if (String(q) === d) throw Object.assign(new Error('ESTALE: a stand-in stale data mount'), { code: 'ESTALE' }); return mk.call(this, q, ...a); };
+        fs.mkdirSync = function (q, ...a) { if (String(q) === d) throw stale(); return mk.call(this, q, ...a); };
+        fs.readFileSync = function (q, ...a) { if (String(q) === F) throw stale(); return rf.call(this, q, ...a); };
         let g, w;
         try { g = await call('get', '/api/settings'); w = await call('post', '/api/settings', { 'appearance.theme': 'a save while held' }); }
-        finally { fs.existsSync = ex; fs.mkdirSync = mk; }
+        finally { fs.existsSync = ex; fs.mkdirSync = mk; fs.readFileSync = rf; }
         const h = P.router.settingsHeld();
         return { g, w, guard: h ? { kind: h.kind, code: h.code } : null, bytesKept: fs.readFileSync(F, 'utf8') === SETI };
       };
       const ri = await staleScene(freshP(), 'real');
       ok(ri.g.status === 503 && ri.g.code === 'store_unread' && ri.w.status === 503 && ri.w.code === 'store_unread' && !!ri.guard && ri.guard.kind === 'unreadable' && ri.guard.code === 'ESTALE' && ri.bytesKept,
-        '⑪ (i) THE DATA FOLDER UNREADABLE AT THE FIRST READ (a stale mount: the folder check throws): the settings are HELD (unreadable, ESTALE) — the route answers 503 by name, a save is refused, the file\'s bytes are kept, and the spend guard\'s input says held (it refuses unattended turns)', ri);
-      const FLAG_A = "    if (!_settingsRead) { let pre; try { ensureDir(dataDir); } catch (e) { pre = { error: e }; } settingsHold.readAtStart(pre); _settingsRead = true; }";
-      const RX = mutantCopies('swc-flag-first', REPO).load(PREL, anchored(PSRC, FLAG_A, "    if (!_settingsRead) { _settingsRead = true; ensureDir(dataDir); settingsHold.readAtStart(); }", 'flag-first'), 'flag-first');   // stale-pins: kept — the replacement IS the old line (the control rebuilds it)
+        '⑪ (i) THE DATA FOLDER UNREADABLE AT THE FIRST READ (a stale mount: the start read throws — B-574d U2: no folder is made at a read): the settings are HELD (unreadable, ESTALE) — the route answers 503 by name, a save is refused, the file\'s bytes are kept, and the spend guard\'s input says held (it refuses unattended turns)', ri);
+      const FLAG_A = "    if (!_settingsRead) { settingsHold.readAtStart(); _settingsRead = true; }";
+      const RX = mutantCopies('swc-flag-first', REPO).load(PREL, anchored(PSRC, FLAG_A, "    if (!_settingsRead) { _settingsRead = true; fs.mkdirSync(dataDir, { recursive: true }); settingsHold.readAtStart(); }", 'flag-first'), 'flag-first');   // stale-pins: kept — the replacement IS the old line (the control rebuilds it)
       const rx = await staleScene(RX, 'red');
-      ok(rx.guard === null, 'CONTROL (the flag set before the folder check, in a copy — the unit as read): the start read never runs, the hold never starts — the spend guard is handed NO hold and judges unattended turns on the DEFAULT caps (red)', rx);
+      ok(rx.guard === null, 'CONTROL (the release\'s folder check put back AFTER the flag, in a copy — round wyzvr7567\'s MUST 1 as read): the start read never runs, the hold never starts — the spend guard is handed NO hold and judges unattended turns on the DEFAULT caps (red)', rx);
       // the hold helper's own refusal before its start read
       const notRead = (HM, tag) => {
         const d = scratchDir('hold-i2-' + tag); roots.push(d); const F = path.join(d, 'store.json'); fs.writeFileSync(F, '{"v":1}');

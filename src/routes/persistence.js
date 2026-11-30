@@ -33,7 +33,6 @@ const { RETIRED_SETTING_KEYS } = require('../retired-settings.js'); // PURE: the
 
 const router = express.Router();
 
-function ensureDir(dir) { if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true }); }
 
 // (B-0248 (b), lane bl-loop-b: the module's own atomic writer is gone — its last callers, the rollback points, are THE STORE WRITER's;
 // every store of this file writes through its hold — src/store-hold.js — whole bytes through a pid temp name and a rename)
@@ -366,9 +365,10 @@ function setup({ dataDir, wss, WS_OPEN, getSyncStore, activeSessions, auth, getH
   // no sync read and no mkdir; '' (a file that could not be read) parses to the empty record as before
   function readLayouts(preread) {
     if (_layoutsCache) return _layoutsCache;
-    // (B-225b: ONE start read, through the hold — the flag only AFTER it returned: a folder check that throws (a stale or dead data
-    // mount) IS that read's failure, a hold on the ladder, never «read and empty» — round wyzvr7567's MUST 1)
-    if (!_layoutsRead) { let pre = preread; if (pre === undefined) { try { ensureDir(dataDir); } catch (e) { pre = { error: e }; } } layoutsHold.readAtStart(pre); _layoutsRead = true; }
+    // (B-225b: ONE start read, through the hold — the flag only AFTER it returned: a read that throws (a stale or dead data mount) IS
+    // that read's failure, a hold on the ladder, never «read and empty» — round wyzvr7567's MUST 1. B-574d U2: no folder is made at
+    // a read — a folder not there is a first run (missing), and the store's first write makes it, its direct write (src/store-hold.js))
+    if (!_layoutsRead) { layoutsHold.readAtStart(preread); _layoutsRead = true; }
     const doc = layoutsHold.answer();   // R2: HELD ⇒ store_unread by name — never the empty layout under its name
     const text = layoutsHold.takeText();
     // B-225b's remainder: the stamp is read ONCE (the first read with the file's bytes) and STRIPPED — the value never holds it
@@ -1261,7 +1261,7 @@ function setup({ dataDir, wss, WS_OPEN, getSyncStore, activeSessions, auth, getH
   };
   function readBookmarks() {
     if (_bookmarksCache) return _bookmarksCache;
-    if (!_bookmarksRead) { let pre; try { ensureDir(dataDir); } catch (e) { pre = { error: e }; } bookmarksHold.readAtStart(pre); _bookmarksRead = true; }   // (the flag after the start read: MUST 1)
+    if (!_bookmarksRead) { bookmarksHold.readAtStart(); _bookmarksRead = true; }   // (the flag after the start read: MUST 1)
     const v = bookmarksHold.answer();   // R2: HELD ⇒ store_unread by name
     bookmarksHold.takeText();
     _bookmarksCache = v === undefined ? BOOKMARKS_DEFAULT() : v;
@@ -1601,7 +1601,6 @@ function setup({ dataDir, wss, WS_OPEN, getSyncStore, activeSessions, auth, getH
 
   function readUserState() {
     if (_userStateCache) return _userStateCache;
-    ensureDir(dataDir);
     // lane sidebar-echo-order r7, C2 — NOTHING ON THE READ PATH REPLACES WHAT WAS READ: a state read whole is the state served; the
     // normalizer's own rewrite (legacy refs, a stored junk key) is tried on its own and, should the disk refuse it, said once — never
     // the default served for a write that failed (a hub booting on a full disk or a read-only data dir served an empty sidebar,
@@ -1790,7 +1789,7 @@ function setup({ dataDir, wss, WS_OPEN, getSyncStore, activeSessions, auth, getH
 
   function readSettings() {
     if (_settingsCache) return _settingsCache;
-    if (!_settingsRead) { let pre; try { ensureDir(dataDir); } catch (e) { pre = { error: e }; } settingsHold.readAtStart(pre); _settingsRead = true; }   // (the flag after the start read: MUST 1 — a dead data mount holds the settings, the spend guard refuses)
+    if (!_settingsRead) { settingsHold.readAtStart(); _settingsRead = true; }   // (the flag after the start read: MUST 1 — a dead data mount holds the settings, the spend guard refuses)
     const h = settingsHold.held();
     if (h) return heldSettingsView(h);
     const v = settingsHold.answer();
@@ -1835,7 +1834,6 @@ function setup({ dataDir, wss, WS_OPEN, getSyncStore, activeSessions, auth, getH
   function writeSettings(data, out = null) {   // `out` (B-ddf3 unit 2, r1518): the caller's OWN object, handed the CLI-config landing
     readSettings();
     settingsHold.refuseIfHeld('this settings change');   // B-225b R1: the settings HELD — nothing is written over them
-    ensureDir(dataDir);
     const prev = readSettings(); // capture BEFORE the cache swap (for the change callback)
     // settings-prune verify r1: a RETIRED key may leave the file (the boot migration archives it, then strips) but never
     // re-enter it — a tab loaded before the update POSTs its whole `_values` (refetch never deletes a key), which wrote
@@ -2005,6 +2003,21 @@ function setup({ dataDir, wss, WS_OPEN, getSyncStore, activeSessions, auth, getH
   const crypto = require('crypto');
   const CLAUDE_CREDS = path.join(os.homedir(), '.claude', '.credentials.json');
   const CODEX_CREDS = path.join(os.homedir(), '.codex', 'auth.json');
+  /** B-574d U2 (主开发 r6673): ONE imported sign-in file — its mode 0600 from the first byte, its temp in the SAME folder, synced before it
+   *  takes the name (src/fd-close.js renameSynced: a failed write, sync, close or rename removes the temp and the OLD file stands). A
+   *  person's import, answered: → null when written, else the failure's CODE — never the file's bytes, never its path (the journal's
+   *  line and the answer's words say which sign-in and the code only) */
+  function importCredential(file, obj, what) {
+    try {
+      fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });   // (the CLI's own folder; an existing one keeps its mode)
+      FCM.renameSynced(`${file}.${process.pid}.tmp`, file, JSON.stringify(obj), { mode: 0o600, where: `[import] ${what}`, say: (l) => console.warn(l) });
+      return null;
+    } catch (e) {
+      const code = (e && typeof e.code === 'string' && /^[A-Z0-9_]{2,32}$/.test(e.code)) ? e.code : 'EWRITE';
+      console.warn(`[import] ${what} was not imported (${code}) — the file it had stands`);
+      return code;
+    }
+  }
 
   function encryptSensitive(obj, passphrase) {
     const salt = crypto.randomBytes(16);
@@ -2284,15 +2297,13 @@ function setup({ dataDir, wss, WS_OPEN, getSyncStore, activeSessions, auth, getH
       let sens;
       try { sens = decryptSensitive(file.sensitive, passphrase); }
       catch { return afterAll(movedOf(), () => { exitSafe(res); res.status(400).json({ error: 'Wrong passphrase (or corrupted file)' }); }); }   // B-0248 (c): after the sections written before it landed
-      if (includeSensitive.includes('claudeCreds') && sens.claudeCreds) {
-        ensureDir(path.dirname(CLAUDE_CREDS));
-        fs.writeFileSync(CLAUDE_CREDS, JSON.stringify(sens.claudeCreds), { mode: 0o600 });
-        applied.push('claudeCreds');
-      }
-      if (includeSensitive.includes('codexCreds') && sens.codexCreds) {
-        ensureDir(path.dirname(CODEX_CREDS));
-        fs.writeFileSync(CODEX_CREDS, JSON.stringify(sens.codexCreds), { mode: 0o600 });
-        applied.push('codexCreds');
+      // B-574d U2 (主开发 r6673): each sign-in file through the synced door (importCredential); one that is not written stops the import
+      // there — the sections before it stay imported (as at the release, whose throw stopped it) and the person is answered BY NAME
+      for (const [key, file, what] of [['claudeCreds', CLAUDE_CREDS, 'the Claude Code sign-in'], ['codexCreds', CODEX_CREDS, 'the Codex sign-in']]) {
+        if (!includeSensitive.includes(key) || !sens[key]) continue;
+        const failed = importCredential(file, sens[key], what);
+        if (failed) return afterAll(movedOf(), () => { exitSafe(res); res.status(500).json({ error: `${what} was not imported (${failed}) — the file it had stands${applied.length ? `; imported before it: ${applied.join(', ')}` : ''}`, code: 'credential_not_written', what: key, applied }); });
+        applied.push(key);
       }
       if (includeSensitive.includes('hosts') && sens.hosts) {
         // a passphrase-protected key can't be unlocked unattended — importBundle
