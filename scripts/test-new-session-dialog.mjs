@@ -220,7 +220,9 @@ fs.mkdirSync(path.join(wt, 'data'), { recursive: true });
     { id: 'pv-lane-empty', kind: 'self-hosted', label: 'Empty', modelsSource: 'none' },
   ] }), { mode: 0o600 });
 }
-const hub = startHub({ root, tree: wt, port: PORT, env: { ...strippedEnv(), ...VNC_ENV, HOME: fakeHome, CLAUDE_CMD: stubPath, VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '', VIBESPACE_CHANNELS_FAKE: '1' /* H: the fake channel accounts the form's 「账号 · 以你的身份」 lists */, PATH: `${sshDir}:${process.env.PATH}` /* I: the stub ssh */ } });
+// the hub's ONE start (主开发 r6284: ⓛ starts a hub again over a planted keys file — the same env, a log of its own)
+const hubStart = (log = 'hub') => startHub({ root, tree: wt, port: PORT, log, env: { ...strippedEnv(), ...VNC_ENV, HOME: fakeHome, CLAUDE_CMD: stubPath, VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '', VIBESPACE_CHANNELS_FAKE: '1' /* H: the fake channel accounts the form's 「账号 · 以你的身份」 lists */, PATH: `${sshDir}:${process.env.PATH}` /* I: the stub ssh */ } });
+let hub = hubStart();
 const chrome = spawn(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu',
   '--no-sandbox', '--disable-dev-shm-usage', '--disable-background-timer-throttling', `--user-data-dir=${wt}-chrome`, 'about:blank'], { stdio: 'ignore', env: { ...process.env, HOME: chromeHome } });
 let cleaned = false;
@@ -1367,7 +1369,8 @@ try {
   // reopen reads the store again and keeps the ticks; the vault locked and the store unreadable are said by name, the conversation
   // created either way; a grant refused after the create is said once by name. The fixtures: the vault set up, the keys minted and
   // granted, the Task Group made — each by its product road (the page's own doors); the damaged store is a disk fault (no product
-  // road makes one) planted as the bytes a fault leaves, and put back.
+  // road makes one) planted where the product reads it (r6284: under a running hub, which serves memory; at a hub's start, over
+  // a file whose read fails), and put back by the good bytes and the person's own «Read again now».
   console.log('ⓛ the automation keys ticked at Create (r5756 — r5746 unit two)');
   {
     const papi = (method, p, body) => evalJs(`fetch(${JSON.stringify(p)}, { method: ${JSON.stringify(method)}, headers: { 'Content-Type': 'application/json' }${body ? `, body: ${JSON.stringify(JSON.stringify(body))}` : ''} }).then(async (r) => ({ status: r.status, json: await r.json().catch(() => null) }))`);
@@ -1452,24 +1455,84 @@ try {
       check('ⓛ the vault locked, Create pressed: the ticked key\'s ONE grant is written to the new conversation (it works once the vault opens)', late.length === 1 && late[0].reach === 'opened', late);
       await openNs({ taskIds: [gOps] });
     }
-    // THE STORE UNREADABLE (a disk fault's bytes, put back after): said by name, no tick offered, the conversation created anyway
+    // THE STORE UNREADABLE (主开发 r6284). Since the key store's law (d04adfd38) the file is read ONCE, at the hub's START, and from
+    // then on the record in memory is the store. Two scenes:
+    // (a) torn bytes written under a RUNNING hub change nothing the person sees: the list answers from memory, the ticks are offered.
+    // (b) A person meets «could not be read» where a hub STARTS over a file it cannot read. Torn bytes at a start do not do it: the
+    //     store-read law copies them aside and the store starts EMPTY (src/server/automation-engine.js, the forms a read meets). So the
+    //     start's plant is a read that FAILS: a folder in the file's place (EISDIR under any user id; a disk fault: no product road
+    //     makes one). The hub alone is stopped (its sessions outlive it, as at a production restart), the plant is made, and a hub is
+    //     started over it by the suite's own harness. The premise is witnessed by that hub's own list answer (held, automation_unread,
+    //     EISDIR), else a red by the scene's name. Then the row says so by name with its why and offers no tick, and Create pressed
+    //     makes the conversation and writes nothing over the file. PUT BACK: the good bytes in place, then the person's own «Read again
+    //     now» press (POST /api/held-lists/read-again) lifts the hold; the legs below read the four keys again
     const good = fs.existsSync(STORE) ? fs.readFileSync(STORE) : null;
-    if (!good) console.log('  ⊘ SKIP ⓛ the store unreadable: the keys file was not found where the hub keeps it — the plant could not be made');
+    if (!good) check('ⓛ the store unreadable: the keys file is where the hub keeps it (its good bytes are what is put back after the plants)', false, STORE);
     else {
-      fs.writeFileSync(STORE, '{"keys": [ — a torn write', { mode: 0o600 });
+      const TORN = Buffer.from('{"keys": [ — a torn write');
+      const grants0 = JSON.parse(good.toString('utf8')).grants.length;
+      // (a) torn bytes under the RUNNING hub
+      fs.writeFileSync(STORE, TORN, { mode: 0o600 });
+      const lsA = await papi('GET', '/api/automation/keys');
       await openNs({ taskIds: [gOps] });
-      await waitFor(`(${SAY} || {}).kind === 'unread'`, 8000);
-      const un = await evalJs(SAY), r3 = await evalJs(KEYROWS);
-      check('ⓛ the store unreadable: the row says so BY NAME with its why — this conversation is created without them; no tick is offered', !!un && /could not be read/.test(un.text) && /created without them/.test(un.text) && r3.length === 0, { un, r3 });
-      // …and Create REALLY pressed (r5943 (5)): the conversation is made; nothing is written for any key
-      await evalJs(`document.getElementById('input-cwd').value = ${JSON.stringify(CWD)}; document.getElementById('input-session-name').value = 'ⓛ unread create'; true`);
-      const idsU = await evalJs(`(app.sidebar?._webuiSessions || []).map((s) => s.id)`);
-      await realClick('#dialog-new-session .btn-create');
-      const madeU = await waitFor(`(app.sidebar?._webuiSessions || []).some((s) => !${JSON.stringify(idsU)}.includes(s.id) && (s.backendSessionId || s.claudeSessionId))`, 20000);
-      await sleep(1500);
+      await waitFor(`${KEYROWS}.length === 4 && (${SAY} || {}).kind === 'locked'`, 8000);
+      const sayA = await evalJs(SAY), rA = await evalJs(KEYROWS), stood = fs.readFileSync(STORE).equals(TORN);
+      check('ⓛ torn bytes written under a RUNNING hub change nothing the person sees: the list answers from memory (its four keys, no hold) and the row offers the ticks (the vault\'s lock said, never «could not be read»)',
+        stood && lsA.status === 200 && !!lsA.json && !lsA.json.held && (lsA.json.keys || []).length === 4 && rA.length === 4 && rA.some((r) => !r.locked) && !!sayA && sayA.kind === 'locked',
+        { stood, status: lsA.status, held: lsA.json && lsA.json.held, keys: ((lsA.json && lsA.json.keys) || []).length, sayA, rows: rA.length });
+      await evalJs('app.hideDialogs(); true');
       fs.writeFileSync(STORE, good, { mode: 0o600 });
-      const grantsU = (await keysNow()).reduce((n, k) => n + k.grants.length, 0), grants0 = JSON.parse(good.toString('utf8')).grants.length;
-      check('ⓛ the store unreadable, Create pressed: the conversation is created all the same (its own id announced) and no grant is written', madeU && grantsU === grants0, { madeU, grantsU, grants0 });
+      // (b) a hub STARTED over a keys file whose read fails. The page leaves the hub first (its own reconnect then navigates nothing
+      // unasked), and the suite's socket to the hub is closed (the stop cuts it)
+      await cdp('Page.navigate', { url: 'about:blank' });
+      for (let i = 0; i < 200 && nav.commits.length <= nav.asked; i++) await sleep(50);
+      if (nav.commits.length <= nav.asked) throw new Error(`ⓛ the store unreadable: the page never left the hub before its stop (about:blank did not commit in 10 s; the page's last navigation: ${lastNav()})`);
+      liveWs.on('error', () => { });   // the stop below cuts this socket by design: its error is no red of the suite
+      liveWs.close();
+      hub.stop({ hubOnly: true });   // the hub alone: the conversations it started outlive it, as at a production restart
+      for (let n = 0; n < 200; n++) { try { process.kill(hub.pid, 0); } catch { break; } await sleep(25); }   // its port free before the next start
+      fs.unlinkSync(STORE);
+      fs.mkdirSync(STORE);
+      hub = hubStart('hub-unread');
+      if (!(await hub.ready())) throw new Error('ⓛ the store unreadable: the hub did not start again over the planted keys file (its log: hub-unread.log in the root)');
+      await cdp('Page.navigate', { url: `http://127.0.0.1:${PORT}/` });
+      await waitApp();
+      await sleep(600);
+      const lsU = await papi('GET', '/api/automation/keys'), heldU = lsU.json && lsU.json.held;
+      const formed = lsU.status === 200 && !!heldU && heldU.code === 'automation_unread' && /could not be read \(EISDIR\)/.test(String(heldU.why || ''));
+      check('ⓛ SCENE «a hub started over a keys file it cannot read»: the hub came up over the plant and its own list says HELD (automation_unread, «could not be read (EISDIR)») — the scene the legs below judge', formed, { status: lsU.status, held: heldU || null });
+      if (formed) {
+        await waitFor(`!!app.sidebar._taskById(${JSON.stringify(gOps)})`, 10000);
+        await openNs({ taskIds: [gOps] });
+        await waitFor(`(${SAY} || {}).kind === 'unread'`, 8000);
+        const un = await evalJs(SAY), r3 = await evalJs(KEYROWS);
+        check('ⓛ the store unreadable (a hub started over it): the row says so BY NAME with its why — this conversation is created without them; no tick is offered', !!un && /could not be read/.test(un.text) && /created without them/.test(un.text) && r3.length === 0, { un, r3 });
+        // …and Create REALLY pressed (r5943 (5)): the conversation is made; nothing is written for any key, nothing over the file
+        await evalJs(`document.getElementById('input-cwd').value = ${JSON.stringify(CWD)}; document.getElementById('input-session-name').value = 'ⓛ unread create'; true`);
+        const idsU = await evalJs(`(app.sidebar?._webuiSessions || []).map((s) => s.id)`);
+        await realClick('#dialog-new-session .btn-create');
+        const madeU = await waitFor(`(app.sidebar?._webuiSessions || []).some((s) => !${JSON.stringify(idsU)}.includes(s.id) && (s.backendSessionId || s.claudeSessionId))`, 20000);
+        await sleep(1500);
+        const untouched = fs.statSync(STORE).isDirectory() && fs.readdirSync(STORE).length === 0;
+        await evalJs('app.hideDialogs(); true');
+        fs.rmdirSync(STORE);
+        fs.writeFileSync(STORE, good, { mode: 0o600 });
+        const ra = await papi('POST', '/api/held-lists/read-again');
+        const lifted = (l) => !!l && l.status === 200 && !!l.json && !l.json.held;
+        let lsB = null; const tB = Date.now();
+        while (Date.now() - tB < 10000) { lsB = await papi('GET', '/api/automation/keys'); if (lifted(lsB)) break; await sleep(250); }
+        if (!lifted(lsB)) lsB = markTimedOut(lsB || {}, 10000, 'the keys list after the Read again press (its hold to lift)');
+        const back = lifted(lsB) && (lsB.json.keys || []).length === 4;
+        const grantsU = back ? lsB.json.keys.reduce((n, k) => n + k.grants.length, 0) : null;
+        check('ⓛ the store unreadable, Create pressed: the conversation is created all the same (its own id announced), nothing is written over the file (the planted folder as it was) and no grant is written', madeU && untouched && grantsU === grants0, { madeU, untouched, grantsU, grants0 });
+        check(`ⓛ PUT BACK: the good bytes in place, the person's «Read again now» pressed — the hold lifts: the four keys listed again with no hold (the legs below read a readable store)${never(lsB)}`, ra.status === 200 && back,
+          { press: ra.status, held: lsB && lsB.json && lsB.json.held, keys: ((lsB && lsB.json && lsB.json.keys) || []).length });
+      } else {
+        // the scene did not form: the file is put back all the same, so the legs below meet the store they were written for
+        if (fs.existsSync(STORE) && fs.statSync(STORE).isDirectory()) fs.rmdirSync(STORE);
+        fs.writeFileSync(STORE, good, { mode: 0o600 });
+        await papi('POST', '/api/held-lists/read-again');
+      }
     }
     // A GRANT REFUSED AFTER THE CREATE: the key revoked (its product door) between the person's tick and the Create — said ONCE,
     // by the key's name; the conversation stays. (A key with no grant: its revoke moves no grant row, so the open form still draws
