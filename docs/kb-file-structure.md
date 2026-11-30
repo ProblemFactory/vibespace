@@ -119,6 +119,7 @@ scripts/test-late-focus.mjs (NEW, fast — B-c87d) — the late-focus verdict's 
 scripts/test-channel-att-ledger.mjs (NEW, fast — B-f276 family r3188) — channels/attachments/<account>/lru.json rebuilt from the folder: a refused read, a lost or an earlier version's ledger, puts during a held rebuild (counted, not saved, nothing evicted), the eviction after it, a torn meta counted
 scripts/test-channel-people-held.mjs (NEW, fast — B-f276 family r3188) — channels/<account>/people.json under the store-read law: held on a placed refusal, the own id unknown, nothing written over it; its lift merges a waiting update, the Lark copy, and settles the rows indexed meanwhile
 scripts/test-channel-push-trim.mjs (NEW, fast — B-0248 row 8, r3322) — the push road's retention trim gated as the poll road's (a hundred batches: one trim), its log read off the loop under a placed hold (src/loop-hold.js HOLD_MS), the store's trimAsync door
+scripts/test-channel-log-rewrites.mjs (NEW, fast — B-5ab4 unit 2a, r6567) — a channel message log rewritten off the loop: trim, prepend, search by windows, findRecordAsync, the temp; ② an append during a rewrite kept once (a placed stall); each leg with its red
 scripts/test-channel-store-sync-holds.mjs (NEW, fast — B-360d r1360) — the Channels memo doors and ingest's attachment question off the loop: sync fs calls counted on the main thread, the drop's tombstone, the LRU effect, each with its red copy
 scripts/test-channel-groups-held.mjs (NEW, heavy — B-7e49) — test-channel-groups' §2b, §3g, §3g2, §4d2 moved verbatim: the torn file held, THE MISSING LAW, the r1 cures, the unread memo, the warm-up, three reports; the fast file pins them (§T)
 scripts/test-late-focus-chrome.mjs (NEW, heavy — B-c87d) — a real page: B opened with its attach answer held, A's composer pressed while B opens, typed: the text is in A's; the base's late focus re-played puts it in B's; the common road keeps it
@@ -367,6 +368,7 @@ src/lib/utils.js HELD_WORDS · HELD_CODE_RE · familyHeldWords · heldGenericWor
 src/routes/persistence.js (B-225b's remainder, r1310 / r1318 / r1353) — the rollback points' refused or late save said once (lost counted); an unread point never offered; the `_vs` stamp + the owed mark ⇒ the next start's KNOWN / «may not» ⇒ the B-225b remainder essay
 src/lib/store-held.js + utils storeStopWords (B-225b's remainder) — the strip's last-stop row (known: «Understood»; maynot: quiet) and the rollback points' sentences ⇒ the B-225b remainder essay
 src/fd-close.js — SHARED (lg-store-writes, B-15ac; B-bcb8 unit B) the ONE close of a written file (said once, no path, never throws) + renameSynced: a wrapper's record or a hub registry (B-574d) synced before its name; the hub, the wrappers (same-words fallbacks), the channels CLI ⇒
+src/fd-close.js — + (B-5ab4 unit 2a) renameSyncedStreamed: the door streamed — the temp filled and synced off the loop, one short synchronous step, the rename
 src/said-journal.js (NEW SHARED, B-cd4b the wrapper's hold) — every line a chat wrapper SAYS is appended to its file before it is said (one write per input, between the timer's whole rewrites); the restore's FENCE and its PURE gap (fenceGap) ⇒ «THE WRAPPER'S HOLD»
 src/proc-identity.js childTreeOf (twin in data/bin/job-wrapper.js) · treeOf · endTree · treeLine + scripts/test-stop-tree.mjs (bl-jobs B-c134) — A STOP ENDS THE WHOLE TREE IT STARTED: the tree by the parent chain before the first signal; one signal a process ⇒
 src/store-pace.js — PURE NEW (lane hub-loop-stalls commit 2) THE PACE + THE QUEUE: minGapMs, dueAt, nextOf (an act first, an overdue paced turn: 2K + 1 / 2P + 1), overdueAt, exitOrder, exitLine, stopGraceOf (round 6: the exit's only bound), the keeper's moments and words ⇒ kb-file-structure.md
@@ -384,6 +386,7 @@ src/channel-store.js — + (B-dfa4) `index.keysOf(id)`: one account's row keys, 
 src/channel-store.js — + (B-360d found holder 4) the index's slice test counts BIRTHS too (sliceDue: one pass, either bound); a sliced apply takes the touched Set whole and takes births' places in 'layout-keys' slices; a take-over puts the job's Set first (the map's order)
 src/channel-files.js — NEW (B-5ab4 3B unit 1, r6592/r6654): THE ATTACHMENTS KEPT FOR GOOD: hub-made names <kind>-<hex>/c-<hex>/<month>/m-<hex>/f-<hex>[.ext], the streamed door put (link(2), never a clobber), the record f-<hex>.record.json, tally, trimTo ⇒ kb-file-structure.md
 src/channel-store.js — + (B-5ab4 unit 1) store.files = channels/files/ (the purge takes an account's kept folders); moveOldAttachments: the old cache's ONE move into the layout (link, never a copy or a delete), off the loop ⇒ kb-file-structure.md
+src/channel-store.js — + (B-5ab4 unit 2a) the log rewritten OFF THE LOOP: trimAsync by windows + rewriteLog, prependRecordsAsync, search by windows, findRecordAsync, findRecord bounded (64 MiB) ⇒ kb-file-structure.md
 scripts/test-channel-store-loop-free.mjs + fixtures/fs-stall.cjs — fast (channel-store-off-loop c1): a stall placed in every main-thread sync write under the store's dir over a fake-adapter pass; slow writer; outbox kill; flush behind a write ⇒ kb-file-structure.md
 scripts/test-channel-store-writer-laws.mjs + fixtures/store-stand-writer.cjs — fast (channel-store-off-loop cure r1): a sign-in warning withdrawn only on a landing, the journal bounded, a door that waits, the bounded mkdir, ⑭'s two order laws on the writer's thread ⇒ kb-file-structure.md
 src/server/session-meta-verdict.js (NEW) — r3137 / r3141: a conversation's record whose read failed or bytes do not parse is UNREAD (a symbol mark a spread carries), never «not there»; keeps(id) for the sweeps
@@ -12485,6 +12488,35 @@ log, whose size retention bounds. A record filed more than a window out of
 either. A log that cannot be read is still an EMPTY read, as in r2. Control: a
 patched copy with the walk pinned to one window strands 375 of 3,000 and
 forgets `m00000` in its set.
+
+**Row B-5ab4 unit 2a (lane lg-rewind, 2026-11-30, 主开发 r6561 / r6567) — A MESSAGE LOG IS REWRITTEN OFF THE LOOP; the default is still
+the release's bounds (90 days / 5 000 records / 7-day floor, decision 14).** Four roads that read or rewrote a whole log on the hub's loop
+now go window by window (2 MiB, `TAIL_BYTES`) through a FileHandle, a yield between windows, so a log kept longer costs no long turn:
+(1) THE TRIM (`trimAsync`, the engine's two roads) decides in one pass that reads each line's time only; under the bounds with no place
+to fold nothing is rewritten; past a bound, or with a place to fold, the log is REWRITTEN OFF THE LOOP (`rewriteLog`), the bytes the
+synchronous `trim` leaves (`trim` stays for a caller with no loop to keep). (2) THE PREPEND of an older page (`prependRecordsAsync`,
+the engine's loadOlder): the page merged into the old log window by window; once the page is spent, the rest of the old log is copied as
+its BYTES, unparsed; a page's copy of a record is judged against the dedup set (the newest 8 000 vendorIds) AND the log's head window,
+so a copy of a record beyond the set is counted a duplicate and stored once. (3) THE SEARCH reads each log by windows from its END,
+a line lying across two windows carried as bytes and found once; the 64 MiB budget, the 200 hits and «truncated» as before (a parity
+leg against the release's own loop). (4) `findRecordAsync(adapterId, convId, vendorId)` — THE LOOKUP BY ID FOR ANY STORED MESSAGE; ITS
+COST: the bytes between the log's end and the message, read in 2 MiB windows off the loop (one window for a message in the newest
+2 MiB, the whole log for its first), only the line whose bytes name the id parsed. The synchronous `findRecord` stays and is BOUNDED
+to the newest `FIND_SYNC_BYTES` (64 MiB) of a log: an older message answers null there.
+THE DOOR: every rewrite is a REPLACE through the shared synced door, `src/fd-close.js renameSyncedStreamed`: the temp `<log>.tmp-<pid>`
+beside the log is filled off the loop and synced; then ONE SHORT SYNCHRONOUS STEP copies the lines appended to the old log since the
+rewrite began (an append opens the log by its path each time, so it lands in the old file meanwhile), syncs again and renames — nothing
+awaits between that copy and the name, so AN APPEND DURING A REWRITE IS IN THE LOG AFTER IT, ONCE (test-channel-log-rewrites ②, the
+stall placed by the store's `rewritePause`). A log another writer replaced meanwhile (its inode moved) is not renamed over: the
+rewrite is abandoned and said. A leftover temp of a crash (another pid) is never read as the log and never removed on a timer; a later
+rewrite under the same pid writes it over. One rewrite of a conversation at a time (a per-conversation chain).
+WHAT STAYS WITHIN THE NEWEST RECORDS (unchanged, said): the engine's lookups that read `readTail(limit 5 000)` — a picture's owner
+record (`ownerRecordOf`: the message's own record by the bounded `findRecord` first, then the newest 5 000), the attachment route's
+carriers (`attachment`), a message's details (`messageFacts`), a stored record by id (`storedOf`: the bounded `findRecord`, then the
+newest 5 000) and the thread index (`THREAD_IX_RECORDS` = 5 000) — see only the newest 5 000 records: an older message's picture or
+thread answers «not found here»; the road for an older message is `findRecordAsync`. THE UNREAD COUNT (`countSince`) reads the newest
+8 000 records: an unread count past 8 000 is CAPPED there. `locateMessage` (which conversation holds a message: Lark's reaction event)
+still reads each log WHOLE off the loop within its 64 MiB budget — a log past the budget ends its walk; named, not changed here.
 
 **Agent groups (2.369.159, design §22.5): `groups.json` is the THIRD file
 behind the single-owner rule** — `store.groups.update(fn)` is the ONE door

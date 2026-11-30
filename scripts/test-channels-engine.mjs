@@ -3253,18 +3253,20 @@ console.log('\n⑭ the server belt under /older: one flight, the floor, the reme
   // what it is — 503 «older-not-saved», never the vendor's 502 «vendor-error»; nothing kept (the window words the code: src/lib/channel-words.js)
   const unsaved = async (BB) => {
     BB.tick(2000);
-    const real = BB.eng.store.prependRecords; let asked = 0;
-    BB.eng.store.prependRecords = function () { asked++; throw Object.assign(new Error('EIO: i/o error, fsync (placed)'), { code: 'EIO' }); };
+    // the road the engine asks (row B-5ab4 unit 2a: prependRecordsAsync, the page landed off the loop; the release's prependRecords)
+    const k = typeof BB.eng.store.prependRecordsAsync === 'function' ? 'prependRecordsAsync' : 'prependRecords';
+    const real = BB.eng.store[k]; let asked = 0;
+    BB.eng.store[k] = function () { asked++; throw Object.assign(new Error('EIO: i/o error, fsync (placed)'), { code: 'EIO' }); };
     const n0 = BB.localCount('deep'), b = BB.boundary('deep');
-    let x; try { x = await BB.post('deep', b); } finally { BB.eng.store.prependRecords = real; }
+    let x; try { x = await BB.post('deep', b); } finally { BB.eng.store[k] = real; }
     return { asked, status: x.status, code: x.json.code, ok: x.json.ok, kept: BB.localCount('deep') === n0 };
   };
   { const T = await belt('belt-unsaved');   // its own belt: B's conversations are paged to their dawn by the legs above
     const u = await unsaved(T); T.close();
     ok(u.asked === 1, '⑥b PLANT: the store\'s prepend of the page was asked (its gate)', JSON.stringify(u));
     ok(u.status === 503 && u.ok === false && u.code === 'older-not-saved' && verdictOf(u.kept), `⑥b a page that came but could not be saved: 503 «older-not-saved» (${u.status} ${u.code}), nothing kept — never a vendor's error`, JSON.stringify(u)); }
-  { const NOSAVE = "          try { w = store.prependRecords(adapterId, convId, r.records || []); } catch (err) { throw Object.assign(new Error(`the older messages came from the platform but could not be saved here (${(err && err.code) || (err && err.message) || err}) — nothing was kept`), { olderNotSaved: true }); }";
-    const U = await belt('belt-unsaved-red', { engineEdits: [[NOSAVE, '          w = store.prependRecords(adapterId, convId, r.records || []);']] });
+  { const NOSAVE = "          try { w = typeof store.prependRecordsAsync === 'function' ? await store.prependRecordsAsync(adapterId, convId, r.records || []) : store.prependRecords(adapterId, convId, r.records || []); } catch (err) { throw Object.assign(new Error(`the older messages came from the platform but could not be saved here (${(err && err.code) || (err && err.message) || err}) — nothing was kept`), { olderNotSaved: true }); }";
+    const U = await belt('belt-unsaved-red', { engineEdits: [[NOSAVE, "          w = typeof store.prependRecordsAsync === 'function' ? await store.prependRecordsAsync(adapterId, convId, r.records || []) : store.prependRecords(adapterId, convId, r.records || []);"]] });
     const ur = await unsaved(U);
     ok(gateOf(U.setup) && ur.asked === 1 && ur.code === 'vendor-error' && ur.status === 502, 'RED CONTROL (the release: the refused write taken for the vendor\'s) — 502 «vendor-error»: ⑥b would redden', JSON.stringify(ur));
     U.close(); }

@@ -875,6 +875,9 @@ const PRINTS = {
     'where': `${V}:the save site's own name — a literal each caller writes in our own words (a store's name, e.g. «the published pages list (published-pages.json)»), never a path or a peer's text; on the [store-write] line (stderr)`,
     'e.code': `${V}:node's own error code of the refused mode change (one of MODE_REFUSED: EPERM, ENOTSUP, EOPNOTSUPP, ENOSYS)`,
     'say': `${V}:the caller's own sink (a function) handed along to the once-doors — a function, never printed as text`,
+    // row B-5ab4 unit 2a (lane lg-rewind): renameSyncedStreamed — the same door streamed: its temp's descriptor and node's own promises API, never a terminal
+    'fh.fd': `${V}:the descriptor of the streamed rewrite's own temp file (renameSyncedStreamed opens it; its sync and its caller's last copy go there — never stdout or stderr)`,
+    'fs.promises': `${V}:node's own promises API (the local that opens, closes and removes the streamed rewrite's temp) — no text of anyone`,
   }),
   ...rows('src/cli-call.js', {
     // B-c2e9 (lane bl-vault, 主开发 r8862): wholeOutput's FALLBACK (syncWrite, where the runtime's handle has no setBlocking) writes

@@ -795,11 +795,12 @@ console.log('§H B-360d found holder 3: the search reads its logs\' own rows, ne
   const one = fs.statSync(st.logPath('pa', 'k1')).size;
   const sync0 = ['readFileSync', 'readdirSync', 'statSync', 'existsSync', 'openSync', 'lstatSync'];
   const reads = (store, fn) => async () => {   // the files a search opens, and its synchronous fs calls (none)
-    const seen = [], syncs = []; const rf = fs.promises.readFile, sf = fs.promises.stat, keep = {};
+    const seen = [], syncs = []; const rf = fs.promises.readFile, sf = fs.promises.stat, of = fs.promises.open, keep = {};
     fs.promises.readFile = (f, ...a) => { seen.push(path.basename(String(f))); return rf.call(fs.promises, f, ...a); };
+    fs.promises.open = (f, ...a) => { seen.push(path.basename(String(f))); return of.call(fs.promises, f, ...a); };   // row B-5ab4 unit 2a: the search reads a log by windows through a FileHandle — its open is the log's read
     fs.promises.stat = (f, ...a) => { seen.push('stat:' + path.basename(String(f))); return sf.call(fs.promises, f, ...a); };
     for (const k of sync0) { keep[k] = fs[k]; fs[k] = (...a) => { if (String(a[0] || '').startsWith(dir) && /channel-store[\w.-]*\.c?js/.test(String(new Error().stack || ''))) syncs.push(`${k} ${path.basename(String(a[0]))}`); return keep[k].apply(fs, a); }; }   // the store's own calls on the scenes' folder (the cure's module or the release's copy: by its frame)
-    try { const r = await fn(store); return { r: JSON.stringify(r), seen, syncs }; } finally { fs.promises.readFile = rf; fs.promises.stat = sf; for (const k of sync0) fs[k] = keep[k]; }
+    try { const r = await fn(store); return { r: JSON.stringify(r), seen, syncs }; } finally { fs.promises.readFile = rf; fs.promises.stat = sf; fs.promises.open = of; for (const k of sync0) fs[k] = keep[k]; }
   };
   const SCENES = [
     ['a person\'s search (no list): the order over every log, the tie, a log with no row, the escaped id, the odd row', (x) => x.search('pa', 'note', { limit: 100 })],

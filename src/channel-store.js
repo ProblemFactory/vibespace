@@ -217,6 +217,7 @@ const RETENTION_FLOOR_DAYS = 7;
 const DEDUP_MAX = 8000;
 /** Bytes per WINDOW of a backward read (`readTail` seeks one window at a time
  *  until it has enough — r3; it used to read exactly one and stop). */
+const FIND_SYNC_BYTES = 64 * 1024 * 1024;   // row B-5ab4 unit 2a: findRecord's synchronous walk reads at most the newest 64 MiB of a log
 const TAIL_BYTES = 2 * 1024 * 1024;
 
 /** Coalesced flush (the `JobManager` shape: memory is authoritative, disk is
@@ -458,7 +459,7 @@ function readIndexFamily(dir) {
 /** B-92fc follow (主开发 r3021 (1)): THE STORE's OWN FOLDERS under data/channels — ONE list, and every one of them is made from it
  *  (never an account's id: a purge mark naming one is a bad id, L6). The staged outbox files' folder is its module's own name, pinned equal. */
 const OWN_FOLDERS = Object.freeze({ msgs: 'msgs', archive: 'archive', attachments: 'attachments', outboxFiles: 'outbox-files', files: 'files' });   // outboxFiles = src/channel-outbox-files.js DIR (a SHARED store imports no such module: test-channel-store-forget ⑫ pins them equal)
-function createChannelStore({ dir, now = () => Date.now(), log = console, onWrite = null, writer = null, actsMaxBytes = 8 * 1024 * 1024, stampsBound = STAMPS_BOUND, stampsSlice = STAMPS_SLICE, stampsDebounceMs = undefined, walk = null, heldRetry = null, indexPieces = null } = {}) {   // indexPieces (row B-f37d A1): the splitter's bounds, a SUITE's (a wall stand-in) — the hub passes none
+function createChannelStore({ dir, now = () => Date.now(), log = console, onWrite = null, writer = null, actsMaxBytes = 8 * 1024 * 1024, stampsBound = STAMPS_BOUND, stampsSlice = STAMPS_SLICE, stampsDebounceMs = undefined, walk = null, heldRetry = null, indexPieces = null, rewritePause = null } = {}) {   // indexPieces (row B-f37d A1): the splitter's bounds, a SUITE's (a wall stand-in) — the hub passes none
   // lane hub-loop-stalls commit 2: the index reaches the disk through THE STORE WRITER (its own thread; a pace stated for
   // the index's size) — a 21.7 MB index's rename held the owner's main loop 1.3 s median, 58 times in six hours
   const W = () => writer || require('./store-writer.js').storeWriter();
@@ -2186,7 +2187,10 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
       const size = fs.fstatSync(fd).size;
       let end = size;
       let carry = Buffer.alloc(0);
-      while (end > 0) {
+      // row B-5ab4 unit 2a (主开发 r6567): its callers cannot await (ownerRecordOf, agentAttachmentAnswer, the engine's carrier
+      // predicates) — BOUNDED to the newest FIND_SYNC_BYTES of the log (a message older than that answers null here; the awaiting
+      // `findRecordAsync` reaches any stored message)
+      while (end > 0 && size - end < FIND_SYNC_BYTES) {
         const start = Math.max(0, end - TAIL_BYTES);
         const buf = Buffer.allocUnsafe(end - start);
         fs.readSync(fd, buf, 0, buf.length, start);
@@ -2272,28 +2276,139 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     // …and the floor then pulls it back: nothing newer than `floorDays` is ever dropped.
     return Math.min(Math.max(byDays, byCount), t - floorDays * 86400e3);
   }
-  /** B-0248 row 8 (主开发 r3322): THE TRIM's READ OFF THE LOOP — the engine's two roads (the poll's ingest, the push batch) ask
-   *  this one. The message log is read on the thread pool. Under both bounds with no place patch to fold, nothing is dropped and
-   *  the log is not rewritten: only the side log's compaction runs (its bounded tail window), every message's lines kept (a
-   *  message appended after the read may already have its reactions there). Past a bound, or with a patch to fold, the rewrite is
-   *  `trim`'s (it reads the log again under the loop, so what was appended meanwhile is kept), at most once every TRIM_EVERY_MS a
-   *  conversation by the engine's gate. A read that fails trims nothing and is said; a missing log is `trim`'s own case. */
-  async function trimAsync(adapterId, convId, { days = RETENTION_DAYS, maxRecords = RETENTION_MAX_RECORDS, floorDays = RETENTION_FLOOR_DAYS } = {}) {
+  // ── row B-5ab4 unit 2a (主开发 r6561 / r6567): A LOG IS REWRITTEN OFF THE LOOP — the trim's fold, the older pages' prepend ────────
+  const nextTurn = () => new Promise((r) => setImmediate(r));
+  /** the old log's bytes [0, size) FORWARD, window by window (TAIL_BYTES), never half a line and never half a character (a window
+   *  is cut at its last newline, the rest carried as BYTES); `fn(lines, raw)` per window — `raw` = the window's whole-line bytes;
+   *  a yield after each window, and the store's placed stall (`rewritePause`, a test's) */
+  async function forEachWindow(fh, size, fn, phase = 'read') {
+    const buf = Buffer.allocUnsafe(Math.max(1, Math.min(TAIL_BYTES, size)));
+    let pos = 0, carry = Buffer.alloc(0), n = 0;
+    while (pos < size) {
+      const want = Math.min(buf.length, size - pos);
+      const { bytesRead } = await fh.read(buf, 0, want, pos);
+      if (!(bytesRead > 0)) break;
+      pos += bytesRead;
+      let chunk = Buffer.concat([carry, buf.subarray(0, bytesRead)]);
+      if (pos < size) { const nl = chunk.lastIndexOf(0x0a); carry = nl < 0 ? chunk : chunk.subarray(nl + 1); chunk = nl < 0 ? Buffer.alloc(0) : chunk.subarray(0, nl + 1); } else carry = Buffer.alloc(0);
+      if (chunk.length) await fn(chunk.toString('utf-8').split('\n').filter(Boolean), chunk);
+      n++;
+      if (typeof rewritePause === 'function') await rewritePause({ phase, window: n, pos, size });
+      await nextTurn();
+    }
+  }
+  /** ONE REWRITE OF A CONVERSATION's LOG AT A TIME (each conversation its own chain), through THE SHARED SYNCED DOOR
+   *  (fd-close renameSyncedStreamed): the temp `<log>.tmp-<pid>` (the release's name — a leftover of an earlier crash under another
+   *  pid is never read as the log and never removed on a timer; a later rewrite under the same pid writes it over) is filled by
+   *  `emit({size, write})` from the OLD log as it stood when the rewrite began (its size `n0`), synced; then THE SHORT SYNCHRONOUS STEP
+   *  copies every line APPENDED to the log after `n0` (the live sync never waits for a rewrite: its lines are re-read from the old
+   *  file there — no await between their copy and the name — so an append during the rewrite is in the log after it, once), synced
+   *  again and renamed. A log another writer replaced meanwhile (its inode moved) is not renamed over: the rewrite is abandoned and
+   *  said. → {renamed, tailIds: the appended lines' vendorIds, abandoned?} */
+  const rewriteChains = new Map();
+  function rewriteLog(adapterId, convId, where, emit) {
+    const key = `${adapterId}/${convId}`;
+    const run = (rewriteChains.get(key) || Promise.resolve()).catch(() => { }).then(() => rewriteNow(adapterId, convId, where, emit));
+    rewriteChains.set(key, run);
+    run.then(() => { if (rewriteChains.get(key) === run) rewriteChains.delete(key); }, () => { if (rewriteChains.get(key) === run) rewriteChains.delete(key); });
+    return run;
+  }
+  async function rewriteNow(adapterId, convId, where, emit) {
     const fp = logPath(adapterId, convId);
-    let text;
-    try { text = await fs.promises.readFile(fp, 'utf-8'); } catch (e) {
+    let src;
+    try { src = await fs.promises.open(fp, 'r'); } catch (e) { if (e && e.code === 'ENOENT') return { renamed: false, missing: true, tailIds: [] }; throw e; }
+    const tailIds = [];
+    let abandoned = false;
+    try {
+      const st0 = await src.stat();
+      const n0 = st0.size, ino0 = st0.ino;
+      const renamed = await FC.renameSyncedStreamed(`${fp}.tmp-${process.pid}`, fp, {
+        mode: 0o600, where: `[channels] a message log (${where})`, say: saySync,
+        fill: async (out) => {
+          const write = async (b) => { const buf = Buffer.isBuffer(b) ? b : Buffer.from(String(b), 'utf-8'); for (let o = 0; o < buf.length;) { const { bytesWritten } = await out.write(buf, o, buf.length - o); if (!(bytesWritten > 0)) throw Object.assign(new Error('a short write'), { code: 'ESHORT' }); o += bytesWritten; } };
+          await emit({ src, size: n0, write });
+        },
+        last: (outFd) => {
+          let st; try { st = fs.statSync(fp); } catch { abandoned = true; return false; }
+          if (st.ino !== ino0 || st.size < n0) { abandoned = true; return false; }   // replaced (or cut) by another writer meanwhile
+          if (st.size > n0) {
+            const tail = Buffer.allocUnsafe(st.size - n0);
+            for (let o = 0; o < tail.length;) { const r = fs.readSync(src.fd, tail, o, tail.length - o, n0 + o); if (!(r > 0)) break; o += r; }
+            for (let o = 0; o < tail.length;) { const w = fs.writeSync(outFd, tail, o, tail.length - o); if (!(w > 0)) throw Object.assign(new Error('a short write'), { code: 'ESHORT' }); o += w; }
+            for (const l of tail.toString('utf-8').split('\n')) { const id = l ? recVendorId(l) : null; if (id) tailIds.push(id); }
+          }
+          return true;
+        },
+      });
+      if (abandoned) warn(`[channels] ${adapterId}/${convId}: its message log was replaced while it was rewritten (${where}) — that rewrite was not kept; the log stands as the other writer left it`);
+      return { renamed, tailIds, ...(abandoned ? { abandoned: true } : {}) };
+    } finally { try { await src.close(); } catch (e) { sayHandleClose(`${adapterId}/${convId}`, e); } }
+  }
+  /** the retention cutoff over the lines' times (recAtKept per line, in file order) — `retentionCutoff`'s own rule, read off the loop */
+  function retentionCutoffAts(ats, { days, maxRecords, floorDays }) {
+    const t = now();
+    const byDays = t - days * 86400e3;
+    const nth = ats.length > maxRecords ? ats[ats.length - maxRecords] : null;
+    const byCount = nth === null ? -Infinity : (nth === Infinity ? 0 : nth);
+    return Math.min(Math.max(byDays, byCount), t - floorDays * 86400e3);
+  }
+  /** B-0248 row 8 + row B-5ab4 unit 2a: THE TRIM, OFF THE LOOP — the engine's two roads (the poll's ingest, the push batch) ask this
+   *  one. ITS DECISION: one pass over the log window by window (each line's time; never the whole file in memory, never one long
+   *  turn). Under both bounds with no place patch to fold: nothing is dropped, the log is not rewritten, only the side log's
+   *  compaction runs. Past a bound, or with a patch to fold: the log is REWRITTEN OFF THE LOOP (rewriteLog — what was appended
+   *  meanwhile is kept, once), the dropped lines' side lines going after the name. A read that fails trims nothing and is said; a
+   *  missing log is `trim`'s own case. `trim` (synchronous) stays the one a caller without a loop to keep asks. */
+  async function trimAsync(adapterId, convId, { days = RETENTION_DAYS, maxRecords = RETENTION_MAX_RECORDS, floorDays = RETENTION_FLOOR_DAYS } = {}) {
+    if (goneAccounts.has(adapterId)) return { removed: 0, kept: 0, side: null, gone: true };
+    const fp = logPath(adapterId, convId);
+    let fh;
+    try { fh = await fs.promises.open(fp, 'r'); } catch (e) {
       if (e && e.code === 'ENOENT') return closed ? { removed: 0, kept: 0, side: null } : trim(adapterId, convId, { days, maxRecords, floorDays });
-      warn(`[channels] ${adapterId}/${convId}: its message log could not be read off the loop (${(e && e.code) || (e && e.message)}) — not trimmed now, its side log kept`);   // its own words: trim's sentence is the store census's anchor (once)
+      warn(`[channels] ${adapterId}/${convId}: its message log could not be read off the loop (${(e && e.code) || (e && e.message)}) — not trimmed now, its side log kept`);
       return { removed: 0, kept: 0, side: null, unread: true };
     }
+    const ats = [];
+    try {
+      const size = (await fh.stat()).size;
+      await forEachWindow(fh, size, (lines) => { for (const l of lines) ats.push(recAtKept(l)); }, 'decide');
+    } catch (e) {
+      warn(`[channels] ${adapterId}/${convId}: its message log could not be read off the loop (${(e && e.code) || (e && e.message)}) — not trimmed now, its side log kept`);
+      return { removed: 0, kept: 0, side: null, unread: true };
+    } finally { try { await fh.close(); } catch (e) { sayHandleClose(`${adapterId}/${convId}`, e); } }
     if (closed) return { removed: 0, kept: 0, side: null };
-    const lines = text.split('\n').filter(Boolean);
-    const cutoff = retentionCutoff(lines, { days, maxRecords, floorDays });
-    if (placesOf(adapterId, convId).size || lines.some((l) => recAtKept(l) < cutoff)) return trim(adapterId, convId, { days, maxRecords, floorDays });   // a torn line asks no trim (kept by it)
+    const cutoff = retentionCutoffAts(ats, { days, maxRecords, floorDays });
+    const pm = placesOf(adapterId, convId);
+    if (!pm.size && !ats.some((a) => a < cutoff)) {   // a torn line asks no trim (kept by it)
+      let side = null;
+      try { side = trimSide(adapterId, convId, { liveIds: null }); } catch (e) { warn('[channels] side-log trim failed:', (e && e.message) || e); }
+      if (side && side.removed) wrote(adapterId, convId, { kind: 'trim' });
+      return { removed: 0, kept: ats.length, side, folded: 0 };
+    }
+    let removed = 0, kept = 0, refolded = 0;
+    const folded = new Set(), liveIds = new Set();
+    const r = await rewriteLog(adapterId, convId, 'the retention trim', async ({ src, size, write }) => {
+      await forEachWindow(src, size, async (lines) => {
+        const out = [];
+        for (const l of lines) {
+          if (recAtKept(l) < cutoff) { removed++; continue; }   // B-f276 (s1126): a line that does not parse is kept through any cutoff
+          kept++;
+          const id = recVendorId(l);
+          if (id) liveIds.add(id);
+          const pl = id ? pm.get(id) : null;
+          if (!pl) { out.push(l); continue; }
+          folded.add(id);
+          try { const x = JSON.parse(l); const a = Thr.applyPlace(x, pl); if (a === x) out.push(l); else { refolded++; out.push(JSON.stringify(a)); } } catch { out.push(l); }
+        }
+        if (out.length) await write(out.join('\n') + '\n');
+      }, 'rewrite');
+    });
+    if (!r.renamed) return { removed: 0, kept: ats.length, side: null, folded: 0, ...(r.abandoned ? { abandoned: true } : {}) };
+    for (const id of r.tailIds) liveIds.add(id);
+    dropDedup(`${adapterId}/${convId}`);
     let side = null;
-    try { side = trimSide(adapterId, convId, { liveIds: null }); } catch (e) { warn('[channels] side-log trim failed:', (e && e.message) || e); }
-    if (side && side.removed) wrote(adapterId, convId, { kind: 'trim' });
-    return { removed: 0, kept: lines.length, side, folded: 0 };
+    try { side = trimSide(adapterId, convId, { liveIds, folded }); } catch (e) { warn('[channels] side-log trim failed:', (e && e.message) || e); }
+    wrote(adapterId, convId, { kind: 'trim' });
+    return { removed, kept: kept + r.tailIds.length, side, folded: folded.size };
   }
   function recVendorId(line) { try { const v = JSON.parse(line).vendorId; return v ? String(v) : null; } catch { return null; } }
   function recAt(line) { try { const n = Number(JSON.parse(line).at); return Number.isFinite(n) ? n : 0; } catch { return 0; } }
@@ -2347,6 +2462,92 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     { const bp = basePlaces.get(`${adapterId}/${convId}`); if (bp) for (const r of fresh) notePlace(bp, r); }
     wrote(adapterId, convId, { kind: 'prepend', fresh });
     return { appended: fresh.length, duplicates, widened };
+  }
+
+  /** row B-5ab4 unit 2a: THE OLDER PAGE's LANDING, OFF THE LOOP (POST /older → loadOlder) — `prependRecords`' answer and its law (every
+   *  line kept, a torn line in its place, the merge in `(at, vendorId)` order, the dedup set learning the page after the name), written
+   *  through rewriteLog: the old log streams window by window into the temp with the page's records merged in front of the first
+   *  stored record they order before; once the page is spent, the rest of the old log is COPIED AS BYTES (no parse) — a page older
+   *  than the oldest stored record (the scroll's own case) is a new HEAD with the old file's bytes behind it. ITS OVERLAP is judged
+   *  against the dedup set (the newest DEDUP_MAX) AND the log's HEAD window (a page asked strictly before the oldest stored record meets
+   *  the log at its head — a log longer than DEDUP_MAX is judged there too). → {appended, duplicates, widened, abandoned?} */
+  async function prependRecordsAsync(adapterId, convId, records) {
+    if (goneAccounts.has(adapterId)) return { appended: 0, duplicates: 0, widened: [], gone: true };
+    const list = Array.isArray(records) ? records : [];
+    const set = dedupSet(adapterId, convId);
+    const fp = logPath(adapterId, convId);
+    const headIds = new Set();
+    { let fh = null; try { fh = await fs.promises.open(fp, 'r'); const b = Buffer.allocUnsafe(TAIL_BYTES); const { bytesRead } = await fh.read(b, 0, b.length, 0); const t = b.toString('utf-8', 0, bytesRead); const cut = bytesRead === b.length ? t.lastIndexOf('\n') : t.length; for (const l of t.slice(0, Math.max(0, cut)).split('\n')) { const id = l ? recVendorId(l) : null; if (id) headIds.add(id); } } catch (e) { if (!e || e.code !== 'ENOENT') throw e; } finally { if (fh) { try { await fh.close(); } catch (e) { sayHandleClose(`${adapterId}/${convId}`, e); } } } }
+    const inBatch = new Set(), fresh = [], offers = [];
+    let duplicates = 0;
+    for (const r of list) {
+      if (!r || !r.vendorId) continue;
+      const known = set.has(r.vendorId) || headIds.has(String(r.vendorId));
+      if (known || inBatch.has(r.vendorId)) { duplicates++; if (known && (r.threadKey || r.root)) offers.push(r); continue; }
+      inBatch.add(r.vendorId);
+      fresh.push(r);
+    }
+    const widened = offers.length ? widenQuiet(adapterId, convId, offers, { src: placeSrcOf(records) }) : [];
+    if (!fresh.length) return { appended: 0, duplicates, widened };
+    await fs.promises.mkdir(path.dirname(fp), { recursive: true, mode: 0o700 });
+    { let fh = null; try { fh = await fs.promises.open(fp, 'a', 0o600); } finally { if (fh) { try { await fh.close(); } catch (e) { sayHandleClose(`${adapterId}/${convId}`, e); } } } }   // a log the page begins (the release's readFileSync of a missing log read as empty)
+    const page = fresh.slice().sort(cmpRecord);
+    let fi = 0;
+    const r = await rewriteLog(adapterId, convId, 'older history', async ({ src, size, write }) => {
+      let spent = false;
+      await forEachWindow(src, size, async (lines, raw) => {
+        if (spent) { await write(raw); return; }   // the page is spent: the rest of the old log as its bytes
+        const out = [];
+        for (let i = 0; i < lines.length; i++) {
+          const l = lines[i];
+          if (!spent) {
+            let x = null; try { x = JSON.parse(l); } catch { x = null; }
+            if (x) { while (fi < page.length && cmpRecord(page[fi], x) < 0) out.push(JSON.stringify(page[fi++])); if (fi >= page.length) spent = true; }
+          }
+          out.push(l);
+        }
+        if (out.length) await write(out.join('\n') + '\n');
+      }, 'rewrite');
+      if (fi < page.length) await write(page.slice(fi).map((x) => JSON.stringify(x)).join('\n') + '\n');   // ordering after every stored record
+    });
+    if (!r.renamed) return { appended: 0, duplicates, widened, ...(r.abandoned ? { abandoned: true } : {}) };
+    for (const x of fresh) rememberVendorId(set, x.vendorId);
+    { const bp = basePlaces.get(`${adapterId}/${convId}`); if (bp) for (const x of fresh) notePlace(bp, x); }
+    wrote(adapterId, convId, { kind: 'prepend', fresh });
+    return { appended: fresh.length, duplicates, widened };
+  }
+
+  /** row B-5ab4 unit 2a (主开发 r6567 (5)): ONE STORED RECORD BY ITS vendorId, AWAITING — the lookup by id that works for ANY stored
+   *  message, however far back (lanes nl-mounts' kept attachments and lg-providers' walk build on it). findRecord's walk through a
+   *  FileHandle: windows of TAIL_BYTES from the end, a raw-bytes search for the id in each, only the matching line parsed; a yield
+   *  between windows. ITS COST: the bytes between the log's end and the message, read in 2 MiB windows off the loop — one window for a
+   *  message in the newest 2 MiB, the whole log for its first. → the record (patched) | null */
+  async function findRecordAsync(adapterId, convId, vendorId) {
+    const id = String(vendorId || '');
+    if (!id) return null;
+    const needle = Buffer.from(`"vendorId":${JSON.stringify(id)}`, 'utf-8');
+    let fh;
+    try { fh = await fs.promises.open(logPath(adapterId, convId), 'r'); } catch { return null; }
+    try {
+      let end = (await fh.stat()).size, carry = Buffer.alloc(0);
+      while (end > 0) {
+        const start = Math.max(0, end - TAIL_BYTES);
+        const buf = Buffer.allocUnsafe(end - start);
+        await fh.read(buf, 0, buf.length, start);
+        let chunk = carry.length ? Buffer.concat([buf, carry]) : buf;
+        if (start > 0) { const nl = chunk.indexOf(0x0a); carry = nl < 0 ? chunk : chunk.subarray(0, nl); chunk = nl < 0 ? Buffer.alloc(0) : chunk.subarray(nl + 1); } else carry = Buffer.alloc(0);
+        let at = chunk.lastIndexOf(needle);
+        while (at >= 0) {
+          const ls = chunk.lastIndexOf(0x0a, at) + 1;
+          let le = chunk.indexOf(0x0a, at); if (le < 0) le = chunk.length;
+          try { const r = JSON.parse(chunk.subarray(ls, le).toString('utf-8')); if (r && String(r.vendorId) === id) return patchedOne(adapterId, convId, r); } catch { }
+          at = ls > 0 ? chunk.lastIndexOf(needle, ls - 1) : -1;
+        }
+        end = start;
+        if (end > 0) await nextTurn();
+      }
+    } catch { return null; } finally { try { await fh.close(); } catch (e) { sayHandleClose(`${adapterId}/${convId}`, e); } }
+    return null;
   }
 
   // ── THE SIDE LOG (invariant 8, lane channel-threads) ─────────────────────
@@ -2769,20 +2970,37 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
       const fp = path.join(dir, n);
       let st; try { st = await fs.promises.stat(fp); } catch { continue; }
       if (scanned + st.size > maxBytes) { truncated = true; capped = true; break; }
-      let text; try { text = await fs.promises.readFile(fp, 'utf-8'); } catch { continue; }
+      // row B-5ab4 unit 2a (主开发 r6567 (4)): THE FILE IS READ BY WINDOWS FROM ITS END (TAIL_BYTES, never half a line), each window
+      // matched as the release matched the whole file, a yield between windows — never a whole log in one turn of the loop; the
+      // budget and its words are the release's (a file is read when it fits, whole), so the hits are the release's
+      let fh; try { fh = await fs.promises.open(fp, 'r'); } catch { continue; }
       scanned += st.size; files++;
-      { const nl = text.indexOf('\n'); try { const r0 = JSON.parse(nl < 0 ? text : text.slice(0, nl)); const a0 = Number(r0 && r0.at); if (a0 > 0 && (oldestAt === null || a0 < oldestAt)) oldestAt = a0; } catch { } }
       // EVERY WORD: the ones the conversation's title already holds need not be on the line (the raw-bytes pre-check)
       const title = titleOf.get(n) || '';
       const rest = pred ? [] : words.filter((w) => !title.includes(w));
-      for (const line of text.split('\n')) {
-        if (!line) continue;
-        if (pred ? needle && !line.toLowerCase().includes(needle) : rest.length && !((low) => rest.every((w) => low.includes(w)))(line.toLowerCase())) continue;
-        let r; try { r = JSON.parse(line); } catch { continue; }
-        if (pred) { const rr = r.convId ? patchedOne(adapterId, String(r.convId), r) : r; let ok = false; try { ok = !!pred(rr); } catch { ok = false; } if (ok) { matched++; hits.push(rr); } continue; }
+      const lineOf = (line) => {
+        if (!line) return;
+        if (pred ? needle && !line.toLowerCase().includes(needle) : rest.length && !((low) => rest.every((w) => low.includes(w)))(line.toLowerCase())) return;
+        let r; try { r = JSON.parse(line); } catch { return; }
+        if (pred) { const rr = r.convId ? patchedOne(adapterId, String(r.convId), r) : r; let ok = false; try { ok = !!pred(rr); } catch { ok = false; } if (ok) { matched++; hits.push(rr); } return; }
         const hay = `${r.text || ''}\n${(r.author && (r.author.name || '')) || ''}\n${(r.attachments || []).map((a) => (a && a.role !== 'body' ? a.name : '')).join(' ')}`.toLowerCase();
         if (rest.every((w) => hay.includes(w))) { matched++; hits.push(r.convId ? patchedOne(adapterId, String(r.convId), r) : r); }
-      }
+      };
+      try {
+        let end = st.size, carry = Buffer.alloc(0);
+        while (end > 0) {
+          const start = Math.max(0, end - TAIL_BYTES);
+          const buf = Buffer.allocUnsafe(end - start);
+          await fh.read(buf, 0, buf.length, start);
+          let chunk = carry.length ? Buffer.concat([buf, carry]) : buf;
+          if (start > 0) { const nl = chunk.indexOf(0x0a); carry = nl < 0 ? chunk : chunk.subarray(0, nl); chunk = nl < 0 ? Buffer.alloc(0) : chunk.subarray(nl + 1); } else carry = Buffer.alloc(0);
+          const text = chunk.toString('utf-8');
+          if (start === 0) { const nl = text.indexOf('\n'); try { const r0 = JSON.parse(nl < 0 ? text : text.slice(0, nl)); const a0 = Number(r0 && r0.at); if (a0 > 0 && (oldestAt === null || a0 < oldestAt)) oldestAt = a0; } catch { } }
+          for (const line of text.split('\n')) lineOf(line);
+          end = start;
+          if (end > 0) await nextTurn();
+        }
+      } catch { } finally { try { await fh.close(); } catch (e) { sayHandleClose(`${adapterId} (a search)`, e); } }
       if (hits.length > limit * 4) { hits.sort((a, b) => cmpRecord(b, a)); hits.length = limit * 2; }
     }
     hits.sort((a, b) => cmpRecord(b, a));
@@ -4125,7 +4343,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     // B-f276: fn({ file, state: 'loaded' | 'reads-again', q }) after a held family read again (the engine's words + start passes)
     onHeldRead: (fn) => { if (typeof fn === 'function') heldHooks.push(fn); },
     startDamagedEmpty,   // B-f276 1b: the damaged family's one door (a person's choice — the engine's route asks it)
-    appendRecords, readTail, readTailAsync, readPageAsync, countSince, trim, audit, auditTail, close,
+    appendRecords, readTail, readTailAsync, readPageAsync, countSince, prependRecordsAsync, findRecordAsync, trim, audit, auditTail, close,
     // 2026-09-26 (the aggregated IM): backfill, search, attachments
     searchStats: () => ({ ...searchStats }),   // B-360d found holder 3: the search's own counts (files, rows read, fallbacks, rows passed over)
     prependRecords, oldestRecord, search, attachmentGet, attachmentGetAsync, attachmentPut, attachmentUsage, attachmentLedgerSettled, avatarGet, avatarPut, avatarRefuse, peopleRead, peopleWrite, peopleHeld, peopleUpdate, onPeopleLift,

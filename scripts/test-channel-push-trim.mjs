@@ -3,7 +3,8 @@
 // The push road trimmed every changed conversation at EVERY push batch, with no gate (the poll road gates the same trim to once in
 // TRIM_EVERY_MS), and each trim READ THE WHOLE LOG synchronously on the hub's loop, even under its bounds. Now the push road is
 // gated as the poll road is, and both roads ask the store's trimAsync: the log is read on the thread pool, and the rewrite (past a
-// bound, or a place patch to fold) is still trim's. In-process: a real engine with its webhook path (the push door, as
+// bound, or a place patch to fold) runs off the loop too since row B-5ab4 unit 2a (lane lg-rewind, 主开发 r6567: the log read window by
+// window through a FileHandle, rewritten through the shared synced door's streamed form — test-channel-log-rewrites). In-process: a real engine with its webhook path (the push door, as
 // test-channels-engine drives it); each push is its own batch through the engine's own debounce timer (its delay shortened in the
 // leg, the timer kept). Made-up values only.
 //   ① A HUNDRED PUSH BATCHES for one conversation, inside TRIM_EVERY_MS: ONE trim. RED: a push road with no gate (100).
@@ -11,7 +12,7 @@
 //      thread pool's: a batch's trim keeps the loop turning, its longest gap under HOLD_MS. RED: a trim that reads the log on the
 //      loop holds it at least that long.
 //   ③ THE DOOR: under both bounds nothing is rewritten (the log byte for byte, every record kept); past the count bound the oldest
-//      go, as trim drops them. RED: a door that never hands the rewrite to trim (nothing dropped past the bound).
+//      go, as trim drops them. RED: a door that never rewrites (nothing dropped past the bound).
 //   ④ THE PACE (B-574d, 主开发 r5834 (1)): three conversations due inside one second — ONE synced trim, the other two OWED (their stamp
 //      not written), one more each next second. RED: the push road unpaced (three in a row).
 // Run: node scripts/test-channel-push-trim.mjs
@@ -59,13 +60,15 @@ async function loopGap(fn) {
   return max;
 }
 // THE PLACED SLOW READ of one file: the loop's read waits HOLD on the thread (Atomics.wait: asleep, no spin), the pool's read answers
-// HOLD later — the tree's own hold on either road
+// HOLD later — the tree's own hold on either road; the pool's road is a whole-file read OR (row B-5ab4 unit 2a) a FileHandle opened
+// to read the log window by window — its open answers HOLD later
 function slowRead(file) {
-  const R0 = fs.readFileSync, P0 = fs.promises.readFile, I = new Int32Array(new SharedArrayBuffer(4));
+  const R0 = fs.readFileSync, P0 = fs.promises.readFile, O0 = fs.promises.open, I = new Int32Array(new SharedArrayBuffer(4));
   let sync = 0, pool = 0;
   fs.readFileSync = function (q, ...x) { if (path.resolve(String(q)) === file) { sync++; Atomics.wait(I, 0, 0, HOLD); } return R0.call(this, q, ...x); };
   fs.promises.readFile = async function (q, ...x) { if (path.resolve(String(q)) === file) { pool++; await new Promise((z) => setTimeout(z, HOLD)); } return P0.call(this, q, ...x); };
-  return { counts: () => ({ sync, pool }), restore: () => { fs.readFileSync = R0; fs.promises.readFile = P0; } };
+  fs.promises.open = async function (q, ...x) { if (path.resolve(String(q)) === file) { pool++; await new Promise((z) => setTimeout(z, HOLD)); } return O0.call(this, q, ...x); };
+  return { counts: () => ({ sync, pool }), restore: () => { fs.readFileSync = R0; fs.promises.readFile = P0; fs.promises.open = O0; } };
 }
 
 // a real engine with its webhook path «ci» and one caller (test-channels-engine's road); every push its own batch
@@ -139,7 +142,7 @@ async function slowLeg(EM, tag) {
 {
   if (typeof ENG.create !== 'function') ok(false, 'the engine has no create');
   const r = await slowLeg(ENG, 'slow');
-  ok(r.file && r.reads.pool === 1 && r.reads.sync === 0 && r.trims === 2 && r.gap < HOLD, `② the log's read placed slow by the tree's hold (${HOLD} ms): the batch's trim read it on the thread pool (pool ${r.reads.pool}, loop ${r.reads.sync}) and the loop kept turning — its longest gap ${r.gap} ms, under the hold`, r);
+  ok(r.file && r.reads.pool >= 1 && r.reads.sync === 0 && r.trims === 2 && r.gap < HOLD, `② the log's read placed slow by the tree's hold (${HOLD} ms): the batch's trim read it on the thread pool (pool ${r.reads.pool}, loop ${r.reads.sync}) and the loop kept turning — its longest gap ${r.gap} ms, under the hold`, r);
   const ROAD = "    for (const c of trims) { if (stopped) break; try { await store.trimAsync(rec.id, c); } catch (err) { console.warn('[channels] trim failed:', err && err.message); } }   // one read at a time, off the loop";
   await redOf(ESRC, ROAD, async () => {
     const rn = await slowLeg(M.load('src/server/channels-engine.js', anchored(ESRC, ROAD, "    for (const c of trims) { try { store.trim(rec.id, c); } catch (err) { console.warn('[channels] trim failed:', err && err.message); } }", 'the trim read on the loop (the release\'s)'), 'read-on-loop'), 'slow-red');
@@ -171,10 +174,10 @@ async function doorLeg(SM, tag) {
 {
   const r = await doorLeg(CS, 'door');
   ok(r.logs === 1 && r.under === 0 && r.same && r.past === 6 && r.left === 'v6,v7,v8,v9', `③ under both bounds nothing is rewritten (the log byte for byte: ${r.same}); past the count bound (4 of 10) the six oldest go (${r.past} removed, left ${r.left}), as trim drops them`, r);
-  const HAND = '    if (placesOf(adapterId, convId).size || lines.some((l) => recAtKept(l) < cutoff)) return trim(adapterId, convId, { days, maxRecords, floorDays });';   // B-f276 s1126: the ask reads recAtKept (a line that does not parse asks no trim)
+  const HAND = '    if (!pm.size && !ats.some((a) => a < cutoff)) {   // a torn line asks no trim (kept by it)';   // B-f276 s1126: the ask reads recAtKept (a line that does not parse asks no trim); row B-5ab4 unit 2a: the rewrite off the loop (rewriteLog), no longer trim's
   await redOf(SSRC, HAND, async () => {
-    const rn = await doorLeg(M.load('src/channel-store.js', anchored(SSRC, HAND, '', 'a door that never hands the rewrite to trim'), 'no-handoff'), 'door-red');
-    ok(rn.past === 0 && rn.left.split(',').length === 10, `③ RED CONTROL: a door that never hands the rewrite to trim — past the count bound nothing dropped (${rn.left.split(',').length} left) — the leg above would go red`, rn);
+    const rn = await doorLeg(M.load('src/channel-store.js', anchored(SSRC, HAND, '    if (true) {   // (the red: never rewritten)', 'a door that never rewrites'), 'no-handoff'), 'door-red');
+    ok(rn.past === 0 && rn.left.split(',').length === 10, `③ RED CONTROL: a door that never rewrites — past the count bound nothing dropped (${rn.left.split(',').length} left) — the leg above would go red`, rn);
   });
 }
 

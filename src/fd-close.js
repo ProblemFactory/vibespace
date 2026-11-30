@@ -114,4 +114,33 @@ async function renameSyncedAsync(tmp, final, bytes, { mode, where, say, sync = t
   try { await step(fsp.rename(tmp, final)); } catch (e) { try { await step(fsp.unlink(tmp)); } catch { /* gone already */ } throw e; }
 }
 
-module.exports = { closeWritten, closeWrittenHandle, closeFailedWords, renameSynced, renameSyncedAsync, syncUnsupportedWords, SYNC_UNSUPPORTED, syncUnsupportedLands, MODE_REFUSED, modeRefusedLands };
+/** row B-5ab4 unit 2a (主开发 r6567 (2)(3)): THE SAME DOOR FOR A REWRITE THAT IS STREAMED — a channel message log kept long is too
+ *  long to build in memory or to write on the loop. `fill(fh)` writes the temp OFF the loop through its FileHandle (window by window);
+ *  the temp is synced ONCE off the loop; then ONE SHORT SYNCHRONOUS STEP: `last(fd)` writes what must still go in (its caller copies
+ *  the lines appended to the old file meanwhile — nothing on the loop runs between that copy and the name), the temp is synced again
+ *  (only those bytes are new), and renamed to `final`; the handle is closed after the name (its bytes already synced). `last` may
+ *  answer false: the rewrite is abandoned — the temp removed, nothing renamed. THE SAME LAW as renameSynced: a write, a sync or the
+ *  rename that FAILS is a failed write — the temp removed, the error thrown, the OLD file stands; only a sync the file system does
+ *  not do at all (SYNC_UNSUPPORTED) is said once and the file lands. → true (renamed) | false (abandoned) */
+async function renameSyncedStreamed(tmp, final, { fill, last = () => true, mode, where, say } = {}) {
+  const fsp = fs.promises;
+  const fh = await fsp.open(tmp, 'w', mode === undefined ? 0o666 : mode);
+  let failed = null, renamed = false, go = false;
+  try {
+    await fill(fh);
+    try { await fh.sync(); } catch (e) { if (!syncUnsupportedLands(e, where, say)) throw e; }
+    // THE SHORT SYNCHRONOUS STEP — from `last` to the rename nothing awaits
+    go = last(fh.fd) !== false;
+    if (go) {
+      try { fs.fsyncSync(fh.fd); } catch (e) { if (!syncUnsupportedLands(e, where, say)) throw e; }
+      fs.renameSync(tmp, final);
+      renamed = true;
+    }
+  } catch (e) { failed = e; }
+  try { await fh.close(); } catch (e) { if (!failed && !renamed) failed = e; }   // a close after the name: its bytes were synced before it
+  if (failed || !renamed) { try { await fsp.unlink(tmp); } catch { /* gone already */ } }
+  if (failed) throw failed;
+  return renamed;
+}
+
+module.exports = { closeWritten, closeWrittenHandle, closeFailedWords, renameSynced, renameSyncedAsync, renameSyncedStreamed, syncUnsupportedWords, SYNC_UNSUPPORTED, syncUnsupportedLands, MODE_REFUSED, modeRefusedLands };
