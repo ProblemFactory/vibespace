@@ -193,7 +193,7 @@ class MountTokens {
       let fh = null, failed = null, landed = false;
       try {
         fh = await fsp.open(tmp, 'w', 0o600);
-        await fh.chmod(0o600);
+        try { await fh.chmod(0o600); } catch (e) { if (!FC.modeRefusedLands(e, where, (l) => this._say(l))) throw e; }   // r6600: a refused mode change never fails the save
         await fh.writeFile(bytes);
         try { await fh.sync(); } catch (e) { if (!FC.syncUnsupportedLands(e, where, (l) => this._say(l))) throw e; }
       } catch (e) { failed = e; }

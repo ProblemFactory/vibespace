@@ -52,6 +52,17 @@ function syncUnsupportedLands(e, where, say) {
   return true;
 }
 
+// 主开发 r6600 — A REFUSED MODE CHANGE NEVER FAILS A SAVE: a named mode is set on the open descriptor (r6559 (3)); a file system that
+// refuses a mode change at all (its own «not permitted here» or «not supported» codes) is SAID once a site (the site's name, the code —
+// no path) and the save goes on with the mode that file system gives, as the release's writes landed there; any other error fails as before
+const MODE_REFUSED = new Set(['EPERM', 'ENOTSUP', 'EOPNOTSUPP', 'ENOSYS']);
+const modeRefusedSaid = new Set();
+function modeRefusedLands(e, where, say) {
+  if (!(e && MODE_REFUSED.has(e.code))) return false;
+  if (!modeRefusedSaid.has(where)) { modeRefusedSaid.add(where); try { if (typeof say === 'function') say(`${where}: its file system refused the file's mode (${e.code}) — saved with the mode that file system gives`); } catch { /* a sink that throws says nothing more */ } }
+  return true;
+}
+
 /** B-bcb8 unit B (主开发 r4367; r4474's law): A RECORD THE HUB READS TAKES ITS NAME ONLY AFTER ONE SYNC OF ITS TEMP — the job wrapper's
  *  pid / exit / bound records, the conversation wrappers' meta sidecars and the chat wrapper's handed records (after a power cut or a full
  *  disk the hub read a record with its name and no bytes); the two BUFFERS (chat, codex) pass `sync: false` (r4563 / r4578). `bytes` written to `tmp` (its mode), synced ONCE, closed, renamed to `final`.
@@ -66,7 +77,7 @@ function renameSynced(tmp, final, bytes, { mode, where, say, sync = true } = {})
   const b = Buffer.isBuffer(bytes) ? bytes : Buffer.from(String(bytes));
   let fd = fs.openSync(tmp, 'w', mode === undefined ? 0o666 : mode), failed = null;
   try {
-    if (mode !== undefined) fs.fchmodSync(fd, mode);   // 主开发 r6559 (3): a temp left by an earlier crash keeps its OLD mode (the open's mode applies only to a file it makes) — set on the descriptor before a byte is written, so the rename never carries it onto the store
+    if (mode !== undefined) { try { fs.fchmodSync(fd, mode); } catch (e) { if (!modeRefusedLands(e, where, say)) throw e; } }   // r6600: a refused mode change never fails the save — 主开发 r6559 (3): a temp left by an earlier crash keeps its OLD mode (the open's mode applies only to a file it makes) — set on the descriptor before a byte is written, so the rename never carries it onto the store
     for (let o = 0; o < b.length;) { const n = fs.writeSync(fd, b, o, b.length - o); if (!(n > 0)) throw Object.assign(new Error('a short write'), { code: 'ESHORT' }); o += n; }
     if (sync) { try { fs.fsyncSync(fd); } catch (e) { if (!syncUnsupportedLands(e, where, say)) throw e; /* THE one cadence (主开发 r4675): said through the once-door, once a site */ } }   // r4563: `sync: false` — a caller's named choice (a buffer)
   } catch (e) { failed = e; }
@@ -91,7 +102,7 @@ async function renameSyncedAsync(tmp, final, bytes, { mode, where, say, sync = t
   const fh = await step(fsp.open(tmp, 'w', mode === undefined ? 0o666 : mode));
   let failed = null;
   try {
-    if (mode !== undefined) await step(fh.chmod(mode));   // 主开发 r6559 (3): the leftover temp's old mode, as renameSynced
+    if (mode !== undefined) { try { await step(fh.chmod(mode)); } catch (e) { if (!modeRefusedLands(e, where, say)) throw e; } }   // 主开发 r6559 (3) / r6600: the leftover temp's old mode, as renameSynced; a refused mode change never fails the save
     await step(fh.writeFile(b));
     if (sync) { try { await step(fh.sync()); } catch (e) { if (!syncUnsupportedLands(e, where, say)) throw e; /* THE one cadence (主开发 r4675): said through the once-door, once a site */ } }
   } catch (e) { failed = e; }
@@ -100,4 +111,4 @@ async function renameSyncedAsync(tmp, final, bytes, { mode, where, say, sync = t
   try { await step(fsp.rename(tmp, final)); } catch (e) { try { await step(fsp.unlink(tmp)); } catch { /* gone already */ } throw e; }
 }
 
-module.exports = { closeWritten, closeWrittenHandle, closeFailedWords, renameSynced, renameSyncedAsync, syncUnsupportedWords, SYNC_UNSUPPORTED, syncUnsupportedLands };
+module.exports = { closeWritten, closeWrittenHandle, closeFailedWords, renameSynced, renameSyncedAsync, syncUnsupportedWords, SYNC_UNSUPPORTED, syncUnsupportedLands, MODE_REFUSED, modeRefusedLands };

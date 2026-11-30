@@ -25,7 +25,8 @@
 //      at 0644 — the tokens' store lands 0600 (RED: the door without its chmod); F3 the last-used mark OFF the loop (its own temp synced on
 //      its handle), saved under constant use (RED: the release's pure debounce), a failed save said once and never thrown, a revoke during
 //      its write kept on disk (RED: the mark without its generation check); F4 the boot sweep's revokes in ONE save; F5 a publish or a
-//      take-down whose list write fails answered by name, memory put back (RED: the release's publish)
+//      take-down whose list write fails answered by name, memory put back (RED: the release's publish); F6 (r6600) a refused mode change
+//      (EPERM) never fails a save: said once, the save lands (RED: the door's bare mode change)
 // Run: node scripts/test-hub-stores-synced.mjs
 import './scratch.mjs';
 import fs from 'node:fs';
@@ -230,7 +231,7 @@ console.log('F the follow (r6559)');
   redIf((PLANTS.get('F1') || 0) > 0, `the copy's door ran ${PLANTS.get('F1') || 0} time(s)`, !syncFirst(fx), `F1 RED CONTROL (the door with its sync after the rename): the record reads «${fx.join(' ')}» — not synced before its rename`, fx);
 
   // F2 — A TEMP LEFT BY AN EARLIER CRASH keeps its old mode unless the door sets it: the tokens' store stays 0600
-  const CHMOD_LINE = "    if (mode !== undefined) fs.fchmodSync(fd, mode);";
+  const CHMOD_LINE = "    if (mode !== undefined) { try { fs.fchmodSync(fd, mode); } catch (e) { if (!modeRefusedLands(e, where, say)) throw e; } }";
   const leftover = (M) => { const d = dirOf('f2'), F = path.join(d, 'mount-tokens.json'); fs.writeFileSync(F + '.tmp', 'left by a crash', { mode: 0o644 }); fs.chmodSync(F + '.tmp', 0o644); const t = mkT(M, d, []); t.mint({ name: 'a link', root: share(d), mode: 'ro' }); return { mode: (modeOf(F) || 0).toString(8), temps: temps(d, 'mount-tokens.json').length }; };
   const f2 = leftover(RW);
   ok(f2.mode === '600' && f2.temps === 0, `F2 A LEFTOVER TEMP at 0644: the tokens' store lands 0600 (${f2.mode}) — its mode set on the descriptor before a byte`, f2);
@@ -238,6 +239,25 @@ console.log('F the follow (r6559)');
   globalThis.__hsNoChmod = asModule('src/fd-close.js', anchored(FCSRC, CHMOD_LINE, '    ' + MARK('F2'), 'the door without its chmod'));
   const f2x = leftover(copyOf(WD, [["const FC = require('./fd-close.js');", 'const FC = globalThis.__hsNoChmod;']], 'the tokens over the door without its chmod'));
   redIf((PLANTS.get('F2') || 0) > 0, `the copy's door ran ${PLANTS.get('F2') || 0} time(s)`, f2x.mode === '644', `F2 RED CONTROL (the door without its chmod): the leftover temp's 0644 carried onto the tokens' store (${f2x.mode})`, f2x);
+
+  // F6 (主开发 r6600) — A REFUSED MODE CHANGE NEVER FAILS A SAVE: a file system that refuses the temp's mode change (EPERM) — the mint lands,
+  // said once over two; RED: the door with the bare mode change (1d564c381's form) — the save thrown
+  const refusedMode = (M) => {
+    const d = dirOf('f6'), F = path.join(d, 'mount-tokens.json'), lines = [], t = mkT(M, d, lines), root = share(d);
+    const o = fs.openSync, c = fs.fchmodSync, fds = new Set();
+    fs.openSync = function (p, ...a) { const fd = o.call(this, p, ...a); if (typeof p === 'string' && p.startsWith(F + '.') && p.includes('tmp')) fds.add(fd); return fd; };
+    fs.fchmodSync = function (fd, ...a) { if (fds.has(fd)) throw Object.assign(new Error('a placed EPERM at the mode change'), { code: 'EPERM' }); return c.call(this, fd, ...a); };
+    const got = []; let threw = null;
+    try { for (const n of ['one', 'two']) { try { got.push(t.mint({ name: n, root, mode: 'ro' })); } catch (e) { threw = e.code || e.message; } } } finally { fs.openSync = o; fs.fchmodSync = c; }
+    const again = mkT(RW, d, []);
+    return { threw, landed: got.filter((g) => !!again.resolve(g.raw)).length, said: lines.filter((l) => /refused the file's mode \(EPERM\)/.test(l)).length };
+  };
+  const f6 = refusedMode(RW);
+  ok(f6.threw === null && f6.landed === 2 && f6.said === 1, `F6 A REFUSED MODE CHANGE (EPERM): both mints land (${f6.landed}), said once (${f6.said}), nothing thrown`, f6);
+  PLANTS.clear();
+  globalThis.__hsModeStrict = asModule('src/fd-close.js', anchored(FCSRC, CHMOD_LINE, '    ' + MARK('F6') + 'if (mode !== undefined) fs.fchmodSync(fd, mode);', 'the bare mode change'));
+  const f6x = refusedMode(copyOf(WD, [["const FC = require('./fd-close.js');", 'const FC = globalThis.__hsModeStrict;']], 'the tokens over the bare mode change'));
+  redIf((PLANTS.get('F6') || 0) > 0, `the copy's door ran ${PLANTS.get('F6') || 0} time(s)`, f6x.threw === 'EPERM' && f6x.landed === 0, `F6 RED CONTROL (the door's bare mode change, 1d564c381): a refused mode change fails the save (${f6x.threw}, ${f6x.landed} landed)`, f6x);
 
   // F3 — THE LAST-USED MARK: off the loop, saved under constant use, a failed save said once and never thrown, and never over a newer save
   const FHP = await (async () => { const d = dirOf('fhp'), f = path.join(d, 'x'); fs.writeFileSync(f, 'x'); const h = await fs.promises.open(f, 'r'); const proto = Object.getPrototypeOf(h); await h.close(); return proto; })();
