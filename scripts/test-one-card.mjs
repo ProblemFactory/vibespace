@@ -46,7 +46,7 @@ const HTML = read('public/card.html');
 const SCRIPT = (HTML.match(/<script>([\s\S]*)<\/script>/) || [])[1] || '';
 const STYLE = (HTML.match(/<style>([\s\S]*)<\/style>/) || [])[1] || '';
 /** THE BUDGET (item 7): the RAW file's bytes — U1's measure; a later unit raises it only by a named line in its commit */
-const RAW_MAX = 57500;   // r6423's cure: + four words and its branches (14 464 raw); r6440's: «mine» in the closed draw, the cut press held (15 109 raw); r6453's: the closed states, the reply kept across the sign-in, the look (18 590 raw); r6458's: one keep helper, the copy's lifetime, the smalls (19 645 raw); r6468's: the copy the text's mirror, the text shown on every draw that holds it (19 803 raw); r6474's: the law about words — four words in three languages (a read's own, a heading that claims nothing, an unknown server error, a bare «Signed out.»), the press's outcome kept before a failed read (21 639 raw); U1b: + the outbox card (r6474's law on it: a read's own word, an unnamed error held, the reason and the in-flight edit kept) — its 65 rows of words in en / zh / ja copied from the app's own dictionaries (no person's words cut for size, r6439), its draw, its cut-press hold and the reload on a fragment change (44 678 raw, gzip 15 396); U1b's follow (r6479): four words in three languages (a Done's «done» twice, «Not done», the unread tray's read word) and the kept reply read whatever closed it (46 445 raw, gzip 15 671); and r6481 + r6488 in the same follow: the closed lists of codes that prove nothing moved, the outbox card's held text and its mirror, its warnings («Seen by», the doors for hidden characters and the identity warning), the held send and every end said, the cleared item's word, the card kept under a failed read (55 352 raw, gzip 18 551); r6502's cure: the app's marks and identity line drawn, the ridden text kept whatever the state (57 394 raw, gzip 19 445)
+const RAW_MAX = 59700;   // r6423's cure: + four words and its branches (14 464 raw); r6440's: «mine» in the closed draw, the cut press held (15 109 raw); r6453's: the closed states, the reply kept across the sign-in, the look (18 590 raw); r6458's: one keep helper, the copy's lifetime, the smalls (19 645 raw); r6468's: the copy the text's mirror, the text shown on every draw that holds it (19 803 raw); r6474's: the law about words — four words in three languages (a read's own, a heading that claims nothing, an unknown server error, a bare «Signed out.»), the press's outcome kept before a failed read (21 639 raw); U1b: + the outbox card (r6474's law on it: a read's own word, an unnamed error held, the reason and the in-flight edit kept) — its 65 rows of words in en / zh / ja copied from the app's own dictionaries (no person's words cut for size, r6439), its draw, its cut-press hold and the reload on a fragment change (44 678 raw, gzip 15 396); U1b's follow (r6479): four words in three languages (a Done's «done» twice, «Not done», the unread tray's read word) and the kept reply read whatever closed it (46 445 raw, gzip 15 671); and r6481 + r6488 in the same follow: the closed lists of codes that prove nothing moved, the outbox card's held text and its mirror, its warnings («Seen by», the doors for hidden characters and the identity warning), the held send and every end said, the cleared item's word, the card kept under a failed read (55 352 raw, gzip 18 551); r6502's cure: the app's marks and identity line drawn, the ridden text kept whatever the state (57 394 raw, gzip 19 445); r6508: the closed draw's end first, who drafted, the receiver woken, the held line approved, the message and files told apart, the way back from an edit (59 506 raw, gzip 20 088)
 /** THE BUDGET AS FETCHED (主开发 r6439): the whole page, every card kind, gzip at its highest level — judged at 24 KB, headroom inside a fresh connection's SECOND flight (~43 KB); ONE file stays */
 const GZIP_MAX = 24 * 1024;
 
@@ -454,7 +454,6 @@ const typedInFlight = async (script) => {   // words typed while the Send was in
     ["qt && (qt.author || qt.text) ? w(pk[1]", "draws none: where the reply lands"],
     ["if (p.decisionChanged && open) parts.push(kv('o_changed', w('o_changedV')));", "(ii) the hub's own record: who it notifies changed, and nothing went"],
     ["why: w(WHY[pr.uncheckedWhy] || 'y_none')", "draws none: why names were not checked"],
-    ["if (!note || note === w('changed') || note === w('changed-since-shown') || note === w('answered')) note = isO;", "draws none: comparisons"],
     ["w('o_notSent', { why: q.reason || q.state || '' })", "(ii) the hub's own answer names the draft's state"],
     ["if (c === 'changed-since-shown' || c === 'page-outdated') return loadO(W[c] ? w(c) : named(r), editing);", "(ii) refusals the hub NAMED, on the closed list"],
     ["if (c === 'mentions-changed') return loadO(w(c), editing !== text ? editing : null);", "(ii) a refusal the hub NAMED, on the closed list"],
@@ -467,7 +466,9 @@ const typedInFlight = async (script) => {   // words typed while the Send was in
     ["const said = knownO ? named(r0) : '';", "(ii) only when the hub NAMED the refusal"],
     ["if (!r.ok) return renderO(said + ' ' + w(rej ? 'pressAgainStatus' : 'pressAgain'));", "(ii) the re-read failed after a code on the closed list — an unknown fate holds just above"],
     ["renderO(cur.shown === shown ? said + ' ' + w(rej ? 'pressAgainStatus' : 'pressAgain') : w('changed'));", "(ii) still awaiting as shown after a code on the closed list"],
-    ["if (r.status === 401) return renderO(w(String(reason).trim() ? 'signedOut' : 'signedOutBare'), signInLink());", "draws none: two signed-out sentences"],
+    ["if (r.status === 401) return renderO(w(String(reason).trim() ? 'signedOut' : 'signedOutBare'), signInLink(), false, true);", "draws none: two signed-out sentences"],
+    ["if (!r.ok && cur && cur.proposal) return renderO([note, lastHold, r.net ? w('readOffline') : named(r)].filter(Boolean).join(' ')", "a READ's own words beside the hold's sentence (r6508 (3)): the outbox read answers agent_forbidden, not-found — none says «not sent»"],
+    ["if (note && note !== isO && ![w('changed'), w('changed-since-shown'), w('answered'), w('o_noLonger'), w('o_withdrawn'), w('o_sent')].includes(note))", "draws none: comparisons (the closed draw's end stands first, r6508 MUST B)"],
   ];
   const census = (script) => {
     const T = new Function(`return ${(script.match(/const W = (\{[\s\S]*?\n {2}\});/) || [])[1] || 'null'};`)();
@@ -800,9 +801,9 @@ const readO = (proposal, v = '') => ({ status: 200, body: { proposal, shown: 'O-
 {
   const prop = PROP({ adapterId: 'agents', adapterLabel: 'Agents', wakes: 1, draftedBy: { kind: 'agent', id: 'a-1', name: 'Builder' } });
   const P = await page({ hash: '#outbox/p-1', answers: (pth, o) => (o.method === 'POST' ? { status: 409, body: { code: 'wake-count-mismatch', error: 'x' } } : readO(prop)) });
-  ok(P.text().includes('Approving wakes Builder now: a billed turn'), 'THE WAKE IS SAID (item 15 as written, r6481 (d)): «Approving wakes NAME now: a billed turn» before the press');
-  const PW = await page({ hash: '#outbox/p-1', script: anchored(SCRIPT, "w('o_wakesName', { name: (p.draftedBy && (p.draftedBy.name || p.draftedBy.id)) || w('o_agent') })", "w('o_wakes')", 'the wake line without the name'), answers: () => readO(prop) });
-  ok(!PW.text().includes('Builder now'), 'RED (r6481 (d): the line without the name): the agent woken is not named');
+  ok(P.text().includes('Approving wakes Quarterly now: a billed turn') && !P.text().includes('wakes Builder'), 'THE WAKE IS SAID (item 15, r6508 MUST A): «Approving wakes NAME now: a billed turn» names the RECEIVING conversation (the send is delivered there and starts ITS turn), never the drafter');
+  const PW = await page({ hash: '#outbox/p-1', script: anchored(SCRIPT, "w('o_wakesConv', { name: p.title || p.convId || w('o_agent') })", "w('o_wakesConv', { name: (p.draftedBy && (p.draftedBy.name || p.draftedBy.id)) || w('o_agent') })", 'the drafter named (the tip)'), answers: () => readO(prop) });
+  ok(PW.text().includes('wakes Builder'), 'RED (the tip: the drafter named): the wrong agent named beside a billed turn');
   await P.wait(); await P.click(P.button('Approve'));
   ok(P.posts()[0].body.expectWakes === 1 && /This send wakes an agent \(a billed turn\) but the request did not confirm it/.test(P.text()), '… echoed as exactly what it drew (expectWakes 1); a mismatch said by its own words in the page\'s language');
 }
@@ -927,7 +928,7 @@ const readO = (proposal, v = '') => ({ status: 200, body: { proposal, shown: 'O-
   ok(!!HM.button('Approve') && HM.nodes().some((n) => n.className === 'mark' && n.textContent === 'U+202E') && /The text carries invisible characters that change how it reads \(U\+202E\)/.test(HM.text()), 'r6502: a draft with a reversing character in its text is drawn with the mark and the app\'s warning line — and can be approved', HM.text().slice(-200));
   const QM = await page({ hash: '#outbox/p-1', answers: () => readO(PROP({ replyAnchor: { vendorId: 'm1', author: { name: 'Dana' }, excerpt: 'see you\u200b tomorrow' } })) });
   ok(!!QM.button('Approve') && QM.nodes().some((n) => n.className === 'mark' && n.textContent === 'U+200B') && !/The text carries invisible characters/.test(QM.text()), 'r6502: a zero-width space in somebody else\'s quoted line is marked there and changes nothing of the draft\'s buttons (no warning about the draft\'s own text)');
-  const plainMarks = await page({ hash: '#outbox/p-1', script: anchored(SCRIPT, "const body = el('p', 'detail'), hm = revealInto(body, p.text || '');", "const body = el('p', 'detail', p.text || ''), hm = [];", 'the body drawn unmarked'), answers: () => readO(PROP({ text: 'pay to \u202Eevil' })) });
+  const plainMarks = await page({ hash: '#outbox/p-1', script: anchored(SCRIPT, "const body = el('p', 'detail body'), hm = revealInto(body, p.text || '');", "const body = el('p', 'detail body', p.text || ''), hm = [];", 'the body drawn unmarked'), answers: () => readO(PROP({ text: 'pay to \u202Eevil' })) });
   ok(!plainMarks.nodes().some((n) => n.className === 'mark'), 'RED (the body drawn unmarked): the reversing character hides in the text');
   const seen = await page({ hash: '#outbox/p-1', answers: () => readO(PROP({ audience: { kind: 'external', title: 'Partners', orgs: ['Acme', 'Globex'] } })) }), seenDm = await page({ hash: '#outbox/p-1', answers: () => readO(PROP({ audience: { kind: 'dm' } })) });
   ok(/Seen by: Partners · everyone in it — includes people from Globex/.test(seen.text()) && /Seen by: only the person in this direct message/.test(seenDm.text()), 'r6481 (a): «Seen by» drawn as the app\'s card says it (a shared conversation names the other organization; a direct message its one person)', seen.text().slice(-200));
@@ -940,7 +941,7 @@ const readO = (proposal, v = '') => ({ status: 200, body: { proposal, shown: 'O-
   const H1 = await page({ hash: '#outbox/p-1', answers: (pth, o) => { if (o.method === 'POST') { heldPosted = true; return { status: 200, body: { ok: true, proposal: heldP } }; } return readO(heldPosted ? heldP : PROP()); } });
   await H1.wait(); await H1.click(H1.button('Approve'));
   const saysSent = (P) => P.nodes().some((n) => n.tagName === 'P' && n.textContent === 'Sent');   // a node of its own: the text joins nodes with no space
-  ok(/Slack asked to slow down — sends at/.test(H1.text()) && !/Not sent/.test(H1.text()) && !saysSent(H1), 'r6481 (b): an Approve the hub took and HOLDS for the vendor: «Slack asked to slow down — sends at …», never «Not sent», never «Sent»', H1.text().slice(-200));
+  ok(/Approved — Slack asked to slow down: it goes out by itself on \w+/.test(H1.text()) && !/Not sent/.test(H1.text()) && !saysSent(H1), 'r6481 (b): an Approve the hub took and HOLDS for the vendor: «Slack asked to slow down — sends at …», never «Not sent», never «Sent»', H1.text().slice(-200));
   const H1r = await page({ hash: '#outbox/p-1', script: anchored(SCRIPT, "const isO = heldO ? heldO : p.state === 'sending' ? w('o_sendingNow') : p.state === 'sent' ? w('o_sent') : ", "const isO = p.state === 'sending' || p.state === 'sent' ? w('o_sent') : ", 'a sending one read as sent'), answers: () => readO(heldP) });
   ok(saysSent(H1r), 'RED (sending read as sent, the tip): a held send called «Sent»');
   const ends = {};
@@ -963,6 +964,43 @@ const readO = (proposal, v = '') => ({ status: 200, body: { proposal, shown: 'O-
   ok(!!h.kept && JSON.parse(h.kept).edit === 'my edit before the cookie ran out' && h.back === 'my edit before the cookie ran out' && !h.after && !h.fy, 'r6481 (h): the edit rides the sign-in under the outbox kind\'s own name, comes back into the editor, and is removed once the draft closes — the For-you gate untouched', h);
   const hR = await ride(anchored(SCRIPT, "    if (m[1] === 'outbox') {", "    if (false) {", 'the outbox branch of the mirror cut'));
   ok(!hR.kept && !hR.back, 'RED (the outbox branch cut): the edit is lost at the sign-in');
+  // ── r6508 (the pictures of the outbox card): each a leg, the musts with a red able to fail ──
+  // MUST B: a closed draft says ITS OWN END first, whatever note the press handed in — a sent reaction, and a second Approve refused while the
+  // draft was sent elsewhere with an edit typed: «Sent», what went out (the ORIGINAL text), then what was typed
+  const crEnd = async (script) => (await page({ hash: '#outbox/p-1', script, answers: () => readO(PROP({ kind: 'reaction', reaction: { op: 'add', key: 'thumbsup' }, state: 'sent' })) })).text();
+  const cr1 = await crEnd(SCRIPT);
+  ok(/Sent/.test(cr1) && !/This kind of item is answered in VibeSpace/.test(cr1), 'r6508 MUST B: a SENT reaction says «Sent» — its end, not «decide it in VibeSpace»', cr1.slice(-160));
+  const cr1r = await crEnd(anchored(SCRIPT, '    if (!open) {   // r6508 MUST B', '    if (false) {   // r6508 MUST B', 'the end judged after the doors (the tip)'));
+  ok(/This kind of item is answered in VibeSpace/.test(cr1r), 'RED (the end judged after the doors, the tip): a sent reaction told to decide in VibeSpace');
+  const sentElse2 = async (script) => { let st = 'awaiting-approval'; const P = await page({ hash: '#outbox/p-1', script, answers: (pth, o) => { if (o.method === 'POST') { st = 'sent'; return { status: 409, body: { code: 'bad-state', state: 'sent', error: 'proposal is sent' } }; } return readO(PROP({ state: st })); } }); await P.wait(); await P.click(P.button('Edit…')); await P.type('my edit, never sent'); await P.wait(); await P.click(P.button('Approve edited')); return P; };
+  const s2 = await sentElse2(SCRIPT), t2 = s2.text(), order = s2.nodes().filter((n) => n.tagName === 'P').map((n) => n.textContent);
+  ok(order.indexOf('Sent') >= 0 && order.indexOf('Sent') < order.indexOf('What went out:') && t2.includes('Thanks <b>all</b>') && order.indexOf('What went out:') < order.indexOf('What you typed:') && t2.includes('my edit, never sent') && !/can no longer be decided/.test(t2), 'r6508 MUST B: a second Approve refused (409 bad-state) while the draft was SENT elsewhere — «Sent» first, «What went out:» the ORIGINAL text, then «What you typed:» the edit', order);
+  const s2r = await sentElse2(anchored(SCRIPT, "if ((p.state === 'sent' || p.state === 'sending') && String(p.text || '').trim()) {", 'if (false) {', 'what went out unsaid'));
+  ok(!s2r.text().includes('What went out:'), 'RED (what went out unsaid): the person cannot tell the original text went to people');
+  // (1) who drafted it; (5) a closed card has no «will send as»; (7) the message and the files told apart; (8) editing shows the draft's own text and a way back
+  const drBy = await page({ hash: '#outbox/p-1', answers: () => readO(PROP({ draftedBy: { kind: 'agent', id: 'a-1', name: 'Builder' }, attachments: [{ name: 'deck.pdf', bytes: 2048 }] })) });
+  ok(/Drafted by Builder/.test(drBy.text()) && drBy.text().includes('The message:') && drBy.text().includes('Files:') && drBy.nodes().some((n) => /\bbody\b/.test(n.className) && n.textContent === 'Thanks <b>all</b>'), 'r6508 (1)(7): who drafted it said; «The message:» and «Files:» set the text apart (a box of its own) from the envelope and the files');
+  ok(!/Will send as/.test((await page({ hash: '#outbox/p-1', answers: () => readO(PROP({ state: 'rejected' })) })).text()), 'r6508 (5): a closed card says no «will send as» beside its end');
+  const edBack = await page({ hash: '#outbox/p-1', answers: () => readO(PROP()) });
+  await edBack.wait(); await edBack.click(edBack.button('Edit…')); await edBack.type('an edit');
+  const editingShown = edBack.text().includes("The draft's own text:") && !!edBack.button("Back to the draft's text");
+  await edBack.wait(); await edBack.click(edBack.button("Back to the draft's text"));
+  ok(editingShown && !edBack.box() && !!edBack.button('Approve') && !edBack.button('Approve edited'), 'r6508 (8): editing shows the draft\'s own text and a way back to it — pressed, the editor closes and Approve sends the draft as it was');
+  // (2) one accent when signed out; (4) the Reject step's accent is Reject
+  const soOut = async (script) => { const P = await page({ hash: '#outbox/p-1', script, answers: (pth, o) => (o.method === 'POST' ? { status: 401, body: {} } : readO(PROP())) }); await P.wait(); await P.click(P.button('Edit…')); await P.type('x'); await P.wait(); await P.click(P.button('Approve edited')); return P.nodes().filter((n) => String(n.className).split(' ').includes('main')).map((n) => n.textContent); };
+  const m1 = await soOut(SCRIPT);
+  ok(JSON.stringify(m1) === JSON.stringify(['Sign in']), 'r6508 (2): signed out, the ONE accent action is «Sign in» (Approve plain)', m1);
+  const m1r = await soOut(anchored(SCRIPT, "out || rejecting ? null : 'main'", "'main'", 'Approve always accent (the tip)'));
+  ok(m1r.length === 2, 'RED (Approve always accent, the tip): two accent actions on the signed-out card', m1r);
+  const rjStep = await page({ hash: '#outbox/p-1', answers: () => readO(PROP()) });
+  await rjStep.wait(); await rjStep.click(rjStep.button('Reject…'));
+  ok(rjStep.button('Reject').className === 'main' && rjStep.button('Approve').className !== 'main', 'r6508 (4): in the Reject step the accent action is «Reject», not Approve above the reason box');
+  // (3) «Read it again» meeting no connection keeps the card and the sentence that its fate is unknown
+  const raCut = async (script) => { let mode = 'first'; const P = await page({ hash: '#outbox/p-1', script, answers: (pth, o) => (o.method === 'POST' ? 'reject' : mode === 'first' ? readO(PROP()) : 'reject') }); await P.wait(); mode = 'cut'; await P.click(P.button('Approve')); await P.wait(); await P.click(P.button('Read it again')); return { text: P.text(), again: !!P.button('Read it again') }; };
+  const r3 = await raCut(SCRIPT);
+  ok(r3.again && r3.text.includes('Thanks <b>all</b>') && /may or may not have been sent/.test(r3.text) && /could not be read/.test(r3.text), 'r6508 (3): «Read it again» with no connection keeps the card, the sentence that its fate is unknown, and «Read it again»', r3.text.slice(-200));
+  const r3r = await raCut(anchored(SCRIPT, "    if (!r.ok && cur && cur.proposal) return renderO(", "    if (false) return renderO(", 'the card dropped at a failed read (the tip)'));
+  ok(!r3r.text.includes('Thanks <b>all</b>'), 'RED (the card dropped, the tip): one line and Retry — the draft\'s text and its unknown fate gone');
   // r6502 (a): the edit that rode the sign-in comes back WHATEVER the draft's state — here it was sent elsewhere meanwhile
   const rideSent = async (script) => { const session = new Map(); const P = await page({ hash: '#outbox/p-1', script, session, answers: (pth, o) => (o.method === 'POST' ? { status: 401, body: {} } : readO(PROP())) }); await P.wait(); await P.click(P.button('Edit…')); await P.type('my edit, then it was sent elsewhere'); await P.wait(); await P.click(P.button('Approve edited')); const B = await page({ hash: '#outbox/p-1', script, session, answers: () => readO(PROP({ state: 'sent' })) }); return B.text(); };
   const rs = await rideSent(SCRIPT);
@@ -972,7 +1010,7 @@ const readO = (proposal, v = '') => ({ status: 200, body: { proposal, shown: 'O-
   // r6502 (b): an ok Approve whose send is HELD, then a read that fails: the approval's own outcome first
   const heldThenCut = async (script) => { let after = false; const P = await page({ hash: '#outbox/p-1', script, answers: (pth, o) => { if (o.method === 'POST') { after = true; return { status: 200, body: { ok: true, proposal: PROP({ state: 'sending', outcome: { kind: 'held', vendor: 'Slack', until: Date.UTC(2026, 10, 30, 18, 5) } }) } }; } return after ? 'reject' : readO(PROP()); } }); await P.wait(); await P.click(P.button('Approve')); return P.text(); };
   const hc = await heldThenCut(SCRIPT);
-  ok(/Slack asked to slow down — sends at/.test(hc) && hc.indexOf('Slack asked') < hc.indexOf('No connection — it could not be read.'), 'r6502 (b): an Approve the hub took and holds, then a read that fails — the approval\'s own outcome FIRST, then the read\'s word', hc.slice(0, 200));
+  ok(/Approved — Slack asked to slow down: it goes out by itself on/.test(hc) && hc.indexOf('Slack asked') < hc.indexOf('No connection — it could not be read.'), 'r6502 (b): an Approve the hub took and holds, then a read that fails — the approval\'s own outcome FIRST, then the read\'s word', hc.slice(0, 200));
   const hcR = await heldThenCut(anchored(SCRIPT, "q.state === 'sending' ? (q.outcome && q.outcome.kind === 'held' ? heldWordsOf(q.outcome) : w('o_sendingNow')) :", "q.state === 'sending' ? null :", 'no outcome for a held send (the tip)'));
   ok(!/Slack asked/.test(hcR), 'RED (no outcome said for a held send, the tip): the read\'s failure alone, the approval unsaid');
   // r6502 (c): a press refused by a listed code with a server status while the draft was sent elsewhere — the closed draw says «Sent»
