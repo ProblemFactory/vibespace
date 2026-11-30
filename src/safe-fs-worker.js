@@ -111,9 +111,21 @@ function stagePart(src, dest, tag) {   // the copy into `<dest>.vs-partial-<tag>
     return part;
   } catch (e) { try { fs.rmSync(part, { recursive: true, force: true }); } catch {} throw e; }
 }
-function stageCopy(src, dest, tag) {
+// B-1db4 (主开发 r6556): `keep` — a copy that must NOT replace (an upload or a paste without the person's word) takes a FILE's final
+// name by link(2), which refuses a name made while the bytes were copied (EEXIST) where rename(2) would replace it; the part then goes
+// (one that cannot is a leftover, never a failure: the file landed). A folder, or a disk with no hard links (NO_HARD_LINK), keeps the
+// rename — its window, said in the kb (Node gives no RENAME_NOREPLACE)
+function stageCopy(src, dest, tag, keep = false) {
   const part = stagePart(src, dest, tag);
-  try { fs.renameSync(part, dest); } catch (e) { try { fs.rmSync(part, { recursive: true, force: true }); } catch {} throw e; }
+  try {
+    if (keep && fs.lstatSync(part).isFile()) {
+      let linked = false;
+      try { fs.linkSync(part, dest); linked = true; }
+      catch (e) { if (e.code === 'EEXIST') throw Object.assign(new Error(`EEXIST: dest exists: ${dest}`), { code: 'EEXIST' }); if (!NO_HARD_LINK.has(e.code)) throw e; }
+      if (linked) { try { fs.unlinkSync(part); } catch { } return; }
+    }
+    fs.renameSync(part, dest);
+  } catch (e) { try { fs.rmSync(part, { recursive: true, force: true }); } catch {} throw e; }
 }
 // B-ddf3, the overwrite road (lane bl-vault, 主开发 r5680): copy({overwrite}) keeps the release's MERGE — what only the destination holds
 // stays — but EACH FILE lands whole through its own synced partial (stageCopy), so a crash or a power loss mid-copy leaves every file
@@ -505,7 +517,7 @@ const OPS = {
   copy({ src, dest, overwrite, tag }) {
     if (overwrite) { mergeOver(src, dest, tag); return { result: { success: true } }; }
     if (fs.existsSync(dest)) { const e = new Error(`EEXIST: dest exists: ${dest}`); e.code = 'EEXIST'; throw e; }
-    stageCopy(src, dest, tag);   // staged through `.vs-partial-<tag>`, synced, renamed (above)
+    stageCopy(src, dest, tag, true);   // staged through `.vs-partial-<tag>`, synced, then its name taken by link(2): never over a name made meanwhile (B-1db4)
     return { result: { success: true } };
   },
 
@@ -516,10 +528,17 @@ const OPS = {
       if (e.code !== 'EXDEV') throw e;
       // EXDEV fallback = copy+rm, staged like copy() (stageCopy: through `.vs-partial`, every file synced before the rename) so a crash
       // mid-copy never leaves a truncated dest at the final name (#22). Source is only removed after the synced rename landed.
-      stageCopy(src, dest, tag);
+      stageCopy(src, dest, tag, !overwrite);   // B-1db4: without the word, never over a name made during the copy
       fs.rmSync(src, { recursive: true, force: true });
     }
     return { result: { success: true } };
+  },
+
+  // B-1db4: which of these paths stand — a link too (lstat, never followed) — the upload's check: ONE worker call for a batch
+  standing({ paths = [] }) {
+    // a name that cannot be read (EACCES, ENAMETOOLONG…) is not «standing»: its own copy judges it (and refuses a name that stands) —
+    // its read: one unreadable name must not stop the whole batch
+    return { result: { stands: paths.map((p) => { try { fs.lstatSync(p); return true; } catch { return false; } }) } };
   },
 
   exists({ path: p }) {

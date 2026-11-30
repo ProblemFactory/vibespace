@@ -35,6 +35,8 @@ const RN0 = FILES.indexOf('  if (R) {\n    if (!req.body.oldPath'), RN1 = FILES.
 // r6556 (B-32f1 follow, its fresh read's MUST): the unit's form — every second name of the same inode read as the item itself
 const SIBLING0 = load(anchored(FILES, 'caseOnly ? { besides: from } : {}', '{ besides: from }', 'any same inode read as the item itself'), 'sibling0');
 const CASE0 = load(anchored(FILES, 'caseOnly ? { besides: from } : {}', '{}', 'no exception for the item itself'), 'case0');
+// 主开发 r6586 (1): the follow's form — a Windows agent's change of case alone answered «stands» at the item itself
+const WINCASE0 = load(anchored(FILES, '        if (caseOnly && from !== to && (await R.fs.isWindowsAgent(R.host))) {', '        if (false) {', 'a Windows agent\'s case change said as «stands»'), 'wincase0');
 const RENAME0 = load(anchored(FILES, FILES.slice(RN0, RN1), '  if (R) { try { return res.json(await R.fs.rename(R.host, remotePath(req.body.oldPath), remotePath(req.body.newPath))); } catch (e) { return res.status(400).json(fsErrorBody(e)); } }\n', 'the release\'s rename road'), 'rename0');   // stale-pins: kept (the release's text, the RED)
 // the agreement cut (move) — and its cross-machine relay replaced by a recorder (299), so no relay child ever starts here
 const AGREE0 = load(anchored(FILES, '  const op = req._transferOp || null;\n  if (machinesDisagree(req)) return res.status(400).json(MACHINES_DISAGREE);\n  if ((srcHost || destHost) && srcHost !== destHost) return crossHostTransfer(req, res, { move: true });', '  const op = req._transferOp || null;\n  if ((srcHost || destHost) && srcHost !== destHost) return res.status(299).json({ cross: true });   // the suite: the relay FROM this machine, recorded', 'the machines\' agreement cut (move)'), 'agree0');
@@ -174,6 +176,24 @@ try {
     // its second read's NIT: the case-only arm at the route — the item itself under a new case reaches that machine's mv, as at the release
     const caseOf = async (fn) => { const s = scene(); s.put(path.join(s.home, 'k1.txt'), 'one entry\n'); fs.linkSync(path.join(s.home, 'k1.txt'), path.join(s.home, 'K1.txt')); const r = await call(fn, s, machine(RemoteFs, s), renameBody(path.join(s.home, 'k1.txt'), path.join(s.home, 'K1.txt'), 'm1')); return { code: r.code, bodyCode: r.body && r.body.code, mv: s.calls.remote.some((c) => /\bmv -n /.test(c)) }; };
     const cs = await caseOf(LIVE.rename), cs0 = await caseOf(CASE0.rename);
+    // 主开发 r6586 (1): on a paired WINDOWS machine (its agent's fs ops, a case-blind disk that reads no `besides`) the change of case alone
+    // is said with its way through — the case-kept words, the OLD name — never «stands» at the item itself (the agent's stat finds it)
+    const winCase = async (fn) => { const s = scene(); s.put(path.join(s.home, 'w1.txt'), 'one entry\n'); fs.linkSync(path.join(s.home, 'w1.txt'), path.join(s.home, 'W1.txt')); const moved = []; const win = { status: () => ({ info: { platform: 'win32', capabilities: ['fs-portable'] } }), fsStat: async (p) => { try { fs.statSync(p); } catch { throw new Error(`ENOENT: no such file or directory, stat '${p}'`); } return { stat: {} }; }, fsMove: async (p, to) => { moved.push([p, to]); return {}; } }; const r = await call(fn, s, machine(RemoteFs, s, { win }), renameBody(path.join(s.home, 'w1.txt'), path.join(s.home, 'W1.txt'), 'm1')); return { code: r.code, bodyCode: r.body && r.body.code, name: r.body && r.body.params && r.body.params.name, moved: moved.length }; };
+    // B-1db4 (its second read's S): the upload's ONE probe a batch, the REAL RemoteFs.standsMany over the real `sh` — a file, a missing
+    // name, a dangling link (it stands), a name with a space and a quote, `~` (that machine's home), 250 names (two chunks), and none
+    {
+      const s = scene(), mm = machine(RemoteFs, s); s.put(path.join(s.home, 'here.txt'), 'x\n'); fs.symlinkSync('nowhere', path.join(s.home, 'dangling')); s.put(path.join(s.home, "it's a name.txt"), 'x\n');
+      const ps = [path.join(s.home, 'here.txt'), path.join(s.home, 'missing.txt'), path.join(s.home, 'dangling'), path.join(s.home, "it's a name.txt"), '~/here.txt', '~/missing.txt'];
+      const got = await mm.standsMany('m1', ps);
+      const many = Array.from({ length: 250 }, (_, i) => path.join(s.home, i % 2 ? 'here.txt' : `none-${i}`));
+      const before = s.calls.remote.length; const gotMany = await mm.standsMany('m1', many); const probes = s.calls.remote.length - before;
+      const before0 = s.calls.remote.length; const none = await mm.standsMany('m1', []); const probes0 = s.calls.remote.length - before0;
+      ok(JSON.stringify(got) === JSON.stringify([true, false, true, true, true, false]) && gotMany.length === 250 && gotMany.every((v, i) => v === (i % 2 === 1)) && probes === 2 && none.length === 0 && probes0 === 0,
+        `B-1db4: the upload's probe over the real sh: ${JSON.stringify(got)} (a file, a missing name, a dangling link stands, a name with a quote, ~ = that machine's home); 250 names in ${probes} probes, each answer in its place; none ⇒ no probe (${probes0})`, { got, probes, probes0 });
+    }
+    const wc = await winCase(LIVE.rename), wc0 = await winCase(WINCASE0.rename);
+    ok(wc.code === 400 && wc.bodyCode === 'rename_case_kept' && wc.name === 'w1.txt' && wc.moved === 0 && wc0.bodyCode === 'rename_target_stands' && wc0.moved === 0,
+      `r6586: on a paired Windows machine w1.txt renamed to W1.txt (the same item, found by its agent's stat): «${wc.bodyCode}» with the OLD name «${wc.name}» — its way through said, nothing moved — RED (the follow's form): «${wc0.bodyCode}», pointing at the item itself`, { wc, wc0 });
     ok(cs.bodyCode !== 'rename_target_stands' && cs.mv && cs0.code === 400 && cs0.bodyCode === 'rename_target_stands' && !cs0.mv,
       `the case-only arm: k1.txt renamed to K1.txt, the same item (stood in by a second name of its inode): not refused by name, the act reaches that machine's mv (${cs.code}), as at the release — RED (no exception for the item itself): «${cs0.bodyCode}», pointing at the item itself`, { cs, cs0 });
     const r0 = scene(); standing(r0, [r0.home]);

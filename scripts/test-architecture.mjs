@@ -326,6 +326,9 @@ const PURE = new Set(['src/heap-bound.js' /* INCIDENT H1 (lane bl-jobs, 主开�
   //     English, the page (src/lib/sidebar-mounts.js) words the same code in its language; mount-liveness = the sweep's verdict
   //     table (en / zh / ja, PURE already) it reads for a `liveness_<key>` code — bundled by the browser, so pure
   'src/mount-error-words.js',
+  //   upload-plan — B-1db4 (lane nl-mounts): which files of an upload are sent after the «Overwrite?» answer; the page (src/lib/upload-ask.js)
+  //     and a node suite (test-upload-stands) both load it — bundled by the browser, so pure
+  'src/upload-plan.js',
   //   peer-text — THE belt on peer text toward an agent (lane peer-census, 2026-09-29): bound → the hidden
   //     characters folded → the frame rule per line and per inline piece, composed ONCE over channel-record's
   //     frame rule and hidden-chars' set (PURE → PURE); every census row of test-peer-text-census that claims the

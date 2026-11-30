@@ -318,12 +318,16 @@ console.log('⑦ files a person dropped');
   ok(link && link.conv === 'cw-cap-up' && link.backend === 'claude' && link.tx === TX && (fs.statSync(path.join(root, 'cw-cap-up', CA.LINK_FILE)).mode & 0o777) === 0o600, 'THE LINK beside the files names their conversation\'s transcript (written at the upload, through the store writer) — it outlives the hub\'s session record', link);
   const c = await up(notTmp, 'w.png', PNG(23)), dd = await up(tmpCwd, 'chosen.png', PNG(24), { uploadDirSet: '1' });
   ok(!c.j.keptWithConversation && c.j.files[0].path === path.join(notTmp, 'w.png') && !dd.j.keptWithConversation && dd.j.files[0].path === path.join(tmpCwd, 'chosen.png'), 'a cwd that is not temporary, and a chosen chat.uploadDir, keep today\'s road');
-  // THE MODERATE (reader 13:41Z): every OTHER upload replaces a same-named file, as the release did — the explorer (no
-  // conversation) and a chat in an ordinary folder
+  // THE MODERATE (reader 13:41Z), restated by B-1db4 (主开发 r6556, law 9): anywhere but the kept road a same-named file is REPLACED
+  // ONLY WITH THE PERSON'S WORD (`overwrite=1`, the page's «Overwrite?» answered) — without it the hub refuses it by name, the standing
+  // bytes untouched (the explorer, no conversation; a chat in an ordinary folder); the numbering stays the hub's own folder's
   fs.writeFileSync(path.join(notTmp, 'report.txt'), 'version 1');
-  const ex = await up(notTmp, 'report.txt', Buffer.from('version 2'), {}, null), ch = await up(notTmp, 'w.png', PNG(28));
+  const ex0 = await up(notTmp, 'report.txt', Buffer.from('version 2'), {}, null), ch0 = await up(notTmp, 'w.png', PNG(28));
+  ok(ex0.s === 409 && ex0.j.code === 'upload_target_stands' && ex0.j.params && ex0.j.params.name === 'report.txt' && fs.readFileSync(path.join(notTmp, 'report.txt'), 'utf8') === 'version 1' && ch0.s === 409 && ch0.j.code === 'upload_target_stands' && fs.readFileSync(path.join(notTmp, 'w.png')).equals(PNG(23)),
+    'anywhere but the kept road an upload WITHOUT the person\'s word never replaces a same-named file: refused by name (409 upload_target_stands), the standing bytes untouched (B-1db4)', { ex0: ex0.j, ch0: ch0.j });
+  const ex = await up(notTmp, 'report.txt', Buffer.from('version 2'), { overwrite: '1' }, null), ch = await up(notTmp, 'w.png', PNG(28), { overwrite: '1' });
   ok(ex.j.files && ex.j.files[0].name === 'report.txt' && fs.readFileSync(path.join(notTmp, 'report.txt'), 'utf8') === 'version 2' && !fs.existsSync(path.join(notTmp, 'report (1).txt')) && ch.j.files[0].name === 'w.png' && fs.readFileSync(path.join(notTmp, 'w.png')).equals(PNG(28)) && !fs.existsSync(path.join(notTmp, 'w (1).png')),
-    'anywhere but the kept road an upload REPLACES a same-named file, as the release did (the explorer\'s report.txt, a chat in an ordinary folder) — the numbering is only the hub\'s own folder\'s', { ex: ex.j, ch: ch.j });
+    'WITH the word (overwrite=1) an upload replaces a same-named file, as the release did (the explorer\'s report.txt, a chat in an ordinary folder) — the numbering is only the hub\'s own folder\'s', { ex: ex.j, ch: ch.j });
   srv.close();
   const pd = scratch('cap-place'); fs.mkdirSync(pd, { recursive: true });
   const given = path.join(pd, 'given.bin'); fs.writeFileSync(given, PNG(25));

@@ -1,4 +1,7 @@
 import { escHtml, createPopover, formatSize, uploadFilesBatched, getStateSync, showToast } from './utils.js';
+import { askUploadStands, skippedWords } from './upload-ask.js';   // B-1db4: asked before anything is sent
+import { listNames } from '../upload-plan.js';
+import { fsErrorText } from './file-explorer-ops.js';   // B-1db4: a refusal by code in the reader's language
 import { getFileIcon } from './file-types.js';
 import { FILE_ICONS, UI_ICONS } from './icons.js';
 import { t } from './i18n.js';
@@ -135,18 +138,26 @@ export function installExplorerUploads(FileExplorer) {
     } catch {}
   },
 
-    _uploadFiles(fileList, isFolder = false) {
-    const files = [...fileList];
+    async _uploadFiles(fileList, isFolder = false) {
+    const picked = [...fileList];
+    if (!picked.length) return;
+    const destDir = this.currentPath, host = this._host;   // frozen before the ask (the person may move on while it is open)
+    // B-1db4 (主开发 r6556): a name that stands where this lands is ASKED about first — the paste's own question, once for the batch
+    const relOf = (f) => (isFolder ? (f._relPath || f.webkitRelativePath || f.name) : f.name);
+    const asked = await askUploadStands(picked, { destDir, host: host || undefined, rel: relOf });
+    if (asked.error) { showToast(t('Upload failed: {msg}', { msg: asked.error }), { type: 'error' }); return; }
+    if (asked.skipped.length) showToast(skippedWords(asked.skipped), { type: 'error' });
+    const files = asked.files, overwrite = asked.overwrite;
     if (!files.length) return;
     const uploadId = Date.now() + '-' + Math.random().toString(36).slice(2, 6);
-    const destDir = this.currentPath;
 
     // Build FormData
-    const fd = new FormData(); fd.append('destDir', destDir); if (this._host) fd.append('host', this._host);
+    const fd = new FormData(); fd.append('destDir', destDir); if (host) fd.append('host', host);
+    if (overwrite) fd.append('overwrite', '1');   // B-1db4: the person's word
     const names = [];
     for (const f of files) {
       fd.append('files', f);
-      const rel = isFolder ? (f._relPath || f.webkitRelativePath || f.name) : f.name;
+      const rel = relOf(f);
       names.push(rel);
     }
     fd.append('fileNames', JSON.stringify(names));
@@ -190,7 +201,17 @@ export function installExplorerUploads(FileExplorer) {
     xhr.onload = () => {
       // onload fires for ANY completed response — a 4xx/5xx (disk full,
       // permission denied) used to record 'ok' and play the done animation
-      if (xhr.status < 200 || xhr.status >= 300) { xhr.onerror(); return; }
+      if (xhr.status < 200 || xhr.status >= 300) {
+        // B-1db4: what LANDED before a refusal (B-422c's `landed`, files 1..k−1) is never sent again — under the guard a landed file
+        // would be refused as «standing»; the retry takes the rest only
+        try {
+          const d = JSON.parse(xhr.responseText); upload.answered = true;   // the hub's own answer (a proxy's page is not)
+          if (Array.isArray(d.landed) && d.landedOf === files.length && d.landed.length < files.length) upload.landed = d.landed;
+          // its read's NIT: the file refused BY NAME is final — never sent again (it is file k, after the landed 1..k−1)
+          if (d.code === 'upload_target_stands') upload.refused = { name: names[(upload.landed || []).length], error: d.error, code: d.code, params: d.params };
+        } catch { }
+        xhr.onerror(); return;
+      }
       let resultFiles = files.map((f, i) => ({ name: names[i], size: f.size, destPath: destDir + '/' + names[i] }));
       try {
         const resp = JSON.parse(xhr.responseText);
@@ -215,15 +236,24 @@ export function installExplorerUploads(FileExplorer) {
       // (chunked + per-file) so the readable files still land; only the
       // unreadable ones are reported as failed.
       for (const ref of upload.domRefs.values()) ref.pctLabel.textContent = t('Retrying…');
-      const { uploaded, failed } = await uploadFilesBatched(files, {
+      const landed = upload.landed || [], refused = upload.refused ? [upload.refused] : [];   // B-1db4: never sent twice
+      const salvaged = await uploadFilesBatched(files.slice(landed.length + refused.length), {
         // host MUST survive the retry — dropping it sent the salvaged files to
         // the LOCAL server at the remote path (silent wrong-machine landing)
-        destDir, preservePaths: isFolder, host: this._host || undefined,
+        destDir, preservePaths: isFolder, host: host || undefined, overwrite, afterUnknown: !upload.answered,   // B-1db4: the first send's outcome unknown ⇒ a name standing now is `there`
         onProgress: (d, total) => {
           const p = Math.round(d / total * 100);
           for (const ref of upload.domRefs.values()) { ref.fill.style.width = p + '%'; ref.pctLabel.textContent = p + '%'; }
         },
       });
+      // B-1db4 (its reads' S): after an UNKNOWN outcome (no answer of the hub's) a name standing now is `there` — said as that and counted
+      // as placed (the row done, the folder refreshed), never «not uploaded» / «Failed» for a file that is there; nothing was replaced
+      const thereNow = salvaged.there || [];
+      if (thereNow.length) showToast(t('{names}: there now — the first send may have placed them; nothing was replaced', { names: listNames(thereNow.map((f) => f.name)) }), { duration: 8000 });
+      const uploaded = [...landed, ...salvaged.uploaded, ...thereNow];
+      const failed = [...refused, ...salvaged.failed];
+      // its read's S: some landed, some not — the reason reaches the person (the composer says it too)
+      if (uploaded.length && failed.length) showToast(t('Uploaded {n}, {failed} not uploaded: {msg} (e.g. {name})', { n: uploaded.length, failed: failed.length, msg: failed[0].code ? fsErrorText(failed[0]) : failed[0].error, name: failed[0].name }), { type: 'error' });
       if (uploaded.length) {
         this._saveUploadHistory(uploaded.map(f => ({ name: f.name, size: f.size })), failed.length ? 'fail' : 'ok');
         upload.status = failed.length ? 'error' : 'done'; upload.pct = 100;
@@ -236,7 +266,7 @@ export function installExplorerUploads(FileExplorer) {
       } else {
         this._saveUploadHistory(files.map((f, i) => ({ name: names[i], size: f.size })), 'fail');
         // B-3767: nothing landed — the server's own reason reaches the person (a temp folder the hub cannot use names its path)
-        if (failed[0]?.error) showToast(t('Upload failed: {msg}', { msg: failed[0].error }), { type: 'error' });
+        if (failed[0]?.error) showToast(t('Upload failed: {msg}', { msg: failed[0].code ? fsErrorText(failed[0]) : failed[0].error }), { type: 'error' });
         upload.status = 'error';
         for (const ref of upload.domRefs.values()) { ref.row.classList.add('file-upload-error'); ref.pctLabel.textContent = t('Failed'); }
         setTimeout(() => { this._activeUploads.delete(uploadId); this._updateUploadRing(); if (this.currentPath === destDir) this._renderItems(); }, 3000);

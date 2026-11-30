@@ -1,0 +1,31 @@
+// B-1db4 (主开发 r6556, lane nl-mounts): the page's ONE ask before an upload is sent — every upload road (Files: the buttons, a drop,
+// the phone; the chat composer's attach and drop) calls it. The upload's OWN road answers which top names stand where it would land
+// (POST /api/upload/check: a conversation's kept folder numbers a same name and is never asked); any standing ⇒ the paste's own
+// question, ONCE for the batch, the names listed. Overwrite ⇒ every file, sent with the word; Cancel ⇒ the files under a standing
+// name left out (said by the caller). A check that cannot answer sends NOTHING — never read as «nothing stands».
+import { showConfirmDialog } from './utils.js';
+import { t } from './i18n.js';
+import { fsErrorText } from './file-explorer-ops.js';
+import { topsOf, planUpload, listNames } from '../upload-plan.js';
+
+const nameOf = (f) => f._relPath || f.webkitRelativePath || f.name;
+
+/** → { files, overwrite, skipped } (the files to send) or { error } (nothing sent). `rel(f)` = the caller's upload name of a file. */
+export async function askUploadStands(files, { destDir, host, sessionId = '', uploadDirSet = false, rel = nameOf } = {}) {
+  const list = (files || []).filter(Boolean);
+  const names = list.map(rel);
+  const url = host ? `/api/upload/check?host=${encodeURIComponent(host)}` : '/api/upload/check';
+  let r = null, d = null;
+  try {
+    r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ destDir, names: topsOf(names), ...(sessionId ? { sessionId } : {}), ...(uploadDirSet ? { uploadDirSet: '1' } : {}) }) });
+    d = await r.json().catch(() => null);
+  } catch { }
+  if (!r || !r.ok || !d || !Array.isArray(d.stand)) return { error: (d && d.error && fsErrorText(d)) || t('the folder could not be checked — nothing was uploaded') };
+  let word = false;
+  if (d.stand.length) word = await showConfirmDialog({ title: t('Overwrite?'), message: t('{names} already exist here. Overwrite existing item(s)?', { names: listNames(d.stand) }), confirmText: t('Overwrite'), danger: true });
+  const plan = planUpload(names, d.stand, !!word);
+  return { files: plan.keep.map((i) => list[i]), overwrite: plan.overwrite, skipped: plan.skipped };
+}
+
+/** The words for the files a Cancel left out — the caller shows them beside its own outcome. */
+export function skippedWords(skipped) { return t('Not uploaded (already here): {names}', { names: listNames(skipped) }); }

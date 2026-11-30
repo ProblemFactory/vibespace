@@ -3,6 +3,8 @@ import { UI_ICONS, FILE_ICONS } from './icons.js';
 import { composerSendModes, slashCompletionList } from './agent-meta.js';
 import { t } from './i18n.js';
 import { fsErrorText } from './file-explorer-ops.js';   // B-3b03 follow-up: a refused upload in the reader's language
+import { askUploadStands, skippedWords } from './upload-ask.js';   // B-1db4: a name that stands where it lands is asked about first
+import { listNames } from '../upload-plan.js';
 import { uploadOutcomeWords } from './refusal-doors.js';
 import { stampAt } from './page-time.js'; // piece 7 rule 3: the resumed line's time, in the viewer's zone
 import { refusalWords } from './wake-grant-rows.js'; // piece 7: a hand-over refused after the resume, in the person's words
@@ -614,18 +616,32 @@ export class ChatInput {
     // Destination: the session cwd by default, or a fixed folder from
     // `chat.uploadDir` — absolute (/… or ~/…) as-is, otherwise relative to cwd.
     const destDir = this._resolveUploadDir(cwd);
+    const host = this._getHost(), uploadDirSet = !!(this._getUploadDir() || '').trim();
+    // B-1db4 (主开发 r6556): in an ordinary folder a name that stands is ASKED about (the paste's own question, once); a conversation's
+    // kept folder numbers it and is never asked (the hub's check answers by the upload's own road)
+    const asked = await askUploadStands(files, { destDir, host, sessionId: this._sessionId, uploadDirSet });
+    if (asked.error) { this._uploadToast(t('Upload failed: {msg}', { msg: asked.error }), true); return; }
+    if (asked.skipped.length) showToast(skippedWords(asked.skipped), { type: 'error' });
+    files = asked.files;
+    if (!files.length) return;
     this._uploadToast(files.length > 1 ? t('Uploading {n} items…', { n: files.length }) : t('Uploading {n} item…', { n: files.length }));
     try {
       // Chunked + per-file fallback: a folder with one unreadable file (the
       // usual net::ERR_ACCESS_DENIED cause) no longer fails the whole upload.
-      const { uploaded, failed } = await uploadFilesBatched(files, {
+      const res = await uploadFilesBatched(files, {
         destDir,
-        host: this._getHost(), // remote sessions: upload lands on the host, not locally
+        host, // remote sessions: upload lands on the host, not locally
         sessionId: this._sessionId, // lane artifacts-registries: the attachments are this conversation's `upload` rows
-        uploadDirSet: !!(this._getUploadDir() || '').trim(), // lane chat-attachments-persist: a chosen folder is never moved
+        uploadDirSet, // lane chat-attachments-persist: a chosen folder is never moved
+        overwrite: asked.overwrite, // B-1db4: the person's word
         onProgress: (d, total) => this._uploadToast(t('Uploading {d}/{total}…', { d, total })),
       });
-      if (uploaded.length) this._insertUploadedPaths(destDir, uploaded, upAt);
+      const { uploaded, failed } = res;
+      // B-1db4 (its second read's S): a name standing after an UNKNOWN outcome is `there` (this upload's own earlier placing, most
+      // likely: the check found it free) — its path goes in the box like a landed one, and it is said as that, never «not uploaded»
+      const there = (res.there || []).map((f) => ({ name: f.name, path: (destDir.endsWith('/') ? destDir : destDir + '/') + f.name }));
+      if (there.length) showToast(t('{names}: there now — the first send may have placed them; nothing was replaced', { names: listNames(there.map((f) => f.name)) }), { duration: 8000 });
+      if (uploaded.length || there.length) this._insertUploadedPaths(destDir, [...uploaded, ...there], upAt);
       const kept = uploaded.find((f) => f && f.keptDir);   // lane chat-attachments-persist: said, never silent
       if (kept) showToast(t('Kept with this conversation in {dir} — {from} is a temporary folder', { dir: kept.keptDir, from: kept.keptFrom }), { duration: 8000 });
       // B-3767: nothing landed — the server's own reason, by name; B-3b03 follow-up (a MUST of its round's point 5): a failure the hub

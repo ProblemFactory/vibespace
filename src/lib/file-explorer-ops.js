@@ -73,6 +73,7 @@ export function fsErrorText(d) {
   if (d && d.code === 'write_unknown' && d.params && d.params.incomplete) return t('the write did not reply — it may have been saved, or the file there may be incomplete');   // B-bcb8's save unit (r6174 (c)): the field the editors read — an upload is a write too
   if (d && d.code === 'write_unknown') return t('the write did not reply — it may have been saved');
   if (d && d.code === 'write_never_started') return t('it never started');
+  if (d && d.code === 'upload_target_stands') return t('«{name}» already stands there: not uploaded — upload it again to be asked whether to replace it', { name: p.name || '' });   // B-1db4: an upload without the person's word, a name that stands (an old tab, a race) — never replaced
   // B-6821: a move / a rename on another machine onto a name that stands there — refused by name (src/routes/files.js), in the reader's language
   if (d && d.code === 'move_target_stands') return t('«{name}» already stands there — a move on that machine does not replace it: move or rename it first', { name: p.name || '' });
   if (d && d.code === 'rename_case_kept') return t('«{name}» keeps its old case on this disk: nothing was renamed — rename it to another name first, then to the new one', { name: p.name || '' });   // B-32f1 (r6556): a case-blind disk under a Linux hub kept the case

@@ -589,6 +589,8 @@ class RemoteFs {
    *  change of case on a case-blind disk) is not «another» — `-ef` (the same file: device AND inode; false when either is not
    *  there) answers false. ONE `sh -c` whatever the login shell (a fish or csh login reads the line too): the probe's text is
    *  fixed, the names are its arguments; the answer is its LAST line (a login file that prints on stdout says nothing here). */
+  /** 主开发 r6586: is machine `id` reached through a Windows agent (its fs ops; a case-blind disk that reads no `besides`)? */
+  async isWindowsAgent(id) { return !!(await this._win(id)); }
   async standsAt(id, p, { besides = null } = {}) {
     const w = await this._win(id);
     if (w) { try { await w.fsStat(await this._devAbs(id, w, p)); return true; } catch (e) { if (/^ENOENT: no such file or directory, stat /.test(String(e && e.message))) return false; throw e; } }
@@ -596,6 +598,36 @@ class RemoteFs {
     const out = String(await this._run(id, `sh -c '${probe}' sh ${shqp(p)}${besides == null ? '' : ` ${shqp(besides)}`}`)).trim().split('\n').pop().trim();
     if (out === 'there' || out === 'not-there' || out === 'same') return out === 'there';
     throw new Error(`${p}: that machine did not say whether anything stands there`);
+  }
+
+  /** B-1db4 (主开发 r6556): which of `paths` stand on machine `id` (a link too) — ONE probe for a batch (an upload's check and its
+   *  guard: a per-name probe made a 300-file upload 600 round trips), chunked at 200 names a probe (argv's bound). Read as standsAt
+   *  reads: `~` = that machine's home (shqp); a probe that could not run, or did not answer every name, THROWS (never «absent»); the
+   *  answers are the lines just before its closing mark (a login file that prints on stdout says nothing here). A Windows agent
+   *  answers each by its own stat. */
+  async standsMany(id, paths) {
+    const list = (paths || []).map(String);
+    const w = await this._win(id);
+    if (w) {
+      const out = [];
+      for (const p of list) { try { await w.fsStat(await this._devAbs(id, w, p)); out.push(true); } catch (e) { if (/^ENOENT: no such file or directory, stat /.test(String(e && e.message))) out.push(false); else throw e; } }
+      return out;
+    }
+    // its marks on their own lines: a login file's text without a newline never merges into the first answer (its second read's NIT)
+    const probe = 'echo; echo stands-start; for p; do if [ -e "$p" ] || [ -L "$p" ]; then echo 1; else echo 0; fi; done; echo stands-end';
+    const out = [];
+    // chunks bounded by count AND bytes: ssh hands the whole line as ONE argument (Linux caps one at 128 KiB) — its second read's NIT
+    const parts = []; let cur = [], bytes = 0;
+    for (const p of list) { const q = shqp(p); if (cur.length && (cur.length >= 200 || bytes + q.length > 48 * 1024)) { parts.push(cur); cur = []; bytes = 0; } cur.push(q); bytes += q.length + 1; }
+    if (cur.length) parts.push(cur);
+    for (const part of parts) {
+      const lines = String(await this._run(id, `sh -c '${probe}' sh ${part.join(' ')}`)).split('\n').map((l) => l.trim());
+      const start = lines.lastIndexOf('stands-start'), end = lines.lastIndexOf('stands-end');
+      const ans = start < 0 || end < start ? [] : lines.slice(start + 1, end);
+      if (ans.length !== part.length || ans.some((x) => x !== '0' && x !== '1')) throw new Error(`that machine did not say whether ${part.length} names stand there`);
+      out.push(...ans.map((x) => x === '1'));
+    }
+    return out;
   }
 
   // Stream a remote file to an HTTP response (download / raw viewer). ALWAYS

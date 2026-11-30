@@ -1112,7 +1112,7 @@ export async function collectDroppedFiles(dt) {
   return out;
 }
 
-export async function uploadFilesBatched(files, { destDir, preservePaths, onProgress, host, sessionId = '' , uploadDirSet = false} = {}) {
+export async function uploadFilesBatched(files, { destDir, preservePaths, onProgress, host, sessionId = '' , uploadDirSet = false, overwrite = false, afterUnknown = false } = {}) {
   const list = (files || []).filter(Boolean);
   const CHUNK_FILES = 40, CHUNK_BYTES = 64 * 1024 * 1024;
   const chunks = [];
@@ -1131,6 +1131,7 @@ export async function uploadFilesBatched(files, { destDir, preservePaths, onProg
     fd.append('fileNames', JSON.stringify(names));
     if (sessionId) fd.append('sessionId', sessionId); // lane artifacts-registries: the composer's chat ⇒ the files are its `upload` rows
     if (uploadDirSet) fd.append('uploadDirSet', '1'); // lane chat-attachments-persist: chat.uploadDir is set ⇒ the server never moves the files
+    if (overwrite) fd.append('overwrite', '1'); // B-1db4: the person's word (src/lib/upload-ask.js asked) — else a name that stands is refused, never replaced
     if (preservePaths || names.some((n) => n.includes('/'))) fd.append('preservePaths', '1');
     // Remote sessions: route the upload to the host so destDir resolves on the
     // remote (and its ~ is the remote home) — without ?host= a remote-session
@@ -1140,12 +1141,16 @@ export async function uploadFilesBatched(files, { destDir, preservePaths, onProg
     const data = await res.json().catch(() => ({}));
     // row B-422c (r3507): a refusal at file k says what LANDED before it (the server's `landed`, files 1..k−1 in order) — kept as uploaded
     const landedOf = () => (Array.isArray(data.landed) ? data.landed.map((f) => (data.keptWithConversation ? { ...f, keptFrom: data.keptFrom || '', keptDir: data.dir || '' } : f)) : []);
-    if (!res.ok || data.success === false) throw Object.assign(new Error(data.error || `HTTP ${res.status}`), data.code ? { code: data.code, params: data.params } : {}, { landed: landedOf(), landedOf: typeof data.landedOf === 'number' ? data.landedOf : null });   // B-3b03 follow-up: a refusal by name keeps its code
+    if (!res.ok || data.success === false) throw Object.assign(new Error(data.error || `HTTP ${res.status}`), data.code ? { code: data.code, params: data.params } : {}, { answered: !!(data.code || data.error || Array.isArray(data.landed)) }, { landed: landedOf(), landedOf: typeof data.landedOf === 'number' ? data.landedOf : null });   // B-3b03 follow-up: a refusal by name keeps its code
     // lane chat-attachments-persist: the server kept them with the conversation (a temporary cwd) — each file says where from
     return (data.files || []).map((f) => (data.keptWithConversation ? { ...f, keptFrom: data.keptFrom || '', keptDir: data.dir || '' } : f));
   };
 
-  const uploaded = [], failed = [];
+  // B-1db4 (its second read's S): a name the hub refuses as STANDING after a send whose outcome is UNKNOWN (no answer of the hub's: a
+  // proxy's 504, a cut connection — `afterUnknown` from the caller, or this chunk's own) may be this upload's own earlier placing: it is
+  // `there`, never «not uploaded» (nothing was replaced either way — without the word the hub replaces nothing)
+  const uploaded = [], failed = [], there = [];
+  const refusedOf = (f, err, unknown) => { const row = { name: _uploadName(f), error: err.message, ...(err.code ? { code: err.code, params: err.params } : {}) }; (unknown && !overwrite && err.code === 'upload_target_stands' ? there : failed).push(row); };
   const _t0 = performance.now();
   const _totalBytes = list.reduce((s2, f) => s2 + (f.size || 0), 0);
   let done = 0;
@@ -1154,7 +1159,7 @@ export async function uploadFilesBatched(files, { destDir, preservePaths, onProg
       uploaded.push(...await postChunk(chunk));
     } catch (e) {
       if (chunk.length === 1) {
-        failed.push({ name: _uploadName(chunk[0]), error: e.message, ...(e.code ? { code: e.code, params: e.params } : {}) });
+        refusedOf(chunk[0], e, afterUnknown);
       } else {
         // Isolate the unreadable file(s): retry each on its own — but never a file that already LANDED before the refusal (B-422c: on
         // the kept road a second post would place it again as «name (1)»); a page loaded before the server said `landed` retries all.
@@ -1162,9 +1167,14 @@ export async function uploadFilesBatched(files, { destDir, preservePaths, onProg
         // (`landedOf`); any other answer retries the whole chunk, as before
         const landed = Array.isArray(e.landed) && e.landed.length < chunk.length && e.landedOf === chunk.length ? e.landed : [];
         uploaded.push(...landed);
-        for (const f of chunk.slice(landed.length)) {
+        // B-1db4: the file the hub refused BY NAME (file k, after the landed 1..k−1) is final — never sent again
+        // (its second read's NIT: only when the landed prefix was TAKEN, or the refusal came at file 1 — else its index is unknown)
+        const known = e.code === 'upload_target_stands' && landed.length < chunk.length && (landed.length || !(Array.isArray(e.landed) && e.landed.length)) ? 1 : 0;
+        if (known) refusedOf(chunk[landed.length], e, afterUnknown);
+        const unknown = afterUnknown || !e.answered;   // this chunk's own outcome unknown: its files may have landed
+        for (const f of chunk.slice(landed.length + known)) {
           try { uploaded.push(...await postChunk([f])); }
-          catch (e2) { failed.push({ name: _uploadName(f), error: e2.message, ...(e2.code ? { code: e2.code, params: e2.params } : {}) }); }
+          catch (e2) { refusedOf(f, e2, unknown); }
         }
       }
     }
@@ -1173,7 +1183,7 @@ export async function uploadFilesBatched(files, { destDir, preservePaths, onProg
   }
   const _dt = (performance.now() - _t0) / 1000;
   if (_dt > 0.5 && _totalBytes > 1048576) metric('upload-mbps', (_totalBytes / 1048576) / _dt);
-  return { uploaded, failed };
+  return { uploaded, failed, there };
 }
 // Front-truncate a path-like string: keep the END (the meaningful filename),
 // drop the front with a leading ellipsis. Used for window/taskbar titles so a

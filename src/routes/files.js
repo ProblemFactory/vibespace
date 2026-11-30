@@ -665,7 +665,12 @@ router.post('/api/rename', async (req, res) => {
       // r6556 (its fresh read's MUST): two names of ONE inode are two ENTRIES — the item itself is «not another» only for a change of
       // case in its own folder; a second hard link under another name stands (the probe's `-ef` alone said «same»)
       const caseOnly = path.posix.dirname(from) === path.posix.dirname(to) && path.posix.basename(from).toLowerCase() === name.toLowerCase();
-      if (await R.fs.standsAt(R.host, to, caseOnly ? { besides: from } : {})) return res.status(400).json({ error: `«${name}» already stands there: nothing was renamed — pick another name, or move or rename the one that stands there first`, code: 'rename_target_stands', params: { name } });
+      if (await R.fs.standsAt(R.host, to, caseOnly ? { besides: from } : {})) {
+        // 主开发 r6586 (1): a Windows agent reads no `besides` — a change of case ALONE finds the item itself there (NTFS is case-blind):
+        // its way through is said (the case-kept sentence: another name first, then the new one), never «stands» at the item itself
+        if (caseOnly && from !== to && (await R.fs.isWindowsAgent(R.host))) { const old = path.posix.basename(from); return res.status(400).json({ error: `«${old}» keeps its old case on this disk: nothing was renamed — rename it to another name first, then to the new one`, code: 'rename_case_kept', params: { name: old } }); }
+        return res.status(400).json({ error: `«${name}» already stands there: nothing was renamed — pick another name, or move or rename the one that stands there first`, code: 'rename_target_stands', params: { name } });
+      }
       return res.json(await R.fs.rename(R.host, from, to));
     } catch (e) { return res.status(400).json(fsErrorBody(e)); }
   }
@@ -733,12 +738,44 @@ function noteChatUploads(req, files) {
   if (!sessionId || !files.length) return;
   try { require('../server/artifact-registry.js').noteUploads({ sessionId, host: req.query.host ? String(req.query.host) : '', files }); } catch (e) { console.warn('[upload] artifacts rows not fed:', e.message); }
 }
+// B-1db4 (主开发 r6556, lane nl-mounts): AN UPLOAD NEVER REPLACES AN ENTRY THAT STANDS AT ITS NAME WITHOUT THE PERSON'S WORD. The page
+// asks the paste's own question («Overwrite?») once for a batch BEFORE it sends, from /api/upload/check (below: the upload's OWN road —
+// the kept-with-conversation road numbers a same name and is never asked); the word rides the upload as `overwrite=1`. Without it the
+// hub refuses a name that stands (an old tab, the retry road, a direct call) at the first such file — `upload_target_stands`, its
+// name; the files before it LANDED and say so (`landed`, B-422c) — never replaced. A test, then the write on another machine (its
+// window); on this machine the worker's copy takes a FILE's name by link(2) (no window)
+const UPLOAD_STANDS = 'upload_target_stands';
+const uploadStands = (name) => Object.assign(new Error(`«${name}» already stands there: not uploaded — upload it again to be asked whether to replace it`), { status: 409, pullBody: { error: `«${name}» already stands there: not uploaded — upload it again to be asked whether to replace it`, code: UPLOAD_STANDS, params: { name } } });
+// every top the upload would place is asked about (its read: a name the check skipped is refused by the guard, and «upload it again» loops)
+const uploadTops = (names) => [...new Set((Array.isArray(names) ? names : []).map((n) => String(n).split('/')[0]).filter((n) => n && n !== '.' && n !== '..'))];
+router.post('/api/upload/check', async (req, res) => {
+  const b = req.body || {};
+  const tops = uploadTops(b.names);
+  const conv = b.sessionId ? String(b.sessionId) : '';
+  const keepWithConv = String(b.uploadDirSet || '') !== '1' && CA.convOk(conv);   // the upload route's own rule
+  const destDir = b.destDir || os.homedir();
+  const R = rfs(req);
+  try {
+    if (R) {
+      if (keepWithConv && REMOTE_TEMP_RE.test(String(destDir)) && String(await R.fs.home(R.host) || '').replace(/\/+$/, '')) return res.json({ kept: true, stand: [] });   // road a: numbered there (its home known, as the route's own rule)
+      const dir = String(destDir).endsWith('/') ? String(destDir) : String(destDir) + '/';
+      const flags = await R.fs.standsMany(R.host, tops.map((top) => dir + top));   // ONE probe for the batch
+      return res.json({ kept: false, stand: tops.filter((_, i) => flags[i]) });
+    }
+    const destRoot = path.resolve(expandTilde(destDir));
+    if (keepWithConv && underTempRoot(destRoot, req.app.locals.chatTempRoots || TEMP_ROOTS())) return res.json({ kept: true, stand: [] });
+    const inside = tops.filter((top) => { const p = path.resolve(destRoot, top); return p !== destRoot && p.startsWith(destRoot + path.sep); });
+    const { stands } = await sfs(req).call('standing', { paths: inside.map((top) => path.resolve(destRoot, top)) });
+    return res.json({ kept: false, stand: inside.filter((_, i) => stands[i]) });
+  } catch (e) { return res.status(400).json(fsErrorBody(e)); }   // never «nothing stands»: the page says it could not ask, and sends nothing
+});
 router.post('/api/upload', uploadFiles, async (req, res) => {
   let destDir = req.body.destDir || os.homedir();
   const conv = req.body && req.body.sessionId ? String(req.body.sessionId) : '';
   const keepWithConv = req.body.uploadDirSet !== '1' && CA.convOk(conv);   // chat.uploadDir unset (today's default = the cwd) and a conversation named
   let keptFrom = null;   // the temporary folder the files were kept away from (said in the answer)
   const preservePaths = req.body.preservePaths === '1'; // folder upload: keep relative paths
+  const overwrite = String(req.body.overwrite || '') === '1';   // B-1db4: the person's word (the page asked); else a standing name is refused
   // Client sends correct UTF-8 filenames as JSON to avoid multer encoding issues
   let clientNames = [];
   try { clientNames = JSON.parse(req.body.fileNames || '[]'); } catch {}
@@ -762,13 +799,18 @@ router.post('/api/upload', uploadFiles, async (req, res) => {
       const dir = destDir.endsWith('/') ? destDir : destDir + '/';
       const names = req.files.map((f, i) => clientNames[i] || f.originalname);
       for (const n of names) if (n.includes('..')) throw new Error('Invalid file name: ' + n);
-      // a same-named file is numbered ONLY on the kept-with-conversation road (the hub's own folder); elsewhere an upload
-      // replaces it, as it always did (the explorer, a chat in an ordinary folder)
+      // B-1db4: without the word, which names stand there — ONE probe for the batch (its read: a probe a file was a round trip a file)
+      const standing = !keptFrom && !overwrite ? await R.fs.standsMany(R.host, names.map((n) => dir + n)) : [];
+      const placedHere = new Set();
+      // a same-named file is numbered ONLY on the kept-with-conversation road (the hub's own folder); elsewhere it is replaced only
+      // with the person's word (B-1db4: the explorer, a chat in an ordinary folder — the page asked)
       const rename = keptFrom ? await freeTops(names, async (top) => { try { return !!(await R.fs.stat(R.host, dir + top)); } catch { return false; } }) : (n) => n;
       for (let i = 0; i < req.files.length; i++) {
         const file = req.files[i];
         const name = rename(names[i]);
         const dest = dir + name;
+        if (standing[i] || (!keptFrom && !overwrite && placedHere.has(dest))) throw uploadStands(name);   // B-1db4: never replaced without the word (a test, then the writes: that machine's window; one name twice in a batch: the second refused, as this machine's copy refuses it)
+        placedHere.add(dest);
         await R.fs.write(R.host, dest, await fs.promises.readFile(file.path));
         await fs.promises.unlink(file.path).catch(() => {});
         results.push({ name, path: dest, size: file.size });
@@ -778,6 +820,7 @@ router.post('/api/upload', uploadFiles, async (req, res) => {
     } catch (e) {
       for (const f of req.files || []) { try { fs.unlinkSync(f.path); } catch {} }
       note(landedL);
+      if (e && e.pullBody && e.pullBody.code === UPLOAD_STANDS) return res.status(409).json({ ...e.pullBody, ...landedBody(landedL, destDir) });   // B-1db4
       return res.status(400).json({ ...fsErrorBody(e), ...landedBody(landedL, destDir) });   // B-7f0b D8: a refusal by code (a file over the device link's line) is worded on the page
     }
   }
@@ -794,7 +837,7 @@ router.post('/api/upload', uploadFiles, async (req, res) => {
     landedDir = destRoot;
     await sfs(req).call('mkdir', { path: destRoot }); // ensure target exists (plain-file uploads to a fresh dir)
     // lane chat-attachments-persist: on the KEPT road a same-named file (or folder) is never overwritten — «name (1).ext»;
-    // anywhere else an upload replaces a same-named file, as it always did
+    // anywhere else a same-named file is replaced only with the person's word (B-1db4: the page asked «Overwrite?»)
     const names = req.files.map((f, i) => clientNames[i] || f.originalname);
     const rename = !keptFrom ? (n) => n : await freeTops(names, async (top) => { const p = path.resolve(destRoot, top); if (p !== destRoot && !p.startsWith(destRoot + path.sep)) return false; try { return !!(await sfs(req).call('exists', { path: p })).exists; } catch { return false; } });
     if (keptFrom) {   // THE LINK beside the files: which conversation they belong to — it outlives the hub's session record
@@ -825,7 +868,8 @@ router.post('/api/upload', uploadFiles, async (req, res) => {
         results.push({ name: got, path: path.join(destRoot, got), size: file.size });
         continue;
       }
-      await sfs(req).call('copy', { src: file.path, dest, overwrite: true });
+      try { await sfs(req).call('copy', { src: file.path, dest, overwrite }); }   // B-1db4: replaced only with the person's word
+      catch (e) { if (!overwrite && e && e.code === 'EEXIST') throw uploadStands(name); throw e; }
       fs.unlinkSync(file.path);
       results.push({ name, path: dest, size: file.size });
     }
