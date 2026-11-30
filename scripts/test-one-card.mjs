@@ -229,8 +229,8 @@ console.log('③ the page in a stand-in browser (items 1, 4, 5, 9, 10, 11)');
   // (4) the hold: the sentence first, the button under it
   const H = await page({ answers: (pth, o) => (o.method === 'POST' ? { status: 409, body: { code: 'reply_in_flight' } } : readOf(ITEM())) });
   await H.wait(); await H.type('x'); await H.click(H.button('Send'));
-  const order = H.root.children.map((n) => (n.tagName === 'DIV' ? 'row' : n.className));
-  ok(order.indexOf('note') >= 0 && order.lastIndexOf('note') < order.lastIndexOf('row') && H.button('Read it again').className === 'main', 'r6453 (4): the hold says its sentence FIRST, «Read it again» under it — the main action', order);
+  const holdRow = H.root.children.filter((n) => n.tagName === 'DIV').pop(), order = holdRow ? holdRow.children.map((n) => (n.tagName === 'BUTTON' ? 'button' : n.className)) : [];   // B-3dc8 U3 (r6634 3, law 9): the hold's sentence stands IN the sticky row now
+  ok(order[0] === 'note' && order.indexOf('button') > 0 && H.button('Read it again').className === 'main', 'r6453 (4) / r6634 (3): the hold says its sentence FIRST, «Read it again» under it — the main action — both in the sticky action row, in view', order);
   // (5) a notice is headed as a notice and simply shown with the door
   const N = await page({ answers: () => readOf(ITEM({ kind: 'notice', by: 'agent', text: 'The nightly run finished.' }), { page: 'door', chips: [] }) });
   ok(/A notice from Builder/.test(N.text()) && !/Builder asks/.test(N.text()) && !/This kind of item is answered in VibeSpace/.test(N.text()) && N.links().some((l) => l.href === '/'), 'r6453 (5): a notice is headed «A notice from NAME» and shown with the door — not «asks», not «this kind is handled in VibeSpace»');

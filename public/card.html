@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-H8dqzQKf4z8jymR3ym/xaQzEdyDmffaHVD84IOBb1zA='; style-src 'sha256-ZGpybx0asiJx/t8Mk/P5JORky+3jp1SkPHmHdoJflu4='; connect-src 'self'; img-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-UNpNMrK5hGimBsiQh6RV5319IlnzfgYj581A0TCd6FE='; style-src 'sha256-pKK+5KLFSV4Kylj5q0JNmP5SPBcDOcZXOjf5G9L//J8='; connect-src 'self'; img-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer">
 <link rel="icon" href="data:,"><title>VibeSpace</title>
 <style>:root{--err:#f87171;color-scheme:dark;--bg:#0f1115;--card:#161a21;--ink:#e2e5ea;--muted:#8a93a3;--line:#262c37;--plain:#3b4252;--accent:#2dd4bf;--on-accent:#042f2a;font:16px/1.45 -apple-system,'Segoe UI',Roboto,system-ui,sans-serif}
@@ -21,7 +21,7 @@ textarea{box-sizing:border-box;width:100%;min-height:5.5em;font:inherit;padding:
 .note.end{font-size:1.05rem;font-weight:600;color:var(--ink)}
 .vault-secret-form{display:contents}
 input.secret{box-sizing:border-box;width:100%;font:inherit;padding:8px;border-radius:8px;margin:6px 0}
-.end{font-size:1.05rem;font-weight:600;color:var(--ink);margin:.2em 0 .7em}.answer{margin:12px 0 8px}.answer:empty{display:none}.answer.err{color:var(--err)}.act{position:sticky;bottom:0;z-index:1;background:var(--card);padding:8px 0;margin-bottom:0}.act .answer,.act .note{flex-basis:100%;margin:0}main>.door{position:sticky;bottom:10px;z-index:1;box-shadow:0 0 0 10px var(--card)}</style>
+.answer{margin:12px 0 8px}.answer:empty{display:none}.answer.err{color:var(--err)}.act{position:sticky;bottom:0;z-index:1;background:var(--card);padding:8px 0;margin-bottom:0}.act .answer,.act .note{flex-basis:100%;margin:0}main>.door{position:sticky;bottom:10px;z-index:1;box-shadow:0 0 0 10px var(--card)}.act~.door{position:static;box-shadow:none}html{scroll-padding-bottom:7rem}</style>
 </head><body><main id="c"></main>
 <script>(() => {
   'use strict';
@@ -197,7 +197,6 @@ input.secret{box-sizing:border-box;width:100%;font:inherit;padding:8px;border-ra
     va_refused: { en: 'Refused — the agent is told on its next turn', zh: '已拒绝——agent 会在下一轮得知', ja: '拒否しました — エージェントには次のターンで伝わります' },
     va_empty: { en: 'Paste the value first.', zh: '请先粘贴值。', ja: '先に値を貼り付けてください。' },
     va_pw: { en: 'Second password', zh: '第二密码', ja: '第二パスワード' },
-    va_lockedNote: { en: 'The vault is locked — type its second password: Unlock and save to vault unlocks it and saves the value in one press.', zh: '保险库已锁定 — 输入第二密码：「解锁并存入保险库」一次点按就会解锁并存入这个值。', ja: '保管庫はロックされています — 第二パスワードを入力してください。「ロックを解除して保管庫に保存」を一度押すと、ロックを解除して値を保存します。' },
     va_pasteLocked: { en: 'Paste it below, type the second password and press Unlock and save to vault — it goes straight into the vault. The agent is told only that it is stored and where, never the value.', zh: '在下面粘贴，输入第二密码，然后点「解锁并存入保险库」——它直接进保险库。agent 只会被告知已存好、存在哪里，永远看不到值本身。', ja: '下に貼り付け、第二パスワードを入力して「ロックを解除して保管庫に保存」を押してください — そのまま保管庫に入ります。エージェントには保存されたことと保存先だけが伝わり、値そのものは伝わりません。' },
     endAgent: { en: 'The agent withdrew it.', zh: 'agent 撤回了它。', ja: 'エージェントが取り下げました。' },
     va_unlockSave: { en: 'Unlock and save to vault', zh: '解锁并存入保险库', ja: 'ロックを解除して保管庫に保存' },
@@ -206,17 +205,16 @@ input.secret{box-sizing:border-box;width:100%;font:inherit;padding:8px;border-ra
     refusedEnd: { en: 'Refused.', zh: '已拒绝。', ja: '拒否しました。' },
     allowedEnd: { en: 'Allowed.', zh: '已允许。', ja: '許可しました。' },
     va_notSaved: { en: 'Not saved:', zh: '未存入：', ja: '保存されていません：' },
-    va_holdNet: { en: 'No connection — it may or may not have been saved. Read it again before anything else.', zh: '没有连接 — 可能已经存入，也可能没有。请先再读一遍，再做别的。', ja: '接続がありません — 保存されたかどうかわかりません。ほかのことをする前に、もう一度読んでください。' },
-    va_holdServer: { en: 'The server answered with an error ({why}) — it may or may not have been saved. Read it again before anything else.', zh: '服务器返回了错误（{why}）— 可能已经存入，也可能没有。请先再读一遍，再做别的。', ja: 'サーバーがエラーを返しました（{why}）— 保存されたかどうかわかりません。ほかのことをする前に、もう一度読んでください。' },
-    va_unlockHoldNet: { en: 'No connection — the vault may or may not have been unlocked. Read it again before anything else.', zh: '没有连接 — 保险库可能已经解锁，也可能没有。请先再读一遍，再做别的。', ja: '接続がありません — 保管庫のロックが解除されたかどうかわかりません。ほかのことをする前に、もう一度読んでください。' },
-    va_unlockHoldServer: { en: 'The server answered with an error ({why}) — the vault may or may not have been unlocked. Read it again before anything else.', zh: '服务器返回了错误（{why}）— 保险库可能已经解锁，也可能没有。请先再读一遍，再做别的。', ja: 'サーバーがエラーを返しました（{why}）— 保管庫のロックが解除されたかどうかわかりません。ほかのことをする前に、もう一度読んでください。' },
+    va_holdNet: { en: 'No connection — {what}. Read it again before anything else.', zh: '没有连接 — {what}。请先再读一遍，再做别的。', ja: '接続がありません — {what}。ほかのことをする前に、もう一度読んでください。' },
+    va_holdServer: { en: 'The server answered with an error ({why}) — {what}. Read it again before anything else.', zh: '服务器返回了错误（{why}）— {what}。请先再读一遍，再做别的。', ja: 'サーバーがエラーを返しました（{why}）— {what}。ほかのことをする前に、もう一度読んでください。' },
+    va_maySaved: { en: 'it may or may not have been saved', zh: '可能已经存入，也可能没有', ja: '保存されたかどうかわかりません' },
+    va_mayUnlocked: { en: 'the vault may or may not have been unlocked', zh: '保险库可能已经解锁，也可能没有', ja: '保管庫のロックが解除されたかどうかわかりません' },
     ask_settled: { en: 'Already answered', zh: '已经回答过了', ja: '回答済みです' },
     ask_unknown: { en: 'That request is gone', zh: '这个请求已不存在', ja: 'そのリクエストはもうありません' },
     vault_locked: { en: 'The vault is locked.', zh: '保险库已锁定。', ja: '保管庫はロックされています。' },
     vault_not_set_up: { en: 'The vault is not set up — set it up in VibeSpace.', zh: '保险库还没有设置 — 请在 VibeSpace 里设置。', ja: '保管庫はまだ設定されていません — VibeSpace で設定してください。' },
     bad_answer: { en: 'This card does not take that answer.', zh: '这张卡片不接受这个回答。', ja: 'このカードはその回答を受け付けません。' },
     human_only: { en: 'Only a person on this page may answer.', zh: '只有在这个页面上的人才能回答。', ja: 'このページにいる本人だけが回答できます。' },
-    cross_site: { en: 'Only a person on this page may answer.', zh: '只有在这个页面上的人才能回答。', ja: 'このページにいる本人だけが回答できます。' },
   };
   // B-3dc8 U3: the vault cards' word keys — the app's OWN zh / ja (src/lib/i18n-zh.js, -ja.js; test-one-card-vault holds them equal): EVERY key a
   // value paste's card can be sent (r6520 1 — test-one-card-vault ③ builds every such card), the unlock's and the validator's words, the ends
@@ -398,7 +396,7 @@ input.secret{box-sizing:border-box;width:100%;font:inherit;padding:8px;border-ra
     const box = el('textarea'); box.placeholder = w('reply'); box.value = typed; box.addEventListener('input', () => { typed = box.value; mirror(); });
     parts.push(box);
     const row = el('div', 'row act');
-    if (hold) { if (note) parts.push(el('p', 'note', note)); row.append(btn(w('readAgain'), () => load(), 'main')); }   // r6423 MUST 2 / r6453 (4): the sentence first, then «Read it again»
+    if (hold) { if (note) row.append(el('p', 'note', note)); row.append(btn(w('readAgain'), () => load(), 'main')); }   // r6423 MUST 2 / r6453 (4): the sentence first, then «Read it again» — r6634 (3): both in the sticky row, in view
     else row.append(btn(w('send'), (ev) => press('reply', typed, ev), out ? null : 'main'),   // r6458 (c): signed out, the sign-in link is the one accent
       btn(w('done'), (ev) => press('status', 'done', ev)), btn(w('dismiss'), (ev) => press('status', 'dismissed', ev)));
     parts.push(row);
@@ -452,7 +450,7 @@ input.secret{box-sizing:border-box;width:100%;font:inherit;padding:8px;border-ra
   const VAULT_NOTHING_MOVED = ['vault_locked', 'vault_not_set_up', 'invalid_value', 'bad_answer', 'ask_settled', 'ask_unknown', 'todos-unread', 'wrong_password', 'paced', 'human_only', 'cross_site', 'value_required', 'value_too_long'];
   const VAULT_ACCOUNT = 'VibeSpace vault';
   const V = '/api/vault/';
-  const VPASTE = 'Paste it below and press Save to vault — it goes straight into the vault. The agent is told only that it is stored and where, never the value.';   // src/vault-paste.js PASTE_SAID (test-one-card-vault ③ holds it equal)
+  const VPASTE = Object.keys(VK).find((k) => k.startsWith('Paste it below and press'));   // src/vault-paste.js PASTE_SAID, read from the table (test-one-card-vault ③ holds it equal)
   let vbox = null, vboxKey = '', vpw = null, vask = null, vlast = null, vseen = null, vpaceAt = 0, vpaceLead = '', vtok = 0;   // vlast: the press's own outcome (r6489 1); vseen: the read whose lock state was taken (r6531 D)
   const vforget = () => { if (vbox) vbox.value = ''; if (vpw) vpw.value = ''; vbox = null; vboxKey = ''; vpw = null; vask = null; };
   try { window.addEventListener('pagehide', vforget); } catch { }
@@ -470,7 +468,7 @@ input.secret{box-sizing:border-box;width:100%;font:inherit;padding:8px;border-ra
   const vroute = (type, rid) => (type === 'secret-request' ? V + 'secret-requests/' + encodeURIComponent(rid) + '/answer' : null);
   const vlook = () => { const a = root.querySelector('.answer'); if (a && a.textContent && a.scrollIntoView) try { a.scrollIntoView({ block: 'nearest' }); } catch { } };   // r6531 E: in view after the press
   const vsay = (text, err = true) => { vtok++; const a = root.querySelector('.answer'); if (!a) return say(text); a.textContent = text; a.className = err ? 'answer err' : 'answer'; vlook(); };
-  const vout = () => { vforget(); return draw(...headOf(cur.item || {}), el('p', 'answer err', w('va_signedOut')), signInLink()); };   // r6531 C / r6578 (4): signed out at ANY press — the true sentence, ONE action
+  const vout = () => { vforget(); return draw(...headOf(cur.item || {}, null, [VPASTE, '']), el('p', 'answer err', w('va_signedOut')), signInLink()); };   // r6531 C / r6578 (4): signed out at ANY press — the true sentence, ONE action
   function renderVault(note, extra, hold = false, err = false) {
     vtok++;
     const it = cur.item || {}, vc = cur.vault || {};
@@ -480,7 +478,7 @@ input.secret{box-sizing:border-box;width:100%;font:inherit;padding:8px;border-ra
     if (vseen !== cur) { vseen = cur; if (typeof vc.locked === 'boolean') vask = vc.locked ? 'unlock' : null; }   // r6531 D: a locked vault is known when the card opens
     const parts = headOf(it, null, vask ? [VPASTE, w('va_pasteLocked')] : null);   // r6531 G: the head of every draw; EVERY line (item 20), translated — locked: the instruction names the card's one button (r6578 (1))
     parts.push(el('p', 'who', w('va_storeLabel')), secretBox());
-    if (vask && !hold) parts.push(el('p', 'note', w('va_lockedNote')), pwForm()); else vpw = null;   // r6578 (5): a hold offers «Read it again» and nothing else
+    if (vask && !hold) parts.push(el('p', 'note', w('vault_locked')), pwForm()); else { if (vpw) vpw.value = ''; vpw = null; }   // r6578 (5): a hold offers «Read it again» and nothing else — r6634 (5) the state only, (6) a dropped second word emptied first
     const row = el('div', 'row act');   // r6578 (2): the answer line and the action row, in view (sticky at the screen's lower edge)
     row.append(el('p', err ? 'answer err' : 'answer', note || ''));   // r6531 E: the answer to a press stands directly above the buttons, in the card's type
     if (hold) row.append(btn(w('readAgain'), () => load(), 'main'));   // THE HOLD: no live answer
@@ -491,9 +489,9 @@ input.secret{box-sizing:border-box;width:100%;font:inherit;padding:8px;border-ra
   }
   const vpaceWords = () => vw({ key: 'Too many wrong passwords — try again in {n} s', params: { n: Math.max(1, Math.ceil((vpaceAt - Date.now()) / 1000)) } });
   const vpace = (r, lead = '') => { vpaceAt = Date.now() + Math.max(1000, Number(r.d.retryInMs) || 60e3); vpaceLead = lead; return lead + vpaceWords(); };
-  const vcount = () => { const a = root.querySelector('.answer'), t = ++vtok; const step = () => { if (t !== vtok || !a) return; const left = vpaceAt - Date.now();   // r6578 (6): the seconds count down; at the end the line clears itself
+  const vcount = () => { const a = root.querySelector('.answer'), t = ++vtok; const step = () => { if (t !== vtok || !a || a.isConnected === false) return; const left = vpaceAt - Date.now();   // r6578 (6): the seconds count down; at the end the line clears itself
     if (left <= 0) { vpaceAt = 0; a.textContent = ''; a.className = 'answer'; return; } a.textContent = vpaceLead + vpaceWords(); setTimeout(step, Math.min(1000, left)); }; setTimeout(step, Math.min(1000, Math.max(0, vpaceAt - Date.now()))); };
-  const vsaid = (r) => (W[r.d.code] ? w(r.d.code) : r.d.code === 'paced' ? vpace(r)   // r6520 (2) / r6531 F: the app's dialog's own words (vault-unlock.js vaultWords), the seconds the hub gives
+  const vsaid = (r) => (W[r.d.code] ? w(r.d.code) : r.d.code === 'cross_site' ? w('human_only') : r.d.code === 'paced' ? vpace(r)   // r6520 (2) / r6531 F: the app's dialog's own words (vault-unlock.js vaultWords), the seconds the hub gives
     : r.d.code === 'wrong_password' ? (r.d.retryInMs ? vpace(r, vw({ key: 'That is not the second password' }) + ' · ') : vw({ key: 'That is not the second password' }))   // r6531 F: the wrong word that BEGINS the pace says so, with its time
     : r.d.code === 'invalid_value' ? vw({ key: 'Not saved — {why}', params: { why: { key: r.d.why ? String(r.d.why) : 'the field does not accept that value' } } })   // the validator's own reason (vault-paste-box.js)
     : r.d.code === 'value_required' ? w('va_empty') : r.d.code === 'value_too_long' ? vw({ key: 'That is too long to be a secret (at most 8192 characters)' })   // r6578 (7): refused before any write (src/vault-paste.js valueOf)
@@ -504,9 +502,9 @@ input.secret{box-sizing:border-box;width:100%;font:inherit;padding:8px;border-ra
     if (!r.net && VAULT_NOTHING_MOVED.includes(code)) {
       if (code === 'ask_settled' || code === 'ask_unknown') { vforget(); vlast = code === 'ask_settled' ? w('ask_settled') : w('ask_unknown'); return load(vlast); }
       if (code === 'vault_locked') vask = 'unlock';
-      return renderVault(code === 'invalid_value' ? vsaid(r) : w('va_notSaved') + ' ' + vsaid(r), null, false, true);   // invalid_value: the app's «Not saved — <its reason>»
+      vpaceAt = 0; renderVault(code === 'invalid_value' ? vsaid(r) : w('va_notSaved') + ' ' + vsaid(r), null, false, true); if (vpaceAt) { vpaceLead = w('va_notSaved') + ' '; vcount(); } return;   // invalid_value: the app's «Not saved — <its reason>» — r6634 (7): a pace counts down here too
     }
-    return renderVault(r.net ? w('va_holdNet') : w('va_holdServer', { why: r.d.words || r.d.error || r.d.code || r.status }), null, true);
+    return renderVault(r.net ? w('va_holdNet', { what: w('va_maySaved') }) : w('va_holdServer', { why: r.d.words || r.d.error || r.d.code || r.status, what: w('va_maySaved') }), null, true);
   }
   async function vpress(ans, ev) {
     if (busy || !cur) return;
@@ -533,7 +531,7 @@ input.secret{box-sizing:border-box;width:100%;font:inherit;padding:8px;border-ra
     if (r.ok) { vask = null; return vpress('store', ev); }   // then the save: a fate unknown there is the paste's own hold
     if (r.status === 401) return vout();   // r6578 (4): signed out at the one press — never the unlock's hold
     if (!r.net && VAULT_NOTHING_MOVED.includes(r.d.code)) { vpaceAt = 0; renderVault(vsaid(r), null, false, true); if (vpaceAt) vcount(); return; }   // r6578 (6): a pace's line counts down
-    return renderVault(r.net ? w('va_unlockHoldNet') : w('va_unlockHoldServer', { why: r.d.words || r.d.error || r.d.code || r.status }), null, true);   // r6520 (3): the UNLOCK's fate unknown — its own words
+    return renderVault(r.net ? w('va_holdNet', { what: w('va_mayUnlocked') }) : w('va_holdServer', { why: r.d.words || r.d.error || r.d.code || r.status, what: w('va_mayUnlocked') }), null, true);   // r6520 (3): the UNLOCK's fate unknown — its own words
   }
   function say(text, cls = 'note say') { const k = '.' + cls.split(' ').pop(); let n = root.querySelector(k); if (!n) { n = el('p', cls); root.append(n); } n.textContent = text; }
   // ── U1b: THE OUTBOX DRAFT (r6400 items 13 to 17): every field the shown digest covers is drawn, or no Approve (DOORS) ──

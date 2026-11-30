@@ -109,7 +109,7 @@ const W = new Function(`return ${(SCRIPT.match(/const W = (\{[\s\S]*?\n {2}\});/
   for (const target of targets) for (const replaces of [false, true]) for (const grant of [null, { hosts: [] }]) { const c = VP.cardOf({ who: 'B', words: 'w', purpose: 'p', target, replaces, grant }); keysOf(c.i18n.text, sent); for (const l of c.i18n.detail) keysOf(l, sent); }
   const drawn = [...[...sent].filter((k) => !VP.SAID_KEYS.includes(k) || k === VP.SAID_KEYS[0]), ...new Set(Object.values(VP.SAVED_OF)),   // r6578 (3): a saved card's grant, as it stands
     '{who} wants to run a command with a stored secret', '{who} asks to use a stored secret', 'Background job «{name}» asks to use {secrets} — set up by {who}'];   // r6578 (9): the use approvals' heads
-  ok((SCRIPT.match(/const VPASTE = '([^']*)';/) || [])[1] === VP.SAID_KEYS[0], 'the page\'s paste line (the one the locked card swaps for its own) is src/vault-paste.js PASTE_SAID');
+  ok(/const VPASTE = Object\.keys\(VK\)\.find\(\(k\) => k\.startsWith\('Paste it below and press'\)\);/.test(SCRIPT) && Object.keys(VK || {}).filter((k) => k.startsWith('Paste it below and press')).join() === VP.SAID_KEYS[0], 'the page\'s paste line (the one the locked card swaps for its own) is read from its table — ONE row, src/vault-paste.js PASTE_SAID (r6634 9: not typed twice)');
   const lacks = (table) => drawn.filter((k) => !(table || {})[k]);
   ok(fields >= 5 && drawn.length >= 30 && !lacks(VK).length, `EVERY word key a paste card can be sent and the page draws (${drawn.length}: ${fields} Integrations fields, every entry kind, the file, the login, the two-step, each grant sentence) is a row of the page's table — the app's own zh and ja`, lacks(VK));
   ok(lacks({ ...VK, 'What for, in the agent\'s words: {purpose}': undefined }).join() === 'What for, in the agent\'s words: {purpose}', 'RED: the table less the purpose line is named — the pin reads what a card is SENT, not what the page holds (r6520 1)');
@@ -191,7 +191,8 @@ class N {
   set textContent(v) { this._t = String(v); this.children = []; }
   get textContent() { return this._t + this.children.map((c) => c.textContent).join(''); }
   append(...n) { for (const c of n) c.parent = this; this.children.push(...n); }
-  replaceChildren(...n) { for (const c of n) c.parent = this; this.children = [...n]; this._t = ''; }
+  replaceChildren(...n) { for (const c of this.children) c.parent = null; for (const c of n) c.parent = this; this.children = [...n]; this._t = ''; }
+  get isConnected() { let n = this; while (n.parent) n = n.parent; return n.tagName === 'MAIN'; }
   addEventListener(t, f) { (this.on[t] = this.on[t] || []).push(f); }
   get classList() { const me = this; const set = () => new Set(me.className.split(/\s+/).filter(Boolean)); return { add(c) { const s = set(); s.add(c); me.className = [...s].join(' '); }, remove(c) { const s = set(); s.delete(c); me.className = [...s].join(' '); }, contains(c) { return set().has(c); } }; }
   all() { return [this, ...this.children.flatMap((c) => c.all())]; }
@@ -363,8 +364,8 @@ console.log('⑧ 主开发 r6520 / r6531: a closed card says its end first; a lo
     if (p === '/api/vault/unlock') { const pw = JSON.parse(o.body).password; if (pw !== PW) { wrong++; return { status: 403, body: wrong === 1 ? { ok: false, code: 'wrong_password', failedTries: 4 } : wrong === 2 ? { ok: false, code: 'wrong_password', failedTries: 5, retryInMs: 59000 } : { ok: false, code: 'paced', failedTries: 5, retryInMs: 41200 } }; } unlocked = true; return { status: 200, body: { ok: true } }; }
     item = { ...item, status: 'done', resolvedBy: 'stored' }; return { status: 200, body: { ok: true, outcome: 'stored' } };
   } });
-  ok(!!P.pw() && JSON.stringify(P.buttons()) === JSON.stringify([W_('va_unlockSave'), W_('va_refuse')]) && JSON.stringify(P.mains()) === JSON.stringify([W_('va_unlockSave')]) && P.text().includes(W_('va_lockedNote')) && !/again/i.test(W_('va_lockedNote')),
-    'r6531 D: the vault LOCKED when the card opens (its read says so) — the second word\'s field from the start; ONE accent action «Unlock and save to vault», Refuse beside it', P.buttons());
+  ok(!!P.pw() && JSON.stringify(P.buttons()) === JSON.stringify([W_('va_unlockSave'), W_('va_refuse')]) && JSON.stringify(P.mains()) === JSON.stringify([W_('va_unlockSave')]) && P.text().includes(W_('vault_locked')) && P.text().split(W_('va_unlockSave')).length - 1 === 2 && !/press Save to vault again/.test(P.text()),
+    'r6531 D: the vault LOCKED when the card opens (its read says so) — the second word\'s field from the start; ONE accent action «Unlock and save to vault», Refuse beside it; how to use it said ONCE (the instruction; the note under the box says the state — r6634 5)', P.buttons());
   await P.wait(); P.pw().value = PW; await P.click(P.button(W_('va_unlockSave')));
   ok(!P.posts().length && P.answer() === W_('va_empty'), 'an empty box: «Paste the value first.» — nothing sent, the second word neither', P.answer());
   P.secret().value = SECRET; P.pw().value = 'nope-' + PW; await P.click(P.button(W_('va_unlockSave')));
@@ -380,7 +381,7 @@ console.log('⑧ 主开发 r6520 / r6531: a closed card says its end first; a lo
   ok(JSON.stringify(P.posts().slice(3).map((c) => c.path)) === JSON.stringify(['/api/vault/unlock', ANSWER]) && P.posts()[4].body.value === SECRET && JSON.stringify(P.first()) === JSON.stringify(['note end', W_('va_saved')]),
     'r6520 (4) / r6531 G: Enter in the second word\'s field does the card\'s one action — unlocked, then saved, in one press', P.posts().map((c) => c.path));
 }
-for (const [what, ans, word] of [['a cut unlock', 'reject', 'va_unlockHoldNet'], ['a server error at the unlock (a damaged record)', { status: 500, body: { ok: false, code: 'corrupt' } }, 'va_unlockHoldServer']]) {
+for (const [what, ans] of [['a cut unlock', 'reject'], ['a server error at the unlock (a damaged record)', { status: 500, body: { ok: false, code: 'corrupt' } }]]) {
   const P = await page({ answers: (p, o) => (o.method !== 'POST' ? lockedRead(pasteItem()) : p === '/api/vault/unlock' ? ans : { status: 200, body: { ok: true } }) });
   await P.wait(); P.secret().value = SECRET; P.pw().value = PW; await P.click(P.button(W_('va_unlockSave')));
   ok(/may or may not have been unlocked/.test(P.answer() || '') && !/saved/.test(P.answer() || '') && JSON.stringify(P.buttons()) === JSON.stringify([W.readAgain.en]) && JSON.stringify(P.posts().map((c) => c.path)) === '["/api/vault/unlock"]' && !P.pw() && !P.form(),
@@ -456,6 +457,58 @@ console.log('⑨ 主开发 r6578: the locked card\'s own words, the action row i
   // (9) a use approval's head in the page's language (the app's own zh / ja)
   const P = await page({ lang: 'zh-CN', answers: () => readOf(pasteItem({ i18n: { text: { key: '{who} asks to use a stored secret', params: { who: 'Builder' } } }, detail: 'deploy token', action: { type: 'vault-grant-ask', askId: 'vq-1' } })) });
   ok(P.text().includes(ZH['{who} asks to use a stored secret'].replace('{who}', 'Builder')) && !/asks to use a stored secret/.test(P.text()), 'r6578 (9): a use approval\'s head in the page\'s language (the app\'s own zh)', P.text().slice(0, 120));
+}
+
+console.log('⑩ 主开发 r6634: one sticky element, the hold in view, a field never under the row, the second word emptied, the countdown that ends, the reds owed');
+const CSS = (HTML.match(/<style>([\s\S]*?)<\/style>/) || [])[1] || '';
+// THE STICKY MODEL of the page's own rules: an `act` row, and a lone door at the card's top level — not one after a sticky row (`.act~.door`)
+const stickies = (P, css = CSS) => { const kids = P.root.children, reset = /\.act~\.door\{position:static/.test(css);
+  return kids.filter((n, i) => n.classList.contains('act') || (n.tagName === 'A' && n.classList.contains('door') && !(reset && kids.slice(0, i).some((x) => x.classList.contains('act'))))).map((n) => n.className); };
+{
+  // (1) NEVER TWO THINGS STUCK TO THE LOWER EDGE: a plain ask signed out at Send — its action row sticks, the sign-in link after it does not
+  const ask = { id: 'ut-v', status: 'open', kind: 'action', sessionName: 'Builder', text: 'Which branch?', detail: 'a long question\n'.repeat(40), createdAt: 5 };
+  const P = await page({ answers: (p, o) => (o.method !== 'POST' ? { status: 200, body: { item: ask, shown: 'S', chips: [], page: 'ask' } } : { status: 401, body: {} }) });
+  await P.wait(); const box = P.root.all().find((n) => n.tagName === 'TEXTAREA'); box.value = 'main'; for (const f of box.on.input || []) f({});
+  await P.click(P.button(W.send.en));
+  const one = stickies(P), two = stickies(P, CSS.replace('.act~.door{position:static;box-shadow:none}', ''));
+  ok(P.text().includes(W.signIn.en) && JSON.stringify(one) === '["row act"]' && P.act().children.some((n) => n.className === 'note'), 'r6634 (1): signed out at Send on a plain ask — ONE sticky element (its action row, the signed-out sentence inside it); the sign-in link after it stays in the card\'s flow', one);
+  ok(two.length === 2, 'RED: without `.act~.door` the sign-in link sticks over the action row too', two);
+  const V = await page({ answers: () => readOf(pasteItem({ status: 'done', resolvedBy: 'stored' })) });
+  ok(JSON.stringify(stickies(V)) === '["door"]', 'a card with no action row (the closed vault card) keeps its lone door sticky', stickies(V));
+}
+{
+  // (2) and (4): the page's own rules — the row sticky, a field never under it
+  ok(/\.act\{position:sticky;bottom:0;[^}]*background:var\(--card\)/.test(CSS) && /html\{scroll-padding-bottom:7rem\}/.test(CSS) && !/(^|\})\.end\{/.test(CSS), 'r6634 (2, 4): the action row sticky (r6578 2); a field that takes the focus is never under it (scroll-padding-bottom on the page); no `.end` rule of this unit moves the draft card\'s end line (U1b\'s .note.end draws every end)');
+  ok(!/\.act\{position:sticky/.test(CSS.replace(/\.act\{position:sticky;[^}]*\}/, '')), 'RED (r6578 2, owed): the same check over a style without the row\'s rule finds no sticky row');
+}
+{
+  // (6) A SECOND WORD NEVER STAYS IN A NODE THAT LEFT THE PAGE — Refuse pressed with it typed, a cut, the hold's draw
+  const one = async (script) => { const P = await page({ script, answers: (p, o) => (o.method !== 'POST' ? lockedRead(pasteItem()) : 'reject') });
+    await P.wait(); const pw = P.pw(); pw.value = PW; await P.click(P.button(W_('va_refuse'))); return { P, pw }; };
+  const { P, pw } = await one(SCRIPT);
+  ok(JSON.stringify(P.buttons()) === JSON.stringify([W.readAgain.en]) && !P.pw() && pw.value === '', 'r6634 (6): a Refuse pressed with the second word typed, its fate unknown — the hold draws no form, and the dropped field was emptied first', pw.value.length);
+  const R = await one(anchored(SCRIPT, "else { if (vpw) vpw.value = ''; vpw = null; }", 'else vpw = null;', 'the dropped field kept'));
+  ok(R.pw.value === PW, 'RED: without it the second word stays in a node that left the page');
+}
+{
+  // (7) THE COUNTDOWN ENDS WITH ITS LINE — a redraw by the signed-out draw ends it; the paste road's pace counts down too
+  const one = async (script) => { let n = 0; const P = await page({ script, answers: (p, o) => { if (o.method !== 'POST') return lockedRead(pasteItem()); n++; return n === 1 ? { status: 429, body: { ok: false, code: 'paced', retryInMs: 3000 } } : { status: 401, body: {} }; } });
+    await P.wait(); P.secret().value = SECRET; P.pw().value = 'nope-' + PW; await P.click(P.button(W_('va_unlockSave'))); const old = P.answerNode();
+    await P.wait(); await P.click(P.button(W_('va_refuse'))); const was = old.textContent; await P.wait(1000); await P.wait(1000); return { P, old, was, now: old.textContent }; };
+  const r = await one(SCRIPT);
+  ok(r.P.text().includes(W_('va_signedOut')) && r.now === r.was, 'r6634 (7): signed out during the pace — the countdown ends with its line (it never writes into the line that left the page)', [r.was, r.now]);
+  const red = await one(anchored(SCRIPT, ' || a.isConnected === false', '', 'the countdown kept on a detached line'));
+  ok(red.now !== red.was, 'RED: without it the countdown writes on into the line that left the page', [red.was, red.now]);
+  const Q = await page({ answers: (p, o) => (o.method !== 'POST' ? readOf(pasteItem()) : { status: 429, body: { ok: false, code: 'paced', retryInMs: 1500 } }) });
+  await Q.wait(); Q.secret().value = SECRET; await Q.click(Q.button(W_('va_store'))); const q0 = Q.answer(); await Q.wait(1000); const q1 = Q.answer(); await Q.wait(1000);
+  ok(q0.startsWith(W_('va_notSaved')) && /in 2 s$/.test(q0) && q1.startsWith(W_('va_notSaved')) && /in 1 s$/.test(q1) && Q.answer() === '', 'r6634 (7): a pace on the paste road counts down and clears as the unlock\'s does', [q0, q1, Q.answer()]);
+}
+{
+  // (8) the reds owed for ⑨'s (8) and (9)
+  const P = await page({ script: anchored(SCRIPT, ": b === 'agent' ? w('endAgent')", ': false ? null', 'the agent\'s end unworded'), answers: () => readOf(pasteItem({ status: 'done', resolvedBy: 'agent' })) });
+  ok(P.first() && P.first()[1] !== W_('endAgent'), 'RED (r6578 8): without its branch a paste the agent withdrew falls to a general word', P.first());
+  const Z = await page({ lang: 'zh-CN', script: anchored(SCRIPT, '"{who} asks to use a stored secret": {', '"(cut)": {', 'the head row cut'), answers: () => readOf(pasteItem({ i18n: { text: { key: '{who} asks to use a stored secret', params: { who: 'Builder' } } }, detail: 'deploy token', action: { type: 'vault-grant-ask', askId: 'vq-1' } })) });
+  ok(/asks to use a stored secret/.test(Z.text()), 'RED (r6578 9): without its row the use approval\'s head stays English on a Chinese page');
 }
 
 console.log(failed ? `\nFAILED (${passed} passed, ${failed} failed)` : `\nALL PASS (${passed})`);
