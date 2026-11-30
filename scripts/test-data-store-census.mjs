@@ -478,7 +478,7 @@ const DELETION_CALLS = Object.freeze({
   'src/kept-copies.js': 2, 'src/machine-probes.js': 2, 'src/mounts.js': 5, 'src/node-runtime.js': 3,
   'src/opencode-serve.js': 2, 'src/opslog.js': 1, 'src/owner-mark.js': 5, 'src/plugins/frp.js': 7,
   'src/plugins/tailscale.js': 3, 'src/pool-pin-record.js': 3, 'src/reading-repair.js': 4, 'src/routes/files.js': 17,   /* r4938 (lane nl-journals): the extraction journal's own temp removal goes — the door removes its temp on a failed rename too */
-  'src/routes/persistence.js': 6, 'src/routes/window-targets.js': 1, 'src/safe-fs-worker.js': 9, 'src/search-index-worker.js': 1,
+  'src/routes/persistence.js': 6, 'src/routes/window-targets.js': 1, 'src/safe-fs-worker.js': 11,   /* B-32f1 (主开发 r6518, lane nl-mounts): +2 — a person's rename's old name unlinked after its link, its new name taken back when the old one could not go */ 'src/search-index-worker.js': 1,
   'src/secret-box.js': 1, 'src/secret-file.js': 4, 'src/server/agent-tool-generators.js': 2,
   'src/server/apps-ops-door.js': 2, 'src/server/automation-engine.js': 1, 'src/server/boot-restore.js': 9, 'src/server/browser-attach-launch.js': 1,
   'src/server/browser-builds-keeper.js': 8, 'src/server/browser-cli-install.js': 3, 'src/server/browser-clone-run.js': 2, 'src/server/browser-display-config.js': 2,

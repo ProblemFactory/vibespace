@@ -661,8 +661,13 @@ router.post('/api/rename', async (req, res) => {
       return res.json(await R.fs.rename(R.host, from, to));
     } catch (e) { return res.status(400).json(fsErrorBody(e)); }
   }
-  try { await sfs(req).call('rename', { oldPath: safePath(req.body.oldPath), newPath: safePath(req.body.newPath) }); res.json({ success: true }); }
-  catch (err) { res.status(err.status || 400).json({ error: err.message + roMountHint(req, req.body.oldPath, err) }); }
+  // B-32f1 (主开发 r6518): the local road's rename never takes a name where another entry stands — judged in the worker (renameEntry),
+  // answered as the other machine's road answers it (rename_target_stands + the name): the page says the same sentence on both roads
+  try { await sfs(req).call('renameEntry', { oldPath: safePath(req.body.oldPath), newPath: safePath(req.body.newPath) }); res.json({ success: true }); }
+  catch (err) {
+    if (err && err.code === 'rename_target_stands') return res.status(400).json({ error: err.message, code: 'rename_target_stands', params: { name: path.basename(safePath(req.body.newPath)) } });   // its read's NIT: the name from the path the worker judged (one source)
+    res.status(err.status || 400).json({ error: err.message + roMountHint(req, req.body.oldPath, err) });
+  }
 });
 
 router.delete('/api/file', async (req, res) => {

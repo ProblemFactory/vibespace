@@ -180,6 +180,8 @@ function moveOver(src, dest, tag) {
   fs.rmSync(src, { recursive: true, force: true });
 }
 
+// B-32f1: the codes of a disk that makes no hard link (FAT / exFAT, some network and FUSE mounts, protected links): its rename is the test then rename(2)
+const NO_HARD_LINK = new Set(['EPERM', 'ENOTSUP', 'EOPNOTSUPP', 'ENOSYS', 'EMLINK', 'EACCES', 'EXDEV']);
 const OPS = {
   // the folder field's three (dirSlice / pathStat / dirIndex): src/dir-ops.js — the device agent's fs worker runs the same three
   ...require('./dir-ops.js').OPS,
@@ -396,6 +398,53 @@ const OPS = {
   },
 
   rename({ oldPath, newPath }) {
+    fs.renameSync(oldPath, newPath);
+    return { result: { success: true } };
+  },
+
+  // B-32f1 (主开发 r6518, lane nl-mounts): A PERSON's RENAME (POST /api/rename's local road) NEVER TAKES A NAME WHERE ANOTHER ENTRY
+  // STANDS — refused by name (rename_target_stands, the other machine's road's own word since B-6821), judged HERE where it runs. The
+  // same entry under another name (a change of case on a case-blind disk) is the one exception: one device, one inode, read as
+  // BIGINTS (its fresh read's MUST: an NTFS id over 2^53 — a cifs mount — loses its low bits as a Number), never told by the names.
+  // A FILE: a hard link to the new name — link(2) itself refuses a name that stands, so no window — then the old name's unlink. A
+  // FOLDER, a symbolic link (macOS link(2) would follow it: a second name of its TARGET), or a disk with no hard links: the test,
+  // then rename(2). THE WINDOW LEFT: an entry made at that name between the two is replaced only where rename(2) replaces (a file
+  // over a file, a folder over an EMPTY folder; a full folder or a file in a folder's way fails it). Not closed FROM NODE: it gives no
+  // renameat2(RENAME_NOREPLACE) (Linux) nor renamex_np(RENAME_EXCL) (macOS); a child process (GNU mv -n) would close it at the cost
+  // of a start per rename. Two names already of one inode renamed one onto the other: answered done, nothing changed (rename(2)'s
+  // own rule). The generic `rename` above stays the replacing one (a temp file renamed over its target: the shared folder's mirror)
+  renameEntry({ oldPath, newPath }) {
+    const stands = () => Object.assign(new Error(`«${path.basename(newPath)}» already stands there: nothing was renamed`), { code: 'rename_target_stands' });
+    const idOf = (p) => { try { return fs.lstatSync(p, { bigint: true }); } catch (e) { if (e.code === 'ENOENT') return null; throw e; } };
+    const same = (a, b) => !!a && !!b && a.dev === b.dev && a.ino === b.ino;
+    const src = fs.lstatSync(oldPath, { bigint: true });
+    const dst = idOf(newPath);
+    if (dst) {
+      if (!same(dst, src)) throw stands();
+      fs.renameSync(oldPath, newPath);   // the same entry: its name's case changed on a case-blind disk
+      return { result: { success: true } };
+    }
+    if (src.isFile()) {
+      let linked = false;
+      try { fs.linkSync(oldPath, newPath); linked = true; }
+      catch (e) {
+        if (e.code === 'EEXIST') { if (!same(idOf(newPath), src)) throw stands(); linked = true; }   // its read's S: an answer lost and asked again (NFS) — the name is our own link: it landed
+        else if (!NO_HARD_LINK.has(e.code)) throw e;
+      }
+      if (linked) {
+        try { fs.unlinkSync(oldPath); }
+        catch (e) {
+          if (e.code === 'ENOENT') return { result: { success: true } };   // the old name is gone already (an answer lost and asked again; another hand): the rename landed — the new name, its only name, kept
+          // its fresh read's MUST: the new name is taken back ONLY while the old name is still this same file — never the file's only name
+          if (same(idOf(oldPath), src)) {
+            try { fs.unlinkSync(newPath); }
+            catch (e2) { throw Object.assign(new Error(`«${path.basename(oldPath)}» could not be removed (${e.code || 'failed'}) and its second name «${path.basename(newPath)}» could not be taken back (${e2.code || 'failed'}): the file now has both names`), { code: e.code }); }
+          }
+          throw e;
+        }
+        return { result: { success: true } };
+      }
+    }
     fs.renameSync(oldPath, newPath);
     return { result: { success: true } };
   },
