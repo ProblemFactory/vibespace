@@ -22,6 +22,9 @@ const LIVE_MS = 5 * 60 * 1000;   // a wall stamped longer ago is history (a repl
 const SAME_RESET_S = 60;         // one wall said again (a retry on it, a re-attach) states its reset to within a second or two
 const ROOM_MAX_PCT = 90;         // another group «has room» under this
 const SIDECAR_CAP = 256 * 1024;  // a wrapper sidecar is a few KB; anything bigger is not read (r4: the read is sync)
+// r6160 (2): an OLD wrapper writes its side file at each turn's START, 200 ms after it marks the turn (scheduleMeta) — the first turn of a
+// restarted process has its model on disk by then; the copy is read again this long after that turn's prompt_start
+const TURN_WRITE_MS = 400;
 
 /** THE SESSION'S OWN MODEL FACT (r2: the consumer's engine accessor may be absent — a road tested only against a stubbed
  *  engine key is not wired): the lock, the newest pick, the spawn model — the pool engine's own ladder minus the served
@@ -38,12 +41,28 @@ function lockFrame(s, id) { return { type: 'msg', sessionId: id, op: 'meta', sub
 /** r6050 (e) (lane hub-loop-stalls, 主开发 r6052): THE HUB's READER — the same sidecar, the same bounds (its own id, never outside the
  *  folder; over the cap never read), answered FROM MEMORY (src/server/side-facts.js): the wall's road is synchronous, so the file is read
  *  off the loop for the next wall and never here (none yet: the model's next witness answers, as for an unreadable sidecar) */
-function heldWrapperSidecar(dir, session, { log = (l) => console.log(l) } = {}) {
+function sidecarFileOf(dir, session, log) {
   const id = session && typeof session._webuiId === 'string' ? session._webuiId : '';
   if (!id || !dir) return null;
   const root = path.resolve(dir), f = path.resolve(root, id + '.json');
   if (path.dirname(f) !== root) { log(`[stream-wall] the wrapper sidecar of ${JSON.stringify(id)} resolves outside ${root} — not read`); return null; }
-  return SIDE_FACTS.heldSideFile(f);
+  return f;
+}
+function heldWrapperSidecar(dir, session, { log = (l) => console.log(l) } = {}) {
+  const f = sidecarFileOf(dir, session, log);
+  return f ? SIDE_FACTS.heldSideFile(f) : null;
+}
+/** r6160 (2) (主开发): THE HELD COPY IS THE RUNNING PROCESS's OWN OR NONE. PRIMED when the hub attaches the conversation's records (the
+ *  boot's restore, a spawn: session-stdout's consumer) — one read off the loop, so the first wall after a hub start has it; RENEWED at the
+ *  first turn of a process the wrapper started again (its config record, then that turn's prompt_start): dropped, and read afresh after
+ *  the wrapper's own turn-start write. → the read's promise | null */
+function primeWrapperSidecar(dir, session, { log = (l) => console.log(l) } = {}) {
+  const f = sidecarFileOf(dir, session, log);
+  return f ? SIDE_FACTS.loadSideFile(f) : null;
+}
+function renewWrapperSidecar(dir, session, { afterMs = TURN_WRITE_MS, log = (l) => console.log(l) } = {}) {
+  const f = sidecarFileOf(dir, session, log);
+  return f ? SIDE_FACTS.renewSideFile(f, { afterMs }) : null;
 }
 function readWrapperSidecar(dir, session, { log = (l) => console.log(l), cap = SIDECAR_CAP } = {}) {
   const id = session && typeof session._webuiId === 'string' ? session._webuiId : '';
@@ -82,8 +101,9 @@ function roomNotice(room) {
     text: `${room.name}: weekly limit ${room.usedPct} % used — switch this conversation's model to continue` };
 }
 
-function createStreamWallRoad({ harnessOf, cacheDir, usageWrite = require('../usage-cache-write.js'), door = null, wrapperMetaOf = null, now = Date.now, log = (l) => console.log(l) } = {}) {
+function createStreamWallRoad({ harnessOf, cacheDir, usageWrite = require('../usage-cache-write.js'), door = null, wrapperMetaOf = null, wrapperMetaPrime = null, wrapperMetaRenew = null, now = Date.now, log = (l) => console.log(l) } = {}) {
   const lastWall = new WeakMap();   // session → the wall it last wrote (the notice and its prompt_end are ONE wall)
+  const restarted = new WeakSet();  // r6160 (2): sessions whose wrapper said it starts its process again (config) since their last turn began
   const lastModel = new WeakMap();  // session → the model the stream last named (agy's `usage` record)
   const fired = [];                 // the one-shot's ledger for the hub's life: { key, limitId, resetsAt }
   const disarmed = new Map();       // account → why (the judge saw a turn: no more one-shots until the hub restarts)
@@ -131,11 +151,33 @@ function createStreamWallRoad({ harnessOf, cacheDir, usageWrite = require('../us
     return model || ownModelOf(session) || lastModel.get(session) || null;
   }
 
+  /** r6160 (2): THE PROCESS BEHIND THE HELD COPY. The wrapper records `config` when it starts its process again (source set_model /
+   *  set_effort / set_mode: the restart that applies it; spawn: a new wrapper) — an OLD wrapper restarts only BETWEEN turns (a set-model
+   *  during a turn waits for that turn's end), so a wall of the running turn stays the old process's and its copy stands; the NEXT
+   *  prompt_start is the restarted process's first turn: the copy is dropped there and read again after the wrapper's turn-start write.
+   *  Only for a harness whose walls the stream names (the copy's one reader). */
+  function noteProcess(session, rec) {
+    const quota = quotaOf(session.backend);
+    if (!quota || typeof quota.signalFromStream !== 'function') return;
+    if (rec.kind === 'config') { if (typeof rec.source === 'string' && /^(set_|spawn$)/.test(rec.source)) restarted.add(session); return; }
+    if (!restarted.has(session)) return;
+    restarted.delete(session);
+    try { if (wrapperMetaRenew) wrapperMetaRenew(session); } catch (e) { log(`[stream-wall] the side file's copy was not renewed: ${e.message}`); }
+  }
+  /** r6160 (2): the hub attaches this conversation's records (the boot's restore, a spawn) — its side file's copy PRIMED off the loop */
+  function onAttach(session) {
+    if (!session) return;
+    const quota = quotaOf(session.backend);
+    if (!quota || typeof quota.signalFromStream !== 'function') return;
+    try { if (wrapperMetaPrime) wrapperMetaPrime(session); } catch (e) { log(`[stream-wall] the side file's copy was not primed: ${e.message}`); }
+  }
+
   /** One wrapper record of `session` (`modelOf` = the session's model; `say(rec)` = a line into its chat).
    *  → { wallRoom, oneShot } when a wall was written, else null. */
   function onRecord(session, rec, { modelOf = null, say = null } = {}) {
     if (!session || !rec || typeof rec !== 'object') return null;
     if (rec.kind === 'usage' && typeof rec.model === 'string' && rec.model) { lastModel.set(session, rec.model); return null; }
+    if (rec.kind === 'config' || rec.kind === 'prompt_start') { noteProcess(session, rec); return null; }
     if (rec.kind !== 'notice' && rec.kind !== 'prompt_end') return null;
     const quota = quotaOf(session.backend);
     if (!quota || typeof quota.signalFromStream !== 'function') return null;
@@ -182,7 +224,7 @@ function createStreamWallRoad({ harnessOf, cacheDir, usageWrite = require('../us
     const oneShot = door && od && od.onWallSignal === true && Math.abs(t - sig.measuredAt) <= LIVE_MS ? readOnce(key, sig, room ? null : say) : null;
     return { wallRoom: room, oneShot };
   }
-  return { onRecord };
+  return { onRecord, onAttach };
 }
 
 let road = null;
@@ -190,5 +232,7 @@ let road = null;
 function configure(deps) { road = createStreamWallRoad(deps); return road; }
 /** The ACP consumer's entry (src/server/stdout/acp-events.js). */
 function onRecord(session, rec, opts) { return road ? road.onRecord(session, rec, opts) : null; }
+/** r6160 (2): session-stdout's consumer attached this conversation's records (src/server/stdout/acp-events.js). */
+function onAttach(session) { if (road) road.onAttach(session); }
 
-module.exports = { createStreamWallRoad, configure, onRecord, sameWall, roomOf, roomNotice, ownModelOf, lockFrame, readWrapperSidecar, heldWrapperSidecar, LIVE_MS, SAME_RESET_S, ROOM_MAX_PCT, SIDECAR_CAP };
+module.exports = { createStreamWallRoad, configure, onRecord, onAttach, sameWall, roomOf, roomNotice, ownModelOf, lockFrame, readWrapperSidecar, heldWrapperSidecar, primeWrapperSidecar, renewWrapperSidecar, TURN_WRITE_MS, LIVE_MS, SAME_RESET_S, ROOM_MAX_PCT, SIDECAR_CAP };

@@ -31,6 +31,9 @@ function create({ engine, noteHarnessModels, deliverRef, permissionRulesRef }) {
     // lane queued-is-not-woke round 2: a (re)attach of a session whose wrapper holds frames of ours ASKS it for its queue
     // (queue-resync) — an entry its turn carried while the hub was down settles from the answer. Property access on the ref.
     try { deliverRef?.noteAttached?.(session); } catch (e) { console.warn(`[deliver] ${id}: queue re-ask failed: ${e.message}`); }
+    // r6160 (2): the side file's copy the wall's model reads (an old wrapper's) is PRIMED off the loop here — the boot's restore and every
+    // spawn attach here, so the first wall after a hub start has it
+    try { require('../stream-wall.js').onAttach(session); } catch (e) { console.warn(`[acp] ${id}: the side file's copy was not primed: ${e.message}`); }
     // THE MODE THE WRAPPER RUNS IN (lane agy-harness-fixes-2): its `session` / `config` record says it, and the hub's copy
     // follows — session-meta, the attach / status merges — and every open window's chip is told, as a confirmed claude
     // set_permission_mode is (claude-stream-json `permission-mode-ack`). agy adopts a RESUMED conversation's own mode at
@@ -90,8 +93,9 @@ function create({ engine, noteHarnessModels, deliverRef, permissionRulesRef }) {
           // a SUBAGENT's own step (lane agy-subagent-cards): its virtual session's, never the parent's cards / label
           if (msg.kind === 'sub') { require('../acp-subagents.js').feed(session, id, msg, broadcastToSession); continue; }
           // A WALL THE STREAM NAMES IS A READING (lane agy-wall-signal): the descriptor's signal, written for the session's
-          // account; the wall notice carries the room sentence's facts (`wallRoom`) to the chat
-          if (msg.kind === 'notice' || msg.kind === 'prompt_end' || msg.kind === 'usage') {
+          // account; the wall notice carries the room sentence's facts (`wallRoom`) to the chat. r6160 (2): config (the wrapper starts its
+          // process again) and prompt_start (a turn begins) tell the road which process its held copy belongs to
+          if (msg.kind === 'notice' || msg.kind === 'prompt_end' || msg.kind === 'usage' || msg.kind === 'config' || msg.kind === 'prompt_start') {
             try {
               const w = require('../stream-wall.js').onRecord(session, msg, { modelOf: () => (typeof sessionModelFor === 'function' ? sessionModelFor(session) : null), say: (r) => feedLive(session, r) });
               // the room rides WHICHEVER record carries the wall first (notice or error prompt_end — the chat draws both;
