@@ -4368,6 +4368,7 @@ export default {
   "After your Stop, the agent started a turn by itself — it was stopped; nothing goes to the model until your next message": "你停止之后，agent 自行开始了一个回合——已被停止；在你的下一条消息之前，不会向模型发送任何内容",
   "Its request had already gone to the model before the Stop reached it — it was answered, and it is billed": "它的请求在停止生效之前已经发给了模型——已得到回答，会计费",
   "Its request had already gone to the model before the Stop reached it — it was cut off at once, and it may be billed": "它的请求在停止生效之前已经发给了模型——被立即截断，可能会计费",
+  "It was stopped as it began — its request may already have reached the model (the CLI reported no usage for it)": "它刚开始就被停止了——它的请求可能已经到达模型（CLI 没有为它报告用量）",
   "{k} message(s) you sent into the turn had already reached the agent": "{k} 条已送入本轮的消息此前已送达智能体",
   "Enter hands it to the running turn — the agent reads it at its next tool call": "Enter 立即送入正在进行的回合——agent 在下一次工具调用时读到",
   "Alt+Enter queues it until the turn ends — editable until then": "Alt+Enter 排队到回合结束——在那之前都可以编辑",

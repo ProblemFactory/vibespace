@@ -928,10 +928,11 @@ impossible rather than a review promise.
   no turn of its own before your next message (a press that sends a message, such as «Continue now», is you
   speaking too; a goal VibeSpace clears by itself, or a continue nobody pressed, is not): a turn Claude begins by itself — for a message it still
   held, for a background task that finished, or for anything else that wakes it — is stopped as it
-  starts, and one line in the conversation says which («After your Stop, a background task finished
-  (…) — no turn was run for it; its notice goes with your next message»). If its request had already
-  gone to the model, the line says what woke it and that it went (answered and billed, or cut off and maybe
-  billed). When VibeSpace stopped the turn itself (a model fallback your setting forbids), the line says so
+  starts, and the conversation says what woke it («After your Stop, a background task finished (…) and
+  the agent began a turn for it») and what is known of its request: if it had already gone to the model,
+  that it went (answered and billed, or cut off and maybe billed); otherwise that it was stopped as it
+  began and its request may already have reached the model (Claude reports nothing that tells the two
+  apart) — never that nothing went. When VibeSpace stopped the turn itself (a model fallback your setting forbids), the line says so
   instead of «your Stop». A Stop does
   not end background tasks: they finish, and what they report goes with your next message. A message
   the agent had not read is «Unread when stopped» only until a request that carried it is answered;

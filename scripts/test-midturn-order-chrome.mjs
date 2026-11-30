@@ -532,12 +532,14 @@ else {
   const HELD = `${READ_LINES}(document.querySelector('[data-mto="1"]'))`;
   // …and the leg judges by the FACT the stand-in recorded on that try: it answers a plain turn 5 ms after its init unless the hold's
   // interrupt landed first. Its answer to the helper's turn in the window ⇒ that turn was answered: what woke it, then «answered, and it
-  // is billed»; no answer ⇒ nothing reached the model by the stand-in's own road: the calm sentence
-  const STARTED = 'After your Stop, the agent started a turn by itself — it was stopped; nothing goes to the model until your next message';
+  // is billed»; no answer ⇒ neither is known to the product (B-5d6c): what woke it, then the unknown line
   const WOKE = 'After your Stop, the agent began a turn by itself';
   const LATE_ANSWERED = 'Its request had already gone to the model before the Stop reached it — it was answered, and it is billed';
   const ANSWERED = `(window.__mto._messages || []).some((m) => m.role === 'assistant' && JSON.stringify(m.content || '').includes('the background helper finished'))`;
-  const said = (l, answered) => !!l && (answered ? (l.length === 2 && l[0] === WOKE && l[1] === LATE_ANSWERED) : (l.length === 1 && l[0] === STARTED));
+  // B-5d6c (主开发 r6369 / r6394): no answer ⇒ NEITHER known — what woke it, then «stopped as it began; its request may already have reached the
+  // model» — never the calm «nothing goes to the model» where no fact holds it
+  const UNKNOWN = 'It was stopped as it began — its request may already have reached the model (the CLI reported no usage for it)';
+  const said = (l, answered) => !!l && l.length === 2 && l[0] === WOKE && l[1] === (answered ? LATE_ANSWERED : UNKNOWN);
   // the reader's own control, on every run: the renderer's OWN-ROW shape (appendSystem's row made .chat-stop-held, its late line added
   // inside it as a .chat-stop-held — src/lib/chat-renderers.js) — the release's reader reads it glued and again; READ_LINES reads it once
   const shape = await ev(`(() => { const box = document.createElement('div'), row = document.createElement('div'), line = document.createElement('div');
@@ -554,7 +556,7 @@ else {
   ok(Array.isArray(before) && before.length === 0, '⑨ …and no hold words yet: the helper still works (the Stop alone says nothing of a turn not begun)', before);
   fs.writeFileSync(HELPER_HOLD, 'done\n');   // the plant: the helper ends, the CLI begins a turn by itself for its notification
   let l9 = null, answered9 = null;
-  ok(await until(async () => { l9 = await ev(HELD); answered9 = await ev(ANSWERED); return said(l9, answered9); }, 20000), '⑨ THE HOLD IN THE PAGE: the turn the CLI began by itself after the person\'s Stop was stopped, and the page says so ONCE, in the person\'s language — by the fact the stand-in recorded: its answer there ⇒ what woke it and «answered, and it is billed»; none ⇒ the calm sentence', { l9, answered: answered9 });
+  ok(await until(async () => { l9 = await ev(HELD); answered9 = await ev(ANSWERED); return said(l9, answered9); }, 20000), '⑨ THE HOLD IN THE PAGE: the turn the CLI began by itself after the person\'s Stop was stopped, and the page says so ONCE, in the person\'s language — by the fact the stand-in recorded: its answer there ⇒ what woke it and «answered, and it is billed»; none ⇒ what woke it and NEITHER known («stopped as it began; its request may already have reached the model», B-5d6c)', { l9, answered: answered9 });
   console.log(`  (drawn: ${S(l9)} · the stand-in answered that turn: ${answered9})`);
   await sleep(400);
   const again = await ev(HELD);

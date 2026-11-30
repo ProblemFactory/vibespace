@@ -47,6 +47,10 @@ const require = createRequire(import.meta.url);
 let pass = 0, fail = 0;
 const ok = (c, name, detail) => { if (c) { pass++; console.log('  ✓ ' + name); } else { fail++; console.log('  ✗ ' + name + (detail !== undefined ? ' — ' + (typeof detail === 'string' ? detail : JSON.stringify(detail)).slice(0, 1200) : '')); } return !!c; };
 const S = JSON.stringify;
+// B-5d6c (§8d's page leg): the renderer's hold-line slice and its two forms of heldLines — now, and the release's (the red copy)
+const HL_FROM = 'const stopHeldLine = (f) => ', HL_TO = 'const addLine = (el, text, cls) => ';
+const HL_NOW = 'const heldLines = (h) => [stopHeldWokeLine(h), h.late ? stopHeldLateLine(h.late) : stopHeldUnknownLine()];\n';
+const HL_REL = 'const heldLines = (h) => (h.late ? [stopHeldWokeLine(h), stopHeldLateLine(h.late)] : [stopHeldLine(h)]);\n';   // stale-pins: kept — the red copy's planted text (the release's heldLines), not a pin
 const read = (rel) => fs.readFileSync(path.join(REPO, rel), 'utf8');
 /** A section that THROWS (an older tree has no such method) is one red line naming it — the sections after it still run. */
 const guard = async (name, fn) => { try { await fn(); } catch (e) { ok(false, `${name} threw`, String(e && e.stack || e).split('\n').slice(0, 3).join(' | ')); } };
@@ -1190,15 +1194,35 @@ await guard('§8d', async () => {
     'Its request had already gone to the model before the Stop reached it — it was answered, and it is billed',
     'Its request had already gone to the model before the Stop reached it — it was cut off at once, and it may be billed',
     'Read after the Stop — it went with a later message',
+    'It was stopped as it began — its request may already have reached the model (the CLI reported no usage for it)',
     'The agent read this message after the Stop, in a later request — sending it again would repeat it',
     FB_PRE + 'a background task finished ({name}) — no turn was run for it; its notice goes with your next message', FB_PRE + 'a background task finished — no turn was run for it; its notice goes with your next message',
     FB_PRE + 'the agent did not run the message it still held — it goes with your next message', FB_PRE + 'the agent started a turn by itself — it was stopped; nothing goes to the model until your next message',
     ...WOKE, ...WOKE.map((x) => x.replace('After your Stop, ', FB_PRE))];
   ok(KEYS.every((k) => CR.includes(`t('${k}'`)) && [ZH, JA].every((D) => KEYS.every((k) => D.includes(`  "${k}": "`))), `§8d the page says each word through t(), in en, zh and ja (${KEYS.length} of them: the person's Stop and VibeSpace's own, a turn not yet gone and one already gone)`, KEYS.filter((k) => !CR.includes(`t('${k}'`) || !ZH.includes(`  "${k}": "`) || !JA.includes(`  "${k}": "`)));
   ok(CR.includes("const addLine = (el, text, cls) => { const line = document.createElement('div'); line.className = `chat-system ${cls}`; line.textContent = text; el.appendChild(line); };") && CR.includes("if (held && held.own) { const [first, ...more] = heldLines(held);")
-    && CR.includes("const heldLines = (h) => (h.late ? [stopHeldWokeLine(h), stopHeldLateLine(h.late)] : [stopHeldLine(h)]);")
+    && CR.includes(HL_NOW)
     && CR.includes("state === 'read' ? t('Read after the Stop — it went with a later message')") && /state !== 'read' && state !== 'handed'/.test(CR) && QC.QUEUE_CHIPS.read && QC.QUEUE_CHIPS.read.place === 'next-turn' && QC.QUEUE_CHIPS.read.inTurn === true,
     '§8d WIRING: the hold\'s word beside its row (as text — a background task\'s words are the agent\'s), or its own row; a turn whose request had already gone says what woke it and its late fact, never «no turn was run» (the same shape as r5988 M2); the «read» chip is drawn, a row of the chip table (where «kept» drew it)');
+  // B-5d6c (主开发 r6369 / r6394): THE TWO WAYS, ON THE PAGE — the renderer's OWN hold-line functions (its slice from stopHeldLine to addLine:
+  // pure, t() aside) over the rows this replay's records drew. A turn with a late fact (an answer, its own tokens) says what woke it and
+  // that fact, as the release says it; every other held turn (no answer, no usage of its own — 2.1.332 leaves the same records whether its
+  // request reached the model or never left: int361/logs/b-fcd6-record-F, b-5d6c-record-R1) says what woke it and NEITHER known, never the
+  // calm words. The rows carry no new field, so a record a .426 wrapper wrote reads the same. RED: the release's heldLines (a copy)
+  const UNK = 'It was stopped as it began — its request may already have reached the model (the CLI reported no usage for it)';
+  const hlSlice = (() => { const a = CR.indexOf(HL_FROM), b = a < 0 ? -1 : CR.indexOf(HL_TO, a); return a < 0 || b < 0 ? null : CR.slice(a, b); })();
+  const tw = (k, v) => (v ? k.replace(/\{(\w+)\}/g, (m, n) => (n in v ? String(v[n]) : m)) : k);
+  const linesBy = (src) => { try { return new Function('t', src + '\nreturn heldLines;')(tw); } catch { return null; } };   // eslint-disable-line no-new-func
+  const hlOne = !!hlSlice && hlSlice.split(HL_NOW).length === 2;
+  const HLN = hlOne ? linesBy(hlSlice) : null, HLR = hlOne ? linesBy(hlSlice.replace(HL_NOW, HL_REL)) : null;
+  const drawn = (fn, rs) => (fn ? rs.map((x) => fn(x)) : null);
+  const fbRows = rows(FB, FB.beforeNext.n), lateDrawn = drawn(HLN, lRows.filter((x) => x.late)) || [];
+  ok(S(drawn(HLN, cRows)) === S([['After your Stop, the agent began a turn for the message it still held', UNK], [`After your Stop, a background task finished (${TASK}) and the agent began a turn for it`, UNK]])
+    && S(drawn(HLN, fbRows)) === S([[FB_PRE + 'the agent began a turn for the message it still held', UNK], [FB_PRE + `a background task finished (${TASK}) and the agent began a turn for it`, UNK]])
+    && lateDrawn.length === 1 && lateDrawn[0].length === 2 && /^After your Stop, a background task finished/.test(lateDrawn[0][0]) && lateDrawn[0][1] === 'Its request had already gone to the model before the Stop reached it — it was answered, and it is billed'
+    && S(drawn(HLR, cRows)) === S([['After your Stop, the agent did not run the message it still held — it goes with your next message'], [`After your Stop, a background task finished (${TASK}) — no turn was run for it; its notice goes with your next message`]]),
+    '§8d (B-5d6c) THE TWO WAYS, ON THE PAGE (the renderer\'s own functions over the rows this replay drew): KNOWN GONE says what woke the turn and its late fact, as the release says it; every other held turn says what woke it and NEITHER known («stopped as it began; its request may already have reached the model») — the person\'s Stop and VibeSpace\'s own alike. RED CONTROL: the release\'s heldLines (a copy) gives the two recorded turns the calm words («did not run», «no turn was run»)',
+    { now: drawn(HLN, cRows), fallback: drawn(HLN, fbRows), late: lateDrawn, release: drawn(HLR, cRows) });
   const OLDT = ['a notice that wakes it', 'after a Stop the agent starts no turn of its own before yours'];   // stale-pins: kept — an absence check: the retired titles' words stay gone
   ok(![CR, ZH, JA].some((t) => OLDT.some((o) => t.includes(o))) && CR.includes("t('Stop came before the agent read it. It stays in the conversation, and the next request the agent sends carries it — so there is no need to send it again')"),
     '§8d (r5988 (b)) the «kept» chip\'s title promises no more than the code does: the next request the agent sends carries it (yours, a frame VibeSpace writes, or a CLI that states no turn word) — the two retired titles left the renderer and both dictionaries');

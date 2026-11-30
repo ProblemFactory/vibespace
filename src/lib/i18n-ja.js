@@ -4367,6 +4367,7 @@ export default {
   "After your Stop, the agent started a turn by itself — it was stopped; nothing goes to the model until your next message": "停止後、エージェントが自分でターンを始めました — 停止しました。次のメッセージまで、モデルには何も送りません",
   "Its request had already gone to the model before the Stop reached it — it was answered, and it is billed": "そのリクエストは停止が届く前にモデルに送られていました — 回答され、課金されます",
   "Its request had already gone to the model before the Stop reached it — it was cut off at once, and it may be billed": "そのリクエストは停止が届く前にモデルに送られていました — すぐに打ち切りましたが、課金される場合があります",
+  "It was stopped as it began — its request may already have reached the model (the CLI reported no usage for it)": "始まった直後に停止しました — そのリクエストはすでにモデルに届いている可能性があります（CLI はその使用量を報告していません）",
   "{k} message(s) you sent into the turn had already reached the agent": "ターンに送った {k} 件のメッセージはすでにエージェントに届いていました",
   "Enter hands it to the running turn — the agent reads it at its next tool call": "Enter で実行中のターンに渡す — エージェントは次のツール呼び出しで読みます",
   "Alt+Enter queues it until the turn ends — editable until then": "Alt+Enter でターン終了までキュー — それまでは編集できます",

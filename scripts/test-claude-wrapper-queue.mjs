@@ -13,8 +13,10 @@
 //      ② CONTROL: a copy of the wrapper with EVERY hold of ours switched off — the .354 gate and the Stop hold's branch (B-fcd6,
 //        «a Stop holds until the person speaks again»: it stops a turn the CLI begins by itself after a Stop) — the SAME frame RUNS
 //        right after the interrupt (the vendor behaviour the hold exists for; red here means the CLI changed: measure again)
-//      (②b, the SAME scene with only the .354 gate cut — what the Stop hold adds there — LEFT the train 2.369.426 for the next
-//        train with its cure: row B-5d6c, 主开发 r6342; the comment at its place names the gap)
+//      ②b (B-fcd6 / B-5d6c) the SAME scene with only the .354 gate cut: the CLI begins its own turn for the frame it queued, the Stop
+//        hold interrupts it on its init and stamps its result once — «gone» ONLY by a fact of that turn (its answer, or tokens in its
+//        own usage), else no late fact, which the page says as NEITHER known (RED: a copy that reads the CLI's terminal word as gone,
+//        the judgment that left 2.369.426). It left the train 2.369.426 and returns with its cure (row B-5d6c)
 //      ③ the drain: held until the turn's `idle`, then ONE frame, run as a turn of its own (a plain user record in the
 //        transcript, never the CLI's queue-operation enqueue at send time)
 //      ④ a frame written in the SAME tick as the one that starts the turn (before the CLI has said a word) is held
@@ -70,6 +72,10 @@ const claudeBin = fencedProgram({ off: NO_REAL_CLI, named: claudeNamed, candidat
 // B-fcd6 (主开发 r6290): the Stop hold's branch at a turn's init (holdTurn), cut in ②'s control copy — spelled OUT HERE, where legsOf's
 // brace count never reads it (its «}» would end §A's block early and the skip would say too few checks)
 const STOP_HOLD = '      } else if (stopHold && !opened && !cliOwesTurn) {\n', STOP_HOLD_OFF = '      } else if (false) {\n';
+// B-5d6c: the late judgment's one gate (stopLateOf: an answer, or tokens in the result's own usage) and ②b's red copy of it, which also
+// takes the CLI's terminal word «aborted_streaming» as gone (the tenth commit of 2.369.426's fourth candidate, 49f2b8352, which left)
+const LATE_FACTS = '  if (!run.answered && !(tokens > 0)) return null;\n';
+const LATE_WORD = "  if (!run.answered && !(tokens > 0) && !(result && result.terminal_reason === 'aborted_streaming')) return null;\n";   // stale-pins: kept — the red copy's planted text (the word read as gone), not a pin
 const legsOf = (marker) => { const t = fs.readFileSync(new URL(import.meta.url), 'utf8'), i = t.indexOf(marker), j = t.indexOf('else {', i) + 6; let d = 1, k = j; while (d && k < t.length) { const c = t[k++]; if (c === '{') d++; else if (c === '}') d--; } return (t.slice(j, k).match(/(?<![\w.])ok\(/g) || []).length; };
 const skips = [];
 const fenced = fencedVerdict({ off: NO_REAL_CLI, named: claudeNamed, found: claudeBin });   // ONE verdict for both fenced suites (scripts/scratch.mjs)
@@ -177,8 +183,16 @@ if (fenced.act === 'red') {
     fs.writeFileSync(path.join(d, 'data', 'bin', 'chat-wrapper.js'), src);
     return path.join(d, 'data', 'bin', 'chat-wrapper.js');
   };
-  const CTL = treeOf('cwq-ctl-tree', ctlSrc);
+  const CTL = treeOf('cwq-ctl-tree', ctlSrc), GATE_OFF = treeOf('cwq-gate-off-tree', gateOff), WORD_OFF = treeOf('cwq-word-tree', anchored(gateOff, LATE_FACTS, LATE_WORD, 'the late judgment\'s gate'));
   ok(cwSrc.split(HOLD).length === 2 && cwSrc.split(STOP_HOLD).length === 2 && ctlSrc !== gateOff && gateOff !== cwSrc, `the holds are ONE line each in data/bin/chat-wrapper.js — the .354 gate and the Stop hold's branch (the control switches exactly both off) — the CLI is ${path.basename(claudeBin)}`);
+  // ②b: each result the Stop hold stamped after the Stop, with that turn's OWN facts read from the CLI's records (B-28b1's): tokens in
+  // the result's own usage, and a model answer (an assistant record, not <synthetic>) between that turn's init and its result
+  const heldOf = (recs, stopAt) => recs.map((r, i) => [r, i]).filter(([r]) => r.__t >= stopAt && r.type === 'result' && r.webui_stop_hold).map(([r, i]) => {
+    let j = i - 1; while (j >= 0 && !(recs[j].type === 'system' && recs[j].subtype === 'init')) j--;
+    const u = r.usage || {}, tokens = ['input_tokens', 'output_tokens', 'cache_read_input_tokens', 'cache_creation_input_tokens'].reduce((a, k) => a + (Number(u[k]) > 0 ? Number(u[k]) : 0), 0);
+    const answered = recs.slice(j + 1, i).some((x) => x.type === 'assistant' && !x.parent_tool_use_id && x.message && x.message.model !== '<synthetic>');
+    return { stamp: r.webui_stop_hold, tokens, answered, word: r.terminal_reason || null };
+  });
   const stopScript = async ({ send, recs, reqFor, transcript }) => {
     send(frame('LONG-A a long running turn', 'm-a'));
     await until(() => reqFor('LONG-A').length > 0, 30000);
@@ -189,7 +203,7 @@ if (fenced.act === 'red') {
     await sleep(3000); // the CLI's own queue ran the frame +27 ms after the interrupt (2.1.308) — 3 s is a hundredfold margin
     const b = reqFor('MARK-B')[0] || null;
     const tr = transcript();
-    return { bRan: !!b, bAfterStopMs: b ? b.t - stopAt : null, bInTranscript: tr.some((r) => S(r).includes('MARK-B')), drop: recs.find((r) => r.type === 'queue_dropped') || null, kinds: recs.filter((r) => r.__t >= stopAt && r.type !== '_stdin_ack' && r.type !== 'stream_event').map((r) => r.type + (r.subtype ? '/' + r.subtype : '') + (r.state ? ':' + r.state : '')) };
+    return { bRan: !!b, bAfterStopMs: b ? b.t - stopAt : null, bInTranscript: tr.some((r) => S(r).includes('MARK-B')), drop: recs.find((r) => r.type === 'queue_dropped') || null, held: heldOf(recs, stopAt), kinds: recs.filter((r) => r.__t >= stopAt && r.type !== '_stdin_ack' && r.type !== 'stream_event').map((r) => r.type + (r.subtype ? '/' + r.subtype : '') + (r.state ? ':' + r.state : '')) };
   };
   const s1 = await realRun('stop', LANE, 15000, stopScript);
   ok(!s1.bRan && !s1.bInTranscript, '① Stop: the frame typed mid-turn NEVER reached the CLI — no request at the mock, nothing of it in the transcript', s1);
@@ -197,10 +211,18 @@ if (fenced.act === 'red') {
   ok(!s1.kinds.some((k) => k === 'system/init'), '① …and NOTHING ran after the interrupt: no new turn started — no init (a frame the CLI queued itself starts with an init and NO state change)', s1.kinds);
   const s2 = await realRun('stop-ctl', CTL, 15000, stopScript);
   ok(s2.bRan && s2.bAfterStopMs !== null && s2.bAfterStopMs < 3000 && !s2.drop, `② CONTROL (every hold of ours off — the .354 gate and the Stop hold, B-fcd6): the CLI RUNS the frame it queued itself ${s2.bAfterStopMs} ms after the interrupt — what the hold exists for (if this goes red the CLI changed: measure again)`, s2);
-  // ②b LEFT THE TRAIN 2.369.426 (主开发 r6342; row B-5d6c, the next train): what the Stop hold adds in this scene — the CLI's own
-  // turn after the interrupt, said as it is. Its judgment is the gap: the pinned 2.1.332 writes «aborted_streaming» on a reply cut while
-  // streaming AND on a turn interrupted before any request went, so that word alone cannot tell them. The leg rides with its cure
-  // (a judgment by a fact of the stream that separates the two), both fenced suites read as box rows at its tip.
+  // ②b (B-fcd6 / B-5d6c, 主开发 r6290 / r6369 / r6394): what the Stop hold adds in this scene — only the .354 gate cut, so the CLI queues
+  // the frame itself and begins its own turn for it after the interrupt: the hold interrupts it on its init and stamps its result ONCE.
+  // That stamp says «gone» only by a fact of that turn (its answer, or tokens in its own usage); with none it carries no late fact and
+  // the page says NEITHER known («stopped as it began; its request may already have reached the model» — test-claude-steer §8d) —
+  // 2.1.332 leaves the same records whether that request reached the model or never left (b-fcd6-record-F, b-5d6c-record-R1)
+  const factOf = (h) => h.answered || h.tokens > 0;
+  const sh = await realRun('stop-hold', GATE_OFF, 15000, stopScript);
+  ok(!sh.drop && sh.kinds.includes('system/init') && sh.held.length === 1 && ['held', 'cli'].includes(sh.held[0].stamp.by) && !!sh.held[0].stamp.late === factOf(sh.held[0]),
+    `②b (B-5d6c) the gate cut, the Stop hold on: the CLI begins its own turn for the frame it queued after the interrupt, the Stop hold interrupts it on its init and stamps its result once — gone ONLY by that turn's own fact (an answer, its own tokens), else no late fact: the page's «neither known» (this run: ${sh.held.length === 1 ? (sh.held[0].stamp.late ? 'gone, ' + sh.held[0].stamp.late.how : 'neither known') + ', its terminal word ' + sh.held[0].word : 'no stamp'})`, sh);
+  const shw = await realRun('stop-hold-word', WORD_OFF, 15000, stopScript);
+  ok(shw.held.length === 1 && !!shw.held[0].stamp.late && !factOf(shw.held[0]),
+    `②b RED CONTROL (a copy that reads the CLI's terminal word «aborted_streaming» as gone — the judgment that left 2.369.426): the same scene stamped GONE, «billed», with no fact of that turn (this run: ${shw.bRan ? 'its request reached the mock' : 'its request never reached the mock'}; if the CLI writes another word here, measure again)`, shw);
   const s3 = await realRun('drain', LANE, 4000, async ({ send, recs, reqFor, idleAt, transcript }) => {
     const aAt = send(frame('LONG-A a long running turn', 'm-a'));
     await until(() => reqFor('LONG-A').length > 0, 30000);

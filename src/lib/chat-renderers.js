@@ -764,6 +764,8 @@ const stopLateLine = (f) => (f && f.cut === false
 // B-fcd6 (主开发 r5807's first law): a turn the CLI began by itself after a Stop, interrupted on its init — one line, by what woke it (the
 // fact rides that turn's result: every client and a reload draw the same); and, when its request had already left, that fact as it is
 // r5988 (a): the words name WHAT stopped the turn — the person's Stop, or VibeSpace's own stop on a model fallback the person's setting forbids
+// (B-5d6c: these calm words are no held turn's own any more — heldLines says what woke it and what is known of its request; they stay
+// only beside a Stop's own late row that carries a hold stamp too)
 const stopHeldLine = (f) => (f.stop === 'fallback' ? stopHeldFallbackLine(f) : f.by === 'task'
   ? (f.tasks && f.tasks.length ? t('After your Stop, a background task finished ({name}) — no turn was run for it; its notice goes with your next message', { name: f.tasks.join(', ') }) : t('After your Stop, a background task finished — no turn was run for it; its notice goes with your next message'))
   : f.by === 'held' ? t('After your Stop, the agent did not run the message it still held — it goes with your next message')
@@ -778,8 +780,13 @@ const stopHeldLateLine = (l) => (l && l.cut === false ? t('Its request had alrea
 const stopHeldWokeLine = (f) => (f.stop === 'fallback'
   ? (f.by === 'task' ? (f.tasks && f.tasks.length ? t('After VibeSpace stopped the turn (a model fallback your setting forbids), a background task finished ({name}) and the agent began a turn for it', { name: f.tasks.join(', ') }) : t('After VibeSpace stopped the turn (a model fallback your setting forbids), a background task finished and the agent began a turn for it')) : f.by === 'held' ? t('After VibeSpace stopped the turn (a model fallback your setting forbids), the agent began a turn for the message it still held') : t('After VibeSpace stopped the turn (a model fallback your setting forbids), the agent began a turn by itself'))
   : (f.by === 'task' ? (f.tasks && f.tasks.length ? t('After your Stop, a background task finished ({name}) and the agent began a turn for it', { name: f.tasks.join(', ') }) : t('After your Stop, a background task finished and the agent began a turn for it')) : f.by === 'held' ? t('After your Stop, the agent began a turn for the message it still held') : t('After your Stop, the agent began a turn by itself')));
-/** The hold's lines for one turn: what woke it (and, when its request had already left, that fact as it is) */
-const heldLines = (h) => (h.late ? [stopHeldWokeLine(h), stopHeldLateLine(h.late)] : [stopHeldLine(h)]);
+/** The hold's lines for one turn: what woke it, then what is known of its request — gone (that fact as it is), or neither */
+// B-5d6c (主开发 r6369 / r6394): TWO ways. KNOWN GONE: the turn's late fact (an answer, or tokens in its own usage — B-28b1's facts), said
+// as before. NEITHER KNOWN: every other held turn. No word of the CLI separates a request that reached the model from one that never left
+// (2.1.332 leaves the same records for both), and no fact says «not gone» (the prompt hook ends before the init the hold interrupts), so
+// the line says exactly that — never «nothing goes to the model», «did not run» or «billed»; a record a .426 wrapper wrote reads the same
+const stopHeldUnknownLine = () => t('It was stopped as it began — its request may already have reached the model (the CLI reported no usage for it)');
+const heldLines = (h) => [stopHeldWokeLine(h), h.late ? stopHeldLateLine(h.late) : stopHeldUnknownLine()];
 const addLine = (el, text, cls) => { const line = document.createElement('div'); line.className = `chat-system ${cls}`; line.textContent = text; el.appendChild(line); };
 /** A USAGE WALL'S ROOM (lane agy-wall-signal): another model group of the walled account whose weekly window is read
  *  under 90 % — agy's own group name, the whole percent; a model switch continues the conversation there. */
