@@ -792,7 +792,15 @@ async function section3() {
         const focused = focus.code === 0 && await until(async () => { const r = await cli('vsst_aaaa', 'snapshot', handle, '--json'); try { const j = JSON.parse(r.out); const n = j.nodes.find((x) => x.ref === entryNode.ref || (x.role === entryNode.role && x.path && entryNode.path && x.path.join() === entryNode.path.join())); return !!n && Array.isArray(n.states) && n.states.includes('focused'); } catch { return false; } }, 10000, 200);
         const asked = await cli('vsst_aaaa', 'fill-ask', handle, '--row', `${FILL.entry}/value`, '--why', 'the fixture asks for a licence', '--json');
         let purpose = null; try { purpose = JSON.parse(asked.out).purpose; } catch { }
-        const pressP = api('POST', `/api/desktop/apps/${handle}/fill/press`, { row: 'r1' });
+        // r6473: the eighth's own red on the real road — the same press WITHOUT the fill id (a page that sends none) is refused by its
+        // own name and types nothing (its answer comes after any typing would have ended: the row still waiting proves none ran)
+        const bareP = await api('POST', `/api/desktop/apps/${handle}/fill/press`, { row: 'r1' });
+        const bareView = await api('GET', `/api/desktop/apps/${handle}/fill`);
+        const bareRow = bareView.j && bareView.j.fill && Array.isArray(bareView.j.fill.rows) ? bareView.j.fill.rows[0] : null;
+        ok(asked.code === 0 && !!purpose && bareP.status === 409 && !!bareP.j && bareP.j.code === 'fill_changed' && !!bareRow && bareRow.state === 'waiting',
+          'r6462 on the real road: a press naming no fill is refused by its own name (409 fill_changed) and nothing is typed — the row still waiting; the box\'s whole read-back below holds the value once',
+          { asked: asked.code, purpose, status: bareP.status, code: bareP.j && bareP.j.code, row: bareRow && bareRow.state });
+        const pressP = api('POST', `/api/desktop/apps/${handle}/fill/press`, { row: 'r1', fill: purpose });   // r6462: the press names the fill the page shows — the purpose the ask returned
         let seen = null;
         const running = await until(() => {
           let out = ''; try { out = execFileSync('ps', ['-eo', 'pid=,ppid=,args='], { encoding: 'utf8' }); } catch { return false; }
@@ -806,7 +814,7 @@ async function section3() {
         }, 10000, 20);
         const pr = await pressP;
         const paused = await cli('vsst_aaaa', 'snapshot', handle);   // the row typed, the fill not ended: the span still stands
-        const done = await api('POST', `/api/desktop/apps/${handle}/fill/done`, { how: 'done' });
+        const done = await api('POST', `/api/desktop/apps/${handle}/fill/done`, { how: 'done', fill: purpose });
         const back = await cli('vsst_aaaa', 'snapshot', handle, '--json');
         try { snap = JSON.parse(back.out); } catch { }
         const status = purpose ? await cli('vsst_aaaa', 'fill-status', purpose) : { code: -1, out: '' };
