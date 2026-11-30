@@ -34,8 +34,8 @@ const CARD_ONE = i18nKey('Type into «{label}» from the vault? 1 row proposed')
 const CARD_MANY = i18nKey('Type into «{label}» from the vault? {n} rows proposed');
 const SWEEP_MS = 5000;
 const NOT_PRESSED = 'a row is typed, edited and handed back only by the person\'s own press on the fill panel — this request is not one';
-const byTheirPress = (o) => !!o && o.byPress === true;
-const FILL_CHANGED = 'the window\'s fill is not the one the panel showed (the agent asked again, or the page is older) — nothing was done; the panel reads the rows again';   // the person's door judged the press (ownerPageWhy) and says so — a word, never a press
+const byTheirPress = (o) => !!o && o.byPress === true;   // the person's door judged the press (ownerPageWhy) and says so — a word, never a press
+const FILL_CHANGED = 'the window\'s fill is not the one this page showed (the agent asked again, or the page is older) — nothing was done; reload the page';   // r6462 / r6467 (d): true for every page, an old one too
 
 function create({ windows, vault, logins, totp, todos = null, keyOf = () => null, sessionLive = null, announce = () => {}, broadcast = null, log = console, now = Date.now, rand = () => crypto.randomBytes(4).toString('hex'), sweepMs = SWEEP_MS } = {}) {
   const fills = new Map();    // handle → the open record (one a window)
@@ -44,6 +44,7 @@ function create({ windows, vault, logins, totp, todos = null, keyOf = () => null
   const closing = new Map();  // handle → { purpose, sessionId } — an end in progress (it waits for a typing to settle)
   const ended = new Map();    // purpose → { sessionId, sentence } — the last 64 ended fills, read by their asker alone
   const lastEnd = new Map();  // handle → the last end's answer (r6326 (4): a second Done answers as done) — dropped at a new ask
+  const lastId = new Map();   // handle → the id of the last fill that left this window, however its end went (r6467 (e))
   let timer = null;
   const say = (line) => { try { log.log?.(line); } catch { /* */ } };
   // the owner's live views are told THAT a window's fill changed — its handle only (never a row, a value or a length); the pane
@@ -68,7 +69,9 @@ function create({ windows, vault, logins, totp, todos = null, keyOf = () => null
     const cur = fills.get(h);
     if (cur && F.isOpen(cur)) throw named('fill_ask_open', `a fill of ${h} is already waiting for the user (purpose ${cur.id}) — wait for its sentence`);
     if (closing.has(h)) throw named('fill_ask_open', `the last fill of ${h} is ending — ask again once its sentence came`);
-    const r = F.askRecord({ id: `wf-${rand()}`, handle: h, label: info.label, app: info.app, sessionId: facts.sessionId || null, conversationKey: keyOf(facts.sessionId) || null, why, specs: rows, plains, at: now() });
+    let id = `wf-${rand()}`;
+    if (lastId.get(h) === id) id = `wf-${rand()}`;   // r6467 (e): never the id of the fill that just ended here (an old page's post would name it)
+    const r = F.askRecord({ id, handle: h, label: info.label, app: info.app, sessionId: facts.sessionId || null, conversationKey: keyOf(facts.sessionId) || null, why, specs: rows, plains, at: now() });
     if (!r.ok) throw named(r.code, r.why);
     const rec = r.rec;
     fills.set(h, rec);
@@ -236,6 +239,7 @@ function create({ windows, vault, logins, totp, todos = null, keyOf = () => null
     const rec = fills.get(h);
     if (!rec || !F.isOpen(rec)) return { ok: false, code: 'fill_done', why: 'no open fill on this window' };
     fills.delete(h);   // no press, edit or second end reaches it from here
+    lastId.set(h, rec.id);
     let finish = null;
     closing.set(h, { purpose: rec.id, sessionId: rec.sessionId, done: new Promise((r) => { finish = r; }) });
     let lifted = false, answer = { ok: false, code: 'fill_end_failed', why: 'the fill could not end cleanly' };

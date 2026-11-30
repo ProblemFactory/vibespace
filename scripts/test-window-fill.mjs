@@ -197,7 +197,7 @@ function stores({ locked = false, lockedState = false, stateName = null } = {}) 
 }
 /** The fill engine over stand-ins — every place a value could go, recorded. `windows` overrides the stand-in doors (the real
  *  window engine's, in ⑤); `disp` overrides da-one's display facts at the moment they are read; `live` = the live sessions. */
-function rig(EM = FE, { locked = false, lockedState = false, stateName = null, typeResults = [], windows: over = {}, disp = {}, live = null } = {}) {
+function rig(EM = FE, { randSeq = null, locked = false, lockedState = false, stateName = null, typeResults = [], windows: over = {}, disp = {}, live = null } = {}) {
   const places = { log: [], broadcast: [], todos: [], resolved: [], announce: [], uses: null, reads: null, typed: [], spans: [], listeners: [] };
   const st = stores({ locked, lockedState, stateName });
   places.uses = st.uses; places.reads = st.reads;
@@ -211,7 +211,7 @@ function rig(EM = FE, { locked = false, lockedState = false, stateName = null, t
     ...over,
   };
   const todos = { add: (key, item) => { places.todos.push({ key, item }); return { id: 'u1' }; }, get: (id) => (places.resolved.includes(id) ? { status: 'done' } : { status: 'open' }), setStatus: (id) => places.resolved.push(id), onStatus: (fn) => { places.listeners.push(fn); return () => { }; } };
-  const e = EM.create({ windows, vault: st.vault, logins: { recordOf: BL.recordOf }, totp: st.totp, todos, keyOf: (sid) => `sess-key-${sid}`, sessionLive: live ? (sid) => live.has(sid) : null, announce: (sid, text) => places.announce.push({ sid, text }), broadcast: (m) => places.broadcast.push(m), log: { log: (l) => places.log.push(String(l)), warn: (l) => places.log.push(String(l)) }, now: () => 1765200000000, rand: (() => { let n = 0; return () => (0xabcdef01 + n++).toString(16); })(), sweepMs: 0 });
+  const e = EM.create({ windows, vault: st.vault, logins: { recordOf: BL.recordOf }, totp: st.totp, todos, keyOf: (sid) => `sess-key-${sid}`, sessionLive: live ? (sid) => live.has(sid) : null, announce: (sid, text) => places.announce.push({ sid, text }), broadcast: (m) => places.broadcast.push(m), log: { log: (l) => places.log.push(String(l)), warn: (l) => places.log.push(String(l)) }, now: () => 1765200000000, rand: randSeq ? (() => { let i = 0; return () => randSeq[Math.min(i++, randSeq.length - 1)]; })() : (() => { let n = 0; return () => (0xabcdef01 + n++).toString(16); })(), sweepMs: 0 });
   return { e, places };
 }
 const f1 = { sessionId: 's1', browserKey: 'bk-1', conversationKey: 'conv-1' };
@@ -417,6 +417,12 @@ console.log('④ ONE TYPING A PRESS, THE PRESS VERDICT, THE LOCKED VAULT, THE RE
     'r6462: the person\'s press, add and Done named for fill A while B is open on the window are each refused fill_changed BEFORE anything else — nothing typed, nothing read, B untouched; a post naming no fill is refused the same way', sw);
   const swr = await swap(mutFE("    const fc = fillCheck(h, how); if (fc) return fc;   // r6462: BEFORE the lock, any vault read and any row — another fill's «r1» is never typed\n", '', '④ the press without its fill check'));
   ok(swr.typed === 1 && swr.press !== 'fill_changed', 'RED CONTROL: a press road without the check types B\'s r1 — another entry\'s value', swr);
+  // r6467 (e): a new ask never takes the id of the fill that just ended on that window (an old page's post would name it) — the
+  // draw that matches is drawn again; RED: a copy without the second draw hands B the ended fill's id
+  const sameId = async (EM) => { const X = rig(EM, { randSeq: ['abcdef01', 'abcdef01', 'abcdef09'] }); X.e.ask(f1, { handle: 'da-one', rows: ['secret:lic/value'] }); await X.e.withdraw('wf-abcdef01', 's1'); return X.e.ask(f1, { handle: 'da-one', rows: ['secret:lic/value'] }).purpose; };
+  const sid = await sameId(FE), sidr = await sameId(mutFE("    if (lastId.get(h) === id) id = `wf-${rand()}`;   // r6467 (e): never the id of the fill that just ended here (an old page's post would name it)\n", '', '④ the ask without its second draw'));
+  ok(sid === 'wf-abcdef09', `r6467 (e): the new ask on the window drew the ended fill's id and drew again — ${sid}`, sid);
+  ok(sidr === 'wf-abcdef01', 'RED CONTROL: without the second draw the new fill takes the ended one\'s id', sidr);
   const C = rig(); C.e.ask(f1, { handle: 'da-one', rows: [`${LOGIN}/account`] }); await press(C.e, 'da-one', 'r1');
   const cl = await C.e.viewerClosed('da-one');
   ok(cl.ok && cl.how === 'closed' && C.places.spans.some((s) => s[0] === 'end') && /closed the fill panel/.test(C.places.announce[0].text), 'the panel or the window closed without Done ends the fill THE SAME WAY: the pause lifts, the sentence says how many rows', C.places.announce[0].text);

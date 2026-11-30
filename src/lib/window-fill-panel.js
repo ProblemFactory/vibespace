@@ -68,7 +68,7 @@ export function mountFillPanel(host, id, live = null) {
   const close = iconBtn('remove', t('Close the fill (the agent is told how many rows were typed)')); close.onclick = () => end('closed');
   head.appendChild(close);
   const claimWhy = el('div', 'window-fill-claim'), claimTitle = el('div', 'window-fill-claim');
-  const notice = el('div', 'window-fill-notice'); notice.style.display = 'none';   // r6462: «the rows changed — nothing was typed», one line
+  const notice = el('div', 'window-fill-notice'); notice.style.display = 'none';   // r6462: «the rows changed — nothing was done», one line
   const take = el('div', 'window-fill-take');
   take.appendChild(el('span', 'window-fill-take-why', t('An agent holds this window, so your clicks reach it only after you take it over — to click into the box the row will be typed into.')));
   const takeBtn = el('button', 'window-fill-take-btn', t('Take over'));
@@ -119,9 +119,10 @@ export function mountFillPanel(host, id, live = null) {
 
   /** r6457: a read that ANSWERED — the fill shown now, or none. Only an answer that the fill is gone or is ANOTHER clears the
    *  add form; a read that FAILED (no answer) only hides the panel and clears nothing (the same fill comes back with its words). */
+  let afterRefusal = false;   // r6467 (a): the read that follows the refusal itself keeps the «rows changed» line
   function answered(next) {
     const fid = next ? next.id : null;
-    if (formFor !== null && fid !== formFor) resetForm();
+    if (formFor !== null && fid !== formFor) { resetForm(); if (!afterRefusal) show(notice, false); }   // another fill, or none: the line no longer applies
     formFor = fid;
     view = next;
   }
@@ -134,7 +135,7 @@ export function mountFillPanel(host, id, live = null) {
   /** r6462: the hub refused a post named for the fill this panel showed — another is open now (the agent asked again): nothing
    *  was done; the panel reads the rows again and says so in one line */
   const changedAnswer = (r) => !!r && r.code === 'fill_changed';
-  async function rowsChanged() { setText(notice, t('The rows changed — the agent asked again, so nothing was typed. Look at the rows, then press again.')); show(notice, true); await refresh(); }
+  async function rowsChanged() { setText(notice, t('The rows changed — the agent asked again, so nothing was done. Look at the rows, then press again.')); show(notice, true); afterRefusal = true; try { await refresh(); } finally { afterRefusal = false; } }
   const showing = () => (view ? view.id : '');   // the fill this panel shows — every post names it (r6462)
   async function edit(op) {
     const r = await post('/rows', { ...op, fill: showing() });
@@ -159,7 +160,7 @@ export function mountFillPanel(host, id, live = null) {
     const r = await post('/done', { how, fill: showing() });
     if (changedAnswer(r)) { await rowsChanged(); return; }
     if (!r || r.error) { showToast(r?.error || t('Could not end the fill'), { type: 'error' }); return; }
-    answered(null); render();
+    answered(null); show(notice, false); render();   // r6467 (a): a Done that went through — the line no longer applies
     // r6321: where the panel's own Take over took the window, its Done / Close hands it back — as a takeover's end does
     if (tookHere) { tookHere = false; const m = modeNow(); if (m && m.mine && typeof live.handBack === 'function') { try { await live.handBack(); } catch { /* the live view says why */ } } }
     showToast(how === 'done' ? t('Done — the agent is told how many rows were typed, never which') : t('Closed — the agent is told how many rows were typed'), { duration: 3500 });
