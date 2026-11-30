@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-3CY7RrqaKkK1m3pGXL846ZDRThUUS9v/m3VmA9alMf8='; style-src 'sha256-G2uhfKe0J8BGy8GEhwUsCTZXDDZp1J/HoD12kjiHTIw='; connect-src 'self'; img-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer">
+<link rel="icon" href="data:,"><title>VibeSpace</title>
+<style>:root{color-scheme:light dark;font:16px/1.45 system-ui,sans-serif}
+body{margin:0;background:Canvas;color:CanvasText}
+main{max-width:34rem;margin:0 auto;padding:16px}
+h1{font-size:1.15rem;margin:.2em 0 .5em}
+h1,.detail{white-space:pre-wrap;overflow-wrap:anywhere}
+.detail{margin:0 0 12px}
+.who,.note{font-size:.85rem;opacity:.8}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+button,.door{font:inherit;padding:8px 14px;border-radius:8px;border:1px solid GrayText;background:ButtonFace;color:ButtonText;text-decoration:none;display:inline-block}
+textarea{box-sizing:border-box;width:100%;min-height:5.5em;font:inherit;padding:8px;border-radius:8px}
+.arming button{opacity:.55}
+</style>
+</head><body><main id="c"></main>
+<script>(() => {
+  'use strict';
+  // B-3dc8: ONE card and its person's press; no app load, no socket; an item's strings are TEXT (docs/kb-file-structure.md).
+  const W = {
+    title: { en: 'VibeSpace — a card', zh: 'VibeSpace — 一张卡片', ja: 'VibeSpace — カード' },
+    notCard: { en: 'This address is not a card.', zh: '这个地址不是一张卡片。', ja: 'このアドレスはカードではありません。' },
+    loading: { en: 'Loading…', zh: '正在加载…', ja: '読み込み中…' },
+    gone: { en: 'This item is gone — answered and cleared, or never here.', zh: '这一项已不在 — 已回答并清除，或从未存在。', ja: 'この項目はもうありません — 回答済みで消去されたか、最初からありません。' },
+    door: { en: 'Open it in VibeSpace', zh: '在 VibeSpace 中打开', ja: 'VibeSpace で開く' },
+    doorWhy: { en: 'This kind of item is answered in VibeSpace.', zh: '这类事项要在 VibeSpace 里处理。', ja: 'この種類の項目は VibeSpace で対応します。' },
+    asks: { en: '{who} asks', zh: '{who} 问', ja: '{who} からの質問' },
+    attached: { en: 'Attached (open it in VibeSpace):', zh: '附件（在 VibeSpace 中打开）：', ja: '添付（VibeSpace で開く）：' },
+    reply: { en: 'Your reply', zh: '你的回复', ja: 'あなたの返信' },
+    send: { en: 'Send', zh: '发送', ja: '送信' },
+    done: { en: 'Done', zh: '完成', ja: '完了' },
+    dismiss: { en: 'Dismiss', zh: '忽略', ja: '閉じる' },
+    undo: { en: 'Undo', zh: '撤销', ja: '元に戻す' },
+    sent: { en: 'Sent.', zh: '已发送。', ja: '送信しました。' },
+    resumed: { en: 'Sent — the conversation was resumed to take it.', zh: '已发送 — 会话已恢复来接收它。', ja: '送信しました — 受け取るために会話を再開しました。' },
+    markedDone: { en: 'Marked done.', zh: '已标为完成。', ja: '完了にしました。' },
+    dismissed: { en: 'Dismissed.', zh: '已忽略。', ja: '閉じました。' },
+    reopened: { en: 'Open again.', zh: '已重新打开。', ja: 'もう一度開きました。' },
+    answered: { en: 'Answered elsewhere.', zh: '已在别处回答。', ja: 'ほかの場所で回答済みです。' },
+    wentThrough: { en: 'It went through.', zh: '已经送达。', ja: '届きました。' },
+    pressAgain: { en: 'Not sent — press again when ready.', zh: '未发送 — 准备好后再按一次。', ja: '送信されていません — 準備ができたらもう一度押してください。' },
+    changed: { en: 'It changed since you saw it — read it again.', zh: '你看到之后它变了 — 请再读一遍。', ja: '表示した後に変わりました — もう一度読んでください。' },
+    arming: { en: 'Just appeared — read it first, then press.', zh: '刚出现 — 先读完再按。', ja: '表示されたばかりです — 読んでから押してください。' },
+    signedOut: { en: 'Signed out — what you typed is still here.', zh: '已退出登录 — 你输入的内容还在。', ja: 'サインアウトしました — 入力した内容は残っています。' },
+    signIn: { en: 'Sign in', zh: '登录', ja: 'サインイン' },
+    offline: { en: 'No connection — nothing was sent.', zh: '没有连接 — 什么都没有发送。', ja: '接続がありません — 何も送信されていません。' },
+    retry: { en: 'Try again', zh: '重试', ja: 'もう一度' },
+    refused: { en: 'Refused: {why}', zh: '被拒绝：{why}', ja: '拒否されました：{why}' },
+    'todos-unread': { en: 'The tray cannot be read right now — nothing changed.', zh: '现在读不到待办列表 — 什么都没有改变。', ja: '今はトレイを読めません — 何も変わっていません。' },
+    empty: { en: 'Write a reply first.', zh: '请先写回复。', ja: '先に返信を書いてください。' },
+    too_long: { en: 'The reply is too long.', zh: '回复太长了。', ja: '返信が長すぎます。' },
+    no_session: { en: 'This item belongs to no conversation — answer it in VibeSpace.', zh: '这一项不属于任何会话 — 请在 VibeSpace 里回答。', ja: 'この項目はどの会話にも属していません — VibeSpace で回答してください。' },
+    resume_failed: { en: 'The conversation could not be reopened.', zh: '会话无法重新打开。', ja: '会話を再開できませんでした。' },
+    not_chat: { en: 'That conversation is a terminal — answer it in VibeSpace.', zh: '那个会话是终端 — 请在 VibeSpace 里回答。', ja: 'その会話はターミナルです — VibeSpace で回答してください。' },
+    host_unreachable: { en: 'Its machine cannot be reached right now.', zh: '现在连不上它所在的机器。', ja: '今はそのマシンに接続できません。' },
+    send_failed: { en: 'Not sent.', zh: '未发送。', ja: '送信されていません。' },
+  };
+  const LANG = (() => { let p = null; try { p = localStorage.getItem('vibespace.lang'); } catch {} const n = (navigator.language || '').toLowerCase();
+    return p && p !== 'auto' && ['en', 'zh', 'ja'].includes(p) ? p : n.startsWith('zh') ? 'zh' : n.startsWith('ja') ? 'ja' : 'en'; })();
+  const w = (k, p) => String((W[k] && (W[k][LANG] || W[k].en)) || k).replace(/\{(\w+)\}/g, (m, n) => (p && n in p ? String(p[n]) : m));
+  const ARM_MS = 700;
+  const armVerdict = ({ armedAt = 0, now = Date.now(), trusted = true } = {}) => { const wait = Math.max(0, (Number(armedAt) || 0) - (Number(now) || 0)); return trusted ? { armed: wait === 0, waitMs: wait } : { armed: true, waitMs: 0 }; };
+  const CARD_RE = /^#(foryou)\/([A-Za-z0-9_-]{1,80})$/;
+  const root = document.getElementById('c');
+  document.documentElement.lang = LANG === 'zh' ? 'zh-CN' : LANG;
+  document.title = w('title');
+  if (window.top !== window.self) return;
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = String(text); return e; };
+  const btn = (text, run) => { const b = el('button', null, text); b.type = 'button'; b.addEventListener('click', (ev) => run(ev)); return b; };
+  const door = () => { const a = el('a', 'door', w('door')); a.href = '/'; return a; };
+  let armedAt = 0;
+  const draw = (...nodes) => {
+    root.replaceChildren(...nodes);
+    armedAt = Date.now() + ARM_MS; root.classList.add('arming');
+    setTimeout(() => { if (Date.now() >= armedAt) root.classList.remove('arming'); }, ARM_MS + 30);
+  };
+  const m = CARD_RE.exec(location.hash);
+  if (!m) { draw(el('p', 'note', w('notCard')), door()); return; }
+  const id = m[2], base = '/api/user-todos/' + encodeURIComponent(id);
+  let cur = null, busy = false, typed = '', undoable = false;
+  const api = async (path, body) => {
+    let r = null, d = {};
+    try {
+      r = await fetch(path, body === undefined ? { credentials: 'same-origin', headers: { Accept: 'application/json' } }
+        : { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify(body) });
+    } catch { return { net: true, status: 0, ok: false, d }; }
+    try { d = (await r.json()) || {}; } catch {}
+    return { net: false, status: r.status, ok: r.ok && d.ok !== false && d.success !== false, d };
+  };
+  const named = (r) => (r.net ? w('offline') : W[r.d.code] ? w(r.d.code) : w('refused', { why: r.d.error || r.d.code || r.status }));
+  const signInLink = () => { const a = el('a', 'door', w('signIn')); a.href = '/login' + location.hash; return a; };
+  async function load(note, extra) {
+    const r = await api(base);
+    if (r.status === 401) return draw(el('p', 'note', w('signedOut')), signInLink());
+    if (r.status === 404) return draw(el('p', 'note', w('gone')), door());
+    if (!r.ok) return draw(el('p', 'note', named(r)), btn(w('retry'), () => load()));
+    cur = r.d; render(note, extra);
+  }
+  function render(note, extra) {
+    const it = cur.item || {}, parts = [];
+    if (it.sessionName) parts.push(el('p', 'who', w('asks', { who: it.sessionName })));
+    parts.push(el('h1', null, it.text || ''));
+    if (it.detail) parts.push(el('p', 'detail', it.detail));
+    if (Array.isArray(it.artifacts) && it.artifacts.length) {
+      parts.push(el('p', 'who', w('attached')));
+      for (const a of it.artifacts) parts.push(el('p', 'detail', (a && (a.name || a.path || a.url)) || ''));
+    }
+    if (cur.page !== 'ask') { parts.push(el('p', 'note', w('doorWhy')), door()); return draw(...parts); }
+    if (it.status !== 'open') {
+      if (it.reply && it.reply.text) parts.push(el('p', 'detail reply', it.reply.text));
+      parts.push(el('p', 'note', note || w('answered')));
+      const row = el('div', 'row');
+      if (undoable) row.append(btn(w('undo'), (ev) => press('status', 'open', ev)));
+      row.append(door()); parts.push(row);
+      return draw(...parts);
+    }
+    if (cur.chips && cur.chips.length) { const row = el('div', 'row'); for (const c of cur.chips) row.append(btn(c, (ev) => press('chip', c, ev))); parts.push(row); }
+    const box = el('textarea'); box.placeholder = w('reply'); box.value = typed; box.addEventListener('input', () => { typed = box.value; });
+    parts.push(box);
+    const row = el('div', 'row');
+    row.append(btn(w('send'), (ev) => press('reply', typed, ev)), btn(w('done'), (ev) => press('status', 'done', ev)), btn(w('dismiss'), (ev) => press('status', 'dismissed', ev)));
+    parts.push(row);
+    if (note) parts.push(el('p', 'note', note));
+    if (extra) parts.push(extra);
+    draw(...parts);
+  }
+  async function press(kind, value, ev) {
+    if (busy || !cur) return;
+    if (!armVerdict({ armedAt, now: Date.now(), trusted: !(ev && ev.isTrusted === false) }).armed) return say(w('arming'));
+    busy = true;
+    const reply = kind !== 'status';
+    const r = await api(reply ? base + '/reply' : base, reply ? { text: value, shown: cur.shown } : { status: value, shown: cur.shown });
+    busy = false;
+    if (r.ok) {
+      if (kind === 'reply') typed = '';
+      undoable = kind === 'status' && value !== 'open';
+      return load(reply ? (r.d.reopened ? w('resumed') : w('sent')) : value === 'done' ? w('markedDone') : value === 'dismissed' ? w('dismissed') : w('reopened'));
+    }
+    if (r.status === 401) return render(w('signedOut'), signInLink());
+    if (r.status === 409 && r.d.code === 'changed_since_shown') return load(w('changed'));
+    if (r.net || r.status >= 500) return recheck(r, reply);
+    render(named(r));
+  }
+  async function recheck(r0, reply) {
+    const shown = cur.shown, r = await api(base);
+    if (!r.ok) return render(named(r0) + ' ' + w('pressAgain'));
+    cur = r.d;
+    const it = cur.item || {};
+    if (it.status !== 'open') { undoable = false; return render(reply && it.resolvedBy === 'reply' ? w('wentThrough') : w('answered')); }
+    render(cur.shown === shown ? named(r0) + ' ' + w('pressAgain') : w('changed'));
+  }
+  function say(text) { let n = root.querySelector('.say'); if (!n) { n = el('p', 'note say'); root.append(n); } n.textContent = text; }
+  draw(el('p', 'note', w('loading')));
+  load();
+})();
+</script>
+</body></html>

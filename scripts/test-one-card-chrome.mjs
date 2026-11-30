@@ -1,0 +1,118 @@
+#!/usr/bin/env node
+// test-one-card-chrome — THE ONE-CARD PAGE IN A REAL BROWSER (heavy, chrome — row B-3dc8 U1, 主开发 r6400: «one heavy chrome
+// leg: the real requests counted; the sign-in road back to the card»). A worktree hub (scripts/hub-boot.mjs) with a sign-in
+// password and ONE plain ask seeded in its For-you store; a fresh headless Chrome through the door (cdp-page-target startChrome),
+// signed out:
+//   ① THE SIGN-IN ROAD (item 8): /card.html#foryou/<id> signed out ⇒ the gate's 302 to /login keeps the fragment ⇒ the password
+//     sign-in goes back to THAT card (never to the app)
+//   ② THE CARD (items 2, 3, 9): the ask drawn as text; the served page carries its three headers (frame-ancestors none, no
+//     Referer, no-store); a person's press (the still door's real Input events) on Done after ARM_MS marks it done; Undo reopens it
+//   ③ THE REAL REQUESTS COUNTED (item 7): from the card's own load on, exactly the page, the item read, the press and the
+//     fresh read — no bundle, no socket, no favicon, nothing else on the wire
+//   ④ SIGNED OUT WHILE OPEN (item 4): the cookie ended elsewhere; a typed reply's Send answers 401 ⇒ «signed out», the typed
+//     words still in the box, a sign-in link back to the card
+// The arming hold itself is held by test-one-card (a stand-in clock; a real one would race the machine's load).
+// Run: node scripts/test-one-card-chrome.mjs   (SKIPs without chrome)
+import { execSync } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
+import { freePorts, ONBOARDED_SOURCE, vncEnv, realClicker, CHROME_QUIET } from './scratch.mjs';
+import { mintRoot, startHub, strippedEnv } from './hub-boot.mjs';
+import { startChrome } from './cdp-page-target.mjs';
+import { checker } from './lib/check.mjs';
+const require = createRequire(import.meta.url);
+const repo = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
+const CHROME = ['/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium'].find((p) => fs.existsSync(p));
+if (!CHROME) { console.log('SKIP: no chrome/chromium'); process.exit(0); }
+const VNC_ENV = await vncEnv();   // per-run singleton-Desktop display + port (test-architecture §57)
+const [PORT, CDP_PORT] = await freePorts(2);
+const root = mintRoot('one-card-chrome'), wt = path.join(root, 't'), HOME = path.join(root, 'home'), PROFILE = path.join(root, 'chrome'), chromeHome = path.join(root, 'chrome-home');
+for (const d of [HOME, PROFILE, chromeHome]) fs.mkdirSync(d, { recursive: true });
+const { ok, report } = checker();
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const SIGN_IN = 'one-card-sign-in-4';
+const ID = 'ut-0c0c0c0c0c';
+
+execSync(`git worktree add --detach ${wt} HEAD`, { cwd: repo, stdio: 'ignore' });
+for (const f of ['src', 'public', 'server.js', 'package.json']) execSync(`rm -rf ${wt}/${f} && cp -r ${repo}/${f} ${wt}/${f}`);
+fs.symlinkSync(path.join(repo, 'node_modules'), path.join(wt, 'node_modules'));
+// the plain ask, in the store's own file before the hub reads it (an agent's own ask: via 'ask', no action, its two options)
+fs.mkdirSync(path.join(wt, 'data'), { recursive: true });
+fs.writeFileSync(path.join(wt, 'data', 'user-todos.json'), JSON.stringify({ items: [{ id: ID, sessionKey: 'claude:one-card-asker', text: 'Ship the release <b>tonight</b>?', detail: 'The gate is green.\nThe notes are written.', urgency: 'normal', kind: 'action', status: 'open', by: 'agent', sessionName: 'Builder', jobId: null, i18n: null, action: null, expiresAt: null, options: ['Yes', 'Not yet'], reply: null, origin: 'agent', via: 'ask', createdAt: Date.now(), resolvedAt: null, resolvedBy: null }] }));
+const hub = startHub({ root, tree: wt, port: PORT, env: { ...strippedEnv(), ...VNC_ENV, HOME, VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: SIGN_IN } });
+const { child: chrome, target } = await startChrome(CHROME, [...CHROME_QUIET, '--headless=new', `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu', '--no-sandbox', '--disable-dev-shm-usage', '--password-store=basic',
+  '--window-size=420,860', '--disable-background-timer-throttling', `--user-data-dir=${PROFILE}`, 'about:blank'], { env: { ...process.env, HOME: chromeHome }, suite: 'test-one-card-chrome' });
+process.on('exit', () => { try { chrome.kill('SIGKILL'); } catch { } });   // the tree, the home and the profile go with hub-boot.mjs's root
+if (!target) { ok(false, 'boot: a chrome page target'); report(); }
+
+const WebSocket = require('ws');
+const ws = new WebSocket(target.webSocketDebuggerUrl, { maxPayload: 64 * 1024 * 1024 });
+await new Promise((r) => ws.on('open', r));
+let seq = 0; const pend = new Map();
+const reqs = [], resp = new Map();
+ws.on('message', (d) => {
+  const m = JSON.parse(d);
+  if (m.id && pend.has(m.id)) { pend.get(m.id)(m); pend.delete(m.id); return; }
+  if (m.method === 'Network.requestWillBeSent') { const u = new URL(m.params.request.url, 'http://x'); reqs.push({ id: m.params.requestId, method: m.params.request.method, path: u.protocol.startsWith('http') ? u.pathname : u.protocol, type: m.params.type }); }
+  if (m.method === 'Network.responseReceived') resp.set(m.params.requestId, { status: m.params.response.status, headers: m.params.response.headers });
+});
+const cdp = (method, params = {}) => new Promise((res, rej) => { const id = ++seq; pend.set(id, (m) => (m.error ? rej(new Error(m.error.message)) : res(m.result))); ws.send(JSON.stringify({ id, method, params })); });
+const evalJs = async (expr) => { const r = await cdp('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true }); return r.result ? r.result.value : undefined; };
+const until = async (expr, { timeout = 15000, step = 100 } = {}) => { const t0 = Date.now(); for (;;) { let v = null; try { v = await evalJs(expr); } catch { } if (v) return v; if (Date.now() - t0 > timeout) return v; await sleep(step); } };
+const realClick = realClicker({ evalJs, cdp });
+/** A PERSON's press on the button that reads `label` (the still door: real Input events, isTrusted — the arm verdict holds these). */
+const press = (label) => realClick(`([...document.querySelectorAll('button')].find((b) => b.textContent === ${JSON.stringify(label)}) || null)`);
+const bodyText = () => evalJs('document.body.innerText');
+const URL_ = hub.url();
+
+try {
+  await cdp('Page.enable'); await cdp('Runtime.enable'); await cdp('Network.enable');
+  await cdp('Page.addScriptToEvaluateOnNewDocument', { source: ONBOARDED_SOURCE });
+  ok(await hub.ready() === true, 'the hub is up (a sign-in password; one plain ask in For you)');
+
+  console.log('① the sign-in road back to the card (item 8)');
+  await cdp('Page.navigate', { url: `${URL_}/card.html#foryou/${ID}` });
+  const atLogin = await until(`location.pathname === '/login' && location.hash === ${JSON.stringify('#foryou/' + ID)} && !!document.getElementById('pw')`, { timeout: 15000 });
+  ok(atLogin === true, 'signed out, the card\'s address lands on the sign-in page WITH the card\'s fragment (the gate\'s 302 keeps it)', await evalJs('location.href'));
+  const mark = reqs.length;
+  await evalJs(`(() => { document.getElementById('pw').value = ${JSON.stringify(SIGN_IN)}; document.getElementById('f').requestSubmit(); return true; })()`);
+  const back = await until(`location.pathname === '/card.html' && location.hash === ${JSON.stringify('#foryou/' + ID)} && !!document.querySelector('h1')`, { timeout: 15000 });
+  ok(back === true, 'the password sign-in goes back to THAT card (not to the app)', await evalJs('location.href'));
+
+  console.log('② the card (items 2, 3, 9)');
+  await sleep(900);
+  const drawn = await evalJs(`({ h1: document.querySelector('h1').textContent, b: document.querySelectorAll('b').length, imgs: document.querySelectorAll('img').length, buttons: [...document.querySelectorAll('button')].map((x) => x.textContent), box: !!document.querySelector('textarea') })`);
+  ok(drawn.h1 === 'Ship the release <b>tonight</b>?' && drawn.b === 0 && drawn.imgs === 0 && JSON.stringify(drawn.buttons) === JSON.stringify(['Yes', 'Not yet', 'Send', 'Done', 'Dismiss']) && drawn.box === true, 'the ask is drawn as TEXT (its <b> stays letters), its chips, a reply box, Send / Done / Dismiss', drawn);
+  const docReq = reqs.slice(mark).find((r) => r.path === '/card.html' && r.type === 'Document');
+  const h = (docReq && resp.get(docReq.id) && resp.get(docReq.id).headers) || {};
+  const hv = (k) => h[Object.keys(h).find((x) => x.toLowerCase() === k)];
+  ok(hv('content-security-policy') === "frame-ancestors 'none'" && hv('referrer-policy') === 'no-referrer' && hv('cache-control') === 'no-store', 'the served page carries its three headers: frame-ancestors none, no Referer, no-store (item 3)', h);
+  const loadAt = reqs.indexOf(docReq);
+  ok(await press('Done') === true, 'a person\'s press on Done (the still door)', realClick.lastMiss);
+  const done = await until(`document.body.innerText.includes('Marked done.') && [...document.querySelectorAll('button')].some((b) => b.textContent === 'Undo')`, { timeout: 10000 });
+  ok(done === true, 'after ARM_MS the press marks it done, drawn from a fresh read, with Undo', await bodyText());
+
+  console.log('③ the real requests counted (item 7)');
+  await sleep(300);
+  const after = reqs.slice(loadAt), seen = after.filter((r) => r.path !== 'data:').map((r) => `${r.method} ${r.path}`), dataUrls = after.filter((r) => r.path === 'data:').length;   // a data: address is no request on the wire
+  const want = ['GET /card.html', `GET /api/user-todos/${ID}`, `POST /api/user-todos/${ID}`, `GET /api/user-todos/${ID}`];
+  ok(loadAt >= 0 && JSON.stringify(seen) === JSON.stringify(want), `from the card's own load: exactly the page, the read, the press and the fresh read — no bundle, no socket, no favicon (${seen.length} requests on the wire; ${dataUrls} data: address)`, seen);
+  await sleep(900);
+  ok(await press('Undo') === true, 'a person\'s press on Undo', realClick.lastMiss);
+  const reopened = await until(`document.body.innerText.includes('Open again.') && !!document.querySelector('textarea')`, { timeout: 10000 });
+  ok(reopened === true, 'Undo reopens it: the open card is back', await bodyText());
+
+  console.log('④ signed out while the card is open (item 4)');
+  await evalJs(`(() => { const t = document.querySelector('textarea'); t.value = 'ship it after the notes'; t.dispatchEvent(new Event('input')); return true; })()`);
+  const out = await evalJs(`fetch('/api/logout', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }).then((r) => r.status)`);
+  await sleep(900);
+  ok(await press('Send') === true, 'a person\'s press on Send', realClick.lastMiss);
+  const so = await until(`document.body.innerText.includes('Signed out — what you typed is still here.')`, { timeout: 10000 });
+  const st = await evalJs(`({ box: document.querySelector('textarea') && document.querySelector('textarea').value, link: [...document.querySelectorAll('a')].map((a) => a.getAttribute('href')) })`);
+  ok(out === 200 && so === true && st.box === 'ship it after the notes' && st.link.includes(`/login#foryou/${ID}`), 'the cookie ended elsewhere: Send answers 401 ⇒ «signed out», the typed words still in the box, a sign-in link back to THIS card', { out, st });
+} catch (e) {
+  ok(false, 'the run threw', String((e && e.stack) || e));
+}
+report();

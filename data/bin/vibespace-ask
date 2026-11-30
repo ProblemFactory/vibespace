@@ -224,6 +224,8 @@ async function fileItem(typed) {
   const trayName = tray.name || 'the user\'s tray', trayPhrase = tray.phrase || trayName;
   console.log((item.existing ? 'already in ' + trayName + ' (refreshed): ' : 'added to ' + trayPhrase + ': ') + item.text + '  (' + item.id + ')');
   if (answer.filed && !item.existing) console.log(answer.filed);   // lane chat-needs-you-card: THE line to quote — the hub's words (the card in this conversation + the tray)
+  // B-3dc8 U1 (r6400 item 12): THE ONE DOOR — the item's own one-card page (a phone opens it alone, no app load); relative = no public address set
+  if (answer.card && answer.card.url) console.log('  on a phone: ' + answer.card.url + (answer.card.relative ? '  (a path on this hub: the instance has no public address set — join it to the address the user opens VibeSpace at)' : '  (the card alone — hand it to the user where you reach them)'));
   console.log('  ' + TX.sentLine(answer, text, detail));   // lane cli-one-text-arg: the route's count — a cut is visible here
   if (Array.isArray(item.options) && item.options.length) console.log('  options: ' + item.options.join(' | ') + '  (a chip reply arrives as exactly that label)');
   if (answer.proposed) console.log('  ' + answer.proposed);   // lane setting-doors pick 2: the hub's words for a --propose (src/ask-setting.js proposedLine) — what the owner sees and what one press does

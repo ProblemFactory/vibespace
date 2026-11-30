@@ -57,12 +57,14 @@ const { checkReplyText, composeReply, replyVerdict } = require('../inbox-reply.j
 const { judgeImageBase64, refusalVars, REFUSAL_WORDS, REPLY_WORDS } = require('../image-attach-rule.js'); // B-51dd: THE picture rule — the page's door asked it, the route asks it again
 const { imageLimitsOf, harnessOfRecord } = require('../backend-caps.js');   // batch 20 cure: judged with the HARNESS of the conversation the reply goes to
 const { conversationOfKey } = require('../inbox-reopen.js');   // …a reopened one's harness is its key's
+const { askPageView, shownHolds } = require('../ask-shown.js');   // B-3dc8 U1: what the one-card page's card shows (its digest, its chips, its kind)
 
 const STATUS = Object.freeze({
   agent_forbidden: 403, not_found: 404, 'todos-unread': 503,   // B-44f3: For you held unread — refused by name
   empty: 400, too_long: 400, input_rejected: 400, too_large: 400, bad_image: 400,
   no_session: 409, job_item: 409, card_item: 409, exit_ask: 409, no_live_session: 409, not_chat: 409, attach_failed: 409, host_unreachable: 409,   // B-cd4b: a restored survivor whose attach threw
   resume_failed: 409, rewind_out: 409, send_failed: 500,
+  changed_since_shown: 409,   // B-3dc8 U1 (r6400 item 9): the card that pressed showed another item than stands now — nothing sent
 });
 // who pressed it (a sign-in's handle, never the cookie) — the act a reopen starts on a device names it (src/device-audit.js)
 const byOf = (req) => { try { return require('../device-audit.js').byOfReq(req); } catch { return null; } };
@@ -151,6 +153,9 @@ function registerUserTodoReplyRoutes(app, { userTodos, activeSessions, sendUserI
       if (userTodos.isHeldUnread?.()) return fail(res, 'todos-unread', userTodos.unreadRefusal('a reply'));   // B-44f3: before any send — nothing is sent for an item the list cannot read
       const item = userTodos.get(String(req.params.id));
       if (!item) return fail(res, 'not_found', 'item not found');
+      // B-3dc8 U1 (r6400 item 9): a press that carries `shown` (the one-card page: always) is judged against the item as it stands —
+      // BEFORE any send or reopen; this route never refuses on status, so the digest is what stops a reply to an item answered elsewhere
+      if (!shownHolds(item, req.body && req.body.shown)) return fail(res, 'changed_since_shown', 'what this card showed is not this item as it stands now (answered, refiled or changed) — read it again; nothing was sent');
       // the conversation the reply goes to — FIRST, so its pictures are judged with ITS harness (the live one's, else the one the
       // reopen would resume: its key names it); a conversation nobody can name has no numbers (the reopen refuses it anyway)
       const hit = sessionForItem(item, activeSessions, sessionStatusKey);
@@ -217,7 +222,7 @@ function registerResolveManyRoute(app, { userTodos }) {
   app.post('/api/user-todos/notices/unread', noticesDoor(false));
 }
 
-/** GET /api/user-todos/:id → {item} — ONE item WHOLE, whatever its status (2026-09-27, the
+/** GET /api/user-todos/:id → {item, shown, chips, page} — ONE item WHOLE, whatever its status (B-3dc8 U1: + what the one-card page's card shows) (2026-09-27, the
  *  For-you window's verify round). The snapshot every client receives carries a RESOLVED
  *  item's detail as a 300-char preview (`detailTruncated: true`, src/user-todos.js previewOf)
  *  so history never grows the broadcast; the window fetches the whole record here when it
@@ -230,7 +235,7 @@ function registerItemReadRoute(app, { userTodos }) {
     if (userTodos.isHeldUnread?.()) return res.status(503).json({ error: userTodos.unreadRefusal('reading an item'), code: 'todos-unread' });   // B-44f3: unread, never «not found»
     const item = userTodos.get(String(req.params.id));
     if (!item) return res.status(404).json({ error: 'item not found', code: 'not_found' });
-    res.json({ item });
+    res.json({ item, ...askPageView(item) });   // B-3dc8 U1 (r6400 items 9 to 11): + shown (the digest a press carries back), chips (the app's own), page (ask | door)
   });
 }
 

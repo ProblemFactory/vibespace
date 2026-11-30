@@ -42,11 +42,25 @@ function ownStamp(publicDir, req) {
   return own && own !== v ? `${req.path}?v=${own}` : null;
 }
 
+/** THE HEADERS A META TAG CANNOT CARRY, per served file (row B-3dc8 U1, 主开发 r6400 item 3): the one-card page (public/card.html)
+ *  holds its own meta policy (a hash: a static file carries no nonce), but a meta policy ignores frame-ancestors and no meta
+ *  sets Cache-Control — so THIS table, inside create() (server.js's mount line is pinned by test-csp-report ⑨), sets them on
+ *  that one file: never framed by another page, no Referer, never kept. Every other file is served as before. */
+const FILE_HEADERS = Object.freeze({
+  'card.html': Object.freeze({ 'Content-Security-Policy': "frame-ancestors 'none'", 'Referrer-Policy': 'no-referrer', 'Cache-Control': 'no-store' }),
+});
+/** express.static's setHeaders: the row of FILE_HEADERS for a file directly in publicDir, by its name. */
+function headersFor(publicDir, file, res) {
+  if (path.dirname(path.resolve(file)) !== path.resolve(publicDir)) return;
+  const row = FILE_HEADERS[path.basename(file)];
+  if (row) for (const [k, v] of Object.entries(row)) res.setHeader(k, v);
+}
+
 /** The middleware server.js mounts: express.static(publicDir) for every path but a source map's. */
 function create(publicDir, opts = { etag: true, lastModified: true, maxAge: 0 }) {
-  const files = express.static(publicDir, opts);
+  const files = express.static(publicDir, { ...opts, setHeaders: (res, file) => headersFor(publicDir, file, res) });
   const serve = (req, res, next) => { const to = ownStamp(publicDir, req); if (!to) return files(req, res, next); res.set('Cache-Control', 'no-store'); return res.redirect(302, to); };
   return (req, res, next) => (buildOnly(req.path) ? next() : serve(req, res, next));
 }
 
-module.exports = { create, buildOnly, BUILD_ONLY_RE, stampOf, ownStamp };
+module.exports = { create, buildOnly, BUILD_ONLY_RE, stampOf, ownStamp, FILE_HEADERS, headersFor };

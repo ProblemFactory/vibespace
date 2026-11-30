@@ -597,7 +597,9 @@ self.addEventListener('fetch', (e) => {
     });
   }
 
-  return { publish, publishContent, setFlags, remove, list, byId, bySrcPath, serve, serveRaw, urlFor, originOf, registerRoutes, STORAGE_SHIM, injectShim, heldWords: () => hold.words(), heldFacts: () => hold.held(), _hold: hold };
+  // B-3dc8 U1 (r6400 item 12): the instance's OWN address record — the base a link handed to an agent is built on (never a Host)
+  const publicBase = () => String(publicUrl() || '').replace(/\/+$/, '');
+  return { publish, publishContent, setFlags, remove, list, byId, bySrcPath, serve, serveRaw, urlFor, originOf, publicBase, registerRoutes, STORAGE_SHIM, injectShim, heldWords: () => hold.words(), heldFacts: () => hold.held(), _hold: hold };
 }
 
 module.exports = { create, injectShim, COMPAT_PRELUDE, STORAGE_SHIM, CSP }; // CSP: the design preview's header too (lane design-ask)

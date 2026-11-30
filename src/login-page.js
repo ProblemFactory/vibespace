@@ -4,6 +4,7 @@
 // table's held words (src/signin-table.js heldWords: a folder / link / declared hold's sentences, B-dc3f (1)).
 const { LOGIN_WORDS, loginWords } = require('./login-words.js'); // lane ui-language: the sign-in page's words, whole in en / zh / ja
 const { heldWords } = require('./signin-table.js');   // B-dc3f (1): a folder / link / declared hold's words, its paths filled in
+const { CARD_HASH_RE, CARD_PAGE } = require('./card-address.js');   // B-3dc8 U1 (r6400 items 1, 8): the one-card page's address — ONE pattern, the return rule's
 
 /**
  * The login page. Password form when a password is set; Clerk SSO section
@@ -69,6 +70,10 @@ function loginHtml({ clerk = null, passwordEnabled = true, held = null, nonce = 
     for (const el of document.querySelectorAll('[data-w-ph]')) el.placeholder = w(el.dataset.wPh);
     const sb = document.getElementById('sso'); if (sb) sb.textContent = w('ssoLoading');
   }
+  // B-3dc8 U1 (r6400 item 8): where a sign-in goes — the one-card page this visitor came for (its fragment rode the gate's
+  // redirect here) ONLY when the fragment is a card's (src/card-address.js, its one pattern), else the app as before
+  const HOME = ${JSON.stringify(CARD_HASH_RE.source)};   // the pattern's own source: plain letters, digits and signs (no «<»)
+  const home = () => (new RegExp(HOME).test(location.hash) ? ${JSON.stringify(CARD_PAGE)} + location.hash : '/');
   const err = document.getElementById('err');
   document.getElementById('f').addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -79,7 +84,7 @@ function loginHtml({ clerk = null, passwordEnabled = true, held = null, nonce = 
       const r = await fetch('/api/login', { method:'POST', headers:{'Content-Type':'application/json'},
         body: JSON.stringify({ password: pwEl.value }) });
       const d = await r.json().catch(() => ({}));
-      if (r.ok) location.href = '/';
+      if (r.ok) location.href = home();
       else err.textContent = d.code && ALL[d.code] ? w(d.code) : (d.error || w('loginFailed'));
     } catch { err.textContent = w('network'); }
   });
@@ -112,7 +117,7 @@ function loginHtml({ clerk = null, passwordEnabled = true, held = null, nonce = 
           const r = await fetch('/api/clerk-login', { method:'POST', headers:{'Content-Type':'application/json'},
             body: JSON.stringify({ token }) });
           const d = await r.json().catch(() => ({}));
-          if (r.ok) { location.href = '/'; return; }
+          if (r.ok) { location.href = home(); return; }
           ssoBtn.disabled = false;
           ssoBtn.textContent = w('ssoSignIn');
           err.innerHTML = '';

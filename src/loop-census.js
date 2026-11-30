@@ -101,6 +101,7 @@ const OWNERS = Object.freeze([
   { id: 'workspace', words: 'the workspace: tasks, agent groups, For you, grants, automation, artifact rows, the design and doc registries, the decision engine, voice, feedback',
     rules: [lead('task|member-facts|backlog-select|groups-engine|groups-hold|channel-groups|group-card|msg-acl|worker-dispatch|dispatch-model|foryou|inbox|user-todos|main-asks?|helper-asks?|attention-model|grant-model|grants|ask-grant|ask-setting|setting-holds|automation|artifacts|artifact-registry|doc|published-pages|decision|rule-learning|text-model-client|voice|dropline|feedback|conversation-index|conversation-spec|search-index|search-model|records?-clear|assistant-note|notification-senders|session-status|may-use|end-proposals?'),
       name('image-attach-rule'),   // B-c9ed: THE picture rule — the For-you reply route judges a picture again with it (PURE)
+      name('ask-options|ask-shown|card-address'),   // B-3dc8 U1 (r6400): a For-you ask's chips, what its card shows (the one-card page's digest and kind) and the card's address — PURE, For you's own
       name('design'), but('design-', 'fs')] },
   { id: 'machines', words: 'the machines registry: hosts and pairing, browser records and leases, jobs records, mounts, desktop apps and windows, plugins, exits',
     rules: [dir('app-kinds|mount-providers|plugins|browser-backends'),

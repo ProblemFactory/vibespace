@@ -1284,11 +1284,13 @@ class UserTodoManager {
     return true;
   }
 
-  setStatus(id, status, by = 'user', { pressed = null } = {}) {
+  setStatus(id, status, by = 'user', { pressed = null, shown = null } = {}) {
     this._refuseUnread('changing an item');   // B-44f3
     if (!STATUSES.includes(status)) throw new Error(`status must be one of ${STATUSES.join('/')}`);
     const item = this._state.items.find((i) => i.id === id);
     if (!item) throw new Error('item not found');
+    // B-3dc8 U1 (r6400 item 9): a press that carries what its card showed (the one-card page) is judged against the item as it stands
+    if (!require('./ask-shown.js').shownHolds(item, shown)) throw Object.assign(new Error('what this card showed is not this item as it stands now (answered, refiled or changed) — read it again; nothing changed'), { code: 'changed_since_shown' });
     const no = decisionRefusal(item, status, by);   // lane wake-approve-card r2: a decision row's two verbs only, and final
     if (no) throw decisionError(no);
     ({ status, by } = hideOf(item, status, by));   // r3: a pointer's close by the person is a hide

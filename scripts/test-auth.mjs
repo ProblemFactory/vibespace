@@ -36,6 +36,8 @@
 //      counts — through the real gate in both auth modes: the owner's cookie presses; vsst_ / jbt_ / vsak_ are refused (401 by
 //      the gate with sign-in on, 403 agent_forbidden by the route with it off); a cross-site cookie write is the gate's 403.
 // Run: node scripts/test-auth.mjs
+//   ⑩ THE ONE-CARD PAGE (row B-3dc8 U1): public/card.html behind the real gate (302 /login for a navigation, 401 for a fetch,
+//      200 with the cookie or on an open instance) with its three headers from static-public's own table
 import fs from 'node:fs';
 import path from 'node:path';
 import http from 'node:http';
@@ -736,6 +738,31 @@ console.log('⑨ the loop-holds routes — the owner\'s cookie only, every beare
       `sign-in ${mode === 'password' ? 'ON' : 'OFF'}: the owner reads /api/loop-holds and starts a profile; vsst_ / jbt_ / vsak_ are refused on both (${mode === 'password' ? '401 by the gate' : '403 agent_forbidden by the routes'})`,
       { read: read.status, press: press.status, bearers: Object.fromEntries(Object.entries(b).map(([k, x]) => [k, `${x.status} ${(x.json && (x.json.code || x.json.error)) || ''}`])) });
     book.stop(); await I.close();
+  }
+}
+
+console.log('⑩ the one-card page (row B-3dc8 U1, r6400 items 3 and 8) — a page of the gate\'s, never a door; its own headers');
+{
+  // public/card.html served by the REAL static-public after the REAL gate (server.js's order): no new mount, no door. The piped
+  // interface serves the same sign-in page and its own 302 to /login (src/interface/signin.js) — covered by the same page rule
+  // (src/login-page.js's return to the card), not walked here.
+  const SP = require(path.join(REPO, 'src/server/static-public.js'));
+  const pub = path.join(DIR, 'one-card-public'); fs.mkdirSync(pub, { recursive: true });
+  fs.copyFileSync(path.join(REPO, 'public', 'card.html'), path.join(pub, 'card.html')); fs.writeFileSync(path.join(pub, 'other.html'), '<p>x</p>');
+  for (const mode of ['password', 'open']) {
+    const I = await instance(mode, { extra: (app) => app.use(SP.create(pub)) });
+    const ck = mode === 'password' ? I.cookie : {};
+    const nav = await new Promise((resolve, reject) => { const r = http.request({ host: OWN_HOST, port: I.port, path: '/card.html', method: 'GET', headers: { accept: 'text/html,application/xhtml+xml' } }, (x) => { x.resume(); x.on('end', () => resolve({ status: x.statusCode, location: x.headers.location })); }); r.on('error', reject); r.end(); });
+    const fetchNo = await hit(I, '/card.html', { method: 'GET', headers: { accept: '*/*' } });
+    const page = await new Promise((resolve, reject) => { const r = http.request({ host: OWN_HOST, port: I.port, path: '/card.html', method: 'GET', headers: { ...ck, accept: 'text/html' } }, (x) => { let d = ''; x.on('data', (c) => d += c); x.on('end', () => resolve({ status: x.statusCode, h: x.headers, text: d })); }); r.on('error', reject); r.end(); });
+    const other = await new Promise((resolve, reject) => { const r = http.request({ host: OWN_HOST, port: I.port, path: '/other.html', method: 'GET', headers: { ...ck } }, (x) => { x.resume(); x.on('end', () => resolve({ status: x.statusCode, h: x.headers })); }); r.on('error', reject); r.end(); });
+    const own = page.h['content-security-policy'] === "frame-ancestors 'none'" && page.h['referrer-policy'] === 'no-referrer' && page.h['cache-control'] === 'no-store';
+    const none = !other.h['content-security-policy'] && !other.h['referrer-policy'] && other.h['cache-control'] !== 'no-store';
+    if (mode === 'password') ok(nav.status === 302 && nav.location === '/login' && fetchNo.status === 401 && page.status === 200 && /<main id="c">/.test(page.text) && own && none,
+      'sign-in ON: /card.html with no cookie — a navigation gets 302 /login (the browser keeps the #card fragment), a fetch 401; with the cookie 200 and its three headers (frame-ancestors none, no Referer, no-store) — another public file none of them',
+      { nav, fetchNo: fetchNo.status, page: page.status, headers: { csp: page.h['content-security-policy'], ref: page.h['referrer-policy'], cache: page.h['cache-control'] }, other: other.h['cache-control'] });
+    else ok(page.status === 200 && own && none, 'sign-in OFF: /card.html is served as every page is (the open door), with its three headers', { page: page.status });
+    await I.close();
   }
 }
 
