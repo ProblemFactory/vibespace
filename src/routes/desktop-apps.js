@@ -733,6 +733,9 @@ const handoverVerb = (fn) => (req, res) => {
 router.post('/api/desktop/machine-desktop/handover/pause', handoverVerb((ho, host, b) => ho.pause(host, b.cause || 'owner_input'))); // the owner's own input in the window
 router.post('/api/desktop/machine-desktop/handover/resume', handoverVerb((ho, host) => ho.resume(host))); // 「继续交给它」
 router.post('/api/desktop/machine-desktop/handover/revoke', handoverVerb((ho, host) => ho.revoke(host))); // 「收回」
+// B-cef0 U2: the owner's window answers a still asked of it (a Mac's screenshot = one frame of the stream it plays) — people-only, the
+// write-origin verdict at the auth layer: no token caller can answer a frame; the engine believes it only for that ask, lease and stream
+router.post('/api/desktop/machine-desktop/handover/still', handoverVerb((ho, host, b) => ho.stillAnswer(host, b)));
 /** lane machine-desktop-apps: the machine's INSTALLED apps — listed ON it by witness (src/installed-apps.js), kept by the
  *  hub; `fresh=1` = Check again (listed now). Answered 200 with the list as it is when the machine cannot list right
  *  now (`code`: host_needs_daemon = its agent predates the op, offline, list_failed) — the dialog words each. */

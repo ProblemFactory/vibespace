@@ -9,8 +9,8 @@
 // B-cef0 U1 (the owner 2026-11-30: «我没看到交给agent字样»): THE DOOR IS NEVER SILENTLY ABSENT — while the window shows a picture WITHOUT
 // the stream (the VNC picture after a refusal, the last picture held through the ladder) 「交给 agent」 is drawn too, and a press says in
 // ONE sentence why a hand-over cannot start now (it rides the stream; the stream is not playing: the strip's own reason) and names the
-// strip's own door that cures it (blocked(why, door)) — no greyed control, no dialog. A MAC's give says the truth: the agent clicks,
-// types, presses keys and scrolls, and cannot see that screen yet (a Mac's still comes with the screen helper's next version).
+// strip's own door that cures it (blocked(why, door)) — no greyed control, no dialog. A MAC's give says the truth (B-cef0 U2): the agent sees
+// that screen through THIS window — its screenshot is the frame this window shows — and clicks, types, presses keys and scrolls.
 import { t } from './i18n.js';
 import { createModalShell, fetchJson, showToast } from './utils.js';
 import { principalPicker, rosterFromApp } from './principal-picker.js';
@@ -26,9 +26,9 @@ export function blockedText(why, door) {
   const reason = String(why || '').trim() || t('the stream is not playing');
   return door ? t('A hand-over rides the stream, and the stream is not playing: {why} — «{door}» on this strip cures it', { why: reason, door }) : t('A hand-over rides the stream, and the stream is not playing: {why}', { why: reason });
 }
-/** The give's sentence by the machine's platform (B-cef0 U1: a Mac's agent cannot see the screen until the helper's next version). */
+/** The give's sentence by the machine's platform (B-cef0 U2: a Mac's agent sees the screen through THIS window — its screenshot is this window's frame). */
 export function giveNote(platform) {
-  if (platform === 'darwin') return t('It clicks, types, presses keys and scrolls on this display through this window’s stream, but it cannot see this Mac’s screen yet — a Mac’s picture for an agent comes with the screen helper’s next version. Any key, click or scroll of yours here pauses it; Take back ends it — closing this window ends it too.');
+  if (platform === 'darwin') return t('It sees this display through this window: its screenshot is the frame this window shows (keep this window open and in view while it works), and it clicks, types, presses keys and scrolls through the stream. Any key, click or scroll of yours here pauses it; Take back ends it — closing this window ends it too.'); // B-cef0 U2: its screenshot is this window's frame
   return t('It sees this display and uses its keyboard and pointer through this window’s stream. Any key, click or scroll of yours here pauses it; Take back ends it — closing this window ends it too.');
 }
 /** A refused give, in words (by the hub's code; its own sentence otherwise). */
@@ -63,6 +63,7 @@ export function pictureToElement(p, box, video) {
 export function createHandover({ app, hostId, machine, strip, before = null, pane, streamOf, platform = null, say = null }) {
   let st = null, isPlaying = false, pausing = false, lastEnd = null, disposed = false, switchPaused = false;
   let blockedBy = null; // B-cef0 U1: { why, door } while the window shows a picture WITHOUT the stream (the give is drawn, its press says why)
+  let stillDone = null; // B-cef0 U2: the last still ask this window answered (one answer an ask)
   const shown = () => !st && (isPlaying || !!blockedBy);
   const give = button('desktop-strip-btn desktop-strip-handover-give', t('Hand to an agent'), () => pick());
   give.hidden = true;
@@ -96,6 +97,9 @@ export function createHandover({ app, hostId, machine, strip, before = null, pan
       if (words) showToast(words);
     }
     st = live;
+    // B-cef0 U2 — THE MAC's STILL (road a): the hub asks the window that plays the lease's OWN stream for one frame; it answers only
+    // while it shows that window handed to that agent (driving, not paused or switching) — on the owner's road (a people-only route)
+    if (live && live.own !== false && live.stillAsk && live.stillAsk.id && live.stillAsk.id !== stillDone && live.state === 'agent') { stillDone = live.stillAsk.id; answerStill(live.stillAsk.id, live.holder && live.holder.key); }
     if (!live || live.state !== 'rebinding') switchPaused = false;
     const name = (live && live.holder && live.holder.name) || t('The agent');
     box.hidden = !live;
@@ -106,6 +110,23 @@ export function createHandover({ app, hostId, machine, strip, before = null, pan
       resume.hidden = live.state !== 'user';
     }
     drawCursor();
+  }
+  /** B-cef0 U2: ONE frame of this window's stream, its own state with it (the hub judges: in view, playing, this stream, this lease). The
+   *  encode is the browser's asynchronous toBlob — off the drawing turn; nothing is posted once the window no longer shows it handed. */
+  async function answerStill(id, holderKey) {
+    const s = streamOf(), v = s && s.video;
+    const base = { host: hostId, id, key: s && s.key ? s.key : null, state: s ? s.state : null, paused: !!(s && s.paused), visible: document.visibilityState === 'visible', ageMs: s && s.frameAgeMs != null ? Math.round(s.frameAgeMs) : null };
+    let shot = null;
+    if (v && v.videoWidth > 0 && v.videoHeight > 0 && base.visible && base.state === 'playing' && !base.paused) {
+      try {
+        const c = document.createElement('canvas'); c.width = v.videoWidth; c.height = v.videoHeight;
+        c.getContext('2d').drawImage(v, 0, 0, c.width, c.height);
+        const blob = await new Promise((res) => c.toBlob(res, 'image/png'));
+        if (blob) { const url = await new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(String(fr.result || '')); fr.onerror = () => rej(fr.error); fr.readAsDataURL(blob); }); shot = { png64: url.slice(url.indexOf(',') + 1), w: c.width, h: c.height }; }
+      } catch { /* answered without a picture: the hub says so by name */ }
+    }
+    if (disposed || !st || st.state !== 'agent' || !st.holder || st.holder.key !== holderKey) return; // the lease ended or changed while it encoded: nothing leaves
+    await post(`${BASE}/still`, { ...base, ...(shot || {}) }).catch(() => null);
   }
   async function pick() {
     if (!isPlaying && blockedBy) { // B-cef0 U1: one sentence in the strip's note, the strip's own door named (and focused) — no dialog
@@ -120,7 +141,7 @@ export function createHandover({ app, hostId, machine, strip, before = null, pan
     let chosen = [];
     const { body, close, raised } = createModalShell({ id: 'machine-desktop-handover', key: `${hostId}:${s.key}`, title: t('Hand {machine}’s desktop to an agent', { machine }), dialogClass: 'machine-desktop-handover', escapeToClose: true, kind: 'form' });   // key: the machine its Hand over posts to, then the stream (r6)
     if (raised) return;   // raised: the same subject's form, as it was
-    const note = mk('p', 'machine-desktop-handover-note', giveNote(platform)); // B-cef0 U1: a Mac's says it cannot see the screen yet
+    const note = mk('p', 'machine-desktop-handover-note', giveNote(platform)); // B-cef0 U2: a Mac's give says its screenshot is this window's frame
     const why = mk('p', 'machine-desktop-handover-why'); why.hidden = true;
     const whyDoor = mk('div', 'machine-desktop-handover-door'); // B-bd27 X1: the door's own slot
     const ok = button('btn-create', t('Hand over'), async () => {

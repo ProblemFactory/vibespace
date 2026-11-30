@@ -89,7 +89,7 @@ const STATUS = {
   capture_needs_portal: 503, capture_unavailable: 503,
   // lane desktop-handover (src/desktop-handover.js + the engine): a machine's desktop handed to the caller
   desktop_not_handed: 403, chord_refused: 403, desktop_switching: 409, screenshot_first: 409, outside_display: 400, type_too_long: 400, not_ascii: 400,
-  host_needs_update: 409, mac_still_pending: 409, no_still: 409, still_too_big: 413, 'answer-too-large': 413 /* B-7f0b D8: a reply over its op's cap */, still_timeout: 504, still_failed: 502, device_unreachable: 502,
+  host_needs_update: 409, mac_still_pending: 409, no_still: 409, still_stale: 409 /* B-cef0 U2: the owner's window not in view / not playing */, still_too_big: 413, 'answer-too-large': 413 /* B-7f0b D8: a reply over its op's cap */, still_timeout: 504, still_failed: 502, device_unreachable: 502,
   uipi_blocked: 409, accessibility_permission: 409, unmapped_key: 400, input_unsupported: 409,
   not_found: 404, // fix r2: the machine's stream session is gone (its agent restarted) — the lease ended daemon_gone
   // B-47aa U1 (src/window-fill.js): the window fill's refusals, each with its recipe in the words
@@ -233,6 +233,10 @@ router.post('/api/agent/window/act', async (req, res) => {
   const mh = machineOf(h, res); if (mh === false) return;
   try { res.json(mh ? await mh.act(h, f, req.body || {}) : await engine.act(h, f, req.body || {})); } catch (e) { fail(res, e); }
 });
+/** B-dbb4 + B-cef0 U2: X-Window-Shot is a HEADER, and a header value is latin-1 only — every other character (a window's title, a
+ *  Mac still's note with its dash) is a JSON \u escape; the CLI's JSON.parse gives it back. BOTH screenshot replies use this ONE door
+ *  (Node's setHeader throws on a character past latin-1: the agent would get an error in place of its picture). */
+function shotHeader(o) { return JSON.stringify(o).replace(/[\u007f-\uffff]/g, (c) => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0')); }
 router.get('/api/agent/window/screenshot', async (req, res) => {
   if (refuseHost(req, res)) return;
   const engine = engineOr503(res); if (!engine) return;
@@ -240,15 +244,15 @@ router.get('/api/agent/window/screenshot', async (req, res) => {
   const h = handleOf(req, res); if (!h) return;
   const mh = machineOf(h, res); if (mh === false) return;
   if (mh) { // lane desktop-handover: ONE still of the handed machine's display, in memory (no temp file)
-    try { const r = await mh.screenshot(h, f); res.setHeader('Content-Type', 'image/png'); res.setHeader('X-Window-Shot', JSON.stringify({ handle: r.handle, w: r.w, h: r.h, originX: r.originX, originY: r.originY, coords: 'display', scale: 1, display: r.display, machine: r.machine, blank: false })); res.end(r.png); } catch (e) { fail(res, e); }
+    try { const r = await mh.screenshot(h, f); res.setHeader('Content-Type', 'image/png'); res.setHeader('X-Window-Shot', shotHeader({ handle: r.handle, w: r.w, h: r.h, originX: r.originX, originY: r.originY, coords: 'display', scale: 1, display: r.display, machine: r.machine, blank: false, ...(r.source ? { source: r.source, ageMs: r.ageMs, note: r.note } : {}) })); /* B-cef0 U2: a Mac's still says what it is (its note has a dash past latin-1: shotHeader escapes it) */ res.end(r.png); } catch (e) { fail(res, e); }
     return;
   }
   try {
     const r = await engine.screenshot(h, f);
     res.setHeader('Content-Type', 'image/png');
     // B-dbb4: the app's windows this image does not show ride the header too — a header value is latin-1 only, so every other
-    // character of a window's title is a JSON \\u escape (the CLI's JSON.parse gives it back)
-    res.setHeader('X-Window-Shot', JSON.stringify({ handle: r.handle, w: r.w, h: r.h, x: r.x, y: r.y, originX: r.originX ?? r.x, originY: r.originY ?? r.y, coords: r.coords || 'display', scale: r.scale || 1, windows: r.windows ?? null, blank: !!r.blank, cropped: r.cropped, ...(r.subject && typeof r.subject === 'object' ? { subject: r.subject } : {}), ...(Array.isArray(r.unshown) && r.unshown.length ? { unshown: r.unshown, note: r.note || '' } : {}) }).replace(/[\u007f-\uffff]/g, (c) => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0')));
+    // character of a window's title is a JSON \\u escape (the CLI's JSON.parse gives it back) — shotHeader, the one door of both replies
+    res.setHeader('X-Window-Shot', shotHeader({ handle: r.handle, w: r.w, h: r.h, x: r.x, y: r.y, originX: r.originX ?? r.x, originY: r.originY ?? r.y, coords: r.coords || 'display', scale: r.scale || 1, windows: r.windows ?? null, blank: !!r.blank, cropped: r.cropped, ...(r.subject && typeof r.subject === 'object' ? { subject: r.subject } : {}), ...(Array.isArray(r.unshown) && r.unshown.length ? { unshown: r.unshown, note: r.note || '' } : {}) }));
     const s = fs.createReadStream(r.file);
     const done = () => { fs.promises.unlink(r.file).catch(() => { /* gone */ }); };   // B-574d U1: the served image removed off the loop
     s.on('close', done); s.on('error', (e) => { done(); if (!res.headersSent) fail(res, e); else res.end(); });

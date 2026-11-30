@@ -600,7 +600,8 @@ console.log('⑫ a Mac\'s strip (lane stream-mac-stall): the stream\'s display s
   const WRAP = `(() => { window.__asked = []; const real = window.fetch.bind(window); const J = (o) => new Response(JSON.stringify(o), { headers: { 'Content-Type': 'application/json' } });
     window.fetch = async (u, o) => { const url = String(u); const body = o && typeof o.body === 'string' ? JSON.parse(o.body) : null;
       if (/\\/stream\\/start$/.test(url)) { window.__asked.push(body); if (/^regrant/.test(window.__macMode || '')) return J({ take: false, code: 'helper_changed_regrant', why: 'the screen helper was updated' }); if (window.__macMode !== 'displays') return J({ take: false, code: 'screen_permission', why: 'Screen Recording is off for vibespace-screen' });
-        const j = await (await real(u, o)).json(); if (j.take) j.source = { ...j.source, display: body && body.source ? body.source.id : '3', displays: [{ id: '3', main: true, x: 0, y: 0, w: 1920, h: 1080, name: 'Studio 27 (2)' }, { id: '2', main: false, x: -1920, y: 0, w: 1920, h: 1080, name: 'Studio 27 (1)' }] }; return J(j); }
+        const j = await (await real(u, o)).json(); window.__streamKey = j.key || window.__streamKey || null; if (j.take) j.source = { ...j.source, display: body && body.source ? body.source.id : '3', displays: [{ id: '3', main: true, x: 0, y: 0, w: 1920, h: 1080, name: 'Studio 27 (2)' }, { id: '2', main: false, x: -1920, y: 0, w: 1920, h: 1080, name: 'Studio 27 (1)' }] }; return J(j); }
+      if (/\\/handover\\/still$/.test(url)) { (window.__stillPosts = window.__stillPosts || []).push(body); return J({ ok: true }); } // B-cef0 U2: the window's answer, recorded
       if (/\\/settings-open$/.test(url)) { window.__asked.push(body); if (window.__macMode === 'regrant-ok') return J({ ok: true, pane: body.pane, opened: body.reveal === 'helper' ? ['settings', 'finder'] : ['settings'] }); if (window.__macMode === 'regrant-old') return J({ ok: true, pane: body.pane, opened: ['settings'], reveal: { ok: false, code: 'agent_too_old', have: '0' } }); return J(window.__macMode === 'tcc-ok' ? { ok: true, pane: body.pane } : { ok: false, code: 'agent_too_old', error: 'the agent predates it' }); }
       return real(u, o); };
     Object.defineProperty(navigator, 'clipboard', { value: { writeText: (t) => { window.__copied = t; return Promise.resolve(); } }, configurable: true }); return true; })()`;
@@ -619,14 +620,27 @@ console.log('⑫ a Mac\'s strip (lane stream-mac-stall): the stream\'s display s
   const asked = await p.ev('window.__asked');
   const seg2 = await segOf();
   ok(gateOf(again) && gateOf(same(asked[1].source, { kind: 'display', id: '2' })) && !asked[0].source && seg2.length === 3 && seg2[0][2] === 'true' && seg2[1][2] === 'false', '⑫ a pick restarts the stream ON that display (start {source: {kind: display, id: 2}}) and it plays; the pick is pressed', { asked, seg2 });
-  // B-cef0 U1 (L4): THE GIVE ON A MAC SAYS THE TRUTH — its form says the agent clicks and types and cannot see this Mac's screen yet
+  // B-cef0 U1 (L4) → U2: THE GIVE ON A MAC SAYS THE TRUTH — its screenshot is the frame this window shows (the window stays open, in view)
   const vis = (sel) => `(() => { const e = document.querySelector(${JSON.stringify(sel)}); return !!e && !e.hidden && getComputedStyle(e).display !== 'none'; })()`;
   const giveM = await p.until(vis(`${WIN} .desktop-strip-handover-give`), 5000);
   if (giveM) await p.ev(`document.querySelector('${WIN} .desktop-strip-handover-give').click()`);
   const noteM = (await p.until(`!!document.querySelector('.machine-desktop-handover-note')`, 5000)) ? await p.ev(`document.querySelector('.machine-desktop-handover-note').textContent`) : null;
   if (noteM) await p.shot('mac-give-form.png', '.machine-desktop-handover'); // B-cef0 U1: the picture of a Mac's give form
-  ok(giveM && !!noteM && /还看不到这台 Mac 的屏幕/.test(noteM) && !/它能看到这块屏幕/.test(noteM), 'B-cef0 U1 L4: a Mac\'s give says the truth — the agent clicks, types, presses keys and scrolls and cannot see this Mac\'s screen yet (a Windows machine\'s words stay)', noteM);
+  ok(giveM && !!noteM && /截图就是这个窗口正在显示的那一帧/.test(noteM) && /开着、在屏幕上/.test(noteM) && !/它能看到这块屏幕，并通过/.test(noteM), 'B-cef0 U1 L4 → U2: a Mac\'s give says the truth — its screenshot is the frame THIS window shows, so the window stays open and in view (a Windows machine\'s words stay)', noteM);
   await p.ev(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); true`).catch(() => null);
+  // B-cef0 U2 (the page's half): the window that plays a handed Mac's stream answers a still ask with ONE frame of its own <video> — its
+  // size, its stream's key, in view, playing; a window whose hand-over is paused answers nothing (nothing of the screen leaves)
+  const feed = (facts) => p.ev(`(() => { const w = [...app.wm.windows.values()].find((x) => x._handover); if (!w) return false; w._handover.facts(${JSON.stringify(facts)}); return true; })()`);
+  await p.ev('window.__stillPosts = []; true');
+  const fed = await feed({ state: 'agent', own: true, holder: { key: 'claude:cid-look', name: 'Alpha' }, stillAsk: { id: 'ask-page-1' } });
+  const got1 = await p.until('(window.__stillPosts || []).length > 0', 8000);
+  const post1 = got1 ? await p.ev(`(() => { const b = window.__stillPosts[0], v = document.querySelector('${WIN} video'); return { id: b.id, host: b.host, key: b.key, streamKey: window.__streamKey, w: b.w, h: b.h, vw: v && v.videoWidth, vh: v && v.videoHeight, state: b.state, visible: b.visible, paused: b.paused, head: (b.png64 || '').slice(0, 11), len: (b.png64 || '').length, ageMs: b.ageMs }; })()`) : null;
+  await p.ev('window.__stillPosts = []; true');
+  await feed({ state: 'user', own: true, holder: { key: 'claude:cid-look', name: 'Alpha' }, stillAsk: { id: 'ask-page-2' } });
+  const got2 = await p.until('(window.__stillPosts || []).length > 0', 1500);
+  await feed(null);
+  ok(fed && got1 && !!post1 && post1.id === 'ask-page-1' && post1.host === MM.hostId && !!post1.key && post1.key === post1.streamKey && post1.w === post1.vw && post1.h === post1.vh && post1.w > 0 && post1.state === 'playing' && post1.visible === true && !post1.paused && post1.head === 'iVBORw0KGgo' && post1.len > 100 && (post1.ageMs === null || post1.ageMs >= 0) && !got2,
+    'B-cef0 U2: the window that plays a handed Mac\'s stream answers a still ask with ONE PNG frame of its own <video> — its size (the stream picture\'s), its stream\'s key, in view, playing, the frame\'s age; a paused hand-over\'s window answers nothing', { post1, got2 });
   await p.ev("localStorage.removeItem('vibespace.desktopModes')"); // lane desktop-display-modes: the pick is remembered per machine — the later legs open the main display
   await p.close();
   for (const mode of ['tcc-ok', 'tcc-old']) {

@@ -11436,11 +11436,11 @@ export default {
   "{name} drives this desktop — any key, click or scroll of yours pauses it": "{name} がこのデスクトップを操作中 — あなたのキー・クリック・スクロールで一時停止します", // lane desktop-handover
   "Hand {machine}’s desktop to an agent": "{machine} のデスクトップをエージェントに任せる", // lane desktop-handover
   "It sees this display and uses its keyboard and pointer through this window’s stream. Any key, click or scroll of yours here pauses it; Take back ends it — closing this window ends it too.": "このディスプレイが見え、このウィンドウのストリームを通してキーボードとポインターを使います。ここであなたがキーを押す・クリックする・スクロールすると一時停止し、「取り戻す」でいつでも終わります — このウィンドウを閉じても終わります。", // lane desktop-handover
-  // B-cef0 U1: the give on a picture without the stream says why; a Mac’s give says it cannot see the screen yet
+  // B-cef0 U1: the give on a picture without the stream says why; a Mac’s give says its screenshot is this window’s frame (U2)
   "A hand-over rides the stream, and the stream is not playing: {why} — «{door}» on this strip cures it": "エージェントへの引き渡しはストリームを使いますが、ストリームは再生されていません：{why}——このバーの「{door}」で解決できます",
   "A hand-over rides the stream, and the stream is not playing: {why}": "エージェントへの引き渡しはストリームを使いますが、ストリームは再生されていません：{why}",
   "the stream is not playing": "ストリームは再生されていません",
-  "It clicks, types, presses keys and scrolls on this display through this window’s stream, but it cannot see this Mac’s screen yet — a Mac’s picture for an agent comes with the screen helper’s next version. Any key, click or scroll of yours here pauses it; Take back ends it — closing this window ends it too.": "このウィンドウのストリームを通して、このディスプレイでクリック・入力・キー操作・スクロールができますが、この Mac の画面はまだ見えません——エージェント向けの Mac の画面は画面ヘルパーの次のバージョンで届きます。ここであなたがキーを押す・クリックする・スクロールすると一時停止し、「取り戻す」でいつでも終わります——このウィンドウを閉じても終わります。",
+  "It sees this display through this window: its screenshot is the frame this window shows (keep this window open and in view while it works), and it clicks, types, presses keys and scrolls through the stream. Any key, click or scroll of yours here pauses it; Take back ends it — closing this window ends it too.": "このウィンドウを通してこのディスプレイを見ます。スクリーンショットはこのウィンドウに映っている 1 コマです（作業中はこのウィンドウを開いたまま画面に表示しておいてください）。クリック・入力・キー操作・スクロールはストリームを通して行います。ここであなたがキーを押す・クリックする・スクロールすると一時停止し、「取り戻す」でいつでも終わります——このウィンドウを閉じても終わります。", // B-cef0 U2: a Mac's screenshot is the window's frame
   "Hand over": "任せる", // lane desktop-handover
   "{name} drives {machine}’s desktop — any key or click of yours pauses it": "{name} が {machine} のデスクトップを操作中 — あなたのキー操作やクリックで一時停止します", // lane desktop-handover
   "No agent conversation is running — start one, then come back.": "実行中のエージェントの会話がありません — 始めてから戻ってください。", // lane desktop-handover

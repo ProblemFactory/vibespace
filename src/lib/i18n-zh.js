@@ -11437,11 +11437,11 @@ export default {
   "{name} drives this desktop — any key, click or scroll of yours pauses it": "{name} 正在操作这个桌面——你按任何键、点击或滚动都会让它暂停", // lane desktop-handover
   "Hand {machine}’s desktop to an agent": "把 {machine} 的桌面交给 agent", // lane desktop-handover
   "It sees this display and uses its keyboard and pointer through this window’s stream. Any key, click or scroll of yours here pauses it; Take back ends it — closing this window ends it too.": "它能看到这块屏幕，并通过这个窗口的串流使用键盘和指针。你在这里按任何键、点击或滚动都会让它暂停；「收回」随时结束——关掉这个窗口也会结束。", // lane desktop-handover
-  // B-cef0 U1: the give on a picture without the stream says why; a Mac’s give says it cannot see the screen yet
+  // B-cef0 U1: the give on a picture without the stream says why; a Mac’s give says its screenshot is this window’s frame (U2)
   "A hand-over rides the stream, and the stream is not playing: {why} — «{door}» on this strip cures it": "交给 agent 依靠串流，而串流现在没有在播放：{why}——这条栏上的「{door}」可以解决",
   "A hand-over rides the stream, and the stream is not playing: {why}": "交给 agent 依靠串流，而串流现在没有在播放：{why}",
   "the stream is not playing": "串流没有在播放",
-  "It clicks, types, presses keys and scrolls on this display through this window’s stream, but it cannot see this Mac’s screen yet — a Mac’s picture for an agent comes with the screen helper’s next version. Any key, click or scroll of yours here pauses it; Take back ends it — closing this window ends it too.": "它能通过这个窗口的串流在这块屏幕上点击、输入、按键和滚动，但还看不到这台 Mac 的屏幕——给 agent 的 Mac 画面要等屏幕助手的下一个版本。你在这里按任何键、点击或滚动都会让它暂停；「收回」随时结束——关掉这个窗口也会结束。",
+  "It sees this display through this window: its screenshot is the frame this window shows (keep this window open and in view while it works), and it clicks, types, presses keys and scrolls through the stream. Any key, click or scroll of yours here pauses it; Take back ends it — closing this window ends it too.": "它通过这个窗口看这块屏幕：它的截图就是这个窗口正在显示的那一帧（它操作时请让这个窗口开着、在屏幕上），并通过串流点击、输入、按键和滚动。你在这里按任何键、点击或滚动都会让它暂停；「收回」随时结束——关掉这个窗口也会结束。", // B-cef0 U2: a Mac's screenshot is the window's frame
   "Hand over": "交给它", // lane desktop-handover
   "{name} drives {machine}’s desktop — any key or click of yours pauses it": "{name} 正在操作 {machine} 的桌面——你按任何键或点击都会让它暂停", // lane desktop-handover
   "No agent conversation is running — start one, then come back.": "没有正在运行的 agent 会话——先开一个再回来。", // lane desktop-handover

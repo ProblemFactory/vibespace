@@ -641,7 +641,7 @@ export function openMachineDesktop(app, m, { display, mode: askedMode, streamDis
         : t('The machine did not take that input ({code})', { code }), null, 8000);
   };
   // lane desktop-handover (src/lib/machine-desktop-handover.js): 「交给 agent」 while the stream plays; the person's own input pauses it
-  // B-cef0 U1: the platform (a Mac's give says the agent cannot see the screen yet) and the strip's note (a press while the window shows
+  // B-cef0 U1: the platform (a Mac's give says its screenshot is this window's frame — B-cef0 U2) and the strip's note (a press while the window shows
   // a picture WITHOUT the stream says why in one sentence, with the strip's own door — handover.blocked(why, door) below)
   const handover = createHandover({ app, hostId: m.hostId, machine, strip, before: chip, pane, streamOf: () => stream, platform: m.setup || null, say: (text) => note(text, text, 15000) });
   winInfo._handover = handover;

@@ -22,6 +22,12 @@
  *     who (the holder's key), the verb, the point (a click), the chord, a type's LENGTH (never its text), ok / code
  *   · THE STRIP: hooks.factsOf(streamKey) answers the page's long poll — the holder's name, agent | user | rebinding, the agent's
  *     last point (the window draws it as the agent's pointer); every change nudges that poll
+ *   · B-cef0 U2 — THE MAC's STILL (road a): a Mac's helper takes no still (its source answers mac_still_pending), so the screenshot
+ *     is ONE FRAME OF THE OWNER's WINDOW that plays the lease's own stream: askWindow puts `stillAsk` in THAT stream's facts (its
+ *     own poll only — another stream's page is never asked), the page answers on the owner's road (people-only route), and
+ *     PURE src/desktop-handover.js windowStillVerdict believes it only for that ask, that lease and that stream; a lease that ends,
+ *     pauses or switches settles the ask at once (a frame answered after it is dropped); askMs without an answer = still_timeout.
+ *     A Windows machine's still is the device's, as before.
  */
 const DH = require('../desktop-handover.js');
 const DA = require('../device-acts.js'); // int315: the act's `by` = the agent holding the lease (lane device-act-audit)
@@ -36,12 +42,14 @@ const ORIGIN = 'machine';
 const TICK_MS = 5000;
 const NOTICE_MS = 60000; // how long the page still hears why a lease ended
 const named = (code, message, extra = {}) => Object.assign(new Error(message), { code }, extra);
+const crypto = require('crypto'); // B-cef0 U2: a still ask's id
 const keysOf = (s, id) => (addressableId(s) ? R.callerKeys(s, id) : [`webui:${id}`]);
 
-function create({ dataDir, activeSessions, log = console, now = Date.now, tickMs = TICK_MS, holderGraceMs = DH.LIMITS.holderGraceMs } = {}) {
+function create({ dataDir, activeSessions, log = console, now = Date.now, tickMs = TICK_MS, holderGraceMs = DH.LIMITS.holderGraceMs, stillAskMs = DH.WINDOW_STILL.askMs } = {}) {
   const sessionsMap = () => (typeof activeSessions === 'function' ? activeSessions() : activeSessions) || new Map();
   const leases = new Map(); // hostId → lease (src/desktop-handover.js leaseStep's shape + holderLostAt, dot)
   const notices = new Map(); // streamKey → { end, at, name } (the page hears why it ended)
+  const stillAsks = new Map(); // B-cef0 U2: id → { id, hostId, streamKey, holderKey, at, settle, timer } — a still asked of the owner's window
   let webrtc = null;
 
   const auditJournal = WA.windowAudit({ dataDir, log: (m) => log.warn?.(m) });   // B-574d U1: queued before the step answers, appended off the loop
@@ -67,7 +75,41 @@ function create({ dataDir, activeSessions, log = console, now = Date.now, tickMs
     if (auditLine) audit(auditLine);
     const lease = leases.get(hostId) || null;
     if (lease) nudge(lease.streamKey);
+    endStillAsks(hostId);
     return { lease, changed: true, end: r.end };
+  }
+  /** B-cef0 U2 law 3: a still ask lives only under the lease it was asked under — ended, paused, switched or handed to another: settled
+   *  at once (nothing of the screen is handed; a frame the window answers after it is dropped). */
+  function endStillAsks(hostId) {
+    const l = leases.get(String(hostId)) || null;
+    for (const a of [...stillAsks.values()]) {
+      if (a.hostId !== String(hostId)) continue;
+      const v = !l || l.streamKey !== a.streamKey ? { code: 'desktop_not_handed', error: DH.STILL_WHY.lease_ended } : DH.agentVerdict(l, [a.holderKey]);
+      if (v) a.settle({ code: v.code, error: v.code === 'desktop_not_handed' ? DH.STILL_WHY.lease_ended : v.error });
+    }
+  }
+  /** B-cef0 U2: ONE frame of the window that plays the lease's own stream → the verdict's { ok, png, w, h, ageMs } | { code, error }. */
+  function askWindow(lease) {
+    const id = crypto.randomBytes(12).toString('base64url');
+    return new Promise((resolve) => {
+      const ask = { id, hostId: lease.hostId, streamKey: lease.streamKey, holderKey: lease.holder.key, at: now(), timer: null,
+        settle: (r) => { if (!stillAsks.has(id)) return; clearTimeout(ask.timer); stillAsks.delete(id); nudge(ask.streamKey); resolve(r); } };
+      ask.timer = setTimeout(() => ask.settle({ code: 'still_timeout', error: DH.STILL_WHY.timeout }), stillAskMs);
+      if (ask.timer && ask.timer.unref) ask.timer.unref();
+      stillAsks.set(id, ask);
+      nudge(lease.streamKey);
+    });
+  }
+  /** B-cef0 U2: the owner's window answers a still ask (POST …/handover/still — people-only). The answer settles the agent's ask only
+   *  when the PURE verdict believes it (that ask, that lease, that stream); another stream's page or a gone ask is dropped. */
+  function stillAnswer(hostId, body) {
+    const b = body || {};
+    const a = stillAsks.get(String(b.id || '')) || null;
+    const ask = a && a.hostId === String(hostId) ? a : null;
+    const v = DH.windowStillVerdict(ask, leases.get(String(hostId)) || null, b);
+    if (v.drop) return { ok: false, code: v.code, error: v.error };
+    ask.settle(v);
+    return v.ok ? { ok: true } : { ok: false, code: v.code, error: v.error };
   }
 
   // ── the stream's hooks (src/server/desktop-webrtc.js) ──
@@ -87,7 +129,7 @@ function create({ dataDir, activeSessions, log = console, now = Date.now, tickMs
     factsOf(key, hostId = null) { // verify r1 (B): EVERY stream of the machine hears its lease (the phone's window too) — `own` = this stream carries it
       const k = String(key || '');
       const l = [...leases.values()].find((x) => x.streamKey === k) || (hostId != null ? leases.get(String(hostId)) || null : null);
-      if (l) return { ...DH.leaseView(l, now()), state: l.input, own: l.streamKey === k };
+      if (l) { const own = l.streamKey === k, ask = own ? [...stillAsks.values()].find((a) => a.hostId === l.hostId && a.streamKey === k) : null; return { ...DH.leaseView(l, now()), state: l.input, own, ...(ask ? { stillAsk: { id: ask.id } } : {}) }; } // B-cef0 U2: the still is asked of the lease's OWN stream only
       const n = notices.get(k);
       return n && now() - n.at < NOTICE_MS ? { state: 'none', ended: n.end, at: n.at, name: n.name } : null;
     },
@@ -181,14 +223,23 @@ function create({ dataDir, activeSessions, log = console, now = Date.now, tickMs
     const { lease, dev } = held(handle, f);
     let r;
     try { r = await dev.dm.desktopGrab(dev.sid, { by: DA.byAgent(lease.holder.key) }); } catch (e) { audit({ handle, verb: 'screenshot', sessionKey: lease.holder.key, by: 'pixels', ok: false, code: errOfDevice(e).code }); throw errOfDevice(e); }
+    // B-cef0 U2: a Mac's helper takes no still — the frame of the owner's window that plays this very stream (road a: no device change)
+    let fromWindow = false;
+    if (r && r.code === 'mac_still_pending') {
+      stillHeld(handle, f, lease);
+      const w = await askWindow(lease);
+      if (!w.ok) { audit({ handle, verb: 'screenshot', sessionKey: lease.holder.key, by: 'pixels', ok: false, code: w.code, source: 'window' }); throw named(w.code, w.error, { handle, origin: ORIGIN }); }
+      r = { ok: true, png: w.png, w: w.w, h: w.h, origin: (dev.source && dev.source.origin) || { x: 0, y: 0 }, ageMs: w.ageMs };
+      fromWindow = true;
+    }
     if (r && r.code === 'not_found') { daemonGone(lease); audit({ handle, verb: 'screenshot', sessionKey: lease.holder.key, by: 'pixels', ok: false, code: 'not_found' }); throw named('not_found', NOT_FOUND_WHY, { handle, origin: ORIGIN }); }
     const cur = stillHeld(handle, f, lease);
     if (!r || !r.ok) { audit({ handle, verb: 'screenshot', sessionKey: lease.holder.key, by: 'pixels', ok: false, code: (r && r.code) || 'still_failed' }); throw named((r && r.code) || 'still_failed', (r && r.error) || 'the machine took no picture', { handle, origin: ORIGIN }); }
-    const png = Buffer.from(String(r.png64 || ''), 'base64');
+    const png = fromWindow ? r.png : Buffer.from(String(r.png64 || ''), 'base64');
     const shot = { w: r.w, h: r.h, origin: r.origin || { x: 0, y: 0 }, display: r.display != null ? String(r.display) : cur.display, at: now() };
     leases.set(cur.hostId, { ...leases.get(cur.hostId), shot });
-    audit({ handle, verb: 'screenshot', sessionKey: cur.holder.key, by: 'pixels', ok: true, w: shot.w, h: shot.h, display: shot.display, bytes: png.length });
-    return { handle, png, w: shot.w, h: shot.h, originX: shot.origin.x, originY: shot.origin.y, display: shot.display, coords: 'display', machine: cur.hostId };
+    audit({ handle, verb: 'screenshot', sessionKey: cur.holder.key, by: 'pixels', ok: true, w: shot.w, h: shot.h, display: shot.display, bytes: png.length, ...(fromWindow ? { source: 'window', ageMs: r.ageMs } : {}) });
+    return { handle, png, w: shot.w, h: shot.h, originX: shot.origin.x, originY: shot.origin.y, display: shot.display, coords: 'display', machine: cur.hostId, ...(fromWindow ? { source: 'window', ageMs: r.ageMs, note: DH.windowStillNote(shot.w, shot.h, r.ageMs) } : {}) };
   }
   const INPUT_STATUS_CODES = new Set(['uipi_blocked', 'accessibility_permission', 'unmapped_key', 'input_unsupported']);
   const NOT_FOUND_WHY = 'the machine\'s stream session is gone — its agent restarted; the hand-over ended (the owner hands it over again)';
@@ -294,9 +345,9 @@ function create({ dataDir, activeSessions, log = console, now = Date.now, tickMs
   }
   const timer = tickMs > 0 ? setInterval(tick, tickMs) : null;
   timer?.unref?.();
-  function shutdown() { if (timer) clearInterval(timer); }
+  function shutdown() { if (timer) clearInterval(timer); for (const a of [...stillAsks.values()]) a.settle({ code: 'desktop_not_handed', error: DH.STILL_WHY.lease_ended }); }
 
-  return { hooks, setWebrtc: (wr) => { webrtc = wr || null; }, give, pause, resume, revoke, stateOf, rowsFor, screenshot, act, attach, detach, snapshot, watch, tick, shutdown, isMachineHandle: DH.isMachineHandle, ORIGIN,
+  return { hooks, setWebrtc: (wr) => { webrtc = wr || null; }, give, pause, resume, revoke, stateOf, rowsFor, screenshot, stillAnswer, act, attach, detach, snapshot, watch, tick, shutdown, isMachineHandle: DH.isMachineHandle, ORIGIN,
     auditWritten: () => (auditJournal ? auditJournal.whenWritten() : Promise.resolve(true)) };   // B-574d U1: the queued audit lines on disk now (a suite's read; the hub's stop flushes them)
 }
 

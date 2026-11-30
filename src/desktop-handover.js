@@ -278,4 +278,50 @@ function leaseView(lease, now = 0) {
   return { handle: lease.handle, hostId: lease.hostId, holder: { key: lease.holder.key, name: lease.holder.name }, input: lease.input, since: lease.since, pausedAt: lease.pausedAt, display: lease.display, shot: lease.shot ? { w: lease.shot.w, h: lease.shot.h } : null, dot };
 }
 
-module.exports = { HANDLE_PREFIX, LIMITS, END_WHY, CHORD_REFUSED, handleOf, hostOfHandle, isMachineHandle, leaseStep, agentVerdict, parseAt, pointVerdict, clickRecords, scrollRecords, chordRecords, chordVerdict, codeOfKey, typeRecords, primaryOf, chunkRecords, charsTyped, leaseView };
+// ── B-cef0 U2: THE MAC's STILL, ROAD (a) — ONE FRAME OF THE STREAM THE OWNER's WINDOW PLAYS ─────────────────────────────────────────
+// A Mac's screen helper takes no still (a still verb = a new helper version = a re-grant on every Mac). A hand-over lives only while the
+// owner's machine-desktop window plays that very stream (the window's × or any end of the stream ends the lease), so the still is that
+// window's own frame: the hub asks ONLY the page that plays the lease's own stream (its facts long poll), the page answers on the owner's
+// road (people-only), and the frame is believed only for the ask it was asked, the lease it was asked under and the stream it plays.
+// FRESH, BY THE PAGE's OWN STATE: a desktop stream sends no picture while the screen does not change, so the age of the last frame is
+// not its staleness: a page whose stream is PLAYING (the stall rule ends a stream whose sent pictures are not decoded) and which is IN
+// VIEW shows the screen as it is now; a hidden page or a stream that is not playing is refused by name with its cure. The frame's age
+// rides the reply. No device op, no device input.
+const WINDOW_STILL = Object.freeze({
+  askMs: 5000,                    // the owner's window answers within this, or still_timeout
+  maxBytes: require('./stream-model.js').STREAM_LIMITS.stillMaxBytes, // the PNG's bytes — the device still's own cap, one number
+  maxSide: 16384,                 // a frame's width / height
+});
+const STILL_WHY = Object.freeze({
+  timeout: `no window of the owner played this desktop within ${WINDOW_STILL.askMs / 1000} s — the owner's window must be open, in view and playing it`,
+  hidden: 'the owner\'s window showing this desktop is not in view (a hidden window draws no new picture) — the still comes when that window is on screen and playing',
+  not_playing: 'the owner\'s window is not playing this desktop\'s stream now (it is reconnecting, stalled, or the Mac is locked) — the still comes when the window plays again',
+  no_picture: 'the owner\'s window had no picture of this desktop to give yet — the still comes once the window plays it',
+  lease_ended: 'the hand-over ended while the still was asked — nothing of the screen was handed',
+});
+const PNG_MAGIC = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+/** What the owner's window answered to ONE still ask → { ok: true, png, w, h, ageMs } | { code, error, drop? }. `ask` = { id, hostId,
+ *  streamKey, holderKey } (null = none pending: answered, timed out, or the lease ended); `lease` = the host's lease now (null = none);
+ *  `a` = the page's answer { key, id, png64, w, h, ageMs, state, visible, paused }. `drop: true` = the answer is not believed and the
+ *  agent's ask is NOT settled by it (another stream's page; an ask that is gone). PURE. */
+function windowStillVerdict(ask, lease, a) {
+  const x = a && typeof a === 'object' ? a : {};
+  if (!ask || String(x.id || '') !== ask.id) return { code: 'still_not_asked', error: 'no still was asked of this window — it was answered, it timed out, or the hand-over ended', drop: true };
+  if (String(x.key || '') !== ask.streamKey) return { code: 'still_other_stream', error: 'this window plays another stream of the machine — only the window of the handed stream is believed', drop: true };
+  if (!lease || lease.streamKey !== ask.streamKey || !lease.holder || lease.holder.key !== ask.holderKey) return { code: 'desktop_not_handed', error: STILL_WHY.lease_ended };
+  if (x.visible !== true) return { code: 'still_stale', error: STILL_WHY.hidden };
+  if (x.state !== 'playing' || x.paused) return { code: 'still_stale', error: STILL_WHY.not_playing };
+  if (typeof x.png64 !== 'string' || !x.png64) return { code: 'no_still', error: STILL_WHY.no_picture };
+  const w = Number(x.w), h = Number(x.h);
+  if (!Number.isInteger(w) || !Number.isInteger(h) || w < 1 || h < 1 || w > WINDOW_STILL.maxSide || h > WINDOW_STILL.maxSide) return { code: 'still_failed', error: `the window's picture size ${String(x.w).slice(0, 12)}×${String(x.h).slice(0, 12)} is not a picture's` };
+  if (x.png64.length > Math.ceil(WINDOW_STILL.maxBytes / 3) * 4 + 4) return { code: 'still_too_big', error: `the picture is over ${WINDOW_STILL.maxBytes} bytes` };
+  const png = Buffer.from(x.png64, 'base64');
+  if (png.length > WINDOW_STILL.maxBytes) return { code: 'still_too_big', error: `the picture is ${png.length} bytes (at most ${WINDOW_STILL.maxBytes})` };
+  if (png.length < PNG_MAGIC.length || !png.subarray(0, PNG_MAGIC.length).equals(PNG_MAGIC)) return { code: 'still_failed', error: 'the window\'s answer is not a PNG' };
+  const ageMs = Number.isFinite(Number(x.ageMs)) && Number(x.ageMs) >= 0 ? Math.round(Number(x.ageMs)) : null;
+  return { ok: true, png, w, h, ageMs };
+}
+/** What the agent is told the picture is (B-cef0 U2 law 5). */
+const windowStillNote = (w, h, ageMs) => `taken from the owner's window: the stream's own picture (${w}x${h} at its rate's quality${ageMs != null ? `, its last frame ${ageMs} ms old — the screen sends none while nothing changes` : ''})`;
+
+module.exports = { HANDLE_PREFIX, LIMITS, END_WHY, CHORD_REFUSED, handleOf, hostOfHandle, isMachineHandle, leaseStep, agentVerdict, parseAt, pointVerdict, clickRecords, scrollRecords, chordRecords, chordVerdict, codeOfKey, typeRecords, primaryOf, chunkRecords, charsTyped, leaseView, WINDOW_STILL, STILL_WHY, windowStillVerdict, windowStillNote };

@@ -235,8 +235,10 @@ export function createStreamView(host, opts = {}) {
   }
   // THE FIRST FRAME (and the acks): requestVideoFrameCallback where the browser has it, else the element's `playing`
   let lastAck = 0;
+  let lastFrameAt = null; // B-cef0 U2: when the window last presented a picture (a hand-over's still says its frame's age)
   const onFrame = (now, meta) => {
     if (disposed) return;
+    lastFrameAt = performance.now();
     if (st.state === 'connecting') step('frame');
     if (meta && typeof meta.rtpTimestamp === 'number' && now - lastAck > 250) { lastAck = now; send({ t: 'ack', f: meta.rtpTimestamp >>> 0 }); }
     video.requestVideoFrameCallback(onFrame);
@@ -311,6 +313,8 @@ export function createStreamView(host, opts = {}) {
     get played() { return played; }, // lane stream-fallback-never-silent: did a picture of this stream ever play
     get paused() { return paused; }, // lane mac-locked-capture: THE LOCK — { why, since } while the machine's capture waits
     get key() { return key; }, // lane desktop-handover: the session a hand-over names
+    /** B-cef0 U2: ms since the window last presented a frame of this stream (null = none yet / no frame callback in this browser). */
+    get frameAgeMs() { return lastFrameAt == null ? null : Math.max(0, performance.now() - lastFrameAt); },
     get hdr() { return !!opts.hdr; }, // lane stream-hdr-passthrough: this view asked for the HDR road
     get micReady() { return !!micTr; }, // lane stream-mic-road: the machine's microphone m-line is here
     /** lane stream-mic-road: the strip's track onto the m-line (null = off) — replaceTrack, no renegotiation. → Promise<bool> */

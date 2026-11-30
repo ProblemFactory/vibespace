@@ -341,10 +341,120 @@ const base = `http://127.0.0.1:${srv.address().port}`;
 const req = async (method, p, body, headers = {}) => { const r = await fetch(base + p, { method, headers: { 'Content-Type': 'application/json', ...headers }, body: body === undefined ? undefined : J(body) }); const ct = r.headers.get('content-type') || ''; return { status: r.status, headers: r.headers, body: ct.includes('json') ? await r.json() : Buffer.from(await r.arrayBuffer()) }; };
 const asA = { Authorization: 'Bearer vsst_alpha' }, asB = { Authorization: 'Bearer vsst_beta' };
 
+console.log('⑥b B-cef0 U2 — THE MAC\'s STILL: one frame of the owner\'s window that plays the handed stream');
+{
+  // the PURE verdict, each outcome by name
+  const SM = require(path.join(REPO, 'src/stream-model.js'));
+  const PNG = STILL.png, P64 = PNG.toString('base64');
+  const ask = { id: 'ask-1', hostId: 'mac1', streamKey: 'mA', holderKey: 'claude:cid-1' };
+  const lease = { streamKey: 'mA', holder: { key: 'claude:cid-1' } };
+  const good = { id: 'ask-1', key: 'mA', png64: P64, w: STILL.w, h: STILL.h, ageMs: 40, state: 'playing', visible: true };
+  const V = (a, l, x) => DH.windowStillVerdict(a, l, x);
+  const vs = {
+    ok: V(ask, lease, good), gone: V(null, lease, good), otherAsk: V(ask, lease, { ...good, id: 'ask-2' }), other: V(ask, lease, { ...good, key: 'mP' }),
+    ended: V(ask, null, good), handedOn: V(ask, { ...lease, holder: { key: 'claude:cid-2' } }, good), hidden: V(ask, lease, { ...good, visible: false }),
+    stalled: V(ask, lease, { ...good, state: 'stalled' }), locked: V(ask, lease, { ...good, paused: true }), none: V(ask, lease, { ...good, png64: '' }),
+    size: V(ask, lease, { ...good, w: 0 }), notPng: V(ask, lease, { ...good, png64: Buffer.from('GIF89a……').toString('base64') }),
+  };
+  ok(vs.ok.ok && vs.ok.png.equals(PNG) && vs.ok.w === STILL.w && vs.ok.ageMs === 40 && vs.gone.drop && vs.gone.code === 'still_not_asked' && vs.otherAsk.drop && vs.other.drop && vs.other.code === 'still_other_stream'
+    && vs.ended.code === 'desktop_not_handed' && !vs.ended.drop && vs.handedOn.code === 'desktop_not_handed' && vs.hidden.code === 'still_stale' && /not in view/.test(vs.hidden.error) && vs.stalled.code === 'still_stale' && /not playing/.test(vs.stalled.error) && vs.locked.code === 'still_stale'
+    && vs.none.code === 'no_still' && vs.size.code === 'still_failed' && vs.notPng.code === 'still_failed' && /not a PNG/.test(vs.notPng.error) && DH.WINDOW_STILL.maxBytes === SM.STREAM_LIMITS.stillMaxBytes,
+    'B-cef0 U2 (the PURE verdict): a frame is believed only for its ask, its lease and its stream (another stream\'s page and a gone ask are DROPPED — never believed); a hidden window, a stream not playing or a locked Mac ⇒ still_stale with its cure; no picture, a size that is no picture\'s, bytes that are no PNG — each by name; the cap is the device still\'s own number', Object.fromEntries(Object.entries(vs).map(([k, v]) => [k, v.ok ? 'ok' : v.code])));
+  // the engine: a Mac's device answers mac_still_pending; the screenshot asks the lease's OWN window
+  const dataM = scratch('dho-mac'); fs.mkdirSync(dataM, { recursive: true });
+  const callsM = [];
+  const dmM = { connect: async () => ({ info: { capabilities: ['desktop-grab', 'desktop-input'] } }),
+    desktopGrab: async (sid) => { callsM.push(['grab', sid]); return { ok: false, code: 'mac_still_pending', error: 'the Mac\'s screen helper takes no still picture yet — the screenshot comes with the helper\'s next version' }; },
+    desktopInput: async (sid, evs) => { callsM.push(['input', sid, evs]); return { ok: true, n: evs.length, refused: [] }; } };
+  const streamsM = new Map(), nudgesM = [];
+  const wrM = { device: (k) => streamsM.get(k) || null, nudge: (k) => nudgesM.push(k) };
+  const addM = (key, sid, host = 'mac1', platform = 'darwin', dmX = dmM) => streamsM.set(key, { key, hostId: host, sid, dm: dmX, platform, source: { kind: 'screen', origin: { x: 0, y: 0 } }, stats: { screen: { w: 1440, h: 900 } }, state: 'connected' });
+  const turns = async (f, n = 200) => { for (let i = 0; i < n && !f(); i++) await new Promise((r) => setImmediate(r)); return f(); };
+  const mkEng = (E) => { const e = E.create({ dataDir: dataM, activeSessions: sessions, tickMs: 0, holderGraceMs: 0, stillAskMs: 300, log: { log() { }, warn() { } } }); e.setWebrtc(wrM); return e; };
+  const engM = mkEng(ENG);
+  addM('mA', 'sid-mA'); addM('mP', 'sid-mP');
+  await engM.give({ hostId: 'mac1', streamKey: 'mA', principal: 'agent:cid-1' });
+  const pend = engM.screenshot('md-mac1', A).then((x) => x, (e) => e);
+  await turns(() => !!(engM.hooks.factsOf('mA') || {}).stillAsk);
+  const fA = engM.hooks.factsOf('mA'), fP = engM.hooks.factsOf('mP', 'mac1'), id = fA && fA.stillAsk && fA.stillAsk.id;
+  const other = engM.stillAnswer('mac1', { ...good, id, key: 'mP' });
+  const answered = engM.stillAnswer('mac1', { ...good, id, ageMs: 1234 });
+  const shotM = await pend;
+  const late = engM.stillAnswer('mac1', { ...good, id });
+  ok(!!id && fA.own === true && !fP.stillAsk && other.code === 'still_other_stream' && answered.ok && shotM && shotM.source === 'window' && shotM.png.equals(PNG) && shotM.w === STILL.w && shotM.h === STILL.h && shotM.ageMs === 1234 && /taken from the owner's window: the stream's own picture/.test(shotM.note) && !/next version/.test(J(shotM)) && late.code === 'still_not_asked' && !(engM.hooks.factsOf('mA') || {}).stillAsk,
+    'B-cef0 U2: a Mac\'s screenshot = ONE frame of the window that plays the lease\'s OWN stream (its facts carry the ask; the other window of the machine is never asked, and its answer is never believed); the reply says what the picture is (the stream\'s own, its age), never «the helper\'s next version»; the same ask answered twice ⇒ the second dropped', { id, fP, other, answered, src: shotM && shotM.source, note: shotM && shotM.note, late });
+  const lastAudit = fs.readFileSync(path.join(dataM, 'window-audit.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l)).filter((l) => l.verb === 'screenshot').pop();
+  ok(lastAudit && lastAudit.ok && lastAudit.source === 'window' && lastAudit.w === STILL.w && lastAudit.bytes === PNG.length && lastAudit.ageMs === 1234 && !/png|iVBOR/i.test(J(lastAudit)), 'B-cef0 U2: the audit line as today — width, height, bytes (+ its source and age), never the pixels', lastAudit);
+  // B-cef0 U2 — THE ROAD THE AGENT READS: the REAL route and the REAL CLI. The note says «—», and a header value is latin-1 only: Node's
+  // setHeader throws past it, so the machine branch sent no picture until both replies went through ONE escape (shotHeader). The owner's
+  // window stands in on the nudge its poll hears (answered on that event, no clock); the real page's frame is test-desktop-webrtc-chrome ⑫
+  {
+    const srcWT = fs.readFileSync(path.join(REPO, 'src/routes/window-targets.js'), 'utf8');
+    const MS = mutantCopies('dho-still', REPO);
+    const homeS = scratch('dho-still-home'); fs.mkdirSync(homeS, { recursive: true });
+    const nudge0 = wrM.nudge, seen = new Set();
+    wrM.nudge = (k) => { nudge0(k); const a = (engM.hooks.factsOf(k) || {}).stillAsk; if (a && !seen.has(a.id)) { seen.add(a.id); setImmediate(() => engM.stillAnswer('mac1', { ...good, id: a.id, ageMs: 1234 })); } };
+    const viaCli = async (text, tag) => {
+      const mod = MS.load('src/routes/window-targets.js', text, tag);
+      const a = express(); a.use(express.json({ limit: '1mb' })); mod.setup({ engine: windowEngine, handover: engM }); a.use(mod.router);
+      const s = await new Promise((res) => { const x = http.createServer(a).listen(0, '127.0.0.1', () => res(x)); });
+      try {
+        return await new Promise((res) => {
+          const c = spawn(process.execPath, [path.join(REPO, 'data/bin/vibespace-window'), 'screenshot', 'md-mac1'], { env: { PATH: process.env.PATH, HOME: homeS, TMPDIR: homeS, VIBESPACE_API: `http://127.0.0.1:${s.address().port}`, VIBESPACE_SESSION_TOKEN: 'vsst_alpha' }, stdio: ['ignore', 'pipe', 'pipe'] });
+          let out = '', err = ''; c.stdout.on('data', (d) => { out += d; }); c.stderr.on('data', (d) => { err += d; });
+          c.on('close', (code) => res({ code, out, err }));
+        });
+      } finally { s.close(); }
+    };
+    try {
+      const said = await viaCli(srcWT, 'still-route');
+      const file = (said.out.split(' (')[0] || '').trim();
+      const notes = said.out.split('\n').filter((l) => /taken from the owner's window/.test(l));
+      ok(said.code === 0 && !!file && fs.existsSync(file) && fs.readFileSync(file).equals(PNG) && notes.length === 1 && notes[0].includes(`(${STILL.w}x${STILL.h} at its rate's quality, its last frame 1234 ms old — the screen sends none while nothing changes)`) && !/next version/.test(said.out + said.err),
+        'B-cef0 U2: through the REAL route and the REAL CLI the agent gets the frame and reads ONCE what it is, its dash and all (the header escaped, the CLI\'s JSON.parse gives it back)', said);
+      const rawForm = editAnchor(srcWT, "res.setHeader('X-Window-Shot', shotHeader({ handle: r.handle, w: r.w, h: r.h, originX:", "res.setHeader('X-Window-Shot', JSON.stringify({ handle: r.handle, w: r.w, h: r.h, originX:", 'src/routes/window-targets.js');   // stale-pins: kept — the red copy's form before the one door
+      const red = await viaCli(rawForm, 'still-raw-header');
+      ok(red.code !== 0 && !/taken from the owner's window/.test(red.out) && !!file && !fs.readdirSync(path.dirname(file)).some((n) => n !== path.basename(file) && /\.png$/.test(n)),
+        'B-cef0 U2 RED CONTROL: the machine branch\'s header unescaped (its form before the one door) ⇒ the agent gets an error and NO picture', { code: red.code, err: red.err.slice(0, 300) });
+    } finally { wrM.nudge = nudge0; }
+  }
+  const c0 = callsM.length;
+  const rc = await engM.act('md-mac1', A, { verb: 'click', at: `${STILL.w - 1},1` });
+  ok(rc.ok && callsM.length === c0 + 1 && (await codeOfAsync(() => engM.act('md-mac1', A, { verb: 'click', at: `${STILL.w},1` }))) === 'outside_display', 'B-cef0 U2: the clicks map in the frame\'s own size (the stream picture\'s) — its last pixel inside, one past it outside_display');
+  // a hidden window, a stream not playing, no picture ⇒ refused by name; no window answers ⇒ still_timeout (here 300 ms)
+  const askAgain = async (answer) => { const pp = engM.screenshot('md-mac1', A).then((x) => x, (e) => e); await turns(() => !!(engM.hooks.factsOf('mA') || {}).stillAsk); const i = (engM.hooks.factsOf('mA') || {}).stillAsk.id; if (answer) engM.stillAnswer('mac1', { ...answer, id: i }); return pp; };
+  const hid = await askAgain({ ...good, visible: false }), stl = await askAgain({ ...good, state: 'stalled' }), nop = await askAgain({ ...good, png64: '' }), tmo = await askAgain(null);
+  ok(hid.code === 'still_stale' && /not in view/.test(hid.message) && stl.code === 'still_stale' && /not playing/.test(stl.message) && nop.code === 'no_still' && tmo.code === 'still_timeout' && /must be open, in view and playing/.test(tmo.message),
+    'B-cef0 U2: a hidden window, a stream not playing, no picture ⇒ refused BY NAME with what cures it; no window answers ⇒ still_timeout at the bound — never an old picture as now', { hid: hid.code, stl: stl.code, nop: nop.code, tmo: tmo.code });
+  // the lease ends while the still is asked ⇒ settled at once; a frame the window answers after it is dropped
+  const pe = engM.screenshot('md-mac1', A).then((x) => x, (e) => e);
+  await turns(() => !!(engM.hooks.factsOf('mA') || {}).stillAsk);
+  const idE = engM.hooks.factsOf('mA').stillAsk.id;
+  engM.revoke('mac1');
+  const ended = await pe, after = engM.stillAnswer('mac1', { ...good, id: idE });
+  ok(ended.code === 'desktop_not_handed' && /ended while the still was asked/.test(ended.message) && after.code === 'still_not_asked', 'B-cef0 U2: the lease ends while asked (the owner took it back) ⇒ the still ends at once; the frame answered after is DROPPED — nothing of the screen leaves without the lease', { ended: ended.code, after: after.code });
+  // a Windows machine's still is the device's, untouched
+  const dmW = { connect: dmM.connect, desktopGrab: async (sid) => { callsM.push(['grabW', sid]); return { ok: true, png64: P64, w: STILL.w, h: STILL.h, display: 'D1', origin: { x: 0, y: 0 } }; }, desktopInput: dmM.desktopInput };
+  addM('wA', 'sid-wA', 'win9', 'win32', dmW);
+  await engM.give({ hostId: 'win9', streamKey: 'wA', principal: 'agent:cid-1' });
+  const shotW = await engM.screenshot('md-win9', A);
+  ok(shotW.png.equals(PNG) && shotW.source === undefined && shotW.note === undefined && !(engM.hooks.factsOf('wA') || {}).stillAsk && J(callsM[callsM.length - 1]) === J(['grabW', 'sid-wA']), 'B-cef0 U2: a Windows machine\'s still is its device\'s, as before — no window asked, no new field');
+  engM.revoke('win9');
+  // RED CONTROL: the release's road (a Mac's still = the device's alone) answers mac_still_pending with «the helper's next version»
+  const srcE = fs.readFileSync(path.join(REPO, 'src/server/desktop-handover-engine.js'), 'utf8');
+  const mutE = srcE.replace("if (r && r.code === 'mac_still_pending') {", "if (false && r && r.code === 'mac_still_pending') {").replace(/require\('\.\.\/([^']+)'\)/g, (m, f) => `require(${J(path.join(REPO, 'src', f))})`).replace(/require\('\.\/([^']+)'\)/g, (m, f) => `require(${J(path.join(REPO, 'src/server', f))})`);
+  const mutFile = path.join(scratch('dho-mac-mut'), 'engine-release-road.js'); fs.mkdirSync(path.dirname(mutFile), { recursive: true }); fs.writeFileSync(mutFile, mutE);
+  const engR = mkEng(require(mutFile));
+  await engR.give({ hostId: 'mac1', streamKey: 'mA', principal: 'agent:cid-1' });
+  const red = await engR.screenshot('md-mac1', A).then((x) => x, (e) => e);
+  ok(mutE !== srcE && red.code === 'mac_still_pending' && /next version/.test(red.message) && !(engR.hooks.factsOf('mA') || {}).stillAsk, 'B-cef0 U2 RED CONTROL: the release\'s road (an engine copy without the window\'s frame) hands the agent mac_still_pending and «the helper\'s next version» — the window road is what this unit adds', red.code);
+  engR.revoke('mac1');
+}
+
 console.log('⑦ the routes');
 {
   addStream('stR', 'sid-R');
-  for (const [p, body] of [['/api/desktop/machine-desktop/handover', { host: 'pc1', key: 'stR', principal: 'agent:cid-1' }], ['/api/desktop/machine-desktop/handover/pause', { host: 'pc1' }], ['/api/desktop/machine-desktop/handover/resume', { host: 'pc1' }], ['/api/desktop/machine-desktop/handover/revoke', { host: 'pc1' }]]) {
+  for (const [p, body] of [['/api/desktop/machine-desktop/handover', { host: 'pc1', key: 'stR', principal: 'agent:cid-1' }], ['/api/desktop/machine-desktop/handover/pause', { host: 'pc1' }], ['/api/desktop/machine-desktop/handover/resume', { host: 'pc1' }], ['/api/desktop/machine-desktop/handover/revoke', { host: 'pc1' }], ['/api/desktop/machine-desktop/handover/still', { host: 'pc1', id: 'x', key: 'stR' }]]) { // B-cef0 U2: the window's answer too
     const r = await req('POST', p, body, asA);
     ok(r.status === 403 && r.body.code === 'human_only', `${p.replace('/api/desktop/machine-desktop', '')}: an agent token ⇒ 403 human_only (no agent asks for a desktop, nor passes one on)`);
   }
@@ -592,7 +702,7 @@ console.log('⑩ fix r2 — the owner\'s input PREEMPTS the agent\'s (verify r1 
   // interrupted ladder), its press says why in the strip's note with the strip's own door; a Mac's give says it cannot see the screen yet.
   // The release's line (drawn only while playing) is checked GONE from the file — an absence check (r6733 (5): no red control here).
   const giveShown = /const shown = \(\) => !st && \(isPlaying \|\| !!blockedBy\);/, released = 'give.hidden = !!live || !isPlaying;';   // stale-pins: kept (the release's line — a deliberate absence check: B-cef0 U1's red control)
-  ok(giveShown.test(hov) && /give\.hidden = !shown\(\);/.test(hov) && !hov.includes(released) && /if \(!isPlaying && blockedBy\) \{/.test(hov) && /handover\.blocked\(refusedWhy, !tccEl\.hidden \? tccCopy/.test(mdk) && /platform: m\.setup \|\| null, say: \(text\) => note\(text, text, 15000\)/.test(mdk) && /if \(platform === 'darwin'\) return t\('It clicks, types, presses keys and scrolls on this display through this window’s stream, but it cannot see this Mac’s screen yet/.test(hov), 'B-cef0 U1: «Hand to an agent» is drawn on a picture without the stream (blocked, from the strip\'s refusal), its press says why with the strip\'s own door; a Mac\'s give says it cannot see the screen yet; the release\'s line (drawn only while playing) is gone from the file (an absence check, not a red control)');
+  ok(giveShown.test(hov) && /give\.hidden = !shown\(\);/.test(hov) && !hov.includes(released) && /if \(!isPlaying && blockedBy\) \{/.test(hov) && /handover\.blocked\(refusedWhy, !tccEl\.hidden \? tccCopy/.test(mdk) && /platform: m\.setup \|\| null, say: \(text\) => note\(text, text, 15000\)/.test(mdk) && /if \(platform === 'darwin'\) return t\('It sees this display through this window: its screenshot is the frame this window shows/.test(hov), 'B-cef0 U1: «Hand to an agent» is drawn on a picture without the stream (blocked, from the strip\'s refusal), its press says why with the strip\'s own door; a Mac\'s give says its screenshot is this window\'s frame (B-cef0 U2); the release\'s line (drawn only while playing) is gone from the file (an absence check, not a red control)');
 
   // ── THE HUB'S SHUTDOWN audits every live hand-over's end (the streams first, then the timers — before the exit) ──
   const DW = require(path.join(REPO, 'src/server/desktop-webrtc.js'));
