@@ -5,7 +5,7 @@
 // WIN_SETTINGS); an agent that cannot (an older one, a refusal) ⇒ the words say where to go on that machine by hand.
 import { t } from './i18n.js';
 import { fetchJson, showToast, copyText } from './utils.js';
-import { agentUpdateAction } from './agent-update-door.js'; // B-cef0 U1: «too old to show the helper in Finder» carries the old agent's door (B-bd27 X1)
+import { agentUpdateAction, isAgentOld } from './agent-update-door.js'; // B-cef0 U1: «too old to show the helper in Finder» carries the old agent's door (B-bd27 X1)
 
 const PANE_WORDS = {
   sharing: () => t('System Settings › General › Sharing'),
@@ -45,12 +45,29 @@ const finderWhy = (f) => {
   if (code === 'not_tried') return t('the Settings pane did not open first');
   return t('Finder did not show it ({why})', { why: String((f && (f.error || f.code)) || '?').slice(0, 160) });
 };
+/** The helper's place, said (the older agent's road and the refused pane's road say the SAME sentence). */
+const helperPathWords = () => t('vibespace-screen is at {path} — a hidden folder: in the + dialog press ⌘⇧G and paste the path', { path: MAC_HELPER_PATH_WORDS });
+/** B-cef0 U1 follow (r6733 (3)): a re-grant press whose PANE was refused (or got no answer) — the refusal's own words, then the recipe
+ *  and where the helper is, as the older agent's road says them: never only the release's refusal. → { text, copy } */
+export function revealRefusedText(r, machine, pane) {
+  return { text: `${settingsRefusalText(r, machine, pane)} ${t('There, remove vibespace-screen and add it again, then switch it on.')} ${helperPathWords()}`, copy: MAC_HELPER_PATH_WORDS };
+}
+/** Its toast: «Copy the path», the pane's link when the caller has one (the release's own fallback: paste it into Safari), and the old
+ *  agent's «Update its agent…» when that is why (B-bd27 X1). */
+export function sayRevealRefused(r, machine, pane, hostId = null, { link = null } = {}) {
+  const o = revealRefusedText(r, machine, pane);
+  const acts = [{ label: t('Copy the path'), run: () => copyText(o.copy).then(() => showToast(t('Copied the helper’s path'))) },
+    ...(link ? [{ label: t('Copy the Settings link'), run: () => copyText(link).then(() => showToast(t('Copied — on {machine}, paste it into Safari’s address bar: it opens that Settings pane', { machine }))) }] : []),
+    ...(r && isAgentOld(r.code) ? [agentUpdateAction(hostId)] : [])];
+  showToast(o.text, { type: 'error', actions: acts });
+  return o;
+}
 /** What a Settings press opened, in words — each half by name (B-cef0 U1). `r` = an answer with r.ok. → { text, copy? } (copy = the
  *  helper's path for a «Copy the path» door) */
 export function openedText(r, machine, pane) {
   const where = paneWords(pane);
   if (Array.isArray(r && r.opened) && r.opened.includes('finder')) return { text: t('Opened {pane} and a Finder window with vibespace-screen selected on {machine} — drag it into the list', { pane: where, machine }) };
-  const path = t('vibespace-screen is at {path} — a hidden folder: in the + dialog press ⌘⇧G and paste the path', { path: MAC_HELPER_PATH_WORDS });
+  const path = helperPathWords();
   if (r && r.reveal && r.reveal.code === 'agent_too_old') return { text: `${t('Opened {pane} on {machine}; its agent is too old to show the helper in Finder.', { pane: where, machine })} ${path}`, copy: MAC_HELPER_PATH_WORDS };
   const f = r && r.failed && r.failed.finder;
   if (f) return { text: `${t('Opened {pane} on {machine}, but not the Finder window: {why}.', { pane: where, machine, why: finderWhy(f) })} ${path}`, copy: MAC_HELPER_PATH_WORDS };
@@ -69,6 +86,7 @@ export function sayOpened(r, machine, pane, hostId = null) {
 export async function openMachineSettings(hostId, machine, pane, { reveal = null } = {}) {
   const r = await fetchJson('/api/desktop/machine-desktop/settings-open', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ host: hostId, pane, ...(reveal === 'helper' ? { reveal } : {}) }) });
   if (r && r.ok) { sayOpened(r, machine, pane, hostId); return r; }
+  if (reveal === 'helper') { sayRevealRefused(r, machine, pane, hostId); return r; } // B-cef0 U1 follow: the recipe and the path ride the refusal too
   showToast(settingsRefusalText(r, machine, pane), { type: 'error' });
   return r;
 }

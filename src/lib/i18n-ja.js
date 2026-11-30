@@ -11286,6 +11286,8 @@ export default {
   "Opened {pane} on {machine}, but not the Finder window: {why}.": "{machine} で{pane}を開きましたが、Finder のウインドウは開けませんでした：{why}。",
   "Copy the path": "パスをコピー",
   "Copied the helper’s path": "ヘルパーのパスをコピーしました",
+  "There, remove vibespace-screen and add it again, then switch it on.": "そこで vibespace-screen を削除してもう一度追加し、オンにしてください。", // B-cef0 U1 follow: the refused pane's road
+  "Copy the Settings link": "設定のリンクをコピー", // B-cef0 U1 follow: the refused pane's road
   "On {machine}, run: xcode-select --install": "{machine} で次を実行してください：xcode-select --install",
   "On {machine}, open {pane}": "{machine} で{pane}を開いてください",
   // lane machine-needs-at-pairing pick 2 (the reader's items 3 + 7): the fetch's sheet before the press; a settings door's reason by its code

@@ -125,6 +125,33 @@ const pictures = (rtp) => { const out = []; let cur = []; for (const p of rtp) {
   if (off2.ok) await dm.streamStop(off2.sid);
   const sb = await dm.settingsOpen('bogus', { by: 'system:test' });
   ok(gateOf(conn.info.capabilities.includes('settings-open')) && sb.ok === false && sb.code === 'bad_pane', 'lane stream-mac-stall: `settings-open` in the hello-ack; the op reaches the Mac\'s source through the real daemon and answers by name (bad_pane — no `open` runs on this box)', sb);
+  // B-cef0 U1 (r6733 (1)): THE AGENT's OWN HANDLER — `settings-reveal` in the hello right after 'quota-refresh-bearer-law' (its place on
+  // 2.369.429, whose own additions hold every seam after 'producer-bounds', each pinned by its suite); the wire's `reveal`
+  // made the ONE known value or nothing ('helper' reaches the Mac's source: with a pane no table names, nothing runs and the Finder half
+  // is named not_tried; any other value is dropped — the pane's answer alone); a source with no Finder half (a stand-in source planted
+  // in a copy) is answered not_mac by the handler. Nothing here runs `open` (an unknown pane, or the planted source). RED CONTROL: a copy
+  // whose handler drops `reveal` names no Finder half for 'helper'.
+  {
+    const caps = conn.info.capabilities, at = caps.indexOf('quota-refresh-bearer-law');
+    const rv = await dm.settingsOpen('bogus', { by: 'system:test', reveal: 'helper' });
+    const rxa = await dm._request({ op: 'settings-open', pane: 'bogus', reveal: '/tmp/../etc/hosts', timeoutMs: 15000, by: 'system:test' }), rx = rxa.result || rxa;
+    const helperHalf = (r) => !!r && r.ok === false && r.code === 'bad_pane' && !!r.failed && !!r.failed.finder && r.failed.finder.code === 'not_tried';
+    ok(at >= 0 && caps[at + 1] === 'settings-reveal' && helperHalf(rv) && !!rx && rx.code === 'bad_pane' && !rx.failed,
+      'B-cef0 U1: the real handler — settings-reveal in the hello right after quota-refresh-bearer-law; reveal: helper reaches the Mac\'s source (an unknown pane: nothing runs, the Finder half named not_tried); any other value from the wire is dropped (the pane\'s answer alone)', { next: caps[at + 1], rv, rx });
+    const planted = editAnchor(macText, /function openSettings\(pane, \{ reveal = null \} = \{\}\) \{/, 'function openSettings(pane) { return Promise.resolve({ ok: true, pane, planted: "a source with no Finder half" }); }\n  function openSettingsOfMac(pane, { reveal = null } = {}) {', 'the bundle (stream-mac.js openSettings)');
+    const plantedFile = path.join(copyDir, 'no-finder', 'vibespace-agentd.js'); fs.mkdirSync(path.dirname(plantedFile), { recursive: true }); fs.writeFileSync(plantedFile, planted);
+    const hN = home('smac-no-finder'); const dmN = deviceOn(hN, plantedFile); await dmN.connect();
+    const rn = await dmN.settingsOpen('screen', { by: 'system:test', reveal: 'helper' });
+    dmN.stop(); endDaemonsOf(rootOf(hN));
+    ok(planted !== macText && !!rn && rn.ok === true && rn.planted && same(rn.opened, ['settings']) && !!rn.failed && rn.failed.finder.code === 'not_mac',
+      'B-cef0 U1: a source with no Finder half (planted) answers the pane; the handler names the Finder half not_mac — a press never reads as both opened', rn);
+    const dropped = editAnchor(macText, /sc\.openSettings\(String\(msg\.pane \|\| (?:""|'')\), \{ reveal \}\)/, 'sc.openSettings(String(msg.pane || ""))', 'the bundle (agentd.js settings-open handler)');
+    const droppedFile = path.join(copyDir, 'drops-reveal', 'vibespace-agentd.js'); fs.mkdirSync(path.dirname(droppedFile), { recursive: true }); fs.writeFileSync(droppedFile, dropped);
+    const hR = home('smac-drops-reveal'); const dmR = deviceOn(hR, droppedFile); await dmR.connect();
+    const rr = await dmR.settingsOpen('bogus', { by: 'system:test', reveal: 'helper' });
+    dmR.stop(); endDaemonsOf(rootOf(hR));
+    ok(dropped !== macText && !helperHalf(rr) && !!rr && rr.code === 'bad_pane', 'B-cef0 U1 RED CONTROL: a copy whose handler drops `reveal` names no Finder half for reveal: helper — the handler\'s pass is what the leg judges', rr);
+  }
 
   const hO = home('smac-old');
   writeFakeMacHelper(hO, { version: SRC.VERSION, facts: MAC_FACTS, tcc: { screen: 'granted' } });

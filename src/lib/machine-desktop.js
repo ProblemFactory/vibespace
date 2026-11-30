@@ -46,7 +46,7 @@ import { agentUpdateDoor, isAgentOld } from './agent-update-door.js'; // B-bd27 
 import { ffmpegDoor, ffmpegNeedCode } from './ffmpeg-door.js'; // lane machine-needs-at-pairing pick 2: 「取得 FFmpeg …」 on the line that states the need
 import { micDefaultDoors, micRoadWords } from '../mic-model.js'; // lane stream-mic-road: the Machines card's microphone row
 import { HDR_DECODE_QUERY, DYNAMIC_RANGE_QUERY, hdrViewerVerdict, hdrMachineVerdict, HDR_KEY, hdrRemembered, rememberHdr } from '../hdr-viewer.js'; // lane stream-hdr-passthrough: 「HDR 直通」
-import { settingsDoor, sayOpened } from './machine-settings-door.js'; // lane machine-needs-at-pairing pick 2: the settings page's door on the line that states the need
+import { settingsDoor, sayOpened, sayRevealRefused } from './machine-settings-door.js'; // lane machine-needs-at-pairing pick 2: the settings page's door on the line that states the need
 
 /** THE INSTALL DOOR of the machine's one-time setups (lane machine-needs-at-pairing — the owner 2026-11-13: «设置一次：在 dev-… 上安装
  *  TightVNC Server» and no button): the launcher's install dialog, loaded when pressed (the strip's microphone door's way, below) —
@@ -500,6 +500,7 @@ export function openMachineDesktop(app, m, { display, mode: askedMode, streamDis
   tccCopy.onclick = async () => {
     const r = tccPane ? await post('/api/desktop/machine-desktop/settings-open', { host: m.hostId, pane: tccPane, ...(tccReveal ? { reveal: tccReveal } : {}) }).catch(() => null) : null;
     if (r && r.ok && tccReveal) { sayOpened(r, machine, tccPane, m.hostId); return; } // B-cef0 U1: what was opened, each half by name (the path in words for an older agent)
+    if (tccReveal) { sayRevealRefused(r, machine, tccPane, m.hostId, { link: tccLink }); return; } // B-cef0 U1 follow (r6733 (3)): a refused pane still says the recipe and the path; the link to paste rides it as before
     if (r && r.ok) { showToast(tccPane === 'clt' ? t('Opened {pane} on {machine}', { pane: t('the Command Line Tools installer'), machine }) : t('Opened System Settings › {pane} on {machine}', { pane: PANE_WORDS[tccPane](), machine })); return; }
     if (tccPane === 'clt') { showToast(t('On {machine}, run: xcode-select --install', { machine }), { type: 'error' }); return; } // lane machine-needs-at-pairing pick 2: no link to copy for a program
     if (tccLink) copyText(tccLink).then(() => showToast(t('Copied — on {machine}, paste it into Safari’s address bar: it opens that Settings pane', { machine })));

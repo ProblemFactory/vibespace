@@ -11287,6 +11287,8 @@ export default {
   "Opened {pane} on {machine}, but not the Finder window: {why}.": "已在{machine}上打开{pane}，但没有打开访达窗口：{why}。",
   "Copy the path": "复制路径",
   "Copied the helper’s path": "已复制助手的路径",
+  "There, remove vibespace-screen and add it again, then switch it on.": "在那里移除 vibespace-screen，再把它加回去，然后打开开关。", // B-cef0 U1 follow: the refused pane's road
+  "Copy the Settings link": "复制设置链接", // B-cef0 U1 follow: the refused pane's road
   "On {machine}, run: xcode-select --install": "请在{machine}上运行：xcode-select --install",
   "On {machine}, open {pane}": "请在{machine}上打开{pane}",
   // lane machine-needs-at-pairing pick 2 (the reader's items 3 + 7): the fetch's sheet before the press; a settings door's reason by its code

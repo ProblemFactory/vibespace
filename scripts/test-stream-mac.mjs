@@ -507,6 +507,8 @@ const scr = MAC.createMacScreen({ spawn, execFile, env: envS, fs, log: () => { }
   const red = await legs(require(mutRFile));
   ok(mutR !== srcR && !held(red) && red.reveals.length === 0 && red.both.ok && !red.both.opened, 'B-cef0 U1 RED CONTROL: a copy of stream-mac.js without the Finder half (the release\'s road: the pane alone) fails the same check — no `open -R`, no word of a Finder window', { reveals: red.reveals.length, both: red.both });
 }
+// B-cef0 U1 follow (r6733 (4)): the device's SECOND re-grant sentence says the recipe that works too (pinned)
+ok(/remove vibespace-screen \(−\), add it again/.test(SP.MAC_WHY.helper_signed_regrant) && /ONE LAST time/.test(SP.MAC_WHY.helper_signed_regrant) && !/off and on/.test(SP.MAC_WHY.helper_signed_regrant) && !/off and on/.test(SP.MAC_WHY.helper_changed_regrant), 'B-cef0 U1: both re-grant sentences of the device say the recipe that works — remove vibespace-screen, add it again — never «off and on»', { changed: SP.MAC_WHY.helper_changed_regrant, signed: SP.MAC_WHY.helper_signed_regrant });
 const run = async (msg, { want = 40, kbps = 8000 } = {}) => {
   const src = await scr.source(msg, { maxKbps: kbps });
   if (!src.ok) return { src, aus: [], ended: null };

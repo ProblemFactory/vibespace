@@ -379,6 +379,32 @@ console.log('⑪ WHAT A PERSON READS — the sheet BEFORE the press, the done li
   const [off, old, hub, no, none, yes] = [await toastFor({ error: 'win-a: connect ECONNREFUSED', code: 'host_unavailable' }), await toastFor({ ok: false, code: 'agent_too_old', error: 'its agent cannot open its Settings' }), await toastFor({ ok: false, code: 'hub_act_denied', error: 'the user denied it' }), await toastFor({ ok: false, code: 'open_failed', error: 'Windows did not open ms-settings:sound (blocked)' }), await toastFor(null), await toastFor({ ok: true, pane: 'sound' })];
   const byHand = 'On WIN-DESK1, open Settings › System › Sound';
   ok(gateOf(/not connected/.test(off[0])) && gateOf(/older than this hub/.test(old[0])) && gateOf(/This hub refused it/.test(hub[0])) && gateOf(/blocked/.test(no[0])) && gateOf(/no answer from the server/.test(none[0])) && gateOf([off, old, hub, no, none].every((x) => x[1] === 'error' && x[0].endsWith(byHand))) && yes[1] === null, 'A SETTINGS DOOR THAT DID NOT OPEN SAYS WHY by the answer\'s code — not connected / an older agent / the hub refused / the machine\'s own failure / no answer — then where to go by hand', { off, old, hub, no, none });
+  // B-cef0 U1 follow (r6733 (2) (3) (4)): a re-grant press's WORDS, each outcome by name — both halves; an agent too old; a half that
+  // failed (no helper file, Finder did not show it, a non-Mac, not tried); a refused pane: its refusal, the recipe and the helper's path
+  // — none reading as done when a half did not open
+  {
+    const P = S.MAC_HELPER_PATH_WORDS, done = /and a Finder window with vibespace-screen selected/;
+    const W = (r) => S.openedText(r, 'Macbook', 'screen');
+    const both = W({ ok: true, pane: 'screen', opened: ['settings', 'finder'] });
+    const old = W({ ok: true, pane: 'screen', opened: ['settings'], reveal: { ok: false, code: 'agent_too_old', have: '0' } });
+    const nofile = W({ ok: true, opened: ['settings'], failed: { finder: { code: 'no_helper_file' } } });
+    const rfail = W({ ok: true, opened: ['settings'], failed: { finder: { code: 'reveal_failed', error: 'open -R did not show it (1)' } } });
+    const notmac = W({ ok: true, opened: ['settings'], failed: { finder: { code: 'not_mac' } } });
+    const nottried = W({ ok: true, opened: ['settings'], failed: { finder: { code: 'not_tried' } } });
+    const refused = S.revealRefusedText({ ok: false, code: 'open_failed', error: 'open did not show it (ENOENT)', failed: { finder: { code: 'not_tried' } } }, 'Macbook', 'screen');
+    const halves = [nofile, rfail, notmac, nottried];
+    ok(done.test(both.text) && !both.copy && /too old to show the helper in Finder/.test(old.text) && old.copy === P && /not on the Mac yet/.test(nofile.text) && /Finder did not show it \(open -R did not show it \(1\)\)/.test(rfail.text) && /a Finder window is a Mac’s/.test(notmac.text) && /did not open first/.test(nottried.text)
+      && halves.every((o) => !done.test(o.text) && /but not the Finder window/.test(o.text) && o.text.includes(P) && /⌘⇧G/.test(o.text) && o.copy === P)
+      && /tried and its system did not open the page/.test(refused.text) && /remove vibespace-screen and add it again/.test(refused.text) && refused.text.includes(P) && refused.copy === P && !done.test(refused.text),
+      'B-cef0 U1 follow: a re-grant press\'s words by outcome — both halves opened; an agent too old (the path, ⌘⇧G); the helper file missing, Finder not showing it, a non-Mac, a half not tried — each by name with the path, none reading as done; a refused pane keeps its refusal AND says the recipe and the path', { both, old, nofile, rfail, notmac, nottried, refused });
+    globalThis.__toasts.length = 0; globalThis.__fetchJson = async () => ({ ok: false, code: 'open_failed', error: 'open did not show it (ENOENT)' });
+    await S.openMachineSettings('mac-a', 'Macbook', 'screen', { reveal: 'helper' });
+    const tr = globalThis.__toasts[0] || ['', null];
+    ok(tr[1] === 'error' && /tried and its system did not open the page/.test(tr[0]) && /remove vibespace-screen and add it again/.test(tr[0]) && tr[0].includes(P), 'B-cef0 U1 follow: the door\'s refused road toasts the refusal WITH the recipe and the path (the release\'s road said the refusal alone)', tr);
+    const MA = fs.readFileSync(path.join(REPO, 'src/lib/machine-app.js'), 'utf8');
+    ok(MA.includes("settingsDoor(m.hostId, machine, macPane, { cls: 'btn-create', ...(need === 'helper_changed_regrant' || need === 'helper_signed_regrant' ? { reveal: 'helper' } : {}) })"), 'B-cef0 U1 follow: the machine window\'s door passes reveal: helper for the two re-grant codes (pinned)');
+  }
+
 }
 
 console.log('⑫ ONE NAME, EACH BUILD\'S REASON IN THE INTERFACE\'S LANGUAGE (主开发 12:43Z, the two smalls — pick 3c)');
