@@ -47,6 +47,16 @@ const KEEP = 20;          // holds kept in the report, longest first
 const BIG_PARSE = 1 << 20;
 const NOTES_KEEP = 40;
 const NAME_MIN_MS = 100; // r14: a source names a hold when it saw at least this much of it (or half its span)
+// lane hub-loop-stalls, the find of (g) (主开发 r6456): A HOLD IS NAMED BY WHAT FILLS IT — the sampler's ticks inside a BLOCKING call (a
+// readFileSync waiting on a slow disk, a FIFO) land on the JS frame above the call and were said «cpu <frame>»: measured, a 396 ms hold
+// whose main thread spent 6 ms of CPU was named «cpu wrapped (src/server/loop-blame.js:72)» for 377 ms. Each hold now carries the main
+// thread's CPU over it (process.threadCpuUsage at each tick: `cpuMs`); where that CPU is under BLOCKED_SHARE of the hold's span the
+// hold is BLOCKED (`blocked: true`) and its sampled frames are said «blocked in <frame>» — where it waited, never what it computed
+const BLOCKED_SHARE = 0.25;
+/** the main thread's CPU so far (µs), or null where the runtime cannot say (the hold's naming is then the release's) */
+const threadCpuUs = () => { try { if (typeof process.threadCpuUsage !== 'function') return null; const u = process.threadCpuUsage(); return u.user + u.system; } catch { return null; } };
+/** PURE: is a hold of span `spanMs` whose main thread spent `cpuMs` of CPU a BLOCKED one (null CPU: not known — not said blocked) */
+const blockedHold = (cpuMs, spanMs) => Number.isFinite(cpuMs) && Number.isFinite(spanMs) && spanMs > 0 && cpuMs < spanMs * BLOCKED_SHARE;
 
 let one = null;
 
@@ -63,7 +73,7 @@ function start({ dataDir, env = process.env, now = () => performance.now(), wind
   try { if (dataDir) { const SW = require('./sync-fs-witness.js'); const on = SW.bootSetting(dataDir); SW.create({ rootDir: path.dirname(dataDir), dataDir, samplingOn: () => on }).start(); } } catch (e) { console.warn('[sync-fs] the witness did not start —', e && e.message); }
   if (one) return one;
   const startAt = now(), steps = [], spans = [], gaps = [], ops = [], notes = [];
-  let label = null, sticky = null, last = startAt, mainMs = null, mainEndAt = null, listenAt = null, closed = false, resolveDone, turns = 0;
+  let label = null, sticky = null, last = startAt, mainMs = null, mainEndAt = null, listenAt = null, closed = false, resolveDone, turns = 0, lastCpu = threadCpuUs();
   const done = new Promise((r) => { resolveDone = r; });
   const eld = monitorEventLoopDelay({ resolution: 20 }); eld.enable();
   const tick = () => {
@@ -72,9 +82,10 @@ function start({ dataDir, env = process.env, now = () => performance.now(), wind
       mainMs = Math.round((mainEndAt ?? t) - startAt);
       last = mainEndAt ?? t;
     }
-    const gap = t - last - TICK_MS;
-    if (gap >= HOLD_MS) gaps.push({ at: Math.round(last), ms: Math.round(gap), label: label || sticky, t0: last, t1: t }); // r11: t0/t1 the hold's exact span (the window its sites are credited in)
-    last = t; sticky = null; turns++;
+    const gap = t - last - TICK_MS, cpuNow = threadCpuUs();
+    const cpuMs = cpuNow != null && lastCpu != null ? Math.round((cpuNow - lastCpu) / 1000) : null;   // the find of (g): the main thread's CPU over [last, t]
+    if (gap >= HOLD_MS) gaps.push({ at: Math.round(last), ms: Math.round(gap), label: label || sticky, t0: last, t1: t, cpuMs }); // r11: t0/t1 the hold's exact span (the window its sites are credited in)
+    last = t; lastCpu = cpuNow; sticky = null; turns++;
     if (t - startAt >= windowMs) close();
   };
   const timer = setInterval(tick, TICK_MS); if (timer.unref) timer.unref();
@@ -95,12 +106,14 @@ function start({ dataDir, env = process.env, now = () => performance.now(), wind
   // what it saw there fills it (`fills`) — else its sites are the hold's `faint` ones (said, never its name)
   const holdSites = (g) => {
     const w = holdWin(g), sites = [], faint = [];
-    for (const all of [ops.length ? sitesOf(ops, w, Infinity) : [], cpu ? cpu.sitesIn(w, Infinity) : []]) (fills(all, w) ? sites : faint).push(...all.slice(0, 3));
+    const sampled = cpu ? cpu.sitesIn(w, Infinity) : [];
+    if (blockedHold(g.cpuMs, w.ms)) for (const x of sampled) x.what = String(x.what).replace(/^cpu /, 'blocked in ');   // the find of (g): it waited there
+    for (const all of [ops.length ? sitesOf(ops, w, Infinity) : [], sampled]) (fills(all, w) ? sites : faint).push(...all.slice(0, 3));
     return { sites, ...(faint.length ? { faint } : {}) };
   };
   function report({ cpu: foldCpu = false } = {}) {
     if (cpu && (foldCpu || closed)) cpu.drain(false); // r12: folded ONCE, never restarted (a restart re-logs every compiled function)
-    const holds = gaps.slice().sort((a, b) => b.ms - a.ms).slice(0, KEEP).map((g) => ({ at: g.at, ms: g.ms, name: nameOf(g), ...(ops.length || cpu ? holdSites(g) : {}) }));
+    const holds = gaps.slice().sort((a, b) => b.ms - a.ms).slice(0, KEEP).map((g) => ({ at: g.at, ms: g.ms, name: nameOf(g), cpuMs: g.cpuMs, ...(blockedHold(g.cpuMs, holdWin(g).ms) ? { blocked: true } : {}), ...(ops.length || cpu ? holdSites(g) : {}) }));
     return { pid: process.pid, startedAt: Math.round(performance.timeOrigin + startAt), startAt: Math.round(startAt), mainMs, listenAt: listenAt == null ? null : Math.round(listenAt), windowMs, closed, traced: env.VIBESPACE_BOOT_TRACE === '1',
       ...(env.VIBESPACE_BOOT_TRACE === '1' ? { ops: ops.length, opsDropped: ops.dropped || 0 } : {}), // r12: the ops kept, and those past OPS_MAX — a hold with `sites: []` says whether its ops were dropped
       ...(cpu ? { cpu: cpu.facts() } : {}), // r12: the sampler's samples (kept, dropped, its interval) — or why it could not run
@@ -307,4 +320,4 @@ function cpuSampler({ now }) {
   };
 }
 
-module.exports = { start, wrapSync, sitesOf, cpuSampler, fills, TICK_MS, HOLD_MS, WINDOW_MS, FOLD_MS, ARG_KEY_MAX, CPU_SAMPLE_US, NAME_MIN_MS };
+module.exports = { start, wrapSync, sitesOf, cpuSampler, fills, blockedHold, TICK_MS, HOLD_MS, WINDOW_MS, FOLD_MS, ARG_KEY_MAX, CPU_SAMPLE_US, NAME_MIN_MS, BLOCKED_SHARE };
