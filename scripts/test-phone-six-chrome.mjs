@@ -398,7 +398,10 @@ try {
         if (one.rung !== 'first' || !one.nameOk || !one.barOk) {
           // even one glyph yields here: the room the title would have at the first rung is read with the rung forced, and the shortfall said
           delete nav.dataset.yield;   // r6376: read in the SAME task (the ladder's own way) — a frame between lets the bar's own refit yield again
-          const forced = head(), R0 = forced.got + Math.max(0, forced.free), pad = one.got - one.full;
+          // r6376 (read on the kit at d7f262c59: «at 721 × 867 even one glyph yields (22 px short; … 669's shortfall 22 px + 30)»): at the
+          // forced first rung the buttons OVERFLOW the bar and the title sits at its min-width (style.css: flex 0 1 auto, min-width 3.5em), so
+          // its room is its width PLUS the signed free space — the overflow counts; clamped at 0 it read the same 22 px at every width
+          const forced = head(), R0 = forced.got + forced.free, pad = one.got - one.full;
           return { W: ${W}, vc, column, scene: false, noRoom: r1(Math.max(1, one.full + pad + 22 - R0)), one, forced };
         }
         const pad = one.got - one.full, R = one.got + Math.max(0, one.free);   // the title's box at the first rung + the bar's free space
