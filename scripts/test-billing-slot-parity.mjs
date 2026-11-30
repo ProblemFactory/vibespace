@@ -9,7 +9,8 @@
 //     say its stage); a row the tree no longer has is red (a dead row: the census shrinks as stages land). The stages, money
 //     first: spend → cost → readings → pool → routes; `pile` = a resolver calling a resolver (retired last).
 // (b) THE DIFFERENTIAL (with stage 1): seeded transition histories through the real accounts + engine — every resolver still
-//     standing answers what the ONE answer answers at that instant. Not in this commit.
+//     standing answers what the ONE answer answers at that instant: scripts/test-billing-slot-differential.mjs, for the SPEND stage
+//     first (主开发 r5792); it reads this table's spend rows.
 // RED CONTROL: a call planted in an in-memory copy of a tracked file is red by name; a removed call is a dead row.
 import './scratch.mjs';   // FIRST (B-ba47 B2): it loads scratch.mjs at run time too (a dynamic import) — the re-home comes before any of its code
 import fs from 'node:fs';
