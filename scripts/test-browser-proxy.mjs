@@ -43,6 +43,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { scratch } from './scratch.mjs';
 import { writeFakeAgentBrowser } from './fixtures/fake-agent-browser.mjs';
 import { checker } from './lib/check.mjs';
+import { markTimedOut } from './lib/timed-out.mjs';   // a wait that runs out says so (THE ONE MARK)
 const require = createRequire(import.meta.url);
 // lane lg-store-writes (U5b, met at its gate): browser-profiles.json is the store writer's — a read of the FILE lands what the process owes
 // first, LOUDLY (a write left owed would make the disk check prove nothing)
@@ -382,7 +383,15 @@ let NOT_SET_UP = null;   // round 3: the server's own answers for a vault never 
   // the adoption's verdict
   const FACT_MS = 20000;
   const bindOnce = (port) => new Promise((res) => { const s = net.createServer(); s.once('error', () => res(false)); s.listen(port, '127.0.0.1', () => s.close(() => res(true))); });
-  const portFree = async (port, what) => { const t0 = Date.now(); while (!(await bindOnce(port))) { if (Date.now() - t0 > FACT_MS) { ok(false, `the restart leg waited ${FACT_MS} ms for ${what} to be free — it never was (a harness line, never the adoption's verdict)`); return false; } await new Promise((r) => setTimeout(r, 10)); } return true; };
+  // the wait in the tree's own form (r6709): the bound is the loop's own deadline; a wait that runs out SAYS so (markTimedOut, the one
+  // mark), then its harness line — never a clock compared inside the leg
+  const portFree = async (port, what) => {
+    const t0 = Date.now();
+    let free = await bindOnce(port);
+    while (!free && Date.now() - t0 < FACT_MS) { await new Promise((r) => setTimeout(r, 10)); free = await bindOnce(port); }
+    if (!free) { markTimedOut(free, FACT_MS, `the restart leg's wait for ${what} to be free`); ok(false, `the restart leg waited for ${what} to be free — it never was (a harness line, never the adoption's verdict)`); }
+    return free;
+  };
   k3.shutdown?.(); await k3._forwardersClose();
   // THE WINDOW PLACED AT WILL: another socket holds the port 300 ms after the old keeper let it go (a stall in the re-bind's own window)
   await portFree(port3, 'the old forwarder\'s port');
