@@ -43,7 +43,7 @@ const { ClaudeCodeAdapter } = require(path.join(REPO, 'src/adapters/claude-code.
 const M = mutantCopies('billing-slot-differential', REPO);
 // THE ENGINE AS IT IS, with three of its own functions handed out (their text untouched): the resolvers its export list does not carry
 const EXPORTS_AT = '    noMemberOf: noMemberNow, sessionBillingMember, wallKeyFor';
-const withExports = (src) => anchored(src, EXPORTS_AT, '    liveQuotaKeyFor, poolMemberOfSessionFor, _wallScope, wallAttributionFor, noMemberOf: noMemberNow, sessionBillingMember, wallKeyFor', 'the engine\'s export list');
+const withExports = (src) => anchored(src, EXPORTS_AT, '    liveQuotaKeyFor, poolMemberOfSessionFor, _wallScope, wallAttributionFor, resolveUsageKey, noMemberOf: noMemberNow, sessionBillingMember, wallKeyFor', 'the engine\'s export list');
 const engX = M.load(ENG_REL, withExports(engText), 'exports');
 
 // ── THE ROWS: the spend stage of the parity census, read from its own table (never retyped here) ──
@@ -522,6 +522,90 @@ console.log('(A) FOLLOW (主开发 r6464): the doors, the batch, the held member
   const planted = writersOf(accText.replace('  dropSessionPoolLink(poolId, sessKey) {', '  dropSessionPoolLink(poolId, sessKey) { this._markUnplaced(this.get(poolId), sessKey, null, null);'));
   ck(`(A) r6464 5.: the mark is written only inside the one writer (${now.join(',')})`, now.length === 1 && now[0] === '_unplace', now);
   ck(`(A) RED: a third writer of the mark alone is caught (${planted.join(',')})`, planted.includes('elsewhere'), planted); }
+
+// ── THE COST STAGE (主开发 r5792 (4), r6461): THE READING — tests only; no cure here ──
+// The five cost rows, read from the parity table, in the eight scenes and a ninth of its own (H9, a provider member: r6511): recordUsageAttribution's line (the usage history's
+// «which account from now on»: `acct` null is read there as THE MACHINE's OWN LOGIN) in its two forms — the conversation's
+// process found (poolMemberOfSession) and not found (poolCurrentFor) — and resolveUsageKey (the live cost estimate). Each is set
+// against the one answer, and beside it WHAT THE PROCESS REALLY BILLS, read from its start's own lines (the sign-in folder its
+// start hands it), never from a resolver.
+console.log('THE COST STAGE (r6461): the five cost rows against the one answer, and what the process really bills');
+const COST_ROWS = [];
+for (const m of parityText.matchAll(/^ {2}\['([^']+)', '([^']+)', '([^']+)', '([a-z]+)', (\d+)\]/gm)) if (m[4] === 'cost') COST_ROWS.push({ resolver: m[1], file: m[2], fn: m[3] });
+ck(`the cost stage's rows are read from test-billing-slot-parity's ROWS (${COST_ROWS.length})`, COST_ROWS.length === 5, COST_ROWS);
+const UA = require(path.join(REPO, 'src/server/usage-attribution.js'));
+const MACHINE = 'the machine\'s own login';
+// 主开发 r6511 (i): THE SCENE THE CENSUS LACKED — a PROVIDER member (the release's r1516, row B-d578): a spawn that landed on a provider
+// holds it whatever the harness (its key rides the process's environment); ws-create stamps it; the record carries no provider hold
+// (unit (B)'s one writer refuses a provider member by design). THE ONE ANSWER is the one reply's own order: THE PROCESS's HOLD FIRST,
+// then the record — for H1…H8 the same as the record (no hold, or the record carries it), for H9 the provider
+const PROVIDER = { id: 'pv-diff-router', kind: 'openai-chat', label: 'Router', models: [{ id: 'router-1' }], modelsSource: 'manual' };
+const COST_SCENES = [...SCENES, { key: 'H9', what: 'a hot Claude pool, a spawn that landed on a PROVIDER member: linked to A as every spawn of the pool, stamped on the provider as ws-create stamps a provider spawn', make: async (W) => {
+  const w = W(); w.am.setProviderLookup((acct) => (acct && acct.id === PROVIDER.id ? PROVIDER : null));
+  const name0 = w.name; w.name = (x) => (x === PROVIDER.id ? 'R (the provider)' : name0(x));
+  const sid = 'sess-diff-h9'; w.am.ensureSessionPoolLink(w.P, sid, w.id.A, { why: 'spawn' }); await tick();
+  return { w, s: conv(w, sid, { _heldPoolMember: PROVIDER.id, _heldPoolOrigin: 'provider' }) }; }, W: (AMC) => world({ AMC }) }];
+const holdOfS = (w, s) => { const h = typeof s._heldPoolMember === 'string' ? s._heldPoolMember : null; if (!h) return null; const prov = !w.am.get(h) && w.am.memberProviderOf(h); if (prov && prov.known !== false) return h; return w.backend === 'codex' && w.am.get(h) ? h : null; };
+const lineOf = (w, s, found) => {   // the line recordUsageAttribution writes (a stand-in history captures it; the writer is the product's)
+  const got = [], act = new Map(), cs = `cs-${s._webuiId}-${found ? 'found' : 'lost'}`;
+  if (found) { s.claudeSessionId = cs; act.set(s._webuiId, s); }
+  UA.create({ activeSessions: act, accounts: w.am, usageHistory: { recordAttribution: (e) => got.push(e) } }).recordUsageAttribution({ claudeSessionId: cs, accountId: w.P, heldPoolMember: s._heldPoolMember || null });   // the session's own record, as session-stdout hands it (its held field among it)
+  return got.length ? (got[0].acct == null ? MACHINE : got[0].acct) : 'no line';
+};
+const billsOf = (key, w, s) => {   // read from the start's own lines: the sign-in folder the start hands the process
+  if (key === 'H9') return { id: s._heldPoolMember, how: 'its start\'s own stamp: a pooled spawn that landed on a provider (ws-create stamps it); the provider\'s key rides the process\'s environment, its link is never read' };
+  if (w.backend === 'codex') return { id: s._heldPoolMember || ((w.am.slotTransitions.slotAt(null, Number(s.createdAt), { poolId: w.P }) || {}).id) || null, how: 'CODEX_HOME = the pool\'s own folder, made canonical at its start: the member the default named then, held for its life' };
+  try { return { id: path.basename(fs.realpathSync(w.am.sessionPoolLinkPath(w.P, s._webuiId))), how: 'CLAUDE_CONFIG_DIR = its own link: the member its credential file is read from' }; } catch { }
+  if (key === 'H6') return { id: w.id.A, how: 'its link and the removed member\'s folder are gone: a process running BEFORE the unplacing holds that member\'s sign-in in memory until it must read the file again (then none); a start AFTER it is placed on a listed member or refused by name' };
+  try { return { id: path.basename(fs.realpathSync(w.am._poolLinkDir(w.am.get(w.P)))), how: 'CLAUDE_CONFIG_DIR = the pool\'s own link: the default\'s member' }; } catch { return { id: null, how: 'no sign-in file' }; }
+};
+const COST = {};
+for (const sc of COST_SCENES) {
+  const { w, s } = await sc.make(() => sc.W(AccountManager)(engX));
+  let rk = null; await quiet(async () => { try { rk = w.eng.resolveUsageKey(s) ?? null; } catch (e) { rk = 'THREW ' + (e && e.message); } });
+  const found = await quiet(async () => lineOf(w, s, true)), lost = await quiet(async () => lineOf(w, s, false));
+  await tick();
+  const one = holdOfS(w, s) || ((w.am.slotTransitions.slotAt(s._webuiId, Date.now(), { poolId: w.P }) || {}).id ?? null);   // r6511: the process's hold first, then the record
+  const b = billsOf(sc.key, w, s);
+  COST[sc.key] = { w, one, found, lost, rk, bills: b };
+}
+const nameC = (w, x) => (x === MACHINE || x === 'no line' ? x : w.name(x));
+const costAns = { 'poolMemberOfSession': 'found', 'poolCurrentFor': 'lost', 'resolveUsageKey': 'rk' };
+const costParts = new Set();
+console.log('  scene · one answer · the line (process found) · the line (not found) · resolveUsageKey · WHAT THE PROCESS REALLY BILLS (its start\'s own lines)');
+for (const sc of COST_SCENES) { const c = COST[sc.key]; console.log(`  ${sc.key} · ${c.w.name(c.one)} · ${nameC(c.w, c.found)} · ${nameC(c.w, c.lost)} · ${c.w.name(c.rk)} · ${c.w.name(c.bills.id)} — ${c.bills.how}`); }
+for (const r of COST_ROWS) for (const sc of COST_SCENES) { const c = COST[sc.key], a = c[costAns[r.resolver]]; if (a !== c.one) { costParts.add(`${r.resolver}|${sc.key}`); console.log(`  ✗ ${r.resolver} | ${r.file} | ${r.fn} — ${sc.key}: it names ${nameC(c.w, a)}, the one answer ${c.w.name(c.one)}; the process really bills ${c.w.name(c.bills.id)}`); } }
+// THE KNOWN PARTINGS (this reading; the cure waits for the coordinator's word): row|scene → what a person is shown wrongly
+const OWED_COST = {
+  'poolMemberOfSession|H6': 'the line written for an unplaced conversation is null, read by the history as the machine\'s own login — while a process running before the unplacing still bills the removed member by the sign-in it holds',
+  'poolCurrentFor|H1': 'a line written while the process is not found names the pool\'s default A; its own link (B) bills',
+  'poolCurrentFor|H2': 'the same, a cold pool',
+  'poolCurrentFor|H4': 'the same, a pin: the default A named where the pinned B bills',
+  'poolCurrentFor|H6': 'names the default A for an unplaced conversation (no one answer)',
+  'poolCurrentFor|H7': 'names the default B; the held process bills A',
+  'poolCurrentFor|H8': 'names the default B; the held process bills A',
+  'poolCurrentFor|H9': 'names the default A for a conversation that holds a provider: the provider bills (r6511, the scene the census lacked)',
+};
+const owedC = new Set(Object.keys(OWED_COST));
+for (const p of [...costParts].sort()) ck(`COST parting ${p}: listed as known (${OWED_COST[p] || 'NOT LISTED: a new parting'})`, owedC.has(p));
+for (const p of [...owedC].sort()) ck(`COST known ${p}: still parts`, costParts.has(p));
+ck('COST: resolveUsageKey\'s three rows (the live estimate) agree with the one answer in every scene (since (A) and (B))', COST_SCENES.every((sc) => COST[sc.key].rk === COST[sc.key].one), Object.fromEntries(COST_SCENES.map((sc) => [sc.key, [COST[sc.key].rk, COST[sc.key].one]])));
+const BILLS = { H1: 'B', H2: 'B', H3: 'B', H4: 'B', H5: 'A', H6: 'A', H7: 'A', H8: 'A', H9: 'R (the provider)' };   // read from each start's own lines (H6: the running process's sign-in in memory)
+ck(`COST: what each process really bills, read from its start's own sign-in folder, is the table's column (${COST_SCENES.map((sc) => sc.key + ' ' + COST[sc.key].w.name(COST[sc.key].bills.id)).join(', ')})`, COST_SCENES.every((sc) => COST[sc.key].w.name(COST[sc.key].bills.id) === BILLS[sc.key]), Object.fromEntries(COST_SCENES.map((sc) => [sc.key, COST[sc.key].w.name(COST[sc.key].bills.id)])));
+ck('COST: where the line parts from the process (what the history would count wrongly), each named: H6 (process found: the machine\'s own login written where the removed member bills); H1 / H2 / H4 / H7 / H8 / H9 (process not found: the pool\'s default written where its own link, its held member or its provider bills)',
+  COST.H6.found === MACHINE && ['H1', 'H2', 'H4', 'H7', 'H8', 'H9'].every((k) => COST[k].lost !== COST[k].bills.id && COST[k].w.name(COST[k].lost) !== COST[k].w.name(COST[k].bills.id)) && ['H1', 'H2', 'H3', 'H4', 'H5', 'H7', 'H8', 'H9'].every((k) => COST[k].found === COST[k].bills.id), Object.fromEntries(COST_SCENES.map((sc) => [sc.key, { found: COST[sc.key].w.name(COST[sc.key].found === MACHINE ? null : COST[sc.key].found), lost: COST[sc.key].w.name(COST[sc.key].lost), bills: COST[sc.key].w.name(COST[sc.key].bills.id) }])));
+{ // r6461 (ii): a start AFTER the unplacing — placed on a listed member (a new link) or refused by name; never without a sign-in, never the machine's login
+  const { w, s } = await SCENES.find((x) => x.key === 'H6').make(() => world({})(engX));
+  let r = null, err = null; try { r = await quiet(async () => w.am.resolveForSpawn(w.P, 'claude', { sessionKey: s._webuiId })); } catch (e) { err = e; }
+  const envDir = r && r.localEnv ? Object.values(r.localEnv)[0] : null;
+  let to = null; try { to = envDir ? path.basename(fs.realpathSync(envDir)) : null; } catch { to = null; }
+  ck(`COST (ii): a start after the unplacing is placed on a listed member, its sign-in folder its new link to that member (${w.name(to)}; the mark ${w.am.unplacedOf(w.P, s._webuiId) ? 'still set' : 'cleared'}) — or refused by name (${err ? err.message.slice(0, 60) : 'not refused'}); never started without a sign-in, never on the machine's login`, (!!to && !!w.am.get(to) && !w.am.unplacedOf(w.P, s._webuiId)) || (!!err && !r), { to, err: err && err.message }); }
+{ // r6461 (item 4's fact): a request BEFORE a conversation's first line, on the release (usage-history's own reader)
+  const UH = require(path.join(REPO, 'src/usage-history.js')).UsageHistory;
+  const h = Object.create(UH.prototype); h._resolveAccount = () => null;
+  const T = 10_000_000, attrib = { s1: [{ ts: T, acct: 'm-1', pool: 'pool-abcdef' }] };
+  const inGrace = h._acctAt('s1', T - 5 * 60 * 1000, attrib, 'pool-abcdef'), older = h._acctAt('s1', T - 60 * 60 * 1000, attrib, 'pool-abcdef'), noLine = h._acctAt('s2', T, attrib, 'pool-abcdef');
+  ck(`COST (item 4's fact): on the release a request before a conversation's FIRST line is counted under that line's account within 10 minutes of it (${inGrace}), else under the machine's own login (${older === null ? 'null' : older}); a conversation with no line at all is counted under the machine's own login (${noLine === null ? 'null' : noLine}) — so «no line» for a process not found moves its requests there unless a later line comes within 10 minutes`, inGrace === 'm-1' && older === null && noLine === null, { inGrace, older, noLine }); }
 
 for (const r of copiesCensus(M.files, M.dir, REPO, { minCopies: 17, label: 'billing-slot-differential: ' })) ck(r.name, r.pass);
 console.log(`\n${fail ? 'FAILED' : 'ALL PASS'} (${pass}${fail ? `, ${fail} failed` : ''})`);
