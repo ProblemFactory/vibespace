@@ -25,7 +25,7 @@
 //   machine named, no token) and the token once it reads; I1b a batch forwarded while the id is held carries this life's id
 // 主开发 r5353 (THE VAULT's LAW: no plain copy of a sign-in outlives the moment its live file is removed): K8 a renewal's write HELD in
 //   flight (a stand-in writer thread's stall, its witness that it holds the write), the machine UNPAIRED inside that window, then the
-//   write let go: the file it lands is SHREDDED (RED on the follow's form 53a85686d: it stays). No witness ⇒ a named SKIP, never a verdict
+//   write let go: the file it lands is SHREDDED (RED on the follow's form 53a85686d: it stays). No witness ⇒ the suite's OWN RED by name (r6233)
 // Run: node scripts/test-minted-over-held.mjs
 import fs from 'node:fs';
 import path from 'node:path';
@@ -36,9 +36,10 @@ import { mutantCopies } from './mutant-copy.mjs';
 
 const require = createRequire(import.meta.url);
 const repo = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
-let pass = 0, fail = 0, skipped = 0;
-const skip = (m) => { skipped++; console.log('  ⚠ SKIP: ' + m); };   // law 1 (r5135): a plant never in force is a NAMED skip
+let pass = 0, fail = 0;
 const ok = (c, name, extra) => { if (typeof name !== 'string') throw new TypeError('ok(cond, name): the name is not a string'); if (c) { pass++; console.log('  ✓ ' + name); } else { fail++; console.error('  ✗ ' + name + (extra !== undefined ? ' — ' + JSON.stringify(extra).slice(0, 900) : '')); } };
+// 主开发 r6233 (the K8 follow): a scene the leg places that does not form is the suite's OWN RED, by name — never a skip with no verdict
+const unformed = (m) => ok(false, 'THE SCENE DID NOT FORM (r6233: its own red, by name) — ' + m);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // a wait on the FACT a row judges: its bound generous, its expiry a NAMED harness row (red)
 const untilFact = async (fn, what, ms = 10000) => { const t0 = Date.now(); for (;;) { let v = false; try { v = fn(); } catch { v = false; } if (v) return Date.now() - t0; if (Date.now() - t0 >= ms) { ok(false, `harness: ${what} — the state never came within ${ms / 1000} s (the row after it judges nothing)`); return -1; } await sleep(10); } };
@@ -277,7 +278,7 @@ console.log('THE ROUND\'s SHOULDS (r4721\'s round)');
     } finally { SWm.storeWriter = realSW; try { wr.stop(); } catch { } }
   };
   const r = await scene(HT, 'k8');
-  if (!r.inForce) skip('K8 the renewal\'s write was never held in flight (no witness from the stand-in writer) — the scene did not form: no verdict');
+  if (!r.inForce) unformed('K8 the renewal\'s write was never held in flight (no witness from the stand-in writer within 10 s)');
   else {
     await untilFact(() => !fs.existsSync(r.file), 'the landed renewal\'s file shredded');
     // 主开发 r6223: the line by the machine's name is said AFTER the shred has CONFIRMED the name gone (secret-file.js shredFile's
@@ -300,7 +301,7 @@ console.log('THE ROUND\'s SHOULDS (r4721\'s round)');
     };
     try {
       const rp = await scene(HT, 'k8-placed');
-      if (!rp.inForce) skip('K8p the renewal\'s write was never held in flight — the placed window did not form: no verdict');
+      if (!rp.inForce) unformed('K8p the renewal\'s write was never held in flight — the placed window between the shred and its line');
       else {
         await untilFact(() => !fs.existsSync(rp.file), 'the placed scene\'s landed renewal file unlinked');
         await untilFact(() => held > 0, 'the shred\'s confirming lstat reached the placed gate');
@@ -314,9 +315,9 @@ console.log('THE ROUND\'s SHOULDS (r4721\'s round)');
     } finally { release(); fs.promises.lstat = realLstat; }
   }
   const rr = await scene(K_53A, 'k8-red');
-  if (!rr.inForce) skip('K8 RED: the renewal\'s write was never held in flight on the follow\'s form — no verdict');
+  if (!rr.inForce) unformed('K8 RED: the renewal\'s write was never held in flight on the follow\'s form');
   else ok(rr.goneAtDrop && fs.existsSync(rr.file) && /^vsht_[0-9a-f]{32}$/.test(String(bytesOf(rr.file))), 'K8 RED on the follow\'s form 53a85686d: the same scene leaves the landed renewal\'s token on disk after the unpair (a plain sign-in nobody reads or removes)', { goneAtDrop: rr.goneAtDrop, left: fs.existsSync(rr.file) });
 }
 
-console.log(fail ? `\n${fail} FAILED (${pass} passed)${skipped ? ` · ${skipped} SKIPPED` : ''}` : skipped ? `\n${skipped} SKIPPED — not a pass: what each skip names was not proven (${pass} passed)` : `\nALL PASS (${pass})`);
+console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);
 process.exit(fail ? 1 : 0);
