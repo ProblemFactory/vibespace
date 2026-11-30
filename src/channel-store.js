@@ -3061,6 +3061,63 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     memoForget(feedMissFile(adapterId));
     try { fs.unlinkSync(feedMissFile(adapterId)); return true; } catch { return false; }
   }
+  /** B-5ab4 step 3 part B unit 1 (lane nl-mounts, 主开发 r6592 A5): THE OLD CACHE MOVES INTO THE KEPT LAYOUT. `accounts` = [{ id, kind }],
+   *  `convsOf(id)` = that account's conversation ids. Off the loop in small steps: fs.promises, each conversation's log read ONCE as
+   *  a stream (the messages its files name, nothing else parsed), a yield between files. NEVER a delete of bytes, NEVER a copy across
+   *  file systems (files.adopt: link(2) or it STAYS); a sidecar with no message (a bare id) or a message the log does not hold STAYS
+   *  — the old look-up still finds it. A moved file's old sidecar goes with it. → { moved, stayed } */
+  async function moveOldAttachments({ accounts = [], convsOf = () => [] } = {}) {
+    const out = { moved: 0, stayed: 0 };
+    const yieldNow = () => new Promise((r) => setImmediate(r));
+    const began = now();   // only what was cached BEFORE the move began (a file written meanwhile is today's road's, not the old cache's)
+    for (const acct of accounts) {
+      if (!acct || !acct.id || goneAccounts.has(String(acct.id))) continue;
+      const aDir = path.join(attRoot, safeSeg(acct.id));
+      let convDirs = [];
+      try { convDirs = await fs.promises.readdir(aDir); } catch { continue; }
+      const convOf = new Map();
+      for (const c of convsOf(acct.id) || []) { try { convOf.set(safeSeg(c), String(c)); } catch { /* an id safeSeg refuses names no folder */ } }
+      for (const cd of convDirs) {
+        const convId = convOf.get(cd);
+        if (!convId) continue;
+        const cDir = path.join(aDir, cd);
+        let names = [];
+        try { names = await fs.promises.readdir(cDir); } catch { continue; }
+        const metas = [];
+        for (const n of names) {
+          if (!/^[0-9a-f]{40}\.json$/.test(n)) continue;
+          let meta = null;
+          try { meta = JSON.parse(await fs.promises.readFile(path.join(cDir, n), 'utf-8')); } catch { /* unreadable: it stays */ }
+          if (meta && meta.msg && meta.id && !(Number(meta.at) >= began)) metas.push({ n, meta }); else out.stayed++;   // a bare id stays (the old look-up finds it)
+        }
+        if (!metas.length) continue;
+        const want = new Set(metas.map((x) => String(x.meta.msg))), found = new Map();
+        try {
+          const take = (line) => {
+            const m = /"vendorId":("(?:[^"\\]|\\.)*")/.exec(line);
+            if (!m) return;
+            let v; try { v = JSON.parse(m[1]); } catch { return; }
+            if (!want.has(v) || found.has(v)) return;
+            try { found.set(v, JSON.parse(line)); } catch { /* a torn line: its files stay */ }
+          };
+          let rest = '';   // the log streamed (node builtins only: the store's own rule), split into lines by hand
+          for await (const chunk of fs.createReadStream(logPath(acct.id, convId), { encoding: 'utf-8' })) { const parts = (rest + chunk).split('\n'); rest = parts.pop(); for (const line of parts) take(line); }
+          if (rest) take(rest);
+        } catch { /* no log: every file of it stays */ }
+        for (const { n, meta } of metas) {
+          await yieldNow();
+          const r0 = found.get(String(meta.msg));
+          if (!r0) { out.stayed++; continue; }
+          const part = Array.isArray(r0.attachments) ? r0.attachments.find((a) => a && String(a.id) === String(meta.id)) : null;
+          const spec = { account: String(acct.id), kind: acct.kind, conv: convId, msg: String(meta.msg), msgAt: r0.at, att: String(meta.id), name: meta.name || (part && part.name) || null, mime: meta.mime || (part && part.mime) || null, stated: part && part.bytes != null && Number.isFinite(Number(part.bytes)) ? Number(part.bytes) : null };
+          const how = await files.adopt(spec, path.join(cDir, n.slice(0, -5)), { at: meta.at || null });
+          if (how === 'moved') { out.moved++; try { await fs.promises.unlink(path.join(cDir, n)); } catch (e) { if (!e || e.code !== 'ENOENT') console.warn(`[channels] ${acct.id}: a moved file's old record could not go (${(e && e.code) || 'failed'})`); } }
+          else if (how !== 'kept-already') out.stayed++;
+        }
+      }
+    }
+    return out;
+  }
   /** A cached attachment: `{file, meta}` or null. A hit refreshes its LRU stamp. */
   // verify r1 (lane channel-attach-read): `msg` names the message whose part it is (a Gmail `part:N` repeats per mail)
   const attSlot = (attId, msg) => attHash(msg ? `${msg}\n${attId}` : attId);
@@ -3916,7 +3973,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
   return {
     rootClosed,   // the root closed to other accounts: resolves true once it is (or already was), false when the filesystem refused (said once)
     dir, indexFile, adaptersFile, auditFile, archiveDir, outboxFile, groupsFile, aliasesFile, logPath, purgeAccount, purgeBegin, purgeNotBegun, pendingList, joinedOf, purgeRunning,
-    files,   // B-5ab4 step 3 part B unit 1: the kept files (src/channel-files.js)
+    files, moveOldAttachments,   // B-5ab4 step 3 part B unit 1: the kept files (src/channel-files.js) and the old cache's one move
     // `blocked()` = the refusal sentence while a family's file could not be set aside (null = writable)
     index: {
       // B-526c × B-360d unit 1 (主开发 r1765): a row has LANDED exactly when its own change is on disk by the road that carries it —

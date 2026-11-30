@@ -10715,6 +10715,17 @@ function create(deps = {}) {
     // r2541 (a): AFTER the completion (a row that carries is today's road), a grants row an older release rewrote short takes what it
     // carries from the index's copy — once a row, said by name (channels-access healGrainRows)
     track(completing.then(() => healGrainRows()).catch((err) => log.warn(`[channels] boot: the grants heal failed: ${(err && err.message) || err}`)));
+    // B-5ab4 step 3 part B unit 1 (lane nl-mounts, 主开发 r6592 A5): THE OLD CACHE's ONE MOVE into the kept layout — the migrations'
+    // own runner with its own ledger beside the store (never the boot's file), at most once, a failure retried at the next start;
+    // off the loop in small steps (src/channel-store.js moveOldAttachments); never a delete of bytes, never a copy across disks
+    if (typeof store.moveOldAttachments === 'function') {
+      track(Promise.resolve().then(() => require('../migration-runner.js').runMigrations({
+        ledgerPath: path.join(store.dir, 'files-moved.json'), log: (l) => log.log(l), warn: (l) => log.warn(l),
+        migrations: [{ id: '2026-11-b5ab4-old-attachments-kept', note: 'the old attachment cache moved into the kept files\' layout (B-5ab4 step 3 part B unit 1)',
+          run: () => store.moveOldAttachments({ accounts: adapterRecords().adapters.map((r) => ({ id: r.id, kind: r.kind })), convsOf: (id) => { const rows = store.index.rows(), out = []; for (const k in rows) { const en = rows[k]; if (en && en.adapterId === id) out.push(en.id); } return out; } })
+            .then((r) => { log.log(`[channels] the old attachment cache: ${r.moved} file(s) moved into the kept layout, ${r.stayed} stayed where they were`); }) }],
+      })).catch((err) => log.warn(`[channels] boot: the old attachment cache's move failed (it is tried again at the next start): ${(err && err.message) || err}`)));
+    }
     // B-dfa4 cut 3: the three censuses and the heal's plan — ONE walk (bootSweep), in this turn for a small store, in slices for a big one
     const bootSaid = (r) => {
       if (!r) return;

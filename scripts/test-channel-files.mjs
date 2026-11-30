@@ -15,6 +15,10 @@
 //  ⑧ a PURGE: before ⇒ nothing made; landing after it ⇒ what it made taken away again
 //  ⑨ a stream that FAILS: thrown, the temp removed, nothing named
 //  ⑩ never the hub's loop: no synchronous fs call in the module (a text pin), and a slow stream leaves the loop turning
+//  ⑪ THE OLD CACHE's MOVE, one file (adopt, r6592 A5): moved by link(2) (the bytes under the new name, the old name gone); a disk
+//     that refuses the link (EXDEV): it STAYS, nothing copied; already kept: answered so, nothing touched
+//  ⑫ THE OLD CACHE's MOVE, a real store (moveOldAttachments): a file whose message the log holds moves; a bare id and a message the
+//     log does not hold STAY (the old look-up finds them) — RED (no move): the kept layout never finds the old cache's file
 import './scratch.mjs';   // FIRST (B-ba47): a temp home of its own before any of its code
 import fs from 'node:fs';
 import path from 'node:path';
@@ -136,6 +140,47 @@ const a10 = await F10.put({ ...ID, stream: chunks(Array.from({ length: 40 }, () 
 spinning = false;
 const syncCalls = (SRC.match(/\bfs\.\w+Sync\(/g) || []).length;
 ok(syncCalls === 0 && a10.landed && a10.bytes === 40 * 1024 && turns >= 40, `⑩ no synchronous fs call in the module (${syncCalls}); a slow 40-chunk stream landed while the loop turned ${turns} times`);
+
+console.log('⑪ the old cache\'s move, one file (adopt)');
+const r11 = scene(), F11 = CF.createChannelFiles({ root: r11 });
+const old11 = path.join(ROOT, `old-${seq}`); fs.mkdirSync(old11, { recursive: true });
+fs.writeFileSync(path.join(old11, 'a1'), 'OLD BYTES'); fs.writeFileSync(path.join(old11, 'a2'), 'OTHER');
+const S11 = { ...ID, att: 'old_1' };
+const m11 = await F11.adopt(S11, path.join(old11, 'a1'), { at: 123 });
+const g11 = await F11.get(S11);
+const again11 = await F11.adopt(S11, path.join(old11, 'a2'));
+const realLink = fs.promises.link; fs.promises.link = async () => { throw Object.assign(new Error('EXDEV: cross-device link not permitted (a stand-in)'), { code: 'EXDEV' }); };
+let x11; try { x11 = await F11.adopt({ ...ID, att: 'old_2' }, path.join(old11, 'a2')); } finally { fs.promises.link = realLink; }
+ok(m11 === 'moved' && g11 && g11.file && fs.readFileSync(g11.file, 'utf8') === 'OLD BYTES' && g11.record.kept.bytes === 9 && g11.record.kept.at === 123 && !fs.existsSync(path.join(old11, 'a1'))
+  && again11 === 'kept-already' && fs.readFileSync(path.join(old11, 'a2'), 'utf8') === 'OTHER' && x11 === 'stays:EXDEV' && fs.existsSync(path.join(old11, 'a2')),
+  `⑪ an old cache file adopted: «${m11}» (its bytes under the new name, the old name gone, the record kept with its old time); the same file again: «${again11}», nothing touched; a disk that refuses the link: «${x11}» — never a copy, the file where it was`);
+
+console.log('⑫ the old cache\'s move, a real store');
+const CS = require(path.join(REPO, 'src/channel-store.js'));
+const REC = require(path.join(REPO, 'src/channel-record.js'));
+const SW = require(path.join(REPO, 'src/store-writer.js'));
+const moveScene = async (mod) => {
+  const dir = path.join(ROOT, `store-${++seq}`); fs.mkdirSync(dir, { recursive: true });
+  const w = SW.create({ log: { log() {}, warn() {}, error() {} } });
+  let clk = 1000;   // the files are cached at 1000; the move begins later (it takes only what was cached BEFORE it began)
+  const st = mod.createChannelStore({ dir, log: { log() {}, warn() {}, error() {} }, writer: w, now: () => clk });
+  const rec = REC.makeRecord({ adapterId: 'lark-a', convId: 'oc_1', vendorId: 'om_1', at: Date.UTC(2026, 9, 5), text: 'a file', attachments: [{ id: 'k1', name: 'deck.pdf', bytes: 5, mime: 'application/pdf' }] });
+  st.appendRecords('lark-a', 'oc_1', [rec]);
+  await st.attachmentPut('lark-a', 'oc_1', 'k1', { msg: 'om_1', data: Buffer.from('DECK!'), name: 'deck.pdf', mime: 'application/pdf' });
+  await st.attachmentPut('lark-a', 'oc_1', 'bare', { msg: null, data: Buffer.from('BARE'), name: 'b.txt', mime: 'text/plain' });
+  await st.attachmentPut('lark-a', 'oc_1', 'k9', { msg: 'om_gone', data: Buffer.from('NOREC'), name: 'n.txt', mime: 'text/plain' });
+  try { if (typeof w.durable === 'function') await w.durable(st.logPath('lark-a', 'oc_1')); } catch { }   // the log on disk before the move reads it
+  clk = 5000;
+  const moved = typeof st.moveOldAttachments === 'function' ? await st.moveOldAttachments({ accounts: [{ id: 'lark-a', kind: 'lark' }], convsOf: () => ['oc_1'] }) : null;
+  const kept = await st.files.get({ account: 'lark-a', kind: 'lark', conv: 'oc_1', msg: 'om_1', msgAt: rec.at, att: 'k1', name: 'deck.pdf', mime: 'application/pdf' });
+  const bareStill = !!st.attachmentGet('lark-a', 'oc_1', 'bare'), norecStill = !!st.attachmentGet('lark-a', 'oc_1', 'k9', 'om_gone'), oldStill = !!st.attachmentGet('lark-a', 'oc_1', 'k1', 'om_1');
+  return { moved, kept: kept && kept.file ? fs.readFileSync(kept.file, 'utf8') : null, month: kept && kept.record && kept.record.month, bareStill, norecStill, oldStill };
+};
+const STORE_REL = 'src/channel-store.js', STORE_SRC = fs.readFileSync(path.join(REPO, STORE_REL), 'utf8');
+const NO_MOVE = require(MC.write(STORE_REL, anchored(STORE_SRC, "    files, moveOldAttachments,   // B-5ab4", "    files, moveOldAttachments: async () => ({ moved: 0, stayed: 0 }),   // RED: no move — B-5ab4", 'no move'), 'no-move'));
+const f12 = await moveScene(CS), f12r = await moveScene(NO_MOVE);
+ok(f12.moved && f12.moved.moved === 1 && f12.moved.stayed === 2 && f12.kept === 'DECK!' && f12.month === '2026-10' && !f12.oldStill && f12.bareStill && f12.norecStill && f12r.kept === null && f12r.oldStill,
+  `⑫ a real store's old cache: the file its message names moved (${f12.moved && f12.moved.moved}) into the month of its message (${f12.month}); a bare id and a message the log does not hold STAYED (${f12.moved && f12.moved.stayed}), the old look-up still finds them — RED (no move): the kept layout finds nothing (the old cache left out of the layout)`, JSON.stringify({ f12, f12r }));
 
 try { fs.rmSync(ROOT, { recursive: true, force: true }); } catch { }
 report();

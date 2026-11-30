@@ -177,6 +177,31 @@ function createChannelFiles({ root, purged = () => false, say = () => {}, roomEv
     if (record.kept) { try { await fs.promises.stat(at); return { file: at, record }; } catch (e) { if (!e || e.code !== 'ENOENT') throw e; } }
     return { file: null, record };
   }
+  /** THE OLD CACHE's MOVE (r6592 A5): a file `from` (the old cache's) takes its place in the layout by link(2) — the SAME file
+   *  system only: EXDEV, a disk with no hard links, anything that refuses ⇒ it STAYS where it is (the old look-up still finds it),
+   *  never a copy; then the old name goes (its bytes kept under the new one). → 'moved' | 'kept-already' | 'stays:<why>' */
+  async function adopt(s, from, { at = null } = {}) {
+    const L = layoutOf(root, s);
+    if (purged(String(s.account))) return 'stays:purged';
+    const prior = await get(s);
+    if (prior && prior.file) return 'kept-already';
+    let st;
+    try { st = await fs.promises.lstat(from); } catch (e) { return `stays:${(e && e.code) || 'gone'}`; }
+    if (!st.isFile()) return 'stays:not-a-file';
+    await folders(L, s);
+    try { await fs.promises.link(from, L.file); }
+    catch (e) {
+      if (!e || e.code !== 'EEXIST') return `stays:${(e && e.code) || 'link'}`;
+      if (!sameIdentity(await readRecord(L.record), s)) return 'stays:stands';
+    }
+    const rec = { ...(await readRecord(L.record) || blank(s, L)) };
+    rec.kept = { bytes: st.size, at: Number.isFinite(Number(at)) && at ? Number(at) : Date.now() };
+    if (s.name != null) rec.name = String(s.name).slice(0, 256);
+    rec.at = Date.now();
+    await writeSmall(L.record, rec);
+    try { await fs.promises.unlink(from); } catch (e) { if (!e || e.code !== 'ENOENT') say(`${where}: the old cache's name could not go after its move (${(e && e.code) || 'failed'}) — the file has both names`); }
+    return 'moved';
+  }
   /** An account's kept folders (its purge's), by the account's own hash — whatever kind its folder was made under. */
   async function accountDirs(account) {
     const tail = `-${hex(account, 12)}`;
@@ -184,7 +209,7 @@ function createChannelFiles({ root, purged = () => false, say = () => {}, roomEv
     try { names = await fs.promises.readdir(root); } catch (e) { if (e && e.code === 'ENOENT') return []; throw e; }
     return names.filter((n) => n.endsWith(tail) && /^[a-z][a-z0-9]{0,15}-[0-9a-f]{12}$/.test(n)).map((n) => path.join(root, n));
   }
-  return { root, layoutOf: (s) => layoutOf(root, s), put, mark, recordOf, get, accountDirs };
+  return { root, layoutOf: (s) => layoutOf(root, s), put, mark, recordOf, get, accountDirs, adopt };
 }
 
 module.exports = { createChannelFiles, layoutOf, extOf, monthOf, kindOf, MIME_EXT, NO_HARD_LINK, ROOM_EVERY };
